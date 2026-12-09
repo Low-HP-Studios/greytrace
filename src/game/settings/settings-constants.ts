@@ -74,10 +74,7 @@ export const BINDING_ROWS: BindingDefinition[] = [
   { key: "equipSniper", label: "Equip Sniper", hint: "Weapon slot" },
   { key: "unarm", label: "Holster Weapons", hint: "Put weapons on back" },
   { key: "reload", label: "Reload", hint: "Manual reload" },
-  { key: "tab", label: "Inventory Panel", hint: "Open tactical inventory" },
   { key: "reset", label: "Reset Targets", hint: "Practice reset" },
-  { key: "pickup", label: "Pickup", hint: "Pickup weapon" },
-  { key: "drop", label: "Drop", hint: "Drop weapon" },
 ];
 
 export const OVERLAY_ROWS: Array<

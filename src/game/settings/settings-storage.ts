@@ -13,7 +13,6 @@ import {
   DEFAULT_CONTROL_BINDINGS,
   DEFAULT_CROSSHAIR_SETTINGS,
   DEFAULT_HUD_OVERLAY_TOGGLES,
-  DEFAULT_INVENTORY_OPEN_MODE,
   DEFAULT_WEAPON_ALIGNMENT,
   DEFAULT_MOVEMENT_SETTINGS,
   DEFAULT_WEAPON_RECOIL_PROFILES,
@@ -21,7 +20,6 @@ import {
   type CrouchMode,
   type CrosshairColor,
   type FpsCap,
-  type InventoryOpenMode,
   type MapId,
   type WeaponRecoilProfiles,
   type WindowMode,
@@ -112,7 +110,6 @@ const CROSSHAIR_COLORS: CrosshairColor[] = [
 ];
 
 const CROUCH_MODES: CrouchMode[] = ["hold", "toggle"];
-const INVENTORY_OPEN_MODES: InventoryOpenMode[] = ["toggle", "hold"];
 
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
   shadows: false,
@@ -123,7 +120,6 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   controllerBindings: cloneDefaultControllerBindings(),
   keybinds: { ...DEFAULT_CONTROL_BINDINGS },
   crouchMode: DEFAULT_CROUCH_MODE,
-  inventoryOpenMode: DEFAULT_INVENTORY_OPEN_MODE,
   fov: 50,
   weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
   crosshair: cloneDefaultCrosshairSettings(),
@@ -276,15 +272,6 @@ function readCrouchMode(
     : fallback;
 }
 
-function readInventoryOpenMode(
-  value: unknown,
-  fallback: InventoryOpenMode,
-): InventoryOpenMode {
-  return INVENTORY_OPEN_MODES.includes(value as InventoryOpenMode)
-    ? (value as InventoryOpenMode)
-    : fallback;
-}
-
 const FPS_CAP_VALUES: FpsCap[] = [0, 30, 60, 120, 144, 240];
 const WINDOW_MODE_VALUES: WindowMode[] = ["windowed", "fullscreen", "borderless"];
 
@@ -351,10 +338,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   const parsedResetBinding = readString(
     keybinds.reset,
     defaults.settings.keybinds.reset,
-  );
-  const parsedTabBinding = readString(
-    keybinds.tab,
-    defaults.settings.keybinds.tab,
   );
   // v1 used KeyR for reset and had no reload binding; migrate reset off R.
   const migratedResetBinding = !hasExplicitReloadBinding &&
@@ -477,10 +460,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         settings.crouchMode,
         defaults.settings.crouchMode,
       ),
-      inventoryOpenMode: readInventoryOpenMode(
-        settings.inventoryOpenMode,
-        defaults.settings.inventoryOpenMode,
-      ),
       sensitivity: {
         look: readClampedNumber(
           migratePercent(sensitivity.look),
@@ -578,12 +557,9 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         ),
         crouch: readString(keybinds.crouch, defaults.settings.keybinds.crouch),
         jump: readString(keybinds.jump, defaults.settings.keybinds.jump),
-        pickup: readString(keybinds.pickup, defaults.settings.keybinds.pickup),
-        drop: readString(keybinds.drop, defaults.settings.keybinds.drop),
         unarm: readString(keybinds.unarm, defaults.settings.keybinds.unarm),
         reload: parsedReloadBinding,
         reset: migratedResetBinding,
-        tab: parsedTabBinding,
         equipRifle: readString(
           keybinds.equipRifle,
           defaults.settings.keybinds.equipRifle,

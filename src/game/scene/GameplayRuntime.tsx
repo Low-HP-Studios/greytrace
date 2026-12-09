@@ -29,16 +29,11 @@ import {
   type SniperRechamberState,
   type WeaponKind,
   type WeaponShotEvent,
-  type WeaponSlotId,
   type WeaponSwitchState,
   WeaponSystem,
 } from "../Weapon";
-import { type GroundAmmoVisualState, InventorySystem } from "../inventory";
 import type {
   GameSettings,
-  InventoryMoveLocation,
-  InventoryMoveRequest,
-  InventoryMoveResult,
   MovementProfileSettings,
   PerfMetrics,
   PlayerSnapshot,
@@ -107,11 +102,6 @@ export type GameplayRuntimeHandle = {
   requestPointerLock: () => void;
   releasePointerLock: () => void;
   hasPointerLock: () => boolean;
-  dropWeaponForReturn: () => void;
-  moveInventoryItem: (request: InventoryMoveRequest) => InventoryMoveResult;
-  quickMoveInventoryItem: (
-    location: InventoryMoveLocation,
-  ) => InventoryMoveResult;
   resetForMenu: () => void;
 };
 
@@ -125,7 +115,6 @@ type GameplayRuntimeProps = {
   controllerBindings: GameSettings["controllerBindings"];
   keybinds: GameSettings["keybinds"];
   crouchMode: GameSettings["crouchMode"];
-  inventoryOpenMode: GameSettings["inventoryOpenMode"];
   fov: number;
   weaponAlignment: WeaponAlignmentOffset;
   movement: MovementProfileSettings;
@@ -197,9 +186,6 @@ const AIM_YAW_TORSO_QUAT = new THREE.Quaternion();
 const RIFLE_READY_YAW_OFFSET = THREE.MathUtils.degToRad(-3.5);
 const RIFLE_READY_YAW_QUAT = new THREE.Quaternion();
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
-const PRACTICE_AMMO_RESPAWN_MS = 5_000;
-const PRACTICE_AMMO_RIFLE_REFILL = 240;
-const PRACTICE_AMMO_SNIPER_REFILL = 120;
 const RELOAD_RUMBLE = {
   durationMs: 58,
   weakMagnitude: 0.18,
@@ -473,7 +459,6 @@ const SLIDE_ENTRY_VISUAL_SECONDS = 0.12;
 const SLIDE_LOWER_BODY_FADE_SECONDS = 0.08;
 const RIFLE_LOCOMOTION_SCALE_MIN = PHASE1_MOVEMENT_CONFIG.locomotionScaleMin;
 const RIFLE_LOCOMOTION_SCALE_MAX = PHASE1_MOVEMENT_CONFIG.locomotionScaleMax;
-const INVENTORY_DROP_ZONE_NEARBY = "__drop_to_ground__";
 // Keep these in sync with PlayerController movement constants.
 const PLAYER_WALK_SPEED = 5.3;
 const PLAYER_SPRINT_SPEED = 8.2;
@@ -1051,33 +1036,6 @@ function easeInOutCubic(value: number) {
     : 1 - Math.pow(-2 * value + 2, 3) / 2;
 }
 
-function updateWorldWeaponMesh(
-  mesh: THREE.Group | null,
-  isPresentOnGround: boolean,
-  droppedPosition: [number, number, number] | null,
-  reveal: number,
-  rotationY: number,
-) {
-  if (!mesh) {
-    return;
-  }
-
-  const visible = isPresentOnGround && droppedPosition !== null &&
-    reveal > 0.02;
-  mesh.visible = visible;
-  if (!visible) {
-    return;
-  }
-
-  mesh.scale.setScalar(0.82 + reveal * 0.18);
-  mesh.position.set(
-    droppedPosition[0],
-    droppedPosition[1],
-    droppedPosition[2],
-  );
-  mesh.rotation.set(0.2, rotationY, 0);
-}
-
 function updateBackWeaponMesh(
   mesh: THREE.Group | null,
   visible: boolean,
@@ -1383,7 +1341,6 @@ export const GameplayRuntime = forwardRef<
   controllerBindings,
   keybinds,
   crouchMode,
-  inventoryOpenMode,
   fov,
   weaponAlignment,
   movement,
@@ -1444,9 +1401,6 @@ export const GameplayRuntime = forwardRef<
   }, [weaponModels]);
 
   const weaponRef = useRef<WeaponSystem>(new WeaponSystem());
-  const inventoryRef = useRef<InventorySystem>(
-    new InventorySystem(practiceMap.groundSpawns),
-  );
   const audioRef = useRef(sharedAudioManager);
   const controllerRef = useRef<PlayerControllerApi | null>(null);
   const targetsRef = useRef(targets);
@@ -1454,15 +1408,8 @@ export const GameplayRuntime = forwardRef<
   targetRevealRef.current = presentation.targetReveal;
   const latestControllerSnapshotRef = useRef<PlayerSnapshot | null>(null);
   const lastHudSyncKeyRef = useRef("");
-  const ammoVisualRevisionRef = useRef(-1);
-  const practiceAmmoRespawnAtRef = useRef<number | null>(null);
   const [impactMarks, setImpactMarks] = useState<BulletImpactMark[]>([]);
   const [bloodSplats, setBloodSplats] = useState<BloodSplatMark[]>([]);
-  const [groundAmmoVisualState, setGroundAmmoVisualState] = useState<
-    GroundAmmoVisualState
-  >(
-    () => inventoryRef.current.getGroundAmmoVisualState(),
-  );
   const [jumpPadActivatedAt, setJumpPadActivatedAt] = useState<number[]>(
     () => jumpPads.map(() => Number.NEGATIVE_INFINITY),
   );
@@ -1510,8 +1457,6 @@ export const GameplayRuntime = forwardRef<
   const unarmedWalkStateUntilRef = useRef(0);
   const lastCharacterAnimStateRef = useRef<CharacterAnimState>("idle");
 
-  const worldRiflePickupRef = useRef<THREE.Group>(null);
-  const worldSniperPickupRef = useRef<THREE.Group>(null);
   const menuCharacterKeyLightRef = useRef<THREE.PointLight>(null);
   const menuCharacterRimLightRef = useRef<THREE.PointLight>(null);
   const playerCharacterRef = useRef<THREE.Group>(null);
@@ -1991,145 +1936,13 @@ export const GameplayRuntime = forwardRef<
       return;
     }
 
-    const playerPosition = controllerRef.current?.getPosition();
-    const playerPositionTuple: [number, number, number] = playerPosition
-      ? [playerPosition.x, playerPosition.y, playerPosition.z]
-      : [...spawnPosition];
-    const inventorySnapshot = inventoryRef.current.getSnapshot(
-      playerPositionTuple,
-      baseSnapshot.inventoryPanelOpen,
-      baseSnapshot.inventoryPanelMode,
-    );
-    if (ammoVisualRevisionRef.current !== inventorySnapshot.revision) {
-      ammoVisualRevisionRef.current = inventorySnapshot.revision;
-      setGroundAmmoVisualState(inventoryRef.current.getGroundAmmoVisualState());
-    }
-
-    const nearestItem = inventorySnapshot.nearby[0] ?? null;
-    const nearestWeaponKind = nearestItem?.stack.itemId === "weapon_sniper"
-      ? "sniper"
-      : nearestItem?.stack.itemId === "weapon_rifle"
-      ? "rifle"
-      : null;
     const nowMs = performance.now();
     playerSnapshotCallbackRef.current({
       ...baseSnapshot,
-      canInteract: inventorySnapshot.nearby.length > 0,
-      interactWeaponKind: nearestWeaponKind,
-      inventory: inventorySnapshot,
       weaponLoadout: weaponRef.current.getLoadoutState(),
       weaponReload: weaponRef.current.getReloadState(nowMs),
     });
-  }, [spawnPosition]);
-
-  const syncWeaponAmmoFromInventory = useCallback(() => {
-    const ammo = inventoryRef.current.getAmmoTotalsByWeaponKind();
-    if (!practiceMap.infiniteAmmo) {
-      weaponRef.current.setReserveAmmoForKind("rifle", ammo.rifle);
-    }
-    weaponRef.current.setReserveAmmoForKind("sniper", ammo.sniper);
-    return ammo;
-  }, [practiceMap.infiniteAmmo]);
-
-  const isAmmoItemId = useCallback((
-    itemId: string | null,
-  ): itemId is "ammo_rifle" | "ammo_sniper" => {
-    return itemId === "ammo_rifle" || itemId === "ammo_sniper";
   }, []);
-
-  const schedulePracticeAmmoRefill = useCallback(() => {
-    practiceAmmoRespawnAtRef.current = performance.now() +
-      PRACTICE_AMMO_RESPAWN_MS;
-  }, []);
-
-  const applyScheduledPracticeAmmoRefill = useCallback(() => {
-    const changed = inventoryRef.current.ensurePracticeAmmoStock(
-      PRACTICE_AMMO_RIFLE_REFILL,
-      PRACTICE_AMMO_SNIPER_REFILL,
-    );
-    if (!changed) {
-      return;
-    }
-    setGroundAmmoVisualState(inventoryRef.current.getGroundAmmoVisualState());
-    emitPlayerSnapshot();
-  }, [emitPlayerSnapshot]);
-
-  const resolveWeaponSlotId = useCallback(
-    (slot: "primary" | "secondary"): WeaponSlotId => {
-      return slot === "primary" ? "slotA" : "slotB";
-    },
-    [],
-  );
-
-  const resolveWeaponItemId = useCallback((kind: WeaponKind) => {
-    return kind === "rifle" ? "weapon_rifle" : "weapon_sniper";
-  }, []);
-
-  const equipGroundWeaponToSlot = useCallback((
-    groundId: string,
-    slot: "primary" | "secondary",
-    fallbackDropPosition?: [number, number, number],
-  ): InventoryMoveResult => {
-    const weaponId = inventoryRef.current.consumeGroundWeaponItem(groundId);
-    if (!weaponId) {
-      return { ok: false, message: "No weapon item in that ground slot." };
-    }
-
-    const slotId = resolveWeaponSlotId(slot);
-    const weaponKind: WeaponKind = weaponId === "weapon_rifle"
-      ? "rifle"
-      : "sniper";
-    const expectedSlot = weaponKind === "rifle" ? "slotA" : "slotB";
-    if (slotId !== expectedSlot) {
-      inventoryRef.current.dropWeaponItemToGround(weaponId, [
-        fallbackDropPosition?.[0] ?? spawnPosition[0],
-        0,
-        fallbackDropPosition?.[2] ?? spawnPosition[2],
-      ]);
-      return {
-        ok: false,
-        message: `That weapon only fits ${
-          weaponKind === "rifle" ? "Primary" : "Secondary"
-        } slot.`,
-      };
-    }
-
-    if (weaponRef.current.hasWeaponInSlot(slotId)) {
-      inventoryRef.current.dropWeaponItemToGround(weaponId, [
-        fallbackDropPosition?.[0] ?? spawnPosition[0],
-        0,
-        fallbackDropPosition?.[2] ?? spawnPosition[2],
-      ]);
-      return { ok: false, message: "Weapon slot already occupied." };
-    }
-
-    const ammoTotals = inventoryRef.current.getAmmoTotalsByWeaponKind();
-    weaponRef.current.equipSlotWithWeapon(slotId, weaponKind, {
-      magAmmo: 0,
-      reserveAmmo: weaponKind === "rifle"
-        ? ammoTotals.rifle
-        : ammoTotals.sniper,
-      infiniteReserveAmmo: practiceMap.infiniteAmmo && weaponKind === "rifle",
-    });
-    weaponRef.current.beginReload(performance.now());
-    return { ok: true };
-  }, [practiceMap.infiniteAmmo, resolveWeaponSlotId, spawnPosition]);
-
-  const dropWeaponFromSlot = useCallback((
-    slot: "primary" | "secondary",
-    position: [number, number, number],
-  ): InventoryMoveResult => {
-    const slotId = resolveWeaponSlotId(slot);
-    const removed = weaponRef.current.clearWeaponFromSlot(slotId);
-    if (!removed?.weaponKind) {
-      return { ok: false, message: "Weapon slot is already empty." };
-    }
-    inventoryRef.current.dropWeaponItemToGround(
-      resolveWeaponItemId(removed.weaponKind),
-      position,
-    );
-    return { ok: true };
-  }, [resolveWeaponItemId, resolveWeaponSlotId]);
 
   const handleAction = useCallback(
     (action: string) => {
@@ -2138,7 +1951,6 @@ export const GameplayRuntime = forwardRef<
         audioRef.current.cancelReload();
         audioRef.current.cancelSniperShelling();
         weapon.setActiveSlot("slotA");
-        inventoryRef.current.setActiveQuickSlot("primary");
         emitPlayerSnapshot();
         return;
       }
@@ -2146,7 +1958,6 @@ export const GameplayRuntime = forwardRef<
         audioRef.current.cancelReload();
         audioRef.current.cancelSniperShelling();
         weapon.setActiveSlot("slotB");
-        inventoryRef.current.setActiveQuickSlot("secondary");
         emitPlayerSnapshot();
         return;
       }
@@ -2164,72 +1975,9 @@ export const GameplayRuntime = forwardRef<
       }
       if (action === "reset") {
         resetTargetsCallbackRef.current();
-        return;
-      }
-
-      const playerPosition = controllerRef.current?.getPosition();
-      if (!playerPosition) {
-        return;
-      }
-
-      if (action === "pickup") {
-        const playerPosTuple: [number, number, number] = [
-          playerPosition.x,
-          playerPosition.y,
-          playerPosition.z,
-        ];
-        const nearbyIds = inventoryRef.current.getNearbyGroundIds(
-          playerPosTuple,
-        );
-        const nearest = nearbyIds[0];
-        const nearestItemId = nearest
-          ? inventoryRef.current.getGroundItemId(nearest.id) ?? null
-          : null;
-        if (nearest) {
-          if (nearestItemId === "weapon_rifle") {
-            equipGroundWeaponToSlot(nearest.id, "primary", playerPosTuple);
-            syncWeaponAmmoFromInventory();
-            emitPlayerSnapshot();
-            return;
-          }
-          if (nearestItemId === "weapon_sniper") {
-            equipGroundWeaponToSlot(nearest.id, "secondary", playerPosTuple);
-            syncWeaponAmmoFromInventory();
-            emitPlayerSnapshot();
-            return;
-          }
-        }
-        const result = inventoryRef.current.quickPickupClosestNearby(
-          playerPosTuple,
-          weapon.getLoadoutState(),
-        );
-        if (result.ok && isAmmoItemId(nearestItemId ?? null)) {
-          schedulePracticeAmmoRefill();
-        }
-        syncWeaponAmmoFromInventory();
-        emitPlayerSnapshot();
-        return;
-      }
-
-      if (action === "drop") {
-        const slotId = weapon.getActiveSlotId();
-        const activeSlot = slotId === "slotA" ? "primary" : "secondary";
-        dropWeaponFromSlot(activeSlot, [
-          playerPosition.x,
-          playerPosition.y,
-          playerPosition.z,
-        ]);
-        emitPlayerSnapshot();
       }
     },
-    [
-      dropWeaponFromSlot,
-      emitPlayerSnapshot,
-      equipGroundWeaponToSlot,
-      syncWeaponAmmoFromInventory,
-      isAmmoItemId,
-      schedulePracticeAmmoRefill,
-    ],
+    [emitPlayerSnapshot],
   );
 
   const handlePlayerSnapshot = useCallback((snapshot: PlayerSnapshot) => {
@@ -2295,7 +2043,6 @@ export const GameplayRuntime = forwardRef<
     controllerBindings,
     keybinds,
     crouchMode,
-    inventoryOpenMode,
     fov,
     inputEnabled: presentation.inputEnabled,
     gameplayInputEnabled,
@@ -2335,7 +2082,6 @@ export const GameplayRuntime = forwardRef<
     lastReloadActiveRef.current = false;
     lastReloadWeaponKindRef.current = null;
     lastHudSyncKeyRef.current = "";
-    practiceAmmoRespawnAtRef.current = null;
     bulletHittableMeshesRef.current = [];
     bulletHittableMeshesDirtyRef.current = true;
     rifleFireIntentRef.current = false;
@@ -2383,212 +2129,23 @@ export const GameplayRuntime = forwardRef<
       ads: false,
       firstPerson: false,
     });
-    inventoryRef.current.reset(practiceMap.groundSpawns);
-    ammoVisualRevisionRef.current = -1;
-    setGroundAmmoVisualState(inventoryRef.current.getGroundAmmoVisualState());
-    if (practiceMap.spawnWithRifle) {
-      if (!practiceMap.infiniteAmmo) {
-        inventoryRef.current.grantStackInFirstBackpackSlot("ammo_rifle", 150);
-      }
-      const rifleSlotDefaults = weaponRef.current.getSlotStateForLoadout("slotA");
-      const reserveAmmo = practiceMap.infiniteAmmo
-        ? rifleSlotDefaults.maxReserveAmmo
-        : inventoryRef.current.getAmmoTotalsByWeaponKind().rifle;
-      weaponRef.current.equipSlotWithWeapon("slotA", "rifle", {
-        magAmmo: 30,
-        reserveAmmo,
-        infiniteReserveAmmo: practiceMap.infiniteAmmo,
-      });
-      inventoryRef.current.setActiveQuickSlot("primary");
-      lastWeaponEquippedRef.current = true;
-      weaponEquippedCallbackRef.current(true);
-    } else {
-      lastWeaponEquippedRef.current = false;
-      weaponEquippedCallbackRef.current(false);
-    }
+    weaponRef.current.equipSlotWithWeapon("slotA", "rifle", {
+      infiniteReserveAmmo: true,
+    });
+    weaponRef.current.equipSlotWithWeapon("slotB", "sniper", {
+      infiniteReserveAmmo: true,
+    });
+    weaponRef.current.setActiveSlot("slotA");
+    lastWeaponEquippedRef.current = true;
+    weaponEquippedCallbackRef.current(true);
     latestControllerSnapshotRef.current = null;
     setJumpPadActivatedAt(jumpPads.map(() => Number.NEGATIVE_INFINITY));
   }, [
     jumpPads,
-    practiceMap.infiniteAmmo,
-    practiceMap.groundSpawns,
-    practiceMap.spawnWithRifle,
     spawnPitch,
     spawnPosition,
     spawnPositionVector,
     spawnYaw,
-  ]);
-
-  const handleMoveInventoryItem = useCallback((
-    request: InventoryMoveRequest,
-  ): InventoryMoveResult => {
-    const playerPosition = controllerRef.current?.getPosition();
-    const playerTuple: [number, number, number] = playerPosition
-      ? [playerPosition.x, playerPosition.y, playerPosition.z]
-      : [...spawnPosition];
-
-    if (request.to.zone === "equip" && request.to.slot === "primary") {
-      if (request.from.zone !== "nearby") {
-        return {
-          ok: false,
-          message: "Only nearby rifle items can fill Primary.",
-        };
-      }
-      const result = equipGroundWeaponToSlot(
-        request.from.id,
-        "primary",
-        playerTuple,
-      );
-      syncWeaponAmmoFromInventory();
-      emitPlayerSnapshot();
-      return result;
-    }
-    if (request.to.zone === "equip" && request.to.slot === "secondary") {
-      if (request.from.zone !== "nearby") {
-        return {
-          ok: false,
-          message: "Only nearby sniper items can fill Secondary.",
-        };
-      }
-      const result = equipGroundWeaponToSlot(
-        request.from.id,
-        "secondary",
-        playerTuple,
-      );
-      syncWeaponAmmoFromInventory();
-      emitPlayerSnapshot();
-      return result;
-    }
-
-    if (request.from.zone === "equip" && request.from.slot === "primary") {
-      if (request.to.zone === "nearby") {
-        const result = dropWeaponFromSlot("primary", playerTuple);
-        emitPlayerSnapshot();
-        return result;
-      }
-      return {
-        ok: false,
-        message: "Primary can only be dropped to ground in this build.",
-      };
-    }
-    if (request.from.zone === "equip" && request.from.slot === "secondary") {
-      if (request.to.zone === "nearby") {
-        const result = dropWeaponFromSlot("secondary", playerTuple);
-        emitPlayerSnapshot();
-        return result;
-      }
-      return {
-        ok: false,
-        message: "Secondary can only be dropped to ground in this build.",
-      };
-    }
-
-    const normalizedRequest = request.to.zone === "nearby" &&
-        request.to.id !== INVENTORY_DROP_ZONE_NEARBY &&
-        request.from.zone !== "nearby"
-      ? {
-        ...request,
-        to: {
-          zone: "nearby",
-          id: INVENTORY_DROP_ZONE_NEARBY,
-        } as const,
-      }
-      : request;
-
-    const result = inventoryRef.current.moveItem(
-      normalizedRequest,
-      playerTuple,
-      weaponRef.current.getLoadoutState(),
-    );
-    if (result.ok) {
-      const sourceItemId = request.from.zone === "nearby"
-        ? inventoryRef.current.getGroundItemId(request.from.id)
-        : null;
-      if (isAmmoItemId(sourceItemId)) {
-        schedulePracticeAmmoRefill();
-      }
-      syncWeaponAmmoFromInventory();
-      emitPlayerSnapshot();
-    }
-    return result;
-  }, [
-    dropWeaponFromSlot,
-    emitPlayerSnapshot,
-    equipGroundWeaponToSlot,
-    syncWeaponAmmoFromInventory,
-    isAmmoItemId,
-    schedulePracticeAmmoRefill,
-    spawnPosition,
-  ]);
-
-  const handleQuickMoveInventoryItem = useCallback((
-    location: InventoryMoveLocation,
-  ): InventoryMoveResult => {
-    const playerPosition = controllerRef.current?.getPosition();
-    const playerTuple: [number, number, number] = playerPosition
-      ? [playerPosition.x, playerPosition.y, playerPosition.z]
-      : [...spawnPosition];
-
-    if (location.zone === "equip" && location.slot === "primary") {
-      const result = dropWeaponFromSlot("primary", playerTuple);
-      emitPlayerSnapshot();
-      return result;
-    }
-    if (location.zone === "equip" && location.slot === "secondary") {
-      const result = dropWeaponFromSlot("secondary", playerTuple);
-      emitPlayerSnapshot();
-      return result;
-    }
-
-    if (location.zone === "nearby") {
-      const itemId = inventoryRef.current.getGroundItemId(location.id);
-      if (itemId === "weapon_rifle") {
-        const result = equipGroundWeaponToSlot(
-          location.id,
-          "primary",
-          playerTuple,
-        );
-        syncWeaponAmmoFromInventory();
-        emitPlayerSnapshot();
-        return result;
-      }
-      if (itemId === "weapon_sniper") {
-        const result = equipGroundWeaponToSlot(
-          location.id,
-          "secondary",
-          playerTuple,
-        );
-        syncWeaponAmmoFromInventory();
-        emitPlayerSnapshot();
-        return result;
-      }
-    }
-
-    const movedItemId = location.zone === "nearby"
-      ? inventoryRef.current.getGroundItemId(location.id)
-      : null;
-
-    const result = inventoryRef.current.quickMove(
-      location,
-      playerTuple,
-      weaponRef.current.getLoadoutState(),
-    );
-    if (result.ok) {
-      if (isAmmoItemId(movedItemId)) {
-        schedulePracticeAmmoRefill();
-      }
-      syncWeaponAmmoFromInventory();
-      emitPlayerSnapshot();
-    }
-    return result;
-  }, [
-    dropWeaponFromSlot,
-    emitPlayerSnapshot,
-    equipGroundWeaponToSlot,
-    syncWeaponAmmoFromInventory,
-    isAmmoItemId,
-    schedulePracticeAmmoRefill,
-    spawnPosition,
   ]);
 
   useEffect(() => {
@@ -2605,33 +2162,8 @@ export const GameplayRuntime = forwardRef<
     hasPointerLock: () => {
       return controllerRef.current?.hasPointerLock() ?? false;
     },
-    dropWeaponForReturn: () => {
-      const playerPosition = controllerRef.current?.getPosition();
-      if (!playerPosition) {
-        return;
-      }
-      const activeSlot = weaponRef.current.getActiveSlotId() === "slotA"
-        ? "primary"
-        : "secondary";
-      dropWeaponFromSlot(activeSlot, [
-        playerPosition.x,
-        playerPosition.y,
-        playerPosition.z,
-      ]);
-    },
-    moveInventoryItem: (request) => {
-      return handleMoveInventoryItem(request);
-    },
-    quickMoveInventoryItem: (location) => {
-      return handleQuickMoveInventoryItem(location);
-    },
     resetForMenu,
-  }), [
-    dropWeaponFromSlot,
-    handleMoveInventoryItem,
-    handleQuickMoveInventoryItem,
-    resetForMenu,
-  ]);
+  }), [resetForMenu]);
 
   useEffect(() => {
     if (lastPhaseRef.current === presentation.phase) {
@@ -2650,18 +2182,7 @@ export const GameplayRuntime = forwardRef<
   useFrame((_, delta) => {
     const clampedDelta = Math.min(delta, 1 / 20);
     const nowMs = performance.now();
-    const practiceAmmoRespawnAt = practiceAmmoRespawnAtRef.current;
-    if (
-      practiceAmmoRespawnAt !== null &&
-      nowMs >= practiceAmmoRespawnAt
-    ) {
-      practiceAmmoRespawnAtRef.current = null;
-      applyScheduledPracticeAmmoRefill();
-    }
     const weapon = weaponRef.current;
-    weapon.setAttachmentRuntimeModifiers(
-      inventoryRef.current.getAttachmentModifiers(),
-    );
     const audio = audioRef.current;
     const activeWeaponKind = weapon.getActiveWeapon();
     const movementSettings = movementSettingsRef.current;
@@ -2921,10 +2442,7 @@ export const GameplayRuntime = forwardRef<
     crouchTransitionUseRifleRef.current = crouchTransitionUseRifle;
     crouchTransitionPoseFromRef.current = crouchTransitionPoseFrom;
 
-    const activeQuickSlot = inventoryRef.current.getActiveQuickSlot();
-    const weaponControlEnabled = activeQuickSlot === "primary" ||
-      activeQuickSlot === "secondary";
-    const fireInputHeld = weaponControlEnabled && rifleFireIntentRef.current;
+    const fireInputHeld = rifleFireIntentRef.current;
     const preUpdateFireState = weapon.getFireState(nowMs);
     const fireAnimationIntent = fireInputHeld &&
       preUpdateFireState.reason === "none";
@@ -3795,8 +3313,6 @@ export const GameplayRuntime = forwardRef<
         nextAnimState === "rifleRunStart" ||
         nextAnimState === "rifleRunStop");
     weapon.setMovementState(movementActive || slideMotionActive, weaponSprinting, crouched);
-    syncWeaponAmmoFromInventory();
-    const preUpdateLoadout = weapon.getLoadoutState();
     const shots = weapon.update(clampedDelta, nowMs, camera);
     const fireState = weapon.getFireState(nowMs);
     if (
@@ -3808,29 +3324,6 @@ export const GameplayRuntime = forwardRef<
       audio.playDryFire();
     }
     const postUpdateLoadout = weapon.getLoadoutState();
-    const rifleReserveSpent = postUpdateLoadout.slotA.hasWeapon &&
-        postUpdateLoadout.slotA.weaponKind === "rifle"
-      ? Math.max(
-        0,
-        preUpdateLoadout.slotA.reserveAmmo -
-          postUpdateLoadout.slotA.reserveAmmo,
-      )
-      : 0;
-    const sniperReserveSpent = postUpdateLoadout.slotB.hasWeapon &&
-        postUpdateLoadout.slotB.weaponKind === "sniper"
-      ? Math.max(
-        0,
-        preUpdateLoadout.slotB.reserveAmmo -
-          postUpdateLoadout.slotB.reserveAmmo,
-      )
-      : 0;
-    if (rifleReserveSpent > 0 && !practiceMap.infiniteAmmo) {
-      inventoryRef.current.consumeAmmo("ammo_rifle", rifleReserveSpent);
-    }
-    if (sniperReserveSpent > 0 && !practiceMap.infiniteAmmo) {
-      inventoryRef.current.consumeAmmo("ammo_sniper", sniperReserveSpent);
-    }
-
     const postUpdateReload = weapon.getReloadState(nowMs);
     const hudSyncKey = [
       postUpdateLoadout.slotA.magAmmo,
@@ -4057,7 +3550,6 @@ export const GameplayRuntime = forwardRef<
     }
 
     const worldState = weapon.getWorldState();
-    const groundWeaponState = inventoryRef.current.getGroundWeaponVisualState();
     const displayedWeapon = resolveDisplayedWeapon(
       weapon,
       switchState,
@@ -4103,20 +3595,6 @@ export const GameplayRuntime = forwardRef<
       backWeaponAnchor,
     );
 
-    updateWorldWeaponMesh(
-      worldRiflePickupRef.current,
-      groundWeaponState.rifle.isPresentOnGround,
-      groundWeaponState.rifle.droppedPosition,
-      presentation.pickupReveal,
-      -Math.PI / 2,
-    );
-    updateWorldWeaponMesh(
-      worldSniperPickupRef.current,
-      groundWeaponState.sniper.isPresentOnGround,
-      groundWeaponState.sniper.droppedPosition,
-      presentation.pickupReveal,
-      -Math.PI / 2,
-    );
     updateTracerMesh(
       tracerRef.current,
       weapon,
@@ -4589,115 +4067,6 @@ export const GameplayRuntime = forwardRef<
           <meshBasicMaterial color="#ffd085" transparent opacity={0.9} />
         </mesh>
       </group>
-
-      <group ref={worldRiflePickupRef} visible>
-        {weaponModels.rifle
-          ? (
-            <WeaponModelInstance
-              source={weaponModels.rifle}
-              transform={WEAPON_MODEL_TRANSFORMS.world.rifle}
-            />
-          )
-          : (
-            <>
-              <mesh castShadow receiveShadow>
-                <boxGeometry args={[0.7, 0.12, 0.18]} />
-                <meshStandardMaterial
-                  color="#30363c"
-                  roughness={0.6}
-                  metalness={0.35}
-                />
-              </mesh>
-              <mesh position={[0.22, -0.08, 0]} castShadow receiveShadow>
-                <boxGeometry args={[0.22, 0.18, 0.06]} />
-                <meshStandardMaterial
-                  color="#514942"
-                  roughness={0.85}
-                  metalness={0.1}
-                />
-              </mesh>
-              <mesh
-                position={[-0.22, 0, 0]}
-                rotation={[0, 0, Math.PI / 2]}
-                castShadow
-                receiveShadow
-              >
-                <cylinderGeometry args={[0.02, 0.02, 0.55, 10]} />
-                <meshStandardMaterial
-                  color="#1e2328"
-                  roughness={0.5}
-                  metalness={0.55}
-                />
-              </mesh>
-            </>
-          )}
-      </group>
-
-      <group ref={worldSniperPickupRef} visible>
-        {weaponModels.sniper
-          ? (
-            <WeaponModelInstance
-              source={weaponModels.sniper}
-              transform={WEAPON_MODEL_TRANSFORMS.world.sniper}
-            />
-          )
-          : (
-            <>
-              <mesh castShadow receiveShadow>
-                <boxGeometry args={[0.78, 0.08, 0.11]} />
-                <meshStandardMaterial
-                  color="#2a3036"
-                  roughness={0.52}
-                  metalness={0.4}
-                />
-              </mesh>
-              <mesh
-                position={[-0.36, 0.01, 0]}
-                rotation={[0, 0, Math.PI / 2]}
-                castShadow
-                receiveShadow
-              >
-                <cylinderGeometry args={[0.014, 0.014, 0.72, 10]} />
-                <meshStandardMaterial
-                  color="#1b2025"
-                  roughness={0.45}
-                  metalness={0.62}
-                />
-              </mesh>
-            </>
-          )}
-      </group>
-
-      {groundAmmoVisualState.rifle.map((position, index) => (
-        <mesh
-          key={`ammo-rifle-${index}-${position.join("-")}`}
-          position={position}
-          castShadow
-          receiveShadow
-        >
-          <boxGeometry args={[0.24, 0.24, 0.24]} />
-          <meshStandardMaterial
-            color="#3b82f6"
-            roughness={0.42}
-            metalness={0.18}
-          />
-        </mesh>
-      ))}
-      {groundAmmoVisualState.sniper.map((position, index) => (
-        <mesh
-          key={`ammo-sniper-${index}-${position.join("-")}`}
-          position={position}
-          castShadow
-          receiveShadow
-        >
-          <boxGeometry args={[0.24, 0.24, 0.24]} />
-          <meshStandardMaterial
-            color="#ef4444"
-            roughness={0.42}
-            metalness={0.18}
-          />
-        </mesh>
-      ))}
 
       <mesh
         ref={tracerRef}

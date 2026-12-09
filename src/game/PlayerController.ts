@@ -18,7 +18,6 @@ import {
   type ControllerSettings,
   type CrouchMode,
   DEFAULT_PLAYER_SNAPSHOT,
-  type InventoryOpenMode,
   type MovementTier,
   type PlayerSnapshot,
   type WorldBounds,
@@ -33,8 +32,6 @@ import {
 } from './movement';
 
 type PlayerAction =
-  | 'pickup'
-  | 'drop'
   | 'unarm'
   | 'reload'
   | 'reset'
@@ -64,7 +61,6 @@ type UsePlayerControllerOptions = {
   controllerBindings: ControllerBindings;
   keybinds: ControlBindings;
   crouchMode: CrouchMode;
-  inventoryOpenMode: InventoryOpenMode;
   fov: number;
   inputEnabled: boolean;
   gameplayInputEnabled: boolean;
@@ -346,7 +342,6 @@ export function usePlayerController({
   controllerBindings,
   keybinds,
   crouchMode,
-  inventoryOpenMode,
   fov,
   inputEnabled,
   gameplayInputEnabled,
@@ -439,10 +434,6 @@ export function usePlayerController({
   const slideCancelReasonRef = useRef<SlideCancelReason>('none');
   const slideCooldownUntilRef = useRef(0);
   const slideSuppressCrouchUntilReleaseRef = useRef(false);
-  const inventoryPanelOpenRef = useRef(false);
-  const inventoryRestorePointerLockRef = useRef(false);
-  const controllerInventoryHeldRef = useRef(false);
-  const inventoryOpenModeRef = useRef<InventoryOpenMode>(inventoryOpenMode);
   const leanTargetRef = useRef(0);
   const leanLerpRef = useRef(0);
   const sniperZoomRef = useRef(1); // 1 = default, 2 = 2x zoom
@@ -477,7 +468,6 @@ export function usePlayerController({
   const controllerBindingsRef = useRef(controllerBindings);
   const keybindsRef = useRef(keybinds);
   const crouchModeSettingRef = useRef(crouchMode);
-  const inventoryOpenModeSettingRef = useRef(inventoryOpenMode);
   const fovRef = useRef(fov);
   const inputEnabledRef = useRef(inputEnabled);
   const gameplayInputEnabledRef = useRef(gameplayInputEnabled);
@@ -695,34 +685,6 @@ export function usePlayerController({
     element.requestPointerLock();
   }, [focusCanvas]);
 
-  const closeInventoryPanel = useCallback((
-    restorePointerLock = inventoryRestorePointerLockRef.current,
-  ) => {
-    if (!inventoryPanelOpenRef.current) {
-      return;
-    }
-    inventoryPanelOpenRef.current = false;
-    if (
-      restorePointerLock &&
-      inputEnabledRef.current &&
-      gameplayInputEnabledRef.current &&
-      document.pointerLockElement !== gl.domElement &&
-      document.visibilityState === 'visible'
-    ) {
-      requestLock(gl.domElement);
-    }
-    inventoryRestorePointerLockRef.current = false;
-  }, [gl.domElement, requestLock]);
-
-  const openInventoryPanel = useCallback(() => {
-    inventoryRestorePointerLockRef.current =
-      document.pointerLockElement === gl.domElement;
-    inventoryPanelOpenRef.current = true;
-    clearHeldCombatInput();
-    if (document.pointerLockElement === gl.domElement) {
-      document.exitPointerLock();
-    }
-  }, [clearHeldCombatInput, gl.domElement]);
 
   useEffect(() => {
     onPauseMenuToggleRef.current = onPauseMenuToggle;
@@ -801,11 +763,6 @@ export function usePlayerController({
   }, [crouchMode]);
 
   useEffect(() => {
-    inventoryOpenModeSettingRef.current = inventoryOpenMode;
-    inventoryOpenModeRef.current = inventoryOpenMode;
-  }, [inventoryOpenMode]);
-
-  useEffect(() => {
     fovRef.current = fov;
   }, [fov]);
 
@@ -817,8 +774,6 @@ export function usePlayerController({
       jumpQueuedRef.current = false;
       crouchedRef.current = false;
       crouchHoldLatchRef.current = false;
-      controllerInventoryHeldRef.current = false;
-      inventoryPanelOpenRef.current = false;
       sprintPressedRef.current = false;
       walkPressedRef.current = false;
       controllerSprintToggleRef.current = false;
@@ -845,8 +800,6 @@ export function usePlayerController({
       jumpQueuedRef.current = false;
       crouchedRef.current = false;
       crouchHoldLatchRef.current = false;
-      controllerInventoryHeldRef.current = false;
-      inventoryPanelOpenRef.current = false;
       sprintPressedRef.current = false;
       walkPressedRef.current = false;
       controllerSprintToggleRef.current = false;
@@ -892,10 +845,6 @@ export function usePlayerController({
 
       if (event.code === 'Escape' && !event.repeat) {
         event.preventDefault();
-        if (inventoryPanelOpenRef.current) {
-          closeInventoryPanel();
-          return;
-        }
         onPauseMenuToggleRef.current?.();
         return;
       }
@@ -909,12 +858,6 @@ export function usePlayerController({
 
       keyStateRef.current[event.code] = true;
 
-      if (event.code === bindings.pickup && !event.repeat) {
-        actionCallbackRef.current('pickup');
-      }
-      if (event.code === bindings.drop && !event.repeat) {
-        actionCallbackRef.current('drop');
-      }
       if (event.code === bindings.unarm && !event.repeat) {
         actionCallbackRef.current('unarm');
       }
@@ -937,24 +880,9 @@ export function usePlayerController({
       if (event.code === bindings.toggleView && !event.repeat) {
         firstPersonRef.current = !firstPersonRef.current;
       }
-      if (event.code === bindings.tab) {
-        event.preventDefault();
-        if (inventoryOpenModeSettingRef.current === 'toggle') {
-          if (!event.repeat) {
-            if (inventoryPanelOpenRef.current) {
-              closeInventoryPanel();
-            } else {
-              openInventoryPanel();
-            }
-          }
-        } else {
-          openInventoryPanel();
-        }
-      }
-
       if (
         event.code === crouchBinding &&
-        (pointerLockedRef.current || inventoryPanelOpenRef.current)
+        pointerLockedRef.current
       ) {
         if (!event.repeat) {
           crouchPressedRef.current = true;
@@ -964,7 +892,7 @@ export function usePlayerController({
       if (
         event.code === bindings.jump &&
         !event.repeat &&
-        (pointerLockedRef.current || inventoryPanelOpenRef.current) &&
+        pointerLockedRef.current &&
         groundedRef.current
       ) {
         if (slidePhaseRef.current !== 'none') {
@@ -995,18 +923,10 @@ export function usePlayerController({
           crouchedRef.current = false;
         }
       }
-      if (event.code === keybindsRef.current.tab) {
-        if (inventoryOpenModeSettingRef.current === 'hold') {
-          closeInventoryPanel();
-        }
-      }
     };
 
     const onMouseDown = (event: MouseEvent) => {
       if (!inputEnabledRef.current || !gameplayInputEnabledRef.current) {
-        return;
-      }
-      if (inventoryPanelOpenRef.current) {
         return;
       }
       if (event.button === 2) {
@@ -1095,7 +1015,7 @@ export function usePlayerController({
         clearHeldCombatInput();
       }
       if (!locked) {
-        if (!inventoryPanelOpenRef.current) {
+        {
           keyStateRef.current = {};
           crouchPressedRef.current = false;
           jumpQueuedRef.current = false;
@@ -1112,7 +1032,6 @@ export function usePlayerController({
           leanTargetRef.current = 0;
           leanLerpRef.current = 0;
           resetSlideState(bodyYawRef.current);
-          controllerInventoryHeldRef.current = false;
         }
       }
     };
@@ -1138,9 +1057,7 @@ export function usePlayerController({
     };
   }, [
     clearHeldCombatInput,
-    closeInventoryPanel,
     gl.domElement,
-    openInventoryPanel,
     requestLock,
     resetSlideState,
     syncTriggerHeld,
@@ -1158,7 +1075,7 @@ export function usePlayerController({
     const gameplayInputEnabled = gameplayInputEnabledRef.current;
     const controllerConnected = controllerState.connected;
     const keyboardMovementEnabled =
-      gameplayInputEnabled && (pointerLockedRef.current || inventoryPanelOpenRef.current);
+      gameplayInputEnabled && pointerLockedRef.current;
     const controllerMovementEnabled =
       gameplayInputEnabled && controllerConnected;
     const weaponEquipped = weaponEquippedGetterRef.current();
@@ -1170,7 +1087,6 @@ export function usePlayerController({
       controllerConnected &&
       inputEnabledRef.current &&
       (controllerState.pausePressed ||
-        controllerState.inventoryPressed ||
         controllerState.jumpPressed ||
         controllerState.crouchPressed ||
         controllerState.reloadPressed ||
@@ -1190,44 +1106,14 @@ export function usePlayerController({
 
     if (controllerState.pausePressed && onPauseMenuToggleRef.current) {
       clearHeldCombatInput();
-      controllerInventoryHeldRef.current = false;
       controllerSprintToggleRef.current = false;
-      if (inventoryPanelOpenRef.current) {
-        closeInventoryPanel();
-      } else {
-        onPauseMenuToggleRef.current();
-      }
+      onPauseMenuToggleRef.current();
     }
 
-    if (inputEnabledRef.current) {
-      const controllerInventoryHeld =
-        controllerMovementEnabled && controllerState.inventoryHeld;
-      if (inventoryOpenModeSettingRef.current === 'toggle') {
-        if (controllerState.inventoryPressed) {
-          if (inventoryPanelOpenRef.current) {
-            closeInventoryPanel();
-          } else {
-            openInventoryPanel();
-          }
-        }
-      } else if (controllerInventoryHeld) {
-        if (!inventoryPanelOpenRef.current) {
-          openInventoryPanel();
-        }
-      } else if (controllerInventoryHeldRef.current) {
-        closeInventoryPanel();
-      }
-      controllerInventoryHeldRef.current = controllerInventoryHeld;
-    } else {
-      controllerInventoryHeldRef.current = false;
-    }
-
-    const inventoryOpen = inventoryPanelOpenRef.current;
     const movementEnabled = keyboardMovementEnabled || controllerMovementEnabled;
     const mouseLookEnabled =
-      gameplayInputEnabled && pointerLockedRef.current && !inventoryOpen;
-    const controllerActionEnabled =
-      controllerMovementEnabled && !inventoryOpen;
+      gameplayInputEnabled && pointerLockedRef.current;
+    const controllerActionEnabled = controllerMovementEnabled;
     const controllerLookEnabled = controllerActionEnabled;
     if (!controllerConnected || !controllerSettingsValue.toggleSprint) {
       controllerSprintToggleRef.current = false;
@@ -1249,7 +1135,6 @@ export function usePlayerController({
       controllerAdsHeldRef.current =
         controllerActionEnabled && controllerState.adsHeld;
       adsRef.current =
-        !inventoryOpen &&
         ((pointerLockedRef.current && mouseAdsHeldRef.current) ||
           controllerAdsHeldRef.current);
     }
@@ -1259,7 +1144,6 @@ export function usePlayerController({
     syncTriggerHeld(
       (gameplayInputEnabled &&
         pointerLockedRef.current &&
-        !inventoryOpen &&
         mouseTriggerHeldRef.current) ||
         controllerTriggerHeldRef.current,
     );
@@ -1319,12 +1203,6 @@ export function usePlayerController({
 
     const bindings = keybindsRef.current;
     if (controllerActionEnabled) {
-      if (controllerState.pickupPressed) {
-        actionCallbackRef.current('pickup');
-      }
-      if (controllerState.dropPressed) {
-        actionCallbackRef.current('drop');
-      }
       if (controllerState.reloadPressed) {
         actionCallbackRef.current('reload');
       }
@@ -2229,10 +2107,6 @@ export function usePlayerController({
       snap.grounded = groundedRef.current;
       snap.pointerLocked = pointerLockedRef.current;
       snap.controllerConnected = controllerConnected;
-      snap.canInteract = false;
-      snap.interactWeaponKind = null;
-      snap.inventoryPanelOpen = inventoryOpen;
-      snap.inventoryPanelMode = inventoryOpenModeRef.current;
       snapshotCallbackRef.current(snap);
     }
   });
@@ -2353,7 +2227,6 @@ export function usePlayerController({
       crouchCameraLerpRef.current = 0;
       crouchHoldLatchRef.current = false;
       crouchPressedRef.current = false;
-      inventoryPanelOpenRef.current = false;
       firstPersonRef.current = false;
       viewModeLerpRef.current = 0;
       headYawOffsetRef.current = 0;
@@ -2383,10 +2256,6 @@ export function usePlayerController({
       snapshot.moving = false;
       snapshot.grounded = true;
       snapshot.pointerLocked = pointerLockedRef.current;
-      snapshot.canInteract = false;
-      snapshot.interactWeaponKind = null;
-      snapshot.inventoryPanelOpen = false;
-      snapshot.inventoryPanelMode = inventoryOpenModeRef.current;
       snapshotCallbackRef.current(snapshot);
       movementProfileRef.current = {
         walkScale: 1,

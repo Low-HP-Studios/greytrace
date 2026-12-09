@@ -32,7 +32,6 @@ import {
   formatKeyCode,
   menuTitle,
 } from "./SettingsPanels";
-import { PubgInventoryOverlay } from "./inventory/PubgInventoryOverlay";
 import { useControllerUiNavigation } from "./useControllerUiNavigation";
 import type { SniperRechamberState, WeaponKind } from "./Weapon";
 import {
@@ -42,9 +41,6 @@ import {
   type ExperiencePhase,
   type GameSettings,
   type HudOverlayToggles,
-  type InventoryMoveLocation,
-  type InventoryMoveRequest,
-  type InventoryMoveResult,
   type MapId,
   type PerfMetrics,
   type PlayerSnapshot,
@@ -204,11 +200,6 @@ function isPlayerSnapshotEqual(previous: PlayerSnapshot, next: PlayerSnapshot) {
     previous.crouched === next.crouched &&
     previous.pointerLocked === next.pointerLocked &&
     previous.controllerConnected === next.controllerConnected &&
-    previous.canInteract === next.canInteract &&
-    previous.interactWeaponKind === next.interactWeaponKind &&
-    previous.inventoryPanelOpen === next.inventoryPanelOpen &&
-    previous.inventoryPanelMode === next.inventoryPanelMode &&
-    previous.inventory.revision === next.inventory.revision &&
     previous.weaponLoadout.activeSlot === next.weaponLoadout.activeSlot &&
     isLoadoutSlotEqual(previous.weaponLoadout.slotA, next.weaponLoadout.slotA) &&
     isLoadoutSlotEqual(previous.weaponLoadout.slotB, next.weaponLoadout.slotB) &&
@@ -399,7 +390,6 @@ export function GameRoot({
   const shotBloomFrameRef = useRef<number | null>(null);
   const shotBloomLastTimeRef = useRef(0);
   const [settingsImportDraft, setSettingsImportDraft] = useState("");
-  const inventoryOpen = phase === "playing" && player.inventoryPanelOpen;
   const [hasBeenLocked, setHasBeenLocked] = useState(false);
   const returnResetDoneRef = useRef(false);
   const enteredPlayingAtRef = useRef(0);
@@ -407,7 +397,6 @@ export function GameRoot({
   const pointerLockFallbackFrameRef = useRef<number | null>(null);
   const pointerLockFallbackVerifyFrameRef = useRef<number | null>(null);
   const previousPointerLockedRef = useRef(player.pointerLocked);
-  const previousInventoryPanelOpenRef = useRef(player.inventoryPanelOpen);
   const bootRevealStartedRef = useRef(false);
   const isGameplayPaused =
     booting ||
@@ -415,7 +404,6 @@ export function GameRoot({
     pauseMenuOpen ||
     (phase === "playing" &&
       needsPointerLock &&
-      !inventoryOpen &&
       !player.controllerConnected);
 
   useEffect(() => {
@@ -442,7 +430,6 @@ export function GameRoot({
         if (
           phaseRef.current !== "playing" ||
           pauseMenuOpenRef.current ||
-          playerRef.current.inventoryPanelOpen ||
           playerRef.current.controllerConnected
         ) {
           return;
@@ -507,7 +494,6 @@ export function GameRoot({
       player.pointerLocked ||
       !hasBeenLocked ||
       pauseMenuOpenRef.current ||
-      player.inventoryPanelOpen ||
       needsPointerLock
     ) {
       return;
@@ -518,28 +504,7 @@ export function GameRoot({
     needsPointerLock,
     openPauseMenu,
     phase,
-    player.inventoryPanelOpen,
     player.pointerLocked,
-  ]);
-
-  useEffect(() => {
-    const wasInventoryOpen = previousInventoryPanelOpenRef.current;
-    previousInventoryPanelOpenRef.current = player.inventoryPanelOpen;
-    if (
-      phase !== "playing" ||
-      !wasInventoryOpen ||
-      player.inventoryPanelOpen ||
-      player.controllerConnected ||
-      pauseMenuOpenRef.current
-    ) {
-      return;
-    }
-    schedulePointerLockFallbackCheck();
-  }, [
-    phase,
-    player.controllerConnected,
-    player.inventoryPanelOpen,
-    schedulePointerLockFallbackCheck,
   ]);
 
   useEffect(() => {
@@ -857,39 +822,11 @@ export function GameRoot({
     setMenuSettingsOpen(false);
     setPauseMenuOpen(false);
     sceneRef.current?.releasePointerLock();
-    sceneRef.current?.dropWeaponForReturn();
     sceneRef.current?.resetForMenu();
     setHitMarker({ until: 0, kind: "body" });
     setHasBeenLocked(false);
     setPhase("menu");
   }, [clearPointerLockFallbackCheck]);
-
-  const reportInventoryResult = useCallback((result: InventoryMoveResult) => {
-    if (result.ok) {
-      return;
-    }
-    if (result.message) {
-      toast.warning(result.message);
-    }
-  }, []);
-
-  const handleMoveInventoryItem = useCallback((request: InventoryMoveRequest) => {
-    const result = sceneRef.current?.moveInventoryItem(request) ?? {
-      ok: false,
-      message: "Inventory runtime unavailable.",
-    };
-    reportInventoryResult(result);
-    return result;
-  }, [reportInventoryResult]);
-
-  const handleQuickMoveInventoryItem = useCallback((location: InventoryMoveLocation) => {
-    const result = sceneRef.current?.quickMoveInventoryItem(location) ?? {
-      ok: false,
-      message: "Inventory runtime unavailable.",
-    };
-    reportInventoryResult(result);
-    return result;
-  }, [reportInventoryResult]);
 
   const handleHitMarker = useCallback(
     (kind: HitMarkerKind, damage: number, targetId: string) => {
@@ -1471,26 +1408,8 @@ export function GameRoot({
     (settings.sensitivity.look * settings.sensitivity.rifleAds).toFixed(2);
   const effectiveSniperAds =
     (settings.sensitivity.look * settings.sensitivity.sniperAds).toFixed(2);
-  const interactItemLabel = player.interactWeaponKind === "sniper"
-    ? "Sniper"
-    : player.interactWeaponKind === "rifle"
-    ? "Rifle"
-    : "Item";
-  const pickupPromptLabel = player.controllerConnected
-    ? formatControllerButtonIndex(settings.controllerBindings.pickup)
-    : formatKeyCode(settings.keybinds.pickup);
-  const interactPromptLabel = player.canInteract
-    ? `Press ${pickupPromptLabel} to loot ${
-      interactItemLabel
-    }`
-    : "";
-
   const gameplayHudVisible = phase === "playing";
-  const showInventoryOverlay = gameplayHudVisible && player.inventoryPanelOpen;
-  const showInteractPrompt = gameplayHudVisible && !isGameplayPaused &&
-    !showInventoryOverlay &&
-    player.canInteract;
-  const combatHudVisible = gameplayHudVisible && !showInventoryOverlay;
+  const combatHudVisible = gameplayHudVisible;
   const uiOverlayClassName = "ui-overlay";
   const renderCrosshair = (
     className = "",
@@ -1574,7 +1493,7 @@ export function GameRoot({
   });
 
   useControllerUiNavigation({
-    active: !showSettingsModal && (phase === "menu" || showInventoryOverlay),
+    active: !showSettingsModal && phase === "menu",
     rootRef: appShellRef,
   });
 
@@ -1583,7 +1502,7 @@ export function GameRoot({
       ref={appShellRef}
       data-controller-nav-scope="true"
       className={`app-shell ${
-        showInventoryOverlay ? "inventory-open" : isGameplayPaused ? "paused" : "playing"
+        isGameplayPaused ? "paused" : "playing"
       } phase-${phase}`}
     >
       <LobbyMusicController
@@ -1723,26 +1642,6 @@ export function GameRoot({
               </div>
             )
             : null}
-          {showInteractPrompt
-            ? (
-              <div className="interact-prompt" role="status">
-                {interactPromptLabel}
-              </div>
-            )
-            : null}
-          {showInventoryOverlay
-            ? (
-              <PubgInventoryOverlay
-                inventory={player.inventory}
-                player={player}
-                keybinds={settings.keybinds}
-                onMoveItem={handleMoveInventoryItem}
-                onQuickMove={handleQuickMoveInventoryItem}
-              />
-            )
-            : null}
-
-
           {showSettingsModal
             ? (
               <div
@@ -2138,7 +2037,7 @@ export function GameRoot({
                         <div className="menu-sections">
                           <MenuSection
                             title="Input behavior"
-                            blurb="Set the basics for movement, controller support, and how the inventory behaves."
+                            blurb="Set the basics for movement and controller support."
                           >
                             <SwitchRow
                               label="Enable controller input"
@@ -2225,42 +2124,6 @@ export function GameRoot({
                                     }))}
                                 >
                                   Toggle
-                                </button>
-                              </div>
-                            </div>
-                            <div className="field-row">
-                              <div>
-                                <div className="field-label">Inventory open mode</div>
-                                <div className="field-hint">
-                                  Toggle keeps the inventory open until you press again. Hold closes it on release.
-                                </div>
-                              </div>
-                              <div className="segmented-row compact">
-                                <button
-                                  type="button"
-                                  className={`chip-btn ${
-                                    settings.inventoryOpenMode === "toggle" ? "active" : ""
-                                  }`}
-                                  onClick={() =>
-                                    setSettings((prev) => ({
-                                      ...prev,
-                                      inventoryOpenMode: "toggle",
-                                    }))}
-                                >
-                                  Toggle
-                                </button>
-                                <button
-                                  type="button"
-                                  className={`chip-btn ${
-                                    settings.inventoryOpenMode === "hold" ? "active" : ""
-                                  }`}
-                                  onClick={() =>
-                                    setSettings((prev) => ({
-                                      ...prev,
-                                      inventoryOpenMode: "hold",
-                                    }))}
-                                >
-                                  Hold
                                 </button>
                               </div>
                             </div>
@@ -3450,7 +3313,7 @@ export function GameRoot({
       <ControllerCursor
         enabled={settings.controller.enabled &&
           !practiceLoading &&
-          (phase === "menu" || showSettingsModal || showInventoryOverlay)}
+          (phase === "menu" || showSettingsModal)}
         scopeRef={showSettingsModal ? settingsModalRef : appShellRef}
         moveDeadzone={settings.controller.moveDeadzone}
         inputSuspended={controllerBindingCapture !== null}

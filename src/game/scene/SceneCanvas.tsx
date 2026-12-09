@@ -26,9 +26,6 @@ import {
 } from "../Targets";
 import type {
   GameSettings,
-  InventoryMoveLocation,
-  InventoryMoveRequest,
-  InventoryMoveResult,
   PerfMetrics,
   PlayerSnapshot,
   ScenePresentation,
@@ -157,9 +154,6 @@ export type SceneHandle = {
   requestPointerLock: () => void;
   releasePointerLock: () => void;
   hasPointerLock: () => boolean;
-  dropWeaponForReturn: () => void;
-  moveInventoryItem: (request: InventoryMoveRequest) => InventoryMoveResult;
-  quickMoveInventoryItem: (location: InventoryMoveLocation) => InventoryMoveResult;
   resetForMenu: () => void;
 };
 
@@ -577,21 +571,6 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
     hasPointerLock: () => {
       return runtimeRef.current?.hasPointerLock() ?? false;
     },
-    dropWeaponForReturn: () => {
-      runtimeRef.current?.dropWeaponForReturn();
-    },
-    moveInventoryItem: (request) => {
-      return runtimeRef.current?.moveInventoryItem(request) ?? {
-        ok: false,
-        message: "Runtime unavailable.",
-      };
-    },
-    quickMoveInventoryItem: (location) => {
-      return runtimeRef.current?.quickMoveInventoryItem(location) ?? {
-        ok: false,
-        message: "Runtime unavailable.",
-      };
-    },
     resetForMenu: () => {
       handleResetTargets();
       runtimeRef.current?.resetForMenu();
@@ -691,7 +670,6 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
         controllerBindings={settings.controllerBindings}
         keybinds={settings.keybinds}
         crouchMode={settings.crouchMode}
-        inventoryOpenMode={settings.inventoryOpenMode}
         fov={settings.fov}
         weaponAlignment={settings.weaponAlignment}
         movement={settings.movement}

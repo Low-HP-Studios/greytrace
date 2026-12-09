@@ -1,7 +1,6 @@
 import type { BlockingVolume, JumpPad, WalkableSurface } from '../map-layout';
 import type { CollisionRect, MapId, TargetState, WorldBounds } from '../types';
 import { createDefaultTargets } from '../Targets';
-import type { StaticGroundSpawn } from '../inventory/inventory-data';
 
 export type OccluderVolume = {
   center: [number, number, number];
@@ -37,12 +36,9 @@ export type PracticeMapDefinition = {
     pitch: number;
   };
   targets: readonly TargetState[];
-  groundSpawns: readonly StaticGroundSpawn[];
   walkableSurfaces?: readonly WalkableSurface[];
   blockingVolumes?: readonly BlockingVolume[];
   jumpPads?: readonly JumpPad[];
-  infiniteAmmo?: boolean;
-  spawnWithRifle?: boolean;
   environment: PracticeMapEnvironment;
 };
 
@@ -60,13 +56,6 @@ const RANGE_WORLD_BOUNDS: WorldBounds = {
 const RANGE_COLLIDERS: readonly CollisionRect[] = [
   { minX: -62, maxX: -58, minZ: -42, maxZ: -38 },
   { minX: 53, maxX: 57, minZ: 38, maxZ: 42 },
-];
-
-const RANGE_GROUND_SPAWNS: readonly StaticGroundSpawn[] = [
-  { itemId: 'weapon_rifle', quantity: 1, position: [1.4, 0.05, 3.5] },
-  { itemId: 'weapon_sniper', quantity: 1, position: [1.9, 0.05, 3.5] },
-  { itemId: 'ammo_rifle', quantity: 150, position: [0.95, 0.14, 3.85] },
-  { itemId: 'ammo_sniper', quantity: 30, position: [2.35, 0.14, 3.85] },
 ];
 
 // ═══════════════════════════════════════════════════════════
@@ -312,7 +301,6 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
     pitch: DEFAULT_PLAYER_PITCH,
   },
   targets: createDefaultTargets(),
-  groundSpawns: RANGE_GROUND_SPAWNS,
   environment: { kind: 'range-procedural' },
 };
 
@@ -328,12 +316,9 @@ export const MAP1_PRACTICE_MAP: PracticeMapDefinition = {
   occluderVolumes: [],
   playerSpawn: MAP1_PLAYER_SPAWN,
   targets: [],
-  groundSpawns: [],
   walkableSurfaces: TDM_WALKABLE_SURFACES,
   blockingVolumes: TDM_BLOCKING_VOLUMES,
   jumpPads: TDM_JUMP_PADS,
-  infiniteAmmo: true,
-  spawnWithRifle: true,
   environment: { kind: 'tdm-procedural' },
 };
 
