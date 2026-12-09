@@ -1,0 +1,112 @@
+.maintenance {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(214, 180, 138, 0.16), transparent 55%),
+    #0d0e0e;
+  color: #f6f1ea;
+  font-family: "Google Sans Flex", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.maintenance__card {
+  width: min(560px, 100%);
+  padding: 40px 36px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(31, 33, 34, 0.85), rgba(11, 12, 12, 0.9));
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.4);
+  text-align: center;
+}
+
+.maintenance__brand {
+  margin: 0 0 18px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(236, 211, 181, 0.8);
+}
+
+.maintenance__title {
+  margin: 0 0 12px;
+  font-size: clamp(26px, 5vw, 36px);
+  line-height: 1.1;
+}
+
+.maintenance__lead {
+  margin: 0 0 28px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: rgba(246, 241, 234, 0.68);
+}
+
+.maintenance__timer {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 28px;
+}
+
+.maintenance__unit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.maintenance__value {
+  font-size: clamp(26px, 6vw, 38px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.maintenance__label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(246, 241, 234, 0.45);
+}
+
+.maintenance__late {
+  margin: 0 0 28px;
+  font-size: 15px;
+  color: rgba(236, 211, 181, 0.9);
+}
+
+.maintenance__status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 2.6em;
+  margin: 0;
+  font-size: 14px;
+  color: rgba(246, 241, 234, 0.75);
+}
+
+.maintenance__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d6b48a;
+  animation: maintenance-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes maintenance-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .maintenance__dot {
+    animation: none;
+  }
+}
