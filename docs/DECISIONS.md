@@ -245,3 +245,11 @@ Validation: typecheck and production build pass; lint reports zero errors and th
 warnings. Embedded-browser smoke check reached the lobby, entered Range and Arena with both
 weapons equipped, and opened settings. Pointer lock is unavailable in the embedded browser, so
 aiming, firing and the in-game ammo HUD need a normal-browser pass.
+
+## 2026-12-09 - One static day environment; remove deathmatch arena
+
+Removed the three selectable sky themes (Northern Lights, Anime Sky, Space Nebula) and
+their GLB domes in favour of one procedural day sky (`drei` `Sky`) with fixed lighting in
+`scene/day-environment.ts`. Removed the deathmatch `Arena` map (`map1`) and its procedural
+environment. Only `Range` remains until the configurable arena is built after the asset phase.
+Jump-pad runtime support stays, since the new arena will likely reuse it.

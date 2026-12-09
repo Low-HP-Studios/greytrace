@@ -25,7 +25,7 @@ Originally started as an FPS prototype, converted to TPS for visible character f
   - Persists settings/profile data and handles GLB-map fallback if the asset fails to load
   - Passes settings + callbacks into scene runtime
 - `src/game/scene/practice-maps.ts`
-  - Practice map registry for `range` and `tdm`
+  - Practice map registry (only `range` for now)
   - Owns map-specific bounds, collision rectangles, spawn points, and targets
 - `src/game/scene/SceneCanvas.tsx`
   - R3F `Canvas`; mounts `GameplayRuntime` (per-frame player, weapon, character and hit orchestration)

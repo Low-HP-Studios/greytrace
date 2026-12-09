@@ -33,8 +33,8 @@ Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, 
 - **`Weapon.ts`** — `WeaponSystem` class: two slots (rifle/sniper), fire rate, recoil, reload, ADS, switch animation, sniper rechamber.
 - **`Targets.tsx`** — Shootable character targets with HP, hit flash, death/respawn, plus helpers (`createDefaultTargets`, `raycastTargets`).
 - **`Audio.ts`** — `AudioManager` (Web Audio API) with voice pooling; synthesizes fallbacks when files are missing.
-- **`scene/practice-maps.ts`** — Map registry: `range` (procedural target range) and `map1` (Arena: procedural movement arena with jump pads).
-- **`scene/MapEnvironment.tsx`** — Renders the active map environment and sky.
+- **`scene/practice-maps.ts`** — Map registry. Only `range` (procedural target range) for now; a configurable arena is planned after the asset phase.
+- **`scene/MapEnvironment.tsx`** — Renders the active map environment and the procedural day sky.
 - **`scene/CharacterModel.ts`**, **`characters.ts`** — Character loading/animation. Only the Trooper placeholder remains until the custom model ships.
 - **`settings/`** — Settings defaults, persistence (`localStorage`), and menu constants. **`SettingsPanels.tsx`** holds shared settings UI components.
 - **`hud/`** — `TrainerHud` (ammo/reload) and `MinimalStatsBar` (FPS/CPU/GPU).

@@ -1,16 +1,10 @@
 import {
-  loadGlbAsset,
   loadFbxAnimation,
   loadFbxAsset,
   preloadTextureAsset,
   type PreloadManifestEntry,
 } from "./AssetLoader";
 import type { AudioBufferKey, AudioManager } from "./Audio";
-import {
-  DEFAULT_SKY_ID,
-  getSkyById,
-  type SkyId,
-} from "./sky-registry";
 import type { PracticeMapDefinition } from "./scene/practice-maps";
 import {
   SIGHT_FBX_URL,
@@ -152,11 +146,8 @@ export function createDeferredBootPreloadManifest(
 
 export async function preloadPracticeMapAssets(
   practiceMap: PracticeMapDefinition,
-  skyId: SkyId = DEFAULT_SKY_ID,
 ): Promise<void> {
-  const requests: Array<Promise<unknown>> = [
-    loadGlbAsset(getSkyById(skyId).assetUrl),
-  ];
+  const requests: Array<Promise<unknown>> = [];
 
   switch (practiceMap.environment.kind) {
     case "range-procedural":
@@ -164,12 +155,6 @@ export async function preloadPracticeMapAssets(
   }
 
   await Promise.all(requests);
-}
-
-export async function preloadSkyAsset(
-  skyId: SkyId,
-): Promise<void> {
-  await loadGlbAsset(getSkyById(skyId).assetUrl);
 }
 
 function fileName(url: string) {

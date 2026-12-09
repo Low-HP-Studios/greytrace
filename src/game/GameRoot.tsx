@@ -9,7 +9,7 @@ import {
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { sharedAudioManager, type AudioVolumeSettings } from "./Audio";
-import { preloadPracticeMapAssets, preloadSkyAsset } from "./boot-assets";
+import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById, normalizePlayableCharacterId } from "./characters";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { MinimalStatsBar } from "./hud/MinimalStatsBar";
@@ -44,7 +44,6 @@ import {
   parsePersistedSettings,
   savePersistedSettings,
 } from "./settings";
-import { SKY_IDS, type SkyId } from "./sky-registry";
 import { CROSSHAIR_COLOR_HEX } from "./settings/crosshair-colors";
 import { AudioTab } from "./settings/tabs/AudioTab";
 import { ControlsTab } from "./settings/tabs/ControlsTab";
@@ -157,16 +156,7 @@ function resolveBootRevealPresentation(progress: number): ScenePresentation {
 
 const INITIAL_PRACTICE_MAP_READY_STATE: Record<MapId, boolean> = {
   range: true,
-  map1: false,
 };
-
-const INITIAL_SKY_ASSET_READY_STATE = SKY_IDS.reduce(
-  (state, skyId) => {
-    state[skyId] = false;
-    return state;
-  },
-  {} as Record<SkyId, boolean>,
-);
 
 function PracticeLoadingOverlay({ mapLabel }: { mapLabel: string }) {
   return (
@@ -224,23 +214,16 @@ export function GameRoot({
   const [selectedCharacterId, setSelectedCharacterId] = useState<string>(
     normalizePlayableCharacterId(persistedSettings.selectedCharacterId),
   );
-  const [selectedSkyId, setSelectedSkyId] = useState<SkyId>(
-    persistedSettings.selectedSkyId,
-  );
   const [selectedMapId, setSelectedMapId] = useState<MapId>(
     persistedSettings.selectedMapId,
   );
   const practiceMapWarmupsRef = useRef<Partial<Record<MapId, Promise<void>>>>(
     {},
   );
-  const skyAssetWarmupsRef = useRef<Partial<Record<SkyId, Promise<void>>>>({});
   const practiceEnterTokenRef = useRef(0);
   const [practiceMapReady, setPracticeMapReady] = useState<
     Record<MapId, boolean>
   >(INITIAL_PRACTICE_MAP_READY_STATE);
-  const [skyAssetReady, setSkyAssetReady] = useState<Record<SkyId, boolean>>(
-    INITIAL_SKY_ASSET_READY_STATE,
-  );
   const [practiceLoading, setPracticeLoading] = useState(false);
   const selectedMap = useMemo(
     () => getPracticeMapById(selectedMapId),
@@ -577,7 +560,7 @@ export function GameRoot({
       return existing;
     }
 
-    const request = preloadPracticeMapAssets(mapToWarm, selectedSkyId)
+    const request = preloadPracticeMapAssets(mapToWarm)
       .catch((error: unknown) => {
         console.warn("[Practice] Map warmup failed", {
           mapId: mapToWarm.id,
@@ -597,45 +580,11 @@ export function GameRoot({
 
     practiceMapWarmupsRef.current[mapToWarm.id] = request;
     return request;
-  }, [selectedMap, selectedSkyId]);
-
-  const warmSkyAsset = useCallback((skyIdToWarm: SkyId) => {
-    const existing = skyAssetWarmupsRef.current[skyIdToWarm];
-    if (existing) {
-      return existing;
-    }
-
-    const request = preloadSkyAsset(skyIdToWarm)
-      .catch((error: unknown) => {
-        console.warn("[Practice] Sky warmup failed", {
-          skyId: skyIdToWarm,
-          error,
-        });
-      })
-      .finally(() => {
-        setSkyAssetReady((previous) =>
-          previous[skyIdToWarm]
-            ? previous
-            : {
-              ...previous,
-              [skyIdToWarm]: true,
-            }
-        );
-      });
-
-    skyAssetWarmupsRef.current[skyIdToWarm] = request;
-    return request;
-  }, []);
+  }, [selectedMap]);
 
   useEffect(() => {
     void warmPracticeMapAssets(selectedMap);
   }, [selectedMap, warmPracticeMapAssets]);
-
-  useEffect(() => {
-    for (const skyId of SKY_IDS) {
-      void warmSkyAsset(skyId);
-    }
-  }, [warmSkyAsset]);
 
   useEffect(() => {
     if (!showSettingsModal) {
@@ -668,7 +617,7 @@ export function GameRoot({
   }, [attemptGameplayResume]);
 
   const handleEnterPractice = useCallback(() => {
-    if (practiceMapReady[selectedMap.id] && skyAssetReady[selectedSkyId]) {
+    if (practiceMapReady[selectedMap.id]) {
       startPracticeSession();
       return;
     }
@@ -676,10 +625,7 @@ export function GameRoot({
     const token = practiceEnterTokenRef.current + 1;
     practiceEnterTokenRef.current = token;
     setPracticeLoading(true);
-    void Promise.all([
-      warmPracticeMapAssets(selectedMap),
-      warmSkyAsset(selectedSkyId),
-    ]).finally(() => {
+    void warmPracticeMapAssets(selectedMap).finally(() => {
       if (practiceEnterTokenRef.current !== token) {
         return;
       }
@@ -687,11 +633,8 @@ export function GameRoot({
     });
   }, [
     practiceMapReady,
-    selectedSkyId,
-    skyAssetReady,
     selectedMap,
     startPracticeSession,
-    warmSkyAsset,
     warmPracticeMapAssets,
   ]);
 
@@ -781,7 +724,6 @@ export function GameRoot({
           stressCount,
           audioVolumes,
           selectedCharacterId,
-          selectedSkyId,
           selectedMapId,
         },
         null,
@@ -793,7 +735,6 @@ export function GameRoot({
       stressCount,
       audioVolumes,
       selectedCharacterId,
-      selectedSkyId,
       selectedMapId,
     ],
   );
@@ -832,7 +773,6 @@ export function GameRoot({
       setStressCount(next.stressCount);
       setAudioVolumes(next.audioVolumes);
       setSelectedCharacterId(next.selectedCharacterId);
-      setSelectedSkyId(next.selectedSkyId);
       setSelectedMapId(next.selectedMapId);
       toast.success("Settings profile imported.");
     } catch (error) {
@@ -865,7 +805,6 @@ export function GameRoot({
       stressCount,
       audioVolumes,
       selectedCharacterId,
-      selectedSkyId,
       selectedMapId,
     });
   }, [
@@ -874,7 +813,6 @@ export function GameRoot({
     stressCount,
     audioVolumes,
     selectedCharacterId,
-    selectedSkyId,
     selectedMapId,
   ]);
 
@@ -1256,7 +1194,6 @@ export function GameRoot({
         audioVolumes={audioVolumes}
         stressCount={sceneStressCount}
         practiceMap={selectedMap}
-        selectedSkyId={selectedSkyId}
         booting={booting}
         deferredAssetsEnabled={deferredAssetsEnabled}
         presentation={renderedPresentation}
@@ -1281,8 +1218,6 @@ export function GameRoot({
             onOpenSettings={handleOpenSettingsModal}
             selectedCharacterId={selectedCharacterId}
             onCharacterSelect={handleCharacterSelect}
-            selectedSkyId={selectedSkyId}
-            onSkySelect={setSelectedSkyId}
             selectedMapId={selectedMapId}
             onMapSelect={setSelectedMapId}
           />

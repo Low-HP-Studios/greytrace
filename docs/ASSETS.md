@@ -4,14 +4,15 @@
 
 - **Character model**: Trooper FBX placeholder (`public/assets/models/character/Trooper/tactical guy.fbx`) for the player and targets, pending a custom model. Other character models were removed on 2026-12-09 because their licenses were unrecorded.
 - **Animations**: Mixamo FBX files grouped by movement mode and rifle stance
-- **Practice maps**: procedural `Range` and procedural `Arena` (movement arena with jump pads)
+- **Practice maps**: procedural `Range` only. The deathmatch `Arena` was removed on 2026-12-09; a configurable arena comes after the asset phase.
+- **Sky**: procedural day sky (`@react-three/drei` `Sky`), tuned in `src/game/scene/day-environment.ts`. The selectable GLB sky domes were removed on 2026-12-09.
 - Audio uses WebAudio synth fallback unless files are added
 
 ## Asset Locations
 
 - Practice maps: `public/assets/map/`
 - Models: `public/assets/models/`
-- Character textures: `public/assets/models/character/Stylish Man/undercover cop.fbm/`
+- Character textures: `public/assets/models/character/Trooper/tactical guy.fbm/`
 - Animations: `public/assets/animations/` (`movement/standing`, `movement/crouch`, `rifle/aim`, `rifle/ready`)
 - Audio: `public/assets/audio/`
 - Attribution file: `public/assets/ATTRIBUTION.md`
@@ -28,7 +29,6 @@
 ### Practice Maps
 
 - `Range` remains procedural and keeps the existing stress-box test path
-- `Arena` is authored in `src/game/scene/practice-maps.ts` (walkable surfaces, blocking volumes, jump pads) and rendered procedurally in `src/game/scene/MapEnvironment.tsx`
 - Imported `.glb` practice maps are still pipeline-ready, but the current runtime does not depend on them
 - Stress mode stays range-only for now, because one performance fire at a time is enough
 

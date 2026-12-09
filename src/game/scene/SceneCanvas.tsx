@@ -13,11 +13,7 @@ import { Perf } from "r3f-perf";
 import * as THREE from "three";
 import type { AudioVolumeSettings } from "../Audio";
 import { markBootEvent } from "../boot-trace";
-import {
-  getSkyById,
-  type SceneLightingPreset,
-  type SkyId,
-} from "../sky-registry";
+import { DAY_ENVIRONMENT, type SceneLightingPreset } from "./day-environment";
 import {
   Targets,
   resetTargets,
@@ -47,11 +43,7 @@ import {
   RANGE_PRACTICE_MAP,
   type PracticeMapDefinition,
 } from "./practice-maps";
-import {
-  CANVAS_CAMERA,
-  CANVAS_GL,
-  TARGET_FLASH_MS,
-} from "./scene-constants";
+import { CANVAS_CAMERA, CANVAS_GL, TARGET_FLASH_MS } from "./scene-constants";
 
 export type { HitMarkerKind, AimingState, ShotFiredState };
 
@@ -161,7 +153,6 @@ type SceneProps = {
   audioVolumes: AudioVolumeSettings;
   stressCount: StressModeCount;
   practiceMap: PracticeMapDefinition;
-  selectedSkyId: SkyId;
   booting: boolean;
   deferredAssetsEnabled: boolean;
   presentation: ScenePresentation;
@@ -311,7 +302,6 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
   audioVolumes,
   stressCount,
   practiceMap,
-  selectedSkyId,
   booting,
   deferredAssetsEnabled,
   presentation,
@@ -353,9 +343,7 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
     : RANGE_PRACTICE_MAP;
   const paceEnabled = lobbyFrameCapEnabled;
   const showSkyBackdrop = !isBootReveal && !isLobbyStage;
-  const selectedSky = useMemo(() => getSkyById(selectedSkyId), [selectedSkyId]);
-  const selectedSkyAssetUrl = selectedSky.assetUrl;
-  const selectedSkyTheme = selectedSky.environmentTheme;
+  const selectedSkyTheme = DAY_ENVIRONMENT;
   const useRangeTheme = renderedPracticeMap.id === RANGE_PRACTICE_MAP.id;
 
   const dpr = useMemo(() => {
@@ -614,7 +602,6 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
         theme={worldTheme}
         floorGridOpacity={floorGridOpacity}
         showSkyBackdrop={showSkyBackdrop}
-        skyAssetUrl={selectedSkyAssetUrl}
         skyTheme={selectedSkyTheme}
         surfaceBlend={rangeThemeBlend}
         stageFloorColor={stageFloorColor}
