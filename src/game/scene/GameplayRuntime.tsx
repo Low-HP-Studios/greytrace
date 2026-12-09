@@ -11,6 +11,8 @@ import {
 } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { updatePresentationCamera } from "./runtime/presentation-camera";
+import { PerfSampler } from "./runtime/perf-sampler";
 import { type AudioVolumeSettings, sharedAudioManager } from "../Audio";
 import {
   type PlayerControllerApi,
@@ -77,24 +79,6 @@ import {
   GameplayRuntimeHandle,
 } from "./runtime/types";
 import {
-  MENU_LOOK_HEIGHT,
-  MENU_FRONT_DISTANCE,
-  MENU_FRONT_HEIGHT,
-  MENU_SIDE_DRIFT,
-  MENU_VERTICAL_DRIFT,
-  MENU_LOOK_DRIFT,
-  MENU_SHOULDER_OFFSET,
-  MENU_LOOK_SHOULDER_OFFSET,
-  MENU_FOV,
-  TRANSITION_BACK_DISTANCE,
-  TRANSITION_BACK_HEIGHT,
-  TRANSITION_SHOULDER,
-  TRANSITION_LOOK_DISTANCE,
-  BOOT_REVEAL_BACK_DISTANCE,
-  BOOT_REVEAL_BACK_HEIGHT,
-  BOOT_REVEAL_SHOULDER,
-  BOOT_REVEAL_LOOK_HEIGHT,
-  BOOT_REVEAL_LOOK_DISTANCE,
   HEAD_YAW_AXIS,
   X_AXIS,
   HEAD_YAW_QUAT,
@@ -182,7 +166,6 @@ import {
   isStandingRifleDirectionPauseEligible,
   normalizeAngle,
   resolveMovementHeadingYaw,
-  easeInOutCubic,
 } from "./runtime/locomotion";
 export type {
   HitMarkerKind,
@@ -316,10 +299,7 @@ export const GameplayRuntime = forwardRef<
   const sniperRechamberCallbackRef = useRef(onSniperRechamberChange);
   const aimingStateCallbackRef = useRef(onAimingStateChange);
 
-  const perfAccumulatorRef = useRef(0);
-  const perfFrameMsEmaRef = useRef(0);
-  const fpsFrameCountRef = useRef(0);
-  const fpsTimeRef = useRef(0);
+  const perfSamplerRef = useRef(new PerfSampler());
   const lastWeaponEquippedRef = useRef<boolean | null>(null);
   const lastActiveWeaponRef = useRef<WeaponKind | null>(null);
   const lastADSRef = useRef<boolean | null>(null);
@@ -422,14 +402,7 @@ export const GameplayRuntime = forwardRef<
   const returningFreezePosRef = useRef(new THREE.Vector3());
   const returningFreezeLookRef = useRef(new THREE.Vector3());
   const lastPhaseRef = useRef(presentation.phase);
-  const transitionForwardRef = useRef(new THREE.Vector3());
-  const transitionRightRef = useRef(new THREE.Vector3());
-  const transitionFrontPosRef = useRef(new THREE.Vector3());
-  const transitionFrontLookRef = useRef(new THREE.Vector3());
-  const transitionBackPosRef = useRef(new THREE.Vector3());
-  const transitionBackLookRef = useRef(new THREE.Vector3());
-  const transitionBootRevealBackPosRef = useRef(new THREE.Vector3());
-  const transitionBootRevealBackLookRef = useRef(new THREE.Vector3());
+
 
   useEffect(() => {
     targetsRef.current = targets;
@@ -2488,165 +2461,19 @@ export const GameplayRuntime = forwardRef<
       tempTracerDirRef.current,
     );
 
-    if (presentation.phase !== "playing") {
-      const position = controller.getPosition();
-      const yaw = controller.getAimYaw();
-      const phaseProgress = clamp01(presentation.phaseProgress);
-      const forward = transitionForwardRef.current.set(
-        -Math.sin(yaw),
-        0,
-        -Math.cos(yaw),
-      );
-      const right = transitionRightRef.current.set(
-        Math.cos(yaw),
-        0,
-        -Math.sin(yaw),
-      );
-      const swayX = Math.sin(nowMs * 0.00075);
-      const swayY = Math.sin(nowMs * 0.00105);
-      const frontPos = transitionFrontPosRef.current
-        .copy(position)
-        .addScaledVector(forward, MENU_FRONT_DISTANCE)
-        .addScaledVector(
-          right,
-          MENU_SHOULDER_OFFSET + swayX * MENU_SIDE_DRIFT,
-        );
-      frontPos.y = position.y + MENU_FRONT_HEIGHT + swayY * MENU_VERTICAL_DRIFT;
-      const frontLook = transitionFrontLookRef.current.copy(position);
-      frontLook.y = position.y + MENU_LOOK_HEIGHT;
-      frontLook.addScaledVector(
-        right,
-        MENU_LOOK_SHOULDER_OFFSET + swayX * MENU_LOOK_DRIFT,
-      );
-      const backPos = transitionBackPosRef.current
-        .copy(position)
-        .addScaledVector(forward, -TRANSITION_BACK_DISTANCE)
-        .addScaledVector(right, TRANSITION_SHOULDER);
-      backPos.y = position.y + TRANSITION_BACK_HEIGHT;
-      const backLook = transitionBackLookRef.current.copy(position);
-      backLook.y = position.y + 1.16;
-      backLook
-        .addScaledVector(forward, TRANSITION_LOOK_DISTANCE)
-        .addScaledVector(right, TRANSITION_SHOULDER * 0.9);
-      const bootRevealBackPos = transitionBootRevealBackPosRef.current
-        .copy(position)
-        .addScaledVector(forward, -BOOT_REVEAL_BACK_DISTANCE)
-        .addScaledVector(right, BOOT_REVEAL_SHOULDER);
-      bootRevealBackPos.y = position.y + BOOT_REVEAL_BACK_HEIGHT;
-      const bootRevealBackLook = transitionBootRevealBackLookRef.current
-        .copy(position)
-        .addScaledVector(forward, BOOT_REVEAL_LOOK_DISTANCE)
-        .addScaledVector(right, BOOT_REVEAL_SHOULDER * 0.28);
-      bootRevealBackLook.y = position.y + BOOT_REVEAL_LOOK_HEIGHT;
-      const bootRevealCameraBlend = presentation.phase === "bootReveal"
-        ? easeInOutCubic(clamp01((phaseProgress - 0.36) / 0.48))
-        : 0;
-      const menuLightBlend = presentation.phase === "bootReveal"
-        ? clamp01((phaseProgress - 0.12) / 0.24)
-        : presentation.phase === "menu"
-        ? 1
-        : presentation.phase === "entering"
-        ? 1 - clamp01(phaseProgress / 0.72)
-        : phaseProgress < 0.52
-        ? 0
-        : clamp01((phaseProgress - 0.52) / 0.22);
-
-      const keyLight = menuCharacterKeyLightRef.current;
-      if (keyLight) {
-        keyLight.visible = menuLightBlend > 0.001;
-        keyLight.intensity = 7.25 * menuLightBlend;
-        if (presentation.phase === "bootReveal") {
-          keyLight.position.lerpVectors(
-            bootRevealBackPos,
-            frontPos,
-            bootRevealCameraBlend,
-          );
-        } else {
-          keyLight.position.copy(frontPos);
-        }
-        keyLight.position.y += 0.2;
-        keyLight.position.addScaledVector(right, 0.22);
-        keyLight.position.addScaledVector(forward, 0.36);
-      }
-
-      const rimLight = menuCharacterRimLightRef.current;
-      if (rimLight) {
-        rimLight.visible = menuLightBlend > 0.001;
-        rimLight.intensity = 1.2 * menuLightBlend;
-        rimLight.position.copy(position);
-        rimLight.position.addScaledVector(forward, -1.22);
-        rimLight.position.addScaledVector(right, -1.02);
-        rimLight.position.y = position.y + 1.74;
-      }
-
-      if (presentation.phase === "menu") {
-        camera.position.copy(frontPos);
-        camera.lookAt(frontLook);
-      } else if (presentation.phase === "bootReveal") {
-        camera.position.lerpVectors(
-          bootRevealBackPos,
-          frontPos,
-          bootRevealCameraBlend,
-        );
-        tempAimPointRef.current.lerpVectors(
-          bootRevealBackLook,
-          frontLook,
-          bootRevealCameraBlend,
-        );
-        camera.lookAt(tempAimPointRef.current);
-      } else if (presentation.phase === "entering") {
-        const blend = easeInOutCubic(phaseProgress);
-        camera.position.lerpVectors(frontPos, backPos, blend);
-        tempAimPointRef.current.lerpVectors(frontLook, backLook, blend);
-        camera.lookAt(tempAimPointRef.current);
-      } else if (presentation.phase === "returning") {
-        if (phaseProgress < 0.52) {
-          camera.position.copy(returningFreezePosRef.current);
-          camera.lookAt(returningFreezeLookRef.current);
-        } else {
-          camera.position.copy(frontPos);
-          camera.lookAt(frontLook);
-        }
-      }
-
-      if ("isPerspectiveCamera" in camera && camera.isPerspectiveCamera) {
-        const perspectiveCamera = camera as THREE.PerspectiveCamera;
-        const phaseFov = presentation.phase === "entering"
-          ? THREE.MathUtils.lerp(
-            MENU_FOV,
-            fov,
-            easeInOutCubic(phaseProgress),
-          )
-          : presentation.phase === "returning"
-          ? THREE.MathUtils.lerp(
-            fov,
-            MENU_FOV,
-            easeInOutCubic(phaseProgress),
-          )
-          : MENU_FOV;
-        const nextFov = THREE.MathUtils.damp(
-          perspectiveCamera.fov,
-          phaseFov,
-          10,
-          clampedDelta,
-        );
-        if (Math.abs(nextFov - perspectiveCamera.fov) > 0.01) {
-          perspectiveCamera.fov = nextFov;
-          perspectiveCamera.updateProjectionMatrix();
-        }
-      }
-    } else {
-      const keyLight = menuCharacterKeyLightRef.current;
-      if (keyLight) {
-        keyLight.visible = false;
-        keyLight.intensity = 0;
-      }
-      const rimLight = menuCharacterRimLightRef.current;
-      if (rimLight) {
-        rimLight.visible = false;
-        rimLight.intensity = 0;
-      }
-    }
+    updatePresentationCamera({
+      camera,
+      presentation,
+      playerPosition: controller.getPosition(),
+      aimYaw: controller.getAimYaw(),
+      nowMs,
+      delta: clampedDelta,
+      gameplayFov: fov,
+      keyLight: menuCharacterKeyLightRef.current,
+      rimLight: menuCharacterRimLightRef.current,
+      returningFreezePos: returningFreezePosRef.current,
+      returningFreezeLook: returningFreezeLookRef.current,
+    });
 
     const equipped = weapon.isEquipped();
     if (lastWeaponEquippedRef.current !== equipped) {
@@ -2660,45 +2487,9 @@ export const GameplayRuntime = forwardRef<
       activeWeaponCallbackRef.current(currentActiveWeapon);
     }
 
-    perfAccumulatorRef.current += clampedDelta;
-    fpsTimeRef.current += clampedDelta;
-    fpsFrameCountRef.current += 1;
-
-    const frameMs = clampedDelta * 1000;
-    const emaAlpha = 0.12;
-    const prevEma = perfFrameMsEmaRef.current;
-    perfFrameMsEmaRef.current = prevEma === 0
-      ? frameMs
-      : prevEma * (1 - emaAlpha) + frameMs * emaAlpha;
-
-    if (perfAccumulatorRef.current >= 0.2) {
-      const fps = fpsTimeRef.current > 0
-        ? fpsFrameCountRef.current / fpsTimeRef.current
-        : 0;
-      const ema = perfFrameMsEmaRef.current;
-      const budgetMs = 1000 / 60;
-      const cpuUtilPercent = Math.min(100, Math.round((ema / budgetMs) * 100));
-      const draws = gl.info.render.calls;
-      const tris = gl.info.render.triangles;
-      const gpuUtilPercent = Math.min(
-        100,
-        Math.round(
-          Math.min(100, (draws / 4000) * 42 + (tris / 2_500_000) * 58),
-        ),
-      );
-      perfCallbackRef.current({
-        fps,
-        frameMs,
-        cpuUtilPercent,
-        gpuUtilPercent,
-        drawCalls: draws,
-        triangles: tris,
-        geometries: gl.info.memory.geometries,
-        textures: gl.info.memory.textures,
-      });
-      perfAccumulatorRef.current = 0;
-      fpsTimeRef.current = 0;
-      fpsFrameCountRef.current = 0;
+    const perfMetrics = perfSamplerRef.current.sample(clampedDelta, gl);
+    if (perfMetrics) {
+      perfCallbackRef.current(perfMetrics);
     }
   });
 
