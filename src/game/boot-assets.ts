@@ -24,7 +24,6 @@ export const TARGET_IDLE_ANIMATION_URL =
   "/assets/animations/movement/standing/idle.fbx";
 export const TARGET_DEATH_ANIMATION_URL =
   "/assets/animations/common/death.fbx";
-const PRACTICE_GRASS_TEXTURE_URL = "/assets/grass-texture.jpg";
 
 export const TARGET_TEXTURE_URLS: string[] = [];
 
@@ -160,18 +159,6 @@ export async function preloadPracticeMapAssets(
   ];
 
   switch (practiceMap.environment.kind) {
-    case "school-glb":
-      requests.push(loadGlbAsset(practiceMap.environment.modelUrl));
-      requests.push(preloadTextureAsset(PRACTICE_GRASS_TEXTURE_URL));
-      if (practiceMap.environment.wallFallbackTextureUrl) {
-        requests.push(
-          preloadTextureAsset(practiceMap.environment.wallFallbackTextureUrl),
-        );
-      }
-      break;
-    case "school-blockout":
-      requests.push(preloadTextureAsset(PRACTICE_GRASS_TEXTURE_URL));
-      break;
     case "range-procedural":
       break;
   }

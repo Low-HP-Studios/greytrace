@@ -40,7 +40,6 @@ import {
   type AimingState,
   type ShotFiredState,
 } from "./GameplayRuntime";
-import type { BlockingVolume } from "../map-layout";
 import type { CharacterModelOverride } from "./CharacterModel";
 import { PracticeMapEnvironment, StressBoxes } from "./MapEnvironment";
 import {
@@ -349,32 +348,6 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
     : TRANSITION_FRAME_INTERVAL_MS;
   const isBootReveal = presentation.phase === "bootReveal";
   const isLobbyStage = presentation.phase === "menu";
-  const [glbCollisionVolumes, setGlbCollisionVolumes] = useState<readonly BlockingVolume[]>([]);
-
-  const handleCollisionReady = useCallback((volumes: readonly BlockingVolume[]) => {
-    setGlbCollisionVolumes(volumes);
-  }, []);
-
-  useEffect(() => {
-    setGlbCollisionVolumes([]);
-  }, [practiceMap.id]);
-
-  const runtimePracticeMap = useMemo<PracticeMapDefinition>(() => {
-    if (
-      practiceMap.environment.kind !== "school-glb" ||
-      glbCollisionVolumes.length === 0
-    ) {
-      return practiceMap;
-    }
-    return {
-      ...practiceMap,
-      blockingVolumes: [
-        ...(practiceMap.blockingVolumes ?? []),
-        ...glbCollisionVolumes,
-      ],
-    };
-  }, [practiceMap, glbCollisionVolumes]);
-
   const renderedPracticeMap = !booting && presentation.phase === "playing"
     ? practiceMap
     : RANGE_PRACTICE_MAP;
@@ -640,7 +613,6 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
         shadows={settings.shadows}
         theme={worldTheme}
         floorGridOpacity={floorGridOpacity}
-        onCollisionReady={handleCollisionReady}
         showSkyBackdrop={showSkyBackdrop}
         skyAssetUrl={selectedSkyAssetUrl}
         skyTheme={selectedSkyTheme}
@@ -661,7 +633,7 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
       />
       <GameplayRuntime
         ref={runtimeRef}
-        practiceMap={runtimePracticeMap}
+        practiceMap={practiceMap}
         audioVolumes={audioVolumes}
         presentation={presentation}
         gameplayInputEnabled={gameplayInputEnabled}

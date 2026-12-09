@@ -9,16 +9,6 @@ export type OccluderVolume = {
 
 export type PracticeMapEnvironment =
   | { kind: 'range-procedural' }
-  | { kind: 'school-blockout' }
-  | {
-      kind: 'school-glb';
-      modelUrl: string;
-      scale?: number;
-      hiddenMeshExactNames?: readonly string[];
-      hiddenMeshNameIncludes?: readonly string[];
-      doubleSideMeshNameIncludes?: readonly string[];
-      wallFallbackTextureUrl?: string;
-    }
   | { kind: 'tdm-procedural' };
 
 export type PracticeMapDefinition = {
@@ -59,7 +49,7 @@ const RANGE_COLLIDERS: readonly CollisionRect[] = [
 ];
 
 // ═══════════════════════════════════════════════════════════
-// TDM — PUBG-style arena
+// Arena — mirrored movement arena
 //
 // Play area :  84 wide  (x: −42 … +42)
 //             110 deep  (z: −55 … +55)
@@ -306,9 +296,9 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
 
 export const MAP1_PRACTICE_MAP: PracticeMapDefinition = {
   id: 'map1',
-  label: 'TDM',
+  label: 'Arena',
   description:
-    'PUBG-style Team Deathmatch — mirrored bases, buildings, and center lane.',
+    'Movement arena with mirrored bases, buildings, jump pads and a center lane.',
   supportsStressMode: false,
   worldBounds: TDM_WORLD_BOUNDS,
   playerBounds: TDM_PLAYER_BOUNDS,

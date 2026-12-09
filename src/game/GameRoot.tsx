@@ -46,7 +46,6 @@ import {
 import {
   getPracticeMapById,
 } from "./scene/practice-maps";
-import { LobbyMusicController } from "./LobbyMusicController";
 import {
   type BindingKey,
   type SettingsTabId,
@@ -1278,11 +1277,6 @@ export function GameRoot({
         isGameplayPaused ? "paused" : "playing"
       } phase-${phase}`}
     >
-      <LobbyMusicController
-        active={!booting && phase === "menu"}
-        musicVolume={audioVolumes.music}
-      />
-
       <Scene
         ref={sceneRef}
         settings={settings}
