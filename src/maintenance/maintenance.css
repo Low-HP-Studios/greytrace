@@ -1,0 +1,179 @@
+@font-face {
+  font-family: "Tumb";
+  src: url("/assets/fonts/tumbtest-regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* The game's stylesheet is not loaded here, so reset the page ourselves. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: #05080c;
+}
+
+.maintenance {
+  position: relative;
+  height: 100%;
+  overflow: hidden auto;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: 28px clamp(20px, 4vw, 48px);
+  background:
+    linear-gradient(
+      108deg,
+      rgba(5, 8, 12, 0.94) 0%,
+      rgba(8, 11, 16, 0.6) 44%,
+      rgba(5, 8, 12, 0.9) 100%
+    ),
+    url("/assets/branding/background.png") center / cover no-repeat,
+    #05080c;
+  color: #f6f1ea;
+  font-family: "Google Sans Flex", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.maintenance__topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.maintenance__logo {
+  margin: 0;
+  font-family: "Tumb", "Google Sans Flex", sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f6f1ea;
+}
+
+.maintenance__chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 180, 138, 0.4);
+  background: rgba(214, 180, 138, 0.1);
+  color: #ecd3b5;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.maintenance__center {
+  display: grid;
+  place-items: center;
+  padding: 24px 0;
+}
+
+.maintenance__card {
+  width: min(560px, 100%);
+  padding: 40px 36px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(31, 33, 34, 0.78), rgba(11, 12, 12, 0.86));
+  backdrop-filter: blur(10px);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.4);
+  text-align: center;
+}
+
+.maintenance__brand {
+  margin: 0 0 18px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(236, 211, 181, 0.8);
+}
+
+.maintenance__title {
+  margin: 0 0 12px;
+  font-size: clamp(26px, 5vw, 36px);
+  line-height: 1.1;
+}
+
+.maintenance__lead {
+  margin: 0 0 28px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: rgba(246, 241, 234, 0.68);
+}
+
+.maintenance__timer {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 28px;
+}
+
+.maintenance__unit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.maintenance__value {
+  font-size: clamp(26px, 6vw, 38px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.maintenance__label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(246, 241, 234, 0.45);
+}
+
+.maintenance__late {
+  margin: 0 0 28px;
+  font-size: 15px;
+  color: rgba(236, 211, 181, 0.9);
+}
+
+.maintenance__status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 2.6em;
+  margin: 0;
+  font-size: 14px;
+  color: rgba(246, 241, 234, 0.75);
+}
+
+.maintenance__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d6b48a;
+  animation: maintenance-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes maintenance-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .maintenance__dot {
+    animation: none;
+  }
+}
