@@ -16,6 +16,7 @@ Run inside Blender 4.x.
 
 Supported source rigs:
   - MPFB2 "Game engine" skeleton (Unreal-style names: pelvis, spine_01, upperarm_l ...)
+  - AdvancedSkeleton rigs (Root_M, Hip_L, Shoulder_R ...), e.g. the NoEdge male base
   - Rigs already using Mixamo names, with or without the "mixamorig:" prefix
 Anything else: pass --map, or the report lists the bones it could not map.
 
@@ -69,7 +70,38 @@ def _game_engine_map():
     return m
 
 
-GAME_ENGINE_MAP = _game_engine_map()
+def _advanced_skeleton_map():
+    """AdvancedSkeleton (Maya) names, used by rigs like the NoEdge character.
+
+    Best guess from AdvancedSkeleton's defaults; confirm with --dry-run, since spine
+    counts vary per rig. Prefer the pack's Unreal-skeleton version when it has one.
+    """
+    m = {
+        "root_m": "Hips",
+        "spine1_m": "Spine",
+        "spine2_m": "Spine1",
+        "chest_m": "Spine2",
+        "neck_m": "Neck",
+        "head_m": "Head",
+    }
+    for side, full in (("l", "Left"), ("r", "Right")):
+        m.update({
+            f"scapula_{side}": f"{full}Shoulder",
+            f"shoulder_{side}": f"{full}Arm",
+            f"elbow_{side}": f"{full}ForeArm",
+            f"wrist_{side}": f"{full}Hand",
+            f"hip_{side}": f"{full}UpLeg",
+            f"knee_{side}": f"{full}Leg",
+            f"ankle_{side}": f"{full}Foot",
+            f"toes_{side}": f"{full}ToeBase",
+        })
+        for src, dst in FINGERS.items():
+            for i in (1, 2, 3):
+                m[f"{src}finger{i}_{side}"] = f"{full}Hand{dst}{i}"
+    return m
+
+
+GAME_ENGINE_MAP = {**_advanced_skeleton_map(), **_game_engine_map()}
 
 
 def _key(name):
