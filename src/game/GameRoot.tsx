@@ -16,7 +16,7 @@ import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { playControllerRumble } from "./GamepadHaptics";
 import { findCompatibleGamepad } from "./GamepadManager";
 import { MinimalStatsBar } from "./hud/MinimalStatsBar";
-import { PubgHud } from "./hud/PubgHud";
+import { TrainerHud } from "./hud/TrainerHud";
 import {
   type AimingState,
   type HitMarkerKind,
@@ -3286,7 +3286,7 @@ export function GameRoot({
         </div>
 
         {combatHudVisible && !isGameplayPaused ? (
-          <PubgHud player={player} visible />
+          <TrainerHud player={player} visible />
         ) : null}
 
       </div>
