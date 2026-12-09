@@ -235,6 +235,8 @@ export function GameRoot({
     const def = getCharacterById(selectedCharacterId);
     return {
       modelUrl: def.modelUrl,
+      animationUrl: def.animationUrl,
+      weaponAttach: def.weaponAttach,
       textureBasePath: def.textureBasePath,
       textures: def.textures,
     };

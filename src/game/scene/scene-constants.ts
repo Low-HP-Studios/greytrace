@@ -79,27 +79,16 @@ export const PATH_POINTS: [number, number][] = [
 ];
 
 export const CHARACTER_MODEL_URL =
-  '/assets/models/character/Trooper/tactical guy.fbx';
+  '/assets/models/character/base/gt_m_body_noedge.glb';
 export const CHARACTER_TARGET_HEIGHT = 1.65;
 export const PRACTICE_TARGET_HEIGHT = CHARACTER_TARGET_HEIGHT;
 export const CHARACTER_YAW_OFFSET = Math.PI;
-export const CHARACTER_TEXTURE_BASE =
-  '/assets/models/character/Trooper/tactical guy.fbm/';
+// Legacy FBX texture lookup; the GLB bodies carry their own materials.
+export const CHARACTER_TEXTURE_BASE = '';
 export const CHARACTER_TEXTURE_MAP: Record<
   string,
   { base: string; normal?: string }
-> = {
-  Body: { base: 'Body_baseColor_0.png', normal: 'Body_normal_1.png' },
-  Bottom: { base: 'Bottom_baseColor_2.png', normal: 'Bottom_normal_3.png' },
-  Glove: { base: 'Glove_baseColor_4.png', normal: 'Glove_normal_5.png' },
-  material_6: {
-    base: 'material_6_baseColor_12.png',
-    normal: 'material_6_normal_13.png',
-  },
-  material: { base: 'material_baseColor_6.png', normal: 'material_normal_7.png' },
-  Mask: { base: 'Mask_baseColor_8.png', normal: 'Mask_normal_9.png' },
-  Shoes: { base: 'Shoes_baseColor_10.png', normal: 'Shoes_normal_11.png' },
-};
+> = {};
 
 export const ANIM_CLIPS: { name: string; url: string }[] = [
   { name: 'idle', url: '/assets/animations/movement/standing/idle.fbx' },

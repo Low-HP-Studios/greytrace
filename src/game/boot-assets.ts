@@ -1,11 +1,12 @@
 import {
-  loadFbxAnimation,
+  loadCharacterAsset,
   loadFbxAsset,
   preloadTextureAsset,
   type PreloadManifestEntry,
 } from "./AssetLoader";
 import type { AudioBufferKey, AudioManager } from "./Audio";
 import type { PracticeMapDefinition } from "./scene/practice-maps";
+import { loadCharacterClipSet } from "./scene/character-clip-set";
 import {
   SIGHT_FBX_URL,
   SIGHT_TEXTURE_BASE,
@@ -13,7 +14,11 @@ import {
 } from "./scene/scene-constants";
 
 export const TARGET_CHARACTER_MODEL_URL =
-  "/assets/models/character/Trooper/tactical guy.fbx";
+  "/assets/models/character/base/gt_m_body_noedge.glb";
+// The target body's own clip set (idle + death); see scene/character-clip-set.ts.
+export const TARGET_CHARACTER_ANIMATION_URL =
+  "/assets/models/character/base/gt_m_anims_noedge.glb";
+// Legacy clips for an FBX target model only; never loaded for GLB bodies.
 export const TARGET_IDLE_ANIMATION_URL =
   "/assets/animations/movement/standing/idle.fbx";
 export const TARGET_DEATH_ANIMATION_URL =
@@ -111,21 +116,14 @@ export function createDeferredBootPreloadManifest(
       label: "Target character",
       weight: 6,
       bucket: "asset",
-      load: () => loadFbxAsset(TARGET_CHARACTER_MODEL_URL),
+      load: () => loadCharacterAsset(TARGET_CHARACTER_MODEL_URL),
     },
     {
-      id: "target:idle",
-      label: "Target idle animation",
-      weight: 2,
+      id: "target:animations",
+      label: "Target animations",
+      weight: 4,
       bucket: "asset",
-      load: () => loadFbxAnimation(TARGET_IDLE_ANIMATION_URL, "idle"),
-    },
-    {
-      id: "target:death",
-      label: "Target death animation",
-      weight: 2,
-      bucket: "asset",
-      load: () => loadFbxAnimation(TARGET_DEATH_ANIMATION_URL, "death"),
+      load: () => loadCharacterClipSet(TARGET_CHARACTER_ANIMATION_URL),
     },
     ...TARGET_TEXTURE_URLS.map((url) => ({
       id: `texture:${url}`,

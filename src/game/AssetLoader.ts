@@ -32,6 +32,15 @@ const textureCache = new Map<string, Promise<THREE.Texture | null>>();
 
 THREE.Cache.enabled = true;
 
+export function isGlbUrl(url: string): boolean {
+  return /\.glb$/i.test(url);
+}
+
+/** Character models: GLB for the new pipeline exports, FBX for the old placeholder. */
+export function loadCharacterAsset(url: string): Promise<THREE.Group | null> {
+  return isGlbUrl(url) ? loadGlbAsset(url) : loadFbxAsset(url);
+}
+
 export function loadGlbAsset(url: string): Promise<THREE.Group | null> {
   const cacheKey = encodeURI(url);
   const cached = glbCache.get(cacheKey);

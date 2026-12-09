@@ -17,6 +17,9 @@ Run inside Blender 4.x.
 Supported source rigs:
   - MPFB2 "Game engine" skeleton (Unreal-style names: pelvis, spine_01, upperarm_l ...)
   - AdvancedSkeleton rigs (Root_M, Hip_L, Shoulder_R ...), e.g. the NoEdge male base
+  - Rigify deform bones (DEF-spine, DEF-upper_arm.L ...), e.g. the NoEdge .blend
+  - Character Creator rigs (CC_Base_Hip, CC_Base_L_Upperarm ...), e.g. SWAT Soldier
+    (for these two, run clean_rig.py instead: it also strips control and twist bones)
   - Rigs already using Mixamo names, with or without the "mixamorig:" prefix
 Anything else: pass --map, or the report lists the bones it could not map.
 
@@ -101,17 +104,100 @@ def _advanced_skeleton_map():
     return m
 
 
-GAME_ENGINE_MAP = {**_advanced_skeleton_map(), **_game_engine_map()}
+def _rigify_map():
+    """Blender Rigify deform bones (DEF-spine, DEF-upper_arm.L ...), e.g. the NoEdge .blend.
+
+    Only the first segment of each chain maps; DEF-upper_arm.L.001 and other twist
+    segments, spine.005 and face bones are merged into their parent by clean_rig.py.
+    """
+    m = {
+        "spine": "Hips",
+        "spine.001": "Spine",
+        "spine.002": "Spine1",
+        "spine.003": "Spine2",
+        "spine.004": "Neck",
+        "spine.006": "Head",
+    }
+    for side, full in (("l", "Left"), ("r", "Right")):
+        m.update({
+            f"shoulder_{side}": f"{full}Shoulder",
+            f"upper_arm_{side}": f"{full}Arm",
+            f"forearm_{side}": f"{full}ForeArm",
+            f"hand_{side}": f"{full}Hand",
+            f"thigh_{side}": f"{full}UpLeg",
+            f"shin_{side}": f"{full}Leg",
+            f"foot_{side}": f"{full}Foot",
+            f"toe_{side}": f"{full}ToeBase",
+        })
+        for src, dst in FINGERS.items():
+            for i in (1, 2, 3):
+                key = f"thumb.0{i}_{side}" if src == "thumb" else f"f_{src}.0{i}_{side}"
+                m[key] = f"{full}Hand{dst}{i}"
+    return m
+
+
+def _character_creator_map():
+    """Reallusion Character Creator rigs (CC_Base_Hip, CC_Base_L_Upperarm ...), e.g. SWAT Soldier.
+
+    Keys are what _key() makes of them: "CC_Base_L_Upperarm" -> "upperarm_l".
+    Pelvis, Waist twist, NeckTwist02, twist and share bones merge into parents (clean_rig.py).
+    """
+    m = {
+        "hip": "Hips",
+        "waist": "Spine",
+        "spine01": "Spine1",
+        "spine02": "Spine2",
+        "necktwist01": "Neck",
+        "head": "Head",
+    }
+    for side, full in (("l", "Left"), ("r", "Right")):
+        m.update({
+            f"clavicle_{side}": f"{full}Shoulder",
+            f"upperarm_{side}": f"{full}Arm",
+            f"forearm_{side}": f"{full}ForeArm",
+            f"hand_{side}": f"{full}Hand",
+            f"thigh_{side}": f"{full}UpLeg",
+            f"calf_{side}": f"{full}Leg",
+            f"foot_{side}": f"{full}Foot",
+            f"toebase_{side}": f"{full}ToeBase",
+        })
+        for src, dst in {**FINGERS, "mid": "Middle"}.items():
+            if src == "middle":
+                continue
+            for i in (1, 2, 3):
+                m[f"{src}{i}_{side}"] = f"{full}Hand{dst}{i}"
+    return m
+
+
+MAPS = {
+    "default": {**_advanced_skeleton_map(), **_game_engine_map()},
+    "rigify": _rigify_map(),
+    "cc": _character_creator_map(),
+}
+GAME_ENGINE_MAP = MAPS["default"]
+
+
+def detect_flavor(bone_names):
+    """Which naming scheme a rig uses: "rigify", "cc" (Character Creator) or "default"."""
+    names = list(bone_names)
+    if any(n.startswith("DEF-") for n in names):
+        return "rigify"
+    if any(n.startswith("CC_Base_") for n in names):
+        return "cc"
+    return "default"
 
 
 def _key(name):
     """Normalize a bone name for lookup: drop prefixes, unify side suffixes, lowercase."""
-    name = re.sub(r"^(mixamorig[:_]|DEF-|ORG-)", "", name)
+    name = re.sub(r"^(mixamorig[:_]|DEF-|ORG-|MCH-)", "", name)
+    cc = re.match(r"^CC_Base_(?:([LR])_)?(.+)$", name)
+    if cc:  # CC_Base_L_Upperarm -> Upperarm_l
+        name = cc.group(2) + (f"_{cc.group(1).lower()}" if cc.group(1) else "")
     name = re.sub(r"[.\-_ ]?([LR])$", lambda m: "_" + m.group(1).lower(), name)
     return name.lower()
 
 
-def resolve_target(name, extra_map):
+def resolve_target(name, extra_map, flavor="default"):
     if name in extra_map:
         return extra_map[name]
     stripped = re.sub(r"^mixamorig[:_]", "", name)
@@ -119,7 +205,9 @@ def resolve_target(name, extra_map):
         return stripped  # already Mixamo, just drop the prefix
     if name in REQUIRED or re.fullmatch(r"(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)[1-4]", name):
         return name  # already correct
-    return GAME_ENGINE_MAP.get(_key(name))
+    if flavor == "rigify" and not name.startswith("DEF-"):
+        return None  # ORG-/MCH-/control bones share names with DEF- bones; only DEF- deform
+    return MAPS[flavor].get(_key(name))
 
 
 def find_armature(name):
@@ -161,23 +249,22 @@ def parse_args():
     return opts
 
 
-def main():
-    opts = parse_args()
-    extra_map = {}
-    if opts["map"]:
-        with open(opts["map"], encoding="utf-8") as f:
-            extra_map = json.load(f)
+def rename_armature(arm, extra_map=None, dry_run=False):
+    """Rename arm's bones in place and print a report. Returns the missing required bones.
 
-    arm = find_armature(opts["armature"])
+    Other scripts (make_mpfb_base.py) import this; main() is the command-line wrapper.
+    """
+    extra_map = extra_map or {}
     # Edit-mode changes live in edit_bones until you leave edit mode; rename in object mode.
     active = bpy.context.view_layer.objects.active if bpy.context.view_layer else None
     if active and active.mode != "OBJECT":
         bpy.ops.object.mode_set(mode="OBJECT")
     bones = arm.data.bones
+    flavor = detect_flavor(b.name for b in bones)
     plan = []
     unmapped = []
     for bone in bones:
-        target = resolve_target(bone.name, extra_map)
+        target = resolve_target(bone.name, extra_map, flavor)
         if target is None:
             unmapped.append(bone.name)
         elif target != bone.name:
@@ -193,7 +280,7 @@ def main():
     for src, dst in plan:
         print(f"  {src:28s} -> {dst}")
 
-    if not opts["dry_run"]:
+    if not dry_run:
         # Rename to temporary names first so swaps (a -> b, b -> a) can't clash.
         for i, (src, _) in enumerate(plan):
             bones[src].name = f"__gt_tmp_{i}"
@@ -203,7 +290,7 @@ def main():
     final_names = {dst for _, dst in plan} | {b.name for b in bones}
     missing = [n for n in REQUIRED if n not in final_names]
 
-    print(f"[rename_bones] {'Would rename' if opts['dry_run'] else 'Renamed'} {len(plan)} bones.")
+    print(f"[rename_bones] {'Would rename' if dry_run else 'Renamed'} {len(plan)} bones.")
     if unmapped:
         print(f"[rename_bones] Left as is ({len(unmapped)}): {', '.join(unmapped)}")
         print("  Twist, root and face bones can stay. Add a --map entry for anything the game needs.")
@@ -212,6 +299,18 @@ def main():
         print("  Animations will not drive these. Add them to a --map file and run again.")
     else:
         print("[rename_bones] All required bones present.")
+    return missing
+
+
+def main():
+    opts = parse_args()
+    extra_map = {}
+    if opts["map"]:
+        with open(opts["map"], encoding="utf-8") as f:
+            extra_map = json.load(f)
+
+    arm = find_armature(opts["armature"])
+    missing = rename_armature(arm, extra_map, opts["dry_run"])
 
     if opts["save"] and not opts["dry_run"] and bpy.app.background:
         bpy.ops.wm.save_mainfile()

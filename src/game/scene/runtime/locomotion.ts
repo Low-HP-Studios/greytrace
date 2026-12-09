@@ -57,7 +57,8 @@ export const UNARMED_WALK_SPEED_SCALE = 0.68;
 export type FootstepPhaseTracker = {
   cycle: number;
   lastNormalizedTime: number;
-  state: CharacterAnimState | null;
+  /** Animation state, or the clip name for gt_rig clip sets. */
+  state: string | null;
 };
 
 export type FootstepTrigger = {
@@ -94,6 +95,9 @@ export function getFootstepMarkers(state: CharacterAnimState): readonly number[]
   return [0.14, 0.64];
 }
 
+const LEFT_STEP: FootstepTrigger = { kind: "step", foot: "left" };
+const RIGHT_STEP: FootstepTrigger = { kind: "step", foot: "right" };
+
 export function consumeFootstepTrigger(
   tracker: FootstepPhaseTracker,
   sample: CharacterFootstepSample | null,
@@ -113,8 +117,10 @@ export function consumeFootstepTrigger(
     0,
     0.9999,
   );
-  if (tracker.state !== sample.state) {
-    tracker.state = sample.state;
+  // Clip sets share one clip between several states: track the clip itself.
+  const sampleKey = sample.clip ?? sample.state;
+  if (tracker.state !== sampleKey) {
+    tracker.state = sampleKey;
     tracker.cycle = 0;
     tracker.lastNormalizedTime = normalizedTime;
     return null;
@@ -130,15 +136,27 @@ export function consumeFootstepTrigger(
   tracker.cycle = cycle;
   tracker.lastNormalizedTime = normalizedTime;
 
-  for (const [markerIndex, marker] of getFootstepMarkers(sample.state).entries()) {
+  if (sample.markers) {
+    // The clip's own foot plants (fractions of the loop).
+    for (let i = 0; i < sample.markers.length; i++) {
+      const marker = sample.markers[i];
+      if (
+        previousAbsolute < cycle + marker.t &&
+        currentAbsolute >= cycle + marker.t
+      ) {
+        return marker.foot === "left" ? LEFT_STEP : RIGHT_STEP;
+      }
+    }
+    return null;
+  }
+
+  const legacyMarkers = getFootstepMarkers(sample.state);
+  for (let i = 0; i < legacyMarkers.length; i++) {
     if (
-      previousAbsolute < cycle + marker &&
-      currentAbsolute >= cycle + marker
+      previousAbsolute < cycle + legacyMarkers[i] &&
+      currentAbsolute >= cycle + legacyMarkers[i]
     ) {
-      return {
-        kind: "step",
-        foot: markerIndex === 0 ? "left" : "right",
-      };
+      return i === 0 ? LEFT_STEP : RIGHT_STEP;
     }
   }
 

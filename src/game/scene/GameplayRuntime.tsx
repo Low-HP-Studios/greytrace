@@ -108,7 +108,10 @@ import {
 import { EMPTY_JUMP_PADS, findJumpPadIndexAtXZ } from "./runtime/jump-pads";
 import { JumpPadFx } from "./runtime/JumpPadFx";
 import {
+  createWeaponHandAttach,
   updateBackWeaponMesh,
+  createBackWeaponAttach,
+  type BackWeaponAttach,
   updateCharacterWeaponMesh,
   resolveDisplayedWeapon,
   shouldShowBackWeapon,
@@ -119,7 +122,10 @@ import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import {
   CharacterVisibilityMaterialEntry,
   collectCharacterVisibilityMaterials,
+  resolveFirstPersonVisibilityCategory,
   applyCharacterFirstPersonMask,
+  ensureUpperArmAttribute,
+  installUpperArmFade,
 } from "./runtime/first-person-mask";
 import {
   clamp01,
@@ -204,6 +210,13 @@ type GameplayRuntimeProps = {
   onPauseMenuToggle?: () => void;
 };
 
+// Head joint position relative to the first-person camera, in the character's
+// own frame (+Z forward), as it is in the standing aim pose (the camera's eye
+// height is a little below the 1.65 m bodies' head joint).
+const FIRST_PERSON_HEAD_FROM_CAMERA = new THREE.Vector3(0, 0.085, -0.07);
+const _fpHeadLocal = new THREE.Vector3();
+const _fpShift = new THREE.Vector3();
+
 export const GameplayRuntime = forwardRef<
   GameplayRuntimeHandle,
   GameplayRuntimeProps
@@ -254,6 +267,19 @@ export const GameplayRuntime = forwardRef<
     setAnimState: setCharacterAnim,
     getFootstepSample,
   } = useCharacterModel(characterOverride);
+  const restPoseOnly = characterModel?.userData.restPoseOnly === true;
+  // Animated bodies carry their own weapon pose in the hand; anything else
+  // keeps the weapon alignment from the settings.
+  const weaponAttachFrame = characterOverride?.weaponAttach;
+  const weaponHandAttach = useMemo(
+    () =>
+      weaponAttachFrame && !restPoseOnly
+        ? createWeaponHandAttach(weaponAttachFrame)
+        : null,
+    [weaponAttachFrame, restPoseOnly],
+  );
+  const hasWeaponAttachFrame = Boolean(weaponAttachFrame);
+  const characterModelScale = characterModel?.scale.x ?? 1;
   const weaponModels = useWeaponModels();
   const sightModels = useSightModels(deferredAssetsEnabled);
   const rifleMuzzleOffsetRef = useRef(new THREE.Vector3(-0.44, 0.02, 0));
@@ -384,6 +410,8 @@ export const GameplayRuntime = forwardRef<
       quaternion: THREE.Quaternion;
     } | null
   >(null);
+  const characterBackBoneRef = useRef<THREE.Bone | null>(null);
+  const backWeaponAttachRef = useRef<BackWeaponAttach | null>(null);
   const backWeaponAnchorRef = useRef<
     {
       position: THREE.Vector3;
@@ -459,11 +487,14 @@ export const GameplayRuntime = forwardRef<
       characterLowerTorsoBaseQuatRef.current = null;
       characterWeaponAnchorRef.current = null;
       backWeaponAnchorRef.current = null;
+      characterBackBoneRef.current = null;
+      backWeaponAttachRef.current = null;
       characterVisibilityMaterialsRef.current = [];
       return;
     }
 
     let rightHandBone: THREE.Bone | null = null;
+    let backBone: THREE.Bone | null = null;
     let headBone: THREE.Bone | null = null;
     let upperTorsoBone: THREE.Bone | null = null;
     let upperTorsoPriority = Number.POSITIVE_INFINITY;
@@ -471,6 +502,9 @@ export const GameplayRuntime = forwardRef<
       if (!(child as THREE.Bone).isBone) return;
       const bone = child as THREE.Bone;
       const normalized = normalizeBoneName(bone.name).toLowerCase();
+      if (!backBone && normalized === "spine2") {
+        backBone = bone;
+      }
       if (
         !rightHandBone &&
         (normalized === "r_hand" ||
@@ -535,6 +569,14 @@ export const GameplayRuntime = forwardRef<
       }
     }
 
+    // gt_rig bodies sling the holstered weapons from Spine2 (between the
+    // shoulder blades); other rigs keep the upper torso bone and the tuned
+    // back transforms.
+    const resolvedBackBone = backBone as THREE.Bone | null;
+    characterBackBoneRef.current = resolvedBackBone;
+    backWeaponAttachRef.current = hasWeaponAttachFrame && resolvedBackBone
+      ? createBackWeaponAttach(characterModel, resolvedBackBone)
+      : null;
     characterWeaponAttachBoneRef.current = resolvedRightHandBone;
     characterHeadBoneRef.current = resolvedHeadBone;
     characterUpperTorsoBoneRef.current = resolvedUpperTorsoBone;
@@ -561,7 +603,7 @@ export const GameplayRuntime = forwardRef<
         "[Character] Could not find right-hand bone for weapon attach",
       );
     }
-  }, [characterModel]);
+  }, [characterModel, hasWeaponAttachFrame]);
 
   useEffect(() => {
     if (!characterModel) {
@@ -602,6 +644,7 @@ export const GameplayRuntime = forwardRef<
 
     const originalMaterials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
     const gloveMeshes = new Set<THREE.Mesh>();
+    let outlineHasUpperBodyAttribute = false;
     characterModel.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
@@ -611,12 +654,22 @@ export const GameplayRuntime = forwardRef<
           mesh.material as THREE.Material | THREE.Material[],
         );
         if (mats.some((m) =>
-          m.name.trim().toLowerCase().includes("glove"),
+          resolveFirstPersonVisibilityCategory(m.name) === "glove"
         )) {
           gloveMeshes.add(mesh);
+        } else if (
+          (mesh as THREE.SkinnedMesh).isSkinnedMesh &&
+          ensureUpperArmAttribute(mesh as THREE.SkinnedMesh)
+        ) {
+          outlineHasUpperBodyAttribute = true;
         }
       }
     });
+    // Sleeves and torso sit right under the camera: the silhouette keeps only
+    // what hangs below them.
+    if (outlineHasUpperBodyAttribute) {
+      installUpperArmFade(outlineMaterial, 1);
+    }
     characterMeshOriginalMaterialsRef.current = originalMaterials;
     characterGloveMeshesRef.current = gloveMeshes;
 
@@ -1849,6 +1902,9 @@ export const GameplayRuntime = forwardRef<
 
     setCharacterAnim(nextAnimState, {
       locomotionScale: characterLocomotionScale,
+      groundSpeed: controller.getPlanarSpeed(),
+      weaponEquipped,
+      aiming: weaponEquipped && (adsActive || fireAnimationIntent),
       seekNormalizedTime: crouchTransitionSeekNormalized,
       desiredDurationSeconds:
         nextAnimState === "crouchEnter" || nextAnimState === "rifleCrouchEnter"
@@ -1931,6 +1987,9 @@ export const GameplayRuntime = forwardRef<
       gloveVisibility,
       shoeVisibility,
       headVisibility,
+      // Looking down puts the shoulders and upper arms right under the camera.
+      firstPersonBodyMaskBlend *
+        THREE.MathUtils.smoothstep(-controller.getPitch(), 0.05, 0.35),
     );
 
     // When looking down in FPP, swap to a white Mirage-style silhouette so the
@@ -1965,7 +2024,8 @@ export const GameplayRuntime = forwardRef<
         playerPosition.z,
       );
       playerChar.rotation.y = controller.getBodyYaw() + CHARACTER_YAW_OFFSET;
-      playerChar.visible = true;
+      // Bodies without animations stand in an A-pose: hide them in first person.
+      playerChar.visible = !(firstPerson && restPoseOnly);
       playerChar.updateMatrixWorld(true);
     }
 
@@ -2146,6 +2206,29 @@ export const GameplayRuntime = forwardRef<
       }
     }
 
+    // First person: the camera sits at a fixed eye height, but the animated
+    // head leans and dips with the gait (and the crouch depth is the clip's).
+    // Slide the body so its head stays just behind the camera; otherwise the
+    // hand-held weapon sinks out of view whenever the torso leans.
+    if (
+      weaponHandAttach &&
+      playerChar &&
+      headBone &&
+      firstPersonBodyMaskBlend > 0.001
+    ) {
+      headBone.getWorldPosition(_fpHeadLocal);
+      playerChar.worldToLocal(_fpHeadLocal);
+      _fpShift.copy(camera.position);
+      playerChar.worldToLocal(_fpShift);
+      _fpShift.add(FIRST_PERSON_HEAD_FROM_CAMERA).sub(_fpHeadLocal);
+      // Height and depth only: sideways the head stays where the pose puts it.
+      _fpShift.x = 0;
+      _fpShift.multiplyScalar(firstPersonBodyMaskBlend)
+        .applyQuaternion(playerChar.quaternion);
+      playerChar.position.add(_fpShift);
+      playerChar.updateMatrixWorld(true);
+    }
+
     const switchState = weapon.getSwitchState(nowMs);
     const handBone = characterWeaponAttachBoneRef.current;
     let characterWeaponAnchor = characterWeaponAnchorRef.current;
@@ -2184,7 +2267,14 @@ export const GameplayRuntime = forwardRef<
       camera,
       weapon.getActiveWeapon(),
       forcedDisplayWeapon,
+      firstPerson && restPoseOnly,
+      weaponHandAttach,
+      characterModelScale,
     );
+    // An A-pose hand cannot hold the weapon: show it only as the first-person view model.
+    if (restPoseOnly && !firstPerson && characterWeaponRef.current) {
+      characterWeaponRef.current.visible = false;
+    }
 
     const weaponSprinting = slideState.active || (!weaponEquipped
       ? sprinting
@@ -2448,7 +2538,10 @@ export const GameplayRuntime = forwardRef<
       forcedDisplayWeapon,
     );
     const showBackSlots = presentation.phase === "playing" && !firstPerson;
-    const upperTorsoBoneForBack = characterUpperTorsoBoneRef.current;
+    const backWeaponAttach = backWeaponAttachRef.current;
+    const upperTorsoBoneForBack = backWeaponAttach
+      ? characterBackBoneRef.current
+      : characterUpperTorsoBoneRef.current;
     let backWeaponAnchor = backWeaponAnchorRef.current;
     if (upperTorsoBoneForBack) {
       upperTorsoBoneForBack.getWorldPosition(
@@ -2468,14 +2561,17 @@ export const GameplayRuntime = forwardRef<
       backWeaponAnchor = null;
     }
 
+    const showBackRifle = showBackSlots &&
+      loadoutHasModel(worldState.loadout, "rifle") &&
+      shouldShowBackWeapon("rifle", displayedWeapon, switchState);
     updateBackWeaponMesh(
       backRifleSlotRef.current,
-      showBackSlots &&
-        loadoutHasModel(worldState.loadout, "rifle") &&
-        shouldShowBackWeapon("rifle", displayedWeapon, switchState),
+      showBackRifle,
       switchState,
       -1,
       backWeaponAnchor,
+      backWeaponAttach?.rifle,
+      characterModelScale,
     );
     updateBackWeaponMesh(
       backSniperSlotRef.current,
@@ -2485,6 +2581,9 @@ export const GameplayRuntime = forwardRef<
       switchState,
       1,
       backWeaponAnchor,
+      backWeaponAttach?.sniper,
+      characterModelScale,
+      showBackRifle,
     );
 
     updateTracerMesh(
@@ -2613,7 +2712,9 @@ export const GameplayRuntime = forwardRef<
           ? (
             <WeaponModelInstance
               source={weaponModels.rifle}
-              transform={WEAPON_MODEL_TRANSFORMS.back.rifle}
+              transform={weaponHandAttach
+                ? WEAPON_MODEL_TRANSFORMS.character.rifle
+                : WEAPON_MODEL_TRANSFORMS.back.rifle}
             />
           )
           : (
@@ -2632,7 +2733,9 @@ export const GameplayRuntime = forwardRef<
           ? (
             <WeaponModelInstance
               source={weaponModels.sniper}
-              transform={WEAPON_MODEL_TRANSFORMS.back.sniper}
+              transform={weaponHandAttach
+                ? WEAPON_MODEL_TRANSFORMS.character.sniper
+                : WEAPON_MODEL_TRANSFORMS.back.sniper}
             />
           )
           : (

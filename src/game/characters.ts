@@ -6,60 +6,62 @@ export type CharacterTextureEntry = {
   normal?: string;
 };
 
+/**
+ * Where the held weapon sits in the RightHand bone, in that bone's local frame
+ * (glTF keeps Blender's bone axes, Y along the bone). Unit directions, metres.
+ * Values come from the animation export reports (`right_hand_weapon_frame`):
+ * every clip of a body holds this one hand pose relative to the rifle.
+ */
+export type CharacterWeaponAttach = {
+  barrel: [number, number, number];
+  up: [number, number, number];
+  grip: [number, number, number];
+};
+
 export type CharacterDefinition = {
   id: string;
   displayName: string;
   modelUrl: string;
+  /** Animation-only GLB (armature gt_rig) with this body's clips. */
+  animationUrl?: string;
+  weaponAttach?: CharacterWeaponAttach;
   textureBasePath: string;
   textures: CharacterTextureEntry[] | null;
 };
 
-export const TROOPER_CHARACTER_ID = 'trooper';
-export const DEFAULT_CHARACTER_ID = TROOPER_CHARACTER_ID;
+// Base bodies and their clip sets from scripts/blender (see
+// scripts/blender/README.md). Each body animates only from its own
+// gt_*_anims_*.glb; the bones match by name.
+const BODY_BASE = `${CHARACTER_BASE}/base`;
+
+export const DEFAULT_CHARACTER_ID = 'm-noedge';
 
 export const CHARACTER_REGISTRY: CharacterDefinition[] = [
   {
-    id: 'trooper',
-    displayName: 'Thulla',
-    modelUrl: `${CHARACTER_BASE}/Trooper/tactical guy.fbx`,
-    textureBasePath: `${CHARACTER_BASE}/Trooper/tactical guy.fbm/`,
-    textures: [
-      {
-        match: 'Body',
-        base: 'Body_baseColor_0.png',
-        normal: 'Body_normal_1.png',
-      },
-      {
-        match: 'Bottom',
-        base: 'Bottom_baseColor_2.png',
-        normal: 'Bottom_normal_3.png',
-      },
-      {
-        match: 'Glove',
-        base: 'Glove_baseColor_4.png',
-        normal: 'Glove_normal_5.png',
-      },
-      {
-        match: 'material_6',
-        base: 'material_6_baseColor_12.png',
-        normal: 'material_6_normal_13.png',
-      },
-      {
-        match: 'material',
-        base: 'material_baseColor_6.png',
-        normal: 'material_normal_7.png',
-      },
-      {
-        match: 'Mask',
-        base: 'Mask_baseColor_8.png',
-        normal: 'Mask_normal_9.png',
-      },
-      {
-        match: 'Shoes',
-        base: 'Shoes_baseColor_10.png',
-        normal: 'Shoes_normal_11.png',
-      },
-    ],
+    id: 'm-noedge',
+    displayName: 'Base M (NoEdge)',
+    modelUrl: `${BODY_BASE}/gt_m_body_noedge.glb`,
+    animationUrl: `${BODY_BASE}/gt_m_anims_noedge.glb`,
+    weaponAttach: {
+      barrel: [0.0006, 0.8881, 0.4596],
+      up: [-0.0635, -0.4586, 0.8863],
+      grip: [-0.0265, 0.0838, 0.0167],
+    },
+    textureBasePath: '',
+    textures: null,
+  },
+  {
+    id: 'f-swat',
+    displayName: 'Base F (SWAT)',
+    modelUrl: `${BODY_BASE}/gt_f_body_swat.glb`,
+    animationUrl: `${BODY_BASE}/gt_f_anims_swat.glb`,
+    weaponAttach: {
+      barrel: [0.0684, 0.8931, 0.4446],
+      up: [0.0783, -0.4491, 0.8901],
+      grip: [-0.024, 0.0839, 0.0197],
+    },
+    textureBasePath: '',
+    textures: null,
   },
 ];
 

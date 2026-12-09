@@ -5,7 +5,8 @@ Run inside Blender 4.x, after rename_bones.py.
 Naming: name the main mesh object exactly like the file, without ".glb":
   gt_m_body, gt_f_body, gt_u_headwear_helmet01, gt_f_hair_bun01, ...
 A lighter LOD1 copy goes in objects whose names end in "_LOD1"
-(e.g. gt_m_body_LOD1); they export to <name>_lod1.glb.
+(e.g. gt_m_body_LOD1); they export to <name>_lod1.glb with material names but no
+textures: the game reuses the LOD0 file's materials by name.
 
   From the Text Editor: select the piece's mesh objects (the armature is found
   through their Armature modifier), press Run Script. Files land in an
@@ -216,7 +217,7 @@ def check_weights(mesh_obj, arm, fix, report):
         print(f"  fixed   {mesh_obj.name}: limited/normalized weights on {fixed} vertices")
 
 
-def gltf_kwargs(filepath):
+def gltf_kwargs(filepath, textures=True):
     wanted = {
         "filepath": filepath,
         "export_format": "GLB",
@@ -243,13 +244,58 @@ def gltf_kwargs(filepath):
     return {k: v for k, v in wanted.items() if k in known}
 
 
-def export(objs, arm, filepath):
+def flat_color(mat):
+    """The material's base colour when it is a plain value, else a neutral skin tone."""
+    if mat.use_nodes and mat.node_tree:
+        for node in mat.node_tree.nodes:
+            if node.type == "BSDF_PRINCIPLED" and not node.inputs["Base Color"].links:
+                return tuple(node.inputs["Base Color"].default_value)
+    return (0.72, 0.53, 0.42, 1.0)
+
+
+def swap_in_name_only_materials(objs):
+    """Replace objs' materials by texture-less ones with the same names. Returns an undo list.
+
+    LOD1 files carry material names only: the game reuses LOD0's textured materials by
+    name, so the textures are downloaded once. (The exporter's own PLACEHOLDER mode
+    drops the names too.)
+    """
+    stubs = {}
+    undo = []
+    for obj in objs:
+        for slot in obj.material_slots:
+            mat = slot.material
+            if not mat:
+                continue
+            if mat not in stubs:
+                name = mat.name
+                mat.name = name + "__full"
+                stub = bpy.data.materials.new(name)
+                stub.use_nodes = True
+                bsdf = stub.node_tree.nodes.get("Principled BSDF")
+                bsdf.inputs["Base Color"].default_value = flat_color(mat)
+                bsdf.inputs["Roughness"].default_value = 0.7
+                stubs[mat] = (stub, name)
+            undo.append((slot, mat))
+            slot.material = stubs[mat][0]
+    return undo, stubs
+
+
+def export(objs, arm, filepath, textures=True):
     bpy.ops.object.select_all(action="DESELECT")
     for obj in [*objs, arm]:
         obj.hide_set(False)
         obj.select_set(True)
     bpy.context.view_layer.objects.active = arm
-    bpy.ops.export_scene.gltf(**gltf_kwargs(filepath))
+    undo, stubs = ([], {}) if textures else swap_in_name_only_materials(objs)
+    try:
+        bpy.ops.export_scene.gltf(**gltf_kwargs(filepath, textures))
+    finally:
+        for slot, mat in undo:
+            slot.material = mat
+        for mat, (stub, name) in stubs.items():
+            bpy.data.materials.remove(stub)
+            mat.name = name
 
 
 def main():
@@ -305,8 +351,12 @@ def main():
     # Materials and textures.
     materials, images = materials_and_images(meshes)
     report.info["materials"] = sorted(materials)
-    if len(materials) > MAX_MATERIALS:
-        report.warn(f"{len(materials)} materials; keep a dressed character at {MAX_MATERIALS} or fewer.")
+    # skin_<region> copies share their source's textures: count sources, not copies.
+    # "skin_torso__Std_Skin_Body" -> "Std_Skin_Body"; plain "skin_torso" -> "skin".
+    distinct = {n.split("__", 1)[1] if n.startswith("skin_") and "__" in n
+                else ("skin" if n.startswith("skin_") else n) for n in materials}
+    if len(distinct) > MAX_MATERIALS:
+        report.warn(f"{len(distinct)} materials; keep a dressed character at {MAX_MATERIALS} or fewer.")
     max_px = MAX_TEXTURE_PX.get(kind, MAX_TEXTURE_PX["default"])
     report.info["textures"] = {}
     for img in images.values():
@@ -340,7 +390,7 @@ def main():
     else:
         export(lod0, arm, base + ".glb")
         if lod1:
-            export(lod1, arm, base + "_lod1.glb")
+            export(lod1, arm, base + "_lod1.glb", textures=False)
         max_mb = MAX_FILE_MB.get(kind, MAX_FILE_MB["default"])
         for path in [base + ".glb", base + "_lod1.glb"] if lod1 else [base + ".glb"]:
             size_mb = os.path.getsize(path) / (1024 * 1024)
