@@ -37,7 +37,7 @@ export const PIXEL_RATIO_OPTIONS: Array<{ value: PixelRatioScale; label: string 
 
 
 export const MENU_TABS: MenuTabOption[] = [
-  { id: "sensitivity", label: "Sensitivity", hint: "Mouse and controller aim" },
+  { id: "sensitivity", label: "Sensitivity", hint: "Mouse aim and ADS" },
   { id: "audio", label: "Audio", hint: "Mix levels" },
   { id: "controls", label: "Controls", hint: "Bindings and behavior" },
   { id: "graphics", label: "Graphics", hint: "Render and performance" },
