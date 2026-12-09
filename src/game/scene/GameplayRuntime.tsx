@@ -12,23 +12,15 @@ import {
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { type AudioVolumeSettings, sharedAudioManager } from "../Audio";
-import type { JumpPad } from "../map-layout";
 import {
   type PlayerControllerApi,
   type RunFacingPhase,
-  type SlideState,
   usePlayerController,
 } from "../PlayerController";
-import {
-  raycastVisibleTargets,
-  type TargetRaycastHit,
-  type TargetVisualHandle,
-} from "../Targets";
+import { raycastVisibleTargets, type TargetVisualHandle } from "../Targets";
 import {
   type SniperRechamberState,
   type WeaponKind,
-  type WeaponShotEvent,
-  type WeaponSwitchState,
   WeaponSystem,
 } from "../Weapon";
 import type {
@@ -41,13 +33,8 @@ import type {
   WeaponAlignmentOffset,
   WeaponRecoilProfiles,
 } from "../types";
+import { resolveLocalPlanarVector } from "../movement";
 import {
-  isSprintInputEligible,
-  PHASE1_MOVEMENT_CONFIG,
-  resolveLocalPlanarVector,
-} from "../movement";
-import {
-  type CharacterFootstepSample,
   type CharacterModelOverride,
   normalizeBoneName,
   resolveFootstepPlaybackRate,
@@ -80,29 +67,129 @@ import {
   TRACER_DISTANCE,
   TRACER_MUZZLE_FORWARD_OFFSET,
   WEAPON_MODEL_TRANSFORMS,
-  type WorldRaycastHit,
   Z_AXIS,
 } from "./scene-constants";
 import type { PracticeMapDefinition } from "./practice-maps";
-
-export type HitMarkerKind = "body" | "head" | "kill";
-export type AimingState = {
-  ads: boolean;
-  firstPerson: boolean;
-};
-
-export type ShotFiredState = {
-  weaponType: WeaponKind;
-  shotCount: number;
-  nowMs: number;
-};
-
-export type GameplayRuntimeHandle = {
-  requestPointerLock: () => void;
-  releasePointerLock: () => void;
-  hasPointerLock: () => boolean;
-  resetForMenu: () => void;
-};
+import {
+  HitMarkerKind,
+  AimingState,
+  ShotFiredState,
+  GameplayRuntimeHandle,
+} from "./runtime/types";
+import {
+  MENU_LOOK_HEIGHT,
+  MENU_FRONT_DISTANCE,
+  MENU_FRONT_HEIGHT,
+  MENU_SIDE_DRIFT,
+  MENU_VERTICAL_DRIFT,
+  MENU_LOOK_DRIFT,
+  MENU_SHOULDER_OFFSET,
+  MENU_LOOK_SHOULDER_OFFSET,
+  MENU_FOV,
+  TRANSITION_BACK_DISTANCE,
+  TRANSITION_BACK_HEIGHT,
+  TRANSITION_SHOULDER,
+  TRANSITION_LOOK_DISTANCE,
+  BOOT_REVEAL_BACK_DISTANCE,
+  BOOT_REVEAL_BACK_HEIGHT,
+  BOOT_REVEAL_SHOULDER,
+  BOOT_REVEAL_LOOK_HEIGHT,
+  BOOT_REVEAL_LOOK_DISTANCE,
+  HEAD_YAW_AXIS,
+  X_AXIS,
+  HEAD_YAW_QUAT,
+  HEAD_PITCH_QUAT,
+  UPPER_TORSO_LEAN_QUAT,
+  UPPER_TORSO_PITCH_QUAT,
+  SLIDE_UPPER_TORSO_PITCH_QUAT,
+  UPPER_TORSO_LEAN_ANGLE,
+  LOWER_TORSO_LEAN_ANGLE,
+  LOWER_TORSO_LEAN_QUAT,
+  SLIDE_LOWER_TORSO_PITCH_QUAT,
+  CROUCH_AIM_HEAD_LIFT_ANGLE,
+  CROUCH_AIM_UPPER_TORSO_LIFT_ANGLE,
+  SLIDE_UPPER_TORSO_BACK_ANGLE,
+  SLIDE_LOWER_TORSO_BACK_ANGLE,
+  SLIDE_CHARACTER_DROP,
+  AIM_PITCH_TORSO_FRACTION,
+  AIM_PITCH_HEAD_FRACTION,
+  AIM_YAW_TORSO_FRACTION,
+  RIFLE_READY_PITCH_TORSO_FRACTION,
+  AIM_PITCH_TORSO_QUAT,
+  AIM_PITCH_HEAD_QUAT,
+  AIM_YAW_TORSO_QUAT,
+  RIFLE_READY_YAW_OFFSET,
+  RIFLE_READY_YAW_QUAT,
+  Y_AXIS,
+} from "./runtime/pose-constants";
+import { EMPTY_JUMP_PADS, findJumpPadIndexAtXZ } from "./runtime/jump-pads";
+import { JumpPadFx } from "./runtime/JumpPadFx";
+import {
+  updateBackWeaponMesh,
+  updateCharacterWeaponMesh,
+  resolveDisplayedWeapon,
+  shouldShowBackWeapon,
+  updateTracerMesh,
+} from "./runtime/weapon-visuals";
+import { resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
+import {
+  CharacterVisibilityMaterialEntry,
+  collectCharacterVisibilityMaterials,
+  applyCharacterFirstPersonMask,
+} from "./runtime/first-person-mask";
+import {
+  clamp01,
+  resolveStateDurationSeconds,
+  resolveCrouchTransitionTargetPose,
+  RifleRunVisualState,
+  UnarmedWalkVisualState,
+  CrouchTransitionState,
+  UNARMED_WALK_START_MS,
+  UNARMED_WALK_STOP_MS,
+  CROUCH_ENTER_TRANSITION_MS,
+  CROUCH_ENTER_BLEND_SECONDS,
+  CROUCH_TRANSITION_MS,
+  CROUCH_SPRINT_RELEASE_POSE,
+  RIFLE_RUN_INPUT_GRACE_MS,
+  RIFLE_NEUTRAL_SPRINT_STOP_SPEED,
+  DIRECTION_CHANGE_THRESHOLD_RAD,
+  DIRECTION_CHANGE_PAUSE_MS,
+  DIRECTION_CHANGE_DAMP_RATE,
+  DIRECTION_CHANGE_MIN_INPUT_LENGTH,
+  SPRINT_STOP_RECOVERY_MS,
+  SLIDE_ENTRY_VISUAL_SECONDS,
+  SLIDE_LOWER_BODY_FADE_SECONDS,
+  RIFLE_LOCOMOTION_SCALE_MIN,
+  RIFLE_LOCOMOTION_SCALE_MAX,
+  PLAYER_WALK_SPEED,
+  PLAYER_SPRINT_SPEED,
+  UNARMED_WALK_SPEED_SCALE,
+  FootstepPhaseTracker,
+  consumeFootstepTrigger,
+  isSlideMotionActive,
+  resolveSlideLowerBodyState,
+  resolveSlidePoseBlend,
+  createSometimesStepWindow,
+  resolveRifleWalkState,
+  resolveRifleAimWalkState,
+  resolveWalkState,
+  resolveRifleJogState,
+  resolveCrouchState,
+  computeInputAngleDelta,
+  updateVisualLocomotionInput,
+  stabilizeLateralTransition,
+  shouldUseRifleRunInput,
+  isStandingRifleDirectionPauseEligible,
+  normalizeAngle,
+  resolveMovementHeadingYaw,
+  easeInOutCubic,
+} from "./runtime/locomotion";
+export type {
+  HitMarkerKind,
+  AimingState,
+  ShotFiredState,
+  GameplayRuntimeHandle,
+} from "./runtime/types";
 
 type GameplayRuntimeProps = {
   practiceMap: PracticeMapDefinition;
@@ -133,1191 +220,6 @@ type GameplayRuntimeProps = {
   characterOverride?: CharacterModelOverride;
   onPauseMenuToggle?: () => void;
 };
-
-const MENU_LOOK_HEIGHT = 1.12;
-const MENU_FRONT_DISTANCE = 1.72;
-const MENU_FRONT_HEIGHT = 1.25;
-const MENU_SIDE_DRIFT = 0.08;
-const MENU_VERTICAL_DRIFT = 0.025;
-const MENU_LOOK_DRIFT = 0.05;
-const MENU_SHOULDER_OFFSET = 0.54;
-const MENU_LOOK_SHOULDER_OFFSET = 0.04;
-const MENU_FOV = 31;
-// Aligned with PlayerController: CAMERA_ARM_LENGTH=2.25, CAMERA_DEFAULT_ELEVATION=0.35
-// horizontalDist = 2.25 * cos(0.35) ≈ 2.11, verticalDist = 2.25 * sin(0.35) ≈ 0.77
-// camera.y = LOOK_AT_HEIGHT(1.2) + verticalDist(0.77) ≈ 1.97
-const TRANSITION_BACK_DISTANCE = 2.11;
-const TRANSITION_BACK_HEIGHT = 1.97;
-const TRANSITION_SHOULDER = 0.5;
-const TRANSITION_LOOK_DISTANCE = 14;
-const BOOT_REVEAL_BACK_DISTANCE = 2.75;
-const BOOT_REVEAL_BACK_HEIGHT = 1.38;
-const BOOT_REVEAL_SHOULDER = 0.22;
-const BOOT_REVEAL_LOOK_HEIGHT = 0.86;
-const BOOT_REVEAL_LOOK_DISTANCE = 0.42;
-const HEAD_YAW_AXIS = new THREE.Vector3(0, 1, 0);
-const X_AXIS = new THREE.Vector3(1, 0, 0);
-const HEAD_YAW_QUAT = new THREE.Quaternion();
-const HEAD_PITCH_QUAT = new THREE.Quaternion();
-const UPPER_TORSO_LEAN_QUAT = new THREE.Quaternion();
-const UPPER_TORSO_PITCH_QUAT = new THREE.Quaternion();
-const SLIDE_UPPER_TORSO_PITCH_QUAT = new THREE.Quaternion();
-const UPPER_TORSO_LEAN_ANGLE = THREE.MathUtils.degToRad(18);
-const LOWER_TORSO_LEAN_ANGLE = THREE.MathUtils.degToRad(10);
-const LOWER_TORSO_LEAN_QUAT = new THREE.Quaternion();
-const SLIDE_LOWER_TORSO_PITCH_QUAT = new THREE.Quaternion();
-const CROUCH_AIM_HEAD_LIFT_ANGLE = THREE.MathUtils.degToRad(12);
-const CROUCH_AIM_UPPER_TORSO_LIFT_ANGLE = THREE.MathUtils.degToRad(16);
-const SLIDE_UPPER_TORSO_BACK_ANGLE = THREE.MathUtils.degToRad(30);
-const SLIDE_LOWER_TORSO_BACK_ANGLE = THREE.MathUtils.degToRad(18);
-const SLIDE_CHARACTER_DROP = 0.08;
-
-// Aim follow: distribute camera pitch/yaw across spine and head for natural look
-const AIM_PITCH_TORSO_FRACTION = 0.55;
-const AIM_PITCH_HEAD_FRACTION = 0.35;
-const AIM_YAW_TORSO_FRACTION = 0.6;
-const RIFLE_READY_PITCH_TORSO_FRACTION = 0.82;
-const AIM_PITCH_TORSO_QUAT = new THREE.Quaternion();
-const AIM_PITCH_HEAD_QUAT = new THREE.Quaternion();
-const AIM_YAW_TORSO_QUAT = new THREE.Quaternion();
-const RIFLE_READY_YAW_OFFSET = THREE.MathUtils.degToRad(-3.5);
-const RIFLE_READY_YAW_QUAT = new THREE.Quaternion();
-const Y_AXIS = new THREE.Vector3(0, 1, 0);
-const EMPTY_JUMP_PADS: readonly JumpPad[] = [];
-const JUMP_PAD_FLASH_MS = 260;
-
-// ADS weapon positioning: camera-local offsets so the sight aligns with screen center.
-// x = right, y = up, z = forward (in camera space). Will be tuned iteratively.
-const RIFLE_ADS_CAMERA_OFFSET = { x: 0, y: -0.05, z: 0.264 };
-const SNIPER_ADS_CAMERA_OFFSET = { x: 0.007, y: 0.016, z: 0.105 };
-
-function getJumpPadCenter(pad: JumpPad) {
-  return {
-    x: (pad.minX + pad.maxX) / 2,
-    z: (pad.minZ + pad.maxZ) / 2,
-    width: pad.maxX - pad.minX,
-    depth: pad.maxZ - pad.minZ,
-  };
-}
-
-function findJumpPadIndexAtXZ(
-  pads: readonly JumpPad[],
-  x: number,
-  z: number,
-): number {
-  for (let index = 0; index < pads.length; index += 1) {
-    const pad = pads[index];
-    if (x >= pad.minX && x <= pad.maxX && z >= pad.minZ && z <= pad.maxZ) {
-      return index;
-    }
-  }
-  return -1;
-}
-
-function JumpPadFx({
-  pad,
-  index,
-  activatedAtMs,
-}: {
-  pad: JumpPad;
-  index: number;
-  activatedAtMs: number;
-}) {
-  const baseMatRef = useRef<THREE.MeshStandardMaterial>(null);
-  const haloMatRef = useRef<THREE.MeshBasicMaterial>(null);
-  const beamMatRef = useRef<THREE.MeshBasicMaterial>(null);
-  const flashMatRef = useRef<THREE.MeshBasicMaterial>(null);
-  const haloRef = useRef<THREE.Mesh>(null);
-  const flashRef = useRef<THREE.Mesh>(null);
-  const glowLightRef = useRef<THREE.PointLight>(null);
-  const { x, z, width, depth } = useMemo(() => getJumpPadCenter(pad), [pad]);
-  const padColor = useMemo(
-    () => new THREE.Color(z < 0 ? "#38bdf8" : "#fb7185"),
-    [z],
-  );
-  const accentColor = useMemo(
-    () => padColor.clone().lerp(new THREE.Color("#ffffff"), 0.3),
-    [padColor],
-  );
-  const outerRadius = Math.max(width, depth) * 0.42;
-  const innerRadius = Math.max(outerRadius - 0.16, outerRadius * 0.7);
-  const beamRadius = Math.max(Math.min(width, depth) * 0.16, 0.42);
-
-  useFrame((state) => {
-    const elapsed = state.clock.elapsedTime;
-    const pulse = 0.58 + 0.42 * (0.5 + 0.5 * Math.sin(elapsed * 2.6 + index));
-    if (baseMatRef.current) {
-      baseMatRef.current.emissive.copy(padColor);
-      baseMatRef.current.emissiveIntensity = 0.5 + pulse * 0.75;
-    }
-    if (haloMatRef.current) {
-      haloMatRef.current.opacity = 0.14 + pulse * 0.18;
-    }
-    if (beamMatRef.current) {
-      beamMatRef.current.opacity = 0.08 + pulse * 0.14;
-    }
-    if (haloRef.current) {
-      haloRef.current.rotation.z = elapsed * 1.35 * (index % 2 === 0 ? 1 : -1);
-    }
-    if (glowLightRef.current) {
-      glowLightRef.current.intensity = 0.5 + pulse * 0.8;
-      glowLightRef.current.distance = 3.8 + pulse * 1.4;
-    }
-    if (flashMatRef.current && flashRef.current) {
-      const flashProgress = activatedAtMs > 0
-        ? THREE.MathUtils.clamp(
-            (performance.now() - activatedAtMs) / JUMP_PAD_FLASH_MS,
-            0,
-            1,
-          )
-        : 1;
-      const flashStrength = 1 - flashProgress;
-      flashMatRef.current.opacity = flashStrength * 0.45;
-      const flashScale = 0.9 + flashProgress * 1.45;
-      flashRef.current.scale.setScalar(flashScale);
-    }
-  });
-
-  return (
-    <group position={[x, pad.y, z]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.045, 0]}>
-        <planeGeometry args={[width * 1.02, depth * 1.02]} />
-        <meshStandardMaterial
-          ref={baseMatRef}
-          color={padColor}
-          emissive={padColor}
-          emissiveIntensity={0.75}
-          roughness={0.24}
-          metalness={0.08}
-        />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}>
-        <ringGeometry args={[innerRadius, outerRadius, 44]} />
-        <meshBasicMaterial
-          color={accentColor}
-          transparent
-          opacity={0.22}
-          depthWrite={false}
-          toneMapped={false}
-        />
-      </mesh>
-      <mesh ref={haloRef} rotation={[Math.PI / 2, 0, 0]} position={[0, 0.18, 0]}>
-        <torusGeometry args={[outerRadius, 0.08, 12, 40]} />
-        <meshBasicMaterial
-          ref={haloMatRef}
-          color={accentColor}
-          transparent
-          opacity={0.24}
-          depthWrite={false}
-          toneMapped={false}
-        />
-      </mesh>
-      <mesh position={[0, 1.1, 0]}>
-        <cylinderGeometry args={[beamRadius, beamRadius * 0.62, 2.2, 18, 1, true]} />
-        <meshBasicMaterial
-          ref={beamMatRef}
-          color={padColor}
-          transparent
-          opacity={0.16}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-          toneMapped={false}
-        />
-      </mesh>
-      <mesh
-        ref={flashRef}
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, 0.14, 0]}
-      >
-        <ringGeometry args={[outerRadius * 0.45, outerRadius * 1.15, 44]} />
-        <meshBasicMaterial
-          ref={flashMatRef}
-          color="#ffffff"
-          transparent
-          opacity={0}
-          depthWrite={false}
-          toneMapped={false}
-        />
-      </mesh>
-      <pointLight
-        ref={glowLightRef}
-        position={[0, 1.05, 0]}
-        color={accentColor}
-        intensity={0.7}
-        distance={4.6}
-        decay={1.8}
-      />
-    </group>
-  );
-}
-
-// The weapon model's base rotation to align its barrel with camera forward.
-// The weapon FBX barrel points along +X in model space, so rotating +PI/2 around Y
-// maps it to -Z (camera forward direction).
-const WEAPON_ADS_BASE_EULER = new THREE.Euler(0, Math.PI / 2, 0);
-
-// Pre-allocated temp objects for ADS weapon blend (avoid per-frame allocation)
-const _tempHipPos = new THREE.Vector3();
-const _tempHipQuat = new THREE.Quaternion();
-const _tempAdsPos = new THREE.Vector3();
-const _tempAdsQuat = new THREE.Quaternion();
-const _tempCameraRight = new THREE.Vector3();
-const _tempCameraUp = new THREE.Vector3();
-const _tempCameraForward = new THREE.Vector3();
-const _tempWeaponGroup = new THREE.Group();
-const _tempAlignQuat = new THREE.Quaternion();
-
-function resolveShotDamage(
-  shot: WeaponShotEvent,
-  targetHit: TargetRaycastHit,
-): number {
-  if (shot.weaponType === "sniper") {
-    if (targetHit.zone === "head") {
-      return 200;
-    }
-    if (targetHit.zone === "leg") {
-      return 70;
-    }
-    return shot.damage;
-  }
-
-  if (targetHit.zone === "head") {
-    const oneShotRange = 16;
-    const falloffEndRange = 58;
-    const t = clamp01(
-      (targetHit.distance - oneShotRange) / (falloffEndRange - oneShotRange),
-    );
-    const headDamage = THREE.MathUtils.lerp(125, 62, t);
-    return Math.round(headDamage);
-  }
-
-  if (targetHit.zone === "leg") {
-    return Math.max(1, Math.round(shot.damage * 0.84));
-  }
-
-  return shot.damage;
-}
-
-function clamp01(value: number) {
-  return Math.max(0, Math.min(1, value));
-}
-
-function resolveStateDurationSeconds(progress: number, remainingMs: number) {
-  const remainingFraction = Math.max(0.001, 1 - clamp01(progress));
-  return Math.max(0.1, remainingMs / 1000 / remainingFraction);
-}
-
-function resolveCrouchTransitionTargetPose(
-  state: Exclude<CrouchTransitionState, "idle">,
-): number {
-  return state === "enter" ? 1 : 0;
-}
-
-type RifleRunVisualState = "idle" | "start" | "running" | "stop";
-type UnarmedWalkVisualState = "idle" | "start" | "moving" | "stop";
-type CrouchTransitionState = "idle" | "enter" | "exit";
-type CharacterVisibilityCategory = "glove" | "shoe" | "headpart" | "hidden";
-type CharacterVisibilityMaterialEntry = {
-  material: THREE.Material;
-  category: CharacterVisibilityCategory;
-  baseOpacity: number;
-  baseTransparent: boolean;
-};
-
-const RIFLE_HOLD_DIAGONAL_THRESHOLD = 0.35;
-const WALK_DIAGONAL_THRESHOLD = 0.35;
-const LOCOMOTION_VISUAL_INPUT_DAMP =
-  PHASE1_MOVEMENT_CONFIG.locomotionVisualInputDamp;
-const LOCOMOTION_VISUAL_LATERAL_SWITCH_THRESHOLD = 0.42;
-const LOCOMOTION_VISUAL_NEUTRAL_THRESHOLD = 0.18;
-const UNARMED_WALK_START_MS = 220;
-const UNARMED_WALK_STOP_MS = 220;
-const CROUCH_TRANSITION_SPEED_MULTIPLIER = 1.2;
-const CROUCH_ENTER_TRANSITION_MS = 200;
-const CROUCH_ENTER_BLEND_SECONDS = 0.08;
-const CROUCH_TRANSITION_MS = Math.round(
-  260 / CROUCH_TRANSITION_SPEED_MULTIPLIER,
-);
-const CROUCH_SPRINT_RELEASE_POSE = 0.35;
-const RIFLE_RUN_INPUT_GRACE_MS = 120;
-const RIFLE_NEUTRAL_SPRINT_STOP_SPEED = 1.25;
-const DIRECTION_CHANGE_THRESHOLD_RAD = Math.PI / 2;
-const DIRECTION_CHANGE_PAUSE_MS = 180;
-const DIRECTION_CHANGE_DAMP_RATE = 18;
-const DIRECTION_CHANGE_MIN_INPUT_LENGTH = 0.3;
-const SPRINT_STOP_RECOVERY_MS = 80;
-const SLIDE_ENTRY_VISUAL_SECONDS = 0.12;
-const SLIDE_LOWER_BODY_FADE_SECONDS = 0.08;
-const RIFLE_LOCOMOTION_SCALE_MIN = PHASE1_MOVEMENT_CONFIG.locomotionScaleMin;
-const RIFLE_LOCOMOTION_SCALE_MAX = PHASE1_MOVEMENT_CONFIG.locomotionScaleMax;
-// Keep these in sync with PlayerController movement constants.
-const PLAYER_WALK_SPEED = 5.3;
-const PLAYER_SPRINT_SPEED = 8.2;
-const UNARMED_WALK_SPEED_SCALE = 0.68;
-
-type FootstepPhaseTracker = {
-  cycle: number;
-  lastNormalizedTime: number;
-  state: CharacterAnimState | null;
-};
-
-type FootstepTrigger = {
-  kind: "step";
-  foot: "left" | "right";
-} | {
-  kind: "reset";
-};
-
-type VisualLocomotionUpdateOptions = {
-  pauseActive?: boolean;
-  pauseDampRate?: number;
-  skipSnapFromZero?: boolean;
-};
-
-function getFootstepMarkers(state: CharacterAnimState): readonly number[] {
-  if (
-    state === "sprint" ||
-    state === "rifleRun" ||
-    state === "rifleRunStart" ||
-    state === "rifleRunStop"
-  ) {
-    return [0.12, 0.62];
-  }
-  if (
-    state === "crouchForward" ||
-    state === "crouchBack" ||
-    state === "crouchLeft" ||
-    state === "crouchRight" ||
-    state === "rifleCrouchWalk"
-  ) {
-    return [0.18, 0.68];
-  }
-  return [0.14, 0.64];
-}
-
-function consumeFootstepTrigger(
-  tracker: FootstepPhaseTracker,
-  sample: CharacterFootstepSample | null,
-): FootstepTrigger | null {
-  if (!sample) {
-    const shouldReset = tracker.state !== null ||
-      tracker.cycle !== 0 ||
-      tracker.lastNormalizedTime !== 0;
-    tracker.state = null;
-    tracker.cycle = 0;
-    tracker.lastNormalizedTime = 0;
-    return shouldReset ? { kind: "reset" } : null;
-  }
-
-  const normalizedTime = THREE.MathUtils.clamp(
-    sample.normalizedTime,
-    0,
-    0.9999,
-  );
-  if (tracker.state !== sample.state) {
-    tracker.state = sample.state;
-    tracker.cycle = 0;
-    tracker.lastNormalizedTime = normalizedTime;
-    return null;
-  }
-
-  let cycle = tracker.cycle;
-  if (normalizedTime + 0.001 < tracker.lastNormalizedTime) {
-    cycle += 1;
-  }
-
-  const previousAbsolute = tracker.cycle + tracker.lastNormalizedTime;
-  const currentAbsolute = cycle + normalizedTime;
-  tracker.cycle = cycle;
-  tracker.lastNormalizedTime = normalizedTime;
-
-  for (const [markerIndex, marker] of getFootstepMarkers(sample.state).entries()) {
-    if (
-      previousAbsolute < cycle + marker &&
-      currentAbsolute >= cycle + marker
-    ) {
-      return {
-        kind: "step",
-        foot: markerIndex === 0 ? "left" : "right",
-      };
-    }
-  }
-
-  return null;
-}
-
-function isSlideMotionActive(slideState: SlideState) {
-  return slideState.phase === "entry" || slideState.phase === "glide";
-}
-
-function resolveSlideLowerBodyState(
-  slideState: SlideState,
-  weaponEquipped: boolean,
-): CharacterAnimState {
-  if (weaponEquipped) {
-    return slideState.phase === "entry"
-      ? "rifleCrouchEnter"
-      : "rifleCrouchWalk";
-  }
-  return slideState.phase === "entry" ? "crouchEnter" : "crouchForward";
-}
-
-function resolveSlidePoseBlend(slideState: SlideState) {
-  if (!slideState.active) {
-    return 0;
-  }
-  if (slideState.phase === "entry") {
-    return THREE.MathUtils.smoothstep(slideState.progress, 0, 1);
-  }
-  if (slideState.phase === "glide") {
-    return 1;
-  }
-  if (slideState.phase === "recover") {
-    return 1 - THREE.MathUtils.smoothstep(slideState.progress, 0, 1);
-  }
-  return 0;
-}
-
-function createSometimesStepWindow() {
-  return 4 + Math.floor(Math.random() * 5);
-}
-
-function resolveRifleWalkState(
-  moveX: number,
-  moveY: number,
-): CharacterAnimState {
-  const absX = Math.abs(moveX);
-  const absY = Math.abs(moveY);
-  const movingDiagonally = absX > RIFLE_HOLD_DIAGONAL_THRESHOLD &&
-    absY > RIFLE_HOLD_DIAGONAL_THRESHOLD;
-  const movingForwardDiagonally = moveY > RIFLE_HOLD_DIAGONAL_THRESHOLD &&
-    absX > RIFLE_HOLD_DIAGONAL_THRESHOLD;
-
-  if (movingForwardDiagonally) {
-    return "rifleWalk";
-  }
-
-  if (movingDiagonally) {
-    if (moveY >= 0) {
-      return moveX >= 0 ? "rifleWalkForwardRight" : "rifleWalkForwardLeft";
-    }
-    return moveX >= 0 ? "rifleWalkBackwardRight" : "rifleWalkBackwardLeft";
-  }
-
-  if (absY >= absX) {
-    return moveY >= 0 ? "rifleWalk" : "rifleWalkBack";
-  }
-
-  return moveX >= 0 ? "rifleWalkRight" : "rifleWalkLeft";
-}
-
-function resolveRifleAimWalkState(
-  moveX: number,
-  moveY: number,
-): CharacterAnimState {
-  const absX = Math.abs(moveX);
-  const absY = Math.abs(moveY);
-
-  if (absY >= absX) {
-    return moveY >= 0 ? "rifleAimWalk" : "rifleAimWalkBack";
-  }
-
-  return moveX >= 0 ? "rifleAimWalkRight" : "rifleAimWalkLeft";
-}
-
-type ForwardDiagonalStateOption = {
-  useForwardDiagonalClip?: boolean;
-};
-
-function resolveWalkState(
-  moveX: number,
-  moveY: number,
-  options?: ForwardDiagonalStateOption,
-): CharacterAnimState {
-  const absX = Math.abs(moveX);
-  const absY = Math.abs(moveY);
-  const useForwardDiagonalClip = options?.useForwardDiagonalClip ?? true;
-  const movingDiagonally = absX > WALK_DIAGONAL_THRESHOLD &&
-    absY > WALK_DIAGONAL_THRESHOLD;
-  const movingForwardDiagonally = moveY > WALK_DIAGONAL_THRESHOLD &&
-    absX > WALK_DIAGONAL_THRESHOLD;
-
-  if (movingForwardDiagonally && !useForwardDiagonalClip) {
-    return "walk";
-  }
-
-  if (movingDiagonally) {
-    if (moveY >= 0) {
-      return moveX >= 0 ? "walkForwardRight" : "walkForwardLeft";
-    }
-    return moveX >= 0 ? "walkBackwardRight" : "walkBackwardLeft";
-  }
-
-  if (absY >= absX) {
-    return moveY >= 0 ? "walk" : "walkBack";
-  }
-
-  return moveX >= 0 ? "walkRight" : "walkLeft";
-}
-
-function resolveRifleJogState(
-  moveX: number,
-  moveY: number,
-): CharacterAnimState {
-  const absX = Math.abs(moveX);
-  const absY = Math.abs(moveY);
-  const movingDiagonally = absX > RIFLE_HOLD_DIAGONAL_THRESHOLD &&
-    absY > RIFLE_HOLD_DIAGONAL_THRESHOLD;
-  const movingForwardDiagonally = moveY > RIFLE_HOLD_DIAGONAL_THRESHOLD &&
-    absX > RIFLE_HOLD_DIAGONAL_THRESHOLD;
-
-  if (movingForwardDiagonally) {
-    return "rifleJog";
-  }
-
-  if (movingDiagonally) {
-    if (moveY >= 0) {
-      return moveX >= 0 ? "rifleJogForwardRight" : "rifleJogForwardLeft";
-    }
-    return moveX >= 0 ? "rifleJogBackwardRight" : "rifleJogBackwardLeft";
-  }
-
-  if (absY >= absX) {
-    return moveY >= 0 ? "rifleJog" : "rifleJogBack";
-  }
-
-  return moveX >= 0 ? "rifleJogRight" : "rifleJogLeft";
-}
-
-function resolveCrouchState(moveX: number, moveY: number): CharacterAnimState {
-  if (Math.abs(moveY) >= Math.abs(moveX)) {
-    return moveY >= 0 ? "crouchForward" : "crouchBack";
-  }
-  return moveX >= 0 ? "crouchRight" : "crouchLeft";
-}
-
-function computeInputAngleDelta(
-  previous: THREE.Vector2,
-  next: THREE.Vector2,
-): number {
-  const previousLengthSq = previous.lengthSq();
-  const nextLengthSq = next.lengthSq();
-  if (previousLengthSq <= 0.0001 || nextLengthSq <= 0.0001) {
-    return 0;
-  }
-
-  const dot = (
-    previous.x * next.x + previous.y * next.y
-  ) / Math.sqrt(previousLengthSq * nextLengthSq);
-  return Math.acos(THREE.MathUtils.clamp(dot, -1, 1));
-}
-
-function updateVisualLocomotionInput(
-  current: THREE.Vector2,
-  movementActive: boolean,
-  moveX: number,
-  moveY: number,
-  localVelocityX: number,
-  localVelocityY: number,
-  planarSpeed: number,
-  delta: number,
-  options?: VisualLocomotionUpdateOptions,
-): THREE.Vector2 {
-  if (!movementActive) {
-    current.set(0, 0);
-    return current;
-  }
-
-  const pauseActive = options?.pauseActive ?? false;
-  const pauseDampRate = options?.pauseDampRate ?? LOCOMOTION_VISUAL_INPUT_DAMP;
-  const skipSnapFromZero = options?.skipSnapFromZero ?? false;
-
-  if (pauseActive) {
-    current.x = THREE.MathUtils.damp(current.x, 0, pauseDampRate, delta);
-    current.y = THREE.MathUtils.damp(current.y, 0, pauseDampRate, delta);
-    if (current.lengthSq() <= 0.0001) {
-      current.set(0, 0);
-    }
-    return current;
-  }
-
-  let targetX = moveX;
-  let targetY = moveY;
-  const localVelocityLengthSq =
-    localVelocityX * localVelocityX + localVelocityY * localVelocityY;
-  if (localVelocityLengthSq > 0.0001) {
-    const localVelocityLength = Math.sqrt(localVelocityLengthSq);
-    const velocityAuthority = THREE.MathUtils.smoothstep(
-      planarSpeed,
-      PHASE1_MOVEMENT_CONFIG.visualVelocityAuthorityStartSpeed,
-      PHASE1_MOVEMENT_CONFIG.visualVelocityAuthorityFullSpeed,
-    );
-    targetX = THREE.MathUtils.lerp(
-      moveX,
-      localVelocityX / localVelocityLength,
-      velocityAuthority,
-    );
-    targetY = THREE.MathUtils.lerp(
-      moveY,
-      localVelocityY / localVelocityLength,
-      velocityAuthority,
-    );
-  }
-
-  if (current.lengthSq() <= 0.0001) {
-    if (skipSnapFromZero) {
-      current.x = THREE.MathUtils.damp(
-        0,
-        targetX,
-        LOCOMOTION_VISUAL_INPUT_DAMP,
-        delta,
-      );
-      current.y = THREE.MathUtils.damp(
-        0,
-        targetY,
-        LOCOMOTION_VISUAL_INPUT_DAMP,
-        delta,
-      );
-    } else {
-      current.set(targetX, targetY);
-    }
-    if (current.lengthSq() > 1) {
-      current.normalize();
-    }
-    return current;
-  }
-
-  current.x = THREE.MathUtils.damp(
-    current.x,
-    targetX,
-    LOCOMOTION_VISUAL_INPUT_DAMP,
-    delta,
-  );
-  current.y = THREE.MathUtils.damp(
-    current.y,
-    targetY,
-    LOCOMOTION_VISUAL_INPUT_DAMP,
-    delta,
-  );
-
-  if (current.lengthSq() > 1) {
-    current.normalize();
-  }
-
-  return current;
-}
-
-function stabilizeLateralTransition(
-  nextState: CharacterAnimState,
-  previousState: CharacterAnimState,
-  rawMoveX: number,
-  rawMoveY: number,
-  visualMoveX: number,
-  visualMoveY: number,
-  leftState: CharacterAnimState,
-  rightState: CharacterAnimState,
-): CharacterAnimState {
-  const previousWasLateral = previousState === leftState ||
-    previousState === rightState;
-  const rawPureLateral = Math.abs(rawMoveX) > 0.55 && Math.abs(rawMoveY) < 0.2;
-
-  if (!previousWasLateral || !rawPureLateral) {
-    return nextState;
-  }
-
-  const targetState = rawMoveX >= 0 ? rightState : leftState;
-  if (targetState === previousState) {
-    return nextState;
-  }
-
-  const visualCommittedToTarget =
-    Math.abs(visualMoveX) >= LOCOMOTION_VISUAL_LATERAL_SWITCH_THRESHOLD &&
-    Math.sign(visualMoveX) === Math.sign(rawMoveX);
-  const visualStaysNeutral =
-    Math.abs(visualMoveY) < LOCOMOTION_VISUAL_NEUTRAL_THRESHOLD;
-
-  if (!visualCommittedToTarget && visualStaysNeutral) {
-    return previousState;
-  }
-
-  return nextState;
-}
-
-function shouldUseRifleRunInput(
-  movementActive: boolean,
-  runModifierPressed: boolean,
-  moveX: number,
-  moveY: number,
-): boolean {
-  return movementActive &&
-    runModifierPressed &&
-    isSprintInputEligible(moveX, moveY);
-}
-
-function isStandingRifleDirectionPauseEligible(
-  grounded: boolean,
-  moving: boolean,
-  hasDirectionalInput: boolean,
-  meaningfulInput: boolean,
-  isWeaponHoldEquipped: boolean,
-  adsActive: boolean,
-  crouched: boolean,
-  crouchTransitionState: CrouchTransitionState,
-  firePrepIntent: boolean,
-  runState: RifleRunVisualState,
-): boolean {
-  return grounded &&
-    moving &&
-    hasDirectionalInput &&
-    meaningfulInput &&
-    isWeaponHoldEquipped &&
-    !adsActive &&
-    !crouched &&
-    crouchTransitionState === "idle" &&
-    !firePrepIntent &&
-    runState === "idle";
-}
-
-function normalizeAngle(angleRadians: number): number {
-  return Math.atan2(Math.sin(angleRadians), Math.cos(angleRadians));
-}
-
-function resolveFirstPersonVisibilityCategory(
-  materialName: string,
-): CharacterVisibilityCategory {
-  const normalized = materialName.trim().toLowerCase();
-  if (normalized.includes("glove")) {
-    return "glove";
-  }
-  if (normalized.includes("shoe")) {
-    return "shoe";
-  }
-  // Head and upper-body parts that clip through the camera in FPP — hide them
-  if (
-    normalized.includes("head") ||
-    normalized.includes("eye") ||
-    normalized.includes("hair") ||
-    normalized.includes("face") ||
-    normalized.includes("teeth") ||
-    normalized.includes("glass") ||
-    normalized.includes("mask") ||
-    normalized.includes("neck") ||
-    normalized.includes("ear") ||
-    normalized.includes("body") ||
-    normalized.includes("torso") ||
-    normalized.includes("collar") ||
-    normalized.includes("chest")
-  ) {
-    return "headpart";
-  }
-  return "hidden";
-}
-
-function collectCharacterVisibilityMaterials(
-  model: THREE.Group,
-): CharacterVisibilityMaterialEntry[] {
-  const seen = new Set<THREE.Material>();
-  const entries: CharacterVisibilityMaterialEntry[] = [];
-
-  model.traverse((child) => {
-    if (!(child as THREE.Mesh).isMesh) {
-      return;
-    }
-
-    const mesh = child as THREE.Mesh;
-    const materials = ([] as THREE.Material[]).concat(
-      mesh.material as THREE.Material | THREE.Material[],
-    );
-    for (const material of materials) {
-      if (!material || seen.has(material)) {
-        continue;
-      }
-      seen.add(material);
-      entries.push({
-        material,
-        category: resolveFirstPersonVisibilityCategory(material.name ?? ""),
-        baseOpacity: material.opacity,
-        baseTransparent: material.transparent,
-      });
-    }
-  });
-
-  // If no material was categorized as "glove" or "shoe", this model doesn't
-  // use the Trooper naming convention.  Show the entire character in first
-  // person by treating all materials as visible ("glove").
-  const hasVisibleParts = entries.some(
-    (e) => e.category === "glove" || e.category === "shoe",
-  );
-  if (!hasVisibleParts) {
-    for (const entry of entries) {
-      entry.category = "glove";
-    }
-  }
-
-  return entries;
-}
-
-function applyCharacterFirstPersonMask(
-  entries: CharacterVisibilityMaterialEntry[],
-  maskBlend: number,
-  gloveVisibility: number,
-  shoeVisibility: number,
-  headVisibility: number,
-): void {
-  const clampedMaskBlend = THREE.MathUtils.clamp(maskBlend, 0, 1);
-  if (clampedMaskBlend <= 0.001) {
-    for (const entry of entries) {
-      const nextTransparent = entry.baseTransparent;
-      if (entry.material.transparent !== nextTransparent) {
-        entry.material.transparent = nextTransparent;
-        entry.material.needsUpdate = true;
-      }
-      entry.material.visible = true;
-      entry.material.opacity = entry.baseOpacity;
-    }
-    return;
-  }
-
-  for (const entry of entries) {
-    const categoryVisibility = entry.category === "glove"
-      ? gloveVisibility
-      : entry.category === "shoe"
-      ? shoeVisibility
-      : entry.category === "headpart"
-      ? headVisibility
-      : 0; // "hidden" — any unrecognized material is invisible in FPP
-    const nextOpacity = entry.baseOpacity * THREE.MathUtils.clamp(
-      categoryVisibility,
-      0,
-      1,
-    );
-    const nextVisible = nextOpacity > 0.02;
-    const nextTransparent = entry.baseTransparent || nextOpacity < 0.999;
-    if (entry.material.transparent !== nextTransparent) {
-      entry.material.transparent = nextTransparent;
-      entry.material.needsUpdate = true;
-    }
-    entry.material.visible = nextVisible;
-    entry.material.opacity = nextOpacity;
-  }
-}
-
-function resolveMovementHeadingYaw(
-  aimYaw: number,
-  moveX: number,
-  moveY: number,
-  fallbackYaw: number,
-): number {
-  if (Math.abs(moveX) <= 0.001 && Math.abs(moveY) <= 0.001) {
-    return fallbackYaw;
-  }
-  const sinYaw = Math.sin(aimYaw);
-  const cosYaw = Math.cos(aimYaw);
-  const desiredX = moveX * cosYaw - moveY * sinYaw;
-  const desiredZ = -moveX * sinYaw - moveY * cosYaw;
-  if (Math.abs(desiredX) <= 0.0001 && Math.abs(desiredZ) <= 0.0001) {
-    return fallbackYaw;
-  }
-  return normalizeAngle(Math.atan2(-desiredX, -desiredZ));
-}
-
-function easeInOutCubic(value: number) {
-  return value < 0.5
-    ? 4 * value * value * value
-    : 1 - Math.pow(-2 * value + 2, 3) / 2;
-}
-
-function updateBackWeaponMesh(
-  mesh: THREE.Group | null,
-  visible: boolean,
-  switchState: WeaponSwitchState,
-  holsterDirection: number,
-  anchor: { position: THREE.Vector3; quaternion: THREE.Quaternion } | null,
-) {
-  if (!mesh) {
-    return;
-  }
-
-  const shouldShow = visible && Boolean(anchor);
-  mesh.visible = shouldShow;
-  if (!shouldShow || !anchor) {
-    return;
-  }
-
-  mesh.position.copy(anchor.position);
-  mesh.quaternion.copy(anchor.quaternion);
-
-  const switchBlend = switchState.active
-    ? Math.sin(Math.PI * switchState.progress)
-    : 0;
-  mesh.translateX(holsterDirection * switchBlend * 0.016);
-  mesh.translateY(switchBlend * 0.025);
-  mesh.translateZ(-switchBlend * 0.03);
-  mesh.rotateY(holsterDirection * switchBlend * 0.08);
-  mesh.rotateZ(holsterDirection * switchBlend * 0.08);
-}
-
-function updateCharacterWeaponMesh(
-  weaponGroup: THREE.Group | null,
-  rifleModel: THREE.Group | null,
-  sniperModel: THREE.Group | null,
-  muzzleFlashMesh: THREE.Mesh | null,
-  weapon: WeaponSystem,
-  nowMs: number,
-  switchState: WeaponSwitchState,
-  anchor: { position: THREE.Vector3; quaternion: THREE.Quaternion } | null,
-  alignment: WeaponAlignmentOffset,
-  rifleMuzzleOffset: THREE.Vector3,
-  sniperMuzzleOffset: THREE.Vector3,
-  firstPerson: boolean,
-  adsT: number,
-  camera: THREE.Camera,
-  activeWeapon: WeaponKind,
-  forcedWeapon: WeaponKind | null,
-) {
-  if (!weaponGroup) {
-    return;
-  }
-
-  const displayedWeapon = resolveDisplayedWeapon(
-    weapon,
-    switchState,
-    forcedWeapon,
-  );
-  const shouldShowWeapon = displayedWeapon !== null;
-  weaponGroup.visible = shouldShowWeapon;
-  if (!shouldShowWeapon) {
-    if (rifleModel) {
-      rifleModel.visible = false;
-    }
-    if (sniperModel) {
-      sniperModel.visible = false;
-    }
-    if (muzzleFlashMesh) {
-      muzzleFlashMesh.visible = false;
-    }
-    return;
-  }
-
-  const switchPoseBlend = !switchState.active
-    ? 0
-    : switchState.fromHolstered && !switchState.toHolstered
-    ? 1 - easeInOutCubic(switchState.progress)
-    : !switchState.fromHolstered && switchState.toHolstered
-    ? easeInOutCubic(switchState.progress)
-    : switchState.progress < 0.5
-    ? easeInOutCubic(switchState.progress * 2)
-    : 1 - easeInOutCubic((switchState.progress - 0.5) * 2);
-  const holsterDirection = displayedWeapon === "rifle" ? -1 : 1;
-
-  if (anchor && firstPerson && adsT > 0.001) {
-    // ── Blended ADS positioning ──
-    // Compute hip-fire position from hand bone + alignment offsets
-    _tempWeaponGroup.position.copy(anchor.position);
-    _tempWeaponGroup.quaternion.copy(anchor.quaternion);
-    _tempWeaponGroup.rotation.setFromQuaternion(_tempWeaponGroup.quaternion);
-    _tempWeaponGroup.translateX(alignment.posX);
-    _tempWeaponGroup.translateY(alignment.posY);
-    _tempWeaponGroup.translateZ(alignment.posZ);
-    _tempWeaponGroup.rotateX(alignment.rotX);
-    _tempWeaponGroup.rotateY(alignment.rotY);
-    _tempWeaponGroup.rotateZ(alignment.rotZ);
-    if (switchPoseBlend > 0) {
-      _tempWeaponGroup.translateX(holsterDirection * switchPoseBlend * 0.035);
-      _tempWeaponGroup.translateY(-switchPoseBlend * 0.1);
-      _tempWeaponGroup.translateZ(-switchPoseBlend * 0.08);
-      _tempWeaponGroup.rotateX(-switchPoseBlend * 0.65);
-      _tempWeaponGroup.rotateY(holsterDirection * switchPoseBlend * 0.18);
-      _tempWeaponGroup.rotateZ(holsterDirection * switchPoseBlend * 0.12);
-    }
-    _tempHipPos.copy(_tempWeaponGroup.position);
-    _tempHipQuat.copy(_tempWeaponGroup.quaternion);
-
-    // Compute camera-relative ADS position
-    const adsOffset = activeWeapon === "sniper"
-      ? SNIPER_ADS_CAMERA_OFFSET
-      : RIFLE_ADS_CAMERA_OFFSET;
-    _tempCameraRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
-    _tempCameraUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
-    _tempCameraForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    _tempAdsPos.copy(camera.position);
-    _tempAdsPos.addScaledVector(_tempCameraRight, adsOffset.x);
-    _tempAdsPos.addScaledVector(_tempCameraUp, adsOffset.y);
-    _tempAdsPos.addScaledVector(_tempCameraForward, adsOffset.z);
-
-    // ADS quaternion: camera rotation + weapon model base rotation only
-    // (NOT the alignment rotation — that's for hand bone space, not camera space)
-    _tempAlignQuat.setFromEuler(WEAPON_ADS_BASE_EULER);
-    _tempAdsQuat.copy(camera.quaternion).multiply(_tempAlignQuat);
-
-    // Blend between hip-fire and ADS
-    weaponGroup.position.lerpVectors(_tempHipPos, _tempAdsPos, adsT);
-    weaponGroup.quaternion.slerpQuaternions(_tempHipQuat, _tempAdsQuat, adsT);
-  } else if (anchor) {
-    // ── Standard hip-fire positioning (unchanged) ──
-    weaponGroup.position.copy(anchor.position);
-    weaponGroup.quaternion.copy(anchor.quaternion);
-    weaponGroup.translateX(alignment.posX);
-    weaponGroup.translateY(alignment.posY);
-    weaponGroup.translateZ(alignment.posZ);
-    weaponGroup.rotateX(alignment.rotX);
-    weaponGroup.rotateY(alignment.rotY);
-    weaponGroup.rotateZ(alignment.rotZ);
-    if (switchPoseBlend > 0) {
-      weaponGroup.translateX(holsterDirection * switchPoseBlend * 0.035);
-      weaponGroup.translateY(-switchPoseBlend * 0.1);
-      weaponGroup.translateZ(-switchPoseBlend * 0.08);
-      weaponGroup.rotateX(-switchPoseBlend * 0.65);
-      weaponGroup.rotateY(holsterDirection * switchPoseBlend * 0.18);
-      weaponGroup.rotateZ(holsterDirection * switchPoseBlend * 0.12);
-    }
-  } else {
-    weaponGroup.position.set(
-      0.34,
-      0.82 - switchPoseBlend * 0.24,
-      -0.2 + switchPoseBlend * 0.11,
-    );
-    weaponGroup.rotation.set(
-      -switchPoseBlend * 0.75,
-      holsterDirection * switchPoseBlend * 0.16,
-      -holsterDirection * switchPoseBlend * 0.18,
-    );
-  }
-
-  if (rifleModel) {
-    rifleModel.visible = displayedWeapon === "rifle";
-  }
-  if (sniperModel) {
-    sniperModel.visible = displayedWeapon === "sniper";
-  }
-
-  if (muzzleFlashMesh) {
-    if (displayedWeapon === "sniper") {
-      muzzleFlashMesh.position.copy(sniperMuzzleOffset);
-      muzzleFlashMesh.scale.setScalar(1.15);
-    } else {
-      muzzleFlashMesh.position.copy(rifleMuzzleOffset);
-      muzzleFlashMesh.scale.setScalar(1);
-    }
-    muzzleFlashMesh.visible = weapon.hasMuzzleFlash(nowMs);
-  }
-}
-
-function resolveDisplayedWeapon(
-  weapon: WeaponSystem,
-  switchState: WeaponSwitchState,
-  forcedWeapon: WeaponKind | null = null,
-): WeaponKind | null {
-  if (forcedWeapon) {
-    return forcedWeapon;
-  }
-  if (!switchState.active) {
-    return weapon.getRaisedWeapon();
-  }
-  if (switchState.fromHolstered && !switchState.toHolstered) {
-    return switchState.to;
-  }
-  if (!switchState.fromHolstered && switchState.toHolstered) {
-    return switchState.from;
-  }
-  return switchState.progress < 0.5 ? switchState.from : switchState.to;
-}
-
-function shouldShowBackWeapon(
-  weaponKind: WeaponKind,
-  displayedWeapon: WeaponKind | null,
-  switchState: WeaponSwitchState,
-) {
-  if (!displayedWeapon) {
-    return true;
-  }
-
-  if (switchState.active) {
-    if (!switchState.fromHolstered && switchState.toHolstered) {
-      return weaponKind === switchState.from || displayedWeapon !== weaponKind;
-    }
-    if (switchState.fromHolstered && !switchState.toHolstered) {
-      if (weaponKind === switchState.to) {
-        return switchState.progress < 0.75;
-      }
-    }
-  }
-
-  return displayedWeapon !== weaponKind;
-}
-
-function updateTracerMesh(
-  tracerMesh: THREE.Mesh | null,
-  weapon: WeaponSystem,
-  nowMs: number,
-  tempMid: THREE.Vector3,
-  tempDir: THREE.Vector3,
-) {
-  if (!tracerMesh) {
-    return;
-  }
-
-  const tracer = weapon.getActiveTracer(nowMs);
-  if (!tracer) {
-    tracerMesh.visible = false;
-    return;
-  }
-
-  tempDir.copy(tracer.to).sub(tracer.from);
-  const length = tempDir.length();
-  if (length <= 0.0001) {
-    tracerMesh.visible = false;
-    return;
-  }
-
-  tracerMesh.visible = true;
-  tempMid.copy(tracer.from).lerp(tracer.to, 0.5);
-  tracerMesh.position.copy(tempMid);
-  tracerMesh.scale.set(1, 1, length);
-  tracerMesh.quaternion.setFromUnitVectors(Z_AXIS, tempDir.normalize());
-}
-
-function raycastBulletWorld(
-  hittables: THREE.Object3D[],
-  origin: THREE.Vector3,
-  direction: THREE.Vector3,
-  raycaster: THREE.Raycaster,
-  tempNormal: THREE.Vector3,
-  tempNormalMatrix: THREE.Matrix3,
-  maxDistance = Number.POSITIVE_INFINITY,
-): WorldRaycastHit | null {
-  if (maxDistance <= 0 || hittables.length === 0) {
-    return null;
-  }
-
-  raycaster.near = 0;
-  raycaster.far = maxDistance;
-  raycaster.set(origin, direction);
-  const intersections = raycaster.intersectObjects(hittables, false);
-
-  for (const intersection of intersections) {
-    if (intersection.distance <= 0 || intersection.distance > maxDistance) {
-      continue;
-    }
-
-    const object = intersection.object;
-    if (intersection.face) {
-      tempNormal.copy(intersection.face.normal);
-      tempNormalMatrix.getNormalMatrix(object.matrixWorld);
-      tempNormal.applyMatrix3(tempNormalMatrix).normalize();
-    } else {
-      tempNormal.set(0, 1, 0);
-    }
-
-    return {
-      point: intersection.point,
-      normal: tempNormal,
-      distance: intersection.distance,
-    };
-  }
-
-  return null;
-}
 
 export const GameplayRuntime = forwardRef<
   GameplayRuntimeHandle,
