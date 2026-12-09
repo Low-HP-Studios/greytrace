@@ -19,7 +19,7 @@ import {
 } from "./scene/scene-constants";
 
 export const TARGET_CHARACTER_MODEL_URL =
-  "/assets/models/character/Stylish Man/undercover cop.fbx";
+  "/assets/models/character/Trooper/tactical guy.fbx";
 export const TARGET_IDLE_ANIMATION_URL =
   "/assets/animations/movement/standing/idle.fbx";
 export const TARGET_DEATH_ANIMATION_URL =
