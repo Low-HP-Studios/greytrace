@@ -1,5 +1,6 @@
 import React from "react";
 import type { PlayerSnapshot } from "../types";
+import { getWeapon } from "../weapons/catalog";
 import "./trainer-hud.css";
 
 type TrainerHudProps = {
@@ -22,6 +23,9 @@ function TrainerHudInner({ player, visible }: TrainerHudProps) {
 
   return (
     <div className="trainer-hud" role="status" aria-label="Ammo">
+      {activeSlot.weaponId ? (
+        <span className="trainer-hud__name">{getWeapon(activeSlot.weaponId).name}</span>
+      ) : null}
       <span className="trainer-hud__mag">{activeSlot.magAmmo}</span>
       <span className="trainer-hud__reserve">
         / {activeSlot.infiniteReserveAmmo ? "∞" : activeSlot.reserveAmmo}

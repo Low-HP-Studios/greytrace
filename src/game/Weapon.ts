@@ -1,22 +1,36 @@
 import * as THREE from 'three';
-import { type WeaponRecoilProfiles } from './types';
+import {
+  getWeapon,
+  resolvePatternKick,
+  type WeaponDefinition,
+  type WeaponId,
+  type WeaponModelKind,
+} from './weapons/catalog';
+
+/** Placeholder model and handling archetype of a gun ('rifle' or 'sniper'). */
+export type WeaponKind = WeaponModelKind;
 
 export type WeaponShotEvent = {
   timestamp: number;
   shotIndex: number;
+  /** Pellet number within one trigger shot; 0 for single-projectile guns. */
+  pelletIndex: number;
+  weaponId: WeaponId;
   weaponType: WeaponKind;
-  damage: number;
   origin: THREE.Vector3;
   direction: THREE.Vector3;
   recoilPitchRadians: number;
   recoilYawRadians: number;
+  /** How long the camera kick takes to settle after firing stops. */
+  recoveryMs: number;
+  /** Earliest time the camera may start recovering. */
+  recoveryDelayMs: number;
 };
-
-export type WeaponKind = 'rifle' | 'sniper';
 
 export type WeaponSlotId = 'slotA' | 'slotB';
 
 export type WeaponSlotState = {
+  weaponId: WeaponId | null;
   weaponKind: WeaponKind | null;
   hasWeapon: boolean;
   magAmmo: number;
@@ -67,76 +81,6 @@ type TracerState = {
   until: number;
 };
 
-type WeaponProfile = {
-  baseMagAmmo: number;
-  ammoPerPack: number;
-  maxPacks: number;
-  fireIntervalMs: number;
-  damage: number;
-  muzzleFlashMs: number;
-  rechamberMs?: number;
-  reloadMs: number;
-  recoilPitchBase: number;
-  recoilPitchRamp: number;
-  recoilYawRange: number;
-  recoilYawDrift: number;
-  moveSpreadBase: number;
-  moveSpreadSprint: number;
-};
-
-const WEAPON_CONFIG: Record<WeaponKind, WeaponProfile> = {
-  rifle: {
-    baseMagAmmo: 30,
-    ammoPerPack: 30,
-    maxPacks: 8,
-    fireIntervalMs: 130,
-    damage: 15,
-    muzzleFlashMs: 15,
-    recoilPitchBase: 0.0007,
-    recoilPitchRamp: 0.00015,
-    recoilYawRange: 0.003,
-    recoilYawDrift: 0.000005,
-    moveSpreadBase: 0.1,
-    moveSpreadSprint: 0.1,
-    reloadMs: 3000,
-  },
-  sniper: {
-    baseMagAmmo: 7,
-    ammoPerPack: 30,
-    maxPacks: 4,
-    fireIntervalMs: 700,
-    damage: 60,
-    muzzleFlashMs: 70,
-    rechamberMs: 1100,
-    recoilPitchBase: 0.05,
-    recoilPitchRamp: 0,
-    recoilYawRange: 0.05,
-    recoilYawDrift: 0.0005,
-    moveSpreadBase: 0.05,
-    moveSpreadSprint: 0.05,
-    reloadMs: 3000,
-  },
-};
-
-const WEAPON_RECOIL_PROFILE: WeaponRecoilProfiles = {
-  rifle: {
-    recoilPitchBase: 0.0007,
-    recoilPitchRamp: 0.00015,
-    recoilYawRange: 0.003,
-    recoilYawDrift: 0.000005,
-    moveSpreadBase: 0.1,
-    moveSpreadSprint: 0.1,
-  },
-  sniper: {
-    recoilPitchBase: 0.05,
-    recoilPitchRamp: 0,
-    recoilYawRange: 0.05,
-    recoilYawDrift: 0.0005,
-    moveSpreadBase: 0.05,
-    moveSpreadSprint: 0.05,
-  },
-};
-
 export type SniperRechamberState = {
   active: boolean;
   progress: number;
@@ -152,51 +96,57 @@ export type WeaponSwitchState = {
   toHolstered: boolean;
   remainingMs: number;
 };
-const WEAPON_DRAW_DURATION_MS = 260;
-const WEAPON_HOLSTER_DURATION_MS = 260;
-const WEAPON_SWAP_DURATION_MS =
-  WEAPON_DRAW_DURATION_MS + WEAPON_HOLSTER_DURATION_MS;
-const GLOBAL_RECOIL_REDUCTION_SCALE = 0.75;
-const CROUCH_RECOIL_REDUCTION_SCALE = 0.9;
 
-function resolveDefaultSlot(weaponKind: WeaponKind): WeaponSlotState {
+const WEAPON_HOLSTER_DURATION_MS = 200;
+const CROUCH_RECOIL_SCALE = 0.9;
+const RESERVE_MAGAZINES = 8;
+/** Below this planar speed the shot counts as standing still. */
+const ACCURATE_SPEED = 1.1;
+const MOVE_REFERENCE_SPEED = 5.3;
+const SPRINT_REFERENCE_SPEED = 8.2;
+const DEG = Math.PI / 180;
+const MUZZLE_FLASH_MS = 40;
+/** Extra slack before recovery starts, so frame jitter never counts as a pause. */
+const SPRAY_GRACE_MS = 30;
+const SNIPER_MUZZLE_FLASH_MS = 70;
+
+function emptySlot(): WeaponSlotState {
   return {
-    weaponKind,
+    weaponId: null,
+    weaponKind: null,
     hasWeapon: false,
     magAmmo: 0,
     reserveAmmo: 0,
     infiniteReserveAmmo: false,
-    maxMagAmmo: WEAPON_CONFIG[weaponKind].baseMagAmmo,
-    maxReserveAmmo:
-      WEAPON_CONFIG[weaponKind].ammoPerPack *
-      WEAPON_CONFIG[weaponKind].maxPacks,
-    maxPacks: WEAPON_CONFIG[weaponKind].maxPacks,
-    packAmmo: WEAPON_CONFIG[weaponKind].ammoPerPack,
+    maxMagAmmo: 0,
+    maxReserveAmmo: 0,
+    maxPacks: 0,
+    packAmmo: 0,
   };
 }
 
-const DEFAULT_SLOT_A = resolveDefaultSlot('rifle');
-const DEFAULT_SLOT_B = resolveDefaultSlot('sniper');
-
-function clampProfileValue(value: number, min: number, max: number) {
-  return Math.max(min, Math.min(max, value));
+function clamp01(value: number) {
+  return Math.max(0, Math.min(1, value));
 }
 
 export class WeaponSystem {
-  private slotA: WeaponSlotState = { ...DEFAULT_SLOT_A };
-  private slotB: WeaponSlotState = { ...DEFAULT_SLOT_B };
+  private slotA: WeaponSlotState = emptySlot();
+  private slotB: WeaponSlotState = emptySlot();
   private activeSlot: WeaponSlotId = 'slotA';
   private raisedSlot: WeaponSlotId | null = null;
 
   private triggerHeld = false;
-  private nextShotInMs = 0;
+  private triggerPressPending = false;
+  private nextShotAtMs = 0;
+  private lastShotAtMs = -Infinity;
   private shotIndex = 0;
+  private burstRemaining = 0;
   private muzzleFlashUntil = 0;
   private tracer: TracerState | null = null;
 
-  private sniperRechamberStartedAtMs = 0;
-  private sniperRechamberUntilMs = 0;
-  private sniperRechamberRestartPending = false;
+  private rechamberStartedAtMs = 0;
+  private rechamberUntilMs = 0;
+  private rechamberRestartPending = false;
 
   private switchActive = false;
   private switchFromSlot: WeaponSlotId | null = null;
@@ -212,98 +162,69 @@ export class WeaponSystem {
   private reloadUntilMs = 0;
   private reloadAmmoToLoad = 0;
 
-  private moving = false;
+  private planarSpeed = 0;
   private sprinting = false;
   private crouched = false;
-  private recoilProfiles: WeaponRecoilProfiles = {
-    rifle: { ...WEAPON_RECOIL_PROFILE.rifle },
-    sniper: { ...WEAPON_RECOIL_PROFILE.sniper },
-  };
+  private grounded = true;
+  private aiming = false;
 
   private tempOrigin = new THREE.Vector3();
+  private tempAim = new THREE.Vector3();
   private tempDirection = new THREE.Vector3();
   private tempSpreadRight = new THREE.Vector3();
   private tempSpreadUp = new THREE.Vector3();
-  private yawDriftDirection = 1;
 
   setTriggerHeld(next: boolean) {
-    this.triggerHeld = next;
-    if (!next) {
-      this.nextShotInMs = 0;
-      this.shotIndex = 0;
-      this.yawDriftDirection = Math.random() > 0.5 ? 1 : -1;
+    if (next && !this.triggerHeld) {
+      this.triggerPressPending = true;
     }
+    if (!next) {
+      this.triggerPressPending = false;
+    }
+    this.triggerHeld = next;
   }
 
-  setMovementState(moving: boolean, sprinting: boolean, crouched: boolean) {
-    this.moving = moving;
-    this.sprinting = sprinting;
-    this.crouched = crouched;
+  setMovementState(state: {
+    planarSpeed: number;
+    sprinting: boolean;
+    crouched: boolean;
+    grounded: boolean;
+  }) {
+    this.planarSpeed = state.planarSpeed;
+    this.sprinting = state.sprinting;
+    this.crouched = state.crouched;
+    this.grounded = state.grounded;
   }
 
-  setRecoilProfiles(next: WeaponRecoilProfiles) {
-    this.recoilProfiles = {
-      rifle: {
-        recoilPitchBase: clampProfileValue(next.rifle.recoilPitchBase, 0, 0.25),
-        recoilPitchRamp: clampProfileValue(next.rifle.recoilPitchRamp, 0, 0.02),
-        recoilYawRange: clampProfileValue(next.rifle.recoilYawRange, 0, 0.15),
-        recoilYawDrift: clampProfileValue(next.rifle.recoilYawDrift, 0, 0.02),
-        moveSpreadBase: clampProfileValue(next.rifle.moveSpreadBase, 0, 1),
-        moveSpreadSprint: clampProfileValue(next.rifle.moveSpreadSprint, 0, 1),
-      },
-      sniper: {
-        recoilPitchBase: clampProfileValue(next.sniper.recoilPitchBase, 0, 0.5),
-        recoilPitchRamp: clampProfileValue(
-          next.sniper.recoilPitchRamp,
-          0,
-          0.04,
-        ),
-        recoilYawRange: clampProfileValue(next.sniper.recoilYawRange, 0, 1),
-        recoilYawDrift: clampProfileValue(next.sniper.recoilYawDrift, 0, 0.02),
-        moveSpreadBase: clampProfileValue(next.sniper.moveSpreadBase, 0, 1),
-        moveSpreadSprint: clampProfileValue(next.sniper.moveSpreadSprint, 0, 1),
-      },
-    };
-  }
-
-  getActiveSlotId(): WeaponSlotId {
-    return this.activeSlot;
-  }
-
-  hasWeaponInSlot(slotId: WeaponSlotId) {
-    return this.getSlotById(slotId).hasWeapon;
+  setAiming(aiming: boolean) {
+    this.aiming = aiming;
   }
 
   equipSlotWithWeapon(
     slotId: WeaponSlotId,
-    kind: WeaponKind,
-    options?: {
-      magAmmo?: number;
-      reserveAmmo?: number;
-      infiniteReserveAmmo?: boolean;
-    },
+    id: WeaponId,
+    options?: { infiniteReserveAmmo?: boolean },
   ) {
-    const hadOwnedWeapon = this.hasAnyWeapon();
+    const hadOwnedWeapon = this.slotA.hasWeapon || this.slotB.hasWeapon;
     const hadRaisedWeapon = this.raisedSlot !== null;
-    const config = WEAPON_CONFIG[kind];
-    const slot = this.getSlotById(slotId);
-    this.applySlotDefaultsForWeapon(slot, kind);
-    slot.infiniteReserveAmmo = options?.infiniteReserveAmmo ?? false;
-    slot.hasWeapon = true;
-    slot.magAmmo = Math.min(
-      slot.maxMagAmmo,
-      Math.max(0, options?.magAmmo ?? slot.maxMagAmmo),
-    );
-    slot.reserveAmmo = slot.infiniteReserveAmmo
-      ? slot.maxReserveAmmo
-      : Math.min(
-        slot.maxReserveAmmo,
-        Math.max(
-          0,
-          options?.reserveAmmo ?? config.ammoPerPack * config.maxPacks,
-        ),
-      );
-    this.setSlotById(slotId, slot);
+    const definition = getWeapon(id);
+    const infinite = options?.infiniteReserveAmmo ?? false;
+    const maxReserve = definition.magazine * RESERVE_MAGAZINES;
+    this.setSlotById(slotId, {
+      weaponId: id,
+      weaponKind: definition.model,
+      hasWeapon: true,
+      magAmmo: definition.magazine,
+      reserveAmmo: maxReserve,
+      infiniteReserveAmmo: infinite,
+      maxMagAmmo: definition.magazine,
+      maxReserveAmmo: maxReserve,
+      maxPacks: RESERVE_MAGAZINES,
+      packAmmo: definition.magazine,
+    });
+    if (this.reloadSlot === slotId) {
+      this.cancelReload();
+    }
 
     if (!this.getSlotById(this.activeSlot).hasWeapon) {
       this.activeSlot = slotId;
@@ -313,27 +234,6 @@ export class WeaponSystem {
       this.raisedSlot = slotId;
     }
     this.activeWeaponChanged();
-  }
-
-  clearWeaponFromSlot(slotId: WeaponSlotId) {
-    const slot = this.getSlotById(slotId);
-    if (!slot.hasWeapon || !slot.weaponKind) {
-      return null;
-    }
-    const previous = { ...slot };
-    const otherSlotId = this.getOtherSlotId(slotId);
-    const otherSlotHasWeapon = this.getSlotById(otherSlotId).hasWeapon;
-    if (this.raisedSlot === slotId) {
-      this.raisedSlot = otherSlotHasWeapon ? otherSlotId : null;
-    }
-    this.clearSlot(slotId);
-    if (this.activeSlot === slotId) {
-      if (otherSlotHasWeapon) {
-        this.activeSlot = otherSlotId;
-      }
-    }
-    this.activeWeaponChanged();
-    return previous;
   }
 
   private getSlotById(slotId: WeaponSlotId): WeaponSlotState {
@@ -348,21 +248,8 @@ export class WeaponSystem {
     }
   }
 
-  private getOtherSlotId(slotId: WeaponSlotId): WeaponSlotId {
-    return slotId === 'slotA' ? 'slotB' : 'slotA';
-  }
-
-  private hasAnyWeapon() {
-    return this.slotA.hasWeapon || this.slotB.hasWeapon;
-  }
-
   private resolveActiveSlot(): WeaponSlotState {
     return this.getSlotById(this.activeSlot);
-  }
-
-  private resolveActiveWeaponKind(): WeaponKind | null {
-    const active = this.resolveActiveSlot();
-    return active.hasWeapon ? active.weaponKind : null;
   }
 
   private resolveRaisedSlotState(): WeaponSlotState | null {
@@ -373,57 +260,35 @@ export class WeaponSystem {
     return slot.hasWeapon ? slot : null;
   }
 
-  private resolveRaisedWeaponKind(): WeaponKind | null {
+  private resolveRaisedDefinition(): WeaponDefinition | null {
     const raised = this.resolveRaisedSlotState();
-    return raised?.weaponKind ?? null;
+    return raised?.weaponId ? getWeapon(raised.weaponId) : null;
   }
 
-  private clearSniperRechamber() {
-    this.sniperRechamberStartedAtMs = 0;
-    this.sniperRechamberUntilMs = 0;
+  private resolveRaisedWeaponKind(): WeaponKind | null {
+    return this.resolveRaisedSlotState()?.weaponKind ?? null;
   }
 
-  private startSniperRechamber(nowMs: number) {
-    const rechamberMs = WEAPON_CONFIG.sniper.rechamberMs ?? 0;
+  private clearRechamber() {
+    this.rechamberStartedAtMs = 0;
+    this.rechamberUntilMs = 0;
+  }
+
+  private startRechamber(nowMs: number, rechamberMs: number) {
     if (rechamberMs <= 0) {
       return;
     }
-    this.sniperRechamberRestartPending = false;
-    this.sniperRechamberStartedAtMs = nowMs;
-    this.sniperRechamberUntilMs = nowMs + rechamberMs;
+    this.rechamberRestartPending = false;
+    this.rechamberStartedAtMs = nowMs;
+    this.rechamberUntilMs = nowMs + rechamberMs;
   }
 
-  private getRecoilScale() {
-    const stanceScale = this.crouched ? CROUCH_RECOIL_REDUCTION_SCALE : 1;
-    return GLOBAL_RECOIL_REDUCTION_SCALE * stanceScale;
-  }
-
-  private resolveMaxMagAmmo(kind: WeaponKind) {
-    return Math.max(1, WEAPON_CONFIG[kind].baseMagAmmo);
-  }
-
-  private applySlotDefaultsForWeapon(slot: WeaponSlotState, kind: WeaponKind) {
-    const config = WEAPON_CONFIG[kind];
-    slot.weaponKind = kind;
-    slot.maxMagAmmo = this.resolveMaxMagAmmo(kind);
-    slot.maxReserveAmmo = config.ammoPerPack * config.maxPacks;
-    slot.maxPacks = config.maxPacks;
-    slot.packAmmo = config.ammoPerPack;
-  }
-
-  private clearSlot(slotId: WeaponSlotId) {
-    const slot = this.getSlotById(slotId);
-    this.setSlotById(slotId, {
-      ...slot,
-      weaponKind: null,
-      hasWeapon: false,
-      magAmmo: 0,
-      reserveAmmo: 0,
-      infiniteReserveAmmo: false,
-      maxReserveAmmo: 0,
-      maxPacks: 0,
-      packAmmo: WEAPON_CONFIG.rifle.ammoPerPack,
-    });
+  private cancelReload() {
+    this.reloadWeaponKind = null;
+    this.reloadSlot = null;
+    this.reloadStartedAtMs = 0;
+    this.reloadUntilMs = 0;
+    this.reloadAmmoToLoad = 0;
   }
 
   private isSwitching(nowMs: number) {
@@ -451,13 +316,10 @@ export class WeaponSystem {
     const currentRaisedSlot = this.resolveRaisedSlotState()
       ? this.raisedSlot
       : null;
-    const currentRaisedKind = currentRaisedSlot
-      ? this.getSlotById(currentRaisedSlot).weaponKind
-      : null;
+    const targetSlot = slotId ? this.getSlotById(slotId) : null;
 
     if (slotId) {
-      const targetSlot = this.getSlotById(slotId);
-      if (!targetSlot.hasWeapon || !targetSlot.weaponKind) {
+      if (!targetSlot?.hasWeapon || !targetSlot.weaponId) {
         return false;
       }
       this.activeSlot = slotId;
@@ -467,24 +329,20 @@ export class WeaponSystem {
       return false;
     }
 
-    if (
-      currentRaisedKind === "sniper" &&
-      currentRaisedSlot !== slotId &&
-      this.sniperRechamberUntilMs > nowMs
-    ) {
-      this.clearSniperRechamber();
-      this.sniperRechamberRestartPending = true;
+    if (currentRaisedSlot && this.rechamberUntilMs > nowMs) {
+      this.clearRechamber();
+      this.rechamberRestartPending = true;
     }
 
-    const switchDurationMs = currentRaisedSlot && slotId
-      ? WEAPON_SWAP_DURATION_MS
-      : currentRaisedSlot
-      ? WEAPON_HOLSTER_DURATION_MS
-      : slotId
-      ? WEAPON_DRAW_DURATION_MS
-      : 0;
+    const drawMs = targetSlot?.weaponId ? getWeapon(targetSlot.weaponId).equipMs : 0;
+    const switchDurationMs = (currentRaisedSlot ? WEAPON_HOLSTER_DURATION_MS : 0) +
+      (slotId ? drawMs : 0);
     if (switchDurationMs <= 0) {
       return false;
+    }
+
+    if (this.reloadSlot && this.reloadSlot !== slotId) {
+      this.cancelReload();
     }
 
     this.switchActive = true;
@@ -493,12 +351,10 @@ export class WeaponSystem {
     this.switchFromKind = currentRaisedSlot
       ? this.getSlotById(currentRaisedSlot).weaponKind
       : null;
-    this.switchToKind = slotId
-      ? this.getSlotById(slotId).weaponKind
-      : null;
+    this.switchToKind = targetSlot?.weaponKind ?? null;
     this.switchStartedAtMs = nowMs;
     this.switchUntilMs = nowMs + switchDurationMs;
-    this.setTriggerHeld(false);
+    this.resetSpray();
     this.clearTracer();
     return true;
   }
@@ -511,22 +367,14 @@ export class WeaponSystem {
         this.getSlotById(this.switchToSlot).hasWeapon
       ? this.switchToSlot
       : null;
-    if (
-      this.resolveRaisedWeaponKind() === "sniper" &&
-      this.sniperRechamberRestartPending
-    ) {
-      this.startSniperRechamber(nowMs);
+    const definition = this.resolveRaisedDefinition();
+    if (definition?.rechamberMs && this.rechamberRestartPending) {
+      this.startRechamber(nowMs, definition.rechamberMs);
     }
+    this.rechamberRestartPending = false;
     this.clearSwitchState();
     this.clearTracer();
-    this.setTriggerHeld(false);
-  }
-
-  private getSlotIdForKind(kind: WeaponKind): WeaponSlotId {
-    if (kind === 'rifle') {
-      return 'slotA';
-    }
-    return 'slotB';
+    this.triggerPressPending = false;
   }
 
   private applyPendingReloadCompletion(nowMs: number) {
@@ -539,8 +387,7 @@ export class WeaponSystem {
     }
 
     const slot = this.getSlotById(this.reloadSlot);
-    const activeKind = slot.weaponKind;
-    if (slot.hasWeapon && activeKind === this.reloadWeaponKind) {
+    if (slot.hasWeapon && slot.weaponKind === this.reloadWeaponKind) {
       const needed = Math.max(0, slot.maxMagAmmo - slot.magAmmo);
       const availableReserve = slot.infiniteReserveAmmo
         ? this.reloadAmmoToLoad
@@ -555,15 +402,100 @@ export class WeaponSystem {
       }
     }
 
-    this.reloadWeaponKind = null;
-    this.reloadSlot = null;
-    this.reloadStartedAtMs = 0;
-    this.reloadUntilMs = 0;
-    this.reloadAmmoToLoad = 0;
+    this.cancelReload();
+  }
+
+  private resetSpray() {
+    this.shotIndex = 0;
+    this.burstRemaining = 0;
+    this.triggerPressPending = false;
+  }
+
+  /**
+   * Spray index after recovery: it decays back to zero over the gun's recovery
+   * time once shots stop coming at the gun's cadence. Pure, so it can be read
+   * every frame and only committed when a shot fires.
+   */
+  private recoveredSprayIndex(nowMs: number, definition: WeaponDefinition) {
+    if (this.shotIndex <= 0) {
+      return 0;
+    }
+    const idleMs = nowMs - this.lastShotAtMs - definition.fireIntervalMs - SPRAY_GRACE_MS;
+    if (idleMs <= 0) {
+      return this.shotIndex;
+    }
+    const remaining = 1 - idleMs / Math.max(1, definition.recoveryMs);
+    return remaining <= 0 ? 0 : this.shotIndex * remaining;
+  }
+
+  private resolveSpreadDegrees(definition: WeaponDefinition, bloomIndex: number) {
+    const profile = definition.spread;
+    const bloom = Math.max(
+      profile.minBloom,
+      Math.min(profile.maxBloom, bloomIndex * profile.perShot),
+    );
+    let cone = Math.max(0, profile.base + bloom);
+    if (this.aiming) {
+      cone *= profile.adsMultiplier;
+    }
+
+    const moveT = clamp01(
+      (this.planarSpeed - ACCURATE_SPEED) / (MOVE_REFERENCE_SPEED - ACCURATE_SPEED),
+    );
+    const sprintT = this.sprinting
+      ? clamp01(
+        (this.planarSpeed - MOVE_REFERENCE_SPEED) /
+          (SPRINT_REFERENCE_SPEED - MOVE_REFERENCE_SPEED),
+      )
+      : 0;
+    cone += profile.move * moveT + profile.sprint * sprintT;
+    if (!this.grounded) {
+      cone += profile.air;
+    }
+    if (this.crouched) {
+      cone *= profile.crouchMultiplier;
+    }
+    return cone;
+  }
+
+  /** Current spread cone of the raised gun, in degrees (for crosshair feedback). */
+  getCurrentSpreadDegrees(): number {
+    const definition = this.resolveRaisedDefinition();
+    return definition
+      ? this.resolveSpreadDegrees(
+        definition,
+        this.recoveredSprayIndex(performance.now(), definition),
+      )
+      : 0;
+  }
+
+  private applyCone(direction: THREE.Vector3, coneDegrees: number) {
+    if (coneDegrees <= 0) {
+      return;
+    }
+    this.tempSpreadUp.set(0, 1, 0);
+    this.tempSpreadRight.crossVectors(direction, this.tempSpreadUp).normalize();
+    this.tempSpreadUp.crossVectors(this.tempSpreadRight, direction).normalize();
+    const angle = Math.random() * Math.PI * 2;
+    const radius = Math.tan(coneDegrees * DEG) * Math.sqrt(Math.random());
+    direction
+      .addScaledVector(this.tempSpreadRight, Math.cos(angle) * radius)
+      .addScaledVector(this.tempSpreadUp, Math.sin(angle) * radius)
+      .normalize();
+  }
+
+  private wantsToFire(definition: WeaponDefinition) {
+    if (this.burstRemaining > 0) {
+      return true;
+    }
+    if (definition.fireMode === 'auto') {
+      return this.triggerHeld;
+    }
+    return this.triggerPressPending;
   }
 
   update(
-    deltaSeconds: number,
+    _deltaSeconds: number,
     nowMs: number,
     camera: THREE.Camera,
   ): WeaponShotEvent[] {
@@ -574,15 +506,14 @@ export class WeaponSystem {
 
     const raisedSlotId = this.raisedSlot;
     const activeSlot = this.resolveRaisedSlotState();
-    const activeKind = this.resolveRaisedWeaponKind();
+    const definition = this.resolveRaisedDefinition();
     const reloading = this.isReloading(nowMs);
 
-    // Auto-reload when magazine is empty, regardless of trigger state
     if (
       !reloading &&
       !this.isSwitching(nowMs) &&
       activeSlot &&
-      activeKind &&
+      definition &&
       activeSlot.magAmmo <= 0 &&
       (activeSlot.infiniteReserveAmmo || activeSlot.reserveAmmo > 0)
     ) {
@@ -590,107 +521,50 @@ export class WeaponSystem {
       return shotEvents;
     }
 
-    if (
-      this.isSwitching(nowMs) ||
-      !activeSlot ||
-      !activeKind ||
-      !this.triggerHeld ||
-      reloading
-    ) {
+    if (this.isSwitching(nowMs) || !activeSlot || !definition || !raisedSlotId || reloading) {
       return shotEvents;
     }
 
-    if (activeSlot.magAmmo <= 0) {
+    if (activeSlot.magAmmo <= 0 || this.rechamberUntilMs > nowMs) {
       return shotEvents;
     }
 
-    const config = WEAPON_CONFIG[activeKind];
-    const recoilProfile = this.recoilProfiles[activeKind];
-    const recoilScale = this.getRecoilScale();
+    // Catch-up loop so high fire rates stay exact at low frame rates.
+    let guard = 0;
+    while (guard < 4 && this.wantsToFire(definition) && nowMs >= this.nextShotAtMs) {
+      guard += 1;
+      // An idle gun fires now; a gun mid-spray keeps its exact cadence.
+      const shotAtMs = this.nextShotAtMs < nowMs - 100 ? nowMs : this.nextShotAtMs;
+      this.fireOnce(definition, activeSlot, camera, nowMs, shotEvents);
+      this.lastShotAtMs = shotAtMs;
 
-    if (this.sniperRechamberUntilMs > nowMs) {
-      this.nextShotInMs = Math.max(
-        this.nextShotInMs,
-        this.sniperRechamberUntilMs - nowMs,
-      );
-      return shotEvents;
-    }
-
-    this.nextShotInMs -= deltaSeconds * 1000;
-
-    let burstGuard = 0;
-    while (this.nextShotInMs <= 0 && burstGuard < 4) {
-      burstGuard += 1;
-      this.nextShotInMs += config.fireIntervalMs;
-
-      camera.getWorldPosition(this.tempOrigin);
-      camera.getWorldDirection(this.tempDirection).normalize();
-
-      let spreadAngle = 0;
-      if (this.sprinting) {
-        spreadAngle = recoilProfile.moveSpreadSprint * recoilScale;
-      } else if (this.moving) {
-        spreadAngle = recoilProfile.moveSpreadBase * recoilScale;
+      if (definition.fireMode === 'burst' && definition.burst) {
+        if (this.burstRemaining <= 0) {
+          this.burstRemaining = definition.burst.count - 1;
+          this.triggerPressPending = false;
+        } else {
+          this.burstRemaining -= 1;
+        }
+        this.nextShotAtMs = shotAtMs +
+          (this.burstRemaining > 0 ? definition.burst.intervalMs : definition.fireIntervalMs);
+      } else {
+        this.nextShotAtMs = shotAtMs + definition.fireIntervalMs;
+        if (definition.fireMode !== 'auto') {
+          this.triggerPressPending = false;
+        }
       }
 
-      if (spreadAngle > 0) {
-        this.tempSpreadUp.set(0, 1, 0);
-        this.tempSpreadRight
-          .crossVectors(this.tempDirection, this.tempSpreadUp)
-          .normalize();
-        this.tempSpreadUp
-          .crossVectors(this.tempSpreadRight, this.tempDirection)
-          .normalize();
-
-        const angle = Math.random() * Math.PI * 2;
-        const radius = spreadAngle * Math.sqrt(Math.random());
-        this.tempDirection
-          .addScaledVector(this.tempSpreadRight, Math.cos(angle) * radius)
-          .addScaledVector(this.tempSpreadUp, Math.sin(angle) * radius)
-          .normalize();
+      if (definition.fireMode === 'bolt' && definition.rechamberMs) {
+        this.startRechamber(nowMs, definition.rechamberMs);
       }
 
-      const shotIndex = this.shotIndex;
-      this.shotIndex += 1;
-      activeSlot.magAmmo = Math.max(0, activeSlot.magAmmo - 1);
-
-      const recoilPitch =
-        (recoilProfile.recoilPitchBase +
-          recoilProfile.recoilPitchRamp * shotIndex) * recoilScale;
-      let recoilYaw = (Math.random() - 0.5) *
-        2 *
-        (recoilProfile.recoilYawRange * recoilScale);
-      recoilYaw += this.yawDriftDirection *
-        (recoilProfile.recoilYawDrift * recoilScale);
-      if (
-        shotIndex > 0 &&
-        shotIndex % (5 + Math.floor(Math.random() * 4)) === 0
-      ) {
-        this.yawDriftDirection *= -1;
-      }
-
-      shotEvents.push({
-        timestamp: nowMs,
-        shotIndex,
-        weaponType: activeKind,
-        damage: config.damage,
-        origin: this.tempOrigin.clone(),
-        direction: this.tempDirection.clone(),
-        recoilPitchRadians: recoilPitch,
-        recoilYawRadians: recoilYaw,
-      });
-
-      this.muzzleFlashUntil = nowMs + config.muzzleFlashMs;
-      if (activeKind === 'sniper' && config.rechamberMs !== undefined) {
-        this.startSniperRechamber(nowMs);
-      }
-
-      if (raisedSlotId) {
-        this.setSlotById(raisedSlotId, { ...activeSlot });
-      }
-      this.applyPendingReloadCompletion(nowMs + 1);
-      if (activeSlot.magAmmo <= 0 && this.reloadSlot === null) {
+      this.setSlotById(raisedSlotId, activeSlot);
+      if (activeSlot.magAmmo <= 0) {
+        this.burstRemaining = 0;
         this.beginReload(nowMs);
+        break;
+      }
+      if (definition.fireMode === 'bolt') {
         break;
       }
     }
@@ -698,32 +572,75 @@ export class WeaponSystem {
     return shotEvents;
   }
 
-  getActiveWeaponPayload(): WeaponKind | null {
-    this.applyPendingSwitch(performance.now());
-    const active = this.resolveActiveWeaponKind();
-    if (active) {
-      return active;
+  private fireOnce(
+    definition: WeaponDefinition,
+    slot: WeaponSlotState,
+    camera: THREE.Camera,
+    nowMs: number,
+    out: WeaponShotEvent[],
+  ) {
+    camera.getWorldPosition(this.tempOrigin);
+    camera.getWorldDirection(this.tempAim).normalize();
+
+    this.shotIndex = this.recoveredSprayIndex(nowMs, definition);
+    const shotIndex = Math.floor(this.shotIndex + 1e-6);
+    const coneDegrees = this.resolveSpreadDegrees(definition, shotIndex);
+    const [kickPitch, kickYaw] = resolvePatternKick(definition.pattern, shotIndex);
+    const noise = definition.patternNoise;
+    const recoilScale = this.crouched ? CROUCH_RECOIL_SCALE : 1;
+    const recoilPitch = (kickPitch + (Math.random() - 0.5) * noise) * DEG * recoilScale;
+    const recoilYaw = (kickYaw + (Math.random() - 0.5) * noise) * DEG * recoilScale;
+    const pellets = Math.max(1, definition.pellets ?? 1);
+
+    for (let pellet = 0; pellet < pellets; pellet += 1) {
+      this.tempDirection.copy(this.tempAim);
+      this.applyCone(this.tempDirection, coneDegrees);
+      if (pellets > 1) {
+        this.applyCone(this.tempDirection, definition.pelletSpread ?? 0);
+      }
+      out.push({
+        timestamp: nowMs,
+        shotIndex,
+        pelletIndex: pellet,
+        weaponId: definition.id,
+        weaponType: definition.model,
+        origin: this.tempOrigin.clone(),
+        direction: this.tempDirection.clone(),
+        recoilPitchRadians: pellet === 0 ? recoilPitch : 0,
+        recoilYawRadians: pellet === 0 ? recoilYaw : 0,
+        recoveryMs: definition.recoveryMs,
+        recoveryDelayMs: definition.burst
+          ? definition.burst.intervalMs + 40
+          : definition.fireIntervalMs + 40,
+      });
     }
-    if (this.slotA.hasWeapon && this.slotA.weaponKind) {
-      return this.slotA.weaponKind;
-    }
-    if (this.slotB.hasWeapon && this.slotB.weaponKind) {
-      return this.slotB.weaponKind;
-    }
-    return null;
+
+    this.shotIndex += 1;
+    slot.magAmmo = Math.max(0, slot.magAmmo - 1);
+    this.muzzleFlashUntil = nowMs +
+      (definition.model === 'sniper' ? SNIPER_MUZZLE_FLASH_MS : MUZZLE_FLASH_MS);
   }
 
+  /** Model archetype of the active gun, used for placeholder visuals, audio and camera. */
   getActiveWeapon(): WeaponKind {
-    return this.getActiveWeaponPayload() ?? 'rifle';
+    this.applyPendingSwitch(performance.now());
+    return this.resolveActiveSlot().weaponKind ??
+      this.slotA.weaponKind ??
+      this.slotB.weaponKind ??
+      'rifle';
+  }
+
+  getActiveWeaponId(): WeaponId | null {
+    this.applyPendingSwitch(performance.now());
+    return this.resolveActiveSlot().weaponId ??
+      this.slotA.weaponId ??
+      this.slotB.weaponId ??
+      null;
   }
 
   getRaisedWeapon(): WeaponKind | null {
     this.applyPendingSwitch(performance.now());
     return this.resolveRaisedWeaponKind();
-  }
-
-  getSlotStateForLoadout(slotId: WeaponSlotId): WeaponSlotState {
-    return { ...this.getSlotById(slotId) };
   }
 
   getLoadoutState(): WeaponLoadoutState {
@@ -745,13 +662,12 @@ export class WeaponSystem {
   }
 
   private activeWeaponChanged() {
-    this.setTriggerHeld(false);
-    this.nextShotInMs = 0;
-    this.shotIndex = 0;
-    this.clearSniperRechamber();
-    if (!this.slotB.hasWeapon || this.slotB.weaponKind !== "sniper") {
-      this.sniperRechamberRestartPending = false;
-    }
+    this.triggerHeld = false;
+    this.nextShotAtMs = 0;
+    this.lastShotAtMs = -Infinity;
+    this.resetSpray();
+    this.clearRechamber();
+    this.rechamberRestartPending = false;
     if (this.raisedSlot && !this.getSlotById(this.raisedSlot).hasWeapon) {
       this.raisedSlot = null;
     }
@@ -759,20 +675,10 @@ export class WeaponSystem {
     this.clearTracer();
   }
 
-  switchWeapon(next: WeaponKind, nowMs: number): boolean {
-    const targetSlot = this.getSlotIdForKind(next);
-    const slotState = this.getSlotById(targetSlot);
-    if (!slotState.hasWeapon || slotState.weaponKind !== next) {
-      return false;
-    }
-    this.activeSlot = targetSlot;
-    return this.beginSwitchToSlot(targetSlot, nowMs);
-  }
-
   setActiveSlot(slotId: WeaponSlotId): boolean {
     const nowMs = performance.now();
     const targetSlot = this.getSlotById(slotId);
-    if (!targetSlot.hasWeapon || !targetSlot.weaponKind) {
+    if (!targetSlot.hasWeapon || !targetSlot.weaponId) {
       return false;
     }
 
@@ -784,67 +690,16 @@ export class WeaponSystem {
     return this.beginSwitchToSlot(null, nowMs);
   }
 
-  setReserveAmmoForKind(kind: WeaponKind, reserveAmmo: number) {
-    const slotId = this.getSlotIdForKind(kind);
-    const slot = this.getSlotById(slotId);
-    if (!slot.hasWeapon || slot.weaponKind !== kind) {
-      return false;
-    }
-
-    const next = Math.max(0, Math.min(slot.maxReserveAmmo, Math.floor(reserveAmmo)));
-    if (slot.reserveAmmo === next) {
-      return false;
-    }
-
-    slot.reserveAmmo = next;
-    if (this.reloadSlot === slotId && this.reloadWeaponKind === kind) {
-      this.reloadAmmoToLoad = slot.infiniteReserveAmmo
-        ? this.reloadAmmoToLoad
-        : Math.min(this.reloadAmmoToLoad, slot.reserveAmmo);
-    }
-    this.setSlotById(slotId, slot);
-    return true;
-  }
-
-  setInfiniteReserveAmmoForKind(kind: WeaponKind, infinite: boolean) {
-    const slotId = this.getSlotIdForKind(kind);
-    const slot = this.getSlotById(slotId);
-    if (!slot.hasWeapon || slot.weaponKind !== kind) {
-      return false;
-    }
-
-    if (slot.infiniteReserveAmmo === infinite) {
-      if (infinite && slot.reserveAmmo !== slot.maxReserveAmmo) {
-        slot.reserveAmmo = slot.maxReserveAmmo;
-        this.setSlotById(slotId, slot);
-        return true;
-      }
-      return false;
-    }
-
-    slot.infiniteReserveAmmo = infinite;
-    if (infinite) {
-      slot.reserveAmmo = slot.maxReserveAmmo;
-    } else if (this.reloadSlot === slotId && this.reloadWeaponKind === kind) {
-      this.reloadAmmoToLoad = Math.min(this.reloadAmmoToLoad, slot.reserveAmmo);
-    }
-    this.setSlotById(slotId, slot);
-    return true;
-  }
-
   beginReload(nowMs: number): boolean {
     this.applyPendingReloadCompletion(nowMs);
     this.applyPendingSwitch(nowMs);
 
     const slotId = this.raisedSlot;
-    if (this.isReloading(nowMs)) {
-      return false;
-    }
-    if (!slotId) {
+    if (this.isReloading(nowMs) || !slotId) {
       return false;
     }
     const slot = this.getSlotById(slotId);
-    if (!slot.hasWeapon || !slot.weaponKind) {
+    if (!slot.hasWeapon || !slot.weaponId) {
       return false;
     }
 
@@ -853,14 +708,14 @@ export class WeaponSystem {
       return false;
     }
 
-    const profile = WEAPON_CONFIG[slot.weaponKind];
     this.reloadSlot = slotId;
     this.reloadWeaponKind = slot.weaponKind;
     this.reloadAmmoToLoad = slot.infiniteReserveAmmo
       ? need
       : Math.min(need, slot.reserveAmmo);
     this.reloadStartedAtMs = nowMs;
-    this.reloadUntilMs = nowMs + profile.reloadMs;
+    this.reloadUntilMs = nowMs + getWeapon(slot.weaponId).reloadMs;
+    this.resetSpray();
     return true;
   }
 
@@ -890,8 +745,7 @@ export class WeaponSystem {
 
   getFireState(nowMs: number): WeaponFireState {
     const active = this.resolveRaisedSlotState();
-    const activeKind = this.resolveRaisedWeaponKind();
-    if (!active || !activeKind) {
+    if (!active || !active.weaponId) {
       return { blocked: true, reason: "noWeapon" };
     }
 
@@ -903,7 +757,7 @@ export class WeaponSystem {
       return { blocked: true, reason: "reloading" };
     }
 
-    if (activeKind === "sniper" && this.sniperRechamberUntilMs > nowMs) {
+    if (this.rechamberUntilMs > nowMs) {
       return { blocked: true, reason: "sniperRechamber" };
     }
 
@@ -915,7 +769,7 @@ export class WeaponSystem {
   }
 
   getSniperRechamberState(nowMs: number): SniperRechamberState {
-    if (this.sniperRechamberUntilMs <= nowMs) {
+    if (this.rechamberUntilMs <= nowMs) {
       return {
         active: false,
         progress: 1,
@@ -923,15 +777,12 @@ export class WeaponSystem {
       };
     }
 
-    const duration = Math.max(
-      1,
-      this.sniperRechamberUntilMs - this.sniperRechamberStartedAtMs,
-    );
-    const elapsed = Math.max(0, nowMs - this.sniperRechamberStartedAtMs);
+    const duration = Math.max(1, this.rechamberUntilMs - this.rechamberStartedAtMs);
+    const elapsed = Math.max(0, nowMs - this.rechamberStartedAtMs);
     return {
       active: true,
       progress: Math.min(1, elapsed / duration),
-      remainingMs: Math.max(0, this.sniperRechamberUntilMs - nowMs),
+      remainingMs: Math.max(0, this.rechamberUntilMs - nowMs),
     };
   }
 
@@ -961,10 +812,6 @@ export class WeaponSystem {
       toHolstered: this.switchToSlot === null,
       remainingMs: Math.max(0, this.switchUntilMs - nowMs),
     };
-  }
-
-  setSwitchTarget(nextSlotKind: WeaponKind, nowMs: number): boolean {
-    return this.switchWeapon(nextSlotKind, nowMs);
   }
 
   setTracer(from: THREE.Vector3, to: THREE.Vector3, nowMs: number) {
@@ -1001,29 +848,24 @@ export class WeaponSystem {
   }
 
   reset() {
-    this.slotA = { ...DEFAULT_SLOT_A };
-    this.slotB = { ...DEFAULT_SLOT_B };
+    this.slotA = emptySlot();
+    this.slotB = emptySlot();
     this.activeSlot = 'slotA';
     this.raisedSlot = null;
 
-
     this.triggerHeld = false;
-    this.nextShotInMs = 0;
-    this.shotIndex = 0;
+    this.nextShotAtMs = 0;
+    this.lastShotAtMs = -Infinity;
+    this.resetSpray();
     this.muzzleFlashUntil = 0;
-    this.clearSniperRechamber();
-    this.sniperRechamberRestartPending = false;
-
+    this.clearRechamber();
+    this.rechamberRestartPending = false;
     this.clearSwitchState();
+    this.cancelReload();
 
-    this.reloadWeaponKind = null;
-    this.reloadSlot = null;
-    this.reloadStartedAtMs = 0;
-    this.reloadUntilMs = 0;
-    this.reloadAmmoToLoad = 0;
-
-    this.moving = false;
+    this.planarSpeed = 0;
     this.sprinting = false;
+    this.aiming = false;
     this.clearTracer();
   }
 }

@@ -14,6 +14,7 @@ import { getCharacterById, normalizePlayableCharacterId } from "./characters";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { MinimalStatsBar } from "./hud/MinimalStatsBar";
 import { TrainerHud } from "./hud/TrainerHud";
+import type { WeaponLoadout } from "./weapons/catalog";
 import {
   type AimingState,
   type HitMarkerKind,
@@ -97,7 +98,8 @@ function isLoadoutSlotEqual(
   previous: PlayerSnapshot["weaponLoadout"]["slotA"],
   next: PlayerSnapshot["weaponLoadout"]["slotA"],
 ) {
-  return previous.weaponKind === next.weaponKind &&
+  return previous.weaponId === next.weaponId &&
+    previous.weaponKind === next.weaponKind &&
     previous.hasWeapon === next.hasWeapon &&
     previous.magAmmo === next.magAmmo &&
     previous.reserveAmmo === next.reserveAmmo &&
@@ -546,6 +548,10 @@ export function GameRoot({
   const handleCloseSettingsModal = useCallback(() => {
     setBindingCapture(null);
     setMenuSettingsOpen(false);
+  }, []);
+
+  const handleLoadoutChange = useCallback((next: WeaponLoadout) => {
+    setSettings((prev) => ({ ...prev, loadout: next }));
   }, []);
 
   const handleOpenSettingsModal = useCallback(() => {
@@ -1220,6 +1226,8 @@ export function GameRoot({
             onCharacterSelect={handleCharacterSelect}
             selectedMapId={selectedMapId}
             onMapSelect={setSelectedMapId}
+            loadout={settings.loadout}
+            onLoadoutChange={handleLoadoutChange}
           />
         )
         : null}

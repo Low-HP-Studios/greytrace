@@ -8,13 +8,11 @@ import {
   DEFAULT_HUD_OVERLAY_TOGGLES,
   DEFAULT_WEAPON_ALIGNMENT,
   DEFAULT_MOVEMENT_SETTINGS,
-  DEFAULT_WEAPON_RECOIL_PROFILES,
   PRACTICE_MAP_IDS,
   type CrouchMode,
   type CrosshairColor,
   type FpsCap,
   type MapId,
-  type WeaponRecoilProfiles,
   type WindowMode,
   type GameSettings,
   type HudOverlayToggles,
@@ -22,6 +20,12 @@ import {
   type StressModeCount,
 } from "../types";
 import { PIXEL_RATIO_OPTIONS, STRESS_STEPS } from "./settings-constants";
+import {
+  DEFAULT_WEAPON_LOADOUT,
+  PRIMARY_WEAPON_IDS,
+  SIDEARM_WEAPON_IDS,
+  type WeaponId,
+} from "../weapons/catalog";
 import {
   DEFAULT_CHARACTER_ID,
   isCharacterId,
@@ -77,10 +81,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
   crosshair: cloneDefaultCrosshairSettings(),
   movement: { ...DEFAULT_MOVEMENT_SETTINGS },
-  weaponRecoilProfiles: {
-    rifle: { ...DEFAULT_WEAPON_RECOIL_PROFILES.rifle },
-    sniper: { ...DEFAULT_WEAPON_RECOIL_PROFILES.sniper },
-  },
+  loadout: { ...DEFAULT_WEAPON_LOADOUT },
   fpsCap: 60,
   windowMode: "fullscreen",
 };
@@ -103,10 +104,7 @@ export function createDefaultPersistedSettings(): PersistedSettings {
       weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
       crosshair: cloneDefaultCrosshairSettings(),
       movement: { ...DEFAULT_MOVEMENT_SETTINGS },
-      weaponRecoilProfiles: {
-        rifle: { ...DEFAULT_WEAPON_RECOIL_PROFILES.rifle },
-        sniper: { ...DEFAULT_WEAPON_RECOIL_PROFILES.sniper },
-      },
+      loadout: { ...DEFAULT_WEAPON_LOADOUT },
     },
     hudPanels: { ...DEFAULT_HUD_OVERLAY_TOGGLES },
     stressCount: 0,
@@ -253,15 +251,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   const redDotOuterLines = isRecord(redDot.outerLines) ? redDot.outerLines : {};
   const redDotOutline = isRecord(redDot.outline) ? redDot.outline : {};
   const movement = isRecord(settings.movement) ? settings.movement : {};
-  const weaponRecoilProfiles = isRecord(settings.weaponRecoilProfiles)
-    ? settings.weaponRecoilProfiles
-    : {};
-  const rifleRecoilProfile = isRecord(weaponRecoilProfiles.rifle)
-    ? weaponRecoilProfiles.rifle
-    : {};
-  const sniperRecoilProfile = isRecord(weaponRecoilProfiles.sniper)
-    ? weaponRecoilProfiles.sniper
-    : {};
+  const loadout = isRecord(settings.loadout) ? settings.loadout : {};
   const audioVolumes = isRecord(value.audioVolumes) ? value.audioVolumes : {};
   const hasExplicitReloadBinding = typeof keybinds.reload === "string" &&
     keybinds.reload.length > 0;
@@ -699,84 +689,18 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           defaults.settings.movement.rifleRunLateralThreshold,
         ),
       },
-      weaponRecoilProfiles: {
-        rifle: {
-          recoilPitchBase: readClampedNumber(
-            rifleRecoilProfile.recoilPitchBase,
-            0,
-            0.25,
-            defaults.settings.weaponRecoilProfiles.rifle.recoilPitchBase,
-          ),
-          recoilPitchRamp: readClampedNumber(
-            rifleRecoilProfile.recoilPitchRamp,
-            0,
-            0.02,
-            defaults.settings.weaponRecoilProfiles.rifle.recoilPitchRamp,
-          ),
-          recoilYawRange: readClampedNumber(
-            rifleRecoilProfile.recoilYawRange,
-            0,
-            0.15,
-            defaults.settings.weaponRecoilProfiles.rifle.recoilYawRange,
-          ),
-          recoilYawDrift: readClampedNumber(
-            rifleRecoilProfile.recoilYawDrift,
-            0,
-            0.02,
-            defaults.settings.weaponRecoilProfiles.rifle.recoilYawDrift,
-          ),
-          moveSpreadBase: readClampedNumber(
-            rifleRecoilProfile.moveSpreadBase,
-            0,
-            1,
-            defaults.settings.weaponRecoilProfiles.rifle.moveSpreadBase,
-          ),
-          moveSpreadSprint: readClampedNumber(
-            rifleRecoilProfile.moveSpreadSprint,
-            0,
-            1,
-            defaults.settings.weaponRecoilProfiles.rifle.moveSpreadSprint,
-          ),
-        },
-        sniper: {
-          recoilPitchBase: readClampedNumber(
-            sniperRecoilProfile.recoilPitchBase,
-            0,
-            0.5,
-            defaults.settings.weaponRecoilProfiles.sniper.recoilPitchBase,
-          ),
-          recoilPitchRamp: readClampedNumber(
-            sniperRecoilProfile.recoilPitchRamp,
-            0,
-            0.04,
-            defaults.settings.weaponRecoilProfiles.sniper.recoilPitchRamp,
-          ),
-          recoilYawRange: readClampedNumber(
-            sniperRecoilProfile.recoilYawRange,
-            0,
-            1,
-            defaults.settings.weaponRecoilProfiles.sniper.recoilYawRange,
-          ),
-          recoilYawDrift: readClampedNumber(
-            sniperRecoilProfile.recoilYawDrift,
-            0,
-            0.02,
-            defaults.settings.weaponRecoilProfiles.sniper.recoilYawDrift,
-          ),
-          moveSpreadBase: readClampedNumber(
-            sniperRecoilProfile.moveSpreadBase,
-            0,
-            1,
-            defaults.settings.weaponRecoilProfiles.sniper.moveSpreadBase,
-          ),
-          moveSpreadSprint: readClampedNumber(
-            sniperRecoilProfile.moveSpreadSprint,
-            0,
-            1,
-            defaults.settings.weaponRecoilProfiles.sniper.moveSpreadSprint,
-          ),
-        },
-      } as WeaponRecoilProfiles,
+      loadout: {
+        primary: readLoadoutWeapon(
+          loadout.primary,
+          PRIMARY_WEAPON_IDS,
+          defaults.settings.loadout.primary,
+        ),
+        sidearm: readLoadoutWeapon(
+          loadout.sidearm,
+          SIDEARM_WEAPON_IDS,
+          defaults.settings.loadout.sidearm,
+        ),
+      },
       fpsCap: readFpsCap(settings.fpsCap, defaults.settings.fpsCap),
       windowMode: readWindowMode(settings.windowMode, defaults.settings.windowMode),
     },
@@ -855,4 +779,14 @@ export function savePersistedSettings(settings: PersistedSettings) {
   } catch {
     // Ignore storage write failures (private mode/quota) and keep game usable.
   }
+}
+
+function readLoadoutWeapon(
+  value: unknown,
+  allowed: readonly WeaponId[],
+  fallback: WeaponId,
+): WeaponId {
+  return typeof value === "string" && (allowed as readonly string[]).includes(value)
+    ? (value as WeaponId)
+    : fallback;
 }

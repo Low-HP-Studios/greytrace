@@ -33,7 +33,6 @@ import type {
   ScenePresentation,
   TargetState,
   WeaponAlignmentOffset,
-  WeaponRecoilProfiles,
 } from "../types";
 import { resolveLocalPlanarVector } from "../movement";
 import {
@@ -116,6 +115,7 @@ import {
   updateTracerMesh,
 } from "./runtime/weapon-visuals";
 import { resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
+import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import {
   CharacterVisibilityMaterialEntry,
   collectCharacterVisibilityMaterials,
@@ -185,7 +185,7 @@ type GameplayRuntimeProps = {
   fov: number;
   weaponAlignment: WeaponAlignmentOffset;
   movement: MovementProfileSettings;
-  weaponRecoilProfiles: WeaponRecoilProfiles;
+  loadout: WeaponLoadout;
   targets: TargetState[];
   targetVisualRegistryRef: MutableRefObject<Map<string, TargetVisualHandle>>;
   onTargetHit: (targetId: string, damage: number, nowMs: number) => void;
@@ -218,7 +218,7 @@ export const GameplayRuntime = forwardRef<
   fov,
   weaponAlignment,
   movement,
-  weaponRecoilProfiles,
+  loadout,
   targets,
   targetVisualRegistryRef,
   onTargetHit,
@@ -650,9 +650,7 @@ export const GameplayRuntime = forwardRef<
     movementSettingsRef.current = movement;
   }, [movement]);
 
-  useEffect(() => {
-    weaponRef.current.setRecoilProfiles(weaponRecoilProfiles);
-  }, [weaponRecoilProfiles]);
+  const loadoutRef = useRef(loadout);
 
   useEffect(() => {
     onCriticalAssetsReadyChange?.(characterReady && weaponModels.ready);
@@ -849,6 +847,23 @@ export const GameplayRuntime = forwardRef<
     emitPlayerSnapshot(snapshot);
   }, [emitPlayerSnapshot]);
 
+  useEffect(() => {
+    const previous = loadoutRef.current;
+    loadoutRef.current = loadout;
+    const weapon = weaponRef.current;
+    const loadoutState = weapon.getLoadoutState();
+    if (!loadoutState.slotA.hasWeapon && !loadoutState.slotB.hasWeapon) {
+      return;
+    }
+    if (previous.primary !== loadout.primary) {
+      weapon.equipSlotWithWeapon("slotA", loadout.primary, { infiniteReserveAmmo: true });
+    }
+    if (previous.sidearm !== loadout.sidearm) {
+      weapon.equipSlotWithWeapon("slotB", loadout.sidearm, { infiniteReserveAmmo: true });
+    }
+    emitPlayerSnapshot();
+  }, [emitPlayerSnapshot, loadout]);
+
   const handleTriggerChange = useCallback((firing: boolean) => {
     rifleFireIntentRef.current = firing;
     if (!firing) {
@@ -866,6 +881,11 @@ export const GameplayRuntime = forwardRef<
 
   const handleGetActiveWeapon = useCallback(() => {
     return weaponRef.current.getActiveWeapon();
+  }, []);
+
+  const handleGetActiveWeaponAdsFov = useCallback(() => {
+    const id = weaponRef.current.getActiveWeaponId();
+    return id ? getWeapon(id).adsFov : [];
   }, []);
 
   const handleGetIsWeaponBusy = useCallback(() => {
@@ -915,6 +935,7 @@ export const GameplayRuntime = forwardRef<
     onUserGesture: handleUserGesture,
     getWeaponEquipped: handleGetWeaponEquipped,
     getActiveWeapon: handleGetActiveWeapon,
+    getActiveWeaponAdsFov: handleGetActiveWeaponAdsFov,
     getIsWeaponBusy: handleGetIsWeaponBusy,
     onPauseMenuToggle:
       presentation.phase === "playing" ? onPauseMenuToggle : undefined,
@@ -991,10 +1012,10 @@ export const GameplayRuntime = forwardRef<
       ads: false,
       firstPerson: false,
     });
-    weaponRef.current.equipSlotWithWeapon("slotA", "rifle", {
+    weaponRef.current.equipSlotWithWeapon("slotA", loadoutRef.current.primary, {
       infiniteReserveAmmo: true,
     });
-    weaponRef.current.equipSlotWithWeapon("slotB", "sniper", {
+    weaponRef.current.equipSlotWithWeapon("slotB", loadoutRef.current.sidearm, {
       infiniteReserveAmmo: true,
     });
     weaponRef.current.setActiveSlot("slotA");
@@ -2170,7 +2191,13 @@ export const GameplayRuntime = forwardRef<
       : nextAnimState === "rifleRun" ||
         nextAnimState === "rifleRunStart" ||
         nextAnimState === "rifleRunStop");
-    weapon.setMovementState(movementActive || slideMotionActive, weaponSprinting, crouched);
+    weapon.setMovementState({
+      planarSpeed: controller.getPlanarSpeed(),
+      sprinting: weaponSprinting,
+      crouched,
+      grounded,
+    });
+    weapon.setAiming(controller.getAdsLerp() > 0.85);
     const shots = weapon.update(clampedDelta, nowMs, camera);
     const fireState = weapon.getFireState(nowMs);
     if (
@@ -2216,14 +2243,21 @@ export const GameplayRuntime = forwardRef<
     }
 
     for (const shot of shots) {
-      shotFiredCallbackRef.current({
-        weaponType: shot.weaponType,
-        shotCount: shot.shotIndex + 1,
-        nowMs,
-      });
-      audio.playGunshot(shot.weaponType);
+      if (shot.pelletIndex === 0) {
+        shotFiredCallbackRef.current({
+          weaponType: shot.weaponType,
+          shotCount: shot.shotIndex + 1,
+          nowMs,
+        });
+        audio.playGunshot(shot.weaponType);
+      }
       if (shot.recoilPitchRadians !== 0 || shot.recoilYawRadians !== 0) {
-        controller.addRecoil(shot.recoilPitchRadians, shot.recoilYawRadians);
+        controller.addRecoil(
+          shot.recoilPitchRadians,
+          shot.recoilYawRadians,
+          shot.recoveryMs,
+          shot.recoveryDelayMs,
+        );
       }
 
       const cameraTargetHit = raycastVisibleTargets(
@@ -2437,7 +2471,7 @@ export const GameplayRuntime = forwardRef<
     updateBackWeaponMesh(
       backRifleSlotRef.current,
       showBackSlots &&
-        worldState.loadout.slotA.hasWeapon &&
+        loadoutHasModel(worldState.loadout, "rifle") &&
         shouldShowBackWeapon("rifle", displayedWeapon, switchState),
       switchState,
       -1,
@@ -2446,7 +2480,7 @@ export const GameplayRuntime = forwardRef<
     updateBackWeaponMesh(
       backSniperSlotRef.current,
       showBackSlots &&
-        worldState.loadout.slotB.hasWeapon &&
+        loadoutHasModel(worldState.loadout, "sniper") &&
         shouldShowBackWeapon("sniper", displayedWeapon, switchState),
       switchState,
       1,
@@ -2765,3 +2799,11 @@ export const GameplayRuntime = forwardRef<
     </>
   );
 });
+
+function loadoutHasModel(
+  loadout: { slotA: { hasWeapon: boolean; weaponKind: WeaponKind | null }; slotB: { hasWeapon: boolean; weaponKind: WeaponKind | null } },
+  kind: WeaponKind,
+) {
+  return (loadout.slotA.hasWeapon && loadout.slotA.weaponKind === kind) ||
+    (loadout.slotB.hasWeapon && loadout.slotB.weaponKind === kind);
+}

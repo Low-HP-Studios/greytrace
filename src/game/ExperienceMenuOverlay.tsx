@@ -9,6 +9,8 @@ import {
   getPracticeMapById,
 } from "./scene/practice-maps";
 import type { MapId } from "./types";
+import { LoadoutPanel } from "./LoadoutPanel";
+import type { WeaponLoadout } from "./weapons/catalog";
 
 type ExperienceMenuOverlayProps = {
   onEnterPractice: () => void;
@@ -17,9 +19,11 @@ type ExperienceMenuOverlayProps = {
   onCharacterSelect: (characterId: string) => void;
   selectedMapId: MapId;
   onMapSelect: (mapId: MapId) => void;
+  loadout: WeaponLoadout;
+  onLoadoutChange: (next: WeaponLoadout) => void;
 };
 
-type LobbyTab = "play" | "collection";
+type LobbyTab = "play" | "loadout" | "collection";
 
 type NavItem = {
   id: LobbyTab;
@@ -28,6 +32,7 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   { id: "play", label: "Play" },
+  { id: "loadout", label: "Loadout" },
   { id: "collection", label: "Collection" },
 ];
 
@@ -110,6 +115,8 @@ export function ExperienceMenuOverlay({
   onCharacterSelect,
   selectedMapId,
   onMapSelect,
+  loadout,
+  onLoadoutChange,
 }: ExperienceMenuOverlayProps) {
   const [activeTab, setActiveTab] = useState<LobbyTab>("play");
 
@@ -198,6 +205,10 @@ export function ExperienceMenuOverlay({
               </button>
             </section>
           </div>
+        )}
+
+        {activeTab === "loadout" && (
+          <LoadoutPanel loadout={loadout} onLoadoutChange={onLoadoutChange} />
         )}
 
         {activeTab === "collection" && (

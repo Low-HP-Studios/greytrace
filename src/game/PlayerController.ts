@@ -66,6 +66,8 @@ type UsePlayerControllerOptions = {
   onUserGesture: () => void;
   getWeaponEquipped: () => boolean;
   getActiveWeapon: () => WeaponKind;
+  /** ADS field-of-view steps of the active gun; the mouse wheel cycles them. */
+  getActiveWeaponAdsFov: () => readonly number[];
   getIsWeaponBusy: () => boolean;
   onPauseMenuToggle?: () => void;
 };
@@ -86,7 +88,12 @@ export type SlideState = {
 };
 
 export type PlayerControllerApi = {
-  addRecoil: (pitchRadians: number, yawRadians: number) => void;
+  addRecoil: (
+    pitchRadians: number,
+    yawRadians: number,
+    recoveryMs: number,
+    recoveryDelayMs: number,
+  ) => void;
   alignBodyToAim: (durationMs?: number) => void;
   cancelSlide: () => void;
   getPosition: () => THREE.Vector3;
@@ -341,6 +348,7 @@ export function usePlayerController({
   onUserGesture,
   getWeaponEquipped,
   getActiveWeapon,
+  getActiveWeaponAdsFov,
   getIsWeaponBusy,
   onPauseMenuToggle,
 }: UsePlayerControllerOptions): PlayerControllerApi {
@@ -422,7 +430,14 @@ export function usePlayerController({
   const slideSuppressCrouchUntilReleaseRef = useRef(false);
   const leanTargetRef = useRef(0);
   const leanLerpRef = useRef(0);
-  const sniperZoomRef = useRef(1); // 1 = default, 2 = 2x zoom
+  const adsZoomIndexRef = useRef(0);
+  // Recoil the gun added to the aim that has not been recovered or pulled down yet.
+  const recoilDebtPitchRef = useRef(0);
+  const recoilDebtYawRef = useRef(0);
+  const recoilRecoverAfterMsRef = useRef(0);
+  const recoilRecoveryMsRef = useRef(400);
+  const recoilRecoverRatePitchRef = useRef<number | null>(null);
+  const recoilRecoverRateYawRef = useRef(0);
   const tempLookAtRef = useRef(new THREE.Vector3());
   const tempAimDirRef = useRef(new THREE.Vector3());
   const tempFirstPersonCameraPosRef = useRef(new THREE.Vector3());
@@ -448,6 +463,7 @@ export function usePlayerController({
   const userGestureCallbackRef = useRef(onUserGesture);
   const weaponEquippedGetterRef = useRef(getWeaponEquipped);
   const activeWeaponGetterRef = useRef(getActiveWeapon);
+  const adsFovGetterRef = useRef(getActiveWeaponAdsFov);
   const weaponBusyGetterRef = useRef(getIsWeaponBusy);
   const sensitivityRef = useRef(sensitivity);
   const keybindsRef = useRef(keybinds);
@@ -676,7 +692,8 @@ export function usePlayerController({
 
   useEffect(() => {
     activeWeaponGetterRef.current = getActiveWeapon;
-  }, [getActiveWeapon]);
+    adsFovGetterRef.current = getActiveWeaponAdsFov;
+  }, [getActiveWeapon, getActiveWeaponAdsFov]);
 
   useEffect(() => {
     weaponBusyGetterRef.current = getIsWeaponBusy;
@@ -915,14 +932,15 @@ export function usePlayerController({
         !inputEnabledRef.current ||
         !gameplayInputEnabledRef.current
       ) return;
-      if (!adsRef.current || activeWeaponGetterRef.current() !== 'sniper') return;
+      const zoomSteps = adsFovGetterRef.current().length;
+      if (!adsRef.current || zoomSteps <= 1) return;
       event.preventDefault();
       if (event.deltaY < 0) {
         // Scroll up → zoom in
-        sniperZoomRef.current = Math.min(2, sniperZoomRef.current + 0.25);
+        adsZoomIndexRef.current = Math.min(zoomSteps - 1, adsZoomIndexRef.current + 1);
       } else if (event.deltaY > 0) {
         // Scroll down → zoom out
-        sniperZoomRef.current = Math.max(1, sniperZoomRef.current - 0.25);
+        adsZoomIndexRef.current = Math.max(0, adsZoomIndexRef.current - 1);
       }
     };
 
@@ -1036,13 +1054,49 @@ export function usePlayerController({
     );
     const mouse = pendingMouseRef.current;
     if (mouseLookEnabled && (mouse.x !== 0 || mouse.y !== 0)) {
-      targetYawRef.current -= mouse.x * lookSensitivity.horizontal;
+      const yawDelta = -mouse.x * lookSensitivity.horizontal;
+      const pitchDelta = -mouse.y * lookSensitivity.vertical;
+      targetYawRef.current += yawDelta;
       targetPitchRef.current = THREE.MathUtils.clamp(
-        targetPitchRef.current - mouse.y * lookSensitivity.vertical,
+        targetPitchRef.current + pitchDelta,
         MIN_PITCH,
         MAX_PITCH,
       );
+      // Pulling against the kick pays the recoil off, so recovery never overshoots.
+      recoilDebtPitchRef.current = payDownRecoil(recoilDebtPitchRef.current, pitchDelta);
+      recoilDebtYawRef.current = payDownRecoil(recoilDebtYawRef.current, yawDelta);
       mouse.set(0, 0);
+    }
+    const recoilNowMs = performance.now();
+    if (
+      recoilNowMs >= recoilRecoverAfterMsRef.current &&
+      (recoilDebtPitchRef.current !== 0 || recoilDebtYawRef.current !== 0)
+    ) {
+      // Linear return to where the player was aiming, over the gun's recovery time.
+      if (recoilRecoverRatePitchRef.current === null) {
+        const recoveryMs = Math.max(1, recoilRecoveryMsRef.current);
+        recoilRecoverRatePitchRef.current = Math.abs(recoilDebtPitchRef.current) / recoveryMs;
+        recoilRecoverRateYawRef.current = Math.abs(recoilDebtYawRef.current) / recoveryMs;
+      }
+      const stepMs = delta * 1000;
+      const pitchBack = Math.sign(recoilDebtPitchRef.current) * Math.min(
+        Math.abs(recoilDebtPitchRef.current),
+        recoilRecoverRatePitchRef.current * stepMs,
+      );
+      const yawBack = Math.sign(recoilDebtYawRef.current) * Math.min(
+        Math.abs(recoilDebtYawRef.current),
+        recoilRecoverRateYawRef.current * stepMs,
+      );
+      targetPitchRef.current = THREE.MathUtils.clamp(
+        targetPitchRef.current - pitchBack,
+        MIN_PITCH,
+        MAX_PITCH,
+      );
+      targetYawRef.current -= yawBack;
+      recoilDebtPitchRef.current -= pitchBack;
+      recoilDebtYawRef.current -= yawBack;
+      if (Math.abs(recoilDebtPitchRef.current) < 1e-5) recoilDebtPitchRef.current = 0;
+      if (Math.abs(recoilDebtYawRef.current) < 1e-5) recoilDebtYawRef.current = 0;
     }
     yawRef.current = targetYawRef.current;
     pitchRef.current = targetPitchRef.current;
@@ -1830,16 +1884,15 @@ export function usePlayerController({
         camera.position.copy(tppCameraPos).lerp(clippedFpp, viewT);
       }
 
-      // Preserve the dialed-in zoom while the player keeps the sniper equipped.
-      if (activeWeapon !== 'sniper') {
-        sniperZoomRef.current = 1;
+      const adsFovSteps = adsFovGetterRef.current();
+      if (adsZoomIndexRef.current >= adsFovSteps.length || !adsRef.current) {
+        adsZoomIndexRef.current = 0;
       }
 
       if ('isPerspectiveCamera' in camera && camera.isPerspectiveCamera) {
         const baseFov = fovRef.current;
-        const sniperAdsFov = SNIPER_ADS_FOV / sniperZoomRef.current;
-        const adsFovTarget =
-          activeWeapon === 'sniper' ? sniperAdsFov : RIFLE_ADS_FOV;
+        const fallbackAdsFov = activeWeapon === 'sniper' ? SNIPER_ADS_FOV : RIFLE_ADS_FOV;
+        const adsFovTarget = adsFovSteps[adsZoomIndexRef.current] ?? fallbackAdsFov;
         const targetFov =
           THREE.MathUtils.lerp(baseFov, adsFovTarget, adsT) +
           (adsRef.current ? 0 : SLIDE_FOV_BUMP * slideCameraBlend);
@@ -1900,7 +1953,12 @@ export function usePlayerController({
   });
 
   return {
-    addRecoil: (pitchRadians, yawRadians) => {
+    addRecoil: (pitchRadians, yawRadians, recoveryMs, recoveryDelayMs) => {
+      recoilDebtPitchRef.current += pitchRadians;
+      recoilDebtYawRef.current += yawRadians;
+      recoilRecoveryMsRef.current = recoveryMs;
+      recoilRecoverAfterMsRef.current = performance.now() + recoveryDelayMs;
+      recoilRecoverRatePitchRef.current = null;
       // PUBG-style: recoil moves the actual aim point (crosshair climbs),
       // player compensates by pulling mouse down. Minimal visual shake.
       recoilPitchRef.current += pitchRadians * 0.12;
@@ -1936,7 +1994,10 @@ export function usePlayerController({
     getViewModeLerp: () => viewModeLerpRef.current,
     isADS: () => adsRef.current,
     getAdsLerp: () => adsLerpRef.current,
-    getSniperZoom: () => sniperZoomRef.current,
+    getSniperZoom: () => {
+      const steps = adsFovGetterRef.current();
+      return (steps[0] ?? SNIPER_ADS_FOV) / (steps[adsZoomIndexRef.current] ?? steps[0] ?? SNIPER_ADS_FOV);
+    },
     isSprinting: () => sprintingRef.current,
     isSprintPressed: () => sprintPressedRef.current,
     isWalkPressed: () => walkPressedRef.current,
@@ -2006,6 +2067,8 @@ export function usePlayerController({
       targetPitchRef.current = pitchRadians;
       recoilPitchRef.current = 0;
       recoilYawRef.current = 0;
+      recoilDebtPitchRef.current = 0;
+      recoilDebtYawRef.current = 0;
       pendingMouseRef.current.set(0, 0);
       adsRef.current = false;
       adsLerpRef.current = 0;
@@ -2291,4 +2354,13 @@ function resolveCircleCircle(
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
+}
+
+/** Reduces outstanding recoil by mouse movement that opposes it. */
+function payDownRecoil(debt: number, mouseDelta: number) {
+  if (debt === 0 || mouseDelta === 0 || Math.sign(debt) === Math.sign(mouseDelta)) {
+    return debt;
+  }
+  const paid = Math.min(Math.abs(debt), Math.abs(mouseDelta));
+  return debt - Math.sign(debt) * paid;
 }

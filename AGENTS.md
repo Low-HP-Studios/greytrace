@@ -17,7 +17,7 @@ Package manager is `pnpm`. There are no automated tests.
 
 ## Architecture
 
-Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, first and third person) built with React + Three.js (via `@react-three/fiber`). Players spawn with a rifle and sniper and unlimited reserve ammo; there is no inventory, loot, or gamepad support.
+Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, first and third person) built with React + Three.js (via `@react-three/fiber`). Players pick a loadout (one primary, one sidearm) from 13 original guns and spawn with unlimited reserve ammo; there is no inventory, loot, or gamepad support.
 
 ### Screen flow (`src/App.tsx`)
 
@@ -30,7 +30,8 @@ Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, 
 - **`scene/GameplayRuntime.tsx`** — Per-frame gameplay orchestration: wires `usePlayerController` and `WeaponSystem`, character animation/locomotion state, first-person masking, weapon meshes, tracers, bullet raycasts, impact marks, jump pads. Very large; slated to be split.
 - **`PlayerController.ts`** — `usePlayerController` hook: pointer lock, WASD, sprint/walk, crouch, slide, jump, lean, mouse look, ADS, first/third-person toggle, and collision. Returns a `PlayerControllerApi` read each frame by `GameplayRuntime`.
 - **`movement.ts`** — Pure movement math (ground/air acceleration, sprint momentum, slide eligibility).
-- **`Weapon.ts`** — `WeaponSystem` class: two slots (rifle/sniper), fire rate, recoil, reload, ADS, switch animation, sniper rechamber.
+- **`Weapon.ts`** — `WeaponSystem` class: primary and sidearm slots, fire modes (auto, semi, burst, bolt), spray patterns with recovery, movement inaccuracy, pellets, reload, switch timing.
+- **`weapons/catalog.ts`** — Every gun as data: damage steps by range and zone, spread, spray pattern, recovery, ADS zoom. `WeaponKind` (`rifle`/`sniper`) is only the placeholder model until each gun has its own.
 - **`Targets.tsx`** — Shootable character targets with HP, hit flash, death/respawn, plus helpers (`createDefaultTargets`, `raycastTargets`).
 - **`Audio.ts`** — `AudioManager` (Web Audio API) with voice pooling; synthesizes fallbacks when files are missing.
 - **`scene/practice-maps.ts`** — Map registry. Only `range` (procedural target range) for now; a configurable arena is planned after the asset phase.

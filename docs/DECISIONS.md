@@ -253,3 +253,20 @@ their GLB domes in favour of one procedural day sky (`drei` `Sky`) with fixed li
 `scene/day-environment.ts`. Removed the deathmatch `Arena` map (`map1`) and its procedural
 environment. Only `Range` remains until the configurable arena is built after the asset phase.
 Jump-pad runtime support stays, since the new arena will likely reuse it.
+
+## 2026-12-09 - Data-driven weapons: 13 original guns with learnable recoil
+
+Replaced the fixed rifle and sniper with a catalog of 13 original guns (`weapons/catalog.ts`):
+four sidearms, two SMGs, a shotgun, three rifles, two snipers and a heavy. A loadout is one
+primary plus one sidearm, picked in the lobby's Loadout tab and saved in settings.
+
+Shooting aims for stable, learnable feel: accurate first shots when still, inaccuracy that
+scales with speed, a fixed spray pattern per gun with small noise, spray recovery after
+release, and camera recoil that returns over the gun's recovery time unless the player
+already pulled it down. Names, patterns and numbers are original; only the philosophy is
+shared with tactical shooters. The old per-weapon recoil settings were removed.
+
+Guns use the existing rifle or sniper model as placeholders until the model waves ship.
+Validation: typecheck, lint (0 errors, 12 warnings) and build pass; fire modes, cadence,
+pellets, rechamber and spray recovery were checked headlessly in the browser. Aiming and
+firing feel still need a normal-browser play-test.

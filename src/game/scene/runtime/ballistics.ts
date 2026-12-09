@@ -2,37 +2,13 @@ import * as THREE from "three";
 import { type TargetRaycastHit } from "../../Targets";
 import { type WeaponShotEvent } from "../../Weapon";
 import { type WorldRaycastHit } from "../scene-constants";
-import { clamp01 } from "./locomotion";
+import { resolveWeaponDamage } from "../../weapons/catalog";
 
 export function resolveShotDamage(
   shot: WeaponShotEvent,
   targetHit: TargetRaycastHit,
 ): number {
-  if (shot.weaponType === "sniper") {
-    if (targetHit.zone === "head") {
-      return 200;
-    }
-    if (targetHit.zone === "leg") {
-      return 70;
-    }
-    return shot.damage;
-  }
-
-  if (targetHit.zone === "head") {
-    const oneShotRange = 16;
-    const falloffEndRange = 58;
-    const t = clamp01(
-      (targetHit.distance - oneShotRange) / (falloffEndRange - oneShotRange),
-    );
-    const headDamage = THREE.MathUtils.lerp(125, 62, t);
-    return Math.round(headDamage);
-  }
-
-  if (targetHit.zone === "leg") {
-    return Math.max(1, Math.round(shot.damage * 0.84));
-  }
-
-  return shot.damage;
+  return resolveWeaponDamage(shot.weaponId, targetHit.zone, targetHit.distance);
 }
 
 export function raycastBulletWorld(

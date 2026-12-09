@@ -1,3 +1,4 @@
+import type { WeaponId, WeaponLoadout } from './weapons/catalog';
 export type PixelRatioScale = 0.5 | 0.75 | 1;
 export type StressModeCount = 0 | 50 | 100 | 200;
 export type FpsCap = 0 | 30 | 60 | 120 | 144 | 240; // 0 = uncapped
@@ -152,20 +153,6 @@ export type CrosshairSettings = {
   redDot: RedDotCrosshairSettings;
 };
 
-export type WeaponRecoilProfile = {
-  recoilPitchBase: number;
-  recoilPitchRamp: number;
-  recoilYawRange: number;
-  recoilYawDrift: number;
-  moveSpreadBase: number;
-  moveSpreadSprint: number;
-};
-
-export type WeaponRecoilProfiles = {
-  rifle: WeaponRecoilProfile;
-  sniper: WeaponRecoilProfile;
-};
-
 export type MovementProfileSettings = {
   rifleWalkSpeedScale: number;
   rifleJogSpeedScale: number;
@@ -243,25 +230,6 @@ export const DEFAULT_CROSSHAIR_SETTINGS: CrosshairSettings = {
   },
 };
 
-export const DEFAULT_WEAPON_RECOIL_PROFILES: WeaponRecoilProfiles = {
-  rifle: {
-    recoilPitchBase: 0.0045,
-    recoilPitchRamp: 0.00037,
-    recoilYawRange: 0.0022,
-    recoilYawDrift: 0.00013,
-    moveSpreadBase: 0.01,
-    moveSpreadSprint: 0.01,
-  },
-  sniper: {
-    recoilPitchBase: 0.008,
-    recoilPitchRamp: 0,
-    recoilYawRange: 0.01,
-    recoilYawDrift: 0.0002,
-    moveSpreadBase: 0.01,
-    moveSpreadSprint: 0.01,
-  },
-};
-
 export const DEFAULT_MOVEMENT_SETTINGS: MovementProfileSettings = {
   rifleWalkSpeedScale: 0.2,
   rifleJogSpeedScale: 1.08,
@@ -286,7 +254,7 @@ export type GameSettings = {
   weaponAlignment: WeaponAlignmentOffset;
   crosshair: CrosshairSettings;
   movement: MovementProfileSettings;
-  weaponRecoilProfiles: WeaponRecoilProfiles;
+  loadout: WeaponLoadout;
   fpsCap: FpsCap;
   windowMode: WindowMode;
 };
@@ -307,6 +275,7 @@ export type MovementTier = 'walk' | 'jog' | 'run';
 export type WeaponSnapshotKind = 'rifle' | 'sniper';
 
 export type PlayerWeaponSlotSnapshot = {
+  weaponId: WeaponId | null;
   weaponKind: WeaponSnapshotKind | null;
   hasWeapon: boolean;
   magAmmo: number;
@@ -373,6 +342,7 @@ export const DEFAULT_PLAYER_SNAPSHOT: PlayerSnapshot = {
     activeSlot: 'slotA',
     weaponRaised: false,
     slotA: {
+      weaponId: null,
       weaponKind: 'rifle',
       hasWeapon: false,
       magAmmo: 0,
@@ -384,15 +354,16 @@ export const DEFAULT_PLAYER_SNAPSHOT: PlayerSnapshot = {
       packAmmo: 30,
     },
     slotB: {
-      weaponKind: 'sniper',
+      weaponId: null,
+      weaponKind: 'rifle',
       hasWeapon: false,
       magAmmo: 0,
       reserveAmmo: 0,
       infiniteReserveAmmo: false,
-      maxMagAmmo: 7,
-      maxReserveAmmo: 120,
-      maxPacks: 4,
-      packAmmo: 30,
+      maxMagAmmo: 12,
+      maxReserveAmmo: 96,
+      maxPacks: 8,
+      packAmmo: 12,
     },
   },
   weaponReload: {

@@ -3026,3 +3026,43 @@ code {
 /* Left: operator roster */
 
 /* Right: 3D showcase */
+
+/* Loadout tab: two stacked weapon groups in the collection layout. */
+.lobby-layout-v3 .loadout-list {
+  max-height: min(520px, calc(100vh - 118px));
+  overflow-y: auto;
+}
+
+.lobby-layout-v3 .loadout-grid {
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  max-height: none;
+  overflow: visible;
+}
+
+.lobby-layout-v3 .loadout-grid .loadout-card {
+  min-height: 58px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 12px;
+}
+
+.loadout-card-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--lobby-text);
+}
+
+.loadout-card-meta {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(246, 241, 234, 0.45);
+}
+
+.loadout-card.equipped .loadout-card-meta {
+  color: rgba(246, 224, 197, 0.9);
+}

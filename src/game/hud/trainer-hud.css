@@ -35,3 +35,12 @@
   height: 100%;
   background: rgba(255, 255, 255, 0.85);
 }
+
+.trainer-hud__name {
+  margin-right: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
