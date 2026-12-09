@@ -51,34 +51,40 @@ export function MaintenanceScreen({ until }: { until: Date }) {
 
   return (
     <main className="maintenance">
-      <div className="maintenance__card">
-        <p className="maintenance__brand">Greytrace</p>
-        <h1 className="maintenance__title">Upgrading. Please hold your fire.</h1>
-        <p className="maintenance__lead">
-          We're rebuilding the guns, the recoil and the range, and testing all of
-          it. The game is closed until we're done.
-        </p>
-
-        {left.done ? (
-          <p className="maintenance__late">
-            The timer ran out and we're still at it. The timer was optimistic.
-            Check back soon.
+      <header className="maintenance__topbar">
+        <h1 className="maintenance__logo">GrayTrace</h1>
+        <span className="maintenance__chip">β</span>
+      </header>
+      <div className="maintenance__center">
+        <div className="maintenance__card">
+          <p className="maintenance__brand">Upgrade in progress</p>
+          <h2 className="maintenance__title">Upgrading. Please hold your fire.</h2>
+          <p className="maintenance__lead">
+            We're rebuilding the guns, the recoil and the range, and testing all of
+            it. The game is closed until we're done.
           </p>
-        ) : (
-          <div className="maintenance__timer" role="timer" aria-label="Time until reopening">
-            {units.map((unit) => (
-              <div key={unit.label} className="maintenance__unit">
-                <span className="maintenance__value">{pad(unit.value)}</span>
-                <span className="maintenance__label">{unit.label}</span>
-              </div>
-            ))}
-          </div>
-        )}
 
-        <p className="maintenance__status" aria-live="polite">
-          <span className="maintenance__dot" aria-hidden="true" />
-          {MESSAGES[messageIndex]}
-        </p>
+          {left.done ? (
+            <p className="maintenance__late">
+              The timer ran out and we're still at it. The timer was optimistic.
+              Check back soon.
+            </p>
+          ) : (
+            <div className="maintenance__timer" role="timer" aria-label="Time until reopening">
+              {units.map((unit) => (
+                <div key={unit.label} className="maintenance__unit">
+                  <span className="maintenance__value">{pad(unit.value)}</span>
+                  <span className="maintenance__label">{unit.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <p className="maintenance__status" aria-live="polite">
+            <span className="maintenance__dot" aria-hidden="true" />
+            {MESSAGES[messageIndex]}
+          </p>
+        </div>
       </div>
     </main>
   );
