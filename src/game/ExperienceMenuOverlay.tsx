@@ -199,7 +199,6 @@ export function ExperienceMenuOverlay({
               <button
                 type="button"
                 className="lobby-play-btn-v2 lobby-play-command-v3"
-                data-controller-default-focus="true"
                 onClick={onEnterPractice}
               >
                 <span>Enter {selectedMap.label}</span>

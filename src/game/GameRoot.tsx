@@ -11,10 +11,7 @@ import { toast } from "sonner";
 import { sharedAudioManager, type AudioVolumeSettings } from "./Audio";
 import { preloadPracticeMapAssets, preloadSkyAsset } from "./boot-assets";
 import { getCharacterById, normalizePlayableCharacterId } from "./characters";
-import { ControllerCursor } from "./ControllerCursor";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
-import { playControllerRumble } from "./GamepadHaptics";
-import { findCompatibleGamepad } from "./GamepadManager";
 import { MinimalStatsBar } from "./hud/MinimalStatsBar";
 import { TrainerHud } from "./hud/TrainerHud";
 import {
@@ -32,7 +29,6 @@ import {
   formatKeyCode,
   menuTitle,
 } from "./SettingsPanels";
-import { useControllerUiNavigation } from "./useControllerUiNavigation";
 import type { SniperRechamberState, WeaponKind } from "./Weapon";
 import {
   DEFAULT_PERF_METRICS,
@@ -57,15 +53,11 @@ import {
   PIXEL_RATIO_OPTIONS,
   MENU_TABS,
   BINDING_ROWS,
-  CONTROLLER_BINDING_GROUPS,
-  formatControllerButtonIndex,
   loadPersistedSettings,
   parsePersistedSettings,
   savePersistedSettings,
 } from "./settings";
 import {
-  DEFAULT_CONTROLLER_BINDINGS,
-  type ControllerBindingKey,
 } from "./types";
 import { SKY_IDS, type SkyId } from "./sky-registry";
 
@@ -77,38 +69,6 @@ const RETURN_TRANSITION_MS = 1350;
 const RETURN_RESET_PROGRESS = 0.58;
 const KILL_PULSE_MS = 450;
 const MAX_SHOT_BLOOM = 24;
-const CONTROLLER_CAPTURE_CANCEL_HOLD_MS = 800;
-const RIFLE_FIRE_RUMBLE = {
-  durationMs: 24,
-  weakMagnitude: 0.12,
-  strongMagnitude: 0.22,
-  throttleMs: 55,
-} as const;
-const SNIPER_FIRE_RUMBLE = {
-  durationMs: 42,
-  weakMagnitude: 0.2,
-  strongMagnitude: 0.48,
-  throttleMs: 120,
-} as const;
-const BODY_HIT_RUMBLE = {
-  durationMs: 34,
-  weakMagnitude: 0.16,
-  strongMagnitude: 0.28,
-  throttleMs: 40,
-} as const;
-const HEAD_HIT_RUMBLE = {
-  durationMs: 50,
-  weakMagnitude: 0.22,
-  strongMagnitude: 0.44,
-  throttleMs: 60,
-} as const;
-const KILL_HIT_RUMBLE = {
-  durationMs: 92,
-  weakMagnitude: 0.28,
-  strongMagnitude: 0.78,
-  throttleMs: 120,
-} as const;
-
 const CROSSHAIR_COLOR_HEX: Record<CrosshairColor, string> = {
   white: "#eff7ff",
   green: "#57f287",
@@ -145,17 +105,6 @@ function resolveKillPulseAmount(progress: number) {
     return easeInOutCubic(progress / 0.35);
   }
   return 1 - easeInOutCubic((progress - 0.35) / 0.65);
-}
-
-function isControllerCaptureButtonPressed(
-  button: GamepadButton | undefined,
-  index: number,
-) {
-  if (!button) {
-    return false;
-  }
-  const threshold = index === 6 || index === 7 ? 0.2 : 0.5;
-  return button.pressed || button.value >= threshold;
 }
 
 function resolveUiAudioButton(target: EventTarget | null) {
@@ -199,7 +148,6 @@ function isPlayerSnapshotEqual(previous: PlayerSnapshot, next: PlayerSnapshot) {
     previous.movementTier === next.movementTier &&
     previous.crouched === next.crouched &&
     previous.pointerLocked === next.pointerLocked &&
-    previous.controllerConnected === next.controllerConnected &&
     previous.weaponLoadout.activeSlot === next.weaponLoadout.activeSlot &&
     isLoadoutSlotEqual(previous.weaponLoadout.slotA, next.weaponLoadout.slotA) &&
     isLoadoutSlotEqual(previous.weaponLoadout.slotB, next.weaponLoadout.slotB) &&
@@ -295,10 +243,6 @@ export function GameRoot({
   const [crosshairSubTab, setCrosshairSubTab] = useState<"normal" | "redDot">("normal");
   const [bindingCapture, setBindingCapture] = useState<BindingKey | null>(null);
   const bindingCaptureRef = useRef<BindingKey | null>(null);
-  const [controllerBindingCapture, setControllerBindingCapture] = useState<
-    ControllerBindingKey | null
-  >(null);
-  const controllerBindingCaptureRef = useRef<ControllerBindingKey | null>(null);
   const [stressCount, setStressCount] = useState<StressModeCount>(
     persistedSettings.stressCount,
   );
@@ -402,9 +346,7 @@ export function GameRoot({
     booting ||
     phase !== "playing" ||
     pauseMenuOpen ||
-    (phase === "playing" &&
-      needsPointerLock &&
-      !player.controllerConnected);
+    (phase === "playing" && needsPointerLock);
 
   useEffect(() => {
     pauseMenuOpenRef.current = pauseMenuOpen;
@@ -429,8 +371,7 @@ export function GameRoot({
         pointerLockFallbackVerifyFrameRef.current = null;
         if (
           phaseRef.current !== "playing" ||
-          pauseMenuOpenRef.current ||
-          playerRef.current.controllerConnected
+          pauseMenuOpenRef.current
         ) {
           return;
         }
@@ -456,7 +397,6 @@ export function GameRoot({
     clearPointerLockFallbackCheck();
     setNeedsPointerLock(false);
     setBindingCapture(null);
-    setControllerBindingCapture(null);
     setMenuSettingsOpen(false);
     setPauseMenuOpen(true);
   }, [clearPointerLockFallbackCheck]);
@@ -469,9 +409,6 @@ export function GameRoot({
     bindingCaptureRef.current = bindingCapture;
   }, [bindingCapture]);
 
-  useEffect(() => {
-    controllerBindingCaptureRef.current = controllerBindingCapture;
-  }, [controllerBindingCapture]);
 
 
   useEffect(() => {
@@ -628,13 +565,11 @@ export function GameRoot({
   const showClickToContinueOverlay =
     phase === "playing" &&
     needsPointerLock &&
-    !showSettingsModal &&
-    !player.controllerConnected;
+    !showSettingsModal;
 
   const handleCloseMenuAndResume = useCallback(() => {
     flushSync(() => {
       setBindingCapture(null);
-      setControllerBindingCapture(null);
       setMenuSettingsOpen(false);
       setPauseMenuOpen(false);
     });
@@ -642,7 +577,7 @@ export function GameRoot({
   }, [attemptGameplayResume]);
 
   const handlePauseMenuToggle = useCallback(() => {
-    if (bindingCaptureRef.current || controllerBindingCaptureRef.current) {
+    if (bindingCaptureRef.current) {
       return;
     }
     if (pauseMenuOpenRef.current) {
@@ -655,39 +590,14 @@ export function GameRoot({
 
   const handleCloseSettingsModal = useCallback(() => {
     setBindingCapture(null);
-    setControllerBindingCapture(null);
     setMenuSettingsOpen(false);
   }, []);
 
   const handleOpenSettingsModal = useCallback(() => {
     setBindingCapture(null);
-    setControllerBindingCapture(null);
     setMenuTab("sensitivity");
     setMenuSettingsOpen(true);
   }, []);
-
-  const handleControllerOverlayBack = useCallback(() => {
-    if (bindingCaptureRef.current) {
-      setBindingCapture(null);
-      return;
-    }
-    if (controllerBindingCaptureRef.current) {
-      setControllerBindingCapture(null);
-      return;
-    }
-    if (showPauseMenu) {
-      handleCloseMenuAndResume();
-      return;
-    }
-    if (menuSettingsOpen) {
-      handleCloseSettingsModal();
-    }
-  }, [
-    handleCloseMenuAndResume,
-    handleCloseSettingsModal,
-    menuSettingsOpen,
-    showPauseMenu,
-  ]);
 
   const warmPracticeMapAssets = useCallback((mapToWarm = selectedMap) => {
     const existing = practiceMapWarmupsRef.current[mapToWarm.id];
@@ -778,7 +688,6 @@ export function GameRoot({
       setMenuSettingsOpen(false);
       setPauseMenuOpen(false);
       setBindingCapture(null);
-      setControllerBindingCapture(null);
       setHitMarker({ until: 0, kind: "body" });
       enteredPlayingAtRef.current = performance.now();
       setPhase("playing");
@@ -818,7 +727,6 @@ export function GameRoot({
     clearPointerLockFallbackCheck();
     setNeedsPointerLock(false);
     setBindingCapture(null);
-    setControllerBindingCapture(null);
     setMenuSettingsOpen(false);
     setPauseMenuOpen(false);
     sceneRef.current?.releasePointerLock();
@@ -830,18 +738,6 @@ export function GameRoot({
 
   const handleHitMarker = useCallback(
     (kind: HitMarkerKind, damage: number, targetId: string) => {
-      playControllerRumble(
-        kind === "kill"
-          ? KILL_HIT_RUMBLE
-          : kind === "head"
-          ? HEAD_HIT_RUMBLE
-          : BODY_HIT_RUMBLE,
-        {
-          enabled: settings.controller.vibrationEnabled,
-          channel: "impact",
-        },
-      );
-
       const now = performance.now();
       setHitMarker({
         kind,
@@ -877,21 +773,13 @@ export function GameRoot({
         setKillPulseToken((previous) => previous + 1);
       }
     },
-    [phase, settings.controller.vibrationEnabled],
+    [phase],
   );
 
   const handleShotFired = useCallback((state: ShotFiredState) => {
     if (phase !== "playing") {
       return;
     }
-
-    playControllerRumble(
-      state.weaponType === "sniper" ? SNIPER_FIRE_RUMBLE : RIFLE_FIRE_RUMBLE,
-      {
-        enabled: settings.controller.vibrationEnabled,
-        channel: "fire",
-      },
-    );
 
     if (!settings.crosshair.dynamic.enabled) {
       return;
@@ -908,7 +796,6 @@ export function GameRoot({
     shotBloomLastTimeRef.current = state.nowMs;
   }, [
     phase,
-    settings.controller.vibrationEnabled,
     settings.crosshair.dynamic.enabled,
     settings.crosshair.dynamic.shotKick,
   ]);
@@ -1095,100 +982,10 @@ export function GameRoot({
   }, [bindingCapture]);
 
   useEffect(() => {
-    if (!controllerBindingCapture) {
-      return;
-    }
-
-    let frameId = 0;
-    let waitingForRelease = true;
-    let pauseCandidateStartedAt = 0;
-
-    const tick = () => {
-      const gamepad = findCompatibleGamepad();
-      if (!gamepad) {
-        frameId = window.requestAnimationFrame(tick);
-        return;
-      }
-
-      const pressedIndices = gamepad.buttons.flatMap((button, index) =>
-        isControllerCaptureButtonPressed(button, index) ? [index] : []
-      );
-
-      if (waitingForRelease) {
-        if (pressedIndices.length === 0) {
-          waitingForRelease = false;
-        }
-        frameId = window.requestAnimationFrame(tick);
-        return;
-      }
-
-      const now = performance.now();
-      const firstNonPauseButton = pressedIndices.find((index) => index !== 9);
-      if (typeof firstNonPauseButton === "number") {
-        setSettings((prev) => ({
-          ...prev,
-          controllerBindings: {
-            ...prev.controllerBindings,
-            [controllerBindingCapture]: firstNonPauseButton,
-          },
-        }));
-        setControllerBindingCapture(null);
-        return;
-      }
-
-      if (pressedIndices.includes(9)) {
-        if (pauseCandidateStartedAt === 0) {
-          pauseCandidateStartedAt = now;
-        } else if (now - pauseCandidateStartedAt >= CONTROLLER_CAPTURE_CANCEL_HOLD_MS) {
-          setControllerBindingCapture(null);
-          return;
-        }
-      } else if (pauseCandidateStartedAt > 0) {
-        setSettings((prev) => ({
-          ...prev,
-          controllerBindings: {
-            ...prev.controllerBindings,
-            [controllerBindingCapture]: 9,
-          },
-        }));
-        setControllerBindingCapture(null);
-        return;
-      }
-
-      frameId = window.requestAnimationFrame(tick);
-    };
-
-    frameId = window.requestAnimationFrame(tick);
-    return () => {
-      window.cancelAnimationFrame(frameId);
-    };
-  }, [controllerBindingCapture]);
-
-  useEffect(() => {
-    if (!controllerBindingCapture) {
-      return;
-    }
-
-    const onCancelCapture = (event: KeyboardEvent) => {
-      if (event.code !== "Escape") {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation?.();
-      setControllerBindingCapture(null);
-    };
-
-    window.addEventListener("keydown", onCancelCapture, true);
-    return () => window.removeEventListener("keydown", onCancelCapture, true);
-  }, [controllerBindingCapture]);
-
-  useEffect(() => {
-    if (!isGameplayPaused && (bindingCapture || controllerBindingCapture)) {
+    if (!isGameplayPaused && bindingCapture) {
       setBindingCapture(null);
-      setControllerBindingCapture(null);
     }
-  }, [bindingCapture, controllerBindingCapture, isGameplayPaused]);
+  }, [bindingCapture, isGameplayPaused]);
 
   useEffect(() => {
     if (phase !== "playing" && pauseMenuOpen) {
@@ -1392,18 +1189,6 @@ export function GameRoot({
       ),
     );
   }, [settings.keybinds]);
-  const duplicateControllerButtonIndices = useMemo(() => {
-    const buttonCounts = new Map<number, number>();
-    for (const index of Object.values(settings.controllerBindings)) {
-      buttonCounts.set(index, (buttonCounts.get(index) ?? 0) + 1);
-    }
-    return new Set(
-      [...buttonCounts.entries()].filter(([, count]) => count > 1).map(([index]) =>
-        index
-      ),
-    );
-  }, [settings.controllerBindings]);
-
   const effectiveRifleAds =
     (settings.sensitivity.look * settings.sensitivity.rifleAds).toFixed(2);
   const effectiveSniperAds =
@@ -1486,21 +1271,9 @@ export function GameRoot({
     </div>
   );
 
-  useControllerUiNavigation({
-    active: showSettingsModal,
-    rootRef: settingsModalRef,
-    onBack: handleControllerOverlayBack,
-  });
-
-  useControllerUiNavigation({
-    active: !showSettingsModal && phase === "menu",
-    rootRef: appShellRef,
-  });
-
   return (
     <div
       ref={appShellRef}
-      data-controller-nav-scope="true"
       className={`app-shell ${
         isGameplayPaused ? "paused" : "playing"
       } phase-${phase}`}
@@ -1657,7 +1430,6 @@ export function GameRoot({
                 <div
                   className="lobby-settings-modal"
                   ref={settingsModalRef}
-                  data-controller-nav-scope="true"
                   onClick={(e) => e.stopPropagation()}
                   onMouseDown={(e) => e.stopPropagation()}
                   onKeyDown={(event) => {
@@ -1696,17 +1468,13 @@ export function GameRoot({
                           type="button"
                           role="tab"
                           aria-selected={menuTab === tab.id}
-                          data-controller-default-focus={menuTab === tab.id
-                            ? "true"
-                            : undefined}
                           className={`lobby-settings-tab ${
                             menuTab === tab.id ? "active" : ""
                           }`}
                           onClick={() => {
                             setMenuTab(tab.id);
                             setBindingCapture(null);
-                            setControllerBindingCapture(null);
-                          }}
+                                                }}
                         >
                           <span className="settings-tab-copy">
                             <span className="settings-tab-label">{tab.label}</span>
@@ -1737,7 +1505,6 @@ export function GameRoot({
                     </aside>
                     <section
                       className="lobby-settings-content"
-                      data-controller-scroll-container="true"
                     >
 
                     {menuTab === "sensitivity"
@@ -1822,88 +1589,6 @@ export function GameRoot({
                                 Applies live while aiming
                               </span>
                             </div>
-                          </MenuSection>
-                          <MenuSection
-                            title="Controller look"
-                            blurb="Make the sticks feel predictable instead of mushy."
-                          >
-                            <RangeField
-                              label="Look sensitivity X"
-                              hint="Horizontal camera speed on the right stick."
-                              value={settings.controller.lookSensitivityX}
-                              min={0.2}
-                              max={3}
-                              step={0.05}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    lookSensitivityX: value,
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Look sensitivity Y"
-                              hint="Vertical camera speed on the right stick."
-                              value={settings.controller.lookSensitivityY}
-                              min={0.2}
-                              max={3}
-                              step={0.05}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    lookSensitivityY: value,
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Move deadzone"
-                              hint="How far the left stick must move before movement starts."
-                              value={settings.controller.moveDeadzone}
-                              min={0}
-                              max={0.4}
-                              step={0.01}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    moveDeadzone: value,
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Look deadzone"
-                              hint="How far the right stick must move before camera look starts."
-                              value={settings.controller.lookDeadzone}
-                              min={0}
-                              max={0.35}
-                              step={0.01}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    lookDeadzone: value,
-                                  },
-                                }))}
-                            />
-                            <SwitchRow
-                              label="Invert look Y"
-                              hint="Push up on the right stick to look down."
-                              checked={settings.controller.invertY}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    invertY: checked,
-                                  },
-                                }))}
-                            />
                           </MenuSection>
                         </div>
                       )
@@ -2037,60 +1722,8 @@ export function GameRoot({
                         <div className="menu-sections">
                           <MenuSection
                             title="Input behavior"
-                            blurb="Set the basics for movement and controller support."
+                            blurb="Set the basics for movement."
                           >
-                            <SwitchRow
-                              label="Enable controller input"
-                              hint="Allow gameplay input from the first compatible controller."
-                              checked={settings.controller.enabled}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    enabled: checked,
-                                  },
-                                }))}
-                            />
-                            <SwitchRow
-                              label="Controller vibration"
-                              hint="Rumble on UI confirm, shots, hits, and reloads when the controller supports it."
-                              checked={settings.controller.vibrationEnabled}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    vibrationEnabled: checked,
-                                  },
-                                }))}
-                            />
-                            <SwitchRow
-                              label="Toggle sprint"
-                              hint="Press the sprint button once to keep sprinting until you press it again."
-                              checked={settings.controller.toggleSprint}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    toggleSprint: checked,
-                                  },
-                                }))}
-                            />
-                            <SwitchRow
-                              label="Invert move Y"
-                              hint="Flip forward and backward on the left stick for controllers with odd axis reporting."
-                              checked={settings.controller.invertMoveY}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    invertMoveY: checked,
-                                  },
-                                }))}
-                            />
                             <div className="field-row">
                               <div>
                                 <div className="field-label">Crouch mode</div>
@@ -2129,100 +1762,6 @@ export function GameRoot({
                             </div>
                           </MenuSection>
                           <MenuSection
-                            title="Controller bindings"
-                            blurb="Gameplay remaps live here. Menu confirm and back stay fixed to A and B so the UI does not eat itself."
-                          >
-                            {CONTROLLER_BINDING_GROUPS.map((group) => (
-                              <div key={group.title} className="binding-group">
-                                <div className="binding-group-header">
-                                  <div className="field-label">{group.title}</div>
-                                  <div className="field-hint">{group.blurb}</div>
-                                </div>
-                                <div className="keybind-grid controller-bind-grid">
-                                  {group.bindings.map((binding) => {
-                                    const buttonIndex = settings.controllerBindings[binding.key];
-                                    const duplicated = duplicateControllerButtonIndices.has(
-                                      buttonIndex,
-                                    );
-                                    const capturing = controllerBindingCapture === binding.key;
-                                    return (
-                                      <div
-                                        key={binding.key}
-                                        className={`keybind-row ${
-                                          capturing ? "capturing" : ""
-                                        } ${duplicated ? "duplicate" : ""}`}
-                                      >
-                                        <div>
-                                          <div className="keybind-label">
-                                            {binding.label}
-                                          </div>
-                                          <div className="keybind-hint">
-                                            {binding.hint}
-                                          </div>
-                                        </div>
-                                        <div className="binding-action-buttons">
-                                          <button
-                                            type="button"
-                                            className={`keybind-btn ${
-                                              capturing ? "active" : ""
-                                            }`}
-                                            onClick={() => {
-                                              setBindingCapture(null);
-                                              setControllerBindingCapture((prev) =>
-                                                prev === binding.key ? null : binding.key
-                                              );
-                                            }}
-                                          >
-                                            {capturing
-                                              ? "Press button..."
-                                              : formatControllerButtonIndex(buttonIndex)}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            className="keybind-btn keybind-btn-secondary"
-                                            onClick={() => {
-                                              setControllerBindingCapture((prev) =>
-                                                prev === binding.key ? null : prev
-                                              );
-                                              setSettings((prev) => ({
-                                                ...prev,
-                                                controllerBindings: {
-                                                  ...prev.controllerBindings,
-                                                  [binding.key]:
-                                                    DEFAULT_CONTROLLER_BINDINGS[binding.key],
-                                                },
-                                              }));
-                                            }}
-                                          >
-                                            Reset
-                                          </button>
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            ))}
-                            <div className="settings-chip-wrap">
-                              <span className="pill-chip">
-                                Click the highlighted bind button again to cancel
-                              </span>
-                              <span className="pill-chip">
-                                Hold Menu / Options for 0.8s to cancel from controller
-                              </span>
-                              <span className="pill-chip">
-                                Triggers still use the lower trigger threshold in gameplay
-                              </span>
-                            </div>
-                            {duplicateControllerButtonIndices.size > 0
-                              ? (
-                                <p className="warning-note">
-                                  Duplicate controller bindings are allowed, but they will happily cause overlap.
-                                </p>
-                              )
-                              : null}
-                          </MenuSection>
-                          <MenuSection
                             title="Keyboard bindings"
                             blurb="Click a row, press a key, and press Escape to cancel."
                           >
@@ -2257,8 +1796,7 @@ export function GameRoot({
                                           : ""
                                       }`}
                                       onClick={() => {
-                                        setControllerBindingCapture(null);
-                                        setBindingCapture((
+                                                                          setBindingCapture((
                                           prev,
                                         ) => (prev === row.key
                                           ? null
@@ -3310,16 +2848,6 @@ export function GameRoot({
           <p className="click-to-continue-label">Click to continue</p>
         </div>
       ) : null}
-      <ControllerCursor
-        enabled={settings.controller.enabled &&
-          !practiceLoading &&
-          (phase === "menu" || showSettingsModal)}
-        scopeRef={showSettingsModal ? settingsModalRef : appShellRef}
-        moveDeadzone={settings.controller.moveDeadzone}
-        inputSuspended={controllerBindingCapture !== null}
-        vibrationEnabled={settings.controller.vibrationEnabled}
-        onBack={showSettingsModal ? handleControllerOverlayBack : undefined}
-      />
       <div
         className="kill-pulse-overlay"
         style={{

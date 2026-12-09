@@ -22,67 +22,6 @@ export const DEFAULT_AIM_SENSITIVITY_SETTINGS: AimSensitivitySettings = {
   vertical: 1,
 };
 
-export type ControllerSettings = {
-  enabled: boolean;
-  vibrationEnabled: boolean;
-  moveDeadzone: number;
-  lookDeadzone: number;
-  lookSensitivityX: number;
-  lookSensitivityY: number;
-  toggleSprint: boolean;
-  invertMoveY: boolean;
-  invertY: boolean;
-};
-
-export const DEFAULT_CONTROLLER_SETTINGS: ControllerSettings = {
-  enabled: true,
-  vibrationEnabled: true,
-  moveDeadzone: 0.15,
-  lookDeadzone: 0.12,
-  lookSensitivityX: 1,
-  lookSensitivityY: 1,
-  toggleSprint: true,
-  invertMoveY: true,
-  invertY: true,
-};
-
-export type ControllerBindingKey =
-  | "fire"
-  | "ads"
-  | "jump"
-  | "crouch"
-  | "peekLeft"
-  | "peekRight"
-  | "pickup"
-  | "reload"
-  | "inventory"
-  | "pause"
-  | "sprint"
-  | "toggleView"
-  | "drop"
-  | "equipRifle"
-  | "equipSniper";
-
-export type ControllerBindings = Record<ControllerBindingKey, number>;
-
-export const DEFAULT_CONTROLLER_BINDINGS: ControllerBindings = {
-  fire: 7,
-  ads: 6,
-  jump: 0,
-  crouch: 1,
-  peekLeft: 4,
-  peekRight: 5,
-  pickup: 2,
-  reload: 3,
-  inventory: 8,
-  pause: 9,
-  sprint: 10,
-  toggleView: 11,
-  drop: 13,
-  equipRifle: 14,
-  equipSniper: 15,
-};
-
 export type ControlBindings = {
   moveForward: string;
   moveBackward: string;
@@ -341,8 +280,6 @@ export type GameSettings = {
   pixelRatioScale: PixelRatioScale;
   showR3fPerf: boolean;
   sensitivity: AimSensitivitySettings;
-  controller: ControllerSettings;
-  controllerBindings: ControllerBindings;
   keybinds: ControlBindings;
   crouchMode: CrouchMode;
   fov: number;
@@ -417,7 +354,6 @@ export type PlayerSnapshot = {
   moving: boolean;
   grounded: boolean;
   pointerLocked: boolean;
-  controllerConnected: boolean;
   weaponLoadout: PlayerWeaponLoadoutSnapshot;
   weaponReload: PlayerWeaponReloadSnapshot;
 };
@@ -433,7 +369,6 @@ export const DEFAULT_PLAYER_SNAPSHOT: PlayerSnapshot = {
   moving: false,
   grounded: true,
   pointerLocked: false,
-  controllerConnected: false,
   weaponLoadout: {
     activeSlot: 'slotA',
     weaponRaised: false,

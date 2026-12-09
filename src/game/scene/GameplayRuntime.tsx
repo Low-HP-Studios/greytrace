@@ -12,7 +12,6 @@ import {
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { type AudioVolumeSettings, sharedAudioManager } from "../Audio";
-import { playControllerRumble } from "../GamepadHaptics";
 import type { JumpPad } from "../map-layout";
 import {
   type PlayerControllerApi,
@@ -111,8 +110,6 @@ type GameplayRuntimeProps = {
   presentation: ScenePresentation;
   gameplayInputEnabled: boolean;
   sensitivity: GameSettings["sensitivity"];
-  controllerSettings: GameSettings["controller"];
-  controllerBindings: GameSettings["controllerBindings"];
   keybinds: GameSettings["keybinds"];
   crouchMode: GameSettings["crouchMode"];
   fov: number;
@@ -186,12 +183,6 @@ const AIM_YAW_TORSO_QUAT = new THREE.Quaternion();
 const RIFLE_READY_YAW_OFFSET = THREE.MathUtils.degToRad(-3.5);
 const RIFLE_READY_YAW_QUAT = new THREE.Quaternion();
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
-const RELOAD_RUMBLE = {
-  durationMs: 58,
-  weakMagnitude: 0.18,
-  strongMagnitude: 0.34,
-  throttleMs: 140,
-} as const;
 const EMPTY_JUMP_PADS: readonly JumpPad[] = [];
 const JUMP_PAD_FLASH_MS = 260;
 
@@ -1337,8 +1328,6 @@ export const GameplayRuntime = forwardRef<
   presentation,
   gameplayInputEnabled,
   sensitivity,
-  controllerSettings,
-  controllerBindings,
   keybinds,
   crouchMode,
   fov,
@@ -2039,8 +2028,6 @@ export const GameplayRuntime = forwardRef<
     spawnYaw,
     spawnPitch,
     sensitivity,
-    controllerSettings,
-    controllerBindings,
     keybinds,
     crouchMode,
     fov,
@@ -2278,10 +2265,6 @@ export const GameplayRuntime = forwardRef<
         previousReloadWeaponKind !== weaponReload.weaponKind)
     ) {
       audio.playReload(weaponReload.weaponKind, reloadDurationSeconds);
-      playControllerRumble(RELOAD_RUMBLE, {
-        enabled: controllerSettings.vibrationEnabled,
-        channel: "reload",
-      });
     } else if (previousReloadActive && !reloadVisible) {
       audio.cancelReload();
     }
