@@ -17,39 +17,34 @@ Package manager is `pnpm`. There are no automated tests.
 
 ## Architecture
 
-This is a first-person shooter prototype built with React + Three.js (via `@react-three/fiber`) distributed as a web app.
+Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, first and third person) built with React + Three.js (via `@react-three/fiber`). Players spawn with a rifle and sniper and unlimited reserve ammo; there is no inventory, loot, or gamepad support.
 
 ### Screen flow (`src/App.tsx`)
 
-```
-LoadingScreen -> MainMenu -> GameRoot
-```
-
-`App.tsx` manages a `Screen` state (`"loading" | "lobby" | "playing"`) and renders the corresponding component. Navigation is passed via callbacks (`onComplete`, `onStartGame`, `onReturnToLobby`).
+`App.tsx` shows `LoadingScreen` while boot assets load, then mounts `GameRoot`. The lobby/menu is not a separate screen: `GameRoot` drives an `ExperiencePhase` (`bootReveal -> menu -> entering -> playing -> returning`) and renders `ExperienceMenuOverlay` over the live 3D scene during `menu`.
 
 ### Game layer (`src/game/`)
 
-- **`GameRoot.tsx`** — Top-level game component. Owns all React state for settings, HUD overlays, pause menu, and perf metrics. Renders the `<Canvas>` (r3f) containing `<Scene>`, plus all DOM overlays (crosshair, hitmarker, ammo HUD, pause menu tabs via `SettingsPanels`).
-- **`Scene.tsx`** — The r3f scene graph. Owns the Three.js render loop. Composes `PlayerController`, `WeaponSystem`, `Targets`, `AudioManager`, and all geometry (map, building, cover, ocean). Fires callbacks to `GameRoot` for HUD updates.
-- **`PlayerController.ts`** — `usePlayerController` hook. Handles pointer lock, WASD movement, sprinting, jumping, mouse look, ADS, first/third-person toggle, and AABB collision against `CollisionRect[]`. Returns a `PlayerControllerApi` (imperative handle used by `Scene` to apply recoil and read state each frame).
-- **`Weapon.ts`** — `WeaponSystem` r3f component. Manages fire rate, recoil generation, tracer rendering, muzzle flash, weapon switch animation, and sniper rechamber. Emits `WeaponShotEvent` to `Scene` which then raycasts targets.
-- **`Targets.tsx`** — `Targets` r3f component + pure helpers (`createDefaultTargets`, `raycastTargets`, `resetTargets`). Manages 3 shootable targets with HP, hit flash, respawn timer.
-- **`Audio.ts`** — `AudioManager` class (Web Audio API). Manages footstep, gunshot, hit, and ambient audio with voice pooling. Gracefully falls back to synthesized audio if asset files are missing.
-- **`AssetLoader.ts`** — Helpers for loading FBX models and animations (`loadFbxAsset`, `loadFbxAnimation`).
-- **`PerfHUD.tsx`** — Overlay reading `PerfMetrics` from `GameRoot` state.
-- **`SettingsPanels.tsx`** — Pause menu tabs (Practice, Gameplay, Audio, Controls, Graphics, HUD, Updates).
-- **`types.ts`** — Shared TypeScript types and defaults: `GameSettings`, `ControlBindings`, `PlayerSnapshot`, `TargetState`, `CollisionRect`, `WorldBounds`, `PerfMetrics`, etc.
-
-### Screens (`src/screens/`)
-
-- **`LoadingScreen.tsx`** — Fake progress bar, transitions to lobby on complete.
-- **`MainMenu.tsx`** — Lobby/main menu with character preview and play button.
-- **`LobbyCharacter.tsx`** — 3D character viewer used inside `MainMenu`.
+- **`GameRoot.tsx`** — Top-level game component. Owns React state for settings, experience phase, pause/settings modal, HUD overlays (crosshair, hit markers, damage numbers, `TrainerHud`), and perf metrics. Very large; slated to be split.
+- **`scene/SceneCanvas.tsx`** — The r3f `<Canvas>`: lighting, fog, presentation transitions, map environment, targets, and the `GameplayRuntime`.
+- **`scene/GameplayRuntime.tsx`** — Per-frame gameplay orchestration: wires `usePlayerController` and `WeaponSystem`, character animation/locomotion state, first-person masking, weapon meshes, tracers, bullet raycasts, impact marks, jump pads. Very large; slated to be split.
+- **`PlayerController.ts`** — `usePlayerController` hook: pointer lock, WASD, sprint/walk, crouch, slide, jump, lean, mouse look, ADS, first/third-person toggle, and collision. Returns a `PlayerControllerApi` read each frame by `GameplayRuntime`.
+- **`movement.ts`** — Pure movement math (ground/air acceleration, sprint momentum, slide eligibility).
+- **`Weapon.ts`** — `WeaponSystem` class: two slots (rifle/sniper), fire rate, recoil, reload, ADS, switch animation, sniper rechamber.
+- **`Targets.tsx`** — Shootable character targets with HP, hit flash, death/respawn, plus helpers (`createDefaultTargets`, `raycastTargets`).
+- **`Audio.ts`** — `AudioManager` (Web Audio API) with voice pooling; synthesizes fallbacks when files are missing.
+- **`scene/practice-maps.ts`** — Map registry: `range` (procedural target range) and `map1` (Arena: procedural movement arena with jump pads).
+- **`scene/MapEnvironment.tsx`** — Renders the active map environment and sky.
+- **`scene/CharacterModel.ts`**, **`characters.ts`** — Character loading/animation. Only the Trooper placeholder remains until the custom model ships.
+- **`settings/`** — Settings defaults, persistence (`localStorage`), and menu constants. **`SettingsPanels.tsx`** holds shared settings UI components.
+- **`hud/`** — `TrainerHud` (ammo/reload) and `MinimalStatsBar` (FPS/CPU/GPU).
+- **`types.ts`** — Shared types and defaults (`GameSettings`, `ControlBindings`, `PlayerSnapshot`, `TargetState`, `WorldBounds`, ...).
 
 ### Key patterns
 
-- All game state that drives the DOM HUD lives in `GameRoot` as React state; the r3f scene communicates upward via callbacks.
-- `PlayerController` and `Weapon` use the r3f `useFrame` loop — avoid heavy allocations inside `useFrame`.
-- Collision is custom AABB/circle — no physics engine. `CollisionRect[]` is built in `Scene` and passed to `PlayerController`.
-- Assets live in `public/assets/` (models as `.glb`/`.fbx`, audio as files). The audio system synthesizes fallbacks if files are absent.
-- Vite dev server runs on port `1420`. Keep the web build; desktop packaging and updater code were retired on 2026-09-27.
+- State that drives the DOM HUD lives in `GameRoot`; the r3f scene reports upward via callbacks.
+- `PlayerController`, `GameplayRuntime`, and `Weapon` run in the r3f `useFrame` loop — avoid allocations inside `useFrame`.
+- Collision is custom (AABB, walkable surfaces, blocking volumes) — no physics engine.
+- Assets live in `public/assets/`. Record any third-party asset's source and license in `public/assets/ATTRIBUTION.md`; do not add assets without a known license.
+- Do not copy other games' maps, characters, weapon models, sounds, or HUDs. Sensitivity conversion values from other games are fine.
+- Vite dev server runs on port `1420`. Web build only; desktop packaging was retired on 2026-09-27.

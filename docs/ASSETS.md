@@ -2,11 +2,9 @@
 
 ## Current State
 
-- **Character model**: Stylish Man FBX (`public/assets/models/character/Stylish Man/undercover cop.fbx`) with manual texture loading from `.fbm` folder
+- **Character model**: Trooper FBX placeholder (`public/assets/models/character/Trooper/tactical guy.fbx`) for the player and targets, pending a custom model. Other character models were removed on 2026-12-09 because their licenses were unrecorded.
 - **Animations**: Mixamo FBX files grouped by movement mode and rifle stance
-- **Practice maps**: selectable procedural `Range` plus a code-built `School` blockout
-- **School gameplay**: traversal-only blockout for now, with no targets, no loot spawns, and authored floor/blocker data for multi-level movement
-- Placeholder geometry still used for weapon pickups and target dummies
+- **Practice maps**: procedural `Range` and procedural `Arena` (movement arena with jump pads)
 - Audio uses WebAudio synth fallback unless files are added
 
 ## Asset Locations
@@ -30,15 +28,13 @@
 ### Practice Maps
 
 - `Range` remains procedural and keeps the existing stress-box test path
-- `School` is authored directly in `src/game/scene/practice-maps.ts` and rendered procedurally in `src/game/scene/MapEnvironment.tsx`
-- `School` uses authored walkable surfaces, ramps, and blocking volumes instead of imported GLB mesh probing
-- Export an editable GLB for Blender with `pnpm export:school-map` (default output: `build/school-blockout/school-blockout-v1.glb`)
+- `Arena` is authored in `src/game/scene/practice-maps.ts` (walkable surfaces, blocking volumes, jump pads) and rendered procedurally in `src/game/scene/MapEnvironment.tsx`
 - Imported `.glb` practice maps are still pipeline-ready, but the current runtime does not depend on them
 - Stress mode stays range-only for now, because one performance fire at a time is enough
 
 ### Character Model (FBX)
 
-- Model: `undercover cop.fbx` loaded via `loadFbxAsset()` with `SkeletonUtils.clone()`
+- Model: `tactical guy.fbx` (Trooper) loaded via `loadFbxAsset()` with `SkeletonUtils.clone()`
 - Textures: mixed baseColor materials with selective normal maps, manually applied from the model's `.fbm` directory
 - FBXLoader can't auto-apply textures (unsupported map channel type) — `applyCharacterTextures()` manually loads them via `TextureLoader` with `encodeURI()` for space-safe URLs
 - Texture map fallback is defined in `src/game/scene/scene-constants.ts`

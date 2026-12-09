@@ -225,3 +225,23 @@ Browser smoke check reached the lobby, opened settings/audio, entered TDM practi
 and returned through the pause menu. Pointer capture did not complete in the embedded
 browser (Chromium UnknownError), so mouse aiming, firing, audible playback, and fullscreen
 still need a normal-browser manual pass. No deployment or release changes were published.
+
+
+## 2026-12-09 - Pivot to an aim and movement trainer; cut off-plan systems
+
+Greytrace becomes an aim and movement trainer for players of tactical, battle royale and
+arena shooters (mouse and keyboard, first and third person). Planned phases: cut, custom
+assets (player model, sounds), aim feel (sensitivity/FOV import), aim drills, movement drills.
+
+Removed: inventory and weapon pickups (players spawn with rifle + sniper and unlimited reserve
+ammo), PUBG-style HUD (replaced by a minimal ammo readout), gamepad support, unused MainMenu and
+lobby character screens, School map code, lobby music, unreferenced assets, and six character
+models without recorded licenses. Trooper remains as the placeholder character.
+
+Constraint: do not copy other games' maps, characters, weapon models, sounds or HUDs.
+Movement presets are original and tunable. Converting sensitivity values from other games is fine.
+
+Validation: typecheck and production build pass; lint reports zero errors and the same 12
+warnings. Embedded-browser smoke check reached the lobby, entered Range and Arena with both
+weapons equipped, and opened settings. Pointer lock is unavailable in the embedded browser, so
+aiming, firing and the in-game ammo HUD need a normal-browser pass.
