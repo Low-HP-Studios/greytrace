@@ -55,20 +55,7 @@ export type WeaponFireState = {
   reason: WeaponFireBlockReason;
 };
 
-export type WeaponPickupState = {
-  canPickup: boolean;
-  weaponKind: WeaponKind | null;
-};
-
 export type WeaponWorldState = {
-  rifle: {
-    isPresentOnGround: boolean;
-    droppedPosition: [number, number, number] | null;
-  };
-  sniper: {
-    isPresentOnGround: boolean;
-    droppedPosition: [number, number, number] | null;
-  };
   activeSlot: WeaponSlotId;
   loadout: WeaponLoadoutState;
   reload: WeaponReloadState;
@@ -165,21 +152,6 @@ export type WeaponSwitchState = {
   toHolstered: boolean;
   remainingMs: number;
 };
-
-export type WeaponAttachmentRuntimeModifiers = {
-  rifleMagBonus: number;
-  sniperMagBonus: number;
-  rifleRecoilScale: number;
-  sniperRecoilScale: number;
-};
-
-const PICKUP_RANGE = 2.5;
-const DROP_FORWARD_DISTANCE = 1.8;
-const DROP_HEIGHT = 0.05;
-const DEFAULT_DROPPED_POSITION = {
-  rifle: new THREE.Vector3(1.4, DROP_HEIGHT, 3.5),
-  sniper: new THREE.Vector3(1.9, DROP_HEIGHT, 3.5),
-};
 const WEAPON_DRAW_DURATION_MS = 260;
 const WEAPON_HOLSTER_DURATION_MS = 260;
 const WEAPON_SWAP_DURATION_MS =
@@ -206,11 +178,6 @@ function resolveDefaultSlot(weaponKind: WeaponKind): WeaponSlotState {
 const DEFAULT_SLOT_A = resolveDefaultSlot('rifle');
 const DEFAULT_SLOT_B = resolveDefaultSlot('sniper');
 
-type WeaponDropState = {
-  isPresentOnGround: boolean;
-  position: THREE.Vector3;
-};
-
 function clampProfileValue(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
@@ -220,14 +187,6 @@ export class WeaponSystem {
   private slotB: WeaponSlotState = { ...DEFAULT_SLOT_B };
   private activeSlot: WeaponSlotId = 'slotA';
   private raisedSlot: WeaponSlotId | null = null;
-  private droppedRifle: WeaponDropState = {
-    isPresentOnGround: false,
-    position: DEFAULT_DROPPED_POSITION.rifle.clone(),
-  };
-  private droppedSniper: WeaponDropState = {
-    isPresentOnGround: false,
-    position: DEFAULT_DROPPED_POSITION.sniper.clone(),
-  };
 
   private triggerHeld = false;
   private nextShotInMs = 0;
@@ -256,10 +215,6 @@ export class WeaponSystem {
   private moving = false;
   private sprinting = false;
   private crouched = false;
-  private rifleMagBonus = 0;
-  private sniperMagBonus = 0;
-  private rifleRecoilScale = 1;
-  private sniperRecoilScale = 1;
   private recoilProfiles: WeaponRecoilProfiles = {
     rifle: { ...WEAPON_RECOIL_PROFILE.rifle },
     sniper: { ...WEAPON_RECOIL_PROFILE.sniper },
@@ -309,23 +264,6 @@ export class WeaponSystem {
         moveSpreadSprint: clampProfileValue(next.sniper.moveSpreadSprint, 0, 1),
       },
     };
-  }
-
-  setAttachmentRuntimeModifiers(next: WeaponAttachmentRuntimeModifiers) {
-    this.rifleMagBonus = Math.round(
-      clampProfileValue(next.rifleMagBonus, 0, 30),
-    );
-    this.sniperMagBonus = Math.round(
-      clampProfileValue(next.sniperMagBonus, 0, 30),
-    );
-    this.rifleRecoilScale = clampProfileValue(next.rifleRecoilScale, 0.45, 1.25);
-    this.sniperRecoilScale = clampProfileValue(
-      next.sniperRecoilScale,
-      0.45,
-      1.25,
-    );
-    this.refreshSlotMagCapacity('slotA');
-    this.refreshSlotMagCapacity('slotB');
   }
 
   getActiveSlotId(): WeaponSlotId {
@@ -414,10 +352,6 @@ export class WeaponSystem {
     return slotId === 'slotA' ? 'slotB' : 'slotA';
   }
 
-  private getDropState(kind: WeaponKind): WeaponDropState {
-    return kind === 'rifle' ? this.droppedRifle : this.droppedSniper;
-  }
-
   private hasAnyWeapon() {
     return this.slotA.hasWeapon || this.slotB.hasWeapon;
   }
@@ -459,57 +393,13 @@ export class WeaponSystem {
     this.sniperRechamberUntilMs = nowMs + rechamberMs;
   }
 
-  private getMagBonus(kind: WeaponKind) {
-    return kind === 'rifle' ? this.rifleMagBonus : this.sniperMagBonus;
-  }
-
-  private getRecoilScale(kind: WeaponKind) {
-    const attachmentScale = kind === 'rifle'
-      ? this.rifleRecoilScale
-      : this.sniperRecoilScale;
+  private getRecoilScale() {
     const stanceScale = this.crouched ? CROUCH_RECOIL_REDUCTION_SCALE : 1;
-    return attachmentScale * GLOBAL_RECOIL_REDUCTION_SCALE * stanceScale;
+    return GLOBAL_RECOIL_REDUCTION_SCALE * stanceScale;
   }
 
   private resolveMaxMagAmmo(kind: WeaponKind) {
-    return Math.max(1, WEAPON_CONFIG[kind].baseMagAmmo + this.getMagBonus(kind));
-  }
-
-  private refreshSlotMagCapacity(slotId: WeaponSlotId) {
-    const slot = this.getSlotById(slotId);
-    if (!slot.hasWeapon || !slot.weaponKind) {
-      return;
-    }
-    slot.maxMagAmmo = this.resolveMaxMagAmmo(slot.weaponKind);
-    slot.magAmmo = Math.min(slot.magAmmo, slot.maxMagAmmo);
-    this.setSlotById(slotId, slot);
-  }
-
-  private nearestDrop(playerPosition: THREE.Vector3): WeaponKind | null {
-    const rifle = this.droppedRifle;
-    const sniper = this.droppedSniper;
-    const limitSq = PICKUP_RANGE * PICKUP_RANGE;
-
-    const rifleDx = playerPosition.x - rifle.position.x;
-    const rifleDz = playerPosition.z - rifle.position.z;
-    const rifleDistSq = rifleDx * rifleDx + rifleDz * rifleDz;
-    const sniperDx = playerPosition.x - sniper.position.x;
-    const sniperDz = playerPosition.z - sniper.position.z;
-    const sniperDistSq = sniperDx * sniperDx + sniperDz * sniperDz;
-
-    const canRifle = rifle.isPresentOnGround && rifleDistSq <= limitSq;
-    const canSniper = sniper.isPresentOnGround && sniperDistSq <= limitSq;
-
-    if (canRifle && canSniper) {
-      return rifleDistSq <= sniperDistSq ? 'rifle' : 'sniper';
-    }
-    if (canRifle) {
-      return 'rifle';
-    }
-    if (canSniper) {
-      return 'sniper';
-    }
-    return null;
+    return Math.max(1, WEAPON_CONFIG[kind].baseMagAmmo);
   }
 
   private applySlotDefaultsForWeapon(slot: WeaponSlotState, kind: WeaponKind) {
@@ -519,16 +409,6 @@ export class WeaponSystem {
     slot.maxReserveAmmo = config.ammoPerPack * config.maxPacks;
     slot.maxPacks = config.maxPacks;
     slot.packAmmo = config.ammoPerPack;
-  }
-
-  private equipToSlot(slotId: WeaponSlotId, kind: WeaponKind) {
-    const slot = this.getSlotById(slotId);
-    this.applySlotDefaultsForWeapon(slot, kind);
-    slot.hasWeapon = true;
-    slot.magAmmo = 0;
-    slot.reserveAmmo = 0;
-    slot.infiniteReserveAmmo = false;
-    this.setSlotById(slotId, slot);
   }
 
   private clearSlot(slotId: WeaponSlotId) {
@@ -726,7 +606,7 @@ export class WeaponSystem {
 
     const config = WEAPON_CONFIG[activeKind];
     const recoilProfile = this.recoilProfiles[activeKind];
-    const recoilScale = this.getRecoilScale(activeKind);
+    const recoilScale = this.getRecoilScale();
 
     if (this.sniperRechamberUntilMs > nowMs) {
       this.nextShotInMs = Math.max(
@@ -856,66 +736,12 @@ export class WeaponSystem {
     };
   }
 
-  getPickupState(playerPosition: THREE.Vector3): WeaponPickupState {
-    const nearest = this.nearestDrop(playerPosition);
-    return {
-      canPickup: nearest !== null,
-      weaponKind: nearest,
-    };
-  }
-
   getWorldState(): WeaponWorldState {
     return {
-      rifle: {
-        isPresentOnGround: this.droppedRifle.isPresentOnGround,
-        droppedPosition: this.droppedRifle.isPresentOnGround
-          ? [
-              this.droppedRifle.position.x,
-              this.droppedRifle.position.y,
-              this.droppedRifle.position.z,
-            ]
-          : null,
-      },
-      sniper: {
-        isPresentOnGround: this.droppedSniper.isPresentOnGround,
-        droppedPosition: this.droppedSniper.isPresentOnGround
-          ? [
-              this.droppedSniper.position.x,
-              this.droppedSniper.position.y,
-              this.droppedSniper.position.z,
-            ]
-          : null,
-      },
       activeSlot: this.activeSlot,
       loadout: this.getLoadoutState(),
       reload: this.getReloadState(performance.now()),
     };
-  }
-
-  canPickup(playerPosition: THREE.Vector3) {
-    return this.getPickupState(playerPosition).canPickup;
-  }
-
-  pickSlotNearest(_playerPosition: THREE.Vector3): boolean {
-    const nearest = this.nearestDrop(_playerPosition);
-    if (!nearest) {
-      return false;
-    }
-
-    const targetSlotId = this.getSlotIdForKind(nearest);
-    const targetSlot = this.getSlotById(targetSlotId);
-    if (targetSlot.hasWeapon) {
-      return false;
-    }
-
-    this.equipToSlot(targetSlotId, nearest);
-    this.getDropState(nearest).isPresentOnGround = false;
-    if (!this.resolveRaisedSlotState()) {
-      this.activeSlot = targetSlotId;
-      this.raisedSlot = targetSlotId;
-    }
-    this.activeWeaponChanged();
-    return true;
   }
 
   private activeWeaponChanged() {
@@ -956,36 +782,6 @@ export class WeaponSystem {
 
   unarm(nowMs: number): boolean {
     return this.beginSwitchToSlot(null, nowMs);
-  }
-
-  drop(playerPosition: THREE.Vector3, cameraForward: THREE.Vector3): boolean {
-    const slotId = this.raisedSlot ?? this.activeSlot;
-    const slot = this.getSlotById(slotId);
-    if (!slot.hasWeapon || !slot.weaponKind) {
-      return false;
-    }
-
-    const kind = slot.weaponKind;
-    const drop = this.getDropState(kind);
-    drop.isPresentOnGround = true;
-    drop.position.set(
-      playerPosition.x + cameraForward.x * DROP_FORWARD_DISTANCE,
-      DROP_HEIGHT,
-      playerPosition.z + cameraForward.z * DROP_FORWARD_DISTANCE,
-    );
-
-    this.clearSlot(slotId);
-
-    const otherSlotId = this.getOtherSlotId(slotId);
-    if (this.getSlotById(otherSlotId).hasWeapon) {
-      this.activeSlot = otherSlotId;
-      this.raisedSlot = otherSlotId;
-    } else {
-      this.raisedSlot = null;
-    }
-
-    this.activeWeaponChanged();
-    return true;
   }
 
   setReserveAmmoForKind(kind: WeaponKind, reserveAmmo: number) {
@@ -1204,31 +1000,12 @@ export class WeaponSystem {
     return !this.switchActive && this.resolveRaisedSlotState() !== null;
   }
 
-  getDropPosition(kind: WeaponKind): THREE.Vector3 | null {
-    const drop = this.getDropState(kind);
-    return drop.isPresentOnGround ? drop.position : null;
-  }
-
-  getSlotFromKey(code: string): WeaponSlotId | null {
-    if (code === 'slotA') {
-      return 'slotA';
-    }
-    if (code === 'slotB') {
-      return 'slotB';
-    }
-    return null;
-  }
-
   reset() {
     this.slotA = { ...DEFAULT_SLOT_A };
     this.slotB = { ...DEFAULT_SLOT_B };
     this.activeSlot = 'slotA';
     this.raisedSlot = null;
 
-    this.droppedRifle.isPresentOnGround = false;
-    this.droppedRifle.position.copy(DEFAULT_DROPPED_POSITION.rifle);
-    this.droppedSniper.isPresentOnGround = false;
-    this.droppedSniper.position.copy(DEFAULT_DROPPED_POSITION.sniper);
 
     this.triggerHeld = false;
     this.nextShotInMs = 0;
@@ -1245,36 +1022,8 @@ export class WeaponSystem {
     this.reloadUntilMs = 0;
     this.reloadAmmoToLoad = 0;
 
-    this.rifleMagBonus = 0;
-    this.sniperMagBonus = 0;
-    this.rifleRecoilScale = 1;
-    this.sniperRecoilScale = 1;
     this.moving = false;
     this.sprinting = false;
     this.clearTracer();
   }
 }
-
-export const DEFAULT_WEAPON_WORLD_STATE: WeaponWorldState = {
-  rifle: {
-    isPresentOnGround: false,
-    droppedPosition: null,
-  },
-  sniper: {
-    isPresentOnGround: false,
-    droppedPosition: null,
-  },
-  activeSlot: 'slotA',
-  loadout: {
-    activeSlot: 'slotA',
-    weaponRaised: false,
-    slotA: resolveDefaultSlot('rifle'),
-    slotB: resolveDefaultSlot('sniper'),
-  },
-  reload: {
-    active: false,
-    weaponKind: null,
-    progress: 1,
-    remainingMs: 0,
-  },
-};
