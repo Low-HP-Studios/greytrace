@@ -424,7 +424,9 @@ class Gun:
         self.pivots = {}
         self.lens = None          # red dot: (outline, u, axis height)
         self.lenses = []          # scopes: [(radius, u, axis height)]
+        self.lens_polys = []      # flat windows: [(outline in (x, v), u)]
         self.reticle = None       # scopes: ([outlines in (x, v)], u)
+        self.reticle_rgb = None   # None = black; otherwise an emissive colour
         self.fp_eye = None        # authoring (x, u, v) of the first-person still's camera
 
     def add(self, part, *solids):
@@ -1632,6 +1634,564 @@ BUILDERS.update({"hornet": build_hornet, "lancer": build_lancer, "hush": build_h
 ROUND3 = ["hornet", "lancer", "hush", "breach"]
 
 
+# ---------------------------------------------------------------- round 4
+
+VARIANTS.update({
+    "arc": [
+        ("v1", "Wedge", "One-piece sand shell with a graphite nose and a low rail riser; short braked barrel."),
+        ("v2", "Split", "Graphite tube receiver over two separate sand pods with an open gap between; long slim barrel, pronged hider."),
+        ("v3", "Bridge", "Blocky graphite body with a raised sight bridge and a full hand loop; heavy barrel, box brake."),
+    ],
+    "tally": [
+        ("v1", "Chassis", "Slotted free-float handguard with a full top rail, skeleton stock with a raised cheek rest on posts."),
+        ("v2", "Sporter", "One-piece sand stock from butt to fore-end with the action bedded on top; bare tapered barrel."),
+        ("v3", "Tube", "Drilled round handguard, inline tube stock with a cheek saddle, heavy barrel with a long brake."),
+    ],
+    "pike": [
+        ("v1", "Thumbhole", "Slim sand thumbhole stock with a long fore-end, thin barrel, small brake."),
+        ("v2", "Chassis", "Minimal graphite chassis with a slotted fore-end bar, rod stock and sand grip."),
+        ("v3", "Scout", "Compact sand stock with a high straight comb and short fore-end, shorter heavy barrel, radial brake."),
+    ],
+    "grinder": [
+        ("v1", "Carry handle", "Exposed heavy barrel with carry handle and gas tube, sand fore-end, skeleton stock, belt box."),
+        ("v2", "Shroud", "Long slotted barrel shroud, bipod down, solid stock, belt drum."),
+        ("v3", "Para", "Shorter finned barrel, fore-end with a vertical grip, twin-rod stock, soft belt pouch."),
+    ],
+    "holo": [
+        ("v1", "Hood", "Boxy open hood with side cut-outs around a wide window; ring-and-dot reticle."),
+        ("v2", "Frame", "Thin arched frame on a long low deck; ring-and-dot reticle."),
+    ],
+    "4x": [
+        ("v1", "Bell", "Mid-size tube scope with a small objective bell on two slim rings; crosshair with centre dot."),
+        ("v2", "Prism", "Compact boxy prism scope on its own base; chevron with side bars."),
+    ],
+})
+
+
+def octagon(r, cv):
+    return [(r * math.cos(math.pi * (k + 0.5) / 4), cv + r * math.sin(math.pi * (k + 0.5) / 4)) for k in range(8)]
+
+
+def ret_disc(cv, r, n=12):
+    return [(r * math.cos(2 * math.pi * k / n), cv + r * math.sin(2 * math.pi * k / n)) for k in range(n)]
+
+
+def ret_ring(cv, r0, r1, n=24):
+    out = []
+    for k in range(n):
+        a, b = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
+        out.append([(r0 * math.cos(a), cv + r0 * math.sin(a)), (r1 * math.cos(a), cv + r1 * math.sin(a)),
+                    (r1 * math.cos(b), cv + r1 * math.sin(b)), (r0 * math.cos(b), cv + r0 * math.sin(b))])
+    return out
+
+
+def ret_bar(cv, a, b, w, d):
+    """Bar from radius a to b in direction d = (dx, dv), width w."""
+    dx, dv = d
+    if dx:
+        return [(dx * a, cv - w / 2), (dx * b, cv - w / 2), (dx * b, cv + w / 2), (dx * a, cv + w / 2)]
+    return [(-w / 2, cv + dv * a), (w / 2, cv + dv * a), (w / 2, cv + dv * b), (-w / 2, cv + dv * b)]
+
+
+def brake_ports(u0, n, cv, half, pitch=10.0, width=6.0):
+    return [prism(rect(u0 + k * pitch, u0 + k * pitch + width, cv - half, cv + half, c=1), -30, 30, "cavity") for k in range(n)]
+
+
+def build_arc(o):
+    var = o.get("variant", "v1")
+    BL = {"v1": 400, "v2": 412, "v3": 396}[var]
+    tv = -44 if var == "v2" else -22
+    g = Gun("gt_wpn_arc", "rifle", (28, -86))
+    g.fp_eye = (100, -350, 120)
+    B, M, PB = "body", "part_mag", "part_bolt"
+
+    # Shared: magazine behind the grip, bolt at the rear port, trigger.
+    g.add(M, prism([(-190, -24), (-134, -24), (-130, -90), (-120, -150), (-172, -160), (-184, -92)], -9.5, 9.5, "mag", c=1.2))
+    g.add(M, both(prism(strip([(-160, -70), (-157, -92), (-147, -146)], 22), 9.2, 10.6, "mag", c0=0, c1=0.8)))
+    g.add(M, prism([(-117, -148.5), (-175, -159.6), (-176.5, -167), (-118.5, -156)], -11.5, 11.5, "mag_base", c=2, rnd=True))
+    g.pivot(M, 0, -162, -56)
+    g.add(PB, lathe("u", 0, 2, [(-182, 9.5), (-118, 9.5)], 14, "steel"))
+    g.pivot(PB, 0, -182, 2)
+    g.add("part_trigger", prism(strip([(84, tv), (80.5, tv - 12), (81, tv - 20), (85, tv - 26)], 4.8), -3.4, 3.4, "trigger", c=1.1))
+    g.pivot("part_trigger", 0, 84, tv + 2)
+    port = prism(rect(-182, -118, -6, 12, c=2), -30, -8, "cavity")
+    well = prism(rect(-194, -130, -92, -16), -10, 10, "cavity")
+    knob = [(15, 3), (20, 3), (20.5, 5), (30, 5), (31.5, 3.8), (31.5, 0)]
+    grip = [(8, -20), (57, -20), (54, -62), (42, -120), (39, -125), (4, -125), (1, -119), (13, -58)]
+
+    if var == "v1":
+        shell = prism([(-330, -74), (-330, 22), (-322, 30), (150, 30), (150, -28), (118, -28), (112, -22), (-60, -22), (-118, -40),
+                       (-124, -56), (-200, -56), (-210, -74)], -19, 19, "stock", c=4, rnd=True)
+        pk = prism(rect(-110, -10, -8, 18, c=4), 18.2, 26, "stock")
+        g.add(B, boolean(shell, [port, well, prism(rect(40, 140, 6, 12, c=2), 17, 26, "cavity"), pk, pk.mirror_x()]))
+        g.add(B, prism([(148, 30), (196, 12), (196, -18), (186, -28), (148, -28)], -19, 19, "upper", c=3))
+        g.add(B, prism(rect(-212, 152, 28, 36, c=2), -9, 9, "upper", c=1.5))
+        g.add(B, rail(-206, 146, 36, "rail"))
+        slim_sights(g, -60, 132, 36)
+        g.add(PB, lathe("x", 132, 9, knob, 12, "knob"))
+        g.add(B, prism(grip, -13.5, 13.5, "grip", c=4, rnd=True))
+        g.add(B, prism(strip([(111, -24), (108, -44), (100, -50), (68, -50), (58, -44), (53, -42)], 4.6), -6, 6, "stock", c=1.5, rnd=True))
+        g.add(B, prism([(-330, 24), (-339, 22), (-342, 16), (-342, -70), (-339, -76), (-330, -76)], -16, 16, "butt", c=4, rnd=True))
+        prof = [(190, 9), (BL - 46, 9), (BL - 44, 12), (BL - 2, 12), (BL, 10.5), (BL, 5), (BL - 24, 5), (BL - 24, 0)]
+        mz = lathe("u", 0, 0, prof, 20, "muzzle", mats=["barrel", "muzzle", "muzzle", "muzzle", "cavity", "cavity", "cavity"])
+        g.add(B, boolean(mz, brake_ports(BL - 36, 3, 0, 3)))
+        g.add(B, both(prism(rect(124, 146, -24, -6, c=3), 18.4, 19.8, "grip_tex", c0=0, c1=0.6)))
+        opt_v, hand = 41.9, (150, -30)
+    elif var == "v2":
+        sec = [(9, 30), (19, 20), (19, -14), (12, -22), (-12, -22), (-19, -14), (-19, 20), (-9, 30)]
+        up = loft_c(sec, -322, 214, 2, "upper")
+        cuts = [port, prism(rect(60, 160, 6, 12, c=2), 17, 26, "cavity"), lathe("u", 0, 0, [(150, 13), (220, 13)], 16, "cavity")]
+        for uc in (134, 172):
+            s = prism(stadium(uc, -8, 28, 8), 10, 30, "upper")
+            cuts += [s, s.mirror_x()]
+        g.add(B, boolean(up, cuts))
+        g.add(B, rail(-206, 206, 30, "rail"))
+        slim_sights(g, -60, 190, 30)
+        g.add(PB, lathe("x", 152, 9, knob, 12, "knob"))
+        g.add(B, prism([(-4, -18), (124, -18), (120, -40), (112, -46), (62, -46), (57, -50), (54, -62), (42, -120), (39, -125), (4, -125),
+                        (1, -119), (13, -58), (2, -40)], -14.5, 14.5, "stock", c=4, rnd=True))
+        g.add(B, prism(strip([(111, -46), (108, -64), (100, -70), (68, -70), (58, -64), (53, -62)], 4.6), -6, 6, "stock", c=1.5, rnd=True))
+        rear = prism([(-326, -18), (-326, -84), (-318, -90), (-236, -90), (-204, -60), (-122, -60), (-116, -18)], -15, 15, "stock", c=4, rnd=True)
+        g.add(B, boolean(rear, [well]))
+        g.add(B, both(prism(rect(-300, -124, -6, 18, c=4), 18.4, 20.6, "cheek", c0=0, c1=1.5)))
+        g.add(B, prism([(-322, 28), (-333, 26), (-336, 20), (-336, -84), (-333, -90), (-322, -90)], -15, 15, "butt", c=4, rnd=True))
+        g.add(B, lathe("u", 0, 0, [(212, 8), (BL - 40, 8)], 16, "barrel"))
+        g.add(B, prism(rect(250, 268, -5, 16, c=2), -7, 7, "small", c=2))
+        fh = lathe("u", 0, 0, [(BL - 44, 8), (BL - 42, 10.5), (BL, 10.5), (BL, 5.5), (BL - 30, 5.5), (BL - 30, 0)], 18, "muzzle",
+                   mats=["muzzle", "muzzle", "cavity", "cavity", "cavity"])
+        g.add(B, boolean(fh, [prism(rect(BL - 26, BL + 4, -2.2, 2.2), -20, 20, "cavity").rot_u(a, 0) for a in (0, 60, 120)]))
+        opt_v, hand = 35.9, (170, -22)
+    else:
+        body = prism([(-330, -80), (-330, 14), (-322, 22), (200, 22), (230, 8), (230, -20), (222, -28), (118, -28), (112, -22), (-60, -22),
+                      (-80, -60), (-204, -60), (-230, -80)], -18, 18, "upper", c=3)
+        g.add(B, boolean(body, [port, well, prism(rect(130, 215, -2, 4, c=2), 16, 26, "cavity")]))
+        g.add(PB, lathe("x", 205, 1, knob, 12, "knob"))
+        g.add(B, prism(rect(-86, -66, 20, 46, c=2), -7, 7, "upper", c=1.5), prism(rect(106, 126, 20, 46, c=2), -7, 7, "upper", c=1.5))
+        g.add(B, prism(rect(-90, 130, 43, 50, c=2), -9, 9, "upper", c=1.5))
+        g.add(B, rail(-86, 126, 50, "rail"))
+        slim_sights(g, -74, 114, 50)
+        g.add(B, prism(grip, -13.5, 13.5, "grip", c=4, rnd=True))
+        g.add(B, prism(strip([(42, -119), (96, -112), (114, -92), (117, -30)], 6), -6, 6, "small", c=1.5, rnd=True))
+        g.add(B, both(prism(rect(-300, -110, -14, 14, c=5), 17.4, 19.6, "cheek", c0=0, c1=1.5)))
+        g.add(B, both(prism(rect(130, 214, -24, -4, c=3), 17.4, 19.2, "grip_tex", c0=0, c1=0.8)))
+        g.add(B, prism([(-330, 24), (-339, 22), (-342, 16), (-342, -76), (-339, -82), (-330, -82)], -15.5, 15.5, "butt", c=4, rnd=True))
+        g.add(B, lathe("u", 0, 0, [(228, 11), (BL - 50, 11)], 18, "barrel"))
+        sec = [(13, 8), (13, -8), (8, -12.5), (-8, -12.5), (-13, -8), (-13, 8), (-8, 12.5), (8, 12.5)]
+        bk = loft_c(sec, BL - 52, BL, 1.5, "muzzle")
+        g.add(B, boolean(bk, [lathe("u", 0, 0, [(BL - 36, 5.2), (BL + 4, 5.2)], 14, "cavity")] + brake_ports(BL - 40, 2, 0, 6, pitch=15, width=9)))
+        opt_v, hand = 55.9, (170, -30)
+    gx = 13.6 if var == "v2" else 12.7
+    g.add(B, both(prism([(47, -66), (38, -114), (8, -114), (17, -66)], gx, gx + 1.9, "grip_tex", c0=0, c1=1)))
+    g.add(B, lathe("x", 40, -30 if var == "v2" else -8, [(13.5, 4.6), (20.4, 4.6), (21, 4), (21, 0)], 12, "small"))
+    g.add(B, prism(rect(-126, -118, -76, -60, c=1.5), -5, 5, "small", c=1))
+
+    g.socket("socket_optic", 0, 20, opt_v)
+    g.socket("socket_muzzle", 0, BL, 0)
+    g.socket("socket_mag", 0, -162, -56)
+    g.socket("socket_hand_l", 0, hand[0], hand[1])
+    g.socket("socket_eject", -19, -150, 4)
+    return g
+
+
+def build_tally(o):
+    var = o.get("variant", "v1")
+    BL = {"v1": 690, "v2": 700, "v3": 670}[var]
+    g = Gun("gt_wpn_tally", "rifle", (34, -90))
+    g.fp_eye = (95, -270, 96)
+    B, M, PB = "body", "part_mag", "part_bolt"
+    cv = 6
+
+    usec = [(8, 27), (16, 19), (16, -8), (11, -14), (-11, -14), (-16, -8), (-16, 19), (-8, 27)]
+    up = loft_c(usec, -6, 212, 2, "upper")
+    g.add(B, boolean(up, [prism(rect(112, 172, 0, 15, c=2.5), -30, -6, "cavity"), prism(rect(100, 190, 9, 14, c=2), 14, 26, "cavity")]))
+    g.add(B, rail(0, 208, 27, "rail"))
+    g.add(PB, lathe("u", 0, cv, [(108, 9.4), (176, 9.4)], 14, "steel"))
+    g.add(PB, lathe("x", 182, 11.5, [(13, 3), (17, 3), (17.5, 5), (27, 5), (28.5, 3.8), (28.5, 0)], 12, "knob"))
+    g.pivot(PB, 0, 108, cv)
+    well = prism(rect(134, 190, -84, -6), -10.2, 10.2, "cavity")
+    guard = strip([(125, -50), (121, -64), (112, -70), (74, -70), (64, -64), (57, -60)], 4.6)
+    g.add("part_trigger", prism(strip([(96, -42), (93, -52), (93.5, -58), (97, -63.5)], 4.6), -3.4, 3.4, "trigger", c=1.1))
+    g.pivot("part_trigger", 0, 96, -40)
+    g.add(M, prism([(136, -20), (188, -20), (191, -112), (141, -118)], -9.6, 9.6, "mag", c=1.5))
+    g.add(M, both(prism(strip([(158, -66), (160, -108)], 26), 9.3, 10.6, "mag", c0=0, c1=0.8)))
+    g.add(M, prism([(138.5, -115.5), (193, -109.5), (194, -117), (140, -123.5)], -11.5, 11.5, "mag_base", c=2, rnd=True))
+    g.pivot(M, 0, 162, -60)
+
+    if var != "v2":
+        low = prism([(0, -10), (206, -10), (206, -40), (196, -58), (128, -58), (124, -44), (20, -44), (0, -30)], -13, 13, "lower", c=2.5)
+        g.add(B, boolean(low, [well]))
+        g.add(B, prism([(22, -42), (60, -42), (60, -52), (55, -64), (47, -130), (43, -136), (8, -136), (4, -130), (14, -80), (18, -56)],
+                       -13, 13, "grip", c=5, rnd=True))
+        g.add(B, both(prism([(48, -68), (41, -124), (12, -124), (20, -68)], 12.4, 14.1, "grip_tex", c0=0, c1=0.9)))
+        g.add(B, prism(guard, -6.5, 6.5, "lower", c=1.5, rnd=True))
+        g.add(B, pin(40, -22, 13.7, 3.0), pin(200, -24, 13.7, 3.0))
+        g.add(B, prism([(30, -30), (52, -29), (53.5, -27), (52, -25), (30, -24)], 12.6, 15.4, "small", c0=0, c1=0.9))
+        g.add(B, prism(rect(56, 58.6, -28.2, -25.8), 12.6, 13.5, "accent"))
+
+    if var == "v1":
+        hsec = [(8, 27), (16, 19), (16, -10), (9, -18), (-9, -18), (-16, -10), (-16, 19), (-8, 27)]
+        hg = loft_c(hsec, 214, 520, 2, "handguard")
+        cuts = [loft([(208, inset(hsec, 3)), (526, inset(hsec, 3))], "cavity")]
+        for uc in range(246, 500, 42):
+            s = prism(stadium(uc, 5, 30, 7), 10, 30, "handguard")
+            d = prism(stadium(uc + 21, -14, 24, 5), 4, 30, "handguard")
+            cuts += [s, s.mirror_x(), d, d.mirror_x()]
+        g.add(B, boolean(hg, cuts))
+        g.add(B, rail(216, 516, 27, "rail_hg"))
+        slim_sights(g, 16, 500, 27)
+        g.add(B, lathe("u", 0, cv, [(212, 12), (240, 12), (246, 10), (BL - 56, 9)], 18, "barrel"))
+        bk = lathe("u", 0, cv, [(BL - 58, 9), (BL - 56, 12.5), (BL - 2, 12.5), (BL, 11), (BL, 5), (BL - 34, 5), (BL - 34, 0)], 18, "muzzle",
+                   mats=["muzzle"] * 4 + ["cavity"] * 2)
+        g.add(B, boolean(bk, brake_ports(BL - 46, 3, cv, 4, pitch=13, width=8)))
+        g.add(B, prism(rect(-22, -6, -30, 22, c=3), -13, 13, "small", c=2))
+        g.add(B, loft_c([(6, 20), (10, 16), (10, 4), (6, 0), (-6, 0), (-10, 4), (-10, 16), (-6, 20)], -290, -20, 1.5, "lower"))
+        g.add(B, prism(strip([(-288, -78), (-70, -20), (-14, -20)], 14), -6.5, 6.5, "lower", c=2.5))
+        g.add(B, prism(rect(-306, -284, -96, 26, c=4), -11, 11, "lower", c=3))
+        g.add(B, prism([(-306, 28), (-316, 26), (-320, 20), (-320, -92), (-316, -98), (-306, -98)], -13, 13, "butt", c=4, rnd=True))
+        for u in (-124, -216):
+            g.add(B, prism(rect(u, u + 8, 16, 32), -3, 3, "steel", c=0.8))
+        g.add(B, prism([(-90, 28), (-90, 38), (-98, 44), (-234, 44), (-242, 38), (-242, 28)], -13, 13, "cheek", c=5, rnd=True))
+        g.add(B, lathe("x", -166, 10, [(9, 5), (13, 5), (13.6, 4.4), (13.6, 0)], 12, "knob"))
+        hand = (330, -20)
+    elif var == "v2":
+        st = prism([(-330, -104), (-330, 14), (-322, 22), (-120, 22), (-50, 8), (-8, -8), (450, -8), (450, -24), (438, -34), (206, -38),
+                    (196, -58), (128, -58), (124, -46), (64, -46), (58, -60), (50, -124), (46, -130), (10, -130), (6, -124), (14, -64),
+                    (-24, -44), (-150, -66), (-290, -110), (-322, -110)], -15, 15, "stock", c=5, rnd=True)
+        g.add(B, boolean(st, [well]))
+        g.add(B, prism(guard, -6.5, 6.5, "small", c=1.5, rnd=True))
+        g.add(B, both(prism([(48, -68), (42, -120), (14, -120), (20, -68)], 14.2, 16, "grip_tex", c0=0, c1=0.9)))
+        g.add(B, both(prism(rect(240, 420, -30, -14, c=4), 14.2, 16, "grip_tex", c0=0, c1=0.8)))
+        g.add(B, prism([(-330, 18), (-339, 16), (-342, 10), (-342, -100), (-339, -108), (-330, -108)], -14, 14, "butt", c=4, rnd=True))
+        for u in (-150, -236):
+            g.add(B, prism(rect(u, u + 8, 18, 32), -3, 3, "steel", c=0.8))
+        g.add(B, prism([(-116, 28), (-116, 38), (-124, 44), (-250, 44), (-258, 38), (-258, 28)], -12, 12, "cheek", c=5, rnd=True))
+        g.add(B, lathe("u", 0, cv, [(212, 13), (236, 13), (244, 11), (BL - 40, 8.5)], 18, "barrel"))
+        bk = lathe("u", 0, cv, [(BL - 42, 8.5), (BL - 40, 10.5), (BL - 1, 10.5), (BL, 9.5), (BL, 4.6), (BL - 26, 4.6), (BL - 26, 0)], 18, "muzzle",
+                   mats=["muzzle"] * 4 + ["cavity"] * 2)
+        g.add(B, boolean(bk, brake_ports(BL - 32, 2, cv, 3.2, pitch=12, width=7)))
+        g.add(B, band(cv, 486, 502, 9, 12.5, 18, "small"))
+        g.add(B, prism(rect(487, 501, 14, 32.6, c=1.5), -5, 5, "small", c=1))
+        slim_sights(g, 16, 494, 27)
+        hand = (330, -34)
+    else:
+        holes = []
+        for uc in range(240, 460, 26):
+            for ang in (0, 60, -60):
+                h = prism(stadium(uc + (13 if ang else 0), cv, 16, 6), 10, 30, "cavity").rot_u(ang, cv)
+                holes += [h, h.mirror_x()]
+        g.add(B, boolean(tube(cv, [(212, 18.5), (214, 20.5), (476, 20.5), (478, 18.5)], [(212, 17.5), (478, 17.5)], 20, "handguard"), holes))
+        g.add(B, prism(rect(214, 476, 22, 27.4, c=1), -7, 7, "handguard", c=1))
+        g.add(B, rail(216, 474, 27, "rail_hg"))
+        slim_sights(g, 16, 458, 27)
+        g.add(B, lathe("u", 0, cv, [(212, 13), (BL - 70, 11.5)], 18, "barrel"))
+        bk = lathe("u", 0, cv, [(BL - 74, 11.5), (BL - 70, 14.5), (BL - 2, 14.5), (BL, 13), (BL, 5), (BL - 50, 5), (BL - 50, 0)], 18, "muzzle",
+                   mats=["muzzle"] * 4 + ["cavity"] * 2)
+        g.add(B, boolean(bk, brake_ports(BL - 60, 4, cv, 4, pitch=13, width=8)))
+        g.add(B, lathe("u", 0, 8, [(-262, 13), (-6, 13)], 16, "small"))
+        g.add(B, band(8, -22, -8, 12.5, 16.5, 16, "knob"))
+        g.add(B, prism(rect(-264, -250, -92, 28, c=4), -11, 11, "lower", c=3))
+        g.add(B, prism([(-252, -4), (-252, -88), (-236, -88), (-186, -4)], -6, 6, "lower", c=2))
+        g.add(B, prism([(-264, 30), (-274, 28), (-278, 22), (-278, -88), (-274, -94), (-264, -94)], -13, 13, "butt", c=4, rnd=True))
+        g.add(B, loft_c([(9, 38), (15, 32), (15, 2), (-15, 2), (-15, 32), (-9, 38)], -210, -80, 3, "cheek"))
+        hand = (330, -18)
+
+    g.socket("socket_optic", 0, 100, 32.9)
+    g.socket("socket_muzzle", 0, BL, cv)
+    g.socket("socket_mag", 0, 162, -60)
+    g.socket("socket_hand_l", 0, hand[0], hand[1])
+    g.socket("socket_eject", -16, 140, 8)
+    return g
+
+
+def build_pike(o):
+    var = o.get("variant", "v1")
+    BL = {"v1": 700, "v2": 680, "v3": 650}[var]
+    g = Gun("gt_wpn_pike", "rifle", (33, -88))
+    g.fp_eye = (95, -270, 92)
+    B, M, PB = "body", "part_mag", "part_bolt"
+
+    rec = lathe("u", 0, 0, [(-6, 14), (-4, 16), (204, 16), (210, 13)], 20, "upper")
+    g.add(B, boolean(rec, [prism(rect(104, 170, -4, 12, c=2.5), -30, -5, "cavity"), prism(rect(0, 100, -5, 5, c=2), -30, -12, "cavity"),
+                           lathe("u", 0, 0, [(-10, 9.9), (100, 9.9)], 16, "cavity")]))
+    g.add(B, prism(rect(6, 200, 11, 18.4, c=1), -8, 8, "upper", c=1))
+    g.add(B, rail(6, 200, 18, "rail"))
+    # Straight-pull bolt: the handle sticks straight out to the right and rides in a track.
+    g.add(PB, lathe("u", 0, 0, [(-10, 9.5), (172, 9.5)], 16, "steel"))
+    g.add(PB, lathe("u", 0, 0, [(-30, 0), (-30, 7), (-27, 9.8), (-11, 10.4), (-9, 9.5)], 16, "small"))
+    g.add(PB, lathe("u", 0, 0, [(-31.2, 0), (-31.2, 2.6), (-29.5, 2.6)], 10, "accent"))
+    g.add(PB, lathe("x", 10, 0, [(-8, 4.2), (-40, 3.4)], 10, "steel"))
+    g.add(PB, lathe("x", 10, 0, [(-38, 3.4), (-41, 8), (-50, 9), (-56, 6.5), (-58, 0)], 12, "knob"))
+    g.pivot(PB, 0, 0, 0)
+    well = prism(rect(128, 186, -92, -8), -11, 11, "cavity")
+    g.add(M, prism([(130, -20), (184, -20), (186, -70), (134, -74)], -10.4, 10.4, "mag", c=1.5))
+    g.add(M, prism([(131.5, -71.5), (188, -67.5), (189, -75), (133, -80)], -12, 12, "mag_base", c=2, rnd=True))
+    g.pivot(M, 0, 157, -48)
+    g.add("part_trigger", prism(strip([(96, -36), (93, -46), (93.5, -52), (97, -57)], 4.6), -3.4, 3.4, "trigger", c=1.1))
+    g.pivot("part_trigger", 0, 96, -34)
+    guard = strip([(121, -40), (119, -56), (112, -62), (74, -62), (64, -56), (57, -54)], 4.6)
+    g.add(B, prism(rect(-6, 8, -2, 5, c=1.5), 12, 17.5, "knob", c0=0, c1=1))
+    g.add(B, prism(rect(12, 15, 0.2, 2.6), 14.6, 15.6, "accent"))
+
+    if var == "v1":
+        st = prism([(-330, -100), (-330, 6), (-322, 14), (-140, 14), (-60, 4), (-10, -4), (460, -4), (460, -16), (448, -26), (200, -30),
+                    (190, -44), (124, -44), (120, -36), (64, -36), (56, -60), (46, -120), (10, -120), (14, -64), (-20, -44),
+                    (-150, -66), (-290, -106), (-322, -106)], -16, 16, "stock", c=5, rnd=True)
+        g.add(B, boolean(st, [well, prism([(-34, -14), (-104, -6), (-150, -34), (-64, -44)], -30, 30, "stock")]))
+        g.add(B, prism(guard, -6, 6, "small", c=1.5, rnd=True))
+        g.add(B, both(prism([(50, -62), (44, -112), (14, -112), (18, -66)], 15.2, 17, "grip_tex", c0=0, c1=0.9)))
+        g.add(B, both(prism(rect(240, 430, -22, -9, c=3), 15.2, 17, "grip_tex", c0=0, c1=0.8)))
+        g.add(B, prism([(-330, 10), (-339, 8), (-342, 2), (-342, -98), (-339, -106), (-330, -106)], -14.5, 14.5, "butt", c=4, rnd=True))
+        g.add(B, lathe("u", 0, 0, [(204, 13), (230, 13), (238, 11), (BL - 40, 8)], 18, "barrel"))
+        bk = lathe("u", 0, 0, [(BL - 42, 8), (BL - 40, 10.5), (BL - 1, 10.5), (BL, 9.5), (BL, 4.4), (BL - 26, 4.4), (BL - 26, 0)], 18, "muzzle",
+                   mats=["muzzle"] * 4 + ["cavity"] * 2)
+        g.add(B, boolean(bk, brake_ports(BL - 32, 2, 0, 3.2, pitch=12, width=7)))
+    elif var == "v2":
+        low = prism([(-8, -6), (214, -6), (220, -14), (430, -14), (430, -24), (424, -28), (192, -30), (190, -44), (124, -44), (120, -36),
+                     (20, -36), (-8, -24)], -13, 13, "lower", c=2.5)
+        g.add(B, boolean(low, [well] + [prism(stadium(uc, -21, 26, 6), -30, 30, "lower") for uc in range(250, 420, 40)]))
+        g.add(B, prism([(22, -36), (60, -36), (60, -46), (55, -58), (47, -124), (43, -130), (8, -130), (4, -124), (14, -74), (18, -50)],
+                       -13, 13, "grip", c=5, rnd=True))
+        g.add(B, both(prism([(48, -62), (41, -118), (12, -118), (20, -62)], 12.4, 14.1, "grip_tex", c0=0, c1=0.9)))
+        g.add(B, prism(guard, -6, 6, "lower", c=1.5, rnd=True))
+        g.add(B, prism(rect(-22, -6, -26, 14, c=3), -13, 13, "small", c=2))
+        g.add(B, lathe("u", 0, 6, [(-300, 6), (-20, 6)], 12, "small"))
+        g.add(B, prism(strip([(-296, -80), (-60, -18), (-14, -18)], 9), -4.5, 4.5, "small", c=2))
+        g.add(B, prism(rect(-312, -294, -96, 20, c=4), -10, 10, "lower", c=3))
+        g.add(B, prism([(-312, 22), (-322, 20), (-326, 14), (-326, -92), (-322, -98), (-312, -98)], -12.5, 12.5, "butt", c=4, rnd=True))
+        g.add(B, loft_c([(8, 24), (13, 19), (13, 4), (-13, 4), (-13, 19), (-8, 24)], -220, -90, 3, "cheek"))
+        g.add(B, lathe("u", 0, 0, [(204, 13), (226, 13), (232, 10.5), (BL - 50, 9.5)], 18, "barrel"))
+        sec = [(12, 7), (12, -7), (7, -11.5), (-7, -11.5), (-12, -7), (-12, 7), (-7, 11.5), (7, 11.5)]
+        bk = loft_c(sec, BL - 52, BL, 1.5, "muzzle")
+        g.add(B, boolean(bk, [lathe("u", 0, 0, [(BL - 36, 4.8), (BL + 4, 4.8)], 14, "cavity")] + brake_ports(BL - 42, 3, 0, 5.5, pitch=13, width=8)))
+    else:
+        st = prism([(-330, -104), (-330, 16), (-322, 24), (-200, 24), (-120, 22), (-90, 10), (-40, 2), (-10, -4), (380, -4), (392, -10),
+                    (392, -22), (380, -30), (200, -30), (190, -48), (124, -48), (120, -36), (64, -36), (58, -56), (52, -110),
+                    (46, -124), (8, -124), (4, -116), (14, -60), (-30, -40), (-160, -64), (-300, -110), (-322, -110)], -16, 16, "stock", c=5, rnd=True)
+        g.add(B, boolean(st, [well]))
+        g.add(B, prism(guard, -6, 6, "small", c=1.5, rnd=True))
+        g.add(B, both(prism([(50, -62), (46, -112), (12, -112), (18, -66)], 15.2, 17, "grip_tex", c0=0, c1=0.9)))
+        g.add(B, both(prism(rect(230, 366, -24, -10, c=3), 15.2, 17, "grip_tex", c0=0, c1=0.8)))
+        g.add(B, both(prism(rect(-300, -150, -10, 16, c=5), 15.4, 17.4, "cheek", c0=0, c1=1.4)))
+        g.add(B, prism([(-330, 20), (-339, 18), (-342, 12), (-342, -102), (-339, -110), (-330, -110)], -14.5, 14.5, "butt", c=4, rnd=True))
+        g.add(B, lathe("u", 0, 0, [(204, 14), (224, 14), (230, 13), (BL - 44, 11.5)], 18, "barrel"))
+        bk = lathe("u", 0, 0, [(BL - 48, 11.5), (BL - 44, 15), (BL - 2, 15), (BL, 13.5), (BL, 5), (BL - 30, 5), (BL - 30, 0)], 18, "muzzle",
+                   mats=["muzzle"] * 4 + ["cavity"] * 2)
+        holes = []
+        for k in range(3):
+            for a in (0, 60, 120):
+                holes.append(prism(ngon(BL - 34 + k * 11, 0, 3.2), -30, 30, "cavity").rot_u(a, 0))
+        g.add(B, boolean(bk, holes))
+
+    g.socket("socket_optic", 0, 110, 23.9)
+    g.socket("socket_muzzle", 0, BL, 0)
+    g.socket("socket_mag", 0, 157, -48)
+    g.socket("socket_hand_l", 0, 300, -26)
+    g.socket("socket_eject", -16, 136, 4)
+    return g
+
+
+def build_grinder(o):
+    var = o.get("variant", "v1")
+    BL = {"v1": 730, "v2": 740, "v3": 620}[var]
+    g = Gun("gt_wpn_grinder", "rifle", (28, -94))
+    g.fp_eye = (110, -280, 128)
+    B, M, PB, PC = "body", "part_mag", "part_bolt", "part_cover"
+
+    rc = prism([(-20, -30), (-20, 24), (-14, 30), (260, 30), (268, 22), (268, -22), (250, -34), (40, -34), (20, -30)], -20, 20, "upper", c=3)
+    pk = prism(rect(-8, 64, -24, -6, c=4), 19, 30, "upper")
+    g.add(B, boolean(rc, [prism(rect(110, 170, -22, -6, c=2.5), -30, -12, "cavity"), prism(rect(92, 172, 12, 27, c=2), 12, 30, "cavity"),
+                          prism(rect(60, 212, 0, 6, c=2), -30, -17.5, "cavity"), pk, pk.mirror_x()]))
+    g.add(B, pin(4, 8, 20.7, 3.2), pin(240, -20, 20.7, 3.2), pin(240, 12, 20.7, 3.2))
+    g.add(B, prism(rect(92, 172, 8.5, 12, c=1), 19, 33, "small", c0=0, c1=1))                    # feed tray lip (left)
+    g.add(PC, prism([(20, 29), (20, 38), (28, 43), (196, 43), (204, 36), (204, 29)], -19, 19, "small", c=2.5))
+    g.add(PC, rail(30, 192, 43, "rail"))
+    g.add(PC, prism(rect(13, 22, 30, 37, c=1.5), -8, 8, "knob", c=1))
+    g.pivot(PC, 0, 204, 30)
+    g.add(B, prism(rect(-16, 11, 29, 48.6, c=2), -6, 6, "upper", c=1.5))                         # rear sight tower
+    g.add(PB, prism(rect(196, 207, -3, 9, c=1.5), -31, -19, "knob", c0=1.2, c1=0))
+    g.add(PB, lathe("u", 0, -12, [(108, 8.5), (172, 8.5)], 12, "steel"))
+    g.pivot(PB, 0, 200, 3)
+
+    g.add(B, prism([(8, -28), (57, -28), (54, -70), (42, -128), (39, -133), (4, -133), (1, -127), (13, -66)], -13.5, 13.5, "grip", c=4, rnd=True))
+    g.add(B, both(prism([(47, -74), (38, -122), (8, -122), (17, -74)], 12.7, 14.6, "grip_tex", c0=0, c1=1)))
+    g.add(B, prism(strip([(111, -34), (108, -62), (100, -70), (68, -70), (58, -64), (53, -62)], 4.6), -6, 6, "small", c=1.5, rnd=True))
+    g.add("part_trigger", prism(strip([(84, -34), (80.5, -48), (81, -56), (85, -61.5)], 4.8), -3.4, 3.4, "trigger", c=1.1))
+    g.pivot("part_trigger", 0, 84, -32)
+    g.add(B, lathe("x", 40, -14, [(18.6, 5), (22, 5), (22.6, 4.4), (22.6, 0)], 12, "small"), prism(rect(50, 52.6, -15.2, -12.8), 19.6, 20.6, "accent"))
+
+    # Short belt from the container up the left side into the feed tray.
+    for x, v in ((33, -30), (34, -17), (33, -4), (30, 8), (25, 17)):
+        g.add(M, lathe("u", x, v, [(106, 0), (106, 4.6), (140, 4.6), (147, 3.1), (158, 2.6), (158, 0)], 8, "steel",
+                       mats=["steel", "steel", "steel", "accent", "accent"]))
+    g.add(M, prism(rect(118, 128, -34, 20, c=1), 28.5, 30.5, "small", c0=0, c1=0.6))
+    g.pivot(M, 0, 140, -36)
+    g.add(B, lathe("u", 0, 0, [(262, 19), (264, 21), (286, 21), (288, 19)], 20, "small"))        # barrel collar
+
+    def hider(r):
+        g.add(B, lathe("u", 0, 0, [(BL - 62, r), (BL - 60, 11.5), (BL - 44, 11.5), (BL, r + 4), (BL, 9.5), (BL - 36, 6.5), (BL - 36, 0)], 18, "muzzle",
+                       mats=["muzzle"] * 4 + ["cavity"] * 2))
+
+    def folded_bipod(u0, u1, v):
+        g.add(B, prism(rect(u0 - 12, u0 + 6, v - 8, v + 8, c=2), -17, 17, "small", c=2))
+        for x in (-12, 12):
+            g.add(B, lathe("u", x, v, [(u0, 4.5), (u1, 4.5)], 10, "small"))
+            g.add(B, lathe("u", x, v, [(u1, 4.5), (u1 + 2, 6.5), (u1 + 18, 6.5), (u1 + 20, 4.5)], 10, "butt"))
+
+    if var == "v1":
+        g.add(B, lathe("u", 0, 0, [(268, 18.5), (300, 18.5), (306, 16), (BL - 60, 14.5)], 20, "barrel"))
+        hider(14.5)
+        g.add(B, lathe("u", 0, -24, [(268, 6.5), (520, 6.5)], 12, "small"))
+        g.add(B, prism(rect(512, 530, -30, 16, c=3), -9, 9, "small", c=2))
+        g.add(B, prism(rect(514, 528, 10, 48.6, c=1.5), -4.5, 4.5, "small", c=1))
+        uf = 521
+        g.add(B, prism([(272, -14), (440, -14), (436, -42), (278, -42)], -16, 16, "handstop", c=4, rnd=True))
+        g.add(B, both(prism(rect(290, 424, -36, -20, c=3), 15.2, 17, "grip_tex", c0=0, c1=0.8)))
+        g.add(B, prism(strip([(292, 16), (298, 38), (380, 38), (392, 26)], 7), -4.5, 4.5, "small", c=1.5))
+        g.add(B, lathe("u", 0, 38, [(310, 6), (312, 7.5), (370, 7.5), (372, 6)], 12, "handstop"))
+        folded_bipod(540, 690, -34)
+        st = prism([(-20, 24), (-250, 20), (-266, 12), (-270, -70), (-256, -74), (-244, -40), (-80, -12), (-20, -22)], -9, 9, "stock", c=3, rnd=True)
+        g.add(B, boolean(st, [prism([(-80, 12), (-236, 10), (-240, -26), (-80, 2)], -12, 12, "stock")]))
+        g.add(B, prism([(-268, 18), (-278, 16), (-282, -70), (-270, -76)], -12, 12, "butt", c=3, rnd=True))
+        g.add(M, prism(rect(96, 184, -126, -36, c=5), -12, 34, "mag", c=4, rnd=True))
+        g.add(M, prism(rect(94, 186, -44, -33, c=2), -14, 36, "mag_base", c=2))
+        for k in range(4):
+            g.add(M, prism(rect(108 + k * 20, 114 + k * 20, -118, -52, c=2), 33.4, 35.2, "mag", c0=0, c1=1))
+        hand = (350, -42)
+    elif var == "v2":
+        g.add(B, lathe("u", 0, 0, [(268, 15.5), (BL - 60, 14.5)], 20, "barrel"))
+        hider(14.5)
+        ssec = [(10, 25), (25, 10), (25, -10), (10, -25), (-10, -25), (-25, -10), (-25, 10), (-10, 25)]
+        sh = loft_c(ssec, 270, 610, 2, "handguard")
+        cuts = [loft([(264, inset(ssec, 3)), (616, inset(ssec, 3))], "cavity")]
+        for uc in range(300, 590, 40):
+            s = prism(stadium(uc, 0, 28, 8), 12, 34, "handguard")
+            d1 = prism(stadium(uc + 20, 0, 24, 7), 12, 34, "handguard").rot_u(45, 0)
+            d2 = prism(stadium(uc + 20, 0, 24, 7), 12, 34, "handguard").rot_u(-45, 0)
+            cuts += [s, s.mirror_x(), d1, d1.mirror_x(), d2, d2.mirror_x()]
+        g.add(B, boolean(sh, cuts))
+        g.add(B, prism(rect(586, 600, 23, 48.6, c=1.5), -4.5, 4.5, "small", c=1))
+        uf = 593
+        g.add(B, prism(rect(560, 582, -34, -23, c=2), -14, 14, "small", c=2))
+        for a in (22, -22):
+            g.add(B, prism(rect(566, 576, -236, -24, c=2), -4, 4, "small", c=1.5).rot_u(a, -24))
+            g.add(B, prism(rect(562, 580, -246, -234, c=3), -7, 7, "butt", c=2).rot_u(a, -24))
+        g.add(B, prism([(-20, 24), (-240, 22), (-256, 14), (-260, -80), (-246, -86), (-200, -70), (-90, -28), (-20, -28)], -11, 11, "stock", c=4, rnd=True))
+        g.add(B, both(prism([(-190, 8), (-240, 8), (-244, -64), (-190, -44)], 10.2, 11.9, "grip_tex", c0=0, c1=0.8)))
+        g.add(B, prism([(-258, 20), (-268, 18), (-272, -80), (-260, -87)], -13, 13, "butt", c=3, rnd=True))
+        g.add(M, lathe("x", 140, -86, [(-16, 0), (-16, 44), (-12, 48), (32, 48), (36, 44), (36, 0)], 28, "mag"))
+        g.add(M, lathe("x", 140, -86, [(35, 14), (38.5, 14), (39.5, 12), (39.5, 0)], 16, "mag_base"))
+        g.add(M, prism(rect(108, 172, -46, -33, c=2), -14, 34, "mag_base", c=2))
+        hand = (420, -24)
+    else:
+        g.add(B, lathe("u", 0, 0, [(268, 17), (BL - 60, 15)], 20, "barrel"))
+        hider(15)
+        for u in range(292, 420, 14):
+            g.add(B, band(0, u, u + 5, 15, 21, 20, "barrel"))
+        g.add(B, prism([(272, -12), (430, -12), (430, -34), (278, -34)], -17, 17, "handstop", c=4, rnd=True))
+        g.add(B, prism([(330, -32), (362, -32), (359, -92), (355, -98), (337, -98), (333, -92)], -10, 10, "grip", c=4, rnd=True))
+        g.add(B, both(prism(rect(338, 355, -88, -44, c=3), 9.4, 10.9, "grip_tex", c0=0, c1=0.7)))
+        g.add(B, band(0, 438, 456, 15, 19, 20, "small"))
+        g.add(B, prism(rect(440, 454, 12, 48.6, c=1.5), -4.5, 4.5, "small", c=1))
+        uf = 447
+        folded_bipod(466, 580, -26)
+        g.add(B, prism(rect(-30, -18, -26, 26, c=4), -18, 18, "small", c=3))
+        for x in (-12, 12):
+            g.add(B, lathe("u", x, 10, [(-292, 4.5), (-18, 4.5)], 10, "small"))
+        g.add(B, prism([(-292, 30), (-302, 28), (-306, 22), (-306, -70), (-302, -76), (-292, -76)], -17, 17, "butt", c=4, rnd=True))
+        g.add(M, prism(rect(98, 182, -122, -36, c=14), -14, 32, "stock", c=8, rnd=True))
+        g.add(M, prism(rect(96, 184, -44, -33, c=2), -16, 34, "mag_base", c=2))
+        g.add(M, prism([(100, -40), (180, -40), (180, -62), (140, -74), (100, -62)], 31.6, 33.6, "mag_base", c0=0, c1=1))
+        hand = (346, -66)
+    slim_sights(g, -2, uf, 43)
+
+    g.socket("socket_optic", 0, 110, 48.9)
+    g.socket("socket_muzzle", 0, BL, 0)
+    g.socket("socket_mag", 0, 140, -36)
+    g.socket("socket_hand_l", 0, hand[0], hand[1])
+    g.socket("socket_eject", -20, 140, -14)
+    return g
+
+
+def build_holo(o):
+    var = o.get("variant", "v1")
+    g = Gun("gt_opt_holo", "optic", (0, 0))
+    B = "body"
+    g.add(B, prism([(-26, 0), (24, 0), (24, 4.5), (22, 6.5), (-24, 6.5), (-26, 4.5)], -11, 11, "mount", c=1.2))
+    g.add(B, lathe("x", -8, 3.2, [(10.5, 2.4), (13, 2.4), (13.5, 1.9), (13.5, 0)], 6, "steel"))
+    if var == "v1":
+        outer = [(17.5, 6), (17.5, 36), (13, 41.5), (-13, 41.5), (-17.5, 36), (-17.5, 6)]
+        inner = [(15.5, 10.5), (15.5, 35), (12, 39.4), (-12, 39.4), (-15.5, 35), (-15.5, 10.5)]
+        hood = loft_c(outer, -2, 22, 0.6, "body")
+        g.add(B, boolean(hood, [loft([(-8, inner), (28, inner)], "sight"), prism([(3, 14), (17, 14), (17, 29), (9, 34), (3, 34)], -30, 30, "body")]))
+        g.add(B, prism([(-26, 6), (-1, 6), (-1, 14), (-8, 16.5), (-26, 12.5)], -13, 13, "body", c=1.5))
+        for x in (-8, 2):
+            g.add(B, prism(rect(-27.2, -25.6, 7.4, 10.8, c=0.5), x, x + 6, "rubber", c=0.4))
+        cv, lu = 24.95, 16
+    else:
+        outer = [(17, 6), (17, 30), (12, 38), (5, 41), (-5, 41), (-12, 38), (-17, 30), (-17, 6)]
+        inner = [(15, 10.5), (15, 29.3), (10.9, 36.2), (4.5, 38.9), (-4.5, 38.9), (-10.9, 36.2), (-15, 29.3), (-15, 10.5)]
+        g.add(B, boolean(loft_c(outer, 10, 16, 0.5, "sight"), [loft([(6, inner), (20, inner)], "sight")]))
+        g.add(B, prism([(-26, 6), (17, 6), (17, 9.5), (-8, 12), (-26, 12)], -12, 12, "body", c=1.2))
+        g.add(B, lathe("x", -17, 9.2, [(-15.6, 0), (-15.6, 4.6), (-15, 5.2), (-11, 5.2)], 12, "knob"))
+        g.add(B, prism(rect(-6, 0, 10.6, 12.2, c=0.4), 3, 9, "rubber", c=0.3))
+        cv, lu = 24.7, 13
+    g.lens_polys = [(inset(inner, -0.3), lu)]
+    ret = ret_ring(cv, 3.0, 3.4) + [ret_disc(cv, 0.5)]
+    for d in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        ret.append(ret_bar(cv, 3.4, 4.5, 0.4, d))
+    g.reticle = (ret, lu - 0.4)
+    g.reticle_rgb = (1.0, 0.06, 0.03)
+    g.sockets["sight_eye"] = P(0, -80, cv)
+    return g
+
+
+def build_4x(o):
+    var = o.get("variant", "v1")
+    g = Gun("gt_opt_4x", "optic", (0, 0))
+    B = "body"
+    if var == "v1":
+        cv = 28.0
+        outer = [(-90, 17.4), (-88, 19), (-64, 19), (-58, 15), (30, 15), (52, 20.5), (92, 21), (95, 20)]
+        inner = [(-90, 16), (-64, 16), (-58, 13), (30, 13), (52, 19), (95, 19)]
+        g.add(B, tube(cv, outer, inner, 24, "body"))
+        g.add(B, band(cv, -57, -47, 14.6, 16.6, 24, "knob"))
+        g.add(B, prism(rect(-53, -51, cv + 16.2, cv + 17.1), -2.5, 2.5, "accent"))
+        g.add(B, loft_c(octagon(18.5, cv), -12, 12, 2, "body"))
+        turret(g, cv, 0, 8, 5, 17, "top")
+        turret(g, cv, 0, 8, 5, 17, "right")
+        for u in (-34, 26):
+            scope_mount_ring(g, cv, u, 15)
+        g.lenses = [(15.8, -87, cv), (18.8, 92, cv)]
+        ret = [ret_disc(cv, 0.3)]
+        for d in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            ret += [ret_bar(cv, 1.0, 6, 0.22, d), ret_bar(cv, 6, 15.5, 0.55, d)]
+        g.reticle = (ret, -86.6)
+        rear = -90
+    else:
+        cv = 30.0
+        bsec = [(10, cv + 17), (17, cv + 10), (17, cv - 10), (10, cv - 17), (-10, cv - 17), (-17, cv - 10), (-17, cv + 10), (-10, cv + 17)]
+        body = loft_c(bsec, -50, 40, 2, "body")
+        g.add(B, boolean(body, [lathe("u", 0, cv, [(-56, 14.5), (46, 14.5)], 24, "cavity")]))
+        g.add(B, tube(cv, [(-80, 16), (-78, 17.5), (-49, 17.5)], [(-80, 14.5), (-49, 14.5)], 24, "body"))
+        g.add(B, band(cv, -74, -62, 17, 18.6, 24, "knob"))
+        g.add(B, tube(cv, [(39, 17.5), (72, 18.5), (74, 17.5)], [(39, 16), (74, 16)], 24, "body"))
+        g.add(B, prism([(-40, 0), (30, 0), (30, 5), (27, cv - 15.5), (-37, cv - 15.5), (-40, 5)], -10.5, 10.5, "mount", c=1.2))
+        for u in (-26, 16):
+            g.add(B, lathe("x", u, 3.2, [(10, 2.4), (12.6, 2.4), (13.1, 1.9), (13.1, 0)], 6, "steel"))
+        turret(g, cv, -5, 7.5, 3.5, 16.4, "top")
+        turret(g, cv, -5, 7.5, 3.5, 16.4, "right")
+        g.lenses = [(14.3, -77, cv), (15.8, 71, cv)]
+        chev = [(0, cv), (-2.2, cv - 2.7), (-1.6, cv - 2.7), (0, cv - 0.8), (1.6, cv - 2.7), (2.2, cv - 2.7)]
+        g.reticle = ([chev, ret_bar(cv, 4, 13.5, 0.35, (1, 0)), ret_bar(cv, 4, 13.5, 0.35, (-1, 0)), ret_bar(cv, 5, 13.5, 0.35, (0, -1))], -76.6)
+        rear = -80
+    g.sockets["sight_eye"] = P(0, rear - 76, cv)
+    return g
+
+
+BUILDERS.update({"arc": build_arc, "tally": build_tally, "pike": build_pike, "grinder": build_grinder, "holo": build_holo, "4x": build_4x})
+ROUND4 = ["holo", "4x", "arc", "tally", "pike", "grinder"]
+
+
 
 # ---------------------------------------------------------------- source materials
 
@@ -2023,6 +2583,7 @@ def make_scope_glass(g, root, name):
         mat.blend_method = "BLEND"
     discs = [[P(r * math.cos(2 * math.pi * k / 24), u, cv + r * math.sin(2 * math.pi * k / 24)) for k in range(24)]
              for r, u, cv in g.lenses]
+    discs += [[P(x, u, v) for x, v in outline] for outline, u in g.lens_polys]
     objs = [_flat_object("lens", discs, mat, root)]
     if g.reticle:
         # Pure black, fully rough, no specular: reads as unlit black in any light.
@@ -2033,6 +2594,9 @@ def make_scope_glass(g, root, name):
         rb.inputs["Roughness"].default_value = 1.0
         rb.inputs["Metallic"].default_value = 0.0
         rb.inputs["Specular IOR Level"].default_value = 0.0
+        if g.reticle_rgb:
+            rb.inputs["Emission Color"].default_value = (*g.reticle_rgb, 1.0)
+            rb.inputs["Emission Strength"].default_value = 1.0
         rmat.use_backface_culling = False
         polys, u = g.reticle
         objs.append(_flat_object("reticle", [[P(x, u, v) for x, v in poly] for poly in polys], rmat, root))
@@ -2216,7 +2780,7 @@ def build_one(gun, style, opts, variant=None):
     meshes = split_parts(baked, part_names, g, root)
     if g.lens:
         meshes.append(make_lens(g, root, name))
-    if g.lenses:
+    if g.lenses or g.lens_polys:
         meshes.extend(make_scope_glass(g, root, name))
     for sname, pos in g.sockets.items():
         e = bpy.data.objects.new(sname, None)
@@ -2236,8 +2800,8 @@ def build_one(gun, style, opts, variant=None):
     ok = ew.process(root, {"out": out_dir, "force": False, "roots": None})
     gt.log(TAG, f"{tag}/{name}: parts {tris_by_part}; export check {'passed' if ok else 'FAILED'}")
     if opts["render"]:
-        if r2 and gun == "kestrel":
-            scope = os.path.join(opts["out"], "optics", "v1", "gt_opt_8x.glb")
+        if r2 and gun in ("kestrel", "pike"):
+            scope = os.path.join(opts["out"], "optics", "v1", "gt_opt_8x.glb" if gun == "kestrel" else "gt_opt_4x.glb")
             if os.path.exists(scope):
                 meshes = meshes + mount_for_render(scope, g.sockets["socket_optic"])
         for p in render_stills(g, meshes, tag, opts["renders"]):
@@ -2268,8 +2832,8 @@ def parse_args():
             raise SystemExit(f"[{TAG}] Unknown option {arg!r}")
         i += 1
     rn = opts["round"]
-    r2 = rn in (2, 3)
-    default_guns = {2: ROUND2, 3: ROUND3}.get(rn, ["forge", "wren", "reddot"])
+    r2 = rn in (2, 3, 4)
+    default_guns = {2: ROUND2, 3: ROUND3, 4: ROUND4}.get(rn, ["forge", "wren", "reddot"])
     opts["gun"] = default_guns if opts["gun"] in (None, "all") else opts["gun"].split(",")
     opts["style"] = (["a"] if r2 else ["a", "b", "c"]) if opts["style"] in (None, "all") else opts["style"].split(",")
     opts["variant"] = None if opts["variant"] == "all" else opts["variant"].split(",")
@@ -2284,15 +2848,16 @@ def parse_args():
 def write_variants(out, rn):
     """variants.json per gun, and (round 2) one for the optics keyed by optic."""
     as_list = lambda key: [{"id": i, "name": n, "description": d} for i, n, d in VARIANTS[key]]
-    for gun in (ROUND3 if rn == 3 else ("anvil", "viper", "kestrel")):
+    optics = {2: ("2x", "8x"), 4: ("holo", "4x")}.get(rn, ())
+    for gun in [n for n in {2: ROUND2, 3: ROUND3, 4: ROUND4}[rn] if n not in optics]:
         os.makedirs(os.path.join(out, gun), exist_ok=True)
         with open(os.path.join(out, gun, "variants.json"), "w", encoding="utf-8") as f:
             json.dump(as_list(gun), f, indent=2)
-    if rn == 3:
+    if not optics:
         return
     os.makedirs(os.path.join(out, "optics"), exist_ok=True)
     with open(os.path.join(out, "optics", "variants.json"), "w", encoding="utf-8") as f:
-        json.dump({"2x": as_list("2x"), "8x": as_list("8x")}, f, indent=2)
+        json.dump({k: as_list(k) for k in optics}, f, indent=2)
 
 
 def main():
@@ -2302,7 +2867,7 @@ def main():
     for gun in opts["gun"]:
         if gun not in BUILDERS:
             raise SystemExit(f"[{TAG}] Unknown gun {gun!r}; expected one of {', '.join(BUILDERS)}.")
-    if opts["round"] in (2, 3):
+    if opts["round"] in (2, 3, 4):
         write_variants(opts["out"], opts["round"])
         for gun in opts["gun"]:
             for variant in [v for v, _, _ in VARIANTS[gun] if not opts["variant"] or v in opts["variant"]]:

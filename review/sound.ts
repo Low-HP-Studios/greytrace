@@ -22,6 +22,8 @@ export type SoundSet = {
 
 export type SoundExtras = {
   casings: AudioBuffer[];
+  /** Belt-link clinks (belt-fed guns): one per shot, just after the casing timing. */
+  links: AudioBuffer[];
   /** Many casings settling, after a long burst. */
   casingCascade: AudioBuffer | null;
   /** Each casing lands this long after its shot, random within [min, max]; on a bolt gun the range already includes the bolt opening. */
@@ -47,10 +49,14 @@ const FALLBACK_INTERVAL_MS = 150;
 const CASING_PITCH_JITTER = 0.04;
 const CASING_MIN_GAIN_DB = -3;
 const MAX_CASING_VOICES = 4;
+/** A link lands this long after the casing timing: random within [min, max]. */
+const LINK_EXTRA_DELAY_S: [number, number] = [0.01, 0.04];
 const CASCADE_AFTER_LAST_CASING_S = 0.09;
 const HISS_AFTER_LAST_SHOT_S = 0.12;
 const BOLT_AFTER_SHOT_S = 0.12;
 const PUMP_AFTER_SHOT_S = 0.25;
+/** A bolt or pump still sounding when the next shot fires fades out over this. */
+const ACTION_CUT_FADE_S = 0.02;
 // Late enough that the click is heard after the shot body (0.3-0.45 s), not under it.
 const CYLINDER_AFTER_SHOT_S = 0.27;
 /** Guns this slow (revolver, bolt) let each shot's echo ring out, not just the last. */
@@ -75,7 +81,7 @@ export function buildShotPattern(
     return pattern;
   }
   const interval = weapon.fireMode === "bolt"
-    ? weapon.rechamberMs ?? weapon.fireIntervalMs
+    ? Math.max(weapon.rechamberMs ?? 0, weapon.fireIntervalMs)
     : weapon.fireIntervalMs;
   for (let i = 0; i < shots; i += 1) pattern.push(i * interval);
   return pattern;
@@ -131,8 +137,12 @@ export class ReviewAudio {
   /** Casings and barrel hiss, for options that have them (never in far mode). */
   extrasEnabled = true;
   private casingVoices: CasingVoice[] = [];
+  private linkVoices: CasingVoice[] = [];
   private lastCasing: AudioBuffer | null = null;
+  private lastLink: AudioBuffer | null = null;
   private lastCylinder: AudioBuffer | null = null;
+  /** The bolt or pump of the previous shot: the gun cannot fire while it is still moving. */
+  private actionVoice: GainNode | null = null;
   onPlayingChange: ((playing: boolean) => void) | null = null;
 
   constructor() {
@@ -189,6 +199,8 @@ export class ReviewAudio {
       }
       this.live.clear();
       this.casingVoices = [];
+      this.linkVoices = [];
+      this.actionVoice = null;
     }
     this.onPlayingChange?.(false);
   }
@@ -256,9 +268,21 @@ export class ReviewAudio {
 
     // The gun's own mechanics, casings and hiss would not carry to the far listener.
     if (this.far || !shot) return;
-    const boltTime = set.bolt ? time + BOLT_AFTER_SHOT_S : null;
-    if (set.bolt && boltTime !== null) this.start(set.bolt, boltTime, 1);
-    if (set.pump) this.start(set.pump, time + PUMP_AFTER_SHOT_S, 1);
+    // On a fast bolt gun (Pike: 620 ms) a long bolt sample would run into the
+    // next shot, so that shot fades out whatever is left of it.
+    if (this.actionVoice) {
+      const gain = this.actionVoice.gain;
+      gain.setValueAtTime(1, Math.max(this.context.currentTime, time - ACTION_CUT_FADE_S));
+      gain.linearRampToValueAtTime(0, Math.max(this.context.currentTime, time));
+      this.actionVoice = null;
+    }
+    const action = set.bolt ?? set.pump;
+    if (action) {
+      const level = this.context.createGain();
+      level.connect(this.master);
+      this.start(action, time + (set.bolt ? BOLT_AFTER_SHOT_S : PUMP_AFTER_SHOT_S), 1, level);
+      this.actionVoice = level;
+    }
     if (set.cylinder.length > 0) {
       this.lastCylinder = pickNoRepeat(set.cylinder, this.lastCylinder);
       this.start(this.lastCylinder, time + CYLINDER_AFTER_SHOT_S, 1 + (Math.random() * 2 - 1) * PITCH_JITTER);
@@ -271,8 +295,16 @@ export class ReviewAudio {
       // Measured from the shot. On a bolt gun the sound set's casingDelayMs
       // already includes the bolt opening, so it is not added again here.
       const casingTime = time + (minDelay + Math.random() * (maxDelay - minDelay)) / 1000;
-      this.startCasing(extras.casings, casingTime);
+      this.lastCasing = pickNoRepeat(extras.casings, this.lastCasing);
+      this.casingVoices = this.startCasing(this.lastCasing, casingTime, this.casingVoices);
       run.lastCasingTime = Math.max(run.lastCasingTime ?? 0, casingTime);
+    }
+    if (extras.links.length > 0) {
+      const [minExtra, maxExtra] = LINK_EXTRA_DELAY_S;
+      const linkTime = time + (minDelay + Math.random() * (maxDelay - minDelay)) / 1000 +
+        minExtra + Math.random() * (maxExtra - minExtra);
+      this.lastLink = pickNoRepeat(extras.links, this.lastLink);
+      this.linkVoices = this.startCasing(this.lastLink, linkTime, this.linkVoices);
     }
     if (!last) return;
     const shots = run.pattern.length;
@@ -289,14 +321,12 @@ export class ReviewAudio {
     }
   }
 
-  private startCasing(casings: AudioBuffer[], time: number) {
-    const buffer = pickNoRepeat(casings, this.lastCasing);
-    this.lastCasing = buffer;
-
-    // Long sprays would smear: the oldest casing gives way to the newest.
-    this.casingVoices = this.casingVoices.filter((voice) => voice.end > time);
-    while (this.casingVoices.length >= MAX_CASING_VOICES) {
-      const oldest = this.casingVoices.shift();
+  /** Starts a casing or link in its own voice pool and returns the pool. */
+  private startCasing(buffer: AudioBuffer, time: number, pool: CasingVoice[]): CasingVoice[] {
+    // Long sprays would smear: the oldest voice gives way to the newest.
+    const voices = pool.filter((voice) => voice.end > time);
+    while (voices.length >= MAX_CASING_VOICES) {
+      const oldest = voices.shift();
       try {
         oldest?.source.stop(time);
       } catch {
@@ -307,15 +337,18 @@ export class ReviewAudio {
     const rate = 1 + (Math.random() * 2 - 1) * CASING_PITCH_JITTER;
     const gain = 10 ** ((Math.random() * CASING_MIN_GAIN_DB) / 20);
     const source = this.start(buffer, time, rate, gain);
-    this.casingVoices.push({ source, end: time + buffer.duration / rate });
+    voices.push({ source, end: time + buffer.duration / rate });
+    return voices;
   }
 
-  private start(buffer: AudioBuffer, time: number, rate: number, gain = 1) {
+  private start(buffer: AudioBuffer, time: number, rate: number, gain: number | GainNode = 1) {
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = rate;
     if (gain === 1) {
       source.connect(this.master);
+    } else if (typeof gain !== "number") {
+      source.connect(gain);
     } else {
       const level = this.context.createGain();
       level.gain.value = gain;

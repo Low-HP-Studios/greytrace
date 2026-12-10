@@ -264,12 +264,15 @@ blender --background --python scripts/blender/make_review_guns.py -- --round 2 -
 
 # round 3: Hornet, Lancer, Hush, Breach (v1-v3), all in style a
 blender --background --python scripts/blender/make_review_guns.py -- --round 3
+
+# round 4: Arc, Tally, Pike, Grinder (v1-v3) and the holo sight / 4x scope (v1-v2), all in style a
+blender --background --python scripts/blender/make_review_guns.py -- --round 4
 ```
 
-Options: `--round 1|2|3` (default 1), `--gun NAME,...|all` (round 1: `forge`, `wren`,
+Options: `--round 1|2|3|4` (default 1), `--gun NAME,...|all` (round 1: `forge`, `wren`,
 `reddot`; round 2: `2x`, `8x`, `anvil`, `viper`, `kestrel`; round 3: `hornet`, `lancer`, `hush`,
-`breach`), `--style a,b,c|all` (rounds 2 and 3 use the first one given, default `a`),
-`--variant v1,v2,v3|all` (rounds 2 and 3), `--out DIR`,
+`breach`; round 4: `holo`, `4x`, `arc`, `tally`, `pike`, `grinder`), `--style a,b,c|all` (rounds
+2 to 4 use the first one given, default `a`), `--variant v1,v2,v3|all` (rounds 2 to 4), `--out DIR`,
 `--renders DIR`, `--blend DIR` (working `.blend` files and textures), `--size PX` (2048;
 optics are capped at 1024), `--samples N` (48), `--fast` (512 px, 6 samples, for checking
 shapes), `--no-render`, `--cpu`. It exits with code 1 when an export check fails.
@@ -281,40 +284,53 @@ shapes), `--no-render`, `--cpu`. It exits with code 1 when an export check fails
 | Stills | `review/assets/renders/<style>_<gun>_<view>.png` | `review/assets/renders/r2/<gun>_<variant>_<view>.png` |
 | Working files | `D:/claude/greytrace-assets/blender/review` | `D:/claude/greytrace-assets/blender/review/r2` |
 
-Round 3 uses the round-2 layout with `r3` in place of `r2` (no optics folder).
+Rounds 3 and 4 use the round-2 layout with `r3` / `r4` in place of `r2`. Round 3 has no optics
+folder; round 4's `optics/variants.json` is `{"holo": [...], "4x": [...]}`.
 
 Styles: `a` Graphite & Sand, `b` Olive Polymer, `c` Two-tone Tactical. Colours, which piece
 gets which material, and the per-style shape options (handguard slot pattern, slide
-serrations, accent strip) are in `style_defs()`. Round-2 and round-3 variant names and descriptions are in
+serrations, accent strip) are in `style_defs()`. Round-2 to round-4 variant names and descriptions are in
 `VARIANTS`; each builder reads `variant` from its options. The guns are authored in
 millimetres with `x` sideways (+x is the left side, the one the player sees), `u` forward and
 `v` up; `P()` converts to Blender metres with the barrel along -Y and the origin on the grip.
 
 Parts (each is its own object with its origin on the pivot or travel start):
 
-- Every gun: `part_trigger`. Forge, Viper, Kestrel, Hornet, Lancer, Hush: `part_mag` and
+- Every gun: `part_trigger`. Forge, Viper, Kestrel, Hornet, Lancer, Hush, Arc, Tally, Pike,
+  Grinder: `part_mag` and
   `part_bolt` (the Wren's and Hornet's `part_bolt` is the slide, sights included; the
   Lancer's and Hush's is the bolt with its charging knob; the Kestrel's is the bolt body, shroud and handle, origin on the
   bolt axis, so it can turn and slide back along +Y).
 - Anvil: `part_cylinder` (origin on the cylinder axis, which is also the bore axis) and
   `part_hammer` (origin on its pin). No `part_mag` / `part_bolt`; `socket_mag` sits at the
   cylinder centre.
+- Arc (bullpup): `part_mag` is behind the grip; `part_bolt` is the bolt at the rear ejection
+  port plus the charging knob near the front, origin at the bolt's rear on the bore axis.
+- Pike: `part_bolt` is a straight-pull bolt - body, shroud and a handle that sticks straight
+  out to the right in a track cut along the receiver. Origin on the bolt axis; it slides
+  straight back along +Y with no rotation.
+- Grinder: `part_cover` is the feed-tray top cover with the optic rail on it, origin on its
+  front hinge (it swings up about X). `part_mag` is the belt container (box, drum or pouch by
+  variant) with five linked rounds running up the left side into the feed tray; `part_bolt`
+  is the charging handle on the right with the bolt behind the ejection port. The iron sights
+  sit on fixed towers on the receiver and barrel, not on the cover.
 - Breach: `part_pump` (fore-end and its two action bars; origin on the barrel axis at the
   fore-end's middle, slides back along +Y by up to about 55 mm) and `part_mag`, which the
   export check still requires for it: here it is one shell lying in the loading port under
   the receiver, origin at the shell's middle on the magazine-tube axis. The tube itself is
   fixed and part of `body`. No `part_bolt`.
-- Forge, Viper, Lancer, Hush and Breach v2/v3: `part_sight_rear` (thin ring) and
+- Forge, Viper, Lancer, Hush, Arc, Tally, Grinder and Breach v2/v3: `part_sight_rear` (thin ring) and
   `part_sight_front` (post with two thin ears), each with its origin on the hinge so they can
   fold. The Wren, Hornet and Anvil sights and the Breach v1 bead are fixed (on the slide for
   the two pistols, otherwise part of `body`).
 
 Sight empties:
 
-- `sight_iron` (every gun except the Kestrel): the eye position for aiming down the irons, on
+- `sight_iron` (every gun except the Kestrel and the Pike, which are scope-only): the eye position for aiming down the irons, on
   the sight line behind the rear sight. The Kestrel has no irons and no `sight_iron`.
 - `sight_eye` (optics): on the optical axis behind the eyepiece - 80 mm behind the mount
-  centre for the red dot, 65 mm behind the eyepiece for the 2x, 88 mm for the 8x. An optic's
+  centre for the red dot, 65 mm behind the eyepiece for the 2x, 76 mm for the 4x, 88 mm for the 8x, and 80 mm behind
+  the mount centre for the holo sight. An optic's
   origin is the middle of its mount's underside; it sits on a gun's `socket_optic`.
 
 Lenses and reticles:
@@ -323,6 +339,9 @@ Lenses and reticles:
   texture (dark tint, alpha 0.08), the dot is an emissive texture `<name>_reticle`; both are
   clamped (no repeat) and the UVs cover the central 8 mm. A low-alpha emissive lens washes
   out in three.js, so the review page draws its own dot.
+- Holo sight: object `lens` is the flat window (same nearly clear material as the scopes) and
+  `reticle` is a ring, dot and four ticks just behind it, in a black material with red
+  emission (`emissiveFactor`), so it reads as lit red rather than black.
 - Scopes: object `lens` holds the eyepiece and objective discs (factor-only material, alpha
   0.08), and the reticle is its own flat mesh object `reticle` just in front of the eyepiece
   lens, with a plain black, fully rough, zero-specular material `<name>_reticle`. That makes
@@ -332,5 +351,6 @@ Lenses and reticles:
 Stills: `side` (orthographic, left side), `34` (three-quarter from the front right), `fp`
 (first-person hold for guns, through `sight_eye` for optics) and `sight` (through
 `sight_iron`, for guns that have it). The Kestrel stills import the exported `r2/optics/v1`
-8x scope onto `socket_optic` when it exists, so build the optics first (the default order
+8x scope onto `socket_optic` when it exists (the Pike stills do the same with the `r4/optics/v1`
+4x), so build the optics first (the default order
 does).

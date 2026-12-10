@@ -4,10 +4,12 @@ import {
   assetUrl,
   gunModelPath,
   IRON_SIGHTS,
+  opticInfoFiles,
   opticLabel,
   opticPath,
   resolveOptions,
   useAssetJson,
+  useAssetJsonFiles,
   type AssetFiles,
   type ReviewGun,
 } from "./data";
@@ -57,7 +59,7 @@ export function ModelSection({
     gun.models.options,
     "Option",
   );
-  const sightsInfo = useAssetJson(files, gun.sights.infoFile);
+  const sightsInfo = useAssetJsonFiles(files, opticInfoFiles(gun));
   const sightOptions = [
     ...(gun.sights.iron ? [{ value: IRON_SIGHTS, label: "Iron sights" }] : []),
     ...gun.sights.optics.map((entry) => ({

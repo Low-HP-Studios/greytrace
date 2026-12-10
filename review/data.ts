@@ -14,7 +14,11 @@ export type ReviewOptic = {
   file: string;
   /** A scope: the sight view looks through it with a scope mask. */
   magnified?: boolean;
-  /** Where this optic's `{ id, name, description }` is in the sights' info file: `[infoKey][id = infoId]`. */
+  /**
+   * Where this optic's `{ id, name, description }` is: `infoFile[infoKey][id = infoId]`.
+   * infoFile is `{ "<infoKey>": [{ id, name, description }] }`, written by the model build.
+   */
+  infoFile?: string;
   infoKey?: string;
   infoId?: string;
 };
@@ -52,8 +56,6 @@ export type ReviewManifest = {
       iron: boolean;
       /** "iron" or an optic id. */
       default: string;
-      /** `{ "<infoKey>": [{ id, name, description }] }`, written by the model build. */
-      infoFile?: string;
       optics: ReviewOptic[];
     };
     /** `{option}` is replaced by the sound option id. */
@@ -160,6 +162,33 @@ function parseOptionInfo(body: unknown): OptionInfo[] {
   });
 }
 
+/** Several JSON files under review/assets by path; a file is null until it is built. */
+export function useAssetJsonFiles(files: AssetFiles, relPaths: string[]): Record<string, unknown> {
+  const key = relPaths.map((path) => `${path}@${files[path] ?? ""}`).join("|");
+  const [loaded, setLoaded] = useState<{ key: string; bodies: Record<string, unknown> } | null>(null);
+
+  useEffect(() => {
+    let disposed = false;
+    const entries = key.split("|").filter(Boolean).map((entry) => entry.split("@"));
+    void Promise.all(entries.map(async ([path, modified]) => {
+      if (!modified) return [path, null] as const;
+      const body: unknown = await fetch(`/__review/assets/${path}?m=${modified}`)
+        .then((response) => (response.ok ? response.json() : null))
+        .catch(() => null);
+      return [path, body] as const;
+    })).then((bodies) => {
+      if (!disposed) setLoaded({ key, bodies: Object.fromEntries(bodies) });
+    });
+    return () => {
+      disposed = true;
+    };
+  }, [key]);
+
+  return loaded?.key === key ? loaded.bodies : EMPTY_BODIES;
+}
+
+const EMPTY_BODIES: Record<string, unknown> = {};
+
 /** A JSON file under review/assets; null until it is built (or if it does not parse). */
 export function useAssetJson(files: AssetFiles, relPath: string | undefined): unknown {
   const url = relPath ? assetUrl(files, relPath) : null;
@@ -195,12 +224,23 @@ export function resolveOptions(body: unknown, ids: string[], fallbackPrefix: str
   });
 }
 
-/** Display name of an optic: "<key> <variant name>" from the sights' info file, else the manifest name. */
-export function opticLabel(optic: ReviewOptic, sightsInfo: unknown): string {
+/** The optic info files a gun's sights refer to (at most a few), in a stable order. */
+export function opticInfoFiles(gun: ReviewGun): string[] {
+  const files = new Set<string>();
+  for (const optic of gun.sights.optics) {
+    if (optic.infoFile) files.add(optic.infoFile);
+  }
+  return [...files].sort();
+}
+
+/** Display name of an optic: "<key> <variant name>" from its info file, else the manifest name. */
+export function opticLabel(optic: ReviewOptic, infoByFile: Record<string, unknown>): string {
+  const sightsInfo = optic.infoFile ? infoByFile[optic.infoFile] : null;
   if (!optic.infoKey || !optic.infoId || !sightsInfo || typeof sightsInfo !== "object") {
     return optic.name;
   }
   const variants = parseOptionInfo((sightsInfo as Record<string, unknown>)[optic.infoKey]);
   const name = variants.find((entry) => entry.id === optic.infoId)?.name;
-  return name ? `${optic.infoKey} ${name}` : optic.name;
+  const key = optic.infoKey.charAt(0).toUpperCase() + optic.infoKey.slice(1);
+  return name ? `${key} ${name}` : optic.name;
 }

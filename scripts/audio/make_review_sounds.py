@@ -1,6 +1,7 @@
 """Build the gun review sounds: Forge rifle, Wren pistol (round 1), Anvil revolver,
 Viper SMG, Kestrel bolt-action sniper (round 2), Hornet machine pistol, Lancer burst
-pistol, Hush suppressed SMG, Breach pump shotgun (round 3); options a/b/c each.
+pistol, Hush suppressed SMG, Breach pump shotgun (round 3), Arc bullpup rifle, Tally
+marksman rifle, Pike light bolt sniper, Grinder belt-fed (round 4); options a/b/c each.
 
 Layers CC0 Freesound previews (see SOURCES.md in the input folder) with
 synthesized sub, click and mechanical layers, then writes for every option:
@@ -57,6 +58,10 @@ UPLOADERS = {
     "755495": "TotallyPhilip", "449614": "dasBUTCHER84", "796560": "Guy_Personface", "620929": "Metrolynn",
     "828790": "areniporgen", "693855": "areniporgen", "242846": "mnslugger20", "867604": "Biro2131",
     "159708": "AnthonyChan0",
+    # Round 4 guns: Arc (bullpup rifle), Tally (marksman rifle), Pike (light bolt sniper), Grinder (belt-fed).
+    "486053": "craigsmith", "417688": "SuperPhat", "165809": "sidohzen", "881369": "serøutōnin--deprivəd",
+    "712577": "areniporgen", "764954": "Christian.Combrinck", "883067": "serøutōnin--deprivəd",
+    "385785": "Rijam", "696023": "areniporgen", "416417": "SuperPhat",
 }
 
 
@@ -810,6 +815,204 @@ def breach_c(S, v, rng):
     return shelf(peak_eq(peak_eq(mix, 1700, 2.0, 1.0), 300, -2.0, 1.0), 4000, 3.5)
 
 
+# ---- Arc: bullpup auto rifle (95 ms between shots). Higher, tighter and more mechanical than the Forge.
+ARC_BOLT = [1700, 2800, 4300, 6100]
+
+
+def arc_a(S, v, rng):
+    """Short high crack with the action clacking right behind it."""
+    n = int(SR * 0.22)
+    mix = np.zeros(n)
+    pr = [1.0, 1.03, 0.975][v]
+    main = pitch(S.shot("416417", [2, 3, 4][v], 0.3), pr * 1.05)
+    add(mix, fit(decay(hp(main, 1300), 5, 17), n), 1.0)
+    add(mix, fit(decay(bp(main, 250, 4000), 12, 38), n), 1.0)
+    add(mix, sub_sweep(165 * pr, 62, 22, 80, 14), 0.4)
+    add(mix, click(rng, 0.45, 2500, 11000), 0.5)
+    add(mix, mech(rng, n, [(30, 1.0, ARC_BOLT, 8, 2500, 10000), (62, 0.8, [2000, 3300, 5000], 9, 2200, 9000)]), 0.22)
+    return peak_eq(peak_eq(mix, 3200, 3.0, 0.9), 450, -2.0, 1.0)
+
+
+def arc_b(S, v, rng):
+    """Thicker bark with a low thump."""
+    n = int(SR * 0.25)
+    mix = np.zeros(n)
+    pr = [1.0, 0.97, 1.03][v]
+    main = pitch(S.shot("165809", [0, 2, 4][v], 0.3), pr)
+    add(mix, fit(decay(hp(main, 1100), 4, 14), n), 1.0)
+    add(mix, fit(decay(bp(main, 180, 3500), 12, 34), n), 1.0)
+    add(mix, fit(decay(lp(pitch(S.shot("696023", 0, 0.3), pr), 600), 10, 32), n), 0.5)
+    add(mix, sub_sweep(140 * pr, 52, 28, 100, 16), 0.55)
+    add(mix, click(rng, 0.6, 1800, 10000), 0.6)
+    mix = np.tanh(1.4 * norm(mix)) / np.tanh(1.4)
+    add(mix, mech(rng, n, [(32, 1.0, ARC_BOLT, 9, 2200, 9000), (66, 0.8, [1800, 2900, 4400], 10, 2000, 8000)]), 0.18)
+    return punch(peak_eq(mix, 2600, 2.5, 0.9), 0.6, 4)
+
+
+def arc_c(S, v, rng):
+    """The most mechanical: bright crack, a real steel click and a short ring."""
+    n = int(SR * 0.24)
+    mix = np.zeros(n)
+    pr = [1.0, 1.03, 0.97][v]
+    crack = pitch(S.shot("855655", 0, 0.3), pr * 1.06)
+    body = pitch(S.shot("416417", [3, 4, 2][v], 0.3), pr * 1.03)
+    add(mix, fit(decay(hp(crack, 1600), 4, 13), n), 1.0)
+    add(mix, fit(decay(bp(body, 250, 4500), 10, 30), n), 0.9)
+    add(mix, sub_sweep(160 * pr, 64, 20, 75, 13), 0.45)
+    add(mix, click(rng, 0.4, 3000, 11000), 0.55)
+    add(mix, ring([(2100, 1.0, 22), (3500, 0.7, 16), (5200, 0.5, 11)], pr, 0.12), 0.12)
+    add(mix, fade_out(pitch(S.shot("795318", [1, 4, 6][v], 0.08), pr), 20), 0.4, 34)
+    add(mix, mech(rng, n, [(28, 1.0, ARC_BOLT, 9, 2500, 10000), (60, 0.85, [2000, 3300, 5000, 6800], 10, 2200, 10000)]), 0.32)
+    return shelf(peak_eq(mix, 350, -2.0, 1.0), 4000, 4.0)
+
+
+# ---- Tally: semi-auto marksman rifle (222 ms between shots). The body carries a little room.
+def tally_a(S, v, rng):
+    """Hard, dry .308 crack."""
+    n = int(SR * 0.34)
+    mix = np.zeros(n)
+    pr = [1.0, 0.97, 1.03][v]
+    main = pitch(S.shot("712577"), pr)
+    add(mix, fit(decay(hp(main, 1100), 5, 16), n), 1.0)
+    add(mix, fit(decay(bp(main, 110, 3500), 16, 55), n), 1.0)
+    add(mix, fit(decay(bp(pitch(S.shot("764954", [1, 3, 6][v]), pr), 200, 3000), 12, 45), n), 0.6)
+    add(mix, sub_sweep(135 * pr, 46, 42, 150, 22), 0.6)
+    add(mix, click(rng, 0.6, 1800, 10000), 0.55)
+    mix = peak_eq(peak_eq(mix, 2600, 2.5, 0.9), 400, -1.5, 1.0)
+    return punch(with_room(S, mix, 0.16), 0.5, 5)
+
+
+def tally_b(S, v, rng):
+    """Big wooded-valley rifle: warm body, long low push."""
+    n = int(SR * 0.40)
+    mix = np.zeros(n)
+    pr = [1.0, 0.965, 1.03][v]
+    main = pitch(S.shot("883067"), pr)
+    add(mix, fit(decay(hp(main, 1000), 6, 20), n), 1.0)
+    add(mix, fit(decay(bp(main, 90, 3000), 20, 70), n), 1.0)
+    add(mix, fit(decay(lp(pitch(S.shot("385785"), pr), 700), 18, 60), n), 0.5)
+    add(mix, fit(decay(bp(pitch(S.shot("696023"), pr * [1.0, 1.04, 0.96][v]), 150, 2500), 14, 55), n), 0.5)
+    add(mix, sub_sweep(112 * pr, 38, 55, 190, 30), 0.6)
+    add(mix, click(rng, 0.8, 1300, 9000), 0.7)
+    mix = np.tanh(1.5 * norm(mix)) / np.tanh(1.5)
+    mix = shelf(peak_eq(mix, 100, 2.0, 0.8), 5000, 2.0)
+    return punch(with_room(S, mix, 0.22, 0.08), 0.8, 5)
+
+
+def tally_c(S, v, rng):
+    """Bright crack with a receiver ping and an op-rod clack."""
+    n = int(SR * 0.36)
+    mix = np.zeros(n)
+    pr = [1.0, 1.03, 0.97][v]
+    main = pitch(S.shot("764954", [1, 3, 6][v]), pr)
+    add(mix, fit(decay(hp(pitch(S.shot("712577"), pr * 1.04), 1400), 5, 17), n), 1.0)
+    add(mix, fit(decay(bp(main, 150, 4500), 16, 60), n), 1.0)
+    add(mix, fit(decay(bp(pitch(S.shot("696023"), pr), 150, 1800), 14, 50), n), 0.5)
+    add(mix, sub_sweep(128 * pr, 48, 40, 140, 20), 0.55)
+    add(mix, click(rng, 0.45, 2500, 11000), 0.6)
+    add(mix, ring([(1900, 1.0, 38), (3150, 0.7, 28), (4700, 0.4, 18)], pr, 0.2), 0.13)
+    add(mix, mech(rng, n, [(55, 1.0, [1300, 2100, 3400, 5000], 13, 1800, 9000),
+                           (105, 0.7, [1600, 2600, 4000], 12, 1800, 8000)]), 0.2)
+    mix = shelf(peak_eq(mix, 320, -2.0, 1.0), 4000, 3.5)
+    return with_room(S, mix, 0.16)
+
+
+# ---- Pike: light, fast bolt sniper (600 ms rechamber). Whip crack, lean low end of its own.
+def pike_a(S, v, rng):
+    """Whip-thin crack, very little boom."""
+    n = int(SR * 0.28)
+    mix = np.zeros(n)
+    pr = [1.0, 1.035, 0.97][v]
+    crack = pitch(S.shot("712577"), pr * 1.08)  # one clean, dense crack instead of three uneven takes
+    add(mix, fit(decay(hp(crack, 1300), 8, 30), n), 1.0)
+    add(mix, fit(decay(bp(crack, 450, 3500), 14, 50), n), 0.7)
+    add(mix, fit(decay(hp(pitch(S.shot("764954", 3), pr * 1.06), 1800), 5, 16), n), 0.5)
+    add(mix, sub_sweep(155 * pr, 62, 24, 80, 14), 0.32)
+    add(mix, click(rng, 0.4, 3000, 12000), 0.5)
+    add(mix, noise_crack(rng, 2200, 9000, 6), 0.35)
+    return peak_eq(mix, 3000, 2.5, 0.9)
+
+
+def pike_b(S, v, rng):
+    """Fuller body under the whip, still lean."""
+    n = int(SR * 0.33)
+    mix = np.zeros(n)
+    pr = [1.0, 0.97, 1.03][v]
+    main = pitch(S.shot("883067"), pr * 1.06)
+    add(mix, fit(decay(hp(main, 1300), 8, 28), n), 1.0)
+    add(mix, fit(decay(bp(main, 300, 3200), 16, 60), n), 0.9)
+    add(mix, fit(decay(lp(pitch(S.shot("385785"), pr * 1.1), 800), 12, 42), n), 0.3)
+    add(mix, sub_sweep(135 * pr, 52, 36, 120, 18), 0.32)
+    add(mix, click(rng, 0.5, 2200, 11000), 0.65)
+    add(mix, noise_crack(rng, 1800, 8000, 6), 0.35)
+    mix = np.tanh(1.3 * norm(mix)) / np.tanh(1.3)
+    return punch(peak_eq(mix, 2800, 2.5, 0.9), 0.7, 4)
+
+
+def pike_c(S, v, rng):
+    """Brightest: metallic snap with a thin high ring."""
+    n = int(SR * 0.30)
+    mix = np.zeros(n)
+    pr = [1.0, 1.03, 0.97][v]
+    met = pitch(S.shot("855842"), pr * 1.12)
+    add(mix, fit(decay(hp(met, 1700), 6, 20), n), 1.0)
+    add(mix, fit(decay(hp(pitch(S.shot("712577"), pr * 1.08), 1200), 8, 28), n), 0.8)
+    add(mix, fit(decay(bp(pitch(S.shot("696023"), pr * 1.08), 300, 3800), 14, 50), n), 0.7)
+    add(mix, sub_sweep(150 * pr, 60, 26, 90, 14), 0.28)
+    add(mix, click(rng, 0.35, 3000, 12000), 0.6)
+    add(mix, ring([(1500, 1.0, 34), (2600, 0.7, 26), (4100, 0.5, 18), (5900, 0.3, 12)], pr, 0.2), 0.15)
+    add(mix, mech(rng, n, [(40, 1.0, [1800, 2900, 4500], 11, 2200, 9000)]), 0.12)
+    return shelf(peak_eq(mix, 350, -2.0, 1.0), 4000, 4.0)
+
+
+# ---- Grinder: belt-fed heavy (77 ms between shots). Low end from the machine-gun recordings themselves.
+def grinder_a(S, v, rng):
+    """Tight, even chug."""
+    n = int(SR * 0.19)
+    mix = np.zeros(n)
+    pr = [1.0, 0.975, 1.025][v]
+    low = pitch(S.shot("486053", 1, 0.25), pr)
+    add(mix, fit(decay(hp(pitch(S.shot("165809", 3, 0.25), pr * 0.96), 1000), 3, 10), n), 1.0)
+    add(mix, fit(decay(bp(low, 60, 2200), 12, 26), n), 1.0)
+    add(mix, sub_sweep(125 * pr, 50, 20, 70, 12), 0.45)
+    add(mix, click(rng, 0.6, 1800, 10000), 0.55)
+    add(mix, mech(rng, n, [(26, 1.0, [1000, 1700, 2700], 9, 1500, 7000)]), 0.12)
+    return punch(peak_eq(mix, 2200, 2.5, 0.9), 0.5, 4)
+
+
+def grinder_b(S, v, rng):
+    """Deep hammering: the heaviest per shot."""
+    n = int(SR * 0.21)
+    mix = np.zeros(n)
+    pr = [1.0, 0.965, 1.03][v]
+    main = pitch(S.shot("417688", [8, 9, 10][v], 0.25), pr * 0.95)
+    add(mix, fit(decay(hp(main, 900), 4, 12), n), 1.0)
+    add(mix, fit(decay(bp(main, 80, 2600), 12, 28), n), 1.0)
+    add(mix, fit(decay(lp(pitch(S.shot("486053", [1, 3, 0][v], 0.25), pr * 0.92), 320), 12, 28), n), 0.7)
+    add(mix, fit(decay(lp(pitch(S.shot("385785", 0, 0.25), pr * 0.9), 500), 10, 26), n), 0.4)
+    add(mix, sub_sweep(110 * pr, 42, 24, 80, 14), 0.5)
+    add(mix, click(rng, 0.8, 1300, 9000), 0.7)
+    mix = np.tanh(1.6 * norm(mix)) / np.tanh(1.6)
+    return punch(shelf(peak_eq(mix, 95, 2.0, 0.8), 4500, 2.0), 0.9, 4)
+
+
+def grinder_c(S, v, rng):
+    """Bright bark with the feed tray and belt rattling."""
+    n = int(SR * 0.2)
+    mix = np.zeros(n)
+    pr = [1.0, 1.03, 0.975][v]
+    main = pitch(S.shot("165809", 4, 0.25), pr * 0.94)
+    add(mix, fit(decay(hp(main, 1200), 4, 12), n), 1.0)
+    add(mix, fit(decay(bp(main, 200, 4000), 10, 26), n), 0.9)
+    add(mix, fit(decay(bp(pitch(S.shot("486053", 0, 0.25), pr), 60, 1500), 12, 26), n), 0.7)
+    add(mix, sub_sweep(120 * pr, 50, 20, 70, 12), 0.4)
+    add(mix, click(rng, 0.45, 2500, 11000), 0.55)
+    add(mix, fade_out(hp(S.event("881369", [1, 6, 4][v], 0.07), 1200), 25), 0.22, 30)  # belt/link foley
+    add(mix, mech(rng, n, [(24, 1.0, [900, 1500, 2400, 3800], 10, 1500, 8000),
+                           (50, 0.8, [1200, 2000, 3100], 10, 1500, 8000)]), 0.28)
+    return shelf(peak_eq(mix, 350, -2.0, 1.0), 4000, 3.5)
+
+
 # Tail/far settings: natural tail sources (id, shot index, gain), IR decay, band, length, level.
 OPTIONS = {
     "forge": {
@@ -948,8 +1151,72 @@ OPTIONS.update({
                   tail_hp=110, tail_len=1.85, tail_db=-9, wet=1.1, far_src=("541164", 0.6), far_lp=2600),
     },
 })
+OPTIONS.update({
+    "arc": {
+        "a": dict(fn=arc_a, name="Shortstroke",
+                  description="Tight and punchy: a short high crack with the action clacking right behind it.",
+                  r_next=-24, tail_src=[("416417", 2, 1.0)], ir_tau=0.35, tail_lp=7000, tail_hp=140,
+                  tail_len=0.95, tail_db=-14, wet=0.8, far_src=("541164", 0.35), far_lp=2600),
+        "b": dict(fn=arc_b, name="Cheekweld",
+                  description="Heavy and cinematic: a thicker bark with a low thump and a wider echo.",
+                  r_next=-20, tail_src=[("seg", "165809", 1.2, 1.0), ("696023", 0, 0.6)], ir_tau=0.7, tail_lp=5200,
+                  tail_hp=90, tail_low=3.0, tail_len=1.5, tail_db=-11, wet=1.1, far_src=("541164", 0.6), far_lp=2000),
+        "c": dict(fn=arc_c, name="Clockwork",
+                  description="Crisp and mechanical: bright crack, a steel click and a short ring on every round.",
+                  r_next=-22, tail_src=[("416417", 3, 1.0), ("855655", 0, 0.6)], ir_tau=0.5, tail_lp=9000,
+                  tail_hp=150, tail_len=1.2, tail_db=-12, wet=0.9, far_src=("541164", 0.4), far_lp=3000),
+    },
+    "tally": {
+        "a": dict(fn=tally_a, name="Plumbline",
+                  description="Tight and punchy: a hard dry .308 crack with a clean, long echo.",
+                  r_next=-24, tail_src=[("712577", 0, 1.0), ("883067", 0, 0.6)], ir_tau=0.7, tail_lp=6500,
+                  tail_hp=100, tail_len=1.5, tail_db=-11, wet=0.9, far_src=("541164", 0.5), far_lp=2300),
+        "b": dict(fn=tally_b, name="Longacre",
+                  description="Heavy and cinematic: a warm, weighty rifle with a long rolling valley tail.",
+                  r_next=-20, tail_src=[("883067", 0, 1.0), ("385785", 0, 0.5), ("696023", 0, 0.5)], ir_tau=1.1,
+                  tail_lp=4800, tail_hp=60, tail_low=5.0, tail_len=2.0, tail_db=-8, wet=1.2,
+                  far_src=("541164", 0.8), far_lp=1800),
+        "c": dict(fn=tally_c, name="Sear",
+                  description="Crisp and mechanical: bright crack, a receiver ping and the op-rod clacking home.",
+                  r_next=-22, tail_src=[("764954", 1, 1.0), ("883067", 0, 0.7)], ir_tau=0.85, tail_lp=8500,
+                  tail_hp=120, tail_len=1.7, tail_db=-10, wet=1.0, far_src=("541164", 0.5), far_lp=2700),
+    },
+    "pike": {
+        "a": dict(fn=pike_a, name="Whipcrack",
+                  description="Tight and punchy: a whip-thin crack with almost no boom and a quick echo.",
+                  r_next=-10, tail_src=[("764954", 3, 1.0), ("696023", 0, 0.6)], ir_tau=0.6, tail_lp=7500,
+                  tail_hp=150, tail_len=1.3, tail_db=-12, wet=0.9, far_src=("541164", 0.4), far_lp=2800),
+        "b": dict(fn=pike_b, name="Longbow",
+                  description="Heavy and cinematic: a fuller body under the whip and a longer wooded tail.",
+                  r_next=-10, tail_src=[("883067", 0, 1.0), ("696023", 0, 0.5)], ir_tau=0.9, tail_lp=5500,
+                  tail_hp=100, tail_low=2.0, tail_len=1.7, tail_db=-10, wet=1.1, far_src=("541164", 0.6), far_lp=2200),
+        "c": dict(fn=pike_c, name="Needle",
+                  description="Crisp and mechanical: the brightest snap, with a thin high ring off the barrel.",
+                  r_next=-10, tail_src=[("696023", 0, 0.8), ("881733", 0, 0.7)], ir_tau=0.7, tail_lp=9500,
+                  tail_hp=170, tail_len=1.45, tail_db=-11, wet=1.0, far_src=("541164", 0.4), far_lp=3200),
+    },
+    "grinder": {
+        "a": dict(fn=grinder_a, name="Treadmill",
+                  description="Tight and punchy: an even, dry chug that stays separate at full rate.",
+                  r_next=-22, tail_src=[("seg", "165809", 1.2, 1.0)], ir_tau=0.5, tail_lp=6000, tail_hp=100,
+                  tail_len=1.3, tail_db=-12, wet=0.9, far_src=("541164", 0.5), far_lp=2300),
+        "b": dict(fn=grinder_b, name="Jackhammer",
+                  description="Heavy and cinematic: deep hammering rounds and a long, low roll after the burst.",
+                  r_next=-18, tail_src=[("seg", "417688", 2.62, 1.0), ("seg", "165809", 3.2, 0.5)], ir_tau=1.0,
+                  tail_lp=4800, tail_hp=55, tail_low=5.0, tail_len=1.9, tail_db=-9, wet=1.2,
+                  far_src=("541164", 0.8), far_lp=1800),
+        "c": dict(fn=grinder_c, name="Chainlink",
+                  description="Crisp and mechanical: a bright bark with the feed tray and belt rattling through it.",
+                  r_next=-20, tail_src=[("seg", "165809", 3.2, 1.0), ("seg", "417688", 7.75, 0.5)], ir_tau=0.7,
+                  tail_lp=8500, tail_hp=120, tail_len=1.5, tail_db=-11, wet=1.0, far_src=("541164", 0.5), far_lp=2700),
+    },
+})
 INTERVAL_MS = {"forge": 125, "wren": 155, "anvil": 500, "viper": 66, "kestrel": 1300,
-               "hornet": 62, "lancer": 68, "hush": 90, "breach": 900}
+               "hornet": 62, "lancer": 68, "hush": 90, "breach": 900,
+               "arc": 95, "tally": 222, "pike": 600, "grinder": 77}
+# Round 4: wanted loudness relative to the Forge, lowered if any shot would need more clip than MAX_DRIVE.
+ROUND4_OFFSET_DB = {"arc": -0.3, "tally": 1.0, "pike": 1.0, "grinder": -0.5}
+MAX_DRIVE = 2.4  # x2.4 = 7.6 dB into the soft clipper
 BURST = {"lancer": (3, 68, 420)}  # rounds, gap inside the burst, gap between bursts (catalog)
 
 
@@ -963,11 +1230,13 @@ def shot_times(gun, count):
 FAR = {  # slap-back delay (ms) and far-shot peak (dBFS); forge/wren keep their round-1 values
     "anvil": (60, -7.0), "viper": (45, -9.5), "kestrel": (80, -4.5),
     "hornet": (45, -10.0), "lancer": (50, -8.5), "hush": (40, -18.0), "breach": (75, -5.0),
+    "arc": (60, -6.5), "tally": (72, -5.5), "pike": (70, -5.5), "grinder": (62, -6.5),
 }
 # (preview name, shots in the plain preview, shots in the preview with extras)
 PREVIEW = {"forge": ("spray", 12, 25), "wren": ("tap", 5, 12), "anvil": ("tap", 6, 6),
            "viper": ("spray", 16, 24), "kestrel": ("bolt", 3, 5), "hornet": ("spray", 12, 18),
-           "lancer": ("burst", 9, 15), "hush": ("spray", 12, 30), "breach": ("pump", 3, 6)}
+           "lancer": ("burst", 9, 15), "hush": ("spray", 12, 30), "breach": ("pump", 3, 6),
+           "arc": ("spray", 12, 30), "tally": ("tap", 5, 18), "pike": ("bolt", 3, 5), "grinder": ("spray", 16, 45)}
 WREN_OFFSET_DB = -2.5  # Wren loudness relative to Forge
 
 
@@ -981,7 +1250,7 @@ def residual_db(x, at_ms):
     return float(db(np.sqrt(np.mean(seg ** 2))) - db(np.max(np.abs(x))))
 
 
-def master_once(dry, target_lufs, extra_tau_ms):
+def master_once(dry, target_lufs, extra_tau_ms, fixed=1.6):
     x = hp(dry, 28)
     if extra_tau_ms:
         x = decay(x, 12, extra_tau_ms)
@@ -994,7 +1263,7 @@ def master_once(dry, target_lufs, extra_tau_ms):
         return fade_out(norm(hp(softclip(x, g), 20), CEIL), 10)
 
     if target_lufs is None:
-        return render(1.6), 1.6
+        return render(fixed), fixed
     if loudness(render(lo)) >= target_lufs:
         y = render(lo)
         return y * 10 ** ((target_lufs - loudness(y)) / 20), lo
@@ -1378,6 +1647,140 @@ EXTRAS.update({
 })
 
 
+ARC_JSON = dict(casingDelayMs=[380, 520], hissMinShots=6, hissLongShots=15)
+TALLY_JSON = dict(casingDelayMs=[400, 540], hissMinShots=6, hissLongShots=15)
+PIKE_JSON = dict(casingDelayMs=[300, 400], hissMinShots=3, hissLongShots=5)
+GRINDER_JSON = dict(casingDelayMs=[380, 520], hissMinShots=15, hissLongShots=40)
+_RIFLE = dict(loud=-29.0, peak=(-18.0, -14.0))
+# Quick straight-pull bolt: one clack back, one clack home.
+_PIKE = dict(_RIFLE, json=PIKE_JSON, cascade=None, hold=0.1, decay_div=2.6)
+# Belt links trickling through the cascade (event in the M60 belt recording, start ms, gain).
+_LINKS = [(1, 70, 0.5), (4, 110, 0.45), (6, 50, 0.5), (0, 130, 0.4), (2, 90, 0.45), (5, 60, 0.4)]
+# Separate link files, one played per shot by the page: (belt event, pitch, ring base Hz).
+_LINK_FILES = [(1, 1.0, 3900), (4, 1.08, 4600), (6, 0.94, 3400), (2, 1.04, 5200)]
+_GRINDER = dict(json=GRINDER_JSON, loud=-27.5, peak=(-17.0, -13.0), cascade_links=_LINKS, link_files=_LINK_FILES)
+EXTRAS.update({
+    ("arc", "a"): dict(
+        _RIFLE, json=ARC_JSON, hp=900, shelf=(9500, -3.0), hold=0.08, decay_div=3.4,
+        casings=[("210102", 7, 1.04, 0.55), ("318964", 14, 0.95, 0.55), ("210102", 6, 1.00, 0.50),
+                 ("490309", 2, 0.90, 0.55), ("318964", 16, 0.94, 0.50), ("210102", 2, 1.00, 0.55)],
+        cascade=dict(dur=1.0, peak=-14.0, hold=0.3, fade=120,
+                     parts=[("337236", 2, 1.0, 1.0, 0), ("337236", 6, 0.98, 0.8, 220), ("834236", 2, 1.0, 0.45, 40),
+                            ("210102", 6, 1.0, 0.5, 340), ("318964", 16, 0.94, 0.45, 500)]),
+        hiss_short=dict(dur=0.55, scale=0.8), hiss_long=dict(dur=1.7, scale=0.75, shift=0.45)),
+    ("arc", "b"): dict(
+        _RIFLE, json=ARC_JSON, hp=650, shelf=(7500, -5.0), hold=0.12, decay_div=2.4,
+        casings=[("210102", 0, 0.92, 0.80), ("210102", 4, 0.94, 0.85), ("318964", 18, 0.86, 0.85),
+                 ("490309", 0, 0.87, 0.85), ("210102", 3, 0.92, 0.85), ("490309", 4, 0.88, 0.85)],
+        cascade=dict(dur=1.35, peak=-14.0, hold=0.45, fade=180,
+                     parts=[("337236", 7, 0.92, 1.0, 0), ("337236", 5, 0.9, 0.9, 260), ("834236", 5, 0.92, 0.5, 30),
+                            ("490309", 0, 0.87, 0.5, 160), ("210102", 4, 0.9, 0.5, 520)]),
+        hiss_short=dict(dur=0.75, scale=1.15, top=6800), hiss_long=dict(dur=2.3, scale=1.1, top=9500, shift=0.9)),
+    ("arc", "c"): dict(
+        _RIFLE, json=ARC_JSON, hp=800, shelf=(10000, -2.0), hold=0.1, decay_div=2.8,
+        casings=[("210102", 3, 1.00, 0.70), ("318964", 5, 0.95, 0.65), ("210102", 7, 0.97, 0.70),
+                 ("490309", 4, 0.93, 0.70), ("318964", 9, 0.95, 0.58), ("210102", 0, 1.03, 0.70)],
+        cascade=dict(dur=1.2, peak=-14.0, hold=0.4, fade=150,
+                     parts=[("337236", 5, 1.0, 1.0, 0), ("337236", 0, 0.97, 0.9, 230), ("834236", 0, 1.0, 0.5, 30),
+                            ("318964", 9, 0.95, 0.5, 400), ("210102", 3, 1.0, 0.45, 540)]),
+        hiss_short=dict(dur=0.65, scale=1.0), hiss_long=dict(dur=2.0, scale=0.95, shift=1.3)),
+    # Tally: bigger .30-calibre brass, including the .30 cal drop recording 460859.
+    ("tally", "a"): dict(
+        _RIFLE, json=TALLY_JSON, hp=700, shelf=(8500, -4.0), hold=0.12, decay_div=2.6,
+        casings=[("460859", 0, 0.92, 0.85), ("460859", 5, 0.86, 0.60), ("210102", 3, 0.86, 0.85),
+                 ("210102", 0, 0.88, 0.80), ("318964", 18, 0.82, 0.85), ("490309", 0, 0.85, 0.85)],
+        cascade=dict(dur=1.2, peak=-14.0, hold=0.4, fade=150,
+                     parts=[("337236", 6, 0.9, 1.0, 0), ("337236", 2, 0.88, 0.8, 250), ("460859", 5, 0.86, 0.6, 120),
+                            ("210102", 3, 0.86, 0.5, 420), ("460859", 0, 0.92, 0.5, 600)]),
+        hiss_short=dict(dur=0.6, scale=0.9), hiss_long=dict(dur=1.9, scale=0.85, shift=0.35)),
+    ("tally", "b"): dict(
+        _RIFLE, json=TALLY_JSON, hp=550, shelf=(7000, -6.0), hold=0.14, decay_div=2.2,
+        casings=[("460859", 0, 0.84, 0.90), ("460859", 5, 0.80, 0.70), ("210102", 4, 0.84, 0.90),
+                 ("210102", 3, 0.82, 0.90), ("490309", 4, 0.83, 0.88), ("210102", 7, 0.83, 0.85)],
+        cascade=dict(dur=1.45, peak=-14.0, hold=0.5, fade=200,
+                     parts=[("337236", 5, 0.86, 1.0, 0), ("337236", 7, 0.84, 0.9, 290), ("460859", 5, 0.8, 0.6, 140),
+                            ("490309", 4, 0.83, 0.5, 480), ("460859", 0, 0.84, 0.5, 700)]),
+        hiss_short=dict(dur=0.8, scale=1.25, top=6500), hiss_long=dict(dur=2.5, scale=1.2, top=9000, shift=1.0)),
+    ("tally", "c"): dict(
+        _RIFLE, json=TALLY_JSON, hp=750, shelf=(9500, -3.0), hold=0.11, decay_div=2.6,
+        casings=[("460859", 0, 0.98, 0.80), ("460859", 5, 0.92, 0.55), ("210102", 0, 0.92, 0.80),
+                 ("318964", 18, 0.87, 0.85), ("210102", 7, 0.90, 0.80), ("490309", 0, 0.89, 0.85)],
+        cascade=dict(dur=1.3, peak=-14.0, hold=0.45, fade=170,
+                     parts=[("337236", 0, 0.93, 1.0, 0), ("337236", 6, 0.9, 0.8, 240), ("460859", 5, 0.92, 0.6, 100),
+                            ("318964", 18, 0.87, 0.5, 450), ("460859", 0, 0.98, 0.5, 640)]),
+        hiss_short=dict(dur=0.65, scale=1.0), hiss_long=dict(dur=2.1, scale=1.0, shift=1.6)),
+    ("pike", "a"): dict(
+        _PIKE, hp=850, shelf=(9500, -3.0),
+        casings=[("210102", 7, 1.00, 0.60), ("210102", 0, 0.98, 0.60), ("318964", 14, 0.92, 0.60),
+                 ("490309", 2, 0.90, 0.60)],
+        hiss_short=dict(dur=0.5, scale=0.75), hiss_long=dict(dur=1.4, scale=0.65, shift=0.6),
+        bolt=dict(dur=0.32, peak=-10.0, low=0.0, high=1.0, parts=[
+            ("802673", 0.495, 0.15, 1.05, 1.0, 0), ("802673", 1.06, 0.1, 1.05, 0.4, 85),
+            ("802673", 1.44, 0.11, 1.05, 1.0, 150)])),
+    ("pike", "b"): dict(
+        _PIKE, hp=650, shelf=(8000, -5.0),
+        casings=[("210102", 3, 0.92, 0.70), ("210102", 4, 0.93, 0.70), ("490309", 4, 0.88, 0.70),
+                 ("318964", 18, 0.86, 0.70)],
+        hiss_short=dict(dur=0.6, scale=0.95, top=7000), hiss_long=dict(dur=1.7, scale=0.8, top=10000, shift=1.1),
+        bolt=dict(dur=0.43, peak=-9.5, low=3.0, high=-1.0, parts=[
+            ("706404", 0.22, 0.15, 0.85, 1.0, 0), ("802673", 0.45, 0.17, 0.92, 0.6, 10),
+            ("802673", 1.06, 0.1, 0.92, 0.35, 120), ("706404", 0.63, 0.16, 0.85, 1.0, 205)])),
+    ("pike", "c"): dict(
+        _PIKE, hp=900, shelf=(10500, -2.0),
+        casings=[("210102", 0, 1.05, 0.60), ("318964", 5, 0.97, 0.60), ("210102", 6, 1.02, 0.50),
+                 ("490309", 0, 0.92, 0.65)],
+        hiss_short=dict(dur=0.55, scale=0.85), hiss_long=dict(dur=1.5, scale=0.7, shift=1.7),
+        bolt=dict(dur=0.32, peak=-10.0, low=-1.0, high=3.0, parts=[
+            ("204204", 0.25, 0.15, 1.0, 1.0, 0), ("802673", 1.06, 0.1, 1.1, 0.4, 90),
+            ("802673", 1.44, 0.11, 1.1, 1.0, 160), ("249161", 1.62, 0.1, 1.0, 0.5, 167)])),
+    # Grinder: rifle brass a little louder than the rifles', each with a belt-link clink; long cascade.
+    ("grinder", "a"): dict(
+        _GRINDER, hp=850, shelf=(9500, -3.0), hold=0.09, decay_div=3.0,
+        casings=[("210102", 7, 0.98, 0.60), ("318964", 14, 0.92, 0.60), ("210102", 0, 0.96, 0.60),
+                 ("490309", 2, 0.89, 0.60), ("318964", 16, 0.92, 0.50), ("210102", 3, 0.95, 0.60)],
+        cascade=dict(dur=1.6, peak=-13.0, hold=0.7, fade=220, links=True,
+                     parts=[("337236", 6, 0.96, 1.0, 0), ("337236", 2, 0.94, 0.9, 230), ("337236", 5, 0.97, 0.8, 520),
+                            ("834236", 2, 0.95, 0.5, 60), ("210102", 7, 0.98, 0.5, 760), ("318964", 14, 0.92, 0.45, 950)]),
+        hiss_short=dict(dur=0.7, scale=1.0), hiss_long=dict(dur=2.2, scale=1.0, shift=0.3)),
+    ("grinder", "b"): dict(
+        _GRINDER, link_pitch=0.92, link_shelf=-2.0, hp=600, shelf=(7200, -5.0), hold=0.14, decay_div=2.2,
+        casings=[("210102", 3, 0.86, 0.88), ("210102", 4, 0.88, 0.88), ("490309", 4, 0.85, 0.88),
+                 ("318964", 18, 0.83, 0.88), ("210102", 0, 0.86, 0.85), ("490309", 0, 0.86, 0.88)],
+        cascade=dict(dur=2.0, peak=-13.0, hold=0.9, fade=280, links=True,
+                     parts=[("337236", 5, 0.88, 1.0, 0), ("337236", 7, 0.86, 0.9, 290), ("337236", 0, 0.9, 0.8, 640),
+                            ("834236", 5, 0.9, 0.5, 20), ("490309", 4, 0.85, 0.5, 900), ("210102", 3, 0.86, 0.5, 1150)]),
+        hiss_short=dict(dur=0.8, scale=1.25, top=6500), hiss_long=dict(dur=2.5, scale=1.2, top=9000, shift=0.8)),
+    ("grinder", "c"): dict(
+        _GRINDER, link_pitch=1.06, link_shelf=2.0, hp=800, shelf=(10000, -2.0), hold=0.1, decay_div=2.6,
+        casings=[("210102", 0, 1.00, 0.72), ("318964", 5, 0.93, 0.66), ("210102", 7, 0.94, 0.72),
+                 ("490309", 0, 0.90, 0.75), ("318964", 9, 0.93, 0.58), ("210102", 4, 0.98, 0.72)],
+        cascade=dict(dur=1.8, peak=-13.0, hold=0.8, fade=250, links=True,
+                     parts=[("337236", 0, 0.95, 1.0, 0), ("337236", 6, 0.93, 0.9, 250), ("337236", 4, 0.98, 0.8, 560),
+                            ("834236", 0, 1.0, 0.5, 40), ("318964", 9, 0.93, 0.5, 820), ("210102", 0, 1.0, 0.5, 1050)]),
+        hiss_short=dict(dur=0.7, scale=1.05), hiss_long=dict(dur=2.4, scale=1.1, shift=1.4)),
+})
+
+
+def link_clink(S, k):
+    """One belt link: a short bright clink cut from the M60 belt recording."""
+    x = hp(S.event("881369", k, 0.12), 1800)
+    return norm(fade_out(decay(x, 15, 30), 30))
+
+
+def make_links(S, P):
+    """Belt-link clinks: a recorded M60 link hit with a thin synthesized ring so it reads over the brass."""
+    out = []
+    shift = P.get("link_pitch", 1.0)
+    for k, ratio, f0 in P["link_files"]:
+        n = int(SR * 0.15)
+        mix = np.zeros(n)
+        add(mix, fit(norm(decay(hp(pitch(S.event("881369", k, 0.14), ratio * shift), 2000), 10, 28)), n), 1.0)
+        add(mix, ring([(f0, 1.0, 22), (f0 * 1.53, 0.6, 15), (f0 * 2.21, 0.35, 10)], ratio * shift, 0.12), 0.3)
+        mix = fade_out(shelf(mix, 6000, P.get("link_shelf", 0.0)), 30)
+        out.append(level_even(mix, -30.0, (-17.0, -15.0)))
+    return out
+
+
 def make_bolt(S, B):
     """Bolt cycle (open, eject, close) assembled from recorded stages."""
     n = int(SR * B["dur"])
@@ -1449,6 +1852,10 @@ def make_casing_set(S, P):
         else:
             sid, k, ratio, max_s = entry
             x = pitch(S.event(sid, k), ratio)[:int(SR * max_s)]
+        if P.get("links"):
+            k_link, at_ms, gain = P["links"][len(out) % len(P["links"])]
+            x = norm(x)
+            add(x, link_clink(S, k_link), gain, at_ms)
         out.append(level_even(casing_shape(x, P, P["hold"], 50), P["loud"], P["peak"]))
     C = P.get("cascade")
     if C is None:
@@ -1456,6 +1863,9 @@ def make_casing_set(S, P):
     mix = np.zeros(int(SR * C["dur"]))
     for sid, k, ratio, gain, at_ms in C["parts"]:
         add(mix, pitch(S.event(sid, k, C["dur"]), ratio), gain, at_ms)
+    if C.get("links"):  # links keep trickling through a belt-fed cascade
+        for i, (k_link, at_ms, gain) in enumerate(P["cascade_links"] * 2):
+            add(mix, link_clink(S, k_link), gain * 0.5, 60 + i * C["dur"] * 1000 * 0.07 + at_ms * 0.3)
     cascade = level_even(casing_shape(mix, P, C["hold"], C["fade"], 2.5), P["loud"] + 3.5, (C["peak"] - 2.5, C["peak"]))
     return out, cascade
 
@@ -1463,7 +1873,7 @@ def make_casing_set(S, P):
 def make_extras(S, out_dir, profile=None):
     """Casings, barrel hiss and action sounds for one option. Returns (info `extras` object, arrays)."""
     S.used = set()
-    bolt, cylinder, pump = None, [], None
+    bolt, cylinder, pump, links = None, [], None, []
     if profile is None:  # forge/c, the approved reference: left exactly as built in round 2
         casings = make_casings(S)
         cascade = make_cascade(S)
@@ -1480,6 +1890,8 @@ def make_extras(S, out_dir, profile=None):
             cylinder = make_cylinder(S, profile["cylinder"])
         if profile.get("pump"):
             pump = make_bolt(S, profile["pump"])  # same assembly: recorded rack, toned and levelled
+        if profile.get("link_files"):
+            links = make_links(S, profile)
     names = [f"casing_{i + 1}.wav" for i in range(len(casings))]
     cyl_names = [f"cyl_{i + 1}.wav" for i in range(len(cylinder))]
     files = list(zip(names, casings))
@@ -1489,6 +1901,8 @@ def make_extras(S, out_dir, profile=None):
     files += [("bolt.wav", bolt)] if bolt is not None else []
     files += [("pump.wav", pump)] if pump is not None else []
     files += list(zip(cyl_names, cylinder))
+    link_names = [f"link_{i + 1}.wav" for i in range(len(links))]
+    files += list(zip(link_names, links))
     for name, x in files:
         write(os.path.join(out_dir, name), x)
         describe(name[:-4], x)
@@ -1512,12 +1926,14 @@ def make_extras(S, out_dir, profile=None):
         info["cylinder"] = cyl_names
     if pump is not None:
         info["pump"] = "pump.wav"
+    if links:
+        info["links"] = link_names
     info["sources"] = [credit(s) for s in sorted(S.used)]
     if casings:
         loud = [loudness(c) for c in casings]
         print(f"      casing loudness spread: {min(loud):.1f} to {max(loud):.1f} ({max(loud) - min(loud):.1f} dB)")
     return info, dict(casings=casings, cascade=cascade, hiss_short=hiss_short, hiss_long=hiss_long,
-                      bolt=bolt, cylinder=cylinder, pump=pump)
+                      bolt=bolt, cylinder=cylinder, pump=pump, links=links)
 
 
 TAIL_EVERY_SHOT_MIN_GAP_MS = 400  # review page: slow guns get the tail on every shot
@@ -1545,6 +1961,8 @@ def render_extras_preview(shots, tail, ex, info, times, rng):
         if ex["casings"]:
             last_casing = t + rng.uniform(*info["casingDelayMs"])
             add(extras_only, ex["casings"][rng.integers(len(ex["casings"]))], 1.0, last_casing)
+            if ex.get("links"):  # belt-fed: one link per shot, 10-40 ms after the casing timing
+                add(extras_only, ex["links"][rng.integers(len(ex["links"]))], 1.0, last_casing + rng.uniform(10, 40))
     if count >= info["hissLongShots"]:
         if ex["cascade"] is not None:
             add(extras_only, ex["cascade"], 1.0, last_casing + 90)
@@ -1625,6 +2043,13 @@ def main():
                # allowed to sit below -1 dBFS); the shotgun is second only to the sniper.
                "lancer": forge_target + WREN_OFFSET_DB + 1.0, "hush": forge_target - 6.5,
                "breach": forge_target + 1.5}
+    for gun, offset in ROUND4_OFFSET_DB.items():
+        caps = {o: min(loudness(master_once(d, None, None, MAX_DRIVE)[0]) for d in ds)
+                for (g, o), ds in dry.items() if g == gun}
+        print(f"{gun}: loudest level each option reaches at the drive cap: "
+              + ", ".join(f"{o} {c:.2f}" for o, c in sorted(caps.items())) + f" (wanted {forge_target + offset:.2f})")
+        cap = min(caps.values())
+        targets[gun] = min(forge_target + offset, cap)
     print("loudness targets:", {k: round(v, 2) for k, v in targets.items()},
           "natural:", {f"{g}/{o}": round(v, 2) for (g, o), v in nat.items()})
 

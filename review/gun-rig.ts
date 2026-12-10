@@ -113,9 +113,12 @@ function makeReticleUnlit(optic: THREE.Object3D): boolean {
     found = true;
     const source = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as
       THREE.MeshStandardMaterial;
+    // A glowing reticle (the holo's red ring) carries its colour as emission
+    // over a black base; a scope's black crosshair has no emission.
+    const glows = source.emissive !== undefined && source.emissive.getHex() !== 0;
     mesh.material = new THREE.MeshBasicMaterial({
-      color: source.color?.clone() ?? new THREE.Color(0x000000),
-      map: source.map ?? null,
+      color: glows ? source.emissive.clone() : source.color?.clone() ?? new THREE.Color(0x000000),
+      map: glows ? source.emissiveMap ?? null : source.map ?? null,
       alphaMap: source.alphaMap ?? null,
       opacity: source.opacity,
       transparent: source.transparent,

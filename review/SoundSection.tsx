@@ -130,6 +130,7 @@ export function SoundSection({
         : null;
       const extrasFiles = {
         casings: stringList(rawExtras?.casings),
+        links: stringList(rawExtras?.links ?? info?.links),
         casingCascade: stringOrNull(rawExtras?.casingCascade),
         hissShort: stringOrNull(rawExtras?.hissShort),
         hissLong: stringOrNull(rawExtras?.hissLong),
@@ -139,7 +140,8 @@ export function SoundSection({
         cylinder: stringList(info?.cylinder ?? rawExtras?.cylinder),
       };
       const optional = (file: string | null) => (file ? buffer(file) : Promise.resolve(null));
-      const [shots, tail, farShot, farTail, casings, casingCascade, hissShort, hissLong, bolt, cylinder, pump] =
+      const [shots, tail, farShot, farTail, casings, casingCascade, hissShort, hissLong, bolt, cylinder, pump, links] =
+       
         await Promise.all([
           Promise.all(FILES.shots.map(buffer)),
           buffer(FILES.tail),
@@ -152,6 +154,7 @@ export function SoundSection({
           optional(extrasFiles.bolt),
           Promise.all(extrasFiles.cylinder.map(buffer)),
           optional(extrasFiles.pump),
+          Promise.all(extrasFiles.links.map(buffer)),
         ]);
       if (disposed) return;
 
@@ -170,25 +173,30 @@ export function SoundSection({
       extrasFiles.cylinder.forEach((file, index) => {
         if (!cylinder[index]) extrasMissing.push(file);
       });
-      if (rawExtras) {
+      extrasFiles.links.forEach((file, index) => {
+        if (!links[index]) extrasMissing.push(file);
+      });
+      // Links may sit at the top level of an info.json that has no extras object.
+      if (rawExtras || extrasFiles.links.length > 0) {
         extrasFiles.casings.forEach((file, index) => {
           if (!casings[index]) extrasMissing.push(file);
         });
         if (extrasFiles.casingCascade && !casingCascade) extrasMissing.push(extrasFiles.casingCascade);
         if (extrasFiles.hissShort && !hissShort) extrasMissing.push(extrasFiles.hissShort);
         if (extrasFiles.hissLong && !hissLong) extrasMissing.push(extrasFiles.hissLong);
-        const delay = Array.isArray(rawExtras.casingDelayMs) ? rawExtras.casingDelayMs : [];
+        const delay = Array.isArray(rawExtras?.casingDelayMs) ? rawExtras.casingDelayMs : [];
         const minDelay = numberOr(delay[0], 380);
         extras = {
           casings: casings.filter((casing): casing is AudioBuffer => casing !== null),
+          links: links.filter((link): link is AudioBuffer => link !== null),
           casingCascade,
           casingDelayMs: [minDelay, Math.max(minDelay, numberOr(delay[1], 520))],
           hissShort,
           hissLong,
-          hissMinShots: numberOr(rawExtras.hissMinShots, 6),
-          hissLongShots: numberOr(rawExtras.hissLongShots, 15),
+          hissMinShots: numberOr(rawExtras?.hissMinShots, 6),
+          hissLongShots: numberOr(rawExtras?.hissLongShots, 15),
         };
-        if (extras.casings.length === 0 && !casingCascade && !hissShort && !hissLong) extras = null;
+        if (extras.casings.length === 0 && extras.links.length === 0 && !casingCascade && !hissShort && !hissLong) extras = null;
       }
       const set: SoundSet = {
         shots: closeShots,
