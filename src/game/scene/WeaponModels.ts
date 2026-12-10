@@ -9,6 +9,12 @@ import {
 } from "../weapons/catalog";
 import { buildGunRig, type GunRig } from "../weapons/gun-rig";
 import { createGunParts, type GunParts } from "../weapons/gun-parts";
+import {
+  getWeaponStance,
+  getWeaponStanceTweak,
+  type StanceTweak,
+  type WeaponStance,
+} from "../weapons/stances";
 
 /** Per-gun model, optic and sound files, written by scripts/weapons. */
 const WEAPON_MODEL_MANIFEST_URL = "/assets/weapons/weapons.json";
@@ -30,6 +36,9 @@ export type LoadedGun = {
   id: WeaponId;
   /** Handling class from the catalog (scope overlay, sniper camera, audio). */
   handling: WeaponKind;
+  /** How the character holds it (weapons/stances.ts). */
+  stance: WeaponStance;
+  stanceTweak: StanceTweak | undefined;
   rig: GunRig;
   /** The gun in the weapon group frame, grip at the origin: goes in the hand. */
   hand: THREE.Group;
@@ -37,6 +46,8 @@ export type LoadedGun = {
   parts: GunParts;
   /** A second instance in the weapon group frame, centred: slung on the back. */
   back: THREE.Group;
+  /** Where `back` puts the grip: the gun's centre in the weapon group frame. */
+  centre: THREE.Vector3;
   /** Eye point when aiming, in the weapon group frame. */
   eye: THREE.Vector3;
   /** socket_muzzle in the weapon group frame. */
@@ -108,10 +119,13 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   return {
     id,
     handling: getWeapon(id).model,
+    stance: getWeaponStance(id),
+    stanceTweak: getWeaponStanceTweak(id),
     rig,
     hand,
     parts: createGunParts(rig.root, id),
     back,
+    centre,
     eye: toWeaponGroupFrame(rig.eye),
     muzzle: toWeaponGroupFrame(muzzle),
     eject: rig.eject ? toWeaponGroupFrame(rig.eject) : null,
