@@ -28,7 +28,9 @@ Checked on the Fab listings on 2026-12-09: both use the Fab Standard License and
 | --- | --- | --- | --- | --- |
 | Shots, tails, casings, belt links, heat hiss, bolt, pump and cylinder sounds | Layered and processed by `scripts/audio/make_review_sounds.py` from Freesound recordings, listed per gun with links in [`audio/weapons/SOURCES.md`](audio/weapons/SOURCES.md) | Various Freesound uploaders | CC0 1.0 (checked on each sound page) | Built from 128 kbps previews; swap in the original recordings before release. |
 
-The older placeholders (`/public/assets/weapons/gold-skin/`, `/public/assets/weapons/sights/` and the gunshot and reload sounds under `/public/assets/audio/improved/` and `/public/assets/audio/`) have no recorded source or licence. They are removed once the game uses the files above.
+The older placeholders with no recorded source or licence (the gold-skin rifle and sniper FBX, the sights FBX, and the gunshot, sniper shell, reload, dry-fire and kill sounds) were removed on 2026-12-10. Reloads, dry fire and the kill confirm use the synthesized fallbacks in `src/game/Audio.ts` until licensed recordings are added.
+
+Still unrecorded: the footstep, slide and crouch sounds (`/public/assets/audio/footsteps/`), `hit.wav` and the UI sounds (`/public/assets/audio/ui/`). Record a source or replace them before release.
 
 The animation clips under `/public/assets/animations/` come from a Fab pack whose licence forbids use with AI. The base characters above do not load them; do not process them with AI tools.
 

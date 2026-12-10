@@ -46,7 +46,7 @@ Originally started as an FPS prototype, converted to TPS for visible character f
   - Floating HP bars (billboard toward camera)
   - Ray-hit helpers, respawn after destruction
 - `src/game/Audio.ts`
-  - Audio manager (WebAudio), pooled gunshots, footsteps, hit sounds, file/synth fallback
+  - Audio manager (WebAudio), per-gun sound sets (`audio/gun-sounds.ts`), footsteps, hit sounds, file/synth fallback
 - `src/game/PerfHUD.tsx`
   - Overlay metrics presentation
 - `src/game/AssetLoader.ts`

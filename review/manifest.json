@@ -22,8 +22,8 @@
     "info": "info.json"
   },
   "referenceSound": {
-    "name": "Current game sound",
-    "url": "/assets/audio/improved/gun-sound.wav"
+    "name": "Forge in game (shot 1)",
+    "url": "/assets/audio/weapons/forge/shot_1.wav"
   },
   "guns": [
     {

@@ -6,7 +6,8 @@
 - **Animations**: Mixamo FBX files grouped by movement mode and rifle stance
 - **Practice maps**: procedural `Range` only. The deathmatch `Arena` was removed on 2026-12-09; a configurable arena comes after the asset phase.
 - **Sky**: procedural day sky (`@react-three/drei` `Sky`), tuned in `src/game/scene/day-environment.ts`. The selectable GLB sky domes were removed on 2026-12-09.
-- Audio uses WebAudio synth fallback unless files are added
+- Guns: 13 project-owned GLBs and 4 optics in `public/assets/weapons/` (listed in `weapons.json`), with per-gun CC0 sound sets
+- Audio uses WebAudio synth fallback where no file exists
 
 ## Asset Locations
 
@@ -56,9 +57,10 @@
 
 ### Audio
 
-- Drop audio files into `public/assets/audio/`
-- `AudioManager` attempts file load first
-- Synth fallback runs if decode/load fails
+- Gun sounds: one folder per gun in `public/assets/audio/weapons/<gun>/` with an `info.json`, copied in from the review page picks by `scripts/weapons/promote_picks.py`; sources in `audio/weapons/SOURCES.md`
+- Other sounds: `public/assets/audio/` (footsteps, hit, UI); `AudioManager` attempts file load first
+- Synth fallback runs if decode/load fails, and for reload, dry fire and kill confirm, which have no file
+- Record every file's source and licence in `public/assets/ATTRIBUTION.md`
 
 ## Asset Review Checklist
 

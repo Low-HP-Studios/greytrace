@@ -34,7 +34,8 @@ Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, 
 - **`weapons/catalog.ts`** — Every gun as data: damage steps by range and zone, spread, spray pattern, recovery, ADS zoom. `WeaponKind` (`rifle`/`sniper`) is now only a handling class (sniper scope overlay, sniper ADS camera, audio).
 - **`weapons/gun-rig.ts`**, **`scene/WeaponModels.ts`** — Per-gun GLB models (`public/assets/weapons/weapons.json`): `useLoadoutGuns` loads the primary and sidearm with their optic and builds each rig once (grip origin, barrel +Z, sockets for muzzle/eject/optic, eye point for ADS). Also used by the dev review page (`review/`).
 - **`Targets.tsx`** — Shootable character targets with HP, hit flash, death/respawn, plus helpers (`createDefaultTargets`, `raycastTargets`).
-- **`Audio.ts`** — `AudioManager` (Web Audio API) with voice pooling; synthesizes fallbacks when files are missing.
+- **`Audio.ts`**, **`audio/gun-sounds.ts`** — `AudioManager` (Web Audio API) with voice pooling; each gun plays its own sound set from `public/assets/audio/weapons/<gun>/`; synthesizes fallbacks when files are missing (reload, dry fire, kill confirm).
+- **`weapons/gun-parts.ts`** — Animates the held gun's moving parts (trigger, bolt/slide, pump, cylinder, hammer, mag) from the weapon state.
 - **`scene/practice-maps.ts`** — Map registry. Only `range` (procedural target range) for now; a configurable arena is planned after the asset phase.
 - **`scene/MapEnvironment.tsx`** — Renders the active map environment and the procedural day sky.
 - **`scene/CharacterModel.ts`**, **`characters.ts`** — Character loading/animation. Only the Trooper placeholder remains until the custom model ships.

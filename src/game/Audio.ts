@@ -112,26 +112,16 @@ const AUDIO_BUFFER_KEYS: AudioBufferKey[] = [
   'uiPress',
 ];
 
-const AUDIO_URL_CANDIDATES = {
-  rifleShot: ['/assets/audio/improved/gun-sound.wav'],
-  sniperShot: [
-    '/assets/audio/improved/sniper/sniper-shot.wav',
-    '/assets/audio/sniper-shooting.mp3',
-    '/assets/audio/sniper-shooting.ogg',
-    '/assets/audio/sniper-shooting.wav',
-    '/assets/audio/sniper-shoot.mp3',
-    '/assets/audio/sniper-shoot.ogg',
-    '/assets/audio/sniper-shoot.wav',
-  ],
-  sniperShell: [
-    '/assets/audio/improved/sniper/sniper-shelling.wav',
-    '/assets/audio/sniper-shelling.mp3',
-    '/assets/audio/sniper-shelling.ogg',
-    '/assets/audio/sniper-shelling.wav',
-  ],
-  rifleReload: ['/assets/audio/improved/rifle/rifle-reloading.wav'],
-  sniperReload: ['/assets/audio/improved/sniper/sniper-reloading.wav'],
-  dryFire: ['/assets/audio/improved/fire-empty-gun.wav'],
+// Gun shots, reloads, dry fire and the kill confirm have no bundled file:
+// each gun's own set (audio/gun-sounds.ts) covers shots, and the rest use the
+// synth fallbacks below until licensed recordings are added.
+const AUDIO_URL_CANDIDATES: Record<AudioBufferKey, readonly string[]> = {
+  rifleShot: [],
+  sniperShot: [],
+  sniperShell: [],
+  rifleReload: [],
+  sniperReload: [],
+  dryFire: [],
   footstepLeft: ['/assets/audio/footsteps/left-leg.wav'],
   footstepRight: ['/assets/audio/footsteps/right-left.wav'],
   footstepSometimes: ['/assets/audio/footsteps/sometimes.wav'],
@@ -139,7 +129,7 @@ const AUDIO_URL_CANDIDATES = {
   slide1: ['/assets/audio/footsteps/slide/slide-1.wav'],
   slide2: ['/assets/audio/footsteps/slide/slide-2.wav'],
   slide3: ['/assets/audio/footsteps/slide/slide-3.wav'],
-  kill: ['/assets/audio/improved/kill-sound.wav'],
+  kill: [],
   hit: [
     '/assets/audio/hit.mp3',
     '/assets/audio/hit.ogg',
@@ -150,7 +140,7 @@ const AUDIO_URL_CANDIDATES = {
   ],
   uiHover: ['/assets/audio/ui/hover.wav'],
   uiPress: ['/assets/audio/ui/press.wav'],
-} as const;
+};
 
 export const DEFAULT_AUDIO_VOLUMES: AudioVolumeSettings = {
   master: 0.5,

@@ -130,14 +130,15 @@
 ### Responsibilities
 
 - Create/resume WebAudio context on user gesture
-- Pooled gunshot playback for rapid fire
+- Per-gun sound sets (`src/game/audio/gun-sounds.ts`, files in `public/assets/audio/weapons/<gun>/`): shot variations, tail, casings, belt links, heat hiss, bolt/pump/cylinder, scheduled per shot and at the end of a string of shots, with small voice pools
 - Footstep cadence by movement/sprint state
 - Hit confirmation sound
-- File load fallback to synth sounds
+- Synth fallbacks for reload, dry fire, kill confirm, and shots until a gun's set has loaded
 
 ### Current limitations
 
-- Placeholder/synth fallback sounds by default
+- Reload, dry fire and kill confirm are synthesized (no licensed recordings yet)
+- Heat hiss on slow guns comes late: the end of a string is only known after the pause
 - No surface-dependent footsteps
 - No spatial audio positioning
 
