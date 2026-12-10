@@ -23,6 +23,7 @@ import { raycastVisibleTargets, type TargetVisualHandle } from "../Targets";
 import {
   type SniperRechamberState,
   type WeaponKind,
+  type WeaponSlotId,
   WeaponSystem,
 } from "../Weapon";
 import type {
@@ -42,12 +43,7 @@ import {
   useCharacterModel,
 } from "./CharacterModel";
 import { BloodImpactMarks, BulletImpactMarks } from "./ImpactMarks";
-import {
-  computeWeaponMuzzleOffset,
-  useSightModels,
-  useWeaponModels,
-  WeaponModelInstance,
-} from "./WeaponModels";
+import { useLoadoutGuns } from "./WeaponModels";
 import {
   BLOOD_SPLAT_LIFETIME_MS,
   type BloodSplatMark,
@@ -56,6 +52,7 @@ import {
   BULLET_IMPACT_LIFETIME_MS,
   BULLET_IMPACT_MARK_SURFACE_OFFSET,
   type BulletImpactMark,
+  CANVAS_CAMERA,
   CHARACTER_YAW_OFFSET,
   type CharacterAnimState,
   MAX_BLOOD_SPLAT_MARKS,
@@ -63,11 +60,9 @@ import {
   MIN_TRACER_DISTANCE,
   RIFLE_RUN_START_MS,
   RIFLE_RUN_STOP_MS,
-  SIGHT_MOUNT_TRANSFORMS,
   TRACER_CAMERA_START_OFFSET,
   TRACER_DISTANCE,
   TRACER_MUZZLE_FORWARD_OFFSET,
-  WEAPON_MODEL_TRANSFORMS,
   Z_AXIS,
 } from "./scene-constants";
 import type { PracticeMapDefinition } from "./practice-maps";
@@ -113,7 +108,7 @@ import {
   createBackWeaponAttach,
   type BackWeaponAttach,
   updateCharacterWeaponMesh,
-  resolveDisplayedWeapon,
+  resolveDisplayedSlot,
   shouldShowBackWeapon,
   updateTracerMesh,
 } from "./runtime/weapon-visuals";
@@ -204,7 +199,6 @@ type GameplayRuntimeProps = {
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;
   onAimingStateChange: (state: AimingState) => void;
-  deferredAssetsEnabled?: boolean;
   onCriticalAssetsReadyChange?: (ready: boolean) => void;
   characterOverride?: CharacterModelOverride;
   onPauseMenuToggle?: () => void;
@@ -215,6 +209,11 @@ type GameplayRuntimeProps = {
 // height is a little below the 1.65 m bodies' head joint).
 const FIRST_PERSON_HEAD_FROM_CAMERA = new THREE.Vector3(0, 0.085, -0.07);
 const _fpHeadLocal = new THREE.Vector3();
+// Camera near plane while aiming: the eye point sits on the camera, and the
+// nearest sight parts (rear blade, optic body, 2x reticle) are 6-8 cm ahead.
+const ADS_CAMERA_NEAR = 0.04;
+// How far into the ADS raise the magnified-optic view takes over.
+const SCOPED_VIEW_ADS_T = 0.9;
 const _fpShift = new THREE.Vector3();
 
 export const GameplayRuntime = forwardRef<
@@ -244,7 +243,6 @@ export const GameplayRuntime = forwardRef<
   onActiveWeaponChange,
   onSniperRechamberChange,
   onAimingStateChange,
-  deferredAssetsEnabled = true,
   onCriticalAssetsReadyChange,
   characterOverride,
   onPauseMenuToggle,
@@ -280,25 +278,10 @@ export const GameplayRuntime = forwardRef<
   );
   const hasWeaponAttachFrame = Boolean(weaponAttachFrame);
   const characterModelScale = characterModel?.scale.x ?? 1;
-  const weaponModels = useWeaponModels();
-  const sightModels = useSightModels(deferredAssetsEnabled);
-  const rifleMuzzleOffsetRef = useRef(new THREE.Vector3(-0.44, 0.02, 0));
-  const sniperMuzzleOffsetRef = useRef(new THREE.Vector3(-0.66, 0.02, 0));
-
-  useEffect(() => {
-    if (weaponModels.rifle) {
-      rifleMuzzleOffsetRef.current = computeWeaponMuzzleOffset(
-        weaponModels.rifle,
-        WEAPON_MODEL_TRANSFORMS.character.rifle,
-      );
-    }
-    if (weaponModels.sniper) {
-      sniperMuzzleOffsetRef.current = computeWeaponMuzzleOffset(
-        weaponModels.sniper,
-        WEAPON_MODEL_TRANSFORMS.character.sniper,
-      );
-    }
-  }, [weaponModels]);
+  // This gun's own model for the primary (slot A) and sidearm (slot B).
+  const guns = useLoadoutGuns(loadout);
+  const gunsRef = useRef(guns);
+  gunsRef.current = guns;
 
   const weaponRef = useRef<WeaponSystem>(new WeaponSystem());
   const audioRef = useRef(sharedAudioManager);
@@ -330,6 +313,7 @@ export const GameplayRuntime = forwardRef<
   const lastActiveWeaponRef = useRef<WeaponKind | null>(null);
   const lastADSRef = useRef<boolean | null>(null);
   const lastFirstPersonRef = useRef<boolean | null>(null);
+  const lastScopedViewRef = useRef<boolean | null>(null);
   const rifleFireIntentRef = useRef(false);
   const rifleRunStateRef = useRef<RifleRunVisualState>("idle");
   const rifleRunStateUntilRef = useRef(0);
@@ -357,11 +341,9 @@ export const GameplayRuntime = forwardRef<
   const menuCharacterKeyLightRef = useRef<THREE.PointLight>(null);
   const menuCharacterRimLightRef = useRef<THREE.PointLight>(null);
   const playerCharacterRef = useRef<THREE.Group>(null);
-  const backRifleSlotRef = useRef<THREE.Group>(null);
-  const backSniperSlotRef = useRef<THREE.Group>(null);
+  const backSlotARef = useRef<THREE.Group>(null);
+  const backSlotBRef = useRef<THREE.Group>(null);
   const characterWeaponRef = useRef<THREE.Group>(null);
-  const characterRifleModelRef = useRef<THREE.Group>(null);
-  const characterSniperModelRef = useRef<THREE.Group>(null);
   const characterMuzzleRef = useRef<THREE.Mesh>(null);
   const tracerRef = useRef<THREE.Mesh>(null);
 
@@ -706,8 +688,8 @@ export const GameplayRuntime = forwardRef<
   const loadoutRef = useRef(loadout);
 
   useEffect(() => {
-    onCriticalAssetsReadyChange?.(characterReady && weaponModels.ready);
-  }, [characterReady, onCriticalAssetsReadyChange, weaponModels.ready]);
+    onCriticalAssetsReadyChange?.(characterReady && guns.ready);
+  }, [characterReady, onCriticalAssetsReadyChange, guns.ready]);
 
   const pushImpactMark = useCallback(
     (point: THREE.Vector3, normal: THREE.Vector3) => {
@@ -1064,6 +1046,7 @@ export const GameplayRuntime = forwardRef<
     aimingStateCallbackRef.current({
       ads: false,
       firstPerson: false,
+      scoped: false,
     });
     weaponRef.current.equipSlotWithWeapon("slotA", loadoutRef.current.primary, {
       infiniteReserveAmmo: true,
@@ -1949,15 +1932,30 @@ export const GameplayRuntime = forwardRef<
       },
     );
 
+    // Looking through a magnified optic on a non-sniper gun (the Tally's
+    // 2x): only the reticle is drawn and the HUD masks the rest. Sniper-class
+    // guns keep the DOM scope overlay instead.
+    const raisedSlot = weapon.getRaisedSlot();
+    const raisedGun = raisedSlot ? gunsRef.current[raisedSlot] : null;
+    const scopedView = adsActive &&
+      presentation.phase === "playing" &&
+      raisedGun !== null &&
+      raisedGun.magnified &&
+      raisedGun.handling !== "sniper" &&
+      controller.getAdsLerp() > SCOPED_VIEW_ADS_T;
+
     if (
       lastADSRef.current !== adsActive ||
-      lastFirstPersonRef.current !== firstPerson
+      lastFirstPersonRef.current !== firstPerson ||
+      lastScopedViewRef.current !== scopedView
     ) {
       lastADSRef.current = adsActive;
       lastFirstPersonRef.current = firstPerson;
+      lastScopedViewRef.current = scopedView;
       aimingStateCallbackRef.current({
         ads: adsActive,
         firstPerson,
+        scoped: scopedView,
       });
     }
 
@@ -1978,8 +1976,10 @@ export const GameplayRuntime = forwardRef<
     const shoeVisibility = firstPersonBodyMaskBlend *
       downLookAmount *
       (controller.isGrounded() ? 1 : 0);
-    // Fade hands out during ADS so they do not clip beside the optic in FPP.
-    const gloveVisibility = 1 - controller.getAdsLerp();
+    // In first person the gun is held by the camera, not the animated hand
+    // (see updateCharacterWeaponMesh), so the arms would hang in the air
+    // beside it: hide them until per-weapon stances pose the hands on the gun.
+    const gloveVisibility = 0;
     const headVisibility = 1 - headPartMaskBlend;
     applyCharacterFirstPersonMask(
       characterVisibilityMaterialsRef.current,
@@ -2245,32 +2245,44 @@ export const GameplayRuntime = forwardRef<
     } else {
       characterWeaponAnchor = null;
     }
-    const forcedDisplayWeapon = presentation.phase === "menu" ||
+    // The menu character holds the primary.
+    const forcedDisplaySlot: WeaponSlotId | null = presentation.phase === "menu" ||
         presentation.phase === "bootReveal"
-      ? "rifle"
+      ? "slotA"
       : null;
 
     updateCharacterWeaponMesh(
       characterWeaponRef.current,
-      characterRifleModelRef.current,
-      characterSniperModelRef.current,
+      gunsRef.current,
       characterMuzzleRef.current,
       weapon,
       nowMs,
       switchState,
       characterWeaponAnchor,
       weaponAlignment,
-      rifleMuzzleOffsetRef.current,
-      sniperMuzzleOffsetRef.current,
       firstPerson,
       controller.getAdsLerp(),
       camera,
-      weapon.getActiveWeapon(),
-      forcedDisplayWeapon,
-      firstPerson && restPoseOnly,
+      forcedDisplaySlot,
+      firstPerson,
       weaponHandAttach,
       characterModelScale,
+      scopedView,
     );
+    // Aiming puts the sights a few centimetres from the eye: pull the near
+    // plane in so the rear sight and optic body are not clipped. Sniper-class
+    // guns hide behind the DOM scope overlay and keep the normal near plane
+    // (closer, the fading arms would show across the view).
+    const cameraNear = presentation.phase === "playing" &&
+        controller.getAdsLerp() > 0.02 &&
+        raisedGun?.handling !== "sniper"
+      ? ADS_CAMERA_NEAR
+      : CANVAS_CAMERA.near;
+    const perspective = camera as THREE.PerspectiveCamera;
+    if (perspective.isPerspectiveCamera && perspective.near !== cameraNear) {
+      perspective.near = cameraNear;
+      perspective.updateProjectionMatrix();
+    }
     // An A-pose hand cannot hold the weapon: show it only as the first-person view model.
     if (restPoseOnly && !firstPerson && characterWeaponRef.current) {
       characterWeaponRef.current.visible = false;
@@ -2532,10 +2544,10 @@ export const GameplayRuntime = forwardRef<
     }
 
     const worldState = weapon.getWorldState();
-    const displayedWeapon = resolveDisplayedWeapon(
+    const displayedSlot = resolveDisplayedSlot(
       weapon,
       switchState,
-      forcedDisplayWeapon,
+      forcedDisplaySlot,
     );
     const showBackSlots = presentation.phase === "playing" && !firstPerson;
     const backWeaponAttach = backWeaponAttachRef.current;
@@ -2561,29 +2573,32 @@ export const GameplayRuntime = forwardRef<
       backWeaponAnchor = null;
     }
 
-    const showBackRifle = showBackSlots &&
-      loadoutHasModel(worldState.loadout, "rifle") &&
-      shouldShowBackWeapon("rifle", displayedWeapon, switchState);
+    // Holstered guns hang on the back only for bodies with a sling attach.
+    const showBackSlotA = showBackSlots &&
+      backWeaponAttach !== null &&
+      worldState.loadout.slotA.hasWeapon &&
+      shouldShowBackWeapon("slotA", displayedSlot, switchState);
     updateBackWeaponMesh(
-      backRifleSlotRef.current,
-      showBackRifle,
+      backSlotARef.current,
+      showBackSlotA,
       switchState,
       -1,
       backWeaponAnchor,
-      backWeaponAttach?.rifle,
+      backWeaponAttach?.slotA,
       characterModelScale,
     );
     updateBackWeaponMesh(
-      backSniperSlotRef.current,
+      backSlotBRef.current,
       showBackSlots &&
-        loadoutHasModel(worldState.loadout, "sniper") &&
-        shouldShowBackWeapon("sniper", displayedWeapon, switchState),
+        backWeaponAttach !== null &&
+        worldState.loadout.slotB.hasWeapon &&
+        shouldShowBackWeapon("slotB", displayedSlot, switchState),
       switchState,
       1,
       backWeaponAnchor,
-      backWeaponAttach?.sniper,
+      backWeaponAttach?.slotB,
       characterModelScale,
-      showBackRifle,
+      showBackSlotA,
     );
 
     updateTracerMesh(
@@ -2707,174 +2722,16 @@ export const GameplayRuntime = forwardRef<
         )}
       </group>
 
-      <group ref={backRifleSlotRef} visible={false}>
-        {weaponModels.rifle
-          ? (
-            <WeaponModelInstance
-              source={weaponModels.rifle}
-              transform={weaponHandAttach
-                ? WEAPON_MODEL_TRANSFORMS.character.rifle
-                : WEAPON_MODEL_TRANSFORMS.back.rifle}
-            />
-          )
-          : (
-            <mesh castShadow receiveShadow>
-              <boxGeometry args={[0.58, 0.08, 0.12]} />
-              <meshStandardMaterial
-                color="#2f363c"
-                roughness={0.58}
-                metalness={0.42}
-              />
-            </mesh>
-          )}
+      <group ref={backSlotARef} visible={false}>
+        {guns.slotA ? <primitive object={guns.slotA.back} /> : null}
       </group>
-      <group ref={backSniperSlotRef} visible={false}>
-        {weaponModels.sniper
-          ? (
-            <WeaponModelInstance
-              source={weaponModels.sniper}
-              transform={weaponHandAttach
-                ? WEAPON_MODEL_TRANSFORMS.character.sniper
-                : WEAPON_MODEL_TRANSFORMS.back.sniper}
-            />
-          )
-          : (
-            <mesh castShadow receiveShadow>
-              <boxGeometry args={[0.74, 0.08, 0.11]} />
-              <meshStandardMaterial
-                color="#242a30"
-                roughness={0.52}
-                metalness={0.44}
-              />
-            </mesh>
-          )}
+      <group ref={backSlotBRef} visible={false}>
+        {guns.slotB ? <primitive object={guns.slotB.back} /> : null}
       </group>
 
       <group ref={characterWeaponRef} visible={false}>
-        <group ref={characterRifleModelRef}>
-          {weaponModels.rifle
-            ? (
-              <WeaponModelInstance
-                source={weaponModels.rifle}
-                transform={WEAPON_MODEL_TRANSFORMS.character.rifle}
-              />
-            )
-            : (
-              <>
-                <mesh castShadow receiveShadow>
-                  <boxGeometry args={[0.55, 0.09, 0.13]} />
-                  <meshStandardMaterial
-                    color="#30363c"
-                    roughness={0.55}
-                    metalness={0.4}
-                  />
-                </mesh>
-                <mesh
-                  position={[0.16, -0.08, 0.01]}
-                  rotation={[0.15, 0, -0.2]}
-                >
-                  <boxGeometry args={[0.18, 0.17, 0.05]} />
-                  <meshStandardMaterial
-                    color="#4d463f"
-                    roughness={0.85}
-                    metalness={0.1}
-                  />
-                </mesh>
-                <mesh
-                  position={[-0.24, 0.015, 0]}
-                  rotation={[0, 0, Math.PI / 2]}
-                >
-                  <cylinderGeometry args={[0.015, 0.015, 0.42, 8]} />
-                  <meshStandardMaterial
-                    color="#20262b"
-                    roughness={0.4}
-                    metalness={0.6}
-                  />
-                </mesh>
-              </>
-            )}
-          {sightModels.rifleSight
-            ? (
-              <group
-                position={SIGHT_MOUNT_TRANSFORMS.rifle.position}
-                rotation={SIGHT_MOUNT_TRANSFORMS.rifle.rotation}
-                scale={[
-                  SIGHT_MOUNT_TRANSFORMS.rifle.scale,
-                  SIGHT_MOUNT_TRANSFORMS.rifle.scale,
-                  SIGHT_MOUNT_TRANSFORMS.rifle.scale,
-                ]}
-              >
-                <primitive object={sightModels.rifleSight} />
-              </group>
-            )
-            : null}
-        </group>
-        <group ref={characterSniperModelRef}>
-          {weaponModels.sniper
-            ? (
-              <WeaponModelInstance
-                source={weaponModels.sniper}
-                transform={WEAPON_MODEL_TRANSFORMS.character.sniper}
-              />
-            )
-            : (
-              <>
-                <mesh castShadow receiveShadow>
-                  <boxGeometry args={[0.72, 0.08, 0.11]} />
-                  <meshStandardMaterial
-                    color="#2a3036"
-                    roughness={0.53}
-                    metalness={0.42}
-                  />
-                </mesh>
-                <mesh
-                  position={[0.2, -0.07, 0.01]}
-                  rotation={[0.14, 0, -0.2]}
-                >
-                  <boxGeometry args={[0.2, 0.16, 0.05]} />
-                  <meshStandardMaterial
-                    color="#4a4139"
-                    roughness={0.86}
-                    metalness={0.08}
-                  />
-                </mesh>
-                <mesh position={[-0.08, 0.07, 0]}>
-                  <cylinderGeometry args={[0.03, 0.03, 0.28, 12]} />
-                  <meshStandardMaterial
-                    color="#1d2227"
-                    roughness={0.42}
-                    metalness={0.58}
-                  />
-                </mesh>
-                <mesh
-                  position={[-0.34, 0.01, 0]}
-                  rotation={[0, 0, Math.PI / 2]}
-                >
-                  <cylinderGeometry args={[0.014, 0.014, 0.68, 10]} />
-                  <meshStandardMaterial
-                    color="#1b2025"
-                    roughness={0.45}
-                    metalness={0.62}
-                  />
-                </mesh>
-              </>
-            )}
-          {sightModels.sniperSight
-            ? (
-              <group
-                position={SIGHT_MOUNT_TRANSFORMS.sniper.position}
-                rotation={SIGHT_MOUNT_TRANSFORMS.sniper.rotation}
-                scale={[
-                  SIGHT_MOUNT_TRANSFORMS.sniper.scale,
-                  SIGHT_MOUNT_TRANSFORMS.sniper.scale,
-                  SIGHT_MOUNT_TRANSFORMS.sniper.scale,
-                ]}
-              >
-                <primitive object={sightModels.sniperSight} />
-              </group>
-            )
-            : null}
-        </group>
+        {guns.slotA ? <primitive object={guns.slotA.hand} /> : null}
+        {guns.slotB ? <primitive object={guns.slotB.hand} /> : null}
         <mesh ref={characterMuzzleRef} position={[0, 0, 0]} visible={false}>
           <sphereGeometry args={[0.05, 8, 8]} />
           <meshBasicMaterial color="#ffd085" transparent opacity={0.9} />
@@ -2902,11 +2759,3 @@ export const GameplayRuntime = forwardRef<
     </>
   );
 });
-
-function loadoutHasModel(
-  loadout: { slotA: { hasWeapon: boolean; weaponKind: WeaponKind | null }; slotB: { hasWeapon: boolean; weaponKind: WeaponKind | null } },
-  kind: WeaponKind,
-) {
-  return (loadout.slotA.hasWeapon && loadout.slotA.weaponKind === kind) ||
-    (loadout.slotB.hasWeapon && loadout.slotB.weaponKind === kind);
-}

@@ -643,7 +643,6 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
         onActiveWeaponChange={onActiveWeaponChange}
         onSniperRechamberChange={onSniperRechamberChange}
         onAimingStateChange={onAimingStateChange}
-        deferredAssetsEnabled={deferredAssetsEnabled}
         onCriticalAssetsReadyChange={setRuntimeAssetsReady}
         characterOverride={characterOverride}
         onPauseMenuToggle={onPauseMenuToggle}

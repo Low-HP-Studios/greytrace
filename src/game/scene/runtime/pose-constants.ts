@@ -49,8 +49,3 @@ export const AIM_YAW_TORSO_QUAT = new THREE.Quaternion();
 export const RIFLE_READY_YAW_OFFSET = THREE.MathUtils.degToRad(-3.5);
 export const RIFLE_READY_YAW_QUAT = new THREE.Quaternion();
 export const Y_AXIS = new THREE.Vector3(0, 1, 0);
-
-// ADS weapon positioning: camera-local offsets so the sight aligns with screen center.
-// x = right, y = up, z = forward (in camera space). Will be tuned iteratively.
-export const RIFLE_ADS_CAMERA_OFFSET = { x: 0, y: -0.05, z: 0.264 };
-export const SNIPER_ADS_CAMERA_OFFSET = { x: 0.007, y: 0.016, z: 0.105 };

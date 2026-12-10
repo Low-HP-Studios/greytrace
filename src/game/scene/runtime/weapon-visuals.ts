@@ -1,59 +1,57 @@
 import * as THREE from "three";
 import {
-  type WeaponKind,
+  type WeaponSlotId,
   type WeaponSwitchState,
   WeaponSystem,
 } from "../../Weapon";
 import type { CharacterWeaponAttach } from "../../characters";
 import type { WeaponAlignmentOffset } from "../../types";
+import { setGunRigScoped } from "../../weapons/gun-rig";
+import type { LoadedGun } from "../WeaponModels";
 import { Z_AXIS } from "../scene-constants";
-import {
-  RIFLE_ADS_CAMERA_OFFSET,
-  SNIPER_ADS_CAMERA_OFFSET,
-} from "./pose-constants";
 import { easeInOutCubic } from "./locomotion";
 
-// The weapon model's base rotation to align its barrel with camera forward.
-// The weapon FBX barrel points along +X in model space, so rotating +PI/2 around Y
-// maps it to -Z (camera forward direction).
+// Rotates the weapon group frame (barrel +X, top +Y) onto the camera's view:
+// a quarter turn about Y maps +X to -Z (camera forward).
 export const WEAPON_ADS_BASE_EULER = new THREE.Euler(0, Math.PI / 2, 0);
 
-// Pre-allocated temp objects for ADS weapon blend (avoid per-frame allocation)
-// Camera-space hip position for the camera-held weapon (right, up, forward), metres.
-const CAMERA_HIP_OFFSET = { x: 0.16, y: -0.17, z: 0.42 };
+// Camera-space hip position of the grip for the camera-held weapon (right,
+// up, forward), metres. With the grip origin this keeps the stock below the
+// frame (same values as the review page's first-person view).
+const CAMERA_HIP_OFFSET = { x: 0.15, y: -0.25, z: 0.5 };
+// Sniper-class guns hide once the DOM scope overlay takes over.
+const SNIPER_HIDE_ADS_T = 0.6;
+// Muzzle flash fallback while a model is still loading (weapon group frame).
+const DEFAULT_MUZZLE = new THREE.Vector3(0.5, 0.08, 0);
 
-export const _tempHipPos = new THREE.Vector3();
-export const _tempHipQuat = new THREE.Quaternion();
-export const _tempAdsPos = new THREE.Vector3();
-export const _tempAdsQuat = new THREE.Quaternion();
-export const _tempCameraRight = new THREE.Vector3();
-export const _tempCameraUp = new THREE.Vector3();
-export const _tempCameraForward = new THREE.Vector3();
-export const _tempWeaponGroup = new THREE.Group();
-export const _tempAlignQuat = new THREE.Quaternion();
+// Pre-allocated temp objects for ADS weapon blend (avoid per-frame allocation)
+const _tempHipPos = new THREE.Vector3();
+const _tempHipQuat = new THREE.Quaternion();
+const _tempAdsPos = new THREE.Vector3();
+const _tempAdsQuat = new THREE.Quaternion();
+const _tempCameraRight = new THREE.Vector3();
+const _tempCameraUp = new THREE.Vector3();
+const _tempCameraForward = new THREE.Vector3();
+const _tempWeaponGroup = new THREE.Group();
+const _tempAlignQuat = new THREE.Quaternion().setFromEuler(WEAPON_ADS_BASE_EULER);
 const _tempAttachOffset = new THREE.Vector3();
 
-// The weapon group's own frame, shared by both weapon models once
-// WEAPON_MODEL_TRANSFORMS.character is applied: muzzle towards +X, top towards
-// +Y. WEAPON_GROUP_GRIP is the centre of each model's pistol grip in that frame
-// (measured from the meshes), where the right palm closes.
+// The weapon group's own frame, shared by every gun (see GUN_TO_WEAPON_GROUP
+// in WeaponModels.ts): muzzle towards +X, top towards +Y, origin on the grip,
+// where the right palm closes.
 const WEAPON_GROUP_BARREL_AXIS = new THREE.Vector3(1, 0, 0);
 const WEAPON_GROUP_UP_AXIS = new THREE.Vector3(0, 1, 0);
-const WEAPON_GROUP_GRIP: Record<WeaponKind, THREE.Vector3> = {
-  rifle: new THREE.Vector3(-0.04, -0.082, 0),
-  sniper: new THREE.Vector3(-0.25, -0.105, 0),
-};
 
 /** Weapon group pose in the hand bone's local frame (positions in bone units). */
 export type WeaponHandAttach = {
-  position: Record<WeaponKind, THREE.Vector3>;
+  position: THREE.Vector3;
   quaternion: THREE.Quaternion;
 };
 
 /**
  * Builds the hand-bone-local weapon pose from a character's attach frame: the
  * group's barrel/up axes are rotated onto the frame's barrel/up directions and
- * each weapon's grip point is moved onto the frame's grip centre.
+ * the gun's grip (the group origin) goes onto the frame's grip centre.
  */
 export function createWeaponHandAttach(
   attach: CharacterWeaponAttach,
@@ -75,14 +73,9 @@ export function createWeaponHandAttach(
   );
 
   const rotation = handBasis.multiply(groupBasis.transpose());
-  const quaternion = new THREE.Quaternion().setFromRotationMatrix(rotation);
-  const positionFor = (kind: WeaponKind) =>
-    new THREE.Vector3(...attach.grip).sub(
-      WEAPON_GROUP_GRIP[kind].clone().applyQuaternion(quaternion),
-    );
   return {
-    position: { rifle: positionFor("rifle"), sniper: positionFor("sniper") },
-    quaternion,
+    position: new THREE.Vector3(...attach.grip),
+    quaternion: new THREE.Quaternion().setFromRotationMatrix(rotation),
   };
 }
 
@@ -93,14 +86,13 @@ function placeWeaponInHand(
   alignment: WeaponAlignmentOffset,
   handAttach: WeaponHandAttach | null,
   handScale: number,
-  weaponKind: WeaponKind,
   switchPoseBlend: number,
   holsterDirection: number,
 ) {
   target.position.copy(anchor.position);
   target.quaternion.copy(anchor.quaternion);
   if (handAttach) {
-    _tempAttachOffset.copy(handAttach.position[weaponKind])
+    _tempAttachOffset.copy(handAttach.position)
       .multiplyScalar(handScale)
       .applyQuaternion(anchor.quaternion);
     target.position.add(_tempAttachOffset);
@@ -130,29 +122,25 @@ export type BackWeaponPose = {
   /** Extra offset while another weapon is slung underneath. */
   stackOffset: THREE.Vector3;
 };
-export type BackWeaponAttach = Record<WeaponKind, BackWeaponPose>;
+export type BackWeaponAttach = Record<WeaponSlotId, BackWeaponPose>;
 
-// How each holstered weapon is slung, in the character's own frame (metres;
-// +X its left, +Y up, +Z forward), relative to the Spine2 joint. `centre` is
-// the point of the weapon group (see WEAPON_GROUP_* above) that sits on the
-// sling point; `tilt` leans the muzzle-up barrel off vertical, positive towards
-// the right shoulder. The weapon lies on its side, flat against the back.
-const BACK_SLING: Record<
-  WeaponKind,
-  { centre: THREE.Vector3; offset: THREE.Vector3; tilt: number }
-> = {
-  rifle: {
-    centre: new THREE.Vector3(0.01, -0.075, 0),
+// How each holstered gun is slung, in the character's own frame (metres; +X
+// its left, +Y up, +Z forward), relative to the Spine2 joint. The back
+// instance of every gun is centred (see LoadedGun.back), so `offset` is where
+// the middle of the gun sits; `tilt` leans the muzzle-up barrel off vertical,
+// positive towards the right shoulder. The gun lies on its side, flat against
+// the back. Per-weapon holsters (e.g. a sidearm on the thigh) come later.
+const BACK_SLING: Record<WeaponSlotId, { offset: THREE.Vector3; tilt: number }> = {
+  slotA: {
     offset: new THREE.Vector3(-0.02, 0.1, -0.17),
     tilt: THREE.MathUtils.degToRad(32),
   },
-  sniper: {
-    centre: new THREE.Vector3(-0.02, -0.1, 0),
+  slotB: {
     offset: new THREE.Vector3(0.02, 0.05, -0.17),
     tilt: THREE.MathUtils.degToRad(-28),
   },
 };
-// The sniper goes over the rifle when both are slung (weapons are ~5 cm thick).
+// The sidearm goes over the primary when both are slung (guns are ~5 cm thick).
 const BACK_SLING_STACK_DEPTH = 0.05;
 // The back slopes in below the shoulder blades: lean the lower end towards it.
 const BACK_SLING_LEAN = new THREE.Quaternion().setFromAxisAngle(
@@ -161,8 +149,8 @@ const BACK_SLING_LEAN = new THREE.Quaternion().setFromAxisAngle(
 );
 
 /**
- * Builds the back-bone-local poses of the holstered weapons from the bone's
- * rest orientation (its inverse bind matrix), so the slung weapons follow the
+ * Builds the back-bone-local poses of the holstered guns from the bone's
+ * rest orientation (its inverse bind matrix), so the slung guns follow the
  * torso through every clip.
  */
 export function createBackWeaponAttach(
@@ -183,15 +171,15 @@ export function createBackWeaponAttach(
   const restInverse = new THREE.Quaternion()
     .setFromRotationMatrix(new THREE.Matrix4().extractRotation(restMatrix))
     .invert();
-  const poseFor = (kind: WeaponKind) => {
-    const sling = BACK_SLING[kind];
+  const poseFor = (slot: WeaponSlotId) => {
+    const sling = BACK_SLING[slot];
     // The character's right is -X: a positive tilt leans the muzzle that way.
     const barrel = new THREE.Vector3(
       -Math.sin(sling.tilt),
       Math.cos(sling.tilt),
       0,
     );
-    // Weapon's top edge in the back plane, on the outer side of the sling.
+    // Gun's top edge in the back plane, on the outer side of the sling.
     const top = new THREE.Vector3(
       -Math.cos(sling.tilt),
       -Math.sin(sling.tilt),
@@ -201,13 +189,11 @@ export function createBackWeaponAttach(
     const orientation = new THREE.Quaternion().setFromRotationMatrix(
       new THREE.Matrix4().makeBasis(barrel, top, side),
     ).premultiply(BACK_SLING_LEAN);
-    const position = sling.offset.clone()
-      .sub(sling.centre.clone().applyQuaternion(orientation))
-      .applyQuaternion(restInverse);
+    const position = sling.offset.clone().applyQuaternion(restInverse);
     const stackOffset = new THREE.Vector3(
       0,
       0,
-      kind === "sniper" ? -BACK_SLING_STACK_DEPTH : 0,
+      slot === "slotB" ? -BACK_SLING_STACK_DEPTH : 0,
     ).applyQuaternion(restInverse);
     return {
       position,
@@ -215,7 +201,7 @@ export function createBackWeaponAttach(
       stackOffset,
     };
   };
-  return { rifle: poseFor("rifle"), sniper: poseFor("sniper") };
+  return { slotA: poseFor("slotA"), slotB: poseFor("slotB") };
 }
 
 export function updateBackWeaponMesh(
@@ -259,49 +245,61 @@ export function updateBackWeaponMesh(
   mesh.rotateZ(holsterDirection * switchBlend * 0.08);
 }
 
+export type LoadoutGunModels = {
+  slotA: LoadedGun | null;
+  slotB: LoadedGun | null;
+};
+
+/** Holster side of each slot, for the switch animation. */
+export function slotHolsterDirection(slot: WeaponSlotId): number {
+  return slot === "slotA" ? -1 : 1;
+}
+
+/**
+ * Places the held gun's weapon group: in the hand (hip), or on the camera's
+ * line of sight while aiming. Shows the displayed slot's model, positions the
+ * muzzle flash on its socket_muzzle and, for magnified non-sniper optics,
+ * hides everything but the reticle while `scoped`. Returns the displayed gun.
+ */
 export function updateCharacterWeaponMesh(
   weaponGroup: THREE.Group | null,
-  rifleModel: THREE.Group | null,
-  sniperModel: THREE.Group | null,
+  guns: LoadoutGunModels,
   muzzleFlashMesh: THREE.Mesh | null,
   weapon: WeaponSystem,
   nowMs: number,
   switchState: WeaponSwitchState,
   anchor: { position: THREE.Vector3; quaternion: THREE.Quaternion } | null,
   alignment: WeaponAlignmentOffset,
-  rifleMuzzleOffset: THREE.Vector3,
-  sniperMuzzleOffset: THREE.Vector3,
   firstPerson: boolean,
   adsT: number,
   camera: THREE.Camera,
-  activeWeapon: WeaponKind,
-  forcedWeapon: WeaponKind | null,
+  forcedSlot: WeaponSlotId | null,
   cameraHip = false,
   handAttach: WeaponHandAttach | null = null,
   handScale = 1,
-) {
+  scoped = false,
+): LoadedGun | null {
   if (!weaponGroup) {
-    return;
+    return null;
   }
 
-  const displayedWeapon = resolveDisplayedWeapon(
-    weapon,
-    switchState,
-    forcedWeapon,
-  );
-  const shouldShowWeapon = displayedWeapon !== null;
-  weaponGroup.visible = shouldShowWeapon;
-  if (!shouldShowWeapon) {
-    if (rifleModel) {
-      rifleModel.visible = false;
-    }
-    if (sniperModel) {
-      sniperModel.visible = false;
-    }
+  const displayedSlot = resolveDisplayedSlot(weapon, switchState, forcedSlot);
+  const gun = displayedSlot ? guns[displayedSlot] : null;
+  if (guns.slotA) {
+    guns.slotA.hand.visible = displayedSlot === "slotA";
+    setGunRigScoped(guns.slotA.rig, scoped && displayedSlot === "slotA");
+  }
+  if (guns.slotB) {
+    guns.slotB.hand.visible = displayedSlot === "slotB";
+    setGunRigScoped(guns.slotB.rig, scoped && displayedSlot === "slotB");
+  }
+
+  weaponGroup.visible = displayedSlot !== null;
+  if (!displayedSlot) {
     if (muzzleFlashMesh) {
       muzzleFlashMesh.visible = false;
     }
-    return;
+    return null;
   }
 
   const switchPoseBlend = !switchState.active
@@ -313,78 +311,64 @@ export function updateCharacterWeaponMesh(
     : switchState.progress < 0.5
     ? easeInOutCubic(switchState.progress * 2)
     : 1 - easeInOutCubic((switchState.progress - 0.5) * 2);
-  const holsterDirection = displayedWeapon === "rifle" ? -1 : 1;
+  const holsterDirection = slotHolsterDirection(displayedSlot);
+  const aiming = adsT > 0.001 && (cameraHip || (anchor !== null && firstPerson));
+
+  if (aiming) {
+    // ADS pose: the camera looks down the gun's sight line, with the eye
+    // point (optic sight_eye, else sight_iron) on the camera itself.
+    _tempAdsQuat.copy(camera.quaternion).multiply(_tempAlignQuat);
+    if (gun) {
+      _tempAdsPos.copy(gun.eye).applyQuaternion(_tempAdsQuat).negate()
+        .add(camera.position);
+    } else {
+      _tempAdsPos.copy(camera.position);
+    }
+  }
 
   if (cameraHip) {
     // ── Camera-held weapon ──
-    // For bodies with no animations (rest A-pose): the hand bone does not hold
-    // the weapon, so place it relative to the camera, like a view model.
+    // First person: hold the weapon relative to the camera, like a view model.
+    // The animated hand bone is posed for one placeholder gun, so following it
+    // pointed every gun across the view; per-weapon stances can replace this.
+    // (The character's arms are hidden in first person meanwhile.)
     _tempCameraRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
     _tempCameraUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
     _tempCameraForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    _tempAlignQuat.setFromEuler(WEAPON_ADS_BASE_EULER);
-    _tempAdsQuat.copy(camera.quaternion).multiply(_tempAlignQuat);
-
     _tempHipPos.copy(camera.position)
       .addScaledVector(_tempCameraRight, CAMERA_HIP_OFFSET.x)
       .addScaledVector(_tempCameraUp, CAMERA_HIP_OFFSET.y - switchPoseBlend * 0.25)
       .addScaledVector(_tempCameraForward, CAMERA_HIP_OFFSET.z);
-
-    const adsOffset = activeWeapon === "sniper"
-      ? SNIPER_ADS_CAMERA_OFFSET
-      : RIFLE_ADS_CAMERA_OFFSET;
-    _tempAdsPos.copy(camera.position)
-      .addScaledVector(_tempCameraRight, adsOffset.x)
-      .addScaledVector(_tempCameraUp, adsOffset.y)
-      .addScaledVector(_tempCameraForward, adsOffset.z);
-
-    weaponGroup.position.lerpVectors(_tempHipPos, _tempAdsPos, adsT);
-    weaponGroup.quaternion.copy(_tempAdsQuat);
-  } else if (anchor && firstPerson && adsT > 0.001) {
+    _tempHipQuat.copy(camera.quaternion).multiply(_tempAlignQuat);
+    if (aiming) {
+      weaponGroup.position.lerpVectors(_tempHipPos, _tempAdsPos, adsT);
+    } else {
+      weaponGroup.position.copy(_tempHipPos);
+    }
+    weaponGroup.quaternion.copy(_tempHipQuat);
+  } else if (anchor && aiming) {
     // ── Blended ADS positioning ──
-    // Compute hip-fire position from the hand bone
     placeWeaponInHand(
       _tempWeaponGroup,
       anchor,
       alignment,
       handAttach,
       handScale,
-      displayedWeapon,
       switchPoseBlend,
       holsterDirection,
     );
     _tempHipPos.copy(_tempWeaponGroup.position);
     _tempHipQuat.copy(_tempWeaponGroup.quaternion);
-
-    // Compute camera-relative ADS position
-    const adsOffset = activeWeapon === "sniper"
-      ? SNIPER_ADS_CAMERA_OFFSET
-      : RIFLE_ADS_CAMERA_OFFSET;
-    _tempCameraRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
-    _tempCameraUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
-    _tempCameraForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    _tempAdsPos.copy(camera.position);
-    _tempAdsPos.addScaledVector(_tempCameraRight, adsOffset.x);
-    _tempAdsPos.addScaledVector(_tempCameraUp, adsOffset.y);
-    _tempAdsPos.addScaledVector(_tempCameraForward, adsOffset.z);
-
-    // ADS quaternion: camera rotation + weapon model base rotation only
-    // (NOT the alignment rotation — that's for hand bone space, not camera space)
-    _tempAlignQuat.setFromEuler(WEAPON_ADS_BASE_EULER);
-    _tempAdsQuat.copy(camera.quaternion).multiply(_tempAlignQuat);
-
-    // Blend between hip-fire and ADS
     weaponGroup.position.lerpVectors(_tempHipPos, _tempAdsPos, adsT);
     weaponGroup.quaternion.slerpQuaternions(_tempHipQuat, _tempAdsQuat, adsT);
   } else if (anchor) {
-    // ── Standard hip-fire positioning (unchanged) ──
+    // ── Hip-fire positioning ──
     placeWeaponInHand(
       weaponGroup,
       anchor,
       alignment,
       handAttach,
       handScale,
-      displayedWeapon,
       switchPoseBlend,
       holsterDirection,
     );
@@ -401,66 +385,62 @@ export function updateCharacterWeaponMesh(
     );
   }
 
-  if (rifleModel) {
-    rifleModel.visible = displayedWeapon === "rifle";
-  }
-  if (sniperModel) {
-    sniperModel.visible = displayedWeapon === "sniper";
+  // Sniper-class guns hand over to the DOM scope overlay.
+  if (aiming && gun?.handling === "sniper" && adsT > SNIPER_HIDE_ADS_T) {
+    weaponGroup.visible = false;
   }
 
   if (muzzleFlashMesh) {
-    if (displayedWeapon === "sniper") {
-      muzzleFlashMesh.position.copy(sniperMuzzleOffset);
-      muzzleFlashMesh.scale.setScalar(1.15);
-    } else {
-      muzzleFlashMesh.position.copy(rifleMuzzleOffset);
-      muzzleFlashMesh.scale.setScalar(1);
-    }
-    muzzleFlashMesh.visible = weapon.hasMuzzleFlash(nowMs);
+    muzzleFlashMesh.position.copy(gun?.muzzle ?? DEFAULT_MUZZLE);
+    muzzleFlashMesh.scale.setScalar(gun?.handling === "sniper" ? 1.15 : 1);
+    // Through a magnified optic the flash would fill the lens.
+    muzzleFlashMesh.visible = !scoped && weapon.hasMuzzleFlash(nowMs);
   }
+  return gun;
 }
 
-export function resolveDisplayedWeapon(
+/** Slot whose gun is drawn in the hands: the raised one, or the one moving mid-switch. */
+export function resolveDisplayedSlot(
   weapon: WeaponSystem,
   switchState: WeaponSwitchState,
-  forcedWeapon: WeaponKind | null = null,
-): WeaponKind | null {
-  if (forcedWeapon) {
-    return forcedWeapon;
+  forcedSlot: WeaponSlotId | null = null,
+): WeaponSlotId | null {
+  if (forcedSlot) {
+    return forcedSlot;
   }
   if (!switchState.active) {
-    return weapon.getRaisedWeapon();
+    return weapon.getRaisedSlot();
   }
   if (switchState.fromHolstered && !switchState.toHolstered) {
-    return switchState.to;
+    return switchState.toSlot;
   }
   if (!switchState.fromHolstered && switchState.toHolstered) {
-    return switchState.from;
+    return switchState.fromSlot;
   }
-  return switchState.progress < 0.5 ? switchState.from : switchState.to;
+  return switchState.progress < 0.5 ? switchState.fromSlot : switchState.toSlot;
 }
 
 export function shouldShowBackWeapon(
-  weaponKind: WeaponKind,
-  displayedWeapon: WeaponKind | null,
+  slot: WeaponSlotId,
+  displayedSlot: WeaponSlotId | null,
   switchState: WeaponSwitchState,
 ) {
-  if (!displayedWeapon) {
+  if (!displayedSlot) {
     return true;
   }
 
   if (switchState.active) {
     if (!switchState.fromHolstered && switchState.toHolstered) {
-      return weaponKind === switchState.from || displayedWeapon !== weaponKind;
+      return slot === switchState.fromSlot || displayedSlot !== slot;
     }
     if (switchState.fromHolstered && !switchState.toHolstered) {
-      if (weaponKind === switchState.to) {
+      if (slot === switchState.toSlot) {
         return switchState.progress < 0.75;
       }
     }
   }
 
-  return displayedWeapon !== weaponKind;
+  return displayedSlot !== slot;
 }
 
 export function updateTracerMesh(

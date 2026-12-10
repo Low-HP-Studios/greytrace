@@ -1,17 +1,11 @@
 import {
   loadCharacterAsset,
-  loadFbxAsset,
   preloadTextureAsset,
   type PreloadManifestEntry,
 } from "./AssetLoader";
 import type { AudioBufferKey, AudioManager } from "./Audio";
 import type { PracticeMapDefinition } from "./scene/practice-maps";
 import { loadCharacterClipSet } from "./scene/character-clip-set";
-import {
-  SIGHT_FBX_URL,
-  SIGHT_TEXTURE_BASE,
-  SIGHT_TEXTURE_MAP,
-} from "./scene/scene-constants";
 
 export const TARGET_CHARACTER_MODEL_URL =
   "/assets/models/character/base/gt_m_body_noedge.glb";
@@ -90,27 +84,6 @@ export function createDeferredBootPreloadManifest(
   audioManager: AudioManager,
 ): PreloadManifestEntry[] {
   return [
-    {
-      id: "sight:model",
-      label: "Weapon sights model",
-      weight: 3,
-      bucket: "asset",
-      load: () => loadFbxAsset(SIGHT_FBX_URL),
-    },
-    ...[
-      ["rifle", SIGHT_TEXTURE_MAP.rifle.base],
-      ["rifle", SIGHT_TEXTURE_MAP.rifle.metallic],
-      ["rifle", SIGHT_TEXTURE_MAP.rifle.normal],
-      ["rifle", SIGHT_TEXTURE_MAP.rifle.roughness],
-    ]
-      .filter((entry): entry is [string, string] => Boolean(entry[1]))
-      .map(([key, file]) => ({
-        id: `texture:sight-${key}-${file}`,
-        label: `Sight texture ${humanize(file)}`,
-        weight: 1.5,
-        bucket: "asset" as const,
-        load: () => preloadTextureAsset(SIGHT_TEXTURE_BASE + file),
-      })),
     {
       id: "target:character",
       label: "Target character",

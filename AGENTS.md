@@ -31,7 +31,8 @@ Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, 
 - **`PlayerController.ts`** — `usePlayerController` hook: pointer lock, WASD, sprint/walk, crouch, slide, jump, lean, mouse look, ADS, first/third-person toggle, and collision. Returns a `PlayerControllerApi` read each frame by `GameplayRuntime`.
 - **`movement.ts`** — Pure movement math (ground/air acceleration, sprint momentum, slide eligibility).
 - **`Weapon.ts`** — `WeaponSystem` class: primary and sidearm slots, fire modes (auto, semi, burst, bolt), spray patterns with recovery, movement inaccuracy, pellets, reload, switch timing.
-- **`weapons/catalog.ts`** — Every gun as data: damage steps by range and zone, spread, spray pattern, recovery, ADS zoom. `WeaponKind` (`rifle`/`sniper`) is only the placeholder model until each gun has its own.
+- **`weapons/catalog.ts`** — Every gun as data: damage steps by range and zone, spread, spray pattern, recovery, ADS zoom. `WeaponKind` (`rifle`/`sniper`) is now only a handling class (sniper scope overlay, sniper ADS camera, audio).
+- **`weapons/gun-rig.ts`**, **`scene/WeaponModels.ts`** — Per-gun GLB models (`public/assets/weapons/weapons.json`): `useLoadoutGuns` loads the primary and sidearm with their optic and builds each rig once (grip origin, barrel +Z, sockets for muzzle/eject/optic, eye point for ADS). Also used by the dev review page (`review/`).
 - **`Targets.tsx`** — Shootable character targets with HP, hit flash, death/respawn, plus helpers (`createDefaultTargets`, `raycastTargets`).
 - **`Audio.ts`** — `AudioManager` (Web Audio API) with voice pooling; synthesizes fallbacks when files are missing.
 - **`scene/practice-maps.ts`** — Map registry. Only `range` (procedural target range) for now; a configurable arena is planned after the asset phase.

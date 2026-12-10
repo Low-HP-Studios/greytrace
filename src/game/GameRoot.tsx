@@ -266,6 +266,7 @@ export function GameRoot({
   const [aimingState, setAimingState] = useState<AimingState>({
     ads: false,
     firstPerson: false,
+    scoped: false,
   });
   const [phase, setPhase] = useState<ExperiencePhase>("menu");
   const [phaseProgress, setPhaseProgress] = useState(0);
@@ -1246,6 +1247,9 @@ export function GameRoot({
           : null}
 
         <div className="center-stack">
+          {combatHudVisible && isAimingDownSight && aimingState.scoped
+            ? <div className="optic-scope-mask" />
+            : null}
           {combatHudVisible && !isGameplayPaused && !isAimingDownSight
             ? (
               renderCrosshair(
@@ -1256,9 +1260,8 @@ export function GameRoot({
               )
             )
             : null}
-          {combatHudVisible && !isGameplayPaused && isAimingDownSight && activeWeapon === "rifle"
-            ? renderRedDotCrosshair()
-            : null}
+          {/* Rifle-class guns aim through the sights on their own model (iron, red dot, 2x),
+              so no screen crosshair is drawn over them while aiming. */}
           {isAimingDownSight && activeWeapon === "sniper" && combatHudVisible
             ? (
               <div

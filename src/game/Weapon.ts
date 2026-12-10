@@ -7,7 +7,7 @@ import {
   type WeaponModelKind,
 } from './weapons/catalog';
 
-/** Placeholder model and handling archetype of a gun ('rifle' or 'sniper'). */
+/** Handling class of a gun ('rifle' or 'sniper'); the model is chosen by weapon id. */
 export type WeaponKind = WeaponModelKind;
 
 export type WeaponShotEvent = {
@@ -92,6 +92,9 @@ export type WeaponSwitchState = {
   progress: number;
   from: WeaponKind | null;
   to: WeaponKind | null;
+  /** Slot being lowered / raised (null when holstered); picks the model to draw. */
+  fromSlot: WeaponSlotId | null;
+  toSlot: WeaponSlotId | null;
   fromHolstered: boolean;
   toHolstered: boolean;
   remainingMs: number;
@@ -643,6 +646,12 @@ export class WeaponSystem {
     return this.resolveRaisedWeaponKind();
   }
 
+  /** Slot of the raised gun (null when holstered); mirrors getRaisedWeapon. */
+  getRaisedSlot(): WeaponSlotId | null {
+    this.applyPendingSwitch(performance.now());
+    return this.resolveRaisedSlotState() ? this.raisedSlot : null;
+  }
+
   getLoadoutState(): WeaponLoadoutState {
     this.applyPendingSwitch(performance.now());
     return {
@@ -790,11 +799,14 @@ export class WeaponSystem {
     this.applyPendingSwitch(nowMs);
     if (!this.switchActive) {
       const active = this.resolveRaisedWeaponKind();
+      const activeSlot = this.resolveRaisedSlotState() ? this.raisedSlot : null;
       return {
         active: false,
         progress: 1,
         from: active,
         to: active,
+        fromSlot: activeSlot,
+        toSlot: activeSlot,
         fromHolstered: active === null,
         toHolstered: active === null,
         remainingMs: 0,
@@ -808,6 +820,8 @@ export class WeaponSystem {
       progress: Math.min(1, elapsed / duration),
       from: this.switchFromKind,
       to: this.switchToKind,
+      fromSlot: this.switchFromSlot,
+      toSlot: this.switchToSlot,
       fromHolstered: this.switchFromSlot === null,
       toHolstered: this.switchToSlot === null,
       remainingMs: Math.max(0, this.switchUntilMs - nowMs),

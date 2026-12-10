@@ -5,7 +5,7 @@ import { DaySky } from "../src/game/scene/DaySky";
 import { DAY_ENVIRONMENT } from "../src/game/scene/day-environment";
 import { DEFAULT_GAME_SETTINGS } from "../src/game/settings/settings-storage";
 import { useReviewCharacter } from "./character";
-import { buildGunRig, useGlb, type GunRig } from "./gun-rig";
+import { buildGunRig, setGunRigScoped, useGlb, type GunRig } from "./gun-rig";
 
 export type ViewMode = "turntable" | "firstPerson" | "sight" | "thirdPerson";
 export type LightingMode = "game" | "studio";
@@ -20,10 +20,9 @@ export type OrbitState = {
 
 export const DEFAULT_ORBIT = { azimuth: 2.25, polar: 1.3, zoom: 1 };
 
-// Camera-space hip position of the gun's grip (right, up, forward), metres.
-// The game's CAMERA_HIP_OFFSET (0.16, -0.17, 0.42) was tuned for the old
-// placeholder, whose origin is not on the grip; with a grip origin it puts the
-// stock across the screen. This keeps the stock below the frame.
+// Camera-space hip position of the gun's grip (right, up, forward), metres:
+// keeps the stock below the frame. The game's camera-held weapon uses the same
+// values (CAMERA_HIP_OFFSET in src/game/scene/runtime/weapon-visuals.ts).
 const CAMERA_HIP_OFFSET = { x: 0.15, y: -0.25, z: 0.5 };
 const EYE_HEIGHT = 1.6;
 const TURNTABLE_FOV = 35;
@@ -137,19 +136,9 @@ function Stage({
       root.rotation.y = BARREL_TO_WEAPON_GROUP;
     }
     parent?.add(root);
-    for (const mesh of rig.opticBody) mesh.visible = !scoped;
     // Through a magnified scope only the reticle and the world show: the barrel
     // below the line of sight would otherwise poke into the bottom of the lens.
-    root.traverse((object) => {
-      if (!(object as THREE.Mesh).isMesh || isReticle(object)) return;
-      if (scoped && object.visible) {
-        object.visible = false;
-        object.userData.hiddenByScope = true;
-      } else if (!scoped && object.userData.hiddenByScope) {
-        object.visible = true;
-        delete object.userData.hiddenByScope;
-      }
-    });
+    setGunRigScoped(rig, scoped);
     return () => {
       parent?.remove(root);
     };
@@ -331,11 +320,4 @@ export function ModelViewport({
       ) : null}
     </div>
   );
-}
-
-function isReticle(object: THREE.Object3D): boolean {
-  for (let node: THREE.Object3D | null = object; node; node = node.parent) {
-    if (node.name.startsWith("reticle") || node.name === "review_reticle") return true;
-  }
-  return false;
 }

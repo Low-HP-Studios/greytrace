@@ -27,7 +27,7 @@ export type WeaponId =
 
 export type WeaponClass = 'sidearm' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'heavy';
 
-/** Placeholder model and handling archetype until each gun has its own model. */
+/** Handling class ('sniper': DOM scope overlay, sniper camera, audio); models are per gun id. */
 export type WeaponModelKind = 'rifle' | 'sniper';
 
 export type FireMode = 'auto' | 'semi' | 'burst' | 'bolt';

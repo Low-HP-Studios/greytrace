@@ -102,7 +102,7 @@ export function LoadoutPanel({ loadout, onLoadoutChange }: LoadoutPanelProps) {
         </span>
         <h2 className="lobby-character-title-v3">{focused.name}</h2>
         <p className="lobby-character-copy-v3">
-          Trains {focused.trains.toLowerCase()}. Placeholder model until the gun is modelled.
+          Trains {focused.trains.toLowerCase()}.
         </p>
         <div className="lobby-character-facts-v3">
           <article className="lobby-meta-card-v3">

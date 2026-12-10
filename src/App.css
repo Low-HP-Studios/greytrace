@@ -533,6 +533,21 @@ code {
   color: #fff;
 }
 
+/* ── Magnified optic on a non-sniper gun: the scene draws only the reticle ── */
+
+.optic-scope-mask {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle closest-side,
+    transparent 0,
+    transparent 80%,
+    rgba(0, 0, 0, 0.55) 84%,
+    #050607 87%
+  );
+}
+
 /* ── Rifle ADS Overlay (PUBG-style red dot sight) ── */
 
 .sniper-scope-overlay {
