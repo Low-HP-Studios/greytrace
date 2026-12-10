@@ -327,6 +327,26 @@ input[type='range'] {
   font-size: 17px;
 }
 
+/* Looking through a scope: everything outside the lens is the dark tube. */
+.scope-mask {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle closest-side,
+    transparent 0,
+    transparent 80%,
+    rgba(0, 0, 0, 0.55) 84%,
+    #050607 87%
+  );
+}
+
+.sight-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .viewport-notes {
   position: absolute;
   left: 8px;
@@ -379,8 +399,9 @@ input[type='range'] {
 .option-letter {
   display: inline-grid;
   place-items: center;
-  width: 22px;
+  min-width: 22px;
   height: 22px;
+  padding: 0 4px;
   border-radius: 4px;
   background: var(--raised);
   color: var(--accent);

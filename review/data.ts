@@ -6,16 +6,26 @@ import {
 } from "../src/game/weapons/catalog";
 import manifestJson from "./manifest.json";
 
+export type ReviewOptic = {
+  id: string;
+  /** Shown until the info file gives a name. */
+  name: string;
+  /** `{model}` is replaced by the gun's model option id (optics that match the gun's style). */
+  file: string;
+  /** A scope: the sight view looks through it with a scope mask. */
+  magnified?: boolean;
+  /** Where this optic's `{ id, name, description }` is in the sights' info file: `[infoKey][id = infoId]`. */
+  infoKey?: string;
+  infoId?: string;
+};
+
 /** Shape of review/manifest.json. Paths are relative to review/assets. */
 export type ReviewManifest = {
   round: number;
   title: string;
   assetsRoot: string;
-  /** `[{ id, name, description }]`, written by the model build. */
-  stylesFile: string;
-  modelStyles: string[];
-  /** `{style}` is replaced by the style id. */
-  optic: { id: string; name: string; file: string };
+  /** The overall art direction choices; infoFile is `[{ id, name, description }]`. */
+  styleDirection: { infoFile: string; options: string[] };
   soundFiles: {
     shots: string[];
     tail: string;
@@ -29,8 +39,23 @@ export type ReviewManifest = {
     id: string;
     name: string;
     class: string;
-    /** `{style}` is replaced by the style id. */
-    model: string;
+    /** The gun's own model options (styles in round 1, shape variants in round 2). */
+    models: {
+      /** `{model}` is replaced by the option id. */
+      file: string;
+      /** `[{ id, name, description }]`, written by the model build. */
+      infoFile: string;
+      options: string[];
+    };
+    /** What the Sight control offers for this gun. */
+    sights: {
+      iron: boolean;
+      /** "iron" or an optic id. */
+      default: string;
+      /** `{ "<infoKey>": [{ id, name, description }] }`, written by the model build. */
+      infoFile?: string;
+      optics: ReviewOptic[];
+    };
     /** `{option}` is replaced by the sound option id. */
     soundDir: string;
     soundOptions: string[];
@@ -49,12 +74,14 @@ export const REVIEW_GUNS: ReviewGun[] = manifest.guns.map((gun) => ({
   weapon: isWeaponId(gun.id) ? getWeapon(gun.id) : null,
 }));
 
-export function gunModelPath(gun: ReviewGun, style: string): string {
-  return gun.model.replace("{style}", style);
+export const IRON_SIGHTS = "iron";
+
+export function gunModelPath(gun: ReviewGun, model: string): string {
+  return gun.models.file.replace("{model}", model);
 }
 
-export function opticPath(style: string): string {
-  return manifest.optic.file.replace("{style}", style);
+export function opticPath(optic: ReviewOptic, model: string): string {
+  return optic.file.replace("{model}", model);
 }
 
 export function soundOptionDir(gun: ReviewGun, option: string): string {
@@ -117,48 +144,63 @@ export function useAssetFiles(): { files: AssetFiles; ready: boolean; offline: b
   return { files, ready, offline };
 }
 
-export type StyleInfo = { id: string; name: string; description: string };
+export type OptionInfo = { id: string; name: string; description: string };
 
-function fallbackStyle(id: string): StyleInfo {
-  return { id, name: `Style ${id.toUpperCase()}`, description: "" };
+function parseOptionInfo(body: unknown): OptionInfo[] {
+  if (!Array.isArray(body)) return [];
+  return body.flatMap((entry: unknown): OptionInfo[] => {
+    if (!entry || typeof entry !== "object") return [];
+    const { id, name, description } = entry as Record<string, unknown>;
+    if (typeof id !== "string") return [];
+    return [{
+      id,
+      name: typeof name === "string" ? name : "",
+      description: typeof description === "string" ? description : "",
+    }];
+  });
 }
 
-/** Style names and descriptions from styles.json; plain letters until it exists. */
-export function useStyles(files: AssetFiles): StyleInfo[] {
-  const url = assetUrl(files, manifest.stylesFile);
-  const [loaded, setLoaded] = useState<{ url: string; styles: StyleInfo[] } | null>(null);
+/** A JSON file under review/assets; null until it is built (or if it does not parse). */
+export function useAssetJson(files: AssetFiles, relPath: string | undefined): unknown {
+  const url = relPath ? assetUrl(files, relPath) : null;
+  const [loaded, setLoaded] = useState<{ url: string; body: unknown } | null>(null);
 
   useEffect(() => {
     if (!url) return;
     let disposed = false;
     fetch(url)
       .then((response) => (response.ok ? response.json() : null))
+      .catch(() => null)
       .then((body: unknown) => {
-        if (disposed) return;
-        const styles = Array.isArray(body)
-          ? body.flatMap((entry: unknown): StyleInfo[] => {
-            if (!entry || typeof entry !== "object") return [];
-            const { id, name, description } = entry as Record<string, unknown>;
-            if (typeof id !== "string") return [];
-            return [{
-              id,
-              name: typeof name === "string" ? name : fallbackStyle(id).name,
-              description: typeof description === "string" ? description : "",
-            }];
-          })
-          : [];
-        setLoaded({ url, styles });
-      })
-      .catch(() => {
-        if (!disposed) setLoaded({ url, styles: [] });
+        if (!disposed) setLoaded({ url, body });
       });
     return () => {
       disposed = true;
     };
   }, [url]);
 
-  const known = url && loaded?.url === url ? loaded.styles : [];
-  return manifest.modelStyles.map(
-    (id) => known.find((style) => style.id === id) ?? fallbackStyle(id),
-  );
+  return url && loaded?.url === url ? loaded.body : null;
+}
+
+/** Names and descriptions for option ids from an info file; the bare id until it exists. */
+export function resolveOptions(body: unknown, ids: string[], fallbackPrefix: string): OptionInfo[] {
+  const known = parseOptionInfo(body);
+  return ids.map((id) => {
+    const info = known.find((entry) => entry.id === id);
+    return {
+      id,
+      name: info?.name || `${fallbackPrefix} ${id.toUpperCase()}`,
+      description: info?.description ?? "",
+    };
+  });
+}
+
+/** Display name of an optic: "<key> <variant name>" from the sights' info file, else the manifest name. */
+export function opticLabel(optic: ReviewOptic, sightsInfo: unknown): string {
+  if (!optic.infoKey || !optic.infoId || !sightsInfo || typeof sightsInfo !== "object") {
+    return optic.name;
+  }
+  const variants = parseOptionInfo((sightsInfo as Record<string, unknown>)[optic.infoKey]);
+  const name = variants.find((entry) => entry.id === optic.infoId)?.name;
+  return name ? `${optic.infoKey} ${name}` : optic.name;
 }

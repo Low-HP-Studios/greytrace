@@ -95,11 +95,14 @@ function Stage({
   rig,
   view,
   adsFov,
+  scoped,
   orbit,
   onCharacterError,
 }: {
   rig: GunRig;
   view: ViewMode;
+  /** Looking through a scope: only its reticle is drawn, the page masks the rest. */
+  scoped: boolean;
   adsFov: number;
   orbit: OrbitState;
   onCharacterError: (failed: boolean) => void;
@@ -134,10 +137,23 @@ function Stage({
       root.rotation.y = BARREL_TO_WEAPON_GROUP;
     }
     parent?.add(root);
+    for (const mesh of rig.opticBody) mesh.visible = !scoped;
+    // Through a magnified scope only the reticle and the world show: the barrel
+    // below the line of sight would otherwise poke into the bottom of the lens.
+    root.traverse((object) => {
+      if (!(object as THREE.Mesh).isMesh || isReticle(object)) return;
+      if (scoped && object.visible) {
+        object.visible = false;
+        object.userData.hiddenByScope = true;
+      } else if (!scoped && object.userData.hiddenByScope) {
+        object.visible = true;
+        delete object.userData.hiddenByScope;
+      }
+    });
     return () => {
       parent?.remove(root);
     };
-  }, [rig, view, character, holder]);
+  }, [rig, view, scoped, character, holder]);
 
   useFrame((_, delta) => {
     character?.mixer.update(delta);
@@ -200,8 +216,8 @@ export type ModelViewportProps = {
   gunUrl: string | null;
   /** Shown in the "not built yet" state. */
   gunDiskPath: string;
-  opticUrl: string | null;
-  redDot: boolean;
+  /** The optic to mount; null for iron sights. */
+  optic: { name: string; url: string | null; magnified: boolean } | null;
   view: ViewMode;
   lighting: LightingMode;
   adsFov: number;
@@ -211,15 +227,14 @@ export type ModelViewportProps = {
 export function ModelViewport({
   gunUrl,
   gunDiskPath,
-  opticUrl,
-  redDot,
+  optic: wantedOptic,
   view,
   lighting,
   adsFov,
   orbit,
 }: ModelViewportProps) {
   const gun = useGlb(gunUrl);
-  const optic = useGlb(redDot ? opticUrl : null);
+  const optic = useGlb(wantedOptic?.url ?? null);
   const [characterFailed, setCharacterFailed] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
   const canOrbit = ORBIT_VIEWS.includes(view);
@@ -227,9 +242,11 @@ export function ModelViewport({
   const gunScene = gun.status === "ready" ? gun.scene : null;
   const opticScene = optic.status === "ready" ? optic.scene : null;
   const rig = useMemo(
-    () => (gunScene ? buildGunRig(gunScene, redDot ? opticScene : null) : null),
-    [gunScene, opticScene, redDot],
+    () => (gunScene ? buildGunRig(gunScene, opticScene) : null),
+    [gunScene, opticScene],
   );
+  const scoped = view === "sight" && wantedOptic?.magnified === true &&
+    rig !== null && rig.opticBody.length > 0;
 
   // Wheel zoom needs a non-passive listener to keep the page from scrolling.
   useEffect(() => {
@@ -245,8 +262,8 @@ export function ModelViewport({
 
   const notes: string[] = [];
   if (rig) {
-    if (redDot && optic.status === "missing") notes.push("Red dot not built yet: iron sights shown");
-    if (redDot && optic.status === "error") notes.push("Red dot failed to load: iron sights shown");
+    if (wantedOptic && optic.status === "missing") notes.push(`${wantedOptic.name} not built yet: shown without it`);
+    if (wantedOptic && optic.status === "error") notes.push(`${wantedOptic.name} failed to load: shown without it`);
     notes.push(...rig.notes);
     if (view === "sight" && rig.eyeNote) notes.push(rig.eyeNote);
     if (view === "thirdPerson" && characterFailed) notes.push("Character failed to load");
@@ -283,6 +300,7 @@ export function ModelViewport({
             rig={rig}
             view={view}
             adsFov={adsFov}
+            scoped={scoped}
             orbit={orbit}
             onCharacterError={setCharacterFailed}
           />
@@ -305,6 +323,7 @@ export function ModelViewport({
           )}
         </div>
       )}
+      {scoped ? <div className="scope-mask" /> : null}
       {notes.length > 0 ? (
         <ul className="viewport-notes">
           {notes.map((note) => <li key={note}>{note}</li>)}
@@ -312,4 +331,11 @@ export function ModelViewport({
       ) : null}
     </div>
   );
+}
+
+function isReticle(object: THREE.Object3D): boolean {
+  for (let node: THREE.Object3D | null = object; node; node = node.parent) {
+    if (node.name.startsWith("reticle") || node.name === "review_reticle") return true;
+  }
+  return false;
 }

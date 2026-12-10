@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { WEAPON_CLASS_LABELS, weaponRpm } from "../src/game/weapons/catalog";
-import { manifest, REVIEW_GUNS, useAssetFiles, useStyles } from "./data";
+import { manifest, resolveOptions, REVIEW_GUNS, useAssetFiles, useAssetJson } from "./data";
 import { ModelSection } from "./ModelSection";
 import { gunPick, usePicks, type SaveStatus } from "./picks";
 import { SoundSection } from "./SoundSection";
@@ -16,7 +16,11 @@ const SAVE_LABELS: Record<SaveStatus, string> = {
 
 export function ReviewApp() {
   const { files, ready, offline } = useAssetFiles();
-  const styles = useStyles(files);
+  const styles = resolveOptions(
+    useAssetJson(files, manifest.styleDirection.infoFile),
+    manifest.styleDirection.options,
+    "Style",
+  );
   const { picks, status, update, updateGun } = usePicks();
   const [gunId, setGunId] = useState(REVIEW_GUNS[0]?.id ?? "");
   const gun = REVIEW_GUNS.find((entry) => entry.id === gunId) ?? REVIEW_GUNS[0];
@@ -35,9 +39,6 @@ export function ReviewApp() {
       `${weapon.magazine} rounds`,
     ]
     : [gun.class, "not in the weapon catalog"];
-  const pickedStyleName = (id: string | null) =>
-    id ? `${id.toUpperCase()} ${styles.find((style) => style.id === id)?.name ?? ""}`.trim() : "none";
-
   return (
     <main className="review">
       <header className="review-head">
@@ -82,8 +83,9 @@ export function ReviewApp() {
             key={`model-${gun.id}`}
             gun={gun}
             files={files}
-            styles={styles}
             pickedStyle={pick.model}
+            pickedSight={pick.optic ?? null}
+            onPickSight={(optic) => updateGun(gun.id, { optic })}
             onPick={(model) => updateGun(gun.id, { model })}
           />
           <SoundSection
@@ -102,7 +104,10 @@ export function ReviewApp() {
         <header className="panel-head">
           <h2>{gun.name} picks</h2>
           <p>
-            Model: {pickedStyleName(pick.model)} · Sound: {pick.sound?.toUpperCase() ?? "none"}
+            Model: {pick.model?.toUpperCase() ?? "none"} · Sound: {pick.sound?.toUpperCase() ?? "none"}
+            {gun.sights.optics.length + (gun.sights.iron ? 1 : 0) > 1
+              ? ` · Sight: ${pick.optic ?? "none"}`
+              : ""}
           </p>
         </header>
         <label className="notes">

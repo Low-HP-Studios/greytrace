@@ -39,6 +39,8 @@ export type GunRig = {
   radius: number;
   /** Where the eye sits when aiming, in the gun's frame. */
   eye: THREE.Vector3;
+  /** The mounted optic's meshes other than its reticle: hidden when looking through a scope. */
+  opticBody: THREE.Object3D[];
   /** Problems with the mount, shown in every view. */
   notes: string[];
   /** Set when the eye position is a guess; shown in the sight view. */
@@ -99,6 +101,33 @@ function addReticleDot(optic: THREE.Object3D): void {
   optic.add(dot);
 }
 
+/**
+ * Scopes carry their reticle as a mesh named "reticle". It is drawn unlit and
+ * outside tone mapping so it stays crisp. Returns false if there is none.
+ */
+function makeReticleUnlit(optic: THREE.Object3D): boolean {
+  let found = false;
+  optic.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh || !/^reticle/i.test(mesh.name)) return;
+    found = true;
+    const source = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as
+      THREE.MeshStandardMaterial;
+    mesh.material = new THREE.MeshBasicMaterial({
+      color: source.color?.clone() ?? new THREE.Color(0x000000),
+      map: source.map ?? null,
+      alphaMap: source.alphaMap ?? null,
+      opacity: source.opacity,
+      transparent: source.transparent,
+      alphaTest: source.alphaTest,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    mesh.renderOrder = 10;
+  });
+  return found;
+}
+
 export function buildGunRig(gun: THREE.Group, optic: THREE.Group | null): GunRig {
   const root = gun.clone(true);
   const notes: string[] = [];
@@ -109,13 +138,14 @@ export function buildGunRig(gun: THREE.Group, optic: THREE.Group | null): GunRig
     if (socket) {
       mountedOptic = optic.clone(true);
       socket.add(mountedOptic);
-      addReticleDot(mountedOptic);
+      // Optics without a reticle mesh (the red dot) get the page's own dot.
+      if (!makeReticleUnlit(mountedOptic)) addReticleDot(mountedOptic);
       for (const name of FOLDING_SIGHT_PARTS) {
         const part = root.getObjectByName(name);
         if (part) part.visible = false;
       }
     } else {
-      notes.push("No socket_optic empty: red dot not mounted");
+      notes.push("No socket_optic empty: optic not mounted");
     }
   }
 
@@ -148,8 +178,17 @@ export function buildGunRig(gun: THREE.Group, optic: THREE.Group | null): GunRig
       : "No sight_iron empty: eye position estimated";
   }
 
+  const opticBody: THREE.Object3D[] = [];
+  mountedOptic?.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (mesh.isMesh && !/^reticle/i.test(mesh.name) && mesh.name !== "review_reticle") {
+      opticBody.push(mesh);
+    }
+  });
+
   return {
     root,
+    opticBody,
     center,
     radius,
     eye,

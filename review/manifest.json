@@ -1,16 +1,21 @@
 {
-  "round": 1,
-  "title": "Round 1: Forge and Wren",
+  "round": 2,
+  "title": "Round 2: Anvil, Viper and Kestrel",
   "assetsRoot": "review/assets",
-  "stylesFile": "models/styles.json",
-  "modelStyles": ["a", "b", "c"],
-  "optic": {
-    "id": "reddot",
-    "name": "Red dot",
-    "file": "models/{style}/gt_opt_reddot.glb"
+  "styleDirection": {
+    "infoFile": "models/styles.json",
+    "options": [
+      "a",
+      "b",
+      "c"
+    ]
   },
   "soundFiles": {
-    "shots": ["shot_1.wav", "shot_2.wav", "shot_3.wav"],
+    "shots": [
+      "shot_1.wav",
+      "shot_2.wav",
+      "shot_3.wav"
+    ],
     "tail": "tail.wav",
     "farShot": "far_shot.wav",
     "farTail": "far_tail.wav",
@@ -22,20 +27,198 @@
   },
   "guns": [
     {
+      "id": "anvil",
+      "name": "Anvil",
+      "class": "sidearm",
+      "models": {
+        "file": "models/r2/anvil/{model}/gt_wpn_anvil.glb",
+        "infoFile": "models/r2/anvil/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "iron",
+        "optics": []
+      },
+      "soundDir": "sounds/anvil/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "viper",
+      "name": "Viper",
+      "class": "smg",
+      "models": {
+        "file": "models/r2/viper/{model}/gt_wpn_viper.glb",
+        "infoFile": "models/r2/viper/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "iron",
+        "infoFile": "models/r2/optics/variants.json",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/a/gt_opt_reddot.glb"
+          },
+          {
+            "id": "2x-v1",
+            "name": "2x scope V1",
+            "file": "models/r2/optics/v1/gt_opt_2x.glb",
+            "magnified": true,
+            "infoKey": "2x",
+            "infoId": "v1"
+          },
+          {
+            "id": "2x-v2",
+            "name": "2x scope V2",
+            "file": "models/r2/optics/v2/gt_opt_2x.glb",
+            "magnified": true,
+            "infoKey": "2x",
+            "infoId": "v2"
+          }
+        ]
+      },
+      "soundDir": "sounds/viper/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "kestrel",
+      "name": "Kestrel",
+      "class": "sniper",
+      "models": {
+        "file": "models/r2/kestrel/{model}/gt_wpn_kestrel.glb",
+        "infoFile": "models/r2/kestrel/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": false,
+        "default": "8x-v1",
+        "infoFile": "models/r2/optics/variants.json",
+        "optics": [
+          {
+            "id": "8x-v1",
+            "name": "8x scope V1",
+            "file": "models/r2/optics/v1/gt_opt_8x.glb",
+            "magnified": true,
+            "infoKey": "8x",
+            "infoId": "v1"
+          },
+          {
+            "id": "8x-v2",
+            "name": "8x scope V2",
+            "file": "models/r2/optics/v2/gt_opt_8x.glb",
+            "magnified": true,
+            "infoKey": "8x",
+            "infoId": "v2"
+          },
+          {
+            "id": "2x-v1",
+            "name": "2x scope V1",
+            "file": "models/r2/optics/v1/gt_opt_2x.glb",
+            "magnified": true,
+            "infoKey": "2x",
+            "infoId": "v1"
+          },
+          {
+            "id": "2x-v2",
+            "name": "2x scope V2",
+            "file": "models/r2/optics/v2/gt_opt_2x.glb",
+            "magnified": true,
+            "infoKey": "2x",
+            "infoId": "v2"
+          }
+        ]
+      },
+      "soundDir": "sounds/kestrel/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
       "id": "forge",
       "name": "Forge",
       "class": "rifle",
-      "model": "models/{style}/gt_wpn_forge.glb",
+      "models": {
+        "file": "models/{model}/gt_wpn_forge.glb",
+        "infoFile": "models/styles.json",
+        "options": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "reddot",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/{model}/gt_opt_reddot.glb"
+          }
+        ]
+      },
       "soundDir": "sounds/forge/{option}",
-      "soundOptions": ["a", "b", "c"]
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
     },
     {
       "id": "wren",
       "name": "Wren",
       "class": "sidearm",
-      "model": "models/{style}/gt_wpn_wren.glb",
+      "models": {
+        "file": "models/{model}/gt_wpn_wren.glb",
+        "infoFile": "models/styles.json",
+        "options": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "reddot",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/{model}/gt_opt_reddot.glb"
+          }
+        ]
+      },
       "soundDir": "sounds/wren/{option}",
-      "soundOptions": ["a", "b", "c"]
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
     }
   ]
 }

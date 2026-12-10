@@ -10,6 +10,10 @@ export type SoundSet = {
   tailDelayMs: number;
   /** Play the close shot when there is no far version (the game reference). */
   farFallsBackToClose: boolean;
+  /** Bolt being worked after each shot (bolt guns); casings then follow the bolt. */
+  bolt: AudioBuffer | null;
+  /** Revolver cylinder turning after each shot. */
+  cylinder: AudioBuffer[];
   /** Casings and barrel hiss (info.json `extras`); null when the option has none. */
   extras: SoundExtras | null;
 };
@@ -18,7 +22,7 @@ export type SoundExtras = {
   casings: AudioBuffer[];
   /** Many casings settling, after a long burst. */
   casingCascade: AudioBuffer | null;
-  /** Each casing lands this long after its shot: random within [min, max]. */
+  /** Each casing lands this long after its shot, random within [min, max]; on a bolt gun the range already includes the bolt opening. */
   casingDelayMs: [number, number];
   hissShort: AudioBuffer | null;
   hissLong: AudioBuffer | null;
@@ -43,6 +47,11 @@ const CASING_MIN_GAIN_DB = -3;
 const MAX_CASING_VOICES = 4;
 const CASCADE_AFTER_LAST_CASING_S = 0.09;
 const HISS_AFTER_LAST_SHOT_S = 0.12;
+const BOLT_AFTER_SHOT_S = 0.12;
+// Late enough that the click is heard after the shot body (0.3-0.45 s), not under it.
+const CYLINDER_AFTER_SHOT_S = 0.27;
+/** Guns this slow (revolver, bolt) let each shot's echo ring out, not just the last. */
+const TAIL_EVERY_SHOT_MIN_GAP_MS = 400;
 
 /** Shot timing of `shots` rounds fired as fast as the gun allows. */
 export function buildShotPattern(
@@ -87,6 +96,12 @@ type Run = {
   lastCasingTime: number | null;
 };
 
+/** A random entry, never the same one twice in a row. */
+function pickNoRepeat(buffers: AudioBuffer[], previous: AudioBuffer | null): AudioBuffer {
+  const choices = buffers.length > 1 ? buffers.filter((buffer) => buffer !== previous) : buffers;
+  return choices[Math.floor(Math.random() * choices.length)];
+}
+
 type CasingVoice = { source: AudioBufferSourceNode; end: number };
 
 /**
@@ -108,6 +123,7 @@ export class ReviewAudio {
   extrasEnabled = true;
   private casingVoices: CasingVoice[] = [];
   private lastCasing: AudioBuffer | null = null;
+  private lastCylinder: AudioBuffer | null = null;
   onPlayingChange: ((playing: boolean) => void) | null = null;
 
   constructor() {
@@ -223,15 +239,27 @@ export class ReviewAudio {
       this.start(shot, time, 1 + (Math.random() * 2 - 1) * PITCH_JITTER);
     }
     const tail = useFar ? set.farTail : set.tail;
-    if (last && tail) {
+    const gapMs = run.pattern.length > 1 ? run.pattern[1] - run.pattern[0] : 0;
+    const tailEveryShot = gapMs >= TAIL_EVERY_SHOT_MIN_GAP_MS;
+    if ((last || tailEveryShot) && tail) {
       this.start(tail, time + set.tailDelayMs / 1000, 1);
     }
 
-    // Casings and hiss would not carry to the far listener.
+    // The gun's own mechanics, casings and hiss would not carry to the far listener.
+    if (this.far || !shot) return;
+    const boltTime = set.bolt ? time + BOLT_AFTER_SHOT_S : null;
+    if (set.bolt && boltTime !== null) this.start(set.bolt, boltTime, 1);
+    if (set.cylinder.length > 0) {
+      this.lastCylinder = pickNoRepeat(set.cylinder, this.lastCylinder);
+      this.start(this.lastCylinder, time + CYLINDER_AFTER_SHOT_S, 1 + (Math.random() * 2 - 1) * PITCH_JITTER);
+    }
+
     const extras = set.extras;
-    if (!extras || !this.extrasEnabled || this.far || !shot) return;
+    if (!extras || !this.extrasEnabled) return;
     const [minDelay, maxDelay] = extras.casingDelayMs;
     if (extras.casings.length > 0) {
+      // Measured from the shot. On a bolt gun the sound set's casingDelayMs
+      // already includes the bolt opening, so it is not added again here.
       const casingTime = time + (minDelay + Math.random() * (maxDelay - minDelay)) / 1000;
       this.startCasing(extras.casings, casingTime);
       run.lastCasingTime = Math.max(run.lastCasingTime ?? 0, casingTime);
@@ -252,11 +280,7 @@ export class ReviewAudio {
   }
 
   private startCasing(casings: AudioBuffer[], time: number) {
-    // Never the same file twice in a row.
-    const choices = casings.length > 1
-      ? casings.filter((casing) => casing !== this.lastCasing)
-      : casings;
-    const buffer = choices[Math.floor(Math.random() * choices.length)];
+    const buffer = pickNoRepeat(casings, this.lastCasing);
     this.lastCasing = buffer;
 
     // Long sprays would smear: the oldest casing gives way to the newest.

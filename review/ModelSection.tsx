@@ -3,11 +3,13 @@ import {
   assetDiskPath,
   assetUrl,
   gunModelPath,
-  manifest,
+  IRON_SIGHTS,
+  opticLabel,
   opticPath,
+  resolveOptions,
+  useAssetJson,
   type AssetFiles,
   type ReviewGun,
-  type StyleInfo,
 } from "./data";
 import {
   DEFAULT_ORBIT,
@@ -26,7 +28,7 @@ const VIEW_OPTIONS: Array<{ value: ViewMode; label: string }> = [
 ];
 
 const VIEW_HINTS: Record<ViewMode, string> = {
-  turntable: "Drag to orbit, scroll to zoom. All styles turn together.",
+  turntable: "Drag to orbit, scroll to zoom. All options turn together.",
   firstPerson: "Game field of view, gun at the game's hip position.",
   sight: "Eye at the sight, looking down the barrel at the gun's ADS field of view.",
   thirdPerson: "Base M body, armed idle, gun in the right hand. Drag to orbit, scroll to zoom.",
@@ -38,19 +40,38 @@ const DEFAULT_ADS_FOV = 55;
 export function ModelSection({
   gun,
   files,
-  styles,
   pickedStyle,
   onPick,
+  pickedSight,
+  onPickSight,
 }: {
   gun: ReviewGun;
   files: AssetFiles;
-  styles: StyleInfo[];
   pickedStyle: string | null;
   onPick: (style: string | null) => void;
+  pickedSight: string | null;
+  onPickSight: (sight: string | null) => void;
 }) {
+  const styles = resolveOptions(
+    useAssetJson(files, gun.models.infoFile),
+    gun.models.options,
+    "Option",
+  );
+  const sightsInfo = useAssetJson(files, gun.sights.infoFile);
+  const sightOptions = [
+    ...(gun.sights.iron ? [{ value: IRON_SIGHTS, label: "Iron sights" }] : []),
+    ...gun.sights.optics.map((entry) => ({
+      value: entry.id,
+      label: opticLabel(entry, sightsInfo),
+    })),
+  ];
+  const [sight, setSight] = useState(pickedSight ?? gun.sights.default);
+  const optic = gun.sights.optics.find((entry) => entry.id === sight) ?? null;
+  const adsLevels = gun.weapon?.adsFov ?? [DEFAULT_ADS_FOV];
+  const [zoomLevel, setZoomLevel] = useState(0);
+  const adsFov = adsLevels[Math.min(zoomLevel, adsLevels.length - 1)];
   const [view, setView] = useState<ViewMode>("turntable");
   const [lighting, setLighting] = useState<LightingMode>("game");
-  const [redDot, setRedDot] = useState(true);
   const [layout, setLayout] = useState<"compare" | "single">("compare");
   const [singleStyle, setSingleStyle] = useState(styles[0]?.id ?? "");
   const [autoRotate, setAutoRotate] = useState(true);
@@ -84,15 +105,35 @@ export function ModelSection({
 
       <div className="toolbar">
         <Segmented label="View" value={view} options={VIEW_OPTIONS} onChange={setView} />
-        <Segmented
-          label="Sight"
-          value={redDot ? "reddot" : "iron"}
-          options={[
-            { value: "reddot", label: manifest.optic.name },
-            { value: "iron", label: "Iron sights" },
-          ]}
-          onChange={(value) => setRedDot(value === "reddot")}
-        />
+        {sightOptions.length > 1 ? (
+          <div className="sight-pick">
+            <Segmented label="Sight" value={sight} options={sightOptions} onChange={setSight} />
+            <button
+              type="button"
+              className={`pick-button${pickedSight === sight ? " is-on" : ""}`}
+              aria-pressed={pickedSight === sight}
+              onClick={() => onPickSight(pickedSight === sight ? null : sight)}
+            >
+              {pickedSight === sight ? "Sight picked" : "Pick sight"}
+            </button>
+          </div>
+        ) : (
+          <div className="toolbar-group">
+            <span className="toolbar-label">Sight</span>
+            <span className="muted">{sightOptions[0]?.label ?? "None"} only</span>
+          </div>
+        )}
+        {adsLevels.length > 1 ? (
+          <Segmented
+            label="ADS zoom"
+            value={String(Math.min(zoomLevel, adsLevels.length - 1))}
+            options={adsLevels.map((fov, index) => ({
+              value: String(index),
+              label: `Level ${index + 1} (${fov}°)`,
+            }))}
+            onChange={(value) => setZoomLevel(Number(value))}
+          />
+        ) : null}
         <Segmented
           label="Lighting"
           value={lighting}
@@ -113,7 +154,7 @@ export function ModelSection({
         />
         {layout === "single" ? (
           <Segmented
-            label="Style"
+            label="Option"
             value={singleStyle}
             options={styles.map((style) => ({ value: style.id, label: style.id.toUpperCase() }))}
             onChange={setSingleStyle}
@@ -144,11 +185,16 @@ export function ModelSection({
               <ModelViewport
                 gunUrl={assetUrl(files, modelPath)}
                 gunDiskPath={assetDiskPath(modelPath)}
-                opticUrl={assetUrl(files, opticPath(style.id))}
-                redDot={redDot}
+                optic={optic
+                  ? {
+                    name: opticLabel(optic, sightsInfo),
+                    url: assetUrl(files, opticPath(optic, style.id)),
+                    magnified: optic.magnified === true,
+                  }
+                  : null}
                 view={view}
                 lighting={lighting}
-                adsFov={gun.weapon?.adsFov[0] ?? DEFAULT_ADS_FOV}
+                adsFov={adsFov}
                 orbit={orbit}
               />
               <footer className="option-foot">

@@ -4,6 +4,8 @@ import { manifest } from "./data";
 export type GunPick = {
   model: string | null;
   sound: string | null;
+  /** "iron" or an optic id; only for guns with a choice of sights. */
+  optic?: string | null;
   notes: string;
 };
 
@@ -35,6 +37,7 @@ function normalizePicks(raw: unknown): Picks {
     guns[id] = {
       model: stringOrNull(pick.model),
       sound: stringOrNull(pick.sound),
+      ...(typeof pick.optic === "string" ? { optic: pick.optic } : {}),
       notes: stringOrNull(pick.notes) ?? "",
     };
   }

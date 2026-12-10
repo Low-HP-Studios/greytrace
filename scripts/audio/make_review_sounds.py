@@ -1,11 +1,13 @@
-"""Build the round-1 gun review sounds (Forge rifle, Wren pistol; options a/b/c).
+"""Build the gun review sounds: Forge rifle, Wren pistol (round 1), Anvil revolver,
+Viper SMG, Kestrel bolt-action sniper (round 2); options a/b/c each.
 
 Layers CC0 Freesound previews (see SOURCES.md in the input folder) with
 synthesized sub, click and mechanical layers, then writes for every option:
 shot_1..3.wav, tail.wav, far_shot.wav, far_tail.wav and info.json
 (48 kHz, 16-bit, mono). Every option also gets shell casings (casing_1..6.wav,
 casing_cascade.wav) and barrel hiss (hiss_short.wav, hiss_long.wav), listed
-under "extras" in its info.json (forge/c is the fixed reference set). Also renders spray/tap previews and prints checks.
+under "extras" in its info.json (forge/c is the fixed reference set). The
+Kestrel adds bolt.wav and the Anvil cyl_1..3.wav instead of casings. Also renders spray/tap previews and prints checks.
 
 Usage (venv with numpy, scipy, soundfile; libsndfile >= 1.1 for MP3):
     python scripts/audio/make_review_sounds.py <freesound_dir> <out_dir> [--previews <dir>] [--inspect]
@@ -43,6 +45,11 @@ UPLOADERS = {
     "318964": "GryffDavid", "205126": "Danwardvs", "460859": "MPierluissi", "347603": "NicJonesAudio",
     "581083": "magnuswaker", "234782": "wubitog", "398077": "SukritSen", "675575": "craigsmith",
     "457294": "brunoboselli", "862443": "bassimat",
+    # Round 2 guns: Anvil (revolver), Viper (SMG), Kestrel (bolt-action sniper).
+    "683175": "Shark_Anthony", "683186": "Shark_Anthony", "675641": "craigsmith", "541818": "Nox_Sound",
+    "795318": "Guy_Personface", "402790": "acidsnowflake", "431838": "moosegravy",
+    "802673": "Walking.With.Microphones", "249161": "MHockett", "706404": "AlexCoover", "204204": "Danwardvs",
+    "740896": "areniporgen", "390663": "morganpurkis", "417689": "SuperPhat", "676588": "hyperix6",
 }
 
 
@@ -439,6 +446,166 @@ def wren_c(S, v, rng):
     return mix
 
 
+def ring(freqs, pr, dur=0.18):
+    """Short metallic ring: damped partials (freq, gain, tau_ms)."""
+    t = t_axis(int(SR * dur))
+    y = sum(a * np.sin(2 * np.pi * f * pr * t + 0.9 * i) * np.exp(-t * 1000 / tau)
+            for i, (f, a, tau) in enumerate(freqs))
+    return norm(y * np.minimum(1, t / 0.001))
+
+
+# ---- Anvil: heavy revolver (500 ms between shots)
+def anvil_a(S, v, rng):
+    """Dry .357 punch."""
+    n = int(SR * 0.32)
+    mix = np.zeros(n)
+    pr = [1.0, 0.965, 1.035][v]
+    main = pitch(S.shot("683186"), pr)
+    b2 = pitch(S.shot("541818", [0, 2, 4][v]), pr)
+    add(mix, fit(decay(hp(main, 1000), 4, 14), n), 1.0)
+    add(mix, fit(decay(bp(main, 120, 3500), 14, 60), n), 1.0)
+    add(mix, fit(decay(bp(b2, 150, 2500), 10, 48), n), 0.6)
+    add(mix, sub_sweep(145 * pr, 50, 40, 130, 22), 0.8)
+    add(mix, click(rng, 0.6, 1800, 10000), 0.5)
+    add(mix, noise_crack(rng, 1500, 6500, 8), 0.25)
+    return punch(peak_eq(peak_eq(mix, 2400, 2.5, 0.9), 400, -2.0, 1.0), 0.5, 4)
+
+
+def anvil_b(S, v, rng):
+    """Huge saturated boom."""
+    n = int(SR * 0.44)
+    mix = np.zeros(n)
+    pr = [1.0, 0.96, 1.03][v]
+    boom = pitch(S.shot("675641", [0, 4, 8][v]), pr)
+    crack = [S.shot("683175"), pitch(S.shot("683186"), 0.97), pitch(S.shot("683175"), 0.95)][v]
+    add(mix, fit(decay(hp(crack, 900), 5, 20), n), 1.0)
+    add(mix, fit(decay(bp(boom, 45, 2000), 20, 85), n), 1.0)
+    add(mix, fit(decay(bp(pitch(S.shot("388054"), pr), 80, 2200), 15, 60), n), 0.5)
+    add(mix, fit(decay(lp(S.shot("732089"), 170), 20, 60), n), 0.5)
+    add(mix, sub_sweep(108 * pr, 36, 65, 210, 32), 0.85)
+    add(mix, click(rng, 0.8, 1200, 9000), 0.75)
+    add(mix, noise_crack(rng, 900, 5000, 14), 0.3)
+    mix = np.tanh(1.6 * norm(mix)) / np.tanh(1.6)
+    return punch(shelf(peak_eq(mix, 90, 3.0, 0.8), 5000, 1.5), 1.2, 5)
+
+
+def anvil_c(S, v, rng):
+    """Bright crack with a steel-frame ring and a hammer clack."""
+    n = int(SR * 0.36)
+    mix = np.zeros(n)
+    pr = [1.0, 1.03, 0.97][v]
+    main = pitch(S.shot("541818", [1, 3, 5][v]), pr)
+    add(mix, fit(decay(hp(main, 1300), 5, 18), n), 1.0)
+    add(mix, fit(decay(bp(main, 180, 3800), 10, 45), n), 0.9)
+    add(mix, fit(decay(bp(pitch(S.shot("683186"), pr * 0.97), 150, 1500), 10, 42), n), 0.55)
+    add(mix, sub_sweep(135 * pr, 55, 34, 110, 18), 0.7)
+    add(mix, click(rng, 0.45, 2500, 11000), 0.55)
+    add(mix, ring([(920, 1.0, 34), (1650, 0.7, 26), (2740, 0.5, 18)], pr), 0.14)
+    add(mix, mech(rng, n, [(30, 1.0, [1500, 2400, 3700], 12, 1800, 8000)]), 0.14)
+    return shelf(peak_eq(mix, 320, -2.0, 1.0), 4000, 3.0)
+
+
+# ---- Viper: fast SMG (66 ms between shots)
+def viper_a(S, v, rng):
+    """Tiny dry snap, real full-auto slices."""
+    n = int(SR * 0.15)
+    mix = np.zeros(n)
+    pr = [1.0, 1.035, 0.97][v]
+    main = pitch(S.shot("740896", [0, 3, 6][v], 0.2), pr)
+    add(mix, fit(decay(hp(main, 1200), 2, 7), n), 1.0)
+    add(mix, fit(decay(bp(main, 250, 4500), 4, 13), n), 0.9)
+    add(mix, sub_sweep(210 * pr, 85, 12, 45, 8), 0.55)
+    add(mix, click(rng, 0.4, 2500, 11000), 0.5)
+    add(mix, mech(rng, n, [(22, 1.0, PISTOL_SLIDE, 5, 3500, 11000)]), 0.07)
+    return peak_eq(mix, 3200, 3.0, 0.9)
+
+
+def viper_b(S, v, rng):
+    """Thick, saturated bark."""
+    n = int(SR * 0.19)
+    mix = np.zeros(n)
+    pr = [1.0, 0.97, 1.03][v]
+    main = pitch(S.shot("676588", [1, 2, 3][v], 0.25), pr)
+    add(mix, fit(decay(hp(main, 900), 3, 9), n), 1.0)
+    add(mix, fit(decay(bp(main, 120, 3000), 6, 20), n), 1.0)
+    add(mix, fit(decay(lp(pitch(S.shot("390663"), pr), 450), 5, 18), n), 0.45)
+    add(mix, sub_sweep(170 * pr, 62, 18, 70, 12), 0.7)
+    add(mix, click(rng, 0.6, 1800, 10000), 0.6)
+    mix = np.tanh(1.4 * norm(mix)) / np.tanh(1.4)
+    return punch(peak_eq(mix, 2200, 2.0, 0.9), 0.6, 4)
+
+
+def viper_c(S, v, rng):
+    """Bright rattle with a loud bolt."""
+    n = int(SR * 0.16)
+    mix = np.zeros(n)
+    pr = [1.0, 1.03, 0.975][v]
+    main = pitch(S.shot("417689", 1, 0.2), pr)
+    alt = pitch(S.shot("740896", [4, 5, 7][v], 0.2), pr * 1.03)
+    add(mix, fit(decay(hp(alt, 1500), 2, 8), n), 1.0)
+    add(mix, fit(decay(bp(main, 200, 5000), 6, 19), n), 1.0)
+    add(mix, sub_sweep(200 * pr, 90, 11, 40, 8), 0.45)
+    add(mix, click(rng, 0.35, 3000, 11000), 0.6)
+    add(mix, mech(rng, n, [(16, 1.0, PISTOL_SLIDE, 5, 3500, 11000),
+                           (38, 0.8, [3400, 5200, 6800], 6, 3000, 10000)]), 0.2)
+    return shelf(peak_eq(mix, 400, -2.0, 1.0), 4500, 3.5)
+
+
+# ---- Kestrel: bolt-action sniper (1300 ms between shots)
+def kestrel_a(S, v, rng):
+    """Hard, focused crack over a deep kick."""
+    n = int(SR * 0.40)
+    mix = np.zeros(n)
+    pr = [1.0, 1.0, 0.96][v]
+    main = pitch(S.shot("431838", [0, 3, 0][v]), pr)
+    crack = [S.shot("882374"), S.shot("881733"), pitch(S.shot("882374"), 0.96)][v]
+    add(mix, fit(decay(hp(crack, 1100), 5, 18), n), 0.9)
+    add(mix, fit(decay(hp(main, 900), 5, 20), n), 0.7)
+    add(mix, fit(decay(bp(main, 80, 3000), 18, 70), n), 1.0)
+    add(mix, fit(decay(bp(pitch(S.shot("556533"), pr), 140, 1400), 10, 45), n), 0.5)
+    add(mix, sub_sweep(125 * pr, 42, 55, 180, 28), 0.85)
+    add(mix, click(rng, 0.7, 1500, 10000), 0.6)
+    add(mix, noise_crack(rng, 1200, 6000, 10), 0.3)
+    return punch(peak_eq(mix, 2500, 2.5, 0.9), 0.6, 5)
+
+
+def kestrel_b(S, v, rng):
+    """The biggest boom: stacked low end, heavy saturation."""
+    n = int(SR * 0.45)
+    mix = np.zeros(n)
+    pr = [1.0, 0.97, 1.02][v]
+    main = pitch(S.shot("431838", [3, 0, 3][v]), pr * 0.94)
+    crack = [S.shot("882374"), S.shot("881733"), pitch(S.shot("882374"), 0.94)][v]
+    add(mix, fit(decay(hp(crack, 1000), 6, 24), n), 1.0)
+    add(mix, fit(decay(bp(main, 50, 2600), 25, 95), n), 1.0)
+    add(mix, fit(decay(lp(pitch(S.shot("391847"), 0.95 * pr), 480), 25, 75), n), 0.5)
+    add(mix, fit(decay(bp(pitch(S.shot("675641", [4, 8, 0][v]), 0.95 * pr), 45, 1200), 25, 90), n), 0.6)
+    add(mix, fit(decay(lp(S.shot("732089"), 170), 20, 70), n), 0.6)
+    add(mix, sub_sweep(98 * pr, 30, 85, 260, 40), 0.95)
+    add(mix, click(rng, 0.9, 1100, 9000), 0.8)
+    add(mix, noise_crack(rng, 800, 4500, 18), 0.35)
+    mix = np.tanh(1.8 * norm(mix)) / np.tanh(1.8)
+    return punch(shelf(peak_eq(mix, 80, 3.5, 0.8), 5000, 1.5), 0.9, 5)
+
+
+def kestrel_c(S, v, rng):
+    """Bright crack with a long receiver ring."""
+    n = int(SR * 0.42)
+    mix = np.zeros(n)
+    pr = [1.0, 1.03, 0.97][v]
+    main = pitch(S.shot("431838", [0, 3, 3][v]), pr * 1.02)
+    met = pitch(S.shot("855842"), pr * 0.94)
+    add(mix, fit(decay(hp(met, 1400), 6, 22), n), 1.0)
+    add(mix, fit(decay(bp(main, 120, 3500), 15, 65), n), 0.95)
+    add(mix, fit(decay(bp(pitch(S.shot("556533"), 0.92 * pr), 170, 3500), 10, 50), n), 0.6)
+    add(mix, fit(fade_in(decay(hp(met, 2200), 60, 60), 25, 30), n), 0.25)
+    add(mix, sub_sweep(118 * pr, 48, 48, 160, 24), 0.75)
+    add(mix, click(rng, 0.5, 2500, 11000), 0.6)
+    add(mix, ring([(780, 1.0, 45), (1420, 0.7, 34), (2380, 0.5, 24), (3550, 0.35, 16)], pr, 0.24), 0.15)
+    add(mix, mech(rng, n, [(48, 1.0, [1100, 1800, 2900], 16, 1500, 7000)]), 0.12)
+    return shelf(peak_eq(peak_eq(mix, 1700, 2.0, 1.0), 300, -2.0, 1.0), 4000, 3.0)
+
+
 # Tail/far settings: natural tail sources (id, shot index, gain), IR decay, band, length, level.
 OPTIONS = {
     "forge": {
@@ -470,7 +637,60 @@ OPTIONS = {
                   tail_hp=200, tail_len=0.95, tail_db=-14, wet=0.8, far_src=("385812", 0.55), far_lp=3300),
     },
 }
-INTERVAL_MS = {"forge": 125, "wren": 155}
+OPTIONS.update({
+    "anvil": {
+        "a": dict(fn=anvil_a, name="Gavel",
+                  description="Tight and punchy: a dry magnum crack with a hard low kick and a short, clean echo.",
+                  r_next=-10, tail_src=[("683175", 0, 1.0)], ir_tau=0.45, tail_lp=6000, tail_hp=110,
+                  tail_len=1.2, tail_db=-13, wet=0.8, far_src=("385812", 0.5), far_lp=2500),
+        "b": dict(fn=anvil_b, name="Landslide",
+                  description="Heavy and cinematic: a huge saturated boom with a long sub and a rolling echo.",
+                  r_next=-10, tail_src=[("683175", 0, 1.0), ("675641", 0, 0.7), ("388054", 0, 0.5)], ir_tau=0.9,
+                  tail_lp=4500, tail_hp=60, tail_low=6.0, tail_len=1.9, tail_db=-9, wet=1.2,
+                  far_src=("541164", 0.7), far_lp=1800),
+        "c": dict(fn=anvil_c, name="Bellfounder",
+                  description="Crisp and mechanical: bright crack, a steel-frame ring and a hammer clack.",
+                  r_next=-10, tail_src=[("683175", 0, 0.8), ("541818", 1, 0.6)], ir_tau=0.6, tail_lp=8000,
+                  tail_hp=130, tail_len=1.5, tail_db=-12, wet=1.0, far_src=("385812", 0.5), far_lp=2800),
+    },
+    "viper": {
+        "a": dict(fn=viper_a, name="Stitch",
+                  description="Tight and punchy: tiny dry snaps that stay separate at full rate.",
+                  r_next=-24, tail_src=[("seg", "740896", 2.98, 1.0)], ir_tau=0.3, tail_lp=7000, tail_hp=170,
+                  tail_len=0.8, tail_db=-15, wet=0.7, far_src=("385812", 0.45), far_lp=3000),
+        "b": dict(fn=viper_b, name="Buzzsaw",
+                  description="Heavy and cinematic: a thick saturated bark with more low end and a wider echo.",
+                  r_next=-19, tail_src=[("390663", 0, 1.0), ("seg", "740896", 2.98, 0.6)], ir_tau=0.55,
+                  tail_lp=5000, tail_hp=110, tail_low=3.0, tail_len=1.2, tail_db=-12, wet=1.0,
+                  far_src=("385812", 0.7), far_lp=2300),
+        "c": dict(fn=viper_c, name="Ratchet",
+                  description="Crisp and mechanical: a bright rattle with the bolt clattering between shots.",
+                  r_next=-22, tail_src=[("seg", "417689", 1.22, 1.0)], ir_tau=0.4, tail_lp=9000, tail_hp=190,
+                  tail_len=0.95, tail_db=-14, wet=0.8, far_src=("385812", 0.5), far_lp=3300),
+    },
+    "kestrel": {
+        "a": dict(fn=kestrel_a, name="Longshot",
+                  description="Tight and punchy: a hard focused crack over a deep kick, with a clean valley echo.",
+                  r_next=-10, tail_src=[("431838", 0, 1.0)], ir_tau=0.8, tail_lp=6000, tail_hp=90,
+                  tail_len=1.7, tail_db=-10, wet=1.0, far_src=("541164", 0.6), far_lp=2200),
+        "b": dict(fn=kestrel_b, name="Thunderclap",
+                  description="Heavy and cinematic: the biggest boom, stacked low end and a long rolling tail.",
+                  r_next=-10, tail_src=[("431838", 3, 1.0), ("388054", 0, 0.6), ("855653", 0, 0.6)], ir_tau=1.2,
+                  tail_lp=4500, tail_hp=50, tail_low=6.0, tail_len=2.0, tail_db=-7, wet=1.3,
+                  far_src=("541164", 0.9), far_lp=1600),
+        "c": dict(fn=kestrel_c, name="Ironbolt",
+                  description="Crisp and mechanical: bright crack, a long receiver ring and a crackly tail.",
+                  r_next=-10, tail_src=[("431838", 0, 1.0), ("881733", 0, 0.6)], ir_tau=0.95, tail_lp=8000,
+                  tail_hp=110, tail_len=1.85, tail_db=-9, wet=1.1, far_src=("541164", 0.6), far_lp=2500),
+    },
+})
+INTERVAL_MS = {"forge": 125, "wren": 155, "anvil": 500, "viper": 66, "kestrel": 1300}
+FAR = {  # slap-back delay (ms) and far-shot peak (dBFS); forge/wren keep their round-1 values
+    "anvil": (60, -7.0), "viper": (45, -9.5), "kestrel": (80, -4.5),
+}
+# (preview name, shots in the plain preview, shots in the preview with extras)
+PREVIEW = {"forge": ("spray", 12, 25), "wren": ("tap", 5, 12), "anvil": ("tap", 6, 6),
+           "viper": ("spray", 16, 24), "kestrel": ("bolt", 3, 5)}
 WREN_OFFSET_DB = -2.5  # Wren loudness relative to Forge
 
 
@@ -543,8 +763,13 @@ def make_tail(S, cfg, dry, far=False):
     wet = fit(fftconvolve(bp(dry, 150, 6000), ir), n)
     wet = norm(fade_in(wet, 60, 0)) * cfg["wet"] * (1.4 if far else 1.0)
     nat = np.zeros(n)
-    for sid, k, gain in cfg["tail_src"]:
-        seg = S.shot(sid, k, dur=length)
+    for src in cfg["tail_src"]:
+        if src[0] == "seg":  # the ring-out after a recorded burst, by file time
+            _, sid, t0, gain = src
+            seg = S.seg(sid, t0, length)
+        else:
+            sid, k, gain = src
+            seg = S.shot(sid, k, dur=length)
         seg = fade_in(seg, 110, 45)  # mute the recorded blast, keep its echo in time
         nat += gain * norm(seg)
     if far:
@@ -569,7 +794,7 @@ def make_far_shot(S, cfg, dry, gun, rng):
     body = lp(hp(d, 90), cfg["far_lp"])
     smear = fit(fftconvolve(body, ir), n)
     x = norm(body) * 0.9 + norm(smear) * 0.55
-    echo_ms = 68 if gun == "forge" else 52
+    echo_ms = FAR[gun][0] if gun in FAR else (68 if gun == "forge" else 52)
     add(x, norm(bp(d, 500, cfg["far_lp"])), 0.32, echo_ms)       # ground/treeline slap
     add(x, norm(bp(d, 300, 1500)), 0.16, echo_ms * 2.3)
     sid, gain = cfg["far_src"]
@@ -583,7 +808,7 @@ def make_far_shot(S, cfg, dry, gun, rng):
     x -= np.mean(x)
     x = fade_out(x, 30)
     x[:r] *= np.linspace(0, 1, r)
-    peak_db = -6.0 if gun == "forge" else -8.5
+    peak_db = FAR[gun][1] if gun in FAR else (-6.0 if gun == "forge" else -8.5)
     return norm(np.tanh(1.2 * norm(x)), 10 ** (peak_db / 20))
 
 
@@ -720,6 +945,108 @@ EXTRAS = {
 }
 
 
+VIPER_JSON = dict(casingDelayMs=[300, 420], hissMinShots=8, hissLongShots=20)
+KESTREL_JSON = dict(casingDelayMs=[520, 640], hissMinShots=3, hissLongShots=5)
+ANVIL_JSON = dict(hissMinShots=4, hissLongShots=6)
+_SMALL = dict(json=VIPER_JSON, loud=-33.5, peak=(-21.0, -17.0), hold=0.05)  # a bit under the Wren's
+_BIG = dict(json=KESTREL_JSON, loud=-29.0, peak=(-18.0, -14.0), hp=600, hold=0.14, decay_div=2.2, cascade=None,
+            hiss_long=None)
+# Bolt stages cut from the Mauser recording 802673 (file time, seconds): lift, pull back, push, lock.
+_LIFT, _BACK, _PUSH, _LOCK = (0.10, 0.22), (0.45, 0.23), (1.0, 0.27), (1.44, 0.1)
+# Bolt parts: (source id, file time, length, pitch, gain, start ms).
+EXTRAS.update({
+    ("viper", "a"): dict(
+        _SMALL, hp=1000, shelf=(11000, -3.0), decay_div=3.0,
+        casings=[("318964", 3, 1.05, 0.40), ("318964", 7, 1.00, 0.40), ("210102", 6, 1.15, 0.40),
+                 ("834236", 4, 1.00, 0.40), ("318964", 16, 1.00, 0.42), ("490309", 2, 1.00, 0.45)],
+        cascade=dict(dur=1.0, peak=-16.0, hold=0.35, fade=150,
+                     parts=[("337236", 1, 1.12, 1.0, 0), ("337236", 6, 1.1, 0.8, 200), ("834236", 4, 1.05, 0.5, 60),
+                            ("318964", 7, 1.0, 0.5, 330), ("318964", 16, 1.05, 0.4, 520)]),
+        hiss_short=dict(dur=0.55, scale=0.8), hiss_long=dict(dur=1.8, scale=0.8, shift=0.2)),
+    ("viper", "b"): dict(
+        _SMALL, hp=850, shelf=(10000, -4.0), decay_div=2.6,
+        casings=[("318964", 10, 0.98, 0.45), ("318964", 13, 0.98, 0.35), ("210102", 7, 1.10, 0.50),
+                 ("318964", 15, 0.98, 0.42), ("490309", 1, 0.96, 0.50), ("210102", 2, 1.08, 0.45)],
+        cascade=dict(dur=1.2, peak=-16.0, hold=0.45, fade=180,
+                     parts=[("337236", 0, 1.08, 1.0, 0), ("337236", 3, 1.1, 0.8, 240), ("337236", 5, 1.05, 0.6, 480),
+                            ("834236", 4, 1.0, 0.5, 90), ("318964", 15, 1.0, 0.5, 620)]),
+        hiss_short=dict(dur=0.7, scale=1.0, top=7000), hiss_long=dict(dur=2.2, scale=1.0, top=10000, shift=0.8)),
+    ("viper", "c"): dict(
+        _SMALL, hp=1100, shelf=(12000, -2.0), decay_div=2.8,
+        casings=[("318964", 1, 1.02, 0.42), ("318964", 17, 1.04, 0.34), ("210102", 0, 1.20, 0.50),
+                 ("834236", 4, 1.08, 0.38), ("318964", 12, 1.02, 0.32), ("490309", 4, 1.02, 0.45)],
+        cascade=dict(dur=1.1, peak=-16.0, hold=0.4, fade=160,
+                     parts=[("337236", 4, 1.15, 1.0, 0), ("337236", 2, 1.12, 0.8, 220), ("834236", 4, 1.1, 0.5, 150),
+                            ("210102", 6, 1.15, 0.5, 400), ("318964", 1, 1.0, 0.45, 560)]),
+        hiss_short=dict(dur=0.6, scale=0.9), hiss_long=dict(dur=2.0, scale=0.9, shift=1.4)),
+    ("kestrel", "a"): dict(
+        _BIG, shelf=(8000, -5.0),
+        casings=[("210102", 3, 0.85, 0.90), ("210102", 0, 0.86, 0.85), ("318964", 18, 0.80, 0.90),
+                 ("490309", 0, 0.84, 0.88)],
+        hiss_short=dict(dur=0.7, scale=1.1, top=7000),
+        bolt=dict(dur=0.76, peak=-9.0, low=0.0, high=0.0, parts=[
+            ("802673", *_LIFT, 1.0, 0.8, 0), ("802673", *_BACK, 1.0, 1.0, 200),
+            ("802673", *_PUSH, 1.0, 0.9, 420), ("802673", *_LOCK, 1.0, 1.0, 650)])),
+    ("kestrel", "b"): dict(
+        _BIG, shelf=(7000, -6.0),
+        casings=[("210102", 4, 0.86, 0.90), ("210102", 3, 0.82, 0.90), ("490309", 4, 0.84, 0.88),
+                 ("210102", 7, 0.84, 0.85)],
+        hiss_short=dict(dur=0.8, scale=1.25, top=6500),
+        bolt=dict(dur=0.89, peak=-8.0, low=4.0, high=-2.0, parts=[
+            ("802673", *_LIFT, 0.86, 0.8, 0), ("802673", *_BACK, 0.86, 1.0, 240),
+            ("706404", 0.22, 0.14, 0.78, 0.5, 250), ("802673", *_PUSH, 0.86, 0.9, 500),
+            ("802673", *_LOCK, 0.86, 1.0, 765), ("706404", 0.63, 0.12, 0.78, 0.45, 770)])),
+    ("kestrel", "c"): dict(
+        _BIG, shelf=(9000, -4.0),
+        casings=[("210102", 0, 0.90, 0.85), ("318964", 18, 0.85, 0.90), ("210102", 7, 0.90, 0.80),
+                 ("490309", 0, 0.88, 0.88)],
+        hiss_short=dict(dur=0.65, scale=1.0),
+        bolt=dict(dur=0.8, peak=-9.0, low=-1.0, high=3.0, parts=[
+            ("204204", 0.25, 0.2, 0.9, 0.8, 0), ("802673", *_BACK, 1.04, 1.0, 190),
+            ("706404", 0.60, 0.26, 0.85, 0.9, 410), ("802673", *_LOCK, 1.04, 1.0, 680),
+            ("249161", 1.62, 0.12, 1.0, 0.5, 690)])),
+    # The revolver keeps its brass: a cylinder click instead of casings.
+    ("anvil", "a"): dict(json=ANVIL_JSON, casings=[], cascade=None, hiss_long=None,
+                         hiss_short=dict(dur=0.5, scale=0.75, peak_db=-19.5),
+                         cylinder=dict(clicks=[0, 2, 4], pitch=1.0, peak=-14.0, tick=0.35)),
+    ("anvil", "b"): dict(json=ANVIL_JSON, casings=[], cascade=None, hiss_long=None,
+                         hiss_short=dict(dur=0.6, scale=0.95, peak_db=-19.0, top=6500),
+                         cylinder=dict(clicks=[1, 3, 5], pitch=0.88, peak=-13.0, tick=0.45)),
+    ("anvil", "c"): dict(json=ANVIL_JSON, casings=[], cascade=None, hiss_long=None,
+                         hiss_short=dict(dur=0.5, scale=0.8, peak_db=-19.5),
+                         cylinder=dict(clicks=[6, 0, 3], pitch=1.08, peak=-13.5, tick=0.5)),
+})
+
+
+def make_bolt(S, B):
+    """Bolt cycle (open, eject, close) assembled from recorded stages."""
+    n = int(SR * B["dur"])
+    mix = np.zeros(n)
+    for sid, t0, length, ratio, gain, at_ms in B["parts"]:
+        part = pitch(S.seg(sid, t0, length), ratio)
+        add(mix, fade_out(fade_in(part, 2), 20), gain, at_ms)
+    mix = hp(mix, 110)
+    mix = shelf(shelf(mix, 300, B["low"], high=False), 4000, B["high"])
+    mix = softclip(norm(mix), 1.5)  # a little glue so the four stages read as one motion
+    mix = fade_out(fade_in(mix, 3), 40)
+    return norm(mix, 10 ** (B["peak"] / 20))
+
+
+def make_cylinder(S, C):
+    """Hammer/cylinder: a soft rotate tick, then the lock click."""
+    out = []
+    for i, k in enumerate(C["clicks"]):
+        n = int(SR * 0.16)
+        mix = np.zeros(n)
+        tick = pitch(S.seg("402790", [0.74, 0.84, 0.69][i], 0.05), C["pitch"])
+        add(mix, fade_out(fade_in(tick, 2), 15), C["tick"], 0)
+        add(mix, fade_out(pitch(S.shot("795318", k, 0.1), C["pitch"]), 30), 1.0, 48 + 4 * i)
+        mix = softclip(norm(hp(mix, 500)), 2.0)  # brings the rotate tick up towards the lock click
+        mix = fade_out(fade_in(mix, 2), 30)
+        out.append(norm(mix, 10 ** (C["peak"] / 20)))
+    return out
+
+
 def casing_shape(x, P, hold, fade_ms, div=None):
     n = len(x)
     x = lp(hp(x, P["hp"]), 14000)
@@ -758,7 +1085,9 @@ def make_casing_set(S, P):
     for sid, k, ratio, max_s in P["casings"]:
         x = pitch(S.event(sid, k), ratio)[:int(SR * max_s)]
         out.append(level_even(casing_shape(x, P, P["hold"], 50), P["loud"], P["peak"]))
-    C = P["cascade"]
+    C = P.get("cascade")
+    if C is None:
+        return out, None
     mix = np.zeros(int(SR * C["dur"]))
     for sid, k, ratio, gain, at_ms in C["parts"]:
         add(mix, pitch(S.event(sid, k, C["dur"]), ratio), gain, at_ms)
@@ -767,8 +1096,9 @@ def make_casing_set(S, P):
 
 
 def make_extras(S, out_dir, profile=None):
-    """Casings and barrel hiss for one option. Returns (info `extras` object, arrays for the preview)."""
+    """Casings, barrel hiss and action sounds for one option. Returns (info `extras` object, arrays)."""
     S.used = set()
+    bolt, cylinder = None, []
     if profile is None:  # forge/c, the approved reference: left exactly as built in round 2
         casings = make_casings(S)
         cascade = make_cascade(S)
@@ -777,38 +1107,74 @@ def make_extras(S, out_dir, profile=None):
     else:
         casings, cascade = make_casing_set(S, profile)
         hiss_short = make_hiss(S, False, **profile["hiss_short"])
-        hiss_long = make_hiss(S, True, **profile["hiss_long"])
+        hiss_long = make_hiss(S, True, **profile["hiss_long"]) if profile.get("hiss_long") else None
         timing = profile["json"]
+        if profile.get("bolt"):
+            bolt = make_bolt(S, profile["bolt"])
+        if profile.get("cylinder"):
+            cylinder = make_cylinder(S, profile["cylinder"])
     names = [f"casing_{i + 1}.wav" for i in range(len(casings))]
-    for name, x in list(zip(names, casings)) + [("casing_cascade.wav", cascade),
-                                                ("hiss_short.wav", hiss_short), ("hiss_long.wav", hiss_long)]:
+    cyl_names = [f"cyl_{i + 1}.wav" for i in range(len(cylinder))]
+    files = list(zip(names, casings))
+    files += [("casing_cascade.wav", cascade)] if cascade is not None else []
+    files += [("hiss_short.wav", hiss_short)]
+    files += [("hiss_long.wav", hiss_long)] if hiss_long is not None else []
+    files += [("bolt.wav", bolt)] if bolt is not None else []
+    files += list(zip(cyl_names, cylinder))
+    for name, x in files:
         write(os.path.join(out_dir, name), x)
         describe(name[:-4], x)
         e = maximum_filter1d(np.abs(x), int(SR * 0.005))
         rise = np.argmax(e > 0.5 * e.max()) / SR * 1000
         rms = float(db(np.sqrt(np.mean(x ** 2))))
         print(f"      rms={rms:.1f}dBFS, envelope reaches half of peak after {rise:.0f} ms")
-    info = {"casings": names, "casingCascade": "casing_cascade.wav", "casingDelayMs": list(timing["casingDelayMs"]),
-            "hissShort": "hiss_short.wav", "hissLong": "hiss_long.wav", "hissMinShots": timing["hissMinShots"],
-            "hissLongShots": timing["hissLongShots"], "sources": [credit(s) for s in sorted(S.used)]}
-    loud = [loudness(c) for c in casings]
-    print(f"      casing loudness spread: {min(loud):.1f} to {max(loud):.1f} ({max(loud) - min(loud):.1f} dB)")
-    return info, dict(casings=casings, cascade=cascade, hiss_short=hiss_short, hiss_long=hiss_long)
+    info = {"casings": names}
+    if cascade is not None:
+        info["casingCascade"] = "casing_cascade.wav"
+    if "casingDelayMs" in timing:
+        info["casingDelayMs"] = list(timing["casingDelayMs"])
+    info["hissShort"] = "hiss_short.wav"
+    if hiss_long is not None:
+        info["hissLong"] = "hiss_long.wav"
+    info["hissMinShots"] = timing["hissMinShots"]
+    info["hissLongShots"] = timing["hissLongShots"]
+    if bolt is not None:
+        info["bolt"] = "bolt.wav"
+    if cylinder:
+        info["cylinder"] = cyl_names
+    info["sources"] = [credit(s) for s in sorted(S.used)]
+    if casings:
+        loud = [loudness(c) for c in casings]
+        print(f"      casing loudness spread: {min(loud):.1f} to {max(loud):.1f} ({max(loud) - min(loud):.1f} dB)")
+    return info, dict(casings=casings, cascade=cascade, hiss_short=hiss_short, hiss_long=hiss_long,
+                      bolt=bolt, cylinder=cylinder)
 
 
 def render_extras_preview(shots, tail, ex, info, count, interval_ms, rng):
-    """A long spray the way the page plays it: a casing per shot, then cascade + long hiss."""
+    """A burst the way the review page plays it: bolt or cylinder and a casing per shot,
+    then the cascade and hiss if the burst is long enough."""
     last = (count - 1) * interval_ms
-    n = int(SR * (last / 1000 + 1.0)) + len(ex["hiss_long"])
+    n = int(SR * (last / 1000 + 1.2)) + int(SR * 2.6)
     out = np.zeros(n)
     extras_only = np.zeros(n)
+    last_casing = last
     for i in range(count):
-        add(out, pitch(shots[rng.integers(len(shots))], 1 + rng.uniform(-0.03, 0.03)), 1.0, i * interval_ms)
-        delay = rng.uniform(*info["casingDelayMs"])
-        add(extras_only, ex["casings"][rng.integers(len(ex["casings"]))], 1.0, i * interval_ms + delay)
+        t = i * interval_ms
+        add(out, pitch(shots[rng.integers(len(shots))], 1 + rng.uniform(-0.03, 0.03)), 1.0, t)
+        if ex["bolt"] is not None:
+            add(extras_only, ex["bolt"], 1.0, t + 120)
+        if ex["cylinder"]:
+            add(extras_only, ex["cylinder"][rng.integers(len(ex["cylinder"]))], 1.0, t + 80)
+        if ex["casings"]:
+            last_casing = t + rng.uniform(*info["casingDelayMs"])
+            add(extras_only, ex["casings"][rng.integers(len(ex["casings"]))], 1.0, last_casing)
     add(out, tail, 1.0, last)
-    add(extras_only, ex["cascade"], 1.0, last + 450)
-    add(extras_only, ex["hiss_long"] if count >= info["hissLongShots"] else ex["hiss_short"], 1.0, last + 150)
+    if count >= info["hissLongShots"]:
+        if ex["cascade"] is not None:
+            add(extras_only, ex["cascade"], 1.0, last_casing + 90)
+        add(extras_only, ex["hiss_long"] if ex["hiss_long"] is not None else ex["hiss_short"], 1.0, last + 120)
+    elif count >= info["hissMinShots"]:
+        add(extras_only, ex["hiss_short"], 1.0, last + 120)
     return out + extras_only, out, extras_only
 
 
@@ -871,7 +1237,11 @@ def main():
             used[gun, opt] = set(S.used)
     nat = {k: loudness(master_once(d[0], None, None)[0]) for k, d in dry.items()}
     forge_target = max(v for (g, _), v in nat.items() if g == "forge") + 0.5
-    targets = {"forge": forge_target, "wren": forge_target + WREN_OFFSET_DB}
+    targets = {"forge": forge_target, "wren": forge_target + WREN_OFFSET_DB,
+               # The revolver sits just under the rifle; the sniper is the loudest gun. An SMG shot is so
+               # short that its own densest option sets the level (a spray adds up to far more).
+               "anvil": forge_target - 0.5, "kestrel": forge_target + 2.0,
+               "viper": max(v for (g, _), v in nat.items() if g == "viper") + 0.5}
     print("loudness targets:", {k: round(v, 2) for k, v in targets.items()},
           "natural:", {f"{g}/{o}": round(v, 2) for (g, o), v in nat.items()})
 
@@ -907,8 +1277,8 @@ def main():
                 json.dump(info, f, ensure_ascii=False, indent=2)
                 f.write("\n")
             if args.previews:
-                count = 12 if gun == "forge" else 5
-                for kind, sh, tl in [("spray" if gun == "forge" else "tap", shots, tail), ("far", [far_shot], far_tail)]:
+                pname, count, n_ex = PREVIEW[gun]
+                for kind, sh, tl in [(pname, shots, tail), ("far", [far_shot], far_tail)]:
                     mixd, maxstep = render_burst(sh, tl, count, iv, rng)
                     pk = np.max(np.abs(mixd))
                     step = np.max(np.abs(np.diff(mixd)))
@@ -917,14 +1287,13 @@ def main():
                     print(f"  preview {kind:5s} {count} shots @{iv}ms: sum peak={db(pk):+.2f}dBFS (written at {db(scale):+.2f}dB) "
                           f"dc={np.mean(mixd):+.5f} max sample step={step:.3f} (single shot {maxstep:.3f}) len={len(mixd) / SR:.2f}s")
                 if extras:
-                    n_ex = 25 if gun == "forge" else 12
                     full, dry_only, ex_only = render_extras_preview(shots, tail, extras, info["extras"], n_ex, iv, rng)
                     pk = np.max(np.abs(full))
                     scale = min(1.0, CEIL / pk)
-                    write(os.path.join(args.previews, f"{gun}_{opt}_{'spray' if gun == 'forge' else 'tap'}{n_ex}_extras.wav"), full * scale)
-                    write(os.path.join(args.previews, f"{gun}_{opt}_{'spray' if gun == 'forge' else 'tap'}{n_ex}_extras_only.wav"), ex_only)
+                    write(os.path.join(args.previews, f"{gun}_{opt}_{pname}{n_ex}_extras.wav"), full * scale)
+                    write(os.path.join(args.previews, f"{gun}_{opt}_{pname}{n_ex}_extras_only.wav"), ex_only)
                     a = int(SR * 0.6)
-                    b = int(SR * (n_ex - 1) * iv / 1000)
+                    b = max(a + SR // 2, int(SR * (n_ex - 1) * iv / 1000))
                     print(f"  preview {n_ex}-shot burst + casings + cascade + long hiss: sum peak={db(pk):+.2f}dBFS "
                           f"(shots+tail alone {db(np.max(np.abs(dry_only))):+.2f}, extras alone {db(np.max(np.abs(ex_only))):+.2f}; "
                           f"written at {db(scale):+.2f}dB) dc={np.mean(full):+.5f} "

@@ -132,9 +132,12 @@ export function SoundSection({
         casingCascade: stringOrNull(rawExtras?.casingCascade),
         hissShort: stringOrNull(rawExtras?.hissShort),
         hissLong: stringOrNull(rawExtras?.hissLong),
+        // The sound build may put these at the top level or under extras.
+        bolt: stringOrNull(info?.bolt) ?? stringOrNull(rawExtras?.bolt),
+        cylinder: stringList(info?.cylinder ?? rawExtras?.cylinder),
       };
       const optional = (file: string | null) => (file ? buffer(file) : Promise.resolve(null));
-      const [shots, tail, farShot, farTail, casings, casingCascade, hissShort, hissLong] =
+      const [shots, tail, farShot, farTail, casings, casingCascade, hissShort, hissLong, bolt, cylinder] =
         await Promise.all([
           Promise.all(FILES.shots.map(buffer)),
           buffer(FILES.tail),
@@ -144,6 +147,8 @@ export function SoundSection({
           optional(extrasFiles.casingCascade),
           optional(extrasFiles.hissShort),
           optional(extrasFiles.hissLong),
+          optional(extrasFiles.bolt),
+          Promise.all(extrasFiles.cylinder.map(buffer)),
         ]);
       if (disposed) return;
 
@@ -157,6 +162,10 @@ export function SoundSection({
       const closeShots = shots.filter((shot): shot is AudioBuffer => shot !== null);
       let extras: SoundExtras | null = null;
       const extrasMissing: string[] = [];
+      if (extrasFiles.bolt && !bolt) extrasMissing.push(extrasFiles.bolt);
+      extrasFiles.cylinder.forEach((file, index) => {
+        if (!cylinder[index]) extrasMissing.push(file);
+      });
       if (rawExtras) {
         extrasFiles.casings.forEach((file, index) => {
           if (!casings[index]) extrasMissing.push(file);
@@ -184,6 +193,8 @@ export function SoundSection({
         farTail,
         tailDelayMs: typeof info?.tailDelayMs === "number" ? info.tailDelayMs : 0,
         farFallsBackToClose: false,
+        bolt,
+        cylinder: cylinder.filter((entry): entry is AudioBuffer => entry !== null),
         extras,
       };
       audio.setSoundSet(option, closeShots.length > 0 || farShot ? set : null);
@@ -223,6 +234,8 @@ export function SoundSection({
             farTail: null,
             tailDelayMs: 0,
             farFallsBackToClose: true,
+            bolt: null,
+            cylinder: [],
             extras: null,
           }
           : null,
@@ -410,7 +423,7 @@ export function SoundSection({
                       </>
                     ) : null}
                     {state.extrasMissing.length > 0 ? (
-                      <p className="warn">Extras skipped (missing): {state.extrasMissing.join(", ")}</p>
+                      <p className="warn">Skipped (missing): {state.extrasMissing.join(", ")}</p>
                     ) : null}
                     {state.missing.length > 0 ? (
                       <p className="warn">Missing: {state.missing.join(", ")}</p>
