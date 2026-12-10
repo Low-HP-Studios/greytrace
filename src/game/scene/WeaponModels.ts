@@ -8,6 +8,7 @@ import {
   type WeaponLoadout,
 } from "../weapons/catalog";
 import { buildGunRig, type GunRig } from "../weapons/gun-rig";
+import { createGunParts, type GunParts } from "../weapons/gun-parts";
 
 /** Per-gun model, optic and sound files, written by scripts/weapons. */
 const WEAPON_MODEL_MANIFEST_URL = "/assets/weapons/weapons.json";
@@ -32,6 +33,8 @@ export type LoadedGun = {
   rig: GunRig;
   /** The gun in the weapon group frame, grip at the origin: goes in the hand. */
   hand: THREE.Group;
+  /** Moving parts of the hand instance (the back instance stays at rest). */
+  parts: GunParts;
   /** A second instance in the weapon group frame, centred: slung on the back. */
   back: THREE.Group;
   /** Eye point when aiming, in the weapon group frame. */
@@ -107,6 +110,7 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
     handling: getWeapon(id).model,
     rig,
     hand,
+    parts: createGunParts(rig.root, id),
     back,
     eye: toWeaponGroupFrame(rig.eye),
     muzzle: toWeaponGroupFrame(muzzle),

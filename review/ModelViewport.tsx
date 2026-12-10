@@ -4,6 +4,8 @@ import * as THREE from "three";
 import { DaySky } from "../src/game/scene/DaySky";
 import { DAY_ENVIRONMENT } from "../src/game/scene/day-environment";
 import { DEFAULT_GAME_SETTINGS } from "../src/game/settings/settings-storage";
+import type { WeaponId } from "../src/game/weapons/catalog";
+import { createGunParts, GunPartAnimator, type GunPartShot } from "../src/game/weapons/gun-parts";
 import { useReviewCharacter } from "./character";
 import { buildGunRig, setGunRigScoped, useGlb, type GunRig } from "./gun-rig";
 
@@ -97,8 +99,13 @@ function Stage({
   scoped,
   orbit,
   onCharacterError,
+  weaponId,
+  fireCount,
 }: {
   rig: GunRig;
+  weaponId: WeaponId | null;
+  /** Each increment fires one shot through the moving parts. */
+  fireCount: number;
   view: ViewMode;
   /** Looking through a scope: only its reticle is drawn, the page masks the rest. */
   scoped: boolean;
@@ -144,8 +151,21 @@ function Stage({
     };
   }, [rig, view, scoped, character, holder]);
 
+  const parts = useMemo(() => (weaponId ? createGunParts(rig.root, weaponId) : null), [rig, weaponId]);
+  const animator = useMemo(() => new GunPartAnimator(), []);
+  const pendingShots = useRef<GunPartShot[]>([]);
+  const firedCount = useRef(fireCount);
+  useEffect(() => {
+    if (fireCount === firedCount.current || !weaponId) return;
+    firedCount.current = fireCount;
+    pendingShots.current.push({ timestamp: performance.now(), pelletIndex: 0, weaponId });
+  }, [fireCount, weaponId]);
+  useEffect(() => () => animator.reset(), [animator]);
+
   useFrame((_, delta) => {
     character?.mixer.update(delta);
+    animator.update(parts, performance.now(), pendingShots.current, false, null);
+    pendingShots.current.length = 0;
 
     let fov = TURNTABLE_FOV;
     if (view === "firstPerson") {
@@ -211,6 +231,9 @@ export type ModelViewportProps = {
   lighting: LightingMode;
   adsFov: number;
   orbit: OrbitState;
+  /** Catalog id, for the moving-parts preview (null: not in the catalog). */
+  weaponId: WeaponId | null;
+  fireCount: number;
 };
 
 export function ModelViewport({
@@ -221,6 +244,8 @@ export function ModelViewport({
   lighting,
   adsFov,
   orbit,
+  weaponId,
+  fireCount,
 }: ModelViewportProps) {
   const gun = useGlb(gunUrl);
   const optic = useGlb(wantedOptic?.url ?? null);
@@ -292,6 +317,8 @@ export function ModelViewport({
             scoped={scoped}
             orbit={orbit}
             onCharacterError={setCharacterFailed}
+            weaponId={weaponId}
+            fireCount={fireCount}
           />
         </Canvas>
       ) : (

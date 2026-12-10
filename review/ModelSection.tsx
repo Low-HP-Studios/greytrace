@@ -77,6 +77,8 @@ export function ModelSection({
   const [layout, setLayout] = useState<"compare" | "single">("compare");
   const [singleStyle, setSingleStyle] = useState(styles[0]?.id ?? "");
   const [autoRotate, setAutoRotate] = useState(true);
+  // Dev preview of the moving parts: each press fires one shot.
+  const [fireCount, setFireCount] = useState(0);
   const orbit = useMemo<OrbitState>(() => ({ ...DEFAULT_ORBIT, dragging: false }), []);
 
   useEffect(() => {
@@ -176,6 +178,16 @@ export function ModelSection({
             <button type="button" onClick={resetView}>Reset</button>
           </div>
         </div>
+        {gun.weapon ? (
+          <div className="toolbar-group">
+            <span className="toolbar-label">Parts</span>
+            <div className="toolbar-buttons">
+              <button type="button" onClick={() => setFireCount((count) => count + 1)}>
+                Fire
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className={`viewports viewports-${layout}`}>
@@ -198,6 +210,8 @@ export function ModelSection({
                 lighting={lighting}
                 adsFov={adsFov}
                 orbit={orbit}
+                weaponId={gun.weapon?.id ?? null}
+                fireCount={fireCount}
               />
               <footer className="option-foot">
                 <div className="option-text">

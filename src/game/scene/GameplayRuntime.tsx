@@ -44,6 +44,7 @@ import {
 } from "./CharacterModel";
 import { BloodImpactMarks, BulletImpactMarks } from "./ImpactMarks";
 import { useLoadoutGuns } from "./WeaponModels";
+import { GunPartAnimator } from "../weapons/gun-parts";
 import {
   BLOOD_SPLAT_LIFETIME_MS,
   type BloodSplatMark,
@@ -284,6 +285,12 @@ export const GameplayRuntime = forwardRef<
   gunsRef.current = guns;
 
   const weaponRef = useRef<WeaponSystem>(new WeaponSystem());
+  const gunPartsRef = useRef(new GunPartAnimator());
+  useEffect(() => {
+    const gunParts = gunPartsRef.current;
+    // The loaded guns are cached across mounts: leave them at rest.
+    return () => gunParts.reset();
+  }, []);
   const audioRef = useRef(sharedAudioManager);
   const controllerRef = useRef<PlayerControllerApi | null>(null);
   const targetsRef = useRef(targets);
@@ -2265,7 +2272,7 @@ export const GameplayRuntime = forwardRef<
       ? "slotA"
       : null;
 
-    updateCharacterWeaponMesh(
+    const displayedGun = updateCharacterWeaponMesh(
       characterWeaponRef.current,
       gunsRef.current,
       characterMuzzleRef.current,
@@ -2326,6 +2333,14 @@ export const GameplayRuntime = forwardRef<
     }
     const postUpdateLoadout = weapon.getLoadoutState();
     const postUpdateReload = weapon.getReloadState(nowMs);
+    // Trigger, bolt, pump, cylinder and magazine of the gun in the hand.
+    gunPartsRef.current.update(
+      displayedGun?.parts ?? null,
+      nowMs,
+      shots,
+      triggerHeldForWeapon,
+      postUpdateReload.active ? postUpdateReload.progress : null,
+    );
     const hudSyncKey = [
       postUpdateLoadout.slotA.magAmmo,
       postUpdateLoadout.slotA.reserveAmmo,

@@ -31,9 +31,9 @@ const CASING_MIN_GAIN_DB = -3;
 const LINK_EXTRA_DELAY_S: readonly [number, number] = [0.01, 0.04];
 const CASCADE_AFTER_LAST_CASING_S = 0.09;
 const HISS_AFTER_LAST_SHOT_S = 0.12;
-const BOLT_AFTER_SHOT_S = 0.12;
-const PUMP_AFTER_SHOT_S = 0.25;
-const CYLINDER_AFTER_SHOT_S = 0.27;
+export const BOLT_AFTER_SHOT_S = 0.12;
+export const PUMP_AFTER_SHOT_S = 0.25;
+export const CYLINDER_AFTER_SHOT_S = 0.27;
 /** A bolt, pump or cut tail still sounding when the next shot fires fades out over this. */
 const CUT_FADE_S = 0.02;
 /** Guns this slow (revolver, bolt, pump) let each shot's echo ring out, not just the last. */
