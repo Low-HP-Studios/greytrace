@@ -1,6 +1,6 @@
 {
-  "round": 2,
-  "title": "Round 2: Anvil, Viper and Kestrel",
+  "round": 3,
+  "title": "Round 3: Hornet, Lancer, Hush and Breach",
   "assetsRoot": "review/assets",
   "styleDirection": {
     "infoFile": "models/styles.json",
@@ -26,6 +26,147 @@
     "url": "/assets/audio/improved/gun-sound.wav"
   },
   "guns": [
+    {
+      "id": "hornet",
+      "name": "Hornet",
+      "class": "sidearm",
+      "models": {
+        "file": "models/r3/hornet/{model}/gt_wpn_hornet.glb",
+        "infoFile": "models/r3/hornet/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "iron",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/a/gt_opt_reddot.glb"
+          }
+        ]
+      },
+      "soundDir": "sounds/hornet/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "lancer",
+      "name": "Lancer",
+      "class": "sidearm",
+      "models": {
+        "file": "models/r3/lancer/{model}/gt_wpn_lancer.glb",
+        "infoFile": "models/r3/lancer/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "iron",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/a/gt_opt_reddot.glb"
+          }
+        ]
+      },
+      "soundDir": "sounds/lancer/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "hush",
+      "name": "Hush",
+      "class": "smg",
+      "models": {
+        "file": "models/r3/hush/{model}/gt_wpn_hush.glb",
+        "infoFile": "models/r3/hush/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "iron",
+        "infoFile": "models/r2/optics/variants.json",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/a/gt_opt_reddot.glb"
+          },
+          {
+            "id": "2x-v1",
+            "name": "2x scope V1",
+            "file": "models/r2/optics/v1/gt_opt_2x.glb",
+            "magnified": true,
+            "infoKey": "2x",
+            "infoId": "v1"
+          },
+          {
+            "id": "2x-v2",
+            "name": "2x scope V2",
+            "file": "models/r2/optics/v2/gt_opt_2x.glb",
+            "magnified": true,
+            "infoKey": "2x",
+            "infoId": "v2"
+          }
+        ]
+      },
+      "soundDir": "sounds/hush/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "breach",
+      "name": "Breach",
+      "class": "shotgun",
+      "models": {
+        "file": "models/r3/breach/{model}/gt_wpn_breach.glb",
+        "infoFile": "models/r3/breach/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "iron",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/a/gt_opt_reddot.glb"
+          }
+        ]
+      },
+      "soundDir": "sounds/breach/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
     {
       "id": "anvil",
       "name": "Anvil",

@@ -261,11 +261,15 @@ blender --background --python scripts/blender/make_review_guns.py -- --gun wren 
 # round 2: Anvil, Viper, Kestrel (v1-v3) and the 2x / 8x scopes (v1-v2), all in style a
 blender --background --python scripts/blender/make_review_guns.py -- --round 2
 blender --background --python scripts/blender/make_review_guns.py -- --round 2 --gun kestrel --variant v2
+
+# round 3: Hornet, Lancer, Hush, Breach (v1-v3), all in style a
+blender --background --python scripts/blender/make_review_guns.py -- --round 3
 ```
 
-Options: `--round 1|2` (default 1), `--gun NAME,...|all` (round 1: `forge`, `wren`,
-`reddot`; round 2: `2x`, `8x`, `anvil`, `viper`, `kestrel`), `--style a,b,c|all` (round 2
-uses the first one given, default `a`), `--variant v1,v2,v3|all` (round 2 only), `--out DIR`,
+Options: `--round 1|2|3` (default 1), `--gun NAME,...|all` (round 1: `forge`, `wren`,
+`reddot`; round 2: `2x`, `8x`, `anvil`, `viper`, `kestrel`; round 3: `hornet`, `lancer`, `hush`,
+`breach`), `--style a,b,c|all` (rounds 2 and 3 use the first one given, default `a`),
+`--variant v1,v2,v3|all` (rounds 2 and 3), `--out DIR`,
 `--renders DIR`, `--blend DIR` (working `.blend` files and textures), `--size PX` (2048;
 optics are capped at 1024), `--samples N` (48), `--fast` (512 px, 6 samples, for checking
 shapes), `--no-render`, `--cpu`. It exits with code 1 when an export check fails.
@@ -277,28 +281,37 @@ shapes), `--no-render`, `--cpu`. It exits with code 1 when an export check fails
 | Stills | `review/assets/renders/<style>_<gun>_<view>.png` | `review/assets/renders/r2/<gun>_<variant>_<view>.png` |
 | Working files | `D:/claude/greytrace-assets/blender/review` | `D:/claude/greytrace-assets/blender/review/r2` |
 
+Round 3 uses the round-2 layout with `r3` in place of `r2` (no optics folder).
+
 Styles: `a` Graphite & Sand, `b` Olive Polymer, `c` Two-tone Tactical. Colours, which piece
 gets which material, and the per-style shape options (handguard slot pattern, slide
-serrations, accent strip) are in `style_defs()`. Round-2 variant names and descriptions are in
+serrations, accent strip) are in `style_defs()`. Round-2 and round-3 variant names and descriptions are in
 `VARIANTS`; each builder reads `variant` from its options. The guns are authored in
 millimetres with `x` sideways (+x is the left side, the one the player sees), `u` forward and
 `v` up; `P()` converts to Blender metres with the barrel along -Y and the origin on the grip.
 
 Parts (each is its own object with its origin on the pivot or travel start):
 
-- Every gun: `part_trigger`. Forge, Viper, Kestrel: `part_mag` and `part_bolt` (the Wren's
-  `part_bolt` is its slide; the Kestrel's is the bolt body, shroud and handle, origin on the
+- Every gun: `part_trigger`. Forge, Viper, Kestrel, Hornet, Lancer, Hush: `part_mag` and
+  `part_bolt` (the Wren's and Hornet's `part_bolt` is the slide, sights included; the
+  Lancer's and Hush's is the bolt with its charging knob; the Kestrel's is the bolt body, shroud and handle, origin on the
   bolt axis, so it can turn and slide back along +Y).
 - Anvil: `part_cylinder` (origin on the cylinder axis, which is also the bore axis) and
   `part_hammer` (origin on its pin). No `part_mag` / `part_bolt`; `socket_mag` sits at the
   cylinder centre.
-- Forge and Viper: `part_sight_rear` (thin ring) and `part_sight_front` (post with two thin
-  ears), each with its origin on the hinge so they can fold. The Wren and Anvil sights are
-  fixed and part of `body`.
+- Breach: `part_pump` (fore-end and its two action bars; origin on the barrel axis at the
+  fore-end's middle, slides back along +Y by up to about 55 mm) and `part_mag`, which the
+  export check still requires for it: here it is one shell lying in the loading port under
+  the receiver, origin at the shell's middle on the magazine-tube axis. The tube itself is
+  fixed and part of `body`. No `part_bolt`.
+- Forge, Viper, Lancer, Hush and Breach v2/v3: `part_sight_rear` (thin ring) and
+  `part_sight_front` (post with two thin ears), each with its origin on the hinge so they can
+  fold. The Wren, Hornet and Anvil sights and the Breach v1 bead are fixed (on the slide for
+  the two pistols, otherwise part of `body`).
 
 Sight empties:
 
-- `sight_iron` (Forge, Wren, Anvil, Viper): the eye position for aiming down the irons, on
+- `sight_iron` (every gun except the Kestrel): the eye position for aiming down the irons, on
   the sight line behind the rear sight. The Kestrel has no irons and no `sight_iron`.
 - `sight_eye` (optics): on the optical axis behind the eyepiece - 80 mm behind the mount
   centre for the red dot, 65 mm behind the eyepiece for the 2x, 88 mm for the 8x. An optic's

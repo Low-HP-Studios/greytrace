@@ -12,6 +12,8 @@ export type SoundSet = {
   farFallsBackToClose: boolean;
   /** Bolt being worked after each shot (bolt guns); casings then follow the bolt. */
   bolt: AudioBuffer | null;
+  /** Pump being racked after each shot (pump shotguns). */
+  pump: AudioBuffer | null;
   /** Revolver cylinder turning after each shot. */
   cylinder: AudioBuffer[];
   /** Casings and barrel hiss (info.json `extras`); null when the option has none. */
@@ -48,6 +50,7 @@ const MAX_CASING_VOICES = 4;
 const CASCADE_AFTER_LAST_CASING_S = 0.09;
 const HISS_AFTER_LAST_SHOT_S = 0.12;
 const BOLT_AFTER_SHOT_S = 0.12;
+const PUMP_AFTER_SHOT_S = 0.25;
 // Late enough that the click is heard after the shot body (0.3-0.45 s), not under it.
 const CYLINDER_AFTER_SHOT_S = 0.27;
 /** Guns this slow (revolver, bolt) let each shot's echo ring out, not just the last. */
@@ -78,12 +81,18 @@ export function buildShotPattern(
   return pattern;
 }
 
-/** How many shots fit in `durationMs` of holding (or tapping) the trigger. */
+/** Shots per trigger pull: a whole burst on a burst gun, else one. */
+export function shotsPerPull(weapon: WeaponDefinition | null): number {
+  return weapon?.fireMode === "burst" && weapon.burst ? weapon.burst.count : 1;
+}
+
+/** How many shots fit in `durationMs` of holding (or tapping) the trigger; whole bursts on a burst gun. */
 export function shotsWithin(weapon: WeaponDefinition | null, durationMs: number): number {
   const magazine = weapon?.magazine ?? 30;
   const pattern = buildShotPattern(weapon, magazine);
   const count = pattern.filter((time) => time <= durationMs).length;
-  return Math.max(1, count);
+  const perPull = shotsPerPull(weapon);
+  return Math.max(perPull, Math.floor(count / perPull) * perPull);
 }
 
 type Run = {
@@ -249,6 +258,7 @@ export class ReviewAudio {
     if (this.far || !shot) return;
     const boltTime = set.bolt ? time + BOLT_AFTER_SHOT_S : null;
     if (set.bolt && boltTime !== null) this.start(set.bolt, boltTime, 1);
+    if (set.pump) this.start(set.pump, time + PUMP_AFTER_SHOT_S, 1);
     if (set.cylinder.length > 0) {
       this.lastCylinder = pickNoRepeat(set.cylinder, this.lastCylinder);
       this.start(this.lastCylinder, time + CYLINDER_AFTER_SHOT_S, 1 + (Math.random() * 2 - 1) * PITCH_JITTER);

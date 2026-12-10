@@ -11,6 +11,7 @@ import { Segmented } from "./Segmented";
 import {
   buildShotPattern,
   ReviewAudio,
+  shotsPerPull,
   shotsWithin,
   type SoundExtras,
   type SoundSet,
@@ -134,10 +135,11 @@ export function SoundSection({
         hissLong: stringOrNull(rawExtras?.hissLong),
         // The sound build may put these at the top level or under extras.
         bolt: stringOrNull(info?.bolt) ?? stringOrNull(rawExtras?.bolt),
+        pump: stringOrNull(info?.pump) ?? stringOrNull(rawExtras?.pump),
         cylinder: stringList(info?.cylinder ?? rawExtras?.cylinder),
       };
       const optional = (file: string | null) => (file ? buffer(file) : Promise.resolve(null));
-      const [shots, tail, farShot, farTail, casings, casingCascade, hissShort, hissLong, bolt, cylinder] =
+      const [shots, tail, farShot, farTail, casings, casingCascade, hissShort, hissLong, bolt, cylinder, pump] =
         await Promise.all([
           Promise.all(FILES.shots.map(buffer)),
           buffer(FILES.tail),
@@ -149,6 +151,7 @@ export function SoundSection({
           optional(extrasFiles.hissLong),
           optional(extrasFiles.bolt),
           Promise.all(extrasFiles.cylinder.map(buffer)),
+          optional(extrasFiles.pump),
         ]);
       if (disposed) return;
 
@@ -163,6 +166,7 @@ export function SoundSection({
       let extras: SoundExtras | null = null;
       const extrasMissing: string[] = [];
       if (extrasFiles.bolt && !bolt) extrasMissing.push(extrasFiles.bolt);
+      if (extrasFiles.pump && !pump) extrasMissing.push(extrasFiles.pump);
       extrasFiles.cylinder.forEach((file, index) => {
         if (!cylinder[index]) extrasMissing.push(file);
       });
@@ -194,6 +198,7 @@ export function SoundSection({
         tailDelayMs: typeof info?.tailDelayMs === "number" ? info.tailDelayMs : 0,
         farFallsBackToClose: false,
         bolt,
+        pump,
         cylinder: cylinder.filter((entry): entry is AudioBuffer => entry !== null),
         extras,
       };
@@ -235,6 +240,7 @@ export function SoundSection({
             tailDelayMs: 0,
             farFallsBackToClose: true,
             bolt: null,
+            pump: null,
             cylinder: [],
             extras: null,
           }
@@ -264,6 +270,7 @@ export function SoundSection({
 
   const semi = gun.weapon ? gun.weapon.fireMode !== "auto" : false;
   const magazine = gun.weapon?.magazine ?? 30;
+  const perPull = shotsPerPull(gun.weapon);
   const sprayShots = shotsWithin(gun.weapon, SPRAY_MS);
 
   const play = (shots: number) => {
@@ -293,11 +300,11 @@ export function SoundSection({
         <div className="toolbar-group">
           <span className="toolbar-label">Play</span>
           <div className="toolbar-buttons">
-            <button type="button" disabled={!activePlayable} onClick={() => play(1)}>
-              Single tap
+            <button type="button" disabled={!activePlayable} onClick={() => play(perPull)}>
+              {perPull > 1 ? `Single burst (${perPull})` : "Single tap"}
             </button>
             <button type="button" disabled={!activePlayable} onClick={() => play(sprayShots)}>
-              {semi ? "Rapid taps" : "Spray"} 1.5 s ({sprayShots})
+              {perPull > 1 ? "Bursts" : semi ? "Rapid taps" : "Spray"} 1.5 s ({sprayShots})
             </button>
             <button type="button" disabled={!activePlayable} onClick={() => play(magazine)}>
               Full magazine ({magazine})
