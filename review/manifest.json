@@ -1,0 +1,41 @@
+{
+  "round": 1,
+  "title": "Round 1: Forge and Wren",
+  "assetsRoot": "review/assets",
+  "stylesFile": "models/styles.json",
+  "modelStyles": ["a", "b", "c"],
+  "optic": {
+    "id": "reddot",
+    "name": "Red dot",
+    "file": "models/{style}/gt_opt_reddot.glb"
+  },
+  "soundFiles": {
+    "shots": ["shot_1.wav", "shot_2.wav", "shot_3.wav"],
+    "tail": "tail.wav",
+    "farShot": "far_shot.wav",
+    "farTail": "far_tail.wav",
+    "info": "info.json"
+  },
+  "referenceSound": {
+    "name": "Current game sound",
+    "url": "/assets/audio/improved/gun-sound.wav"
+  },
+  "guns": [
+    {
+      "id": "forge",
+      "name": "Forge",
+      "class": "rifle",
+      "model": "models/{style}/gt_wpn_forge.glb",
+      "soundDir": "sounds/forge/{option}",
+      "soundOptions": ["a", "b", "c"]
+    },
+    {
+      "id": "wren",
+      "name": "Wren",
+      "class": "sidearm",
+      "model": "models/{style}/gt_wpn_wren.glb",
+      "soundDir": "sounds/wren/{option}",
+      "soundOptions": ["a", "b", "c"]
+    }
+  ]
+}

@@ -34,3 +34,7 @@ release/*
 
 __pycache__/
 
+
+# Review page: generated assets (rebuilt by scripts) and local picks
+review/assets/
+review/picks.json

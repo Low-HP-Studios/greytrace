@@ -19,6 +19,7 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `make_lod1.py` | 8 | Duplicates a piece as `<name>_LOD1` and decimates it to 30% of its LOD0 budget. |
 | `export_glb.py` | 9 | Checks a body or clothing piece against the specs (naming, bones, transforms, weights, triangles, textures, height) and exports `<name>.glb`, an optional `<name>_lod1.glb` (material names only: the game reuses LOD0's textured materials by name), and `<name>.report.json`. |
 | `export_weapon_glb.py` | guns | Checks a gun (first- or third-person) or optic against the specs (naming, root at the origin, barrel along -Y, sockets, moving parts, triangles, textures, length) and exports `<name>.glb` plus `<name>.report.json`. |
+| `make_review_guns.py` | guns (art-direction review) | Generates the Forge, the Wren and a red dot procedurally in three style directions, bakes one texture set each, runs the `export_weapon_glb.py` check and renders stills. See "Review guns". |
 | `make_anims.py` | animations | Builds the procedural animation set (31 clips: rifle, unarmed, crouch) for one body and exports `gt_<m\|f>_anims_<body>.glb`: armature only, one glTF animation per clip. Optional EEVEE contact sheets. See "Animations". |
 | `smoke_test.py` | — | Builds both MPFB bases, exports them, re-imports the GLBs and checks bones, materials, height, influences and budgets. |
 | `gt_blender.py` | — | Shared helpers; keep it next to the other scripts. |
@@ -239,3 +240,38 @@ Required empties: first-person `socket_optic`, `socket_muzzle`, `socket_mag`,
 `part_trigger`, `part_mag` and `part_bolt` objects (the Anvil has `part_cylinder`
 instead of a magazine and bolt; the Breach has `part_pump` instead of a bolt).
 The gun list in `GUN_CLASS` mirrors `src/game/weapons/catalog.ts`; keep them in sync.
+
+## Review guns
+
+`make_review_guns.py` builds the round-1 art-direction models from code, so a style is a
+palette plus a few shape options rather than a hand-made file. Per gun it models the pieces
+with bmesh (side profiles extruded with chamfered or rounded edges, lofted sections, lathes,
+boolean cuts for ports, slots, serrations and rail teeth), gives each piece a procedural
+Cycles material (rounded edges through the Bevel node, edge wear, grain, roughness
+variation, stipple and rib patterns), bakes everything into one base colour / normal / ORM
+set on the GPU, splits `part_bolt`, `part_trigger` and `part_mag` into their own objects,
+adds the sockets, runs the `export_weapon_glb.py` check and renders three EEVEE stills
+(`side`, `34`, `fp`).
+
+```bash
+blender --background --python scripts/blender/make_review_guns.py                              # everything: 3 guns x 3 styles
+blender --background --python scripts/blender/make_review_guns.py -- --gun forge --style a     # one gun, one style
+blender --background --python scripts/blender/make_review_guns.py -- --gun wren --style b --fast --out D:/tmp/models
+```
+
+Options: `--gun forge,wren,reddot|all`, `--style a,b,c|all`, `--out DIR` (default
+`review/assets/models`; GLBs and reports land in `DIR/<style>/`, `styles.json` in `DIR`),
+`--renders DIR` (default `review/assets/renders`, files `<style>_<gun>_<view>.png`),
+`--blend DIR` (working `.blend` files and textures, default
+`D:/claude/greytrace-assets/blender/review`), `--size PX` (2048; the red dot is capped at
+1024), `--samples N` (48), `--fast` (512 px, 6 samples, for checking shapes), `--no-render`,
+`--cpu`. It exits with code 1 when an export check fails.
+
+Styles: `a` Graphite & Sand, `b` Olive Polymer, `c` Two-tone Tactical. Colours, which piece
+gets which material, and the per-style shape options (handguard slot pattern, slide
+serrations, accent strip) are in `style_defs()`. The guns are authored in millimetres with
+`x` sideways (+x is the left side, the one the player sees), `u` forward and `v` up; `P()`
+converts to Blender metres with the barrel along -Y and the origin on the grip. The red dot's
+origin is the middle of its mount's underside (it sits on a gun's `socket_optic`); its
+`sight_eye` is on the optical axis 80 mm behind the mount centre. The lens is the second
+material: tinted, alpha-blended, with a 128 px emissive dot.
