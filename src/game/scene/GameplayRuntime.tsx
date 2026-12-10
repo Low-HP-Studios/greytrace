@@ -678,8 +678,14 @@ export const GameplayRuntime = forwardRef<
     return () => {
       audioRef.current.cancelReload();
       audioRef.current.cancelSniperShelling();
+      audioRef.current.endGunRun(true);
     };
   }, []);
+
+  // Each gun's own sounds: load the loadout's two sets in the background.
+  useEffect(() => {
+    audioRef.current.preloadGunSounds([loadout.primary, loadout.sidearm]);
+  }, [loadout.primary, loadout.sidearm]);
 
   useEffect(() => {
     movementSettingsRef.current = movement;
@@ -847,6 +853,7 @@ export const GameplayRuntime = forwardRef<
       if (action === "equipRifle") {
         audioRef.current.cancelReload();
         audioRef.current.cancelSniperShelling();
+        audioRef.current.endGunRun(true);
         weapon.setActiveSlot("slotA");
         emitPlayerSnapshot();
         return;
@@ -854,6 +861,7 @@ export const GameplayRuntime = forwardRef<
       if (action === "equipSniper") {
         audioRef.current.cancelReload();
         audioRef.current.cancelSniperShelling();
+        audioRef.current.endGunRun(true);
         weapon.setActiveSlot("slotB");
         emitPlayerSnapshot();
         return;
@@ -861,6 +869,7 @@ export const GameplayRuntime = forwardRef<
       if (action === "unarm") {
         audioRef.current.cancelReload();
         audioRef.current.cancelSniperShelling();
+        audioRef.current.endGunRun(true);
         weapon.unarm(performance.now());
         emitPlayerSnapshot();
         return;
@@ -981,6 +990,7 @@ export const GameplayRuntime = forwardRef<
   const resetForMenu = useCallback(() => {
     audioRef.current.cancelReload();
     audioRef.current.cancelSniperShelling();
+    audioRef.current.endGunRun(true);
     weaponRef.current.reset();
     controllerRef.current?.setPose(
       spawnPositionVector,
@@ -1103,6 +1113,7 @@ export const GameplayRuntime = forwardRef<
     const nowMs = performance.now();
     const weapon = weaponRef.current;
     const audio = audioRef.current;
+    audio.updateGunSounds(rifleFireIntentRef.current);
     const activeWeaponKind = weapon.getActiveWeapon();
     const movementSettings = movementSettingsRef.current;
     const rifleWalkSpeedScale = Math.max(
@@ -1154,10 +1165,12 @@ export const GameplayRuntime = forwardRef<
       lastSniperRechamberActiveRef.current = sniperRechamber.active;
       lastSniperRechamberProgressStepRef.current = sniperRechamberProgressStep;
       sniperRechamberCallbackRef.current(sniperRechamber);
+      // A gun with its own sound set plays its own bolt with each shot.
       if (
         !previousSniperRechamberActive &&
         sniperRechamber.active &&
-        activeWeaponKind === "sniper"
+        activeWeaponKind === "sniper" &&
+        !audio.hasGunSoundSet(weapon.getActiveWeaponId())
       ) {
         audio.playSniperShelling();
       } else if (
@@ -1196,6 +1209,7 @@ export const GameplayRuntime = forwardRef<
       (!previousReloadActive ||
         previousReloadWeaponKind !== weaponReload.weaponKind)
     ) {
+      audio.endGunRun();
       audio.playReload(weaponReload.weaponKind, reloadDurationSeconds);
     } else if (previousReloadActive && !reloadVisible) {
       audio.cancelReload();
@@ -2351,7 +2365,7 @@ export const GameplayRuntime = forwardRef<
           shotCount: shot.shotIndex + 1,
           nowMs,
         });
-        audio.playGunshot(shot.weaponType);
+        audio.playGunShot(shot.weaponId, shot.weaponType);
       }
       if (shot.recoilPitchRadians !== 0 || shot.recoilYawRadians !== 0) {
         controller.addRecoil(

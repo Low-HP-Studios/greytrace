@@ -1,5 +1,7 @@
 import { loadAudioBuffer } from './AssetLoader';
+import { GunSoundPlayer } from './audio/gun-sounds';
 import type { WeaponKind } from './Weapon';
+import type { WeaponId } from './weapons/catalog';
 
 export type FootstepVariant = 'left' | 'right' | 'sometimes';
 
@@ -168,6 +170,9 @@ export class AudioManager {
   private uiGain: GainNode | null = null;
   private gunVoicePool: GainNode[] = [];
   private nextGunVoiceIndex = 0;
+  /** Each gun's own sound set; until one is loaded the gun uses playGunshot. */
+  private gunSounds: GunSoundPlayer | null = null;
+  private wantedGunSounds: WeaponId[] = [];
   private buffers: LoadedBuffers = {
     rifleShot: null,
     sniperShot: null,
@@ -500,6 +505,55 @@ export class AudioManager {
       noise.start(now);
       noise.stop(now + 0.2);
     }
+  }
+
+  /**
+   * Loads the sound sets of these guns (the loadout) in the background. Safe
+   * before the first user gesture: decoding works on a suspended context.
+   */
+  preloadGunSounds(ids: readonly WeaponId[]) {
+    this.wantedGunSounds = [...ids];
+    this.ensureContext();
+    if (!this.gunSounds) {
+      return;
+    }
+    for (const id of ids) {
+      void this.gunSounds.preload(id);
+    }
+  }
+
+  /** True once this gun's own sound set (with its bolt, pump, ...) is ready. */
+  hasGunSoundSet(id: WeaponId | null): boolean {
+    return this.gunSounds?.has(id) ?? false;
+  }
+
+  /**
+   * One trigger shot of this gun with its own sound set and extras. Falls back
+   * to the generic `playGunshot(kind)` until the set has loaded.
+   */
+  playGunShot(id: WeaponId, kind: WeaponKind) {
+    if (!this.context || this.context.state !== 'running' || !this.gunGain) {
+      return;
+    }
+    if (this.gunSounds?.playShot(id)) {
+      return;
+    }
+    void this.gunSounds?.preload(id);
+    this.playGunshot(kind);
+  }
+
+  /** Per frame, before the frame's shots: ends a run once the trigger is up and the gun quiet. */
+  updateGunSounds(triggerHeld: boolean) {
+    this.gunSounds?.update(triggerHeld);
+  }
+
+  /**
+   * Ends the current run of shots now (weapon switch, reload, menu): its
+   * hiss and casing cascade follow the last shot. `cutAction` also fades a
+   * bolt or pump that is still sounding.
+   */
+  endGunRun(cutAction = false) {
+    this.gunSounds?.endRun(cutAction);
   }
 
   playGunshot(kind: WeaponKind = 'rifle') {
@@ -936,6 +990,8 @@ export class AudioManager {
     this.bufferLoadPromises.clear();
     this.cancelReload();
     this.cancelSniperShelling();
+    this.gunSounds?.stopAll();
+    this.gunSounds = null;
     this.gunVoicePool = [];
     if (this.context) {
       void this.context.close();
@@ -989,6 +1045,10 @@ export class AudioManager {
 
     this.applyVolumeSettings();
     this.whiteNoiseBuffer = createWhiteNoiseBuffer(this.context, 0.2);
+    this.gunSounds = new GunSoundPlayer(this.context, this.gunGain);
+    for (const id of this.wantedGunSounds) {
+      void this.gunSounds.preload(id);
+    }
     return this.context;
   }
 
