@@ -19,6 +19,12 @@ export type GunRig = {
   muzzle: THREE.Vector3 | null;
   /** socket_eject in the gun's frame (null if the model has none). */
   eject: THREE.Vector3 | null;
+  /** socket_hand_l, the left palm contact, in the gun's frame (null if none). */
+  handL: THREE.Vector3 | null;
+  /** socket_mag, the top of the magazine well, in the gun's frame (null if none). */
+  mag: THREE.Vector3 | null;
+  /** How far the gun reaches behind the grip (to the butt), metres. */
+  stockBack: number;
   /** The mounted optic's meshes other than its reticle. */
   opticBody: THREE.Object3D[];
   /** Every visible mesh except reticles: hidden when looking through a magnified optic. */
@@ -206,6 +212,9 @@ export function buildGunRig(gun: THREE.Group, optic: THREE.Group | null): GunRig
     eye,
     muzzle: socketPosition("socket_muzzle"),
     eject: socketPosition("socket_eject"),
+    handL: socketPosition("socket_hand_l"),
+    mag: socketPosition("socket_mag"),
+    stockBack: Math.max(0, -box.min.z),
     opticBody,
     scopeHidden,
     scoped: false,
