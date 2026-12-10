@@ -1,0 +1,41 @@
+{
+  "name": "Thunderclap",
+  "description": "Heavy and cinematic: the biggest boom, stacked low end and a long rolling tail.",
+  "sources": [
+    "Freesound 388054 by morganpurkis (CC0)",
+    "Freesound 391847 by morganpurkis (CC0)",
+    "Freesound 431838 by moosegravy (CC0)",
+    "Freesound 541164 by Resaural (CC0)",
+    "Freesound 675641 by craigsmith (CC0)",
+    "Freesound 732089 by GammaGool (CC0)",
+    "Freesound 734096 by modusmogulus (CC0)",
+    "Freesound 855653 by serøutōnin--deprivəd (CC0)",
+    "Freesound 881733 by serøutōnin--deprivəd (CC0)",
+    "Freesound 882374 by serøutōnin--deprivəd (CC0)"
+  ],
+  "extras": {
+    "casings": [
+      "casing_1.wav",
+      "casing_2.wav",
+      "casing_3.wav",
+      "casing_4.wav"
+    ],
+    "casingDelayMs": [
+      520,
+      640
+    ],
+    "hissShort": "hiss_short.wav",
+    "hissMinShots": 3,
+    "hissLongShots": 5,
+    "bolt": "bolt.wav",
+    "sources": [
+      "Freesound 210102 by GrayJoy (CC0)",
+      "Freesound 398077 by SukritSen (CC0)",
+      "Freesound 490309 by Nox_Sound (CC0)",
+      "Freesound 581083 by magnuswaker (CC0)",
+      "Freesound 706404 by AlexCoover (CC0)",
+      "Freesound 802673 by Walking.With.Microphones (CC0)",
+      "Freesound 862443 by bassimat (CC0)"
+    ]
+  }
+}

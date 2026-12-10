@@ -1,0 +1,44 @@
+{
+  "name": "Steelwork",
+  "description": "Crisp and mechanical: bright crack, loud bolt clack and a short metallic ring, with a crackly tail.",
+  "sources": [
+    "Freesound 541164 by Resaural (CC0)",
+    "Freesound 556533 by Uberproduktion (CC0)",
+    "Freesound 734096 by modusmogulus (CC0)",
+    "Freesound 855653 by serøutōnin--deprivəd (CC0)",
+    "Freesound 855842 by serøutōnin--deprivəd (CC0)",
+    "Freesound 881733 by serøutōnin--deprivəd (CC0)"
+  ],
+  "extras": {
+    "casings": [
+      "casing_1.wav",
+      "casing_2.wav",
+      "casing_3.wav",
+      "casing_4.wav",
+      "casing_5.wav",
+      "casing_6.wav"
+    ],
+    "casingCascade": "casing_cascade.wav",
+    "casingDelayMs": [
+      380,
+      520
+    ],
+    "hissShort": "hiss_short.wav",
+    "hissLong": "hiss_long.wav",
+    "hissMinShots": 6,
+    "hissLongShots": 15,
+    "sources": [
+      "Freesound 210102 by GrayJoy (CC0)",
+      "Freesound 318964 by GryffDavid (CC0)",
+      "Freesound 337236 by Anthousai (CC0)",
+      "Freesound 398077 by SukritSen (CC0)",
+      "Freesound 457294 by brunoboselli (CC0)",
+      "Freesound 460859 by MPierluissi (CC0)",
+      "Freesound 490309 by Nox_Sound (CC0)",
+      "Freesound 581083 by magnuswaker (CC0)",
+      "Freesound 675575 by craigsmith (CC0)",
+      "Freesound 834236 by barryshamir (CC0)",
+      "Freesound 862443 by bassimat (CC0)"
+    ]
+  }
+}

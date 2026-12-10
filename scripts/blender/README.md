@@ -354,3 +354,18 @@ Stills: `side` (orthographic, left side), `34` (three-quarter from the front rig
 8x scope onto `socket_optic` when it exists (the Pike stills do the same with the `r4/optics/v1`
 4x), so build the optics first (the default order
 does).
+
+### Final bake
+
+The owner's picks (`review/picks.json`), baked for the game with 1K textures into one flat, git-ignored folder:
+
+```bash
+blender --background --python scripts/blender/make_review_guns.py -- --final
+```
+
+- Writes `review/assets/models/final/gt_wpn_<gun>.glb` and `gt_opt_<optic>.glb` (each with a `.report.json`) plus
+  `manifest.json` (`file`, `source` as `<round>/<variant>`, `tris`, `bytes`, `lengthM`).
+- The list of picks is `FINAL` in the script. Object names, sockets, parts and eye points match the review versions.
+- `--gun breach,grinder` bakes a subset (the manifest still lists every file in the folder); `--size 2048` overrides the texture size.
+- Side and sight stills of the two guns fixed after review (Breach, Grinder) go to `review/assets/renders/final/`; `--no-render` skips them.
+- Working files go to `D:/claude/greytrace-assets/blender/review/final/`.
