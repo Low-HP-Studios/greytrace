@@ -159,6 +159,7 @@ import { setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { applyFingerFit, recordHandJitter } from "./runtime/finger-fit";
 import { isShoulderedStance } from "../weapons/stances";
+import { registerShadowCaster } from "./runtime/shadow-casters";
 import { resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import {
@@ -506,6 +507,11 @@ export const GameplayRuntime = forwardRef<
   const menuCharacterKeyLightRef = useRef<THREE.PointLight>(null);
   const menuCharacterRimLightRef = useRef<THREE.PointLight>(null);
   const playerCharacterRef = useRef<THREE.Group>(null);
+  // Sun-shadow flags and a blob shadow for the player's body (SunLight, BlobShadows).
+  useEffect(() => {
+    const root = playerCharacterRef.current;
+    return root ? registerShadowCaster(root) : undefined;
+  }, []);
   const backSlotARef = useRef<THREE.Group>(null);
   const backSlotBRef = useRef<THREE.Group>(null);
   const characterWeaponRef = useRef<THREE.Group>(null);

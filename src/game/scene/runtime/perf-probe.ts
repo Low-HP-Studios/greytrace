@@ -10,7 +10,9 @@ import type * as THREE from "three";
  * - `useFrameMs`: the useFrame callbacks alone;
  * - `renderMs`: `gl.render` alone (scene traversal, skinning, uniforms, draws);
  * - `gameRootRenders` / `sceneRenders`: React renders of GameRoot and Scene;
- * - `draws` / `triangles`: summed `renderer.info` counts;
+ * - `draws` / `triangles`: summed `renderer.info` counts (main pass only:
+ *   three resets `info` after the shadow pass);
+ * - `shadowDraws` / `shadowMs`: draw calls and JS time of the shadow-map pass;
  * - `dpr` / `bufferWidth` / `bufferHeight`: the current drawing buffer.
  *
  * `window.__r3f()` returns the r3f root state for ad-hoc inspection.
@@ -28,6 +30,8 @@ type ProbeTotals = {
   sceneRenders: number;
   draws: number;
   triangles: number;
+  shadowDraws: number;
+  shadowMs: number;
   dpr: number;
   bufferWidth: number;
   bufferHeight: number;
@@ -43,6 +47,8 @@ export const perfProbe: ProbeTotals = {
   sceneRenders: 0,
   draws: 0,
   triangles: 0,
+  shadowDraws: 0,
+  shadowMs: 0,
   dpr: 0,
   bufferWidth: 0,
   bufferHeight: 0,
@@ -58,6 +64,8 @@ function resetProbe() {
   perfProbe.sceneRenders = 0;
   perfProbe.draws = 0;
   perfProbe.triangles = 0;
+  perfProbe.shadowDraws = 0;
+  perfProbe.shadowMs = 0;
 }
 
 if (PERF_PROBE_ENABLED) {
@@ -83,6 +91,17 @@ export function markProbeFrameStart() {
 /** Wraps `gl.render` so each render adds its timings to the probe. */
 export function instrumentRenderer(renderer: THREE.WebGLRenderer) {
   const originalRender = renderer.render;
+  const shadowMap = renderer.shadowMap;
+  const originalShadowRender = shadowMap.render;
+  shadowMap.render = function probedShadowRender(lights, scene, camera) {
+    // info is reset after this pass, so the count since the last frame's
+    // totals is the shadow pass's own.
+    const callsBefore = renderer.info.render.calls;
+    const start = performance.now();
+    originalShadowRender.call(shadowMap, lights, scene, camera);
+    perfProbe.shadowMs += performance.now() - start;
+    perfProbe.shadowDraws += renderer.info.render.calls - callsBefore;
+  };
   renderer.render = function probedRender(scene, camera) {
     const start = performance.now();
     perfProbe.useFrameMs += start - frameStartMs;
@@ -99,5 +118,6 @@ export function instrumentRenderer(renderer: THREE.WebGLRenderer) {
   };
   return () => {
     renderer.render = originalRender;
+    shadowMap.render = originalShadowRender;
   };
 }

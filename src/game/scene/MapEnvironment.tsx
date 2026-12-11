@@ -334,6 +334,7 @@ export function MapCollisionGeometry({
 export function PracticeMapEnvironment({
   practiceMap,
   shadows,
+  structureShadows = shadows,
   theme,
   floorGridOpacity,
   showSkyBackdrop = true,
@@ -342,7 +343,10 @@ export function PracticeMapEnvironment({
   stageFloorColor,
 }: {
   practiceMap: PracticeMapDefinition;
+  /** The floor receives sun shadows. */
   shadows: boolean;
+  /** Blocks and ramps cast and receive (off on the cheap shadow profile). */
+  structureShadows?: boolean;
   theme: number;
   floorGridOpacity: number;
   showSkyBackdrop?: boolean;
@@ -365,7 +369,7 @@ export function PracticeMapEnvironment({
       <MapCollisionGeometry
         blockingVolumes={practiceMap.blockingVolumes}
         walkableSurfaces={practiceMap.walkableSurfaces}
-        shadows={shadows && clamp01(surfaceBlend) > 0.6}
+        shadows={structureShadows && clamp01(surfaceBlend) > 0.6}
       />
     </>
   );
