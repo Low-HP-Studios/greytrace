@@ -23,7 +23,11 @@ import {
   createTargetAnimLod,
   stepTargetAnimLod,
 } from "../runtime/target-anim-lod";
-import { createWeaponHandAttach, type WeaponHandAttach } from "../runtime/weapon-visuals";
+import {
+  clipHandAttach,
+  createWeaponHandAttach,
+  type HandAttachPose,
+} from "../runtime/weapon-visuals";
 import { createBotSim, notifyBotHit, pickBotSpawn, resetBotSim, stepBotSim } from "./bot-brain";
 import { BOT_ARENA, PLAYGROUND_BOTS } from "./layout";
 import { BOT_DIFFICULTIES, BOT_SPEEDS, getPlaygroundHud } from "./playground-store";
@@ -172,7 +176,7 @@ function placeBotGun(
   guns: THREE.InstancedMesh,
   index: number,
   hand: THREE.Bone | null,
-  attach: WeaponHandAttach,
+  attach: HandAttachPose,
   visible: boolean,
   scale: number,
 ) {
@@ -208,7 +212,7 @@ const BotActor = memo(function BotActor({
   visualRegistryRef?: TargetVisualRegistryRef;
   guns: THREE.InstancedMesh | null;
   gunIndex: number;
-  gunAttach: WeaponHandAttach;
+  gunAttach: HandAttachPose;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const camera = useThree((state) => state.camera);
@@ -449,9 +453,10 @@ export function PlaygroundBots({
   // The bots wear the player's body, so they hold the gun the way it does.
   const attachFrame = characterOverride?.weaponAttach ?? getCharacterById(DEFAULT_CHARACTER_ID).weaponAttach;
   const gunAttach = useMemo(
-    () =>
+    (): HandAttachPose =>
       attachFrame
-        ? createWeaponHandAttach(attachFrame)
+        // Bots play the rifle clips, so place the Forge from the clip grip.
+        ? clipHandAttach(createWeaponHandAttach(attachFrame), "rifle")
         : { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() },
     [attachFrame],
   );

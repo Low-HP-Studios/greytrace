@@ -45,12 +45,16 @@ const CHEST_DEPTH = 0.11;
 const NECK_CLEARANCE = 0.1;
 const NECK_DEPTH = 0.06;
 
-// Aiming down sights puts the camera on the sights, right over the shoulders:
-// upper arm and shoulder skin closer than this is left out of the colour pass
-// (a cut that runs from ARM_FADE_NEAR to ARM_FADE_FAR along the weight
-// blend), leaving gun, hands and forearms.
-const ARM_FADE_NEAR = 0.3;
-const ARM_FADE_FAR = 0.4;
+// Aiming down sights puts the camera on the sights, right over the shoulders.
+// In the colour pass, upper arm and shoulder skin closer than ARM_FADE_FAR is
+// pushed sideways out of the view (fully by ARM_FADE_NEAR), away from the
+// view centre. The mesh stays whole, so there is no cut edge: the arm just
+// leaves the frame at the screen edge, and gun, hands and forearms stay.
+const ARM_FADE_NEAR = 0.25;
+const ARM_FADE_FAR = 0.5;
+// Push at full strength, in view widths (x tan of the depth): well past the
+// widest view edge.
+const ARM_PUSH = 2.5;
 const UPPER_ARM_BONES = ["leftshoulder", "leftarm", "rightshoulder", "rightarm"];
 
 const HEAD_HIDE_ATTRIBUTE = "gtHeadHide";
@@ -73,8 +77,8 @@ export type FirstPersonBody = {
   /** Head joint in the body meshes' local space, refreshed every frame. */
   headPivot: { value: THREE.Vector3 };
   /**
-   * 0..1: hides upper arm and shoulder skin that comes within ARM_FADE_FAR of
-   * the camera (colour pass only). Used while aiming down sights.
+   * 0..1: pushes upper arm and shoulder skin that comes within ARM_FADE_FAR
+   * of the camera out of the view (colour pass only). Used while aiming.
    */
   armFade: { value: number };
   /** Material state before the patch, restored by disposeFirstPersonBody. */
@@ -136,8 +140,7 @@ attribute float ${HEAD_HIDE_ATTRIBUTE};
 attribute float ${UPPER_ARM_ATTRIBUTE};
 uniform float gtHeadHideAmount;
 uniform vec3 gtHeadPivot;
-varying float vGtUpperArm;
-varying float vGtViewDist;`,
+uniform float gtArmFade;`,
       )
       .replace(
         "#include <skinning_vertex>",
@@ -145,18 +148,16 @@ varying float vGtViewDist;`,
       )
       .replace(
         "#include <project_vertex>",
-        `#include <project_vertex>\nvGtUpperArm = ${UPPER_ARM_ATTRIBUTE};\nvGtViewDist = length(mvPosition.xyz);`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nuniform float gtArmFade;\nvarying float vGtUpperArm;\nvarying float vGtViewDist;",
-      )
-      .replace(
-        "#include <clipping_planes_fragment>",
-        "#include <clipping_planes_fragment>\n" +
-          "if (gtArmFade > 0.0 && gtArmFade * smoothstep(0.35, 0.65, vGtUpperArm) *\n" +
-          `    (1.0 - smoothstep(${ARM_FADE_NEAR.toFixed(3)}, ${ARM_FADE_FAR.toFixed(3)}, vGtViewDist)) > 0.5) discard;`,
+        `#include <project_vertex>
+if (gtArmFade > 0.0) {
+  float gtPush = gtArmFade * smoothstep(0.2, 0.7, ${UPPER_ARM_ATTRIBUTE}) *
+    (1.0 - smoothstep(${ARM_FADE_NEAR.toFixed(3)}, ${ARM_FADE_FAR.toFixed(3)}, length(mvPosition.xyz)));
+  if (gtPush > 0.0) {
+    vec2 gtDir = length(mvPosition.xy) > 1e-4 ? normalize(mvPosition.xy) : vec2(-0.7071, -0.7071);
+    mvPosition.xy += gtDir * gtPush * ${ARM_PUSH.toFixed(2)} * max(-mvPosition.z, 0.05);
+    gl_Position = projectionMatrix * mvPosition;
+  }
+}`,
       );
   };
   material.customProgramCacheKey = () => BODY_PROGRAM_KEY;
@@ -324,7 +325,6 @@ function probeNearPlane(state: FirstPersonBodyDebug) {
     const count = geometry.getAttribute("position").count;
     const hideAttr = geometry.getAttribute(HEAD_HIDE_ATTRIBUTE);
     const pts = new Float32Array(count * 3);
-    const hidden = new Uint8Array(count);
     const armAttr = geometry.getAttribute(UPPER_ARM_ATTRIBUTE);
     for (let i = 0; i < count; i++) {
       mesh.getVertexPosition(i, v);
@@ -336,11 +336,19 @@ function probeNearPlane(state: FirstPersonBodyDebug) {
       pts[i * 3 + 1] = v.y;
       pts[i * 3 + 2] = v.z;
       if (armAttr && body.armFade.value > 0) {
-        const t = THREE.MathUtils.clamp((v.length() - ARM_FADE_NEAR) / (ARM_FADE_FAR - ARM_FADE_NEAR), 0, 1);
-        const w = THREE.MathUtils.smoothstep(armAttr.getX(i), 0.35, 0.65);
-        if (body.armFade.value * w * (1 - t * t * (3 - 2 * t)) > 0.5) {
-          hidden[i] = 1;
-          continue;
+        // Same push as the shader.
+        const push = body.armFade.value *
+          THREE.MathUtils.smoothstep(armAttr.getX(i), 0.2, 0.7) *
+          (1 - THREE.MathUtils.smoothstep(v.length(), ARM_FADE_NEAR, ARM_FADE_FAR));
+        if (push > 0) {
+          const len = Math.hypot(v.x, v.y);
+          const dx = len > 1e-4 ? v.x / len : -0.7071;
+          const dy = len > 1e-4 ? v.y / len : -0.7071;
+          const k = push * ARM_PUSH * Math.max(-v.z, 0.05);
+          v.x += dx * k;
+          v.y += dy * k;
+          pts[i * 3] = v.x;
+          pts[i * 3 + 1] = v.y;
         }
       }
       const depth = -v.z;
@@ -361,7 +369,6 @@ function probeNearPlane(state: FirstPersonBodyDebug) {
     const h = near * tanV;
     for (let t = 0; t < triCount; t++) {
       const ids = [0, 1, 2].map((k) => (index ? index.getX(t * 3 + k) : t * 3 + k));
-      if (hidden[ids[0]] && hidden[ids[1]] && hidden[ids[2]]) continue;
       const zs = ids.map((id) => -pts[id * 3 + 2] - near);
       if ((zs[0] > 0 && zs[1] > 0 && zs[2] > 0) || (zs[0] < 0 && zs[1] < 0 && zs[2] < 0)) continue;
       // Intersection points of the triangle edges with the near plane.

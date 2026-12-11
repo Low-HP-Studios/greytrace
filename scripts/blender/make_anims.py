@@ -56,7 +56,21 @@ GRIP_ALONG_FINGERS = 0.085         # wrist -> grip centre along the hand's finge
 GRIP_OFF_PALM = 0.028              # ... and out of the palm
 HANDGUARD_FWD = 0.25               # grip centre -> left palm contact, along the barrel
 HANDGUARD_UP = 0.045               # ... and up (underside of the handguard)
+# Left palm under the handguard: facing up, turned this far towards the weapon's right (-:
+# its left, so the fingers wrap up the right side), fingers across and this far forward.
+# With the elbow low and out, the rising forearm then meets a nearly straight wrist.
+HANDGUARD_PALM_ROLL = -15.0
+HANDGUARD_FINGERS_FWD = 38.0
 STOCK_LEN = 0.27                   # grip centre -> butt plate, back along the barrel
+# Rifle clips only (not the pistol clips): the right hand turns on the grip from the base
+# grip above, about the grip centre. First it rises in its palm plane (metacarpals up
+# towards the bore: a real hand holds a pistol grip diagonally across the palm, from the
+# heel of the hand to the base of the index finger), then it rolls round the grip's axis
+# (+: the knuckles come round the front of the grip, the forearm comes in from the side).
+# The game applies the same turn to the shouldered guns (weaponAttach in characters.ts is
+# the base grip; GRIP_TURN in stances.ts this one).
+RIFLE_GRIP_RISE = 35.0
+RIFLE_GRIP_ROLL = 25.0
 
 # Finger curls: (index, other fingers, thumb opposition, thumb flexion) in degrees. The
 # finger numbers are the knuckle flexion; the two joints after it bend 1.15x and 0.7x that
@@ -273,7 +287,8 @@ class Body:
         return Matrix((d, lat, n)).transposed()
 
     def right_hand_convention(self):
-        """Weapon frame in RightHand bone-local axes (constant across rifle clips)."""
+        """Weapon frame in RightHand bone-local axes: the base grip, which the pistol clips
+        hold; the rifle clips hold it turned by rifle_grip_turn (RIFLE_GRIP_RISE/ROLL)."""
         hd = self.hand["Right"]
         d, lat, n = hd["d"], hd["l"], hd["n"]
         inv = self.rest["RightHand"].transposed()
@@ -321,7 +336,9 @@ def base_pose(body):
 def hold_rifle(p):
     p["rh_w"], p["lh_w"] = 1.0, 1.0
     p["curl_R"] = GRIP_CURL
-    p["idx_up_R"] = TRIGGER_FINGER_UP
+    # The hand rises RIFLE_GRIP_RISE on a rifle's grip: the trigger finger swings back
+    # down by as much, so it still lies along the frame above the trigger.
+    p["idx_up_R"] = TRIGGER_FINGER_UP - RIFLE_GRIP_RISE
     p["curl_L"] = HANDGUARD_CURL
     return p
 
@@ -338,7 +355,7 @@ def ready_pose(body, drop=5.0, yaw=0.0):
     p["chest_rot"] = V(4, -16, 0)
     p["head_rot"] = V(2, -2, 0)
     p["elbow_R"] = V(-0.75, 0.25, -0.6)
-    p["elbow_L"] = V(0.5, 0.0, -0.85)
+    p["elbow_L"] = V(0.6, 0.0, -0.8)
     return p
 
 
@@ -352,8 +369,9 @@ def sprint_carry(body):
     z = body.head["Head"].z - body.c_rest.z - 0.14
     p.update(rifle_pose(V(-0.16 * body.us, -0.34 * body.us, z), b, V(-0.25, 0, 1), follow=0.0))
     p["chest_rot"] = V(0, -10, 0)
-    p["elbow_R"] = V(-0.8, 0.3, -0.5)
-    p["elbow_L"] = V(0.6, 0.1, -0.75)
+    # Elbows a little out and up at the high port, so the wrists stay nearly straight.
+    p["elbow_R"] = V(-0.9, 0.3, -0.3)
+    p["elbow_L"] = V(0.8, 0.1, -0.5)
     return p
 
 
@@ -381,7 +399,7 @@ def aim_pose(body):
     p["head_rot"] = V(9, -3, -13)
     p["hips"] = V(0, 0.01, -0.012) * body.ls
     p["elbow_R"] = V(-0.8, 0.1, -0.6)
-    p["elbow_L"] = V(0.45, 0.0, -0.9)
+    p["elbow_L"] = V(0.6, 0.0, -0.8)
     p["foot_L"] = V(0.0, -0.06, 0) * body.ls
     p["foot_R"] = V(0.0, 0.07, 0) * body.ls
     p["frot_R"] = V(0, -22, 0)
@@ -1222,20 +1240,32 @@ def rifle_axes(p):
     return b, u, b.cross(u)
 
 
+def rifle_grip_turn(b, u, r):
+    """The rifle grip turn (RIFLE_GRIP_RISE, then RIFLE_GRIP_ROLL) as a world rotation,
+    from the rifle axes: about the grip centre, applied to the base grip's hand."""
+    g = (b * math.sin(GRIP_RAKE) + u * math.cos(GRIP_RAKE)).normalized()
+    return (Matrix.Rotation(math.radians(RIFLE_GRIP_ROLL), 3, g)
+            @ Matrix.Rotation(math.radians(RIFLE_GRIP_RISE), 3, r))
+
+
 def rh_on_rifle(p):
-    b, u, _r = rifle_axes(p)
+    b, u, r = rifle_axes(p)
     lat = u * math.cos(GRIP_RAKE) + b * math.sin(GRIP_RAKE)
     d = b * math.cos(GRIP_RAKE) - u * math.sin(GRIP_RAKE)
     n = -d.cross(lat)
+    if not p.get("pistol"):
+        turn = rifle_grip_turn(b, u, r)
+        d, n = turn @ d, turn @ n
     return p["rifle_G"] - d * GRIP_ALONG_FINGERS - n * GRIP_OFF_PALM, d, n
 
 
 def lh_on_rifle(p):
     b, u, r = rifle_axes(p)
     contact = p["rifle_G"] + b * HANDGUARD_FWD + u * HANDGUARD_UP
-    n = (r * 0.30 + u * 0.95).normalized()
-    across = (r * 0.95 - u * 0.30).normalized()
-    d = across * math.cos(math.radians(42)) + b * math.sin(math.radians(42))
+    roll, fwd = math.radians(HANDGUARD_PALM_ROLL), math.radians(HANDGUARD_FINGERS_FWD)
+    n = r * math.sin(roll) + u * math.cos(roll)
+    across = r * math.cos(roll) - u * math.sin(roll)
+    d = across * math.cos(fwd) + b * math.sin(fwd)
     return contact - d * 0.075 - n * 0.02, d, n
 
 
@@ -1579,17 +1609,25 @@ def make_proxy_pistol():
     return ob
 
 
-def rifle_local_matrix(body):
-    """Rifle frame relative to the RightHand bone (4x4, bone-local)."""
+def rifle_local_matrix(body, turned=False):
+    """Gun frame relative to the RightHand bone (4x4, bone-local): the base grip (pistol
+    clips), or turned=True the rifle clips' grip (rifle_grip_turn about the grip centre)."""
     hd = body.hand["Right"]
     d, lat, n = hd["d"], hd["l"], hd["n"]
     b = d * math.cos(GRIP_RAKE) + lat * math.sin(GRIP_RAKE)
     u = lat * math.cos(GRIP_RAKE) - d * math.sin(GRIP_RAKE)
     r = b.cross(u)
-    world = Matrix((b, r, u)).transposed().to_4x4()
-    world.translation = body.head["RightHand"] + d * GRIP_ALONG_FINGERS + n * GRIP_OFF_PALM
+    head = body.head["RightHand"]
+    grip = d * GRIP_ALONG_FINGERS + n * GRIP_OFF_PALM
+    basis = Matrix((b, r, u)).transposed()
+    if turned:
+        # The hand turned by T about the grip centre: in the hand's frame the grip centre
+        # stays put and the gun is turned by T^-1 (weapon-visuals.ts createWeaponHandAttach).
+        basis = rifle_grip_turn(b, u, r).inverted() @ basis
+    world = basis.to_4x4()
+    world.translation = head + grip
     rest = body.rest["RightHand"].to_4x4()
-    rest.translation = body.head["RightHand"]
+    rest.translation = head
     return rest.inverted() @ world
 
 
@@ -1625,7 +1663,8 @@ def render_previews(arm, body, built, outdir, tag, views, engine, tile=(300, 360
     scene.collection.objects.link(floor)
     rifle = make_proxy_rifle()
     pistol = make_proxy_pistol()
-    rifle_local = rifle_local_matrix(body)
+    rifle_local = rifle_local_matrix(body, turned=True)
+    pistol_local = rifle_local_matrix(body)
     cam = bpy.data.objects.new("gt_preview_cam", bpy.data.cameras.new("gt_preview_cam"))
     cam.data.type = "ORTHO"
     scene.collection.objects.link(cam)
@@ -1671,7 +1710,7 @@ def render_previews(arm, body, built, outdir, tag, views, engine, tile=(300, 360
                     scene.frame_set(f)
                     bpy.context.view_layer.update()
                     rifle.matrix_world = arm.matrix_world @ arm.pose.bones["RightHand"].matrix @ rifle_local
-                    pistol.matrix_world = rifle.matrix_world
+                    pistol.matrix_world = arm.matrix_world @ arm.pose.bones["RightHand"].matrix @ pistol_local
                     if fp:
                         cam.location = arm.matrix_world @ arm.pose.bones["Head"].matrix @ eye_local
                     scene.render.filepath = tile_path
@@ -1899,7 +1938,9 @@ def main():
         removed = export_glb(arm, built, path)
         report = {"file": os.path.basename(path), "source": stem, "fps": FPS,
                   "bones": len(arm.data.bones), "clips": [i for _a, i in built],
-                  "right_hand_weapon_frame": conv, "previews": sheets}
+                  "right_hand_weapon_frame": conv,
+                  "rifle_grip_turn_deg": {"rise": RIFLE_GRIP_RISE, "roll": RIFLE_GRIP_ROLL},
+                  "previews": sheets}
         with open(os.path.splitext(path)[0] + ".report.json", "w", encoding="utf-8") as fh:
             json.dump(report, fh, indent=2)
         log(TAG, f"exported {path} ({os.path.getsize(path) / 1024:.0f} KB, {len(built)} clips, "

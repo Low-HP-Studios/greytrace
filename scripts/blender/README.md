@@ -179,7 +179,20 @@ The weapon is not in the rig. In every rifle clip the right hand keeps one pose 
 to the rifle (firm pistol grip, index along the frame), so one RightHand attachment works
 per body; the bone-local barrel, up and grip-centre vectors are in each `.report.json`
 (`right_hand_weapon_frame`). They differ between bodies because the bone rolls differ.
-The left palm sits 0.25 m ahead of the grip centre along the barrel and 0.045 m above it.
+That frame is the base grip, which the pistol clips hold. The rifle clips hold it turned
+about the grip centre (`rifle_grip_turn`, `rifle_grip_turn_deg` in the report): the hand
+rises 35 degrees in its palm plane (`RIFLE_GRIP_RISE`: a hand holds a raked pistol grip
+diagonally, heel to index knuckle) and then rolls 25 degrees round the grip's axis
+(`RIFLE_GRIP_ROLL`: knuckles round the front of the grip), so the forearm of a shouldered
+rifle, elbow low and out, meets a nearly straight wrist (about 19 degrees of extension and
+5 to 8 of ulnar deviation in `rifleIdle`/`rifleAimHold`, from 65 and 66 before). The game
+applies the same turn (`src/game/weapons/stances.ts` `CLIP_GRIP_TURN_DEG`); change both
+together. The trigger finger swings down by the rise, so it still lies along the frame.
+The left palm sits 0.25 m ahead of the grip centre along the barrel and 0.045 m above it,
+facing up and in, rolled 15 degrees (`HANDGUARD_PALM_ROLL`) with the fingers 38 degrees
+forward (`HANDGUARD_FINGERS_FWD`), the left elbow (`aim_pose`, `ready_pose`) further out.
+Re-baked on 2026-12-11 for this: every `rifle*` clip and `death` (it starts from
+`rifleIdle`) changed; the pistol and unarmed clips bake bit-identical.
 Change those, and the finger curls, in the constants at the top of the script; leg
 motion is in the `G_*` presets and `gait()`; add or retime clips in `CLIPS` (frame count
 and speed there set the cadence and stride).
