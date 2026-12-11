@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { DotLottieReact } from "@lottiefiles/dotlottie-react";
+import { DotLottieReact, setWasmUrl } from "@lottiefiles/dotlottie-react";
+import dotLottieWasmUrl from "@lottiefiles/dotlottie-web/dotlottie-player.wasm?url";
 import { markBootEvent } from "../game/boot-trace";
+
+// Serve the Lottie WASM runtime from our own build (the default is cdn.jsdelivr.net).
+setWasmUrl(dotLottieWasmUrl);
 
 type LoadingScreenProps = {
   canDismiss: boolean;
