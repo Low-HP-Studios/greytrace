@@ -401,7 +401,10 @@ export const GameplayRuntime = forwardRef<
   const targetRevealRef = useRef(presentation.targetReveal);
   targetRevealRef.current = presentation.targetReveal;
   const latestControllerSnapshotRef = useRef<PlayerSnapshot | null>(null);
-  const lastHudSyncKeyRef = useRef("");
+  // Last HUD-relevant weapon values sent up (compared field by field, no
+  // per-frame string building). [magA, reserveA, magB, reserveB, reloadActive,
+  // reloadWeaponKind (0 none, 1 rifle, 2 sniper), reload progress %].
+  const lastHudSyncRef = useRef<number[]>([-1, -1, -1, -1, -1, -1, -1]);
   const [impactMarks, setImpactMarks] = useState<BulletImpactMark[]>([]);
   const [bloodSplats, setBloodSplats] = useState<BloodSplatMark[]>([]);
   const [jumpPadActivatedAt, setJumpPadActivatedAt] = useState<number[]>(
@@ -1154,7 +1157,7 @@ export const GameplayRuntime = forwardRef<
     lastReloadWeaponKindRef.current = null;
     reloadChoreoRef.current.reset();
     reloadLookRef.current = 0;
-    lastHudSyncKeyRef.current = "";
+    lastHudSyncRef.current.fill(-1);
     bulletHittableMeshesRef.current = [];
     bulletHittableMeshesDirtyRef.current = true;
     rifleFireIntentRef.current = false;
@@ -2755,17 +2758,29 @@ export const GameplayRuntime = forwardRef<
       if (stanceSkeleton) applyFingerFit(stanceSkeleton, null, 0, 0, 0, 0, clampedDelta);
     }
 
-    const hudSyncKey = [
-      postUpdateLoadout.slotA.magAmmo,
-      postUpdateLoadout.slotA.reserveAmmo,
-      postUpdateLoadout.slotB.magAmmo,
-      postUpdateLoadout.slotB.reserveAmmo,
-      postUpdateReload.active ? 1 : 0,
-      postUpdateReload.weaponKind ?? "none",
-      Math.floor(postUpdateReload.progress * 100),
-    ].join("|");
-    if (hudSyncKey !== lastHudSyncKeyRef.current) {
-      lastHudSyncKeyRef.current = hudSyncKey;
+    const hudSync = lastHudSyncRef.current;
+    const hudReloadKind = postUpdateReload.weaponKind === null
+      ? 0
+      : postUpdateReload.weaponKind === "sniper"
+      ? 2
+      : 1;
+    const hudReloadProgress = Math.floor(postUpdateReload.progress * 100);
+    if (
+      hudSync[0] !== postUpdateLoadout.slotA.magAmmo ||
+      hudSync[1] !== postUpdateLoadout.slotA.reserveAmmo ||
+      hudSync[2] !== postUpdateLoadout.slotB.magAmmo ||
+      hudSync[3] !== postUpdateLoadout.slotB.reserveAmmo ||
+      hudSync[4] !== (postUpdateReload.active ? 1 : 0) ||
+      hudSync[5] !== hudReloadKind ||
+      hudSync[6] !== hudReloadProgress
+    ) {
+      hudSync[0] = postUpdateLoadout.slotA.magAmmo;
+      hudSync[1] = postUpdateLoadout.slotA.reserveAmmo;
+      hudSync[2] = postUpdateLoadout.slotB.magAmmo;
+      hudSync[3] = postUpdateLoadout.slotB.reserveAmmo;
+      hudSync[4] = postUpdateReload.active ? 1 : 0;
+      hudSync[5] = hudReloadKind;
+      hudSync[6] = hudReloadProgress;
       emitPlayerSnapshot();
     }
 

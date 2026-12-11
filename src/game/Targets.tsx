@@ -31,6 +31,12 @@ import {
 } from "./scene/CharacterModel";
 import { loadCharacterClipSet } from "./scene/character-clip-set";
 import { PRACTICE_TARGET_HEIGHT } from "./scene/scene-constants";
+import {
+  attachTargetAnimLod,
+  beginTargetAnimLodFrame,
+  createTargetAnimLod,
+  stepTargetAnimLod,
+} from "./scene/runtime/target-anim-lod";
 
 type TargetsProps = {
   targets: TargetState[];
@@ -635,6 +641,12 @@ const TargetDummy = memo(function TargetDummy({
       : null),
     [characterAsset.model],
   );
+  // Perf: far and off-screen targets animate at a lower rate (target-anim-lod.ts).
+  const camera = useThree((state) => state.camera);
+  const animLodRef = useRef(createTargetAnimLod());
+  useEffect(() => {
+    if (characterInstance) attachTargetAnimLod(animLodRef.current, characterInstance);
+  }, [characterInstance]);
 
   useEffect(() => {
     if (!characterInstance) return;
@@ -753,9 +765,20 @@ const TargetDummy = memo(function TargetDummy({
     };
   }, [characterInstance, target.id, visualRegistryRef]);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     if (reveal <= 0.01 || (target.disabled && !showDeathPose)) return;
-    characterMixerRef.current?.update(delta);
+    const mixer = characterMixerRef.current;
+    const root = groupRef.current;
+    if (!mixer || !root) return;
+    beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
+    const step = stepTargetAnimLod(
+      animLodRef.current,
+      root,
+      camera,
+      delta,
+      target.disabled || reveal < 0.999,
+    );
+    if (step > 0) mixer.update(step);
   });
 
   const scale = targetDummyGroupScale(reveal);
