@@ -13,9 +13,8 @@ import { isReticleObject } from "./gun-rig";
  *   pump tube, fore grip). Moving parts a hand holds (part_pump, part_mag,
  *   part_cylinder) get their own grid in their own node's frame, so it rides
  *   the part (the Breach's pump, a magazine in the reload hand, the swung-out
- *   cylinder), and so does part_trigger (the trigger finger follows the
- *   blade as it is pulled). Other small parts (bolt, cover, sights) go into
- *   the body grid at rest.
+ *   cylinder). Other small parts (trigger, bolt, cover, sights) go into the
+ *   body grid at rest.
  * - Inside / outside. The meshes are split into connected pieces (the gun
  *   generator joins closed primitives: prisms, lofts, lathes, booleans). For
  *   every grid column along the gun's left-right axis the triangles of each
@@ -98,8 +97,8 @@ const FORE_BELOW = 0.11;
 const FORE_ABOVE = 0.08;
 /** Sideways the grids never reach further than this from the bore line. */
 const MAX_HALF_WIDTH = 0.06;
-/** Moving parts with a grid of their own (the trigger's: the index pad follows the blade as it is pulled). */
-const OWN_GRID_PARTS = ["part_pump", "part_mag", "part_cylinder", "part_trigger"];
+/** Moving parts with a grid of their own. */
+const OWN_GRID_PARTS = ["part_pump", "part_mag", "part_cylinder"];
 
 type Box = { min: THREE.Vector3; max: THREE.Vector3 };
 

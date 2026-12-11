@@ -104,8 +104,6 @@ const CLOSE_TIME = 0.09;
 const RELOAD_OPEN_TIME = 0.025;
 const RELOAD_CLOSE_TIME = 0.045;
 const TRIGGER_TIME = 0.04;
-/** The trigger finger's curls on the trigger: quick, so the pad stays on the blade through a pull (TRIGGER_HOLD_MS 45). */
-const TRIGGER_PULL_TIME = 0.015;
 /** Fastest a fitted joint turns (radians per second) ... */
 const MAX_JOINT_SPEED = 300 * DEG;
 /** ... the reload's left hand faster (its fingers let go of and take hold of parts as it moves). */
@@ -1807,16 +1805,12 @@ function fitHand(
         finger.deltaRate[j] = 0;
         continue;
       }
-      // The trigger finger on the trigger follows the blade (its own grid, gun-collision.ts) as it is pulled and let go.
-      const onBlade = finger.restDirHand !== null && trigger > 0.5;
-      const time = onBlade
-        ? TRIGGER_PULL_TIME
-        : _reloadFit
+      const time = _reloadFit
         ? (target < current ? RELOAD_OPEN_TIME : RELOAD_CLOSE_TIME)
         : (target < current ? OPEN_TIME : CLOSE_TIME);
       const next = smoothDamp(current, target, finger.deltaRate, j, time, dt);
       // A target that jumps (a contact found or lost) still turns the joint at a finger's pace.
-      const maxStep = (_reloadFit || onBlade ? RELOAD_JOINT_SPEED : MAX_JOINT_SPEED) * dt;
+      const maxStep = (_reloadFit ? RELOAD_JOINT_SPEED : MAX_JOINT_SPEED) * dt;
       _from[j] = current;
       if (Math.abs(next - current) > maxStep) {
         finger.delta[j] = current + Math.sign(next - current) * maxStep;
