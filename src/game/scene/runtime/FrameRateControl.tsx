@@ -21,12 +21,14 @@ export function SceneFramePacer({
   fps: number;
 }) {
   const advance = useThree((state) => state.advance);
+  const clock = useThree((state) => state.clock);
 
   useEffect(() => {
     if (!enabled || fps <= 0) return;
     const intervalMs = 1000 / fps;
     let rafId = 0;
     let nextTime = 0;
+    let lastAdvance = 0;
     const loop = (time: number) => {
       if (nextTime === 0 || time - nextTime > intervalMs * 2) {
         // First frame, or we fell far behind: resync instead of bursting.
@@ -34,17 +36,23 @@ export function SceneFramePacer({
       }
       if (time >= nextTime - PACER_SLACK_MS) {
         nextTime += intervalMs;
-        // r3f's frameloop="never" clock takes seconds (useFrame delta = the
-        // difference); a millisecond timestamp would make every delta 1000x.
-        advance(time / 1000);
+        // With frameloop="never", r3f sets clock.elapsedTime to the value
+        // given here (seconds) and passes the difference as useFrame's delta,
+        // so continue the clock's own timeline instead of passing rAF time.
+        const deltaS = lastAdvance === 0 ? intervalMs / 1000 : (time - lastAdvance) / 1000;
+        lastAdvance = time;
+        advance(clock.elapsedTime + deltaS);
       }
       rafId = window.requestAnimationFrame(loop);
     };
     rafId = window.requestAnimationFrame(loop);
     return () => {
       window.cancelAnimationFrame(rafId);
+      // r3f left clock.oldTime in seconds; frameloop="always" reads it as a
+      // performance.now() time (ms). Re-base it so the next delta is a frame.
+      clock.oldTime = performance.now();
     };
-  }, [advance, enabled, fps]);
+  }, [advance, clock, enabled, fps]);
 
   return null;
 }
