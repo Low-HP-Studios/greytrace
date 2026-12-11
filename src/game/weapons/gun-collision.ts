@@ -13,8 +13,9 @@ import { isReticleObject } from "./gun-rig";
  *   pump tube, fore grip). Moving parts a hand holds (part_pump, part_mag,
  *   part_cylinder) get their own grid in their own node's frame, so it rides
  *   the part (the Breach's pump, a magazine in the reload hand, the swung-out
- *   cylinder). Other small parts (trigger, bolt, cover, sights) go into the
- *   body grid at rest.
+ *   cylinder), and so does part_trigger (the trigger finger follows the
+ *   blade as it is pulled). Other small parts (bolt, cover, sights) go into
+ *   the body grid at rest.
  * - Inside / outside. The meshes are split into connected pieces (the gun
  *   generator joins closed primitives: prisms, lofts, lathes, booleans). For
  *   every grid column along the gun's left-right axis the triangles of each
@@ -97,8 +98,8 @@ const FORE_BELOW = 0.11;
 const FORE_ABOVE = 0.08;
 /** Sideways the grids never reach further than this from the bore line. */
 const MAX_HALF_WIDTH = 0.06;
-/** Moving parts with a grid of their own. */
-const OWN_GRID_PARTS = ["part_pump", "part_mag", "part_cylinder"];
+/** Moving parts with a grid of their own (the trigger's: the index pad follows the blade as it is pulled). */
+const OWN_GRID_PARTS = ["part_pump", "part_mag", "part_cylinder", "part_trigger"];
 
 type Box = { min: THREE.Vector3; max: THREE.Vector3 };
 
@@ -443,11 +444,16 @@ export const gunCollisionStats = { lookups: 0 };
 /** Caches each grid's world -> node transform for this frame. Call once per frame before lookups. */
 export function prepareGunCollision(collision: GunCollision) {
   for (const volume of collision.volumes) {
-    volume.inverse.copy(volume.node.matrixWorld).invert();
-    volume.scale = _scaleProbe.setFromMatrixColumn(volume.node.matrixWorld, 0).length();
-    volume.worldCentre.copy(volume.centre).applyMatrix4(volume.node.matrixWorld);
+    prepareVolume(volume);
     volume.active = true;
   }
+}
+
+/** One grid's world -> node transform for this frame (its node moved since prepareGunCollision). */
+export function prepareVolume(volume: SdfVolume) {
+  volume.inverse.copy(volume.node.matrixWorld).invert();
+  volume.scale = _scaleProbe.setFromMatrixColumn(volume.node.matrixWorld, 0).length();
+  volume.worldCentre.copy(volume.centre).applyMatrix4(volume.node.matrixWorld);
 }
 
 /**
@@ -471,33 +477,38 @@ export function gunDistance(collision: GunCollision, x: number, y: number, z: nu
   for (let v = 0; v < volumes.length; v += 1) {
     const volume = volumes[v];
     if (!volume.active) continue;
-    const e = volume.inverse.elements;
-    const lx = e[0] * x + e[4] * y + e[8] * z + e[12];
-    const ly = e[1] * x + e[5] * y + e[9] * z + e[13];
-    const lz = e[2] * x + e[6] * y + e[10] * z + e[14];
-    const fx = (lx - volume.originX) / volume.cell;
-    const fy = (ly - volume.originY) / volume.cell;
-    const fz = (lz - volume.originZ) / volume.cell;
-    const { nx, ny, nz } = volume;
-    if (!(fx >= 0 && fy >= 0 && fz >= 0 && fx <= nx - 1 && fy <= ny - 1 && fz <= nz - 1)) continue;
-    const i = Math.min(Math.floor(fx), nx - 2);
-    const j = Math.min(Math.floor(fy), ny - 2);
-    const k = Math.min(Math.floor(fz), nz - 2);
-    const tx = fx - i;
-    const ty = fy - j;
-    const tz = fz - k;
-    const d = volume.data;
-    const sy = nx;
-    const sz = nx * ny;
-    const o = i + j * sy + k * sz;
-    const c00 = d[o] + (d[o + 1] - d[o]) * tx;
-    const c10 = d[o + sy] + (d[o + sy + 1] - d[o + sy]) * tx;
-    const c01 = d[o + sz] + (d[o + sz + 1] - d[o + sz]) * tx;
-    const c11 = d[o + sy + sz] + (d[o + sy + sz + 1] - d[o + sy + sz]) * tx;
-    const c0 = c00 + (c10 - c00) * ty;
-    const c1 = c01 + (c11 - c01) * ty;
-    const dist = (c0 + (c1 - c0) * tz) * SDF_UNIT * volume.scale;
+    const dist = volumeDistance(volume, x, y, z);
     if (dist < best) best = dist;
   }
   return best;
+}
+
+/** Signed distance (metres) from a world point to one grid's solid, SDF_FAR outside the grid. */
+export function volumeDistance(volume: SdfVolume, x: number, y: number, z: number): number {
+  const e = volume.inverse.elements;
+  const lx = e[0] * x + e[4] * y + e[8] * z + e[12];
+  const ly = e[1] * x + e[5] * y + e[9] * z + e[13];
+  const lz = e[2] * x + e[6] * y + e[10] * z + e[14];
+  const fx = (lx - volume.originX) / volume.cell;
+  const fy = (ly - volume.originY) / volume.cell;
+  const fz = (lz - volume.originZ) / volume.cell;
+  const { nx, ny, nz } = volume;
+  if (!(fx >= 0 && fy >= 0 && fz >= 0 && fx <= nx - 1 && fy <= ny - 1 && fz <= nz - 1)) return SDF_FAR;
+  const i = Math.min(Math.floor(fx), nx - 2);
+  const j = Math.min(Math.floor(fy), ny - 2);
+  const k = Math.min(Math.floor(fz), nz - 2);
+  const tx = fx - i;
+  const ty = fy - j;
+  const tz = fz - k;
+  const d = volume.data;
+  const sy = nx;
+  const sz = nx * ny;
+  const o = i + j * sy + k * sz;
+  const c00 = d[o] + (d[o + 1] - d[o]) * tx;
+  const c10 = d[o + sy] + (d[o + sy + 1] - d[o + sy]) * tx;
+  const c01 = d[o + sz] + (d[o + sz + 1] - d[o + sz]) * tx;
+  const c11 = d[o + sy + sz] + (d[o + sy + sz + 1] - d[o + sy + sz]) * tx;
+  const c0 = c00 + (c10 - c00) * ty;
+  const c1 = c01 + (c11 - c01) * ty;
+  return (c0 + (c1 - c0) * tz) * SDF_UNIT * volume.scale;
 }

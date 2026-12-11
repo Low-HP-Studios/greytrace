@@ -64,7 +64,7 @@ import {
 import { BloodImpactMarks, BulletImpactMarks } from "./ImpactMarks";
 import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
-import { ReloadChoreographer } from "../weapons/reload-choreography";
+import { ReloadChoreographer, reloadHandOnGun } from "../weapons/reload-choreography";
 import {
   BLOOD_SPLAT_LIFETIME_MS,
   type BloodSplatMark,
@@ -155,7 +155,7 @@ import {
   measureChestYaw,
   type StanceSkeleton,
 } from "./runtime/weapon-stance";
-import { setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
+import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { applyFingerFit, recordHandJitter } from "./runtime/finger-fit";
 import { isShoulderedStance } from "../weapons/stances";
@@ -445,6 +445,15 @@ export const GameplayRuntime = forwardRef<
   }, []);
   // Per-gun reload timeline: gun pose, left hand, parts and sound cues.
   const reloadChoreoRef = useRef(new ReloadChoreographer());
+  useEffect(() => {
+    if (!IK_DEBUG_ENABLED) return;
+    // ?ikdebug: scripted reload checks read the reload frame and set the magazine.
+    const target = window as unknown as { __reloadDebug?: unknown };
+    target.__reloadDebug = { frame: reloadChoreoRef.current.frame, weapon: weaponRef.current };
+    return () => {
+      delete target.__reloadDebug;
+    };
+  }, []);
   /** Last frame's reload pose weight: the head looks down at the gun (third person). */
   const reloadLookRef = useRef(0);
   const audioRef = useRef(sharedAudioManager);
@@ -2711,7 +2720,8 @@ export const GameplayRuntime = forwardRef<
           1,
           _gunHandTargets,
           THIRD_PERSON_MAX_PULL,
-          handReload ? 1 - handReload.weight : 1,
+          // The reload's left hand counts while it is on the gun (magazine, slide ...), not at a pouch.
+          handReload ? reloadHandOnGun(handReload) : 1,
           THIRD_PERSON_REACH_SHARE,
         );
         swingGunToReach(
@@ -2740,7 +2750,8 @@ export const GameplayRuntime = forwardRef<
           1,
           _gunHandTargets,
           THIRD_PERSON_MAX_PULL,
-          handReload ? 1 - handReload.weight : 1,
+          // The reload's left hand counts while it is on the gun (magazine, slide ...), not at a pouch.
+          handReload ? reloadHandOnGun(handReload) : 1,
           THIRD_PERSON_REACH_SHARE,
         );
       } else {
@@ -2756,7 +2767,7 @@ export const GameplayRuntime = forwardRef<
           1 - controller.getAdsLerp(),
           _gunHandTargets,
           Infinity,
-          handReload ? 1 - handReload.weight : 1,
+          handReload ? reloadHandOnGun(handReload) : 1,
         );
         // Aiming the gun cannot move: the hidden chest turns instead.
         if (!handReload) turnChestForReach(stanceSkeleton, _gunHandTargets);
@@ -2781,9 +2792,12 @@ export const GameplayRuntime = forwardRef<
         displayedGun.collision,
         stanceBlend.right,
         stanceBlend.left,
-        handReload ? 1 - handReload.weight : 1,
+        1,
         onTrigger ? 1 : 0,
         clampedDelta,
+        handReload !== null,
+        // A magazine (shell, box) in the reload hand: on the palm, the fingers round it.
+        _gunHandTargets,
       );
       recordHandJitter(stanceSkeleton, displayedGun.rig.root, clampedDelta);
     } else {

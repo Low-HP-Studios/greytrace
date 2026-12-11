@@ -7,7 +7,10 @@ import {
   gunDistance,
   SDF_FAR,
   prepareGunCollision,
+  prepareVolume,
+  volumeDistance,
   type GunCollision,
+  type SdfVolume,
 } from "../../weapons/gun-collision";
 import {
   IK_DEBUG_ENABLED,
@@ -17,7 +20,7 @@ import {
   recordJitterFrame,
   registerFingerFitOptions,
 } from "./ik-debug";
-import type { StanceSkeleton } from "./weapon-stance";
+import { type GunHandTargets, placeHeldPart, type StanceSkeleton } from "./weapon-stance";
 import { ikCorrections } from "./ik-corrections";
 import { smoothDamp } from "./smooth";
 
@@ -70,6 +73,13 @@ const FINGER_OPEN = [50 * DEG, 60 * DEG, 60 * DEG];
 const FINGER_CLOSE = [22 * DEG, 25 * DEG, 25 * DEG];
 const THUMB_OPEN = [30 * DEG, 45 * DEG, 45 * DEG];
 const THUMB_CLOSE = [10 * DEG, 25 * DEG, 30 * DEG];
+/** The reload's left hand: open bounds (it holds a magazine or works a part, not the clip's grip). */
+const FINGER_OPEN_RELOAD = [80 * DEG, 85 * DEG, 75 * DEG];
+const THUMB_OPEN_RELOAD = [45 * DEG, 60 * DEG, 60 * DEG];
+/** This frame's open bounds of the finger being fitted. */
+const _open = [0, 0, 0];
+/** Fitting a reload's left hand (fitHand). */
+let _reloadFit = false;
 /** Right index off the trigger: lies along the frame, barely closes. */
 const INDEX_REST_CLOSE = 6 * DEG;
 /** Right index on the trigger: curl added to the clip's straight finger. */
@@ -90,12 +100,21 @@ const FIT_FROM_SHARE = 0.25;
  */
 const OPEN_TIME = 0.06;
 const CLOSE_TIME = 0.09;
+/** The reload's left hand follows its fit faster (it moves quickly from part to part). */
+const RELOAD_OPEN_TIME = 0.025;
+const RELOAD_CLOSE_TIME = 0.045;
 const TRIGGER_TIME = 0.04;
+/** The trigger finger's curls on the trigger: quick, so the pad stays on the blade through a pull (TRIGGER_HOLD_MS 45). */
+const TRIGGER_PULL_TIME = 0.015;
 /** Fastest a fitted joint turns (radians per second) ... */
 const MAX_JOINT_SPEED = 300 * DEG;
+/** ... the reload's left hand faster (its fingers let go of and take hold of parts as it moves). */
+const RELOAD_JOINT_SPEED = 900 * DEG;
 /** (The trigger finger going onto or off the trigger takes each frame's fit at once: see fitHand.) */
 /** Palm push offset (rides the gun). */
 const PUSH_TIME = 0.08;
+/** ... the reload's left hand's faster (it rides the hand, which goes from part to part). */
+const RELOAD_PUSH_TIME = 0.03;
 /** Hands within HANDS_NEAR start wrapping; they stop past this (hysteresis). */
 const HANDS_APART = 0.24;
 /**
@@ -105,6 +124,14 @@ const HANDS_APART = 0.24;
  * through the receiver wraps round it instead.
  */
 const THUMB_ESCAPE_MAX = 35 * DEG;
+/**
+ * ... the support thumb on a pistol (wrapping the strong hand) less: turned
+ * further, it found a second way out past the strong thumb that curled its
+ * tip into the frame, held some runs and not others.
+ */
+const SUPPORT_THUMB_ESCAPE_MAX = 20 * DEG;
+/** This hand's thumb escape bound (fitHand). */
+let _escapeMax = THUMB_ESCAPE_MAX;
 /** Repair turn of an earlier joint when a finger's tip end cannot clear (see repairFinger). */
 const REPAIR_MAX = 30 * DEG;
 /** Skin points kept per phalanx (evenly picked from the mesh's vertices). */
@@ -115,8 +142,9 @@ const MAX_PALM_POINTS = 40;
 const HAND_REACH = 0.2;
 /** The palm may press this far into the gun (soft tissue) before the hand is moved out (metres) ... */
 const PALM_GIVE = 0.0015;
-/** ... by at most this much. */
+/** ... by at most this much (the reload's left hand: more, off a magazine or a cylinder it holds). */
 const PALM_MAX_PUSH = 0.025;
+const RELOAD_MAX_PUSH = 0.04;
 /** Push-and-re-solve passes (each re-measures the palm after the arm moved). */
 const PALM_PASSES = 6;
 /** Step for the gun surface normal (finite differences of the distance grid). */
@@ -189,6 +217,15 @@ type HandFit = {
   /** The same for the settle push after the fingers are fitted (palmSettle). */
   settleLocal: THREE.Vector3;
   settleRate: Float32Array;
+  /**
+   * The frame the pushes are kept in this frame (world rotation): the gun's
+   * root, or (the reload's left hand, which carries a magazine or moves over
+   * the gun) the hand's own, so a push follows the hand as it turns.
+   */
+  pushFrame: THREE.Quaternion;
+  pushInHand: boolean;
+  /** A part the hand carries (a reload's magazine): how far it was moved off the palm last frame (metres, along the palm normal). */
+  heldOffset: number;
   /** Trigger blend's rate (smoothDamp). */
   triggerRate: Float32Array;
   /** Palm normal (out of the palm, towards what it holds), hand frame. */
@@ -433,6 +470,9 @@ function createHandFit(
     pushRate: new Float32Array(3),
     settleLocal: new THREE.Vector3(),
     settleRate: new Float32Array(3),
+    pushFrame: new THREE.Quaternion(),
+    pushInHand: false,
+    heldOffset: 0,
     triggerRate: new Float32Array(1),
     palmNHand: n.clone().applyQuaternion(handInverse).normalize(),
     fingers,
@@ -532,7 +572,104 @@ function capsuleDistance(x: number, y: number, z: number) {
 /** What the fingers keep out of: the gun, and the other hand's capsules when loaded. */
 function fitDistance(x: number, y: number, z: number) {
   const d = gunDistance(_collision!, x, y, z);
-  return _capCount > 0 ? Math.min(d, capsuleDistance(x, y, z)) : d;
+  const near = _capCount > 0 ? Math.min(d, capsuleDistance(x, y, z)) : d;
+  return _sweepOn ? Math.min(near, sweptDistance(x, y, z)) : near;
+}
+
+/**
+ * Reload lookahead: the reload's left hand moves fast over the gun (a
+ * magazine pushed home, the hand going onto the feed tray), faster than a
+ * finger can turn. Its fingers are fitted against each grid (and the strong
+ * hand) where they will be SWEEP_AHEAD from now as well, the hand's own
+ * motion over that grid carried on, so they open before the gun reaches them
+ * rather than being dragged through it. A part moving with the hand (the
+ * magazine it carries or pushes) has no motion over it and so no lookahead.
+ */
+const SWEEP_AHEAD = 0.12;
+/** The lookahead's longest reach (metres). */
+const SWEEP_MAX = 0.08;
+/** Smoothing of the hand's motion over each grid (seconds). */
+const SWEEP_SMOOTH = 0.03;
+/** Lookaheads shorter than this are skipped (metres). */
+const SWEEP_MIN = 0.002;
+type Sweep = {
+  /** The hand bone in the frame (a grid's node, or the gun root) last frame, and its smoothed velocity there (per second). */
+  prev: THREE.Vector3;
+  vel: THREE.Vector3;
+  /** This frame's lookahead (world). */
+  ahead: THREE.Vector3;
+  has: boolean;
+  on: boolean;
+};
+function makeSweep(): Sweep {
+  return { prev: new THREE.Vector3(), vel: new THREE.Vector3(), ahead: new THREE.Vector3(), has: false, on: false };
+}
+const _sweeps = new Map<SdfVolume, Sweep>();
+/** This frame's lookahead per grid, in the order of collision.volumes. */
+const _sweepList: Sweep[] = [];
+/** The strong hand's capsules move with the gun root. */
+const _capSweep = makeSweep();
+let _sweepOn = false;
+const _sweepLocal = new THREE.Vector3();
+const _sweepM3 = new THREE.Matrix3();
+const _rootInverse = new THREE.Matrix4();
+
+/** One frame's motion of the hand over a frame (its world matrix and inverse, length scale), into the sweep. */
+function updateSweep(sweep: Sweep, matrix: THREE.Matrix4, inverse: THREE.Matrix4, scale: number, handPos: THREE.Vector3, dt: number, on: boolean) {
+  _sweepLocal.copy(handPos).applyMatrix4(inverse);
+  if (on && sweep.has && dt > 1e-4) {
+    sweep.vel.lerp(_w.subVectors(_sweepLocal, sweep.prev).divideScalar(dt), 1 - Math.exp(-dt / SWEEP_SMOOTH));
+  } else {
+    sweep.vel.set(0, 0, 0);
+  }
+  sweep.prev.copy(_sweepLocal);
+  sweep.has = on;
+  sweep.ahead.copy(sweep.vel).multiplyScalar(SWEEP_AHEAD);
+  const most = SWEEP_MAX / Math.max(scale, 1e-6);
+  if (sweep.ahead.lengthSq() > most * most) sweep.ahead.setLength(most);
+  sweep.ahead.applyMatrix3(_sweepM3.setFromMatrix4(matrix));
+  sweep.on = on && sweep.ahead.lengthSq() > SWEEP_MIN * SWEEP_MIN;
+  return sweep.on;
+}
+
+/** This frame's lookahead over every grid and the strong hand from the hand's world position (grids prepared this frame). */
+function updateSweeps(collision: GunCollision, handPos: THREE.Vector3, dt: number, on: boolean) {
+  let any = false;
+  for (let v = 0; v < collision.volumes.length; v += 1) {
+    const volume = collision.volumes[v];
+    let sweep = _sweeps.get(volume);
+    if (!sweep) {
+      sweep = makeSweep();
+      _sweeps.set(volume, sweep);
+    }
+    _sweepList[v] = sweep;
+    any = updateSweep(sweep, volume.node.matrixWorld, volume.inverse, volume.scale, handPos, dt, on) || any;
+  }
+  _rootInverse.copy(collision.root.matrixWorld).invert();
+  any = updateSweep(_capSweep, collision.root.matrixWorld, _rootInverse, 1, handPos, dt, on && _capCount > 0) || any;
+  return any;
+}
+
+/** The least distance from the point carried half and all the way along each grid's (and the strong hand's) lookahead. */
+function sweptDistance(x: number, y: number, z: number) {
+  let best = SDF_FAR;
+  const volumes = _collision!.volumes;
+  for (let v = 0; v < volumes.length; v += 1) {
+    const volume = volumes[v];
+    const sweep = _sweepList[v];
+    if (!volume.active || !sweep || !sweep.on) continue;
+    const a = sweep.ahead;
+    best = Math.min(
+      best,
+      volumeDistance(volume, x + a.x, y + a.y, z + a.z),
+      volumeDistance(volume, x + a.x * 0.5, y + a.y * 0.5, z + a.z * 0.5),
+    );
+  }
+  if (_capCount > 0 && _capSweep.on) {
+    const a = _capSweep.ahead;
+    best = Math.min(best, capsuleDistance(x + a.x, y + a.y, z + a.z), capsuleDistance(x + a.x * 0.5, y + a.y * 0.5, z + a.z * 0.5));
+  }
+  return best;
 }
 
 /** Rodrigues: rotates v about the unit axis k by the angle with (cos, sin), into out. */
@@ -723,7 +860,7 @@ function keepFinger(finger: Finger, close: number[]) {
   }
   const fresh = downstreamClearance(0, 0);
   for (let j = 0; j < 3; j += 1) {
-    _keepLo[j] = -finger.open[j] - REPAIR_MAX;
+    _keepLo[j] = -_open[j] - REPAIR_MAX;
     _keepHi[j] = close[j] + REPAIR_MAX;
     _keep[j] = THREE.MathUtils.clamp(last[j], _keepLo[j], _keepHi[j]);
   }
@@ -1216,10 +1353,10 @@ function escapeTurn(outAxis: THREE.Vector3): number {
   let best = least;
   let bestAt = 0;
   const reach = Math.max(lever, 0.01);
-  for (let i = 0; i < ADVANCE_STEPS && at < THUMB_ESCAPE_MAX; i += 1) {
+  for (let i = 0; i < ADVANCE_STEPS && at < _escapeMax; i += 1) {
     const prev = at;
     const prevC = c;
-    at = Math.min(THUMB_ESCAPE_MAX, at + Math.max((CONTACT_GAP - c) / reach, SCAN_STEP * 0.25));
+    at = Math.min(_escapeMax, at + Math.max((CONTACT_GAP - c) / reach, SCAN_STEP * 0.25));
     c = turnedClearance(outAxis, at);
     if (c >= CONTACT_GAP) {
       // Where between the last two turns the clearance reaches the gap (linear).
@@ -1253,8 +1390,8 @@ function thumbEscape(finger: Finger, collision: GunCollision | null, weight: num
       if (!(more > 0)) break;
       turnWhole(_escapeAxis, more);
       _escapeLocal.add(_escapeTurnLocal.copy(_escapeAxis).applyQuaternion(_q).multiplyScalar(more));
-      if (_escapeLocal.length() >= THUMB_ESCAPE_MAX) {
-        _escapeLocal.setLength(THUMB_ESCAPE_MAX);
+      if (_escapeLocal.length() >= _escapeMax) {
+        _escapeLocal.setLength(_escapeMax);
         break;
       }
     }
@@ -1277,7 +1414,9 @@ function thumbEscape(finger: Finger, collision: GunCollision | null, weight: num
   _escapeLocal.copy(held);
   const e = finger.escape;
   _turnFrom.copy(e);
-  const time = _escapeLocal.lengthSq() > e.lengthSq() ? OPEN_TIME : CLOSE_TIME;
+  const time = _escapeLocal.lengthSq() > e.lengthSq()
+    ? (_reloadFit ? RELOAD_OPEN_TIME : OPEN_TIME)
+    : (_reloadFit ? RELOAD_CLOSE_TIME : CLOSE_TIME);
   e.set(
     smoothDamp(e.x, _escapeLocal.x, finger.escapeRate, 0, time, dt),
     smoothDamp(e.y, _escapeLocal.y, finger.escapeRate, 1, time, dt),
@@ -1424,9 +1563,9 @@ function palmDepth(hand: HandFit, out: THREE.Vector3): number {
  * only translates: the IK keeps its rotation), smoothed in the gun's frame,
  * and applied with one re-solve of the arm.
  */
-function palmContact(hand: HandFit, chain: ArmChain, collision: GunCollision, weight: number, dt: number) {
-  hand.push = findPalmPush(hand, PALM_MAX_PUSH);
-  smoothPush(collision, weight, hand.pushLocal, hand.pushRate, dt);
+function palmContact(hand: HandFit, chain: ArmChain, weight: number, dt: number) {
+  hand.push = findPalmPush(hand, hand.pushInHand ? RELOAD_MAX_PUSH : PALM_MAX_PUSH);
+  smoothPush(hand, weight, hand.pushLocal, hand.pushRate, dt);
   const p = hand.pushLocal;
   if (hand.side === "right") ikCorrections.pushRight = p.length() * 1000;
   else ikCorrections.pushLeft = p.length() * 1000;
@@ -1449,18 +1588,19 @@ function findPalmPush(hand: HandFit, maxPush: number) {
   return _pushTotal.length();
 }
 
-/** _pushTotal (world) x weight into the gun's frame, and `local` smoothed towards it there (it rides the gun). */
-function smoothPush(collision: GunCollision, weight: number, local: THREE.Vector3, rate: Float32Array, dt: number) {
-  collision.root.matrixWorld.decompose(_tmpPos, _pushQuat, _tmpScale);
+/** _pushTotal (world) x weight into the push frame (hand.pushFrame), and `local` smoothed towards it there (it rides the gun, or the hand). */
+function smoothPush(hand: HandFit, weight: number, local: THREE.Vector3, rate: Float32Array, dt: number) {
+  _pushQuat.copy(hand.pushFrame);
+  const time = hand.pushInHand ? RELOAD_PUSH_TIME : PUSH_TIME;
   _pushTotal.multiplyScalar(weight).applyQuaternion(_q.copy(_pushQuat).invert());
   local.set(
-    smoothDamp(local.x, _pushTotal.x, rate, 0, PUSH_TIME, dt),
-    smoothDamp(local.y, _pushTotal.y, rate, 1, PUSH_TIME, dt),
-    smoothDamp(local.z, _pushTotal.z, rate, 2, PUSH_TIME, dt),
+    smoothDamp(local.x, _pushTotal.x, rate, 0, time, dt),
+    smoothDamp(local.y, _pushTotal.y, rate, 1, time, dt),
+    smoothDamp(local.z, _pushTotal.z, rate, 2, time, dt),
   );
 }
 
-/** Moves the hand by `local` (gun frame; _pushQuat current) and re-solves the arm. */
+/** Moves the hand by `local` (push frame; _pushQuat current) and re-solves the arm. */
 function applyPush(hand: HandFit, chain: ArmChain, local: THREE.Vector3) {
   if (local.lengthSq() < 1e-12) return;
   hand.hand.matrixWorld.decompose(_wrist, _wristQuat, _tmpScale);
@@ -1477,11 +1617,11 @@ function applyPush(hand: HandFit, chain: ArmChain, local: THREE.Vector3) {
  * as palmContact, found afresh from this frame's fitted fingers (every first
  * phalanx's skin) and smoothed on its own; the fingers ride along.
  */
-function palmSettle(hand: HandFit, chain: ArmChain, collision: GunCollision, weight: number, dt: number) {
+function palmSettle(hand: HandFit, chain: ArmChain, weight: number, dt: number) {
   _settling = true;
   const settle = findPalmPush(hand, SETTLE_MAX_PUSH);
   _settling = false;
-  smoothPush(collision, weight, hand.settleLocal, hand.settleRate, dt);
+  smoothPush(hand, weight, hand.settleLocal, hand.settleRate, dt);
   hand.push += settle;
   if (hand.settleLocal.lengthSq() < 1e-12) return;
   applyPush(hand, chain, hand.settleLocal);
@@ -1491,6 +1631,38 @@ function palmSettle(hand: HandFit, chain: ArmChain, collision: GunCollision, wei
 const SETTLE_MAX_PUSH = 0.012;
 
 const _pushQuat = new THREE.Quaternion();
+const _frameTurn = new THREE.Quaternion();
+
+/**
+ * This frame's push frame (HandFit.pushFrame): the gun's root, or the hand's
+ * own rotation for a reload's left hand. Switching carries the pushes over
+ * (same world offset), so nothing jumps.
+ */
+function setPushFrame(hand: HandFit, collision: GunCollision | null, inHand: boolean) {
+  if (inHand) hand.hand.matrixWorld.decompose(_tmpPos, _frameTurn, _tmpScale);
+  else if (collision) collision.root.matrixWorld.decompose(_tmpPos, _frameTurn, _tmpScale);
+  else _frameTurn.identity();
+  if (inHand !== hand.pushInHand) {
+    // Old frame's rotation this frame: local' = new^-1 old local.
+    if (hand.pushInHand) hand.hand.matrixWorld.decompose(_tmpPos, _q, _tmpScale);
+    else if (collision) collision.root.matrixWorld.decompose(_tmpPos, _q, _tmpScale);
+    else _q.identity();
+    _q.premultiply(_pushQuat.copy(_frameTurn).invert());
+    hand.pushLocal.applyQuaternion(_q);
+    hand.settleLocal.applyQuaternion(_q);
+    turnRate(hand.pushRate, _q);
+    turnRate(hand.settleRate, _q);
+    hand.pushInHand = inHand;
+  }
+  hand.pushFrame.copy(_frameTurn);
+}
+
+function turnRate(rate: Float32Array, turn: THREE.Quaternion) {
+  _v.fromArray(rate).applyQuaternion(turn);
+  rate[0] = _v.x;
+  rate[1] = _v.y;
+  rate[2] = _v.z;
+}
 
 /** Eases a hand's palm push back to none (no gun, or the palm contact is off). */
 function relaxPalm(hand: HandFit, dt: number) {
@@ -1513,8 +1685,16 @@ function fitHand(
   palmWeight: number,
   triggerTarget: number,
   dt: number,
+  reload = false,
+  held: GunHandTargets | null = null,
 ) {
   const fingers = hand.fingers;
+  _reloadFit = reload;
+  // A flat-palm moment of the reload (GunHandTargets.palmSlap): the fingers stay open.
+  _slap = reload && (held?.palmSlap ?? false);
+  let heldVolume: SdfVolume | null = null;
+  const heldNode = held?.heldNode ?? null;
+  if (collision && heldNode) for (const v of collision.volumes) if (v.node === heldNode) heldVolume = v;
   for (let f = 0; f < fingers.length; f += 1) takeBase(fingers[f]);
   hand.trigger = THREE.MathUtils.clamp(
     smoothDamp(hand.trigger, hand.side === "right" ? triggerTarget : 0, hand.triggerRate, 0, TRIGGER_TIME, dt),
@@ -1555,17 +1735,33 @@ function fitHand(
     hand.settleRate.fill(0);
     return;
   }
+  setPushFrame(hand, collision, reload);
   _collision = collision;
   if (collision) {
     hand.hand.getWorldPosition(_tmpPos);
     focusGunCollision(collision, _tmpPos, HAND_REACH);
   }
+  // A carried part is not pushed against: it is seated on the palm after (seatHeldPart).
+  const heldActive = heldVolume?.active ?? false;
+  if (heldVolume) heldVolume.active = false;
   if (collision && chain && fingerFitOptions.palm) {
-    palmContact(hand, chain, collision, palmWeight * weight, dt);
+    palmContact(hand, chain, palmWeight * weight, dt);
   } else {
     relaxPalm(hand, dt);
   }
+  if (heldVolume && held) {
+    heldVolume.active = heldActive;
+    // On the hand as the arm and the push left it (the targets' wrist may be out of reach).
+    hand.hand.matrixWorld.decompose(_tmpPos, _handQuat, _tmpScale);
+    placeHeldPart(heldVolume.node, _tmpPos, _handQuat, held.heldOffset, held.heldTurn);
+    seatHeldPart(hand, heldVolume, dt);
+  } else {
+    hand.heldOffset = 0;
+  }
   hand.hand.matrixWorld.decompose(_tmpPos, _handQuat, _tmpScale);
+  // The reload's fingers look ahead along the hand's motion over the gun (palm push and seat above do not).
+  _sweepOn = collision !== null && hand.side === "left" && updateSweeps(collision, _tmpPos, dt, reload);
+  _escapeMax = hand.side === "left" && !reload && collision?.wrapGrip ? SUPPORT_THUMB_ESCAPE_MAX : THUMB_ESCAPE_MAX;
 
   for (let f = 0; f < fingers.length; f += 1) {
     const finger = fingers[f];
@@ -1611,10 +1807,16 @@ function fitHand(
         finger.deltaRate[j] = 0;
         continue;
       }
-      const time = target < current ? OPEN_TIME : CLOSE_TIME;
+      // The trigger finger on the trigger follows the blade (its own grid, gun-collision.ts) as it is pulled and let go.
+      const onBlade = finger.restDirHand !== null && trigger > 0.5;
+      const time = onBlade
+        ? TRIGGER_PULL_TIME
+        : _reloadFit
+        ? (target < current ? RELOAD_OPEN_TIME : RELOAD_CLOSE_TIME)
+        : (target < current ? OPEN_TIME : CLOSE_TIME);
       const next = smoothDamp(current, target, finger.deltaRate, j, time, dt);
       // A target that jumps (a contact found or lost) still turns the joint at a finger's pace.
-      const maxStep = MAX_JOINT_SPEED * dt;
+      const maxStep = (_reloadFit || onBlade ? RELOAD_JOINT_SPEED : MAX_JOINT_SPEED) * dt;
       _from[j] = current;
       if (Math.abs(next - current) > maxStep) {
         finger.delta[j] = current + Math.sign(next - current) * maxStep;
@@ -1642,13 +1844,16 @@ function fitHand(
     finger.hasWritten = true;
     finger.bones[0].updateMatrixWorld(true);
   }
+  _sweepOn = false;
   // Out of the gun (and the strong hand) with the fingers as fitted.
   if (collision && chain && fingerFitOptions.palm) {
-    palmSettle(hand, chain, collision, palmWeight * weight, dt);
+    if (heldVolume) heldVolume.active = false;
+    palmSettle(hand, chain, palmWeight * weight, dt);
+    if (heldVolume) heldVolume.active = heldActive;
   } else if (hand.settleLocal.lengthSq() > 0) {
     relaxPush(hand.settleLocal, hand.settleRate, dt);
     if (chain && hand.settleLocal.lengthSq() > 1e-12) {
-      if (collision) collision.root.matrixWorld.decompose(_tmpPos, _pushQuat, _tmpScale);
+      _pushQuat.copy(hand.pushFrame);
       applyPush(hand, chain, hand.settleLocal);
       hand.hand.updateMatrixWorld(true);
     }
@@ -1665,6 +1870,9 @@ function solveFinger(finger: Finger, collision: GunCollision | null, trigger: nu
   _unclear = false;
   _stuckWeight = 0;
   _repair.fill(0);
+  // A pistol reload's left hand may open all the way (off the strong hand round the grip it brings the magazine to).
+  const open = _reloadFit && collision?.wrapGrip ? (finger.index === 0 ? THUMB_OPEN_RELOAD : FINGER_OPEN_RELOAD) : finger.open;
+  for (let j = 0; j < 3; j += 1) _open[j] = open[j];
   for (let j = 0; j < 3; j += 1) {
     const offset = trigger * TRIGGER_CURL[j];
     turnFrom(j, offset);
@@ -1673,8 +1881,9 @@ function solveFinger(finger: Finger, collision: GunCollision | null, trigger: nu
     _close[j] = finger.restDirHand
       ? THREE.MathUtils.lerp(INDEX_REST_CLOSE, finger.close[j], trigger)
       : finger.close[j];
+    if (_slap && finger.index > 0) _close[j] = Math.min(_close[j], 0);
     if (collision) {
-      _fitted[j] = keepFit(j, fitJoint(j, finger.open[j], _close[j]), finger.open[j], _close[j]);
+      _fitted[j] = keepFit(j, fitJoint(j, _open[j], _close[j]), _open[j], _close[j]);
       turnFrom(j, _fitted[j]);
     } else {
       finger.lastFit[j] = NaN;
@@ -1683,7 +1892,7 @@ function solveFinger(finger: Finger, collision: GunCollision | null, trigger: nu
   if (_stuck) ikCorrections.stuck += 1;
   if (finger.index === 0) ikCorrections.escape += finger.escape.length() / DEG;
   if (collision && _stuck) {
-    repairFinger(finger.open, _close, _repair);
+    repairFinger(_open, _close, _repair);
     for (let j = 0; j < 2; j += 1) _fitted[j] += _repair[j];
   }
   if (collision) keepFinger(finger, _close);
@@ -1706,7 +1915,8 @@ function catchUp(finger: Finger, dt: number) {
   for (let j = 0; j < 3; j += 1) turnFrom(j, finger.target[j]);
   const target = downstreamClearance(0, 0);
   if (target < applied + CATCH_DEPTH) return;
-  const maxStep = MAX_JOINT_SPEED * CATCH_SPEED * dt;
+  // (The reload's left hand already turns its fingers fast: no faster.)
+  const maxStep = _reloadFit ? RELOAD_JOINT_SPEED * dt : MAX_JOINT_SPEED * CATCH_SPEED * dt;
   for (let j = 0; j < 3; j += 1) {
     const step = THREE.MathUtils.clamp(finger.target[j] - _from[j], -maxStep, maxStep);
     finger.delta[j] = _from[j] + step;
@@ -1715,6 +1925,8 @@ function catchUp(finger: Finger, dt: number) {
 }
 const CATCH_DEPTH = 0.0008;
 const CATCH_SPEED = 3;
+/** The reload's left palm works flat (GunHandTargets.palmSlap). */
+let _slap = false;
 /** A joint this far (radians) from its target counts as lagging. */
 const CATCH_LAG = 2 * DEG;
 const _from = new Float32Array(3);
@@ -1757,8 +1969,14 @@ function measureHand(hand: HandFit) {
  * palms out of the gun, then the fingers onto it. `collision` null (no gun
  * in the hands) eases the fingers back to the clips. `trigger` (0-1): the
  * right index goes onto the trigger. Weights are the arm IK weights;
- * `leftPalm` (0-1) lets the left palm be moved (off while a reload hand
- * carries a magazine or works the gun). The arms' world matrices must be current.
+ * `leftPalm` (0-1) lets the left palm be moved. `leftReload`: the left
+ * hand is in a reload (holding a magazine, shell or speedloader, or working
+ * the charging handle, bolt, pump, cylinder or cover): its palm is moved out
+ * of whatever it holds or works, the push kept in the hand's own frame (it
+ * follows the hand between anchors), and its fingers fit round that part's
+ * moving grid like any other. `leftHeld`: the hand targets, whose heldNode
+ * (if any) the left hand carries: put on the hand as it ends up, then
+ * seated on the palm (seatHeldPart). The arms' world matrices must be current.
  */
 export function applyFingerFit(
   skeleton: StanceSkeleton,
@@ -1768,6 +1986,8 @@ export function applyFingerFit(
   leftPalm: number,
   trigger: number,
   dt: number,
+  leftReload = false,
+  leftHeld: GunHandTargets | null = null,
 ) {
   const rig = getRig(skeleton.model);
   if (!rig) return;
@@ -1783,11 +2003,11 @@ export function applyFingerFit(
   }
   _capCount = 0;
   if (rig.right) fitHand(rig.right, skeleton.right, collision, rightWeight, 1, trigger, dt);
-  const wraps = wrapsRightHand(rig, collision, rightWeight);
+  const wraps = wrapsRightHand(rig, collision, rightWeight, leftReload);
   rig.wrapping = wraps;
   ikCorrections.capsules = wraps ? 1 : 0;
   if (wraps) loadCapsules(rig.right!);
-  if (rig.left) fitHand(rig.left, skeleton.left, collision, leftWeight, leftPalm, 0, dt);
+  if (rig.left) fitHand(rig.left, skeleton.left, collision, leftWeight, leftPalm, 0, dt, leftReload, leftHeld);
   _capCount = 0;
   if (!IK_DEBUG_ENABLED) return;
   recordFingerFitCost(performance.now() - _costStart, gunCollisionStats.lookups);
@@ -1797,6 +2017,94 @@ export function applyFingerFit(
   if (wraps) loadCapsules(rig.right!);
   if (rig.left && leftWeight >= 0.99) measureHand(rig.left);
   _capCount = 0;
+}
+
+/**
+ * A part the hand carries (a reload's magazine, shell or box, placed on the
+ * palm by the choreography as it would sit on the gun): moved out along the
+ * palm normal until the palm and the finger roots clear it, so the palm
+ * holds it on its surface whichever way the hand is turned (under a
+ * magazine's floor plate, or against its side at a chest pouch). The least
+ * such move, found afresh each frame (it changes with the hand's turn at a
+ * limited rate, never jumping). The fingers are fitted round it after.
+ */
+function seatHeldPart(hand: HandFit, volume: SdfVolume, dt: number) {
+  const node = volume.node;
+  if (!node.parent) {
+    hand.heldOffset = 0;
+    return;
+  }
+  hand.hand.updateMatrixWorld(true);
+  hand.hand.matrixWorld.decompose(_tmpPos, _handQuat, _tmpScale);
+  _heldN.copy(hand.palmNHand).applyQuaternion(_handQuat).normalize();
+  // The palm skin and the finger roots, in the world.
+  _heldCount = 0;
+  for (let i = 0; i < hand.palmCount; i += 1) addHeldPoint(_v.fromArray(hand.palm, i * 3).applyMatrix4(hand.hand.matrixWorld));
+  for (const finger of hand.fingers) {
+    for (let i = 0; i < finger.count; i += 1) {
+      if (finger.phalanx[i] !== 0 || finger.fits[i]) continue;
+      addHeldPoint(_v.fromArray(finger.points, i * 3).applyMatrix4(finger.bones[0].matrixWorld));
+    }
+  }
+  prepareVolume(volume);
+  // Moving the part by +s along n is the skin moving by -s against it.
+  let target = 0;
+  if (heldClearance(volume, 0) < HELD_GAP) {
+    let lo = 0;
+    let hi = -1;
+    for (let at = HELD_STEP; at <= HELD_MAX + 1e-6; at += HELD_STEP) {
+      if (heldClearance(volume, at) >= HELD_GAP) {
+        hi = at;
+        break;
+      }
+      lo = at;
+    }
+    if (hi < 0) target = HELD_MAX;
+    else {
+      for (let b = 0; b < BISECT_STEPS; b += 1) {
+        const mid = (lo + hi) * 0.5;
+        if (heldClearance(volume, mid) >= HELD_GAP) hi = mid;
+        else lo = mid;
+      }
+      target = hi;
+    }
+  }
+  const maxStep = HELD_SPEED * dt;
+  hand.heldOffset += THREE.MathUtils.clamp(target - hand.heldOffset, -maxStep, maxStep);
+  if (hand.heldOffset <= 1e-6) return;
+  node.getWorldPosition(_tmpPos).addScaledVector(_heldN, hand.heldOffset);
+  node.position.copy(node.parent.worldToLocal(_tmpPos));
+  node.updateMatrixWorld(true);
+  prepareVolume(volume);
+}
+const HELD_GAP = CONTACT_GAP;
+const HELD_STEP = 0.003;
+const HELD_MAX = 0.05;
+/** The carried part moves off (or back onto) the palm at most this fast (metres per second). */
+const HELD_SPEED = 0.4;
+const _heldN = new THREE.Vector3();
+const _heldPoints = new Float32Array((MAX_PALM_POINTS + 5 * MAX_POINTS) * 3);
+let _heldCount = 0;
+
+function addHeldPoint(p: THREE.Vector3) {
+  if (_heldCount * 3 >= _heldPoints.length) return;
+  p.toArray(_heldPoints, _heldCount * 3);
+  _heldCount += 1;
+}
+
+/** Least clearance of the held points from one grid, the grid moved by `at` along _heldN. */
+function heldClearance(volume: SdfVolume, at: number) {
+  let least = Infinity;
+  for (let i = 0; i < _heldCount; i += 1) {
+    const d = volumeDistance(
+      volume,
+      _heldPoints[i * 3] - _heldN.x * at,
+      _heldPoints[i * 3 + 1] - _heldN.y * at,
+      _heldPoints[i * 3 + 2] - _heldN.z * at,
+    );
+    if (d < least) least = d;
+  }
+  return least;
 }
 
 /**
@@ -1821,10 +2129,12 @@ function forgetFits(hand: HandFit) {
   }
 }
 
-function wrapsRightHand(rig: FingerRig, collision: GunCollision | null, rightWeight: number) {
+function wrapsRightHand(rig: FingerRig, collision: GunCollision | null, rightWeight: number, reload: boolean) {
   if (!collision?.wrapGrip || !rig.right || !rig.left || rightWeight < 1e-3) return false;
   if (!fingerFitOptions.enabled || !fingerFitOptions.hands) return false;
   rig.right.hand.updateMatrixWorld(true);
+  // A reload's left hand comes to the grip from anywhere (the magazine well under the strong hand): always.
+  if (reload) return true;
   rig.left.hand.getWorldPosition(_tmpPos);
   return rig.right.hand.getWorldPosition(_v).distanceTo(_tmpPos) < (rig.wrapping ? HANDS_APART : HANDS_NEAR);
 }
@@ -1896,7 +2206,7 @@ function probeFingers(rig: FingerRig | null) {
       fingers[`${FINGERS[finger.index]}Scan`] = scans;
     }
     // The deepest skin points (fingers and palm) in the other hand's capsules or the gun.
-    const deep: { where: string; gun: number; caps: number; cap: string; at?: number[]; out?: number[] }[] = [];
+    const deep: { where: string; vol?: string; gun: number; caps: number; cap: string; at?: number[]; out?: number[] }[] = [];
     const consider = (where: string, p: THREE.Vector3) => {
       const g = gunDistance(_collision!, p.x, p.y, p.z);
       let caps = SDF_FAR;
@@ -1919,12 +2229,26 @@ function probeFingers(rig: FingerRig | null) {
         }
       }
       if (Math.min(g, caps) < 0.0005) {
+        // Which grid holds it (the body's, or a moving part's).
+        let vol = "";
+        let volBest = SDF_FAR;
+        const volumes = _collision!.volumes;
+        const active = volumes.map((volume) => volume.active);
+        for (let v = 0; v < volumes.length; v += 1) {
+          for (let w = 0; w < volumes.length; w += 1) volumes[w].active = w === v && active[v];
+          const d = gunDistance(_collision!, p.x, p.y, p.z);
+          if (d < volBest) {
+            volBest = d;
+            vol = volumes[v].name;
+          }
+        }
+        volumes.forEach((volume, v) => { volume.active = active[v]; });
         // Where (gun frame, mm) and the way out of the gun there (gun frame).
         const local = _collision!.root.worldToLocal(p.clone());
         const n = new THREE.Vector3();
         if (gunNormal(p, n)) n.transformDirection(new THREE.Matrix4().copy(_collision!.root.matrixWorld).invert());
         deep.push({
-          where, gun: Math.round(g * 10000) / 10, caps: Math.round(caps * 10000) / 10, cap,
+          where, vol, gun: Math.round(g * 10000) / 10, caps: Math.round(caps * 10000) / 10, cap,
           at: [local.x, local.y, local.z].map((x) => Math.round(x * 1000)), out: [n.x, n.y, n.z].map((x) => Math.round(x * 100) / 100),
         });
       }
@@ -1952,6 +2276,7 @@ function probeFingers(rig: FingerRig | null) {
     _palmOffset.set(0, 0, 0);
     out[hand.side] = {
       push: Math.round(hand.push * 10000) / 10,
+      held: Math.round(hand.heldOffset * 10000) / 10,
       residual: Math.round(residual * 10000) / 10,
       more: Math.round(more.length() * 10000) / 10,
       passes: passes.join(" "),
