@@ -19,11 +19,22 @@ import {
   type RunFacingPhase,
   usePlayerController,
 } from "../PlayerController";
-import { raycastVisibleTargets, type TargetVisualHandle } from "../Targets";
+import {
+  raycastVisibleTargets,
+  type TargetRaycastHit,
+  type TargetVisualHandle,
+} from "../Targets";
+import {
+  HITBOX_DEBUG_ENABLED,
+  hitboxDebugApi,
+  logHitboxDebugShot,
+  takeHitboxDebugShots,
+} from "./hitbox-debug";
 import {
   type SniperRechamberState,
   type WeaponKind,
   type WeaponSlotId,
+  type WeaponShotEvent,
   WeaponSystem,
 } from "../Weapon";
 import type {
@@ -317,6 +328,23 @@ function resolveHolsterHandPose(
   return true;
 }
 
+/** A world surface closer than this to the aim point does not block the bullet (m). */
+const MUZZLE_BLOCK_MARGIN = 0.05;
+/** Base fields for dev test shots (?hitboxes) fired when no real shot is in the frame. */
+const DEBUG_SHOT_TEMPLATE: WeaponShotEvent = {
+  timestamp: 0,
+  shotIndex: 0,
+  pelletIndex: 0,
+  weaponId: "arc",
+  weaponType: "rifle",
+  origin: new THREE.Vector3(),
+  direction: new THREE.Vector3(0, 0, -1),
+  recoilPitchRadians: 0,
+  recoilYawRadians: 0,
+  recoveryMs: 0,
+  recoveryDelayMs: 0,
+};
+
 export const GameplayRuntime = forwardRef<
   GameplayRuntimeHandle,
   GameplayRuntimeProps
@@ -472,6 +500,14 @@ export const GameplayRuntime = forwardRef<
   const tempBloodTangentRef = useRef(new THREE.Vector3());
   const tempBloodBitangentRef = useRef(new THREE.Vector3());
   const raycasterRef = useRef(new THREE.Raycaster());
+  const cameraTargetHitRef = useRef<TargetRaycastHit>({
+    id: "",
+    zone: "body",
+    part: null,
+    point: new THREE.Vector3(),
+    normal: new THREE.Vector3(0, 1, 0),
+    distance: 0,
+  });
   const bulletHittableMeshesRef = useRef<THREE.Object3D[]>([]);
   const bulletHittableMeshesDirtyRef = useRef(true);
   const impactIdRef = useRef(0);
@@ -542,6 +578,44 @@ export const GameplayRuntime = forwardRef<
   useEffect(() => {
     targetsRef.current = targets;
   }, [targets]);
+
+  // Dev (?hitboxes): place the player and read the camera, for scripted shots.
+  useEffect(() => {
+    if (!HITBOX_DEBUG_ENABLED) return undefined;
+    const debug = hitboxDebugApi();
+    debug.pose = (x: number, y: number, z: number, yaw: number, pitch = 0) => {
+      controllerRef.current?.setPose(new THREE.Vector3(x, y, z), yaw, pitch);
+    };
+    debug.resetHp = () => resetTargetsCallbackRef.current();
+    // A bullet-stopping box, for occlusion tests; returns a remover.
+    debug.wall = (x: number, y: number, z: number, w: number, h: number, d: number) => {
+      const wall = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color: "#8a8f99" }),
+      );
+      wall.position.set(x, y, z);
+      wall.userData.bulletHittable = true;
+      scene.add(wall);
+      bulletHittableMeshesDirtyRef.current = true;
+      return () => {
+        scene.remove(wall);
+        wall.geometry.dispose();
+        (wall.material as THREE.Material).dispose();
+        bulletHittableMeshesDirtyRef.current = true;
+      };
+    };
+    debug.camera = () => {
+      const position = camera.getWorldPosition(new THREE.Vector3());
+      const direction = camera.getWorldDirection(new THREE.Vector3());
+      return { position: position.toArray(), direction: direction.toArray() };
+    };
+    return () => {
+      delete debug.pose;
+      delete debug.resetHp;
+      delete debug.wall;
+      delete debug.camera;
+    };
+  }, [camera, scene]);
 
   useEffect(() => {
     playerSnapshotCallbackRef.current = onPlayerSnapshot;
@@ -2774,7 +2848,8 @@ export const GameplayRuntime = forwardRef<
       controller.cancelSlide();
       controller.alignBodyToAim();
     }
-    if (shots.length > 0 && bulletHittableMeshesDirtyRef.current) {
+    const debugShots = takeHitboxDebugShots();
+    if ((shots.length > 0 || debugShots) && bulletHittableMeshesDirtyRef.current) {
       const meshes: THREE.Object3D[] = [];
       scene.traverse((child) => {
         if (
@@ -2788,8 +2863,23 @@ export const GameplayRuntime = forwardRef<
       bulletHittableMeshesDirtyRef.current = false;
     }
 
-    for (const shot of shots) {
-      if (shot.pelletIndex === 0) {
+    const shotCount = shots.length + (debugShots?.length ?? 0);
+    for (let shotIdx = 0; shotIdx < shotCount; shotIdx += 1) {
+      // Dev (?hitboxes) test shots start exactly at their origin, with no muzzle.
+      const debugShot = shotIdx >= shots.length ? debugShots![shotIdx - shots.length] : null;
+      const shot = debugShot
+        ? {
+          ...(shots[0] ?? DEBUG_SHOT_TEMPLATE),
+          weaponId: debugShot.weaponId,
+          weaponType: getWeapon(debugShot.weaponId).model,
+          origin: debugShot.origin,
+          direction: debugShot.direction,
+          pelletIndex: 0,
+          recoilPitchRadians: 0,
+          recoilYawRadians: 0,
+        }
+        : shots[shotIdx];
+      if (shot.pelletIndex === 0 && !debugShot) {
         shotFiredCallbackRef.current({
           weaponType: shot.weaponType,
           shotCount: shot.shotIndex + 1,
@@ -2806,13 +2896,17 @@ export const GameplayRuntime = forwardRef<
         );
       }
 
+      // What the crosshair is on decides the hit: the nearest target hitbox or
+      // world surface along the camera ray. The bullet then flies from the
+      // muzzle to that point; a world surface in between stops it. A target the
+      // crosshair is not on is never hit (no third-person parallax hits).
       const cameraTargetHit = raycastVisibleTargets(
         shot.origin,
         shot.direction,
         targetsRef.current,
         targetVisualRegistryRef.current,
-        raycasterRef.current,
         Number.POSITIVE_INFINITY,
+        cameraTargetHitRef.current,
       );
       const cameraWorldHit = raycastBulletWorld(
         bulletHittableMeshesRef.current,
@@ -2825,7 +2919,7 @@ export const GameplayRuntime = forwardRef<
 
       const tracerOrigin = tempTracerOriginRef.current;
       const muzzle = characterMuzzleRef.current;
-      const usedMuzzle = !!muzzle && !!playerChar?.visible;
+      const usedMuzzle = !debugShot && !!muzzle && !!playerChar?.visible;
       if (usedMuzzle) {
         muzzle.getWorldPosition(tracerOrigin);
       } else {
@@ -2874,15 +2968,8 @@ export const GameplayRuntime = forwardRef<
         }
       }
 
-      const maxFireDistance = fireDistance + BULLET_HIT_EPSILON;
-      const targetHit = raycastVisibleTargets(
-        tracerOrigin,
-        fireDirection,
-        targetsRef.current,
-        targetVisualRegistryRef.current,
-        raycasterRef.current,
-        maxFireDistance,
-      );
+      // World between the muzzle and the aim point (stopping just short of it,
+      // so the surface the crosshair is on does not count as a blocker).
       const worldHit = raycastBulletWorld(
         bulletHittableMeshesRef.current,
         tracerOrigin,
@@ -2890,36 +2977,30 @@ export const GameplayRuntime = forwardRef<
         raycasterRef.current,
         tempImpactNormalRef.current,
         tempImpactNormalMatrixRef.current,
-        maxFireDistance,
+        Math.max(0, fireDistance - MUZZLE_BLOCK_MARGIN),
       );
-      const targetVisible = !!targetHit &&
-        (!worldHit ||
-          targetHit.distance <= worldHit.distance + BULLET_HIT_EPSILON);
-      const cameraTargetDistanceFromMuzzle = cameraTargetHit
-        ? tracerOrigin.distanceTo(cameraTargetHit.point)
-        : Number.POSITIVE_INFINITY;
-      const cameraHeadButMuzzleOtherZone = !!cameraTargetHit &&
-        cameraTargetHit.zone === "head" &&
-        !!targetHit &&
-        targetHit.id === cameraTargetHit.id &&
-        targetHit.zone !== "head";
-      const cameraTargetReachableFromMuzzle = !!cameraTargetHit &&
-        (!worldHit ||
-          cameraTargetDistanceFromMuzzle <=
-            worldHit.distance + BULLET_HIT_EPSILON ||
-          cameraHeadButMuzzleOtherZone);
-      const preferCameraTarget = !!cameraTargetHit &&
-        cameraTargetVisible &&
-        cameraTargetReachableFromMuzzle &&
-        (!targetHit || targetHit.id === cameraTargetHit.id);
-      const resolvedTargetHit = preferCameraTarget
-        ? {
-          ...cameraTargetHit,
-          distance: cameraTargetDistanceFromMuzzle,
-        }
-        : targetVisible
-        ? targetHit
+      const resolvedTargetHit = cameraTargetHit && cameraTargetVisible && !worldHit
+        ? cameraTargetHit
         : null;
+      if (resolvedTargetHit) {
+        // Damage range: from the muzzle (the player), not the third-person camera.
+        resolvedTargetHit.distance = tracerOrigin.distanceTo(resolvedTargetHit.point);
+      }
+      const blockedWorldHit = worldHit ?? (resolvedTargetHit ? null : cameraWorldHit);
+      if (HITBOX_DEBUG_ENABLED && !resolvedTargetHit) {
+        logHitboxDebugShot({
+          weaponId: shot.weaponId,
+          target: null,
+          zone: null,
+          part: null,
+          distance: null,
+          damage: 0,
+          hpBefore: null,
+          hpAfter: null,
+          killed: false,
+          blockedByWorld: !!worldHit || (!!cameraTargetHit && !cameraTargetVisible),
+        });
+      }
 
       if (resolvedTargetHit) {
         tempEndRef.current.copy(resolvedTargetHit.point);
@@ -2931,6 +3012,20 @@ export const GameplayRuntime = forwardRef<
           ? targetBeforeHit.hp - resolvedDamage <= 0
           : false;
         const hitType: "head" | "body" | "leg" = resolvedTargetHit.zone;
+        if (HITBOX_DEBUG_ENABLED) {
+          logHitboxDebugShot({
+            weaponId: shot.weaponId,
+            target: resolvedTargetHit.id,
+            zone: resolvedTargetHit.zone,
+            part: resolvedTargetHit.part,
+            distance: resolvedTargetHit.distance,
+            damage: resolvedDamage,
+            hpBefore: targetBeforeHit?.hp ?? null,
+            hpAfter: targetBeforeHit ? Math.max(0, targetBeforeHit.hp - resolvedDamage) : null,
+            killed,
+            blockedByWorld: false,
+          });
+        }
 
         // Immediately update targetsRef so subsequent shots in this frame
         // (and future frames before React re-renders) see the correct HP/disabled state.
@@ -2963,9 +3058,9 @@ export const GameplayRuntime = forwardRef<
         if (killed) {
           audio.playKill();
         }
-      } else if (worldHit) {
-        tempEndRef.current.copy(worldHit.point);
-        pushImpactMark(worldHit.point, worldHit.normal);
+      } else if (blockedWorldHit) {
+        tempEndRef.current.copy(blockedWorldHit.point);
+        pushImpactMark(blockedWorldHit.point, blockedWorldHit.normal);
       } else {
         tempEndRef.current.copy(aimPoint);
       }
