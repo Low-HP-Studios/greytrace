@@ -12,6 +12,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource/big-shoulders-display": "^5.3.1",
     "@lottiefiles/dotlottie-react": "^0.19.4",
     "@react-three/drei": "^10.7.7",
     "@react-three/fiber": "^9.6.1",
