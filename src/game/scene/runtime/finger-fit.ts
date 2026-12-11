@@ -171,6 +171,9 @@ type HandFit = {
   /** Applied (smoothed) palm push in the gun's frame (metres, gun-root local axes), and its rate. */
   pushLocal: THREE.Vector3;
   pushRate: Float32Array;
+  /** The same for the settle push after the fingers are fitted (palmSettle). */
+  settleLocal: THREE.Vector3;
+  settleRate: Float32Array;
   /** Trigger blend's rate (smoothDamp). */
   triggerRate: Float32Array;
   /** Palm normal (out of the palm, towards what it holds), hand frame. */
@@ -397,6 +400,8 @@ function createHandFit(
     push: 0,
     pushLocal: new THREE.Vector3(),
     pushRate: new Float32Array(3),
+    settleLocal: new THREE.Vector3(),
+    settleRate: new Float32Array(3),
     triggerRate: new Float32Array(1),
     palmNHand: n.clone().applyQuaternion(handInverse).normalize(),
     fingers,
@@ -414,7 +419,11 @@ function getRig(model: THREE.Object3D): FingerRig | null {
     const left = createHandFit(model, bind, "Left");
     rig = right || left ? { right, left, wrapping: false } : null;
     rigs.set(model, rig);
-    if (IK_DEBUG_ENABLED) (window as unknown as { __fingerRig: FingerRig | null }).__fingerRig = rig;
+    if (IK_DEBUG_ENABLED) {
+      const target = window as unknown as { __fingerRig: FingerRig | null; __fingerProbe: () => unknown };
+      target.__fingerRig = rig;
+      target.__fingerProbe = () => probeFingers(rig ?? null);
+    }
   }
   return rig;
 }
@@ -517,6 +526,36 @@ function loadFinger(finger: Finger) {
   }
 }
 
+/**
+ * Root skin guard (pistols, `guard`): the first phalanx's skin by the
+ * knuckle is the palm's (the palm contact moves the hand to clear it; the
+ * knuckle barely moves it). But a knuckle or thumb base turned far (a stuck
+ * finger opening fully, the thumb escaping) does carry it, and on a pistol's
+ * crowded grip it is carried into the gun or the other hand. So it may come
+ * up to the surface, or sink PALM_GIVE past where the palm contact left it,
+ * no further: per point, the clearance it is allowed to lose below the gap.
+ * Without the guard (the long guns, as before) it does not count at all.
+ * Call with the finger loaded in its clip pose (after the palm contact).
+ */
+function takeRootAllowance(guard: boolean) {
+  const finger = _finger!;
+  for (let i = 0; i < finger.count; i += 1) {
+    if (finger.phalanx[i] !== 0 || finger.fits[i]) {
+      _rootAllow[i] = 0;
+      continue;
+    }
+    if (!guard) {
+      _rootAllow[i] = ROOT_FREE;
+      continue;
+    }
+    const d = fitDistance(_world[i * 3], _world[i * 3 + 1], _world[i * 3 + 2]);
+    _rootAllow[i] = CONTACT_GAP + PALM_GIVE + Math.max(0, -d);
+  }
+}
+/** Allowance that never constrains (metres). */
+const ROOT_FREE = 1;
+const _rootAllow = new Float32Array(MAX_POINTS * 3);
+
 /** Turns phalanx j and everything beyond it about joint j's axis (scratch state only). */
 function turnFrom(j: number, angle: number) {
   if (Math.abs(angle) < 1e-7) return;
@@ -551,8 +590,12 @@ function clearance(j: number, angle: number, all = false): number {
   for (let i = 0; i < finger.count; i += 1) {
     // Phalanx j (its root skin by the knuckle only past the first joint: that is the palm's),
     // and the root of the next one (the next joint's skin moves with joint j).
+    // The knuckle's own root skin (the palm's) counts too, but only against
+    // going deeper than the palm contact left it (see takeRootAllowance).
     const phalanx = finger.phalanx[i];
-    if (all ? phalanx !== j : !(phalanx === j ? j > 0 || finger.fits[i] : phalanx === j + 1 && !finger.fits[i])) continue;
+    if (all ? phalanx !== j : !(phalanx === j || (phalanx === j + 1 && !finger.fits[i]))) continue;
+    const root = phalanx === j && !finger.fits[i] && !all;
+    if (root && j === 0 && _rootAllow[i] >= ROOT_FREE) continue;
     _v.fromArray(_world, i * 3).sub(pivot);
     rotate(_v, k, c, s, _c);
     // Distance from the joint's axis: how far the point moves per radian.
@@ -560,7 +603,7 @@ function clearance(j: number, angle: number, all = false): number {
     lever = Math.max(lever, _c.lengthSq() - along * along);
     _c.add(pivot);
     // The phalanx's own root skin (already fitted by the joint before) may come right up to the gun.
-    const d = fitDistance(_c.x, _c.y, _c.z) + (phalanx === j && !finger.fits[i] && !all ? CONTACT_GAP : 0);
+    const d = fitDistance(_c.x, _c.y, _c.z) + (root ? (j > 0 ? CONTACT_GAP : _rootAllow[i]) : 0);
     if (d < least) least = d;
   }
   _lever = Math.sqrt(lever);
@@ -764,10 +807,10 @@ function downstreamClearance(j: number, angle: number): number {
   let least = Infinity;
   for (let i = 0; i < finger.count; i += 1) {
     const phalanx = finger.phalanx[i];
-    if (phalanx < j || (phalanx === 0 && !finger.fits[i])) continue;
+    if (phalanx < j || (phalanx === 0 && !finger.fits[i] && _rootAllow[i] >= ROOT_FREE)) continue;
     _v.fromArray(_world, i * 3).sub(pivot);
     rotate(_v, k, c, s, _c).add(pivot);
-    least = Math.min(least, fitDistance(_c.x, _c.y, _c.z));
+    least = Math.min(least, fitDistance(_c.x, _c.y, _c.z) + (phalanx === 0 && !finger.fits[i] ? _rootAllow[i] : 0));
   }
   return least;
 }
@@ -891,12 +934,13 @@ function turnedClearance(k: THREE.Vector3, angle: number) {
   let least = Infinity;
   let lever = 0;
   for (let i = 0; i < finger.count; i += 1) {
-    if (finger.phalanx[i] === 0 && !finger.fits[i]) continue;
+    const root = finger.phalanx[i] === 0 && !finger.fits[i];
+    if (root && _rootAllow[i] >= ROOT_FREE) continue;
     _v.fromArray(_world, i * 3).sub(pivot);
     rotate(_v, k, c, s, _c);
-    lever = Math.max(lever, _c.lengthSq());
+    if (!root) lever = Math.max(lever, _c.lengthSq());
     _c.add(pivot);
-    least = Math.min(least, fitDistance(_c.x, _c.y, _c.z));
+    least = Math.min(least, fitDistance(_c.x, _c.y, _c.z) + (root ? _rootAllow[i] : 0));
   }
   _lever = Math.sqrt(lever);
   return least;
@@ -1074,8 +1118,10 @@ function palmDepth(hand: HandFit, out: THREE.Vector3): number {
   for (let f = 0; f < hand.fingers.length; f += 1) {
     const finger = hand.fingers[f];
     for (let i = 0; i < finger.count; i += 1) {
-      // Wrapping (a slim grip, or the other hand): the first phalanges too.
-      if (finger.phalanx[i] !== 0 || (finger.fits[i] && !(wrap && finger.index >= 2) && !(_capCount > 0 && finger.index >= 1))) continue;
+      // Wrapping (a slim grip, or the other hand): the first phalanges too
+      // (wrapping the other hand, the thumb's as well: it lies on the strong
+      // hand's thumb and finger tips, which turning it cannot clear).
+      if (finger.phalanx[i] !== 0 || (finger.fits[i] && !(wrap && finger.index >= 2) && !(_capCount > 0))) continue;
       addPalmPoint(_v.fromArray(finger.points, i * 3).applyMatrix4(finger.bones[0].matrixWorld));
     }
   }
@@ -1101,45 +1147,81 @@ function palmDepth(hand: HandFit, out: THREE.Vector3): number {
  * and applied with one re-solve of the arm.
  */
 function palmContact(hand: HandFit, chain: ArmChain, collision: GunCollision, weight: number, dt: number) {
+  hand.push = findPalmPush(hand, PALM_MAX_PUSH);
+  smoothPush(collision, weight, hand.pushLocal, hand.pushRate, dt);
+  const p = hand.pushLocal;
+  if (hand.side === "right") ikCorrections.pushRight = p.length() * 1000;
+  else ikCorrections.pushLeft = p.length() * 1000;
+  applyPush(hand, chain, p);
+}
+
+/** Push passes (palmDepth) from the hand as posed now: the push into _pushTotal (world), its length returned. */
+function findPalmPush(hand: HandFit, maxPush: number) {
   _pushTotal.set(0, 0, 0);
   _palmOffset.set(0, 0, 0);
   for (let pass = 0; pass < PALM_PASSES; pass += 1) {
     const depth = palmDepth(hand, _pushDir);
     if (depth < 0.0003) break;
-    const step = Math.min(depth, PALM_MAX_PUSH - _pushTotal.length());
+    const step = Math.min(depth, maxPush - _pushTotal.length());
     if (step <= 1e-5) break;
     _pushTotal.addScaledVector(_pushDir, step);
     _palmOffset.copy(_pushTotal);
   }
   _palmOffset.set(0, 0, 0);
-  hand.push = _pushTotal.length();
-  // Into the gun's frame, smoothed there (it rides the gun), and back.
+  return _pushTotal.length();
+}
+
+/** _pushTotal (world) x weight into the gun's frame, and `local` smoothed towards it there (it rides the gun). */
+function smoothPush(collision: GunCollision, weight: number, local: THREE.Vector3, rate: Float32Array, dt: number) {
   collision.root.matrixWorld.decompose(_tmpPos, _pushQuat, _tmpScale);
   _pushTotal.multiplyScalar(weight).applyQuaternion(_q.copy(_pushQuat).invert());
-  const p = hand.pushLocal;
-  p.set(
-    smoothDamp(p.x, _pushTotal.x, hand.pushRate, 0, PUSH_TIME, dt),
-    smoothDamp(p.y, _pushTotal.y, hand.pushRate, 1, PUSH_TIME, dt),
-    smoothDamp(p.z, _pushTotal.z, hand.pushRate, 2, PUSH_TIME, dt),
+  local.set(
+    smoothDamp(local.x, _pushTotal.x, rate, 0, PUSH_TIME, dt),
+    smoothDamp(local.y, _pushTotal.y, rate, 1, PUSH_TIME, dt),
+    smoothDamp(local.z, _pushTotal.z, rate, 2, PUSH_TIME, dt),
   );
-  if (hand.side === "right") ikCorrections.pushRight = p.length() * 1000;
-  else ikCorrections.pushLeft = p.length() * 1000;
-  if (p.lengthSq() < 1e-12) return;
+}
+
+/** Moves the hand by `local` (gun frame; _pushQuat current) and re-solves the arm. */
+function applyPush(hand: HandFit, chain: ArmChain, local: THREE.Vector3) {
+  if (local.lengthSq() < 1e-12) return;
   hand.hand.matrixWorld.decompose(_wrist, _wristQuat, _tmpScale);
-  _wrist.add(_pushTotal.copy(p).applyQuaternion(_pushQuat));
+  _wrist.add(_pushTotal.copy(local).applyQuaternion(_pushQuat));
   // keepElbow 1: the elbow stays in the plane the stance solve gave it.
   solveArmIK(chain, _wrist, _wristQuat, _pole, 1, 1);
 }
+
+/**
+ * The support hand wrapping the strong hand, after its fingers are fitted:
+ * a stuck finger opening at the knuckle, or the thumb turning out, can carry
+ * the skin by the knuckles (the palm contact's) into the strong hand. The
+ * hand is then moved out a little more, the same way as palmContact, found
+ * afresh from this frame's fitted fingers and smoothed on its own; the
+ * fingers ride along.
+ */
+function palmSettle(hand: HandFit, chain: ArmChain, collision: GunCollision, weight: number, dt: number) {
+  const settle = findPalmPush(hand, SETTLE_MAX_PUSH);
+  smoothPush(collision, weight, hand.settleLocal, hand.settleRate, dt);
+  hand.push += settle;
+  if (hand.settleLocal.lengthSq() < 1e-12) return;
+  applyPush(hand, chain, hand.settleLocal);
+  hand.hand.updateMatrixWorld(true);
+}
+/** Most the settle push moves a hand (metres). */
+const SETTLE_MAX_PUSH = 0.012;
 
 const _pushQuat = new THREE.Quaternion();
 
 /** Eases a hand's palm push back to none (no gun, or the palm contact is off). */
 function relaxPalm(hand: HandFit, dt: number) {
-  const p = hand.pushLocal;
+  relaxPush(hand.pushLocal, hand.pushRate, dt);
+}
+
+function relaxPush(p: THREE.Vector3, rate: Float32Array, dt: number) {
   p.set(
-    smoothDamp(p.x, 0, hand.pushRate, 0, PUSH_TIME, dt),
-    smoothDamp(p.y, 0, hand.pushRate, 1, PUSH_TIME, dt),
-    smoothDamp(p.z, 0, hand.pushRate, 2, PUSH_TIME, dt),
+    smoothDamp(p.x, 0, rate, 0, PUSH_TIME, dt),
+    smoothDamp(p.y, 0, rate, 1, PUSH_TIME, dt),
+    smoothDamp(p.z, 0, rate, 2, PUSH_TIME, dt),
   );
 }
 
@@ -1183,6 +1265,8 @@ function fitHand(
     }
     hand.pushLocal.set(0, 0, 0);
     hand.pushRate.fill(0);
+    hand.settleLocal.set(0, 0, 0);
+    hand.settleRate.fill(0);
     return;
   }
   _collision = collision;
@@ -1210,6 +1294,7 @@ function fitHand(
         loadFinger(finger);
       }
     }
+    if (collision) takeRootAllowance(collision.wrapGrip);
     // Thumb: its base joint turns out of the gun first (eased, as a rotation vector in its own frame).
     if (finger.index === 0) thumbEscape(finger, collision, weight, dt);
     _stuck = false;
@@ -1262,9 +1347,21 @@ function fitHand(
     finger.hasWritten = true;
     finger.bones[0].updateMatrixWorld(true);
   }
+  // The support hand on the strong hand: out of it with the fingers as fitted.
+  if (collision && chain && fingerFitOptions.palm && _capCount > 0) {
+    palmSettle(hand, chain, collision, palmWeight * weight, dt);
+  } else if (hand.settleLocal.lengthSq() > 0) {
+    relaxPush(hand.settleLocal, hand.settleRate, dt);
+    if (chain && hand.settleLocal.lengthSq() > 1e-12) {
+      if (collision) collision.root.matrixWorld.decompose(_tmpPos, _pushQuat, _tmpScale);
+      applyPush(hand, chain, hand.settleLocal);
+      hand.hand.updateMatrixWorld(true);
+    }
+  }
 }
 
 const _gaps = new Float32Array(5);
+const _gunGaps = new Float32Array(5);
 const _offset = new Float32Array(3);
 const _fitted = new Float32Array(3);
 const _close = [0, 0, 0];
@@ -1274,17 +1371,26 @@ let _costStart = 0;
 /** Each finger's least skin clearance as posed now (diagnostics). */
 function measureHand(hand: HandFit) {
   _gaps.fill(Infinity);
+  _gunGaps.fill(Infinity);
   hand.hand.getWorldPosition(_tmpPos);
   focusGunCollision(_collision!, _tmpPos, HAND_REACH);
+  const caps = _capCount;
   for (let f = 0; f < hand.fingers.length; f += 1) {
     const finger = hand.fingers[f];
     loadFinger(finger);
     let least = Infinity;
-    for (let j = 0; j < 3; j += 1) least = Math.min(least, clearance(j, 0, true));
+    let gun = Infinity;
+    for (let j = 0; j < 3; j += 1) {
+      least = Math.min(least, clearance(j, 0, true));
+      _capCount = 0;
+      gun = Math.min(gun, clearance(j, 0, true));
+      _capCount = caps;
+    }
     _gaps[finger.index] = least;
+    _gunGaps[finger.index] = gun;
   }
   palmDepth(hand, _pushDir);
-  recordFingerFit(hand.side, _gaps, _palmLeast, hand.push);
+  recordFingerFit(hand.side, _gaps, _gunGaps, _palmLeast, hand.push);
 }
 
 /**
@@ -1357,4 +1463,112 @@ export function recordHandJitter(skeleton: StanceSkeleton, gun: THREE.Object3D, 
     rig?.left?.allBones ?? null,
     dt,
   );
+}
+
+/**
+ * ?ikdebug, on demand (`__fingerProbe()`): per hand, finger and phalanx, the
+ * least clearance (mm) to the gun and to the other hand's capsules as now
+ * posed, and the applied curl per joint (degrees from the clip).
+ */
+function probeFingers(rig: FingerRig | null) {
+  if (!rig || !_collision) return null;
+  const out: Record<string, unknown> = {};
+  for (const hand of [rig.right, rig.left]) {
+    if (!hand) continue;
+    hand.hand.getWorldPosition(_tmpPos);
+    focusGunCollision(_collision, _tmpPos, HAND_REACH);
+    if (hand.side === "left" && rig.wrapping && rig.right) loadCapsules(rig.right);
+    else _capCount = 0;
+    const fingers: Record<string, unknown> = {};
+    for (const finger of hand.fingers) {
+      loadFinger(finger);
+      const rows = [];
+      for (let j = 0; j < 3; j += 1) {
+        let gun = Infinity;
+        let caps = Infinity;
+        let rootGun = Infinity;
+        for (let i = 0; i < finger.count; i += 1) {
+          if (finger.phalanx[i] !== j) continue;
+          const x = _world[i * 3];
+          const y = _world[i * 3 + 1];
+          const z = _world[i * 3 + 2];
+          const g = gunDistance(_collision, x, y, z);
+          if (finger.fits[i]) gun = Math.min(gun, g);
+          else rootGun = Math.min(rootGun, g);
+          caps = Math.min(caps, _capCount > 0 ? capsuleDistance(x, y, z) : SDF_FAR);
+        }
+        rows.push({
+          gun: Math.round(gun * 10000) / 10,
+          root: Math.round(rootGun * 10000) / 10,
+          caps: Math.round(caps * 10000) / 10,
+          curl: Math.round(finger.delta[j] / DEG * 10) / 10,
+        });
+      }
+      // Clearance of each joint's phalanx turned from the pose as now (mm by turn, -60 .. +24 degrees).
+      const scans = [];
+      for (let j = 0; j < 3; j += 1) {
+        const row = [];
+        for (let a = -60; a <= 24; a += 12) row.push(Math.round(clearance(j, a * DEG) * 10000) / 10);
+        scans.push(row.join(" "));
+      }
+      fingers[FINGERS[finger.index]] = rows;
+      fingers[`${FINGERS[finger.index]}Scan`] = scans;
+    }
+    // The deepest skin points (fingers and palm) in the other hand's capsules or the gun.
+    const deep: { where: string; gun: number; caps: number; cap: string }[] = [];
+    const consider = (where: string, p: THREE.Vector3) => {
+      const g = gunDistance(_collision!, p.x, p.y, p.z);
+      let caps = SDF_FAR;
+      let cap = "";
+      if (_capCount > 0 && rig.right) {
+        for (let c = 0; c < _capCount; c += 1) {
+          const saved = _capCount;
+          // One capsule at a time.
+          _capCount = 1;
+          const k = c * 7;
+          const keep = Array.from(_caps.subarray(0, 7));
+          _caps.copyWithin(0, k, k + 7);
+          const d = capsuleDistance(p.x, p.y, p.z);
+          _caps.set(keep, 0);
+          _capCount = saved;
+          if (d < caps) {
+            caps = d;
+            cap = `${normalizeBoneName(rig.right.capsules[c].bone.name)}`;
+          }
+        }
+      }
+      if (Math.min(g, caps) < 0.0005) deep.push({ where, gun: Math.round(g * 10000) / 10, caps: Math.round(caps * 10000) / 10, cap });
+    };
+    for (const finger of hand.fingers) {
+      for (let i = 0; i < finger.count; i += 1) {
+        consider(`${FINGERS[finger.index]}${finger.phalanx[i]}${finger.fits[i] ? "" : "r"}`,
+          _v.fromArray(finger.points, i * 3).applyMatrix4(finger.bones[finger.phalanx[i]].matrixWorld).clone());
+      }
+    }
+    for (let i = 0; i < hand.palmCount; i += 1) consider("palm", _v.fromArray(hand.palm, i * 3).applyMatrix4(hand.hand.matrixWorld).clone());
+    deep.sort((a, b) => Math.min(a.gun, a.caps) - Math.min(b.gun, b.caps));
+    // Palm: what is left after the applied push, and what more passes of the push would reach.
+    _palmOffset.set(0, 0, 0);
+    const residual = palmDepth(hand, _pushDir);
+    const more = new THREE.Vector3();
+    const passes = [];
+    for (let pass = 0; pass < 30; pass += 1) {
+      _palmOffset.copy(more);
+      const depth = palmDepth(hand, _pushDir);
+      passes.push(Math.round(depth * 10000) / 10);
+      if (depth < 0.0003) break;
+      more.addScaledVector(_pushDir, depth);
+    }
+    _palmOffset.set(0, 0, 0);
+    out[hand.side] = {
+      push: Math.round(hand.push * 10000) / 10,
+      residual: Math.round(residual * 10000) / 10,
+      more: Math.round(more.length() * 10000) / 10,
+      passes: passes.join(" "),
+      fingers,
+      deep: deep.slice(0, 10),
+    };
+  }
+  _capCount = 0;
+  return out;
 }
