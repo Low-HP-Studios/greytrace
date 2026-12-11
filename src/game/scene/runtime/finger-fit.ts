@@ -100,19 +100,25 @@ const FIT_FROM_SHARE = 0.25;
  */
 const OPEN_TIME = 0.06;
 const CLOSE_TIME = 0.09;
-/** The reload's left hand follows its fit faster (it moves quickly from part to part). */
+/** The reload's left hand opens faster (it moves quickly from part to part); the thumb's escape closes faster too. */
 const RELOAD_OPEN_TIME = 0.025;
 const RELOAD_CLOSE_TIME = 0.045;
 const TRIGGER_TIME = 0.04;
 /** Fastest a fitted joint turns (radians per second) ... */
 const MAX_JOINT_SPEED = 300 * DEG;
-/** ... the reload's left hand faster (its fingers let go of and take hold of parts as it moves). */
-const RELOAD_JOINT_SPEED = 900 * DEG;
+/** ... the reload's left hand opens faster (it lets go of one part for the next). */
+const RELOAD_OPEN_SPEED = 900 * DEG;
+/**
+ * Reload: a joint's target follows a closing fit only once it has closed
+ * this much further (opening follows at once). The fit over a hand that
+ * moves from part to part wanders a few degrees back and forth.
+ */
+const RELOAD_BACKLASH = 8 * DEG;
 /** (The trigger finger going onto or off the trigger takes each frame's fit at once: see fitHand.) */
 /** Palm push offset (rides the gun). */
 const PUSH_TIME = 0.08;
 /** ... the reload's left hand's faster (it rides the hand, which goes from part to part). */
-const RELOAD_PUSH_TIME = 0.03;
+const RELOAD_PUSH_TIME = 0.01;
 /** Hands within HANDS_NEAR start wrapping; they stop past this (hysteresis). */
 const HANDS_APART = 0.24;
 /**
@@ -142,7 +148,7 @@ const HAND_REACH = 0.2;
 const PALM_GIVE = 0.0015;
 /** ... by at most this much (the reload's left hand: more, off a magazine or a cylinder it holds). */
 const PALM_MAX_PUSH = 0.025;
-const RELOAD_MAX_PUSH = 0.04;
+const RELOAD_MAX_PUSH = 0.07;
 /** Push-and-re-solve passes (each re-measures the palm after the arm moved). */
 const PALM_PASSES = 6;
 /** Step for the gun surface normal (finite differences of the distance grid). */
@@ -175,6 +181,8 @@ type Finger = {
   lastFit: Float32Array;
   /** Last frame's whole fitted turn per joint (with the repair; see keepFinger), NaN when none. */
   lastTotal: Float32Array;
+  /** Reload: each joint's target held with RELOAD_BACKLASH, NaN outside a reload. */
+  reloadTarget: Float32Array;
   /** The fit could not clear this finger (a joint left at its least bad turn): palmSettle moves the hand by all its skin. */
   unclear: boolean;
   /**
@@ -420,6 +428,7 @@ function createHandFit(
       target: new Float32Array(3),
       lastFit: new Float32Array([NaN, NaN, NaN]),
       lastTotal: new Float32Array([NaN, NaN, NaN]),
+      reloadTarget: new Float32Array([NaN, NaN, NaN]),
       unclear: false,
       pick: new Float32Array(3),
       track: new Float32Array([NaN, NaN, NaN]),
@@ -1690,6 +1699,7 @@ function fitHand(
   _reloadFit = reload;
   // A flat-palm moment of the reload (GunHandTargets.palmSlap): the fingers stay open.
   _slap = reload && (held?.palmSlap ?? false);
+  _moving = reload && (held?.handMoving ?? false);
   let heldVolume: SdfVolume | null = null;
   const heldNode = held?.heldNode ?? null;
   if (collision && heldNode) for (const v of collision.volumes) if (v.node === heldNode) heldVolume = v;
@@ -1723,6 +1733,7 @@ function fitHand(
       finger.track.fill(NaN);
       finger.lastFit.fill(NaN);
       finger.lastTotal.fill(NaN);
+      finger.reloadTarget.fill(NaN);
       finger.pick.fill(0);
       finger.unclear = false;
       finger.repairKey = 0;
@@ -1793,7 +1804,16 @@ function fitHand(
     finger.unclear = _unclear && collision !== null && trigger === 0 && hand.side === "right";
     let lagging = false;
     for (let j = 0; j < 3; j += 1) {
-      const target = _offset[j] + _fitted[j] * weight;
+      let target = _offset[j] + _fitted[j] * weight;
+      // Reload: a closing target waits for RELOAD_BACKLASH (see there), and for the hand to arrive.
+      const kept = finger.reloadTarget[j];
+      if (_reloadFit) {
+        if (Number.isNaN(kept) || target < kept) finger.reloadTarget[j] = target;
+        else if (!_moving && target - kept > RELOAD_BACKLASH) finger.reloadTarget[j] = target - RELOAD_BACKLASH;
+        target = finger.reloadTarget[j];
+      } else {
+        finger.reloadTarget[j] = NaN;
+      }
       finger.target[j] = target;
       const current = finger.delta[j];
       const moving = finger.restDirHand !== null && hand.triggerMoving;
@@ -1805,12 +1825,11 @@ function fitHand(
         finger.deltaRate[j] = 0;
         continue;
       }
-      const time = _reloadFit
-        ? (target < current ? RELOAD_OPEN_TIME : RELOAD_CLOSE_TIME)
-        : (target < current ? OPEN_TIME : CLOSE_TIME);
+      // (The reload's left hand lets go fast: it leaves one part for the next.)
+      const time = target < current ? (_reloadFit ? RELOAD_OPEN_TIME : OPEN_TIME) : CLOSE_TIME;
       const next = smoothDamp(current, target, finger.deltaRate, j, time, dt);
       // A target that jumps (a contact found or lost) still turns the joint at a finger's pace.
-      const maxStep = (_reloadFit ? RELOAD_JOINT_SPEED : MAX_JOINT_SPEED) * dt;
+      const maxStep = (_reloadFit && target < current ? RELOAD_OPEN_SPEED : MAX_JOINT_SPEED) * dt;
       _from[j] = current;
       if (Math.abs(next - current) > maxStep) {
         finger.delta[j] = current + Math.sign(next - current) * maxStep;
@@ -1909,8 +1928,7 @@ function catchUp(finger: Finger, dt: number) {
   for (let j = 0; j < 3; j += 1) turnFrom(j, finger.target[j]);
   const target = downstreamClearance(0, 0);
   if (target < applied + CATCH_DEPTH) return;
-  // (The reload's left hand already turns its fingers fast: no faster.)
-  const maxStep = _reloadFit ? RELOAD_JOINT_SPEED * dt : MAX_JOINT_SPEED * CATCH_SPEED * dt;
+  const maxStep = MAX_JOINT_SPEED * CATCH_SPEED * dt;
   for (let j = 0; j < 3; j += 1) {
     const step = THREE.MathUtils.clamp(finger.target[j] - _from[j], -maxStep, maxStep);
     finger.delta[j] = _from[j] + step;
@@ -1921,6 +1939,8 @@ const CATCH_DEPTH = 0.0008;
 const CATCH_SPEED = 3;
 /** The reload's left palm works flat (GunHandTargets.palmSlap). */
 let _slap = false;
+/** The reload's left hand is going from part to part (GunHandTargets.handMoving): its fingers do not close. */
+let _moving = false;
 /** A joint this far (radians) from its target counts as lagging. */
 const CATCH_LAG = 2 * DEG;
 const _from = new Float32Array(3);

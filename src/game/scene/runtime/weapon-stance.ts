@@ -297,8 +297,6 @@ const HANDGUARD_SOCKET_MIN_FORWARD = 0.08;
 const GRIP_CUP_OFFSET = new THREE.Vector3(0.03, 0, 0.01);
 /** Reload: a hand moving between the gun and the body swings this far out of the straight line (metres). */
 const RELOAD_HAND_ARC = 0.06;
-/** ... and between two places on the gun backs off it this far. */
-const RELOAD_GUN_ARC = 0.05;
 
 /**
  * Backlash ("play") filter: the held value follows `target` only once it is
@@ -479,6 +477,8 @@ export type GunHandTargets = {
    * so there is no wrap for the gun or the strong hand to close on.
    */
   palmSlap: boolean;
+  /** The left hand is on its way from one place on the gun to another (its fingers only open on the way). */
+  handMoving: boolean;
 };
 
 export function createGunHandTargets(): GunHandTargets {
@@ -496,6 +496,7 @@ export function createGunHandTargets(): GunHandTargets {
     heldOffset: new THREE.Vector3(),
     heldTurn: new THREE.Quaternion(),
     palmSlap: false,
+    handMoving: false,
   };
 }
 
@@ -549,10 +550,10 @@ function wristFromContact(
 
 // ── Reload: the left hand's anchors ──
 
-/** A hand at an anchor: contact, wrist, rotation, and the palm normal (towards what it holds). */
-type HandPose = { contact: THREE.Vector3; wrist: THREE.Vector3; quat: THREE.Quaternion; n: THREE.Vector3 };
+/** A hand at an anchor: contact, wrist and rotation. */
+type HandPose = { contact: THREE.Vector3; wrist: THREE.Vector3; quat: THREE.Quaternion };
 function handPose(): HandPose {
-  return { contact: new THREE.Vector3(), wrist: new THREE.Vector3(), quat: new THREE.Quaternion(), n: new THREE.Vector3() };
+  return { contact: new THREE.Vector3(), wrist: new THREE.Vector3(), quat: new THREE.Quaternion() };
 }
 const _gripPose = handPose();
 const _fromPose = handPose();
@@ -628,7 +629,6 @@ function resolveAnchor(
     out.contact.copy(_gripPose.contact);
     out.wrist.copy(_gripPose.wrist);
     out.quat.copy(_gripPose.quat);
-    out.n.copy(_gripPose.n);
     return true;
   }
   const rig = gun.parts.reload;
@@ -662,7 +662,6 @@ function resolveAnchor(
   }
   if (!palmQuaternion(left, _d, _n, out.quat)) return false;
   wristFromContact(out.contact, _d, _n, scale, out.wrist);
-  out.n.copy(_n);
   return true;
 }
 
@@ -681,8 +680,6 @@ function applyReloadHand(
   _gripPose.contact.copy(_contact);
   _gripPose.wrist.copy(out.leftWrist);
   _gripPose.quat.copy(out.leftQuat);
-  // (_n still holds the grip's palm normal.)
-  _gripPose.n.copy(_n);
   // A missing anchor (or a rig without a chest bone) keeps the grip.
   if (!resolveAnchor(skeleton, left, gun, reload.handFrom, reload, scale, _fromPose)) {
     resolveAnchor(skeleton, left, gun, "grip", reload, scale, _fromPose);
@@ -704,17 +701,10 @@ function applyReloadHand(
     _arc.copy(_right).multiplyScalar(-0.8).addScaledVector(_up, -0.3).multiplyScalar(RELOAD_HAND_ARC * scale * Math.sin(Math.PI * b));
     out.leftWrist.add(_arc);
     _contact.add(_arc);
-  } else if (!isBodyAnchor(reload.handFrom) && reload.handFrom !== reload.handTo && b > 0 && b < 1) {
-    // From one place on the gun to another: the palm backs off the gun on
-    // the way (against both palm normals), so the hand goes round the gun,
-    // not through it.
-    // (A little towards the gun's left as well: the side the hand comes from, and a way out when the normals oppose.)
-    _arc.addVectors(_fromPose.n, _toPose.n).addScaledVector(_right, 0.5);
-    _arc.normalize().multiplyScalar(-RELOAD_GUN_ARC * scale * Math.sin(Math.PI * b));
-    out.leftWrist.add(_arc);
-    _contact.add(_arc);
   }
 
+  out.handMoving = !isBodyAnchor(reload.handFrom) && !isBodyAnchor(reload.handTo) &&
+    reload.handFrom !== reload.handTo && b > 0 && b < 1;
   // Flat-palm moments: a pistol magazine pushed home under the strong hand, the heavy's feed cover shut and its belt laid.
   out.palmSlap = reload.style === "pistol"
     ? reload.handTo === "mag" && reload.magMode === "track"
@@ -829,6 +819,7 @@ export function computeGunHandTargets(
 
   out.heldNode = null;
   out.palmSlap = false;
+  out.handMoving = false;
   out.rightPivot.copy(weaponGroup.position);
   // Every gun: a wrist bent past the stance's comfortable range turns the hand on the grip.
   out.rightComfort = true;
