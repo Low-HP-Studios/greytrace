@@ -45,6 +45,7 @@ Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, 
 - **`settings/`** — Settings defaults, persistence (`localStorage`), and menu constants. **`SettingsPanels.tsx`** holds shared settings UI components. `graphics-presets.ts` holds the Low/Medium/High graphics presets (render scale, max pixel ratio, antialiasing, shadows, FPS cap).
 - **`hud/`** — `TrainerHud` (ammo/reload) and `MinimalStatsBar` (FPS/CPU/GPU, fed by `perf-metrics-store.ts` so perf samples never re-render `GameRoot`).
 - **Performance** — `scene/runtime/FrameRateControl.tsx` (FPS cap pacer, dynamic resolution from `dynamic-resolution.ts`), `skeleton-share.ts` (one skeleton per character), `target-anim-lod.ts` (far/off-screen targets animate at a lower rate). `?perfprobe` puts per-frame JS timings on `window.__probe` (works in the production build).
+- **`ExperienceMenuOverlay.tsx`**, **`LoadoutPanel.tsx`**, **`menu/`** — Main menu over the live scene: top tabs (Play, Loadout, Playground, Career placeholder), loadout gun cards with stat bars (`menu/weapon-stats.ts`), and the Playground mode list (`menu/menu-modes.ts`: add a mode by appending an entry; a `mapId` makes it playable). `menu/menu.css` styles the menu and the settings/pause modal in `GameRoot` (graphite with one accent, self-hosted OFL fonts via Fontsource, no backdrop blur).
 - **`types.ts`** — Shared types and defaults (`GameSettings`, `ControlBindings`, `PlayerSnapshot`, `TargetState`, `WorldBounds`, ...).
 
 ### Key patterns
