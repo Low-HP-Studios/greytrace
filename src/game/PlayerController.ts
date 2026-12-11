@@ -20,12 +20,31 @@ import {
   type WorldBounds,
 } from './types';
 import {
+  applyWallJumpKick,
+  beginTraversalPath,
+  createLedgeProbe,
+  createTraversalPath,
+  createWallProbe,
   isSprintInputEligible,
+  MOVEMENT_TUNING as MT,
+  probeLedge,
+  probeWall,
+  rechargeSlideBoost,
+  resolveAirSpeedCap,
   resolveDesiredPlanarVelocity,
-  resolveJumpTakeoffMomentum,
-  resolveSprintMomentumActive,
+  resolveLandingDip,
+  resolveSlideEntrySpeed,
+  resolveSlopeGrade,
+  resolveTraversalCameraDrop,
+  sampleLandingDip,
+  sampleTraversalPath,
+  STANDABLE_TOP_MIN_WIDTH,
   stepAirbornePlanarVelocity,
-  stepGroundedPlanarVelocity,
+  stepAirPlanarVelocity,
+  stepGroundPlanarVelocity,
+  stepSlideSpeed,
+  stepYawTowards,
+  type LedgeProbeOptions,
 } from './movement';
 
 type PlayerAction =
@@ -87,6 +106,22 @@ export type SlideState = {
   cancelReason: SlideCancelReason;
 };
 
+/**
+ * A movement move the character animates with its own clip: slide, mantle,
+ * vault, wall-jump kick, hard landing. `progress` runs 0..1 for the timed
+ * ones (the slide holds its pose and reports 1).
+ */
+export type MovementActionKind = 'none' | 'slide' | 'mantle' | 'vault' | 'wallKick' | 'land';
+
+export type MovementActionState = {
+  kind: MovementActionKind;
+  progress: number;
+  /** Traversals: ledge height above the start (m). */
+  height: number;
+  /** Facing of the move (yaw, radians). */
+  headingYaw: number;
+};
+
 export type PlayerControllerApi = {
   addRecoil: (
     pitchRadians: number,
@@ -120,6 +155,8 @@ export type PlayerControllerApi = {
   isGrounded: () => boolean;
   getMovementTier: () => MovementTier;
   getSlideState: () => SlideState;
+  getMovementAction: () => MovementActionState;
+  getVerticalVelocity: () => number;
   setRunFacing: (phase: RunFacingPhase, headingYaw?: number) => void;
   setMovementProfile: (profile: Partial<MovementProfile>) => void;
   requestPointerLock: () => void;
@@ -135,8 +172,9 @@ export type PlayerControllerApi = {
 type KeyState = Record<string, boolean>;
 
 const PLAYER_RADIUS = 0.35;
-const WALK_SPEED = 5.3;
-const SPRINT_SPEED = 8.2;
+// Gameplay movement tunables live in movement.ts (MOVEMENT_TUNING).
+const WALK_SPEED = MT.jogSpeed;
+const SPRINT_SPEED = MT.sprintSpeed;
 const LOOK_SENSITIVITY = 0.0022;
 const MAX_PITCH = 0.85;
 const MIN_PITCH = -1.5;
@@ -150,10 +188,19 @@ const MAX_CONSECUTIVE_JUMP_PENALTY = 0.4;
 const CONSECUTIVE_JUMP_RESET_MS = 800;
 const PLAYER_STAND_HEIGHT = 1.78;
 const PLAYER_CROUCH_HEIGHT = 1.16;
-const GROUND_STEP_UP_HEIGHT = 0.9;
-const GROUND_STEP_DOWN_HEIGHT = 1.8;
+// Steps the feet follow without a jump (ramps, kerbs); anything higher needs a jump or a mantle.
+const GROUND_STEP_UP_HEIGHT = 0.5;
+const GROUND_STEP_DOWN_HEIGHT = 0.5;
 const BLOCKING_TOP_EPSILON = 0.001;
-const BLOCKING_TOP_MIN_WIDTH = 1.1;
+const BLOCKING_TOP_MIN_WIDTH = STANDABLE_TOP_MIN_WIDTH;
+/** How long the wall-jump kick and hard-landing clips play. */
+const WALL_KICK_ACTION_S = 0.36;
+const LAND_ACTION_S = 0.3;
+/** Landings at least this fast (m/s down) play the landing clip when standing still. */
+const LAND_ACTION_MIN_IMPACT = 7;
+const LAND_ACTION_MAX_PLANAR_SPEED = 2.5;
+/** Ground-height samples this far ahead/behind give the slide's slope. */
+const SLIDE_SLOPE_SPAN = 0.35;
 
 function getJumpPadAt(
   pads: readonly JumpPad[],
@@ -174,6 +221,15 @@ function getJumpPadAt(
   }
   return null;
 }
+
+/**
+ * Dev-only movement probe: open the dev server with `?movedebug` and
+ * `window.__moveDebug` gives `state()` (position, velocities, grounded, slide,
+ * traversal) and `teleport(x, y, z, yawDeg)`, for scripted movement tests.
+ */
+const MOVE_DEBUG_ENABLED = import.meta.env.DEV &&
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).has('movedebug');
 
 const CAMERA_ARM_LENGTH = 2.25;
 const CAMERA_ARM_LENGTH_ADS = 0.0;
@@ -200,21 +256,12 @@ const TPP_CROUCH_CAMERA_TRANSITION_SPEED = 12;
 const TPP_CROUCH_CAMERA_ACTIVATION_THRESHOLD = 0.98;
 const CROUCH_SPRINT_LOCK_THRESHOLD = 0.35;
 const SLIDE_TRIGGER_FORWARD_MIN = 0.45;
-const SLIDE_TRIGGER_MIN_SPEED = 6.6;
-const SLIDE_TOTAL_MS = 980;
 const SLIDE_ENTRY_MS = 120;
 const SLIDE_RECOVER_MS = 140;
-const SLIDE_GLIDE_MS = SLIDE_TOTAL_MS - SLIDE_ENTRY_MS - SLIDE_RECOVER_MS;
-const SLIDE_COOLDOWN_MS = 350;
-const SLIDE_END_SPEED_FACTOR = 0.54;
-const SLIDE_SPEED_DECAY_START = 0.18;
-const SLIDE_MIN_TAIL_SPEED = WALK_SPEED * 0.65;
-const SLIDE_STRAIGHTEN_START_MS = 140;
-const SLIDE_STRAIGHTEN_END_MS = 720;
-const SLIDE_DIAGONAL_STRAIGHTEN_FACTOR = 0.45;
 const SLIDE_CAMERA_DIP_TPP = 0.12;
-const SLIDE_CAMERA_DIP_FPP = 0.08;
-const SLIDE_FOV_BUMP = 2;
+const SLIDE_CAMERA_DIP_FPP = MT.slideCameraDrop;
+const SLIDE_CAMERA_ROLL = THREE.MathUtils.degToRad(MT.slideCameraRollDeg);
+const SLIDE_FOV_BUMP = MT.slideFovBump;
 const BODY_YAW_DAMP = 14;
 const RUN_BODY_YAW_DAMP = 24;
 const RUN_TRANSITION_BODY_YAW_DAMP = 16;
@@ -387,8 +434,6 @@ export function usePlayerController({
   const groundedRef = useRef(true);
   const verticalVelocityRef = useRef(0);
   const airborneMomentumSpeedRef = useRef(0);
-  const sprintMomentumRef = useRef(false);
-  const jumpQueuedRef = useRef(false);
   const lastLandedAtRef = useRef(0);
   const lastJumpPadAtRef = useRef(0);
   const jumpPadFlightRef = useRef(false);
@@ -428,6 +473,48 @@ export function usePlayerController({
   const slideCancelReasonRef = useRef<SlideCancelReason>('none');
   const slideCooldownUntilRef = useRef(0);
   const slideSuppressCrouchUntilReleaseRef = useRef(false);
+  const slideSpeedRef = useRef(0);
+  const slideBoostChargeRef = useRef(1);
+  const slideOnLandingRef = useRef(false);
+  // Jump input: buffered presses, coyote time, air state.
+  const jumpPressedRef = useRef(false);
+  const jumpBufferUntilRef = useRef(0);
+  const lastGroundedAtRef = useRef(0);
+  const jumpedSinceGroundedRef = useRef(false);
+  const airborneSinceRef = useRef(0);
+  const airSpeedCapRef = useRef(0);
+  // Mantle / vault: a scripted path the feet follow; collisions are off meanwhile.
+  const traversalPathRef = useRef(createTraversalPath());
+  const traversalStartedAtRef = useRef(0);
+  const traversalDirRef = useRef(new THREE.Vector2(0, -1));
+  const traversalExitSpeedRef = useRef(0);
+  const traversalSampleRef = useRef(new THREE.Vector3());
+  const traversalCameraDropRef = useRef(0);
+  const ledgeProbeRef = useRef(createLedgeProbe());
+  const ledgeProbeOptionsRef = useRef<LedgeProbeOptions>({
+    radius: PLAYER_RADIUS,
+    standHeight: PLAYER_STAND_HEIGHT,
+    reach: MT.mantleReach,
+    minHeight: MT.mantleMinHeight,
+    maxHeight: MT.mantleMaxHeight,
+    allowVault: true,
+    allowMantle: true,
+  });
+  const wallProbeRef = useRef(createWallProbe());
+  const wallJumpsUsedRef = useRef(0);
+  const wallJumpCooldownUntilRef = useRef(0);
+  // Landing camera dip and the timed movement clips (wall kick, landing).
+  const landDipDepthRef = useRef(0);
+  const landedAtMsRef = useRef(-Infinity);
+  const timedActionKindRef = useRef<MovementActionKind>('none');
+  const timedActionStartedAtRef = useRef(0);
+  const timedActionDurationMsRef = useRef(1);
+  const movementActionRef = useRef<MovementActionState>({
+    kind: 'none',
+    progress: 0,
+    height: 0,
+    headingYaw: spawnYaw,
+  });
   const leanTargetRef = useRef(0);
   const leanLerpRef = useRef(0);
   const adsZoomIndexRef = useRef(0);
@@ -582,7 +669,7 @@ export function usePlayerController({
 
   const finishSlide = useCallback((nowMs: number) => {
     const endPosture = slideEndPostureRef.current;
-    slideCooldownUntilRef.current = nowMs + SLIDE_COOLDOWN_MS;
+    slideCooldownUntilRef.current = nowMs + MT.slideCooldownS * 1000;
     crouchedRef.current = endPosture === 'crouch';
     resetSlideState(slideHeadingYawRef.current, {
       keepCooldown: true,
@@ -591,12 +678,18 @@ export function usePlayerController({
   }, [resetSlideState]);
 
   const startSlide = useCallback((nowMs: number) => {
-    resolveDesiredPlanarVelocity(slideDirectionRef.current, {
-      moveX: moveInputRef.current.x,
-      moveY: moveInputRef.current.y,
-      aimYaw: yawRef.current,
-      desiredSpeed: 1,
-    });
+    // The slide keeps the way the body is already moving; the input only steers it.
+    const velocity = velocityRef.current;
+    if (velocity.lengthSq() > 1e-4) {
+      slideDirectionRef.current.copy(velocity).normalize();
+    } else {
+      resolveDesiredPlanarVelocity(slideDirectionRef.current, {
+        moveX: moveInputRef.current.x,
+        moveY: moveInputRef.current.y,
+        aimYaw: yawRef.current,
+        desiredSpeed: 1,
+      });
+    }
     const entryHeadingYaw = Math.atan2(
       -slideDirectionRef.current.x,
       -slideDirectionRef.current.y,
@@ -605,7 +698,13 @@ export function usePlayerController({
     slidePhaseStartedAtRef.current = nowMs;
     slidePhaseDurationMsRef.current = SLIDE_ENTRY_MS;
     slideStartedAtRef.current = nowMs;
-    slideEntrySpeedRef.current = Math.max(SLIDE_TRIGGER_MIN_SPEED, planarSpeedRef.current);
+    // Boost on entry, scaled by how far it has recharged since the last slide.
+    slideSpeedRef.current = resolveSlideEntrySpeed(
+      planarSpeedRef.current,
+      slideBoostChargeRef.current,
+    );
+    slideBoostChargeRef.current = 0;
+    slideEntrySpeedRef.current = slideSpeedRef.current;
     slideEntryHeadingYawRef.current = entryHeadingYaw;
     slideForwardYawRef.current = yawRef.current;
     slideHeadingYawRef.current = entryHeadingYaw;
@@ -639,6 +738,113 @@ export function usePlayerController({
     }
   }, [beginSlideRecovery, getSlideStateSnapshot]);
 
+  const startTimedAction = useCallback((
+    kind: MovementActionKind,
+    durationS: number,
+    nowMs: number,
+  ) => {
+    timedActionKindRef.current = kind;
+    timedActionStartedAtRef.current = nowMs;
+    timedActionDurationMsRef.current = Math.max(1, durationS * 1000);
+  }, []);
+
+  /** Leaves the ground upward; `heightScale` scales the jump speed (slide-jumps). */
+  const launchJump = useCallback((nowMs: number, heightScale: number) => {
+    const jumpPenalty = Math.min(
+      consecutiveJumpsRef.current * JUMP_PENALTY_PER_CONSECUTIVE,
+      MAX_CONSECUTIVE_JUMP_PENALTY,
+    );
+    airSpeedCapRef.current = resolveAirSpeedCap(planarSpeedRef.current);
+    airborneMomentumSpeedRef.current = planarSpeedRef.current;
+    groundedRef.current = false;
+    verticalVelocityRef.current = JUMP_SPEED * (1 - jumpPenalty) * heightScale;
+    consecutiveJumpsRef.current += 1;
+    jumpedSinceGroundedRef.current = true;
+    airborneSinceRef.current = nowMs;
+    jumpBufferUntilRef.current = 0;
+  }, []);
+
+  /** Starts the mantle or vault the ledge probe just found. */
+  const beginTraversal = useCallback((
+    nowMs: number,
+    dirX: number,
+    dirZ: number,
+    quick: boolean,
+    forwardHeld: boolean,
+  ) => {
+    const probe = ledgeProbeRef.current;
+    const position = positionRef.current;
+    const speed = planarSpeedRef.current;
+    beginTraversalPath(
+      traversalPathRef.current,
+      probe,
+      position.x,
+      position.y,
+      position.z,
+      speed,
+      quick,
+      verticalVelocityRef.current,
+    );
+    traversalStartedAtRef.current = nowMs;
+    traversalDirRef.current.set(dirX, dirZ);
+    traversalExitSpeedRef.current = probe.kind === 'vault'
+      ? Math.max(speed * MT.vaultSpeedKeep, MT.jogSpeed)
+      : quick
+        ? Math.max(MT.mantleExitSpeed, speed * MT.vaultSpeedKeep)
+        : forwardHeld
+          ? MT.mantleExitSpeed
+          : 0;
+    if (slidePhaseRef.current !== 'none') {
+      resetSlideState(slideHeadingYawRef.current, { keepCooldown: true });
+    }
+    crouchedRef.current = false;
+    groundedRef.current = false;
+    verticalVelocityRef.current = 0;
+    jumpBufferUntilRef.current = 0;
+    jumpedSinceGroundedRef.current = true;
+    jumpPadFlightRef.current = false;
+    timedActionKindRef.current = 'none';
+  }, [resetSlideState]);
+
+  /** Touch-down: camera dip, air moves reset, slide on landing if crouch is held. */
+  const landOnGround = useCallback((
+    nowMs: number,
+    impactSpeed: number,
+    crouchHeld: boolean,
+  ) => {
+    verticalVelocityRef.current = 0;
+    groundedRef.current = true;
+    airborneMomentumSpeedRef.current = 0;
+    jumpPadFlightRef.current = false;
+    lastLandedAtRef.current = nowMs;
+    lastGroundedAtRef.current = nowMs;
+    jumpedSinceGroundedRef.current = false;
+    wallJumpsUsedRef.current = 0;
+    const dip = resolveLandingDip(impactSpeed);
+    if (dip > 0) {
+      landDipDepthRef.current = dip;
+      landedAtMsRef.current = nowMs;
+    }
+    if (impactSpeed >= LAND_ACTION_MIN_IMPACT) {
+      startTimedAction('land', LAND_ACTION_S, nowMs);
+    }
+    const crouchWanted = crouchModeSettingRef.current === 'hold'
+      ? crouchHeld
+      : crouchedRef.current;
+    if (crouchWanted && planarSpeedRef.current >= MT.slideMinStartSpeed) {
+      slideOnLandingRef.current = true;
+    }
+  }, [startTimedAction]);
+
+  /** Walked or slid off an edge (no jump): coyote time starts. */
+  const leaveGround = useCallback((nowMs: number) => {
+    if (!groundedRef.current) return;
+    groundedRef.current = false;
+    airborneSinceRef.current = nowMs;
+    airSpeedCapRef.current = resolveAirSpeedCap(planarSpeedRef.current);
+    airborneMomentumSpeedRef.current = planarSpeedRef.current;
+  }, []);
+
   const focusCanvas = useCallback((element: HTMLElement) => {
     if (element.tabIndex < 0) {
       element.tabIndex = -1;
@@ -653,6 +859,57 @@ export function usePlayerController({
     element.requestPointerLock();
   }, [focusCanvas]);
 
+
+  useEffect(() => {
+    if (!MOVE_DEBUG_ENABLED) return;
+    const target = window as unknown as Record<string, unknown>;
+    target.__moveDebug = {
+      state: () => ({
+        t: performance.now(),
+        x: positionRef.current.x,
+        y: positionRef.current.y,
+        z: positionRef.current.z,
+        vx: velocityRef.current.x,
+        vz: velocityRef.current.y,
+        vy: verticalVelocityRef.current,
+        speed: planarSpeedRef.current,
+        grounded: groundedRef.current,
+        crouched: crouchedRef.current,
+        tier: movementTierRef.current,
+        slidePhase: slidePhaseRef.current,
+        slideSpeed: slideSpeedRef.current,
+        slideBoostCharge: slideBoostChargeRef.current,
+        action: movementActionRef.current.kind,
+        actionProgress: movementActionRef.current.progress,
+        wallJumps: wallJumpsUsedRef.current,
+        yaw: yawRef.current,
+        cameraY: camera.position.y,
+        firstPerson: firstPersonRef.current,
+      }),
+      teleport: (x: number, y: number, z: number, yawDeg = 0) => {
+        const yaw = THREE.MathUtils.degToRad(yawDeg);
+        positionRef.current.set(x, y, z);
+        resolvedXZRef.current.set(x, z);
+        velocityRef.current.set(0, 0);
+        verticalVelocityRef.current = 0;
+        groundedRef.current = true;
+        traversalPathRef.current.kind = 'none';
+        yawRef.current = yaw;
+        targetYawRef.current = yaw;
+        bodyYawRef.current = yaw;
+        targetBodyYawRef.current = yaw;
+        pitchRef.current = -0.05;
+        targetPitchRef.current = -0.05;
+      },
+      setPitch: (pitch: number) => {
+        pitchRef.current = pitch;
+        targetPitchRef.current = pitch;
+      },
+    };
+    return () => {
+      delete target.__moveDebug;
+    };
+  }, [camera]);
 
   useEffect(() => {
     onPauseMenuToggleRef.current = onPauseMenuToggle;
@@ -728,7 +985,8 @@ export function usePlayerController({
     if (!inputEnabled) {
       keyStateRef.current = {};
       crouchPressedRef.current = false;
-      jumpQueuedRef.current = false;
+      jumpPressedRef.current = false;
+      jumpBufferUntilRef.current = 0;
       crouchedRef.current = false;
       crouchHoldLatchRef.current = false;
       sprintPressedRef.current = false;
@@ -753,7 +1011,8 @@ export function usePlayerController({
     if (!gameplayInputEnabled) {
       keyStateRef.current = {};
       crouchPressedRef.current = false;
-      jumpQueuedRef.current = false;
+      jumpPressedRef.current = false;
+      jumpBufferUntilRef.current = 0;
       crouchedRef.current = false;
       crouchHoldLatchRef.current = false;
       sprintPressedRef.current = false;
@@ -847,25 +1106,11 @@ export function usePlayerController({
       if (
         event.code === bindings.jump &&
         !event.repeat &&
-        pointerLockedRef.current &&
-        groundedRef.current
+        pointerLockedRef.current
       ) {
-        if (slidePhaseRef.current !== 'none') {
-          jumpQueuedRef.current = false;
-          return;
-        }
-        if (crouchedRef.current) {
-          crouchedRef.current = false;
-          if (
-            crouchModeSettingRef.current === 'hold' &&
-            isBindingDown(keyStateRef.current, crouchBinding)
-          ) {
-            crouchHoldLatchRef.current = true;
-          }
-          jumpQueuedRef.current = false;
-          return;
-        }
-        jumpQueuedRef.current = true;
+        // Resolved in the frame: slide-jump, mantle, jump, wall jump or (crouched) stand up.
+        jumpPressedRef.current = true;
+        jumpBufferUntilRef.current = performance.now() + MT.jumpBufferS * 1000;
       }
     };
 
@@ -972,12 +1217,12 @@ export function usePlayerController({
         {
           keyStateRef.current = {};
           crouchPressedRef.current = false;
-          jumpQueuedRef.current = false;
+          jumpPressedRef.current = false;
+      jumpBufferUntilRef.current = 0;
           crouchedRef.current = false;
           crouchHoldLatchRef.current = false;
           sprintPressedRef.current = false;
           walkPressedRef.current = false;
-          sprintMomentumRef.current = false;
           movementTierRef.current = 'jog';
           shootAlignUntilRef.current = 0;
           runFacingPhaseRef.current = 'off';
@@ -1134,6 +1379,13 @@ export function usePlayerController({
       slideSuppressCrouchUntilReleaseRef.current = false;
     }
 
+    const jumpPressed = jumpPressedRef.current && keyboardMovementEnabled;
+    jumpPressedRef.current = false;
+    const jumpHeld = keyboardMovementEnabled && isBindingDown(keys, bindings.jump);
+    slideBoostChargeRef.current = rechargeSlideBoost(slideBoostChargeRef.current, delta);
+    const traversalPath = traversalPathRef.current;
+    const hasMoveInput = moveInputRef.current.lengthSq() > 0.001;
+
     const currentSlidePhase = slidePhaseRef.current;
     const slideInputEligible = isSlideInputEligible(
       moveInputRef.current.x,
@@ -1143,23 +1395,26 @@ export function usePlayerController({
     if (currentSlidePhase === 'entry' || currentSlidePhase === 'glide') {
       const crouchReleased =
         crouchModeRef.current === 'hold' && !crouchHeld;
+      const slideElapsedS = (nowMs - slideStartedAtRef.current) / 1000;
       if (crouchReleased) {
         beginSlideRecovery(nowMs, 'stand', 'crouch_release', crouchHeld);
-      } else if (!slideInputEligible) {
-        beginSlideRecovery(nowMs, 'stand', 'input', crouchHeld);
+      } else if (!groundedRef.current) {
+        // Slid off an edge: fly on with the slide's speed, slide again on landing.
+        slideOnLandingRef.current = true;
+        beginSlideRecovery(nowMs, 'crouch', 'finished', crouchHeld);
+      } else if (
+        slideSpeedRef.current < MT.slideExitSpeed ||
+        slideElapsedS > MT.slideMaxS
+      ) {
+        beginSlideRecovery(nowMs, 'crouch', 'finished', crouchHeld);
       } else if (
         currentSlidePhase === 'entry' &&
         currentSlideProgress >= 1
       ) {
         slidePhaseRef.current = 'glide';
         slidePhaseStartedAtRef.current = nowMs;
-        slidePhaseDurationMsRef.current = SLIDE_GLIDE_MS;
+        slidePhaseDurationMsRef.current = MT.slideMaxS * 1000;
         getSlideStateSnapshot(nowMs);
-      } else if (
-        currentSlidePhase === 'glide' &&
-        currentSlideProgress >= 1
-      ) {
-        beginSlideRecovery(nowMs, 'crouch', 'finished', crouchHeld);
       }
     } else if (
       currentSlidePhase === 'recover' &&
@@ -1168,6 +1423,10 @@ export function usePlayerController({
       finishSlide(nowMs);
     }
 
+    const landingSlide = slideOnLandingRef.current && groundedRef.current;
+    if (groundedRef.current) {
+      slideOnLandingRef.current = false;
+    }
     if (
       slidePhaseRef.current === 'entry' ||
       slidePhaseRef.current === 'glide'
@@ -1176,13 +1435,15 @@ export function usePlayerController({
     } else if (slidePhaseRef.current === 'recover') {
       crouchedRef.current = slideEndPostureRef.current === 'crouch';
     } else {
+      const slideIntent =
+        (crouchPressed && slideInputEligible) ||
+        (landingSlide && hasMoveInput && (crouchHeld || crouchedRef.current));
       const canStartSlide =
-        crouchPressed &&
+        slideIntent &&
         movementEnabled &&
         groundedRef.current &&
-        movementTierRef.current === 'run' &&
-        planarSpeedRef.current >= SLIDE_TRIGGER_MIN_SPEED &&
-        slideInputEligible &&
+        traversalPath.kind === 'none' &&
+        planarSpeedRef.current >= MT.slideMinStartSpeed &&
         nowMs >= slideCooldownUntilRef.current;
       if (canStartSlide) {
         startSlide(nowMs);
@@ -1210,11 +1471,11 @@ export function usePlayerController({
       }
     }
 
-    const slideMotionActive =
+    let slideMotionActive =
       slidePhaseRef.current === 'entry' || slidePhaseRef.current === 'glide';
-    const slideVisualActive = slidePhaseRef.current !== 'none';
+    let slideVisualActive = slidePhaseRef.current !== 'none';
     const movementProfile = movementProfileRef.current;
-    const hasDirectionalInput = moveInputRef.current.lengthSq() > 0.001;
+    const hasDirectionalInput = hasMoveInput;
     const crouchSprintLocked =
       !slideMotionActive &&
       (
@@ -1243,7 +1504,6 @@ export function usePlayerController({
       sprintPressed &&
       groundedRef.current &&
       sprintEligible;
-    const previousMovementTier = movementTierRef.current;
     const baseMovementTier: MovementTier = sprinting
       ? 'run'
       : walkPressed
@@ -1263,95 +1523,76 @@ export function usePlayerController({
 
     const localX = moveInputRef.current.x;
     const localZ = moveInputRef.current.y;
-    resolveDesiredPlanarVelocity(desiredPlanarVelocityRef.current, {
+    const desired = desiredPlanarVelocityRef.current;
+    resolveDesiredPlanarVelocity(desired, {
       moveX: localX,
       moveY: localZ,
       aimYaw: yawRef.current,
       desiredSpeed: moveSpeed,
     });
-    const allowSprintMomentum =
-      previousMovementTier === 'run' || sprintMomentumRef.current;
     movementTierRef.current = reportedMovementTier;
 
-    if (slideMotionActive && groundedRef.current) {
-      const slideElapsedMs = Math.max(0, nowMs - slideStartedAtRef.current);
-      const straightenWindow = SLIDE_STRAIGHTEN_END_MS - SLIDE_STRAIGHTEN_START_MS;
-      const straightenProgress = straightenWindow > 0
-        ? clamp01(
-            (slideElapsedMs - SLIDE_STRAIGHTEN_START_MS) / straightenWindow,
-          ) * SLIDE_DIAGONAL_STRAIGHTEN_FACTOR
-        : 0;
-      slideHeadingYawRef.current = lerpAngle(
-        slideEntryHeadingYawRef.current,
-        slideForwardYawRef.current,
-        straightenProgress,
-      );
-      const slideSpeedProgress = clamp01(
-        slideElapsedMs / (SLIDE_ENTRY_MS + SLIDE_GLIDE_MS),
-      );
-      const easedSlideSpeedProgress = THREE.MathUtils.smoothstep(
-        slideSpeedProgress,
-        SLIDE_SPEED_DECAY_START,
-        1,
-      );
-      const targetSlideSpeed = Math.max(
-        SLIDE_MIN_TAIL_SPEED,
-        THREE.MathUtils.lerp(
-          slideEntrySpeedRef.current,
-          slideEntrySpeedRef.current * SLIDE_END_SPEED_FACTOR,
-          easedSlideSpeedProgress,
-        ),
+    if (traversalPath.kind !== 'none') {
+      // A mantle or vault owns the body; its path is sampled below.
+    } else if (slideMotionActive && groundedRef.current) {
+      // The input steers the slide a little; the slope speeds it up or slows it.
+      if (hasDirectionalInput && desired.lengthSq() > 1e-4) {
+        slideHeadingYawRef.current = stepYawTowards(
+          slideHeadingYawRef.current,
+          Math.atan2(-desired.x, -desired.y),
+          MT.slideSteerRate * delta,
+        );
+      }
+      const headingX = -Math.sin(slideHeadingYawRef.current);
+      const headingZ = -Math.cos(slideHeadingYawRef.current);
+      const footY = positionRef.current.y;
+      const aheadY = sampleGroundHeight(
+        walkableSurfacesRef.current,
+        blockingVolumesRef.current,
+        positionRef.current.x + headingX * SLIDE_SLOPE_SPAN,
+        positionRef.current.z + headingZ * SLIDE_SLOPE_SPAN,
+        footY,
+      ) ?? footY;
+      const behindY = sampleGroundHeight(
+        walkableSurfacesRef.current,
+        blockingVolumesRef.current,
+        positionRef.current.x - headingX * SLIDE_SLOPE_SPAN,
+        positionRef.current.z - headingZ * SLIDE_SLOPE_SPAN,
+        footY,
+      ) ?? footY;
+      slideSpeedRef.current = stepSlideSpeed(
+        slideSpeedRef.current,
+        resolveSlopeGrade(behindY, aheadY, SLIDE_SLOPE_SPAN * 2),
+        delta,
       );
       velocityRef.current.set(
-        -Math.sin(slideHeadingYawRef.current) * targetSlideSpeed,
-        -Math.cos(slideHeadingYawRef.current) * targetSlideSpeed,
+        headingX * slideSpeedRef.current,
+        headingZ * slideSpeedRef.current,
       );
-      desiredPlanarVelocityRef.current.copy(velocityRef.current);
-      sprintMomentumRef.current = false;
     } else if (groundedRef.current) {
-      const groundedResponse = stepGroundedPlanarVelocity(
+      stepGroundPlanarVelocity(
         velocityRef.current,
-        desiredPlanarVelocityRef.current,
+        desired,
+        movementEnabled && hasDirectionalInput,
         delta,
-        {
-          movementEnabled,
-          hasDirectionalInput,
-          sprinting,
-          allowSprintMomentum,
-        },
-      );
-      sprintMomentumRef.current = resolveSprintMomentumActive(
-        velocityRef.current,
-        desiredPlanarVelocityRef.current,
-        {
-          movementEnabled,
-          hasDirectionalInput,
-          sprinting,
-          allowSprintMomentum,
-        },
-        groundedResponse,
       );
     } else if (!movementEnabled) {
       velocityRef.current.set(0, 0);
       airborneMomentumSpeedRef.current = 0;
-      sprintMomentumRef.current = false;
-    } else {
+    } else if (jumpPadFlightRef.current) {
       let desiredHeadingYaw = hasDirectionalInput
-        ? Math.atan2(
-            -desiredPlanarVelocityRef.current.x,
-            -desiredPlanarVelocityRef.current.y,
-          )
+        ? Math.atan2(-desired.x, -desired.y)
         : yawRef.current;
 
       // Jump pad flight: allow forward/back freely, drastically limit left/right strafe.
-      if (jumpPadFlightRef.current && hasDirectionalInput) {
+      if (hasDirectionalInput) {
         const launchYaw = jumpPadLaunchYawRef.current;
         const fwdX = -Math.sin(launchYaw);
         const fwdZ = -Math.cos(launchYaw);
         const rightX = Math.cos(launchYaw);
         const rightZ = -Math.sin(launchYaw);
-        const dx = desiredPlanarVelocityRef.current.x;
-        const dz = desiredPlanarVelocityRef.current.y;
+        const dx = desired.x;
+        const dz = desired.y;
         const fwdComp  = dx * fwdX + dz * fwdZ;
         const rightComp = (dx * rightX + dz * rightZ) * 0.04; // 4% strafe allowed
         const adjX = fwdComp * fwdX + rightComp * rightX;
@@ -1366,8 +1607,192 @@ export function usePlayerController({
         desiredHeadingYaw,
         momentumSpeed: airborneMomentumSpeedRef.current,
       });
+    } else {
+      // Limited air control around the take-off momentum.
+      stepAirPlanarVelocity(
+        velocityRef.current,
+        hasDirectionalInput ? desired.x : 0,
+        hasDirectionalInput ? desired.y : 0,
+        airSpeedCapRef.current,
+        delta,
+      );
     }
     planarSpeedRef.current = velocityRef.current.length();
+
+    // ── Jumps, slide-jumps, mantles, vaults and wall jumps ──
+    const forwardHeld = movementEnabled && localZ > 0.3;
+    let wishDirX = 0;
+    let wishDirZ = 0;
+    if (hasDirectionalInput && desired.lengthSq() > 1e-6) {
+      const inv = 1 / desired.length();
+      wishDirX = desired.x * inv;
+      wishDirZ = desired.y * inv;
+    }
+    if (traversalPath.kind === 'none' && movementEnabled) {
+      const grounded = groundedRef.current;
+      const coyoteJumpOk = !grounded &&
+        !jumpedSinceGroundedRef.current &&
+        nowMs - lastGroundedAtRef.current <= MT.coyoteS * 1000;
+      const jumpBuffered = nowMs <= jumpBufferUntilRef.current;
+      const probeOptions = ledgeProbeOptionsRef.current;
+      const probe = ledgeProbeRef.current;
+      const position = positionRef.current;
+      const volumes = blockingVolumesRef.current;
+      if (slideMotionActive && grounded && jumpBuffered) {
+        // Slide-jump: stand, and carry the slide's speed into the air.
+        const carry = slideSpeedRef.current * MT.slideJumpCarry;
+        beginSlideRecovery(nowMs, 'stand', 'input', crouchHeld);
+        if (velocityRef.current.lengthSq() > 1e-6) {
+          velocityRef.current.setLength(carry);
+        }
+        planarSpeedRef.current = velocityRef.current.length();
+        launchJump(nowMs, MT.slideJumpHeightScale);
+      } else if (jumpBuffered && (grounded || coyoteJumpOk)) {
+        let traversed = false;
+        if (forwardHeld && wishDirX * wishDirX + wishDirZ * wishDirZ > 0.5 && volumes.length > 0) {
+          probeOptions.reach = MT.mantleReach;
+          probeOptions.minHeight = MT.vaultMinHeight;
+          probeOptions.maxHeight = MT.mantleMaxHeight;
+          probeOptions.allowVault = true;
+          probeOptions.allowMantle = true;
+          if (probeLedge(volumes, position.x, position.z, position.y, wishDirX, wishDirZ, probeOptions, probe)) {
+            beginTraversal(nowMs, wishDirX, wishDirZ, false, forwardHeld);
+            traversed = true;
+          }
+        }
+        if (!traversed) {
+          if (crouchedRef.current && grounded) {
+            // Crouched: jump stands up first.
+            crouchedRef.current = false;
+            if (
+              crouchModeSettingRef.current === 'hold' &&
+              crouchHeld
+            ) {
+              crouchHoldLatchRef.current = true;
+            }
+            jumpBufferUntilRef.current = 0;
+          } else {
+            launchJump(nowMs, 1);
+          }
+        }
+      } else if (!grounded) {
+        const wantsMantle = forwardHeld || jumpHeld;
+        let traversed = false;
+        if (
+          wantsMantle &&
+          volumes.length > 0 &&
+          wishDirX * wishDirX + wishDirZ * wishDirZ > 0.5
+        ) {
+          probeOptions.reach = MT.mantleReach * 0.6;
+          probeOptions.minHeight = MT.mantleAirMinHeight;
+          probeOptions.maxHeight = MT.mantleAirMaxHeight;
+          probeOptions.allowVault = false;
+          probeOptions.allowMantle = true;
+          if (probeLedge(volumes, position.x, position.z, position.y, wishDirX, wishDirZ, probeOptions, probe)) {
+            beginTraversal(nowMs, wishDirX, wishDirZ, false, forwardHeld);
+            traversed = true;
+          }
+        }
+        if (
+          !traversed &&
+          jumpPressed &&
+          wallJumpsUsedRef.current < MT.wallJumpMaxPerAir &&
+          nowMs >= wallJumpCooldownUntilRef.current &&
+          nowMs - airborneSinceRef.current >= MT.wallJumpMinAirS * 1000 &&
+          probeWall(
+            volumes,
+            position.x,
+            position.z,
+            position.y,
+            PLAYER_RADIUS,
+            MT.wallJumpReach,
+            1.2,
+            wallProbeRef.current,
+          )
+        ) {
+          const wall = wallProbeRef.current;
+          verticalVelocityRef.current = applyWallJumpKick(
+            velocityRef.current,
+            wall.normalX,
+            wall.normalZ,
+          );
+          planarSpeedRef.current = velocityRef.current.length();
+          airSpeedCapRef.current = resolveAirSpeedCap(planarSpeedRef.current);
+          airborneMomentumSpeedRef.current = planarSpeedRef.current;
+          wallJumpsUsedRef.current += 1;
+          wallJumpCooldownUntilRef.current = nowMs + MT.wallJumpCooldownS * 1000;
+          jumpBufferUntilRef.current = 0;
+          jumpPadFlightRef.current = false;
+          startTimedAction('wallKick', WALL_KICK_ACTION_S, nowMs);
+        }
+      } else if (
+        forwardHeld &&
+        planarSpeedRef.current >= MT.vaultMinSpeed &&
+        (sprinting || slideMotionActive) &&
+        volumes.length > 0
+      ) {
+        // Sprinting (or sliding) into a low obstacle: vault it, or hop up onto it.
+        const speed = planarSpeedRef.current;
+        const dirX = velocityRef.current.x / speed;
+        const dirZ = velocityRef.current.y / speed;
+        probeOptions.reach = 0.12 + speed * delta;
+        probeOptions.minHeight = MT.vaultMinHeight;
+        probeOptions.maxHeight = MT.vaultMaxHeight;
+        probeOptions.allowVault = true;
+        probeOptions.allowMantle = true;
+        if (probeLedge(volumes, position.x, position.z, position.y, dirX, dirZ, probeOptions, probe)) {
+          beginTraversal(nowMs, dirX, dirZ, true, forwardHeld);
+        }
+      }
+    }
+    const traversalActive = traversalPath.kind !== 'none';
+    slideMotionActive =
+      slidePhaseRef.current === 'entry' || slidePhaseRef.current === 'glide';
+    slideVisualActive = slidePhaseRef.current !== 'none';
+    if (traversalActive) {
+      const traversalU = traversalPath.durationS > 0
+        ? (nowMs - traversalStartedAtRef.current) / (traversalPath.durationS * 1000)
+        : 1;
+      const sample = sampleTraversalPath(
+        traversalPath,
+        traversalU,
+        traversalSampleRef.current,
+      );
+      const dir = traversalDirRef.current;
+      if (traversalU >= 1) {
+        positionRef.current.set(traversalPath.endX, traversalPath.endY, traversalPath.endZ);
+        const exitSpeed = traversalPath.kind === 'vault' || forwardHeld
+          ? traversalExitSpeedRef.current
+          : 0;
+        velocityRef.current.set(dir.x * exitSpeed, dir.y * exitSpeed);
+        verticalVelocityRef.current = 0;
+        if (traversalPath.kind === 'vault') {
+          // Drop the last few centimetres onto the far side's floor.
+          groundedRef.current = false;
+          airborneSinceRef.current = nowMs;
+          airSpeedCapRef.current = resolveAirSpeedCap(exitSpeed);
+          airborneMomentumSpeedRef.current = exitSpeed;
+        } else {
+          groundedRef.current = true;
+          lastGroundedAtRef.current = nowMs;
+          jumpedSinceGroundedRef.current = false;
+          airborneMomentumSpeedRef.current = 0;
+        }
+        wallJumpsUsedRef.current = 0;
+        traversalPath.kind = 'none';
+        traversalCameraDropRef.current = 0;
+      } else {
+        positionRef.current.copy(sample);
+        traversalCameraDropRef.current = resolveTraversalCameraDrop(traversalPath, sample.y);
+        // Reported velocity (animation, HUD): the planar pace along the path.
+        const pace = traversalPath.kind === 'vault'
+          ? traversalExitSpeedRef.current
+          : traversalPath.distance / Math.max(0.05, traversalPath.durationS);
+        velocityRef.current.set(dir.x * pace, dir.y * pace);
+      }
+      resolvedXZRef.current.set(positionRef.current.x, positionRef.current.z);
+      planarSpeedRef.current = velocityRef.current.length();
+    }
     const slideState = getSlideStateSnapshot(nowMs);
 
     const fppLocked = firstPersonRef.current;
@@ -1376,8 +1801,10 @@ export function usePlayerController({
       targetBodyYawRef.current = yawRef.current;
       bodyYawRef.current = yawRef.current;
       headYawOffsetRef.current = 0;
-    } else if (slideVisualActive) {
-      targetBodyYawRef.current = slideState.headingYaw;
+    } else if (slideVisualActive || traversalActive) {
+      targetBodyYawRef.current = traversalActive
+        ? Math.atan2(-traversalDirRef.current.x, -traversalDirRef.current.y)
+        : slideState.headingYaw;
       bodyYawRef.current = dampAngle(
         bodyYawRef.current,
         targetBodyYawRef.current,
@@ -1456,172 +1883,101 @@ export function usePlayerController({
       }
     }
 
-    resolvedXZRef.current.set(positionRef.current.x, positionRef.current.z);
-    resolvedXZRef.current.x += velocityRef.current.x * delta;
-    resolvedXZRef.current.x = clamp(
-      resolvedXZRef.current.x,
-      worldBounds.minX + PLAYER_RADIUS,
-      worldBounds.maxX - PLAYER_RADIUS,
-    );
-    resolveCollisions(resolvedXZRef.current, PLAYER_RADIUS, collisionRects);
-    resolveCircleCollisions(
-      resolvedXZRef.current,
-      PLAYER_RADIUS,
-      collisionCircles,
-    );
-    resolveBlockingVolumeCollisions(
-      resolvedXZRef.current,
-      PLAYER_RADIUS,
-      positionRef.current.y,
-      crouchedRef.current ? PLAYER_CROUCH_HEIGHT : PLAYER_STAND_HEIGHT,
-      blockingVolumesRef.current,
-    );
-
-    resolvedXZRef.current.y += velocityRef.current.y * delta;
-    resolvedXZRef.current.y = clamp(
-      resolvedXZRef.current.y,
-      worldBounds.minZ + PLAYER_RADIUS,
-      worldBounds.maxZ - PLAYER_RADIUS,
-    );
-    resolveCollisions(resolvedXZRef.current, PLAYER_RADIUS, collisionRects);
-    resolveCircleCollisions(
-      resolvedXZRef.current,
-      PLAYER_RADIUS,
-      collisionCircles,
-    );
-    resolveBlockingVolumeCollisions(
-      resolvedXZRef.current,
-      PLAYER_RADIUS,
-      positionRef.current.y,
-      crouchedRef.current ? PLAYER_CROUCH_HEIGHT : PLAYER_STAND_HEIGHT,
-      blockingVolumesRef.current,
-    );
-
-    positionRef.current.set(
-      resolvedXZRef.current.x,
-      positionRef.current.y,
-      resolvedXZRef.current.y,
-    );
-
-    const readGroundSample = () => {
-      const surfaces = walkableSurfacesRef.current;
-      const surfaceHeight = surfaces.length > 0
-        ? sampleWalkableSurfaceHeight(
-            surfaces,
-            positionRef.current.x,
-            positionRef.current.z,
-            positionRef.current.y,
-            GROUND_STEP_UP_HEIGHT,
-          )
-        : null;
-      const blockingTopHeight = sampleBlockingVolumeTop(
-        blockingVolumesRef.current,
-        positionRef.current.x,
-        positionRef.current.z,
+    if (!traversalActive) {
+      const startX = positionRef.current.x;
+      const startZ = positionRef.current.z;
+      const bodyHeight = crouchedRef.current ? PLAYER_CROUCH_HEIGHT : PLAYER_STAND_HEIGHT;
+      resolvedXZRef.current.set(startX, startZ);
+      resolvedXZRef.current.x += velocityRef.current.x * delta;
+      resolvedXZRef.current.x = clamp(
+        resolvedXZRef.current.x,
+        worldBounds.minX + PLAYER_RADIUS,
+        worldBounds.maxX - PLAYER_RADIUS,
+      );
+      resolveCollisions(resolvedXZRef.current, PLAYER_RADIUS, collisionRects);
+      resolveCircleCollisions(
+        resolvedXZRef.current,
+        PLAYER_RADIUS,
+        collisionCircles,
+      );
+      resolveBlockingVolumeCollisions(
+        resolvedXZRef.current,
+        PLAYER_RADIUS,
         positionRef.current.y,
-        GROUND_STEP_UP_HEIGHT,
+        bodyHeight,
+        blockingVolumesRef.current,
       );
 
-      if (surfaceHeight === null && blockingTopHeight === null) {
-        return undefined;
-      }
-
-      if (surfaceHeight === null) {
-        return blockingTopHeight ?? undefined;
-      }
-
-      if (blockingTopHeight === null) {
-        return surfaceHeight;
-      }
-
-      return Math.max(surfaceHeight, blockingTopHeight);
-    };
-
-    const nowJumpMs = performance.now();
-    if (
-      movementEnabled &&
-      jumpQueuedRef.current &&
-      groundedRef.current
-    ) {
-      jumpQueuedRef.current = false;
-      const jumpPenalty = Math.min(
-        consecutiveJumpsRef.current * JUMP_PENALTY_PER_CONSECUTIVE,
-        MAX_CONSECUTIVE_JUMP_PENALTY,
+      resolvedXZRef.current.y += velocityRef.current.y * delta;
+      resolvedXZRef.current.y = clamp(
+        resolvedXZRef.current.y,
+        worldBounds.minZ + PLAYER_RADIUS,
+        worldBounds.maxZ - PLAYER_RADIUS,
       );
-      airborneMomentumSpeedRef.current = resolveJumpTakeoffMomentum(
-        planarSpeedRef.current,
-        moveSpeed,
-        hasDirectionalInput,
+      resolveCollisions(resolvedXZRef.current, PLAYER_RADIUS, collisionRects);
+      resolveCircleCollisions(
+        resolvedXZRef.current,
+        PLAYER_RADIUS,
+        collisionCircles,
       );
-      groundedRef.current = false;
-      verticalVelocityRef.current = JUMP_SPEED * (1 - jumpPenalty);
-      consecutiveJumpsRef.current += 1;
-    } else {
-      jumpQueuedRef.current = false;
-    }
+      resolveBlockingVolumeCollisions(
+        resolvedXZRef.current,
+        PLAYER_RADIUS,
+        positionRef.current.y,
+        bodyHeight,
+        blockingVolumesRef.current,
+      );
 
-    if (!groundedRef.current || verticalVelocityRef.current !== 0) {
-      const vy = verticalVelocityRef.current;
-      const gravity =
-        vy > PEAK_VELOCITY_THRESHOLD
-          ? GRAVITY_UP
-          : vy > -PEAK_VELOCITY_THRESHOLD
-            ? GRAVITY_PEAK
-            : GRAVITY_DOWN;
-      verticalVelocityRef.current += gravity * delta;
-      positionRef.current.y += verticalVelocityRef.current * delta;
-      const groundSample = readGroundSample();
+      positionRef.current.set(
+        resolvedXZRef.current.x,
+        positionRef.current.y,
+        resolvedXZRef.current.y,
+      );
 
-      if (
-        typeof groundSample === 'number' &&
-        verticalVelocityRef.current <= 0 &&
-        positionRef.current.y <= groundSample
-      ) {
-        positionRef.current.y = groundSample;
-        const jumpPad = getJumpPadAt(
-          jumpPadsRef.current,
+      // Running into something takes the blocked part of the velocity away
+      // (otherwise it comes back the moment the body slips past the corner).
+      if (delta > 1e-5) {
+        const movedX = (positionRef.current.x - startX) / delta;
+        const movedZ = (positionRef.current.z - startZ) / delta;
+        const movedSq = movedX * movedX + movedZ * movedZ;
+        const velocitySq = velocityRef.current.lengthSq();
+        if (movedSq < velocitySq * 0.995 - 1e-4) {
+          velocityRef.current.set(movedX, movedZ);
+          planarSpeedRef.current = Math.sqrt(movedSq);
+          if (slideMotionActive) {
+            slideSpeedRef.current = Math.min(slideSpeedRef.current, planarSpeedRef.current);
+          }
+          if (!groundedRef.current) {
+            airSpeedCapRef.current = resolveAirSpeedCap(planarSpeedRef.current);
+          }
+        }
+      }
+
+      const nowJumpMs = nowMs;
+      const surfaces = walkableSurfacesRef.current;
+      const volumes = blockingVolumesRef.current;
+      if (!groundedRef.current || verticalVelocityRef.current !== 0) {
+        const vy = verticalVelocityRef.current;
+        const gravity =
+          vy > PEAK_VELOCITY_THRESHOLD
+            ? GRAVITY_UP
+            : vy > -PEAK_VELOCITY_THRESHOLD
+              ? GRAVITY_PEAK
+              : GRAVITY_DOWN;
+        verticalVelocityRef.current += gravity * delta;
+        positionRef.current.y += verticalVelocityRef.current * delta;
+        const groundSample = sampleGroundHeight(
+          surfaces,
+          volumes,
           positionRef.current.x,
           positionRef.current.z,
-          groundSample,
+          positionRef.current.y,
         );
-        const padCooldownOk = nowJumpMs - lastJumpPadAtRef.current > 1500;
-        if (jumpPad !== null && padCooldownOk) {
-          const launchPlanarSpeed = jumpPad.launchPlanarSpeed ?? 6;
-          groundedRef.current = false;
-          verticalVelocityRef.current = jumpPad.boostVelocity;
-          airborneMomentumSpeedRef.current = launchPlanarSpeed;
-          velocityRef.current.set(
-            -Math.sin(yawRef.current) * launchPlanarSpeed,
-            -Math.cos(yawRef.current) * launchPlanarSpeed,
-          );
-          jumpPadFlightRef.current = true;
-          jumpPadLaunchYawRef.current = yawRef.current;
-          lastJumpPadAtRef.current = nowJumpMs;
-        } else {
-          verticalVelocityRef.current = 0;
-          groundedRef.current = true;
-          airborneMomentumSpeedRef.current = 0;
-          jumpPadFlightRef.current = false;
-          lastLandedAtRef.current = nowJumpMs;
-        }
-      } else if (
-        walkableSurfacesRef.current.length === 0 &&
-        positionRef.current.y <= groundLevelYRef.current
-      ) {
-        positionRef.current.y = groundLevelYRef.current;
-        verticalVelocityRef.current = 0;
-        groundedRef.current = true;
-        airborneMomentumSpeedRef.current = 0;
-        lastLandedAtRef.current = nowJumpMs;
-      }
-    } else {
-      const groundSample = readGroundSample();
 
-      if (typeof groundSample === 'number') {
-        const deltaToGround = groundSample - positionRef.current.y;
         if (
-          deltaToGround <= GROUND_STEP_UP_HEIGHT &&
-          deltaToGround >= -GROUND_STEP_DOWN_HEIGHT
+          typeof groundSample === 'number' &&
+          verticalVelocityRef.current <= 0 &&
+          positionRef.current.y <= groundSample
         ) {
           positionRef.current.y = groundSample;
           const jumpPad = getJumpPadAt(
@@ -1643,28 +1999,113 @@ export function usePlayerController({
             jumpPadFlightRef.current = true;
             jumpPadLaunchYawRef.current = yawRef.current;
             lastJumpPadAtRef.current = nowJumpMs;
+            airborneSinceRef.current = nowJumpMs;
           } else {
-            groundedRef.current = true;
-            airborneMomentumSpeedRef.current = 0;
-            jumpPadFlightRef.current = false;
+            landOnGround(nowJumpMs, -verticalVelocityRef.current, crouchHeld);
           }
-        } else if (deltaToGround < -GROUND_STEP_DOWN_HEIGHT) {
-          groundedRef.current = false;
+        } else if (
+          surfaces.length === 0 &&
+          positionRef.current.y <= groundLevelYRef.current
+        ) {
+          positionRef.current.y = groundLevelYRef.current;
+          landOnGround(nowJumpMs, -verticalVelocityRef.current, crouchHeld);
         }
-      } else if (walkableSurfacesRef.current.length > 0) {
-        groundedRef.current = false;
       } else {
-        groundedRef.current = true;
-        positionRef.current.y = groundLevelYRef.current;
-        airborneMomentumSpeedRef.current = 0;
+        const groundSample = sampleGroundHeight(
+          surfaces,
+          volumes,
+          positionRef.current.x,
+          positionRef.current.z,
+          positionRef.current.y,
+        );
+
+        if (typeof groundSample === 'number') {
+          const deltaToGround = groundSample - positionRef.current.y;
+          if (
+            deltaToGround <= GROUND_STEP_UP_HEIGHT &&
+            deltaToGround >= -GROUND_STEP_DOWN_HEIGHT
+          ) {
+            positionRef.current.y = groundSample;
+            const jumpPad = getJumpPadAt(
+              jumpPadsRef.current,
+              positionRef.current.x,
+              positionRef.current.z,
+              groundSample,
+            );
+            const padCooldownOk = nowJumpMs - lastJumpPadAtRef.current > 1500;
+            if (jumpPad !== null && padCooldownOk) {
+              const launchPlanarSpeed = jumpPad.launchPlanarSpeed ?? 6;
+              groundedRef.current = false;
+              verticalVelocityRef.current = jumpPad.boostVelocity;
+              airborneMomentumSpeedRef.current = launchPlanarSpeed;
+              velocityRef.current.set(
+                -Math.sin(yawRef.current) * launchPlanarSpeed,
+                -Math.cos(yawRef.current) * launchPlanarSpeed,
+              );
+              jumpPadFlightRef.current = true;
+              jumpPadLaunchYawRef.current = yawRef.current;
+              lastJumpPadAtRef.current = nowJumpMs;
+              airborneSinceRef.current = nowJumpMs;
+            } else {
+              groundedRef.current = true;
+              airborneMomentumSpeedRef.current = 0;
+              jumpPadFlightRef.current = false;
+            }
+          } else if (deltaToGround < -GROUND_STEP_DOWN_HEIGHT) {
+            leaveGround(nowJumpMs);
+          }
+        } else if (surfaces.length > 0) {
+          leaveGround(nowJumpMs);
+        } else {
+          groundedRef.current = true;
+          positionRef.current.y = groundLevelYRef.current;
+          airborneMomentumSpeedRef.current = 0;
+        }
+      }
+      if (groundedRef.current) {
+        lastGroundedAtRef.current = nowJumpMs;
+      }
+
+      if (
+        groundedRef.current &&
+        nowJumpMs - lastLandedAtRef.current >= CONSECUTIVE_JUMP_RESET_MS
+      ) {
+        consecutiveJumpsRef.current = 0;
       }
     }
 
-    if (
-      groundedRef.current &&
-      nowJumpMs - lastLandedAtRef.current >= CONSECUTIVE_JUMP_RESET_MS
+    // The timed movement clips and the state the character animates.
+    const action = movementActionRef.current;
+    if (traversalActive && traversalPath.kind !== 'none') {
+      action.kind = traversalPath.kind === 'vault' ? 'vault' : 'mantle';
+      action.progress = clamp01(
+        (nowMs - traversalStartedAtRef.current) /
+          Math.max(1, traversalPath.durationS * 1000),
+      );
+      action.height = traversalPath.height;
+      action.headingYaw = Math.atan2(-traversalDirRef.current.x, -traversalDirRef.current.y);
+    } else if (slideVisualActive && slidePhaseRef.current !== 'none') {
+      action.kind = 'slide';
+      action.progress = 1;
+      action.height = 0;
+      action.headingYaw = slideHeadingYawRef.current;
+    } else if (
+      timedActionKindRef.current !== 'none' &&
+      nowMs - timedActionStartedAtRef.current < timedActionDurationMsRef.current &&
+      !(timedActionKindRef.current === 'land' && planarSpeedRef.current > LAND_ACTION_MAX_PLANAR_SPEED)
     ) {
-      consecutiveJumpsRef.current = 0;
+      action.kind = timedActionKindRef.current;
+      action.progress = clamp01(
+        (nowMs - timedActionStartedAtRef.current) / timedActionDurationMsRef.current,
+      );
+      action.height = 0;
+      action.headingYaw = bodyYawRef.current;
+    } else {
+      timedActionKindRef.current = 'none';
+      action.kind = 'none';
+      action.progress = 0;
+      action.height = 0;
+      action.headingYaw = bodyYawRef.current;
     }
 
     recoilPitchRef.current = THREE.MathUtils.damp(
@@ -1712,6 +2153,12 @@ export function usePlayerController({
     const slideCameraBlend = resolveSlideCameraBlend(slideState);
     const slideFppDip = SLIDE_CAMERA_DIP_FPP * slideCameraBlend;
     const slideTppDip = SLIDE_CAMERA_DIP_TPP * slideCameraBlend;
+    // Landing: a short dip that eases back up. Vaults: the head rises less than the feet.
+    const landingDip = sampleLandingDip(
+      landDipDepthRef.current,
+      (nowMs - landedAtMsRef.current) / 1000,
+    );
+    const fppFeedbackDrop = slideFppDip + landingDip + traversalCameraDropRef.current;
     const peekLeftHeld =
       keyboardMovementEnabled && isBindingDown(keys, bindings.peekLeft);
     const peekRightHeld =
@@ -1765,7 +2212,7 @@ export function usePlayerController({
           FIRST_PERSON_CAMERA_HEIGHT_CROUCH,
           crouchT,
         ) -
-        slideFppDip,
+        fppFeedbackDrop,
       positionRef.current.z,
     );
     const fppClipEye = cameraClipEyeRef.current;
@@ -1827,7 +2274,9 @@ export function usePlayerController({
       crouchLookHeightOffset +
       CAMERA_HEIGHT_BIAS -
       sniperADS * 0.08 -
-      slideTppDip;
+      slideTppDip -
+      landingDip * 0.5 -
+      traversalCameraDropRef.current * 0.5;
 
     const tppCameraPos = tempThirdPersonCameraPosRef.current;
     const rawCamY = pivotY + orbitVerticalDist;
@@ -1914,6 +2363,10 @@ export function usePlayerController({
       camera.lookAt(lookAt);
       if (Math.abs(leanT) > 0.001 && viewT > 0.95) {
         camera.rotateZ(-leanT * LEAN_CAMERA_TILT);
+      }
+      // A slight roll into the slide, first person only.
+      if (slideCameraBlend > 0.001 && viewT > 0.5) {
+        camera.rotateZ(SLIDE_CAMERA_ROLL * slideCameraBlend * (viewT - 0.5) * 2);
       }
     } else if ('isPerspectiveCamera' in camera && camera.isPerspectiveCamera) {
       const perspectiveCamera = camera as THREE.PerspectiveCamera;
@@ -2008,6 +2461,8 @@ export function usePlayerController({
     isGrounded: () => groundedRef.current,
     getMovementTier: () => movementTierRef.current,
     getSlideState: () => getSlideStateSnapshot(),
+    getMovementAction: () => movementActionRef.current,
+    getVerticalVelocity: () => verticalVelocityRef.current,
     setRunFacing: (phase, headingYaw) => {
       runFacingPhaseRef.current = phase;
       if (typeof headingYaw === 'number' && Number.isFinite(headingYaw)) {
@@ -2056,9 +2511,9 @@ export function usePlayerController({
       moveInputRef.current.set(0, 0);
       verticalVelocityRef.current = 0;
       airborneMomentumSpeedRef.current = 0;
-      sprintMomentumRef.current = false;
       groundedRef.current = true;
-      jumpQueuedRef.current = false;
+      jumpPressedRef.current = false;
+      jumpBufferUntilRef.current = 0;
       yawRef.current = yawRadians;
       targetYawRef.current = yawRadians;
       bodyYawRef.current = yawRadians;
@@ -2090,6 +2545,17 @@ export function usePlayerController({
       runFacingYawRef.current = yawRadians;
       planarSpeedRef.current = 0;
       resetSlideState(yawRadians);
+      slideSpeedRef.current = 0;
+      slideBoostChargeRef.current = 1;
+      slideOnLandingRef.current = false;
+      traversalPathRef.current.kind = 'none';
+      traversalCameraDropRef.current = 0;
+      wallJumpsUsedRef.current = 0;
+      wallJumpCooldownUntilRef.current = 0;
+      landDipDepthRef.current = 0;
+      timedActionKindRef.current = 'none';
+      jumpedSinceGroundedRef.current = false;
+      airSpeedCapRef.current = 0;
       keyStateRef.current = {};
       if (triggerHeldRef.current) {
         triggerHeldRef.current = false;
@@ -2164,6 +2630,30 @@ function resolveBlockingVolumeCollisions(
   }
 }
 
+/** Highest walkable surface or standable volume top at (x, z), at most a step above `currentY`. */
+function sampleGroundHeight(
+  surfaces: readonly WalkableSurface[],
+  volumes: readonly BlockingVolume[],
+  x: number,
+  z: number,
+  currentY: number,
+): number | undefined {
+  const surfaceHeight = surfaces.length > 0
+    ? sampleWalkableSurfaceHeight(surfaces, x, z, currentY, GROUND_STEP_UP_HEIGHT)
+    : null;
+  const blockingTopHeight = sampleBlockingVolumeTop(
+    volumes,
+    x,
+    z,
+    currentY,
+    GROUND_STEP_UP_HEIGHT,
+  );
+  if (surfaceHeight === null && blockingTopHeight === null) return undefined;
+  if (surfaceHeight === null) return blockingTopHeight ?? undefined;
+  if (blockingTopHeight === null) return surfaceHeight;
+  return Math.max(surfaceHeight, blockingTopHeight);
+}
+
 function sampleBlockingVolumeTop(
   blockingVolumes: readonly BlockingVolume[],
   x: number,
@@ -2215,10 +2705,6 @@ function isBindingDown(keys: KeyState, bindingCode: string) {
 
 function normalizeAngle(angleRadians: number) {
   return Math.atan2(Math.sin(angleRadians), Math.cos(angleRadians));
-}
-
-function lerpAngle(start: number, end: number, t: number) {
-  return normalizeAngle(start + normalizeAngle(end - start) * clamp01(t));
 }
 
 function clamp01(value: number) {

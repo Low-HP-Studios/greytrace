@@ -20,6 +20,7 @@ import {
   type ClipSetPlan,
   type ForwardGait,
   type GtFootstep,
+  type GtMovementActionClip,
   getGtClipFootsteps,
   isLocomotionGtClip,
   isOneShotGtClip,
@@ -44,6 +45,10 @@ import {
 } from "./scene-constants";
 
 import { shareCharacterSkeletons } from "./runtime/skeleton-share";
+
+/** Crossfade into and out of a movement action clip (slide, mantle, ...). */
+const MOVEMENT_ACTION_FADE_SECONDS = 0.1;
+
 export type CharacterFootstepSample = {
   state: CharacterAnimState;
   normalizedTime: number;
@@ -88,6 +93,12 @@ export type CharacterAnimPlaybackOptions = {
   upperBodySeekNormalizedTime?: number;
   upperBodyDesiredDurationSeconds?: number;
   upperBodyFadeDurationSeconds?: number;
+  /**
+   * gt_rig clip sets: a movement action clip replaces the locomotion legs;
+   * one-shots are held at `movementActionProgress` (0..1).
+   */
+  movementAction?: GtMovementActionClip | null;
+  movementActionProgress?: number;
 };
 
 function isUnarmedSharedLocomotionState(state: CharacterAnimState): boolean {
@@ -943,6 +954,7 @@ export function useCharacterModel(
           aiming: options?.aiming,
           pistol: options?.pistol,
           pistolRaised: options?.pistolRaised,
+          movementAction: options?.movementAction,
         },
         baseGaitRef.current,
         clipSetPlanRef.current,
@@ -957,7 +969,14 @@ export function useCharacterModel(
         plan.upper ? fullActionsRef.current : null,
         state,
         { key: plan.legs, rate: plan.legsRate },
-        { fadeDurationSeconds: legsFadeDuration },
+        {
+          fadeDurationSeconds: options?.movementAction
+            ? MOVEMENT_ACTION_FADE_SECONDS
+            : legsFadeDuration,
+          seekNormalizedTime: options?.movementAction
+            ? options.movementActionProgress
+            : undefined,
+        },
       );
       playLayer(
         currentLowerBodyActionRef,

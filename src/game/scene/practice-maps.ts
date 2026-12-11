@@ -46,6 +46,74 @@ const RANGE_COLLIDERS: readonly CollisionRect[] = [
   { minX: 53, maxX: 57, minZ: 38, maxZ: 42 },
 ];
 
+// ── Movement test area ──────────────────────────────────────
+// Behind the spawn (+Z, away from the target lanes): simple pieces to try the
+// mantle, vault, wall jump and downhill slide on. Plain data: blocking volumes
+// (boxes, drawn by MapEnvironment) and walkable surfaces (the floor and a
+// ramp). A full movement course will replace this later.
+//
+// Every obstacle's near face is at z = MOVE_TEST_FACE_Z; walk toward -Z (the
+// spawn's facing) from z ~ 30 to run into them.
+
+export const MOVE_TEST_FACE_Z = 21;
+
+function obstacle(
+  x: number,
+  height: number,
+  depth: number,
+  width = 2.4,
+  material: BlockingVolume['material'] = 'cover',
+): BlockingVolume {
+  return {
+    center: [x, height / 2, MOVE_TEST_FACE_Z - depth / 2],
+    size: [width, height, depth],
+    material,
+  };
+}
+
+/** Ramp for downhill slides: rises toward +Z, 3.5 m over 14 m (14 degrees). */
+const MOVE_TEST_RAMP = {
+  minX: 14,
+  maxX: 18,
+  minZ: 12,
+  maxZ: 26,
+  height: 3.5,
+} as const;
+
+export const RANGE_MOVEMENT_TEST_VOLUMES: readonly BlockingVolume[] = [
+  obstacle(-14, 1.0, 2.4),    // mantle: 1.0 m box
+  obstacle(-10, 1.6, 2.4),    // mantle: 1.6 m box
+  obstacle(-6, 2.0, 3.0),     // ledge: 2.0 m (jump, then climb from the air)
+  obstacle(-2, 0.8, 0.45),    // vault: 0.8 m wall, thin
+  obstacle(2, 0.5, 0.45),     // vault: 0.5 m kerb
+  // Wall pair for wall jumps: 3.2 m apart, 4.5 m tall, 10 m long.
+  { center: [6.8, 2.25, 16], size: [0.4, 4.5, 10], material: 'wall' },
+  { center: [10.4, 2.25, 16], size: [0.4, 4.5, 10], material: 'wall' },
+  // Ramp top platform and the chute walls along the ramp.
+  {
+    center: [(MOVE_TEST_RAMP.minX + MOVE_TEST_RAMP.maxX) / 2, MOVE_TEST_RAMP.height / 2, 28],
+    size: [MOVE_TEST_RAMP.maxX - MOVE_TEST_RAMP.minX, MOVE_TEST_RAMP.height, 4],
+    material: 'cover',
+  },
+  { center: [MOVE_TEST_RAMP.minX - 0.15, 2.25, 21], size: [0.3, 4.5, 18], material: 'wall' },
+  { center: [MOVE_TEST_RAMP.maxX + 0.15, 2.25, 21], size: [0.3, 4.5, 18], material: 'wall' },
+];
+
+export const RANGE_MOVEMENT_TEST_SURFACES: readonly WalkableSurface[] = [
+  // The floor: with any walkable surface present, ground must be a surface too.
+  { kind: 'slab', minX: -80, maxX: 80, minZ: -80, maxZ: 80, y: 0, thickness: 0 },
+  {
+    kind: 'ramp',
+    minX: MOVE_TEST_RAMP.minX,
+    maxX: MOVE_TEST_RAMP.maxX,
+    minZ: MOVE_TEST_RAMP.minZ,
+    maxZ: MOVE_TEST_RAMP.maxZ,
+    startY: 0,
+    endY: MOVE_TEST_RAMP.height,
+    axis: 'z',
+  },
+];
+
 // ── Map definitions ────────────────────────────────────────
 
 export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
@@ -63,6 +131,8 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
     pitch: DEFAULT_PLAYER_PITCH,
   },
   targets: createDefaultTargets(),
+  walkableSurfaces: RANGE_MOVEMENT_TEST_SURFACES,
+  blockingVolumes: RANGE_MOVEMENT_TEST_VOLUMES,
   environment: { kind: 'range-procedural' },
 };
 
