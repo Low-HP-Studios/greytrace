@@ -7,9 +7,13 @@ export type GraphicsPreset = "low" | "medium" | "high" | "custom";
 export type MaxPixelRatio = 1 | 1.5 | 2;
 export type ShadowQuality = "low" | "high";
 export type WindowMode = "windowed" | "fullscreen" | "borderless";
-export type MapId = "range";
+/**
+ * "range" is the range map with the default spawn; "bots", "drones" and
+ * "course" are the same map (with the playground) spawning in that area.
+ */
+export type MapId = "range" | "bots" | "drones" | "course";
 export const DEFAULT_PRACTICE_MAP_ID: MapId = "range";
-export const PRACTICE_MAP_IDS: readonly MapId[] = ["range"];
+export const PRACTICE_MAP_IDS: readonly MapId[] = ["range", "bots", "drones", "course"];
 
 export type ExperiencePhase = 'bootReveal' | 'menu' | 'entering' | 'playing' | 'returning';
 

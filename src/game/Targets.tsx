@@ -534,7 +534,7 @@ export function useTargetCharacterAsset(
 
 const _hpBarParentQuat = new THREE.Quaternion();
 
-const HPBar = memo(
+export const HPBar = memo(
   function HPBar({ hp, maxHp }: { hp: number; maxHp: number }) {
     const camera = useThree((state) => state.camera);
     const groupRef = useRef<THREE.Group>(null);

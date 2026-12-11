@@ -33,18 +33,21 @@ export const MENU_MODES: readonly MenuMode[] = [
     name: "Bot range",
     summary: "Targets that strafe, peek and crouch, so you track bodies that move like players.",
     focus: ["Tracking", "Peeks"],
+    mapId: "bots",
   },
   {
     id: "drone-range",
     name: "Drone range",
     summary: "Fast airborne targets on changing paths for vertical tracking and target switching.",
     focus: ["Air tracking", "Switching"],
+    mapId: "drones",
   },
   {
     id: "movement-course",
     name: "Movement course",
-    summary: "A timed run of jumps, slides and tight corners to drill movement without a gun out.",
+    summary: "A timed run of mantles, vaults, slide ramps, wall jumps and jump gaps, with checkpoints and a best time.",
     focus: ["Slides", "Jumps", "Routes"],
+    mapId: "course",
   },
 ];
 

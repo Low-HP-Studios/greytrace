@@ -52,13 +52,19 @@ class TriangleSink {
     this.triangle(a, c, d, color);
   }
 
-  box(center: readonly number[], size: readonly number[], color: THREE.Color) {
+  /** A box; `yaw` turns it about its vertical axis (drawn-only props). */
+  box(center: readonly number[], size: readonly number[], color: THREE.Color, yaw = 0) {
     const [cx, cy, cz] = center;
     const hx = size[0] / 2;
     const hy = size[1] / 2;
     const hz = size[2] / 2;
-    const v = (sx: number, sy: number, sz: number) =>
-      new THREE.Vector3(cx + sx * hx, cy + sy * hy, cz + sz * hz);
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    const v = (sx: number, sy: number, sz: number) => {
+      const lx = sx * hx;
+      const lz = sz * hz;
+      return new THREE.Vector3(cx + lx * c + lz * s, cy + sy * hy, cz - lx * s + lz * c);
+    };
     // Counter-clockwise seen from outside.
     this.quad(v(-1, 1, -1), v(-1, 1, 1), v(1, 1, 1), v(1, 1, -1), color); // top
     this.quad(v(-1, -1, -1), v(1, -1, -1), v(1, -1, 1), v(-1, -1, 1), color); // bottom
@@ -99,7 +105,13 @@ class TriangleSink {
 }
 
 /** Extra drawn-only boxes (sign boards, posts) merged with the collision boxes. */
-export type GreyboxPropBox = { center: [number, number, number]; size: [number, number, number]; color: string };
+export type GreyboxPropBox = {
+  center: [number, number, number];
+  size: [number, number, number];
+  color: string;
+  /** Turn about the vertical axis (radians, three.js Y rotation). */
+  yaw?: number;
+};
 
 /** One geometry for all boxes and ramp wedges (null when there are none). */
 export function buildGreyboxGeometry(
@@ -120,7 +132,7 @@ export function buildGreyboxGeometry(
   }
   for (const prop of props) {
     color.set(prop.color);
-    sink.box(prop.center, prop.size, color);
+    sink.box(prop.center, prop.size, color, prop.yaw ?? 0);
   }
   return sink.build();
 }
