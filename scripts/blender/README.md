@@ -116,7 +116,7 @@ blender --background --python scripts/blender/make_anims.py -- --blend D:/claude
 
 Output goes to `D:/claude/greytrace-assets/export/anims/` (`--out` to change):
 `gt_m_anims_noedge.glb` and `gt_f_anims_swat.glb`, each with a `.report.json`. The game
-loads copies from `public/assets/models/character/dev/`. Options: `--preview DIR` renders
+loads copies from `public/assets/models/character/base/`. Options: `--preview DIR` renders
 contact sheets with a stand-in rifle (`--views fr,fl,side,front,top,fp`; add `+` for an
 upper-body close-up; `fp` is a first-person check, a 90-degree camera at the eyes looking
 straight ahead; `--tile 300x360`, `--cols 5`, `--rows 4`); `--clips a,b` limits a preview
@@ -148,7 +148,7 @@ leg length), and match the game's: walk 1.06, jog 5.6, sprint 8.6, crouch walk 2
 | `crouchIdle` | 81 | 2.667 | yes | | | unarmed |
 | `crouchWalk`, `crouchWalkBack`, `crouchWalkLeft`, `crouchWalkRight` | 17 | 0.533 | yes | 2.73 | 225 | unarmed |
 | `death` | 37 | 1.2 | no | | | falls backwards, ends lying on the back |
-| `rifleSlide` | 41 | 1.333 | yes | | | slide hold: leaning back, right leg out in front, left leg folded under |
+| `rifleSlide` | 41 | 1.333 | yes | | | knee slide hold: hips 62% lower and rolled back, chest leaning back 20 degrees, right leg nearly straight out in front (heel down, toes up), left leg folded under (knee out to the side, shin and top of the foot on the ground), rifle level |
 | `rifleMantle` | 25 | 0.8 | no | | | reach, left hand on the ledge, legs tuck up, right foot steps on, stand |
 | `rifleVault` | 19 | 0.6 | no | | | speed vault: left hand on the top, legs swing over on the right, back into the sprint |
 | `rifleWallKick` | 13 | 0.4 | no | | | in the air: tuck, one leg drives off the wall, hang |
@@ -158,7 +158,10 @@ The five movement actions are seeked by the game from the move's progress (0..1)
 played at 1x; their feet are relative to the player point, which the game moves along
 the mantle or vault path. They get no automatic hip drop. The run and sprint were
 re-timed on 2026-12-11 (faster cadence, shorter steps, foot landing under the hips);
-every other clip bakes bit-identical to before.
+every other clip bakes bit-identical to before. The slide was re-posed the same day (it read as a
+floating seated tuck); only `rifleSlide` changed. While the slide plays, the game drops
+the first-person camera to the clip's head height (`MOVEMENT_TUNING.slideCameraDrop`)
+and plays this clip's own upper body when aiming, so the body stays on the ground.
 
 Looping clips repeat their first frame as the last one. Tracks: quaternion rotation on
 every bone (fingers included), translation on `Hips` only (parent space, rest position
