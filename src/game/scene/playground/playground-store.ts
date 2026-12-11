@@ -1,3 +1,4 @@
+import type { BotTuning } from "./bot-brain";
 import { COURSE_STORAGE_KEY, type PlaygroundAreaId } from "./layout";
 
 /**
@@ -15,6 +16,29 @@ export const BOT_SPEEDS: Record<BotSpeedId, { label: string; scale: number }> = 
   fast: { label: "Fast", scale: 1.3 },
 };
 const BOT_SPEED_ORDER: BotSpeedId[] = ["slow", "normal", "fast"];
+
+export type BotDifficultyId = "easy" | "normal" | "hard";
+
+/**
+ * Bot difficulty: strafe frequency, hold / peek time and hit reaction. Normal
+ * is the original behaviour; easy is slower to change and holds longer, hard
+ * flicks direction often, barely stops and jukes almost at once when hit.
+ */
+export const BOT_DIFFICULTIES: Record<BotDifficultyId, { label: string; tuning: BotTuning }> = {
+  easy: {
+    label: "Easy",
+    tuning: { strafeMinS: 0.6, strafeMaxS: 1.4, holdChance: 0.3, holdScale: 1.6, reactionS: 0.7 },
+  },
+  normal: {
+    label: "Normal",
+    tuning: { strafeMinS: 0.25, strafeMaxS: 0.8, holdChance: 0.18, holdScale: 1, reactionS: 0.35 },
+  },
+  hard: {
+    label: "Hard",
+    tuning: { strafeMinS: 0.14, strafeMaxS: 0.45, holdChance: 0.07, holdScale: 0.55, reactionS: 0.12 },
+  },
+};
+const BOT_DIFFICULTY_ORDER: BotDifficultyId[] = ["easy", "normal", "hard"];
 
 export type CourseStatus = "idle" | "ready" | "running" | "finished";
 
@@ -36,6 +60,7 @@ export type PlaygroundHudState = {
   helpOpen: boolean;
   area: PlaygroundAreaId | null;
   botSpeed: BotSpeedId;
+  botDifficulty: BotDifficultyId;
   course: CourseHudState;
   toast: { id: number; text: string; untilMs: number } | null;
 };
@@ -70,11 +95,17 @@ function loadBotSpeed(): BotSpeedId {
   return speed === "slow" || speed === "fast" ? speed : "normal";
 }
 
+function loadBotDifficulty(): BotDifficultyId {
+  const difficulty = readJson(SETTINGS_KEY)?.botDifficulty;
+  return difficulty === "easy" || difficulty === "hard" ? difficulty : "normal";
+}
+
 let state: PlaygroundHudState = {
   active: false,
   helpOpen: false,
   area: null,
   botSpeed: loadBotSpeed(),
+  botDifficulty: loadBotDifficulty(),
   course: {
     status: "idle",
     startMs: 0,
@@ -129,6 +160,14 @@ export function cycleBotSpeed(): BotSpeedId {
   writeJson(SETTINGS_KEY, { ...readJson(SETTINGS_KEY), botSpeed });
   set({ botSpeed });
   return botSpeed;
+}
+
+export function cycleBotDifficulty(): BotDifficultyId {
+  const index = BOT_DIFFICULTY_ORDER.indexOf(state.botDifficulty);
+  const botDifficulty = BOT_DIFFICULTY_ORDER[(index + 1) % BOT_DIFFICULTY_ORDER.length];
+  writeJson(SETTINGS_KEY, { ...readJson(SETTINGS_KEY), botDifficulty });
+  set({ botDifficulty });
+  return botDifficulty;
 }
 
 export function setCourseHud(next: Partial<CourseHudState>) {

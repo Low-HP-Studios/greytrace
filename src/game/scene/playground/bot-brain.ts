@@ -14,7 +14,22 @@ import { yawFacing } from "./layout";
  * - mixed: switches between the three every 4-8 s.
  *
  * Speeds scale with the bot-speed setting (timings shrink by the same scale).
+ * The difficulty setting (BotTuning) sets how often they change direction,
+ * how long they hold still or stay peeked, and how fast they juke when hit.
  */
+
+/** Per-difficulty behaviour (playground-store.ts BOT_DIFFICULTIES). */
+export type BotTuning = {
+  /** A-D strafe: time between direction changes (s). */
+  strafeMinS: number;
+  strafeMaxS: number;
+  /** A-D strafe: chance of a short stop at each change. */
+  holdChance: number;
+  /** Scales every hold (stops, peeks, waits between runs). */
+  holdScale: number;
+  /** Time from taking a hit to a juke (s). */
+  reactionS: number;
+};
 
 type ActivePattern = Exclude<BotPattern, "mixed">;
 
@@ -42,6 +57,8 @@ export type BotSim = {
   patternTimer: number;
   /** Planar speed this frame (for the animation). */
   speed: number;
+  /** Seconds until a hit juke; < 0 when none is pending. */
+  reactIn: number;
 };
 
 const STRAFE_SPEED = 4.2;
@@ -83,6 +100,7 @@ export function createBotSim(pattern: BotPattern, x: number, z: number, yaw: num
     faceMove: false,
     patternTimer: rand(4, 8),
     speed: 0,
+    reactIn: -1,
   };
   resetBotSim(sim, x, z);
   return sim;
@@ -103,6 +121,7 @@ export function resetBotSim(sim: BotSim, x: number, z: number) {
   sim.stage = 0;
   sim.faceMove = false;
   sim.speed = 0;
+  sim.reactIn = -1;
   if (sim.basePattern === "mixed") {
     sim.pattern = ACTIVE_PATTERNS[Math.floor(Math.random() * ACTIVE_PATTERNS.length)];
     sim.patternTimer = rand(4, 8);
@@ -133,6 +152,35 @@ export function pickBotSpawn(
   return out;
 }
 
+/** The bot took a hit: it jukes after the difficulty's reaction time. */
+export function notifyBotHit(sim: BotSim, tuning: BotTuning) {
+  if (sim.reactIn < 0) sim.reactIn = tuning.reactionS;
+}
+
+/** The juke: break the current move the way a player would when shot. */
+function juke(sim: BotSim, tuning: BotTuning) {
+  switch (sim.pattern) {
+    case "adad":
+      sim.holding = false;
+      sim.dir = -sim.dir;
+      sim.timer = rand(tuning.strafeMinS, tuning.strafeMaxS);
+      break;
+    case "runline":
+      // Cut the run (or the wait) short and break off in a new direction.
+      sim.holding = false;
+      sim.hasGoal = false;
+      break;
+    case "crouchpeek":
+      // Peeked out: fall back to the anchor, standing.
+      if (sim.stage === 0 || sim.stage === 1) {
+        sim.stage = 2;
+        sim.crouch = false;
+        sim.timer = 0;
+      }
+      break;
+  }
+}
+
 function wrapAngle(angle: number) {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
@@ -144,8 +192,13 @@ export function stepBotSim(
   observerZ: number,
   speedScale: number,
   roam: Rect,
+  tuning: BotTuning,
 ) {
   const step = Math.min(dt, 0.1);
+  if (sim.reactIn >= 0) {
+    sim.reactIn -= step;
+    if (sim.reactIn < 0) juke(sim, tuning);
+  }
   let tx = observerX - sim.x;
   let tz = observerZ - sim.z;
   const tl = Math.hypot(tx, tz) || 1;
@@ -182,13 +235,13 @@ export function stepBotSim(
     case "adad": {
       sim.crouch = false;
       if (sim.timer <= 0) {
-        if (!sim.holding && Math.random() < 0.18) {
+        if (!sim.holding && Math.random() < tuning.holdChance) {
           sim.holding = true;
-          sim.timer = rand(0.2, 0.55);
+          sim.timer = rand(0.2, 0.55) * tuning.holdScale;
         } else {
           sim.holding = false;
           sim.dir = -sim.dir;
-          sim.timer = rand(0.25, 0.8);
+          sim.timer = rand(tuning.strafeMinS, tuning.strafeMaxS);
         }
       }
       if (!sim.holding) {
@@ -226,7 +279,7 @@ export function stepBotSim(
       const gl = Math.hypot(gx, gz);
       if (gl < 0.4) {
         sim.holding = true;
-        sim.timer = rand(0.4, 1.2);
+        sim.timer = rand(0.4, 1.2) * tuning.holdScale;
         break;
       }
       dvx = (gx / gl) * RUN_SPEED;
@@ -248,7 +301,7 @@ export function stepBotSim(
         if (gl < 0.15 || sim.timer < -3) {
           sim.stage += 1;
           sim.crouch = Math.random() < (sim.stage === 1 ? 0.65 : 0.4);
-          sim.timer = sim.crouch ? rand(0.5, 1.1) : rand(0.3, 0.7);
+          sim.timer = (sim.crouch ? rand(0.5, 1.1) : rand(0.3, 0.7)) * tuning.holdScale;
         } else {
           dvx = (gx / gl) * speed;
           dvz = (gz / gl) * speed;

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PLAYGROUND_AREAS } from "../scene/playground/layout";
 import {
+  BOT_DIFFICULTIES,
   BOT_SPEEDS,
   formatCourseTime,
   getPlaygroundHud,
@@ -92,6 +93,10 @@ export function PlaygroundHud() {
             <div className="pg-hud__row">
               <span className="pg-hud__key">B</span>
               Bot speed: {BOT_SPEEDS[hud.botSpeed].label}
+            </div>
+            <div className="pg-hud__row">
+              <span className="pg-hud__key">N</span>
+              Bot difficulty: {BOT_DIFFICULTIES[hud.botDifficulty].label}
             </div>
             <div className="pg-hud__row">
               <span className="pg-hud__key">G</span>

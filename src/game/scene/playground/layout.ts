@@ -442,7 +442,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     width: 4.2,
     height: 2.1,
     title: "BOT ARENA",
-    lines: ["Moving bots. They never shoot back.", "Key 4 here  ·  B: bot speed"],
+    lines: ["Moving bots. They never shoot back.", "Key 4 here  ·  B speed  ·  N difficulty"],
     accent: B,
   },
   {
