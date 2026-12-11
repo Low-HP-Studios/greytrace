@@ -62,6 +62,13 @@ export type GunCollision = {
    * pinky fingers' first phalanges out of the gun, which curling cannot clear.
    */
   wrapGrip: boolean;
+  /**
+   * The strong thumb lies forward along the left of the frame (thumbs
+   * forward: the pistols, the Breach), not up over the back of the grip,
+   * where an aimed gun's rear sight brings it to the eye: it points along
+   * the barrel, this far down per unit forward (0: the clips' thumb).
+   */
+  thumbForward: number;
   /** Build time, ms (dev diagnostics). */
   buildMs: number;
 };
@@ -418,7 +425,7 @@ export function buildGunCollision(
     const volume = region && buildVolume(part.name, part, entries, region);
     if (volume) volumes.push(volume);
   }
-  return { volumes, root, wrapGrip: false, buildMs: performance.now() - started };
+  return { volumes, root, wrapGrip: false, thumbForward: 0, buildMs: performance.now() - started };
 }
 
 const _scaleProbe = new THREE.Vector3();

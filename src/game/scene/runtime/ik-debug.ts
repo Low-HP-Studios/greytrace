@@ -40,7 +40,9 @@ type FingerWorst = {
   /** Worst penetration / gap of any finger (mm), and per finger. */
   penetration: number;
   gap: number;
-  perFinger: Record<(typeof FINGER_NAMES)[number], { penetration: number; gap: number }>;
+  /** Worst penetration into the gun alone (mm; `penetration` also counts the other hand's capsules). */
+  gunPenetration: number;
+  perFinger: Record<(typeof FINGER_NAMES)[number], { penetration: number; gap: number; gun: number }>;
   /** Palm skin (and finger roots): worst penetration (mm) after the palm contact, and the largest push (mm). */
   palm: { penetration: number; push: number };
   frames: number;
@@ -76,18 +78,20 @@ function fingerClearances() {
 }
 function fingerWorst(): FingerWorst {
   const perFinger = {} as FingerWorst["perFinger"];
-  for (const name of FINGER_NAMES) perFinger[name] = { penetration: 0, gap: 0 };
-  return { penetration: 0, gap: 0, perFinger, palm: { penetration: 0, push: 0 }, frames: 0 };
+  for (const name of FINGER_NAMES) perFinger[name] = { penetration: 0, gap: 0, gun: 0 };
+  return { penetration: 0, gap: 0, gunPenetration: 0, perFinger, palm: { penetration: 0, push: 0 }, frames: 0 };
 }
 function resetFingerWorst(w: FingerWorst) {
   w.penetration = 0;
   w.gap = 0;
+  w.gunPenetration = 0;
   w.frames = 0;
   w.palm.penetration = 0;
   w.palm.push = 0;
   for (const name of FINGER_NAMES) {
     w.perFinger[name].penetration = 0;
     w.perFinger[name].gap = 0;
+    w.perFinger[name].gun = 0;
   }
 }
 
@@ -184,9 +188,16 @@ export function registerFingerFitOptions(options: { enabled: boolean; palm: bool
 
 /**
  * Records one hand after the fit: each finger's least clearance (metres,
- * thumb ... pinky), the palm's least clearance and how far the palm was moved out.
+ * thumb ... pinky) to the gun and the other hand, the same to the gun alone,
+ * the palm's least clearance and how far the palm was moved out.
  */
-export function recordFingerFit(side: Side, clearances: ArrayLike<number>, palm: number, push: number) {
+export function recordFingerFit(
+  side: Side,
+  clearances: ArrayLike<number>,
+  gunClearances: ArrayLike<number>,
+  palm: number,
+  push: number,
+) {
   if (!state) return;
   const last = state.fingers[side];
   const w = (state.inTransient ? state.fingers.transient : state.fingers.steady)[side];
@@ -199,6 +210,9 @@ export function recordFingerFit(side: Side, clearances: ArrayLike<number>, palm:
     if (mm > finger.gap) finger.gap = mm;
     if (-mm > w.penetration) w.penetration = -mm;
     if (mm > w.gap) w.gap = mm;
+    const gunMm = -gunClearances[i] * 1000;
+    if (gunMm > finger.gun) finger.gun = gunMm;
+    if (gunMm > w.gunPenetration) w.gunPenetration = gunMm;
   }
   if (-palm * 1000 > w.palm.penetration) w.palm.penetration = -palm * 1000;
   if (push * 1000 > w.palm.push) w.palm.push = push * 1000;
