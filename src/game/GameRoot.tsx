@@ -1333,8 +1333,7 @@ export function GameRoot({
           {showSettingsModal
             ? (
               <div
-                className="lobby-settings-overlay"
-                style={{ background: "rgba(5, 5, 5, 0.95)" }}
+                className={`gt-settings-overlay${showPauseMenu ? " is-pause" : ""}`}
                 onClick={menuSettingsOpen
                   ? handleCloseSettingsModal
                   : (e) => e.stopPropagation()}
@@ -1343,7 +1342,7 @@ export function GameRoot({
                   : (e) => e.stopPropagation()}
               >
                 <div
-                  className="lobby-settings-modal"
+                  className="gt-settings"
                   ref={settingsModalRef}
                   onClick={(e) => e.stopPropagation()}
                   onMouseDown={(e) => e.stopPropagation()}
@@ -1359,67 +1358,119 @@ export function GameRoot({
                     handleCloseSettingsModal();
                   }}
                   role="dialog"
-                  aria-label={showPauseMenu ? "Pause menu" : "Settings"}
+                  aria-modal="true"
+                  aria-labelledby="gt-settings-title"
                   tabIndex={-1}
                 >
-                  <div className="lobby-settings-header">
-                    <h2>{menuTitle(menuTab)}</h2>
-                    <button
-                      type="button"
-                      className="lobby-settings-close"
-                      aria-label={showPauseMenu ? "Resume game" : "Close settings"}
-                      onClick={showPauseMenu
-                        ? handleCloseMenuAndResume
-                        : handleCloseSettingsModal}
+                  <aside className="gt-settings-rail">
+                    <div className="gt-settings-rail-head">
+                      <p className="gt-settings-kicker">
+                        {showPauseMenu ? `${selectedMap.label}, paused` : "Greytrace"}
+                      </p>
+                      <h2 id="gt-settings-title" className="gt-display gt-settings-title">
+                        {showPauseMenu ? "Paused" : "Settings"}
+                      </h2>
+                    </div>
+                    {showPauseMenu ? (
+                      <button
+                        type="button"
+                        className="gt-play gt-play--compact"
+                        onClick={handleCloseMenuAndResume}
+                      >
+                        <span className="gt-play-label">Resume</span>
+                        <span className="gt-play-detail">Esc</span>
+                      </button>
+                    ) : null}
+                    <div
+                      className="gt-settings-tabs"
+                      role="tablist"
+                      aria-orientation="vertical"
+                      aria-label="Settings sections"
+                      onKeyDown={(event) => {
+                        const step = event.key === "ArrowDown"
+                          ? 1
+                          : event.key === "ArrowUp"
+                          ? -1
+                          : 0;
+                        if (step === 0) {
+                          return;
+                        }
+                        event.preventDefault();
+                        const index = MENU_TABS.findIndex((tab) => tab.id === menuTab);
+                        const next = MENU_TABS[
+                          (index + step + MENU_TABS.length) % MENU_TABS.length
+                        ];
+                        setMenuTab(next.id);
+                        setBindingCapture(null);
+                        event.currentTarget
+                          .querySelector<HTMLButtonElement>(`#gt-settings-tab-${next.id}`)
+                          ?.focus();
+                      }}
                     >
-                      ×
-                    </button>
-                  </div>
-                  <div className="lobby-settings-body">
-                    <aside className="lobby-settings-sidebar">
                       {MENU_TABS.map((tab) => (
                         <button
                           key={tab.id}
+                          id={`gt-settings-tab-${tab.id}`}
                           type="button"
                           role="tab"
                           aria-selected={menuTab === tab.id}
-                          className={`lobby-settings-tab ${
-                            menuTab === tab.id ? "active" : ""
+                          aria-controls="gt-settings-panel"
+                          tabIndex={menuTab === tab.id ? 0 : -1}
+                          className={`gt-settings-tab${
+                            menuTab === tab.id ? " is-active" : ""
                           }`}
                           onClick={() => {
                             setMenuTab(tab.id);
                             setBindingCapture(null);
-                                                }}
+                          }}
                         >
-                          <span className="settings-tab-copy">
-                            <span className="settings-tab-label">{tab.label}</span>
-                            <span className="settings-tab-hint">{tab.hint}</span>
-                          </span>
+                          <span className="gt-settings-tab-label">{tab.label}</span>
+                          <span className="gt-settings-tab-hint">{tab.hint}</span>
                         </button>
                       ))}
-                      <div style={{ marginTop: "auto" }}>
+                    </div>
+                    <div className="gt-settings-rail-foot">
+                      {showPauseMenu ? (
                         <button
                           type="button"
-                          className="lobby-settings-tab"
-                          onClick={showPauseMenu
-                            ? handleCloseMenuAndResume
-                            : handleCloseSettingsModal}
+                          className="gt-btn gt-btn--quiet"
+                          onClick={handleReturnToLobby}
                         >
-                          {showPauseMenu ? "Resume" : "Close"}
+                          Back to menu
                         </button>
-                        {showPauseMenu ? (
-                          <button
-                            type="button"
-                            className="btn-lobby-return"
-                            onClick={handleReturnToLobby}
-                          >
-                            Return to Lobby
-                          </button>
-                        ) : null}
-                      </div>
-                    </aside>
+                      ) : (
+                        <button
+                          type="button"
+                          className="gt-btn"
+                          onClick={handleCloseSettingsModal}
+                        >
+                          Done
+                        </button>
+                      )}
+                    </div>
+                  </aside>
+                  <div className="gt-settings-main">
+                    <header className="gt-settings-head">
+                      <h3 className="gt-display gt-settings-section-title">
+                        {menuTitle(menuTab)}
+                      </h3>
+                      <button
+                        type="button"
+                        className="gt-settings-close"
+                        aria-label={showPauseMenu ? "Resume game" : "Close settings"}
+                        onClick={showPauseMenu
+                          ? handleCloseMenuAndResume
+                          : handleCloseSettingsModal}
+                      >
+                        <span className="gt-key">Esc</span>
+                        <span>{showPauseMenu ? "Resume" : "Close"}</span>
+                      </button>
+                    </header>
                     <section
-                      className="lobby-settings-content"
+                      id="gt-settings-panel"
+                      role="tabpanel"
+                      aria-labelledby={`gt-settings-tab-${menuTab}`}
+                      className="gt-settings-content"
                     >
 
                     {menuTab === "sensitivity"

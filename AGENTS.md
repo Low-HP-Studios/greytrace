@@ -44,6 +44,7 @@ Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, 
 - **`scene/CharacterModel.ts`**, **`characters.ts`** — Character loading/animation. Only the Trooper placeholder remains until the custom model ships.
 - **`settings/`** — Settings defaults, persistence (`localStorage`), and menu constants. **`SettingsPanels.tsx`** holds shared settings UI components.
 - **`hud/`** — `TrainerHud` (ammo/reload) and `MinimalStatsBar` (FPS/CPU/GPU).
+- **`ExperienceMenuOverlay.tsx`**, **`LoadoutPanel.tsx`**, **`menu/`** — Main menu over the live scene: top tabs (Play, Loadout, Playground, Career placeholder), loadout gun cards with stat bars (`menu/weapon-stats.ts`), and the Playground mode list (`menu/menu-modes.ts`: add a mode by appending an entry; a `mapId` makes it playable). `menu/menu.css` styles the menu and the settings/pause modal in `GameRoot` (graphite with one accent, self-hosted OFL fonts via Fontsource, no backdrop blur).
 - **`types.ts`** — Shared types and defaults (`GameSettings`, `ControlBindings`, `PlayerSnapshot`, `TargetState`, `WorldBounds`, ...).
 
 ### Key patterns
