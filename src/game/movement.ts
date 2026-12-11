@@ -911,3 +911,24 @@ export function resolveTraversalCameraDrop(
   const floorY = Math.min(path.startY, path.endY);
   return Math.max(0, feetY - floorY) * (1 - tuning.vaultCameraRise);
 }
+
+/**
+ * How much the left hand is off the gun and planted on the obstacle during a
+ * mantle or vault (0..1, by the move's progress); matches the plant in the
+ * rifleMantle / rifleVault clips, so the arm IK lets go of the gun for it.
+ */
+export function resolveTraversalHandPlant(
+  kind: string,
+  progress: number,
+): number {
+  if (kind === "mantle") return plateau(progress, 0.06, 0.16, 0.62, 0.8);
+  if (kind === "vault") return plateau(progress, 0.04, 0.16, 0.5, 0.7);
+  return 0;
+}
+
+function plateau(t: number, a: number, b: number, c: number, d: number) {
+  if (t <= a || t >= d) return 0;
+  if (t < b) return smoothstep01((t - a) / (b - a));
+  if (t > c) return 1 - smoothstep01((t - c) / (d - c));
+  return 1;
+}

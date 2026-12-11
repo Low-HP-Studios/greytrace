@@ -38,8 +38,8 @@ const loop = (
 ): GtClipMeta => ({ naturalSpeed, footsteps });
 
 const WALK_SPEED = 1.06;
-const JOG_SPEED = 5.7;
-const RUN_SPEED = 9.2;
+const JOG_SPEED = 5.6;
+const RUN_SPEED = 8.6;
 const CROUCH_SPEED = 2.73;
 
 /**
@@ -86,6 +86,13 @@ const GT_CLIP_META = {
   crouchWalkLeft: loop(CROUCH_SPEED),
   crouchWalkRight: loop(CROUCH_SPEED),
   death: oneShot,
+  // Movement actions: the slide holds, the rest are seeked by the move's
+  // progress (PlayerController's MovementActionState).
+  rifleSlide: hold,
+  rifleMantle: oneShot,
+  rifleVault: oneShot,
+  rifleWallKick: oneShot,
+  rifleLand: oneShot,
 } satisfies Record<string, GtClipMeta>;
 
 export type GtClipName = keyof typeof GT_CLIP_META;
@@ -211,16 +218,24 @@ const STATE_MOTION: Record<CharacterAnimState, Motion> = {
 
 // The gait is picked by the actual ground speed, with a dead band so it does
 // not flip at a boundary. Game speeds sit on the clips' natural speeds (rifle
-// walk 1.06, jog 5.7, sprint 9.2 m/s), so the rates stay near 1x; the clamps
+// walk 1.06, jog 5.6, sprint 8.6 m/s), so the rates stay near 1x; the clamps
 // only matter while accelerating and for the unarmed speeds in between.
 const WALK_TO_JOG_SPEED = 2.4;
-const JOG_TO_RUN_SPEED = 7.4;
+const JOG_TO_RUN_SPEED = 7.1;
 const GAIT_SWITCH_DEAD_BAND = 0.3;
 const RATE_MIN = 0.5;
 const RATE_MAX = 1.6;
 const WALK_RATE_MAX = 2.4;
 
 export type ForwardGait = "walk" | "jog" | "run";
+
+/** Full-body movement action clips (slide, mantle, vault, wall kick, landing). */
+export type GtMovementActionClip =
+  | "rifleSlide"
+  | "rifleMantle"
+  | "rifleVault"
+  | "rifleWallKick"
+  | "rifleLand";
 
 export type ClipSetRequest = {
   state: CharacterAnimState;
@@ -236,6 +251,11 @@ export type ClipSetRequest = {
   pistol?: boolean;
   /** Pistol at eye line (aiming, firing or just after a shot); else low ready. */
   pistolRaised?: boolean;
+  /**
+   * A movement action in progress: its clip drives the legs (and the whole
+   * body unless the upper body is aiming, reloading or holding a pistol).
+   */
+  movementAction?: GtMovementActionClip | null;
 };
 
 /**
@@ -303,6 +323,27 @@ export function resolveClipSetPlan(
 
   let legs: GtClipName;
   let upper: GtClipName | null = null;
+  const action = request.movementAction ?? null;
+  if (action) {
+    legs = action;
+    if (armed && !request.pistol) {
+      if (reloading) upper = "rifleReload";
+      else if (aiming) {
+        upper = action === "rifleSlide" ? "rifleCrouchAim" : "rifleAimHold";
+      }
+    }
+    if (armed && request.pistol) {
+      const raised = request.pistolRaised ?? aiming;
+      upper = action === "rifleSlide"
+        ? (raised ? "pistolCrouchAim" : "pistolCrouchIdle")
+        : (raised ? "pistolAimHold" : "pistolIdle");
+    }
+    out.legs = legs;
+    out.legsRate = 1;
+    out.upper = upper;
+    out.upperRate = 1;
+    return out;
+  }
   switch (legsMotion) {
     case "crouchIdle":
       legs = armed ? "rifleCrouchIdle" : "crouchIdle";

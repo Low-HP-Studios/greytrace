@@ -20,7 +20,7 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `export_glb.py` | 9 | Checks a body or clothing piece against the specs (naming, bones, transforms, weights, triangles, textures, height) and exports `<name>.glb`, an optional `<name>_lod1.glb` (material names only: the game reuses LOD0's textured materials by name), and `<name>.report.json`. |
 | `export_weapon_glb.py` | guns | Checks a gun (first- or third-person) or optic against the specs (naming, root at the origin, barrel along -Y, sockets, moving parts, triangles, textures, length) and exports `<name>.glb` plus `<name>.report.json`. |
 | `make_review_guns.py` | guns (art-direction review) | Generates the review guns and optics procedurally (round 1: Forge, Wren, red dot in three styles; round 2: Anvil, Viper, Kestrel and the 2x / 8x scopes in shape variants), bakes one texture set each, runs the `export_weapon_glb.py` check and renders stills. See "Review guns". |
-| `make_anims.py` | animations | Builds the procedural animation set (35 clips: rifle, pistol upper-body, unarmed, crouch) for one body and exports `gt_<m\|f>_anims_<body>.glb`: armature only, one glTF animation per clip. Optional EEVEE contact sheets. See "Animations". |
+| `make_anims.py` | animations | Builds the procedural animation set (40 clips: rifle, pistol upper-body, unarmed, crouch, movement actions) for one body and exports `gt_<m\|f>_anims_<body>.glb`: armature only, one glTF animation per clip. Optional EEVEE contact sheets. See "Animations". |
 | `smoke_test.py` | — | Builds both MPFB bases, exports them, re-imports the GLBs and checks bones, materials, height, influences and budgets. |
 | `gt_blender.py` | — | Shared helpers; keep it next to the other scripts. |
 
@@ -123,8 +123,8 @@ straight ahead; `--tile 300x360`, `--cols 5`, `--rows 4`); `--clips a,b` limits 
 run (it skips the export); `--tag`, `--sex` for a body the script does not know;
 `--no-export`.
 
-35 clips (31 plus the pistol upper-body clips `pistolIdle`, `pistolAimHold`, `pistolCrouchIdle`, `pistolCrouchAim`, which reuse the rifle clips' legs, hips and Spine). Speeds are the same for both bodies (strides are set in metres, not scaled by
-leg length), and match the game's: walk 1.06, jog 5.7, sprint 9.2, crouch walk 2.73 m/s.
+40 clips (31, the pistol upper-body clips `pistolIdle`, `pistolAimHold`, `pistolCrouchIdle`, `pistolCrouchAim`, which reuse the rifle clips' legs, hips and Spine, and five movement actions). Speeds are the same for both bodies (strides are set in metres, not scaled by
+leg length), and match the game's: walk 1.06, jog 5.6, sprint 8.6, crouch walk 2.73 m/s.
 
 | Clip | Frames | Seconds | Loop | m/s at 1x | Steps/min | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -133,21 +133,32 @@ leg length), and match the game's: walk 1.06, jog 5.7, sprint 9.2, crouch walk 2
 | `rifleWalk` | 33 | 1.067 | yes | 1.06 | 112 | |
 | `rifleWalkBack` | 29 | 0.933 | yes | 1.06 | 129 | |
 | `rifleWalkLeft`, `rifleWalkRight` | 21 | 0.667 | yes | 1.06 | 180 | side step, feet do not cross |
-| `rifleJog` | 22 | 0.7 | yes | 5.7 | 171 | run with a flight phase, 2.0 m steps |
+| `rifleJog` | 21 | 0.667 | yes | 5.6 | 180 | run with a flight phase, 1.87 m steps, foot lands under the hips |
 | `rifleJogBack` | 19 | 0.6 | yes | 4.2 | 200 | backpedal |
 | `rifleJogLeft`, `rifleJogRight` | 21 | 0.667 | yes | 4.5 | 180 | sideways run: pelvis and legs turned into the travel, chest forward |
-| `rifleRun` | 20 | 0.633 | yes | 9.2 | 189 | sprint, 21-degree lean, rifle at a high port in front of the right chest, muzzle 28 degrees down |
+| `rifleRun` | 16 | 0.5 | yes | 8.6 | 240 | sprint, 2.15 m steps, 21-degree lean, rifle at a high port in front of the right chest, muzzle 28 degrees down |
 | `rifleCrouchIdle` | 81 | 2.667 | yes | | | hips 37% lower, rifle shouldered and ready |
 | `rifleCrouchAim` | 91 | 3.0 | yes | | | crouched and aimed |
 | `rifleCrouchWalk`, `rifleCrouchWalkBack`, `rifleCrouchWalkLeft`, `rifleCrouchWalkRight` | 17 | 0.533 | yes | 2.73 | 225 | rifle shouldered and ready; the side clips turn the legs into the travel |
 | `rifleReload` | 67 | 2.2 | no | | | first and last frame equal `rifleIdle` frame 0 |
 | `idle` | 91 | 3.0 | yes | | | unarmed, arms at the sides |
 | `walk`, `walkBack`, `walkLeft`, `walkRight` | 33 / 29 / 21 / 21 | as the rifle walks | yes | 1.06 | 112 / 129 / 180 / 180 | unarmed, arms swing |
-| `jog` | 22 | 0.7 | yes | 5.7 | 171 | unarmed run |
-| `sprint` | 20 | 0.633 | yes | 9.2 | 189 | unarmed sprint |
+| `jog` | 21 | 0.667 | yes | 5.6 | 180 | unarmed run |
+| `sprint` | 16 | 0.5 | yes | 8.6 | 240 | unarmed sprint |
 | `crouchIdle` | 81 | 2.667 | yes | | | unarmed |
 | `crouchWalk`, `crouchWalkBack`, `crouchWalkLeft`, `crouchWalkRight` | 17 | 0.533 | yes | 2.73 | 225 | unarmed |
 | `death` | 37 | 1.2 | no | | | falls backwards, ends lying on the back |
+| `rifleSlide` | 41 | 1.333 | yes | | | slide hold: leaning back, right leg out in front, left leg folded under |
+| `rifleMantle` | 25 | 0.8 | no | | | reach, left hand on the ledge, legs tuck up, right foot steps on, stand |
+| `rifleVault` | 19 | 0.6 | no | | | speed vault: left hand on the top, legs swing over on the right, back into the sprint |
+| `rifleWallKick` | 13 | 0.4 | no | | | in the air: tuck, one leg drives off the wall, hang |
+| `rifleLand` | 11 | 0.333 | no | | | knees and hips soak up a hard landing |
+
+The five movement actions are seeked by the game from the move's progress (0..1), not
+played at 1x; their feet are relative to the player point, which the game moves along
+the mantle or vault path. They get no automatic hip drop. The run and sprint were
+re-timed on 2026-12-11 (faster cadence, shorter steps, foot landing under the hips);
+every other clip bakes bit-identical to before.
 
 Looping clips repeat their first frame as the last one. Tracks: quaternion rotation on
 every bone (fingers included), translation on `Hips` only (parent space, rest position

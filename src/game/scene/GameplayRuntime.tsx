@@ -46,7 +46,13 @@ import type {
   TargetState,
   WeaponAlignmentOffset,
 } from "../types";
-import { resolveLocalPlanarVector } from "../movement";
+import {
+  resolveLocalPlanarVector,
+  resolveTraversalHandPlant,
+} from "../movement";
+import type { MovementActionKind } from "../PlayerController";
+import type { GtMovementActionClip } from "./character-clip-set";
+
 import {
   type CharacterModelOverride,
   normalizeBoneName,
@@ -205,6 +211,17 @@ import {
   normalizeAngle,
   resolveMovementHeadingYaw,
 } from "./runtime/locomotion";
+
+/** Clip that plays each movement action (none: the locomotion clips). */
+const MOVEMENT_ACTION_CLIPS: Record<MovementActionKind, GtMovementActionClip | null> = {
+  none: null,
+  slide: "rifleSlide",
+  mantle: "rifleMantle",
+  vault: "rifleVault",
+  wallKick: "rifleWallKick",
+  land: "rifleLand",
+};
+
 export type {
   HitMarkerKind,
   AimingState,
@@ -1447,6 +1464,8 @@ export const GameplayRuntime = forwardRef<
     const planarVelocity = controller.getPlanarVelocity();
     const planarSpeed = controller.getPlanarSpeed();
     const slideState = controller.getSlideState();
+    const movementAction = controller.getMovementAction();
+    const movementActionClip = MOVEMENT_ACTION_CLIPS[movementAction.kind];
     const slideMotionActive = isSlideMotionActive(slideState);
     const slidePoseBlend = resolveSlidePoseBlend(slideState);
     const previousSlideMotionActive = wasSlideMotionActiveRef.current;
@@ -2155,6 +2174,8 @@ export const GameplayRuntime = forwardRef<
         : 0.12,
       upperBodyState: upperBodyOverlayState,
       upperBodyLocomotionScale: characterLocomotionScale,
+      movementAction: movementActionClip,
+      movementActionProgress: movementAction.progress,
     });
     lastCharacterAnimStateRef.current = nextAnimState;
     const footstepPlaybackRate = resolveFootstepPlaybackRate(
@@ -2262,7 +2283,9 @@ export const GameplayRuntime = forwardRef<
     if (playerChar) {
       playerChar.position.set(
         playerPosition.x,
-        playerPosition.y - SLIDE_CHARACTER_DROP * slidePoseBlend,
+        // The slide clip sits the body down itself; the drop is for clips without one.
+        playerPosition.y -
+          (movementActionClip ? 0 : SLIDE_CHARACTER_DROP * slidePoseBlend),
         playerPosition.z,
       );
       playerChar.rotation.y = controller.getBodyYaw() + CHARACTER_YAW_OFFSET;
@@ -2692,7 +2715,8 @@ export const GameplayRuntime = forwardRef<
       !restPoseOnly
     ) {
       stanceBlend.right = THREE.MathUtils.damp(stanceBlend.right, 1, ARM_IK_BLEND_RATE, clampedDelta);
-      stanceBlend.left = stanceBlend.right * (1 - resolveSwitchPoseBlend(switchState));
+      stanceBlend.left = stanceBlend.right * (1 - resolveSwitchPoseBlend(switchState)) *
+        (1 - resolveTraversalHandPlant(movementAction.kind, movementAction.progress));
       const handReload = reloadFrame.active ? reloadFrame : null;
       setIkDebugTransient(switchState.active || reloadFrame.active);
       setIkDebugContext(firstPerson, controller.getAdsLerp(), leanValue, displayedGun.id);
