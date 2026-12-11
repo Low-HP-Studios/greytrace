@@ -159,11 +159,13 @@ export type SignBoard = {
 //                              wall-kick corridor gap, finish
 //
 // Gap widths are edge to edge, tuned against MOVEMENT_TUNING and measured in
-// game (?movedebug, flat ground): a sprint jump (8.6 m/s) covers ~5.0 m and
-// peaks at 1.09 m; a slide-jump straight out of the slide entry (~11.2 m/s)
-// covers ~5.6 m but peaks lower (0.77 m), and a slide-jump a few frames late
-// is shorter than a sprint jump. A jump plus a wall kick peaks ~1.9 m above
-// the takeoff. Falling short in the air still catches a ledge (air mantle) up
+// game (?movedebug, flat ground, takeoff to touchdown): a sprint jump
+// (8.6 m/s) covers ~5.0 m and peaks at 1.09 m; a slide-jump (11.6 m/s entry,
+// light friction for the first 0.4 s of the slide) covers ~6.5-6.8 m when the
+// jump comes anywhere in the first ~0.4 s, and still beats the sprint jump up
+// to ~0.8 s into the slide. Over the 7.4 m gap with its 1.3 m drop a
+// sprint jump falls ~1.2 m short; a slide-jump in the first 0.3 s lands with
+// room to spare. A jump plus a wall kick peaks ~1.9 m above the takeoff. Falling short in the air still catches a ledge (air mantle) up
 // to 0.9 m ahead and 1.6 m below its top, so each gap has a fail zone: feet
 // below it inside the gap put the player back (last checkpoint during a run,
 // otherwise the gap's own retry point), which cuts the catch short.
@@ -219,9 +221,9 @@ const L3 = { minZ: 53, maxZ: 61 };
 export const COURSE_GAPS = {
   /** Lane 1, E -> F (same height): a sprint jump. */
   sprintJump1: 4.6,
-  /** Lane 1, F (2.0 m) -> G (1.0 m) drop gap: needs a slide-jump. */
+  /** Lane 1, F (2.0 m) -> G (0.7 m) drop gap: needs a slide-jump. */
   slideJump: 7.4,
-  slideJumpDrop: 1.0,
+  slideJumpDrop: 1.3,
   /** Lane 3, O -> P (same height): a sprint jump. */
   sprintJump2: 5.0,
   /** Lane 3, P -> R (same height) between two walls: needs wall kicks. */
@@ -247,9 +249,9 @@ const STAIRS = [
 ] as const;
 // Lane 3: vaults, ramp up to O, gap to P, wall-kick gap to R.
 const LANE3_VAULTS = [-22, -18, -14] as const;
-// The ramp tops out 0.4 m before O and a flat strip bridges the rest: a body
-// pressed against O's face must already stand at its top height, or the
-// face blocks it (volumes have no step-up).
+// The ramp tops out 0.4 m before O and a flat strip bridges the rest, so the
+// body is at O's height before it reaches the face (the grounded step-up onto
+// a box is only 0.3 m).
 const RAMP_UP = { minX: -10, maxX: -1.4, flatTo: -1 };
 const O = { minX: RAMP_UP.flatTo, maxX: 3 };
 const P = { minX: O.maxX + COURSE_GAPS.sprintJump2, maxX: 12.5 };
