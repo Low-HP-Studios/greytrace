@@ -158,6 +158,8 @@ export class AudioManager {
   private footstepGain: GainNode | null = null;
   private hitGain: GainNode | null = null;
   private uiGain: GainNode | null = null;
+  /** Noise burst of the drone break cue, made on first use. */
+  private droneNoiseBuffer: AudioBuffer | null = null;
   private gunVoicePool: GainNode[] = [];
   private nextGunVoiceIndex = 0;
   /** Each gun's own sound set; until one is loaded the gun uses playGunshot. */
@@ -1027,6 +1029,79 @@ export class AudioManager {
     high.stop(now + 0.13);
   }
 
+  /**
+   * Synthesized playground cues (no sound files): course checkpoint, finish
+   * and fall, and a drone breaking apart (a short crackle and falling chirp).
+   */
+  playPlaygroundCue(kind: 'checkpoint' | 'finish' | 'fail' | 'droneBreak') {
+    const context = this.context;
+    const output = kind === 'droneBreak' ? this.hitGain : this.uiGain;
+    if (!context || context.state !== 'running' || !output) {
+      return;
+    }
+    const now = context.currentTime;
+
+    if (kind === 'droneBreak') {
+      if (!this.droneNoiseBuffer) {
+        const length = Math.floor(context.sampleRate * 0.18);
+        const buffer = context.createBuffer(1, length, context.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < length; i += 1) {
+          const fade = 1 - i / length;
+          data[i] = (Math.random() * 2 - 1) * fade * fade;
+        }
+        this.droneNoiseBuffer = buffer;
+      }
+      const noise = context.createBufferSource();
+      noise.buffer = this.droneNoiseBuffer;
+      noise.playbackRate.value = 0.9 + Math.random() * 0.2;
+      const filter = context.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 2600;
+      filter.Q.value = 0.8;
+      const noiseGain = context.createGain();
+      noiseGain.gain.value = 0.32 * HIT_SOUND_GAIN_SCALE;
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(output);
+      noise.start(now);
+
+      const chirp = context.createOscillator();
+      chirp.type = 'square';
+      chirp.frequency.setValueAtTime(1500, now);
+      chirp.frequency.exponentialRampToValueAtTime(170, now + 0.16);
+      const chirpGain = context.createGain();
+      chirpGain.gain.setValueAtTime(0.0001, now);
+      chirpGain.gain.exponentialRampToValueAtTime(0.07 * HIT_SOUND_GAIN_SCALE, now + 0.006);
+      chirpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+      chirp.connect(chirpGain);
+      chirpGain.connect(output);
+      chirp.start(now);
+      chirp.stop(now + 0.18);
+      return;
+    }
+
+    const notes = kind === 'checkpoint'
+      ? [880, 1320]
+      : kind === 'finish'
+      ? [660, 880, 1320]
+      : [420, 280];
+    notes.forEach((frequency, index) => {
+      const start = now + index * 0.075;
+      const osc = context.createOscillator();
+      osc.type = kind === 'fail' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(frequency, start);
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.14, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
+      osc.connect(gain);
+      gain.connect(output);
+      osc.start(start);
+      osc.stop(start + 0.18);
+    });
+  }
+
   playUiHover() {
     this.playUiSound('uiHover', 0.72, [0.98, 1.04]);
   }
@@ -1051,6 +1126,7 @@ export class AudioManager {
     this.footstepGain = null;
     this.hitGain = null;
     this.uiGain = null;
+    this.droneNoiseBuffer = null;
     this.whiteNoiseBuffer = null;
   }
 

@@ -50,6 +50,11 @@ import { PerfProbe } from "./runtime/PerfProbe";
 import { perfProbe } from "./runtime/perf-probe";
 import { DynamicResolution, SceneFramePacer } from "./runtime/FrameRateControl";
 import { publishRenderScale } from "../hud/perf-metrics-store";
+import { PlaygroundHud } from "../hud/PlaygroundHud";
+import { PlaygroundBots } from "./playground/PlaygroundBots";
+import { PlaygroundController } from "./playground/PlaygroundController";
+import { PlaygroundDrones } from "./playground/PlaygroundDrones";
+import { PlaygroundStatic } from "./playground/PlaygroundStatic";
 import { SHADOW_MAP_SIZE } from "../settings/graphics-presets";
 
 export type { HitMarkerKind, AimingState, ShotFiredState };
@@ -327,7 +332,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
     : RANGE_PRACTICE_MAP;
   const showSkyBackdrop = !isBootReveal && !isLobbyStage;
   const selectedSkyTheme = DAY_ENVIRONMENT;
-  const useRangeTheme = renderedPracticeMap.id === RANGE_PRACTICE_MAP.id;
+  const useRangeTheme = renderedPracticeMap.environment.kind === RANGE_PRACTICE_MAP.environment.kind;
 
   const [dynamicScale, setDynamicScale] = useState(1);
   const handleDynamicScaleChange = useCallback((scale: number) => {
@@ -484,7 +489,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
                 : target
             ),
           );
-        }, RESPAWN_DELAY_MS);
+        }, currentTarget.respawnMs ?? RESPAWN_DELAY_MS);
         resetTimeoutsRef.current.set(targetId, timeoutId);
       }
     },
@@ -552,6 +557,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   }, []);
 
   return (
+    <>
     <Canvas
       // The context's antialias flag is fixed at creation: rebuild on change.
       key={`${canvasEpoch}-${settings.antialias ? "aa" : "noaa"}`}
@@ -624,6 +630,30 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         count={practiceMap.supportsStressMode ? stressCount : 0}
         shadows={settings.shadows}
       />
+      {renderedPracticeMap.environment.kind === "range-procedural"
+        ? (
+          <>
+            <PlaygroundStatic shadows={settings.shadows && worldTheme > 0.6} />
+            <PlaygroundBots
+              targets={targets}
+              shadows={settings.shadows && worldTheme > 0.6}
+              reveal={presentation.targetReveal}
+              loadCharacterAsset={deferredAssetsEnabled}
+              characterOverride={characterOverride}
+              visualRegistryRef={targetVisualRegistryRef}
+            />
+            <PlaygroundDrones
+              targets={targets}
+              reveal={presentation.targetReveal}
+              visualRegistryRef={targetVisualRegistryRef}
+            />
+            <PlaygroundController
+              runtimeRef={runtimeRef}
+              enabled={isPlaying && gameplayInputEnabled}
+            />
+          </>
+        )
+        : null}
       <GameplayRuntime
         ref={runtimeRef}
         practiceMap={practiceMap}
@@ -657,5 +687,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       <SceneBootCompiler enabled={compileReady} onReady={onBootReady} />
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
     </Canvas>
+    <PlaygroundHud />
+    </>
   );
 }));

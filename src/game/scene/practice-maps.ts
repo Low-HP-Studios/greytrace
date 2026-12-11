@@ -1,6 +1,12 @@
 import type { BlockingVolume, JumpPad, WalkableSurface } from '../map-layout';
 import type { CollisionRect, MapId, TargetState, WorldBounds } from '../types';
 import { createDefaultTargets } from '../Targets';
+import {
+  createPlaygroundTargets,
+  getPlaygroundArea,
+  PLAYGROUND_BLOCKING_VOLUMES,
+  PLAYGROUND_WALKABLE_SURFACES,
+} from './playground/layout';
 
 export type OccluderVolume = {
   center: [number, number, number];
@@ -120,7 +126,7 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
   id: 'range',
   label: 'Range',
   description:
-    'Procedural practice range with the existing stress-box load test.',
+    'Practice range with the playground: bot arena, drone field and movement course.',
   supportsStressMode: true,
   worldBounds: RANGE_WORLD_BOUNDS,
   collisionRects: RANGE_COLLIDERS,
@@ -130,23 +136,47 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
     yaw: 0,
     pitch: DEFAULT_PLAYER_PITCH,
   },
-  targets: createDefaultTargets(),
-  walkableSurfaces: RANGE_MOVEMENT_TEST_SURFACES,
-  blockingVolumes: RANGE_MOVEMENT_TEST_VOLUMES,
+  // Range dummies, then the playground's bots and drones (scene/playground).
+  targets: [...createDefaultTargets(), ...createPlaygroundTargets()],
+  walkableSurfaces: [...RANGE_MOVEMENT_TEST_SURFACES, ...PLAYGROUND_WALKABLE_SURFACES],
+  blockingVolumes: [...RANGE_MOVEMENT_TEST_VOLUMES, ...PLAYGROUND_BLOCKING_VOLUMES],
   environment: { kind: 'range-procedural' },
 };
 
+// ── Playground areas ───────────────────────────────────────
+// The bot arena, drone field and movement course are parts of the range map
+// (scene/playground/layout.ts); each also has its own map id that is the same
+// map with the spawn in that area, so the menu can launch straight into it.
+
+function playgroundAreaMap(id: Exclude<MapId, 'range'>): PracticeMapDefinition {
+  const area = getPlaygroundArea(id);
+  return {
+    ...RANGE_PRACTICE_MAP,
+    id,
+    label: area.name,
+    description: area.description,
+    playerSpawn: {
+      position: [...area.spawn.position],
+      yaw: area.spawn.yaw,
+      pitch: area.spawn.pitch,
+    },
+  };
+}
+
 export const PRACTICE_MAPS: Record<MapId, PracticeMapDefinition> = {
   range: RANGE_PRACTICE_MAP,
+  bots: playgroundAreaMap('bots'),
+  drones: playgroundAreaMap('drones'),
+  course: playgroundAreaMap('course'),
 };
 
-export const PRACTICE_MAP_OPTIONS = [
-  {
-    id: RANGE_PRACTICE_MAP.id,
-    label: RANGE_PRACTICE_MAP.label,
-    description: RANGE_PRACTICE_MAP.description,
-  },
-] as const;
+export const PRACTICE_MAP_OPTIONS = (['range', 'bots', 'drones', 'course'] as const).map((id) => ({
+  id,
+  label: PRACTICE_MAPS[id].label,
+  description: PRACTICE_MAPS[id].description,
+}));
+
+export { PLAYGROUND_AREAS, type PlaygroundArea } from './playground/layout';
 
 export function getPracticeMapById(mapId: MapId) {
   return PRACTICE_MAPS[mapId];
