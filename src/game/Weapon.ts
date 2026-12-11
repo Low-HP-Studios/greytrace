@@ -27,6 +27,12 @@ export type WeaponShotEvent = {
   recoveryDelayMs: number;
 };
 
+/** The trigger was pulled on an empty magazine or during a reload: one per press. */
+export type WeaponDryFireEvent = {
+  timestamp: number;
+  weaponId: WeaponId;
+};
+
 export type WeaponSlotId = 'slotA' | 'slotB';
 
 export type WeaponSlotState = {
@@ -49,11 +55,21 @@ export type WeaponLoadoutState = {
   slotB: WeaponSlotState;
 };
 
+export type WeaponReloadKind = 'empty' | 'tactical';
+
 export type WeaponReloadState = {
   active: boolean;
   weaponKind: WeaponKind | null;
+  weaponId: WeaponId | null;
   progress: number;
   remainingMs: number;
+  /** 'empty': started with an empty magazine (needs the bolt or slide worked); else 'tactical'. */
+  kind: WeaponReloadKind;
+  empty: boolean;
+  /** Rounds this reload loads (the Breach loads one shell per missing round in the same time). */
+  roundsToLoad: number;
+  /** Increments with every reload started; tells reloads apart for cue tracking. */
+  serial: number;
 };
 
 export type WeaponFireBlockReason =
@@ -112,6 +128,20 @@ const MUZZLE_FLASH_MS = 40;
 /** Extra slack before recovery starts, so frame jitter never counts as a pause. */
 const SPRAY_GRACE_MS = 30;
 const SNIPER_MUZZLE_FLASH_MS = 70;
+/** Dry-fire clicks are at least this far apart. */
+const DRY_FIRE_MIN_INTERVAL_MS = 150;
+
+const INACTIVE_RELOAD: WeaponReloadState = Object.freeze({
+  active: false,
+  weaponKind: null,
+  weaponId: null,
+  progress: 1,
+  remainingMs: 0,
+  kind: 'tactical',
+  empty: false,
+  roundsToLoad: 0,
+  serial: 0,
+});
 
 function emptySlot(): WeaponSlotState {
   return {
@@ -164,6 +194,16 @@ export class WeaponSystem {
   private reloadStartedAtMs = 0;
   private reloadUntilMs = 0;
   private reloadAmmoToLoad = 0;
+  private reloadWeaponId: WeaponId | null = null;
+  private reloadEmpty = false;
+  private reloadSerial = 0;
+  private completedReloadSerial = 0;
+
+  private dryFirePressPending = false;
+  /** An automatic gun ran dry with the trigger held: click once at this time. */
+  private dryFireRunOutAtMs: number | null = null;
+  private lastDryFireAtMs = -Infinity;
+  private dryFireEvents: WeaponDryFireEvent[] = [];
 
   private planarSpeed = 0;
   private sprinting = false;
@@ -180,9 +220,12 @@ export class WeaponSystem {
   setTriggerHeld(next: boolean) {
     if (next && !this.triggerHeld) {
       this.triggerPressPending = true;
+      this.dryFirePressPending = true;
     }
     if (!next) {
       this.triggerPressPending = false;
+      this.dryFirePressPending = false;
+      this.dryFireRunOutAtMs = null;
     }
     this.triggerHeld = next;
   }
@@ -288,10 +331,12 @@ export class WeaponSystem {
 
   private cancelReload() {
     this.reloadWeaponKind = null;
+    this.reloadWeaponId = null;
     this.reloadSlot = null;
     this.reloadStartedAtMs = 0;
     this.reloadUntilMs = 0;
     this.reloadAmmoToLoad = 0;
+    this.reloadEmpty = false;
   }
 
   private isSwitching(nowMs: number) {
@@ -405,6 +450,7 @@ export class WeaponSystem {
       }
     }
 
+    this.completedReloadSerial = this.reloadSerial;
     this.cancelReload();
   }
 
@@ -503,6 +549,7 @@ export class WeaponSystem {
     camera: THREE.Camera,
   ): WeaponShotEvent[] {
     const shotEvents: WeaponShotEvent[] = [];
+    this.dryFireEvents.length = 0;
 
     this.applyPendingSwitch(nowMs);
     this.applyPendingReloadCompletion(nowMs);
@@ -511,6 +558,22 @@ export class WeaponSystem {
     const activeSlot = this.resolveRaisedSlotState();
     const definition = this.resolveRaisedDefinition();
     const reloading = this.isReloading(nowMs);
+
+    // Dry fire: a trigger press on an empty magazine or during a reload
+    // clicks once (an empty magazine still starts the reload below). An
+    // automatic gun that runs dry with the trigger held clicks once too.
+    const pressed = this.dryFirePressPending;
+    this.dryFirePressPending = false;
+    if (activeSlot && definition && !this.isSwitching(nowMs)) {
+      const dry = reloading || activeSlot.magAmmo <= 0;
+      if (pressed && dry) {
+        this.emitDryFire(nowMs, definition.id);
+      }
+      if (this.dryFireRunOutAtMs !== null && nowMs >= this.dryFireRunOutAtMs) {
+        if (this.triggerHeld && dry) this.emitDryFire(nowMs, definition.id);
+        this.dryFireRunOutAtMs = null;
+      }
+    }
 
     if (
       !reloading &&
@@ -564,6 +627,9 @@ export class WeaponSystem {
       this.setSlotById(raisedSlotId, activeSlot);
       if (activeSlot.magAmmo <= 0) {
         this.burstRemaining = 0;
+        if (definition.fireMode === 'auto' && this.triggerHeld) {
+          this.dryFireRunOutAtMs = this.nextShotAtMs;
+        }
         this.beginReload(nowMs);
         break;
       }
@@ -573,6 +639,24 @@ export class WeaponSystem {
     }
 
     return shotEvents;
+  }
+
+  private emitDryFire(nowMs: number, weaponId: WeaponId) {
+    if (nowMs - this.lastDryFireAtMs < DRY_FIRE_MIN_INTERVAL_MS) {
+      return;
+    }
+    this.lastDryFireAtMs = nowMs;
+    this.dryFireEvents.push({ timestamp: nowMs, weaponId });
+  }
+
+  /** Dry-fire clicks from the last update() (at most one per trigger press). */
+  getDryFireEvents(): readonly WeaponDryFireEvent[] {
+    return this.dryFireEvents;
+  }
+
+  /** Serial of the last reload that ran to completion (0 if none). */
+  getCompletedReloadSerial(): number {
+    return this.completedReloadSerial;
   }
 
   private fireOnce(
@@ -719,6 +803,9 @@ export class WeaponSystem {
 
     this.reloadSlot = slotId;
     this.reloadWeaponKind = slot.weaponKind;
+    this.reloadWeaponId = slot.weaponId;
+    this.reloadEmpty = slot.magAmmo <= 0;
+    this.reloadSerial += 1;
     this.reloadAmmoToLoad = slot.infiniteReserveAmmo
       ? need
       : Math.min(need, slot.reserveAmmo);
@@ -730,12 +817,7 @@ export class WeaponSystem {
 
   getReloadState(nowMs: number): WeaponReloadState {
     if (this.reloadUntilMs <= nowMs || this.reloadWeaponKind === null) {
-      return {
-        active: false,
-        weaponKind: null,
-        progress: 1,
-        remainingMs: 0,
-      };
+      return INACTIVE_RELOAD;
     }
 
     const duration = Math.max(1, this.reloadUntilMs - this.reloadStartedAtMs);
@@ -743,8 +825,13 @@ export class WeaponSystem {
     return {
       active: true,
       weaponKind: this.reloadWeaponKind,
+      weaponId: this.reloadWeaponId,
       progress: Math.min(1, elapsed / duration),
       remainingMs: Math.max(0, this.reloadUntilMs - nowMs),
+      kind: this.reloadEmpty ? 'empty' : 'tactical',
+      empty: this.reloadEmpty,
+      roundsToLoad: this.reloadAmmoToLoad,
+      serial: this.reloadSerial,
     };
   }
 
@@ -876,6 +963,9 @@ export class WeaponSystem {
     this.rechamberRestartPending = false;
     this.clearSwitchState();
     this.cancelReload();
+    this.dryFirePressPending = false;
+    this.dryFireRunOutAtMs = null;
+    this.dryFireEvents.length = 0;
 
     this.planarSpeed = 0;
     this.sprinting = false;

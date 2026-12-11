@@ -65,6 +65,20 @@ GRIP_CURL = Vector((4, 72, 40, 26))        # right hand: firm pistol grip, index
 TRIGGER_FINGER_UP = 18.0           # ... and swung up this much, to lie along the frame above the trigger
 HANDGUARD_CURL = Vector((54, 58, 24, 14))  # left hand: wrapped round the handguard
 
+# Pistol convention, for the pistol clips only (metres, in the same B/U/R frame, which
+# here is the pistol's: G is the grip centre, B the bore, U up). The right hand holds the
+# grip exactly as it holds the rifle grip (GRIP_* above), so the game's RightHand attach
+# frame (right_hand_convention) is the same for every gun. The left palm presses on the
+# left side of the grip and over the right fingers, canted forward and down, fingers
+# wrapped round the front of the right hand, support thumb forward along the frame.
+PISTOL_SUPPORT_SIDE = 0.034        # grip centre -> left palm contact, towards the weapon's left
+PISTOL_SUPPORT_FWD = 0.012         # ... along the bore
+PISTOL_SUPPORT_DOWN = 0.030        # ... and down
+PISTOL_SUPPORT_CANT = 32.0         # left fingers point this many degrees below the bore
+PISTOL_SUPPORT_CURL = Vector((44, 50, 6, 4))  # left hand: over the right fingers, thumb straight
+PISTOL_SIGHT_UP = 0.080            # grip centre -> sight line, along weapon up
+PISTOL_EYE_RIGHT = 0.032           # head centre -> right (dominant) eye
+
 FINGERS = ("Index", "Middle", "Ring", "Pinky")
 REQUIRED_BONES = ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head"] + [
     side + part for side in ("Left", "Right")
@@ -655,6 +669,87 @@ def c_crouch_walk_side(body, ph, tr, sign):
     return side_run(p, body, ph, tr, sign, G_CROUCH_SIDE, turn=36.0, feet=55.0, chest=5.0)
 
 
+# ----------------------------------------------------------------------------- pistol clips
+#
+# The game plays these as an upper-body overlay (Spine1 and up) over the rifle legs, so
+# each one copies the legs, hips and Spine of the rifle clip it stands in for, frame for
+# frame (same cycle length): pistolIdle <- rifleIdle, pistolAimHold <- rifleAimHold,
+# pistolCrouchIdle <- rifleCrouchIdle, pistolCrouchAim <- rifleCrouchAim. Chest and head
+# angles are world angles, so the chest is square to the target whatever the hips do.
+
+LEG_KEYS = ("hips", "hips_rot", "stance_w", "foot_L", "foot_R", "frot_L", "frot_R", "knee_L", "knee_R")
+
+
+def pistol_base(body, legs):
+    p = base_pose(body)
+    for k in LEG_KEYS:
+        p[k] = legs[k]
+    p["spine_chest"] = legs["chest_rot"]
+    p["pistol"] = 1.0
+    p["rh_w"], p["lh_w"] = 1.0, 1.0
+    p["curl_R"], p["idx_up_R"] = GRIP_CURL, TRIGGER_FINGER_UP
+    p["curl_L"] = PISTOL_SUPPORT_CURL
+    return p
+
+
+def pistol_low_ready(body, legs, ph, crouched=False):
+    """Both hands on the pistol in front of the lower chest, muzzle about 35 degrees
+    down, elbows relaxed, chest nearly square, head a little down."""
+    p = pistol_base(body, legs)
+    s = math.sin(2 * math.pi * ph)
+    p["chest_rot"] = V(13 if crouched else 3, -3, 0) + V(-0.7 * s, 0, 0)
+    p["head_rot"] = V(5, -1, 0) + V(0.4 * s, 0, 0)
+    p["shrug"] = 1.2 * s
+    b = rot("Z", 4.0) @ rot("X", 35.0) @ FWD
+    u = rot("Z", 4.0) @ rot("X", 35.0) @ UP
+    p.update(rifle_pose(V(-0.035, -0.27, -0.215) * body.us + V(0, 0, 0.003 * s), b, u, follow=1.0))
+    p["elbow_R"] = V(-0.55, 0.35, -0.75)
+    p["elbow_L"] = V(0.55, 0.35, -0.75)
+    return p
+
+
+def pistol_aim(body, legs, ph, lean=6.0, reach=0.93):
+    """Two-handed isosceles: chest square with a slight forward lean, head level and
+    upright, both arms forward, sights at the right eye. `reach` is the right wrist's
+    distance from the (unprotracted) shoulder as a share of the arm length; the clavicle
+    then comes forward and the arm ends up about 85-90% extended."""
+    p = pistol_base(body, legs)
+    a = 2 * math.pi * ph
+    p["chest_rot"] = V(lean - 0.4 * math.sin(a), 0.3 * math.cos(a), 0)
+    p["head_rot"] = V(0, 0, 0)
+    p["shrug"] = -1.0 + 0.6 * math.sin(a)
+    p.update(rifle_pose(V(0, 0, 0), FWD, UP, follow=0.0))
+    s = body.hip_h / 0.97
+    c_w, head, r_hd = chest_and_head(body, p)
+    eye = head + r_hd @ (V(0, -0.085, 0.085) * s) + RIGHT * PISTOL_EYE_RIGHT * s
+    wrist_off = rh_on_rifle(p)[0]          # wrist relative to the grip centre (G = 0 here)
+    q = (eye - UP * PISTOL_SIGHT_UP + wrist_off) - (c_w + (body.head["RightArm"] - body.c_rest))
+    L = reach * body.arm_len
+    qf = q.dot(FWD)
+    dist = -qf + math.sqrt(max(0.0, qf * qf - q.length_squared + L * L))
+    g = eye - UP * PISTOL_SIGHT_UP + FWD * dist - c_w
+    p["rifle_G"] = g + V(0.002 * math.sin(a), 0, 0.0015 * math.sin(2 * a))
+    p["elbow_R"] = V(-0.6, 0.1, -0.8)
+    p["elbow_L"] = V(0.6, 0.1, -0.8)
+    return p
+
+
+def c_pistol_idle(body, ph):
+    return pistol_low_ready(body, c_rifle_idle(body, ph), ph)
+
+
+def c_pistol_aim(body, ph):
+    return pistol_aim(body, c_rifle_aim(body, ph), ph)
+
+
+def c_pistol_crouch_idle(body, ph):
+    return pistol_low_ready(body, c_crouch_idle(body, ph), ph, crouched=True)
+
+
+def c_pistol_crouch_aim(body, ph):
+    return pistol_aim(body, c_crouch_aim(body, ph), ph, lean=12.0)
+
+
 def rifle_point(p, along, up, right):
     b, u = p["rifle_B"].normalized(), p["rifle_U"]
     u = (u - b * u.dot(b)).normalized()
@@ -932,9 +1027,15 @@ CLIPS = [
     ("crouchWalkLeft", 16, True, moving(c_u_crouch_walk_side, 2.73, 1.0)),
     ("crouchWalkRight", 16, True, moving(c_u_crouch_walk_side, 2.73, -1.0)),
     ("death", 36, False, timed(c_death)),
+    # Pistol upper bodies; cycle lengths match the rifle clips whose legs they copy.
+    ("pistolIdle", 80, True, looped(c_pistol_idle)),
+    ("pistolAimHold", 90, True, looped(c_pistol_aim)),
+    ("pistolCrouchIdle", 80, True, looped(c_pistol_crouch_idle)),
+    ("pistolCrouchAim", 90, True, looped(c_pistol_crouch_aim)),
 ]
 RIFLE_FREE_CLIPS = {"idle", "walk", "walkBack", "walkLeft", "walkRight", "jog", "sprint", "crouchIdle",
                     "crouchWalk", "crouchWalkBack", "crouchWalkLeft", "crouchWalkRight"}
+PISTOL_CLIPS = {"pistolIdle", "pistolAimHold", "pistolCrouchIdle", "pistolCrouchAim"}
 
 
 # ----------------------------------------------------------------------------- solver
@@ -963,6 +1064,40 @@ def lh_on_rifle(p):
     return contact - d * 0.075 - n * 0.02, d, n
 
 
+def lh_on_pistol(p):
+    """Support hand of the pistol convention: palm on the left of the grip, facing the
+    weapon's right, fingers canted forward and down round the right hand's fingers."""
+    b, u, r = rifle_axes(p)
+    contact = p["rifle_G"] - r * PISTOL_SUPPORT_SIDE + b * PISTOL_SUPPORT_FWD - u * PISTOL_SUPPORT_DOWN
+    c = math.radians(PISTOL_SUPPORT_CANT)
+    d = b * math.cos(c) - u * math.sin(c)
+    n = (r * 0.96 + u * 0.12 - b * 0.1).normalized()
+    return contact - d * 0.075 - n * 0.02, d, n
+
+
+def spine_rot(p, r_h, r_c):
+    """Spine sits 30% of the way from hips to chest. Pistol clips keep the Spine of the
+    rifle clip they overlay ("spine_chest"), so the game's upper-body split (Spine1 and
+    up from this clip, Spine from the legs clip) gives the chest this clip authors."""
+    if "spine_chest" in p:
+        return slerp_m(r_h, eul(p["spine_chest"]), 0.3)
+    return slerp_m(r_h, r_c, 0.3)
+
+
+def chest_and_head(body, p):
+    """World position of the chest centre (shoulder midpoint) and the head joint, exactly
+    as solve() poses the spine (hip drop excluded: it moves both the same)."""
+    h, par = body.head, body.parent
+    r_h, r_c, r_hd = eul(p["hips_rot"]), eul(p["chest_rot"]), eul(p["head_rot"])
+    rd = {"Hips": r_h, "Spine": spine_rot(p, r_h, r_c), "Spine1": slerp_m(r_h, r_c, 0.65),
+          "Spine2": r_c, "Neck": slerp_m(r_c, r_hd, 0.5), "Head": r_hd}
+    pos = {"Hips": h["Hips"] + p["hips"]}
+    for name in ("Spine", "Spine1", "Spine2", "Neck", "Head"):
+        pos[name] = pos[par[name]] + rd[par[name]] @ (h[name] - h[par[name]])
+    c_world = pos["Spine2"] + r_c @ (body.c_rest - h["Spine2"])
+    return c_world, pos["Head"], r_hd
+
+
 def solve(body, p, stats=None):
     """Pose description -> ({bone: world rotation delta from rest}, hips world offset)."""
     h, par = body.head, body.parent
@@ -975,7 +1110,7 @@ def solve(body, p, stats=None):
         Rd[name], pos[name] = ident, h[name].copy()
     pos["Hips"] = h["Hips"] + p["hips"]
     Rd["Hips"] = r_h
-    Rd["Spine"] = slerp_m(r_h, r_c, 0.3)
+    Rd["Spine"] = spine_rot(p, r_h, r_c)
     Rd["Spine1"] = slerp_m(r_h, r_c, 0.65)
     Rd["Spine2"] = r_c
     Rd["Neck"] = slerp_m(r_c, r_hd, 0.5)
@@ -988,7 +1123,7 @@ def solve(body, p, stats=None):
         fk(name)
     c_world = pos["Spine2"] + r_c @ (body.c_rest - h["Spine2"])
     r_f = slerp_m(ident, r_c, max(0.0, min(1.0, p["follow"])))
-    hands = {"Left": lh_on_rifle(p), "Right": rh_on_rifle(p)}
+    hands = {"Left": lh_on_pistol(p) if p.get("pistol") else lh_on_rifle(p), "Right": rh_on_rifle(p)}
 
     for side, sg, key in (("Left", 1.0, "L"), ("Right", -1.0, "R")):
         # ---- arm
@@ -1017,6 +1152,9 @@ def solve(body, p, stats=None):
             stats["arm_gap"] = max(stats.get("arm_gap", 0.0), gap)
             if gap > 0.005 and os.environ.get("GT_ANIM_DEBUG"):
                 log(TAG, f"  overreach {side} arm {gap:.3f} m at frame {stats.get('frame')}")
+            if stats.get("frame") == 0 and os.environ.get("GT_ANIM_DEBUG"):
+                log(TAG, f"  {side} arm at {(tgt - sj).length / reach:.0%} of reach, elbow "
+                         f"{math.degrees((elbow - sj).angle(wrist - elbow)):.0f} deg bent")
         Rd[side + "Arm"] = frame(elbow - sj, hinge) @ ch["f1"].transposed()
         r_fore = frame(wrist - elbow, hinge) @ ch["f2"].transposed()
         hd = body.hand[side]
@@ -1124,7 +1262,8 @@ def bake_clip(arm, body, name, n, loop, fn):
                 closed = False
     info = {"name": name, "frames": n + 1, "duration_s": round(n / FPS, 3), "loop": loop,
             "loop_closed": closed if loop else None,
-            "rifle": name not in RIFLE_FREE_CLIPS,
+            "rifle": name not in RIFLE_FREE_CLIPS and name not in PISTOL_CLIPS,
+            "pistol": name in PISTOL_CLIPS,
             "natural_speed_mps": None, "footsteps": [],
             "hip_drop_m": round(drop, 4),
             "max_arm_overreach_m": round(stats.get("arm_gap", 0.0), 4),
@@ -1234,6 +1373,33 @@ def make_proxy_rifle():
     return ob
 
 
+def make_proxy_pistol():
+    """Preview-only pistol stand-in, in the same axes as make_proxy_rifle. Never exported."""
+    import bmesh
+    mat = bpy.data.materials.new("gt_preview_pistol")
+    mat.use_nodes = True
+    mat.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value = (0.04, 0.05, 0.07, 1)
+    parts = [
+        ((-0.045, -0.013, 0.030), (0.150, 0.013, 0.072)),   # slide
+        ((-0.035, -0.015, -0.085), (0.020, 0.015, 0.032)),  # grip
+        ((0.020, -0.005, -0.005), (0.065, 0.005, 0.030)),   # trigger guard
+        ((0.138, -0.003, 0.072), (0.146, 0.003, PISTOL_SIGHT_UP + 0.004)),   # front sight
+        ((-0.040, -0.009, 0.072), (-0.030, 0.009, PISTOL_SIGHT_UP + 0.004)),  # rear sight
+    ]
+    bm = bmesh.new()
+    for lo, hi in parts:
+        tmp = box("tmp", lo, hi, mat)
+        bm.from_mesh(tmp)
+        bpy.data.meshes.remove(tmp)
+    me = bpy.data.meshes.new("gt_preview_pistol")
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(mat)
+    ob = bpy.data.objects.new("gt_preview_pistol", me)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
 def rifle_local_matrix(body):
     """Rifle frame relative to the RightHand bone (4x4, bone-local)."""
     hd = body.hand["Right"]
@@ -1279,6 +1445,7 @@ def render_previews(arm, body, built, outdir, tag, views, engine, tile=(300, 360
     floor = bpy.data.objects.new("gt_preview_floor", box("gt_preview_floor", (-3, -3, -0.02), (3, 3, 0.0), fmat))
     scene.collection.objects.link(floor)
     rifle = make_proxy_rifle()
+    pistol = make_proxy_pistol()
     rifle_local = rifle_local_matrix(body)
     cam = bpy.data.objects.new("gt_preview_cam", bpy.data.cameras.new("gt_preview_cam"))
     cam.data.type = "ORTHO"
@@ -1319,11 +1486,13 @@ def render_previews(arm, body, built, outdir, tag, views, engine, tile=(300, 360
                 frames = [round(n * k / cols) for k in range(cols)] if info["loop"] else \
                     [round(n * k / (cols - 1)) for k in range(cols)]
                 assign_action(arm, act)
-                rifle.hide_render = info["name"] in RIFLE_FREE_CLIPS
+                rifle.hide_render = info["name"] in RIFLE_FREE_CLIPS or info["name"] in PISTOL_CLIPS
+                pistol.hide_render = info["name"] not in PISTOL_CLIPS
                 for col, f in enumerate(frames):
                     scene.frame_set(f)
                     bpy.context.view_layer.update()
                     rifle.matrix_world = arm.matrix_world @ arm.pose.bones["RightHand"].matrix @ rifle_local
+                    pistol.matrix_world = rifle.matrix_world
                     if fp:
                         cam.location = arm.matrix_world @ arm.pose.bones["Head"].matrix @ eye_local
                     scene.render.filepath = tile_path
@@ -1346,7 +1515,7 @@ def render_previews(arm, body, built, outdir, tag, views, engine, tile=(300, 360
             log(TAG, f"preview {out}  rows: {names}")
     if os.path.exists(tile_path):
         os.remove(tile_path)
-    for ob in (sun, floor, rifle, cam):
+    for ob in (sun, floor, rifle, pistol, cam):
         bpy.data.objects.remove(ob, do_unlink=True)
     scene.world = old_world
     bpy.data.worlds.remove(world)

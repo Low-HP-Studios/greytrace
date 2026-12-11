@@ -117,10 +117,19 @@ def main() -> None:
     if args.dry_run:
         return
 
-    # Start from clean folders so a changed pick leaves no stale files behind.
+    # Start from clean folders so a changed pick leaves no stale files behind,
+    # but keep each gun's reload.json (written by scripts/audio/make_reload_sounds.py,
+    # which this script does not rebuild).
+    kept: dict[Path, bytes] = {}
     for folder in [OUT_SOUNDS / g for g in GUNS]:
         if folder.exists():
+            reload_info = folder / "reload.json"
+            if reload_info.exists():
+                kept[reload_info] = reload_info.read_bytes()
             shutil.rmtree(folder)
+    for path, data in kept.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
     for old in OUT_WEAPONS.glob("gt_*.glb"):
         old.unlink()
     for src, dst in copies:

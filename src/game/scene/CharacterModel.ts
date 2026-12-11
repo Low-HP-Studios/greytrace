@@ -70,6 +70,10 @@ export type CharacterAnimPlaybackOptions = {
   weaponEquipped?: boolean;
   /** gt_rig clip sets: ADS or firing, so the upper body holds the aim pose. */
   aiming?: boolean;
+  /** gt_rig clip sets: a pistol-stance gun in hand (pistol upper-body clips). */
+  pistol?: boolean;
+  /** gt_rig clip sets: the pistol is raised to eye line. */
+  pistolRaised?: boolean;
   seekNormalizedTime?: number;
   desiredDurationSeconds?: number;
   fadeDurationSeconds?: number;
@@ -935,6 +939,8 @@ export function useCharacterModel(
           groundSpeed: options?.groundSpeed ?? 0,
           armed: options?.weaponEquipped,
           aiming: options?.aiming,
+          pistol: options?.pistol,
+          pistolRaised: options?.pistolRaised,
         },
         baseGaitRef.current,
         clipSetPlanRef.current,

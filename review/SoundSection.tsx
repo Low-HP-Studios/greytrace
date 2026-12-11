@@ -7,6 +7,7 @@ import {
   type AssetFiles,
   type ReviewGun,
 } from "./data";
+import { ReloadPreview } from "./ReloadPreview";
 import { Segmented } from "./Segmented";
 import {
   buildShotPattern,
@@ -358,6 +359,7 @@ export function SoundSection({
             </button>
           </div>
         </div>
+        <ReloadPreview gunId={gun.id} />
         <label className="toolbar-group">
           <span className="toolbar-label">Volume {Math.round(volume * 100)}%</span>
           <input

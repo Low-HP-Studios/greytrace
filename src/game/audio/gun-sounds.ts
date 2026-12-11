@@ -12,6 +12,28 @@ import { getWeapon, type WeaponDefinition, type WeaponId } from "../weapons/cata
  * 1.5x its own cadence, when another gun fires, or when the caller ends it
  * (weapon switch, reload). While the trigger is held a frame hitch does not
  * split the run.
+ *
+ * Reload cues and the dry-fire click
+ * ----------------------------------
+ * Each gun folder may hold a `reload.json` that points it at a reload family
+ * (shared cue files in public/assets/audio/weapons/reload/<family>/):
+ *
+ *   { "family": "rifle", "rate": 1.06, "gain": 1,
+ *     "cues": { "magIn": { "files": ["magIn_1.wav"], "gain": 1 } },   // optional, per-gun override
+ *     "dryfire": "dryfire.wav" }                                        // optional, per-gun override
+ *
+ * `rate` scales the playback rate of every cue and the dry fire (pitch tweak per
+ * gun), `gain` their level. Override files are relative to the gun folder.
+ *
+ * The family folder has its own `reload.json`:
+ *
+ *   { "cues": { "<cue>": { "files": ["<cue>_1.wav", "<cue>_2.wav"], "gain": 1 }, ... },
+ *     "dryfire": "dryfire.wav", "dryfireGain": 1, "sources": ["Freesound ... (CC0)"] }
+ *
+ * Files are relative to the family folder ("../common/magPouch_1.wav" is fine).
+ * Cue names are the ones in RELOAD_CUES; a cue a family does not list plays
+ * nothing. Both files load with the gun's shots (preload), and decoded buffers
+ * are shared between guns of one family. Built by scripts/audio/make_reload_sounds.py.
  */
 
 const WEAPON_MANIFEST_URL = "/assets/weapons/weapons.json";
@@ -49,6 +71,31 @@ const MAX_CASING_VOICES = 4;
 const MAX_LINK_VOICES = 4;
 const MAX_CYLINDER_VOICES = 2;
 const MAX_END_VOICES = 2;
+const MAX_RELOAD_VOICES = 4;
+
+const RELOAD_FAMILY_ROOT = "/assets/audio/weapons/reload/";
+const RELOAD_PITCH_JITTER = 0.025;
+/** Reload cues still sounding when the reload is interrupted fade out over this. */
+const RELOAD_STOP_FADE_S = 0.04;
+
+// The cue names are owned by the reload choreography, which fires them.
+import { RELOAD_CUES, type ReloadCue } from "../weapons/reload-choreography";
+export { RELOAD_CUES, type ReloadCue };
+
+type ReloadCueSounds = {
+  buffers: AudioBuffer[];
+  gain: number;
+  /** Last variation played, so the next pick differs. */
+  last: AudioBuffer | null;
+};
+
+export type ReloadSoundSet = {
+  cues: Map<string, ReloadCueSounds>;
+  dryFire: AudioBuffer | null;
+  dryFireGain: number;
+  rate: number;
+  gain: number;
+};
 
 export type GunSoundSet = {
   shots: AudioBuffer[];
@@ -65,6 +112,8 @@ export type GunSoundSet = {
   hissLong: AudioBuffer | null;
   hissMinShots: number;
   hissLongShots: number;
+  /** Reload cues and dry fire (reload.json); null when the gun has none. */
+  reload: ReloadSoundSet | null;
 };
 
 type ManifestEntry = { sound?: { dir?: unknown } };
@@ -87,6 +136,64 @@ function loadManifest(): Promise<Record<string, ManifestEntry>> {
       return {};
     }) as Promise<Record<string, ManifestEntry>>;
   return manifestRequest;
+}
+
+type CueSpec = { files: string[]; gain: number; base: string };
+
+const readJson = (url: string) =>
+  fetch(url)
+    .then((response) => (response.ok ? response.json() : null))
+    .catch(() => null) as Promise<Record<string, unknown> | null>;
+
+/** Resolves `file` (may contain "../") against the folder path `base`. */
+const resolvePath = (base: string, file: string) =>
+  file.startsWith("/") ? file : new URL(file, `http://local${base}`).pathname;
+
+function readCueSpecs(raw: unknown, base: string, into: Map<string, CueSpec>) {
+  if (!raw || typeof raw !== "object") return;
+  for (const [cue, value] of Object.entries(raw as Record<string, unknown>)) {
+    const entry = value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+    const files = Array.isArray(value) ? stringList(value) : stringList(entry?.files);
+    if (files.length > 0) into.set(cue, { files, gain: numberOr(entry?.gain, 1), base });
+  }
+}
+
+/** Loads a gun's reload cues and dry fire from `<dir>reload.json` and its family. */
+async function loadReloadSet(context: BaseAudioContext, dir: string): Promise<ReloadSoundSet | null> {
+  const gun = await readJson(`${dir}reload.json`);
+  if (!gun) return null;
+  const family = stringOrNull(gun.family);
+  const familyDir = family ? `${RELOAD_FAMILY_ROOT}${family}/` : null;
+  const familyInfo = familyDir ? await readJson(`${familyDir}reload.json`) : null;
+
+  const specs = new Map<string, CueSpec>();
+  if (familyDir && familyInfo) readCueSpecs(familyInfo.cues, familyDir, specs);
+  readCueSpecs(gun.cues, dir, specs);
+  const gunDryFire = stringOrNull(gun.dryfire);
+  const familyDryFire = stringOrNull(familyInfo?.dryfire);
+  const dryFireUrl = gunDryFire
+    ? resolvePath(dir, gunDryFire)
+    : familyDir && familyDryFire ? resolvePath(familyDir, familyDryFire) : null;
+
+  const entries = [...specs.entries()];
+  const [cueBuffers, dryFire] = await Promise.all([
+    Promise.all(entries.map(([, spec]) =>
+      Promise.all(spec.files.map((file) => loadAudioBuffer(context, resolvePath(spec.base, file)))))),
+    dryFireUrl ? loadAudioBuffer(context, dryFireUrl) : Promise.resolve(null),
+  ]);
+  const cues = new Map<string, ReloadCueSounds>();
+  entries.forEach(([cue, spec], index) => {
+    const buffers = loaded(cueBuffers[index]);
+    if (buffers.length > 0) cues.set(cue, { buffers, gain: spec.gain, last: null });
+  });
+  if (cues.size === 0 && !dryFire) return null;
+  return {
+    cues,
+    dryFire,
+    dryFireGain: numberOr(gun.dryfireGain, numberOr(familyInfo?.dryfireGain, 1)),
+    rate: numberOr(gun.rate, 1),
+    gain: numberOr(gun.gain, 1),
+  };
 }
 
 async function loadGunSoundSet(
@@ -116,7 +223,11 @@ async function loadGunSoundSet(
     pump: stringOrNull(info?.pump) ?? stringOrNull(extras?.pump),
     cylinder: stringList(info?.cylinder ?? extras?.cylinder),
   };
-  const [shots, tail, casings, casingCascade, hissShort, hissLong, bolt, pump, cylinder, links] =
+  const reloadRequest = loadReloadSet(context, dir).catch((error: unknown) => {
+    console.warn(`[Audio] Could not load the ${id} reload sounds`, error);
+    return null;
+  });
+  const [shots, tail, casings, casingCascade, hissShort, hissLong, bolt, pump, cylinder, links, reload] =
     await Promise.all([
       Promise.all(["shot_1.wav", "shot_2.wav", "shot_3.wav"].map(buffer)),
       buffer("tail.wav"),
@@ -128,6 +239,7 @@ async function loadGunSoundSet(
       optional(files.pump),
       Promise.all(files.cylinder.map(buffer)),
       Promise.all(files.links.map(buffer)),
+      reloadRequest,
     ]);
 
   const shotBuffers = loaded(shots);
@@ -153,6 +265,7 @@ async function loadGunSoundSet(
     hissLong,
     hissMinShots: numberOr(extras?.hissMinShots, 6),
     hissLongShots: numberOr(extras?.hissLongShots, 15),
+    reload,
   };
 }
 
@@ -227,6 +340,28 @@ class VoicePool {
     if (this.ends[index] <= context.currentTime) {
       this.sources[index] = null;
       this.gains[index] = null;
+    }
+  }
+
+  /** Fades every voice still sounding at `time` out over `fadeS`. */
+  fadeAll(time: number, fadeS: number) {
+    for (let i = 0; i < this.capacity; i += 1) {
+      const source = this.sources[i];
+      if (!source || this.ends[i] <= time) continue;
+      const gain = this.gains[i];
+      try {
+        if (gain) {
+          gain.gain.cancelScheduledValues(time);
+          gain.gain.setValueAtTime(this.levels[i], time);
+          gain.gain.linearRampToValueAtTime(0, time + fadeS);
+          source.stop(time + fadeS + 0.005);
+        } else {
+          source.stop(time);
+        }
+      } catch {
+        // Already stopped.
+      }
+      this.ends[i] = Math.min(this.ends[i], time + fadeS);
     }
   }
 
@@ -308,6 +443,8 @@ export class GunSoundPlayer {
   private readonly casingVoices = new VoicePool(MAX_CASING_VOICES, false);
   private readonly linkVoices = new VoicePool(MAX_LINK_VOICES, false);
   private readonly endVoices = new VoicePool(MAX_END_VOICES, true);
+  /** Reload cues and dry fire share this small pool. */
+  private readonly reloadVoices = new VoicePool(MAX_RELOAD_VOICES, true);
 
   private lastCasing: AudioBuffer | null = null;
   private lastLink: AudioBuffer | null = null;
@@ -330,6 +467,42 @@ export class GunSoundPlayer {
 
   has(id: WeaponId | null): boolean {
     return id !== null && this.sets.has(id);
+  }
+
+  /** True once this gun's set has loaded with at least one reload cue. */
+  hasReloadCues(id: WeaponId | null): boolean {
+    if (id === null) return false;
+    const reload = this.sets.get(id)?.reload;
+    return reload ? reload.cues.size > 0 : false;
+  }
+
+  /**
+   * Plays one reload cue of `id` now: a random variation (never the same twice
+   * in a row) with a little pitch jitter. Returns false (and plays nothing) when
+   * the set is not loaded or has no file for this cue.
+   */
+  playReloadCue(id: WeaponId, cue: ReloadCue | string): boolean {
+    const reload = this.sets.get(id)?.reload;
+    const sounds = reload?.cues.get(cue);
+    if (!reload || !sounds) return false;
+    sounds.last = pickNoRepeat(sounds.buffers, sounds.last);
+    const rate = reload.rate * jitter(RELOAD_PITCH_JITTER);
+    this.play(this.reloadVoices, sounds.last, this.context.currentTime, rate, reload.gain * sounds.gain, true);
+    return true;
+  }
+
+  /** Plays the gun's own dry-fire click. Returns false when it has none (yet). */
+  playDryFire(id: WeaponId): boolean {
+    const reload = this.sets.get(id)?.reload;
+    if (!reload?.dryFire) return false;
+    const rate = reload.rate * jitter(PITCH_JITTER);
+    this.play(this.reloadVoices, reload.dryFire, this.context.currentTime, rate, reload.gain * reload.dryFireGain, true);
+    return true;
+  }
+
+  /** Fades out the reload cues still sounding (an interrupted reload). */
+  stopReloadCues() {
+    this.reloadVoices.fadeAll(this.context.currentTime, RELOAD_STOP_FADE_S);
   }
 
   /** Loads a gun's set once; later calls share the same request. */
@@ -481,6 +654,7 @@ export class GunSoundPlayer {
     this.casingVoices.stopAll();
     this.linkVoices.stopAll();
     this.endVoices.stopAll();
+    this.reloadVoices.stopAll();
   }
 
   private timing(id: WeaponId): GunTiming {

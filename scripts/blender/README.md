@@ -20,7 +20,7 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `export_glb.py` | 9 | Checks a body or clothing piece against the specs (naming, bones, transforms, weights, triangles, textures, height) and exports `<name>.glb`, an optional `<name>_lod1.glb` (material names only: the game reuses LOD0's textured materials by name), and `<name>.report.json`. |
 | `export_weapon_glb.py` | guns | Checks a gun (first- or third-person) or optic against the specs (naming, root at the origin, barrel along -Y, sockets, moving parts, triangles, textures, length) and exports `<name>.glb` plus `<name>.report.json`. |
 | `make_review_guns.py` | guns (art-direction review) | Generates the review guns and optics procedurally (round 1: Forge, Wren, red dot in three styles; round 2: Anvil, Viper, Kestrel and the 2x / 8x scopes in shape variants), bakes one texture set each, runs the `export_weapon_glb.py` check and renders stills. See "Review guns". |
-| `make_anims.py` | animations | Builds the procedural animation set (31 clips: rifle, unarmed, crouch) for one body and exports `gt_<m\|f>_anims_<body>.glb`: armature only, one glTF animation per clip. Optional EEVEE contact sheets. See "Animations". |
+| `make_anims.py` | animations | Builds the procedural animation set (35 clips: rifle, pistol upper-body, unarmed, crouch) for one body and exports `gt_<m\|f>_anims_<body>.glb`: armature only, one glTF animation per clip. Optional EEVEE contact sheets. See "Animations". |
 | `smoke_test.py` | — | Builds both MPFB bases, exports them, re-imports the GLBs and checks bones, materials, height, influences and budgets. |
 | `gt_blender.py` | — | Shared helpers; keep it next to the other scripts. |
 
@@ -123,7 +123,7 @@ straight ahead; `--tile 300x360`, `--cols 5`, `--rows 4`); `--clips a,b` limits 
 run (it skips the export); `--tag`, `--sex` for a body the script does not know;
 `--no-export`.
 
-31 clips. Speeds are the same for both bodies (strides are set in metres, not scaled by
+35 clips (31 plus the pistol upper-body clips `pistolIdle`, `pistolAimHold`, `pistolCrouchIdle`, `pistolCrouchAim`, which reuse the rifle clips' legs, hips and Spine). Speeds are the same for both bodies (strides are set in metres, not scaled by
 leg length), and match the game's: walk 1.06, jog 5.7, sprint 9.2, crouch walk 2.73 m/s.
 
 | Clip | Frames | Seconds | Loop | m/s at 1x | Steps/min | Notes |

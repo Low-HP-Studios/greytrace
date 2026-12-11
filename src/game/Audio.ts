@@ -1,5 +1,5 @@
 import { loadAudioBuffer } from './AssetLoader';
-import { GunSoundPlayer } from './audio/gun-sounds';
+import { GunSoundPlayer, type ReloadCue } from './audio/gun-sounds';
 import type { WeaponKind } from './Weapon';
 import type { WeaponId } from './weapons/catalog';
 
@@ -112,9 +112,9 @@ const AUDIO_BUFFER_KEYS: AudioBufferKey[] = [
   'uiPress',
 ];
 
-// Gun shots, reloads, dry fire and the kill confirm have no bundled file:
-// each gun's own set (audio/gun-sounds.ts) covers shots, and the rest use the
-// synth fallbacks below until licensed recordings are added.
+// Gun shots, reloads, dry fire and the kill confirm have no bundled file here:
+// each gun's own set (audio/gun-sounds.ts) covers shots, reload cues and dry
+// fire; the kill confirm (and dry fire before a set loads) use the synth fallbacks below.
 const AUDIO_URL_CANDIDATES: Record<AudioBufferKey, readonly string[]> = {
   rifleShot: [],
   sniperShot: [],
@@ -546,6 +546,39 @@ export class AudioManager {
     this.gunSounds?.endRun(cutAction);
   }
 
+  /**
+   * True once this gun's reload cues have loaded (with its shots, see
+   * preloadGunSounds). While true, `playReload` stays silent for the gun so the
+   * old reload sound never doubles the cues.
+   */
+  hasReloadCues(id: WeaponId | null): boolean {
+    return this.gunSounds?.hasReloadCues(id) ?? false;
+  }
+
+  /**
+   * One reload cue of this gun (magOut, magIn, chargingBack, ...) through the
+   * gun bus, fired by the reload choreography at the moment it happens. Picks a
+   * variation without immediate repeats, with a little pitch jitter; plays
+   * nothing when the gun's family has no file for the cue or its set is not
+   * loaded yet (that starts the load).
+   */
+  playReloadCue(id: WeaponId, cue: ReloadCue) {
+    if (!this.context || this.context.state !== 'running' || !this.gunSounds) {
+      return;
+    }
+    if (this.gunSounds.playReloadCue(id, cue)) {
+      return;
+    }
+    if (!this.gunSounds.has(id)) {
+      void this.gunSounds.preload(id);
+    }
+  }
+
+  /** Fades out reload cues still sounding: call when a reload is interrupted (switch, menu). */
+  stopReloadCues() {
+    this.gunSounds?.stopReloadCues();
+  }
+
   playGunshot(kind: WeaponKind = 'rifle') {
     if (!this.context || this.context.state !== 'running' || !this.gunGain) {
       return;
@@ -688,7 +721,11 @@ export class AudioManager {
     osc.stop(now + 0.09);
   }
 
-  playDryFire() {
+  /**
+   * Empty-trigger click. With `gunId`, plays that gun's own dryfire file when
+   * its set has one; otherwise (or without `gunId`) the generic click below.
+   */
+  playDryFire(gunId?: WeaponId) {
     if (!this.context || this.context.state !== 'running' || !this.gunGain) {
       return;
     }
@@ -698,6 +735,15 @@ export class AudioManager {
       return;
     }
     this.lastDryFireAtSeconds = now;
+
+    if (gunId && this.gunSounds) {
+      if (this.gunSounds.playDryFire(gunId)) {
+        return;
+      }
+      if (!this.gunSounds.has(gunId)) {
+        void this.gunSounds.preload(gunId);
+      }
+    }
 
     if (this.buffers.dryFire) {
       const source = this.context.createBufferSource();
@@ -745,8 +791,21 @@ export class AudioManager {
     }
   }
 
-  playReload(kind: WeaponKind = 'rifle', maxDurationSeconds?: number) {
+  /**
+   * The old whole-reload sound (one file per weapon kind, none bundled now).
+   * Pass `gunId`: guns whose reload cues have loaded stay silent here, since
+   * the choreography plays their cues (`playReloadCue`).
+   */
+  playReload(
+    kind: WeaponKind = 'rifle',
+    maxDurationSeconds?: number,
+    gunId?: WeaponId,
+  ) {
     if (!this.context || this.context.state !== 'running' || !this.gunGain) {
+      return;
+    }
+    if (gunId && this.hasReloadCues(gunId)) {
+      this.cancelReload();
       return;
     }
 

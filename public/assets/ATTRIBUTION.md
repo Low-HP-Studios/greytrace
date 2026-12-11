@@ -27,8 +27,9 @@ Checked on the Fab listings on 2026-12-09: both use the Fab Standard License and
 | Files | Source | Author | License | Notes |
 | --- | --- | --- | --- | --- |
 | Shots, tails, casings, belt links, heat hiss, bolt, pump and cylinder sounds | Layered and processed by `scripts/audio/make_review_sounds.py` from Freesound recordings, listed per gun with links in [`audio/weapons/SOURCES.md`](audio/weapons/SOURCES.md) | Various Freesound uploaders | CC0 1.0 (checked on each sound page) | Built from 128 kbps previews; swap in the original recordings before release. |
+| Reload cues and dry-fire clicks (`reload/<family>/*.wav`, `reload/common/magPouch_*.wav`, `<gun>/reload.json`) | Cut and levelled by `scripts/audio/make_reload_sounds.py` from Freesound recordings, listed per family with links in [`audio/weapons/SOURCES.md`](audio/weapons/SOURCES.md) | Various Freesound uploaders | CC0 1.0 (checked on each sound page) | Built from 128 kbps previews; swap in the original recordings before release. |
 
-The older placeholders with no recorded source or licence (the gold-skin rifle and sniper FBX, the sights FBX, and the gunshot, sniper shell, reload, dry-fire and kill sounds) were removed on 2026-12-10. Reloads, dry fire and the kill confirm use the synthesized fallbacks in `src/game/Audio.ts` until licensed recordings are added.
+The older placeholders with no recorded source or licence (the gold-skin rifle and sniper FBX, the sights FBX, and the gunshot, sniper shell, reload, dry-fire and kill sounds) were removed on 2026-12-10. Reload cues and per-gun dry fire were added on 2026-12-11 (row above); the kill confirm, and dry fire for a gun whose set has not loaded, still use the synthesized fallbacks in `src/game/Audio.ts`.
 
 Still unrecorded: the footstep, slide and crouch sounds (`/public/assets/audio/footsteps/`), `hit.wav` and the UI sounds (`/public/assets/audio/ui/`). Record a source or replace them before release.
 

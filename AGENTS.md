@@ -36,6 +36,7 @@ Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, 
 - **`Targets.tsx`** — Shootable character targets with HP, hit flash, death/respawn, plus helpers (`createDefaultTargets`, `raycastTargets`).
 - **`Audio.ts`**, **`audio/gun-sounds.ts`** — `AudioManager` (Web Audio API) with voice pooling; each gun plays its own sound set from `public/assets/audio/weapons/<gun>/`; synthesizes fallbacks when files are missing (reload, dry fire, kill confirm).
 - **`weapons/gun-parts.ts`** — Animates the held gun's moving parts (trigger, bolt/slide, pump, cylinder, hammer, mag) from the weapon state.
+- **`weapons/reload-choreography.ts`** — Per-gun reload styles (magazine rifle, pistol, bolt action, shotgun, revolver, heavy): timelines for the gun pose, the left-hand target and part states, and the reload sound cues (`AudioManager.playReloadCue`); empty vs tactical reloads come from `WeaponSystem`.
 - **`weapons/stances.ts`**, **`scene/runtime/weapon-stance.ts`**, **`scene/runtime/arm-ik.ts`** — Per-gun stance class (rifle, long rifle, heavy, shotgun, pistol) and placement, and the two-bone arm IK that puts both hands on the held gun in first and third person after the animation plays.
 - **`scene/practice-maps.ts`** — Map registry. Only `range` (procedural target range) for now; a configurable arena is planned after the asset phase.
 - **`scene/MapEnvironment.tsx`** — Renders the active map environment and the procedural day sky.

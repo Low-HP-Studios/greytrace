@@ -4,12 +4,14 @@ import {
   CYLINDER_AFTER_SHOT_S,
   PUMP_AFTER_SHOT_S,
 } from "../audio/gun-sounds";
-import type { WeaponShotEvent } from "../Weapon";
+import type { WeaponDryFireEvent, WeaponShotEvent } from "../Weapon";
 import { getWeapon, type WeaponDefinition, type WeaponId } from "./catalog";
+import { createGunReloadRig, type GunReloadRig, type ReloadFrame } from "./reload-choreography";
 
 /**
  * Moving parts of the held gun: trigger, bolt or slide, pump, revolver
- * cylinder and hammer, and a magazine drop during reloads. Each part's rest
+ * cylinder, crane and hammer, top cover, and the magazine. During a reload
+ * the parts follow the reload choreography (reload-choreography.ts). Each part's rest
  * transform is stored once and every pose is relative to it.
  *
  * Axes are the gun's GLB frame (scripts/blender/make_review_guns.py): barrel
@@ -26,15 +28,15 @@ type GunPartProfile = {
   pumpTravel: number;
   /** Revolver chambers: the cylinder turns 1/n per shot. */
   chambers: number;
-  /** Whether part_mag drops out during a reload (not for the Breach's loose shell). */
-  magDrops: boolean;
+  /** The slide (part_bolt) locks back on an empty magazine (pistols). */
+  slideLocks: boolean;
 };
 
 const DEFAULT_PROFILE: GunPartProfile = {
   boltTravel: 0.03,
   pumpTravel: 0,
   chambers: 6,
-  magDrops: true,
+  slideLocks: false,
 };
 
 const GUN_PART_PROFILES: Partial<Record<WeaponId, Partial<GunPartProfile>>> = {
@@ -48,16 +50,16 @@ const GUN_PART_PROFILES: Partial<Record<WeaponId, Partial<GunPartProfile>>> = {
   // Rear port -182 to -118 mm, filled by the bolt.
   arc: { boltTravel: 0.045 },
   // Port 18-58 mm, knob slot 8-66 mm.
-  lancer: { boltTravel: 0.028 },
+  lancer: { boltTravel: 0.028, slideLocks: true },
   // Feed port 110-170 mm.
   grinder: { boltTravel: 0.045 },
   // Pistol slides: ejection window about 36 mm.
-  wren: { boltTravel: 0.024 },
-  hornet: { boltTravel: 0.024 },
+  wren: { boltTravel: 0.024, slideLocks: true },
+  hornet: { boltTravel: 0.024, slideLocks: true },
   // Bolt actions: the bolt face clears the port (96-172 / 104-170 mm).
   kestrel: { boltTravel: 0.06 },
   pike: { boltTravel: 0.055 },
-  breach: { pumpTravel: 0.07, magDrops: false },
+  breach: { pumpTravel: 0.07 },
   // Six chambers (bores at 60 * k + 60 degrees).
   anvil: { chambers: 6 },
 };
@@ -111,12 +113,8 @@ const BREACH_PUMP: StrokeTiming = {
 const CYLINDER_TURN_FROM_MS = CYLINDER_MS;
 const CYLINDER_TURN_TO_MS = CYLINDER_MS + 40;
 
-/** Reload magazine drop, as shares of the reload. */
-const MAG_DROP_M = 0.25;
-const MAG_OUT_FROM = 0.06;
-const MAG_OUT_TO = 0.22;
-const MAG_IN_FROM = 0.5;
-const MAG_IN_TO = 0.72;
+/** Double-action dry fire: the hammer comes back, then falls. */
+const HAMMER_DRY_COCK_MS = 55;
 
 type PartRest = {
   node: THREE.Object3D;
@@ -127,6 +125,7 @@ type PartRest = {
 
 /** What the animator reads from a shot event (the review page fakes these). */
 export type GunPartShot = Pick<WeaponShotEvent, "timestamp" | "pelletIndex" | "weaponId">;
+export type GunPartDryFire = Pick<WeaponDryFireEvent, "timestamp" | "weaponId">;
 
 export type GunParts = {
   id: WeaponId;
@@ -138,6 +137,12 @@ export type GunParts = {
   cylinder: PartRest | null;
   hammer: PartRest | null;
   mag: PartRest | null;
+  /** Anvil: the empty the cylinder swings out on (part_cylinder's parent). */
+  crane: PartRest | null;
+  /** Grinder: the top cover, hinged at its front. */
+  cover: PartRest | null;
+  /** Where the left hand goes during a reload, and the reload travel. */
+  reload: GunReloadRig;
   posed: boolean;
 };
 
@@ -164,6 +169,9 @@ export function createGunParts(root: THREE.Object3D, id: WeaponId): GunParts {
     cylinder: restOf(root, "part_cylinder"),
     hammer: restOf(root, "part_hammer"),
     mag: restOf(root, "part_mag"),
+    crane: restOf(root, "part_crane"),
+    cover: restOf(root, "part_cover"),
+    reload: createGunReloadRig(root, id),
     posed: false,
   };
 }
@@ -184,6 +192,8 @@ export function resetGunParts(parts: GunParts) {
   restore(parts.cylinder);
   restore(parts.hammer);
   restore(parts.mag);
+  restore(parts.crane);
+  restore(parts.cover);
   parts.posed = false;
 }
 
@@ -232,6 +242,7 @@ function recoilCycle(sinceShotMs: number, cycleMs: number) {
 export class GunPartAnimator {
   private parts: GunParts | null = null;
   private lastShotMs = -Infinity;
+  private lastDryFireMs = -Infinity;
   private cylinderSteps = 0;
   private hammerAtShot = 0;
   private hammerCock = 0;
@@ -241,6 +252,7 @@ export class GunPartAnimator {
     if (this.parts) resetGunParts(this.parts);
     this.parts = parts;
     this.lastShotMs = -Infinity;
+    this.lastDryFireMs = -Infinity;
     this.cylinderSteps = 0;
     this.hammerAtShot = 0;
     this.hammerCock = 0;
@@ -254,17 +266,22 @@ export class GunPartAnimator {
   /**
    * `parts` is the gun in the hand (null when holstered or mid-switch to
    * none); `shots` are this frame's shot events; `triggerHeld` the fire input;
-   * `reloadProgress` is 0-1 during a reload of this gun, else null.
+   * `reload` the reload choreography of this gun (null when it isn't
+   * reloading); `dryFires` this frame's empty trigger pulls; `magEmpty` that
+   * its magazine is empty (pistol slides lock back).
    */
   update(
     parts: GunParts | null,
     nowMs: number,
     shots: readonly GunPartShot[],
     triggerHeld: boolean,
-    reloadProgress: number | null,
+    reload: ReloadFrame | null,
+    dryFires: readonly GunPartDryFire[] = [],
+    magEmpty = false,
   ) {
     this.switchTo(parts);
     if (!parts) return;
+    if (reload && (!reload.active || reload.weaponId !== parts.id)) reload = null;
 
     for (const shot of shots) {
       if (shot.pelletIndex !== 0 || shot.weaponId !== parts.id) continue;
@@ -272,40 +289,61 @@ export class GunPartAnimator {
       this.hammerAtShot = this.hammerCock;
       this.lastShotMs = shot.timestamp;
     }
-    if (!Number.isFinite(this.lastShotMs) && reloadProgress === null) {
+    for (const dry of dryFires) {
+      if (dry.weaponId === parts.id) this.lastDryFireMs = dry.timestamp;
+    }
+    if (!Number.isFinite(this.lastShotMs) && !Number.isFinite(this.lastDryFireMs) && reload === null) {
       resetGunParts(parts);
       return;
     }
     parts.posed = true;
 
     const { definition, profile } = parts;
+    const rig = parts.reload;
     const since = nowMs - this.lastShotMs;
+    const sinceDry = nowMs - this.lastDryFireMs;
 
-    // Trigger: held back through an automatic string, a short pull otherwise.
+    // Trigger: held back through an automatic string, a short pull otherwise
+    // (a dry fire pulls it too).
     const autoHeld = definition.fireMode === "auto" &&
       triggerHeld &&
       since < definition.fireIntervalMs * 1.5 + 30;
-    const pull = autoHeld || since < TRIGGER_HOLD_MS
+    const sinceTrigger = Math.min(since, sinceDry);
+    const pull = autoHeld || sinceTrigger < TRIGGER_HOLD_MS
       ? 1
-      : 1 - easeOut(span(since, TRIGGER_HOLD_MS, TRIGGER_HOLD_MS + TRIGGER_RETURN_MS));
+      : 1 - easeOut(span(sinceTrigger, TRIGGER_HOLD_MS, TRIGGER_HOLD_MS + TRIGGER_RETURN_MS));
     rotateAbout(parts.trigger, X_AXIS, pull * TRIGGER_PULL_RAD);
 
     // Bolt or slide.
     if (parts.bolt) {
       let back: number;
+      let recoilBackMs = 0;
       if (parts.id === "kestrel") {
         back = stroke(since, KESTREL_BOLT);
       } else if (parts.id === "pike" || definition.fireMode === "bolt") {
         back = stroke(since, PIKE_BOLT);
       } else {
         const intervalMs = definition.burst ? definition.burst.intervalMs : definition.fireIntervalMs;
-        back = recoilCycle(since, Math.min(BOLT_CYCLE_MAX_MS, intervalMs * BOLT_CYCLE_FRACTION));
+        const cycleMs = Math.min(BOLT_CYCLE_MAX_MS, intervalMs * BOLT_CYCLE_FRACTION);
+        back = recoilCycle(since, cycleMs);
+        recoilBackMs = cycleMs * BOLT_BACK_SHARE;
+      }
+      if (reload) {
+        // The choreography drives the bolt (a bolt action's own stroke would cycle it twice).
+        back = rig.style === "boltAction" ? reload.bolt : Math.max(back, reload.bolt);
+      } else if (profile.slideLocks && magEmpty && since >= recoilBackMs) {
+        // Slide lock: the slide stays back after the shot that emptied the magazine.
+        back = 1;
       }
       slideBack(parts.bolt, back * profile.boltTravel);
+      if (rig.boltLift > 0) rotateAbout(parts.bolt, Z_AXIS, -(reload ? reload.boltLift : 0) * rig.boltLift);
     }
 
-    // Pump: racked after each shot.
-    if (parts.pump) slideBack(parts.pump, stroke(since, BREACH_PUMP) * profile.pumpTravel);
+    // Pump: racked after each shot, and at the end of an empty reload.
+    if (parts.pump) {
+      const pump = Math.max(stroke(since, BREACH_PUMP), reload ? reload.pump : 0);
+      slideBack(parts.pump, pump * profile.pumpTravel);
+    }
 
     // Revolver: the cylinder turns one chamber and the hammer cocks with it;
     // the hammer falls on the next shot.
@@ -316,28 +354,36 @@ export class GunPartAnimator {
       const step = (Math.PI * 2) / profile.chambers;
       rotateAbout(parts.cylinder, Z_AXIS, (this.cylinderSteps + turn) * step);
     }
+    // The crane swings the cylinder out to the gun's left (about the barrel axis).
+    if (parts.crane) rotateAbout(parts.crane, Z_AXIS, -(reload ? reload.crane : 0) * rig.craneSwing);
     if (parts.hammer) {
       if (Number.isFinite(this.lastShotMs)) {
         this.hammerCock = since < CYLINDER_TURN_FROM_MS
           ? this.hammerAtShot * (1 - span(since, 0, HAMMER_FALL_MS))
           : turn;
       }
+      if (sinceDry < since) {
+        // Dry fire, double action: the hammer comes back and falls on the empty chamber, then stays down.
+        this.hammerCock = sinceDry < HAMMER_DRY_COCK_MS
+          ? Math.max(this.hammerCock, easeIn(sinceDry / HAMMER_DRY_COCK_MS))
+          : 1 - span(sinceDry, HAMMER_DRY_COCK_MS, HAMMER_DRY_COCK_MS + HAMMER_FALL_MS);
+      }
       rotateAbout(parts.hammer, X_AXIS, this.hammerCock * HAMMER_COCK_RAD);
     }
 
-    // Magazine: drops out, then the fresh one comes up from below.
-    if (parts.mag && profile.magDrops) {
-      let drop = 0;
-      if (reloadProgress !== null) {
-        drop = reloadProgress < MAG_IN_FROM
-          ? easeIn(span(reloadProgress, MAG_OUT_FROM, MAG_OUT_TO))
-          : 1 - easeOut(span(reloadProgress, MAG_IN_FROM, MAG_IN_TO));
-      }
+    // Top cover: its rear edge comes up on the front hinge.
+    if (parts.cover) rotateAbout(parts.cover, X_AXIS, (reload ? reload.cover : 0) * rig.coverOpen);
+
+    // Magazine (the Breach's shell, the Grinder's box): out of the well,
+    // hidden in a pouch, or in the hand (weapon-stance.ts puts it there; until
+    // then it waits below the well).
+    if (parts.mag) {
       const mag = parts.mag;
       mag.node.position.copy(mag.position);
-      mag.node.position.y -= drop * MAG_DROP_M;
-      // Fully out: hidden by scale (visibility belongs to the scope mask).
-      if (drop >= 1) mag.node.scale.setScalar(1e-4);
+      mag.node.quaternion.copy(mag.quaternion);
+      if (reload) mag.node.position.y -= reload.magDrop * rig.magDropM;
+      // Hidden by scale (visibility belongs to the scope mask).
+      if (reload?.magMode === "hidden") mag.node.scale.setScalar(1e-4);
       else mag.node.scale.copy(mag.scale);
     }
   }

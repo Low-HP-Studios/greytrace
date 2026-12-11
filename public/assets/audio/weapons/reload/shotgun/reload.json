@@ -1,0 +1,44 @@
+{
+  "cues": {
+    "shellInsert": {
+      "files": [
+        "shellInsert_1.wav",
+        "shellInsert_2.wav",
+        "shellInsert_3.wav"
+      ],
+      "gain": 1
+    },
+    "pumpBack": {
+      "files": [
+        "pumpBack_1.wav",
+        "pumpBack_2.wav"
+      ],
+      "gain": 1
+    },
+    "pumpForward": {
+      "files": [
+        "pumpForward_1.wav",
+        "pumpForward_2.wav"
+      ],
+      "gain": 1
+    },
+    "magPouch": {
+      "files": [
+        "../common/magPouch_1.wav",
+        "../common/magPouch_2.wav",
+        "../common/magPouch_3.wav"
+      ],
+      "gain": 1
+    }
+  },
+  "dryfire": "dryfire.wav",
+  "sources": [
+    "Freesound 435404 by moosegravy (CC0)",
+    "Freesound 536231 by Rudmer_Rotteveel (CC0)",
+    "Freesound 555153 by nomerodin1 (CC0)",
+    "Freesound 683186 by Shark_Anthony (CC0)",
+    "Freesound 725402 by serøutōnin--deprivəd (CC0)",
+    "Freesound 755495 by TotallyPhilip (CC0)",
+    "Freesound 882671 by serøutōnin--deprivəd (CC0)"
+  ]
+}

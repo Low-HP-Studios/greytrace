@@ -63,6 +63,11 @@ const GT_CLIP_META = {
   rifleRun: loop(RUN_SPEED),
   rifleCrouchIdle: hold,
   rifleCrouchAim: hold,
+  // Pistol upper bodies (played over the rifle clips' legs).
+  pistolIdle: hold,
+  pistolAimHold: hold,
+  pistolCrouchIdle: hold,
+  pistolCrouchAim: hold,
   rifleCrouchWalk: loop(CROUCH_SPEED),
   rifleCrouchWalkBack: loop(CROUCH_SPEED, STEPS_CROUCH_BACK),
   rifleCrouchWalkLeft: loop(CROUCH_SPEED),
@@ -227,6 +232,10 @@ export type ClipSetRequest = {
   armed?: boolean;
   /** ADS or firing: the upper body holds the aim pose over the legs. */
   aiming?: boolean;
+  /** A pistol-stance gun in hand: the upper body plays the pistol clips. */
+  pistol?: boolean;
+  /** Pistol at eye line (aiming, firing or just after a shot); else low ready. */
+  pistolRaised?: boolean;
 };
 
 /**
@@ -355,6 +364,14 @@ export function resolveClipSetPlan(
     ) {
       upper = "rifleAimHold";
     }
+  }
+  // Pistols: square chest and level head from the pistol clips, over every
+  // gait but the sprint (the sprint carry lowers the pistol by IK).
+  if (armed && request.pistol && legs !== "rifleRun") {
+    const raised = request.pistolRaised ?? aiming;
+    upper = legsMotion.startsWith("crouch")
+      ? (raised ? "pistolCrouchAim" : "pistolCrouchIdle")
+      : (raised ? "pistolAimHold" : "pistolIdle");
   }
   if (upper === legs) upper = null;
 

@@ -45,6 +45,7 @@ import {
 import { BloodImpactMarks, BulletImpactMarks } from "./ImpactMarks";
 import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
+import { ReloadChoreographer } from "../weapons/reload-choreography";
 import {
   BLOOD_SPLAT_LIFETIME_MS,
   type BloodSplatMark,
@@ -120,6 +121,7 @@ import {
   updateTracerMesh,
 } from "./runtime/weapon-visuals";
 import {
+  applyReloadGunPose,
   applyStanceArmIK,
   computeGunHandTargets,
   computePistolPose,
@@ -236,15 +238,21 @@ const SCOPED_VIEW_ADS_T = 0.9;
 const _fpShift = new THREE.Vector3();
 
 // Per-weapon stances (runtime/weapon-stance.ts).
-/** Share of the rifle clips' chest twist taken out while holding a pistol. */
 /** How far the heavy may slide back at the hip before the stock meets the body. */
 const HEAVY_HIP_MAX_PULL = 0.08;
+/**
+ * Share of the chest twist taken out while holding a pistol. The pistol clips
+ * are already square (so this measures ~0 over them); it still matters where a
+ * rifle clip plays the whole body, as in the sprint.
+ */
 const PISTOL_TWIST_REDUCTION = 0.8;
 /** How fast the stance blends follow their targets (1/s, THREE.MathUtils.damp). */
 const STANCE_BLEND_RATE = 10;
 const ARM_IK_BLEND_RATE = 14;
 /** The pistol stays at eye line this long after a shot. */
 const PISTOL_AIM_HOLD_MS = 900;
+/** Third person: how far the head tips down to watch the gun during a reload. */
+const RELOAD_HEAD_DOWN_ANGLE = THREE.MathUtils.degToRad(22);
 /** A weapon switch carries a pistol all the way to its thigh holster, a long gun part of the way to the back. */
 const THIGH_HOLSTER_REACH = 1;
 const BACK_HOLSTER_REACH = 0.45;
@@ -372,6 +380,10 @@ export const GameplayRuntime = forwardRef<
     // The loaded guns are cached across mounts: leave them at rest.
     return () => gunParts.reset();
   }, []);
+  // Per-gun reload timeline: gun pose, left hand, parts and sound cues.
+  const reloadChoreoRef = useRef(new ReloadChoreographer());
+  /** Last frame's reload pose weight: the head looks down at the gun (third person). */
+  const reloadLookRef = useRef(0);
   const audioRef = useRef(sharedAudioManager);
   const controllerRef = useRef<PlayerControllerApi | null>(null);
   const targetsRef = useRef(targets);
@@ -493,6 +505,8 @@ export const GameplayRuntime = forwardRef<
     right: 0,
     left: 0,
     lastShotMs: Number.NEGATIVE_INFINITY,
+    /** Last frame's displayed gun is a pistol (read by the next frame's anim request). */
+    pistolHeld: false,
   });
   const backWeaponAnchorRef = useRef<
     {
@@ -790,6 +804,7 @@ export const GameplayRuntime = forwardRef<
   useEffect(() => {
     return () => {
       audioRef.current.cancelReload();
+      audioRef.current.stopReloadCues();
       audioRef.current.cancelSniperShelling();
       audioRef.current.endGunRun(true);
     };
@@ -965,6 +980,7 @@ export const GameplayRuntime = forwardRef<
       const weapon = weaponRef.current;
       if (action === "equipRifle") {
         audioRef.current.cancelReload();
+        audioRef.current.stopReloadCues();
         audioRef.current.cancelSniperShelling();
         audioRef.current.endGunRun(true);
         weapon.setActiveSlot("slotA");
@@ -973,6 +989,7 @@ export const GameplayRuntime = forwardRef<
       }
       if (action === "equipSniper") {
         audioRef.current.cancelReload();
+        audioRef.current.stopReloadCues();
         audioRef.current.cancelSniperShelling();
         audioRef.current.endGunRun(true);
         weapon.setActiveSlot("slotB");
@@ -981,6 +998,7 @@ export const GameplayRuntime = forwardRef<
       }
       if (action === "unarm") {
         audioRef.current.cancelReload();
+        audioRef.current.stopReloadCues();
         audioRef.current.cancelSniperShelling();
         audioRef.current.endGunRun(true);
         weapon.unarm(performance.now());
@@ -1102,6 +1120,7 @@ export const GameplayRuntime = forwardRef<
 
   const resetForMenu = useCallback(() => {
     audioRef.current.cancelReload();
+    audioRef.current.stopReloadCues();
     audioRef.current.cancelSniperShelling();
     audioRef.current.endGunRun(true);
     weaponRef.current.reset();
@@ -1122,6 +1141,8 @@ export const GameplayRuntime = forwardRef<
     lastSniperRechamberProgressStepRef.current = 100;
     lastReloadActiveRef.current = false;
     lastReloadWeaponKindRef.current = null;
+    reloadChoreoRef.current.reset();
+    reloadLookRef.current = 0;
     lastHudSyncKeyRef.current = "";
     bulletHittableMeshesRef.current = [];
     bulletHittableMeshesDirtyRef.current = true;
@@ -1323,7 +1344,11 @@ export const GameplayRuntime = forwardRef<
         previousReloadWeaponKind !== weaponReload.weaponKind)
     ) {
       audio.endGunRun();
-      audio.playReload(weaponReload.weaponKind, reloadDurationSeconds);
+      audio.playReload(
+        weaponReload.weaponKind,
+        reloadDurationSeconds,
+        weaponReload.weaponId ?? undefined,
+      );
     } else if (previousReloadActive && !reloadVisible) {
       audio.cancelReload();
     }
@@ -1741,9 +1766,7 @@ export const GameplayRuntime = forwardRef<
         slideState,
         weaponEquipped,
       );
-      upperBodyOverlayState = weaponEquipped
-        ? reloadVisible ? "rifleReload" : "rifleAimHold"
-        : null;
+      upperBodyOverlayState = weaponEquipped ? "rifleAimHold" : null;
     } else if (crouchTransitionState === "enter") {
       nextAnimState = crouchAimCompositeActive
         ? "rifleAimHold"
@@ -1876,12 +1899,16 @@ export const GameplayRuntime = forwardRef<
       }
     }
 
+    // Reloads keep the stance clip (the baked "rifleReload" would carry the
+    // gun with its own hand): the reload choreography poses the gun, the left
+    // hand and the gun's parts (weapons/reload-choreography.ts), and the head
+    // looks down at the gun.
     if (reloadVisible) {
       if (lowerBodyOverlayState && !slideMotionActive) {
         nextAnimState = lowerBodyOverlayState;
         lowerBodyOverlayState = null;
       }
-      upperBodyOverlayState = "rifleReload";
+      upperBodyOverlayState = "rifleAimHold";
       rifleReadyPoseActive = false;
     }
 
@@ -2015,6 +2042,8 @@ export const GameplayRuntime = forwardRef<
       groundSpeed: controller.getPlanarSpeed(),
       weaponEquipped,
       aiming: weaponEquipped && (adsActive || fireAnimationIntent),
+      pistol: weaponEquipped && stanceBlendRef.current.pistolHeld,
+      pistolRaised: stanceBlendRef.current.aim > 0.5,
       seekNormalizedTime: crouchTransitionSeekNormalized,
       desiredDurationSeconds:
         nextAnimState === "crouchEnter" || nextAnimState === "rifleCrouchEnter"
@@ -2041,13 +2070,6 @@ export const GameplayRuntime = forwardRef<
         : 0.12,
       upperBodyState: upperBodyOverlayState,
       upperBodyLocomotionScale: characterLocomotionScale,
-      upperBodySeekNormalizedTime: reloadVisible
-        ? weaponReload.progress
-        : undefined,
-      upperBodyDesiredDurationSeconds: reloadVisible
-        ? reloadDurationSeconds
-        : undefined,
-      upperBodyFadeDurationSeconds: reloadVisible ? 0.08 : undefined,
     });
     lastCharacterAnimStateRef.current = nextAnimState;
     const footstepPlaybackRate = resolveFootstepPlaybackRate(
@@ -2257,6 +2279,11 @@ export const GameplayRuntime = forwardRef<
             headBone.quaternion.premultiply(AIM_PITCH_HEAD_QUAT);
           }
         }
+        // Reloading: look down at the gun.
+        if (reloadLookRef.current > 0.001) {
+          HEAD_PITCH_QUAT.setFromAxisAngle(X_AXIS, RELOAD_HEAD_DOWN_ANGLE * reloadLookRef.current);
+          headBone.quaternion.premultiply(HEAD_PITCH_QUAT);
+        }
       }
     }
 
@@ -2404,6 +2431,7 @@ export const GameplayRuntime = forwardRef<
     const stanceSlot = resolveDisplayedSlot(weapon, switchState, forcedDisplaySlot);
     const stanceGun = stanceSlot ? gunsRef.current[stanceSlot] : null;
     const pistolHeld = stanceGun !== null && !isShoulderedStance(stanceGun.stance);
+    stanceBlend.pistolHeld = pistolHeld;
     const runAnimActive = nextAnimState === "rifleRun" ||
       nextAnimState === "rifleRunStart" ||
       nextAnimState === "rifleRunStop";
@@ -2485,6 +2513,36 @@ export const GameplayRuntime = forwardRef<
       scopedView,
       stancePlacement,
     );
+
+    // ── Reload choreography: gun pose offset (here, before the arms are
+    // solved), then the parts and left hand below ──
+    const reloadFrame = reloadChoreoRef.current.update(
+      displayedGun &&
+        weaponReload.weaponId === displayedGun.id &&
+        !switchState.active &&
+        weapon.getRaisedSlot() === stanceSlot
+        ? weaponReload
+        : null,
+      weapon.getCompletedReloadSerial(),
+    );
+    reloadLookRef.current = reloadFrame.active ? reloadFrame.weight : 0;
+    for (const cue of reloadFrame.cues) {
+      if (reloadFrame.weaponId) {
+        audio.playReloadCue(reloadFrame.weaponId, cue);
+      }
+    }
+    const reloadPoseBasis = firstPerson
+      ? camera.quaternion
+      : _stancePlacement.chestQuaternion ?? playerChar?.quaternion ?? null;
+    if (reloadFrame.active && characterWeaponRef.current && reloadPoseBasis) {
+      applyReloadGunPose(
+        characterWeaponRef.current,
+        reloadFrame,
+        reloadPoseBasis,
+        firstPerson,
+        characterModelScale,
+      );
+    }
     // Aiming puts the sights a few centimetres from the eye: pull the near
     // plane in so the rear sight and optic body are not clipped. Sniper-class
     // guns hide behind the DOM scope overlay and keep the normal near plane
@@ -2517,24 +2575,23 @@ export const GameplayRuntime = forwardRef<
     });
     weapon.setAiming(controller.getAdsLerp() > 0.85);
     const shots = weapon.update(clampedDelta, nowMs, camera);
-    const fireState = weapon.getFireState(nowMs);
-    if (
-      triggerHeldForWeapon &&
-      shots.length === 0 &&
-      fireState.blocked &&
-      fireState.reason === "empty"
-    ) {
-      audio.playDryFire();
+    // Dry fire: one click per trigger press on an empty magazine or mid-reload.
+    const dryFires = weapon.getDryFireEvents();
+    for (let i = 0; i < dryFires.length; i += 1) {
+      audio.playDryFire(dryFires[i].weaponId);
     }
     const postUpdateLoadout = weapon.getLoadoutState();
     const postUpdateReload = weapon.getReloadState(nowMs);
-    // Trigger, bolt, pump, cylinder and magazine of the gun in the hand.
+    const displayedSlotAmmo = stanceSlot ? postUpdateLoadout[stanceSlot].magAmmo : 1;
+    // Trigger, bolt, pump, cylinder, crane, cover and magazine of the gun in the hand.
     gunPartsRef.current.update(
       displayedGun?.parts ?? null,
       nowMs,
       shots,
       triggerHeldForWeapon,
-      postUpdateReload.active ? postUpdateReload.progress : null,
+      reloadFrame.active ? reloadFrame : null,
+      dryFires,
+      displayedSlotAmmo <= 0,
     );
 
     // ── Arms onto the gun: right palm on the grip, left on socket_hand_l ──
@@ -2548,10 +2605,7 @@ export const GameplayRuntime = forwardRef<
     ) {
       stanceBlend.right = THREE.MathUtils.damp(stanceBlend.right, 1, ARM_IK_BLEND_RATE, clampedDelta);
       stanceBlend.left = stanceBlend.right * (1 - resolveSwitchPoseBlend(switchState));
-      const reloadProgress = postUpdateReload.active &&
-          weapon.getRaisedSlot() === resolveDisplayedSlot(weapon, switchState, forcedDisplaySlot)
-        ? postUpdateReload.progress
-        : null;
+      const handReload = reloadFrame.active ? reloadFrame : null;
       ikWeaponGroup.updateMatrixWorld(true);
       computeGunHandTargets(
         stanceSkeleton,
@@ -2559,7 +2613,7 @@ export const GameplayRuntime = forwardRef<
         ikWeaponGroup,
         weaponHandAttach,
         characterModelScale,
-        reloadProgress,
+        handReload,
         _gunHandTargets,
       );
       if (!firstPerson && displayedGun.stance === "heavy") {
@@ -2572,7 +2626,7 @@ export const GameplayRuntime = forwardRef<
           ikWeaponGroup,
           weaponHandAttach,
           characterModelScale,
-          reloadProgress,
+          handReload,
           _cameraForward,
           1,
           _gunHandTargets,
@@ -2586,10 +2640,12 @@ export const GameplayRuntime = forwardRef<
           ikWeaponGroup,
           weaponHandAttach,
           characterModelScale,
-          reloadProgress,
+          handReload,
           _cameraForward,
           1 - controller.getAdsLerp(),
           _gunHandTargets,
+          Infinity,
+          handReload ? 1 - handReload.weight : 1,
         );
       }
       // Third person, the rifle clips already bend the elbows right.

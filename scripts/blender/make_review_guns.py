@@ -422,6 +422,7 @@ class Gun:
         self.parts = {}
         self.sockets = {}
         self.pivots = {}
+        self.hinges = {}          # empty name -> (position, [child parts]): a pivot node the parts hang from
         self.lens = None          # red dot: (outline, u, axis height)
         self.lenses = []          # scopes: [(radius, u, axis height)]
         self.lens_polys = []      # flat windows: [(outline in (x, v), u)]
@@ -440,6 +441,10 @@ class Gun:
 
     def pivot(self, part, x, u, v):
         self.pivots[part] = P(x, u, v)
+
+    def hinge(self, name, x, u, v, *children):
+        """An empty at (x, u, v) that the given parts are parented to, so the game can swing them on it."""
+        self.hinges[name] = (P(x, u, v), list(children))
 
 
 # ---------------------------------------------------------------- Forge (rifle)
@@ -821,6 +826,9 @@ def build_anvil(o):
         cuts.append(lathe("u", 0, 0, [(33, 21.3), (33, 24), (34.6, 24), (34.6, 21.3), (33, 21.3)], 24, "cavity", caps=False))
     g.add("part_cylinder", boolean(cyl, cuts))
     g.pivot("part_cylinder", 0, 22, 0)
+    # Crane: the cylinder swings out to the left on a rod along the barrel, low in the crane block
+    # (in front of and below the cylinder, a little to the left so the swung cylinder clears the frame).
+    g.hinge("part_crane", 6, 51, -20, "part_cylinder")
 
     # Barrel.
     def bore(mat):
@@ -2812,6 +2820,17 @@ def build_one(gun, style, opts, variant=None, final=False):
     root.empty_display_size = 0.05
     bpy.context.scene.collection.objects.link(root)
     meshes = split_parts(baked, part_names, g, root)
+    for hname, (hpos, children) in g.hinges.items():
+        h = bpy.data.objects.new(hname, None)
+        h.empty_display_type = "ARROWS"
+        h.empty_display_size = 0.02
+        h.location = hpos
+        h.parent = root
+        bpy.context.scene.collection.objects.link(h)
+        for obj in meshes:
+            if obj.name in children:
+                obj.parent = h
+                obj.location = g.pivots.get(obj.name, Vector((0, 0, 0))) - hpos
     if g.lens:
         meshes.append(make_lens(g, root, name))
     if g.lenses or g.lens_polys:

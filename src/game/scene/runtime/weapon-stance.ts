@@ -3,6 +3,13 @@ import { normalizeBoneName } from "../CharacterModel";
 import type { LoadedGun } from "../WeaponModels";
 import { STANCE_PROFILES, type WeaponStance } from "../../weapons/stances";
 import {
+  BODY_ANCHORS,
+  type HandAnchor,
+  isBodyAnchor,
+  type PalmStyle,
+  type ReloadFrame,
+} from "../../weapons/reload-choreography";
+import {
   type ArmChain,
   createArmChain,
   getBindMatrices,
@@ -194,12 +201,8 @@ export function computePistolPose(
 const HANDGUARD_SOCKET_MIN_FORWARD = 0.08;
 /** Cupping a pistol grip: the left palm sits over the right fingers, on the gun's left. */
 const GRIP_CUP_OFFSET = new THREE.Vector3(0.03, 0, 0.01);
-/** Reload: the left hand holds the magazine this far below socket_mag. */
-const MAG_GRAB_DEPTH = 0.09;
-/** Reload shares: reach for the magazine, ride it out and back in, return. */
-const RELOAD_REACH_TO = 0.08;
-const RELOAD_RETURN_FROM = 0.72;
-const RELOAD_RETURN_TO = 0.86;
+/** Reload: a hand moving between the gun and the body swings this far out of the straight line (metres). */
+const RELOAD_HAND_ARC = 0.06;
 
 export type GunHandTargets = {
   rightWrist: THREE.Vector3;
@@ -228,9 +231,6 @@ const _contact = new THREE.Vector3();
 const _d = new THREE.Vector3();
 const _n = new THREE.Vector3();
 const _across = new THREE.Vector3();
-const _magContact = new THREE.Vector3();
-const _magWrist = new THREE.Vector3();
-const _magQuat = new THREE.Quaternion();
 const _attachInverse = new THREE.Quaternion();
 const SIN_42 = Math.sin(THREE.MathUtils.degToRad(42));
 const COS_42 = Math.cos(THREE.MathUtils.degToRad(42));
@@ -256,10 +256,164 @@ function wristFromContact(
     .addScaledVector(n, -PALM_CONTACT_OFF_PALM * scale);
 }
 
-function reloadReach(progress: number) {
-  if (progress < RELOAD_REACH_TO) return THREE.MathUtils.smoothstep(progress, 0, RELOAD_REACH_TO);
-  if (progress < RELOAD_RETURN_FROM) return 1;
-  return 1 - THREE.MathUtils.smoothstep(progress, RELOAD_RETURN_FROM, RELOAD_RETURN_TO);
+// ── Reload: the left hand's anchors ──
+
+type HandPose = { contact: THREE.Vector3; wrist: THREE.Vector3; quat: THREE.Quaternion };
+const _gripPose: HandPose = { contact: new THREE.Vector3(), wrist: new THREE.Vector3(), quat: new THREE.Quaternion() };
+const _fromPose: HandPose = { contact: new THREE.Vector3(), wrist: new THREE.Vector3(), quat: new THREE.Quaternion() };
+const _toPose: HandPose = { contact: new THREE.Vector3(), wrist: new THREE.Vector3(), quat: new THREE.Quaternion() };
+const _anchorLocal = new THREE.Vector3();
+const _bodyPos = new THREE.Vector3();
+const _bodyQuat = new THREE.Quaternion();
+const _bodyX = new THREE.Vector3();
+const _bodyY = new THREE.Vector3();
+const _bodyZ = new THREE.Vector3();
+const _rootInverse = new THREE.Matrix4();
+const _arc = new THREE.Vector3();
+
+/** Palm frame (d fingers, n towards what it holds) for a style, from the gun axes or the chest's. */
+function palmFrame(style: PalmStyle) {
+  switch (style) {
+    case "under":
+      handguardPalm(_palm);
+      return;
+    case "side":
+      // On the gun's left, palm against it, fingers up and forward.
+      _n.copy(_right).multiplyScalar(0.95).addScaledVector(_up, -0.15).normalize();
+      _d.copy(_up).multiplyScalar(0.75).addScaledVector(_barrel, 0.45).normalize();
+      return;
+    case "rightSide":
+      // Reaching over to the gun's right side, fingers forward and down.
+      _n.copy(_right).multiplyScalar(-0.9).addScaledVector(_up, -0.3).normalize();
+      _d.copy(_barrel).multiplyScalar(0.8).addScaledVector(_up, -0.4).normalize();
+      return;
+    case "top":
+      // Over the top, fingers across to the gun's right.
+      _n.copy(_up).multiplyScalar(-1).addScaledVector(_right, 0.2).normalize();
+      _d.copy(_right).multiplyScalar(0.8).addScaledVector(_barrel, 0.45).normalize();
+      return;
+    case "rear":
+      // Pushing forward along the barrel, fingers up.
+      _n.copy(_barrel);
+      _d.copy(_up).multiplyScalar(0.9).addScaledVector(_right, 0.25).normalize();
+      return;
+    case "chest":
+      // Chest rig pouch: palm towards the chest, fingers down.
+      _n.copy(_bodyZ).multiplyScalar(-1);
+      _d.copy(_bodyY).multiplyScalar(-1);
+      return;
+    case "belt":
+      _n.copy(_bodyZ).multiplyScalar(-1).addScaledVector(_bodyX, -0.35).normalize();
+      _d.copy(_bodyY).multiplyScalar(-1).addScaledVector(_bodyZ, 0.25).normalize();
+      return;
+    case "hip":
+      _n.copy(_bodyX).multiplyScalar(-1).addScaledVector(_bodyZ, -0.2).normalize();
+      _d.copy(_bodyY).multiplyScalar(-1).addScaledVector(_bodyZ, 0.3).normalize();
+      return;
+  }
+}
+
+/**
+ * Contact, wrist and hand rotation of the left hand at a reload anchor. The
+ * gun axes (_barrel, _up, _right, _rootPos/_rootQuat) and _gripPose must be
+ * current. False if the anchor is missing on this gun (the caller keeps the grip).
+ */
+function resolveAnchor(
+  skeleton: StanceSkeleton,
+  left: ArmChain,
+  gun: LoadedGun,
+  anchor: HandAnchor,
+  reload: ReloadFrame,
+  scale: number,
+  out: HandPose,
+): boolean {
+  if (anchor === "grip") {
+    out.contact.copy(_gripPose.contact);
+    out.wrist.copy(_gripPose.wrist);
+    out.quat.copy(_gripPose.quat);
+    return true;
+  }
+  const rig = gun.parts.reload;
+  if (isBodyAnchor(anchor)) {
+    if (!getChestFrame(skeleton, _bodyPos, _bodyQuat)) return false;
+    _bodyX.set(1, 0, 0).applyQuaternion(_bodyQuat);
+    _bodyY.set(0, 1, 0).applyQuaternion(_bodyQuat);
+    _bodyZ.set(0, 0, 1).applyQuaternion(_bodyQuat);
+    const body = BODY_ANCHORS[anchor];
+    out.contact.copy(body.offset).multiplyScalar(scale).applyQuaternion(_bodyQuat).add(_bodyPos);
+    palmFrame(body.palm);
+  } else if (anchor === "mag") {
+    // The magazine where it is now (riding its drop), held from below.
+    const magSocket = gun.rig.mag;
+    if (!magSocket) return false;
+    out.contact.copy(magSocket);
+    const mag = gun.parts.mag;
+    if (mag && reload.magMode === "track") out.contact.add(_v.copy(mag.node.position).sub(mag.position));
+    else out.contact.y -= reload.magDrop * rig.magDropM;
+    out.contact.y -= rig.magGrabDepth;
+    out.contact.applyMatrix4(gun.rig.root.matrixWorld);
+    palmFrame("under");
+  } else {
+    const point = rig.anchors[anchor];
+    if (!point) return false;
+    _anchorLocal.copy(point.local);
+    if (point.followsBolt) _anchorLocal.z -= reload.bolt * gun.parts.profile.boltTravel;
+    out.contact.copy(_anchorLocal).applyMatrix4((point.node ?? gun.rig.root).matrixWorld);
+    palmFrame(point.palm);
+  }
+  if (!palmQuaternion(left, _d, _n, out.quat)) return false;
+  wristFromContact(out.contact, _d, _n, scale, out.wrist);
+  return true;
+}
+
+/**
+ * The reload's left hand: between two anchors, swung out on the way between
+ * the gun and the body. A magazine "in the hand" is moved to the palm.
+ */
+function applyReloadHand(
+  skeleton: StanceSkeleton,
+  left: ArmChain,
+  gun: LoadedGun,
+  reload: ReloadFrame,
+  scale: number,
+  out: GunHandTargets,
+) {
+  _gripPose.contact.copy(_contact);
+  _gripPose.wrist.copy(out.leftWrist);
+  _gripPose.quat.copy(out.leftQuat);
+  // A missing anchor (or a rig without a chest bone) keeps the grip.
+  if (!resolveAnchor(skeleton, left, gun, reload.handFrom, reload, scale, _fromPose)) {
+    resolveAnchor(skeleton, left, gun, "grip", reload, scale, _fromPose);
+  }
+  if (reload.handBlend <= 0 || reload.handTo === reload.handFrom) {
+    _toPose.contact.copy(_fromPose.contact);
+    _toPose.wrist.copy(_fromPose.wrist);
+    _toPose.quat.copy(_fromPose.quat);
+  } else if (!resolveAnchor(skeleton, left, gun, reload.handTo, reload, scale, _toPose)) {
+    resolveAnchor(skeleton, left, gun, "grip", reload, scale, _toPose);
+  }
+
+  const b = reload.handBlend;
+  out.leftWrist.lerpVectors(_fromPose.wrist, _toPose.wrist, b);
+  out.leftQuat.slerpQuaternions(_fromPose.quat, _toPose.quat, b);
+  _contact.lerpVectors(_fromPose.contact, _toPose.contact, b);
+  if (isBodyAnchor(reload.handFrom) !== isBodyAnchor(reload.handTo) && b > 0 && b < 1) {
+    // Between the gun and a pouch: out to the gun's left and down a little, so the hand clears the gun.
+    _arc.copy(_right).multiplyScalar(-0.8).addScaledVector(_up, -0.3).multiplyScalar(RELOAD_HAND_ARC * scale * Math.sin(Math.PI * b));
+    out.leftWrist.add(_arc);
+    _contact.add(_arc);
+  }
+
+  // Magazine in the hand: its grab point on the palm.
+  const mag = gun.parts.mag;
+  const magSocket = gun.rig.mag;
+  if (reload.magMode === "hand" && mag && magSocket) {
+    _rootInverse.copy(gun.rig.root.matrixWorld).invert();
+    _v.copy(_contact).applyMatrix4(_rootInverse);
+    mag.node.position.copy(mag.position).add(_v).sub(magSocket);
+    mag.node.position.y += gun.parts.reload.magGrabDepth;
+    mag.node.updateMatrixWorld();
+  }
 }
 
 /**
@@ -274,7 +428,7 @@ export function computeGunHandTargets(
   weaponGroup: THREE.Object3D,
   handAttach: WeaponHandAttach,
   scale: number,
-  reloadProgress: number | null,
+  reload: ReloadFrame | null,
   out: GunHandTargets,
 ): GunHandTargets {
   // Right: the inverse of placeWeaponInHand.
@@ -310,23 +464,61 @@ export function computeGunHandTargets(
   wristFromContact(_contact, _d, _n, scale, out.leftWrist);
   out.hasLeft = true;
 
-  const magSocket = gun.rig.mag;
-  if (reloadProgress !== null && magSocket) {
-    const reach = reloadReach(reloadProgress);
-    if (reach > 0.001) {
-      _magContact.copy(magSocket);
-      const mag = gun.parts.profile.magDrops ? gun.parts.mag : null;
-      if (mag) _magContact.add(_v.copy(mag.node.position).sub(mag.position));
-      _magContact.y -= mag ? MAG_GRAB_DEPTH : 0.03;
-      _magContact.applyMatrix4(gun.rig.root.matrixWorld);
-      handguardPalm(_palm);
-      palmQuaternion(left, _d, _n, _magQuat);
-      wristFromContact(_magContact, _d, _n, scale, _magWrist);
-      out.leftWrist.lerp(_magWrist, reach);
-      out.leftQuat.slerp(_magQuat, reach);
-    }
-  }
+  if (reload?.active && reload.weaponId === gun.id) applyReloadHand(skeleton, left, gun, reload, scale, out);
   return out;
+}
+
+// ── Reload: the gun's pose offset ──
+
+const _reloadQuat = new THREE.Quaternion();
+const _reloadOffset = new THREE.Vector3();
+const GROUP_X = new THREE.Vector3(1, 0, 0);
+const GROUP_Y = new THREE.Vector3(0, 1, 0);
+const GROUP_Z = new THREE.Vector3(0, 0, 1);
+/**
+ * First person: on top of the reload pose the gun comes up, in towards the
+ * centre and back towards the camera, so both hands stay in view (metres:
+ * centre, up, back).
+ */
+const FIRST_PERSON_RELOAD_LIFT = new THREE.Vector3(0.02, 0.06, -0.04);
+/** First person: extra muzzle-up tilt, so the underside (magazine well, loading port) faces the camera. */
+const FIRST_PERSON_RELOAD_PITCH = THREE.MathUtils.degToRad(6);
+
+/**
+ * Turns and moves the weapon group (grip at its origin; barrel +X, top +Y,
+ * the gun's right +Z) from its stance pose into the reload pose. `basis` is
+ * the camera's rotation in first person (forward -Z, right +X), else the
+ * chest's character frame (+X the body's left, +Z forward). Run before the
+ * arms are solved, so both hands follow.
+ */
+export function applyReloadGunPose(
+  weaponGroup: THREE.Object3D,
+  reload: ReloadFrame,
+  basis: THREE.Quaternion,
+  firstPerson: boolean,
+  scale: number,
+) {
+  if (!reload.active) return;
+  // Muzzle towards the body (yaw), up or down (pitch), top rolled to the right
+  // (roll). First person tones the turn down (the gun is right at the eye) and
+  // tips the muzzle up a little so the underside faces the camera.
+  const yaw = firstPerson ? reload.yaw * 0.3 : reload.yaw;
+  const pitch = firstPerson ? reload.pitch * 0.5 + FIRST_PERSON_RELOAD_PITCH * reload.weight : reload.pitch;
+  const roll = firstPerson ? reload.roll * 0.7 : reload.roll;
+  weaponGroup.quaternion
+    .multiply(_reloadQuat.setFromAxisAngle(GROUP_Y, yaw))
+    .multiply(_reloadQuat.setFromAxisAngle(GROUP_Z, pitch))
+    .multiply(_reloadQuat.setFromAxisAngle(GROUP_X, roll));
+  if (firstPerson) {
+    _reloadOffset.set(
+      -(reload.center * 0.5 + FIRST_PERSON_RELOAD_LIFT.x * reload.weight),
+      reload.up * 0.3 + FIRST_PERSON_RELOAD_LIFT.y * reload.weight,
+      FIRST_PERSON_RELOAD_LIFT.z * reload.weight,
+    );
+  } else {
+    _reloadOffset.set(reload.center, reload.up, reload.forward).multiplyScalar(scale);
+  }
+  weaponGroup.position.add(_reloadOffset.applyQuaternion(basis));
 }
 
 // ── Keep the gun within reach (first person, and the heavy's hip carry) ──
@@ -366,25 +558,27 @@ export function fitGunToReach(
   weaponGroup: THREE.Object3D,
   handAttach: WeaponHandAttach,
   scale: number,
-  reloadProgress: number | null,
+  reload: ReloadFrame | null,
   forward: THREE.Vector3,
   amount: number,
   targets: GunHandTargets,
   maxPull = Infinity,
+  /** How much the left hand counts (a reload's left hand leaves the gun: it mustn't drag it in). */
+  leftShare = 1,
 ) {
   let pulled = 0;
   for (let pass = 0; pass < 2; pass += 1) {
     let pull = 0;
     if (skeleton.right) pull = Math.max(pull, overreach(skeleton.right, targets.rightWrist, forward));
-    if (skeleton.left && targets.hasLeft) {
-      pull = Math.max(pull, overreach(skeleton.left, targets.leftWrist, forward));
+    if (skeleton.left && targets.hasLeft && leftShare > 0) {
+      pull = Math.max(pull, overreach(skeleton.left, targets.leftWrist, forward) * leftShare);
     }
     pull = Math.min(pull * amount, maxPull - pulled);
     if (pull < 0.002) return;
     pulled += pull;
     weaponGroup.position.addScaledVector(forward, -pull);
     weaponGroup.updateMatrixWorld(true);
-    computeGunHandTargets(skeleton, gun, weaponGroup, handAttach, scale, reloadProgress, targets);
+    computeGunHandTargets(skeleton, gun, weaponGroup, handAttach, scale, reload, targets);
   }
 }
 
