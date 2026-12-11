@@ -131,6 +131,13 @@ export const MOVEMENT_TUNING = {
   slideCameraRollDeg: 3.2,
   /** Slide FOV bump (degrees), off while aiming. */
   slideFovBump: 2,
+  /**
+   * First-person gun during a mantle or vault: dips this far (barrel down,
+   * degrees) and drops this much (metres) at the hardest part of the climb,
+   * both hands staying on it, then comes back up. Off while aiming.
+   */
+  traversalGunDipDeg: 6,
+  traversalGunDropM: 0.015,
 } as const;
 
 export type MovementTuning = typeof MOVEMENT_TUNING;
@@ -931,4 +938,14 @@ function plateau(t: number, a: number, b: number, c: number, d: number) {
   if (t < b) return smoothstep01((t - a) / (b - a));
   if (t > c) return 1 - smoothstep01((t - c) / (d - c));
   return 1;
+}
+
+/**
+ * First-person gun dip during a mantle or vault (0..1 by the move's progress):
+ * eases down through the pull-up and back up before the move ends.
+ */
+export function resolveTraversalGunDip(kind: string, progress: number): number {
+  if (kind === "mantle") return plateau(progress, 0.0, 0.3, 0.55, 0.95);
+  if (kind === "vault") return plateau(progress, 0.0, 0.35, 0.5, 0.95);
+  return 0;
 }
