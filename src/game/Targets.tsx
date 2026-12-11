@@ -29,7 +29,7 @@ import {
   remapAnimationClip,
   removeRootMotion,
 } from "./scene/CharacterModel";
-import { loadCharacterClipSet } from "./scene/character-clip-set";
+import { type GtClipName, loadCharacterClipSet } from "./scene/character-clip-set";
 import { PRACTICE_TARGET_HEIGHT } from "./scene/scene-constants";
 import { HitboxDebugOverlay } from "./scene/HitboxDebug";
 import { HITBOX_DEBUG_ENABLED, hitboxDebugMotion } from "./scene/hitbox-debug";
@@ -75,6 +75,12 @@ export type TargetVisualHandle = {
   hitboxes: HitboxRig | null;
   /** Fallback for models without a humanoid skeleton: mesh raycast. */
   shootableMeshes: THREE.Mesh[];
+  /**
+   * Own hit test (playground drones: a sphere). When set it replaces the
+   * hitboxes and the mesh fallback. Writes `out` and returns true on a hit
+   * nearer than maxDistance (the ray direction is unit length).
+   */
+  raycast?: (ray: THREE.Ray, maxDistance: number, out: TargetRaycastHit) => boolean;
 };
 
 export type TargetVisualRegistryRef = MutableRefObject<
@@ -106,7 +112,7 @@ function getTrackProperty(trackName: string) {
   return dotIdx <= 0 ? "" : trackName.slice(dotIdx);
 }
 
-function resolveTargetVisualHandle(
+export function resolveTargetVisualHandle(
   targetId: string,
   root: THREE.Group,
   characterInstance: THREE.Group,
@@ -154,14 +160,28 @@ function resolveTargetVisualHandle(
   return { targetId, root, hitboxes, shootableMeshes };
 }
 
-type TargetCharacterAsset = {
+export type TargetCharacterAsset = {
   model: THREE.Group | null;
   idleClip: THREE.AnimationClip | null;
   deathClip: THREE.AnimationClip | null;
-  /** Dev (?hitboxes): the body's other clips, for moving-target tests. */
+  /**
+   * More of the body's clips, prepared like the idle: the ones asked for with
+   * `extraClipNames` (playground bots), plus moving-target test clips in dev
+   * (?hitboxes).
+   */
   debugClips: Map<string, THREE.AnimationClip> | null;
   ready: boolean;
 };
+
+const DEBUG_CLIP_NAMES: readonly GtClipName[] = [
+  "rifleJogLeft",
+  "rifleJogRight",
+  "rifleWalk",
+  "jog",
+  "crouchWalk",
+  "rifleAimHold",
+];
+const NO_EXTRA_CLIPS: readonly GtClipName[] = [];
 
 export function createDefaultTargets(): TargetState[] {
   const layout: Array<[number, number]> = [
@@ -294,7 +314,12 @@ export function raycastVisibleTargets(
     const handle = visualRegistry.get(target.id);
     if (!handle || !handle.root.visible) continue;
 
-    if (handle.hitboxes) {
+    if (handle.raycast) {
+      if (handle.raycast(_ray, bestDistance, out)) {
+        bestDistance = out.distance;
+        found = true;
+      }
+    } else if (handle.hitboxes) {
       if (handle.hitboxes.raycast(_ray, bestDistance, _rigHit)) {
         bestDistance = _rigHit.distance;
         found = true;
@@ -369,9 +394,11 @@ function sanitizeTargetAnimationClip(
   return remappedClip;
 }
 
-function useTargetCharacterAsset(
+export function useTargetCharacterAsset(
   enabled: boolean,
   characterOverride?: CharacterModelOverride,
+  /** Must be a stable array (a module constant). */
+  extraClipNames: readonly GtClipName[] = NO_EXTRA_CLIPS,
 ): TargetCharacterAsset {
   const [asset, setAsset] = useState<TargetCharacterAsset>({
     model: null,
@@ -457,9 +484,12 @@ function useTargetCharacterAsset(
         );
 
         let debugClips: Map<string, THREE.AnimationClip> | null = null;
-        if (HITBOX_DEBUG_ENABLED && clipSet) {
+        if ((HITBOX_DEBUG_ENABLED || extraClipNames.length > 0) && clipSet) {
           debugClips = new Map();
-          for (const name of ["rifleJogLeft", "rifleJogRight", "rifleWalk", "jog", "crouchWalk", "rifleAimHold"] as const) {
+          const names = HITBOX_DEBUG_ENABLED
+            ? [...DEBUG_CLIP_NAMES, ...extraClipNames]
+            : extraClipNames;
+          for (const name of names) {
             const clip = sanitizeTargetAnimationClip(clipSet.get(name) ?? null, modelBoneNames, {
               preserveHipsPosition: true,
               inPlace,
@@ -496,6 +526,7 @@ function useTargetCharacterAsset(
     animationUrl,
     characterOverride?.textureBasePath,
     characterOverride?.textures,
+    extraClipNames,
   ]);
 
   return asset;
@@ -503,7 +534,7 @@ function useTargetCharacterAsset(
 
 const _hpBarParentQuat = new THREE.Quaternion();
 
-const HPBar = memo(
+export const HPBar = memo(
   function HPBar({ hp, maxHp }: { hp: number; maxHp: number }) {
     const camera = useThree((state) => state.camera);
     const groupRef = useRef<THREE.Group>(null);
@@ -801,6 +832,11 @@ const TargetDummy = memo(function TargetDummy({
   );
 });
 
+/** Static range dummies; playground bots and drones are drawn by their own systems. */
+function isDummyTarget(target: TargetState) {
+  return !target.kind || target.kind === "dummy";
+}
+
 export function Targets({
   targets,
   shadows,
@@ -822,7 +858,7 @@ export function Targets({
       {HITBOX_DEBUG_ENABLED
         ? <HitboxDebugOverlay registryRef={visualRegistryRef} targets={targets} />
         : null}
-      {targets.map((target) => (
+      {targets.filter(isDummyTarget).map((target) => (
         <TargetDummy
           key={target.id}
           target={target}

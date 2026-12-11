@@ -159,6 +159,7 @@ import { setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { applyFingerFit, recordHandJitter } from "./runtime/finger-fit";
 import { isShoulderedStance } from "../weapons/stances";
+import { registerShadowCaster } from "./runtime/shadow-casters";
 import { resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import {
@@ -506,6 +507,11 @@ export const GameplayRuntime = forwardRef<
   const menuCharacterKeyLightRef = useRef<THREE.PointLight>(null);
   const menuCharacterRimLightRef = useRef<THREE.PointLight>(null);
   const playerCharacterRef = useRef<THREE.Group>(null);
+  // Sun-shadow flags and a blob shadow for the player's body (SunLight, BlobShadows).
+  useEffect(() => {
+    const root = playerCharacterRef.current;
+    return root ? registerShadowCaster(root) : undefined;
+  }, []);
   const backSlotARef = useRef<THREE.Group>(null);
   const backSlotBRef = useRef<THREE.Group>(null);
   const characterWeaponRef = useRef<THREE.Group>(null);
@@ -1113,7 +1119,8 @@ export const GameplayRuntime = forwardRef<
   const targetCollisionCircles = useMemo(
     () =>
       targets
-        .filter((target) => !target.disabled)
+        // Playground bots and drones move, so they do not block the player.
+        .filter((target) => !target.disabled && !target.kind)
         .map((target) => {
           const [x, , z] = target.position;
           return {
@@ -1265,6 +1272,10 @@ export const GameplayRuntime = forwardRef<
       return controllerRef.current?.hasPointerLock() ?? false;
     },
     resetForMenu,
+    getPlayerPosition: () => controllerRef.current?.getPosition() ?? null,
+    teleportPlayer: (position, yaw, pitch) => {
+      controllerRef.current?.teleport(position, yaw, pitch);
+    },
   }), [resetForMenu]);
 
   useEffect(() => {
@@ -2176,7 +2187,13 @@ export const GameplayRuntime = forwardRef<
           !sniperScoped,
       );
     if (fpBodyRef.current) {
-      updateFirstPersonBodyMaterials(fpBodyRef.current, headPartMaskBlend, fpArmsVisible);
+      updateFirstPersonBodyMaterials(
+        fpBodyRef.current,
+        headPartMaskBlend,
+        fpArmsVisible,
+        // Aiming puts the eye on the sights, over the shoulders.
+        firstPersonBodyMaskBlend * THREE.MathUtils.smoothstep(controller.getAdsLerp(), 0, 0.4),
+      );
     }
 
     const playerChar = playerCharacterRef.current;
@@ -2996,11 +3013,13 @@ export const GameplayRuntime = forwardRef<
           );
         }
 
-        pushBloodSpray(
-          resolvedTargetHit.point,
-          resolvedTargetHit.normal,
-          hitType,
-        );
+        if (targetBeforeHit?.kind !== "drone") {
+          pushBloodSpray(
+            resolvedTargetHit.point,
+            resolvedTargetHit.normal,
+            hitType,
+          );
+        }
         targetHitCallbackRef.current(
           resolvedTargetHit.id,
           resolvedDamage,

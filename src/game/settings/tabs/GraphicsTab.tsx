@@ -122,7 +122,7 @@ export function GraphicsTab({
         />
         <ChoiceRow
           label="Shadows"
-          hint="Real-time sun shadows for the scene and targets"
+          hint="Sun shadows near you. Low: characters only. High: sharper, the whole scene. Off: soft blobs under characters."
           value={shadowValue}
           options={SHADOW_OPTIONS}
           onChange={(value) =>

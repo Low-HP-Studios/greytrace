@@ -40,7 +40,7 @@ export const MOVEMENT_TUNING = {
   /** Ground speed needed to start a slide (a sprint, or the speed carried from one). */
   slideMinStartSpeed: 6.4,
   /** Speed added at the start of a slide (full charge). */
-  slideBoost: 2.6,
+  slideBoost: 3.0,
   /** The boost recharges linearly from 0 to full over this long after each slide start. */
   slideBoostRechargeS: 2.4,
   /** Minimum time between two slides (stops crouch-tap spam). */
@@ -50,6 +50,16 @@ export const MOVEMENT_TUNING = {
   /** Flat-ground friction: decel = base + drag x speed. ~1.2 s from a boosted sprint to the exit speed. */
   slideFrictionBase: 3.6,
   slideFrictionDrag: 0.34,
+  /**
+   * Early-slide grace: for the first `slideEarlyS` of a slide the friction is
+   * only `slideEarlyFrictionScale` of the full value, then it ramps to full
+   * over `slideEarlyBlendS`. A jump in that window carries nearly all of the
+   * boosted entry speed, so a slide-jump at a normal human timing (anywhere
+   * in the first ~0.4 s) beats a sprint jump; the friction bites after that.
+   */
+  slideEarlyS: 0.4,
+  slideEarlyBlendS: 0.25,
+  slideEarlyFrictionScale: 0.1,
   /** Downhill pull = this x sin(slope). Above ~8 degrees a slide speeds up. */
   slideSlopeAccel: 21,
   /** Friction falls off downhill: at this grade (rise/run) it is at its minimum. */
@@ -65,7 +75,7 @@ export const MOVEMENT_TUNING = {
   /** Share of slide speed a slide-jump carries into the air. */
   slideJumpCarry: 1,
   /** Jump height of a slide-jump relative to a normal jump. */
-  slideJumpHeightScale: 0.95,
+  slideJumpHeightScale: 1,
 
   // ── Mantle (climb onto a ledge) ──
   /** Ledge heights (top - feet) a grounded jump + forward climbs. Waist to head-plus. */
@@ -414,21 +424,36 @@ export function resolveSlopeGrade(heightBehind: number, heightAhead: number, spa
   return span > PLANAR_EPSILON ? (heightBehind - heightAhead) / span : 0;
 }
 
+/** Share of the full slide friction `elapsedS` into a slide (the early-slide grace). */
+export function resolveSlideFrictionScale(
+  elapsedS: number,
+  tuning: MovementTuning = MOVEMENT_TUNING,
+): number {
+  if (elapsedS <= tuning.slideEarlyS) return tuning.slideEarlyFrictionScale;
+  const t = tuning.slideEarlyBlendS > 0
+    ? THREE.MathUtils.clamp((elapsedS - tuning.slideEarlyS) / tuning.slideEarlyBlendS, 0, 1)
+    : 1;
+  return tuning.slideEarlyFrictionScale + (1 - tuning.slideEarlyFrictionScale) * t;
+}
+
 /**
- * One slide step: friction (base + drag x speed, eased off downhill) against
- * the slope's pull. Returns the new speed.
+ * One slide step: friction (base + drag x speed, eased off downhill and
+ * during the early-slide grace) against the slope's pull. `elapsedS` is the
+ * time since the slide started. Returns the new speed.
  */
 export function stepSlideSpeed(
   speed: number,
   downhillGrade: number,
   delta: number,
+  elapsedS = Number.POSITIVE_INFINITY,
   tuning: MovementTuning = MOVEMENT_TUNING,
 ): number {
   const sinSlope = downhillGrade / Math.sqrt(1 + downhillGrade * downhillGrade);
   const relief = downhillGrade > 0
     ? THREE.MathUtils.clamp(downhillGrade / tuning.slideSlopeReliefGrade, 0, 1)
     : 0;
-  const frictionScale = 1 - relief * (1 - tuning.slideSlopeMinFriction);
+  const frictionScale = (1 - relief * (1 - tuning.slideSlopeMinFriction)) *
+    resolveSlideFrictionScale(elapsedS, tuning);
   const friction = (tuning.slideFrictionBase + tuning.slideFrictionDrag * speed) * frictionScale;
   const next = speed + (tuning.slideSlopeAccel * sinSlope - friction) * delta;
   return THREE.MathUtils.clamp(next, 0, tuning.slideMaxSpeed);
