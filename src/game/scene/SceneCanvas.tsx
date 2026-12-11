@@ -450,6 +450,20 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
 
   const handleTargetHit = useCallback(
     (targetId: string, damage: number, nowMs: number) => {
+      // Several hits can land before React re-renders (shotgun pellets, fast
+      // guns), so the kill check reads and updates a live copy of the HP, not
+      // the last rendered state; otherwise a kill could miss its respawn.
+      const currentTarget = sceneTargetsRef.current.find(
+        (target: TargetState) => target.id === targetId,
+      );
+      if (!currentTarget || currentTarget.disabled) return;
+      const hpAfter = Math.max(0, currentTarget.hp - damage);
+      sceneTargetsRef.current = sceneTargetsRef.current.map((target) =>
+        target.id === targetId
+          ? { ...target, hp: hpAfter, disabled: hpAfter <= 0 }
+          : target
+      );
+
       // No startTransition — kills must render immediately
       setTargets((previousTargets) =>
         previousTargets.map((target) => {
@@ -464,10 +478,7 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
         }),
       );
 
-      const currentTarget = sceneTargetsRef.current.find(
-        (target: TargetState) => target.id === targetId,
-      );
-      if (currentTarget && currentTarget.hp - damage <= 0) {
+      if (hpAfter <= 0) {
         const existing = resetTimeoutsRef.current.get(targetId);
         if (existing !== undefined) {
           window.clearTimeout(existing);
