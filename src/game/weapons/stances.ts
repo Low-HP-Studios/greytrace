@@ -52,7 +52,9 @@ const WEAPON_STANCES: Record<WeaponId, StanceEntry> = {
   kestrel: { stance: "longRifle" },
   pike: { stance: "longRifle" },
   grinder: { stance: "heavy" },
-  breach: { stance: "shotgun" },
+  // The turned (rifle clip) grip leaves the Breach's knuckles under the receiver,
+  // the middle finger in the trigger guard: down the stock's wrist.
+  breach: { stance: "shotgun", rightGrip: [0, -0.03, 0] },
   wren: { stance: "pistol", adsRearSight: 0.2165, rightGrip: [-0.006, 0, 0.012] },
   hornet: { stance: "pistol", adsRearSight: 0.2165, rightGrip: [-0.004, 0, 0.008] },
   anvil: { stance: "pistol", adsRearSight: 0.2095, rightGrip: [-0.012, 0, 0.016] },
@@ -192,8 +194,9 @@ export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
     ...SHOULDERED_ELBOWS,
     ...SHOULDERED_GRIP,
     // The Breach is held at full reach (the pump far forward): walking swings the
-    // wrist about 20 degrees radially, so the ease starts early to keep the peak in range.
-    wristDeviationLimit: 8 * DEG,
+    // wrist about 20 degrees radially, so the ease starts early to keep the peak in
+    // range (its hand sits lower on the stock: see rightGrip).
+    wristDeviationLimit: 4 * DEG,
   },
   heavy: {
     hipDrop: 0.2,
