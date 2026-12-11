@@ -151,17 +151,22 @@ export type SignBoard = {
 // ── Movement course ───────────────────────────────────────────
 //
 // Three lanes side by side (z 36..61), run as a snake:
-//   lane 1 (z 36..44)  +X : mantle 1.0 / 1.6, vault 0.8 x2, ledge 2.0,
-//                          sprint-jump gap, slide-jump gap
+//   lane 1 (z 36..44)     +X : mantle 1.0 / 1.6, vault 0.8 x2, ledge 2.0,
+//                              sprint-jump gap, slide-jump drop gap
 //   lane 2 (z 44.5..52.5) -X : wall-jump shaft to a 3.0 m ledge, slide ramp
-//                          down, mantle staircase (1.2 / +1.0 / +1.4)
-//   lane 3 (z 53..61)  +X : vault rhythm x3, ramp up, sprint-jump gap,
-//                          wall-jump gap along a wall, finish
+//                              down, mantle staircase (1.2 / +1.0 / +1.4)
+//   lane 3 (z 53..61)     +X : vault rhythm x3, ramp up, sprint-jump gap,
+//                              wall-kick corridor gap, finish
 //
-// Gap widths are edge to edge, tuned against MOVEMENT_TUNING: sprint 8.6 m/s
-// jumps ~5 m, a slide-jump (8.6 -> 11.2 m/s) ~5.9 m, a jump plus one wall kick
-// reaches a ~2 m apex. Falling into a gap (feet 0.5 m below the platform top)
-// during a run puts the player back on the last checkpoint.
+// Gap widths are edge to edge, tuned against MOVEMENT_TUNING and measured in
+// game (?movedebug, flat ground): a sprint jump (8.6 m/s) covers ~5.0 m and
+// peaks at 1.09 m; a slide-jump straight out of the slide entry (~11.2 m/s)
+// covers ~5.6 m but peaks lower (0.77 m), and a slide-jump a few frames late
+// is shorter than a sprint jump. A jump plus a wall kick peaks ~1.9 m above
+// the takeoff. Falling short in the air still catches a ledge (air mantle) up
+// to 0.9 m ahead and 1.6 m below its top, so each gap has a fail zone: feet
+// below it inside the gap put the player back (last checkpoint during a run,
+// otherwise the gap's own retry point), which cuts the catch short.
 
 export type CourseGate = Rect & {
   id: string;
@@ -176,6 +181,8 @@ export type CourseGate = Rect & {
 export type CourseFailZone = Rect & {
   /** Feet below this height inside the rect count as a fall. */
   belowY: number;
+  /** Where a fall outside a timed run puts the player (the takeoff platform). */
+  retry: CourseGate;
 };
 
 export type CourseDefinition = {
@@ -196,33 +203,38 @@ export type CourseDefinition = {
 };
 
 const C = PLAYGROUND_ACCENTS.course;
-const COURSE_WALL: BoxStyle = { material: "wall", color: "#8c95a0" };
+const COURSE_WALL: BoxStyle = { material: "wall", color: "#a2aab4" };
 const COURSE_BLOCK: BoxStyle = { material: "cover", color: "#c6cbd2", trim: C };
 const COURSE_VAULT: BoxStyle = { material: "cover", color: "#d9c79a", trim: C };
-const COURSE_KICK_WALL: BoxStyle = { material: "wall", color: "#5f7d95", trim: C };
+const COURSE_KICK_WALL: BoxStyle = { material: "wall", color: "#86a8c4", trim: C };
 const WALL_H = 3.5;
+const RAMP_COLOR = "#b7c7d6";
 
 /** Lane z ranges. */
 const L1 = { minZ: 36, maxZ: 44 };
 const L2 = { minZ: 44.5, maxZ: 52.5 };
 const L3 = { minZ: 53, maxZ: 61 };
 
-/** Exported gap widths (edge to edge), checked by the course test. */
+/** Gap widths (edge to edge) and platform heights; see the notes above. */
 export const COURSE_GAPS = {
-  /** Lane 1, E -> F: a sprint jump. */
-  sprintJump1: 4.5,
-  /** Lane 1, F -> G: needs a slide-jump. */
-  slideJump: 6.4,
-  /** Lane 3, O -> P: a sprint jump. */
-  sprintJump2: 4.5,
-  /** Lane 3, P -> R: needs a wall kick off the side wall. */
-  wallJump: 7.6,
+  /** Lane 1, E -> F (same height): a sprint jump. */
+  sprintJump1: 4.6,
+  /** Lane 1, F (2.0 m) -> G (1.0 m) drop gap: needs a slide-jump. */
+  slideJump: 7.4,
+  slideJumpDrop: 1.0,
+  /** Lane 3, O -> P (same height): a sprint jump. */
+  sprintJump2: 5.0,
+  /** Lane 3, P -> R (same height) between two walls: needs wall kicks. */
+  wallJump: 9.5,
 } as const;
 
 const PLATFORM_H = 2.0;
+const G_H = PLATFORM_H - COURSE_GAPS.slideJumpDrop;
+/** Fail zones trigger this far below the landing platform top. */
+const FAIL_DEPTH = 0.4;
 // Lane 1 platforms (x ranges): E ledge, F, G.
 const E = { minX: 4, maxX: 8 };
-const F = { minX: E.maxX + COURSE_GAPS.sprintJump1, maxX: E.maxX + COURSE_GAPS.sprintJump1 + 5 };
+const F = { minX: E.maxX + COURSE_GAPS.sprintJump1, maxX: 17 };
 const G = { minX: F.maxX + COURSE_GAPS.slideJump, maxX: 28 };
 // Lane 2: wall-jump shaft and the 3.0 m ledge it leads to, then the slide ramp.
 const SHAFT = { minX: 12, maxX: 19, minZ: 47, maxZ: 50 };
@@ -233,12 +245,17 @@ const STAIRS = [
   { minX: -17, maxX: -13, height: 2.2 },
   { minX: -22, maxX: -17, height: 3.6 },
 ] as const;
-// Lane 3: vaults, ramp up to O, gap to P, wall-jump gap to R.
-const LANE3_VAULTS = [-20, -15, -10] as const;
-const RAMP_UP = { minX: -5, maxX: 4 };
-const O = { minX: RAMP_UP.maxX, maxX: 8 };
-const P = { minX: O.maxX + COURSE_GAPS.sprintJump2, maxX: O.maxX + COURSE_GAPS.sprintJump2 + 4.5 };
+// Lane 3: vaults, ramp up to O, gap to P, wall-kick gap to R.
+const LANE3_VAULTS = [-22, -18, -14] as const;
+// The ramp tops out 0.4 m before O and a flat strip bridges the rest: a body
+// pressed against O's face must already stand at its top height, or the
+// face blocks it (volumes have no step-up).
+const RAMP_UP = { minX: -10, maxX: -1.4, flatTo: -1 };
+const O = { minX: RAMP_UP.flatTo, maxX: 3 };
+const P = { minX: O.maxX + COURSE_GAPS.sprintJump2, maxX: 12.5 };
 const R = { minX: P.maxX + COURSE_GAPS.wallJump, maxX: 28 };
+/** Kick corridor over the P -> R gap: two walls 3.2 m apart. */
+const KICK = { minX: P.maxX - 1, maxX: R.minX + 1, nearZ: L3.minZ + 0.6, farZ: L3.minZ + 3.8 };
 
 function gate(
   id: string,
@@ -275,7 +292,7 @@ const COURSE_VOLUMES: BlockingVolume[] = [
   box(-0.2, 0.2, L1.minZ, L1.maxZ, 0.8, COURSE_VAULT),
   box(E.minX, E.maxX, L1.minZ, L1.maxZ, PLATFORM_H, COURSE_BLOCK),
   box(F.minX, F.maxX, L1.minZ, L1.maxZ, PLATFORM_H, COURSE_BLOCK),
-  box(G.minX, G.maxX, L1.minZ, L1.maxZ, PLATFORM_H, COURSE_BLOCK),
+  box(G.minX, G.maxX, L1.minZ, L1.maxZ, G_H, COURSE_BLOCK),
 
   // Lane 2: shaft side fills (too tall to climb), the 3.0 m ledge, stairs.
   box(SHAFT.minX, SHAFT.maxX, L2.minZ, SHAFT.minZ, 5.0, COURSE_KICK_WALL),
@@ -288,54 +305,44 @@ const COURSE_VOLUMES: BlockingVolume[] = [
   box(O.minX, O.maxX, L3.minZ, L3.maxZ, PLATFORM_H, COURSE_BLOCK),
   box(P.minX, P.maxX, L3.minZ, L3.maxZ, PLATFORM_H, COURSE_BLOCK),
   box(R.minX, R.maxX, L3.minZ, L3.maxZ, PLATFORM_H, COURSE_BLOCK),
-  // The wall along the wall-jump gap (hug it, jump, kick off it).
-  box(P.maxX - 1, R.minX + 1, L3.minZ, L3.minZ + 0.6, 6.0, COURSE_KICK_WALL),
+  // The kick corridor over the wall gap.
+  box(KICK.minX, KICK.maxX, L3.minZ, KICK.nearZ, 6.0, COURSE_KICK_WALL),
+  box(KICK.minX, KICK.maxX, KICK.farZ, KICK.farZ + 0.6, 6.0, COURSE_KICK_WALL),
 ];
 
+function rampX(minX: number, maxX: number, lane: { minZ: number; maxZ: number }, startY: number, endY: number): WalkableRamp {
+  return { kind: "ramp", minX, maxX, ...lane, startY, endY, axis: "x", color: RAMP_COLOR };
+}
+
 const COURSE_RAMPS: WalkableRamp[] = [
-  {
-    kind: "ramp",
-    minX: SLIDE_RAMP.minX,
-    maxX: SLIDE_RAMP.maxX,
-    minZ: L2.minZ,
-    maxZ: L2.maxZ,
-    startY: 0,
-    endY: LEDGE_I.height,
-    axis: "x",
-    color: "#b7c7d6",
-  },
-  {
-    kind: "ramp",
-    minX: RAMP_UP.minX,
-    maxX: RAMP_UP.maxX,
-    minZ: L3.minZ,
-    maxZ: L3.maxZ,
-    startY: 0,
-    endY: PLATFORM_H,
-    axis: "x",
-    color: "#b7c7d6",
-  },
+  rampX(SLIDE_RAMP.minX, SLIDE_RAMP.maxX, L2, 0, LEDGE_I.height),
+  rampX(RAMP_UP.minX, RAMP_UP.maxX, L3, 0, PLATFORM_H),
+  rampX(RAMP_UP.maxX, RAMP_UP.flatTo, L3, PLATFORM_H, PLATFORM_H),
 ];
 
 const COURSE_START = gate("start", "Start", { minX: -28, maxX: -23, ...L1 }, 0, YAW_POS_X);
 const COURSE_CHECKPOINTS: CourseGate[] = [
   gate("cp1", "Ledge", { ...E, ...L1 }, PLATFORM_H, YAW_POS_X),
-  gate("cp2", "Sprint jump", { minX: F.minX, maxX: F.minX + 2, ...L1 }, PLATFORM_H, YAW_POS_X),
-  gate("cp3", "Slide jump", { ...G, ...L1 }, PLATFORM_H, YAW_POS_X),
+  gate("cp2", "Sprint jump", { minX: F.minX, maxX: F.minX + 1.5, ...L1 }, PLATFORM_H, YAW_POS_X),
+  gate("cp3", "Slide jump", { ...G, ...L1 }, G_H, YAW_POS_X),
   gate("cp4", "Wall-jump shaft", { minX: LEDGE_I.minX, maxX: LEDGE_I.maxX, ...L2 }, LEDGE_I.height, YAW_NEG_X),
   gate("cp5", "Staircase", { minX: STAIRS[2].minX, maxX: STAIRS[2].maxX, ...L2 }, STAIRS[2].height, YAW_NEG_X),
-  gate("cp6", "Gap", { minX: P.minX, maxX: P.minX + 2, ...L3 }, PLATFORM_H, YAW_POS_X),
+  gate("cp6", "Wall gap", { minX: P.minX, maxX: P.minX + 1.5, ...L3 }, PLATFORM_H, YAW_POS_X),
 ];
-// Respawn points: on the platform, a little back from its leading edge.
-COURSE_CHECKPOINTS[1].respawn = [F.minX + 1, PLATFORM_H, (L1.minZ + L1.maxZ) / 2];
-COURSE_CHECKPOINTS[5].respawn = [P.minX + 0.8, PLATFORM_H, L3.minZ + 1.2];
+// Respawn points on the takeoff platforms: at the back, for a run-up.
+COURSE_CHECKPOINTS[0].respawn = [E.minX + 0.6, PLATFORM_H, (L1.minZ + L1.maxZ) / 2];
+COURSE_CHECKPOINTS[1].respawn = [F.minX + 0.6, PLATFORM_H, (L1.minZ + L1.maxZ) / 2];
+COURSE_CHECKPOINTS[5].respawn = [P.minX + 0.6, PLATFORM_H, KICK.nearZ + 1.6];
 const COURSE_FINISH = gate("finish", "Finish", { minX: R.minX + 0.5, maxX: R.maxX, ...L3 }, PLATFORM_H, YAW_POS_X);
+/** Retry point for the lane-3 sprint gap outside a run: the top of the ramp. */
+const O_RETRY = gate("o", "Ramp top", { ...O, ...L3 }, PLATFORM_H, YAW_POS_X);
+O_RETRY.respawn = [O.minX + 0.4, PLATFORM_H, (L3.minZ + L3.maxZ) / 2];
 
 const COURSE_FAIL_ZONES: CourseFailZone[] = [
-  { minX: E.maxX, maxX: F.minX, ...L1, belowY: PLATFORM_H - 0.5 },
-  { minX: F.maxX, maxX: G.minX, ...L1, belowY: PLATFORM_H - 0.5 },
-  { minX: O.maxX, maxX: P.minX, ...L3, belowY: PLATFORM_H - 0.5 },
-  { minX: P.maxX, maxX: R.minX, ...L3, belowY: PLATFORM_H - 0.5 },
+  { minX: E.maxX, maxX: F.minX, ...L1, belowY: PLATFORM_H - FAIL_DEPTH, retry: COURSE_CHECKPOINTS[0] },
+  { minX: F.maxX, maxX: G.minX, ...L1, belowY: G_H - FAIL_DEPTH, retry: COURSE_CHECKPOINTS[1] },
+  { minX: O.maxX, maxX: P.minX, ...L3, belowY: PLATFORM_H - FAIL_DEPTH, retry: O_RETRY },
+  { minX: P.maxX, maxX: R.minX, ...L3, belowY: PLATFORM_H - FAIL_DEPTH, retry: COURSE_CHECKPOINTS[5] },
 ];
 
 const COURSE_MARKINGS: FloorMarking[] = [
@@ -356,10 +363,8 @@ const COURSE_MARKINGS: FloorMarking[] = [
     color: C,
     opacity: 0.35,
   })),
-  // Pit floors (fall here and the run puts you back).
+  // Pit floors (fall here and you go back).
   ...COURSE_FAIL_ZONES.map((zone): FloorMarking => ({ ...zone, color: "#ff4a4a", opacity: 0.4 })),
-  // Wall-jump hint stripe along the kick wall.
-  { minX: P.maxX - 1, maxX: R.minX + 1, minZ: L3.minZ + 0.6, maxZ: L3.minZ + 1.1, y: 0, color: C, opacity: 0.6 },
 ];
 
 export const MOVEMENT_COURSE: CourseDefinition = {

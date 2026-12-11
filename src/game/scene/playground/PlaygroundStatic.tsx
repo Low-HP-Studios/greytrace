@@ -149,7 +149,7 @@ export function PlaygroundStatic({ shadows }: { shadows: boolean }) {
   }, [signs]);
 
   return (
-    <group>
+    <group name="playground-static">
       <mesh geometry={markingGeometry} receiveShadow={shadows} renderOrder={1}>
         <meshStandardMaterial
           vertexColors

@@ -131,6 +131,29 @@ export function PlaygroundController({
 
     const run = runRef.current;
     const nowMs = performance.now();
+
+    // Falls into a gap: back to the last checkpoint during a run, otherwise to
+    // the gap's own takeoff platform (practice one jump over and over).
+    if (rectContains(COURSE.bounds, x, z)) {
+      for (const zone of COURSE.failZones) {
+        if (y >= zone.belowY || !rectContains(zone, x, z)) continue;
+        const running = run.status === "running";
+        const gate = running
+          ? run.checkpoint > 0 ? COURSE.checkpoints[run.checkpoint - 1] : COURSE.start
+          : zone.retry;
+        _teleportTarget.set(gate.respawn[0], gate.respawn[1], gate.respawn[2]);
+        runtimeRef.current?.teleportPlayer(_teleportTarget, gate.yaw);
+        sharedAudioManager.playPlaygroundCue("fail");
+        if (running) {
+          showPlaygroundToast(run.checkpoint > 0 ? "Fell: back to the checkpoint" : "Fell: back to the start", 1200);
+          if (run.checkpoint === 0) {
+            run.status = "ready";
+            setCourseHud({ status: "ready", checkpoint: 0 });
+          }
+        }
+        return;
+      }
+    }
     const inStart = inGate(COURSE.start, x, y, z);
     const inBounds = rectContains(COURSE.bounds, x, z);
 
@@ -186,22 +209,6 @@ export function PlaygroundController({
         1400,
       );
       sharedAudioManager.playPlaygroundCue("checkpoint");
-    }
-
-    for (const zone of COURSE.failZones) {
-      if (y < zone.belowY && rectContains(zone, x, z)) {
-        const gate = run.checkpoint > 0 ? COURSE.checkpoints[run.checkpoint - 1] : COURSE.start;
-        _teleportTarget.set(gate.respawn[0], gate.respawn[1], gate.respawn[2]);
-        runtimeRef.current?.teleportPlayer(_teleportTarget, gate.yaw);
-        showPlaygroundToast(run.checkpoint > 0 ? "Fell: back to the checkpoint" : "Fell: back to the start", 1200);
-        sharedAudioManager.playPlaygroundCue("fail");
-        if (run.checkpoint === 0) {
-          // Back on the start pad: the run re-arms.
-          run.status = "ready";
-          setCourseHud({ status: "ready", checkpoint: 0 });
-        }
-        return;
-      }
     }
 
     if (inGate(COURSE.finish, x, y, z)) {

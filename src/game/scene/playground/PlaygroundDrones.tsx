@@ -188,6 +188,23 @@ export function PlaygroundDrones({
   }, [drones, visualRegistryRef]);
 
   useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    // Dev: scripted tests read where each drone is drawn and how it moves.
+    const target = window as unknown as { __playgroundDrones?: unknown };
+    target.__playgroundDrones = () =>
+      drones.map((drone) => ({
+        id: drone.id,
+        alive: drone.alive,
+        path: drone.sim.path,
+        position: drone.shown.toArray(),
+        velocity: [drone.sim.vx, drone.sim.vy, drone.sim.vz],
+      }));
+    return () => {
+      delete target.__playgroundDrones;
+    };
+  }, [drones]);
+
+  useEffect(() => {
     const shardMesh = shardRef.current;
     if (shardMesh) {
       const dark = new THREE.Color("#23272e");
@@ -313,7 +330,7 @@ export function PlaygroundDrones({
   });
 
   return (
-    <group>
+    <group name="playground-drones">
       <instancedMesh
         ref={bodyRef}
         args={[bodyGeometry, undefined, drones.length]}

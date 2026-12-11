@@ -293,7 +293,7 @@ export function PlaygroundBots({
 }) {
   const asset = useTargetCharacterAsset(loadCharacterAsset, characterOverride, BOT_CLIPS);
   return (
-    <group>
+    <group name="playground-bots">
       {targets.map((target) =>
         target.kind === "bot"
           ? (
