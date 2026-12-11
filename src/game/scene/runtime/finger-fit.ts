@@ -99,7 +99,8 @@ const PUSH_TIME = 0.08;
 const HANDS_APART = 0.24;
 /**
  * The thumb's base joint (a saddle joint) also turns sideways, up to this,
- * about whatever axis takes its deepest skin out of the gun: a thumb laid
+ * about the axis that takes its skin out of the gun (each point weighted by
+ * the square of its depth, so the deepest lead): a thumb laid
  * through the receiver wraps round it instead.
  */
 const THUMB_ESCAPE_MAX = 35 * DEG;
@@ -116,7 +117,7 @@ const PALM_GIVE = 0.0015;
 /** ... by at most this much. */
 const PALM_MAX_PUSH = 0.025;
 /** Push-and-re-solve passes (each re-measures the palm after the arm moved). */
-const PALM_PASSES = 3;
+const PALM_PASSES = 6;
 /** Step for the gun surface normal (finite differences of the distance grid). */
 const NORMAL_STEP = 0.0015;
 
@@ -156,6 +157,7 @@ type Finger = {
   /** Thumb: applied (smoothed) escape turn of its base joint, a rotation vector in that bone's frame, and its rate. */
   escape: THREE.Vector3;
   escapeRate: Float32Array;
+  escapeHeld: THREE.Vector3;
 };
 
 type HandFit = {
@@ -360,6 +362,7 @@ function createHandFit(
       swing: 0,
       escape: new THREE.Vector3(),
       escapeRate: new Float32Array(3),
+      escapeHeld: new THREE.Vector3(),
     });
   });
   if (fingers.length === 0) return null;
@@ -590,7 +593,6 @@ function fitJoint(j: number, open: number, close: number): number {
   // answers are blended by the open clearance, so the fit does not jump
   // from one to the other when the pose drifts across it.
   const blend = THREE.MathUtils.smoothstep(cOpen, CONTACT_GAP - STUCK_BLEND_BELOW, CONTACT_GAP + STUCK_BLEND_ABOVE);
-  _branch[j] = blend >= 1 ? 2 : blend <= 0 ? 4 : 5;
   if (blend >= 1) return fadeAtBound(freeContact(j, open, cOpen, close), close);
   const bad = leastBad(j, open, close);
   if (j > 0) _stuckWeight = Math.max(_stuckWeight, 1 - blend);
@@ -624,7 +626,6 @@ function freeContact(j: number, open: number, cOpen: number, close: number) {
       // bracket fell (no creep of a still pose from frame to frame).
       const at = refineCrossing(j, hi, lo, CONTACT_GAP, TRACK_BISECT_STEPS);
       finger.track[j] = at;
-      _branch[j] = 1;
       return at;
     }
   }
@@ -752,7 +753,6 @@ const _scanClear = new Float32Array(32);
 let _stuck = false;
 /** How stuck (0-1, see fitJoint's blend) the later joints of the finger being fitted are: the repair is scaled by it. */
 let _stuckWeight = 0;
-const _branch = new Float32Array(3);
 
 /** Least clearance of phalanx j and everything beyond it (the root skin of the first phalanx left to the palm) turned about joint j. */
 function downstreamClearance(j: number, angle: number): number {
@@ -874,6 +874,11 @@ function indexSwing(hand: HandFit, finger: Finger) {
 }
 
 const _escapeAxis = new THREE.Vector3();
+const _escapeTurnLocal = new THREE.Vector3();
+/** Escape passes per frame for the thumb (see thumbEscape). */
+const ESCAPE_PASSES = 3;
+/** Thumb escape backlash band (see thumbEscape). */
+const ESCAPE_BAND = 4 * DEG;
 const _escapeLocal = new THREE.Vector3();
 const _deepest = new THREE.Vector3();
 
@@ -918,7 +923,8 @@ function escapeTurn(outAxis: THREE.Vector3): number {
     if (d >= CONTACT_GAP || !gunNormal(_v, _gradient)) continue;
     _deepest.subVectors(_v, _joint[0]);
     lever = Math.max(lever, _deepest.length());
-    outAxis.addScaledVector(_deepest.cross(_gradient), CONTACT_GAP - d);
+    // Weighted by the square of the depth: the deepest points lead.
+    outAxis.addScaledVector(_deepest.cross(_gradient).normalize(), (CONTACT_GAP - d) * (CONTACT_GAP - d));
   }
   if (least >= CONTACT_GAP || outAxis.lengthSq() < 1e-14) return 0;
   outAxis.normalize();
@@ -956,9 +962,32 @@ function thumbEscape(finger: Finger, collision: GunCollision | null, weight: num
   finger.bones[0].matrixWorld.decompose(_tmpPos, _jointQuat, _tmpScale);
   _escapeLocal.set(0, 0, 0);
   if (collision) {
-    const more = escapeTurn(_escapeAxis);
-    if (more > 0) _escapeLocal.copy(_escapeAxis).applyQuaternion(_q.copy(_jointQuat).invert()).multiplyScalar(more * weight);
+    // A few passes, each from the thumb as turned so far (a thumb against two
+    // faces of the gun needs more than one way out); then the scratch state
+    // goes back to the clip pose, and the smoothed turn is applied below.
+    _q.copy(_jointQuat).invert();
+    for (let pass = 0; pass < ESCAPE_PASSES; pass += 1) {
+      const more = escapeTurn(_escapeAxis);
+      if (!(more > 0)) break;
+      turnWhole(_escapeAxis, more);
+      _escapeLocal.add(_escapeTurnLocal.copy(_escapeAxis).applyQuaternion(_q).multiplyScalar(more));
+      if (_escapeLocal.length() >= THUMB_ESCAPE_MAX) {
+        _escapeLocal.setLength(THUMB_ESCAPE_MAX);
+        break;
+      }
+    }
+    _escapeLocal.multiplyScalar(weight);
+    loadFinger(finger);
   }
+  // Backlash: the held target only follows once the fresh one has moved more
+  // than ESCAPE_BAND away, so the small wander of a sensitive escape (two gun
+  // faces trading the lead) does not reach the thumb.
+  const held = finger.escapeHeld;
+  _escapeTurnLocal.subVectors(_escapeLocal, held);
+  const off = _escapeTurnLocal.length();
+  if (off > ESCAPE_BAND) held.addScaledVector(_escapeTurnLocal, (off - ESCAPE_BAND) / off);
+  else if (_escapeLocal.lengthSq() < 1e-10) held.set(0, 0, 0);
+  _escapeLocal.copy(held);
   const e = finger.escape;
   const time = _escapeLocal.lengthSq() > e.lengthSq() ? OPEN_TIME : CLOSE_TIME;
   e.set(
@@ -1147,6 +1176,7 @@ function fitHand(
       finger.swing = 0;
       finger.escape.set(0, 0, 0);
       finger.escapeRate.fill(0);
+      finger.escapeHeld.set(0, 0, 0);
       finger.track.fill(NaN);
       finger.pick.fill(0);
       finger.repairKey = 0;
@@ -1203,16 +1233,6 @@ function fitHand(
     if (collision && _stuck) {
       repairFinger(finger.open, _close, _repair);
       for (let j = 0; j < 2; j += 1) _fitted[j] += _repair[j];
-    }
-    if (IK_DEBUG_ENABLED) {
-      const dbg = ((window as unknown as { __ft?: Float32Array }).__ft ??= new Float32Array(64));
-      const base = (hand.side === "right" ? 0 : 32) + finger.index * 6;
-      for (let j = 0; j < 3; j += 1) {
-        dbg[base + j] = (_offset[j] + _fitted[j] * weight) / DEG;
-        dbg[base + 3 + j] = _branch[j];
-      }
-      dbg[30] = _stuckWeight;
-      dbg[31] = (dbg[31] + 1) % 100000;
     }
     for (let j = 0; j < 3; j += 1) {
       const target = _offset[j] + _fitted[j] * weight;
