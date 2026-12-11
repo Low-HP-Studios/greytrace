@@ -27,7 +27,7 @@ Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, 
 
 - **`GameRoot.tsx`** — Top-level game component. Owns React state for settings, experience phase, pause/settings modal, HUD overlays (crosshair, hit markers, damage numbers, `TrainerHud`), and perf metrics. Very large; slated to be split.
 - **`scene/SceneCanvas.tsx`** — The r3f `<Canvas>`: lighting, fog, presentation transitions, map environment, targets, and the `GameplayRuntime`.
-- **`scene/GameplayRuntime.tsx`** — Per-frame gameplay orchestration: wires `usePlayerController` and `WeaponSystem`, character animation/locomotion state, first-person masking, weapon meshes, tracers, bullet raycasts, impact marks, jump pads. Very large; slated to be split.
+- **`scene/GameplayRuntime.tsx`** — Per-frame gameplay orchestration: wires `usePlayerController` and `WeaponSystem`, character animation/locomotion state, first-person body placement, weapon meshes, tracers, bullet raycasts, impact marks, jump pads. Very large; slated to be split.
 - **`PlayerController.ts`** — `usePlayerController` hook: pointer lock, WASD, sprint/walk, crouch, slide, jump, lean, mouse look, ADS, first/third-person toggle, and collision. Returns a `PlayerControllerApi` read each frame by `GameplayRuntime`.
 - **`movement.ts`** — Pure movement math (ground/air acceleration, sprint momentum, slide eligibility).
 - **`Weapon.ts`** — `WeaponSystem` class: primary and sidearm slots, fire modes (auto, semi, burst, bolt), spray patterns with recovery, movement inaccuracy, pellets, reload, switch timing.
@@ -39,6 +39,7 @@ Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, 
 - **`weapons/gun-parts.ts`** — Animates the held gun's moving parts (trigger, bolt/slide, pump, cylinder, hammer, mag) from the weapon state.
 - **`weapons/reload-choreography.ts`** — Per-gun reload styles (magazine rifle, pistol, bolt action, shotgun, revolver, heavy): timelines for the gun pose, the left-hand target and part states, and the reload sound cues (`AudioManager.playReloadCue`); empty vs tactical reloads come from `WeaponSystem`.
 - **`weapons/stances.ts`**, **`scene/runtime/weapon-stance.ts`**, **`scene/runtime/arm-ik.ts`** — Per-gun stance class (rifle, long rifle, heavy, shotgun, pistol) and placement, and the two-bone arm IK that puts both hands on the held gun in first and third person after the animation plays.
+- **`scene/runtime/fp-body.ts`** — True first-person body: the body stays solid in first person, the head is collapsed in the colour pass only (its shadow stays), and the body is placed under the camera each frame (head joint behind the eye, sideways roll about the feet for peeks, pushed back to keep the chest and collar clear when looking down). `?fpdebug` puts placement numbers and a near-plane probe on `window.__fpBody`.
 - **`scene/practice-maps.ts`** — Map registry. Only `range` (procedural target range) for now; a configurable arena is planned after the asset phase.
 - **`scene/MapEnvironment.tsx`** — Renders the active map environment and the procedural day sky.
 - **`scene/CharacterModel.ts`**, **`characters.ts`** — Character loading/animation. Only the Trooper placeholder remains until the custom model ships.
