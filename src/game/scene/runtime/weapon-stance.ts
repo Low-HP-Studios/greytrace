@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { normalizeBoneName } from "../CharacterModel";
 import type { LoadedGun } from "../WeaponModels";
-import { STANCE_PROFILES, type WeaponStance } from "../../weapons/stances";
+import { getRightGripOffset, STANCE_PROFILES, type WeaponStance } from "../../weapons/stances";
 import {
   BODY_ANCHORS,
   type HandAnchor,
@@ -600,6 +600,9 @@ function applyReloadHand(
   }
 }
 
+/** World offset of the strong hand on the gun this frame (stances.ts rightGrip). */
+const _gripShift = new THREE.Vector3();
+
 /**
  * Wrist targets for the gun as the weapon group now holds it: the right hand
  * by the character's grip attach, the left palm on socket_hand_l (riding the
@@ -645,6 +648,15 @@ export function computeGunHandTargets(
     }
   }
 
+  const grip = getRightGripOffset(gun.id);
+  _gripShift.set(0, 0, 0);
+  if (grip) {
+    // Gun-frame metres to world (the gun model's world scale applies).
+    gun.rig.root.matrixWorld.decompose(_rootPos, _rootQuat, _tmpScale);
+    _gripShift.set(grip[0], grip[1], grip[2]).multiply(_tmpScale).applyQuaternion(_rootQuat);
+    out.rightWrist.add(_gripShift);
+  }
+
   out.rightPivot.copy(weaponGroup.position);
   out.rightComfort = gun.stance === "pistol";
   out.leftComfort = false;
@@ -665,8 +677,16 @@ export function computeGunHandTargets(
   if (socket.z > HANDGUARD_SOCKET_MIN_FORWARD) {
     _contact.applyMatrix4(gun.rig.root.matrixWorld);
     handguardPalm(_palm);
+    if (gun.stance === "pistol") {
+      // A pistol's fore grip (the Hornet's) comes close to the face in ADS:
+      // let the hand turn on it to keep the wrist comfortable.
+      out.leftPivot.copy(_contact);
+      out.leftComfort = true;
+    }
   } else if (gun.stance === "pistol") {
     supportGripPalm(left, weaponGroup, scale);
+    // The support hand wraps the strong hand: it moves with it.
+    _contact.add(_gripShift);
     out.leftPivot.copy(_contact);
     out.leftComfort = true;
   } else {
@@ -940,7 +960,7 @@ function comfortPole(chain: ArmChain, handQuat: THREE.Quaternion, hint: THREE.Ve
 const WRIST_FLEX_LIMIT = THREE.MathUtils.degToRad(22);
 const WRIST_DEVIATION_LIMIT = THREE.MathUtils.degToRad(13);
 /** The hand turns at most this far on the gun to get there. */
-const WRIST_EASE_MAX = THREE.MathUtils.degToRad(14);
+const WRIST_EASE_MAX = THREE.MathUtils.degToRad(20);
 const _saved = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
 const _fa = new THREE.Vector3();
 const _ha = new THREE.Vector3();

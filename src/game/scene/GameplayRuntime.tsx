@@ -136,6 +136,7 @@ import {
   type StanceSkeleton,
 } from "./runtime/weapon-stance";
 import { setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
+import { applyFingerFit } from "./runtime/finger-fit";
 import { isShoulderedStance } from "../weapons/stances";
 import { resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
@@ -2687,7 +2688,26 @@ export const GameplayRuntime = forwardRef<
           _gunHandTargets,
           THIRD_PERSON_MAX_SWING,
         );
-      } else if (firstPerson) {
+      } else if (!firstPerson) {
+        // Pistols with a fore grip (the Hornet): the aimed arm's reach leaves
+        // it past the left hand; slide the gun back along its barrel (a no-op
+        // for the others, whose support hand cups the grip).
+        _cameraForward.set(1, 0, 0).applyQuaternion(ikWeaponGroup.quaternion);
+        fitGunToReach(
+          stanceSkeleton,
+          displayedGun,
+          ikWeaponGroup,
+          weaponHandAttach,
+          characterModelScale,
+          handReload,
+          _cameraForward,
+          1,
+          _gunHandTargets,
+          THIRD_PERSON_MAX_PULL,
+          handReload ? 1 - handReload.weight : 1,
+          THIRD_PERSON_REACH_SHARE,
+        );
+      } else {
         _cameraForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
         fitGunToReach(
           stanceSkeleton,
@@ -2717,9 +2737,22 @@ export const GameplayRuntime = forwardRef<
         stanceBlend.left,
         keepClipElbows,
       );
+      // Fingers onto the gun's surfaces; the right index onto the trigger while it is in use.
+      const onTrigger = !handReload && !switchState.active && stanceBlend.sprint < 0.5 &&
+        (fireInputHeld || nowMs - stanceBlend.lastShotMs < 250 || controller.getAdsLerp() > 0.6);
+      applyFingerFit(
+        stanceSkeleton,
+        displayedGun.collision,
+        stanceBlend.right,
+        stanceBlend.left,
+        handReload ? 1 - handReload.weight : 1,
+        onTrigger ? 1 : 0,
+        clampedDelta,
+      );
     } else {
       stanceBlend.right = 0;
       stanceBlend.left = 0;
+      if (stanceSkeleton) applyFingerFit(stanceSkeleton, null, 0, 0, 0, 0, clampedDelta);
     }
 
     const hudSyncKey = [
