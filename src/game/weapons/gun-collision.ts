@@ -54,6 +54,8 @@ export type SdfVolume = {
 
 export type GunCollision = {
   volumes: SdfVolume[];
+  /** The gun's root (its frame carries the hands' smoothed offsets). */
+  root: THREE.Object3D;
   /**
    * The strong hand's fingers wrap a slim grip close round the knuckles (the
    * pistols): the finger fit's palm contact then also keeps the middle to
@@ -416,7 +418,7 @@ export function buildGunCollision(
     const volume = region && buildVolume(part.name, part, entries, region);
     if (volume) volumes.push(volume);
   }
-  return { volumes, wrapGrip: false, buildMs: performance.now() - started };
+  return { volumes, root, wrapGrip: false, buildMs: performance.now() - started };
 }
 
 const _scaleProbe = new THREE.Vector3();

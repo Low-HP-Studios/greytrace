@@ -377,7 +377,8 @@ export function solveArmIK(
     if (!clavicleBone) break;
     _clavicle.setFromMatrixPosition(clavicleBone.matrixWorld);
     const lever = Math.max(_clavicle.distanceTo(_shoulder), 1e-3);
-    safety += swingClavicle(chain, _target, Math.min(SAFETY_CLAVICLE_SWING * 0.5, (short / lever) * 1.3));
+    // From the tolerance up (no jump in the swing when the gap passes it).
+    safety += swingClavicle(chain, _target, Math.min(SAFETY_CLAVICLE_SWING * 0.5, ((short - REACH_TOLERANCE) / lever) * 1.3));
   }
   _shoulder.setFromMatrixPosition(upper.matrixWorld);
   // ... and the last of the gap by a slight stretch of the arm.

@@ -123,6 +123,7 @@ import {
 import {
   applyReloadGunPose,
   applyStanceArmIK,
+  beginStanceFrame,
   computeGunHandTargets,
   computePistolPose,
   createGunHandTargets,
@@ -263,6 +264,8 @@ const STANCE_BLEND_RATE = 10;
 const ARM_IK_BLEND_RATE = 14;
 /** The pistol stays at eye line this long after a shot. */
 const PISTOL_AIM_HOLD_MS = 900;
+/** The trigger finger stays on the trigger this long after a shot (no on/off between taps). */
+const TRIGGER_FINGER_HOLD_MS = 600;
 /** Third person: how far the head tips down to watch the gun during a reload. */
 const RELOAD_HEAD_DOWN_ANGLE = THREE.MathUtils.degToRad(22);
 /** A weapon switch carries a pistol all the way to its thigh holster, a long gun part of the way to the back. */
@@ -2624,6 +2627,7 @@ export const GameplayRuntime = forwardRef<
       setIkDebugTransient(switchState.active || reloadFrame.active);
       setIkDebugContext(firstPerson, controller.getAdsLerp(), leanValue, displayedGun.id);
       beginIkCorrections();
+      beginStanceFrame(clampedDelta);
       ikWeaponGroup.updateMatrixWorld(true);
       computeGunHandTargets(
         stanceSkeleton,
@@ -2741,7 +2745,7 @@ export const GameplayRuntime = forwardRef<
       );
       // Fingers onto the gun's surfaces; the right index onto the trigger while it is in use.
       const onTrigger = !handReload && !switchState.active && stanceBlend.sprint < 0.5 &&
-        (fireInputHeld || nowMs - stanceBlend.lastShotMs < 250 || controller.getAdsLerp() > 0.6);
+        (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);
       applyFingerFit(
         stanceSkeleton,
         displayedGun.collision,
