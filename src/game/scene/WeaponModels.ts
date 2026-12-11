@@ -35,6 +35,14 @@ type WeaponModelEntry = {
  */
 const GUN_TO_WEAPON_GROUP = new THREE.Euler(0, Math.PI / 2, 0);
 
+/**
+ * Guns whose strong thumb lies along the frame at their own slope
+ * (GunCollision.thumbForward), others by stance. The Hornet's full left
+ * grip panel takes the thumb base unless the thumb is laid further down the
+ * frame (laid steeper still, it meets the frame when aimed).
+ */
+const THUMB_FORWARD: Partial<Record<WeaponId, number>> = { hornet: 0.5 };
+
 export type LoadedGun = {
   id: WeaponId;
   /** Handling class from the catalog (scope overlay, sniper camera, audio). */
@@ -102,7 +110,7 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   // Thumbs forward: along a pistol's frame below the slide; the Breach's steeply down the side of
   // the stock's wrist, away from the eye at the cheek; the other long guns' along the left of the
   // receiver (the rifle clips' turned grip lays the thumb across the receiver).
-  collision.thumbForward = stance === "pistol" ? 0.35 : stance === "shotgun" ? 3 : 0.5;
+  collision.thumbForward = THUMB_FORWARD[id] ?? (stance === "pistol" ? 0.35 : stance === "shotgun" ? 3 : 0.5);
   // The stance's grip turn (weapon group frame) undone, in the gun root's frame.
   const turn = STANCE_PROFILES[stance].gripTurn;
   const toGroup = new THREE.Quaternion().setFromEuler(GUN_TO_WEAPON_GROUP);
