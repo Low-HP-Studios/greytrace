@@ -20,8 +20,6 @@ export type OrbitState = {
   dragging: boolean;
 };
 
-export const DEFAULT_ORBIT = { azimuth: 2.25, polar: 1.3, zoom: 1 };
-
 // Camera-space hip position of the gun's grip (right, up, forward), metres:
 // keeps the stock below the frame. The game's camera-held weapon uses the same
 // values (CAMERA_HIP_OFFSET in src/game/scene/runtime/weapon-visuals.ts).

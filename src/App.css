@@ -11,7 +11,7 @@
   font-family: 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
   --font-title: 'Protest Guerrilla', cursive;
   --font-studio: 'Lora', serif;
-  --font-logo: 'Tumb', 'Google Sans Flex', 'Rajdhani', sans-serif;
+  --font-logo: 'Big Shoulders Display', 'Archivo Variable', 'Arial Narrow', sans-serif;
   --bg-0: #101922;
   --bg-1: #15212c;
   --bg-2: #1d2c39;
@@ -1450,14 +1450,12 @@ code {
   inset: 0;
   z-index: 10000;
   overflow: hidden;
-  background: #000;
+  background: #0e1012;
   opacity: 1;
   transition:
     opacity 0.6s cubic-bezier(0.2, 0, 0, 1),
     transform 0.6s cubic-bezier(0.2, 0, 0, 1);
-  font-family:
-    'Google Sans Text', 'Google Sans', 'Roboto', 'Segoe UI', system-ui,
-    sans-serif;
+  font-family: 'Archivo Variable', 'Segoe UI', system-ui, sans-serif;
 }
 
 .loading-main-backdrop,
@@ -1472,11 +1470,12 @@ code {
   background:
     linear-gradient(
       108deg,
-      rgba(5, 8, 12, 0.94) 0%,
-      rgba(8, 11, 16, 0.54) 44%,
-      rgba(5, 8, 12, 0.88) 100%
+      rgba(14, 16, 18, 0.96) 0%,
+      rgba(21, 24, 27, 0.7) 44%,
+      rgba(14, 16, 18, 0.92) 100%
     ),
-    url('/assets/branding/background.png') center center / cover no-repeat;
+    url('/assets/branding/background.png') center center / cover no-repeat,
+    #0e1012;
   opacity: 0;
   transition: opacity 0.42s cubic-bezier(0.2, 0, 0, 1);
 }
@@ -1496,7 +1495,7 @@ code {
     ),
     radial-gradient(
       circle at 82% 24%,
-      rgba(134, 187, 255, 0.24) 0%,
+      rgba(255, 91, 20, 0.16) 0%,
       transparent 32%
     ),
     linear-gradient(180deg, rgba(3, 6, 10, 0.12) 0%, rgba(3, 6, 10, 0.5) 100%);
@@ -1546,13 +1545,11 @@ code {
 
 .loading-intro-wordmark {
   margin: 0;
-  font-family:
-    'Google Sans Flex', 'Google Sans', 'Roboto', 'Segoe UI', sans-serif;
+  font-family: 'Big Shoulders Display', 'Archivo Variable', 'Arial Narrow', sans-serif;
   font-size: clamp(52px, 10vw, 148px);
-  font-variation-settings: 'wght' 700;
-  font-weight: 700;
-  letter-spacing: normal;
-  color: #f7f9fc;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #ebe9e4;
   text-align: center;
   text-transform: uppercase;
   opacity: 1;
@@ -1674,14 +1671,16 @@ code {
 .loading-logo-text {
   font-family: var(--font-logo);
   font-size: clamp(72px, 11vw, 172px);
-  font-weight: 400;
-  letter-spacing: 0.08em;
-  color: #f4f7fb;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ebe9e4;
   margin: 0;
   line-height: 0.9;
   text-align: left;
   text-shadow: 0 20px 40px rgba(0, 0, 0, 0.45);
-  text-transform: none;
+  padding-bottom: 0.08em;
+  border-bottom: 0.06em solid #ff5b14;
 }
 
 .loading-bottom-left {
@@ -1696,10 +1695,12 @@ code {
 }
 
 .loading-bottom-left-brand {
-  font-size: 22px;
-  font-weight: 600;
-  color: #fff;
-  letter-spacing: -0.02em;
+  font-family: 'Big Shoulders Display', 'Archivo Variable', 'Arial Narrow', sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  color: #ff5b14;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .loading-alpha-note {
@@ -1708,7 +1709,7 @@ code {
   font-weight: 500;
   line-height: 1.5;
   letter-spacing: 0.02em;
-  color: rgba(230, 237, 247, 0.82);
+  color: rgba(235, 233, 228, 0.78);
 }
 
 .loading-bottom-right {
@@ -1729,8 +1730,8 @@ code {
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    rgba(168, 199, 250, 0.22) 0%,
-    rgba(168, 199, 250, 0.04) 45%,
+    rgba(255, 91, 20, 0.2) 0%,
+    rgba(255, 91, 20, 0.04) 45%,
     transparent 72%
   );
   filter: blur(28px);

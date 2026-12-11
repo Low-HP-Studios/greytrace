@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type TargetRaycastHit } from "../../Targets";
+import { type TargetRaycastHit } from "../../target-logic";
 import { type WeaponShotEvent } from "../../Weapon";
 import { type WorldRaycastHit } from "../scene-constants";
 import { resolveWeaponDamage } from "../../weapons/catalog";

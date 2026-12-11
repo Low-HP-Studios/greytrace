@@ -1,6 +1,6 @@
 import type { BlockingVolume, JumpPad, WalkableSurface } from '../map-layout';
 import type { CollisionRect, MapId, TargetState, WorldBounds } from '../types';
-import { createDefaultTargets } from '../Targets';
+import { createDefaultTargets } from '../target-logic';
 import {
   createPlaygroundTargets,
   getPlaygroundArea,

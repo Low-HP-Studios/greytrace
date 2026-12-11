@@ -24,7 +24,7 @@ import {
   type ShotFiredState,
   Scene,
 } from "./scene/SceneCanvas";
-import { menuTitle } from "./SettingsPanels";
+import { menuTitle } from "./settings-labels";
 import type { SniperRechamberState, WeaponKind } from "./Weapon";
 import {
   DEFAULT_PLAYER_SNAPSHOT,

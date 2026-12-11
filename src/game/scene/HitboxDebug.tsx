@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { HitboxPart, HitboxRig, HitboxZone } from "../hitboxes";
-import { raycastVisibleTargets, type TargetVisualRegistryRef } from "../Targets";
+import { raycastVisibleTargets, type TargetVisualRegistryRef } from "../target-logic";
 import type { TargetState } from "../types";
 import type { WeaponId } from "../weapons/catalog";
 import {

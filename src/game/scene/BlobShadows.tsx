@@ -1,7 +1,7 @@
 import { type MutableRefObject, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import type { TargetVisualHandle } from "../Targets";
+import type { TargetVisualHandle } from "../target-logic";
 import type { BlockingVolume, WalkableSurface } from "../map-layout";
 import { getWalkableSurfaceHeight } from "../map-layout";
 import {
