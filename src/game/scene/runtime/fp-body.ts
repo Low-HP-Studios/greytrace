@@ -45,7 +45,16 @@ const CHEST_DEPTH = 0.11;
 const NECK_CLEARANCE = 0.1;
 const NECK_DEPTH = 0.06;
 
+// Aiming down sights puts the camera on the sights, right over the shoulders:
+// upper arm and shoulder skin closer than this is left out of the colour pass
+// (a cut that runs from ARM_FADE_NEAR to ARM_FADE_FAR along the weight
+// blend), leaving gun, hands and forearms.
+const ARM_FADE_NEAR = 0.3;
+const ARM_FADE_FAR = 0.4;
+const UPPER_ARM_BONES = ["leftshoulder", "leftarm", "rightshoulder", "rightarm"];
+
 const HEAD_HIDE_ATTRIBUTE = "gtHeadHide";
+const UPPER_ARM_ATTRIBUTE = "gtUpperArm";
 const BODY_PROGRAM_KEY = "gt-fp-body";
 
 export type FirstPersonBody = {
@@ -63,6 +72,11 @@ export type FirstPersonBody = {
   headHide: { value: number };
   /** Head joint in the body meshes' local space, refreshed every frame. */
   headPivot: { value: THREE.Vector3 };
+  /**
+   * 0..1: hides upper arm and shoulder skin that comes within ARM_FADE_FAR of
+   * the camera (colour pass only). Used while aiming down sights.
+   */
+  armFade: { value: number };
   /** Material state before the patch, restored by disposeFirstPersonBody. */
   restore: Array<{
     material: THREE.Material;
@@ -82,45 +96,67 @@ function findBone(root: THREE.Object3D, name: string): THREE.Bone | null {
   return found;
 }
 
-/** Per-vertex share of the skin weights that belongs to the head bone. */
-function ensureHeadAttribute(mesh: THREE.SkinnedMesh, head: THREE.Bone): void {
+/** Per-vertex share of the skin weights that belongs to `bones`. */
+function ensureWeightAttribute(
+  mesh: THREE.SkinnedMesh,
+  attribute: string,
+  bones: THREE.Bone[],
+): void {
   const geometry = mesh.geometry;
-  if (geometry.getAttribute(HEAD_HIDE_ATTRIBUTE)) return;
+  if (geometry.getAttribute(attribute)) return;
   const skinIndex = geometry.getAttribute("skinIndex");
   const skinWeight = geometry.getAttribute("skinWeight");
-  const headIndex = mesh.skeleton.bones.indexOf(head);
+  const wanted = mesh.skeleton.bones.map((bone) => bones.includes(bone));
   const values = new Float32Array(geometry.getAttribute("position").count);
-  if (skinIndex && skinWeight && headIndex >= 0) {
+  if (skinIndex && skinWeight && wanted.some(Boolean)) {
     for (let i = 0; i < skinIndex.count; i++) {
       let share = 0;
       let total = 0;
       for (let j = 0; j < 4; j++) {
         const weight = skinWeight.getComponent(i, j);
         total += weight;
-        if (skinIndex.getComponent(i, j) === headIndex) share += weight;
+        if (wanted[skinIndex.getComponent(i, j)]) share += weight;
       }
       values[i] = total > 0 ? share / total : 0;
     }
   }
-  geometry.setAttribute(HEAD_HIDE_ATTRIBUTE, new THREE.BufferAttribute(values, 1));
+  geometry.setAttribute(attribute, new THREE.BufferAttribute(values, 1));
 }
 
-function patchMaterial(
-  material: THREE.Material,
-  headHide: { value: number },
-  headPivot: { value: THREE.Vector3 },
-): void {
+function patchMaterial(material: THREE.Material, body: FirstPersonBody): void {
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.gtHeadHideAmount = headHide;
-    shader.uniforms.gtHeadPivot = headPivot;
+    shader.uniforms.gtHeadHideAmount = body.headHide;
+    shader.uniforms.gtHeadPivot = body.headPivot;
+    shader.uniforms.gtArmFade = body.armFade;
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        `#include <common>\nattribute float ${HEAD_HIDE_ATTRIBUTE};\nuniform float gtHeadHideAmount;\nuniform vec3 gtHeadPivot;`,
+        `#include <common>
+attribute float ${HEAD_HIDE_ATTRIBUTE};
+attribute float ${UPPER_ARM_ATTRIBUTE};
+uniform float gtHeadHideAmount;
+uniform vec3 gtHeadPivot;
+varying float vGtUpperArm;
+varying float vGtViewDist;`,
       )
       .replace(
         "#include <skinning_vertex>",
         `#include <skinning_vertex>\ntransformed = mix(transformed, gtHeadPivot, ${HEAD_HIDE_ATTRIBUTE} * gtHeadHideAmount);`,
+      )
+      .replace(
+        "#include <project_vertex>",
+        `#include <project_vertex>\nvGtUpperArm = ${UPPER_ARM_ATTRIBUTE};\nvGtViewDist = length(mvPosition.xyz);`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform float gtArmFade;\nvarying float vGtUpperArm;\nvarying float vGtViewDist;",
+      )
+      .replace(
+        "#include <clipping_planes_fragment>",
+        "#include <clipping_planes_fragment>\n" +
+          "if (gtArmFade > 0.0 && gtArmFade * smoothstep(0.35, 0.65, vGtUpperArm) *\n" +
+          `    (1.0 - smoothstep(${ARM_FADE_NEAR.toFixed(3)}, ${ARM_FADE_FAR.toFixed(3)}, vGtViewDist)) > 0.5) discard;`,
       );
   };
   material.customProgramCacheKey = () => BODY_PROGRAM_KEY;
@@ -129,6 +165,11 @@ function patchMaterial(
 
 export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | null {
   const head = findBone(model, "head");
+  const upperArmBones: THREE.Bone[] = [];
+  for (const name of UPPER_ARM_BONES) {
+    const bone = findBone(model, name);
+    if (bone) upperArmBones.push(bone);
+  }
   const meshes: THREE.SkinnedMesh[] = [];
   model.traverse((child) => {
     if ((child as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(child as THREE.SkinnedMesh);
@@ -145,11 +186,13 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
     neck: findBone(model, "neck"),
     headHide: { value: 0 },
     headPivot: { value: new THREE.Vector3() },
+    armFade: { value: 0 },
     restore: [],
   };
   const seen = new Set<THREE.Material>();
   for (const mesh of meshes) {
-    if (head) ensureHeadAttribute(mesh, head);
+    ensureWeightAttribute(mesh, HEAD_HIDE_ATTRIBUTE, head ? [head] : []);
+    ensureWeightAttribute(mesh, UPPER_ARM_ATTRIBUTE, upperArmBones);
     const materials = ([] as THREE.Material[]).concat(mesh.material);
     for (const material of materials) {
       if (!material || seen.has(material)) continue;
@@ -165,7 +208,7 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
       if (name.includes("skin_arm") || name.includes("skin_hand") || name.includes("glove")) {
         body.armMaterials.push(material);
       }
-      if (head) patchMaterial(material, body.headHide, body.headPivot);
+      patchMaterial(material, body);
     }
   }
   return body;
@@ -183,14 +226,17 @@ export function disposeFirstPersonBody(body: FirstPersonBody): void {
 
 /**
  * Per-frame material state. `headHide` 0..1 collapses the head (colour pass
- * only); `armsVisible` false hides the arms (sniper scope overlay).
+ * only); `armsVisible` false hides the arms (sniper scope overlay); `armFade`
+ * 0..1 hides upper arm and shoulder skin near the camera (aiming).
  */
 export function updateFirstPersonBodyMaterials(
   body: FirstPersonBody,
   headHide: number,
   armsVisible: boolean,
+  armFade = 0,
 ): void {
   body.headHide.value = THREE.MathUtils.clamp(headHide, 0, 1);
+  body.armFade.value = THREE.MathUtils.clamp(armFade, 0, 1);
   for (let i = 0; i < body.armMaterials.length; i++) {
     body.armMaterials[i].visible = armsVisible;
   }
@@ -278,6 +324,8 @@ function probeNearPlane(state: FirstPersonBodyDebug) {
     const count = geometry.getAttribute("position").count;
     const hideAttr = geometry.getAttribute(HEAD_HIDE_ATTRIBUTE);
     const pts = new Float32Array(count * 3);
+    const hidden = new Uint8Array(count);
+    const armAttr = geometry.getAttribute(UPPER_ARM_ATTRIBUTE);
     for (let i = 0; i < count; i++) {
       mesh.getVertexPosition(i, v);
       if (hideAttr && hide > 0) v.lerp(body.headPivot.value, hideAttr.getX(i) * hide);
@@ -287,6 +335,14 @@ function probeNearPlane(state: FirstPersonBodyDebug) {
       pts[i * 3] = v.x;
       pts[i * 3 + 1] = v.y;
       pts[i * 3 + 2] = v.z;
+      if (armAttr && body.armFade.value > 0) {
+        const t = THREE.MathUtils.clamp((v.length() - ARM_FADE_NEAR) / (ARM_FADE_FAR - ARM_FADE_NEAR), 0, 1);
+        const w = THREE.MathUtils.smoothstep(armAttr.getX(i), 0.35, 0.65);
+        if (body.armFade.value * w * (1 - t * t * (3 - 2 * t)) > 0.5) {
+          hidden[i] = 1;
+          continue;
+        }
+      }
       const depth = -v.z;
       if (depth > near && Math.abs(v.x) < depth * tanH && Math.abs(v.y) < depth * tanV) {
         if (depth < minDepth) {
@@ -305,6 +361,7 @@ function probeNearPlane(state: FirstPersonBodyDebug) {
     const h = near * tanV;
     for (let t = 0; t < triCount; t++) {
       const ids = [0, 1, 2].map((k) => (index ? index.getX(t * 3 + k) : t * 3 + k));
+      if (hidden[ids[0]] && hidden[ids[1]] && hidden[ids[2]]) continue;
       const zs = ids.map((id) => -pts[id * 3 + 2] - near);
       if ((zs[0] > 0 && zs[1] > 0 && zs[2] > 0) || (zs[0] < 0 && zs[1] < 0 && zs[2] < 0)) continue;
       // Intersection points of the triangle edges with the near plane.

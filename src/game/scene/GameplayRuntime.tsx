@@ -2187,7 +2187,13 @@ export const GameplayRuntime = forwardRef<
           !sniperScoped,
       );
     if (fpBodyRef.current) {
-      updateFirstPersonBodyMaterials(fpBodyRef.current, headPartMaskBlend, fpArmsVisible);
+      updateFirstPersonBodyMaterials(
+        fpBodyRef.current,
+        headPartMaskBlend,
+        fpArmsVisible,
+        // Aiming puts the eye on the sights, over the shoulders.
+        firstPersonBodyMaskBlend * THREE.MathUtils.smoothstep(controller.getAdsLerp(), 0, 0.4),
+      );
     }
 
     const playerChar = playerCharacterRef.current;
