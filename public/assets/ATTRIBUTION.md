@@ -31,6 +31,9 @@ Self-hosted from npm through Fontsource and bundled by Vite (imported in `src/ma
 | Big Shoulders Display (700, 800, 900, Latin) | [`@fontsource/big-shoulders-display`](https://fontsource.org/fonts/big-shoulders-display) | The Big Shoulders Project Authors (Patric King, XXIX) | SIL Open Font License 1.1 | Display headings, tabs, gun names, Play button, loading and maintenance screen titles |
 | Archivo (variable weight and width) | [`@fontsource-variable/archivo`](https://fontsource.org/fonts/archivo) | The Archivo Project Authors (Omnibus-Type) | SIL Open Font License 1.1 | Interface text, labels, numbers, loading and maintenance screen text, review page |
 
+## Lottie runtime (loading screen, bundled by Vite)
+- `@lottiefiles/dotlottie-react` and `@lottiefiles/dotlottie-web` (including `dotlottie-player.wasm`), MIT, https://github.com/LottieFiles/dotlottie-web. The WASM is emitted into `dist/assets/` by the build and is not fetched from a CDN.
+
 ## Gun sounds (`/public/assets/audio/weapons/<gun>/`)
 
 | Files | Source | Author | License | Notes |
