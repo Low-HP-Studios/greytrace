@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { normalizeBoneName } from "../CharacterModel";
+import { ikCorrections } from "./ik-corrections";
 
 /**
  * Two-bone arm IK for the gt_rig bodies (Mixamo-style bone names: Arm ->
@@ -269,25 +270,25 @@ const _grandQuat = new THREE.Quaternion();
 function assistReach(chain: ArmChain, target: THREE.Vector3, reach: number) {
   _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
   const excess = _shoulder.distanceTo(target) / reach - CLAVICLE_ASSIST_START;
-  if (!(excess > 0)) return;
-  swingClavicle(chain, target, CLAVICLE_MAX_SWING * Math.min(1, excess / 0.14));
+  if (!(excess > 0)) return 0;
+  return swingClavicle(chain, target, CLAVICLE_MAX_SWING * Math.min(1, excess / 0.14));
 }
 
-/** Swings the clavicle up to `maxSwing` so the shoulder turns towards `target`. Updates the arm's matrices. */
+/** Swings the clavicle up to `maxSwing` so the shoulder turns towards `target`. Updates the arm's matrices. Returns the swing (radians). */
 function swingClavicle(chain: ArmChain, target: THREE.Vector3, maxSwing: number) {
   const clavicleBone = chain.upper.parent;
-  if (!clavicleBone || !(clavicleBone as THREE.Bone).isBone) return;
+  if (!clavicleBone || !(clavicleBone as THREE.Bone).isBone) return 0;
   _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
   _clavicle.setFromMatrixPosition(clavicleBone.matrixWorld);
   _fromDir.subVectors(_shoulder, _clavicle);
   _toDir.subVectors(target, _clavicle);
-  if (_fromDir.lengthSq() < 1e-8 || _toDir.lengthSq() < 1e-8) return;
+  if (_fromDir.lengthSq() < 1e-8 || _toDir.lengthSq() < 1e-8) return 0;
   _fromDir.normalize();
   _toDir.normalize();
   const swing = Math.min(_fromDir.angleTo(_toDir), maxSwing);
-  if (swing < 1e-4) return;
+  if (swing < 1e-4) return 0;
   _axis.crossVectors(_fromDir, _toDir);
-  if (_axis.lengthSq() < 1e-10) return;
+  if (_axis.lengthSq() < 1e-10) return 0;
   _swingQuat.setFromAxisAngle(_axis.normalize(), swing);
   clavicleBone.matrixWorld.decompose(_tmpPos, _clavicleQuat, _tmpScale);
   const grand = clavicleBone.parent;
@@ -297,6 +298,7 @@ function swingClavicle(chain: ArmChain, target: THREE.Vector3, maxSwing: number)
     .multiply(_swingQuat)
     .multiply(_clavicleQuat);
   clavicleBone.updateMatrixWorld(true);
+  return swing;
 }
 
 /** Undoes a safety-net stretch from an earlier frame. Updates the arm's matrices. */
@@ -363,7 +365,8 @@ export function solveArmIK(
 
   _target.lerpVectors(_wrist, wrist, w);
   // A far target: let the clavicle bring the shoulder forward first.
-  assistReach(chain, _target, upperLength + foreLength);
+  const assist = assistReach(chain, _target, upperLength + foreLength);
+  let safety = 0;
   // Safety net: still too far for the soft reach clamp, swing it further.
   for (let pass = 0; pass < (armIkOptions.safetyNet ? 2 : 0); pass += 1) {
     _shoulder.setFromMatrixPosition(upper.matrixWorld);
@@ -374,11 +377,20 @@ export function solveArmIK(
     if (!clavicleBone) break;
     _clavicle.setFromMatrixPosition(clavicleBone.matrixWorld);
     const lever = Math.max(_clavicle.distanceTo(_shoulder), 1e-3);
-    swingClavicle(chain, _target, Math.min(SAFETY_CLAVICLE_SWING * 0.5, (short / lever) * 1.3));
+    safety += swingClavicle(chain, _target, Math.min(SAFETY_CLAVICLE_SWING * 0.5, (short / lever) * 1.3));
   }
   _shoulder.setFromMatrixPosition(upper.matrixWorld);
   // ... and the last of the gap by a slight stretch of the arm.
   const stretch = !armIkOptions.safetyNet ? 1 : stretchFor(_shoulder.distanceTo(_target), upperLength + foreLength);
+  if (chain.side === "Right") {
+    ikCorrections.assistRight = assist * RAD;
+    ikCorrections.safetyRight = safety * RAD;
+    ikCorrections.stretchRight = (stretch - 1) * 100;
+  } else {
+    ikCorrections.assistLeft = assist * RAD;
+    ikCorrections.safetyLeft = safety * RAD;
+    ikCorrections.stretchLeft = (stretch - 1) * 100;
+  }
   if (stretch > 1) {
     fore.position.setLength(chain.foreOffset * stretch);
     hand.position.setLength(chain.handOffset * stretch);

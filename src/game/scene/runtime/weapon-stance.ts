@@ -21,6 +21,7 @@ import {
   solveArmIK,
 } from "./arm-ik";
 import { recordArmIk } from "./ik-debug";
+import { ikCorrections } from "./ik-corrections";
 import type { WeaponHandAttach } from "./weapon-visuals";
 
 /**
@@ -816,6 +817,7 @@ export function fitGunToReach(
     pull = Math.min(pull * amount, maxPull - pulled);
     if (pull < 0.002) return;
     pulled += pull;
+    ikCorrections.reachPull += pull * 1000;
     weaponGroup.position.addScaledVector(forward, -pull);
     weaponGroup.updateMatrixWorld(true);
     computeGunHandTargets(skeleton, gun, weaponGroup, handAttach, scale, reload, targets);
@@ -867,6 +869,7 @@ export function swingGunToReach(
     weaponGroup.updateMatrixWorld(true);
     computeGunHandTargets(skeleton, gun, weaponGroup, handAttach, scale, reload, targets);
     swung += angle;
+    ikCorrections.swing += THREE.MathUtils.radToDeg(angle);
   }
 }
 
@@ -917,6 +920,7 @@ export function turnChestForReach(skeleton: StanceSkeleton, targets: GunHandTarg
     if (best === 0) break;
     rotateChest(chest, best * step);
     turned += best * step;
+    ikCorrections.chestTurn = THREE.MathUtils.radToDeg(turned);
   }
 }
 
@@ -1013,6 +1017,9 @@ function solveComfortable(
     WRIST_EASE_MAX,
   );
   if (Math.abs(fixDev) < 1e-3 && Math.abs(fixFlex) < 1e-3) return;
+  const eased = THREE.MathUtils.radToDeg(Math.hypot(fixDev, fixFlex));
+  if (chain.side === "Right") ikCorrections.comfortRight = eased;
+  else ikCorrections.comfortLeft = eased;
   _ease.identity();
   if (Math.abs(fixDev) >= 1e-3) {
     _easeAxis.crossVectors(_d, _l).normalize();

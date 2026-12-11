@@ -136,7 +136,8 @@ import {
   type StanceSkeleton,
 } from "./runtime/weapon-stance";
 import { setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
-import { applyFingerFit } from "./runtime/finger-fit";
+import { beginIkCorrections } from "./runtime/ik-corrections";
+import { applyFingerFit, recordHandJitter } from "./runtime/finger-fit";
 import { isShoulderedStance } from "../weapons/stances";
 import { resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
@@ -2622,6 +2623,7 @@ export const GameplayRuntime = forwardRef<
       const handReload = reloadFrame.active ? reloadFrame : null;
       setIkDebugTransient(switchState.active || reloadFrame.active);
       setIkDebugContext(firstPerson, controller.getAdsLerp(), leanValue, displayedGun.id);
+      beginIkCorrections();
       ikWeaponGroup.updateMatrixWorld(true);
       computeGunHandTargets(
         stanceSkeleton,
@@ -2749,6 +2751,7 @@ export const GameplayRuntime = forwardRef<
         onTrigger ? 1 : 0,
         clampedDelta,
       );
+      recordHandJitter(stanceSkeleton, displayedGun.rig.root, clampedDelta);
     } else {
       stanceBlend.right = 0;
       stanceBlend.left = 0;

@@ -14,9 +14,11 @@ import {
   type FingerSide,
   recordFingerFit,
   recordFingerFitCost,
+  recordJitterFrame,
   registerFingerFitOptions,
 } from "./ik-debug";
 import type { StanceSkeleton } from "./weapon-stance";
+import { ikCorrections } from "./ik-corrections";
 
 /**
  * Runtime finger fit. The arm IK puts the palms on the gun; the finger bones
@@ -149,6 +151,8 @@ type HandFit = {
   palmNHand: THREE.Vector3;
   fingers: Finger[];
   trigger: number;
+  /** Every finger bone, thumb to pinky, knuckle to tip (diagnostics). */
+  allBones: THREE.Bone[];
   /**
    * The hand as capsules (another hand wrapping it keeps out of them): each
    * one an end point in a bone's frame from that bone's origin, and a radius.
@@ -365,6 +369,7 @@ function createHandFit(
     palmNHand: n.clone().applyQuaternion(handInverse).normalize(),
     fingers,
     trigger: 0,
+    allBones: fingers.flatMap((finger) => finger.bones),
     capsules,
   };
 }
@@ -922,6 +927,8 @@ function palmContact(hand: HandFit, chain: ArmChain, weight: number) {
     solveArmIK(chain, _wrist, _wristQuat, _pole, 1, 1);
   }
   hand.push = _pushTotal.length();
+  if (hand.side === "right") ikCorrections.pushRight = hand.push * 1000;
+  else ikCorrections.pushLeft = hand.push * 1000;
 }
 
 function fitHand(
@@ -936,6 +943,7 @@ function fitHand(
   const fingers = hand.fingers;
   for (let f = 0; f < fingers.length; f += 1) takeBase(fingers[f]);
   hand.trigger = damp(hand.trigger, hand.side === "right" ? triggerTarget : 0, TRIGGER_RATE, dt);
+  if (hand.side === "right") ikCorrections.trigger = hand.trigger;
   let active = weight > 1e-3;
   for (let f = 0; f < fingers.length && !active; f += 1) {
     const delta = fingers[f].delta;
@@ -996,6 +1004,8 @@ function fitHand(
         turnFrom(j, _fitted[j]);
       }
     }
+    if (_stuck) ikCorrections.stuck += 1;
+    if (finger.index === 0) ikCorrections.escape += finger.escape.length() / DEG;
     if (collision && _stuck) {
       repairFinger(finger.open, _close, _repair, finger.repair, (_frame + f) % FULL_SEARCH_EVERY === 0);
       for (let j = 0; j < 2; j += 1) _fitted[j] += _repair[j];
@@ -1074,6 +1084,7 @@ export function applyFingerFit(
   _capCount = 0;
   if (rig.right) fitHand(rig.right, skeleton.right, collision, rightWeight, 1, trigger, dt);
   const wraps = wrapsRightHand(rig, collision, rightWeight);
+  ikCorrections.capsules = wraps ? 1 : 0;
   if (wraps) loadCapsules(rig.right!);
   if (rig.left) fitHand(rig.left, skeleton.left, collision, leftWeight, leftPalm, 0, dt);
   _capCount = 0;
@@ -1098,4 +1109,21 @@ function wrapsRightHand(rig: FingerRig, collision: GunCollision | null, rightWei
   rig.right.hand.updateMatrixWorld(true);
   rig.left.hand.getWorldPosition(_tmpPos);
   return rig.right.hand.getWorldPosition(_v).distanceTo(_tmpPos) < HANDS_NEAR;
+}
+
+/**
+ * ?ikdebug: records the hands on the gun this frame (wrist relative to
+ * `gun`, finger joints) for the jitter diagnostic. Call after the finger fit.
+ */
+export function recordHandJitter(skeleton: StanceSkeleton, gun: THREE.Object3D, dt: number) {
+  if (!IK_DEBUG_ENABLED) return;
+  const rig = getRig(skeleton.model);
+  recordJitterFrame(
+    gun,
+    rig?.right?.hand ?? skeleton.right?.hand ?? null,
+    rig?.left?.hand ?? skeleton.left?.hand ?? null,
+    rig?.right?.allBones ?? null,
+    rig?.left?.allBones ?? null,
+    dt,
+  );
 }
