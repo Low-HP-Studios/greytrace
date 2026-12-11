@@ -1595,7 +1595,6 @@ function fitHand(
     if (finger.index === 0) thumbEscape(finger, collision, weight, dt, hand.side === "right");
     if (collision) saveScratch();
     solveFinger(finger, collision, trigger);
-    if (collision) resolveAfresh(finger, collision, trigger);
     // (The strong hand only, and not its trigger finger on or going onto the trigger: the hand is not moved for it.)
     finger.unclear = _unclear && collision !== null && trigger === 0 && hand.side === "right";
     let lagging = false;
@@ -1689,54 +1688,6 @@ function solveFinger(finger: Finger, collision: GunCollision | null, trigger: nu
   }
   if (collision) keepFinger(finger, _close);
   else finger.lastTotal.fill(NaN);
-}
-
-/**
- * The hysteresis (keepFit, leastBad's kept cell, keepFinger) holds a jammed
- * finger's answer while another is about as good joint by joint; a pose
- * that changed a lot (a weapon switch, the hand moved on the grip) can leave
- * it holding one far worse as a whole (a knuckle curled, the middle joint
- * opened right back). A finger left more than RESOLVE_DEPTH in the gun is
- * solved again without hysteresis, and that answer taken if it is better by
- * RESOLVE_GAIN.
- */
-function resolveAfresh(finger: Finger, collision: GunCollision, trigger: number) {
-  const kept = fittedClearance();
-  if (kept >= -RESOLVE_DEPTH) return;
-  _heldFitted.set(_fitted);
-  _heldLastFit.set(finger.lastFit);
-  _heldLastTotal.set(finger.lastTotal);
-  _heldPick.set(finger.pick);
-  const heldRepairKey = finger.repairKey;
-  const heldStuck = _stuck;
-  const heldUnclear = _unclear;
-  finger.lastFit.fill(NaN);
-  finger.lastTotal.fill(NaN);
-  finger.pick.fill(0);
-  finger.repairKey = 0;
-  restoreScratch();
-  solveFinger(finger, collision, trigger);
-  if (fittedClearance() >= kept + RESOLVE_GAIN) return;
-  _fitted.set(_heldFitted);
-  finger.lastFit.set(_heldLastFit);
-  finger.lastTotal.set(_heldLastTotal);
-  finger.pick.set(_heldPick);
-  finger.repairKey = heldRepairKey;
-  _stuck = heldStuck;
-  _unclear = heldUnclear;
-}
-const RESOLVE_DEPTH = 0.0015;
-const RESOLVE_GAIN = 0.001;
-const _heldFitted = new Float32Array(3);
-const _heldLastFit = new Float32Array(3);
-const _heldLastTotal = new Float32Array(3);
-const _heldPick = new Float32Array(3);
-
-/** The finger's least clearance as fitted (_offset + _fitted from the saved scratch state). */
-function fittedClearance() {
-  restoreScratch();
-  for (let j = 0; j < 3; j += 1) turnFrom(j, _offset[j] + _fitted[j]);
-  return downstreamClearance(0, 0);
 }
 
 /**
