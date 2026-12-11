@@ -2,6 +2,13 @@ import type { Dispatch, SetStateAction } from "react";
 import { MenuSection, SwitchRow } from "../../SettingsPanels";
 import { GameSettings, HudOverlayToggles } from "../../types";
 import { PIXEL_RATIO_OPTIONS } from "../settings-constants";
+import {
+  applyGraphicsPreset,
+  FPS_CAP_OPTIONS,
+  GRAPHICS_PRESET_OPTIONS,
+  MAX_PIXEL_RATIO_OPTIONS,
+  withGraphicsChange,
+} from "../graphics-presets";
 
 type GraphicsTabProps = {
   settings: GameSettings;
@@ -10,27 +17,131 @@ type GraphicsTabProps = {
   setHudPanels: Dispatch<SetStateAction<HudOverlayToggles>>;
 };
 
+type ChoiceRowProps<T> = {
+  label: string;
+  hint: string;
+  value: T;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  onChange: (value: T) => void;
+};
+
+function ChoiceRow<T extends string | number>({
+  label,
+  hint,
+  value,
+  options,
+  onChange,
+}: ChoiceRowProps<T>) {
+  return (
+    <div className="field-row">
+      <div>
+        <div className="field-label">{label}</div>
+        <div className="field-hint">{hint}</div>
+      </div>
+      <div className="segmented-row compact">
+        {options.map((option) => (
+          <button
+            key={String(option.value)}
+            type="button"
+            className={`chip-btn ${value === option.value ? "active" : ""}`}
+            onClick={() => onChange(option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const SHADOW_OPTIONS = [
+  { value: "off", label: "Off" },
+  { value: "low", label: "Low" },
+  { value: "high", label: "High" },
+] as const;
+
 export function GraphicsTab({
   settings,
   setSettings,
   hudPanels,
   setHudPanels,
 }: GraphicsTabProps) {
+  const shadowValue = settings.shadows ? settings.shadowQuality : "off";
+
   return (
     <div className="menu-sections">
       <MenuSection
-        title="Render quality"
-        blurb="Adjust the scene quality and the in-game performance readout."
+        title="Quality preset"
+        blurb="Low suits older laptops; High suits strong desktop GPUs. Changing any option below switches to Custom."
       >
+        <ChoiceRow
+          label="Preset"
+          hint="Sets render scale, pixel ratio, antialiasing, shadows and the FPS cap"
+          value={settings.graphicsPreset}
+          options={GRAPHICS_PRESET_OPTIONS}
+          onChange={(preset) =>
+            setSettings((prev) => applyGraphicsPreset(prev, preset))}
+        />
         <SwitchRow
-          label="Shadows"
-          hint="Enable real-time sun shadows for the scene and targets."
-          checked={settings.shadows}
+          label="Dynamic resolution"
+          hint="Lowers the render scale while the frame rate drops, and raises it again when there is headroom."
+          checked={settings.dynamicResolution}
           onChange={(checked) =>
             setSettings((prev) => ({
               ...prev,
-              shadows: checked,
+              dynamicResolution: checked,
             }))}
+        />
+      </MenuSection>
+      <MenuSection
+        title="Render quality"
+        blurb="Fine-tune the preset. The biggest costs are resolution and shadows."
+      >
+        <ChoiceRow
+          label="Render scale"
+          hint="Fraction of the screen resolution the 3D scene renders at"
+          value={settings.pixelRatioScale}
+          options={PIXEL_RATIO_OPTIONS}
+          onChange={(pixelRatioScale) =>
+            setSettings((prev) => withGraphicsChange(prev, { pixelRatioScale }))}
+        />
+        <ChoiceRow
+          label="Max pixel ratio"
+          hint="Limit for high-DPI and scaled laptop screens"
+          value={settings.maxPixelRatio}
+          options={MAX_PIXEL_RATIO_OPTIONS}
+          onChange={(maxPixelRatio) =>
+            setSettings((prev) => withGraphicsChange(prev, { maxPixelRatio }))}
+        />
+        <SwitchRow
+          label="Antialiasing"
+          hint="Smooth edges (MSAA). Changing it briefly reloads the 3D view."
+          checked={settings.antialias}
+          onChange={(antialias) =>
+            setSettings((prev) => withGraphicsChange(prev, { antialias }))}
+        />
+        <ChoiceRow
+          label="Shadows"
+          hint="Real-time sun shadows for the scene and targets"
+          value={shadowValue}
+          options={SHADOW_OPTIONS}
+          onChange={(value) =>
+            setSettings((prev) =>
+              withGraphicsChange(
+                prev,
+                value === "off"
+                  ? { shadows: false }
+                  : { shadows: true, shadowQuality: value },
+              )
+            )}
+        />
+        <ChoiceRow
+          label="FPS cap"
+          hint="Upper frame rate limit (the screen's refresh rate still applies)"
+          value={settings.fpsCap}
+          options={FPS_CAP_OPTIONS}
+          onChange={(fpsCap) =>
+            setSettings((prev) => withGraphicsChange(prev, { fpsCap }))}
         />
         <SwitchRow
           label="Performance HUD"
@@ -42,34 +153,6 @@ export function GraphicsTab({
               statsBar: checked,
             }))}
         />
-        <div className="field-row">
-          <div>
-            <div className="field-label">Pixel Ratio</div>
-            <div className="field-hint">
-              Render scale multiplier
-            </div>
-          </div>
-          <div className="segmented-row compact">
-            {PIXEL_RATIO_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                className={`chip-btn ${
-                  settings.pixelRatioScale === option.value
-                    ? "active"
-                    : ""
-                }`}
-                onClick={() =>
-                  setSettings((prev) => ({
-                    ...prev,
-                    pixelRatioScale: option.value,
-                  }))}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </div>
       </MenuSection>
     </div>
   );

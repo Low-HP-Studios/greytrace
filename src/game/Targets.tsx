@@ -39,6 +39,12 @@ import {
   type HitboxPart,
   type HitboxZone,
 } from "./hitboxes";
+import {
+  attachTargetAnimLod,
+  beginTargetAnimLodFrame,
+  createTargetAnimLod,
+  stepTargetAnimLod,
+} from "./scene/runtime/target-anim-lod";
 
 type TargetsProps = {
   targets: TargetState[];
@@ -571,6 +577,12 @@ const TargetDummy = memo(function TargetDummy({
       : null),
     [characterAsset.model],
   );
+  // Perf: far and off-screen targets animate at a lower rate (target-anim-lod.ts).
+  const camera = useThree((state) => state.camera);
+  const animLodRef = useRef(createTargetAnimLod());
+  useEffect(() => {
+    if (characterInstance) attachTargetAnimLod(animLodRef.current, characterInstance);
+  }, [characterInstance]);
 
   useEffect(() => {
     if (!characterInstance) return;
@@ -692,10 +704,26 @@ const TargetDummy = memo(function TargetDummy({
   const debugActionRef = useRef<{ name: string; action: THREE.AnimationAction } | null>(null);
   const debugStrafeTimeRef = useRef(0);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     if (reveal <= 0.01 || (target.disabled && !showDeathPose)) return;
-    if (HITBOX_DEBUG_ENABLED) applyDebugMotion(delta);
-    characterMixerRef.current?.update(delta);
+    if (HITBOX_DEBUG_ENABLED) {
+      // Dev hitbox checks need every frame posed, so skip the animation LOD.
+      applyDebugMotion(delta);
+      characterMixerRef.current?.update(delta);
+      return;
+    }
+    const mixer = characterMixerRef.current;
+    const root = groupRef.current;
+    if (!mixer || !root) return;
+    beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
+    const step = stepTargetAnimLod(
+      animLodRef.current,
+      root,
+      camera,
+      delta,
+      target.disabled || reveal < 0.999,
+    );
+    if (step > 0) mixer.update(step);
   });
 
   /** Dev only (?hitboxes): plays a moving clip and strafes the target. */

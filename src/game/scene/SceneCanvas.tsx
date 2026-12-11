@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  memo,
   startTransition,
   useCallback,
   useEffect,
@@ -44,6 +45,12 @@ import {
   type PracticeMapDefinition,
 } from "./practice-maps";
 import { CANVAS_CAMERA, CANVAS_GL, TARGET_FLASH_MS } from "./scene-constants";
+import { countProbeRender } from "./runtime/perf-probe";
+import { PerfProbe } from "./runtime/PerfProbe";
+import { perfProbe } from "./runtime/perf-probe";
+import { DynamicResolution, SceneFramePacer } from "./runtime/FrameRateControl";
+import { publishRenderScale } from "../hud/perf-metrics-store";
+import { SHADOW_MAP_SIZE } from "../settings/graphics-presets";
 
 export type { HitMarkerKind, AimingState, ShotFiredState };
 
@@ -63,8 +70,8 @@ const LOBBY_STAGE_SKY_LIGHT = new THREE.Color("#050505");
 const LOBBY_STAGE_GROUND_LIGHT = new THREE.Color("#000000");
 const MENU_FRAME_RATE = 30;
 const TRANSITION_FRAME_RATE = 60;
-const MENU_FRAME_INTERVAL_MS = 1000 / MENU_FRAME_RATE;
-const TRANSITION_FRAME_INTERVAL_MS = 1000 / TRANSITION_FRAME_RATE;
+/** Lowest pixel ratio dynamic resolution may reach. */
+const MIN_PIXEL_RATIO = 0.35;
 
 function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
@@ -238,36 +245,6 @@ function SceneBootCompiler({
   return null;
 }
 
-function SceneFramePacer({
-  lobbyCapEnabled,
-  frameIntervalMs,
-}: {
-  lobbyCapEnabled: boolean;
-  frameIntervalMs: number;
-}) {
-  const advance = useThree((state) => state.advance);
-
-  useEffect(() => {
-    if (!lobbyCapEnabled) return;
-    let rafId: number;
-    let lastTime = 0;
-    const loop = (time: number) => {
-      if (time - lastTime >= frameIntervalMs) {
-        lastTime = time - ((time - lastTime) % frameIntervalMs);
-        advance(time);
-      }
-      rafId = window.requestAnimationFrame(loop);
-    };
-    rafId = window.requestAnimationFrame(loop);
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-    };
-  }, [advance, frameIntervalMs, lobbyCapEnabled]);
-
-  return null;
-}
-
 function SceneContextRecoveryWatcher({
   onContextLost,
 }: {
@@ -297,7 +274,9 @@ function SceneContextRecoveryWatcher({
   return null;
 }
 
-export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
+// Memoized: GameRoot re-renders for HUD state (ammo, hit markers, perf) must
+// not reconcile the whole r3f tree.
+export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   settings,
   audioVolumes,
   stressCount,
@@ -318,6 +297,7 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
   characterOverride,
   onPauseMenuToggle,
 }: SceneProps, ref) {
+  countProbeRender("sceneRenders");
   const [canvasEpoch, setCanvasEpoch] = useState(0);
   const [targets, setTargets] = useState<TargetState[]>(() =>
     clonePracticeMapTargets(practiceMap.targets),
@@ -332,28 +312,40 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
   sceneTargetsRef.current = targets;
   const resetTimeoutsRef = useRef<Map<string, number>>(new Map());
   const compileReady = booting && runtimeAssetsReady;
-  const lobbyFrameCapEnabled = presentation.phase !== "playing";
-  const frameIntervalMs = presentation.phase === "menu"
-    ? MENU_FRAME_INTERVAL_MS
-    : TRANSITION_FRAME_INTERVAL_MS;
+  const isPlaying = presentation.phase === "playing";
+  // Menu and transitions keep their fixed caps; gameplay uses the setting.
+  const paceFps = isPlaying
+    ? settings.fpsCap
+    : presentation.phase === "menu"
+    ? MENU_FRAME_RATE
+    : TRANSITION_FRAME_RATE;
+  const paceEnabled = paceFps > 0;
   const isBootReveal = presentation.phase === "bootReveal";
   const isLobbyStage = presentation.phase === "menu";
   const renderedPracticeMap = !booting && presentation.phase === "playing"
     ? practiceMap
     : RANGE_PRACTICE_MAP;
-  const paceEnabled = lobbyFrameCapEnabled;
   const showSkyBackdrop = !isBootReveal && !isLobbyStage;
   const selectedSkyTheme = DAY_ENVIRONMENT;
   const useRangeTheme = renderedPracticeMap.id === RANGE_PRACTICE_MAP.id;
 
+  const [dynamicScale, setDynamicScale] = useState(1);
+  const handleDynamicScaleChange = useCallback((scale: number) => {
+    setDynamicScale(scale);
+    publishRenderScale(scale);
+    perfProbe.renderScale = scale;
+  }, []);
   const dpr = useMemo(() => {
     const devicePixelRatio =
       typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-    return Math.min(
-      2,
-      Math.max(0.5, devicePixelRatio * settings.pixelRatioScale),
-    );
-  }, [settings.pixelRatioScale]);
+    const base = Math.min(devicePixelRatio, settings.maxPixelRatio) *
+      settings.pixelRatioScale;
+    return Math.min(2, Math.max(MIN_PIXEL_RATIO, base * dynamicScale));
+  }, [dynamicScale, settings.maxPixelRatio, settings.pixelRatioScale]);
+  const canvasGl = useMemo(
+    () => ({ ...CANVAS_GL, antialias: settings.antialias }),
+    [settings.antialias],
+  );
 
   const phaseProgress = clamp01(presentation.phaseProgress);
   const worldTheme = clamp01(
@@ -561,19 +553,22 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
 
   return (
     <Canvas
-      key={canvasEpoch}
+      // The context's antialias flag is fixed at creation: rebuild on change.
+      key={`${canvasEpoch}-${settings.antialias ? "aa" : "noaa"}`}
       className="game-canvas"
       tabIndex={-1}
       shadows={settings.shadows && worldTheme > 0.6 ? "percentage" : false}
       dpr={dpr}
       camera={CANVAS_CAMERA}
-      gl={CANVAS_GL}
-      frameloop={lobbyFrameCapEnabled ? "never" : "always"}
+      gl={canvasGl}
+      frameloop={paceEnabled ? "never" : "always"}
     >
       <SceneContextRecoveryWatcher onContextLost={handleSceneContextLost} />
-      <SceneFramePacer
-        lobbyCapEnabled={paceEnabled}
-        frameIntervalMs={frameIntervalMs}
+      <SceneFramePacer enabled={paceEnabled} fps={paceFps} />
+      <DynamicResolution
+        active={settings.dynamicResolution && isPlaying && gameplayInputEnabled}
+        fpsCap={settings.fpsCap}
+        onScaleChange={handleDynamicScaleChange}
       />
       <color attach="background" args={[backgroundColor]} />
       <fog attach="fog" args={[fogColor, fogNear, fogFar]} />
@@ -586,8 +581,8 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
         intensity={sunIntensity}
         color={sunColor}
         castShadow={settings.shadows && worldTheme > 0.6}
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
+        shadow-mapSize-width={SHADOW_MAP_SIZE[settings.shadowQuality]}
+        shadow-mapSize-height={SHADOW_MAP_SIZE[settings.shadowQuality]}
         shadow-camera-near={1}
         shadow-camera-far={260}
         shadow-camera-left={-90}
@@ -658,8 +653,9 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
         characterOverride={characterOverride}
         onPauseMenuToggle={onPauseMenuToggle}
       />
+      <PerfProbe />
       <SceneBootCompiler enabled={compileReady} onReady={onBootReady} />
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
     </Canvas>
   );
-});
+}));

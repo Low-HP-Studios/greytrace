@@ -13,7 +13,9 @@ import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById, normalizePlayableCharacterId } from "./characters";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { MinimalStatsBar } from "./hud/MinimalStatsBar";
+import { publishPerfMetrics } from "./hud/perf-metrics-store";
 import { TrainerHud } from "./hud/TrainerHud";
+import { countProbeRender } from "./scene/runtime/perf-probe";
 import type { WeaponLoadout } from "./weapons/catalog";
 import {
   type AimingState,
@@ -25,13 +27,11 @@ import {
 import { menuTitle } from "./SettingsPanels";
 import type { SniperRechamberState, WeaponKind } from "./Weapon";
 import {
-  DEFAULT_PERF_METRICS,
   DEFAULT_PLAYER_SNAPSHOT,
   type ExperiencePhase,
   type GameSettings,
   type HudOverlayToggles,
   type MapId,
-  type PerfMetrics,
   type PlayerSnapshot,
   type ScenePresentation,
   type StressModeCount,
@@ -110,12 +110,11 @@ function isLoadoutSlotEqual(
     previous.packAmmo === next.packAmmo;
 }
 
+// Only the fields the DOM HUD reads. Position and speed change every snapshot
+// while moving (20 Hz) and nothing in the HUD shows them, so they must not
+// re-render GameRoot.
 function isPlayerSnapshotEqual(previous: PlayerSnapshot, next: PlayerSnapshot) {
-  return previous.x === next.x &&
-    previous.y === next.y &&
-    previous.z === next.z &&
-    previous.speed === next.speed &&
-    previous.grounded === next.grounded &&
+  return previous.grounded === next.grounded &&
     previous.moving === next.moving &&
     previous.sprinting === next.sprinting &&
     previous.movementTier === next.movementTier &&
@@ -193,6 +192,7 @@ export function GameRoot({
   deferredAssetsEnabled,
   onSceneBootReady,
 }: GameRootProps) {
+  countProbeRender("gameRootRenders");
   const persistedSettings = useMemo(loadPersistedSettings, []);
   const appShellRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<SceneHandle | null>(null);
@@ -241,9 +241,6 @@ export function GameRoot({
       textures: def.textures,
     };
   }, [selectedCharacterId]);
-  const [perfMetrics, setPerfMetrics] = useState<PerfMetrics>(
-    DEFAULT_PERF_METRICS,
-  );
   const [player, setPlayerRaw] = useState<PlayerSnapshot>(
     DEFAULT_PLAYER_SNAPSHOT,
   );
@@ -289,8 +286,14 @@ export function GameRoot({
   >([]);
   const damageNumberIdRef = useRef(0);
   const damageNumberTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-  const [shotBloom, setShotBloom] = useState(0);
+  // Shot bloom animates every frame while it recovers, so it is written to the
+  // --ch-bloom CSS variable on the HUD overlay instead of React state.
   const shotBloomRef = useRef(0);
+  const uiOverlayRef = useRef<HTMLDivElement | null>(null);
+  const setShotBloom = useCallback((value: number) => {
+    shotBloomRef.current = value;
+    uiOverlayRef.current?.style.setProperty("--ch-bloom", value.toFixed(3));
+  }, []);
   const shotBloomFrameRef = useRef<number | null>(null);
   const shotBloomLastTimeRef = useRef(0);
   const [settingsImportDraft, setSettingsImportDraft] = useState("");
@@ -712,14 +715,11 @@ export function GameRoot({
     if (kick <= 0) {
       return;
     }
-    setShotBloom((previous) => {
-      const next = Math.min(MAX_SHOT_BLOOM, previous + kick);
-      shotBloomRef.current = next;
-      return next;
-    });
+    setShotBloom(Math.min(MAX_SHOT_BLOOM, shotBloomRef.current + kick));
     shotBloomLastTimeRef.current = state.nowMs;
   }, [
     phase,
+    setShotBloom,
     settings.crosshair.dynamic.enabled,
     settings.crosshair.dynamic.shotKick,
   ]);
@@ -930,11 +930,8 @@ export function GameRoot({
       shotBloomRef.current = 0;
       setShotBloom(0);
     }
-  }, [phase]);
+  }, [phase, setShotBloom]);
 
-  useEffect(() => {
-    shotBloomRef.current = shotBloom;
-  }, [shotBloom]);
 
   useEffect(() => {
     if (settings.crosshair.dynamic.enabled) {
@@ -944,7 +941,7 @@ export function GameRoot({
       shotBloomRef.current = 0;
       setShotBloom(0);
     }
-  }, [settings.crosshair.dynamic.enabled]);
+  }, [setShotBloom, settings.crosshair.dynamic.enabled]);
 
   useEffect(() => {
     if (phase !== "playing" || isGameplayPaused) {
@@ -970,7 +967,6 @@ export function GameRoot({
           : 120;
         const next = Math.max(0, previous - recoveryPerSecond * dt);
         if (Math.abs(next - previous) > 0.0001) {
-          shotBloomRef.current = next;
           setShotBloom(next);
         }
       }
@@ -984,7 +980,7 @@ export function GameRoot({
         shotBloomFrameRef.current = null;
       }
     };
-  }, [isGameplayPaused, phase, settings.crosshair.dynamic.enabled, settings.crosshair.dynamic.recoveryPerSecond]);
+  }, [isGameplayPaused, phase, setShotBloom, settings.crosshair.dynamic.enabled, settings.crosshair.dynamic.recoveryPerSecond]);
 
   const scenePresentation = useMemo<ScenePresentation>(() => {
     const progress = clamp01(phaseProgress);
@@ -1060,10 +1056,17 @@ export function GameRoot({
     ? settings.crosshair.weaponModifiers.sniperGapMultiplier
     : settings.crosshair.weaponModifiers.rifleGapMultiplier;
   const spreadOffset = (settings.crosshair.dynamic.enabled
-    ? movementSpread + shotBloom
+    ? movementSpread
     : 0) * weaponSpreadMultiplier;
-  const innerGap = settings.crosshair.innerLines.gap + spreadOffset;
-  const outerGap = settings.crosshair.outerLines.gap + spreadOffset * 1.15;
+  const bloomScale = settings.crosshair.dynamic.enabled
+    ? weaponSpreadMultiplier
+    : 0;
+  const innerGap = `calc(${
+    settings.crosshair.innerLines.gap + spreadOffset
+  } + var(--ch-bloom, 0) * ${bloomScale})`;
+  const outerGap = `calc(${
+    settings.crosshair.outerLines.gap + spreadOffset * 1.15
+  } + var(--ch-bloom, 0) * ${bloomScale * 1.15})`;
   const crosshairStyle = ({
     ["--ch-color" as string]: CROSSHAIR_COLOR_HEX[settings.crosshair.color],
     ["--ch-outline-enabled" as string]: settings.crosshair.outline.enabled
@@ -1207,7 +1210,7 @@ export function GameRoot({
         deferredAssetsEnabled={deferredAssetsEnabled}
         presentation={renderedPresentation}
         gameplayInputEnabled={!pauseMenuOpen && phase === "playing"}
-        onPerfMetrics={setPerfMetrics}
+        onPerfMetrics={publishPerfMetrics}
         onPlayerSnapshot={setPlayer}
         onHitMarker={handleHitMarker}
         onShotFired={handleShotFired}
@@ -1237,11 +1240,11 @@ export function GameRoot({
 
       {practiceLoading ? <PracticeLoadingOverlay mapLabel={selectedMap.label} /> : null}
 
-      <div className={uiOverlayClassName}>
+      <div ref={uiOverlayRef} className={uiOverlayClassName}>
         {combatHudVisible && hudPanels.statsBar
           ? (
             <div className="corner-top-right">
-              <MinimalStatsBar metrics={perfMetrics} visible />
+              <MinimalStatsBar visible />
             </div>
           )
           : null}

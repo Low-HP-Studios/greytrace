@@ -30,9 +30,9 @@ export type BindingDefinition = {
 export const STRESS_STEPS: StressModeCount[] = [0, 50, 100, 200];
 
 export const PIXEL_RATIO_OPTIONS: Array<{ value: PixelRatioScale; label: string }> = [
-  { value: 0.5, label: "Low" },
-  { value: 0.75, label: "Normal" },
-  { value: 1, label: "High" },
+  { value: 0.5, label: "50%" },
+  { value: 0.75, label: "75%" },
+  { value: 1, label: "100%" },
 ];
 
 

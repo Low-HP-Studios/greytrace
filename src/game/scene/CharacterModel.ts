@@ -43,6 +43,7 @@ import {
   type CharacterAnimState,
 } from "./scene-constants";
 
+import { shareCharacterSkeletons } from "./runtime/skeleton-share";
 export type CharacterFootstepSample = {
   state: CharacterAnimState;
   normalizedTime: number;
@@ -657,6 +658,7 @@ export function useCharacterModel(
         }
 
         const clone = SkeletonUtils.clone(fbxModel) as THREE.Group;
+        shareCharacterSkeletons(clone);
 
         const box = new THREE.Box3().setFromObject(clone);
         const size = new THREE.Vector3();
