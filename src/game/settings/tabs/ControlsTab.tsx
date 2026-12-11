@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
-import { formatKeyCode, MenuSection } from "../../SettingsPanels";
+import { MenuSection } from "../../SettingsPanels";
+import { formatKeyCode } from "../../settings-labels";
 import { GameSettings, ControlBindings } from "../../types";
 import { BINDING_ROWS } from "../settings-constants";
 

@@ -15,12 +15,12 @@ import * as THREE from "three";
 import type { AudioVolumeSettings } from "../Audio";
 import { markBootEvent } from "../boot-trace";
 import { DAY_ENVIRONMENT, type SceneLightingPreset } from "./day-environment";
+import { Targets } from "../Targets";
 import {
-  Targets,
   resetTargets,
   RESPAWN_DELAY_MS,
   type TargetVisualHandle,
-} from "../Targets";
+} from "../target-logic";
 import type {
   GameSettings,
   PerfMetrics,

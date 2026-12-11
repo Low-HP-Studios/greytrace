@@ -5,14 +5,14 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { loadGlbAsset } from "../../AssetLoader";
 import { DEFAULT_CHARACTER_ID, getCharacterById } from "../../characters";
+import { HPBar } from "../../Targets";
 import {
-  HPBar,
   resolveTargetVisualHandle,
   type TargetCharacterAsset,
   targetDummyGroupScale,
   type TargetVisualRegistryRef,
   useTargetCharacterAsset,
-} from "../../Targets";
+} from "../../target-logic";
 import type { TargetState } from "../../types";
 import { type CharacterModelOverride, normalizeBoneName } from "../CharacterModel";
 import type { GtClipName } from "../character-clip-set";

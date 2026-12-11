@@ -3,7 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { sharedAudioManager } from "../../Audio";
-import type { TargetRaycastHit, TargetVisualHandle, TargetVisualRegistryRef } from "../../Targets";
+import type { TargetRaycastHit, TargetVisualHandle, TargetVisualRegistryRef } from "../../target-logic";
 import type { TargetState } from "../../types";
 import { createDroneSim, type DroneSim, respawnDroneSim, stepDroneSim } from "./drone-flight";
 import { DRONE_FIELD, type DroneSize, PLAYGROUND_ACCENTS, PLAYGROUND_DRONES } from "./layout";

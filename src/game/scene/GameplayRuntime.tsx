@@ -23,7 +23,7 @@ import {
   raycastVisibleTargets,
   type TargetRaycastHit,
   type TargetVisualHandle,
-} from "../Targets";
+} from "../target-logic";
 import {
   HITBOX_DEBUG_ENABLED,
   hitboxDebugApi,
@@ -847,11 +847,12 @@ export const GameplayRuntime = forwardRef<
   }, [jumpPads, spawnPosition]);
 
   useEffect(() => {
+    const audio = audioRef.current;
     return () => {
-      audioRef.current.cancelReload();
-      audioRef.current.stopReloadCues();
-      audioRef.current.cancelSniperShelling();
-      audioRef.current.endGunRun(true);
+      audio.cancelReload();
+      audio.stopReloadCues();
+      audio.cancelSniperShelling();
+      audio.endGunRun(true);
     };
   }, []);
 
@@ -1252,7 +1253,6 @@ export const GameplayRuntime = forwardRef<
   }, [
     jumpPads,
     spawnPitch,
-    spawnPosition,
     spawnPositionVector,
     spawnYaw,
   ]);

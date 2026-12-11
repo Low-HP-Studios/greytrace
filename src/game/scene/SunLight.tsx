@@ -2,7 +2,7 @@ import { type MutableRefObject, useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { ShadowQuality } from "../types";
-import type { TargetVisualHandle } from "../Targets";
+import type { TargetVisualHandle } from "../target-logic";
 import {
   applyCasterShadowFlags,
   getCasterInfo,
