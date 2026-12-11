@@ -7,7 +7,7 @@ import { MaintenanceScreen } from "./maintenance/MaintenanceScreen";
  * game, and the game bundle is never downloaded. Set it to null to reopen.
  * The dev server always runs the game.
  */
-const MAINTENANCE_UNTIL: string | null = "2026-12-11T03:30:00Z";
+const MAINTENANCE_UNTIL: string | null = null;
 
 const maintenanceActive = MAINTENANCE_UNTIL !== null && !import.meta.env.DEV;
 
