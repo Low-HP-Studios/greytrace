@@ -21,6 +21,8 @@ import {
   solveArmIK,
 } from "./arm-ik";
 import { recordArmIk } from "./ik-debug";
+import { ikCorrections } from "./ik-corrections";
+import { smoothDamp } from "./smooth";
 import type { WeaponHandAttach } from "./weapon-visuals";
 
 /**
@@ -296,6 +298,75 @@ const GRIP_CUP_OFFSET = new THREE.Vector3(0.03, 0, 0.01);
 /** Reload: a hand moving between the gun and the body swings this far out of the straight line (metres). */
 const RELOAD_HAND_ARC = 0.06;
 
+/**
+ * Backlash ("play") filter: the held value follows `target` only once it is
+ * more than `band` away, then stays `band` behind it. Continuous, and a
+ * value wobbling within the band (a breathing idle, a walk's bob) leaves the
+ * held one still. Used for the hand-on-gun adjustments that are measured
+ * from the body (grip rise, support cant, wrist comfort ease), so the hands
+ * keep still on the gun while the body moves a little under them.
+ */
+function backlash(held: number, target: number, band: number) {
+  if (target > held + band) return target - band;
+  if (target < held - band) return target + band;
+  return held;
+}
+/** Backlash bands (radians). */
+const GRIP_ADJUST_BAND = THREE.MathUtils.degToRad(1.5);
+const COMFORT_BAND = THREE.MathUtils.degToRad(1.5);
+/** ... then smoothed (critically damped, seconds), so a fast pose change (ready to aim) turns the hand on the gun smoothly. */
+const GRIP_ADJUST_TIME = 0.1;
+
+/**
+ * One hand-on-gun adjustment angle: held with play, then smoothed. The
+ * targets may be recomputed several times in a frame (the gun pulled into
+ * reach): each pass filters from the state committed at the frame's start
+ * (beginStanceFrame), the last pass's result is committed next frame.
+ */
+type AdjustChannel = { held: number; value: number; rate: number; nextHeld: number; nextValue: number; nextRate: number };
+function adjustChannel(): AdjustChannel {
+  return { held: 0, value: 0, rate: 0, nextHeld: 0, nextValue: 0, nextRate: 0 };
+}
+const _adjust = {
+  /** The strong hand's extra grip rise, the support hand's cant towards the forearm. */
+  rise: adjustChannel(),
+  cant: adjustChannel(),
+  /** Wrist comfort ease per hand (solveComfortable). */
+  devRight: adjustChannel(),
+  flexRight: adjustChannel(),
+  devLeft: adjustChannel(),
+  flexLeft: adjustChannel(),
+};
+const _adjustChannels = Object.values(_adjust);
+const _rate = new Float32Array(1);
+let _stanceDt = 0;
+
+function filterAdjust(channel: AdjustChannel, target: number, band: number) {
+  const held = backlash(channel.held, target, band);
+  _rate[0] = channel.rate;
+  const value = smoothDamp(channel.value, held, _rate, 0, GRIP_ADJUST_TIME, _stanceDt);
+  channel.nextHeld = held;
+  channel.nextValue = value;
+  channel.nextRate = _rate[0];
+  return value;
+}
+
+function releaseAdjust(channel: AdjustChannel) {
+  channel.nextHeld = 0;
+  channel.nextValue = 0;
+  channel.nextRate = 0;
+}
+
+/** Call once per frame before the hand targets: commits last frame's adjustments and sets this frame's step. */
+export function beginStanceFrame(dt: number) {
+  _stanceDt = dt;
+  for (const channel of _adjustChannels) {
+    channel.held = channel.nextHeld;
+    channel.value = channel.nextValue;
+    channel.rate = channel.nextRate;
+  }
+}
+
 // ── Pistol: the support hand (make_anims.py lh_on_pistol) ──
 
 /** Grip centre -> support palm contact: towards the gun's left, along the bore, down (metres). */
@@ -369,9 +440,10 @@ function supportGripPalm(left: ArmChain, weaponGroup: THREE.Object3D, scale: num
   if (_reach.lengthSq() < 1e-8) return;
   _reach.normalize();
   const bend = _d.angleTo(_reach);
-  if (bend > SUPPORT_MAX_DEVIATION) {
+  const cant = filterAdjust(_adjust.cant, Math.max(0, bend - SUPPORT_MAX_DEVIATION), GRIP_ADJUST_BAND);
+  if (cant > 1e-5 && bend > 1e-6) {
     _across.crossVectors(_d, _reach).normalize();
-    _d.applyAxisAngle(_across, bend - SUPPORT_MAX_DEVIATION);
+    _d.applyAxisAngle(_across, Math.min(cant, bend));
   }
 }
 
@@ -640,9 +712,10 @@ export function computeGunHandTargets(
     _n.copy(skeleton.right.palmN).applyQuaternion(out.rightQuat);
     _l.copy(skeleton.right.palmL).applyQuaternion(out.rightQuat);
     const rise = Math.atan2(_reach.dot(_l), _reach.dot(_d)) - GRIP_MAX_DEVIATION;
-    if (rise > 0) {
+    const extra = filterAdjust(_adjust.rise, THREE.MathUtils.clamp(rise, 0, GRIP_RISE_EXTRA), GRIP_ADJUST_BAND);
+    if (extra > 1e-5) {
       _across.crossVectors(_d, _l).normalize();
-      _gripTurn.setFromAxisAngle(_across, Math.min(rise, GRIP_RISE_EXTRA));
+      _gripTurn.setFromAxisAngle(_across, extra);
       out.rightQuat.premultiply(_gripTurn);
       out.rightWrist.sub(weaponGroup.position).applyQuaternion(_gripTurn).add(weaponGroup.position);
     }
@@ -814,8 +887,10 @@ export function fitGunToReach(
       pull = Math.max(pull, overreach(skeleton.left, targets.leftWrist, forward, reachShare) * leftShare);
     }
     pull = Math.min(pull * amount, maxPull - pulled);
-    if (pull < 0.002) return;
+    // Any pull is applied (a minimum step would make the gun jump when it starts).
+    if (pull < 1e-5) return;
     pulled += pull;
+    ikCorrections.reachPull += pull * 1000;
     weaponGroup.position.addScaledVector(forward, -pull);
     weaponGroup.updateMatrixWorld(true);
     computeGunHandTargets(skeleton, gun, weaponGroup, handAttach, scale, reload, targets);
@@ -853,8 +928,8 @@ export function swingGunToReach(
   for (let pass = 0; pass < 8 && swung < maxAngle; pass += 1) {
     const reach = armLength(left);
     const distance = _shoulder.distanceTo(targets.leftWrist);
-    const excess = distance - reach * SWING_REACH;
-    if (excess <= 0.002) return;
+    const excess = distance - reach * SWING_REACH - 0.002;
+    if (excess <= 0) return;
     _toLeft.subVectors(targets.leftWrist, weaponGroup.position);
     _toShoulder.subVectors(_shoulder, weaponGroup.position);
     const lever = _toLeft.length();
@@ -867,6 +942,7 @@ export function swingGunToReach(
     weaponGroup.updateMatrixWorld(true);
     computeGunHandTargets(skeleton, gun, weaponGroup, handAttach, scale, reload, targets);
     swung += angle;
+    ikCorrections.swing += THREE.MathUtils.radToDeg(angle);
   }
 }
 
@@ -894,31 +970,48 @@ function reachExcess(chain: ArmChain, wrist: THREE.Vector3) {
  */
 export function turnChestForReach(skeleton: StanceSkeleton, targets: GunHandTargets) {
   const { chest, left, right } = skeleton;
-  if (!chest || !left || !right || !targets.hasLeft) return;
-  if (reachExcess(left, targets.leftWrist) <= 0) return;
+  if (!chest || !left || !right) return;
   let turned = 0;
-  for (let pass = 0; pass < 6; pass += 1) {
-    const excess = reachExcess(left, targets.leftWrist);
-    if (excess <= 0) break;
-    const step = Math.min(CHEST_TURN_MAX - Math.abs(turned), Math.max(THREE.MathUtils.degToRad(2), excess * 2));
-    if (step <= 1e-4) break;
-    // Try a step both ways; keep the one that leaves the worse of the two arms best off.
-    let best = 0;
-    let bestExcess = Math.max(excess, reachExcess(right, targets.rightWrist));
-    for (const sign of [1, -1]) {
-      rotateChest(chest, sign * step);
-      const worst = Math.max(reachExcess(left, targets.leftWrist), reachExcess(right, targets.rightWrist));
-      if (worst < bestExcess - 1e-4) {
-        best = sign;
-        bestExcess = worst;
+  if (targets.hasLeft && reachExcess(left, targets.leftWrist) > 0) {
+    for (let pass = 0; pass < 6; pass += 1) {
+      const excess = reachExcess(left, targets.leftWrist);
+      if (excess <= 0) break;
+      // A step in proportion to the gap (no minimum step: the turn grows from nothing).
+      const step = Math.min(CHEST_TURN_MAX - Math.abs(turned), excess * 2);
+      if (step <= 1e-4) break;
+      // Try a step both ways; keep the one that leaves the worse of the two arms
+      // best off, last frame's way unless the other is clearly better.
+      let best = 0;
+      let bestExcess = Math.max(excess, reachExcess(right, targets.rightWrist));
+      for (const sign of _chestSigns) {
+        rotateChest(chest, sign * step);
+        const worst = Math.max(reachExcess(left, targets.leftWrist), reachExcess(right, targets.rightWrist)) -
+          (sign === _chestTurn.sign ? CHEST_SIGN_HYSTERESIS : 0);
+        if (worst < bestExcess - 1e-4) {
+          best = sign;
+          bestExcess = worst;
+        }
+        rotateChest(chest, -sign * step);
       }
-      rotateChest(chest, -sign * step);
+      if (best === 0) break;
+      rotateChest(chest, best * step);
+      turned += best * step;
     }
-    if (best === 0) break;
-    rotateChest(chest, best * step);
-    turned += best * step;
+    rotateChest(chest, -turned);
   }
+  if (turned !== 0) _chestTurn.sign = Math.sign(turned);
+  // Smoothed over time (the search above runs from the clip's chest every frame).
+  _chestTurn.value = smoothDamp(_chestTurn.value, turned, _chestTurn.rate, 0, CHEST_TURN_TIME, _stanceDt);
+  if (Math.abs(_chestTurn.value) > 1e-5) rotateChest(chest, _chestTurn.value);
+  ikCorrections.chestTurn = THREE.MathUtils.radToDeg(_chestTurn.value);
 }
+
+const _chestSigns = [1, -1];
+/** Chest turn: last direction, smoothed angle and its rate. */
+const _chestTurn = { sign: 0, value: 0, rate: new Float32Array(1) };
+const CHEST_TURN_TIME = 0.08;
+/** Metres of reach the last frame's turn direction is favoured by. */
+const CHEST_SIGN_HYSTERESIS = 0.003;
 
 function rotateChest(chest: THREE.Bone, angle: number) {
   chest.matrixWorld.decompose(_v, _chestWorldQuat, _tmpScale);
@@ -956,9 +1049,13 @@ function comfortPole(chain: ArmChain, handQuat: THREE.Quaternion, hint: THREE.Ve
   return out;
 }
 
-/** Comfortable wrist range (radians): flexion/extension and radial/ulnar deviation. */
-const WRIST_FLEX_LIMIT = THREE.MathUtils.degToRad(22);
-const WRIST_DEVIATION_LIMIT = THREE.MathUtils.degToRad(13);
+/**
+ * Comfortable wrist range (radians): flexion/extension and radial/ulnar
+ * deviation. The ease is held with COMFORT_BAND of play, so a wrist may end
+ * up that much past these: 22.5 and 13.5 degrees at most.
+ */
+const WRIST_FLEX_LIMIT = THREE.MathUtils.degToRad(21);
+const WRIST_DEVIATION_LIMIT = THREE.MathUtils.degToRad(12);
 /** The hand turns at most this far on the gun to get there. */
 const WRIST_EASE_MAX = THREE.MathUtils.degToRad(20);
 const _saved = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
@@ -990,7 +1087,13 @@ function solveComfortable(
     _saved[3].copy(chain.hand.quaternion);
   }
   solveArmIK(chain, wrist, handQuat, pole, weight, keepElbow);
-  if (!pivot || !clavicle || weight < 0.999) return;
+  const right = chain.side === "Right";
+  if (!pivot || !clavicle || weight < 1e-3) {
+    // Off: the held ease lets go, so it starts from the bare solve next time.
+    releaseAdjust(right ? _adjust.devRight : _adjust.devLeft);
+    releaseAdjust(right ? _adjust.flexRight : _adjust.flexLeft);
+    return;
+  }
 
   _fa.setFromMatrixPosition(chain.fore.matrixWorld);
   _ha.setFromMatrixPosition(chain.hand.matrixWorld);
@@ -1002,23 +1105,38 @@ function solveComfortable(
   const deviation = Math.atan2(-_fa.dot(_l), along);
   const flexion = Math.atan2(-_fa.dot(_n), along);
   // Turning d towards l by a makes the wrist a more radial; towards n, a more flexed.
-  const fixDev = THREE.MathUtils.clamp(
-    THREE.MathUtils.clamp(deviation, -WRIST_DEVIATION_LIMIT, WRIST_DEVIATION_LIMIT) - deviation,
-    -WRIST_EASE_MAX,
-    WRIST_EASE_MAX,
+  // The ease is held with some play (backlash), and scaled by the arm's
+  // weight (no switch on at full weight).
+  let fixDev = filterAdjust(
+    right ? _adjust.devRight : _adjust.devLeft,
+    THREE.MathUtils.clamp(
+      THREE.MathUtils.clamp(deviation, -WRIST_DEVIATION_LIMIT, WRIST_DEVIATION_LIMIT) - deviation,
+      -WRIST_EASE_MAX,
+      WRIST_EASE_MAX,
+    ),
+    COMFORT_BAND,
   );
-  const fixFlex = THREE.MathUtils.clamp(
-    THREE.MathUtils.clamp(flexion, -WRIST_FLEX_LIMIT, WRIST_FLEX_LIMIT) - flexion,
-    -WRIST_EASE_MAX,
-    WRIST_EASE_MAX,
+  let fixFlex = filterAdjust(
+    right ? _adjust.flexRight : _adjust.flexLeft,
+    THREE.MathUtils.clamp(
+      THREE.MathUtils.clamp(flexion, -WRIST_FLEX_LIMIT, WRIST_FLEX_LIMIT) - flexion,
+      -WRIST_EASE_MAX,
+      WRIST_EASE_MAX,
+    ),
+    COMFORT_BAND,
   );
-  if (Math.abs(fixDev) < 1e-3 && Math.abs(fixFlex) < 1e-3) return;
+  fixDev *= Math.min(1, weight);
+  fixFlex *= Math.min(1, weight);
+  if (Math.abs(fixDev) < 1e-4 && Math.abs(fixFlex) < 1e-4) return;
+  const eased = THREE.MathUtils.radToDeg(Math.hypot(fixDev, fixFlex));
+  if (chain.side === "Right") ikCorrections.comfortRight = eased;
+  else ikCorrections.comfortLeft = eased;
   _ease.identity();
-  if (Math.abs(fixDev) >= 1e-3) {
+  if (Math.abs(fixDev) >= 1e-4) {
     _easeAxis.crossVectors(_d, _l).normalize();
     _ease.multiply(_gripTurn.setFromAxisAngle(_easeAxis, fixDev));
   }
-  if (Math.abs(fixFlex) >= 1e-3) {
+  if (Math.abs(fixFlex) >= 1e-4) {
     _easeAxis.crossVectors(_d, _n).normalize();
     _ease.multiply(_gripTurn.setFromAxisAngle(_easeAxis, fixFlex));
   }

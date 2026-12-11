@@ -142,6 +142,7 @@ import {
 import {
   applyReloadGunPose,
   applyStanceArmIK,
+  beginStanceFrame,
   computeGunHandTargets,
   computePistolPose,
   createGunHandTargets,
@@ -155,18 +156,19 @@ import {
   type StanceSkeleton,
 } from "./runtime/weapon-stance";
 import { setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
-import { applyFingerFit } from "./runtime/finger-fit";
+import { beginIkCorrections } from "./runtime/ik-corrections";
+import { applyFingerFit, recordHandJitter } from "./runtime/finger-fit";
 import { isShoulderedStance } from "../weapons/stances";
 import { resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import {
-  CharacterVisibilityMaterialEntry,
-  collectCharacterVisibilityMaterials,
-  resolveFirstPersonVisibilityCategory,
-  applyCharacterFirstPersonMask,
-  ensureUpperArmAttribute,
-  installUpperArmFade,
-} from "./runtime/first-person-mask";
+  type FirstPersonBody,
+  createFirstPersonBody,
+  disposeFirstPersonBody,
+  placeFirstPersonBody,
+  updateFirstPersonBodyMaterials,
+  updateFirstPersonHeadPivot,
+} from "./runtime/fp-body";
 import {
   clamp01,
   resolveStateDurationSeconds,
@@ -263,17 +265,14 @@ type GameplayRuntimeProps = {
   onPauseMenuToggle?: () => void;
 };
 
-// Head joint position relative to the first-person camera, in the character's
-// own frame (+Z forward), as it is in the standing aim pose (the camera's eye
-// height is a little below the 1.65 m bodies' head joint).
-const FIRST_PERSON_HEAD_FROM_CAMERA = new THREE.Vector3(0, 0.085, -0.07);
-const _fpHeadLocal = new THREE.Vector3();
 // Camera near plane while aiming: the eye point sits on the camera, and the
 // nearest sight parts (rear blade, optic body, 2x reticle) are 6-8 cm ahead.
 const ADS_CAMERA_NEAR = 0.04;
 // How far into the ADS raise the magnified-optic view takes over.
 const SCOPED_VIEW_ADS_T = 0.9;
-const _fpShift = new THREE.Vector3();
+// First-person near plane: the solid body's chest and shoulders sit just
+// under and behind the camera.
+const FIRST_PERSON_BODY_NEAR = 0.05;
 
 // Per-weapon stances (runtime/weapon-stance.ts).
 /** How far the heavy may slide back at the hip before the stock meets the body. */
@@ -295,6 +294,8 @@ const STANCE_BLEND_RATE = 10;
 const ARM_IK_BLEND_RATE = 14;
 /** The pistol stays at eye line this long after a shot. */
 const PISTOL_AIM_HOLD_MS = 900;
+/** The trigger finger stays on the trigger this long after a shot (no on/off between taps). */
+const TRIGGER_FINGER_HOLD_MS = 600;
 /** Third person: how far the head tips down to watch the gun during a reload. */
 const RELOAD_HEAD_DOWN_ANGLE = THREE.MathUtils.degToRad(22);
 /** A weapon switch carries a pistol all the way to its thigh holster, a long gun part of the way to the back. */
@@ -540,11 +541,6 @@ export const GameplayRuntime = forwardRef<
   const lastImpactCleanupAtRef = useRef(0);
   const lastSniperRechamberActiveRef = useRef<boolean | null>(null);
   const lastSniperRechamberProgressStepRef = useRef(-1);
-  const characterOutlineMaterialRef = useRef<THREE.MeshBasicMaterial | null>(null);
-  const characterMeshOriginalMaterialsRef = useRef(
-    new Map<THREE.Mesh, THREE.Material | THREE.Material[]>(),
-  );
-  const characterGloveMeshesRef = useRef(new Set<THREE.Mesh>());
   const lastReloadActiveRef = useRef<boolean | null>(null);
   const lastReloadWeaponKindRef = useRef<WeaponKind | null>(null);
   const characterWeaponAttachBoneRef = useRef<THREE.Bone | null>(null);
@@ -586,9 +582,7 @@ export const GameplayRuntime = forwardRef<
       quaternion: THREE.Quaternion;
     } | null
   >(null);
-  const characterVisibilityMaterialsRef = useRef<
-    CharacterVisibilityMaterialEntry[]
-  >([]);
+  const fpBodyRef = useRef<FirstPersonBody | null>(null);
   const footstepPhaseRef = useRef<FootstepPhaseTracker>({
     cycle: 0,
     lastNormalizedTime: 0,
@@ -697,7 +691,6 @@ export const GameplayRuntime = forwardRef<
       backWeaponAttachRef.current = null;
       thighHolsterAttachRef.current = null;
       stanceSkeletonRef.current = null;
-      characterVisibilityMaterialsRef.current = [];
       return;
     }
 
@@ -824,82 +817,18 @@ export const GameplayRuntime = forwardRef<
     }
   }, [characterModel, hasWeaponAttachFrame]);
 
+  // True first-person body (runtime/fp-body.ts): solid body, head hidden in
+  // the colour pass only.
   useEffect(() => {
     if (!characterModel) {
-      characterVisibilityMaterialsRef.current = [];
+      fpBodyRef.current = null;
       return;
     }
-
-    const visibilityMaterials = collectCharacterVisibilityMaterials(
-      characterModel,
-    );
-    characterVisibilityMaterialsRef.current = visibilityMaterials;
-    applyCharacterFirstPersonMask(visibilityMaterials, 0, 1, 1, 1);
-
+    const body = createFirstPersonBody(characterModel);
+    fpBodyRef.current = body;
     return () => {
-      applyCharacterFirstPersonMask(visibilityMaterials, 0, 1, 1, 1);
-      characterVisibilityMaterialsRef.current = [];
-    };
-  }, [characterModel]);
-
-  // Create a white DoubleSide material used for the Mirage-style body silhouette
-  // when the player looks down in FPP instead of seeing inner mesh faces.
-  useEffect(() => {
-    if (!characterModel) {
-      characterOutlineMaterialRef.current?.dispose();
-      characterOutlineMaterialRef.current = null;
-      characterMeshOriginalMaterialsRef.current = new Map();
-      return;
-    }
-
-    const outlineMaterial = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    characterOutlineMaterialRef.current = outlineMaterial;
-
-    const originalMaterials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
-    const gloveMeshes = new Set<THREE.Mesh>();
-    let outlineHasUpperBodyAttribute = false;
-    characterModel.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
-        const mesh = child as THREE.Mesh;
-        originalMaterials.set(mesh, mesh.material);
-        // Track glove meshes so they keep their textures during the outline pass
-        const mats = ([] as THREE.Material[]).concat(
-          mesh.material as THREE.Material | THREE.Material[],
-        );
-        if (mats.some((m) =>
-          resolveFirstPersonVisibilityCategory(m.name) === "glove"
-        )) {
-          gloveMeshes.add(mesh);
-        } else if (
-          (mesh as THREE.SkinnedMesh).isSkinnedMesh &&
-          ensureUpperArmAttribute(mesh as THREE.SkinnedMesh)
-        ) {
-          outlineHasUpperBodyAttribute = true;
-        }
-      }
-    });
-    // Sleeves and torso sit right under the camera: the silhouette keeps only
-    // what hangs below them.
-    if (outlineHasUpperBodyAttribute) {
-      installUpperArmFade(outlineMaterial, 1);
-    }
-    characterMeshOriginalMaterialsRef.current = originalMaterials;
-    characterGloveMeshesRef.current = gloveMeshes;
-
-    return () => {
-      originalMaterials.forEach((original, mesh) => {
-        mesh.material = original;
-      });
-      outlineMaterial.dispose();
-      characterOutlineMaterialRef.current = null;
-      characterMeshOriginalMaterialsRef.current = new Map();
-      characterGloveMeshesRef.current = new Set();
+      if (body) disposeFirstPersonBody(body);
+      fpBodyRef.current = null;
     };
   }, [characterModel]);
 
@@ -2238,61 +2167,21 @@ export const GameplayRuntime = forwardRef<
     const headPartMaskBlend = presentation.phase === "playing"
       ? THREE.MathUtils.smoothstep(viewLerp, 0.2, 0.5)
       : 0;
-    const overallMaskBlend = Math.max(firstPersonBodyMaskBlend, headPartMaskBlend);
-    const downLookAmount = THREE.MathUtils.smoothstep(
-      -controller.getPitch(),
-      0.58,
-      1.04,
-    );
-    const shoeVisibility = firstPersonBodyMaskBlend *
-      downLookAmount *
-      (controller.isGrounded() ? 1 : 0);
     // In first person the arms are solved onto the camera-held gun
     // (weapon-stance.ts). Bodies without them (no stance rig) keep them hidden.
     // Sniper scopes hide the gun for the DOM overlay; the arms go with it.
     const sniperScoped = adsActive &&
       raisedGun?.handling === "sniper" &&
       controller.getAdsLerp() > SNIPER_HIDE_ADS_T;
-    const gloveVisibility = stanceSkeletonRef.current?.right &&
-        weaponHandAttach &&
-        !restPoseOnly &&
-        !sniperScoped
-      ? 1
-      : 0;
-    const headVisibility = 1 - headPartMaskBlend;
-    applyCharacterFirstPersonMask(
-      characterVisibilityMaterialsRef.current,
-      overallMaskBlend,
-      gloveVisibility,
-      shoeVisibility,
-      headVisibility,
-      // Looking down puts the shoulders and upper arms right under the camera.
-      firstPersonBodyMaskBlend *
-        THREE.MathUtils.smoothstep(-controller.getPitch(), 0.05, 0.35),
-    );
-
-    // When looking down in FPP, swap to a white Mirage-style silhouette so the
-    // player sees an outer body shape instead of the hollow inner mesh faces.
-    // Glove meshes are excluded so hands keep their original textures.
-    const outlineBlend = overallMaskBlend * downLookAmount;
-    const outlineMaterial = characterOutlineMaterialRef.current;
-    const originalMaterialsMap = characterMeshOriginalMaterialsRef.current;
-    const gloveMeshes = characterGloveMeshesRef.current;
-    if (outlineMaterial && originalMaterialsMap.size > 0) {
-      if (outlineBlend > 0.001) {
-        outlineMaterial.opacity = Math.min(outlineBlend * 0.5, 0.4);
-        originalMaterialsMap.forEach((_orig, mesh) => {
-          if (!gloveMeshes.has(mesh) && mesh.material !== outlineMaterial) {
-            mesh.material = outlineMaterial;
-          }
-        });
-      } else {
-        originalMaterialsMap.forEach((original, mesh) => {
-          if (mesh.material !== original) {
-            mesh.material = original;
-          }
-        });
-      }
+    const fpArmsVisible = headPartMaskBlend <= 0.001 ||
+      Boolean(
+        stanceSkeletonRef.current?.right &&
+          weaponHandAttach &&
+          !restPoseOnly &&
+          !sniperScoped,
+      );
+    if (fpBodyRef.current) {
+      updateFirstPersonBodyMaterials(fpBodyRef.current, headPartMaskBlend, fpArmsVisible);
     }
 
     const playerChar = playerCharacterRef.current;
@@ -2304,6 +2193,7 @@ export const GameplayRuntime = forwardRef<
         playerPosition.z,
       );
       playerChar.rotation.y = controller.getBodyYaw() + CHARACTER_YAW_OFFSET;
+      playerChar.rotation.z = 0; // first-person roll (fp-body.ts) is per frame
       // Bodies without animations stand in an A-pose: hide them in first person.
       playerChar.visible = !(firstPerson && restPoseOnly);
       playerChar.updateMatrixWorld(true);
@@ -2448,7 +2338,9 @@ export const GameplayRuntime = forwardRef<
         const torsoPitchFraction = rifleReadyPoseActive
           ? RIFLE_READY_PITCH_TORSO_FRACTION
           : AIM_PITCH_TORSO_FRACTION;
-        const torsoPitchContrib = -aimPitch * torsoPitchFraction;
+        // First person holds the gun on the camera: bending the solid body
+        // over with the view would fold it into the camera (fp-body.ts).
+        const torsoPitchContrib = firstPerson ? 0 : -aimPitch * torsoPitchFraction;
         if (Math.abs(torsoPitchContrib) > 0.001) {
           AIM_PITCH_TORSO_QUAT.setFromAxisAngle(X_AXIS, torsoPitchContrib);
           upperTorsoBone.quaternion.premultiply(AIM_PITCH_TORSO_QUAT);
@@ -2506,27 +2398,19 @@ export const GameplayRuntime = forwardRef<
     }
 
     // First person: the camera sits at a fixed eye height, but the animated
-    // head leans and dips with the gait (and the crouch depth is the clip's).
-    // Slide the body so its head stays just behind the camera; otherwise the
-    // hand-held weapon sinks out of view whenever the torso leans.
-    if (
-      weaponHandAttach &&
-      playerChar &&
-      headBone &&
-      firstPersonBodyMaskBlend > 0.001
-    ) {
-      headBone.getWorldPosition(_fpHeadLocal);
-      playerChar.worldToLocal(_fpHeadLocal);
-      _fpShift.copy(camera.position);
-      playerChar.worldToLocal(_fpShift);
-      _fpShift.add(FIRST_PERSON_HEAD_FROM_CAMERA).sub(_fpHeadLocal);
-      // Sideways too: a peek moves the camera (and the camera-held gun) half a
-      // metre out, and the strafe clips sway the torso; the shoulders must
-      // come along or the arms cannot reach the gun.
-      _fpShift.multiplyScalar(firstPersonBodyMaskBlend)
-        .applyQuaternion(playerChar.quaternion);
-      playerChar.position.add(_fpShift);
-      playerChar.updateMatrixWorld(true);
+    // head leans and dips with the gait. Keep the body's head just behind the
+    // camera (runtime/fp-body.ts); otherwise the hand-held weapon sinks out of
+    // view whenever the torso leans.
+    const fpBody = fpBodyRef.current;
+    if (fpBody && playerChar) {
+      placeFirstPersonBody(
+        fpBody,
+        playerChar,
+        camera,
+        controller.getPitch(),
+        weaponHandAttach ? firstPersonBodyMaskBlend : 0,
+      );
+      updateFirstPersonHeadPivot(fpBody);
     }
 
     const switchState = weapon.getSwitchState(nowMs);
@@ -2698,6 +2582,8 @@ export const GameplayRuntime = forwardRef<
         controller.getAdsLerp() > 0.02 &&
         raisedGun?.handling !== "sniper"
       ? ADS_CAMERA_NEAR
+      : firstPersonBodyMaskBlend > 0.5
+      ? FIRST_PERSON_BODY_NEAR
       : CANVAS_CAMERA.near;
     const perspective = camera as THREE.PerspectiveCamera;
     if (perspective.isPerspectiveCamera && perspective.near !== cameraNear) {
@@ -2758,6 +2644,8 @@ export const GameplayRuntime = forwardRef<
       const handReload = reloadFrame.active ? reloadFrame : null;
       setIkDebugTransient(switchState.active || reloadFrame.active);
       setIkDebugContext(firstPerson, controller.getAdsLerp(), leanValue, displayedGun.id);
+      beginIkCorrections();
+      beginStanceFrame(clampedDelta);
       ikWeaponGroup.updateMatrixWorld(true);
       computeGunHandTargets(
         stanceSkeleton,
@@ -2875,7 +2763,7 @@ export const GameplayRuntime = forwardRef<
       );
       // Fingers onto the gun's surfaces; the right index onto the trigger while it is in use.
       const onTrigger = !handReload && !switchState.active && stanceBlend.sprint < 0.5 &&
-        (fireInputHeld || nowMs - stanceBlend.lastShotMs < 250 || controller.getAdsLerp() > 0.6);
+        (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);
       applyFingerFit(
         stanceSkeleton,
         displayedGun.collision,
@@ -2885,6 +2773,7 @@ export const GameplayRuntime = forwardRef<
         onTrigger ? 1 : 0,
         clampedDelta,
       );
+      recordHandJitter(stanceSkeleton, displayedGun.rig.root, clampedDelta);
     } else {
       stanceBlend.right = 0;
       stanceBlend.left = 0;
@@ -3200,11 +3089,11 @@ export const GameplayRuntime = forwardRef<
     }
     const slotAOnThigh = holstersOnThigh(gunsRef.current.slotA, thighAttach);
     const slotBOnThigh = holstersOnThigh(gunsRef.current.slotB, thighAttach);
-    // The camera passes the body on its way into first person: a thigh
-    // holster would float there once the legs fade, so it goes first.
-    const showThigh = overallMaskBlend < 0.05;
-    const showBackSlotA = showBackSlots &&
-      (slotAOnThigh ? showThigh : backWeaponAttach !== null) &&
+    // The legs stay solid in first person (runtime/fp-body.ts), so the thigh
+    // holster stays too; back slings would hang over the camera there.
+    const showThigh = presentation.phase === "playing";
+    const showBackSlotA =
+      (slotAOnThigh ? showThigh : showBackSlots && backWeaponAttach !== null) &&
       worldState.loadout.slotA.hasWeapon &&
       shouldShowBackWeapon("slotA", displayedSlot, switchState);
     updateBackWeaponMesh(
@@ -3220,8 +3109,7 @@ export const GameplayRuntime = forwardRef<
     );
     updateBackWeaponMesh(
       backSlotBRef.current,
-      showBackSlots &&
-        (slotBOnThigh ? showThigh : backWeaponAttach !== null) &&
+      (slotBOnThigh ? showThigh : showBackSlots && backWeaponAttach !== null) &&
         worldState.loadout.slotB.hasWeapon &&
         shouldShowBackWeapon("slotB", displayedSlot, switchState),
       switchState,

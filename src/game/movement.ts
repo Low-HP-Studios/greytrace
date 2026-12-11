@@ -126,8 +126,12 @@ export const MOVEMENT_TUNING = {
   landDipPeakS: 0.07,
   /** Impacts slower than this give no dip (small steps). */
   landDipMinImpact: 2.5,
-  /** Slide: extra camera drop (on top of the crouch height) and a small roll. */
-  slideCameraDrop: 0.1,
+  /**
+   * Slide: extra camera drop (on top of the crouch height) and a small roll.
+   * The drop puts the eye where the rifleSlide clip's head is (about 0.8 m),
+   * so the first-person body is not lifted off the ground to meet the camera.
+   */
+  slideCameraDrop: 0.27,
   slideCameraRollDeg: 3.2,
   /** Slide FOV bump (degrees), off while aiming. */
   slideFovBump: 2,

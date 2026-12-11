@@ -994,6 +994,9 @@ def c_u_crouch_walk_side(body, ph, tr, sign):
 # real gun, except the left hand while it is planted (mantle, vault).
 
 ACTION_CLIPS = {"rifleSlide", "rifleMantle", "rifleVault", "rifleWallKick", "rifleLand"}
+SLIDE_HIP_DROP = 0.62      # hips drop this share of their standing height in the slide
+SLIDE_SEAT_BACK = 0.12     # ... and sit this far back (metres x leg scale)
+SLIDE_CHEST_BACK = 20.0    # chest leans back this many degrees
 
 
 def clean(p):
@@ -1017,22 +1020,24 @@ def plant_left(p, body, fwd, side, down, fingers=V(0.15, -1, -0.1)):
 
 
 def slide_pose(body):
-    """Leaning back on the left hip: right leg out in front, heel skimming the ground, left
-    leg folded under with the shin flat, rifle still at the ready."""
-    p = ready_pose(body, drop=4.0, yaw=0.0)
+    """Knee slide: seat low and rolled back, chest leaning back but up, right (lead) leg
+    nearly straight out in front with the heel on the ground and the toes up, left leg
+    folded under with the knee out to the side and the shin and the top of the foot on
+    the ground behind it. Rifle level and forward, cheek near the stock."""
+    p = ready_pose(body, drop=2.0, yaw=0.0)
     hh, ls = body.hip_h, body.ls
-    p["hips"] = V(0.02, 0.10 * ls, -0.60 * hh)
-    p["hips_rot"] = V(-16, -10, 6)
-    p["chest_rot"] = V(2, -18, 2)
-    p["head_rot"] = V(10, 0, -4)
+    p["hips"] = V(0.01, SLIDE_SEAT_BACK * ls, -SLIDE_HIP_DROP * hh)
+    p["hips_rot"] = V(-34, -10, 5)
+    p["chest_rot"] = V(-SLIDE_CHEST_BACK, -16, 2)
+    p["head_rot"] = V(3, -3, -6)
     p["stance_w"] = 1.0
-    p["foot_R"] = V(0.04, -0.52, 0.03) * ls
-    p["frot_R"] = V(-32, -10, 0)
-    p["knee_R"] = V(-0.15, -0.6, 0.8)
-    p["foot_L"] = V(0.10, 0.20, 0.03) * ls
-    p["frot_L"] = V(62, 25, 0)
-    p["knee_L"] = V(0.55, -0.45, -0.7)
-    p["rifle_G"] = p["rifle_G"] + V(0, 0.02, 0.01) * body.us
+    p["foot_R"] = V(-0.04, -0.66, 0.0) * ls
+    p["frot_R"] = V(-58, -8, 0)
+    p["knee_R"] = V(-0.1, -0.3, 1)
+    p["foot_L"] = V(0.04, 0.49, 0.073) * ls
+    p["frot_L"] = V(140, 30, 0)
+    p["toe_L"] = -20.0
+    p["knee_L"] = V(1.0, -1.0, -1.6)
     return p
 
 
@@ -1374,7 +1379,11 @@ def solve(body, p, stats=None):
         Rd[side + "UpLeg"] = frame(knee - hip, hinge) @ lg["f1"].transposed()
         Rd[side + "Leg"] = frame(ankle_c - knee, hinge) @ lg["f2"].transposed()
         Rd[side + "Foot"] = r_foot
-        Rd[side + "ToeBase"] = r_foot @ rot("X", -fr[0] * 0.85) if fr[0] > 0 else r_foot
+        toe = p.get("toe_" + key)      # explicit toe bend (slide); otherwise flatten the toes on a toe-off
+        if toe is not None:
+            Rd[side + "ToeBase"] = r_foot @ rot("X", toe)
+        else:
+            Rd[side + "ToeBase"] = r_foot @ rot("X", -fr[0] * 0.85) if fr[0] > 0 else r_foot
     for name in body.order:
         if name not in Rd:
             Rd[name] = Rd[par[name]] if par[name] else ident

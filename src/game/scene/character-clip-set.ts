@@ -326,16 +326,20 @@ export function resolveClipSetPlan(
   const action = request.movementAction ?? null;
   if (action) {
     legs = action;
+    // The slide leans the spine back; an overlay's own chest and head
+    // rotations would tip it further (head to the sky), so the slide keeps
+    // its own upper body (rifle level and forward) and the arm IK puts the
+    // hands on the real gun, pistol included.
     if (armed && !request.pistol) {
       if (reloading) upper = "rifleReload";
       else if (aiming) {
-        upper = action === "rifleSlide" ? "rifleCrouchAim" : "rifleAimHold";
+        upper = action === "rifleSlide" ? null : "rifleAimHold";
       }
     }
     if (armed && request.pistol) {
       const raised = request.pistolRaised ?? aiming;
       upper = action === "rifleSlide"
-        ? (raised ? "pistolCrouchAim" : "pistolCrouchIdle")
+        ? null
         : (raised ? "pistolAimHold" : "pistolIdle");
     }
     out.legs = legs;
