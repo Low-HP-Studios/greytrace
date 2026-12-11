@@ -34,7 +34,9 @@ export function SceneFramePacer({
       }
       if (time >= nextTime - PACER_SLACK_MS) {
         nextTime += intervalMs;
-        advance(time);
+        // r3f's frameloop="never" clock takes seconds (useFrame delta = the
+        // difference); a millisecond timestamp would make every delta 1000x.
+        advance(time / 1000);
       }
       rafId = window.requestAnimationFrame(loop);
     };
