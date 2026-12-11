@@ -24,7 +24,8 @@ const RAISE_WAIT_MAX_S = 30;
 const RAISE_HELD_S = 8;
 const STEP_COOLDOWN_S = 1;
 const MIN_GAIN = 0.03;
-const CPU_BOUND_PAUSE_S = 15;
+const CPU_BOUND_PAUSE_MIN_S = 15;
+const CPU_BOUND_PAUSE_MAX_S = 120;
 const HITCH_S = 0.25;
 /** Never chase more than this many fps by lowering the resolution. */
 const MAX_TARGET_FPS = 144;
@@ -38,7 +39,11 @@ export class DynamicResolutionController {
   private cooldown = 0;
   private raiseWait = RAISE_WAIT_MIN_S;
   private sinceRaise = Infinity;
+  /** A raise happened and no drop followed yet. */
+  private raisePending = false;
   private pauseDrops = 0;
+  private cpuBoundPause = CPU_BOUND_PAUSE_MIN_S;
+  private scaleBeforeDrop = 1;
   /** Average frame time (ms) of the window before the last drop; 0: none pending. */
   private beforeDropMs = 0;
   private targetFps = 60;
@@ -59,7 +64,10 @@ export class DynamicResolutionController {
     this.cooldown = 0;
     this.raiseWait = RAISE_WAIT_MIN_S;
     this.sinceRaise = Infinity;
+    this.raisePending = false;
     this.pauseDrops = 0;
+    this.cpuBoundPause = CPU_BOUND_PAUSE_MIN_S;
+    this.scaleBeforeDrop = 1;
     this.beforeDropMs = 0;
   }
 
@@ -74,9 +82,10 @@ export class DynamicResolutionController {
     this.cooldown = Math.max(0, this.cooldown - delta);
     this.pauseDrops = Math.max(0, this.pauseDrops - delta);
     this.sinceRaise += delta;
-    if (this.sinceRaise > RAISE_HELD_S && this.raiseWait > RAISE_WAIT_MIN_S) {
+    if (this.raisePending && this.sinceRaise > RAISE_HELD_S) {
+      // The last raise held: relax the wait before the next one.
+      this.raisePending = false;
       this.raiseWait = Math.max(RAISE_WAIT_MIN_S, this.raiseWait / 2);
-      this.sinceRaise = 0;
     }
     this.windowTime += delta;
     this.windowFrames += 1;
@@ -93,9 +102,15 @@ export class DynamicResolutionController {
       const gained = (this.beforeDropMs - averageMs) / this.beforeDropMs;
       this.beforeDropMs = 0;
       if (gained < MIN_GAIN && averageMs > budgetMs * OVER_BUDGET) {
-        this.pauseDrops = CPU_BOUND_PAUSE_S;
+        // Not GPU bound: undo the drop and leave the resolution alone for a
+        // while (longer each time it happens again).
+        this.pauseDrops = this.cpuBoundPause;
+        this.cpuBoundPause = Math.min(
+          CPU_BOUND_PAUSE_MAX_S,
+          this.cpuBoundPause * 2,
+        );
         this.overWindows = 0;
-        return this.setScale(this.scale + STEP);
+        return this.setScale(this.scaleBeforeDrop);
       }
     }
 
@@ -109,11 +124,13 @@ export class DynamicResolutionController {
         this.scale > DYNAMIC_RESOLUTION_MIN_SCALE + 1e-3
       ) {
         this.overWindows = 0;
-        if (this.sinceRaise < RAISE_WAIT_MAX_S / 4) {
+        if (this.raisePending) {
           // The last raise did not hold: wait longer before the next one.
+          this.raisePending = false;
           this.raiseWait = Math.min(RAISE_WAIT_MAX_S, this.raiseWait * 2);
         }
         this.beforeDropMs = averageMs;
+        this.scaleBeforeDrop = this.scale;
         const bigMiss = averageMs > budgetMs * 1.4;
         return this.setScale(this.scale - (bigMiss ? STEP * 2 : STEP));
       }
@@ -130,6 +147,7 @@ export class DynamicResolutionController {
       ) {
         this.onBudgetTime = 0;
         this.sinceRaise = 0;
+        this.raisePending = true;
         return this.setScale(this.scale + STEP);
       }
     } else {

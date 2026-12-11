@@ -41,14 +41,15 @@ Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, 
 - **`scene/practice-maps.ts`** — Map registry. Only `range` (procedural target range) for now; a configurable arena is planned after the asset phase.
 - **`scene/MapEnvironment.tsx`** — Renders the active map environment and the procedural day sky.
 - **`scene/CharacterModel.ts`**, **`characters.ts`** — Character loading/animation. Only the Trooper placeholder remains until the custom model ships.
-- **`settings/`** — Settings defaults, persistence (`localStorage`), and menu constants. **`SettingsPanels.tsx`** holds shared settings UI components.
-- **`hud/`** — `TrainerHud` (ammo/reload) and `MinimalStatsBar` (FPS/CPU/GPU).
+- **`settings/`** — Settings defaults, persistence (`localStorage`), and menu constants. **`SettingsPanels.tsx`** holds shared settings UI components. `graphics-presets.ts` holds the Low/Medium/High graphics presets (render scale, max pixel ratio, antialiasing, shadows, FPS cap).
+- **`hud/`** — `TrainerHud` (ammo/reload) and `MinimalStatsBar` (FPS/CPU/GPU, fed by `perf-metrics-store.ts` so perf samples never re-render `GameRoot`).
+- **Performance** — `scene/runtime/FrameRateControl.tsx` (FPS cap pacer, dynamic resolution from `dynamic-resolution.ts`), `skeleton-share.ts` (one skeleton per character), `target-anim-lod.ts` (far/off-screen targets animate at a lower rate). `?perfprobe` puts per-frame JS timings on `window.__probe` (works in the production build).
 - **`types.ts`** — Shared types and defaults (`GameSettings`, `ControlBindings`, `PlayerSnapshot`, `TargetState`, `WorldBounds`, ...).
 
 ### Key patterns
 
 - State that drives the DOM HUD lives in `GameRoot`; the r3f scene reports upward via callbacks.
-- `PlayerController`, `GameplayRuntime`, and `Weapon` run in the r3f `useFrame` loop — avoid allocations inside `useFrame`.
+- `PlayerController`, `GameplayRuntime`, and `Weapon` run in the r3f `useFrame` loop — avoid allocations inside `useFrame`, and never set React state every frame (write to refs, CSS variables or a small store instead). `Scene` is memoized; keep its props stable.
 - Collision is custom (AABB, walkable surfaces, blocking volumes) — no physics engine.
 - Assets live in `public/assets/`. Record any third-party asset's source and license in `public/assets/ATTRIBUTION.md`; do not add assets without a known license.
 - Do not copy other games' maps, characters, weapon models, sounds, or HUDs. Sensitivity conversion values from other games are fine.
