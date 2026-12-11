@@ -9,14 +9,12 @@ import {
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { sharedAudioManager, type AudioVolumeSettings } from "./Audio";
-import { preloadPracticeMapAssets, preloadSkyAsset } from "./boot-assets";
+import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById, normalizePlayableCharacterId } from "./characters";
-import { ControllerCursor } from "./ControllerCursor";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
-import { playControllerRumble } from "./GamepadHaptics";
-import { findCompatibleGamepad } from "./GamepadManager";
 import { MinimalStatsBar } from "./hud/MinimalStatsBar";
-import { PubgHud } from "./hud/PubgHud";
+import { TrainerHud } from "./hud/TrainerHud";
+import type { WeaponLoadout } from "./weapons/catalog";
 import {
   type AimingState,
   type HitMarkerKind,
@@ -24,54 +22,36 @@ import {
   type ShotFiredState,
   Scene,
 } from "./scene/SceneCanvas";
-import {
-  MenuSection,
-  SwitchRow,
-  RangeField,
-  VolumeSlider,
-  formatKeyCode,
-  menuTitle,
-} from "./SettingsPanels";
-import { PubgInventoryOverlay } from "./inventory/PubgInventoryOverlay";
-import { useControllerUiNavigation } from "./useControllerUiNavigation";
+import { menuTitle } from "./SettingsPanels";
 import type { SniperRechamberState, WeaponKind } from "./Weapon";
 import {
   DEFAULT_PERF_METRICS,
   DEFAULT_PLAYER_SNAPSHOT,
-  type CrosshairColor,
   type ExperiencePhase,
   type GameSettings,
   type HudOverlayToggles,
-  type InventoryMoveLocation,
-  type InventoryMoveRequest,
-  type InventoryMoveResult,
   type MapId,
   type PerfMetrics,
   type PlayerSnapshot,
   type ScenePresentation,
   type StressModeCount,
 } from "./types";
-import {
-  getPracticeMapById,
-} from "./scene/practice-maps";
-import { LobbyMusicController } from "./LobbyMusicController";
+import { getPracticeMapById } from "./scene/practice-maps";
 import {
   type BindingKey,
   type SettingsTabId,
-  PIXEL_RATIO_OPTIONS,
   MENU_TABS,
-  BINDING_ROWS,
-  CONTROLLER_BINDING_GROUPS,
-  formatControllerButtonIndex,
   loadPersistedSettings,
   parsePersistedSettings,
   savePersistedSettings,
 } from "./settings";
-import {
-  DEFAULT_CONTROLLER_BINDINGS,
-  type ControllerBindingKey,
-} from "./types";
-import { SKY_IDS, type SkyId } from "./sky-registry";
+import { CROSSHAIR_COLOR_HEX } from "./settings/crosshair-colors";
+import { AudioTab } from "./settings/tabs/AudioTab";
+import { ControlsTab } from "./settings/tabs/ControlsTab";
+import { CrosshairTab } from "./settings/tabs/CrosshairTab";
+import { GraphicsTab } from "./settings/tabs/GraphicsTab";
+import { ImportsTab } from "./settings/tabs/ImportsTab";
+import { SensitivityTab } from "./settings/tabs/SensitivityTab";
 
 const BOOT_REVEAL_MS = 2_500;
 const REDUCED_MOTION_BOOT_REVEAL_MS = 450;
@@ -81,58 +61,6 @@ const RETURN_TRANSITION_MS = 1350;
 const RETURN_RESET_PROGRESS = 0.58;
 const KILL_PULSE_MS = 450;
 const MAX_SHOT_BLOOM = 24;
-const CONTROLLER_CAPTURE_CANCEL_HOLD_MS = 800;
-const RIFLE_FIRE_RUMBLE = {
-  durationMs: 24,
-  weakMagnitude: 0.12,
-  strongMagnitude: 0.22,
-  throttleMs: 55,
-} as const;
-const SNIPER_FIRE_RUMBLE = {
-  durationMs: 42,
-  weakMagnitude: 0.2,
-  strongMagnitude: 0.48,
-  throttleMs: 120,
-} as const;
-const BODY_HIT_RUMBLE = {
-  durationMs: 34,
-  weakMagnitude: 0.16,
-  strongMagnitude: 0.28,
-  throttleMs: 40,
-} as const;
-const HEAD_HIT_RUMBLE = {
-  durationMs: 50,
-  weakMagnitude: 0.22,
-  strongMagnitude: 0.44,
-  throttleMs: 60,
-} as const;
-const KILL_HIT_RUMBLE = {
-  durationMs: 92,
-  weakMagnitude: 0.28,
-  strongMagnitude: 0.78,
-  throttleMs: 120,
-} as const;
-
-const CROSSHAIR_COLOR_HEX: Record<CrosshairColor, string> = {
-  white: "#eff7ff",
-  green: "#57f287",
-  red: "#ff5666",
-  yellow: "#ffd45e",
-  cyan: "#53dfff",
-  magenta: "#ff63df",
-};
-
-const CROSSHAIR_COLOR_OPTIONS: Array<{
-  id: CrosshairColor;
-  label: string;
-}> = [
-  { id: "white", label: "White" },
-  { id: "green", label: "Green" },
-  { id: "red", label: "Red" },
-  { id: "yellow", label: "Yellow" },
-  { id: "cyan", label: "Cyan" },
-  { id: "magenta", label: "Magenta" },
-];
 
 function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
@@ -149,17 +77,6 @@ function resolveKillPulseAmount(progress: number) {
     return easeInOutCubic(progress / 0.35);
   }
   return 1 - easeInOutCubic((progress - 0.35) / 0.65);
-}
-
-function isControllerCaptureButtonPressed(
-  button: GamepadButton | undefined,
-  index: number,
-) {
-  if (!button) {
-    return false;
-  }
-  const threshold = index === 6 || index === 7 ? 0.2 : 0.5;
-  return button.pressed || button.value >= threshold;
 }
 
 function resolveUiAudioButton(target: EventTarget | null) {
@@ -181,7 +98,8 @@ function isLoadoutSlotEqual(
   previous: PlayerSnapshot["weaponLoadout"]["slotA"],
   next: PlayerSnapshot["weaponLoadout"]["slotA"],
 ) {
-  return previous.weaponKind === next.weaponKind &&
+  return previous.weaponId === next.weaponId &&
+    previous.weaponKind === next.weaponKind &&
     previous.hasWeapon === next.hasWeapon &&
     previous.magAmmo === next.magAmmo &&
     previous.reserveAmmo === next.reserveAmmo &&
@@ -203,12 +121,6 @@ function isPlayerSnapshotEqual(previous: PlayerSnapshot, next: PlayerSnapshot) {
     previous.movementTier === next.movementTier &&
     previous.crouched === next.crouched &&
     previous.pointerLocked === next.pointerLocked &&
-    previous.controllerConnected === next.controllerConnected &&
-    previous.canInteract === next.canInteract &&
-    previous.interactWeaponKind === next.interactWeaponKind &&
-    previous.inventoryPanelOpen === next.inventoryPanelOpen &&
-    previous.inventoryPanelMode === next.inventoryPanelMode &&
-    previous.inventory.revision === next.inventory.revision &&
     previous.weaponLoadout.activeSlot === next.weaponLoadout.activeSlot &&
     isLoadoutSlotEqual(previous.weaponLoadout.slotA, next.weaponLoadout.slotA) &&
     isLoadoutSlotEqual(previous.weaponLoadout.slotB, next.weaponLoadout.slotB) &&
@@ -246,16 +158,7 @@ function resolveBootRevealPresentation(progress: number): ScenePresentation {
 
 const INITIAL_PRACTICE_MAP_READY_STATE: Record<MapId, boolean> = {
   range: true,
-  map1: false,
 };
-
-const INITIAL_SKY_ASSET_READY_STATE = SKY_IDS.reduce(
-  (state, skyId) => {
-    state[skyId] = false;
-    return state;
-  },
-  {} as Record<SkyId, boolean>,
-);
 
 function PracticeLoadingOverlay({ mapLabel }: { mapLabel: string }) {
   return (
@@ -304,10 +207,6 @@ export function GameRoot({
   const [crosshairSubTab, setCrosshairSubTab] = useState<"normal" | "redDot">("normal");
   const [bindingCapture, setBindingCapture] = useState<BindingKey | null>(null);
   const bindingCaptureRef = useRef<BindingKey | null>(null);
-  const [controllerBindingCapture, setControllerBindingCapture] = useState<
-    ControllerBindingKey | null
-  >(null);
-  const controllerBindingCaptureRef = useRef<ControllerBindingKey | null>(null);
   const [stressCount, setStressCount] = useState<StressModeCount>(
     persistedSettings.stressCount,
   );
@@ -317,23 +216,16 @@ export function GameRoot({
   const [selectedCharacterId, setSelectedCharacterId] = useState<string>(
     normalizePlayableCharacterId(persistedSettings.selectedCharacterId),
   );
-  const [selectedSkyId, setSelectedSkyId] = useState<SkyId>(
-    persistedSettings.selectedSkyId,
-  );
   const [selectedMapId, setSelectedMapId] = useState<MapId>(
     persistedSettings.selectedMapId,
   );
   const practiceMapWarmupsRef = useRef<Partial<Record<MapId, Promise<void>>>>(
     {},
   );
-  const skyAssetWarmupsRef = useRef<Partial<Record<SkyId, Promise<void>>>>({});
   const practiceEnterTokenRef = useRef(0);
   const [practiceMapReady, setPracticeMapReady] = useState<
     Record<MapId, boolean>
   >(INITIAL_PRACTICE_MAP_READY_STATE);
-  const [skyAssetReady, setSkyAssetReady] = useState<Record<SkyId, boolean>>(
-    INITIAL_SKY_ASSET_READY_STATE,
-  );
   const [practiceLoading, setPracticeLoading] = useState(false);
   const selectedMap = useMemo(
     () => getPracticeMapById(selectedMapId),
@@ -343,6 +235,8 @@ export function GameRoot({
     const def = getCharacterById(selectedCharacterId);
     return {
       modelUrl: def.modelUrl,
+      animationUrl: def.animationUrl,
+      weaponAttach: def.weaponAttach,
       textureBasePath: def.textureBasePath,
       textures: def.textures,
     };
@@ -372,6 +266,7 @@ export function GameRoot({
   const [aimingState, setAimingState] = useState<AimingState>({
     ads: false,
     firstPerson: false,
+    scoped: false,
   });
   const [phase, setPhase] = useState<ExperiencePhase>("menu");
   const [phaseProgress, setPhaseProgress] = useState(0);
@@ -399,7 +294,6 @@ export function GameRoot({
   const shotBloomFrameRef = useRef<number | null>(null);
   const shotBloomLastTimeRef = useRef(0);
   const [settingsImportDraft, setSettingsImportDraft] = useState("");
-  const inventoryOpen = phase === "playing" && player.inventoryPanelOpen;
   const [hasBeenLocked, setHasBeenLocked] = useState(false);
   const returnResetDoneRef = useRef(false);
   const enteredPlayingAtRef = useRef(0);
@@ -407,16 +301,12 @@ export function GameRoot({
   const pointerLockFallbackFrameRef = useRef<number | null>(null);
   const pointerLockFallbackVerifyFrameRef = useRef<number | null>(null);
   const previousPointerLockedRef = useRef(player.pointerLocked);
-  const previousInventoryPanelOpenRef = useRef(player.inventoryPanelOpen);
   const bootRevealStartedRef = useRef(false);
   const isGameplayPaused =
     booting ||
     phase !== "playing" ||
     pauseMenuOpen ||
-    (phase === "playing" &&
-      needsPointerLock &&
-      !inventoryOpen &&
-      !player.controllerConnected);
+    (phase === "playing" && needsPointerLock);
 
   useEffect(() => {
     pauseMenuOpenRef.current = pauseMenuOpen;
@@ -441,9 +331,7 @@ export function GameRoot({
         pointerLockFallbackVerifyFrameRef.current = null;
         if (
           phaseRef.current !== "playing" ||
-          pauseMenuOpenRef.current ||
-          playerRef.current.inventoryPanelOpen ||
-          playerRef.current.controllerConnected
+          pauseMenuOpenRef.current
         ) {
           return;
         }
@@ -469,7 +357,6 @@ export function GameRoot({
     clearPointerLockFallbackCheck();
     setNeedsPointerLock(false);
     setBindingCapture(null);
-    setControllerBindingCapture(null);
     setMenuSettingsOpen(false);
     setPauseMenuOpen(true);
   }, [clearPointerLockFallbackCheck]);
@@ -482,9 +369,6 @@ export function GameRoot({
     bindingCaptureRef.current = bindingCapture;
   }, [bindingCapture]);
 
-  useEffect(() => {
-    controllerBindingCaptureRef.current = controllerBindingCapture;
-  }, [controllerBindingCapture]);
 
 
   useEffect(() => {
@@ -507,7 +391,6 @@ export function GameRoot({
       player.pointerLocked ||
       !hasBeenLocked ||
       pauseMenuOpenRef.current ||
-      player.inventoryPanelOpen ||
       needsPointerLock
     ) {
       return;
@@ -518,28 +401,7 @@ export function GameRoot({
     needsPointerLock,
     openPauseMenu,
     phase,
-    player.inventoryPanelOpen,
     player.pointerLocked,
-  ]);
-
-  useEffect(() => {
-    const wasInventoryOpen = previousInventoryPanelOpenRef.current;
-    previousInventoryPanelOpenRef.current = player.inventoryPanelOpen;
-    if (
-      phase !== "playing" ||
-      !wasInventoryOpen ||
-      player.inventoryPanelOpen ||
-      player.controllerConnected ||
-      pauseMenuOpenRef.current
-    ) {
-      return;
-    }
-    schedulePointerLockFallbackCheck();
-  }, [
-    phase,
-    player.controllerConnected,
-    player.inventoryPanelOpen,
-    schedulePointerLockFallbackCheck,
   ]);
 
   useEffect(() => {
@@ -663,13 +525,11 @@ export function GameRoot({
   const showClickToContinueOverlay =
     phase === "playing" &&
     needsPointerLock &&
-    !showSettingsModal &&
-    !player.controllerConnected;
+    !showSettingsModal;
 
   const handleCloseMenuAndResume = useCallback(() => {
     flushSync(() => {
       setBindingCapture(null);
-      setControllerBindingCapture(null);
       setMenuSettingsOpen(false);
       setPauseMenuOpen(false);
     });
@@ -677,7 +537,7 @@ export function GameRoot({
   }, [attemptGameplayResume]);
 
   const handlePauseMenuToggle = useCallback(() => {
-    if (bindingCaptureRef.current || controllerBindingCaptureRef.current) {
+    if (bindingCaptureRef.current) {
       return;
     }
     if (pauseMenuOpenRef.current) {
@@ -690,39 +550,18 @@ export function GameRoot({
 
   const handleCloseSettingsModal = useCallback(() => {
     setBindingCapture(null);
-    setControllerBindingCapture(null);
     setMenuSettingsOpen(false);
+  }, []);
+
+  const handleLoadoutChange = useCallback((next: WeaponLoadout) => {
+    setSettings((prev) => ({ ...prev, loadout: next }));
   }, []);
 
   const handleOpenSettingsModal = useCallback(() => {
     setBindingCapture(null);
-    setControllerBindingCapture(null);
     setMenuTab("sensitivity");
     setMenuSettingsOpen(true);
   }, []);
-
-  const handleControllerOverlayBack = useCallback(() => {
-    if (bindingCaptureRef.current) {
-      setBindingCapture(null);
-      return;
-    }
-    if (controllerBindingCaptureRef.current) {
-      setControllerBindingCapture(null);
-      return;
-    }
-    if (showPauseMenu) {
-      handleCloseMenuAndResume();
-      return;
-    }
-    if (menuSettingsOpen) {
-      handleCloseSettingsModal();
-    }
-  }, [
-    handleCloseMenuAndResume,
-    handleCloseSettingsModal,
-    menuSettingsOpen,
-    showPauseMenu,
-  ]);
 
   const warmPracticeMapAssets = useCallback((mapToWarm = selectedMap) => {
     const existing = practiceMapWarmupsRef.current[mapToWarm.id];
@@ -730,7 +569,7 @@ export function GameRoot({
       return existing;
     }
 
-    const request = preloadPracticeMapAssets(mapToWarm, selectedSkyId)
+    const request = preloadPracticeMapAssets(mapToWarm)
       .catch((error: unknown) => {
         console.warn("[Practice] Map warmup failed", {
           mapId: mapToWarm.id,
@@ -750,45 +589,11 @@ export function GameRoot({
 
     practiceMapWarmupsRef.current[mapToWarm.id] = request;
     return request;
-  }, [selectedMap, selectedSkyId]);
-
-  const warmSkyAsset = useCallback((skyIdToWarm: SkyId) => {
-    const existing = skyAssetWarmupsRef.current[skyIdToWarm];
-    if (existing) {
-      return existing;
-    }
-
-    const request = preloadSkyAsset(skyIdToWarm)
-      .catch((error: unknown) => {
-        console.warn("[Practice] Sky warmup failed", {
-          skyId: skyIdToWarm,
-          error,
-        });
-      })
-      .finally(() => {
-        setSkyAssetReady((previous) =>
-          previous[skyIdToWarm]
-            ? previous
-            : {
-              ...previous,
-              [skyIdToWarm]: true,
-            }
-        );
-      });
-
-    skyAssetWarmupsRef.current[skyIdToWarm] = request;
-    return request;
-  }, []);
+  }, [selectedMap]);
 
   useEffect(() => {
     void warmPracticeMapAssets(selectedMap);
   }, [selectedMap, warmPracticeMapAssets]);
-
-  useEffect(() => {
-    for (const skyId of SKY_IDS) {
-      void warmSkyAsset(skyId);
-    }
-  }, [warmSkyAsset]);
 
   useEffect(() => {
     if (!showSettingsModal) {
@@ -813,7 +618,6 @@ export function GameRoot({
       setMenuSettingsOpen(false);
       setPauseMenuOpen(false);
       setBindingCapture(null);
-      setControllerBindingCapture(null);
       setHitMarker({ until: 0, kind: "body" });
       enteredPlayingAtRef.current = performance.now();
       setPhase("playing");
@@ -822,7 +626,7 @@ export function GameRoot({
   }, [attemptGameplayResume]);
 
   const handleEnterPractice = useCallback(() => {
-    if (practiceMapReady[selectedMap.id] && skyAssetReady[selectedSkyId]) {
+    if (practiceMapReady[selectedMap.id]) {
       startPracticeSession();
       return;
     }
@@ -830,10 +634,7 @@ export function GameRoot({
     const token = practiceEnterTokenRef.current + 1;
     practiceEnterTokenRef.current = token;
     setPracticeLoading(true);
-    void Promise.all([
-      warmPracticeMapAssets(selectedMap),
-      warmSkyAsset(selectedSkyId),
-    ]).finally(() => {
+    void warmPracticeMapAssets(selectedMap).finally(() => {
       if (practiceEnterTokenRef.current !== token) {
         return;
       }
@@ -841,11 +642,8 @@ export function GameRoot({
     });
   }, [
     practiceMapReady,
-    selectedSkyId,
-    skyAssetReady,
     selectedMap,
     startPracticeSession,
-    warmSkyAsset,
     warmPracticeMapAssets,
   ]);
 
@@ -853,58 +651,17 @@ export function GameRoot({
     clearPointerLockFallbackCheck();
     setNeedsPointerLock(false);
     setBindingCapture(null);
-    setControllerBindingCapture(null);
     setMenuSettingsOpen(false);
     setPauseMenuOpen(false);
     sceneRef.current?.releasePointerLock();
-    sceneRef.current?.dropWeaponForReturn();
     sceneRef.current?.resetForMenu();
     setHitMarker({ until: 0, kind: "body" });
     setHasBeenLocked(false);
     setPhase("menu");
   }, [clearPointerLockFallbackCheck]);
 
-  const reportInventoryResult = useCallback((result: InventoryMoveResult) => {
-    if (result.ok) {
-      return;
-    }
-    if (result.message) {
-      toast.warning(result.message);
-    }
-  }, []);
-
-  const handleMoveInventoryItem = useCallback((request: InventoryMoveRequest) => {
-    const result = sceneRef.current?.moveInventoryItem(request) ?? {
-      ok: false,
-      message: "Inventory runtime unavailable.",
-    };
-    reportInventoryResult(result);
-    return result;
-  }, [reportInventoryResult]);
-
-  const handleQuickMoveInventoryItem = useCallback((location: InventoryMoveLocation) => {
-    const result = sceneRef.current?.quickMoveInventoryItem(location) ?? {
-      ok: false,
-      message: "Inventory runtime unavailable.",
-    };
-    reportInventoryResult(result);
-    return result;
-  }, [reportInventoryResult]);
-
   const handleHitMarker = useCallback(
     (kind: HitMarkerKind, damage: number, targetId: string) => {
-      playControllerRumble(
-        kind === "kill"
-          ? KILL_HIT_RUMBLE
-          : kind === "head"
-          ? HEAD_HIT_RUMBLE
-          : BODY_HIT_RUMBLE,
-        {
-          enabled: settings.controller.vibrationEnabled,
-          channel: "impact",
-        },
-      );
-
       const now = performance.now();
       setHitMarker({
         kind,
@@ -940,21 +697,13 @@ export function GameRoot({
         setKillPulseToken((previous) => previous + 1);
       }
     },
-    [phase, settings.controller.vibrationEnabled],
+    [phase],
   );
 
   const handleShotFired = useCallback((state: ShotFiredState) => {
     if (phase !== "playing") {
       return;
     }
-
-    playControllerRumble(
-      state.weaponType === "sniper" ? SNIPER_FIRE_RUMBLE : RIFLE_FIRE_RUMBLE,
-      {
-        enabled: settings.controller.vibrationEnabled,
-        channel: "fire",
-      },
-    );
 
     if (!settings.crosshair.dynamic.enabled) {
       return;
@@ -971,7 +720,6 @@ export function GameRoot({
     shotBloomLastTimeRef.current = state.nowMs;
   }, [
     phase,
-    settings.controller.vibrationEnabled,
     settings.crosshair.dynamic.enabled,
     settings.crosshair.dynamic.shotKick,
   ]);
@@ -985,7 +733,6 @@ export function GameRoot({
           stressCount,
           audioVolumes,
           selectedCharacterId,
-          selectedSkyId,
           selectedMapId,
         },
         null,
@@ -997,7 +744,6 @@ export function GameRoot({
       stressCount,
       audioVolumes,
       selectedCharacterId,
-      selectedSkyId,
       selectedMapId,
     ],
   );
@@ -1036,7 +782,6 @@ export function GameRoot({
       setStressCount(next.stressCount);
       setAudioVolumes(next.audioVolumes);
       setSelectedCharacterId(next.selectedCharacterId);
-      setSelectedSkyId(next.selectedSkyId);
       setSelectedMapId(next.selectedMapId);
       toast.success("Settings profile imported.");
     } catch (error) {
@@ -1069,7 +814,6 @@ export function GameRoot({
       stressCount,
       audioVolumes,
       selectedCharacterId,
-      selectedSkyId,
       selectedMapId,
     });
   }, [
@@ -1078,7 +822,6 @@ export function GameRoot({
     stressCount,
     audioVolumes,
     selectedCharacterId,
-    selectedSkyId,
     selectedMapId,
   ]);
 
@@ -1158,100 +901,10 @@ export function GameRoot({
   }, [bindingCapture]);
 
   useEffect(() => {
-    if (!controllerBindingCapture) {
-      return;
-    }
-
-    let frameId = 0;
-    let waitingForRelease = true;
-    let pauseCandidateStartedAt = 0;
-
-    const tick = () => {
-      const gamepad = findCompatibleGamepad();
-      if (!gamepad) {
-        frameId = window.requestAnimationFrame(tick);
-        return;
-      }
-
-      const pressedIndices = gamepad.buttons.flatMap((button, index) =>
-        isControllerCaptureButtonPressed(button, index) ? [index] : []
-      );
-
-      if (waitingForRelease) {
-        if (pressedIndices.length === 0) {
-          waitingForRelease = false;
-        }
-        frameId = window.requestAnimationFrame(tick);
-        return;
-      }
-
-      const now = performance.now();
-      const firstNonPauseButton = pressedIndices.find((index) => index !== 9);
-      if (typeof firstNonPauseButton === "number") {
-        setSettings((prev) => ({
-          ...prev,
-          controllerBindings: {
-            ...prev.controllerBindings,
-            [controllerBindingCapture]: firstNonPauseButton,
-          },
-        }));
-        setControllerBindingCapture(null);
-        return;
-      }
-
-      if (pressedIndices.includes(9)) {
-        if (pauseCandidateStartedAt === 0) {
-          pauseCandidateStartedAt = now;
-        } else if (now - pauseCandidateStartedAt >= CONTROLLER_CAPTURE_CANCEL_HOLD_MS) {
-          setControllerBindingCapture(null);
-          return;
-        }
-      } else if (pauseCandidateStartedAt > 0) {
-        setSettings((prev) => ({
-          ...prev,
-          controllerBindings: {
-            ...prev.controllerBindings,
-            [controllerBindingCapture]: 9,
-          },
-        }));
-        setControllerBindingCapture(null);
-        return;
-      }
-
-      frameId = window.requestAnimationFrame(tick);
-    };
-
-    frameId = window.requestAnimationFrame(tick);
-    return () => {
-      window.cancelAnimationFrame(frameId);
-    };
-  }, [controllerBindingCapture]);
-
-  useEffect(() => {
-    if (!controllerBindingCapture) {
-      return;
-    }
-
-    const onCancelCapture = (event: KeyboardEvent) => {
-      if (event.code !== "Escape") {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation?.();
-      setControllerBindingCapture(null);
-    };
-
-    window.addEventListener("keydown", onCancelCapture, true);
-    return () => window.removeEventListener("keydown", onCancelCapture, true);
-  }, [controllerBindingCapture]);
-
-  useEffect(() => {
-    if (!isGameplayPaused && (bindingCapture || controllerBindingCapture)) {
+    if (!isGameplayPaused && bindingCapture) {
       setBindingCapture(null);
-      setControllerBindingCapture(null);
     }
-  }, [bindingCapture, controllerBindingCapture, isGameplayPaused]);
+  }, [bindingCapture, isGameplayPaused]);
 
   useEffect(() => {
     if (phase !== "playing" && pauseMenuOpen) {
@@ -1455,42 +1108,12 @@ export function GameRoot({
       ),
     );
   }, [settings.keybinds]);
-  const duplicateControllerButtonIndices = useMemo(() => {
-    const buttonCounts = new Map<number, number>();
-    for (const index of Object.values(settings.controllerBindings)) {
-      buttonCounts.set(index, (buttonCounts.get(index) ?? 0) + 1);
-    }
-    return new Set(
-      [...buttonCounts.entries()].filter(([, count]) => count > 1).map(([index]) =>
-        index
-      ),
-    );
-  }, [settings.controllerBindings]);
-
   const effectiveRifleAds =
     (settings.sensitivity.look * settings.sensitivity.rifleAds).toFixed(2);
   const effectiveSniperAds =
     (settings.sensitivity.look * settings.sensitivity.sniperAds).toFixed(2);
-  const interactItemLabel = player.interactWeaponKind === "sniper"
-    ? "Sniper"
-    : player.interactWeaponKind === "rifle"
-    ? "Rifle"
-    : "Item";
-  const pickupPromptLabel = player.controllerConnected
-    ? formatControllerButtonIndex(settings.controllerBindings.pickup)
-    : formatKeyCode(settings.keybinds.pickup);
-  const interactPromptLabel = player.canInteract
-    ? `Press ${pickupPromptLabel} to loot ${
-      interactItemLabel
-    }`
-    : "";
-
   const gameplayHudVisible = phase === "playing";
-  const showInventoryOverlay = gameplayHudVisible && player.inventoryPanelOpen;
-  const showInteractPrompt = gameplayHudVisible && !isGameplayPaused &&
-    !showInventoryOverlay &&
-    player.canInteract;
-  const combatHudVisible = gameplayHudVisible && !showInventoryOverlay;
+  const combatHudVisible = gameplayHudVisible;
   const uiOverlayClassName = "ui-overlay";
   const renderCrosshair = (
     className = "",
@@ -1567,37 +1190,19 @@ export function GameRoot({
     </div>
   );
 
-  useControllerUiNavigation({
-    active: showSettingsModal,
-    rootRef: settingsModalRef,
-    onBack: handleControllerOverlayBack,
-  });
-
-  useControllerUiNavigation({
-    active: !showSettingsModal && (phase === "menu" || showInventoryOverlay),
-    rootRef: appShellRef,
-  });
-
   return (
     <div
       ref={appShellRef}
-      data-controller-nav-scope="true"
       className={`app-shell ${
-        showInventoryOverlay ? "inventory-open" : isGameplayPaused ? "paused" : "playing"
+        isGameplayPaused ? "paused" : "playing"
       } phase-${phase}`}
     >
-      <LobbyMusicController
-        active={!booting && phase === "menu"}
-        musicVolume={audioVolumes.music}
-      />
-
       <Scene
         ref={sceneRef}
         settings={settings}
         audioVolumes={audioVolumes}
         stressCount={sceneStressCount}
         practiceMap={selectedMap}
-        selectedSkyId={selectedSkyId}
         booting={booting}
         deferredAssetsEnabled={deferredAssetsEnabled}
         presentation={renderedPresentation}
@@ -1622,10 +1227,10 @@ export function GameRoot({
             onOpenSettings={handleOpenSettingsModal}
             selectedCharacterId={selectedCharacterId}
             onCharacterSelect={handleCharacterSelect}
-            selectedSkyId={selectedSkyId}
-            onSkySelect={setSelectedSkyId}
             selectedMapId={selectedMapId}
             onMapSelect={setSelectedMapId}
+            loadout={settings.loadout}
+            onLoadoutChange={handleLoadoutChange}
           />
         )
         : null}
@@ -1642,6 +1247,9 @@ export function GameRoot({
           : null}
 
         <div className="center-stack">
+          {combatHudVisible && isAimingDownSight && aimingState.scoped
+            ? <div className="optic-scope-mask" />
+            : null}
           {combatHudVisible && !isGameplayPaused && !isAimingDownSight
             ? (
               renderCrosshair(
@@ -1652,9 +1260,8 @@ export function GameRoot({
               )
             )
             : null}
-          {combatHudVisible && !isGameplayPaused && isAimingDownSight && activeWeapon === "rifle"
-            ? renderRedDotCrosshair()
-            : null}
+          {/* Rifle-class guns aim through the sights on their own model (iron, red dot, 2x),
+              so no screen crosshair is drawn over them while aiming. */}
           {isAimingDownSight && activeWeapon === "sniper" && combatHudVisible
             ? (
               <div
@@ -1723,26 +1330,6 @@ export function GameRoot({
               </div>
             )
             : null}
-          {showInteractPrompt
-            ? (
-              <div className="interact-prompt" role="status">
-                {interactPromptLabel}
-              </div>
-            )
-            : null}
-          {showInventoryOverlay
-            ? (
-              <PubgInventoryOverlay
-                inventory={player.inventory}
-                player={player}
-                keybinds={settings.keybinds}
-                onMoveItem={handleMoveInventoryItem}
-                onQuickMove={handleQuickMoveInventoryItem}
-              />
-            )
-            : null}
-
-
           {showSettingsModal
             ? (
               <div
@@ -1758,7 +1345,6 @@ export function GameRoot({
                 <div
                   className="lobby-settings-modal"
                   ref={settingsModalRef}
-                  data-controller-nav-scope="true"
                   onClick={(e) => e.stopPropagation()}
                   onMouseDown={(e) => e.stopPropagation()}
                   onKeyDown={(event) => {
@@ -1797,17 +1383,13 @@ export function GameRoot({
                           type="button"
                           role="tab"
                           aria-selected={menuTab === tab.id}
-                          data-controller-default-focus={menuTab === tab.id
-                            ? "true"
-                            : undefined}
                           className={`lobby-settings-tab ${
                             menuTab === tab.id ? "active" : ""
                           }`}
                           onClick={() => {
                             setMenuTab(tab.id);
                             setBindingCapture(null);
-                            setControllerBindingCapture(null);
-                          }}
+                                                }}
                         >
                           <span className="settings-tab-copy">
                             <span className="settings-tab-label">{tab.label}</span>
@@ -1838,1579 +1420,73 @@ export function GameRoot({
                     </aside>
                     <section
                       className="lobby-settings-content"
-                      data-controller-scroll-container="true"
                     >
 
                     {menuTab === "sensitivity"
                       ? (
-                        <div className="menu-sections">
-                          <MenuSection
-                            title="Mouse look"
-                            blurb="Tune mouse aim speed and ADS multipliers. Changes apply live."
-                          >
-                            <RangeField
-                              label="Look speed"
-                              hint="Base mouse speed while hip-firing."
-                              value={settings.sensitivity.look}
-                              min={0.05}
-                              max={3}
-                              step={0.01}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  sensitivity: {
-                                    ...prev.sensitivity,
-                                    look: value,
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Rifle ADS multiplier"
-                              hint="Mouse speed multiplier while aiming the rifle."
-                              value={settings.sensitivity.rifleAds}
-                              min={0.05}
-                              max={2.5}
-                              step={0.01}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  sensitivity: {
-                                    ...prev.sensitivity,
-                                    rifleAds: value,
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Sniper ADS multiplier"
-                              hint="Mouse speed multiplier while aiming the sniper."
-                              value={settings.sensitivity.sniperAds}
-                              min={0.05}
-                              max={2}
-                              step={0.01}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  sensitivity: {
-                                    ...prev.sensitivity,
-                                    sniperAds: value,
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Vertical Multiplier"
-                              hint="Adjust vertical mouse speed without changing horizontal aim."
-                              value={settings.sensitivity.vertical}
-                              min={0.3}
-                              max={2}
-                              step={0.01}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  sensitivity: {
-                                    ...prev.sensitivity,
-                                    vertical: value,
-                                  },
-                                }))}
-                            />
-                            <div className="settings-chip-wrap">
-                              <span className="pill-chip">
-                                Effective Rifle ADS: {effectiveRifleAds}
-                              </span>
-                              <span className="pill-chip">
-                                Effective Sniper ADS: {effectiveSniperAds}
-                              </span>
-                              <span className="pill-chip">
-                                Applies live while aiming
-                              </span>
-                            </div>
-                          </MenuSection>
-                          <MenuSection
-                            title="Controller look"
-                            blurb="Make the sticks feel predictable instead of mushy."
-                          >
-                            <RangeField
-                              label="Look sensitivity X"
-                              hint="Horizontal camera speed on the right stick."
-                              value={settings.controller.lookSensitivityX}
-                              min={0.2}
-                              max={3}
-                              step={0.05}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    lookSensitivityX: value,
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Look sensitivity Y"
-                              hint="Vertical camera speed on the right stick."
-                              value={settings.controller.lookSensitivityY}
-                              min={0.2}
-                              max={3}
-                              step={0.05}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    lookSensitivityY: value,
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Move deadzone"
-                              hint="How far the left stick must move before movement starts."
-                              value={settings.controller.moveDeadzone}
-                              min={0}
-                              max={0.4}
-                              step={0.01}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    moveDeadzone: value,
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Look deadzone"
-                              hint="How far the right stick must move before camera look starts."
-                              value={settings.controller.lookDeadzone}
-                              min={0}
-                              max={0.35}
-                              step={0.01}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    lookDeadzone: value,
-                                  },
-                                }))}
-                            />
-                            <SwitchRow
-                              label="Invert look Y"
-                              hint="Push up on the right stick to look down."
-                              checked={settings.controller.invertY}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    invertY: checked,
-                                  },
-                                }))}
-                            />
-                          </MenuSection>
-                        </div>
+                        <SensitivityTab
+  settings={settings}
+  setSettings={setSettings}
+  effectiveRifleAds={effectiveRifleAds}
+  effectiveSniperAds={effectiveSniperAds}
+/>
                       )
                       : null}
 
                     {menuTab === "imports"
                       ? (
-                        <div className="menu-sections">
-                          <MenuSection
-                            title="Settings profile"
-                            blurb="Copy the current profile or import one from JSON."
-                          >
-                            <div className="settings-json-actions">
-                              <button
-                                type="button"
-                                className="btn"
-                                onClick={() => {
-                                  void handleCopySettingsProfile();
-                                }}
-                              >
-                                Copy Current Profile
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-ghost"
-                                onClick={() => setSettingsImportDraft(settingsProfileJson)}
-                              >
-                                Load Current to Import Box
-                              </button>
-                            </div>
-                            <div className="settings-json-block">
-                              <div className="field-label">Current Profile</div>
-                              <textarea
-                                className="settings-json-textarea"
-                                readOnly
-                                value={settingsProfileJson}
-                              />
-                            </div>
-                            <div className="settings-json-block">
-                              <div className="field-label">Import Profile JSON</div>
-                              <textarea
-                                className="settings-json-textarea"
-                                value={settingsImportDraft}
-                                onChange={(event) =>
-                                  setSettingsImportDraft(event.target.value)}
-                                placeholder="Paste settings JSON here"
-                              />
-                            </div>
-                            <div className="settings-chip-wrap">
-                              <button
-                                type="button"
-                                className="btn"
-                                onClick={handleImportSettingsProfile}
-                              >
-                                Import Profile
-                              </button>
-                            </div>
-                          </MenuSection>
-                        </div>
+                        <ImportsTab
+  handleCopySettingsProfile={handleCopySettingsProfile}
+  setSettingsImportDraft={setSettingsImportDraft}
+  settingsProfileJson={settingsProfileJson}
+  settingsImportDraft={settingsImportDraft}
+  handleImportSettingsProfile={handleImportSettingsProfile}
+/>
                       )
                       : null}
 
                     {menuTab === "audio"
                       ? (
-                        <div className="menu-sections">
-                          <MenuSection
-                            title="Volume Mixer"
-                            blurb="Set the mix for music, weapons, footsteps, hit sounds, and UI."
-                          >
-                            <VolumeSlider
-                              label="Master"
-                              value={audioVolumes.master}
-                              onChange={(value) =>
-                                setAudioVolumes((prev) => ({
-                                  ...prev,
-                                  master: value,
-                                }))}
-                            />
-                            <VolumeSlider
-                              label="Music"
-                              value={audioVolumes.music}
-                              onChange={(value) =>
-                                setAudioVolumes((prev) => ({
-                                  ...prev,
-                                  music: value,
-                                }))}
-                            />
-                            <VolumeSlider
-                              label="Gunshots"
-                              value={audioVolumes.gunshot}
-                              onChange={(value) =>
-                                setAudioVolumes((prev) => ({
-                                  ...prev,
-                                  gunshot: value,
-                                }))}
-                            />
-                            <VolumeSlider
-                              label="Footsteps"
-                              value={audioVolumes.footsteps}
-                              onChange={(value) =>
-                                setAudioVolumes((prev) => ({
-                                  ...prev,
-                                  footsteps: value,
-                                }))}
-                            />
-                            <VolumeSlider
-                              label="Hit / Kill"
-                              value={audioVolumes.hit}
-                              onChange={(value) =>
-                                setAudioVolumes((prev) => ({
-                                  ...prev,
-                                  hit: value,
-                                }))}
-                            />
-                            <VolumeSlider
-                              label="UI"
-                              value={audioVolumes.ui}
-                              onChange={(value) =>
-                                setAudioVolumes((prev) => ({
-                                  ...prev,
-                                  ui: value,
-                                }))}
-                            />
-                          </MenuSection>
-                        </div>
+                        <AudioTab
+  audioVolumes={audioVolumes}
+  setAudioVolumes={setAudioVolumes}
+/>
                       )
                       : null}
 
                     {menuTab === "controls"
                       ? (
-                        <div className="menu-sections">
-                          <MenuSection
-                            title="Input behavior"
-                            blurb="Set the basics for movement, controller support, and how the inventory behaves."
-                          >
-                            <SwitchRow
-                              label="Enable controller input"
-                              hint="Allow gameplay input from the first compatible controller."
-                              checked={settings.controller.enabled}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    enabled: checked,
-                                  },
-                                }))}
-                            />
-                            <SwitchRow
-                              label="Controller vibration"
-                              hint="Rumble on UI confirm, shots, hits, and reloads when the controller supports it."
-                              checked={settings.controller.vibrationEnabled}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    vibrationEnabled: checked,
-                                  },
-                                }))}
-                            />
-                            <SwitchRow
-                              label="Toggle sprint"
-                              hint="Press the sprint button once to keep sprinting until you press it again."
-                              checked={settings.controller.toggleSprint}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    toggleSprint: checked,
-                                  },
-                                }))}
-                            />
-                            <SwitchRow
-                              label="Invert move Y"
-                              hint="Flip forward and backward on the left stick for controllers with odd axis reporting."
-                              checked={settings.controller.invertMoveY}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  controller: {
-                                    ...prev.controller,
-                                    invertMoveY: checked,
-                                  },
-                                }))}
-                            />
-                            <div className="field-row">
-                              <div>
-                                <div className="field-label">Crouch mode</div>
-                                <div className="field-hint">
-                                  Hold keeps crouch active while the button is down. Toggle switches stance each press.
-                                </div>
-                              </div>
-                              <div className="segmented-row compact">
-                                <button
-                                  type="button"
-                                  className={`chip-btn ${
-                                    settings.crouchMode === "hold" ? "active" : ""
-                                  }`}
-                                  onClick={() =>
-                                    setSettings((prev) => ({
-                                      ...prev,
-                                      crouchMode: "hold",
-                                    }))}
-                                >
-                                  Hold
-                                </button>
-                                <button
-                                  type="button"
-                                  className={`chip-btn ${
-                                    settings.crouchMode === "toggle" ? "active" : ""
-                                  }`}
-                                  onClick={() =>
-                                    setSettings((prev) => ({
-                                      ...prev,
-                                      crouchMode: "toggle",
-                                    }))}
-                                >
-                                  Toggle
-                                </button>
-                              </div>
-                            </div>
-                            <div className="field-row">
-                              <div>
-                                <div className="field-label">Inventory open mode</div>
-                                <div className="field-hint">
-                                  Toggle keeps the inventory open until you press again. Hold closes it on release.
-                                </div>
-                              </div>
-                              <div className="segmented-row compact">
-                                <button
-                                  type="button"
-                                  className={`chip-btn ${
-                                    settings.inventoryOpenMode === "toggle" ? "active" : ""
-                                  }`}
-                                  onClick={() =>
-                                    setSettings((prev) => ({
-                                      ...prev,
-                                      inventoryOpenMode: "toggle",
-                                    }))}
-                                >
-                                  Toggle
-                                </button>
-                                <button
-                                  type="button"
-                                  className={`chip-btn ${
-                                    settings.inventoryOpenMode === "hold" ? "active" : ""
-                                  }`}
-                                  onClick={() =>
-                                    setSettings((prev) => ({
-                                      ...prev,
-                                      inventoryOpenMode: "hold",
-                                    }))}
-                                >
-                                  Hold
-                                </button>
-                              </div>
-                            </div>
-                          </MenuSection>
-                          <MenuSection
-                            title="Controller bindings"
-                            blurb="Gameplay remaps live here. Menu confirm and back stay fixed to A and B so the UI does not eat itself."
-                          >
-                            {CONTROLLER_BINDING_GROUPS.map((group) => (
-                              <div key={group.title} className="binding-group">
-                                <div className="binding-group-header">
-                                  <div className="field-label">{group.title}</div>
-                                  <div className="field-hint">{group.blurb}</div>
-                                </div>
-                                <div className="keybind-grid controller-bind-grid">
-                                  {group.bindings.map((binding) => {
-                                    const buttonIndex = settings.controllerBindings[binding.key];
-                                    const duplicated = duplicateControllerButtonIndices.has(
-                                      buttonIndex,
-                                    );
-                                    const capturing = controllerBindingCapture === binding.key;
-                                    return (
-                                      <div
-                                        key={binding.key}
-                                        className={`keybind-row ${
-                                          capturing ? "capturing" : ""
-                                        } ${duplicated ? "duplicate" : ""}`}
-                                      >
-                                        <div>
-                                          <div className="keybind-label">
-                                            {binding.label}
-                                          </div>
-                                          <div className="keybind-hint">
-                                            {binding.hint}
-                                          </div>
-                                        </div>
-                                        <div className="binding-action-buttons">
-                                          <button
-                                            type="button"
-                                            className={`keybind-btn ${
-                                              capturing ? "active" : ""
-                                            }`}
-                                            onClick={() => {
-                                              setBindingCapture(null);
-                                              setControllerBindingCapture((prev) =>
-                                                prev === binding.key ? null : binding.key
-                                              );
-                                            }}
-                                          >
-                                            {capturing
-                                              ? "Press button..."
-                                              : formatControllerButtonIndex(buttonIndex)}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            className="keybind-btn keybind-btn-secondary"
-                                            onClick={() => {
-                                              setControllerBindingCapture((prev) =>
-                                                prev === binding.key ? null : prev
-                                              );
-                                              setSettings((prev) => ({
-                                                ...prev,
-                                                controllerBindings: {
-                                                  ...prev.controllerBindings,
-                                                  [binding.key]:
-                                                    DEFAULT_CONTROLLER_BINDINGS[binding.key],
-                                                },
-                                              }));
-                                            }}
-                                          >
-                                            Reset
-                                          </button>
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            ))}
-                            <div className="settings-chip-wrap">
-                              <span className="pill-chip">
-                                Click the highlighted bind button again to cancel
-                              </span>
-                              <span className="pill-chip">
-                                Hold Menu / Options for 0.8s to cancel from controller
-                              </span>
-                              <span className="pill-chip">
-                                Triggers still use the lower trigger threshold in gameplay
-                              </span>
-                            </div>
-                            {duplicateControllerButtonIndices.size > 0
-                              ? (
-                                <p className="warning-note">
-                                  Duplicate controller bindings are allowed, but they will happily cause overlap.
-                                </p>
-                              )
-                              : null}
-                          </MenuSection>
-                          <MenuSection
-                            title="Keyboard bindings"
-                            blurb="Click a row, press a key, and press Escape to cancel."
-                          >
-                            <div className="keybind-grid">
-                              {BINDING_ROWS.map((row) => {
-                                const code = settings.keybinds[row.key];
-                                const duplicated = duplicateBindingCodes.has(
-                                  code,
-                                );
-                                return (
-                                  <div
-                                    key={row.key}
-                                    className={`keybind-row ${
-                                      bindingCapture === row.key
-                                        ? "capturing"
-                                        : ""
-                                    } ${duplicated ? "duplicate" : ""}`}
-                                  >
-                                    <div>
-                                      <div className="keybind-label">
-                                        {row.label}
-                                      </div>
-                                      <div className="keybind-hint">
-                                        {row.hint}
-                                      </div>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      className={`keybind-btn ${
-                                        bindingCapture === row.key
-                                          ? "active"
-                                          : ""
-                                      }`}
-                                      onClick={() => {
-                                        setControllerBindingCapture(null);
-                                        setBindingCapture((
-                                          prev,
-                                        ) => (prev === row.key
-                                          ? null
-                                          : row.key)
-                                        );
-                                      }}
-                                    >
-                                      {bindingCapture === row.key
-                                        ? "Press key..."
-                                        : formatKeyCode(code)}
-                                    </button>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                            <div className="settings-chip-wrap">
-                              <span className="pill-chip">
-                                Mouse Left: Fire
-                              </span>
-                              <span className="pill-chip">
-                                Mouse Right: ADS
-                              </span>
-                              <span className="pill-chip">
-                                Escape cancels key capture
-                              </span>
-                            </div>
-                            {duplicateBindingCodes.size > 0
-                              ? (
-                                <p className="warning-note">
-                                  Duplicate keys are allowed, but they can still create chaos.
-                                </p>
-                              )
-                              : null}
-                          </MenuSection>
-                        </div>
+                        <ControlsTab
+  settings={settings}
+  setSettings={setSettings}
+  duplicateBindingCodes={duplicateBindingCodes}
+  bindingCapture={bindingCapture}
+  setBindingCapture={setBindingCapture}
+/>
                       )
                       : null}
 
                     {menuTab === "graphics"
                       ? (
-                        <div className="menu-sections">
-                          <MenuSection
-                            title="Render quality"
-                            blurb="Adjust the scene quality and the in-game performance readout."
-                          >
-                            <SwitchRow
-                              label="Shadows"
-                              hint="Enable real-time sun shadows for the scene and targets."
-                              checked={settings.shadows}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  shadows: checked,
-                                }))}
-                            />
-                            <SwitchRow
-                              label="Performance HUD"
-                              hint="Show the top-right panel with FPS and hardware timings."
-                              checked={hudPanels.statsBar}
-                              onChange={(checked) =>
-                                setHudPanels((prev) => ({
-                                  ...prev,
-                                  statsBar: checked,
-                                }))}
-                            />
-                            <div className="field-row">
-                              <div>
-                                <div className="field-label">Pixel Ratio</div>
-                                <div className="field-hint">
-                                  Render scale multiplier
-                                </div>
-                              </div>
-                              <div className="segmented-row compact">
-                                {PIXEL_RATIO_OPTIONS.map((option) => (
-                                  <button
-                                    key={option.value}
-                                    type="button"
-                                    className={`chip-btn ${
-                                      settings.pixelRatioScale === option.value
-                                        ? "active"
-                                        : ""
-                                    }`}
-                                    onClick={() =>
-                                      setSettings((prev) => ({
-                                        ...prev,
-                                        pixelRatioScale: option.value,
-                                      }))}
-                                  >
-                                    {option.label}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          </MenuSection>
-                        </div>
+                        <GraphicsTab
+  settings={settings}
+  setSettings={setSettings}
+  hudPanels={hudPanels}
+  setHudPanels={setHudPanels}
+/>
                       )
                       : null}
 
                     {menuTab === "crosshair"
                       ? (
-                        <>
-                          <div className="crosshair-preview-sticky">
-                            <div className="crosshair-preview-panel">
-                              <div className="crosshair-preview-stage">
-                                {crosshairSubTab === "normal"
-                                  ? renderCrosshair("crosshair-preview-instance")
-                                  : renderRedDotCrosshair("crosshair-preview-instance")}
-                              </div>
-                              <div className="settings-chip-wrap">
-                                {crosshairSubTab === "normal"
-                                  ? (
-                                    <>
-                                      <span className="pill-chip">
-                                        Color: {CROSSHAIR_COLOR_OPTIONS.find((option) =>
-                                          option.id === settings.crosshair.color
-                                        )?.label ?? "White"}
-                                      </span>
-                                      <span className="pill-chip">
-                                        Dynamic spread: {settings.crosshair.dynamic.enabled ? "On" : "Off"}
-                                      </span>
-                                      <span className="pill-chip">
-                                        Outline: {settings.crosshair.outline.enabled ? "On" : "Off"}
-                                      </span>
-                                    </>
-                                  )
-                                  : (
-                                    <>
-                                      <span className="pill-chip">
-                                        Color: {CROSSHAIR_COLOR_OPTIONS.find((option) =>
-                                          option.id === settings.crosshair.redDot.color
-                                        )?.label ?? "Red"}
-                                      </span>
-                                      <span className="pill-chip">
-                                        Outline: {settings.crosshair.redDot.outline.enabled ? "On" : "Off"}
-                                      </span>
-                                    </>
-                                  )}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="crosshair-sub-tabs">
-                            <button
-                              type="button"
-                              className={`crosshair-sub-tab ${crosshairSubTab === "normal" ? "active" : ""}`}
-                              onClick={() => setCrosshairSubTab("normal")}
-                            >
-                              Normal
-                            </button>
-                            <button
-                              type="button"
-                              className={`crosshair-sub-tab ${crosshairSubTab === "redDot" ? "active" : ""}`}
-                              onClick={() => setCrosshairSubTab("redDot")}
-                            >
-                              Red Dot (ADS)
-                            </button>
-                          </div>
-
-                          <div className="menu-sections">
-                          {crosshairSubTab === "normal"
-                            ? (
-                              <>
-                          <MenuSection
-                            title="Base crosshair"
-                            blurb="Choose the shape, color, and spacing for the main reticle."
-                          >
-                            <div className="field-row">
-                              <div>
-                                <div className="field-label">Primary Color</div>
-                                <div className="field-hint">
-                                  Applies to center, inner, and outer lines
-                                </div>
-                              </div>
-                              <div className="color-chip-row">
-                                {CROSSHAIR_COLOR_OPTIONS.map((option) => (
-                                  <button
-                                    key={option.id}
-                                    type="button"
-                                    className={`color-chip ${
-                                      settings.crosshair.color === option.id
-                                        ? "active"
-                                        : ""
-                                    }`}
-                                    onClick={() =>
-                                      setSettings((prev) => ({
-                                        ...prev,
-                                        crosshair: {
-                                          ...prev.crosshair,
-                                          color: option.id,
-                                        },
-                                      }))}
-                                  >
-                                    <span
-                                      className="color-chip-swatch"
-                                      style={{
-                                        backgroundColor:
-                                          CROSSHAIR_COLOR_HEX[option.id],
-                                      }}
-                                    />
-                                    {option.label}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-
-                            <SwitchRow
-                              label="Center Dot"
-                              hint="Enable center mark"
-                              checked={settings.crosshair.centerDot.enabled}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    centerDot: {
-                                      ...prev.crosshair.centerDot,
-                                      enabled: checked,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Center Size"
-                              value={settings.crosshair.centerDot.size}
-                              min={1}
-                              max={18}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    centerDot: {
-                                      ...prev.crosshair.centerDot,
-                                      size: value,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Center Thickness"
-                              value={settings.crosshair.centerDot.thickness}
-                              min={1}
-                              max={12}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    centerDot: {
-                                      ...prev.crosshair.centerDot,
-                                      thickness: value,
-                                    },
-                                  },
-                                }))}
-                            />
-
-                            <SwitchRow
-                              label="Inner Lines"
-                              hint="Main four lines around center"
-                              checked={settings.crosshair.innerLines.enabled}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    innerLines: {
-                                      ...prev.crosshair.innerLines,
-                                      enabled: checked,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Inner Length"
-                              value={settings.crosshair.innerLines.length}
-                              min={1}
-                              max={28}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    innerLines: {
-                                      ...prev.crosshair.innerLines,
-                                      length: value,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Inner Thickness"
-                              value={settings.crosshair.innerLines.thickness}
-                              min={1}
-                              max={10}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    innerLines: {
-                                      ...prev.crosshair.innerLines,
-                                      thickness: value,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Inner Gap"
-                              value={settings.crosshair.innerLines.gap}
-                              min={0}
-                              max={28}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    innerLines: {
-                                      ...prev.crosshair.innerLines,
-                                      gap: value,
-                                    },
-                                  },
-                                }))}
-                            />
-
-                            <SwitchRow
-                              label="Outer Lines"
-                              hint="Secondary line ring"
-                              checked={settings.crosshair.outerLines.enabled}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    outerLines: {
-                                      ...prev.crosshair.outerLines,
-                                      enabled: checked,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Outer Length"
-                              value={settings.crosshair.outerLines.length}
-                              min={1}
-                              max={28}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    outerLines: {
-                                      ...prev.crosshair.outerLines,
-                                      length: value,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Outer Thickness"
-                              value={settings.crosshair.outerLines.thickness}
-                              min={1}
-                              max={10}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    outerLines: {
-                                      ...prev.crosshair.outerLines,
-                                      thickness: value,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Outer Gap"
-                              value={settings.crosshair.outerLines.gap}
-                              min={0}
-                              max={36}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    outerLines: {
-                                      ...prev.crosshair.outerLines,
-                                      gap: value,
-                                    },
-                                  },
-                                }))}
-                            />
-
-                            <SwitchRow
-                              label="Black Outline"
-                              hint="Adds contrast behind center + lines"
-                              checked={settings.crosshair.outline.enabled}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    outline: {
-                                      ...prev.crosshair.outline,
-                                      enabled: checked,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Outline Thickness"
-                              value={settings.crosshair.outline.thickness}
-                              min={0}
-                              max={4}
-                              step={0.1}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    outline: {
-                                      ...prev.crosshair.outline,
-                                      thickness: value,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Outline Opacity"
-                              value={settings.crosshair.outline.opacity}
-                              min={0}
-                              max={1}
-                              step={0.01}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    outline: {
-                                      ...prev.crosshair.outline,
-                                      opacity: value,
-                                    },
-                                  },
-                                }))}
-                            />
-
-                            <RangeField
-                              label="Rifle Gap Multiplier"
-                              value={settings.crosshair.weaponModifiers.rifleGapMultiplier}
-                              min={0.5}
-                              max={2}
-                              step={0.01}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    weaponModifiers: {
-                                      ...prev.crosshair.weaponModifiers,
-                                      rifleGapMultiplier: value,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Sniper Gap Multiplier"
-                              value={settings.crosshair.weaponModifiers.sniperGapMultiplier}
-                              min={0.5}
-                              max={2}
-                              step={0.01}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    weaponModifiers: {
-                                      ...prev.crosshair.weaponModifiers,
-                                      sniperGapMultiplier: value,
-                                    },
-                                  },
-                                }))}
-                            />
-                          </MenuSection>
-
-                          <MenuSection
-                            title="Dynamic Spread"
-                            blurb="Optional visual bloom that reacts to movement and shots. It does not change weapon accuracy."
-                          >
-                            <SwitchRow
-                              label="Dynamic Spread"
-                              hint="Expand the crosshair while moving and firing."
-                              checked={settings.crosshair.dynamic.enabled}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    dynamic: {
-                                      ...prev.crosshair.dynamic,
-                                      enabled: checked,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Idle Spread"
-                              value={settings.crosshair.dynamic.idleSpread}
-                              min={0}
-                              max={16}
-                              step={0.1}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    dynamic: {
-                                      ...prev.crosshair.dynamic,
-                                      idleSpread: value,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Walk Spread"
-                              value={settings.crosshair.dynamic.walkSpread}
-                              min={0}
-                              max={20}
-                              step={0.1}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    dynamic: {
-                                      ...prev.crosshair.dynamic,
-                                      walkSpread: value,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Run Spread"
-                              value={settings.crosshair.dynamic.runSpread}
-                              min={0}
-                              max={28}
-                              step={0.1}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    dynamic: {
-                                      ...prev.crosshair.dynamic,
-                                      runSpread: value,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Shot Bloom Kick"
-                              value={settings.crosshair.dynamic.shotKick}
-                              min={0}
-                              max={8}
-                              step={0.1}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    dynamic: {
-                                      ...prev.crosshair.dynamic,
-                                      shotKick: value,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Bloom Recovery"
-                              value={settings.crosshair.dynamic.recoveryPerSecond}
-                              min={1}
-                              max={60}
-                              step={0.5}
-                              suffix=" /s"
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    dynamic: {
-                                      ...prev.crosshair.dynamic,
-                                      recoveryPerSecond: value,
-                                    },
-                                  },
-                                }))}
-                            />
-                          </MenuSection>
-
-                          <MenuSection
-                            title="Sniper scope"
-                            blurb="Adjust the center dot used while aiming the sniper."
-                          >
-                            <RangeField
-                              label="Sniper Dot Size"
-                              value={settings.crosshair.ads.sniperDotSize}
-                              min={1}
-                              max={18}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    ads: {
-                                      ...prev.crosshair.ads,
-                                      sniperDotSize: value,
-                                    },
-                                  },
-                                }))}
-                            />
-                            <div className="field-row">
-                              <div>
-                                <div className="field-label">
-                                  Sniper Dot Color
-                                </div>
-                                <div className="field-hint">
-                                  Scope center marker
-                                </div>
-                              </div>
-                              <div className="color-chip-row">
-                                {CROSSHAIR_COLOR_OPTIONS.map((option) => (
-                                  <button
-                                    key={`sniper-dot-${option.id}`}
-                                    type="button"
-                                    className={`color-chip ${
-                                      settings.crosshair.ads.sniperDotColor ===
-                                        option.id
-                                        ? "active"
-                                        : ""
-                                    }`}
-                                    onClick={() =>
-                                      setSettings((prev) => ({
-                                        ...prev,
-                                        crosshair: {
-                                          ...prev.crosshair,
-                                          ads: {
-                                            ...prev.crosshair.ads,
-                                            sniperDotColor: option.id,
-                                          },
-                                        },
-                                      }))}
-                                  >
-                                    <span
-                                      className="color-chip-swatch"
-                                      style={{
-                                        backgroundColor:
-                                          CROSSHAIR_COLOR_HEX[option.id],
-                                      }}
-                                    />
-                                    {option.label}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          </MenuSection>
-                              </>
-                            )
-                            : (
-                              <>
-                          <MenuSection
-                            title="Red Dot Crosshair"
-                            blurb="Shape and color for the rifle ADS reticle."
-                          >
-                            <div className="field-row">
-                              <div>
-                                <div className="field-label">Primary Color</div>
-                                <div className="field-hint">
-                                  Applies to center, inner, and outer lines
-                                </div>
-                              </div>
-                              <div className="color-chip-row">
-                                {CROSSHAIR_COLOR_OPTIONS.map((option) => (
-                                  <button
-                                    key={`rd-color-${option.id}`}
-                                    type="button"
-                                    className={`color-chip ${
-                                      settings.crosshair.redDot.color === option.id
-                                        ? "active"
-                                        : ""
-                                    }`}
-                                    onClick={() =>
-                                      setSettings((prev) => ({
-                                        ...prev,
-                                        crosshair: {
-                                          ...prev.crosshair,
-                                          redDot: {
-                                            ...prev.crosshair.redDot,
-                                            color: option.id,
-                                          },
-                                        },
-                                      }))}
-                                  >
-                                    <span
-                                      className="color-chip-swatch"
-                                      style={{
-                                        backgroundColor:
-                                          CROSSHAIR_COLOR_HEX[option.id],
-                                      }}
-                                    />
-                                    {option.label}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-
-                            <SwitchRow
-                              label="Center Dot"
-                              hint="Enable center mark"
-                              checked={settings.crosshair.redDot.centerDot.enabled}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    redDot: {
-                                      ...prev.crosshair.redDot,
-                                      centerDot: {
-                                        ...prev.crosshair.redDot.centerDot,
-                                        enabled: checked,
-                                      },
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Center Size"
-                              value={settings.crosshair.redDot.centerDot.size}
-                              min={1}
-                              max={18}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    redDot: {
-                                      ...prev.crosshair.redDot,
-                                      centerDot: {
-                                        ...prev.crosshair.redDot.centerDot,
-                                        size: value,
-                                      },
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Center Thickness"
-                              value={settings.crosshair.redDot.centerDot.thickness}
-                              min={1}
-                              max={12}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    redDot: {
-                                      ...prev.crosshair.redDot,
-                                      centerDot: {
-                                        ...prev.crosshair.redDot.centerDot,
-                                        thickness: value,
-                                      },
-                                    },
-                                  },
-                                }))}
-                            />
-
-                            <SwitchRow
-                              label="Inner Lines"
-                              hint="Main four lines around center"
-                              checked={settings.crosshair.redDot.innerLines.enabled}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    redDot: {
-                                      ...prev.crosshair.redDot,
-                                      innerLines: {
-                                        ...prev.crosshair.redDot.innerLines,
-                                        enabled: checked,
-                                      },
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Inner Length"
-                              value={settings.crosshair.redDot.innerLines.length}
-                              min={1}
-                              max={28}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    redDot: {
-                                      ...prev.crosshair.redDot,
-                                      innerLines: {
-                                        ...prev.crosshair.redDot.innerLines,
-                                        length: value,
-                                      },
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Inner Thickness"
-                              value={settings.crosshair.redDot.innerLines.thickness}
-                              min={1}
-                              max={10}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    redDot: {
-                                      ...prev.crosshair.redDot,
-                                      innerLines: {
-                                        ...prev.crosshair.redDot.innerLines,
-                                        thickness: value,
-                                      },
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Inner Gap"
-                              value={settings.crosshair.redDot.innerLines.gap}
-                              min={0}
-                              max={28}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    redDot: {
-                                      ...prev.crosshair.redDot,
-                                      innerLines: {
-                                        ...prev.crosshair.redDot.innerLines,
-                                        gap: value,
-                                      },
-                                    },
-                                  },
-                                }))}
-                            />
-
-                            <SwitchRow
-                              label="Outer Lines"
-                              hint="Secondary line ring"
-                              checked={settings.crosshair.redDot.outerLines.enabled}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    redDot: {
-                                      ...prev.crosshair.redDot,
-                                      outerLines: {
-                                        ...prev.crosshair.redDot.outerLines,
-                                        enabled: checked,
-                                      },
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Outer Length"
-                              value={settings.crosshair.redDot.outerLines.length}
-                              min={1}
-                              max={28}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    redDot: {
-                                      ...prev.crosshair.redDot,
-                                      outerLines: {
-                                        ...prev.crosshair.redDot.outerLines,
-                                        length: value,
-                                      },
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Outer Thickness"
-                              value={settings.crosshair.redDot.outerLines.thickness}
-                              min={1}
-                              max={10}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    redDot: {
-                                      ...prev.crosshair.redDot,
-                                      outerLines: {
-                                        ...prev.crosshair.redDot.outerLines,
-                                        thickness: value,
-                                      },
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Outer Gap"
-                              value={settings.crosshair.redDot.outerLines.gap}
-                              min={0}
-                              max={36}
-                              step={0.5}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    redDot: {
-                                      ...prev.crosshair.redDot,
-                                      outerLines: {
-                                        ...prev.crosshair.redDot.outerLines,
-                                        gap: value,
-                                      },
-                                    },
-                                  },
-                                }))}
-                            />
-
-                            <SwitchRow
-                              label="Black Outline"
-                              hint="Adds contrast behind center + lines"
-                              checked={settings.crosshair.redDot.outline.enabled}
-                              onChange={(checked) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    redDot: {
-                                      ...prev.crosshair.redDot,
-                                      outline: {
-                                        ...prev.crosshair.redDot.outline,
-                                        enabled: checked,
-                                      },
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Outline Thickness"
-                              value={settings.crosshair.redDot.outline.thickness}
-                              min={0}
-                              max={4}
-                              step={0.1}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    redDot: {
-                                      ...prev.crosshair.redDot,
-                                      outline: {
-                                        ...prev.crosshair.redDot.outline,
-                                        thickness: value,
-                                      },
-                                    },
-                                  },
-                                }))}
-                            />
-                            <RangeField
-                              label="Outline Opacity"
-                              value={settings.crosshair.redDot.outline.opacity}
-                              min={0}
-                              max={1}
-                              step={0.01}
-                              onChange={(value) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  crosshair: {
-                                    ...prev.crosshair,
-                                    redDot: {
-                                      ...prev.crosshair.redDot,
-                                      outline: {
-                                        ...prev.crosshair.redDot.outline,
-                                        opacity: value,
-                                      },
-                                    },
-                                  },
-                                }))}
-                            />
-                          </MenuSection>
-                              </>
-                            )}
-                          </div>
-                        </>
+                        <CrosshairTab
+  crosshairSubTab={crosshairSubTab}
+  renderCrosshair={renderCrosshair}
+  renderRedDotCrosshair={renderRedDotCrosshair}
+  settings={settings}
+  setCrosshairSubTab={setCrosshairSubTab}
+  setSettings={setSettings}
+/>
                       )
                       : null}
 
@@ -3423,7 +1499,7 @@ export function GameRoot({
         </div>
 
         {combatHudVisible && !isGameplayPaused ? (
-          <PubgHud player={player} visible />
+          <TrainerHud player={player} visible />
         ) : null}
 
       </div>
@@ -3447,16 +1523,6 @@ export function GameRoot({
           <p className="click-to-continue-label">Click to continue</p>
         </div>
       ) : null}
-      <ControllerCursor
-        enabled={settings.controller.enabled &&
-          !practiceLoading &&
-          (phase === "menu" || showSettingsModal || showInventoryOverlay)}
-        scopeRef={showSettingsModal ? settingsModalRef : appShellRef}
-        moveDeadzone={settings.controller.moveDeadzone}
-        inputSuspended={controllerBindingCapture !== null}
-        vibrationEnabled={settings.controller.vibrationEnabled}
-        onBack={showSettingsModal ? handleControllerOverlayBack : undefined}
-      />
       <div
         className="kill-pulse-overlay"
         style={{

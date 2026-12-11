@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { GamepadManager, type GamepadFrameState } from './GamepadManager';
 import {
   sampleWalkableSurfaceHeight,
   type BlockingVolume,
@@ -14,11 +13,8 @@ import {
   type CollisionCircle,
   type CollisionRect,
   type ControlBindings,
-  type ControllerBindings,
-  type ControllerSettings,
   type CrouchMode,
   DEFAULT_PLAYER_SNAPSHOT,
-  type InventoryOpenMode,
   type MovementTier,
   type PlayerSnapshot,
   type WorldBounds,
@@ -33,8 +29,6 @@ import {
 } from './movement';
 
 type PlayerAction =
-  | 'pickup'
-  | 'drop'
   | 'unarm'
   | 'reload'
   | 'reset'
@@ -60,11 +54,8 @@ type UsePlayerControllerOptions = {
   spawnYaw: number;
   spawnPitch: number;
   sensitivity: AimSensitivitySettings;
-  controllerSettings: ControllerSettings;
-  controllerBindings: ControllerBindings;
   keybinds: ControlBindings;
   crouchMode: CrouchMode;
-  inventoryOpenMode: InventoryOpenMode;
   fov: number;
   inputEnabled: boolean;
   gameplayInputEnabled: boolean;
@@ -75,6 +66,8 @@ type UsePlayerControllerOptions = {
   onUserGesture: () => void;
   getWeaponEquipped: () => boolean;
   getActiveWeapon: () => WeaponKind;
+  /** ADS field-of-view steps of the active gun; the mouse wheel cycles them. */
+  getActiveWeaponAdsFov: () => readonly number[];
   getIsWeaponBusy: () => boolean;
   onPauseMenuToggle?: () => void;
 };
@@ -95,7 +88,12 @@ export type SlideState = {
 };
 
 export type PlayerControllerApi = {
-  addRecoil: (pitchRadians: number, yawRadians: number) => void;
+  addRecoil: (
+    pitchRadians: number,
+    yawRadians: number,
+    recoveryMs: number,
+    recoveryDelayMs: number,
+  ) => void;
   alignBodyToAim: (durationMs?: number) => void;
   cancelSlide: () => void;
   getPosition: () => THREE.Vector3;
@@ -325,10 +323,6 @@ const LEAN_CAMERA_TILT = THREE.MathUtils.degToRad(14.4);
 // Hide the character early on FPP enter and show it later on FPP exit to reduce camera/model popping.
 const FPP_ENTER_VISUAL_THRESHOLD = 0.35;
 const FPP_EXIT_VISUAL_THRESHOLD = 0.75;
-const CONTROLLER_WALK_THRESHOLD = 0.5;
-const CONTROLLER_LOOK_SPEED_X = THREE.MathUtils.degToRad(220);
-const CONTROLLER_LOOK_SPEED_Y = THREE.MathUtils.degToRad(160);
-const CONTROLLER_INPUT_EPSILON = 0.001;
 
 export function usePlayerController({
   collisionRects,
@@ -342,11 +336,8 @@ export function usePlayerController({
   spawnYaw,
   spawnPitch,
   sensitivity,
-  controllerSettings,
-  controllerBindings,
   keybinds,
   crouchMode,
-  inventoryOpenMode,
   fov,
   inputEnabled,
   gameplayInputEnabled,
@@ -357,6 +348,7 @@ export function usePlayerController({
   onUserGesture,
   getWeaponEquipped,
   getActiveWeapon,
+  getActiveWeaponAdsFov,
   getIsWeaponBusy,
   onPauseMenuToggle,
 }: UsePlayerControllerOptions): PlayerControllerApi {
@@ -375,7 +367,6 @@ export function usePlayerController({
   const crouchPressedRef = useRef(false);
   const sprintPressedRef = useRef(false);
   const walkPressedRef = useRef(false);
-  const controllerSprintToggleRef = useRef(false);
   const crouchedRef = useRef(false);
   const resolvedXZRef = useRef(
     new THREE.Vector2(spawnPosition[0], spawnPosition[2]),
@@ -383,7 +374,6 @@ export function usePlayerController({
   const pointerLockedRef = useRef(false);
   const triggerHeldRef = useRef(false);
   const mouseTriggerHeldRef = useRef(false);
-  const controllerTriggerHeldRef = useRef(false);
   const movementProfileRef = useRef<MovementProfile>({
     walkScale: 1,
     jogScale: 1,
@@ -420,7 +410,6 @@ export function usePlayerController({
   const firstPersonRef = useRef(false);
   const adsRef = useRef(false);
   const mouseAdsHeldRef = useRef(false);
-  const controllerAdsHeldRef = useRef(false);
   const adsLerpRef = useRef(0);
   const crouchLerpRef = useRef(0);
   const crouchCameraLerpRef = useRef(0);
@@ -439,13 +428,16 @@ export function usePlayerController({
   const slideCancelReasonRef = useRef<SlideCancelReason>('none');
   const slideCooldownUntilRef = useRef(0);
   const slideSuppressCrouchUntilReleaseRef = useRef(false);
-  const inventoryPanelOpenRef = useRef(false);
-  const inventoryRestorePointerLockRef = useRef(false);
-  const controllerInventoryHeldRef = useRef(false);
-  const inventoryOpenModeRef = useRef<InventoryOpenMode>(inventoryOpenMode);
   const leanTargetRef = useRef(0);
   const leanLerpRef = useRef(0);
-  const sniperZoomRef = useRef(1); // 1 = default, 2 = 2x zoom
+  const adsZoomIndexRef = useRef(0);
+  // Recoil the gun added to the aim that has not been recovered or pulled down yet.
+  const recoilDebtPitchRef = useRef(0);
+  const recoilDebtYawRef = useRef(0);
+  const recoilRecoverAfterMsRef = useRef(0);
+  const recoilRecoveryMsRef = useRef(400);
+  const recoilRecoverRatePitchRef = useRef<number | null>(null);
+  const recoilRecoverRateYawRef = useRef(0);
   const tempLookAtRef = useRef(new THREE.Vector3());
   const tempAimDirRef = useRef(new THREE.Vector3());
   const tempFirstPersonCameraPosRef = useRef(new THREE.Vector3());
@@ -471,13 +463,11 @@ export function usePlayerController({
   const userGestureCallbackRef = useRef(onUserGesture);
   const weaponEquippedGetterRef = useRef(getWeaponEquipped);
   const activeWeaponGetterRef = useRef(getActiveWeapon);
+  const adsFovGetterRef = useRef(getActiveWeaponAdsFov);
   const weaponBusyGetterRef = useRef(getIsWeaponBusy);
   const sensitivityRef = useRef(sensitivity);
-  const controllerSettingsRef = useRef(controllerSettings);
-  const controllerBindingsRef = useRef(controllerBindings);
   const keybindsRef = useRef(keybinds);
   const crouchModeSettingRef = useRef(crouchMode);
-  const inventoryOpenModeSettingRef = useRef(inventoryOpenMode);
   const fovRef = useRef(fov);
   const inputEnabledRef = useRef(inputEnabled);
   const gameplayInputEnabledRef = useRef(gameplayInputEnabled);
@@ -487,35 +477,6 @@ export function usePlayerController({
   const blockingVolumesRef = useRef(blockingVolumes ?? []);
   const jumpPadsRef = useRef(jumpPads ?? []);
   const onPauseMenuToggleRef = useRef(onPauseMenuToggle);
-  const gamepadManagerRef = useRef(new GamepadManager());
-  const gamepadFrameStateRef = useRef<GamepadFrameState>({
-    connected: false,
-    moveX: 0,
-    moveY: 0,
-    moveMagnitude: 0,
-    lookX: 0,
-    lookY: 0,
-    lookMagnitude: 0,
-    fireHeld: false,
-    adsHeld: false,
-    sprintHeld: false,
-    crouchHeld: false,
-    peekLeftHeld: false,
-    peekRightHeld: false,
-    inventoryHeld: false,
-    jumpPressed: false,
-    sprintPressed: false,
-    crouchPressed: false,
-    reloadPressed: false,
-    toggleViewPressed: false,
-    equipRiflePressed: false,
-    equipSniperPressed: false,
-    pickupPressed: false,
-    dropPressed: false,
-    inventoryPressed: false,
-    pausePressed: false,
-  });
-
   const syncTriggerHeld = useCallback((nextHeld: boolean) => {
     if (triggerHeldRef.current === nextHeld) {
       return;
@@ -556,9 +517,7 @@ export function usePlayerController({
 
   const clearHeldCombatInput = useCallback(() => {
     mouseTriggerHeldRef.current = false;
-    controllerTriggerHeldRef.current = false;
     mouseAdsHeldRef.current = false;
-    controllerAdsHeldRef.current = false;
     adsRef.current = false;
     syncTriggerHeld(false);
   }, [syncTriggerHeld]);
@@ -660,8 +619,7 @@ export function usePlayerController({
 
   const cancelSlide = useCallback(() => {
     const crouchHeld =
-      isBindingDown(keyStateRef.current, keybindsRef.current.crouch) ||
-      gamepadFrameStateRef.current.crouchHeld;
+      isBindingDown(keyStateRef.current, keybindsRef.current.crouch);
     const nowMs = performance.now();
     if (
       slidePhaseRef.current === 'entry' ||
@@ -695,34 +653,6 @@ export function usePlayerController({
     element.requestPointerLock();
   }, [focusCanvas]);
 
-  const closeInventoryPanel = useCallback((
-    restorePointerLock = inventoryRestorePointerLockRef.current,
-  ) => {
-    if (!inventoryPanelOpenRef.current) {
-      return;
-    }
-    inventoryPanelOpenRef.current = false;
-    if (
-      restorePointerLock &&
-      inputEnabledRef.current &&
-      gameplayInputEnabledRef.current &&
-      document.pointerLockElement !== gl.domElement &&
-      document.visibilityState === 'visible'
-    ) {
-      requestLock(gl.domElement);
-    }
-    inventoryRestorePointerLockRef.current = false;
-  }, [gl.domElement, requestLock]);
-
-  const openInventoryPanel = useCallback(() => {
-    inventoryRestorePointerLockRef.current =
-      document.pointerLockElement === gl.domElement;
-    inventoryPanelOpenRef.current = true;
-    clearHeldCombatInput();
-    if (document.pointerLockElement === gl.domElement) {
-      document.exitPointerLock();
-    }
-  }, [clearHeldCombatInput, gl.domElement]);
 
   useEffect(() => {
     onPauseMenuToggleRef.current = onPauseMenuToggle;
@@ -762,7 +692,8 @@ export function usePlayerController({
 
   useEffect(() => {
     activeWeaponGetterRef.current = getActiveWeapon;
-  }, [getActiveWeapon]);
+    adsFovGetterRef.current = getActiveWeaponAdsFov;
+  }, [getActiveWeapon, getActiveWeaponAdsFov]);
 
   useEffect(() => {
     weaponBusyGetterRef.current = getIsWeaponBusy;
@@ -771,17 +702,6 @@ export function usePlayerController({
   useEffect(() => {
     sensitivityRef.current = sensitivity;
   }, [sensitivity]);
-
-  useEffect(() => {
-    controllerSettingsRef.current = controllerSettings;
-    if (!controllerSettings.toggleSprint) {
-      controllerSprintToggleRef.current = false;
-    }
-  }, [controllerSettings]);
-
-  useEffect(() => {
-    controllerBindingsRef.current = controllerBindings;
-  }, [controllerBindings]);
 
   useEffect(() => {
     keybindsRef.current = keybinds;
@@ -793,17 +713,11 @@ export function usePlayerController({
     crouchHoldLatchRef.current = false;
     if (
       crouchMode === 'hold' &&
-      !isBindingDown(keyStateRef.current, keybindsRef.current.crouch) &&
-      !gamepadFrameStateRef.current.crouchHeld
+      !isBindingDown(keyStateRef.current, keybindsRef.current.crouch)
     ) {
       crouchedRef.current = false;
     }
   }, [crouchMode]);
-
-  useEffect(() => {
-    inventoryOpenModeSettingRef.current = inventoryOpenMode;
-    inventoryOpenModeRef.current = inventoryOpenMode;
-  }, [inventoryOpenMode]);
 
   useEffect(() => {
     fovRef.current = fov;
@@ -817,11 +731,8 @@ export function usePlayerController({
       jumpQueuedRef.current = false;
       crouchedRef.current = false;
       crouchHoldLatchRef.current = false;
-      controllerInventoryHeldRef.current = false;
-      inventoryPanelOpenRef.current = false;
       sprintPressedRef.current = false;
       walkPressedRef.current = false;
-      controllerSprintToggleRef.current = false;
       movementTierRef.current = 'jog';
       shootAlignUntilRef.current = 0;
       runFacingPhaseRef.current = 'off';
@@ -845,11 +756,8 @@ export function usePlayerController({
       jumpQueuedRef.current = false;
       crouchedRef.current = false;
       crouchHoldLatchRef.current = false;
-      controllerInventoryHeldRef.current = false;
-      inventoryPanelOpenRef.current = false;
       sprintPressedRef.current = false;
       walkPressedRef.current = false;
-      controllerSprintToggleRef.current = false;
       movementTierRef.current = 'jog';
       shootAlignUntilRef.current = 0;
       runFacingPhaseRef.current = 'off';
@@ -892,10 +800,6 @@ export function usePlayerController({
 
       if (event.code === 'Escape' && !event.repeat) {
         event.preventDefault();
-        if (inventoryPanelOpenRef.current) {
-          closeInventoryPanel();
-          return;
-        }
         onPauseMenuToggleRef.current?.();
         return;
       }
@@ -909,12 +813,6 @@ export function usePlayerController({
 
       keyStateRef.current[event.code] = true;
 
-      if (event.code === bindings.pickup && !event.repeat) {
-        actionCallbackRef.current('pickup');
-      }
-      if (event.code === bindings.drop && !event.repeat) {
-        actionCallbackRef.current('drop');
-      }
       if (event.code === bindings.unarm && !event.repeat) {
         actionCallbackRef.current('unarm');
       }
@@ -937,24 +835,9 @@ export function usePlayerController({
       if (event.code === bindings.toggleView && !event.repeat) {
         firstPersonRef.current = !firstPersonRef.current;
       }
-      if (event.code === bindings.tab) {
-        event.preventDefault();
-        if (inventoryOpenModeSettingRef.current === 'toggle') {
-          if (!event.repeat) {
-            if (inventoryPanelOpenRef.current) {
-              closeInventoryPanel();
-            } else {
-              openInventoryPanel();
-            }
-          }
-        } else {
-          openInventoryPanel();
-        }
-      }
-
       if (
         event.code === crouchBinding &&
-        (pointerLockedRef.current || inventoryPanelOpenRef.current)
+        pointerLockedRef.current
       ) {
         if (!event.repeat) {
           crouchPressedRef.current = true;
@@ -964,7 +847,7 @@ export function usePlayerController({
       if (
         event.code === bindings.jump &&
         !event.repeat &&
-        (pointerLockedRef.current || inventoryPanelOpenRef.current) &&
+        pointerLockedRef.current &&
         groundedRef.current
       ) {
         if (slidePhaseRef.current !== 'none') {
@@ -995,18 +878,10 @@ export function usePlayerController({
           crouchedRef.current = false;
         }
       }
-      if (event.code === keybindsRef.current.tab) {
-        if (inventoryOpenModeSettingRef.current === 'hold') {
-          closeInventoryPanel();
-        }
-      }
     };
 
     const onMouseDown = (event: MouseEvent) => {
       if (!inputEnabledRef.current || !gameplayInputEnabledRef.current) {
-        return;
-      }
-      if (inventoryPanelOpenRef.current) {
         return;
       }
       if (event.button === 2) {
@@ -1035,9 +910,7 @@ export function usePlayerController({
     const onMouseUp = (event: MouseEvent) => {
       if (event.button === 2) {
         mouseAdsHeldRef.current = false;
-        if (!controllerAdsHeldRef.current) {
-          adsRef.current = false;
-        }
+        adsRef.current = false;
         return;
       }
 
@@ -1046,7 +919,7 @@ export function usePlayerController({
       }
 
       mouseTriggerHeldRef.current = false;
-      syncTriggerHeld(controllerTriggerHeldRef.current);
+      syncTriggerHeld(false);
     };
 
     const onContextMenu = (event: Event) => {
@@ -1059,14 +932,15 @@ export function usePlayerController({
         !inputEnabledRef.current ||
         !gameplayInputEnabledRef.current
       ) return;
-      if (!adsRef.current || activeWeaponGetterRef.current() !== 'sniper') return;
+      const zoomSteps = adsFovGetterRef.current().length;
+      if (!adsRef.current || zoomSteps <= 1) return;
       event.preventDefault();
       if (event.deltaY < 0) {
         // Scroll up → zoom in
-        sniperZoomRef.current = Math.min(2, sniperZoomRef.current + 0.25);
+        adsZoomIndexRef.current = Math.min(zoomSteps - 1, adsZoomIndexRef.current + 1);
       } else if (event.deltaY > 0) {
         // Scroll down → zoom out
-        sniperZoomRef.current = Math.max(1, sniperZoomRef.current - 0.25);
+        adsZoomIndexRef.current = Math.max(0, adsZoomIndexRef.current - 1);
       }
     };
 
@@ -1095,7 +969,7 @@ export function usePlayerController({
         clearHeldCombatInput();
       }
       if (!locked) {
-        if (!inventoryPanelOpenRef.current) {
+        {
           keyStateRef.current = {};
           crouchPressedRef.current = false;
           jumpQueuedRef.current = false;
@@ -1112,7 +986,6 @@ export function usePlayerController({
           leanTargetRef.current = 0;
           leanLerpRef.current = 0;
           resetSlideState(bodyYawRef.current);
-          controllerInventoryHeldRef.current = false;
         }
       }
     };
@@ -1138,9 +1011,7 @@ export function usePlayerController({
     };
   }, [
     clearHeldCombatInput,
-    closeInventoryPanel,
     gl.domElement,
-    openInventoryPanel,
     requestLock,
     resetSlideState,
     syncTriggerHeld,
@@ -1150,118 +1021,30 @@ export function usePlayerController({
     const delta = Math.min(rawDelta, 1 / 20);
     const nowMs = performance.now();
     const keys = keyStateRef.current;
-    const controllerState = gamepadManagerRef.current.poll(
-      controllerSettingsRef.current,
-      controllerBindingsRef.current,
-    );
-    gamepadFrameStateRef.current = controllerState;
     const gameplayInputEnabled = gameplayInputEnabledRef.current;
-    const controllerConnected = controllerState.connected;
     const keyboardMovementEnabled =
-      gameplayInputEnabled && (pointerLockedRef.current || inventoryPanelOpenRef.current);
-    const controllerMovementEnabled =
-      gameplayInputEnabled && controllerConnected;
+      gameplayInputEnabled && pointerLockedRef.current;
     const weaponEquipped = weaponEquippedGetterRef.current();
     const activeWeapon = activeWeaponGetterRef.current();
     const weaponBusy = weaponBusyGetterRef.current();
-    const controllerSettingsValue = controllerSettingsRef.current;
 
-    if (
-      controllerConnected &&
-      inputEnabledRef.current &&
-      (controllerState.pausePressed ||
-        controllerState.inventoryPressed ||
-        controllerState.jumpPressed ||
-        controllerState.crouchPressed ||
-        controllerState.reloadPressed ||
-        controllerState.toggleViewPressed ||
-        controllerState.equipRiflePressed ||
-        controllerState.equipSniperPressed ||
-        controllerState.pickupPressed ||
-        controllerState.dropPressed ||
-        controllerState.fireHeld ||
-        controllerState.adsHeld ||
-        controllerState.sprintHeld ||
-        controllerState.peekLeftHeld ||
-        controllerState.peekRightHeld)
-    ) {
-      userGestureCallbackRef.current();
-    }
-
-    if (controllerState.pausePressed && onPauseMenuToggleRef.current) {
-      clearHeldCombatInput();
-      controllerInventoryHeldRef.current = false;
-      controllerSprintToggleRef.current = false;
-      if (inventoryPanelOpenRef.current) {
-        closeInventoryPanel();
-      } else {
-        onPauseMenuToggleRef.current();
-      }
-    }
-
-    if (inputEnabledRef.current) {
-      const controllerInventoryHeld =
-        controllerMovementEnabled && controllerState.inventoryHeld;
-      if (inventoryOpenModeSettingRef.current === 'toggle') {
-        if (controllerState.inventoryPressed) {
-          if (inventoryPanelOpenRef.current) {
-            closeInventoryPanel();
-          } else {
-            openInventoryPanel();
-          }
-        }
-      } else if (controllerInventoryHeld) {
-        if (!inventoryPanelOpenRef.current) {
-          openInventoryPanel();
-        }
-      } else if (controllerInventoryHeldRef.current) {
-        closeInventoryPanel();
-      }
-      controllerInventoryHeldRef.current = controllerInventoryHeld;
-    } else {
-      controllerInventoryHeldRef.current = false;
-    }
-
-    const inventoryOpen = inventoryPanelOpenRef.current;
-    const movementEnabled = keyboardMovementEnabled || controllerMovementEnabled;
+    const movementEnabled = keyboardMovementEnabled;
     const mouseLookEnabled =
-      gameplayInputEnabled && pointerLockedRef.current && !inventoryOpen;
-    const controllerActionEnabled =
-      controllerMovementEnabled && !inventoryOpen;
-    const controllerLookEnabled = controllerActionEnabled;
-    if (!controllerConnected || !controllerSettingsValue.toggleSprint) {
-      controllerSprintToggleRef.current = false;
-    } else if (controllerActionEnabled && controllerState.sprintPressed) {
-      controllerSprintToggleRef.current = !controllerSprintToggleRef.current;
-    }
+      gameplayInputEnabled && pointerLockedRef.current;
 
     if (!weaponEquipped || weaponBusy) {
-      if (
-        adsRef.current ||
-        mouseAdsHeldRef.current ||
-        controllerAdsHeldRef.current
-      ) {
+      if (adsRef.current || mouseAdsHeldRef.current) {
         mouseAdsHeldRef.current = false;
-        controllerAdsHeldRef.current = false;
         adsRef.current = false;
       }
     } else {
-      controllerAdsHeldRef.current =
-        controllerActionEnabled && controllerState.adsHeld;
-      adsRef.current =
-        !inventoryOpen &&
-        ((pointerLockedRef.current && mouseAdsHeldRef.current) ||
-          controllerAdsHeldRef.current);
+      adsRef.current = pointerLockedRef.current && mouseAdsHeldRef.current;
     }
 
-    controllerTriggerHeldRef.current =
-      controllerActionEnabled && controllerState.fireHeld;
     syncTriggerHeld(
-      (gameplayInputEnabled &&
+      gameplayInputEnabled &&
         pointerLockedRef.current &&
-        !inventoryOpen &&
-        mouseTriggerHeldRef.current) ||
-        controllerTriggerHeldRef.current,
+        mouseTriggerHeldRef.current,
     );
 
     const lookSensitivity = resolveLookSensitivity(
@@ -1269,76 +1052,56 @@ export function usePlayerController({
       activeWeapon,
       adsRef.current,
     );
-    const hipLookSensitivity = resolveLookSensitivity(
-      sensitivityRef.current,
-      activeWeapon,
-      false,
-    );
-    const controllerAdsScaleX =
-      hipLookSensitivity.horizontal > 0
-        ? lookSensitivity.horizontal / hipLookSensitivity.horizontal
-        : 1;
-    const controllerAdsScaleY =
-      hipLookSensitivity.vertical > 0
-        ? lookSensitivity.vertical / hipLookSensitivity.vertical
-        : 1;
-
     const mouse = pendingMouseRef.current;
     if (mouseLookEnabled && (mouse.x !== 0 || mouse.y !== 0)) {
-      targetYawRef.current -= mouse.x * lookSensitivity.horizontal;
+      const yawDelta = -mouse.x * lookSensitivity.horizontal;
+      const pitchDelta = -mouse.y * lookSensitivity.vertical;
+      targetYawRef.current += yawDelta;
       targetPitchRef.current = THREE.MathUtils.clamp(
-        targetPitchRef.current - mouse.y * lookSensitivity.vertical,
+        targetPitchRef.current + pitchDelta,
         MIN_PITCH,
         MAX_PITCH,
       );
+      // Pulling against the kick pays the recoil off, so recovery never overshoots.
+      recoilDebtPitchRef.current = payDownRecoil(recoilDebtPitchRef.current, pitchDelta);
+      recoilDebtYawRef.current = payDownRecoil(recoilDebtYawRef.current, yawDelta);
       mouse.set(0, 0);
     }
-    if (controllerLookEnabled && controllerState.lookMagnitude > CONTROLLER_INPUT_EPSILON) {
-      targetYawRef.current -=
-        controllerState.lookX *
-        CONTROLLER_LOOK_SPEED_X *
-        controllerSettingsValue.lookSensitivityX *
-        controllerAdsScaleX *
-        delta;
-      const controllerPitchDirection = controllerSettingsValue.invertY ? -1 : 1;
+    const recoilNowMs = performance.now();
+    if (
+      recoilNowMs >= recoilRecoverAfterMsRef.current &&
+      (recoilDebtPitchRef.current !== 0 || recoilDebtYawRef.current !== 0)
+    ) {
+      // Linear return to where the player was aiming, over the gun's recovery time.
+      if (recoilRecoverRatePitchRef.current === null) {
+        const recoveryMs = Math.max(1, recoilRecoveryMsRef.current);
+        recoilRecoverRatePitchRef.current = Math.abs(recoilDebtPitchRef.current) / recoveryMs;
+        recoilRecoverRateYawRef.current = Math.abs(recoilDebtYawRef.current) / recoveryMs;
+      }
+      const stepMs = delta * 1000;
+      const pitchBack = Math.sign(recoilDebtPitchRef.current) * Math.min(
+        Math.abs(recoilDebtPitchRef.current),
+        recoilRecoverRatePitchRef.current * stepMs,
+      );
+      const yawBack = Math.sign(recoilDebtYawRef.current) * Math.min(
+        Math.abs(recoilDebtYawRef.current),
+        recoilRecoverRateYawRef.current * stepMs,
+      );
       targetPitchRef.current = THREE.MathUtils.clamp(
-        targetPitchRef.current +
-          controllerState.lookY *
-            CONTROLLER_LOOK_SPEED_Y *
-            controllerSettingsValue.lookSensitivityY *
-            controllerAdsScaleY *
-            controllerPitchDirection *
-            delta,
+        targetPitchRef.current - pitchBack,
         MIN_PITCH,
         MAX_PITCH,
       );
+      targetYawRef.current -= yawBack;
+      recoilDebtPitchRef.current -= pitchBack;
+      recoilDebtYawRef.current -= yawBack;
+      if (Math.abs(recoilDebtPitchRef.current) < 1e-5) recoilDebtPitchRef.current = 0;
+      if (Math.abs(recoilDebtYawRef.current) < 1e-5) recoilDebtYawRef.current = 0;
     }
-
     yawRef.current = targetYawRef.current;
     pitchRef.current = targetPitchRef.current;
 
     const bindings = keybindsRef.current;
-    if (controllerActionEnabled) {
-      if (controllerState.pickupPressed) {
-        actionCallbackRef.current('pickup');
-      }
-      if (controllerState.dropPressed) {
-        actionCallbackRef.current('drop');
-      }
-      if (controllerState.reloadPressed) {
-        actionCallbackRef.current('reload');
-      }
-      if (controllerState.equipRiflePressed) {
-        actionCallbackRef.current('equipRifle');
-      }
-      if (controllerState.equipSniperPressed) {
-        actionCallbackRef.current('equipSniper');
-      }
-      if (controllerState.toggleViewPressed) {
-        firstPersonRef.current = !firstPersonRef.current;
-      }
-    }
-
     const keyboardForward = keyboardMovementEnabled
       ? (isBindingDown(keys, bindings.moveForward) ? 1 : 0) +
         (isBindingDown(keys, bindings.moveBackward) ? -1 : 0)
@@ -1348,12 +1111,12 @@ export function usePlayerController({
         (isBindingDown(keys, bindings.moveLeft) ? -1 : 0)
       : 0;
     const forward = THREE.MathUtils.clamp(
-      keyboardForward + (controllerMovementEnabled ? controllerState.moveY : 0),
+      keyboardForward,
       -1,
       1,
     );
     const strafe = THREE.MathUtils.clamp(
-      keyboardStrafe + (controllerMovementEnabled ? controllerState.moveX : 0),
+      keyboardStrafe,
       -1,
       1,
     );
@@ -1363,13 +1126,10 @@ export function usePlayerController({
     }
 
     const crouchBinding = bindings.crouch;
-    const crouchPressed =
-      crouchPressedRef.current ||
-      (controllerActionEnabled && controllerState.crouchPressed);
+    const crouchPressed = crouchPressedRef.current;
     crouchPressedRef.current = false;
     const crouchHeld =
-      (keyboardMovementEnabled && isBindingDown(keys, crouchBinding)) ||
-      (controllerMovementEnabled && controllerState.crouchHeld);
+      keyboardMovementEnabled && isBindingDown(keys, crouchBinding);
     if (!crouchHeld) {
       slideSuppressCrouchUntilReleaseRef.current = false;
     }
@@ -1455,36 +1215,20 @@ export function usePlayerController({
     const slideVisualActive = slidePhaseRef.current !== 'none';
     const movementProfile = movementProfileRef.current;
     const hasDirectionalInput = moveInputRef.current.lengthSq() > 0.001;
-    const controllerWalkPressed =
-      controllerMovementEnabled &&
-      controllerState.moveMagnitude > CONTROLLER_INPUT_EPSILON &&
-      controllerState.moveMagnitude < CONTROLLER_WALK_THRESHOLD;
     const crouchSprintLocked =
       !slideMotionActive &&
       (
         crouchedRef.current ||
         crouchLerpRef.current >= CROUCH_SPRINT_LOCK_THRESHOLD
       );
-    if (controllerSettingsValue.toggleSprint &&
-      (crouchSprintLocked || adsRef.current)
-    ) {
-      controllerSprintToggleRef.current = false;
-    }
-    const controllerSprintPressed =
-      controllerMovementEnabled &&
-      (controllerSettingsValue.toggleSprint
-        ? controllerSprintToggleRef.current
-        : controllerState.sprintHeld);
     const sprintPressed =
-      ((keyboardMovementEnabled &&
-        isBindingDown(keys, bindings.sprint)) ||
-        controllerSprintPressed) &&
+      keyboardMovementEnabled &&
+      isBindingDown(keys, bindings.sprint) &&
       !crouchSprintLocked &&
       !adsRef.current;
     const walkPressed =
-      ((keyboardMovementEnabled &&
-        isBindingDown(keys, bindings.walkModifier)) ||
-        controllerWalkPressed) &&
+      keyboardMovementEnabled &&
+      isBindingDown(keys, bindings.walkModifier) &&
       !crouchSprintLocked &&
       !sprintPressed;
     sprintPressedRef.current = sprintPressed;
@@ -1793,27 +1537,6 @@ export function usePlayerController({
       return Math.max(surfaceHeight, blockingTopHeight);
     };
 
-    if (
-      controllerActionEnabled &&
-      controllerState.jumpPressed &&
-      groundedRef.current
-    ) {
-      if (slidePhaseRef.current !== 'none') {
-        jumpQueuedRef.current = false;
-      } else if (crouchedRef.current) {
-        crouchedRef.current = false;
-        if (
-          crouchModeSettingRef.current === 'hold' &&
-          controllerState.crouchHeld
-        ) {
-          crouchHoldLatchRef.current = true;
-        }
-        jumpQueuedRef.current = false;
-      } else {
-        jumpQueuedRef.current = true;
-      }
-    }
-
     const nowJumpMs = performance.now();
     if (
       movementEnabled &&
@@ -1990,11 +1713,9 @@ export function usePlayerController({
     const slideFppDip = SLIDE_CAMERA_DIP_FPP * slideCameraBlend;
     const slideTppDip = SLIDE_CAMERA_DIP_TPP * slideCameraBlend;
     const peekLeftHeld =
-      (keyboardMovementEnabled && isBindingDown(keys, bindings.peekLeft)) ||
-      (controllerActionEnabled && controllerState.peekLeftHeld);
+      keyboardMovementEnabled && isBindingDown(keys, bindings.peekLeft);
     const peekRightHeld =
-      (keyboardMovementEnabled && isBindingDown(keys, bindings.peekRight)) ||
-      (controllerActionEnabled && controllerState.peekRightHeld);
+      keyboardMovementEnabled && isBindingDown(keys, bindings.peekRight);
     leanTargetRef.current =
       !sprinting && !slideVisualActive && peekLeftHeld && !peekRightHeld
         ? -1
@@ -2163,16 +1884,15 @@ export function usePlayerController({
         camera.position.copy(tppCameraPos).lerp(clippedFpp, viewT);
       }
 
-      // Preserve the dialed-in zoom while the player keeps the sniper equipped.
-      if (activeWeapon !== 'sniper') {
-        sniperZoomRef.current = 1;
+      const adsFovSteps = adsFovGetterRef.current();
+      if (adsZoomIndexRef.current >= adsFovSteps.length || !adsRef.current) {
+        adsZoomIndexRef.current = 0;
       }
 
       if ('isPerspectiveCamera' in camera && camera.isPerspectiveCamera) {
         const baseFov = fovRef.current;
-        const sniperAdsFov = SNIPER_ADS_FOV / sniperZoomRef.current;
-        const adsFovTarget =
-          activeWeapon === 'sniper' ? sniperAdsFov : RIFLE_ADS_FOV;
+        const fallbackAdsFov = activeWeapon === 'sniper' ? SNIPER_ADS_FOV : RIFLE_ADS_FOV;
+        const adsFovTarget = adsFovSteps[adsZoomIndexRef.current] ?? fallbackAdsFov;
         const targetFov =
           THREE.MathUtils.lerp(baseFov, adsFovTarget, adsT) +
           (adsRef.current ? 0 : SLIDE_FOV_BUMP * slideCameraBlend);
@@ -2228,17 +1948,17 @@ export function usePlayerController({
       snap.moving = movingRef.current;
       snap.grounded = groundedRef.current;
       snap.pointerLocked = pointerLockedRef.current;
-      snap.controllerConnected = controllerConnected;
-      snap.canInteract = false;
-      snap.interactWeaponKind = null;
-      snap.inventoryPanelOpen = inventoryOpen;
-      snap.inventoryPanelMode = inventoryOpenModeRef.current;
       snapshotCallbackRef.current(snap);
     }
   });
 
   return {
-    addRecoil: (pitchRadians, yawRadians) => {
+    addRecoil: (pitchRadians, yawRadians, recoveryMs, recoveryDelayMs) => {
+      recoilDebtPitchRef.current += pitchRadians;
+      recoilDebtYawRef.current += yawRadians;
+      recoilRecoveryMsRef.current = recoveryMs;
+      recoilRecoverAfterMsRef.current = performance.now() + recoveryDelayMs;
+      recoilRecoverRatePitchRef.current = null;
       // PUBG-style: recoil moves the actual aim point (crosshair climbs),
       // player compensates by pulling mouse down. Minimal visual shake.
       recoilPitchRef.current += pitchRadians * 0.12;
@@ -2274,14 +1994,16 @@ export function usePlayerController({
     getViewModeLerp: () => viewModeLerpRef.current,
     isADS: () => adsRef.current,
     getAdsLerp: () => adsLerpRef.current,
-    getSniperZoom: () => sniperZoomRef.current,
+    getSniperZoom: () => {
+      const steps = adsFovGetterRef.current();
+      return (steps[0] ?? SNIPER_ADS_FOV) / (steps[adsZoomIndexRef.current] ?? steps[0] ?? SNIPER_ADS_FOV);
+    },
     isSprinting: () => sprintingRef.current,
     isSprintPressed: () => sprintPressedRef.current,
     isWalkPressed: () => walkPressedRef.current,
     isCrouched: () => crouchedRef.current,
     isCrouchKeyHeld: () =>
-      isBindingDown(keyStateRef.current, keybindsRef.current.crouch) ||
-      gamepadFrameStateRef.current.crouchHeld,
+      isBindingDown(keyStateRef.current, keybindsRef.current.crouch),
     isMoving: () => movingRef.current,
     isGrounded: () => groundedRef.current,
     getMovementTier: () => movementTierRef.current,
@@ -2345,6 +2067,8 @@ export function usePlayerController({
       targetPitchRef.current = pitchRadians;
       recoilPitchRef.current = 0;
       recoilYawRef.current = 0;
+      recoilDebtPitchRef.current = 0;
+      recoilDebtYawRef.current = 0;
       pendingMouseRef.current.set(0, 0);
       adsRef.current = false;
       adsLerpRef.current = 0;
@@ -2353,7 +2077,6 @@ export function usePlayerController({
       crouchCameraLerpRef.current = 0;
       crouchHoldLatchRef.current = false;
       crouchPressedRef.current = false;
-      inventoryPanelOpenRef.current = false;
       firstPersonRef.current = false;
       viewModeLerpRef.current = 0;
       headYawOffsetRef.current = 0;
@@ -2383,10 +2106,6 @@ export function usePlayerController({
       snapshot.moving = false;
       snapshot.grounded = true;
       snapshot.pointerLocked = pointerLockedRef.current;
-      snapshot.canInteract = false;
-      snapshot.interactWeaponKind = null;
-      snapshot.inventoryPanelOpen = false;
-      snapshot.inventoryPanelMode = inventoryOpenModeRef.current;
       snapshotCallbackRef.current(snapshot);
       movementProfileRef.current = {
         walkScale: 1,
@@ -2635,4 +2354,13 @@ function resolveCircleCircle(
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
+}
+
+/** Reduces outstanding recoil by mouse movement that opposes it. */
+function payDownRecoil(debt: number, mouseDelta: number) {
+  if (debt === 0 || mouseDelta === 0 || Math.sign(debt) === Math.sign(mouseDelta)) {
+    return debt;
+  }
+  const paid = Math.min(Math.abs(debt), Math.abs(mouseDelta));
+  return debt - Math.sign(debt) * paid;
 }

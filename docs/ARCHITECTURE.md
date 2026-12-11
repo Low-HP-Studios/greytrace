@@ -25,19 +25,14 @@ Originally started as an FPS prototype, converted to TPS for visible character f
   - Persists settings/profile data and handles GLB-map fallback if the asset fails to load
   - Passes settings + callbacks into scene runtime
 - `src/game/scene/practice-maps.ts`
-  - Practice map registry for `range` and `tdm`
-  - Owns map-specific bounds, collision rectangles, spawn points, targets, and ground loot spawns
-- `src/game/Scene.tsx`
-  - R3F `Canvas`
-  - Routes the active practice map into `SceneCanvas`
-  - Visible player character model (box-based humanoid with weapon)
-  - Runtime systems orchestration entry point
+  - Practice map registry (only `range` for now)
+  - Owns map-specific bounds, collision rectangles, spawn points, and targets
 - `src/game/scene/SceneCanvas.tsx`
+  - R3F `Canvas`; mounts `GameplayRuntime` (per-frame player, weapon, character and hit orchestration)
   - Common scene lighting, fog, transitions, HUD-driven presentation state
   - Chooses the active practice-map environment and resets targets per map
 - `src/game/scene/MapEnvironment.tsx`
   - Procedural range environment plus generic GLB-map environment
-  - School currently renders as traversal scenery with coarse blocker volumes and tighter world bounds
 - `src/game/PlayerController.ts`
   - Mouse look, WASD/sprint/jump, lightweight collision resolution
   - Over-the-shoulder TPS camera (PUBG-style shoulder offset)
@@ -51,7 +46,7 @@ Originally started as an FPS prototype, converted to TPS for visible character f
   - Floating HP bars (billboard toward camera)
   - Ray-hit helpers, respawn after destruction
 - `src/game/Audio.ts`
-  - Audio manager (WebAudio), pooled gunshots, footsteps, hit sounds, file/synth fallback
+  - Audio manager (WebAudio), per-gun sound sets (`audio/gun-sounds.ts`), footsteps, hit sounds, file/synth fallback
 - `src/game/PerfHUD.tsx`
   - Overlay metrics presentation
 - `src/game/AssetLoader.ts`

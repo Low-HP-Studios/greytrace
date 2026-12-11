@@ -4,23 +4,26 @@ import {
   getCharacterById,
   isCharacterSelectable,
 } from "./characters";
-import { SKY_OPTIONS, getSkyById, type SkyId } from "./sky-registry";
-import { PRACTICE_MAP_OPTIONS, getPracticeMapById } from "./scene/practice-maps";
+import {
+  PRACTICE_MAP_OPTIONS,
+  getPracticeMapById,
+} from "./scene/practice-maps";
 import type { MapId } from "./types";
+import { LoadoutPanel } from "./LoadoutPanel";
+import type { WeaponLoadout } from "./weapons/catalog";
 
 type ExperienceMenuOverlayProps = {
   onEnterPractice: () => void;
   onOpenSettings: () => void;
   selectedCharacterId: string;
   onCharacterSelect: (characterId: string) => void;
-  selectedSkyId: SkyId;
-  onSkySelect: (skyId: SkyId) => void;
   selectedMapId: MapId;
   onMapSelect: (mapId: MapId) => void;
+  loadout: WeaponLoadout;
+  onLoadoutChange: (next: WeaponLoadout) => void;
 };
 
-type LobbyTab = "play" | "collection";
-type CollectionTab = "characters" | "skies";
+type LobbyTab = "play" | "loadout" | "collection";
 
 type NavItem = {
   id: LobbyTab;
@@ -29,6 +32,7 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   { id: "play", label: "Play" },
+  { id: "loadout", label: "Loadout" },
   { id: "collection", label: "Collection" },
 ];
 
@@ -109,13 +113,12 @@ export function ExperienceMenuOverlay({
   onOpenSettings,
   selectedCharacterId,
   onCharacterSelect,
-  selectedSkyId,
-  onSkySelect,
   selectedMapId,
   onMapSelect,
+  loadout,
+  onLoadoutChange,
 }: ExperienceMenuOverlayProps) {
   const [activeTab, setActiveTab] = useState<LobbyTab>("play");
-  const [collectionTab, setCollectionTab] = useState<CollectionTab>("characters");
 
   const handleCharacterAction = useCallback((characterId: string) => {
     if (!isCharacterSelectable(characterId)) {
@@ -129,17 +132,11 @@ export function ExperienceMenuOverlay({
     0,
     CHARACTER_REGISTRY.findIndex((char) => char.id === selectedCharacterId),
   );
-  const selectedSky = getSkyById(selectedSkyId);
-  const selectedSkyIndex = Math.max(
-    0,
-    SKY_OPTIONS.findIndex((sky) => sky.id === selectedSkyId),
-  );
   const selectedMap = getPracticeMapById(selectedMapId);
 
   const selectedCharacterMonogram = getCatalogMonogram(
     selectedCharacterDef.displayName,
   );
-  const selectedSkyMonogram = getCatalogMonogram(selectedSky.label);
 
   return (
     <div className="lobby-layout-v2 lobby-layout-v3">
@@ -179,27 +176,28 @@ export function ExperienceMenuOverlay({
         {activeTab === "play" && (
           <div className="lobby-play-stage-v3">
             <section className="lobby-panel-v3 lobby-play-hero-v3">
-              <div className="lobby-map-grid-v3" role="group" aria-label="Practice maps">
-                {PRACTICE_MAP_OPTIONS.map((option) => {
-                  const selected = selectedMapId === option.id;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      className={`lobby-map-card-v3 ${selected ? "selected" : ""}`}
-                      aria-pressed={selected}
-                      aria-label={`${option.label} map${selected ? ", selected" : ""}`}
-                      onClick={() => onMapSelect(option.id)}
-                    >
-                      <span className="lobby-map-card-title-v3">{option.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              {PRACTICE_MAP_OPTIONS.length > 1 && (
+                <div className="lobby-map-grid-v3" role="group" aria-label="Practice maps">
+                  {PRACTICE_MAP_OPTIONS.map((option) => {
+                    const selected = selectedMapId === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        className={`lobby-map-card-v3 ${selected ? "selected" : ""}`}
+                        aria-pressed={selected}
+                        aria-label={`${option.label} map${selected ? ", selected" : ""}`}
+                        onClick={() => onMapSelect(option.id)}
+                      >
+                        <span className="lobby-map-card-title-v3">{option.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <button
                 type="button"
                 className="lobby-play-btn-v2 lobby-play-command-v3"
-                data-controller-default-focus="true"
                 onClick={onEnterPractice}
               >
                 <span>Enter {selectedMap.label}</span>
@@ -209,131 +207,68 @@ export function ExperienceMenuOverlay({
           </div>
         )}
 
+        {activeTab === "loadout" && (
+          <LoadoutPanel loadout={loadout} onLoadoutChange={onLoadoutChange} />
+        )}
+
         {activeTab === "collection" && (
           <div className="lobby-collection-v2 lobby-collection-v3">
             <div className="lobby-collection-list-v2 lobby-panel-v3">
               <div className="lobby-collection-list-header-v2">
-                <h2>{collectionTab === "characters" ? "Characters" : "Skies"}</h2>
+                <h2>Characters</h2>
                 <span className="lobby-collection-count-v2">
-                  {collectionTab === "characters" ? CHARACTER_REGISTRY.length : SKY_OPTIONS.length}
+                  {CHARACTER_REGISTRY.length}
                 </span>
               </div>
-              <div className="lobby-collection-catalog-tabs-v3" role="tablist" aria-label="Collection categories">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={collectionTab === "characters"}
-                  className={`lobby-collection-catalog-tab-v3 ${collectionTab === "characters" ? "active" : ""}`}
-                  onClick={() => setCollectionTab("characters")}
-                >
-                  Characters
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={collectionTab === "skies"}
-                  className={`lobby-collection-catalog-tab-v3 ${collectionTab === "skies" ? "active" : ""}`}
-                  onClick={() => setCollectionTab("skies")}
-                >
-                  Skies
-                </button>
-              </div>
               <div className="lobby-collection-grid-v2">
-                {collectionTab === "characters"
-                  ? CHARACTER_REGISTRY.map((char, index) => {
-                    const isEquipped = selectedCharacterId === char.id;
-                    return (
-                      <button
-                        key={char.id}
-                        type="button"
-                        className={`lobby-char-card-v2 ${isEquipped ? "equipped" : ""}`.trim()}
-                        onClick={() => handleCharacterAction(char.id)}
-                        aria-pressed={isEquipped}
-                      >
-                        <span className="lobby-char-index-v3">
-                          {formatCatalogIndex(index)}
-                        </span>
-                        <span className="lobby-char-name-v2">{char.displayName}</span>
-                        <span className="lobby-char-equipped-v2">
-                          {isEquipped ? "Equipped" : "Equip"}
-                        </span>
-                      </button>
-                    );
-                  })
-                  : SKY_OPTIONS.map((sky) => (
+                {CHARACTER_REGISTRY.map((char, index) => {
+                  const isEquipped = selectedCharacterId === char.id;
+                  return (
                     <button
-                      key={sky.id}
+                      key={char.id}
                       type="button"
-                      className={`lobby-sky-card-v3 ${selectedSkyId === sky.id ? "equipped" : ""}`}
-                      onClick={() => onSkySelect(sky.id)}
+                      className={`lobby-char-card-v2 ${isEquipped ? "equipped" : ""}`.trim()}
+                      onClick={() => handleCharacterAction(char.id)}
+                      aria-pressed={isEquipped}
                     >
-                      <span className="lobby-sky-name-v3">{sky.label}</span>
-                      <span className="lobby-sky-copy-v3">{sky.description}</span>
-                      {selectedSkyId === sky.id && (
-                        <span className="lobby-char-equipped-v2">Equipped</span>
-                      )}
+                      <span className="lobby-char-index-v3">
+                        {formatCatalogIndex(index)}
+                      </span>
+                      <span className="lobby-char-name-v2">{char.displayName}</span>
+                      <span className="lobby-char-equipped-v2">
+                        {isEquipped ? "Equipped" : "Equip"}
+                      </span>
                     </button>
-                  ))}
+                  );
+                })}
               </div>
             </div>
-            {collectionTab === "characters"
-              ? (
-                <section className="lobby-panel-v3 lobby-character-dossier-v3">
-                  <div className="lobby-character-mark-v3">
-                    {selectedCharacterMonogram}
-                  </div>
-                  <span className="lobby-section-label-v3">Selected Operative</span>
-                  <h2 className="lobby-character-title-v3">{selectedCharacterDef.displayName}</h2>
-                  <p className="lobby-character-copy-v3">
-                    Select any operative for the lobby and practice targets.
-                  </p>
-                  <div className="lobby-character-facts-v3">
-                    <article className="lobby-meta-card-v3">
-                      <span>Registry</span>
-                      <strong>
-                        {formatCatalogIndex(selectedCharacterIndex)}/{CHARACTER_REGISTRY.length}
-                      </strong>
-                    </article>
-                    <article className="lobby-meta-card-v3">
-                      <span>Status</span>
-                      <strong>Equipped</strong>
-                    </article>
-                    <article className="lobby-meta-card-v3">
-                      <span>Presentation</span>
-                      <strong>Noir live feed</strong>
-                    </article>
-                  </div>
-                </section>
-              )
-              : (
-                <section className="lobby-panel-v3 lobby-character-dossier-v3 lobby-sky-dossier-v3">
-                  <div className="lobby-character-mark-v3 lobby-sky-mark-v3">
-                    {selectedSkyMonogram}
-                  </div>
-                  <span className="lobby-section-label-v3">Active Sky</span>
-                  <h2 className="lobby-character-title-v3">{selectedSky.label}</h2>
-                  <p className="lobby-character-copy-v3">
-                    {selectedSky.description} Clicking a card swaps the live lobby backdrop
-                    immediately, because extra confirmation buttons are just paperwork in disguise.
-                  </p>
-                  <div className="lobby-character-facts-v3">
-                    <article className="lobby-meta-card-v3">
-                      <span>Registry</span>
-                      <strong>
-                        {formatCatalogIndex(selectedSkyIndex)}/{SKY_OPTIONS.length}
-                      </strong>
-                    </article>
-                    <article className="lobby-meta-card-v3">
-                      <span>Status</span>
-                      <strong>Equipped</strong>
-                    </article>
-                    <article className="lobby-meta-card-v3">
-                      <span>Scope</span>
-                      <strong>Lobby + Practice</strong>
-                    </article>
-                  </div>
-                </section>
-              )}
+            <section className="lobby-panel-v3 lobby-character-dossier-v3">
+              <div className="lobby-character-mark-v3">
+                {selectedCharacterMonogram}
+              </div>
+              <span className="lobby-section-label-v3">Selected Operative</span>
+              <h2 className="lobby-character-title-v3">{selectedCharacterDef.displayName}</h2>
+              <p className="lobby-character-copy-v3">
+                Select any operative for the lobby and practice targets.
+              </p>
+              <div className="lobby-character-facts-v3">
+                <article className="lobby-meta-card-v3">
+                  <span>Registry</span>
+                  <strong>
+                    {formatCatalogIndex(selectedCharacterIndex)}/{CHARACTER_REGISTRY.length}
+                  </strong>
+                </article>
+                <article className="lobby-meta-card-v3">
+                  <span>Status</span>
+                  <strong>Equipped</strong>
+                </article>
+                <article className="lobby-meta-card-v3">
+                  <span>Presentation</span>
+                  <strong>Noir live feed</strong>
+                </article>
+              </div>
+            </section>
           </div>
         )}
 

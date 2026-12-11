@@ -1,0 +1,38 @@
+{
+  "name": "Avalanche",
+  "description": "Heavy and cinematic: the widest blast, stacked boom and a long rolling tail.",
+  "sources": [
+    "Freesound 159710 by AnthonyChan0 (CC0)",
+    "Freesound 388054 by morganpurkis (CC0)",
+    "Freesound 486060 by craigsmith (CC0)",
+    "Freesound 541164 by Resaural (CC0)",
+    "Freesound 660299 by hyperix6 (CC0)",
+    "Freesound 702672 by areniporgen (CC0)",
+    "Freesound 732089 by GammaGool (CC0)",
+    "Freesound 734096 by modusmogulus (CC0)"
+  ],
+  "extras": {
+    "casings": [
+      "casing_1.wav",
+      "casing_2.wav",
+      "casing_3.wav",
+      "casing_4.wav"
+    ],
+    "casingDelayMs": [
+      450,
+      560
+    ],
+    "hissShort": "hiss_short.wav",
+    "hissMinShots": 3,
+    "hissLongShots": 6,
+    "pump": "pump.wav",
+    "sources": [
+      "Freesound 205126 by Danwardvs (CC0)",
+      "Freesound 398077 by SukritSen (CC0)",
+      "Freesound 581083 by magnuswaker (CC0)",
+      "Freesound 620929 by Metrolynn (CC0)",
+      "Freesound 755495 by TotallyPhilip (CC0)",
+      "Freesound 862443 by bassimat (CC0)"
+    ]
+  }
+}

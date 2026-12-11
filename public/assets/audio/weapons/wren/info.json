@@ -1,0 +1,42 @@
+{
+  "name": "Slidework",
+  "description": "Crisp and mechanical: bright 9 mm snap with a clearly audible slide cycling after each shot.",
+  "sources": [
+    "Freesound 385812 by morganpurkis (CC0)",
+    "Freesound 386745 by ken788 (CC0)",
+    "Freesound 556533 by Uberproduktion (CC0)",
+    "Freesound 731942 by DledeSOUND (CC0)",
+    "Freesound 734096 by modusmogulus (CC0)"
+  ],
+  "extras": {
+    "casings": [
+      "casing_1.wav",
+      "casing_2.wav",
+      "casing_3.wav",
+      "casing_4.wav",
+      "casing_5.wav",
+      "casing_6.wav"
+    ],
+    "casingCascade": "casing_cascade.wav",
+    "casingDelayMs": [
+      320,
+      440
+    ],
+    "hissShort": "hiss_short.wav",
+    "hissLong": "hiss_long.wav",
+    "hissMinShots": 8,
+    "hissLongShots": 12,
+    "sources": [
+      "Freesound 210102 by GrayJoy (CC0)",
+      "Freesound 318964 by GryffDavid (CC0)",
+      "Freesound 337236 by Anthousai (CC0)",
+      "Freesound 398077 by SukritSen (CC0)",
+      "Freesound 457294 by brunoboselli (CC0)",
+      "Freesound 490309 by Nox_Sound (CC0)",
+      "Freesound 581083 by magnuswaker (CC0)",
+      "Freesound 675575 by craigsmith (CC0)",
+      "Freesound 834236 by barryshamir (CC0)",
+      "Freesound 862443 by bassimat (CC0)"
+    ]
+  }
+}

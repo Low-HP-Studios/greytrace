@@ -9,8 +9,13 @@ import {
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import { loadFbxAnimation, loadFbxAsset } from "./AssetLoader";
 import {
+  isGlbUrl,
+  loadCharacterAsset as loadCharacterModel,
+  loadFbxAnimation,
+} from "./AssetLoader";
+import {
+  TARGET_CHARACTER_ANIMATION_URL,
   TARGET_CHARACTER_MODEL_URL,
   TARGET_DEATH_ANIMATION_URL,
   TARGET_IDLE_ANIMATION_URL,
@@ -19,10 +24,12 @@ import type { TargetState } from "./types";
 import {
   type CharacterModelOverride,
   applyCharacterTextures,
+  cloneCharacterMaterials,
   normalizeBoneName,
   remapAnimationClip,
   removeRootMotion,
 } from "./scene/CharacterModel";
+import { loadCharacterClipSet } from "./scene/character-clip-set";
 import { PRACTICE_TARGET_HEIGHT } from "./scene/scene-constants";
 
 type TargetsProps = {
@@ -402,6 +409,8 @@ function sanitizeTargetAnimationClip(
   modelBoneNames: Set<string>,
   options?: {
     preserveHipsPosition?: boolean;
+    /** gt_rig clip: in place and in metres, so the hips track is used as authored. */
+    inPlace?: boolean;
   },
 ): THREE.AnimationClip | null {
   if (!clip) {
@@ -409,7 +418,9 @@ function sanitizeTargetAnimationClip(
   }
 
   const remappedClip = remapAnimationClip(clip, modelBoneNames).clone();
-  removeRootMotion(remappedClip);
+  if (!options?.inPlace) {
+    removeRootMotion(remappedClip);
+  }
   remappedClip.tracks = remappedClip.tracks.filter((track) => {
     const nodeName = getTrackNodeName(track.name);
     if (!modelBoneNames.has(nodeName)) {
@@ -442,6 +453,9 @@ function useTargetCharacterAsset(
   });
 
   const modelUrl = characterOverride?.modelUrl ?? TARGET_CHARACTER_MODEL_URL;
+  const animationUrl = characterOverride
+    ? characterOverride.animationUrl
+    : TARGET_CHARACTER_ANIMATION_URL;
 
   useEffect(() => {
     if (!enabled) {
@@ -449,14 +463,23 @@ function useTargetCharacterAsset(
     }
 
     let disposed = false;
+    let ownedMaterials: THREE.Material[] = [];
 
     (async () => {
       try {
-        const [fbxModel, idleClip, deathClip] = await Promise.all([
-          loadFbxAsset(modelUrl),
-          loadFbxAnimation(TARGET_IDLE_ANIMATION_URL, "idle"),
-          loadFbxAnimation(TARGET_DEATH_ANIMATION_URL, "death"),
+        // A GLB body animates only from its own clip set (and stays in rest
+        // pose without one); the FBX clips are for an FBX model only.
+        const glb = isGlbUrl(modelUrl);
+        const [fbxModel, clipSet, fbxIdleClip, fbxDeathClip] = await Promise.all([
+          loadCharacterModel(modelUrl),
+          glb && animationUrl ? loadCharacterClipSet(animationUrl) : null,
+          glb ? null : loadFbxAnimation(TARGET_IDLE_ANIMATION_URL, "idle"),
+          glb ? null : loadFbxAnimation(TARGET_DEATH_ANIMATION_URL, "death"),
         ]);
+        // Targets carry no weapon, so they stand in the unarmed idle.
+        const idleClip = clipSet?.get("idle") ?? fbxIdleClip;
+        const deathClip = clipSet?.get("death") ?? fbxDeathClip;
+        const inPlace = Boolean(clipSet);
         if (disposed) return;
         if (!fbxModel) {
           console.warn("[Targets] FBX model is null for URL:", modelUrl);
@@ -467,11 +490,21 @@ function useTargetCharacterAsset(
         const preparedModel = SkeletonUtils.clone(fbxModel) as THREE.Group;
         prepareTargetCharacterModel(preparedModel);
 
-        await applyCharacterTextures(
-          preparedModel,
-          characterOverride?.textureBasePath,
-          characterOverride?.textures,
-        );
+        // The clone shares its materials with the cached GLB (and so with the
+        // player body); the target reveal fade must not touch those.
+        if (glb) {
+          ownedMaterials = cloneCharacterMaterials(preparedModel);
+        } else {
+          await applyCharacterTextures(
+            preparedModel,
+            characterOverride?.textureBasePath,
+            characterOverride?.textures,
+          );
+        }
+        if (disposed) {
+          for (const material of ownedMaterials) material.dispose();
+          return;
+        }
 
         const modelBoneNames = new Set<string>();
         preparedModel.traverse((child) => {
@@ -483,11 +516,15 @@ function useTargetCharacterAsset(
           }
         });
 
-        const remappedIdle = sanitizeTargetAnimationClip(idleClip, modelBoneNames);
+        const remappedIdle = sanitizeTargetAnimationClip(
+          idleClip,
+          modelBoneNames,
+          { preserveHipsPosition: inPlace, inPlace },
+        );
         const remappedDeath = sanitizeTargetAnimationClip(
           deathClip,
           modelBoneNames,
-          { preserveHipsPosition: true },
+          { preserveHipsPosition: true, inPlace },
         );
 
         if (!disposed) {
@@ -508,8 +545,16 @@ function useTargetCharacterAsset(
 
     return () => {
       disposed = true;
+      for (const material of ownedMaterials) material.dispose();
+      ownedMaterials = [];
     };
-  }, [enabled, modelUrl, characterOverride?.textureBasePath, characterOverride?.textures]);
+  }, [
+    enabled,
+    modelUrl,
+    animationUrl,
+    characterOverride?.textureBasePath,
+    characterOverride?.textures,
+  ]);
 
   return asset;
 }

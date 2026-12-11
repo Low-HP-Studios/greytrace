@@ -1,0 +1,40 @@
+{
+  "name": "Longbow",
+  "description": "Heavy and cinematic: a fuller body under the whip and a longer wooded tail.",
+  "sources": [
+    "Freesound 385785 by Rijam (CC0)",
+    "Freesound 541164 by Resaural (CC0)",
+    "Freesound 696023 by areniporgen (CC0)",
+    "Freesound 734096 by modusmogulus (CC0)",
+    "Freesound 883067 by serøutōnin--deprivəd (CC0)"
+  ],
+  "extras": {
+    "casings": [
+      "casing_1.wav",
+      "casing_2.wav",
+      "casing_3.wav",
+      "casing_4.wav"
+    ],
+    "casingDelayMs": [
+      300,
+      400
+    ],
+    "hissShort": "hiss_short.wav",
+    "hissLong": "hiss_long.wav",
+    "hissMinShots": 3,
+    "hissLongShots": 5,
+    "bolt": "bolt.wav",
+    "sources": [
+      "Freesound 210102 by GrayJoy (CC0)",
+      "Freesound 318964 by GryffDavid (CC0)",
+      "Freesound 398077 by SukritSen (CC0)",
+      "Freesound 457294 by brunoboselli (CC0)",
+      "Freesound 490309 by Nox_Sound (CC0)",
+      "Freesound 581083 by magnuswaker (CC0)",
+      "Freesound 675575 by craigsmith (CC0)",
+      "Freesound 706404 by AlexCoover (CC0)",
+      "Freesound 802673 by Walking.With.Microphones (CC0)",
+      "Freesound 862443 by bassimat (CC0)"
+    ]
+  }
+}

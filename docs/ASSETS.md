@@ -2,18 +2,18 @@
 
 ## Current State
 
-- **Character model**: Stylish Man FBX (`public/assets/models/character/Stylish Man/undercover cop.fbx`) with manual texture loading from `.fbm` folder
+- **Character model**: Trooper FBX placeholder (`public/assets/models/character/Trooper/tactical guy.fbx`) for the player and targets, pending a custom model. Other character models were removed on 2026-12-09 because their licenses were unrecorded.
 - **Animations**: Mixamo FBX files grouped by movement mode and rifle stance
-- **Practice maps**: selectable procedural `Range` plus a code-built `School` blockout
-- **School gameplay**: traversal-only blockout for now, with no targets, no loot spawns, and authored floor/blocker data for multi-level movement
-- Placeholder geometry still used for weapon pickups and target dummies
-- Audio uses WebAudio synth fallback unless files are added
+- **Practice maps**: procedural `Range` only. The deathmatch `Arena` was removed on 2026-12-09; a configurable arena comes after the asset phase.
+- **Sky**: procedural day sky (`@react-three/drei` `Sky`), tuned in `src/game/scene/day-environment.ts`. The selectable GLB sky domes were removed on 2026-12-09.
+- Guns: 13 project-owned GLBs and 4 optics in `public/assets/weapons/` (listed in `weapons.json`), with per-gun CC0 sound sets
+- Audio uses WebAudio synth fallback where no file exists
 
 ## Asset Locations
 
 - Practice maps: `public/assets/map/`
 - Models: `public/assets/models/`
-- Character textures: `public/assets/models/character/Stylish Man/undercover cop.fbm/`
+- Character textures: `public/assets/models/character/Trooper/tactical guy.fbm/`
 - Animations: `public/assets/animations/` (`movement/standing`, `movement/crouch`, `rifle/aim`, `rifle/ready`)
 - Audio: `public/assets/audio/`
 - Attribution file: `public/assets/ATTRIBUTION.md`
@@ -30,15 +30,12 @@
 ### Practice Maps
 
 - `Range` remains procedural and keeps the existing stress-box test path
-- `School` is authored directly in `src/game/scene/practice-maps.ts` and rendered procedurally in `src/game/scene/MapEnvironment.tsx`
-- `School` uses authored walkable surfaces, ramps, and blocking volumes instead of imported GLB mesh probing
-- Export an editable GLB for Blender with `pnpm export:school-map` (default output: `build/school-blockout/school-blockout-v1.glb`)
 - Imported `.glb` practice maps are still pipeline-ready, but the current runtime does not depend on them
 - Stress mode stays range-only for now, because one performance fire at a time is enough
 
 ### Character Model (FBX)
 
-- Model: `undercover cop.fbx` loaded via `loadFbxAsset()` with `SkeletonUtils.clone()`
+- Model: `tactical guy.fbx` (Trooper) loaded via `loadFbxAsset()` with `SkeletonUtils.clone()`
 - Textures: mixed baseColor materials with selective normal maps, manually applied from the model's `.fbm` directory
 - FBXLoader can't auto-apply textures (unsupported map channel type) — `applyCharacterTextures()` manually loads them via `TextureLoader` with `encodeURI()` for space-safe URLs
 - Texture map fallback is defined in `src/game/scene/scene-constants.ts`
@@ -60,9 +57,10 @@
 
 ### Audio
 
-- Drop audio files into `public/assets/audio/`
-- `AudioManager` attempts file load first
-- Synth fallback runs if decode/load fails
+- Gun sounds: one folder per gun in `public/assets/audio/weapons/<gun>/` with an `info.json`, copied in from the review page picks by `scripts/weapons/promote_picks.py`; sources in `audio/weapons/SOURCES.md`
+- Other sounds: `public/assets/audio/` (footsteps, hit, UI); `AudioManager` attempts file load first
+- Synth fallback runs if decode/load fails, and for reload, dry fire and kill confirm, which have no file
+- Record every file's source and licence in `public/assets/ATTRIBUTION.md`
 
 ## Asset Review Checklist
 

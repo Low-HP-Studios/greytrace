@@ -67,7 +67,7 @@ export const SwitchRow = memo(function SwitchRow({
   onChange,
 }: SwitchRowProps) {
   return (
-    <label className="switch-row" data-controller-cursor-target="switch-row">
+    <label className="switch-row">
       <span className="field-copy">
         <span className="field-label">{label}</span>
         <span className="field-hint">{hint}</span>
@@ -140,8 +140,6 @@ export const RangeField = memo(function RangeField({
   return (
     <div
       className="range-field"
-      data-controller-cursor-target="range-row"
-      data-controller-range-row="true"
     >
       <div className="range-label-row">
         <div className="field-copy">
@@ -221,8 +219,6 @@ export const VolumeSlider = memo(function VolumeSlider({
   return (
     <div
       className="range-field volume-field"
-      data-controller-cursor-target="range-row"
-      data-controller-range-row="true"
     >
       <div className="range-label-row">
         <div className="field-copy">

@@ -1,0 +1,197 @@
+{
+  "forge": {
+    "model": "/assets/weapons/gt_wpn_forge.glb",
+    "optic": "/assets/weapons/gt_opt_reddot.glb",
+    "opticMagnification": 1,
+    "sound": {
+      "dir": "/assets/audio/weapons/forge/",
+      "name": "Steelwork",
+      "review": "forge/c"
+    },
+    "review": {
+      "model": "a",
+      "sound": "c",
+      "optic": "reddot"
+    }
+  },
+  "wren": {
+    "model": "/assets/weapons/gt_wpn_wren.glb",
+    "optic": null,
+    "opticMagnification": null,
+    "sound": {
+      "dir": "/assets/audio/weapons/wren/",
+      "name": "Slidework",
+      "review": "wren/c"
+    },
+    "review": {
+      "model": "a",
+      "sound": "c",
+      "optic": "iron"
+    }
+  },
+  "anvil": {
+    "model": "/assets/weapons/gt_wpn_anvil.glb",
+    "optic": null,
+    "opticMagnification": null,
+    "sound": {
+      "dir": "/assets/audio/weapons/anvil/",
+      "name": "Bellfounder",
+      "review": "anvil/c"
+    },
+    "review": {
+      "model": "v2",
+      "sound": "c",
+      "optic": "iron"
+    }
+  },
+  "viper": {
+    "model": "/assets/weapons/gt_wpn_viper.glb",
+    "optic": "/assets/weapons/gt_opt_reddot.glb",
+    "opticMagnification": 1,
+    "sound": {
+      "dir": "/assets/audio/weapons/viper/",
+      "name": "Ratchet",
+      "review": "viper/c"
+    },
+    "review": {
+      "model": "v1",
+      "sound": "c",
+      "optic": "reddot"
+    }
+  },
+  "kestrel": {
+    "model": "/assets/weapons/gt_wpn_kestrel.glb",
+    "optic": "/assets/weapons/gt_opt_8x.glb",
+    "opticMagnification": 8,
+    "sound": {
+      "dir": "/assets/audio/weapons/kestrel/",
+      "name": "Thunderclap",
+      "review": "kestrel/b"
+    },
+    "review": {
+      "model": "v2",
+      "sound": "b",
+      "optic": "8x-v1"
+    }
+  },
+  "hornet": {
+    "model": "/assets/weapons/gt_wpn_hornet.glb",
+    "optic": null,
+    "opticMagnification": null,
+    "sound": {
+      "dir": "/assets/audio/weapons/hornet/",
+      "name": "Wasp",
+      "review": "hornet/a"
+    },
+    "review": {
+      "model": "v2",
+      "sound": "a",
+      "optic": "iron"
+    }
+  },
+  "lancer": {
+    "model": "/assets/weapons/gt_wpn_lancer.glb",
+    "optic": null,
+    "opticMagnification": null,
+    "sound": {
+      "dir": "/assets/audio/weapons/lancer/",
+      "name": "Rivet",
+      "review": "lancer/c"
+    },
+    "review": {
+      "model": "v1",
+      "sound": "c",
+      "optic": "iron"
+    }
+  },
+  "hush": {
+    "model": "/assets/weapons/gt_wpn_hush.glb",
+    "optic": null,
+    "opticMagnification": null,
+    "sound": {
+      "dir": "/assets/audio/weapons/hush/",
+      "name": "Piston",
+      "review": "hush/c"
+    },
+    "review": {
+      "model": "v1",
+      "sound": "c",
+      "optic": "iron"
+    }
+  },
+  "breach": {
+    "model": "/assets/weapons/gt_wpn_breach.glb",
+    "optic": null,
+    "opticMagnification": null,
+    "sound": {
+      "dir": "/assets/audio/weapons/breach/",
+      "name": "Avalanche",
+      "review": "breach/b"
+    },
+    "review": {
+      "model": "v1",
+      "sound": "b",
+      "optic": "iron"
+    }
+  },
+  "arc": {
+    "model": "/assets/weapons/gt_wpn_arc.glb",
+    "optic": null,
+    "opticMagnification": null,
+    "sound": {
+      "dir": "/assets/audio/weapons/arc/",
+      "name": "Cheekweld",
+      "review": "arc/b"
+    },
+    "review": {
+      "model": "v3",
+      "sound": "b",
+      "optic": "iron"
+    }
+  },
+  "tally": {
+    "model": "/assets/weapons/gt_wpn_tally.glb",
+    "optic": "/assets/weapons/gt_opt_2x.glb",
+    "opticMagnification": 2,
+    "sound": {
+      "dir": "/assets/audio/weapons/tally/",
+      "name": "Longacre",
+      "review": "tally/b"
+    },
+    "review": {
+      "model": "v3",
+      "sound": "b",
+      "optic": "2x-v1"
+    }
+  },
+  "pike": {
+    "model": "/assets/weapons/gt_wpn_pike.glb",
+    "optic": "/assets/weapons/gt_opt_4x.glb",
+    "opticMagnification": 4,
+    "sound": {
+      "dir": "/assets/audio/weapons/pike/",
+      "name": "Longbow",
+      "review": "pike/b"
+    },
+    "review": {
+      "model": "v3",
+      "sound": "b",
+      "optic": "4x-v1"
+    }
+  },
+  "grinder": {
+    "model": "/assets/weapons/gt_wpn_grinder.glb",
+    "optic": null,
+    "opticMagnification": null,
+    "sound": {
+      "dir": "/assets/audio/weapons/grinder/",
+      "name": "Chainlink",
+      "review": "grinder/c"
+    },
+    "review": {
+      "model": "v2",
+      "sound": "c",
+      "optic": "iron"
+    }
+  }
+}

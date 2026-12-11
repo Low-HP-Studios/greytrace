@@ -1,10 +1,11 @@
+import type { WeaponId, WeaponLoadout } from './weapons/catalog';
 export type PixelRatioScale = 0.5 | 0.75 | 1;
 export type StressModeCount = 0 | 50 | 100 | 200;
 export type FpsCap = 0 | 30 | 60 | 120 | 144 | 240; // 0 = uncapped
 export type WindowMode = "windowed" | "fullscreen" | "borderless";
-export type MapId = "range" | "map1";
+export type MapId = "range";
 export const DEFAULT_PRACTICE_MAP_ID: MapId = "range";
-export const PRACTICE_MAP_IDS: readonly MapId[] = ["range", "map1"];
+export const PRACTICE_MAP_IDS: readonly MapId[] = ["range"];
 
 export type ExperiencePhase = 'bootReveal' | 'menu' | 'entering' | 'playing' | 'returning';
 
@@ -22,67 +23,6 @@ export const DEFAULT_AIM_SENSITIVITY_SETTINGS: AimSensitivitySettings = {
   vertical: 1,
 };
 
-export type ControllerSettings = {
-  enabled: boolean;
-  vibrationEnabled: boolean;
-  moveDeadzone: number;
-  lookDeadzone: number;
-  lookSensitivityX: number;
-  lookSensitivityY: number;
-  toggleSprint: boolean;
-  invertMoveY: boolean;
-  invertY: boolean;
-};
-
-export const DEFAULT_CONTROLLER_SETTINGS: ControllerSettings = {
-  enabled: true,
-  vibrationEnabled: true,
-  moveDeadzone: 0.15,
-  lookDeadzone: 0.12,
-  lookSensitivityX: 1,
-  lookSensitivityY: 1,
-  toggleSprint: true,
-  invertMoveY: true,
-  invertY: true,
-};
-
-export type ControllerBindingKey =
-  | "fire"
-  | "ads"
-  | "jump"
-  | "crouch"
-  | "peekLeft"
-  | "peekRight"
-  | "pickup"
-  | "reload"
-  | "inventory"
-  | "pause"
-  | "sprint"
-  | "toggleView"
-  | "drop"
-  | "equipRifle"
-  | "equipSniper";
-
-export type ControllerBindings = Record<ControllerBindingKey, number>;
-
-export const DEFAULT_CONTROLLER_BINDINGS: ControllerBindings = {
-  fire: 7,
-  ads: 6,
-  jump: 0,
-  crouch: 1,
-  peekLeft: 4,
-  peekRight: 5,
-  pickup: 2,
-  reload: 3,
-  inventory: 8,
-  pause: 9,
-  sprint: 10,
-  toggleView: 11,
-  drop: 13,
-  equipRifle: 14,
-  equipSniper: 15,
-};
-
 export type ControlBindings = {
   moveForward: string;
   moveBackward: string;
@@ -92,12 +32,9 @@ export type ControlBindings = {
   walkModifier: string;
   crouch: string;
   jump: string;
-  pickup: string;
-  drop: string;
   unarm: string;
   reload: string;
   reset: string;
-  tab: string;
   equipRifle: string;
   equipSniper: string;
   toggleView: string;
@@ -114,12 +51,9 @@ export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
   walkModifier: 'ControlLeft',
   crouch: 'KeyC',
   jump: 'Space',
-  pickup: 'KeyF',
-  drop: 'KeyG',
   unarm: 'KeyX',
   reload: 'KeyR',
   reset: 'KeyT',
-  tab: 'Tab',
   equipRifle: 'Digit1',
   equipSniper: 'Digit2',
   toggleView: 'KeyV',
@@ -219,20 +153,6 @@ export type CrosshairSettings = {
   redDot: RedDotCrosshairSettings;
 };
 
-export type WeaponRecoilProfile = {
-  recoilPitchBase: number;
-  recoilPitchRamp: number;
-  recoilYawRange: number;
-  recoilYawDrift: number;
-  moveSpreadBase: number;
-  moveSpreadSprint: number;
-};
-
-export type WeaponRecoilProfiles = {
-  rifle: WeaponRecoilProfile;
-  sniper: WeaponRecoilProfile;
-};
-
 export type MovementProfileSettings = {
   rifleWalkSpeedScale: number;
   rifleJogSpeedScale: number;
@@ -310,25 +230,6 @@ export const DEFAULT_CROSSHAIR_SETTINGS: CrosshairSettings = {
   },
 };
 
-export const DEFAULT_WEAPON_RECOIL_PROFILES: WeaponRecoilProfiles = {
-  rifle: {
-    recoilPitchBase: 0.0045,
-    recoilPitchRamp: 0.00037,
-    recoilYawRange: 0.0022,
-    recoilYawDrift: 0.00013,
-    moveSpreadBase: 0.01,
-    moveSpreadSprint: 0.01,
-  },
-  sniper: {
-    recoilPitchBase: 0.008,
-    recoilPitchRamp: 0,
-    recoilYawRange: 0.01,
-    recoilYawDrift: 0.0002,
-    moveSpreadBase: 0.01,
-    moveSpreadSprint: 0.01,
-  },
-};
-
 export const DEFAULT_MOVEMENT_SETTINGS: MovementProfileSettings = {
   rifleWalkSpeedScale: 0.2,
   rifleJogSpeedScale: 1.08,
@@ -341,24 +242,19 @@ export const DEFAULT_MOVEMENT_SETTINGS: MovementProfileSettings = {
 
 export type CrouchMode = 'hold' | 'toggle';
 export const DEFAULT_CROUCH_MODE: CrouchMode = 'hold';
-export type InventoryOpenMode = 'toggle' | 'hold';
-export const DEFAULT_INVENTORY_OPEN_MODE: InventoryOpenMode = 'hold';
 
 export type GameSettings = {
   shadows: boolean;
   pixelRatioScale: PixelRatioScale;
   showR3fPerf: boolean;
   sensitivity: AimSensitivitySettings;
-  controller: ControllerSettings;
-  controllerBindings: ControllerBindings;
   keybinds: ControlBindings;
   crouchMode: CrouchMode;
-  inventoryOpenMode: InventoryOpenMode;
   fov: number;
   weaponAlignment: WeaponAlignmentOffset;
   crosshair: CrosshairSettings;
   movement: MovementProfileSettings;
-  weaponRecoilProfiles: WeaponRecoilProfiles;
+  loadout: WeaponLoadout;
   fpsCap: FpsCap;
   windowMode: WindowMode;
 };
@@ -379,6 +275,7 @@ export type MovementTier = 'walk' | 'jog' | 'run';
 export type WeaponSnapshotKind = 'rifle' | 'sniper';
 
 export type PlayerWeaponSlotSnapshot = {
+  weaponId: WeaponId | null;
   weaponKind: WeaponSnapshotKind | null;
   hasWeapon: boolean;
   magAmmo: number;
@@ -404,85 +301,6 @@ export type PlayerWeaponReloadSnapshot = {
   remainingMs: number;
 };
 
-export type InventoryCategory =
-  | 'weapon'
-  | 'ammo'
-  | 'attachment';
-
-export type InventoryAttachmentSlot = 'scope' | 'magazine' | 'grip' | 'muzzle';
-export type InventoryWeaponEquipSlot = 'primary' | 'secondary';
-export type InventoryEquipSlot = InventoryWeaponEquipSlot;
-
-export type InventoryItemStackSnapshot = {
-  uid: string;
-  itemId: string;
-  name: string;
-  icon: string;
-  category: InventoryCategory;
-  quantity: number;
-};
-
-export type InventoryNearbyItemSnapshot = {
-  id: string;
-  distance: number;
-  stack: InventoryItemStackSnapshot;
-};
-
-export type InventoryAttachmentSlotsSnapshot = Record<
-  InventoryAttachmentSlot,
-  InventoryItemStackSnapshot | null
->;
-
-export type InventoryBackpackSnapshot = {
-  columns: number;
-  capacity: number;
-  slots: Array<InventoryItemStackSnapshot | null>;
-};
-
-export type InventoryEquippedSnapshot = {
-  primaryAttachments: InventoryAttachmentSlotsSnapshot;
-  secondaryAttachments: InventoryAttachmentSlotsSnapshot;
-  activeQuickSlot: 'primary' | 'secondary';
-};
-
-export type InventoryPanelSnapshot = {
-  revision: number;
-  open: boolean;
-  openMode: InventoryOpenMode;
-  nearby: InventoryNearbyItemSnapshot[];
-  backpack: InventoryBackpackSnapshot;
-  equipped: InventoryEquippedSnapshot;
-};
-
-export type InventoryMoveLocation =
-  | {
-      zone: 'nearby';
-      id: string;
-    }
-  | {
-      zone: 'backpack';
-      index: number;
-    }
-  | {
-      zone: 'equip';
-      slot: InventoryEquipSlot;
-    }
-  | {
-      zone: 'attachment';
-      weaponSlot: InventoryWeaponEquipSlot;
-      slot: InventoryAttachmentSlot;
-    };
-
-export type InventoryMoveRequest = {
-  from: InventoryMoveLocation;
-  to: InventoryMoveLocation;
-};
-
-export type InventoryMoveResult = {
-  ok: boolean;
-  message?: string;
-};
-
 export const DEFAULT_PERF_METRICS: PerfMetrics = {
   fps: 0,
   frameMs: 0,
@@ -492,30 +310,6 @@ export const DEFAULT_PERF_METRICS: PerfMetrics = {
   triangles: 0,
   geometries: 0,
   textures: 0,
-};
-
-const EMPTY_INVENTORY_ATTACHMENT_SLOTS: InventoryAttachmentSlotsSnapshot = {
-  scope: null,
-  magazine: null,
-  grip: null,
-  muzzle: null,
-};
-
-export const DEFAULT_INVENTORY_PANEL_SNAPSHOT: InventoryPanelSnapshot = {
-  revision: 0,
-  open: false,
-  openMode: DEFAULT_INVENTORY_OPEN_MODE,
-  nearby: [],
-  backpack: {
-    columns: 6,
-    capacity: 24,
-    slots: Array.from({ length: 36 }, () => null),
-  },
-  equipped: {
-    primaryAttachments: { ...EMPTY_INVENTORY_ATTACHMENT_SLOTS },
-    secondaryAttachments: { ...EMPTY_INVENTORY_ATTACHMENT_SLOTS },
-    activeQuickSlot: 'primary',
-  },
 };
 
 export type PlayerSnapshot = {
@@ -529,12 +323,6 @@ export type PlayerSnapshot = {
   moving: boolean;
   grounded: boolean;
   pointerLocked: boolean;
-  controllerConnected: boolean;
-  canInteract: boolean;
-  interactWeaponKind: WeaponSnapshotKind | null;
-  inventoryPanelOpen: boolean;
-  inventoryPanelMode: InventoryOpenMode;
-  inventory: InventoryPanelSnapshot;
   weaponLoadout: PlayerWeaponLoadoutSnapshot;
   weaponReload: PlayerWeaponReloadSnapshot;
 };
@@ -550,16 +338,11 @@ export const DEFAULT_PLAYER_SNAPSHOT: PlayerSnapshot = {
   moving: false,
   grounded: true,
   pointerLocked: false,
-  controllerConnected: false,
-  canInteract: false,
-  interactWeaponKind: null,
-  inventoryPanelOpen: false,
-  inventoryPanelMode: DEFAULT_INVENTORY_OPEN_MODE,
-  inventory: DEFAULT_INVENTORY_PANEL_SNAPSHOT,
   weaponLoadout: {
     activeSlot: 'slotA',
     weaponRaised: false,
     slotA: {
+      weaponId: null,
       weaponKind: 'rifle',
       hasWeapon: false,
       magAmmo: 0,
@@ -571,15 +354,16 @@ export const DEFAULT_PLAYER_SNAPSHOT: PlayerSnapshot = {
       packAmmo: 30,
     },
     slotB: {
-      weaponKind: 'sniper',
+      weaponId: null,
+      weaponKind: 'rifle',
       hasWeapon: false,
       magAmmo: 0,
       reserveAmmo: 0,
       infiniteReserveAmmo: false,
-      maxMagAmmo: 7,
-      maxReserveAmmo: 120,
-      maxPacks: 4,
-      packAmmo: 30,
+      maxMagAmmo: 12,
+      maxReserveAmmo: 96,
+      maxPacks: 8,
+      packAmmo: 12,
     },
   },
   weaponReload: {

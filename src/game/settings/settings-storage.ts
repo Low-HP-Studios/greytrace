@@ -1,29 +1,18 @@
 import { type AudioVolumeSettings, DEFAULT_AUDIO_VOLUMES } from "../Audio";
 import {
-  DEFAULT_SKY_ID,
-  isSkyId,
-  type SkyId,
-} from "../sky-registry";
-import {
   DEFAULT_PRACTICE_MAP_ID,
   DEFAULT_AIM_SENSITIVITY_SETTINGS,
-  DEFAULT_CONTROLLER_BINDINGS,
-  DEFAULT_CONTROLLER_SETTINGS,
   DEFAULT_CROUCH_MODE,
   DEFAULT_CONTROL_BINDINGS,
   DEFAULT_CROSSHAIR_SETTINGS,
   DEFAULT_HUD_OVERLAY_TOGGLES,
-  DEFAULT_INVENTORY_OPEN_MODE,
   DEFAULT_WEAPON_ALIGNMENT,
   DEFAULT_MOVEMENT_SETTINGS,
-  DEFAULT_WEAPON_RECOIL_PROFILES,
   PRACTICE_MAP_IDS,
   type CrouchMode,
   type CrosshairColor,
   type FpsCap,
-  type InventoryOpenMode,
   type MapId,
-  type WeaponRecoilProfiles,
   type WindowMode,
   type GameSettings,
   type HudOverlayToggles,
@@ -31,6 +20,12 @@ import {
   type StressModeCount,
 } from "../types";
 import { PIXEL_RATIO_OPTIONS, STRESS_STEPS } from "./settings-constants";
+import {
+  DEFAULT_WEAPON_LOADOUT,
+  PRIMARY_WEAPON_IDS,
+  SIDEARM_WEAPON_IDS,
+  type WeaponId,
+} from "../weapons/catalog";
 import {
   DEFAULT_CHARACTER_ID,
   isCharacterId,
@@ -64,44 +59,6 @@ function cloneDefaultCrosshairSettings() {
   };
 }
 
-function cloneDefaultControllerBindings() {
-  return { ...DEFAULT_CONTROLLER_BINDINGS };
-}
-
-const LEGACY_STICK_CLICK_CONTROLLER_BINDINGS = {
-  fire: 7,
-  ads: 6,
-  jump: 0,
-  crouch: 1,
-  pickup: 2,
-  reload: 3,
-  inventory: 8,
-  pause: 9,
-  sprint: 10,
-  toggleView: 11,
-  drop: 13,
-  equipRifle: 14,
-  equipSniper: 15,
-} as const;
-
-const PRE_BUMPER_PEEK_CONTROLLER_BINDINGS = {
-  fire: 7,
-  ads: 6,
-  jump: 0,
-  crouch: 1,
-  peekLeft: 10,
-  peekRight: 11,
-  pickup: 2,
-  reload: 3,
-  inventory: 8,
-  pause: 9,
-  sprint: 4,
-  toggleView: 5,
-  drop: 13,
-  equipRifle: 14,
-  equipSniper: 15,
-} as const;
-
 const CROSSHAIR_COLORS: CrosshairColor[] = [
   "white",
   "green",
@@ -112,26 +69,19 @@ const CROSSHAIR_COLORS: CrosshairColor[] = [
 ];
 
 const CROUCH_MODES: CrouchMode[] = ["hold", "toggle"];
-const INVENTORY_OPEN_MODES: InventoryOpenMode[] = ["toggle", "hold"];
 
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
   shadows: false,
   pixelRatioScale: 1,
   showR3fPerf: false,
   sensitivity: { ...DEFAULT_AIM_SENSITIVITY_SETTINGS },
-  controller: { ...DEFAULT_CONTROLLER_SETTINGS },
-  controllerBindings: cloneDefaultControllerBindings(),
   keybinds: { ...DEFAULT_CONTROL_BINDINGS },
   crouchMode: DEFAULT_CROUCH_MODE,
-  inventoryOpenMode: DEFAULT_INVENTORY_OPEN_MODE,
   fov: 50,
   weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
   crosshair: cloneDefaultCrosshairSettings(),
   movement: { ...DEFAULT_MOVEMENT_SETTINGS },
-  weaponRecoilProfiles: {
-    rifle: { ...DEFAULT_WEAPON_RECOIL_PROFILES.rifle },
-    sniper: { ...DEFAULT_WEAPON_RECOIL_PROFILES.sniper },
-  },
+  loadout: { ...DEFAULT_WEAPON_LOADOUT },
   fpsCap: 60,
   windowMode: "fullscreen",
 };
@@ -143,7 +93,6 @@ export type PersistedSettings = {
   audioVolumes: AudioVolumeSettings;
   selectedCharacterId: string;
   selectedMapId: MapId;
-  selectedSkyId: SkyId;
 };
 
 export function createDefaultPersistedSettings(): PersistedSettings {
@@ -151,23 +100,17 @@ export function createDefaultPersistedSettings(): PersistedSettings {
     settings: {
       ...DEFAULT_GAME_SETTINGS,
       sensitivity: { ...DEFAULT_AIM_SENSITIVITY_SETTINGS },
-      controller: { ...DEFAULT_CONTROLLER_SETTINGS },
-      controllerBindings: cloneDefaultControllerBindings(),
       keybinds: { ...DEFAULT_CONTROL_BINDINGS },
       weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
       crosshair: cloneDefaultCrosshairSettings(),
       movement: { ...DEFAULT_MOVEMENT_SETTINGS },
-      weaponRecoilProfiles: {
-        rifle: { ...DEFAULT_WEAPON_RECOIL_PROFILES.rifle },
-        sniper: { ...DEFAULT_WEAPON_RECOIL_PROFILES.sniper },
-      },
+      loadout: { ...DEFAULT_WEAPON_LOADOUT },
     },
     hudPanels: { ...DEFAULT_HUD_OVERLAY_TOGGLES },
     stressCount: 0,
     audioVolumes: { ...DEFAULT_AUDIO_VOLUMES },
     selectedCharacterId: DEFAULT_CHARACTER_ID,
     selectedMapId: DEFAULT_PRACTICE_MAP_ID,
-    selectedSkyId: DEFAULT_SKY_ID,
   };
 }
 
@@ -207,10 +150,6 @@ function readMapId(value: unknown, fallback: MapId): MapId {
     : fallback;
 }
 
-function readSkyId(value: unknown, fallback: SkyId): SkyId {
-  return isSkyId(value) ? value : fallback;
-}
-
 function readClampedNumber(
   value: unknown,
   min: number,
@@ -221,13 +160,6 @@ function readClampedNumber(
     return fallback;
   }
   return Math.min(max, Math.max(min, value));
-}
-
-function readGamepadButtonIndex(value: unknown, fallback: number) {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return fallback;
-  }
-  return Math.min(15, Math.max(0, Math.round(value)));
 }
 
 function migratePercent(value: unknown): unknown {
@@ -276,15 +208,6 @@ function readCrouchMode(
     : fallback;
 }
 
-function readInventoryOpenMode(
-  value: unknown,
-  fallback: InventoryOpenMode,
-): InventoryOpenMode {
-  return INVENTORY_OPEN_MODES.includes(value as InventoryOpenMode)
-    ? (value as InventoryOpenMode)
-    : fallback;
-}
-
 const FPS_CAP_VALUES: FpsCap[] = [0, 30, 60, 120, 144, 240];
 const WINDOW_MODE_VALUES: WindowMode[] = ["windowed", "fullscreen", "borderless"];
 
@@ -308,10 +231,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   const sensitivity = isRecord(settings.sensitivity)
     ? settings.sensitivity
     : {};
-  const controller = isRecord(settings.controller) ? settings.controller : {};
-  const controllerBindings = isRecord(settings.controllerBindings)
-    ? settings.controllerBindings
-    : {};
   const keybinds = isRecord(settings.keybinds) ? settings.keybinds : {};
   const weaponAlignment = isRecord(settings.weaponAlignment)
     ? settings.weaponAlignment
@@ -332,15 +251,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   const redDotOuterLines = isRecord(redDot.outerLines) ? redDot.outerLines : {};
   const redDotOutline = isRecord(redDot.outline) ? redDot.outline : {};
   const movement = isRecord(settings.movement) ? settings.movement : {};
-  const weaponRecoilProfiles = isRecord(settings.weaponRecoilProfiles)
-    ? settings.weaponRecoilProfiles
-    : {};
-  const rifleRecoilProfile = isRecord(weaponRecoilProfiles.rifle)
-    ? weaponRecoilProfiles.rifle
-    : {};
-  const sniperRecoilProfile = isRecord(weaponRecoilProfiles.sniper)
-    ? weaponRecoilProfiles.sniper
-    : {};
+  const loadout = isRecord(settings.loadout) ? settings.loadout : {};
   const audioVolumes = isRecord(value.audioVolumes) ? value.audioVolumes : {};
   const hasExplicitReloadBinding = typeof keybinds.reload === "string" &&
     keybinds.reload.length > 0;
@@ -352,114 +263,11 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
     keybinds.reset,
     defaults.settings.keybinds.reset,
   );
-  const parsedTabBinding = readString(
-    keybinds.tab,
-    defaults.settings.keybinds.tab,
-  );
   // v1 used KeyR for reset and had no reload binding; migrate reset off R.
   const migratedResetBinding = !hasExplicitReloadBinding &&
       parsedResetBinding === "KeyR"
     ? defaults.settings.keybinds.reset
     : parsedResetBinding;
-
-  const hasPeekLeftBinding = Object.prototype.hasOwnProperty.call(
-    controllerBindings,
-    "peekLeft",
-  );
-  const hasPeekRightBinding = Object.prototype.hasOwnProperty.call(
-    controllerBindings,
-    "peekRight",
-  );
-  const parsedControllerBindings = {
-    fire: readGamepadButtonIndex(
-      controllerBindings.fire,
-      defaults.settings.controllerBindings.fire,
-    ),
-    ads: readGamepadButtonIndex(
-      controllerBindings.ads,
-      defaults.settings.controllerBindings.ads,
-    ),
-    jump: readGamepadButtonIndex(
-      controllerBindings.jump,
-      defaults.settings.controllerBindings.jump,
-    ),
-    crouch: readGamepadButtonIndex(
-      controllerBindings.crouch,
-      defaults.settings.controllerBindings.crouch,
-    ),
-    peekLeft: readGamepadButtonIndex(
-      controllerBindings.peekLeft,
-      defaults.settings.controllerBindings.peekLeft,
-    ),
-    peekRight: readGamepadButtonIndex(
-      controllerBindings.peekRight,
-      defaults.settings.controllerBindings.peekRight,
-    ),
-    pickup: readGamepadButtonIndex(
-      controllerBindings.pickup,
-      defaults.settings.controllerBindings.pickup,
-    ),
-    reload: readGamepadButtonIndex(
-      controllerBindings.reload,
-      defaults.settings.controllerBindings.reload,
-    ),
-    inventory: readGamepadButtonIndex(
-      controllerBindings.inventory,
-      defaults.settings.controllerBindings.inventory,
-    ),
-    pause: readGamepadButtonIndex(
-      controllerBindings.pause,
-      defaults.settings.controllerBindings.pause,
-    ),
-    sprint: readGamepadButtonIndex(
-      controllerBindings.sprint,
-      defaults.settings.controllerBindings.sprint,
-    ),
-    toggleView: readGamepadButtonIndex(
-      controllerBindings.toggleView,
-      defaults.settings.controllerBindings.toggleView,
-    ),
-    drop: readGamepadButtonIndex(
-      controllerBindings.drop,
-      defaults.settings.controllerBindings.drop,
-    ),
-    equipRifle: readGamepadButtonIndex(
-      controllerBindings.equipRifle,
-      defaults.settings.controllerBindings.equipRifle,
-    ),
-    equipSniper: readGamepadButtonIndex(
-      controllerBindings.equipSniper,
-      defaults.settings.controllerBindings.equipSniper,
-    ),
-  };
-  const isLegacyStickClickLayout = (
-    Object.entries(LEGACY_STICK_CLICK_CONTROLLER_BINDINGS) as Array<
-      [keyof typeof LEGACY_STICK_CLICK_CONTROLLER_BINDINGS, number]
-    >
-  ).every(([key, value]) => parsedControllerBindings[key] === value);
-  if (
-    !hasPeekLeftBinding &&
-    !hasPeekRightBinding &&
-    isLegacyStickClickLayout
-  ) {
-    parsedControllerBindings.sprint = DEFAULT_CONTROLLER_BINDINGS.sprint;
-    parsedControllerBindings.toggleView =
-      DEFAULT_CONTROLLER_BINDINGS.toggleView;
-    parsedControllerBindings.peekLeft = DEFAULT_CONTROLLER_BINDINGS.peekLeft;
-    parsedControllerBindings.peekRight = DEFAULT_CONTROLLER_BINDINGS.peekRight;
-  }
-  const usesPreBumperPeekDefaults = (
-    Object.entries(PRE_BUMPER_PEEK_CONTROLLER_BINDINGS) as Array<
-      [keyof typeof PRE_BUMPER_PEEK_CONTROLLER_BINDINGS, number]
-    >
-  ).every(([key, value]) => parsedControllerBindings[key] === value);
-  if (usesPreBumperPeekDefaults) {
-    parsedControllerBindings.sprint = DEFAULT_CONTROLLER_BINDINGS.sprint;
-    parsedControllerBindings.toggleView =
-      DEFAULT_CONTROLLER_BINDINGS.toggleView;
-    parsedControllerBindings.peekLeft = DEFAULT_CONTROLLER_BINDINGS.peekLeft;
-    parsedControllerBindings.peekRight = DEFAULT_CONTROLLER_BINDINGS.peekRight;
-  }
 
   return {
     settings: {
@@ -476,10 +284,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
       crouchMode: readCrouchMode(
         settings.crouchMode,
         defaults.settings.crouchMode,
-      ),
-      inventoryOpenMode: readInventoryOpenMode(
-        settings.inventoryOpenMode,
-        defaults.settings.inventoryOpenMode,
       ),
       sensitivity: {
         look: readClampedNumber(
@@ -507,53 +311,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           defaults.settings.sensitivity.vertical,
         ),
       },
-      controller: {
-        enabled: readBoolean(
-          controller.enabled,
-          defaults.settings.controller.enabled,
-        ),
-        vibrationEnabled: readBoolean(
-          controller.vibrationEnabled,
-          defaults.settings.controller.vibrationEnabled,
-        ),
-        moveDeadzone: readClampedNumber(
-          controller.moveDeadzone,
-          0,
-          0.4,
-          defaults.settings.controller.moveDeadzone,
-        ),
-        lookDeadzone: readClampedNumber(
-          controller.lookDeadzone,
-          0,
-          0.35,
-          defaults.settings.controller.lookDeadzone,
-        ),
-        lookSensitivityX: readClampedNumber(
-          controller.lookSensitivityX,
-          0.2,
-          3,
-          defaults.settings.controller.lookSensitivityX,
-        ),
-        lookSensitivityY: readClampedNumber(
-          controller.lookSensitivityY,
-          0.2,
-          3,
-          defaults.settings.controller.lookSensitivityY,
-        ),
-        toggleSprint: readBoolean(
-          controller.toggleSprint,
-          defaults.settings.controller.toggleSprint,
-        ),
-        invertMoveY: readBoolean(
-          controller.invertMoveY,
-          defaults.settings.controller.invertMoveY,
-        ),
-        invertY: readBoolean(
-          controller.invertY,
-          defaults.settings.controller.invertY,
-        ),
-      },
-      controllerBindings: parsedControllerBindings,
       keybinds: {
         moveForward: readString(
           keybinds.moveForward,
@@ -578,12 +335,9 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         ),
         crouch: readString(keybinds.crouch, defaults.settings.keybinds.crouch),
         jump: readString(keybinds.jump, defaults.settings.keybinds.jump),
-        pickup: readString(keybinds.pickup, defaults.settings.keybinds.pickup),
-        drop: readString(keybinds.drop, defaults.settings.keybinds.drop),
         unarm: readString(keybinds.unarm, defaults.settings.keybinds.unarm),
         reload: parsedReloadBinding,
         reset: migratedResetBinding,
-        tab: parsedTabBinding,
         equipRifle: readString(
           keybinds.equipRifle,
           defaults.settings.keybinds.equipRifle,
@@ -935,84 +689,18 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           defaults.settings.movement.rifleRunLateralThreshold,
         ),
       },
-      weaponRecoilProfiles: {
-        rifle: {
-          recoilPitchBase: readClampedNumber(
-            rifleRecoilProfile.recoilPitchBase,
-            0,
-            0.25,
-            defaults.settings.weaponRecoilProfiles.rifle.recoilPitchBase,
-          ),
-          recoilPitchRamp: readClampedNumber(
-            rifleRecoilProfile.recoilPitchRamp,
-            0,
-            0.02,
-            defaults.settings.weaponRecoilProfiles.rifle.recoilPitchRamp,
-          ),
-          recoilYawRange: readClampedNumber(
-            rifleRecoilProfile.recoilYawRange,
-            0,
-            0.15,
-            defaults.settings.weaponRecoilProfiles.rifle.recoilYawRange,
-          ),
-          recoilYawDrift: readClampedNumber(
-            rifleRecoilProfile.recoilYawDrift,
-            0,
-            0.02,
-            defaults.settings.weaponRecoilProfiles.rifle.recoilYawDrift,
-          ),
-          moveSpreadBase: readClampedNumber(
-            rifleRecoilProfile.moveSpreadBase,
-            0,
-            1,
-            defaults.settings.weaponRecoilProfiles.rifle.moveSpreadBase,
-          ),
-          moveSpreadSprint: readClampedNumber(
-            rifleRecoilProfile.moveSpreadSprint,
-            0,
-            1,
-            defaults.settings.weaponRecoilProfiles.rifle.moveSpreadSprint,
-          ),
-        },
-        sniper: {
-          recoilPitchBase: readClampedNumber(
-            sniperRecoilProfile.recoilPitchBase,
-            0,
-            0.5,
-            defaults.settings.weaponRecoilProfiles.sniper.recoilPitchBase,
-          ),
-          recoilPitchRamp: readClampedNumber(
-            sniperRecoilProfile.recoilPitchRamp,
-            0,
-            0.04,
-            defaults.settings.weaponRecoilProfiles.sniper.recoilPitchRamp,
-          ),
-          recoilYawRange: readClampedNumber(
-            sniperRecoilProfile.recoilYawRange,
-            0,
-            1,
-            defaults.settings.weaponRecoilProfiles.sniper.recoilYawRange,
-          ),
-          recoilYawDrift: readClampedNumber(
-            sniperRecoilProfile.recoilYawDrift,
-            0,
-            0.02,
-            defaults.settings.weaponRecoilProfiles.sniper.recoilYawDrift,
-          ),
-          moveSpreadBase: readClampedNumber(
-            sniperRecoilProfile.moveSpreadBase,
-            0,
-            1,
-            defaults.settings.weaponRecoilProfiles.sniper.moveSpreadBase,
-          ),
-          moveSpreadSprint: readClampedNumber(
-            sniperRecoilProfile.moveSpreadSprint,
-            0,
-            1,
-            defaults.settings.weaponRecoilProfiles.sniper.moveSpreadSprint,
-          ),
-        },
-      } as WeaponRecoilProfiles,
+      loadout: {
+        primary: readLoadoutWeapon(
+          loadout.primary,
+          PRIMARY_WEAPON_IDS,
+          defaults.settings.loadout.primary,
+        ),
+        sidearm: readLoadoutWeapon(
+          loadout.sidearm,
+          SIDEARM_WEAPON_IDS,
+          defaults.settings.loadout.sidearm,
+        ),
+      },
       fpsCap: readFpsCap(settings.fpsCap, defaults.settings.fpsCap),
       windowMode: readWindowMode(settings.windowMode, defaults.settings.windowMode),
     },
@@ -1023,7 +711,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
       defaults.selectedCharacterId,
     ),
     selectedMapId: readMapId(value.selectedMapId, defaults.selectedMapId),
-    selectedSkyId: readSkyId(value.selectedSkyId, defaults.selectedSkyId),
     audioVolumes: {
       master: readClampedNumber(
         audioVolumes.master,
@@ -1092,4 +779,14 @@ export function savePersistedSettings(settings: PersistedSettings) {
   } catch {
     // Ignore storage write failures (private mode/quota) and keep game usable.
   }
+}
+
+function readLoadoutWeapon(
+  value: unknown,
+  allowed: readonly WeaponId[],
+  fallback: WeaponId,
+): WeaponId {
+  return typeof value === "string" && (allowed as readonly string[]).includes(value)
+    ? (value as WeaponId)
+    : fallback;
 }

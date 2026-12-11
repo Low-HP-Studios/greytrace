@@ -1,0 +1,695 @@
+{
+  "round": 4,
+  "title": "Round 4: Arc, Tally, Pike and Grinder",
+  "assetsRoot": "review/assets",
+  "styleDirection": {
+    "infoFile": "models/styles.json",
+    "options": [
+      "a",
+      "b",
+      "c"
+    ]
+  },
+  "soundFiles": {
+    "shots": [
+      "shot_1.wav",
+      "shot_2.wav",
+      "shot_3.wav"
+    ],
+    "tail": "tail.wav",
+    "farShot": "far_shot.wav",
+    "farTail": "far_tail.wav",
+    "info": "info.json"
+  },
+  "referenceSound": {
+    "name": "Forge in game (shot 1)",
+    "url": "/assets/audio/weapons/forge/shot_1.wav"
+  },
+  "guns": [
+    {
+      "id": "arc",
+      "name": "Arc",
+      "class": "rifle",
+      "models": {
+        "file": "models/r4/arc/{model}/gt_wpn_arc.glb",
+        "infoFile": "models/r4/arc/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "iron",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/a/gt_opt_reddot.glb"
+          },
+          {
+            "id": "holo-v1",
+            "name": "Holo V1",
+            "file": "models/r4/optics/v1/gt_opt_holo.glb",
+            "infoFile": "models/r4/optics/variants.json",
+            "infoKey": "holo",
+            "infoId": "v1"
+          },
+          {
+            "id": "holo-v2",
+            "name": "Holo V2",
+            "file": "models/r4/optics/v2/gt_opt_holo.glb",
+            "infoFile": "models/r4/optics/variants.json",
+            "infoKey": "holo",
+            "infoId": "v2"
+          },
+          {
+            "id": "2x-v1",
+            "name": "2x scope V1",
+            "file": "models/r2/optics/v1/gt_opt_2x.glb",
+            "magnified": true,
+            "infoFile": "models/r2/optics/variants.json",
+            "infoKey": "2x",
+            "infoId": "v1"
+          },
+          {
+            "id": "2x-v2",
+            "name": "2x scope V2",
+            "file": "models/r2/optics/v2/gt_opt_2x.glb",
+            "magnified": true,
+            "infoFile": "models/r2/optics/variants.json",
+            "infoKey": "2x",
+            "infoId": "v2"
+          }
+        ]
+      },
+      "soundDir": "sounds/arc/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "tally",
+      "name": "Tally",
+      "class": "rifle",
+      "models": {
+        "file": "models/r4/tally/{model}/gt_wpn_tally.glb",
+        "infoFile": "models/r4/tally/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "2x-v1",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/a/gt_opt_reddot.glb"
+          },
+          {
+            "id": "holo-v1",
+            "name": "Holo V1",
+            "file": "models/r4/optics/v1/gt_opt_holo.glb",
+            "infoFile": "models/r4/optics/variants.json",
+            "infoKey": "holo",
+            "infoId": "v1"
+          },
+          {
+            "id": "holo-v2",
+            "name": "Holo V2",
+            "file": "models/r4/optics/v2/gt_opt_holo.glb",
+            "infoFile": "models/r4/optics/variants.json",
+            "infoKey": "holo",
+            "infoId": "v2"
+          },
+          {
+            "id": "2x-v1",
+            "name": "2x scope V1",
+            "file": "models/r2/optics/v1/gt_opt_2x.glb",
+            "magnified": true,
+            "infoFile": "models/r2/optics/variants.json",
+            "infoKey": "2x",
+            "infoId": "v1"
+          },
+          {
+            "id": "2x-v2",
+            "name": "2x scope V2",
+            "file": "models/r2/optics/v2/gt_opt_2x.glb",
+            "magnified": true,
+            "infoFile": "models/r2/optics/variants.json",
+            "infoKey": "2x",
+            "infoId": "v2"
+          },
+          {
+            "id": "4x-v1",
+            "name": "4x scope V1",
+            "file": "models/r4/optics/v1/gt_opt_4x.glb",
+            "magnified": true,
+            "infoFile": "models/r4/optics/variants.json",
+            "infoKey": "4x",
+            "infoId": "v1"
+          },
+          {
+            "id": "4x-v2",
+            "name": "4x scope V2",
+            "file": "models/r4/optics/v2/gt_opt_4x.glb",
+            "magnified": true,
+            "infoFile": "models/r4/optics/variants.json",
+            "infoKey": "4x",
+            "infoId": "v2"
+          }
+        ]
+      },
+      "soundDir": "sounds/tally/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "pike",
+      "name": "Pike",
+      "class": "sniper",
+      "models": {
+        "file": "models/r4/pike/{model}/gt_wpn_pike.glb",
+        "infoFile": "models/r4/pike/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": false,
+        "default": "4x-v1",
+        "optics": [
+          {
+            "id": "4x-v1",
+            "name": "4x scope V1",
+            "file": "models/r4/optics/v1/gt_opt_4x.glb",
+            "magnified": true,
+            "infoFile": "models/r4/optics/variants.json",
+            "infoKey": "4x",
+            "infoId": "v1"
+          },
+          {
+            "id": "4x-v2",
+            "name": "4x scope V2",
+            "file": "models/r4/optics/v2/gt_opt_4x.glb",
+            "magnified": true,
+            "infoFile": "models/r4/optics/variants.json",
+            "infoKey": "4x",
+            "infoId": "v2"
+          },
+          {
+            "id": "2x-v1",
+            "name": "2x scope V1",
+            "file": "models/r2/optics/v1/gt_opt_2x.glb",
+            "magnified": true,
+            "infoFile": "models/r2/optics/variants.json",
+            "infoKey": "2x",
+            "infoId": "v1"
+          },
+          {
+            "id": "2x-v2",
+            "name": "2x scope V2",
+            "file": "models/r2/optics/v2/gt_opt_2x.glb",
+            "magnified": true,
+            "infoFile": "models/r2/optics/variants.json",
+            "infoKey": "2x",
+            "infoId": "v2"
+          },
+          {
+            "id": "8x-v1",
+            "name": "8x scope V1",
+            "file": "models/r2/optics/v1/gt_opt_8x.glb",
+            "magnified": true,
+            "infoFile": "models/r2/optics/variants.json",
+            "infoKey": "8x",
+            "infoId": "v1"
+          },
+          {
+            "id": "8x-v2",
+            "name": "8x scope V2",
+            "file": "models/r2/optics/v2/gt_opt_8x.glb",
+            "magnified": true,
+            "infoFile": "models/r2/optics/variants.json",
+            "infoKey": "8x",
+            "infoId": "v2"
+          }
+        ]
+      },
+      "soundDir": "sounds/pike/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "grinder",
+      "name": "Grinder",
+      "class": "heavy",
+      "models": {
+        "file": "models/r4/grinder/{model}/gt_wpn_grinder.glb",
+        "infoFile": "models/r4/grinder/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "iron",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/a/gt_opt_reddot.glb"
+          },
+          {
+            "id": "holo-v1",
+            "name": "Holo V1",
+            "file": "models/r4/optics/v1/gt_opt_holo.glb",
+            "infoFile": "models/r4/optics/variants.json",
+            "infoKey": "holo",
+            "infoId": "v1"
+          },
+          {
+            "id": "holo-v2",
+            "name": "Holo V2",
+            "file": "models/r4/optics/v2/gt_opt_holo.glb",
+            "infoFile": "models/r4/optics/variants.json",
+            "infoKey": "holo",
+            "infoId": "v2"
+          },
+          {
+            "id": "2x-v1",
+            "name": "2x scope V1",
+            "file": "models/r2/optics/v1/gt_opt_2x.glb",
+            "magnified": true,
+            "infoFile": "models/r2/optics/variants.json",
+            "infoKey": "2x",
+            "infoId": "v1"
+          },
+          {
+            "id": "2x-v2",
+            "name": "2x scope V2",
+            "file": "models/r2/optics/v2/gt_opt_2x.glb",
+            "magnified": true,
+            "infoFile": "models/r2/optics/variants.json",
+            "infoKey": "2x",
+            "infoId": "v2"
+          }
+        ]
+      },
+      "soundDir": "sounds/grinder/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "hornet",
+      "name": "Hornet",
+      "class": "sidearm",
+      "models": {
+        "file": "models/r3/hornet/{model}/gt_wpn_hornet.glb",
+        "infoFile": "models/r3/hornet/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "iron",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/a/gt_opt_reddot.glb"
+          }
+        ]
+      },
+      "soundDir": "sounds/hornet/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "lancer",
+      "name": "Lancer",
+      "class": "sidearm",
+      "models": {
+        "file": "models/r3/lancer/{model}/gt_wpn_lancer.glb",
+        "infoFile": "models/r3/lancer/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "iron",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/a/gt_opt_reddot.glb"
+          }
+        ]
+      },
+      "soundDir": "sounds/lancer/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "hush",
+      "name": "Hush",
+      "class": "smg",
+      "models": {
+        "file": "models/r3/hush/{model}/gt_wpn_hush.glb",
+        "infoFile": "models/r3/hush/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "iron",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/a/gt_opt_reddot.glb"
+          },
+          {
+            "id": "2x-v1",
+            "name": "2x scope V1",
+            "file": "models/r2/optics/v1/gt_opt_2x.glb",
+            "magnified": true,
+            "infoKey": "2x",
+            "infoId": "v1",
+            "infoFile": "models/r2/optics/variants.json"
+          },
+          {
+            "id": "2x-v2",
+            "name": "2x scope V2",
+            "file": "models/r2/optics/v2/gt_opt_2x.glb",
+            "magnified": true,
+            "infoKey": "2x",
+            "infoId": "v2",
+            "infoFile": "models/r2/optics/variants.json"
+          }
+        ]
+      },
+      "soundDir": "sounds/hush/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "breach",
+      "name": "Breach",
+      "class": "shotgun",
+      "models": {
+        "file": "models/r3/breach/{model}/gt_wpn_breach.glb",
+        "infoFile": "models/r3/breach/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "iron",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/a/gt_opt_reddot.glb"
+          }
+        ]
+      },
+      "soundDir": "sounds/breach/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "anvil",
+      "name": "Anvil",
+      "class": "sidearm",
+      "models": {
+        "file": "models/r2/anvil/{model}/gt_wpn_anvil.glb",
+        "infoFile": "models/r2/anvil/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "iron",
+        "optics": []
+      },
+      "soundDir": "sounds/anvil/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "viper",
+      "name": "Viper",
+      "class": "smg",
+      "models": {
+        "file": "models/r2/viper/{model}/gt_wpn_viper.glb",
+        "infoFile": "models/r2/viper/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "iron",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/a/gt_opt_reddot.glb"
+          },
+          {
+            "id": "2x-v1",
+            "name": "2x scope V1",
+            "file": "models/r2/optics/v1/gt_opt_2x.glb",
+            "magnified": true,
+            "infoKey": "2x",
+            "infoId": "v1",
+            "infoFile": "models/r2/optics/variants.json"
+          },
+          {
+            "id": "2x-v2",
+            "name": "2x scope V2",
+            "file": "models/r2/optics/v2/gt_opt_2x.glb",
+            "magnified": true,
+            "infoKey": "2x",
+            "infoId": "v2",
+            "infoFile": "models/r2/optics/variants.json"
+          },
+          {
+            "id": "holo-v1",
+            "name": "Holo V1",
+            "file": "models/r4/optics/v1/gt_opt_holo.glb",
+            "infoFile": "models/r4/optics/variants.json",
+            "infoKey": "holo",
+            "infoId": "v1"
+          },
+          {
+            "id": "holo-v2",
+            "name": "Holo V2",
+            "file": "models/r4/optics/v2/gt_opt_holo.glb",
+            "infoFile": "models/r4/optics/variants.json",
+            "infoKey": "holo",
+            "infoId": "v2"
+          }
+        ]
+      },
+      "soundDir": "sounds/viper/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "kestrel",
+      "name": "Kestrel",
+      "class": "sniper",
+      "models": {
+        "file": "models/r2/kestrel/{model}/gt_wpn_kestrel.glb",
+        "infoFile": "models/r2/kestrel/variants.json",
+        "options": [
+          "v1",
+          "v2",
+          "v3"
+        ]
+      },
+      "sights": {
+        "iron": false,
+        "default": "8x-v1",
+        "optics": [
+          {
+            "id": "8x-v1",
+            "name": "8x scope V1",
+            "file": "models/r2/optics/v1/gt_opt_8x.glb",
+            "magnified": true,
+            "infoKey": "8x",
+            "infoId": "v1",
+            "infoFile": "models/r2/optics/variants.json"
+          },
+          {
+            "id": "8x-v2",
+            "name": "8x scope V2",
+            "file": "models/r2/optics/v2/gt_opt_8x.glb",
+            "magnified": true,
+            "infoKey": "8x",
+            "infoId": "v2",
+            "infoFile": "models/r2/optics/variants.json"
+          },
+          {
+            "id": "2x-v1",
+            "name": "2x scope V1",
+            "file": "models/r2/optics/v1/gt_opt_2x.glb",
+            "magnified": true,
+            "infoKey": "2x",
+            "infoId": "v1",
+            "infoFile": "models/r2/optics/variants.json"
+          },
+          {
+            "id": "2x-v2",
+            "name": "2x scope V2",
+            "file": "models/r2/optics/v2/gt_opt_2x.glb",
+            "magnified": true,
+            "infoKey": "2x",
+            "infoId": "v2",
+            "infoFile": "models/r2/optics/variants.json"
+          }
+        ]
+      },
+      "soundDir": "sounds/kestrel/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "forge",
+      "name": "Forge",
+      "class": "rifle",
+      "models": {
+        "file": "models/{model}/gt_wpn_forge.glb",
+        "infoFile": "models/styles.json",
+        "options": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "reddot",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/{model}/gt_opt_reddot.glb"
+          },
+          {
+            "id": "holo-v1",
+            "name": "Holo V1",
+            "file": "models/r4/optics/v1/gt_opt_holo.glb",
+            "infoFile": "models/r4/optics/variants.json",
+            "infoKey": "holo",
+            "infoId": "v1"
+          },
+          {
+            "id": "holo-v2",
+            "name": "Holo V2",
+            "file": "models/r4/optics/v2/gt_opt_holo.glb",
+            "infoFile": "models/r4/optics/variants.json",
+            "infoKey": "holo",
+            "infoId": "v2"
+          }
+        ]
+      },
+      "soundDir": "sounds/forge/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "wren",
+      "name": "Wren",
+      "class": "sidearm",
+      "models": {
+        "file": "models/{model}/gt_wpn_wren.glb",
+        "infoFile": "models/styles.json",
+        "options": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "sights": {
+        "iron": true,
+        "default": "reddot",
+        "optics": [
+          {
+            "id": "reddot",
+            "name": "Red dot",
+            "file": "models/{model}/gt_opt_reddot.glb"
+          }
+        ]
+      },
+      "soundDir": "sounds/wren/{option}",
+      "soundOptions": [
+        "a",
+        "b",
+        "c"
+      ]
+    }
+  ]
+}

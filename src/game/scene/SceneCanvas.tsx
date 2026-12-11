@@ -13,11 +13,7 @@ import { Perf } from "r3f-perf";
 import * as THREE from "three";
 import type { AudioVolumeSettings } from "../Audio";
 import { markBootEvent } from "../boot-trace";
-import {
-  getSkyById,
-  type SceneLightingPreset,
-  type SkyId,
-} from "../sky-registry";
+import { DAY_ENVIRONMENT, type SceneLightingPreset } from "./day-environment";
 import {
   Targets,
   resetTargets,
@@ -26,9 +22,6 @@ import {
 } from "../Targets";
 import type {
   GameSettings,
-  InventoryMoveLocation,
-  InventoryMoveRequest,
-  InventoryMoveResult,
   PerfMetrics,
   PlayerSnapshot,
   ScenePresentation,
@@ -43,7 +36,6 @@ import {
   type AimingState,
   type ShotFiredState,
 } from "./GameplayRuntime";
-import type { BlockingVolume } from "../map-layout";
 import type { CharacterModelOverride } from "./CharacterModel";
 import { PracticeMapEnvironment, StressBoxes } from "./MapEnvironment";
 import {
@@ -51,11 +43,7 @@ import {
   RANGE_PRACTICE_MAP,
   type PracticeMapDefinition,
 } from "./practice-maps";
-import {
-  CANVAS_CAMERA,
-  CANVAS_GL,
-  TARGET_FLASH_MS,
-} from "./scene-constants";
+import { CANVAS_CAMERA, CANVAS_GL, TARGET_FLASH_MS } from "./scene-constants";
 
 export type { HitMarkerKind, AimingState, ShotFiredState };
 
@@ -157,9 +145,6 @@ export type SceneHandle = {
   requestPointerLock: () => void;
   releasePointerLock: () => void;
   hasPointerLock: () => boolean;
-  dropWeaponForReturn: () => void;
-  moveInventoryItem: (request: InventoryMoveRequest) => InventoryMoveResult;
-  quickMoveInventoryItem: (location: InventoryMoveLocation) => InventoryMoveResult;
   resetForMenu: () => void;
 };
 
@@ -168,7 +153,6 @@ type SceneProps = {
   audioVolumes: AudioVolumeSettings;
   stressCount: StressModeCount;
   practiceMap: PracticeMapDefinition;
-  selectedSkyId: SkyId;
   booting: boolean;
   deferredAssetsEnabled: boolean;
   presentation: ScenePresentation;
@@ -318,7 +302,6 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
   audioVolumes,
   stressCount,
   practiceMap,
-  selectedSkyId,
   booting,
   deferredAssetsEnabled,
   presentation,
@@ -355,40 +338,12 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
     : TRANSITION_FRAME_INTERVAL_MS;
   const isBootReveal = presentation.phase === "bootReveal";
   const isLobbyStage = presentation.phase === "menu";
-  const [glbCollisionVolumes, setGlbCollisionVolumes] = useState<readonly BlockingVolume[]>([]);
-
-  const handleCollisionReady = useCallback((volumes: readonly BlockingVolume[]) => {
-    setGlbCollisionVolumes(volumes);
-  }, []);
-
-  useEffect(() => {
-    setGlbCollisionVolumes([]);
-  }, [practiceMap.id]);
-
-  const runtimePracticeMap = useMemo<PracticeMapDefinition>(() => {
-    if (
-      practiceMap.environment.kind !== "school-glb" ||
-      glbCollisionVolumes.length === 0
-    ) {
-      return practiceMap;
-    }
-    return {
-      ...practiceMap,
-      blockingVolumes: [
-        ...(practiceMap.blockingVolumes ?? []),
-        ...glbCollisionVolumes,
-      ],
-    };
-  }, [practiceMap, glbCollisionVolumes]);
-
   const renderedPracticeMap = !booting && presentation.phase === "playing"
     ? practiceMap
     : RANGE_PRACTICE_MAP;
   const paceEnabled = lobbyFrameCapEnabled;
   const showSkyBackdrop = !isBootReveal && !isLobbyStage;
-  const selectedSky = useMemo(() => getSkyById(selectedSkyId), [selectedSkyId]);
-  const selectedSkyAssetUrl = selectedSky.assetUrl;
-  const selectedSkyTheme = selectedSky.environmentTheme;
+  const selectedSkyTheme = DAY_ENVIRONMENT;
   const useRangeTheme = renderedPracticeMap.id === RANGE_PRACTICE_MAP.id;
 
   const dpr = useMemo(() => {
@@ -577,21 +532,6 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
     hasPointerLock: () => {
       return runtimeRef.current?.hasPointerLock() ?? false;
     },
-    dropWeaponForReturn: () => {
-      runtimeRef.current?.dropWeaponForReturn();
-    },
-    moveInventoryItem: (request) => {
-      return runtimeRef.current?.moveInventoryItem(request) ?? {
-        ok: false,
-        message: "Runtime unavailable.",
-      };
-    },
-    quickMoveInventoryItem: (location) => {
-      return runtimeRef.current?.quickMoveInventoryItem(location) ?? {
-        ok: false,
-        message: "Runtime unavailable.",
-      };
-    },
     resetForMenu: () => {
       handleResetTargets();
       runtimeRef.current?.resetForMenu();
@@ -661,9 +601,7 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
         shadows={settings.shadows}
         theme={worldTheme}
         floorGridOpacity={floorGridOpacity}
-        onCollisionReady={handleCollisionReady}
         showSkyBackdrop={showSkyBackdrop}
-        skyAssetUrl={selectedSkyAssetUrl}
         skyTheme={selectedSkyTheme}
         surfaceBlend={rangeThemeBlend}
         stageFloorColor={stageFloorColor}
@@ -682,20 +620,17 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
       />
       <GameplayRuntime
         ref={runtimeRef}
-        practiceMap={runtimePracticeMap}
+        practiceMap={practiceMap}
         audioVolumes={audioVolumes}
         presentation={presentation}
         gameplayInputEnabled={gameplayInputEnabled}
         sensitivity={settings.sensitivity}
-        controllerSettings={settings.controller}
-        controllerBindings={settings.controllerBindings}
         keybinds={settings.keybinds}
         crouchMode={settings.crouchMode}
-        inventoryOpenMode={settings.inventoryOpenMode}
         fov={settings.fov}
         weaponAlignment={settings.weaponAlignment}
         movement={settings.movement}
-        weaponRecoilProfiles={settings.weaponRecoilProfiles}
+        loadout={settings.loadout}
         targets={targets}
         targetVisualRegistryRef={targetVisualRegistryRef}
         onTargetHit={handleTargetHit}
@@ -708,7 +643,6 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
         onActiveWeaponChange={onActiveWeaponChange}
         onSniperRechamberChange={onSniperRechamberChange}
         onAimingStateChange={onAimingStateChange}
-        deferredAssetsEnabled={deferredAssetsEnabled}
         onCriticalAssetsReadyChange={setRuntimeAssetsReady}
         characterOverride={characterOverride}
         onPauseMenuToggle={onPauseMenuToggle}

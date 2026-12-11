@@ -225,3 +225,48 @@ Browser smoke check reached the lobby, opened settings/audio, entered TDM practi
 and returned through the pause menu. Pointer capture did not complete in the embedded
 browser (Chromium UnknownError), so mouse aiming, firing, audible playback, and fullscreen
 still need a normal-browser manual pass. No deployment or release changes were published.
+
+
+## 2026-12-09 - Pivot to an aim and movement trainer; cut off-plan systems
+
+Greytrace becomes an aim and movement trainer for players of tactical, battle royale and
+arena shooters (mouse and keyboard, first and third person). Planned phases: cut, custom
+assets (player model, sounds), aim feel (sensitivity/FOV import), aim drills, movement drills.
+
+Removed: inventory and weapon pickups (players spawn with rifle + sniper and unlimited reserve
+ammo), PUBG-style HUD (replaced by a minimal ammo readout), gamepad support, unused MainMenu and
+lobby character screens, School map code, lobby music, unreferenced assets, and six character
+models without recorded licenses. Trooper remains as the placeholder character.
+
+Constraint: do not copy other games' maps, characters, weapon models, sounds or HUDs.
+Movement presets are original and tunable. Converting sensitivity values from other games is fine.
+
+Validation: typecheck and production build pass; lint reports zero errors and the same 12
+warnings. Embedded-browser smoke check reached the lobby, entered Range and Arena with both
+weapons equipped, and opened settings. Pointer lock is unavailable in the embedded browser, so
+aiming, firing and the in-game ammo HUD need a normal-browser pass.
+
+## 2026-12-09 - One static day environment; remove deathmatch arena
+
+Removed the three selectable sky themes (Northern Lights, Anime Sky, Space Nebula) and
+their GLB domes in favour of one procedural day sky (`drei` `Sky`) with fixed lighting in
+`scene/day-environment.ts`. Removed the deathmatch `Arena` map (`map1`) and its procedural
+environment. Only `Range` remains until the configurable arena is built after the asset phase.
+Jump-pad runtime support stays, since the new arena will likely reuse it.
+
+## 2026-12-09 - Data-driven weapons: 13 original guns with learnable recoil
+
+Replaced the fixed rifle and sniper with a catalog of 13 original guns (`weapons/catalog.ts`):
+four sidearms, two SMGs, a shotgun, three rifles, two snipers and a heavy. A loadout is one
+primary plus one sidearm, picked in the lobby's Loadout tab and saved in settings.
+
+Shooting aims for stable, learnable feel: accurate first shots when still, inaccuracy that
+scales with speed, a fixed spray pattern per gun with small noise, spray recovery after
+release, and camera recoil that returns over the gun's recovery time unless the player
+already pulled it down. Names, patterns and numbers are original; only the philosophy is
+shared with tactical shooters. The old per-weapon recoil settings were removed.
+
+Guns use the existing rifle or sniper model as placeholders until the model waves ship.
+Validation: typecheck, lint (0 errors, 12 warnings) and build pass; fire modes, cadence,
+pellets, rechamber and spray recovery were checked headlessly in the browser. Aiming and
+firing feel still need a normal-browser play-test.

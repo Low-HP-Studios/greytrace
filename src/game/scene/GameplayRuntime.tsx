@@ -11,61 +11,41 @@ import {
 } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { updatePresentationCamera } from "./runtime/presentation-camera";
+import { PerfSampler } from "./runtime/perf-sampler";
 import { type AudioVolumeSettings, sharedAudioManager } from "../Audio";
-import { playControllerRumble } from "../GamepadHaptics";
-import type { JumpPad } from "../map-layout";
 import {
   type PlayerControllerApi,
   type RunFacingPhase,
-  type SlideState,
   usePlayerController,
 } from "../PlayerController";
-import {
-  raycastVisibleTargets,
-  type TargetRaycastHit,
-  type TargetVisualHandle,
-} from "../Targets";
+import { raycastVisibleTargets, type TargetVisualHandle } from "../Targets";
 import {
   type SniperRechamberState,
   type WeaponKind,
-  type WeaponShotEvent,
   type WeaponSlotId,
-  type WeaponSwitchState,
   WeaponSystem,
 } from "../Weapon";
-import { type GroundAmmoVisualState, InventorySystem } from "../inventory";
 import type {
   GameSettings,
-  InventoryMoveLocation,
-  InventoryMoveRequest,
-  InventoryMoveResult,
   MovementProfileSettings,
   PerfMetrics,
   PlayerSnapshot,
   ScenePresentation,
   TargetState,
   WeaponAlignmentOffset,
-  WeaponRecoilProfiles,
 } from "../types";
+import { resolveLocalPlanarVector } from "../movement";
 import {
-  isSprintInputEligible,
-  PHASE1_MOVEMENT_CONFIG,
-  resolveLocalPlanarVector,
-} from "../movement";
-import {
-  type CharacterFootstepSample,
   type CharacterModelOverride,
   normalizeBoneName,
   resolveFootstepPlaybackRate,
   useCharacterModel,
 } from "./CharacterModel";
 import { BloodImpactMarks, BulletImpactMarks } from "./ImpactMarks";
-import {
-  computeWeaponMuzzleOffset,
-  useSightModels,
-  useWeaponModels,
-  WeaponModelInstance,
-} from "./WeaponModels";
+import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
+import { GunPartAnimator } from "../weapons/gun-parts";
+import { ReloadChoreographer } from "../weapons/reload-choreography";
 import {
   BLOOD_SPLAT_LIFETIME_MS,
   type BloodSplatMark,
@@ -74,6 +54,7 @@ import {
   BULLET_IMPACT_LIFETIME_MS,
   BULLET_IMPACT_MARK_SURFACE_OFFSET,
   type BulletImpactMark,
+  CANVAS_CAMERA,
   CHARACTER_YAW_OFFSET,
   type CharacterAnimState,
   MAX_BLOOD_SPLAT_MARKS,
@@ -81,39 +62,139 @@ import {
   MIN_TRACER_DISTANCE,
   RIFLE_RUN_START_MS,
   RIFLE_RUN_STOP_MS,
-  SIGHT_MOUNT_TRANSFORMS,
   TRACER_CAMERA_START_OFFSET,
   TRACER_DISTANCE,
   TRACER_MUZZLE_FORWARD_OFFSET,
-  WEAPON_MODEL_TRANSFORMS,
-  type WorldRaycastHit,
   Z_AXIS,
 } from "./scene-constants";
 import type { PracticeMapDefinition } from "./practice-maps";
-
-export type HitMarkerKind = "body" | "head" | "kill";
-export type AimingState = {
-  ads: boolean;
-  firstPerson: boolean;
-};
-
-export type ShotFiredState = {
-  weaponType: WeaponKind;
-  shotCount: number;
-  nowMs: number;
-};
-
-export type GameplayRuntimeHandle = {
-  requestPointerLock: () => void;
-  releasePointerLock: () => void;
-  hasPointerLock: () => boolean;
-  dropWeaponForReturn: () => void;
-  moveInventoryItem: (request: InventoryMoveRequest) => InventoryMoveResult;
-  quickMoveInventoryItem: (
-    location: InventoryMoveLocation,
-  ) => InventoryMoveResult;
-  resetForMenu: () => void;
-};
+import {
+  HitMarkerKind,
+  AimingState,
+  ShotFiredState,
+  GameplayRuntimeHandle,
+} from "./runtime/types";
+import {
+  HEAD_YAW_AXIS,
+  X_AXIS,
+  HEAD_YAW_QUAT,
+  HEAD_PITCH_QUAT,
+  UPPER_TORSO_LEAN_QUAT,
+  UPPER_TORSO_PITCH_QUAT,
+  SLIDE_UPPER_TORSO_PITCH_QUAT,
+  UPPER_TORSO_LEAN_ANGLE,
+  LOWER_TORSO_LEAN_ANGLE,
+  LOWER_TORSO_LEAN_QUAT,
+  SLIDE_LOWER_TORSO_PITCH_QUAT,
+  CROUCH_AIM_HEAD_LIFT_ANGLE,
+  CROUCH_AIM_UPPER_TORSO_LIFT_ANGLE,
+  SLIDE_UPPER_TORSO_BACK_ANGLE,
+  SLIDE_LOWER_TORSO_BACK_ANGLE,
+  SLIDE_CHARACTER_DROP,
+  AIM_PITCH_TORSO_FRACTION,
+  AIM_PITCH_HEAD_FRACTION,
+  AIM_YAW_TORSO_FRACTION,
+  RIFLE_READY_PITCH_TORSO_FRACTION,
+  AIM_PITCH_TORSO_QUAT,
+  AIM_PITCH_HEAD_QUAT,
+  AIM_YAW_TORSO_QUAT,
+  RIFLE_READY_YAW_OFFSET,
+  RIFLE_READY_YAW_QUAT,
+  Y_AXIS,
+} from "./runtime/pose-constants";
+import { EMPTY_JUMP_PADS, findJumpPadIndexAtXZ } from "./runtime/jump-pads";
+import { JumpPadFx } from "./runtime/JumpPadFx";
+import {
+  createWeaponHandAttach,
+  updateBackWeaponMesh,
+  createBackWeaponAttach,
+  createThighHolsterAttach,
+  computeHolsterPose,
+  type BackWeaponAttach,
+  type BackWeaponPose,
+  type WeaponStancePlacement,
+  updateCharacterWeaponMesh,
+  resolveDisplayedSlot,
+  resolveSwitchPoseBlend,
+  SNIPER_HIDE_ADS_T,
+  shouldShowBackWeapon,
+  updateTracerMesh,
+} from "./runtime/weapon-visuals";
+import {
+  applyReloadGunPose,
+  applyStanceArmIK,
+  computeGunHandTargets,
+  computePistolPose,
+  createGunHandTargets,
+  createStanceSkeleton,
+  fitGunToReach,
+  getChestFrame,
+  measureChestYaw,
+  type StanceSkeleton,
+} from "./runtime/weapon-stance";
+import { isShoulderedStance } from "../weapons/stances";
+import { resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
+import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
+import {
+  CharacterVisibilityMaterialEntry,
+  collectCharacterVisibilityMaterials,
+  resolveFirstPersonVisibilityCategory,
+  applyCharacterFirstPersonMask,
+  ensureUpperArmAttribute,
+  installUpperArmFade,
+} from "./runtime/first-person-mask";
+import {
+  clamp01,
+  resolveStateDurationSeconds,
+  resolveCrouchTransitionTargetPose,
+  RifleRunVisualState,
+  UnarmedWalkVisualState,
+  CrouchTransitionState,
+  UNARMED_WALK_START_MS,
+  UNARMED_WALK_STOP_MS,
+  CROUCH_ENTER_TRANSITION_MS,
+  CROUCH_ENTER_BLEND_SECONDS,
+  CROUCH_TRANSITION_MS,
+  CROUCH_SPRINT_RELEASE_POSE,
+  RIFLE_RUN_INPUT_GRACE_MS,
+  RIFLE_NEUTRAL_SPRINT_STOP_SPEED,
+  DIRECTION_CHANGE_THRESHOLD_RAD,
+  DIRECTION_CHANGE_PAUSE_MS,
+  DIRECTION_CHANGE_DAMP_RATE,
+  DIRECTION_CHANGE_MIN_INPUT_LENGTH,
+  SPRINT_STOP_RECOVERY_MS,
+  SLIDE_ENTRY_VISUAL_SECONDS,
+  SLIDE_LOWER_BODY_FADE_SECONDS,
+  RIFLE_LOCOMOTION_SCALE_MIN,
+  RIFLE_LOCOMOTION_SCALE_MAX,
+  PLAYER_WALK_SPEED,
+  PLAYER_SPRINT_SPEED,
+  UNARMED_WALK_SPEED_SCALE,
+  FootstepPhaseTracker,
+  consumeFootstepTrigger,
+  isSlideMotionActive,
+  resolveSlideLowerBodyState,
+  resolveSlidePoseBlend,
+  createSometimesStepWindow,
+  resolveRifleWalkState,
+  resolveRifleAimWalkState,
+  resolveWalkState,
+  resolveRifleJogState,
+  resolveCrouchState,
+  computeInputAngleDelta,
+  updateVisualLocomotionInput,
+  stabilizeLateralTransition,
+  shouldUseRifleRunInput,
+  isStandingRifleDirectionPauseEligible,
+  normalizeAngle,
+  resolveMovementHeadingYaw,
+} from "./runtime/locomotion";
+export type {
+  HitMarkerKind,
+  AimingState,
+  ShotFiredState,
+  GameplayRuntimeHandle,
+} from "./runtime/types";
 
 type GameplayRuntimeProps = {
   practiceMap: PracticeMapDefinition;
@@ -121,15 +202,12 @@ type GameplayRuntimeProps = {
   presentation: ScenePresentation;
   gameplayInputEnabled: boolean;
   sensitivity: GameSettings["sensitivity"];
-  controllerSettings: GameSettings["controller"];
-  controllerBindings: GameSettings["controllerBindings"];
   keybinds: GameSettings["keybinds"];
   crouchMode: GameSettings["crouchMode"];
-  inventoryOpenMode: GameSettings["inventoryOpenMode"];
   fov: number;
   weaponAlignment: WeaponAlignmentOffset;
   movement: MovementProfileSettings;
-  weaponRecoilProfiles: WeaponRecoilProfiles;
+  loadout: WeaponLoadout;
   targets: TargetState[];
   targetVisualRegistryRef: MutableRefObject<Map<string, TargetVisualHandle>>;
   onTargetHit: (targetId: string, damage: number, nowMs: number) => void;
@@ -142,1232 +220,90 @@ type GameplayRuntimeProps = {
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;
   onAimingStateChange: (state: AimingState) => void;
-  deferredAssetsEnabled?: boolean;
   onCriticalAssetsReadyChange?: (ready: boolean) => void;
   characterOverride?: CharacterModelOverride;
   onPauseMenuToggle?: () => void;
 };
 
-const MENU_LOOK_HEIGHT = 1.12;
-const MENU_FRONT_DISTANCE = 1.72;
-const MENU_FRONT_HEIGHT = 1.25;
-const MENU_SIDE_DRIFT = 0.08;
-const MENU_VERTICAL_DRIFT = 0.025;
-const MENU_LOOK_DRIFT = 0.05;
-const MENU_SHOULDER_OFFSET = 0.54;
-const MENU_LOOK_SHOULDER_OFFSET = 0.04;
-const MENU_FOV = 31;
-// Aligned with PlayerController: CAMERA_ARM_LENGTH=2.25, CAMERA_DEFAULT_ELEVATION=0.35
-// horizontalDist = 2.25 * cos(0.35) ≈ 2.11, verticalDist = 2.25 * sin(0.35) ≈ 0.77
-// camera.y = LOOK_AT_HEIGHT(1.2) + verticalDist(0.77) ≈ 1.97
-const TRANSITION_BACK_DISTANCE = 2.11;
-const TRANSITION_BACK_HEIGHT = 1.97;
-const TRANSITION_SHOULDER = 0.5;
-const TRANSITION_LOOK_DISTANCE = 14;
-const BOOT_REVEAL_BACK_DISTANCE = 2.75;
-const BOOT_REVEAL_BACK_HEIGHT = 1.38;
-const BOOT_REVEAL_SHOULDER = 0.22;
-const BOOT_REVEAL_LOOK_HEIGHT = 0.86;
-const BOOT_REVEAL_LOOK_DISTANCE = 0.42;
-const HEAD_YAW_AXIS = new THREE.Vector3(0, 1, 0);
-const X_AXIS = new THREE.Vector3(1, 0, 0);
-const HEAD_YAW_QUAT = new THREE.Quaternion();
-const HEAD_PITCH_QUAT = new THREE.Quaternion();
-const UPPER_TORSO_LEAN_QUAT = new THREE.Quaternion();
-const UPPER_TORSO_PITCH_QUAT = new THREE.Quaternion();
-const SLIDE_UPPER_TORSO_PITCH_QUAT = new THREE.Quaternion();
-const UPPER_TORSO_LEAN_ANGLE = THREE.MathUtils.degToRad(18);
-const LOWER_TORSO_LEAN_ANGLE = THREE.MathUtils.degToRad(10);
-const LOWER_TORSO_LEAN_QUAT = new THREE.Quaternion();
-const SLIDE_LOWER_TORSO_PITCH_QUAT = new THREE.Quaternion();
-const CROUCH_AIM_HEAD_LIFT_ANGLE = THREE.MathUtils.degToRad(12);
-const CROUCH_AIM_UPPER_TORSO_LIFT_ANGLE = THREE.MathUtils.degToRad(16);
-const SLIDE_UPPER_TORSO_BACK_ANGLE = THREE.MathUtils.degToRad(30);
-const SLIDE_LOWER_TORSO_BACK_ANGLE = THREE.MathUtils.degToRad(18);
-const SLIDE_CHARACTER_DROP = 0.08;
+// Head joint position relative to the first-person camera, in the character's
+// own frame (+Z forward), as it is in the standing aim pose (the camera's eye
+// height is a little below the 1.65 m bodies' head joint).
+const FIRST_PERSON_HEAD_FROM_CAMERA = new THREE.Vector3(0, 0.085, -0.07);
+const _fpHeadLocal = new THREE.Vector3();
+// Camera near plane while aiming: the eye point sits on the camera, and the
+// nearest sight parts (rear blade, optic body, 2x reticle) are 6-8 cm ahead.
+const ADS_CAMERA_NEAR = 0.04;
+// How far into the ADS raise the magnified-optic view takes over.
+const SCOPED_VIEW_ADS_T = 0.9;
+const _fpShift = new THREE.Vector3();
 
-// Aim follow: distribute camera pitch/yaw across spine and head for natural look
-const AIM_PITCH_TORSO_FRACTION = 0.55;
-const AIM_PITCH_HEAD_FRACTION = 0.35;
-const AIM_YAW_TORSO_FRACTION = 0.6;
-const RIFLE_READY_PITCH_TORSO_FRACTION = 0.82;
-const AIM_PITCH_TORSO_QUAT = new THREE.Quaternion();
-const AIM_PITCH_HEAD_QUAT = new THREE.Quaternion();
-const AIM_YAW_TORSO_QUAT = new THREE.Quaternion();
-const RIFLE_READY_YAW_OFFSET = THREE.MathUtils.degToRad(-3.5);
-const RIFLE_READY_YAW_QUAT = new THREE.Quaternion();
-const Y_AXIS = new THREE.Vector3(0, 1, 0);
-const PRACTICE_AMMO_RESPAWN_MS = 5_000;
-const PRACTICE_AMMO_RIFLE_REFILL = 240;
-const PRACTICE_AMMO_SNIPER_REFILL = 120;
-const RELOAD_RUMBLE = {
-  durationMs: 58,
-  weakMagnitude: 0.18,
-  strongMagnitude: 0.34,
-  throttleMs: 140,
-} as const;
-const EMPTY_JUMP_PADS: readonly JumpPad[] = [];
-const JUMP_PAD_FLASH_MS = 260;
-
-// ADS weapon positioning: camera-local offsets so the sight aligns with screen center.
-// x = right, y = up, z = forward (in camera space). Will be tuned iteratively.
-const RIFLE_ADS_CAMERA_OFFSET = { x: 0, y: -0.05, z: 0.264 };
-const SNIPER_ADS_CAMERA_OFFSET = { x: 0.007, y: 0.016, z: 0.105 };
-
-function getJumpPadCenter(pad: JumpPad) {
-  return {
-    x: (pad.minX + pad.maxX) / 2,
-    z: (pad.minZ + pad.maxZ) / 2,
-    width: pad.maxX - pad.minX,
-    depth: pad.maxZ - pad.minZ,
-  };
-}
-
-function findJumpPadIndexAtXZ(
-  pads: readonly JumpPad[],
-  x: number,
-  z: number,
-): number {
-  for (let index = 0; index < pads.length; index += 1) {
-    const pad = pads[index];
-    if (x >= pad.minX && x <= pad.maxX && z >= pad.minZ && z <= pad.maxZ) {
-      return index;
-    }
-  }
-  return -1;
-}
-
-function JumpPadFx({
-  pad,
-  index,
-  activatedAtMs,
-}: {
-  pad: JumpPad;
-  index: number;
-  activatedAtMs: number;
-}) {
-  const baseMatRef = useRef<THREE.MeshStandardMaterial>(null);
-  const haloMatRef = useRef<THREE.MeshBasicMaterial>(null);
-  const beamMatRef = useRef<THREE.MeshBasicMaterial>(null);
-  const flashMatRef = useRef<THREE.MeshBasicMaterial>(null);
-  const haloRef = useRef<THREE.Mesh>(null);
-  const flashRef = useRef<THREE.Mesh>(null);
-  const glowLightRef = useRef<THREE.PointLight>(null);
-  const { x, z, width, depth } = useMemo(() => getJumpPadCenter(pad), [pad]);
-  const padColor = useMemo(
-    () => new THREE.Color(z < 0 ? "#38bdf8" : "#fb7185"),
-    [z],
-  );
-  const accentColor = useMemo(
-    () => padColor.clone().lerp(new THREE.Color("#ffffff"), 0.3),
-    [padColor],
-  );
-  const outerRadius = Math.max(width, depth) * 0.42;
-  const innerRadius = Math.max(outerRadius - 0.16, outerRadius * 0.7);
-  const beamRadius = Math.max(Math.min(width, depth) * 0.16, 0.42);
-
-  useFrame((state) => {
-    const elapsed = state.clock.elapsedTime;
-    const pulse = 0.58 + 0.42 * (0.5 + 0.5 * Math.sin(elapsed * 2.6 + index));
-    if (baseMatRef.current) {
-      baseMatRef.current.emissive.copy(padColor);
-      baseMatRef.current.emissiveIntensity = 0.5 + pulse * 0.75;
-    }
-    if (haloMatRef.current) {
-      haloMatRef.current.opacity = 0.14 + pulse * 0.18;
-    }
-    if (beamMatRef.current) {
-      beamMatRef.current.opacity = 0.08 + pulse * 0.14;
-    }
-    if (haloRef.current) {
-      haloRef.current.rotation.z = elapsed * 1.35 * (index % 2 === 0 ? 1 : -1);
-    }
-    if (glowLightRef.current) {
-      glowLightRef.current.intensity = 0.5 + pulse * 0.8;
-      glowLightRef.current.distance = 3.8 + pulse * 1.4;
-    }
-    if (flashMatRef.current && flashRef.current) {
-      const flashProgress = activatedAtMs > 0
-        ? THREE.MathUtils.clamp(
-            (performance.now() - activatedAtMs) / JUMP_PAD_FLASH_MS,
-            0,
-            1,
-          )
-        : 1;
-      const flashStrength = 1 - flashProgress;
-      flashMatRef.current.opacity = flashStrength * 0.45;
-      const flashScale = 0.9 + flashProgress * 1.45;
-      flashRef.current.scale.setScalar(flashScale);
-    }
-  });
-
-  return (
-    <group position={[x, pad.y, z]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.045, 0]}>
-        <planeGeometry args={[width * 1.02, depth * 1.02]} />
-        <meshStandardMaterial
-          ref={baseMatRef}
-          color={padColor}
-          emissive={padColor}
-          emissiveIntensity={0.75}
-          roughness={0.24}
-          metalness={0.08}
-        />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}>
-        <ringGeometry args={[innerRadius, outerRadius, 44]} />
-        <meshBasicMaterial
-          color={accentColor}
-          transparent
-          opacity={0.22}
-          depthWrite={false}
-          toneMapped={false}
-        />
-      </mesh>
-      <mesh ref={haloRef} rotation={[Math.PI / 2, 0, 0]} position={[0, 0.18, 0]}>
-        <torusGeometry args={[outerRadius, 0.08, 12, 40]} />
-        <meshBasicMaterial
-          ref={haloMatRef}
-          color={accentColor}
-          transparent
-          opacity={0.24}
-          depthWrite={false}
-          toneMapped={false}
-        />
-      </mesh>
-      <mesh position={[0, 1.1, 0]}>
-        <cylinderGeometry args={[beamRadius, beamRadius * 0.62, 2.2, 18, 1, true]} />
-        <meshBasicMaterial
-          ref={beamMatRef}
-          color={padColor}
-          transparent
-          opacity={0.16}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-          toneMapped={false}
-        />
-      </mesh>
-      <mesh
-        ref={flashRef}
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, 0.14, 0]}
-      >
-        <ringGeometry args={[outerRadius * 0.45, outerRadius * 1.15, 44]} />
-        <meshBasicMaterial
-          ref={flashMatRef}
-          color="#ffffff"
-          transparent
-          opacity={0}
-          depthWrite={false}
-          toneMapped={false}
-        />
-      </mesh>
-      <pointLight
-        ref={glowLightRef}
-        position={[0, 1.05, 0]}
-        color={accentColor}
-        intensity={0.7}
-        distance={4.6}
-        decay={1.8}
-      />
-    </group>
-  );
-}
-
-// The weapon model's base rotation to align its barrel with camera forward.
-// The weapon FBX barrel points along +X in model space, so rotating +PI/2 around Y
-// maps it to -Z (camera forward direction).
-const WEAPON_ADS_BASE_EULER = new THREE.Euler(0, Math.PI / 2, 0);
-
-// Pre-allocated temp objects for ADS weapon blend (avoid per-frame allocation)
-const _tempHipPos = new THREE.Vector3();
-const _tempHipQuat = new THREE.Quaternion();
-const _tempAdsPos = new THREE.Vector3();
-const _tempAdsQuat = new THREE.Quaternion();
-const _tempCameraRight = new THREE.Vector3();
-const _tempCameraUp = new THREE.Vector3();
-const _tempCameraForward = new THREE.Vector3();
-const _tempWeaponGroup = new THREE.Group();
-const _tempAlignQuat = new THREE.Quaternion();
-
-function resolveShotDamage(
-  shot: WeaponShotEvent,
-  targetHit: TargetRaycastHit,
-): number {
-  if (shot.weaponType === "sniper") {
-    if (targetHit.zone === "head") {
-      return 200;
-    }
-    if (targetHit.zone === "leg") {
-      return 70;
-    }
-    return shot.damage;
-  }
-
-  if (targetHit.zone === "head") {
-    const oneShotRange = 16;
-    const falloffEndRange = 58;
-    const t = clamp01(
-      (targetHit.distance - oneShotRange) / (falloffEndRange - oneShotRange),
-    );
-    const headDamage = THREE.MathUtils.lerp(125, 62, t);
-    return Math.round(headDamage);
-  }
-
-  if (targetHit.zone === "leg") {
-    return Math.max(1, Math.round(shot.damage * 0.84));
-  }
-
-  return shot.damage;
-}
-
-function clamp01(value: number) {
-  return Math.max(0, Math.min(1, value));
-}
-
-function resolveStateDurationSeconds(progress: number, remainingMs: number) {
-  const remainingFraction = Math.max(0.001, 1 - clamp01(progress));
-  return Math.max(0.1, remainingMs / 1000 / remainingFraction);
-}
-
-function resolveCrouchTransitionTargetPose(
-  state: Exclude<CrouchTransitionState, "idle">,
-): number {
-  return state === "enter" ? 1 : 0;
-}
-
-type RifleRunVisualState = "idle" | "start" | "running" | "stop";
-type UnarmedWalkVisualState = "idle" | "start" | "moving" | "stop";
-type CrouchTransitionState = "idle" | "enter" | "exit";
-type CharacterVisibilityCategory = "glove" | "shoe" | "headpart" | "hidden";
-type CharacterVisibilityMaterialEntry = {
-  material: THREE.Material;
-  category: CharacterVisibilityCategory;
-  baseOpacity: number;
-  baseTransparent: boolean;
+// Per-weapon stances (runtime/weapon-stance.ts).
+/** How far the heavy may slide back at the hip before the stock meets the body. */
+const HEAVY_HIP_MAX_PULL = 0.08;
+/**
+ * Share of the chest twist taken out while holding a pistol. The pistol clips
+ * are already square (so this measures ~0 over them); it still matters where a
+ * rifle clip plays the whole body, as in the sprint.
+ */
+const PISTOL_TWIST_REDUCTION = 0.8;
+/** How fast the stance blends follow their targets (1/s, THREE.MathUtils.damp). */
+const STANCE_BLEND_RATE = 10;
+const ARM_IK_BLEND_RATE = 14;
+/** The pistol stays at eye line this long after a shot. */
+const PISTOL_AIM_HOLD_MS = 900;
+/** Third person: how far the head tips down to watch the gun during a reload. */
+const RELOAD_HEAD_DOWN_ANGLE = THREE.MathUtils.degToRad(22);
+/** A weapon switch carries a pistol all the way to its thigh holster, a long gun part of the way to the back. */
+const THIGH_HOLSTER_REACH = 1;
+const BACK_HOLSTER_REACH = 0.45;
+const _stancePlacement: WeaponStancePlacement = {
+  pistolPose: null,
+  chestQuaternion: null,
+  holster: null,
 };
+const _pistolPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+const _chestFramePos = new THREE.Vector3();
+const _chestFrameQuat = new THREE.Quaternion();
+const _holsterPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), reach: 1 };
+const _holsterOffset = new THREE.Vector3();
+const _thighAnchor = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+const _cameraForward = new THREE.Vector3();
+const _gunHandTargets = createGunHandTargets();
+const _twistQuat = new THREE.Quaternion();
 
-const RIFLE_HOLD_DIAGONAL_THRESHOLD = 0.35;
-const WALK_DIAGONAL_THRESHOLD = 0.35;
-const LOCOMOTION_VISUAL_INPUT_DAMP =
-  PHASE1_MOVEMENT_CONFIG.locomotionVisualInputDamp;
-const LOCOMOTION_VISUAL_LATERAL_SWITCH_THRESHOLD = 0.42;
-const LOCOMOTION_VISUAL_NEUTRAL_THRESHOLD = 0.18;
-const UNARMED_WALK_START_MS = 220;
-const UNARMED_WALK_STOP_MS = 220;
-const CROUCH_TRANSITION_SPEED_MULTIPLIER = 1.2;
-const CROUCH_ENTER_TRANSITION_MS = 200;
-const CROUCH_ENTER_BLEND_SECONDS = 0.08;
-const CROUCH_TRANSITION_MS = Math.round(
-  260 / CROUCH_TRANSITION_SPEED_MULTIPLIER,
-);
-const CROUCH_SPRINT_RELEASE_POSE = 0.35;
-const RIFLE_RUN_INPUT_GRACE_MS = 120;
-const RIFLE_NEUTRAL_SPRINT_STOP_SPEED = 1.25;
-const DIRECTION_CHANGE_THRESHOLD_RAD = Math.PI / 2;
-const DIRECTION_CHANGE_PAUSE_MS = 180;
-const DIRECTION_CHANGE_DAMP_RATE = 18;
-const DIRECTION_CHANGE_MIN_INPUT_LENGTH = 0.3;
-const SPRINT_STOP_RECOVERY_MS = 80;
-const SLIDE_ENTRY_VISUAL_SECONDS = 0.12;
-const SLIDE_LOWER_BODY_FADE_SECONDS = 0.08;
-const RIFLE_LOCOMOTION_SCALE_MIN = PHASE1_MOVEMENT_CONFIG.locomotionScaleMin;
-const RIFLE_LOCOMOTION_SCALE_MAX = PHASE1_MOVEMENT_CONFIG.locomotionScaleMax;
-const INVENTORY_DROP_ZONE_NEARBY = "__drop_to_ground__";
-// Keep these in sync with PlayerController movement constants.
-const PLAYER_WALK_SPEED = 5.3;
-const PLAYER_SPRINT_SPEED = 8.2;
-const UNARMED_WALK_SPEED_SCALE = 0.68;
-
-type FootstepPhaseTracker = {
-  cycle: number;
-  lastNormalizedTime: number;
-  state: CharacterAnimState | null;
-};
-
-type FootstepTrigger = {
-  kind: "step";
-  foot: "left" | "right";
-} | {
-  kind: "reset";
-};
-
-type VisualLocomotionUpdateOptions = {
-  pauseActive?: boolean;
-  pauseDampRate?: number;
-  skipSnapFromZero?: boolean;
-};
-
-function getFootstepMarkers(state: CharacterAnimState): readonly number[] {
-  if (
-    state === "sprint" ||
-    state === "rifleRun" ||
-    state === "rifleRunStart" ||
-    state === "rifleRunStop"
-  ) {
-    return [0.12, 0.62];
-  }
-  if (
-    state === "crouchForward" ||
-    state === "crouchBack" ||
-    state === "crouchLeft" ||
-    state === "crouchRight" ||
-    state === "rifleCrouchWalk"
-  ) {
-    return [0.18, 0.68];
-  }
-  return [0.14, 0.64];
+/** Pistol-stance guns ride the thigh holster when the body has one; the rest sling on the back. */
+function holstersOnThigh(gun: LoadedGun | null, thighAttach: BackWeaponPose | null): boolean {
+  return gun !== null && thighAttach !== null && !isShoulderedStance(gun.stance);
 }
 
-function consumeFootstepTrigger(
-  tracker: FootstepPhaseTracker,
-  sample: CharacterFootstepSample | null,
-): FootstepTrigger | null {
-  if (!sample) {
-    const shouldReset = tracker.state !== null ||
-      tracker.cycle !== 0 ||
-      tracker.lastNormalizedTime !== 0;
-    tracker.state = null;
-    tracker.cycle = 0;
-    tracker.lastNormalizedTime = 0;
-    return shouldReset ? { kind: "reset" } : null;
-  }
-
-  const normalizedTime = THREE.MathUtils.clamp(
-    sample.normalizedTime,
-    0,
-    0.9999,
-  );
-  if (tracker.state !== sample.state) {
-    tracker.state = sample.state;
-    tracker.cycle = 0;
-    tracker.lastNormalizedTime = normalizedTime;
-    return null;
-  }
-
-  let cycle = tracker.cycle;
-  if (normalizedTime + 0.001 < tracker.lastNormalizedTime) {
-    cycle += 1;
-  }
-
-  const previousAbsolute = tracker.cycle + tracker.lastNormalizedTime;
-  const currentAbsolute = cycle + normalizedTime;
-  tracker.cycle = cycle;
-  tracker.lastNormalizedTime = normalizedTime;
-
-  for (const [markerIndex, marker] of getFootstepMarkers(sample.state).entries()) {
-    if (
-      previousAbsolute < cycle + marker &&
-      currentAbsolute >= cycle + marker
-    ) {
-      return {
-        kind: "step",
-        foot: markerIndex === 0 ? "left" : "right",
-      };
-    }
-  }
-
-  return null;
-}
-
-function isSlideMotionActive(slideState: SlideState) {
-  return slideState.phase === "entry" || slideState.phase === "glide";
-}
-
-function resolveSlideLowerBodyState(
-  slideState: SlideState,
-  weaponEquipped: boolean,
-): CharacterAnimState {
-  if (weaponEquipped) {
-    return slideState.phase === "entry"
-      ? "rifleCrouchEnter"
-      : "rifleCrouchWalk";
-  }
-  return slideState.phase === "entry" ? "crouchEnter" : "crouchForward";
-}
-
-function resolveSlidePoseBlend(slideState: SlideState) {
-  if (!slideState.active) {
-    return 0;
-  }
-  if (slideState.phase === "entry") {
-    return THREE.MathUtils.smoothstep(slideState.progress, 0, 1);
-  }
-  if (slideState.phase === "glide") {
-    return 1;
-  }
-  if (slideState.phase === "recover") {
-    return 1 - THREE.MathUtils.smoothstep(slideState.progress, 0, 1);
-  }
-  return 0;
-}
-
-function createSometimesStepWindow() {
-  return 4 + Math.floor(Math.random() * 5);
-}
-
-function resolveRifleWalkState(
-  moveX: number,
-  moveY: number,
-): CharacterAnimState {
-  const absX = Math.abs(moveX);
-  const absY = Math.abs(moveY);
-  const movingDiagonally = absX > RIFLE_HOLD_DIAGONAL_THRESHOLD &&
-    absY > RIFLE_HOLD_DIAGONAL_THRESHOLD;
-  const movingForwardDiagonally = moveY > RIFLE_HOLD_DIAGONAL_THRESHOLD &&
-    absX > RIFLE_HOLD_DIAGONAL_THRESHOLD;
-
-  if (movingForwardDiagonally) {
-    return "rifleWalk";
-  }
-
-  if (movingDiagonally) {
-    if (moveY >= 0) {
-      return moveX >= 0 ? "rifleWalkForwardRight" : "rifleWalkForwardLeft";
-    }
-    return moveX >= 0 ? "rifleWalkBackwardRight" : "rifleWalkBackwardLeft";
-  }
-
-  if (absY >= absX) {
-    return moveY >= 0 ? "rifleWalk" : "rifleWalkBack";
-  }
-
-  return moveX >= 0 ? "rifleWalkRight" : "rifleWalkLeft";
-}
-
-function resolveRifleAimWalkState(
-  moveX: number,
-  moveY: number,
-): CharacterAnimState {
-  const absX = Math.abs(moveX);
-  const absY = Math.abs(moveY);
-
-  if (absY >= absX) {
-    return moveY >= 0 ? "rifleAimWalk" : "rifleAimWalkBack";
-  }
-
-  return moveX >= 0 ? "rifleAimWalkRight" : "rifleAimWalkLeft";
-}
-
-type ForwardDiagonalStateOption = {
-  useForwardDiagonalClip?: boolean;
-};
-
-function resolveWalkState(
-  moveX: number,
-  moveY: number,
-  options?: ForwardDiagonalStateOption,
-): CharacterAnimState {
-  const absX = Math.abs(moveX);
-  const absY = Math.abs(moveY);
-  const useForwardDiagonalClip = options?.useForwardDiagonalClip ?? true;
-  const movingDiagonally = absX > WALK_DIAGONAL_THRESHOLD &&
-    absY > WALK_DIAGONAL_THRESHOLD;
-  const movingForwardDiagonally = moveY > WALK_DIAGONAL_THRESHOLD &&
-    absX > WALK_DIAGONAL_THRESHOLD;
-
-  if (movingForwardDiagonally && !useForwardDiagonalClip) {
-    return "walk";
-  }
-
-  if (movingDiagonally) {
-    if (moveY >= 0) {
-      return moveX >= 0 ? "walkForwardRight" : "walkForwardLeft";
-    }
-    return moveX >= 0 ? "walkBackwardRight" : "walkBackwardLeft";
-  }
-
-  if (absY >= absX) {
-    return moveY >= 0 ? "walk" : "walkBack";
-  }
-
-  return moveX >= 0 ? "walkRight" : "walkLeft";
-}
-
-function resolveRifleJogState(
-  moveX: number,
-  moveY: number,
-): CharacterAnimState {
-  const absX = Math.abs(moveX);
-  const absY = Math.abs(moveY);
-  const movingDiagonally = absX > RIFLE_HOLD_DIAGONAL_THRESHOLD &&
-    absY > RIFLE_HOLD_DIAGONAL_THRESHOLD;
-  const movingForwardDiagonally = moveY > RIFLE_HOLD_DIAGONAL_THRESHOLD &&
-    absX > RIFLE_HOLD_DIAGONAL_THRESHOLD;
-
-  if (movingForwardDiagonally) {
-    return "rifleJog";
-  }
-
-  if (movingDiagonally) {
-    if (moveY >= 0) {
-      return moveX >= 0 ? "rifleJogForwardRight" : "rifleJogForwardLeft";
-    }
-    return moveX >= 0 ? "rifleJogBackwardRight" : "rifleJogBackwardLeft";
-  }
-
-  if (absY >= absX) {
-    return moveY >= 0 ? "rifleJog" : "rifleJogBack";
-  }
-
-  return moveX >= 0 ? "rifleJogRight" : "rifleJogLeft";
-}
-
-function resolveCrouchState(moveX: number, moveY: number): CharacterAnimState {
-  if (Math.abs(moveY) >= Math.abs(moveX)) {
-    return moveY >= 0 ? "crouchForward" : "crouchBack";
-  }
-  return moveX >= 0 ? "crouchRight" : "crouchLeft";
-}
-
-function computeInputAngleDelta(
-  previous: THREE.Vector2,
-  next: THREE.Vector2,
-): number {
-  const previousLengthSq = previous.lengthSq();
-  const nextLengthSq = next.lengthSq();
-  if (previousLengthSq <= 0.0001 || nextLengthSq <= 0.0001) {
-    return 0;
-  }
-
-  const dot = (
-    previous.x * next.x + previous.y * next.y
-  ) / Math.sqrt(previousLengthSq * nextLengthSq);
-  return Math.acos(THREE.MathUtils.clamp(dot, -1, 1));
-}
-
-function updateVisualLocomotionInput(
-  current: THREE.Vector2,
-  movementActive: boolean,
-  moveX: number,
-  moveY: number,
-  localVelocityX: number,
-  localVelocityY: number,
-  planarSpeed: number,
-  delta: number,
-  options?: VisualLocomotionUpdateOptions,
-): THREE.Vector2 {
-  if (!movementActive) {
-    current.set(0, 0);
-    return current;
-  }
-
-  const pauseActive = options?.pauseActive ?? false;
-  const pauseDampRate = options?.pauseDampRate ?? LOCOMOTION_VISUAL_INPUT_DAMP;
-  const skipSnapFromZero = options?.skipSnapFromZero ?? false;
-
-  if (pauseActive) {
-    current.x = THREE.MathUtils.damp(current.x, 0, pauseDampRate, delta);
-    current.y = THREE.MathUtils.damp(current.y, 0, pauseDampRate, delta);
-    if (current.lengthSq() <= 0.0001) {
-      current.set(0, 0);
-    }
-    return current;
-  }
-
-  let targetX = moveX;
-  let targetY = moveY;
-  const localVelocityLengthSq =
-    localVelocityX * localVelocityX + localVelocityY * localVelocityY;
-  if (localVelocityLengthSq > 0.0001) {
-    const localVelocityLength = Math.sqrt(localVelocityLengthSq);
-    const velocityAuthority = THREE.MathUtils.smoothstep(
-      planarSpeed,
-      PHASE1_MOVEMENT_CONFIG.visualVelocityAuthorityStartSpeed,
-      PHASE1_MOVEMENT_CONFIG.visualVelocityAuthorityFullSpeed,
-    );
-    targetX = THREE.MathUtils.lerp(
-      moveX,
-      localVelocityX / localVelocityLength,
-      velocityAuthority,
-    );
-    targetY = THREE.MathUtils.lerp(
-      moveY,
-      localVelocityY / localVelocityLength,
-      velocityAuthority,
-    );
-  }
-
-  if (current.lengthSq() <= 0.0001) {
-    if (skipSnapFromZero) {
-      current.x = THREE.MathUtils.damp(
-        0,
-        targetX,
-        LOCOMOTION_VISUAL_INPUT_DAMP,
-        delta,
-      );
-      current.y = THREE.MathUtils.damp(
-        0,
-        targetY,
-        LOCOMOTION_VISUAL_INPUT_DAMP,
-        delta,
-      );
-    } else {
-      current.set(targetX, targetY);
-    }
-    if (current.lengthSq() > 1) {
-      current.normalize();
-    }
-    return current;
-  }
-
-  current.x = THREE.MathUtils.damp(
-    current.x,
-    targetX,
-    LOCOMOTION_VISUAL_INPUT_DAMP,
-    delta,
-  );
-  current.y = THREE.MathUtils.damp(
-    current.y,
-    targetY,
-    LOCOMOTION_VISUAL_INPUT_DAMP,
-    delta,
-  );
-
-  if (current.lengthSq() > 1) {
-    current.normalize();
-  }
-
-  return current;
-}
-
-function stabilizeLateralTransition(
-  nextState: CharacterAnimState,
-  previousState: CharacterAnimState,
-  rawMoveX: number,
-  rawMoveY: number,
-  visualMoveX: number,
-  visualMoveY: number,
-  leftState: CharacterAnimState,
-  rightState: CharacterAnimState,
-): CharacterAnimState {
-  const previousWasLateral = previousState === leftState ||
-    previousState === rightState;
-  const rawPureLateral = Math.abs(rawMoveX) > 0.55 && Math.abs(rawMoveY) < 0.2;
-
-  if (!previousWasLateral || !rawPureLateral) {
-    return nextState;
-  }
-
-  const targetState = rawMoveX >= 0 ? rightState : leftState;
-  if (targetState === previousState) {
-    return nextState;
-  }
-
-  const visualCommittedToTarget =
-    Math.abs(visualMoveX) >= LOCOMOTION_VISUAL_LATERAL_SWITCH_THRESHOLD &&
-    Math.sign(visualMoveX) === Math.sign(rawMoveX);
-  const visualStaysNeutral =
-    Math.abs(visualMoveY) < LOCOMOTION_VISUAL_NEUTRAL_THRESHOLD;
-
-  if (!visualCommittedToTarget && visualStaysNeutral) {
-    return previousState;
-  }
-
-  return nextState;
-}
-
-function shouldUseRifleRunInput(
-  movementActive: boolean,
-  runModifierPressed: boolean,
-  moveX: number,
-  moveY: number,
+/**
+ * The world pose of `gun`'s hand instance as it sits in its holster (back
+ * sling or thigh), for the weapon switch. False if that holster is missing.
+ */
+function resolveHolsterHandPose(
+  slot: WeaponSlotId,
+  gun: LoadedGun,
+  otherGun: LoadedGun | null,
+  backBone: THREE.Bone | null,
+  backAttach: BackWeaponAttach | null,
+  thighBone: THREE.Bone | null,
+  thighAttach: BackWeaponPose | null,
+  scale: number,
+  out: { position: THREE.Vector3; quaternion: THREE.Quaternion; reach: number },
 ): boolean {
-  return movementActive &&
-    runModifierPressed &&
-    isSprintInputEligible(moveX, moveY);
-}
-
-function isStandingRifleDirectionPauseEligible(
-  grounded: boolean,
-  moving: boolean,
-  hasDirectionalInput: boolean,
-  meaningfulInput: boolean,
-  isWeaponHoldEquipped: boolean,
-  adsActive: boolean,
-  crouched: boolean,
-  crouchTransitionState: CrouchTransitionState,
-  firePrepIntent: boolean,
-  runState: RifleRunVisualState,
-): boolean {
-  return grounded &&
-    moving &&
-    hasDirectionalInput &&
-    meaningfulInput &&
-    isWeaponHoldEquipped &&
-    !adsActive &&
-    !crouched &&
-    crouchTransitionState === "idle" &&
-    !firePrepIntent &&
-    runState === "idle";
-}
-
-function normalizeAngle(angleRadians: number): number {
-  return Math.atan2(Math.sin(angleRadians), Math.cos(angleRadians));
-}
-
-function resolveFirstPersonVisibilityCategory(
-  materialName: string,
-): CharacterVisibilityCategory {
-  const normalized = materialName.trim().toLowerCase();
-  if (normalized.includes("glove")) {
-    return "glove";
-  }
-  if (normalized.includes("shoe")) {
-    return "shoe";
-  }
-  // Head and upper-body parts that clip through the camera in FPP — hide them
-  if (
-    normalized.includes("head") ||
-    normalized.includes("eye") ||
-    normalized.includes("hair") ||
-    normalized.includes("face") ||
-    normalized.includes("teeth") ||
-    normalized.includes("glass") ||
-    normalized.includes("mask") ||
-    normalized.includes("neck") ||
-    normalized.includes("ear") ||
-    normalized.includes("body") ||
-    normalized.includes("torso") ||
-    normalized.includes("collar") ||
-    normalized.includes("chest")
-  ) {
-    return "headpart";
-  }
-  return "hidden";
-}
-
-function collectCharacterVisibilityMaterials(
-  model: THREE.Group,
-): CharacterVisibilityMaterialEntry[] {
-  const seen = new Set<THREE.Material>();
-  const entries: CharacterVisibilityMaterialEntry[] = [];
-
-  model.traverse((child) => {
-    if (!(child as THREE.Mesh).isMesh) {
-      return;
-    }
-
-    const mesh = child as THREE.Mesh;
-    const materials = ([] as THREE.Material[]).concat(
-      mesh.material as THREE.Material | THREE.Material[],
-    );
-    for (const material of materials) {
-      if (!material || seen.has(material)) {
-        continue;
-      }
-      seen.add(material);
-      entries.push({
-        material,
-        category: resolveFirstPersonVisibilityCategory(material.name ?? ""),
-        baseOpacity: material.opacity,
-        baseTransparent: material.transparent,
-      });
-    }
-  });
-
-  // If no material was categorized as "glove" or "shoe", this model doesn't
-  // use the Trooper naming convention.  Show the entire character in first
-  // person by treating all materials as visible ("glove").
-  const hasVisibleParts = entries.some(
-    (e) => e.category === "glove" || e.category === "shoe",
-  );
-  if (!hasVisibleParts) {
-    for (const entry of entries) {
-      entry.category = "glove";
-    }
-  }
-
-  return entries;
-}
-
-function applyCharacterFirstPersonMask(
-  entries: CharacterVisibilityMaterialEntry[],
-  maskBlend: number,
-  gloveVisibility: number,
-  shoeVisibility: number,
-  headVisibility: number,
-): void {
-  const clampedMaskBlend = THREE.MathUtils.clamp(maskBlend, 0, 1);
-  if (clampedMaskBlend <= 0.001) {
-    for (const entry of entries) {
-      const nextTransparent = entry.baseTransparent;
-      if (entry.material.transparent !== nextTransparent) {
-        entry.material.transparent = nextTransparent;
-        entry.material.needsUpdate = true;
-      }
-      entry.material.visible = true;
-      entry.material.opacity = entry.baseOpacity;
-    }
-    return;
-  }
-
-  for (const entry of entries) {
-    const categoryVisibility = entry.category === "glove"
-      ? gloveVisibility
-      : entry.category === "shoe"
-      ? shoeVisibility
-      : entry.category === "headpart"
-      ? headVisibility
-      : 0; // "hidden" — any unrecognized material is invisible in FPP
-    const nextOpacity = entry.baseOpacity * THREE.MathUtils.clamp(
-      categoryVisibility,
-      0,
-      1,
-    );
-    const nextVisible = nextOpacity > 0.02;
-    const nextTransparent = entry.baseTransparent || nextOpacity < 0.999;
-    if (entry.material.transparent !== nextTransparent) {
-      entry.material.transparent = nextTransparent;
-      entry.material.needsUpdate = true;
-    }
-    entry.material.visible = nextVisible;
-    entry.material.opacity = nextOpacity;
-  }
-}
-
-function resolveMovementHeadingYaw(
-  aimYaw: number,
-  moveX: number,
-  moveY: number,
-  fallbackYaw: number,
-): number {
-  if (Math.abs(moveX) <= 0.001 && Math.abs(moveY) <= 0.001) {
-    return fallbackYaw;
-  }
-  const sinYaw = Math.sin(aimYaw);
-  const cosYaw = Math.cos(aimYaw);
-  const desiredX = moveX * cosYaw - moveY * sinYaw;
-  const desiredZ = -moveX * sinYaw - moveY * cosYaw;
-  if (Math.abs(desiredX) <= 0.0001 && Math.abs(desiredZ) <= 0.0001) {
-    return fallbackYaw;
-  }
-  return normalizeAngle(Math.atan2(-desiredX, -desiredZ));
-}
-
-function easeInOutCubic(value: number) {
-  return value < 0.5
-    ? 4 * value * value * value
-    : 1 - Math.pow(-2 * value + 2, 3) / 2;
-}
-
-function updateWorldWeaponMesh(
-  mesh: THREE.Group | null,
-  isPresentOnGround: boolean,
-  droppedPosition: [number, number, number] | null,
-  reveal: number,
-  rotationY: number,
-) {
-  if (!mesh) {
-    return;
-  }
-
-  const visible = isPresentOnGround && droppedPosition !== null &&
-    reveal > 0.02;
-  mesh.visible = visible;
-  if (!visible) {
-    return;
-  }
-
-  mesh.scale.setScalar(0.82 + reveal * 0.18);
-  mesh.position.set(
-    droppedPosition[0],
-    droppedPosition[1],
-    droppedPosition[2],
-  );
-  mesh.rotation.set(0.2, rotationY, 0);
-}
-
-function updateBackWeaponMesh(
-  mesh: THREE.Group | null,
-  visible: boolean,
-  switchState: WeaponSwitchState,
-  holsterDirection: number,
-  anchor: { position: THREE.Vector3; quaternion: THREE.Quaternion } | null,
-) {
-  if (!mesh) {
-    return;
-  }
-
-  const shouldShow = visible && Boolean(anchor);
-  mesh.visible = shouldShow;
-  if (!shouldShow || !anchor) {
-    return;
-  }
-
-  mesh.position.copy(anchor.position);
-  mesh.quaternion.copy(anchor.quaternion);
-
-  const switchBlend = switchState.active
-    ? Math.sin(Math.PI * switchState.progress)
-    : 0;
-  mesh.translateX(holsterDirection * switchBlend * 0.016);
-  mesh.translateY(switchBlend * 0.025);
-  mesh.translateZ(-switchBlend * 0.03);
-  mesh.rotateY(holsterDirection * switchBlend * 0.08);
-  mesh.rotateZ(holsterDirection * switchBlend * 0.08);
-}
-
-function updateCharacterWeaponMesh(
-  weaponGroup: THREE.Group | null,
-  rifleModel: THREE.Group | null,
-  sniperModel: THREE.Group | null,
-  muzzleFlashMesh: THREE.Mesh | null,
-  weapon: WeaponSystem,
-  nowMs: number,
-  switchState: WeaponSwitchState,
-  anchor: { position: THREE.Vector3; quaternion: THREE.Quaternion } | null,
-  alignment: WeaponAlignmentOffset,
-  rifleMuzzleOffset: THREE.Vector3,
-  sniperMuzzleOffset: THREE.Vector3,
-  firstPerson: boolean,
-  adsT: number,
-  camera: THREE.Camera,
-  activeWeapon: WeaponKind,
-  forcedWeapon: WeaponKind | null,
-) {
-  if (!weaponGroup) {
-    return;
-  }
-
-  const displayedWeapon = resolveDisplayedWeapon(
-    weapon,
-    switchState,
-    forcedWeapon,
-  );
-  const shouldShowWeapon = displayedWeapon !== null;
-  weaponGroup.visible = shouldShowWeapon;
-  if (!shouldShowWeapon) {
-    if (rifleModel) {
-      rifleModel.visible = false;
-    }
-    if (sniperModel) {
-      sniperModel.visible = false;
-    }
-    if (muzzleFlashMesh) {
-      muzzleFlashMesh.visible = false;
-    }
-    return;
-  }
-
-  const switchPoseBlend = !switchState.active
-    ? 0
-    : switchState.fromHolstered && !switchState.toHolstered
-    ? 1 - easeInOutCubic(switchState.progress)
-    : !switchState.fromHolstered && switchState.toHolstered
-    ? easeInOutCubic(switchState.progress)
-    : switchState.progress < 0.5
-    ? easeInOutCubic(switchState.progress * 2)
-    : 1 - easeInOutCubic((switchState.progress - 0.5) * 2);
-  const holsterDirection = displayedWeapon === "rifle" ? -1 : 1;
-
-  if (anchor && firstPerson && adsT > 0.001) {
-    // ── Blended ADS positioning ──
-    // Compute hip-fire position from hand bone + alignment offsets
-    _tempWeaponGroup.position.copy(anchor.position);
-    _tempWeaponGroup.quaternion.copy(anchor.quaternion);
-    _tempWeaponGroup.rotation.setFromQuaternion(_tempWeaponGroup.quaternion);
-    _tempWeaponGroup.translateX(alignment.posX);
-    _tempWeaponGroup.translateY(alignment.posY);
-    _tempWeaponGroup.translateZ(alignment.posZ);
-    _tempWeaponGroup.rotateX(alignment.rotX);
-    _tempWeaponGroup.rotateY(alignment.rotY);
-    _tempWeaponGroup.rotateZ(alignment.rotZ);
-    if (switchPoseBlend > 0) {
-      _tempWeaponGroup.translateX(holsterDirection * switchPoseBlend * 0.035);
-      _tempWeaponGroup.translateY(-switchPoseBlend * 0.1);
-      _tempWeaponGroup.translateZ(-switchPoseBlend * 0.08);
-      _tempWeaponGroup.rotateX(-switchPoseBlend * 0.65);
-      _tempWeaponGroup.rotateY(holsterDirection * switchPoseBlend * 0.18);
-      _tempWeaponGroup.rotateZ(holsterDirection * switchPoseBlend * 0.12);
-    }
-    _tempHipPos.copy(_tempWeaponGroup.position);
-    _tempHipQuat.copy(_tempWeaponGroup.quaternion);
-
-    // Compute camera-relative ADS position
-    const adsOffset = activeWeapon === "sniper"
-      ? SNIPER_ADS_CAMERA_OFFSET
-      : RIFLE_ADS_CAMERA_OFFSET;
-    _tempCameraRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
-    _tempCameraUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
-    _tempCameraForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    _tempAdsPos.copy(camera.position);
-    _tempAdsPos.addScaledVector(_tempCameraRight, adsOffset.x);
-    _tempAdsPos.addScaledVector(_tempCameraUp, adsOffset.y);
-    _tempAdsPos.addScaledVector(_tempCameraForward, adsOffset.z);
-
-    // ADS quaternion: camera rotation + weapon model base rotation only
-    // (NOT the alignment rotation — that's for hand bone space, not camera space)
-    _tempAlignQuat.setFromEuler(WEAPON_ADS_BASE_EULER);
-    _tempAdsQuat.copy(camera.quaternion).multiply(_tempAlignQuat);
-
-    // Blend between hip-fire and ADS
-    weaponGroup.position.lerpVectors(_tempHipPos, _tempAdsPos, adsT);
-    weaponGroup.quaternion.slerpQuaternions(_tempHipQuat, _tempAdsQuat, adsT);
-  } else if (anchor) {
-    // ── Standard hip-fire positioning (unchanged) ──
-    weaponGroup.position.copy(anchor.position);
-    weaponGroup.quaternion.copy(anchor.quaternion);
-    weaponGroup.translateX(alignment.posX);
-    weaponGroup.translateY(alignment.posY);
-    weaponGroup.translateZ(alignment.posZ);
-    weaponGroup.rotateX(alignment.rotX);
-    weaponGroup.rotateY(alignment.rotY);
-    weaponGroup.rotateZ(alignment.rotZ);
-    if (switchPoseBlend > 0) {
-      weaponGroup.translateX(holsterDirection * switchPoseBlend * 0.035);
-      weaponGroup.translateY(-switchPoseBlend * 0.1);
-      weaponGroup.translateZ(-switchPoseBlend * 0.08);
-      weaponGroup.rotateX(-switchPoseBlend * 0.65);
-      weaponGroup.rotateY(holsterDirection * switchPoseBlend * 0.18);
-      weaponGroup.rotateZ(holsterDirection * switchPoseBlend * 0.12);
-    }
-  } else {
-    weaponGroup.position.set(
-      0.34,
-      0.82 - switchPoseBlend * 0.24,
-      -0.2 + switchPoseBlend * 0.11,
-    );
-    weaponGroup.rotation.set(
-      -switchPoseBlend * 0.75,
-      holsterDirection * switchPoseBlend * 0.16,
-      -holsterDirection * switchPoseBlend * 0.18,
-    );
-  }
-
-  if (rifleModel) {
-    rifleModel.visible = displayedWeapon === "rifle";
-  }
-  if (sniperModel) {
-    sniperModel.visible = displayedWeapon === "sniper";
-  }
-
-  if (muzzleFlashMesh) {
-    if (displayedWeapon === "sniper") {
-      muzzleFlashMesh.position.copy(sniperMuzzleOffset);
-      muzzleFlashMesh.scale.setScalar(1.15);
-    } else {
-      muzzleFlashMesh.position.copy(rifleMuzzleOffset);
-      muzzleFlashMesh.scale.setScalar(1);
-    }
-    muzzleFlashMesh.visible = weapon.hasMuzzleFlash(nowMs);
-  }
-}
-
-function resolveDisplayedWeapon(
-  weapon: WeaponSystem,
-  switchState: WeaponSwitchState,
-  forcedWeapon: WeaponKind | null = null,
-): WeaponKind | null {
-  if (forcedWeapon) {
-    return forcedWeapon;
-  }
-  if (!switchState.active) {
-    return weapon.getRaisedWeapon();
-  }
-  if (switchState.fromHolstered && !switchState.toHolstered) {
-    return switchState.to;
-  }
-  if (!switchState.fromHolstered && switchState.toHolstered) {
-    return switchState.from;
-  }
-  return switchState.progress < 0.5 ? switchState.from : switchState.to;
-}
-
-function shouldShowBackWeapon(
-  weaponKind: WeaponKind,
-  displayedWeapon: WeaponKind | null,
-  switchState: WeaponSwitchState,
-) {
-  if (!displayedWeapon) {
-    return true;
-  }
-
-  if (switchState.active) {
-    if (!switchState.fromHolstered && switchState.toHolstered) {
-      return weaponKind === switchState.from || displayedWeapon !== weaponKind;
-    }
-    if (switchState.fromHolstered && !switchState.toHolstered) {
-      if (weaponKind === switchState.to) {
-        return switchState.progress < 0.75;
-      }
-    }
-  }
-
-  return displayedWeapon !== weaponKind;
-}
-
-function updateTracerMesh(
-  tracerMesh: THREE.Mesh | null,
-  weapon: WeaponSystem,
-  nowMs: number,
-  tempMid: THREE.Vector3,
-  tempDir: THREE.Vector3,
-) {
-  if (!tracerMesh) {
-    return;
-  }
-
-  const tracer = weapon.getActiveTracer(nowMs);
-  if (!tracer) {
-    tracerMesh.visible = false;
-    return;
-  }
-
-  tempDir.copy(tracer.to).sub(tracer.from);
-  const length = tempDir.length();
-  if (length <= 0.0001) {
-    tracerMesh.visible = false;
-    return;
-  }
-
-  tracerMesh.visible = true;
-  tempMid.copy(tracer.from).lerp(tracer.to, 0.5);
-  tracerMesh.position.copy(tempMid);
-  tracerMesh.scale.set(1, 1, length);
-  tracerMesh.quaternion.setFromUnitVectors(Z_AXIS, tempDir.normalize());
-}
-
-function raycastBulletWorld(
-  hittables: THREE.Object3D[],
-  origin: THREE.Vector3,
-  direction: THREE.Vector3,
-  raycaster: THREE.Raycaster,
-  tempNormal: THREE.Vector3,
-  tempNormalMatrix: THREE.Matrix3,
-  maxDistance = Number.POSITIVE_INFINITY,
-): WorldRaycastHit | null {
-  if (maxDistance <= 0 || hittables.length === 0) {
-    return null;
-  }
-
-  raycaster.near = 0;
-  raycaster.far = maxDistance;
-  raycaster.set(origin, direction);
-  const intersections = raycaster.intersectObjects(hittables, false);
-
-  for (const intersection of intersections) {
-    if (intersection.distance <= 0 || intersection.distance > maxDistance) {
-      continue;
-    }
-
-    const object = intersection.object;
-    if (intersection.face) {
-      tempNormal.copy(intersection.face.normal);
-      tempNormalMatrix.getNormalMatrix(object.matrixWorld);
-      tempNormal.applyMatrix3(tempNormalMatrix).normalize();
-    } else {
-      tempNormal.set(0, 1, 0);
-    }
-
-    return {
-      point: intersection.point,
-      normal: tempNormal,
-      distance: intersection.distance,
-    };
-  }
-
-  return null;
+  const onThigh = holstersOnThigh(gun, thighAttach);
+  const bone = onThigh ? thighBone : backBone;
+  const attach = onThigh ? thighAttach : backAttach?.[slot] ?? null;
+  if (!bone || !attach) return false;
+  bone.matrixWorld.decompose(_thighAnchor.position, _thighAnchor.quaternion, _holsterOffset);
+  const stacked = !onThigh && slot === "slotB" && otherGun !== null &&
+    !holstersOnThigh(otherGun, thighAttach);
+  computeHolsterPose(_thighAnchor, attach, scale, stacked, out.position, out.quaternion);
+  // The hand instance has its origin on the grip; the holstered one is centred.
+  _holsterOffset.copy(gun.centre).applyQuaternion(out.quaternion);
+  out.position.sub(_holsterOffset);
+  out.reach = onThigh ? THIGH_HOLSTER_REACH : BACK_HOLSTER_REACH;
+  return true;
 }
 
 export const GameplayRuntime = forwardRef<
@@ -1379,15 +315,12 @@ export const GameplayRuntime = forwardRef<
   presentation,
   gameplayInputEnabled,
   sensitivity,
-  controllerSettings,
-  controllerBindings,
   keybinds,
   crouchMode,
-  inventoryOpenMode,
   fov,
   weaponAlignment,
   movement,
-  weaponRecoilProfiles,
+  loadout,
   targets,
   targetVisualRegistryRef,
   onTargetHit,
@@ -1400,7 +333,6 @@ export const GameplayRuntime = forwardRef<
   onActiveWeaponChange,
   onSniperRechamberChange,
   onAimingStateChange,
-  deferredAssetsEnabled = true,
   onCriticalAssetsReadyChange,
   characterOverride,
   onPauseMenuToggle,
@@ -1423,30 +355,35 @@ export const GameplayRuntime = forwardRef<
     setAnimState: setCharacterAnim,
     getFootstepSample,
   } = useCharacterModel(characterOverride);
-  const weaponModels = useWeaponModels();
-  const sightModels = useSightModels(deferredAssetsEnabled);
-  const rifleMuzzleOffsetRef = useRef(new THREE.Vector3(-0.44, 0.02, 0));
-  const sniperMuzzleOffsetRef = useRef(new THREE.Vector3(-0.66, 0.02, 0));
-
-  useEffect(() => {
-    if (weaponModels.rifle) {
-      rifleMuzzleOffsetRef.current = computeWeaponMuzzleOffset(
-        weaponModels.rifle,
-        WEAPON_MODEL_TRANSFORMS.character.rifle,
-      );
-    }
-    if (weaponModels.sniper) {
-      sniperMuzzleOffsetRef.current = computeWeaponMuzzleOffset(
-        weaponModels.sniper,
-        WEAPON_MODEL_TRANSFORMS.character.sniper,
-      );
-    }
-  }, [weaponModels]);
+  const restPoseOnly = characterModel?.userData.restPoseOnly === true;
+  // Animated bodies carry their own weapon pose in the hand; anything else
+  // keeps the weapon alignment from the settings.
+  const weaponAttachFrame = characterOverride?.weaponAttach;
+  const weaponHandAttach = useMemo(
+    () =>
+      weaponAttachFrame && !restPoseOnly
+        ? createWeaponHandAttach(weaponAttachFrame)
+        : null,
+    [weaponAttachFrame, restPoseOnly],
+  );
+  const hasWeaponAttachFrame = Boolean(weaponAttachFrame);
+  const characterModelScale = characterModel?.scale.x ?? 1;
+  // This gun's own model for the primary (slot A) and sidearm (slot B).
+  const guns = useLoadoutGuns(loadout);
+  const gunsRef = useRef(guns);
+  gunsRef.current = guns;
 
   const weaponRef = useRef<WeaponSystem>(new WeaponSystem());
-  const inventoryRef = useRef<InventorySystem>(
-    new InventorySystem(practiceMap.groundSpawns),
-  );
+  const gunPartsRef = useRef(new GunPartAnimator());
+  useEffect(() => {
+    const gunParts = gunPartsRef.current;
+    // The loaded guns are cached across mounts: leave them at rest.
+    return () => gunParts.reset();
+  }, []);
+  // Per-gun reload timeline: gun pose, left hand, parts and sound cues.
+  const reloadChoreoRef = useRef(new ReloadChoreographer());
+  /** Last frame's reload pose weight: the head looks down at the gun (third person). */
+  const reloadLookRef = useRef(0);
   const audioRef = useRef(sharedAudioManager);
   const controllerRef = useRef<PlayerControllerApi | null>(null);
   const targetsRef = useRef(targets);
@@ -1454,15 +391,8 @@ export const GameplayRuntime = forwardRef<
   targetRevealRef.current = presentation.targetReveal;
   const latestControllerSnapshotRef = useRef<PlayerSnapshot | null>(null);
   const lastHudSyncKeyRef = useRef("");
-  const ammoVisualRevisionRef = useRef(-1);
-  const practiceAmmoRespawnAtRef = useRef<number | null>(null);
   const [impactMarks, setImpactMarks] = useState<BulletImpactMark[]>([]);
   const [bloodSplats, setBloodSplats] = useState<BloodSplatMark[]>([]);
-  const [groundAmmoVisualState, setGroundAmmoVisualState] = useState<
-    GroundAmmoVisualState
-  >(
-    () => inventoryRef.current.getGroundAmmoVisualState(),
-  );
   const [jumpPadActivatedAt, setJumpPadActivatedAt] = useState<number[]>(
     () => jumpPads.map(() => Number.NEGATIVE_INFINITY),
   );
@@ -1478,14 +408,12 @@ export const GameplayRuntime = forwardRef<
   const sniperRechamberCallbackRef = useRef(onSniperRechamberChange);
   const aimingStateCallbackRef = useRef(onAimingStateChange);
 
-  const perfAccumulatorRef = useRef(0);
-  const perfFrameMsEmaRef = useRef(0);
-  const fpsFrameCountRef = useRef(0);
-  const fpsTimeRef = useRef(0);
+  const perfSamplerRef = useRef(new PerfSampler());
   const lastWeaponEquippedRef = useRef<boolean | null>(null);
   const lastActiveWeaponRef = useRef<WeaponKind | null>(null);
   const lastADSRef = useRef<boolean | null>(null);
   const lastFirstPersonRef = useRef<boolean | null>(null);
+  const lastScopedViewRef = useRef<boolean | null>(null);
   const rifleFireIntentRef = useRef(false);
   const rifleRunStateRef = useRef<RifleRunVisualState>("idle");
   const rifleRunStateUntilRef = useRef(0);
@@ -1510,16 +438,12 @@ export const GameplayRuntime = forwardRef<
   const unarmedWalkStateUntilRef = useRef(0);
   const lastCharacterAnimStateRef = useRef<CharacterAnimState>("idle");
 
-  const worldRiflePickupRef = useRef<THREE.Group>(null);
-  const worldSniperPickupRef = useRef<THREE.Group>(null);
   const menuCharacterKeyLightRef = useRef<THREE.PointLight>(null);
   const menuCharacterRimLightRef = useRef<THREE.PointLight>(null);
   const playerCharacterRef = useRef<THREE.Group>(null);
-  const backRifleSlotRef = useRef<THREE.Group>(null);
-  const backSniperSlotRef = useRef<THREE.Group>(null);
+  const backSlotARef = useRef<THREE.Group>(null);
+  const backSlotBRef = useRef<THREE.Group>(null);
   const characterWeaponRef = useRef<THREE.Group>(null);
-  const characterRifleModelRef = useRef<THREE.Group>(null);
-  const characterSniperModelRef = useRef<THREE.Group>(null);
   const characterMuzzleRef = useRef<THREE.Mesh>(null);
   const tracerRef = useRef<THREE.Mesh>(null);
 
@@ -1568,6 +492,22 @@ export const GameplayRuntime = forwardRef<
       quaternion: THREE.Quaternion;
     } | null
   >(null);
+  const characterBackBoneRef = useRef<THREE.Bone | null>(null);
+  const backWeaponAttachRef = useRef<BackWeaponAttach | null>(null);
+  const thighHolsterAttachRef = useRef<BackWeaponPose | null>(null);
+  const stanceSkeletonRef = useRef<StanceSkeleton | null>(null);
+  // Smoothed stance blends: pistol aim and sprint, the pistol's chest
+  // twist correction, and the arm IK weights.
+  const stanceBlendRef = useRef({
+    aim: 0,
+    sprint: 0,
+    twist: 0,
+    right: 0,
+    left: 0,
+    lastShotMs: Number.NEGATIVE_INFINITY,
+    /** Last frame's displayed gun is a pistol (read by the next frame's anim request). */
+    pistolHeld: false,
+  });
   const backWeaponAnchorRef = useRef<
     {
       position: THREE.Vector3;
@@ -1586,14 +526,7 @@ export const GameplayRuntime = forwardRef<
   const returningFreezePosRef = useRef(new THREE.Vector3());
   const returningFreezeLookRef = useRef(new THREE.Vector3());
   const lastPhaseRef = useRef(presentation.phase);
-  const transitionForwardRef = useRef(new THREE.Vector3());
-  const transitionRightRef = useRef(new THREE.Vector3());
-  const transitionFrontPosRef = useRef(new THREE.Vector3());
-  const transitionFrontLookRef = useRef(new THREE.Vector3());
-  const transitionBackPosRef = useRef(new THREE.Vector3());
-  const transitionBackLookRef = useRef(new THREE.Vector3());
-  const transitionBootRevealBackPosRef = useRef(new THREE.Vector3());
-  const transitionBootRevealBackLookRef = useRef(new THREE.Vector3());
+
 
   useEffect(() => {
     targetsRef.current = targets;
@@ -1650,11 +583,16 @@ export const GameplayRuntime = forwardRef<
       characterLowerTorsoBaseQuatRef.current = null;
       characterWeaponAnchorRef.current = null;
       backWeaponAnchorRef.current = null;
+      characterBackBoneRef.current = null;
+      backWeaponAttachRef.current = null;
+      thighHolsterAttachRef.current = null;
+      stanceSkeletonRef.current = null;
       characterVisibilityMaterialsRef.current = [];
       return;
     }
 
     let rightHandBone: THREE.Bone | null = null;
+    let backBone: THREE.Bone | null = null;
     let headBone: THREE.Bone | null = null;
     let upperTorsoBone: THREE.Bone | null = null;
     let upperTorsoPriority = Number.POSITIVE_INFINITY;
@@ -1662,6 +600,9 @@ export const GameplayRuntime = forwardRef<
       if (!(child as THREE.Bone).isBone) return;
       const bone = child as THREE.Bone;
       const normalized = normalizeBoneName(bone.name).toLowerCase();
+      if (!backBone && normalized === "spine2") {
+        backBone = bone;
+      }
       if (
         !rightHandBone &&
         (normalized === "r_hand" ||
@@ -1726,6 +667,25 @@ export const GameplayRuntime = forwardRef<
       }
     }
 
+    // gt_rig bodies sling the holstered weapons from Spine2 (between the
+    // shoulder blades); other rigs keep the upper torso bone and the tuned
+    // back transforms.
+    const resolvedBackBone = backBone as THREE.Bone | null;
+    characterBackBoneRef.current = resolvedBackBone;
+    backWeaponAttachRef.current = hasWeaponAttachFrame && resolvedBackBone
+      ? createBackWeaponAttach(characterModel, resolvedBackBone)
+      : null;
+    // Stances: arm IK chains, chest and thigh (gt_rig bodies only).
+    const stanceSkeleton = hasWeaponAttachFrame
+      ? createStanceSkeleton(characterModel)
+      : null;
+    stanceSkeletonRef.current = stanceSkeleton;
+    thighHolsterAttachRef.current = stanceSkeleton?.thigh
+      ? createThighHolsterAttach(characterModel, stanceSkeleton.thigh)
+      : null;
+    if (stanceSkeleton && (!stanceSkeleton.right || !stanceSkeleton.left)) {
+      console.warn("[Character] Arm bones for the weapon stances not found");
+    }
     characterWeaponAttachBoneRef.current = resolvedRightHandBone;
     characterHeadBoneRef.current = resolvedHeadBone;
     characterUpperTorsoBoneRef.current = resolvedUpperTorsoBone;
@@ -1752,7 +712,7 @@ export const GameplayRuntime = forwardRef<
         "[Character] Could not find right-hand bone for weapon attach",
       );
     }
-  }, [characterModel]);
+  }, [characterModel, hasWeaponAttachFrame]);
 
   useEffect(() => {
     if (!characterModel) {
@@ -1793,6 +753,7 @@ export const GameplayRuntime = forwardRef<
 
     const originalMaterials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
     const gloveMeshes = new Set<THREE.Mesh>();
+    let outlineHasUpperBodyAttribute = false;
     characterModel.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
@@ -1802,12 +763,22 @@ export const GameplayRuntime = forwardRef<
           mesh.material as THREE.Material | THREE.Material[],
         );
         if (mats.some((m) =>
-          m.name.trim().toLowerCase().includes("glove"),
+          resolveFirstPersonVisibilityCategory(m.name) === "glove"
         )) {
           gloveMeshes.add(mesh);
+        } else if (
+          (mesh as THREE.SkinnedMesh).isSkinnedMesh &&
+          ensureUpperArmAttribute(mesh as THREE.SkinnedMesh)
+        ) {
+          outlineHasUpperBodyAttribute = true;
         }
       }
     });
+    // Sleeves and torso sit right under the camera: the silhouette keeps only
+    // what hangs below them.
+    if (outlineHasUpperBodyAttribute) {
+      installUpperArmFade(outlineMaterial, 1);
+    }
     characterMeshOriginalMaterialsRef.current = originalMaterials;
     characterGloveMeshesRef.current = gloveMeshes;
 
@@ -1833,21 +804,26 @@ export const GameplayRuntime = forwardRef<
   useEffect(() => {
     return () => {
       audioRef.current.cancelReload();
+      audioRef.current.stopReloadCues();
       audioRef.current.cancelSniperShelling();
+      audioRef.current.endGunRun(true);
     };
   }, []);
+
+  // Each gun's own sounds: load the loadout's two sets in the background.
+  useEffect(() => {
+    audioRef.current.preloadGunSounds([loadout.primary, loadout.sidearm]);
+  }, [loadout.primary, loadout.sidearm]);
 
   useEffect(() => {
     movementSettingsRef.current = movement;
   }, [movement]);
 
-  useEffect(() => {
-    weaponRef.current.setRecoilProfiles(weaponRecoilProfiles);
-  }, [weaponRecoilProfiles]);
+  const loadoutRef = useRef(loadout);
 
   useEffect(() => {
-    onCriticalAssetsReadyChange?.(characterReady && weaponModels.ready);
-  }, [characterReady, onCriticalAssetsReadyChange, weaponModels.ready]);
+    onCriticalAssetsReadyChange?.(characterReady && guns.ready);
+  }, [characterReady, onCriticalAssetsReadyChange, guns.ready]);
 
   const pushImpactMark = useCallback(
     (point: THREE.Vector3, normal: THREE.Vector3) => {
@@ -1991,168 +967,40 @@ export const GameplayRuntime = forwardRef<
       return;
     }
 
-    const playerPosition = controllerRef.current?.getPosition();
-    const playerPositionTuple: [number, number, number] = playerPosition
-      ? [playerPosition.x, playerPosition.y, playerPosition.z]
-      : [...spawnPosition];
-    const inventorySnapshot = inventoryRef.current.getSnapshot(
-      playerPositionTuple,
-      baseSnapshot.inventoryPanelOpen,
-      baseSnapshot.inventoryPanelMode,
-    );
-    if (ammoVisualRevisionRef.current !== inventorySnapshot.revision) {
-      ammoVisualRevisionRef.current = inventorySnapshot.revision;
-      setGroundAmmoVisualState(inventoryRef.current.getGroundAmmoVisualState());
-    }
-
-    const nearestItem = inventorySnapshot.nearby[0] ?? null;
-    const nearestWeaponKind = nearestItem?.stack.itemId === "weapon_sniper"
-      ? "sniper"
-      : nearestItem?.stack.itemId === "weapon_rifle"
-      ? "rifle"
-      : null;
     const nowMs = performance.now();
     playerSnapshotCallbackRef.current({
       ...baseSnapshot,
-      canInteract: inventorySnapshot.nearby.length > 0,
-      interactWeaponKind: nearestWeaponKind,
-      inventory: inventorySnapshot,
       weaponLoadout: weaponRef.current.getLoadoutState(),
       weaponReload: weaponRef.current.getReloadState(nowMs),
     });
-  }, [spawnPosition]);
-
-  const syncWeaponAmmoFromInventory = useCallback(() => {
-    const ammo = inventoryRef.current.getAmmoTotalsByWeaponKind();
-    if (!practiceMap.infiniteAmmo) {
-      weaponRef.current.setReserveAmmoForKind("rifle", ammo.rifle);
-    }
-    weaponRef.current.setReserveAmmoForKind("sniper", ammo.sniper);
-    return ammo;
-  }, [practiceMap.infiniteAmmo]);
-
-  const isAmmoItemId = useCallback((
-    itemId: string | null,
-  ): itemId is "ammo_rifle" | "ammo_sniper" => {
-    return itemId === "ammo_rifle" || itemId === "ammo_sniper";
   }, []);
-
-  const schedulePracticeAmmoRefill = useCallback(() => {
-    practiceAmmoRespawnAtRef.current = performance.now() +
-      PRACTICE_AMMO_RESPAWN_MS;
-  }, []);
-
-  const applyScheduledPracticeAmmoRefill = useCallback(() => {
-    const changed = inventoryRef.current.ensurePracticeAmmoStock(
-      PRACTICE_AMMO_RIFLE_REFILL,
-      PRACTICE_AMMO_SNIPER_REFILL,
-    );
-    if (!changed) {
-      return;
-    }
-    setGroundAmmoVisualState(inventoryRef.current.getGroundAmmoVisualState());
-    emitPlayerSnapshot();
-  }, [emitPlayerSnapshot]);
-
-  const resolveWeaponSlotId = useCallback(
-    (slot: "primary" | "secondary"): WeaponSlotId => {
-      return slot === "primary" ? "slotA" : "slotB";
-    },
-    [],
-  );
-
-  const resolveWeaponItemId = useCallback((kind: WeaponKind) => {
-    return kind === "rifle" ? "weapon_rifle" : "weapon_sniper";
-  }, []);
-
-  const equipGroundWeaponToSlot = useCallback((
-    groundId: string,
-    slot: "primary" | "secondary",
-    fallbackDropPosition?: [number, number, number],
-  ): InventoryMoveResult => {
-    const weaponId = inventoryRef.current.consumeGroundWeaponItem(groundId);
-    if (!weaponId) {
-      return { ok: false, message: "No weapon item in that ground slot." };
-    }
-
-    const slotId = resolveWeaponSlotId(slot);
-    const weaponKind: WeaponKind = weaponId === "weapon_rifle"
-      ? "rifle"
-      : "sniper";
-    const expectedSlot = weaponKind === "rifle" ? "slotA" : "slotB";
-    if (slotId !== expectedSlot) {
-      inventoryRef.current.dropWeaponItemToGround(weaponId, [
-        fallbackDropPosition?.[0] ?? spawnPosition[0],
-        0,
-        fallbackDropPosition?.[2] ?? spawnPosition[2],
-      ]);
-      return {
-        ok: false,
-        message: `That weapon only fits ${
-          weaponKind === "rifle" ? "Primary" : "Secondary"
-        } slot.`,
-      };
-    }
-
-    if (weaponRef.current.hasWeaponInSlot(slotId)) {
-      inventoryRef.current.dropWeaponItemToGround(weaponId, [
-        fallbackDropPosition?.[0] ?? spawnPosition[0],
-        0,
-        fallbackDropPosition?.[2] ?? spawnPosition[2],
-      ]);
-      return { ok: false, message: "Weapon slot already occupied." };
-    }
-
-    const ammoTotals = inventoryRef.current.getAmmoTotalsByWeaponKind();
-    weaponRef.current.equipSlotWithWeapon(slotId, weaponKind, {
-      magAmmo: 0,
-      reserveAmmo: weaponKind === "rifle"
-        ? ammoTotals.rifle
-        : ammoTotals.sniper,
-      infiniteReserveAmmo: practiceMap.infiniteAmmo && weaponKind === "rifle",
-    });
-    weaponRef.current.beginReload(performance.now());
-    return { ok: true };
-  }, [practiceMap.infiniteAmmo, resolveWeaponSlotId, spawnPosition]);
-
-  const dropWeaponFromSlot = useCallback((
-    slot: "primary" | "secondary",
-    position: [number, number, number],
-  ): InventoryMoveResult => {
-    const slotId = resolveWeaponSlotId(slot);
-    const removed = weaponRef.current.clearWeaponFromSlot(slotId);
-    if (!removed?.weaponKind) {
-      return { ok: false, message: "Weapon slot is already empty." };
-    }
-    inventoryRef.current.dropWeaponItemToGround(
-      resolveWeaponItemId(removed.weaponKind),
-      position,
-    );
-    return { ok: true };
-  }, [resolveWeaponItemId, resolveWeaponSlotId]);
 
   const handleAction = useCallback(
     (action: string) => {
       const weapon = weaponRef.current;
       if (action === "equipRifle") {
         audioRef.current.cancelReload();
+        audioRef.current.stopReloadCues();
         audioRef.current.cancelSniperShelling();
+        audioRef.current.endGunRun(true);
         weapon.setActiveSlot("slotA");
-        inventoryRef.current.setActiveQuickSlot("primary");
         emitPlayerSnapshot();
         return;
       }
       if (action === "equipSniper") {
         audioRef.current.cancelReload();
+        audioRef.current.stopReloadCues();
         audioRef.current.cancelSniperShelling();
+        audioRef.current.endGunRun(true);
         weapon.setActiveSlot("slotB");
-        inventoryRef.current.setActiveQuickSlot("secondary");
         emitPlayerSnapshot();
         return;
       }
       if (action === "unarm") {
         audioRef.current.cancelReload();
+        audioRef.current.stopReloadCues();
         audioRef.current.cancelSniperShelling();
+        audioRef.current.endGunRun(true);
         weapon.unarm(performance.now());
         emitPlayerSnapshot();
         return;
@@ -2164,78 +1012,32 @@ export const GameplayRuntime = forwardRef<
       }
       if (action === "reset") {
         resetTargetsCallbackRef.current();
-        return;
-      }
-
-      const playerPosition = controllerRef.current?.getPosition();
-      if (!playerPosition) {
-        return;
-      }
-
-      if (action === "pickup") {
-        const playerPosTuple: [number, number, number] = [
-          playerPosition.x,
-          playerPosition.y,
-          playerPosition.z,
-        ];
-        const nearbyIds = inventoryRef.current.getNearbyGroundIds(
-          playerPosTuple,
-        );
-        const nearest = nearbyIds[0];
-        const nearestItemId = nearest
-          ? inventoryRef.current.getGroundItemId(nearest.id) ?? null
-          : null;
-        if (nearest) {
-          if (nearestItemId === "weapon_rifle") {
-            equipGroundWeaponToSlot(nearest.id, "primary", playerPosTuple);
-            syncWeaponAmmoFromInventory();
-            emitPlayerSnapshot();
-            return;
-          }
-          if (nearestItemId === "weapon_sniper") {
-            equipGroundWeaponToSlot(nearest.id, "secondary", playerPosTuple);
-            syncWeaponAmmoFromInventory();
-            emitPlayerSnapshot();
-            return;
-          }
-        }
-        const result = inventoryRef.current.quickPickupClosestNearby(
-          playerPosTuple,
-          weapon.getLoadoutState(),
-        );
-        if (result.ok && isAmmoItemId(nearestItemId ?? null)) {
-          schedulePracticeAmmoRefill();
-        }
-        syncWeaponAmmoFromInventory();
-        emitPlayerSnapshot();
-        return;
-      }
-
-      if (action === "drop") {
-        const slotId = weapon.getActiveSlotId();
-        const activeSlot = slotId === "slotA" ? "primary" : "secondary";
-        dropWeaponFromSlot(activeSlot, [
-          playerPosition.x,
-          playerPosition.y,
-          playerPosition.z,
-        ]);
-        emitPlayerSnapshot();
       }
     },
-    [
-      dropWeaponFromSlot,
-      emitPlayerSnapshot,
-      equipGroundWeaponToSlot,
-      syncWeaponAmmoFromInventory,
-      isAmmoItemId,
-      schedulePracticeAmmoRefill,
-    ],
+    [emitPlayerSnapshot],
   );
 
   const handlePlayerSnapshot = useCallback((snapshot: PlayerSnapshot) => {
     latestControllerSnapshotRef.current = snapshot;
     emitPlayerSnapshot(snapshot);
   }, [emitPlayerSnapshot]);
+
+  useEffect(() => {
+    const previous = loadoutRef.current;
+    loadoutRef.current = loadout;
+    const weapon = weaponRef.current;
+    const loadoutState = weapon.getLoadoutState();
+    if (!loadoutState.slotA.hasWeapon && !loadoutState.slotB.hasWeapon) {
+      return;
+    }
+    if (previous.primary !== loadout.primary) {
+      weapon.equipSlotWithWeapon("slotA", loadout.primary, { infiniteReserveAmmo: true });
+    }
+    if (previous.sidearm !== loadout.sidearm) {
+      weapon.equipSlotWithWeapon("slotB", loadout.sidearm, { infiniteReserveAmmo: true });
+    }
+    emitPlayerSnapshot();
+  }, [emitPlayerSnapshot, loadout]);
 
   const handleTriggerChange = useCallback((firing: boolean) => {
     rifleFireIntentRef.current = firing;
@@ -2254,6 +1056,11 @@ export const GameplayRuntime = forwardRef<
 
   const handleGetActiveWeapon = useCallback(() => {
     return weaponRef.current.getActiveWeapon();
+  }, []);
+
+  const handleGetActiveWeaponAdsFov = useCallback(() => {
+    const id = weaponRef.current.getActiveWeaponId();
+    return id ? getWeapon(id).adsFov : [];
   }, []);
 
   const handleGetIsWeaponBusy = useCallback(() => {
@@ -2291,11 +1098,8 @@ export const GameplayRuntime = forwardRef<
     spawnYaw,
     spawnPitch,
     sensitivity,
-    controllerSettings,
-    controllerBindings,
     keybinds,
     crouchMode,
-    inventoryOpenMode,
     fov,
     inputEnabled: presentation.inputEnabled,
     gameplayInputEnabled,
@@ -2306,6 +1110,7 @@ export const GameplayRuntime = forwardRef<
     onUserGesture: handleUserGesture,
     getWeaponEquipped: handleGetWeaponEquipped,
     getActiveWeapon: handleGetActiveWeapon,
+    getActiveWeaponAdsFov: handleGetActiveWeaponAdsFov,
     getIsWeaponBusy: handleGetIsWeaponBusy,
     onPauseMenuToggle:
       presentation.phase === "playing" ? onPauseMenuToggle : undefined,
@@ -2315,7 +1120,9 @@ export const GameplayRuntime = forwardRef<
 
   const resetForMenu = useCallback(() => {
     audioRef.current.cancelReload();
+    audioRef.current.stopReloadCues();
     audioRef.current.cancelSniperShelling();
+    audioRef.current.endGunRun(true);
     weaponRef.current.reset();
     controllerRef.current?.setPose(
       spawnPositionVector,
@@ -2334,8 +1141,9 @@ export const GameplayRuntime = forwardRef<
     lastSniperRechamberProgressStepRef.current = 100;
     lastReloadActiveRef.current = false;
     lastReloadWeaponKindRef.current = null;
+    reloadChoreoRef.current.reset();
+    reloadLookRef.current = 0;
     lastHudSyncKeyRef.current = "";
-    practiceAmmoRespawnAtRef.current = null;
     bulletHittableMeshesRef.current = [];
     bulletHittableMeshesDirtyRef.current = true;
     rifleFireIntentRef.current = false;
@@ -2382,213 +1190,25 @@ export const GameplayRuntime = forwardRef<
     aimingStateCallbackRef.current({
       ads: false,
       firstPerson: false,
+      scoped: false,
     });
-    inventoryRef.current.reset(practiceMap.groundSpawns);
-    ammoVisualRevisionRef.current = -1;
-    setGroundAmmoVisualState(inventoryRef.current.getGroundAmmoVisualState());
-    if (practiceMap.spawnWithRifle) {
-      if (!practiceMap.infiniteAmmo) {
-        inventoryRef.current.grantStackInFirstBackpackSlot("ammo_rifle", 150);
-      }
-      const rifleSlotDefaults = weaponRef.current.getSlotStateForLoadout("slotA");
-      const reserveAmmo = practiceMap.infiniteAmmo
-        ? rifleSlotDefaults.maxReserveAmmo
-        : inventoryRef.current.getAmmoTotalsByWeaponKind().rifle;
-      weaponRef.current.equipSlotWithWeapon("slotA", "rifle", {
-        magAmmo: 30,
-        reserveAmmo,
-        infiniteReserveAmmo: practiceMap.infiniteAmmo,
-      });
-      inventoryRef.current.setActiveQuickSlot("primary");
-      lastWeaponEquippedRef.current = true;
-      weaponEquippedCallbackRef.current(true);
-    } else {
-      lastWeaponEquippedRef.current = false;
-      weaponEquippedCallbackRef.current(false);
-    }
+    weaponRef.current.equipSlotWithWeapon("slotA", loadoutRef.current.primary, {
+      infiniteReserveAmmo: true,
+    });
+    weaponRef.current.equipSlotWithWeapon("slotB", loadoutRef.current.sidearm, {
+      infiniteReserveAmmo: true,
+    });
+    weaponRef.current.setActiveSlot("slotA");
+    lastWeaponEquippedRef.current = true;
+    weaponEquippedCallbackRef.current(true);
     latestControllerSnapshotRef.current = null;
     setJumpPadActivatedAt(jumpPads.map(() => Number.NEGATIVE_INFINITY));
   }, [
     jumpPads,
-    practiceMap.infiniteAmmo,
-    practiceMap.groundSpawns,
-    practiceMap.spawnWithRifle,
     spawnPitch,
     spawnPosition,
     spawnPositionVector,
     spawnYaw,
-  ]);
-
-  const handleMoveInventoryItem = useCallback((
-    request: InventoryMoveRequest,
-  ): InventoryMoveResult => {
-    const playerPosition = controllerRef.current?.getPosition();
-    const playerTuple: [number, number, number] = playerPosition
-      ? [playerPosition.x, playerPosition.y, playerPosition.z]
-      : [...spawnPosition];
-
-    if (request.to.zone === "equip" && request.to.slot === "primary") {
-      if (request.from.zone !== "nearby") {
-        return {
-          ok: false,
-          message: "Only nearby rifle items can fill Primary.",
-        };
-      }
-      const result = equipGroundWeaponToSlot(
-        request.from.id,
-        "primary",
-        playerTuple,
-      );
-      syncWeaponAmmoFromInventory();
-      emitPlayerSnapshot();
-      return result;
-    }
-    if (request.to.zone === "equip" && request.to.slot === "secondary") {
-      if (request.from.zone !== "nearby") {
-        return {
-          ok: false,
-          message: "Only nearby sniper items can fill Secondary.",
-        };
-      }
-      const result = equipGroundWeaponToSlot(
-        request.from.id,
-        "secondary",
-        playerTuple,
-      );
-      syncWeaponAmmoFromInventory();
-      emitPlayerSnapshot();
-      return result;
-    }
-
-    if (request.from.zone === "equip" && request.from.slot === "primary") {
-      if (request.to.zone === "nearby") {
-        const result = dropWeaponFromSlot("primary", playerTuple);
-        emitPlayerSnapshot();
-        return result;
-      }
-      return {
-        ok: false,
-        message: "Primary can only be dropped to ground in this build.",
-      };
-    }
-    if (request.from.zone === "equip" && request.from.slot === "secondary") {
-      if (request.to.zone === "nearby") {
-        const result = dropWeaponFromSlot("secondary", playerTuple);
-        emitPlayerSnapshot();
-        return result;
-      }
-      return {
-        ok: false,
-        message: "Secondary can only be dropped to ground in this build.",
-      };
-    }
-
-    const normalizedRequest = request.to.zone === "nearby" &&
-        request.to.id !== INVENTORY_DROP_ZONE_NEARBY &&
-        request.from.zone !== "nearby"
-      ? {
-        ...request,
-        to: {
-          zone: "nearby",
-          id: INVENTORY_DROP_ZONE_NEARBY,
-        } as const,
-      }
-      : request;
-
-    const result = inventoryRef.current.moveItem(
-      normalizedRequest,
-      playerTuple,
-      weaponRef.current.getLoadoutState(),
-    );
-    if (result.ok) {
-      const sourceItemId = request.from.zone === "nearby"
-        ? inventoryRef.current.getGroundItemId(request.from.id)
-        : null;
-      if (isAmmoItemId(sourceItemId)) {
-        schedulePracticeAmmoRefill();
-      }
-      syncWeaponAmmoFromInventory();
-      emitPlayerSnapshot();
-    }
-    return result;
-  }, [
-    dropWeaponFromSlot,
-    emitPlayerSnapshot,
-    equipGroundWeaponToSlot,
-    syncWeaponAmmoFromInventory,
-    isAmmoItemId,
-    schedulePracticeAmmoRefill,
-    spawnPosition,
-  ]);
-
-  const handleQuickMoveInventoryItem = useCallback((
-    location: InventoryMoveLocation,
-  ): InventoryMoveResult => {
-    const playerPosition = controllerRef.current?.getPosition();
-    const playerTuple: [number, number, number] = playerPosition
-      ? [playerPosition.x, playerPosition.y, playerPosition.z]
-      : [...spawnPosition];
-
-    if (location.zone === "equip" && location.slot === "primary") {
-      const result = dropWeaponFromSlot("primary", playerTuple);
-      emitPlayerSnapshot();
-      return result;
-    }
-    if (location.zone === "equip" && location.slot === "secondary") {
-      const result = dropWeaponFromSlot("secondary", playerTuple);
-      emitPlayerSnapshot();
-      return result;
-    }
-
-    if (location.zone === "nearby") {
-      const itemId = inventoryRef.current.getGroundItemId(location.id);
-      if (itemId === "weapon_rifle") {
-        const result = equipGroundWeaponToSlot(
-          location.id,
-          "primary",
-          playerTuple,
-        );
-        syncWeaponAmmoFromInventory();
-        emitPlayerSnapshot();
-        return result;
-      }
-      if (itemId === "weapon_sniper") {
-        const result = equipGroundWeaponToSlot(
-          location.id,
-          "secondary",
-          playerTuple,
-        );
-        syncWeaponAmmoFromInventory();
-        emitPlayerSnapshot();
-        return result;
-      }
-    }
-
-    const movedItemId = location.zone === "nearby"
-      ? inventoryRef.current.getGroundItemId(location.id)
-      : null;
-
-    const result = inventoryRef.current.quickMove(
-      location,
-      playerTuple,
-      weaponRef.current.getLoadoutState(),
-    );
-    if (result.ok) {
-      if (isAmmoItemId(movedItemId)) {
-        schedulePracticeAmmoRefill();
-      }
-      syncWeaponAmmoFromInventory();
-      emitPlayerSnapshot();
-    }
-    return result;
-  }, [
-    dropWeaponFromSlot,
-    emitPlayerSnapshot,
-    equipGroundWeaponToSlot,
-    syncWeaponAmmoFromInventory,
-    isAmmoItemId,
-    schedulePracticeAmmoRefill,
-    spawnPosition,
   ]);
 
   useEffect(() => {
@@ -2605,33 +1225,8 @@ export const GameplayRuntime = forwardRef<
     hasPointerLock: () => {
       return controllerRef.current?.hasPointerLock() ?? false;
     },
-    dropWeaponForReturn: () => {
-      const playerPosition = controllerRef.current?.getPosition();
-      if (!playerPosition) {
-        return;
-      }
-      const activeSlot = weaponRef.current.getActiveSlotId() === "slotA"
-        ? "primary"
-        : "secondary";
-      dropWeaponFromSlot(activeSlot, [
-        playerPosition.x,
-        playerPosition.y,
-        playerPosition.z,
-      ]);
-    },
-    moveInventoryItem: (request) => {
-      return handleMoveInventoryItem(request);
-    },
-    quickMoveInventoryItem: (location) => {
-      return handleQuickMoveInventoryItem(location);
-    },
     resetForMenu,
-  }), [
-    dropWeaponFromSlot,
-    handleMoveInventoryItem,
-    handleQuickMoveInventoryItem,
-    resetForMenu,
-  ]);
+  }), [resetForMenu]);
 
   useEffect(() => {
     if (lastPhaseRef.current === presentation.phase) {
@@ -2650,19 +1245,9 @@ export const GameplayRuntime = forwardRef<
   useFrame((_, delta) => {
     const clampedDelta = Math.min(delta, 1 / 20);
     const nowMs = performance.now();
-    const practiceAmmoRespawnAt = practiceAmmoRespawnAtRef.current;
-    if (
-      practiceAmmoRespawnAt !== null &&
-      nowMs >= practiceAmmoRespawnAt
-    ) {
-      practiceAmmoRespawnAtRef.current = null;
-      applyScheduledPracticeAmmoRefill();
-    }
     const weapon = weaponRef.current;
-    weapon.setAttachmentRuntimeModifiers(
-      inventoryRef.current.getAttachmentModifiers(),
-    );
     const audio = audioRef.current;
+    audio.updateGunSounds(rifleFireIntentRef.current);
     const activeWeaponKind = weapon.getActiveWeapon();
     const movementSettings = movementSettingsRef.current;
     const rifleWalkSpeedScale = Math.max(
@@ -2714,10 +1299,12 @@ export const GameplayRuntime = forwardRef<
       lastSniperRechamberActiveRef.current = sniperRechamber.active;
       lastSniperRechamberProgressStepRef.current = sniperRechamberProgressStep;
       sniperRechamberCallbackRef.current(sniperRechamber);
+      // A gun with its own sound set plays its own bolt with each shot.
       if (
         !previousSniperRechamberActive &&
         sniperRechamber.active &&
-        activeWeaponKind === "sniper"
+        activeWeaponKind === "sniper" &&
+        !audio.hasGunSoundSet(weapon.getActiveWeaponId())
       ) {
         audio.playSniperShelling();
       } else if (
@@ -2756,11 +1343,12 @@ export const GameplayRuntime = forwardRef<
       (!previousReloadActive ||
         previousReloadWeaponKind !== weaponReload.weaponKind)
     ) {
-      audio.playReload(weaponReload.weaponKind, reloadDurationSeconds);
-      playControllerRumble(RELOAD_RUMBLE, {
-        enabled: controllerSettings.vibrationEnabled,
-        channel: "reload",
-      });
+      audio.endGunRun();
+      audio.playReload(
+        weaponReload.weaponKind,
+        reloadDurationSeconds,
+        weaponReload.weaponId ?? undefined,
+      );
     } else if (previousReloadActive && !reloadVisible) {
       audio.cancelReload();
     }
@@ -2921,10 +1509,7 @@ export const GameplayRuntime = forwardRef<
     crouchTransitionUseRifleRef.current = crouchTransitionUseRifle;
     crouchTransitionPoseFromRef.current = crouchTransitionPoseFrom;
 
-    const activeQuickSlot = inventoryRef.current.getActiveQuickSlot();
-    const weaponControlEnabled = activeQuickSlot === "primary" ||
-      activeQuickSlot === "secondary";
-    const fireInputHeld = weaponControlEnabled && rifleFireIntentRef.current;
+    const fireInputHeld = rifleFireIntentRef.current;
     const preUpdateFireState = weapon.getFireState(nowMs);
     const fireAnimationIntent = fireInputHeld &&
       preUpdateFireState.reason === "none";
@@ -3181,9 +1766,7 @@ export const GameplayRuntime = forwardRef<
         slideState,
         weaponEquipped,
       );
-      upperBodyOverlayState = weaponEquipped
-        ? reloadVisible ? "rifleReload" : "rifleAimHold"
-        : null;
+      upperBodyOverlayState = weaponEquipped ? "rifleAimHold" : null;
     } else if (crouchTransitionState === "enter") {
       nextAnimState = crouchAimCompositeActive
         ? "rifleAimHold"
@@ -3316,12 +1899,16 @@ export const GameplayRuntime = forwardRef<
       }
     }
 
+    // Reloads keep the stance clip (the baked "rifleReload" would carry the
+    // gun with its own hand): the reload choreography poses the gun, the left
+    // hand and the gun's parts (weapons/reload-choreography.ts), and the head
+    // looks down at the gun.
     if (reloadVisible) {
       if (lowerBodyOverlayState && !slideMotionActive) {
         nextAnimState = lowerBodyOverlayState;
         lowerBodyOverlayState = null;
       }
-      upperBodyOverlayState = "rifleReload";
+      upperBodyOverlayState = "rifleAimHold";
       rifleReadyPoseActive = false;
     }
 
@@ -3452,6 +2039,11 @@ export const GameplayRuntime = forwardRef<
 
     setCharacterAnim(nextAnimState, {
       locomotionScale: characterLocomotionScale,
+      groundSpeed: controller.getPlanarSpeed(),
+      weaponEquipped,
+      aiming: weaponEquipped && (adsActive || fireAnimationIntent),
+      pistol: weaponEquipped && stanceBlendRef.current.pistolHeld,
+      pistolRaised: stanceBlendRef.current.aim > 0.5,
       seekNormalizedTime: crouchTransitionSeekNormalized,
       desiredDurationSeconds:
         nextAnimState === "crouchEnter" || nextAnimState === "rifleCrouchEnter"
@@ -3478,13 +2070,6 @@ export const GameplayRuntime = forwardRef<
         : 0.12,
       upperBodyState: upperBodyOverlayState,
       upperBodyLocomotionScale: characterLocomotionScale,
-      upperBodySeekNormalizedTime: reloadVisible
-        ? weaponReload.progress
-        : undefined,
-      upperBodyDesiredDurationSeconds: reloadVisible
-        ? reloadDurationSeconds
-        : undefined,
-      upperBodyFadeDurationSeconds: reloadVisible ? 0.08 : undefined,
     });
     lastCharacterAnimStateRef.current = nextAnimState;
     const footstepPlaybackRate = resolveFootstepPlaybackRate(
@@ -3496,15 +2081,30 @@ export const GameplayRuntime = forwardRef<
       },
     );
 
+    // Looking through a magnified optic on a non-sniper gun (the Tally's
+    // 2x): only the reticle is drawn and the HUD masks the rest. Sniper-class
+    // guns keep the DOM scope overlay instead.
+    const raisedSlot = weapon.getRaisedSlot();
+    const raisedGun = raisedSlot ? gunsRef.current[raisedSlot] : null;
+    const scopedView = adsActive &&
+      presentation.phase === "playing" &&
+      raisedGun !== null &&
+      raisedGun.magnified &&
+      raisedGun.handling !== "sniper" &&
+      controller.getAdsLerp() > SCOPED_VIEW_ADS_T;
+
     if (
       lastADSRef.current !== adsActive ||
-      lastFirstPersonRef.current !== firstPerson
+      lastFirstPersonRef.current !== firstPerson ||
+      lastScopedViewRef.current !== scopedView
     ) {
       lastADSRef.current = adsActive;
       lastFirstPersonRef.current = firstPerson;
+      lastScopedViewRef.current = scopedView;
       aimingStateCallbackRef.current({
         ads: adsActive,
         firstPerson,
+        scoped: scopedView,
       });
     }
 
@@ -3525,8 +2125,18 @@ export const GameplayRuntime = forwardRef<
     const shoeVisibility = firstPersonBodyMaskBlend *
       downLookAmount *
       (controller.isGrounded() ? 1 : 0);
-    // Fade hands out during ADS so they do not clip beside the optic in FPP.
-    const gloveVisibility = 1 - controller.getAdsLerp();
+    // In first person the arms are solved onto the camera-held gun
+    // (weapon-stance.ts). Bodies without them (no stance rig) keep them hidden.
+    // Sniper scopes hide the gun for the DOM overlay; the arms go with it.
+    const sniperScoped = adsActive &&
+      raisedGun?.handling === "sniper" &&
+      controller.getAdsLerp() > SNIPER_HIDE_ADS_T;
+    const gloveVisibility = stanceSkeletonRef.current?.right &&
+        weaponHandAttach &&
+        !restPoseOnly &&
+        !sniperScoped
+      ? 1
+      : 0;
     const headVisibility = 1 - headPartMaskBlend;
     applyCharacterFirstPersonMask(
       characterVisibilityMaterialsRef.current,
@@ -3534,6 +2144,9 @@ export const GameplayRuntime = forwardRef<
       gloveVisibility,
       shoeVisibility,
       headVisibility,
+      // Looking down puts the shoulders and upper arms right under the camera.
+      firstPersonBodyMaskBlend *
+        THREE.MathUtils.smoothstep(-controller.getPitch(), 0.05, 0.35),
     );
 
     // When looking down in FPP, swap to a white Mirage-style silhouette so the
@@ -3568,7 +2181,8 @@ export const GameplayRuntime = forwardRef<
         playerPosition.z,
       );
       playerChar.rotation.y = controller.getBodyYaw() + CHARACTER_YAW_OFFSET;
-      playerChar.visible = true;
+      // Bodies without animations stand in an A-pose: hide them in first person.
+      playerChar.visible = !(firstPerson && restPoseOnly);
       playerChar.updateMatrixWorld(true);
     }
 
@@ -3665,12 +2279,29 @@ export const GameplayRuntime = forwardRef<
             headBone.quaternion.premultiply(AIM_PITCH_HEAD_QUAT);
           }
         }
+        // Reloading: look down at the gun.
+        if (reloadLookRef.current > 0.001) {
+          HEAD_PITCH_QUAT.setFromAxisAngle(X_AXIS, RELOAD_HEAD_DOWN_ANGLE * reloadLookRef.current);
+          headBone.quaternion.premultiply(HEAD_PITCH_QUAT);
+        }
       }
     }
 
     const leanValue = controller.getLeanValue();
     const upperTorsoBone = characterUpperTorsoBoneRef.current;
     if (upperTorsoBone && presentation.phase === "playing") {
+      // Pistols are held square to the target: take most of the rifle clips'
+      // chest twist out (about the spine), keeping the head where it looked.
+      const stanceSkeleton = stanceSkeletonRef.current;
+      const pistolTwist = stanceBlendRef.current.twist;
+      if (stanceSkeleton && pistolTwist > 0.001) {
+        _twistQuat.setFromAxisAngle(
+          Y_AXIS,
+          -measureChestYaw(stanceSkeleton) * PISTOL_TWIST_REDUCTION * pistolTwist,
+        );
+        upperTorsoBone.quaternion.premultiply(_twistQuat);
+        headBone?.quaternion.premultiply(_twistQuat.invert());
+      }
       if (crouchAimCompositePose > 0.001) {
         UPPER_TORSO_PITCH_QUAT.setFromAxisAngle(
           X_AXIS,
@@ -3749,6 +2380,29 @@ export const GameplayRuntime = forwardRef<
       }
     }
 
+    // First person: the camera sits at a fixed eye height, but the animated
+    // head leans and dips with the gait (and the crouch depth is the clip's).
+    // Slide the body so its head stays just behind the camera; otherwise the
+    // hand-held weapon sinks out of view whenever the torso leans.
+    if (
+      weaponHandAttach &&
+      playerChar &&
+      headBone &&
+      firstPersonBodyMaskBlend > 0.001
+    ) {
+      headBone.getWorldPosition(_fpHeadLocal);
+      playerChar.worldToLocal(_fpHeadLocal);
+      _fpShift.copy(camera.position);
+      playerChar.worldToLocal(_fpShift);
+      _fpShift.add(FIRST_PERSON_HEAD_FROM_CAMERA).sub(_fpHeadLocal);
+      // Height and depth only: sideways the head stays where the pose puts it.
+      _fpShift.x = 0;
+      _fpShift.multiplyScalar(firstPersonBodyMaskBlend)
+        .applyQuaternion(playerChar.quaternion);
+      playerChar.position.add(_fpShift);
+      playerChar.updateMatrixWorld(true);
+    }
+
     const switchState = weapon.getSwitchState(nowMs);
     const handBone = characterWeaponAttachBoneRef.current;
     let characterWeaponAnchor = characterWeaponAnchorRef.current;
@@ -3765,73 +2419,252 @@ export const GameplayRuntime = forwardRef<
     } else {
       characterWeaponAnchor = null;
     }
-    const forcedDisplayWeapon = presentation.phase === "menu" ||
+    // The menu character holds the primary.
+    const forcedDisplaySlot: WeaponSlotId | null = presentation.phase === "menu" ||
         presentation.phase === "bootReveal"
-      ? "rifle"
+      ? "slotA"
       : null;
 
-    updateCharacterWeaponMesh(
+    // ── Weapon stance: where the gun goes before the arms are solved ──
+    const stanceSkeleton = stanceSkeletonRef.current;
+    const stanceBlend = stanceBlendRef.current;
+    const stanceSlot = resolveDisplayedSlot(weapon, switchState, forcedDisplaySlot);
+    const stanceGun = stanceSlot ? gunsRef.current[stanceSlot] : null;
+    const pistolHeld = stanceGun !== null && !isShoulderedStance(stanceGun.stance);
+    stanceBlend.pistolHeld = pistolHeld;
+    const runAnimActive = nextAnimState === "rifleRun" ||
+      nextAnimState === "rifleRunStart" ||
+      nextAnimState === "rifleRunStop";
+    stanceBlend.aim = THREE.MathUtils.damp(
+      stanceBlend.aim,
+      // Raised while aiming, holding the trigger, or just after a shot.
+      adsActive || fireInputHeld || nowMs - stanceBlend.lastShotMs < PISTOL_AIM_HOLD_MS ? 1 : 0,
+      STANCE_BLEND_RATE,
+      clampedDelta,
+    );
+    stanceBlend.sprint = THREE.MathUtils.damp(
+      stanceBlend.sprint,
+      runAnimActive && !adsActive ? 1 : 0,
+      STANCE_BLEND_RATE,
+      clampedDelta,
+    );
+    stanceBlend.twist = THREE.MathUtils.damp(
+      stanceBlend.twist,
+      pistolHeld && presentation.phase === "playing" ? 1 : 0,
+      STANCE_BLEND_RATE,
+      clampedDelta,
+    );
+    let stancePlacement: WeaponStancePlacement | null = null;
+    if (stanceSkeleton && weaponHandAttach && stanceGun && playerChar) {
+      // Bones are current after the clip, torso and first-person adjustments.
+      playerChar.updateMatrixWorld(true);
+      stancePlacement = _stancePlacement;
+      _stancePlacement.chestQuaternion = getChestFrame(
+          stanceSkeleton,
+          _chestFramePos,
+          _chestFrameQuat,
+        )
+        ? _chestFrameQuat
+        : null;
+      _stancePlacement.pistolPose = pistolHeld && !firstPerson &&
+          computePistolPose(
+            stanceSkeleton,
+            presentation.phase === "playing" ? camera.quaternion : null,
+            stanceBlend.aim,
+            stanceBlend.sprint,
+            characterModelScale,
+            _pistolPose.position,
+            _pistolPose.quaternion,
+          )
+        ? _pistolPose
+        : null;
+      _stancePlacement.holster = switchState.active && stanceSlot &&
+          resolveHolsterHandPose(
+            stanceSlot,
+            stanceGun,
+            gunsRef.current[stanceSlot === "slotA" ? "slotB" : "slotA"],
+            characterBackBoneRef.current,
+            backWeaponAttachRef.current,
+            stanceSkeleton.thigh,
+            thighHolsterAttachRef.current,
+            characterModelScale,
+            _holsterPose,
+          )
+        ? _holsterPose
+        : null;
+    }
+
+    const displayedGun = updateCharacterWeaponMesh(
       characterWeaponRef.current,
-      characterRifleModelRef.current,
-      characterSniperModelRef.current,
+      gunsRef.current,
       characterMuzzleRef.current,
       weapon,
       nowMs,
       switchState,
       characterWeaponAnchor,
       weaponAlignment,
-      rifleMuzzleOffsetRef.current,
-      sniperMuzzleOffsetRef.current,
       firstPerson,
       controller.getAdsLerp(),
       camera,
-      weapon.getActiveWeapon(),
-      forcedDisplayWeapon,
+      forcedDisplaySlot,
+      firstPerson,
+      weaponHandAttach,
+      characterModelScale,
+      scopedView,
+      stancePlacement,
     );
+
+    // ── Reload choreography: gun pose offset (here, before the arms are
+    // solved), then the parts and left hand below ──
+    const reloadFrame = reloadChoreoRef.current.update(
+      displayedGun &&
+        weaponReload.weaponId === displayedGun.id &&
+        !switchState.active &&
+        weapon.getRaisedSlot() === stanceSlot
+        ? weaponReload
+        : null,
+      weapon.getCompletedReloadSerial(),
+    );
+    reloadLookRef.current = reloadFrame.active ? reloadFrame.weight : 0;
+    for (const cue of reloadFrame.cues) {
+      if (reloadFrame.weaponId) {
+        audio.playReloadCue(reloadFrame.weaponId, cue);
+      }
+    }
+    const reloadPoseBasis = firstPerson
+      ? camera.quaternion
+      : _stancePlacement.chestQuaternion ?? playerChar?.quaternion ?? null;
+    if (reloadFrame.active && characterWeaponRef.current && reloadPoseBasis) {
+      applyReloadGunPose(
+        characterWeaponRef.current,
+        reloadFrame,
+        reloadPoseBasis,
+        firstPerson,
+        characterModelScale,
+      );
+    }
+    // Aiming puts the sights a few centimetres from the eye: pull the near
+    // plane in so the rear sight and optic body are not clipped. Sniper-class
+    // guns hide behind the DOM scope overlay and keep the normal near plane
+    // (closer, the fading arms would show across the view).
+    const cameraNear = presentation.phase === "playing" &&
+        controller.getAdsLerp() > 0.02 &&
+        raisedGun?.handling !== "sniper"
+      ? ADS_CAMERA_NEAR
+      : CANVAS_CAMERA.near;
+    const perspective = camera as THREE.PerspectiveCamera;
+    if (perspective.isPerspectiveCamera && perspective.near !== cameraNear) {
+      perspective.near = cameraNear;
+      perspective.updateProjectionMatrix();
+    }
+    // An A-pose hand cannot hold the weapon: show it only as the first-person view model.
+    if (restPoseOnly && !firstPerson && characterWeaponRef.current) {
+      characterWeaponRef.current.visible = false;
+    }
 
     const weaponSprinting = slideState.active || (!weaponEquipped
       ? sprinting
       : nextAnimState === "rifleRun" ||
         nextAnimState === "rifleRunStart" ||
         nextAnimState === "rifleRunStop");
-    weapon.setMovementState(movementActive || slideMotionActive, weaponSprinting, crouched);
-    syncWeaponAmmoFromInventory();
-    const preUpdateLoadout = weapon.getLoadoutState();
+    weapon.setMovementState({
+      planarSpeed: controller.getPlanarSpeed(),
+      sprinting: weaponSprinting,
+      crouched,
+      grounded,
+    });
+    weapon.setAiming(controller.getAdsLerp() > 0.85);
     const shots = weapon.update(clampedDelta, nowMs, camera);
-    const fireState = weapon.getFireState(nowMs);
-    if (
-      triggerHeldForWeapon &&
-      shots.length === 0 &&
-      fireState.blocked &&
-      fireState.reason === "empty"
-    ) {
-      audio.playDryFire();
+    // Dry fire: one click per trigger press on an empty magazine or mid-reload.
+    const dryFires = weapon.getDryFireEvents();
+    for (let i = 0; i < dryFires.length; i += 1) {
+      audio.playDryFire(dryFires[i].weaponId);
     }
     const postUpdateLoadout = weapon.getLoadoutState();
-    const rifleReserveSpent = postUpdateLoadout.slotA.hasWeapon &&
-        postUpdateLoadout.slotA.weaponKind === "rifle"
-      ? Math.max(
-        0,
-        preUpdateLoadout.slotA.reserveAmmo -
-          postUpdateLoadout.slotA.reserveAmmo,
-      )
-      : 0;
-    const sniperReserveSpent = postUpdateLoadout.slotB.hasWeapon &&
-        postUpdateLoadout.slotB.weaponKind === "sniper"
-      ? Math.max(
-        0,
-        preUpdateLoadout.slotB.reserveAmmo -
-          postUpdateLoadout.slotB.reserveAmmo,
-      )
-      : 0;
-    if (rifleReserveSpent > 0 && !practiceMap.infiniteAmmo) {
-      inventoryRef.current.consumeAmmo("ammo_rifle", rifleReserveSpent);
-    }
-    if (sniperReserveSpent > 0 && !practiceMap.infiniteAmmo) {
-      inventoryRef.current.consumeAmmo("ammo_sniper", sniperReserveSpent);
+    const postUpdateReload = weapon.getReloadState(nowMs);
+    const displayedSlotAmmo = stanceSlot ? postUpdateLoadout[stanceSlot].magAmmo : 1;
+    // Trigger, bolt, pump, cylinder, crane, cover and magazine of the gun in the hand.
+    gunPartsRef.current.update(
+      displayedGun?.parts ?? null,
+      nowMs,
+      shots,
+      triggerHeldForWeapon,
+      reloadFrame.active ? reloadFrame : null,
+      dryFires,
+      displayedSlotAmmo <= 0,
+    );
+
+    // ── Arms onto the gun: right palm on the grip, left on socket_hand_l ──
+    const ikWeaponGroup = characterWeaponRef.current;
+    if (
+      stanceSkeleton &&
+      weaponHandAttach &&
+      displayedGun &&
+      ikWeaponGroup &&
+      !restPoseOnly
+    ) {
+      stanceBlend.right = THREE.MathUtils.damp(stanceBlend.right, 1, ARM_IK_BLEND_RATE, clampedDelta);
+      stanceBlend.left = stanceBlend.right * (1 - resolveSwitchPoseBlend(switchState));
+      const handReload = reloadFrame.active ? reloadFrame : null;
+      ikWeaponGroup.updateMatrixWorld(true);
+      computeGunHandTargets(
+        stanceSkeleton,
+        displayedGun,
+        ikWeaponGroup,
+        weaponHandAttach,
+        characterModelScale,
+        handReload,
+        _gunHandTargets,
+      );
+      if (!firstPerson && displayedGun.stance === "heavy") {
+        // The heavy's fore grip sits far forward: carried at the hip, the gun
+        // slides back along its barrel until the left hand reaches it.
+        _cameraForward.set(1, 0, 0).applyQuaternion(ikWeaponGroup.quaternion);
+        fitGunToReach(
+          stanceSkeleton,
+          displayedGun,
+          ikWeaponGroup,
+          weaponHandAttach,
+          characterModelScale,
+          handReload,
+          _cameraForward,
+          1,
+          _gunHandTargets,
+          HEAVY_HIP_MAX_PULL,
+        );
+      } else if (firstPerson) {
+        _cameraForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+        fitGunToReach(
+          stanceSkeleton,
+          displayedGun,
+          ikWeaponGroup,
+          weaponHandAttach,
+          characterModelScale,
+          handReload,
+          _cameraForward,
+          1 - controller.getAdsLerp(),
+          _gunHandTargets,
+          Infinity,
+          handReload ? 1 - handReload.weight : 1,
+        );
+      }
+      // Third person, the rifle clips already bend the elbows right.
+      const keepClipElbows = !firstPerson && isShoulderedStance(displayedGun.stance)
+        ? displayedGun.stance === "heavy" ? 0.3 : 1
+        : 0;
+      applyStanceArmIK(
+        stanceSkeleton,
+        displayedGun.stance,
+        _gunHandTargets,
+        stanceBlend.right,
+        stanceBlend.left,
+        keepClipElbows,
+      );
+    } else {
+      stanceBlend.right = 0;
+      stanceBlend.left = 0;
     }
 
-    const postUpdateReload = weapon.getReloadState(nowMs);
     const hudSyncKey = [
       postUpdateLoadout.slotA.magAmmo,
       postUpdateLoadout.slotA.reserveAmmo,
@@ -3847,6 +2680,7 @@ export const GameplayRuntime = forwardRef<
     }
 
     if (shots.length > 0) {
+      stanceBlendRef.current.lastShotMs = nowMs;
       controller.cancelSlide();
       controller.alignBodyToAim();
     }
@@ -3865,14 +2699,21 @@ export const GameplayRuntime = forwardRef<
     }
 
     for (const shot of shots) {
-      shotFiredCallbackRef.current({
-        weaponType: shot.weaponType,
-        shotCount: shot.shotIndex + 1,
-        nowMs,
-      });
-      audio.playGunshot(shot.weaponType);
+      if (shot.pelletIndex === 0) {
+        shotFiredCallbackRef.current({
+          weaponType: shot.weaponType,
+          shotCount: shot.shotIndex + 1,
+          nowMs,
+        });
+        audio.playGunShot(shot.weaponId, shot.weaponType);
+      }
       if (shot.recoilPitchRadians !== 0 || shot.recoilYawRadians !== 0) {
-        controller.addRecoil(shot.recoilPitchRadians, shot.recoilYawRadians);
+        controller.addRecoil(
+          shot.recoilPitchRadians,
+          shot.recoilYawRadians,
+          shot.recoveryMs,
+          shot.recoveryDelayMs,
+        );
       }
 
       const cameraTargetHit = raycastVisibleTargets(
@@ -4057,14 +2898,16 @@ export const GameplayRuntime = forwardRef<
     }
 
     const worldState = weapon.getWorldState();
-    const groundWeaponState = inventoryRef.current.getGroundWeaponVisualState();
-    const displayedWeapon = resolveDisplayedWeapon(
+    const displayedSlot = resolveDisplayedSlot(
       weapon,
       switchState,
-      forcedDisplayWeapon,
+      forcedDisplaySlot,
     );
     const showBackSlots = presentation.phase === "playing" && !firstPerson;
-    const upperTorsoBoneForBack = characterUpperTorsoBoneRef.current;
+    const backWeaponAttach = backWeaponAttachRef.current;
+    const upperTorsoBoneForBack = backWeaponAttach
+      ? characterBackBoneRef.current
+      : characterUpperTorsoBoneRef.current;
     let backWeaponAnchor = backWeaponAnchorRef.current;
     if (upperTorsoBoneForBack) {
       upperTorsoBoneForBack.getWorldPosition(
@@ -4084,39 +2927,51 @@ export const GameplayRuntime = forwardRef<
       backWeaponAnchor = null;
     }
 
+    // Holstered guns hang on the back only for bodies with a sling attach;
+    // pistol-stance guns go in the thigh holster.
+    const thighAttach = thighHolsterAttachRef.current;
+    const thighBone = stanceSkeletonRef.current?.thigh ?? null;
+    let thighAnchor: typeof _thighAnchor | null = null;
+    if (thighBone && thighAttach) {
+      thighBone.getWorldPosition(_thighAnchor.position);
+      thighBone.getWorldQuaternion(_thighAnchor.quaternion);
+      thighAnchor = _thighAnchor;
+    }
+    const slotAOnThigh = holstersOnThigh(gunsRef.current.slotA, thighAttach);
+    const slotBOnThigh = holstersOnThigh(gunsRef.current.slotB, thighAttach);
+    // The camera passes the body on its way into first person: a thigh
+    // holster would float there once the legs fade, so it goes first.
+    const showThigh = overallMaskBlend < 0.05;
+    const showBackSlotA = showBackSlots &&
+      (slotAOnThigh ? showThigh : backWeaponAttach !== null) &&
+      worldState.loadout.slotA.hasWeapon &&
+      shouldShowBackWeapon("slotA", displayedSlot, switchState);
     updateBackWeaponMesh(
-      backRifleSlotRef.current,
-      showBackSlots &&
-        worldState.loadout.slotA.hasWeapon &&
-        shouldShowBackWeapon("rifle", displayedWeapon, switchState),
+      backSlotARef.current,
+      showBackSlotA,
       switchState,
       -1,
-      backWeaponAnchor,
+      slotAOnThigh ? thighAnchor : backWeaponAnchor,
+      slotAOnThigh ? thighAttach : backWeaponAttach?.slotA,
+      characterModelScale,
+      false,
+      slotAOnThigh ? 0 : 1,
     );
     updateBackWeaponMesh(
-      backSniperSlotRef.current,
+      backSlotBRef.current,
       showBackSlots &&
+        (slotBOnThigh ? showThigh : backWeaponAttach !== null) &&
         worldState.loadout.slotB.hasWeapon &&
-        shouldShowBackWeapon("sniper", displayedWeapon, switchState),
+        shouldShowBackWeapon("slotB", displayedSlot, switchState),
       switchState,
       1,
-      backWeaponAnchor,
+      slotBOnThigh ? thighAnchor : backWeaponAnchor,
+      slotBOnThigh ? thighAttach : backWeaponAttach?.slotB,
+      characterModelScale,
+      showBackSlotA && !slotAOnThigh && !slotBOnThigh,
+      slotBOnThigh ? 0 : 1,
     );
 
-    updateWorldWeaponMesh(
-      worldRiflePickupRef.current,
-      groundWeaponState.rifle.isPresentOnGround,
-      groundWeaponState.rifle.droppedPosition,
-      presentation.pickupReveal,
-      -Math.PI / 2,
-    );
-    updateWorldWeaponMesh(
-      worldSniperPickupRef.current,
-      groundWeaponState.sniper.isPresentOnGround,
-      groundWeaponState.sniper.droppedPosition,
-      presentation.pickupReveal,
-      -Math.PI / 2,
-    );
     updateTracerMesh(
       tracerRef.current,
       weapon,
@@ -4125,165 +2980,19 @@ export const GameplayRuntime = forwardRef<
       tempTracerDirRef.current,
     );
 
-    if (presentation.phase !== "playing") {
-      const position = controller.getPosition();
-      const yaw = controller.getAimYaw();
-      const phaseProgress = clamp01(presentation.phaseProgress);
-      const forward = transitionForwardRef.current.set(
-        -Math.sin(yaw),
-        0,
-        -Math.cos(yaw),
-      );
-      const right = transitionRightRef.current.set(
-        Math.cos(yaw),
-        0,
-        -Math.sin(yaw),
-      );
-      const swayX = Math.sin(nowMs * 0.00075);
-      const swayY = Math.sin(nowMs * 0.00105);
-      const frontPos = transitionFrontPosRef.current
-        .copy(position)
-        .addScaledVector(forward, MENU_FRONT_DISTANCE)
-        .addScaledVector(
-          right,
-          MENU_SHOULDER_OFFSET + swayX * MENU_SIDE_DRIFT,
-        );
-      frontPos.y = position.y + MENU_FRONT_HEIGHT + swayY * MENU_VERTICAL_DRIFT;
-      const frontLook = transitionFrontLookRef.current.copy(position);
-      frontLook.y = position.y + MENU_LOOK_HEIGHT;
-      frontLook.addScaledVector(
-        right,
-        MENU_LOOK_SHOULDER_OFFSET + swayX * MENU_LOOK_DRIFT,
-      );
-      const backPos = transitionBackPosRef.current
-        .copy(position)
-        .addScaledVector(forward, -TRANSITION_BACK_DISTANCE)
-        .addScaledVector(right, TRANSITION_SHOULDER);
-      backPos.y = position.y + TRANSITION_BACK_HEIGHT;
-      const backLook = transitionBackLookRef.current.copy(position);
-      backLook.y = position.y + 1.16;
-      backLook
-        .addScaledVector(forward, TRANSITION_LOOK_DISTANCE)
-        .addScaledVector(right, TRANSITION_SHOULDER * 0.9);
-      const bootRevealBackPos = transitionBootRevealBackPosRef.current
-        .copy(position)
-        .addScaledVector(forward, -BOOT_REVEAL_BACK_DISTANCE)
-        .addScaledVector(right, BOOT_REVEAL_SHOULDER);
-      bootRevealBackPos.y = position.y + BOOT_REVEAL_BACK_HEIGHT;
-      const bootRevealBackLook = transitionBootRevealBackLookRef.current
-        .copy(position)
-        .addScaledVector(forward, BOOT_REVEAL_LOOK_DISTANCE)
-        .addScaledVector(right, BOOT_REVEAL_SHOULDER * 0.28);
-      bootRevealBackLook.y = position.y + BOOT_REVEAL_LOOK_HEIGHT;
-      const bootRevealCameraBlend = presentation.phase === "bootReveal"
-        ? easeInOutCubic(clamp01((phaseProgress - 0.36) / 0.48))
-        : 0;
-      const menuLightBlend = presentation.phase === "bootReveal"
-        ? clamp01((phaseProgress - 0.12) / 0.24)
-        : presentation.phase === "menu"
-        ? 1
-        : presentation.phase === "entering"
-        ? 1 - clamp01(phaseProgress / 0.72)
-        : phaseProgress < 0.52
-        ? 0
-        : clamp01((phaseProgress - 0.52) / 0.22);
-
-      const keyLight = menuCharacterKeyLightRef.current;
-      if (keyLight) {
-        keyLight.visible = menuLightBlend > 0.001;
-        keyLight.intensity = 7.25 * menuLightBlend;
-        if (presentation.phase === "bootReveal") {
-          keyLight.position.lerpVectors(
-            bootRevealBackPos,
-            frontPos,
-            bootRevealCameraBlend,
-          );
-        } else {
-          keyLight.position.copy(frontPos);
-        }
-        keyLight.position.y += 0.2;
-        keyLight.position.addScaledVector(right, 0.22);
-        keyLight.position.addScaledVector(forward, 0.36);
-      }
-
-      const rimLight = menuCharacterRimLightRef.current;
-      if (rimLight) {
-        rimLight.visible = menuLightBlend > 0.001;
-        rimLight.intensity = 1.2 * menuLightBlend;
-        rimLight.position.copy(position);
-        rimLight.position.addScaledVector(forward, -1.22);
-        rimLight.position.addScaledVector(right, -1.02);
-        rimLight.position.y = position.y + 1.74;
-      }
-
-      if (presentation.phase === "menu") {
-        camera.position.copy(frontPos);
-        camera.lookAt(frontLook);
-      } else if (presentation.phase === "bootReveal") {
-        camera.position.lerpVectors(
-          bootRevealBackPos,
-          frontPos,
-          bootRevealCameraBlend,
-        );
-        tempAimPointRef.current.lerpVectors(
-          bootRevealBackLook,
-          frontLook,
-          bootRevealCameraBlend,
-        );
-        camera.lookAt(tempAimPointRef.current);
-      } else if (presentation.phase === "entering") {
-        const blend = easeInOutCubic(phaseProgress);
-        camera.position.lerpVectors(frontPos, backPos, blend);
-        tempAimPointRef.current.lerpVectors(frontLook, backLook, blend);
-        camera.lookAt(tempAimPointRef.current);
-      } else if (presentation.phase === "returning") {
-        if (phaseProgress < 0.52) {
-          camera.position.copy(returningFreezePosRef.current);
-          camera.lookAt(returningFreezeLookRef.current);
-        } else {
-          camera.position.copy(frontPos);
-          camera.lookAt(frontLook);
-        }
-      }
-
-      if ("isPerspectiveCamera" in camera && camera.isPerspectiveCamera) {
-        const perspectiveCamera = camera as THREE.PerspectiveCamera;
-        const phaseFov = presentation.phase === "entering"
-          ? THREE.MathUtils.lerp(
-            MENU_FOV,
-            fov,
-            easeInOutCubic(phaseProgress),
-          )
-          : presentation.phase === "returning"
-          ? THREE.MathUtils.lerp(
-            fov,
-            MENU_FOV,
-            easeInOutCubic(phaseProgress),
-          )
-          : MENU_FOV;
-        const nextFov = THREE.MathUtils.damp(
-          perspectiveCamera.fov,
-          phaseFov,
-          10,
-          clampedDelta,
-        );
-        if (Math.abs(nextFov - perspectiveCamera.fov) > 0.01) {
-          perspectiveCamera.fov = nextFov;
-          perspectiveCamera.updateProjectionMatrix();
-        }
-      }
-    } else {
-      const keyLight = menuCharacterKeyLightRef.current;
-      if (keyLight) {
-        keyLight.visible = false;
-        keyLight.intensity = 0;
-      }
-      const rimLight = menuCharacterRimLightRef.current;
-      if (rimLight) {
-        rimLight.visible = false;
-        rimLight.intensity = 0;
-      }
-    }
+    updatePresentationCamera({
+      camera,
+      presentation,
+      playerPosition: controller.getPosition(),
+      aimYaw: controller.getAimYaw(),
+      nowMs,
+      delta: clampedDelta,
+      gameplayFov: fov,
+      keyLight: menuCharacterKeyLightRef.current,
+      rimLight: menuCharacterRimLightRef.current,
+      returningFreezePos: returningFreezePosRef.current,
+      returningFreezeLook: returningFreezeLookRef.current,
+    });
 
     const equipped = weapon.isEquipped();
     if (lastWeaponEquippedRef.current !== equipped) {
@@ -4297,45 +3006,9 @@ export const GameplayRuntime = forwardRef<
       activeWeaponCallbackRef.current(currentActiveWeapon);
     }
 
-    perfAccumulatorRef.current += clampedDelta;
-    fpsTimeRef.current += clampedDelta;
-    fpsFrameCountRef.current += 1;
-
-    const frameMs = clampedDelta * 1000;
-    const emaAlpha = 0.12;
-    const prevEma = perfFrameMsEmaRef.current;
-    perfFrameMsEmaRef.current = prevEma === 0
-      ? frameMs
-      : prevEma * (1 - emaAlpha) + frameMs * emaAlpha;
-
-    if (perfAccumulatorRef.current >= 0.2) {
-      const fps = fpsTimeRef.current > 0
-        ? fpsFrameCountRef.current / fpsTimeRef.current
-        : 0;
-      const ema = perfFrameMsEmaRef.current;
-      const budgetMs = 1000 / 60;
-      const cpuUtilPercent = Math.min(100, Math.round((ema / budgetMs) * 100));
-      const draws = gl.info.render.calls;
-      const tris = gl.info.render.triangles;
-      const gpuUtilPercent = Math.min(
-        100,
-        Math.round(
-          Math.min(100, (draws / 4000) * 42 + (tris / 2_500_000) * 58),
-        ),
-      );
-      perfCallbackRef.current({
-        fps,
-        frameMs,
-        cpuUtilPercent,
-        gpuUtilPercent,
-        drawCalls: draws,
-        triangles: tris,
-        geometries: gl.info.memory.geometries,
-        textures: gl.info.memory.textures,
-      });
-      perfAccumulatorRef.current = 0;
-      fpsTimeRef.current = 0;
-      fpsFrameCountRef.current = 0;
+    const perfMetrics = perfSamplerRef.current.sample(clampedDelta, gl);
+    if (perfMetrics) {
+      perfCallbackRef.current(perfMetrics);
     }
   });
 
@@ -4420,284 +3093,21 @@ export const GameplayRuntime = forwardRef<
         )}
       </group>
 
-      <group ref={backRifleSlotRef} visible={false}>
-        {weaponModels.rifle
-          ? (
-            <WeaponModelInstance
-              source={weaponModels.rifle}
-              transform={WEAPON_MODEL_TRANSFORMS.back.rifle}
-            />
-          )
-          : (
-            <mesh castShadow receiveShadow>
-              <boxGeometry args={[0.58, 0.08, 0.12]} />
-              <meshStandardMaterial
-                color="#2f363c"
-                roughness={0.58}
-                metalness={0.42}
-              />
-            </mesh>
-          )}
+      <group ref={backSlotARef} visible={false}>
+        {guns.slotA ? <primitive object={guns.slotA.back} /> : null}
       </group>
-      <group ref={backSniperSlotRef} visible={false}>
-        {weaponModels.sniper
-          ? (
-            <WeaponModelInstance
-              source={weaponModels.sniper}
-              transform={WEAPON_MODEL_TRANSFORMS.back.sniper}
-            />
-          )
-          : (
-            <mesh castShadow receiveShadow>
-              <boxGeometry args={[0.74, 0.08, 0.11]} />
-              <meshStandardMaterial
-                color="#242a30"
-                roughness={0.52}
-                metalness={0.44}
-              />
-            </mesh>
-          )}
+      <group ref={backSlotBRef} visible={false}>
+        {guns.slotB ? <primitive object={guns.slotB.back} /> : null}
       </group>
 
       <group ref={characterWeaponRef} visible={false}>
-        <group ref={characterRifleModelRef}>
-          {weaponModels.rifle
-            ? (
-              <WeaponModelInstance
-                source={weaponModels.rifle}
-                transform={WEAPON_MODEL_TRANSFORMS.character.rifle}
-              />
-            )
-            : (
-              <>
-                <mesh castShadow receiveShadow>
-                  <boxGeometry args={[0.55, 0.09, 0.13]} />
-                  <meshStandardMaterial
-                    color="#30363c"
-                    roughness={0.55}
-                    metalness={0.4}
-                  />
-                </mesh>
-                <mesh
-                  position={[0.16, -0.08, 0.01]}
-                  rotation={[0.15, 0, -0.2]}
-                >
-                  <boxGeometry args={[0.18, 0.17, 0.05]} />
-                  <meshStandardMaterial
-                    color="#4d463f"
-                    roughness={0.85}
-                    metalness={0.1}
-                  />
-                </mesh>
-                <mesh
-                  position={[-0.24, 0.015, 0]}
-                  rotation={[0, 0, Math.PI / 2]}
-                >
-                  <cylinderGeometry args={[0.015, 0.015, 0.42, 8]} />
-                  <meshStandardMaterial
-                    color="#20262b"
-                    roughness={0.4}
-                    metalness={0.6}
-                  />
-                </mesh>
-              </>
-            )}
-          {sightModels.rifleSight
-            ? (
-              <group
-                position={SIGHT_MOUNT_TRANSFORMS.rifle.position}
-                rotation={SIGHT_MOUNT_TRANSFORMS.rifle.rotation}
-                scale={[
-                  SIGHT_MOUNT_TRANSFORMS.rifle.scale,
-                  SIGHT_MOUNT_TRANSFORMS.rifle.scale,
-                  SIGHT_MOUNT_TRANSFORMS.rifle.scale,
-                ]}
-              >
-                <primitive object={sightModels.rifleSight} />
-              </group>
-            )
-            : null}
-        </group>
-        <group ref={characterSniperModelRef}>
-          {weaponModels.sniper
-            ? (
-              <WeaponModelInstance
-                source={weaponModels.sniper}
-                transform={WEAPON_MODEL_TRANSFORMS.character.sniper}
-              />
-            )
-            : (
-              <>
-                <mesh castShadow receiveShadow>
-                  <boxGeometry args={[0.72, 0.08, 0.11]} />
-                  <meshStandardMaterial
-                    color="#2a3036"
-                    roughness={0.53}
-                    metalness={0.42}
-                  />
-                </mesh>
-                <mesh
-                  position={[0.2, -0.07, 0.01]}
-                  rotation={[0.14, 0, -0.2]}
-                >
-                  <boxGeometry args={[0.2, 0.16, 0.05]} />
-                  <meshStandardMaterial
-                    color="#4a4139"
-                    roughness={0.86}
-                    metalness={0.08}
-                  />
-                </mesh>
-                <mesh position={[-0.08, 0.07, 0]}>
-                  <cylinderGeometry args={[0.03, 0.03, 0.28, 12]} />
-                  <meshStandardMaterial
-                    color="#1d2227"
-                    roughness={0.42}
-                    metalness={0.58}
-                  />
-                </mesh>
-                <mesh
-                  position={[-0.34, 0.01, 0]}
-                  rotation={[0, 0, Math.PI / 2]}
-                >
-                  <cylinderGeometry args={[0.014, 0.014, 0.68, 10]} />
-                  <meshStandardMaterial
-                    color="#1b2025"
-                    roughness={0.45}
-                    metalness={0.62}
-                  />
-                </mesh>
-              </>
-            )}
-          {sightModels.sniperSight
-            ? (
-              <group
-                position={SIGHT_MOUNT_TRANSFORMS.sniper.position}
-                rotation={SIGHT_MOUNT_TRANSFORMS.sniper.rotation}
-                scale={[
-                  SIGHT_MOUNT_TRANSFORMS.sniper.scale,
-                  SIGHT_MOUNT_TRANSFORMS.sniper.scale,
-                  SIGHT_MOUNT_TRANSFORMS.sniper.scale,
-                ]}
-              >
-                <primitive object={sightModels.sniperSight} />
-              </group>
-            )
-            : null}
-        </group>
+        {guns.slotA ? <primitive object={guns.slotA.hand} /> : null}
+        {guns.slotB ? <primitive object={guns.slotB.hand} /> : null}
         <mesh ref={characterMuzzleRef} position={[0, 0, 0]} visible={false}>
           <sphereGeometry args={[0.05, 8, 8]} />
           <meshBasicMaterial color="#ffd085" transparent opacity={0.9} />
         </mesh>
       </group>
-
-      <group ref={worldRiflePickupRef} visible>
-        {weaponModels.rifle
-          ? (
-            <WeaponModelInstance
-              source={weaponModels.rifle}
-              transform={WEAPON_MODEL_TRANSFORMS.world.rifle}
-            />
-          )
-          : (
-            <>
-              <mesh castShadow receiveShadow>
-                <boxGeometry args={[0.7, 0.12, 0.18]} />
-                <meshStandardMaterial
-                  color="#30363c"
-                  roughness={0.6}
-                  metalness={0.35}
-                />
-              </mesh>
-              <mesh position={[0.22, -0.08, 0]} castShadow receiveShadow>
-                <boxGeometry args={[0.22, 0.18, 0.06]} />
-                <meshStandardMaterial
-                  color="#514942"
-                  roughness={0.85}
-                  metalness={0.1}
-                />
-              </mesh>
-              <mesh
-                position={[-0.22, 0, 0]}
-                rotation={[0, 0, Math.PI / 2]}
-                castShadow
-                receiveShadow
-              >
-                <cylinderGeometry args={[0.02, 0.02, 0.55, 10]} />
-                <meshStandardMaterial
-                  color="#1e2328"
-                  roughness={0.5}
-                  metalness={0.55}
-                />
-              </mesh>
-            </>
-          )}
-      </group>
-
-      <group ref={worldSniperPickupRef} visible>
-        {weaponModels.sniper
-          ? (
-            <WeaponModelInstance
-              source={weaponModels.sniper}
-              transform={WEAPON_MODEL_TRANSFORMS.world.sniper}
-            />
-          )
-          : (
-            <>
-              <mesh castShadow receiveShadow>
-                <boxGeometry args={[0.78, 0.08, 0.11]} />
-                <meshStandardMaterial
-                  color="#2a3036"
-                  roughness={0.52}
-                  metalness={0.4}
-                />
-              </mesh>
-              <mesh
-                position={[-0.36, 0.01, 0]}
-                rotation={[0, 0, Math.PI / 2]}
-                castShadow
-                receiveShadow
-              >
-                <cylinderGeometry args={[0.014, 0.014, 0.72, 10]} />
-                <meshStandardMaterial
-                  color="#1b2025"
-                  roughness={0.45}
-                  metalness={0.62}
-                />
-              </mesh>
-            </>
-          )}
-      </group>
-
-      {groundAmmoVisualState.rifle.map((position, index) => (
-        <mesh
-          key={`ammo-rifle-${index}-${position.join("-")}`}
-          position={position}
-          castShadow
-          receiveShadow
-        >
-          <boxGeometry args={[0.24, 0.24, 0.24]} />
-          <meshStandardMaterial
-            color="#3b82f6"
-            roughness={0.42}
-            metalness={0.18}
-          />
-        </mesh>
-      ))}
-      {groundAmmoVisualState.sniper.map((position, index) => (
-        <mesh
-          key={`ammo-sniper-${index}-${position.join("-")}`}
-          position={position}
-          castShadow
-          receiveShadow
-        >
-          <boxGeometry args={[0.24, 0.24, 0.24]} />
-          <meshStandardMaterial
-            color="#ef4444"
-            roughness={0.42}
-            metalness={0.18}
-          />
-        </mesh>
-      ))}
 
       <mesh
         ref={tracerRef}

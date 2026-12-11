@@ -1,0 +1,136 @@
+import type { Dispatch, SetStateAction } from "react";
+import { formatKeyCode, MenuSection } from "../../SettingsPanels";
+import { GameSettings, ControlBindings } from "../../types";
+import { BINDING_ROWS } from "../settings-constants";
+
+type ControlsTabProps = {
+  settings: GameSettings;
+  setSettings: Dispatch<SetStateAction<GameSettings>>;
+  duplicateBindingCodes: Set<string>;
+  bindingCapture: keyof ControlBindings | null;
+  setBindingCapture: Dispatch<SetStateAction<keyof ControlBindings | null>>;
+};
+
+export function ControlsTab({
+  settings,
+  setSettings,
+  duplicateBindingCodes,
+  bindingCapture,
+  setBindingCapture,
+}: ControlsTabProps) {
+  return (
+    <div className="menu-sections">
+      <MenuSection
+        title="Input behavior"
+        blurb="Set the basics for movement."
+      >
+        <div className="field-row">
+          <div>
+            <div className="field-label">Crouch mode</div>
+            <div className="field-hint">
+              Hold keeps crouch active while the button is down. Toggle switches stance each press.
+            </div>
+          </div>
+          <div className="segmented-row compact">
+            <button
+              type="button"
+              className={`chip-btn ${
+                settings.crouchMode === "hold" ? "active" : ""
+              }`}
+              onClick={() =>
+                setSettings((prev) => ({
+                  ...prev,
+                  crouchMode: "hold",
+                }))}
+            >
+              Hold
+            </button>
+            <button
+              type="button"
+              className={`chip-btn ${
+                settings.crouchMode === "toggle" ? "active" : ""
+              }`}
+              onClick={() =>
+                setSettings((prev) => ({
+                  ...prev,
+                  crouchMode: "toggle",
+                }))}
+            >
+              Toggle
+            </button>
+          </div>
+        </div>
+      </MenuSection>
+      <MenuSection
+        title="Keyboard bindings"
+        blurb="Click a row, press a key, and press Escape to cancel."
+      >
+        <div className="keybind-grid">
+          {BINDING_ROWS.map((row) => {
+            const code = settings.keybinds[row.key];
+            const duplicated = duplicateBindingCodes.has(
+              code,
+            );
+            return (
+              <div
+                key={row.key}
+                className={`keybind-row ${
+                  bindingCapture === row.key
+                    ? "capturing"
+                    : ""
+                } ${duplicated ? "duplicate" : ""}`}
+              >
+                <div>
+                  <div className="keybind-label">
+                    {row.label}
+                  </div>
+                  <div className="keybind-hint">
+                    {row.hint}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`keybind-btn ${
+                    bindingCapture === row.key
+                      ? "active"
+                      : ""
+                  }`}
+                  onClick={() => {
+                                                      setBindingCapture((
+                      prev,
+                    ) => (prev === row.key
+                      ? null
+                      : row.key)
+                    );
+                  }}
+                >
+                  {bindingCapture === row.key
+                    ? "Press key..."
+                    : formatKeyCode(code)}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="settings-chip-wrap">
+          <span className="pill-chip">
+            Mouse Left: Fire
+          </span>
+          <span className="pill-chip">
+            Mouse Right: ADS
+          </span>
+          <span className="pill-chip">
+            Escape cancels key capture
+          </span>
+        </div>
+        {duplicateBindingCodes.size > 0
+          ? (
+            <p className="warning-note">
+              Duplicate keys are allowed, but they can still create chaos.
+            </p>
+          )
+          : null}
+      </MenuSection>
+    </div>
+  );
+}
