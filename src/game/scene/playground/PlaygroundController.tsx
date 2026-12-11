@@ -13,7 +13,9 @@ import {
   rectContains,
 } from "./layout";
 import {
+  BOT_DIFFICULTIES,
   BOT_SPEEDS,
+  cycleBotDifficulty,
   cycleBotSpeed,
   formatCourseTime,
   getPlaygroundHud,
@@ -103,6 +105,11 @@ export function PlaygroundController({
       if (event.code === "KeyB") {
         const speed = cycleBotSpeed();
         showPlaygroundToast(`Bot speed: ${BOT_SPEEDS[speed].label}`);
+        return;
+      }
+      if (event.code === "KeyN") {
+        const difficulty = cycleBotDifficulty();
+        showPlaygroundToast(`Bot difficulty: ${BOT_DIFFICULTIES[difficulty].label}`);
         return;
       }
       if (event.code === "KeyG") {

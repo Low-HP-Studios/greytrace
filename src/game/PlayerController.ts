@@ -197,6 +197,8 @@ const PLAYER_CROUCH_HEIGHT = 1.16;
 // Steps the feet follow without a jump (ramps, kerbs); anything higher needs a jump or a mantle.
 const GROUND_STEP_UP_HEIGHT = 0.5;
 const GROUND_STEP_DOWN_HEIGHT = 0.5;
+/** Grounded, the body walks onto a box top at most this far above the feet (a ramp's lip). */
+const VOLUME_STEP_UP_HEIGHT = 0.3;
 const BLOCKING_TOP_EPSILON = 0.001;
 const BLOCKING_TOP_MIN_WIDTH = STANDABLE_TOP_MIN_WIDTH;
 /** How long the wall-jump kick and hard-landing clips play. */
@@ -754,12 +756,19 @@ export function usePlayerController({
     timedActionDurationMsRef.current = Math.max(1, durationS * 1000);
   }, []);
 
-  /** Leaves the ground upward; `heightScale` scales the jump speed (slide-jumps). */
-  const launchJump = useCallback((nowMs: number, heightScale: number) => {
-    const jumpPenalty = Math.min(
-      consecutiveJumpsRef.current * JUMP_PENALTY_PER_CONSECUTIVE,
-      MAX_CONSECUTIVE_JUMP_PENALTY,
-    );
+  /**
+   * Leaves the ground upward; `heightScale` scales the jump speed (slide-jumps).
+   * `penalized: false` skips the consecutive-jump height penalty (slide-jumps:
+   * their spam limit is the slide cooldown, start speed and boost recharge),
+   * but the jump still counts toward the penalty of the next plain jump.
+   */
+  const launchJump = useCallback((nowMs: number, heightScale: number, penalized = true) => {
+    const jumpPenalty = penalized
+      ? Math.min(
+        consecutiveJumpsRef.current * JUMP_PENALTY_PER_CONSECUTIVE,
+        MAX_CONSECUTIVE_JUMP_PENALTY,
+      )
+      : 0;
     airSpeedCapRef.current = resolveAirSpeedCap(planarSpeedRef.current);
     airborneMomentumSpeedRef.current = planarSpeedRef.current;
     groundedRef.current = false;
@@ -900,6 +909,10 @@ export function usePlayerController({
         verticalVelocityRef.current = 0;
         groundedRef.current = true;
         traversalPathRef.current.kind = 'none';
+        // A fresh start for scripted runs: no jump penalty, full slide boost.
+        consecutiveJumpsRef.current = 0;
+        slideBoostChargeRef.current = 1;
+        slideCooldownUntilRef.current = 0;
         yawRef.current = yaw;
         targetYawRef.current = yaw;
         bodyYawRef.current = yaw;
@@ -1570,6 +1583,7 @@ export function usePlayerController({
         slideSpeedRef.current,
         resolveSlopeGrade(behindY, aheadY, SLIDE_SLOPE_SPAN * 2),
         delta,
+        (nowMs - slideStartedAtRef.current) / 1000,
       );
       velocityRef.current.set(
         headingX * slideSpeedRef.current,
@@ -1652,7 +1666,7 @@ export function usePlayerController({
           velocityRef.current.setLength(carry);
         }
         planarSpeedRef.current = velocityRef.current.length();
-        launchJump(nowMs, MT.slideJumpHeightScale);
+        launchJump(nowMs, MT.slideJumpHeightScale, false);
       } else if (jumpBuffered && (grounded || coyoteJumpOk)) {
         let traversed = false;
         if (forwardHeld && wishDirX * wishDirX + wishDirZ * wishDirZ > 0.5 && volumes.length > 0) {
@@ -1912,6 +1926,7 @@ export function usePlayerController({
         positionRef.current.y,
         bodyHeight,
         blockingVolumesRef.current,
+        groundedRef.current ? VOLUME_STEP_UP_HEIGHT : 0,
       );
 
       resolvedXZRef.current.y += velocityRef.current.y * delta;
@@ -1932,6 +1947,7 @@ export function usePlayerController({
         positionRef.current.y,
         bodyHeight,
         blockingVolumesRef.current,
+        groundedRef.current ? VOLUME_STEP_UP_HEIGHT : 0,
       );
 
       positionRef.current.set(
@@ -2645,12 +2661,19 @@ function resolveCircleCollisions(
   }
 }
 
+/**
+ * Pushes the body out of the blocking volumes it overlaps. `stepUp` (grounded
+ * only) lets the body onto a standable top at most that far above the feet,
+ * e.g. off the top of a ramp onto a box at about the same height: the ground
+ * sample then lifts the feet onto it.
+ */
 function resolveBlockingVolumeCollisions(
   positionXZ: THREE.Vector2,
   radius: number,
   footY: number,
   height: number,
   blockingVolumes: readonly BlockingVolume[],
+  stepUp = 0,
 ) {
   const playerTop = footY + height;
 
@@ -2660,6 +2683,14 @@ function resolveBlockingVolumeCollisions(
     const maxY = volume.center[1] + halfHeight;
 
     if (playerTop <= minY || footY >= maxY) {
+      continue;
+    }
+    if (
+      stepUp > 0 &&
+      footY + stepUp >= maxY &&
+      volume.size[0] >= BLOCKING_TOP_MIN_WIDTH &&
+      volume.size[2] >= BLOCKING_TOP_MIN_WIDTH
+    ) {
       continue;
     }
 

@@ -2,6 +2,9 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { loadGlbAsset } from "../../AssetLoader";
+import { DEFAULT_CHARACTER_ID, getCharacterById } from "../../characters";
 import {
   HPBar,
   resolveTargetVisualHandle,
@@ -11,7 +14,7 @@ import {
   useTargetCharacterAsset,
 } from "../../Targets";
 import type { TargetState } from "../../types";
-import type { CharacterModelOverride } from "../CharacterModel";
+import { type CharacterModelOverride, normalizeBoneName } from "../CharacterModel";
 import type { GtClipName } from "../character-clip-set";
 import { HITBOX_DEBUG_ENABLED } from "../hitbox-debug";
 import {
@@ -20,9 +23,10 @@ import {
   createTargetAnimLod,
   stepTargetAnimLod,
 } from "../runtime/target-anim-lod";
-import { createBotSim, pickBotSpawn, resetBotSim, stepBotSim } from "./bot-brain";
+import { createWeaponHandAttach, type WeaponHandAttach } from "../runtime/weapon-visuals";
+import { createBotSim, notifyBotHit, pickBotSpawn, resetBotSim, stepBotSim } from "./bot-brain";
 import { BOT_ARENA, PLAYGROUND_BOTS } from "./layout";
-import { BOT_SPEEDS, getPlaygroundHud } from "./playground-store";
+import { BOT_DIFFICULTIES, BOT_SPEEDS, getPlaygroundHud } from "./playground-store";
 
 /**
  * Playground bots: the range's target character (same model, clips, hitboxes
@@ -77,18 +81,134 @@ function pickClip(crouch: boolean, speed: number, forward: number, right: number
 
 const _spawn = { x: 0, z: 0 };
 
+// ── Bot guns ──────────────────────────────────────────────────
+// Every bot holds a Forge: one merged geometry drawn as one InstancedMesh
+// (one draw call, plus one per shadow pass, for all bots). Each bot writes
+// its slot from its right-hand bone after its animation step.
+
+const BOT_GUN_URL = "/assets/weapons/gt_wpn_forge.glb";
+/** The gun GLB (barrel +Z) in the weapon group frame (barrel +X); see WeaponModels.ts. */
+const GUN_TO_WEAPON_GROUP = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0));
+const HIDDEN_MATRIX = new THREE.Matrix4().makeScale(0, 0, 0);
+const _bonePos = new THREE.Vector3();
+const _boneQuat = new THREE.Quaternion();
+const _boneScale = new THREE.Vector3();
+const _gunPos = new THREE.Vector3();
+const _gunQuat = new THREE.Quaternion();
+const _gunScale = new THREE.Vector3();
+const _gunMatrix = new THREE.Matrix4();
+
+function isRightHandBone(name: string) {
+  const normalized = normalizeBoneName(name).toLowerCase();
+  return normalized.includes("righthand") ||
+    normalized.includes("right_hand") ||
+    normalized.includes("r_hand") ||
+    normalized.includes("hand_r") ||
+    normalized === "hand.r";
+}
+
+/** The Forge's meshes (one material) merged into one geometry in the gun's frame. */
+async function buildBotGunMesh(count: number): Promise<THREE.InstancedMesh | null> {
+  const gun = await loadGlbAsset(BOT_GUN_URL);
+  if (!gun) return null;
+  gun.updateMatrixWorld(true);
+  const toGun = new THREE.Matrix4().copy(gun.matrixWorld).invert();
+  const geometries: THREE.BufferGeometry[] = [];
+  let material: THREE.Material | null = null;
+  gun.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.visible) return;
+    const meshMaterial = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    material ??= meshMaterial;
+    if (meshMaterial !== material) return;
+    const geometry = mesh.geometry.clone();
+    geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toGun, mesh.matrixWorld));
+    geometries.push(geometry);
+  });
+  if (!material || geometries.length === 0) return null;
+  const merged = mergeGeometries(geometries, false);
+  for (const geometry of geometries) geometry.dispose();
+  if (!merged) return null;
+  const instanced = new THREE.InstancedMesh(merged, material, count);
+  instanced.name = "playground-bot-guns";
+  // The slots move every frame and span the arena: skip the stale bound.
+  instanced.frustumCulled = false;
+  for (let index = 0; index < count; index += 1) instanced.setMatrixAt(index, HIDDEN_MATRIX);
+  instanced.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  return instanced;
+}
+
+function useBotGuns(count: number, shadows: boolean) {
+  const [mesh, setMesh] = useState<THREE.InstancedMesh | null>(null);
+  useEffect(() => {
+    let disposed = false;
+    let built: THREE.InstancedMesh | null = null;
+    void buildBotGunMesh(count).then((instanced) => {
+      if (disposed) {
+        instanced?.geometry.dispose();
+        instanced?.dispose();
+        return;
+      }
+      built = instanced;
+      setMesh(instanced);
+    });
+    return () => {
+      disposed = true;
+      // The material belongs to the cached GLB (the player's Forge shares it).
+      built?.geometry.dispose();
+      built?.dispose();
+    };
+  }, [count]);
+  useEffect(() => {
+    if (!mesh) return;
+    mesh.castShadow = shadows;
+    mesh.receiveShadow = shadows;
+  }, [mesh, shadows]);
+  return mesh;
+}
+
+/** Puts gun slot `index` in `hand` (or hides it), in world space. */
+function placeBotGun(
+  guns: THREE.InstancedMesh,
+  index: number,
+  hand: THREE.Bone | null,
+  attach: WeaponHandAttach,
+  visible: boolean,
+  scale: number,
+) {
+  if (!visible || !hand) {
+    guns.setMatrixAt(index, HIDDEN_MATRIX);
+  } else {
+    // The bone's world matrix after this frame's animation and root move.
+    hand.updateWorldMatrix(true, false);
+    hand.matrixWorld.decompose(_bonePos, _boneQuat, _boneScale);
+    // Attach offsets are in bone units: the bone's world scale makes them metres.
+    _gunPos.copy(attach.position).multiplyScalar(_boneScale.x).applyQuaternion(_boneQuat).add(_bonePos);
+    _gunQuat.copy(_boneQuat).multiply(attach.quaternion).multiply(GUN_TO_WEAPON_GROUP);
+    _gunScale.setScalar(scale);
+    guns.setMatrixAt(index, _gunMatrix.compose(_gunPos, _gunQuat, _gunScale));
+  }
+  guns.instanceMatrix.needsUpdate = true;
+}
+
 const BotActor = memo(function BotActor({
   target,
   shadows,
   reveal,
   asset,
   visualRegistryRef,
+  guns,
+  gunIndex,
+  gunAttach,
 }: {
   target: TargetState;
   shadows: boolean;
   reveal: number;
   asset: TargetCharacterAsset;
   visualRegistryRef?: TargetVisualRegistryRef;
+  guns: THREE.InstancedMesh | null;
+  gunIndex: number;
+  gunAttach: WeaponHandAttach;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const camera = useThree((state) => state.camera);
@@ -102,6 +222,13 @@ const BotActor = memo(function BotActor({
     () => (asset.model ? (SkeletonUtils.clone(asset.model) as THREE.Group) : null),
     [asset.model],
   );
+  const handBone = useMemo(() => {
+    let found: THREE.Bone | null = null;
+    character?.traverse((child) => {
+      if (!found && (child as THREE.Bone).isBone && isRightHandBone(child.name)) found = child as THREE.Bone;
+    });
+    return found as THREE.Bone | null;
+  }, [character]);
   const lodRef = useRef(createTargetAnimLod());
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const actionsRef = useRef(new Map<string, THREE.AnimationAction>());
@@ -109,6 +236,16 @@ const BotActor = memo(function BotActor({
   const deathRef = useRef<THREE.AnimationAction | null>(null);
   const [dead, setDead] = useState(target.disabled);
   const wasDisabledRef = useRef(target.disabled);
+  const lastHpRef = useRef(target.hp);
+
+  // A hit that does not kill: the bot jukes after its reaction time.
+  useEffect(() => {
+    const lastHp = lastHpRef.current;
+    lastHpRef.current = target.hp;
+    if (target.hp < lastHp && target.hp > 0 && !target.disabled) {
+      notifyBotHit(sim, BOT_DIFFICULTIES[getPlaygroundHud().botDifficulty].tuning);
+    }
+  }, [sim, target.disabled, target.hp]);
 
   useEffect(() => {
     if (character) attachTargetAnimLod(lodRef.current, character);
@@ -211,20 +348,34 @@ const BotActor = memo(function BotActor({
   useFrame((state, delta) => {
     const group = groupRef.current;
     const mixer = mixerRef.current;
-    if (!group || reveal <= 0.01) return;
+    if (!group || reveal <= 0.01) {
+      if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1);
+      return;
+    }
 
     const prevX = sim.x;
     const prevZ = sim.z;
     const prevYaw = sim.yaw;
     if (!dead) {
-      const speedScale = BOT_SPEEDS[getPlaygroundHud().botSpeed].scale;
-      stepBotSim(sim, delta, BOT_ARENA.observer[0], BOT_ARENA.observer[1], speedScale, BOT_ARENA.roam);
+      const hud = getPlaygroundHud();
+      stepBotSim(
+        sim,
+        delta,
+        BOT_ARENA.observer[0],
+        BOT_ARENA.observer[1],
+        BOT_SPEEDS[hud.botSpeed].scale,
+        BOT_ARENA.roam,
+        BOT_DIFFICULTIES[hud.botDifficulty].tuning,
+      );
     }
     const moved = sim.x !== prevX || sim.z !== prevZ || sim.yaw !== prevYaw;
     group.position.set(sim.x, 0, sim.z);
     group.rotation.y = sim.yaw;
 
-    if (!mixer) return;
+    if (!mixer) {
+      if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1);
+      return;
+    }
     if (!dead) {
       const forward = -Math.sin(sim.yaw) * sim.vx - Math.cos(sim.yaw) * sim.vz;
       const right = Math.cos(sim.yaw) * sim.vx - Math.sin(sim.yaw) * sim.vz;
@@ -248,6 +399,7 @@ const BotActor = memo(function BotActor({
 
     if (HITBOX_DEBUG_ENABLED) {
       mixer.update(delta);
+      if (guns) placeBotGun(guns, gunIndex, handBone, gunAttach, true, group.scale.x);
       return;
     }
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
@@ -257,6 +409,7 @@ const BotActor = memo(function BotActor({
     // that moved must follow its root, so unfreeze it (the pose still steps
     // at the LOD rate).
     if (moved) lodRef.current.frozen = false;
+    if (guns) placeBotGun(guns, gunIndex, handBone, gunAttach, true, group.scale.x);
   });
 
   const scale = targetDummyGroupScale(reveal);
@@ -292,8 +445,20 @@ export function PlaygroundBots({
   visualRegistryRef?: TargetVisualRegistryRef;
 }) {
   const asset = useTargetCharacterAsset(loadCharacterAsset, characterOverride, BOT_CLIPS);
+  const guns = useBotGuns(PLAYGROUND_BOTS.length, shadows);
+  // The bots wear the player's body, so they hold the gun the way it does.
+  const attachFrame = characterOverride?.weaponAttach ?? getCharacterById(DEFAULT_CHARACTER_ID).weaponAttach;
+  const gunAttach = useMemo(
+    () =>
+      attachFrame
+        ? createWeaponHandAttach(attachFrame)
+        : { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() },
+    [attachFrame],
+  );
+  let gunIndex = 0;
   return (
     <group name="playground-bots">
+      {guns ? <primitive object={guns} /> : null}
       {targets.map((target) =>
         target.kind === "bot"
           ? (
@@ -304,6 +469,9 @@ export function PlaygroundBots({
               reveal={reveal}
               asset={asset}
               visualRegistryRef={visualRegistryRef}
+              guns={guns}
+              gunIndex={Math.min(gunIndex++, PLAYGROUND_BOTS.length - 1)}
+              gunAttach={gunAttach}
             />
           )
           : null

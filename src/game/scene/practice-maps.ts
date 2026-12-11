@@ -47,10 +47,10 @@ const RANGE_WORLD_BOUNDS: WorldBounds = {
   maxZ: 80,
 };
 
-const RANGE_COLLIDERS: readonly CollisionRect[] = [
-  { minX: -62, maxX: -58, minZ: -42, maxZ: -38 },
-  { minX: 53, maxX: 57, minZ: 38, maxZ: 42 },
-];
+// The range has no invisible colliders: the two old 4 x 4 m blocks (one in
+// the bot arena at x 53..57, z 38..42, one at x -62..-58, z -42..-38) had no
+// mesh and only blocked the player. Everything solid is a blocking volume.
+const RANGE_COLLIDERS: readonly CollisionRect[] = [];
 
 // ── Movement test area ──────────────────────────────────────
 // Behind the spawn (+Z, away from the target lanes): simple pieces to try the
