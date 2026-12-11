@@ -23,7 +23,7 @@ import {
 import { recordArmIk } from "./ik-debug";
 import { ikCorrections } from "./ik-corrections";
 import { smoothDamp } from "./smooth";
-import type { WeaponHandAttach } from "./weapon-visuals";
+import { stanceHandAttach, type WeaponHandAttach } from "./weapon-visuals";
 
 /**
  * Per-weapon stances on the gt_rig bodies: the bones the stance code needs,
@@ -488,14 +488,28 @@ const _d = new THREE.Vector3();
 const _n = new THREE.Vector3();
 const _across = new THREE.Vector3();
 const _attachInverse = new THREE.Quaternion();
-const SIN_42 = Math.sin(THREE.MathUtils.degToRad(42));
-const COS_42 = Math.cos(THREE.MathUtils.degToRad(42));
+/**
+ * Left palm under a handguard (make_anims.py lh_on_rifle): facing up, turned
+ * `roll` towards the gun's right (negative: its left, the fingers wrapping up
+ * its right side), fingers across and `forward` towards the muzzle.
+ */
+type UnderPalm = { roll: number; forward: number };
+/**
+ * A shouldered gun's handguard: make_anims.py HANDGUARD_PALM_ROLL and
+ * HANDGUARD_FINGERS_FWD, so the forearm rising from a low elbow meets a nearly
+ * straight wrist.
+ */
+const SHOULDERED_PALM: UnderPalm = { roll: THREE.MathUtils.degToRad(-15), forward: THREE.MathUtils.degToRad(38) };
+/** A magazine held from below, a pistol's fore grip. */
+const UNDER_PALM: UnderPalm = { roll: Math.atan2(0.3, 0.95), forward: THREE.MathUtils.degToRad(42) };
 
-/** make_anims.py lh_on_rifle: palm up under the handguard, fingers across and forward. */
-function handguardPalm(out: { d: THREE.Vector3; n: THREE.Vector3 }) {
-  out.n.copy(_right).multiplyScalar(0.3).addScaledVector(_up, 0.95).normalize();
-  _across.copy(_right).multiplyScalar(0.95).addScaledVector(_up, -0.3).normalize();
-  out.d.copy(_across).multiplyScalar(COS_42).addScaledVector(_barrel, SIN_42).normalize();
+/** Palm up under the handguard, fingers across and forward. */
+function handguardPalm(out: { d: THREE.Vector3; n: THREE.Vector3 }, palm: UnderPalm = UNDER_PALM) {
+  const sin = Math.sin(palm.roll);
+  const cos = Math.cos(palm.roll);
+  out.n.copy(_right).multiplyScalar(sin).addScaledVector(_up, cos).normalize();
+  _across.copy(_right).multiplyScalar(cos).addScaledVector(_up, -sin).normalize();
+  out.d.copy(_across).multiplyScalar(Math.cos(palm.forward)).addScaledVector(_barrel, Math.sin(palm.forward)).normalize();
 }
 
 const _palm = { d: _d, n: _n };
@@ -691,9 +705,10 @@ export function computeGunHandTargets(
   out: GunHandTargets,
 ): GunHandTargets {
   // Right: the inverse of placeWeaponInHand.
-  _attachInverse.copy(handAttach.quaternion).invert();
+  const grasp = stanceHandAttach(handAttach, gun.stance);
+  _attachInverse.copy(grasp.quaternion).invert();
   out.rightQuat.copy(weaponGroup.quaternion).multiply(_attachInverse);
-  out.rightWrist.copy(handAttach.position).multiplyScalar(scale)
+  out.rightWrist.copy(grasp.position).multiplyScalar(scale)
     .applyQuaternion(out.rightQuat).negate().add(weaponGroup.position);
   const profile = STANCE_PROFILES[gun.stance];
   if (profile.gripRise !== 0 && skeleton.right) {
@@ -731,7 +746,8 @@ export function computeGunHandTargets(
   }
 
   out.rightPivot.copy(weaponGroup.position);
-  out.rightComfort = gun.stance === "pistol";
+  // Every gun: a wrist bent past the stance's comfortable range turns the hand on the grip.
+  out.rightComfort = true;
   out.leftComfort = false;
   out.hasLeft = false;
   const left = skeleton.left;
@@ -749,13 +765,12 @@ export function computeGunHandTargets(
   if (pump) _contact.add(_v.copy(pump.node.position).sub(pump.position));
   if (socket.z > HANDGUARD_SOCKET_MIN_FORWARD) {
     _contact.applyMatrix4(gun.rig.root.matrixWorld);
-    handguardPalm(_palm);
-    if (gun.stance === "pistol") {
-      // A pistol's fore grip (the Hornet's) comes close to the face in ADS:
-      // let the hand turn on it to keep the wrist comfortable.
-      out.leftPivot.copy(_contact);
-      out.leftComfort = true;
-    }
+    handguardPalm(_palm, gun.stance === "pistol" ? UNDER_PALM : SHOULDERED_PALM);
+    // A pistol's fore grip (the Hornet's) comes close to the face in ADS, and
+    // a long gun's handguard sits at a different reach on each gun: let the
+    // hand turn on it to keep the wrist comfortable.
+    out.leftPivot.copy(_contact);
+    out.leftComfort = true;
   } else if (gun.stance === "pistol") {
     supportGripPalm(left, weaponGroup, scale);
     // The support hand wraps the strong hand: it moves with it.
@@ -1050,13 +1065,11 @@ function comfortPole(chain: ArmChain, handQuat: THREE.Quaternion, hint: THREE.Ve
 }
 
 /**
- * Comfortable wrist range (radians): flexion/extension and radial/ulnar
- * deviation. The ease is held with COMFORT_BAND of play, so a wrist may end
- * up that much past these: 22.5 and 13.5 degrees at most.
+ * Comfortable wrist range: per stance (stances.ts wristFlexLimit,
+ * wristDeviationLimit). The ease is held with COMFORT_BAND of play, so a wrist
+ * may end up that much past them. The hand turns at most this far on the gun
+ * to get there.
  */
-const WRIST_FLEX_LIMIT = THREE.MathUtils.degToRad(21);
-const WRIST_DEVIATION_LIMIT = THREE.MathUtils.degToRad(12);
-/** The hand turns at most this far on the gun to get there. */
 const WRIST_EASE_MAX = THREE.MathUtils.degToRad(20);
 const _saved = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
 const _fa = new THREE.Vector3();
@@ -1078,6 +1091,8 @@ function solveComfortable(
   pole: THREE.Vector3,
   weight: number,
   keepElbow: number,
+  flexLimit: number,
+  deviationLimit: number,
 ) {
   const clavicle = chain.upper.parent;
   if (pivot && clavicle) {
@@ -1110,7 +1125,7 @@ function solveComfortable(
   let fixDev = filterAdjust(
     right ? _adjust.devRight : _adjust.devLeft,
     THREE.MathUtils.clamp(
-      THREE.MathUtils.clamp(deviation, -WRIST_DEVIATION_LIMIT, WRIST_DEVIATION_LIMIT) - deviation,
+      THREE.MathUtils.clamp(deviation, -deviationLimit, deviationLimit) - deviation,
       -WRIST_EASE_MAX,
       WRIST_EASE_MAX,
     ),
@@ -1119,7 +1134,7 @@ function solveComfortable(
   let fixFlex = filterAdjust(
     right ? _adjust.flexRight : _adjust.flexLeft,
     THREE.MathUtils.clamp(
-      THREE.MathUtils.clamp(flexion, -WRIST_FLEX_LIMIT, WRIST_FLEX_LIMIT) - flexion,
+      THREE.MathUtils.clamp(flexion, -flexLimit, flexLimit) - flexion,
       -WRIST_EASE_MAX,
       WRIST_EASE_MAX,
     ),
@@ -1178,6 +1193,8 @@ export function applyStanceArmIK(
         _pole,
         rightWeight,
         keepElbow,
+        profile.wristFlexLimit,
+        profile.wristDeviationLimit,
       );
       recordArmIk("right", skeleton.right, targets.rightWrist);
     } else {
@@ -1196,6 +1213,8 @@ export function applyStanceArmIK(
         _pole,
         leftWeight,
         keepElbow,
+        profile.wristFlexLimit,
+        profile.wristDeviationLimit,
       );
       recordArmIk("left", skeleton.left, targets.leftWrist);
     } else {
