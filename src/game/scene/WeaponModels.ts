@@ -13,6 +13,8 @@ import { createGunParts, type GunParts } from "../weapons/gun-parts";
 import {
   getWeaponStance,
   getWeaponStanceTweak,
+  gripTurnQuaternion,
+  STANCE_PROFILES,
   type StanceTweak,
   type WeaponStance,
 } from "../weapons/stances";
@@ -95,9 +97,18 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
 
   const rig = buildGunRig(gun, optic);
   const collision = buildGunCollision(rig.root, rig);
-  collision.wrapGrip = getWeaponStance(id) === "pistol";
-  // Thumbs forward: along a pistol's frame below the slide; the Breach's lower, clear of the comb at the cheek.
-  collision.thumbForward = getWeaponStance(id) === "pistol" ? 0.35 : getWeaponStance(id) === "shotgun" ? 0.7 : 0;
+  const stance = getWeaponStance(id);
+  collision.wrapGrip = stance === "pistol";
+  // Thumbs forward: along a pistol's frame below the slide; the Breach's steeply down the side of
+  // the stock's wrist, away from the eye at the cheek; the other long guns' along the left of the
+  // receiver (the rifle clips' turned grip lays the thumb across the receiver).
+  collision.thumbForward = stance === "pistol" ? 0.35 : stance === "shotgun" ? 3 : 0.5;
+  // The stance's grip turn (weapon group frame) undone, in the gun root's frame.
+  const turn = STANCE_PROFILES[stance].gripTurn;
+  const toGroup = new THREE.Quaternion().setFromEuler(GUN_TO_WEAPON_GROUP);
+  collision.gripUnturn.copy(toGroup).invert()
+    .multiply(gripTurnQuaternion(turn).invert())
+    .multiply(toGroup);
   if (import.meta.env.DEV) {
     const cells = collision.volumes.reduce((sum, v) => sum + v.data.length, 0);
     console.debug(`[Weapons] ${id}: hand collision ${collision.volumes.map((v) => v.name).join(", ")} (${(cells / 1000).toFixed(0)}k cells, ${collision.buildMs.toFixed(0)} ms)`);

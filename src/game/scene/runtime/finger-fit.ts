@@ -90,9 +90,16 @@ const FIT_FROM_SHARE = 0.25;
  */
 const OPEN_TIME = 0.06;
 const CLOSE_TIME = 0.09;
-const TRIGGER_TIME = 0.08;
-/** Fastest a fitted joint turns (radians per second). */
+const TRIGGER_TIME = 0.04;
+/** Fastest a fitted joint turns (radians per second) ... */
 const MAX_JOINT_SPEED = 300 * DEG;
+/**
+ * ... and the trigger finger while it goes onto or off the trigger: from
+ * along the frame into the guard (or back) its path crosses the guard, so
+ * it is made quickly, as a real press is.
+ */
+const TRIGGER_JOINT_SPEED = 3000 * DEG;
+const TRIGGER_JOINT_TIME = 0.02;
 /** Palm push offset (rides the gun). */
 const PUSH_TIME = 0.08;
 /** Hands within HANDS_NEAR start wrapping; they stop past this (hysteresis). */
@@ -142,6 +149,12 @@ type Finger = {
   /** Applied (smoothed) curl per joint, radians, on top of the clip, and its rate (smoothDamp). */
   delta: Float32Array;
   deltaRate: Float32Array;
+  /** This frame's fitted target per joint (radians, as delta; diagnostics). */
+  target: Float32Array;
+  /** Last frame's fitted turn per joint (fitJoint's answer, kept by keepFit), NaN when none. */
+  lastFit: Float32Array;
+  /** Last frame's whole fitted turn per joint (with the repair; see keepFinger), NaN when none. */
+  lastTotal: Float32Array;
   /**
    * Hysteresis of the discrete choices: the scan cell leastBad picked per
    * joint last frame (radians, 0 none), and the joint and direction
@@ -365,6 +378,9 @@ function createHandFit(
       hasWritten: false,
       delta: new Float32Array(3),
       deltaRate: new Float32Array(3),
+      target: new Float32Array(3),
+      lastFit: new Float32Array([NaN, NaN, NaN]),
+      lastTotal: new Float32Array([NaN, NaN, NaN]),
       pick: new Float32Array(3),
       track: new Float32Array([NaN, NaN, NaN]),
       repairKey: 0,
@@ -430,9 +446,14 @@ function getRig(model: THREE.Object3D): FingerRig | null {
     rig = right || left ? { right, left, wrapping: false } : null;
     rigs.set(model, rig);
     if (IK_DEBUG_ENABLED) {
-      const target = window as unknown as { __fingerRig: FingerRig | null; __fingerProbe: () => unknown };
+      const target = window as unknown as {
+        __fingerRig: FingerRig | null;
+        __fingerProbe: () => unknown;
+        __fingerCollision: () => GunCollision | null;
+      };
       target.__fingerRig = rig;
       target.__fingerProbe = () => probeFingers(rig ?? null);
+      target.__fingerCollision = () => _collision;
     }
   }
   return rig;
@@ -653,6 +674,130 @@ function fitJoint(j: number, open: number, close: number): number {
   if (blend <= 0) return bad;
   const good = cOpen >= CONTACT_GAP ? fadeAtBound(contactFrom(j, -open, cOpen, close), close) : -open;
   return bad + (good - bad) * blend;
+}
+
+const _savedWorld = new Float32Array(MAX_POINTS * 3 * 3);
+const _savedJoint = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+const _savedAxis = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+
+/** Saves the finger's scratch state (before its joints are fitted), for keepFinger. */
+function saveScratch() {
+  _savedWorld.set(_world.subarray(0, _finger!.count * 3));
+  for (let j = 0; j < 3; j += 1) {
+    _savedJoint[j].copy(_joint[j]);
+    _savedAxis[j].copy(_axis[j]);
+  }
+}
+
+function restoreScratch() {
+  _world.set(_savedWorld.subarray(0, _finger!.count * 3));
+  for (let j = 0; j < 3; j += 1) {
+    _joint[j].copy(_savedJoint[j]);
+    _axis[j].copy(_savedAxis[j]);
+  }
+}
+
+/**
+ * Hysteresis of a finger that cannot clear the gun (or the other hand): a
+ * jammed finger has many about equally bad ways to lie, and a swaying hand
+ * moves the best of them from one to another far away (a knuckle opened
+ * with the middle joint straight, or the other way round), and a finger at
+ * the edge of clearing between a jammed and a clear way. Last frame's whole
+ * fit (every joint, with its repair) is kept while it is about as good: if
+ * this frame's fit leaves the finger in, unless that is less deep by
+ * KEEP_BAND; if it clears, while the kept one is within KEEP_BAND of
+ * clearing and no further off the surface. _fitted holds the
+ * fresh fit, the scratch state the finger as fitted (saveScratch: as it was before).
+ */
+function keepFinger(finger: Finger, close: number[]) {
+  const last = finger.lastTotal;
+  if (Number.isNaN(last[0])) {
+    for (let j = 0; j < 3; j += 1) last[j] = _fitted[j];
+    return;
+  }
+  const fresh = downstreamClearance(0, 0);
+  for (let j = 0; j < 3; j += 1) {
+    _keepLo[j] = -finger.open[j] - REPAIR_MAX;
+    _keepHi[j] = close[j] + REPAIR_MAX;
+    _keep[j] = THREE.MathUtils.clamp(last[j], _keepLo[j], _keepHi[j]);
+  }
+  let kept = keptClearance();
+  if (!keepable(kept, fresh)) {
+    // Nudged: the least change of each joint (a few small turns either way) that is good enough.
+    for (let j = 0; j < 3 && !keepable(kept, fresh); j += 1) {
+      const from = _keep[j];
+      let bestAt = from;
+      let best = kept;
+      for (let i = 0; i < KEEP_NUDGE.length; i += 1) {
+        const at = from + KEEP_NUDGE[i];
+        if (at < _keepLo[j] || at > _keepHi[j]) continue;
+        _keep[j] = at;
+        const c = keptClearance();
+        if (keepable(c, fresh)) {
+          bestAt = at;
+          best = c;
+          break;
+        }
+        if (c > best + 1e-5) {
+          bestAt = at;
+          best = c;
+        }
+      }
+      _keep[j] = bestAt;
+      kept = best;
+    }
+  }
+  if (keepable(kept, fresh)) {
+    for (let j = 0; j < 3; j += 1) _fitted[j] = _keep[j];
+  }
+  for (let j = 0; j < 3; j += 1) last[j] = _fitted[j];
+}
+
+/** keepFinger: a kept fit about as good as the fresh one (see there). */
+function keepable(kept: number, fresh: number) {
+  return fresh < CONTACT_GAP
+    ? kept >= fresh - KEEP_BAND
+    : kept >= CONTACT_GAP - KEEP_BAND && kept <= fresh + KEEP_BAND;
+}
+
+/** The finger's least clearance with its joints turned by _keep (from the saved scratch state). */
+function keptClearance() {
+  restoreScratch();
+  for (let j = 0; j < 3; j += 1) turnFrom(j, _offset[j] + _keep[j]);
+  return downstreamClearance(0, 0);
+}
+
+const _keep = new Float32Array(3);
+const _keepLo = new Float32Array(3);
+const _keepHi = new Float32Array(3);
+/** keepFinger: turns tried on a kept joint (smallest first). */
+const KEEP_NUDGE = [3 * DEG, -3 * DEG, 6 * DEG, -6 * DEG, 10 * DEG, -10 * DEG];
+
+/** keepFit: last frame's turn is kept while its clearance is within this much (metres) of the fresh answer's. */
+const KEEP_BAND = 0.0006;
+
+/**
+ * Hysteresis of a joint's answer as a whole: a hand swaying on the gun moves
+ * a stuck finger's best turn between far apart, nearly equally bad turns (the
+ * whole range is searched afresh), and a contact by fractions of a
+ * millimetre. Last frame's turn is kept while it is still about as good:
+ * no deeper than the fresh answer by KEEP_BAND, and, where the fresh answer
+ * is clear of the gun, no further off it either (a finger stays on the
+ * surface). The answer only moves when that wins real clearance.
+ */
+function keepFit(j: number, fresh: number, open: number, close: number) {
+  const finger = _finger!;
+  const last = finger.lastFit[j];
+  let at = fresh;
+  if (!Number.isNaN(last) && last >= -open - 1e-6 && last <= close + 1e-6 && Math.abs(last - fresh) > 1e-5) {
+    const cFresh = clearance(j, fresh);
+    const cLast = clearance(j, last);
+    const deeper = Math.min(cFresh, CONTACT_GAP) - Math.min(cLast, CONTACT_GAP);
+    const further = cFresh >= CONTACT_GAP - 1e-5 ? cLast - Math.max(cFresh, CONTACT_GAP) : 0;
+    if (deeper <= KEEP_BAND && further <= KEEP_BAND) at = last;
+  }
+  finger.lastFit[j] = at;
+  return at;
 }
 
 /** Contact near the closing bound: ease back to the clip curl (no jump when it goes out of reach). */
@@ -917,12 +1062,31 @@ function takeBase(finger: Finger) {
   }
 }
 
+/**
+ * The trigger finger's rest line in the hand frame: the bind pose's (the
+ * base grip's), turned back by the stance's grip turn as the gun now lies
+ * in the hand (the hand turned on the grip carries the line with it; the
+ * finger keeps its place on the gun). _handQuat must hold the hand's world rotation.
+ */
+function restLine(finger: Finger, out: THREE.Vector3) {
+  out.copy(finger.restDirHand!);
+  const collision = _collision;
+  if (!collision) return out;
+  collision.root.matrixWorld.decompose(_tmpPos, _gunQuat, _tmpScale);
+  // World: hand -> gun root -> unturn -> back; hand frame: Hinv Wr U Wr^-1 H.
+  _restTurn.copy(_handQuat).invert().multiply(_gunQuat).multiply(collision.gripUnturn);
+  _gunQuat.invert();
+  _restTurn.multiply(_gunQuat).multiply(_handQuat);
+  return out.applyQuaternion(_restTurn);
+}
+const _restTurn = new THREE.Quaternion();
+
 /** Swing of the index's first phalanx about the palm normal from its rest line (radians), hand frame. */
 function indexSwing(hand: HandFit, finger: Finger) {
   _v.subVectors(_joint[1], _joint[0]).applyQuaternion(_q.copy(_handQuat).invert());
   _v.addScaledVector(hand.palmNHand, -_v.dot(hand.palmNHand));
-  const rest = finger.restDirHand!;
-  _w.copy(rest).addScaledVector(hand.palmNHand, -rest.dot(hand.palmNHand));
+  restLine(finger, _w);
+  _w.addScaledVector(hand.palmNHand, -_w.dot(hand.palmNHand));
   return Math.atan2(_c.crossVectors(_w, _v).dot(hand.palmNHand), _w.dot(_v));
 }
 
@@ -976,6 +1140,7 @@ function thumbForward(finger: Finger, collision: GunCollision | null, weight: nu
   finger.hasForward = true;
 }
 const _forwardTarget = new THREE.Vector3();
+
 const _forwardFull = new THREE.Quaternion();
 
 const _escapeAxis = new THREE.Vector3();
@@ -1149,6 +1314,8 @@ function gunNormal(p: THREE.Vector3, out: THREE.Vector3) {
 }
 
 let _palmLeast = Infinity;
+/** palmDepth counts every first phalanx's skin (palmSettle: what the fitted fingers could not clear). */
+let _settling = false;
 /** palmDepth measures the hand moved by this much (world metres): the push so far. */
 const _palmOffset = new THREE.Vector3();
 const _palmWorld = new Float32Array((MAX_PALM_POINTS + 5 * MAX_POINTS) * 3);
@@ -1183,7 +1350,7 @@ function palmDepth(hand: HandFit, out: THREE.Vector3): number {
       // Wrapping (a slim grip, or the other hand): the first phalanges too
       // (wrapping the other hand, the thumb's as well: it lies on the strong
       // hand's thumb and finger tips, which turning it cannot clear).
-      if (finger.phalanx[i] !== 0 || (finger.fits[i] && !(wrap && finger.index >= 2) && !(_capCount > 0))) continue;
+      if (finger.phalanx[i] !== 0 || (finger.fits[i] && !(wrap && finger.index >= 2) && !(_capCount > 0) && !_settling)) continue;
       addPalmPoint(_v.fromArray(finger.points, i * 3).applyMatrix4(finger.bones[0].matrixWorld));
     }
   }
@@ -1254,15 +1421,17 @@ function applyPush(hand: HandFit, chain: ArmChain, local: THREE.Vector3) {
 }
 
 /**
- * The support hand wrapping the strong hand, after its fingers are fitted:
- * a stuck finger opening at the knuckle, or the thumb turning out, can carry
- * the skin by the knuckles (the palm contact's) into the strong hand. The
- * hand is then moved out a little more, the same way as palmContact, found
- * afresh from this frame's fitted fingers and smoothed on its own; the
- * fingers ride along.
+ * After the fingers are fitted: skin of a first phalanx that no turn of the
+ * knuckle clears (a knuckle the grip turn sank into the grip, a stuck finger
+ * opening at the knuckle, or the support hand's thumb base turned out into
+ * the strong hand). The hand is then moved out a little more, the same way
+ * as palmContact, found afresh from this frame's fitted fingers (every first
+ * phalanx's skin) and smoothed on its own; the fingers ride along.
  */
 function palmSettle(hand: HandFit, chain: ArmChain, collision: GunCollision, weight: number, dt: number) {
+  _settling = true;
   const settle = findPalmPush(hand, SETTLE_MAX_PUSH);
+  _settling = false;
   smoothPush(collision, weight, hand.settleLocal, hand.settleRate, dt);
   hand.push += settle;
   if (hand.settleLocal.lengthSq() < 1e-12) return;
@@ -1324,6 +1493,8 @@ function fitHand(
       finger.forwardVec.set(0, 0, 0);
       finger.forwardRate.fill(0);
       finger.track.fill(NaN);
+      finger.lastFit.fill(NaN);
+      finger.lastTotal.fill(NaN);
       finger.pick.fill(0);
       finger.repairKey = 0;
     }
@@ -1374,6 +1545,7 @@ function fitHand(
     _stuck = false;
     _stuckWeight = 0;
     _repair.fill(0);
+    if (collision) saveScratch();
     for (let j = 0; j < 3; j += 1) {
       const offset = trigger * TRIGGER_CURL[j];
       turnFrom(j, offset);
@@ -1383,8 +1555,10 @@ function fitHand(
         ? THREE.MathUtils.lerp(INDEX_REST_CLOSE, finger.close[j], trigger)
         : finger.close[j];
       if (collision) {
-        _fitted[j] = fitJoint(j, finger.open[j], _close[j]);
+        _fitted[j] = keepFit(j, fitJoint(j, finger.open[j], _close[j]), finger.open[j], _close[j]);
         turnFrom(j, _fitted[j]);
+      } else {
+        finger.lastFit[j] = NaN;
       }
     }
     if (_stuck) ikCorrections.stuck += 1;
@@ -1393,15 +1567,20 @@ function fitHand(
       repairFinger(finger.open, _close, _repair);
       for (let j = 0; j < 2; j += 1) _fitted[j] += _repair[j];
     }
+    if (collision) keepFinger(finger, _close);
+    else finger.lastTotal.fill(NaN);
     for (let j = 0; j < 3; j += 1) {
       const target = _offset[j] + _fitted[j] * weight;
+      finger.target[j] = target;
       const current = finger.delta[j];
-      const next = smoothDamp(current, target, finger.deltaRate, j, target < current ? OPEN_TIME : CLOSE_TIME, dt);
+      const moving = finger.restDirHand !== null && hand.side === "right" && Math.abs(triggerTarget - hand.trigger) > 0.02;
+      const time = moving ? TRIGGER_JOINT_TIME : target < current ? OPEN_TIME : CLOSE_TIME;
+      const next = smoothDamp(current, target, finger.deltaRate, j, time, dt);
       // A target that jumps (a contact found or lost) still turns the joint at a finger's pace.
-      const maxStep = MAX_JOINT_SPEED * dt;
+      const maxStep = (moving ? TRIGGER_JOINT_SPEED : MAX_JOINT_SPEED) * dt;
       if (Math.abs(next - current) > maxStep) {
         finger.delta[j] = current + Math.sign(next - current) * maxStep;
-        finger.deltaRate[j] = Math.sign(next - current) * MAX_JOINT_SPEED;
+        finger.deltaRate[j] = Math.sign(next - current) * maxStep / dt;
       } else {
         finger.delta[j] = next;
       }
@@ -1422,8 +1601,8 @@ function fitHand(
     finger.hasWritten = true;
     finger.bones[0].updateMatrixWorld(true);
   }
-  // The support hand on the strong hand: out of it with the fingers as fitted.
-  if (collision && chain && fingerFitOptions.palm && _capCount > 0) {
+  // Out of the gun (and the strong hand) with the fingers as fitted.
+  if (collision && chain && fingerFitOptions.palm) {
     palmSettle(hand, chain, collision, palmWeight * weight, dt);
   } else if (hand.settleLocal.lengthSq() > 0) {
     relaxPush(hand.settleLocal, hand.settleRate, dt);
