@@ -47,7 +47,9 @@ import type {
   WeaponAlignmentOffset,
 } from "../types";
 import {
+  MOVEMENT_TUNING,
   resolveLocalPlanarVector,
+  resolveTraversalGunDip,
   resolveTraversalHandPlant,
 } from "../movement";
 import type { MovementActionKind } from "../PlayerController";
@@ -221,6 +223,9 @@ const MOVEMENT_ACTION_CLIPS: Record<MovementActionKind, GtMovementActionClip | n
   wallKick: "rifleWallKick",
   land: "rifleLand",
 };
+const TRAVERSAL_GUN_DIP_RAD = THREE.MathUtils.degToRad(MOVEMENT_TUNING.traversalGunDipDeg);
+const _traversalDipAxis = new THREE.Vector3();
+const _traversalDipQuat = new THREE.Quaternion();
 
 export type {
   HitMarkerKind,
@@ -1471,6 +1476,9 @@ export const GameplayRuntime = forwardRef<
     const movementActionClip = MOVEMENT_ACTION_CLIPS[movementAction.kind];
     const slideMotionActive = isSlideMotionActive(slideState);
     const slidePoseBlend = resolveSlidePoseBlend(slideState);
+    // The slide clip leans and drops the body itself; the procedural back
+    // lean and drop are only for clip sets without one.
+    const proceduralSlideBlend = movementActionClip === "rifleSlide" ? 0 : slidePoseBlend;
     const previousSlideMotionActive = wasSlideMotionActiveRef.current;
     if (slideMotionActive && !previousSlideMotionActive) {
       audio.playSlide();
@@ -2286,9 +2294,8 @@ export const GameplayRuntime = forwardRef<
     if (playerChar) {
       playerChar.position.set(
         playerPosition.x,
-        // The slide clip sits the body down itself; the drop is for clips without one.
         playerPosition.y -
-          (movementActionClip ? 0 : SLIDE_CHARACTER_DROP * slidePoseBlend),
+          SLIDE_CHARACTER_DROP * proceduralSlideBlend,
         playerPosition.z,
       );
       playerChar.rotation.y = controller.getBodyYaw() + CHARACTER_YAW_OFFSET;
@@ -2454,10 +2461,10 @@ export const GameplayRuntime = forwardRef<
           upperTorsoBone.quaternion.premultiply(AIM_YAW_TORSO_QUAT);
         }
       }
-      if (slidePoseBlend > 0.001) {
+      if (proceduralSlideBlend > 0.001) {
         SLIDE_UPPER_TORSO_PITCH_QUAT.setFromAxisAngle(
           X_AXIS,
-          -SLIDE_UPPER_TORSO_BACK_ANGLE * slidePoseBlend,
+          -SLIDE_UPPER_TORSO_BACK_ANGLE * proceduralSlideBlend,
         );
         upperTorsoBone.quaternion.premultiply(SLIDE_UPPER_TORSO_PITCH_QUAT);
       }
@@ -2475,10 +2482,10 @@ export const GameplayRuntime = forwardRef<
       lowerTorsoBoneForLean &&
       presentation.phase === "playing"
     ) {
-      if (slidePoseBlend > 0.001) {
+      if (proceduralSlideBlend > 0.001) {
         SLIDE_LOWER_TORSO_PITCH_QUAT.setFromAxisAngle(
           X_AXIS,
-          -SLIDE_LOWER_TORSO_BACK_ANGLE * slidePoseBlend,
+          -SLIDE_LOWER_TORSO_BACK_ANGLE * proceduralSlideBlend,
         );
         lowerTorsoBoneForLean.quaternion.premultiply(
           SLIDE_LOWER_TORSO_PITCH_QUAT,
@@ -2628,6 +2635,27 @@ export const GameplayRuntime = forwardRef<
       stancePlacement,
     );
 
+    // First person, mantle and vault: a short dip of the camera-held gun
+    // (both hands stay on it; the arms are solved onto it below).
+    const traversalGunDip = firstPerson && characterWeaponRef.current
+      ? resolveTraversalGunDip(movementAction.kind, movementAction.progress) *
+        (1 - controller.getAdsLerp())
+      : 0;
+    if (traversalGunDip > 0.001 && characterWeaponRef.current) {
+      const gunGroup = characterWeaponRef.current;
+      _traversalDipAxis.set(0, 1, 0).applyQuaternion(camera.quaternion);
+      gunGroup.position.addScaledVector(
+        _traversalDipAxis,
+        -MOVEMENT_TUNING.traversalGunDropM * traversalGunDip,
+      );
+      _traversalDipAxis.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      _traversalDipQuat.setFromAxisAngle(
+        _traversalDipAxis,
+        -TRAVERSAL_GUN_DIP_RAD * traversalGunDip,
+      );
+      gunGroup.quaternion.premultiply(_traversalDipQuat);
+    }
+
     // ── Reload choreography: gun pose offset (here, before the arms are
     // solved), then the parts and left hand below ──
     const reloadFrame = reloadChoreoRef.current.update(
@@ -2719,7 +2747,9 @@ export const GameplayRuntime = forwardRef<
     ) {
       stanceBlend.right = THREE.MathUtils.damp(stanceBlend.right, 1, ARM_IK_BLEND_RATE, clampedDelta);
       stanceBlend.left = stanceBlend.right * (1 - resolveSwitchPoseBlend(switchState)) *
-        (1 - resolveTraversalHandPlant(movementAction.kind, movementAction.progress));
+        // The left hand plants on the ledge in third person only: in first
+        // person it would leave the view and the gun with no hands.
+        (firstPerson ? 1 : 1 - resolveTraversalHandPlant(movementAction.kind, movementAction.progress));
       const handReload = reloadFrame.active ? reloadFrame : null;
       setIkDebugTransient(switchState.active || reloadFrame.active);
       setIkDebugContext(firstPerson, controller.getAdsLerp(), leanValue, displayedGun.id);
