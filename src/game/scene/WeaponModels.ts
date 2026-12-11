@@ -96,6 +96,8 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   const rig = buildGunRig(gun, optic);
   const collision = buildGunCollision(rig.root, rig);
   collision.wrapGrip = getWeaponStance(id) === "pistol";
+  // Thumbs forward: along a pistol's frame below the slide; the Breach's lower, clear of the comb at the cheek.
+  collision.thumbForward = getWeaponStance(id) === "pistol" ? 0.35 : getWeaponStance(id) === "shotgun" ? 0.7 : 0;
   if (import.meta.env.DEV) {
     const cells = collision.volumes.reduce((sum, v) => sum + v.data.length, 0);
     console.debug(`[Weapons] ${id}: hand collision ${collision.volumes.map((v) => v.name).join(", ")} (${(cells / 1000).toFixed(0)}k cells, ${collision.buildMs.toFixed(0)} ms)`);

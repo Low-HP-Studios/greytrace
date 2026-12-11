@@ -154,6 +154,12 @@ type Finger = {
   track: Float32Array;
   /** Index: applied swing about the palm normal (radians). */
   swing: number;
+  /** Strong thumb laid forward (thumbForward): this frame's turn of its base, in its parent's frame. */
+  forward: THREE.Quaternion;
+  hasForward: boolean;
+  /** ... smoothed as a rotation vector (parent frame), and its rate. */
+  forwardVec: THREE.Vector3;
+  forwardRate: Float32Array;
   /** Thumb: applied (smoothed) escape turn of its base joint, a rotation vector in that bone's frame, and its rate. */
   escape: THREE.Vector3;
   escapeRate: Float32Array;
@@ -363,6 +369,10 @@ function createHandFit(
       track: new Float32Array([NaN, NaN, NaN]),
       repairKey: 0,
       swing: 0,
+      forward: new THREE.Quaternion(),
+      hasForward: false,
+      forwardVec: new THREE.Vector3(),
+      forwardRate: new Float32Array(3),
       escape: new THREE.Vector3(),
       escapeRate: new Float32Array(3),
       escapeHeld: new THREE.Vector3(),
@@ -916,6 +926,58 @@ function indexSwing(hand: HandFit, finger: Finger) {
   return Math.atan2(_c.crossVectors(_w, _v).dot(hand.palmNHand), _w.dot(_v));
 }
 
+/** Thumbs forward (collision.thumbForward): the strong thumb's base turns at most this much. */
+const THUMB_FORWARD_MAX = 75 * DEG;
+const _gunQuat = new THREE.Quaternion();
+const _thumbDir = new THREE.Vector3();
+const _thumbAim = new THREE.Vector3();
+
+/**
+ * The strong thumb on a thumbs-forward gun (collision.thumbForward): the
+ * clips' rifle grip wraps it up over the back of the grip, which an aimed
+ * pistol's rear sight (or the Breach's comb) brings to the eye. Its base
+ * turns (in the hand's frame) so the thumb, base to last joint, points
+ * along the barrel and a little down, laid along the left of the frame
+ * below the slide; the escape and the joint fit then keep it on the
+ * surface. Found from this frame's clip pose only (_finger loaded); the turn
+ * is in the base bone's parent frame, scaled by the hand's IK weight.
+ */
+function thumbForward(finger: Finger, collision: GunCollision | null, weight: number, dt: number) {
+  _forwardTarget.set(0, 0, 0);
+  if (collision) {
+    collision.root.matrixWorld.decompose(_tmpPos, _gunQuat, _tmpScale);
+    _thumbAim.set(0, -collision.thumbForward, 1).normalize().applyQuaternion(_gunQuat);
+    finger.bones[0].parent!.matrixWorld.decompose(_tmpPos, _q, _tmpScale);
+    _q.invert();
+    _thumbAim.applyQuaternion(_q);
+    _thumbDir.subVectors(_joint[2], _joint[0]).applyQuaternion(_q);
+    if (_thumbDir.lengthSq() > 1e-12) {
+      _thumbDir.normalize();
+      _forwardFull.setFromUnitVectors(_thumbDir, _thumbAim);
+      const angle = 2 * Math.acos(Math.min(1, Math.abs(_forwardFull.w)));
+      const sin = Math.sqrt(Math.max(0, 1 - _forwardFull.w * _forwardFull.w));
+      if (angle > 1e-5 && sin > 1e-6) {
+        const sign = _forwardFull.w < 0 ? -1 : 1;
+        _forwardTarget.set(_forwardFull.x, _forwardFull.y, _forwardFull.z)
+          .multiplyScalar(sign / sin * Math.min(angle, THUMB_FORWARD_MAX) * weight);
+      }
+    }
+  }
+  // Smoothed like the thumb's escape (a rotation vector), so a pose change turns it at a finger's pace.
+  const e = finger.forwardVec;
+  e.set(
+    smoothDamp(e.x, _forwardTarget.x, finger.forwardRate, 0, CLOSE_TIME, dt),
+    smoothDamp(e.y, _forwardTarget.y, finger.forwardRate, 1, CLOSE_TIME, dt),
+    smoothDamp(e.z, _forwardTarget.z, finger.forwardRate, 2, CLOSE_TIME, dt),
+  );
+  const turn = e.length();
+  if (turn < 1e-5) return;
+  finger.forward.setFromAxisAngle(_thumbDir.copy(e).divideScalar(turn), turn);
+  finger.hasForward = true;
+}
+const _forwardTarget = new THREE.Vector3();
+const _forwardFull = new THREE.Quaternion();
+
 const _escapeAxis = new THREE.Vector3();
 const _escapeTurnLocal = new THREE.Vector3();
 /** Escape passes per frame for the thumb (see thumbEscape). */
@@ -1259,6 +1321,8 @@ function fitHand(
       finger.escape.set(0, 0, 0);
       finger.escapeRate.fill(0);
       finger.escapeHeld.set(0, 0, 0);
+      finger.forwardVec.set(0, 0, 0);
+      finger.forwardRate.fill(0);
       finger.track.fill(NaN);
       finger.pick.fill(0);
       finger.repairKey = 0;
@@ -1290,6 +1354,16 @@ function fitHand(
       finger.swing = -indexSwing(hand, finger) * trigger;
       if (finger.swing !== 0) {
         finger.bones[0].quaternion.premultiply(_swingQuat.setFromAxisAngle(hand.palmNHand, finger.swing));
+        finger.bones[0].updateMatrixWorld(true);
+        loadFinger(finger);
+      }
+    }
+    // Strong thumb on a thumbs-forward gun: its base turns it along the frame first.
+    finger.hasForward = false;
+    if (finger.index === 0 && hand.side === "right" && finger.bones[0].parent) {
+      thumbForward(finger, collision && collision.thumbForward > 0 ? collision : null, weight, dt);
+      if (finger.hasForward) {
+        finger.bones[0].quaternion.premultiply(finger.forward);
         finger.bones[0].updateMatrixWorld(true);
         loadFinger(finger);
       }
@@ -1337,6 +1411,7 @@ function fitHand(
       const bone = finger.bones[j];
       bone.quaternion.copy(finger.base[j]);
       if (j === 0 && finger.swing !== 0) bone.quaternion.premultiply(_swingQuat.setFromAxisAngle(hand.palmNHand, finger.swing));
+      if (j === 0 && finger.hasForward) bone.quaternion.premultiply(finger.forward);
       if (j === 0 && finger.index === 0) {
         const angle = finger.escape.length();
         if (angle > 1e-6) bone.quaternion.multiply(_q.setFromAxisAngle(_escapeLocal.copy(finger.escape).divideScalar(angle), angle));
