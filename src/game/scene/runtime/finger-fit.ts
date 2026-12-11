@@ -430,9 +430,14 @@ function getRig(model: THREE.Object3D): FingerRig | null {
     rig = right || left ? { right, left, wrapping: false } : null;
     rigs.set(model, rig);
     if (IK_DEBUG_ENABLED) {
-      const target = window as unknown as { __fingerRig: FingerRig | null; __fingerProbe: () => unknown };
+      const target = window as unknown as {
+        __fingerRig: FingerRig | null;
+        __fingerProbe: () => unknown;
+        __fingerCollision: () => GunCollision | null;
+      };
       target.__fingerRig = rig;
       target.__fingerProbe = () => probeFingers(rig ?? null);
+      target.__fingerCollision = () => _collision;
     }
   }
   return rig;
