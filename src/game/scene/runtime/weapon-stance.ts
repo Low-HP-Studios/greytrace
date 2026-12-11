@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { normalizeBoneName } from "../CharacterModel";
 import type { LoadedGun } from "../WeaponModels";
-import { getRightGripOffset, STANCE_PROFILES, type WeaponStance } from "../../weapons/stances";
+import { getRightGripOffset, STANCE_PROFILES, type StanceProfile, type WeaponStance } from "../../weapons/stances";
 import {
   BODY_ANCHORS,
   type HandAnchor,
@@ -1067,10 +1067,9 @@ function comfortPole(chain: ArmChain, handQuat: THREE.Quaternion, hint: THREE.Ve
 /**
  * Comfortable wrist range: per stance (stances.ts wristFlexLimit,
  * wristDeviationLimit). The ease is held with COMFORT_BAND of play, so a wrist
- * may end up that much past them. The hand turns at most this far on the gun
- * to get there.
+ * may end up that much past them; the hand turns at most wristEaseMax on the
+ * gun to get there.
  */
-const WRIST_EASE_MAX = THREE.MathUtils.degToRad(20);
 const _saved = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
 const _fa = new THREE.Vector3();
 const _ha = new THREE.Vector3();
@@ -1091,9 +1090,11 @@ function solveComfortable(
   pole: THREE.Vector3,
   weight: number,
   keepElbow: number,
-  flexLimit: number,
-  deviationLimit: number,
+  profile: StanceProfile,
 ) {
+  const flexLimit = profile.wristFlexLimit;
+  const deviationLimit = profile.wristDeviationLimit;
+  const easeMax = profile.wristEaseMax;
   const clavicle = chain.upper.parent;
   if (pivot && clavicle) {
     _saved[0].copy(clavicle.quaternion);
@@ -1126,8 +1127,8 @@ function solveComfortable(
     right ? _adjust.devRight : _adjust.devLeft,
     THREE.MathUtils.clamp(
       THREE.MathUtils.clamp(deviation, -deviationLimit, deviationLimit) - deviation,
-      -WRIST_EASE_MAX,
-      WRIST_EASE_MAX,
+      -easeMax,
+      easeMax,
     ),
     COMFORT_BAND,
   );
@@ -1135,8 +1136,8 @@ function solveComfortable(
     right ? _adjust.flexRight : _adjust.flexLeft,
     THREE.MathUtils.clamp(
       THREE.MathUtils.clamp(flexion, -flexLimit, flexLimit) - flexion,
-      -WRIST_EASE_MAX,
-      WRIST_EASE_MAX,
+      -easeMax,
+      easeMax,
     ),
     COMFORT_BAND,
   );
@@ -1193,8 +1194,7 @@ export function applyStanceArmIK(
         _pole,
         rightWeight,
         keepElbow,
-        profile.wristFlexLimit,
-        profile.wristDeviationLimit,
+        profile,
       );
       recordArmIk("right", skeleton.right, targets.rightWrist);
     } else {
@@ -1213,8 +1213,7 @@ export function applyStanceArmIK(
         _pole,
         leftWeight,
         keepElbow,
-        profile.wristFlexLimit,
-        profile.wristDeviationLimit,
+        profile,
       );
       recordArmIk("left", skeleton.left, targets.leftWrist);
     } else {

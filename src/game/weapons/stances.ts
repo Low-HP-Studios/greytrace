@@ -126,6 +126,8 @@ export type StanceProfile = {
    */
   wristFlexLimit: number;
   wristDeviationLimit: number;
+  /** The hand turns at most this far on the gun (radians) to ease the wrist. */
+  wristEaseMax: number;
 };
 
 const DEG = Math.PI / 180;
@@ -160,11 +162,12 @@ const SHOULDERED_ELBOWS = {
   elbowLeft: [0.5, -0.85, 0] as Vec3,
   gripRise: 0,
 };
-/** Shouldered guns: the clips' grip; a wrist past 24 / 15 degrees is eased. */
+/** Shouldered guns: the clips' grip; a wrist past 24 / 15 degrees is eased, the hand turning up to 30 on the gun. */
 const SHOULDERED_GRIP = {
   gripTurn: CLIP_GRIP_TURN_DEG,
   wristFlexLimit: 24 * DEG,
   wristDeviationLimit: 15 * DEG,
+  wristEaseMax: 30 * DEG,
 };
 
 export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
@@ -188,6 +191,9 @@ export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
     firstPersonHip: [0.13, -0.2, 0.24],
     ...SHOULDERED_ELBOWS,
     ...SHOULDERED_GRIP,
+    // The Breach is held at full reach (the pump far forward): walking swings the
+    // wrist about 20 degrees radially, so the ease starts early to keep the peak in range.
+    wristDeviationLimit: 8 * DEG,
   },
   heavy: {
     hipDrop: 0.2,
@@ -198,6 +204,8 @@ export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
     gripRise: 0,
     ...SHOULDERED_GRIP,
     gripTurn: [5, 18],
+    // As the shotgun: a long reach that swings the wrist in a walk.
+    wristDeviationLimit: 10 * DEG,
   },
   pistol: {
     hipDrop: 0,
@@ -210,6 +218,7 @@ export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
     gripTurn: [0, 0],
     wristFlexLimit: 21 * DEG,
     wristDeviationLimit: 12 * DEG,
+    wristEaseMax: 20 * DEG,
   },
 };
 
