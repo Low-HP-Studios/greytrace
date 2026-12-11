@@ -64,11 +64,18 @@ export type GunCollision = {
   wrapGrip: boolean;
   /**
    * The strong thumb lies forward along the left of the frame (thumbs
-   * forward: the pistols, the Breach), not up over the back of the grip,
-   * where an aimed gun's rear sight brings it to the eye: it points along
-   * the barrel, this far down per unit forward (0: the clips' thumb).
+   * forward), not up over the back of the grip, where an aimed gun's rear
+   * sight brings it to the eye, nor across a long gun's receiver: it points
+   * along the barrel, this far down per unit forward (0: the clips' thumb).
    */
   thumbForward: number;
+  /**
+   * The strong hand's grip turn on this gun (stances.ts gripTurn, as held by
+   * the stance) undone, in the gun root's frame: the trigger finger's rest
+   * line (bind pose, the base grip) turned by it stays where it lies on the
+   * gun in the base grip. Identity for the base grip (pistols).
+   */
+  gripUnturn: THREE.Quaternion;
   /** Build time, ms (dev diagnostics). */
   buildMs: number;
 };
@@ -425,7 +432,7 @@ export function buildGunCollision(
     const volume = region && buildVolume(part.name, part, entries, region);
     if (volume) volumes.push(volume);
   }
-  return { volumes, root, wrapGrip: false, thumbForward: 0, buildMs: performance.now() - started };
+  return { volumes, root, wrapGrip: false, thumbForward: 0, gripUnturn: new THREE.Quaternion(), buildMs: performance.now() - started };
 }
 
 const _scaleProbe = new THREE.Vector3();
