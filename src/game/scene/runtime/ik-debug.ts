@@ -248,7 +248,10 @@ const JITTER_FIELDS = [
   // Corrections (ikCorrections).
   "comfortR", "comfortL", "assistR", "assistL", "safetyR", "safetyL", "stretchR", "stretchL",
   "pushR", "pushL", "trigger", "capsules", "stuck", "escape", "chestTurn", "reachPull", "swing",
+  // Right hand without the trigger finger (index joints 3-5): largest change and which joint.
+  "rFingerX", "rFingerXAt",
 ] as const;
+const JITTER_OTHER = JITTER_FIELDS.indexOf("rFingerX");
 const JITTER_FRAMES = 1800;
 const JF = JITTER_FIELDS.length;
 
@@ -321,6 +324,7 @@ function jitterHand(
   row: number,
   posField: number,
   fingerField: number,
+  otherField = -1,
 ) {
   if (!wristBone) {
     hand.valid = false;
@@ -332,6 +336,8 @@ function jitterHand(
   _jTmpQ.premultiply(_jInv);
   let fingerMax = 0;
   let fingerAt = -1;
+  let otherMax = 0;
+  let otherAt = -1;
   if (hand.valid) {
     _jRing[row + posField] = _jTmpV.distanceTo(hand.pos) * 1000;
     _jRing[row + posField + 1] = quatAngleDeg(_jTmpQ, hand.quat);
@@ -349,6 +355,10 @@ function jitterHand(
           fingerMax = angle;
           fingerAt = i;
         }
+        if ((i < 3 || i > 5) && angle > otherMax) {
+          otherMax = angle;
+          otherAt = i;
+        }
       }
       hand.fingers[k] = q.x;
       hand.fingers[k + 1] = q.y;
@@ -359,6 +369,10 @@ function jitterHand(
   if (hand.valid) {
     _jRing[row + fingerField] = fingerMax;
     _jRing[row + fingerField + 2] = fingerAt;
+    if (otherField >= 0) {
+      _jRing[row + otherField] = otherMax;
+      _jRing[row + otherField + 1] = otherAt;
+    }
   }
   hand.pos.copy(_jTmpV);
   hand.quat.copy(_jTmpQ);
@@ -395,7 +409,7 @@ export function recordJitterFrame(
   _jRing[row + 2] = state.context.firstPerson ? 1 : 0;
   _jRing[row + 3] = state.context.ads;
   _jRing[row + 4] = state.inTransient ? 1 : 0;
-  jitterHand(_jHands.right, rightHand, rightFingers, row, 5, 9);
+  jitterHand(_jHands.right, rightHand, rightFingers, row, 5, 9, JITTER_OTHER);
   jitterHand(_jHands.left, leftHand, leftFingers, row, 7, 10);
   let k = row + 13;
   _jRing[k++] = c.comfortRight;
