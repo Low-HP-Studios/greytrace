@@ -484,7 +484,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
                 : target
             ),
           );
-        }, RESPAWN_DELAY_MS);
+        }, currentTarget.respawnMs ?? RESPAWN_DELAY_MS);
         resetTimeoutsRef.current.set(targetId, timeoutId);
       }
     },

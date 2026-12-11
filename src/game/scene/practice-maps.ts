@@ -1,6 +1,11 @@
 import type { BlockingVolume, JumpPad, WalkableSurface } from '../map-layout';
 import type { CollisionRect, MapId, TargetState, WorldBounds } from '../types';
 import { createDefaultTargets } from '../Targets';
+import {
+  createPlaygroundTargets,
+  PLAYGROUND_BLOCKING_VOLUMES,
+  PLAYGROUND_WALKABLE_SURFACES,
+} from './playground/layout';
 
 export type OccluderVolume = {
   center: [number, number, number];
@@ -120,7 +125,7 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
   id: 'range',
   label: 'Range',
   description:
-    'Procedural practice range with the existing stress-box load test.',
+    'Practice range with the playground: bot arena, drone field and movement course.',
   supportsStressMode: true,
   worldBounds: RANGE_WORLD_BOUNDS,
   collisionRects: RANGE_COLLIDERS,
@@ -130,9 +135,10 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
     yaw: 0,
     pitch: DEFAULT_PLAYER_PITCH,
   },
-  targets: createDefaultTargets(),
-  walkableSurfaces: RANGE_MOVEMENT_TEST_SURFACES,
-  blockingVolumes: RANGE_MOVEMENT_TEST_VOLUMES,
+  // Range dummies, then the playground's bots and drones (scene/playground).
+  targets: [...createDefaultTargets(), ...createPlaygroundTargets()],
+  walkableSurfaces: [...RANGE_MOVEMENT_TEST_SURFACES, ...PLAYGROUND_WALKABLE_SURFACES],
+  blockingVolumes: [...RANGE_MOVEMENT_TEST_VOLUMES, ...PLAYGROUND_BLOCKING_VOLUMES],
   environment: { kind: 'range-procedural' },
 };
 

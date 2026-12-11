@@ -4,10 +4,14 @@ import * as THREE from "three";
 import type { StressModeCount } from "../types";
 import type {
   BlockingVolume,
-  BlockingVolumeMaterial,
   WalkableRamp,
   WalkableSurface,
 } from "../map-layout";
+import {
+  buildGreyboxGeometry,
+  buildTrimGeometry,
+  createGreyboxGridTexture,
+} from "./greybox-geometry";
 import type { PracticeMapDefinition } from "./practice-maps";
 import { RANGE_PRACTICE_MAP } from "./practice-maps";
 import { OCEAN_LEVEL_Y } from "./scene-constants";
@@ -269,64 +273,10 @@ export function StressBoxes(
   return null;
 }
 
-const BLOCK_COLORS: Record<BlockingVolumeMaterial, string> = {
-  cover: "#9aa3ad",
-  wall: "#7d8792",
-  railing: "#5f6873",
-};
-const RAMP_COLOR = "#a7a08f";
-
-/** A wedge for a walkable ramp: flat bottom at y 0, top from startY to endY along its axis. */
-function createRampGeometry(ramp: WalkableRamp): THREE.BufferGeometry {
-  const { minX, maxX, minZ, maxZ, startY, endY } = ramp;
-  const alongZ = ramp.axis === "z";
-  // Corner heights: (minX,minZ) (maxX,minZ) (maxX,maxZ) (minX,maxZ)
-  const h = alongZ
-    ? [startY, startY, endY, endY]
-    : [startY, endY, endY, startY];
-  const corners: Array<[number, number]> = [
-    [minX, minZ],
-    [maxX, minZ],
-    [maxX, maxZ],
-    [minX, maxZ],
-  ];
-  const top = corners.map(([x, z], i) => new THREE.Vector3(x, h[i], z));
-  const bottom = corners.map(([x, z]) => new THREE.Vector3(x, 0, z));
-  const positions: number[] = [];
-  const quad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) => {
-    positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-    positions.push(a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
-  };
-  quad(top[0], top[3], top[2], top[1]); // top (facing up)
-  for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4;
-    if (top[i].y < 1e-3 && top[j].y < 1e-3) continue;
-    quad(bottom[i], bottom[j], top[j], top[i]); // sides (facing out)
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-function RampMesh({ ramp, shadows }: { ramp: WalkableRamp; shadows: boolean }) {
-  const geometry = useMemo(() => createRampGeometry(ramp), [ramp]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  return (
-    <mesh
-      geometry={geometry}
-      castShadow={shadows}
-      receiveShadow={shadows}
-      userData={{ bulletHittable: true }}
-    >
-      <meshStandardMaterial color={RAMP_COLOR} roughness={0.9} metalness={0} />
-    </mesh>
-  );
-}
-
 /**
  * Draws a map's collision pieces: blocking volumes as boxes and walkable
- * ramps as wedges (flat slabs at floor level are the floor itself).
+ * ramps as wedges (flat slabs at floor level are the floor itself), merged
+ * into one greybox mesh, plus one mesh for the accent trims on box tops.
  */
 export function MapCollisionGeometry({
   blockingVolumes,
@@ -337,33 +287,46 @@ export function MapCollisionGeometry({
   walkableSurfaces?: readonly WalkableSurface[];
   shadows: boolean;
 }) {
-  const ramps = useMemo(
-    () => (walkableSurfaces ?? []).filter(
+  const geometry = useMemo(() => {
+    const ramps = (walkableSurfaces ?? []).filter(
       (surface): surface is WalkableRamp => surface.kind === "ramp",
-    ),
-    [walkableSurfaces],
+    );
+    return buildGreyboxGeometry(blockingVolumes ?? [], ramps);
+  }, [blockingVolumes, walkableSurfaces]);
+  const trimGeometry = useMemo(
+    () => buildTrimGeometry(blockingVolumes ?? []),
+    [blockingVolumes],
   );
+  const gridTexture = useMemo(() => createGreyboxGridTexture(), []);
+  useEffect(() => () => geometry?.dispose(), [geometry]);
+  useEffect(() => () => trimGeometry?.dispose(), [trimGeometry]);
+  useEffect(() => () => gridTexture?.dispose(), [gridTexture]);
   return (
     <group>
-      {(blockingVolumes ?? []).map((volume, index) => (
-        <mesh
-          key={`block-${index}`}
-          position={volume.center}
-          castShadow={shadows}
-          receiveShadow={shadows}
-          userData={{ bulletHittable: true }}
-        >
-          <boxGeometry args={volume.size} />
-          <meshStandardMaterial
-            color={BLOCK_COLORS[volume.material ?? "cover"]}
-            roughness={0.85}
-            metalness={0.02}
-          />
-        </mesh>
-      ))}
-      {ramps.map((ramp, index) => (
-        <RampMesh key={`ramp-${index}`} ramp={ramp} shadows={shadows} />
-      ))}
+      {geometry
+        ? (
+          <mesh
+            geometry={geometry}
+            castShadow={shadows}
+            receiveShadow={shadows}
+            userData={{ bulletHittable: true }}
+          >
+            <meshStandardMaterial
+              vertexColors
+              map={gridTexture ?? undefined}
+              roughness={0.86}
+              metalness={0.02}
+            />
+          </mesh>
+        )
+        : null}
+      {trimGeometry
+        ? (
+          <mesh geometry={trimGeometry}>
+            <meshBasicMaterial vertexColors toneMapped={false} />
+          </mesh>
+        )
+        : null}
     </group>
   );
 }

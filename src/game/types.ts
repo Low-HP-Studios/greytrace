@@ -427,4 +427,12 @@ export type TargetState = {
   disabled: boolean;
   hp: number;
   maxHp: number;
+  /**
+   * Who draws and moves the target. Unset (or "dummy"): a static range dummy
+   * drawn by Targets. "bot" / "drone": playground targets drawn and moved by
+   * their own systems (scene/playground); `position` is then only the spawn.
+   */
+  kind?: "dummy" | "bot" | "drone";
+  /** Delay before a killed target comes back (default RESPAWN_DELAY_MS). */
+  respawnMs?: number;
 };

@@ -1179,7 +1179,8 @@ export const GameplayRuntime = forwardRef<
   const targetCollisionCircles = useMemo(
     () =>
       targets
-        .filter((target) => !target.disabled)
+        // Playground bots and drones move, so they do not block the player.
+        .filter((target) => !target.disabled && !target.kind)
         .map((target) => {
           const [x, , z] = target.position;
           return {
@@ -1331,6 +1332,10 @@ export const GameplayRuntime = forwardRef<
       return controllerRef.current?.hasPointerLock() ?? false;
     },
     resetForMenu,
+    getPlayerPosition: () => controllerRef.current?.getPosition() ?? null,
+    teleportPlayer: (position, yaw, pitch) => {
+      controllerRef.current?.teleport(position, yaw, pitch);
+    },
   }), [resetForMenu]);
 
   useEffect(() => {
@@ -3077,11 +3082,13 @@ export const GameplayRuntime = forwardRef<
           );
         }
 
-        pushBloodSpray(
-          resolvedTargetHit.point,
-          resolvedTargetHit.normal,
-          hitType,
-        );
+        if (targetBeforeHit?.kind !== "drone") {
+          pushBloodSpray(
+            resolvedTargetHit.point,
+            resolvedTargetHit.normal,
+            hitType,
+          );
+        }
         targetHitCallbackRef.current(
           resolvedTargetHit.id,
           resolvedDamage,

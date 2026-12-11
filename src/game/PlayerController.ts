@@ -167,6 +167,12 @@ export type PlayerControllerApi = {
     yawRadians: number,
     pitchRadians?: number,
   ) => void;
+  /**
+   * Moves the player in game (playground area hotkeys, course respawns): stops
+   * all motion, slides, climbs and wall jumps, but keeps the view mode, the
+   * held keys, crouch and ADS, unlike setPose (a full reset for the menu).
+   */
+  teleport: (position: THREE.Vector3, yawRadians: number, pitchRadians?: number) => void;
 };
 
 type KeyState = Record<string, boolean>;
@@ -2579,6 +2585,42 @@ export function usePlayerController({
         sprintScale: 1,
         allowSprint: true,
       };
+    },
+    teleport: (position, yawRadians, pitchRadians) => {
+      positionRef.current.copy(position);
+      resolvedXZRef.current.set(position.x, position.z);
+      velocityRef.current.set(0, 0);
+      desiredPlanarVelocityRef.current.set(0, 0);
+      verticalVelocityRef.current = 0;
+      airborneMomentumSpeedRef.current = 0;
+      groundedRef.current = true;
+      jumpBufferUntilRef.current = 0;
+      yawRef.current = yawRadians;
+      targetYawRef.current = yawRadians;
+      bodyYawRef.current = yawRadians;
+      targetBodyYawRef.current = yawRadians;
+      runFacingYawRef.current = yawRadians;
+      if (pitchRadians !== undefined) {
+        pitchRef.current = pitchRadians;
+        targetPitchRef.current = pitchRadians;
+      }
+      recoilPitchRef.current = 0;
+      recoilYawRef.current = 0;
+      recoilDebtPitchRef.current = 0;
+      recoilDebtYawRef.current = 0;
+      planarSpeedRef.current = 0;
+      resetSlideState(yawRadians);
+      slideSpeedRef.current = 0;
+      slideOnLandingRef.current = false;
+      traversalPathRef.current.kind = 'none';
+      traversalCameraDropRef.current = 0;
+      wallJumpsUsedRef.current = 0;
+      wallJumpCooldownUntilRef.current = 0;
+      landDipDepthRef.current = 0;
+      timedActionKindRef.current = 'none';
+      jumpedSinceGroundedRef.current = false;
+      airSpeedCapRef.current = 0;
+      jumpPadFlightRef.current = false;
     },
   };
 }
