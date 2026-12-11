@@ -9,6 +9,7 @@ import type { WeaponAlignmentOffset } from "../../types";
 import { setGunRigScoped } from "../../weapons/gun-rig";
 import {
   CLIP_STOCK_LENGTH,
+  getAdsEyeShift,
   isShoulderedStance,
   STANCE_PROFILES,
 } from "../../weapons/stances";
@@ -460,6 +461,14 @@ export function updateCharacterWeaponMesh(
     if (gun) {
       _tempAdsPos.copy(gun.eye).applyQuaternion(_tempAdsQuat).negate()
         .add(camera.position);
+      // Pistols: slide along the view axis so the rear sight sits as close
+      // to the camera as a rifle's sight picture; the sight line still runs
+      // exactly through the camera.
+      const shift = getAdsEyeShift(gun.id);
+      if (shift !== 0) {
+        _tempCameraForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+        _tempAdsPos.addScaledVector(_tempCameraForward, shift);
+      }
     } else {
       _tempAdsPos.copy(camera.position);
     }

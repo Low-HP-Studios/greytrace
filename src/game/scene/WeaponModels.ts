@@ -8,6 +8,7 @@ import {
   type WeaponLoadout,
 } from "../weapons/catalog";
 import { buildGunRig, type GunRig } from "../weapons/gun-rig";
+import { buildGunCollision, type GunCollision } from "../weapons/gun-collision";
 import { createGunParts, type GunParts } from "../weapons/gun-parts";
 import {
   getWeaponStance,
@@ -56,6 +57,8 @@ export type LoadedGun = {
   eject: THREE.Vector3 | null;
   /** A magnified optic (2x and up) is mounted. */
   magnified: boolean;
+  /** Hand collision grids of the hand instance (finger fit, runtime/finger-fit.ts). */
+  collision: GunCollision;
 };
 
 let manifestRequest: Promise<Partial<Record<WeaponId, WeaponModelEntry>>> | null = null;
@@ -91,6 +94,12 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   }
 
   const rig = buildGunRig(gun, optic);
+  const collision = buildGunCollision(rig.root, rig);
+  collision.wrapGrip = getWeaponStance(id) === "pistol";
+  if (import.meta.env.DEV) {
+    const cells = collision.volumes.reduce((sum, v) => sum + v.data.length, 0);
+    console.debug(`[Weapons] ${id}: hand collision ${collision.volumes.map((v) => v.name).join(", ")} (${(cells / 1000).toFixed(0)}k cells, ${collision.buildMs.toFixed(0)} ms)`);
+  }
   for (const note of rig.notes) console.warn(`[Weapons] ${id}: ${note}`);
   if (rig.eyeNote) console.warn(`[Weapons] ${id}: ${rig.eyeNote}`);
   rig.root.traverse((child) => {
@@ -130,6 +139,7 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
     muzzle: toWeaponGroupFrame(muzzle),
     eject: rig.eject ? toWeaponGroupFrame(rig.eject) : null,
     magnified: (entry?.opticMagnification ?? 1) > 1 && optic !== null,
+    collision,
   };
 }
 

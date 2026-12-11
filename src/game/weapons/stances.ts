@@ -10,6 +10,8 @@ import type { WeaponId } from "./catalog";
  */
 export type WeaponStance = "rifle" | "longRifle" | "heavy" | "shotgun" | "pistol";
 
+type Vec3 = readonly [number, number, number];
+
 export type StanceTweak = {
   /** Third person: extra slide along the barrel (+ towards the muzzle). */
   along?: number;
@@ -17,7 +19,22 @@ export type StanceTweak = {
   up?: number;
 };
 
-type StanceEntry = { stance: WeaponStance; tweak?: StanceTweak };
+type StanceEntry = {
+  stance: WeaponStance;
+  tweak?: StanceTweak;
+  /**
+   * Iron-sighted pistols: distance along the sight line from the rig's eye
+   * point (sight_iron, moved back by gun-rig.ts PISTOL_EXTRA_EYE_BACK) to the
+   * back face of the rear sight, metres. Measured from the models.
+   */
+  adsRearSight?: number;
+  /**
+   * Strong hand: move it this far on the gun (gun frame, metres: +X the gun's
+   * left, +Y up, +Z towards the muzzle) where the stance's grip leaves the
+   * palm or fingers in the gun (measured with ?ikdebug's finger fit).
+   */
+  rightGrip?: Vec3;
+};
 
 /**
  * The Lancer is a sidearm built on the pistol frame (build_lancer in
@@ -30,30 +47,51 @@ const WEAPON_STANCES: Record<WeaponId, StanceEntry> = {
   hush: { stance: "rifle" },
   arc: { stance: "rifle" },
   tally: { stance: "rifle" },
-  lancer: { stance: "pistol" },
+  lancer: { stance: "pistol", adsRearSight: 0.1763, rightGrip: [-0.008, 0, 0.012] },
   kestrel: { stance: "longRifle" },
   pike: { stance: "longRifle" },
   grinder: { stance: "heavy" },
-  breach: { stance: "shotgun" },
-  wren: { stance: "pistol" },
-  hornet: { stance: "pistol" },
-  anvil: { stance: "pistol" },
+  breach: { stance: "shotgun", rightGrip: [0, 0.012, 0] },
+  wren: { stance: "pistol", adsRearSight: 0.2165, rightGrip: [-0.006, 0, 0.012] },
+  hornet: { stance: "pistol", adsRearSight: 0.2165, rightGrip: [-0.004, 0, 0.008] },
+  anvil: { stance: "pistol", adsRearSight: 0.2095, rightGrip: [-0.012, 0, 0.016] },
 };
 
 export function getWeaponStance(id: WeaponId): WeaponStance {
   return WEAPON_STANCES[id].stance;
 }
 
+export function getRightGripOffset(id: WeaponId): Vec3 | undefined {
+  return WEAPON_STANCES[id].rightGrip;
+}
+
 export function getWeaponStanceTweak(id: WeaponId): StanceTweak | undefined {
   return WEAPON_STANCES[id].tweak;
+}
+
+/**
+ * First person ADS: how far the camera sits from the rear of the sight
+ * picture on the rifles (metres). The red dots' rear housing is 6.5 cm from
+ * the camera and the iron-sighted rifles' rear blade (Hush, Arc) 7.6 cm, so
+ * the pistols put their rear sight at the iron-sight distance too.
+ */
+export const ADS_REAR_SIGHT_DISTANCE = 0.076;
+
+/**
+ * First person ADS: slide the gun this far forward (+) or back (-) along the
+ * view axis from "eye point on the camera", so a pistol's rear sight sits
+ * ADS_REAR_SIGHT_DISTANCE from the camera. The sight line still runs through
+ * the camera. 0 for guns aimed with their eye point on the camera (rifles).
+ */
+export function getAdsEyeShift(id: WeaponId): number {
+  const rearSight = WEAPON_STANCES[id].adsRearSight;
+  return rearSight === undefined ? 0 : ADS_REAR_SIGHT_DISTANCE - rearSight;
 }
 
 /** Shouldered long guns: their pose follows the clips' rifle hand. */
 export function isShoulderedStance(stance: WeaponStance): boolean {
   return stance !== "pistol";
 }
-
-type Vec3 = readonly [number, number, number];
 
 export type StanceProfile = {
   /** Third person: drop the gun towards the hip (character frame, metres). */
@@ -65,11 +103,18 @@ export type StanceProfile = {
   /** Elbow pole hints, character frame: elbows down and out. */
   elbowRight: Vec3;
   elbowLeft: Vec3;
+  /**
+   * Strong hand's grip, radians: the hand turns this much in its palm plane
+   * from the clips' rifle grip (metacarpals 15 degrees below the bore), so the
+   * web sits high under the slide and the wrist is straight in line with it.
+   */
+  gripRise: number;
 };
 
 const SHOULDERED_ELBOWS = {
   elbowRight: [-0.75, -0.6, -0.25] as Vec3,
   elbowLeft: [0.5, -0.85, 0] as Vec3,
+  gripRise: 0,
 };
 
 export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
@@ -97,13 +142,16 @@ export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
     firstPersonHip: [0.14, -0.24, 0.24],
     elbowRight: [-0.6, -0.75, -0.3],
     elbowLeft: [0.45, -0.9, 0],
+    gripRise: 0,
   },
   pistol: {
     hipDrop: 0,
     hipForward: 0,
-    firstPersonHip: [0.06, -0.19, 0.36],
-    elbowRight: [-0.45, -0.9, 0],
-    elbowLeft: [0.45, -0.9, 0],
+    firstPersonHip: [0.05, -0.15, 0.4],
+    // Isosceles: elbows down and a little out.
+    elbowRight: [-0.6, -0.8, 0],
+    elbowLeft: [0.6, -0.8, 0],
+    gripRise: 18 * Math.PI / 180,
   },
 };
 
