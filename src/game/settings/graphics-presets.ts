@@ -29,11 +29,12 @@ export const GRAPHICS_PRESETS: Record<
     shadowQuality: "low",
     fpsCap: 60,
   },
+  // Cheap sun shadows (sun-shadow.ts "low"): 1024 map, only characters cast.
   medium: {
     pixelRatioScale: 1,
     maxPixelRatio: 1.5,
     antialias: true,
-    shadows: false,
+    shadows: true,
     shadowQuality: "low",
     fpsCap: 0,
   },
@@ -75,11 +76,6 @@ export const MAX_PIXEL_RATIO_OPTIONS: Array<{
   { value: 1.5, label: "1.5x" },
   { value: 2, label: "2x" },
 ];
-
-export const SHADOW_MAP_SIZE: Record<ShadowQuality, number> = {
-  low: 1024,
-  high: 2048,
-};
 
 const PRESET_KEYS = Object.keys(
   GRAPHICS_PRESETS.low,

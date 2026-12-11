@@ -194,11 +194,21 @@ const MAX_PIXEL_RATIO_VALUES = [1, 1.5, 2] as const;
  * `graphicsPreset`) only had shadows, a pixel ratio scale and an fps cap that
  * was never applied: they start from the default preset and keep their
  * shadows and scale (which then reads as "custom" if changed).
+ *
+ * A save on a named preset gets that preset's current values: any hand change
+ * is saved as "custom", so the name stands for exactly the preset, and an
+ * update to a preset (Medium gaining cheap shadows) reaches existing players.
  */
 function readGraphicsSettings(
   settings: Record<string, unknown>,
   defaults: GameSettings,
 ): GraphicsPresetValues & Pick<GameSettings, "graphicsPreset"> {
+  const savedPreset = settings.graphicsPreset;
+  if (
+    savedPreset === "low" || savedPreset === "medium" || savedPreset === "high"
+  ) {
+    return { ...GRAPHICS_PRESETS[savedPreset], graphicsPreset: savedPreset };
+  }
   const legacy = typeof settings.graphicsPreset !== "string";
   const base: GraphicsPresetValues = legacy
     ? { ...GRAPHICS_PRESETS[DEFAULT_GRAPHICS_PRESET] }

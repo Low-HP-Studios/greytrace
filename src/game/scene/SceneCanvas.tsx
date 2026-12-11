@@ -50,7 +50,9 @@ import { PerfProbe } from "./runtime/PerfProbe";
 import { perfProbe } from "./runtime/perf-probe";
 import { DynamicResolution, SceneFramePacer } from "./runtime/FrameRateControl";
 import { publishRenderScale } from "../hud/perf-metrics-store";
-import { SHADOW_MAP_SIZE } from "../settings/graphics-presets";
+import { SunLight } from "./SunLight";
+import { BlobShadows } from "./BlobShadows";
+import { SUN_SHADOW_PROFILES } from "./runtime/sun-shadow";
 
 export type { HitMarkerKind, AimingState, ShotFiredState };
 
@@ -352,6 +354,9 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
     presentation.worldTheme - presentation.killPulse * 0.08,
   );
   const rangeThemeBlend = clamp01(presentation.worldTheme);
+  // Sun shadows only once the live world is showing (not on the menu stage).
+  const sunShadows = settings.shadows && worldTheme > 0.6;
+  const sunProfile = SUN_SHADOW_PROFILES[settings.shadowQuality];
   const floorGridOpacity = presentation.phase === "menu"
     ? 0
     : presentation.phase === "entering"
@@ -557,7 +562,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       key={`${canvasEpoch}-${settings.antialias ? "aa" : "noaa"}`}
       className="game-canvas"
       tabIndex={-1}
-      shadows={settings.shadows && worldTheme > 0.6 ? "percentage" : false}
+      shadows={sunShadows ? "percentage" : false}
       dpr={dpr}
       camera={CANVAS_CAMERA}
       gl={canvasGl}
@@ -576,19 +581,12 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         args={[skyLightColor, groundLightColor, hemisphereIntensity]}
       />
       <ambientLight intensity={ambientIntensity} />
-      <directionalLight
-        position={[24, 430, -32]}
+      <SunLight
         intensity={sunIntensity}
         color={sunColor}
-        castShadow={settings.shadows && worldTheme > 0.6}
-        shadow-mapSize-width={SHADOW_MAP_SIZE[settings.shadowQuality]}
-        shadow-mapSize-height={SHADOW_MAP_SIZE[settings.shadowQuality]}
-        shadow-camera-near={1}
-        shadow-camera-far={260}
-        shadow-camera-left={-90}
-        shadow-camera-right={90}
-        shadow-camera-top={90}
-        shadow-camera-bottom={-90}
+        shadows={sunShadows}
+        quality={settings.shadowQuality}
+        targetVisualRegistryRef={targetVisualRegistryRef}
       />
       <directionalLight
         position={[-2, 3, 2]}
@@ -605,6 +603,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       <PracticeMapEnvironment
         practiceMap={renderedPracticeMap}
         shadows={settings.shadows}
+        structureShadows={settings.shadows && sunProfile.fullScene}
         theme={worldTheme}
         floorGridOpacity={floorGridOpacity}
         showSkyBackdrop={showSkyBackdrop}
@@ -614,7 +613,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       />
       <Targets
         targets={targets}
-        shadows={settings.shadows && worldTheme > 0.6}
+        shadows={sunShadows}
         reveal={presentation.targetReveal}
         loadCharacterAsset={deferredAssetsEnabled}
         characterOverride={characterOverride}
@@ -652,6 +651,12 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         onCriticalAssetsReadyChange={setRuntimeAssetsReady}
         characterOverride={characterOverride}
         onPauseMenuToggle={onPauseMenuToggle}
+      />
+      <BlobShadows
+        opacity={clamp01((rangeThemeBlend - 0.6) / 0.4)}
+        walkableSurfaces={renderedPracticeMap.walkableSurfaces}
+        blockingVolumes={renderedPracticeMap.blockingVolumes}
+        targetVisualRegistryRef={targetVisualRegistryRef}
       />
       <PerfProbe />
       <SceneBootCompiler enabled={compileReady} onReady={onBootReady} />
