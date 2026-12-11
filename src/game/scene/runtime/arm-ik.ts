@@ -30,6 +30,19 @@ const HARD_REACH = 0.998;
  */
 const CLAVICLE_ASSIST_START = 0.86;
 const CLAVICLE_MAX_SWING = THREE.MathUtils.degToRad(14);
+/**
+ * Safety net, for a target still out of reach after the assist above (the
+ * stance code keeps the guns within reach; this catches what is left, so a
+ * hand never floats off the gun). A wrist may fall short of its target by
+ * this much (metres) ...
+ */
+const REACH_TOLERANCE = 0.004;
+/** ... else the clavicle swings further towards it (shoulder shrug and protraction), up to this ... */
+const SAFETY_CLAVICLE_SWING = THREE.MathUtils.degToRad(12);
+/** ... and the last of the gap is closed by stretching the upper arm and forearm, at most this share. */
+const SAFETY_MAX_STRETCH = 1.04;
+/** Dev diagnostics only (ik-debug.ts): switch the safety net off to see the bare solve. */
+export const armIkOptions = { safetyNet: true };
 
 export type ArmSide = "Left" | "Right";
 
@@ -47,6 +60,18 @@ export type ArmChain = {
   foreAxis: THREE.Vector3;
   /** Transposed palm frame [fingers d, lateral, palm normal n] in the hand's local frame. */
   palmBasisT: THREE.Matrix4 | null;
+  /** Rest (bind) local rotations of the forearm and hand: a straight, untwisted wrist. */
+  foreRest: THREE.Quaternion;
+  handRest: THREE.Quaternion;
+  /** Palm frame in the hand's local frame (fingers, towards the thumb side, out of the palm). */
+  palmD: THREE.Vector3;
+  palmL: THREE.Vector3;
+  palmN: THREE.Vector3;
+  /** Local offsets of the forearm and hand joints as built (the safety-net stretch restores them). */
+  foreOffset: number;
+  handOffset: number;
+  /** Current safety-net stretch of the arm chain (1 = none). */
+  stretch: number;
 };
 
 function findBone(model: THREE.Object3D, name: string): THREE.Bone | null {
@@ -137,6 +162,9 @@ export function createArmChain(
   // knuckle, lateral from the pinky to the index knuckle, n out of the palm.
   const sign = side === "Left" ? 1 : -1;
   let palmBasisT: THREE.Matrix4 | null = null;
+  const palmD = new THREE.Vector3(1, 0, 0);
+  const palmL = new THREE.Vector3(0, 1, 0);
+  const palmN = new THREE.Vector3(0, 0, 1);
   const middle = findBone(model, `${side}HandMiddle1`);
   const index = findBone(model, `${side}HandIndex1`);
   const pinky = findBone(model, `${side}HandPinky1`);
@@ -147,8 +175,13 @@ export function createArmChain(
     const n = new THREE.Vector3().crossVectors(d, lateral).multiplyScalar(sign);
     d.applyQuaternion(handInverse);
     n.applyQuaternion(handInverse);
-    palmBasisT = palmBasis(d, n, sign, new THREE.Matrix4()).transpose();
+    const basis = palmBasis(d, n, sign, new THREE.Matrix4());
+    basis.extractBasis(palmD, palmL, palmN);
+    palmBasisT = basis.transpose();
   }
+  // Rest local rotations: parent bind rotation inverse times the child's bind rotation.
+  const foreRest = upperInverse.clone().multiply(foreInverse.clone().invert());
+  const handRest = foreInverse.clone().multiply(handInverse.clone().invert());
 
   return {
     side,
@@ -160,6 +193,14 @@ export function createArmChain(
     foreBasisT: basisTranspose(foreAxis, foreHinge),
     foreAxis,
     palmBasisT,
+    foreRest,
+    handRest,
+    palmD,
+    palmL,
+    palmN,
+    foreOffset: fore.position.length(),
+    handOffset: hand.position.length(),
+    stretch: 1,
   };
 }
 
@@ -226,18 +267,24 @@ const _grandQuat = new THREE.Quaternion();
  * a target the arm cannot comfortably reach. Updates the arm's matrices.
  */
 function assistReach(chain: ArmChain, target: THREE.Vector3, reach: number) {
-  const clavicleBone = chain.upper.parent;
-  if (!clavicleBone || !(clavicleBone as THREE.Bone).isBone) return;
   _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
   const excess = _shoulder.distanceTo(target) / reach - CLAVICLE_ASSIST_START;
   if (!(excess > 0)) return;
+  swingClavicle(chain, target, CLAVICLE_MAX_SWING * Math.min(1, excess / 0.14));
+}
+
+/** Swings the clavicle up to `maxSwing` so the shoulder turns towards `target`. Updates the arm's matrices. */
+function swingClavicle(chain: ArmChain, target: THREE.Vector3, maxSwing: number) {
+  const clavicleBone = chain.upper.parent;
+  if (!clavicleBone || !(clavicleBone as THREE.Bone).isBone) return;
+  _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
   _clavicle.setFromMatrixPosition(clavicleBone.matrixWorld);
   _fromDir.subVectors(_shoulder, _clavicle);
   _toDir.subVectors(target, _clavicle);
   if (_fromDir.lengthSq() < 1e-8 || _toDir.lengthSq() < 1e-8) return;
   _fromDir.normalize();
   _toDir.normalize();
-  const swing = Math.min(_fromDir.angleTo(_toDir), CLAVICLE_MAX_SWING * Math.min(1, excess / 0.14));
+  const swing = Math.min(_fromDir.angleTo(_toDir), maxSwing);
   if (swing < 1e-4) return;
   _axis.crossVectors(_fromDir, _toDir);
   if (_axis.lengthSq() < 1e-10) return;
@@ -250,6 +297,30 @@ function assistReach(chain: ArmChain, target: THREE.Vector3, reach: number) {
     .multiply(_swingQuat)
     .multiply(_clavicleQuat);
   clavicleBone.updateMatrixWorld(true);
+}
+
+/** Undoes a safety-net stretch from an earlier frame. Updates the arm's matrices. */
+export function resetArmStretch(chain: ArmChain) {
+  if (chain.stretch === 1) return;
+  chain.fore.position.setLength(chain.foreOffset);
+  chain.hand.position.setLength(chain.handOffset);
+  chain.stretch = 1;
+  chain.upper.updateMatrixWorld(true);
+}
+
+/** Stretch (1 to SAFETY_MAX_STRETCH) at which the soft reach clamp lets the wrist within tolerance of `distance`. */
+function stretchFor(distance: number, reach: number) {
+  const wanted = distance - REACH_TOLERANCE;
+  if (softReach(distance, reach) >= wanted) return 1;
+  if (softReach(distance, reach * SAFETY_MAX_STRETCH) < wanted) return SAFETY_MAX_STRETCH;
+  let lo = 1;
+  let hi = SAFETY_MAX_STRETCH;
+  for (let i = 0; i < 12; i += 1) {
+    const mid = (lo + hi) * 0.5;
+    if (softReach(distance, reach * mid) >= wanted) hi = mid;
+    else lo = mid;
+  }
+  return hi;
 }
 
 function softReach(distance: number, reach: number) {
@@ -276,6 +347,7 @@ export function solveArmIK(
   weight: number,
   keepElbow = 0,
 ): number {
+  resetArmStretch(chain);
   if (!(weight > 1e-4)) return 0;
   const w = Math.min(1, weight);
   const { upper, fore, hand } = chain;
@@ -284,15 +356,37 @@ export function solveArmIK(
   _shoulder.setFromMatrixPosition(upper.matrixWorld);
   _elbow.setFromMatrixPosition(fore.matrixWorld);
   _wrist.setFromMatrixPosition(hand.matrixWorld);
-  const upperLength = _shoulder.distanceTo(_elbow);
-  const foreLength = _elbow.distanceTo(_wrist);
+  let upperLength = _shoulder.distanceTo(_elbow);
+  let foreLength = _elbow.distanceTo(_wrist);
   if (upperLength < 1e-5 || foreLength < 1e-5) return 0;
   hand.matrixWorld.decompose(_tmpPos, _handNow, _tmpScale);
 
   _target.lerpVectors(_wrist, wrist, w);
   // A far target: let the clavicle bring the shoulder forward first.
   assistReach(chain, _target, upperLength + foreLength);
+  // Safety net: still too far for the soft reach clamp, swing it further.
+  for (let pass = 0; pass < (armIkOptions.safetyNet ? 2 : 0); pass += 1) {
+    _shoulder.setFromMatrixPosition(upper.matrixWorld);
+    const far = _shoulder.distanceTo(_target);
+    const short = far - softReach(far, upperLength + foreLength);
+    if (short <= REACH_TOLERANCE) break;
+    const clavicleBone = upper.parent;
+    if (!clavicleBone) break;
+    _clavicle.setFromMatrixPosition(clavicleBone.matrixWorld);
+    const lever = Math.max(_clavicle.distanceTo(_shoulder), 1e-3);
+    swingClavicle(chain, _target, Math.min(SAFETY_CLAVICLE_SWING * 0.5, (short / lever) * 1.3));
+  }
   _shoulder.setFromMatrixPosition(upper.matrixWorld);
+  // ... and the last of the gap by a slight stretch of the arm.
+  const stretch = !armIkOptions.safetyNet ? 1 : stretchFor(_shoulder.distanceTo(_target), upperLength + foreLength);
+  if (stretch > 1) {
+    fore.position.setLength(chain.foreOffset * stretch);
+    hand.position.setLength(chain.handOffset * stretch);
+    chain.stretch = stretch;
+    upper.updateMatrixWorld(true);
+    upperLength *= stretch;
+    foreLength *= stretch;
+  }
   _elbow.setFromMatrixPosition(fore.matrixWorld);
   _wrist.setFromMatrixPosition(hand.matrixWorld);
   _handGoal.slerpQuaternions(_handNow, handQuat, w);
@@ -380,4 +474,57 @@ export function solveArmIK(
   upper.updateMatrixWorld(true);
 
   return Math.max(0, distance - clamped);
+}
+
+// ── Diagnostics (dev only, see ik-debug.ts) ──
+
+export type ArmMeasure = {
+  /** Wrist to its target, metres. */
+  distance: number;
+  /** Wrist flexion (+, fingers towards the palm) / extension (-), degrees. */
+  flexion: number;
+  /** Radial (+, towards the thumb) / ulnar (-) deviation, degrees. */
+  deviation: number;
+  /** Twist of the hand about the fingers, and of the forearm about its axis, from rest, degrees. */
+  wristTwist: number;
+  foreTwist: number;
+};
+
+const _mq = new THREE.Quaternion();
+const _md = new THREE.Vector3();
+const _mw = new THREE.Vector3();
+const _mf = new THREE.Vector3();
+const _mn = new THREE.Vector3();
+const _ml = new THREE.Vector3();
+const RAD = 180 / Math.PI;
+
+function twistAbout(q: THREE.Quaternion, axis: THREE.Vector3) {
+  const t = 2 * Math.atan2(q.x * axis.x + q.y * axis.y + q.z * axis.z, q.w);
+  return (THREE.MathUtils.euclideanModulo(t + Math.PI, Math.PI * 2) - Math.PI) * RAD;
+}
+
+/**
+ * Measures one arm as posed now: how far the wrist is from `target`, the
+ * wrist's bend (the forearm's direction in the palm frame: a straight wrist
+ * has the fingers' metacarpal line on the forearm's line), and the hand and
+ * forearm twist against the rest pose. World matrices must be current.
+ */
+export function measureArm(chain: ArmChain, target: THREE.Vector3, out: ArmMeasure): ArmMeasure {
+  _mw.setFromMatrixPosition(chain.hand.matrixWorld);
+  out.distance = _mw.distanceTo(target);
+  _md.setFromMatrixPosition(chain.fore.matrixWorld);
+  _mf.subVectors(_mw, _md).normalize();
+  chain.hand.matrixWorld.decompose(_md, _mq, _mw);
+  _md.copy(chain.palmD).applyQuaternion(_mq);
+  _mn.copy(chain.palmN).applyQuaternion(_mq);
+  _ml.copy(chain.palmL).applyQuaternion(_mq);
+  const along = _mf.dot(_md);
+  // Flexed: the fingers turn towards the palm, so the forearm lies off the back of the hand.
+  out.flexion = Math.atan2(-_mf.dot(_mn), along) * RAD;
+  out.deviation = Math.atan2(-_mf.dot(_ml), along) * RAD;
+  _mq.copy(chain.handRest).invert().multiply(chain.hand.quaternion);
+  out.wristTwist = twistAbout(_mq, chain.palmD);
+  _mq.copy(chain.foreRest).invert().multiply(chain.fore.quaternion);
+  out.foreTwist = twistAbout(_mq, chain.foreAxis);
+  return out;
 }

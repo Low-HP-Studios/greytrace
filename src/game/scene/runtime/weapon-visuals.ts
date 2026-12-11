@@ -460,6 +460,14 @@ export function updateCharacterWeaponMesh(
     if (gun) {
       _tempAdsPos.copy(gun.eye).applyQuaternion(_tempAdsQuat).negate()
         .add(camera.position);
+      // Real eye relief (the pistols' sight_iron sits a hand's width behind
+      // the rear sight): further out along the view axis, so the sight line
+      // still runs exactly through the camera.
+      const relief = STANCE_PROFILES[gun.stance].adsEyeRelief;
+      if (relief !== 0) {
+        _tempCameraForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+        _tempAdsPos.addScaledVector(_tempCameraForward, relief);
+      }
     } else {
       _tempAdsPos.copy(camera.position);
     }

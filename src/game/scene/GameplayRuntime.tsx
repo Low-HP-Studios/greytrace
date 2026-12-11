@@ -128,10 +128,14 @@ import {
   createGunHandTargets,
   createStanceSkeleton,
   fitGunToReach,
+  resetStanceArmStretch,
+  swingGunToReach,
+  turnChestForReach,
   getChestFrame,
   measureChestYaw,
   type StanceSkeleton,
 } from "./runtime/weapon-stance";
+import { setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
 import { isShoulderedStance } from "../weapons/stances";
 import { resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
@@ -239,7 +243,13 @@ const _fpShift = new THREE.Vector3();
 
 // Per-weapon stances (runtime/weapon-stance.ts).
 /** How far the heavy may slide back at the hip before the stock meets the body. */
-const HEAVY_HIP_MAX_PULL = 0.08;
+const HEAVY_HIP_MAX_PULL = 0.25;
+// Third person, shouldered guns: pull the gun back (at most this far, metres)
+// only once a hand would have to reach past this share of the arm.
+const THIRD_PERSON_MAX_PULL = 0.3;
+const THIRD_PERSON_REACH_SHARE = 0.98;
+// ... and, if that is not enough, swing it about the grip (at most this far).
+const THIRD_PERSON_MAX_SWING = THREE.MathUtils.degToRad(50);
 /**
  * Share of the chest twist taken out while holding a pistol. The pistol clips
  * are already square (so this measures ~0 over them); it still matters where a
@@ -2208,6 +2218,8 @@ export const GameplayRuntime = forwardRef<
       if (mixer) {
         mixer.update(clampedDelta);
       }
+      // Undo last frame's IK safety-net arm stretch before anything reads the arms.
+      if (stanceSkeletonRef.current) resetStanceArmStretch(stanceSkeletonRef.current);
       const footstepTrigger = consumeFootstepTrigger(
         footstepPhaseRef.current,
         slideMotionActive ? null : getFootstepSample(),
@@ -2395,8 +2407,9 @@ export const GameplayRuntime = forwardRef<
       _fpShift.copy(camera.position);
       playerChar.worldToLocal(_fpShift);
       _fpShift.add(FIRST_PERSON_HEAD_FROM_CAMERA).sub(_fpHeadLocal);
-      // Height and depth only: sideways the head stays where the pose puts it.
-      _fpShift.x = 0;
+      // Sideways too: a peek moves the camera (and the camera-held gun) half a
+      // metre out, and the strafe clips sway the torso; the shoulders must
+      // come along or the arms cannot reach the gun.
       _fpShift.multiplyScalar(firstPersonBodyMaskBlend)
         .applyQuaternion(playerChar.quaternion);
       playerChar.position.add(_fpShift);
@@ -2606,6 +2619,8 @@ export const GameplayRuntime = forwardRef<
       stanceBlend.right = THREE.MathUtils.damp(stanceBlend.right, 1, ARM_IK_BLEND_RATE, clampedDelta);
       stanceBlend.left = stanceBlend.right * (1 - resolveSwitchPoseBlend(switchState));
       const handReload = reloadFrame.active ? reloadFrame : null;
+      setIkDebugTransient(switchState.active || reloadFrame.active);
+      setIkDebugContext(firstPerson, controller.getAdsLerp(), leanValue, displayedGun.id);
       ikWeaponGroup.updateMatrixWorld(true);
       computeGunHandTargets(
         stanceSkeleton,
@@ -2632,6 +2647,46 @@ export const GameplayRuntime = forwardRef<
           _gunHandTargets,
           HEAVY_HIP_MAX_PULL,
         );
+        swingGunToReach(
+          stanceSkeleton,
+          displayedGun,
+          ikWeaponGroup,
+          weaponHandAttach,
+          characterModelScale,
+          handReload,
+          _gunHandTargets,
+          THIRD_PERSON_MAX_SWING,
+        );
+      } else if (!firstPerson && isShoulderedStance(displayedGun.stance)) {
+        // Third person the gun rides the clip's right hand; while the clips
+        // cross-fade (a switch from the pistol, say) the handguard can drift
+        // out of the left arm's reach: slide the gun back along its barrel
+        // until it is in reach again (a no-op in the settled clips).
+        _cameraForward.set(1, 0, 0).applyQuaternion(ikWeaponGroup.quaternion);
+        fitGunToReach(
+          stanceSkeleton,
+          displayedGun,
+          ikWeaponGroup,
+          weaponHandAttach,
+          characterModelScale,
+          handReload,
+          _cameraForward,
+          1,
+          _gunHandTargets,
+          THIRD_PERSON_MAX_PULL,
+          handReload ? 1 - handReload.weight : 1,
+          THIRD_PERSON_REACH_SHARE,
+        );
+        swingGunToReach(
+          stanceSkeleton,
+          displayedGun,
+          ikWeaponGroup,
+          weaponHandAttach,
+          characterModelScale,
+          handReload,
+          _gunHandTargets,
+          THIRD_PERSON_MAX_SWING,
+        );
       } else if (firstPerson) {
         _cameraForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
         fitGunToReach(
@@ -2647,6 +2702,8 @@ export const GameplayRuntime = forwardRef<
           Infinity,
           handReload ? 1 - handReload.weight : 1,
         );
+        // Aiming the gun cannot move: the hidden chest turns instead.
+        if (!handReload) turnChestForReach(stanceSkeleton, _gunHandTargets);
       }
       // Third person, the rifle clips already bend the elbows right.
       const keepClipElbows = !firstPerson && isShoulderedStance(displayedGun.stance)

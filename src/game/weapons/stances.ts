@@ -65,11 +65,21 @@ export type StanceProfile = {
   /** Elbow pole hints, character frame: elbows down and out. */
   elbowRight: Vec3;
   elbowLeft: Vec3;
+  /**
+   * Strong hand's grip, radians: the hand turns this much in its palm plane
+   * from the clips' rifle grip (metacarpals 15 degrees below the bore), so the
+   * web sits high under the slide and the wrist is straight in line with it.
+   */
+  gripRise: number;
+  /** First person ADS: the eye point sits this far behind the camera's eye (metres; real eye relief). */
+  adsEyeRelief: number;
 };
 
 const SHOULDERED_ELBOWS = {
   elbowRight: [-0.75, -0.6, -0.25] as Vec3,
   elbowLeft: [0.5, -0.85, 0] as Vec3,
+  gripRise: 0,
+  adsEyeRelief: 0,
 };
 
 export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
@@ -97,13 +107,18 @@ export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
     firstPersonHip: [0.14, -0.24, 0.24],
     elbowRight: [-0.6, -0.75, -0.3],
     elbowLeft: [0.45, -0.9, 0],
+    gripRise: 0,
+    adsEyeRelief: 0,
   },
   pistol: {
     hipDrop: 0,
     hipForward: 0,
-    firstPersonHip: [0.06, -0.19, 0.36],
-    elbowRight: [-0.45, -0.9, 0],
-    elbowLeft: [0.45, -0.9, 0],
+    firstPersonHip: [0.05, -0.15, 0.4],
+    // Isosceles: elbows down and a little out.
+    elbowRight: [-0.6, -0.8, 0],
+    elbowLeft: [0.6, -0.8, 0],
+    gripRise: 18 * Math.PI / 180,
+    adsEyeRelief: 0.22,
   },
 };
 

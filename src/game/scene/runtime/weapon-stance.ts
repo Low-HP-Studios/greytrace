@@ -17,8 +17,10 @@ import {
   PALM_CONTACT_ALONG_FINGERS,
   PALM_CONTACT_OFF_PALM,
   palmQuaternion,
+  resetArmStretch,
   solveArmIK,
 } from "./arm-ik";
+import { recordArmIk } from "./ik-debug";
 import type { WeaponHandAttach } from "./weapon-visuals";
 
 /**
@@ -117,22 +119,42 @@ const CHARACTER_TO_CAMERA = new THREE.Quaternion().setFromAxisAngle(new THREE.Ve
  * front of the chest, muzzle down; `sprint` pulls it in and lower.
  */
 const PISTOL_AIM = {
-  /** Grip from the eye, along the aim: forward, up, right. */
-  forward: 0.38,
-  up: -0.1,
+  /** Grip from the eye, along the aim: up, right ... */
+  up: -0.13,
   right: 0.0,
+  /** ... and forward: out until the strong arm is this share of its length from shoulder to wrist (isosceles) ... */
+  extension: 1.06,
+  /** ... between these (metres). */
+  minForward: 0.3,
+  maxForward: 0.65,
 };
 /** Eye from the Head joint, character frame. */
 const EYE_FROM_HEAD = new THREE.Vector3(0, 0.07, 0.09);
 const PISTOL_READY = {
-  /** Grip from Spine2, character frame (+X left, +Y up, +Z forward). */
-  offset: new THREE.Vector3(-0.02, 0.06, 0.36),
-  pitch: THREE.MathUtils.degToRad(-32),
+  /**
+   * Grip from Spine2, character frame (+X left, +Y up, +Z forward): a low
+   * ready, arms most of the way out and the muzzle down along them, so the
+   * wrists stay straight.
+   */
+  offset: new THREE.Vector3(-0.02, -0.12, 0.36),
 };
+/** Sprinting: arms hanging most of the way down, muzzle low along them. */
 const PISTOL_SPRINT = {
-  offset: new THREE.Vector3(-0.07, -0.04, 0.25),
-  pitch: THREE.MathUtils.degToRad(-58),
+  offset: new THREE.Vector3(-0.04, -0.25, 0.25),
 };
+/**
+ * Ready and sprint carries point the muzzle along the strong arm (shoulder ->
+ * grip), plus this trim, so the strong wrist is straight (the grip turns the
+ * metacarpals a few degrees above the bore) ...
+ */
+const CARRY_PITCH_TRIM = THREE.MathUtils.degToRad(-3);
+/** Grip centre -> wrist along the forearm, roughly (metres). */
+const CARRY_WRIST_BEHIND_GRIP = 0.08;
+/** Share of the bent arm's forearm rise that lies in the gun's vertical plane (the elbow also goes out). */
+const CARRY_FOREARM_SHARE = 0.85;
+/** ... within these limits. */
+const CARRY_PITCH_MIN = THREE.MathUtils.degToRad(-70);
+const CARRY_PITCH_MAX = THREE.MathUtils.degToRad(-10);
 
 const _chestPos = new THREE.Vector3();
 const _chestQuat = new THREE.Quaternion();
@@ -145,6 +167,71 @@ const _sprintQuat = new THREE.Quaternion();
 const _eye = new THREE.Vector3();
 const _v = new THREE.Vector3();
 const X_AXIS = new THREE.Vector3(1, 0, 0);
+
+const _levelQuat = new THREE.Quaternion();
+const _lf = new THREE.Vector3();
+const _ll = new THREE.Vector3();
+const _lu = new THREE.Vector3();
+const _levelBasis = new THREE.Matrix4();
+
+/** The chest's character frame with its pitch taken out (forward level, sideways roll kept). */
+function levelChestFrame(chest: THREE.Quaternion, out: THREE.Quaternion) {
+  _lf.set(0, 0, 1).applyQuaternion(chest);
+  _lf.y = 0;
+  if (_lf.lengthSq() < 1e-8) return out.copy(chest);
+  _lf.normalize();
+  _ll.set(1, 0, 0).applyQuaternion(chest);
+  _ll.addScaledVector(_lf, -_ll.dot(_lf)).normalize();
+  _lu.crossVectors(_lf, _ll);
+  return out.setFromRotationMatrix(_levelBasis.makeBasis(_ll, _lu, _lf));
+}
+
+const _line = new THREE.Vector3();
+
+const _aimFrom = new THREE.Vector3();
+
+/** How far along `forward` from `start` the grip goes so the strong arm is PISTOL_AIM.extension straight. */
+function aimReach(skeleton: StanceSkeleton, start: THREE.Vector3, forward: THREE.Vector3, scale: number) {
+  const chain = skeleton.right;
+  const fallback = 0.4 * scale;
+  if (!chain) return fallback;
+  _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
+  _elbowPos.setFromMatrixPosition(chain.fore.matrixWorld);
+  _v.setFromMatrixPosition(chain.hand.matrixWorld);
+  const reach = (_shoulder.distanceTo(_elbowPos) + _elbowPos.distanceTo(_v)) * PISTOL_AIM.extension;
+  // The wrist sits behind the grip: solve |start + forward t - wrist offset - shoulder| = reach.
+  _aimFrom.copy(start).addScaledVector(forward, -CARRY_WRIST_BEHIND_GRIP * scale).sub(_shoulder);
+  const b = _aimFrom.dot(forward);
+  const c = _aimFrom.lengthSq() - reach * reach;
+  const disc = b * b - c;
+  const t = disc > 0 ? -b + Math.sqrt(disc) : fallback;
+  return THREE.MathUtils.clamp(t, PISTOL_AIM.minForward * scale, PISTOL_AIM.maxForward * scale);
+}
+
+/**
+ * Muzzle pitch for a carry with the grip at `grip`: along the strong forearm.
+ * That is the shoulder -> wrist line, raised by the angle the bent arm's
+ * forearm makes with it (the elbow hangs below the line).
+ */
+function carryPitch(skeleton: StanceSkeleton, grip: THREE.Vector3, level: THREE.Quaternion, scale: number) {
+  const chain = skeleton.right;
+  if (!chain) return -0.6;
+  _line.setFromMatrixPosition(chain.upper.matrixWorld);
+  _line.subVectors(grip, _line);
+  _lf.set(0, 0, 1).applyQuaternion(level);
+  _lu.set(0, 1, 0).applyQuaternion(level);
+  const linePitch = Math.atan2(_line.dot(_lu), Math.max(_line.dot(_lf), 1e-3));
+  // Arm triangle: upper arm, forearm, and the shoulder -> wrist distance (the wrist sits behind the grip).
+  _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
+  _elbowPos.setFromMatrixPosition(chain.fore.matrixWorld);
+  _v.setFromMatrixPosition(chain.hand.matrixWorld);
+  const upper = _shoulder.distanceTo(_elbowPos);
+  const fore = _elbowPos.distanceTo(_v);
+  const reach = THREE.MathUtils.clamp(_line.length() - CARRY_WRIST_BEHIND_GRIP * scale, Math.abs(upper - fore) + 1e-3, upper + fore);
+  const raise = Math.acos(THREE.MathUtils.clamp((fore * fore + reach * reach - upper * upper) / (2 * fore * reach), -1, 1));
+  const pitch = linePitch + raise * CARRY_FOREARM_SHARE + CARRY_PITCH_TRIM;
+  return THREE.MathUtils.clamp(pitch, CARRY_PITCH_MIN, CARRY_PITCH_MAX);
+}
 
 /**
  * World pose of the weapon group for a pistol held from the chest.
@@ -167,13 +254,19 @@ export function computePistolPose(
     _aimQuat.copy(_chestQuat).multiply(CHARACTER_TO_CAMERA);
   }
 
-  _readyPos.copy(PISTOL_READY.offset).multiplyScalar(scale).applyQuaternion(_chestQuat).add(_chestPos);
-  _readyQuat.copy(_aimQuat)
-    .multiply(_pitchQuat.setFromAxisAngle(X_AXIS, PISTOL_READY.pitch))
+  // Ready and sprint carries hang from the chest without its pitch (the clips
+  // and the aim follow tip it), keeping its turn and the lean's roll.
+  levelChestFrame(_chestQuat, _levelQuat);
+  _readyPos.copy(PISTOL_READY.offset).multiplyScalar(scale).applyQuaternion(_levelQuat).add(_chestPos);
+  _sprintPos.copy(PISTOL_SPRINT.offset).multiplyScalar(scale).applyQuaternion(_levelQuat).add(_chestPos);
+  const readyPitch = carryPitch(skeleton, _readyPos, _levelQuat, scale);
+  const sprintPitch = carryPitch(skeleton, _sprintPos, _levelQuat, scale);
+  _levelQuat.multiply(CHARACTER_TO_CAMERA);
+  _readyQuat.copy(_levelQuat)
+    .multiply(_pitchQuat.setFromAxisAngle(X_AXIS, readyPitch))
     .multiply(CAMERA_TO_GROUP);
-  _sprintPos.copy(PISTOL_SPRINT.offset).multiplyScalar(scale).applyQuaternion(_chestQuat).add(_chestPos);
-  _sprintQuat.copy(_aimQuat)
-    .multiply(_pitchQuat.setFromAxisAngle(X_AXIS, PISTOL_SPRINT.pitch))
+  _sprintQuat.copy(_levelQuat)
+    .multiply(_pitchQuat.setFromAxisAngle(X_AXIS, sprintPitch))
     .multiply(CAMERA_TO_GROUP);
 
   outPosition.copy(_readyPos);
@@ -181,10 +274,9 @@ export function computePistolPose(
   if (aim > 0.001 && skeleton.head) {
     skeleton.head.getWorldPosition(_eye);
     _eye.add(_v.copy(EYE_FROM_HEAD).multiplyScalar(scale).applyQuaternion(_chestQuat));
-    _v.set(PISTOL_AIM.right, PISTOL_AIM.up, -PISTOL_AIM.forward)
-      .multiplyScalar(scale)
-      .applyQuaternion(_aimQuat);
+    _v.set(PISTOL_AIM.right, PISTOL_AIM.up, 0).multiplyScalar(scale).applyQuaternion(_aimQuat);
     _eye.add(_v);
+    _eye.addScaledVector(_lf.set(0, 0, -1).applyQuaternion(_aimQuat), aimReach(skeleton, _eye, _lf, scale));
     outPosition.lerp(_eye, aim);
     outQuaternion.slerp(_pitchQuat.copy(_aimQuat).multiply(CAMERA_TO_GROUP), aim);
   }
@@ -204,12 +296,100 @@ const GRIP_CUP_OFFSET = new THREE.Vector3(0.03, 0, 0.01);
 /** Reload: a hand moving between the gun and the body swings this far out of the straight line (metres). */
 const RELOAD_HAND_ARC = 0.06;
 
+// ── Pistol: the support hand (make_anims.py lh_on_pistol) ──
+
+/** Grip centre -> support palm contact: towards the gun's left, along the bore, down (metres). */
+const PISTOL_SUPPORT_SIDE = 0.034;
+const PISTOL_SUPPORT_FWD = 0.012;
+const PISTOL_SUPPORT_DOWN = 0.03;
+/** Support fingers point this far below the bore, thumbs forward along the frame ... */
+const PISTOL_SUPPORT_CANT = THREE.MathUtils.degToRad(32);
+/**
+ * ... unless the wrist would bend more than this towards the little finger
+ * (ulnar deviation) to get there from the forearm: then the fingers follow the
+ * forearm up, staying inside a comfortable range.
+ */
+const SUPPORT_MAX_DEVIATION = THREE.MathUtils.degToRad(8);
+/** Palm contact -> wrist, roughly (metres). */
+const SUPPORT_WRIST_BEHIND_CONTACT = 0.075;
+const _gripTurn = new THREE.Quaternion();
+const _gunX = new THREE.Vector3();
+const _gunY = new THREE.Vector3();
+const _gunZ = new THREE.Vector3();
+const _reach = new THREE.Vector3();
+
+const _l = new THREE.Vector3();
+/** Strong hand: the grip turns higher (up to GRIP_RISE_EXTRA more) to keep the wrist within this deviation. */
+const GRIP_MAX_DEVIATION = THREE.MathUtils.degToRad(9);
+const GRIP_RISE_EXTRA = THREE.MathUtils.degToRad(14);
+
+/**
+ * Rough direction of an arm's forearm reaching `point` (`behind` metres
+ * short of it), before it is solved: the shoulder -> point line, raised by
+ * the angle a bent arm's forearm makes with it (the elbows hang below).
+ */
+function estimateForearm(chain: ArmChain, point: THREE.Vector3, behind: number, out: THREE.Vector3) {
+  _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
+  _elbowPos.setFromMatrixPosition(chain.fore.matrixWorld);
+  _v.setFromMatrixPosition(chain.hand.matrixWorld);
+  const upper = _shoulder.distanceTo(_elbowPos);
+  const fore = _elbowPos.distanceTo(_v);
+  out.subVectors(point, _shoulder);
+  const span = THREE.MathUtils.clamp(out.length() - behind, Math.abs(upper - fore) + 1e-3, upper + fore);
+  const raise = Math.acos(THREE.MathUtils.clamp((fore * fore + span * span - upper * upper) / (2 * fore * span), -1, 1));
+  _forearmAxis.crossVectors(out, _v.set(0, 1, 0));
+  if (_forearmAxis.lengthSq() > 1e-10) out.applyAxisAngle(_forearmAxis.normalize(), raise * CARRY_FOREARM_SHARE);
+  return out.normalize();
+}
+const _forearmAxis = new THREE.Vector3();
+
+/**
+ * Support palm on the exposed left grip panel, heel against the strong hand's
+ * heel, fingers canted down over the strong fingers under the trigger guard,
+ * thumb forward under the slide. Sets _contact, _d and _n. The cant is eased
+ * towards the forearm's line (estimated from the shoulder) so the wrist stays
+ * within a comfortable deviation.
+ */
+function supportGripPalm(left: ArmChain, weaponGroup: THREE.Object3D, scale: number) {
+  // Weapon group frame: barrel +X, top +Y, the gun's right +Z, origin on the grip centre.
+  _gunX.set(1, 0, 0).applyQuaternion(weaponGroup.quaternion);
+  _gunY.set(0, 1, 0).applyQuaternion(weaponGroup.quaternion);
+  _gunZ.set(0, 0, 1).applyQuaternion(weaponGroup.quaternion);
+  _contact.copy(weaponGroup.position)
+    .addScaledVector(_gunZ, -PISTOL_SUPPORT_SIDE * scale)
+    .addScaledVector(_gunX, PISTOL_SUPPORT_FWD * scale)
+    .addScaledVector(_gunY, -PISTOL_SUPPORT_DOWN * scale);
+  _n.copy(_gunZ).multiplyScalar(0.96).addScaledVector(_gunY, 0.12).addScaledVector(_gunX, -0.1).normalize();
+  _d.copy(_gunX).multiplyScalar(Math.cos(PISTOL_SUPPORT_CANT))
+    .addScaledVector(_gunY, -Math.sin(PISTOL_SUPPORT_CANT));
+  _d.addScaledVector(_n, -_d.dot(_n)).normalize();
+  // Forearm line, roughly, in the palm's plane.
+  estimateForearm(left, _contact, SUPPORT_WRIST_BEHIND_CONTACT * scale, _reach);
+  _reach.addScaledVector(_n, -_reach.dot(_n));
+  if (_reach.lengthSq() < 1e-8) return;
+  _reach.normalize();
+  const bend = _d.angleTo(_reach);
+  if (bend > SUPPORT_MAX_DEVIATION) {
+    _across.crossVectors(_d, _reach).normalize();
+    _d.applyAxisAngle(_across, bend - SUPPORT_MAX_DEVIATION);
+  }
+}
+
 export type GunHandTargets = {
   rightWrist: THREE.Vector3;
   rightQuat: THREE.Quaternion;
   leftWrist: THREE.Vector3;
   leftQuat: THREE.Quaternion;
   hasLeft: boolean;
+  /**
+   * Pistol grip: after solving, a wrist bent past a comfortable range is
+   * eased by turning the hand a little on the gun, about these points (the
+   * grip centre, the support palm's contact).
+   */
+  rightPivot: THREE.Vector3;
+  leftPivot: THREE.Vector3;
+  rightComfort: boolean;
+  leftComfort: boolean;
 };
 
 export function createGunHandTargets(): GunHandTargets {
@@ -219,6 +399,10 @@ export function createGunHandTargets(): GunHandTargets {
     leftWrist: new THREE.Vector3(),
     leftQuat: new THREE.Quaternion(),
     hasLeft: false,
+    rightPivot: new THREE.Vector3(),
+    leftPivot: new THREE.Vector3(),
+    rightComfort: false,
+    leftComfort: false,
   };
 }
 
@@ -436,7 +620,34 @@ export function computeGunHandTargets(
   out.rightQuat.copy(weaponGroup.quaternion).multiply(_attachInverse);
   out.rightWrist.copy(handAttach.position).multiplyScalar(scale)
     .applyQuaternion(out.rightQuat).negate().add(weaponGroup.position);
+  const profile = STANCE_PROFILES[gun.stance];
+  if (profile.gripRise !== 0 && skeleton.right) {
+    // A higher grip: the hand turns in its palm plane about the grip centre,
+    // metacarpals up towards the bore.
+    _d.copy(skeleton.right.palmD).applyQuaternion(out.rightQuat);
+    _up.set(0, 1, 0).applyQuaternion(weaponGroup.quaternion);
+    _across.crossVectors(_d, _up).normalize();
+    _gripTurn.setFromAxisAngle(_across, profile.gripRise);
+    out.rightQuat.premultiply(_gripTurn);
+    out.rightWrist.sub(weaponGroup.position).applyQuaternion(_gripTurn).add(weaponGroup.position);
+    // Arms rising steeply to the gun: a little higher still, so the wrist
+    // does not have to bend down past a comfortable deviation.
+    estimateForearm(skeleton.right, out.rightWrist, 0, _reach);
+    _d.copy(skeleton.right.palmD).applyQuaternion(out.rightQuat);
+    _n.copy(skeleton.right.palmN).applyQuaternion(out.rightQuat);
+    _l.copy(skeleton.right.palmL).applyQuaternion(out.rightQuat);
+    const rise = Math.atan2(_reach.dot(_l), _reach.dot(_d)) - GRIP_MAX_DEVIATION;
+    if (rise > 0) {
+      _across.crossVectors(_d, _l).normalize();
+      _gripTurn.setFromAxisAngle(_across, Math.min(rise, GRIP_RISE_EXTRA));
+      out.rightQuat.premultiply(_gripTurn);
+      out.rightWrist.sub(weaponGroup.position).applyQuaternion(_gripTurn).add(weaponGroup.position);
+    }
+  }
 
+  out.rightPivot.copy(weaponGroup.position);
+  out.rightComfort = gun.stance === "pistol";
+  out.leftComfort = false;
   out.hasLeft = false;
   const left = skeleton.left;
   const socket = gun.rig.handL;
@@ -454,6 +665,10 @@ export function computeGunHandTargets(
   if (socket.z > HANDGUARD_SOCKET_MIN_FORWARD) {
     _contact.applyMatrix4(gun.rig.root.matrixWorld);
     handguardPalm(_palm);
+  } else if (gun.stance === "pistol") {
+    supportGripPalm(left, weaponGroup, scale);
+    out.leftPivot.copy(_contact);
+    out.leftComfort = true;
   } else {
     _contact.add(GRIP_CUP_OFFSET).applyMatrix4(gun.rig.root.matrixWorld);
     // Palm against the left of the grip, fingers wrapped round its front and down.
@@ -464,7 +679,10 @@ export function computeGunHandTargets(
   wristFromContact(_contact, _d, _n, scale, out.leftWrist);
   out.hasLeft = true;
 
-  if (reload?.active && reload.weaponId === gun.id) applyReloadHand(skeleton, left, gun, reload, scale, out);
+  if (reload?.active && reload.weaponId === gun.id) {
+    applyReloadHand(skeleton, left, gun, reload, scale, out);
+    out.leftComfort = false;
+  }
   return out;
 }
 
@@ -536,8 +754,8 @@ function armLength(chain: ArmChain) {
   return _shoulder.distanceTo(_elbowPos) + _elbowPos.distanceTo(_v);
 }
 
-function overreach(chain: ArmChain, wrist: THREE.Vector3, forward: THREE.Vector3) {
-  const reach = armLength(chain) * MAX_CARRY_REACH;
+function overreach(chain: ArmChain, wrist: THREE.Vector3, forward: THREE.Vector3, share: number) {
+  const reach = armLength(chain) * share;
   _toWrist.subVectors(wrist, _shoulder);
   const distance = _toWrist.length();
   if (distance <= reach) return 0;
@@ -565,13 +783,15 @@ export function fitGunToReach(
   maxPull = Infinity,
   /** How much the left hand counts (a reload's left hand leaves the gun: it mustn't drag it in). */
   leftShare = 1,
+  /** Wrist distance from the shoulder (share of the arm) past which the gun is pulled in. */
+  reachShare = MAX_CARRY_REACH,
 ) {
   let pulled = 0;
   for (let pass = 0; pass < 2; pass += 1) {
     let pull = 0;
-    if (skeleton.right) pull = Math.max(pull, overreach(skeleton.right, targets.rightWrist, forward));
+    if (skeleton.right) pull = Math.max(pull, overreach(skeleton.right, targets.rightWrist, forward, reachShare));
     if (skeleton.left && targets.hasLeft && leftShare > 0) {
-      pull = Math.max(pull, overreach(skeleton.left, targets.leftWrist, forward) * leftShare);
+      pull = Math.max(pull, overreach(skeleton.left, targets.leftWrist, forward, reachShare) * leftShare);
     }
     pull = Math.min(pull * amount, maxPull - pulled);
     if (pull < 0.002) return;
@@ -582,9 +802,216 @@ export function fitGunToReach(
   }
 }
 
+// ── Third person: swing the gun about the grip into the support hand's reach ──
+
+const SWING_REACH = 0.96;
+const _swingAxis = new THREE.Vector3();
+const _toLeft = new THREE.Vector3();
+const _toShoulder = new THREE.Vector3();
+const _swing = new THREE.Quaternion();
+
+/**
+ * Third person, last resort for the support hand: while the clips cross-fade
+ * (just after a weapon switch) the clip's right hand can hold a long gun
+ * where its fore grip is out of the left arm's reach even after sliding it
+ * back. Swing the gun about the grip, muzzle towards the left shoulder, until
+ * the left hand reaches (at most `maxAngle`). A no-op in the settled clips.
+ */
+export function swingGunToReach(
+  skeleton: StanceSkeleton,
+  gun: LoadedGun,
+  weaponGroup: THREE.Object3D,
+  handAttach: WeaponHandAttach,
+  scale: number,
+  reload: ReloadFrame | null,
+  targets: GunHandTargets,
+  maxAngle: number,
+) {
+  const left = skeleton.left;
+  if (!left || !targets.hasLeft || (reload?.active ?? false)) return;
+  let swung = 0;
+  for (let pass = 0; pass < 8 && swung < maxAngle; pass += 1) {
+    const reach = armLength(left);
+    const distance = _shoulder.distanceTo(targets.leftWrist);
+    const excess = distance - reach * SWING_REACH;
+    if (excess <= 0.002) return;
+    _toLeft.subVectors(targets.leftWrist, weaponGroup.position);
+    _toShoulder.subVectors(_shoulder, weaponGroup.position);
+    const lever = _toLeft.length();
+    _swingAxis.crossVectors(_toLeft, _toShoulder);
+    if (lever < 1e-3 || _swingAxis.lengthSq() < 1e-10) return;
+    const angle = Math.min(maxAngle - swung, Math.min(_toLeft.angleTo(_toShoulder), excess / lever * 1.6));
+    if (angle < 1e-4) return;
+    _swing.setFromAxisAngle(_swingAxis.normalize(), angle);
+    weaponGroup.quaternion.premultiply(_swing);
+    weaponGroup.updateMatrixWorld(true);
+    computeGunHandTargets(skeleton, gun, weaponGroup, handAttach, scale, reload, targets);
+    swung += angle;
+  }
+}
+
+// ── First person: turn the chest so the support hand can reach ──
+
+/** Wrist distance (share of the arm) past which the chest turns. */
+const CHEST_TURN_REACH = 0.93;
+/** The chest turns at most this far (radians) about the vertical. */
+const CHEST_TURN_MAX = THREE.MathUtils.degToRad(45);
+const _turnQuat = new THREE.Quaternion();
+const _turnAxis = new THREE.Vector3(0, 1, 0);
+const _chestWorldQuat = new THREE.Quaternion();
+const _chestParentQuat = new THREE.Quaternion();
+
+function reachExcess(chain: ArmChain, wrist: THREE.Vector3) {
+  const length = armLength(chain);
+  return _shoulder.distanceTo(wrist) - length * CHEST_TURN_REACH;
+}
+
+/**
+ * First person, ADS: the gun is fixed on the eye, so if a strafe clip or a
+ * peek leaves the support hand's grip out of reach, the hidden chest (Spine2)
+ * turns about the vertical, bringing that shoulder forward. Run before the
+ * arms are solved.
+ */
+export function turnChestForReach(skeleton: StanceSkeleton, targets: GunHandTargets) {
+  const { chest, left, right } = skeleton;
+  if (!chest || !left || !right || !targets.hasLeft) return;
+  if (reachExcess(left, targets.leftWrist) <= 0) return;
+  let turned = 0;
+  for (let pass = 0; pass < 6; pass += 1) {
+    const excess = reachExcess(left, targets.leftWrist);
+    if (excess <= 0) break;
+    const step = Math.min(CHEST_TURN_MAX - Math.abs(turned), Math.max(THREE.MathUtils.degToRad(2), excess * 2));
+    if (step <= 1e-4) break;
+    // Try a step both ways; keep the one that leaves the worse of the two arms best off.
+    let best = 0;
+    let bestExcess = Math.max(excess, reachExcess(right, targets.rightWrist));
+    for (const sign of [1, -1]) {
+      rotateChest(chest, sign * step);
+      const worst = Math.max(reachExcess(left, targets.leftWrist), reachExcess(right, targets.rightWrist));
+      if (worst < bestExcess - 1e-4) {
+        best = sign;
+        bestExcess = worst;
+      }
+      rotateChest(chest, -sign * step);
+    }
+    if (best === 0) break;
+    rotateChest(chest, best * step);
+    turned += best * step;
+  }
+}
+
+function rotateChest(chest: THREE.Bone, angle: number) {
+  chest.matrixWorld.decompose(_v, _chestWorldQuat, _tmpScale);
+  if (chest.parent) chest.parent.matrixWorld.decompose(_v, _chestParentQuat, _tmpScale);
+  else _chestParentQuat.identity();
+  _turnQuat.setFromAxisAngle(_turnAxis, angle);
+  chest.quaternion.copy(_chestParentQuat).invert().multiply(_turnQuat).multiply(_chestWorldQuat);
+  chest.updateMatrixWorld(true);
+}
+
 // ── IK on both arms ──
 
 const _pole = new THREE.Vector3();
+const _comfort = new THREE.Vector3();
+const _chestUp = new THREE.Vector3();
+/** How strongly the elbow turns to line the forearm up with the hand (see comfortPole). */
+const WRIST_COMFORT_POLE = 1.6;
+/** The elbow always points at least this much down (cosine share of the chest's down). */
+const ELBOW_MIN_DOWN = 0.3;
+
+/**
+ * Elbow pole for a straight wrist: the elbow sits on a circle round the
+ * shoulder-wrist line, and the wrist bends least where the forearm lies along
+ * the hand's metacarpal line, i.e. with the elbow behind the wrist along the
+ * fingers' direction (-d). The stance's own hint is added (elbows out and
+ * down), and the elbow never points up.
+ */
+function comfortPole(chain: ArmChain, handQuat: THREE.Quaternion, hint: THREE.Vector3, out: THREE.Vector3) {
+  out.copy(hint).normalize();
+  _comfort.copy(chain.palmD).applyQuaternion(handQuat).negate();
+  out.addScaledVector(_comfort, WRIST_COMFORT_POLE).normalize();
+  _chestUp.set(0, 1, 0).applyQuaternion(_chestQuat);
+  const up = out.dot(_chestUp);
+  if (up > -ELBOW_MIN_DOWN) out.addScaledVector(_chestUp, -ELBOW_MIN_DOWN - up).normalize();
+  return out;
+}
+
+/** Comfortable wrist range (radians): flexion/extension and radial/ulnar deviation. */
+const WRIST_FLEX_LIMIT = THREE.MathUtils.degToRad(22);
+const WRIST_DEVIATION_LIMIT = THREE.MathUtils.degToRad(13);
+/** The hand turns at most this far on the gun to get there. */
+const WRIST_EASE_MAX = THREE.MathUtils.degToRad(14);
+const _saved = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+const _fa = new THREE.Vector3();
+const _ha = new THREE.Vector3();
+const _ease = new THREE.Quaternion();
+const _easeAxis = new THREE.Vector3();
+
+/**
+ * Solves one arm; with a `pivot`, then measures the wrist and, if it bends
+ * past the comfortable range, turns the hand target about the pivot by the
+ * excess (capped) and solves again from the same clip pose. Updates the
+ * target in place.
+ */
+function solveComfortable(
+  chain: ArmChain,
+  wrist: THREE.Vector3,
+  handQuat: THREE.Quaternion,
+  pivot: THREE.Vector3 | null,
+  pole: THREE.Vector3,
+  weight: number,
+  keepElbow: number,
+) {
+  const clavicle = chain.upper.parent;
+  if (pivot && clavicle) {
+    _saved[0].copy(clavicle.quaternion);
+    _saved[1].copy(chain.upper.quaternion);
+    _saved[2].copy(chain.fore.quaternion);
+    _saved[3].copy(chain.hand.quaternion);
+  }
+  solveArmIK(chain, wrist, handQuat, pole, weight, keepElbow);
+  if (!pivot || !clavicle || weight < 0.999) return;
+
+  _fa.setFromMatrixPosition(chain.fore.matrixWorld);
+  _ha.setFromMatrixPosition(chain.hand.matrixWorld);
+  _fa.subVectors(_ha, _fa).normalize();
+  _d.copy(chain.palmD).applyQuaternion(handQuat);
+  _n.copy(chain.palmN).applyQuaternion(handQuat);
+  _l.copy(chain.palmL).applyQuaternion(handQuat);
+  const along = _fa.dot(_d);
+  const deviation = Math.atan2(-_fa.dot(_l), along);
+  const flexion = Math.atan2(-_fa.dot(_n), along);
+  // Turning d towards l by a makes the wrist a more radial; towards n, a more flexed.
+  const fixDev = THREE.MathUtils.clamp(
+    THREE.MathUtils.clamp(deviation, -WRIST_DEVIATION_LIMIT, WRIST_DEVIATION_LIMIT) - deviation,
+    -WRIST_EASE_MAX,
+    WRIST_EASE_MAX,
+  );
+  const fixFlex = THREE.MathUtils.clamp(
+    THREE.MathUtils.clamp(flexion, -WRIST_FLEX_LIMIT, WRIST_FLEX_LIMIT) - flexion,
+    -WRIST_EASE_MAX,
+    WRIST_EASE_MAX,
+  );
+  if (Math.abs(fixDev) < 1e-3 && Math.abs(fixFlex) < 1e-3) return;
+  _ease.identity();
+  if (Math.abs(fixDev) >= 1e-3) {
+    _easeAxis.crossVectors(_d, _l).normalize();
+    _ease.multiply(_gripTurn.setFromAxisAngle(_easeAxis, fixDev));
+  }
+  if (Math.abs(fixFlex) >= 1e-3) {
+    _easeAxis.crossVectors(_d, _n).normalize();
+    _ease.multiply(_gripTurn.setFromAxisAngle(_easeAxis, fixFlex));
+  }
+  handQuat.premultiply(_ease);
+  wrist.sub(pivot).applyQuaternion(_ease).add(pivot);
+
+  clavicle.quaternion.copy(_saved[0]);
+  chain.upper.quaternion.copy(_saved[1]);
+  chain.fore.quaternion.copy(_saved[2]);
+  chain.hand.quaternion.copy(_saved[3]);
+  clavicle.updateMatrixWorld(true);
+  solveArmIK(chain, wrist, handQuat, pole, weight, keepElbow);
+}
 
 /**
  * Solves both arms onto the targets. `keepElbow` keeps the clip's elbows (the
@@ -601,12 +1028,46 @@ export function applyStanceArmIK(
 ) {
   if (!getChestFrame(skeleton, _chestPos, _chestQuat)) _chestQuat.identity();
   const profile = STANCE_PROFILES[stance];
-  if (skeleton.right && rightWeight > 1e-4) {
-    _pole.fromArray(profile.elbowRight).applyQuaternion(_chestQuat);
-    solveArmIK(skeleton.right, targets.rightWrist, targets.rightQuat, _pole, rightWeight, keepElbow);
+  if (skeleton.right) {
+    if (rightWeight > 1e-4) {
+      _pole.fromArray(profile.elbowRight).applyQuaternion(_chestQuat);
+      comfortPole(skeleton.right, targets.rightQuat, _pole, _pole);
+      solveComfortable(
+        skeleton.right,
+        targets.rightWrist,
+        targets.rightQuat,
+        targets.rightComfort ? targets.rightPivot : null,
+        _pole,
+        rightWeight,
+        keepElbow,
+      );
+      recordArmIk("right", skeleton.right, targets.rightWrist);
+    } else {
+      resetArmStretch(skeleton.right);
+    }
   }
-  if (skeleton.left && targets.hasLeft && leftWeight > 1e-4) {
-    _pole.fromArray(profile.elbowLeft).applyQuaternion(_chestQuat);
-    solveArmIK(skeleton.left, targets.leftWrist, targets.leftQuat, _pole, leftWeight, keepElbow);
+  if (skeleton.left) {
+    if (targets.hasLeft && leftWeight > 1e-4) {
+      _pole.fromArray(profile.elbowLeft).applyQuaternion(_chestQuat);
+      comfortPole(skeleton.left, targets.leftQuat, _pole, _pole);
+      solveComfortable(
+        skeleton.left,
+        targets.leftWrist,
+        targets.leftQuat,
+        targets.leftComfort ? targets.leftPivot : null,
+        _pole,
+        leftWeight,
+        keepElbow,
+      );
+      recordArmIk("left", skeleton.left, targets.leftWrist);
+    } else {
+      resetArmStretch(skeleton.left);
+    }
   }
+}
+
+/** Undoes the IK safety net's arm stretch when the arms are not solved this frame. */
+export function resetStanceArmStretch(skeleton: StanceSkeleton) {
+  if (skeleton.right) resetArmStretch(skeleton.right);
+  if (skeleton.left) resetArmStretch(skeleton.left);
 }
