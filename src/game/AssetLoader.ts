@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { beginAssetLoad, trackAssetLoad } from "./load-progress";
 
 export type GltfResult = {
   scene: THREE.Group;
@@ -48,6 +49,7 @@ export function loadGlbAsset(url: string): Promise<THREE.Group | null> {
     return cached;
   }
 
+  const tracker = beginAssetLoad();
   const request = (async () => {
     try {
       const [{ GLTFLoader }] = await Promise.all([
@@ -55,7 +57,7 @@ export function loadGlbAsset(url: string): Promise<THREE.Group | null> {
       ]);
       const loader = new GLTFLoader();
       const gltf = await new Promise<{ scene: THREE.Group }>((resolve, reject) => {
-        loader.load(cacheKey, resolve, undefined, reject);
+        loader.load(cacheKey, resolve, (event) => tracker.progress(event.loaded, event.total), reject);
       });
       return gltf.scene;
     } catch {
@@ -63,6 +65,7 @@ export function loadGlbAsset(url: string): Promise<THREE.Group | null> {
     }
   })();
 
+  request.then(tracker.done, tracker.done);
   glbCache.set(cacheKey, request);
   return request;
 }
@@ -72,13 +75,14 @@ export function loadGlbWithAnimations(url: string): Promise<GltfResult | null> {
   const cached = gltfFullCache.get(cacheKey);
   if (cached) return cached;
 
+  const tracker = beginAssetLoad();
   const request = (async () => {
     try {
       const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
       const loader = new GLTFLoader();
       const gltf = await new Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>(
         (resolve, reject) => {
-          loader.load(cacheKey, resolve, undefined, reject);
+          loader.load(cacheKey, resolve, (event) => tracker.progress(event.loaded, event.total), reject);
         },
       );
       return { scene: gltf.scene, animations: gltf.animations };
@@ -87,6 +91,7 @@ export function loadGlbWithAnimations(url: string): Promise<GltfResult | null> {
     }
   })();
 
+  request.then(tracker.done, tracker.done);
   gltfFullCache.set(cacheKey, request);
   return request;
 }
@@ -139,6 +144,7 @@ export function loadFbxAnimation(url: string, clipName?: string): Promise<THREE.
     }
   })();
 
+  trackAssetLoad(request);
   fbxAnimCache.set(cacheKey, request);
   return request;
 }
@@ -165,6 +171,7 @@ export function loadFbxAsset(url: string): Promise<THREE.Group | null> {
     }
   })();
 
+  trackAssetLoad(request);
   fbxCache.set(url, request);
   return request;
 }
@@ -188,6 +195,7 @@ export function preloadTextureAsset(url: string): Promise<THREE.Texture | null> 
     }
   })();
 
+  trackAssetLoad(request);
   textureCache.set(cacheKey, request);
   return request;
 }
@@ -229,6 +237,7 @@ export function loadAudioBuffer(
     }
   })();
 
+  trackAssetLoad(request);
   audioBufferCache.set(cacheKey, request);
   return request;
 }

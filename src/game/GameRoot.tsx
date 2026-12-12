@@ -60,8 +60,6 @@ import { GraphicsTab } from "./settings/tabs/GraphicsTab";
 import { ImportsTab } from "./settings/tabs/ImportsTab";
 import { SensitivityTab } from "./settings/tabs/SensitivityTab";
 
-const BOOT_REVEAL_MS = 2_500;
-const REDUCED_MOTION_BOOT_REVEAL_MS = 450;
 const BOOT_REVEAL_WORLD_START = 0.84;
 const ENTER_TRANSITION_MS = 1800;
 const RETURN_TRANSITION_MS = 1350;
@@ -316,7 +314,6 @@ export function GameRoot({
   const pointerLockFallbackFrameRef = useRef<number | null>(null);
   const pointerLockFallbackVerifyFrameRef = useRef<number | null>(null);
   const previousPointerLockedRef = useRef(player.pointerLocked);
-  const bootRevealStartedRef = useRef(false);
   // In-range gun picker (B, opened from the playground controller): pauses
   // gameplay and frees the pointer like the pause menu, without the menu.
   const gunPickerOpen = useSyncExternalStore(subscribePlaygroundHud, getGunPickerOpen);
@@ -475,48 +472,16 @@ export function GameRoot({
     return () => window.cancelAnimationFrame(rafId);
   }, [attemptGameplayResume, phase]);
 
+  // No camera fly-in: the menu draws its own backdrop and shows as soon as
+  // the loading screen starts to fade.
   useEffect(() => {
-    if (
-      booting ||
-      !deferredAssetsEnabled ||
-      bootRevealComplete ||
-      bootRevealStartedRef.current
-    ) {
+    if (booting || bootRevealComplete) {
       return;
     }
-
-    bootRevealStartedRef.current = true;
-    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")
-      .matches ?? false;
-    const duration = reducedMotion
-      ? REDUCED_MOTION_BOOT_REVEAL_MS
-      : BOOT_REVEAL_MS;
-    const startProgress = reducedMotion ? BOOT_REVEAL_WORLD_START : 0;
-    const startedAt = performance.now();
-    let rafId = 0;
-
-    setPhase("bootReveal");
-    setPhaseProgress(startProgress);
-
-    const tick = (now: number) => {
-      const elapsedProgress = clamp01((now - startedAt) / duration);
-      const nextProgress = startProgress +
-        elapsedProgress * (1 - startProgress);
-      setPhaseProgress(nextProgress);
-
-      if (elapsedProgress >= 1) {
-        setPhaseProgress(0);
-        setPhase("menu");
-        setBootRevealComplete(true);
-        return;
-      }
-
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [bootRevealComplete, booting, deferredAssetsEnabled]);
+    setPhaseProgress(0);
+    setPhase("menu");
+    setBootRevealComplete(true);
+  }, [bootRevealComplete, booting]);
 
   useEffect(() => {
     if (killPulseToken <= 0) {
@@ -1277,6 +1242,8 @@ export function GameRoot({
           />
         )
         : null}
+
+      {phase === "playing" ? <div className="gt-enter-fade" aria-hidden="true" /> : null}
 
       {practiceLoading ? <PracticeLoadingOverlay mapLabel={selectedMap.label} /> : null}
 

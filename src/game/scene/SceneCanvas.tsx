@@ -49,7 +49,11 @@ import { CANVAS_CAMERA, CANVAS_GL, TARGET_FLASH_MS } from "./scene-constants";
 import { countProbeRender } from "./runtime/perf-probe";
 import { PerfProbe } from "./runtime/PerfProbe";
 import { perfProbe } from "./runtime/perf-probe";
-import { DynamicResolution, SceneFramePacer } from "./runtime/FrameRateControl";
+import {
+  DynamicResolution,
+  PausedClockRebase,
+  SceneFramePacer,
+} from "./runtime/FrameRateControl";
 import { publishRenderScale } from "../hud/perf-metrics-store";
 import { PlaygroundHud } from "../hud/PlaygroundHud";
 import { PlaygroundBots } from "./playground/PlaygroundBots";
@@ -354,6 +358,9 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
     ? MENU_FRAME_RATE
     : TRANSITION_FRAME_RATE;
   const paceEnabled = paceFps > 0;
+  // The menu draws its own backdrop over the scene, so no frames are drawn
+  // under it (the canvas is hidden too, see App.css).
+  const scenePaused = !booting && presentation.phase === "menu";
   const isBootReveal = presentation.phase === "bootReveal";
   const isLobbyStage = presentation.phase === "menu";
   const renderedPracticeMap = !booting && presentation.phase === "playing"
@@ -599,10 +606,11 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       dpr={dpr}
       camera={CANVAS_CAMERA}
       gl={canvasGl}
-      frameloop={paceEnabled ? "never" : "always"}
+      frameloop={paceEnabled || scenePaused ? "never" : "always"}
     >
       <SceneContextRecoveryWatcher onContextLost={handleSceneContextLost} />
-      <SceneFramePacer enabled={paceEnabled} fps={paceFps} />
+      <SceneFramePacer enabled={paceEnabled && !scenePaused} fps={paceFps} />
+      <PausedClockRebase paused={scenePaused} />
       <DynamicResolution
         active={settings.dynamicResolution && isPlaying && gameplayInputEnabled}
         fpsCap={settings.fpsCap}

@@ -57,6 +57,21 @@ export function SceneFramePacer({
   return null;
 }
 
+/**
+ * While the scene is paused (frameloop "never", nothing advancing it), the
+ * clock stands still in r3f's eyes but not in wall time. On resume, re-base
+ * it so the first frame's delta is one frame, not the whole pause.
+ */
+export function PausedClockRebase({ paused }: { paused: boolean }) {
+  const clock = useThree((state) => state.clock);
+  useEffect(() => {
+    if (!paused) {
+      clock.oldTime = performance.now();
+    }
+  }, [clock, paused]);
+  return null;
+}
+
 let displayRefreshHz = 0;
 let displayRefreshPromise: Promise<number> | null = null;
 

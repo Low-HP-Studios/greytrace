@@ -21,7 +21,7 @@ Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, 
 
 ### Screen flow (`src/App.tsx`)
 
-`App.tsx` shows `LoadingScreen` while boot assets load, then mounts `GameRoot`. The lobby/menu is not a separate screen: `GameRoot` drives an `ExperiencePhase` (`bootReveal -> menu -> entering -> playing -> returning`) and renders `ExperienceMenuOverlay` over the live 3D scene during `menu`.
+`App.tsx` shows `LoadingScreen` (the LOW HP STUDIOS page with a real loading percentage from `game/load-progress.ts`, which counts the requests `AssetLoader` starts) and mounts `GameRoot` behind it straight away. `GameRoot` drives an `ExperiencePhase` (`menu -> playing`; `bootReveal`, `entering` and `returning` are no longer used) and renders `ExperienceMenuOverlay` during `menu`. The menu has its own static backdrop; under it the r3f canvas is hidden and renders no frames (`SceneCanvas` sets `frameloop="never"` while the phase is `menu`), and entering a range fades the scene in.
 
 ### Game layer (`src/game/`)
 
@@ -48,7 +48,7 @@ Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, 
 - **`settings/`** — Settings defaults, persistence (`localStorage`), and menu constants. **`SettingsPanels.tsx`** holds shared settings UI components. `graphics-presets.ts` holds the Low/Medium/High graphics presets (render scale, max pixel ratio, antialiasing, shadows, FPS cap).
 - **`hud/`** — `TrainerHud` (ammo/reload) and `MinimalStatsBar` (FPS/CPU/GPU, fed by `perf-metrics-store.ts` so perf samples never re-render `GameRoot`).
 - **Performance** — `scene/runtime/FrameRateControl.tsx` (FPS cap pacer, dynamic resolution from `dynamic-resolution.ts`), `skeleton-share.ts` (one skeleton per character), `target-anim-lod.ts` (far/off-screen targets animate at a lower rate). `?perfprobe` puts per-frame JS timings on `window.__probe` (works in the production build).
-- **`ExperienceMenuOverlay.tsx`**, **`LoadoutPanel.tsx`**, **`menu/`** — Main menu over the live scene: top tabs (Play, Loadout, Playground, Career placeholder), loadout gun cards with stat bars (`menu/weapon-stats.ts`), and the Playground mode list (`menu/menu-modes.ts`: add a mode by appending an entry; a `mapId` makes it playable). `menu/menu.css` styles the menu and the settings/pause modal in `GameRoot` (graphite with one accent, self-hosted OFL fonts via Fontsource, no backdrop blur).
+- **`ExperienceMenuOverlay.tsx`**, **`LoadoutPanel.tsx`**, **`menu/`** — Main menu: top tabs (Play, Loadout, Career placeholder). The Play screen has the mode selector (`menu/menu-modes.ts`: add a mode by appending an entry; a `mapId` makes it playable; `internal: true` lists it only on the dev server or with `?internal`) and the primary and sidearm previews. Gun pictures are drawn once per gun into a throwaway offscreen renderer and cached as images (`menu/gun-thumbnails.ts`, `menu/GunPreview.tsx`). Loadout gun cards with stat bars (`menu/weapon-stats.ts`). Fullscreen prompt and top-bar toggle in `menu/fullscreen.ts` and `menu/FullscreenPrompt.tsx` ("Don't ask again" in `greytrace.fullscreen-prompt.v1`). `menu/menu.css` styles the menu and the settings/pause modal in `GameRoot` (graphite with one accent, self-hosted OFL fonts via Fontsource, no backdrop blur).
 - **`types.ts`** — Shared types and defaults (`GameSettings`, `ControlBindings`, `PlayerSnapshot`, `TargetState`, `WorldBounds`, ...).
 
 ### Key patterns

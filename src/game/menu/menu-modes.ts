@@ -1,13 +1,11 @@
 /**
- * Modes shown in the menu's Playground tab and on the home screen.
+ * Modes listed in the mode selector on the menu's Play screen.
  *
  * To add a mode, append an entry. A mode with a `mapId` is playable and
  * selecting it selects that practice map; a mode without one shows as
- * "In development" and cannot be picked. A mode with `internal: true` is
- * internal testing content: list only `LISTED_MENU_MODES` (it leaves internal
- * modes out unless the build shows internal content, see internal.ts).
+ * "In development" and cannot be picked. Mark a mode `internal` to list it
+ * only on the dev server or with `?internal` in the URL.
  */
-import { INTERNAL_CONTENT } from "../internal";
 import type { MapId } from "../types";
 
 export type MenuMode = {
@@ -20,7 +18,7 @@ export type MenuMode = {
   focus: readonly string[];
   /** Practice map this mode loads; leave out while the mode is not built. */
   mapId?: MapId;
-  /** Internal testing mode: hidden on the live site (dev or `?internal` only). */
+  /** Listed only on the dev server or with `?internal` in the URL. */
   internal?: boolean;
 };
 
@@ -53,14 +51,20 @@ export const MENU_MODES: readonly MenuMode[] = [
     summary: "A timed run of mantles, vaults, slide ramps, wall jumps and jump gaps, with checkpoints and a best time.",
     focus: ["Slides", "Jumps", "Routes"],
     mapId: "course",
-    internal: true,
   },
 ];
 
-/** The modes to list in this build: internal ones only with internal content. */
-export const LISTED_MENU_MODES: readonly MenuMode[] = MENU_MODES.filter(
-  (mode) => !mode.internal || INTERNAL_CONTENT,
-);
+function showInternalModes(): boolean {
+  if (import.meta.env.DEV) return true;
+  if (typeof window === "undefined") return false;
+  return new URLSearchParams(window.location.search).has("internal");
+}
+
+/** The modes the menu lists: every mode, less `internal` ones on the live site. */
+export function getListedMenuModes(): readonly MenuMode[] {
+  const showInternal = showInternalModes();
+  return MENU_MODES.filter((mode) => showInternal || !mode.internal);
+}
 
 export function isModePlayable(mode: MenuMode): mode is MenuMode & { mapId: MapId } {
   return mode.mapId !== undefined;
@@ -68,5 +72,5 @@ export function isModePlayable(mode: MenuMode): mode is MenuMode & { mapId: MapI
 
 /** The first playable mode for a map, used to label the home screen. */
 export function getModeForMap(mapId: MapId): MenuMode {
-  return LISTED_MENU_MODES.find((mode) => mode.mapId === mapId) ?? LISTED_MENU_MODES[0];
+  return MENU_MODES.find((mode) => mode.mapId === mapId) ?? MENU_MODES[0];
 }
