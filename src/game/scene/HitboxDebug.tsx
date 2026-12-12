@@ -207,6 +207,19 @@ export function HitboxDebugOverlay({
         partLoose,
       };
     };
+    // World bounds of the posed mesh and the root position (floating-feet checks).
+    debug.meshBounds = (id: string) => {
+      const handle = registryRef?.current.get(id);
+      if (!handle?.hitboxes) return null;
+      handle.root.updateWorldMatrix(true, true);
+      const rig = handle.hitboxes;
+      const mesh = bakeSkinnedTriangles(handle.shootableMeshes, (bone) => rig.partOfBone(bone));
+      const box = new THREE.Box3();
+      const v = new THREE.Vector3();
+      for (let i = 0; i < mesh.positions.length; i += 3) box.expandByPoint(v.fromArray(mesh.positions, i));
+      const root = handle.root.getWorldPosition(new THREE.Vector3());
+      return { min: box.min.toArray(), max: box.max.toArray(), root: root.toArray(), scale: handle.root.scale.x };
+    };
     // Mesh-vs-hitbox coverage over many views (hitbox-coverage.ts). Works on
     // dead targets too (their pose is still measured).
     debug.coverage = (id: string, views: CoverageView[], cell = 0.01) => {
@@ -252,7 +265,7 @@ export function HitboxDebugOverlay({
     };
     return () => {
       const w = window as unknown as { __hitboxDebug?: DebugApi };
-      for (const key of ["list", "partCenter", "shapes", "ray", "fire", "fireAtPart", "meshRay", "overlay", "motion", "compare", "coverage"]) {
+      for (const key of ["list", "partCenter", "shapes", "ray", "fire", "fireAtPart", "meshRay", "overlay", "motion", "compare", "coverage", "meshBounds"]) {
         delete w.__hitboxDebug?.[key];
       }
     };

@@ -6,13 +6,16 @@ import { normalizeBoneName } from "./scene/CharacterModel";
  *
  * `HitboxRig.fromObject(root)` finds the skeleton, works out which bone is
  * which from the bone names (Mixamo, gt_rig, Unreal and most `left/right`,
- * `_l/_r` styles), and fits one shape per body part to the mesh in its bind
- * pose: the vertices each bone mostly drives give a capsule (head, neck, arms,
- * legs) or a box in the bone's own frame (chest, stomach, pelvis, hands, feet).
- * The shapes sit a little inside the skin (radius at the 80th percentile of
- * the part's vertices for head and neck, 60th for the tapering limbs; boxes
- * trim 4% per side), so a shot that hits a hitbox also hits the visible body.
- * The fit is cached per geometry, so clones of one model share it.
+ * `_l/_r` styles), and fits shapes per body part to the mesh in its bind
+ * pose, from the vertices each bone mostly drives: two overlapping ellipsoids
+ * for the head (jaw and face, skull; so the back, top, sides and chin are all
+ * covered), a capsule for the neck, two capsules per limb part (each over half
+ * its length with its own radius and centre line, as limbs taper), and boxes
+ * in the bone's own frame for the chest, stomach, pelvis, hands and feet.
+ * Sizes come from vertex percentiles (head: 1st-99th extents, grown 3%; limb
+ * radii: 85th; boxes: 4th-96th), measured against the drawn mesh with the dev
+ * coverage check (`__hitboxDebug.coverage`, scene/hitbox-coverage.ts). The
+ * fit is cached per geometry, so clones of one model share it.
  *
  * Each shape rides on one bone. `update()` reads the bones' world matrices
  * (as last rendered, so the hitboxes match what the player saw) and moves the
