@@ -94,7 +94,9 @@ export function PlaygroundController({
   // Each run starts with only the spawn's section on (also behind the menu,
   // so the entry transition shows it).
   useEffect(() => {
-    if (phase !== "entering" && phase !== "menu") return;
+    // "playing" too: the lighter menu goes straight from the menu to play, and
+    // the menu pose may sit outside the spawn's area (which turns it off).
+    if (phase !== "entering" && phase !== "menu" && phase !== "playing") return;
     resetPlaygroundSections(spawnSection);
     insideRef.current = { range: false, bots: false, drones: false };
     if (spawnSection) insideRef.current[spawnSection] = true;
