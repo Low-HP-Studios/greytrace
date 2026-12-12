@@ -160,7 +160,7 @@ import { beginIkCorrections } from "./runtime/ik-corrections";
 import { applyFingerFit, recordHandJitter } from "./runtime/finger-fit";
 import { isShoulderedStance } from "../weapons/stances";
 import { registerShadowCaster } from "./runtime/shadow-casters";
-import { resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
+import { notifyBulletHit, resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import {
   type FirstPersonBody,
@@ -3052,6 +3052,7 @@ export const GameplayRuntime = forwardRef<
       } else if (blockedWorldHit) {
         tempEndRef.current.copy(blockedWorldHit.point);
         pushImpactMark(blockedWorldHit.point, blockedWorldHit.normal);
+        notifyBulletHit(blockedWorldHit);
       } else {
         tempEndRef.current.copy(aimPoint);
       }

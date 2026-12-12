@@ -3,8 +3,9 @@
  *
  * Graphite panels with one accent, "tracer", used for the live state only:
  * the active tab underline, the equipped gun, the stat bars and the Play
- * button. Everything is flat colour and transforms; no backdrop blur and no
- * looping animation, since the WebGL scene keeps rendering underneath.
+ * button. The menu sits on its own static backdrop (layered gradients and a
+ * fixed grain); the 3D scene is paused and hidden under it. No backdrop blur
+ * and no looping animation.
  *
  * Fonts (self-hosted, SIL OFL 1.1, see public/assets/ATTRIBUTION.md):
  * Big Shoulders Display for display type, Archivo for interface text.
@@ -197,26 +198,40 @@ html {
   color: var(--gt-chalk);
   font-family: var(--gt-font-ui);
   pointer-events: auto;
+  background: var(--gt-graphite-950);
+  animation: gt-fade 220ms ease both;
 }
 
-/* Static scrim so text reads over the live scene. Darker on the left where the
-   copy sits; the character stays clear on the right. */
-.gt-menu-scrim {
+/* The menu backdrop: graphite, lit warm from the lower right, a cool lift
+   top left, one faint diagonal band and a fixed grain. Static, painted once. */
+.gt-menu-backdrop {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  overflow: hidden;
   background:
-    linear-gradient(180deg, rgba(14, 16, 18, 0.82) 0, rgba(14, 16, 18, 0) 9rem),
-    linear-gradient(0deg, rgba(14, 16, 18, 0.7) 0, rgba(14, 16, 18, 0) 7rem),
-    linear-gradient(90deg, rgba(14, 16, 18, 0.88) 0%, rgba(14, 16, 18, 0.55) 34%, rgba(14, 16, 18, 0) 58%);
+    radial-gradient(90% 75% at 88% 108%, rgba(255, 91, 20, 0.2) 0%, rgba(255, 91, 20, 0.07) 38%, transparent 68%),
+    radial-gradient(55% 45% at 102% 38%, rgba(255, 150, 96, 0.07) 0%, transparent 70%),
+    radial-gradient(70% 65% at 0% 0%, rgba(139, 147, 155, 0.12) 0%, transparent 62%),
+    linear-gradient(115deg, transparent 54%, rgba(255, 120, 60, 0.035) 54.2%, rgba(255, 120, 60, 0.035) 66%, transparent 66.2%),
+    linear-gradient(165deg, #171a1e 0%, #111316 46%, #0b0c0e 100%);
 }
 
-.gt-menu--loadout .gt-menu-scrim,
-.gt-menu--playground .gt-menu-scrim,
-.gt-menu--career .gt-menu-scrim {
-  background:
-    linear-gradient(180deg, rgba(14, 16, 18, 0.82) 0, rgba(14, 16, 18, 0) 9rem),
-    linear-gradient(90deg, rgba(14, 16, 18, 0.9) 0%, rgba(14, 16, 18, 0.7) 45%, rgba(14, 16, 18, 0.55) 100%);
+.gt-menu-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 240px 240px;
+  opacity: 0.07;
+}
+
+/* Vignette keeps the corners quiet and the copy on the left readable. */
+.gt-menu-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(130% 110% at 60% 45%, transparent 55%, rgba(6, 7, 8, 0.55) 100%);
 }
 
 .gt-topbar,
@@ -232,7 +247,6 @@ html {
   gap: clamp(1.5rem, 3vw, 3.5rem);
   padding: 0 var(--gt-pad-x);
   height: 4.4rem;
-  animation: gt-fade 420ms var(--gt-ease) both;
 }
 
 .gt-brand {
@@ -330,10 +344,43 @@ html {
   font-weight: 600;
 }
 
+.gt-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-left: auto;
+}
+
+.gt-icon-btn {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  padding: 0;
+  border: 1px solid var(--gt-line-strong);
+  background: rgba(14, 16, 18, 0.4);
+  color: var(--gt-chalk);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.gt-icon-btn:hover {
+  border-color: var(--gt-chalk);
+  background: rgba(235, 233, 228, 0.08);
+}
+
+.gt-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .gt-settings-btn {
   appearance: none;
-  align-self: center;
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
@@ -367,8 +414,6 @@ html {
   position: absolute;
   inset: 0;
   background: linear-gradient(90deg, var(--gt-tracer) 0, var(--gt-tracer) 3rem, rgba(235, 233, 228, 0.3) 3rem, transparent 100%);
-  transform-origin: left;
-  animation: gt-trace-draw 900ms var(--gt-ease) 120ms both;
 }
 
 .gt-stage {
@@ -391,31 +436,23 @@ html {
   margin-left: auto;
 }
 
-.gt-footer-fps {
-  min-width: 3.6rem;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ── Home ────────────────────────────────────────────────── */
+/* ── Home (Play) ─────────────────────────────────────────── */
 
 .gt-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(17rem, 26vw, 30rem);
+  gap: clamp(1.5rem, 4vw, 5rem);
+  align-items: end;
+  height: 100%;
+}
+
+.gt-home-main {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  height: 100%;
-  max-width: min(46rem, 52vw);
+  min-width: 0;
+  max-width: 50rem;
 }
-
-.gt-home > * {
-  animation: gt-rise 560ms var(--gt-ease) both;
-}
-
-.gt-home > :nth-child(1) { animation-delay: 220ms; }
-.gt-home > :nth-child(2) { animation-delay: 280ms; }
-.gt-home > :nth-child(3) { animation-delay: 340ms; }
-.gt-home > :nth-child(4) { animation-delay: 400ms; }
-.gt-home > :nth-child(5) { animation-delay: 460ms; }
 
 .gt-home-kicker {
   margin: 0 0 0.9rem;
@@ -426,7 +463,7 @@ html {
 
 .gt-home-title {
   margin: 0;
-  font-size: clamp(4.4rem, 15vh, 13rem);
+  font-size: clamp(4.4rem, 14vh, 12rem);
   font-weight: 900;
   /* Two stacked lines read as a poster; keep the words whole. */
   max-width: 7.5ch;
@@ -434,46 +471,138 @@ html {
 }
 
 .gt-home-lede {
-  margin: 1.3rem 0 0;
+  margin: 1.2rem 0 0;
   max-width: 34rem;
+  min-height: 3em;
   color: rgba(235, 233, 228, 0.78);
   font-size: 1.05rem;
   line-height: 1.5;
 }
 
-.gt-home-kit {
-  display: flex;
-  margin: clamp(1.25rem, 3.5vh, 2.25rem) 0 1rem;
+/* Mode selector: one row of plain options, the selected one underlined. */
+.gt-mode-select {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  margin: clamp(1.25rem, 3.5vh, 2.25rem) 0 clamp(1rem, 2.6vh, 1.6rem);
   border: 1px solid var(--gt-line);
-  width: min(30rem, 100%);
-  background: rgba(14, 16, 18, 0.55);
+  background: rgba(14, 16, 18, 0.5);
 }
 
-.gt-kit-slot {
+.gt-mode-option {
+  position: relative;
   appearance: none;
-  flex: 1 1 0;
   display: grid;
-  gap: 0.2rem;
-  padding: 0.7rem 1rem 0.75rem;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 0.75rem 1rem 0.85rem;
   border: 0;
   border-right: 1px solid var(--gt-line);
+  border-radius: 0;
   background: transparent;
-  color: var(--gt-chalk);
+  color: rgba(235, 233, 228, 0.6);
   text-align: left;
   cursor: pointer;
-  transition: background-color 140ms ease;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
-.gt-kit-slot:last-child {
+.gt-mode-option:last-child {
   border-right: 0;
 }
 
-.gt-kit-slot:hover {
-  background: rgba(235, 233, 228, 0.07);
+.gt-mode-option::after {
+  content: '';
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: -1px;
+  height: 3px;
+  background: var(--gt-tracer);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 200ms var(--gt-ease);
 }
 
-.gt-kit-slot:focus-visible {
+.gt-mode-option:hover {
+  background: rgba(235, 233, 228, 0.06);
+  color: var(--gt-chalk);
+}
+
+.gt-mode-option.is-selected {
+  background: rgba(255, 91, 20, 0.08);
+  color: var(--gt-chalk);
+}
+
+.gt-mode-option.is-selected::after {
+  transform: scaleX(1);
+}
+
+.gt-mode-option:focus-visible {
   outline-offset: -2px;
+}
+
+.gt-mode-option.is-locked {
+  cursor: default;
+  color: rgba(235, 233, 228, 0.35);
+}
+
+.gt-mode-option.is-locked:hover {
+  background: transparent;
+}
+
+.gt-mode-option-name {
+  font-size: 1.55rem;
+  line-height: 1;
+}
+
+.gt-mode-option-focus {
+  color: var(--gt-steel);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.gt-mode-option.is-selected .gt-mode-option-focus {
+  color: rgba(255, 140, 90, 0.95);
+}
+
+/* Loadout preview on the right of the Play screen. */
+.gt-home-kit {
+  display: grid;
+  gap: 0.75rem;
+  align-self: end;
+}
+
+.gt-kit-card {
+  appearance: none;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.6rem 1rem 0.85rem;
+  border: 1px solid var(--gt-line);
+  border-radius: 0;
+  background: rgba(14, 16, 18, 0.45);
+  color: var(--gt-chalk);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.gt-kit-card:hover {
+  border-color: var(--gt-line-strong);
+  background: rgba(29, 33, 37, 0.6);
+}
+
+.gt-kit-card:focus-visible {
+  outline-offset: 2px;
+}
+
+.gt-kit-preview {
+  height: clamp(5.5rem, 15vh, 9.5rem);
+}
+
+.gt-kit-text {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
 }
 
 .gt-kit-role {
@@ -484,14 +613,31 @@ html {
 
 .gt-kit-name {
   font-family: var(--gt-font-display);
-  font-size: 1.55rem;
+  font-size: 1.7rem;
   font-weight: 800;
   line-height: 1;
   text-transform: uppercase;
 }
 
-.gt-kit-slot--mode .gt-kit-name {
-  color: rgba(235, 233, 228, 0.7);
+/* A gun picture (menu/GunPreview.tsx). */
+.gt-gun-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+
+.gt-gun-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+  transition: opacity 160ms ease;
+}
+
+.gt-gun-preview.is-loading img {
+  opacity: 0.35;
 }
 
 /* ── Shared page header (Playground, Career) ─────────────── */
@@ -515,121 +661,6 @@ html {
   color: rgba(235, 233, 228, 0.7);
   font-size: 0.98rem;
   line-height: 1.5;
-}
-
-/* ── Playground ──────────────────────────────────────────── */
-
-.gt-playground {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-.gt-mode-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
-  gap: 1rem;
-  align-content: start;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.gt-mode-card {
-  position: relative;
-  appearance: none;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.75rem;
-  min-height: clamp(13rem, 34vh, 20rem);
-  padding: 1.3rem 1.4rem 1.4rem;
-  border: 1px solid var(--gt-line);
-  border-radius: 0;
-  background: rgba(21, 24, 27, 0.86);
-  color: var(--gt-chalk);
-  text-align: left;
-  cursor: pointer;
-  overflow: hidden;
-  transition: border-color 160ms ease, background-color 160ms ease;
-}
-
-/* Accent edge grows down the left side when hovered or selected. */
-.gt-mode-card::before {
-  content: '';
-  position: absolute;
-  left: -1px;
-  top: -1px;
-  bottom: -1px;
-  width: 3px;
-  background: var(--gt-chalk);
-  transform: scaleY(0);
-  transform-origin: top;
-  transition: transform 260ms var(--gt-ease);
-}
-
-.gt-mode-card:hover {
-  border-color: var(--gt-line-strong);
-  background: rgba(29, 33, 37, 0.92);
-}
-
-.gt-mode-card:hover::before {
-  transform: scaleY(1);
-}
-
-.gt-mode-card.is-selected {
-  border-color: rgba(255, 91, 20, 0.55);
-}
-
-.gt-mode-card.is-selected::before {
-  transform: scaleY(1);
-  background: var(--gt-tracer);
-}
-
-.gt-mode-card.is-locked {
-  cursor: default;
-  background: rgba(14, 16, 18, 0.7);
-  color: rgba(235, 233, 228, 0.6);
-}
-
-.gt-mode-card.is-locked:hover::before {
-  transform: scaleY(0);
-}
-
-.gt-mode-status {
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--gt-steel);
-}
-
-.gt-mode-card.is-selected .gt-mode-status {
-  color: var(--gt-tracer);
-}
-
-.gt-mode-name {
-  font-size: clamp(2.2rem, 5.2vh, 3.4rem);
-  font-weight: 900;
-  max-width: 8ch;
-}
-
-.gt-mode-summary {
-  font-size: 0.92rem;
-  line-height: 1.5;
-  color: rgba(235, 233, 228, 0.72);
-}
-
-.gt-mode-card.is-locked .gt-mode-summary {
-  color: rgba(235, 233, 228, 0.5);
-}
-
-.gt-mode-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: auto;
-}
-
-.gt-playground-foot {
-  padding-top: clamp(1rem, 3vh, 2rem);
 }
 
 /* ── Career placeholder ──────────────────────────────────── */
@@ -1386,10 +1417,6 @@ html {
   to { opacity: 1; transform: none; }
 }
 
-@keyframes gt-trace-draw {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .gt-menu *,
@@ -1421,7 +1448,7 @@ html {
 
 @media (max-width: 1100px) {
   .gt-home {
-    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr) 16rem;
   }
 
   .gt-loadout {
@@ -1438,6 +1465,26 @@ html {
 }
 
 @media (max-height: 800px) {
+  .gt-home-title {
+    font-size: clamp(3.6rem, 12vh, 7rem);
+  }
+
+  .gt-home-lede {
+    margin-top: 0.8rem;
+  }
+
+  .gt-mode-select {
+    margin: 1.1rem 0;
+  }
+
+  .gt-loadout-previews .gt-gun-preview {
+    height: 4.6rem;
+  }
+
+  .gt-gun-detail-name {
+    font-size: 3.2rem;
+  }
+
   .gt-gun-card {
     padding: 0.5rem 0.75rem 0.6rem;
   }
@@ -1470,4 +1517,140 @@ html {
 .gt-settings * {
   scrollbar-width: thin;
   scrollbar-color: rgba(235, 233, 228, 0.25) transparent;
+}
+
+/* ── Loadout previews ────────────────────────────────────── */
+
+.gt-loadout-previews {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 1.1rem;
+}
+
+.gt-loadout-preview {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.5rem 0.7rem 0.6rem;
+  border: 1px solid var(--gt-line);
+  background: rgba(235, 233, 228, 0.02);
+  transition: border-color 140ms ease;
+}
+
+.gt-loadout-preview.is-shown {
+  border-color: rgba(255, 91, 20, 0.6);
+}
+
+.gt-loadout-preview .gt-gun-preview {
+  height: clamp(4.6rem, 11vh, 7.5rem);
+}
+
+.gt-loadout-preview-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--gt-steel);
+}
+
+.gt-loadout-preview-label strong {
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-display);
+  font-size: 1.15rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+/* ── Fullscreen prompt ───────────────────────────────────── */
+
+.gt-btn--accent {
+  border-color: var(--gt-tracer);
+  background: var(--gt-tracer);
+  color: var(--gt-tracer-ink);
+}
+
+.gt-btn--accent:hover {
+  border-color: var(--gt-chalk);
+  background: var(--gt-chalk);
+  color: var(--gt-tracer-ink);
+}
+
+.gt-fs-prompt {
+  position: absolute;
+  z-index: 2;
+  top: 5.4rem;
+  right: var(--gt-pad-x);
+  width: min(22rem, calc(100vw - 2rem));
+  padding: 1rem 1.1rem 0.9rem;
+  border: 1px solid var(--gt-line-strong);
+  border-top: 3px solid var(--gt-tracer);
+  background: rgba(14, 16, 18, 0.96);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  animation: gt-rise 260ms var(--gt-ease) 300ms both;
+}
+
+.gt-fs-prompt-title {
+  margin: 0;
+  font-family: var(--gt-font-display);
+  font-size: 1.6rem;
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.gt-fs-prompt-copy {
+  margin: 0.5rem 0 0.9rem;
+  color: rgba(235, 233, 228, 0.72);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.gt-fs-prompt-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.gt-fs-prompt-actions .gt-btn {
+  min-height: 2.4rem;
+}
+
+.gt-fs-prompt-never {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  color: rgba(235, 233, 228, 0.65);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.gt-fs-prompt-never input {
+  width: 0.95rem;
+  height: 0.95rem;
+  margin: 0;
+  accent-color: var(--gt-tracer);
+}
+
+/* ── Entering a range ────────────────────────────────────── */
+
+/* Graphite that fades off the scene as a range starts (GameRoot). */
+.gt-enter-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  pointer-events: none;
+  background: var(--gt-graphite-950);
+  animation: gt-enter-fade 360ms ease-out both;
+}
+
+@keyframes gt-enter-fade {
+  from { opacity: 1; }
+  to { opacity: 0; visibility: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gt-enter-fade {
+    animation-duration: 1ms;
+  }
 }

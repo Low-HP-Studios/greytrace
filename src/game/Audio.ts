@@ -7,7 +7,6 @@ export type FootstepVariant = 'left' | 'right' | 'sometimes';
 
 export type AudioVolumeSettings = {
   master: number;
-  music: number;
   gunshot: number;
   footsteps: number;
   hit: number;
@@ -144,7 +143,6 @@ const AUDIO_URL_CANDIDATES: Record<AudioBufferKey, readonly string[]> = {
 
 export const DEFAULT_AUDIO_VOLUMES: AudioVolumeSettings = {
   master: 0.5,
-  music: 0.1,
   gunshot: 1,
   footsteps: 0.1,
   hit: 1,
@@ -1031,9 +1029,13 @@ export class AudioManager {
 
   /**
    * Synthesized playground cues (no sound files): course checkpoint, finish
-   * and fall, and a drone breaking apart (a short crackle and falling chirp).
+   * and fall, a drone breaking apart (a short crackle and falling chirp), a
+   * section powering up or down (a rising or falling sweep) and an option
+   * plate click.
    */
-  playPlaygroundCue(kind: 'checkpoint' | 'finish' | 'fail' | 'droneBreak') {
+  playPlaygroundCue(
+    kind: 'checkpoint' | 'finish' | 'fail' | 'droneBreak' | 'sectionOn' | 'sectionOff' | 'option',
+  ) {
     const context = this.context;
     const output = kind === 'droneBreak' ? this.hitGain : this.uiGain;
     if (!context || context.state !== 'running' || !output) {
@@ -1078,6 +1080,46 @@ export class AudioManager {
       chirpGain.connect(output);
       chirp.start(now);
       chirp.stop(now + 0.18);
+      return;
+    }
+
+    if (kind === 'sectionOn' || kind === 'sectionOff' || kind === 'option') {
+      const on = kind === 'sectionOn';
+      const sweep = context.createOscillator();
+      sweep.type = kind === 'option' ? 'square' : 'sawtooth';
+      const [from, to, length] = kind === 'option'
+        ? [1250, 1250, 0.05]
+        : on
+        ? [240, 960, 0.2]
+        : [820, 180, 0.24];
+      sweep.frequency.setValueAtTime(from, now);
+      sweep.frequency.exponentialRampToValueAtTime(to, now + length);
+      const filter = context.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = kind === 'option' ? 3200 : 2200;
+      const sweepGain = context.createGain();
+      sweepGain.gain.setValueAtTime(0.0001, now);
+      sweepGain.gain.exponentialRampToValueAtTime(kind === 'option' ? 0.05 : 0.09, now + 0.012);
+      sweepGain.gain.exponentialRampToValueAtTime(0.0001, now + length + 0.04);
+      sweep.connect(filter);
+      filter.connect(sweepGain);
+      sweepGain.connect(output);
+      sweep.start(now);
+      sweep.stop(now + length + 0.06);
+      if (on) {
+        // A bright confirm blip at the top of the sweep.
+        const blip = context.createOscillator();
+        blip.type = 'sine';
+        blip.frequency.setValueAtTime(1440, now + 0.17);
+        const blipGain = context.createGain();
+        blipGain.gain.setValueAtTime(0.0001, now + 0.17);
+        blipGain.gain.exponentialRampToValueAtTime(0.12, now + 0.18);
+        blipGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+        blip.connect(blipGain);
+        blipGain.connect(output);
+        blip.start(now + 0.17);
+        blip.stop(now + 0.34);
+      }
       return;
     }
 

@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Perf } from "r3f-perf";
@@ -48,13 +49,24 @@ import { CANVAS_CAMERA, CANVAS_GL, TARGET_FLASH_MS } from "./scene-constants";
 import { countProbeRender } from "./runtime/perf-probe";
 import { PerfProbe } from "./runtime/PerfProbe";
 import { perfProbe } from "./runtime/perf-probe";
-import { DynamicResolution, SceneFramePacer } from "./runtime/FrameRateControl";
+import {
+  DynamicResolution,
+  PausedClockRebase,
+  SceneFramePacer,
+} from "./runtime/FrameRateControl";
 import { publishRenderScale } from "../hud/perf-metrics-store";
 import { PlaygroundHud } from "../hud/PlaygroundHud";
 import { PlaygroundBots } from "./playground/PlaygroundBots";
 import { PlaygroundController } from "./playground/PlaygroundController";
 import { PlaygroundDrones } from "./playground/PlaygroundDrones";
 import { PlaygroundStatic } from "./playground/PlaygroundStatic";
+import { PlaygroundActivators } from "./playground/PlaygroundActivators";
+import { spawnSectionFor } from "./playground/layout";
+import {
+  getPlaygroundHud,
+  type PlaygroundSections,
+  subscribePlaygroundHud,
+} from "./playground/playground-store";
 import { SunLight } from "./SunLight";
 import { BlobShadows } from "./BlobShadows";
 import { SUN_SHADOW_PROFILES } from "./runtime/sun-shadow";
@@ -183,6 +195,15 @@ type SceneProps = {
   characterOverride?: CharacterModelOverride;
   onPauseMenuToggle?: () => void;
 };
+
+const getPlaygroundSections = () => getPlaygroundHud().sections;
+
+/** The section a target belongs to (range dummies, bots, drones). */
+function isTargetSectionOff(target: TargetState, sections: PlaygroundSections) {
+  if (target.kind === "bot") return !sections.bots;
+  if (target.kind === "drone") return !sections.drones;
+  return !sections.range;
+}
 
 function waitForAnimationFrame() {
   return new Promise<void>((resolve) => {
@@ -317,6 +338,16 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   const recoveringContextRef = useRef(false);
   const [runtimeAssetsReady, setRuntimeAssetsReady] = useState(false);
   sceneTargetsRef.current = targets;
+  // Playground sections that are off: their targets are not drawn or updated
+  // (the components below) and count as disabled for the gameplay runtime,
+  // so they are never hit and the range dummies do not block the player.
+  const playgroundSections = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundSections);
+  const runtimeTargets = useMemo(() => {
+    if (playgroundSections.range && playgroundSections.bots && playgroundSections.drones) return targets;
+    return targets.map((target) =>
+      !target.disabled && isTargetSectionOff(target, playgroundSections) ? { ...target, disabled: true } : target
+    );
+  }, [playgroundSections, targets]);
   const resetTimeoutsRef = useRef<Map<string, number>>(new Map());
   const compileReady = booting && runtimeAssetsReady;
   const isPlaying = presentation.phase === "playing";
@@ -327,6 +358,9 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
     ? MENU_FRAME_RATE
     : TRANSITION_FRAME_RATE;
   const paceEnabled = paceFps > 0;
+  // The menu draws its own backdrop over the scene, so no frames are drawn
+  // under it (the canvas is hidden too, see App.css).
+  const scenePaused = !booting && presentation.phase === "menu";
   const isBootReveal = presentation.phase === "bootReveal";
   const isLobbyStage = presentation.phase === "menu";
   const renderedPracticeMap = !booting && presentation.phase === "playing"
@@ -572,10 +606,11 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       dpr={dpr}
       camera={CANVAS_CAMERA}
       gl={canvasGl}
-      frameloop={paceEnabled ? "never" : "always"}
+      frameloop={paceEnabled || scenePaused ? "never" : "always"}
     >
       <SceneContextRecoveryWatcher onContextLost={handleSceneContextLost} />
-      <SceneFramePacer enabled={paceEnabled} fps={paceFps} />
+      <SceneFramePacer enabled={paceEnabled && !scenePaused} fps={paceFps} />
+      <PausedClockRebase paused={scenePaused} />
       <DynamicResolution
         active={settings.dynamicResolution && isPlaying && gameplayInputEnabled}
         fpsCap={settings.fpsCap}
@@ -624,6 +659,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         loadCharacterAsset={deferredAssetsEnabled}
         characterOverride={characterOverride}
         visualRegistryRef={targetVisualRegistryRef}
+        active={playgroundSections.range}
       />
       <StressBoxes
         count={practiceMap.supportsStressMode ? stressCount : 0}
@@ -633,6 +669,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         ? (
           <>
             <PlaygroundStatic shadows={settings.shadows && worldTheme > 0.6} />
+            <PlaygroundActivators />
             <PlaygroundBots
               targets={targets}
               shadows={settings.shadows && worldTheme > 0.6}
@@ -640,15 +677,19 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
               loadCharacterAsset={deferredAssetsEnabled}
               characterOverride={characterOverride}
               visualRegistryRef={targetVisualRegistryRef}
+              active={playgroundSections.bots}
             />
             <PlaygroundDrones
               targets={targets}
               reveal={presentation.targetReveal}
               visualRegistryRef={targetVisualRegistryRef}
+              active={playgroundSections.drones}
             />
             <PlaygroundController
               runtimeRef={runtimeRef}
               enabled={isPlaying && gameplayInputEnabled}
+              phase={presentation.phase}
+              spawnSection={spawnSectionFor(practiceMap.id)}
             />
           </>
         )
@@ -666,7 +707,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         weaponAlignment={settings.weaponAlignment}
         movement={settings.movement}
         loadout={settings.loadout}
-        targets={targets}
+        targets={runtimeTargets}
         targetVisualRegistryRef={targetVisualRegistryRef}
         onTargetHit={handleTargetHit}
         onResetTargets={handleResetTargets}

@@ -1,9 +1,10 @@
 /**
- * Modes shown in the menu's Playground tab and on the home screen.
+ * Modes listed in the mode selector on the menu's Play screen.
  *
  * To add a mode, append an entry. A mode with a `mapId` is playable and
  * selecting it selects that practice map; a mode without one shows as
- * "In development" and cannot be picked.
+ * "In development" and cannot be picked. Mark a mode `internal` to list it
+ * only on the dev server or with `?internal` in the URL.
  */
 import type { MapId } from "../types";
 
@@ -17,6 +18,8 @@ export type MenuMode = {
   focus: readonly string[];
   /** Practice map this mode loads; leave out while the mode is not built. */
   mapId?: MapId;
+  /** Listed only on the dev server or with `?internal` in the URL. */
+  internal?: boolean;
 };
 
 export const MENU_MODES: readonly MenuMode[] = [
@@ -48,8 +51,22 @@ export const MENU_MODES: readonly MenuMode[] = [
     summary: "A timed run of mantles, vaults, slide ramps, wall jumps and jump gaps, with checkpoints and a best time.",
     focus: ["Slides", "Jumps", "Routes"],
     mapId: "course",
+    // Testing leftovers on the live site: dev server or ?internal only.
+    internal: true,
   },
 ];
+
+function showInternalModes(): boolean {
+  if (import.meta.env.DEV) return true;
+  if (typeof window === "undefined") return false;
+  return new URLSearchParams(window.location.search).has("internal");
+}
+
+/** The modes the menu lists: every mode, less `internal` ones on the live site. */
+export function getListedMenuModes(): readonly MenuMode[] {
+  const showInternal = showInternalModes();
+  return MENU_MODES.filter((mode) => showInternal || !mode.internal);
+}
 
 export function isModePlayable(mode: MenuMode): mode is MenuMode & { mapId: MapId } {
   return mode.mapId !== undefined;
