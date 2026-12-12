@@ -113,3 +113,20 @@ export function withGraphicsChange(
   const next = { ...settings, ...change };
   return { ...next, graphicsPreset: matchGraphicsPreset(next) };
 }
+
+/**
+ * Detail level of the beach environment (sea, sand, palms, sky clouds). It
+ * follows the graphics settings instead of being a setting of its own: Low,
+ * or a custom set with shadows off and a reduced render scale, is "low";
+ * high-quality shadows are "high"; everything else is "medium".
+ */
+export type EnvironmentQuality = "low" | "medium" | "high";
+
+export function getEnvironmentQuality(
+  settings: Pick<GameSettings, "graphicsPreset" | "shadows" | "shadowQuality" | "pixelRatioScale">,
+): EnvironmentQuality {
+  if (settings.graphicsPreset === "low") return "low";
+  if (!settings.shadows && settings.pixelRatioScale < 1) return "low";
+  if (settings.shadows && settings.shadowQuality === "high") return "high";
+  return "medium";
+}

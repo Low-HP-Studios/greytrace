@@ -1,9 +1,12 @@
 import { loadAudioBuffer } from './AssetLoader';
 import { GunSoundPlayer, type ReloadCue } from './audio/gun-sounds';
+import { SurfaceStepPlayer } from './audio/surface-steps';
 import type { WeaponKind } from './Weapon';
 import type { WeaponId } from './weapons/catalog';
 
 export type FootstepVariant = 'left' | 'right' | 'sometimes';
+/** Ground under the feet: the beach surfaces have their own steps. */
+export type FootstepSurfaceKind = 'default' | 'sand' | 'water';
 
 export type AudioVolumeSettings = {
   master: number;
@@ -162,6 +165,8 @@ export class AudioManager {
   private nextGunVoiceIndex = 0;
   /** Each gun's own sound set; until one is loaded the gun uses playGunshot. */
   private gunSounds: GunSoundPlayer | null = null;
+  /** Sand and shallow-water steps (beach), made with the context. */
+  private surfaceSteps: SurfaceStepPlayer | null = null;
   private wantedGunSounds: WeaponId[] = [];
   private buffers: LoadedBuffers = {
     rifleShot: null,
@@ -232,7 +237,10 @@ export class AudioManager {
       return;
     }
 
-    await Promise.all(AUDIO_BUFFER_KEYS.map((key) => this.prepareBuffer(key)));
+    await Promise.all([
+      ...AUDIO_BUFFER_KEYS.map((key) => this.prepareBuffer(key)),
+      this.surfaceSteps?.preload(),
+    ]);
   }
 
   async prepareBuffer(key: AudioBufferKey): Promise<boolean> {
@@ -314,8 +322,15 @@ export class AudioManager {
     this.applyVolumeSettings();
   }
 
-  playFootstep(variant: FootstepVariant, filePlaybackRate?: number) {
+  playFootstep(
+    variant: FootstepVariant,
+    filePlaybackRate?: number,
+    surface: FootstepSurfaceKind = 'default',
+  ) {
     if (!this.context || this.context.state !== 'running') {
+      return;
+    }
+    if (surface !== 'default' && this.surfaceSteps?.play(surface, filePlaybackRate ?? 1)) {
       return;
     }
     this.playFootstepInternal(variant, filePlaybackRate);
@@ -1158,6 +1173,7 @@ export class AudioManager {
     this.cancelSniperShelling();
     this.gunSounds?.stopAll();
     this.gunSounds = null;
+    this.surfaceSteps = null;
     this.gunVoicePool = [];
     if (this.context) {
       void this.context.close();
@@ -1213,6 +1229,7 @@ export class AudioManager {
     this.applyVolumeSettings();
     this.whiteNoiseBuffer = createWhiteNoiseBuffer(this.context, 0.2);
     this.gunSounds = new GunSoundPlayer(this.context, this.gunGain);
+    this.surfaceSteps = new SurfaceStepPlayer(this.context, this.footstepGain);
     for (const id of this.wantedGunSounds) {
       void this.gunSounds.preload(id);
     }

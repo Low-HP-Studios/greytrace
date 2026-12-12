@@ -12,8 +12,12 @@ import type { ShadowQuality } from "../../types";
  * blob shadow instead (BlobShadows.tsx), faded in near the box edge.
  */
 
-/** Direction towards the sun: the sky sun's bearing, about 62 degrees up. */
-export const SUN_DIRECTION = new THREE.Vector3(0.6, 1.88, -0.8).normalize();
+/**
+ * Direction towards the sun: a golden-hour sun about 14 degrees up, off to
+ * the right of the down-range view (+X, -Z) so the player never aims into it.
+ * The sky (DaySky.tsx) draws its disc in this direction.
+ */
+export const SUN_DIRECTION = new THREE.Vector3(0.776, 0.242, -0.582).normalize();
 /** Light distance from the focus point along SUN_DIRECTION. */
 export const SUN_DISTANCE = 100;
 /** Half the depth of the shadow box along the light, centred on the focus. */
