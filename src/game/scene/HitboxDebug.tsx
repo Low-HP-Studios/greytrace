@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import type { HitboxPart, HitboxRig, HitboxZone } from "../hitboxes";
-import { raycastVisibleTargets, type TargetVisualRegistryRef } from "../target-logic";
+import { createHitboxHit, HITBOX_PART_ZONE, type HitboxPart, type HitboxRig, type HitboxZone } from "../hitboxes";
+import {
+  raycastVisibleTargets,
+  type TargetRaycastHit,
+  type TargetVisualRegistryRef,
+} from "../target-logic";
 import type { TargetState } from "../types";
 import type { WeaponId } from "../weapons/catalog";
 import {
@@ -13,6 +17,13 @@ import {
   toVector,
   type Vec3Like,
 } from "./hitbox-debug";
+import {
+  addCoverageView,
+  bakeSkinnedTriangles,
+  type CoverageMesh,
+  type CoverageView,
+  emptyCoverage,
+} from "./hitbox-coverage";
 
 const ZONE_COLORS: Record<HitboxZone, string> = {
   head: "#ff3b3b",
@@ -29,6 +40,9 @@ function buildRigDrawing(rig: HitboxRig): DrawnRig {
   rig.shapes.forEach((shape, index) => {
     const geometry = shape.kind === "capsule"
       ? new THREE.CapsuleGeometry(shape.localRadius, shape.localLength, 2, 8)
+      : shape.kind === "ellipsoid"
+      // Unit sphere: the shape's local matrix scales it to the semi-axes.
+      ? new THREE.SphereGeometry(1, 12, 8)
       : new THREE.BoxGeometry(shape.half.x * 2, shape.half.y * 2, shape.half.z * 2);
     const material = new THREE.MeshBasicMaterial({
       color: ZONE_COLORS[shape.zone],
@@ -193,9 +207,65 @@ export function HitboxDebugOverlay({
         partLoose,
       };
     };
+    // World bounds of the posed mesh and the root position (floating-feet checks).
+    debug.meshBounds = (id: string) => {
+      const handle = registryRef?.current.get(id);
+      if (!handle?.hitboxes) return null;
+      handle.root.updateWorldMatrix(true, true);
+      const rig = handle.hitboxes;
+      const mesh = bakeSkinnedTriangles(handle.shootableMeshes, (bone) => rig.partOfBone(bone));
+      const box = new THREE.Box3();
+      const v = new THREE.Vector3();
+      for (let i = 0; i < mesh.positions.length; i += 3) box.expandByPoint(v.fromArray(mesh.positions, i));
+      const root = handle.root.getWorldPosition(new THREE.Vector3());
+      return { min: box.min.toArray(), max: box.max.toArray(), root: root.toArray(), scale: handle.root.scale.x };
+    };
+    // Mesh-vs-hitbox coverage over many views (hitbox-coverage.ts). Works on
+    // dead targets too (their pose is still measured).
+    debug.coverage = (id: string, views: CoverageView[], cell = 0.01) => {
+      const handle = registryRef?.current.get(id);
+      if (!handle) return null;
+      const out = emptyCoverage();
+      const center = new THREE.Vector3();
+      const front = new THREE.Vector3();
+      let radius = 0;
+      let mesh: CoverageMesh | null = null;
+      let hitTest: ((ray: THREE.Ray) => string | null) | null = null;
+      if (handle.hitboxes) {
+        const rig = handle.hitboxes;
+        handle.root.updateWorldMatrix(true, true);
+        rig.update();
+        center.copy(rig.worldBoundsCenter);
+        radius = rig.worldBoundsRadius;
+        mesh = bakeSkinnedTriangles(handle.shootableMeshes, (bone) => rig.partOfBone(bone));
+        const hit = createHitboxHit();
+        hitTest = (ray) => (rig.raycast(ray, Infinity, hit, true) ? hit.part : null);
+      } else if (handle.raycast) {
+        const drone = (window as unknown as {
+          __droneTriangles?: (id: string) => { mesh: CoverageMesh; center: number[]; radius: number } | null;
+        }).__droneTriangles?.(id);
+        if (!drone) return null;
+        mesh = drone.mesh;
+        center.fromArray(drone.center);
+        radius = drone.radius;
+        const raycast = handle.raycast;
+        const hit: TargetRaycastHit = {
+          id: "", zone: "body", part: null, point: new THREE.Vector3(), normal: new THREE.Vector3(), distance: 0,
+        };
+        hitTest = (ray) => (raycast(ray, Infinity, hit) ? "drone" : null);
+      }
+      if (!mesh || !hitTest) return null;
+      // The root faces -Z in its own frame (the model is turned half round).
+      handle.root.getWorldDirection(front).negate().setY(0).normalize();
+      const zoneOf = (label: string) => HITBOX_PART_ZONE[label as HitboxPart] ?? label;
+      for (const view of views) {
+        addCoverageView(out, mesh, center, radius, front, view, cell, hitTest, zoneOf);
+      }
+      return out;
+    };
     return () => {
       const w = window as unknown as { __hitboxDebug?: DebugApi };
-      for (const key of ["list", "partCenter", "shapes", "ray", "fire", "fireAtPart", "meshRay", "overlay", "motion", "compare"]) {
+      for (const key of ["list", "partCenter", "shapes", "ray", "fire", "fireAtPart", "meshRay", "overlay", "motion", "compare", "coverage", "meshBounds"]) {
         delete w.__hitboxDebug?.[key];
       }
     };
