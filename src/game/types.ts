@@ -50,6 +50,9 @@ export type ControlBindings = {
   peekRight: string;
 };
 
+/** The camera starts in first person (toggleView switches to third person). */
+export const DEFAULT_FIRST_PERSON = true;
+
 export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
   moveForward: 'KeyW',
   moveBackward: 'KeyS',

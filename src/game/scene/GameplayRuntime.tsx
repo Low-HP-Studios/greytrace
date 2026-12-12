@@ -293,6 +293,8 @@ const THIRD_PERSON_MAX_SWING = THREE.MathUtils.degToRad(50);
 const PISTOL_TWIST_REDUCTION = 0.8;
 /** How fast the stance blends follow their targets (1/s, THREE.MathUtils.damp). */
 const STANCE_BLEND_RATE = 10;
+/** First person sprint carry blend rate (1/s). */
+const FP_SPRINT_BLEND_RATE = 6;
 const ARM_IK_BLEND_RATE = 14;
 /** The pistol stays at eye line this long after a shot. */
 const PISTOL_AIM_HOLD_MS = 900;
@@ -307,6 +309,7 @@ const _stancePlacement: WeaponStancePlacement = {
   pistolPose: null,
   chestQuaternion: null,
   holster: null,
+  firstPersonSprint: 0,
 };
 const _pistolPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _chestFramePos = new THREE.Vector3();
@@ -585,6 +588,8 @@ export const GameplayRuntime = forwardRef<
   const stanceBlendRef = useRef({
     aim: 0,
     sprint: 0,
+    /** First person sprint carry (eased into weapon-visuals.ts' camera-held gun). */
+    fpSprint: 0,
     twist: 0,
     right: 0,
     left: 0,
@@ -2480,6 +2485,14 @@ export const GameplayRuntime = forwardRef<
       STANCE_BLEND_RATE,
       clampedDelta,
     );
+    // First person: the gun swings into the sprint carry a little slower than
+    // the third-person blend, and not while reloading or switching.
+    stanceBlend.fpSprint = THREE.MathUtils.damp(
+      stanceBlend.fpSprint,
+      firstPerson && runAnimActive && !adsActive && !weaponReload.active && !switchState.active ? 1 : 0,
+      FP_SPRINT_BLEND_RATE,
+      clampedDelta,
+    );
     stanceBlend.twist = THREE.MathUtils.damp(
       stanceBlend.twist,
       pistolHeld && presentation.phase === "playing" ? 1 : 0,
@@ -2491,6 +2504,9 @@ export const GameplayRuntime = forwardRef<
       // Bones are current after the clip, torso and first-person adjustments.
       playerChar.updateMatrixWorld(true);
       stancePlacement = _stancePlacement;
+      // Eased (smoothstep) so the gun starts and settles gently.
+      _stancePlacement.firstPersonSprint = stanceBlend.fpSprint * stanceBlend.fpSprint *
+        (3 - 2 * stanceBlend.fpSprint);
       _stancePlacement.chestQuaternion = getChestFrame(
           stanceSkeleton,
           _chestFramePos,
