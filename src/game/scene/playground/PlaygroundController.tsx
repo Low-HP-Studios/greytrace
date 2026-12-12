@@ -2,36 +2,45 @@ import { type RefObject, useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { sharedAudioManager } from "../../Audio";
+import { INTERNAL_CONTENT } from "../../internal";
+import type { ExperiencePhase } from "../../types";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import {
   BOT_ARENA,
   type CourseGate,
   DRONE_FIELD,
   MOVEMENT_COURSE,
-  PLAYGROUND_AREAS,
+  PLAYGROUND_SECTION_IDS,
+  PLAYGROUND_SECTIONS,
   type PlaygroundAreaId,
+  type PlaygroundSectionId,
   rectContains,
+  SECTION_EXIT_MARGIN,
+  sectionContains,
+  VISIBLE_PLAYGROUND_AREAS,
 } from "./layout";
 import {
-  BOT_DIFFICULTIES,
-  BOT_SPEEDS,
-  cycleBotDifficulty,
-  cycleBotSpeed,
   formatCourseTime,
   getPlaygroundHud,
   recordCourseTime,
+  resetPlaygroundSections,
   setCourseHud,
+  setGunPickerOpen,
   setPlaygroundActive,
   setPlaygroundArea,
   showPlaygroundToast,
   togglePlaygroundHelp,
 } from "./playground-store";
+import { stepBotDifficulty, switchPlaygroundSection } from "./sections";
 
 /**
- * Playground glue inside the canvas: the area hotkeys (H list, 3-6 teleport,
- * G course restart, B bot speed) and the movement-course run (start, ordered
- * checkpoints, fall respawns, finish and best time). Reads the player's feet
- * position each frame; writes the HUD store only on events.
+ * Playground glue inside the canvas: the hotkeys (H list, 3-5 teleport, N bot
+ * difficulty, B gun picker; with internal content 6 and G for the course),
+ * the sections (the spawn's section starts on; leaving a section's area turns
+ * it off; shots on the activator plates turn them on, PlaygroundActivators)
+ * and the movement-course run (internal only: start, ordered checkpoints,
+ * fall respawns, finish and best time). Reads the player's feet position
+ * each frame; writes the store only on events.
  */
 
 const COURSE = MOVEMENT_COURSE;
@@ -51,7 +60,7 @@ function inGate(gate: CourseGate, x: number, y: number, z: number) {
 }
 
 function areaAt(x: number, z: number): PlaygroundAreaId {
-  if (rectContains(COURSE.bounds, x, z)) return "course";
+  if (INTERNAL_CONTENT && rectContains(COURSE.bounds, x, z)) return "course";
   if (rectContains(BOT_ARENA.floor, x, z)) return "bots";
   if (rectContains(DRONE_FIELD.floor, x, z)) return "drones";
   return "range";
@@ -60,19 +69,40 @@ function areaAt(x: number, z: number): PlaygroundAreaId {
 export function PlaygroundController({
   runtimeRef,
   enabled,
+  phase,
+  spawnSection,
 }: {
   runtimeRef: RefObject<GameplayRuntimeHandle | null>;
   /** Gameplay is live (playing, input enabled). */
   enabled: boolean;
+  phase: ExperiencePhase;
+  /** The section the selected map spawns in; on at the start of play. */
+  spawnSection: PlaygroundSectionId | null;
 }) {
   const runRef = useRef<CourseRun>({ status: "idle", startMs: 0, checkpoint: 0, finishWarnUntil: 0 });
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
+  /** Sections the player is in (with the exit margin), for the enter hint. */
+  const insideRef = useRef<Record<PlaygroundSectionId, boolean>>({ range: false, bots: false, drones: false });
 
   useEffect(() => {
     setPlaygroundActive(enabled);
     return () => setPlaygroundActive(false);
   }, [enabled]);
+
+  // Each run starts with only the spawn's section on (also behind the menu,
+  // so the entry transition shows it).
+  useEffect(() => {
+    if (phase !== "entering" && phase !== "menu") return;
+    resetPlaygroundSections(spawnSection);
+    insideRef.current = { range: false, bots: false, drones: false };
+    if (spawnSection) insideRef.current[spawnSection] = true;
+  }, [phase, spawnSection]);
+
+  useEffect(() => () => {
+    resetPlaygroundSections(null);
+    setGunPickerOpen(false);
+  }, []);
 
   useEffect(() => {
     setCourseHud({ checkpointCount: COURSE.checkpoints.length });
@@ -103,22 +133,21 @@ export function PlaygroundController({
         return;
       }
       if (event.code === "KeyB") {
-        const speed = cycleBotSpeed();
-        showPlaygroundToast(`Bot speed: ${BOT_SPEEDS[speed].label}`);
+        // GameRoot pauses gameplay and releases the pointer while it is open.
+        setGunPickerOpen(true);
         return;
       }
       if (event.code === "KeyN") {
-        const difficulty = cycleBotDifficulty();
-        showPlaygroundToast(`Bot difficulty: ${BOT_DIFFICULTIES[difficulty].label}`);
+        stepBotDifficulty();
         return;
       }
-      if (event.code === "KeyG") {
+      if (event.code === "KeyG" && INTERNAL_CONTENT) {
         teleport(COURSE.start.respawn, COURSE.start.yaw, -0.05);
         setRun("ready");
         showPlaygroundToast("Course reset");
         return;
       }
-      const area = PLAYGROUND_AREAS.find((entry) => entry.hotkey === event.code);
+      const area = VISIBLE_PLAYGROUND_AREAS.find((entry) => entry.hotkey === event.code);
       if (area) {
         teleport(area.spawn.position, area.spawn.yaw, area.spawn.pitch);
         if (runRef.current.status === "running") setRun("idle");
@@ -136,6 +165,24 @@ export function PlaygroundController({
     const { x, y, z } = position;
     setPlaygroundArea(areaAt(x, z));
 
+    // Sections: off once the player leaves the area; a hint on entering one
+    // that is off.
+    const sections = getPlaygroundHud().sections;
+    for (const id of PLAYGROUND_SECTION_IDS) {
+      const section = PLAYGROUND_SECTIONS[id];
+      const inside = insideRef.current[id]
+        ? sectionContains(section, x, z, SECTION_EXIT_MARGIN)
+        : sectionContains(section, x, z);
+      if (inside === insideRef.current[id]) continue;
+      insideRef.current[id] = inside;
+      if (!inside && sections[id]) {
+        switchPlaygroundSection(id, false, "left");
+      } else if (inside && !sections[id]) {
+        showPlaygroundToast(`${section.name}: shoot the plate to start`, 2200);
+      }
+    }
+
+    if (!INTERNAL_CONTENT) return;
     const run = runRef.current;
     const nowMs = performance.now();
 

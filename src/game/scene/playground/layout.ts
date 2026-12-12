@@ -1,4 +1,5 @@
 import type { BlockingVolume, WalkableRamp, WalkableSurface } from "../../map-layout";
+import { INTERNAL_CONTENT } from "../../internal";
 import type { TargetState } from "../../types";
 
 /**
@@ -39,6 +40,8 @@ export type PlaygroundArea = {
   description: string;
   /** Key that teleports here in game (KeyboardEvent.code). */
   hotkey: string;
+  /** Internal testing content: only in dev or with `?internal` (internal.ts). */
+  internal?: boolean;
   /** Accent colour of the area's trims and signs. */
   accent: string;
   spawn: {
@@ -92,9 +95,15 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
     description: "Mantles, vaults, slide ramps, wall jumps and jump gaps against the clock.",
     hotkey: "Digit6",
     accent: PLAYGROUND_ACCENTS.course,
+    internal: true,
     spawn: { position: [-26, 0, 40], yaw: YAW_POS_X, pitch: -0.05 },
   },
 ];
+
+/** The areas this build shows (the course only with internal content). */
+export const VISIBLE_PLAYGROUND_AREAS: readonly PlaygroundArea[] = PLAYGROUND_AREAS.filter(
+  (area) => !area.internal || INTERNAL_CONTENT,
+);
 
 export function getPlaygroundArea(id: PlaygroundAreaId): PlaygroundArea {
   return PLAYGROUND_AREAS.find((area) => area.id === id) ?? PLAYGROUND_AREAS[0];
@@ -433,7 +442,175 @@ const DRONE_FIELD_MARKINGS: FloorMarking[] = [
   ...[-50, -60, -70].map((x): FloorMarking => ({ minX: x - 0.15, maxX: x + 0.15, minZ: 12, maxZ: 64, color: D, opacity: 0.4 })),
 ];
 
+// ── Sections and activators ──────────────────────────────────
+//
+// The target lanes, the bot arena and the drone field each switch on and off
+// as a whole. Shooting a section's activator plate turns it on (or off
+// again); leaving the section's area turns it off. An off section's targets
+// are not updated, drawn or hit. Each activator is a tilted plate on a
+// pedestal (a blocking volume, so it has collision and is drawn with the
+// map), facing the section's player pad; the bot arena has two more plates
+// for bot speed and difficulty. PlaygroundActivators draws the plates, their
+// labels and the light strips; PlaygroundController runs the on/off rules.
+
+export type PlaygroundSectionId = "range" | "bots" | "drones";
+
+export const PLAYGROUND_SECTION_IDS: readonly PlaygroundSectionId[] = ["range", "bots", "drones"];
+
+export type ActivatorPlateKind = "toggle" | "botSpeed" | "botDifficulty";
+
+export type ActivatorPlate = {
+  id: string;
+  section: PlaygroundSectionId;
+  kind: ActivatorPlateKind;
+  /** Pedestal footprint centre (x, z) on the floor. */
+  base: [number, number];
+  /** Yaw (three.js rotation.y) that turns the plate face (+Z) toward its pad. */
+  faceYaw: number;
+};
+
+export type PlaygroundSection = {
+  id: PlaygroundSectionId;
+  name: string;
+  accent: string;
+  /** Inside this (plus SECTION_EXIT_MARGIN) the section may stay on. */
+  area: Rect;
+  /** Thin floor light strips, lit while the section is on. */
+  strips: readonly Rect[];
+};
+
+/** Leaving a section's area by this much more turns it off (no flicker at the line). */
+export const SECTION_EXIT_MARGIN = 1.5;
+/** Pedestal size and plate placement (PlaygroundActivators). */
+export const ACTIVATOR_PEDESTAL = { half: 0.22, height: 0.95 } as const;
+export const ACTIVATOR_PLATE = {
+  width: 0.7,
+  height: 0.84,
+  depth: 0.06,
+  /** Plate centre height and backward tilt (face up toward the player). */
+  centerY: 1.3,
+  tilt: 0.52,
+} as const;
+
+/** three.js rotation.y that points an object's +Z from (x, z) toward (tx, tz). */
+function faceToward(x: number, z: number, tx: number, tz: number) {
+  return Math.atan2(tx - x, tz - z);
+}
+
+/** Four thin strips along the edges of a rect. */
+function outline(rect: Rect, width = 0.12): Rect[] {
+  return [
+    { minX: rect.minX, maxX: rect.maxX, minZ: rect.minZ, maxZ: rect.minZ + width },
+    { minX: rect.minX, maxX: rect.maxX, minZ: rect.maxZ - width, maxZ: rect.maxZ },
+    { minX: rect.minX, maxX: rect.minX + width, minZ: rect.minZ + width, maxZ: rect.maxZ - width },
+    { minX: rect.maxX - width, maxX: rect.maxX, minZ: rect.minZ + width, maxZ: rect.maxZ - width },
+  ];
+}
+
+/** A square ring on the floor around a pedestal. */
+function baseRing([x, z]: [number, number], half = 0.6): Rect[] {
+  return outline({ minX: x - half, maxX: x + half, minZ: z - half, maxZ: z + half }, 0.08);
+}
+
+const RANGE_SPAWN: [number, number] = [0, 6];
+const BOT_PAD: [number, number] = [38, 34];
+const DRONE_PAD: [number, number] = [-40, 38];
+
+export const ACTIVATOR_PLATES: readonly ActivatorPlate[] = [
+  {
+    id: "range",
+    section: "range",
+    kind: "toggle",
+    base: [3.4, 3.2],
+    faceYaw: faceToward(3.4, 3.2, ...RANGE_SPAWN),
+  },
+  // The bot console: a row beside the pad, facing it, away from the line of fire.
+  { id: "bots", section: "bots", kind: "toggle", base: [36.2, 30.4], faceYaw: faceToward(36.2, 30.4, ...BOT_PAD) },
+  { id: "botSpeed", section: "bots", kind: "botSpeed", base: [38, 30.4], faceYaw: faceToward(38, 30.4, ...BOT_PAD) },
+  {
+    id: "botDifficulty",
+    section: "bots",
+    kind: "botDifficulty",
+    base: [39.8, 30.4],
+    faceYaw: faceToward(39.8, 30.4, ...BOT_PAD),
+  },
+  {
+    id: "drones",
+    section: "drones",
+    kind: "toggle",
+    base: [-43.2, 34.6],
+    faceYaw: faceToward(-43.2, 34.6, ...DRONE_PAD),
+  },
+];
+
+export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection> = {
+  range: {
+    id: "range",
+    name: "Target lanes",
+    accent: "#ff5b14",
+    // Everything in front of the spawn (the dummies stand at z -22..-68).
+    area: { minX: -80, maxX: 80, minZ: -80, maxZ: 12 },
+    strips: [
+      // Firing line in front of the spawn.
+      { minX: -8, maxX: 8, minZ: 1.94, maxZ: 2.06 },
+      ...baseRing([3.4, 3.2]),
+    ],
+  },
+  bots: {
+    id: "bots",
+    name: "Bot arena",
+    accent: PLAYGROUND_ACCENTS.bots,
+    area: BOT_ARENA.floor,
+    strips: [
+      ...outline({ minX: 36, maxX: 40, minZ: 32, maxZ: 36 }),
+      ...outline(BOT_ARENA.roam, 0.16),
+      ...outline({ minX: 35.4, maxX: 40.6, minZ: 29.8, maxZ: 31 }, 0.08),
+    ],
+  },
+  drones: {
+    id: "drones",
+    name: "Drone field",
+    accent: PLAYGROUND_ACCENTS.drones,
+    area: DRONE_FIELD.floor,
+    strips: [
+      ...outline({ minX: -42, maxX: -38, minZ: 36, maxZ: 40 }),
+      ...outline({ minX: DRONE_FIELD.flight.minX, maxX: DRONE_FIELD.flight.maxX, minZ: DRONE_FIELD.flight.minZ, maxZ: DRONE_FIELD.flight.maxZ }, 0.16),
+      ...baseRing([-43.2, 34.6]),
+    ],
+  },
+};
+
+/** The section a map's spawn starts with on (the course spawns with none). */
+export function spawnSectionFor(mapId: string): PlaygroundSectionId | null {
+  return mapId === "range" || mapId === "bots" || mapId === "drones" ? mapId : null;
+}
+
+export function sectionContains(section: PlaygroundSection, x: number, z: number, margin = 0) {
+  const area = section.area;
+  return x >= area.minX - margin && x <= area.maxX + margin && z >= area.minZ - margin && z <= area.maxZ + margin;
+}
+
+const ACTIVATOR_PEDESTALS: BlockingVolume[] = ACTIVATOR_PLATES.map((plate) => {
+  const [x, z] = plate.base;
+  const h = ACTIVATOR_PEDESTAL.half;
+  return box(x - h, x + h, z - h, z + h, ACTIVATOR_PEDESTAL.height, {
+    material: "cover",
+    color: "#3a3f46",
+    trim: PLAYGROUND_SECTIONS[plate.section].accent,
+  });
+});
+
 // ── Signs ─────────────────────────────────────────────────────
+
+const COURSE_SIGN: SignBoard = {
+  position: [-25, 0, 33],
+  yaw: yawFacing(0.4, -1),
+  width: 4.2,
+  height: 2.1,
+  title: "MOVEMENT COURSE",
+  lines: ["Mantle · vault · slide · wall jump", "Key 6 start  ·  G: restart"],
+  accent: C,
+};
 
 export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
   {
@@ -442,7 +619,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     width: 4.2,
     height: 2.1,
     title: "BOT ARENA",
-    lines: ["Moving bots. They never shoot back.", "Key 4 here  ·  B speed  ·  N difficulty"],
+    lines: ["Shoot the plate to start the bots.", "Speed and difficulty plates beside it"],
     accent: B,
   },
   {
@@ -451,41 +628,36 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     width: 4.2,
     height: 2.1,
     title: "DRONE FIELD",
-    lines: ["Flick and track flying drones.", "Key 5 here"],
+    lines: ["Shoot the plate to launch drones.", "Leave the field and they stop."],
     accent: D,
   },
-  {
-    position: [-25, 0, 33],
-    yaw: yawFacing(0.4, -1),
-    width: 4.2,
-    height: 2.1,
-    title: "MOVEMENT COURSE",
-    lines: ["Mantle · vault · slide · wall jump", "Key 6 start  ·  G: restart"],
-    accent: C,
-  },
+  ...(INTERNAL_CONTENT ? [COURSE_SIGN] : []),
   {
     position: [24, 0, 33],
     yaw: yawFacing(0, -1),
     width: 3.6,
     height: 1.6,
     title: "PLAYGROUND",
-    lines: ["H: area list  ·  3 range  4 bots", "5 drones  6 course"],
+    lines: ["Shoot a plate to start an area", INTERNAL_CONTENT ? "3 range  4 bots  5 drones  6 course" : "3 range  4 bots  5 drones  ·  B guns"],
     accent: PLAYGROUND_ACCENTS.range,
   },
 ];
 
 // ── Combined map data ─────────────────────────────────────────
+// The movement course is internal testing content (internal.ts): without it
+// none of its volumes, ramps or markings are built.
 
 export const PLAYGROUND_BLOCKING_VOLUMES: readonly BlockingVolume[] = [
-  ...COURSE_VOLUMES,
+  ...(INTERNAL_CONTENT ? COURSE_VOLUMES : []),
   ...BOT_ARENA_VOLUMES,
   ...DRONE_FIELD_VOLUMES,
+  ...ACTIVATOR_PEDESTALS,
 ];
 
-export const PLAYGROUND_WALKABLE_SURFACES: readonly WalkableSurface[] = [...COURSE_RAMPS];
+export const PLAYGROUND_WALKABLE_SURFACES: readonly WalkableSurface[] = INTERNAL_CONTENT ? [...COURSE_RAMPS] : [];
 
 export const PLAYGROUND_FLOOR_MARKINGS: readonly FloorMarking[] = [
-  ...COURSE_MARKINGS,
+  ...(INTERNAL_CONTENT ? COURSE_MARKINGS : []),
   ...BOT_ARENA_MARKINGS,
   ...DRONE_FIELD_MARKINGS,
 ];

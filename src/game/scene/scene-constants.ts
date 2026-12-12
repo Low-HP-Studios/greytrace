@@ -370,4 +370,6 @@ export type WorldRaycastHit = {
   point: THREE.Vector3;
   normal: THREE.Vector3;
   distance: number;
+  /** The mesh hit (its `userData.onBulletHit`, if any, is told about the hit). */
+  object?: THREE.Object3D;
 };
