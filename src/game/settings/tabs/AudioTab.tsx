@@ -15,7 +15,7 @@ export function AudioTab({
     <div className="menu-sections">
       <MenuSection
         title="Volume Mixer"
-        blurb="Set the mix for music, weapons, footsteps, hit sounds, and UI."
+        blurb="Set the mix for weapons, footsteps, hit sounds, and UI."
       >
         <VolumeSlider
           label="Master"
@@ -24,15 +24,6 @@ export function AudioTab({
             setAudioVolumes((prev) => ({
               ...prev,
               master: value,
-            }))}
-        />
-        <VolumeSlider
-          label="Music"
-          value={audioVolumes.music}
-          onChange={(value) =>
-            setAudioVolumes((prev) => ({
-              ...prev,
-              music: value,
             }))}
         />
         <VolumeSlider

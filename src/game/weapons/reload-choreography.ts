@@ -385,6 +385,17 @@ export function getReloadPlan(style: ReloadStyle, empty: boolean, shells: number
   return plan;
 }
 
+/**
+ * How much the left hand is on the gun (0-1): 1 at a gun anchor (the grip,
+ * the magazine, a charging handle ...), 0 at a pouch, blended along a move.
+ */
+export function reloadHandOnGun(frame: ReloadFrame): number {
+  if (!frame.active) return 1;
+  const from = isBodyAnchor(frame.handFrom) ? 0 : 1;
+  const to = isBodyAnchor(frame.handTo) ? 0 : 1;
+  return from + (to - from) * frame.handBlend;
+}
+
 // ── Evaluation ──
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
@@ -651,8 +662,15 @@ export type ReloadAnchorPoint = {
 export type GunReloadRig = {
   style: ReloadStyle;
   anchors: Partial<Record<GunAnchor, ReloadAnchorPoint>>;
-  /** The hand holds the magazine this far below socket_mag. */
+  /** The hand holds the magazine this far below socket_mag (when the magazine has no geometry to read). */
   magGrabDepth: number;
+  /**
+   * Where the palm holds the magazine (the Breach's shell, the Grinder's
+   * box): the middle of its bottom face, in the gun's frame with the
+   * magazine seated (null: socket_mag less magGrabDepth). The palm cups it
+   * from below, so it is never inside the magazine.
+   */
+  magGrab: THREE.Vector3 | null;
   /** One unit of ReloadFrame.magDrop, metres. */
   magDropM: number;
   /** How far the crane swings the cylinder out (radians, about the barrel; + to the gun's left). */
@@ -688,6 +706,9 @@ type GunSpec = {
   magDropM?: number;
 };
 
+/** A pistol's fresh magazine is brought in this far below its seat (within the support arm's reach under the strong hand), then pushed home. */
+const PISTOL_MAG_DROP_M = 0.06;
+
 /**
  * Charging handles, slides, bolt handles and the like, read off each
  * builder in make_review_guns.py (final picks: forge r1, anvil v2, viper v1,
@@ -705,10 +726,10 @@ const GUN_SPECS: Record<WeaponId, GunSpec> = {
   arc: { anchors: { charging: { node: "part_bolt", gun: authored(28, 205, 1, [28, -86]), palm: "side" } } },
   tally: { anchors: { charging: { node: "part_bolt", gun: authored(25, 182, 11.5, [34, -90]), palm: "side" } } },
   // Slide serrations at the rear, over the top.
-  wren: { anchors: { slide: { node: "part_bolt", gun: authored(0, -38, 22, [-30, -62]), palm: "top" } }, magGrabDepth: 0.02 },
-  hornet: { anchors: { slide: { node: "part_bolt", gun: authored(0, -38, 22, [-28, -62]), palm: "top" } }, magGrabDepth: 0.02 },
+  wren: { anchors: { slide: { node: "part_bolt", gun: authored(0, -38, 22, [-30, -62]), palm: "top" } }, magGrabDepth: 0.02, magDropM: PISTOL_MAG_DROP_M },
+  hornet: { anchors: { slide: { node: "part_bolt", gun: authored(0, -38, 22, [-28, -62]), palm: "top" } }, magGrabDepth: 0.02, magDropM: PISTOL_MAG_DROP_M },
   // Charging knob on the left of the bolt (u 58, v 21.7).
-  lancer: { anchors: { slide: { node: "part_bolt", gun: authored(22, 58, 21.7, [-30, -62]), palm: "side" } }, magGrabDepth: 0.02 },
+  lancer: { anchors: { slide: { node: "part_bolt", gun: authored(22, 58, 21.7, [-30, -62]), palm: "side" } }, magGrabDepth: 0.02, magDropM: PISTOL_MAG_DROP_M },
   // Bolt handle: the right-most point of part_bolt (the knob).
   kestrel: { anchors: { bolt: { node: "part_bolt", extremeX: -1, palm: "top" } } },
   pike: { anchors: { bolt: { node: "part_bolt", extremeX: -1, palm: "top" } } },
@@ -781,6 +802,38 @@ function extremeXPoint(node: THREE.Object3D, sign: -1 | 1): THREE.Vector3 | null
   return sum.divideScalar(Math.max(1, count));
 }
 
+/**
+ * Middle of a part's bottom face in `root`'s frame at rest: the mean of its
+ * vertices within FLOOR_BAND of its lowest point (the gun's -Y).
+ */
+function floorPoint(node: THREE.Object3D, root: THREE.Object3D): THREE.Vector3 | null {
+  root.updateMatrixWorld(true);
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const points: THREE.Vector3[] = [];
+  node.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const position = mesh.geometry.getAttribute("position");
+    if (!position) return;
+    const toLocal = new THREE.Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld);
+    for (let i = 0; i < position.count; i += 1) {
+      points.push(new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(toLocal));
+    }
+  });
+  if (points.length === 0) return null;
+  let lowest = Infinity;
+  for (const p of points) lowest = Math.min(lowest, p.y);
+  const sum = new THREE.Vector3();
+  let count = 0;
+  for (const p of points) {
+    if (p.y > lowest + FLOOR_BAND) continue;
+    sum.add(p);
+    count += 1;
+  }
+  return sum.divideScalar(Math.max(1, count));
+}
+const FLOOR_BAND = 0.004;
+
 /** Resolves a gun's reload anchors against its model instance (run once per gun). */
 export function createGunReloadRig(root: THREE.Object3D, id: WeaponId): GunReloadRig {
   const spec = GUN_SPECS[id];
@@ -808,10 +861,12 @@ export function createGunReloadRig(root: THREE.Object3D, id: WeaponId): GunReloa
       followsBolt: "followsBolt" in anchor && anchor.followsBolt === true,
     };
   }
+  const magNode = root.getObjectByName("part_mag");
   return {
     style: getReloadStyle(id),
     anchors,
     magGrabDepth: spec.magGrabDepth ?? DEFAULT_MAG_GRAB_DEPTH,
+    magGrab: magNode ? floorPoint(magNode, root) : null,
     magDropM: spec.magDropM ?? DEFAULT_MAG_DROP_M,
     craneSwing: CRANE_SWING_RAD,
     coverOpen: COVER_OPEN_RAD,

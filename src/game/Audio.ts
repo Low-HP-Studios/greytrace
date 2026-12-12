@@ -1,13 +1,15 @@
 import { loadAudioBuffer } from './AssetLoader';
 import { GunSoundPlayer, type ReloadCue } from './audio/gun-sounds';
+import { SurfaceStepPlayer } from './audio/surface-steps';
 import type { WeaponKind } from './Weapon';
 import type { WeaponId } from './weapons/catalog';
 
 export type FootstepVariant = 'left' | 'right' | 'sometimes';
+/** Ground under the feet: the beach surfaces have their own steps. */
+export type FootstepSurfaceKind = 'default' | 'sand' | 'water';
 
 export type AudioVolumeSettings = {
   master: number;
-  music: number;
   gunshot: number;
   footsteps: number;
   hit: number;
@@ -144,7 +146,6 @@ const AUDIO_URL_CANDIDATES: Record<AudioBufferKey, readonly string[]> = {
 
 export const DEFAULT_AUDIO_VOLUMES: AudioVolumeSettings = {
   master: 0.5,
-  music: 0.1,
   gunshot: 1,
   footsteps: 0.1,
   hit: 1,
@@ -158,10 +159,14 @@ export class AudioManager {
   private footstepGain: GainNode | null = null;
   private hitGain: GainNode | null = null;
   private uiGain: GainNode | null = null;
+  /** Noise burst of the drone break cue, made on first use. */
+  private droneNoiseBuffer: AudioBuffer | null = null;
   private gunVoicePool: GainNode[] = [];
   private nextGunVoiceIndex = 0;
   /** Each gun's own sound set; until one is loaded the gun uses playGunshot. */
   private gunSounds: GunSoundPlayer | null = null;
+  /** Sand and shallow-water steps (beach), made with the context. */
+  private surfaceSteps: SurfaceStepPlayer | null = null;
   private wantedGunSounds: WeaponId[] = [];
   private buffers: LoadedBuffers = {
     rifleShot: null,
@@ -232,7 +237,10 @@ export class AudioManager {
       return;
     }
 
-    await Promise.all(AUDIO_BUFFER_KEYS.map((key) => this.prepareBuffer(key)));
+    await Promise.all([
+      ...AUDIO_BUFFER_KEYS.map((key) => this.prepareBuffer(key)),
+      this.surfaceSteps?.preload(),
+    ]);
   }
 
   async prepareBuffer(key: AudioBufferKey): Promise<boolean> {
@@ -314,8 +322,15 @@ export class AudioManager {
     this.applyVolumeSettings();
   }
 
-  playFootstep(variant: FootstepVariant, filePlaybackRate?: number) {
+  playFootstep(
+    variant: FootstepVariant,
+    filePlaybackRate?: number,
+    surface: FootstepSurfaceKind = 'default',
+  ) {
     if (!this.context || this.context.state !== 'running') {
+      return;
+    }
+    if (surface !== 'default' && this.surfaceSteps?.play(surface, filePlaybackRate ?? 1)) {
       return;
     }
     this.playFootstepInternal(variant, filePlaybackRate);
@@ -1027,6 +1042,123 @@ export class AudioManager {
     high.stop(now + 0.13);
   }
 
+  /**
+   * Synthesized playground cues (no sound files): course checkpoint, finish
+   * and fall, a drone breaking apart (a short crackle and falling chirp), a
+   * section powering up or down (a rising or falling sweep) and an option
+   * plate click.
+   */
+  playPlaygroundCue(
+    kind: 'checkpoint' | 'finish' | 'fail' | 'droneBreak' | 'sectionOn' | 'sectionOff' | 'option',
+  ) {
+    const context = this.context;
+    const output = kind === 'droneBreak' ? this.hitGain : this.uiGain;
+    if (!context || context.state !== 'running' || !output) {
+      return;
+    }
+    const now = context.currentTime;
+
+    if (kind === 'droneBreak') {
+      if (!this.droneNoiseBuffer) {
+        const length = Math.floor(context.sampleRate * 0.18);
+        const buffer = context.createBuffer(1, length, context.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < length; i += 1) {
+          const fade = 1 - i / length;
+          data[i] = (Math.random() * 2 - 1) * fade * fade;
+        }
+        this.droneNoiseBuffer = buffer;
+      }
+      const noise = context.createBufferSource();
+      noise.buffer = this.droneNoiseBuffer;
+      noise.playbackRate.value = 0.9 + Math.random() * 0.2;
+      const filter = context.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 2600;
+      filter.Q.value = 0.8;
+      const noiseGain = context.createGain();
+      noiseGain.gain.value = 0.32 * HIT_SOUND_GAIN_SCALE;
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(output);
+      noise.start(now);
+
+      const chirp = context.createOscillator();
+      chirp.type = 'square';
+      chirp.frequency.setValueAtTime(1500, now);
+      chirp.frequency.exponentialRampToValueAtTime(170, now + 0.16);
+      const chirpGain = context.createGain();
+      chirpGain.gain.setValueAtTime(0.0001, now);
+      chirpGain.gain.exponentialRampToValueAtTime(0.07 * HIT_SOUND_GAIN_SCALE, now + 0.006);
+      chirpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+      chirp.connect(chirpGain);
+      chirpGain.connect(output);
+      chirp.start(now);
+      chirp.stop(now + 0.18);
+      return;
+    }
+
+    if (kind === 'sectionOn' || kind === 'sectionOff' || kind === 'option') {
+      const on = kind === 'sectionOn';
+      const sweep = context.createOscillator();
+      sweep.type = kind === 'option' ? 'square' : 'sawtooth';
+      const [from, to, length] = kind === 'option'
+        ? [1250, 1250, 0.05]
+        : on
+        ? [240, 960, 0.2]
+        : [820, 180, 0.24];
+      sweep.frequency.setValueAtTime(from, now);
+      sweep.frequency.exponentialRampToValueAtTime(to, now + length);
+      const filter = context.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = kind === 'option' ? 3200 : 2200;
+      const sweepGain = context.createGain();
+      sweepGain.gain.setValueAtTime(0.0001, now);
+      sweepGain.gain.exponentialRampToValueAtTime(kind === 'option' ? 0.05 : 0.09, now + 0.012);
+      sweepGain.gain.exponentialRampToValueAtTime(0.0001, now + length + 0.04);
+      sweep.connect(filter);
+      filter.connect(sweepGain);
+      sweepGain.connect(output);
+      sweep.start(now);
+      sweep.stop(now + length + 0.06);
+      if (on) {
+        // A bright confirm blip at the top of the sweep.
+        const blip = context.createOscillator();
+        blip.type = 'sine';
+        blip.frequency.setValueAtTime(1440, now + 0.17);
+        const blipGain = context.createGain();
+        blipGain.gain.setValueAtTime(0.0001, now + 0.17);
+        blipGain.gain.exponentialRampToValueAtTime(0.12, now + 0.18);
+        blipGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+        blip.connect(blipGain);
+        blipGain.connect(output);
+        blip.start(now + 0.17);
+        blip.stop(now + 0.34);
+      }
+      return;
+    }
+
+    const notes = kind === 'checkpoint'
+      ? [880, 1320]
+      : kind === 'finish'
+      ? [660, 880, 1320]
+      : [420, 280];
+    notes.forEach((frequency, index) => {
+      const start = now + index * 0.075;
+      const osc = context.createOscillator();
+      osc.type = kind === 'fail' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(frequency, start);
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.14, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
+      osc.connect(gain);
+      gain.connect(output);
+      osc.start(start);
+      osc.stop(start + 0.18);
+    });
+  }
+
   playUiHover() {
     this.playUiSound('uiHover', 0.72, [0.98, 1.04]);
   }
@@ -1041,6 +1173,7 @@ export class AudioManager {
     this.cancelSniperShelling();
     this.gunSounds?.stopAll();
     this.gunSounds = null;
+    this.surfaceSteps = null;
     this.gunVoicePool = [];
     if (this.context) {
       void this.context.close();
@@ -1051,6 +1184,7 @@ export class AudioManager {
     this.footstepGain = null;
     this.hitGain = null;
     this.uiGain = null;
+    this.droneNoiseBuffer = null;
     this.whiteNoiseBuffer = null;
   }
 
@@ -1095,6 +1229,7 @@ export class AudioManager {
     this.applyVolumeSettings();
     this.whiteNoiseBuffer = createWhiteNoiseBuffer(this.context, 0.2);
     this.gunSounds = new GunSoundPlayer(this.context, this.gunGain);
+    this.surfaceSteps = new SurfaceStepPlayer(this.context, this.footstepGain);
     for (const id of this.wantedGunSounds) {
       void this.gunSounds.preload(id);
     }

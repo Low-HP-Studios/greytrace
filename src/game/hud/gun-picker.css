@@ -1,0 +1,215 @@
+/*
+ * In-range gun picker (B). Same language as the menu: graphite panels, flat
+ * colour, one accent (tracer orange) for the equipped guns and focus only.
+ * The tokens fall back to the menu's values if menu.css is not loaded.
+ */
+
+.gt-picker-backdrop {
+  --pk-graphite-950: var(--gt-graphite-950, #0e1012);
+  --pk-graphite-900: var(--gt-graphite-900, #15181b);
+  --pk-graphite-800: var(--gt-graphite-800, #1d2125);
+  --pk-steel: var(--gt-steel, #8b939b);
+  --pk-chalk: var(--gt-chalk, #ebe9e4);
+  --pk-tracer: var(--gt-tracer, #ff5b14);
+  --pk-line: var(--gt-line, rgba(235, 233, 228, 0.13));
+  --pk-line-strong: var(--gt-line-strong, rgba(235, 233, 228, 0.28));
+  --pk-display: var(--gt-font-display, 'Big Shoulders Display', 'Archivo Variable', 'Arial Narrow', sans-serif);
+  --pk-ui: var(--gt-font-ui, 'Archivo Variable', 'Segoe UI', system-ui, sans-serif);
+  --pk-ease: var(--gt-ease, cubic-bezier(0.2, 0.7, 0.1, 1));
+
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  background: rgba(8, 9, 10, 0.42);
+  pointer-events: auto;
+  font-family: var(--pk-ui);
+  color: var(--pk-chalk);
+}
+
+.gt-picker {
+  width: min(62rem, 100%);
+  max-height: 100%;
+  overflow: auto;
+  border: 1px solid var(--pk-line-strong);
+  border-top: 3px solid var(--pk-tracer);
+  background: rgba(14, 16, 18, 0.95);
+  animation: gt-picker-in 180ms var(--pk-ease);
+}
+
+@keyframes gt-picker-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.6rem);
+  }
+}
+
+.gt-picker-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem 0.75rem;
+  border-bottom: 1px solid var(--pk-line);
+}
+
+.gt-picker-title {
+  margin: 0;
+  font-family: var(--pk-display);
+  font-size: 2.1rem;
+  font-weight: 800;
+  line-height: 0.9;
+  text-transform: uppercase;
+}
+
+.gt-picker-hint {
+  margin: 0;
+  color: var(--pk-steel);
+  font-size: 0.8rem;
+}
+
+.gt-picker-hint kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0.05em 0.35em;
+  border: 1px solid var(--pk-line-strong);
+  color: var(--pk-chalk);
+  font-family: var(--pk-ui);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.gt-picker-body {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1.25rem;
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.gt-picker-slot-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 0 0.6rem;
+  color: var(--pk-steel);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.gt-picker-slot-title span {
+  color: var(--pk-tracer);
+  letter-spacing: 0.06em;
+}
+
+.gt-picker-grid {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.gt-picker-grid--primary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.gt-picker-grid--sidearm {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.gt-picker-card {
+  position: relative;
+  appearance: none;
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.6rem 0.75rem 0.65rem;
+  border: 1px solid var(--pk-line);
+  border-radius: 0;
+  background: var(--pk-graphite-900);
+  color: var(--pk-chalk);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  isolation: isolate;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+/* Hover/focus sweep behind the content. */
+.gt-picker-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(235, 233, 228, 0.07);
+  transform: translateX(-101%);
+  transition: transform 220ms var(--pk-ease);
+}
+
+.gt-picker-card:hover::before,
+.gt-picker-card:focus-visible::before {
+  transform: translateX(0);
+}
+
+.gt-picker-card:hover {
+  border-color: var(--pk-line-strong);
+}
+
+.gt-picker-card:focus-visible {
+  outline: 2px solid var(--pk-tracer);
+  outline-offset: 2px;
+}
+
+.gt-picker-card.is-equipped {
+  border-color: var(--pk-tracer);
+  background: rgba(40, 22, 14, 0.92);
+}
+
+/* Equipped marker: a corner notch in the accent. */
+.gt-picker-card.is-equipped::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  border-style: solid;
+  border-width: 0 0.85rem 0.85rem 0;
+  border-color: transparent var(--pk-tracer) transparent transparent;
+}
+
+.gt-picker-class {
+  color: var(--pk-steel);
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+
+.gt-picker-card.is-equipped .gt-picker-class {
+  color: var(--pk-tracer);
+}
+
+.gt-picker-name {
+  font-family: var(--pk-display);
+  font-size: 1.55rem;
+  font-weight: 800;
+  line-height: 0.9;
+  text-transform: uppercase;
+}
+
+.gt-picker-meta {
+  color: var(--pk-steel);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .gt-picker-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gt-picker,
+  .gt-picker-card::before {
+    animation: none;
+    transition: none;
+  }
+}

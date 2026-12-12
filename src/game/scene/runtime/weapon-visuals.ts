@@ -9,8 +9,12 @@ import type { WeaponAlignmentOffset } from "../../types";
 import { setGunRigScoped } from "../../weapons/gun-rig";
 import {
   CLIP_STOCK_LENGTH,
+  getAdsEyeShift,
+  CLIP_GRIP_TURN_DEG,
+  gripTurnQuaternion,
   isShoulderedStance,
   STANCE_PROFILES,
+  type WeaponStance,
 } from "../../weapons/stances";
 import type { LoadedGun } from "../WeaponModels";
 import { Z_AXIS } from "../scene-constants";
@@ -40,6 +44,9 @@ const _tempCameraForward = new THREE.Vector3();
 const _tempWeaponGroup = new THREE.Group();
 const _tempAlignQuat = new THREE.Quaternion().setFromEuler(WEAPON_ADS_BASE_EULER);
 const _tempAttachOffset = new THREE.Vector3();
+const _tempSprintPos = new THREE.Vector3();
+const _tempSprintQuat = new THREE.Quaternion();
+const _tempSprintEuler = new THREE.Euler();
 
 // The weapon group's own frame, shared by every gun (see GUN_TO_WEAPON_GROUP
 // in WeaponModels.ts): muzzle towards +X, top towards +Y, origin on the grip,
@@ -48,10 +55,39 @@ const WEAPON_GROUP_BARREL_AXIS = new THREE.Vector3(1, 0, 0);
 const WEAPON_GROUP_UP_AXIS = new THREE.Vector3(0, 1, 0);
 
 /** Weapon group pose in the hand bone's local frame (positions in bone units). */
-export type WeaponHandAttach = {
+export type HandAttachPose = {
   position: THREE.Vector3;
   quaternion: THREE.Quaternion;
 };
+
+/**
+ * The character's base grip (the attach frame), plus the same hand turned on
+ * the grip (about the grip centre, the group origin) as the rifle clips hold
+ * the shouldered guns (`clip`), and as each stance's hand holds its guns
+ * (`grips`, stances.ts gripTurn).
+ */
+export type WeaponHandAttach = HandAttachPose & {
+  clip: HandAttachPose;
+  grips: Record<WeaponStance, HandAttachPose>;
+};
+
+/** Where the clip's right hand holds a gun of this stance (placing the gun from the hand). */
+export function clipHandAttach(attach: WeaponHandAttach, stance: WeaponStance): HandAttachPose {
+  return isShoulderedStance(stance) ? attach.clip : attach;
+}
+
+/** How the right hand holds a gun of this stance (the hand target on the gun). */
+export function stanceHandAttach(attach: WeaponHandAttach, stance: WeaponStance): HandAttachPose {
+  return attach.grips[stance];
+}
+
+/** The base grip turned by `turn` ([rise, roll] degrees): the gun in the hand frame is base * T^-1. */
+function turnedAttach(position: THREE.Vector3, quaternion: THREE.Quaternion, turn: readonly [number, number]): HandAttachPose {
+  return {
+    position: position.clone(),
+    quaternion: quaternion.clone().multiply(gripTurnQuaternion(turn).invert()),
+  };
+}
 
 /**
  * Builds the hand-bone-local weapon pose from a character's attach frame: the
@@ -78,9 +114,20 @@ export function createWeaponHandAttach(
   );
 
   const rotation = handBasis.multiply(groupBasis.transpose());
+  const position = new THREE.Vector3(...attach.grip);
+  const quaternion = new THREE.Quaternion().setFromRotationMatrix(rotation);
+  const grips = {} as Record<WeaponStance, HandAttachPose>;
+  for (const stance of Object.keys(STANCE_PROFILES) as WeaponStance[]) {
+    const turn = STANCE_PROFILES[stance].gripTurn;
+    grips[stance] = turn[0] === 0 && turn[1] === 0
+      ? { position, quaternion }
+      : turnedAttach(position, quaternion, turn);
+  }
   return {
-    position: new THREE.Vector3(...attach.grip),
-    quaternion: new THREE.Quaternion().setFromRotationMatrix(rotation),
+    position,
+    quaternion,
+    clip: turnedAttach(position, quaternion, CLIP_GRIP_TURN_DEG),
+    grips,
   };
 }
 
@@ -89,7 +136,7 @@ function placeWeaponInHand(
   target: THREE.Object3D,
   anchor: { position: THREE.Vector3; quaternion: THREE.Quaternion },
   alignment: WeaponAlignmentOffset,
-  handAttach: WeaponHandAttach | null,
+  handAttach: HandAttachPose | null,
   handScale: number,
   switchPoseBlend: number,
   holsterDirection: number,
@@ -333,6 +380,8 @@ export type WeaponStancePlacement = {
    * switch carries the gun `reach` of the way there before it is swapped.
    */
   holster: { position: THREE.Vector3; quaternion: THREE.Quaternion; reach: number } | null;
+  /** First person: how far the camera-held gun is in the stance's sprint carry (0 hip, 1 sprint). */
+  firstPersonSprint: number;
 };
 
 const _stanceOffset = new THREE.Vector3();
@@ -365,7 +414,7 @@ function placeStanceWeapon(
       target,
       anchor,
       alignment,
-      handAttach,
+      handAttach && clipHandAttach(handAttach, gun.stance),
       handScale,
       switchDrop,
       holsterDirection,
@@ -460,6 +509,14 @@ export function updateCharacterWeaponMesh(
     if (gun) {
       _tempAdsPos.copy(gun.eye).applyQuaternion(_tempAdsQuat).negate()
         .add(camera.position);
+      // Pistols: slide along the view axis so the rear sight sits as close
+      // to the camera as a rifle's sight picture; the sight line still runs
+      // exactly through the camera.
+      const shift = getAdsEyeShift(gun.id);
+      if (shift !== 0) {
+        _tempCameraForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+        _tempAdsPos.addScaledVector(_tempCameraForward, shift);
+      }
     } else {
       _tempAdsPos.copy(camera.position);
     }
@@ -481,6 +538,25 @@ export function updateCharacterWeaponMesh(
       .addScaledVector(_tempCameraUp, hip[1] - switchPoseBlend * 0.25)
       .addScaledVector(_tempCameraForward, hip[2]);
     _tempHipQuat.copy(camera.quaternion).multiply(_tempAlignQuat);
+    const sprint = gun && stance ? stance.firstPersonSprint : 0;
+    if (gun && sprint > 0.001) {
+      // Sprint carry: low across the body, muzzle down and to the left, canted.
+      const carry = STANCE_PROFILES[gun.stance].firstPersonSprint;
+      _tempSprintPos.copy(camera.position)
+        .addScaledVector(_tempCameraRight, carry.grip[0])
+        .addScaledVector(_tempCameraUp, carry.grip[1] - switchPoseBlend * 0.25)
+        .addScaledVector(_tempCameraForward, carry.grip[2]);
+      _tempSprintEuler.set(
+        THREE.MathUtils.degToRad(carry.turn[1]),
+        THREE.MathUtils.degToRad(carry.turn[0]),
+        THREE.MathUtils.degToRad(carry.turn[2]),
+        "YXZ",
+      );
+      _tempSprintQuat.setFromEuler(_tempSprintEuler);
+      _tempSprintQuat.premultiply(camera.quaternion).multiply(_tempAlignQuat);
+      _tempHipPos.lerp(_tempSprintPos, sprint);
+      _tempHipQuat.slerp(_tempSprintQuat, sprint);
+    }
     if (aiming) {
       weaponGroup.position.lerpVectors(_tempHipPos, _tempAdsPos, adsT);
     } else {
@@ -493,7 +569,7 @@ export function updateCharacterWeaponMesh(
       _tempWeaponGroup,
       anchor,
       alignment,
-      handAttach,
+      handAttach && gun ? clipHandAttach(handAttach, gun.stance) : handAttach,
       handScale,
       switchPoseBlend,
       holsterDirection,
@@ -521,7 +597,7 @@ export function updateCharacterWeaponMesh(
       weaponGroup,
       anchor,
       alignment,
-      handAttach,
+      handAttach && gun ? clipHandAttach(handAttach, gun.stance) : handAttach,
       handScale,
       switchPoseBlend,
       holsterDirection,

@@ -13,8 +13,8 @@ import {
   type AssetFiles,
   type ReviewGun,
 } from "./data";
+import { DEFAULT_ORBIT } from "./orbit";
 import {
-  DEFAULT_ORBIT,
   ModelViewport,
   type LightingMode,
   type OrbitState,

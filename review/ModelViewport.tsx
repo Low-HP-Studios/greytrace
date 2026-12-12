@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { DaySky } from "../src/game/scene/DaySky";
+import { SUN_DIRECTION } from "../src/game/scene/runtime/sun-shadow";
 import { DAY_ENVIRONMENT } from "../src/game/scene/day-environment";
 import { DEFAULT_GAME_SETTINGS } from "../src/game/settings/settings-storage";
 import type { WeaponId } from "../src/game/weapons/catalog";
@@ -20,8 +21,6 @@ export type OrbitState = {
   dragging: boolean;
 };
 
-export const DEFAULT_ORBIT = { azimuth: 2.25, polar: 1.3, zoom: 1 };
-
 // Camera-space hip position of the gun's grip (right, up, forward), metres:
 // keeps the stock below the frame. The game's camera-held weapon uses the same
 // values (CAMERA_HIP_OFFSET in src/game/scene/runtime/weapon-visuals.ts).
@@ -38,8 +37,9 @@ const BARREL_TO_CAMERA_FORWARD = Math.PI;
 const BARREL_TO_WEAPON_GROUP = Math.PI / 2;
 
 const GAME_LIGHTING = DAY_ENVIRONMENT.lighting.gameplay;
-const GAME_FLOOR = DAY_ENVIRONMENT.range.gameplay;
+const GAME_FLOOR = DAY_ENVIRONMENT.ground;
 const STUDIO_BACKGROUND = "#85878a";
+const SUN_POSITION = SUN_DIRECTION.clone().multiplyScalar(100).toArray();
 
 function Lighting({ mode, floorY }: { mode: LightingMode; floorY: number }) {
   if (mode === "studio") {
@@ -69,7 +69,7 @@ function Lighting({ mode, floorY }: { mode: LightingMode; floorY: number }) {
       />
       <ambientLight intensity={GAME_LIGHTING.ambientIntensity} />
       <directionalLight
-        position={[24, 430, -32]}
+        position={SUN_POSITION}
         intensity={GAME_LIGHTING.sunIntensity}
         color={GAME_LIGHTING.sunColor}
       />
@@ -81,9 +81,9 @@ function Lighting({ mode, floorY }: { mode: LightingMode; floorY: number }) {
       <mesh rotation-x={-Math.PI / 2} position-y={floorY}>
         <planeGeometry args={[1200, 1200]} />
         <meshStandardMaterial
-          color={GAME_FLOOR.floorColor}
-          roughness={GAME_FLOOR.floorRoughness}
-          metalness={GAME_FLOOR.floorMetalness}
+          color={GAME_FLOOR.color}
+          roughness={GAME_FLOOR.roughness}
+          metalness={GAME_FLOOR.metalness}
         />
       </mesh>
     </>

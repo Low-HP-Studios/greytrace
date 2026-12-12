@@ -1,7 +1,7 @@
 /* Dev-only gun review page. Colours and type follow src/App.css. */
 :root {
   color-scheme: dark;
-  font-family: 'Google Sans Flex', 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
+  font-family: 'Archivo Variable', 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
   --bg: #101922;
   --panel: #15212c;
   --raised: #1d2c39;

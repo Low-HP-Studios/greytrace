@@ -27,6 +27,8 @@ export type WalkableRamp = {
   axis: "x" | "z";
   thickness?: number;
   material?: WalkableSurfaceMaterial;
+  /** Draw colour of the ramp wedge (MapCollisionGeometry); default greybox tan. */
+  color?: string;
 };
 
 export type WalkableSurface = WalkableSlab | WalkableRamp;
@@ -47,6 +49,10 @@ export type BlockingVolume = {
   center: [number, number, number];
   size: [number, number, number];
   material?: BlockingVolumeMaterial;
+  /** Draw colour (overrides the material's greybox colour). */
+  color?: string;
+  /** Accent trim drawn along the top edges (zone colour). */
+  trim?: string;
 };
 
 const SURFACE_EPSILON = 0.001;

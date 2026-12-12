@@ -56,7 +56,25 @@ GRIP_ALONG_FINGERS = 0.085         # wrist -> grip centre along the hand's finge
 GRIP_OFF_PALM = 0.028              # ... and out of the palm
 HANDGUARD_FWD = 0.25               # grip centre -> left palm contact, along the barrel
 HANDGUARD_UP = 0.045               # ... and up (underside of the handguard)
+# Left palm under the handguard: facing up, turned this far towards the weapon's right (-:
+# its left, so the fingers wrap up the right side), fingers across and this far forward.
+# With the elbow low and out, the rising forearm then meets a nearly straight wrist.
+HANDGUARD_PALM_ROLL = -15.0
+HANDGUARD_FINGERS_FWD = 38.0
 STOCK_LEN = 0.27                   # grip centre -> butt plate, back along the barrel
+# Rifle clips only (not the pistol clips): the right hand turns on the grip from the base
+# grip above, about the grip centre. First it rises in its palm plane (metacarpals up
+# towards the bore: a real hand holds a pistol grip diagonally across the palm, from the
+# heel of the hand to the base of the index finger), then it rolls round the grip's axis
+# (+: the knuckles come round the front of the grip, the forearm comes in from the side).
+# The game applies the same turn to the shouldered guns (weaponAttach in characters.ts is
+# the base grip; GRIP_TURN in stances.ts this one).
+# 0 / 0 (2026-12-12): turned 35 / 25 the grip came out of the back of the clip's hand
+# (the fingers stay curled for the base grip), so the gun looked held outside the hand.
+# The rifle clips hold the base grip again, as the pistol clips do; the elbow and left-palm
+# changes that came with the turn stay.
+RIFLE_GRIP_RISE = 0.0
+RIFLE_GRIP_ROLL = 0.0
 
 # Finger curls: (index, other fingers, thumb opposition, thumb flexion) in degrees. The
 # finger numbers are the knuckle flexion; the two joints after it bend 1.15x and 0.7x that
@@ -273,7 +291,8 @@ class Body:
         return Matrix((d, lat, n)).transposed()
 
     def right_hand_convention(self):
-        """Weapon frame in RightHand bone-local axes (constant across rifle clips)."""
+        """Weapon frame in RightHand bone-local axes: the base grip, which the pistol clips
+        hold; the rifle clips hold it turned by rifle_grip_turn (RIFLE_GRIP_RISE/ROLL)."""
         hd = self.hand["Right"]
         d, lat, n = hd["d"], hd["l"], hd["n"]
         inv = self.rest["RightHand"].transposed()
@@ -321,7 +340,9 @@ def base_pose(body):
 def hold_rifle(p):
     p["rh_w"], p["lh_w"] = 1.0, 1.0
     p["curl_R"] = GRIP_CURL
-    p["idx_up_R"] = TRIGGER_FINGER_UP
+    # The hand rises RIFLE_GRIP_RISE on a rifle's grip: the trigger finger swings back
+    # down by as much, so it still lies along the frame above the trigger.
+    p["idx_up_R"] = TRIGGER_FINGER_UP - RIFLE_GRIP_RISE
     p["curl_L"] = HANDGUARD_CURL
     return p
 
@@ -338,7 +359,7 @@ def ready_pose(body, drop=5.0, yaw=0.0):
     p["chest_rot"] = V(4, -16, 0)
     p["head_rot"] = V(2, -2, 0)
     p["elbow_R"] = V(-0.75, 0.25, -0.6)
-    p["elbow_L"] = V(0.5, 0.0, -0.85)
+    p["elbow_L"] = V(0.6, 0.0, -0.8)
     return p
 
 
@@ -352,8 +373,9 @@ def sprint_carry(body):
     z = body.head["Head"].z - body.c_rest.z - 0.14
     p.update(rifle_pose(V(-0.16 * body.us, -0.34 * body.us, z), b, V(-0.25, 0, 1), follow=0.0))
     p["chest_rot"] = V(0, -10, 0)
-    p["elbow_R"] = V(-0.8, 0.3, -0.5)
-    p["elbow_L"] = V(0.6, 0.1, -0.75)
+    # Elbows a little out and up at the high port, so the wrists stay nearly straight.
+    p["elbow_R"] = V(-0.9, 0.3, -0.3)
+    p["elbow_L"] = V(0.8, 0.1, -0.5)
     return p
 
 
@@ -381,7 +403,7 @@ def aim_pose(body):
     p["head_rot"] = V(9, -3, -13)
     p["hips"] = V(0, 0.01, -0.012) * body.ls
     p["elbow_R"] = V(-0.8, 0.1, -0.6)
-    p["elbow_L"] = V(0.45, 0.0, -0.9)
+    p["elbow_L"] = V(0.6, 0.0, -0.8)
     p["foot_L"] = V(0.0, -0.06, 0) * body.ls
     p["foot_R"] = V(0.0, 0.07, 0) * body.ls
     p["frot_R"] = V(0, -22, 0)
@@ -483,14 +505,20 @@ G_WALK_BACK = dict(duty=0.62, lift=0.07, strike=-9, toe_off=30, swing_pitch=18, 
                    bounce=0.022, reverse=True)
 G_SHUFFLE = dict(duty=0.60, lift=0.08, strike=-3, toe_off=14, swing_pitch=8, sway=0.0, hip_yaw=0.0,
                  hip_roll=1.5, bounce=0.016, stagger=0.035)
-# Run, about 5.7 m/s: contact about 0.19 s, flight between steps, heel kicked up early.
-G_JOG = dict(duty=0.27, lift=0.34, strike=-6, toe_off=52, swing_pitch=62, bounce=0.032,
-             run_bounce=True, sway=0.010, hip_yaw=9, hip_roll=3, shift=-0.11, swing_tan=0.2,
-             lift_peak=0.36, swing_warp=0.16, max_drop=0.09)
-# Sprint, about 9.2 m/s: contact about 0.12 s, forefoot strike, long flight.
-G_SPRINT = dict(duty=0.19, lift=0.42, strike=4, toe_off=58, swing_pitch=80, bounce=0.036,
-                run_bounce=True, sway=0.006, hip_yaw=13, hip_roll=3.5, shift=-0.13, swing_tan=0.18,
-                lift_peak=0.34, swing_warp=0.18, max_drop=0.09)
+# Run, 5.6 m/s at 180 steps/min (1.87 m steps): contact about 0.17 s, a flight phase
+# between steps, the foot landing close under the hips with the knee a little bent.
+# (Was 171 steps/min with 2 m steps and a hip drop capped short of the stance leg's
+# need: the legs reached out stiff and the feet popped. Fixed 2026-12-11.)
+G_JOG = dict(duty=0.21, lift=0.27, strike=-5, toe_off=48, swing_pitch=58, bounce=0.026,
+             run_bounce=True, sway=0.010, hip_yaw=8, hip_roll=3, shift=-0.15, swing_tan=0.35,
+             lift_peak=0.46, swing_warp=0.04, max_drop=0.15)
+# Sprint, 8.6 m/s at 240 steps/min (2.15 m steps): contact about 0.1 s, forefoot strike
+# under the hips, knee driven high in front. (Was 190 steps/min with 2.9 m steps.)
+G_SPRINT = dict(duty=0.18, lift=0.34, strike=5, toe_off=56, swing_pitch=74, bounce=0.026,
+                run_bounce=True, sway=0.006, hip_yaw=10, hip_roll=3, shift=-0.18, swing_tan=0.3,
+                lift_peak=0.42, swing_warp=0.08, max_drop=0.15)
+RUN_SPEED_MPS = 5.6       # the game's jog (rifle jog scale x base): clips match it at 1x
+SPRINT_SPEED_MPS = 8.6    # the game's sprint
 # Running sideways (hips turned into the travel) and backpedal, 4-5 m/s.
 G_JOG_SIDE = dict(duty=0.30, lift=0.26, strike=-4, toe_off=44, swing_pitch=48, bounce=0.028,
                   run_bounce=True, sway=0.0, hip_yaw=7, hip_roll=2.5, shift=-0.08, swing_tan=0.25,
@@ -574,7 +602,7 @@ def c_strafe(body, ph, tr, sign):
 
 def jog_base(body):
     p = walk_base(body, 11.0)
-    p["hips_rot"], p["stance_w"] = V(5, 0, 0), 0.8
+    p["hips_rot"], p["stance_w"] = V(5, 0, 0), 0.86
     p["frot_L"], p["frot_R"] = V(0, 3, 0), V(0, -3, 0)
     return p
 
@@ -599,7 +627,7 @@ def c_jog_side(body, ph, tr, sign):
 
 def sprint_base(p, body):
     p["chest_rot"] = V(21, p["chest_rot"][1], 0)
-    p["hips_rot"], p["stance_w"] = V(11, 0, 0), 0.7
+    p["hips_rot"], p["stance_w"] = V(11, 0, 0), 0.84
     p["head_rot"] = V(4, 0, 0)
     p["hips"] = V(0, 0.03, 0) * body.ls
     p["frot_L"], p["frot_R"] = V(0, 2, 0), V(0, -2, 0)
@@ -935,7 +963,7 @@ def c_u_strafe(body, ph, tr, sign):
 
 def c_u_jog(body, ph, tr):
     p = unarmed_base(body, 10.0)
-    p["hips_rot"], p["stance_w"] = V(5, 0, 0), 0.8
+    p["hips_rot"], p["stance_w"] = V(5, 0, 0), 0.86
     gait(p, body, ph, tr, **G_JOG)
     return swing_arms(p, body, ph, 30.0, 84.0, centre=-6.0, elbow_amp=7.0, out=9.0, inward=14.0,
                       curl=LOOSE_FIST)
@@ -979,6 +1007,169 @@ def c_u_crouch_walk_side(body, ph, tr, sign):
     return u_crouch_arms(p, body, ph, 6.0)
 
 
+# ----------------------------------------------------------------------------- movement actions
+# Slide, mantle, vault, wall kick and landing. The game seeks the one-shots by the move's
+# own progress (0..1), so their frame count only sets how finely the move is sampled.
+# The feet are relative to the player's position, which the game moves along the
+# mantle/vault path: during a mantle that point rises past the ledge, so the legs tuck
+# up out of the wall. Rifle-held throughout; the game's arm IK keeps the hands on the
+# real gun, except the left hand while it is planted (mantle, vault).
+
+ACTION_CLIPS = {"rifleSlide", "rifleMantle", "rifleVault", "rifleWallKick", "rifleLand"}
+SLIDE_HIP_DROP = 0.62      # hips drop this share of their standing height in the slide
+SLIDE_SEAT_BACK = 0.12     # ... and sit this far back (metres x leg scale)
+SLIDE_CHEST_BACK = 20.0    # chest leans back this many degrees
+
+
+def clean(p):
+    """A key pose without the gait bookkeeping, so spline() sees only pose fields."""
+    p = dict(p)
+    p.pop("_loco", None)
+    p.pop("_max_drop", None)
+    return p
+
+
+def plant_left(p, body, fwd, side, down, fingers=V(0.15, -1, -0.1)):
+    """Left hand off the rifle, flat on a surface: palm down, fingers forward.
+    Offsets in metres from the shoulder midpoint, in the chest frame."""
+    p["lh_w"] = 0.0
+    p["h_pos_L"] = V(side, -fwd, -down) * body.us
+    p["h_d_L"] = fingers.normalized()
+    p["h_n_L"] = V(0, 0, -1)
+    p["elbow_L"] = V(0.8, 0.3, 0.1)
+    p["curl_L"] = V(8, 10, 8, 6)
+    return p
+
+
+def slide_pose(body):
+    """Knee slide: seat low and rolled back, chest leaning back but up, right (lead) leg
+    nearly straight out in front with the heel on the ground and the toes up, left leg
+    folded under with the knee out to the side and the shin and the top of the foot on
+    the ground behind it. Rifle level and forward, cheek near the stock."""
+    p = ready_pose(body, drop=2.0, yaw=0.0)
+    hh, ls = body.hip_h, body.ls
+    p["hips"] = V(0.01, SLIDE_SEAT_BACK * ls, -SLIDE_HIP_DROP * hh)
+    p["hips_rot"] = V(-34, -10, 5)
+    p["chest_rot"] = V(-SLIDE_CHEST_BACK, -16, 2)
+    p["head_rot"] = V(3, -3, -6)
+    p["stance_w"] = 1.0
+    p["foot_R"] = V(-0.04, -0.66, 0.0) * ls
+    p["frot_R"] = V(-58, -8, 0)
+    p["knee_R"] = V(-0.1, -0.3, 1)
+    p["foot_L"] = V(0.04, 0.49, 0.073) * ls
+    p["frot_L"] = V(140, 30, 0)
+    p["toe_L"] = -20.0
+    p["knee_L"] = V(1.0, -1.0, -1.6)
+    return p
+
+
+def c_slide(body, ph):
+    p = slide_pose(body)
+    a = 2 * math.pi * ph
+    # Ground judder through the hips, a little sway in the chest.
+    p["hips"] = p["hips"] + V(0.004 * math.sin(2 * a), 0, 0.006 * math.sin(3 * a)) * body.ls
+    p["chest_rot"] = p["chest_rot"] + V(0.8 * math.sin(a), 0, 0.6 * math.sin(2 * a))
+    return p
+
+
+def c_land(body, t):
+    """Knees and hips soak up a drop, then stand back to the ready."""
+    k0 = clean(c_rifle_aim(body, 0.0))
+    hh = body.hip_h
+    k1 = dict(k0)
+    k1.update({"hips": k0["hips"] + V(0, 0.03 * body.ls, -0.17 * hh), "hips_rot": k0["hips_rot"] + V(14, 0, 0),
+               "chest_rot": k0["chest_rot"] + V(9, 0, 0), "head_rot": k0["head_rot"] + V(-6, 0, 0),
+               "knee_L": V(0.3, -1, 0), "knee_R": V(-0.3, -1, 0), "stance_w": 1.2, "shrug": 3.0})
+    k2 = dict(k0)
+    k2.update({"hips": k0["hips"] + V(0, 0.01 * body.ls, -0.05 * hh), "hips_rot": k0["hips_rot"] + V(4, 0, 0),
+               "chest_rot": k0["chest_rot"] + V(2, 0, 0), "stance_w": 1.1})
+    return spline([(0.0, k0), (0.22, k1), (0.6, k2), (1.0, k0)], t)
+
+
+def c_wall_kick(body, t):
+    """In the air: knees tuck, one leg drives down and back off the wall, then both
+    hang ready to land."""
+    ls = body.ls
+    k0 = clean(c_rifle_aim(body, 0.0))
+    k0.update({"hips_rot": V(6, -8, 0), "chest_rot": V(8, -24, 0)})
+    tuck = dict(k0)
+    tuck.update({"hips": V(0, 0.02, -0.05) * ls, "hips_rot": V(16, -8, 0), "chest_rot": V(14, -24, 0),
+                 "foot_L": V(0.02, -0.18, 0.34) * ls, "foot_R": V(-0.02, -0.08, 0.30) * ls,
+                 "frot_L": V(30, 6, 0), "frot_R": V(30, -6, 0),
+                 "knee_L": V(0.2, -1, 0.2), "knee_R": V(-0.2, -1, 0.2)})
+    kick = dict(tuck)
+    kick.update({"hips": V(0, 0.0, 0.0), "hips_rot": V(-6, -8, 0), "chest_rot": V(4, -24, 0),
+                 "head_rot": V(-4, -2, 0),
+                 "foot_L": V(0.04, 0.30, 0.0) * ls, "frot_L": V(40, 6, 0),
+                 "foot_R": V(-0.02, -0.22, 0.32) * ls, "frot_R": V(10, -6, 0),
+                 "knee_L": V(0.2, -1, -0.2), "knee_R": V(-0.2, -1, 0.3)})
+    hang = dict(k0)
+    hang.update({"hips": V(0, 0.01, -0.02) * ls, "foot_L": V(0.0, -0.10, 0.12) * ls,
+                 "foot_R": V(0.0, 0.10, 0.08) * ls, "frot_L": V(15, 6, 0), "frot_R": V(25, -6, 0)})
+    return spline([(0.0, k0), (0.18, tuck), (0.42, kick), (1.0, hang)], t)
+
+
+def c_mantle(body, t):
+    """Reach, plant the left hand on the ledge, pull the legs up under the body, step the
+    right foot onto the top and stand at the ready. The ledge top starts about chest high
+    and ends under the feet (the game lifts the player point along the path)."""
+    ls, hh = body.ls, body.hip_h
+    stand = clean(c_rifle_aim(body, 0.0))
+    reach = dict(stand)
+    reach.update({"hips": V(0, 0.02 * ls, -0.10 * hh), "hips_rot": V(10, -6, 0), "chest_rot": V(16, -18, 0),
+                  "head_rot": V(-8, 0, 0),
+                  "knee_L": V(0.25, -1, 0), "knee_R": V(-0.25, -1, 0)})
+    plant_left(reach, body, 0.42, 0.12, -0.18)
+    pull = dict(stand)
+    pull.update({"hips": V(0, 0.05 * ls, 0.0), "hips_rot": V(24, -6, 0), "chest_rot": V(32, -16, 0),
+                 "head_rot": V(-16, 0, 0),
+                 "foot_L": V(0.02, -0.02, 0.36) * ls, "foot_R": V(-0.02, 0.10, 0.20) * ls,
+                 "frot_L": V(30, 6, 0), "frot_R": V(40, -6, 0),
+                 "knee_L": V(0.2, -1, 0.3), "knee_R": V(-0.2, -1, 0.2)})
+    plant_left(pull, body, 0.36, 0.14, 0.22)
+    step = dict(stand)
+    step.update({"hips": V(0, 0.06 * ls, -0.20 * hh), "hips_rot": V(26, -6, 0), "chest_rot": V(30, -16, 0),
+                 "head_rot": V(-12, 0, 0),
+                 "foot_R": V(-0.02, -0.26, 0.0) * ls, "frot_R": V(4, -6, 0),
+                 "foot_L": V(0.03, 0.30, 0.18) * ls, "frot_L": V(45, 6, 0),
+                 "knee_L": V(0.2, -1, -0.4), "knee_R": V(-0.2, -1, 0.2)})
+    plant_left(step, body, 0.22, 0.18, 0.52)
+    rise = dict(stand)
+    rise.update({"hips": V(0, 0.02 * ls, -0.05 * hh), "hips_rot": V(8, -6, 0), "chest_rot": V(10, -22, 0),
+                 "foot_L": V(0.0, 0.08, 0.05) * ls, "frot_L": V(20, 6, 0)})
+    return spline([(0.0, stand), (0.14, reach), (0.40, pull), (0.66, step), (0.84, rise), (1.0, stand)], t)
+
+
+def c_vault(body, t):
+    """Speed vault at a sprint: left hand on the top, legs swing over to the right side
+    tucked, then the right foot reaches for the landing and the run carries on."""
+    ls, hh = body.ls, body.hip_h
+    run = clean(c_run(body, 0.0, SPRINT_SPEED_MPS * 15 / FPS))
+    take = dict(run)
+    take.update({"hips": V(0, 0.0, -0.04 * hh), "hips_rot": V(14, -6, 0), "chest_rot": V(24, -14, 0),
+                 "foot_R": V(0.0, 0.04, 0.0) * ls, "frot_R": V(20, -4, 0),
+                 "foot_L": V(0.0, 0.24, 0.12) * ls, "frot_L": V(40, 4, 0)})
+    plant_left(take, body, 0.40, 0.18, 0.42)
+    over = dict(run)
+    over.update({"hips": V(-0.03 * ls, 0.0, 0.02), "hips_rot": V(12, -24, -16), "chest_rot": V(22, -26, -12),
+                 "head_rot": V(-6, 6, 8),
+                 "foot_L": V(-0.36, -0.10, 0.26) * ls, "foot_R": V(-0.40, 0.08, 0.20) * ls,
+                 "frot_L": V(20, -30, -20), "frot_R": V(30, -36, -20),
+                 "knee_L": V(-0.6, -0.8, 0.1), "knee_R": V(-0.7, -0.7, 0.1),
+                 "stance_w": 0.8})
+    plant_left(over, body, 0.20, 0.26, 0.62)
+    reach = dict(run)
+    reach.update({"hips": V(0, 0.0, -0.03 * hh), "hips_rot": V(6, -8, -4), "chest_rot": V(16, -12, -2),
+                  "foot_R": V(0.0, -0.30, 0.06) * ls, "frot_R": V(-8, -4, 0),
+                  "foot_L": V(0.0, 0.16, 0.24) * ls, "frot_L": V(50, 4, 0),
+                  "knee_L": V(0.2, -1, -0.2)})
+    return spline([(0.0, run), (0.18, take), (0.5, over), (0.78, reach), (1.0, run)], t)
+
+
+def normed(fn):
+    """One-shot sampled by progress 0..1 over the clip."""
+    return lambda body, i, n: fn(body, i / n)
+
 
 def looped(fn):
     return lambda body, i, n: fn(body, (i % n) / n)
@@ -994,7 +1185,7 @@ def moving(fn, speed, *extra):
 
 
 # name, frame count (cycle length for loops), looping, pose function.
-# Game speeds: walk 1.06, jog 5.7, sprint 9.2, crouch walk 2.73 m/s.
+# Game speeds: walk 1.06, jog 5.6, sprint 8.6, crouch walk 2.73 m/s.
 CLIPS = [
     ("rifleIdle", 80, True, looped(c_rifle_idle)),
     ("rifleAimHold", 90, True, looped(c_rifle_aim)),
@@ -1002,11 +1193,11 @@ CLIPS = [
     ("rifleWalkBack", 28, True, moving(c_walk_back, 1.06)),
     ("rifleWalkLeft", 20, True, moving(c_strafe, 1.06, 1.0)),
     ("rifleWalkRight", 20, True, moving(c_strafe, 1.06, -1.0)),
-    ("rifleJog", 21, True, moving(c_jog, 5.7)),
+    ("rifleJog", 20, True, moving(c_jog, RUN_SPEED_MPS)),
     ("rifleJogBack", 18, True, moving(c_jog_back, 4.2)),
     ("rifleJogLeft", 20, True, moving(c_jog_side, 4.5, 1.0)),
     ("rifleJogRight", 20, True, moving(c_jog_side, 4.5, -1.0)),
-    ("rifleRun", 19, True, moving(c_run, 9.2)),
+    ("rifleRun", 15, True, moving(c_run, SPRINT_SPEED_MPS)),
     ("rifleCrouchIdle", 80, True, looped(c_crouch_idle)),
     ("rifleCrouchAim", 90, True, looped(c_crouch_aim)),
     ("rifleCrouchWalk", 16, True, moving(c_crouch_walk, 2.73)),
@@ -1019,8 +1210,8 @@ CLIPS = [
     ("walkBack", 28, True, moving(c_u_walk_back, 1.06)),
     ("walkLeft", 20, True, moving(c_u_strafe, 1.06, 1.0)),
     ("walkRight", 20, True, moving(c_u_strafe, 1.06, -1.0)),
-    ("jog", 21, True, moving(c_u_jog, 5.7)),
-    ("sprint", 19, True, moving(c_u_sprint, 9.2)),
+    ("jog", 20, True, moving(c_u_jog, RUN_SPEED_MPS)),
+    ("sprint", 15, True, moving(c_u_sprint, SPRINT_SPEED_MPS)),
     ("crouchIdle", 80, True, looped(c_u_crouch_idle)),
     ("crouchWalk", 16, True, moving(c_u_crouch_walk, 2.73)),
     ("crouchWalkBack", 16, True, moving(c_u_crouch_walk_back, 2.73)),
@@ -1032,6 +1223,12 @@ CLIPS = [
     ("pistolAimHold", 90, True, looped(c_pistol_aim)),
     ("pistolCrouchIdle", 80, True, looped(c_pistol_crouch_idle)),
     ("pistolCrouchAim", 90, True, looped(c_pistol_crouch_aim)),
+    # Movement actions (2026-12-11).
+    ("rifleSlide", 40, True, looped(c_slide)),
+    ("rifleMantle", 24, False, normed(c_mantle)),
+    ("rifleVault", 18, False, normed(c_vault)),
+    ("rifleWallKick", 12, False, normed(c_wall_kick)),
+    ("rifleLand", 10, False, normed(c_land)),
 ]
 RIFLE_FREE_CLIPS = {"idle", "walk", "walkBack", "walkLeft", "walkRight", "jog", "sprint", "crouchIdle",
                     "crouchWalk", "crouchWalkBack", "crouchWalkLeft", "crouchWalkRight"}
@@ -1047,20 +1244,32 @@ def rifle_axes(p):
     return b, u, b.cross(u)
 
 
+def rifle_grip_turn(b, u, r):
+    """The rifle grip turn (RIFLE_GRIP_RISE, then RIFLE_GRIP_ROLL) as a world rotation,
+    from the rifle axes: about the grip centre, applied to the base grip's hand."""
+    g = (b * math.sin(GRIP_RAKE) + u * math.cos(GRIP_RAKE)).normalized()
+    return (Matrix.Rotation(math.radians(RIFLE_GRIP_ROLL), 3, g)
+            @ Matrix.Rotation(math.radians(RIFLE_GRIP_RISE), 3, r))
+
+
 def rh_on_rifle(p):
-    b, u, _r = rifle_axes(p)
+    b, u, r = rifle_axes(p)
     lat = u * math.cos(GRIP_RAKE) + b * math.sin(GRIP_RAKE)
     d = b * math.cos(GRIP_RAKE) - u * math.sin(GRIP_RAKE)
     n = -d.cross(lat)
+    if not p.get("pistol"):
+        turn = rifle_grip_turn(b, u, r)
+        d, n = turn @ d, turn @ n
     return p["rifle_G"] - d * GRIP_ALONG_FINGERS - n * GRIP_OFF_PALM, d, n
 
 
 def lh_on_rifle(p):
     b, u, r = rifle_axes(p)
     contact = p["rifle_G"] + b * HANDGUARD_FWD + u * HANDGUARD_UP
-    n = (r * 0.30 + u * 0.95).normalized()
-    across = (r * 0.95 - u * 0.30).normalized()
-    d = across * math.cos(math.radians(42)) + b * math.sin(math.radians(42))
+    roll, fwd = math.radians(HANDGUARD_PALM_ROLL), math.radians(HANDGUARD_FINGERS_FWD)
+    n = r * math.sin(roll) + u * math.cos(roll)
+    across = r * math.cos(roll) - u * math.sin(roll)
+    d = across * math.cos(fwd) + b * math.sin(fwd)
     return contact - d * 0.075 - n * 0.02, d, n
 
 
@@ -1204,7 +1413,11 @@ def solve(body, p, stats=None):
         Rd[side + "UpLeg"] = frame(knee - hip, hinge) @ lg["f1"].transposed()
         Rd[side + "Leg"] = frame(ankle_c - knee, hinge) @ lg["f2"].transposed()
         Rd[side + "Foot"] = r_foot
-        Rd[side + "ToeBase"] = r_foot @ rot("X", -fr[0] * 0.85) if fr[0] > 0 else r_foot
+        toe = p.get("toe_" + key)      # explicit toe bend (slide); otherwise flatten the toes on a toe-off
+        if toe is not None:
+            Rd[side + "ToeBase"] = r_foot @ rot("X", toe)
+        else:
+            Rd[side + "ToeBase"] = r_foot @ rot("X", -fr[0] * 0.85) if fr[0] > 0 else r_foot
     for name in body.order:
         if name not in Rd:
             Rd[name] = Rd[par[name]] if par[name] else ident
@@ -1219,7 +1432,7 @@ def bake_clip(arm, body, name, n, loop, fn):
     for p in poses:
         solve(body, p, stats)
     drop = max(0.0, stats.get("drop", 0.0))
-    if name == "death":
+    if name == "death" or name in ACTION_CLIPS:
         drop = 0.0
     loco = poses[0].get("_loco")
     if "_max_drop" in poses[0]:
@@ -1400,17 +1613,25 @@ def make_proxy_pistol():
     return ob
 
 
-def rifle_local_matrix(body):
-    """Rifle frame relative to the RightHand bone (4x4, bone-local)."""
+def rifle_local_matrix(body, turned=False):
+    """Gun frame relative to the RightHand bone (4x4, bone-local): the base grip (pistol
+    clips), or turned=True the rifle clips' grip (rifle_grip_turn about the grip centre)."""
     hd = body.hand["Right"]
     d, lat, n = hd["d"], hd["l"], hd["n"]
     b = d * math.cos(GRIP_RAKE) + lat * math.sin(GRIP_RAKE)
     u = lat * math.cos(GRIP_RAKE) - d * math.sin(GRIP_RAKE)
     r = b.cross(u)
-    world = Matrix((b, r, u)).transposed().to_4x4()
-    world.translation = body.head["RightHand"] + d * GRIP_ALONG_FINGERS + n * GRIP_OFF_PALM
+    head = body.head["RightHand"]
+    grip = d * GRIP_ALONG_FINGERS + n * GRIP_OFF_PALM
+    basis = Matrix((b, r, u)).transposed()
+    if turned:
+        # The hand turned by T about the grip centre: in the hand's frame the grip centre
+        # stays put and the gun is turned by T^-1 (weapon-visuals.ts createWeaponHandAttach).
+        basis = rifle_grip_turn(b, u, r).inverted() @ basis
+    world = basis.to_4x4()
+    world.translation = head + grip
     rest = body.rest["RightHand"].to_4x4()
-    rest.translation = body.head["RightHand"]
+    rest.translation = head
     return rest.inverted() @ world
 
 
@@ -1446,7 +1667,8 @@ def render_previews(arm, body, built, outdir, tag, views, engine, tile=(300, 360
     scene.collection.objects.link(floor)
     rifle = make_proxy_rifle()
     pistol = make_proxy_pistol()
-    rifle_local = rifle_local_matrix(body)
+    rifle_local = rifle_local_matrix(body, turned=True)
+    pistol_local = rifle_local_matrix(body)
     cam = bpy.data.objects.new("gt_preview_cam", bpy.data.cameras.new("gt_preview_cam"))
     cam.data.type = "ORTHO"
     scene.collection.objects.link(cam)
@@ -1492,7 +1714,7 @@ def render_previews(arm, body, built, outdir, tag, views, engine, tile=(300, 360
                     scene.frame_set(f)
                     bpy.context.view_layer.update()
                     rifle.matrix_world = arm.matrix_world @ arm.pose.bones["RightHand"].matrix @ rifle_local
-                    pistol.matrix_world = rifle.matrix_world
+                    pistol.matrix_world = arm.matrix_world @ arm.pose.bones["RightHand"].matrix @ pistol_local
                     if fp:
                         cam.location = arm.matrix_world @ arm.pose.bones["Head"].matrix @ eye_local
                     scene.render.filepath = tile_path
@@ -1720,7 +1942,9 @@ def main():
         removed = export_glb(arm, built, path)
         report = {"file": os.path.basename(path), "source": stem, "fps": FPS,
                   "bones": len(arm.data.bones), "clips": [i for _a, i in built],
-                  "right_hand_weapon_frame": conv, "previews": sheets}
+                  "right_hand_weapon_frame": conv,
+                  "rifle_grip_turn_deg": {"rise": RIFLE_GRIP_RISE, "roll": RIFLE_GRIP_ROLL},
+                  "previews": sheets}
         with open(os.path.splitext(path)[0] + ".report.json", "w", encoding="utf-8") as fh:
             json.dump(report, fh, indent=2)
         log(TAG, f"exported {path} ({os.path.getsize(path) / 1024:.0f} KB, {len(built)} clips, "

@@ -1,3 +1,4 @@
+import "@fontsource-variable/archivo/wdth";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { ReviewApp } from "./ReviewApp";

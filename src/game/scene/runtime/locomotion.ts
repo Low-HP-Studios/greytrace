@@ -1,6 +1,10 @@
 import * as THREE from "three";
 import { type SlideState } from "../../PlayerController";
-import { isSprintInputEligible, PHASE1_MOVEMENT_CONFIG } from "../../movement";
+import {
+  isSprintInputEligible,
+  MOVEMENT_TUNING,
+  PHASE1_MOVEMENT_CONFIG,
+} from "../../movement";
 import { type CharacterFootstepSample } from "../CharacterModel";
 import { type CharacterAnimState } from "../scene-constants";
 
@@ -49,9 +53,9 @@ export const SLIDE_ENTRY_VISUAL_SECONDS = 0.12;
 export const SLIDE_LOWER_BODY_FADE_SECONDS = 0.08;
 export const RIFLE_LOCOMOTION_SCALE_MIN = PHASE1_MOVEMENT_CONFIG.locomotionScaleMin;
 export const RIFLE_LOCOMOTION_SCALE_MAX = PHASE1_MOVEMENT_CONFIG.locomotionScaleMax;
-// Keep these in sync with PlayerController movement constants.
-export const PLAYER_WALK_SPEED = 5.3;
-export const PLAYER_SPRINT_SPEED = 8.2;
+// The controller's base speeds (movement.ts), for animation playback rates.
+export const PLAYER_WALK_SPEED = MOVEMENT_TUNING.jogSpeed;
+export const PLAYER_SPRINT_SPEED = MOVEMENT_TUNING.sprintSpeed;
 export const UNARMED_WALK_SPEED_SCALE = 0.68;
 
 export type FootstepPhaseTracker = {

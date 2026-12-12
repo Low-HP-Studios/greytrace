@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type TargetRaycastHit } from "../../Targets";
+import { type TargetRaycastHit } from "../../target-logic";
 import { type WeaponShotEvent } from "../../Weapon";
 import { type WorldRaycastHit } from "../scene-constants";
 import { resolveWeaponDamage } from "../../weapons/catalog";
@@ -47,8 +47,18 @@ export function raycastBulletWorld(
       point: intersection.point,
       normal: tempNormal,
       distance: intersection.distance,
+      object,
     };
   }
 
   return null;
+}
+
+/** A bullet-hittable mesh that wants to know it was shot (playground activator plates). */
+export type BulletHitListener = (point: THREE.Vector3) => void;
+
+/** Tells the mesh a bullet stopped on it, via `userData.onBulletHit`. */
+export function notifyBulletHit(hit: WorldRaycastHit) {
+  const listener = hit.object?.userData.onBulletHit as BulletHitListener | undefined;
+  if (typeof listener === "function") listener(hit.point);
 }

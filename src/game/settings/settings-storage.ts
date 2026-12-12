@@ -21,6 +21,12 @@ import {
 } from "../types";
 import { PIXEL_RATIO_OPTIONS, STRESS_STEPS } from "./settings-constants";
 import {
+  DEFAULT_GRAPHICS_PRESET,
+  GRAPHICS_PRESETS,
+  matchGraphicsPreset,
+  type GraphicsPresetValues,
+} from "./graphics-presets";
+import {
   DEFAULT_WEAPON_LOADOUT,
   PRIMARY_WEAPON_IDS,
   SIDEARM_WEAPON_IDS,
@@ -71,8 +77,9 @@ const CROSSHAIR_COLORS: CrosshairColor[] = [
 const CROUCH_MODES: CrouchMode[] = ["hold", "toggle"];
 
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
-  shadows: false,
-  pixelRatioScale: 1,
+  ...GRAPHICS_PRESETS[DEFAULT_GRAPHICS_PRESET],
+  graphicsPreset: DEFAULT_GRAPHICS_PRESET,
+  dynamicResolution: true,
   showR3fPerf: false,
   sensitivity: { ...DEFAULT_AIM_SENSITIVITY_SETTINGS },
   keybinds: { ...DEFAULT_CONTROL_BINDINGS },
@@ -82,7 +89,6 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   crosshair: cloneDefaultCrosshairSettings(),
   movement: { ...DEFAULT_MOVEMENT_SETTINGS },
   loadout: { ...DEFAULT_WEAPON_LOADOUT },
-  fpsCap: 60,
   windowMode: "fullscreen",
 };
 
@@ -181,6 +187,64 @@ function readPixelRatioScale(
     : fallback;
 }
 
+const MAX_PIXEL_RATIO_VALUES = [1, 1.5, 2] as const;
+
+/**
+ * Graphics values from a saved profile. Saves from before the presets (no
+ * `graphicsPreset`) only had shadows, a pixel ratio scale and an fps cap that
+ * was never applied: they start from the default preset and keep their
+ * shadows and scale (which then reads as "custom" if changed).
+ *
+ * A save on a named preset gets that preset's current values: any hand change
+ * is saved as "custom", so the name stands for exactly the preset, and an
+ * update to a preset (Medium gaining cheap shadows) reaches existing players.
+ */
+function readGraphicsSettings(
+  settings: Record<string, unknown>,
+  defaults: GameSettings,
+): GraphicsPresetValues & Pick<GameSettings, "graphicsPreset"> {
+  const savedPreset = settings.graphicsPreset;
+  if (
+    savedPreset === "low" || savedPreset === "medium" || savedPreset === "high"
+  ) {
+    return { ...GRAPHICS_PRESETS[savedPreset], graphicsPreset: savedPreset };
+  }
+  const legacy = typeof settings.graphicsPreset !== "string";
+  const base: GraphicsPresetValues = legacy
+    ? { ...GRAPHICS_PRESETS[DEFAULT_GRAPHICS_PRESET] }
+    : {
+      pixelRatioScale: defaults.pixelRatioScale,
+      maxPixelRatio: defaults.maxPixelRatio,
+      antialias: defaults.antialias,
+      shadows: defaults.shadows,
+      shadowQuality: defaults.shadowQuality,
+      fpsCap: defaults.fpsCap,
+    };
+  const values: GraphicsPresetValues = {
+    shadows: readBoolean(settings.shadows, base.shadows),
+    pixelRatioScale: readPixelRatioScale(
+      settings.pixelRatioScale,
+      base.pixelRatioScale,
+    ),
+    maxPixelRatio: legacy
+      ? base.maxPixelRatio
+      : MAX_PIXEL_RATIO_VALUES.includes(
+          settings.maxPixelRatio as (typeof MAX_PIXEL_RATIO_VALUES)[number],
+        )
+      ? (settings.maxPixelRatio as GameSettings["maxPixelRatio"])
+      : base.maxPixelRatio,
+    antialias: legacy
+      ? base.antialias
+      : readBoolean(settings.antialias, base.antialias),
+    shadowQuality: !legacy &&
+        (settings.shadowQuality === "low" || settings.shadowQuality === "high")
+      ? settings.shadowQuality
+      : base.shadowQuality,
+    fpsCap: legacy ? base.fpsCap : readFpsCap(settings.fpsCap, base.fpsCap),
+  };
+  return { ...values, graphicsPreset: matchGraphicsPreset(values) };
+}
+
 function readStressModeCount(
   value: unknown,
   fallback: StressModeCount,
@@ -271,10 +335,10 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
 
   return {
     settings: {
-      shadows: readBoolean(settings.shadows, defaults.settings.shadows),
-      pixelRatioScale: readPixelRatioScale(
-        settings.pixelRatioScale,
-        defaults.settings.pixelRatioScale,
+      ...readGraphicsSettings(settings, defaults.settings),
+      dynamicResolution: readBoolean(
+        settings.dynamicResolution,
+        defaults.settings.dynamicResolution,
       ),
       showR3fPerf: readBoolean(
         settings.showR3fPerf,
@@ -701,7 +765,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           defaults.settings.loadout.sidearm,
         ),
       },
-      fpsCap: readFpsCap(settings.fpsCap, defaults.settings.fpsCap),
       windowMode: readWindowMode(settings.windowMode, defaults.settings.windowMode),
     },
     hudPanels: readHudOverlayToggles(value.hudPanels, defaults.hudPanels),
@@ -717,12 +780,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         0,
         1,
         defaults.audioVolumes.master,
-      ),
-      music: readClampedNumber(
-        migratePercent(audioVolumes.music),
-        0,
-        1,
-        defaults.audioVolumes.music,
       ),
       gunshot: readClampedNumber(
         audioVolumes.gunshot,

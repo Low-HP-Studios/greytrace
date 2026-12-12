@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
@@ -13,7 +14,15 @@ import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById, normalizePlayableCharacterId } from "./characters";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { MinimalStatsBar } from "./hud/MinimalStatsBar";
+import { publishPerfMetrics } from "./hud/perf-metrics-store";
 import { TrainerHud } from "./hud/TrainerHud";
+import { GunPicker } from "./hud/GunPicker";
+import {
+  getPlaygroundHud,
+  setGunPickerOpen,
+  subscribePlaygroundHud,
+} from "./scene/playground/playground-store";
+import { countProbeRender } from "./scene/runtime/perf-probe";
 import type { WeaponLoadout } from "./weapons/catalog";
 import {
   type AimingState,
@@ -22,16 +31,14 @@ import {
   type ShotFiredState,
   Scene,
 } from "./scene/SceneCanvas";
-import { menuTitle } from "./SettingsPanels";
+import { menuTitle } from "./settings-labels";
 import type { SniperRechamberState, WeaponKind } from "./Weapon";
 import {
-  DEFAULT_PERF_METRICS,
   DEFAULT_PLAYER_SNAPSHOT,
   type ExperiencePhase,
   type GameSettings,
   type HudOverlayToggles,
   type MapId,
-  type PerfMetrics,
   type PlayerSnapshot,
   type ScenePresentation,
   type StressModeCount,
@@ -53,8 +60,6 @@ import { GraphicsTab } from "./settings/tabs/GraphicsTab";
 import { ImportsTab } from "./settings/tabs/ImportsTab";
 import { SensitivityTab } from "./settings/tabs/SensitivityTab";
 
-const BOOT_REVEAL_MS = 2_500;
-const REDUCED_MOTION_BOOT_REVEAL_MS = 450;
 const BOOT_REVEAL_WORLD_START = 0.84;
 const ENTER_TRANSITION_MS = 1800;
 const RETURN_TRANSITION_MS = 1350;
@@ -94,6 +99,8 @@ function isUiAudioButtonEnabled(button: HTMLButtonElement) {
     !button.classList.contains("locked");
 }
 
+const getGunPickerOpen = () => getPlaygroundHud().gunPickerOpen;
+
 function isLoadoutSlotEqual(
   previous: PlayerSnapshot["weaponLoadout"]["slotA"],
   next: PlayerSnapshot["weaponLoadout"]["slotA"],
@@ -110,12 +117,11 @@ function isLoadoutSlotEqual(
     previous.packAmmo === next.packAmmo;
 }
 
+// Only the fields the DOM HUD reads. Position and speed change every snapshot
+// while moving (20 Hz) and nothing in the HUD shows them, so they must not
+// re-render GameRoot.
 function isPlayerSnapshotEqual(previous: PlayerSnapshot, next: PlayerSnapshot) {
-  return previous.x === next.x &&
-    previous.y === next.y &&
-    previous.z === next.z &&
-    previous.speed === next.speed &&
-    previous.grounded === next.grounded &&
+  return previous.grounded === next.grounded &&
     previous.moving === next.moving &&
     previous.sprinting === next.sprinting &&
     previous.movementTier === next.movementTier &&
@@ -158,6 +164,9 @@ function resolveBootRevealPresentation(progress: number): ScenePresentation {
 
 const INITIAL_PRACTICE_MAP_READY_STATE: Record<MapId, boolean> = {
   range: true,
+  bots: true,
+  drones: true,
+  course: true,
 };
 
 function PracticeLoadingOverlay({ mapLabel }: { mapLabel: string }) {
@@ -193,6 +202,7 @@ export function GameRoot({
   deferredAssetsEnabled,
   onSceneBootReady,
 }: GameRootProps) {
+  countProbeRender("gameRootRenders");
   const persistedSettings = useMemo(loadPersistedSettings, []);
   const appShellRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<SceneHandle | null>(null);
@@ -241,9 +251,6 @@ export function GameRoot({
       textures: def.textures,
     };
   }, [selectedCharacterId]);
-  const [perfMetrics, setPerfMetrics] = useState<PerfMetrics>(
-    DEFAULT_PERF_METRICS,
-  );
   const [player, setPlayerRaw] = useState<PlayerSnapshot>(
     DEFAULT_PLAYER_SNAPSHOT,
   );
@@ -289,8 +296,14 @@ export function GameRoot({
   >([]);
   const damageNumberIdRef = useRef(0);
   const damageNumberTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-  const [shotBloom, setShotBloom] = useState(0);
+  // Shot bloom animates every frame while it recovers, so it is written to the
+  // --ch-bloom CSS variable on the HUD overlay instead of React state.
   const shotBloomRef = useRef(0);
+  const uiOverlayRef = useRef<HTMLDivElement | null>(null);
+  const setShotBloom = useCallback((value: number) => {
+    shotBloomRef.current = value;
+    uiOverlayRef.current?.style.setProperty("--ch-bloom", value.toFixed(3));
+  }, []);
   const shotBloomFrameRef = useRef<number | null>(null);
   const shotBloomLastTimeRef = useRef(0);
   const [settingsImportDraft, setSettingsImportDraft] = useState("");
@@ -301,11 +314,14 @@ export function GameRoot({
   const pointerLockFallbackFrameRef = useRef<number | null>(null);
   const pointerLockFallbackVerifyFrameRef = useRef<number | null>(null);
   const previousPointerLockedRef = useRef(player.pointerLocked);
-  const bootRevealStartedRef = useRef(false);
+  // In-range gun picker (B, opened from the playground controller): pauses
+  // gameplay and frees the pointer like the pause menu, without the menu.
+  const gunPickerOpen = useSyncExternalStore(subscribePlaygroundHud, getGunPickerOpen);
   const isGameplayPaused =
     booting ||
     phase !== "playing" ||
     pauseMenuOpen ||
+    gunPickerOpen ||
     (phase === "playing" && needsPointerLock);
 
   useEffect(() => {
@@ -391,6 +407,7 @@ export function GameRoot({
       player.pointerLocked ||
       !hasBeenLocked ||
       pauseMenuOpenRef.current ||
+      getGunPickerOpen() ||
       needsPointerLock
     ) {
       return;
@@ -455,48 +472,16 @@ export function GameRoot({
     return () => window.cancelAnimationFrame(rafId);
   }, [attemptGameplayResume, phase]);
 
+  // No camera fly-in: the menu draws its own backdrop and shows as soon as
+  // the loading screen starts to fade.
   useEffect(() => {
-    if (
-      booting ||
-      !deferredAssetsEnabled ||
-      bootRevealComplete ||
-      bootRevealStartedRef.current
-    ) {
+    if (booting || bootRevealComplete) {
       return;
     }
-
-    bootRevealStartedRef.current = true;
-    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")
-      .matches ?? false;
-    const duration = reducedMotion
-      ? REDUCED_MOTION_BOOT_REVEAL_MS
-      : BOOT_REVEAL_MS;
-    const startProgress = reducedMotion ? BOOT_REVEAL_WORLD_START : 0;
-    const startedAt = performance.now();
-    let rafId = 0;
-
-    setPhase("bootReveal");
-    setPhaseProgress(startProgress);
-
-    const tick = (now: number) => {
-      const elapsedProgress = clamp01((now - startedAt) / duration);
-      const nextProgress = startProgress +
-        elapsedProgress * (1 - startProgress);
-      setPhaseProgress(nextProgress);
-
-      if (elapsedProgress >= 1) {
-        setPhaseProgress(0);
-        setPhase("menu");
-        setBootRevealComplete(true);
-        return;
-      }
-
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [bootRevealComplete, booting, deferredAssetsEnabled]);
+    setPhaseProgress(0);
+    setPhase("menu");
+    setBootRevealComplete(true);
+  }, [bootRevealComplete, booting]);
 
   useEffect(() => {
     if (killPulseToken <= 0) {
@@ -536,8 +521,31 @@ export function GameRoot({
     attemptGameplayResume();
   }, [attemptGameplayResume]);
 
+  const handleCloseGunPicker = useCallback(() => {
+    flushSync(() => {
+      setGunPickerOpen(false);
+    });
+    attemptGameplayResume();
+  }, [attemptGameplayResume]);
+
+  // The picker frees the pointer while open; it closes if play ends.
+  useEffect(() => {
+    if (!gunPickerOpen) return;
+    if (phase !== "playing" || pauseMenuOpen) {
+      setGunPickerOpen(false);
+      return;
+    }
+    clearPointerLockFallbackCheck();
+    setNeedsPointerLock(false);
+    sceneRef.current?.releasePointerLock();
+  }, [clearPointerLockFallbackCheck, gunPickerOpen, pauseMenuOpen, phase]);
+
   const handlePauseMenuToggle = useCallback(() => {
     if (bindingCaptureRef.current) {
+      return;
+    }
+    if (getGunPickerOpen()) {
+      handleCloseGunPicker();
       return;
     }
     if (pauseMenuOpenRef.current) {
@@ -546,7 +554,7 @@ export function GameRoot({
     }
     openPauseMenu();
     sceneRef.current?.releasePointerLock();
-  }, [handleCloseMenuAndResume, openPauseMenu]);
+  }, [handleCloseGunPicker, handleCloseMenuAndResume, openPauseMenu]);
 
   const handleCloseSettingsModal = useCallback(() => {
     setBindingCapture(null);
@@ -712,14 +720,11 @@ export function GameRoot({
     if (kick <= 0) {
       return;
     }
-    setShotBloom((previous) => {
-      const next = Math.min(MAX_SHOT_BLOOM, previous + kick);
-      shotBloomRef.current = next;
-      return next;
-    });
+    setShotBloom(Math.min(MAX_SHOT_BLOOM, shotBloomRef.current + kick));
     shotBloomLastTimeRef.current = state.nowMs;
   }, [
     phase,
+    setShotBloom,
     settings.crosshair.dynamic.enabled,
     settings.crosshair.dynamic.shotKick,
   ]);
@@ -930,11 +935,8 @@ export function GameRoot({
       shotBloomRef.current = 0;
       setShotBloom(0);
     }
-  }, [phase]);
+  }, [phase, setShotBloom]);
 
-  useEffect(() => {
-    shotBloomRef.current = shotBloom;
-  }, [shotBloom]);
 
   useEffect(() => {
     if (settings.crosshair.dynamic.enabled) {
@@ -944,7 +946,7 @@ export function GameRoot({
       shotBloomRef.current = 0;
       setShotBloom(0);
     }
-  }, [settings.crosshair.dynamic.enabled]);
+  }, [setShotBloom, settings.crosshair.dynamic.enabled]);
 
   useEffect(() => {
     if (phase !== "playing" || isGameplayPaused) {
@@ -970,7 +972,6 @@ export function GameRoot({
           : 120;
         const next = Math.max(0, previous - recoveryPerSecond * dt);
         if (Math.abs(next - previous) > 0.0001) {
-          shotBloomRef.current = next;
           setShotBloom(next);
         }
       }
@@ -984,7 +985,7 @@ export function GameRoot({
         shotBloomFrameRef.current = null;
       }
     };
-  }, [isGameplayPaused, phase, settings.crosshair.dynamic.enabled, settings.crosshair.dynamic.recoveryPerSecond]);
+  }, [isGameplayPaused, phase, setShotBloom, settings.crosshair.dynamic.enabled, settings.crosshair.dynamic.recoveryPerSecond]);
 
   const scenePresentation = useMemo<ScenePresentation>(() => {
     const progress = clamp01(phaseProgress);
@@ -1060,10 +1061,17 @@ export function GameRoot({
     ? settings.crosshair.weaponModifiers.sniperGapMultiplier
     : settings.crosshair.weaponModifiers.rifleGapMultiplier;
   const spreadOffset = (settings.crosshair.dynamic.enabled
-    ? movementSpread + shotBloom
+    ? movementSpread
     : 0) * weaponSpreadMultiplier;
-  const innerGap = settings.crosshair.innerLines.gap + spreadOffset;
-  const outerGap = settings.crosshair.outerLines.gap + spreadOffset * 1.15;
+  const bloomScale = settings.crosshair.dynamic.enabled
+    ? weaponSpreadMultiplier
+    : 0;
+  const innerGap = `calc(${
+    settings.crosshair.innerLines.gap + spreadOffset
+  } + var(--ch-bloom, 0) * ${bloomScale})`;
+  const outerGap = `calc(${
+    settings.crosshair.outerLines.gap + spreadOffset * 1.15
+  } + var(--ch-bloom, 0) * ${bloomScale * 1.15})`;
   const crosshairStyle = ({
     ["--ch-color" as string]: CROSSHAIR_COLOR_HEX[settings.crosshair.color],
     ["--ch-outline-enabled" as string]: settings.crosshair.outline.enabled
@@ -1206,8 +1214,8 @@ export function GameRoot({
         booting={booting}
         deferredAssetsEnabled={deferredAssetsEnabled}
         presentation={renderedPresentation}
-        gameplayInputEnabled={!pauseMenuOpen && phase === "playing"}
-        onPerfMetrics={setPerfMetrics}
+        gameplayInputEnabled={!pauseMenuOpen && !gunPickerOpen && phase === "playing"}
+        onPerfMetrics={publishPerfMetrics}
         onPlayerSnapshot={setPlayer}
         onHitMarker={handleHitMarker}
         onShotFired={handleShotFired}
@@ -1235,13 +1243,25 @@ export function GameRoot({
         )
         : null}
 
+      {phase === "playing" ? <div className="gt-enter-fade" aria-hidden="true" /> : null}
+
       {practiceLoading ? <PracticeLoadingOverlay mapLabel={selectedMap.label} /> : null}
 
-      <div className={uiOverlayClassName}>
+      {gunPickerOpen && phase === "playing"
+        ? (
+          <GunPicker
+            loadout={settings.loadout}
+            onLoadoutChange={handleLoadoutChange}
+            onClose={handleCloseGunPicker}
+          />
+        )
+        : null}
+
+      <div ref={uiOverlayRef} className={uiOverlayClassName}>
         {combatHudVisible && hudPanels.statsBar
           ? (
             <div className="corner-top-right">
-              <MinimalStatsBar metrics={perfMetrics} visible />
+              <MinimalStatsBar visible />
             </div>
           )
           : null}
@@ -1333,8 +1353,7 @@ export function GameRoot({
           {showSettingsModal
             ? (
               <div
-                className="lobby-settings-overlay"
-                style={{ background: "rgba(5, 5, 5, 0.95)" }}
+                className={`gt-settings-overlay${showPauseMenu ? " is-pause" : ""}`}
                 onClick={menuSettingsOpen
                   ? handleCloseSettingsModal
                   : (e) => e.stopPropagation()}
@@ -1343,7 +1362,7 @@ export function GameRoot({
                   : (e) => e.stopPropagation()}
               >
                 <div
-                  className="lobby-settings-modal"
+                  className="gt-settings"
                   ref={settingsModalRef}
                   onClick={(e) => e.stopPropagation()}
                   onMouseDown={(e) => e.stopPropagation()}
@@ -1359,67 +1378,119 @@ export function GameRoot({
                     handleCloseSettingsModal();
                   }}
                   role="dialog"
-                  aria-label={showPauseMenu ? "Pause menu" : "Settings"}
+                  aria-modal="true"
+                  aria-labelledby="gt-settings-title"
                   tabIndex={-1}
                 >
-                  <div className="lobby-settings-header">
-                    <h2>{menuTitle(menuTab)}</h2>
-                    <button
-                      type="button"
-                      className="lobby-settings-close"
-                      aria-label={showPauseMenu ? "Resume game" : "Close settings"}
-                      onClick={showPauseMenu
-                        ? handleCloseMenuAndResume
-                        : handleCloseSettingsModal}
+                  <aside className="gt-settings-rail">
+                    <div className="gt-settings-rail-head">
+                      <p className="gt-settings-kicker">
+                        {showPauseMenu ? `${selectedMap.label}, paused` : "Greytrace"}
+                      </p>
+                      <h2 id="gt-settings-title" className="gt-display gt-settings-title">
+                        {showPauseMenu ? "Paused" : "Settings"}
+                      </h2>
+                    </div>
+                    {showPauseMenu ? (
+                      <button
+                        type="button"
+                        className="gt-play gt-play--compact"
+                        onClick={handleCloseMenuAndResume}
+                      >
+                        <span className="gt-play-label">Resume</span>
+                        <span className="gt-play-detail">Esc</span>
+                      </button>
+                    ) : null}
+                    <div
+                      className="gt-settings-tabs"
+                      role="tablist"
+                      aria-orientation="vertical"
+                      aria-label="Settings sections"
+                      onKeyDown={(event) => {
+                        const step = event.key === "ArrowDown"
+                          ? 1
+                          : event.key === "ArrowUp"
+                          ? -1
+                          : 0;
+                        if (step === 0) {
+                          return;
+                        }
+                        event.preventDefault();
+                        const index = MENU_TABS.findIndex((tab) => tab.id === menuTab);
+                        const next = MENU_TABS[
+                          (index + step + MENU_TABS.length) % MENU_TABS.length
+                        ];
+                        setMenuTab(next.id);
+                        setBindingCapture(null);
+                        event.currentTarget
+                          .querySelector<HTMLButtonElement>(`#gt-settings-tab-${next.id}`)
+                          ?.focus();
+                      }}
                     >
-                      ×
-                    </button>
-                  </div>
-                  <div className="lobby-settings-body">
-                    <aside className="lobby-settings-sidebar">
                       {MENU_TABS.map((tab) => (
                         <button
                           key={tab.id}
+                          id={`gt-settings-tab-${tab.id}`}
                           type="button"
                           role="tab"
                           aria-selected={menuTab === tab.id}
-                          className={`lobby-settings-tab ${
-                            menuTab === tab.id ? "active" : ""
+                          aria-controls="gt-settings-panel"
+                          tabIndex={menuTab === tab.id ? 0 : -1}
+                          className={`gt-settings-tab${
+                            menuTab === tab.id ? " is-active" : ""
                           }`}
                           onClick={() => {
                             setMenuTab(tab.id);
                             setBindingCapture(null);
-                                                }}
+                          }}
                         >
-                          <span className="settings-tab-copy">
-                            <span className="settings-tab-label">{tab.label}</span>
-                            <span className="settings-tab-hint">{tab.hint}</span>
-                          </span>
+                          <span className="gt-settings-tab-label">{tab.label}</span>
+                          <span className="gt-settings-tab-hint">{tab.hint}</span>
                         </button>
                       ))}
-                      <div style={{ marginTop: "auto" }}>
+                    </div>
+                    <div className="gt-settings-rail-foot">
+                      {showPauseMenu ? (
                         <button
                           type="button"
-                          className="lobby-settings-tab"
-                          onClick={showPauseMenu
-                            ? handleCloseMenuAndResume
-                            : handleCloseSettingsModal}
+                          className="gt-btn gt-btn--quiet"
+                          onClick={handleReturnToLobby}
                         >
-                          {showPauseMenu ? "Resume" : "Close"}
+                          Back to menu
                         </button>
-                        {showPauseMenu ? (
-                          <button
-                            type="button"
-                            className="btn-lobby-return"
-                            onClick={handleReturnToLobby}
-                          >
-                            Return to Lobby
-                          </button>
-                        ) : null}
-                      </div>
-                    </aside>
+                      ) : (
+                        <button
+                          type="button"
+                          className="gt-btn"
+                          onClick={handleCloseSettingsModal}
+                        >
+                          Done
+                        </button>
+                      )}
+                    </div>
+                  </aside>
+                  <div className="gt-settings-main">
+                    <header className="gt-settings-head">
+                      <h3 className="gt-display gt-settings-section-title">
+                        {menuTitle(menuTab)}
+                      </h3>
+                      <button
+                        type="button"
+                        className="gt-settings-close"
+                        aria-label={showPauseMenu ? "Resume game" : "Close settings"}
+                        onClick={showPauseMenu
+                          ? handleCloseMenuAndResume
+                          : handleCloseSettingsModal}
+                      >
+                        <span className="gt-key">Esc</span>
+                        <span>{showPauseMenu ? "Resume" : "Close"}</span>
+                      </button>
+                    </header>
                     <section
-                      className="lobby-settings-content"
+                      id="gt-settings-panel"
+                      role="tabpanel"
+                      aria-labelledby={`gt-settings-tab-${menuTab}`}
+                      className="gt-settings-content"
                     >
 
                     {menuTab === "sensitivity"

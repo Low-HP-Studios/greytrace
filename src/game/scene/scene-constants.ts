@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CollisionRect, WorldBounds } from '../types';
+import type { WorldBounds } from '../types';
 
 export const WORLD_BOUNDS: WorldBounds = {
   minX: -80,
@@ -44,10 +44,6 @@ export const BLOOD_SPLAT_LIFETIME_MS = 650;
 export const BLOOD_SPLAT_SURFACE_OFFSET = 0.014;
 export const BULLET_HIT_EPSILON = 0.0001;
 
-export const STATIC_COLLIDERS: CollisionRect[] = [
-  { minX: -62, maxX: -58, minZ: -42, maxZ: -38 },
-  { minX: 53, maxX: 57, minZ: 38, maxZ: 42 },
-];
 export const CANVAS_CAMERA = {
   fov: 45,
   near: 0.1,
@@ -374,4 +370,6 @@ export type WorldRaycastHit = {
   point: THREE.Vector3;
   normal: THREE.Vector3;
   distance: number;
+  /** The mesh hit (its `userData.onBulletHit`, if any, is told about the hit). */
+  object?: THREE.Object3D;
 };

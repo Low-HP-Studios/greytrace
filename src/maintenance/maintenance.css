@@ -38,7 +38,7 @@ body,
     url("/assets/branding/background.png") center / cover no-repeat,
     #05080c;
   color: #f6f1ea;
-  font-family: "Google Sans Flex", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: "Archivo Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 .maintenance__topbar {
@@ -49,7 +49,7 @@ body,
 
 .maintenance__logo {
   margin: 0;
-  font-family: "Tumb", "Google Sans Flex", sans-serif;
+  font-family: "Tumb", "Big Shoulders Display", "Archivo Variable", sans-serif;
   font-size: 24px;
   font-weight: 700;
   line-height: 1;

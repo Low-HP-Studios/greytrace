@@ -2,10 +2,18 @@ import type { WeaponId, WeaponLoadout } from './weapons/catalog';
 export type PixelRatioScale = 0.5 | 0.75 | 1;
 export type StressModeCount = 0 | 50 | 100 | 200;
 export type FpsCap = 0 | 30 | 60 | 120 | 144 | 240; // 0 = uncapped
+export type GraphicsPreset = "low" | "medium" | "high" | "custom";
+/** Upper limit for the device pixel ratio (HiDPI screens). */
+export type MaxPixelRatio = 1 | 1.5 | 2;
+export type ShadowQuality = "low" | "high";
 export type WindowMode = "windowed" | "fullscreen" | "borderless";
-export type MapId = "range";
+/**
+ * "range" is the range map with the default spawn; "bots", "drones" and
+ * "course" are the same map (with the playground) spawning in that area.
+ */
+export type MapId = "range" | "bots" | "drones" | "course";
 export const DEFAULT_PRACTICE_MAP_ID: MapId = "range";
-export const PRACTICE_MAP_IDS: readonly MapId[] = ["range"];
+export const PRACTICE_MAP_IDS: readonly MapId[] = ["range", "bots", "drones", "course"];
 
 export type ExperiencePhase = 'bootReveal' | 'menu' | 'entering' | 'playing' | 'returning';
 
@@ -41,6 +49,9 @@ export type ControlBindings = {
   peekLeft: string;
   peekRight: string;
 };
+
+/** The camera starts in first person (toggleView switches to third person). */
+export const DEFAULT_FIRST_PERSON = true;
 
 export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
   moveForward: 'KeyW',
@@ -244,8 +255,18 @@ export type CrouchMode = 'hold' | 'toggle';
 export const DEFAULT_CROUCH_MODE: CrouchMode = 'hold';
 
 export type GameSettings = {
+  /** Which preset the graphics settings below match ("custom": none). */
+  graphicsPreset: GraphicsPreset;
   shadows: boolean;
+  /** Shadow map size: low 1024, high 2048. */
+  shadowQuality: ShadowQuality;
+  /** Render scale on top of the capped device pixel ratio. */
   pixelRatioScale: PixelRatioScale;
+  maxPixelRatio: MaxPixelRatio;
+  /** MSAA on the main canvas (changing it rebuilds the canvas). */
+  antialias: boolean;
+  /** Lower the render scale while frames run over budget, raise it again after. */
+  dynamicResolution: boolean;
   showR3fPerf: boolean;
   sensitivity: AimSensitivitySettings;
   keybinds: ControlBindings;
@@ -413,4 +434,12 @@ export type TargetState = {
   disabled: boolean;
   hp: number;
   maxHp: number;
+  /**
+   * Who draws and moves the target. Unset (or "dummy"): a static range dummy
+   * drawn by Targets. "bot" / "drone": playground targets drawn and moved by
+   * their own systems (scene/playground); `position` is then only the spawn.
+   */
+  kind?: "dummy" | "bot" | "drone";
+  /** Delay before a killed target comes back (default RESPAWN_DELAY_MS). */
+  respawnMs?: number;
 };

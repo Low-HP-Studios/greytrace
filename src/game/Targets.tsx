@@ -1,36 +1,26 @@
-import {
-  memo,
-  type MutableRefObject,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import {
-  isGlbUrl,
-  loadCharacterAsset as loadCharacterModel,
-  loadFbxAnimation,
-} from "./AssetLoader";
-import {
-  TARGET_CHARACTER_ANIMATION_URL,
-  TARGET_CHARACTER_MODEL_URL,
-  TARGET_DEATH_ANIMATION_URL,
-  TARGET_IDLE_ANIMATION_URL,
-} from "./boot-assets";
 import type { TargetState } from "./types";
+import { type CharacterModelOverride } from "./scene/CharacterModel";
+import { HitboxDebugOverlay } from "./scene/HitboxDebug";
+import { HITBOX_DEBUG_ENABLED, hitboxDebugMotion } from "./scene/hitbox-debug";
 import {
-  type CharacterModelOverride,
-  applyCharacterTextures,
-  cloneCharacterMaterials,
-  normalizeBoneName,
-  remapAnimationClip,
-  removeRootMotion,
-} from "./scene/CharacterModel";
-import { loadCharacterClipSet } from "./scene/character-clip-set";
-import { PRACTICE_TARGET_HEIGHT } from "./scene/scene-constants";
+  attachTargetAnimLod,
+  beginTargetAnimLodFrame,
+  createTargetAnimLod,
+  stepTargetAnimLod,
+} from "./scene/runtime/target-anim-lod";
+import {
+  T,
+  TARGET_HP_BAR_Y,
+  resolveTargetVisualHandle,
+  targetDummyGroupScale,
+  useTargetCharacterAsset,
+  type TargetCharacterAsset,
+  type TargetVisualRegistryRef,
+} from "./target-logic";
 
 type TargetsProps = {
   targets: TargetState[];
@@ -40,528 +30,16 @@ type TargetsProps = {
   onReadyChange?: (ready: boolean) => void;
   characterOverride?: CharacterModelOverride;
   visualRegistryRef?: TargetVisualRegistryRef;
+  /**
+   * The range dummies are on (playground target lanes). Off: not updated,
+   * not drawn, and (hidden root) not hit. Default on.
+   */
+  active?: boolean;
 };
-
-export type TargetRaycastHit = {
-  id: string;
-  zone: TargetHitZone;
-  point: THREE.Vector3;
-  normal: THREE.Vector3;
-  distance: number;
-};
-
-export type TargetHitZone = "head" | "body" | "leg";
-
-export type TargetLandmarks = {
-  head: THREE.Bone;
-  neck: THREE.Bone;
-  hips: THREE.Bone;
-  leftUpperLeg: THREE.Bone;
-  rightUpperLeg: THREE.Bone;
-};
-
-export type TargetVisualHandle = {
-  targetId: string;
-  root: THREE.Group;
-  shootableMeshes: THREE.Mesh[];
-  landmarks: TargetLandmarks | null;
-};
-
-export type TargetVisualRegistryRef = MutableRefObject<
-  Map<string, TargetVisualHandle>
->;
-
-const DAMAGE_PER_SHOT = 25;
-const RESPAWN_DELAY_MS = 2000;
-const T = PRACTICE_TARGET_HEIGHT;
-const TARGET_HP_BAR_Y = 1.32 * T;
-export const TARGET_DUMMY_GROUP_SCALE_MIN = 0.82;
-export const TARGET_DUMMY_GROUP_SCALE_REVEAL = 0.18;
-export function targetDummyGroupScale(reveal: number) {
-  return TARGET_DUMMY_GROUP_SCALE_MIN + reveal * TARGET_DUMMY_GROUP_SCALE_REVEAL;
-}
-const TARGET_COLLISION_RADIUS = 0.35;
-
-function resolveTargetFacingYaw(id: string) {
-  const hash = id.split("").reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
-  return ((hash % 12) / 12) * Math.PI * 2;
-}
-
-function getTrackNodeName(trackName: string) {
-  const dotIdx = trackName.lastIndexOf(".");
-  return dotIdx <= 0 ? trackName : trackName.slice(0, dotIdx);
-}
-
-function getTrackProperty(trackName: string) {
-  const dotIdx = trackName.lastIndexOf(".");
-  return dotIdx <= 0 ? "" : trackName.slice(dotIdx);
-}
-
-function resolveTargetLandmarkKey(
-  normalizedBoneName: string,
-): keyof TargetLandmarks | null {
-  switch (normalizedBoneName) {
-    case "head":
-      return "head";
-    case "neck":
-      return "neck";
-    case "hips":
-    case "pelvis":
-      return "hips";
-    case "l_upper_leg":
-    case "leftupleg":
-    case "left_upper_leg":
-    case "upleg_l":
-    case "thigh_l":
-    case "lthigh":
-      return "leftUpperLeg";
-    case "r_upper_leg":
-    case "rightupleg":
-    case "right_upper_leg":
-    case "upleg_r":
-    case "thigh_r":
-    case "rthigh":
-      return "rightUpperLeg";
-    default:
-      return null;
-  }
-}
-
-function resolveTargetVisualHandle(
-  targetId: string,
-  root: THREE.Group,
-  characterInstance: THREE.Group,
-): TargetVisualHandle | null {
-  const shootableMeshes: THREE.Mesh[] = [];
-  const landmarks: Partial<TargetLandmarks> = {};
-
-  root.updateWorldMatrix(true, true);
-  characterInstance.traverse((child) => {
-    if ((child as THREE.Mesh).isMesh) {
-      const mesh = child as THREE.Mesh;
-      if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
-        const skinnedMesh = mesh as THREE.SkinnedMesh;
-        skinnedMesh.frustumCulled = false;
-        // Use geometry AABB diagonal for the bounding sphere radius instead of
-        // computeBoundingSphere(), which relies on bone transforms that may not
-        // be in their final animated pose when this runs (before useFrame/mixer).
-        const geo = skinnedMesh.geometry;
-        if (!geo.boundingBox) geo.computeBoundingBox();
-        if (geo.boundingBox) {
-          if (!skinnedMesh.boundingSphere) skinnedMesh.boundingSphere = new THREE.Sphere();
-          geo.boundingBox.getCenter(skinnedMesh.boundingSphere.center);
-          const _bboxSize = new THREE.Vector3();
-          geo.boundingBox.getSize(_bboxSize);
-          skinnedMesh.boundingSphere.radius = _bboxSize.length();
-        }
-      }
-      shootableMeshes.push(mesh);
-    }
-
-    if (!(child as THREE.Bone).isBone) {
-      return;
-    }
-
-    const key = resolveTargetLandmarkKey(
-      normalizeBoneName((child as THREE.Bone).name).toLowerCase(),
-    );
-    if (!key || landmarks[key]) {
-      return;
-    }
-    landmarks[key] = child as THREE.Bone;
-  });
-
-  if (shootableMeshes.length === 0) {
-    console.warn(`[Targets] resolveTargetVisualHandle: no meshes for target ${targetId}`);
-    return null;
-  }
-
-  const hasAllLandmarks = !!(
-    landmarks.head &&
-    landmarks.neck &&
-    landmarks.hips &&
-    landmarks.leftUpperLeg &&
-    landmarks.rightUpperLeg
-  );
-
-  return {
-    targetId,
-    root,
-    shootableMeshes,
-    landmarks: hasAllLandmarks
-      ? {
-          head: landmarks.head!,
-          neck: landmarks.neck!,
-          hips: landmarks.hips!,
-          leftUpperLeg: landmarks.leftUpperLeg!,
-          rightUpperLeg: landmarks.rightUpperLeg!,
-        }
-      : null,
-  };
-}
-
-type TargetCharacterAsset = {
-  model: THREE.Group | null;
-  idleClip: THREE.AnimationClip | null;
-  deathClip: THREE.AnimationClip | null;
-  ready: boolean;
-};
-
-export function createDefaultTargets(): TargetState[] {
-  const layout: Array<[number, number]> = [
-    [-54, -22],
-    [-36, -20],
-    [-18, -24],
-    [0, -22],
-    [18, -24],
-    [36, -20],
-    [54, -22],
-    [-48, -34],
-    [-30, -36],
-    [-12, -34],
-    [6, -36],
-    [24, -34],
-    [42, -36],
-    [-52, -48],
-    [-34, -50],
-    [-16, -52],
-    [2, -50],
-    [20, -52],
-    [38, -50],
-    [56, -48],
-    [-44, -64],
-    [-22, -68],
-    [0, -66],
-    [22, -68],
-    [44, -64],
-  ];
-
-  return layout.map(([x, z], index) => {
-    const id = `t${index + 1}`;
-    return {
-      id,
-      facingYaw: resolveTargetFacingYaw(id),
-      position: [x, 0, z],
-      radius: TARGET_COLLISION_RADIUS,
-      hitUntil: 0,
-      disabled: false,
-      hp: 100,
-      maxHp: 100,
-    };
-  });
-}
-
-export function resetTargets(targets: TargetState[]): TargetState[] {
-  return targets.map((target) => ({
-    ...target,
-    hitUntil: 0,
-    disabled: false,
-    hp: target.maxHp,
-  }));
-}
-
-export { DAMAGE_PER_SHOT, RESPAWN_DELAY_MS, TARGET_COLLISION_RADIUS };
-
-const _tempVisualPointLocal = new THREE.Vector3();
-const _tempVisualHeadLocal = new THREE.Vector3();
-const _tempVisualNeckLocal = new THREE.Vector3();
-const _tempVisualHipsLocal = new THREE.Vector3();
-const _tempVisualLeftUpperLegLocal = new THREE.Vector3();
-const _tempVisualRightUpperLegLocal = new THREE.Vector3();
-const _tempVisualHitNormal = new THREE.Vector3();
-const _tempVisualHitNormalMatrix = new THREE.Matrix3();
-
-
-function classifyTargetVisualZone(
-  handle: TargetVisualHandle,
-  pointWorld: THREE.Vector3,
-): TargetHitZone {
-  handle.root.updateWorldMatrix(true, true);
-  const pointLocal = handle.root.worldToLocal(_tempVisualPointLocal.copy(pointWorld));
-
-  if (handle.landmarks) {
-    const headLocal = handle.root.worldToLocal(
-      handle.landmarks.head.getWorldPosition(_tempVisualHeadLocal),
-    );
-    const neckLocal = handle.root.worldToLocal(
-      handle.landmarks.neck.getWorldPosition(_tempVisualNeckLocal),
-    );
-    const hipsLocal = handle.root.worldToLocal(
-      handle.landmarks.hips.getWorldPosition(_tempVisualHipsLocal),
-    );
-    const leftUpperLegLocal = handle.root.worldToLocal(
-      handle.landmarks.leftUpperLeg.getWorldPosition(_tempVisualLeftUpperLegLocal),
-    );
-    const rightUpperLegLocal = handle.root.worldToLocal(
-      handle.landmarks.rightUpperLeg.getWorldPosition(_tempVisualRightUpperLegLocal),
-    );
-    const headThresholdY = (neckLocal.y + headLocal.y) * 0.5;
-    const upperLegAverageY = (leftUpperLegLocal.y + rightUpperLegLocal.y) * 0.5;
-    const legThresholdY = (hipsLocal.y + upperLegAverageY) * 0.5;
-    if (pointLocal.y >= headThresholdY) return "head";
-    if (pointLocal.y <= legThresholdY) return "leg";
-    return "body";
-  }
-
-  // Fallback: classify by Y-height fraction when landmark bones aren't resolved.
-  // pointLocal.y is in the group's local space where feet ≈ 0 and head ≈ T.
-  if (pointLocal.y > T * 0.78) return "head";
-  if (pointLocal.y < T * 0.40) return "leg";
-  return "body";
-}
-
-export function raycastVisibleTargets(
-  origin: THREE.Vector3,
-  direction: THREE.Vector3,
-  targets: TargetState[],
-  visualRegistry: Map<string, TargetVisualHandle>,
-  raycaster: THREE.Raycaster,
-  maxDistance = Number.POSITIVE_INFINITY,
-): TargetRaycastHit | null {
-  if (maxDistance <= 0) {
-    return null;
-  }
-
-  const shootableMeshes: THREE.Object3D[] = [];
-  const handleByMesh = new Map<THREE.Object3D, TargetVisualHandle>();
-
-  for (const target of targets) {
-    if (target.disabled) {
-      continue;
-    }
-
-    const handle = visualRegistry.get(target.id);
-    if (!handle || !handle.root.visible) {
-      continue;
-    }
-
-    handle.root.updateWorldMatrix(true, true);
-    for (const mesh of handle.shootableMeshes) {
-      if (!mesh.visible) {
-        continue;
-      }
-      shootableMeshes.push(mesh);
-      handleByMesh.set(mesh, handle);
-    }
-  }
-
-  let visualHit: TargetRaycastHit | null = null;
-  if (shootableMeshes.length > 0) {
-    raycaster.near = 0;
-    raycaster.far = maxDistance;
-    raycaster.set(origin, direction);
-    const intersections = raycaster.intersectObjects(shootableMeshes, false);
-
-    for (const intersection of intersections) {
-      if (intersection.distance <= 0 || intersection.distance > maxDistance) {
-        continue;
-      }
-
-      const handle = handleByMesh.get(intersection.object);
-      if (!handle) {
-        continue;
-      }
-
-      if (intersection.face) {
-        _tempVisualHitNormal.copy(intersection.face.normal);
-        _tempVisualHitNormalMatrix.getNormalMatrix(intersection.object.matrixWorld);
-        _tempVisualHitNormal.applyMatrix3(_tempVisualHitNormalMatrix).normalize();
-      } else {
-        _tempVisualHitNormal.set(0, 1, 0);
-      }
-
-      visualHit = {
-        id: handle.targetId,
-        zone: classifyTargetVisualZone(handle, intersection.point),
-        point: intersection.point.clone(),
-        normal: _tempVisualHitNormal.clone(),
-        distance: intersection.distance,
-      };
-      break;
-    }
-  }
-
-  return visualHit;
-}
-
-
-function prepareTargetCharacterModel(model: THREE.Group): void {
-  const box = new THREE.Box3().setFromObject(model);
-  const size = new THREE.Vector3();
-  box.getSize(size);
-  const scale = size.y > 0 ? PRACTICE_TARGET_HEIGHT / size.y : 1;
-  model.scale.setScalar(scale);
-
-  const scaledBox = new THREE.Box3().setFromObject(model);
-  model.position.y = -scaledBox.min.y;
-  model.rotation.y = Math.PI;
-
-  model.traverse((child) => {
-    if (!(child as THREE.Mesh).isMesh) return;
-    const mesh = child as THREE.Mesh;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-  });
-}
-
-function sanitizeTargetAnimationClip(
-  clip: THREE.AnimationClip | null,
-  modelBoneNames: Set<string>,
-  options?: {
-    preserveHipsPosition?: boolean;
-    /** gt_rig clip: in place and in metres, so the hips track is used as authored. */
-    inPlace?: boolean;
-  },
-): THREE.AnimationClip | null {
-  if (!clip) {
-    return null;
-  }
-
-  const remappedClip = remapAnimationClip(clip, modelBoneNames).clone();
-  if (!options?.inPlace) {
-    removeRootMotion(remappedClip);
-  }
-  remappedClip.tracks = remappedClip.tracks.filter((track) => {
-    const nodeName = getTrackNodeName(track.name);
-    if (!modelBoneNames.has(nodeName)) {
-      return false;
-    }
-
-    const property = getTrackProperty(track.name);
-    if (property !== ".position") {
-      return true;
-    }
-
-    if (!options?.preserveHipsPosition) {
-      return false;
-    }
-
-    return normalizeBoneName(nodeName).toLowerCase().includes("hips");
-  });
-  return remappedClip;
-}
-
-function useTargetCharacterAsset(
-  enabled: boolean,
-  characterOverride?: CharacterModelOverride,
-): TargetCharacterAsset {
-  const [asset, setAsset] = useState<TargetCharacterAsset>({
-    model: null,
-    idleClip: null,
-    deathClip: null,
-    ready: false,
-  });
-
-  const modelUrl = characterOverride?.modelUrl ?? TARGET_CHARACTER_MODEL_URL;
-  const animationUrl = characterOverride
-    ? characterOverride.animationUrl
-    : TARGET_CHARACTER_ANIMATION_URL;
-
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-
-    let disposed = false;
-    let ownedMaterials: THREE.Material[] = [];
-
-    (async () => {
-      try {
-        // A GLB body animates only from its own clip set (and stays in rest
-        // pose without one); the FBX clips are for an FBX model only.
-        const glb = isGlbUrl(modelUrl);
-        const [fbxModel, clipSet, fbxIdleClip, fbxDeathClip] = await Promise.all([
-          loadCharacterModel(modelUrl),
-          glb && animationUrl ? loadCharacterClipSet(animationUrl) : null,
-          glb ? null : loadFbxAnimation(TARGET_IDLE_ANIMATION_URL, "idle"),
-          glb ? null : loadFbxAnimation(TARGET_DEATH_ANIMATION_URL, "death"),
-        ]);
-        // Targets carry no weapon, so they stand in the unarmed idle.
-        const idleClip = clipSet?.get("idle") ?? fbxIdleClip;
-        const deathClip = clipSet?.get("death") ?? fbxDeathClip;
-        const inPlace = Boolean(clipSet);
-        if (disposed) return;
-        if (!fbxModel) {
-          console.warn("[Targets] FBX model is null for URL:", modelUrl);
-          setAsset({ model: null, idleClip: null, deathClip: null, ready: true });
-          return;
-        }
-
-        const preparedModel = SkeletonUtils.clone(fbxModel) as THREE.Group;
-        prepareTargetCharacterModel(preparedModel);
-
-        // The clone shares its materials with the cached GLB (and so with the
-        // player body); the target reveal fade must not touch those.
-        if (glb) {
-          ownedMaterials = cloneCharacterMaterials(preparedModel);
-        } else {
-          await applyCharacterTextures(
-            preparedModel,
-            characterOverride?.textureBasePath,
-            characterOverride?.textures,
-          );
-        }
-        if (disposed) {
-          for (const material of ownedMaterials) material.dispose();
-          return;
-        }
-
-        const modelBoneNames = new Set<string>();
-        preparedModel.traverse((child) => {
-          if (
-            (child as THREE.Bone).isBone ||
-            (child as THREE.SkinnedMesh).isSkinnedMesh
-          ) {
-            modelBoneNames.add(child.name);
-          }
-        });
-
-        const remappedIdle = sanitizeTargetAnimationClip(
-          idleClip,
-          modelBoneNames,
-          { preserveHipsPosition: inPlace, inPlace },
-        );
-        const remappedDeath = sanitizeTargetAnimationClip(
-          deathClip,
-          modelBoneNames,
-          { preserveHipsPosition: true, inPlace },
-        );
-
-        if (!disposed) {
-          setAsset({
-            model: preparedModel,
-            idleClip: remappedIdle,
-            deathClip: remappedDeath,
-            ready: true,
-          });
-        }
-      } catch (error) {
-        console.warn("[Targets] Target asset warm-up failed", error);
-        if (!disposed) {
-          setAsset({ model: null, idleClip: null, deathClip: null, ready: true });
-        }
-      }
-    })();
-
-    return () => {
-      disposed = true;
-      for (const material of ownedMaterials) material.dispose();
-      ownedMaterials = [];
-    };
-  }, [
-    enabled,
-    modelUrl,
-    animationUrl,
-    characterOverride?.textureBasePath,
-    characterOverride?.textures,
-  ]);
-
-  return asset;
-}
 
 const _hpBarParentQuat = new THREE.Quaternion();
 
-const HPBar = memo(
+export const HPBar = memo(
   function HPBar({ hp, maxHp }: { hp: number; maxHp: number }) {
     const camera = useThree((state) => state.camera);
     const groupRef = useRef<THREE.Group>(null);
@@ -615,12 +93,14 @@ const TargetDummy = memo(function TargetDummy({
   reveal,
   characterAsset,
   visualRegistryRef,
+  active,
 }: {
   target: TargetState;
   shadows: boolean;
   reveal: number;
   characterAsset: TargetCharacterAsset;
   visualRegistryRef?: TargetVisualRegistryRef;
+  active: boolean;
 }) {
   const [x, baseY, z] = target.position;
   const characterMixerRef = useRef<THREE.AnimationMixer | null>(null);
@@ -635,6 +115,12 @@ const TargetDummy = memo(function TargetDummy({
       : null),
     [characterAsset.model],
   );
+  // Perf: far and off-screen targets animate at a lower rate (target-anim-lod.ts).
+  const camera = useThree((state) => state.camera);
+  const animLodRef = useRef(createTargetAnimLod());
+  useEffect(() => {
+    if (characterInstance) attachTargetAnimLod(animLodRef.current, characterInstance);
+  }, [characterInstance]);
 
   useEffect(() => {
     if (!characterInstance) return;
@@ -753,13 +239,73 @@ const TargetDummy = memo(function TargetDummy({
     };
   }, [characterInstance, target.id, visualRegistryRef]);
 
-  useFrame((_, delta) => {
-    if (reveal <= 0.01 || (target.disabled && !showDeathPose)) return;
-    characterMixerRef.current?.update(delta);
+  const debugActionRef = useRef<{ name: string; action: THREE.AnimationAction } | null>(null);
+  const debugStrafeTimeRef = useRef(0);
+
+  useFrame((state, delta) => {
+    if (!active || reveal <= 0.01 || (target.disabled && !showDeathPose)) return;
+    if (HITBOX_DEBUG_ENABLED) {
+      // Dev hitbox checks need every frame posed, so skip the animation LOD.
+      applyDebugMotion(delta);
+      characterMixerRef.current?.update(delta);
+      return;
+    }
+    const mixer = characterMixerRef.current;
+    const root = groupRef.current;
+    if (!mixer || !root) return;
+    beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
+    const step = stepTargetAnimLod(
+      animLodRef.current,
+      root,
+      camera,
+      delta,
+      target.disabled || reveal < 0.999,
+    );
+    if (step > 0) mixer.update(step);
   });
 
+  /** Dev only (?hitboxes): plays a moving clip and strafes the target. */
+  function applyDebugMotion(delta: number) {
+    const motion = hitboxDebugMotion.get(target.id);
+    const mixer = characterMixerRef.current;
+    const group = groupRef.current;
+    const current = debugActionRef.current;
+    const clipName = motion && !target.disabled ? motion.clip ?? null : null;
+    if (current && current.name !== clipName) {
+      current.action.stop();
+      debugActionRef.current = null;
+      if (!target.disabled) idleActionRef.current?.reset().play();
+    }
+    if (clipName && !debugActionRef.current && mixer) {
+      const clip = characterAsset.debugClips?.get(clipName);
+      if (clip) {
+        idleActionRef.current?.stop();
+        const action = mixer.clipAction(clip);
+        action.setLoop(THREE.LoopRepeat, Infinity);
+        action.reset().play();
+        debugActionRef.current = { name: clipName, action };
+      }
+    }
+    if (!group) return;
+    const strafe = motion?.strafe ?? 0;
+    if (strafe > 0 && !target.disabled) {
+      debugStrafeTimeRef.current += delta;
+      const speed = motion?.speed ?? 3;
+      const period = (4 * strafe) / Math.max(0.01, speed);
+      const phase = (debugStrafeTimeRef.current % period) / period;
+      const offset = strafe * (phase < 0.5 ? phase * 4 - 1 : 3 - phase * 4);
+      group.position.set(
+        x + Math.cos(target.facingYaw) * offset,
+        baseY,
+        z - Math.sin(target.facingYaw) * offset,
+      );
+    } else {
+      group.position.set(x, baseY, z);
+    }
+  }
+
   const scale = targetDummyGroupScale(reveal);
-  const visible = reveal > 0.01 && (!target.disabled || showDeathPose);
+  const visible = active && reveal > 0.01 && (!target.disabled || showDeathPose);
 
   return (
     <group
@@ -786,12 +332,17 @@ const TargetDummy = memo(function TargetDummy({
             />
           </mesh>
         )}
-      {!target.disabled && reveal >= 0.55 && target.hp < target.maxHp
+      {active && !target.disabled && reveal >= 0.55 && target.hp < target.maxHp
         ? <HPBar hp={target.hp} maxHp={target.maxHp} />
         : null}
     </group>
   );
 });
+
+/** Static range dummies; playground bots and drones are drawn by their own systems. */
+function isDummyTarget(target: TargetState) {
+  return !target.kind || target.kind === "dummy";
+}
 
 export function Targets({
   targets,
@@ -801,6 +352,7 @@ export function Targets({
   onReadyChange,
   characterOverride,
   visualRegistryRef,
+  active = true,
 }: TargetsProps) {
   const characterAsset = useTargetCharacterAsset(loadCharacterAsset, characterOverride);
   const assetReady = characterAsset.ready;
@@ -811,7 +363,10 @@ export function Targets({
 
   return (
     <group>
-      {targets.map((target) => (
+      {HITBOX_DEBUG_ENABLED
+        ? <HitboxDebugOverlay registryRef={visualRegistryRef} targets={targets} />
+        : null}
+      {targets.filter(isDummyTarget).map((target) => (
         <TargetDummy
           key={target.id}
           target={target}
@@ -819,6 +374,7 @@ export function Targets({
           reveal={reveal}
           characterAsset={characterAsset}
           visualRegistryRef={visualRegistryRef}
+          active={active}
         />
       ))}
     </group>

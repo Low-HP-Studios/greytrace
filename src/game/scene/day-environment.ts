@@ -1,29 +1,10 @@
 /**
- * The one static environment: a clear daytime sky over the practice range.
- * Values are a first pass; the lighting pass in the asset phase will tune them.
+ * Lighting of the one static environment: the beach range at golden hour.
+ * The sky colours and the sun direction live in beach/beach-shaders.ts and
+ * runtime/sun-shadow.ts; these lights are matched to them: a low warm sun,
+ * a lavender sky fill, warm bounce from the sand, and a peach haze that
+ * matches the horizon.
  */
-
-export type RangeTextureKind = "tundra" | "ice";
-
-export type RangeSurfaceMaterialPreset = {
-  floorColor: string;
-  floorRoughness: number;
-  floorMetalness: number;
-  backdropColor: string;
-  backdropRoughness: number;
-  backdropMetalness: number;
-  oceanColor: string;
-  oceanRoughness: number;
-  oceanMetalness: number;
-};
-
-export type RangeSurfaceTheme = {
-  floorTexture: RangeTextureKind;
-  backdropTexture: RangeTextureKind;
-  oceanTexture: RangeTextureKind;
-  menu: RangeSurfaceMaterialPreset;
-  gameplay: RangeSurfaceMaterialPreset;
-};
 
 export type SceneLightingPreset = {
   background: string;
@@ -43,85 +24,35 @@ export type SceneLightingPreset = {
 };
 
 export type EnvironmentTheme = {
-  range: RangeSurfaceTheme;
+  /** Plain stand-in for the sand floor (the dev review page). */
+  ground: { color: string; roughness: number; metalness: number };
   lighting: {
     menu: SceneLightingPreset;
     gameplay: SceneLightingPreset;
   };
 };
 
-/** Gradient sky dome settings for a clear midday (see DaySky.tsx). */
-export const DAY_SKY = {
-  sunPosition: [120, 70, -160] as [number, number, number],
-  zenithColor: "#3f7fd0",
-  horizonColor: "#bcd8ee",
-  groundColor: "#c8dcea",
-  sunColor: "#fff6e0",
-  horizonSharpness: 0.45,
-  sunSize: 0.0009,
-  sunGlow: 0.35,
-} as const;
+const GOLDEN_HOUR: SceneLightingPreset = {
+  background: "#f0a99a",
+  fog: "#e8ab98",
+  fogNear: 120,
+  fogFar: 620,
+  skyLight: "#b4b0dc",
+  groundLight: "#c89a6c",
+  hemisphereIntensity: 0.6,
+  ambientIntensity: 0.12,
+  sunIntensity: 2.5,
+  sunColor: "#ffb57c",
+  fillIntensity: 0.22,
+  fillColor: "#8f92d0",
+  menuKeyIntensity: 0.2,
+  menuKeyColor: "#ffe8c8",
+};
 
 export const DAY_ENVIRONMENT: EnvironmentTheme = {
-  range: {
-    floorTexture: "tundra",
-    backdropTexture: "tundra",
-    oceanTexture: "ice",
-    menu: {
-      floorColor: "#d4d9dd",
-      floorRoughness: 0.96,
-      floorMetalness: 0.02,
-      backdropColor: "#c9d1d6",
-      backdropRoughness: 0.98,
-      backdropMetalness: 0.02,
-      oceanColor: "#7fa9bd",
-      oceanRoughness: 0.6,
-      oceanMetalness: 0.1,
-    },
-    gameplay: {
-      floorColor: "#dfe3e6",
-      floorRoughness: 0.95,
-      floorMetalness: 0.02,
-      backdropColor: "#cfd6db",
-      backdropRoughness: 0.98,
-      backdropMetalness: 0.02,
-      oceanColor: "#6f9fb6",
-      oceanRoughness: 0.5,
-      oceanMetalness: 0.14,
-    },
-  },
+  ground: { color: "#d2b78e", roughness: 0.95, metalness: 0 },
   lighting: {
-    menu: {
-      background: "#a9cdea",
-      fog: "#c8dcea",
-      fogNear: 100,
-      fogFar: 540,
-      skyLight: "#eef6ff",
-      groundLight: "#b8bfb4",
-      hemisphereIntensity: 0.8,
-      ambientIntensity: 0.4,
-      sunIntensity: 0.9,
-      sunColor: "#fff4e2",
-      fillIntensity: 0.36,
-      fillColor: "#a8cbe8",
-      menuKeyIntensity: 0.86,
-      menuKeyColor: "#fff0da",
-    },
-    gameplay: {
-      background: "#a9cdea",
-      fog: "#c8dcea",
-      fogNear: 90,
-      fogFar: 520,
-      skyLight: "#eef6ff",
-      groundLight: "#b3bab0",
-      hemisphereIntensity: 0.85,
-      ambientIntensity: 0.34,
-      sunIntensity: 0.95,
-      sunColor: "#fff2dc",
-      fillIntensity: 0.34,
-      fillColor: "#9fc5e6",
-      menuKeyIntensity: 0.2,
-      menuKeyColor: "#ffe8c8",
-    },
+    menu: { ...GOLDEN_HOUR, menuKeyIntensity: 0.86, menuKeyColor: "#fff0da" },
+    gameplay: GOLDEN_HOUR,
   },
 };

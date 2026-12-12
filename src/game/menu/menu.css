@@ -1,0 +1,1656 @@
+/*
+ * Greytrace menu, settings and pause screens.
+ *
+ * Graphite panels with one accent, "tracer", used for the live state only:
+ * the active tab underline, the equipped gun, the stat bars and the Play
+ * button. The menu sits on its own static backdrop (layered gradients and a
+ * fixed grain); the 3D scene is paused and hidden under it. No backdrop blur
+ * and no looping animation.
+ *
+ * Fonts (self-hosted, SIL OFL 1.1, see public/assets/ATTRIBUTION.md):
+ * Big Shoulders Display for display type, Archivo for interface text.
+ */
+@import '@fontsource/big-shoulders-display/latin-700';
+@import '@fontsource/big-shoulders-display/latin-800';
+@import '@fontsource/big-shoulders-display/latin-900';
+@import '@fontsource-variable/archivo/wdth';
+
+:root {
+  --gt-graphite-950: #0e1012;
+  --gt-graphite-900: #15181b;
+  --gt-graphite-800: #1d2125;
+  --gt-graphite-700: #2a2f34;
+  --gt-steel: #8b939b;
+  --gt-chalk: #ebe9e4;
+  --gt-tracer: #ff5b14;
+  --gt-tracer-ink: #1a0b03;
+  --gt-line: rgba(235, 233, 228, 0.13);
+  --gt-line-strong: rgba(235, 233, 228, 0.28);
+  --gt-font-display: 'Big Shoulders Display', 'Archivo Variable', 'Arial Narrow', sans-serif;
+  --gt-font-ui: 'Archivo Variable', 'Segoe UI', system-ui, sans-serif;
+  --gt-ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+  --gt-pad-x: clamp(1.5rem, 3.4vw, 4.5rem);
+}
+
+/* One rem scale for 1280×720 (14px) up to 2560×1440 (about 18.5px). */
+html {
+  font-size: clamp(14px, 0.35vw + 9.5px, 19px);
+}
+
+/* ── Shared pieces ───────────────────────────────────────── */
+
+.gt-display {
+  font-family: var(--gt-font-display);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  line-height: 0.86;
+}
+
+.gt-menu :focus-visible,
+.gt-settings :focus-visible {
+  outline: 2px solid var(--gt-tracer);
+  outline-offset: 3px;
+}
+
+.gt-btn {
+  pointer-events: auto;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  padding: 0 1.2rem;
+  border: 1px solid var(--gt-line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  font-size: 0.95rem;
+  font-weight: 600;
+  font-stretch: 90%;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.gt-btn:hover {
+  border-color: var(--gt-chalk);
+  background: rgba(235, 233, 228, 0.06);
+}
+
+.gt-btn--quiet {
+  color: rgba(235, 233, 228, 0.72);
+}
+
+/* The Play button: the one loud element on every screen. */
+.gt-play {
+  pointer-events: auto;
+  position: relative;
+  appearance: none;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: end;
+  column-gap: 1.4rem;
+  width: min(30rem, 100%);
+  padding: 1.05rem 1.6rem 1.15rem;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--gt-tracer);
+  color: var(--gt-tracer-ink);
+  text-align: left;
+  cursor: pointer;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 1.1rem), calc(100% - 1.1rem) 100%, 0 100%);
+  transition: transform 160ms var(--gt-ease);
+}
+
+/* Hover sweep: a chalk band slides in from the left under the label. */
+.gt-play::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--gt-chalk);
+  transform: translateX(-101%);
+  transition: transform 320ms var(--gt-ease);
+}
+
+.gt-play:hover::before,
+.gt-play:focus-visible::before {
+  transform: translateX(0);
+}
+
+.gt-play:active {
+  transform: translateY(1px);
+}
+
+.gt-play:focus-visible {
+  outline-offset: 4px;
+}
+
+.gt-play:disabled {
+  cursor: not-allowed;
+  background: var(--gt-graphite-700);
+  color: rgba(235, 233, 228, 0.45);
+}
+
+.gt-play:disabled::before {
+  display: none;
+}
+
+.gt-play-label {
+  font-family: var(--gt-font-display);
+  font-weight: 900;
+  font-size: clamp(3rem, 7.2vh, 5.4rem);
+  line-height: 0.8;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+.gt-play-detail {
+  justify-self: end;
+  padding-bottom: 0.15rem;
+  font-family: var(--gt-font-ui);
+  font-size: 0.9rem;
+  font-weight: 600;
+  font-stretch: 88%;
+}
+
+.gt-play--compact {
+  width: 100%;
+  padding: 0.8rem 1.2rem 0.9rem;
+}
+
+.gt-play--compact .gt-play-label {
+  font-size: 2.6rem;
+}
+
+.gt-tag {
+  display: inline-block;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--gt-line);
+  color: rgba(235, 233, 228, 0.7);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.gt-key {
+  display: inline-block;
+  min-width: 2.2rem;
+  padding: 0.12rem 0.4rem;
+  border: 1px solid var(--gt-line-strong);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--gt-chalk);
+}
+
+/* ── Menu frame ──────────────────────────────────────────── */
+
+.gt-menu {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-rows: auto 1px minmax(0, 1fr) auto;
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  pointer-events: auto;
+  background: var(--gt-graphite-950);
+  animation: gt-fade 220ms ease both;
+}
+
+/* The menu backdrop: graphite, lit warm from the lower right, a cool lift
+   top left, one faint diagonal band and a fixed grain. Static, painted once. */
+.gt-menu-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(90% 75% at 88% 108%, rgba(255, 91, 20, 0.2) 0%, rgba(255, 91, 20, 0.07) 38%, transparent 68%),
+    radial-gradient(55% 45% at 102% 38%, rgba(255, 150, 96, 0.07) 0%, transparent 70%),
+    radial-gradient(70% 65% at 0% 0%, rgba(139, 147, 155, 0.12) 0%, transparent 62%),
+    linear-gradient(115deg, transparent 54%, rgba(255, 120, 60, 0.035) 54.2%, rgba(255, 120, 60, 0.035) 66%, transparent 66.2%),
+    linear-gradient(165deg, #171a1e 0%, #111316 46%, #0b0c0e 100%);
+}
+
+.gt-menu-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 240px 240px;
+  opacity: 0.07;
+}
+
+/* Vignette keeps the corners quiet and the copy on the left readable. */
+.gt-menu-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(130% 110% at 60% 45%, transparent 55%, rgba(6, 7, 8, 0.55) 100%);
+}
+
+.gt-topbar,
+.gt-trace,
+.gt-stage,
+.gt-footer {
+  position: relative;
+}
+
+.gt-topbar {
+  display: flex;
+  align-items: stretch;
+  gap: clamp(1.5rem, 3vw, 3.5rem);
+  padding: 0 var(--gt-pad-x);
+  height: 4.4rem;
+}
+
+.gt-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.gt-brand-word {
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.gt-brand-build {
+  align-self: center;
+  margin-top: 0.15rem;
+  padding: 0.12rem 0.4rem;
+  border: 1px solid var(--gt-line-strong);
+  color: rgba(235, 233, 228, 0.75);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.gt-nav {
+  display: flex;
+  align-items: stretch;
+  gap: clamp(0.25rem, 0.8vw, 1rem);
+  min-width: 0;
+}
+
+.gt-nav-tab {
+  position: relative;
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0 0.9rem;
+  border: 0;
+  background: transparent;
+  color: rgba(235, 233, 228, 0.55);
+  font-size: 1.55rem;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.gt-nav-tab .gt-display {
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* Underline slides in from the left on hover and stays on the active tab. */
+.gt-nav-tab::after {
+  content: '';
+  position: absolute;
+  left: 0.9rem;
+  right: 0.9rem;
+  bottom: -1px;
+  height: 3px;
+  background: var(--gt-chalk);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 260ms var(--gt-ease), background-color 140ms ease;
+}
+
+.gt-nav-tab:hover {
+  color: var(--gt-chalk);
+}
+
+.gt-nav-tab:hover::after {
+  transform: scaleX(1);
+  background: rgba(235, 233, 228, 0.4);
+}
+
+.gt-nav-tab.is-active {
+  color: var(--gt-chalk);
+}
+
+.gt-nav-tab.is-active::after {
+  transform: scaleX(1);
+  background: var(--gt-tracer);
+}
+
+.gt-nav-tab:focus-visible {
+  outline-offset: -4px;
+}
+
+.gt-nav-soon {
+  padding: 0.08rem 0.3rem;
+  background: rgba(235, 233, 228, 0.12);
+  color: rgba(235, 233, 228, 0.7);
+  font-family: var(--gt-font-ui);
+  font-size: 0.62rem;
+  font-weight: 600;
+}
+
+.gt-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-left: auto;
+}
+
+.gt-icon-btn {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  padding: 0;
+  border: 1px solid var(--gt-line-strong);
+  background: rgba(14, 16, 18, 0.4);
+  color: var(--gt-chalk);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.gt-icon-btn:hover {
+  border-color: var(--gt-chalk);
+  background: rgba(235, 233, 228, 0.08);
+}
+
+.gt-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.gt-settings-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  height: 2.6rem;
+  padding: 0 1rem;
+  border: 1px solid var(--gt-line-strong);
+  background: rgba(14, 16, 18, 0.4);
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  font-size: 0.92rem;
+  font-weight: 600;
+  font-stretch: 90%;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.gt-settings-btn:hover {
+  border-color: var(--gt-chalk);
+  background: rgba(235, 233, 228, 0.08);
+}
+
+/* The trace: a hairline under the bar that draws across once on entry. */
+.gt-trace {
+  height: 1px;
+  margin: 0 var(--gt-pad-x);
+  background: var(--gt-line);
+}
+
+.gt-trace::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--gt-tracer) 0, var(--gt-tracer) 3rem, rgba(235, 233, 228, 0.3) 3rem, transparent 100%);
+}
+
+.gt-stage {
+  min-height: 0;
+  padding: clamp(1.25rem, 3.5vh, 3rem) var(--gt-pad-x) clamp(1rem, 2.5vh, 2rem);
+  animation: gt-fade 200ms ease both;
+}
+
+.gt-footer {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0 var(--gt-pad-x) 1rem;
+  color: rgba(235, 233, 228, 0.5);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.gt-footer-build {
+  margin-left: auto;
+}
+
+/* ── Home (Play) ─────────────────────────────────────────── */
+
+.gt-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(17rem, 26vw, 30rem);
+  gap: clamp(1.5rem, 4vw, 5rem);
+  align-items: end;
+  height: 100%;
+}
+
+.gt-home-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: 50rem;
+}
+
+.gt-home-kicker {
+  margin: 0 0 0.9rem;
+  color: var(--gt-steel);
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.gt-home-title {
+  margin: 0;
+  font-size: clamp(4.4rem, 14vh, 12rem);
+  font-weight: 900;
+  /* Two stacked lines read as a poster; keep the words whole. */
+  max-width: 7.5ch;
+  overflow-wrap: normal;
+}
+
+.gt-home-lede {
+  margin: 1.2rem 0 0;
+  max-width: 34rem;
+  min-height: 3em;
+  color: rgba(235, 233, 228, 0.78);
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+
+/* Mode selector: one row of plain options, the selected one underlined. */
+.gt-mode-select {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  margin: clamp(1.25rem, 3.5vh, 2.25rem) 0 clamp(1rem, 2.6vh, 1.6rem);
+  border: 1px solid var(--gt-line);
+  background: rgba(14, 16, 18, 0.5);
+}
+
+.gt-mode-option {
+  position: relative;
+  appearance: none;
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 0.75rem 1rem 0.85rem;
+  border: 0;
+  border-right: 1px solid var(--gt-line);
+  border-radius: 0;
+  background: transparent;
+  color: rgba(235, 233, 228, 0.6);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.gt-mode-option:last-child {
+  border-right: 0;
+}
+
+.gt-mode-option::after {
+  content: '';
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: -1px;
+  height: 3px;
+  background: var(--gt-tracer);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 200ms var(--gt-ease);
+}
+
+.gt-mode-option:hover {
+  background: rgba(235, 233, 228, 0.06);
+  color: var(--gt-chalk);
+}
+
+.gt-mode-option.is-selected {
+  background: rgba(255, 91, 20, 0.08);
+  color: var(--gt-chalk);
+}
+
+.gt-mode-option.is-selected::after {
+  transform: scaleX(1);
+}
+
+.gt-mode-option:focus-visible {
+  outline-offset: -2px;
+}
+
+.gt-mode-option.is-locked {
+  cursor: default;
+  color: rgba(235, 233, 228, 0.35);
+}
+
+.gt-mode-option.is-locked:hover {
+  background: transparent;
+}
+
+.gt-mode-option-name {
+  font-size: 1.55rem;
+  line-height: 1;
+}
+
+.gt-mode-option-focus {
+  color: var(--gt-steel);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.gt-mode-option.is-selected .gt-mode-option-focus {
+  color: rgba(255, 140, 90, 0.95);
+}
+
+/* Loadout preview on the right of the Play screen. */
+.gt-home-kit {
+  display: grid;
+  gap: 0.75rem;
+  align-self: end;
+}
+
+.gt-kit-card {
+  appearance: none;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.6rem 1rem 0.85rem;
+  border: 1px solid var(--gt-line);
+  border-radius: 0;
+  background: rgba(14, 16, 18, 0.45);
+  color: var(--gt-chalk);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.gt-kit-card:hover {
+  border-color: var(--gt-line-strong);
+  background: rgba(29, 33, 37, 0.6);
+}
+
+.gt-kit-card:focus-visible {
+  outline-offset: 2px;
+}
+
+.gt-kit-preview {
+  height: clamp(5.5rem, 15vh, 9.5rem);
+}
+
+.gt-kit-text {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.gt-kit-role {
+  color: var(--gt-steel);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.gt-kit-name {
+  font-family: var(--gt-font-display);
+  font-size: 1.7rem;
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+/* A gun picture (menu/GunPreview.tsx). */
+.gt-gun-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+
+.gt-gun-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+  transition: opacity 160ms ease;
+}
+
+.gt-gun-preview.is-loading img {
+  opacity: 0.35;
+}
+
+/* ── Shared page header (Playground, Career) ─────────────── */
+
+.gt-page-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 2rem;
+  margin-bottom: clamp(1.25rem, 3.5vh, 2.5rem);
+}
+
+.gt-page-title {
+  margin: 0;
+  font-size: clamp(3.4rem, 10vh, 7.5rem);
+  font-weight: 900;
+}
+
+.gt-page-copy {
+  margin: 0 0 0.35rem;
+  max-width: 30rem;
+  color: rgba(235, 233, 228, 0.7);
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+
+/* ── Career placeholder ──────────────────────────────────── */
+
+.gt-career-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-width: 64rem;
+  border: 1px solid var(--gt-line);
+  background: rgba(14, 16, 18, 0.6);
+}
+
+.gt-career-cell {
+  display: grid;
+  gap: 1.2rem;
+  padding: 1.3rem 1.4rem 1.5rem;
+  border-right: 1px solid var(--gt-line);
+}
+
+.gt-career-cell:last-child {
+  border-right: 0;
+}
+
+.gt-career-label {
+  color: var(--gt-steel);
+  font-size: 0.85rem;
+}
+
+.gt-career-value {
+  font-size: 3.4rem;
+  color: rgba(235, 233, 228, 0.3);
+}
+
+/* ── Loadout ─────────────────────────────────────────────── */
+
+.gt-loadout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(22rem, 30vw, 34rem);
+  gap: clamp(1.5rem, 3vw, 4rem);
+  height: 100%;
+  min-height: 0;
+}
+
+.gt-loadout-lists {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(1rem, 2.6vh, 2rem);
+  min-height: 0;
+  max-width: 54rem;
+  overflow-y: auto;
+  padding: 3px;
+  margin: -3px;
+}
+
+.gt-slot-head {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.gt-slot-title {
+  margin: 0;
+  font-family: var(--gt-font-display);
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.gt-slot-equipped {
+  color: var(--gt-steel);
+  font-size: 0.85rem;
+}
+
+.gt-gun-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.5rem;
+}
+
+.gt-gun-card {
+  position: relative;
+  appearance: none;
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.7rem 0.85rem 0.8rem;
+  border: 1px solid var(--gt-line);
+  border-radius: 0;
+  background: rgba(21, 24, 27, 0.88);
+  color: var(--gt-chalk);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  isolation: isolate;
+  transition: border-color 140ms ease;
+}
+
+/* Hover sweep behind the card content. */
+.gt-gun-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(235, 233, 228, 0.08);
+  transform: translateX(-101%);
+  transition: transform 260ms var(--gt-ease);
+}
+
+.gt-gun-card:hover::before,
+.gt-gun-card.is-shown::before {
+  transform: translateX(0);
+}
+
+.gt-gun-card:hover,
+.gt-gun-card.is-shown {
+  border-color: var(--gt-line-strong);
+}
+
+.gt-gun-card.is-equipped {
+  border-color: var(--gt-tracer);
+  background: rgba(40, 22, 14, 0.9);
+}
+
+.gt-gun-card:focus-visible {
+  outline-offset: 2px;
+}
+
+.gt-gun-class {
+  color: var(--gt-steel);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.gt-gun-card.is-equipped .gt-gun-class {
+  color: var(--gt-tracer);
+}
+
+.gt-gun-name {
+  font-size: 1.85rem;
+}
+
+/* Small damage meter along the bottom edge of each card. */
+.gt-gun-meter {
+  height: 2px;
+  margin-top: 0.25rem;
+  background: linear-gradient(
+    90deg,
+    rgba(235, 233, 228, 0.55) calc(var(--amount) * 100%),
+    rgba(235, 233, 228, 0.1) calc(var(--amount) * 100%)
+  );
+}
+
+.gt-gun-card.is-equipped .gt-gun-meter {
+  background: linear-gradient(
+    90deg,
+    var(--gt-tracer) calc(var(--amount) * 100%),
+    rgba(235, 233, 228, 0.1) calc(var(--amount) * 100%)
+  );
+}
+
+.gt-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.gt-chip {
+  appearance: none;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border: 1px solid var(--gt-line);
+  border-radius: 0;
+  background: rgba(21, 24, 27, 0.88);
+  color: rgba(235, 233, 228, 0.75);
+  font-family: var(--gt-font-ui);
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.gt-chip:hover {
+  border-color: var(--gt-line-strong);
+  color: var(--gt-chalk);
+}
+
+.gt-chip.is-active {
+  border-color: var(--gt-tracer);
+  color: var(--gt-chalk);
+}
+
+/* Detail panel */
+.gt-gun-detail {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  max-height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1.4rem 1.6rem 1.5rem;
+  border: 1px solid var(--gt-line);
+  border-top: 3px solid var(--gt-tracer);
+  background: rgba(14, 16, 18, 0.92);
+}
+
+.gt-gun-detail-class {
+  margin: 0;
+  color: var(--gt-steel);
+  font-size: 0.85rem;
+}
+
+.gt-gun-detail-name {
+  margin: 0.4rem 0 0;
+  font-size: clamp(3.6rem, 10vh, 7rem);
+  font-weight: 900;
+  animation: gt-rise 260ms var(--gt-ease) both;
+}
+
+.gt-gun-detail-trains {
+  margin: 0.6rem 0 0;
+  color: rgba(235, 233, 228, 0.75);
+  font-size: 0.95rem;
+}
+
+.gt-stat-list {
+  display: grid;
+  gap: 0.55rem;
+  margin: clamp(1rem, 2.6vh, 1.6rem) 0 0;
+}
+
+.gt-stat {
+  display: grid;
+  grid-template-columns: 6.2rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.gt-stat dt {
+  color: rgba(235, 233, 228, 0.7);
+  font-size: 0.85rem;
+}
+
+.gt-stat dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.4rem;
+  align-items: center;
+  gap: 0.8rem;
+  margin: 0;
+}
+
+.gt-stat-bar {
+  position: relative;
+  height: 0.5rem;
+  background: rgba(235, 233, 228, 0.1);
+  overflow: hidden;
+}
+
+.gt-stat-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--gt-tracer);
+  transform: scaleX(var(--amount));
+  transform-origin: left;
+  transition: transform 320ms var(--gt-ease);
+}
+
+.gt-stat-value {
+  text-align: right;
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.gt-fact-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: clamp(1rem, 2.4vh, 1.5rem);
+  border-top: 1px solid var(--gt-line);
+  border-bottom: 1px solid var(--gt-line);
+}
+
+.gt-fact {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.65rem 0.8rem 0.7rem 0;
+}
+
+.gt-fact + .gt-fact {
+  padding-left: 0.8rem;
+  border-left: 1px solid var(--gt-line);
+}
+
+.gt-fact span {
+  color: var(--gt-steel);
+  font-size: 0.75rem;
+}
+
+.gt-fact strong {
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+
+.gt-damage-table {
+  width: 100%;
+  margin-top: clamp(0.8rem, 2vh, 1.3rem);
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.gt-damage-table caption {
+  padding-bottom: 0.4rem;
+  color: var(--gt-steel);
+  font-size: 0.78rem;
+  text-align: left;
+}
+
+.gt-damage-table th,
+.gt-damage-table td {
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--gt-line);
+  text-align: right;
+  font-weight: 500;
+}
+
+.gt-damage-table thead th {
+  color: var(--gt-steel);
+  font-size: 0.75rem;
+}
+
+.gt-damage-table th:first-child {
+  text-align: left;
+}
+
+.gt-damage-table tbody th {
+  color: rgba(235, 233, 228, 0.75);
+}
+
+.gt-gun-detail-foot {
+  padding-top: 1.1rem;
+  font-size: 0.85rem;
+}
+
+.gt-equipped-flag {
+  color: var(--gt-tracer);
+  font-weight: 600;
+}
+
+.gt-equip-hint {
+  color: var(--gt-steel);
+}
+
+/* ── Settings and pause ──────────────────────────────────── */
+
+.gt-settings-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  pointer-events: auto;
+  background: rgba(10, 12, 14, 0.55);
+  animation: gt-fade 180ms ease both;
+}
+
+.gt-settings {
+  display: grid;
+  grid-template-columns: clamp(17rem, 21vw, 24rem) minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  outline: none;
+}
+
+.gt-settings-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+  min-height: 0;
+  padding: 2rem 1.5rem 1.5rem var(--gt-pad-x);
+  border-right: 1px solid var(--gt-line);
+  background: var(--gt-graphite-950);
+  overflow-y: auto;
+  animation: gt-slide-in 260ms var(--gt-ease) both;
+}
+
+.gt-settings-kicker {
+  margin: 0 0 0.5rem;
+  color: var(--gt-steel);
+  font-size: 0.85rem;
+}
+
+.gt-settings-title {
+  margin: 0;
+  font-size: clamp(3.2rem, 8vh, 5.6rem);
+  font-weight: 900;
+}
+
+.is-pause .gt-settings-title {
+  color: var(--gt-chalk);
+}
+
+.gt-settings-tabs {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.gt-settings-tab {
+  position: relative;
+  appearance: none;
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.6rem 0.9rem 0.65rem 1.1rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: rgba(235, 233, 228, 0.6);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.gt-settings-tab::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.45rem;
+  bottom: 0.45rem;
+  width: 3px;
+  background: var(--gt-tracer);
+  transform: scaleY(0);
+  transition: transform 220ms var(--gt-ease);
+}
+
+.gt-settings-tab:hover {
+  color: var(--gt-chalk);
+  background: rgba(235, 233, 228, 0.05);
+}
+
+.gt-settings-tab.is-active {
+  color: var(--gt-chalk);
+  background: rgba(235, 233, 228, 0.08);
+}
+
+.gt-settings-tab.is-active::before {
+  transform: scaleY(1);
+}
+
+.gt-settings-tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.gt-settings-tab-label {
+  font-family: var(--gt-font-display);
+  font-size: 1.45rem;
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.gt-settings-tab-hint {
+  font-size: 0.78rem;
+  color: rgba(235, 233, 228, 0.48);
+}
+
+.gt-settings-tab.is-active .gt-settings-tab-hint {
+  color: rgba(235, 233, 228, 0.7);
+}
+
+.gt-settings-rail-foot {
+  display: grid;
+  margin-top: auto;
+}
+
+.gt-settings-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: rgba(21, 24, 27, 0.985);
+}
+
+/* Paused: let a sliver of the range show through so it reads as a pause, not
+   a new screen. */
+.is-pause .gt-settings-main {
+  background: rgba(21, 24, 27, 0.93);
+}
+
+.gt-settings-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 2rem var(--gt-pad-x) 1.1rem clamp(1.5rem, 3vw, 3.5rem);
+  border-bottom: 1px solid var(--gt-line);
+}
+
+.gt-settings-section-title {
+  margin: 0;
+  font-size: 2.6rem;
+  font-weight: 800;
+}
+
+.gt-settings-close {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 2.5rem;
+  padding: 0 0.9rem 0 0.5rem;
+  border: 1px solid var(--gt-line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.gt-settings-close:hover {
+  border-color: var(--gt-chalk);
+  background: rgba(235, 233, 228, 0.06);
+}
+
+/* Settings content: restyles the shared controls from SettingsPanels.tsx and
+   settings/tabs without changing their markup, so new rows slot in. */
+.gt-settings-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1.6rem var(--gt-pad-x) 3rem clamp(1.5rem, 3vw, 3.5rem);
+  font-family: var(--gt-font-ui);
+}
+
+.gt-settings-content .menu-sections {
+  max-width: 60rem;
+  margin: 0;
+  gap: 1.1rem;
+  overflow: visible;
+}
+
+.gt-settings-content .menu-section {
+  padding: 1.3rem 1.5rem 1.4rem;
+  border: 1px solid var(--gt-line);
+  border-radius: 0;
+  background: rgba(14, 16, 18, 0.55);
+}
+
+.gt-settings-content .menu-section-header {
+  margin-bottom: 0.9rem;
+}
+
+.gt-settings-content .menu-section-header h3 {
+  margin: 0;
+  font-family: var(--gt-font-display);
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  color: var(--gt-chalk);
+}
+
+.gt-settings-content .muted,
+.gt-settings-content .field-hint,
+.gt-settings-content .keybind-hint {
+  color: rgba(235, 233, 228, 0.55);
+}
+
+.gt-settings-content .field-label,
+.gt-settings-content .keybind-label {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.gt-settings-content .switch-row,
+.gt-settings-content .range-field {
+  background: transparent;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.gt-settings-content .switch-row + .switch-row,
+.gt-settings-content .field-row + .field-row,
+.gt-settings-content .range-field + .range-field {
+  border-top: 1px solid var(--gt-line);
+}
+
+.gt-settings-content .switch-track {
+  border-radius: 0;
+  background: rgba(235, 233, 228, 0.08);
+  border-color: var(--gt-line-strong);
+}
+
+.gt-settings-content .switch-thumb {
+  border-radius: 0;
+  background: rgba(235, 233, 228, 0.6);
+  box-shadow: none;
+}
+
+.gt-settings-content .switch-shell input:checked + .switch-track {
+  background: var(--gt-tracer);
+  border-color: var(--gt-tracer);
+}
+
+.gt-settings-content .switch-shell input:checked + .switch-track .switch-thumb {
+  background: var(--gt-tracer-ink);
+}
+
+.gt-settings-content .switch-shell input:focus-visible + .switch-track {
+  outline: 2px solid var(--gt-tracer);
+}
+
+.gt-settings-content .range-field input[type='range'] {
+  height: 4px;
+  border-radius: 0;
+  background: linear-gradient(90deg, rgba(255, 91, 20, 0.75), rgba(235, 233, 228, 0.16));
+}
+
+.gt-settings-content .range-field input[type='range']::-webkit-slider-thumb {
+  width: 0.9rem;
+  height: 1.3rem;
+  border-radius: 0;
+  background: var(--gt-chalk);
+}
+
+.gt-settings-content .range-field input[type='range']::-moz-range-thumb {
+  width: 0.9rem;
+  height: 1.3rem;
+  border-radius: 0;
+  background: var(--gt-chalk);
+}
+
+.gt-settings-content .range-field input[type='range']:focus-visible {
+  outline: 2px solid var(--gt-tracer);
+  outline-offset: 6px;
+}
+
+.gt-settings-content .range-step-btn,
+.gt-settings-content .range-number-shell {
+  width: auto;
+  min-width: 2.6rem;
+  height: 2.6rem;
+  min-height: 2.6rem;
+  border-color: var(--gt-line-strong);
+  background: transparent;
+  font-size: 1.2rem;
+}
+
+.gt-settings-content .range-step-btn:hover,
+.gt-settings-content .keybind-btn:hover {
+  border-color: var(--gt-chalk);
+  background: rgba(235, 233, 228, 0.07);
+}
+
+.gt-settings-content .range-number-shell:focus-within {
+  border-color: var(--gt-tracer);
+}
+
+.gt-settings-content .range-number-input,
+.gt-settings-content .range-value {
+  font-family: var(--gt-font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.gt-settings-content .chip-btn {
+  border-color: var(--gt-line-strong);
+  color: rgba(235, 233, 228, 0.7);
+  font-family: var(--gt-font-ui);
+  font-weight: 500;
+}
+
+.gt-settings-content .chip-btn:hover {
+  border-color: var(--gt-chalk);
+  color: var(--gt-chalk);
+}
+
+.gt-settings-content .chip-btn.active {
+  border-color: var(--gt-tracer);
+  background: var(--gt-tracer);
+  color: var(--gt-tracer-ink);
+  font-weight: 600;
+}
+
+.gt-settings-content .btn {
+  border-radius: 0;
+  border-color: var(--gt-line-strong);
+  background: transparent;
+  font-family: var(--gt-font-ui);
+  font-weight: 600;
+}
+
+.gt-settings-content .btn:hover {
+  border-color: var(--gt-chalk);
+  background: rgba(235, 233, 228, 0.07);
+}
+
+.gt-settings-content .keybind-row {
+  border-color: var(--gt-line);
+  background: rgba(14, 16, 18, 0.55);
+}
+
+.gt-settings-content .keybind-row.capturing {
+  border-color: var(--gt-tracer);
+}
+
+.gt-settings-content .keybind-btn {
+  border-color: var(--gt-line-strong);
+  font-family: var(--gt-font-ui);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.gt-settings-content .keybind-btn.active {
+  border-color: var(--gt-tracer);
+  color: var(--gt-tracer);
+}
+
+.gt-settings-content .color-chip {
+  border-radius: 0;
+}
+
+.gt-settings-content .color-chip.active {
+  border-color: var(--gt-tracer);
+}
+
+.gt-settings-content .crosshair-sub-tab.active {
+  border-color: var(--gt-tracer);
+}
+
+.gt-settings-content :focus-visible {
+  outline: 2px solid var(--gt-tracer);
+  outline-offset: 2px;
+}
+
+/* ── Motion ──────────────────────────────────────────────── */
+
+@keyframes gt-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes gt-rise {
+  from { opacity: 0; transform: translateY(0.9rem); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes gt-slide-in {
+  from { opacity: 0; transform: translateX(-1.5rem); }
+  to { opacity: 1; transform: none; }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .gt-menu *,
+  .gt-menu *::before,
+  .gt-menu *::after,
+  .gt-settings-overlay,
+  .gt-settings-overlay *,
+  .gt-settings-overlay *::before,
+  .gt-settings-overlay *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* ── Narrow and short screens ────────────────────────────── */
+
+@media (max-width: 1440px) {
+  .gt-nav-tab {
+    font-size: 1.4rem;
+    padding: 0 0.7rem;
+  }
+
+  .gt-nav-tab::after {
+    left: 0.7rem;
+    right: 0.7rem;
+  }
+}
+
+@media (max-width: 1100px) {
+  .gt-home {
+    grid-template-columns: minmax(0, 1fr) 16rem;
+  }
+
+  .gt-loadout {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+
+  .gt-career-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gt-settings-btn span {
+    display: none;
+  }
+}
+
+@media (max-height: 800px) {
+  .gt-home-title {
+    font-size: clamp(3.6rem, 12vh, 7rem);
+  }
+
+  .gt-home-lede {
+    margin-top: 0.8rem;
+  }
+
+  .gt-mode-select {
+    margin: 1.1rem 0;
+  }
+
+  .gt-loadout-previews .gt-gun-preview {
+    height: 4.6rem;
+  }
+
+  .gt-gun-detail-name {
+    font-size: 3.2rem;
+  }
+
+  .gt-gun-card {
+    padding: 0.5rem 0.75rem 0.6rem;
+  }
+
+  .gt-gun-name {
+    font-size: 1.6rem;
+  }
+
+  .gt-stat-list {
+    gap: 0.4rem;
+  }
+
+  .gt-settings-rail {
+    gap: 1rem;
+    padding-top: 1.4rem;
+  }
+
+  .gt-settings-tab {
+    padding-top: 0.45rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .gt-settings-head {
+    padding-top: 1.4rem;
+  }
+}
+
+/* Thin graphite scrollbars inside the menu and settings. */
+.gt-menu *,
+.gt-settings * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(235, 233, 228, 0.25) transparent;
+}
+
+/* ── Loadout previews ────────────────────────────────────── */
+
+.gt-loadout-previews {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 1.1rem;
+}
+
+.gt-loadout-preview {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.5rem 0.7rem 0.6rem;
+  border: 1px solid var(--gt-line);
+  background: rgba(235, 233, 228, 0.02);
+  transition: border-color 140ms ease;
+}
+
+.gt-loadout-preview.is-shown {
+  border-color: rgba(255, 91, 20, 0.6);
+}
+
+.gt-loadout-preview .gt-gun-preview {
+  height: clamp(4.6rem, 11vh, 7.5rem);
+}
+
+.gt-loadout-preview-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--gt-steel);
+}
+
+.gt-loadout-preview-label strong {
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-display);
+  font-size: 1.15rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+/* ── Fullscreen prompt ───────────────────────────────────── */
+
+.gt-btn--accent {
+  border-color: var(--gt-tracer);
+  background: var(--gt-tracer);
+  color: var(--gt-tracer-ink);
+}
+
+.gt-btn--accent:hover {
+  border-color: var(--gt-chalk);
+  background: var(--gt-chalk);
+  color: var(--gt-tracer-ink);
+}
+
+.gt-fs-prompt {
+  position: absolute;
+  z-index: 2;
+  top: 5.4rem;
+  right: var(--gt-pad-x);
+  width: min(22rem, calc(100vw - 2rem));
+  padding: 1rem 1.1rem 0.9rem;
+  border: 1px solid var(--gt-line-strong);
+  border-top: 3px solid var(--gt-tracer);
+  background: rgba(14, 16, 18, 0.96);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  animation: gt-rise 260ms var(--gt-ease) 300ms both;
+}
+
+.gt-fs-prompt-title {
+  margin: 0;
+  font-family: var(--gt-font-display);
+  font-size: 1.6rem;
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.gt-fs-prompt-copy {
+  margin: 0.5rem 0 0.9rem;
+  color: rgba(235, 233, 228, 0.72);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.gt-fs-prompt-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.gt-fs-prompt-actions .gt-btn {
+  min-height: 2.4rem;
+}
+
+.gt-fs-prompt-never {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  color: rgba(235, 233, 228, 0.65);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.gt-fs-prompt-never input {
+  width: 0.95rem;
+  height: 0.95rem;
+  margin: 0;
+  accent-color: var(--gt-tracer);
+}
+
+/* ── Entering a range ────────────────────────────────────── */
+
+/* Graphite that fades off the scene as a range starts (GameRoot). */
+.gt-enter-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  pointer-events: none;
+  background: var(--gt-graphite-950);
+  animation: gt-enter-fade 360ms ease-out both;
+}
+
+@keyframes gt-enter-fade {
+  from { opacity: 1; }
+  to { opacity: 0; visibility: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gt-enter-fade {
+    animation-duration: 1ms;
+  }
+}

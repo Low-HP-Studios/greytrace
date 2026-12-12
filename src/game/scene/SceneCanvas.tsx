@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  memo,
   startTransition,
   useCallback,
   useEffect,
@@ -7,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Perf } from "r3f-perf";
@@ -14,12 +16,12 @@ import * as THREE from "three";
 import type { AudioVolumeSettings } from "../Audio";
 import { markBootEvent } from "../boot-trace";
 import { DAY_ENVIRONMENT, type SceneLightingPreset } from "./day-environment";
+import { Targets } from "../Targets";
 import {
-  Targets,
   resetTargets,
   RESPAWN_DELAY_MS,
   type TargetVisualHandle,
-} from "../Targets";
+} from "../target-logic";
 import type {
   GameSettings,
   PerfMetrics,
@@ -44,6 +46,31 @@ import {
   type PracticeMapDefinition,
 } from "./practice-maps";
 import { CANVAS_CAMERA, CANVAS_GL, TARGET_FLASH_MS } from "./scene-constants";
+import { countProbeRender } from "./runtime/perf-probe";
+import { PerfProbe } from "./runtime/PerfProbe";
+import { perfProbe } from "./runtime/perf-probe";
+import {
+  DynamicResolution,
+  PausedClockRebase,
+  SceneFramePacer,
+} from "./runtime/FrameRateControl";
+import { publishRenderScale } from "../hud/perf-metrics-store";
+import { PlaygroundHud } from "../hud/PlaygroundHud";
+import { PlaygroundBots } from "./playground/PlaygroundBots";
+import { PlaygroundController } from "./playground/PlaygroundController";
+import { PlaygroundDrones } from "./playground/PlaygroundDrones";
+import { PlaygroundStatic } from "./playground/PlaygroundStatic";
+import { PlaygroundActivators } from "./playground/PlaygroundActivators";
+import { spawnSectionFor } from "./playground/layout";
+import {
+  getPlaygroundHud,
+  type PlaygroundSections,
+  subscribePlaygroundHud,
+} from "./playground/playground-store";
+import { SunLight } from "./SunLight";
+import { BlobShadows } from "./BlobShadows";
+import { SUN_SHADOW_PROFILES } from "./runtime/sun-shadow";
+import { getEnvironmentQuality } from "../settings/graphics-presets";
 
 export type { HitMarkerKind, AimingState, ShotFiredState };
 
@@ -63,8 +90,8 @@ const LOBBY_STAGE_SKY_LIGHT = new THREE.Color("#050505");
 const LOBBY_STAGE_GROUND_LIGHT = new THREE.Color("#000000");
 const MENU_FRAME_RATE = 30;
 const TRANSITION_FRAME_RATE = 60;
-const MENU_FRAME_INTERVAL_MS = 1000 / MENU_FRAME_RATE;
-const TRANSITION_FRAME_INTERVAL_MS = 1000 / TRANSITION_FRAME_RATE;
+/** Lowest pixel ratio dynamic resolution may reach. */
+const MIN_PIXEL_RATIO = 0.35;
 
 function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
@@ -170,6 +197,15 @@ type SceneProps = {
   onPauseMenuToggle?: () => void;
 };
 
+const getPlaygroundSections = () => getPlaygroundHud().sections;
+
+/** The section a target belongs to (range dummies, bots, drones). */
+function isTargetSectionOff(target: TargetState, sections: PlaygroundSections) {
+  if (target.kind === "bot") return !sections.bots;
+  if (target.kind === "drone") return !sections.drones;
+  return !sections.range;
+}
+
 function waitForAnimationFrame() {
   return new Promise<void>((resolve) => {
     window.requestAnimationFrame(() => resolve());
@@ -238,36 +274,6 @@ function SceneBootCompiler({
   return null;
 }
 
-function SceneFramePacer({
-  lobbyCapEnabled,
-  frameIntervalMs,
-}: {
-  lobbyCapEnabled: boolean;
-  frameIntervalMs: number;
-}) {
-  const advance = useThree((state) => state.advance);
-
-  useEffect(() => {
-    if (!lobbyCapEnabled) return;
-    let rafId: number;
-    let lastTime = 0;
-    const loop = (time: number) => {
-      if (time - lastTime >= frameIntervalMs) {
-        lastTime = time - ((time - lastTime) % frameIntervalMs);
-        advance(time);
-      }
-      rafId = window.requestAnimationFrame(loop);
-    };
-    rafId = window.requestAnimationFrame(loop);
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-    };
-  }, [advance, frameIntervalMs, lobbyCapEnabled]);
-
-  return null;
-}
-
 function SceneContextRecoveryWatcher({
   onContextLost,
 }: {
@@ -297,7 +303,9 @@ function SceneContextRecoveryWatcher({
   return null;
 }
 
-export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
+// Memoized: GameRoot re-renders for HUD state (ammo, hit markers, perf) must
+// not reconcile the whole r3f tree.
+export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   settings,
   audioVolumes,
   stressCount,
@@ -318,6 +326,7 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
   characterOverride,
   onPauseMenuToggle,
 }: SceneProps, ref) {
+  countProbeRender("sceneRenders");
   const [canvasEpoch, setCanvasEpoch] = useState(0);
   const [targets, setTargets] = useState<TargetState[]>(() =>
     clonePracticeMapTargets(practiceMap.targets),
@@ -330,36 +339,65 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
   const recoveringContextRef = useRef(false);
   const [runtimeAssetsReady, setRuntimeAssetsReady] = useState(false);
   sceneTargetsRef.current = targets;
+  // Playground sections that are off: their targets are not drawn or updated
+  // (the components below) and count as disabled for the gameplay runtime,
+  // so they are never hit and the range dummies do not block the player.
+  const playgroundSections = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundSections);
+  const runtimeTargets = useMemo(() => {
+    if (playgroundSections.range && playgroundSections.bots && playgroundSections.drones) return targets;
+    return targets.map((target) =>
+      !target.disabled && isTargetSectionOff(target, playgroundSections) ? { ...target, disabled: true } : target
+    );
+  }, [playgroundSections, targets]);
   const resetTimeoutsRef = useRef<Map<string, number>>(new Map());
   const compileReady = booting && runtimeAssetsReady;
-  const lobbyFrameCapEnabled = presentation.phase !== "playing";
-  const frameIntervalMs = presentation.phase === "menu"
-    ? MENU_FRAME_INTERVAL_MS
-    : TRANSITION_FRAME_INTERVAL_MS;
+  const isPlaying = presentation.phase === "playing";
+  // Menu and transitions keep their fixed caps; gameplay uses the setting.
+  const paceFps = isPlaying
+    ? settings.fpsCap
+    : presentation.phase === "menu"
+    ? MENU_FRAME_RATE
+    : TRANSITION_FRAME_RATE;
+  const paceEnabled = paceFps > 0;
+  // The menu draws its own backdrop over the scene, so no frames are drawn
+  // under it (the canvas is hidden too, see App.css).
+  const scenePaused = !booting && presentation.phase === "menu";
   const isBootReveal = presentation.phase === "bootReveal";
   const isLobbyStage = presentation.phase === "menu";
   const renderedPracticeMap = !booting && presentation.phase === "playing"
     ? practiceMap
     : RANGE_PRACTICE_MAP;
-  const paceEnabled = lobbyFrameCapEnabled;
   const showSkyBackdrop = !isBootReveal && !isLobbyStage;
   const selectedSkyTheme = DAY_ENVIRONMENT;
-  const useRangeTheme = renderedPracticeMap.id === RANGE_PRACTICE_MAP.id;
+  const useRangeTheme = renderedPracticeMap.environment.kind === RANGE_PRACTICE_MAP.environment.kind;
 
+  const [dynamicScale, setDynamicScale] = useState(1);
+  const handleDynamicScaleChange = useCallback((scale: number) => {
+    setDynamicScale(scale);
+    publishRenderScale(scale);
+    perfProbe.renderScale = scale;
+  }, []);
   const dpr = useMemo(() => {
     const devicePixelRatio =
       typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-    return Math.min(
-      2,
-      Math.max(0.5, devicePixelRatio * settings.pixelRatioScale),
-    );
-  }, [settings.pixelRatioScale]);
+    const base = Math.min(devicePixelRatio, settings.maxPixelRatio) *
+      settings.pixelRatioScale;
+    return Math.min(2, Math.max(MIN_PIXEL_RATIO, base * dynamicScale));
+  }, [dynamicScale, settings.maxPixelRatio, settings.pixelRatioScale]);
+  const canvasGl = useMemo(
+    () => ({ ...CANVAS_GL, antialias: settings.antialias }),
+    [settings.antialias],
+  );
 
   const phaseProgress = clamp01(presentation.phaseProgress);
   const worldTheme = clamp01(
     presentation.worldTheme - presentation.killPulse * 0.08,
   );
   const rangeThemeBlend = clamp01(presentation.worldTheme);
+  // Sun shadows only once the live world is showing (not on the menu stage).
+  const sunShadows = settings.shadows && worldTheme > 0.6;
+  const sunProfile = SUN_SHADOW_PROFILES[settings.shadowQuality];
+  const environmentQuality = getEnvironmentQuality(settings);
   const floorGridOpacity = presentation.phase === "menu"
     ? 0
     : presentation.phase === "entering"
@@ -450,6 +488,20 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
 
   const handleTargetHit = useCallback(
     (targetId: string, damage: number, nowMs: number) => {
+      // Several hits can land before React re-renders (shotgun pellets, fast
+      // guns), so the kill check reads and updates a live copy of the HP, not
+      // the last rendered state; otherwise a kill could miss its respawn.
+      const currentTarget = sceneTargetsRef.current.find(
+        (target: TargetState) => target.id === targetId,
+      );
+      if (!currentTarget || currentTarget.disabled) return;
+      const hpAfter = Math.max(0, currentTarget.hp - damage);
+      sceneTargetsRef.current = sceneTargetsRef.current.map((target) =>
+        target.id === targetId
+          ? { ...target, hp: hpAfter, disabled: hpAfter <= 0 }
+          : target
+      );
+
       // No startTransition — kills must render immediately
       setTargets((previousTargets) =>
         previousTargets.map((target) => {
@@ -464,10 +516,7 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
         }),
       );
 
-      const currentTarget = sceneTargetsRef.current.find(
-        (target: TargetState) => target.id === targetId,
-      );
-      if (currentTarget && currentTarget.hp - damage <= 0) {
+      if (hpAfter <= 0) {
         const existing = resetTimeoutsRef.current.get(targetId);
         if (existing !== undefined) {
           window.clearTimeout(existing);
@@ -481,7 +530,7 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
                 : target
             ),
           );
-        }, RESPAWN_DELAY_MS);
+        }, currentTarget.respawnMs ?? RESPAWN_DELAY_MS);
         resetTimeoutsRef.current.set(targetId, timeoutId);
       }
     },
@@ -549,20 +598,25 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
   }, []);
 
   return (
+    <>
     <Canvas
-      key={canvasEpoch}
+      // The context's antialias flag is fixed at creation: rebuild on change.
+      key={`${canvasEpoch}-${settings.antialias ? "aa" : "noaa"}`}
       className="game-canvas"
       tabIndex={-1}
-      shadows={settings.shadows && worldTheme > 0.6 ? "percentage" : false}
+      shadows={sunShadows ? "percentage" : false}
       dpr={dpr}
       camera={CANVAS_CAMERA}
-      gl={CANVAS_GL}
-      frameloop={lobbyFrameCapEnabled ? "never" : "always"}
+      gl={canvasGl}
+      frameloop={paceEnabled || scenePaused ? "never" : "always"}
     >
       <SceneContextRecoveryWatcher onContextLost={handleSceneContextLost} />
-      <SceneFramePacer
-        lobbyCapEnabled={paceEnabled}
-        frameIntervalMs={frameIntervalMs}
+      <SceneFramePacer enabled={paceEnabled && !scenePaused} fps={paceFps} />
+      <PausedClockRebase paused={scenePaused} />
+      <DynamicResolution
+        active={settings.dynamicResolution && isPlaying && gameplayInputEnabled}
+        fpsCap={settings.fpsCap}
+        onScaleChange={handleDynamicScaleChange}
       />
       <color attach="background" args={[backgroundColor]} />
       <fog attach="fog" args={[fogColor, fogNear, fogFar]} />
@@ -570,19 +624,12 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
         args={[skyLightColor, groundLightColor, hemisphereIntensity]}
       />
       <ambientLight intensity={ambientIntensity} />
-      <directionalLight
-        position={[24, 430, -32]}
+      <SunLight
         intensity={sunIntensity}
         color={sunColor}
-        castShadow={settings.shadows && worldTheme > 0.6}
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-        shadow-camera-near={1}
-        shadow-camera-far={260}
-        shadow-camera-left={-90}
-        shadow-camera-right={90}
-        shadow-camera-top={90}
-        shadow-camera-bottom={-90}
+        shadows={sunShadows}
+        quality={settings.shadowQuality}
+        targetVisualRegistryRef={targetVisualRegistryRef}
       />
       <directionalLight
         position={[-2, 3, 2]}
@@ -599,25 +646,55 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
       <PracticeMapEnvironment
         practiceMap={renderedPracticeMap}
         shadows={settings.shadows}
-        theme={worldTheme}
+        structureShadows={settings.shadows && sunProfile.fullScene}
+        quality={environmentQuality}
         floorGridOpacity={floorGridOpacity}
         showSkyBackdrop={showSkyBackdrop}
-        skyTheme={selectedSkyTheme}
         surfaceBlend={rangeThemeBlend}
         stageFloorColor={stageFloorColor}
       />
       <Targets
         targets={targets}
-        shadows={settings.shadows && worldTheme > 0.6}
+        shadows={sunShadows}
         reveal={presentation.targetReveal}
         loadCharacterAsset={deferredAssetsEnabled}
         characterOverride={characterOverride}
         visualRegistryRef={targetVisualRegistryRef}
+        active={playgroundSections.range}
       />
       <StressBoxes
         count={practiceMap.supportsStressMode ? stressCount : 0}
         shadows={settings.shadows}
       />
+      {renderedPracticeMap.environment.kind === "range-procedural"
+        ? (
+          <>
+            <PlaygroundStatic shadows={settings.shadows && worldTheme > 0.6} />
+            <PlaygroundActivators />
+            <PlaygroundBots
+              targets={targets}
+              shadows={settings.shadows && worldTheme > 0.6}
+              reveal={presentation.targetReveal}
+              loadCharacterAsset={deferredAssetsEnabled}
+              characterOverride={characterOverride}
+              visualRegistryRef={targetVisualRegistryRef}
+              active={playgroundSections.bots}
+            />
+            <PlaygroundDrones
+              targets={targets}
+              reveal={presentation.targetReveal}
+              visualRegistryRef={targetVisualRegistryRef}
+              active={playgroundSections.drones}
+            />
+            <PlaygroundController
+              runtimeRef={runtimeRef}
+              enabled={isPlaying && gameplayInputEnabled}
+              phase={presentation.phase}
+              spawnSection={spawnSectionFor(practiceMap.id)}
+            />
+          </>
+        )
+        : null}
       <GameplayRuntime
         ref={runtimeRef}
         practiceMap={practiceMap}
@@ -631,7 +708,7 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
         weaponAlignment={settings.weaponAlignment}
         movement={settings.movement}
         loadout={settings.loadout}
-        targets={targets}
+        targets={runtimeTargets}
         targetVisualRegistryRef={targetVisualRegistryRef}
         onTargetHit={handleTargetHit}
         onResetTargets={handleResetTargets}
@@ -647,8 +724,19 @@ export const Scene = forwardRef<SceneHandle, SceneProps>(function Scene({
         characterOverride={characterOverride}
         onPauseMenuToggle={onPauseMenuToggle}
       />
+      <BlobShadows
+        opacity={clamp01((rangeThemeBlend - 0.6) / 0.4)}
+        walkableSurfaces={renderedPracticeMap.walkableSurfaces}
+        blockingVolumes={renderedPracticeMap.blockingVolumes}
+        targetVisualRegistryRef={targetVisualRegistryRef}
+        // Contact shadow under the feet: the cheap shadow map loses them.
+        contact={sunShadows ? (sunProfile.fullScene ? 0.5 : 0.85) : 0}
+      />
+      <PerfProbe />
       <SceneBootCompiler enabled={compileReady} onReady={onBootReady} />
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
     </Canvas>
+    <PlaygroundHud />
+    </>
   );
-});
+}));

@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
+import { CHARACTER_REGISTRY, isCharacterSelectable } from "./characters";
+import { GunPreview } from "./menu/GunPreview";
+import { getWeaponStats } from "./menu/weapon-stats";
 import {
   getWeapon,
   PRIMARY_WEAPON_IDS,
   SIDEARM_WEAPON_IDS,
   WEAPON_CLASS_LABELS,
-  weaponRpm,
   type FireMode,
   type WeaponId,
   type WeaponLoadout,
@@ -13,64 +15,97 @@ import {
 type LoadoutPanelProps = {
   loadout: WeaponLoadout;
   onLoadoutChange: (next: WeaponLoadout) => void;
+  selectedCharacterId: string;
+  onCharacterSelect: (characterId: string) => void;
 };
 
 const FIRE_MODE_LABELS: Record<FireMode, string> = {
-  auto: "Full-auto",
-  semi: "Semi-auto",
+  auto: "Full auto",
+  semi: "Semi auto",
   burst: "Burst",
-  bolt: "Bolt-action",
+  bolt: "Bolt action",
 };
 
-function formatRange(upTo: number) {
-  return Number.isFinite(upTo) ? `0–${upTo} m` : "Any range";
+function formatRangeStep(from: number, upTo: number) {
+  if (!Number.isFinite(upTo)) {
+    return from === 0 ? "Any range" : `${from} m +`;
+  }
+  return `${from}–${upTo} m`;
 }
 
-function WeaponGroup({
+function WeaponSlot({
   title,
   ids,
   equipped,
+  shown,
   onPick,
+  onPreview,
 }: {
   title: string;
   ids: readonly WeaponId[];
   equipped: WeaponId;
+  shown: WeaponId;
   onPick: (id: WeaponId) => void;
+  onPreview: (id: WeaponId | null) => void;
 }) {
+  const headingId = `gt-slot-${title.toLowerCase()}`;
   return (
-    <>
-      <div className="lobby-collection-list-header-v2">
-        <h2>{title}</h2>
-        <span className="lobby-collection-count-v2">{ids.length}</span>
-      </div>
-      <div className="lobby-collection-grid-v2 loadout-grid">
+    <section className="gt-slot" aria-labelledby={headingId}>
+      <header className="gt-slot-head">
+        <h2 id={headingId} className="gt-slot-title">{title}</h2>
+        <span className="gt-slot-equipped">{getWeapon(equipped).name} equipped</span>
+      </header>
+      <div
+        className="gt-gun-grid"
+        role="radiogroup"
+        aria-labelledby={headingId}
+        onPointerLeave={() => onPreview(null)}
+      >
         {ids.map((id) => {
           const weapon = getWeapon(id);
           const isEquipped = equipped === id;
+          const damage = getWeaponStats(id)[0];
           return (
             <button
               key={id}
               type="button"
-              className={`lobby-char-card-v2 loadout-card ${isEquipped ? "equipped" : ""}`.trim()}
+              role="radio"
+              aria-checked={isEquipped}
+              className={`gt-gun-card${isEquipped ? " is-equipped" : ""}${
+                shown === id ? " is-shown" : ""
+              }`}
               onClick={() => onPick(id)}
-              aria-pressed={isEquipped}
+              onPointerEnter={() => onPreview(id)}
+              onFocus={() => onPreview(id)}
+              onBlur={() => onPreview(null)}
             >
-              <span className="loadout-card-name">{weapon.name}</span>
-              <span className="loadout-card-meta">
-                {isEquipped ? "Equipped" : WEAPON_CLASS_LABELS[weapon.class]}
-              </span>
+              <span className="gt-gun-class">{WEAPON_CLASS_LABELS[weapon.class]}</span>
+              <span className="gt-display gt-gun-name">{weapon.name}</span>
+              <span
+                className="gt-gun-meter"
+                style={{ "--amount": damage.amount } as CSSProperties}
+                aria-hidden="true"
+              />
             </button>
           );
         })}
       </div>
-    </>
+    </section>
   );
 }
 
-export function LoadoutPanel({ loadout, onLoadoutChange }: LoadoutPanelProps) {
+export function LoadoutPanel({
+  loadout,
+  onLoadoutChange,
+  selectedCharacterId,
+  onCharacterSelect,
+}: LoadoutPanelProps) {
   const [focusedId, setFocusedId] = useState<WeaponId>(loadout.primary);
-  const focused = getWeapon(focusedId);
-  const firstStep = focused.damage[0];
+  const [previewId, setPreviewId] = useState<WeaponId | null>(null);
+  const shownId = previewId ?? focusedId;
+  const shown = getWeapon(shownId);
+  const stats = getWeaponStats(shownId);
+  const isEquipped = loadout[shown.slot] === shownId;
 
   const pick = (id: WeaponId) => {
     setFocusedId(id);
@@ -80,57 +115,155 @@ export function LoadoutPanel({ loadout, onLoadoutChange }: LoadoutPanelProps) {
     }
   };
 
+  let stepStart = 0;
+  const damageRows = shown.damage.map((step) => {
+    const row = { ...step, label: formatRangeStep(stepStart, step.upTo) };
+    stepStart = step.upTo;
+    return row;
+  });
+
   return (
-    <div className="lobby-collection-v2 lobby-collection-v3 loadout-panel">
-      <div className="lobby-collection-list-v2 lobby-panel-v3 loadout-list">
-        <WeaponGroup
+    <div className="gt-loadout">
+      <div className="gt-loadout-lists">
+        <WeaponSlot
           title="Primary"
           ids={PRIMARY_WEAPON_IDS}
           equipped={loadout.primary}
+          shown={shownId}
           onPick={pick}
+          onPreview={setPreviewId}
         />
-        <WeaponGroup
+        <WeaponSlot
           title="Sidearm"
           ids={SIDEARM_WEAPON_IDS}
           equipped={loadout.sidearm}
+          shown={shownId}
           onPick={pick}
+          onPreview={setPreviewId}
         />
+        {CHARACTER_REGISTRY.length > 1 ? (
+          <section className="gt-slot" aria-labelledby="gt-slot-character">
+            <header className="gt-slot-head">
+              <h2 id="gt-slot-character" className="gt-slot-title">Character</h2>
+            </header>
+            <div className="gt-chip-row" role="radiogroup" aria-labelledby="gt-slot-character">
+              {CHARACTER_REGISTRY.map((character) => {
+                const active = character.id === selectedCharacterId;
+                return (
+                  <button
+                    key={character.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`gt-chip${active ? " is-active" : ""}`}
+                    onClick={() => {
+                      if (isCharacterSelectable(character.id)) {
+                        onCharacterSelect(character.id);
+                      }
+                    }}
+                  >
+                    {character.displayName}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
       </div>
-      <section className="lobby-panel-v3 lobby-character-dossier-v3">
-        <span className="lobby-section-label-v3">
-          {WEAPON_CLASS_LABELS[focused.class]} · {focused.slot === "primary" ? "Primary" : "Sidearm"}
-        </span>
-        <h2 className="lobby-character-title-v3">{focused.name}</h2>
-        <p className="lobby-character-copy-v3">
-          Trains {focused.trains.toLowerCase()}.
-        </p>
-        <div className="lobby-character-facts-v3">
-          <article className="lobby-meta-card-v3">
-            <span>Fire</span>
-            <strong>{FIRE_MODE_LABELS[focused.fireMode]}</strong>
-          </article>
-          <article className="lobby-meta-card-v3">
-            <span>Rate</span>
-            <strong>{weaponRpm(focused)} rpm</strong>
-          </article>
-          <article className="lobby-meta-card-v3">
-            <span>Magazine</span>
-            <strong>{focused.magazine}</strong>
-          </article>
-          <article className="lobby-meta-card-v3">
-            <span>Head{focused.pellets ? " ×pellet" : ""}</span>
-            <strong>{firstStep.head}</strong>
-          </article>
-          <article className="lobby-meta-card-v3">
-            <span>Body</span>
-            <strong>{firstStep.body}</strong>
-          </article>
-          <article className="lobby-meta-card-v3">
-            <span>Range</span>
-            <strong>{formatRange(firstStep.upTo)}</strong>
-          </article>
+
+      <aside className="gt-gun-detail" aria-label={`${shown.name} details`}>
+        {/* Both slots side by side; the one being looked at shows the hovered gun. */}
+        <div className="gt-loadout-previews">
+          {(["primary", "sidearm"] as const).map((slot) => {
+            const id = shown.slot === slot ? shownId : loadout[slot];
+            return (
+              <div
+                key={slot}
+                className={`gt-loadout-preview${shown.slot === slot ? " is-shown" : ""}`}
+              >
+                <GunPreview id={id} />
+                <span className="gt-loadout-preview-label">
+                  <span>{slot === "primary" ? "Primary" : "Sidearm"}</span>
+                  <strong>{getWeapon(id).name}</strong>
+                </span>
+              </div>
+            );
+          })}
         </div>
-      </section>
+        <div aria-live="polite">
+          <p className="gt-gun-detail-class">
+            {WEAPON_CLASS_LABELS[shown.class]}, {shown.slot === "primary" ? "primary" : "sidearm"}
+          </p>
+          <h2 key={shownId} className="gt-display gt-gun-detail-name">{shown.name}</h2>
+          <p className="gt-gun-detail-trains">Trains {shown.trains.toLowerCase()}.</p>
+        </div>
+
+        <dl className="gt-stat-list">
+          {stats.map((stat) => (
+            <div key={stat.id} className="gt-stat">
+              <dt>{stat.label}</dt>
+              <dd>
+                <span
+                  className="gt-stat-bar"
+                  style={{ "--amount": stat.amount } as CSSProperties}
+                  aria-hidden="true"
+                />
+                <span className="gt-stat-value">{stat.value}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+
+        <div className="gt-fact-row">
+          <div className="gt-fact">
+            <span>Fire mode</span>
+            <strong>
+              {FIRE_MODE_LABELS[shown.fireMode]}
+              {shown.burst ? ` ×${shown.burst.count}` : ""}
+            </strong>
+          </div>
+          <div className="gt-fact">
+            <span>Magazine</span>
+            <strong>{shown.magazine}</strong>
+          </div>
+          <div className="gt-fact">
+            <span>Equip</span>
+            <strong>{(shown.equipMs / 1000).toFixed(2)} s</strong>
+          </div>
+        </div>
+
+        <table className="gt-damage-table">
+          <caption>Damage{shown.pellets ? ` per pellet, ${shown.pellets} pellets` : ""}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Range</th>
+              <th scope="col">Head</th>
+              <th scope="col">Body</th>
+              <th scope="col">Leg</th>
+            </tr>
+          </thead>
+          <tbody>
+            {damageRows.map((row) => (
+              <tr key={row.label}>
+                <th scope="row">{row.label}</th>
+                <td>{row.head}</td>
+                <td>{row.body}</td>
+                <td>{row.leg}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <div className="gt-gun-detail-foot">
+          {isEquipped ? (
+            <span className="gt-equipped-flag">Equipped as {shown.slot}</span>
+          ) : (
+            <span className="gt-equip-hint">
+              Select to replace {getWeapon(loadout[shown.slot]).name}
+            </span>
+          )}
+        </div>
+      </aside>
     </div>
   );
 }
