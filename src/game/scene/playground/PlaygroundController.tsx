@@ -28,6 +28,7 @@ import {
   setGunPickerOpen,
   setPlaygroundActive,
   setPlaygroundArea,
+  setPlaygroundSection,
   showPlaygroundToast,
   togglePlaygroundHelp,
 } from "./playground-store";
@@ -107,9 +108,10 @@ export function PlaygroundController({
   useEffect(() => {
     setCourseHud({ checkpointCount: COURSE.checkpoints.length });
     if (!import.meta.env.DEV) return;
-    // Dev: scripted runs read the HUD state (course status, checkpoint, times).
+    // Dev: scripted runs read the HUD state (course status, checkpoint, times)
+    // and switch sections without shooting (perf comparisons).
     const target = window as unknown as { __playground?: unknown };
-    target.__playground = { hud: getPlaygroundHud };
+    target.__playground = { hud: getPlaygroundHud, setSection: setPlaygroundSection };
     return () => {
       delete target.__playground;
     };
