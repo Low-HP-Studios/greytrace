@@ -51,6 +51,8 @@ export const MENU_MODES: readonly MenuMode[] = [
     summary: "A timed run of mantles, vaults, slide ramps, wall jumps and jump gaps, with checkpoints and a best time.",
     focus: ["Slides", "Jumps", "Routes"],
     mapId: "course",
+    // Testing leftovers on the live site: dev server or ?internal only.
+    internal: true,
   },
 ];
 
