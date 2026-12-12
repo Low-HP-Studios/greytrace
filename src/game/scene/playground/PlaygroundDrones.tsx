@@ -12,13 +12,28 @@ import { DRONE_FIELD, type DroneSize, PLAYGROUND_ACCENTS, PLAYGROUND_DRONES } fr
  * Playground drones: an original procedural quad drone (bright hull, dark
  * arms, light rotor discs), drawn for all drones with one instanced mesh,
  * plus one instanced white shell for hit flashes and one for break-apart
- * shards. Each drone is a target-list entry with a sphere hitbox (the
- * registry handle's own raycast), so shots and kills use the normal path.
+ * shards. Each drone is a target-list entry whose hitbox follows the drawn
+ * body (hull ellipsoid, two arm boxes and four rotor discs, tested in the
+ * drone's own frame by the registry handle's raycast), so shots and kills use
+ * the normal path.
  */
 
 const SIZE_SCALE: Record<DroneSize, number> = { large: 1, small: 0.62 };
-/** Hit sphere radius at scale 1 (the hull plus most of the arms). */
+/** Flash shell radius at scale 1. */
 const HIT_RADIUS = 0.62;
+/** The hitbox is this much larger than the drawn parts (small, fast targets). */
+const HIT_GROW = 1.06;
+/** Body-space hit shapes at scale 1 (createDroneGeometry). */
+const HULL_CENTER = new THREE.Vector3(0, -0.02, -0.03);
+const HULL_RADII = new THREE.Vector3(0.34, 0.19, 0.45);
+const ARM_HALF = new THREE.Vector3(0.66, 0.045, 0.06);
+const ARM_TO_LOCAL = [Math.PI / 4, -Math.PI / 4].map((angle) => new THREE.Matrix4().makeRotationY(-angle));
+const ROTOR_RADIUS = 0.29;
+const ROTOR_Y0 = -0.05;
+const ROTOR_Y1 = 0.14;
+const ROTOR_AT = [[0.46, 0.46], [-0.46, 0.46], [0.46, -0.46], [-0.46, -0.46]] as const;
+/** Broad phase: a sphere round every hit shape. */
+const BOUND_RADIUS = 0.98;
 const FLASH_MS = 90;
 const SHARDS_PER_DRONE = 10;
 const SHARD_LIFE_S = 0.9;
@@ -82,6 +97,10 @@ type DroneRuntime = {
   lastHp: number;
   /** Position drawn last frame (what the player aimed at). */
   shown: THREE.Vector3;
+  /** Orientation drawn last frame. */
+  shownQuat: THREE.Quaternion;
+  /** Orientation drawn this frame (becomes shownQuat next frame). */
+  drawnQuat: THREE.Quaternion;
   handle: TargetVisualHandle;
 };
 
@@ -104,19 +123,106 @@ const _quat = new THREE.Quaternion();
 const _euler = new THREE.Euler(0, 0, 0, "YXZ");
 const _scale = new THREE.Vector3();
 const _oc = new THREE.Vector3();
+const _toLocal = new THREE.Matrix4();
+const _lo = new THREE.Vector3();
+const _ld = new THREE.Vector3();
+const _so = new THREE.Vector3();
+const _sd = new THREE.Vector3();
+const _one = new THREE.Vector3(1, 1, 1);
 const ZERO_MATRIX = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/** Entry t of a ray (dir any length; t in its units) on an axis-aligned box at the origin, or -1. */
+function rayBox(o: THREE.Vector3, d: THREE.Vector3, half: THREE.Vector3): number {
+  let tmin = -Infinity;
+  let tmax = Infinity;
+  for (let axis = 0; axis < 3; axis += 1) {
+    const oa = o.getComponent(axis);
+    const da = d.getComponent(axis);
+    const h = half.getComponent(axis);
+    if (Math.abs(da) < 1e-12) {
+      if (oa < -h || oa > h) return -1;
+      continue;
+    }
+    const t1 = (-h - oa) / da;
+    const t2 = (h - oa) / da;
+    tmin = Math.max(tmin, Math.min(t1, t2));
+    tmax = Math.min(tmax, Math.max(t1, t2));
+    if (tmin > tmax) return -1;
+  }
+  if (tmax < 0) return -1;
+  return Math.max(0, tmin);
+}
+
+/** Entry t on an upright cylinder (axis +Y through cx, cz; y0..y1), or -1. */
+function rayCylinder(o: THREE.Vector3, d: THREE.Vector3, cx: number, cz: number, r: number, y0: number, y1: number): number {
+  const ox = o.x - cx;
+  const oz = o.z - cz;
+  let best = -1;
+  const a = d.x * d.x + d.z * d.z;
+  if (a > 1e-12) {
+    const b = ox * d.x + oz * d.z;
+    const c = ox * ox + oz * oz - r * r;
+    const h = b * b - a * c;
+    if (h >= 0) {
+      const t = (-b - Math.sqrt(h)) / a;
+      const y = o.y + t * d.y;
+      if (t >= 0 && y >= y0 && y <= y1) best = t;
+    }
+  }
+  if (Math.abs(d.y) > 1e-12) {
+    for (let cap = 0; cap < 2; cap += 1) {
+      const capY = cap === 0 ? y0 : y1;
+      const t = (capY - o.y) / d.y;
+      if (t < 0 || (best >= 0 && t >= best)) continue;
+      const x = ox + t * d.x;
+      const z = oz + t * d.z;
+      if (x * x + z * z <= r * r) best = t;
+    }
+  }
+  return best;
+}
+
+/** Nearest hit t of a body-space ray on the drone's hit shapes (scale 1), or -1. */
+function nearer(best: number, t: number) {
+  return t >= 0 && (best < 0 || t < best) ? t : best;
+}
+
+function rayDroneBody(o: THREE.Vector3, d: THREE.Vector3): number {
+  let best = -1;
+  // Hull: the ellipsoid as a unit sphere.
+  _so.subVectors(o, HULL_CENTER).divide(HULL_RADII);
+  _sd.copy(d).divide(HULL_RADII);
+  const a = _sd.dot(_sd);
+  const b = _so.dot(_sd);
+  const c = _so.dot(_so) - 1;
+  const h = b * b - a * c;
+  if (h >= 0) {
+    const t = (-b - Math.sqrt(h)) / a;
+    best = nearer(best, t >= 0 ? t : c <= 0 ? 0 : -1);
+  }
+  for (const toArm of ARM_TO_LOCAL) {
+    _so.copy(o).applyMatrix4(toArm);
+    _sd.copy(d).transformDirection(toArm).multiplyScalar(d.length());
+    best = nearer(best, rayBox(_so, _sd, ARM_HALF));
+  }
+  for (const [x, z] of ROTOR_AT) best = nearer(best, rayCylinder(o, d, x, z, ROTOR_RADIUS, ROTOR_Y0, ROTOR_Y1));
+  return best;
+}
 
 function createDroneHandle(drone: Omit<DroneRuntime, "handle">): TargetVisualHandle {
   const root = new THREE.Group();
   const raycast = (ray: THREE.Ray, maxDistance: number, out: TargetRaycastHit) => {
-    const radius = HIT_RADIUS * drone.scale;
+    const scale = drone.scale * HIT_GROW;
+    // Broad phase.
+    const radius = BOUND_RADIUS * scale;
     _oc.subVectors(ray.origin, drone.shown);
-    const b = _oc.dot(ray.direction);
-    const c = _oc.lengthSq() - radius * radius;
-    const disc = b * b - c;
-    if (disc < 0) return false;
-    let t = -b - Math.sqrt(disc);
-    if (t < 0) t = -b + Math.sqrt(disc);
+    const bb = _oc.dot(ray.direction);
+    if (bb * bb - (_oc.lengthSq() - radius * radius) < 0) return false;
+    // The ray in the drawn drone's body frame (uniform scale: t stays in metres).
+    _toLocal.compose(drone.shown, drone.shownQuat, _one.setScalar(scale)).invert();
+    _lo.copy(ray.origin).applyMatrix4(_toLocal);
+    _ld.copy(ray.direction).transformDirection(_toLocal).multiplyScalar(1 / scale);
+    const t = rayDroneBody(_lo, _ld);
     if (t < 0 || t > maxDistance) return false;
     out.id = drone.id;
     out.zone = "body";
@@ -148,6 +254,8 @@ export function PlaygroundDrones({
         flashUntil: 0,
         lastHp: spec.hp,
         shown: new THREE.Vector3(),
+        shownQuat: new THREE.Quaternion(),
+        drawnQuat: new THREE.Quaternion(),
       };
       base.shown.set(base.sim.x, base.sim.y, base.sim.z);
       const runtime = base as DroneRuntime;
@@ -199,10 +307,37 @@ export function PlaygroundDrones({
         position: drone.shown.toArray(),
         velocity: [drone.sim.vx, drone.sim.vy, drone.sim.vz],
       }));
+    // Dev (?hitboxes coverage): the drone's triangles as drawn last frame.
+    const triangles = window as unknown as { __droneTriangles?: unknown };
+    triangles.__droneTriangles = (id: string) => {
+      const drone = drones.find((entry) => entry.id === id);
+      if (!drone || !drone.alive) return null;
+      const matrix = new THREE.Matrix4().compose(
+        drone.shown,
+        drone.shownQuat,
+        new THREE.Vector3().setScalar(drone.scale),
+      );
+      const geometry = bodyGeometry.index ? bodyGeometry.toNonIndexed() : bodyGeometry;
+      const position = geometry.getAttribute("position");
+      const positions = new Float32Array(position.count * 3);
+      const v = new THREE.Vector3();
+      for (let i = 0; i < position.count; i += 1) {
+        v.fromBufferAttribute(position, i).applyMatrix4(matrix);
+        positions[i * 3] = v.x;
+        positions[i * 3 + 1] = v.y;
+        positions[i * 3 + 2] = v.z;
+      }
+      return {
+        mesh: { positions, labels: new Array(position.count / 3).fill("drone") },
+        center: drone.shown.toArray(),
+        radius: 1.1 * drone.scale,
+      };
+    };
     return () => {
       delete target.__playgroundDrones;
+      delete triangles.__droneTriangles;
     };
-  }, [drones]);
+  }, [bodyGeometry, drones]);
 
   useEffect(() => {
     const shardMesh = shardRef.current;
@@ -267,8 +402,9 @@ export function PlaygroundDrones({
     for (let index = 0; index < drones.length; index += 1) {
       const drone = drones[index];
       const sim = drone.sim;
-      // The hit test uses the position drawn last frame (what the player saw).
+      // The hit test uses the pose drawn last frame (what the player saw).
       drone.shown.set(sim.x, sim.y, sim.z);
+      drone.shownQuat.copy(drone.drawnQuat);
       drone.handle.root.visible = visible && drone.alive;
       if (!drone.alive || !visible) {
         body.setMatrixAt(index, ZERO_MATRIX);
@@ -286,6 +422,7 @@ export function PlaygroundDrones({
       _position.set(sim.x, sim.y, sim.z);
       _euler.set(sim.pitch, sim.yaw, sim.bank);
       _quat.setFromEuler(_euler);
+      drone.drawnQuat.copy(_quat);
       _scale.setScalar(drone.scale);
       _matrix.compose(_position, _quat, _scale);
       body.setMatrixAt(index, _matrix);
