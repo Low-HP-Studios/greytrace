@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { CHARACTER_REGISTRY, isCharacterSelectable } from "./characters";
+import { GunPreview } from "./menu/GunPreview";
 import { getWeaponStats } from "./menu/weapon-stats";
 import {
   getWeapon,
@@ -170,12 +171,32 @@ export function LoadoutPanel({
         ) : null}
       </div>
 
-      <aside className="gt-gun-detail" aria-live="polite" aria-label={`${shown.name} details`}>
-        <p className="gt-gun-detail-class">
-          {WEAPON_CLASS_LABELS[shown.class]}, {shown.slot === "primary" ? "primary" : "sidearm"}
-        </p>
-        <h2 key={shownId} className="gt-display gt-gun-detail-name">{shown.name}</h2>
-        <p className="gt-gun-detail-trains">Trains {shown.trains.toLowerCase()}.</p>
+      <aside className="gt-gun-detail" aria-label={`${shown.name} details`}>
+        {/* Both slots side by side; the one being looked at shows the hovered gun. */}
+        <div className="gt-loadout-previews">
+          {(["primary", "sidearm"] as const).map((slot) => {
+            const id = shown.slot === slot ? shownId : loadout[slot];
+            return (
+              <div
+                key={slot}
+                className={`gt-loadout-preview${shown.slot === slot ? " is-shown" : ""}`}
+              >
+                <GunPreview id={id} />
+                <span className="gt-loadout-preview-label">
+                  <span>{slot === "primary" ? "Primary" : "Sidearm"}</span>
+                  <strong>{getWeapon(id).name}</strong>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        <div aria-live="polite">
+          <p className="gt-gun-detail-class">
+            {WEAPON_CLASS_LABELS[shown.class]}, {shown.slot === "primary" ? "primary" : "sidearm"}
+          </p>
+          <h2 key={shownId} className="gt-display gt-gun-detail-name">{shown.name}</h2>
+          <p className="gt-gun-detail-trains">Trains {shown.trains.toLowerCase()}.</p>
+        </div>
 
         <dl className="gt-stat-list">
           {stats.map((stat) => (

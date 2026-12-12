@@ -8,14 +8,17 @@ import {
 } from "react";
 import "./menu/menu.css";
 import { LoadoutPanel } from "./LoadoutPanel";
+import { FullscreenPrompt } from "./menu/FullscreenPrompt";
+import { useFullscreen } from "./menu/fullscreen";
+import { GunPreview } from "./menu/GunPreview";
 import {
+  getListedMenuModes,
   getModeForMap,
   isModePlayable,
-  MENU_MODES,
   type MenuMode,
 } from "./menu/menu-modes";
 import type { MapId } from "./types";
-import { getWeapon, type WeaponLoadout } from "./weapons/catalog";
+import { getWeapon, type WeaponId, type WeaponLoadout } from "./weapons/catalog";
 
 type ExperienceMenuOverlayProps = {
   onEnterPractice: () => void;
@@ -28,12 +31,11 @@ type ExperienceMenuOverlayProps = {
   onLoadoutChange: (next: WeaponLoadout) => void;
 };
 
-type MenuTab = "play" | "loadout" | "playground" | "career";
+type MenuTab = "play" | "loadout" | "career";
 
 const NAV_ITEMS: ReadonlyArray<{ id: MenuTab; label: string; soon?: boolean }> = [
   { id: "play", label: "Play" },
   { id: "loadout", label: "Loadout" },
-  { id: "playground", label: "Playground" },
   { id: "career", label: "Career", soon: true },
 ];
 
@@ -57,28 +59,23 @@ function SettingsIcon() {
   );
 }
 
-function LobbyFpsCounter() {
-  const [fps, setFps] = useState(0);
-
-  useEffect(() => {
-    let frames = 0;
-    let last = performance.now();
-    let rafId = 0;
-    const loop = () => {
-      frames += 1;
-      const now = performance.now();
-      if (now - last >= 1000) {
-        setFps(Math.round((frames * 1000) / (now - last)));
-        frames = 0;
-        last = now;
-      }
-      rafId = requestAnimationFrame(loop);
-    };
-    rafId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(rafId);
-  }, []);
-
-  return <span className="gt-footer-fps">{fps} fps</span>;
+function FullscreenIcon({ active }: { active: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="square"
+      aria-hidden="true"
+    >
+      {active
+        ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+        : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+    </svg>
+  );
 }
 
 function PlayButton({
@@ -103,116 +100,114 @@ function PlayButton({
   );
 }
 
-function HomePanel({
-  mode,
-  loadout,
-  onEnter,
-  onShowLoadout,
-  onShowModes,
-}: {
-  mode: MenuMode;
-  loadout: WeaponLoadout;
-  onEnter: () => void;
-  onShowLoadout: () => void;
-  onShowModes: () => void;
-}) {
-  return (
-    <section className="gt-home" aria-labelledby="gt-home-title">
-      <p className="gt-home-kicker">Aim and movement trainer</p>
-      <h1 id="gt-home-title" className="gt-display gt-home-title">
-        {mode.name}
-      </h1>
-      <p className="gt-home-lede">{mode.summary}</p>
-
-      <div className="gt-home-kit">
-        <button type="button" className="gt-kit-slot" onClick={onShowLoadout}>
-          <span className="gt-kit-role">Primary</span>
-          <span className="gt-kit-name">{getWeapon(loadout.primary).name}</span>
-        </button>
-        <button type="button" className="gt-kit-slot" onClick={onShowLoadout}>
-          <span className="gt-kit-role">Sidearm</span>
-          <span className="gt-kit-name">{getWeapon(loadout.sidearm).name}</span>
-        </button>
-        <button type="button" className="gt-kit-slot gt-kit-slot--mode" onClick={onShowModes}>
-          <span className="gt-kit-role">Mode</span>
-          <span className="gt-kit-name">Change</span>
-        </button>
-      </div>
-
-      <PlayButton onClick={onEnter} detail={`Enter ${mode.name.toLowerCase()}`} />
-    </section>
-  );
-}
-
-function PlaygroundPanel({
-  selectedModeId,
+function ModeSelector({
+  modes,
+  selectedId,
   onSelect,
   onEnter,
 }: {
-  selectedModeId: string;
+  modes: readonly MenuMode[];
+  selectedId: string;
   onSelect: (mode: MenuMode) => void;
   onEnter: () => void;
 }) {
-  const selected = MENU_MODES.find((mode) => mode.id === selectedModeId) ??
-    MENU_MODES[0];
   return (
-    <section className="gt-playground" aria-labelledby="gt-playground-title">
-      <header className="gt-page-head">
-        <h1 id="gt-playground-title" className="gt-display gt-page-title">
-          Playground
+    <div className="gt-mode-select" role="radiogroup" aria-label="Mode">
+      {modes.map((mode) => {
+        const playable = isModePlayable(mode);
+        const selected = mode.id === selectedId;
+        return (
+          <button
+            key={mode.id}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            aria-disabled={!playable}
+            className={`gt-mode-option${selected ? " is-selected" : ""}${
+              playable ? "" : " is-locked"
+            }`}
+            onClick={() => {
+              if (playable) onSelect(mode);
+            }}
+            onDoubleClick={() => {
+              if (playable) {
+                onSelect(mode);
+                onEnter();
+              }
+            }}
+          >
+            <span className="gt-display gt-mode-option-name">{mode.name}</span>
+            <span className="gt-mode-option-focus">
+              {playable ? mode.focus.join(" · ") : "In development"}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function KitCard({
+  role,
+  id,
+  onClick,
+}: {
+  role: string;
+  id: WeaponId;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className="gt-kit-card" onClick={onClick}>
+      <GunPreview id={id} className="gt-kit-preview" />
+      <span className="gt-kit-text">
+        <span className="gt-kit-role">{role}</span>
+        <span className="gt-kit-name">{getWeapon(id).name}</span>
+      </span>
+    </button>
+  );
+}
+
+function HomePanel({
+  modes,
+  mode,
+  loadout,
+  onSelectMode,
+  onEnter,
+  onShowLoadout,
+}: {
+  modes: readonly MenuMode[];
+  mode: MenuMode;
+  loadout: WeaponLoadout;
+  onSelectMode: (mode: MenuMode) => void;
+  onEnter: () => void;
+  onShowLoadout: () => void;
+}) {
+  return (
+    <section className="gt-home" aria-labelledby="gt-home-title">
+      <div className="gt-home-main">
+        <p className="gt-home-kicker">Aim and movement trainer</p>
+        <h1 id="gt-home-title" className="gt-display gt-home-title">
+          {mode.name}
         </h1>
-        <p className="gt-page-copy">
-          Pick what to train. Modes still in development unlock as they ship.
-        </p>
-      </header>
+        <p className="gt-home-lede">{mode.summary}</p>
 
-      <div className="gt-mode-grid" role="radiogroup" aria-label="Training modes">
-        {MENU_MODES.map((mode) => {
-          const playable = isModePlayable(mode);
-          const isSelected = mode.id === selected.id;
-          return (
-            <button
-              key={mode.id}
-              type="button"
-              role="radio"
-              aria-checked={isSelected}
-              aria-disabled={!playable}
-              className={`gt-mode-card${isSelected ? " is-selected" : ""}${
-                playable ? "" : " is-locked"
-              }`}
-              onClick={() => {
-                if (playable) {
-                  onSelect(mode);
-                }
-              }}
-              onDoubleClick={() => {
-                if (playable) {
-                  onSelect(mode);
-                  onEnter();
-                }
-              }}
-            >
-              <span className="gt-mode-status">
-                {playable ? (isSelected ? "Selected" : "Ready") : "In development"}
-              </span>
-              <span className="gt-display gt-mode-name">{mode.name}</span>
-              <span className="gt-mode-summary">{mode.summary}</span>
-              <span className="gt-mode-tags">
-                {mode.focus.map((tag) => (
-                  <span key={tag} className="gt-tag">{tag}</span>
-                ))}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+        <ModeSelector
+          modes={modes}
+          selectedId={mode.id}
+          onSelect={onSelectMode}
+          onEnter={onEnter}
+        />
 
-      <div className="gt-playground-foot">
         <PlayButton
           onClick={onEnter}
-          detail={`Enter ${selected.name.toLowerCase()}`}
-          disabled={!isModePlayable(selected)}
+          detail={`Enter ${mode.name.toLowerCase()}`}
+          disabled={!isModePlayable(mode)}
         />
+      </div>
+
+      <div className="gt-home-kit" aria-label="Loadout">
+        <KitCard role="Primary" id={loadout.primary} onClick={onShowLoadout} />
+        <KitCard role="Sidearm" id={loadout.sidearm} onClick={onShowLoadout} />
       </div>
     </section>
   );
@@ -251,17 +246,28 @@ export function ExperienceMenuOverlay({
   onLoadoutChange,
 }: ExperienceMenuOverlayProps) {
   const [activeTab, setActiveTab] = useState<MenuTab>("play");
+  const modes = useMemo(getListedMenuModes, []);
   const [selectedModeId, setSelectedModeId] = useState(
     () => getModeForMap(selectedMapId).id,
   );
   const tabRefs = useRef<Partial<Record<MenuTab, HTMLButtonElement | null>>>({});
+  const fullscreen = useFullscreen();
 
   const selectedMode = useMemo(() => {
-    const mode = MENU_MODES.find((entry) => entry.id === selectedModeId);
-    return mode && mode.mapId === selectedMapId
-      ? mode
-      : getModeForMap(selectedMapId);
-  }, [selectedMapId, selectedModeId]);
+    const mode = modes.find((entry) => entry.id === selectedModeId);
+    if (mode && mode.mapId === selectedMapId) return mode;
+    return modes.find((entry) => entry.mapId === selectedMapId) ??
+      modes.find(isModePlayable) ??
+      getModeForMap(selectedMapId);
+  }, [modes, selectedMapId, selectedModeId]);
+
+  // A saved map whose mode is not listed (an internal mode on the live site)
+  // falls back to the first listed mode.
+  useEffect(() => {
+    if (isModePlayable(selectedMode) && selectedMode.mapId !== selectedMapId) {
+      onMapSelect(selectedMode.mapId);
+    }
+  }, [onMapSelect, selectedMapId, selectedMode]);
 
   const selectTab = useCallback((tab: MenuTab, focus = false) => {
     setActiveTab(tab);
@@ -313,7 +319,7 @@ export function ExperienceMenuOverlay({
 
   return (
     <div className={`gt-menu gt-menu--${activeTab}`}>
-      <div className="gt-menu-scrim" aria-hidden="true" />
+      <div className="gt-menu-backdrop" aria-hidden="true" />
 
       <header className="gt-topbar">
         <div className="gt-brand">
@@ -351,10 +357,28 @@ export function ExperienceMenuOverlay({
           })}
         </nav>
 
-        <button type="button" className="gt-settings-btn" onClick={onOpenSettings}>
-          <SettingsIcon />
-          <span>Settings</span>
-        </button>
+        <div className="gt-topbar-actions">
+          {fullscreen.supported
+            ? (
+              <button
+                type="button"
+                className="gt-icon-btn"
+                onClick={fullscreen.toggle}
+                aria-pressed={fullscreen.active}
+                title={fullscreen.active ? "Exit fullscreen" : "Fullscreen"}
+              >
+                <FullscreenIcon active={fullscreen.active} />
+                <span className="gt-visually-hidden">
+                  {fullscreen.active ? "Exit fullscreen" : "Fullscreen"}
+                </span>
+              </button>
+            )
+            : null}
+          <button type="button" className="gt-settings-btn" onClick={onOpenSettings}>
+            <SettingsIcon />
+            <span>Settings</span>
+          </button>
+        </div>
       </header>
 
       <div className="gt-trace" aria-hidden="true" />
@@ -368,11 +392,12 @@ export function ExperienceMenuOverlay({
       >
         {activeTab === "play" ? (
           <HomePanel
+            modes={modes}
             mode={selectedMode}
             loadout={loadout}
+            onSelectMode={handleModeSelect}
             onEnter={onEnterPractice}
             onShowLoadout={() => selectTab("loadout", true)}
-            onShowModes={() => selectTab("playground", true)}
           />
         ) : null}
 
@@ -385,22 +410,22 @@ export function ExperienceMenuOverlay({
           />
         ) : null}
 
-        {activeTab === "playground" ? (
-          <PlaygroundPanel
-            selectedModeId={selectedMode.id}
-            onSelect={handleModeSelect}
-            onEnter={onEnterPractice}
-          />
-        ) : null}
-
         {activeTab === "career" ? <CareerPanel /> : null}
       </main>
 
       <footer className="gt-footer">
         <span>Low HP Studios</span>
         <span className="gt-footer-build">Beta build {BUILD_VERSION}</span>
-        <LobbyFpsCounter />
       </footer>
+
+      {fullscreen.promptVisible && activeTab === "play"
+        ? (
+          <FullscreenPrompt
+            onEnter={fullscreen.enter}
+            onDismiss={fullscreen.dismissPrompt}
+          />
+        )
+        : null}
     </div>
   );
 }

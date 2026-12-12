@@ -7,7 +7,6 @@ export type FootstepVariant = 'left' | 'right' | 'sometimes';
 
 export type AudioVolumeSettings = {
   master: number;
-  music: number;
   gunshot: number;
   footsteps: number;
   hit: number;
@@ -144,7 +143,6 @@ const AUDIO_URL_CANDIDATES: Record<AudioBufferKey, readonly string[]> = {
 
 export const DEFAULT_AUDIO_VOLUMES: AudioVolumeSettings = {
   master: 0.5,
-  music: 0.1,
   gunshot: 1,
   footsteps: 0.1,
   hit: 1,
