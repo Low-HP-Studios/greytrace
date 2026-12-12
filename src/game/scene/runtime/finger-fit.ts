@@ -53,8 +53,12 @@ import { smoothDamp } from "./smooth";
  * by each hand's IK weight, so a hand leaving or arriving on the gun blends.
  * No allocations per frame.
  */
-/** Debug switches (?ikdebug: __ikDebug.fingers.options): the fit, the palm push, the support hand keeping out of the strong hand. */
-export const fingerFitOptions = { enabled: true, palm: true, hands: true };
+/**
+ * Debug switches (?ikdebug: __ikDebug.fingers.options): the fit, the palm push, the support hand keeping out of the strong hand.
+ * The fit is off by default: in play it made the rifle thumbs dance and the pistol fingers look absent,
+ * and the clips' own finger poses read better (2026-12-12). Turn it on from ?ikdebug to work on it.
+ */
+export const fingerFitOptions = { enabled: false, palm: true, hands: true };
 registerFingerFitOptions(fingerFitOptions);
 
 const DEG = Math.PI / 180;
