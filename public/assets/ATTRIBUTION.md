@@ -2,9 +2,24 @@
 
 The current runtime uses authored procedural geometry for practice maps and synthesized audio fallbacks.
 
-The sky is procedural (`@react-three/drei` `Sky` shader). No third-party sky assets are bundled.
+The golden-hour sky, clouds, sea, terrain, palm trees and beach props on the range are procedural (shaders and generated geometry in `src/game/scene/DaySky.tsx` and `src/game/scene/beach/`). No third-party sky, water or vegetation assets are bundled.
 
 Bundled third-party runtime assets: see the character and weapon folders under `/public/assets/models` and `/public/assets/weapons`; record each one here as it is replaced.
+
+## Beach textures (`/public/assets/textures/beach/`)
+
+Downloaded on 2026-12-12 from Poly Haven (1K JPG maps, `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/<id>/`). The `_512` diffuse maps (used on the Low preset) are downscaled copies made with Blender.
+
+| Files | Source | Author | License |
+| --- | --- | --- | --- |
+| `sand_01_diff_1k.jpg`, `sand_01_diff_512.jpg`, `sand_01_nor_gl_1k.jpg` | [Sand 01](https://polyhaven.com/a/sand_01) (Poly Haven) | Rob Tuytel | CC0 1.0 |
+| `aerial_beach_01_nor_gl_1k.jpg` | [Aerial Beach 01](https://polyhaven.com/a/aerial_beach_01) (Poly Haven) | Rob Tuytel | CC0 1.0 |
+| `concrete_wall_008_diff_1k.jpg`, `concrete_wall_008_diff_512.jpg`, `concrete_wall_008_nor_gl_1k.jpg` | [Concrete Wall 008](https://polyhaven.com/a/concrete_wall_008) (Poly Haven) | Dario Barresi, Charlotte Baglioni | CC0 1.0 |
+| `weathered_planks_diff_1k.jpg`, `weathered_planks_diff_512.jpg`, `weathered_planks_nor_gl_1k.jpg` | [Weathered Planks](https://polyhaven.com/a/weathered_planks) (Poly Haven) | Dario Barresi, Dimitrios Savva | CC0 1.0 |
+
+## Beach footsteps (`/public/assets/audio/footsteps/beach/`)
+
+`sand_1..4.ogg` and `water_1..4.ogg` are original, synthesized by `scripts/audio/make_beach_steps.py` (noise and tone synthesis, no recordings). Project-owned.
 
 ## Characters (`/public/assets/models/character/base/`)
 
@@ -43,7 +58,7 @@ Self-hosted from npm through Fontsource and bundled by Vite (imported in `src/ma
 
 The older placeholders with no recorded source or licence (the gold-skin rifle and sniper FBX, the sights FBX, and the gunshot, sniper shell, reload, dry-fire and kill sounds) were removed on 2026-12-10. Reload cues and per-gun dry fire were added on 2026-12-11 (row above); the kill confirm, and dry fire for a gun whose set has not loaded, still use the synthesized fallbacks in `src/game/Audio.ts`.
 
-Still unrecorded: the footstep, slide and crouch sounds (`/public/assets/audio/footsteps/`), `hit.wav` and the UI sounds (`/public/assets/audio/ui/`). Record a source or replace them before release.
+Still unrecorded: the footstep, slide and crouch sounds (`/public/assets/audio/footsteps/`, except `beach/` above), `hit.wav` and the UI sounds (`/public/assets/audio/ui/`). Record a source or replace them before release.
 
 The animation clips under `/public/assets/animations/` come from a Fab pack whose licence forbids use with AI. The base characters above do not load them; do not process them with AI tools.
 

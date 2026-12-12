@@ -2,6 +2,7 @@ import type { BlockingVolume, JumpPad, WalkableSurface } from '../map-layout';
 import type { CollisionRect, MapId, TargetState, WorldBounds } from '../types';
 import { createDefaultTargets } from '../target-logic';
 import { INTERNAL_CONTENT } from '../internal';
+import { BEACH_PLAYER_BOUNDS, SHORE_SURFACES } from './beach/beach-layout';
 import {
   createPlaygroundTargets,
   getPlaygroundArea,
@@ -131,6 +132,8 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
     'Practice range with the playground: bot arena, drone field and movement course.',
   supportsStressMode: true,
   worldBounds: RANGE_WORLD_BOUNDS,
+  // The player can also wade out onto the shelf on the three sea sides.
+  playerBounds: BEACH_PLAYER_BOUNDS,
   collisionRects: RANGE_COLLIDERS,
   occluderVolumes: [],
   playerSpawn: {
@@ -144,6 +147,8 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
   walkableSurfaces: [
     ...(INTERNAL_CONTENT ? RANGE_MOVEMENT_TEST_SURFACES : RANGE_MOVEMENT_TEST_SURFACES.slice(0, 1)),
     ...PLAYGROUND_WALKABLE_SURFACES,
+    // The wadeable beach shelf outside the range edge (beach/beach-layout.ts).
+    ...SHORE_SURFACES,
   ],
   blockingVolumes: [...(INTERNAL_CONTENT ? RANGE_MOVEMENT_TEST_VOLUMES : []), ...PLAYGROUND_BLOCKING_VOLUMES],
   environment: { kind: 'range-procedural' },

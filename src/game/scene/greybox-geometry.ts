@@ -2,10 +2,11 @@ import * as THREE from "three";
 import type { BlockingVolume, BlockingVolumeMaterial, WalkableRamp } from "../map-layout";
 
 /**
- * Merged greybox geometry for map collision pieces: every box and ramp wedge
- * of a map in one mesh (vertex colours, world-space UVs for a grid texture),
- * and every accent trim in a second one. Two draw calls however many pieces
- * the map has.
+ * Merged geometry for map collision pieces: every box and ramp wedge of a map
+ * in one mesh (vertex colours as a tint, world-planar UVs in metres and a
+ * `surface` attribute that picks concrete or wood, see
+ * beach/beach-materials.ts), and every accent trim in a second one. Two draw
+ * calls however many pieces the map has.
  */
 
 export const BLOCK_COLORS: Record<BlockingVolumeMaterial, string> = {
@@ -15,8 +16,9 @@ export const BLOCK_COLORS: Record<BlockingVolumeMaterial, string> = {
 };
 export const RAMP_COLOR = "#a7a08f";
 
-/** Grid texture tile size in metres. */
-const GRID_TILE_M = 2;
+/** Block surface per vertex (`surface` attribute): drawn as concrete or wood. */
+export const GREYBOX_SURFACE = { concrete: 0, wood: 1 } as const;
+
 const TRIM_SIZE = 0.09;
 
 class TriangleSink {
@@ -24,6 +26,9 @@ class TriangleSink {
   normals: number[] = [];
   uvs: number[] = [];
   colors: number[] = [];
+  surfaces: number[] = [];
+  /** Surface written with the next triangles (GREYBOX_SURFACE). */
+  surface: number = GREYBOX_SURFACE.concrete;
 
   private readonly ab = new THREE.Vector3();
   private readonly ac = new THREE.Vector3();
@@ -39,11 +44,12 @@ class TriangleSink {
     for (const p of [a, b, c]) {
       this.positions.push(p.x, p.y, p.z);
       this.normals.push(this.n.x, this.n.y, this.n.z);
-      // World-space planar UVs on the face's dominant axis.
-      if (ay >= ax && ay >= az) this.uvs.push(p.x / GRID_TILE_M, p.z / GRID_TILE_M);
-      else if (ax >= az) this.uvs.push(p.z / GRID_TILE_M, p.y / GRID_TILE_M);
-      else this.uvs.push(p.x / GRID_TILE_M, p.y / GRID_TILE_M);
+      // World-space planar UVs (metres) on the face's dominant axis.
+      if (ay >= ax && ay >= az) this.uvs.push(p.x, p.z);
+      else if (ax >= az) this.uvs.push(p.z, p.y);
+      else this.uvs.push(p.x, p.y);
       this.colors.push(color.r, color.g, color.b);
+      this.surfaces.push(this.surface);
     }
   }
 
@@ -98,6 +104,7 @@ class TriangleSink {
     geometry.setAttribute("normal", new THREE.Float32BufferAttribute(this.normals, 3));
     geometry.setAttribute("uv", new THREE.Float32BufferAttribute(this.uvs, 2));
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(this.colors, 3));
+    geometry.setAttribute("surface", new THREE.Float32BufferAttribute(this.surfaces, 1));
     geometry.computeBoundingSphere();
     geometry.computeBoundingBox();
     return geometry;
@@ -124,14 +131,17 @@ export function buildGreyboxGeometry(
   const color = new THREE.Color();
   for (const volume of volumes) {
     color.set(volume.color ?? BLOCK_COLORS[volume.material ?? "cover"]);
+    sink.surface = volume.material === "wall" ? GREYBOX_SURFACE.concrete : GREYBOX_SURFACE.wood;
     sink.box(volume.center, volume.size, color);
   }
   for (const ramp of ramps) {
     color.set(ramp.color ?? RAMP_COLOR);
+    sink.surface = GREYBOX_SURFACE.concrete;
     sink.ramp(ramp, color);
   }
   for (const prop of props) {
     color.set(prop.color);
+    sink.surface = GREYBOX_SURFACE.concrete;
     sink.box(prop.center, prop.size, color, prop.yaw ?? 0);
   }
   return sink.build();
@@ -157,29 +167,4 @@ export function buildTrimGeometry(volumes: readonly BlockingVolume[]): THREE.Buf
     sink.box([cx + sx / 2, top, cz], [t, t, sz + 0.012], color);
   }
   return any ? sink.build() : null;
-}
-
-/** A light 2 m greybox grid (lines at the tile edge, a fainter one at 1 m). */
-export function createGreyboxGridTexture(): THREE.Texture | null {
-  if (typeof document === "undefined") return null;
-  const size = 128;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = "#e9ecef";
-  ctx.fillRect(size / 2 - 1, 0, 2, size);
-  ctx.fillRect(0, size / 2 - 1, size, 2);
-  ctx.fillStyle = "#cfd4da";
-  ctx.fillRect(0, 0, 3, size);
-  ctx.fillRect(0, 0, size, 3);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
 }

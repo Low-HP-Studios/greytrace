@@ -70,6 +70,7 @@ import {
 import { SunLight } from "./SunLight";
 import { BlobShadows } from "./BlobShadows";
 import { SUN_SHADOW_PROFILES } from "./runtime/sun-shadow";
+import { getEnvironmentQuality } from "../settings/graphics-presets";
 
 export type { HitMarkerKind, AimingState, ShotFiredState };
 
@@ -396,6 +397,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   // Sun shadows only once the live world is showing (not on the menu stage).
   const sunShadows = settings.shadows && worldTheme > 0.6;
   const sunProfile = SUN_SHADOW_PROFILES[settings.shadowQuality];
+  const environmentQuality = getEnvironmentQuality(settings);
   const floorGridOpacity = presentation.phase === "menu"
     ? 0
     : presentation.phase === "entering"
@@ -645,10 +647,9 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         practiceMap={renderedPracticeMap}
         shadows={settings.shadows}
         structureShadows={settings.shadows && sunProfile.fullScene}
-        theme={worldTheme}
+        quality={environmentQuality}
         floorGridOpacity={floorGridOpacity}
         showSkyBackdrop={showSkyBackdrop}
-        skyTheme={selectedSkyTheme}
         surfaceBlend={rangeThemeBlend}
         stageFloorColor={stageFloorColor}
       />
@@ -728,6 +729,8 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         walkableSurfaces={renderedPracticeMap.walkableSurfaces}
         blockingVolumes={renderedPracticeMap.blockingVolumes}
         targetVisualRegistryRef={targetVisualRegistryRef}
+        // Contact shadow under the feet: the cheap shadow map loses them.
+        contact={sunShadows ? (sunProfile.fullScene ? 0.5 : 0.85) : 0}
       />
       <PerfProbe />
       <SceneBootCompiler enabled={compileReady} onReady={onBootReady} />
