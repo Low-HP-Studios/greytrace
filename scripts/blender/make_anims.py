@@ -69,8 +69,12 @@ STOCK_LEN = 0.27                   # grip centre -> butt plate, back along the b
 # (+: the knuckles come round the front of the grip, the forearm comes in from the side).
 # The game applies the same turn to the shouldered guns (weaponAttach in characters.ts is
 # the base grip; GRIP_TURN in stances.ts this one).
-RIFLE_GRIP_RISE = 35.0
-RIFLE_GRIP_ROLL = 25.0
+# 0 / 0 (2026-12-12): turned 35 / 25 the grip came out of the back of the clip's hand
+# (the fingers stay curled for the base grip), so the gun looked held outside the hand.
+# The rifle clips hold the base grip again, as the pistol clips do; the elbow and left-palm
+# changes that came with the turn stay.
+RIFLE_GRIP_RISE = 0.0
+RIFLE_GRIP_ROLL = 0.0
 
 # Finger curls: (index, other fingers, thumb opposition, thumb flexion) in degrees. The
 # finger numbers are the knuckle flexion; the two joints after it bend 1.15x and 0.7x that

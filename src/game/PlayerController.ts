@@ -14,6 +14,7 @@ import {
   type CollisionRect,
   type ControlBindings,
   type CrouchMode,
+  DEFAULT_FIRST_PERSON,
   DEFAULT_PLAYER_SNAPSHOT,
   type MovementTier,
   type PlayerSnapshot,
@@ -460,7 +461,7 @@ export function usePlayerController({
   const pendingMouseRef = useRef(new THREE.Vector2(0, 0));
   const recoilPitchRef = useRef(0);
   const recoilYawRef = useRef(0);
-  const firstPersonRef = useRef(false);
+  const firstPersonRef = useRef(DEFAULT_FIRST_PERSON);
   const adsRef = useRef(false);
   const mouseAdsHeldRef = useRef(false);
   const adsLerpRef = useRef(0);
@@ -2198,7 +2199,9 @@ export function usePlayerController({
       delta,
     );
     const leanT = leanLerpRef.current;
-    const viewTarget = firstPersonRef.current || adsRef.current ? 1 : 0;
+    // Outside play (menu, the camera flights in and out) the view stays third
+    // person; a first-person start then eases from behind the shoulder into the head.
+    const viewTarget = cameraEnabledRef.current && (firstPersonRef.current || adsRef.current) ? 1 : 0;
     if (adsRef.current && Math.abs(leanT) > 0.08) {
       viewModeLerpRef.current = 1;
     } else {
@@ -2554,7 +2557,7 @@ export function usePlayerController({
       crouchCameraLerpRef.current = 0;
       crouchHoldLatchRef.current = false;
       crouchPressedRef.current = false;
-      firstPersonRef.current = false;
+      firstPersonRef.current = DEFAULT_FIRST_PERSON;
       viewModeLerpRef.current = 0;
       headYawOffsetRef.current = 0;
       leanTargetRef.current = 0;

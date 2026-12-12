@@ -193,6 +193,11 @@ facing up and in, rolled 15 degrees (`HANDGUARD_PALM_ROLL`) with the fingers 38 
 forward (`HANDGUARD_FINGERS_FWD`), the left elbow (`aim_pose`, `ready_pose`) further out.
 Re-baked on 2026-12-11 for this: every `rifle*` clip and `death` (it starts from
 `rifleIdle`) changed; the pistol and unarmed clips bake bit-identical.
+Set back to 0 / 0 on 2026-12-12: the fingers stay curled for the base grip, so the turned
+hand left the grip sticking out of the back of the palm (the gun looked held outside the
+hand, unlike the live build). The rifle clips hold the base grip again (wrists bend as on
+the live build); the left palm and elbow changes stay. Re-baked: every `rifle*` clip and
+`death` changed, the pistol and unarmed clips bake bit-identical.
 Change those, and the finger curls, in the constants at the top of the script; leg
 motion is in the `G_*` presets and `gait()`; add or retime clips in `CLIPS` (frame count
 and speed there set the cadence and stride).

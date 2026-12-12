@@ -44,6 +44,9 @@ const _tempCameraForward = new THREE.Vector3();
 const _tempWeaponGroup = new THREE.Group();
 const _tempAlignQuat = new THREE.Quaternion().setFromEuler(WEAPON_ADS_BASE_EULER);
 const _tempAttachOffset = new THREE.Vector3();
+const _tempSprintPos = new THREE.Vector3();
+const _tempSprintQuat = new THREE.Quaternion();
+const _tempSprintEuler = new THREE.Euler();
 
 // The weapon group's own frame, shared by every gun (see GUN_TO_WEAPON_GROUP
 // in WeaponModels.ts): muzzle towards +X, top towards +Y, origin on the grip,
@@ -377,6 +380,8 @@ export type WeaponStancePlacement = {
    * switch carries the gun `reach` of the way there before it is swapped.
    */
   holster: { position: THREE.Vector3; quaternion: THREE.Quaternion; reach: number } | null;
+  /** First person: how far the camera-held gun is in the stance's sprint carry (0 hip, 1 sprint). */
+  firstPersonSprint: number;
 };
 
 const _stanceOffset = new THREE.Vector3();
@@ -533,6 +538,25 @@ export function updateCharacterWeaponMesh(
       .addScaledVector(_tempCameraUp, hip[1] - switchPoseBlend * 0.25)
       .addScaledVector(_tempCameraForward, hip[2]);
     _tempHipQuat.copy(camera.quaternion).multiply(_tempAlignQuat);
+    const sprint = gun && stance ? stance.firstPersonSprint : 0;
+    if (gun && sprint > 0.001) {
+      // Sprint carry: low across the body, muzzle down and to the left, canted.
+      const carry = STANCE_PROFILES[gun.stance].firstPersonSprint;
+      _tempSprintPos.copy(camera.position)
+        .addScaledVector(_tempCameraRight, carry.grip[0])
+        .addScaledVector(_tempCameraUp, carry.grip[1] - switchPoseBlend * 0.25)
+        .addScaledVector(_tempCameraForward, carry.grip[2]);
+      _tempSprintEuler.set(
+        THREE.MathUtils.degToRad(carry.turn[1]),
+        THREE.MathUtils.degToRad(carry.turn[0]),
+        THREE.MathUtils.degToRad(carry.turn[2]),
+        "YXZ",
+      );
+      _tempSprintQuat.setFromEuler(_tempSprintEuler);
+      _tempSprintQuat.premultiply(camera.quaternion).multiply(_tempAlignQuat);
+      _tempHipPos.lerp(_tempSprintPos, sprint);
+      _tempHipQuat.slerp(_tempSprintQuat, sprint);
+    }
     if (aiming) {
       weaponGroup.position.lerpVectors(_tempHipPos, _tempAdsPos, adsT);
     } else {

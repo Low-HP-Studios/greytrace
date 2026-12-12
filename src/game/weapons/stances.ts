@@ -48,16 +48,14 @@ const WEAPON_STANCES: Record<WeaponId, StanceEntry> = {
   hush: { stance: "rifle" },
   arc: { stance: "rifle" },
   tally: { stance: "rifle" },
-  lancer: { stance: "pistol", adsRearSight: 0.1763, rightGrip: [-0.008, 0, 0.012] },
+  lancer: { stance: "pistol", adsRearSight: 0.1763 },
   kestrel: { stance: "longRifle" },
   pike: { stance: "longRifle" },
   grinder: { stance: "heavy" },
-  // The turned (rifle clip) grip leaves the Breach's knuckles under the receiver,
-  // the middle finger in the trigger guard: down the stock's wrist.
-  breach: { stance: "shotgun", rightGrip: [0, -0.03, 0] },
-  wren: { stance: "pistol", adsRearSight: 0.2165, rightGrip: [-0.006, 0, 0.012] },
-  hornet: { stance: "pistol", adsRearSight: 0.2165, rightGrip: [-0.004, 0, 0.008] },
-  anvil: { stance: "pistol", adsRearSight: 0.2095, rightGrip: [-0.012, 0, 0.016] },
+  breach: { stance: "shotgun" },
+  wren: { stance: "pistol", adsRearSight: 0.2165 },
+  hornet: { stance: "pistol", adsRearSight: 0.2165 },
+  anvil: { stance: "pistol", adsRearSight: 0.2095 },
 };
 
 export function getWeaponStance(id: WeaponId): WeaponStance {
@@ -103,6 +101,14 @@ export type StanceProfile = {
   hipForward: number;
   /** First person hip carry: grip position in camera space (right, up, forward). */
   firstPersonHip: Vec3;
+  /**
+   * First person sprint carry, blended in over the hip carry while running:
+   * the grip in camera space (right, up, forward), and the gun turned from the
+   * view [yaw, pitch, roll] in degrees (+yaw muzzle to the left, -pitch muzzle
+   * down, +roll top towards the left), so it is carried low across the body
+   * with both hands on it.
+   */
+  firstPersonSprint: { grip: Vec3; turn: Vec3 };
   /** Elbow pole hints, character frame: elbows down and out. */
   elbowRight: Vec3;
   elbowLeft: Vec3;
@@ -115,9 +121,9 @@ export type StanceProfile = {
   /**
    * The strong hand's grip on this stance's guns, from the base grip in the
    * characters' weaponAttach: [rise, roll] in degrees (see CLIP_GRIP_TURN_DEG).
-   * The shouldered stances hold the gun as the rifle clips do; the heavy, held
-   * low at the hip with a flatter forearm, rises less. Pistols keep the base
-   * grip and turn it by gripRise.
+   * The shouldered stances hold the gun as the rifle clips do, the pistols
+   * keep the base grip as the pistol clips do: the clips' finger poses wrap
+   * the grip only in the grip they were posed for.
    */
   gripTurn: readonly [number, number];
   /**
@@ -145,8 +151,13 @@ const CLIP_GRIP_RAKE = 15 * DEG;
  * of the index finger), then it rolls round the grip's axis (knuckles round
  * the front of the grip), so the forearm of a shouldered rifle's low, outward
  * elbow meets a nearly straight wrist.
+ *
+ * Now 0 / 0 (2026-12-12): turned 35 / 25 the grip came out of the back of the
+ * clips' hand (their fingers stay curled for the base grip) and the gun looked
+ * held outside the hand. The rifle clips hold the base grip again; the turn
+ * machinery stays for a future re-pose of the fingers with it.
  */
-export const CLIP_GRIP_TURN_DEG = [35, 25] as const;
+export const CLIP_GRIP_TURN_DEG = [0, 0] as const;
 
 /**
  * A grip turn [rise, roll] (degrees) as a rotation of the hand about the grip
@@ -164,6 +175,8 @@ const SHOULDERED_ELBOWS = {
   elbowLeft: [0.5, -0.85, 0] as Vec3,
   gripRise: 0,
 };
+/** Shouldered guns, first person sprint: muzzle down and to the left, canted, across the body. */
+const SHOULDERED_SPRINT = { grip: [0.1, -0.16, 0.3] as Vec3, turn: [34, -8, 38] as Vec3 };
 /** Shouldered guns: the clips' grip; a wrist past 24 / 15 degrees is eased, the hand turning up to 30 on the gun. */
 const SHOULDERED_GRIP = {
   gripTurn: CLIP_GRIP_TURN_DEG,
@@ -177,6 +190,7 @@ export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
     hipDrop: 0,
     hipForward: 0,
     firstPersonHip: [0.13, -0.2, 0.26],
+    firstPersonSprint: SHOULDERED_SPRINT,
     ...SHOULDERED_ELBOWS,
     ...SHOULDERED_GRIP,
   },
@@ -184,6 +198,7 @@ export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
     hipDrop: 0,
     hipForward: 0,
     firstPersonHip: [0.13, -0.2, 0.24],
+    firstPersonSprint: SHOULDERED_SPRINT,
     ...SHOULDERED_ELBOWS,
     ...SHOULDERED_GRIP,
   },
@@ -191,33 +206,42 @@ export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
     hipDrop: 0,
     hipForward: 0,
     firstPersonHip: [0.13, -0.2, 0.24],
+    firstPersonSprint: SHOULDERED_SPRINT,
     ...SHOULDERED_ELBOWS,
     ...SHOULDERED_GRIP,
     // The Breach is held at full reach (the pump far forward): walking swings the
     // wrist about 20 degrees radially, so the ease starts early to keep the peak in
-    // range (its hand sits lower on the stock: see rightGrip).
+    // range.
     wristDeviationLimit: 4 * DEG,
   },
   heavy: {
     hipDrop: 0.2,
     hipForward: 0,
     firstPersonHip: [0.14, -0.24, 0.24],
+    firstPersonSprint: { grip: [0.12, -0.17, 0.28], turn: [32, -6, 34] },
     elbowRight: [-0.6, -0.75, -0.3],
     elbowLeft: [0.45, -0.9, 0],
     gripRise: 0,
+    // The clips' grip like the other shouldered guns: the clip's fingers are
+    // posed round the grip at that turn (a smaller turn left the gun outside the palm).
     ...SHOULDERED_GRIP,
-    gripTurn: [5, 18],
     // As the shotgun: a long reach that swings the wrist in a walk.
     wristDeviationLimit: 10 * DEG,
   },
   pistol: {
     hipDrop: 0,
     hipForward: 0,
-    firstPersonHip: [0.05, -0.15, 0.4],
+    // Lower and closer than the aim, as on main: the strong hand wraps the
+    // grip in view, the support hand cups under it.
+    firstPersonHip: [0.06, -0.19, 0.36],
+    // Low ready: both hands on it, muzzle down in front of the chest.
+    firstPersonSprint: { grip: [0.07, -0.19, 0.3], turn: [12, -28, 14] },
     // Isosceles: elbows down and a little out.
     elbowRight: [-0.6, -0.8, 0],
     elbowLeft: [0.6, -0.8, 0],
-    gripRise: 18 * Math.PI / 180,
+    // The pistol clips' own grip (the base grip): their fingers are posed round
+    // it, so any turn of the hand on the gun leaves the grip outside the palm.
+    gripRise: 0,
     gripTurn: [0, 0],
     wristFlexLimit: 21 * DEG,
     wristDeviationLimit: 12 * DEG,

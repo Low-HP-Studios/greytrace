@@ -146,10 +146,10 @@ const PISTOL_SPRINT = {
 };
 /**
  * Ready and sprint carries point the muzzle along the strong arm (shoulder ->
- * grip), plus this trim, so the strong wrist is straight (the grip turns the
- * metacarpals a few degrees above the bore) ...
+ * grip), plus this trim, so the strong wrist is straight (the pistol clips'
+ * base grip holds the metacarpals 15 degrees below the bore) ...
  */
-const CARRY_PITCH_TRIM = THREE.MathUtils.degToRad(-3);
+const CARRY_PITCH_TRIM = THREE.MathUtils.degToRad(15);
 /** Grip centre -> wrist along the forearm, roughly (metres). */
 const CARRY_WRIST_BEHIND_GRIP = 0.08;
 /** Share of the bent arm's forearm rise that lies in the gun's vertical plane (the elbow also goes out). */
@@ -370,6 +370,8 @@ export function beginStanceFrame(dt: number) {
 // ── Pistol: the support hand (make_anims.py lh_on_pistol) ──
 
 /** Grip centre -> support palm contact: towards the gun's left, along the bore, down (metres). */
+/** Pistols: the support palm cups the grip as on main (true) instead of supportGripPalm. */
+const PISTOL_SUPPORT_CUP = true;
 const PISTOL_SUPPORT_SIDE = 0.034;
 const PISTOL_SUPPORT_FWD = 0.012;
 const PISTOL_SUPPORT_DOWN = 0.03;
@@ -821,8 +823,11 @@ export function computeGunHandTargets(
   out.palmSlap = false;
   out.handMoving = false;
   out.rightPivot.copy(weaponGroup.position);
-  // Every gun: a wrist bent past the stance's comfortable range turns the hand on the grip.
-  out.rightComfort = true;
+  // The strong hand stays exactly in the clip's grip: turning it on the grip
+  // to ease the wrist left the gun outside the palm (the clips' fingers are
+  // posed round the grip as the clips hold it). The elbow pole still lines
+  // the forearm up with the hand (comfortPole).
+  out.rightComfort = false;
   out.leftComfort = false;
   out.hasLeft = false;
   const left = skeleton.left;
@@ -846,7 +851,7 @@ export function computeGunHandTargets(
     // hand turn on it to keep the wrist comfortable.
     out.leftPivot.copy(_contact);
     out.leftComfort = true;
-  } else if (gun.stance === "pistol") {
+  } else if (gun.stance === "pistol" && !PISTOL_SUPPORT_CUP) {
     supportGripPalm(left, weaponGroup, scale);
     // The support hand wraps the strong hand: it moves with it.
     _contact.add(_gripShift);
