@@ -133,10 +133,13 @@ export function PlaygroundDrones({
   targets,
   reveal,
   visualRegistryRef,
+  active,
 }: {
   targets: readonly TargetState[];
   reveal: number;
   visualRegistryRef?: TargetVisualRegistryRef;
+  /** The drone field section is on; off: hidden, not stepped, not hit. */
+  active: boolean;
 }) {
   const drones = useMemo<DroneRuntime[]>(() =>
     PLAYGROUND_DRONES.map((spec) => {
@@ -169,6 +172,14 @@ export function PlaygroundDrones({
   const activeShardsRef = useRef(0);
   const revealRef = useRef(reveal);
   revealRef.current = reveal;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+
+  // Off: hide every hit sphere now (the frame loop below stops running).
+  useEffect(() => {
+    if (active) return;
+    for (const drone of drones) drone.handle.root.visible = false;
+  }, [active, drones]);
 
   useEffect(() => () => {
     bodyGeometry.dispose();
@@ -259,6 +270,7 @@ export function PlaygroundDrones({
   }, [drones, shards, targets]);
 
   useFrame((_, delta) => {
+    if (!activeRef.current) return;
     const body = bodyRef.current;
     const flash = flashRef.current;
     if (!body || !flash) return;
@@ -330,7 +342,7 @@ export function PlaygroundDrones({
   });
 
   return (
-    <group name="playground-drones">
+    <group name="playground-drones" visible={active}>
       <instancedMesh
         ref={bodyRef}
         args={[bodyGeometry, undefined, drones.length]}

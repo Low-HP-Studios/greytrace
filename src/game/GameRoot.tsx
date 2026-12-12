@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
@@ -15,6 +16,12 @@ import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { MinimalStatsBar } from "./hud/MinimalStatsBar";
 import { publishPerfMetrics } from "./hud/perf-metrics-store";
 import { TrainerHud } from "./hud/TrainerHud";
+import { GunPicker } from "./hud/GunPicker";
+import {
+  getPlaygroundHud,
+  setGunPickerOpen,
+  subscribePlaygroundHud,
+} from "./scene/playground/playground-store";
 import { countProbeRender } from "./scene/runtime/perf-probe";
 import type { WeaponLoadout } from "./weapons/catalog";
 import {
@@ -91,6 +98,8 @@ function isUiAudioButtonEnabled(button: HTMLButtonElement) {
     button.getAttribute("aria-disabled") !== "true" &&
     !button.classList.contains("locked");
 }
+
+const getGunPickerOpen = () => getPlaygroundHud().gunPickerOpen;
 
 function isLoadoutSlotEqual(
   previous: PlayerSnapshot["weaponLoadout"]["slotA"],
@@ -305,10 +314,14 @@ export function GameRoot({
   const pointerLockFallbackFrameRef = useRef<number | null>(null);
   const pointerLockFallbackVerifyFrameRef = useRef<number | null>(null);
   const previousPointerLockedRef = useRef(player.pointerLocked);
+  // In-range gun picker (B, opened from the playground controller): pauses
+  // gameplay and frees the pointer like the pause menu, without the menu.
+  const gunPickerOpen = useSyncExternalStore(subscribePlaygroundHud, getGunPickerOpen);
   const isGameplayPaused =
     booting ||
     phase !== "playing" ||
     pauseMenuOpen ||
+    gunPickerOpen ||
     (phase === "playing" && needsPointerLock);
 
   useEffect(() => {
@@ -394,6 +407,7 @@ export function GameRoot({
       player.pointerLocked ||
       !hasBeenLocked ||
       pauseMenuOpenRef.current ||
+      getGunPickerOpen() ||
       needsPointerLock
     ) {
       return;
@@ -507,8 +521,31 @@ export function GameRoot({
     attemptGameplayResume();
   }, [attemptGameplayResume]);
 
+  const handleCloseGunPicker = useCallback(() => {
+    flushSync(() => {
+      setGunPickerOpen(false);
+    });
+    attemptGameplayResume();
+  }, [attemptGameplayResume]);
+
+  // The picker frees the pointer while open; it closes if play ends.
+  useEffect(() => {
+    if (!gunPickerOpen) return;
+    if (phase !== "playing" || pauseMenuOpen) {
+      setGunPickerOpen(false);
+      return;
+    }
+    clearPointerLockFallbackCheck();
+    setNeedsPointerLock(false);
+    sceneRef.current?.releasePointerLock();
+  }, [clearPointerLockFallbackCheck, gunPickerOpen, pauseMenuOpen, phase]);
+
   const handlePauseMenuToggle = useCallback(() => {
     if (bindingCaptureRef.current) {
+      return;
+    }
+    if (getGunPickerOpen()) {
+      handleCloseGunPicker();
       return;
     }
     if (pauseMenuOpenRef.current) {
@@ -517,7 +554,7 @@ export function GameRoot({
     }
     openPauseMenu();
     sceneRef.current?.releasePointerLock();
-  }, [handleCloseMenuAndResume, openPauseMenu]);
+  }, [handleCloseGunPicker, handleCloseMenuAndResume, openPauseMenu]);
 
   const handleCloseSettingsModal = useCallback(() => {
     setBindingCapture(null);
@@ -1177,7 +1214,7 @@ export function GameRoot({
         booting={booting}
         deferredAssetsEnabled={deferredAssetsEnabled}
         presentation={renderedPresentation}
-        gameplayInputEnabled={!pauseMenuOpen && phase === "playing"}
+        gameplayInputEnabled={!pauseMenuOpen && !gunPickerOpen && phase === "playing"}
         onPerfMetrics={publishPerfMetrics}
         onPlayerSnapshot={setPlayer}
         onHitMarker={handleHitMarker}
@@ -1209,6 +1246,16 @@ export function GameRoot({
       {phase === "playing" ? <div className="gt-enter-fade" aria-hidden="true" /> : null}
 
       {practiceLoading ? <PracticeLoadingOverlay mapLabel={selectedMap.label} /> : null}
+
+      {gunPickerOpen && phase === "playing"
+        ? (
+          <GunPicker
+            loadout={settings.loadout}
+            onLoadoutChange={handleLoadoutChange}
+            onClose={handleCloseGunPicker}
+          />
+        )
+        : null}
 
       <div ref={uiOverlayRef} className={uiOverlayClassName}>
         {combatHudVisible && hudPanels.statsBar
