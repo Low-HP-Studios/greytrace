@@ -37,6 +37,8 @@ import { BOT_DIFFICULTIES, BOT_SPEEDS, getPlaygroundHud } from "./playground-sto
  * and animation LOD as the dummies), moved by bot-brain.ts. They are entries
  * of the shared target list, so shots, damage, kills and respawns go through
  * the normal target path; on respawn a bot appears at a new random spot.
+ * While the bot arena section is off (`active` false) the bots and their guns
+ * are hidden and not stepped; they stay mounted so turning on is instant.
  */
 
 const BOT_CLIPS = [
@@ -204,7 +206,9 @@ const BotActor = memo(function BotActor({
   guns,
   gunIndex,
   gunAttach,
+  active,
 }: {
+  active: boolean;
   target: TargetState;
   shadows: boolean;
   reveal: number;
@@ -352,6 +356,7 @@ const BotActor = memo(function BotActor({
   useFrame((state, delta) => {
     const group = groupRef.current;
     const mixer = mixerRef.current;
+    if (!active) return;
     if (!group || reveal <= 0.01) {
       if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1);
       return;
@@ -423,10 +428,10 @@ const BotActor = memo(function BotActor({
       position={[sim.x, 0, sim.z]}
       rotation={[0, sim.yaw, 0]}
       scale={scale}
-      visible={reveal > 0.01}
+      visible={active && reveal > 0.01}
     >
       {character ? <primitive object={character} /> : null}
-      {!target.disabled && reveal >= 0.55 && target.hp < target.maxHp
+      {active && !target.disabled && reveal >= 0.55 && target.hp < target.maxHp
         ? <HPBar hp={target.hp} maxHp={target.maxHp} />
         : null}
     </group>
@@ -440,6 +445,7 @@ export function PlaygroundBots({
   loadCharacterAsset = true,
   characterOverride,
   visualRegistryRef,
+  active,
 }: {
   targets: readonly TargetState[];
   shadows: boolean;
@@ -447,6 +453,8 @@ export function PlaygroundBots({
   loadCharacterAsset?: boolean;
   characterOverride?: CharacterModelOverride;
   visualRegistryRef?: TargetVisualRegistryRef;
+  /** The bot arena section is on. */
+  active: boolean;
 }) {
   const asset = useTargetCharacterAsset(loadCharacterAsset, characterOverride, BOT_CLIPS);
   const guns = useBotGuns(PLAYGROUND_BOTS.length, shadows);
@@ -463,7 +471,7 @@ export function PlaygroundBots({
   let gunIndex = 0;
   return (
     <group name="playground-bots">
-      {guns ? <primitive object={guns} /> : null}
+      {guns ? <primitive object={guns} visible={active} /> : null}
       {targets.map((target) =>
         target.kind === "bot"
           ? (
@@ -477,6 +485,7 @@ export function PlaygroundBots({
               guns={guns}
               gunIndex={Math.min(gunIndex++, PLAYGROUND_BOTS.length - 1)}
               gunAttach={gunAttach}
+              active={active}
             />
           )
           : null

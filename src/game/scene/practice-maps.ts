@@ -1,6 +1,8 @@
 import type { BlockingVolume, JumpPad, WalkableSurface } from '../map-layout';
 import type { CollisionRect, MapId, TargetState, WorldBounds } from '../types';
 import { createDefaultTargets } from '../target-logic';
+import { INTERNAL_CONTENT } from '../internal';
+import { BEACH_PLAYER_BOUNDS, SHORE_SURFACES } from './beach/beach-layout';
 import {
   createPlaygroundTargets,
   getPlaygroundArea,
@@ -57,6 +59,7 @@ const RANGE_COLLIDERS: readonly CollisionRect[] = [];
 // mantle, vault, wall jump and downhill slide on. Plain data: blocking volumes
 // (boxes, drawn by MapEnvironment) and walkable surfaces (the floor and a
 // ramp). A full movement course will replace this later.
+// Internal testing content: only built in dev or with `?internal` (internal.ts).
 //
 // Every obstacle's near face is at z = MOVE_TEST_FACE_Z; walk toward -Z (the
 // spawn's facing) from z ~ 30 to run into them.
@@ -129,6 +132,8 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
     'Practice range with the playground: bot arena, drone field and movement course.',
   supportsStressMode: true,
   worldBounds: RANGE_WORLD_BOUNDS,
+  // The player can also wade out onto the shelf on the three sea sides.
+  playerBounds: BEACH_PLAYER_BOUNDS,
   collisionRects: RANGE_COLLIDERS,
   occluderVolumes: [],
   playerSpawn: {
@@ -138,8 +143,14 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
   },
   // Range dummies, then the playground's bots and drones (scene/playground).
   targets: [...createDefaultTargets(), ...createPlaygroundTargets()],
-  walkableSurfaces: [...RANGE_MOVEMENT_TEST_SURFACES, ...PLAYGROUND_WALKABLE_SURFACES],
-  blockingVolumes: [...RANGE_MOVEMENT_TEST_VOLUMES, ...PLAYGROUND_BLOCKING_VOLUMES],
+  // The floor slab always; the test ramp and boxes only with internal content.
+  walkableSurfaces: [
+    ...(INTERNAL_CONTENT ? RANGE_MOVEMENT_TEST_SURFACES : RANGE_MOVEMENT_TEST_SURFACES.slice(0, 1)),
+    ...PLAYGROUND_WALKABLE_SURFACES,
+    // The wadeable beach shelf outside the range edge (beach/beach-layout.ts).
+    ...SHORE_SURFACES,
+  ],
+  blockingVolumes: [...(INTERNAL_CONTENT ? RANGE_MOVEMENT_TEST_VOLUMES : []), ...PLAYGROUND_BLOCKING_VOLUMES],
   environment: { kind: 'range-procedural' },
 };
 
@@ -167,10 +178,16 @@ export const PRACTICE_MAPS: Record<MapId, PracticeMapDefinition> = {
   range: RANGE_PRACTICE_MAP,
   bots: playgroundAreaMap('bots'),
   drones: playgroundAreaMap('drones'),
-  course: playgroundAreaMap('course'),
+  // Without internal content there is no course: a saved 'course' pick
+  // starts at the range spawn instead.
+  course: INTERNAL_CONTENT ? playgroundAreaMap('course') : { ...RANGE_PRACTICE_MAP, id: 'course' },
 };
 
-export const PRACTICE_MAP_OPTIONS = (['range', 'bots', 'drones', 'course'] as const).map((id) => ({
+const LISTED_MAP_IDS: readonly MapId[] = INTERNAL_CONTENT
+  ? ['range', 'bots', 'drones', 'course']
+  : ['range', 'bots', 'drones'];
+
+export const PRACTICE_MAP_OPTIONS = LISTED_MAP_IDS.map((id) => ({
   id,
   label: PRACTICE_MAPS[id].label,
   description: PRACTICE_MAPS[id].description,

@@ -21,6 +21,11 @@ import { outsideShadowBox } from "./runtime/sun-shadow";
  * from registerShadowCaster (the player). The blob sits on the highest
  * walkable surface or block top under the character's hips, and shrinks and
  * fades as the character rises off the ground.
+ *
+ * Inside the shadow box a smaller, lighter contact blob stays under the feet
+ * (`contact`): the shadow map's texels and depth offsets lose the thin lower
+ * legs and feet (worst on the cheap Medium profile and with the low evening
+ * sun), which made characters look like they float.
  */
 
 const MAX_BLOBS = 128;
@@ -29,6 +34,8 @@ const MAX_OPACITY = 0.5;
 /** Height above the ground where the blob has faded out. */
 const FADE_HEIGHT = 2.4;
 const LIFT = 0.025;
+/** Size of the contact blob relative to the full blob. */
+const CONTACT_SIZE = 0.7;
 
 const vertexShader = /* glsl */ `
   #include <common>
@@ -117,16 +124,19 @@ function createBlobWriter(strength: THREE.InstancedBufferAttribute) {
   let mesh: THREE.InstancedMesh | null = null;
   let surfaces: readonly WalkableSurface[] | undefined;
   let volumes: readonly BlockingVolume[] | undefined;
+  let contact = 0;
   const writer = {
     count: 0,
     begin(
       target: THREE.InstancedMesh,
       walkableSurfaces: readonly WalkableSurface[] | undefined,
       blockingVolumes: readonly BlockingVolume[] | undefined,
+      contactStrength: number,
     ) {
       mesh = target;
       surfaces = walkableSurfaces;
       volumes = blockingVolumes;
+      contact = contactStrength;
       writer.count = 0;
     },
     visitHandle(handle: TargetVisualHandle) {
@@ -152,11 +162,13 @@ function createBlobWriter(strength: THREE.InstancedBufferAttribute) {
     const height = Math.max(0, rootY - ground);
     // Targets scale in with the world reveal; the blob follows.
     const grow = Math.min(1, Math.abs(root.scale.y));
-    const value = outsideShadowBox(_position.x, ground, _position.z) *
+    const outside = outsideShadowBox(_position.x, ground, _position.z);
+    const value = (outside + (1 - outside) * contact) *
       (1 - THREE.MathUtils.smoothstep(height, 0, FADE_HEIGHT)) *
       grow;
     if (value <= 0.003) return;
-    const size = radius * 2 * (1 + 0.35 * Math.min(height, FADE_HEIGHT)) * grow;
+    const size = radius * 2 * (1 + 0.35 * Math.min(height, FADE_HEIGHT)) * grow *
+      (CONTACT_SIZE + (1 - CONTACT_SIZE) * outside);
     _position.y = ground + LIFT;
     _scale.set(size, 1, size);
     _matrix.compose(_position, _quat, _scale);
@@ -174,6 +186,8 @@ type BlobShadowsProps = {
   walkableSurfaces?: readonly WalkableSurface[];
   blockingVolumes?: readonly BlockingVolume[];
   targetVisualRegistryRef?: MutableRefObject<Map<string, TargetVisualHandle>>;
+  /** 0..1 strength of the contact blob under the feet inside the shadow box. */
+  contact?: number;
 };
 
 export function BlobShadows({
@@ -181,6 +195,7 @@ export function BlobShadows({
   walkableSurfaces,
   blockingVolumes,
   targetVisualRegistryRef,
+  contact = 0,
 }: BlobShadowsProps) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const { geometry, strength } = useMemo(() => {
@@ -231,7 +246,7 @@ export function BlobShadows({
   useFrame(() => {
     const mesh = meshRef.current;
     if (!mesh) return;
-    writer.begin(mesh, walkableSurfaces, blockingVolumes);
+    writer.begin(mesh, walkableSurfaces, blockingVolumes, contact);
     if (opacity > 0.01) {
       targetVisualRegistryRef?.current.forEach(writer.visitHandle);
       getShadowCasters().forEach(writer.visitCaster);

@@ -781,12 +781,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         1,
         defaults.audioVolumes.master,
       ),
-      music: readClampedNumber(
-        migratePercent(audioVolumes.music),
-        0,
-        1,
-        defaults.audioVolumes.music,
-      ),
       gunshot: readClampedNumber(
         audioVolumes.gunshot,
         0,

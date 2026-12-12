@@ -30,6 +30,11 @@ type TargetsProps = {
   onReadyChange?: (ready: boolean) => void;
   characterOverride?: CharacterModelOverride;
   visualRegistryRef?: TargetVisualRegistryRef;
+  /**
+   * The range dummies are on (playground target lanes). Off: not updated,
+   * not drawn, and (hidden root) not hit. Default on.
+   */
+  active?: boolean;
 };
 
 const _hpBarParentQuat = new THREE.Quaternion();
@@ -88,12 +93,14 @@ const TargetDummy = memo(function TargetDummy({
   reveal,
   characterAsset,
   visualRegistryRef,
+  active,
 }: {
   target: TargetState;
   shadows: boolean;
   reveal: number;
   characterAsset: TargetCharacterAsset;
   visualRegistryRef?: TargetVisualRegistryRef;
+  active: boolean;
 }) {
   const [x, baseY, z] = target.position;
   const characterMixerRef = useRef<THREE.AnimationMixer | null>(null);
@@ -236,7 +243,7 @@ const TargetDummy = memo(function TargetDummy({
   const debugStrafeTimeRef = useRef(0);
 
   useFrame((state, delta) => {
-    if (reveal <= 0.01 || (target.disabled && !showDeathPose)) return;
+    if (!active || reveal <= 0.01 || (target.disabled && !showDeathPose)) return;
     if (HITBOX_DEBUG_ENABLED) {
       // Dev hitbox checks need every frame posed, so skip the animation LOD.
       applyDebugMotion(delta);
@@ -298,7 +305,7 @@ const TargetDummy = memo(function TargetDummy({
   }
 
   const scale = targetDummyGroupScale(reveal);
-  const visible = reveal > 0.01 && (!target.disabled || showDeathPose);
+  const visible = active && reveal > 0.01 && (!target.disabled || showDeathPose);
 
   return (
     <group
@@ -325,7 +332,7 @@ const TargetDummy = memo(function TargetDummy({
             />
           </mesh>
         )}
-      {!target.disabled && reveal >= 0.55 && target.hp < target.maxHp
+      {active && !target.disabled && reveal >= 0.55 && target.hp < target.maxHp
         ? <HPBar hp={target.hp} maxHp={target.maxHp} />
         : null}
     </group>
@@ -345,6 +352,7 @@ export function Targets({
   onReadyChange,
   characterOverride,
   visualRegistryRef,
+  active = true,
 }: TargetsProps) {
   const characterAsset = useTargetCharacterAsset(loadCharacterAsset, characterOverride);
   const assetReady = characterAsset.ready;
@@ -366,6 +374,7 @@ export function Targets({
           reveal={reveal}
           characterAsset={characterAsset}
           visualRegistryRef={visualRegistryRef}
+          active={active}
         />
       ))}
     </group>

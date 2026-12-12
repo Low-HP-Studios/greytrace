@@ -1,11 +1,18 @@
 import type { BotTuning } from "./bot-brain";
-import { COURSE_STORAGE_KEY, type PlaygroundAreaId } from "./layout";
+import {
+  COURSE_STORAGE_KEY,
+  PLAYGROUND_SECTION_IDS,
+  type PlaygroundAreaId,
+  type PlaygroundSectionId,
+} from "./layout";
 
 /**
  * Playground HUD store. The scene side (PlaygroundController) writes it on
- * events only (course start, checkpoint, finish, key presses), never per
- * frame; the DOM HUD (PlaygroundHud) subscribes and draws the running timer
- * itself from `course.startMs`.
+ * events only (course start, checkpoint, finish, key presses, sections on
+ * and off), never per frame; the DOM HUD (PlaygroundHud) subscribes and
+ * draws the running timer itself from `course.startMs`. The scene reads
+ * `sections` to update and draw only the sections that are on; GameRoot
+ * reads `gunPickerOpen` (the in-range gun picker, B).
  */
 
 export type BotSpeedId = "slow" | "normal" | "fast";
@@ -54,6 +61,10 @@ export type CourseHudState = {
   checkpointCount: number;
 };
 
+export type PlaygroundSections = Readonly<Record<PlaygroundSectionId, boolean>>;
+
+const ALL_SECTIONS_OFF: PlaygroundSections = { range: false, bots: false, drones: false };
+
 export type PlaygroundHudState = {
   /** In gameplay (HUD and hotkeys live). */
   active: boolean;
@@ -63,6 +74,10 @@ export type PlaygroundHudState = {
   botDifficulty: BotDifficultyId;
   course: CourseHudState;
   toast: { id: number; text: string; untilMs: number } | null;
+  /** Which sections are on (targets updated, drawn and shootable). */
+  sections: PlaygroundSections;
+  /** The in-range gun picker is open (gameplay paused, pointer released). */
+  gunPickerOpen: boolean;
 };
 
 const SETTINGS_KEY = "greytrace.playground.v1";
@@ -116,6 +131,8 @@ let state: PlaygroundHudState = {
     checkpointCount: 0,
   },
   toast: null,
+  sections: ALL_SECTIONS_OFF,
+  gunPickerOpen: false,
 };
 
 const listeners = new Set<() => void>();
@@ -152,6 +169,20 @@ export function setPlaygroundArea(area: PlaygroundAreaId | null) {
 export function showPlaygroundToast(text: string, durationMs = 1800) {
   toastCounter += 1;
   set({ toast: { id: toastCounter, text, untilMs: performance.now() + durationMs } });
+}
+
+export function setPlaygroundSection(id: PlaygroundSectionId, on: boolean) {
+  if (state.sections[id] !== on) set({ sections: { ...state.sections, [id]: on } });
+}
+
+/** Turns every section off, then `only` on (play start: the spawn's section). */
+export function resetPlaygroundSections(only: PlaygroundSectionId | null) {
+  const sections = only ? { ...ALL_SECTIONS_OFF, [only]: true } : ALL_SECTIONS_OFF;
+  if (PLAYGROUND_SECTION_IDS.some((id) => sections[id] !== state.sections[id])) set({ sections });
+}
+
+export function setGunPickerOpen(open: boolean) {
+  if (state.gunPickerOpen !== open) set({ gunPickerOpen: open });
 }
 
 export function cycleBotSpeed(): BotSpeedId {
