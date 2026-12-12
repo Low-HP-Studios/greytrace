@@ -8,6 +8,7 @@ import {
   type WalkableSurface,
 } from './map-layout';
 import type { WeaponKind } from './Weapon';
+import { RecoilSpring } from './weapons/recoil-spring';
 import {
   type AimSensitivitySettings,
   type CollisionCircle,
@@ -527,12 +528,9 @@ export function usePlayerController({
   const leanLerpRef = useRef(0);
   const adsZoomIndexRef = useRef(0);
   // Recoil the gun added to the aim that has not been recovered or pulled down yet.
-  const recoilDebtPitchRef = useRef(0);
-  const recoilDebtYawRef = useRef(0);
-  const recoilRecoverAfterMsRef = useRef(0);
-  const recoilRecoveryMsRef = useRef(400);
-  const recoilRecoverRatePitchRef = useRef<number | null>(null);
-  const recoilRecoverRateYawRef = useRef(0);
+  // Smooth shot kick, visual punch and recovery (recoil-spring.ts).
+  const recoilSpringRef = useRef<RecoilSpring | null>(null);
+  recoilSpringRef.current ??= new RecoilSpring();
   const tempLookAtRef = useRef(new THREE.Vector3());
   const tempAimDirRef = useRef(new THREE.Vector3());
   const tempFirstPersonCameraPosRef = useRef(new THREE.Vector3());
@@ -1327,40 +1325,20 @@ export function usePlayerController({
         MAX_PITCH,
       );
       // Pulling against the kick pays the recoil off, so recovery never overshoots.
-      recoilDebtPitchRef.current = payDownRecoil(recoilDebtPitchRef.current, pitchDelta);
-      recoilDebtYawRef.current = payDownRecoil(recoilDebtYawRef.current, yawDelta);
+      recoilSpringRef.current!.look(pitchDelta, yawDelta);
       mouse.set(0, 0);
     }
-    const recoilNowMs = performance.now();
-    if (
-      recoilNowMs >= recoilRecoverAfterMsRef.current &&
-      (recoilDebtPitchRef.current !== 0 || recoilDebtYawRef.current !== 0)
-    ) {
-      // Linear return to where the player was aiming, over the gun's recovery time.
-      if (recoilRecoverRatePitchRef.current === null) {
-        const recoveryMs = Math.max(1, recoilRecoveryMsRef.current);
-        recoilRecoverRatePitchRef.current = Math.abs(recoilDebtPitchRef.current) / recoveryMs;
-        recoilRecoverRateYawRef.current = Math.abs(recoilDebtYawRef.current) / recoveryMs;
-      }
-      const stepMs = delta * 1000;
-      const pitchBack = Math.sign(recoilDebtPitchRef.current) * Math.min(
-        Math.abs(recoilDebtPitchRef.current),
-        recoilRecoverRatePitchRef.current * stepMs,
-      );
-      const yawBack = Math.sign(recoilDebtYawRef.current) * Math.min(
-        Math.abs(recoilDebtYawRef.current),
-        recoilRecoverRateYawRef.current * stepMs,
-      );
+    // Each shot's kick eases into the aim over a few frames; after the spray
+    // the aim eases back (critically damped, the same at any frame rate).
+    const recoilSpring = recoilSpringRef.current!;
+    recoilSpring.step(delta, performance.now());
+    if (recoilSpring.aimPitch !== 0 || recoilSpring.aimYaw !== 0) {
       targetPitchRef.current = THREE.MathUtils.clamp(
-        targetPitchRef.current - pitchBack,
+        targetPitchRef.current + recoilSpring.aimPitch,
         MIN_PITCH,
         MAX_PITCH,
       );
-      targetYawRef.current -= yawBack;
-      recoilDebtPitchRef.current -= pitchBack;
-      recoilDebtYawRef.current -= yawBack;
-      if (Math.abs(recoilDebtPitchRef.current) < 1e-5) recoilDebtPitchRef.current = 0;
-      if (Math.abs(recoilDebtYawRef.current) < 1e-5) recoilDebtYawRef.current = 0;
+      targetYawRef.current += recoilSpring.aimYaw;
     }
     yawRef.current = targetYawRef.current;
     pitchRef.current = targetPitchRef.current;
@@ -2130,18 +2108,9 @@ export function usePlayerController({
       action.headingYaw = bodyYawRef.current;
     }
 
-    recoilPitchRef.current = THREE.MathUtils.damp(
-      recoilPitchRef.current,
-      0,
-      25,
-      delta,
-    );
-    recoilYawRef.current = THREE.MathUtils.damp(
-      recoilYawRef.current,
-      0,
-      30,
-      delta,
-    );
+    // Visual punch on top of the aim (a critically damped impulse per shot).
+    recoilPitchRef.current = recoilSpringRef.current!.punchPitch;
+    recoilYawRef.current = recoilSpringRef.current!.punchYaw;
 
     const adsTarget = adsRef.current ? 1 : 0;
     adsLerpRef.current = THREE.MathUtils.damp(
@@ -2429,21 +2398,16 @@ export function usePlayerController({
 
   return {
     addRecoil: (pitchRadians, yawRadians, recoveryMs, recoveryDelayMs) => {
-      recoilDebtPitchRef.current += pitchRadians;
-      recoilDebtYawRef.current += yawRadians;
-      recoilRecoveryMsRef.current = recoveryMs;
-      recoilRecoverAfterMsRef.current = performance.now() + recoveryDelayMs;
-      recoilRecoverRatePitchRef.current = null;
-      // PUBG-style: recoil moves the actual aim point (crosshair climbs),
-      // player compensates by pulling mouse down. Minimal visual shake.
-      recoilPitchRef.current += pitchRadians * 0.12;
-      recoilYawRef.current += yawRadians * 0.1;
-      targetPitchRef.current = THREE.MathUtils.clamp(
-        targetPitchRef.current + pitchRadians,
-        MIN_PITCH,
-        MAX_PITCH,
+      // Recoil moves the real aim point (the crosshair climbs and the player
+      // pulls down against it), eased in over a few frames, plus a small
+      // visual punch; see recoil-spring.ts.
+      recoilSpringRef.current!.addKick(
+        pitchRadians,
+        yawRadians,
+        recoveryMs,
+        recoveryDelayMs,
+        performance.now(),
       );
-      targetYawRef.current += yawRadians;
     },
     alignBodyToAim: (durationMs = SHOOT_ALIGN_WINDOW_MS) => {
       shootAlignUntilRef.current = Math.max(
@@ -2544,8 +2508,7 @@ export function usePlayerController({
       targetPitchRef.current = pitchRadians;
       recoilPitchRef.current = 0;
       recoilYawRef.current = 0;
-      recoilDebtPitchRef.current = 0;
-      recoilDebtYawRef.current = 0;
+      recoilSpringRef.current!.reset();
       pendingMouseRef.current.set(0, 0);
       adsRef.current = false;
       adsLerpRef.current = 0;
@@ -2622,8 +2585,7 @@ export function usePlayerController({
       }
       recoilPitchRef.current = 0;
       recoilYawRef.current = 0;
-      recoilDebtPitchRef.current = 0;
-      recoilDebtYawRef.current = 0;
+      recoilSpringRef.current!.reset();
       planarSpeedRef.current = 0;
       resetSlideState(yawRadians);
       slideSpeedRef.current = 0;
@@ -2916,10 +2878,3 @@ function clamp(value: number, min: number, max: number) {
 }
 
 /** Reduces outstanding recoil by mouse movement that opposes it. */
-function payDownRecoil(debt: number, mouseDelta: number) {
-  if (debt === 0 || mouseDelta === 0 || Math.sign(debt) === Math.sign(mouseDelta)) {
-    return debt;
-  }
-  const paid = Math.min(Math.abs(debt), Math.abs(mouseDelta));
-  return debt - Math.sign(debt) * paid;
-}

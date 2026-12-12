@@ -673,7 +673,12 @@ export class WeaponSystem {
     const shotIndex = Math.floor(this.shotIndex + 1e-6);
     const coneDegrees = this.resolveSpreadDegrees(definition, shotIndex);
     const [kickPitch, kickYaw] = resolvePatternKick(definition.pattern, shotIndex);
-    const noise = definition.patternNoise;
+    // Noise grows over the pattern, so the end of a long spray is hard to hold.
+    const late = definition.pattern.length > 1
+      ? Math.min(1, shotIndex / (definition.pattern.length - 1))
+      : 0;
+    const noise = definition.patternNoise +
+      ((definition.patternNoiseLate ?? definition.patternNoise) - definition.patternNoise) * late;
     const recoilScale = this.crouched ? CROUCH_RECOIL_SCALE : 1;
     const recoilPitch = (kickPitch + (Math.random() - 0.5) * noise) * DEG * recoilScale;
     const recoilYaw = (kickYaw + (Math.random() - 0.5) * noise) * DEG * recoilScale;
