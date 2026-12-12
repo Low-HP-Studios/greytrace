@@ -4,7 +4,10 @@
  * Names, patterns and numbers are original to Greytrace. The design goal is
  * stable, learnable shooting: accurate first shots when still, inaccuracy that
  * grows with speed, a fixed spray pattern per gun with small noise, and a
- * per-gun recovery time after the trigger is released.
+ * per-gun recovery time after the trigger is released. Automatic patterns are
+ * easy to hold early (a few straight shots, a steady climb) and get harder the
+ * longer the spray runs: the side-to-side sway widens and the noise grows, so
+ * the end of a long spray is hard to keep on target.
  *
  * Units: angles in degrees, distances in metres, times in milliseconds.
  * Pitch up and yaw right are positive.
@@ -88,6 +91,8 @@ export type WeaponDefinition = {
   pattern: SprayKick[];
   /** Random kick noise added to each pattern step. */
   patternNoise: number;
+  /** Noise at the last pattern step (grows linearly from patternNoise); default patternNoise. */
+  patternNoiseLate?: number;
   /** After release, the spray index returns to zero over this time. */
   recoveryMs: number;
   /** ADS field of view; sniper models step through every entry with the mouse wheel. */
@@ -96,7 +101,7 @@ export type WeaponDefinition = {
 
 /**
  * Builds a spray pattern: a few near-straight shots, a vertical climb, then a
- * side-to-side sway near the top.
+ * side-to-side sway near the top that widens as the spray goes on.
  */
 function buildPattern(options: {
   length: number;
@@ -108,6 +113,8 @@ function buildPattern(options: {
   swayAmplitude: number;
   swayPeriod: number;
   swayStartsRight: boolean;
+  /** The sway widens by this share of its amplitude by the last shot. */
+  swayGrowth?: number;
 }): SprayKick[] {
   const kicks: SprayKick[] = [];
   const direction = options.swayStartsRight ? 1 : -1;
@@ -119,8 +126,10 @@ function buildPattern(options: {
       kicks.push([options.climbKick, direction * 0.04 * t]);
     } else {
       const s = i - options.straight - options.climbShots;
+      const swayShots = options.length - options.straight - options.climbShots;
+      const widen = 1 + (options.swayGrowth ?? 0) * (s / Math.max(1, swayShots - 1));
       const phase = (s / options.swayPeriod) * Math.PI * 2;
-      const yaw = direction * Math.cos(phase) * options.swayAmplitude *
+      const yaw = direction * Math.cos(phase) * options.swayAmplitude * widen *
         ((Math.PI * 2) / options.swayPeriod);
       kicks.push([options.swayKick, yaw]);
     }
@@ -169,7 +178,7 @@ const WEAPONS: WeaponDefinition[] = [
       { upTo: Infinity, head: 66, body: 22, leg: 18 },
     ],
     spread: spread({ base: 0.25, move: 2.4, perShot: 0.55, maxBloom: 2.6 }),
-    pattern: tapPattern(12, 0.55, 0.06, 0.08),
+    pattern: tapPattern(12, 0.48, 0.06, 0.08),
     patternNoise: 0.08,
     recoveryMs: 360,
     adsFov: [60],
@@ -182,7 +191,7 @@ const WEAPONS: WeaponDefinition[] = [
     model: 'rifle',
     trains: 'Close tracking',
     fireMode: 'auto',
-    fireIntervalMs: 62,
+    fireIntervalMs: 56,
     magazine: 18,
     reloadMs: 1700,
     equipMs: 300,
@@ -192,10 +201,11 @@ const WEAPONS: WeaponDefinition[] = [
     ],
     spread: spread({ base: 0.9, move: 1.6, perShot: 0.22, maxBloom: 2.4, adsMultiplier: 0.85 }),
     pattern: buildPattern({
-      length: 18, straight: 2, straightKick: 0.12, climbShots: 6, climbKick: 0.32,
-      swayKick: 0.08, swayAmplitude: 0.5, swayPeriod: 6, swayStartsRight: true,
+      length: 18, straight: 2, straightKick: 0.09, climbShots: 6, climbKick: 0.22,
+      swayKick: 0.06, swayAmplitude: 0.42, swayPeriod: 6, swayStartsRight: true, swayGrowth: 0.8,
     }),
-    patternNoise: 0.1,
+    patternNoise: 0.07,
+    patternNoiseLate: 0.22,
     recoveryMs: 300,
     adsFov: [60],
   },
@@ -216,7 +226,7 @@ const WEAPONS: WeaponDefinition[] = [
       { upTo: Infinity, head: 138, body: 46, leg: 39 },
     ],
     spread: spread({ base: 0.1, move: 3.6, perShot: 1.8, maxBloom: 3.6 }),
-    pattern: tapPattern(6, 3.2, 0.05, 0.3),
+    pattern: tapPattern(6, 2.8, 0.05, 0.3),
     patternNoise: 0.25,
     recoveryMs: 520,
     adsFov: [58],
@@ -239,7 +249,7 @@ const WEAPONS: WeaponDefinition[] = [
       { upTo: Infinity, head: 48, body: 16, leg: 14 },
     ],
     spread: spread({ base: 0.3, move: 2.6, perShot: 0.35, maxBloom: 2.2 }),
-    pattern: tapPattern(21, 0.45, 0.04, 0.12),
+    pattern: tapPattern(21, 0.4, 0.04, 0.12),
     patternNoise: 0.08,
     recoveryMs: 380,
     adsFov: [60],
@@ -252,7 +262,7 @@ const WEAPONS: WeaponDefinition[] = [
     model: 'rifle',
     trains: 'Aggressive spray',
     fireMode: 'auto',
-    fireIntervalMs: 66,
+    fireIntervalMs: 57,
     magazine: 24,
     reloadMs: 2100,
     equipMs: 380,
@@ -262,10 +272,11 @@ const WEAPONS: WeaponDefinition[] = [
     ],
     spread: spread({ base: 0.7, move: 1.4, perShot: 0.18, maxBloom: 2.2, adsMultiplier: 0.7 }),
     pattern: buildPattern({
-      length: 24, straight: 2, straightKick: 0.18, climbShots: 8, climbKick: 0.42,
-      swayKick: 0.1, swayAmplitude: 0.7, swayPeriod: 7, swayStartsRight: false,
+      length: 24, straight: 2, straightKick: 0.12, climbShots: 8, climbKick: 0.29,
+      swayKick: 0.07, swayAmplitude: 0.55, swayPeriod: 7, swayStartsRight: false, swayGrowth: 0.9,
     }),
-    patternNoise: 0.12,
+    patternNoise: 0.08,
+    patternNoiseLate: 0.26,
     recoveryMs: 340,
     adsFov: [58],
   },
@@ -277,7 +288,7 @@ const WEAPONS: WeaponDefinition[] = [
     model: 'rifle',
     trains: 'Mid-range tracking',
     fireMode: 'auto',
-    fireIntervalMs: 90,
+    fireIntervalMs: 76,
     magazine: 30,
     reloadMs: 2200,
     equipMs: 380,
@@ -287,10 +298,11 @@ const WEAPONS: WeaponDefinition[] = [
     ],
     spread: spread({ base: 0.6, move: 1.8, perShot: 0.16, maxBloom: 1.8, adsMultiplier: 0.4 }),
     pattern: buildPattern({
-      length: 30, straight: 3, straightKick: 0.12, climbShots: 9, climbKick: 0.26,
-      swayKick: 0.06, swayAmplitude: 0.45, swayPeriod: 9, swayStartsRight: true,
+      length: 30, straight: 3, straightKick: 0.08, climbShots: 9, climbKick: 0.18,
+      swayKick: 0.04, swayAmplitude: 0.36, swayPeriod: 9, swayStartsRight: true, swayGrowth: 0.8,
     }),
-    patternNoise: 0.06,
+    patternNoise: 0.04,
+    patternNoiseLate: 0.16,
     recoveryMs: 360,
     adsFov: [55],
   },
@@ -327,7 +339,7 @@ const WEAPONS: WeaponDefinition[] = [
     model: 'rifle',
     trains: 'Sustained spray control',
     fireMode: 'auto',
-    fireIntervalMs: 95,
+    fireIntervalMs: 84,
     magazine: 30,
     reloadMs: 2300,
     equipMs: 420,
@@ -337,10 +349,11 @@ const WEAPONS: WeaponDefinition[] = [
     ],
     spread: spread({ base: 0.12, move: 3.4, perShot: 0.12, maxBloom: 1.6, adsMultiplier: 0.8 }),
     pattern: buildPattern({
-      length: 30, straight: 4, straightKick: 0.1, climbShots: 9, climbKick: 0.3,
-      swayKick: 0.05, swayAmplitude: 0.55, swayPeriod: 10, swayStartsRight: true,
+      length: 30, straight: 4, straightKick: 0.07, climbShots: 9, climbKick: 0.21,
+      swayKick: 0.035, swayAmplitude: 0.45, swayPeriod: 10, swayStartsRight: true, swayGrowth: 1,
     }),
-    patternNoise: 0.05,
+    patternNoise: 0.035,
+    patternNoiseLate: 0.18,
     recoveryMs: 380,
     adsFov: [52],
   },
@@ -352,17 +365,18 @@ const WEAPONS: WeaponDefinition[] = [
     model: 'rifle',
     trains: 'First-bullet discipline',
     fireMode: 'auto',
-    fireIntervalMs: 125,
+    fireIntervalMs: 108,
     magazine: 25,
     reloadMs: 2500,
     equipMs: 450,
     damage: [{ upTo: Infinity, head: 150, body: 40, leg: 34 }],
     spread: spread({ base: 0.1, move: 3.8, perShot: 0.22, maxBloom: 2.4, adsMultiplier: 0.85 }),
     pattern: buildPattern({
-      length: 25, straight: 3, straightKick: 0.16, climbShots: 7, climbKick: 0.48,
-      swayKick: 0.08, swayAmplitude: 0.8, swayPeriod: 8, swayStartsRight: false,
+      length: 25, straight: 3, straightKick: 0.11, climbShots: 7, climbKick: 0.34,
+      swayKick: 0.06, swayAmplitude: 0.65, swayPeriod: 8, swayStartsRight: false, swayGrowth: 1,
     }),
-    patternNoise: 0.08,
+    patternNoise: 0.06,
+    patternNoiseLate: 0.24,
     recoveryMs: 420,
     adsFov: [52],
   },
@@ -383,7 +397,7 @@ const WEAPONS: WeaponDefinition[] = [
       { upTo: Infinity, head: 108, body: 45, leg: 38 },
     ],
     spread: spread({ base: 0.08, move: 3.6, perShot: 0.5, maxBloom: 2, adsMultiplier: 0.5 }),
-    pattern: tapPattern(18, 0.9, 0.04, 0.1),
+    pattern: tapPattern(18, 0.78, 0.04, 0.1),
     patternNoise: 0.1,
     recoveryMs: 400,
     adsFov: [46],
@@ -436,7 +450,7 @@ const WEAPONS: WeaponDefinition[] = [
     model: 'rifle',
     trains: 'Long tracking',
     fireMode: 'auto',
-    fireIntervalMs: 77,
+    fireIntervalMs: 68,
     magazine: 80,
     reloadMs: 4200,
     equipMs: 700,
@@ -448,10 +462,11 @@ const WEAPONS: WeaponDefinition[] = [
       base: 1.8, move: 2.8, perShot: -0.08, minBloom: -1.2, maxBloom: 0, adsMultiplier: 0.75,
     }),
     pattern: buildPattern({
-      length: 80, straight: 2, straightKick: 0.14, climbShots: 10, climbKick: 0.22,
-      swayKick: 0.02, swayAmplitude: 0.35, swayPeriod: 14, swayStartsRight: true,
+      length: 80, straight: 2, straightKick: 0.1, climbShots: 10, climbKick: 0.16,
+      swayKick: 0.015, swayAmplitude: 0.3, swayPeriod: 14, swayStartsRight: true, swayGrowth: 0.7,
     }),
-    patternNoise: 0.06,
+    patternNoise: 0.045,
+    patternNoiseLate: 0.14,
     recoveryMs: 520,
     adsFov: [54],
   },

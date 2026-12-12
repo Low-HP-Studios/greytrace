@@ -6,13 +6,16 @@ import { normalizeBoneName } from "./scene/CharacterModel";
  *
  * `HitboxRig.fromObject(root)` finds the skeleton, works out which bone is
  * which from the bone names (Mixamo, gt_rig, Unreal and most `left/right`,
- * `_l/_r` styles), and fits one shape per body part to the mesh in its bind
- * pose: the vertices each bone mostly drives give a capsule (head, neck, arms,
- * legs) or a box in the bone's own frame (chest, stomach, pelvis, hands, feet).
- * The shapes sit a little inside the skin (radius at the 80th percentile of
- * the part's vertices for head and neck, 60th for the tapering limbs; boxes
- * trim 4% per side), so a shot that hits a hitbox also hits the visible body.
- * The fit is cached per geometry, so clones of one model share it.
+ * `_l/_r` styles), and fits shapes per body part to the mesh in its bind
+ * pose, from the vertices each bone mostly drives: two overlapping ellipsoids
+ * for the head (jaw and face, skull; so the back, top, sides and chin are all
+ * covered), a capsule for the neck, two capsules per limb part (each over half
+ * its length with its own radius and centre line, as limbs taper), and boxes
+ * in the bone's own frame for the chest, stomach, pelvis, hands and feet.
+ * Sizes come from vertex percentiles (head: 1st-99th extents, grown 3%; limb
+ * radii: 85th; boxes: 4th-96th), measured against the drawn mesh with the dev
+ * coverage check (`__hitboxDebug.coverage`, scene/hitbox-coverage.ts). The
+ * fit is cached per geometry, so clones of one model share it.
  *
  * Each shape rides on one bone. `update()` reads the bones' world matrices
  * (as last rendered, so the hitboxes match what the player saw) and moves the
@@ -92,12 +95,21 @@ export function createHitboxHit(): HitboxHit {
 }
 
 /** Fit tuning: the share of a part's vertices that lie inside its shape. */
-const CAPSULE_RADIUS_PERCENTILE = 0.8;
-/** Limbs taper, so a lower percentile keeps the capsule inside the thin end. */
-const LIMB_RADIUS_PERCENTILE = 0.6;
+const NECK_RADIUS_PERCENTILE = 0.8;
+/** Limb capsules: radius percentile of each slice, and slices per limb part (they taper). */
+const LIMB_RADIUS_PERCENTILE = 0.85;
+const LIMB_SEGMENTS = 2;
+/** Head ellipsoid: semi-axes from the 1st-99th percentile extents, grown a little for the corners. */
+const HEAD_EXTENT_PERCENTILE = 0.01;
+const HEAD_ELLIPSOID_GROW = 1.03;
+/**
+ * The head as two overlapping ellipsoids by height (neck -> head axis): jaw
+ * and face below, skull above, so the chin and the back of the skull are both
+ * inside without one big ellipsoid bulging over the neck.
+ */
+const HEAD_SLICES: ReadonlyArray<readonly [number, number]> = [[0, 0.5], [0.35, 1]];
 const CAPSULE_END_PERCENTILE = 0.005;
 const BOX_LOW_PERCENTILE = 0.04;
-const BOX_HIGH_PERCENTILE = 0.96;
 const MIN_PART_VERTICES = 8;
 
 type ShapeFit =
@@ -112,10 +124,12 @@ type ShapeFit =
   }
   | {
     part: HitboxPart;
-    kind: "box";
+    /** A box, or the ellipsoid inside that box (head). */
+    kind: "box" | "ellipsoid";
     boneName: string;
-    /** Box centre and half extents in the bone's local space (bone axes). */
+    /** Centre, axes and half extents (ellipsoid: semi-axes) in the bone's local space. */
     center: THREE.Vector3;
+    rotation: THREE.Quaternion;
     half: THREE.Vector3;
   };
 
@@ -125,22 +139,27 @@ type RigFit = {
   boundsBone: string;
   boundsCenter: THREE.Vector3;
   boundsRadius: number;
+  /** Bone name -> part whose vertices it drives (tools: which part a mesh triangle is). */
+  boneParts: Array<[string, HitboxPart]>;
 };
 
 /** A shape bound to a live bone, with its world-space state after update(). */
 export type HitboxShape = {
   part: HitboxPart;
   zone: HitboxZone;
-  kind: "capsule" | "box";
+  kind: "capsule" | "box" | "ellipsoid";
   bone: THREE.Bone;
   // capsule (local)
   localA: THREE.Vector3;
   localB: THREE.Vector3;
   localRadius: number;
-  // box (local)
+  // box and ellipsoid (local)
   localCenter: THREE.Vector3;
   half: THREE.Vector3;
-  /** Shape space -> bone space: capsule (midpoint, +Y along the axis) or box centre. */
+  /**
+   * Shape space -> bone space: capsule (midpoint, +Y along the axis), box
+   * (centre) or ellipsoid (centre, scaled so the ellipsoid is the unit sphere).
+   */
   localMatrix: THREE.Matrix4;
   /** Capsule segment length in bone units (debug drawing). */
   localLength: number;
@@ -150,7 +169,7 @@ export type HitboxShape = {
   worldRadius: number;
   /** Bone-space -> world for this frame (boxes and debug drawing). */
   boneWorld: THREE.Matrix4;
-  /** World -> box space (centre at origin), boxes only. */
+  /** World -> shape space (centre at origin), boxes and ellipsoids. */
   worldToBox: THREE.Matrix4;
 };
 
@@ -269,6 +288,67 @@ function sortedOf(values: number[]): Float64Array {
 
 type BucketKey = HitboxPart;
 
+/**
+ * Principal axes of a point cloud (flat xyz list) as a rotation whose x, y, z
+ * columns are the axes (Jacobi eigen-decomposition of the covariance).
+ */
+function principalAxes(xyz: number[]): THREE.Quaternion {
+  const n = xyz.length / 3;
+  let mx = 0;
+  let my = 0;
+  let mz = 0;
+  for (let i = 0; i < xyz.length; i += 3) {
+    mx += xyz[i];
+    my += xyz[i + 1];
+    mz += xyz[i + 2];
+  }
+  mx /= n;
+  my /= n;
+  mz /= n;
+  const a = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (let i = 0; i < xyz.length; i += 3) {
+    const d = [xyz[i] - mx, xyz[i + 1] - my, xyz[i + 2] - mz];
+    for (let r = 0; r < 3; r += 1) for (let c = 0; c < 3; c += 1) a[r][c] += d[r] * d[c];
+  }
+  const v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let sweep = 0; sweep < 32; sweep += 1) {
+    let off = 0;
+    for (let p = 0; p < 2; p += 1) {
+      for (let q = p + 1; q < 3; q += 1) {
+        off += Math.abs(a[p][q]);
+        if (Math.abs(a[p][q]) < 1e-14) continue;
+        const theta = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+        const t = Math.sign(theta || 1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+        const c = 1 / Math.sqrt(t * t + 1);
+        const s = t * c;
+        for (let k = 0; k < 3; k += 1) {
+          const akp = a[k][p];
+          const akq = a[k][q];
+          a[k][p] = c * akp - s * akq;
+          a[k][q] = s * akp + c * akq;
+        }
+        for (let k = 0; k < 3; k += 1) {
+          const apk = a[p][k];
+          const aqk = a[q][k];
+          a[p][k] = c * apk - s * aqk;
+          a[q][k] = s * apk + c * aqk;
+        }
+        for (let k = 0; k < 3; k += 1) {
+          const vkp = v[k][p];
+          const vkq = v[k][q];
+          v[k][p] = c * vkp - s * vkq;
+          v[k][q] = s * vkp + c * vkq;
+        }
+      }
+    }
+    if (off < 1e-12) break;
+  }
+  const x = new THREE.Vector3(v[0][0], v[1][0], v[2][0]).normalize();
+  const y = new THREE.Vector3(v[0][1], v[1][1], v[2][1]).normalize();
+  const z = new THREE.Vector3().crossVectors(x, y).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+}
+
 function buildFit(meshes: THREE.SkinnedMesh[], skeleton: Skeleton): RigFit | null {
   const { hips, neck, head, spine, limbs } = skeleton;
   // Which bucket (part) each bone's vertices belong to.
@@ -360,12 +440,18 @@ function buildFit(meshes: THREE.SkinnedMesh[], skeleton: Skeleton): RigFit | nul
   const bindOf = (bone: THREE.Bone) => bindPos.get(bone) ?? null;
   const shapes: ShapeFit[] = [];
 
+  /**
+   * Capsules along the axisFrom -> axisTo direction through the part's
+   * vertices: `segments` capsules over consecutive slices of the part's
+   * length (limbs taper, so each slice gets its own radius and centre line).
+   */
   const fitCapsule = (
     part: HitboxPart,
     bone: THREE.Bone | undefined,
     axisFrom: THREE.Bone | undefined,
     axisTo: THREE.Bone | undefined,
-    radiusPercentile = LIMB_RADIUS_PERCENTILE,
+    radiusPercentile: number,
+    segments = 1,
   ) => {
     const points = buckets.get(part);
     if (!bone || !axisFrom || !axisTo || !points || points.length < MIN_PART_VERTICES * 3) return;
@@ -377,44 +463,99 @@ function buildFit(meshes: THREE.SkinnedMesh[], skeleton: Skeleton): RigFit | nul
     if (axis.lengthSq() < 1e-10) return;
     axis.normalize();
     const count = points.length / 3;
-    const centroid = new THREE.Vector3();
-    for (let i = 0; i < points.length; i += 3) {
-      centroid.x += points[i];
-      centroid.y += points[i + 1];
-      centroid.z += points[i + 2];
-    }
-    centroid.multiplyScalar(1 / count);
-    const ts: number[] = [];
-    const ds: number[] = [];
+    const ts = new Float64Array(count);
     const p = new THREE.Vector3();
-    for (let i = 0; i < points.length; i += 3) {
-      p.set(points[i], points[i + 1], points[i + 2]).sub(centroid);
-      const t = p.dot(axis);
-      ts.push(t);
-      ds.push(p.addScaledVector(axis, -t).length());
+    for (let i = 0; i < count; i += 1) {
+      ts[i] = p.set(points[i * 3], points[i * 3 + 1], points[i * 3 + 2]).dot(axis);
     }
-    const sortedT = sortedOf(ts);
-    const radius = percentile(sortedOf(ds), radiusPercentile);
-    let t0 = percentile(sortedT, CAPSULE_END_PERCENTILE) + radius;
-    let t1 = percentile(sortedT, 1 - CAPSULE_END_PERCENTILE) - radius;
-    if (t1 < t0) t0 = t1 = (t0 + t1) * 0.5;
-    const a = centroid.clone().addScaledVector(axis, t0).applyMatrix4(boneBind.inverse);
-    const b = centroid.clone().addScaledVector(axis, t1).applyMatrix4(boneBind.inverse);
+    const sortedT = Float64Array.from(ts).sort();
+    const tMin = percentile(sortedT, CAPSULE_END_PERCENTILE);
+    const tMax = percentile(sortedT, 1 - CAPSULE_END_PERCENTILE);
     const scale = new THREE.Vector3().setFromMatrixColumn(boneBind.inverse, 0).length();
-    shapes.push({ part, kind: "capsule", boneName: bone.name, a, b, radius: radius * scale });
+    const centroid = new THREE.Vector3();
+    for (let k = 0; k < segments; k += 1) {
+      const lo = tMin + ((tMax - tMin) * k) / segments;
+      const hi = tMin + ((tMax - tMin) * (k + 1)) / segments;
+      // The slice's own centre line (a calf sits behind the shin bone).
+      centroid.set(0, 0, 0);
+      let n = 0;
+      for (let i = 0; i < count; i += 1) {
+        if (ts[i] < lo || ts[i] > hi) continue;
+        centroid.x += points[i * 3];
+        centroid.y += points[i * 3 + 1];
+        centroid.z += points[i * 3 + 2];
+        n += 1;
+      }
+      if (n < MIN_PART_VERTICES) continue;
+      centroid.multiplyScalar(1 / n);
+      const tc = centroid.dot(axis);
+      const ds: number[] = [];
+      for (let i = 0; i < count; i += 1) {
+        if (ts[i] < lo || ts[i] > hi) continue;
+        p.set(points[i * 3], points[i * 3 + 1], points[i * 3 + 2]).sub(centroid);
+        ds.push(p.addScaledVector(axis, -p.dot(axis)).length());
+      }
+      const radius = percentile(sortedOf(ds), radiusPercentile);
+      // Outer ends pull in by the radius so the round cap ends at the skin;
+      // inner ends meet the next slice.
+      let t0 = k === 0 ? lo + radius : lo;
+      let t1 = k === segments - 1 ? hi - radius : hi;
+      if (t1 < t0) t0 = t1 = (t0 + t1) * 0.5;
+      const a = centroid.clone().addScaledVector(axis, t0 - tc).applyMatrix4(boneBind.inverse);
+      const b = centroid.clone().addScaledVector(axis, t1 - tc).applyMatrix4(boneBind.inverse);
+      shapes.push({ part, kind: "capsule", boneName: bone.name, a, b, radius: radius * scale });
+    }
   };
 
-  const fitBox = (part: HitboxPart, bone: THREE.Bone | undefined) => {
+  /**
+   * A box (or the ellipsoid in it) over the part's vertices, in the bone's
+   * axes, or in the vertices' principal axes with `principal` (a head leans:
+   * its long axis runs from the chin to the back of the skull).
+   */
+  const fitBox = (
+    part: HitboxPart,
+    bone: THREE.Bone | undefined,
+    kind: "box" | "ellipsoid" = "box",
+    lowPercentile = BOX_LOW_PERCENTILE,
+    grow = 1,
+    principal = false,
+    /** Only the vertices between these fractions of the part's length along `axis` (bind space). */
+    slice: { axis: THREE.Vector3; from: number; to: number } | null = null,
+  ) => {
     const points = buckets.get(part);
     if (!bone || !points || points.length < MIN_PART_VERTICES * 3) return;
     const boneBind = bindOf(bone);
     if (!boneBind) return;
+    let tLo = -Infinity;
+    let tHi = Infinity;
+    const p = new THREE.Vector3();
+    if (slice) {
+      const ts: number[] = [];
+      for (let i = 0; i < points.length; i += 3) ts.push(p.set(points[i], points[i + 1], points[i + 2]).dot(slice.axis));
+      const sorted = sortedOf(ts);
+      const t0 = percentile(sorted, CAPSULE_END_PERCENTILE);
+      const t1 = percentile(sorted, 1 - CAPSULE_END_PERCENTILE);
+      tLo = slice.from <= 0 ? -Infinity : t0 + (t1 - t0) * slice.from;
+      tHi = slice.to >= 1 ? Infinity : t0 + (t1 - t0) * slice.to;
+    }
+    const local: number[] = [];
+    for (let i = 0; i < points.length; i += 3) {
+      p.set(points[i], points[i + 1], points[i + 2]);
+      if (slice) {
+        const t = p.dot(slice.axis);
+        if (t < tLo || t > tHi) continue;
+      }
+      p.applyMatrix4(boneBind.inverse);
+      local.push(p.x, p.y, p.z);
+    }
+    if (local.length < MIN_PART_VERTICES * 3) return;
+    const rotation = principal ? principalAxes(local) : new THREE.Quaternion();
+    const toAxes = rotation.clone().invert();
     const xs: number[] = [];
     const ys: number[] = [];
     const zs: number[] = [];
-    const p = new THREE.Vector3();
-    for (let i = 0; i < points.length; i += 3) {
-      p.set(points[i], points[i + 1], points[i + 2]).applyMatrix4(boneBind.inverse);
+    for (let i = 0; i < local.length; i += 3) {
+      p.set(local[i], local[i + 1], local[i + 2]).applyQuaternion(toAxes);
       xs.push(p.x);
       ys.push(p.y);
       zs.push(p.z);
@@ -424,19 +565,30 @@ function buildFit(meshes: THREE.SkinnedMesh[], skeleton: Skeleton): RigFit | nul
     const sx = sortedOf(xs);
     const sy = sortedOf(ys);
     const sz = sortedOf(zs);
-    lo.set(percentile(sx, BOX_LOW_PERCENTILE), percentile(sy, BOX_LOW_PERCENTILE), percentile(sz, BOX_LOW_PERCENTILE));
-    hi.set(percentile(sx, BOX_HIGH_PERCENTILE), percentile(sy, BOX_HIGH_PERCENTILE), percentile(sz, BOX_HIGH_PERCENTILE));
+    const highPercentile = 1 - lowPercentile;
+    lo.set(percentile(sx, lowPercentile), percentile(sy, lowPercentile), percentile(sz, lowPercentile));
+    hi.set(percentile(sx, highPercentile), percentile(sy, highPercentile), percentile(sz, highPercentile));
     shapes.push({
       part,
-      kind: "box",
+      kind,
       boneName: bone.name,
-      center: lo.clone().add(hi).multiplyScalar(0.5),
-      half: hi.clone().sub(lo).multiplyScalar(0.5),
+      center: lo.clone().add(hi).multiplyScalar(0.5).applyQuaternion(rotation),
+      rotation,
+      half: hi.clone().sub(lo).multiplyScalar(0.5 * grow),
     });
   };
 
-  fitCapsule("head", head, neck, head, CAPSULE_RADIUS_PERCENTILE);
-  fitCapsule("neck", neck, neck, head, CAPSULE_RADIUS_PERCENTILE);
+  // The head is close to an ellipsoid: one over its whole extent covers the
+  // face, the back and the top without the corners a box would add.
+  const neckBind = bindOf(neck);
+  const headBind = bindOf(head);
+  if (neckBind && headBind) {
+    const up = new THREE.Vector3().subVectors(headBind.pos, neckBind.pos).normalize();
+    for (const [from, to] of HEAD_SLICES) {
+      fitBox("head", head, "ellipsoid", HEAD_EXTENT_PERCENTILE, HEAD_ELLIPSOID_GROW, false, { axis: up, from, to });
+    }
+  }
+  fitCapsule("neck", neck, neck, head, NECK_RADIUS_PERCENTILE);
   fitBox("chest", spine[spine.length - 1] ?? neck);
   fitBox("stomach", stomachBones[stomachBones.length - 1]);
   fitBox("pelvis", hips);
@@ -447,11 +599,11 @@ function buildFit(meshes: THREE.SkinnedMesh[], skeleton: Skeleton): RigFit | nul
     const upperLeg = limbs[`upperLeg${side}`];
     const lowerLeg = limbs[`lowerLeg${side}`];
     const foot = limbs[`foot${side}`];
-    fitCapsule(`upperArm${side}`, upperArm, upperArm, lowerArm);
-    fitCapsule(`lowerArm${side}`, lowerArm, lowerArm, hand);
+    fitCapsule(`upperArm${side}`, upperArm, upperArm, lowerArm, LIMB_RADIUS_PERCENTILE, LIMB_SEGMENTS);
+    fitCapsule(`lowerArm${side}`, lowerArm, lowerArm, hand, LIMB_RADIUS_PERCENTILE, LIMB_SEGMENTS);
     fitBox(`hand${side}`, hand);
-    fitCapsule(`upperLeg${side}`, upperLeg, upperLeg, lowerLeg);
-    fitCapsule(`lowerLeg${side}`, lowerLeg, lowerLeg, foot);
+    fitCapsule(`upperLeg${side}`, upperLeg, upperLeg, lowerLeg, LIMB_RADIUS_PERCENTILE, LIMB_SEGMENTS);
+    fitCapsule(`lowerLeg${side}`, lowerLeg, lowerLeg, foot, LIMB_RADIUS_PERCENTILE, LIMB_SEGMENTS);
     fitBox(`foot${side}`, foot);
   }
   if (shapes.length === 0) return null;
@@ -465,7 +617,9 @@ function buildFit(meshes: THREE.SkinnedMesh[], skeleton: Skeleton): RigFit | nul
   }
   const boundsCenter = box.getCenter(new THREE.Vector3());
   const boundsRadius = box.getSize(new THREE.Vector3()).length() * 0.5;
-  return { shapes, boundsBone: hips.name, boundsCenter, boundsRadius };
+  const boneParts: Array<[string, HitboxPart]> = [];
+  for (const [bone, part] of bucketOfBone) boneParts.push([bone.name, part]);
+  return { shapes, boundsBone: hips.name, boundsCenter, boundsRadius, boneParts };
 }
 
 // ── Runtime ──────────────────────────────────────────────────
@@ -534,6 +688,18 @@ export function rayCapsule(origin: THREE.Vector3, dir: THREE.Vector3, a: THREE.V
   return best;
 }
 
+/** Ray vs unit sphere at the origin; `dir` need not be unit (t is in its units). Entry t or -1. */
+function rayUnitSphere(origin: THREE.Vector3, dir: THREE.Vector3): number {
+  const a = dir.dot(dir);
+  const b = origin.dot(dir);
+  const c = origin.dot(origin) - 1;
+  const h = b * b - a * c;
+  if (h < 0 || a < 1e-12) return -1;
+  const t = (-b - Math.sqrt(h)) / a;
+  if (t >= 0) return t;
+  return c <= 0 ? 0 : -1;
+}
+
 let _boxFace = 0;
 /** Ray vs unit-centred box (half extents) in box space; `dir` need not be unit. Entry t or -1. */
 function rayBoxLocal(origin: THREE.Vector3, dir: THREE.Vector3, half: THREE.Vector3): number {
@@ -578,12 +744,17 @@ export class HitboxRig {
   private readonly boundsRadius: number;
   readonly worldBoundsCenter = new THREE.Vector3();
   worldBoundsRadius = 0;
+  private readonly partByBone = new Map<THREE.Object3D, HitboxPart>();
 
   private constructor(mesh: THREE.SkinnedMesh, fit: RigFit, bonesByName: Map<string, THREE.Bone>) {
     this.mesh = mesh;
     this.boundsBone = bonesByName.get(fit.boundsBone)!;
     this.boundsCenter = fit.boundsCenter;
     this.boundsRadius = fit.boundsRadius;
+    for (const [name, part] of fit.boneParts) {
+      const bone = bonesByName.get(name);
+      if (bone) this.partByBone.set(bone, part);
+    }
     this.shapes = [];
     for (const shape of fit.shapes) {
       const bone = bonesByName.get(shape.boneName);
@@ -597,8 +768,10 @@ export class HitboxRig {
         if (localLength > 1e-9) _quat.setFromUnitVectors(_up, _ba.normalize());
         else _quat.identity();
         localMatrix.compose(_center, _quat, _one);
+      } else if (shape.kind === "box") {
+        localMatrix.compose(shape.center, shape.rotation, _one);
       } else {
-        localMatrix.makeTranslation(shape.center.x, shape.center.y, shape.center.z);
+        localMatrix.compose(shape.center, shape.rotation, shape.half);
       }
       this.shapes.push({
         part: shape.part,
@@ -608,8 +781,8 @@ export class HitboxRig {
         localA: shape.kind === "capsule" ? shape.a : new THREE.Vector3(),
         localB: shape.kind === "capsule" ? shape.b : new THREE.Vector3(),
         localRadius: shape.kind === "capsule" ? shape.radius : 0,
-        localCenter: shape.kind === "box" ? shape.center : new THREE.Vector3(),
-        half: shape.kind === "box" ? shape.half : new THREE.Vector3(),
+        localCenter: shape.kind === "capsule" ? new THREE.Vector3() : shape.center,
+        half: shape.kind === "capsule" ? new THREE.Vector3() : shape.half,
         localMatrix,
         localLength,
         worldA: new THREE.Vector3(),
@@ -696,15 +869,16 @@ export class HitboxRig {
     let bestT = maxDistance;
     let best: HitboxShape | null = null;
     let bestFace = 0;
+
     for (const shape of this.shapes) {
       let t: number;
       if (shape.kind === "capsule") {
         t = rayCapsule(ray.origin, ray.direction, shape.worldA, shape.worldB, shape.worldRadius);
       } else {
         _lo.copy(ray.origin).applyMatrix4(shape.worldToBox);
-        // Linear part only, not normalised: t along the box-space ray is the world t.
+        // Linear part only, not normalised: t along the shape-space ray is the world t.
         _ld.copy(ray.direction).applyMatrix3(_normalMatrix.setFromMatrix4(shape.worldToBox));
-        t = rayBoxLocal(_lo, _ld, shape.half);
+        t = shape.kind === "box" ? rayBoxLocal(_lo, _ld, shape.half) : rayUnitSphere(_lo, _ld);
       }
       if (t >= 0 && t <= bestT) {
         bestT = t;
@@ -725,6 +899,11 @@ export class HitboxRig {
         : 0;
       _q.copy(best.worldA).addScaledVector(_ba, s);
       out.normal.subVectors(out.point, _q).normalize();
+    } else if (best.kind === "ellipsoid") {
+      // Unit-sphere normal, back to world by the inverse transpose.
+      _lo.copy(out.point).applyMatrix4(best.worldToBox);
+      _normalMatrix.setFromMatrix4(best.worldToBox).transpose();
+      out.normal.copy(_lo).applyMatrix3(_normalMatrix).normalize();
     } else {
       const axis = Math.abs(bestFace) - 1;
       out.normal.set(axis === 0 ? 1 : 0, axis === 1 ? 1 : 0, axis === 2 ? 1 : 0)
@@ -736,15 +915,29 @@ export class HitboxRig {
     return true;
   }
 
-  /** World-space centre of a part (for tests and tools); false if the part is missing. */
+  /** The part whose vertices `bone` drives (walks up to a mapped ancestor); null if none. */
+  partOfBone(bone: THREE.Object3D): HitboxPart | null {
+    let node: THREE.Object3D | null = bone;
+    while (node) {
+      const part = this.partByBone.get(node);
+      if (part) return part;
+      node = node.parent;
+    }
+    return null;
+  }
+
+  /** World-space centre of a part (its shapes' mean, for tests and tools); false if the part is missing. */
   getPartCenter(part: HitboxPart, out: THREE.Vector3): boolean {
     this.update();
+    let count = 0;
+    out.set(0, 0, 0);
     for (const shape of this.shapes) {
       if (shape.part !== part) continue;
-      if (shape.kind === "capsule") out.addVectors(shape.worldA, shape.worldB).multiplyScalar(0.5);
-      else out.copy(shape.localCenter).applyMatrix4(shape.boneWorld);
-      return true;
+      if (shape.kind === "capsule") out.add(_q.addVectors(shape.worldA, shape.worldB).multiplyScalar(0.5));
+      else out.add(_q.copy(shape.localCenter).applyMatrix4(shape.boneWorld));
+      count += 1;
     }
-    return false;
+    if (count > 0) out.multiplyScalar(1 / count);
+    return count > 0;
   }
 }
