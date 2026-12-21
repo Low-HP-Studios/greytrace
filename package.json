@@ -14,28 +14,28 @@
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
     "@fontsource/big-shoulders-display": "^5.3.1",
-    "@lottiefiles/dotlottie-react": "^0.19.4",
+    "@lottiefiles/dotlottie-react": "^0.19.16",
     "@lottiefiles/dotlottie-web": "0.74.0",
-    "@react-three/drei": "^10.7.7",
-    "@react-three/fiber": "^9.6.1",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
     "r3f-perf": "^7.2.3",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7",
-    "sonner": "^2.0.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sonner": "^2.0.8",
     "three": "^0.184.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@types/three": "^0.184.1",
     "@vitejs/plugin-react": "^4.7.0",
-    "eslint": "^10.5.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.5.2",
-    "globals": "^17.6.0",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
     "typescript": "~5.8.3",
-    "typescript-eslint": "^8.61.0",
-    "vite": "^7.3.5"
+    "typescript-eslint": "^8.76.0",
+    "vite": "^7.3.8"
   }
 }
