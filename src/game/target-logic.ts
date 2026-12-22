@@ -12,6 +12,7 @@ import {
   TARGET_DEATH_ANIMATION_URL,
   TARGET_IDLE_ANIMATION_URL,
 } from "./boot-assets";
+import { getFarModelUrls } from "./characters";
 import type { TargetState } from "./types";
 import {
   type CharacterModelOverride,
@@ -24,6 +25,12 @@ import {
 import { type GtClipName, loadCharacterClipSet } from "./scene/character-clip-set";
 import { PRACTICE_TARGET_HEIGHT } from "./scene/scene-constants";
 import { HITBOX_DEBUG_ENABLED } from "./scene/hitbox-debug";
+import {
+  type CharacterMeshLod,
+  createCharacterMeshLod,
+  registerFarMeshes,
+  restoreFullMeshes,
+} from "./scene/runtime/character-mesh-lod";
 import {
   createHitboxHit,
   HitboxRig,
@@ -50,6 +57,8 @@ export type TargetVisualHandle = {
   hitboxes: HitboxRig | null;
   /** Fallback for models without a humanoid skeleton: mesh raycast. */
   shootableMeshes: THREE.Mesh[];
+  /** Culling bounds and far meshes (runtime/character-mesh-lod.ts); not on drones. */
+  meshLod?: CharacterMeshLod | null;
   /**
    * Own hit test (playground drones: a sphere). When set it replaces the
    * hitboxes and the mesh fallback. Writes `out` and returns true on a hit
@@ -94,6 +103,8 @@ export function resolveTargetVisualHandle(
 ): TargetVisualHandle | null {
   const shootableMeshes: THREE.Mesh[] = [];
 
+  // The hitboxes are always fitted to the full mesh, never to a far one.
+  restoreFullMeshes(characterInstance);
   root.updateWorldMatrix(true, true);
   characterInstance.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) {
@@ -132,7 +143,8 @@ export function resolveTargetVisualHandle(
   if (!hitboxes) {
     console.warn(`[Targets] no humanoid skeleton for target ${targetId}; using mesh hits`);
   }
-  return { targetId, root, hitboxes, shootableMeshes };
+  const meshLod = hitboxes ? createCharacterMeshLod(characterInstance, hitboxes) : null;
+  return { targetId, root, hitboxes, shootableMeshes, meshLod };
 }
 
 export type TargetCharacterAsset = {
@@ -401,8 +413,9 @@ export function useTargetCharacterAsset(
         // A GLB body animates only from its own clip set (and stays in rest
         // pose without one); the FBX clips are for an FBX model only.
         const glb = isGlbUrl(modelUrl);
-        const [fbxModel, clipSet, fbxIdleClip, fbxDeathClip] = await Promise.all([
+        const [fbxModel, farModels, clipSet, fbxIdleClip, fbxDeathClip] = await Promise.all([
           loadCharacterModel(modelUrl),
+          Promise.all(getFarModelUrls(modelUrl).map((url) => loadCharacterModel(url))),
           glb && animationUrl ? loadCharacterClipSet(animationUrl) : null,
           glb ? null : loadFbxAnimation(TARGET_IDLE_ANIMATION_URL, "idle"),
           glb ? null : loadFbxAnimation(TARGET_DEATH_ANIMATION_URL, "death"),
@@ -417,6 +430,9 @@ export function useTargetCharacterAsset(
           setAsset({ model: null, idleClip: null, deathClip: null, debugClips: null, ready: true });
           return;
         }
+
+        // Clones share the source's geometry, so this covers every target.
+        registerFarMeshes(fbxModel, farModels);
 
         const preparedModel = SkeletonUtils.clone(fbxModel) as THREE.Group;
         prepareTargetCharacterModel(preparedModel);

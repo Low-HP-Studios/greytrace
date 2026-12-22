@@ -22,6 +22,11 @@ export type CharacterDefinition = {
   id: string;
   displayName: string;
   modelUrl: string;
+  /**
+   * Lighter meshes of the same body on the same rig, finest first, for targets
+   * and bots that are small on screen (scripts/blender/export_body_lods.py).
+   */
+  farModelUrls: string[];
   /** Animation-only GLB (armature gt_rig) with this body's clips. */
   animationUrl?: string;
   weaponAttach?: CharacterWeaponAttach;
@@ -41,6 +46,10 @@ export const CHARACTER_REGISTRY: CharacterDefinition[] = [
     id: 'm-noedge',
     displayName: 'Base M (NoEdge)',
     modelUrl: `${BODY_BASE}/gt_m_body_noedge.glb`,
+    farModelUrls: [
+      `${BODY_BASE}/gt_m_body_noedge_lod1.glb`,
+      `${BODY_BASE}/gt_m_body_noedge_lod2.glb`,
+    ],
     animationUrl: `${BODY_BASE}/gt_m_anims_noedge.glb`,
     weaponAttach: {
       barrel: [0.0006, 0.8881, 0.4596],
@@ -54,6 +63,10 @@ export const CHARACTER_REGISTRY: CharacterDefinition[] = [
     id: 'f-swat',
     displayName: 'Base F (SWAT)',
     modelUrl: `${BODY_BASE}/gt_f_body_swat.glb`,
+    farModelUrls: [
+      `${BODY_BASE}/gt_f_body_swat_lod1.glb`,
+      `${BODY_BASE}/gt_f_body_swat_lod2.glb`,
+    ],
     animationUrl: `${BODY_BASE}/gt_f_anims_swat.glb`,
     weaponAttach: {
       barrel: [0.0684, 0.8931, 0.4446],
@@ -70,6 +83,13 @@ export function getCharacterById(id: string): CharacterDefinition {
     CHARACTER_REGISTRY.find((c) => c.id === id) ??
     CHARACTER_REGISTRY.find((c) => c.id === DEFAULT_CHARACTER_ID)!
   );
+}
+
+const NO_FAR_MODELS: string[] = [];
+
+/** The far meshes of a body model; none for a model without them. */
+export function getFarModelUrls(modelUrl: string): string[] {
+  return CHARACTER_REGISTRY.find((c) => c.modelUrl === modelUrl)?.farModelUrls ?? NO_FAR_MODELS;
 }
 
 export function isCharacterId(id: unknown): id is CharacterDefinition["id"] {
