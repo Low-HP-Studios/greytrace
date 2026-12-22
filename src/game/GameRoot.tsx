@@ -22,6 +22,7 @@ import {
   setGunPickerOpen,
   subscribePlaygroundHud,
 } from "./scene/playground/playground-store";
+import { FullscreenButton } from "./menu/FullscreenButton";
 import {
   canResumeWithEscape,
   isFullscreen,
@@ -1493,6 +1494,7 @@ export function GameRoot({
                     <div className="gt-settings-rail-foot">
                       {showPauseMenu ? (
                         <>
+                          <FullscreenButton />
                           <button
                             type="button"
                             className="gt-btn gt-btn--quiet"
