@@ -12,7 +12,13 @@ import {
 export type WeaponKind = WeaponModelKind;
 
 export type WeaponShotEvent = {
+  /** Time of the frame that fired the shot. */
   timestamp: number;
+  /**
+   * Exact time of the shot: the click, or the gun's own cadence mid-spray. At or
+   * before `timestamp`; the same when the frame came more than 100 ms late.
+   */
+  firedAtMs: number;
   shotIndex: number;
   /** Pellet number within one trigger shot; 0 for single-projectile guns. */
   pelletIndex: number;
@@ -656,7 +662,7 @@ export class WeaponSystem {
         ? Math.max(this.nextShotAtMs, this.triggerPressedAtMs)
         : this.nextShotAtMs;
       const shotAtMs = earliestMs < nowMs - 100 ? nowMs : earliestMs;
-      this.fireOnce(definition, activeSlot, camera, nowMs, shotEvents);
+      this.fireOnce(definition, activeSlot, camera, nowMs, shotAtMs, shotEvents);
       this.lastShotAtMs = shotAtMs;
 
       if (definition.fireMode === 'burst' && definition.burst) {
@@ -718,6 +724,7 @@ export class WeaponSystem {
     slot: WeaponSlotState,
     camera: THREE.Camera,
     nowMs: number,
+    shotAtMs: number,
     out: WeaponShotEvent[],
   ) {
     camera.getWorldPosition(this.tempOrigin);
@@ -746,6 +753,7 @@ export class WeaponSystem {
       }
       out.push({
         timestamp: nowMs,
+        firedAtMs: shotAtMs,
         shotIndex,
         pelletIndex: pellet,
         weaponId: definition.id,

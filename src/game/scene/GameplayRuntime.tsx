@@ -384,6 +384,7 @@ const MUZZLE_BLOCK_MARGIN = 0.05;
 /** Base fields for dev test shots (?hitboxes) fired when no real shot is in the frame. */
 const DEBUG_SHOT_TEMPLATE: WeaponShotEvent = {
   timestamp: 0,
+  firedAtMs: 0,
   shotIndex: 0,
   pelletIndex: 0,
   weaponId: "arc",

@@ -56,6 +56,34 @@ function click(range) {
   range.weapon.releaseTrigger();
 }
 
+test("each shot carries its exact time, also when frames are slow", () => {
+  for (const id of WEAPON_IDS.filter((id) => getWeapon(id).fireMode === "auto")) {
+    const { fireIntervalMs, magazine } = getWeapon(id);
+    for (const fps of [20, 60, 144]) {
+      const range = hold(id, fps);
+      weaponPress(range);
+      const pressedAt = range.now;
+      range.run(Math.min(1500, (magazine - 1) * fireIntervalMs));
+      assert.equal(range.shots[0].firedAtMs, pressedAt, `${id}: the first shot is fired when it was clicked`);
+      for (const [i, shot] of range.shots.entries()) {
+        assert.ok(shot.firedAtMs <= shot.timestamp && shot.timestamp - shot.firedAtMs <= 1000 / fps + 1e-6, `${id} at ${fps} fps, shot ${i}`);
+        if (i === 0) continue;
+        const gap = shot.firedAtMs - range.shots[i - 1].firedAtMs;
+        assert.ok(Math.abs(gap - fireIntervalMs) < 1e-6, `${id} at ${fps} fps: gap ${gap}`);
+      }
+    }
+  }
+});
+
+test("a burst keeps its exact times too", () => {
+  const { burst } = getWeapon("lancer");
+  const range = hold("lancer", 20);
+  click(range);
+  range.run(400);
+  const gaps = range.shots.slice(1).map((shot, i) => shot.firedAtMs - range.shots[i].firedAtMs);
+  assert.deepEqual(gaps, new Array(burst.count - 1).fill(burst.intervalMs));
+});
+
 test("a click that is over before the next frame still fires once", () => {
   for (const id of ["wren", "arc", "kestrel", "breach"]) {
     const range = hold(id);
