@@ -87,6 +87,8 @@ const fragmentShader = /* glsl */ `
     float light; // freshly broken surface
     vec3 lightColor;
     vec3 darkColor = vec3(0.012, 0.011, 0.01);
+    // Size of a pixel on the mark (1 is its radius).
+    float pixel = max(length(dFdx(vAt)), length(dFdy(vAt)));
     if (vKind < 0.5) {
       float chip = 1.0 - smoothstep(0.5, 0.62, r + ragged * 0.45);
       float hole = 1.0 - smoothstep(0.2, 0.32, r + ragged * 0.16);
@@ -119,6 +121,11 @@ const fragmentShader = /* glsl */ `
       light = ring * 0.5;
       lightColor = vec3(0.45, 0.46, 0.48);
     }
+    // Too far off for its details to land on whole pixels: a soft grey spot,
+    // or the hole would sparkle with every step.
+    float away = smoothstep(0.12, 0.5, pixel);
+    dark = mix(dark, 0.5 * exp(-r * r * 3.5), away);
+    light *= 1.0 - away;
     float alpha = max(dark, light);
     if (alpha < 0.004) discard;
     vec3 color = mix(lightColor, darkColor, clamp(dark / max(dark + light, 1e-3), 0.0, 1.0));
