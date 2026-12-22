@@ -63,6 +63,9 @@ PART_ZONE = {
     "part_mag": {"barrel": "mag", "action": "mag"},
     "part_cylinder": {"shell": "action", "barrel": "action"},
 }
+# An accent on the centre line and this high is a front sight's dot or bead (mm):
+# it keeps the factory colour, since a finish must never change the sights.
+SIGHT_DOT_HALF_WIDTH, SIGHT_DOT_HEIGHT = 3.1, 20.0
 
 
 def zone_of(role, part):
@@ -202,7 +205,7 @@ def match_zones(name, meshes):
     path = os.path.join(WEAPONS, f"{name}.glb")
     doc, blob = read_glb(path)
     built = {o.name: o for o in meshes}
-    result, worst, mixed = {}, 0.0, 0
+    result, worst, mixed, dots = {}, 0.0, 0, 0
     for node in doc["nodes"]:
         if "mesh" not in node:
             continue
@@ -232,6 +235,10 @@ def match_zones(name, meshes):
             worst = max(worst, float(gap.max()))
             zones[i:i + 256] = [ZONES.index(zone_of(roles[k], node["name"])) for k in near]
             for row in range(len(near)):
+                x, y = want[i + row, :2] / mg.MM
+                if zones[i + row] == ZONES.index("accent") and abs(x) < SIGHT_DOT_HALF_WIDTH and y > SIGHT_DOT_HEIGHT:
+                    zones[i + row] = 0
+                    dots += 1
                 touching = {zone_of(r, node["name"]) for r in roles[d[row] < 1e-5]}
                 mixed += len(touching) > 1
         runs = []
@@ -241,7 +248,7 @@ def match_zones(name, meshes):
             else:
                 runs += [int(z), 1]
         result[node["name"]] = runs
-    gt.log(TAG, f"{name}: match error {worst:.2e}, {mixed} vertices shared by two zones")
+    gt.log(TAG, f"{name}: match error {worst:.2e}, {mixed} vertices shared by two zones, {dots} in sight dots")
     return result if worst < 1e-4 else None
 
 
