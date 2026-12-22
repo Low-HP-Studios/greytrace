@@ -2,9 +2,23 @@
 
 `HumanMotion` turns one request of plain numbers into one pose of the whole body and
 writes it to the bones: standing and turning on the spot, walking, running, sprinting and
-crouch walking in every direction, peeking, aiming, jumping, landing and sliding. The
-game does not use it yet; the animation lab does (`/review/anim/`, driver
-`review/anim/human-driver.ts`). This note is for the caller that will.
+crouch walking in every direction, peeking, aiming, jumping, landing and sliding.
+
+Two callers use it: the player, with the setting "Character motion: New"
+(`scene/runtime/player-motion.ts`), and the animation lab (`/review/anim/`, driver
+`review/anim/human-driver.ts`). Bots still run on the clips. This note is for any caller.
+
+## The player
+
+`PlayerMotion` owns the player's `HumanMotion`. `PlayerController` fills its `frame`, steps
+it and puts the camera on its eye (`placeEye`, `roll`); it also takes the slower speeds
+sideways, backwards and down the sights from `slowDown`. `GameplayRuntime` leaves clips,
+head and torso turns out while `posing` is true and plays the steps `takeFootstep` reports.
+
+- A vault, a mantle and empty hands (`armed`) stay with the clips. Body and eye go over in
+  0.2 s, both ways. Over a vault the first-person body goes down with the view.
+- A peek is cut short by walls before the motion sees it, so eye, head and gun agree.
+- With the setting on Classic nothing of this runs.
 
 ## Setting up
 
@@ -37,7 +51,7 @@ const easing = new StanceEasing();
 | `aimPitch` | radians, + up | |
 | `aimYaw` | radians in the world, + left | Any range; it may wrap |
 | `firstPerson` | | The player's own body: less bounce and a smaller landing dip |
-| `pistol` | | A gun held in the pistol stance |
+| `pistol` | 0..1, eased | 1 a gun held in the pistol stance, between the two while the guns change |
 
 **Easing.** Feed the four eased values from `StanceEasing`: `step(keys, dt)` with targets
 (crouch, sprint and aim 0 or 1, lean -1, 0 or 1), then read `crouch`, `lean`, `sprint` and
@@ -71,9 +85,13 @@ in one frame is blended over, but that is a net, not a way to work.
 5. Put the camera on the eye, then `placeFirstPersonBody`.
 6. Place the gun, fit it to reach, and run the hand IK, as today.
 
-Use the frame's real `dt`, capped as the game caps it; a `dt` of 0 only poses. A body that
+Use the frame's real `dt`, capped as the game caps it. A `dt` of 0 shows the last pose
+again; what changed in the input is taken up by the next frame with time in it. A body that
 is updated less often (far bots) gets the time since its last update; under 60 updates a
 second nobody has looked at the result yet.
+
+After the update `footfalls` says which feet came down in it (left, right), for the sound of
+the steps. The first contact after a jump or a slide is left out.
 
 ## What may turn the chest
 
@@ -108,10 +126,9 @@ Only one of the two may write the bones of a character in a frame.
   the mixer. A mixer only writes values that changed since it last wrote them, so one that
   was merely paused leaves bones where this motion put them. Hence the full stop above.
 - **Without a jump:** keep the bones' local rotations and the hips' position of the last
-  frame; for about 0.15 s, after each update and before the gun is placed, turn every bone
-  from the kept rotation to the new one with a share going 1 to 0. Feet slide in that time,
-  so do it standing or out of sight. This is untested: the lab shows the two on two bodies.
-- The clean way is a switch per character at spawn, with the old path kept for the rest.
+  frame; for 0.2 s, after each update and before the gun is placed, turn every bone from the
+  kept rotation to the new one with a share going 1 to 0. Before the clips move the bones
+  again, put back what they wrote themselves. `PlayerMotion` does this. Feet slide in that time.
 
 ## Cost
 
