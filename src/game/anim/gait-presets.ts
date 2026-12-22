@@ -38,11 +38,11 @@ const JOG_BACK: Gait = {
 
 /** The walk key: slow, quiet steps, heel first, one foot always down. */
 const WALK_FORWARD: Gait = {
-  cadence: 104, speed: 1.04, slowest: 0.5, duty: 0.61, ahead: 0.01, width: 0.06,
-  hipHeight: 0.945, bounce: 0.011, bounceLow: 0.05, sway: 0.016, chestSway: 0.012,
+  cadence: 114, speed: 1.04, slowest: 0.5, duty: 0.6, ahead: 0.01, width: 0.06,
+  hipHeight: 0.955, bounce: 0.011, bounceLow: 0.05, sway: 0.016, chestSway: 0.012,
   pelvisYaw: 5 * DEG, pelvisDrop: 3 * DEG, chestYaw: 3 * DEG,
   hipFold: 3 * DEG, chestFold: 8 * DEG, hipLean: 1 * DEG, chestLean: 1.5 * DEG, leanRock: 0.6 * DEG,
-  land: -15 * DEG, flatAt: 0.16, heelUpAt: 0.52, leave: 36 * DEG,
+  land: -17 * DEG, flatAt: 0.16, heelUpAt: 0.46, leave: 42 * DEG,
   thigh: 33 * DEG, thighAt: 0.7, knee: 64 * DEG, kneeAt: 0.36, ankle: -6 * DEG, clear: 0.03,
   toeOut: 7 * DEG,
 };
@@ -50,13 +50,13 @@ const WALK_FORWARD: Gait = {
 const WALK_SIDE: Gait = {
   ...WALK_FORWARD,
   // Shorter and quicker: the legs pass each other, they do not stretch.
-  cadence: 116, duty: 0.6, ahead: 0, width: 0.075, hipHeight: 0.94, sway: 0.012, pelvisYaw: 3 * DEG,
-  land: -8 * DEG, leave: 28 * DEG, thigh: 32 * DEG, knee: 60 * DEG,
+  cadence: 122, duty: 0.59, ahead: 0, width: 0.075, hipHeight: 0.95, sway: 0.012, pelvisYaw: 3 * DEG,
+  land: -10 * DEG, leave: 34 * DEG, thigh: 32 * DEG, knee: 60 * DEG,
 };
 
 const WALK_BACK: Gait = {
   ...WALK_FORWARD,
-  cadence: 112, duty: 0.62, ahead: 0, width: 0.075, hipHeight: 0.935, hipFold: 4 * DEG, chestFold: 10 * DEG,
+  cadence: 118, duty: 0.61, ahead: 0, width: 0.075, hipHeight: 0.945, hipFold: 4 * DEG, chestFold: 10 * DEG,
   // Toes first, and the heel comes down after them.
   land: 20 * DEG, flatAt: 0.34, heelUpAt: 0.72, leave: 8 * DEG,
   thigh: 30 * DEG, thighAt: 0.3, knee: 62 * DEG, kneeAt: 0.45,

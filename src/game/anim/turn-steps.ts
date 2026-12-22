@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { stepAlong, stepLift } from "./ease";
 
 /**
  * Turning on the spot. The feet stay on the ground while the aim turns away from
@@ -76,8 +77,8 @@ export class TurnSteps {
       from[i] = clamp(from[i] - turned, -MOST, MOST);
       at[i] = Math.min(1, at[i] + dt / this.seconds);
       const t = at[i];
-      yaw[i] = from[i] + (lead - from[i]) * t * t * (3 - 2 * t);
-      lift[i] = STEP_LIFT * Math.sin(Math.PI * t) ** 2 * Math.min(1, Math.abs(from[i] - lead) / FULL_LIFT_AT);
+      yaw[i] = from[i] + (lead - from[i]) * stepAlong(t);
+      lift[i] = STEP_LIFT * stepLift(t) * Math.min(1, Math.abs(from[i] - lead) / FULL_LIFT_AT);
       if (t < 1) continue;
       at[i] = -1;
       lift[i] = 0;

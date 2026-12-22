@@ -1,3 +1,4 @@
+import { stepAlong, stepLift } from "./ease";
 import type { HumanPose } from "./human-pose";
 
 /**
@@ -254,12 +255,12 @@ export class PoseBlend {
       one.yaw = off[at + 2];
     }
     const t = Math.min(1, one.time / STEP_SECONDS);
-    const left = 1 - t * t * (3 - 2 * t);
+    const left = 1 - stepAlong(t);
     off[at] = one.x * left;
     off[at + 1] = one.z * left;
     off[at + 2] = one.yaw * left;
     this.rate.fill(0, at, at + PLANTED_VALUES);
     if (t === 1) one.time = null;
-    return STEP_LIFT * Math.sin(Math.PI * t) ** 2 * Math.min(1, Math.hypot(one.x, one.z) / 0.15);
+    return STEP_LIFT * stepLift(t) * Math.min(1, Math.hypot(one.x, one.z) / 0.15);
   }
 }

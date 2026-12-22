@@ -3,7 +3,7 @@ import { Air, Landing } from "./air";
 import { createEased, easeTowards, setEased, smoothstep } from "./ease";
 import { cycleSeconds, type Gait, GaitLegs, gaitTrunk, type Heading, lack } from "./gait";
 import { copyGait, createGait, mixGait } from "./gait-presets";
-import type { HumanBody } from "./human-body";
+import { footDepth, type HumanBody } from "./human-body";
 import { createHumanPose, type HumanPose } from "./human-pose";
 import { PoseBlend, type Slip } from "./pose-blend";
 import { slideLegs, slideTrunk, slideYawOf } from "./slide";
@@ -253,7 +253,12 @@ export class HumanMotion {
     this.measureSlip(input, changed, turned, dt);
     const planted = mode === "stand" ? null : mode === "move" ? this.legs.planted : NOT_PLANTED;
     this.blend.apply(this.pose, dt, changed, planted, this.slip);
-    for (let i = 0; i < 2; i += 1) this.pose.feet[i].kneeYaw += this.pivot[i] * PIVOT_KNEE;
+    for (let i = 0; i < 2; i += 1) {
+      const foot = this.pose.feet[i];
+      foot.kneeYaw += this.pivot[i] * PIVOT_KNEE;
+      // Between two motions height and pitch fade apart: the sole stays out of the ground.
+      if (mode !== "air") foot.y = Math.max(foot.y, footDepth(this.body.legs[i], foot.pitch));
+    }
     this.landing.update(dt);
     this.landing.apply(this.pose, input.pistol ? PISTOL_FOLD : 1);
     this.fresh = false;
@@ -296,7 +301,8 @@ export class HumanMotion {
     if (begins && was === "air") {
       this.phase = Air.running(speed) > LANDS_RUNNING ? (1 - LANDS_IN + this.air.lead * 0.5) % 1 : this.firstStep();
     } else if (begins && was === "slide") {
-      this.phase = 1 - SLIDE_ENDS_IN;
+      // Turned round in the slide, the leg in front is the one that is left behind now.
+      this.phase = heading.way > 0 ? 1 - SLIDE_ENDS_IN : this.gait.duty;
     } else if (begins && was === "stand") {
       this.phase = this.firstStep();
     } else if (!this.fresh) {

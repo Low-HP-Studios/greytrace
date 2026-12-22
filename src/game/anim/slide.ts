@@ -10,8 +10,8 @@ const DEG = Math.PI / 180;
 
 /** Hip joints over the ground (metres on the 1.65 m body). */
 const HIP_HEIGHT = 0.195;
-const HIPS = { yaw: -22 * DEG, side: -8 * DEG, front: -34 * DEG };
-const CHEST = { yaw: -20 * DEG, side: -3 * DEG, front: -4 * DEG };
+const HIPS = { yaw: -22 * DEG, side: -8 * DEG, front: -28 * DEG };
+const CHEST = { yaw: -20 * DEG, side: -3 * DEG, front: -1 * DEG };
 /** The legs point where the slide goes, but no further round than this from the aim; the hips take this share. */
 export const SLIDE_MOST_YAW = 75 * DEG;
 const HIP_SHARE = 0.55;

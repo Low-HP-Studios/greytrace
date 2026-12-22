@@ -21,6 +21,10 @@ export function setEased(state: Eased, value: number): void {
   state.speed = 0;
 }
 
+/** A foot leaves the ground before it goes anywhere, and is there before it is down. */
+export const stepAlong = (t: number): number => smoothstep((t - 0.12) / 0.76);
+export const stepLift = (t: number): number => Math.sin(Math.PI * t) ** 1.2;
+
 /** 0 to 1 with a soft start and end; clamped. */
 export function smoothstep(t: number): number {
   const x = t < 0 ? 0 : t > 1 ? 1 : t;
