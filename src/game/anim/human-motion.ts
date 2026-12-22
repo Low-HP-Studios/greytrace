@@ -62,8 +62,11 @@ const SLIDE_TURN_SECONDS = 0.12;
 const STRIDE_SECONDS = 0.06;
 const FIRST_STRIDE_SPEED = 1.8;
 const LEAST_STRIDE_SPEED = 0.5;
-/** Going slowly for this long is walking; passing through a stop to turn round is not (half the time, seconds). */
+/** Settling into a walk, and out of one into a run, which is at full speed as soon (half the time, seconds). */
 const WALK_SECONDS = 0.16;
+const WALK_OUT_SECONDS = 0.07;
+/** A speed that changes faster than this is on its way somewhere: slow, but not a walk (m/s²). */
+const PASSING_THROUGH = 12;
 /** Slower than this the body walks and does not run (m/s): fully, and from where it begins to. */
 const WALK_SPEED = 1.4;
 const WALK_FROM = 2.9;
@@ -75,6 +78,12 @@ const LONG_DUTY = 0.6;
 const LONG_DUTY_FROM = 4.3;
 const LONG_DUTY_FULL = 1.5;
 const LONGEST_CONTACT = 0.72;
+/**
+ * No foot stays down for longer than the leg can follow it (metres of ground, running and walking):
+ * at a speed the steps are not made for, out of a slide or from a walk, they fly further instead.
+ */
+const MOST_CONTACT = 0.85;
+const MOST_WALK_CONTACT = 0.7;
 /** The head joint sits this far behind the middle of the player. */
 const HEAD_Z = -0.012;
 
@@ -179,6 +188,8 @@ export class HumanMotion {
   private slideFor = 0;
   private fresh = true;
   private lastYaw = 0;
+  private lastRight = 0;
+  private lastForward = 0;
   /** Speed down in the last frame off the ground. */
   private fall = 0;
   private readonly last = { crouch: 0, lean: 0, sprint: 0, aim: 0 };
@@ -508,9 +519,13 @@ export class HumanMotion {
       heading.z = input.velocityForward / speed;
     }
     const slow = clamp((WALK_FROM - speed) / (WALK_FROM - WALK_SPEED), 0, 1);
+    const change = Math.hypot(input.velocityRight - this.lastRight, input.velocityForward - this.lastForward);
+    this.lastRight = input.velocityRight;
+    this.lastForward = input.velocityForward;
     if (this.fresh) setEased(this.walk, slow);
     else if (begins) setEased(this.walk, 0);
-    else easeTowards(this.walk, slow, WALK_SECONDS, dt);
+    else if (slow < this.walk.value) easeTowards(this.walk, slow, WALK_OUT_SECONDS, dt);
+    else easeTowards(this.walk, change > PASSING_THROUGH * dt ? this.walk.value : slow, WALK_SECONDS, dt);
     const walk = this.walk.value;
     if (this.fresh) setEased(this.stride, speed);
     else if (begins) setEased(this.stride, Math.max(speed, FIRST_STRIDE_SPEED));
@@ -538,6 +553,8 @@ export class HumanMotion {
     const long = clamp((LONG_DUTY_FROM - heading.speed) / (LONG_DUTY_FROM - LONG_DUTY_FULL), 0, 1) * (1 - input.crouch);
     const duty = Math.min(LONG_DUTY, LONGEST_CONTACT / (heading.speed * cycleSeconds(gait, heading.speed)));
     gait.duty += Math.max(0, duty - gait.duty) * long;
+    const most = lerp(MOST_CONTACT, MOST_WALK_CONTACT, walk) / (heading.speed * cycleSeconds(gait, heading.speed));
+    gait.duty = Math.min(gait.duty, most);
     gait.bounce *= 1 - AIM_BOUNCE * input.aim;
     if (input.firstPerson) gait.bounce *= FIRST_PERSON_BOUNCE;
     if (input.pistol) gait.chestYaw *= PISTOL_CHEST_ROCK;
