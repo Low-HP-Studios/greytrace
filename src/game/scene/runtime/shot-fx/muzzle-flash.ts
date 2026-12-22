@@ -11,8 +11,12 @@ import { fxAim, fxSeconds, fxTime } from "./instance-ring";
  * differently. It is a child of the held gun (barrel along +X), so it stays on
  * the muzzle while the gun kicks.
  *
- * The flash fades towards the middle of the screen, more while aiming, so it
- * can never cover what is being shot at.
+ * The flash fades towards the middle of the screen, so it can never cover what
+ * is being shot at. While aiming the muzzle is close to that middle, behind the
+ * gun: there the flash becomes two jets that come out left and right of the gun
+ * below the sight line, with a size set on the screen instead of in metres.
+ * Through a magnified optic, where the gun is not drawn, the flash lights the
+ * lower rim of the lens instead.
  */
 
 type FlashStyle = {
@@ -28,29 +32,29 @@ type FlashStyle = {
   fill: number;
   strength: number;
   durationMs: number;
+  /** While aiming, how far the jets reach past the sides of the gun; 1 is half the height of the screen. */
+  aimedReach: number;
+  /** Half the width of the gun under the sight line, in the same measure: the jets start there. */
+  aimedSide: number;
 };
 
 const CLASS_STYLE: Record<WeaponClass, FlashStyle> = {
-  sidearm: { radius: 0.1, tongue: 0.13, rays: 5, jets: 0, fill: 0.35, strength: 0.9, durationMs: 36 },
-  smg: { radius: 0.1, tongue: 0.17, rays: 5, jets: 0, fill: 0.25, strength: 0.9, durationMs: 34 },
-  rifle: { radius: 0.14, tongue: 0.26, rays: 6, jets: 0.25, fill: 0.2, strength: 1, durationMs: 40 },
-  shotgun: { radius: 0.17, tongue: 0.36, rays: 9, jets: 0, fill: 0.8, strength: 1, durationMs: 60 },
-  sniper: { radius: 0.24, tongue: 0.42, rays: 6, jets: 1, fill: 0.35, strength: 1, durationMs: 60 },
-  heavy: { radius: 0.18, tongue: 0.3, rays: 7, jets: 0.35, fill: 0.45, strength: 1, durationMs: 42 },
+  sidearm: { radius: 0.1, tongue: 0.13, rays: 5, jets: 0, fill: 0.35, strength: 0.9, durationMs: 36, aimedReach: 0.24, aimedSide: 0.12 },
+  smg: { radius: 0.1, tongue: 0.17, rays: 5, jets: 0, fill: 0.25, strength: 0.9, durationMs: 34, aimedReach: 0.24, aimedSide: 0.12 },
+  rifle: { radius: 0.14, tongue: 0.26, rays: 6, jets: 0.25, fill: 0.2, strength: 1, durationMs: 40, aimedReach: 0.28, aimedSide: 0.12 },
+  shotgun: { radius: 0.17, tongue: 0.36, rays: 9, jets: 0, fill: 0.8, strength: 1, durationMs: 60, aimedReach: 0.36, aimedSide: 0.08 },
+  sniper: { radius: 0.24, tongue: 0.42, rays: 6, jets: 1, fill: 0.35, strength: 1, durationMs: 60, aimedReach: 0.3, aimedSide: 0.12 },
+  heavy: { radius: 0.18, tongue: 0.3, rays: 7, jets: 0.35, fill: 0.45, strength: 1, durationMs: 42, aimedReach: 0.32, aimedSide: 0.13 },
 };
 
 const GUN_STYLE: Partial<Record<WeaponId, Partial<FlashStyle>>> = {
-  hornet: { radius: 0.085, tongue: 0.1, durationMs: 30 },
-  anvil: { radius: 0.145, tongue: 0.24, rays: 7, jets: 0.5, fill: 0.6, strength: 1, durationMs: 55 },
+  hornet: { radius: 0.085, tongue: 0.1, durationMs: 30, aimedReach: 0.26, aimedSide: 0.2 },
+  anvil: { radius: 0.145, tongue: 0.24, rays: 7, jets: 0.5, fill: 0.6, strength: 1, durationMs: 55, aimedReach: 0.34, aimedSide: 0.15 },
   // Suppressed: a dull glow in the end cap and nothing else.
-  hush: { radius: 0.03, tongue: 0, fill: 1, strength: 0.3, durationMs: 26 },
+  hush: { radius: 0.03, tongue: 0, fill: 1, strength: 0.3, durationMs: 26, aimedReach: 0 },
   forge: { radius: 0.16, tongue: 0.3, rays: 5, jets: 0.15, fill: 0.35 },
   tally: { radius: 0.17, tongue: 0.32, jets: 0.6, durationMs: 48 },
 };
-
-/** Size and brightness while aiming, against the hip: the middle is cut out, so the rest reaches further. */
-const AIMED_SIZE = 1.1;
-const AIMED_STRENGTH = 0.65;
 
 const uniforms = {
   uTime: fxTime,
@@ -60,7 +64,11 @@ const uniforms = {
   /** x radius, y tongue, z rays, w jets. */
   uShape: { value: new THREE.Vector4(0.1, 0.1, 5, 0) },
   uFill: { value: 0.3 },
+  /** x reach and y side while aiming, on the screen. */
+  uAimed: { value: new THREE.Vector2() },
   uAim: fxAim,
+  /** 1 while looking through a magnified optic. */
+  uLens: { value: 0 },
 };
 
 const vertexShader = /* glsl */ `
@@ -69,10 +77,14 @@ const vertexShader = /* glsl */ `
   uniform float gtViewModelScale;
   uniform vec4 uShot;
   uniform vec4 uShape;
+  uniform vec2 uAimed;
+  uniform float uAim;
+  uniform float uLens;
   varying vec2 vAt;
   varying vec2 vScreen;
   varying float vTongue;
   varying float vAge;
+  varying float vSide;
   void main() {
     vAt = position.xy;
     vTongue = tongue;
@@ -85,6 +97,7 @@ const vertexShader = /* glsl */ `
     vec3 barrel = normalize((modelViewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
     float grow = 0.85 + 0.3 * vAge;
     vec3 at;
+    vSide = 0.0;
     if (tongue > 0.5) {
       vec3 across = cross(barrel, muzzle);
       float size = length(across);
@@ -92,7 +105,17 @@ const vertexShader = /* glsl */ `
       at = muzzle + barrel * (position.y * 0.5 + 0.46) * uShape.y * grow
         + across * position.x * uShape.y * 0.24;
     } else {
-      at = muzzle + barrel * uShape.x * 0.15 + vec3(position.xy, 0.0) * uShape.x * grow;
+      // Half the height of the screen, in metres at the muzzle.
+      float screen = -muzzle.z / (projectionMatrix[1][1] * gtViewModelScale);
+      float wide = uAimed.y + uAimed.x * grow;
+      float size = mix(uShape.x * grow, wide * screen, uAim * step(0.001, uAimed.x));
+      vSide = uAimed.y / wide;
+      vec3 center = muzzle + barrel * uShape.x * 0.15;
+      // The gun covers more of the view further down: the jets come out where
+      // it is narrow, right under the sights.
+      center.y = mix(center.y, clamp(center.y, -0.17 * screen, -0.14 * screen), uAim);
+      at = center + vec3(position.xy, 0.0) * size;
+      at = mix(at, vec3(position.x, position.y * 0.5 - 0.5, 0.0) * screen + vec3(0.0, 0.0, muzzle.z), uLens);
     }
     gl_Position = projectionMatrix * vec4(at, 1.0);
     gl_Position.xy *= gtViewModelScale;
@@ -104,11 +127,14 @@ const fragmentShader = /* glsl */ `
   uniform vec4 uShot;
   uniform vec4 uShape;
   uniform float uFill;
+  uniform vec2 uAimed;
   uniform float uAim;
+  uniform float uLens;
   varying vec2 vAt;
   varying vec2 vScreen;
   varying float vTongue;
   varying float vAge;
+  varying float vSide;
 
   float hash(float n) { return fract(sin(n * 91.345 + uShot.z * 47.13) * 4375.85); }
   float noise(float x) {
@@ -142,13 +168,30 @@ const fragmentShader = /* glsl */ `
       edge = min(max(edge, 0.25 + jet * 0.75), 1.0);
       heat = pow(max(1.0 - r / edge, 0.0), 1.5) * mix(0.9, 1.15, uFill) + 1.1 * exp(-r * r * 40.0);
       heat *= smoothstep(1.0, 0.8, r);
+
+      // Aiming: one jet to each side, leaning down a little, never the same twice.
+      float hand = step(0.0, vAt.x);
+      vec2 beside = vec2(max(abs(vAt.x) - vSide, 0.0), vAt.y) / (1.0 - vSide);
+      float away = length(beside);
+      float lean = mix(-0.02, 0.4, hash(hand + 21.0));
+      float blast = pow(max(dot(beside / max(away, 1e-3), vec2(cos(lean), -sin(lean))), 0.0), 7.0);
+      float frayed = 0.8 + 0.3 * noise(atan(beside.y, beside.x) * 5.0 + hand * 9.0 + 3.0);
+      float end = (0.4 + 0.6 * blast * mix(0.7, 1.0, hash(hand + 31.0))) * frayed;
+      float jets = pow(max(1.0 - away / end, 0.0), 1.4) * 1.15 + 0.35 * exp(-away * away * 30.0);
+      jets *= smoothstep(1.0, 0.8, away);
+      heat = mix(heat, jets, uAim * step(0.001, uAimed.x));
     }
     heat *= uShot.w * (1.0 - vAge * vAge);
 
     // Clear of the middle of the screen: the target is there. While aiming also
-    // nothing above the sight line, where the rays would hang in the air.
+    // nothing above the sight line, where the jets would hang in the air.
     float middle = length(vScreen);
-    heat *= mix(smoothstep(0.02, 0.1, middle), smoothstep(0.075, 0.19, middle) * (1.0 - smoothstep(-0.12, 0.05, vScreen.y)), uAim);
+    float aimed = smoothstep(0.08, 0.17, middle) * (1.0 - smoothstep(-0.1, 0.03, vScreen.y));
+    heat *= mix(smoothstep(0.02, 0.1, middle), aimed, uAim);
+    // The lens shows the target down to its feet: only its lower rim lights up.
+    float rim = 0.5 * smoothstep(0.58, 0.88, middle) * smoothstep(-0.2, -0.75, vScreen.y);
+    rim *= 0.65 + 0.7 * noise(atan(vScreen.x, -vScreen.y) * 5.0 + 20.0);
+    heat = mix(heat, rim * uShot.w * (1.0 - vAge * vAge) * (1.0 - vTongue), uLens);
 
     vec3 color = mix(vec3(0.93, 0.25, 0.03), vec3(1.0, 0.58, 0.14), smoothstep(0.05, 0.4, heat));
     color = mix(color, vec3(1.0, 0.94, 0.72), smoothstep(0.35, 0.95, heat));
@@ -201,12 +244,12 @@ export function fireMuzzleFlash(id: WeaponId, nowMs: number): void {
   // Fired through a full-screen scope: the shot takes the view out of it, and a
   // flash of a shot from the scope would then sit on top of the target.
   if (getWeapon(id).model === "sniper" && aimT > ADS_READY_T) return;
-  const size = (0.85 + Math.random() * 0.3) * THREE.MathUtils.lerp(1, AIMED_SIZE, aimT);
+  const size = 0.85 + Math.random() * 0.3;
   uniforms.uShot.value.set(
     fxSeconds(nowMs),
     style.durationMs / 1000,
     Math.random(),
-    style.strength * THREE.MathUtils.lerp(1, AIMED_STRENGTH, aimT),
+    style.strength,
   );
   uniforms.uShape.value.set(
     style.radius * size,
@@ -215,6 +258,12 @@ export function fireMuzzleFlash(id: WeaponId, nowMs: number): void {
     style.jets,
   );
   uniforms.uFill.value = style.fill;
+  uniforms.uAimed.value.set(style.aimedReach * size, style.aimedSide);
+}
+
+/** While `scoped` the gun is not drawn and the eye looks through its optic. */
+export function setMuzzleFlashLens(scoped: boolean): void {
+  uniforms.uLens.value = scoped ? 1 : 0;
 }
 
 export function clearMuzzleFlash(): void {

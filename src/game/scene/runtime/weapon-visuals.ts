@@ -8,6 +8,7 @@ import type { CharacterWeaponAttach } from "../../characters";
 import type { WeaponAlignmentOffset } from "../../types";
 import { setGunRigScoped } from "../../weapons/gun-rig";
 import { ADS_READY_T } from "../../weapons/ads";
+import { setMuzzleFlashLens } from "./shot-fx/muzzle-flash";
 import {
   CLIP_STOCK_LENGTH,
   getAdsEyeShift,
@@ -619,9 +620,9 @@ export function updateCharacterWeaponMesh(
 
   if (muzzleFlashMesh) {
     muzzleFlashMesh.position.copy(gun?.muzzle ?? DEFAULT_MUZZLE);
-    // Drawn all the time (nothing shows between shots, shot-fx/muzzle-flash.ts),
-    // but not through a magnified optic: there it would fill the lens.
-    muzzleFlashMesh.visible = !scoped;
+    // Drawn all the time: nothing shows between shots (shot-fx/muzzle-flash.ts).
+    muzzleFlashMesh.visible = true;
+    setMuzzleFlashLens(scoped);
   }
   return gun;
 }
