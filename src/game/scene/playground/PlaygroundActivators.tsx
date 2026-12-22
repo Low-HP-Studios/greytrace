@@ -290,7 +290,7 @@ export function PlaygroundActivators() {
     else stepBotDifficulty();
   }, [centers]);
 
-  const bodyUserData = useMemo(() => ({ bulletHittable: true, onBulletHit }), [onBulletHit]);
+  const bodyUserData = useMemo(() => ({ bulletHittable: true, bulletSurface: "metal", onBulletHit }), [onBulletHit]);
 
   // A switch flashes the section's lights white, then settles on the new colour.
   useFrame((_, delta) => {

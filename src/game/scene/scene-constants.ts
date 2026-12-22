@@ -164,4 +164,6 @@ export type WorldRaycastHit = {
   distance: number;
   /** The mesh hit (its `userData.onBulletHit`, if any, is told about the hit). */
   object?: THREE.Object3D;
+  /** The triangle hit (bullet marks are cut off at its face, and it knows its surface). */
+  face?: THREE.Face | null;
 };

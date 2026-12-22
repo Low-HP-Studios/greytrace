@@ -1,0 +1,249 @@
+import * as THREE from "three";
+import { TARGET_PALETTES } from "../../../settings/target-colors";
+import type { TargetColor } from "../../../types";
+import type { BulletSurface } from "./bullet-surface";
+import { fxQuad, fxSeconds, fxTime, InstanceRing } from "./instance-ring";
+
+/**
+ * What flies off a hit: soft puffs (dust), solid bits (sand grains, concrete
+ * chips, wood splinters) and streaks along their own flight (sparks, and the
+ * drops in the suit's bright colour when a body is hit). All in one draw call;
+ * their whole flight is worked out by the shader from the moment of the hit.
+ */
+
+/** The fastest gun at a wall keeps about 130 alive; one shotgun shot starts 72. */
+const MAX_PARTICLES = 512;
+
+const PUFF = 0;
+const BIT = 1;
+const STREAK = 2;
+
+const vertexShader = /* glsl */ `
+  attribute vec4 fxAt;     // xyz, start time
+  attribute vec4 fxFlight; // velocity xyz, life
+  attribute vec4 fxBody;   // size at the start, size at the end, fall, air drag
+  attribute vec4 fxColor;  // rgb, opacity
+  attribute vec4 fxShape;  // kind, length (bits: times the width, streaks: seconds of flight), seed, glow
+  uniform float uTime;
+  varying vec2 vAt;
+  varying vec4 vColor;
+  varying vec3 vShape;
+  void main() {
+    float age = uTime - fxAt.w;
+    if (age < 0.0 || age >= fxFlight.w) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    float t = age / fxFlight.w;
+    float slowed = exp(-fxBody.w * age);
+    vec3 at = fxAt.xyz + fxFlight.xyz * (1.0 - slowed) / fxBody.w;
+    at.y = max(0.01, at.y - 0.5 * fxBody.z * age * age);
+    vec4 view = modelViewMatrix * vec4(at, 1.0);
+    float size = mix(fxBody.x, fxBody.y, sqrt(t));
+
+    vec2 along;
+    float len = size;
+    if (fxShape.x > 1.5) {
+      vec3 flight = fxFlight.xyz * slowed - vec3(0.0, fxBody.z * age, 0.0);
+      vec2 streak = (modelViewMatrix * vec4(flight, 0.0)).xy * fxShape.y * (1.0 - t);
+      float reach = length(streak);
+      along = reach > 1e-5 ? streak / reach : vec2(0.0, 1.0);
+      len += reach * 0.5;
+    } else {
+      float turn = fxShape.z * 6.2832 + (fxShape.x > 0.5 ? (fxShape.z - 0.5) * 40.0 * age : 0.0);
+      along = vec2(cos(turn), sin(turn));
+      len *= fxShape.x > 0.5 ? fxShape.y : 1.0;
+    }
+    view.xy += along * position.y * len + vec2(along.y, -along.x) * position.x * size;
+    gl_Position = projectionMatrix * view;
+    if (fxShape.x < 0.5) {
+      // Dust is a volume: nearer in depth by its size, so it does not end in a
+      // straight line where it meets the wall it came from.
+      vec4 nearer = projectionMatrix * vec4(view.xyz * (1.0 - min(0.5, size / max(0.1, length(view.xyz)))), 1.0);
+      gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+    }
+
+    float fade = fxShape.x < 0.5 ? (1.0 - t) * (1.0 - t) : 1.0 - t * t * t;
+    // Dust right in front of the eye would fill the view.
+    if (fxShape.x < 0.5) fade *= smoothstep(0.4, 1.4, -view.z);
+    vAt = position.xy;
+    vColor = vec4(fxColor.rgb, fxColor.a * fade);
+    vShape = vec3(fxShape.x, fxShape.w, fxShape.z);
+  }
+`;
+
+const fragmentShader = /* glsl */ `
+  uniform vec3 uDropEdge;
+  varying vec2 vAt;
+  varying vec4 vColor;
+  varying vec3 vShape; // kind, glow, seed
+
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + vShape.z * 57.3) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
+  }
+
+  void main() {
+    float r = length(vAt);
+    vec3 color = vColor.rgb;
+    float shape;
+    if (vShape.x < 0.5) {
+      shape = max(1.0 - r, 0.0);
+      shape *= shape * (3.0 - 2.0 * shape);
+      shape *= 0.45 + 1.1 * noise(vAt * 2.3 + 3.0);
+    } else if (vShape.x < 1.5) {
+      // A flat chip with uneven corners.
+      float edge = abs(vAt.x) * (0.8 + 0.5 * vShape.z) + abs(vAt.y) * (1.2 - 0.4 * vShape.z);
+      shape = 1.0 - smoothstep(0.75, 1.0, edge);
+      color *= 0.75 + 0.5 * step(vAt.x, vAt.y * 0.4);
+    } else {
+      float soft = fwidth(r);
+      shape = 1.0 - smoothstep(1.0 - soft, 1.0, r);
+      // Drops: a bright core and a dark edge, to show on the suit and on sand.
+      if (vShape.y < 0.5) color = mix(color, uDropEdge, smoothstep(0.6, 1.0, r));
+      else color = mix(color, vec3(1.0, 0.32, 0.03), smoothstep(0.2, 0.9, r));
+    }
+    float alpha = vColor.a * shape;
+    if (alpha < 0.004) discard;
+    gl_FragColor = vec4(color, 1.0);
+    #include <colorspace_fragment>
+    gl_FragColor = vec4(gl_FragColor.rgb * alpha, alpha * (1.0 - 0.6 * vShape.y));
+  }
+`;
+
+const dropEdge = { value: new THREE.Color() };
+const material = new THREE.ShaderMaterial({
+  uniforms: { uTime: fxTime, uDropEdge: dropEdge },
+  vertexShader,
+  fragmentShader,
+  transparent: true,
+  premultipliedAlpha: true,
+  depthWrite: false,
+  fog: false,
+  toneMapped: false,
+});
+
+const ring = new InstanceRing(fxQuad, MAX_PARTICLES, ["fxAt", "fxFlight", "fxBody", "fxColor", "fxShape"]);
+
+export const impactParticles = { ring, material };
+
+/** One kind of thing that flies off; numbers in metres and seconds. */
+type Spray = {
+  kind: number;
+  count: number;
+  color: THREE.Color;
+  opacity: number;
+  /** Size at the start and at the end (half the width). */
+  size: readonly [number, number];
+  /** Bits: length over width. Streaks: seconds of flight they stretch over. */
+  length: number;
+  speed: number;
+  /** How far the directions spread around the normal (0 a line, 1 a half dome). */
+  cone: number;
+  /** Extra speed straight up. */
+  lift: number;
+  fall: number;
+  drag: number;
+  life: number;
+  glow: number;
+};
+
+function spray(kind: number, count: number, color: string, rest: Omit<Spray, "kind" | "count" | "color">): Spray {
+  return { kind, count, color: new THREE.Color(color), ...rest };
+}
+
+const SURFACE_SPRAYS: Record<BulletSurface, readonly Spray[]> = {
+  sand: [
+    // A dark and a pale cloud: on pale sand one alone would not be seen.
+    spray(PUFF, 2, "#a88a5c", { opacity: 0.7, size: [0.05, 0.17], length: 1, speed: 1.3, cone: 0.35, lift: 0.6, fall: 1.6, drag: 3, life: 0.42, glow: 0 }),
+    spray(PUFF, 3, "#f1e4c8", { opacity: 0.7, size: [0.05, 0.27], length: 1, speed: 1.9, cone: 0.35, lift: 0.7, fall: 1, drag: 3, life: 0.6, glow: 0 }),
+    spray(BIT, 7, "#8f7248", { opacity: 1, size: [0.01, 0.007], length: 1.2, speed: 2.8, cone: 0.45, lift: 0.8, fall: 9, drag: 1, life: 0.5, glow: 0 }),
+  ],
+  concrete: [
+    spray(PUFF, 3, "#e4e2dc", { opacity: 0.72, size: [0.05, 0.24], length: 1, speed: 1.3, cone: 0.55, lift: 0.1, fall: 0.5, drag: 3.4, life: 0.6, glow: 0 }),
+    spray(BIT, 6, "#77756f", { opacity: 1, size: [0.012, 0.009], length: 1.3, speed: 2.8, cone: 0.8, lift: 0.4, fall: 9, drag: 1, life: 0.5, glow: 0 }),
+  ],
+  wood: [
+    spray(PUFF, 2, "#b79a78", { opacity: 0.42, size: [0.03, 0.14], length: 1, speed: 1, cone: 0.5, lift: 0.1, fall: 0.5, drag: 3.4, life: 0.42, glow: 0 }),
+    spray(BIT, 8, "#b58d5a", { opacity: 1, size: [0.005, 0.004], length: 4.5, speed: 2.6, cone: 0.8, lift: 0.5, fall: 9, drag: 1.4, life: 0.5, glow: 0 }),
+  ],
+  metal: [
+    spray(STREAK, 8, "#fff0c0", { opacity: 1, size: [0.007, 0.004], length: 0.022, speed: 6, cone: 0.9, lift: 0.6, fall: 9, drag: 2.5, life: 0.26, glow: 1 }),
+    spray(PUFF, 1, "#ffd9a0", { opacity: 0.9, size: [0.05, 0.07], length: 1, speed: 0.01, cone: 0, lift: 0, fall: 0, drag: 1, life: 0.06, glow: 1 }),
+  ],
+};
+
+/** A small burst of the suit's colour and a few drops; white is replaced by the suit colour. */
+const bodyHit = (drops: number, speed: number, cone: number, size: number, life: number): readonly Spray[] => [
+  spray(PUFF, 2, "#ffffff", { opacity: 0.6, size: [size * 3, size * 10], length: 1, speed: speed * 0.45, cone, lift: 0.2, fall: 1, drag: 4, life: life * 0.6, glow: 0 }),
+  spray(STREAK, drops, "#ffffff", { opacity: 0.95, size: [size, size * 0.4], length: 0.035, speed, cone, lift: 0.8, fall: 6, drag: 1.8, life, glow: 0 }),
+];
+
+const BODY_SPRAYS: Record<"head" | "body" | "leg", readonly Spray[]> = {
+  head: bodyHit(11, 3.2, 0.8, 0.013, 0.45),
+  body: bodyHit(8, 2.6, 0.7, 0.011, 0.4),
+  leg: bodyHit(6, 2.2, 0.6, 0.01, 0.36),
+};
+
+/** The drops wear the colour of the suit they come from (settings). */
+export function setBodyHitColor(color: TargetColor): void {
+  const palette = TARGET_PALETTES[color];
+  for (const sprays of Object.values(BODY_SPRAYS)) {
+    for (const entry of sprays) entry.color.set(palette.flash);
+  }
+  dropEdge.value.set(palette.bottom);
+}
+
+const _across = new THREE.Vector3();
+const _up = new THREE.Vector3();
+
+function emit(sprays: readonly Spray[], point: THREE.Vector3, normal: THREE.Vector3, share: number, nowMs: number): void {
+  if (Math.abs(normal.y) > 0.9) _across.set(1, 0, 0);
+  else _across.set(0, 1, 0);
+  _across.cross(normal).normalize();
+  _up.crossVectors(normal, _across);
+  const start = fxSeconds(nowMs);
+  const { array } = ring;
+  for (let s = 0; s < sprays.length; s += 1) {
+    const { kind, count, color, opacity, size, length, speed, cone, lift, fall, drag, life, glow } = sprays[s];
+    const wanted = Math.max(1, Math.round(count * share));
+    for (let n = 0; n < wanted; n += 1) {
+      const turn = Math.random() * Math.PI * 2;
+      const lean = Math.sqrt(Math.random()) * cone;
+      const pace = speed * (0.4 + Math.random() * 0.8);
+      const a = Math.cos(turn) * lean * pace;
+      const b = Math.sin(turn) * lean * pace;
+      const lasts = life * (0.7 + Math.random() * 0.5);
+      const scale = 0.7 + Math.random() * 0.6;
+      const i = ring.claim(nowMs + lasts * 1000);
+      point.toArray(array, i);
+      array[i + 3] = start;
+      array[i + 4] = normal.x * pace + _across.x * a + _up.x * b;
+      array[i + 5] = normal.y * pace + _across.y * a + _up.y * b + Math.random() * lift;
+      array[i + 6] = normal.z * pace + _across.z * a + _up.z * b;
+      array[i + 7] = lasts;
+      array[i + 8] = size[0] * scale;
+      array[i + 9] = size[1] * scale;
+      array[i + 10] = fall;
+      array[i + 11] = drag;
+      color.toArray(array, i + 12);
+      array[i + 15] = opacity;
+      array[i + 16] = kind;
+      array[i + 17] = length;
+      array[i + 18] = Math.random();
+      array[i + 19] = glow;
+    }
+  }
+}
+
+/** `share` below 1 thins it out: one of many pellets. */
+export function sprayFromSurface(surface: BulletSurface, point: THREE.Vector3, normal: THREE.Vector3, share: number, nowMs: number): void {
+  emit(SURFACE_SPRAYS[surface], point, normal, share, nowMs);
+}
+
+export function sprayFromBody(zone: "head" | "body" | "leg", point: THREE.Vector3, normal: THREE.Vector3, share: number, nowMs: number): void {
+  emit(BODY_SPRAYS[zone], point, normal, share, nowMs);
+}

@@ -114,7 +114,7 @@ export function MapEnvironment({
             geometry={floorGeometry}
             material={sandMaterial}
             receiveShadow={shadowEnabled}
-            userData={{ bulletHittable: true }}
+            userData={{ bulletHittable: true, bulletSurface: "sand" }}
           />
         )
         : (
