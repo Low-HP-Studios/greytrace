@@ -132,14 +132,7 @@ const AUDIO_URL_CANDIDATES: Record<AudioBufferKey, readonly string[]> = {
   slide2: ['/assets/audio/footsteps/slide/slide-2.wav'],
   slide3: ['/assets/audio/footsteps/slide/slide-3.wav'],
   kill: [],
-  hit: [
-    '/assets/audio/hit.mp3',
-    '/assets/audio/hit.ogg',
-    '/assets/audio/hit.wav',
-    '/audio/hit.mp3',
-    '/audio/hit.ogg',
-    '/audio/hit.wav',
-  ],
+  hit: ['/assets/audio/hit.wav'],
   uiHover: ['/assets/audio/ui/hover.wav'],
   uiPress: ['/assets/audio/ui/press.wav'],
 };
