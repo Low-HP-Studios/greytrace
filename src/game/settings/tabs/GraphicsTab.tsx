@@ -76,7 +76,7 @@ export function GraphicsTab({
     <div className="menu-sections">
       <MenuSection
         title="Quality preset"
-        blurb="Low suits older laptops; High suits strong desktop GPUs. Changing any option below switches to Custom."
+        blurb="Low suits older laptops; High suits strong desktop GPUs. Changing an option under Render quality switches to Custom."
       >
         <ChoiceRow
           label="Preset"
