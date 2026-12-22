@@ -2,10 +2,11 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import type { TargetState } from "./types";
+import type { TargetColor, TargetState } from "./types";
 import { type CharacterModelOverride } from "./scene/CharacterModel";
 import { HitboxDebugOverlay } from "./scene/HitboxDebug";
 import { HITBOX_DEBUG_ENABLED, hitboxDebugMotion } from "./scene/hitbox-debug";
+import { useTargetHitFlash } from "./scene/target-look";
 import {
   attachTargetAnimLod,
   beginTargetAnimLodFrame,
@@ -26,6 +27,8 @@ type TargetsProps = {
   targets: TargetState[];
   shadows: boolean;
   reveal: number;
+  /** Clothing colour (settings). */
+  color: TargetColor;
   loadCharacterAsset?: boolean;
   onReadyChange?: (ready: boolean) => void;
   characterOverride?: CharacterModelOverride;
@@ -115,6 +118,7 @@ const TargetDummy = memo(function TargetDummy({
       : null),
     [characterAsset.model],
   );
+  useTargetHitFlash(characterInstance, characterAsset.look, target.hitUntil);
   // Perf: far and off-screen targets animate at a lower rate (target-anim-lod.ts).
   const camera = useThree((state) => state.camera);
   const animLodRef = useRef(createTargetAnimLod());
@@ -201,13 +205,8 @@ const TargetDummy = memo(function TargetDummy({
         ? mesh.material
         : [mesh.material];
       for (const material of materials) {
-        const litMaterial = material as THREE.MeshStandardMaterial;
-        litMaterial.transparent = reveal < 0.999;
-        litMaterial.opacity = reveal;
-        if ("emissive" in litMaterial) {
-          litMaterial.emissive.set("#000000");
-          litMaterial.emissiveIntensity = 0;
-        }
+        material.transparent = reveal < 0.999;
+        material.opacity = reveal;
       }
     });
   }, [characterInstance, reveal, shadows]);
@@ -348,13 +347,14 @@ export function Targets({
   targets,
   shadows,
   reveal,
+  color,
   loadCharacterAsset = true,
   onReadyChange,
   characterOverride,
   visualRegistryRef,
   active = true,
 }: TargetsProps) {
-  const characterAsset = useTargetCharacterAsset(loadCharacterAsset, characterOverride);
+  const characterAsset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride);
   const assetReady = characterAsset.ready;
 
   useEffect(() => {

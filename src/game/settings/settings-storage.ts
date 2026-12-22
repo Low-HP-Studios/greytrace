@@ -8,6 +8,7 @@ import {
   DEFAULT_HUD_OVERLAY_TOGGLES,
   DEFAULT_WEAPON_ALIGNMENT,
   DEFAULT_MOVEMENT_SETTINGS,
+  DEFAULT_TARGET_COLOR,
   PRACTICE_MAP_IDS,
   type CrouchMode,
   type CrosshairColor,
@@ -26,6 +27,7 @@ import {
   matchGraphicsPreset,
   type GraphicsPresetValues,
 } from "./graphics-presets";
+import { readTargetColor } from "./target-colors";
 import {
   DEFAULT_WEAPON_LOADOUT,
   PRIMARY_WEAPON_IDS,
@@ -87,6 +89,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   fov: 50,
   weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
   crosshair: cloneDefaultCrosshairSettings(),
+  targetColor: DEFAULT_TARGET_COLOR,
   movement: { ...DEFAULT_MOVEMENT_SETTINGS },
   loadout: { ...DEFAULT_WEAPON_LOADOUT },
   windowMode: "fullscreen",
@@ -345,6 +348,11 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         defaults.settings.showR3fPerf,
       ),
       fov: readClampedNumber(settings.fov, 45, 120, defaults.settings.fov),
+      // Saves from before this setting get the default colour.
+      targetColor: readTargetColor(
+        settings.targetColor,
+        defaults.settings.targetColor,
+      ),
       crouchMode: readCrouchMode(
         settings.crouchMode,
         defaults.settings.crouchMode,

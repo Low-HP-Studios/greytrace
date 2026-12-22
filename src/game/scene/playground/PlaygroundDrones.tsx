@@ -6,11 +6,11 @@ import { sharedAudioManager } from "../../Audio";
 import type { TargetRaycastHit, TargetVisualHandle, TargetVisualRegistryRef } from "../../target-logic";
 import type { TargetState } from "../../types";
 import { createDroneSim, type DroneSim, respawnDroneSim, stepDroneSim } from "./drone-flight";
-import { DRONE_FIELD, type DroneSize, PLAYGROUND_ACCENTS, PLAYGROUND_DRONES } from "./layout";
+import { DRONE_FIELD, type DroneSize, PLAYGROUND_DRONES } from "./layout";
 
 /**
  * Playground drones: an original procedural quad drone (bright hull, dark
- * arms, light rotor discs), drawn for all drones with one instanced mesh,
+ * arms and rotor discs), drawn for all drones with one instanced mesh,
  * plus one instanced white shell for hit flashes and one for break-apart
  * shards. Each drone is a target-list entry whose hitbox follows the drawn
  * body (hull ellipsoid, two arm boxes and four rotor discs, tested in the
@@ -34,6 +34,15 @@ const ROTOR_Y1 = 0.14;
 const ROTOR_AT = [[0.46, 0.46], [-0.46, 0.46], [0.46, -0.46], [-0.46, -0.46]] as const;
 /** Broad phase: a sphere round every hit shape. */
 const BOUND_RADIUS = 0.98;
+/**
+ * Drones are seen against a bright sky, mostly from below: a deep saturated
+ * hull and dark arms and rotors keep the outline clear against both blue and
+ * cloud. The hull glows a little so its shaded underside keeps the colour.
+ */
+const HULL_COLOR = "#ff4a0a";
+const FRAME_COLOR = "#1b1f25";
+const ROTOR_COLOR = "#2b3038";
+const HULL_GLOW = 0.28;
 const FLASH_MS = 90;
 const SHARDS_PER_DRONE = 10;
 const SHARD_LIFE_S = 0.9;
@@ -60,32 +69,51 @@ function createDroneGeometry() {
   const parts: THREE.BufferGeometry[] = [];
   const hull = new THREE.SphereGeometry(0.32, 16, 10);
   hull.scale(1, 0.5, 1.25);
-  parts.push(colored(hull, PLAYGROUND_ACCENTS.drones));
+  parts.push(colored(hull, HULL_COLOR));
   const belly = new THREE.CylinderGeometry(0.2, 0.26, 0.1, 16);
   belly.translate(0, -0.12, 0);
-  parts.push(colored(belly, "#1f2329"));
+  parts.push(colored(belly, FRAME_COLOR));
   const eye = new THREE.SphereGeometry(0.09, 12, 8);
   eye.translate(0, 0.02, -0.37);
   parts.push(colored(eye, "#fff3c4"));
   for (const angle of [Math.PI / 4, -Math.PI / 4]) {
     const arm = new THREE.BoxGeometry(1.3, 0.06, 0.09);
     arm.rotateY(angle);
-    parts.push(colored(arm, "#23272e"));
+    parts.push(colored(arm, FRAME_COLOR));
   }
   for (const [x, z] of [[0.46, 0.46], [-0.46, 0.46], [0.46, -0.46], [-0.46, -0.46]]) {
     const pod = new THREE.CylinderGeometry(0.07, 0.07, 0.12, 10);
     pod.translate(x, 0.01, z);
-    parts.push(colored(pod, "#23272e"));
+    parts.push(colored(pod, FRAME_COLOR));
     const rotor = new THREE.CylinderGeometry(0.27, 0.27, 0.014, 20);
     rotor.translate(x, 0.08, z);
-    parts.push(colored(rotor, "#e4e8ee"));
+    parts.push(colored(rotor, ROTOR_COLOR));
     const tip = new THREE.SphereGeometry(0.035, 8, 6);
     tip.translate(x, 0.1, z);
-    parts.push(colored(tip, PLAYGROUND_ACCENTS.drones));
+    parts.push(colored(tip, HULL_COLOR));
   }
   const merged = mergeGeometries(parts, false);
   for (const part of parts) part.dispose();
   return merged!;
+}
+
+/** Lit vertex colours that also glow with a share of their own colour. */
+function createBodyMaterial() {
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.5,
+    metalness: 0,
+    emissive: "#ffffff",
+    emissiveIntensity: HULL_GLOW,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <emissivemap_fragment>",
+      "totalEmissiveRadiance *= vColor.rgb;",
+    );
+  };
+  material.customProgramCacheKey = () => "playground-drone";
+  return material;
 }
 
 type DroneRuntime = {
@@ -272,6 +300,7 @@ export function PlaygroundDrones({
     [drones.length],
   );
   const bodyGeometry = useMemo(() => createDroneGeometry(), []);
+  const bodyMaterial = useMemo(() => createBodyMaterial(), []);
   const flashGeometry = useMemo(() => new THREE.SphereGeometry(HIT_RADIUS * 0.85, 14, 10), []);
   const shardGeometry = useMemo(() => new THREE.TetrahedronGeometry(0.13), []);
   const bodyRef = useRef<THREE.InstancedMesh>(null);
@@ -291,9 +320,10 @@ export function PlaygroundDrones({
 
   useEffect(() => () => {
     bodyGeometry.dispose();
+    bodyMaterial.dispose();
     flashGeometry.dispose();
     shardGeometry.dispose();
-  }, [bodyGeometry, flashGeometry, shardGeometry]);
+  }, [bodyGeometry, bodyMaterial, flashGeometry, shardGeometry]);
 
   useEffect(() => {
     const registry = visualRegistryRef?.current;
@@ -353,8 +383,8 @@ export function PlaygroundDrones({
   useEffect(() => {
     const shardMesh = shardRef.current;
     if (shardMesh) {
-      const dark = new THREE.Color("#23272e");
-      const bright = new THREE.Color(PLAYGROUND_ACCENTS.drones);
+      const dark = new THREE.Color(FRAME_COLOR);
+      const bright = new THREE.Color(HULL_COLOR);
       for (let i = 0; i < shards.length; i += 1) {
         shardMesh.setMatrixAt(i, ZERO_MATRIX);
         shardMesh.setColorAt(i, i % 3 === 0 ? dark : bright);
@@ -485,7 +515,7 @@ export function PlaygroundDrones({
         args={[bodyGeometry, undefined, drones.length]}
         frustumCulled={false}
       >
-        <meshStandardMaterial vertexColors roughness={0.45} metalness={0.1} />
+        <primitive object={bodyMaterial} attach="material" />
       </instancedMesh>
       <instancedMesh
         ref={flashRef}

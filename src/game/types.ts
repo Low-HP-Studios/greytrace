@@ -254,6 +254,10 @@ export const DEFAULT_MOVEMENT_SETTINGS: MovementProfileSettings = {
 export type CrouchMode = 'hold' | 'toggle';
 export const DEFAULT_CROUCH_MODE: CrouchMode = 'hold';
 
+/** Clothing colour of the range dummies and bots (settings/target-colors.ts). */
+export type TargetColor = 'red' | 'purple' | 'blue';
+export const DEFAULT_TARGET_COLOR: TargetColor = 'red';
+
 export type GameSettings = {
   /** Which preset the graphics settings below match ("custom": none). */
   graphicsPreset: GraphicsPreset;
@@ -274,6 +278,7 @@ export type GameSettings = {
   fov: number;
   weaponAlignment: WeaponAlignmentOffset;
   crosshair: CrosshairSettings;
+  targetColor: TargetColor;
   movement: MovementProfileSettings;
   loadout: WeaponLoadout;
   fpsCap: FpsCap;

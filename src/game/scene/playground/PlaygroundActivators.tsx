@@ -10,6 +10,7 @@ import {
   PLAYGROUND_SECTION_IDS,
   PLAYGROUND_SECTIONS,
   type PlaygroundSectionId,
+  SECTION_LIGHT,
 } from "./layout";
 import {
   BOT_DIFFICULTIES,
@@ -154,7 +155,7 @@ function drawLabels(ctx: CanvasRenderingContext2D, hud: PlaygroundHudState) {
   ACTIVATOR_PLATES.forEach((plate, index) => {
     const y = index * LABEL_H;
     const { title, value, lit } = plateLabel(plate, hud);
-    const accent = plate.kind === "toggle" ? PLAYGROUND_SECTIONS[plate.section].accent : "#d9dde2";
+    const accent = plate.kind === "toggle" ? SECTION_LIGHT : "#d9dde2";
     ctx.fillStyle = "#15181b";
     ctx.fillRect(0, y, LABEL_W, LABEL_H);
     ctx.fillStyle = lit ? accent : "#3b4149";
@@ -239,7 +240,7 @@ export function PlaygroundActivators() {
       for (const id of PLAYGROUND_SECTION_IDS) {
         const glow = glows[id];
         const on = hud.sections[id];
-        glow.target.set(on ? PLAYGROUND_SECTIONS[id].accent : OFF_GLOW);
+        glow.target.set(on ? SECTION_LIGHT : OFF_GLOW);
         if (last && last.sections[id] !== on) {
           glow.flash = FLASH_S;
           flashingRef.current = true;

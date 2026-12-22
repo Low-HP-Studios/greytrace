@@ -13,11 +13,13 @@ import type { ShadowQuality } from "../../types";
  */
 
 /**
- * Direction towards the sun: a golden-hour sun about 14 degrees up, off to
- * the right of the down-range view (+X, -Z) so the player never aims into it.
- * The sky (DaySky.tsx) draws its disc in this direction.
+ * Direction towards the sun: a high daylight sun (about 47 degrees up) behind
+ * the left shoulder of a player looking down range (-Z), so the side of every
+ * target the player sees is lit, on the range and in the bot arena (+X), and
+ * shadows fall short and away. The sky (DaySky.tsx) draws its disc here and
+ * the reflections (sky-environment.ts) brighten toward it.
  */
-export const SUN_DIRECTION = new THREE.Vector3(0.776, 0.242, -0.582).normalize();
+export const SUN_DIRECTION = new THREE.Vector3(-0.42, 0.8, 0.62).normalize();
 /** Light distance from the focus point along SUN_DIRECTION. */
 export const SUN_DISTANCE = 100;
 /** Half the depth of the shadow box along the light, centred on the focus. */
@@ -29,7 +31,7 @@ export type SunShadowProfile = {
   mapSize: number;
   /** Side of the square shadow box, metres. */
   boxSize: number;
-  /** Map pieces (blocks, ramps) cast and receive; characters receive. */
+  /** Map pieces and characters receive too, and palms and props cast. */
   fullScene: boolean;
   bias: number;
   normalBias: number;
@@ -39,9 +41,9 @@ export type SunShadowProfile = {
 
 /**
  * High: 2048 map over 80 m (3.9 cm texels), every object casts and receives.
- * Low (the Medium preset): 1024 map over 64 m (6.3 cm texels), only characters
- * cast and only the floor receives, which is cheap and avoids blotchy
- * self-shadowing on the characters at that resolution.
+ * Low (the Medium preset): 1024 map over 64 m (6.3 cm texels), characters and
+ * map blocks cast and only the floor receives, which is cheap and avoids
+ * blotchy self-shadowing at that resolution.
  */
 export const SUN_SHADOW_PROFILES: Record<ShadowQuality, SunShadowProfile> = {
   high: {

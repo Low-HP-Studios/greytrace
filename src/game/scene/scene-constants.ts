@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WorldBounds } from '../types';
+import { DAY_ENVIRONMENT } from './day-environment';
 
 export const WORLD_BOUNDS: WorldBounds = {
   minX: -80,
@@ -31,7 +32,7 @@ export const TRACER_DISTANCE = 260;
 export const TRACER_CAMERA_START_OFFSET = 0.32;
 export const TRACER_MUZZLE_FORWARD_OFFSET = 0.09;
 export const MIN_TRACER_DISTANCE = 10;
-export const TARGET_FLASH_MS = 180;
+export const TARGET_FLASH_MS = 130;
 
 export const MAX_BULLET_IMPACT_MARKS = 160;
 export const BULLET_IMPACT_LIFETIME_MS = 5000;
@@ -53,6 +54,9 @@ export const CANVAS_CAMERA = {
 export const CANVAS_GL = {
   antialias: true,
   powerPreference: 'high-performance' as const,
+  // Neutral keeps target and gun colours true; it only rolls off highlights.
+  toneMapping: THREE.NeutralToneMapping,
+  toneMappingExposure: DAY_ENVIRONMENT.lighting.exposure,
 };
 export const PLAYER_SPAWN_POSITION = new THREE.Vector3(0, 0, 6);
 export const PLAYER_SPAWN_YAW = 0;

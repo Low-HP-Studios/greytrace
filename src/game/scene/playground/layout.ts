@@ -51,10 +51,20 @@ export type PlaygroundArea = {
   };
 };
 
+/**
+ * Colours have one meaning each. Red, orange, purple and blue belong to things
+ * you shoot (target clothing in settings/target-colors.ts, the drone hulls), so
+ * nothing else on the range uses them. Green is the playground's equipment: the
+ * switch plates, the floor lights of a section that is on, and its trims and
+ * signs. Dark slate is plain floor paint.
+ */
+export const SECTION_LIGHT = "#0fae7c";
+const FLOOR_PAINT = "#2a3a48";
+
 export const PLAYGROUND_ACCENTS = {
   range: "#f4f1ea",
-  bots: "#ff3e6c",
-  drones: "#ff7a1a",
+  bots: SECTION_LIGHT,
+  drones: SECTION_LIGHT,
   course: "#2ec4ff",
 } as const;
 
@@ -68,7 +78,8 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
   {
     id: "range",
     name: "Target range",
-    description: "Static dummies in lanes from 15 to 70 m.",
+    // The dummies stand at z -20..-68 (target-logic.ts), the firing line at z 2.
+    description: "Static dummies, 22 to 70 m from the firing line.",
     hotkey: "Digit3",
     accent: PLAYGROUND_ACCENTS.range,
     spawn: { position: [0, 0, 6], yaw: YAW_NEG_Z, pitch: -0.05 },
@@ -145,6 +156,8 @@ export type FloorMarking = Rect & {
   /** Height of the surface it lies on. */
   y?: number;
   opacity?: number;
+  /** A line across the range (along x), kept whole when seen from afar (line-paint.ts). */
+  line?: boolean;
 };
 
 export type SignBoard = {
@@ -152,10 +165,72 @@ export type SignBoard = {
   yaw: number;
   width: number;
   height: number;
+  /**
+   * A low board standing on the ground: a blocking volume, drawn with the map
+   * (the yaw must be a quarter turn). Otherwise it is on posts, drawn only.
+   */
+  solid?: boolean;
   title: string;
   lines: readonly string[];
   accent: string;
 };
+
+// ── Range distance lines ─────────────────────────────────────
+//
+// Painted across the range at true distances from the firing line, each with a
+// number board standing on it. A line starts at its distance (the edge nearest
+// the player) and is wider the further out it is: seen from eye height a
+// ground stripe gets thinner with the square of the distance. The far ones are
+// still under a pixel deep on low settings; line-paint.ts keeps those whole
+// (`line`). The boards stand
+// left of centre in a gap between the dummies as seen from the spawn, closing
+// in with distance, and grow so each number looks about the same size.
+
+/** The firing line in front of the range spawn; range distances count from it. */
+export const RANGE_FIRING_LINE_Z = 2;
+
+/** A small board with a number, standing on the ground. */
+export type DistanceBoard = {
+  position: [number, number, number];
+  yaw: number;
+  width: number;
+  height: number;
+  label: string;
+};
+
+type RangeDistanceLine = { metres: number; lineWidth: number; boardX: number; boardHeight: number };
+
+const RANGE_DISTANCE_LINES: readonly RangeDistanceLine[] = [
+  { metres: 10, lineWidth: 0.25, boardX: -7.2, boardHeight: 0.6 },
+  { metres: 20, lineWidth: 0.6, boardX: -11, boardHeight: 0.85 },
+  { metres: 30, lineWidth: 1, boardX: -13.9, boardHeight: 1.1 },
+  { metres: 50, lineWidth: 1.8, boardX: -19.5, boardHeight: 1.5 },
+  { metres: 70, lineWidth: 2.8, boardX: -24.3, boardHeight: 1.9 },
+];
+
+const RANGE_DISTANCE_MARKINGS: FloorMarking[] = RANGE_DISTANCE_LINES.map(({ metres, lineWidth }) => ({
+  minX: -60,
+  maxX: 60,
+  minZ: RANGE_FIRING_LINE_Z - metres - lineWidth,
+  maxZ: RANGE_FIRING_LINE_Z - metres,
+  color: FLOOR_PAINT,
+  opacity: 0.7,
+  line: true,
+}));
+
+export const RANGE_DISTANCE_BOARDS: readonly DistanceBoard[] = RANGE_DISTANCE_LINES.map(
+  ({ metres, boardX, boardHeight }) => {
+    const z = RANGE_FIRING_LINE_Z - metres;
+    const [spawnX, , spawnZ] = getPlaygroundArea("range").spawn.position;
+    return {
+      position: [boardX, 0, z],
+      yaw: yawFacing(spawnX - boardX, spawnZ - z),
+      width: boardHeight * 1.35,
+      height: boardHeight,
+      label: String(metres),
+    };
+  },
+);
 
 // ── Movement course ───────────────────────────────────────────
 //
@@ -358,9 +433,9 @@ const COURSE_FAIL_ZONES: CourseFailZone[] = [
 
 const COURSE_MARKINGS: FloorMarking[] = [
   // Lane floors.
-  { minX: -28, maxX: 28, ...L1, color: "#2a3a48", opacity: 0.32 },
-  { minX: -28, maxX: 28, ...L2, color: "#2a3a48", opacity: 0.32 },
-  { minX: -28, maxX: 28, ...L3, color: "#2a3a48", opacity: 0.32 },
+  { minX: -28, maxX: 28, ...L1, color: FLOOR_PAINT, opacity: 0.32 },
+  { minX: -28, maxX: 28, ...L2, color: FLOOR_PAINT, opacity: 0.32 },
+  { minX: -28, maxX: 28, ...L3, color: FLOOR_PAINT, opacity: 0.32 },
   // Start pad and line, finish pad, checkpoint pads on the platforms.
   { ...COURSE_START, color: "#3ee07a", opacity: 0.55 },
   { minX: -23.15, maxX: -22.85, ...L1, color: "#ffffff", opacity: 0.95 },
@@ -375,7 +450,7 @@ const COURSE_MARKINGS: FloorMarking[] = [
     opacity: 0.35,
   })),
   // Pit floors (fall here and you go back).
-  ...COURSE_FAIL_ZONES.map((zone): FloorMarking => ({ ...zone, color: "#ff4a4a", opacity: 0.4 })),
+  ...COURSE_FAIL_ZONES.map((zone): FloorMarking => ({ ...zone, color: "#1d2329", opacity: 0.6 })),
 ];
 
 export const MOVEMENT_COURSE: CourseDefinition = {
@@ -414,9 +489,9 @@ const BOT_ARENA_VOLUMES: BlockingVolume[] = [
 ];
 
 const BOT_ARENA_MARKINGS: FloorMarking[] = [
-  { ...BOT_ARENA.floor, color: "#3a2a30", opacity: 0.22 },
-  { ...BOT_ARENA.roam, color: B, opacity: 0.1 },
-  { minX: 36, maxX: 40, minZ: 32, maxZ: 36, color: B, opacity: 0.5 },
+  { ...BOT_ARENA.floor, color: FLOOR_PAINT, opacity: 0.08 },
+  { ...BOT_ARENA.roam, color: FLOOR_PAINT, opacity: 0.06 },
+  { minX: 36, maxX: 40, minZ: 32, maxZ: 36, color: B, opacity: 0.35 },
 ];
 
 // ── Drone field ───────────────────────────────────────────────
@@ -436,17 +511,18 @@ const DRONE_FIELD_VOLUMES: BlockingVolume[] = DRONE_PYLONS.map(([x, z]) =>
 );
 
 const DRONE_FIELD_MARKINGS: FloorMarking[] = [
-  { ...DRONE_FIELD.floor, color: "#3a3024", opacity: 0.2 },
-  { minX: -42, maxX: -38, minZ: 36, maxZ: 40, color: D, opacity: 0.5 },
+  { ...DRONE_FIELD.floor, color: FLOOR_PAINT, opacity: 0.08 },
+  { minX: -42, maxX: -38, minZ: 36, maxZ: 40, color: D, opacity: 0.35 },
   // Distance stripes at 10 m steps from the pad.
-  ...[-50, -60, -70].map((x): FloorMarking => ({ minX: x - 0.15, maxX: x + 0.15, minZ: 12, maxZ: 64, color: D, opacity: 0.4 })),
+  ...[-50, -60, -70].map((x): FloorMarking => ({ minX: x - 0.15, maxX: x + 0.15, minZ: 12, maxZ: 64, color: FLOOR_PAINT, opacity: 0.4 })),
 ];
 
 // ── Sections and activators ──────────────────────────────────
 //
 // The target lanes, the bot arena and the drone field each switch on and off
-// as a whole. Shooting a section's activator plate turns it on (or off
-// again); leaving the section's area turns it off. An off section's targets
+// as a whole. Teleporting to an area turns its section on, and so does walking
+// onto the range; shooting a section's activator plate switches it by hand;
+// leaving the section's area turns it off. An off section's targets
 // are not updated, drawn or hit. Each activator is a tilted plate on a
 // pedestal (a blocking volume, so it has collision and is drawn with the
 // map), facing the section's player pad; the bot arena has two more plates
@@ -472,7 +548,6 @@ export type ActivatorPlate = {
 export type PlaygroundSection = {
   id: PlaygroundSectionId;
   name: string;
-  accent: string;
   /** Inside this (plus SECTION_EXIT_MARGIN) the section may stay on. */
   area: Rect;
   /** Thin floor light strips, lit while the section is on. */
@@ -547,19 +622,17 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
   range: {
     id: "range",
     name: "Target lanes",
-    accent: "#ff5b14",
-    // Everything in front of the spawn (the dummies stand at z -22..-68).
+    // Everything in front of the spawn (the dummies stand at z -20..-68).
     area: { minX: -80, maxX: 80, minZ: -80, maxZ: 12 },
     strips: [
       // Firing line in front of the spawn.
-      { minX: -8, maxX: 8, minZ: 1.94, maxZ: 2.06 },
+      { minX: -8, maxX: 8, minZ: RANGE_FIRING_LINE_Z - 0.06, maxZ: RANGE_FIRING_LINE_Z + 0.06 },
       ...baseRing([3.4, 3.2]),
     ],
   },
   bots: {
     id: "bots",
     name: "Bot arena",
-    accent: PLAYGROUND_ACCENTS.bots,
     area: BOT_ARENA.floor,
     strips: [
       ...outline({ minX: 36, maxX: 40, minZ: 32, maxZ: 36 }),
@@ -570,7 +643,6 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
   drones: {
     id: "drones",
     name: "Drone field",
-    accent: PLAYGROUND_ACCENTS.drones,
     area: DRONE_FIELD.floor,
     strips: [
       ...outline({ minX: -42, maxX: -38, minZ: 36, maxZ: 40 }),
@@ -580,8 +652,12 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
   },
 };
 
-/** The section a map's spawn starts with on (the course spawns with none). */
+/**
+ * The section a map's spawn starts with on. The course has none, but without
+ * internal content its map starts at the range spawn (practice-maps.ts).
+ */
 export function spawnSectionFor(mapId: string): PlaygroundSectionId | null {
+  if (mapId === "course" && !INTERNAL_CONTENT) return "range";
   return mapId === "range" || mapId === "bots" || mapId === "drones" ? mapId : null;
 }
 
@@ -596,11 +672,15 @@ const ACTIVATOR_PEDESTALS: BlockingVolume[] = ACTIVATOR_PLATES.map((plate) => {
   return box(x - h, x + h, z - h, z + h, ACTIVATOR_PEDESTAL.height, {
     material: "cover",
     color: "#3a3f46",
-    trim: PLAYGROUND_SECTIONS[plate.section].accent,
+    trim: SECTION_LIGHT,
   });
 });
 
 // ── Signs ─────────────────────────────────────────────────────
+//
+// One low board in view of each area's spawn, below the line of fire and clear
+// of the targets. The bot arena and the drone field also have a large sign on
+// posts facing the range spawn, some 40 m away, so it says only a few big words.
 
 const COURSE_SIGN: SignBoard = {
   position: [-25, 0, 33],
@@ -608,40 +688,77 @@ const COURSE_SIGN: SignBoard = {
   width: 4.2,
   height: 2.1,
   title: "MOVEMENT COURSE",
-  lines: ["Mantle · vault · slide · wall jump", "Key 6 start  ·  G: restart"],
+  lines: ["Mantle, vault, slide, wall jump", "6 start  ·  G restart"],
   accent: C,
 };
 
 export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
+  // Seen from the range spawn (0, 6), just past the firing line.
+  {
+    position: [-1.8, 0, 0],
+    yaw: yawFacing(0, 1),
+    width: 1.6,
+    height: 0.8,
+    solid: true,
+    title: "TARGET RANGE",
+    lines: ["Metres from the firing line", "Keys:  4 bots  5 drones"],
+    accent: PLAYGROUND_ACCENTS.range,
+  },
+  // Seen from the bot pad (38, 34), in front of the area the bots move in.
+  {
+    position: [43, 0, 32.6],
+    yaw: YAW_NEG_X,
+    width: 1.4,
+    height: 0.7,
+    solid: true,
+    title: "BOT ARENA",
+    lines: ["Plates on your left:", "on/off, speed, level"],
+    accent: B,
+  },
+  // Seen from the drone pad (-40, 38), which looks up: further out and larger,
+  // under the lowest drones.
+  {
+    position: [-51.5, 0, 40.6],
+    yaw: YAW_POS_X,
+    width: 3,
+    height: 1.5,
+    solid: true,
+    title: "DRONE FIELD",
+    lines: ["Plate on your right:", "on/off"],
+    accent: D,
+  },
+  // Seen from the range spawn, turned around.
   {
     position: [33, 0, 26],
-    yaw: yawFacing(-1, -0.6),
-    width: 4.2,
-    height: 2.1,
+    yaw: yawFacing(-33, -20),
+    width: 7,
+    height: 3.5,
     title: "BOT ARENA",
-    lines: ["Shoot the plate to start the bots.", "Speed and difficulty plates beside it"],
+    lines: ["Press 4"],
     accent: B,
   },
   {
     position: [-33, 0, 28],
-    yaw: yawFacing(1, -0.6),
-    width: 4.2,
-    height: 2.1,
+    yaw: yawFacing(33, -22),
+    width: 7,
+    height: 3.5,
     title: "DRONE FIELD",
-    lines: ["Shoot the plate to launch drones.", "Leave the field and they stop."],
+    lines: ["Press 5"],
     accent: D,
   },
   ...(INTERNAL_CONTENT ? [COURSE_SIGN] : []),
-  {
-    position: [24, 0, 33],
-    yaw: yawFacing(0, -1),
-    width: 3.6,
-    height: 1.6,
-    title: "PLAYGROUND",
-    lines: ["Shoot a plate to start an area", INTERNAL_CONTENT ? "3 range  4 bots  5 drones  6 course" : "3 range  4 bots  5 drones  ·  B guns"],
-    accent: PLAYGROUND_ACCENTS.range,
-  },
 ];
+
+/** Thickness of every sign board. */
+export const SIGN_DEPTH = 0.12;
+
+const SOLID_SIGNS: BlockingVolume[] = PLAYGROUND_SIGNS.filter((sign) => sign.solid).map((sign) => {
+  const [x, , z] = sign.position;
+  const alongX = Math.abs(Math.cos(sign.yaw)) > 0.5;
+  const halfX = (alongX ? sign.width : SIGN_DEPTH) / 2;
+  const halfZ = (alongX ? SIGN_DEPTH : sign.width) / 2;
+  return box(x - halfX, x + halfX, z - halfZ, z + halfZ, sign.height, { material: "wall", color: "#2a2f37" });
+});
 
 // ── Combined map data ─────────────────────────────────────────
 // The movement course is internal testing content (internal.ts): without it
@@ -652,12 +769,14 @@ export const PLAYGROUND_BLOCKING_VOLUMES: readonly BlockingVolume[] = [
   ...BOT_ARENA_VOLUMES,
   ...DRONE_FIELD_VOLUMES,
   ...ACTIVATOR_PEDESTALS,
+  ...SOLID_SIGNS,
 ];
 
 export const PLAYGROUND_WALKABLE_SURFACES: readonly WalkableSurface[] = INTERNAL_CONTENT ? [...COURSE_RAMPS] : [];
 
 export const PLAYGROUND_FLOOR_MARKINGS: readonly FloorMarking[] = [
   ...(INTERNAL_CONTENT ? COURSE_MARKINGS : []),
+  ...RANGE_DISTANCE_MARKINGS,
   ...BOT_ARENA_MARKINGS,
   ...DRONE_FIELD_MARKINGS,
 ];

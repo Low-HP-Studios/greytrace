@@ -979,6 +979,15 @@ code {
   color: #000;
 }
 
+.chip-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  vertical-align: -2px;
+}
+
 .field-copy {
   display: grid;
   gap: 4px;

@@ -18,7 +18,7 @@
   gap: 14px;
   padding: 8px 16px;
   border-radius: 8px;
-  background: rgba(10, 14, 20, 0.55);
+  background: rgba(10, 14, 20, 0.66);
   border-top: 3px solid #2ec4ff;
 }
 
@@ -53,7 +53,7 @@
   transform: translateX(-50%);
   padding: 6px 14px;
   border-radius: 6px;
-  background: rgba(10, 14, 20, 0.5);
+  background: rgba(10, 14, 20, 0.62);
   font-size: 18px;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -67,7 +67,7 @@
   min-width: 230px;
   padding: 8px 12px;
   border-radius: 8px;
-  background: rgba(10, 14, 20, 0.5);
+  background: rgba(10, 14, 20, 0.62);
   font-size: 13px;
   line-height: 1.55;
 }
@@ -134,6 +134,6 @@
 }
 
 .pg-hud__state--on {
-  color: #ff8a4f;
+  color: #3fd6a5;
   opacity: 1;
 }

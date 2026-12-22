@@ -9,6 +9,7 @@ import {
   MAX_PIXEL_RATIO_OPTIONS,
   withGraphicsChange,
 } from "../graphics-presets";
+import { TARGET_COLOR_OPTIONS } from "../target-colors";
 
 type GraphicsTabProps = {
   settings: GameSettings;
@@ -21,7 +22,7 @@ type ChoiceRowProps<T> = {
   label: string;
   hint: string;
   value: T;
-  options: ReadonlyArray<{ value: T; label: string }>;
+  options: ReadonlyArray<{ value: T; label: string; swatch?: string }>;
   onChange: (value: T) => void;
 };
 
@@ -46,6 +47,9 @@ function ChoiceRow<T extends string | number>({
             className={`chip-btn ${value === option.value ? "active" : ""}`}
             onClick={() => onChange(option.value)}
           >
+            {option.swatch
+              ? <span className="chip-swatch" style={{ background: option.swatch }} />
+              : null}
             {option.label}
           </button>
         ))}
@@ -72,7 +76,7 @@ export function GraphicsTab({
     <div className="menu-sections">
       <MenuSection
         title="Quality preset"
-        blurb="Low suits older laptops; High suits strong desktop GPUs. Changing any option below switches to Custom."
+        blurb="Low suits older laptops; High suits strong desktop GPUs. Changing an option under Render quality switches to Custom."
       >
         <ChoiceRow
           label="Preset"
@@ -91,6 +95,19 @@ export function GraphicsTab({
               ...prev,
               dynamicResolution: checked,
             }))}
+        />
+      </MenuSection>
+      <MenuSection
+        title="Visibility"
+        blurb="Pick the colour you spot fastest. Purple or blue can help if red is hard for you to see."
+      >
+        <ChoiceRow
+          label="Target colour"
+          hint="Clothing of the range targets and bots"
+          value={settings.targetColor}
+          options={TARGET_COLOR_OPTIONS}
+          onChange={(targetColor) =>
+            setSettings((prev) => ({ ...prev, targetColor }))}
         />
       </MenuSection>
       <MenuSection
