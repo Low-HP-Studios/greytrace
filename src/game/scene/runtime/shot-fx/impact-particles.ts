@@ -73,6 +73,7 @@ const vertexShader = /* glsl */ `
     }
 
     float fade = fxShape.x < 0.5 ? (1.0 - t) * (1.0 - t) : 1.0 - t * t * t;
+    if (fxShape.x > 2.5) fade = 1.0 - t;
     // Dust right in front of the eye would fill the view.
     if (fxShape.x < 0.5) fade *= smoothstep(0.4, 1.4, -view.z);
     else if (fxShape.x < 1.5) fade *= smoothstep(0.25, 0.6, -view.z);
@@ -117,11 +118,15 @@ const fragmentShader = /* glsl */ `
       // Its own shade, and a light that falls off across it.
       color *= 0.7 + 0.5 * hash(vec2(7.0, 3.0)) + 0.25 * (noise(vAt * 1.6 + 5.0) - 0.5);
     } else if (vShape.x > 2.5) {
-      // Hot in the middle and gone towards an uneven edge, which has cooled.
+      // Hot in the middle, cooler towards an uneven edge. It cools much faster
+      // than it fades: white for a frame, then orange fire that burns away from
+      // the edge inwards instead of thinning out over the sky.
       float reach = 0.62 + 0.38 * noise(vAt / max(r, 1e-3) * 2.6 + 3.0);
-      float heat = pow(max(1.0 - r / reach, 0.0), 1.6) * vColor.a;
-      color = mix(vec3(0.9, 0.2, 0.02), mix(vec3(1.0, 0.55, 0.14), color, smoothstep(0.3, 0.75, heat)), smoothstep(0.02, 0.35, heat));
-      shape = smoothstep(0.0, 0.55, heat);
+      float body = pow(max(1.0 - r / reach, 0.0), 1.6);
+      float left = vColor.a;
+      float heat = body * left * left * left;
+      color = mix(vec3(0.8, 0.13, 0.01), mix(vec3(1.0, 0.36, 0.04), color, smoothstep(0.35, 0.85, heat)), smoothstep(0.0, 0.22, heat));
+      shape = smoothstep(0.0, 0.45, body - 0.55 * (1.0 - left));
     } else {
       float soft = fwidth(r);
       shape = 1.0 - smoothstep(1.0 - soft, 1.0, r);
@@ -210,7 +215,7 @@ const BODY_SPRAYS: Record<"head" | "body" | "leg", readonly Spray[]> = {
 /** A drone that breaks, at scale 1: light, sparks in all directions and a little smoke. */
 const DRONE_BREAK: readonly Spray[] = [
   spray(PUFF, 4, "#6a6660", { opacity: 0.5, size: [0.16, 0.5], length: 1, speed: 1.6, cone: 1, lift: 0.8, fall: -0.6, drag: 3, life: 0.6, glow: 0 }),
-  spray(BURST, 1, "#fff6dc", { opacity: 1, size: [1.0, 1.25], length: 1, speed: 0.01, cone: 0, lift: 0, fall: 0, drag: 1, life: 0.14, glow: 1 }),
+  spray(BURST, 1, "#ffedc0", { opacity: 1, size: [1.0, 1.25], length: 1, speed: 0.01, cone: 0, lift: 0, fall: 0, drag: 1, life: 0.16, glow: 0.3 }),
   spray(STREAK, 9, "#fff0c0", { opacity: 1, size: [0.024, 0.01], length: 0.05, speed: 9, cone: 1.2, lift: 0.8, fall: 9, drag: 2.5, life: 0.36, glow: 1 }),
 ];
 const DRONE_SPARKS_DOWN = DRONE_BREAK.slice(2);
