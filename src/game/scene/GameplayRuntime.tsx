@@ -2518,6 +2518,9 @@ export const GameplayRuntime = forwardRef<
         : null;
     }
 
+    // In a scope picture only the reticle is left of the gun: it sits on the
+    // aim at once instead of drifting in with the last of the raise.
+    const gunAimT = scopedView ? 1 : controller.getAdsLerp();
     const displayedGun = updateCharacterWeaponMesh(
       characterWeaponRef.current,
       gunsRef.current,
@@ -2528,7 +2531,7 @@ export const GameplayRuntime = forwardRef<
       characterWeaponAnchor,
       weaponAlignment,
       firstPerson,
-      controller.getAdsLerp(),
+      gunAimT,
       camera,
       forcedDisplaySlot,
       firstPerson,
@@ -2541,9 +2544,7 @@ export const GameplayRuntime = forwardRef<
     updateViewModelScale(
       (camera as THREE.PerspectiveCamera).fov,
       displayedGun ? getWeapon(displayedGun.id).adsGunFov : fov,
-      firstPerson && displayedGun && presentation.phase === "playing"
-        ? controller.getAdsLerp()
-        : 0,
+      firstPerson && displayedGun && presentation.phase === "playing" ? gunAimT : 0,
     );
 
     // First person, mantle and vault: a short dip of the camera-held gun
