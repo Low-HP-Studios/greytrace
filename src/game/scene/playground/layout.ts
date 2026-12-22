@@ -4,20 +4,23 @@ import type { TargetState } from "../../types";
 import { MAP_COLORS } from "../map-palette";
 
 /**
- * The playground: three practice areas laid out around the range spawn on the
- * one range map. Everything here is plain data: the collision (blocking
- * volumes and walkable ramps, the same format as the movement test area in
- * practice-maps.ts), the floor markings and signs drawn by PlaygroundStatic,
- * the course gates read by the course timer, and the spawn rectangles and
- * flight volumes of the bots and drones.
+ * The playground: three practice areas side by side on the one range map.
+ * Everything here is plain data: the collision (blocking volumes and walkable
+ * ramps, the same format as the movement test area in practice-maps.ts), the
+ * floor markings and signs drawn by PlaygroundStatic, the course gates read by
+ * the course timer, and the spawn rectangles and flight volumes of the bots
+ * and drones.
  *
- *            -Z (target lanes, existing range)
- *                         ^
- *   drone field   spawn (0, 6)    bot arena
- *   x -76..-34    test area z 12..30   x 34..77
- *                 movement course z 36..61
- *                         v
- *                        +Z
+ *            -Z: every area shoots this way, away from the sun
+ *        ______________________________
+ *                  | 70 m             |
+ *     open sea     |                  |____________
+ *   drone field    |   target range   |  bot arena |
+ *   x -78..-34     |   x -33.5..33.5  |  x 34..78  |
+ *   =====o==============o===================o======   firing line, z 0
+ *   the walkway between the areas                     z 0..10
+ *
+ *   internal only:  movement test area z 12..30, movement course z 36..61
  */
 
 // ── Yaw helpers ──────────────────────────────────────────────
@@ -103,7 +106,7 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
     description: "Small drones fly figure-eights, wander, dive and dart across the sky.",
     hotkey: "Digit5",
     accent: PLAYGROUND_ACCENTS.drones,
-    spawn: { position: [-40, 0, 38], yaw: YAW_NEG_X, pitch: 0.28 },
+    spawn: { position: [-56, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: 0.28 },
   },
   {
     id: "course",
@@ -616,26 +619,16 @@ const BOT_ARENA_VOLUMES: BlockingVolume[] = [
 
 // ── Drone field ───────────────────────────────────────────────
 
-const D = PLAYGROUND_ACCENTS.drones;
+const DRONE_PAD: readonly [number, number] = [-56, FIRING_LINE_Z];
+
+/** No wall behind it: the drones fly against the open sky over the sea. */
+const DRONE_LANE: Rect = { minX: -78, maxX: RANGE_LANE.minX - WALL_THICKNESS, minZ: -40, maxZ: FIRING_LINE_Z };
 
 export const DRONE_FIELD = {
   /** Drones fly inside this box (x, y, z ranges). */
-  flight: { minX: -76, maxX: -48, minY: 3.5, maxY: 20, minZ: 12, maxZ: 64 },
-  floor: { minX: -77, maxX: -34, minZ: 9, maxZ: 67 } as Rect,
+  flight: { minX: -76, maxX: -36, minY: 3.5, maxY: 20, minZ: -36, maxZ: -8 },
+  floor: { ...DRONE_LANE, maxZ: LANE_BACK_Z } as Rect,
 };
-
-const DRONE_PYLONS: Array<[number, number]> = [[-74, 14], [-74, 30], [-74, 46], [-74, 62], [-58, 66], [-58, 10]];
-
-const DRONE_FIELD_VOLUMES: BlockingVolume[] = DRONE_PYLONS.map(([x, z]) =>
-  box(x - 0.45, x + 0.45, z - 0.45, z + 0.45, 9, { material: "wall" })
-);
-
-const DRONE_FIELD_MARKINGS: FloorMarking[] = [
-  { ...DRONE_FIELD.floor, color: FLOOR_PAINT, opacity: 0.08 },
-  { minX: -42, maxX: -38, minZ: 36, maxZ: 40, color: D, opacity: 0.35 },
-  // Distance stripes at 10 m steps from the pad.
-  ...[-50, -60, -70].map((x): FloorMarking => ({ minX: x - 0.15, maxX: x + 0.15, minZ: 12, maxZ: 64, color: FLOOR_PAINT, opacity: 0.4 })),
-];
 
 // ── Sections and activators ──────────────────────────────────
 //
@@ -719,7 +712,6 @@ function besideShooter([x, z]: readonly [number, number], place: number): Pick<A
   const base: [number, number] = [x + reach * Math.cos(turn), z + reach * Math.sin(turn)];
   return { base, faceYaw: faceToward(...base, x, z) };
 }
-const DRONE_PAD: [number, number] = [-40, 38];
 
 export const ACTIVATOR_PLATES: readonly ActivatorPlate[] = [
   {
@@ -735,8 +727,7 @@ export const ACTIVATOR_PLATES: readonly ActivatorPlate[] = [
     id: "drones",
     section: "drones",
     kind: "toggle",
-    base: [-43.2, 34.6],
-    faceYaw: faceToward(-43.2, 34.6, ...DRONE_PAD),
+    ...besideShooter(DRONE_PAD, 0),
   },
 ];
 
@@ -774,9 +765,9 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
     name: "Drone field",
     area: DRONE_FIELD.floor,
     strips: [
-      ...outline({ minX: -42, maxX: -38, minZ: 36, maxZ: 40 }),
-      ...outline({ minX: DRONE_FIELD.flight.minX, maxX: DRONE_FIELD.flight.maxX, minZ: DRONE_FIELD.flight.minZ, maxZ: DRONE_FIELD.flight.maxZ }, 0.16),
-      ...baseRing([-43.2, 34.6]),
+      firingLine(DRONE_LANE),
+      ...outline(DRONE_FIELD.flight, 0.16),
+      ...plateRings("drones"),
     ],
   },
 };
@@ -840,16 +831,15 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     title: "BOT ARENA",
     lines: ["Plates on your right:", "on/off, speed, level"],
   },
-  // Seen from the drone pad (-40, 38), which looks up: further out and larger,
-  // under the lowest drones.
+  // The drone field's spawn looks up: further out and larger, under the lowest drones.
   {
-    position: [-51.5, 0, 40.6],
-    yaw: YAW_POS_X,
-    width: 3,
-    height: 1.5,
+    position: [DRONE_PAD[0] - 7, 0, FIRING_LINE_Z - 14],
+    yaw: yawFacing(0, 1),
+    width: 3.2,
+    height: 1.6,
     mount: "ground",
     title: "DRONE FIELD",
-    lines: ["Plate on your right:", "on/off"],
+    lines: ["Plate on your right: on/off", "Keys:  3 range  4 bots"],
   },
   // On the walls between the areas, for a player who looks along the line.
   {
@@ -871,13 +861,22 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     lines: ["Press 3"],
   },
   {
-    position: [-33, 0, 28],
-    yaw: yawFacing(33, -22),
-    width: 7,
-    height: 3.5,
-    mount: "posts",
+    position: [RANGE_LANE.minX, 0, FIRING_LINE_Z - 3],
+    yaw: YAW_POS_X,
+    width: 5.2,
+    height: 2.6,
+    mount: "wall",
     title: "DRONE FIELD",
     lines: ["Press 5"],
+  },
+  {
+    position: [DRONE_LANE.maxX, 0, FIRING_LINE_Z - 3],
+    yaw: YAW_NEG_X,
+    width: 5.2,
+    height: 2.6,
+    mount: "wall",
+    title: "TARGET RANGE",
+    lines: ["Press 3"],
   },
   ...(INTERNAL_CONTENT ? [COURSE_SIGN] : []),
 ];
@@ -901,7 +900,6 @@ export const PLAYGROUND_BLOCKING_VOLUMES: readonly BlockingVolume[] = [
   ...(INTERNAL_CONTENT ? COURSE_VOLUMES : []),
   ...RANGE_LANE_VOLUMES,
   ...BOT_ARENA_VOLUMES,
-  ...DRONE_FIELD_VOLUMES,
   ...ACTIVATOR_PEDESTALS,
   ...SOLID_SIGNS,
 ];
@@ -911,7 +909,6 @@ export const PLAYGROUND_WALKABLE_SURFACES: readonly WalkableSurface[] = INTERNAL
 export const PLAYGROUND_FLOOR_MARKINGS: readonly FloorMarking[] = [
   ...(INTERNAL_CONTENT ? COURSE_MARKINGS : []),
   ...RANGE_DISTANCE_MARKINGS,
-  ...DRONE_FIELD_MARKINGS,
 ];
 
 // ── Bot and drone target entries ─────────────────────────────
@@ -977,7 +974,11 @@ export function createPlaygroundTargets(): TargetState[] {
   const drones = PLAYGROUND_DRONES.map((drone, index): TargetState => ({
     id: drone.id,
     kind: "drone",
-    position: [(f.minX + f.maxX) / 2, (f.minY + f.maxY) / 2, f.minZ + (index + 0.5) * ((f.maxZ - f.minZ) / PLAYGROUND_DRONES.length)],
+    position: [
+      f.minX + (index + 0.5) * ((f.maxX - f.minX) / PLAYGROUND_DRONES.length),
+      (f.minY + f.maxY) / 2,
+      (f.minZ + f.maxZ) / 2,
+    ],
     facingYaw: 0,
     radius: 0,
     hitUntil: 0,
