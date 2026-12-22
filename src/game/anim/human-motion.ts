@@ -247,6 +247,7 @@ export class HumanMotion {
     this.wasPlanted.fill(false);
     this.pivot.fill(0);
     for (const one of this.clear) setEased(one, 0);
+    for (const one of this.roll) one.set(0, 0);
     this.turn.reset();
     this.landing.reset();
     this.blend.reset();
