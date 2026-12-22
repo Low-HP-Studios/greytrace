@@ -356,7 +356,7 @@ export type PlayerSnapshot = {
 export const DEFAULT_PLAYER_SNAPSHOT: PlayerSnapshot = {
   x: 0,
   y: 0,
-  z: 6,
+  z: 0,
   speed: 0,
   sprinting: false,
   movementTier: 'jog',
