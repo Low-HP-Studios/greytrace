@@ -136,7 +136,9 @@ float finHash(vec3 p) {
 
 float finNoise(vec3 p) {
   vec3 i = floor(p);
-  vec3 f = fract(p);
+  // Not fract(p): on a flat face that lies on a whole number, the compiler may
+  // round p differently in floor and fract, and single pixels jump a full cell.
+  vec3 f = p - i;
   f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   return mix(
     mix(mix(finHash(i), finHash(i + vec3(1, 0, 0)), f.x),
