@@ -1260,6 +1260,7 @@ export function GameRoot({
             onMapSelect={setSelectedMapId}
             loadout={settings.loadout}
             onLoadoutChange={handleLoadoutChange}
+            playOpensFullscreen={settings.windowMode === "fullscreen"}
           />
         )
         : null}

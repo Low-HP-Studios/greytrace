@@ -273,16 +273,15 @@ function readCrouchMode(
 }
 
 const FPS_CAP_VALUES: FpsCap[] = [0, 30, 60, 120, 144, 240];
-const WINDOW_MODE_VALUES: WindowMode[] = ["windowed", "fullscreen", "borderless"];
 
 function readFpsCap(value: unknown, fallback: FpsCap): FpsCap {
   return FPS_CAP_VALUES.includes(value as FpsCap) ? (value as FpsCap) : fallback;
 }
 
 function readWindowMode(value: unknown, fallback: WindowMode): WindowMode {
-  return WINDOW_MODE_VALUES.includes(value as WindowMode)
-    ? (value as WindowMode)
-    : fallback;
+  // "borderless" was saved by the retired desktop build.
+  if (value === "borderless") return "fullscreen";
+  return value === "windowed" || value === "fullscreen" ? value : fallback;
 }
 
 export function parsePersistedSettings(value: unknown): PersistedSettings {

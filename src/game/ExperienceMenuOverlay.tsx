@@ -29,6 +29,7 @@ type ExperienceMenuOverlayProps = {
   onMapSelect: (mapId: MapId) => void;
   loadout: WeaponLoadout;
   onLoadoutChange: (next: WeaponLoadout) => void;
+  playOpensFullscreen: boolean;
 };
 
 type MenuTab = "play" | "loadout" | "career";
@@ -244,6 +245,7 @@ export function ExperienceMenuOverlay({
   onMapSelect,
   loadout,
   onLoadoutChange,
+  playOpensFullscreen,
 }: ExperienceMenuOverlayProps) {
   const [activeTab, setActiveTab] = useState<MenuTab>("play");
   const modes = useMemo(getListedMenuModes, []);
@@ -295,8 +297,9 @@ export function ExperienceMenuOverlay({
       if (target?.closest(".gt-settings")) {
         return;
       }
+      // Always handled: Safari leaves fullscreen on an Escape the page ignores.
+      event.preventDefault();
       if (activeTab !== "play") {
-        event.preventDefault();
         selectTab("play", true);
       }
     };
@@ -421,6 +424,7 @@ export function ExperienceMenuOverlay({
       {fullscreen.promptVisible && activeTab === "play"
         ? (
           <FullscreenPrompt
+            playOpensFullscreen={playOpensFullscreen}
             onEnter={fullscreen.enter}
             onDismiss={fullscreen.dismissPrompt}
           />

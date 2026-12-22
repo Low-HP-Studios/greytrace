@@ -6,7 +6,8 @@ export type GraphicsPreset = "low" | "medium" | "high" | "custom";
 /** Upper limit for the device pixel ratio (HiDPI screens). */
 export type MaxPixelRatio = 1 | 1.5 | 2;
 export type ShadowQuality = "low" | "high";
-export type WindowMode = "windowed" | "fullscreen" | "borderless";
+/** Whether Play opens fullscreen. */
+export type WindowMode = "windowed" | "fullscreen";
 /**
  * "range" is the range map with the default spawn; "bots", "drones" and
  * "course" are the same map (with the playground) spawning in that area.
