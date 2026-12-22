@@ -106,9 +106,10 @@ knee and elbow poles, one rifle frame both hands derive from, finger curls); an 
 two-bone IK turns that into quaternion keys on the 52 `gt_rig` bones, every frame at
 30 fps. The body `.blend` is opened and never saved.
 
-**Licensing rule: never open, import, sample or reference any file under
-`public/assets/animations` or any Fab animation pack (e.g. "Rifle Starter") for this
-work. Their licence forbids use with AI. Poses and curves come from the script only.**
+**Licensing rule: never open, import, sample or reference any Fab animation pack (e.g.
+"Rifle Starter") for this work, including the FBX clips that were in
+`public/assets/animations` until 2026-12-22 and are still in the git history. Their
+licence forbids use with AI. Poses and curves come from the script only.**
 
 ```bash
 blender --background --python scripts/blender/make_anims.py -- --blend D:/claude/greytrace-assets/blender/bodies/gt_m_body.blend

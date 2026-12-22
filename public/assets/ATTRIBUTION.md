@@ -62,7 +62,7 @@ The older placeholders with no recorded source or licence (the gold-skin rifle a
 
 Still unrecorded: the footstep, slide and crouch sounds (`/public/assets/audio/footsteps/`, except `beach/` above), `hit.wav` and the UI sounds (`/public/assets/audio/ui/`). Record a source or replace them before release.
 
-The animation clips under `/public/assets/animations/` come from a Fab pack whose licence forbids use with AI. The base characters above do not load them; do not process them with AI tools.
+The FBX animation clips that used to be in `/public/assets/animations/` (a Fab pack whose licence forbids use with AI) were removed on 2026-12-22. The character clips that ship are our own procedural work (see Characters above). The FBX files remain in the git history before that date: do not restore them or process them with AI tools.
 
 Pipeline-ready asset locations:
 - `/public/assets/map/*.glb`
