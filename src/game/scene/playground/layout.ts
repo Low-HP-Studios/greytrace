@@ -808,9 +808,10 @@ const ACTIVATOR_PEDESTALS: BlockingVolume[] = ACTIVATOR_PLATES.map((plate) => {
 
 // ── Signs ─────────────────────────────────────────────────────
 //
-// One low board in view of each area's spawn, below the line of fire and clear
-// of the targets. The bot arena and the drone field also have a large sign on
-// posts facing the range spawn, some 40 m away, so it says only a few big words.
+// One low board in view of each area's spawn, whole in that first view on every
+// screen shape down to 4:3 at the narrowest field of view, and below the line of
+// fire. The range and the bot arena have theirs close and small: seen over its
+// top the sand shows again from 7 m, so it covers no target and no number board.
 
 const COURSE_SIGN: SignBoard = {
   position: [-25, 0, 33],
@@ -822,29 +823,27 @@ const COURSE_SIGN: SignBoard = {
   lines: ["Mantle, vault, slide, wall jump", "6 start  ·  G restart"],
 };
 
+/** A sign's place ahead of a spawn and left of its middle. */
+function besideFirstView([x, z]: readonly [number, number]): Pick<SignBoard, "position" | "yaw" | "width" | "height"> {
+  return { position: [x - 1.65, 0, z - 4.2], yaw: yawFacing(0, 1), width: 1.05, height: 0.525 };
+}
+
 export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
-  // Seen from the range spawn (0, 0), left of the lane's middle.
   {
-    position: [-4.25, 0, FIRING_LINE_Z - 6.5],
-    yaw: yawFacing(0, 1),
-    width: 1.6,
-    height: 0.8,
+    ...besideFirstView(RANGE_SPAWN),
     mount: "ground",
     title: "TARGET RANGE",
     lines: ["Plate on your right: on/off", "Keys:  4 bots  5 drones"],
   },
   {
-    position: [BOT_PAD[0] - 4.25, 0, FIRING_LINE_Z - 6.5],
-    yaw: yawFacing(0, 1),
-    width: 1.6,
-    height: 0.8,
+    ...besideFirstView(BOT_PAD),
     mount: "ground",
     title: "BOT ARENA",
     lines: ["Plates on your right:", "on/off, speed, level"],
   },
   // The drone field's spawn looks up: further out and larger, under the lowest drones.
   {
-    position: [DRONE_PAD[0] - 7, 0, FIRING_LINE_Z - 14],
+    position: [DRONE_PAD[0] - 5.2, 0, FIRING_LINE_Z - 14],
     yaw: yawFacing(0, 1),
     width: 3.2,
     height: 1.6,
