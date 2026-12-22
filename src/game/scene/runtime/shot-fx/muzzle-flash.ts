@@ -15,6 +15,10 @@ import { fxAim, fxSeconds, fxTime } from "./instance-ring";
  * is being shot at. While aiming the muzzle is close to that middle, behind the
  * gun: there the flash becomes two jets that come out left and right of the gun
  * below the sight line, with a size set on the screen instead of in metres.
+ * On the way to the eye the flash stays on the muzzle, gets smaller and keeps
+ * off the strip under the crosshair, where the target's legs are. It changes to
+ * the jets once the shot counts as aimed and the gun hides the muzzle: first the
+ * one on the gun's own side, then, with the gun in the middle, the other.
  * Through a magnified optic, where the gun is not drawn, the flash lights the
  * lower rim of the lens instead.
  */
@@ -85,6 +89,8 @@ const vertexShader = /* glsl */ `
   varying float vTongue;
   varying float vAge;
   varying float vSide;
+  varying float vJets;
+  varying float vBeside;
   void main() {
     vAt = position.xy;
     vTongue = tongue;
@@ -96,24 +102,30 @@ const vertexShader = /* glsl */ `
     vec3 muzzle = (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
     vec3 barrel = normalize((modelViewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
     float grow = 0.85 + 0.3 * vAge;
+    // Star or jets, never a mix of the two: half way it would leave the muzzle.
+    vJets = step(${ADS_READY_T.toFixed(2)}, uAim) * step(0.001, uAimed.x);
+    // Half the height of the screen, in metres at the muzzle.
+    float screen = -muzzle.z / (projectionMatrix[1][1] * gtViewModelScale);
+    vBeside = muzzle.x / screen;
+    // The nearer the muzzle comes to the target, the smaller the star; the
+    // gun hides the core of it, so its rays have to reach past the gun.
+    float room = (abs(vBeside) - 0.04) * 2.6 * screen / uShape.x;
+    float raised = mix(1.0, clamp(room, 0.7, 1.0), smoothstep(0.05, 0.35, uAim) * (1.0 - vJets));
     vec3 at;
     vSide = 0.0;
     if (tongue > 0.5) {
       vec3 across = cross(barrel, muzzle);
       float size = length(across);
       across = size > 1e-5 ? across / size : vec3(1.0, 0.0, 0.0);
-      at = muzzle + barrel * (position.y * 0.5 + 0.46) * uShape.y * grow
-        + across * position.x * uShape.y * 0.24;
+      at = muzzle + (barrel * (position.y * 0.5 + 0.46) * grow + across * position.x * 0.24) * uShape.y * raised;
     } else {
-      // Half the height of the screen, in metres at the muzzle.
-      float screen = -muzzle.z / (projectionMatrix[1][1] * gtViewModelScale);
-      float wide = uAimed.y + uAimed.x * grow;
-      float size = mix(uShape.x * grow, wide * screen, uAim * step(0.001, uAimed.x));
+      float wide = uAimed.y + uAimed.x * grow * mix(0.8, 1.0, smoothstep(${ADS_READY_T.toFixed(2)}, 0.97, uAim));
+      float size = mix(uShape.x * grow * raised, wide * screen, vJets);
       vSide = uAimed.y / wide;
-      vec3 center = muzzle + barrel * uShape.x * 0.15;
+      vec3 center = muzzle + barrel * uShape.x * raised * 0.15;
       // The gun covers more of the view further down: the jets come out where
       // it is narrow, right under the sights.
-      center.y = mix(center.y, clamp(center.y, -0.17 * screen, -0.14 * screen), uAim);
+      center.y = mix(center.y, clamp(center.y, -0.17 * screen, -0.14 * screen), vJets);
       at = center + vec3(position.xy, 0.0) * size;
       at = mix(at, vec3(position.x, position.y * 0.5 - 0.5, 0.0) * screen + vec3(0.0, 0.0, muzzle.z), uLens);
     }
@@ -135,6 +147,9 @@ const fragmentShader = /* glsl */ `
   varying float vTongue;
   varying float vAge;
   varying float vSide;
+  varying float vJets;
+  /** How far the muzzle is to the right of the middle of the screen. */
+  varying float vBeside;
 
   float hash(float n) { return fract(sin(n * 91.345 + uShot.z * 47.13) * 4375.85); }
   float noise(float x) {
@@ -179,7 +194,7 @@ const fragmentShader = /* glsl */ `
       float end = (0.4 + 0.6 * blast * mix(0.7, 1.0, hash(hand + 31.0))) * frayed;
       float jets = pow(max(1.0 - away / end, 0.0), 1.4) * 1.15 + 0.35 * exp(-away * away * 30.0);
       jets *= smoothstep(1.0, 0.8, away);
-      heat = mix(heat, jets, uAim * step(0.001, uAimed.x));
+      heat = mix(heat, jets, vJets);
     }
     heat *= uShot.w * (1.0 - vAge * vAge);
 
@@ -188,6 +203,12 @@ const fragmentShader = /* glsl */ `
     float middle = length(vScreen);
     float aimed = smoothstep(0.08, 0.17, middle) * (1.0 - smoothstep(-0.1, 0.03, vScreen.y));
     heat *= mix(smoothstep(0.02, 0.1, middle), aimed, uAim);
+    // Raising or lowering, the gun is still beside the target and hides nothing
+    // of it, and light on the far side of the target would hang in the air.
+    float between = smoothstep(0.05, 0.35, uAim) * (1.0 - smoothstep(0.95, 1.0, uAim));
+    float clear = smoothstep(0.045, 0.1, abs(vScreen.x));
+    clear *= mix(1.0, 1.0 - smoothstep(0.014, 0.032, abs(vBeside)), step(vScreen.x * vBeside, 0.0));
+    heat *= mix(1.0, clear, between);
     // The lens shows the target down to its feet: only its lower rim lights up.
     float rim = 0.5 * smoothstep(0.58, 0.88, middle) * (1.0 - smoothstep(0.9, 1.0, middle)) * smoothstep(-0.2, -0.75, vScreen.y);
     rim *= 0.65 + 0.7 * noise(atan(vScreen.x, -vScreen.y) * 5.0 + 20.0);
