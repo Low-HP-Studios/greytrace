@@ -74,8 +74,7 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
   {
     id: "range",
     name: "Target range",
-    // The dummies stand at z -20..-68 (target-logic.ts), the firing line at z 2.
-    description: "Static dummies, 22 to 70 m from the firing line.",
+    description: "Static dummies, 20 to 70 m from the firing line.",
     hotkey: "Digit3",
     accent: PLAYGROUND_ACCENTS.range,
     spawn: { position: [0, 0, 6], yaw: YAW_NEG_Z, pitch: -0.05 },
@@ -197,10 +196,10 @@ type RangeDistanceLine = { metres: number; lineWidth: number; boardX: number; bo
 
 const RANGE_DISTANCE_LINES: readonly RangeDistanceLine[] = [
   { metres: 10, lineWidth: 0.25, boardX: -7.2, boardHeight: 0.6 },
-  { metres: 20, lineWidth: 0.6, boardX: -11, boardHeight: 0.85 },
-  { metres: 30, lineWidth: 1, boardX: -13.9, boardHeight: 1.1 },
-  { metres: 50, lineWidth: 1.8, boardX: -19.5, boardHeight: 1.5 },
-  { metres: 70, lineWidth: 2.8, boardX: -24.3, boardHeight: 1.9 },
+  { metres: 20, lineWidth: 0.6, boardX: -10.75, boardHeight: 0.85 },
+  { metres: 30, lineWidth: 1, boardX: -13.3, boardHeight: 1.1 },
+  { metres: 50, lineWidth: 1.8, boardX: -18.45, boardHeight: 1.5 },
+  { metres: 70, lineWidth: 2.8, boardX: -22, boardHeight: 1.9 },
 ];
 
 const RANGE_DISTANCE_MARKINGS: FloorMarking[] = RANGE_DISTANCE_LINES.map(({ metres, lineWidth }) => ({
@@ -226,6 +225,30 @@ export const RANGE_DISTANCE_BOARDS: readonly DistanceBoard[] = RANGE_DISTANCE_LI
     };
   },
 );
+
+// ── Range dummies ────────────────────────────────────────────
+//
+// One row on each distance line, so the number beside a row is the range of
+// every dummy in it. The x places are chosen as seen from the spawn: no dummy
+// stands in front of another or of a distance board (the gap left of centre).
+// They all face the spawn, so width and hit zones are the same everywhere.
+
+const RANGE_DUMMY_ROWS: ReadonlyArray<{ metres: number; x: readonly number[] }> = [
+  { metres: 20, x: [-48, -34, -18, 0, 16, 32, 46] },
+  { metres: 30, x: [-42, -8, 5, 14, 29, 42] },
+  { metres: 50, x: [-52, -35, -5, 12.5, 28, 58] },
+  { metres: 70, x: [-43.5, -12, 5.5, 23, 44, 60] },
+];
+
+export const RANGE_DUMMIES: ReadonlyArray<{ position: [number, number, number]; yaw: number }> = RANGE_DUMMY_ROWS
+  .flatMap(({ metres, x: row }) => {
+    const z = RANGE_FIRING_LINE_Z - metres;
+    const [spawnX, , spawnZ] = getPlaygroundArea("range").spawn.position;
+    return row.map((x): { position: [number, number, number]; yaw: number } => ({
+      position: [x, 0, z],
+      yaw: yawFacing(spawnX - x, spawnZ - z),
+    }));
+  });
 
 // ── Movement course ───────────────────────────────────────────
 //
@@ -684,7 +707,7 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
   range: {
     id: "range",
     name: "Target lanes",
-    // Everything in front of the spawn (the dummies stand at z -20..-68).
+    // Everything in front of the spawn (the dummies stand at z -18..-68).
     area: { minX: -80, maxX: 80, minZ: -80, maxZ: 12 },
     strips: [
       // Firing line in front of the spawn.
