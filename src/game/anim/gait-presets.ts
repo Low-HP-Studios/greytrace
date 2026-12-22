@@ -9,62 +9,65 @@ const DEG = Math.PI / 180;
  * turned into it. Lengths are metres on the 1.65 m body.
  */
 const JOG_FORWARD: Gait = {
-  cadence: 188, speed: 5.6, duty: 0.22, ahead: -0.085, width: 0.035,
+  cadence: 188, speed: 5.6, duty: 0.22, ahead: -0.1, width: 0.035,
   hipHeight: 0.945, bounce: 0.028, bounceLow: 0.095, sway: 0.006, chestSway: 0.02,
-  pelvisYaw: 9 * DEG, pelvisDrop: 5 * DEG, chestYaw: 4 * DEG,
+  pelvisYaw: 9 * DEG, pelvisDrop: 5 * DEG, chestYaw: 6 * DEG,
   hipFold: 0, chestFold: 3 * DEG, hipLean: 9 * DEG, chestLean: 12 * DEG, leanRock: 1.4 * DEG,
   land: -7 * DEG, flatAt: 0.24, heelUpAt: 0.36, leave: 58 * DEG,
-  thigh: 50 * DEG, thighAt: 0.66, knee: 104 * DEG, kneeAt: 0.45, ankle: -9 * DEG, clear: 0.05,
+  thigh: 60 * DEG, thighAt: 0.63, knee: 108 * DEG, kneeAt: 0.46, ankle: -7 * DEG, clear: 0.05,
   toeOut: 5 * DEG,
 };
 
 const JOG_SIDE: Gait = {
   ...JOG_FORWARD,
-  cadence: 188, speed: 5, duty: 0.235, ahead: -0.075, width: 0.045, hipHeight: 0.935,
-  pelvisYaw: 8 * DEG, chestYaw: 3 * DEG, hipFold: 3 * DEG, chestFold: 8 * DEG, hipLean: 5 * DEG, chestLean: 4 * DEG,
-  leave: 54 * DEG, thigh: 46 * DEG, knee: 95 * DEG,
+  cadence: 188, speed: 5, duty: 0.235, ahead: -0.1, width: 0.045, hipHeight: 0.935,
+  pelvisYaw: 8 * DEG, chestYaw: 4 * DEG, hipFold: 3 * DEG, chestFold: 8 * DEG, hipLean: 8 * DEG, chestLean: 7 * DEG,
+  leave: 54 * DEG, thigh: 54 * DEG, knee: 100 * DEG,
 };
 
 const JOG_BACK: Gait = {
-  cadence: 226, speed: 4.5, duty: 0.3, ahead: 0.03, width: 0.06,
+  cadence: 226, speed: 4.5, duty: 0.28, ahead: 0, width: 0.06,
   hipHeight: 0.92, bounce: 0.018, bounceLow: 0.14, sway: 0.008, chestSway: 0.02,
   pelvisYaw: 6 * DEG, pelvisDrop: 4 * DEG, chestYaw: 3 * DEG,
   // Bent forward: the weight stays in front of the feet that push.
   hipFold: 5 * DEG, chestFold: 11 * DEG, hipLean: 0, chestLean: 1 * DEG, leanRock: 1 * DEG,
   land: 22 * DEG, flatAt: 0.4, heelUpAt: 0.6, leave: 14 * DEG,
-  thigh: 44 * DEG, thighAt: 0.2, knee: 92 * DEG, kneeAt: 0.42, ankle: -8 * DEG, clear: 0.06,
+  thigh: 48 * DEG, thighAt: 0.24, knee: 94 * DEG, kneeAt: 0.4, ankle: -8 * DEG, clear: 0.06,
   toeOut: 8 * DEG,
 };
 
 const CROUCH_FORWARD: Gait = {
-  cadence: 190, speed: 2.7, duty: 0.54, ahead: 0.12, width: 0.075,
-  hipHeight: 0.74, bounce: 0.011, bounceLow: 0.03, sway: 0.012, chestSway: 0,
+  cadence: 214, speed: 2.7, duty: 0.51, ahead: 0.05, width: 0.075,
+  // The head decides the height (human-motion.ts); this is about where it ends up.
+  hipHeight: 0.67, bounce: 0.011, bounceLow: 0.03, sway: 0.012, chestSway: 0,
   pelvisYaw: 9 * DEG, pelvisDrop: 3 * DEG, chestYaw: 3 * DEG,
   hipFold: 15 * DEG, chestFold: 26 * DEG, hipLean: 3 * DEG, chestLean: 4 * DEG, leanRock: 0.8 * DEG,
   land: -10 * DEG, flatAt: 0.16, heelUpAt: 0.5, leave: 48 * DEG,
-  thigh: 78 * DEG, thighAt: 0.66, knee: 118 * DEG, kneeAt: 0.42, ankle: -16 * DEG, clear: 0.05,
+  thigh: 74 * DEG, thighAt: 0.68, knee: 114 * DEG, kneeAt: 0.42, ankle: -16 * DEG, clear: 0.05,
   toeOut: 8 * DEG,
 };
 
 const CROUCH_SIDE: Gait = {
   ...CROUCH_FORWARD,
-  cadence: 188, speed: 2.4, width: 0.08, hipFold: 13 * DEG, chestFold: 25 * DEG, leave: 40 * DEG,
+  // Short, quick, low steps, and leaning a little away: the hips stay over the feet, not behind them.
+  cadence: 232, speed: 2.4, duty: 0.52, ahead: -0.05, width: 0.08, hipFold: 13 * DEG, chestFold: 25 * DEG,
+  hipLean: -4 * DEG, chestLean: -4 * DEG, leave: 40 * DEG, thigh: 66 * DEG, knee: 110 * DEG,
 };
 
 const CROUCH_BACK: Gait = {
   ...CROUCH_FORWARD,
-  cadence: 192, speed: 2.2, duty: 0.55, ahead: 0.13, width: 0.09, hipFold: 15 * DEG, chestFold: 27 * DEG, hipLean: 0, chestLean: 0,
+  cadence: 208, speed: 2.2, duty: 0.54, ahead: 0.06, width: 0.09, hipFold: 15 * DEG, chestFold: 27 * DEG, hipLean: 0, chestLean: 0,
   land: 18 * DEG, flatAt: 0.3, heelUpAt: 0.7, leave: 10 * DEG,
   thigh: 80 * DEG, thighAt: 0.3, knee: 116 * DEG, kneeAt: 0.45, ankle: -14 * DEG,
 };
 
 const SPRINT: Gait = {
   ...JOG_FORWARD,
-  cadence: 230, speed: 8.6, duty: 0.185, ahead: -0.085, width: 0.025,
+  cadence: 230, speed: 8.6, duty: 0.185, ahead: -0.105, width: 0.025,
   hipHeight: 0.955, bounce: 0.026, bounceLow: 0.09, pelvisYaw: 11 * DEG, pelvisDrop: 5 * DEG, chestYaw: 7 * DEG,
   hipLean: 12 * DEG, chestLean: 18 * DEG,
   land: 6 * DEG, flatAt: 0.3, heelUpAt: 0.34, leave: 62 * DEG,
-  thigh: 66 * DEG, thighAt: 0.67, knee: 120 * DEG, kneeAt: 0.48,
+  thigh: 72 * DEG, thighAt: 0.64, knee: 120 * DEG, kneeAt: 0.48,
 };
 
 const COLUMNS = { JOG_FORWARD, JOG_SIDE, JOG_BACK, CROUCH_FORWARD, CROUCH_SIDE, CROUCH_BACK, SPRINT };
