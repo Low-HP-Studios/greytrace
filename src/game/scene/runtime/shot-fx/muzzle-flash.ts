@@ -39,7 +39,7 @@ type FlashStyle = {
 };
 
 const CLASS_STYLE: Record<WeaponClass, FlashStyle> = {
-  sidearm: { radius: 0.1, tongue: 0.13, rays: 5, jets: 0, fill: 0.35, strength: 0.9, durationMs: 36, aimedReach: 0.24, aimedSide: 0.12 },
+  sidearm: { radius: 0.1, tongue: 0.13, rays: 5, jets: 0, fill: 0.35, strength: 0.9, durationMs: 36, aimedReach: 0.26, aimedSide: 0.2 },
   smg: { radius: 0.1, tongue: 0.17, rays: 5, jets: 0, fill: 0.25, strength: 0.9, durationMs: 34, aimedReach: 0.24, aimedSide: 0.12 },
   rifle: { radius: 0.14, tongue: 0.26, rays: 6, jets: 0.25, fill: 0.2, strength: 1, durationMs: 40, aimedReach: 0.28, aimedSide: 0.12 },
   shotgun: { radius: 0.17, tongue: 0.36, rays: 9, jets: 0, fill: 0.8, strength: 1, durationMs: 60, aimedReach: 0.36, aimedSide: 0.08 },
@@ -48,7 +48,7 @@ const CLASS_STYLE: Record<WeaponClass, FlashStyle> = {
 };
 
 const GUN_STYLE: Partial<Record<WeaponId, Partial<FlashStyle>>> = {
-  hornet: { radius: 0.085, tongue: 0.1, durationMs: 30, aimedReach: 0.26, aimedSide: 0.2 },
+  hornet: { radius: 0.085, tongue: 0.1, durationMs: 30 },
   anvil: { radius: 0.145, tongue: 0.24, rays: 7, jets: 0.5, fill: 0.6, strength: 1, durationMs: 55, aimedReach: 0.34, aimedSide: 0.15 },
   // Suppressed: a dull glow in the end cap and nothing else.
   hush: { radius: 0.03, tongue: 0, fill: 1, strength: 0.3, durationMs: 26, aimedReach: 0 },
@@ -189,7 +189,7 @@ const fragmentShader = /* glsl */ `
     float aimed = smoothstep(0.08, 0.17, middle) * (1.0 - smoothstep(-0.1, 0.03, vScreen.y));
     heat *= mix(smoothstep(0.02, 0.1, middle), aimed, uAim);
     // The lens shows the target down to its feet: only its lower rim lights up.
-    float rim = 0.5 * smoothstep(0.58, 0.88, middle) * smoothstep(-0.2, -0.75, vScreen.y);
+    float rim = 0.5 * smoothstep(0.58, 0.88, middle) * (1.0 - smoothstep(0.9, 1.0, middle)) * smoothstep(-0.2, -0.75, vScreen.y);
     rim *= 0.65 + 0.7 * noise(atan(vScreen.x, -vScreen.y) * 5.0 + 20.0);
     heat = mix(heat, rim * uShot.w * (1.0 - vAge * vAge) * (1.0 - vTongue), uLens);
 
