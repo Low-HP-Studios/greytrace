@@ -9,7 +9,7 @@ import { PoseBlend, type Slip } from "./pose-blend";
 import { slideLegs, slideTrunk, slideYawOf } from "./slide";
 import { CROUCH, STAND, stanceFoot } from "./stances";
 import { TurnSteps } from "./turn-steps";
-import { moveLook, PEEK_HEEL, upperBody } from "./upper-body";
+import { moveLean, moveLook, PEEK_HEEL, upperBody } from "./upper-body";
 
 /**
  * Our own body motion, made by code: standing and turning on the spot, walking,
@@ -291,8 +291,10 @@ export class HumanMotion {
     this.measureSlip(input, changed, turned, dt);
     const planted = mode === "stand" ? null : mode === "move" ? this.legs.planted : NOT_PLANTED;
     moveLook(input, this.pose, -1);
+    moveLean(input, this.pose, -1);
     this.blend.apply(this.pose, dt, changed, planted, this.slip);
     moveLook(input, this.pose, 1);
+    moveLean(input, this.pose, 1);
     for (let i = 0; i < 2; i += 1) {
       const foot = this.pose.feet[i];
       foot.kneeYaw += this.pivot[i] * PIVOT_KNEE;

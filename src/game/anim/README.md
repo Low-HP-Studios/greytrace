@@ -65,7 +65,8 @@ const easing = new StanceEasing();
 (crouch, sprint and aim 0 or 1, lean -1, 0 or 1), then read `crouch`, `lean`, `sprint` and
 `aim`. Do not pass the camera's damped values: they start at full speed, which jerks the
 head. `sprint` is 0 while crouched, sliding or aiming. A value that jumps by more than 0.4
-in one frame is blended over, but that is a net, not a way to work.
+in one frame is blended over, but that is a net, not a way to work. `lean` has no such net:
+the body keeps to it in every frame, also while one motion goes over to another.
 
 **From `AnimationInput`** (phase 2 blueprint): the velocities, `verticalSpeed`, `grounded`,
 `aimYaw`, `aimPitch` and `slide.active` fit as they are (`slide.active` only without the

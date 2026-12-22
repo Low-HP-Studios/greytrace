@@ -64,19 +64,33 @@ export function moveLook(input: UpperInput, pose: HumanPose, way: 1 | -1): void 
   pose.gun.turn.front -= look;
 }
 
+/** The hips lead a peek, the chest and head follow. */
+const late = (lean: number) => lean * (0.55 + 0.45 * Math.abs(lean));
+
+/**
+ * Takes the peek's way to the side out of a finished pose, or puts it back: it is
+ * eased already, and a wall may cut it short. Eye and body have to keep to it while
+ * the legs go over to another motion.
+ */
+export function moveLean(input: UpperInput, pose: HumanPose, way: 1 | -1): void {
+  const { hips, chest, headTurn, gun } = pose;
+  const lean = input.lean * way;
+  const follow = late(input.lean) * way;
+  // To the left is +X.
+  pose.head.x -= lean * PEEK_TRAVEL;
+  hips.side -= lean * PEEK.hipTilt;
+  hips.yaw -= lean * PEEK.hipYaw;
+  chest.side -= follow * PEEK.chestTilt * lerp(1, PEEK.pistolChest, input.pistol);
+  chest.yaw -= follow * PEEK.chestYaw;
+  headTurn.side -= follow * PEEK.headTilt;
+  gun.roll += follow * PEEK.headTilt;
+}
+
 /** Lays the look pitch and the peek over the trunk, and puts the gun in the shoulder. */
 export function upperBody(input: UpperInput, pose: HumanPose): void {
   const { aimPitch, lean, crouch, sprint, aim, pistol } = input;
   const { hips, chest, headTurn, gun } = pose;
   const out = Math.abs(lean);
-  // To the left is +X.
-  pose.head.x -= lean * PEEK_TRAVEL;
-  // The hips lead, the chest and head follow.
-  const late = lean * (0.55 + 0.45 * out);
-  hips.side -= lean * PEEK.hipTilt;
-  chest.side -= late * PEEK.chestTilt * lerp(1, PEEK.pistolChest, pistol);
-  hips.yaw -= lean * PEEK.hipYaw;
-  chest.yaw -= late * PEEK.chestYaw;
   chest.front += out * PEEK.front;
   pose.hipHeight -= out * lerp(PEEK.drop, PEEK.crouchDrop, crouch);
 
@@ -86,18 +100,19 @@ export function upperBody(input: UpperInput, pose: HumanPose): void {
   hips.front -= aimPitch * LOOK.hips * follow;
   chest.front += -aimPitch * LOOK.chest * follow + AIM.chestFront * aim;
   headTurn.yaw = AIM.headYaw * cheek;
-  headTurn.side = -late * PEEK.headTilt + AIM.headSide * cheek;
+  headTurn.side = AIM.headSide * cheek;
   headTurn.front = -aimPitch * LOOK.head * follow + 3 * DEG + AIM.headFront * cheek;
 
   // Out to the right that shoulder drops: the gun stays at the cheek.
-  const under = Math.max(0, late);
+  const under = Math.max(0, late(lean));
   gun.pocket[0] = -0.142 + 0.03 * under + AIM.pocketIn * aim;
   gun.pocket[1] = -0.03 + 0.05 * under + AIM.pocketUp * aim;
   gun.pocket[2] = 0.055;
   gun.turn.yaw = 0;
   gun.turn.side = 0;
   gun.turn.front = -aimPitch * follow + lerp(CARRY, CARRY_CROUCHED, crouch) * (1 - aim);
-  gun.roll = late * PEEK.headTilt;
+  gun.roll = 0;
+  moveLean(input, pose, 1);
   gun.shoulderForward[0] = 16 * DEG + AIM.shoulderForward * aim;
   gun.shoulderForward[1] = 6 * DEG + AIM.shoulderForward * aim;
   gun.shoulderUp[0] = 4 * DEG + AIM.shoulderUp * aim;
