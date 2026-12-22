@@ -84,7 +84,10 @@ type UsePlayerControllerOptions = {
   cameraEnabled: boolean;
   onAction: (action: PlayerAction) => void;
   onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
+  /** The fire button went down or up; called from the input event itself. */
   onTriggerChange: (firing: boolean) => void;
+  /** Held input was dropped (pause, lost pointer): forget clicks not fired yet. */
+  onTriggerCancel: () => void;
   onUserGesture: () => void;
   getWeaponEquipped: () => boolean;
   getActiveWeapon: () => WeaponKind;
@@ -402,6 +405,7 @@ export function usePlayerController({
   onAction,
   onPlayerSnapshot,
   onTriggerChange,
+  onTriggerCancel,
   onUserGesture,
   getWeaponEquipped,
   getActiveWeapon,
@@ -554,6 +558,7 @@ export function usePlayerController({
   });
   const actionCallbackRef = useRef(onAction);
   const triggerCallbackRef = useRef(onTriggerChange);
+  const triggerCancelCallbackRef = useRef(onTriggerCancel);
   const snapshotCallbackRef = useRef(onPlayerSnapshot);
   const userGestureCallbackRef = useRef(onUserGesture);
   const weaponEquippedGetterRef = useRef(getWeaponEquipped);
@@ -614,6 +619,7 @@ export function usePlayerController({
     mouseAdsHeldRef.current = false;
     adsRef.current = false;
     syncTriggerHeld(false);
+    triggerCancelCallbackRef.current();
   }, [syncTriggerHeld]);
 
   const getSlidePhaseProgress = useCallback((nowMs: number) => {
@@ -945,7 +951,8 @@ export function usePlayerController({
 
   useEffect(() => {
     triggerCallbackRef.current = onTriggerChange;
-  }, [onTriggerChange]);
+    triggerCancelCallbackRef.current = onTriggerCancel;
+  }, [onTriggerCancel, onTriggerChange]);
 
   useEffect(() => {
     snapshotCallbackRef.current = onPlayerSnapshot;

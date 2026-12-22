@@ -1100,9 +1100,16 @@ export const GameplayRuntime = forwardRef<
 
   const handleTriggerChange = useCallback((firing: boolean) => {
     rifleFireIntentRef.current = firing;
-    if (!firing) {
-      weaponRef.current.setTriggerHeld(false);
+    if (firing) {
+      weaponRef.current.pressTrigger(performance.now());
+    } else {
+      weaponRef.current.releaseTrigger();
     }
+  }, []);
+
+  const handleTriggerCancel = useCallback(() => {
+    rifleFireIntentRef.current = false;
+    weaponRef.current.cancelTrigger();
   }, []);
 
   const handleUserGesture = useCallback(() => {
@@ -1167,6 +1174,7 @@ export const GameplayRuntime = forwardRef<
     onAction: handleAction,
     onPlayerSnapshot: handlePlayerSnapshot,
     onTriggerChange: handleTriggerChange,
+    onTriggerCancel: handleTriggerCancel,
     onUserGesture: handleUserGesture,
     getWeaponEquipped: handleGetWeaponEquipped,
     getActiveWeapon: handleGetActiveWeapon,
@@ -1984,9 +1992,6 @@ export const GameplayRuntime = forwardRef<
       rifleReadyPoseActive = false;
     }
 
-    const triggerHeldForWeapon = fireInputHeld;
-    weapon.setTriggerHeld(triggerHeldForWeapon);
-
     const crouchPose = crouchTransitionState !== "idle"
       ? currentCrouchPose
       : crouched
@@ -2651,7 +2656,7 @@ export const GameplayRuntime = forwardRef<
       displayedGun?.parts ?? null,
       nowMs,
       shots,
-      triggerHeldForWeapon,
+      fireInputHeld,
       reloadFrame.active ? reloadFrame : null,
       dryFires,
       displayedSlotAmmo <= 0,
