@@ -106,7 +106,19 @@ function roomForEye(
     const enterZ = Math.abs(z) < 1e-6 ? (Math.abs(boxZ) < halfZ ? -Infinity : Infinity) : (boxZ - Math.sign(z) * halfZ) / z;
     const leaveZ = Math.abs(z) < 1e-6 ? Infinity : (boxZ + Math.sign(z) * halfZ) / z;
     const enter = Math.max(0, enterX, enterZ);
-    if (enter < Math.min(free, leaveX, leaveZ)) free = enter;
+    if (enter >= Math.min(free, leaveX, leaveZ)) continue;
+    // At a corner the grown box is round: walking past one, the peek comes in bit by bit.
+    const cornerX = boxX + Math.sign(enter * x - boxX) * size[0] / 2;
+    const cornerZ = boxZ + Math.sign(enter * z - boxZ) * size[2] / 2;
+    if (Math.abs(enter * x - boxX) > size[0] / 2 && Math.abs(enter * z - boxZ) > size[2] / 2) {
+      const along = cornerX * x + cornerZ * z;
+      const outside = cornerX * cornerX + cornerZ * cornerZ - EYE_ROOM * EYE_ROOM;
+      const under = along * along - outside;
+      if (outside > 0 && (along <= 0 || under <= 0)) continue;
+      free = Math.min(free, Math.max(0, along - Math.sqrt(under)));
+    } else {
+      free = enter;
+    }
   }
   return free;
 }
