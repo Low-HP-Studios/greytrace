@@ -15,6 +15,9 @@ import { FINISH_ZONES } from "./zones";
  * finish shader on a built gun rig. The model files themselves know nothing
  * about finishes; without finish data (or when a model no longer matches it)
  * the gun simply keeps its factory look.
+ *
+ * The finish shader takes several times longer to compile than the plain gun
+ * material, so a gun keeps its own material until it first wears a finish.
  */
 
 const FINISH_DIR = "/assets/weapons/finishes";
@@ -40,6 +43,9 @@ export type ModelFinishData = ModelZones & {
 
 /** A loaded model file with its finish data, as the rig was built from it. */
 export type FinishSource = { scene: THREE.Object3D; data: ModelFinishData | null };
+
+/** Compiles the materials under `objects` for the scene they will be drawn in. */
+export type CompileAhead = (objects: THREE.Object3D) => Promise<unknown>;
 
 let zonesRequest: Promise<Record<string, ModelZones>> | null = null;
 const dataRequests = new Map<string, Promise<ModelFinishData | null>>();
@@ -101,33 +107,44 @@ function buildFinishAttribute(
   return new THREE.BufferAttribute(values, 4);
 }
 
+/** A new geometry that shares every buffer with `source`. */
+export function shareGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setIndex(source.index);
+  for (const name of Object.keys(source.attributes)) {
+    geometry.setAttribute(name, source.attributes[name]);
+  }
+  for (const { start, count, materialIndex } of source.groups) {
+    geometry.addGroup(start, count, materialIndex);
+  }
+  geometry.boundingBox = source.boundingBox;
+  geometry.boundingSphere = source.boundingSphere;
+  return geometry;
+}
+
 export class GunFinish {
   private readonly uniforms: FinishUniforms;
   private readonly edges = new Map<THREE.BufferGeometry, THREE.Texture>();
   private readonly materials: THREE.Material[] = [];
   /** Rear and front end of the receiver along the barrel, mm. */
   private receiver: readonly [number, number] = [-Infinity, Infinity];
-  private current: FinishId;
+  private current: FinishId = DEFAULT_FINISH_ID;
+  private dressing: Promise<void> | null = null;
 
   /**
    * Call right after buildGunRig, before the rig is moved or cloned: the
-   * parts must be at rest. The first source is the gun itself. `dress` then puts the shader on each instance.
+   * parts must be at rest. The first source is the gun itself.
    */
-  constructor(
-    rig: GunRig,
-    sources: readonly FinishSource[],
-    detail: THREE.Texture = getFinishDetailTexture(),
-  ) {
-    this.uniforms = createFinishUniforms(DEFAULT_FINISH_ID, detail);
-    this.current = DEFAULT_FINISH_ID;
-    // The rig shares its geometry with the cached models: find each mesh's data by it.
-    const known = new Map<THREE.BufferGeometry, { runs: number[]; data: ModelFinishData }>();
+  constructor(rig: GunRig, sources: readonly FinishSource[]) {
+    this.uniforms = createFinishUniforms(DEFAULT_FINISH_ID);
+    // The rig shares its vertex buffers with the cached models: find each mesh's data by them.
+    const known = new Map<unknown, { runs: number[]; data: ModelFinishData }>();
     for (const { scene, data } of sources) {
       if (!data) continue;
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
         const runs = mesh.isMesh ? data.meshes[mesh.name] : undefined;
-        if (runs) known.set(mesh.geometry, { runs, data });
+        if (runs) known.set(mesh.geometry.getAttribute("position"), { runs, data });
       });
     }
     const box = new THREE.Box3();
@@ -135,7 +152,7 @@ export class GunFinish {
     const rootInverse = new THREE.Matrix4().copy(rig.root.matrixWorld).invert();
     rig.root.traverse((object) => {
       const mesh = object as THREE.Mesh;
-      const entry = mesh.isMesh ? known.get(mesh.geometry) : undefined;
+      const entry = mesh.isMesh ? known.get(mesh.geometry.getAttribute("position")) : undefined;
       if (!entry) return;
       toGun.multiplyMatrices(rootInverse, mesh.matrixWorld);
       const attribute = buildFinishAttribute(mesh.geometry, toGun, entry.runs);
@@ -143,16 +160,8 @@ export class GunFinish {
         console.warn(`[Finishes] ${mesh.name} does not match its finish data: factory look only`);
         return;
       }
-      // A new geometry that shares every buffer with the cached model.
-      const source = mesh.geometry;
-      const geometry = new THREE.BufferGeometry();
-      geometry.setIndex(source.index);
-      for (const name of Object.keys(source.attributes)) {
-        geometry.setAttribute(name, source.attributes[name]);
-      }
+      const geometry = shareGeometry(mesh.geometry);
       geometry.setAttribute("gtFinish", attribute);
-      geometry.boundingBox = source.boundingBox;
-      geometry.boundingSphere = source.boundingSphere;
       mesh.geometry = geometry;
       this.edges.set(geometry, entry.data.edge);
       box.union(new THREE.Box3().setFromBufferAttribute(attribute));
@@ -168,10 +177,6 @@ export class GunFinish {
         (receiver[0] + receiver[1]) / 2,
       );
     }
-  }
-
-  get id() {
-    return this.current;
   }
 
   /**
@@ -198,28 +203,64 @@ export class GunFinish {
     return box;
   }
 
-  /** Gives the meshes under `root` their own materials with the finish on them. */
-  dress(root: THREE.Object3D) {
+  /**
+   * Shows a finish on every instance of the gun in `roots`. The first finish
+   * compiles its shader in the background and appears when that is done; from
+   * then on a change costs nothing and shows in the next frame.
+   */
+  wear(
+    id: FinishId,
+    roots: readonly THREE.Object3D[],
+    compile: CompileAhead,
+    getDetail: () => THREE.Texture = getFinishDetailTexture,
+  ): Promise<void> {
+    if (this.current !== id) {
+      this.current = id;
+      setFinishUniforms(this.uniforms, id);
+    }
+    if (!this.dressing) {
+      if (id === DEFAULT_FINISH_ID || this.edges.size === 0) return Promise.resolve();
+      this.uniforms.uFinDetail.value = getDetail();
+      this.dressing = this.dress(roots, compile);
+    }
+    return this.dressing;
+  }
+
+  private async dress(roots: readonly THREE.Object3D[], compile: CompileAhead) {
     const dressed = new Map<THREE.Material, THREE.Material>();
-    root.traverse((object) => {
-      const mesh = object as THREE.Mesh;
-      const edge = mesh.isMesh ? this.edges.get(mesh.geometry) : undefined;
-      if (!edge || Array.isArray(mesh.material)) return;
-      let material = dressed.get(mesh.material);
-      if (!material) {
-        const source = mesh.material;
-        material = source.clone();
-        // clone() leaves an earlier shader patch (the view model's) behind.
-        if (Object.prototype.hasOwnProperty.call(source, "onBeforeCompile")) {
-          material.onBeforeCompile = source.onBeforeCompile;
-          material.customProgramCacheKey = source.customProgramCacheKey;
+    const changes: { mesh: THREE.Mesh; material: THREE.Material }[] = [];
+    const standIns = new THREE.Group();
+    for (const root of roots) {
+      root.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        const edge = mesh.isMesh ? this.edges.get(mesh.geometry) : undefined;
+        if (!edge || Array.isArray(mesh.material)) return;
+        let material = dressed.get(mesh.material);
+        if (!material) {
+          material = this.createMaterial(mesh.material, edge);
+          dressed.set(mesh.material, material);
         }
-        addFinishShader(material, this.uniforms, edge);
-        dressed.set(source, material);
-        this.materials.push(material);
-      }
-      mesh.material = material;
-    });
+        changes.push({ mesh, material });
+        const standIn = new THREE.Mesh(mesh.geometry, material);
+        standIn.receiveShadow = mesh.receiveShadow;
+        standIns.add(standIn);
+      });
+    }
+    // If this fails the shader compiles on its first draw instead.
+    await compile(standIns).catch(() => undefined);
+    for (const { mesh, material } of changes) mesh.material = material;
+  }
+
+  private createMaterial(source: THREE.Material, edge: THREE.Texture): THREE.Material {
+    const material = source.clone();
+    // clone() leaves an earlier shader patch (the view model's) behind.
+    if (Object.prototype.hasOwnProperty.call(source, "onBeforeCompile")) {
+      material.onBeforeCompile = source.onBeforeCompile;
+      material.customProgramCacheKey = source.customProgramCacheKey;
+    }
+    addFinishShader(material, this.uniforms, edge);
+    this.materials.push(material);
+    return material;
   }
 
   /**
@@ -229,12 +270,5 @@ export class GunFinish {
   dispose() {
     for (const material of this.materials) material.dispose();
     for (const geometry of this.edges.keys()) geometry.dispose();
-  }
-
-  /** Shows another finish from the next frame on; costs nothing. */
-  set(id: FinishId) {
-    if (this.current === id) return;
-    this.current = id;
-    setFinishUniforms(this.uniforms, id);
   }
 }

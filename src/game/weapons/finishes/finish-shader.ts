@@ -37,7 +37,8 @@ export type FinishUniforms = {
    * finer) and the middle of the receiver, where the bands cross.
    */
   uFinBox: { value: THREE.Vector4 };
-  uFinDetail: { value: THREE.Texture };
+  /** Set before the first draw (it is made when a finish is first worn). */
+  uFinDetail: { value: THREE.Texture | null };
 };
 
 type FinishValues = {
@@ -79,7 +80,7 @@ function getFinishValues(id: FinishId): FinishValues {
   return values;
 }
 
-export function createFinishUniforms(id: FinishId, detail: THREE.Texture): FinishUniforms {
+export function createFinishUniforms(id: FinishId): FinishUniforms {
   const values = getFinishValues(id);
   return {
     uFinOn: { value: values.on },
@@ -88,7 +89,7 @@ export function createFinishUniforms(id: FinishId, detail: THREE.Texture): Finis
     uFinLine: { value: values.line },
     uFinSurface: { value: values.surface },
     uFinBox: { value: new THREE.Vector4(0, 1, 1, 0) },
-    uFinDetail: { value: detail },
+    uFinDetail: { value: null },
   };
 }
 

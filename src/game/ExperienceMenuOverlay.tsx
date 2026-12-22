@@ -11,6 +11,7 @@ import { LoadoutPanel } from "./LoadoutPanel";
 import { FullscreenPrompt } from "./menu/FullscreenPrompt";
 import { useFullscreen } from "./menu/fullscreen";
 import { GunPreview } from "./menu/GunPreview";
+import { holdGunPictures } from "./menu/gun-thumbnails";
 import {
   getListedMenuModes,
   getModeForMap,
@@ -262,6 +263,9 @@ export function ExperienceMenuOverlay({
   );
   const tabRefs = useRef<Partial<Record<MenuTab, HTMLButtonElement | null>>>({});
   const fullscreen = useFullscreen();
+
+  // The picture renderer stays ready while the menu is up and goes when play starts.
+  useEffect(holdGunPictures, []);
 
   const selectedMode = useMemo(() => {
     const mode = modes.find((entry) => entry.id === selectedModeId);
