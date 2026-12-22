@@ -31,16 +31,17 @@ import {
   type WeaponStancePlacement,
 } from "../../src/game/scene/runtime/weapon-visuals";
 import { DEFAULT_GAME_SETTINGS } from "../../src/game/settings/settings-storage";
-import { stepGroundPlanarVelocity } from "../../src/game/movement";
 import { WeaponSystem } from "../../src/game/Weapon";
 import { createGunParts } from "../../src/game/weapons/gun-parts";
 import { isShoulderedStance } from "../../src/game/weapons/stances";
 import type { EyePose, MotionDriver, MotionInput } from "./motion";
-import { groundVelocity, type LabState, type SpeedSet } from "./states";
+import { LabPlayer } from "./player";
+import type { LabState, SpeedSet } from "./states";
 
 /** PlayerController's easing rates (1/s). */
 const LEAN_RATE = 10;
 const CROUCH_RATE = 14;
+const AIM_RATE = 15;
 const EYE_FORWARD = 0.06;
 /** GameplayRuntime: gun carry easing and reach limits. */
 const SPRINT_RATE = 10;
@@ -77,8 +78,10 @@ export class LabRig {
   readonly camera: THREE.PerspectiveCamera;
   readonly bones: THREE.Bone[] = [];
   readonly velocity = new THREE.Vector3();
-  /** How far the player has gone over the ground, lab world. */
+  /** How far the player has gone, lab world: over the ground, and up. */
   readonly travelled = new THREE.Vector3();
+  /** Height of the ground under him. */
+  ground = 0;
   /** Seconds into the state. */
   time = 0;
 
@@ -94,9 +97,7 @@ export class LabRig {
   private readonly eyePose: EyePose = { right: 0, height: 1.4, roll: 0 };
   private readonly forward = new THREE.Vector3();
   private readonly lookAt = new THREE.Vector3();
-  private readonly wanted = new THREE.Vector3();
-  private readonly planar = new THREE.Vector2();
-  private readonly planarWanted = new THREE.Vector2();
+  private readonly player = new LabPlayer();
   private readonly anchor = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
   private readonly chestPosition = new THREE.Vector3();
   private readonly chestQuaternion = new THREE.Quaternion();
@@ -119,8 +120,11 @@ export class LabRig {
   ) {
     this.camera = new THREE.PerspectiveCamera(DEFAULT_GAME_SETTINGS.fov, 16 / 9, FIRST_PERSON_NEAR, 200);
     this.input = {
-      command: { right: 0, forward: 0, tier: "still", crouched: false, lean: 0 },
-      speed: 0, velocityRight: 0, velocityForward: 0, crouchChangedS: 10, crouch: 0, lean: 0, aimPitch: 0, firstPerson, pistol: false,
+      command: {
+        right: 0, forward: 0, tier: "still", crouched: false, lean: 0, aiming: false, jump: false, aimYaw: 0, ground: 0,
+      },
+      speed: 0, velocityRight: 0, velocityForward: 0, crouchChangedS: 10, crouch: 0, lean: 0, aim: 0, aimPitch: 0,
+      aimYaw: 0, grounded: true, verticalSpeed: 0, sliding: false, firstPerson, pistol: false,
     };
     this.body.add(model);
     this.group.add(this.body, this.gunGroup);
@@ -156,6 +160,11 @@ export class LabRig {
     return out.set(1, 0, 0).applyQuaternion(this.gunGroup.quaternion);
   }
 
+  /** Where the player looks, radians, + left. */
+  get aimYaw(): number {
+    return this.input.aimYaw;
+  }
+
   /** Seconds after which the state repeats. */
   period(): number {
     return this.state?.duration ?? this.driver.cycleSeconds();
@@ -169,12 +178,12 @@ export class LabRig {
     this.wasCrouched = command.crouched;
     Object.assign(this.input, {
       command, crouchChangedS: 10,
-      crouch: command.crouched ? 1 : 0, lean: command.lean,
+      crouch: command.crouched ? 1 : 0, lean: command.lean, aim: command.aiming ? 1 : 0,
     });
     this.sprint = this.fpSprint = command.tier === "sprint" ? 1 : 0;
-    groundVelocity(state, speeds, this.velocity);
+    this.player.start(command, state.speed(speeds, 0));
     this.travelled.set(0, 0, 0);
-    this.passVelocity();
+    this.passPlayer();
     this.restoreMotion();
     resetStanceArmStretch(this.skeleton);
     this.driver.settle(this.input);
@@ -211,20 +220,18 @@ export class LabRig {
     this.time += dt;
     // The command at the start of the step, as a key read at the top of a frame.
     input.command = this.state!.command(this.time - dt);
-    const { crouched, lean, tier } = input.command;
+    const { lean, tier } = input.command;
     if (this.state!.duration !== null) {
-      // As the game moves the player on the ground.
-      groundVelocity(this.state!, this.speeds, this.wanted, this.time - dt);
-      this.planar.set(this.velocity.x, this.velocity.z);
-      stepGroundPlanarVelocity(this.planar, this.planarWanted.set(this.wanted.x, this.wanted.z), tier !== "still", dt);
-      this.velocity.set(this.planar.x, 0, this.planar.y);
-      this.passVelocity();
+      this.player.step(input.command, this.state!.speed(this.speeds, this.time - dt), dt);
+      this.passPlayer();
     }
-    this.travelled.addScaledVector(this.velocity, dt);
+    const { crouched } = this.player;
+    this.travelled.addScaledVector(this.velocity, dt).setY(this.player.height);
     input.crouchChangedS = crouched === this.wasCrouched ? input.crouchChangedS + dt : 0;
     this.wasCrouched = crouched;
     input.crouch = THREE.MathUtils.damp(input.crouch, crouched ? 1 : 0, CROUCH_RATE, dt);
     input.lean = THREE.MathUtils.damp(input.lean, lean, LEAN_RATE, dt);
+    input.aim = THREE.MathUtils.damp(input.aim, input.command.aiming ? 1 : 0, AIM_RATE, dt);
     this.sprint = THREE.MathUtils.damp(this.sprint, tier === "sprint" ? 1 : 0, SPRINT_RATE, dt);
     this.fpSprint = THREE.MathUtils.damp(this.fpSprint, tier === "sprint" ? 1 : 0, FP_SPRINT_RATE, dt);
     this.restoreMotion();
@@ -233,10 +240,20 @@ export class LabRig {
     this.captureMotion();
   }
 
-  private passVelocity(): void {
-    this.input.speed = this.velocity.length();
-    this.input.velocityRight = this.velocity.x;
-    this.input.velocityForward = -this.velocity.z;
+  private passPlayer(): void {
+    const { input, player, velocity } = this;
+    velocity.set(player.velocity.x, 0, player.velocity.y);
+    const { aimYaw, ground } = input.command;
+    const sin = Math.sin(aimYaw);
+    const cos = Math.cos(aimYaw);
+    input.speed = velocity.length();
+    input.velocityRight = velocity.x * cos - velocity.z * sin;
+    input.velocityForward = -velocity.x * sin - velocity.z * cos;
+    input.aimYaw = aimYaw;
+    input.grounded = player.grounded;
+    input.verticalSpeed = player.verticalSpeed;
+    input.sliding = player.sliding;
+    this.ground = ground;
   }
 
   private restoreMotion(): void {
@@ -257,13 +274,17 @@ export class LabRig {
     const { input, driver, camera, body } = this;
     this.restoreMotion();
     resetStanceArmStretch(this.skeleton);
-    body.position.set(0, 0, 0);
-    body.rotation.set(0, driver.bodyYaw(input) + CHARACTER_YAW_OFFSET, 0);
+    const { aimYaw, aimPitch } = input;
+    const height = this.travelled.y;
+    body.position.set(0, height, 0);
+    body.rotation.set(0, aimYaw + driver.bodyYaw(input) + CHARACTER_YAW_OFFSET, 0);
     driver.adjust?.(input);
 
     driver.eye(input, this.eyePose);
-    this.forward.set(0, Math.sin(input.aimPitch), -Math.cos(input.aimPitch));
-    camera.position.set(this.eyePose.right, this.eyePose.height, 0).addScaledVector(this.forward, EYE_FORWARD);
+    const { right } = this.eyePose;
+    this.forward.set(-Math.sin(aimYaw) * Math.cos(aimPitch), Math.sin(aimPitch), -Math.cos(aimYaw) * Math.cos(aimPitch));
+    camera.position.set(right * Math.cos(aimYaw), height + this.eyePose.height, -right * Math.sin(aimYaw))
+      .addScaledVector(this.forward, EYE_FORWARD);
     camera.lookAt(this.lookAt.copy(camera.position).add(this.forward));
     camera.rotateZ(this.eyePose.roll);
     camera.updateMatrixWorld(true);
@@ -288,13 +309,13 @@ export class LabRig {
       ? this.chestQuaternion
       : null;
     placement.pistolPose = !shouldered && !firstPerson && computePistolPose(
-        skeleton, camera.quaternion, 0, this.sprint, scale, this.pistolPose.position, this.pistolPose.quaternion,
+        skeleton, camera.quaternion, this.input.aim, this.sprint, scale, this.pistolPose.position, this.pistolPose.quaternion,
       )
       ? this.pistolPose
       : null;
     updateCharacterWeaponMesh(
       gunGroup, guns, null, this.weapon, now, this.weapon.getSwitchState(now), this.anchor,
-      DEFAULT_GAME_SETTINGS.weaponAlignment, firstPerson, 0, camera, "slotA", firstPerson, attach, scale, false,
+      DEFAULT_GAME_SETTINGS.weaponAlignment, firstPerson, firstPerson ? this.input.aim : 0, camera, "slotA", firstPerson, attach, scale, false,
       placement,
     );
     beginStanceFrame(handDt);
@@ -302,7 +323,7 @@ export class LabRig {
     computeGunHandTargets(skeleton, gun, gunGroup, attach, scale, null, targets);
     if (firstPerson) {
       this.forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-      fitGunToReach(skeleton, gun, gunGroup, attach, scale, null, this.forward, 1, targets, Infinity, 1);
+      fitGunToReach(skeleton, gun, gunGroup, attach, scale, null, this.forward, 1 - this.input.aim, targets, Infinity, 1);
       turnChestForReach(skeleton, targets);
     } else {
       const heavy = gun.stance === "heavy";

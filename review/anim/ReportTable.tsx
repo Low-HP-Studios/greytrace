@@ -28,6 +28,8 @@ const ROWS: Row[] = [
     value: (r) => `${whole(Math.max(r.knees.Left.snapDegPerS, r.knees.Right.snapDegPerS))}°/s` },
   { label: "Ankle and knee kink", hint: "Largest change of speed from one 120 Hz sample to the next: ankle height, and knee at any bend",
     value: (r) => `${one(r.kinks.ankleCm)} cm, ${one(r.kinks.kneeDeg)}°` },
+  { label: "Foot jump", hint: "Largest change of an ankle's way over the ground from one 60 Hz frame to the next, and how often it is over 15 cm",
+    value: (r) => `${one(r.footJump.cm)} cm, thrown ${r.footJump.thrown} times` },
   { label: "Knee at landing", hint: "Bend when the left and the right foot start to carry",
     value: (r) => r.knees.Left.landBend !== null && r.knees.Right.landBend !== null
       ? `${whole(r.knees.Left.landBend)}° and ${whole(r.knees.Right.landBend)}°` : null },

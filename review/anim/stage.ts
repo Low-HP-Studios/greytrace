@@ -42,8 +42,8 @@ export type Tile = {
   marks: ContactMarks | null;
 };
 
-/** Where the sole touched the ground, in ground coordinates; one cycle. */
-export type ContactMark = { time: number; x: number; z: number; side: "Left" | "Right"; slip: number };
+/** Where the sole touched the ground, from where the player started; one cycle. */
+export type ContactMark = { time: number; x: number; y: number; z: number; side: "Left" | "Right"; slip: number };
 export type ContactMarks = { period: number; loops: boolean; marks: ContactMark[] };
 
 /** 1 m checks with 10 cm lines: a sliding foot is easy to read off against it. */
@@ -160,12 +160,13 @@ export class LabStage {
       const { travelled } = tile.rig;
       this.floor.position.x = -(travelled.x % FLOOR_REPEAT);
       this.floor.position.z = -(travelled.z % FLOOR_REPEAT);
+      this.floor.position.y = tile.rig.ground;
       this.layMarks(first ? null : tile.marks, tile.rig);
       const camera = first ? tile.rig.camera : this.outside;
       const aspect = tile.width / tile.height;
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
-      if (!first) this.placeOutside(tile.view as keyof typeof OUTSIDE, aspect);
+      if (!first) this.placeOutside(tile.view as keyof typeof OUTSIDE, aspect, travelled.y);
       renderer.setViewport(tile.x, height - tile.y - tile.height, tile.width, tile.height);
       renderer.setScissor(tile.x, height - tile.y - tile.height, tile.width, tile.height);
       renderer.render(this.scene, camera);
@@ -173,25 +174,30 @@ export class LabStage {
     for (const rig of this.rigs) rig.group.visible = false;
   }
 
-  private placeOutside(view: keyof typeof OUTSIDE, aspect: number): void {
+  /** The outside cameras go up and down with the player: the ground falls away under a jump. */
+  private placeOutside(view: keyof typeof OUTSIDE, aspect: number, height: number): void {
     const span = Math.max(OUTSIDE_HEIGHT, OUTSIDE_WIDTH / aspect);
     const distance = span / 2 / Math.tan(THREE.MathUtils.degToRad(OUTSIDE_FOV / 2));
     this.outside.position.fromArray(OUTSIDE[view]).normalize().multiplyScalar(distance).add(OUTSIDE_TARGET);
-    this.outside.lookAt(OUTSIDE_TARGET);
+    this.outside.position.y += height;
+    this.outside.lookAt(OUTSIDE_TARGET.x, OUTSIDE_TARGET.y + height, OUTSIDE_TARGET.z);
   }
 
   /** Footprints stay where the foot touched, so a smear is a slide. */
   private layMarks(source: ContactMarks | null, rig: LabRig): void {
     let count = 0;
     if (source) {
-      const { velocity, time } = rig;
+      const { velocity, time, travelled } = rig;
       const cycle = source.loops ? Math.floor(time / source.period) : 0;
       for (let back = 0; back <= (source.loops ? 1 : 0); back += 1) {
         for (const mark of source.marks) {
           const at = mark.time + (cycle - back) * source.period;
           if (at > time || count >= MAX_MARKS) continue;
-          const drift = (time - at);
-          this.matrix.makeTranslation(mark.x - velocity.x * drift, 0.004, mark.z - velocity.z * drift);
+          // Rounds before this one lie behind, at the loop's steady speed.
+          const behind = (cycle - back) * source.period;
+          this.matrix.makeTranslation(
+            mark.x + velocity.x * behind - travelled.x, mark.y + 0.004, mark.z + velocity.z * behind - travelled.z,
+          );
           this.marks.setMatrixAt(count, this.matrix);
           const slip = THREE.MathUtils.smoothstep(mark.slip, SLIP_VISIBLE, SLIP_FULL);
           this.color.copy(mark.side === "Left" ? LEFT_COLOR : RIGHT_COLOR).lerp(SLIP_COLOR, slip);

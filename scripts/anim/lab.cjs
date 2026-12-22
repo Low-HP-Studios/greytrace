@@ -6,7 +6,11 @@
  *   node <repo>/scripts/anim/lab.cjs sheet jog-fr peek-l --out shots
  *   node <repo>/scripts/anim/lab.cjs sheet all --out shots --body firstPerson
  *   node <repo>/scripts/anim/lab.cjs measure --out numbers.json
+ *   node <repo>/scripts/anim/lab.cjs smooth random-all --seeds 1-10 --hz 60
  *   node <repo>/scripts/anim/lab.cjs states
+ *
+ * `smooth` lists thrown feet and kinks per state; with --seeds a random state is
+ * played once per seed. Leave the states out for all of them.
  *
  * Options:
  *   --base URL        dev server (or GAME_BASE; default http://localhost:1420)
@@ -18,6 +22,7 @@
  *   --speeds NAME     today or planned, for the old clips (default today)
  *   --columns N       pictures per cycle (default 8)   --width N   one picture's width (default 240)
  *   --from N --to N   part of the cycle, 0..1          --no-marks  leave the footprints out
+ *   --hz N            steps a second for smooth (default 60)
  *   --gun ID          gun in the hands                 --pitch N   look up (+) or down, degrees
  *   --character ID    body to show: m-noedge (default) or f-swat
  *   --chrome PATH     Chrome's program file (or CHROME_PATH)
@@ -27,6 +32,7 @@ const path = require("node:path");
 
 const VALUE_OPTIONS = new Set([
   "base", "out", "prefix", "source", "views", "body", "speeds", "columns", "width", "from", "to", "gun", "pitch", "chrome", "character",
+  "seeds", "hz",
 ]);
 
 function readArguments(argv) {
@@ -50,8 +56,8 @@ const number = (value) => (value === undefined ? undefined : Number(value));
 
 async function main() {
   const { command, states, options } = readArguments(process.argv.slice(2));
-  if (!["sheet", "measure", "states"].includes(command) || (command === "sheet" && states.length === 0)) {
-    throw new Error("Say what to do: sheet <state ...|all>, measure, or states");
+  if (!["sheet", "measure", "smooth", "states"].includes(command) || (command === "sheet" && states.length === 0)) {
+    throw new Error("Say what to do: sheet <state ...|all>, measure, smooth [state ...], or states");
   }
   // From the folder it is run in, not from this repo.
   const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd()] }));
@@ -92,6 +98,24 @@ async function main() {
         const file = path.join(folder, `${options.prefix ?? ""}${state}.png`);
         fs.writeFileSync(file, Buffer.from(picture.split(",")[1], "base64"));
         console.log(file);
+      }
+    } else if (command === "smooth") {
+      const [first, last = first] = (options.seeds ?? "").split("-").map(Number);
+      const seeds = first ? Array.from({ length: last - first + 1 }, (_, i) => first + i) : [];
+      const wanted = (states.length > 0 ? states : known).flatMap((state) =>
+        state.startsWith("random-") && seeds.length > 0 ? seeds.map((seed) => `${state}@${seed}`) : [state]);
+      for (const source of list(options.source) ?? ["old", "new"]) {
+        const rows = await page.evaluate(
+          (request) => window.__animLab.smoothness(request.source, request.body, request.states, request.hz),
+          { source, body: options.body ?? "thirdPerson", states: wanted, hz: number(options.hz) ?? 60 },
+        );
+        for (const { state, footJump, kinks, twistDeg, sinkCm, slideCm } of rows) {
+          console.log(
+            `${source} ${state.padEnd(18)} foot jump ${footJump.cm.toFixed(1).padStart(5)} cm at ${footJump.at.toFixed(2)} s, ` +
+              `thrown ${footJump.thrown}; knee kink ${kinks.kneeDeg.toFixed(1)} at ${kinks.kneeAt.toFixed(2)}; ` +
+              `twist ${twistDeg.toFixed(0)}; sink ${sinkCm.toFixed(1)} cm; slide ${slideCm.toFixed(1)} cm`,
+          );
+        }
       }
     } else {
       const reports = await page.evaluate((speeds) => {

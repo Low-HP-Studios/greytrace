@@ -1,4 +1,3 @@
-import * as THREE from "three";
 import { MOVEMENT_TUNING } from "../../src/game/movement";
 import { DEFAULT_MOVEMENT_SETTINGS } from "../../src/game/types";
 
@@ -42,6 +41,7 @@ const TODAY = {
   jog: MOVEMENT_TUNING.jogSpeed * DEFAULT_MOVEMENT_SETTINGS.rifleJogSpeedScale,
   sprint: MOVEMENT_TUNING.sprintSpeed * DEFAULT_MOVEMENT_SETTINGS.rifleRunSpeedScale,
   crouch: MOVEMENT_TUNING.jogSpeed * DEFAULT_MOVEMENT_SETTINGS.crouchSpeedScale,
+  walk: MOVEMENT_TUNING.jogSpeed * DEFAULT_MOVEMENT_SETTINGS.rifleWalkSpeedScale,
 };
 
 /**
@@ -53,10 +53,16 @@ const TODAY = {
 export const PLANNED_SPEEDS = {
   jog: { f: 5.6, fr: 5.3, fl: 5.3, r: 5.0, l: 5.0, br: 4.7, bl: 4.7, b: 4.5 },
   sprint: 8.6,
+  /** The walk key, in every direction. */
+  walk: TODAY.walk,
+  /** Aiming slows the jog to this share: a proposal, the game does not slow yet. */
+  aimShare: 0.6,
   crouch: { f: 2.7, fr: 2.55, fl: 2.55, r: 2.4, l: 2.4, br: 2.3, bl: 2.3, b: 2.2 },
 } as const satisfies {
   jog: Record<MoveDirection, number>;
   sprint: number;
+  walk: number;
+  aimShare: number;
   crouch: Record<MoveDirection, number>;
 };
 
@@ -67,16 +73,25 @@ export type LabCommand = {
   /** Unit move direction in the aim frame, or 0 / 0 standing still. */
   right: number;
   forward: number;
-  tier: "still" | "jog" | "sprint";
+  tier: "still" | "walk" | "jog" | "sprint";
+  /** Crouch key: in a fast run it starts a slide, as in the game. */
   crouched: boolean;
   /** Peek key: -1 left, 0 none, 1 right. */
   lean: -1 | 0 | 1;
+  /** Aiming down the sights. */
+  aiming: boolean;
+  /** Jump key. */
+  jump: boolean;
+  /** Where the player looks, radians in the world, + left. */
+  aimYaw: number;
+  /** Height of the ground under the player, metres: a drop is a ledge walked off. */
+  ground: number;
 };
 
 export type LabState = {
   id: string;
   label: string;
-  group: "Stand" | "Jog" | "Crouch" | "Peek" | "Change";
+  group: "Stand" | "Jog" | "Crouch" | "Peek" | "Walk" | "Aim" | "Change" | "Turn" | "Air" | "Slide" | "Random";
   direction: MoveDirection | null;
   /**
    * null: one steady state that repeats with the motion's own cycle.
@@ -90,9 +105,13 @@ export type LabState = {
   command: (time: number) => LabCommand;
   /** Of a scene that moves: the speed asked for at `time`; the body gets there as fast as in the game. */
   speed: (set: SpeedSet, time?: number) => number;
+  /** The lab does not play today's clips for this one. */
+  newOnly?: boolean;
 };
 
-const STILL: LabCommand = { right: 0, forward: 0, tier: "still", crouched: false, lean: 0 };
+const STILL: LabCommand = {
+  right: 0, forward: 0, tier: "still", crouched: false, lean: 0, aiming: false, jump: false, aimYaw: 0, ground: 0,
+};
 /** Scenes: the key goes down here ... */
 export const SCENE_PRESS_S = 0.2;
 /** ... and up here. */
@@ -128,40 +147,130 @@ function scene(
   };
 }
 
-const moving = (direction: MoveDirection, tier: "jog" | "sprint", crouched: boolean): LabCommand => ({
-  right: DIRECTIONS[direction][0], forward: DIRECTIONS[direction][1], tier, crouched, lean: 0,
+type MovingTier = Exclude<LabCommand["tier"], "still">;
+const moving = (direction: MoveDirection, tier: MovingTier, crouched = false): LabCommand => ({
+  ...STILL, right: DIRECTIONS[direction][0], forward: DIRECTIONS[direction][1], tier, crouched,
 });
 
-/** Keys held one after the other: [until seconds, direction or null]. */
-type Keys = ReadonlyArray<readonly [number, MoveDirection | null]>;
-const CHANGE_AT_S = 1;
-const go = (then: MoveDirection | null, first: MoveDirection | null): Keys => [[CHANGE_AT_S, first], [Infinity, then]];
+/** Keys held until `until` seconds. What is left out is not pressed. */
+type Keys = {
+  until: number;
+  go?: MoveDirection | null;
+  tier?: MovingTier;
+  crouched?: boolean;
+  lean?: LabCommand["lean"];
+  aiming?: boolean;
+  jump?: boolean;
+  /** Radians a second, + left. */
+  turn?: number;
+  ground?: number;
+};
 
-function change(id: string, label: string, keys: Keys, crouched = false, mirror = id): LabState {
-  const at = (time: number) => keys.find(([until]) => time < until)![1];
+/** The speed for a direction and tier. */
+function speedOf(set: SpeedSet, direction: MoveDirection, { tier, crouched, aiming }: LabCommand): number {
+  if (tier === "walk" && !crouched) return TODAY.walk;
+  if (set === "today") return crouched ? TODAY.crouch : tier === "sprint" ? TODAY.sprint : TODAY.jog;
+  if (crouched) return PLANNED_SPEEDS.crouch[direction];
+  if (tier === "sprint") return PLANNED_SPEEDS.sprint;
+  return PLANNED_SPEEDS.jog[direction] * (aiming ? PLANNED_SPEEDS.aimShare : 1);
+}
+
+function script(
+  id: string,
+  label: string,
+  group: LabState["group"],
+  keys: readonly Keys[],
+  options: { seconds?: number; mirror?: string; holdAt?: number; newOnly?: boolean } = {},
+): LabState {
+  const at = (time: number) => keys.find(({ until }) => time < until) ?? keys[keys.length - 1];
+  const yawAt = (time: number) => {
+    let yaw = 0;
+    let from = 0;
+    for (const { until, turn = 0 } of keys) {
+      yaw += turn * Math.max(0, Math.min(time, until) - from);
+      from = until;
+      if (time < until) break;
+    }
+    return yaw;
+  };
+  const command = (time: number): LabCommand => {
+    const { go = null, tier = "jog", crouched = false, lean = 0, aiming = false, jump = false, ground = 0 } = at(time);
+    const base = go ? moving(go, tier, crouched) : { ...STILL, crouched };
+    return { ...base, lean, aiming, jump, ground, aimYaw: yawAt(time) };
+  };
   return {
-    id, label, group: "Change", direction: null, duration: SCENE_SECONDS, holdAt: CHANGE_AT_S, mirror,
-    command: (time) => {
-      const direction = at(time);
-      return direction ? moving(direction, "jog", crouched) : { ...STILL, crouched };
-    },
+    id, label, group, direction: null, duration: options.seconds ?? SCENE_SECONDS, holdAt: options.holdAt ?? CHANGE_AT_S,
+    mirror: options.mirror ?? id, command, newOnly: options.newOnly,
     speed: (set, time = 0) => {
-      const direction = at(time);
-      if (!direction) return 0;
-      if (set === "today") return crouched ? TODAY.crouch : TODAY.jog;
-      return PLANNED_SPEEDS[crouched ? "crouch" : "jog"][direction];
+      const { go } = at(time);
+      return go ? speedOf(set, go, command(time)) : 0;
     },
   };
 }
-const START_STOP = (direction: MoveDirection): Keys => [[SCENE_PRESS_S, null], [SCENE_RELEASE_S, direction], [Infinity, null]];
+
+const CHANGE_AT_S = 1;
+const go = (then: MoveDirection | null, first: MoveDirection | null): Keys[] =>
+  [{ until: CHANGE_AT_S, go: first }, { until: Infinity, go: then }];
+const startStop = (direction: MoveDirection, keys: Omit<Keys, "until" | "go"> = {}): Keys[] => [
+  { ...keys, until: SCENE_PRESS_S, go: null }, { ...keys, until: SCENE_RELEASE_S, go: direction },
+  { ...keys, until: Infinity, go: null },
+];
+const crouching = (keys: Keys[]): Keys[] => keys.map((entry) => ({ ...entry, crouched: true }));
+
+/** Numbers in 0..1 that are the same for the same seed (mulberry32). */
+function randomNumbers(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), state | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Which keys a random scene presses. */
+type RandomKind = "stand" | "crouch" | "mixed" | "all";
+const RANDOM_SECONDS = 20;
+const RANDOM_LABELS: Record<RandomKind, string> = {
+  stand: "Random keys, standing", crouch: "Random keys, crouched", mixed: "Random keys, crouch and peek mixed in",
+  all: "Random keys, everything",
+};
+
+/** Keys at random, some much quicker than a person's: `random-all@7` is another run of `random-all`. */
+function randomScene(kind: RandomKind, seed: number | null): LabState {
+  const random = randomNumbers((seed ?? 1) * 7919 + kind.length);
+  const chance = (share: number) => random() < share;
+  const keys: Keys[] = [];
+  let time = 0;
+  while (time < RANDOM_SECONDS) {
+    time += 0.06 + random() * random() * 1.1;
+    const direction = chance(0.2) ? null : MOVE_DIRECTIONS[Math.floor(random() * MOVE_DIRECTIONS.length)];
+    const everything = kind === "all";
+    const crouched = kind === "crouch" || ((kind === "mixed" || everything) && chance(0.25));
+    const free = everything && !crouched;
+    const sprint = free && chance(0.35);
+    const flick = chance(0.2) ? 9 : 2.5;
+    keys.push({
+      until: time, crouched,
+      go: sprint ? "f" : direction,
+      tier: sprint ? "sprint" : free && chance(0.15) ? "walk" : "jog",
+      lean: kind !== "stand" && kind !== "crouch" && !sprint && chance(0.2) ? (chance(0.5) ? 1 : -1) : 0,
+      aiming: everything && !sprint && chance(0.3),
+      jump: free && chance(0.25),
+      turn: everything && chance(0.5) ? (random() * 2 - 1) * flick : 0,
+    });
+  }
+  const id = seed === null ? `random-${kind}` : `random-${kind}@${seed}`;
+  return script(id, RANDOM_LABELS[kind], "Random", keys, { seconds: RANDOM_SECONDS, newOnly: kind === "all" });
+}
 
 export const LAB_STATES: readonly LabState[] = [
   steady("idle", "Idle", "Stand", STILL, none),
-  steady("sprint", "Sprint", "Stand", moving("f", "sprint", false),
+  steady("sprint", "Sprint", "Stand", moving("f", "sprint"),
     (set) => (set === "today" ? TODAY.sprint : PLANNED_SPEEDS.sprint), "f"),
   ...MOVE_DIRECTIONS.map((direction) =>
     steady(`jog-${direction}`, `Jog ${DIRECTION_LABELS[direction]}`, "Jog",
-      moving(direction, "jog", false),
+      moving(direction, "jog"),
       (set) => (set === "today" ? TODAY.jog : PLANNED_SPEEDS.jog[direction]),
       direction, `jog-${MIRRORED[direction]}`)),
   steady("crouch-idle", "Crouch idle", "Crouch", { ...STILL, crouched: true }, none),
@@ -180,30 +289,45 @@ export const LAB_STATES: readonly LabState[] = [
     (time) => ({ ...STILL, crouched: true, lean: pressed(time) ? -1 : 0 })),
   scene("crouch-peek-r", "Crouched peek right", "Peek", "crouch-peek-l",
     (time) => ({ ...STILL, crouched: true, lean: pressed(time) ? 1 : 0 })),
-  change("go-f", "Start and stop, forward", START_STOP("f")),
-  change("go-r", "Start and stop, right", START_STOP("r"), false, "go-l"),
-  change("go-l", "Start and stop, left", START_STOP("l"), false, "go-r"),
-  change("go-b", "Start and stop, back", START_STOP("b")),
-  change("crouch-go-r", "Start and stop crouched, right", START_STOP("r"), true),
-  change("turn-l-r", "Left, then right", go("r", "l")),
-  change("tap-l-r", "Left and right, tapped", [
-    [0.4, null], [0.65, "l"], [0.9, "r"], [1.15, "l"], [1.4, "r"], [Infinity, null],
+  script("go-f", "Start and stop, forward", "Change", startStop("f")),
+  script("go-r", "Start and stop, right", "Change", startStop("r"), { mirror: "go-l" }),
+  script("go-l", "Start and stop, left", "Change", startStop("l"), { mirror: "go-r" }),
+  script("go-b", "Start and stop, back", "Change", startStop("b")),
+  script("go-sprint", "Start and stop, sprinting", "Change", startStop("f", { tier: "sprint" })),
+  script("crouch-go-r", "Start and stop crouched, right", "Change", crouching(startStop("r"))),
+  script("turn-l-r", "Left, then right", "Change", go("r", "l")),
+  script("tap-l-r", "Left and right, tapped", "Change", [
+    { until: 0.4 }, { until: 0.65, go: "l" }, { until: 0.9, go: "r" }, { until: 1.15, go: "l" },
+    { until: 1.4, go: "r" }, { until: Infinity },
   ]),
-  change("turn-f-r", "Forward, then right", go("r", "f")),
-  change("turn-f-b", "Forward, then back", go("b", "f")),
-  change("turn-r-br", "Right, then back right", go("br", "r")),
-  change("turn-bl-l", "Back left, then left", go("l", "bl")),
+  script("turn-f-r", "Forward, then right", "Change", go("r", "f")),
+  script("turn-f-b", "Forward, then back", "Change", go("b", "f")),
+  script("turn-r-br", "Right, then back right", "Change", go("br", "r")),
+  script("turn-bl-l", "Back left, then left", "Change", go("l", "bl")),
+  script("crouch-turn-b-fl", "Crouched, back, then forward left", "Change", [
+    { until: 0.5, go: "b", crouched: true }, { until: Infinity, go: "fl", crouched: true },
+  ]),
+  script("jog-sprint-jog", "Jog, sprint, jog", "Change", [
+    { until: 0.6, go: "f" }, { until: 1.5, go: "f", tier: "sprint" }, { until: Infinity, go: "f" },
+  ], { seconds: 2.4 }),
+  script("jog-crouch-jog", "Jog, crouch walk, jog", "Change", [
+    { until: 0.6, go: "f" }, { until: 1.5, go: "f", crouched: true }, { until: Infinity, go: "f" },
+  ], { seconds: 2.4 }),
+  ...(["stand", "crouch", "mixed", "all"] as const).map((kind) => randomScene(kind, null)),
 ];
 
-export function getLabState(id: string): LabState {
-  const state = LAB_STATES.find((entry) => entry.id === id);
-  if (!state) throw new Error(`Unknown lab state "${id}". Known: ${LAB_STATES.map((s) => s.id).join(", ")}`);
+/** The same object for the same id: rigs and recordings are kept by it. */
+const seededStates = new Map<string, LabState>();
+function seeded(id: string, make: () => LabState): LabState {
+  const state = seededStates.get(id) ?? make();
+  seededStates.set(id, state);
   return state;
 }
 
-/** Ground velocity asked for at `time`, in the lab's world: aim yaw 0 looks along -Z, right is +X. */
-export function groundVelocity(state: LabState, set: SpeedSet, out: THREE.Vector3, time = 0): THREE.Vector3 {
-  const command = state.command(time);
-  const speed = state.speed(set, time);
-  return out.set(command.right * speed, 0, -command.forward * speed);
+export function getLabState(id: string): LabState {
+  const [, kind, seed] = /^random-(\w+)@(\d+)$/.exec(id) ?? [];
+  if (kind && kind in RANDOM_LABELS) return seeded(id, () => randomScene(kind as RandomKind, Number(seed)));
+  const state = LAB_STATES.find((entry) => entry.id === id);
+  if (!state) throw new Error(`Unknown lab state "${id}". Known: ${LAB_STATES.map((s) => s.id).join(", ")}`);
+  return state;
 }

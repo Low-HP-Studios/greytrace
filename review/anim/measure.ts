@@ -23,6 +23,10 @@ import { type MotionTrack, type Side, SIDES, SOLE_POINTS } from "./track";
  * how far the sample is off the straight line through its neighbours. A foot
  * pushed up by a rule, not by a leg, shows as a kink in the ankle's height, and
  * so does a knee that turns back for one sample.
+ *
+ * A foot jump is the same for the whole ankle, in all three directions and over
+ * the ground, from one 60 Hz frame to the next: what the eye sees as a foot
+ * thrown aside. Running, a foot starts and stops hard enough for about 10 cm.
  */
 const CONTACT_HEIGHT = 0.02;
 const PLANT_SHARE = 0.5;
@@ -32,6 +36,8 @@ const MIN_CONTACT_S = 0.03;
 const STRAIGHT_KNEE = 20;
 /** Two frames of 60 Hz: speed changes are read over this long, whatever the sample rate. */
 const JUMP_SPAN_S = 1 / 60;
+/** A foot that changes its way by more than this in one frame is thrown (metres). */
+const THROWN = 0.15;
 
 export type Contact = {
   side: Side;
@@ -84,6 +90,8 @@ export type MotionReport = {
   }>;
   /** Largest one-sample kinks, both legs, at any bend. */
   kinks: { ankleCm: number; ankleAt: number; kneeDeg: number; kneeAt: number };
+  /** The worst foot jump and when, and how often a foot is thrown. */
+  footJump: { cm: number; at: number; thrown: number };
   /** Largest turn between the hips and the upper chest, and the mean height of the head joint and the eye. */
   trunk: { twistDeg: number; headCm: number; eyeCm: number };
   /** Barrel against the aim: mean (+ left, + up) and how far it wanders. */
@@ -173,7 +181,7 @@ function groundLevel(track: MotionTrack): number {
   return Math.max(0, level);
 }
 
-/** Index and height of the lowest sole point of a sample. */
+/** Index and height over the ground of the lowest sole point of a sample. */
 function lowest(track: MotionTrack, side: Side, i: number): { point: number; height: number } {
   let point = 0;
   let height = Infinity;
@@ -184,9 +192,10 @@ function lowest(track: MotionTrack, side: Side, i: number): { point: number; hei
       point = k;
     }
   }
-  return { point, height };
+  return { point, height: height - track.ground[i] };
 }
 
+const UP = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _c = new THREE.Vector3();
@@ -279,7 +288,11 @@ export function contactMarks(track: MotionTrack): ContactMarks {
       for (const i of contactRuns(track, side).flat()) {
         if (!isPlanted(track, side, i)) continue;
         solePoint(track, side, i, lowest(track, side, i).point, _b);
-        marks.push({ time: i * track.dt, x: _b.x, z: _b.z, side, slip: slipVelocity(track, side, i, slip).length() });
+        vec(track.travelled, i, _a).sub(vec(track.travelled, 0, _w));
+        marks.push({
+          time: i * track.dt, x: _b.x + _a.x, y: track.ground[i], z: _b.z + _a.z, side,
+          slip: slipVelocity(track, side, i, slip).length(),
+        });
       }
     }
   }
@@ -329,6 +342,36 @@ function measureKinks(track: MotionTrack): MotionReport["kinks"] {
   return { ankleCm: cm(ankle.value), ankleAt: ankle.at, kneeDeg: knee.value, kneeAt: knee.at };
 }
 
+/** Change of an ankle's way over the ground from one 60 Hz frame to the next. */
+function footJumpAt(track: MotionTrack, side: Side, i: number): number {
+  const stride = jumpStride(track);
+  const ankle = track.positions[`${side}Foot`];
+  const period = track.frames * track.dt;
+  const at = (j: number, out: THREE.Vector3) => {
+    const k = sampleIndex(track, j);
+    // Over the seam of a loop the ground runs on.
+    vec(ankle, k, out).add(vec(track.travelled, k, _w)).sub(vec(track.travelled, 0, _w));
+    return out.addScaledVector(track.velocity, track.loops ? Math.floor(j / track.frames) * period : 0);
+  };
+  return at(i - stride, _a).add(at(i + stride, _b)).addScaledVector(at(i, _c), -2).length();
+}
+
+function measureFootJumps(track: MotionTrack): MotionReport["footJump"] {
+  const worst = { cm: 0, at: 0, thrown: 0 };
+  const margin = track.loops ? 0 : jumpStride(track);
+  for (const side of SIDES) {
+    let thrown = false;
+    for (let i = margin; i < track.frames - margin; i += 1) {
+      const jump = footJumpAt(track, side, i);
+      if (cm(jump) > worst.cm) Object.assign(worst, { cm: cm(jump), at: i * track.dt });
+      // One throw lasts a few samples.
+      if (jump > THROWN && !thrown) worst.thrown += 1;
+      thrown = jump > THROWN;
+    }
+  }
+  return worst;
+}
+
 function measureTrunk(track: MotionTrack, rest: RestRotations): MotionReport["trunk"] {
   const hipsInverse = rest.Hips.clone().invert();
   const chestInverse = rest.Spine2.clone().invert();
@@ -338,9 +381,10 @@ function measureTrunk(track: MotionTrack, rest: RestRotations): MotionReport["tr
   for (let i = 0; i < track.frames; i += 1) {
     const hips = boneAngles(track, "Hips", hipsInverse, i).yaw;
     const chest = boneAngles(track, "Spine2", chestInverse, i).yaw;
-    twist = Math.max(twist, Math.abs(chest - hips));
-    head += track.positions.Head[i * 3 + 1] / track.frames;
-    eye += track.eye[i * 3 + 1] / track.frames;
+    const turned = Math.abs(chest - hips);
+    twist = Math.max(twist, Math.min(turned, 360 - turned));
+    head += (track.positions.Head[i * 3 + 1] - track.travelled[i * 3 + 1]) / track.frames;
+    eye += (track.eye[i * 3 + 1] - track.travelled[i * 3 + 1]) / track.frames;
   }
   return { twistDeg: twist, headCm: cm(head), eyeCm: cm(eye) };
 }
@@ -350,6 +394,7 @@ function measureGun(track: MotionTrack): MotionReport["gun"] {
   const pitch: number[] = [];
   for (let i = 0; i < track.frames; i += 1) {
     vec(track.barrel, i, _a);
+    _a.applyAxisAngle(UP, -track.aimYaw[i]);
     yaw.push(Math.atan2(-_a.x, -_a.z) * DEG);
     pitch.push(Math.asin(THREE.MathUtils.clamp(_a.y, -1, 1)) * DEG);
   }
@@ -645,6 +690,7 @@ export function measureMotion(
     },
     knees: { Left: measureKnee(track, "Left", contacts), Right: measureKnee(track, "Right", contacts) },
     kinks: measureKinks(track),
+    footJump: measureFootJumps(track),
     trunk: measureTrunk(track, rest),
     gun: measureGun(track),
     hips: measureHips(track, rest),

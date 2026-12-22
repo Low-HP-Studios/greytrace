@@ -18,15 +18,23 @@ export type MotionInput = {
   crouch: number;
   /** Eased -1..1, + right. */
   lean: number;
-  /** Radians, + up. */
+  /** Aiming down the sights, eased 0..1 as the game's camera eases it. */
+  aim: number;
+  /** Radians, + up; and in the world, + left. */
   aimPitch: number;
+  aimYaw: number;
+  /** Standing on something; vertical speed in m/s, + up. */
+  grounded: boolean;
+  verticalSpeed: number;
+  /** In the game's slide. */
+  sliding: boolean;
   /** The body as the first-person player wears it. */
   firstPerson: boolean;
   /** A gun held in the pistol stance. */
   pistol: boolean;
 };
 
-/** Where the first-person eye goes. Metres from the player's feet, radians. */
+/** Where the first-person eye goes, to the right of the aim and above the player's feet (metres); + roll tips it left. */
 export type EyePose = { right: number; height: number; roll: number };
 
 /**

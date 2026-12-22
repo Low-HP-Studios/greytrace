@@ -22,9 +22,12 @@ export type MotionTrack = {
   loops: boolean;
   /** Ground velocity, m/s: +X the player's right, -Z forward. A scene's is the one it starts with. */
   velocity: THREE.Vector3;
-  /** Way gone over the ground, x, y, z per sample. */
+  /** Way gone over the ground, and height, x, y, z per sample. */
   travelled: Float32Array;
-  /** Joint name -> x, y, z per sample. Lab world: the player stands at the origin, ground at y 0. */
+  /** Height of the ground, and the aim's yaw (radians, + left), per sample. */
+  ground: Float32Array;
+  aimYaw: Float32Array;
+  /** Joint name -> x, y, z per sample. Lab world: the player stands over the origin, ground at y 0. */
   positions: Record<string, Float32Array>;
   /** Bone name -> local rotation x, y, z, w per sample (no finger bones). */
   rotations: Record<string, Float32Array>;
@@ -107,11 +110,17 @@ export function findSoles(model: THREE.Object3D): SoleMap {
   return result;
 }
 
-/** Plays a state once on the rig and writes it down. Leaves the rig at the end of it. */
-export function recordTrack(rig: LabRig, soles: SoleMap, state: LabState, speeds: SpeedSet): MotionTrack {
+/** Plays a state once on the rig, at `hz` steps a second, and writes it down. Leaves the rig at the end of it. */
+export function recordTrack(
+  rig: LabRig,
+  soles: SoleMap,
+  state: LabState,
+  speeds: SpeedSet,
+  hz = SAMPLE_HZ,
+): MotionTrack {
   rig.start(state, speeds);
   const period = rig.period();
-  const frames = Math.max(8, Math.round(period * SAMPLE_HZ));
+  const frames = Math.max(8, Math.round(period * hz));
   const dt = period / frames;
   const count = frames + EXTRA_SAMPLES;
   const joints = POSITION_JOINTS.map((name) => rig.model.getObjectByName(name)!);
@@ -120,7 +129,7 @@ export function recordTrack(rig: LabRig, soles: SoleMap, state: LabState, speeds
   const byName = (names: string[], size: number) =>
     Object.fromEntries(names.map((name) => [name, channel(size)]));
   const track: MotionTrack = {
-    dt, frames, loops: state.duration === null, velocity: rig.velocity.clone(), travelled: channel(3),
+    dt, frames, loops: state.duration === null, velocity: rig.velocity.clone(), travelled: channel(3), ground: channel(1), aimYaw: channel(1),
     positions: byName(POSITION_JOINTS, 3),
     rotations: byName(turned.map((bone) => bone.name), 4),
     soles: { Left: channel(9), Right: channel(9) },
@@ -151,6 +160,8 @@ export function recordTrack(rig: LabRig, soles: SoleMap, state: LabState, speeds
     }
     rig.camera.position.toArray(track.eye, i * 3);
     rig.travelled.toArray(track.travelled, i * 3);
+    track.ground[i] = rig.ground;
+    track.aimYaw[i] = rig.aimYaw;
     rig.barrel(point).toArray(track.barrel, i * 3);
   }
   return track;

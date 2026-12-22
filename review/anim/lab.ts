@@ -19,6 +19,11 @@ export const BODY_LABELS: Record<BodyName, string> = {
 
 type RigEntry = { rig: LabRig; soles: SoleMap; rest: RestRotations };
 
+export type Smoothness =
+  & Pick<MotionReport, "state" | "footJump" | "kinks">
+  & Pick<MotionReport["trunk"], "twistDeg">
+  & Pick<MotionReport["feet"], "sinkCm" | "slideCm">;
+
 export type SheetOptions = {
   state: string;
   sources?: SourceName[];
@@ -64,7 +69,7 @@ export class Lab {
   }
 
   has(source: SourceName, stateId: string): boolean {
-    return source === "old" || this.newMotion?.covers(stateId) === true;
+    return source === "old" ? !getLabState(stateId).newOnly : this.newMotion?.covers(stateId) === true;
   }
 
   private entry(source: SourceName, body: BodyName): RigEntry {
@@ -119,6 +124,20 @@ export class Lab {
     return measureMotion(track, state, this.entry(source, body).rest, SCENE_PRESS_S, mirrored);
   }
 
+  /**
+   * Plays states at `hz` steps a second and says only how smooth they were:
+   * for many random scenes (`random-mixed@7`), which are not worth keeping.
+   */
+  smoothness(source: SourceName, body: BodyName, stateIds: readonly string[], hz: number): Smoothness[] {
+    return stateIds.filter((id) => this.has(source, id)).map((id) => {
+      const state = getLabState(id);
+      const { rig, soles, rest } = this.entry(source, body);
+      const track = recordTrack(rig, soles, state, DEFAULT_SPEEDS[source], hz);
+      const { footJump, kinks, trunk, feet } = measureMotion(track, state, rest, SCENE_PRESS_S, null);
+      return { state: id, footJump, kinks, twistDeg: trunk.twistDeg, sinkCm: feet.sinkCm, slideCm: feet.slideCm };
+    });
+  }
+
   /** Every state the source has, on both bodies. */
   measureAll(source: SourceName, speeds: SpeedSet = DEFAULT_SPEEDS[source]): Record<BodyName, MotionReport[]> {
     const of = (body: BodyName) =>
@@ -162,9 +181,11 @@ export class Lab {
       const top = SHEET_HEADER + block * (SHEET_LABEL + blockHeight);
       this.stage.setSize(output.width, blockHeight, 1);
       let period = 0;
+      // Once through, picture after picture, as it plays: what jumps here jumps there.
+      outside.seek(state, speeds, 0);
+      own.seek(state, speeds, 0);
       for (let column = 0; column < columns; column += 1) {
         const share = shareAt(column);
-        outside.seek(state, speeds, 0);
         period = outside.period();
         const time = Math.min(share * period, state.duration === null ? Infinity : period - 1e-4);
         outside.seek(state, speeds, time);

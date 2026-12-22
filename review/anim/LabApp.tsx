@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_WEAPON_LOADOUT, isWeaponId, WEAPON_IDS, WEAPON_CATALOG, type WeaponId } from "../../src/game/weapons/catalog";
 import { Segmented } from "../Segmented";
 import { BODY_LABELS, type BodyName, type Lab, SOURCE_LABELS, type SourceName } from "./lab";
@@ -17,6 +17,11 @@ const FIRST_PERSON_SHARE = 0.48;
 const FIRST_PERSON_WIDEST = 2.4;
 /** The direction pad, row by row; the middle is the state without a direction. */
 const PAD: Array<MoveDirection | null> = ["fl", "f", "fr", "l", null, "r", "bl", "b", "br"];
+/** Scenes with a button each, under their own title. */
+const SCENE_GROUPS: ReadonlyArray<readonly [string, LabState["group"]]> = [
+  ["Start, stop and change direction", "Change"],
+  ["Keys at random", "Random"],
+];
 const PAD_SIGNS: Record<MoveDirection, string> = {
   fl: "↖", f: "↑", fr: "↗", l: "←", r: "→", bl: "↙", b: "↓", br: "↘",
 };
@@ -249,7 +254,7 @@ export function LabApp() {
               style={{ left: tile.x, top: tile.y, width: tile.width }}
             >
               <strong>{SOURCE_LABELS[tile.source]}</strong> {VIEW_LABELS[tile.view]}
-              {lab.has(tile.source, state.id) ? null : <span> No new motion for this one yet</span>}
+              {lab.has(tile.source, state.id) ? null : <span> {tile.source === "old" ? "Today's clips are not played for this one" : "No new motion for this one yet"}</span>}
             </p>
           )) : (
             <p className="lab-wait" role="status">
@@ -366,10 +371,14 @@ function StatePicker({ current, onPick }: { current: LabState; onPick: (id: stri
       <h2>Crouch</h2>
       {pad("crouch", button(getLabState("crouch-idle"), "Idle"))}
       {button(getLabState("crouch-in-out"))}
-      <h2>Start, stop and turn</h2>
-      <div className="lab-pair">
-        {LAB_STATES.filter((state) => state.group === "Change").map((state) => button(state))}
-      </div>
+      {SCENE_GROUPS.map(([title, group]) => (
+        <Fragment key={group}>
+          <h2>{title}</h2>
+          <div className="lab-pair">
+            {LAB_STATES.filter((state) => state.group === group).map((state) => button(state))}
+          </div>
+        </Fragment>
+      ))}
       <h2>Peek</h2>
       <div className="lab-pair">
         {["peek-l", "peek-r", "crouch-peek-l", "crouch-peek-r"].map((id) => button(getLabState(id)))}
