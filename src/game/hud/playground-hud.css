@@ -77,6 +77,14 @@
   min-width: 230px;
 }
 
+/* In narrow windows App.css moves the stats bar to this corner: stand under it. */
+@media (max-width: 900px) {
+  .pg-hud__help {
+    left: 10px;
+    top: 52px;
+  }
+}
+
 /* Aiming at a drone up there, nothing stands in front of it. */
 .app-shell.aiming .pg-hud__help {
   opacity: 0;
