@@ -3,7 +3,7 @@ import { Air, Landing } from "./air";
 import { createEased, easeTowards, setEased, smoothstep } from "./ease";
 import { cycleSeconds, type Gait, GaitLegs, gaitTrunk, type Heading, lack } from "./gait";
 import { copyGait, createGait, mixGait } from "./gait-presets";
-import { footDepth, type HumanBody } from "./human-body";
+import { footDepth, type HumanBody, rollAnkle } from "./human-body";
 import { createHumanPose, type HumanPose } from "./human-pose";
 import { PoseBlend, type Slip } from "./pose-blend";
 import { slideLegs, slideTrunk, slideYawOf } from "./slide";
@@ -157,14 +157,23 @@ const PEEK_FREE = 3 * DEG;
 /** With a pistol the chest carries the barrel: it folds less. */
 const PISTOL_FOLD = 0.5;
 /** The knee follows this much of what the aim turns over a planted foot, which lets go in the air. */
-const PIVOT_KNEE = 0.55;
-const MOST_PIVOT = 50 * DEG;
+const PIVOT_KNEE = 0.65;
+const MOST_PIVOT = 75 * DEG;
 const PIVOT_SECONDS = 0.05;
+/**
+ * A foot in the air that is this far from its place (metres; turned, its toes sweep so far a radian)
+ * is held this high over the ground until it is there; half the time to lift it, seconds.
+ */
+const CATCH_UP_FROM = 0.12;
+const FOOT_SWEEP = 0.12;
+const CATCH_UP_LIFT = 0.05;
+const CATCH_UP_SECONDS = 0.03;
 /** More than this in one frame is no easing. */
 const SNAP = 0.4;
 
 const wrapAngle = (angle: number) => angle - TAU * Math.round(angle / TAU);
 const NOT_PLANTED: readonly [boolean, boolean] = [false, false];
+const _rolled = new THREE.Vector3();
 const slipOf = (): Slip => ({ x: 0, z: 0, yaw: 0 });
 
 export class HumanMotion {
@@ -200,6 +209,9 @@ export class HumanMotion {
   private readonly blend = new PoseBlend();
   private readonly wasPlanted: [boolean, boolean] = [false, false];
   private readonly wasGround = [new THREE.Vector2(), new THREE.Vector2()] as const;
+  private readonly clear = [createEased(), createEased()] as const;
+  private readonly roll = [new THREE.Vector2(), new THREE.Vector2()] as const;
+  private readonly wasYaw: [number, number] = [0, 0];
   private readonly slip = [slipOf(), slipOf()] as const;
   /** How far the aim has turned over a foot on the ground: its knee follows part of the way. */
   private readonly pivot: [number, number] = [0, 0];
@@ -233,6 +245,7 @@ export class HumanMotion {
     setEased(this.slideYaw, 0);
     this.wasPlanted.fill(false);
     this.pivot.fill(0);
+    for (const one of this.clear) setEased(one, 0);
     this.turn.reset();
     this.landing.reset();
     this.blend.reset();
@@ -268,7 +281,7 @@ export class HumanMotion {
       const foot = this.pose.feet[i];
       foot.kneeYaw += this.pivot[i] * PIVOT_KNEE;
       // Between two motions height and pitch fade apart: the sole stays out of the ground.
-      if (mode !== "air") foot.y = Math.max(foot.y, footDepth(this.body.legs[i], foot.pitch));
+      if (mode !== "air") foot.y = Math.max(foot.y, footDepth(this.body.legs[i], foot.pitch) + this.clearOf(i, planted, dt));
     }
     this.landing.update(dt);
     this.landing.apply(this.pose, input.pistol ? PISTOL_FOLD : 1);
@@ -349,7 +362,13 @@ export class HumanMotion {
     let share = 0;
     let foot = 0;
     for (let i = 0; i < 2; i += 1) {
-      const at = ((this.phase + i * 0.5) % 1) / duty;
+      const cycle = (this.phase + i * 0.5) % 1;
+      // On its way already: a longer contact does not take it back.
+      if (!this.wasPlanted[i] && cycle > this.gait.duty / 2 && cycle < this.gait.duty) {
+        this.phase = (1 + this.gait.duty - i * 0.5) % 1;
+        return;
+      }
+      const at = cycle / duty;
       if (at >= 1 || at < share) continue;
       share = at;
       foot = i;
@@ -396,9 +415,18 @@ export class HumanMotion {
     return this.phase < 0.5 ? 1 : 0;
   }
 
+  /** A foot with way to make up is lifted for it at once, however slowly the steps go: how high now (metres). */
+  private clearOf(foot: number, planted: readonly [boolean, boolean] | null, dt: number): number {
+    const { blend } = this;
+    const eased = this.clear[foot];
+    const away = Math.hypot(blend.offX(foot), blend.offZ(foot)) + Math.abs(blend.offYaw(foot)) * FOOT_SWEEP;
+    const wanted = planted && !planted[foot] ? CATCH_UP_LIFT * Math.min(1, away / CATCH_UP_FROM) : 0;
+    return easeTowards(eased, wanted, CATCH_UP_SECONDS, dt);
+  }
+
   /** How a foot kept in place on the ground moves against the pose, which knows only steady running. */
   private measureSlip(input: HumanMotionInput, changed: boolean, turned: number, dt: number): void {
-    const { legs, slip, wasGround, wasPlanted, blend, pose, mode, pivot } = this;
+    const { legs, slip, wasGround, wasYaw, wasPlanted, blend, pose, mode, pivot } = this;
     const sin = Math.sin(turned);
     const cos = Math.cos(turned);
     for (let i = 0; i < 2; i += 1) {
@@ -420,11 +448,38 @@ export class HumanMotion {
         }
         // The standing pose turns its feet itself.
         if (moves || changed) one.yaw = -turned;
+        // The legs may turn to a new way meanwhile: this foot has to wait for its step.
+        if (moves && !changed) one.yaw += wasYaw[i] - pose.feet[i].yaw;
       }
-      pivot[i] = moves && planted ? clamp(pivot[i] - turned, -MOST_PIVOT, MOST_PIVOT) : pivot[i] * Math.exp(-dt / PIVOT_SECONDS);
+      this.rollSlip(i, one, moves && planted, changed || !wasPlanted[i]);
+      pivot[i] = moves && planted ? clamp(pivot[i] + one.yaw, -MOST_PIVOT, MOST_PIVOT) : pivot[i] * Math.exp(-dt / PIVOT_SECONDS);
       wasPlanted[i] = planted;
+      wasYaw[i] = pose.feet[i].yaw;
       wasGround[i].set(groundX, groundZ);
     }
+  }
+
+  /**
+   * A foot rolls over its ball the way it points, not the way the legs do: what that is
+   * off (metres), kept from frame to frame.
+   */
+  private rollSlip(i: number, slip: Slip, planted: boolean, starts: boolean): void {
+    const { pose, body, blend, roll } = this;
+    const leg = body.legs[i];
+    const { yaw, pitch } = pose.feet[i];
+    const was = roll[i];
+    if (!planted) {
+      was.set(0, 0);
+      return;
+    }
+    rollAnkle(leg, 0, 0, yaw + blend.offYaw(i), pitch, _rolled);
+    const { x, z } = _rolled;
+    rollAnkle(leg, 0, 0, yaw, pitch, _rolled);
+    if (!starts) {
+      slip.x += x - _rolled.x - was.x;
+      slip.z += z - _rolled.z - was.y;
+    }
+    was.set(x - _rolled.x, z - _rolled.z);
   }
 
   // ── Standing ──

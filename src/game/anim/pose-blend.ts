@@ -74,7 +74,7 @@ function write(pose: HumanPose, from: Float64Array): void {
 /** How far a foot that keeps its place on the ground moves against the pose's own (metres and radians, body frame). */
 export type Slip = { x: number; z: number; yaw: number };
 /** A foot turned further than this from its place turns on its ball: the knee cannot follow (radians). */
-const MOST_FOOT_TURN = 50 * (Math.PI / 180);
+const MOST_FOOT_TURN = 75 * (Math.PI / 180);
 
 /** The step into a stop: seconds into it (negative: still waiting), null for none; and where it began. */
 type Step = { time: number | null; x: number; z: number; yaw: number };
@@ -173,7 +173,7 @@ export class PoseBlend {
         const at = footStart(i);
         if (this.live) this.fade(at + PLANTED_VALUES, at + FOOT_VALUES, LOOSE_SECONDS, dt);
         const lift = planted ? 0 : this.stepOn(i, dt, slip[i]);
-        if (planted?.[i]) this.stay(i, slip[i]);
+        if (planted?.[i]) this.stay(i, slip[i], dt);
         else if (planted) this.fade(at, at + PLANTED_VALUES, SWING_SECONDS, dt);
         target[at + PLANTED_VALUES] += lift;
       }
@@ -223,14 +223,18 @@ export class PoseBlend {
     return this.target[i] + this.off[i] - this.shown[i] - this.speed[i] * dt;
   }
 
-  private stay(foot: number, slip: Slip): void {
+  private stay(foot: number, slip: Slip, dt: number): void {
     const { off, rate } = this;
     const at = footStart(foot);
     off[at] += slip.x;
     off[at + 1] += slip.z;
     const yaw = off[at + 2] + slip.yaw;
-    if (Math.abs(yaw) < MOST_FOOT_TURN || Math.abs(yaw) < Math.abs(off[at + 2])) off[at + 2] = yaw;
-    rate.fill(0, at, at + PLANTED_VALUES);
+    const free = Math.abs(yaw) < MOST_FOOT_TURN || Math.abs(yaw) < Math.abs(off[at + 2]);
+    if (free) off[at + 2] = yaw;
+    // It leaves the ground at rest, whatever the motion's own foot is doing by then.
+    rate[at] = slip.x / dt;
+    rate[at + 1] = slip.z / dt;
+    rate[at + 2] = free ? slip.yaw / dt : 0;
   }
 
   /** The step to where the foot belongs; returns how high it lifts. */
@@ -246,7 +250,7 @@ export class PoseBlend {
     one.time += dt;
     // Waiting its turn, it stands on the ground while the body still glides on.
     if (one.time <= 0) {
-      this.stay(foot, slip);
+      this.stay(foot, slip, dt);
       return 0;
     }
     if (waited) {
