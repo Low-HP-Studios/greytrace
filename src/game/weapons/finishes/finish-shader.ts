@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { WeaponId } from "../catalog";
 import {
+  BARRELS_UNDER_SIGHTS,
   DEFAULT_BAND_FRONT,
   FINISH_PATTERNS,
   type FinishId,
@@ -45,8 +46,8 @@ export type FinishUniforms = {
   uFinBox: { value: THREE.Vector4 };
   /** How far ahead of there the small copy of the bands sits. */
   uFinBandFront: { value: number };
-  /** 1 where the barrel wears the receiver's paint. */
-  uFinPaintedBarrel: { value: number };
+  /** 1 where the barrel goes back to its factory steel while aiming. */
+  uFinBarrelClears: { value: number };
   /** Set before the first draw (it is made when a finish is first worn). */
   uFinDetail: { value: THREE.Texture | null };
 };
@@ -57,16 +58,17 @@ type FinishValues = {
   second: Float32Array;
   line: Float32Array;
   surface: Float32Array;
-  paintedBarrel: number;
+  barrelClears: number;
 };
 
-/** By finish, and by gun as well where its barrel is painted. */
+/** By finish, and by gun as well where its barrel is a special case. */
 const finishValues = new Map<string, FinishValues>();
 
 function getFinishValues(id: FinishId, gun: WeaponId): FinishValues {
   const finish = getFinish(id);
   const paintedBarrel = finish.paintedBarrels?.includes(gun) ?? false;
-  const key = paintedBarrel ? `${id}|${gun}` : id;
+  const barrelClears = paintedBarrel || BARRELS_UNDER_SIGHTS.includes(gun);
+  const key = barrelClears ? `${id}|${gun}` : id;
   const known = finishValues.get(key);
   if (known) return known;
   const values: FinishValues = {
@@ -75,7 +77,7 @@ function getFinishValues(id: FinishId, gun: WeaponId): FinishValues {
     second: new Float32Array(ZONES * 4),
     line: new Float32Array(ZONES * 4),
     surface: new Float32Array(ZONES * 4),
-    paintedBarrel: paintedBarrel ? 1 : 0,
+    barrelClears: barrelClears ? 1 : 0,
   };
   const color = new THREE.Color();
   FINISH_ZONES.forEach((name, index) => {
@@ -105,7 +107,7 @@ export function createFinishUniforms(id: FinishId, gun: WeaponId): FinishUniform
     uFinSurface: { value: values.surface },
     uFinBox: { value: new THREE.Vector4(0, 1, 1, 0) },
     uFinBandFront: { value: DEFAULT_BAND_FRONT },
-    uFinPaintedBarrel: { value: values.paintedBarrel },
+    uFinBarrelClears: { value: values.barrelClears },
     uFinDetail: { value: null },
   };
 }
@@ -118,12 +120,12 @@ export function setFinishUniforms(uniforms: FinishUniforms, id: FinishId, gun: W
   uniforms.uFinSecond.value = values.second;
   uniforms.uFinLine.value = values.line;
   uniforms.uFinSurface.value = values.surface;
-  uniforms.uFinPaintedBarrel.value = values.paintedBarrel;
+  uniforms.uFinBarrelClears.value = values.barrelClears;
 }
 
 const VERTEX_HEAD = /* glsl */ `
 attribute vec4 gtFinish;
-uniform float uFinPaintedBarrel;
+uniform float uFinBarrelClears;
 varying vec3 vFinPos;
 varying vec3 vFinNormal;
 flat varying int vFinZone;
@@ -134,13 +136,13 @@ const VERTEX_BODY = /* glsl */ `
 vFinPos = gtFinish.xyz;
 vFinNormal = normal;
 vFinZone = int(gtFinish.w + 0.5);
-// A painted barrel lies right under the sights, so while aiming it goes back to
+// A bright barrel lies right under the sights, so while aiming it goes back to
 // its own dark steel. What tells aiming from every other pose is the eye: it is
 // on the gun's middle plane and close behind the sights. From the hip and in a
 // reload it stays 13 cm or more to the side. (The barrel is part of the gun's
 // body, which has the gun's own axes, in metres.)
 vFinCover = 1.0;
-if (vFinZone == ${FINISH_ZONES.indexOf("barrel")} && uFinPaintedBarrel > 0.5) {
+if (vFinZone == ${FINISH_ZONES.indexOf("barrel")} && uFinBarrelClears > 0.5) {
   vec3 finEye = -(modelViewMatrix[3].xyz * mat3(modelViewMatrix)) / dot(modelViewMatrix[0].xyz, modelViewMatrix[0].xyz);
   vFinCover = max(smoothstep(0.02, 0.07, abs(finEye.x)), smoothstep(0.3, 0.5, length(finEye)));
 }

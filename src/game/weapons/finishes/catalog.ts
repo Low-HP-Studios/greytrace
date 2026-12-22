@@ -86,6 +86,11 @@ export const DEFAULT_BAND_FRONT = 215;
 
 /** From the hip the barrel is most of what is seen of the Breach. */
 const PAINTED_BARRELS: readonly WeaponId[] = ["breach"];
+/**
+ * Guns whose barrel shows through the front sight while aiming: there it is
+ * factory steel in every finish, painted or not.
+ */
+export const BARRELS_UNDER_SIGHTS: readonly WeaponId[] = ["breach"];
 
 const BLACK_GRIP: ZoneFinish = {
   pattern: "coat", base: "#1b1d20", roughness: 0.78, metalness: 0, wear: 0.15,
