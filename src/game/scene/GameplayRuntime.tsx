@@ -2164,8 +2164,7 @@ export const GameplayRuntime = forwardRef<
     const scopedView = adsActive &&
       presentation.phase === "playing" &&
       raisedGun !== null &&
-      raisedGun.magnified &&
-      raisedGun.handling !== "sniper" &&
+      (raisedGun.magnified || raisedGun.handling === "sniper") &&
       controller.getAdsLerp() > ADS_READY_T;
 
     if (
@@ -2193,16 +2192,13 @@ export const GameplayRuntime = forwardRef<
       : 0;
     // In first person the arms are solved onto the camera-held gun
     // (weapon-stance.ts). Bodies without them (no stance rig) keep them hidden.
-    // Sniper scopes hide the gun for the DOM overlay; the arms go with it.
-    const sniperScoped = adsActive &&
-      raisedGun?.handling === "sniper" &&
-      controller.getAdsLerp() > ADS_READY_T;
     const fpArmsVisible = headPartMaskBlend <= 0.001 ||
       Boolean(
         stanceSkeletonRef.current?.right &&
           weaponHandAttach &&
           !restPoseOnly &&
-          !sniperScoped,
+          // Looking through a scope, the arms would float in its picture.
+          !scopedView,
       );
     if (fpBodyRef.current) {
       updateFirstPersonBodyMaterials(

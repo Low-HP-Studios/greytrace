@@ -1079,6 +1079,11 @@ export function GameRoot({
 
   const hitMarkerVisible = hitMarker.until > performance.now();
   const isAimingDownSight = aimingState.ads && phase === "playing" && !isGameplayPaused;
+  // `scoped` turns on with the aimed accuracy: the scope never lies about it.
+  const scopeVisible = isAimingDownSight && aimingState.scoped;
+  // A sniper scope has no sights to look over while the gun comes up.
+  const hipCrosshairVisible = !isAimingDownSight ||
+    (activeWeapon === "sniper" && !scopeVisible);
   const sniperRechamberProgress =
     activeWeapon === "sniper" && sniperRechamber.active
       ? sniperRechamber.progress
@@ -1297,10 +1302,10 @@ export function GameRoot({
           : null}
 
         <div className="center-stack">
-          {combatHudVisible && isAimingDownSight && aimingState.scoped
+          {combatHudVisible && scopeVisible && activeWeapon !== "sniper"
             ? <div className="optic-scope-mask" />
             : null}
-          {combatHudVisible && !isGameplayPaused && !isAimingDownSight
+          {combatHudVisible && !isGameplayPaused && hipCrosshairVisible
             ? (
               renderCrosshair(
                 activeWeapon === "sniper" && sniperRechamber.active
@@ -1312,7 +1317,7 @@ export function GameRoot({
             : null}
           {/* Rifle-class guns aim through the sights on their own model (iron, red dot, 2x),
               so no screen crosshair is drawn over them while aiming. */}
-          {isAimingDownSight && activeWeapon === "sniper" && combatHudVisible
+          {scopeVisible && activeWeapon === "sniper" && combatHudVisible
             ? (
               <div
                 className="sniper-scope-overlay"
