@@ -133,6 +133,7 @@ function isPlayerSnapshotEqual(previous: PlayerSnapshot, next: PlayerSnapshot) {
     previous.crouched === next.crouched &&
     previous.pointerLocked === next.pointerLocked &&
     previous.weaponLoadout.activeSlot === next.weaponLoadout.activeSlot &&
+    previous.weaponLoadout.weaponRaised === next.weaponLoadout.weaponRaised &&
     isLoadoutSlotEqual(previous.weaponLoadout.slotA, next.weaponLoadout.slotA) &&
     isLoadoutSlotEqual(previous.weaponLoadout.slotB, next.weaponLoadout.slotB) &&
     previous.weaponReload.active === next.weaponReload.active &&
