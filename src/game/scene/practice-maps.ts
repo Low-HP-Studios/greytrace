@@ -6,6 +6,7 @@ import { BEACH_PLAYER_BOUNDS, SHORE_SURFACES } from './beach/beach-layout';
 import {
   createPlaygroundTargets,
   getPlaygroundArea,
+  type PlaygroundAreaId,
   PLAYGROUND_BLOCKING_VOLUMES,
   PLAYGROUND_WALKABLE_SURFACES,
 } from './playground/layout';
@@ -38,7 +39,10 @@ export type PracticeMapDefinition = {
   environment: PracticeMapEnvironment;
 };
 
-const DEFAULT_PLAYER_PITCH = -0.05;
+function areaSpawn(id: PlaygroundAreaId): PracticeMapDefinition['playerSpawn'] {
+  const { position, yaw, pitch } = getPlaygroundArea(id).spawn;
+  return { position: [...position], yaw, pitch };
+}
 
 // ── Practice Range ─────────────────────────────────────────
 
@@ -55,16 +59,16 @@ const RANGE_WORLD_BOUNDS: WorldBounds = {
 const RANGE_COLLIDERS: readonly CollisionRect[] = [];
 
 // ── Movement test area ──────────────────────────────────────
-// Behind the spawn (+Z, away from the target lanes): simple pieces to try the
+// Behind the walkway (+Z, away from the target lanes): simple pieces to try the
 // mantle, vault, wall jump and downhill slide on. Plain data: blocking volumes
 // (boxes, drawn by MapEnvironment) and walkable surfaces (the floor and a
 // ramp). A full movement course will replace this later.
 // Internal testing content: only built in dev or with `?internal` (internal.ts).
 //
 // Every obstacle's near face is at z = MOVE_TEST_FACE_Z; walk toward -Z (the
-// spawn's facing) from z ~ 30 to run into them.
+// spawn's facing) from z ~ 34 to run into them.
 
-export const MOVE_TEST_FACE_Z = 21;
+export const MOVE_TEST_FACE_Z = 25;
 
 function obstacle(
   x: number,
@@ -84,8 +88,8 @@ function obstacle(
 const MOVE_TEST_RAMP = {
   minX: 14,
   maxX: 18,
-  minZ: 12,
-  maxZ: 26,
+  minZ: 16,
+  maxZ: 30,
   height: 3.5,
 } as const;
 
@@ -96,16 +100,16 @@ export const RANGE_MOVEMENT_TEST_VOLUMES: readonly BlockingVolume[] = [
   obstacle(-2, 0.8, 0.45),    // vault: 0.8 m wall, thin
   obstacle(2, 0.5, 0.45),     // vault: 0.5 m kerb
   // Wall pair for wall jumps: 3.2 m apart, 4.5 m tall, 10 m long.
-  { center: [6.8, 2.25, 16], size: [0.4, 4.5, 10], material: 'wall' },
-  { center: [10.4, 2.25, 16], size: [0.4, 4.5, 10], material: 'wall' },
+  { center: [6.8, 2.25, 20], size: [0.4, 4.5, 10], material: 'wall' },
+  { center: [10.4, 2.25, 20], size: [0.4, 4.5, 10], material: 'wall' },
   // Ramp top platform and the chute walls along the ramp.
   {
-    center: [(MOVE_TEST_RAMP.minX + MOVE_TEST_RAMP.maxX) / 2, MOVE_TEST_RAMP.height / 2, 28],
+    center: [(MOVE_TEST_RAMP.minX + MOVE_TEST_RAMP.maxX) / 2, MOVE_TEST_RAMP.height / 2, 32],
     size: [MOVE_TEST_RAMP.maxX - MOVE_TEST_RAMP.minX, MOVE_TEST_RAMP.height, 4],
     material: 'cover',
   },
-  { center: [MOVE_TEST_RAMP.minX - 0.15, 2.25, 21], size: [0.3, 4.5, 18], material: 'wall' },
-  { center: [MOVE_TEST_RAMP.maxX + 0.15, 2.25, 21], size: [0.3, 4.5, 18], material: 'wall' },
+  { center: [MOVE_TEST_RAMP.minX - 0.15, 2.25, 25], size: [0.3, 4.5, 18], material: 'wall' },
+  { center: [MOVE_TEST_RAMP.maxX + 0.15, 2.25, 25], size: [0.3, 4.5, 18], material: 'wall' },
 ];
 
 export const RANGE_MOVEMENT_TEST_SURFACES: readonly WalkableSurface[] = [
@@ -136,11 +140,7 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
   playerBounds: BEACH_PLAYER_BOUNDS,
   collisionRects: RANGE_COLLIDERS,
   occluderVolumes: [],
-  playerSpawn: {
-    position: [0, 0, 6],
-    yaw: 0,
-    pitch: DEFAULT_PLAYER_PITCH,
-  },
+  playerSpawn: areaSpawn('range'),
   // Range dummies, then the playground's bots and drones (scene/playground).
   targets: [...createDefaultTargets(), ...createPlaygroundTargets()],
   // The floor slab always; the test ramp and boxes only with internal content.
@@ -166,11 +166,7 @@ function playgroundAreaMap(id: Exclude<MapId, 'range'>): PracticeMapDefinition {
     id,
     label: area.name,
     description: area.description,
-    playerSpawn: {
-      position: [...area.spawn.position],
-      yaw: area.spawn.yaw,
-      pitch: area.spawn.pitch,
-    },
+    playerSpawn: areaSpawn(id),
   };
 }
 

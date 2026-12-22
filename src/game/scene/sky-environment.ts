@@ -29,7 +29,7 @@ const fragmentShader = /* glsl */ `
     sky += uHalo * pow(max(dot(dir, uSunDir), 0.0), 24.0) * 1.6;
     // Real skies fill shade with less blue than they show: keep walls and
     // guns in shadow close to their own colour.
-    sky = mix(vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), sky, 0.5);
+    sky = mix(vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), sky, 0.25);
     vec3 color = mix(uGround, sky, smoothstep(-0.05, 0.03, dir.y));
     gl_FragColor = vec4(color, 1.0);
   }

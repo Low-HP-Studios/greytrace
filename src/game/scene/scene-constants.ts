@@ -58,7 +58,6 @@ export const CANVAS_GL = {
   toneMapping: THREE.NeutralToneMapping,
   toneMappingExposure: DAY_ENVIRONMENT.lighting.exposure,
 };
-export const PLAYER_SPAWN_POSITION = new THREE.Vector3(0, 0, 6);
 export const PLAYER_SPAWN_YAW = 0;
 export const PLAYER_SPAWN_PITCH = -0.05;
 

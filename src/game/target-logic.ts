@@ -14,6 +14,7 @@ import {
 } from "./scene/CharacterModel";
 import { type GtClipName, loadCharacterClipSet } from "./scene/character-clip-set";
 import { createTargetLook, type TargetLook } from "./scene/target-look";
+import { RANGE_DUMMIES } from "./scene/playground/layout";
 import { PRACTICE_TARGET_HEIGHT } from "./scene/scene-constants";
 import { HITBOX_DEBUG_ENABLED } from "./scene/hitbox-debug";
 import {
@@ -71,11 +72,6 @@ export function targetDummyGroupScale(reveal: number) {
   return TARGET_DUMMY_GROUP_SCALE_MIN + reveal * TARGET_DUMMY_GROUP_SCALE_REVEAL;
 }
 const TARGET_COLLISION_RADIUS = 0.35;
-
-function resolveTargetFacingYaw(id: string) {
-  const hash = id.split("").reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
-  return ((hash % 12) / 12) * Math.PI * 2;
-}
 
 function getTrackNodeName(trackName: string) {
   const dotIdx = trackName.lastIndexOf(".");
@@ -164,47 +160,16 @@ const DEBUG_CLIP_NAMES: readonly GtClipName[] = [
 const NO_EXTRA_CLIPS: readonly GtClipName[] = [];
 
 export function createDefaultTargets(): TargetState[] {
-  const layout: Array<[number, number]> = [
-    [-54, -22],
-    [-36, -20],
-    [-18, -24],
-    [0, -22],
-    [18, -24],
-    [36, -20],
-    [54, -22],
-    [-48, -34],
-    [-30, -36],
-    [-12, -34],
-    [6, -36],
-    [24, -34],
-    [42, -36],
-    [-52, -48],
-    [-34, -50],
-    [-16, -52],
-    [2, -50],
-    [20, -52],
-    [38, -50],
-    [56, -48],
-    [-44, -64],
-    [-22, -68],
-    [0, -66],
-    [22, -68],
-    [44, -64],
-  ];
-
-  return layout.map(([x, z], index) => {
-    const id = `t${index + 1}`;
-    return {
-      id,
-      facingYaw: resolveTargetFacingYaw(id),
-      position: [x, 0, z],
-      radius: TARGET_COLLISION_RADIUS,
-      hitUntil: 0,
-      disabled: false,
-      hp: 100,
-      maxHp: 100,
-    };
-  });
+  return RANGE_DUMMIES.map(({ position, yaw }, index) => ({
+    id: `t${index + 1}`,
+    facingYaw: yaw,
+    position: [...position],
+    radius: TARGET_COLLISION_RADIUS,
+    hitUntil: 0,
+    disabled: false,
+    hp: 100,
+    maxHp: 100,
+  }));
 }
 
 export function resetTargets(targets: TargetState[]): TargetState[] {
