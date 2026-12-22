@@ -12,6 +12,7 @@ import {
   attachTargetAnimLod,
   beginTargetAnimLodFrame,
   createTargetAnimLod,
+  forceTargetAnimStep,
   stepTargetAnimLod,
 } from "./scene/runtime/target-anim-lod";
 import {
@@ -211,6 +212,8 @@ const TargetDummy = memo(function TargetDummy({
         // No fade: with nothing to fade from, the arms would swing down from the rest pose.
         idleAction.play();
       }
+      // At the lower animation rate the body would stand up a few frames late.
+      forceTargetAnimStep(animLodRef.current);
       setShowDeathPose(false);
     }
   }, [target.disabled]);
