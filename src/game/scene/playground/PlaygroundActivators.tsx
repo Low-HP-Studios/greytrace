@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { registerProbeSource } from "../runtime/behaviour-probe";
 import type { BulletHitListener } from "../runtime/ballistics";
 import {
   ACTIVATOR_PLATE,
@@ -226,6 +227,13 @@ export function PlaygroundActivators() {
     labels?.texture.dispose();
     labels?.material.dispose();
   }, [bodyMaterial, geometry, glows, labels, optionMaterial]);
+
+  // Dev (?behaviour): each section's lights.
+  useEffect(() => registerProbeSource("effects", "plates", () =>
+    Object.fromEntries(PLAYGROUND_SECTION_IDS.map((id) => [
+      id,
+      [glows[id].flash, ...glows[id].material.color.toArray()],
+    ]))), [glows]);
 
   // Light the plates, strips and labels from the store (on change only).
   useEffect(() => {

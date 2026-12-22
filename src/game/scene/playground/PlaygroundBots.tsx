@@ -20,6 +20,14 @@ import { HITBOX_DEBUG_ENABLED } from "../hitbox-debug";
 import { ClipCrossfade } from "../runtime/clip-crossfade";
 import { useTargetHitFlash } from "../target-look";
 import {
+  findProbeBone,
+  probeClips,
+  probeMatrix,
+  registerProbeLod,
+  registerProbeReset,
+  registerProbeSource,
+} from "../runtime/behaviour-probe";
+import {
   attachTargetAnimLod,
   beginTargetAnimLodFrame,
   createTargetAnimLod,
@@ -355,6 +363,33 @@ const BotActor = memo(function BotActor({
       if (registry.get(target.id)?.root === root) registry.delete(target.id);
     };
   }, [character, target.id, visualRegistryRef]);
+
+  // Dev (?behaviour): what this bot shows, and its sim from a known start.
+  useEffect(() => registerProbeLod(target.id, lodRef.current), [target.id]);
+  useEffect(() => {
+    const [x, , z] = target.position;
+    return registerProbeReset(`bot:${target.id}`, () => {
+      Object.assign(sim, createBotSim(PATTERN_BY_ID.get(target.id) ?? "adad", x, z, target.facingYaw));
+    });
+  }, [sim, target.facingYaw, target.id, target.position]);
+  useEffect(() => {
+    const head = findProbeBone(character, "Head");
+    return registerProbeSource("bots", target.id, () => {
+      const mixer = mixerRef.current;
+      if (!mixer || !head || !handBone || !guns) return null;
+      guns.getMatrixAt(gunIndex, _gunMatrix);
+      return {
+        visible: groupRef.current?.visible,
+        sim: { ...sim },
+        clip: currentClipRef.current,
+        mixerTime: mixer.time,
+        clips: probeClips(mixer),
+        head: probeMatrix(head.matrixWorld),
+        hand: probeMatrix(handBone.matrixWorld),
+        gun: probeMatrix(_gunMatrix),
+      };
+    });
+  }, [character, gunIndex, guns, handBone, sim, target.id]);
 
   useFrame((state, delta) => {
     const group = groupRef.current;

@@ -29,6 +29,7 @@ import {
   requestFullscreen,
   useCanResumeWithEscape,
 } from "./session-input";
+import { registerProbeSource } from "./scene/runtime/behaviour-probe";
 import { countProbeRender } from "./scene/runtime/perf-probe";
 import type { WeaponLoadout } from "./weapons/catalog";
 import {
@@ -525,6 +526,15 @@ export function GameRoot({
     phase === "playing" &&
     needsPointerLock &&
     !showSettingsModal;
+
+  // Dev (?behaviour).
+  useEffect(() => registerProbeSource("session", "all", () => ({
+    phase,
+    pauseMenuOpen,
+    needsPointerLock,
+    resuming,
+    gunPickerOpen,
+  })), [gunPickerOpen, needsPointerLock, pauseMenuOpen, phase, resuming]);
 
   // The picker frees the pointer while open; it closes if play ends.
   useEffect(() => {

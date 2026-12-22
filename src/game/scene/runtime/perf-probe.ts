@@ -9,7 +9,8 @@ import type * as THREE from "three";
  * - `frameJsMs`: JS time of the r3f frame (all useFrame callbacks + render);
  * - `useFrameMs`: the useFrame callbacks alone;
  * - `renderMs`: `gl.render` alone (scene traversal, skinning, uniforms, draws);
- * - `gameRootRenders` / `sceneRenders`: React renders of GameRoot and Scene;
+ * - `gameRootRenders` / `sceneRenders` / `runtimeRenders`: React renders of
+ *   GameRoot, Scene and GameplayRuntime;
  * - `draws` / `triangles`: summed `renderer.info` counts (main pass only:
  *   three resets `info` after the shadow pass);
  * - `shadowDraws` / `shadowMs`: draw calls and JS time of the shadow-map pass;
@@ -28,6 +29,7 @@ type ProbeTotals = {
   renderMs: number;
   gameRootRenders: number;
   sceneRenders: number;
+  runtimeRenders: number;
   draws: number;
   triangles: number;
   shadowDraws: number;
@@ -45,6 +47,7 @@ export const perfProbe: ProbeTotals = {
   renderMs: 0,
   gameRootRenders: 0,
   sceneRenders: 0,
+  runtimeRenders: 0,
   draws: 0,
   triangles: 0,
   shadowDraws: 0,
@@ -62,6 +65,7 @@ function resetProbe() {
   perfProbe.renderMs = 0;
   perfProbe.gameRootRenders = 0;
   perfProbe.sceneRenders = 0;
+  perfProbe.runtimeRenders = 0;
   perfProbe.draws = 0;
   perfProbe.triangles = 0;
   perfProbe.shadowDraws = 0;
@@ -75,7 +79,7 @@ if (PERF_PROBE_ENABLED) {
 }
 
 /** Counts a React render of the named component (no-op without ?perfprobe). */
-export function countProbeRender(kind: "gameRootRenders" | "sceneRenders") {
+export function countProbeRender(kind: "gameRootRenders" | "sceneRenders" | "runtimeRenders") {
   if (PERF_PROBE_ENABLED) {
     perfProbe[kind] += 1;
   }

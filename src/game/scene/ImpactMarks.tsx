@@ -8,6 +8,7 @@ import {
   type BloodSplatMark,
   type BulletImpactMark,
 } from "./scene-constants";
+import { probeMatrix, registerProbeSource } from "./runtime/behaviour-probe";
 import { TARGET_PALETTES } from "../settings/target-colors";
 import type { TargetColor } from "../types";
 
@@ -95,6 +96,16 @@ export function BloodImpactMarks({
   const impactsRef = useRef(impacts);
   impactsRef.current = impacts;
 
+  // Dev (?behaviour).
+  useEffect(() => registerProbeSource("effects", "blood", () => {
+    const mesh = meshRef.current;
+    if (!mesh) return null;
+    mesh.getMatrixAt(0, _instanceMatrix);
+    return mesh.count > 0
+      ? { count: mesh.count, first: probeMatrix(_instanceMatrix), opacity: _sprayOpacity.array[0] }
+      : { count: 0 };
+  }), []);
+
   useEffect(() => {
     const palette = TARGET_PALETTES[color];
     _sprayMaterial.uniforms.uCore.value.set(palette.flash);
@@ -156,6 +167,15 @@ export function BloodImpactMarks({
 
 export function BulletImpactMarks({ impacts }: { impacts: BulletImpactMark[] }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
+
+  // Dev (?behaviour).
+  useEffect(() => registerProbeSource("effects", "marks", () => {
+    const mesh = meshRef.current;
+    if (!mesh) return null;
+    if (mesh.count === 0) return { count: 0 };
+    mesh.getMatrixAt(mesh.count - 1, _instanceMatrix);
+    return { count: mesh.count, last: probeMatrix(_instanceMatrix) };
+  }), []);
 
   useEffect(() => {
     const mesh = meshRef.current;

@@ -5,6 +5,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { sharedAudioManager } from "../../Audio";
 import type { TargetRaycastHit, TargetVisualHandle, TargetVisualRegistryRef } from "../../target-logic";
 import type { TargetState } from "../../types";
+import { registerProbeReset, registerProbeSource } from "../runtime/behaviour-probe";
 import { createDroneSim, type DroneSim, respawnDroneSim, stepDroneSim } from "./drone-flight";
 import { DRONE_FIELD, type DroneSize, PLAYGROUND_DRONES } from "./layout";
 
@@ -379,6 +380,33 @@ export function PlaygroundDrones({
       delete triangles.__droneTriangles;
     };
   }, [bodyGeometry, drones]);
+
+  // Dev (?behaviour): what is drawn, and the drones from a known start.
+  useEffect(() => registerProbeReset("drones", () => {
+    drones.forEach((drone, index) => {
+      const spec = PLAYGROUND_DRONES[index];
+      Object.assign(drone.sim, createDroneSim(spec.path, spec.size, DRONE_FIELD.flight));
+      drone.shown.set(drone.sim.x, drone.sim.y, drone.sim.z);
+      drone.shownQuat.identity();
+      drone.drawnQuat.identity();
+      drone.alive = true;
+      drone.flashUntil = 0;
+    });
+  }), [drones]);
+  useEffect(() => registerProbeSource("drones", "all", () => {
+    const shard = shards.find((entry) => entry.life > 0);
+    return {
+      drones: Object.fromEntries(drones.map((drone) => [drone.id, {
+        shown: drone.shown.toArray(),
+        shownQuat: drone.shownQuat.toArray(),
+        drawnQuat: drone.drawnQuat.toArray(),
+        alive: drone.alive,
+        visible: drone.handle.root.visible,
+        flashLeft: Math.max(0, drone.flashUntil - performance.now()),
+      }])),
+      shard: shard ? [shard.life, shard.x, shard.y, shard.z, shard.rx, shard.ry] : null,
+    };
+  }), [drones, shards]);
 
   useEffect(() => {
     const shardMesh = shardRef.current;

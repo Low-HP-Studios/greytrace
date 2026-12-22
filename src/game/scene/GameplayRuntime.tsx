@@ -13,6 +13,18 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { updatePresentationCamera } from "./runtime/presentation-camera";
 import { PerfSampler } from "./runtime/perf-sampler";
+import { countProbeRender } from "./runtime/perf-probe";
+import {
+  BEHAVIOUR_PROBE_ENABLED,
+  findProbeBone,
+  probeClips,
+  probeMatrix,
+  probePosition,
+  recordFrame,
+  recordShot,
+  registerProbeReset,
+  registerProbeSource,
+} from "./runtime/behaviour-probe";
 import { type AudioVolumeSettings, sharedAudioManager } from "../Audio";
 import {
   type PlayerControllerApi,
@@ -150,7 +162,7 @@ import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runt
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { applyFingerFit, recordHandJitter } from "./runtime/finger-fit";
 import { isShoulderedStance } from "../weapons/stances";
-import { toViewModelPoint, updateViewModelScale } from "./runtime/view-model";
+import { toViewModelPoint, updateViewModelScale, viewModelScale } from "./runtime/view-model";
 import {
   muzzleFlashGeometry,
   muzzleFlashMaterial,
@@ -411,6 +423,7 @@ export const GameplayRuntime = forwardRef<
   onCriticalAssetsReadyChange,
   characterOverride,
 }: GameplayRuntimeProps, ref) {
+  countProbeRender("runtimeRenders");
   const gl = useThree((state) => state.gl);
   const camera = useThree((state) => state.camera);
   const viewHeight = useThree((state) => state.size.height);
@@ -663,6 +676,103 @@ export const GameplayRuntime = forwardRef<
       delete debug.camera;
     };
   }, [camera, scene]);
+
+  // Dev (?behaviour): what the player, the gun and the camera show after a frame.
+  useEffect(() => {
+    if (!BEHAVIOUR_PROBE_ENABLED) return undefined;
+    const perspective = camera as THREE.PerspectiveCamera;
+    const bones = [
+      "Head", "Spine2", "LeftHand", "RightHand", "LeftFoot", "RightFoot",
+      "LeftHandIndex3", "RightHandIndex3",
+    ].map((name) => [name, findProbeBone(characterModel, name)] as const);
+    const shown = (object: THREE.Object3D | null) =>
+      object?.visible ? probeMatrix(object.matrixWorld) : null;
+    const removers = [
+      registerProbeReset("footsteps", () => {
+        stepsBeforeSometimesRef.current = createSometimesStepWindow();
+      }),
+      registerProbeSource("player", "movement", () => {
+        const player = controllerRef.current;
+        return player && {
+          position: player.getPosition().toArray(),
+          velocity: player.getPlanarVelocity().toArray(),
+          speed: player.getPlanarSpeed(),
+          verticalVelocity: player.getVerticalVelocity(),
+          input: player.getMoveInput().toArray(),
+          grounded: player.isGrounded(),
+          moving: player.isMoving(),
+          crouched: player.isCrouched(),
+          sprinting: player.isSprinting(),
+          walking: player.isWalkPressed(),
+          tier: player.getMovementTier(),
+          slide: { ...player.getSlideState() },
+          action: { ...player.getMovementAction() },
+        };
+      }),
+      registerProbeSource("player", "aim", () => {
+        const player = controllerRef.current;
+        return player && {
+          yaw: player.getYaw(),
+          aimYaw: player.getAimYaw(),
+          pitch: player.getPitch(),
+          bodyYaw: player.getBodyYaw(),
+          headYaw: player.getHeadYawOffset(),
+          lean: player.getLeanValue(),
+          view: player.getViewModeLerp(),
+          firstPerson: player.isFirstPerson(),
+          ads: player.isADS(),
+          adsBlend: player.getAdsLerp(),
+        };
+      }),
+      registerProbeSource("player", "camera", () => ({
+        position: camera.position.toArray(),
+        rotation: camera.quaternion.toArray(),
+        fov: perspective.fov,
+        near: perspective.near,
+        viewModelScale: viewModelScale.value,
+      })),
+      registerProbeSource("player", "weapon", () => {
+        const weapon = weaponRef.current;
+        const nowMs = performance.now();
+        const hidden = weapon as unknown as Record<string, unknown>;
+        const { slotA, slotB, activeSlot, weaponRaised } = weapon.getLoadoutState();
+        return {
+          id: weapon.getActiveWeaponId(),
+          activeSlot,
+          weaponRaised,
+          ammo: [slotA.magAmmo, slotB.magAmmo],
+          reload: { ...weapon.getReloadState(nowMs) },
+          bolt: { ...weapon.getSniperRechamberState(nowMs) },
+          switch: { ...weapon.getSwitchState(nowMs) },
+          spread: weapon.getCurrentSpreadDegrees(nowMs),
+          aiming: hidden.aiming,
+          triggerHeld: hidden.triggerHeld,
+          shotIndex: hidden.shotIndex,
+          burstRemaining: hidden.burstRemaining,
+          muzzleFlash: weapon.hasMuzzleFlash(nowMs),
+        };
+      }),
+      registerProbeSource("player", "clips", () => {
+        const mixer = characterModel?.userData.__mixer as THREE.AnimationMixer | undefined;
+        return mixer ? { mixerTime: mixer.time, clips: probeClips(mixer) } : null;
+      }),
+      registerProbeSource("player", "pose", () =>
+        characterModel && {
+          root: playerCharacterRef.current && probeMatrix(playerCharacterRef.current.matrixWorld),
+          ...Object.fromEntries(bones.map(([name, bone]) => [name, bone && probePosition(bone)])),
+        }),
+      registerProbeSource("player", "gun", () => ({
+        held: shown(characterWeaponRef.current),
+        muzzle: characterMuzzleRef.current && probeMatrix(characterMuzzleRef.current.matrixWorld),
+        backA: shown(backSlotARef.current),
+        backB: shown(backSlotBRef.current),
+        tracer: shown(tracerRef.current),
+      })),
+    ];
+    return () => {
+      for (const remove of removers) remove();
+    };
+  }, [camera, characterModel]);
 
   useEffect(() => {
     playerSnapshotCallbackRef.current = onPlayerSnapshot;
@@ -2847,6 +2957,7 @@ export const GameplayRuntime = forwardRef<
         resolvedTargetHit.distance = tracerOrigin.distanceTo(resolvedTargetHit.point);
       }
       const blockedWorldHit = worldHit ?? (resolvedTargetHit ? null : cameraWorldHit);
+      recordShot(shot, resolvedTargetHit, worldHit !== null, blockedWorldHit?.point ?? null, targetsRef.current);
       if (HITBOX_DEBUG_ENABLED && !resolvedTargetHit) {
         logHitboxDebugShot({
           weaponId: shot.weaponId,
@@ -3056,6 +3167,30 @@ export const GameplayRuntime = forwardRef<
     const perfMetrics = perfSamplerRef.current.sample(clampedDelta, gl);
     if (perfMetrics) {
       perfCallbackRef.current(perfMetrics);
+    }
+
+    if (BEHAVIOUR_PROBE_ENABLED) {
+      recordFrame("runtime", {
+        clip: nextAnimState,
+        lowerBody: lowerBodyOverlayState,
+        upperBody: upperBodyOverlayState,
+        actionClip: movementActionClip,
+        runState,
+        crouchState: crouchTransitionState,
+        crouchPose,
+        directionPause: directionChangePauseActive,
+        speedScales: [
+          movementProfileWalkScale,
+          movementProfileJogScale,
+          movementProfileRunScale,
+          movementProfileAllowSprint,
+        ],
+        sprintCarry: weaponSprinting,
+        fireInput: fireInputHeld,
+        scoped: scopedView,
+        reloadLook: reloadLookRef.current,
+        stance: { ...stanceBlendRef.current, lastShotMs: null },
+      });
     }
   });
 

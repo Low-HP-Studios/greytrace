@@ -15,6 +15,14 @@ import {
   stepTargetAnimLod,
 } from "./scene/runtime/target-anim-lod";
 import {
+  findProbeBone,
+  probeClips,
+  probeMatrix,
+  probePosition,
+  registerProbeLod,
+  registerProbeSource,
+} from "./scene/runtime/behaviour-probe";
+import {
   T,
   TARGET_HP_BAR_Y,
   resolveTargetVisualHandle,
@@ -257,6 +265,25 @@ const TargetDummy = memo(function TargetDummy({
     };
   }, [characterInstance, target.id, visualRegistryRef]);
 
+  // Dev (?behaviour): what this dummy shows, in full for a near and a far one.
+  useEffect(() => registerProbeLod(target.id, animLodRef.current), [target.id]);
+  useEffect(() => {
+    const head = findProbeBone(characterInstance, "Head");
+    const hand = findProbeBone(characterInstance, "RightHand");
+    const full = target.id === "t4" || target.id === "t23";
+    return registerProbeSource("dummies", target.id, () => {
+      const mixer = characterMixerRef.current;
+      if (!mixer || !head || !hand) return null;
+      return {
+        visible: groupRef.current?.visible,
+        mixerTime: mixer.time,
+        clips: probeClips(mixer),
+        head: full ? probeMatrix(head.matrixWorld) : probePosition(head),
+        hand: full ? probeMatrix(hand.matrixWorld) : null,
+      };
+    });
+  }, [characterInstance, target.id]);
+
   const debugActionRef = useRef<{ name: string; action: THREE.AnimationAction } | null>(null);
   const debugStrafeTimeRef = useRef(0);
 
@@ -379,6 +406,17 @@ export function Targets({
   useEffect(() => {
     onReadyChange?.(assetReady);
   }, [assetReady, onReadyChange]);
+
+  // Dev (?behaviour): every target's state as last rendered.
+  const targetsRef = useRef(targets);
+  useEffect(() => {
+    targetsRef.current = targets;
+  }, [targets]);
+  useEffect(() => registerProbeSource("targets", "all", () =>
+    Object.fromEntries(targetsRef.current.map(({ id, hp, disabled, hitUntil }) => [
+      id,
+      [hp, disabled, Math.max(0, hitUntil - performance.now())],
+    ]))), []);
 
   return (
     <group>

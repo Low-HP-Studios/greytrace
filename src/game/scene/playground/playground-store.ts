@@ -1,3 +1,4 @@
+import { registerProbeSource } from "../runtime/behaviour-probe";
 import type { BotTuning } from "./bot-brain";
 import {
   COURSE_STORAGE_KEY,
@@ -153,6 +154,16 @@ export function subscribePlaygroundHud(listener: () => void) {
 export function getPlaygroundHud() {
   return state;
 }
+
+// Dev (?behaviour).
+registerProbeSource("effects", "playground", () => {
+  const { toast, course: { startMs, ...course }, ...rest } = state;
+  return {
+    ...rest,
+    course: { ...course, elapsedMs: course.status === "running" ? performance.now() - startMs : 0 },
+    toast: toast ? [toast.text, Math.max(0, toast.untilMs - performance.now())] : null,
+  };
+});
 
 export function setPlaygroundActive(active: boolean) {
   if (state.active !== active) set({ active });

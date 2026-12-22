@@ -110,6 +110,22 @@ export function beginTargetAnimLodFrame(camera: THREE.Camera, frame: number) {
   _frustum.setFromProjectionMatrix(_viewProjection);
 }
 
+/**
+ * Dev (behaviour-probe.ts): puts every counter that ran while loading back to
+ * a fixed start. Leaves `poses` and `attached`: they say what the bone texture holds.
+ */
+export function resetTargetAnimLods(entries: ReadonlyArray<{ id: string; lod: TargetAnimLod }>) {
+  [...entries].sort((a, b) => (a.id < b.id ? -1 : 1)).forEach(({ lod }, index) => {
+    lod.skipped = 1_000_000;
+    lod.pending = 0;
+    lod.frozen = false;
+    lod.phase = index + 1;
+  });
+  lodFrame = 0;
+  frustumFrame = -1;
+  frustumCamera = null;
+}
+
 function intervalFor(distance: number, onScreen: boolean) {
   if (!onScreen) return OFFSCREEN_INTERVAL;
   if (distance < NEAR_DISTANCE_M) return 1;
