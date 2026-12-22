@@ -11,12 +11,10 @@ import { toast } from "sonner";
 import { sharedAudioManager, type AudioVolumeSettings } from "./Audio";
 import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById, normalizePlayableCharacterId } from "./characters";
-import { gameNow } from "./game-clock";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
-import { AdsSpreadTicks, Crosshair } from "./hud/Crosshair";
-import { MinimalStatsBar } from "./hud/MinimalStatsBar";
+import { CombatHud } from "./hud/CombatHud";
+import { useCombatHudState } from "./hud/combat-hud-state";
 import { publishPerfMetrics } from "./hud/perf-metrics-store";
-import { TrainerHud } from "./hud/TrainerHud";
 import { GunPicker } from "./hud/GunPicker";
 import {
   getPlaygroundHud,
@@ -34,19 +32,15 @@ import { registerProbeSource } from "./scene/runtime/behaviour-probe";
 import { countProbeRender } from "./scene/runtime/perf-probe";
 import type { WeaponLoadout } from "./weapons/catalog";
 import {
-  type AimingState,
   type SceneHandle,
   Scene,
 } from "./scene/SceneCanvas";
 import { menuTitle } from "./settings-labels";
-import type { SniperRechamberState, WeaponKind } from "./Weapon";
 import {
-  DEFAULT_PLAYER_SNAPSHOT,
   type ExperiencePhase,
   type GameSettings,
   type HudOverlayToggles,
   type MapId,
-  type PlayerSnapshot,
   type ScenePresentation,
   type StressModeCount,
 } from "./types";
@@ -60,14 +54,10 @@ import {
   SETTINGS_VERSIONS,
   savePersistedSettings,
 } from "./settings";
-import { CROSSHAIR_COLOR_HEX } from "./settings/crosshair-colors";
 import { AudioTab } from "./settings/tabs/AudioTab";
 import { ControlsTab } from "./settings/tabs/ControlsTab";
 import { CrosshairTab } from "./settings/tabs/CrosshairTab";
 import { GraphicsTab } from "./settings/tabs/GraphicsTab";
-import { HitFeedback, KillPulse } from "./hud/HitFeedback";
-import { RechamberRing, type BoltCycle } from "./hud/RechamberRing";
-import { setSpreadElement } from "./hud/spread-readout";
 import { ImportsTab } from "./settings/tabs/ImportsTab";
 import { SensitivityTab } from "./settings/tabs/SensitivityTab";
 
@@ -93,42 +83,6 @@ function isUiAudioButtonEnabled(button: HTMLButtonElement) {
 }
 
 const getGunPickerOpen = () => getPlaygroundHud().gunPickerOpen;
-
-function isLoadoutSlotEqual(
-  previous: PlayerSnapshot["weaponLoadout"]["slotA"],
-  next: PlayerSnapshot["weaponLoadout"]["slotA"],
-) {
-  return previous.weaponId === next.weaponId &&
-    previous.weaponKind === next.weaponKind &&
-    previous.hasWeapon === next.hasWeapon &&
-    previous.magAmmo === next.magAmmo &&
-    previous.reserveAmmo === next.reserveAmmo &&
-    previous.infiniteReserveAmmo === next.infiniteReserveAmmo &&
-    previous.maxMagAmmo === next.maxMagAmmo &&
-    previous.maxReserveAmmo === next.maxReserveAmmo &&
-    previous.maxPacks === next.maxPacks &&
-    previous.packAmmo === next.packAmmo;
-}
-
-// Only the fields the DOM HUD reads. Position and speed change every snapshot
-// while moving (20 Hz) and nothing in the HUD shows them, so they must not
-// re-render GameRoot.
-function isPlayerSnapshotEqual(previous: PlayerSnapshot, next: PlayerSnapshot) {
-  return previous.grounded === next.grounded &&
-    previous.moving === next.moving &&
-    previous.sprinting === next.sprinting &&
-    previous.movementTier === next.movementTier &&
-    previous.crouched === next.crouched &&
-    previous.pointerLocked === next.pointerLocked &&
-    previous.weaponLoadout.activeSlot === next.weaponLoadout.activeSlot &&
-    previous.weaponLoadout.weaponRaised === next.weaponLoadout.weaponRaised &&
-    isLoadoutSlotEqual(previous.weaponLoadout.slotA, next.weaponLoadout.slotA) &&
-    isLoadoutSlotEqual(previous.weaponLoadout.slotB, next.weaponLoadout.slotB) &&
-    previous.weaponReload.active === next.weaponReload.active &&
-    previous.weaponReload.weaponKind === next.weaponReload.weaponKind &&
-    previous.weaponReload.progress === next.weaponReload.progress &&
-    previous.weaponReload.remainingMs === next.weaponReload.remainingMs;
-}
 
 const PLAYING_PRESENTATION: ScenePresentation = {
   phase: "playing",
@@ -237,38 +191,7 @@ export function GameRoot({
       weaponAttach: def.weaponAttach,
     };
   }, [selectedCharacterId]);
-  const [player, setPlayerRaw] = useState<PlayerSnapshot>(
-    DEFAULT_PLAYER_SNAPSHOT,
-  );
-  const playerRef = useRef(player);
-  const setPlayer = useCallback((snapshot: PlayerSnapshot) => {
-    const prev = playerRef.current;
-    if (isPlayerSnapshotEqual(prev, snapshot)) {
-      return;
-    }
-    playerRef.current = snapshot;
-    setPlayerRaw(snapshot);
-  }, []);
-  const [, setWeaponEquipped] = useState(false);
-  const [activeWeapon, setActiveWeapon] = useState<WeaponKind>("rifle");
-  /** The bolt cycle under way, if any. */
-  const [boltCycle, setBoltCycle] = useState<BoltCycle | null>(null);
-  const handleSniperRechamberChange = useCallback((state: SniperRechamberState) => {
-    if (!state.active) {
-      setBoltCycle(null);
-      return;
-    }
-    const durationMs = state.remainingMs / Math.max(0.01, 1 - state.progress);
-    setBoltCycle({
-      startedAt: gameNow() + state.remainingMs - durationMs,
-      durationMs,
-    });
-  }, []);
-  const [aimingState, setAimingState] = useState<AimingState>({
-    ads: false,
-    firstPerson: false,
-    scoped: false,
-  });
+  const combatHud = useCombatHudState();
   const [phase, setPhase] = useState<ExperiencePhase>("menu");
   const [menuSettingsOpen, setMenuSettingsOpen] = useState(false);
   const [pauseMenuOpen, setPauseMenuOpen] = useState(false);
@@ -787,13 +710,7 @@ export function GameRoot({
     ? PLAYING_PRESENTATION
     : MENU_PRESENTATION;
 
-  const isAimingDownSight = aimingState.ads && phase === "playing" && !isGameplayPaused;
-  // `scoped` turns on with the aimed accuracy: the scope never lies about it.
-  const scopeVisible = isAimingDownSight && aimingState.scoped;
-  // A sniper scope has no sights to look over while the gun comes up.
-  const hipCrosshairVisible = !isAimingDownSight ||
-    (activeWeapon === "sniper" && !scopeVisible);
-  const activeBoltCycle = activeWeapon === "sniper" ? boltCycle : null;
+  const isAimingDownSight = combatHud.aimingState.ads && phase === "playing" && !isGameplayPaused;
   const sceneStressCount = selectedMap.supportsStressMode ? stressCount : 0;
   const duplicateBindingCodes = useMemo(() => {
     const codeCounts = new Map<string, number>();
@@ -806,9 +723,7 @@ export function GameRoot({
       ),
     );
   }, [settings.keybinds]);
-  const gameplayHudVisible = phase === "playing";
-  const combatHudVisible = gameplayHudVisible;
-  const uiOverlayClassName = "ui-overlay";
+
   return (
     <div
       ref={appShellRef}
@@ -827,11 +742,11 @@ export function GameRoot({
         presentation={presentation}
         gameplayInputEnabled={!pauseMenuOpen && !gunPickerOpen && phase === "playing"}
         onPerfMetrics={publishPerfMetrics}
-        onPlayerSnapshot={setPlayer}
-        onWeaponEquippedChange={setWeaponEquipped}
-        onActiveWeaponChange={setActiveWeapon}
-        onSniperRechamberChange={handleSniperRechamberChange}
-        onAimingStateChange={setAimingState}
+        onPlayerSnapshot={combatHud.setPlayer}
+        onWeaponEquippedChange={combatHud.setWeaponEquipped}
+        onActiveWeaponChange={combatHud.setActiveWeapon}
+        onSniperRechamberChange={combatHud.handleSniperRechamberChange}
+        onAimingStateChange={combatHud.setAimingState}
         onBootReady={onSceneBootReady}
         characterOverride={characterOverride}
       />
@@ -866,84 +781,14 @@ export function GameRoot({
         )
         : null}
 
-      <div className={uiOverlayClassName}>
-        {combatHudVisible && hudPanels.statsBar
-          ? (
-            <div className="corner-top-right">
-              <MinimalStatsBar visible />
-            </div>
-          )
-          : null}
-
-        <div className="center-stack">
-          {combatHudVisible && scopeVisible && activeWeapon !== "sniper"
-            ? <div className="optic-scope-mask" />
-            : null}
-          {/* Rifle-class guns aim through the sights on their own model (iron, red dot, 2x),
-              so no screen crosshair is drawn over them while aiming. */}
-          {scopeVisible && activeWeapon === "sniper" && combatHudVisible
-            ? (
-              <div
-                className="sniper-scope-overlay"
-                style={
-                  {
-                    "--scope-dot-size": `${settings.crosshair.ads.sniperDotSize}`,
-                    "--scope-dot-color":
-                      CROSSHAIR_COLOR_HEX[
-                        settings.crosshair.ads.sniperDotColor
-                      ],
-                    "--ch-outline-enabled": settings.crosshair.outline.enabled
-                      ? "1"
-                      : "0",
-                    "--ch-outline-thickness": `${settings.crosshair.outline.thickness}`,
-                    "--ch-outline-opacity": `${settings.crosshair.outline.opacity}`,
-                  } as React.CSSProperties
-                }
-              >
-                <div className="sniper-ads-reticle">
-                  <div className="scope-reticle">
-                    <div className="scope-line vertical" />
-                    <div className="scope-line horizontal" />
-                    <div className="scope-center-dot" />
-                    <div className="scope-hash hash-1" />
-                    <div className="scope-hash hash-2" />
-                    <div className="scope-hash hash-3" />
-                  </div>
-                  {activeBoltCycle
-                    ? <RechamberRing className="around-scope" cycle={activeBoltCycle} />
-                    : null}
-                </div>
-              </div>
-            )
-            : null}
-          {combatHudVisible && !isGameplayPaused
-            ? (
-              <div className="spread-readout" ref={setSpreadElement}>
-                {hipCrosshairVisible
-                  ? (
-                    <>
-                      <Crosshair crosshair={settings.crosshair} />
-                      {activeBoltCycle
-                        ? (
-                          <RechamberRing
-                            className="around-crosshair"
-                            cycle={activeBoltCycle}
-                          />
-                        )
-                        : null}
-                    </>
-                  )
-                  : settings.crosshair.dynamic.enabled
-                  ? <AdsSpreadTicks crosshair={settings.crosshair} />
-                  : null}
-              </div>
-            )
-            : null}
-          {combatHudVisible && !isGameplayPaused
-            ? (
-              <HitFeedback />
-            )
-            : null}
+      <CombatHud
+        state={combatHud}
+        crosshair={settings.crosshair}
+        statsBar={hudPanels.statsBar}
+        visible={phase === "playing"}
+        paused={isGameplayPaused}
+        isAimingDownSight={isAimingDownSight}
+      >
           {showSettingsModal
             ? (
               <div
@@ -1185,13 +1030,7 @@ export function GameRoot({
               </div>
             )
             : null}
-        </div>
-
-        {combatHudVisible && !isGameplayPaused ? (
-          <TrainerHud player={player} visible />
-        ) : null}
-
-      </div>
+      </CombatHud>
       {showClickToContinueOverlay ? (
         <div
           className="click-to-continue-overlay"
@@ -1207,7 +1046,6 @@ export function GameRoot({
           <p className="click-to-continue-label">Click or press Enter to continue</p>
         </div>
       ) : null}
-      {combatHudVisible && !isGameplayPaused ? <KillPulse /> : null}
     </div>
   );
 }
