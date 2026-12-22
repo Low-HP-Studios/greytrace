@@ -123,6 +123,11 @@ export function probePosition(object: THREE.Object3D) {
   return [e[12], e[13], e[14]];
 }
 
+/** Where an object sits in its parent, its size and whether it is switched on. */
+export function probeLocal(object: THREE.Object3D) {
+  return [...object.position.toArray(), ...object.quaternion.toArray(), object.scale.x, object.visible];
+}
+
 /** The bone with this gt_rig name (first one found), or null. */
 export function findProbeBone(root: THREE.Object3D | null, name: string) {
   let found: THREE.Object3D | null = null;

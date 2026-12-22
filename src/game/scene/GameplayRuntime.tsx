@@ -18,6 +18,7 @@ import {
   BEHAVIOUR_PROBE_ENABLED,
   findProbeBone,
   probeClips,
+  probeLocal,
   probeMatrix,
   probePosition,
   recordFrame,
@@ -759,6 +760,7 @@ export const GameplayRuntime = forwardRef<
       registerProbeSource("player", "pose", () =>
         characterModel && {
           root: playerCharacterRef.current && probeMatrix(playerCharacterRef.current.matrixWorld),
+          visible: playerCharacterRef.current?.visible,
           ...Object.fromEntries(bones.map(([name, bone]) => [name, bone && probePosition(bone)])),
         }),
       registerProbeSource("player", "gun", () => ({
@@ -767,12 +769,41 @@ export const GameplayRuntime = forwardRef<
         backA: shown(backSlotARef.current),
         backB: shown(backSlotBRef.current),
         tracer: shown(tracerRef.current),
+        flash: characterMuzzleRef.current?.visible,
       })),
+      // Read off the materials, so it is what the shader gets.
+      registerProbeSource("player", "body", () => {
+        const body = fpBodyRef.current;
+        return body && {
+          headHide: body.headHide.value,
+          headPivot: body.headPivot.value.toArray(),
+          armFade: body.armFade.value,
+          visible: Object.fromEntries(body.materials.map((material, index) =>
+            [`${index}-${material.name}`, material.visible]
+          )),
+        };
+      }),
+      ...([["slotA", guns.slotA], ["slotB", guns.slotB]] as const).map(([slot, gun]) =>
+        registerProbeSource("gunParts", slot, () => {
+          if (!gun) return null;
+          const { trigger, bolt, pump, cylinder, hammer, mag, crane, cover } = gun.parts;
+          const moving = { trigger, bolt, pump, cylinder, hammer, mag, crane, cover };
+          return {
+            id: gun.id,
+            inHand: gun.hand.visible,
+            // Everything but the reticle is hidden behind a magnified optic.
+            drawn: gun.rig.scopeHidden.every((object) => object.visible),
+            ...Object.fromEntries(Object.entries(moving).map(([name, part]) =>
+              [name, part ? probeLocal(part.node) : "none"]
+            )),
+          };
+        })
+      ),
     ];
     return () => {
       for (const remove of removers) remove();
     };
-  }, [camera, characterModel]);
+  }, [camera, characterModel, guns.slotA, guns.slotB]);
 
   useEffect(() => {
     playerSnapshotCallbackRef.current = onPlayerSnapshot;
