@@ -159,9 +159,9 @@ const TargetDummy = memo(function TargetDummy({
     if (characterInstance) attachTargetAnimLod(animLodRef.current, characterInstance);
   }, [characterInstance]);
 
-  /** Our own motion (runtime/target-motion.ts), or null: the idle clip. */
+  /** Our own motion (runtime/target-motion.ts), or null: the idle clip. The hitbox checks play clips too. */
   const ownMotion = useMemo(
-    () => (motion === "new" && characterInstance && characterAsset.idleClip
+    () => (motion === "new" && !HITBOX_DEBUG_ENABLED && characterInstance && characterAsset.idleClip
       ? new DummyMotion(characterInstance, characterAsset.idleClip, motionOffset(target.id), animLodRef.current)
       : null),
     [characterAsset.idleClip, characterInstance, motion, target.id],

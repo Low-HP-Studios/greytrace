@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -328,8 +328,17 @@ const BotActor = memo(function BotActor({
     };
   }, [asset.deathClip, asset.debugClips, character]);
 
+  // Before its first step, which a frame may ask for ahead of the effect below.
+  useLayoutEffect(() => {
+    ownMotion?.start(sim);
+  }, [ownMotion, sim]);
+
   // The motion changes hands: nothing of the other one is left. A fall goes on as it is.
+  const movedItselfRef = useRef(false);
   useEffect(() => {
+    // Clips from the start: the effect above has begun them.
+    if (!ownMotion && !movedItselfRef.current) return;
+    movedItselfRef.current = ownMotion !== null;
     if (character) character.userData.posedWhenDrawn = ownMotion !== null;
     if (deadRef.current) return;
     fadeRef.current?.clear(0);
