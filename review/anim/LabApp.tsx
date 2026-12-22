@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_WEAPON_LOADOUT, isWeaponId, WEAPON_IDS, WEAPON_CATALOG, type WeaponId } from "../../src/game/weapons/catalog";
 import { Segmented } from "../Segmented";
@@ -31,7 +32,7 @@ type Settings = {
   marks: boolean;
 };
 
-/** The page's address opens a state directly: ?state=jog-fr&views=side,front&body=firstPerson */
+/** The page's address opens a state directly: ?state=jog-fr&views=side,front&gun=wren&pitch=-40 */
 function settingsFromAddress(): Settings {
   const query = new URLSearchParams(window.location.search);
   const stateId = query.get("state") ?? "";
@@ -137,7 +138,7 @@ export function LabApp() {
     const shown = tiles.filter((tile) => lab.has(tile.source, state.id));
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
-      if (playing) time.current += (Math.min(now - last, 100) / 1000) * rate;
+      if (playing) time.current += (THREE.MathUtils.clamp(now - last, 0, 100) / 1000) * rate;
       last = now;
       drawTiles(lab, shown, state, settings, speedsOf, time.current, size);
       const period = shown[0] ? lab.rig(shown[0].source, "thirdPerson").period() : 1;

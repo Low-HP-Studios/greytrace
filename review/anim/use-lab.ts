@@ -18,9 +18,8 @@ const LAB_CHARACTER = getCharacterById("m-noedge");
 export type LabApi = {
   states: string[];
   hasNewMotion: boolean;
-  gun: (id: WeaponId) => Promise<void>;
-  /** Look up (+) or down, degrees. */
-  pitch: (degrees: number) => void;
+  /** The gun in the hands. It and the look pitch come from the page's address. */
+  gun: WeaponId;
   sheet: (options: SheetOptions) => string;
   measure: (source: SourceName, body: BodyName, state: string, speeds?: SpeedSet) => MotionReport;
   /** The raw samples behind a measurement (typed arrays come out as plain ones). */
@@ -107,8 +106,7 @@ export function useLab(canvas: HTMLCanvasElement | null, gunId: WeaponId): LabSt
       window.__animLab = {
         states: LAB_STATES.map((state) => state.id),
         hasNewMotion,
-        gun: async (id) => lab.setGun(await loadGun(id)),
-        pitch: (degrees) => lab.setPitch((degrees * Math.PI) / 180),
+        gun: gunId,
         sheet: (options) => lab.sheet(options),
         measure: (source, body, state, speeds) => lab.measure(source, body, state, speeds),
         track: (source, body, state, speeds) => {

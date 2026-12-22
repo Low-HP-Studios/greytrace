@@ -63,12 +63,17 @@ async function main() {
     const page = await browser.newPage();
     page.on("pageerror", (error) => console.error(`page: ${error}`));
     const base = options.base ?? process.env.GAME_BASE ?? "http://localhost:1420";
-    await page.goto(`${base}/review/anim/?play=0`, { waitUntil: "load" });
+    const query = new URLSearchParams({ play: "0" });
+    if (options.gun) query.set("gun", options.gun);
+    if (options.pitch) query.set("pitch", options.pitch);
+    await page.goto(`${base}/review/anim/?${query}`, { waitUntil: "load" });
     await page.waitForFunction(() => window.__animLab !== undefined, { timeout: 90000 });
     const problem = await page.evaluate(() => (typeof window.__animLab === "string" ? window.__animLab : null));
     if (problem) throw new Error(problem);
-    if (options.gun) await page.evaluate((id) => window.__animLab.gun(id), options.gun);
-    if (options.pitch) await page.evaluate((degrees) => window.__animLab.pitch(degrees), Number(options.pitch));
+    // The first picture gives the look pitch to the characters.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const gun = await page.evaluate(() => window.__animLab.gun);
+    if (options.gun && gun !== options.gun) throw new Error(`There is no gun "${options.gun}"`);
 
     const known = await page.evaluate(() => window.__animLab.states);
     if (command === "states") {
