@@ -13,7 +13,7 @@ import {
   type TargetVisualRegistryRef,
   useTargetCharacterAsset,
 } from "../../target-logic";
-import type { TargetState } from "../../types";
+import type { TargetColor, TargetState } from "../../types";
 import { type CharacterModelOverride, normalizeBoneName } from "../CharacterModel";
 import type { GtClipName } from "../character-clip-set";
 import { HITBOX_DEBUG_ENABLED } from "../hitbox-debug";
@@ -442,6 +442,7 @@ export function PlaygroundBots({
   targets,
   shadows,
   reveal,
+  color,
   loadCharacterAsset = true,
   characterOverride,
   visualRegistryRef,
@@ -450,13 +451,15 @@ export function PlaygroundBots({
   targets: readonly TargetState[];
   shadows: boolean;
   reveal: number;
+  /** Clothing colour (settings). */
+  color: TargetColor;
   loadCharacterAsset?: boolean;
   characterOverride?: CharacterModelOverride;
   visualRegistryRef?: TargetVisualRegistryRef;
   /** The bot arena section is on. */
   active: boolean;
 }) {
-  const asset = useTargetCharacterAsset(loadCharacterAsset, characterOverride, BOT_CLIPS);
+  const asset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride, BOT_CLIPS);
   const guns = useBotGuns(PLAYGROUND_BOTS.length, shadows);
   // The bots wear the player's body, so they hold the gun the way it does.
   const attachFrame = characterOverride?.weaponAttach ?? getCharacterById(DEFAULT_CHARACTER_ID).weaponAttach;

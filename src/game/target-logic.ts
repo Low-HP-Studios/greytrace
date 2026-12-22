@@ -1,4 +1,4 @@
-import { useEffect, useState, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useState, type MutableRefObject } from "react";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import {
@@ -12,16 +12,16 @@ import {
   TARGET_DEATH_ANIMATION_URL,
   TARGET_IDLE_ANIMATION_URL,
 } from "./boot-assets";
-import type { TargetState } from "./types";
+import type { TargetColor, TargetState } from "./types";
 import {
   type CharacterModelOverride,
   applyCharacterTextures,
-  cloneCharacterMaterials,
   normalizeBoneName,
   remapAnimationClip,
   removeRootMotion,
 } from "./scene/CharacterModel";
 import { type GtClipName, loadCharacterClipSet } from "./scene/character-clip-set";
+import { createTargetLook, type TargetLook } from "./scene/target-look";
 import { PRACTICE_TARGET_HEIGHT } from "./scene/scene-constants";
 import { HITBOX_DEBUG_ENABLED } from "./scene/hitbox-debug";
 import {
@@ -137,6 +137,8 @@ export function resolveTargetVisualHandle(
 
 export type TargetCharacterAsset = {
   model: THREE.Group | null;
+  /** The materials every target of this asset shares (null without a model). */
+  look: TargetLook | null;
   idleClip: THREE.AnimationClip | null;
   deathClip: THREE.AnimationClip | null;
   /**
@@ -371,12 +373,14 @@ function sanitizeTargetAnimationClip(
 
 export function useTargetCharacterAsset(
   enabled: boolean,
+  color: TargetColor,
   characterOverride?: CharacterModelOverride,
   /** Must be a stable array (a module constant). */
   extraClipNames: readonly GtClipName[] = NO_EXTRA_CLIPS,
 ): TargetCharacterAsset {
   const [asset, setAsset] = useState<TargetCharacterAsset>({
     model: null,
+    look: null,
     idleClip: null,
     deathClip: null,
     debugClips: null,
@@ -394,7 +398,7 @@ export function useTargetCharacterAsset(
     }
 
     let disposed = false;
-    let ownedMaterials: THREE.Material[] = [];
+    let look: TargetLook | null = null;
 
     (async () => {
       try {
@@ -414,7 +418,7 @@ export function useTargetCharacterAsset(
         if (disposed) return;
         if (!fbxModel) {
           console.warn("[Targets] FBX model is null for URL:", modelUrl);
-          setAsset({ model: null, idleClip: null, deathClip: null, debugClips: null, ready: true });
+          setAsset({ model: null, look: null, idleClip: null, deathClip: null, debugClips: null, ready: true });
           return;
         }
 
@@ -422,9 +426,9 @@ export function useTargetCharacterAsset(
         prepareTargetCharacterModel(preparedModel);
 
         // The clone shares its materials with the cached GLB (and so with the
-        // player body); the target reveal fade must not touch those.
+        // player body), so targets get their own.
         if (glb) {
-          ownedMaterials = cloneCharacterMaterials(preparedModel);
+          look = createTargetLook(preparedModel);
         } else {
           await applyCharacterTextures(
             preparedModel,
@@ -433,7 +437,7 @@ export function useTargetCharacterAsset(
           );
         }
         if (disposed) {
-          for (const material of ownedMaterials) material.dispose();
+          look?.dispose();
           return;
         }
 
@@ -476,6 +480,7 @@ export function useTargetCharacterAsset(
         if (!disposed) {
           setAsset({
             model: preparedModel,
+            look,
             idleClip: remappedIdle,
             deathClip: remappedDeath,
             debugClips,
@@ -485,15 +490,14 @@ export function useTargetCharacterAsset(
       } catch (error) {
         console.warn("[Targets] Target asset warm-up failed", error);
         if (!disposed) {
-          setAsset({ model: null, idleClip: null, deathClip: null, debugClips: null, ready: true });
+          setAsset({ model: null, look: null, idleClip: null, deathClip: null, debugClips: null, ready: true });
         }
       }
     })();
 
     return () => {
       disposed = true;
-      for (const material of ownedMaterials) material.dispose();
-      ownedMaterials = [];
+      look?.dispose();
     };
   }, [
     enabled,
@@ -503,6 +507,10 @@ export function useTargetCharacterAsset(
     characterOverride?.textures,
     extraClipNames,
   ]);
+
+  // The materials are changed in place: a new colour needs no reload.
+  const look = asset.look;
+  useLayoutEffect(() => look?.setColor(color), [color, look]);
 
   return asset;
 }

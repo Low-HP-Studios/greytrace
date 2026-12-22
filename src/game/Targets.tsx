@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import type { TargetState } from "./types";
+import type { TargetColor, TargetState } from "./types";
 import { type CharacterModelOverride } from "./scene/CharacterModel";
 import { HitboxDebugOverlay } from "./scene/HitboxDebug";
 import { HITBOX_DEBUG_ENABLED, hitboxDebugMotion } from "./scene/hitbox-debug";
@@ -26,6 +26,8 @@ type TargetsProps = {
   targets: TargetState[];
   shadows: boolean;
   reveal: number;
+  /** Clothing colour (settings). */
+  color: TargetColor;
   loadCharacterAsset?: boolean;
   onReadyChange?: (ready: boolean) => void;
   characterOverride?: CharacterModelOverride;
@@ -348,13 +350,14 @@ export function Targets({
   targets,
   shadows,
   reveal,
+  color,
   loadCharacterAsset = true,
   onReadyChange,
   characterOverride,
   visualRegistryRef,
   active = true,
 }: TargetsProps) {
-  const characterAsset = useTargetCharacterAsset(loadCharacterAsset, characterOverride);
+  const characterAsset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride);
   const assetReady = characterAsset.ready;
 
   useEffect(() => {
