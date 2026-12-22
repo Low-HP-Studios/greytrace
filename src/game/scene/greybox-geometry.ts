@@ -6,7 +6,7 @@ import { MAP_COLORS } from "./map-palette";
  * Merged geometry for map collision pieces: every box and ramp wedge of a map
  * in one mesh (the colour of its kind of object per vertex, world-planar UVs in
  * metres, a `surface` attribute that picks concrete or painted panels, and a
- * `face` attribute with the place on the face, see beach/block-material.ts),
+ * `face` attribute with the place on the face, see scene/block-material.ts),
  * and every accent trim in a second one. Two draw calls however many pieces
  * the map has.
  */
