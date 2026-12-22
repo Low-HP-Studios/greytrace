@@ -16,9 +16,11 @@ import { countProbeRender } from "./runtime/perf-probe";
 import {
   BEHAVIOUR_PROBE_ENABLED,
   findProbeBone,
+  findProbeJoints,
   probeClips,
   probeLocal,
   probeMatrix,
+  probeNumbers,
   probePosition,
   recordFrame,
   recordShot,
@@ -660,6 +662,7 @@ export const GameplayRuntime = forwardRef<
       "Head", "Spine2", "LeftHand", "RightHand", "LeftFoot", "RightFoot",
       "LeftHandIndex3", "RightHandIndex3",
     ].map((name) => [name, findProbeBone(characterModel, name)] as const);
+    const joints = characterModel && findProbeJoints(characterModel);
     const shown = (object: THREE.Object3D | null) =>
       object?.visible ? probeMatrix(object.matrixWorld) : null;
     const removers = [
@@ -736,6 +739,11 @@ export const GameplayRuntime = forwardRef<
           visible: playerCharacterRef.current?.visible,
           ...Object.fromEntries(bones.map(([name, bone]) => [name, bone && probePosition(bone)])),
         }),
+      // Every bone's own turn: the clips and the motion made by code both end here.
+      registerProbeSource("player", "joints", () => joints && Object.fromEntries(joints.map((bone) =>
+        [bone.name, bone === joints[0] ? probeLocal(bone) : bone.quaternion.toArray()]
+      ))),
+      registerProbeSource("player", "motion", () => probeNumbers(playerMotion)),
       registerProbeSource("player", "gun", () => ({
         held: shown(characterWeaponRef.current),
         muzzle: characterMuzzleRef.current && probeMatrix(characterMuzzleRef.current.matrixWorld),
@@ -765,6 +773,7 @@ export const GameplayRuntime = forwardRef<
             inHand: gun.hand.visible,
             // Everything but the reticle is hidden behind a magnified optic.
             drawn: gun.rig.scopeHidden.every((object) => object.visible),
+            finish: gun.finish.probe(gun.hand),
             ...Object.fromEntries(Object.entries(moving).map(([name, part]) =>
               [name, part ? probeLocal(part.node) : "none"]
             )),
@@ -775,7 +784,7 @@ export const GameplayRuntime = forwardRef<
     return () => {
       for (const remove of removers) remove();
     };
-  }, [camera, characterModel, guns.slotA, guns.slotB]);
+  }, [camera, characterModel, guns.slotA, guns.slotB, playerMotion]);
 
   useEffect(() => {
     playerSnapshotCallbackRef.current = onPlayerSnapshot;

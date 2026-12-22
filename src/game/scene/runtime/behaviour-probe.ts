@@ -137,6 +137,40 @@ export function findProbeBone(root: THREE.Object3D | null, name: string) {
   return found as THREE.Object3D | null;
 }
 
+/** The skeleton without its fingers, hips first. */
+export function findProbeJoints(root: THREE.Object3D) {
+  const joints: THREE.Object3D[] = [];
+  root.traverse((child) => {
+    if ((child as THREE.Bone).isBone && !/Hand(Thumb|Index|Middle|Ring|Pinky)/.test(child.name)) joints.push(child);
+  });
+  return joints;
+}
+
+/**
+ * Every number, flag and word an object holds, private ones too, down to
+ * `depth`: for state that is made of plain values. Arrays, bones and other
+ * scene objects are left out; they have sources of their own.
+ */
+export function probeNumbers(value: object, depth = 3): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (entry === null || typeof entry === "number" || typeof entry === "boolean" || typeof entry === "string") {
+      out[key] = entry;
+    } else if (typeof entry === "object" && depth > 1 && !Array.isArray(entry) && !("isObject3D" in entry) && !("bones" in entry)) {
+      out[key] = probeNumbers(entry as object, depth - 1);
+    }
+  }
+  return out;
+}
+
+/** One number that changes when any bit of the array does. */
+export function probeDigest(values: Float32Array) {
+  const bits = new Uint32Array(values.buffer, values.byteOffset, values.length);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < bits.length; i += 1) hash = Math.imul(hash ^ bits[i], 0x01000193);
+  return hash >>> 0;
+}
+
 /** The mixer's clips that show, with weight and time. Legs and upper body share clip names, so tracks tell them apart. */
 export function probeClips(mixer: THREE.AnimationMixer) {
   const { _actions: actions } = mixer as unknown as { _actions: THREE.AnimationAction[] };

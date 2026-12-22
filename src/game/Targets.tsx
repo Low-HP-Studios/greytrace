@@ -277,7 +277,7 @@ const TargetDummy = memo(function TargetDummy({
   useEffect(() => {
     const head = findProbeBone(characterInstance, "Head");
     const hand = findProbeBone(characterInstance, "RightHand");
-    const full = target.id === "t4" || target.id === "t23";
+    const full = target.id === "t5" || target.id === "t20";
     return registerProbeSource("dummies", target.id, () => {
       const mixer = characterMixerRef.current;
       if (!mixer || !head || !hand) return null;

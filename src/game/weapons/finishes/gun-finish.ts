@@ -266,6 +266,16 @@ export class GunFinish {
     return material;
   }
 
+  /** Dev (behaviour probe): the finish asked for, what the shader gets of it, and how many meshes under `root` show it. */
+  probe(root: THREE.Object3D) {
+    let worn = 0;
+    root.traverse((object) => {
+      if (this.materials.includes((object as THREE.Mesh).material as THREE.Material)) worn += 1;
+    });
+    const { uFinOn, uFinBase, uFinSurface } = this.uniforms;
+    return { id: this.current, worn, on: uFinOn.value, base: [...uFinBase.value], surface: [...uFinSurface.value] };
+  }
+
   /**
    * Frees what this made, in the renderer that drew it. For throwaway rigs
    * (menu pictures) only: the geometries share buffers with the cached model.

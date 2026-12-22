@@ -2,11 +2,12 @@ import type * as THREE from "three";
 import type { TargetRaycastHit } from "../../target-logic";
 import { getWeapon, type WeaponId } from "../../weapons/catalog";
 import type { WorldRaycastHit } from "../scene-constants";
+import { probeDigest, registerProbeSource } from "./behaviour-probe";
 import { bulletMarks, spawnBulletMark } from "./shot-fx/bullet-marks";
 import { bulletSurfaceOf } from "./shot-fx/bullet-surface";
 import { impactParticles, sprayFromBody, sprayFromDrone, sprayFromSurface } from "./shot-fx/impact-particles";
-import { fxAim, restartFxClock, setFxTime } from "./shot-fx/instance-ring";
-import { clearMuzzleFlash, fireMuzzleFlash } from "./shot-fx/muzzle-flash";
+import { fxAim, fxTime, restartFxClock, setFxTime } from "./shot-fx/instance-ring";
+import { clearMuzzleFlash, fireMuzzleFlash, muzzleFlashMaterial } from "./shot-fx/muzzle-flash";
 import { spawnTracer, tracers } from "./shot-fx/tracers";
 
 /**
@@ -59,3 +60,21 @@ export const shotVisuals = {
     restartFxClock(nowMs);
   },
 };
+
+// Dev (?behaviour): what the effect shaders get. The flights are worked out on
+// the GPU from these numbers and the time, so equal numbers draw the same.
+registerProbeSource("effects", "shots", () => ({
+  time: fxTime.value,
+  aim: fxAim.value,
+  flash: Object.fromEntries(["uShot", "uShape", "uFill", "uAimed", "uLens"].map((name) => {
+    const { value } = muzzleFlashMaterial.uniforms[name];
+    return [name, typeof value === "number" ? value : value.toArray()];
+  })),
+  bodyColor: impactParticles.material.uniforms.uDropEdge.value.toArray(),
+  ...Object.fromEntries(
+    Object.entries({ tracers, impacts: impactParticles, marks: bulletMarks }).map(([name, { ring }]) => [
+      name,
+      { drawn: ring.geometry.instanceCount, newest: [...ring.newest()], all: probeDigest(ring.array) },
+    ]),
+  ),
+}));

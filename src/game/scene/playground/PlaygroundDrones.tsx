@@ -405,17 +405,18 @@ export function PlaygroundDrones({
   useEffect(() => registerProbeSource("drones", "all", () => {
     const shard = shards.find((entry) => entry.life > 0);
     return {
-      drones: Object.fromEntries(drones.map((drone) => [drone.id, {
+      drones: Object.fromEntries(drones.map((drone, index) => [drone.id, {
         shown: drone.shown.toArray(),
         shownQuat: drone.shownQuat.toArray(),
         drawnQuat: drone.drawnQuat.toArray(),
         alive: drone.alive,
         visible: drone.handle.root.visible,
+        glow: hitGlow.array[index],
         sinceHit: gameNow() - drone.hitAt,
       }])),
       shard: shard ? [shard.life, shard.x, shard.y, shard.z, shard.rx, shard.ry] : null,
     };
-  }), [drones, shards]);
+  }), [drones, hitGlow, shards]);
 
   useEffect(() => {
     const shardMesh = shardRef.current;
