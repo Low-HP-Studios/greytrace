@@ -5,6 +5,7 @@ import {
   botCanAim,
   botIsHidden,
   botIsOpen,
+  botLineIsClear,
   type BotRoute,
   createBotRoute,
   keepBotOut,
@@ -90,6 +91,8 @@ const ACCEL = 30;
 const TURN_RATE = 9;
 /** A strafing bot turns round when a block or the edge of the arena is this near. */
 const STRAFE_LOOK_AHEAD = 1.2;
+/** A bot turns for the next point of its route this near a corner. */
+const CORNER_REACH = 0.4;
 /** Bots choose between this many of the nearest free blocks. */
 const COVER_CHOICES = 4;
 /** Moving bots start to go round each other at this distance. */
@@ -231,11 +234,24 @@ function moveTo(sim: BotSim, x: number, z: number, speed: number, reach: number)
   return false;
 }
 
-/** Runs along the planned route; true once at its end. */
+/**
+ * Runs along the planned route; true once at its end. The bot only ever heads
+ * for a point it can walk straight to: against a block it would stand still
+ * for good.
+ */
 function followRoute(sim: BotSim) {
   const { route } = sim;
-  while (moveTo(sim, route.x[route.next], route.z[route.next], RUN_SPEED, 0.4)) {
+  if (!botLineIsClear(sim.x, sim.z, route.x[route.next], route.z[route.next])) {
+    // Shoved off its line by another bot: a new way from here.
+    planBotRoute(route, sim.x, sim.z, route.x[route.count - 1], route.z[route.count - 1]);
+  }
+  while (moveTo(sim, route.x[route.next], route.z[route.next], RUN_SPEED, CORNER_REACH)) {
     if (route.next >= route.count - 1) return true;
+    if (!botLineIsClear(sim.x, sim.z, route.x[route.next + 1], route.z[route.next + 1])) {
+      // Cutting this corner would end at the block: all the way to it first.
+      moveTo(sim, route.x[route.next], route.z[route.next], RUN_SPEED, 1e-3);
+      break;
+    }
     route.next += 1;
   }
   sim.faceMove = true;

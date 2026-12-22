@@ -123,7 +123,8 @@ export function keepBotOut(body: { x: number; z: number; vx: number; vz: number 
 
 // ── Routes ───────────────────────────────────────────────────
 
-function lineIsClear(ax: number, az: number, bx: number, bz: number) {
+/** Whether a bot can walk straight from a to b without running into a block. */
+export function botLineIsClear(ax: number, az: number, bx: number, bz: number) {
   for (const obstacle of OBSTACLES) if (enters(obstacle.body, ax, az, bx, bz) >= 0) return false;
   return true;
 }
@@ -135,7 +136,7 @@ const CORNERS: ReadonlyArray<readonly [number, number]> = OBSTACLES.flatMap(({ b
 
 /** Distance between two corners in a straight clear line, otherwise Infinity. */
 const CORNER_LINKS = CORNERS.map(([ax, az]) =>
-  Float64Array.from(CORNERS, ([bx, bz]) => (lineIsClear(ax, az, bx, bz) ? Math.hypot(bx - ax, bz - az) : Infinity))
+  Float64Array.from(CORNERS, ([bx, bz]) => (botLineIsClear(ax, az, bx, bz) ? Math.hypot(bx - ax, bz - az) : Infinity))
 );
 
 const MAX_ROUTE_POINTS = 12;
@@ -156,13 +157,13 @@ const _done = new Uint8Array(CORNERS.length);
 export function planBotRoute(route: BotRoute, x: number, z: number, goalX: number, goalZ: number) {
   route.next = 0;
   route.count = 0;
-  if (!lineIsClear(x, z, goalX, goalZ)) {
+  if (!botLineIsClear(x, z, goalX, goalZ)) {
     // Dijkstra from the goal, so that following `_after` walks towards it.
     for (let i = 0; i < CORNERS.length; i += 1) {
       const [cx, cz] = CORNERS[i];
       _done[i] = 0;
       _after[i] = -1;
-      _toGoal[i] = lineIsClear(cx, cz, goalX, goalZ) ? Math.hypot(goalX - cx, goalZ - cz) : Infinity;
+      _toGoal[i] = botLineIsClear(cx, cz, goalX, goalZ) ? Math.hypot(goalX - cx, goalZ - cz) : Infinity;
       _cost[i] = _toGoal[i];
     }
     for (;;) {
@@ -185,7 +186,7 @@ export function planBotRoute(route: BotRoute, x: number, z: number, goalX: numbe
     for (let i = 0; i < CORNERS.length; i += 1) {
       const [cx, cz] = CORNERS[i];
       const cost = _cost[i] + Math.hypot(cx - x, cz - z);
-      if (cost < best && lineIsClear(x, z, cx, cz)) {
+      if (cost < best && botLineIsClear(x, z, cx, cz)) {
         best = cost;
         corner = i;
       }
