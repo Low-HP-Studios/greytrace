@@ -39,8 +39,8 @@ import { startPlaygroundArea, stepBotDifficulty, switchPlaygroundSection } from 
  * Playground glue inside the canvas: the hotkeys (H list, 3-5 teleport, N bot
  * difficulty, B gun picker; with internal content 6 and G for the course),
  * the sections (the spawn's section starts on; teleporting to an area turns
- * its section on, and so does walking back onto the range; leaving a section's
- * area turns it off; shots on the activator plates switch it by hand,
+ * its section on, and so does walking into it; leaving a section's area turns
+ * it off; shots on the activator plates switch it by hand,
  * PlaygroundActivators) and the movement-course run (internal only: start, ordered checkpoints,
  * fall respawns, finish and best time). Reads the player's feet position
  * each frame; writes the store only on events.
@@ -85,7 +85,7 @@ export function PlaygroundController({
   const runRef = useRef<CourseRun>({ status: "idle", startMs: 0, checkpoint: 0, finishWarnUntil: 0 });
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
-  /** Sections the player is in (with the exit margin), for the enter hint. */
+  /** Sections the player is in (with the exit margin), to act once on entering. */
   const insideRef = useRef<Record<PlaygroundSectionId, boolean>>({ range: false, bots: false, drones: false });
 
   useEffect(() => {
@@ -172,8 +172,8 @@ export function PlaygroundController({
     const { x, y, z } = position;
     setPlaygroundArea(areaAt(x, z));
 
-    // Sections: off once the player leaves the area. Walking onto the range
-    // turns it on, so it is never found empty; the other areas give a hint.
+    // Sections: on when the player walks into the area, so none is ever found
+    // empty; off once the player has left it.
     const sections = getPlaygroundHud().sections;
     for (const id of PLAYGROUND_SECTION_IDS) {
       const section = PLAYGROUND_SECTIONS[id];
@@ -184,10 +184,8 @@ export function PlaygroundController({
       insideRef.current[id] = inside;
       if (!inside && sections[id]) {
         switchPlaygroundSection(id, false, "left");
-      } else if (inside && id === "range") {
+      } else if (inside) {
         switchPlaygroundSection(id, true, "entered");
-      } else if (inside && !sections[id]) {
-        showPlaygroundToast(`${section.name}: shoot the plate to start`, 2200);
       }
     }
 

@@ -37,19 +37,27 @@ const OFFSCREEN_INTERVAL = 8;
 const TARGET_RADIUS_M = 1.4;
 const TARGET_CENTER_Y_M = 0.9;
 
+/** More frames than any interval: the next call steps. */
+const STEP_NEXT = 1_000_000;
+
 let lodPhaseCounter = 0;
 
 export function createTargetAnimLod(): TargetAnimLod {
   lodPhaseCounter += 1;
   return {
     pending: 0,
-    // Large, so the first call always steps (and uploads a real pose).
-    skipped: 1_000_000,
+    // The first call always steps (and uploads a real pose).
+    skipped: STEP_NEXT,
     phase: lodPhaseCounter,
     frozen: false,
     poses: 0,
     attached: null,
   };
+}
+
+/** After the pose was replaced outright (a respawn): draw no frame of the old one. */
+export function forceTargetAnimStep(lod: TargetAnimLod) {
+  lod.skipped = STEP_NEXT;
 }
 
 /**

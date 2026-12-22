@@ -1,0 +1,158 @@
+# Body motion by code
+
+`HumanMotion` turns one request of plain numbers into one pose of the whole body and
+writes it to the bones: standing and turning on the spot, walking, running, sprinting and
+crouch walking in every direction, peeking, aiming, jumping, landing and sliding.
+
+Two callers use it: the player, with the setting "Character motion: New"
+(`scene/runtime/player-motion.ts`), and the animation lab (`/review/anim/`, driver
+`review/anim/human-driver.ts`). Bots still run on the clips. This note is for any caller.
+
+## The player
+
+`PlayerMotion` owns the player's `HumanMotion`. `PlayerController` fills its `frame`, steps
+it and puts the camera on its eye (`placeEye`, `roll`); it also takes the slower speeds
+sideways, backwards and down the sights from `slowDown`. `GameplayRuntime` leaves clips,
+head and torso turns out while `posing` is true and plays the steps `takeFootstep` reports.
+
+- A vault, a mantle and empty hands (`armed`) stay with the clips. Body and eye go over in
+  0.2 s, both ways. Over a vault the view stays low while the feet go up (`viewDrop`), from
+  the first frame on, and the first-person body goes down with it until it is over.
+- A peek only goes as far as the eye has room (`scene/runtime/peek-room.ts`): 14 cm stay
+  free to every wall, in every frame. The eased lean itself is held there, so eye, head and
+  gun agree. It eases in ahead of a corner the player walks past, and of a cover's top
+  the eye sinks to when he ducks or comes down (`nextEyeHeight`).
+- Out to the right in first person the left shoulder comes round to a long gun, further for
+  a reload (`scene/runtime/peek-shoulders.ts`). Otherwise the gun has to come back past the
+  eye to stay in that hand. The picture is drawn without that shoulder (`armFade` in
+  `fp-body.ts`, as down the sights): it would stand in the left of the view.
+- With the setting on Classic nothing of this runs.
+
+## Setting up
+
+```ts
+const body = new HumanBody(model, createWeaponHandAttach(definition.weaponAttach), fingers);
+const motion = new HumanMotion(body);
+const easing = new StanceEasing();
+```
+
+- `model` is a `gt_rig` body, scaled to the game's height, with its feet at y 0 of its
+  parent and no rotation of its own. The parent (the player group) carries place and yaw.
+- `fingers` is bone name to local rotation, how the hand closes. The lab takes it from the
+  first frame of our own `rifleIdle`. There is no runtime finger fitting.
+- One `HumanMotion` per character. Nothing is shared between two of them.
+
+## Inputs, every frame
+
+`HumanMotionInput` is one reused object. The aim frame looks along the aim's yaw, on the ground.
+
+| Field | Unit | Meaning |
+|---|---|---|
+| `velocityRight`, `velocityForward` | m/s, aim frame | How the player really moves over the ground, not the keys |
+| `verticalSpeed` | m/s, + up | As the controller has it; the last value in the air sets how deep the knees bend |
+| `grounded` | | Under 0.05 s off the ground is a step down, unless `verticalSpeed` is over 2 |
+| `sliding` | | True only while the game's slide moves the player |
+| `crouch` | 0..1, eased | 1 crouched, and 1 during a slide |
+| `lean` | -1..1, eased | -1 left, 1 right |
+| `sprint` | 0..1, eased | Gun carried across the body and the sprint's steps |
+| `aim` | 0..1, eased | Down the sights |
+| `aimPitch` | radians, + up | |
+| `aimYaw` | radians in the world, + left | Any range; it may wrap |
+| `firstPerson` | | The player's own body: less bounce and a smaller landing dip |
+| `pistol` | 0..1, eased | 1 a gun held in the pistol stance, between the two while the guns change |
+
+**Easing.** Feed the four eased values from `StanceEasing`: `step(keys, dt)` with targets
+(crouch, sprint and aim 0 or 1, lean -1, 0 or 1), then read `crouch`, `lean`, `sprint` and
+`aim`. Do not pass the camera's damped values: they start at full speed, which jerks the
+head. `sprint` is 0 while crouched, sliding or aiming. A value that jumps by more than 0.4
+in one frame is blended over, but that is a net, not a way to work. `lean` has no such net:
+the body keeps to it in every frame, also while one motion goes over to another.
+
+**From `AnimationInput`** (phase 2 blueprint): the velocities, `verticalSpeed`, `grounded`,
+`aimYaw`, `aimPitch` and `slide.active` fit as they are (`slide.active` only without the
+`recover` phase). `firstPerson` is on from 0.5. The eased ones come from `StanceEasing`.
+
+## Frames of reference
+
+- The pose is in the body frame: +X the body's left, +Y up, +Z forward, metres and radians,
+  y 0 at the player's feet.
+- **The parent has to be turned to `aimYaw + CHARACTER_YAW_OFFSET`, always.** The motion
+  turns the hips and legs from there itself, on the spot and running. An old `bodyYaw` that
+  trails the aim, or a head turned against it, would be applied twice.
+- The height of the parent is the player's height, in the air too.
+- The first-person eye is the head the others see: `body.head` (body frame) less 0.085 m,
+  `right = -head.x`. It includes crouch, peek, slide and landing. Do not add the camera's own
+  landing dip, slide drop or peek offset on top. Down in a slide it is at 0.71 m, where the
+  game's camera is now at 0.81.
+
+## Call order
+
+1. Step the player and the weapon.
+2. Place the parent and turn it to the aim.
+3. Reset the arm stretch of the hand code (`resetStanceArmStretch`), as today.
+4. `easing.step(keys, dt)`, fill the input, `motion.update(input, dt)`. Clip mixers do not run.
+5. Put the camera on the eye, then `placeFirstPersonBody`.
+6. Place the gun, fit it to reach, and run the hand IK, as today.
+
+Use the frame's real `dt`, capped as the game caps it. A `dt` of 0 shows the last pose
+again; what changed in the input is taken up by the next frame with time in it. A body that
+is updated less often (far bots) gets the time since its last update; under 60 updates a
+second nobody has looked at the result yet.
+
+After the update `footfalls` says which feet came down in it (left, right), for the sound of
+the steps. The first contact after a jump or a slide is left out.
+
+## What may turn the chest
+
+The motion owns hips, spine, neck and head.
+
+- Rifles: a small turn on top, such as `turnChestForReach`, is fine after the update.
+- **Pistols: nothing else may turn the chest.** The pistol's pose is taken from the chest,
+  so any yaw there moves the barrel. The motion keeps the chest square and gives a turn on
+  the spot to the hips alone. The old chest untwist and head counter-turn (`pistolTwist`)
+  must be off.
+- No other lean, look or peek rotation on the spine: `lean` and `aimPitch` are in the pose.
+- Recoil belongs on the gun and the arms.
+
+## Reset
+
+`motion.reset()` and `easing.snap(keys)` forget everything: heading, steps, landing and
+blends. The next update stands in its pose at once. Call them
+
+- on spawn, respawn and teleport, and when a pooled bot gets a new life;
+- when a body comes back after it was not updated for more than about a quarter of a second;
+- when the character model changes: make a new `HumanBody` and `HumanMotion`.
+
+Do not reset on a weapon switch, a change of view, a pause or a jump.
+
+## Between the old clips and this motion
+
+Only one of the two may write the bones of a character in a frame.
+
+- **To this motion:** `mixer.stopAllAction()`, stop calling `mixer.update`, turn the parent
+  to the aim, then `reset`, `snap` and `update`.
+- **Back to clips:** `reset`, start the wanted action afresh (`reset().play()`), then update
+  the mixer. A mixer only writes values that changed since it last wrote them, so one that
+  was merely paused leaves bones where this motion put them. Hence the full stop above.
+- **Without a jump:** keep the bones' local rotations and the hips' position of the last
+  frame; for 0.2 s, after each update and before the gun is placed, turn every bone from the
+  kept rotation to the new one with a share going 1 to 0. Before the clips move the bones
+  again, put back what they wrote themselves. `PlayerMotion` does this. Feet slide in that time.
+
+## Cost
+
+About 0.013 ms standing or sliding, 0.018 in the air and 0.03 moving, per body and update, in
+Chrome on the owner's PC. No objects are made per frame.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `human-motion.ts` | Chooses the mode (`stand`, `move`, `air`, `slide`), the phase of the steps, and calls the rest |
+| `gait.ts`, `gait-presets.ts` | Steps for any direction and speed; the numbers to tune |
+| `stances.ts`, `turn-steps.ts` | Where the feet stand; stepping round on the spot |
+| `air.ts`, `slide.ts` | Jump, fall and landing; the slide |
+| `upper-body.ts` | Aim, peek and gun |
+| `pose-blend.ts` | Carries the body from one motion to the next |
+| `stance-easing.ts`, `ease.ts` | Easing of the keys; springs |
+| `human-pose.ts`, `human-body.ts` | The pose as numbers; putting it on the bones |

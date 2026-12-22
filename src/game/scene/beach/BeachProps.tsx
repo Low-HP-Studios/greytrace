@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { EnvironmentQuality } from "../../settings/graphics-presets";
+import { MAP_COLORS } from "../map-palette";
 import { beachHeight, RANGE_HALF, WATER_LEVEL } from "./beach-layout";
 import {
   BUOY_PLACEMENTS,
@@ -63,8 +64,8 @@ function place(x: number, y: number, z: number, sx: number, sy: number, sz: numb
 
 const WOOD = "#8a7358";
 const WHITE = "#e8e1d4";
-/** Roof stripes and buoys: marker yellow, since red is a target colour. */
-const MARKER = "#e0a526";
+/** Roof stripes and buoys. */
+const MARKER = MAP_COLORS.marker;
 const ROPE = "#d6c39c";
 const DRIFTWOOD = "#a39684";
 const THATCH = "#b89a62";

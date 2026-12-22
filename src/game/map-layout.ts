@@ -33,7 +33,8 @@ export type WalkableRamp = {
 
 export type WalkableSurface = WalkableSlab | WalkableRamp;
 
-export type BlockingVolumeMaterial = "wall" | "railing" | "cover";
+/** What a block is: it sets its look (scene/map-palette.ts), not its collision. */
+export type BlockingVolumeMaterial = "wall" | "fixture" | "cover";
 
 export type JumpPad = {
   minX: number;
@@ -49,7 +50,7 @@ export type BlockingVolume = {
   center: [number, number, number];
   size: [number, number, number];
   material?: BlockingVolumeMaterial;
-  /** Draw colour (overrides the material's greybox colour). */
+  /** Draw colour (overrides the colour of its material). */
   color?: string;
   /** Accent trim drawn along the top edges (zone colour). */
   trim?: string;

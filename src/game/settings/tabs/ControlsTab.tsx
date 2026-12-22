@@ -1,8 +1,13 @@
 import type { Dispatch, SetStateAction } from "react";
 import { MenuSection } from "../../SettingsPanels";
 import { formatKeyCode } from "../../settings-labels";
-import { GameSettings, ControlBindings } from "../../types";
+import { type CharacterMotion, GameSettings, ControlBindings } from "../../types";
 import { BINDING_ROWS } from "../settings-constants";
+
+const CHARACTER_MOTIONS: readonly { value: CharacterMotion; label: string }[] = [
+  { value: "new", label: "New" },
+  { value: "classic", label: "Classic" },
+];
 
 type ControlsTabProps = {
   settings: GameSettings;
@@ -59,6 +64,26 @@ export function ControlsTab({
             >
               Toggle
             </button>
+          </div>
+        </div>
+        <div className="field-row">
+          <div>
+            <div className="field-label">Character motion</div>
+            <div className="field-hint">
+              New peeks 40 cm and steps sideways, back and while aiming more slowly. Classic moves as before.
+            </div>
+          </div>
+          <div className="segmented-row compact">
+            {CHARACTER_MOTIONS.map(({ value, label }) => (
+              <button
+                key={value}
+                type="button"
+                className={`chip-btn ${settings.characterMotion === value ? "active" : ""}`}
+                onClick={() => setSettings((prev) => ({ ...prev, characterMotion: value }))}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
       </MenuSection>

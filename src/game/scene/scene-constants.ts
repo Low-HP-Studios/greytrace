@@ -31,18 +31,8 @@ export const DOOR_HEIGHT = 2.2;
 export const TRACER_DISTANCE = 260;
 export const TRACER_CAMERA_START_OFFSET = 0.32;
 export const TRACER_MUZZLE_FORWARD_OFFSET = 0.09;
-export const MIN_TRACER_DISTANCE = 10;
 export const TARGET_FLASH_MS = 130;
 
-export const MAX_BULLET_IMPACT_MARKS = 160;
-export const BULLET_IMPACT_LIFETIME_MS = 5000;
-export const BULLET_IMPACT_CLEANUP_INTERVAL_MS = 250;
-export const BULLET_IMPACT_MARK_RADIUS = 0.05;
-export const BULLET_IMPACT_MARK_SURFACE_OFFSET = 0.01;
-
-export const MAX_BLOOD_SPLAT_MARKS = 400;
-export const BLOOD_SPLAT_LIFETIME_MS = 650;
-export const BLOOD_SPLAT_SURFACE_OFFSET = 0.014;
 export const BULLET_HIT_EPSILON = 0.0001;
 
 export const CANVAS_CAMERA = {
@@ -58,7 +48,6 @@ export const CANVAS_GL = {
   toneMapping: THREE.NeutralToneMapping,
   toneMappingExposure: DAY_ENVIRONMENT.lighting.exposure,
 };
-export const PLAYER_SPAWN_POSITION = new THREE.Vector3(0, 0, 6);
 export const PLAYER_SPAWN_YAW = 0;
 export const PLAYER_SPAWN_PITCH = -0.05;
 
@@ -141,27 +130,12 @@ export type CharacterAnimState =
   | 'rifleReload'
   | 'sprint';
 
-export type BulletImpactMark = {
-  id: number;
-  expiresAt: number;
-  position: [number, number, number];
-  quaternion: [number, number, number, number];
-};
-
-export type BloodSplatMark = {
-  id: number;
-  expiresAt: number;
-  createdAt: number;
-  position: [number, number, number];
-  velocity: [number, number, number];
-  radius: number;
-  opacity: number;
-};
-
 export type WorldRaycastHit = {
   point: THREE.Vector3;
   normal: THREE.Vector3;
   distance: number;
   /** The mesh hit (its `userData.onBulletHit`, if any, is told about the hit). */
   object?: THREE.Object3D;
+  /** The triangle hit (bullet marks are cut off at its face, and it knows its surface). */
+  face?: THREE.Face | null;
 };

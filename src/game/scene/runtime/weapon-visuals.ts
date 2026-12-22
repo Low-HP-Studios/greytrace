@@ -8,6 +8,7 @@ import type { CharacterWeaponAttach } from "../../characters";
 import type { WeaponAlignmentOffset } from "../../types";
 import { setGunRigScoped } from "../../weapons/gun-rig";
 import { ADS_READY_T } from "../../weapons/ads";
+import { setMuzzleFlashLens } from "./shot-fx/muzzle-flash";
 import {
   CLIP_STOCK_LENGTH,
   getAdsEyeShift,
@@ -18,7 +19,6 @@ import {
   type WeaponStance,
 } from "../../weapons/stances";
 import type { LoadedGun } from "../WeaponModels";
-import { Z_AXIS } from "../scene-constants";
 import { easeInOutCubic } from "./locomotion";
 
 // Rotates the weapon group frame (barrel +X, top +Y) onto the camera's view:
@@ -460,7 +460,6 @@ export function updateCharacterWeaponMesh(
   guns: LoadoutGunModels,
   muzzleFlashMesh: THREE.Mesh | null,
   weapon: WeaponSystem,
-  nowMs: number,
   switchState: WeaponSwitchState,
   anchor: { position: THREE.Vector3; quaternion: THREE.Quaternion } | null,
   alignment: WeaponAlignmentOffset,
@@ -621,9 +620,9 @@ export function updateCharacterWeaponMesh(
 
   if (muzzleFlashMesh) {
     muzzleFlashMesh.position.copy(gun?.muzzle ?? DEFAULT_MUZZLE);
-    muzzleFlashMesh.scale.setScalar(gun?.handling === "sniper" ? 1.15 : 1);
-    // Through a magnified optic the flash would fill the lens.
-    muzzleFlashMesh.visible = !scoped && weapon.hasMuzzleFlash(nowMs);
+    // Drawn all the time: nothing shows between shots (shot-fx/muzzle-flash.ts).
+    muzzleFlashMesh.visible = true;
+    setMuzzleFlashLens(scoped);
   }
   return gun;
 }
@@ -683,35 +682,4 @@ export function shouldShowBackWeapon(
   }
 
   return displayedSlot !== slot;
-}
-
-export function updateTracerMesh(
-  tracerMesh: THREE.Mesh | null,
-  weapon: WeaponSystem,
-  nowMs: number,
-  tempMid: THREE.Vector3,
-  tempDir: THREE.Vector3,
-) {
-  if (!tracerMesh) {
-    return;
-  }
-
-  const tracer = weapon.getActiveTracer(nowMs);
-  if (!tracer) {
-    tracerMesh.visible = false;
-    return;
-  }
-
-  tempDir.copy(tracer.to).sub(tracer.from);
-  const length = tempDir.length();
-  if (length <= 0.0001) {
-    tracerMesh.visible = false;
-    return;
-  }
-
-  tracerMesh.visible = true;
-  tempMid.copy(tracer.from).lerp(tracer.to, 0.5);
-  tracerMesh.position.copy(tempMid);
-  tracerMesh.scale.set(1, 1, length);
-  tracerMesh.quaternion.setFromUnitVectors(Z_AXIS, tempDir.normalize());
 }

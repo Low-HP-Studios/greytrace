@@ -200,6 +200,54 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Finishes of the equipped gun in each slot. */
+.gt-picker-finishes {
+  margin-top: 0.8rem;
+}
+
+.gt-picker-finish-label {
+  margin: 0 0 0.35rem;
+  color: var(--pk-steel);
+  font-size: 0.75rem;
+}
+
+.gt-picker-finish-label span {
+  margin-left: 0.4rem;
+  color: var(--pk-chalk);
+  font-weight: 600;
+}
+
+.gt-picker-finish-row {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.gt-picker-finish {
+  appearance: none;
+  flex: 1 1 0;
+  max-width: 4rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--pk-line-strong);
+  border-radius: 0;
+  background-color: var(--pk-graphite-800);
+  cursor: pointer;
+}
+
+.gt-picker-finish:hover {
+  border-color: var(--pk-chalk);
+}
+
+.gt-picker-finish.is-equipped {
+  outline: 2px solid var(--pk-tracer);
+  outline-offset: 2px;
+}
+
+.gt-picker-finish:focus-visible {
+  outline: 2px solid var(--pk-chalk);
+  outline-offset: 2px;
+}
+
 @media (max-width: 760px) {
   .gt-picker-body {
     grid-template-columns: 1fr;

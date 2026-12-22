@@ -3,6 +3,7 @@ import {
   DEFAULT_PRACTICE_MAP_ID,
   DEFAULT_AIM_SENSITIVITY_SETTINGS,
   DEFAULT_CROUCH_MODE,
+  DEFAULT_CHARACTER_MOTION,
   DEFAULT_CONTROL_BINDINGS,
   DEFAULT_CROSSHAIR_SETTINGS,
   DEFAULT_HUD_OVERLAY_TOGGLES,
@@ -33,8 +34,11 @@ import {
   DEFAULT_WEAPON_LOADOUT,
   PRIMARY_WEAPON_IDS,
   SIDEARM_WEAPON_IDS,
+  isWeaponId,
+  type WeaponFinishes,
   type WeaponId,
 } from "../weapons/catalog";
+import { DEFAULT_FINISH_ID, isFinishId } from "../weapons/finishes/catalog";
 import {
   DEFAULT_CHARACTER_ID,
   isCharacterId,
@@ -143,6 +147,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   sensitivity: { ...DEFAULT_AIM_SENSITIVITY_SETTINGS },
   keybinds: { ...DEFAULT_CONTROL_BINDINGS },
   crouchMode: DEFAULT_CROUCH_MODE,
+  characterMotion: DEFAULT_CHARACTER_MOTION,
   fov: 50,
   weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
   crosshair: cloneDefaultCrosshairSettings(),
@@ -411,6 +416,11 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         settings.crouchMode,
         defaults.settings.crouchMode,
       ),
+      // Saves from before this setting get the default, the new motion.
+      characterMotion: settings.characterMotion === "classic" ||
+          settings.characterMotion === "new"
+        ? settings.characterMotion
+        : defaults.settings.characterMotion,
       sensitivity: {
         look: readClampedNumber(
           migratePercent(sensitivity.look),
@@ -800,6 +810,8 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           SIDEARM_WEAPON_IDS,
           defaults.settings.loadout.sidearm,
         ),
+        // Saves from before finishes have none: every gun keeps the factory look.
+        finishes: readFinishes(loadout.finishes),
       },
       windowMode: readWindowMode(settings.windowMode, defaults.settings.windowMode),
     },
@@ -875,6 +887,18 @@ export function savePersistedSettings(settings: PersistedSettings) {
   } catch {
     // Ignore storage write failures (private mode/quota) and keep game usable.
   }
+}
+
+/** Keeps every known gun and finish; an unknown one falls back to the factory look. */
+function readFinishes(value: unknown): WeaponFinishes {
+  const finishes: WeaponFinishes = {};
+  if (!isRecord(value)) return finishes;
+  for (const [weapon, finish] of Object.entries(value)) {
+    if (isWeaponId(weapon) && isFinishId(finish) && finish !== DEFAULT_FINISH_ID) {
+      finishes[weapon] = finish;
+    }
+  }
+  return finishes;
 }
 
 function readLoadoutWeapon(

@@ -60,16 +60,26 @@
   white-space: nowrap;
 }
 
+/* At the top: the areas' signs stand on the ground and end up in the lower corner. */
 .pg-hud__help {
   position: absolute;
   left: 22px;
-  bottom: 22px;
-  min-width: 230px;
+  top: 22px;
   padding: 8px 12px;
   border-radius: 8px;
   background: rgba(10, 14, 20, 0.62);
   font-size: 13px;
   line-height: 1.55;
+  transition: opacity 0.12s;
+}
+
+.pg-hud__help--open {
+  min-width: 230px;
+}
+
+/* Aiming at a drone up there, nothing stands in front of it. */
+.app-shell.aiming .pg-hud__help {
+  opacity: 0;
 }
 
 .pg-hud__help-title {

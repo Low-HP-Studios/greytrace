@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -14,6 +14,7 @@ import {
   attachTargetAnimLod,
   beginTargetAnimLodFrame,
   createTargetAnimLod,
+  forceTargetAnimStep,
   stepTargetAnimLod,
 } from "./scene/runtime/target-anim-lod";
 import {
@@ -186,7 +187,9 @@ const TargetDummy = memo(function TargetDummy({
     return undefined;
   }, [characterAsset.deathClip, characterAsset.idleClip, characterInstance]);
 
-  useEffect(() => {
+  // Layout effect: the death pose is on in the same commit as the kill. A plain
+  // effect runs after it, and frames drawn in between showed no body at all.
+  useLayoutEffect(() => {
     const wasDisabled = previousDisabledRef.current;
     previousDisabledRef.current = target.disabled;
 
@@ -216,9 +219,11 @@ const TargetDummy = memo(function TargetDummy({
         idleAction.enabled = true;
         idleAction.setEffectiveTimeScale(1);
         idleAction.setEffectiveWeight(1);
-        idleAction.fadeIn(0.08);
+        // No fade: with nothing to fade from, the arms would swing down from the rest pose.
         idleAction.play();
       }
+      // At the lower animation rate the body would stand up a few frames late.
+      forceTargetAnimStep(animLodRef.current);
       setShowDeathPose(false);
     }
   }, [target.disabled]);

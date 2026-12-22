@@ -7,7 +7,7 @@ const { createRandom } = await loadModule("/src/sim/random.ts");
 const { WeaponSystem } = await loadModule("/src/game/Weapon.ts");
 const brain = await loadModule("/src/game/scene/playground/bot-brain.ts");
 const flight = await loadModule("/src/game/scene/playground/drone-flight.ts");
-const { BOT_ARENA, DRONE_FIELD } = await loadModule("/src/game/scene/playground/layout.ts");
+const { BOT_ARENA, BOT_PAD, DRONE_FIELD } = await loadModule("/src/game/scene/playground/layout.ts");
 const { BOT_DIFFICULTIES } = await loadModule("/src/game/scene/playground/playground-store.ts");
 
 /** Runs `play` with a seed; a draw from Math.random fails. */
@@ -27,19 +27,19 @@ function assertRepeats(play) {
 }
 
 test("a seeded bot run repeats exactly", () => {
-  const { roam, observer } = BOT_ARENA;
+  const { roam } = BOT_ARENA;
   const { tuning } = BOT_DIFFICULTIES.normal;
   assertRepeats((random) => {
     const path = [];
-    for (const pattern of ["adad", "runline", "crouchpeek", "mixed"]) {
-      const sim = brain.createBotSim(pattern, 60, 30, 0, random);
+    for (const pattern of ["adad", "runline", "peek", "mixed"]) {
+      const sim = brain.createBotSim(pattern, 60, -24, 0, random);
       for (let frame = 0; frame < 1800; frame += 1) {
         if (frame % 300 === 0) brain.notifyBotHit(sim, tuning);
         if (frame === 900) {
           const spot = brain.pickBotSpawn(roam, [], 4, { x: 0, z: 0 }, random);
           brain.resetBotSim(sim, spot.x, spot.z, random);
         }
-        brain.stepBotSim(sim, 1 / 60, observer[0], observer[1], 1, roam, tuning, random);
+        brain.stepBotSim(sim, 1 / 60, BOT_PAD[0], BOT_PAD[1], 1, roam, tuning, [sim], random);
         path.push([sim.x, sim.z, sim.yaw, sim.crouch]);
       }
     }
