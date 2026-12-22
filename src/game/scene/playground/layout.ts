@@ -18,9 +18,9 @@ import { MAP_COLORS } from "../map-palette";
  *   drone field    |   target range   |  bot arena |
  *   x -78..-34     |   x -33.5..33.5  |  x 34..78  |
  *   =====o==============o===================o======   firing line, z 0
- *   the walkway between the areas                     z 0..10
+ *   the walkway between the areas                     z 0..9 
  *
- *   internal only:  movement test area z 12..30, movement course z 36..61
+ *   internal only:  movement test area z 16..34, movement course z 36..61
  */
 
 // ── Yaw helpers ──────────────────────────────────────────────
@@ -41,8 +41,8 @@ export const YAW_NEG_Z = 0;
  * -Z, away from the sun, and lie side by side, so no lane points at another.
  */
 export const FIRING_LINE_Z = 0;
-/** An area reaches this far behind the line. */
-const LANE_BACK_Z = FIRING_LINE_Z + 10;
+/** An area reaches this far behind the line: to the back of the walkway that joins them. */
+const LANE_BACK_Z = FIRING_LINE_Z + 9;
 
 // ── Areas (teleport targets, menu mode list) ─────────────────
 
@@ -630,6 +630,17 @@ export const DRONE_FIELD = {
   floor: { ...DRONE_LANE, maxZ: LANE_BACK_Z } as Rect,
 };
 
+// ── Walkway ──────────────────────────────────────────────────
+//
+// Behind the firing line, past all three areas: the way from one to the next on
+// foot. The low wall along its back is one a player can climb.
+
+const WALKWAY: Rect = { minX: DRONE_LANE.minX, maxX: BOT_LANE.maxX + WALL_THICKNESS, minZ: FIRING_LINE_Z, maxZ: LANE_BACK_Z };
+
+const WALKWAY_WALL = wall(WALKWAY.minX, WALKWAY.maxX, WALKWAY.maxZ, WALKWAY.maxZ + WALL_THICKNESS, 1.1);
+
+const WALKWAY_MARKING: FloorMarking = { ...WALKWAY, color: FLOOR_PAINT, opacity: 0.12 };
+
 // ── Sections and activators ──────────────────────────────────
 //
 // The target lanes, the bot arena and the drone field each switch on and off
@@ -899,6 +910,7 @@ const SOLID_SIGNS: BlockingVolume[] = PLAYGROUND_SIGNS.filter((sign) => sign.mou
 export const PLAYGROUND_BLOCKING_VOLUMES: readonly BlockingVolume[] = [
   ...(INTERNAL_CONTENT ? COURSE_VOLUMES : []),
   ...RANGE_LANE_VOLUMES,
+  WALKWAY_WALL,
   ...BOT_ARENA_VOLUMES,
   ...ACTIVATOR_PEDESTALS,
   ...SOLID_SIGNS,
@@ -908,6 +920,7 @@ export const PLAYGROUND_WALKABLE_SURFACES: readonly WalkableSurface[] = INTERNAL
 
 export const PLAYGROUND_FLOOR_MARKINGS: readonly FloorMarking[] = [
   ...(INTERNAL_CONTENT ? COURSE_MARKINGS : []),
+  WALKWAY_MARKING,
   ...RANGE_DISTANCE_MARKINGS,
 ];
 
