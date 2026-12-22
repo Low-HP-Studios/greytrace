@@ -15,7 +15,6 @@ import { Perf } from "r3f-perf";
 import * as THREE from "three";
 import type { AudioVolumeSettings } from "../Audio";
 import { markBootEvent } from "../boot-trace";
-import { DAY_ENVIRONMENT } from "./day-environment";
 import { Targets } from "../Targets";
 import {
   resetTargets,
@@ -67,15 +66,13 @@ import {
   subscribePlaygroundHud,
 } from "./playground/playground-store";
 import { HitEffectsWarmup } from "./HitEffectsWarmup";
-import { SkyEnvironment } from "./SkyEnvironment";
-import { SunLight } from "./SunLight";
+import { RangeLights } from "./RangeLights";
 import { BlobShadows } from "./BlobShadows";
 import { SUN_SHADOW_PROFILES } from "./runtime/sun-shadow";
 import { getEnvironmentQuality } from "../settings/graphics-presets";
 
 export type { HitMarkerKind, AimingState };
 
-const DAYLIGHT = DAY_ENVIRONMENT.lighting;
 const LOBBY_STAGE_COLOR = "#000000";
 const MENU_FRAME_RATE = 30;
 /** Lowest pixel ratio dynamic resolution may reach. */
@@ -429,17 +426,9 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         fpsCap={settings.fpsCap}
         onScaleChange={handleDynamicScaleChange}
       />
-      <color attach="background" args={[DAYLIGHT.background]} />
-      <fog attach="fog" args={[DAYLIGHT.fog, DAYLIGHT.fogNear, DAYLIGHT.fogFar]} />
-      <SkyEnvironment intensity={DAYLIGHT.environmentIntensity} />
-      <hemisphereLight
-        args={[DAYLIGHT.skyLight, DAYLIGHT.groundLight, DAYLIGHT.hemisphereIntensity]}
-      />
-      <SunLight
-        intensity={DAYLIGHT.sunIntensity}
-        color={DAYLIGHT.sunColor}
+      <RangeLights
         shadows={sunShadows}
-        quality={settings.shadowQuality}
+        shadowQuality={settings.shadowQuality}
         targetVisualRegistryRef={targetVisualRegistryRef}
       />
       <PracticeMapEnvironment
