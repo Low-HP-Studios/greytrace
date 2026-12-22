@@ -3,6 +3,7 @@ import {
   DEFAULT_PRACTICE_MAP_ID,
   DEFAULT_AIM_SENSITIVITY_SETTINGS,
   DEFAULT_CROUCH_MODE,
+  DEFAULT_CHARACTER_MOTION,
   DEFAULT_CONTROL_BINDINGS,
   DEFAULT_CROSSHAIR_SETTINGS,
   DEFAULT_HUD_OVERLAY_TOGGLES,
@@ -143,6 +144,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   sensitivity: { ...DEFAULT_AIM_SENSITIVITY_SETTINGS },
   keybinds: { ...DEFAULT_CONTROL_BINDINGS },
   crouchMode: DEFAULT_CROUCH_MODE,
+  characterMotion: DEFAULT_CHARACTER_MOTION,
   fov: 50,
   weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
   crosshair: cloneDefaultCrosshairSettings(),
@@ -411,6 +413,11 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         settings.crouchMode,
         defaults.settings.crouchMode,
       ),
+      // Saves from before this setting get the default, the new motion.
+      characterMotion: settings.characterMotion === "classic" ||
+          settings.characterMotion === "new"
+        ? settings.characterMotion
+        : defaults.settings.characterMotion,
       sensitivity: {
         look: readClampedNumber(
           migratePercent(sensitivity.look),

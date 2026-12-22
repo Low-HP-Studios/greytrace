@@ -242,6 +242,14 @@ export const DEFAULT_MOVEMENT_SETTINGS: MovementProfileSettings = {
 export type CrouchMode = 'hold' | 'toggle';
 export const DEFAULT_CROUCH_MODE: CrouchMode = 'hold';
 
+/**
+ * How the player's body moves: our own motion made by code (src/game/anim),
+ * with its peek, eye height and slower sideways and backward steps, or the
+ * animation clips and the movement the game had before.
+ */
+export type CharacterMotion = 'new' | 'classic';
+export const DEFAULT_CHARACTER_MOTION: CharacterMotion = 'new';
+
 /** Clothing colour of the range dummies and bots (settings/target-colors.ts). */
 export type TargetColor = 'red' | 'purple' | 'blue';
 export const DEFAULT_TARGET_COLOR: TargetColor = 'red';
@@ -263,6 +271,7 @@ export type GameSettings = {
   sensitivity: AimSensitivitySettings;
   keybinds: ControlBindings;
   crouchMode: CrouchMode;
+  characterMotion: CharacterMotion;
   fov: number;
   weaponAlignment: WeaponAlignmentOffset;
   crosshair: CrosshairSettings;

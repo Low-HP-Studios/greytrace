@@ -157,6 +157,7 @@ import {
   tracerGeometry,
   tracerMaterial,
 } from "./runtime/shot-visuals";
+import { PlayerMotion } from "./runtime/player-motion";
 import { registerShadowCaster } from "./runtime/shadow-casters";
 import {
   bendSpine,
@@ -252,6 +253,7 @@ type GameplayRuntimeProps = {
   sensitivity: GameSettings["sensitivity"];
   keybinds: GameSettings["keybinds"];
   crouchMode: GameSettings["crouchMode"];
+  characterMotion: GameSettings["characterMotion"];
   fov: number;
   weaponAlignment: WeaponAlignmentOffset;
   movement: MovementProfileSettings;
@@ -393,6 +395,7 @@ export const GameplayRuntime = forwardRef<
   sensitivity,
   keybinds,
   crouchMode,
+  characterMotion,
   fov,
   weaponAlignment,
   movement,
@@ -429,9 +432,20 @@ export const GameplayRuntime = forwardRef<
     ready: characterReady,
     setAnimState: setCharacterAnim,
     updateAnimation: updateCharacterAnimation,
+    releaseClips: releaseCharacterClips,
     getFootstepSample,
   } = useCharacterModel(characterOverride);
   const restPoseOnly = characterModel?.userData.restPoseOnly === true;
+  // "Character motion: New" (runtime/player-motion.ts); the controller steps it.
+  const [playerMotion] = useState(() => new PlayerMotion());
+  playerMotion.enabled = characterMotion === "new";
+  useEffect(
+    () =>
+      characterModel && characterOverride
+        ? playerMotion.attach(characterModel, characterOverride, releaseCharacterClips)
+        : undefined,
+    [characterModel, characterOverride, playerMotion, releaseCharacterClips],
+  );
   // Animated bodies carry their own weapon pose in the hand; anything else
   // keeps the weapon alignment from the settings.
   const weaponAttachFrame = characterOverride?.weaponAttach;
@@ -1121,6 +1135,7 @@ export const GameplayRuntime = forwardRef<
     getActiveWeapon: handleGetActiveWeapon,
     getActiveWeaponAdsZoom: handleGetActiveWeaponAdsZoom,
     getIsAimBlocked: handleGetIsAimBlocked,
+    motion: playerMotion,
   });
 
   controllerRef.current = controller;
@@ -2031,7 +2046,9 @@ export const GameplayRuntime = forwardRef<
         lowerBodyOverlayState === "rifleCrouchEnter"
       );
 
-    setCharacterAnim(nextAnimState, {
+    // The new motion has moved the body already; the clips wait until it lets go.
+    const motionPosing = playerMotion.posing;
+    if (!motionPosing) setCharacterAnim(nextAnimState, {
       groundSpeed: controller.getPlanarSpeed(),
       weaponEquipped,
       aiming: weaponEquipped && (adsActive || fireAnimationIntent),
@@ -2132,18 +2149,24 @@ export const GameplayRuntime = forwardRef<
     if (characterModel) {
       const headBone = characterHeadBoneRef.current;
       const headBaseQuat = characterHeadBaseQuatRef.current;
-      if (headBone && headBaseQuat) {
-        headBone.quaternion.copy(headBaseQuat);
-      }
       const spine = spineRef.current;
-      if (spine) restoreSpine(spine);
-      updateCharacterAnimation(clampedDelta);
+      if (!motionPosing) {
+        playerMotion.undoLay();
+        if (headBone && headBaseQuat) {
+          headBone.quaternion.copy(headBaseQuat);
+        }
+        if (spine) restoreSpine(spine);
+        updateCharacterAnimation(clampedDelta);
+      }
       // Undo last frame's IK safety-net arm stretch before anything reads the arms.
       if (stanceSkeletonRef.current) resetStanceArmStretch(stanceSkeletonRef.current);
-      const footstepTrigger = consumeFootstepTrigger(
-        footstepPhaseRef.current,
-        slideMotionActive ? null : getFootstepSample(),
-      );
+      const motionFoot = playerMotion.takeFootstep();
+      const footstepTrigger = motionPosing
+        ? motionFoot && { kind: "step" as const, foot: motionFoot }
+        : consumeFootstepTrigger(
+          footstepPhaseRef.current,
+          slideMotionActive ? null : getFootstepSample(),
+        );
       if (footstepTrigger?.kind === "reset") {
         stepsBeforeSometimesRef.current = createSometimesStepWindow();
       } else if (footstepTrigger?.kind === "step") {
@@ -2185,15 +2208,17 @@ export const GameplayRuntime = forwardRef<
     const leanValue = controller.getLeanValue();
     const torsoLean = leanValue *
       THREE.MathUtils.lerp(TORSO_LEAN_ANGLE, FP_TORSO_LEAN_ANGLE, THREE.MathUtils.clamp(viewLerp, 0, 1));
+    // The new motion turns the head and torso itself.
+    const clipTorso = presentation.phase === "playing" && !motionPosing;
     const headBone = characterHeadBoneRef.current;
     if (headBone) {
       headBone.scale.setScalar(1);
       // Leaning: the eyes stay closer to level than the chest.
-      if (presentation.phase === "playing" && Math.abs(leanValue) > 0.001) {
+      if (clipTorso && Math.abs(leanValue) > 0.001) {
         _torsoPart.setFromAxisAngle(Z_AXIS, leanValue * HEAD_LEAN_ANGLE - torsoLean);
         headBone.quaternion.premultiply(_torsoPart);
       }
-      if (presentation.phase === "playing" && !firstPerson) {
+      if (clipTorso && !firstPerson) {
         const headYawOffset = controller.getHeadYawOffset();
         if (Math.abs(headYawOffset) > 0.001) {
           HEAD_YAW_QUAT.setFromAxisAngle(HEAD_YAW_AXIS, headYawOffset);
@@ -2224,7 +2249,7 @@ export const GameplayRuntime = forwardRef<
     // Every turn of the torso adds up in `_torsoBend` (in the hips' frame) and
     // is shared over the spine bones at the end (runtime/spine-pose.ts).
     const spine = spineRef.current;
-    if (spine && presentation.phase === "playing") {
+    if (spine && clipTorso) {
       _torsoBend.identity();
       // Pistols are held square to the target: take most of the rifle clips'
       // chest twist out (about the spine), keeping the head where it looked.
@@ -2262,6 +2287,7 @@ export const GameplayRuntime = forwardRef<
       turnTorso(Z_AXIS, torsoLean);
       bendSpine(spine, _torsoBend);
     }
+    playerMotion.layOverClips();
 
     // First person: the camera sits at a fixed eye height, but the animated
     // head leans and dips with the gait. Keep the body's head just behind the
@@ -2308,6 +2334,7 @@ export const GameplayRuntime = forwardRef<
     const stanceGun = stanceSlot ? gunsRef.current[stanceSlot] : null;
     const pistolHeld = stanceGun !== null && !isShoulderedStance(stanceGun.stance);
     stanceBlend.pistolHeld = pistolHeld;
+    playerMotion.pistol = pistolHeld;
     const runAnimActive = nextAnimState === "rifleRun" ||
       nextAnimState === "rifleRunStart" ||
       nextAnimState === "rifleRunStop";
@@ -2645,7 +2672,8 @@ export const GameplayRuntime = forwardRef<
           handReload ? reloadHandOnGun(handReload) : 1,
         );
         // Aiming the gun cannot move: the hidden chest turns instead.
-        if (!handReload) turnChestForReach(stanceSkeleton, _gunHandTargets);
+        // (A pistol of the new motion hangs from the chest: that stays as posed.)
+        if (!handReload && !(motionPosing && pistolHeld)) turnChestForReach(stanceSkeleton, _gunHandTargets);
       }
       // Third person, the rifle clips already bend the elbows right.
       const keepClipElbows = !firstPerson && isShoulderedStance(displayedGun.stance)
