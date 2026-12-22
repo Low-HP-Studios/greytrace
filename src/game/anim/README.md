@@ -72,8 +72,8 @@ in one frame is blended over, but that is a net, not a way to work.
 6. Place the gun, fit it to reach, and run the hand IK, as today.
 
 Use the frame's real `dt`, capped as the game caps it; a `dt` of 0 only poses. A body that
-is updated less often (far bots) gets the time since its last update; steps longer than
-1/20 s are not smooth.
+is updated less often (far bots) gets the time since its last update; under 60 updates a
+second nobody has looked at the result yet.
 
 ## What may turn the chest
 
