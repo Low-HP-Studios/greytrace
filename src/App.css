@@ -183,6 +183,12 @@ code {
   opacity: 0.24;
 }
 
+/* The canvas takes focus on every resume; after a key press the browser would
+   draw its focus ring around the whole view. */
+.app-shell canvas:focus {
+  outline: none;
+}
+
 .click-to-continue-overlay {
   position: fixed;
   inset: 0;
