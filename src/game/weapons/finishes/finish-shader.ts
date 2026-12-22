@@ -218,6 +218,12 @@ if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
     float second = smoothstep(-soft, soft, 6.0 - abs(s - 44.0));
     float line = smoothstep(-soft, soft, 1.5 - abs(s + 33.0));
     float hair = smoothstep(-soft, soft, 0.7 - abs(s - 55.0));
+    // Long guns carry a small copy further forward: from the hip the shooter
+    // sees the front of the gun, not the middle of its receiver.
+    float front = s - 215.0;
+    float copies = step(1.0, uFinBox.z);
+    second = max(second, copies * smoothstep(-soft, soft, 11.0 - abs(front)));
+    line = max(line, copies * smoothstep(-soft, soft, 1.5 - abs(front + 17.0)));
     finColor = mix(finColor, finSecond.rgb, max(wide, second));
     finColor = mix(finColor, finLineColor.rgb, max(line, hair));
     finColor *= 0.96 + 0.08 * finDetail.r;
