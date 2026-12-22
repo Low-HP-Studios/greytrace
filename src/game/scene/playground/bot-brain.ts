@@ -1,3 +1,5 @@
+import type { RandomSource } from "../../../sim/contracts";
+import { gameRandom } from "../../game-random";
 import type { BotPattern, Rect } from "./layout";
 import { yawFacing } from "./layout";
 
@@ -69,15 +71,21 @@ const ACCEL = 30;
 const TURN_RATE = 9;
 const ACTIVE_PATTERNS: ActivePattern[] = ["adad", "runline", "crouchpeek"];
 
-function rand(min: number, max: number) {
-  return min + Math.random() * (max - min);
+function rand(random: RandomSource, min: number, max: number) {
+  return min + random() * (max - min);
 }
 
 function inRect(rect: Rect, x: number, z: number, margin = 0) {
   return x >= rect.minX + margin && x <= rect.maxX - margin && z >= rect.minZ + margin && z <= rect.maxZ - margin;
 }
 
-export function createBotSim(pattern: BotPattern, x: number, z: number, yaw: number): BotSim {
+export function createBotSim(
+  pattern: BotPattern,
+  x: number,
+  z: number,
+  yaw: number,
+  random: RandomSource = gameRandom,
+): BotSim {
   const sim: BotSim = {
     x,
     z,
@@ -89,7 +97,7 @@ export function createBotSim(pattern: BotPattern, x: number, z: number, yaw: num
     pattern: pattern === "mixed" ? "adad" : pattern,
     holding: false,
     timer: 0,
-    dir: Math.random() < 0.5 ? -1 : 1,
+    dir: random() < 0.5 ? -1 : 1,
     goalX: x,
     goalZ: z,
     hasGoal: false,
@@ -98,23 +106,23 @@ export function createBotSim(pattern: BotPattern, x: number, z: number, yaw: num
     stage: 0,
     peek: 2,
     faceMove: false,
-    patternTimer: rand(4, 8),
+    patternTimer: rand(random, 4, 8),
     speed: 0,
     reactIn: -1,
   };
-  resetBotSim(sim, x, z);
+  resetBotSim(sim, x, z, random);
   return sim;
 }
 
 /** Puts the bot at a new spot with its pattern restarted (spawn, respawn). */
-export function resetBotSim(sim: BotSim, x: number, z: number) {
+export function resetBotSim(sim: BotSim, x: number, z: number, random: RandomSource = gameRandom) {
   sim.x = x;
   sim.z = z;
   sim.vx = 0;
   sim.vz = 0;
   sim.crouch = false;
   sim.holding = true;
-  sim.timer = rand(0.15, 0.5);
+  sim.timer = rand(random, 0.15, 0.5);
   sim.hasGoal = false;
   sim.anchorX = x;
   sim.anchorZ = z;
@@ -123,8 +131,8 @@ export function resetBotSim(sim: BotSim, x: number, z: number) {
   sim.speed = 0;
   sim.reactIn = -1;
   if (sim.basePattern === "mixed") {
-    sim.pattern = ACTIVE_PATTERNS[Math.floor(Math.random() * ACTIVE_PATTERNS.length)];
-    sim.patternTimer = rand(4, 8);
+    sim.pattern = ACTIVE_PATTERNS[Math.floor(random() * ACTIVE_PATTERNS.length)];
+    sim.patternTimer = rand(random, 4, 8);
   }
 }
 
@@ -134,10 +142,11 @@ export function pickBotSpawn(
   others: ReadonlyArray<{ x: number; z: number }>,
   minGap: number,
   out: { x: number; z: number },
+  random: RandomSource = gameRandom,
 ) {
   for (let attempt = 0; attempt < 12; attempt += 1) {
-    out.x = rand(roam.minX + 1.5, roam.maxX - 1.5);
-    out.z = rand(roam.minZ + 1.5, roam.maxZ - 1.5);
+    out.x = rand(random, roam.minX + 1.5, roam.maxX - 1.5);
+    out.z = rand(random, roam.minZ + 1.5, roam.maxZ - 1.5);
     let clear = true;
     for (const other of others) {
       const dx = other.x - out.x;
@@ -158,12 +167,12 @@ export function notifyBotHit(sim: BotSim, tuning: BotTuning) {
 }
 
 /** The juke: break the current move the way a player would when shot. */
-function juke(sim: BotSim, tuning: BotTuning) {
+function juke(sim: BotSim, tuning: BotTuning, random: RandomSource) {
   switch (sim.pattern) {
     case "adad":
       sim.holding = false;
       sim.dir = -sim.dir;
-      sim.timer = rand(tuning.strafeMinS, tuning.strafeMaxS);
+      sim.timer = rand(random, tuning.strafeMinS, tuning.strafeMaxS);
       break;
     case "runline":
       // Cut the run (or the wait) short and break off in a new direction.
@@ -193,11 +202,12 @@ export function stepBotSim(
   speedScale: number,
   roam: Rect,
   tuning: BotTuning,
+  random: RandomSource = gameRandom,
 ) {
   const step = Math.min(dt, 0.1);
   if (sim.reactIn >= 0) {
     sim.reactIn -= step;
-    if (sim.reactIn < 0) juke(sim, tuning);
+    if (sim.reactIn < 0) juke(sim, tuning, random);
   }
   let tx = observerX - sim.x;
   let tz = observerZ - sim.z;
@@ -213,11 +223,11 @@ export function stepBotSim(
     if (sim.patternTimer <= 0) {
       const current = sim.pattern;
       do {
-        sim.pattern = ACTIVE_PATTERNS[Math.floor(Math.random() * ACTIVE_PATTERNS.length)];
+        sim.pattern = ACTIVE_PATTERNS[Math.floor(random() * ACTIVE_PATTERNS.length)];
       } while (sim.pattern === current);
-      sim.patternTimer = rand(4, 8);
+      sim.patternTimer = rand(random, 4, 8);
       sim.holding = true;
-      sim.timer = rand(0.2, 0.6);
+      sim.timer = rand(random, 0.2, 0.6);
       sim.hasGoal = false;
       sim.stage = 0;
       sim.crouch = false;
@@ -235,13 +245,13 @@ export function stepBotSim(
     case "adad": {
       sim.crouch = false;
       if (sim.timer <= 0) {
-        if (!sim.holding && Math.random() < tuning.holdChance) {
+        if (!sim.holding && random() < tuning.holdChance) {
           sim.holding = true;
-          sim.timer = rand(0.2, 0.55) * tuning.holdScale;
+          sim.timer = rand(random, 0.2, 0.55) * tuning.holdScale;
         } else {
           sim.holding = false;
           sim.dir = -sim.dir;
-          sim.timer = rand(tuning.strafeMinS, tuning.strafeMaxS);
+          sim.timer = rand(random, tuning.strafeMinS, tuning.strafeMaxS);
         }
       }
       if (!sim.holding) {
@@ -264,8 +274,8 @@ export function stepBotSim(
       }
       if (!sim.hasGoal) {
         for (let attempt = 0; attempt < 10; attempt += 1) {
-          const angle = rand(0, Math.PI * 2);
-          const distance = rand(6, 16);
+          const angle = rand(random, 0, Math.PI * 2);
+          const distance = rand(random, 6, 16);
           sim.goalX = sim.x + Math.cos(angle) * distance;
           sim.goalZ = sim.z + Math.sin(angle) * distance;
           if (inRect(roam, sim.goalX, sim.goalZ, 1)) break;
@@ -279,7 +289,7 @@ export function stepBotSim(
       const gl = Math.hypot(gx, gz);
       if (gl < 0.4) {
         sim.holding = true;
-        sim.timer = rand(0.4, 1.2) * tuning.holdScale;
+        sim.timer = rand(random, 0.4, 1.2) * tuning.holdScale;
         break;
       }
       dvx = (gx / gl) * RUN_SPEED;
@@ -300,8 +310,8 @@ export function stepBotSim(
         const speed = sim.crouch ? CROUCH_WALK_SPEED : PEEK_SPEED;
         if (gl < 0.15 || sim.timer < -3) {
           sim.stage += 1;
-          sim.crouch = Math.random() < (sim.stage === 1 ? 0.65 : 0.4);
-          sim.timer = (sim.crouch ? rand(0.5, 1.1) : rand(0.3, 0.7)) * tuning.holdScale;
+          sim.crouch = random() < (sim.stage === 1 ? 0.65 : 0.4);
+          sim.timer = (sim.crouch ? rand(random, 0.5, 1.1) : rand(random, 0.3, 0.7)) * tuning.holdScale;
         } else {
           dvx = (gx / gl) * speed;
           dvz = (gz / gl) * speed;
@@ -310,14 +320,14 @@ export function stepBotSim(
         if (sim.stage === 3) {
           sim.stage = 0;
           sim.dir = -sim.dir;
-          sim.peek = rand(1.5, 2.5);
+          sim.peek = rand(random, 1.5, 2.5);
           if (!inRect(roam, sim.anchorX + lx * sim.dir * 2.6, sim.anchorZ + lz * sim.dir * 2.6)) {
             sim.dir = -sim.dir;
           }
           sim.crouch = false;
         } else {
           sim.stage = 2;
-          sim.crouch = Math.random() < 0.4;
+          sim.crouch = random() < 0.4;
         }
         sim.timer = 0;
       }

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import type { RandomSource } from '../sim/contracts';
 import { gameNow } from './game-clock';
+import { gameRandom } from './game-random';
 import {
   getWeapon,
   resolvePatternKick,
@@ -233,6 +235,9 @@ export class WeaponSystem {
   private tempDirection = new THREE.Vector3();
   private tempSpreadRight = new THREE.Vector3();
   private tempSpreadUp = new THREE.Vector3();
+
+  /** `random` decides spread and recoil noise. */
+  constructor(private readonly random: RandomSource = gameRandom) {}
 
   /**
    * The trigger went down. Called from the input event, not the frame, so a
@@ -566,8 +571,8 @@ export class WeaponSystem {
     this.tempSpreadUp.set(0, 1, 0);
     this.tempSpreadRight.crossVectors(direction, this.tempSpreadUp).normalize();
     this.tempSpreadUp.crossVectors(this.tempSpreadRight, direction).normalize();
-    const angle = Math.random() * Math.PI * 2;
-    const radius = Math.tan(coneDegrees * DEG) * Math.sqrt(Math.random());
+    const angle = this.random() * Math.PI * 2;
+    const radius = Math.tan(coneDegrees * DEG) * Math.sqrt(this.random());
     direction
       .addScaledVector(this.tempSpreadRight, Math.cos(angle) * radius)
       .addScaledVector(this.tempSpreadUp, Math.sin(angle) * radius)
@@ -741,8 +746,8 @@ export class WeaponSystem {
     const noise = definition.patternNoise +
       ((definition.patternNoiseLate ?? definition.patternNoise) - definition.patternNoise) * late;
     const recoilScale = this.crouched ? CROUCH_RECOIL_SCALE : 1;
-    const recoilPitch = (kickPitch + (Math.random() - 0.5) * noise) * DEG * recoilScale;
-    const recoilYaw = (kickYaw + (Math.random() - 0.5) * noise) * DEG * recoilScale;
+    const recoilPitch = (kickPitch + (this.random() - 0.5) * noise) * DEG * recoilScale;
+    const recoilYaw = (kickYaw + (this.random() - 0.5) * noise) * DEG * recoilScale;
     const pellets = Math.max(1, definition.pellets ?? 1);
 
     for (let pellet = 0; pellet < pellets; pellet += 1) {
