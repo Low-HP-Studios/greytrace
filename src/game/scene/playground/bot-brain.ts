@@ -91,6 +91,8 @@ const ACCEL = 30;
 const TURN_RATE = 9;
 /** A strafing bot turns round when a block or the edge of the arena is this near. */
 const STRAFE_LOOK_AHEAD = 1.2;
+/** Without this much room on the other side it leaves instead of pacing in a gap. */
+const STRAFE_ROOM = 2.4;
 /** A bot turns for the next point of its route this near a corner. */
 const CORNER_REACH = 0.4;
 /** A run not done after this long is given up (s at normal speed; the longest take 7). */
@@ -273,6 +275,14 @@ function planRunToOpenSpot(sim: BotSim) {
     return true;
   }
   return false;
+}
+
+/** Whether a bot can strafe STRAFE_ROOM metres in this direction (a unit vector). */
+function hasStrafeRoom(sim: BotSim, dirX: number, dirZ: number) {
+  for (let ahead = 0.3; ahead <= STRAFE_ROOM; ahead += 0.3) {
+    if (!botCanAim(sim.x + dirX * ahead, sim.z + dirZ * ahead)) return false;
+  }
+  return true;
 }
 
 function isTaken(cover: number, sim: BotSim, crowd: readonly BotSim[]) {
@@ -480,6 +490,8 @@ function stepOnce(
       const hidden = botIsHidden(sim.x, sim.z);
       if (hidden) {
         sim.holding = false;
+        // Well out into view, or it turns back in the moment it shows.
+        sim.timer = tuning.strafeMaxS;
       } else if (sim.timer <= 0) {
         if (!sim.holding && Math.random() < tuning.holdChance) {
           sim.holding = true;
@@ -495,8 +507,8 @@ function stepOnce(
         const ahead = sim.dir * STRAFE_LOOK_AHEAD;
         if (!botCanAim(sim.x - tz * ahead, sim.z + tx * ahead)) {
           sim.dir = -sim.dir;
-          // No room on the other side either: strafe somewhere else.
-          if (!botCanAim(sim.x + tz * ahead, sim.z - tx * ahead)) sim.hasRoute = planRunToOpenSpot(sim);
+          // Too little room on the other side as well: strafe somewhere else.
+          if (!hasStrafeRoom(sim, -tz * sim.dir, tx * sim.dir)) sim.hasRoute = planRunToOpenSpot(sim);
         }
         _want.x = -tz * sim.dir * STRAFE_SPEED;
         _want.z = tx * sim.dir * STRAFE_SPEED;
