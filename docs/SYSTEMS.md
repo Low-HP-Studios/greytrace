@@ -44,25 +44,23 @@
 
 ### Responsibilities
 
-- Load the default character FBX with `SkeletonUtils.clone()` for correct skinned mesh handling
-- Manually apply textures (FBXLoader can't resolve the channel types in this FBX)
+- Load the selected body GLB (`characters.ts`) and clone it with `SkeletonUtils.clone()` for correct skinned mesh handling
+- Give each clone its own materials, so fades do not leak between characters
 - Scale model to `CHARACTER_TARGET_HEIGHT` (1.65m) and ground it
-- Drive `AnimationMixer` with the curated locomotion and rifle animation set
-- Switch animation state based on player movement: idle / walk / sprint
+- Drive `AnimationMixer` with the body's own clip set
+- Pick clips from the movement state, ground speed, stance and gun
 
 ### Animation pipeline
 
-- FBX animations loaded via `loadFbxAnimation()` — extracts first clip from each FBX
-- `remapAnimationClip()` normalizes bone names across different prefix conventions
-- Unmatched tracks (finger bones) filtered before creating actions
-- Crossfade transitions (0.25s) between animation states
-- Sprint uses walk animation at 1.55x timeScale
+- `character-clip-set.ts` loads the body's animation GLB (`loadCharacterClipSet()`) and chooses the clips (`resolveClipSetPlan()`)
+- One clip drives the legs, or the whole body; a second replaces it from `spine1` up while aiming, holding a pistol and so on
+- Locomotion plays at ground speed / the clip's natural speed, so the feet match the ground; footstep sounds come from the clip's own foot plants
+- Crossfades take 0.25 s by default and carry the gait phase between loops
 
 ### Current limitations
 
-- No directional walk blending (walkLeft/walkRight/walkBack clips loaded but not used for directional blending)
-- No rifle-specific animations during combat (rifleIdle/rifleWalk loaded but not triggered)
-- The fallback texture map is tied to the default character model — changing that fallback requires updating `CHARACTER_TEXTURE_MAP`
+- No diagonal, start or stop clips: those states borrow the nearest loop
+- No unarmed sideways or backwards jog: the rifle jog's legs carry the unarmed upper body
 
 ## Weapon System
 

@@ -102,7 +102,8 @@ Controls can be adjusted from the in-game settings.
 - `src/game/ExperienceMenuOverlay.tsx` - lobby tabs and UI surfaces
 - `src/game/SettingsPanels.tsx` - settings panels
 - `src/screens/LoadingScreen.tsx` - loading experience
-- `public/assets/` - models, animations, audio, and static assets
+- `public/assets/` - models (with their animation clips), guns, audio, textures, and
+  `ATTRIBUTION.md` with the source and licence of each
 
 ## Dependency Safety
 
