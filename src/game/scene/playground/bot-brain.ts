@@ -1,21 +1,36 @@
 import type { BotPattern, Rect } from "./layout";
 import { yawFacing } from "./layout";
+import {
+  BOT_PEEK_SPOTS,
+  botCanAim,
+  botIsHidden,
+  botIsOpen,
+  type BotRoute,
+  createBotRoute,
+  keepBotOut,
+  PEEK_OUT_MAX,
+  PEEK_OUT_MIN,
+  planBotRoute,
+} from "./bot-nav";
 
 /**
  * Movement of one playground bot: plain state stepped each frame, no
  * allocation. Bots never shoot. Patterns:
  *
  * - adad: strafes across the observer's view, reversing after 0.25-0.8 s,
- *   with short stops (A-D spam).
- * - runline: runs to a random point 6-16 m away facing the run, stops,
- *   faces the observer, runs again.
- * - crouchpeek: from an anchor, strafes out 1.5-2.5 m, holds (often
- *   crouched), goes back (sometimes crouch-walking), holds, peeks the other way.
- * - mixed: switches between the three every 4-8 s.
+ *   with short stops (A-D spam). Out of sight behind a block it keeps going,
+ *   and with no room to strafe it runs to another spot.
+ * - runline: runs to an open spot 6-16 m away facing the run, stops, faces
+ *   the observer, runs again.
+ * - peek: runs to a free cover block, waits behind it for a moment, shows
+ *   itself (a step out to the side, or standing up behind low cover), goes
+ *   back; after two or three peeks it runs to another block.
+ * - mixed: switches between the three every few seconds.
  *
- * Speeds scale with the bot-speed setting (timings shrink by the same scale).
- * The difficulty setting (BotTuning) sets how often they change direction,
- * how long they hold still or stay peeked, and how fast they juke when hit.
+ * Runs go round the cover blocks (bot-nav.ts). Speeds scale with the
+ * bot-speed setting (timings shrink by the same scale). The difficulty
+ * setting (BotTuning) sets how often they change direction, how long they
+ * hold still or stay peeked, and how fast they juke when hit.
  */
 
 /** Per-difficulty behaviour (playground-store.ts BOT_DIFFICULTIES). */
@@ -33,6 +48,9 @@ export type BotTuning = {
 
 type ActivePattern = Exclude<BotPattern, "mixed">;
 
+/** Steps of a peek, in order; after `back` the bot waits again. */
+type PeekStage = "travel" | "wait" | "out" | "show" | "back";
+
 export type BotSim = {
   x: number;
   z: number;
@@ -45,14 +63,17 @@ export type BotSim = {
   holding: boolean;
   timer: number;
   dir: number;
-  goalX: number;
-  goalZ: number;
-  hasGoal: boolean;
-  anchorX: number;
-  anchorZ: number;
-  stage: number;
-  /** Crouch-peek distance (m). */
-  peek: number;
+  route: BotRoute;
+  hasRoute: boolean;
+  /** Index of the cover block this bot uses (BOT_PEEK_SPOTS), -1 for none. */
+  cover: number;
+  stage: PeekStage;
+  /** Side it peeks from: -1 left, 1 right as seen from the pad. */
+  side: number;
+  /** Where the step out ends. */
+  outX: number;
+  outZ: number;
+  peeksLeft: number;
   faceMove: boolean;
   patternTimer: number;
   /** Planar speed this frame (for the animation). */
@@ -67,14 +88,21 @@ const PEEK_SPEED = 3.6;
 const CROUCH_WALK_SPEED = 2.4;
 const ACCEL = 30;
 const TURN_RATE = 9;
-const ACTIVE_PATTERNS: ActivePattern[] = ["adad", "runline", "crouchpeek"];
+/** A strafing bot turns round when a block or the edge of the arena is this near. */
+const STRAFE_LOOK_AHEAD = 1.2;
+/** Bots choose between this many of the nearest free blocks. */
+const COVER_CHOICES = 4;
+/** Moving bots start to go round each other at this distance. */
+const PASSING_GAP = 1.6;
+const ACTIVE_PATTERNS: ActivePattern[] = ["adad", "runline", "peek"];
 
 function rand(min: number, max: number) {
   return min + Math.random() * (max - min);
 }
 
-function inRect(rect: Rect, x: number, z: number, margin = 0) {
-  return x >= rect.minX + margin && x <= rect.maxX - margin && z >= rect.minZ + margin && z <= rect.maxZ - margin;
+function patternTime(pattern: ActivePattern) {
+  // Getting to a block takes a few seconds of its own.
+  return pattern === "peek" ? rand(8, 12) : rand(4, 8);
 }
 
 export function createBotSim(pattern: BotPattern, x: number, z: number, yaw: number): BotSim {
@@ -90,20 +118,32 @@ export function createBotSim(pattern: BotPattern, x: number, z: number, yaw: num
     holding: false,
     timer: 0,
     dir: Math.random() < 0.5 ? -1 : 1,
-    goalX: x,
-    goalZ: z,
-    hasGoal: false,
-    anchorX: x,
-    anchorZ: z,
-    stage: 0,
-    peek: 2,
+    route: createBotRoute(),
+    hasRoute: false,
+    cover: -1,
+    stage: "travel",
+    side: 1,
+    outX: x,
+    outZ: z,
+    peeksLeft: 0,
     faceMove: false,
-    patternTimer: rand(4, 8),
+    patternTimer: 0,
     speed: 0,
     reactIn: -1,
   };
   resetBotSim(sim, x, z);
   return sim;
+}
+
+function startPattern(sim: BotSim, pattern: ActivePattern, holdS: number) {
+  sim.pattern = pattern;
+  sim.patternTimer = patternTime(pattern);
+  sim.holding = true;
+  sim.timer = holdS;
+  sim.crouch = false;
+  sim.hasRoute = false;
+  sim.cover = -1;
+  sim.stage = "travel";
 }
 
 /** Puts the bot at a new spot with its pattern restarted (spawn, respawn). */
@@ -112,36 +152,32 @@ export function resetBotSim(sim: BotSim, x: number, z: number) {
   sim.z = z;
   sim.vx = 0;
   sim.vz = 0;
-  sim.crouch = false;
-  sim.holding = true;
-  sim.timer = rand(0.15, 0.5);
-  sim.hasGoal = false;
-  sim.anchorX = x;
-  sim.anchorZ = z;
-  sim.stage = 0;
   sim.faceMove = false;
   sim.speed = 0;
   sim.reactIn = -1;
-  if (sim.basePattern === "mixed") {
-    sim.pattern = ACTIVE_PATTERNS[Math.floor(Math.random() * ACTIVE_PATTERNS.length)];
-    sim.patternTimer = rand(4, 8);
-  }
+  const pattern = sim.basePattern === "mixed"
+    ? ACTIVE_PATTERNS[Math.floor(Math.random() * ACTIVE_PATTERNS.length)]
+    : sim.basePattern;
+  startPattern(sim, pattern, rand(0.15, 0.5));
 }
 
-/** A random spot in `roam`, at least `minGap` from the given points if it can find one. */
+/** A random open spot in `roam`, at least `minGap` from the given points if it can find one. */
 export function pickBotSpawn(
   roam: Rect,
   others: ReadonlyArray<{ x: number; z: number }>,
   minGap: number,
   out: { x: number; z: number },
 ) {
-  for (let attempt = 0; attempt < 12; attempt += 1) {
-    out.x = rand(roam.minX + 1.5, roam.maxX - 1.5);
-    out.z = rand(roam.minZ + 1.5, roam.maxZ - 1.5);
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const x = rand(roam.minX + 1.5, roam.maxX - 1.5);
+    const z = rand(roam.minZ + 1.5, roam.maxZ - 1.5);
+    if (!botIsOpen(x, z)) continue;
+    out.x = x;
+    out.z = z;
     let clear = true;
     for (const other of others) {
-      const dx = other.x - out.x;
-      const dz = other.z - out.z;
+      const dx = other.x - x;
+      const dz = other.z - z;
       if (dx * dx + dz * dz < minGap * minGap) {
         clear = false;
         break;
@@ -168,15 +204,11 @@ function juke(sim: BotSim, tuning: BotTuning) {
     case "runline":
       // Cut the run (or the wait) short and break off in a new direction.
       sim.holding = false;
-      sim.hasGoal = false;
+      sim.hasRoute = false;
       break;
-    case "crouchpeek":
-      // Peeked out: fall back to the anchor, standing.
-      if (sim.stage === 0 || sim.stage === 1) {
-        sim.stage = 2;
-        sim.crouch = false;
-        sim.timer = 0;
-      }
+    case "peek":
+      // Caught in the open: back behind the block.
+      if (sim.stage === "out" || sim.stage === "show") sim.stage = "back";
       break;
   }
 }
@@ -184,6 +216,181 @@ function juke(sim: BotSim, tuning: BotTuning) {
 function wrapAngle(angle: number) {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
+
+/** Velocity wanted this frame, written by the patterns. */
+const _want = { x: 0, z: 0 };
+
+/** Heads for a point; true once the bot is there. */
+function moveTo(sim: BotSim, x: number, z: number, speed: number, reach: number) {
+  const dx = x - sim.x;
+  const dz = z - sim.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance < reach) return true;
+  _want.x = (dx / distance) * speed;
+  _want.z = (dz / distance) * speed;
+  return false;
+}
+
+/** Runs along the planned route; true once at its end. */
+function followRoute(sim: BotSim) {
+  const { route } = sim;
+  while (moveTo(sim, route.x[route.next], route.z[route.next], RUN_SPEED, 0.4)) {
+    if (route.next >= route.count - 1) return true;
+    route.next += 1;
+  }
+  sim.faceMove = true;
+  return false;
+}
+
+function planRunToOpenSpot(sim: BotSim) {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const angle = rand(0, Math.PI * 2);
+    const distance = rand(6, 16);
+    const x = sim.x + Math.cos(angle) * distance;
+    const z = sim.z + Math.sin(angle) * distance;
+    if (!botIsOpen(x, z)) continue;
+    planBotRoute(sim.route, sim.x, sim.z, x, z);
+    return true;
+  }
+  return false;
+}
+
+function isTaken(cover: number, sim: BotSim, crowd: readonly BotSim[]) {
+  for (const other of crowd) if (other !== sim && other.cover === cover) return true;
+  return false;
+}
+
+/** Picks one of the nearest cover blocks no other bot uses and plans the run there. */
+function planRunToCover(sim: BotSim, crowd: readonly BotSim[]) {
+  let chosen = -1;
+  let skip = Math.floor(Math.random() * COVER_CHOICES);
+  let nearerThan = 0;
+  for (;;) {
+    let nearest = -1;
+    let nearestDistance = Infinity;
+    for (let i = 0; i < BOT_PEEK_SPOTS.length; i += 1) {
+      if (i === sim.cover || isTaken(i, sim, crowd)) continue;
+      const spot = BOT_PEEK_SPOTS[i];
+      const distance = Math.hypot(spot.edgeX[0] - sim.x, spot.edgeZ[0] - sim.z);
+      if (distance > nearerThan && distance < nearestDistance) {
+        nearest = i;
+        nearestDistance = distance;
+      }
+    }
+    if (nearest < 0) break;
+    chosen = nearest;
+    nearerThan = nearestDistance;
+    if (skip === 0) break;
+    skip -= 1;
+  }
+  if (chosen < 0) return false;
+  sim.cover = chosen;
+  const spot = BOT_PEEK_SPOTS[chosen];
+  sim.side = spot.sides[Math.floor(Math.random() * spot.sides.length)];
+  sim.peeksLeft = Math.random() < 0.5 ? 2 : 3;
+  const index = sim.side < 0 ? 0 : 1;
+  planBotRoute(sim.route, sim.x, sim.z, spot.hideX[index], spot.hideZ[index]);
+  return true;
+}
+
+function stepPeek(sim: BotSim, tuning: BotTuning, crowd: readonly BotSim[]) {
+  if (sim.stage === "travel") {
+    if (!sim.hasRoute) {
+      if (sim.timer > 0) return;
+      sim.crouch = false;
+      sim.hasRoute = planRunToCover(sim, crowd);
+      if (!sim.hasRoute) return;
+    }
+    if (followRoute(sim)) {
+      sim.hasRoute = false;
+      wait(sim, tuning);
+    }
+    return;
+  }
+  const spot = BOT_PEEK_SPOTS[sim.cover];
+  const speed = sim.crouch ? CROUCH_WALK_SPEED : PEEK_SPEED;
+  switch (sim.stage) {
+    case "wait":
+      if (sim.timer > 0) return;
+      if (sim.peeksLeft === 0) {
+        // Seen enough of this block: off to another one.
+        sim.stage = "travel";
+        return;
+      }
+      sim.peeksLeft -= 1;
+      if (spot.sides.length > 1 && Math.random() < (spot.low ? 0.65 : 0.35)) {
+        // Behind a high block that is a longer way in hiding, so not crouched.
+        sim.side = -sim.side;
+        sim.crouch = false;
+      }
+      sim.stage = "out";
+      if (spot.low) {
+        // Up, and along the wall to its other end.
+        sim.crouch = false;
+        const index = sim.side < 0 ? 0 : 1;
+        sim.outX = spot.hideX[index];
+        sim.outZ = spot.hideZ[index];
+      } else {
+        const index = sim.side < 0 ? 0 : 1;
+        const out = sim.side * rand(PEEK_OUT_MIN, PEEK_OUT_MAX);
+        sim.outX = spot.edgeX[index] + spot.rightX * out;
+        sim.outZ = spot.edgeZ[index] + spot.rightZ * out;
+      }
+      return;
+    case "out":
+      if (!moveTo(sim, sim.outX, sim.outZ, speed, 0.12)) return;
+      sim.stage = "show";
+      if (!spot.low) sim.crouch = Math.random() < 0.5;
+      sim.timer = rand(0.5, 1.1) * tuning.holdScale;
+      return;
+    case "show":
+      if (sim.timer <= 0) sim.stage = "back";
+      return;
+    case "back": {
+      if (!spot.low) {
+        const index = sim.side < 0 ? 0 : 1;
+        if (!moveTo(sim, spot.hideX[index], spot.hideZ[index], speed, 0.12)) return;
+      }
+      wait(sim, tuning);
+      return;
+    }
+  }
+}
+
+/** A bot on the move passes the others on its right instead of walking through them. */
+function keepApart(sim: BotSim, crowd: readonly BotSim[]) {
+  const speed = Math.hypot(_want.x, _want.z);
+  if (speed === 0) return;
+  let pushX = 0;
+  let pushZ = 0;
+  for (const other of crowd) {
+    if (other === sim) continue;
+    const dx = sim.x - other.x;
+    const dz = sim.z - other.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance >= PASSING_GAP || distance < 1e-3) continue;
+    const push = (speed * (1 - distance / PASSING_GAP)) / distance;
+    pushX += (dx - dz) * push;
+    pushZ += (dz + dx) * push;
+  }
+  // Only sideways: pushed back as well, two bots by a wall would hold each other there.
+  const along = Math.min(0, (pushX * _want.x + pushZ * _want.z) / (speed * speed));
+  const x = _want.x + pushX - along * _want.x;
+  const z = _want.z + pushZ - along * _want.z;
+  const scale = speed / Math.hypot(x, z);
+  _want.x = x * scale;
+  _want.z = z * scale;
+}
+
+/** Down behind the block. Never for long: an easier bot shows itself longer, it does not hide longer. */
+function wait(sim: BotSim, tuning: BotTuning) {
+  sim.stage = "wait";
+  sim.crouch = BOT_PEEK_SPOTS[sim.cover].low || Math.random() < 0.4;
+  sim.timer = rand(0.3, 0.8) * Math.min(1, tuning.holdScale);
+}
+
+/** Longer frames are split, or a bot would jump back and forth over the spot it heads for. */
+const MAX_STEP_S = 1 / 30;
 
 export function stepBotSim(
   sim: BotSim,
@@ -193,8 +400,25 @@ export function stepBotSim(
   speedScale: number,
   roam: Rect,
   tuning: BotTuning,
+  crowd: readonly BotSim[],
 ) {
-  const step = Math.min(dt, 0.1);
+  const total = Math.min(dt, 0.1);
+  const steps = Math.ceil(total / MAX_STEP_S);
+  for (let i = 0; i < steps; i += 1) {
+    stepOnce(sim, total / steps, observerX, observerZ, speedScale, roam, tuning, crowd);
+  }
+}
+
+function stepOnce(
+  sim: BotSim,
+  step: number,
+  observerX: number,
+  observerZ: number,
+  speedScale: number,
+  roam: Rect,
+  tuning: BotTuning,
+  crowd: readonly BotSim[],
+) {
   if (sim.reactIn >= 0) {
     sim.reactIn -= step;
     if (sim.reactIn < 0) juke(sim, tuning);
@@ -204,37 +428,33 @@ export function stepBotSim(
   const tl = Math.hypot(tx, tz) || 1;
   tx /= tl;
   tz /= tl;
-  // Lateral axis across the observer's view.
-  const lx = -tz;
-  const lz = tx;
 
   if (sim.basePattern === "mixed") {
     sim.patternTimer -= step;
     if (sim.patternTimer <= 0) {
-      const current = sim.pattern;
+      let pattern: ActivePattern;
       do {
-        sim.pattern = ACTIVE_PATTERNS[Math.floor(Math.random() * ACTIVE_PATTERNS.length)];
-      } while (sim.pattern === current);
-      sim.patternTimer = rand(4, 8);
-      sim.holding = true;
-      sim.timer = rand(0.2, 0.6);
-      sim.hasGoal = false;
-      sim.stage = 0;
-      sim.crouch = false;
-      sim.anchorX = sim.x;
-      sim.anchorZ = sim.z;
+        pattern = ACTIVE_PATTERNS[Math.floor(Math.random() * ACTIVE_PATTERNS.length)];
+      } while (pattern === sim.pattern);
+      startPattern(sim, pattern, rand(0.2, 0.6));
     }
   }
 
-  let dvx = 0;
-  let dvz = 0;
+  _want.x = 0;
+  _want.z = 0;
   sim.faceMove = false;
   sim.timer -= step * speedScale;
 
   switch (sim.pattern) {
     case "adad": {
-      sim.crouch = false;
-      if (sim.timer <= 0) {
+      if (sim.hasRoute) {
+        if (followRoute(sim)) sim.hasRoute = false;
+        break;
+      }
+      const hidden = botIsHidden(sim.x, sim.z);
+      if (hidden) {
+        sim.holding = false;
+      } else if (sim.timer <= 0) {
         if (!sim.holding && Math.random() < tuning.holdChance) {
           sim.holding = true;
           sim.timer = rand(0.2, 0.55) * tuning.holdScale;
@@ -245,104 +465,47 @@ export function stepBotSim(
         }
       }
       if (!sim.holding) {
-        if (!inRect(roam, sim.x + lx * sim.dir * 1.2, sim.z + lz * sim.dir * 1.2)) {
+        // Across the observer's view.
+        const ahead = sim.dir * STRAFE_LOOK_AHEAD;
+        if (!botCanAim(sim.x - tz * ahead, sim.z + tx * ahead)) {
           sim.dir = -sim.dir;
+          // No room on the other side either: strafe somewhere else.
+          if (!botCanAim(sim.x + tz * ahead, sim.z - tx * ahead)) sim.hasRoute = planRunToOpenSpot(sim);
         }
-        dvx = lx * sim.dir * STRAFE_SPEED;
-        dvz = lz * sim.dir * STRAFE_SPEED;
+        _want.x = -tz * sim.dir * STRAFE_SPEED;
+        _want.z = tx * sim.dir * STRAFE_SPEED;
       }
       break;
     }
-    case "runline": {
-      sim.crouch = false;
+    case "runline":
       if (sim.holding) {
-        if (sim.timer <= 0) {
-          sim.holding = false;
-          sim.hasGoal = false;
-        }
+        if (sim.timer <= 0) sim.holding = false;
         break;
       }
-      if (!sim.hasGoal) {
-        for (let attempt = 0; attempt < 10; attempt += 1) {
-          const angle = rand(0, Math.PI * 2);
-          const distance = rand(6, 16);
-          sim.goalX = sim.x + Math.cos(angle) * distance;
-          sim.goalZ = sim.z + Math.sin(angle) * distance;
-          if (inRect(roam, sim.goalX, sim.goalZ, 1)) break;
-        }
-        sim.goalX = Math.min(roam.maxX - 1, Math.max(roam.minX + 1, sim.goalX));
-        sim.goalZ = Math.min(roam.maxZ - 1, Math.max(roam.minZ + 1, sim.goalZ));
-        sim.hasGoal = true;
-      }
-      const gx = sim.goalX - sim.x;
-      const gz = sim.goalZ - sim.z;
-      const gl = Math.hypot(gx, gz);
-      if (gl < 0.4) {
+      if (!sim.hasRoute) sim.hasRoute = planRunToOpenSpot(sim);
+      if (sim.hasRoute && followRoute(sim)) {
+        sim.hasRoute = false;
         sim.holding = true;
         sim.timer = rand(0.4, 1.2) * tuning.holdScale;
-        break;
-      }
-      dvx = (gx / gl) * RUN_SPEED;
-      dvz = (gz / gl) * RUN_SPEED;
-      sim.faceMove = true;
-      break;
-    }
-    case "crouchpeek": {
-      // Stages: 0 out, 1 hold out, 2 back, 3 hold at the anchor.
-      if (sim.stage === 0 || sim.stage === 2) {
-        const outX = sim.anchorX + lx * sim.dir * sim.peek;
-        const outZ = sim.anchorZ + lz * sim.dir * sim.peek;
-        const aimX = sim.stage === 0 ? outX : sim.anchorX;
-        const aimZ = sim.stage === 0 ? outZ : sim.anchorZ;
-        const gx = aimX - sim.x;
-        const gz = aimZ - sim.z;
-        const gl = Math.hypot(gx, gz);
-        const speed = sim.crouch ? CROUCH_WALK_SPEED : PEEK_SPEED;
-        if (gl < 0.15 || sim.timer < -3) {
-          sim.stage += 1;
-          sim.crouch = Math.random() < (sim.stage === 1 ? 0.65 : 0.4);
-          sim.timer = (sim.crouch ? rand(0.5, 1.1) : rand(0.3, 0.7)) * tuning.holdScale;
-        } else {
-          dvx = (gx / gl) * speed;
-          dvz = (gz / gl) * speed;
-        }
-      } else if (sim.timer <= 0) {
-        if (sim.stage === 3) {
-          sim.stage = 0;
-          sim.dir = -sim.dir;
-          sim.peek = rand(1.5, 2.5);
-          if (!inRect(roam, sim.anchorX + lx * sim.dir * 2.6, sim.anchorZ + lz * sim.dir * 2.6)) {
-            sim.dir = -sim.dir;
-          }
-          sim.crouch = false;
-        } else {
-          sim.stage = 2;
-          sim.crouch = Math.random() < 0.4;
-        }
-        sim.timer = 0;
       }
       break;
-    }
+    case "peek":
+      stepPeek(sim, tuning, crowd);
+      break;
   }
 
-  const scale = speedScale * (sim.crouch && sim.pattern !== "crouchpeek" ? 0.55 : 1);
-  dvx *= scale;
-  dvz *= scale;
+  keepApart(sim, crowd);
 
   // Velocity toward the wanted one (snappy, like a player's ground accel).
-  const ex = dvx - sim.vx;
-  const ez = dvz - sim.vz;
+  const ex = _want.x * speedScale - sim.vx;
+  const ez = _want.z * speedScale - sim.vz;
   const el = Math.hypot(ex, ez);
-  const maxChange = ACCEL * speedScale * step;
-  if (el <= maxChange) {
-    sim.vx = dvx;
-    sim.vz = dvz;
-  } else {
-    sim.vx += (ex / el) * maxChange;
-    sim.vz += (ez / el) * maxChange;
-  }
+  const change = el > 0 ? Math.min(1, (ACCEL * speedScale * step) / el) : 0;
+  sim.vx += ex * change;
+  sim.vz += ez * change;
   sim.x = Math.min(roam.maxX, Math.max(roam.minX, sim.x + sim.vx * step));
   sim.z = Math.min(roam.maxZ, Math.max(roam.minZ, sim.z + sim.vz * step));
+  keepBotOut(sim);
   sim.speed = Math.hypot(sim.vx, sim.vz);
 
   const targetYaw = sim.faceMove && sim.speed > 1

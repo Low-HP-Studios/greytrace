@@ -83,7 +83,7 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
   {
     id: "bots",
     name: "Bot arena",
-    description: "Bots strafe, run, stop and crouch-peek. They never shoot back.",
+    description: "Bots strafe, run and peek from cover. They never shoot back.",
     hotkey: "Digit4",
     accent: PLAYGROUND_ACCENTS.bots,
     spawn: { position: [38, 0, 34], yaw: YAW_POS_X, pitch: -0.04 },
@@ -468,18 +468,87 @@ export const COURSE_STORAGE_KEY = "greytrace.course.v1";
 
 const B = PLAYGROUND_ACCENTS.bots;
 
+/** Where the player stands: the middle of the pad. */
+export const BOT_PAD: readonly [number, number] = [38, 34];
+
 export const BOT_ARENA = {
   /** Where bots spawn and move (they never leave it). */
   roam: { minX: 48, maxX: 72, minZ: 14, maxZ: 56 } as Rect,
-  /** The point bots strafe across from (the player pad). */
-  observer: [38, 34] as [number, number],
   floor: { minX: 34, maxX: 76, minZ: 9, maxZ: 61 } as Rect,
 };
 
-const BOT_ARENA_VOLUMES: BlockingVolume[] = [
+const BOT_ARENA_WALLS: BlockingVolume[] = [
   box(76, 77, 8, 62, 4.0, { material: "wall" }),
   box(44, 76, 8, 8.5, 2.2, { material: "wall" }),
   box(44, 76, 61.5, 62, 2.2, { material: "wall" }),
+];
+
+// Cover, placed in metres ahead of the player pad and to its right. As seen
+// from the pad no block stands behind another, so every bot that peeks has the
+// pale back wall behind it. Bots plan their way round these same boxes and
+// peek from behind them (bot-nav.ts).
+
+/** Head and shoulders of a standing bot show above it, the scalp of a crouched one. */
+const COVER_LOW = 1.1;
+/** Hides a standing bot, and is just too high to climb (MOVEMENT_TUNING.mantleMaxHeight). */
+const COVER_HIGH = 2.3;
+
+/** Metres ahead of the pad and to its right, to world (x, z). */
+export function fromBotPad(ahead: number, right: number): [number, number] {
+  return [BOT_PAD[0] + ahead, BOT_PAD[1] + right];
+}
+
+/** The block facing the pad: its front face is `ahead`, its middle at `right`. */
+export type BotCoverFront = { ahead: number; right: number; width: number; depth: number };
+
+export type BotCover = {
+  kind: "low" | "high" | "corner";
+  front: BotCoverFront;
+  /** Corners: a low wall runs back from this end (-1 left, 1 right). */
+  leg?: -1 | 1;
+  volumes: readonly BlockingVolume[];
+};
+
+function coverBox({ ahead, right, width, depth }: BotCoverFront, height: number): BlockingVolume {
+  const [x0, z0] = fromBotPad(ahead, right - width / 2);
+  const [x1, z1] = fromBotPad(ahead + depth, right + width / 2);
+  return box(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1), height);
+}
+
+function lowCover(ahead: number, right: number): BotCover {
+  const front = { ahead, right, width: 3.4, depth: 0.6 };
+  return { kind: "low", front, volumes: [coverBox(front, COVER_LOW)] };
+}
+
+function highCover(ahead: number, right: number): BotCover {
+  const front = { ahead, right, width: 2.4, depth: 0.6 };
+  return { kind: "high", front, volumes: [coverBox(front, COVER_HIGH)] };
+}
+
+function cornerCover(ahead: number, right: number, leg: -1 | 1): BotCover {
+  const front = { ahead, right, width: 2.4, depth: 0.6 };
+  const back = { ahead, right: right + leg * (front.width / 2 + 0.3), width: 0.6, depth: 3.2 };
+  return {
+    kind: "corner",
+    front,
+    leg,
+    volumes: [coverBox(front, COVER_HIGH), coverBox(back, COVER_LOW)],
+  };
+}
+
+export const BOT_ARENA_COVER: readonly BotCover[] = [
+  lowCover(14, -8),
+  lowCover(15.5, 7.5),
+  highCover(19.5, -0.5),
+  cornerCover(22, -15.5, -1),
+  cornerCover(21, 15, 1),
+  highCover(28.5, -8),
+  highCover(27.5, 8),
+];
+
+const BOT_ARENA_VOLUMES: BlockingVolume[] = [
+  ...BOT_ARENA_WALLS,
+  ...BOT_ARENA_COVER.flatMap((cover) => cover.volumes),
 ];
 
 const BOT_ARENA_MARKINGS: FloorMarking[] = [
@@ -582,7 +651,6 @@ function baseRing([x, z]: [number, number], half = 0.6): Rect[] {
 }
 
 const RANGE_SPAWN: [number, number] = [0, 6];
-const BOT_PAD: [number, number] = [38, 34];
 const DRONE_PAD: [number, number] = [-40, 38];
 
 export const ACTIVATOR_PLATES: readonly ActivatorPlate[] = [
@@ -770,7 +838,7 @@ export const PLAYGROUND_FLOOR_MARKINGS: readonly FloorMarking[] = [
 
 // ── Bot and drone target entries ─────────────────────────────
 
-export type BotPattern = "adad" | "runline" | "crouchpeek" | "mixed";
+export type BotPattern = "adad" | "runline" | "peek" | "mixed";
 export type DronePathKind = "figure8" | "wander" | "dive" | "dart";
 export type DroneSize = "small" | "large";
 
@@ -779,10 +847,10 @@ export type DroneSpec = { id: string; path: DronePathKind; size: DroneSize; hp: 
 
 export const PLAYGROUND_BOTS: readonly BotSpec[] = [
   { id: "bot1", pattern: "adad" },
-  { id: "bot2", pattern: "adad" },
-  { id: "bot3", pattern: "runline" },
-  { id: "bot4", pattern: "runline" },
-  { id: "bot5", pattern: "crouchpeek" },
+  { id: "bot2", pattern: "runline" },
+  { id: "bot3", pattern: "peek" },
+  { id: "bot4", pattern: "peek" },
+  { id: "bot5", pattern: "mixed" },
   { id: "bot6", pattern: "mixed" },
 ];
 
@@ -797,28 +865,36 @@ export const PLAYGROUND_DRONES: readonly DroneSpec[] = [
   { id: "drone8", path: "dart", size: "small", hp: 1 },
 ];
 
+/** Where the bots stand when the arena first starts, in metres ahead of the pad and to its right. */
+const BOT_START_SPOTS: ReadonlyArray<readonly [number, number]> = [
+  [12, -2.5],
+  [18, 5],
+  [17.5, -12.5],
+  [18, 12.5],
+  [24, -4],
+  [25, 3.5],
+];
+
 export const BOT_RESPAWN_MS = 1200;
 export const DRONE_RESPAWN_MS = 900;
 
 /** Target-list entries for the bots and drones (their `position` is only a spawn hint). */
 export function createPlaygroundTargets(): TargetState[] {
-  const roam = BOT_ARENA.roam;
-  const bots = PLAYGROUND_BOTS.map((bot, index): TargetState => ({
-    id: bot.id,
-    kind: "bot",
-    position: [
-      roam.minX + ((index % 3) + 0.5) * ((roam.maxX - roam.minX) / 3),
-      0,
-      roam.minZ + (Math.floor(index / 3) + 0.5) * ((roam.maxZ - roam.minZ) / 2),
-    ],
-    facingYaw: YAW_NEG_X,
-    radius: 0,
-    hitUntil: 0,
-    disabled: false,
-    hp: 100,
-    maxHp: 100,
-    respawnMs: BOT_RESPAWN_MS,
-  }));
+  const bots = PLAYGROUND_BOTS.map((bot, index): TargetState => {
+    const [x, z] = fromBotPad(...BOT_START_SPOTS[index]);
+    return {
+      id: bot.id,
+      kind: "bot",
+      position: [x, 0, z],
+      facingYaw: YAW_NEG_X,
+      radius: 0,
+      hitUntil: 0,
+      disabled: false,
+      hp: 100,
+      maxHp: 100,
+      respawnMs: BOT_RESPAWN_MS,
+    };
+  });
   const f = DRONE_FIELD.flight;
   const drones = PLAYGROUND_DRONES.map((drone, index): TargetState => ({
     id: drone.id,
