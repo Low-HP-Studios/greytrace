@@ -29,7 +29,7 @@ export const GRAPHICS_PRESETS: Record<
     shadowQuality: "low",
     fpsCap: 60,
   },
-  // Cheap sun shadows (sun-shadow.ts "low"): 1024 map, only characters cast.
+  // Cheap sun shadows (sun-shadow.ts "low"): 1024 map, only the floor receives.
   medium: {
     pixelRatioScale: 1,
     maxPixelRatio: 1.5,

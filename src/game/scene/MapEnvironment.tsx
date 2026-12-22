@@ -44,7 +44,7 @@ export type MapEnvironmentProps = {
 };
 
 /**
- * The beach around the range: golden hour sky, the endless sea, the sand
+ * The beach around the range: daylight sky, the endless sea, the sand
  * floor, shelf, dunes and islets, palms and props (scene/beach/). On the
  * menu stage only a plain floor is drawn.
  */
@@ -161,12 +161,14 @@ export function StressBoxes(
 export function MapCollisionGeometry({
   blockingVolumes,
   walkableSurfaces,
-  shadows,
+  castShadows,
+  receiveShadows,
   quality,
 }: {
   blockingVolumes?: readonly BlockingVolume[];
   walkableSurfaces?: readonly WalkableSurface[];
-  shadows: boolean;
+  castShadows: boolean;
+  receiveShadows: boolean;
   quality: EnvironmentQuality;
 }) {
   const geometry = useMemo(() => {
@@ -191,8 +193,8 @@ export function MapCollisionGeometry({
           <mesh
             geometry={geometry}
             material={material}
-            castShadow={shadows}
-            receiveShadow={shadows}
+            castShadow={castShadows}
+            receiveShadow={receiveShadows}
             userData={{ bulletHittable: true }}
           />
         )
@@ -219,9 +221,9 @@ export function PracticeMapEnvironment({
   stageFloorColor,
 }: {
   practiceMap: PracticeMapDefinition;
-  /** The floor receives sun shadows. */
+  /** Blocks and ramps cast sun shadows and the floor receives them. */
   shadows: boolean;
-  /** Blocks, ramps, palms and props cast and receive (off on the cheap shadow profile). */
+  /** Blocks and ramps also receive, and palms and props cast (off on the cheap shadow profile). */
   structureShadows?: boolean;
   quality: EnvironmentQuality;
   floorGridOpacity: number;
@@ -244,7 +246,8 @@ export function PracticeMapEnvironment({
       <MapCollisionGeometry
         blockingVolumes={practiceMap.blockingVolumes}
         walkableSurfaces={practiceMap.walkableSurfaces}
-        shadows={structureShadows && clamp01(surfaceBlend) > 0.6}
+        castShadows={shadows && clamp01(surfaceBlend) > 0.6}
+        receiveShadows={structureShadows && clamp01(surfaceBlend) > 0.6}
         quality={quality}
       />
     </>

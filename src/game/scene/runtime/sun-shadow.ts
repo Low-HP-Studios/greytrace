@@ -31,7 +31,7 @@ export type SunShadowProfile = {
   mapSize: number;
   /** Side of the square shadow box, metres. */
   boxSize: number;
-  /** Map pieces (blocks, ramps) cast and receive; characters receive. */
+  /** Map pieces and characters receive too, and palms and props cast. */
   fullScene: boolean;
   bias: number;
   normalBias: number;
@@ -41,9 +41,9 @@ export type SunShadowProfile = {
 
 /**
  * High: 2048 map over 80 m (3.9 cm texels), every object casts and receives.
- * Low (the Medium preset): 1024 map over 64 m (6.3 cm texels), only characters
- * cast and only the floor receives, which is cheap and avoids blotchy
- * self-shadowing on the characters at that resolution.
+ * Low (the Medium preset): 1024 map over 64 m (6.3 cm texels), characters and
+ * map blocks cast and only the floor receives, which is cheap and avoids
+ * blotchy self-shadowing at that resolution.
  */
 export const SUN_SHADOW_PROFILES: Record<ShadowQuality, SunShadowProfile> = {
   high: {

@@ -24,8 +24,8 @@ import { outsideShadowBox } from "./runtime/sun-shadow";
  *
  * Inside the shadow box a smaller, lighter contact blob stays under the feet
  * (`contact`): the shadow map's texels and depth offsets lose the thin lower
- * legs and feet (worst on the cheap Medium profile and with the low evening
- * sun), which made characters look like they float.
+ * legs and feet (worst on the cheap Medium profile), which made characters
+ * look like they float.
  */
 
 const MAX_BLOBS = 128;
