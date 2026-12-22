@@ -60,15 +60,15 @@ Results on `m-noedge` (`../new.json`), planned speeds, seen by others:
 
 | State | Speed | Slide | today | Slide, first-person body | Steps a minute | Snap | today |
 |---|---|---|---|---|---|---|---|
-| sprint | 8.6 m/s | 3.5 cm | 15.5 cm | 3.8 cm | 230 | 532 deg/s | 969 |
-| jog-f | 5.6 m/s | 3.2 cm | 6.9 cm | 4.5 cm | 188 | 206 deg/s | 1178 |
-| jog-fr | 5.3 m/s | 3.5 cm | 19.8 cm | 4.9 cm | 188 | 222 deg/s | 1178 |
-| jog-r | 5 m/s | 2.4 cm | 20.1 cm | 5.4 cm | 188 | 241 deg/s | 1421 |
+| sprint | 8.6 m/s | 3.5 cm | 15.5 cm | 3.8 cm | 230 | 0 deg/s | 969 |
+| jog-f | 5.6 m/s | 3.2 cm | 6.9 cm | 4.5 cm | 188 | 0 deg/s | 1178 |
+| jog-fr | 5.3 m/s | 3.5 cm | 19.8 cm | 4.9 cm | 188 | 0 deg/s | 1178 |
+| jog-r | 5 m/s | 2.4 cm | 20.1 cm | 5.4 cm | 188 | 0 deg/s | 1421 |
 | jog-br | 4.7 m/s | 2.9 cm | 53.1 cm | 2.9 cm | 230 | 0 deg/s | 1133 |
 | jog-b | 4.5 m/s | 2.9 cm | 7.5 cm | 2.9 cm | 226 | 0 deg/s | 1133 |
 | jog-bl | 4.7 m/s | 2.8 cm | 53.1 cm | 2.9 cm | 230 | 0 deg/s | 1133 |
-| jog-l | 5 m/s | 3.8 cm | 20.1 cm | 4.4 cm | 188 | 0 deg/s | 1391 |
-| jog-fl | 5.3 m/s | 3.9 cm | 19.8 cm | 4.7 cm | 188 | 235 deg/s | 1178 |
+| jog-l | 5 m/s | 3.9 cm | 20.1 cm | 4.4 cm | 188 | 0 deg/s | 1391 |
+| jog-fl | 5.3 m/s | 3.9 cm | 19.8 cm | 4.7 cm | 188 | 0 deg/s | 1178 |
 | crouch-f | 2.7 m/s | 2.3 cm | 8.6 cm | 2.3 cm | 214 | 0 deg/s | 0 |
 | crouch-fr | 2.55 m/s | 1.8 cm | 17.8 cm | 2.6 cm | 223 | 0 deg/s | 0 |
 | crouch-r | 2.4 m/s | 2.0 cm | 17.6 cm | 3.6 cm | 236 | 0 deg/s | 0 |
@@ -83,24 +83,24 @@ How smooth and how placed, against today's clips:
 | State | Ankle kink | today | Knee kink | today | Knee at landing | today | Twist | today | Head height | today |
 |---|---|---|---|---|---|---|---|---|---|---|
 | idle | 0.00 cm | 0.00 cm | 0.0 deg | 0.0 deg | - | - | 1 deg | 18 deg | 145.1 cm | 147.1 cm |
-| sprint | 1.15 cm | 1.83 cm | 9.7 deg | 9.8 deg | 25/28 | 20/18 | 35 deg | 23 deg | 138.6 cm | 141.3 cm |
+| sprint | 1.21 cm | 1.83 cm | 9.8 deg | 9.8 deg | 26/28 | 20/18 | 35 deg | 23 deg | 138.6 cm | 141.3 cm |
 | jog-f | 0.68 cm | 1.26 cm | 6.1 deg | 9.8 deg | 28/29 | 24/24 | 31 deg | 30 deg | 140.1 cm | 141.8 cm |
-| jog-fr | 0.68 cm | 1.26 cm | 6.4 deg | 9.8 deg | 28/39 | 24/24 | 19 deg | 21 deg | 139.5 cm | 141.5 cm |
-| jog-r | 0.68 cm | 1.76 cm | 6.5 deg | 11.9 deg | 28/44 | 20/10 | 39 deg | 22 deg | 139.5 cm | 140.0 cm |
-| jog-br | 1.34 cm | 1.53 cm | 7.7 deg | 9.4 deg | 36/46 | 45/45 | 44 deg | 27 deg | 138.2 cm | 140.7 cm |
-| jog-b | 1.21 cm | 1.53 cm | 6.0 deg | 9.4 deg | 41/41 | 45/45 | 25 deg | 27 deg | 139.4 cm | 140.7 cm |
-| jog-bl | 1.34 cm | 1.53 cm | 7.4 deg | 9.4 deg | 47/38 | 45/45 | 14 deg | 27 deg | 138.4 cm | 140.7 cm |
+| jog-fr | 0.68 cm | 1.26 cm | 6.4 deg | 9.8 deg | 29/39 | 24/24 | 19 deg | 21 deg | 139.5 cm | 141.5 cm |
+| jog-r | 0.73 cm | 1.76 cm | 6.5 deg | 11.9 deg | 29/44 | 20/10 | 39 deg | 22 deg | 139.5 cm | 140.0 cm |
+| jog-br | 1.34 cm | 1.53 cm | 7.7 deg | 9.4 deg | 39/46 | 45/45 | 44 deg | 27 deg | 138.2 cm | 140.7 cm |
+| jog-b | 1.21 cm | 1.53 cm | 5.6 deg | 9.4 deg | 42/42 | 45/45 | 25 deg | 27 deg | 139.4 cm | 140.7 cm |
+| jog-bl | 1.34 cm | 1.53 cm | 7.4 deg | 9.4 deg | 48/38 | 45/45 | 14 deg | 27 deg | 138.4 cm | 140.7 cm |
 | jog-l | 0.71 cm | 1.75 cm | 5.0 deg | 11.6 deg | 50/29 | 12/20 | 48 deg | 57 deg | 138.4 cm | 140.1 cm |
 | jog-fl | 0.71 cm | 1.26 cm | 4.5 deg | 9.8 deg | 39/29 | 24/24 | 49 deg | 60 deg | 139.2 cm | 141.9 cm |
 | crouch-idle | 0.00 cm | 0.00 cm | 0.0 deg | 0.0 deg | - | - | 2 deg | 12 deg | 115.2 cm | 112.7 cm |
 | crouch-f | 1.11 cm | 1.05 cm | 3.7 deg | 2.0 deg | 67/67 | 82/80 | 31 deg | 20 deg | 116.5 cm | 117.2 cm |
-| crouch-fr | 1.14 cm | 1.05 cm | 3.1 deg | 2.0 deg | 81/82 | 82/80 | 16 deg | 15 deg | 116.5 cm | 116.8 cm |
-| crouch-r | 1.20 cm | 1.38 cm | 2.8 deg | 2.5 deg | 91/89 | 79/83 | 36 deg | 22 deg | 116.5 cm | 117.6 cm |
-| crouch-br | 1.41 cm | 1.13 cm | 3.0 deg | 2.5 deg | 91/99 | 101/102 | 48 deg | 17 deg | 116.5 cm | 117.2 cm |
-| crouch-b | 1.41 cm | 1.13 cm | 2.7 deg | 2.5 deg | 96/97 | 101/102 | 30 deg | 17 deg | 116.5 cm | 117.2 cm |
-| crouch-bl | 1.42 cm | 1.13 cm | 3.0 deg | 2.5 deg | 98/92 | 101/102 | 16 deg | 17 deg | 116.5 cm | 117.2 cm |
+| crouch-fr | 1.14 cm | 1.05 cm | 3.1 deg | 2.0 deg | 82/82 | 82/80 | 16 deg | 15 deg | 116.5 cm | 116.8 cm |
+| crouch-r | 1.20 cm | 1.38 cm | 2.8 deg | 2.5 deg | 92/90 | 79/83 | 36 deg | 22 deg | 116.5 cm | 117.6 cm |
+| crouch-br | 1.41 cm | 1.13 cm | 3.0 deg | 2.5 deg | 92/100 | 101/102 | 48 deg | 17 deg | 116.5 cm | 117.2 cm |
+| crouch-b | 1.41 cm | 1.13 cm | 2.7 deg | 2.5 deg | 97/98 | 101/102 | 30 deg | 17 deg | 116.5 cm | 117.2 cm |
+| crouch-bl | 1.42 cm | 1.13 cm | 3.0 deg | 2.5 deg | 99/93 | 101/102 | 16 deg | 17 deg | 116.5 cm | 117.2 cm |
 | crouch-l | 1.22 cm | 1.19 cm | 2.5 deg | 2.3 deg | 91/90 | 84/78 | 47 deg | 46 deg | 116.5 cm | 117.6 cm |
-| crouch-fl | 1.14 cm | 1.05 cm | 2.9 deg | 2.0 deg | 82/81 | 82/80 | 49 deg | 38 deg | 116.5 cm | 117.4 cm |
+| crouch-fl | 1.14 cm | 1.05 cm | 2.9 deg | 2.0 deg | 83/82 | 82/80 | 49 deg | 38 deg | 116.5 cm | 117.4 cm |
 
 - Kink: how far one point (120 a second) of the ankle's height, or of the knee's
   bend, is off the straight line between its neighbours, times two. A pop is one large
@@ -113,17 +113,40 @@ Starting, stopping and turning (keys pressed at 0.4 or 1 s, the game's own accel
 
 | Scene | Slide | today | Ankle kink | today | Knee kink | today |
 |---|---|---|---|---|---|---|
-| go-f | 2.5 cm | 16.1 cm | 1.41 cm | 2.06 cm | 6.9 deg | 13.0 deg |
-| go-r | 3.6 cm | 24.1 cm | 0.85 cm | 3.06 cm | 6.4 deg | 13.4 deg |
-| go-l | 3.8 cm | 20.8 cm | 0.87 cm | 3.80 cm | 7.1 deg | 11.0 deg |
-| go-b | 1.8 cm | 10.4 cm | 1.04 cm | 1.02 cm | 6.7 deg | 6.3 deg |
-| crouch-go-r | 2.2 cm | 19.1 cm | 1.16 cm | 1.50 cm | 2.5 deg | 2.3 deg |
-| turn-l-r | 5.4 cm | 26.7 cm | 2.11 cm | 10.25 cm | 6.0 deg | 20.0 deg |
-| tap-l-r | 12.1 cm | 44.2 cm | 0.68 cm | 11.44 cm | 6.5 deg | 33.3 deg |
-| turn-f-r | 4.2 cm | 14.9 cm | 0.73 cm | 1.64 cm | 6.3 deg | 11.2 deg |
-| turn-f-b | 3.8 cm | 8.5 cm | 1.20 cm | 8.50 cm | 8.2 deg | 21.7 deg |
-| turn-r-br | 3.3 cm | 30.3 cm | 0.86 cm | 1.65 cm | 14.3 deg | 11.2 deg |
-| turn-bl-l | 4.0 cm | 34.4 cm | 1.20 cm | 1.60 cm | 7.6 deg | 10.2 deg |
+| go-f | 2.3 cm | 16.1 cm | 0.80 cm | 2.06 cm | 5.5 deg | 13.0 deg |
+| go-r | 1.9 cm | 24.1 cm | 0.82 cm | 3.06 cm | 5.4 deg | 13.4 deg |
+| go-l | 2.1 cm | 20.8 cm | 0.79 cm | 3.80 cm | 5.4 deg | 11.0 deg |
+| go-b | 1.8 cm | 10.4 cm | 1.13 cm | 1.02 cm | 5.9 deg | 6.3 deg |
+| crouch-go-r | 0.9 cm | 19.1 cm | 1.00 cm | 1.50 cm | 2.6 deg | 2.3 deg |
+| turn-l-r | 5.5 cm | 26.7 cm | 0.75 cm | 10.25 cm | 6.0 deg | 20.0 deg |
+| tap-l-r | 3.9 cm | 44.2 cm | 1.39 cm | 11.44 cm | 5.4 deg | 33.3 deg |
+| turn-f-r | 3.3 cm | 14.9 cm | 1.30 cm | 1.64 cm | 6.3 deg | 11.2 deg |
+| turn-f-b | 3.9 cm | 8.5 cm | 1.15 cm | 8.50 cm | 7.5 deg | 21.7 deg |
+| turn-r-br | 3.1 cm | 30.3 cm | 1.00 cm | 1.65 cm | 6.8 deg | 11.2 deg |
+| turn-bl-l | 3.2 cm | 34.4 cm | 1.21 cm | 1.60 cm | 7.0 deg | 10.2 deg |
+
+The view (`view` in the JSON), on the first-person body. These scenes have one key to time:
+`walk-jog@0.35` presses it at 0.35 s.
+
+| Scene | What happens | Lowest eye | Eye step | Gun step | Slide | Knee kink |
+|---|---|---|---|---|---|---|
+| slide-cut | let go of crouch in a fast slide, still running | 72 cm | 5.7 cm | 0.7 cm | 3.1 cm | 8.7 deg |
+| slide-cut-stop | the same, all keys up | 72 cm | 5.7 cm | 1.1 cm | 2.1 cm | 8.7 deg |
+| slide-cut-back | the same, then backwards | 72 cm | 5.7 cm | 1.1 cm | 3.3 cm | 8.7 deg |
+| slide-jump-crouch | jump out of a slide, crouch held | 72 cm | 5.7 cm | 1.2 cm | 2.1 cm | 8.7 deg |
+| walk-jog | let go of walk | 130 cm | 0.9 cm | 0.2 cm | 2.5 cm | 5.5 deg |
+| walk-jog-r | the same, sideways | 129 cm | 1.8 cm | 0.3 cm | 3.0 cm | 5.2 deg |
+| walk-sprint | from a walk into a sprint | 128 cm | 0.9 cm | 0.9 cm | 2.3 cm | 8.2 deg |
+| jump-track-r | strafe jump right, the view turning left | 126 cm | 1.9 cm | 1.4 cm | 4.8 cm | 5.0 deg |
+| jump-track-l | its mirror | 127 cm | 1.9 cm | 1.5 cm | 3.9 cm | 5.5 deg |
+| jump-round | jump and turn right round | 128 cm | 1.9 cm | 0.9 cm | 4.7 cm | 6.4 deg |
+| tap-l-r | left and right, tapped | 130 cm | 0.9 cm | 1.9 cm | 3.8 cm | 5.4 deg |
+| turn-l-r | left, then right | 128 cm | 1.0 cm | 1.5 cm | 7.2 cm | 5.5 deg |
+
+- Eye step: the most the eye goes up or down in one 60 Hz frame; gun step: the same for the gun in
+  the aim frame. Sliding in is the largest eye step there is, about 6 cm; coming up is under it.
+- To compare the lowest eye with: 130 cm jogging, 106 crouched, 71 down in a slide (64 with a peek).
+  `slide-jump-crouch` starts in a slide, hence its 72: after landing the eye stays over 99.
 
 Keys at random (`lab.cjs smooth random-stand random-crouch random-mixed random-all --seeds 1-20`,
 60 Hz, seen by others, 400 s each). A thrown foot is one whose way over the ground changes by
@@ -131,10 +154,10 @@ more than 15 cm from one frame to the next; a sprint alone reaches 11.
 
 | Keys | Thrown feet | Worst |
 |---|---|---|
-| standing | 0 | 13.1 cm |
-| crouched | 1 | 16.0 cm |
-| crouch and peek mixed in | 2 | 15.8 cm |
-| everything: jumps, slides, aim, flicks | 39 | 30.3 cm |
+| standing | 0 | 13.4 cm |
+| crouched | 1 | 16.2 cm |
+| crouch and peek mixed in | 0 | 13.1 cm |
+| everything: jumps, slides, aim, flicks | 18 | 26.6 cm |
 
 Most of the last row is a foot that moved with a slide of 10 m/s and stands still in the next
 frame. Today's clips throw 255, 118 and 211 feet in the first 200 s of the first three.
@@ -147,27 +170,27 @@ to 60 percent, which is a proposal):
 | walk-f | 0.9 cm | 0.45 cm | 3.3 deg | 1.6 cm |
 | walk-r | 0.8 cm | 0.48 cm | 3.4 deg | 1.6 cm |
 | walk-b | 0.7 cm | 0.55 cm | 2.3 deg | 2.7 cm |
-| go-walk | 2.8 cm | 0.88 cm | 4.6 deg | 3.7 cm |
+| go-walk | 1.4 cm | 0.80 cm | 5.0 deg | 3.7 cm |
 | aim-f | 4.4 cm | 0.58 cm | 3.7 deg | 2.3 cm |
 | aim-r | 4.8 cm | 0.59 cm | 4.1 deg | 2.5 cm |
 | aim-b | 2.0 cm | 0.96 cm | 3.3 deg | 2.9 cm |
-| aim-sprint | 3.7 cm | 1.32 cm | 9.4 deg | 11.5 cm |
-| turn-90-l | 2.5 cm | 0.46 cm | 4.3 deg | 4.1 cm |
-| turn-slow | 1.2 cm | 0.36 cm | 3.6 deg | 1.4 cm |
-| turn-fast | 5.4 cm | 0.46 cm | 4.6 deg | 4.2 cm |
-| turn-180 | 12.0 cm | 0.67 cm | 5.3 deg | 9.8 cm |
+| aim-sprint | 3.6 cm | 1.27 cm | 9.8 deg | 11.5 cm |
+| turn-90-l | 2.4 cm | 0.35 cm | 2.2 deg | 4.1 cm |
+| turn-slow | 1.3 cm | 0.27 cm | 1.6 deg | 1.4 cm |
+| turn-fast | 5.1 cm | 0.46 cm | 2.3 deg | 4.2 cm |
+| turn-180 | 11.9 cm | 0.67 cm | 3.7 deg | 9.8 cm |
 | turn-crouch | 2.5 cm | 0.46 cm | 1.1 deg | 4.0 cm |
-| turn-jog | 4.5 cm | 0.60 cm | 5.4 deg | 5.9 cm |
+| turn-jog | 3.6 cm | 0.60 cm | 5.4 deg | 5.9 cm |
 | jump | 0.4 cm | 0.92 cm | 8.9 deg | 2.2 cm |
-| jump-jog | 3.6 cm | 1.05 cm | 7.3 deg | 7.8 cm |
-| jump-sprint | 3.3 cm | 1.51 cm | 8.6 deg | 13.9 cm |
-| jump-b | 2.2 cm | 1.18 cm | 7.5 deg | 7.5 cm |
-| drop-1 | 3.6 cm | 0.67 cm | 6.9 deg | 7.7 cm |
-| drop-3 | 3.9 cm | 0.60 cm | 7.5 deg | 7.6 cm |
-| drop-3-still | 1.3 cm | 0.56 cm | 7.6 deg | 7.5 cm |
-| slide-crouch | 6.2 cm | 1.21 cm | 9.7 deg | 13.9 cm |
-| slide-jog | 5.4 cm | 2.20 cm | 14.6 deg | 15.6 cm |
-| slide-jump | 2.4 cm | 3.33 cm | 15.0 deg | 13.9 cm |
+| jump-jog | 3.6 cm | 1.05 cm | 6.9 deg | 7.8 cm |
+| jump-sprint | 3.3 cm | 1.61 cm | 8.6 deg | 13.9 cm |
+| jump-b | 2.2 cm | 1.18 cm | 8.2 deg | 7.6 cm |
+| drop-1 | 3.6 cm | 0.66 cm | 6.7 deg | 7.8 cm |
+| drop-3 | 3.5 cm | 0.68 cm | 7.5 deg | 7.6 cm |
+| drop-3-still | 1.3 cm | 0.48 cm | 7.6 deg | 7.3 cm |
+| slide-crouch | 4.3 cm | 1.27 cm | 9.8 deg | 14.1 cm |
+| slide-jog | 2.4 cm | 1.52 cm | 9.8 deg | 14.1 cm |
+| slide-jump | 2.1 cm | 1.27 cm | 9.8 deg | 14.8 cm |
 
 - `turn-180` is half a turn in 0.16 s: one foot is dragged round, nobody steps that fast.
 - Landing: the hips stand at 86 cm and give to 70 after a jump on the spot and to 64 after a
