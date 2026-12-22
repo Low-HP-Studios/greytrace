@@ -12,6 +12,7 @@
  * Units: angles in degrees, distances in metres, times in milliseconds.
  * Pitch up and yaw right are positive.
  */
+import { DEFAULT_FINISH_ID, type FinishId } from './finishes/catalog';
 
 export type WeaponId =
   | 'wren'
@@ -522,7 +523,27 @@ export const WEAPON_CLASS_LABELS: Record<WeaponClass, string> = {
 export type WeaponLoadout = {
   primary: WeaponId;
   sidearm: WeaponId;
+  /** Chosen finish per gun; a gun that is not listed has the factory look. */
+  finishes?: WeaponFinishes;
 };
+
+export type WeaponFinishes = Partial<Record<WeaponId, FinishId>>;
+
+export function getLoadoutFinish(loadout: WeaponLoadout, id: WeaponId): FinishId {
+  return loadout.finishes?.[id] ?? DEFAULT_FINISH_ID;
+}
+
+/** The loadout with another finish on one gun (kept per gun, equipped or not). */
+export function withLoadoutFinish(
+  loadout: WeaponLoadout,
+  id: WeaponId,
+  finish: FinishId,
+): WeaponLoadout {
+  const finishes = { ...loadout.finishes };
+  if (finish === DEFAULT_FINISH_ID) delete finishes[id];
+  else finishes[id] = finish;
+  return { ...loadout, finishes };
+}
 
 export const DEFAULT_WEAPON_LOADOUT: WeaponLoadout = {
   primary: 'arc',

@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { loadGlbAsset } from "../AssetLoader";
 import type { WeaponKind } from "../Weapon";
 import {
+  getLoadoutFinish,
   getWeapon,
   type WeaponId,
   type WeaponLoadout,
@@ -11,6 +13,8 @@ import { makeViewModel } from "./runtime/view-model";
 import { buildGunRig, type GunRig } from "../weapons/gun-rig";
 import { buildGunCollision, type GunCollision } from "../weapons/gun-collision";
 import { createGunParts, type GunParts } from "../weapons/gun-parts";
+import type { FinishId } from "../weapons/finishes/catalog";
+import { GunFinish, loadModelFinishData } from "../weapons/finishes/gun-finish";
 import {
   getWeaponStance,
   getWeaponStanceTweak,
@@ -70,6 +74,8 @@ export type LoadedGun = {
   magnified: boolean;
   /** Hand collision grids of the hand instance (finger fit, runtime/finger-fit.ts). */
   collision: GunCollision;
+  /** The finish on both instances (weapons/finishes/). */
+  finish: GunFinish;
 };
 
 let manifestRequest: Promise<Partial<Record<WeaponId, WeaponModelEntry>>> | null = null;
@@ -92,9 +98,11 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   const manifest = await loadWeaponModelManifest();
   const entry = manifest[id];
   const modelUrl = entry?.model ?? `/assets/weapons/gt_wpn_${id}.glb`;
-  const [gun, optic] = await Promise.all([
+  const [gun, optic, gunFinishData, opticFinishData] = await Promise.all([
     loadGlbAsset(modelUrl),
     entry?.optic ? loadGlbAsset(entry.optic) : Promise.resolve(null),
+    loadModelFinishData(modelUrl),
+    entry?.optic ? loadModelFinishData(entry.optic) : Promise.resolve(null),
   ]);
   if (!gun) {
     console.warn(`[Weapons] Could not load the ${id} model (${modelUrl})`);
@@ -105,6 +113,10 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   }
 
   const rig = buildGunRig(gun, optic);
+  const finish = new GunFinish(id, rig, [
+    { scene: gun, data: gunFinishData },
+    ...(optic ? [{ scene: optic, data: opticFinishData }] : []),
+  ]);
   const collision = buildGunCollision(rig.root, rig);
   const stance = getWeaponStance(id);
   collision.wrapGrip = stance === "pistol";
@@ -164,6 +176,7 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
     eject: rig.eject ? toWeaponGroupFrame(rig.eject) : null,
     magnified: (entry?.opticMagnification ?? 1) > 1 && optic !== null,
     collision,
+    finish,
   };
 }
 
@@ -191,7 +204,7 @@ export type LoadoutGuns = {
   ready: boolean;
 };
 
-/** The models of the loadout's primary and sidearm; swaps when the loadout changes. */
+/** The models of the loadout's primary and sidearm, each in its chosen finish. */
 export function useLoadoutGuns(loadout: WeaponLoadout): LoadoutGuns {
   const { primary, sidearm } = loadout;
   const [loaded, setLoaded] = useState<{
@@ -210,6 +223,20 @@ export function useLoadoutGuns(loadout: WeaponLoadout): LoadoutGuns {
       disposed = true;
     };
   }, [primary, sidearm]);
+
+  const primaryFinish = getLoadoutFinish(loadout, primary);
+  const sidearmFinish = getLoadoutFinish(loadout, sidearm);
+  const gl = useThree((state) => state.gl);
+  const camera = useThree((state) => state.camera);
+  const scene = useThree((state) => state.scene);
+  // Before paint: a finish whose shader is ready is on in the gun's first frame.
+  useLayoutEffect(() => {
+    const wear = (gun: LoadedGun | null | undefined, finish: FinishId) => {
+      void gun?.finish.wear(finish, [gun.hand, gun.back], (objects) => gl.compileAsync(objects, camera, scene));
+    };
+    if (loaded?.primary === primary) wear(loaded.slotA, primaryFinish);
+    if (loaded?.sidearm === sidearm) wear(loaded.slotB, sidearmFinish);
+  }, [loaded, primary, sidearm, primaryFinish, sidearmFinish, gl, camera, scene]);
 
   const ready = loaded?.primary === primary && loaded.sidearm === sidearm;
   return {
