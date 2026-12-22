@@ -1,29 +1,27 @@
 import { useEffect, useLayoutEffect, useState, type MutableRefObject } from "react";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import {
-  isGlbUrl,
-  loadCharacterAsset as loadCharacterModel,
-  loadFbxAnimation,
-} from "./AssetLoader";
+import { loadGlbAsset } from "./AssetLoader";
 import {
   TARGET_CHARACTER_ANIMATION_URL,
   TARGET_CHARACTER_MODEL_URL,
-  TARGET_DEATH_ANIMATION_URL,
-  TARGET_IDLE_ANIMATION_URL,
 } from "./boot-assets";
+import { getFarModelUrls } from "./characters";
 import type { TargetColor, TargetState } from "./types";
 import {
   type CharacterModelOverride,
-  applyCharacterTextures,
   normalizeBoneName,
-  remapAnimationClip,
-  removeRootMotion,
 } from "./scene/CharacterModel";
 import { type GtClipName, loadCharacterClipSet } from "./scene/character-clip-set";
 import { createTargetLook, type TargetLook } from "./scene/target-look";
 import { PRACTICE_TARGET_HEIGHT } from "./scene/scene-constants";
 import { HITBOX_DEBUG_ENABLED } from "./scene/hitbox-debug";
+import {
+  type CharacterMeshLod,
+  createCharacterMeshLod,
+  registerFarMeshes,
+  restoreFullMeshes,
+} from "./scene/runtime/character-mesh-lod";
 import {
   createHitboxHit,
   HitboxRig,
@@ -50,6 +48,8 @@ export type TargetVisualHandle = {
   hitboxes: HitboxRig | null;
   /** Fallback for models without a humanoid skeleton: mesh raycast. */
   shootableMeshes: THREE.Mesh[];
+  /** Culling bounds and far meshes (runtime/character-mesh-lod.ts); not on drones. */
+  meshLod?: CharacterMeshLod | null;
   /**
    * Own hit test (playground drones: a sphere). When set it replaces the
    * hitboxes and the mesh fallback. Writes `out` and returns true on a hit
@@ -94,6 +94,8 @@ export function resolveTargetVisualHandle(
 ): TargetVisualHandle | null {
   const shootableMeshes: THREE.Mesh[] = [];
 
+  // The hitboxes are always fitted to the full mesh, never to a far one.
+  restoreFullMeshes(characterInstance);
   root.updateWorldMatrix(true, true);
   characterInstance.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) {
@@ -132,7 +134,8 @@ export function resolveTargetVisualHandle(
   if (!hitboxes) {
     console.warn(`[Targets] no humanoid skeleton for target ${targetId}; using mesh hits`);
   }
-  return { targetId, root, hitboxes, shootableMeshes };
+  const meshLod = hitboxes ? createCharacterMeshLod(characterInstance, hitboxes) : null;
+  return { targetId, root, hitboxes, shootableMeshes, meshLod };
 }
 
 export type TargetCharacterAsset = {
@@ -334,41 +337,24 @@ function prepareTargetCharacterModel(model: THREE.Group): void {
   });
 }
 
-function sanitizeTargetAnimationClip(
-  clip: THREE.AnimationClip | null,
+/**
+ * A gt_rig clip for a target: in place, in metres and on the body's own bone
+ * names, so it plays as authored. Keeps only tracks this body has, and hip
+ * positions (the other bones never move in their parent).
+ */
+function prepareTargetClip(
+  clip: THREE.AnimationClip | null | undefined,
   modelBoneNames: Set<string>,
-  options?: {
-    preserveHipsPosition?: boolean;
-    /** gt_rig clip: in place and in metres, so the hips track is used as authored. */
-    inPlace?: boolean;
-  },
 ): THREE.AnimationClip | null {
-  if (!clip) {
-    return null;
-  }
-
-  const remappedClip = remapAnimationClip(clip, modelBoneNames).clone();
-  if (!options?.inPlace) {
-    removeRootMotion(remappedClip);
-  }
-  remappedClip.tracks = remappedClip.tracks.filter((track) => {
+  if (!clip) return null;
+  const prepared = clip.clone();
+  prepared.tracks = prepared.tracks.filter((track) => {
     const nodeName = getTrackNodeName(track.name);
-    if (!modelBoneNames.has(nodeName)) {
-      return false;
-    }
-
-    const property = getTrackProperty(track.name);
-    if (property !== ".position") {
-      return true;
-    }
-
-    if (!options?.preserveHipsPosition) {
-      return false;
-    }
-
-    return normalizeBoneName(nodeName).toLowerCase().includes("hips");
+    if (!modelBoneNames.has(nodeName)) return false;
+    return getTrackProperty(track.name) !== ".position" ||
+      normalizeBoneName(nodeName).toLowerCase().includes("hips");
   });
-  return remappedClip;
+  return prepared;
 }
 
 export function useTargetCharacterAsset(
@@ -402,44 +388,30 @@ export function useTargetCharacterAsset(
 
     (async () => {
       try {
-        // A GLB body animates only from its own clip set (and stays in rest
-        // pose without one); the FBX clips are for an FBX model only.
-        const glb = isGlbUrl(modelUrl);
-        const [fbxModel, clipSet, fbxIdleClip, fbxDeathClip] = await Promise.all([
-          loadCharacterModel(modelUrl),
-          glb && animationUrl ? loadCharacterClipSet(animationUrl) : null,
-          glb ? null : loadFbxAnimation(TARGET_IDLE_ANIMATION_URL, "idle"),
-          glb ? null : loadFbxAnimation(TARGET_DEATH_ANIMATION_URL, "death"),
+        // A body animates only from its own clip set, and stays in its rest
+        // pose without one.
+        const [source, farModels, clipSet] = await Promise.all([
+          loadGlbAsset(modelUrl),
+          Promise.all(getFarModelUrls(modelUrl).map((url) => loadGlbAsset(url))),
+          animationUrl ? loadCharacterClipSet(animationUrl) : null,
         ]);
-        // Targets carry no weapon, so they stand in the unarmed idle.
-        const idleClip = clipSet?.get("idle") ?? fbxIdleClip;
-        const deathClip = clipSet?.get("death") ?? fbxDeathClip;
-        const inPlace = Boolean(clipSet);
         if (disposed) return;
-        if (!fbxModel) {
-          console.warn("[Targets] FBX model is null for URL:", modelUrl);
+        if (!source) {
+          console.warn("[Targets] Character model failed to load:", modelUrl);
           setAsset({ model: null, look: null, idleClip: null, deathClip: null, debugClips: null, ready: true });
           return;
         }
 
-        const preparedModel = SkeletonUtils.clone(fbxModel) as THREE.Group;
+        // Clones share the source's geometry, so this covers every target.
+        registerFarMeshes(source, farModels);
+
+        const preparedModel = SkeletonUtils.clone(source) as THREE.Group;
         prepareTargetCharacterModel(preparedModel);
 
         // The clone shares its materials with the cached GLB (and so with the
-        // player body), so targets get their own.
-        if (glb) {
-          look = createTargetLook(preparedModel);
-        } else {
-          await applyCharacterTextures(
-            preparedModel,
-            characterOverride?.textureBasePath,
-            characterOverride?.textures,
-          );
-        }
-        if (disposed) {
-          look?.dispose();
-          return;
-        }
+        // player body), so targets get their own. Far meshes only swap geometry,
+        // so they wear the same suit.
+        look = createTargetLook(preparedModel);
 
         const modelBoneNames = new Set<string>();
         preparedModel.traverse((child) => {
@@ -451,16 +423,9 @@ export function useTargetCharacterAsset(
           }
         });
 
-        const remappedIdle = sanitizeTargetAnimationClip(
-          idleClip,
-          modelBoneNames,
-          { preserveHipsPosition: inPlace, inPlace },
-        );
-        const remappedDeath = sanitizeTargetAnimationClip(
-          deathClip,
-          modelBoneNames,
-          { preserveHipsPosition: true, inPlace },
-        );
+        // Targets carry no weapon, so they stand in the unarmed idle.
+        const idleClip = prepareTargetClip(clipSet?.get("idle"), modelBoneNames);
+        const deathClip = prepareTargetClip(clipSet?.get("death"), modelBoneNames);
 
         let debugClips: Map<string, THREE.AnimationClip> | null = null;
         if ((HITBOX_DEBUG_ENABLED || extraClipNames.length > 0) && clipSet) {
@@ -469,24 +434,19 @@ export function useTargetCharacterAsset(
             ? [...DEBUG_CLIP_NAMES, ...extraClipNames]
             : extraClipNames;
           for (const name of names) {
-            const clip = sanitizeTargetAnimationClip(clipSet.get(name) ?? null, modelBoneNames, {
-              preserveHipsPosition: true,
-              inPlace,
-            });
+            const clip = prepareTargetClip(clipSet.get(name), modelBoneNames);
             if (clip) debugClips.set(name, clip);
           }
         }
 
-        if (!disposed) {
-          setAsset({
-            model: preparedModel,
-            look,
-            idleClip: remappedIdle,
-            deathClip: remappedDeath,
-            debugClips,
-            ready: true,
-          });
-        }
+        setAsset({
+          model: preparedModel,
+          look,
+          idleClip,
+          deathClip,
+          debugClips,
+          ready: true,
+        });
       } catch (error) {
         console.warn("[Targets] Target asset warm-up failed", error);
         if (!disposed) {
@@ -499,14 +459,7 @@ export function useTargetCharacterAsset(
       disposed = true;
       look?.dispose();
     };
-  }, [
-    enabled,
-    modelUrl,
-    animationUrl,
-    characterOverride?.textureBasePath,
-    characterOverride?.textures,
-    extraClipNames,
-  ]);
+  }, [enabled, modelUrl, animationUrl, extraClipNames]);
 
   // The materials are changed in place: a new colour needs no reload.
   const look = asset.look;

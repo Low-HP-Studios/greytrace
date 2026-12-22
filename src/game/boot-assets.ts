@@ -1,8 +1,4 @@
-import {
-  loadCharacterAsset,
-  preloadTextureAsset,
-  type PreloadManifestEntry,
-} from "./AssetLoader";
+import { loadGlbAsset, type PreloadManifestEntry } from "./AssetLoader";
 import type { AudioBufferKey, AudioManager } from "./Audio";
 import type { PracticeMapDefinition } from "./scene/practice-maps";
 import { loadCharacterClipSet } from "./scene/character-clip-set";
@@ -12,13 +8,6 @@ export const TARGET_CHARACTER_MODEL_URL =
 // The target body's own clip set (idle + death); see scene/character-clip-set.ts.
 export const TARGET_CHARACTER_ANIMATION_URL =
   "/assets/models/character/base/gt_m_anims_noedge.glb";
-// Legacy clips for an FBX target model only; never loaded for GLB bodies.
-export const TARGET_IDLE_ANIMATION_URL =
-  "/assets/animations/movement/standing/idle.fbx";
-export const TARGET_DEATH_ANIMATION_URL =
-  "/assets/animations/common/death.fbx";
-
-export const TARGET_TEXTURE_URLS: string[] = [];
 
 const DEFERRED_AUDIO_KEYS: readonly AudioBufferKey[] = [
   "rifleShot",
@@ -89,7 +78,7 @@ export function createDeferredBootPreloadManifest(
       label: "Target character",
       weight: 6,
       bucket: "asset",
-      load: () => loadCharacterAsset(TARGET_CHARACTER_MODEL_URL),
+      load: () => loadGlbAsset(TARGET_CHARACTER_MODEL_URL),
     },
     {
       id: "target:animations",
@@ -98,13 +87,6 @@ export function createDeferredBootPreloadManifest(
       bucket: "asset",
       load: () => loadCharacterClipSet(TARGET_CHARACTER_ANIMATION_URL),
     },
-    ...TARGET_TEXTURE_URLS.map((url) => ({
-      id: `texture:${url}`,
-      label: `Target texture ${humanize(fileName(url))}`,
-      weight: 5,
-      bucket: "asset" as const,
-      load: () => preloadTextureAsset(url),
-    })),
     ...DEFERRED_AUDIO_KEYS.map((key) => ({
       id: `audio:${key}`,
       label: AUDIO_LABELS[key],
@@ -126,18 +108,4 @@ export async function preloadPracticeMapAssets(
   }
 
   await Promise.all(requests);
-}
-
-function fileName(url: string) {
-  const lastSlash = url.lastIndexOf("/");
-  return lastSlash >= 0 ? url.slice(lastSlash + 1) : url;
-}
-
-function humanize(value: string) {
-  return value
-    .replace(/\.[^.]+$/, "")
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/[_-]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
 }

@@ -7,6 +7,7 @@ import { type CharacterModelOverride } from "./scene/CharacterModel";
 import { HitboxDebugOverlay } from "./scene/HitboxDebug";
 import { HITBOX_DEBUG_ENABLED, hitboxDebugMotion } from "./scene/hitbox-debug";
 import { useTargetHitFlash } from "./scene/target-look";
+import { TargetMeshLod } from "./scene/TargetMeshLod";
 import {
   attachTargetAnimLod,
   beginTargetAnimLodFrame,
@@ -363,6 +364,7 @@ export function Targets({
 
   return (
     <group>
+      <TargetMeshLod registryRef={visualRegistryRef} />
       {HITBOX_DEBUG_ENABLED
         ? <HitboxDebugOverlay registryRef={visualRegistryRef} targets={targets} />
         : null}

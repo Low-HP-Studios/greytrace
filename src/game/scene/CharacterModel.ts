@@ -6,19 +6,12 @@ import {
   useState,
 } from "react";
 import * as THREE from "three";
-import {
-  isGlbUrl,
-  loadCharacterAsset,
-  loadFbxAnimation,
-  preloadTextureAsset,
-} from "../AssetLoader";
-import type {
-  CharacterTextureEntry,
-  CharacterWeaponAttach,
-} from "../characters";
+import { loadGlbAsset } from "../AssetLoader";
+import type { CharacterWeaponAttach } from "../characters";
 import {
   type ClipSetPlan,
   type ForwardGait,
+  type GtClipName,
   type GtFootstep,
   type GtMovementActionClip,
   getGtClipFootsteps,
@@ -28,19 +21,8 @@ import {
   resolveClipSetPlan,
 } from "./character-clip-set";
 import {
-  ANIM_CLIPS,
   CHARACTER_MODEL_URL,
   CHARACTER_TARGET_HEIGHT,
-  CHARACTER_TEXTURE_BASE,
-  CHARACTER_TEXTURE_MAP,
-  CROUCH_ANIM_TIME_SCALE,
-  RIFLE_HOLD_JOG_TIME_SCALE,
-  RIFLE_HOLD_RUN_START_TIME_SCALE,
-  RIFLE_HOLD_RUN_STOP_TIME_SCALE,
-  RIFLE_HOLD_RUN_TIME_SCALE,
-  RIFLE_HOLD_WALK_TIME_SCALE,
-  SPRINT_ANIM_TIME_SCALE,
-  WALK_ANIM_TIME_SCALE,
   type CharacterAnimState,
 } from "./scene-constants";
 
@@ -50,11 +32,10 @@ import { shareCharacterSkeletons } from "./runtime/skeleton-share";
 const MOVEMENT_ACTION_FADE_SECONDS = 0.1;
 
 export type CharacterFootstepSample = {
-  state: CharacterAnimState;
   normalizedTime: number;
-  /** gt_rig clip sets: the playing clip's name and its own foot plants. */
-  clip?: string;
-  markers?: readonly GtFootstep[];
+  /** The playing clip's name and its own foot plants. */
+  clip: string;
+  markers: readonly GtFootstep[];
 };
 
 export type CharacterModelResult = {
@@ -65,37 +46,29 @@ export type CharacterModelResult = {
     options?: CharacterAnimPlaybackOptions,
   ) => void;
   getFootstepSample: () => CharacterFootstepSample | null;
-  getCurrentAnimState: () => CharacterAnimState | null;
 };
 
 export type CharacterAnimPlaybackOptions = {
-  locomotionScale?: number;
-  /** Planar speed in m/s; sets locomotion playback rates for gt_rig clip sets. */
+  /** Planar speed in m/s; sets the locomotion playback rates. */
   groundSpeed?: number;
-  /** gt_rig clip sets: rifle in hand (defaults to what the state names say). */
+  /** Rifle in hand (defaults to what the state names say). */
   weaponEquipped?: boolean;
-  /** gt_rig clip sets: ADS or firing, so the upper body holds the aim pose. */
+  /** ADS or firing, so the upper body holds the aim pose. */
   aiming?: boolean;
-  /** gt_rig clip sets: a pistol-stance gun in hand (pistol upper-body clips). */
+  /** A pistol-stance gun in hand (pistol upper-body clips). */
   pistol?: boolean;
-  /** gt_rig clip sets: the pistol is raised to eye line. */
+  /** The pistol is raised to eye line. */
   pistolRaised?: boolean;
-  seekNormalizedTime?: number;
-  desiredDurationSeconds?: number;
   fadeDurationSeconds?: number;
   lowerBodyState?: CharacterAnimState | null;
-  lowerBodyLocomotionScale?: number;
-  lowerBodySeekNormalizedTime?: number;
-  lowerBodyDesiredDurationSeconds?: number;
   lowerBodyFadeDurationSeconds?: number;
   upperBodyState?: CharacterAnimState | null;
-  upperBodyLocomotionScale?: number;
   upperBodySeekNormalizedTime?: number;
   upperBodyDesiredDurationSeconds?: number;
   upperBodyFadeDurationSeconds?: number;
   /**
-   * gt_rig clip sets: a movement action clip replaces the locomotion legs;
-   * one-shots are held at `movementActionProgress` (0..1).
+   * A movement action clip replaces the locomotion legs; one-shots are held
+   * at `movementActionProgress` (0..1).
    */
   movementAction?: GtMovementActionClip | null;
   movementActionProgress?: number;
@@ -122,100 +95,12 @@ function isScaledLocomotionState(state: CharacterAnimState): boolean {
     state === "rifleRunStop";
 }
 
-function isFootstepLocomotionState(state: CharacterAnimState): boolean {
-  return state === "sprint" ||
-    state === "crouchForward" ||
-    state === "crouchBack" ||
-    state === "crouchLeft" ||
-    state === "crouchRight" ||
-    state === "rifleCrouchWalk" ||
-    isScaledLocomotionState(state);
-}
-
-const PHASE_SYNC_ELIGIBLE: ReadonlySet<CharacterAnimState> = new Set([
-  // Unarmed walk
-  "walk", "walkBack", "walkLeft", "walkRight",
-  "walkForwardLeft", "walkForwardRight", "walkBackwardLeft", "walkBackwardRight",
-  "sprint",
-  // Rifle walk
-  "rifleWalk", "rifleWalkBack", "rifleWalkLeft", "rifleWalkRight",
-  "rifleWalkForwardLeft", "rifleWalkForwardRight", "rifleWalkBackwardLeft", "rifleWalkBackwardRight",
-  // Rifle jog
-  "rifleJog", "rifleJogBack", "rifleJogLeft", "rifleJogRight",
-  "rifleJogForwardLeft", "rifleJogForwardRight", "rifleJogBackwardLeft", "rifleJogBackwardRight",
-  // Rifle run (loop only, NOT start/stop)
-  "rifleRun",
-  // Rifle aim walk
-  "rifleAimWalk", "rifleAimWalkBack", "rifleAimWalkLeft", "rifleAimWalkRight",
-  // Crouch locomotion
-  "crouchForward", "crouchBack", "crouchLeft", "crouchRight",
-  "rifleCrouchWalk",
-]);
-
-function isPhaseSyncEligible(state: CharacterAnimState): boolean {
-  return PHASE_SYNC_ELIGIBLE.has(state);
-}
-
-function resolveCharacterAnimTimeScale(
-  state: CharacterAnimState,
-  options?: CharacterAnimPlaybackOptions,
-): number {
-  const locomotionScale = THREE.MathUtils.clamp(
-    options?.locomotionScale ?? 1,
-    0.5,
-    2,
-  );
-  let baseScale = WALK_ANIM_TIME_SCALE;
-  if (state === "sprint") {
-    baseScale = SPRINT_ANIM_TIME_SCALE;
-  } else if (
-    state === "idle" ||
-    state === "rifleIdle" ||
-    state === "rifleAimHold"
-  ) {
-    baseScale = 1;
-  } else if (
-    state === "crouchEnter" ||
-    state === "crouchExit" ||
-    state === "rifleCrouchEnter" ||
-    state === "rifleCrouchExit"
-  ) {
-    baseScale = CROUCH_ANIM_TIME_SCALE;
-  } else if (
-    state === "crouchIdle" ||
-    state === "crouchForward" ||
-    state === "crouchBack" ||
-    state === "crouchLeft" ||
-    state === "crouchRight" ||
-    state === "rifleCrouchIdle" ||
-    state === "rifleCrouchWalk"
-  ) {
-    baseScale = CROUCH_ANIM_TIME_SCALE;
-  } else if (state.startsWith("rifleAimWalk")) {
-    baseScale = RIFLE_HOLD_WALK_TIME_SCALE;
-  } else if (state.startsWith("rifleWalk")) {
-    baseScale = RIFLE_HOLD_WALK_TIME_SCALE;
-  } else if (state.startsWith("rifleJog")) {
-    baseScale = RIFLE_HOLD_JOG_TIME_SCALE;
-  } else if (state === "rifleRunStart") {
-    baseScale = RIFLE_HOLD_RUN_START_TIME_SCALE;
-  } else if (state === "rifleRunStop") {
-    baseScale = RIFLE_HOLD_RUN_STOP_TIME_SCALE;
-  } else if (state === "rifleRun") {
-    baseScale = RIFLE_HOLD_RUN_TIME_SCALE;
-  }
-  return isScaledLocomotionState(state) ? baseScale * locomotionScale : baseScale;
-}
-
+/** Playback rate of the footstep sounds for a state at `locomotionScale`. */
 export function resolveFootstepPlaybackRate(
   state: CharacterAnimState,
-  options?: CharacterAnimPlaybackOptions,
+  scale: number,
 ): number {
-  const locomotionScale = THREE.MathUtils.clamp(
-    options?.locomotionScale ?? 1,
-    0.5,
-    2,
-  );
+  const locomotionScale = THREE.MathUtils.clamp(scale, 0.5, 2);
   let baseRate = 1;
   if (state === "sprint") {
     baseRate = 1.22;
@@ -278,7 +163,6 @@ export function resolveFootstepPlaybackRate(
 export function normalizeBoneName(name: string): string {
   return name
     .replace(/^mixamorig:/, "")
-    .replace(/^characters3d\.?com___/, "")
     .replace(/^mixamorig_/, "");
 }
 
@@ -383,190 +267,6 @@ function setActionOneShot(action: THREE.AnimationAction, oneShot: boolean): void
   }
 }
 
-function configureActionLooping(
-  clipName: string,
-  action: THREE.AnimationAction,
-): void {
-  setActionOneShot(
-    action,
-    clipName === "walkStart" ||
-      clipName === "walkStop" ||
-      clipName === "crouchEnter" ||
-      clipName === "crouchExit" ||
-      clipName === "rifleCrouchEnter" ||
-      clipName === "rifleCrouchExit" ||
-      clipName === "rifleRunStart" ||
-      clipName === "rifleRunStop" ||
-      clipName === "rifleReload",
-  );
-}
-
-export function remapAnimationClip(
-  clip: THREE.AnimationClip,
-  modelBoneNames: Set<string>,
-): THREE.AnimationClip {
-  const firstTrack = clip.tracks[0];
-  if (!firstTrack) return clip;
-
-  const firstBone = splitTrackName(firstTrack.name).nodeName;
-  if (modelBoneNames.has(firstBone)) return clip;
-
-  const normalizedModelMap = new Map<string, string>();
-  for (const bone of modelBoneNames) {
-    normalizedModelMap.set(normalizeBoneName(bone).toLowerCase(), bone);
-  }
-
-  const buildMapping = (): Map<string, string> | null => {
-    const mapping = new Map<string, string>();
-
-    const clipBones = new Set<string>();
-    for (const track of clip.tracks) {
-      clipBones.add(splitTrackName(track.name).nodeName);
-    }
-
-    for (const clipBone of clipBones) {
-      if (modelBoneNames.has(clipBone)) {
-        mapping.set(clipBone, clipBone);
-        continue;
-      }
-
-      const normalized = normalizeBoneName(clipBone).toLowerCase();
-      const normalMatch = normalizedModelMap.get(normalized);
-      if (normalMatch) {
-        mapping.set(clipBone, normalMatch);
-        continue;
-      }
-
-      for (const modelBone of modelBoneNames) {
-        if (modelBone.toLowerCase() === clipBone.toLowerCase()) {
-          mapping.set(clipBone, modelBone);
-          break;
-        }
-      }
-    }
-
-    return mapping.size > 0 ? mapping : null;
-  };
-
-  const mapping = buildMapping();
-  if (!mapping) {
-    console.warn("[Character] Could not remap clip:", clip.name);
-    return clip;
-  }
-
-  const remapped = clip.clone();
-  for (const track of remapped.tracks) {
-    const { nodeName: boneName, property } = splitTrackName(track.name);
-    const mapped = mapping.get(boneName);
-    if (mapped && property) {
-      track.name = mapped + property;
-    }
-  }
-  return remapped;
-}
-
-export function removeRootMotion(clip: THREE.AnimationClip): void {
-  for (const track of clip.tracks) {
-    const { nodeName, property } = splitTrackName(track.name);
-    if (property !== ".position") continue;
-
-    const normalized = normalizeBoneName(nodeName).toLowerCase();
-    if (!normalized.includes("hips")) continue;
-
-    const values = track.values;
-    if (values.length < 3) continue;
-
-    const baseX = values[0];
-    const baseZ = values[2];
-    for (let i = 0; i < values.length; i += 3) {
-      values[i] = baseX;
-      values[i + 2] = baseZ;
-    }
-  }
-}
-
-export async function applyCharacterTextures(
-  model: THREE.Group,
-  textureBase?: string,
-  dynamicTextures?: CharacterTextureEntry[] | null,
-): Promise<void> {
-  const useBase = textureBase ?? CHARACTER_TEXTURE_BASE;
-  const tasks: Promise<void>[] = [];
-
-  model.traverse((child) => {
-    if (!(child as THREE.Mesh).isMesh) return;
-    const mesh = child as THREE.Mesh;
-    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-
-    const task = (async () => {
-      const newMats = await Promise.all(
-        mats.map(async (mat) => {
-          const entry = dynamicTextures
-            ? findDynamicTextureEntry(mat.name || mesh.name, dynamicTextures)
-            : findTextureEntry(mat.name);
-          const phong = mat as THREE.MeshPhongMaterial;
-
-          let baseTex: THREE.Texture | null = null;
-          let normalTex: THREE.Texture | null = null;
-          if (entry) {
-            const loads: Promise<THREE.Texture | null>[] = [
-              preloadTextureAsset(useBase + entry.base),
-            ];
-            if (entry.normal) {
-              loads.push(preloadTextureAsset(useBase + entry.normal));
-            }
-            const [b, n] = await Promise.all(loads);
-            baseTex = b;
-            normalTex = n ?? null;
-          }
-
-          const stdMat = new THREE.MeshStandardMaterial({
-            name: mat.name,
-            color: phong.color ?? new THREE.Color(0xffffff),
-            roughness: 0.75,
-            metalness: 0.05,
-          });
-
-          if (baseTex) {
-            baseTex.colorSpace = THREE.SRGBColorSpace;
-            stdMat.map = baseTex;
-          }
-          if (normalTex) {
-            stdMat.normalMap = normalTex;
-          }
-
-          mat.dispose();
-          return stdMat;
-        }),
-      );
-      mesh.material = newMats.length === 1 ? newMats[0] : newMats;
-    })();
-
-    tasks.push(task);
-  });
-
-  await Promise.all(tasks);
-}
-
-function findTextureEntry(
-  materialName: string,
-): { base: string; normal?: string } | null {
-  if (CHARACTER_TEXTURE_MAP[materialName]) return CHARACTER_TEXTURE_MAP[materialName];
-  const lower = materialName.toLowerCase();
-  for (const [key, value] of Object.entries(CHARACTER_TEXTURE_MAP)) {
-    if (key.toLowerCase() === lower) return value;
-    if (lower.includes(key.toLowerCase())) return value;
-  }
-  return null;
-}
-
-function findDynamicTextureEntry(
-  name: string,
-  textures: CharacterTextureEntry[],
-): CharacterTextureEntry | null {
-  return textures.find((t) => t.match === "" || name.includes(t.match)) ?? null;
-}
-
 /**
  * Gives a cloned character its own material instances and returns them.
  * SkeletonUtils.clone shares materials with its source, and GLB sources are
@@ -596,12 +296,10 @@ export function cloneCharacterMaterials(model: THREE.Object3D): THREE.Material[]
 
 export type CharacterModelOverride = {
   modelUrl: string;
-  /** Animation-only GLB for this body's rig; without it a GLB body stays in rest pose. */
+  /** Animation-only GLB for this body's rig; without it the body stays in rest pose. */
   animationUrl?: string;
   /** Where the weapon sits in the RightHand bone; without it the settings alignment is used. */
   weaponAttach?: CharacterWeaponAttach;
-  textureBasePath: string;
-  textures: CharacterTextureEntry[] | null;
 };
 
 export function useCharacterModel(
@@ -610,29 +308,22 @@ export function useCharacterModel(
   const [model, setModel] = useState<THREE.Group | null>(null);
   const [ready, setReady] = useState(false);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+  // Actions are keyed by clip name and shared by the game states that map to
+  // the same clip (see character-clip-set.ts).
   const fullActionsRef = useRef<Map<string, THREE.AnimationAction>>(new Map());
-  const lowerBodyBaseActionsRef = useRef<Map<string, THREE.AnimationAction>>(
-    new Map(),
-  );
-  const lowerBodyOverlayActionsRef = useRef<Map<string, THREE.AnimationAction>>(
+  const lowerBodyActionsRef = useRef<Map<string, THREE.AnimationAction>>(
     new Map(),
   );
   const upperBodyActionsRef = useRef<Map<string, THREE.AnimationAction>>(
     new Map(),
   );
   const currentBaseActionRef = useRef<THREE.AnimationAction | null>(null);
-  const currentLowerBodyActionRef = useRef<THREE.AnimationAction | null>(null);
   const currentUpperBodyActionRef = useRef<THREE.AnimationAction | null>(null);
-  const currentBaseStateRef = useRef<CharacterAnimState | null>(null);
-  const currentLowerBodyStateRef = useRef<CharacterAnimState | null>(null);
-  const currentUpperBodyStateRef = useRef<CharacterAnimState | null>(null);
-  // gt_rig clip set: actions are keyed by clip name and shared by the game
-  // states that map to the same clip (see character-clip-set.ts).
-  const clipSetModeRef = useRef(false);
   const baseGaitRef = useRef<{ gait: ForwardGait }>({ gait: "walk" });
   const footstepSampleRef = useRef<CharacterFootstepSample>({
-    state: "idle",
     normalizedTime: 0,
+    clip: "",
+    markers: [],
   });
   const clipSetPlanRef = useRef<ClipSetPlan>({
     legs: "rifleIdle",
@@ -648,27 +339,22 @@ export function useCharacterModel(
     (async () => {
       try {
         const modelUrl = override?.modelUrl ?? CHARACTER_MODEL_URL;
-        // GLB bodies animate only from their own gt_rig clip set. The FBX clips
-        // (centimetres, another rig) are for the FBX model path and are never
-        // loaded for a GLB body; without a clip set it stays in its rest pose.
-        const glb = isGlbUrl(modelUrl);
-        const animationUrl = glb ? override?.animationUrl : undefined;
-        const [fbxModel, SkeletonUtils, clipSet, ...clips] = await Promise.all([
-          loadCharacterAsset(modelUrl),
+        // A body animates only from its own gt_rig clip set; without one it
+        // stays in its rest pose.
+        const animationUrl = override?.animationUrl;
+        const [source, SkeletonUtils, clipSet] = await Promise.all([
+          loadGlbAsset(modelUrl),
           import("three/examples/jsm/utils/SkeletonUtils.js"),
           animationUrl ? loadCharacterClipSet(animationUrl) : null,
-          ...ANIM_CLIPS.map((a) =>
-            glb ? Promise.resolve(null) : loadFbxAnimation(a.url, a.name)
-          ),
         ]);
 
         if (disposed) return;
-        if (!fbxModel) {
+        if (!source) {
           setReady(true);
           return;
         }
 
-        const clone = SkeletonUtils.clone(fbxModel) as THREE.Group;
+        const clone = SkeletonUtils.clone(source) as THREE.Group;
         shareCharacterSkeletons(clone);
 
         const box = new THREE.Box3().setFromObject(clone);
@@ -689,21 +375,9 @@ export function useCharacterModel(
           }
         });
 
-        // GLB pipeline exports carry their own PBR materials, but the clone
-        // still shares them with the cached source (and so with the targets).
-        if (glb) {
-          ownedMaterials = cloneCharacterMaterials(clone);
-        } else {
-          await applyCharacterTextures(
-            clone,
-            override?.textureBasePath,
-            override?.textures,
-          );
-        }
-        if (disposed) {
-          for (const material of ownedMaterials) material.dispose();
-          return;
-        }
+        // The clone shares its materials with the cached source (and so with
+        // the targets).
+        ownedMaterials = cloneCharacterMaterials(clone);
 
         const modelBoneNames = new Set<string>();
         clone.traverse((child) => {
@@ -718,26 +392,24 @@ export function useCharacterModel(
         const mixer = new THREE.AnimationMixer(clone);
         mixerRef.current = mixer;
         clone.userData.__mixer = mixer;
-        clone.userData.restPoseOnly = glb && !clipSet;
-        clipSetModeRef.current = Boolean(clipSet);
+        clone.userData.restPoseOnly = !clipSet;
         baseGaitRef.current.gait = "walk";
 
         const upperBodyBoneNames = collectUpperBodyBoneNames(clone);
         const fullActions = new Map<string, THREE.AnimationAction>();
-        const lowerBodyBaseActions = new Map<string, THREE.AnimationAction>();
-        const lowerBodyOverlayActions = new Map<string, THREE.AnimationAction>();
+        const lowerBodyActions = new Map<string, THREE.AnimationAction>();
         const upperBodyActions = new Map<string, THREE.AnimationAction>();
         const registerActions = (
           key: string,
           sourceClip: THREE.AnimationClip,
-          configure: (action: THREE.AnimationAction) => void,
+          oneShot: boolean,
         ) => {
           sourceClip.tracks = sourceClip.tracks.filter((track) => {
             const boneName = splitTrackName(track.name).nodeName;
             return modelBoneNames.has(boneName);
           });
           const fullAction = mixer.clipAction(sourceClip);
-          configure(fullAction);
+          setActionOneShot(fullAction, oneShot);
           fullActions.set(key, fullAction);
 
           const lowerBodyClip = cloneFilteredClip(
@@ -745,13 +417,9 @@ export function useCharacterModel(
             (boneName) => !upperBodyBoneNames.has(boneName),
           );
           if (lowerBodyClip) {
-            const lowerBodyBaseAction = mixer.clipAction(lowerBodyClip);
-            configure(lowerBodyBaseAction);
-            lowerBodyBaseActions.set(key, lowerBodyBaseAction);
-
-            const lowerBodyOverlayAction = mixer.clipAction(lowerBodyClip.clone());
-            configure(lowerBodyOverlayAction);
-            lowerBodyOverlayActions.set(key, lowerBodyOverlayAction);
+            const lowerBodyAction = mixer.clipAction(lowerBodyClip);
+            setActionOneShot(lowerBodyAction, oneShot);
+            lowerBodyActions.set(key, lowerBodyAction);
           }
 
           const upperBodyClip = cloneFilteredClip(
@@ -760,7 +428,7 @@ export function useCharacterModel(
           );
           if (upperBodyClip) {
             const upperBodyAction = mixer.clipAction(upperBodyClip);
-            configure(upperBodyAction);
+            setActionOneShot(upperBodyAction, oneShot);
             upperBodyActions.set(key, upperBodyAction);
           }
         };
@@ -770,38 +438,18 @@ export function useCharacterModel(
           // (no remap, no root-motion flattening). "death" is a target clip.
           for (const [clipName, clip] of clipSet) {
             if (clipName === "death") continue;
-            const oneShot = isOneShotGtClip(clipName);
-            registerActions(
-              clipName,
-              clip.clone(),
-              (action) => setActionOneShot(action, oneShot),
-            );
+            registerActions(clipName, clip.clone(), isOneShotGtClip(clipName));
           }
         }
-        for (let i = 0; i < ANIM_CLIPS.length; i++) {
-          const clip = clips[i];
-          if (!clip) continue;
-          const clipName = ANIM_CLIPS[i].name;
-          const remapped = remapAnimationClip(clip, modelBoneNames).clone();
-          removeRootMotion(remapped);
-          registerActions(
-            clipName,
-            remapped,
-            (action) => configureActionLooping(clipName, action),
-          );
-        }
         fullActionsRef.current = fullActions;
-        lowerBodyBaseActionsRef.current = lowerBodyBaseActions;
-        lowerBodyOverlayActionsRef.current = lowerBodyOverlayActions;
+        lowerBodyActionsRef.current = lowerBodyActions;
         upperBodyActionsRef.current = upperBodyActions;
 
-        // Players spawn armed, so a clip set starts in its rifle idle.
-        const initialState: CharacterAnimState = clipSet ? "rifleIdle" : "idle";
-        const idleAction = fullActions.get(initialState);
+        // Players spawn armed, so the body starts in its rifle idle.
+        const idleAction = fullActions.get("rifleIdle");
         if (idleAction) {
           idleAction.play();
           currentBaseActionRef.current = idleAction;
-          currentBaseStateRef.current = initialState;
         }
 
         setModel(clone);
@@ -824,7 +472,6 @@ export function useCharacterModel(
       for (const material of ownedMaterials) material.dispose();
       ownedMaterials = [];
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [override?.modelUrl, override?.animationUrl]);
 
   const setAnimState = useCallback((
@@ -834,36 +481,31 @@ export function useCharacterModel(
     const fadeDuration = Math.max(0, options?.fadeDurationSeconds ?? 0.25);
     const playLayer = (
       currentActionRef: MutableRefObject<THREE.AnimationAction | null>,
-      currentStateRef: MutableRefObject<CharacterAnimState | null>,
       actions: Map<string, THREE.AnimationAction>,
       fallbackActions: Map<string, THREE.AnimationAction> | null,
-      targetState: CharacterAnimState | null,
-      // gt_rig clip sets name the clip and its rate; null plays `targetState`.
-      clipSetClip: { key: string; rate: number } | null,
+      clipName: GtClipName | null,
+      rate: number,
       layerOptions: {
         desiredDurationSeconds?: number;
         fadeDurationSeconds: number;
-        locomotionScale?: number;
         seekNormalizedTime?: number;
       },
     ) => {
-      const actionKey: string | null = clipSetClip?.key ?? targetState;
-      // Seek/duration requests drive real one-shots only: a transition state
-      // that borrows a loop (crouch enter, run start, ...) just plays the loop.
-      const timed = clipSetClip ? isOneShotGtClip(clipSetClip.key) : true;
-      const target = actionKey
-        ? actions.get(actionKey) ?? fallbackActions?.get(actionKey) ?? null
+      const target = clipName
+        ? actions.get(clipName) ?? fallbackActions?.get(clipName) ?? null
         : null;
       const currentAction = currentActionRef.current;
-      if (!target || !targetState) {
+      if (!clipName || !target) {
         if (currentAction) {
           currentAction.fadeOut(layerOptions.fadeDurationSeconds);
           currentActionRef.current = null;
         }
-        currentStateRef.current = null;
         return;
       }
 
+      // Seek/duration requests drive real one-shots only: a transition state
+      // that borrows a loop (crouch enter, run start, ...) just plays the loop.
+      const timed = isOneShotGtClip(clipName);
       const seekNormalizedTime = !timed || layerOptions.seekNormalizedTime == null
         ? null
         : THREE.MathUtils.clamp(layerOptions.seekNormalizedTime, 0, 0.999);
@@ -872,21 +514,13 @@ export function useCharacterModel(
           layerOptions.desiredDurationSeconds &&
           layerOptions.desiredDurationSeconds > 0
           ? target.getClip().duration / layerOptions.desiredDurationSeconds
-          : clipSetClip
-          ? clipSetClip.rate
-          : resolveCharacterAnimTimeScale(targetState, {
-            locomotionScale: layerOptions.locomotionScale,
-          });
+          : rate;
 
       if (currentAction && currentAction !== target) {
         // Phase sync: carry over gait cycle position between looping locomotion states
         const shouldPhaseSync = seekNormalizedTime === null &&
-          (clipSetClip
-            ? isLocomotionGtClip(currentAction.getClip().name) &&
-              isLocomotionGtClip(clipSetClip.key)
-            : currentStateRef.current !== null &&
-              isPhaseSyncEligible(currentStateRef.current) &&
-              isPhaseSyncEligible(targetState));
+          isLocomotionGtClip(currentAction.getClip().name) &&
+          isLocomotionGtClip(clipName);
 
         target.reset();
 
@@ -906,7 +540,7 @@ export function useCharacterModel(
         target.play();
 
         // crossFadeFrom: synchronized weight interpolation (weights sum to 1.0)
-        // warp=false: we control timeScale ourselves via locomotionScale
+        // warp=false: we control timeScale ourselves via the clip's rate
         target.crossFadeFrom(currentAction, layerOptions.fadeDurationSeconds, false);
       } else if (currentAction !== target) {
         // No current action — just fade in from scratch
@@ -929,7 +563,6 @@ export function useCharacterModel(
       }
 
       currentActionRef.current = target;
-      currentStateRef.current = targetState;
     };
 
     const lowerOverlayState = options?.lowerBodyState ?? null;
@@ -939,161 +572,69 @@ export function useCharacterModel(
       options?.upperBodyFadeDurationSeconds ?? fadeDuration,
     );
 
-    if (clipSetModeRef.current) {
-      // gt_rig clip set: one clip drives the legs (or the whole body) and, when
-      // the upper body does something else (aim, reload), a second clip
-      // replaces it from spine1 up. The base then plays its lower-body-only
-      // action so the two never blend on the same bones.
-      const plan = resolveClipSetPlan(
-        {
-          state,
-          lowerState: lowerOverlayState,
-          upperState: upperOverlayState,
-          groundSpeed: options?.groundSpeed ?? 0,
-          armed: options?.weaponEquipped,
-          aiming: options?.aiming,
-          pistol: options?.pistol,
-          pistolRaised: options?.pistolRaised,
-          movementAction: options?.movementAction,
-        },
-        baseGaitRef.current,
-        clipSetPlanRef.current,
-      );
-      const legsFadeDuration = lowerOverlayState
-        ? Math.max(0, options?.lowerBodyFadeDurationSeconds ?? fadeDuration)
-        : fadeDuration;
-      playLayer(
-        currentBaseActionRef,
-        currentBaseStateRef,
-        plan.upper ? lowerBodyBaseActionsRef.current : fullActionsRef.current,
-        plan.upper ? fullActionsRef.current : null,
+    // One clip drives the legs (or the whole body) and, when the upper body
+    // does something else (aim, reload), a second clip replaces it from spine1
+    // up. The base then plays its lower-body-only action so the two never
+    // blend on the same bones.
+    const plan = resolveClipSetPlan(
+      {
         state,
-        { key: plan.legs, rate: plan.legsRate },
-        {
-          fadeDurationSeconds: options?.movementAction
-            ? MOVEMENT_ACTION_FADE_SECONDS
-            : legsFadeDuration,
-          seekNormalizedTime: options?.movementAction
-            ? options.movementActionProgress
-            : undefined,
-        },
-      );
-      playLayer(
-        currentLowerBodyActionRef,
-        currentLowerBodyStateRef,
-        lowerBodyOverlayActionsRef.current,
-        null,
-        null,
-        null,
-        { fadeDurationSeconds: legsFadeDuration },
-      );
-      playLayer(
-        currentUpperBodyActionRef,
-        currentUpperBodyStateRef,
-        upperBodyActionsRef.current,
-        null,
-        plan.upper ? upperOverlayState ?? state : null,
-        plan.upper ? { key: plan.upper, rate: plan.upperRate } : null,
-        {
-          desiredDurationSeconds: options?.upperBodyDesiredDurationSeconds,
-          fadeDurationSeconds: upperFadeDuration,
-          seekNormalizedTime: options?.upperBodySeekNormalizedTime,
-        },
-      );
-      return;
-    }
-
-    const useLowerBodyBase = upperOverlayState && !lowerOverlayState;
-
+        lowerState: lowerOverlayState,
+        upperState: upperOverlayState,
+        groundSpeed: options?.groundSpeed ?? 0,
+        armed: options?.weaponEquipped,
+        aiming: options?.aiming,
+        pistol: options?.pistol,
+        pistolRaised: options?.pistolRaised,
+        movementAction: options?.movementAction,
+      },
+      baseGaitRef.current,
+      clipSetPlanRef.current,
+    );
+    const legsFadeDuration = lowerOverlayState
+      ? Math.max(0, options?.lowerBodyFadeDurationSeconds ?? fadeDuration)
+      : fadeDuration;
     playLayer(
       currentBaseActionRef,
-      currentBaseStateRef,
-      useLowerBodyBase ? lowerBodyBaseActionsRef.current : fullActionsRef.current,
-      useLowerBodyBase ? fullActionsRef.current : null,
-      state,
-      null,
+      plan.upper ? lowerBodyActionsRef.current : fullActionsRef.current,
+      plan.upper ? fullActionsRef.current : null,
+      plan.legs,
+      plan.legsRate,
       {
-        desiredDurationSeconds: options?.desiredDurationSeconds,
-        fadeDurationSeconds: fadeDuration,
-        locomotionScale: options?.locomotionScale,
-        seekNormalizedTime: options?.seekNormalizedTime,
+        fadeDurationSeconds: options?.movementAction
+          ? MOVEMENT_ACTION_FADE_SECONDS
+          : legsFadeDuration,
+        seekNormalizedTime: options?.movementAction
+          ? options.movementActionProgress
+          : undefined,
       },
     );
-
-    playLayer(
-      currentLowerBodyActionRef,
-      currentLowerBodyStateRef,
-      lowerBodyOverlayActionsRef.current,
-      null,
-      lowerOverlayState,
-      null,
-      {
-        desiredDurationSeconds: options?.lowerBodyDesiredDurationSeconds,
-        fadeDurationSeconds: Math.max(
-          0,
-          options?.lowerBodyFadeDurationSeconds ?? fadeDuration,
-        ),
-        locomotionScale: options?.lowerBodyLocomotionScale,
-        seekNormalizedTime: options?.lowerBodySeekNormalizedTime,
-      },
-    );
-
     playLayer(
       currentUpperBodyActionRef,
-      currentUpperBodyStateRef,
       upperBodyActionsRef.current,
       null,
-      upperOverlayState,
-      null,
+      plan.upper,
+      plan.upperRate,
       {
         desiredDurationSeconds: options?.upperBodyDesiredDurationSeconds,
         fadeDurationSeconds: upperFadeDuration,
-        locomotionScale: options?.upperBodyLocomotionScale,
         seekNormalizedTime: options?.upperBodySeekNormalizedTime,
       },
     );
   }, []);
 
   const getFootstepSample = useCallback((): CharacterFootstepSample | null => {
-    const sampleFrom = (
-      action: THREE.AnimationAction | null,
-      state: CharacterAnimState | null,
-    ): CharacterFootstepSample | null => {
-      if (!action || !state) {
-        return null;
-      }
-      const clip = action.getClip();
-      const clipSetMode = clipSetModeRef.current;
-      if (
-        clipSetMode
-          ? !isLocomotionGtClip(clip.name)
-          : !isFootstepLocomotionState(state)
-      ) {
-        return null;
-      }
-      const duration = clip.duration;
-      if (!(duration > 0)) {
-        return null;
-      }
-      const sample = footstepSampleRef.current;
-      sample.state = state;
-      sample.normalizedTime =
-        THREE.MathUtils.euclideanModulo(action.time, duration) / duration;
-      sample.clip = clipSetMode ? clip.name : undefined;
-      sample.markers = clipSetMode ? getGtClipFootsteps(clip.name) : undefined;
-      return sample;
-    };
-
-    return sampleFrom(
-      currentLowerBodyActionRef.current,
-      currentLowerBodyStateRef.current,
-    ) ?? sampleFrom(currentBaseActionRef.current, currentBaseStateRef.current);
+    const action = currentBaseActionRef.current;
+    if (!action) return null;
+    const clip = action.getClip();
+    if (!isLocomotionGtClip(clip.name) || !(clip.duration > 0)) return null;
+    const sample = footstepSampleRef.current;
+    sample.normalizedTime =
+      THREE.MathUtils.euclideanModulo(action.time, clip.duration) / clip.duration;
+    sample.clip = clip.name;
+    sample.markers = getGtClipFootsteps(clip.name);
+    return sample;
   }, []);
 
-  const getCurrentAnimState = useCallback(
-    (): CharacterAnimState | null => currentBaseStateRef.current,
-    [],
-  );
-
-  return { model, ready, setAnimState, getFootstepSample, getCurrentAnimState };
+  return { model, ready, setAnimState, getFootstepSample };
 }

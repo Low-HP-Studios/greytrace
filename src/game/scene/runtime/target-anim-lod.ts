@@ -24,6 +24,8 @@ export type TargetAnimLod = {
   phase: number;
   /** True between steps: bones keep their last world matrices. */
   frozen: boolean;
+  /** Mixer steps so far (tells whether a skeleton has uploaded the last pose). */
+  steps: number;
   attached: THREE.Object3D | null;
 };
 
@@ -45,6 +47,7 @@ export function createTargetAnimLod(): TargetAnimLod {
     skipped: 1_000_000,
     phase: lodPhaseCounter,
     frozen: false,
+    steps: 0,
     attached: null,
   };
 }
@@ -65,8 +68,13 @@ export function attachTargetAnimLod(lod: TargetAnimLod, character: THREE.Object3
   };
   for (const skeleton of skeletons) {
     const baseUpdate = skeleton.update;
+    let uploadedStep = -1;
     skeleton.update = function updateUnlessFrozen() {
-      if (lod.frozen) return;
+      // three only calls this for characters it draws. One that was culled on
+      // its last step still has an older pose in its bone texture, so it must
+      // upload once when it comes into view, even while frozen.
+      if (lod.frozen && uploadedStep === lod.steps) return;
+      uploadedStep = lod.steps;
       baseUpdate.call(this);
     };
   }
@@ -127,6 +135,7 @@ export function stepTargetAnimLod(
     return 0;
   }
   const step = lod.pending;
+  lod.steps += 1;
   lod.pending = 0;
   lod.skipped = 0;
   lod.frozen = false;

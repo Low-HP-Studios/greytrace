@@ -18,6 +18,7 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `add_base_clothes.py` | body only | Adds the always-on base clothes inside the body mesh: cuts hem lines, turns the skin inside them into a T-shirt (`cloth_base_top`) and knee-length shorts (`cloth_base_bottom`), pushed off the body and closed at the hems. Run after `skin_groups.py`, before `make_lod1.py`. |
 | `make_lod1.py` | 8 | Duplicates a piece as `<name>_LOD1` and decimates it to 30% of its LOD0 budget. |
 | `export_glb.py` | 9 | Checks a body or clothing piece against the specs (naming, bones, transforms, weights, triangles, textures, height) and exports `<name>.glb`, an optional `<name>_lod1.glb` (material names only: the game reuses LOD0's textured materials by name), and `<name>.report.json`. |
+| `export_body_lods.py` | 9 | Exports only the far meshes of a finished body (`<name>_lod1.glb` at 4,275 triangles, `<name>_lod2.glb` at 2,000) with `make_lod1.py` and `export_glb.py`, without saving the `.blend` or rebuilding the full GLB. The game shows them on targets and bots that are small on screen (`src/game/scene/runtime/character-mesh-lod.ts`). Terminal only. |
 | `export_weapon_glb.py` | guns | Checks a gun (first- or third-person) or optic against the specs (naming, root at the origin, barrel along -Y, sockets, moving parts, triangles, textures, length) and exports `<name>.glb` plus `<name>.report.json`. |
 | `make_review_guns.py` | guns (art-direction review) | Generates the review guns and optics procedurally (round 1: Forge, Wren, red dot in three styles; round 2: Anvil, Viper, Kestrel and the 2x / 8x scopes in shape variants), bakes one texture set each, runs the `export_weapon_glb.py` check and renders stills. See "Review guns". |
 | `make_anims.py` | animations | Builds the procedural animation set (40 clips: rifle, pistol upper-body, unarmed, crouch, movement actions) for one body and exports `gt_<m\|f>_anims_<body>.glb`: armature only, one glTF animation per clip. Optional EEVEE contact sheets. See "Animations". |
@@ -105,9 +106,10 @@ knee and elbow poles, one rifle frame both hands derive from, finger curls); an 
 two-bone IK turns that into quaternion keys on the 52 `gt_rig` bones, every frame at
 30 fps. The body `.blend` is opened and never saved.
 
-**Licensing rule: never open, import, sample or reference any file under
-`public/assets/animations` or any Fab animation pack (e.g. "Rifle Starter") for this
-work. Their licence forbids use with AI. Poses and curves come from the script only.**
+**Licensing rule: never open, import, sample or reference any Fab animation pack (e.g.
+"Rifle Starter") for this work, including the FBX clips that were in
+`public/assets/animations` until 2026-12-22 and are still in the git history. Their
+licence forbids use with AI. Poses and curves come from the script only.**
 
 ```bash
 blender --background --python scripts/blender/make_anims.py -- --blend D:/claude/greytrace-assets/blender/bodies/gt_m_body.blend
