@@ -1,0 +1,183 @@
+import type { FinishZone } from "./zones";
+
+/**
+ * Weapon finishes: free, cosmetic looks for the guns. A finish is only data;
+ * finish-shader.ts draws it over the gun's own textures, so a new one costs no
+ * download and no texture memory. Finishes never touch shape, sights, hits or
+ * handling, and every zone left out keeps the factory look.
+ *
+ * All designs are our own.
+ */
+
+export type FinishId =
+  | "factory"
+  | "sea-chart"
+  | "regatta"
+  | "saltglaze"
+  | "weld-bloom"
+  | "boathouse"
+  | "windrow";
+
+/** How a zone's colours are laid out (the numbers are the shader's branches). */
+export const FINISH_PATTERNS = {
+  /** One coat of `base`, a little uneven. */
+  coat: 0,
+  /** Depth steps from `base` to `second` with `line` contour lines. */
+  contours: 1,
+  /** Broad raked bands of `second` with a thin `line` beside them. */
+  bands: 2,
+  /** Glaze: a net of fine `line` cracks, thinning to `second` on the edges. */
+  crackle: 3,
+  /** Heat colours on bare metal, strongest at the edges and the muzzle. */
+  heat: 4,
+  /** Varnished timber: `base` with `second` grain and `line` pores. */
+  timber: 5,
+  /** Wind ripples in three tones. */
+  ripples: 6,
+  /** Brushed metal. */
+  brushed: 7,
+  /** Ruled paper: a fine `line` grid on `base`. */
+  grid: 8,
+} as const;
+
+export type FinishPattern = keyof typeof FINISH_PATTERNS;
+
+export type ZoneFinish = {
+  pattern: FinishPattern;
+  /** sRGB hex colours. `second` and `line` default to `base`. */
+  base: string;
+  second?: string;
+  line?: string;
+  roughness: number;
+  metalness: number;
+  /** Edge wear: 0 none, 1 well used. */
+  wear: number;
+  /** 0..1: a thin `line` that follows the outline of each panel. */
+  coachline?: number;
+};
+
+export type WeaponFinish = {
+  id: FinishId;
+  name: string;
+  /** One line for the loadout screen. */
+  description: string;
+  zones: Partial<Record<FinishZone, ZoneFinish>>;
+};
+
+const BLACK_GRIP: ZoneFinish = {
+  pattern: "coat", base: "#1b1d20", roughness: 0.78, metalness: 0, wear: 0.15,
+};
+const BLACK_BARREL: ZoneFinish = {
+  pattern: "brushed", base: "#2b2d31", second: "#3a3d42", roughness: 0.42, metalness: 0.75, wear: 0.5,
+};
+
+export const WEAPON_FINISHES: readonly WeaponFinish[] = [
+  {
+    id: "factory",
+    name: "Factory",
+    description: "Graphite metal and sand polymer, as it left the works.",
+    zones: {},
+  },
+  {
+    id: "sea-chart",
+    name: "Sea Chart",
+    description: "Printed depth contours over deep water, with chart paper furniture and brass parts.",
+    zones: {
+      shell: { pattern: "contours", base: "#12394a", second: "#7fb0a6", line: "#efe6c9", roughness: 0.46, metalness: 0.05, wear: 0.55 },
+      guard: { pattern: "contours", base: "#12394a", second: "#7fb0a6", line: "#efe6c9", roughness: 0.46, metalness: 0.05, wear: 0.55 },
+      furniture: { pattern: "grid", base: "#d8caa2", second: "#c9b88b", line: "#2f6d78", roughness: 0.66, metalness: 0, wear: 0.4 },
+      mag: { pattern: "grid", base: "#d8caa2", second: "#c9b88b", line: "#2f6d78", roughness: 0.66, metalness: 0, wear: 0.4 },
+      grip: { pattern: "coat", base: "#17303a", roughness: 0.74, metalness: 0, wear: 0.2 },
+      barrel: BLACK_BARREL,
+      action: { pattern: "brushed", base: "#8d7340", second: "#b1945c", roughness: 0.34, metalness: 0.95, wear: 0.4 },
+      accent: { pattern: "coat", base: "#d8492f", roughness: 0.5, metalness: 0, wear: 0.1 },
+    },
+  },
+  {
+    id: "regatta",
+    name: "Regatta",
+    description: "Gloss hull white with raked navy bands and a racing red line.",
+    zones: {
+      shell: { pattern: "bands", base: "#e4e2da", second: "#1a2946", line: "#b5302c", roughness: 0.24, metalness: 0, wear: 0.35 },
+      guard: { pattern: "bands", base: "#e4e2da", second: "#1a2946", line: "#b5302c", roughness: 0.24, metalness: 0, wear: 0.35 },
+      furniture: { pattern: "coat", base: "#1a2946", roughness: 0.34, metalness: 0, wear: 0.35 },
+      mag: { pattern: "coat", base: "#1a2946", line: "#e4e2da", roughness: 0.34, metalness: 0, wear: 0.4, coachline: 1 },
+      grip: BLACK_GRIP,
+      barrel: BLACK_BARREL,
+      action: { pattern: "brushed", base: "#9a9ea5", second: "#c3c6cb", roughness: 0.28, metalness: 0.95, wear: 0.2 },
+      accent: { pattern: "coat", base: "#b5302c", roughness: 0.35, metalness: 0, wear: 0.1 },
+    },
+  },
+  {
+    id: "saltglaze",
+    name: "Saltglaze",
+    description: "Pale celadon stoneware with a crackled glaze over iron brown.",
+    zones: {
+      shell: { pattern: "crackle", base: "#b9cdb8", second: "#87603a", line: "#4a3320", roughness: 0.17, metalness: 0, wear: 0.12 },
+      guard: { pattern: "crackle", base: "#b9cdb8", second: "#87603a", line: "#4a3320", roughness: 0.17, metalness: 0, wear: 0.12 },
+      furniture: { pattern: "crackle", base: "#44291c", second: "#7d5230", line: "#1f120b", roughness: 0.2, metalness: 0, wear: 0.12 },
+      mag: { pattern: "crackle", base: "#44291c", second: "#7d5230", line: "#1f120b", roughness: 0.2, metalness: 0, wear: 0.12 },
+      grip: { pattern: "coat", base: "#2b211b", roughness: 0.82, metalness: 0, wear: 0.2 },
+      barrel: { pattern: "brushed", base: "#3b2c22", second: "#54402f", roughness: 0.4, metalness: 0.8, wear: 0.5 },
+      action: { pattern: "brushed", base: "#785440", second: "#94705a", roughness: 0.32, metalness: 0.95, wear: 0.3 },
+      accent: { pattern: "coat", base: "#d9b45a", roughness: 0.3, metalness: 0, wear: 0.1 },
+    },
+  },
+  {
+    id: "weld-bloom",
+    name: "Weld Bloom",
+    description: "Bare brushed titanium with heat colours blooming from every edge.",
+    zones: {
+      shell: { pattern: "heat", base: "#a9a6a0", roughness: 0.36, metalness: 0.9, wear: 0 },
+      guard: { pattern: "heat", base: "#a9a6a0", roughness: 0.36, metalness: 0.9, wear: 0 },
+      barrel: { pattern: "heat", base: "#a9a6a0", roughness: 0.28, metalness: 0.95, wear: 0 },
+      furniture: { pattern: "coat", base: "#26282c", roughness: 0.6, metalness: 0, wear: 0.4 },
+      mag: { pattern: "brushed", base: "#55575b", second: "#6b6d72", roughness: 0.38, metalness: 0.9, wear: 0.3 },
+      grip: BLACK_GRIP,
+      action: { pattern: "brushed", base: "#3a3c42", second: "#50535a", roughness: 0.3, metalness: 0.95, wear: 0.4 },
+      accent: { pattern: "coat", base: "#5a3fd0", roughness: 0.35, metalness: 0.4, wear: 0.1 },
+    },
+  },
+  {
+    id: "boathouse",
+    name: "Boathouse",
+    description: "Bottle green enamel with gold coachlines, varnished mahogany and brass.",
+    zones: {
+      shell: { pattern: "coat", base: "#12362b", line: "#c9a65a", roughness: 0.26, metalness: 0, wear: 0.4, coachline: 1 },
+      guard: { pattern: "timber", base: "#6b3a1d", second: "#36190b", line: "#1c0c05", roughness: 0.27, metalness: 0, wear: 0.15 },
+      furniture: { pattern: "timber", base: "#6b3a1d", second: "#36190b", line: "#1c0c05", roughness: 0.27, metalness: 0, wear: 0.15 },
+      grip: { pattern: "timber", base: "#4d2813", second: "#2a1308", line: "#1c0c05", roughness: 0.42, metalness: 0, wear: 0.15 },
+      mag: { pattern: "coat", base: "#12362b", line: "#c9a65a", roughness: 0.3, metalness: 0, wear: 0.45, coachline: 1 },
+      barrel: BLACK_BARREL,
+      action: { pattern: "brushed", base: "#947a45", second: "#b89c62", roughness: 0.28, metalness: 0.95, wear: 0.25 },
+      accent: { pattern: "coat", base: "#efe2bd", roughness: 0.4, metalness: 0, wear: 0.1 },
+    },
+  },
+  {
+    id: "windrow",
+    name: "Windrow",
+    description: "Matte dune ripples in bone, ochre and umber with olive grips.",
+    zones: {
+      shell: { pattern: "ripples", base: "#b3a182", second: "#63533f", line: "#e4dcc9", roughness: 0.68, metalness: 0, wear: 0.7 },
+      guard: { pattern: "ripples", base: "#b3a182", second: "#63533f", line: "#e4dcc9", roughness: 0.68, metalness: 0, wear: 0.7 },
+      furniture: { pattern: "ripples", base: "#b3a182", second: "#63533f", line: "#e4dcc9", roughness: 0.72, metalness: 0, wear: 0.5 },
+      mag: { pattern: "coat", base: "#474b36", roughness: 0.7, metalness: 0, wear: 0.5 },
+      grip: { pattern: "coat", base: "#3a3d2c", roughness: 0.8, metalness: 0, wear: 0.2 },
+      barrel: { pattern: "brushed", base: "#3a3129", second: "#4d4238", roughness: 0.5, metalness: 0.6, wear: 0.6 },
+      action: { pattern: "brushed", base: "#2e2b28", second: "#403c37", roughness: 0.42, metalness: 0.8, wear: 0.7 },
+      accent: { pattern: "coat", base: "#d06a28", roughness: 0.6, metalness: 0, wear: 0.1 },
+    },
+  },
+];
+
+export const DEFAULT_FINISH_ID: FinishId = "factory";
+
+const FINISH_BY_ID = new Map(WEAPON_FINISHES.map((finish) => [finish.id, finish]));
+
+export function isFinishId(value: unknown): value is FinishId {
+  return typeof value === "string" && FINISH_BY_ID.has(value as FinishId);
+}
+
+export function getFinish(id: FinishId): WeaponFinish {
+  return FINISH_BY_ID.get(id) ?? WEAPON_FINISHES[0];
+}
