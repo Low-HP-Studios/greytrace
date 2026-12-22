@@ -17,8 +17,10 @@ import {
   PALM_CONTACT_ALONG_FINGERS,
   PALM_CONTACT_OFF_PALM,
   palmQuaternion,
+  releaseArm,
   resetArmStretch,
   solveArmIK,
+  stepArmTwist,
 } from "./arm-ik";
 import { recordArmIk } from "./ik-debug";
 import { ikCorrections } from "./ik-corrections";
@@ -1263,6 +1265,7 @@ export function applyStanceArmIK(
   if (!getChestFrame(skeleton, _chestPos, _chestQuat)) _chestQuat.identity();
   const profile = STANCE_PROFILES[stance];
   if (skeleton.right) {
+    stepArmTwist(skeleton.right, _stanceDt);
     if (rightWeight > 1e-4) {
       _pole.fromArray(profile.elbowRight).applyQuaternion(_chestQuat);
       comfortPole(skeleton.right, targets.rightQuat, _pole, _pole);
@@ -1278,10 +1281,11 @@ export function applyStanceArmIK(
       );
       recordArmIk("right", skeleton.right, targets.rightWrist);
     } else {
-      resetArmStretch(skeleton.right);
+      releaseArm(skeleton.right);
     }
   }
   if (skeleton.left) {
+    stepArmTwist(skeleton.left, _stanceDt);
     if (targets.hasLeft && leftWeight > 1e-4) {
       _pole.fromArray(profile.elbowLeft).applyQuaternion(_chestQuat);
       comfortPole(skeleton.left, targets.leftQuat, _pole, _pole);
@@ -1297,7 +1301,7 @@ export function applyStanceArmIK(
       );
       recordArmIk("left", skeleton.left, targets.leftWrist);
     } else {
-      resetArmStretch(skeleton.left);
+      releaseArm(skeleton.left);
     }
   }
 }
