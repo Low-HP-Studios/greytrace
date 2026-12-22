@@ -12,7 +12,7 @@ export const MAP_COLORS = {
   /** Fixtures: wall caps, pedestals, sign frames and posts, in dark painted metal. */
   frame: "#50565a",
   /** The floor everywhere, and what gathers at the foot of things. */
-  sand: "#d3c8b2",
+  sand: "#d3c9b8",
   /** Lines and zones painted on the sand. */
   floorPaint: "#2a3a48",
   /** What the player can switch, and the floor lights of a section that is on. */
