@@ -7,6 +7,7 @@ import {
   PLAYGROUND_FLOOR_MARKINGS,
   PLAYGROUND_SIGNS,
   RANGE_DISTANCE_BOARDS,
+  SIGN_DEPTH,
   type SignBoard,
 } from "./layout";
 
@@ -20,8 +21,8 @@ import {
 const SIGN_CELL_W = 512;
 const SIGN_CELL_H = 256;
 const SIGN_COLUMNS = 2;
-const BOARD_DEPTH = 0.12;
 const POST_HEIGHT = 1.1;
+const SIGN_FONT = "'Archivo Variable', 'Segoe UI', Arial, sans-serif";
 /** Distance numbers share one atlas row under the signs. */
 const NUMBER_CELL_H = 152;
 /** A number board stands this far above the sand. */
@@ -59,20 +60,35 @@ function buildMarkingGeometry(markings: readonly FloorMarking[]) {
   return geometry;
 }
 
+/** Text at the largest size up to `size` that fits `maxWidth`. */
+function drawFitted(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  weight: number,
+  size: number,
+  x: number,
+  y: number,
+  maxWidth: number,
+) {
+  ctx.font = `${weight} ${size}px ${SIGN_FONT}`;
+  const fitted = Math.min(size, Math.floor((size * maxWidth) / ctx.measureText(text).width));
+  ctx.font = `${weight} ${fitted}px ${SIGN_FONT}`;
+  ctx.fillText(text, x, y);
+}
+
+/** One or two lines under the title; a single line is set as large as it. */
 function drawSign(ctx: CanvasRenderingContext2D, sign: SignBoard, x: number, y: number) {
   ctx.fillStyle = "#15191f";
   ctx.fillRect(x, y, SIGN_CELL_W, SIGN_CELL_H);
   ctx.fillStyle = sign.accent;
   ctx.fillRect(x, y, SIGN_CELL_W, 14);
-  ctx.fillRect(x + 28, y + 52, 10, 92);
   ctx.fillStyle = "#ffffff";
   ctx.textBaseline = "alphabetic";
-  ctx.font = "800 64px 'Archivo Variable', 'Segoe UI', Arial, sans-serif";
-  ctx.fillText(sign.title, x + 54, y + 112, SIGN_CELL_W - 80);
-  ctx.fillStyle = "rgba(255,255,255,0.78)";
-  ctx.font = "600 27px 'Archivo Variable', 'Segoe UI', Arial, sans-serif";
+  const maxWidth = SIGN_CELL_W - 48;
+  drawFitted(ctx, sign.title, 800, 84, x + 24, y + 102, maxWidth);
+  const single = sign.lines.length === 1;
   sign.lines.forEach((line, index) => {
-    ctx.fillText(line, x + 30, y + 178 + index * 38, SIGN_CELL_W - 56);
+    drawFitted(ctx, line, 700, single ? 84 : 42, x + 24, y + (single ? 206 : 166 + index * 56), maxWidth);
   });
 }
 
@@ -82,7 +98,7 @@ function drawNumber(ctx: CanvasRenderingContext2D, label: string, x: number, y: 
   ctx.fillStyle = "#ffffff";
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
-  ctx.font = "800 140px 'Archivo Variable', 'Segoe UI', Arial, sans-serif";
+  ctx.font = `800 140px ${SIGN_FONT}`;
   ctx.fillText(label, x + width / 2, y + NUMBER_CELL_H / 2 + 49, width - 20);
   ctx.textAlign = "left";
 }
@@ -94,15 +110,19 @@ function buildSigns(signs: readonly SignBoard[], numbers: readonly DistanceBoard
   const numberCellW = atlasW / numbers.length;
   const canvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
   let texture: THREE.Texture | null = null;
+  let drawFaces: (() => void) | null = null;
   if (canvas) {
     canvas.width = atlasW;
     canvas.height = atlasH;
     const ctx = canvas.getContext("2d");
     if (ctx) {
-      signs.forEach((sign, index) => {
-        drawSign(ctx, sign, (index % SIGN_COLUMNS) * SIGN_CELL_W, Math.floor(index / SIGN_COLUMNS) * SIGN_CELL_H);
-      });
-      numbers.forEach((board, index) => drawNumber(ctx, board.label, index * numberCellW, signsH, numberCellW));
+      drawFaces = () => {
+        signs.forEach((sign, index) => {
+          drawSign(ctx, sign, (index % SIGN_COLUMNS) * SIGN_CELL_W, Math.floor(index / SIGN_COLUMNS) * SIGN_CELL_H);
+        });
+        numbers.forEach((board, index) => drawNumber(ctx, board.label, index * numberCellW, signsH, numberCellW));
+      };
+      drawFaces();
       texture = new THREE.CanvasTexture(canvas);
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 8;
@@ -113,11 +133,12 @@ function buildSigns(signs: readonly SignBoard[], numbers: readonly DistanceBoard
   const uvs: number[] = [];
   const props: GreyboxPropBox[] = [];
   const point = new THREE.Vector3();
-  /** A board (back plate and face) showing the atlas rectangle x, y, w, h. */
+  /** A face, and its back plate unless the map draws it, showing the atlas rectangle x, y, w, h. */
   const addBoard = (
     sign: Pick<SignBoard, "position" | "yaw" | "width" | "height">,
     bottom: number,
     [x, y, w, h]: [number, number, number, number],
+    faceOnly = false,
   ) => {
     const u0 = x / atlasW;
     const u1 = (x + w) / atlasW;
@@ -132,7 +153,7 @@ function buildSigns(signs: readonly SignBoard[], numbers: readonly DistanceBoard
     const [cx, , cz] = sign.position;
     const top = bottom + sign.height;
     const half = sign.width / 2;
-    const face = BOARD_DEPTH / 2 + 0.006;
+    const face = SIGN_DEPTH / 2 + 0.006;
     const corner = (side: number, y: number, u: number, v: number) => {
       point.set(cx + rx * side * half + fx * face, y, cz + rz * side * half + fz * face);
       positions.push(point.x, point.y, point.z);
@@ -145,20 +166,22 @@ function buildSigns(signs: readonly SignBoard[], numbers: readonly DistanceBoard
     corner(1, top, u1, v1);
     corner(-1, top, u0, v1);
 
+    if (faceOnly) return;
     props.push({
       center: [cx, (bottom + top) / 2, cz],
-      size: [sign.width + 0.08, sign.height + 0.08, BOARD_DEPTH],
+      size: [sign.width + 0.08, sign.height + 0.08, SIGN_DEPTH],
       color: "#2a2f37",
       yaw: sign.yaw,
     });
   };
   signs.forEach((sign, index) => {
-    addBoard(sign, POST_HEIGHT, [
+    addBoard(sign, sign.solid ? 0 : POST_HEIGHT, [
       (index % SIGN_COLUMNS) * SIGN_CELL_W,
       Math.floor(index / SIGN_COLUMNS) * SIGN_CELL_H,
       SIGN_CELL_W,
       SIGN_CELL_H,
-    ]);
+    ], sign.solid);
+    if (sign.solid) return;
     const [cx, , cz] = sign.position;
     const rx = -Math.cos(sign.yaw);
     const rz = Math.sin(sign.yaw);
@@ -178,13 +201,27 @@ function buildSigns(signs: readonly SignBoard[], numbers: readonly DistanceBoard
   faceGeometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   faceGeometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   faceGeometry.computeBoundingSphere();
-  return { faceGeometry, texture, propGeometry: buildGreyboxGeometry([], [], props) };
+  return { faceGeometry, texture, drawFaces, propGeometry: buildGreyboxGeometry([], [], props) };
 }
 
 export function PlaygroundStatic({ shadows }: { shadows: boolean }) {
   const markingGeometry = useMemo(() => buildMarkingGeometry(PLAYGROUND_FLOOR_MARKINGS), []);
   const signs = useMemo(() => buildSigns(PLAYGROUND_SIGNS, RANGE_DISTANCE_BOARDS), []);
   useEffect(() => () => markingGeometry.dispose(), [markingGeometry]);
+  // The first drawing uses a fallback font if the game's own has not loaded yet.
+  useEffect(() => {
+    const { drawFaces, texture } = signs;
+    if (!drawFaces || !texture) return;
+    let cancelled = false;
+    void document.fonts.load(`800 84px ${SIGN_FONT}`).then(() => {
+      if (cancelled) return;
+      drawFaces();
+      texture.needsUpdate = true;
+    }, () => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [signs]);
   useEffect(() => () => {
     signs.faceGeometry.dispose();
     signs.propGeometry?.dispose();

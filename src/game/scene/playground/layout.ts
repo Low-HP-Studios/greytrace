@@ -163,6 +163,11 @@ export type SignBoard = {
   yaw: number;
   width: number;
   height: number;
+  /**
+   * A low board standing on the ground: a blocking volume, drawn with the map
+   * (the yaw must be a quarter turn). Otherwise it is on posts, drawn only.
+   */
+  solid?: boolean;
   title: string;
   lines: readonly string[];
   accent: string;
@@ -667,6 +672,10 @@ const ACTIVATOR_PEDESTALS: BlockingVolume[] = ACTIVATOR_PLATES.map((plate) => {
 });
 
 // ── Signs ─────────────────────────────────────────────────────
+//
+// One low board in view of each area's spawn, below the line of fire and clear
+// of the targets. The bot arena and the drone field also have a large sign on
+// posts facing the range spawn, some 40 m away, so it says only a few big words.
 
 const COURSE_SIGN: SignBoard = {
   position: [-25, 0, 33],
@@ -674,40 +683,77 @@ const COURSE_SIGN: SignBoard = {
   width: 4.2,
   height: 2.1,
   title: "MOVEMENT COURSE",
-  lines: ["Mantle · vault · slide · wall jump", "Key 6 start  ·  G: restart"],
+  lines: ["Mantle, vault, slide, wall jump", "6 start  ·  G restart"],
   accent: C,
 };
 
 export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
+  // Seen from the range spawn (0, 6), just past the firing line.
+  {
+    position: [-1.8, 0, 0],
+    yaw: yawFacing(0, 1),
+    width: 1.6,
+    height: 0.8,
+    solid: true,
+    title: "TARGET RANGE",
+    lines: ["Metres from the firing line", "Keys:  4 bots  5 drones"],
+    accent: PLAYGROUND_ACCENTS.range,
+  },
+  // Seen from the bot pad (38, 34), in front of the area the bots move in.
+  {
+    position: [43, 0, 32.6],
+    yaw: YAW_NEG_X,
+    width: 1.4,
+    height: 0.7,
+    solid: true,
+    title: "BOT ARENA",
+    lines: ["Plates on your left:", "on/off, speed, level"],
+    accent: B,
+  },
+  // Seen from the drone pad (-40, 38), which looks up: further out and larger,
+  // under the lowest drones.
+  {
+    position: [-51.5, 0, 40.6],
+    yaw: YAW_POS_X,
+    width: 3,
+    height: 1.5,
+    solid: true,
+    title: "DRONE FIELD",
+    lines: ["Plate on your right:", "on/off"],
+    accent: D,
+  },
+  // Seen from the range spawn, turned around.
   {
     position: [33, 0, 26],
-    yaw: yawFacing(-1, -0.6),
-    width: 4.2,
-    height: 2.1,
+    yaw: yawFacing(-33, -20),
+    width: 7,
+    height: 3.5,
     title: "BOT ARENA",
-    lines: ["Shoot the plate to start the bots.", "Speed and difficulty plates beside it"],
+    lines: ["Press 4"],
     accent: B,
   },
   {
     position: [-33, 0, 28],
-    yaw: yawFacing(1, -0.6),
-    width: 4.2,
-    height: 2.1,
+    yaw: yawFacing(33, -22),
+    width: 7,
+    height: 3.5,
     title: "DRONE FIELD",
-    lines: ["Shoot the plate to launch drones.", "Leave the field and they stop."],
+    lines: ["Press 5"],
     accent: D,
   },
   ...(INTERNAL_CONTENT ? [COURSE_SIGN] : []),
-  {
-    position: [24, 0, 33],
-    yaw: yawFacing(0, -1),
-    width: 3.6,
-    height: 1.6,
-    title: "PLAYGROUND",
-    lines: ["Shoot a plate to start an area", INTERNAL_CONTENT ? "3 range  4 bots  5 drones  6 course" : "3 range  4 bots  5 drones  ·  B guns"],
-    accent: PLAYGROUND_ACCENTS.range,
-  },
 ];
+
+/** Thickness of every sign board. */
+export const SIGN_DEPTH = 0.12;
+
+const SOLID_SIGNS: BlockingVolume[] = PLAYGROUND_SIGNS.filter((sign) => sign.solid).map((sign) => {
+  const [x, , z] = sign.position;
+  const alongX = Math.abs(Math.cos(sign.yaw)) > 0.5;
+  const halfX = (alongX ? sign.width : SIGN_DEPTH) / 2;
+  const halfZ = (alongX ? SIGN_DEPTH : sign.width) / 2;
+  return box(x - halfX, x + halfX, z - halfZ, z + halfZ, sign.height, { material: "wall", color: "#2a2f37" });
+});
 
 // ── Combined map data ─────────────────────────────────────────
 // The movement course is internal testing content (internal.ts): without it
@@ -718,6 +764,7 @@ export const PLAYGROUND_BLOCKING_VOLUMES: readonly BlockingVolume[] = [
   ...BOT_ARENA_VOLUMES,
   ...DRONE_FIELD_VOLUMES,
   ...ACTIVATOR_PEDESTALS,
+  ...SOLID_SIGNS,
 ];
 
 export const PLAYGROUND_WALKABLE_SURFACES: readonly WalkableSurface[] = INTERNAL_CONTENT ? [...COURSE_RAMPS] : [];
