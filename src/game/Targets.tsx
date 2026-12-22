@@ -208,7 +208,7 @@ const TargetDummy = memo(function TargetDummy({
         idleAction.enabled = true;
         idleAction.setEffectiveTimeScale(1);
         idleAction.setEffectiveWeight(1);
-        idleAction.fadeIn(0.08);
+        // No fade: with nothing to fade from, the arms would swing down from the rest pose.
         idleAction.play();
       }
       setShowDeathPose(false);
