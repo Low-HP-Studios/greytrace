@@ -16,8 +16,14 @@ sideways, backwards and down the sights from `slowDown`. `GameplayRuntime` leave
 head and torso turns out while `posing` is true and plays the steps `takeFootstep` reports.
 
 - A vault, a mantle and empty hands (`armed`) stay with the clips. Body and eye go over in
-  0.2 s, both ways. Over a vault the first-person body goes down with the view.
-- A peek is cut short by walls before the motion sees it, so eye, head and gun agree.
+  0.2 s, both ways. Over a vault the view stays low while the feet go up (`viewDrop`), from
+  the first frame on, and the first-person body goes down with it until it is over.
+- A peek only goes as far as the eye has room (`scene/runtime/peek-room.ts`): 14 cm stay
+  free to every wall, in every frame. The eased lean itself is held there, so eye, head and
+  gun agree, and it eases in ahead of a corner the player walks into.
+- Out to the right in first person the left shoulder comes round to a long gun, further for
+  a reload (`scene/runtime/peek-shoulders.ts`). Otherwise the gun has to come back past the
+  eye to stay in that hand.
 - With the setting on Classic nothing of this runs.
 
 ## Setting up
