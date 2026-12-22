@@ -230,8 +230,8 @@ export const RANGE_DISTANCE_BOARDS: readonly DistanceBoard[] = RANGE_DISTANCE_LI
 //
 // One row on each distance line, so the number beside a row is the range of
 // every dummy in it. The x places are chosen as seen from the spawn: no dummy
-// stands in front of another or of a distance board (the gap left of centre).
-// They all face the spawn, so width and hit zones are the same everywhere.
+// stands in front of another or of a distance board (the gap left of centre),
+// and none behind a plate or sign. They all face the spawn, so width and hit zones are the same everywhere.
 
 const RANGE_DUMMY_ROWS: ReadonlyArray<{ metres: number; x: readonly number[] }> = [
   { metres: 20, x: [-48, -34, -18, 0, 16, 32, 46] },
@@ -674,6 +674,12 @@ function baseRing([x, z]: [number, number], half = 0.6): Rect[] {
 }
 
 const RANGE_SPAWN: [number, number] = [0, 6];
+/**
+ * Beside the spawn and a little behind it, so it never stands between a shooter
+ * at the spawn or the firing line and a dummy: a missed shot must not switch the
+ * range off. The range sign says where it is.
+ */
+const RANGE_PLATE: [number, number] = [4.2, 6.8];
 const DRONE_PAD: [number, number] = [-40, 38];
 
 export const ACTIVATOR_PLATES: readonly ActivatorPlate[] = [
@@ -681,8 +687,8 @@ export const ACTIVATOR_PLATES: readonly ActivatorPlate[] = [
     id: "range",
     section: "range",
     kind: "toggle",
-    base: [3.4, 3.2],
-    faceYaw: faceToward(3.4, 3.2, ...RANGE_SPAWN),
+    base: RANGE_PLATE,
+    faceYaw: faceToward(...RANGE_PLATE, ...RANGE_SPAWN),
   },
   // The bot console: a row beside the pad, facing it, away from the line of fire.
   { id: "bots", section: "bots", kind: "toggle", base: [36.2, 30.4], faceYaw: faceToward(36.2, 30.4, ...BOT_PAD) },
@@ -712,7 +718,7 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
     strips: [
       // Firing line in front of the spawn.
       { minX: -8, maxX: 8, minZ: RANGE_FIRING_LINE_Z - 0.06, maxZ: RANGE_FIRING_LINE_Z + 0.06 },
-      ...baseRing([3.4, 3.2]),
+      ...baseRing(RANGE_PLATE),
     ],
   },
   bots: {
@@ -784,7 +790,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     height: 0.8,
     solid: true,
     title: "TARGET RANGE",
-    lines: ["Metres from the firing line", "Keys:  4 bots  5 drones"],
+    lines: ["Plate on your right: on/off", "Keys:  4 bots  5 drones"],
   },
   // Seen from the bot pad (38, 34), in front of the area the bots move in.
   {
