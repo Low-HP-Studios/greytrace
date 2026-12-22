@@ -35,7 +35,7 @@ const HANDGUARD_FINGERS_FORWARD = THREE.MathUtils.degToRad(38);
 
 /** The leg bends no straighter than this share of its length: IK legs snap when they lock. */
 const MAX_LEG = 0.992;
-const SOFT_LEG = 0.965;
+const SOFT_LEG = 0.973;
 
 type Joint = {
   bone: THREE.Bone;
@@ -53,9 +53,11 @@ export type Leg = {
   thigh: number;
   shin: number;
   length: number;
-  /** Ground points under the heel and the ball of the foot, from the ankle, foot flat. */
+  /** What a foot rolls over, from the ankle: the ground under the heel, and the toe joint (the toes stay flat). */
   heel: THREE.Vector3;
   ball: THREE.Vector3;
+  /** Ground points of a flat foot, from the ankle, for keeping a swinging foot clear. */
+  sole: readonly THREE.Vector3[];
   ankleHeight: number;
   upper: Joint;
   lower: Joint;
@@ -145,6 +147,13 @@ export function rollAnkle(leg: Leg, x: number, z: number, yaw: number, pitch: nu
   return out;
 }
 
+/** How far the lowest point of a foot is below its ankle. */
+export function footDepth(leg: Leg, pitch: number): number {
+  let depth = 0;
+  for (const point of leg.sole) depth = Math.max(depth, Math.sin(pitch) * point.z - Math.cos(pitch) * point.y);
+  return depth;
+}
+
 export class HumanBody {
   readonly scale: number;
   readonly legs: readonly [Leg, Leg];
@@ -223,10 +232,11 @@ export class HumanBody {
       const square = hinge.clone().addScaledVector(direction, -hinge.dot(direction)).normalize();
       return basisQuaternion(direction, square, new THREE.Quaternion()).invert();
     };
+    const heel = new THREE.Vector3(0, -foot.at.y, -0.05 * this.scale);
+    const ball = toe.at.clone().sub(foot.at);
     return {
-      side, thigh, shin, length: thigh + shin,
-      heel: new THREE.Vector3(0, -foot.at.y, -0.05 * this.scale),
-      ball: new THREE.Vector3(toe.at.x - foot.at.x, -foot.at.y, toe.at.z - foot.at.z),
+      side, thigh, shin, length: thigh + shin, heel, ball,
+      sole: [heel, new THREE.Vector3(ball.x, -foot.at.y, ball.z), new THREE.Vector3(ball.x, -foot.at.y, ball.z + 0.07 * this.scale)],
       ankleHeight: foot.at.y,
       upper, lower, foot, toe,
       upperFrame: frame(lower.offset), lowerFrame: frame(foot.offset),

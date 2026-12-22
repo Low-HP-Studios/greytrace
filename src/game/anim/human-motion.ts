@@ -38,17 +38,19 @@ const HEAD_Z = -0.012;
 const IDLE_SECONDS = 8;
 const BREATHS = 2;
 
-/** Standing, left foot forward, and the same feet crouched. */
+/** Standing, left foot forward; crouched, the right foot has stepped back and stands on its ball. */
 const STAND = {
   hipHeight: 0.962, hipYaw: -20 * DEG, chestYaw: -20 * DEG, hipLean: 4 * DEG, chestLean: 8 * DEG,
   left: { x: 0.165, z: 0.075, yaw: 5 * DEG, pitch: 0 },
   right: { x: -0.165, z: -0.215, yaw: -34 * DEG, pitch: 0 },
 };
 const CROUCH = {
-  hipHeight: 0.61, hipYaw: -20 * DEG, chestYaw: -20 * DEG, hipLean: 12 * DEG, chestLean: 24 * DEG,
-  left: { x: 0.165, z: 0.075, yaw: 8 * DEG, pitch: 0 },
-  right: { x: -0.165, z: -0.215, yaw: -26 * DEG, pitch: 34 * DEG },
+  hipHeight: 0.635, hipYaw: -20 * DEG, chestYaw: -20 * DEG, hipLean: 12 * DEG, chestLean: 24 * DEG,
+  left: { x: 0.155, z: 0.09, yaw: 6 * DEG, pitch: 0 },
+  right: { x: -0.15, z: -0.36, yaw: -16 * DEG, pitch: 50 * DEG },
 };
+/** ... lifted this much on its way (metres). */
+const STEP_LIFT = 0.035;
 
 /** The peek, fully out. The hips' own way over follows from the head and the bend. */
 export const PEEK_TRAVEL = 0.4;
@@ -82,6 +84,7 @@ export class HumanMotion {
   private readonly mean: Gait = createGait();
   private input: HumanMotionInput | null = null;
   private moving = false;
+  private sink = 0;
 
   constructor(private readonly body: HumanBody) {
     this.legs = new GaitLegs(body);
@@ -152,7 +155,7 @@ export class HumanMotion {
       foot.toePitch = Math.min(0, foot.pitch);
       rollAnkle(body.legs[i], lerp(from.x, to.x, down), lerp(from.z, to.z, down), foot.yaw, foot.pitch, this.ankle);
       foot.x = this.ankle.x;
-      foot.y = this.ankle.y;
+      foot.y = this.ankle.y + (i === 1 ? STEP_LIFT * dip : 0);
       foot.z = this.ankle.z;
     }
   }
@@ -183,7 +186,7 @@ export class HumanMotion {
 
   private trunkOf(gait: Gait, phase: number, pose: HumanPose): void {
     gaitTrunk(gait, this.heading, phase, pose);
-    pose.hipHeight += this.hipHeight(gait.hipHeight);
+    pose.hipHeight += this.hipHeight(gait.hipHeight) - this.sink;
     pose.head.z += HEAD_Z;
     this.upper(this.input!, pose);
   }
@@ -192,10 +195,12 @@ export class HumanMotion {
     const { pose, gait, mean, heading, body } = this;
     // The middle of the steps: under the hips as they are on average.
     Object.assign(mean, gait);
-    mean.bounce = mean.sway = mean.hipSway = mean.pelvisYaw = mean.pelvisDrop = mean.chestYaw = mean.leanRock = 0;
+    mean.bounce = mean.sway = mean.chestSway = mean.pelvisYaw = mean.pelvisDrop = mean.chestYaw = mean.leanRock = 0;
+    this.sink = 0;
     this.trunkOf(mean, 0, this.scratch);
     body.placeTrunk(this.scratch);
     this.legs.centre();
+    this.sink = this.legs.sink(gait, heading, this.scratch, this.trunk);
     this.legs.place(gait, heading, this.phase, this.scratch, this.trunk, pose.feet);
     this.trunk(this.phase, pose);
     // The gun lags the chest a little.
@@ -206,6 +211,8 @@ export class HumanMotion {
     pose.gun.turn.yaw += 1.2 * DEG * side * calm;
     pose.gun.roll += 1.6 * DEG * side * calm;
     pose.gun.pocket[1] -= 0.006 * step * calm;
+    pose.gun.shoulderUp[0] -= 1.5 * DEG * step * calm;
+    pose.gun.shoulderUp[1] -= 1.5 * DEG * step * calm;
   }
 
   // ── Aim, peek and gun ──
@@ -233,8 +240,10 @@ export class HumanMotion {
     headTurn.side = -late * PEEK.headTilt;
     headTurn.front = -aimPitch * 0.85 * follow + 3 * DEG;
 
-    gun.pocket[0] = -0.142;
-    gun.pocket[1] = -0.03;
+    // Out to the right that shoulder drops: the gun stays at the cheek.
+    const under = Math.max(0, late);
+    gun.pocket[0] = -0.142 + 0.03 * under;
+    gun.pocket[1] = -0.03 + 0.05 * under;
     gun.pocket[2] = 0.055;
     gun.turn.yaw = 0;
     gun.turn.side = 0;
@@ -244,11 +253,11 @@ export class HumanMotion {
     gun.shoulderForward[1] = 6 * DEG;
     gun.shoulderUp[0] = 4 * DEG;
     gun.shoulderUp[1] = 5 * DEG;
-    gun.elbowLeft[0] = 0.5;
-    gun.elbowLeft[1] = -0.85;
+    gun.elbowLeft[0] = 0.35;
+    gun.elbowLeft[1] = -0.93;
     gun.elbowLeft[2] = 0;
-    gun.elbowRight[0] = -0.75;
-    gun.elbowRight[1] = -0.6;
+    gun.elbowRight[0] = -0.62;
+    gun.elbowRight[1] = -0.75;
     gun.elbowRight[2] = -0.25;
     if (sprint > 0) {
       // Across the body, below the chest, muzzle down to the left.

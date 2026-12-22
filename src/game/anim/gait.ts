@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type HumanBody, kneeBend, type Leg, legReach, rollAnkle, softLegReach, thighLead } from "./human-body";
+import { footDepth, type HumanBody, kneeBend, type Leg, legReach, rollAnkle, softLegReach, thighLead } from "./human-body";
 import type { FootPose, HumanPose } from "./human-pose";
 
 /**
@@ -28,14 +28,17 @@ export type Gait = {
   /** Hips up and down, half the range (metres), lowest this share of the cycle after a landing. */
   bounce: number;
   bounceLow: number;
-  /** Head and hips over to the standing foot, half the range (metres). */
+  /** Head over to the standing foot, half the range (metres), and the chest leaning that way (radians). */
   sway: number;
-  hipSway: number;
+  chestSway: number;
   /** Half ranges of the pelvis: turning with the stride, dropping on the free side. */
   pelvisYaw: number;
   pelvisDrop: number;
   /** Chest against the pelvis' turn. */
   chestYaw: number;
+  /** Bent forward over the gun, whatever the way of travel. */
+  hipFold: number;
+  chestFold: number;
   /** Leaning into the way of travel: hips and chest, and how much the lean rocks each step. */
   hipLean: number;
   chestLean: number;
@@ -52,14 +55,16 @@ export type Gait = {
   kneeAt: number;
   /** The foot's pitch against the shin in the middle of the swing (- toes up). */
   ankle: number;
+  /** The sole clears the ground by at least this in the middle of the swing (metres). */
+  clear: number;
   /** Feet turned out from the way the legs face, and knees. */
   toeOut: number;
 };
 
 export const GAIT_KEYS = [
-  "cadence", "speed", "duty", "ahead", "width", "hipHeight", "bounce", "bounceLow", "sway", "hipSway", "pelvisYaw",
-  "pelvisDrop", "chestYaw", "hipLean", "chestLean", "leanRock", "land", "flatAt", "heelUpAt", "leave", "thigh",
-  "thighAt", "knee", "kneeAt", "ankle", "toeOut",
+  "cadence", "speed", "duty", "ahead", "width", "hipHeight", "bounce", "bounceLow", "sway", "chestSway", "pelvisYaw",
+  "pelvisDrop", "chestYaw", "hipFold", "chestFold", "hipLean", "chestLean", "leanRock", "land", "flatAt", "heelUpAt", "leave", "thigh",
+  "thighAt", "knee", "kneeAt", "ankle", "clear", "toeOut",
 ] as const satisfies readonly (keyof Gait)[];
 
 /** Where the travel goes and how the body stands to it. Radians, + left of the aim. */
@@ -80,6 +85,21 @@ const TAU = Math.PI * 2;
 /** Longer steps take this share of a speed change, quicker ones the rest. */
 const STRIDE_SHARE = 0.55;
 const EPS = 0.004;
+/** The hips sink until a landing or leaving leg is no longer than this share of its length. */
+const LONGEST_STEP = 0.973;
+const CONTACT_ENDS = [0, 0.85, 1] as const;
+/** The chest turns this share of the cycle after the hips. */
+const CHEST_LAG = 0.045;
+
+/** Over this many metres the clearance takes over from the swing's own height. */
+const LIFT_EASE = 0.02;
+/** The knee starts to give this much as fast before the foot lands as after it: the landing itself is a knock. */
+const LANDING_GIVE = 0.45;
+/** ... and the foot is held ready for it. */
+const FOOT_GIVE = 0.1;
+/** A swinging leg never locks. */
+const LEAST_KNEE = 13 * (Math.PI / 180);
+const KNEE_EASE = 8 * (Math.PI / 180);
 
 const _ankle = new THREE.Vector3();
 const _hip = new THREE.Vector3();
@@ -110,6 +130,12 @@ function hermite(a: number, slopeA: number, b: number, slopeB: number, span: num
     (3 * s2 - 2 * s3) * b + (s3 - s2) * span * slopeB;
 }
 
+/** `value` where it is positive and 0 where it is not, rounded over the corner. */
+function lack(value: number, ease: number): number {
+  if (value < -ease) return 0;
+  return value > ease ? value : (value + ease) ** 2 / (4 * ease);
+}
+
 /** From a to b over the swing, through `peak` (flat there) at `at`. */
 function through(a: number, slopeA: number, peak: number, at: number, b: number, slopeB: number, t: number): number {
   return t < at ? hermite(a, slopeA, peak, 0, at, t) : hermite(peak, 0, b, slopeB, 1 - at, t - at);
@@ -137,15 +163,16 @@ export function gaitTrunk(gait: Gait, heading: Heading, phase: number, pose: Hum
   pose.head.x = gait.sway * standing * lx;
   pose.head.z = gait.sway * standing * lz;
   const drop = -gait.pelvisDrop * standing;
-  // The chest tilts back over the hips' sway, so the head stays where it is.
-  const chestSide = -gait.hipSway * standing;
+  // The chest leans over the standing leg while the pelvis drops the other way, so the spine bends and the head stays.
+  const chestSide = gait.chestSway * standing;
   const rock = gait.leanRock * step;
   pose.hips.yaw = hipYaw - gait.pelvisYaw * stride;
   pose.hips.side = drop * lx + gait.hipLean * dx;
-  pose.hips.front = drop * lz + gait.hipLean * dz;
-  pose.chest.yaw = chestYaw + gait.chestYaw * stride;
+  pose.hips.front = drop * lz + gait.hipFold + gait.hipLean * dz;
+  // The shoulders answer the hips a little late.
+  pose.chest.yaw = chestYaw + gait.chestYaw * Math.cos(TAU * (phase - CHEST_LAG)) * way;
   pose.chest.side = chestSide * lx + (gait.chestLean + rock) * dx;
-  pose.chest.front = chestSide * lz + (gait.chestLean + rock) * dz;
+  pose.chest.front = chestSide * lz + gait.chestFold + (gait.chestLean + rock) * dz;
 }
 
 /**
@@ -161,6 +188,29 @@ export class GaitLegs {
   centre(): void {
     this.line.x = this.body.hips.x;
     this.line.z = this.body.hips.z;
+  }
+
+  /**
+   * How much lower the hips must run so the leg still bends when the foot lands
+   * and leaves (metres): long legs, short legs and long steps all differ.
+   */
+  sink(gait: Gait, heading: Heading, scratch: HumanPose, trunk: (phase: number, pose: HumanPose) => void): number {
+    const travel = heading.speed * cycleSeconds(gait, heading.speed);
+    let sink = 0;
+    for (const leg of this.body.legs) {
+      const offset = leg.side > 0 ? 0 : 0.5;
+      const longest = leg.length * LONGEST_STEP;
+      for (const share of CONTACT_ENDS) {
+        trunk(share * gait.duty - offset, scratch);
+        this.body.placeTrunk(scratch);
+        this.footAt(gait, heading, leg, share, travel, _ankle);
+        const hip = this.body.hipJoint(leg, _hip);
+        const flat = Math.hypot(hip.x - _ankle.x, hip.z - _ankle.z);
+        const height = Math.sqrt(Math.max(0, longest * longest - flat * flat));
+        sink = Math.max(sink, hip.y - _ankle.y - height);
+      }
+    }
+    return sink;
   }
 
   place(
@@ -198,22 +248,24 @@ export class GaitLegs {
         const swing = 1 - gait.duty;
         const t = (u - gait.duty) / swing;
         const rate = swing / EPS;
-        const curve = (key: keyof LegState, peak: number, when: number) => through(
+        const curve = (key: keyof LegState, peak: number, when: number, give = 1) => through(
           _leave[key], (_leave[key] - _leaveBefore[key]) * rate, peak, when,
-          _land[key], (_landAfter[key] - _land[key]) * rate, t,
+          _land[key], (_landAfter[key] - _land[key]) * rate * give, t,
         );
         const thigh = curve("thigh", gait.thigh, gait.thighAt);
-        const knee = curve("knee", gait.knee, gait.kneeAt);
+        const free = curve("knee", gait.knee, gait.kneeAt, LANDING_GIVE);
+        const knee = free + lack(LEAST_KNEE - free, KNEE_EASE);
         const sideways = hermite(
           _leave.out, (_leave.out - _leaveBefore.out) * rate, _land.out, (_landAfter.out - _land.out) * rate, 1, t,
         );
-        foot.pitch = curve("pitch", gait.ankle, 0.42) - (thigh - knee);
-        // Toes let go of their bend as the foot leaves the ground.
-        const toes = 1 - smooth(t / 0.3);
+        foot.pitch = curve("pitch", gait.ankle, 0.42, FOOT_GIVE) - (thigh - knee);
+        // The toes let go of their bend after the foot leaves, and take it up before it lands on its ball.
+        const toes = Math.max(1 - smooth(t / 0.4), smooth((t - 0.65) / 0.35));
         foot.toePitch = foot.pitch * (1 - toes) + Math.min(0, foot.pitch) * toes;
         trunk(phase, scratch);
         body.placeTrunk(scratch);
         this.fromHip(heading, leg, thigh, knee, sideways, _ankle);
+        _ankle.y += lack(gait.clear * Math.sin(Math.PI * t) ** 2 - (_ankle.y - footDepth(leg, foot.pitch)), LIFT_EASE);
       }
       foot.x = _ankle.x;
       foot.y = _ankle.y;
@@ -222,12 +274,16 @@ export class GaitLegs {
   }
 
   /** Ankle of a planted foot, `share` through its contact. */
-  private contact(gait: Gait, heading: Heading, leg: Leg, share: number, travel: number, out: THREE.Vector3): void {
+  private footAt(gait: Gait, heading: Heading, leg: Leg, share: number, travel: number, out: THREE.Vector3): void {
     const along = travel * gait.duty * (0.5 - share);
     const face = heading.legYaw;
     const x = this.line.x + Math.sin(face) * gait.ahead + heading.x * along + Math.cos(face) * leg.side * gait.width;
     const z = this.line.z + Math.cos(face) * gait.ahead + heading.z * along - Math.sin(face) * leg.side * gait.width;
     rollAnkle(leg, x, z, face + leg.side * gait.toeOut, contactPitch(gait, share), out);
+  }
+
+  private contact(gait: Gait, heading: Heading, leg: Leg, share: number, travel: number, out: THREE.Vector3): void {
+    this.footAt(gait, heading, leg, share, travel, out);
     // A leg that would lock lets the foot come up instead.
     const hip = this.body.hipJoint(leg, _hip);
     const reach = hip.distanceTo(out);
