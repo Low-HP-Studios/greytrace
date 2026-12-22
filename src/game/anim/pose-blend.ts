@@ -13,6 +13,8 @@ import type { HumanPose } from "./human-pose";
 const TRUNK_SECONDS = 0.12;
 const LOOSE_SECONDS = 0.07;
 const SWING_SECONDS = 0.075;
+/** The hardest a leg swings its foot round (m/s²); a sprint needs a little less. */
+const HARDEST_PULL = 430;
 /** Coming to a stop: one step after the other. */
 const STEP_SECONDS = 0.22;
 const SECOND_STEP_AFTER = 0.14;
@@ -89,6 +91,15 @@ export class PoseBlend {
   private began = false;
   private live = false;
 
+  /** How far a foot stands from where the motion has it (metres, body frame). */
+  offX(foot: number): number {
+    return this.off[footStart(foot)];
+  }
+
+  offZ(foot: number): number {
+    return this.off[footStart(foot) + 1];
+  }
+
   /** Forget everything: the next pose stands as it is. */
   reset(): void {
     this.started = false;
@@ -151,6 +162,9 @@ export class PoseBlend {
         target[at + PLANTED_VALUES] += lift;
       }
     }
+    if (this.started && dt > 0 && planted) {
+      for (let i = 0; i < 2; i += 1) if (!planted[i]) this.holdBack(footStart(i), dt);
+    }
     for (let i = 0; i < VALUES; i += 1) {
       before[i] = target[i];
       const now = target[i] + off[i];
@@ -170,6 +184,20 @@ export class PoseBlend {
       rate[i] = (rate[i] - pull * push) * fade;
       off[i] = (off[i] + push) * fade;
     }
+  }
+
+  /** A foot in the air changes its way no harder than a leg can: what is over waits for the next frames. */
+  private holdBack(at: number, dt: number): void {
+    const { target, off, shown, speed } = this;
+    const y = at + PLANTED_VALUES;
+    const pull = (i: number) => target[i] + off[i] - shown[i] - speed[i] * dt;
+    const pulled = Math.hypot(pull(at), pull(at + 1), pull(y));
+    const most = HARDEST_PULL * dt * dt;
+    if (pulled <= most) return;
+    const over = 1 - most / pulled;
+    off[at] -= pull(at) * over;
+    off[at + 1] -= pull(at + 1) * over;
+    off[y] -= pull(y) * over;
   }
 
   private stay(foot: number, slip: THREE.Vector2): void {

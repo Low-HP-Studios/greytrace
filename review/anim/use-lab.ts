@@ -24,6 +24,9 @@ export type LabApi = {
   sheet: (options: SheetOptions) => string;
   measure: (source: SourceName, body: BodyName, state: string, speeds?: SpeedSet) => MotionReport;
   smoothness: Lab["smoothness"];
+  /** For scripts that look closer: the characters, and a state by its id. */
+  lab: Lab;
+  state: typeof getLabState;
   /** The raw samples behind a measurement (typed arrays come out as plain ones). */
   track: (source: SourceName, body: BodyName, state: string, speeds?: SpeedSet) => unknown;
   measureAll: (source: SourceName, speeds?: SpeedSet) => Record<BodyName, MotionReport[]>;
@@ -111,6 +114,8 @@ export function useLab(canvas: HTMLCanvasElement | null, gunId: WeaponId): LabSt
         gun: gunId,
         sheet: (options) => lab.sheet(options),
         measure: (source, body, state, speeds) => lab.measure(source, body, state, speeds),
+        lab,
+        state: getLabState,
         smoothness: (...request) => lab.smoothness(...request),
         track: (source, body, state, speeds) => {
           const { velocity, ...track } = lab.track(source, body, getLabState(state), speeds ?? DEFAULT_SPEEDS[source]);

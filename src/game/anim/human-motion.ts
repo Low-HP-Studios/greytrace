@@ -89,6 +89,15 @@ const HIP_SHARE = 0.68;
 const LEG_SHARE = 0.9;
 /** Beyond this angle from straight ahead the body runs backwards. */
 const BACKWARD_FROM = 112 * DEG;
+/**
+ * A planted foot that is left further behind than this hurries the steps on, by this much
+ * of the rest a second and by no more than so much. Shares of the contact.
+ */
+const BEHIND_FROM = 0.1;
+const HURRY = 20;
+const HURRY_MOST = 5;
+/** Travel that swings round faster than this is a new way to go, not a curve (radians a second). */
+const NEW_WAY_RATE = 8;
 /** ... and this much back again before it runs forwards. */
 const BACKWARD_HOLD = 6 * DEG;
 /** The first step starts this far into its swing: the other foot stands under the body, not in front of it. */
@@ -163,6 +172,10 @@ export class HumanMotion {
     this.idle = 0;
     this.fresh = true;
     this.stillFor = 0;
+    Object.assign(this.heading, { x: 0, z: 1, speed: 0, way: 1, legYaw: 0, hipYaw: 0, chestYaw: 0 });
+    setEased(this.facing, 0);
+    setEased(this.stride, 0);
+    this.wasPlanted.fill(false);
     this.blend.reset();
   }
 
@@ -177,17 +190,19 @@ export class HumanMotion {
     let changed = this.moving !== wasMoving;
     if (this.moving) {
       const { way, x, z } = this.heading;
+      const { duty } = this.gait;
       // Passing through a stop there is no direction: the last one holds.
       this.steer(input, speed, changed || this.fresh, dt);
-      if (changed && !this.fresh) this.phase = this.firstStep();
-      else if (x * this.heading.x + z * this.heading.z < 0) {
-        // Back the way it came: the steps run back too, so a foot on the ground is already in its place.
-        this.phase = (1 + this.gait.duty - this.phase) % 1;
-        changed = true;
-      } else if (!this.fresh && way !== this.heading.way) {
-        this.phase = this.phaseOfPlantedFoot();
+      const { heading } = this;
+      if (!this.fresh && changed) this.phase = this.firstStep();
+      else if (!this.fresh) {
+        const along = x * heading.x + z * heading.z;
+        const swung = Math.atan2(Math.abs(x * heading.z - z * heading.x), along);
+        // In a few frames the travel can swing right round. The body does not: what it was doing fades out.
+        changed = way !== heading.way || swung > NEW_WAY_RATE * dt;
+        if (changed) this.phase = this.phaseOfPlantedFoot(along < 0);
+        else this.keepContact(duty, dt);
       }
-      changed ||= way !== this.heading.way;
       this.phase = (this.phase + dt / this.cycleSeconds()) % 1;
       this.move(input);
     } else {
@@ -212,19 +227,52 @@ export class HumanMotion {
   }
 
   /**
-   * Forwards and backwards a foot stays down for different times. The phase at which
-   * the new step has the foot that is on the ground where it is, so it leaves in time.
+   * Speeding up, a foot stays down for a smaller share of the cycle. The one that leaves
+   * next stays as far through its contact as it was, or it would skip the start of its swing.
+   * One that is further behind the body than that (it came down before a turn) hurries the
+   * steps on, before the leg is drawn out straight.
    */
-  private phaseOfPlantedFoot(): number {
-    const { heading, gait } = this;
-    const contact = heading.speed * this.cycleSeconds() * gait.duty;
+  private keepContact(duty: number, dt: number): void {
+    let share = 0;
+    let foot = 0;
     for (let i = 0; i < 2; i += 1) {
-      if (!this.wasPlanted[i]) continue;
-      const along = this.wasGround[i].x * heading.x + this.wasGround[i].y * heading.z;
-      const share = THREE.MathUtils.clamp(0.5 - along / contact, 0, 1);
-      return (1 + share * gait.duty - i * 0.5) % 1;
+      const at = ((this.phase + i * 0.5) % 1) / duty;
+      if (at >= 1 || at < share) continue;
+      share = at;
+      foot = i;
     }
-    return this.phase;
+    if (share === 0) return;
+    const { heading, blend } = this;
+    const behind = -(blend.offX(foot) * heading.x + blend.offZ(foot) * heading.z) / this.contactLength() - BEHIND_FROM;
+    const hurry = this.wasPlanted[foot] && behind > 0;
+    if (!hurry && duty === this.gait.duty) return;
+    if (hurry) share = Math.min(1, share + Math.min(behind * HURRY, HURRY_MOST) * dt);
+    this.phase = (1 + share * this.gait.duty - foot * 0.5) % 1;
+  }
+
+  /** How far through its contact a foot on the ground is, from where it stands. */
+  private shareOfFoot(foot: number): number {
+    const { heading, gait, blend, wasGround } = this;
+    const x = wasGround[foot].x + blend.offX(foot) - Math.sin(heading.legYaw) * gait.ahead;
+    const z = wasGround[foot].y + blend.offZ(foot) - Math.cos(heading.legYaw) * gait.ahead;
+    return THREE.MathUtils.clamp(0.5 - (x * heading.x + z * heading.z) / this.contactLength(), 0, 1);
+  }
+
+  /** How far the body goes while a foot is down (metres). */
+  private contactLength(): number {
+    return this.heading.speed * this.cycleSeconds() * this.gait.duty;
+  }
+
+  /**
+   * The phase at which the steps of a new way to go have the foot that is on the ground
+   * where it is, so it leaves in time. In flight `back`, the way it came, the steps run back.
+   */
+  private phaseOfPlantedFoot(back: boolean): number {
+    const { duty } = this.gait;
+    for (let i = 0; i < 2; i += 1) {
+      if (this.wasPlanted[i]) return (1 + this.shareOfFoot(i) * duty - i * 0.5) % 1;
+    }
+    return back ? (1 + duty - this.phase) % 1 : this.phase;
   }
 
   /** How a foot kept in place on the ground moves against the pose, which knows only steady running. */

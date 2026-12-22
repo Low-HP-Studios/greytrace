@@ -13,6 +13,7 @@ const EYE_BELOW_HEAD = 0.085;
 /** The view tilts less than the head does: the eyes keep the horizon. */
 const PEEK_ROLL = THREE.MathUtils.degToRad(5);
 /** Half the time to get there, seconds. */
+const SPRINT_SECONDS = 0.16;
 const LEAN_SECONDS = 0.11;
 const CROUCH_DOWN_SECONDS = 0.13;
 const CROUCH_UP_SECONDS = 0.16;
@@ -38,6 +39,7 @@ export class HumanDriver implements NewMotion {
   private readonly motion: HumanMotion;
   private readonly lean = createEased();
   private readonly crouch = createEased();
+  private readonly sprint = createEased();
   private readonly input: HumanMotionInput = {
     velocityRight: 0, velocityForward: 0, crouch: 0, lean: 0, sprint: 0, aimPitch: 0, firstPerson: false, pistol: false,
   };
@@ -61,10 +63,9 @@ export class HumanDriver implements NewMotion {
   }
 
   private request(input: MotionInput): void {
-    const { command } = input;
     this.input.velocityRight = input.velocityRight;
     this.input.velocityForward = input.velocityForward;
-    this.input.sprint = command.tier === "sprint" ? 1 : 0;
+    this.input.sprint = this.sprint.value;
     this.input.aimPitch = input.aimPitch;
     this.input.firstPerson = input.firstPerson;
     this.input.pistol = input.pistol;
@@ -75,6 +76,7 @@ export class HumanDriver implements NewMotion {
   settle(input: MotionInput): void {
     setEased(this.lean, input.command.lean);
     setEased(this.crouch, input.command.crouched ? 1 : 0);
+    setEased(this.sprint, input.command.tier === "sprint" ? 1 : 0);
     this.motion.reset();
     this.request(input);
     this.motion.update(this.input, 0);
@@ -84,6 +86,7 @@ export class HumanDriver implements NewMotion {
     const { command } = input;
     // From the keys: the game's own easing starts at full speed, which jerks the head.
     easeTowards(this.lean, command.lean, LEAN_SECONDS, dt);
+    easeTowards(this.sprint, command.tier === "sprint" ? 1 : 0, SPRINT_SECONDS, dt);
     easeTowards(this.crouch, command.crouched ? 1 : 0, command.crouched ? CROUCH_DOWN_SECONDS : CROUCH_UP_SECONDS, dt);
     this.request(input);
     this.motion.update(this.input, dt);
