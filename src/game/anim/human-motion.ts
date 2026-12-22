@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { cycleSeconds, type Gait, GaitLegs, gaitTrunk, type Heading, lack } from "./gait";
 import { createGait, mixGait } from "./gait-presets";
+import { createEased, easeTowards, setEased } from "./ease";
 import { type HumanBody, rollAnkle } from "./human-body";
 import { createHumanPose, type HumanPose } from "./human-pose";
+import { PoseBlend } from "./pose-blend";
 
 /**
  * Our own body motion, made by code: idle, jog, sprint and crouch walk in every
@@ -29,8 +31,24 @@ const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
 const { lerp } = THREE.MathUtils;
 
-/** Slower than this is standing (m/s). */
-const STILL_SPEED = 0.05;
+/** Slower than this for this long is standing (m/s, seconds): a switch from left to right passes through it. */
+const STILL_SPEED = 0.8;
+const STILL_SECONDS = 0.05;
+/** Slower than this is standing at once. */
+const STOPPED_SPEED = 0.05;
+/** The hips and feet turn towards a new way of travel (half the time, seconds). */
+const TURN_SECONDS = 0.1;
+/** The game is at full speed after 0.13 s: the steps grow a little softer, and never shorter than for this speed. */
+const STRIDE_SECONDS = 0.06;
+const LEAST_STRIDE_SPEED = 1.8;
+/**
+ * Slow steps are walked: the share of the cycle a foot is on the ground, and up
+ * to which speed. It goes back no further than this under the body (metres).
+ */
+const WALK_DUTY = 0.6;
+const WALK_FROM = 4.3;
+const WALK_FULL = 1.5;
+const LONGEST_CONTACT = 0.72;
 /** The head joint sits this far behind the middle of the player. */
 const HEAD_Z = -0.012;
 
@@ -71,6 +89,12 @@ const HIP_SHARE = 0.68;
 const LEG_SHARE = 0.9;
 /** Beyond this angle from straight ahead the body runs backwards. */
 const BACKWARD_FROM = 112 * DEG;
+/** The first step starts this far into its swing: the other foot stands under the body, not in front of it. */
+const FIRST_STEP_AT = 0.45;
+/** ... and this much back again before it runs forwards. */
+const BACKWARD_HOLD = 6 * DEG;
+/** Travel this far off straight ahead or back is led by the foot on that side. */
+const SIDE_LEADS_FROM = 20 * DEG;
 /** The rifle keeps the right shoulder back; a run to the right leaves it there, to the left squares it. */
 const CHEST_YAW = -16 * DEG;
 const CHEST_FOLLOW = 0.2;
@@ -113,6 +137,14 @@ export class HumanMotion {
   private readonly mean: Gait = createGait();
   private input: HumanMotionInput | null = null;
   private moving = false;
+  private stillFor = 0;
+  private fresh = true;
+  private readonly facing = createEased();
+  private readonly stride = createEased();
+  private readonly blend = new PoseBlend();
+  private readonly wasPlanted: [boolean, boolean] = [false, false];
+  private readonly wasGround = [new THREE.Vector2(), new THREE.Vector2()] as const;
+  private readonly slip = [new THREE.Vector2(), new THREE.Vector2()] as const;
   /** Hips lower for a long step, and higher or lower for the crouched head's height (metres). */
   private sink = 0;
   private rise = 0;
@@ -129,22 +161,67 @@ export class HumanMotion {
   reset(): void {
     this.phase = 0;
     this.idle = 0;
+    this.fresh = true;
+    this.stillFor = 0;
+    this.blend.reset();
   }
 
   update(input: HumanMotionInput, dt: number): void {
     this.input = input;
     const speed = Math.hypot(input.velocityRight, input.velocityForward);
-    this.moving = speed > STILL_SPEED;
+    const wasMoving = this.moving;
+    this.stillFor = speed < STILL_SPEED ? this.stillFor + dt : 0;
+    if (this.fresh) this.moving = speed > STOPPED_SPEED;
+    else if (wasMoving) this.moving = this.stillFor < STILL_SECONDS;
+    else this.moving = speed > STOPPED_SPEED && (speed > STILL_SPEED || this.stillFor > STILL_SECONDS);
+    let changed = this.moving !== wasMoving;
     if (this.moving) {
-      this.steer(input, speed);
+      const { way, x, z } = this.heading;
+      // Passing through a stop there is no direction: the last one holds.
+      this.steer(input, speed, changed || this.fresh, dt);
+      if (changed && !this.fresh) this.phase = this.firstStep();
+      else if (x * this.heading.x + z * this.heading.z < 0) {
+        // Back the way it came: the steps run back too, so a foot on the ground is already in its place.
+        this.phase = (1 + this.gait.duty - this.phase) % 1;
+        changed = true;
+      }
+      changed ||= way !== this.heading.way;
       this.phase = (this.phase + dt / this.cycleSeconds()) % 1;
       this.move(input);
     } else {
       this.idle = (this.idle + dt / IDLE_SECONDS) % 1;
       this.stand(input);
     }
+    this.measureSlip(input, changed, dt);
+    this.blend.apply(this.pose, dt, changed && !this.fresh, this.moving ? this.legs.planted : null, this.slip);
+    this.fresh = false;
     this.body.setPistol(input.pistol);
     this.body.apply(this.pose);
+  }
+
+  /** The phase at which the foot that leads the first step has just left the ground. */
+  private firstStep(): number {
+    const { x, z } = this.heading;
+    const travel = Math.atan2(x, z);
+    const side = Math.min(Math.abs(travel), Math.PI - Math.abs(travel)) > SIDE_LEADS_FROM;
+    // Straight ahead the foot that stands behind goes first, straight back the one in front.
+    const left = side ? travel > 0 : z < 0;
+    return (this.gait.duty + FIRST_STEP_AT * (1 - this.gait.duty) + (left ? 0 : 0.5)) % 1;
+  }
+
+  /** How a foot kept in place on the ground moves against the pose, which knows only steady running. */
+  private measureSlip(input: HumanMotionInput, changed: boolean, dt: number): void {
+    const { legs, slip, wasGround, wasPlanted } = this;
+    for (let i = 0; i < 2; i += 1) {
+      const planted = this.moving && legs.planted[i];
+      slip[i].set(input.velocityRight * dt, -input.velocityForward * dt);
+      if (this.moving && !changed) {
+        if (planted && wasPlanted[i]) slip[i].add(wasGround[i]).sub(legs.ground[i]);
+        else slip[i].set(0, 0);
+      }
+      wasPlanted[i] = planted;
+      wasGround[i].copy(legs.ground[i]);
+    }
   }
 
   // ── Standing ──
@@ -204,14 +281,24 @@ export class HumanMotion {
 
   // ── Moving ──
 
-  private steer(input: HumanMotionInput, speed: number): void {
+  private steer(input: HumanMotionInput, speed: number, fresh: boolean, dt: number): void {
     const { heading } = this;
-    heading.x = -input.velocityRight / speed;
-    heading.z = input.velocityForward / speed;
-    heading.speed = speed;
+    if (speed > STOPPED_SPEED) {
+      heading.x = -input.velocityRight / speed;
+      heading.z = input.velocityForward / speed;
+    }
+    const pace = Math.max(speed, LEAST_STRIDE_SPEED);
+    if (this.fresh) setEased(this.stride, speed);
+    else if (fresh) setEased(this.stride, pace);
+    else easeTowards(this.stride, pace, STRIDE_SECONDS, dt);
+    heading.speed = this.stride.value;
     const travel = Math.atan2(heading.x, heading.z);
-    heading.way = Math.abs(travel) > BACKWARD_FROM ? -1 : 1;
-    const facing = heading.way > 0 ? travel : travel - Math.sign(travel || 1) * Math.PI;
+    const { way } = heading;
+    heading.way = Math.abs(travel) > BACKWARD_FROM + (fresh ? 0 : way * BACKWARD_HOLD) ? -1 : 1;
+    const target = heading.way > 0 ? travel : travel - Math.sign(travel || 1) * Math.PI;
+    if (fresh || way !== heading.way) setEased(this.facing, target);
+    else easeTowards(this.facing, target, TURN_SECONDS, dt);
+    const facing = this.facing.value;
     heading.legYaw = facing * LEG_SHARE;
     heading.hipYaw = facing * HIP_SHARE;
     heading.chestYaw = input.pistol ? PISTOL_CHEST_YAW : CHEST_YAW + facing * CHEST_FOLLOW;
@@ -221,6 +308,9 @@ export class HumanMotion {
     heading.hipYaw -= over * fromHips;
     heading.chestYaw += over * (1 - fromHips);
     mixGait(this.gait, heading.way, Math.min(1, Math.abs(facing) / (Math.PI / 2)), input.crouch, input.sprint, this.gaitScratch);
+    const walk = THREE.MathUtils.clamp((WALK_FROM - heading.speed) / (WALK_FROM - WALK_FULL), 0, 1) * (1 - input.crouch);
+    const duty = Math.min(WALK_DUTY, LONGEST_CONTACT / (heading.speed * cycleSeconds(this.gait, heading.speed)));
+    this.gait.duty += Math.max(0, duty - this.gait.duty) * walk;
     if (input.firstPerson) this.gait.bounce *= FIRST_PERSON_BOUNCE;
     if (input.pistol) this.gait.chestYaw *= PISTOL_CHEST_ROCK;
   }

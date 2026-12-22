@@ -84,6 +84,8 @@ export type Heading = {
 const TAU = Math.PI * 2;
 /** Longer steps take this share of a speed change, quicker ones the rest. */
 const STRIDE_SHARE = 0.55;
+/** Below this speed the steps only get shorter, not slower (m/s). */
+const SLOWEST = 2.5;
 const EPS = 0.004;
 /** The hips sink until a landing or leaving leg is no longer than this share of its length. */
 const LONGEST_STEP = 0.965;
@@ -106,6 +108,7 @@ const KNEE_EASE = 10 * (Math.PI / 180);
 
 const _ankle = new THREE.Vector3();
 const _hip = new THREE.Vector3();
+const _ground = new THREE.Vector2();
 
 /** Leg described from the hip: angle in the way it faces, sideways offset, knee bend, foot pitch. */
 type LegState = { thigh: number; knee: number; out: number; pitch: number };
@@ -116,7 +119,7 @@ const _land = state();
 const _landAfter = state();
 
 export function cycleSeconds(gait: Gait, speed: number): number {
-  const ratio = Math.max(speed, 0.2) / gait.speed;
+  const ratio = Math.max(speed, SLOWEST) / gait.speed;
   return 120 / (gait.cadence * ratio ** (1 - STRIDE_SHARE));
 }
 
@@ -183,6 +186,9 @@ export function gaitTrunk(gait: Gait, heading: Heading, phase: number, pose: Hum
  * phase: `gaitTrunk` plus whatever the caller lays over it (aim, lean).
  */
 export class GaitLegs {
+  /** After `place`, left and right: on the ground, and where a flat foot would stand there (body frame). */
+  readonly planted: [boolean, boolean] = [false, false];
+  readonly ground = [new THREE.Vector2(), new THREE.Vector2()] as const;
   private readonly line = { x: 0, z: 0 };
 
   constructor(private readonly body: HumanBody) {}
@@ -229,13 +235,16 @@ export class GaitLegs {
     for (const leg of body.legs) {
       const u = THREE.MathUtils.euclideanModulo(phase + (leg.side > 0 ? 0 : 0.5), 1);
       const offset = leg.side > 0 ? 0 : 0.5;
-      const foot = out[leg.side > 0 ? 0 : 1];
+      const index = leg.side > 0 ? 0 : 1;
+      const foot = out[index];
+      this.planted[index] = u < gait.duty;
+      this.standAt(gait, heading, leg, u / gait.duty, travel, this.ground[index]);
       foot.yaw = heading.legYaw + leg.side * gait.toeOut;
       foot.kneeYaw = heading.legYaw + leg.side * gait.toeOut * 0.6;
       const at = (share: number, into: LegState) => {
         trunk(share - offset, scratch);
         body.placeTrunk(scratch);
-        this.planted(gait, heading, leg, share, travel, into);
+        this.legAt(gait, heading, leg, share, travel, into);
       };
       if (u < gait.duty) {
         trunk(phase, scratch);
@@ -280,13 +289,20 @@ export class GaitLegs {
     }
   }
 
-  /** Ankle of a planted foot, `share` through its contact. */
-  private footAt(gait: Gait, heading: Heading, leg: Leg, share: number, travel: number, out: THREE.Vector3): void {
+  /** Where a planted foot stands, `share` through its contact. */
+  private standAt(gait: Gait, heading: Heading, leg: Leg, share: number, travel: number, out: THREE.Vector2): void {
     const along = travel * gait.duty * (0.5 - share);
     const face = heading.legYaw;
-    const x = this.line.x + Math.sin(face) * gait.ahead + heading.x * along + Math.cos(face) * leg.side * gait.width;
-    const z = this.line.z + Math.cos(face) * gait.ahead + heading.z * along - Math.sin(face) * leg.side * gait.width;
-    rollAnkle(leg, x, z, face + leg.side * gait.toeOut, contactPitch(gait, share), out);
+    out.set(
+      this.line.x + Math.sin(face) * gait.ahead + heading.x * along + Math.cos(face) * leg.side * gait.width,
+      this.line.z + Math.cos(face) * gait.ahead + heading.z * along - Math.sin(face) * leg.side * gait.width,
+    );
+  }
+
+  /** Ankle of a planted foot, `share` through its contact. */
+  private footAt(gait: Gait, heading: Heading, leg: Leg, share: number, travel: number, out: THREE.Vector3): void {
+    this.standAt(gait, heading, leg, share, travel, _ground);
+    rollAnkle(leg, _ground.x, _ground.y, heading.legYaw + leg.side * gait.toeOut, contactPitch(gait, share), out);
   }
 
   private contact(gait: Gait, heading: Heading, leg: Leg, share: number, travel: number, out: THREE.Vector3): void {
@@ -298,7 +314,7 @@ export class GaitLegs {
     if (eased < reach) out.sub(hip).multiplyScalar(eased / reach).add(hip);
   }
 
-  private planted(gait: Gait, heading: Heading, leg: Leg, u: number, travel: number, into: LegState): void {
+  private legAt(gait: Gait, heading: Heading, leg: Leg, u: number, travel: number, into: LegState): void {
     this.contact(gait, heading, leg, u / gait.duty, travel, _ankle);
     this.body.hipJoint(leg, _hip);
     _ankle.sub(_hip);
