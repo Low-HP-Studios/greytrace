@@ -235,7 +235,7 @@ export const RANGE_DISTANCE_BOARDS: readonly DistanceBoard[] = RANGE_DISTANCE_LI
 
 const RANGE_DUMMY_ROWS: ReadonlyArray<{ metres: number; x: readonly number[] }> = [
   { metres: 20, x: [-48, -34, -18, 0, 16, 32, 46] },
-  { metres: 30, x: [-42, -8, 5, 14, 29, 42] },
+  { metres: 30, x: [-42, -8, 5, 14, 31, 40.5] },
   { metres: 50, x: [-52, -35, -5, 12.5, 28, 58] },
   { metres: 70, x: [-43.5, -12, 5.5, 23, 44, 60] },
 ];
