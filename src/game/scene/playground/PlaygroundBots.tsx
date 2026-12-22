@@ -23,6 +23,7 @@ import {
   attachTargetAnimLod,
   beginTargetAnimLodFrame,
   createTargetAnimLod,
+  forceTargetAnimStep,
   stepTargetAnimLod,
 } from "../runtime/target-anim-lod";
 import {
@@ -324,6 +325,7 @@ const BotActor = memo(function BotActor({
       fadeRef.current?.clear(0);
       pickBotSpawn(BOT_ARENA.roam, bots.filter((bot) => bot !== sim), SPAWN_GAP_M, _spawn);
       resetBotSim(sim, _spawn.x, _spawn.z);
+      forceTargetAnimStep(lodRef.current);
       deadRef.current = false;
     }
   }, [sim, target.disabled]);
