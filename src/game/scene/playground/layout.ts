@@ -168,6 +168,60 @@ export type SignBoard = {
   accent: string;
 };
 
+// ── Range distance lines ─────────────────────────────────────
+//
+// Painted across the range at true distances from the firing line, each with a
+// number board standing on it. A line starts at its distance (the edge nearest
+// the player) and is wider the further out it is: seen from eye height a
+// ground stripe gets thinner with the square of the distance. The boards stand
+// left of centre in a gap between the dummies as seen from the spawn, closing
+// in with distance, and grow so each number looks about the same size.
+
+/** The firing line in front of the range spawn; range distances count from it. */
+export const RANGE_FIRING_LINE_Z = 2;
+
+/** A small board with a number, standing on the ground. */
+export type DistanceBoard = {
+  position: [number, number, number];
+  yaw: number;
+  width: number;
+  height: number;
+  label: string;
+};
+
+type RangeDistanceLine = { metres: number; lineWidth: number; boardX: number; boardHeight: number };
+
+const RANGE_DISTANCE_LINES: readonly RangeDistanceLine[] = [
+  { metres: 10, lineWidth: 0.25, boardX: -7.2, boardHeight: 0.6 },
+  { metres: 20, lineWidth: 0.6, boardX: -11, boardHeight: 0.85 },
+  { metres: 30, lineWidth: 1, boardX: -13.9, boardHeight: 1.1 },
+  { metres: 50, lineWidth: 1.8, boardX: -19.5, boardHeight: 1.5 },
+  { metres: 70, lineWidth: 2.8, boardX: -24.3, boardHeight: 1.9 },
+];
+
+const RANGE_DISTANCE_MARKINGS: FloorMarking[] = RANGE_DISTANCE_LINES.map(({ metres, lineWidth }) => ({
+  minX: -60,
+  maxX: 60,
+  minZ: RANGE_FIRING_LINE_Z - metres - lineWidth,
+  maxZ: RANGE_FIRING_LINE_Z - metres,
+  color: FLOOR_PAINT,
+  opacity: 0.7,
+}));
+
+export const RANGE_DISTANCE_BOARDS: readonly DistanceBoard[] = RANGE_DISTANCE_LINES.map(
+  ({ metres, boardX, boardHeight }) => {
+    const z = RANGE_FIRING_LINE_Z - metres;
+    const [spawnX, , spawnZ] = getPlaygroundArea("range").spawn.position;
+    return {
+      position: [boardX, 0, z],
+      yaw: yawFacing(spawnX - boardX, spawnZ - z),
+      width: boardHeight * 1.35,
+      height: boardHeight,
+      label: String(metres),
+    };
+  },
+);
+
 // ── Movement course ───────────────────────────────────────────
 //
 // Three lanes side by side (z 36..61), run as a snake:
@@ -562,7 +616,7 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
     area: { minX: -80, maxX: 80, minZ: -80, maxZ: 12 },
     strips: [
       // Firing line in front of the spawn.
-      { minX: -8, maxX: 8, minZ: 1.94, maxZ: 2.06 },
+      { minX: -8, maxX: 8, minZ: RANGE_FIRING_LINE_Z - 0.06, maxZ: RANGE_FIRING_LINE_Z + 0.06 },
       ...baseRing([3.4, 3.2]),
     ],
   },
@@ -670,6 +724,7 @@ export const PLAYGROUND_WALKABLE_SURFACES: readonly WalkableSurface[] = INTERNAL
 
 export const PLAYGROUND_FLOOR_MARKINGS: readonly FloorMarking[] = [
   ...(INTERNAL_CONTENT ? COURSE_MARKINGS : []),
+  ...RANGE_DISTANCE_MARKINGS,
   ...BOT_ARENA_MARKINGS,
   ...DRONE_FIELD_MARKINGS,
 ];
