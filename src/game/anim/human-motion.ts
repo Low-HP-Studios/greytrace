@@ -254,6 +254,11 @@ export class HumanMotion {
   }
 
   update(input: HumanMotionInput, dt: number): void {
+    if (dt <= 0 && !this.fresh) {
+      // No time has passed: what changed in the input is taken up by the next frame that has some.
+      this.body.apply(this.pose);
+      return;
+    }
     this.input = input;
     const speed = Math.hypot(input.velocityRight, input.velocityForward);
     const was = this.mode;
