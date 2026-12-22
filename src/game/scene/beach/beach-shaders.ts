@@ -9,70 +9,64 @@ import {
 } from "./beach-layout";
 
 /**
- * GLSL shared by the golden-hour sky (DaySky.tsx) and the sea (Sea.tsx): the
- * sky gradient (so the sea reflects and fades into exactly the sky the player
- * sees), a tiling noise texture for clouds, waves and sand variation, and the
- * sea floor height (water depth, mirrors beach-layout.ts).
+ * GLSL shared by the daylight sky (DaySky.tsx), its reflections
+ * (sky-environment.ts) and the sea (Sea.tsx): the sky gradient (so the sea
+ * reflects and fades into exactly the sky the player sees), a tiling noise
+ * texture for clouds, waves and sand variation, and the sea floor height
+ * (water depth, mirrors beach-layout.ts).
  */
 
-/** Golden hour colours (sRGB hex). */
-export const SUNSET_COLORS = {
-  zenith: "#24346f",
-  midAway: "#6a6aa6",
-  midSun: "#c98d9c",
-  horizonAway: "#f0a49a",
-  horizonSun: "#ffaa66",
-  halo: "#ff8a3c",
-  sun: "#fff1d2",
-  cloudLit: "#ffcfa3",
-  cloudSunLit: "#ffe0a8",
-  cloudShade: "#7d6489",
+/** Daylight colours (sRGB hex), a clear late-morning sky over the sea. */
+export const SKY_COLORS = {
+  zenith: "#2f6fb8",
+  mid: "#7fb0dc",
+  horizon: "#cfe0ea",
+  /** Horizon under the sun: the haze there is a little warmer and brighter. */
+  horizonSun: "#e3e8e6",
+  halo: "#fff0d2",
+  sun: "#fffaf0",
+  cloudLit: "#fbfcfd",
+  cloudShade: "#b4c6d8",
 } as const;
 
 /** Uniform objects shared by every material that uses the sky gradient. */
 export const SKY_UNIFORMS = {
   uSunDir: { value: SUN_DIRECTION.clone() },
-  uZenith: { value: new THREE.Color(SUNSET_COLORS.zenith) },
-  uMidAway: { value: new THREE.Color(SUNSET_COLORS.midAway) },
-  uMidSun: { value: new THREE.Color(SUNSET_COLORS.midSun) },
-  uHorizonAway: { value: new THREE.Color(SUNSET_COLORS.horizonAway) },
-  uHorizonSun: { value: new THREE.Color(SUNSET_COLORS.horizonSun) },
-  uHalo: { value: new THREE.Color(SUNSET_COLORS.halo) },
+  uZenith: { value: new THREE.Color(SKY_COLORS.zenith) },
+  uMid: { value: new THREE.Color(SKY_COLORS.mid) },
+  uHorizon: { value: new THREE.Color(SKY_COLORS.horizon) },
+  uHorizonSun: { value: new THREE.Color(SKY_COLORS.horizonSun) },
+  uHalo: { value: new THREE.Color(SKY_COLORS.halo) },
 };
 
 export const SKY_GRADIENT_GLSL = /* glsl */ `
   uniform vec3 uSunDir;
   uniform vec3 uZenith;
-  uniform vec3 uMidAway;
-  uniform vec3 uMidSun;
-  uniform vec3 uHorizonAway;
+  uniform vec3 uMid;
+  uniform vec3 uHorizon;
   uniform vec3 uHorizonSun;
   uniform vec3 uHalo;
-
-  // 1 looking toward the sun's bearing, 0 away from it.
-  float sunBearing(vec3 dir) {
-    vec2 flatDir = dir.xz / max(length(dir.xz), 1e-4);
-    vec2 sunFlat = normalize(uSunDir.xz);
-    return dot(flatDir, sunFlat) * 0.5 + 0.5;
-  }
 
   // Sky colour without the sun disc and clouds; dir must be normalised.
   vec3 skyGradient(vec3 dir) {
     float y = max(dir.y, 0.0);
-    float bearing = sunBearing(dir);
-    vec3 horizon = mix(uHorizonAway, uHorizonSun, bearing * bearing);
-    vec3 mid = mix(uMidAway, uMidSun, bearing * bearing * bearing);
-    vec3 color = mix(horizon, mid, smoothstep(0.0, 0.2, y));
-    color = mix(color, uZenith, smoothstep(0.14, 0.8, y));
+    // 1 looking toward the sun's bearing, 0 away from it.
+    vec2 flatDir = dir.xz / max(length(dir.xz), 1e-4);
+    float bearing = dot(flatDir, normalize(uSunDir.xz)) * 0.5 + 0.5;
+    vec3 horizon = mix(uHorizon, uHorizonSun, bearing * bearing);
+    // Haze thins quickly above the horizon, then the blue deepens slowly.
+    vec3 color = mix(uMid, horizon, exp(-y * 7.0));
+    color = mix(color, uZenith, smoothstep(0.08, 0.95, y));
     float mu = max(dot(dir, uSunDir), 0.0);
-    color += uHalo * (pow(mu, 6.0) * 0.28 + pow(mu, 48.0) * 0.55);
+    color += uHalo * (pow(mu, 8.0) * 0.1 + pow(mu, 64.0) * 0.22);
     return color;
   }
 
   // What the sea at the horizon looks like in this direction (sky below the
   // horizon uses it too, so the sea meets the sky without a seam).
   vec3 seaHorizon(vec3 dir) {
-    return skyGradient(normalize(vec3(dir.x, 0.0, dir.z) + vec3(0.0, 0.002, 0.0))) * 0.84;
+    return skyGradient(normalize(vec3(dir.x, 0.0, dir.z) + vec3(0.0, 0.002, 0.0)))
+      * vec3(0.74, 0.83, 0.89);
   }
 `;
 

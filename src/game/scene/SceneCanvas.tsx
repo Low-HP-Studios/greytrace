@@ -15,7 +15,7 @@ import { Perf } from "r3f-perf";
 import * as THREE from "three";
 import type { AudioVolumeSettings } from "../Audio";
 import { markBootEvent } from "../boot-trace";
-import { DAY_ENVIRONMENT, type SceneLightingPreset } from "./day-environment";
+import { DAY_ENVIRONMENT } from "./day-environment";
 import { Targets } from "../Targets";
 import {
   resetTargets,
@@ -67,6 +67,7 @@ import {
   type PlaygroundSections,
   subscribePlaygroundHud,
 } from "./playground/playground-store";
+import { SkyEnvironment } from "./SkyEnvironment";
 import { SunLight } from "./SunLight";
 import { BlobShadows } from "./BlobShadows";
 import { SUN_SHADOW_PROFILES } from "./runtime/sun-shadow";
@@ -74,20 +75,8 @@ import { getEnvironmentQuality } from "../settings/graphics-presets";
 
 export type { HitMarkerKind, AimingState, ShotFiredState };
 
-const VOID_BG = new THREE.Color("#050506");
-const LIVE_BG = new THREE.Color("#b8d4e8");
-const VOID_FOG = new THREE.Color("#090909");
-const LIVE_FOG = new THREE.Color("#e8c88a");
-const VOID_SKY_LIGHT = new THREE.Color("#111114");
-const LIVE_SKY_LIGHT = new THREE.Color("#c8dce8");
-const VOID_GROUND_LIGHT = new THREE.Color("#080808");
-const LIVE_GROUND_LIGHT = new THREE.Color("#d4a862");
-const MENU_KEY_LIGHT = new THREE.Color("#f6e8d6");
+const DAYLIGHT = DAY_ENVIRONMENT.lighting;
 const LOBBY_STAGE_COLOR = "#000000";
-const LOBBY_STAGE_BG = new THREE.Color(LOBBY_STAGE_COLOR);
-const LOBBY_STAGE_FOG = new THREE.Color(LOBBY_STAGE_COLOR);
-const LOBBY_STAGE_SKY_LIGHT = new THREE.Color("#050505");
-const LOBBY_STAGE_GROUND_LIGHT = new THREE.Color("#000000");
 const MENU_FRAME_RATE = 30;
 const TRANSITION_FRAME_RATE = 60;
 /** Lowest pixel ratio dynamic resolution may reach. */
@@ -95,77 +84,6 @@ const MIN_PIXEL_RATIO = 0.35;
 
 function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
-}
-
-function blendColor(from: THREE.Color, to: THREE.Color, amount: number) {
-  return new THREE.Color().copy(from).lerp(to, clamp01(amount));
-}
-
-function blendNumber(from: number, to: number, amount: number) {
-  return THREE.MathUtils.lerp(from, to, clamp01(amount));
-}
-
-function blendLightingPresets(
-  from: SceneLightingPreset,
-  to: SceneLightingPreset,
-  amount: number,
-) {
-  return {
-    background: blendColor(
-      new THREE.Color(from.background),
-      new THREE.Color(to.background),
-      amount,
-    ),
-    fog: blendColor(
-      new THREE.Color(from.fog),
-      new THREE.Color(to.fog),
-      amount,
-    ),
-    skyLight: blendColor(
-      new THREE.Color(from.skyLight),
-      new THREE.Color(to.skyLight),
-      amount,
-    ),
-    groundLight: blendColor(
-      new THREE.Color(from.groundLight),
-      new THREE.Color(to.groundLight),
-      amount,
-    ),
-    hemisphereIntensity: blendNumber(
-      from.hemisphereIntensity,
-      to.hemisphereIntensity,
-      amount,
-    ),
-    ambientIntensity: blendNumber(
-      from.ambientIntensity,
-      to.ambientIntensity,
-      amount,
-    ),
-    sunIntensity: blendNumber(from.sunIntensity, to.sunIntensity, amount),
-    sunColor: blendColor(
-      new THREE.Color(from.sunColor),
-      new THREE.Color(to.sunColor),
-      amount,
-    ),
-    fillIntensity: blendNumber(from.fillIntensity, to.fillIntensity, amount),
-    fillColor: blendColor(
-      new THREE.Color(from.fillColor),
-      new THREE.Color(to.fillColor),
-      amount,
-    ),
-    menuKeyIntensity: blendNumber(
-      from.menuKeyIntensity,
-      to.menuKeyIntensity,
-      amount,
-    ),
-    menuKeyColor: blendColor(
-      new THREE.Color(from.menuKeyColor),
-      new THREE.Color(to.menuKeyColor),
-      amount,
-    ),
-    fogNear: blendNumber(from.fogNear, to.fogNear, amount),
-    fogFar: blendNumber(from.fogFar, to.fogFar, amount),
-  };
 }
 
 export type SceneHandle = {
@@ -368,8 +286,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
     ? practiceMap
     : RANGE_PRACTICE_MAP;
   const showSkyBackdrop = !isBootReveal && !isLobbyStage;
-  const selectedSkyTheme = DAY_ENVIRONMENT;
-  const useRangeTheme = renderedPracticeMap.environment.kind === RANGE_PRACTICE_MAP.environment.kind;
 
   const [dynamicScale, setDynamicScale] = useState(1);
   const handleDynamicScaleChange = useCallback((scale: number) => {
@@ -405,85 +321,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
     : presentation.phase === "returning"
     ? 0.14 * clamp01((phaseProgress - 0.72) / 0.16)
     : 0;
-  const rangeLighting = useMemo(
-    () =>
-      blendLightingPresets(
-        selectedSkyTheme.lighting.menu,
-        selectedSkyTheme.lighting.gameplay,
-        rangeThemeBlend,
-      ),
-    [rangeThemeBlend, selectedSkyTheme],
-  );
-  const backgroundColor = isLobbyStage
-    ? LOBBY_STAGE_BG
-    : isBootReveal
-    ? blendColor(VOID_BG, rangeLighting.background, worldTheme)
-    : useRangeTheme
-    ? rangeLighting.background
-    : blendColor(VOID_BG, LIVE_BG, worldTheme);
-  const fogColor = isLobbyStage
-    ? LOBBY_STAGE_FOG
-    : isBootReveal
-    ? blendColor(VOID_FOG, rangeLighting.fog, worldTheme)
-    : useRangeTheme
-    ? rangeLighting.fog
-    : blendColor(VOID_FOG, LIVE_FOG, worldTheme);
-  const fogNear = useRangeTheme ? rangeLighting.fogNear : 60;
-  const fogFar = useRangeTheme ? rangeLighting.fogFar : 420;
-  const skyLightColor = isLobbyStage
-    ? LOBBY_STAGE_SKY_LIGHT
-    : isBootReveal
-    ? blendColor(VOID_SKY_LIGHT, rangeLighting.skyLight, worldTheme)
-    : useRangeTheme
-    ? rangeLighting.skyLight
-    : blendColor(VOID_SKY_LIGHT, LIVE_SKY_LIGHT, worldTheme);
-  const groundLightColor = isLobbyStage
-    ? LOBBY_STAGE_GROUND_LIGHT
-    : isBootReveal
-    ? blendColor(VOID_GROUND_LIGHT, rangeLighting.groundLight, worldTheme)
-    : useRangeTheme
-    ? rangeLighting.groundLight
-    : blendColor(VOID_GROUND_LIGHT, LIVE_GROUND_LIGHT, worldTheme);
-  const ambientIntensity = isLobbyStage
-    ? 0.08
-    : isBootReveal
-    ? THREE.MathUtils.lerp(0, rangeLighting.ambientIntensity, worldTheme)
-    : useRangeTheme
-    ? rangeLighting.ambientIntensity
-    : THREE.MathUtils.lerp(0.14, 0.5, worldTheme);
-  const hemisphereIntensity = isLobbyStage
-    ? 0.16
-    : isBootReveal
-    ? THREE.MathUtils.lerp(0.02, rangeLighting.hemisphereIntensity, worldTheme)
-    : useRangeTheme
-    ? rangeLighting.hemisphereIntensity
-    : THREE.MathUtils.lerp(0.22, 0.95, worldTheme);
-  const sunIntensity = isLobbyStage
-    ? 0
-    : isBootReveal
-    ? THREE.MathUtils.lerp(0, rangeLighting.sunIntensity, worldTheme)
-    : useRangeTheme
-    ? rangeLighting.sunIntensity
-    : THREE.MathUtils.lerp(0.05, 0.8, worldTheme);
-  const sunColor = useRangeTheme ? rangeLighting.sunColor : "#ffd2a2";
-  const fillIntensity = isLobbyStage
-    ? 0.42
-    : isBootReveal
-    ? THREE.MathUtils.lerp(0, rangeLighting.fillIntensity, worldTheme)
-    : useRangeTheme
-    ? rangeLighting.fillIntensity
-    : THREE.MathUtils.lerp(0.12, 0.6, worldTheme);
-  const fillColor = useRangeTheme ? rangeLighting.fillColor : "#5ab8ff";
-  const voidCharacterLightIntensity = isBootReveal
-    ? 0
-    : isLobbyStage
-    ? 5.6
-    : useRangeTheme
-    ? rangeLighting.menuKeyIntensity
-    : THREE.MathUtils.lerp(4.4, 0.16, worldTheme);
-  const menuKeyLightColor = useRangeTheme
-    ? rangeLighting.menuKeyColor
-    : MENU_KEY_LIGHT;
   const stageFloorColor = isLobbyStage ? LOBBY_STAGE_COLOR : undefined;
 
   const handleTargetHit = useCallback(
@@ -618,30 +455,18 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         fpsCap={settings.fpsCap}
         onScaleChange={handleDynamicScaleChange}
       />
-      <color attach="background" args={[backgroundColor]} />
-      <fog attach="fog" args={[fogColor, fogNear, fogFar]} />
+      <color attach="background" args={[DAYLIGHT.background]} />
+      <fog attach="fog" args={[DAYLIGHT.fog, DAYLIGHT.fogNear, DAYLIGHT.fogFar]} />
+      <SkyEnvironment intensity={DAYLIGHT.environmentIntensity} />
       <hemisphereLight
-        args={[skyLightColor, groundLightColor, hemisphereIntensity]}
+        args={[DAYLIGHT.skyLight, DAYLIGHT.groundLight, DAYLIGHT.hemisphereIntensity]}
       />
-      <ambientLight intensity={ambientIntensity} />
       <SunLight
-        intensity={sunIntensity}
-        color={sunColor}
+        intensity={DAYLIGHT.sunIntensity}
+        color={DAYLIGHT.sunColor}
         shadows={sunShadows}
         quality={settings.shadowQuality}
         targetVisualRegistryRef={targetVisualRegistryRef}
-      />
-      <directionalLight
-        position={[-2, 3, 2]}
-        intensity={fillIntensity}
-        color={fillColor}
-      />
-      <pointLight
-        position={[0.3, 2.4, 3.6]}
-        intensity={voidCharacterLightIntensity}
-        distance={11}
-        decay={1.7}
-        color={menuKeyLightColor}
       />
       <PracticeMapEnvironment
         practiceMap={renderedPracticeMap}

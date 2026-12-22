@@ -13,11 +13,13 @@ import type { ShadowQuality } from "../../types";
  */
 
 /**
- * Direction towards the sun: a golden-hour sun about 14 degrees up, off to
- * the right of the down-range view (+X, -Z) so the player never aims into it.
- * The sky (DaySky.tsx) draws its disc in this direction.
+ * Direction towards the sun: a high daylight sun (about 47 degrees up) behind
+ * the left shoulder of a player looking down range (-Z), so the side of every
+ * target the player sees is lit, on the range and in the bot arena (+X), and
+ * shadows fall short and away. The sky (DaySky.tsx) draws its disc here and
+ * the reflections (sky-environment.ts) brighten toward it.
  */
-export const SUN_DIRECTION = new THREE.Vector3(0.776, 0.242, -0.582).normalize();
+export const SUN_DIRECTION = new THREE.Vector3(-0.42, 0.8, 0.62).normalize();
 /** Light distance from the focus point along SUN_DIRECTION. */
 export const SUN_DISTANCE = 100;
 /** Half the depth of the shadow box along the light, centred on the focus. */

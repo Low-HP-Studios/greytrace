@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { DaySky } from "../src/game/scene/DaySky";
+import { SkyEnvironment } from "../src/game/scene/SkyEnvironment";
 import { SUN_DIRECTION } from "../src/game/scene/runtime/sun-shadow";
 import { DAY_ENVIRONMENT } from "../src/game/scene/day-environment";
 import { DEFAULT_GAME_SETTINGS } from "../src/game/settings/settings-storage";
@@ -36,7 +37,7 @@ const THIRD_PERSON_DISTANCE = 2.7;
 const BARREL_TO_CAMERA_FORWARD = Math.PI;
 const BARREL_TO_WEAPON_GROUP = Math.PI / 2;
 
-const GAME_LIGHTING = DAY_ENVIRONMENT.lighting.gameplay;
+const GAME_LIGHTING = DAY_ENVIRONMENT.lighting;
 const GAME_FLOOR = DAY_ENVIRONMENT.ground;
 const STUDIO_BACKGROUND = "#85878a";
 const SUN_POSITION = SUN_DIRECTION.clone().multiplyScalar(100).toArray();
@@ -58,25 +59,20 @@ function Lighting({ mode, floorY }: { mode: LightingMode; floorY: number }) {
       </>
     );
   }
-  // Same lights as the range in SceneCanvas.tsx (gameplay preset), same sky.
+  // Same lights as the range in SceneCanvas.tsx same sky.
   return (
     <>
       <color attach="background" args={[GAME_LIGHTING.background]} />
       <fog attach="fog" args={[GAME_LIGHTING.fog, GAME_LIGHTING.fogNear, GAME_LIGHTING.fogFar]} />
       <DaySky />
+      <SkyEnvironment intensity={GAME_LIGHTING.environmentIntensity} />
       <hemisphereLight
         args={[GAME_LIGHTING.skyLight, GAME_LIGHTING.groundLight, GAME_LIGHTING.hemisphereIntensity]}
       />
-      <ambientLight intensity={GAME_LIGHTING.ambientIntensity} />
       <directionalLight
         position={SUN_POSITION}
         intensity={GAME_LIGHTING.sunIntensity}
         color={GAME_LIGHTING.sunColor}
-      />
-      <directionalLight
-        position={[-2, 3, 2]}
-        intensity={GAME_LIGHTING.fillIntensity}
-        color={GAME_LIGHTING.fillColor}
       />
       <mesh rotation-x={-Math.PI / 2} position-y={floorY}>
         <planeGeometry args={[1200, 1200]} />

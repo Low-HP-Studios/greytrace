@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WorldBounds } from '../types';
+import { DAY_ENVIRONMENT } from './day-environment';
 
 export const WORLD_BOUNDS: WorldBounds = {
   minX: -80,
@@ -53,6 +54,9 @@ export const CANVAS_CAMERA = {
 export const CANVAS_GL = {
   antialias: true,
   powerPreference: 'high-performance' as const,
+  // Neutral keeps target and gun colours true; it only rolls off highlights.
+  toneMapping: THREE.NeutralToneMapping,
+  toneMappingExposure: DAY_ENVIRONMENT.lighting.exposure,
 };
 export const PLAYER_SPAWN_POSITION = new THREE.Vector3(0, 0, 6);
 export const PLAYER_SPAWN_YAW = 0;

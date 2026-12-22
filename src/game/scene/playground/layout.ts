@@ -414,8 +414,8 @@ const BOT_ARENA_VOLUMES: BlockingVolume[] = [
 ];
 
 const BOT_ARENA_MARKINGS: FloorMarking[] = [
-  { ...BOT_ARENA.floor, color: "#3a2a30", opacity: 0.22 },
-  { ...BOT_ARENA.roam, color: B, opacity: 0.1 },
+  { ...BOT_ARENA.floor, color: "#5a4a4a", opacity: 0.1 },
+  { ...BOT_ARENA.roam, color: B, opacity: 0.06 },
   { minX: 36, maxX: 40, minZ: 32, maxZ: 36, color: B, opacity: 0.5 },
 ];
 
@@ -436,7 +436,7 @@ const DRONE_FIELD_VOLUMES: BlockingVolume[] = DRONE_PYLONS.map(([x, z]) =>
 );
 
 const DRONE_FIELD_MARKINGS: FloorMarking[] = [
-  { ...DRONE_FIELD.floor, color: "#3a3024", opacity: 0.2 },
+  { ...DRONE_FIELD.floor, color: "#5a5044", opacity: 0.1 },
   { minX: -42, maxX: -38, minZ: 36, maxZ: 40, color: D, opacity: 0.5 },
   // Distance stripes at 10 m steps from the pad.
   ...[-50, -60, -70].map((x): FloorMarking => ({ minX: x - 0.15, maxX: x + 0.15, minZ: 12, maxZ: 64, color: D, opacity: 0.4 })),

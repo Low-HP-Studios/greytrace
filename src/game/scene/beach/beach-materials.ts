@@ -46,8 +46,9 @@ const UV_VERTEX_PARS = /* glsl */ `
 
 /**
  * Sand: two samples of the detail texture at unrelated scales and angles,
- * blended by a noise mask, recoloured to one sand colour and broken up by
- * large noise patches, so no tile repeat shows. Darker and glossier where wet
+ * blended by a noise mask, recoloured to one pale sand colour and broken up
+ * by large noise patches, so no tile repeat shows. The grain is kept faint on
+ * purpose: the floor is the background of targets, shadows and floor marks. Darker and glossier where wet
  * (just above the waterline and under water). Medium and High add the detail
  * normal map and large wind ripples.
  */
@@ -60,13 +61,13 @@ export function createSandMaterial(quality: EnvironmentQuality): THREE.MeshStand
     metalness: 0,
     map: loadTexture(low ? "sand_01_diff_512.jpg" : "sand_01_diff_1k.jpg", true, anisotropy),
     normalMap: low ? null : loadTexture("sand_01_nor_gl_1k.jpg", false, anisotropy),
-    normalScale: new THREE.Vector2(0.6, 0.6),
+    normalScale: new THREE.Vector2(0.4, 0.4),
   });
   const ripple = low ? null : loadTexture("aerial_beach_01_nor_gl_1k.jpg", false, anisotropy);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uNoise = { value: getNoiseTexture() };
     shader.uniforms.uRipple = { value: ripple };
-    shader.uniforms.uSandColor = { value: new THREE.Color("#dcc39a") };
+    shader.uniforms.uSandColor = { value: new THREE.Color("#d3c8b2") };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${UV_VERTEX_PARS}`)
       .replace(
@@ -97,9 +98,9 @@ export function createSandMaterial(quality: EnvironmentQuality): THREE.MeshStand
           float pick = smoothstep(0.3, 0.7, texture2D(uNoise, sp * 0.0435 + 0.5).g);
           vec3 detail = mix(d1, d2, pick);
           float lum = dot(detail, vec3(0.2126, 0.7152, 0.0722));
-          vec3 sand = uSandColor * mix(1.0, lum / 0.3, 0.7);
-          sand *= mix(0.84, 1.1, macro.r);
-          sand = mix(sand, sand * vec3(1.05, 0.95, 0.84), macro.g * 0.7);
+          vec3 sand = uSandColor * mix(1.0, lum / 0.3, 0.26);
+          sand *= mix(0.95, 1.04, macro.r);
+          sand = mix(sand, sand * vec3(1.02, 0.98, 0.93), macro.g * 0.7);
           sand *= mix(1.0, 0.52, beachWet);
           diffuseColor.rgb *= sand;
         #endif
@@ -115,7 +116,7 @@ export function createSandMaterial(quality: EnvironmentQuality): THREE.MeshStand
         #ifdef USE_NORMALMAP_TANGENTSPACE
           vec3 n1 = texture2D(normalMap, sp * 0.3226).xyz * 2.0 - 1.0;
           vec3 n2 = texture2D(uRipple, sp * 0.09).xyz * 2.0 - 1.0;
-          vec3 mapN = normalize(vec3(n1.xy + n2.xy * 0.55, n1.z * n2.z));
+          vec3 mapN = normalize(vec3(n1.xy + n2.xy * 0.28, n1.z * n2.z));
           mapN.xy *= normalScale * (1.0 - beachWet * 0.6);
           normal = normalize(tbn * mapN);
         #endif
@@ -129,7 +130,7 @@ export function createSandMaterial(quality: EnvironmentQuality): THREE.MeshStand
 // ── Walls and cover ───────────────────────────────────────────
 
 /**
- * Weathered board-formed concrete for walls, ramps and pylons, sun-bleached
+ * Light painted concrete (faintly weathered) for walls, ramps and pylons, sun-bleached
  * planks for cover boxes (the geometry's `surface` attribute, GREYBOX_SURFACE
  * in greybox-geometry.ts). The per-volume colour still tints them, at reduced
  * strength, so accent walls stay recognisable.
@@ -144,6 +145,7 @@ export function createGreyboxMaterial(quality: EnvironmentQuality): THREE.MeshSt
     vertexColors: true,
     map: loadTexture(low ? "concrete_wall_008_diff_512.jpg" : "concrete_wall_008_diff_1k.jpg", true, anisotropy),
     normalMap: low ? null : loadTexture("concrete_wall_008_nor_gl_1k.jpg", false, anisotropy),
+    normalScale: new THREE.Vector2(0.35, 0.35),
   });
   const woodMap = loadTexture(low ? "weathered_planks_diff_512.jpg" : "weathered_planks_diff_1k.jpg", true, anisotropy);
   const woodNormal = low ? null : loadTexture("weathered_planks_nor_gl_1k.jpg", false, anisotropy);
@@ -177,7 +179,10 @@ export function createGreyboxMaterial(quality: EnvironmentQuality): THREE.MeshSt
         "#include <map_fragment>",
         `
         #ifdef USE_MAP
-          vec3 conc = texture2D(map, vMetreUv * 0.37).rgb * vec3(1.55, 1.5, 1.42);
+          // Light painted concrete: the texture only gives a faint weathering.
+          vec3 concTex = texture2D(map, vMetreUv * 0.37).rgb;
+          float concLum = dot(concTex, vec3(0.2126, 0.7152, 0.0722));
+          vec3 conc = vec3(0.74, 0.742, 0.73) * mix(1.0, concLum / 0.235, 0.22);
           vec3 woodTex = texture2D(uWoodMap, vMetreUv * 0.5).rgb;
           float woodLum = dot(woodTex, vec3(0.2126, 0.7152, 0.0722));
           vec3 wood = mix(woodTex, vec3(woodLum), 0.45) * vec3(2.9, 2.75, 2.55);
