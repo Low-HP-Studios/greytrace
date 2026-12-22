@@ -9,7 +9,7 @@ const DEG = Math.PI / 180;
  * turned into it. Lengths are metres on the 1.65 m body.
  */
 const JOG_FORWARD: Gait = {
-  cadence: 188, speed: 5.6, duty: 0.22, ahead: -0.1, width: 0.035,
+  cadence: 188, speed: 5.6, slowest: 2.5, duty: 0.22, ahead: -0.1, width: 0.035,
   hipHeight: 0.945, bounce: 0.028, bounceLow: 0.095, sway: 0.006, chestSway: 0.02,
   pelvisYaw: 9 * DEG, pelvisDrop: 5 * DEG, chestYaw: 6 * DEG,
   hipFold: 0, chestFold: 3 * DEG, hipLean: 9 * DEG, chestLean: 12 * DEG, leanRock: 1.4 * DEG,
@@ -26,7 +26,7 @@ const JOG_SIDE: Gait = {
 };
 
 const JOG_BACK: Gait = {
-  cadence: 226, speed: 4.5, duty: 0.28, ahead: 0, width: 0.06,
+  cadence: 226, speed: 4.5, slowest: 2.5, duty: 0.28, ahead: 0, width: 0.06,
   hipHeight: 0.92, bounce: 0.018, bounceLow: 0.14, sway: 0.008, chestSway: 0.02,
   pelvisYaw: 6 * DEG, pelvisDrop: 4 * DEG, chestYaw: 3 * DEG,
   // Bent forward: the weight stays in front of the feet that push.
@@ -36,8 +36,34 @@ const JOG_BACK: Gait = {
   toeOut: 8 * DEG,
 };
 
+/** The walk key: slow, quiet steps, heel first, one foot always down. */
+const WALK_FORWARD: Gait = {
+  cadence: 104, speed: 1.04, slowest: 0.5, duty: 0.61, ahead: 0.01, width: 0.06,
+  hipHeight: 0.945, bounce: 0.011, bounceLow: 0.05, sway: 0.016, chestSway: 0.012,
+  pelvisYaw: 5 * DEG, pelvisDrop: 3 * DEG, chestYaw: 3 * DEG,
+  hipFold: 3 * DEG, chestFold: 8 * DEG, hipLean: 1 * DEG, chestLean: 1.5 * DEG, leanRock: 0.6 * DEG,
+  land: -15 * DEG, flatAt: 0.16, heelUpAt: 0.52, leave: 36 * DEG,
+  thigh: 33 * DEG, thighAt: 0.7, knee: 64 * DEG, kneeAt: 0.36, ankle: -6 * DEG, clear: 0.03,
+  toeOut: 7 * DEG,
+};
+
+const WALK_SIDE: Gait = {
+  ...WALK_FORWARD,
+  // Shorter and quicker: the legs pass each other, they do not stretch.
+  cadence: 116, duty: 0.6, ahead: 0, width: 0.075, hipHeight: 0.94, sway: 0.012, pelvisYaw: 3 * DEG,
+  land: -8 * DEG, leave: 28 * DEG, thigh: 32 * DEG, knee: 60 * DEG,
+};
+
+const WALK_BACK: Gait = {
+  ...WALK_FORWARD,
+  cadence: 112, duty: 0.62, ahead: 0, width: 0.075, hipHeight: 0.935, hipFold: 4 * DEG, chestFold: 10 * DEG,
+  // Toes first, and the heel comes down after them.
+  land: 20 * DEG, flatAt: 0.34, heelUpAt: 0.72, leave: 8 * DEG,
+  thigh: 30 * DEG, thighAt: 0.3, knee: 62 * DEG, kneeAt: 0.45,
+};
+
 const CROUCH_FORWARD: Gait = {
-  cadence: 214, speed: 2.7, duty: 0.51, ahead: 0.05, width: 0.075,
+  cadence: 214, speed: 2.7, slowest: 2.5, duty: 0.51, ahead: 0.05, width: 0.075,
   // The head decides the height (human-motion.ts); this is about where it ends up.
   hipHeight: 0.67, bounce: 0.011, bounceLow: 0.03, sway: 0.012, chestSway: 0,
   pelvisYaw: 9 * DEG, pelvisDrop: 3 * DEG, chestYaw: 3 * DEG,
@@ -70,7 +96,11 @@ const SPRINT: Gait = {
   thigh: 72 * DEG, thighAt: 0.64, knee: 120 * DEG, kneeAt: 0.48,
 };
 
-const COLUMNS = { JOG_FORWARD, JOG_SIDE, JOG_BACK, CROUCH_FORWARD, CROUCH_SIDE, CROUCH_BACK, SPRINT };
+const COLUMNS = { WALK_FORWARD, WALK_SIDE, WALK_BACK, JOG_FORWARD, JOG_SIDE, JOG_BACK, CROUCH_FORWARD, CROUCH_SIDE, CROUCH_BACK, SPRINT };
+
+export function copyGait(from: Gait, to: Gait): void {
+  for (const key of GAIT_KEYS) to[key] = from[key];
+}
 
 function mixInto(out: Gait, other: Gait, share: number): void {
   for (const key of GAIT_KEYS) out[key] += (other[key] - out[key]) * share;
@@ -78,14 +108,21 @@ function mixInto(out: Gait, other: Gait, share: number): void {
 
 /**
  * The gait for a direction. `sideways` is 0 straight, 1 fully to the side;
- * `way` -1 runs backwards; `crouch` and `sprint` 0..1.
+ * `way` -1 goes backwards; `walk`, `crouch` and `sprint` 0..1.
  */
-export function mixGait(out: Gait, way: 1 | -1, sideways: number, crouch: number, sprint: number, scratch: Gait): Gait {
-  Object.assign(out, way > 0 ? COLUMNS.JOG_FORWARD : COLUMNS.JOG_BACK);
+export function mixGait(
+  out: Gait, way: 1 | -1, sideways: number, walk: number, crouch: number, sprint: number, scratch: Gait,
+): Gait {
+  copyGait(way > 0 ? COLUMNS.JOG_FORWARD : COLUMNS.JOG_BACK, out);
   if (way > 0) mixInto(out, COLUMNS.JOG_SIDE, sideways);
+  if (walk > 0) {
+    copyGait(way > 0 ? COLUMNS.WALK_FORWARD : COLUMNS.WALK_BACK, scratch);
+    if (way > 0) mixInto(scratch, COLUMNS.WALK_SIDE, sideways);
+    mixInto(out, scratch, walk);
+  }
   if (sprint > 0) mixInto(out, COLUMNS.SPRINT, sprint);
   if (crouch > 0) {
-    Object.assign(scratch, way > 0 ? COLUMNS.CROUCH_FORWARD : COLUMNS.CROUCH_BACK);
+    copyGait(way > 0 ? COLUMNS.CROUCH_FORWARD : COLUMNS.CROUCH_BACK, scratch);
     if (way > 0) mixInto(scratch, COLUMNS.CROUCH_SIDE, sideways);
     mixInto(out, scratch, crouch);
   }

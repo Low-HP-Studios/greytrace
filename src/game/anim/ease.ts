@@ -20,3 +20,9 @@ export function setEased(state: Eased, value: number): void {
   state.value = value;
   state.speed = 0;
 }
+
+/** 0 to 1 with a soft start and end; clamped. */
+export function smoothstep(t: number): number {
+  const x = t < 0 ? 0 : t > 1 ? 1 : t;
+  return x * x * (3 - 2 * x);
+}

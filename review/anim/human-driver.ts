@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { createEased, easeTowards, setEased } from "../../src/game/anim/ease";
 import { HumanBody } from "../../src/game/anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../src/game/anim/human-motion";
+import { StanceEasing, type StanceKeys } from "../../src/game/anim/stance-easing";
 import type { CharacterDefinition } from "../../src/game/characters";
 import { loadCharacterClipSet } from "../../src/game/scene/character-clip-set";
 import { createWeaponHandAttach } from "../../src/game/scene/runtime/weapon-visuals";
@@ -12,11 +12,6 @@ import type { NewMotion } from "./new-motion";
 const EYE_BELOW_HEAD = 0.085;
 /** The view tilts less than the head does: the eyes keep the horizon. */
 const PEEK_ROLL = THREE.MathUtils.degToRad(5);
-/** Half the time to get there, seconds. */
-const SPRINT_SECONDS = 0.16;
-const LEAN_SECONDS = 0.11;
-const CROUCH_DOWN_SECONDS = 0.13;
-const CROUCH_UP_SECONDS = 0.16;
 
 const FINGER = /Hand(Thumb|Index|Middle|Ring|Pinky)\d/;
 
@@ -37,11 +32,11 @@ async function loadGripFingers(definition: CharacterDefinition): Promise<Map<str
 export class HumanDriver implements NewMotion {
   private readonly human: HumanBody;
   private readonly motion: HumanMotion;
-  private readonly lean = createEased();
-  private readonly crouch = createEased();
-  private readonly sprint = createEased();
+  private readonly easing = new StanceEasing();
+  private readonly keys: StanceKeys = { crouch: 0, lean: 0, sprint: 0, aim: 0 };
   private readonly input: HumanMotionInput = {
-    velocityRight: 0, velocityForward: 0, crouch: 0, lean: 0, sprint: 0, aimPitch: 0, firstPerson: false, pistol: false,
+    velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false, crouch: 0, lean: 0,
+    sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: false, pistol: false,
   };
 
   private constructor(human: HumanBody) {
@@ -62,34 +57,43 @@ export class HumanDriver implements NewMotion {
     return "made by code (src/game/anim)";
   }
 
-  private request(input: MotionInput): void {
-    this.input.velocityRight = input.velocityRight;
-    this.input.velocityForward = input.velocityForward;
-    this.input.sprint = this.sprint.value;
-    this.input.aimPitch = input.aimPitch;
-    this.input.firstPerson = input.firstPerson;
-    this.input.pistol = input.pistol;
-    this.input.lean = this.lean.value;
-    this.input.crouch = this.crouch.value;
+  private press({ command, sliding }: MotionInput): StanceKeys {
+    const { keys } = this;
+    keys.crouch = command.crouched || sliding ? 1 : 0;
+    keys.lean = command.lean;
+    keys.sprint = command.tier === "sprint" && !keys.crouch ? 1 : 0;
+    keys.aim = command.aiming ? 1 : 0;
+    return keys;
+  }
+
+  private request(from: MotionInput): HumanMotionInput {
+    const { input, easing } = this;
+    input.velocityRight = from.velocityRight;
+    input.velocityForward = from.velocityForward;
+    input.verticalSpeed = from.verticalSpeed;
+    input.grounded = from.grounded;
+    input.sliding = from.sliding;
+    input.aimPitch = from.aimPitch;
+    input.aimYaw = from.aimYaw;
+    input.firstPerson = from.firstPerson;
+    input.pistol = from.pistol;
+    input.crouch = easing.crouch;
+    input.lean = easing.lean;
+    input.sprint = easing.sprint;
+    input.aim = easing.aim;
+    return input;
   }
 
   settle(input: MotionInput): void {
-    setEased(this.lean, input.command.lean);
-    setEased(this.crouch, input.command.crouched ? 1 : 0);
-    setEased(this.sprint, input.command.tier === "sprint" ? 1 : 0);
+    this.easing.snap(this.press(input));
     this.motion.reset();
-    this.request(input);
-    this.motion.update(this.input, 0);
+    this.motion.update(this.request(input), 0);
   }
 
   step(input: MotionInput, dt: number): void {
-    const { command } = input;
     // From the keys: the game's own easing starts at full speed, which jerks the head.
-    easeTowards(this.lean, command.lean, LEAN_SECONDS, dt);
-    easeTowards(this.sprint, command.tier === "sprint" ? 1 : 0, SPRINT_SECONDS, dt);
-    easeTowards(this.crouch, command.crouched ? 1 : 0, command.crouched ? CROUCH_DOWN_SECONDS : CROUCH_UP_SECONDS, dt);
-    this.request(input);
-    this.motion.update(this.input, dt);
+    this.easing.step(this.press(input), dt);
+    this.motion.update(this.request(input), dt);
   }
 
   bodyYaw(): number {
@@ -101,7 +105,7 @@ export class HumanDriver implements NewMotion {
     const { head } = this.human;
     out.right = -head.x;
     out.height = head.y - EYE_BELOW_HEAD;
-    out.roll = -this.lean.value * PEEK_ROLL;
+    out.roll = -this.easing.lean * PEEK_ROLL;
   }
 
   cycleSeconds(): number {

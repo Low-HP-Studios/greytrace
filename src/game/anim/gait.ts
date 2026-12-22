@@ -17,6 +17,8 @@ export type Gait = {
   /** Steps a minute at `speed`; other speeds share the change between longer and quicker steps. */
   cadence: number;
   speed: number;
+  /** Below this speed the steps only get shorter, not slower (m/s). */
+  slowest: number;
   /** Share of the cycle a foot is on the ground; under 0.5 there is a flight. */
   duty: number;
   /** Middle of the ground contact ahead of the hips, along the way the legs face. */
@@ -62,7 +64,7 @@ export type Gait = {
 };
 
 export const GAIT_KEYS = [
-  "cadence", "speed", "duty", "ahead", "width", "hipHeight", "bounce", "bounceLow", "sway", "chestSway", "pelvisYaw",
+  "cadence", "speed", "slowest", "duty", "ahead", "width", "hipHeight", "bounce", "bounceLow", "sway", "chestSway", "pelvisYaw",
   "pelvisDrop", "chestYaw", "hipFold", "chestFold", "hipLean", "chestLean", "leanRock", "land", "flatAt", "heelUpAt", "leave", "thigh",
   "thighAt", "knee", "kneeAt", "ankle", "clear", "toeOut",
 ] as const satisfies readonly (keyof Gait)[];
@@ -84,8 +86,6 @@ export type Heading = {
 const TAU = Math.PI * 2;
 /** Longer steps take this share of a speed change, quicker ones the rest. */
 const STRIDE_SHARE = 0.55;
-/** Below this speed the steps only get shorter, not slower (m/s). */
-const SLOWEST = 2.5;
 const EPS = 0.004;
 /** The hips sink until a landing or leaving leg is no longer than this share of its length. */
 const LONGEST_STEP = 0.965;
@@ -118,8 +118,19 @@ const _leaveBefore = state();
 const _land = state();
 const _landAfter = state();
 
+/** The swing being worked out: how far through it is, and how many of its lengths a second EPS stands for. */
+const swing = { t: 0, rate: 0 };
+/** A joint's way through the swing, over `peak` at `when`; it meets the landing at `give` times its speed. */
+function swingCurve(key: keyof LegState, peak: number, when: number, give: number): number {
+  const { t, rate } = swing;
+  return through(
+    _leave[key], (_leave[key] - _leaveBefore[key]) * rate, peak, when,
+    _land[key], (_landAfter[key] - _land[key]) * rate * give, t,
+  );
+}
+
 export function cycleSeconds(gait: Gait, speed: number): number {
-  const ratio = Math.max(speed, SLOWEST) / gait.speed;
+  const ratio = Math.max(speed, gait.slowest) / gait.speed;
   return 120 / (gait.cadence * ratio ** (1 - STRIDE_SHARE));
 }
 
@@ -241,11 +252,6 @@ export class GaitLegs {
       this.standAt(gait, heading, leg, u / gait.duty, travel, this.ground[index]);
       foot.yaw = heading.legYaw + leg.side * gait.toeOut;
       foot.kneeYaw = heading.legYaw + leg.side * gait.toeOut * 0.6;
-      const at = (share: number, into: LegState) => {
-        trunk(share - offset, scratch);
-        body.placeTrunk(scratch);
-        this.legAt(gait, heading, leg, share, travel, into);
-      };
       if (u < gait.duty) {
         trunk(phase, scratch);
         body.placeTrunk(scratch);
@@ -253,24 +259,25 @@ export class GaitLegs {
         foot.pitch = contactPitch(gait, u / gait.duty);
         foot.toePitch = Math.min(0, foot.pitch);
       } else {
-        at(gait.duty, _leave);
-        at(gait.duty - EPS, _leaveBefore);
-        at(0, _land);
-        at(EPS, _landAfter);
-        const swing = 1 - gait.duty;
-        const t = (u - gait.duty) / swing;
-        const rate = swing / EPS;
-        const curve = (key: keyof LegState, peak: number, when: number, give = 1) => through(
-          _leave[key], (_leave[key] - _leaveBefore[key]) * rate, peak, when,
-          _land[key], (_landAfter[key] - _land[key]) * rate * give, t,
-        );
-        const thigh = curve("thigh", gait.thigh, gait.thighAt);
-        const free = curve("knee", gait.knee, gait.kneeAt, LANDING_GIVE);
+        trunk(gait.duty - offset, scratch);
+        this.legAt(gait, heading, leg, gait.duty, travel, scratch, _leave);
+        trunk(gait.duty - EPS - offset, scratch);
+        this.legAt(gait, heading, leg, gait.duty - EPS, travel, scratch, _leaveBefore);
+        trunk(-offset, scratch);
+        this.legAt(gait, heading, leg, 0, travel, scratch, _land);
+        trunk(EPS - offset, scratch);
+        this.legAt(gait, heading, leg, EPS, travel, scratch, _landAfter);
+        const t = (u - gait.duty) / (1 - gait.duty);
+        const rate = (1 - gait.duty) / EPS;
+        swing.t = t;
+        swing.rate = rate;
+        const thigh = swingCurve("thigh", gait.thigh, gait.thighAt, 1);
+        const free = swingCurve("knee", gait.knee, gait.kneeAt, LANDING_GIVE);
         const knee = free + lack(LEAST_KNEE - free, KNEE_EASE);
         const sideways = hermite(
           _leave.out, (_leave.out - _leaveBefore.out) * rate, _land.out, (_landAfter.out - _land.out) * rate, 1, t,
         );
-        foot.pitch = curve("pitch", gait.ankle, 0.42, FOOT_GIVE) - (thigh - knee);
+        foot.pitch = swingCurve("pitch", gait.ankle, 0.42, FOOT_GIVE) - (thigh - knee);
         trunk(phase, scratch);
         body.placeTrunk(scratch);
         this.fromHip(heading, leg, thigh, knee, sideways, _ankle);
@@ -314,7 +321,11 @@ export class GaitLegs {
     if (eased < reach) out.sub(hip).multiplyScalar(eased / reach).add(hip);
   }
 
-  private legAt(gait: Gait, heading: Heading, leg: Leg, u: number, travel: number, into: LegState): void {
+  /** The leg `u` of a cycle after its landing, hung from `trunk` as it is then. */
+  private legAt(
+    gait: Gait, heading: Heading, leg: Leg, u: number, travel: number, trunk: HumanPose, into: LegState,
+  ): void {
+    this.body.placeTrunk(trunk);
     this.contact(gait, heading, leg, u / gait.duty, travel, _ankle);
     this.body.hipJoint(leg, _hip);
     _ankle.sub(_hip);

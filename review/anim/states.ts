@@ -217,6 +217,20 @@ const startStop = (direction: MoveDirection, keys: Omit<Keys, "until" | "go"> = 
 ];
 const crouching = (keys: Keys[]): Keys[] => keys.map((entry) => ({ ...entry, crouched: true }));
 
+const TURN_AT_S = 0.2;
+const turning = (angle: number, seconds: number): Keys[] =>
+  [{ until: TURN_AT_S }, { until: TURN_AT_S + seconds, turn: angle / seconds }, { until: Infinity }];
+const jumping = (direction: MoveDirection | null, tier: MovingTier = "jog"): Keys[] => [
+  { until: 0.2, go: direction, tier }, { until: 0.4, go: direction, tier, jump: true }, { until: Infinity, go: direction, tier },
+];
+const dropping = (height: number): Keys[] =>
+  [{ until: 0.2, go: "f", ground: height }, { until: Infinity, go: "f" }];
+/** Sprint, slide, and what comes after it: a slide ends by itself or when the key is let go. */
+const sliding = (then: MoveDirection | null, held: boolean): Keys[] => [
+  { until: 0.4, go: "f", tier: "sprint" }, { until: 1.1, go: "f", tier: "sprint", crouched: true },
+  { until: Infinity, go: then, crouched: held },
+];
+
 /** Numbers in 0..1 that are the same for the same seed (mulberry32). */
 function randomNumbers(seed: number): () => number {
   let state = seed >>> 0;
@@ -313,6 +327,55 @@ export const LAB_STATES: readonly LabState[] = [
   script("jog-crouch-jog", "Jog, crouch walk, jog", "Change", [
     { until: 0.6, go: "f" }, { until: 1.5, go: "f", crouched: true }, { until: Infinity, go: "f" },
   ], { seconds: 2.4 }),
+  ...MOVE_DIRECTIONS.map((direction) =>
+    steady(`walk-${direction}`, `Walk ${DIRECTION_LABELS[direction]}`, "Walk", moving(direction, "walk"),
+      () => TODAY.walk, direction, `walk-${MIRRORED[direction]}`)),
+  script("go-walk", "Start and stop, walking", "Walk", startStop("f", { tier: "walk" })),
+  script("walk-jog-walk", "Walk, jog, walk", "Walk", [
+    { until: 0.8, go: "f", tier: "walk" }, { until: 1.6, go: "f" }, { until: Infinity, go: "f", tier: "walk" },
+  ], { seconds: 2.8 }),
+  steady("aim-idle", "Aiming, standing", "Aim", { ...STILL, aiming: true }, none),
+  ...(["f", "r", "l", "b"] as const).map((direction) =>
+    steady(`aim-${direction}`, `Aiming, ${DIRECTION_LABELS[direction]}`, "Aim",
+      { ...moving(direction, "jog"), aiming: true },
+      (set) => (set === "today" ? TODAY.jog : PLANNED_SPEEDS.jog[direction] * PLANNED_SPEEDS.aimShare),
+      direction, `aim-${MIRRORED[direction]}`)),
+  script("aim-in-out", "Gun up and down", "Aim", [
+    { until: SCENE_PRESS_S }, { until: SCENE_RELEASE_S, aiming: true }, { until: Infinity },
+  ]),
+  script("aim-sprint", "Sprint, then aim", "Aim", [
+    { until: 0.7, go: "f", tier: "sprint" }, { until: Infinity, go: "f", aiming: true },
+  ]),
+  script("turn-90-l", "Quarter turn left", "Turn", turning(Math.PI / 2, 0.3), { seconds: 1.6, mirror: "turn-90-r" }),
+  script("turn-90-r", "Quarter turn right", "Turn", turning(-Math.PI / 2, 0.3), { seconds: 1.6, mirror: "turn-90-l" }),
+  script("turn-30-l", "Small turn left", "Turn", turning(Math.PI / 6, 0.2), { seconds: 1.6 }),
+  script("turn-180", "Flick round", "Turn", turning(Math.PI, 0.16), { seconds: 1.6 }),
+  script("turn-slow", "Turning on and on, slowly", "Turn", [{ until: Infinity, turn: 1.4 }], { seconds: 4 }),
+  script("turn-fast", "Turning on and on, fast", "Turn", [{ until: Infinity, turn: 5 }], { seconds: 3 }),
+  script("turn-crouch", "Quarter turn, crouched", "Turn", crouching(turning(Math.PI / 2, 0.3)), { seconds: 1.6 }),
+  script("turn-jog", "Jogging round a corner", "Turn", [
+    { until: 0.5, go: "f" }, { until: 1.1, go: "f", turn: Math.PI / 1.2 }, { until: Infinity, go: "f" },
+  ]),
+  script("jump", "Jump, standing", "Air", jumping(null), { seconds: 1.6, holdAt: 0.5 }),
+  script("jump-jog", "Jump, jogging", "Air", jumping("f"), { seconds: 1.6, holdAt: 0.5 }),
+  script("jump-sprint", "Jump, sprinting", "Air", jumping("f", "sprint"), { seconds: 1.6, holdAt: 0.5 }),
+  script("jump-r", "Jump, going right", "Air", jumping("r"), { seconds: 1.6, holdAt: 0.5 }),
+  script("jump-b", "Jump, going back", "Air", jumping("b"), { seconds: 1.6, holdAt: 0.5 }),
+  script("jump-stop", "Jump, jogging, and stop", "Air", [
+    { until: 0.2, go: "f" }, { until: 0.4, go: "f", jump: true }, { until: Infinity },
+  ], { seconds: 1.8, holdAt: 0.5 }),
+  script("drop-1", "Off a ledge of 1 m", "Air", dropping(1), { seconds: 1.6, holdAt: 0.45, newOnly: true }),
+  script("drop-3", "Off a ledge of 3 m", "Air", dropping(3), { seconds: 1.8, holdAt: 0.6, newOnly: true }),
+  script("drop-3-still", "Off a ledge of 3 m, and stand", "Air", [
+    { until: 0.2, go: "f", ground: 3 }, { until: Infinity },
+  ], { seconds: 1.8, holdAt: 0.6, newOnly: true }),
+  script("slide-crouch", "Slide, then crouched on", "Slide", sliding("f", true), { seconds: 2.6, holdAt: 0.8 }),
+  script("slide-stop", "Slide, then crouched", "Slide", sliding(null, true), { seconds: 2.6, holdAt: 0.8 }),
+  script("slide-jog", "Slide, then jog", "Slide", sliding("f", false), { seconds: 2, holdAt: 0.8 }),
+  script("slide-jump", "Slide, then jump", "Slide", [
+    { until: 0.4, go: "f", tier: "sprint" }, { until: 0.9, go: "f", tier: "sprint", crouched: true },
+    { until: Infinity, go: "f", jump: true },
+  ], { seconds: 2, holdAt: 0.8 }),
   ...(["stand", "crouch", "mixed", "all"] as const).map((kind) => randomScene(kind, null)),
 ];
 

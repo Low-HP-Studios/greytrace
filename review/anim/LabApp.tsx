@@ -20,6 +20,11 @@ const PAD: Array<MoveDirection | null> = ["fl", "f", "fr", "l", null, "r", "bl",
 /** Scenes with a button each, under their own title. */
 const SCENE_GROUPS: ReadonlyArray<readonly [string, LabState["group"]]> = [
   ["Start, stop and change direction", "Change"],
+  ["Walk", "Walk"],
+  ["Aim down the sights", "Aim"],
+  ["Turn on the spot", "Turn"],
+  ["Jump, fall and land", "Air"],
+  ["Slide", "Slide"],
   ["Keys at random", "Random"],
 ];
 const PAD_SIGNS: Record<MoveDirection, string> = {

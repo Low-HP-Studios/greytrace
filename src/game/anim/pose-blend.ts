@@ -1,4 +1,3 @@
-import * as THREE from "three";
 import type { HumanPose } from "./human-pose";
 
 /**
@@ -71,6 +70,11 @@ function write(pose: HumanPose, from: Float64Array): void {
   }
 }
 
+/** How far a foot that keeps its place on the ground moves against the pose's own (metres and radians, body frame). */
+export type Slip = { x: number; z: number; yaw: number };
+/** A foot turned further than this from its place turns on its ball: the knee cannot follow (radians). */
+const MOST_FOOT_TURN = 50 * (Math.PI / 180);
+
 /** The step into a stop: seconds into it (negative: still waiting), null for none; and where it began. */
 type Step = { time: number | null; x: number; z: number; yaw: number };
 const step = (): Step => ({ time: null, x: 0, z: 0, yaw: 0 });
@@ -100,6 +104,19 @@ export class PoseBlend {
     return this.off[footStart(foot) + 1];
   }
 
+  offYaw(foot: number): number {
+    return this.off[footStart(foot) + 2];
+  }
+
+  /** Where a foot's ankle was put last. */
+  shownX(foot: number): number {
+    return this.shown[footStart(foot)];
+  }
+
+  shownZ(foot: number): number {
+    return this.shown[footStart(foot) + 1];
+  }
+
   /** Forget everything: the next pose stands as it is. */
   reset(): void {
     this.started = false;
@@ -121,27 +138,25 @@ export class PoseBlend {
     for (const one of steps) one.time = null;
     if (!stopping) return;
     // The foot in the air goes first, or else the one further from its place.
-    const distance = [0, 1].map((i) => Math.hypot(off[footStart(i)], off[footStart(i) + 1]));
+    const left = Math.hypot(this.offX(0), this.offZ(0));
+    const right = Math.hypot(this.offX(1), this.offZ(1));
     const height = shown[footStart(0) + PLANTED_VALUES] - shown[footStart(1) + PLANTED_VALUES];
-    const first = (Math.abs(height) > 0.03 ? height > 0 : distance[0] > distance[1]) ? 0 : 1;
-    steps.forEach((one, i) => {
-      if (distance[i] > NO_STEP) one.time = i === first ? 0 : -SECOND_STEP_AFTER;
-    });
+    const leftFirst = Math.abs(height) > 0.03 ? height > 0 : left > right;
+    if (left > NO_STEP) steps[0].time = leftFirst ? 0 : -SECOND_STEP_AFTER;
+    if (right > NO_STEP) steps[1].time = leftFirst ? -SECOND_STEP_AFTER : 0;
   }
 
   /**
    * Lays what is left of the old motion over `pose`. `changed`: this is the first
    * pose of another motion. `planted` says which feet that motion has on the
-   * ground, or null for a standing body. `slip`: how far a foot that keeps its
-   * place on the ground moves against the pose's own (metres, body frame, since
-   * the last call).
+   * ground, or null for a standing body. `slip` of each foot since the last call.
    */
   apply(
     pose: HumanPose,
     dt: number,
     changed: boolean,
     planted: readonly [boolean, boolean] | null,
-    slip: readonly [THREE.Vector2, THREE.Vector2],
+    slip: readonly [Slip, Slip],
   ): void {
     const { target, before, shown, speed, off, rate } = this;
     read(pose, target);
@@ -188,28 +203,37 @@ export class PoseBlend {
 
   /** A foot in the air changes its way no harder than a leg can: what is over waits for the next frames. */
   private holdBack(at: number, dt: number): void {
-    const { target, off, shown, speed } = this;
+    const { off } = this;
     const y = at + PLANTED_VALUES;
-    const pull = (i: number) => target[i] + off[i] - shown[i] - speed[i] * dt;
-    const pulled = Math.hypot(pull(at), pull(at + 1), pull(y));
+    const pullX = this.pull(at, dt);
+    const pullZ = this.pull(at + 1, dt);
+    const pullY = this.pull(y, dt);
+    const pulled = Math.hypot(pullX, pullZ, pullY);
     const most = HARDEST_PULL * dt * dt;
     if (pulled <= most) return;
     const over = 1 - most / pulled;
-    off[at] -= pull(at) * over;
-    off[at + 1] -= pull(at + 1) * over;
-    off[y] -= pull(y) * over;
+    off[at] -= pullX * over;
+    off[at + 1] -= pullZ * over;
+    off[y] -= pullY * over;
   }
 
-  private stay(foot: number, slip: THREE.Vector2): void {
+  /** How far a value goes this frame from where it was heading. */
+  private pull(i: number, dt: number): number {
+    return this.target[i] + this.off[i] - this.shown[i] - this.speed[i] * dt;
+  }
+
+  private stay(foot: number, slip: Slip): void {
     const { off, rate } = this;
     const at = footStart(foot);
     off[at] += slip.x;
-    off[at + 1] += slip.y;
+    off[at + 1] += slip.z;
+    const yaw = off[at + 2] + slip.yaw;
+    if (Math.abs(yaw) < MOST_FOOT_TURN || Math.abs(yaw) < Math.abs(off[at + 2])) off[at + 2] = yaw;
     rate.fill(0, at, at + PLANTED_VALUES);
   }
 
   /** The step to where the foot belongs; returns how high it lifts. */
-  private stepOn(foot: number, dt: number, slip: THREE.Vector2): number {
+  private stepOn(foot: number, dt: number, slip: Slip): number {
     const { off } = this;
     const one = this.steps[foot];
     const at = footStart(foot);

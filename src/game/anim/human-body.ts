@@ -181,13 +181,15 @@ export class HumanBody {
   private readonly chestCentre = new THREE.Vector3();
   private readonly handAttach: WeaponHandAttach | null;
   private readonly armScale: number;
+  private readonly fingers: { bone: THREE.Bone; hold: THREE.Quaternion }[] = [];
+  private pistol: boolean | null = null;
   private grasp: HandAttachPose | null = null;
 
   /** `fingers`: bone name -> local rotation, how the hands close on a gun. */
   constructor(
     readonly model: THREE.Object3D,
     handAttach: WeaponHandAttach | null,
-    private readonly fingers: ReadonlyMap<string, THREE.Quaternion> = new Map(),
+    fingers: ReadonlyMap<string, THREE.Quaternion> = new Map(),
   ) {
     this.scale = model.scale.x;
     this.handAttach = handAttach;
@@ -204,6 +206,10 @@ export class HumanBody {
       this.joints.set(bone.name, {
         bone, rest, at, offset: parent ? at.clone().sub(parent.at) : at.clone(), turn: new THREE.Quaternion(),
       });
+    });
+    fingers.forEach((hold, name) => {
+      const joint = this.joints.get(name);
+      if (joint) this.fingers.push({ bone: joint.bone, hold });
     });
     this.spine = Object.fromEntries(SPINE_BONES.map((name) => [name, this.joint(name)])) as Record<SpineBone, Joint>;
     this.clavicles = [this.joint("LeftShoulder"), this.joint("RightShoulder")];
@@ -336,6 +342,8 @@ export class HumanBody {
 
   /** The hold the gun needs: the pistols keep the base grip. */
   setPistol(pistol: boolean): void {
+    if (this.pistol === pistol) return;
+    this.pistol = pistol;
     this.grasp = this.handAttach && clipHandAttach(this.handAttach, pistol ? "pistol" : "rifle");
   }
 
@@ -344,7 +352,8 @@ export class HumanBody {
     const { gun } = pose;
     const { Spine2 } = this.spine;
     const [left, right] = this.arms;
-    for (const [i, clavicle] of this.clavicles.entries()) {
+    for (let i = 0; i < 2; i += 1) {
+      const clavicle = this.clavicles[i];
       const side = i === 0 ? 1 : -1;
       // Forward round the ribs, and up.
       clavicle.turn.copy(Spine2.turn)
@@ -352,7 +361,7 @@ export class HumanBody {
         .multiply(_q.set(0, 0, side * Math.sin(gun.shoulderUp[i] / 2), Math.cos(gun.shoulderUp[i] / 2)));
       this.write(clavicle, Spine2);
     }
-    for (const [name, rotation] of this.fingers) this.joints.get(name)?.bone.quaternion.copy(rotation);
+    for (let i = 0; i < this.fingers.length; i += 1) this.fingers[i].bone.quaternion.copy(this.fingers[i].hold);
     if (left) resetArmStretch(left);
     if (right) resetArmStretch(right);
     this.model.updateMatrixWorld(true);
