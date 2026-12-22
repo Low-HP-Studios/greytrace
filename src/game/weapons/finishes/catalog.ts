@@ -61,6 +61,8 @@ export type WeaponFinish = {
   name: string;
   /** One line for the loadout screen. */
   description: string;
+  /** Three colours for a plain swatch, where the zones do not say enough. */
+  swatch?: readonly [string, string, string];
   zones: Partial<Record<FinishZone, ZoneFinish>>;
 };
 
@@ -76,6 +78,7 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
     id: "factory",
     name: "Factory",
     description: "Graphite metal and sand polymer, as it left the works.",
+    swatch: ["#3b4048", "#2a2d32", "#b79f78"],
     zones: {},
   },
   {
@@ -127,6 +130,7 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
     id: "weld-bloom",
     name: "Weld Bloom",
     description: "Bare brushed titanium with heat colours blooming from every edge.",
+    swatch: ["#a9a6a0", "#8a4f86", "#3f62a8"],
     zones: {
       shell: { pattern: "heat", base: "#a9a6a0", roughness: 0.36, metalness: 0.9, wear: 0 },
       guard: { pattern: "heat", base: "#a9a6a0", roughness: 0.36, metalness: 0.9, wear: 0 },

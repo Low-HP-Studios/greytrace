@@ -822,6 +822,94 @@ html {
   );
 }
 
+/* Finish: the gun on a small stage, and a close-up of it per finish. */
+.gt-finish {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 0.5rem;
+}
+
+.gt-finish-stage {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  padding: 0.6rem 0.85rem 0.8rem;
+  border: 1px solid var(--gt-line);
+  background: linear-gradient(180deg, rgba(58, 65, 71, 0.55), rgba(21, 24, 27, 0.88) 78%);
+}
+
+.gt-finish-stage .gt-gun-preview {
+  height: clamp(6rem, 15vh, 11rem);
+}
+
+.gt-finish-text {
+  display: grid;
+  gap: 0.15rem;
+  min-height: 3.6rem;
+  margin: 0;
+  color: rgba(235, 233, 228, 0.75);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.gt-finish-text strong {
+  color: var(--gt-chalk);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.gt-finish-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  align-content: start;
+}
+
+.gt-finish-swatch {
+  appearance: none;
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.3rem 0.3rem 0.45rem;
+  border: 1px solid var(--gt-line);
+  border-radius: 0;
+  background: rgba(21, 24, 27, 0.88);
+  color: rgba(235, 233, 228, 0.8);
+  font-family: var(--gt-font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.gt-finish-swatch:hover {
+  border-color: var(--gt-line-strong);
+  color: var(--gt-chalk);
+}
+
+.gt-finish-swatch.is-picked {
+  border-color: var(--gt-tracer);
+  background: rgba(40, 22, 14, 0.9);
+  color: var(--gt-chalk);
+}
+
+.gt-finish-swatch:focus-visible {
+  outline-offset: 2px;
+}
+
+.gt-finish-chip {
+  display: block;
+  aspect-ratio: 14 / 9;
+  background-color: var(--gt-graphite-700);
+}
+
+.gt-finish-name {
+  overflow: hidden;
+  padding: 0 0.2rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .gt-chip-row {
   display: flex;
   flex-wrap: wrap;
@@ -1454,6 +1542,10 @@ html {
 
   .gt-loadout {
     grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+
+  .gt-finish {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .gt-career-grid {

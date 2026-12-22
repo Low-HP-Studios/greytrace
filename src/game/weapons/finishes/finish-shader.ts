@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { getFinish, FINISH_PATTERNS, type FinishId } from "./catalog";
-import { DETAIL_TILE_MM, getFinishDetailTexture } from "./detail-texture";
+import { DETAIL_TILE_MM } from "./detail-texture";
 import { FINISH_ZONES } from "./zones";
 
 /**
@@ -76,7 +76,7 @@ function getFinishValues(id: FinishId): FinishValues {
   return values;
 }
 
-export function createFinishUniforms(id: FinishId): FinishUniforms {
+export function createFinishUniforms(id: FinishId, detail: THREE.Texture): FinishUniforms {
   const values = getFinishValues(id);
   return {
     uFinOn: { value: values.on },
@@ -85,7 +85,7 @@ export function createFinishUniforms(id: FinishId): FinishUniforms {
     uFinLine: { value: values.line },
     uFinSurface: { value: values.surface },
     uFinBox: { value: new THREE.Vector3(0, 1, 1) },
-    uFinDetail: { value: getFinishDetailTexture() },
+    uFinDetail: { value: detail },
   };
 }
 

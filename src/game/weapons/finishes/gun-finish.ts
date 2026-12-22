@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { GunRig } from "../gun-rig";
 import { DEFAULT_FINISH_ID, type FinishId } from "./catalog";
+import { getFinishDetailTexture } from "./detail-texture";
 import {
   addFinishShader,
   createFinishUniforms,
@@ -94,15 +95,20 @@ function buildFinishAttribute(
 export class GunFinish {
   private readonly uniforms: FinishUniforms;
   private readonly edges = new Map<THREE.BufferGeometry, THREE.Texture>();
+  private readonly materials: THREE.Material[] = [];
   private current: FinishId;
 
   /**
    * Call right after buildGunRig, before the rig is moved or cloned: the
    * parts must be at rest. `dress` then puts the shader on each instance.
    */
-  constructor(rig: GunRig, sources: readonly FinishSource[], initial: FinishId = DEFAULT_FINISH_ID) {
-    this.uniforms = createFinishUniforms(initial);
-    this.current = initial;
+  constructor(
+    rig: GunRig,
+    sources: readonly FinishSource[],
+    detail: THREE.Texture = getFinishDetailTexture(),
+  ) {
+    this.uniforms = createFinishUniforms(DEFAULT_FINISH_ID, detail);
+    this.current = DEFAULT_FINISH_ID;
     // The rig shares its geometry with the cached models: find each mesh's data by it.
     const known = new Map<THREE.BufferGeometry, { runs: number[]; data: ModelFinishData }>();
     for (const { scene, data } of sources) {
@@ -172,9 +178,19 @@ export class GunFinish {
         }
         addFinishShader(material, this.uniforms, edge);
         dressed.set(source, material);
+        this.materials.push(material);
       }
       mesh.material = material;
     });
+  }
+
+  /**
+   * Frees what this made, in the renderer that drew it. For throwaway rigs
+   * (menu pictures) only: the geometries share buffers with the cached model.
+   */
+  dispose() {
+    for (const material of this.materials) material.dispose();
+    for (const geometry of this.edges.keys()) geometry.dispose();
   }
 
   /** Shows another finish from the next frame on; costs nothing. */
