@@ -128,6 +128,11 @@ const MUZZLE_FLASH_MS = 40;
 /** Extra slack before recovery starts, so frame jitter never counts as a pause. */
 const SPRAY_GRACE_MS = 30;
 const SNIPER_MUZZLE_FLASH_MS = 70;
+/**
+ * A click this long before the gun is ready still fires as soon as it is
+ * (interval, bolt, reload or draw). A trigger that stays down waits for longer.
+ */
+const CLICK_BUFFER_MS = 150;
 /** Dry-fire clicks are at least this far apart. */
 const DRY_FIRE_MIN_INTERVAL_MS = 150;
 
@@ -162,6 +167,10 @@ function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
 }
 
+function pelletCone(definition: WeaponDefinition) {
+  return (definition.pellets ?? 1) > 1 ? definition.pelletSpread ?? 0 : 0;
+}
+
 export class WeaponSystem {
   private slotA: WeaponSlotState = emptySlot();
   private slotB: WeaponSlotState = emptySlot();
@@ -170,6 +179,7 @@ export class WeaponSystem {
 
   private triggerHeld = false;
   private triggerPressPending = false;
+  private triggerPressedAtMs = -Infinity;
   private nextShotAtMs = 0;
   private lastShotAtMs = -Infinity;
   private shotIndex = 0;
@@ -217,17 +227,28 @@ export class WeaponSystem {
   private tempSpreadRight = new THREE.Vector3();
   private tempSpreadUp = new THREE.Vector3();
 
-  setTriggerHeld(next: boolean) {
-    if (next && !this.triggerHeld) {
-      this.triggerPressPending = true;
-      this.dryFirePressPending = true;
-    }
-    if (!next) {
-      this.triggerPressPending = false;
-      this.dryFirePressPending = false;
-      this.dryFireRunOutAtMs = null;
-    }
-    this.triggerHeld = next;
+  /**
+   * The trigger went down. Called from the input event, not the frame, so a
+   * click that is over before the next frame still fires its shot.
+   */
+  pressTrigger(nowMs: number) {
+    this.triggerHeld = true;
+    this.triggerPressPending = true;
+    this.triggerPressedAtMs = nowMs;
+    this.dryFirePressPending = true;
+  }
+
+  /** The trigger went up. A click still waiting for the gun stays buffered. */
+  releaseTrigger() {
+    this.triggerHeld = false;
+    this.dryFireRunOutAtMs = null;
+  }
+
+  /** Lets go of the trigger and forgets a waiting click (pause, lost pointer). */
+  cancelTrigger() {
+    this.releaseTrigger();
+    this.triggerPressPending = false;
+    this.dryFirePressPending = false;
   }
 
   setMovementState(state: {
@@ -422,7 +443,6 @@ export class WeaponSystem {
     this.rechamberRestartPending = false;
     this.clearSwitchState();
     this.clearTracer();
-    this.triggerPressPending = false;
   }
 
   private applyPendingReloadCompletion(nowMs: number) {
@@ -477,28 +497,34 @@ export class WeaponSystem {
     return remaining <= 0 ? 0 : this.shotIndex * remaining;
   }
 
-  private resolveSpreadDegrees(definition: WeaponDefinition, bloomIndex: number) {
+  private resolveSpreadDegrees(
+    definition: WeaponDefinition,
+    bloomIndex: number,
+    aiming = this.aiming,
+    planarSpeed = this.planarSpeed,
+    grounded = this.grounded,
+  ) {
     const profile = definition.spread;
     const bloom = Math.max(
       profile.minBloom,
       Math.min(profile.maxBloom, bloomIndex * profile.perShot),
     );
     let cone = Math.max(0, profile.base + bloom);
-    if (this.aiming) {
+    if (aiming) {
       cone *= profile.adsMultiplier;
     }
 
     const moveT = clamp01(
-      (this.planarSpeed - ACCURATE_SPEED) / (MOVE_REFERENCE_SPEED - ACCURATE_SPEED),
+      (planarSpeed - ACCURATE_SPEED) / (MOVE_REFERENCE_SPEED - ACCURATE_SPEED),
     );
     const sprintT = this.sprinting
       ? clamp01(
-        (this.planarSpeed - MOVE_REFERENCE_SPEED) /
+        (planarSpeed - MOVE_REFERENCE_SPEED) /
           (SPRINT_REFERENCE_SPEED - MOVE_REFERENCE_SPEED),
       )
       : 0;
     cone += profile.move * moveT + profile.sprint * sprintT;
-    if (!this.grounded) {
+    if (!grounded) {
       cone += profile.air;
     }
     if (this.crouched) {
@@ -507,14 +533,22 @@ export class WeaponSystem {
     return cone;
   }
 
-  /** Current spread cone of the raised gun, in degrees (for crosshair feedback). */
-  getCurrentSpreadDegrees(): number {
+  /** Largest angle the raised gun's next shot can miss the aim by, in degrees. */
+  getCurrentSpreadDegrees(nowMs: number): number {
     const definition = this.resolveRaisedDefinition();
     return definition
       ? this.resolveSpreadDegrees(
         definition,
-        this.recoveredSprayIndex(performance.now(), definition),
-      )
+        this.recoveredSprayIndex(nowMs, definition),
+      ) + pelletCone(definition)
+      : 0;
+  }
+
+  /** The same for a first shot, aimed and standing still. */
+  getStillAimedSpreadDegrees(): number {
+    const definition = this.resolveRaisedDefinition();
+    return definition
+      ? this.resolveSpreadDegrees(definition, 0, true, 0, true) + pelletCone(definition)
       : 0;
   }
 
@@ -537,10 +571,10 @@ export class WeaponSystem {
     if (this.burstRemaining > 0) {
       return true;
     }
-    if (definition.fireMode === 'auto') {
-      return this.triggerHeld;
+    if (this.triggerPressPending) {
+      return true;
     }
-    return this.triggerPressPending;
+    return definition.fireMode === 'auto' && this.triggerHeld;
   }
 
   update(
@@ -548,6 +582,20 @@ export class WeaponSystem {
     nowMs: number,
     camera: THREE.Camera,
   ): WeaponShotEvent[] {
+    const shotEvents = this.resolveShots(nowMs, camera);
+    // Checked after the shots, so every click gets at least one frame's
+    // chance to fire, however long that frame took.
+    if (
+      this.triggerPressPending &&
+      !this.triggerHeld &&
+      nowMs - this.triggerPressedAtMs >= CLICK_BUFFER_MS
+    ) {
+      this.triggerPressPending = false;
+    }
+    return shotEvents;
+  }
+
+  private resolveShots(nowMs: number, camera: THREE.Camera): WeaponShotEvent[] {
     const shotEvents: WeaponShotEvent[] = [];
     this.dryFireEvents.length = 0;
 
@@ -566,7 +614,9 @@ export class WeaponSystem {
     this.dryFirePressPending = false;
     if (activeSlot && definition && !this.isSwitching(nowMs)) {
       const dry = reloading || activeSlot.magAmmo <= 0;
-      if (pressed && dry) {
+      // A click the buffer will turn into a shot is not a dry one.
+      const readySoon = reloading && this.reloadUntilMs - nowMs < CLICK_BUFFER_MS;
+      if (pressed && dry && !readySoon) {
         this.emitDryFire(nowMs, definition.id);
       }
       if (this.dryFireRunOutAtMs !== null && nowMs >= this.dryFireRunOutAtMs) {
@@ -599,8 +649,12 @@ export class WeaponSystem {
     let guard = 0;
     while (guard < 4 && this.wantsToFire(definition) && nowMs >= this.nextShotAtMs) {
       guard += 1;
-      // An idle gun fires now; a gun mid-spray keeps its exact cadence.
-      const shotAtMs = this.nextShotAtMs < nowMs - 100 ? nowMs : this.nextShotAtMs;
+      // A gun mid-spray keeps its exact cadence, an idle one fires when it was
+      // clicked, so a late click never shortens the wait for the next shot.
+      const earliestMs = this.triggerPressPending && this.burstRemaining <= 0
+        ? Math.max(this.nextShotAtMs, this.triggerPressedAtMs)
+        : this.nextShotAtMs;
+      const shotAtMs = earliestMs < nowMs - 100 ? nowMs : earliestMs;
       this.fireOnce(definition, activeSlot, camera, nowMs, shotEvents);
       this.lastShotAtMs = shotAtMs;
 
@@ -609,15 +663,14 @@ export class WeaponSystem {
           this.burstRemaining = definition.burst.count - 1;
           this.triggerPressPending = false;
         } else {
+          // A click during the burst waits for the next one.
           this.burstRemaining -= 1;
         }
         this.nextShotAtMs = shotAtMs +
           (this.burstRemaining > 0 ? definition.burst.intervalMs : definition.fireIntervalMs);
       } else {
         this.nextShotAtMs = shotAtMs + definition.fireIntervalMs;
-        if (definition.fireMode !== 'auto') {
-          this.triggerPressPending = false;
-        }
+        this.triggerPressPending = false;
       }
 
       if (definition.fireMode === 'bolt' && definition.rechamberMs) {

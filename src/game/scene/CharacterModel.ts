@@ -1,5 +1,4 @@
 import {
-  type MutableRefObject,
   useCallback,
   useEffect,
   useRef,
@@ -11,7 +10,6 @@ import type { CharacterWeaponAttach } from "../characters";
 import {
   type ClipSetPlan,
   type ForwardGait,
-  type GtClipName,
   type GtFootstep,
   type GtMovementActionClip,
   getGtClipFootsteps,
@@ -26,10 +24,14 @@ import {
   type CharacterAnimState,
 } from "./scene-constants";
 
+import { ClipCrossfade } from "./runtime/clip-crossfade";
 import { shareCharacterSkeletons } from "./runtime/skeleton-share";
 
 /** Crossfade into and out of a movement action clip (slide, mantle, ...). */
 const MOVEMENT_ACTION_FADE_SECONDS = 0.1;
+/** Layers of a gt_rig clip set (runtime/clip-crossfade.ts). */
+const LEGS_LAYER = 0;
+const UPPER_BODY_LAYER = 1;
 
 export type CharacterFootstepSample = {
   normalizedTime: number;
@@ -45,6 +47,8 @@ export type CharacterModelResult = {
     state: CharacterAnimState,
     options?: CharacterAnimPlaybackOptions,
   ) => void;
+  /** Steps the fades and the mixer; call once per frame after `setAnimState`. */
+  updateAnimation: (delta: number) => void;
   getFootstepSample: () => CharacterFootstepSample | null;
 };
 
@@ -63,8 +67,6 @@ export type CharacterAnimPlaybackOptions = {
   lowerBodyState?: CharacterAnimState | null;
   lowerBodyFadeDurationSeconds?: number;
   upperBodyState?: CharacterAnimState | null;
-  upperBodySeekNormalizedTime?: number;
-  upperBodyDesiredDurationSeconds?: number;
   upperBodyFadeDurationSeconds?: number;
   /**
    * A movement action clip replaces the locomotion legs; one-shots are held
@@ -310,15 +312,14 @@ export function useCharacterModel(
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   // Actions are keyed by clip name and shared by the game states that map to
   // the same clip (see character-clip-set.ts).
-  const fullActionsRef = useRef<Map<string, THREE.AnimationAction>>(new Map());
   const lowerBodyActionsRef = useRef<Map<string, THREE.AnimationAction>>(
     new Map(),
   );
   const upperBodyActionsRef = useRef<Map<string, THREE.AnimationAction>>(
     new Map(),
   );
-  const currentBaseActionRef = useRef<THREE.AnimationAction | null>(null);
-  const currentUpperBodyActionRef = useRef<THREE.AnimationAction | null>(null);
+  // The legs and the upper body are two layers with their own fades.
+  const clipFadeRef = useRef<ClipCrossfade | null>(null);
   const baseGaitRef = useRef<{ gait: ForwardGait }>({ gait: "walk" });
   const footstepSampleRef = useRef<CharacterFootstepSample>({
     normalizedTime: 0,
@@ -393,10 +394,11 @@ export function useCharacterModel(
         mixerRef.current = mixer;
         clone.userData.__mixer = mixer;
         clone.userData.restPoseOnly = !clipSet;
+        const clipFade = new ClipCrossfade(2, isLocomotionGtClip);
+        clipFadeRef.current = clipFade;
         baseGaitRef.current.gait = "walk";
 
         const upperBodyBoneNames = collectUpperBodyBoneNames(clone);
-        const fullActions = new Map<string, THREE.AnimationAction>();
         const lowerBodyActions = new Map<string, THREE.AnimationAction>();
         const upperBodyActions = new Map<string, THREE.AnimationAction>();
         const registerActions = (
@@ -408,9 +410,6 @@ export function useCharacterModel(
             const boneName = splitTrackName(track.name).nodeName;
             return modelBoneNames.has(boneName);
           });
-          const fullAction = mixer.clipAction(sourceClip);
-          setActionOneShot(fullAction, oneShot);
-          fullActions.set(key, fullAction);
 
           const lowerBodyClip = cloneFilteredClip(
             sourceClip,
@@ -441,16 +440,14 @@ export function useCharacterModel(
             registerActions(clipName, clip.clone(), isOneShotGtClip(clipName));
           }
         }
-        fullActionsRef.current = fullActions;
         lowerBodyActionsRef.current = lowerBodyActions;
         upperBodyActionsRef.current = upperBodyActions;
 
         // Players spawn armed, so the body starts in its rifle idle.
-        const idleAction = fullActions.get("rifleIdle");
-        if (idleAction) {
-          idleAction.play();
-          currentBaseActionRef.current = idleAction;
-        }
+        const legs = lowerBodyActions.get("rifleIdle");
+        const upper = upperBodyActions.get("rifleIdle");
+        if (legs) clipFade.play(LEGS_LAYER, legs, { fade: 0, timeScale: 1 });
+        if (upper) clipFade.play(UPPER_BODY_LAYER, upper, { fade: 0, timeScale: 1 });
 
         setModel(clone);
       } catch (error) {
@@ -468,6 +465,7 @@ export function useCharacterModel(
         mixerRef.current.stopAllAction();
         mixerRef.current.uncacheRoot(mixerRef.current.getRoot());
         mixerRef.current = null;
+        clipFadeRef.current = null;
       }
       for (const material of ownedMaterials) material.dispose();
       ownedMaterials = [];
@@ -478,109 +476,23 @@ export function useCharacterModel(
     state: CharacterAnimState,
     options?: CharacterAnimPlaybackOptions,
   ) => {
+    const clipFade = clipFadeRef.current;
+    if (!clipFade) return;
     const fadeDuration = Math.max(0, options?.fadeDurationSeconds ?? 0.25);
-    const playLayer = (
-      currentActionRef: MutableRefObject<THREE.AnimationAction | null>,
-      actions: Map<string, THREE.AnimationAction>,
-      fallbackActions: Map<string, THREE.AnimationAction> | null,
-      clipName: GtClipName | null,
-      rate: number,
-      layerOptions: {
-        desiredDurationSeconds?: number;
-        fadeDurationSeconds: number;
-        seekNormalizedTime?: number;
-      },
-    ) => {
-      const target = clipName
-        ? actions.get(clipName) ?? fallbackActions?.get(clipName) ?? null
-        : null;
-      const currentAction = currentActionRef.current;
-      if (!clipName || !target) {
-        if (currentAction) {
-          currentAction.fadeOut(layerOptions.fadeDurationSeconds);
-          currentActionRef.current = null;
-        }
-        return;
-      }
-
-      // Seek/duration requests drive real one-shots only: a transition state
-      // that borrows a loop (crouch enter, run start, ...) just plays the loop.
-      const timed = isOneShotGtClip(clipName);
-      const seekNormalizedTime = !timed || layerOptions.seekNormalizedTime == null
-        ? null
-        : THREE.MathUtils.clamp(layerOptions.seekNormalizedTime, 0, 0.999);
-      const targetSpeed =
-        timed &&
-          layerOptions.desiredDurationSeconds &&
-          layerOptions.desiredDurationSeconds > 0
-          ? target.getClip().duration / layerOptions.desiredDurationSeconds
-          : rate;
-
-      if (currentAction && currentAction !== target) {
-        // Phase sync: carry over gait cycle position between looping locomotion states
-        const shouldPhaseSync = seekNormalizedTime === null &&
-          isLocomotionGtClip(currentAction.getClip().name) &&
-          isLocomotionGtClip(clipName);
-
-        target.reset();
-
-        if (shouldPhaseSync) {
-          const srcDur = currentAction.getClip().duration;
-          if (srcDur > 0) {
-            const normalizedPhase = (currentAction.time / srcDur) % 1;
-            target.time = normalizedPhase * target.getClip().duration;
-          }
-        } else if (seekNormalizedTime !== null) {
-          target.time = target.getClip().duration * seekNormalizedTime;
-        }
-
-        target.setEffectiveWeight(1);
-        target.setEffectiveTimeScale(targetSpeed);
-        target.timeScale = targetSpeed;
-        target.play();
-
-        // crossFadeFrom: synchronized weight interpolation (weights sum to 1.0)
-        // warp=false: we control timeScale ourselves via the clip's rate
-        target.crossFadeFrom(currentAction, layerOptions.fadeDurationSeconds, false);
-      } else if (currentAction !== target) {
-        // No current action — just fade in from scratch
-        target.reset();
-        if (seekNormalizedTime !== null) {
-          target.time = target.getClip().duration * seekNormalizedTime;
-        }
-        target.setEffectiveWeight(1);
-        target.setEffectiveTimeScale(targetSpeed);
-        target.timeScale = targetSpeed;
-        target.fadeIn(layerOptions.fadeDurationSeconds).play();
-      } else {
-        // Same action — just update speed and optionally seek
-        target.setEffectiveTimeScale(targetSpeed);
-        target.timeScale = targetSpeed;
-        if (seekNormalizedTime !== null) {
-          target.time = target.getClip().duration * seekNormalizedTime;
-          target.play();
-        }
-      }
-
-      currentActionRef.current = target;
-    };
-
     const lowerOverlayState = options?.lowerBodyState ?? null;
-    const upperOverlayState = options?.upperBodyState ?? null;
     const upperFadeDuration = Math.max(
       0,
       options?.upperBodyFadeDurationSeconds ?? fadeDuration,
     );
 
-    // One clip drives the legs (or the whole body) and, when the upper body
-    // does something else (aim, reload), a second clip replaces it from spine1
-    // up. The base then plays its lower-body-only action so the two never
-    // blend on the same bones.
+    // The legs and the upper body (spine1 up) are two layers with their own
+    // fades. The upper body plays the legs' clip unless it does something else
+    // (aim, pistol, reload).
     const plan = resolveClipSetPlan(
       {
         state,
         lowerState: lowerOverlayState,
-        upperState: upperOverlayState,
+        upperState: options?.upperBodyState ?? null,
         groundSpeed: options?.groundSpeed ?? 0,
         armed: options?.weaponEquipped,
         aiming: options?.aiming,
@@ -591,40 +503,50 @@ export function useCharacterModel(
       baseGaitRef.current,
       clipSetPlanRef.current,
     );
-    const legsFadeDuration = lowerOverlayState
+    const playClip = (
+      layer: number,
+      actions: Map<string, THREE.AnimationAction>,
+      clipName: string,
+      rate: number,
+      fade: number,
+    ) => {
+      const action = actions.get(clipName);
+      if (!action) return;
+      // Only real one-shots are seeked: a transition state that borrows a loop
+      // (crouch enter, run start, ...) just plays the loop.
+      const seek = options?.movementAction && isOneShotGtClip(clipName) &&
+          clipName === plan.legs
+        ? THREE.MathUtils.clamp(options.movementActionProgress ?? 0, 0, 0.999)
+        : null;
+      clipFade.play(layer, action, { fade, timeScale: rate, seek });
+    };
+    const legsFade = options?.movementAction
+      ? MOVEMENT_ACTION_FADE_SECONDS
+      : lowerOverlayState
       ? Math.max(0, options?.lowerBodyFadeDurationSeconds ?? fadeDuration)
       : fadeDuration;
-    playLayer(
-      currentBaseActionRef,
-      plan.upper ? lowerBodyActionsRef.current : fullActionsRef.current,
-      plan.upper ? fullActionsRef.current : null,
-      plan.legs,
-      plan.legsRate,
-      {
-        fadeDurationSeconds: options?.movementAction
-          ? MOVEMENT_ACTION_FADE_SECONDS
-          : legsFadeDuration,
-        seekNormalizedTime: options?.movementAction
-          ? options.movementActionProgress
-          : undefined,
-      },
-    );
-    playLayer(
-      currentUpperBodyActionRef,
-      upperBodyActionsRef.current,
-      null,
-      plan.upper,
-      plan.upperRate,
-      {
-        desiredDurationSeconds: options?.upperBodyDesiredDurationSeconds,
-        fadeDurationSeconds: upperFadeDuration,
-        seekNormalizedTime: options?.upperBodySeekNormalizedTime,
-      },
-    );
+    playClip(LEGS_LAYER, lowerBodyActionsRef.current, plan.legs, plan.legsRate, legsFade);
+    // Without an upper-body clip of its own the torso follows the legs clip.
+    if (plan.upper) {
+      playClip(
+        UPPER_BODY_LAYER,
+        upperBodyActionsRef.current,
+        plan.upper,
+        plan.upperRate,
+        upperFadeDuration,
+      );
+    } else {
+      playClip(UPPER_BODY_LAYER, upperBodyActionsRef.current, plan.legs, plan.legsRate, legsFade);
+    }
+  }, []);
+
+  const updateAnimation = useCallback((delta: number) => {
+    clipFadeRef.current?.update(delta);
+    mixerRef.current?.update(delta);
   }, []);
 
   const getFootstepSample = useCallback((): CharacterFootstepSample | null => {
-    const action = currentBaseActionRef.current;
+    const action = clipFadeRef.current?.current(LEGS_LAYER);
     if (!action) return null;
     const clip = action.getClip();
     if (!isLocomotionGtClip(clip.name) || !(clip.duration > 0)) return null;
@@ -636,5 +558,5 @@ export function useCharacterModel(
     return sample;
   }, []);
 
-  return { model, ready, setAnimState, getFootstepSample };
+  return { model, ready, setAnimState, updateAnimation, getFootstepSample };
 }

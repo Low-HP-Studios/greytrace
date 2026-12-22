@@ -7,6 +7,7 @@ import {
   type WeaponId,
   type WeaponLoadout,
 } from "../weapons/catalog";
+import { makeViewModel } from "./runtime/view-model";
 import { buildGunRig, type GunRig } from "../weapons/gun-rig";
 import { buildGunCollision, type GunCollision } from "../weapons/gun-collision";
 import { createGunParts, type GunParts } from "../weapons/gun-parts";
@@ -143,6 +144,8 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   const back = new THREE.Group();
   back.name = `gun-${id}-back`;
   back.add(backRoot);
+  // The held gun keeps its size on screen while the sights zoom the world in.
+  makeViewModel(rig.root);
 
   const muzzle = rig.muzzle ??
     new THREE.Vector3(rig.center.x, rig.center.y, rig.center.z + rig.length / 2);

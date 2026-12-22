@@ -183,6 +183,12 @@ code {
   opacity: 0.24;
 }
 
+/* The canvas takes focus on every resume; after a key press the browser would
+   draw its focus ring around the whole view. */
+.app-shell canvas:focus {
+  outline: none;
+}
+
 .click-to-continue-overlay {
   position: fixed;
   inset: 0;
@@ -294,7 +300,6 @@ code {
   pointer-events: none;
   width: 0;
   height: 0;
-  --sniper-cycle-progress: 1;
   --ch-color: #eff7ff;
   --ch-outline-enabled: 1;
   --ch-outline-thickness: 1;
@@ -307,6 +312,15 @@ code {
   --ch-outer-length: 7;
   --ch-outer-thickness: 2;
   --ch-outer-gap: 13;
+}
+
+/* While aiming: four short ticks at the edge of the spread, once moving or
+   spraying opens it. Still and aimed there is nothing over the sights. */
+.crosshair.ads-spread {
+  --ch-inner-length: 7 !important;
+  --ch-inner-thickness: 2 !important;
+  --ch-inner-gap: var(--ch-spread, 0) !important;
+  opacity: var(--ads-spread-cue, 0);
 }
 
 .crosshair-center {
@@ -421,32 +435,52 @@ code {
   left: calc(var(--ch-outer-gap) * 1px);
 }
 
-.crosshair-progress {
+/* Bolt cycle (hud/RechamberRing.tsx). Plain strokes: a masked gradient here
+   built its shader at the first shot and froze that frame for 60 ms. */
+.rechamber-ring {
   position: absolute;
-  inset: clamp(-11px, -0.95vw, -8px);
-  border-radius: 50%;
-  opacity: 0;
-  z-index: 1;
-  background: conic-gradient(
-    from -90deg,
-    rgba(255, 171, 66, 0.92) calc(var(--sniper-cycle-progress) * 1turn),
-    rgba(255, 171, 66, 0.12) 0
-  );
-  -webkit-mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 2px),
-    #000 calc(100% - 2px)
-  );
-  mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 2px),
-    #000 calc(100% - 2px)
-  );
-  transition: opacity 100ms ease;
+  overflow: visible;
+  pointer-events: none;
 }
 
-.crosshair.rechambering .crosshair-progress.active {
-  opacity: 1;
+.rechamber-ring.around-crosshair {
+  left: 50%;
+  top: 50%;
+  width: clamp(16px, 1.9vw, 22px);
+  height: clamp(16px, 1.9vw, 22px);
+  transform: translate(-50%, -50%);
+}
+
+.rechamber-ring.around-scope {
+  --ring-out: clamp(6px, 0.8vw, 10px);
+  left: calc(var(--ring-out) * -1);
+  top: calc(var(--ring-out) * -1);
+  width: calc(100% + var(--ring-out) * 2);
+  height: calc(100% + var(--ring-out) * 2);
+}
+
+.rechamber-ring circle {
+  fill: none;
+  stroke-width: 2px;
+}
+
+.rechamber-ring .track {
+  stroke: rgba(255, 171, 66, 0.16);
+}
+
+.rechamber-ring .fill {
+  stroke: rgba(255, 171, 66, 0.92);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  animation: rechamber-fill var(--cycle-ms) linear var(--cycle-elapsed) forwards;
+}
+
+@keyframes rechamber-fill {
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 .crosshair-preview-panel {
@@ -632,27 +666,6 @@ code {
   top: calc(50% + clamp(78px, 6.8vw, 108px));
 }
 
-.scope-rechamber {
-  position: absolute;
-  inset: clamp(-10px, -0.8vw, -6px);
-  border-radius: 50%;
-  opacity: 0.92;
-  background: conic-gradient(
-    from -90deg,
-    rgba(255, 171, 66, 0.9) calc(var(--sniper-cycle-progress) * 1turn),
-    rgba(255, 171, 66, 0.12) 0
-  );
-  -webkit-mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 2px),
-    #000 calc(100% - 2px)
-  );
-  mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 2px),
-    #000 calc(100% - 2px)
-  );
-}
 
 .hit-marker {
   --hit-marker-color: #eff7ff;
@@ -664,13 +677,8 @@ code {
   width: clamp(10px, 0.95vw, 14px);
   height: clamp(10px, 0.95vw, 14px);
   transform: translate(-50%, -50%);
+  /* Shown, popped and faded by hud/HitFeedback.tsx, once per hit. */
   opacity: 0;
-  transition: opacity 80ms ease;
-}
-
-.hit-marker.visible {
-  opacity: 1;
-  animation: hit-marker-pop 140ms ease-out;
 }
 
 .hit-marker::before,
@@ -715,19 +723,10 @@ code {
     drop-shadow(0 0 14px rgba(255, 171, 66, 0.55));
 }
 
-@keyframes hit-marker-pop {
-  0% {
-    transform: translate(-50%, -50%) scale(0.84);
-    opacity: 0;
-  }
-  55% {
-    transform: translate(-50%, -50%) scale(1.08);
-    opacity: 1;
-  }
-  100% {
-    transform: translate(-50%, -50%) scale(1);
-    opacity: 1;
-  }
+/* Not zero: the browser would skip drawing it. */
+.hit-feedback-warmup .hit-marker,
+.hit-feedback-warmup .damage-numbers-container {
+  opacity: 0.01;
 }
 
 .damage-numbers-container {
@@ -788,11 +787,19 @@ code {
   }
 }
 
+/* 0 to 1 and back on a kill, animated by hud/HitFeedback.tsx. */
+@property --kill-pulse {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
 .kill-pulse-overlay {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0;
+  visibility: hidden;
+  opacity: calc(var(--kill-pulse) * 0.72);
   z-index: 24;
   overflow: hidden;
   border-radius: inherit;
@@ -1443,7 +1450,6 @@ code {
   .switch-track,
   .switch-thumb,
   .keybind-btn,
-  .crosshair-progress,
   .hit-marker {
     transition: none !important;
     animation: none !important;

@@ -1,17 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
+import {
+  exitFullscreen,
+  isFullscreen,
+  isFullscreenSupported,
+  requestFullscreen,
+} from "../session-input";
 
 /** "Don't ask again" for the fullscreen prompt. */
 const PROMPT_DISMISSED_KEY = "greytrace.fullscreen-prompt.v1";
-
-export function isFullscreenSupported(): boolean {
-  return typeof document !== "undefined" &&
-    document.fullscreenEnabled === true &&
-    typeof document.documentElement.requestFullscreen === "function";
-}
-
-function isFullscreen(): boolean {
-  return typeof document !== "undefined" && document.fullscreenElement !== null;
-}
 
 function readPromptDismissed(): boolean {
   try {
@@ -29,19 +25,6 @@ function writePromptDismissed() {
   }
 }
 
-/** Must run inside a click handler: browsers only allow fullscreen on a user gesture. */
-export function requestFullscreen(): void {
-  if (!isFullscreenSupported() || isFullscreen()) return;
-  document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {
-    // Refused (no gesture, iframe policy): stay windowed.
-  });
-}
-
-export function exitFullscreen(): void {
-  if (!isFullscreen()) return;
-  void document.exitFullscreen().catch(() => {});
-}
-
 // "Not now" lasts until the page reloads; "Don't ask again" is stored.
 let promptClosedThisVisit = false;
 
@@ -57,7 +40,7 @@ export type FullscreenState = {
 };
 
 /**
- * Fullscreen state for the menu. Leaving fullscreen (Esc, F11, the browser's
+ * Fullscreen state for the menus. Leaving fullscreen (holding Esc, F11, the browser's
  * own controls) is simply followed: the toggle in the top bar flips back and
  * the prompt stays closed once it has been answered.
  */

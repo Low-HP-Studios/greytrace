@@ -75,6 +75,21 @@ export function GraphicsTab({
   return (
     <div className="menu-sections">
       <MenuSection
+        title="Display"
+        blurb="In fullscreen, Esc pauses and resumes. Hold Esc to leave fullscreen."
+      >
+        <SwitchRow
+          label="Play in fullscreen"
+          hint="Play opens fullscreen. In a window the browser takes Esc, and resuming needs Enter or a click."
+          checked={settings.windowMode === "fullscreen"}
+          onChange={(checked) =>
+            setSettings((prev) => ({
+              ...prev,
+              windowMode: checked ? "fullscreen" : "windowed",
+            }))}
+        />
+      </MenuSection>
+      <MenuSection
         title="Quality preset"
         blurb="Low suits older laptops; High suits strong desktop GPUs. Changing an option under Render quality switches to Custom."
       >
