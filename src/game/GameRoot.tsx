@@ -1038,7 +1038,7 @@ export function GameRoot({
       ref={appShellRef}
       className={`app-shell ${
         isGameplayPaused ? "paused" : "playing"
-      } phase-${phase}`}
+      } phase-${phase}${isAimingDownSight ? " aiming" : ""}`}
     >
       <Scene
         ref={sceneRef}
