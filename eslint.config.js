@@ -23,4 +23,22 @@ export default tseslint.config(
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
     },
   },
+  {
+    // The simulation runs anywhere (Node, a server): plain code with its time
+    // and its random numbers passed in.
+    files: ["src/sim/**/*.ts"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        patterns: [{
+          group: ["react", "react-dom", "react/*", "react-dom/*", "@react-three/*", "three", "three/*", "**/game/**"],
+          message: "src/sim must not depend on the renderer or the game.",
+        }],
+      }],
+      "no-restricted-globals": ["error", "window", "document", "performance", "navigator", "localStorage", "requestAnimationFrame", "setTimeout", "setInterval"],
+      "no-restricted-properties": ["error",
+        { object: "Math", property: "random", message: "Take a RandomSource instead." },
+        { object: "Date", property: "now", message: "Take the time as a parameter." },
+      ],
+    },
+  },
 );
