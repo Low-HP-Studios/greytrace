@@ -80,15 +80,20 @@ const OLD_ADS = {
 /**
  * ADS multipliers used to be the whole slowdown. An untouched default becomes
  * the new default; a player's own value becomes the one that moves the aim
- * across the screen as fast as before.
+ * across the screen as fast as before. Converted values can pass 5, so only
+ * saves from before the change may still hold percentages.
  */
 function migrateAdsMultiplier(
   key: keyof typeof OLD_ADS,
-  value: unknown,
+  saved: unknown,
   hipFov: unknown,
   version: unknown,
 ): unknown {
-  if (version === SETTINGS_VERSIONS.aimVersion || typeof value !== "number") {
+  if (version === SETTINGS_VERSIONS.aimVersion) {
+    return saved;
+  }
+  const value = migratePercent(saved);
+  if (typeof value !== "number") {
     return value;
   }
   const old = OLD_ADS[key];
@@ -223,6 +228,7 @@ function readClampedNumber(
   return Math.min(max, Math.max(min, value));
 }
 
+/** The oldest saves held sensitivities as percentages; no multiplier reached 5 then. */
 function migratePercent(value: unknown): unknown {
   if (typeof value === "number" && Number.isFinite(value) && value >= 5) {
     return value / 100;
@@ -415,7 +421,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         rifleAds: readClampedNumber(
           migrateAdsMultiplier(
             "rifleAds",
-            migratePercent(sensitivity.rifleAds),
+            sensitivity.rifleAds,
             settings.fov,
             value.aimVersion,
           ),
@@ -426,7 +432,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         sniperAds: readClampedNumber(
           migrateAdsMultiplier(
             "sniperAds",
-            migratePercent(sensitivity.sniperAds),
+            sensitivity.sniperAds,
             settings.fov,
             value.aimVersion,
           ),
