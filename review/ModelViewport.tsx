@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { DaySky } from "../src/game/scene/DaySky";
 import { SkyEnvironment } from "../src/game/scene/SkyEnvironment";
+import { CANVAS_GL } from "../src/game/scene/scene-constants";
 import { SUN_DIRECTION } from "../src/game/scene/runtime/sun-shadow";
 import { DAY_ENVIRONMENT } from "../src/game/scene/day-environment";
 import { DEFAULT_GAME_SETTINGS } from "../src/game/settings/settings-storage";
@@ -59,7 +60,8 @@ function Lighting({ mode, floorY }: { mode: LightingMode; floorY: number }) {
       </>
     );
   }
-  // Same lights as the range in SceneCanvas.tsx same sky.
+  // The range's sun, sky and reflections (SceneCanvas.tsx); the
+  // shared CANVAS_GL gives this page the range's tone mapping and exposure.
   return (
     <>
       <color attach="background" args={[GAME_LIGHTING.background]} />
@@ -214,7 +216,6 @@ function Stage({
 }
 
 const CANVAS_CAMERA = { fov: TURNTABLE_FOV, near: 0.01, far: 900 };
-const CANVAS_GL = { antialias: true };
 const ORBIT_VIEWS: ViewMode[] = ["turntable", "thirdPerson"];
 
 export type ModelViewportProps = {
