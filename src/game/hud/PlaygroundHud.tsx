@@ -91,7 +91,7 @@ export function PlaygroundHud() {
         ? (
           <div className="pg-hud__help">
             <div className="pg-hud__help-title">Playground</div>
-            <div className="pg-hud__note">Shoot an area's plate to turn it on. Leave the area and it turns off.</div>
+            <div className="pg-hud__note">Teleporting to an area turns it on, leaving turns it off. Shoot its plate to switch it by hand.</div>
             {VISIBLE_PLAYGROUND_AREAS.map((area) => {
               const state = areaState(area.id, hud.sections);
               return (

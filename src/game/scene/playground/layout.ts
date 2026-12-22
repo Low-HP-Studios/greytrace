@@ -455,8 +455,9 @@ const DRONE_FIELD_MARKINGS: FloorMarking[] = [
 // ── Sections and activators ──────────────────────────────────
 //
 // The target lanes, the bot arena and the drone field each switch on and off
-// as a whole. Shooting a section's activator plate turns it on (or off
-// again); leaving the section's area turns it off. An off section's targets
+// as a whole. Teleporting to an area turns its section on, and so does walking
+// onto the range; shooting a section's activator plate switches it by hand;
+// leaving the section's area turns it off. An off section's targets
 // are not updated, drawn or hit. Each activator is a tilted plate on a
 // pedestal (a blocking volume, so it has collision and is drawn with the
 // map), facing the section's player pad; the bot arena has two more plates
@@ -586,8 +587,12 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
   },
 };
 
-/** The section a map's spawn starts with on (the course spawns with none). */
+/**
+ * The section a map's spawn starts with on. The course has none, but without
+ * internal content its map starts at the range spawn (practice-maps.ts).
+ */
 export function spawnSectionFor(mapId: string): PlaygroundSectionId | null {
+  if (mapId === "course" && !INTERNAL_CONTENT) return "range";
   return mapId === "range" || mapId === "bots" || mapId === "drones" ? mapId : null;
 }
 
