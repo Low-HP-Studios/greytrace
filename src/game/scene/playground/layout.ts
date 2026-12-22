@@ -156,6 +156,8 @@ export type FloorMarking = Rect & {
   /** Height of the surface it lies on. */
   y?: number;
   opacity?: number;
+  /** A line across the range (along x), kept whole when seen from afar (line-paint.ts). */
+  line?: boolean;
 };
 
 export type SignBoard = {
@@ -178,7 +180,9 @@ export type SignBoard = {
 // Painted across the range at true distances from the firing line, each with a
 // number board standing on it. A line starts at its distance (the edge nearest
 // the player) and is wider the further out it is: seen from eye height a
-// ground stripe gets thinner with the square of the distance. The boards stand
+// ground stripe gets thinner with the square of the distance. The far ones are
+// still under a pixel deep on low settings; line-paint.ts keeps those whole
+// (`line`). The boards stand
 // left of centre in a gap between the dummies as seen from the spawn, closing
 // in with distance, and grow so each number looks about the same size.
 
@@ -211,6 +215,7 @@ const RANGE_DISTANCE_MARKINGS: FloorMarking[] = RANGE_DISTANCE_LINES.map(({ metr
   maxZ: RANGE_FIRING_LINE_Z - metres,
   color: FLOOR_PAINT,
   opacity: 0.7,
+  line: true,
 }));
 
 export const RANGE_DISTANCE_BOARDS: readonly DistanceBoard[] = RANGE_DISTANCE_LINES.map(

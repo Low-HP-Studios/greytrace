@@ -10,6 +10,7 @@ import {
   SIGN_DEPTH,
   type SignBoard,
 } from "./layout";
+import { LINE_SEGMENT_M, patchLinePaint } from "./line-paint";
 
 /**
  * Drawn-only playground dressing (no collision): the floor markings (zone
@@ -27,35 +28,46 @@ const SIGN_FONT = "'Archivo Variable', 'Segoe UI', Arial, sans-serif";
 const NUMBER_CELL_H = 152;
 /** A number board stands this far above the sand. */
 const NUMBER_BOARD_BASE = 0.12;
+const linePaintCacheKey = () => "playground-line-paint";
 
 function buildMarkingGeometry(markings: readonly FloorMarking[]) {
   const positions: number[] = [];
   const colors: number[] = [];
   const normals: number[] = [];
+  const linePaint: number[] = [];
   const color = new THREE.Color();
   markings.forEach((marking, index) => {
     // Later markings sit a hair higher so overlaps never z-fight.
     const y = (marking.y ?? 0) + 0.012 + index * 0.0015;
     color.set(marking.color);
     const a = marking.opacity ?? 0.5;
-    const quad = [
-      [marking.minX, marking.minZ],
-      [marking.minX, marking.maxZ],
-      [marking.maxX, marking.maxZ],
-      [marking.minX, marking.minZ],
-      [marking.maxX, marking.maxZ],
-      [marking.maxX, marking.minZ],
-    ];
-    for (const [x, z] of quad) {
-      positions.push(x, y, z);
-      colors.push(color.r, color.g, color.b, a);
-      normals.push(0, 1, 0);
+    const pieces = marking.line ? Math.ceil((marking.maxX - marking.minX) / LINE_SEGMENT_M) : 1;
+    const pieceW = (marking.maxX - marking.minX) / pieces;
+    for (let piece = 0; piece < pieces; piece += 1) {
+      const x0 = marking.minX + piece * pieceW;
+      const x1 = x0 + pieceW;
+      const quad = [
+        [x0, marking.minZ],
+        [x0, marking.maxZ],
+        [x1, marking.maxZ],
+        [x0, marking.minZ],
+        [x1, marking.maxZ],
+        [x1, marking.minZ],
+      ];
+      for (const [x, z] of quad) {
+        positions.push(x, y, z);
+        colors.push(color.r, color.g, color.b, a);
+        normals.push(0, 1, 0);
+        const edge = z === marking.minZ ? -1 : 1;
+        linePaint.push(marking.minZ, marking.maxZ, marking.line ? edge : 0);
+      }
     }
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4));
+  geometry.setAttribute("linePaint", new THREE.Float32BufferAttribute(linePaint, 3));
   geometry.computeBoundingSphere();
   return geometry;
 }
@@ -232,6 +244,8 @@ export function PlaygroundStatic({ shadows }: { shadows: boolean }) {
     <group name="playground-static">
       <mesh geometry={markingGeometry} receiveShadow={shadows} renderOrder={1}>
         <meshStandardMaterial
+          onBeforeCompile={patchLinePaint}
+          customProgramCacheKey={linePaintCacheKey}
           vertexColors
           transparent
           depthWrite={false}
