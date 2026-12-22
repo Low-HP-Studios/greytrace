@@ -9,6 +9,7 @@ import {
 } from './map-layout';
 import type { WeaponKind } from './Weapon';
 import { RecoilSpring } from './weapons/recoil-spring';
+import { releasePointerCapture, requestPointerCapture } from './session-input';
 import {
   type AimSensitivitySettings,
   type CollisionCircle,
@@ -90,7 +91,6 @@ type UsePlayerControllerOptions = {
   /** ADS field-of-view steps of the active gun; the mouse wheel cycles them. */
   getActiveWeaponAdsFov: () => readonly number[];
   getIsWeaponBusy: () => boolean;
-  onPauseMenuToggle?: () => void;
 };
 
 export type RunFacingPhase = 'off' | 'start' | 'running' | 'stop';
@@ -161,9 +161,9 @@ export type PlayerControllerApi = {
   getVerticalVelocity: () => number;
   setRunFacing: (phase: RunFacingPhase, headingYaw?: number) => void;
   setMovementProfile: (profile: Partial<MovementProfile>) => void;
-  requestPointerLock: () => void;
+  /** Resolves to whether the canvas holds the pointer (see session-input.ts). */
+  requestPointerLock: () => Promise<boolean>;
   releasePointerLock: () => void;
-  hasPointerLock: () => boolean;
   setPose: (
     position: THREE.Vector3,
     yawRadians: number,
@@ -407,7 +407,6 @@ export function usePlayerController({
   getActiveWeapon,
   getActiveWeaponAdsFov,
   getIsWeaponBusy,
-  onPauseMenuToggle,
 }: UsePlayerControllerOptions): PlayerControllerApi {
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
@@ -570,7 +569,6 @@ export function usePlayerController({
   const walkableSurfacesRef = useRef(walkableSurfaces ?? []);
   const blockingVolumesRef = useRef(blockingVolumes ?? []);
   const jumpPadsRef = useRef(jumpPads ?? []);
-  const onPauseMenuToggleRef = useRef(onPauseMenuToggle);
   const syncTriggerHeld = useCallback((nextHeld: boolean) => {
     if (triggerHeldRef.current === nextHeld) {
       return;
@@ -868,9 +866,7 @@ export function usePlayerController({
 
   const requestLock = useCallback((element: HTMLElement) => {
     focusCanvas(element);
-    if (document.pointerLockElement === element) return;
-    if (document.pointerLockElement !== null) return;
-    element.requestPointerLock();
+    return requestPointerCapture(element);
   }, [focusCanvas]);
 
 
@@ -928,10 +924,6 @@ export function usePlayerController({
       delete target.__moveDebug;
     };
   }, [camera]);
-
-  useEffect(() => {
-    onPauseMenuToggleRef.current = onPauseMenuToggle;
-  }, [onPauseMenuToggle]);
 
   useEffect(() => {
     const element = gl.domElement;
@@ -1018,11 +1010,8 @@ export function usePlayerController({
       leanLerpRef.current = 0;
       resetSlideState(bodyYawRef.current);
       clearHeldCombatInput();
-      if (document.pointerLockElement === gl.domElement) {
-        document.exitPointerLock();
-      }
     }
-  }, [clearHeldCombatInput, gl.domElement, inputEnabled, resetSlideState]);
+  }, [clearHeldCombatInput, inputEnabled, resetSlideState]);
 
   useEffect(() => {
     gameplayInputEnabledRef.current = gameplayInputEnabled;
@@ -1075,14 +1064,19 @@ export function usePlayerController({
         return;
       }
 
-      if (event.code === 'Escape' && !event.repeat) {
-        event.preventDefault();
-        onPauseMenuToggleRef.current?.();
+      if (!gameplayInputEnabledRef.current) {
         return;
       }
 
-      if (!gameplayInputEnabledRef.current) {
-        return;
+      // Keep the browser's own shortcuts (save, reload, find, the Alt menu)
+      // out of play. Alt+F4 still closes the window. In a window no page can
+      // stop Ctrl+W, which is why no default binding uses Ctrl.
+      if (
+        pointerLockedRef.current &&
+        (event.ctrlKey || event.altKey) &&
+        event.code !== 'F4'
+      ) {
+        event.preventDefault();
       }
 
       const bindings = keybindsRef.current;
@@ -1133,6 +1127,10 @@ export function usePlayerController({
     };
 
     const onKeyUp = (event: KeyboardEvent) => {
+      // Releasing Alt on its own moves focus to the browser's menu.
+      if (event.key === 'Alt' && pointerLockedRef.current) {
+        event.preventDefault();
+      }
       keyStateRef.current[event.code] = false;
       if (event.code === keybindsRef.current.crouch) {
         crouchPressedRef.current = false;
@@ -1162,7 +1160,7 @@ export function usePlayerController({
       userGestureCallbackRef.current();
 
       if (!pointerLockedRef.current) {
-        requestLock(element);
+        void requestLock(element);
         return;
       }
 
@@ -2483,15 +2481,9 @@ export function usePlayerController({
     },
     requestPointerLock: () => {
       userGestureCallbackRef.current();
-      requestLock(gl.domElement);
+      return requestLock(gl.domElement);
     },
-    releasePointerLock: () => {
-      if (document.pointerLockElement === gl.domElement) {
-        document.exitPointerLock();
-      }
-    },
-    hasPointerLock: () =>
-      pointerLockedRef.current || document.pointerLockElement === gl.domElement,
+    releasePointerLock: releasePointerCapture,
     setPose: (position, yawRadians, pitchRadians = spawnPitch) => {
       positionRef.current.copy(position);
       resolvedXZRef.current.set(position.x, position.z);

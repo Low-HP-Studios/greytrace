@@ -22,6 +22,12 @@ import {
   setGunPickerOpen,
   subscribePlaygroundHud,
 } from "./scene/playground/playground-store";
+import {
+  canResumeWithEscape,
+  isFullscreen,
+  requestFullscreen,
+  useCanResumeWithEscape,
+} from "./session-input";
 import { countProbeRender } from "./scene/runtime/perf-probe";
 import type { WeaponLoadout } from "./weapons/catalog";
 import {
@@ -66,6 +72,9 @@ const RETURN_TRANSITION_MS = 1350;
 const RETURN_RESET_PROGRESS = 0.58;
 const KILL_PULSE_MS = 450;
 const MAX_SHOT_BLOOM = 24;
+/** Lock loss and the Escape key event of one press arrive within this time. */
+const SAME_KEY_PRESS_MS = 150;
+const FOCUSABLE_CONTROLS = "button, input, select, textarea, a";
 
 function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
@@ -307,13 +316,13 @@ export function GameRoot({
   const shotBloomFrameRef = useRef<number | null>(null);
   const shotBloomLastTimeRef = useRef(0);
   const [settingsImportDraft, setSettingsImportDraft] = useState("");
-  const [hasBeenLocked, setHasBeenLocked] = useState(false);
   const returnResetDoneRef = useRef(false);
   const enteredPlayingAtRef = useRef(0);
+  // The browser refused the mouse on Play or after the gun picker.
   const [needsPointerLock, setNeedsPointerLock] = useState(false);
-  const pointerLockFallbackFrameRef = useRef<number | null>(null);
-  const pointerLockFallbackVerifyFrameRef = useRef<number | null>(null);
-  const previousPointerLockedRef = useRef(player.pointerLocked);
+  const [resuming, setResuming] = useState(false);
+  const browserTookPointerAtRef = useRef(Number.NEGATIVE_INFINITY);
+  const escapeResumes = useCanResumeWithEscape();
   // In-range gun picker (B, opened from the playground controller): pauses
   // gameplay and frees the pointer like the pause menu, without the menu.
   const gunPickerOpen = useSyncExternalStore(subscribePlaygroundHud, getGunPickerOpen);
@@ -324,58 +333,40 @@ export function GameRoot({
     gunPickerOpen ||
     (phase === "playing" && needsPointerLock);
 
-  useEffect(() => {
-    pauseMenuOpenRef.current = pauseMenuOpen;
-  }, [pauseMenuOpen]);
-
-  const clearPointerLockFallbackCheck = useCallback(() => {
-    if (pointerLockFallbackFrameRef.current !== null) {
-      window.cancelAnimationFrame(pointerLockFallbackFrameRef.current);
-      pointerLockFallbackFrameRef.current = null;
-    }
-    if (pointerLockFallbackVerifyFrameRef.current !== null) {
-      window.cancelAnimationFrame(pointerLockFallbackVerifyFrameRef.current);
-      pointerLockFallbackVerifyFrameRef.current = null;
-    }
+  const setPauseMenu = useCallback((open: boolean) => {
+    pauseMenuOpenRef.current = open;
+    setPauseMenuOpen(open);
   }, []);
 
-  const schedulePointerLockFallbackCheck = useCallback(() => {
-    clearPointerLockFallbackCheck();
-    pointerLockFallbackFrameRef.current = window.requestAnimationFrame(() => {
-      pointerLockFallbackFrameRef.current = null;
-      pointerLockFallbackVerifyFrameRef.current = window.requestAnimationFrame(() => {
-        pointerLockFallbackVerifyFrameRef.current = null;
-        if (
-          phaseRef.current !== "playing" ||
-          pauseMenuOpenRef.current
-        ) {
-          return;
-        }
-        if (!sceneRef.current?.hasPointerLock()) {
-          setNeedsPointerLock(true);
-        }
-      });
-    });
-  }, [clearPointerLockFallbackCheck]);
-
+  // Overlays stay open until the browser grants the mouse, so play never runs
+  // without it: the pointerlockchange handler below closes them.
   const attemptGameplayResume = useCallback(() => {
     if (phaseRef.current !== "playing") {
       return;
     }
-    clearPointerLockFallbackCheck();
-    setNeedsPointerLock(false);
     window.focus();
-    sceneRef.current?.requestPointerLock();
-    schedulePointerLockFallbackCheck();
-  }, [clearPointerLockFallbackCheck, schedulePointerLockFallbackCheck]);
+    setResuming(true);
+    void (sceneRef.current?.requestPointerLock() ?? Promise.resolve(false)).then((locked) => {
+      setResuming(false);
+      if (locked || phaseRef.current !== "playing") {
+        return;
+      }
+      if (pauseMenuOpenRef.current) {
+        settingsModalRef.current?.focus({ preventScroll: true });
+        return;
+      }
+      setGunPickerOpen(false);
+      setNeedsPointerLock(true);
+    });
+  }, []);
 
   const openPauseMenu = useCallback(() => {
-    clearPointerLockFallbackCheck();
     setNeedsPointerLock(false);
     setBindingCapture(null);
     setMenuSettingsOpen(false);
-    setPauseMenuOpen(true);
-  }, [clearPointerLockFallbackCheck]);
+    setPauseMenu(true);
+    sceneRef.current?.releasePointerLock();
+  }, [setPauseMenu]);
 
   const handleCharacterSelect = useCallback((characterId: string) => {
     setSelectedCharacterId(normalizePlayableCharacterId(characterId));
@@ -386,40 +377,100 @@ export function GameRoot({
   }, [bindingCapture]);
 
 
-
+  // The mouse decides whether play runs: getting it closes every overlay, and
+  // losing it, the window's focus or fullscreen pauses.
   useEffect(() => {
-    if (!player.pointerLocked) {
+    if (phase !== "playing") {
       return;
     }
-    clearPointerLockFallbackCheck();
-    setNeedsPointerLock(false);
-    if (!hasBeenLocked) {
-      setHasBeenLocked(true);
-    }
-  }, [clearPointerLockFallbackCheck, hasBeenLocked, player.pointerLocked]);
+    const pauseIfPlaying = () => {
+      if (!pauseMenuOpenRef.current && !getGunPickerOpen()) {
+        openPauseMenu();
+      }
+    };
+    const onPointerLockChange = () => {
+      if (document.pointerLockElement !== null) {
+        setNeedsPointerLock(false);
+        setBindingCapture(null);
+        setPauseMenu(false);
+        setGunPickerOpen(false);
+        return;
+      }
+      if (!pauseMenuOpenRef.current && !getGunPickerOpen()) {
+        browserTookPointerAtRef.current = performance.now();
+      }
+      pauseIfPlaying();
+    };
+    const onFullscreenChange = () => {
+      if (!isFullscreen()) {
+        pauseIfPlaying();
+      }
+    };
+    document.addEventListener("pointerlockchange", onPointerLockChange);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    window.addEventListener("blur", pauseIfPlaying);
+    return () => {
+      document.removeEventListener("pointerlockchange", onPointerLockChange);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      window.removeEventListener("blur", pauseIfPlaying);
+    };
+  }, [openPauseMenu, phase, setPauseMenu]);
 
+  // Esc pauses on the press. It resumes on the release: the browser is then
+  // done with the key (in a window it would take the mouse straight back),
+  // and holding Esc to leave fullscreen does not start play first.
   useEffect(() => {
-    const wasPointerLocked = previousPointerLockedRef.current;
-    previousPointerLockedRef.current = player.pointerLocked;
-    if (
-      phase !== "playing" ||
-      !wasPointerLocked ||
-      player.pointerLocked ||
-      !hasBeenLocked ||
-      pauseMenuOpenRef.current ||
-      getGunPickerOpen() ||
-      needsPointerLock
-    ) {
+    if (phase !== "playing") {
       return;
     }
-    openPauseMenu();
-  }, [
-    hasBeenLocked,
-    needsPointerLock,
-    openPauseMenu,
-    phase,
-    player.pointerLocked,
-  ]);
+    let resumeOnRelease = false;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code === "Escape") {
+        event.preventDefault();
+        if (event.repeat) {
+          return;
+        }
+        if (!pauseMenuOpenRef.current && !getGunPickerOpen()) {
+          openPauseMenu();
+          return;
+        }
+        // Safari frees the mouse and also sends the key: one press, one pause.
+        resumeOnRelease =
+          performance.now() - browserTookPointerAtRef.current > SAME_KEY_PRESS_MS;
+        return;
+      }
+      if (
+        (event.code === "Enter" || event.code === "NumpadEnter") &&
+        !event.repeat &&
+        document.pointerLockElement === null &&
+        !getGunPickerOpen() &&
+        !(event.target instanceof Element && event.target.closest(FOCUSABLE_CONTROLS))
+      ) {
+        event.preventDefault();
+        attemptGameplayResume();
+      }
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code !== "Escape" || !resumeOnRelease) {
+        return;
+      }
+      resumeOnRelease = false;
+      if (getGunPickerOpen() || canResumeWithEscape()) {
+        attemptGameplayResume();
+      }
+    };
+    const onBlur = () => {
+      resumeOnRelease = false;
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [attemptGameplayResume, openPauseMenu, phase]);
 
   useEffect(() => {
     if (phase !== "entering" && phase !== "returning") {
@@ -460,7 +511,6 @@ export function GameRoot({
         } else {
           setPhase("menu");
           setMenuSettingsOpen(false);
-          setHasBeenLocked(false);
         }
         return;
       }
@@ -507,26 +557,11 @@ export function GameRoot({
 
   const showPauseMenu = phase === "playing" && pauseMenuOpen;
   const showSettingsModal = menuSettingsOpen || showPauseMenu;
+  const resumeKey = escapeResumes ? "Esc" : "Enter";
   const showClickToContinueOverlay =
     phase === "playing" &&
     needsPointerLock &&
     !showSettingsModal;
-
-  const handleCloseMenuAndResume = useCallback(() => {
-    flushSync(() => {
-      setBindingCapture(null);
-      setMenuSettingsOpen(false);
-      setPauseMenuOpen(false);
-    });
-    attemptGameplayResume();
-  }, [attemptGameplayResume]);
-
-  const handleCloseGunPicker = useCallback(() => {
-    flushSync(() => {
-      setGunPickerOpen(false);
-    });
-    attemptGameplayResume();
-  }, [attemptGameplayResume]);
 
   // The picker frees the pointer while open; it closes if play ends.
   useEffect(() => {
@@ -535,26 +570,9 @@ export function GameRoot({
       setGunPickerOpen(false);
       return;
     }
-    clearPointerLockFallbackCheck();
     setNeedsPointerLock(false);
     sceneRef.current?.releasePointerLock();
-  }, [clearPointerLockFallbackCheck, gunPickerOpen, pauseMenuOpen, phase]);
-
-  const handlePauseMenuToggle = useCallback(() => {
-    if (bindingCaptureRef.current) {
-      return;
-    }
-    if (getGunPickerOpen()) {
-      handleCloseGunPicker();
-      return;
-    }
-    if (pauseMenuOpenRef.current) {
-      handleCloseMenuAndResume();
-      return;
-    }
-    openPauseMenu();
-    sceneRef.current?.releasePointerLock();
-  }, [handleCloseGunPicker, handleCloseMenuAndResume, openPauseMenu]);
+  }, [gunPickerOpen, pauseMenuOpen, phase]);
 
   const handleCloseSettingsModal = useCallback(() => {
     setBindingCapture(null);
@@ -624,18 +642,28 @@ export function GameRoot({
     flushSync(() => {
       setPracticeLoading(false);
       setMenuSettingsOpen(false);
-      setPauseMenuOpen(false);
+      setPauseMenu(false);
       setBindingCapture(null);
       setHitMarker({ until: 0, kind: "body" });
       enteredPlayingAtRef.current = performance.now();
       setPhase("playing");
     });
     attemptGameplayResume();
-  }, [attemptGameplayResume]);
+  }, [attemptGameplayResume, setPauseMenu]);
 
+  // Everything the browser only grants on a click is asked for right here,
+  // with no await in between: Escape and the mouse first, then fullscreen.
   const handleEnterPractice = useCallback(() => {
-    if (practiceMapReady[selectedMap.id]) {
+    const ready = practiceMapReady[selectedMap.id];
+    if (ready) {
       startPracticeSession();
+    } else {
+      void sceneRef.current?.requestPointerLock();
+    }
+    if (settings.windowMode === "fullscreen") {
+      requestFullscreen();
+    }
+    if (ready) {
       return;
     }
 
@@ -651,22 +679,21 @@ export function GameRoot({
   }, [
     practiceMapReady,
     selectedMap,
+    settings.windowMode,
     startPracticeSession,
     warmPracticeMapAssets,
   ]);
 
   const handleReturnToLobby = useCallback(() => {
-    clearPointerLockFallbackCheck();
     setNeedsPointerLock(false);
     setBindingCapture(null);
     setMenuSettingsOpen(false);
-    setPauseMenuOpen(false);
+    setPauseMenu(false);
     sceneRef.current?.releasePointerLock();
     sceneRef.current?.resetForMenu();
     setHitMarker({ until: 0, kind: "body" });
-    setHasBeenLocked(false);
     setPhase("menu");
-  }, [clearPointerLockFallbackCheck]);
+  }, [setPauseMenu]);
 
   const handleHitMarker = useCallback(
     (kind: HitMarkerKind, damage: number, targetId: string) => {
@@ -913,21 +940,15 @@ export function GameRoot({
 
   useEffect(() => {
     if (phase !== "playing" && pauseMenuOpen) {
-      setPauseMenuOpen(false);
+      setPauseMenu(false);
     }
-  }, [phase, pauseMenuOpen]);
+  }, [phase, pauseMenuOpen, setPauseMenu]);
 
   useEffect(() => {
-    return clearPointerLockFallbackCheck;
-  }, [clearPointerLockFallbackCheck]);
-
-  useEffect(() => {
-    if (phase === "playing") {
-      return;
+    if (phase !== "playing") {
+      setNeedsPointerLock(false);
     }
-    clearPointerLockFallbackCheck();
-    setNeedsPointerLock(false);
-  }, [clearPointerLockFallbackCheck, phase]);
+  }, [phase]);
 
   useEffect(() => {
     if (phase !== "playing") {
@@ -1225,7 +1246,6 @@ export function GameRoot({
         onAimingStateChange={setAimingState}
         onBootReady={onSceneBootReady}
         characterOverride={characterOverride}
-        onPauseMenuToggle={handlePauseMenuToggle}
       />
 
       {phase === "menu" && bootRevealComplete
@@ -1252,7 +1272,7 @@ export function GameRoot({
           <GunPicker
             loadout={settings.loadout}
             onLoadoutChange={handleLoadoutChange}
-            onClose={handleCloseGunPicker}
+            onClose={attemptGameplayResume}
           />
         )
         : null}
@@ -1364,10 +1384,29 @@ export function GameRoot({
                 <div
                   className="gt-settings"
                   ref={settingsModalRef}
-                  onClick={(e) => e.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    // After a mouse click the keyboard goes back to the menu
+                    // itself, so Enter resumes instead of repeating the click.
+                    if (
+                      showPauseMenu &&
+                      event.detail > 0 &&
+                      (event.target as Element).closest("button")
+                    ) {
+                      event.currentTarget.focus({ preventScroll: true });
+                    }
+                  }}
                   onMouseDown={(e) => e.stopPropagation()}
                   onKeyDown={(event) => {
                     if (event.code !== "Escape") {
+                      return;
+                    }
+                    // In a text field Esc only leaves the field.
+                    const target = event.target as HTMLElement;
+                    if (target.matches("input[type='number'], textarea")) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      event.currentTarget.focus({ preventScroll: true });
                       return;
                     }
                     if (showPauseMenu) {
@@ -1395,10 +1434,12 @@ export function GameRoot({
                       <button
                         type="button"
                         className="gt-play gt-play--compact"
-                        onClick={handleCloseMenuAndResume}
+                        onClick={attemptGameplayResume}
                       >
                         <span className="gt-play-label">Resume</span>
-                        <span className="gt-play-detail">Esc</span>
+                        <span className="gt-play-detail">
+                          {resuming ? "One moment" : resumeKey}
+                        </span>
                       </button>
                     ) : null}
                     <div
@@ -1451,13 +1492,15 @@ export function GameRoot({
                     </div>
                     <div className="gt-settings-rail-foot">
                       {showPauseMenu ? (
-                        <button
-                          type="button"
-                          className="gt-btn gt-btn--quiet"
-                          onClick={handleReturnToLobby}
-                        >
-                          Back to menu
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            className="gt-btn gt-btn--quiet"
+                            onClick={handleReturnToLobby}
+                          >
+                            Back to menu
+                          </button>
+                        </>
                       ) : (
                         <button
                           type="button"
@@ -1479,10 +1522,10 @@ export function GameRoot({
                         className="gt-settings-close"
                         aria-label={showPauseMenu ? "Resume game" : "Close settings"}
                         onClick={showPauseMenu
-                          ? handleCloseMenuAndResume
+                          ? attemptGameplayResume
                           : handleCloseSettingsModal}
                       >
-                        <span className="gt-key">Esc</span>
+                        <span className="gt-key">{showPauseMenu ? resumeKey : "Esc"}</span>
                         <span>{showPauseMenu ? "Resume" : "Close"}</span>
                       </button>
                     </header>
@@ -1579,19 +1622,14 @@ export function GameRoot({
           className="click-to-continue-overlay"
           role="dialog"
           aria-modal="true"
-          aria-label="Click to continue"
-          onMouseDown={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            attemptGameplayResume();
-          }}
+          aria-label="Click or press Enter to continue"
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
             attemptGameplayResume();
           }}
         >
-          <p className="click-to-continue-label">Click to continue</p>
+          <p className="click-to-continue-label">Click or press Enter to continue</p>
         </div>
       ) : null}
       <div

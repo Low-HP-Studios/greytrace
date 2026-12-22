@@ -169,9 +169,9 @@ function blendLightingPresets(
 }
 
 export type SceneHandle = {
-  requestPointerLock: () => void;
+  /** Resolves to whether the canvas holds the pointer. */
+  requestPointerLock: () => Promise<boolean>;
   releasePointerLock: () => void;
-  hasPointerLock: () => boolean;
   resetForMenu: () => void;
 };
 
@@ -194,7 +194,6 @@ type SceneProps = {
   onAimingStateChange: (state: AimingState) => void;
   onBootReady: () => void;
   characterOverride?: CharacterModelOverride;
-  onPauseMenuToggle?: () => void;
 };
 
 const getPlaygroundSections = () => getPlaygroundHud().sections;
@@ -324,7 +323,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   onAimingStateChange,
   onBootReady,
   characterOverride,
-  onPauseMenuToggle,
 }: SceneProps, ref) {
   countProbeRender("sceneRenders");
   const [canvasEpoch, setCanvasEpoch] = useState(0);
@@ -572,14 +570,10 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   }, []);
 
   useImperativeHandle(ref, () => ({
-    requestPointerLock: () => {
-      runtimeRef.current?.requestPointerLock();
-    },
+    requestPointerLock: () =>
+      runtimeRef.current?.requestPointerLock() ?? Promise.resolve(false),
     releasePointerLock: () => {
       runtimeRef.current?.releasePointerLock();
-    },
-    hasPointerLock: () => {
-      return runtimeRef.current?.hasPointerLock() ?? false;
     },
     resetForMenu: () => {
       handleResetTargets();
@@ -722,7 +716,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         onAimingStateChange={onAimingStateChange}
         onCriticalAssetsReadyChange={setRuntimeAssetsReady}
         characterOverride={characterOverride}
-        onPauseMenuToggle={onPauseMenuToggle}
       />
       <BlobShadows
         opacity={clamp01((rangeThemeBlend - 0.6) / 0.4)}

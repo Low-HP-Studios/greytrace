@@ -111,11 +111,11 @@ export function GunPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // B and Esc close; arrows move. Capture phase, so gameplay's own Esc
-  // (pause menu) and B (open the picker) never see these keys.
+  // B closes; arrows move. Capture phase, so the playground's own B (open
+  // the picker) never sees it. Esc also closes it: GameRoot owns that key.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === "KeyB" || event.code === "Escape") {
+      if (event.code === "KeyB") {
         event.preventDefault();
         event.stopPropagation();
         if (!event.repeat) onCloseRef.current();

@@ -264,7 +264,6 @@ type GameplayRuntimeProps = {
   onAimingStateChange: (state: AimingState) => void;
   onCriticalAssetsReadyChange?: (ready: boolean) => void;
   characterOverride?: CharacterModelOverride;
-  onPauseMenuToggle?: () => void;
 };
 
 // Camera near plane while aiming: the eye point sits on the camera, and the
@@ -402,7 +401,6 @@ export const GameplayRuntime = forwardRef<
   onAimingStateChange,
   onCriticalAssetsReadyChange,
   characterOverride,
-  onPauseMenuToggle,
 }: GameplayRuntimeProps, ref) {
   const gl = useThree((state) => state.gl);
   const camera = useThree((state) => state.camera);
@@ -1174,8 +1172,6 @@ export const GameplayRuntime = forwardRef<
     getActiveWeapon: handleGetActiveWeapon,
     getActiveWeaponAdsFov: handleGetActiveWeaponAdsFov,
     getIsWeaponBusy: handleGetIsWeaponBusy,
-    onPauseMenuToggle:
-      presentation.phase === "playing" ? onPauseMenuToggle : undefined,
   });
 
   controllerRef.current = controller;
@@ -1277,14 +1273,10 @@ export const GameplayRuntime = forwardRef<
   }, [practiceMap.id, resetForMenu]);
 
   useImperativeHandle(ref, () => ({
-    requestPointerLock: () => {
-      controllerRef.current?.requestPointerLock();
-    },
+    requestPointerLock: () =>
+      controllerRef.current?.requestPointerLock() ?? Promise.resolve(false),
     releasePointerLock: () => {
       controllerRef.current?.releasePointerLock();
-    },
-    hasPointerLock: () => {
-      return controllerRef.current?.hasPointerLock() ?? false;
     },
     resetForMenu,
     getPlayerPosition: () => controllerRef.current?.getPosition() ?? null,
