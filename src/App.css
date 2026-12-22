@@ -317,8 +317,8 @@ code {
 /* While aiming: four short ticks at the edge of the spread, once moving or
    spraying opens it. Still and aimed there is nothing over the sights. */
 .crosshair.ads-spread {
-  --ch-inner-length: 7 !important;
-  --ch-inner-thickness: 2 !important;
+  --ch-inner-length: 9 !important;
+  --ch-inner-thickness: 3 !important;
   --ch-inner-gap: var(--ch-spread, 0) !important;
   opacity: var(--ads-spread-cue, 0);
 }
