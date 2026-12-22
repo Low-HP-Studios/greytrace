@@ -45,9 +45,9 @@ DILATE_PX = 8
 WEBP_QUALITY = 86
 
 # Keep in step with FINISH_ZONES in src/game/weapons/finishes/zones.ts.
-ZONES = ["factory", "shell", "guard", "rail", "barrel", "furniture", "grip", "mag", "action", "accent"]
+ZONES = ["factory", "shell", "guard", "rail", "barrel", "furniture", "grip", "mag", "action", "accent", "optic"]
 ROLE_ZONE = {
-    "upper": "shell", "lower": "shell", "slide": "shell", "body": "shell",
+    "upper": "shell", "lower": "shell", "slide": "shell", "body": "optic",
     "handguard": "guard",
     "rail": "rail", "rail_hg": "rail", "mount": "rail",
     "barrel": "barrel", "muzzle": "barrel",
@@ -58,6 +58,16 @@ ROLE_ZONE = {
     "accent": "accent",
     "butt": "factory", "cavity": "factory", "dot": "factory", "rubber": "factory", "sight": "factory",
 }
+# Roles name a material; on these moving parts another zone fits better.
+PART_ZONE = {
+    "part_mag": {"barrel": "mag", "action": "mag"},
+    "part_cylinder": {"shell": "action", "barrel": "action"},
+}
+
+
+def zone_of(role, part):
+    zone = ROLE_ZONE[mg.ROLES[role]]
+    return PART_ZONE.get(part, {}).get(zone, zone)
 
 
 def read_glb(path):
@@ -220,9 +230,9 @@ def match_zones(name, meshes):
             near = d.argmin(1)
             gap = d[np.arange(len(near)), near]
             worst = max(worst, float(gap.max()))
-            zones[i:i + 256] = [ZONES.index(ROLE_ZONE[mg.ROLES[roles[k]]]) for k in near]
+            zones[i:i + 256] = [ZONES.index(zone_of(roles[k], node["name"])) for k in near]
             for row in range(len(near)):
-                touching = {ROLE_ZONE[mg.ROLES[r]] for r in roles[d[row] < 1e-5]}
+                touching = {zone_of(r, node["name"]) for r in roles[d[row] < 1e-5]}
                 mixed += len(touching) > 1
         runs = []
         for z in zones:

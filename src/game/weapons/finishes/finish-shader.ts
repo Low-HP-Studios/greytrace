@@ -32,8 +32,11 @@ export type FinishUniforms = {
   uFinLine: { value: Float32Array };
   /** roughness, metalness, wear, unused. */
   uFinSurface: { value: Float32Array };
-  /** The gun at rest, mm: rear end, length; then the pattern scale (small guns: finer). */
-  uFinBox: { value: THREE.Vector3 };
+  /**
+   * The gun at rest, mm: rear end, length; then the pattern scale (small guns:
+   * finer) and the middle of the receiver, where the bands cross.
+   */
+  uFinBox: { value: THREE.Vector4 };
   uFinDetail: { value: THREE.Texture };
 };
 
@@ -84,7 +87,7 @@ export function createFinishUniforms(id: FinishId, detail: THREE.Texture): Finis
     uFinSecond: { value: values.second },
     uFinLine: { value: values.line },
     uFinSurface: { value: values.surface },
-    uFinBox: { value: new THREE.Vector3(0, 1, 1) },
+    uFinBox: { value: new THREE.Vector4(0, 1, 1, 0) },
     uFinDetail: { value: detail },
   };
 }
@@ -118,7 +121,7 @@ uniform vec4 uFinBase[${ZONES}];
 uniform vec4 uFinSecond[${ZONES}];
 uniform vec4 uFinLine[${ZONES}];
 uniform vec4 uFinSurface[${ZONES}];
-uniform vec3 uFinBox;
+uniform vec4 uFinBox;
 uniform sampler2D uFinDetail;
 uniform sampler2D uFinEdge;
 varying vec3 vFinPos;
@@ -207,7 +210,7 @@ if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
     finColor = mix(finColor, finLineColor.rgb, line * mix(0.6, 0.92, major));
     finRough += line * 0.08;
   } else if (finPattern == ${FINISH_PATTERNS.bands}) {
-    float s = p.z * 0.86 + finRise * 0.5 - (uFinBox.x + uFinBox.y * 0.5) / uFinBox.z;
+    float s = p.z * 0.86 + finRise * 0.5 - uFinBox.w / uFinBox.z;
     float soft = max(mm, 0.05);
     float wide = smoothstep(-soft, soft, 27.0 - abs(s));
     float second = smoothstep(-soft, soft, 6.0 - abs(s - 44.0));

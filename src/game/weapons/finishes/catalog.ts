@@ -94,6 +94,7 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
       barrel: BLACK_BARREL,
       action: { pattern: "brushed", base: "#8d7340", second: "#b1945c", roughness: 0.34, metalness: 0.95, wear: 0.4 },
       accent: { pattern: "coat", base: "#d8492f", roughness: 0.5, metalness: 0, wear: 0.1 },
+      optic: { pattern: "contours", base: "#0f2e3c", second: "#2a5a66", line: "#a9b8a6", roughness: 0.5, metalness: 0.05, wear: 0.45 },
     },
   },
   {
@@ -101,14 +102,15 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
     name: "Regatta",
     description: "Gloss hull white with raked navy bands and a racing red line.",
     zones: {
-      shell: { pattern: "bands", base: "#e4e2da", second: "#1a2946", line: "#b5302c", roughness: 0.24, metalness: 0, wear: 0.35 },
-      guard: { pattern: "bands", base: "#e4e2da", second: "#1a2946", line: "#b5302c", roughness: 0.24, metalness: 0, wear: 0.35 },
+      shell: { pattern: "bands", base: "#d8d6ce", second: "#1a2946", line: "#b5302c", roughness: 0.24, metalness: 0, wear: 0.35 },
+      guard: { pattern: "bands", base: "#d8d6ce", second: "#1a2946", line: "#b5302c", roughness: 0.24, metalness: 0, wear: 0.35 },
       furniture: { pattern: "coat", base: "#1a2946", roughness: 0.34, metalness: 0, wear: 0.35 },
-      mag: { pattern: "coat", base: "#1a2946", line: "#e4e2da", roughness: 0.34, metalness: 0, wear: 0.4, coachline: 1 },
+      mag: { pattern: "coat", base: "#1a2946", line: "#d8d6ce", roughness: 0.34, metalness: 0, wear: 0.4, coachline: 1 },
       grip: BLACK_GRIP,
       barrel: BLACK_BARREL,
       action: { pattern: "brushed", base: "#9a9ea5", second: "#c3c6cb", roughness: 0.28, metalness: 0.95, wear: 0.2 },
       accent: { pattern: "coat", base: "#b5302c", roughness: 0.35, metalness: 0, wear: 0.1 },
+      optic: { pattern: "coat", base: "#1a2946", line: "#d6d4cc", roughness: 0.36, metalness: 0, wear: 0.35, coachline: 1 },
     },
   },
   {
@@ -124,6 +126,7 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
       barrel: { pattern: "brushed", base: "#3b2c22", second: "#54402f", roughness: 0.4, metalness: 0.8, wear: 0.5 },
       action: { pattern: "brushed", base: "#785440", second: "#94705a", roughness: 0.32, metalness: 0.95, wear: 0.3 },
       accent: { pattern: "coat", base: "#d9b45a", roughness: 0.3, metalness: 0, wear: 0.1 },
+      optic: { pattern: "crackle", base: "#44291c", second: "#7d5230", line: "#1f120b", roughness: 0.24, metalness: 0, wear: 0.12 },
     },
   },
   {
@@ -140,6 +143,7 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
       grip: BLACK_GRIP,
       action: { pattern: "brushed", base: "#3a3c42", second: "#50535a", roughness: 0.3, metalness: 0.95, wear: 0.4 },
       accent: { pattern: "coat", base: "#5a3fd0", roughness: 0.35, metalness: 0.4, wear: 0.1 },
+      optic: { pattern: "brushed", base: "#3c3e44", second: "#52555c", roughness: 0.36, metalness: 0.85, wear: 0.4 },
     },
   },
   {
@@ -155,6 +159,7 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
       barrel: BLACK_BARREL,
       action: { pattern: "brushed", base: "#947a45", second: "#b89c62", roughness: 0.28, metalness: 0.95, wear: 0.25 },
       accent: { pattern: "coat", base: "#efe2bd", roughness: 0.4, metalness: 0, wear: 0.1 },
+      optic: { pattern: "coat", base: "#12362b", line: "#c9a65a", roughness: 0.32, metalness: 0, wear: 0.4, coachline: 1 },
     },
   },
   {
@@ -170,6 +175,7 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
       barrel: { pattern: "brushed", base: "#3a3129", second: "#4d4238", roughness: 0.5, metalness: 0.6, wear: 0.6 },
       action: { pattern: "brushed", base: "#2e2b28", second: "#403c37", roughness: 0.42, metalness: 0.8, wear: 0.7 },
       accent: { pattern: "coat", base: "#d06a28", roughness: 0.6, metalness: 0, wear: 0.1 },
+      optic: { pattern: "ripples", base: "#5d5140", second: "#352c22", line: "#7d705b", roughness: 0.7, metalness: 0, wear: 0.5 },
     },
   },
 ];

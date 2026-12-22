@@ -4,7 +4,8 @@
  * scripts/blender/make_finish_data.py (keep both lists in step).
  *
  * `factory` never changes: sights, the inside of ports and barrels, rubber
- * pads and the frame round a lens.
+ * pads and the frame round a lens. An `optic` is large and close to the eye:
+ * keep it darker and plainer than the gun.
  */
 export const FINISH_ZONES = [
   "factory",
@@ -17,6 +18,7 @@ export const FINISH_ZONES = [
   "mag",
   "action",
   "accent",
+  "optic",
 ] as const;
 
 export type FinishZone = (typeof FINISH_ZONES)[number];

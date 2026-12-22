@@ -8,6 +8,7 @@ import {
   type FinishUniforms,
   setFinishUniforms,
 } from "./finish-shader";
+import { FINISH_ZONES } from "./zones";
 
 /**
  * Loads what a finish needs to know about a gun or optic model and puts the
@@ -19,6 +20,7 @@ import {
 const FINISH_DIR = "/assets/weapons/finishes";
 /** Patterns are drawn full size on guns this long, and finer on shorter ones. */
 const FULL_SCALE_LENGTH_MM = 480;
+const SHELL_ZONE = FINISH_ZONES.indexOf("shell");
 
 /** Per mesh: [zone, vertex count, zone, vertex count, ...]. */
 type MeshZones = Record<string, number[]>;
@@ -92,6 +94,13 @@ function buildFinishAttribute(
   return new THREE.BufferAttribute(values, 4);
 }
 
+function expandByZone(box: THREE.Box3, attribute: THREE.BufferAttribute, zone: number) {
+  const point = new THREE.Vector3();
+  for (let i = 0; i < attribute.count; i += 1) {
+    if (attribute.getW(i) === zone) box.expandByPoint(point.fromBufferAttribute(attribute, i));
+  }
+}
+
 export class GunFinish {
   private readonly uniforms: FinishUniforms;
   private readonly edges = new Map<THREE.BufferGeometry, THREE.Texture>();
@@ -100,7 +109,7 @@ export class GunFinish {
 
   /**
    * Call right after buildGunRig, before the rig is moved or cloned: the
-   * parts must be at rest. `dress` then puts the shader on each instance.
+   * parts must be at rest. The first source is the gun itself. `dress` then puts the shader on each instance.
    */
   constructor(
     rig: GunRig,
@@ -120,6 +129,8 @@ export class GunFinish {
       });
     }
     const box = new THREE.Box3();
+    const shell = new THREE.Box3();
+    const gunData = sources[0]?.data;
     const toGun = new THREE.Matrix4();
     const rootInverse = new THREE.Matrix4().copy(rig.root.matrixWorld).invert();
     rig.root.traverse((object) => {
@@ -145,6 +156,7 @@ export class GunFinish {
       mesh.geometry = geometry;
       this.edges.set(geometry, entry.data.edge);
       box.union(new THREE.Box3().setFromBufferAttribute(attribute));
+      if (entry.data === gunData) expandByZone(shell, attribute, SHELL_ZONE);
     });
     if (!box.isEmpty()) {
       const length = box.max.z - box.min.z;
@@ -152,6 +164,7 @@ export class GunFinish {
         box.min.z,
         length,
         THREE.MathUtils.clamp(length / FULL_SCALE_LENGTH_MM, 0.5, 1),
+        shell.isEmpty() ? box.min.z + length / 2 : (shell.min.z + shell.max.z) / 2,
       );
     }
   }
