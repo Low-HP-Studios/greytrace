@@ -1,5 +1,6 @@
 // pnpm test [name]: runs tests/*.test.mjs with Node's own test runner, all in
 // this process so they share one module loader.
+// A beforeEach or afterEach outside a describe() runs for the tests of every file.
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { run } from "node:test";

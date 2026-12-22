@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, test } from "node:test";
+import { afterEach, beforeEach, describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const {
@@ -73,154 +73,156 @@ test("session: the three meanings of paused", () => {
 });
 
 // ---- The actions and listeners, on a page that only has events and a mouse.
-const saved = {};
-let calls;
-let grants;
-let detach;
+describe("session listeners", () => {
+  const saved = {};
+  let calls;
+  let grants;
+  let detach;
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-const lockChange = (element) => {
-  document.pointerLockElement = element;
-  document.dispatchEvent(new Event("pointerlockchange"));
-};
-const key = (type, code, more = {}) =>
-  window.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { code, repeat: false, ...more }));
-const tap = async (code) => {
-  key("keydown", code);
-  key("keyup", code);
-  await settle();
-};
-const overlay = () => getSession().overlay;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const lockChange = (element) => {
+    document.pointerLockElement = element;
+    document.dispatchEvent(new Event("pointerlockchange"));
+  };
+  const key = (type, code, more = {}) =>
+    window.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { code, repeat: false, ...more }));
+  const tap = async (code) => {
+    key("keydown", code);
+    key("keyup", code);
+    await settle();
+  };
+  const overlay = () => getSession().overlay;
 
-beforeEach(() => {
-  for (const name of ["document", "window", "Element"]) saved[name] = globalThis[name];
-  globalThis.Element = class {};
-  globalThis.document = Object.assign(new EventTarget(), { pointerLockElement: null, fullscreenElement: null });
-  globalThis.window = Object.assign(new EventTarget(), { focus() {} });
-  calls = [];
-  grants = true;
-  bindSessionScene({
-    requestPointerLock: async () => {
-      calls.push(`request while ${overlay()}`);
-      await null;
-      if (grants) lockChange({});
-      return grants;
-    },
-    releasePointerLock: () => {
-      calls.push(`release while ${overlay()}`);
-      if (document.pointerLockElement) lockChange(null);
-    },
-    resetForMenu: () => calls.push(`reset in ${getSession().phase}`),
+  beforeEach(() => {
+    for (const name of ["document", "window", "Element"]) saved[name] = globalThis[name];
+    globalThis.Element = class {};
+    globalThis.document = Object.assign(new EventTarget(), { pointerLockElement: null, fullscreenElement: null });
+    globalThis.window = Object.assign(new EventTarget(), { focus() {} });
+    calls = [];
+    grants = true;
+    bindSessionScene({
+      requestPointerLock: async () => {
+        calls.push(`request while ${overlay()}`);
+        await null;
+        if (grants) lockChange({});
+        return grants;
+      },
+      releasePointerLock: () => {
+        calls.push(`release while ${overlay()}`);
+        if (document.pointerLockElement) lockChange(null);
+      },
+      resetForMenu: () => calls.push(`reset in ${getSession().phase}`),
+    });
+    beginPlay();
+    detach = attachSessionListeners();
   });
-  beginPlay();
-  detach = attachSessionListeners();
-});
 
-afterEach(() => {
-  detach();
-  quitToMenu();
-  bindSessionScene(null);
-  Object.assign(globalThis, saved);
-});
+  afterEach(() => {
+    detach();
+    quitToMenu();
+    bindSessionScene(null);
+    Object.assign(globalThis, saved);
+  });
 
-test("session: Play asks for the mouse and runs once it is granted", async () => {
-  resumeSession();
-  assert.equal(getSession().resuming, true);
-  await settle();
-  assert.deepEqual(getSession(), playing("none"));
-  assert.deepEqual(calls, ["request while none"]);
-});
+  test("session: Play asks for the mouse and runs once it is granted", async () => {
+    resumeSession();
+    assert.equal(getSession().resuming, true);
+    await settle();
+    assert.deepEqual(getSession(), playing("none"));
+    assert.deepEqual(calls, ["request while none"]);
+  });
 
-test("session: the state changes before the mouse is released", () => {
-  document.pointerLockElement = {};
-  openGunPicker();
-  assert.equal(overlay(), "guns");
-  assert.deepEqual(calls, ["release while guns"]);
-});
+  test("session: the state changes before the mouse is released", () => {
+    document.pointerLockElement = {};
+    openGunPicker();
+    assert.equal(overlay(), "guns");
+    assert.deepEqual(calls, ["release while guns"]);
+  });
 
-test("session: Esc pauses on the press, once, also when held", async () => {
-  document.pointerLockElement = {};
-  key("keydown", "Escape");
-  key("keydown", "Escape", { repeat: true });
-  key("keyup", "Escape");
-  await settle();
-  assert.equal(overlay(), "pause");
-  assert.deepEqual(calls, ["release while pause"]);
-});
+  test("session: Esc pauses on the press, once, also when held", async () => {
+    document.pointerLockElement = {};
+    key("keydown", "Escape");
+    key("keydown", "Escape", { repeat: true });
+    key("keyup", "Escape");
+    await settle();
+    assert.equal(overlay(), "pause");
+    assert.deepEqual(calls, ["release while pause"]);
+  });
 
-test("session: Esc closes the gun picker on the release", async () => {
-  openGunPicker();
-  key("keydown", "Escape");
-  await settle();
-  assert.equal(overlay(), "guns");
-  key("keyup", "Escape");
-  await settle();
-  assert.equal(overlay(), "none");
-});
+  test("session: Esc closes the gun picker on the release", async () => {
+    openGunPicker();
+    key("keydown", "Escape");
+    await settle();
+    assert.equal(overlay(), "guns");
+    key("keyup", "Escape");
+    await settle();
+    assert.equal(overlay(), "none");
+  });
 
-test("session: leaving the window cancels the resume of a held Esc", async () => {
-  openGunPicker();
-  key("keydown", "Escape");
-  window.dispatchEvent(new Event("blur"));
-  key("keyup", "Escape");
-  await settle();
-  assert.equal(overlay(), "guns");
-});
+  test("session: leaving the window cancels the resume of a held Esc", async () => {
+    openGunPicker();
+    key("keydown", "Escape");
+    window.dispatchEvent(new Event("blur"));
+    key("keyup", "Escape");
+    await settle();
+    assert.equal(overlay(), "guns");
+  });
 
-test("session: one press that frees the mouse and also sends Esc pauses once", async () => {
-  document.pointerLockElement = {};
-  lockChange(null);
-  assert.equal(overlay(), "pause");
-  document.fullscreenElement = {};
-  await tap("Escape");
-  assert.equal(overlay(), "pause");
-  assert.equal(calls.some((call) => call.startsWith("request")), false);
-});
+  test("session: one press that frees the mouse and also sends Esc pauses once", async () => {
+    document.pointerLockElement = {};
+    lockChange(null);
+    assert.equal(overlay(), "pause");
+    document.fullscreenElement = {};
+    await tap("Escape");
+    assert.equal(overlay(), "pause");
+    assert.equal(calls.some((call) => call.startsWith("request")), false);
+  });
 
-test("session: Enter resumes, but not on a control that uses it", async () => {
-  key("keydown", "Escape");
-  const button = Object.assign(new Element(), { closest: () => true });
-  const onButton = Object.assign(new Event("keydown"), { code: "Enter", repeat: false });
-  Object.defineProperty(onButton, "target", { value: button });
-  window.dispatchEvent(onButton);
-  await settle();
-  assert.equal(overlay(), "pause");
-  await tap("Enter");
-  assert.equal(overlay(), "none");
-});
+  test("session: Enter resumes, but not on a control that uses it", async () => {
+    key("keydown", "Escape");
+    const button = Object.assign(new Element(), { closest: () => true });
+    const onButton = Object.assign(new Event("keydown"), { code: "Enter", repeat: false });
+    Object.defineProperty(onButton, "target", { value: button });
+    window.dispatchEvent(onButton);
+    await settle();
+    assert.equal(overlay(), "pause");
+    await tap("Enter");
+    assert.equal(overlay(), "none");
+  });
 
-test("session: a refused mouse asks for a click, but leaves the pause menu open", async () => {
-  grants = false;
-  resumeSession();
-  await settle();
-  assert.equal(overlay(), "needsMouse");
-  key("keydown", "Escape");
-  assert.equal(overlay(), "pause");
-  resumeSession();
-  await settle();
-  assert.deepEqual(getSession(), { phase: "playing", overlay: "pause", hadMouse: false, resuming: false });
-});
+  test("session: a refused mouse asks for a click, but leaves the pause menu open", async () => {
+    grants = false;
+    resumeSession();
+    await settle();
+    assert.equal(overlay(), "needsMouse");
+    key("keydown", "Escape");
+    assert.equal(overlay(), "pause");
+    resumeSession();
+    await settle();
+    assert.deepEqual(getSession(), { phase: "playing", overlay: "pause", hadMouse: false, resuming: false });
+  });
 
-test("session: losing focus or fullscreen pauses", () => {
-  window.dispatchEvent(new Event("blur"));
-  assert.equal(overlay(), "pause");
-  quitToMenu();
-  beginPlay();
-  document.dispatchEvent(new Event("fullscreenchange"));
-  assert.equal(overlay(), "pause");
-});
+  test("session: losing focus or fullscreen pauses", () => {
+    window.dispatchEvent(new Event("blur"));
+    assert.equal(overlay(), "pause");
+    quitToMenu();
+    beginPlay();
+    document.dispatchEvent(new Event("fullscreenchange"));
+    assert.equal(overlay(), "pause");
+  });
 
-test("session: back to the menu frees the mouse and resets the range", () => {
-  document.pointerLockElement = {};
-  quitToMenu();
-  assert.deepEqual(getSession(), MENU_SESSION);
-  assert.deepEqual(calls, ["release while none", "reset in menu"]);
-});
+  test("session: back to the menu frees the mouse and resets the range", () => {
+    document.pointerLockElement = {};
+    quitToMenu();
+    assert.deepEqual(getSession(), MENU_SESSION);
+    assert.deepEqual(calls, ["release while none", "reset in menu"]);
+  });
 
-test("session: a late answer after quitting changes nothing", async () => {
-  resumeSession();
-  quitToMenu();
-  document.pointerLockElement = null;
-  await settle();
-  assert.equal(getSession(), MENU_SESSION);
+  test("session: a late answer after quitting changes nothing", async () => {
+    resumeSession();
+    quitToMenu();
+    document.pointerLockElement = null;
+    await settle();
+    assert.equal(getSession(), MENU_SESSION);
+  });
 });
