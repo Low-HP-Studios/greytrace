@@ -6,6 +6,7 @@ import { BEACH_PLAYER_BOUNDS, SHORE_SURFACES } from './beach/beach-layout';
 import {
   createPlaygroundTargets,
   getPlaygroundArea,
+  type PlaygroundAreaId,
   PLAYGROUND_BLOCKING_VOLUMES,
   PLAYGROUND_WALKABLE_SURFACES,
 } from './playground/layout';
@@ -38,7 +39,10 @@ export type PracticeMapDefinition = {
   environment: PracticeMapEnvironment;
 };
 
-const DEFAULT_PLAYER_PITCH = -0.05;
+function areaSpawn(id: PlaygroundAreaId): PracticeMapDefinition['playerSpawn'] {
+  const { position, yaw, pitch } = getPlaygroundArea(id).spawn;
+  return { position: [...position], yaw, pitch };
+}
 
 // ── Practice Range ─────────────────────────────────────────
 
@@ -136,11 +140,7 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
   playerBounds: BEACH_PLAYER_BOUNDS,
   collisionRects: RANGE_COLLIDERS,
   occluderVolumes: [],
-  playerSpawn: {
-    position: [0, 0, 6],
-    yaw: 0,
-    pitch: DEFAULT_PLAYER_PITCH,
-  },
+  playerSpawn: areaSpawn('range'),
   // Range dummies, then the playground's bots and drones (scene/playground).
   targets: [...createDefaultTargets(), ...createPlaygroundTargets()],
   // The floor slab always; the test ramp and boxes only with internal content.
@@ -166,11 +166,7 @@ function playgroundAreaMap(id: Exclude<MapId, 'range'>): PracticeMapDefinition {
     id,
     label: area.name,
     description: area.description,
-    playerSpawn: {
-      position: [...area.spawn.position],
-      yaw: area.spawn.yaw,
-      pitch: area.spawn.pitch,
-    },
+    playerSpawn: areaSpawn(id),
   };
 }
 

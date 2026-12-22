@@ -31,6 +31,11 @@ export const YAW_POS_X = yawFacing(1, 0);
 export const YAW_NEG_X = yawFacing(-1, 0);
 export const YAW_NEG_Z = 0;
 
+// ── Firing line ──────────────────────────────────────────────
+
+/** Where the range spawn stands. Range distances count from it, down -Z. */
+export const FIRING_LINE_Z = 0;
+
 // ── Areas (teleport targets, menu mode list) ─────────────────
 
 export type PlaygroundAreaId = "range" | "bots" | "drones" | "course";
@@ -74,10 +79,10 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
   {
     id: "range",
     name: "Target range",
-    description: "Static dummies, 20 to 70 m from the firing line.",
+    description: "Static dummies, 10 to 70 m from where you stand.",
     hotkey: "Digit3",
     accent: PLAYGROUND_ACCENTS.range,
-    spawn: { position: [0, 0, 6], yaw: YAW_NEG_Z, pitch: -0.05 },
+    spawn: { position: [0, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: -0.03 },
   },
   {
     id: "bots",
@@ -169,6 +174,35 @@ export type SignBoard = {
   lines: readonly string[];
 };
 
+// ── Range lane ───────────────────────────────────────────────
+
+/**
+ * The range runs from the firing line between two walls to a pale backstop.
+ * The backstop is high enough to stand behind the head of every dummy from
+ * 20 m out, seen from the firing line.
+ */
+const RANGE_LANE: Rect = { minX: -33.5, maxX: 33.5, minZ: -76, maxZ: FIRING_LINE_Z };
+const WALL_THICKNESS = 0.5;
+const LANE_WALL_HEIGHT = 3;
+const BACKSTOP_HEIGHT = 4;
+
+const RANGE_LANE_VOLUMES: BlockingVolume[] = [
+  box(
+    RANGE_LANE.minX - WALL_THICKNESS,
+    RANGE_LANE.maxX + WALL_THICKNESS,
+    RANGE_LANE.minZ - WALL_THICKNESS,
+    RANGE_LANE.minZ,
+    BACKSTOP_HEIGHT,
+    { material: "wall" },
+  ),
+  box(RANGE_LANE.minX - WALL_THICKNESS, RANGE_LANE.minX, RANGE_LANE.minZ, RANGE_LANE.maxZ, LANE_WALL_HEIGHT, {
+    material: "wall",
+  }),
+  box(RANGE_LANE.maxX, RANGE_LANE.maxX + WALL_THICKNESS, RANGE_LANE.minZ, RANGE_LANE.maxZ, LANE_WALL_HEIGHT, {
+    material: "wall",
+  }),
+];
+
 // ── Range distance lines ─────────────────────────────────────
 //
 // Painted across the range at true distances from the firing line, each with a
@@ -179,9 +213,6 @@ export type SignBoard = {
 // (`line`). The boards stand
 // left of centre in a gap between the dummies as seen from the spawn, closing
 // in with distance, and grow so each number looks about the same size.
-
-/** The firing line in front of the range spawn; range distances count from it. */
-export const RANGE_FIRING_LINE_Z = 2;
 
 /** A small board with a number, standing on the ground. */
 export type DistanceBoard = {
@@ -195,18 +226,18 @@ export type DistanceBoard = {
 type RangeDistanceLine = { metres: number; lineWidth: number; boardX: number; boardHeight: number };
 
 const RANGE_DISTANCE_LINES: readonly RangeDistanceLine[] = [
-  { metres: 10, lineWidth: 0.25, boardX: -7.2, boardHeight: 0.6 },
-  { metres: 20, lineWidth: 0.6, boardX: -10.75, boardHeight: 0.85 },
-  { metres: 30, lineWidth: 1, boardX: -13.3, boardHeight: 1.1 },
-  { metres: 50, lineWidth: 1.8, boardX: -18.45, boardHeight: 1.5 },
-  { metres: 70, lineWidth: 2.8, boardX: -22, boardHeight: 1.9 },
+  { metres: 10, lineWidth: 0.25, boardX: -4.8, boardHeight: 0.45 },
+  { metres: 20, lineWidth: 0.6, boardX: -8.4, boardHeight: 0.75 },
+  { metres: 30, lineWidth: 1, boardX: -10.95, boardHeight: 1.05 },
+  { metres: 50, lineWidth: 1.8, boardX: -15.75, boardHeight: 1.5 },
+  { metres: 70, lineWidth: 2.8, boardX: -18.9, boardHeight: 1.9 },
 ];
 
 const RANGE_DISTANCE_MARKINGS: FloorMarking[] = RANGE_DISTANCE_LINES.map(({ metres, lineWidth }) => ({
-  minX: -60,
-  maxX: 60,
-  minZ: RANGE_FIRING_LINE_Z - metres - lineWidth,
-  maxZ: RANGE_FIRING_LINE_Z - metres,
+  minX: RANGE_LANE.minX,
+  maxX: RANGE_LANE.maxX,
+  minZ: FIRING_LINE_Z - metres - lineWidth,
+  maxZ: FIRING_LINE_Z - metres,
   color: FLOOR_PAINT,
   opacity: 0.7,
   line: true,
@@ -214,7 +245,7 @@ const RANGE_DISTANCE_MARKINGS: FloorMarking[] = RANGE_DISTANCE_LINES.map(({ metr
 
 export const RANGE_DISTANCE_BOARDS: readonly DistanceBoard[] = RANGE_DISTANCE_LINES.map(
   ({ metres, boardX, boardHeight }) => {
-    const z = RANGE_FIRING_LINE_Z - metres;
+    const z = FIRING_LINE_Z - metres;
     const [spawnX, , spawnZ] = getPlaygroundArea("range").spawn.position;
     return {
       position: [boardX, 0, z],
@@ -231,18 +262,20 @@ export const RANGE_DISTANCE_BOARDS: readonly DistanceBoard[] = RANGE_DISTANCE_LI
 // One row on each distance line, so the number beside a row is the range of
 // every dummy in it. The x places are chosen as seen from the spawn: no dummy
 // stands in front of another or of a distance board (the gap left of centre),
-// and none behind a plate or sign. They all face the spawn, so width and hit zones are the same everywhere.
+// and none behind the sign. They all face the spawn, so width and hit zones are
+// the same everywhere.
 
 const RANGE_DUMMY_ROWS: ReadonlyArray<{ metres: number; x: readonly number[] }> = [
-  { metres: 20, x: [-48, -34, -18, 0, 16, 32, 46] },
-  { metres: 30, x: [-42, -8, 5, 14, 31, 40.5] },
-  { metres: 50, x: [-52, -35, -5, 12.5, 28, 58] },
-  { metres: 70, x: [-43.5, -12, 5.5, 23, 44, 60] },
+  { metres: 10, x: [-8.6, 7.2] },
+  { metres: 20, x: [-19, -11, 0, 10, 22] },
+  { metres: 30, x: [-21, -4.5, 6, 19.2, 26.4] },
+  { metres: 50, x: [-23.5, -10, 3.5, 15, 28] },
+  { metres: 70, x: [-15.8, -7, 9.1, 16.8, 26.6] },
 ];
 
 export const RANGE_DUMMIES: ReadonlyArray<{ position: [number, number, number]; yaw: number }> = RANGE_DUMMY_ROWS
   .flatMap(({ metres, x: row }) => {
-    const z = RANGE_FIRING_LINE_Z - metres;
+    const z = FIRING_LINE_Z - metres;
     const [spawnX, , spawnZ] = getPlaygroundArea("range").spawn.position;
     return row.map((x): { position: [number, number, number]; yaw: number } => ({
       position: [x, 0, z],
@@ -673,13 +706,13 @@ function baseRing([x, z]: [number, number], half = 0.6): Rect[] {
   return outline({ minX: x - half, maxX: x + half, minZ: z - half, maxZ: z + half }, 0.08);
 }
 
-const RANGE_SPAWN: [number, number] = [0, 6];
+const RANGE_SPAWN: [number, number] = [0, FIRING_LINE_Z];
 /**
  * Beside the spawn and a little behind it, so it never stands between a shooter
- * at the spawn or the firing line and a dummy: a missed shot must not switch the
- * range off. The range sign says where it is.
+ * on the firing line and a dummy: a missed shot must not switch the range off.
+ * The range sign says where it is.
  */
-const RANGE_PLATE: [number, number] = [4.2, 6.8];
+const RANGE_PLATE: [number, number] = [4.2, FIRING_LINE_Z + 0.8];
 const DRONE_PAD: [number, number] = [-40, 38];
 
 export const ACTIVATOR_PLATES: readonly ActivatorPlate[] = [
@@ -713,11 +746,10 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
   range: {
     id: "range",
     name: "Target lanes",
-    // Everything in front of the spawn (the dummies stand at z -18..-68).
     area: { minX: -80, maxX: 80, minZ: -80, maxZ: 12 },
     strips: [
-      // Firing line in front of the spawn.
-      { minX: -8, maxX: 8, minZ: RANGE_FIRING_LINE_Z - 0.06, maxZ: RANGE_FIRING_LINE_Z + 0.06 },
+      // The firing line, from wall to wall.
+      { minX: RANGE_LANE.minX, maxX: RANGE_LANE.maxX, minZ: FIRING_LINE_Z - 0.06, maxZ: FIRING_LINE_Z + 0.06 },
       ...baseRing(RANGE_PLATE),
     ],
   },
@@ -782,9 +814,9 @@ const COURSE_SIGN: SignBoard = {
 };
 
 export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
-  // Seen from the range spawn (0, 6), just past the firing line.
+  // Seen from the range spawn (0, 0), left of the lane's middle.
   {
-    position: [-1.8, 0, 0],
+    position: [-4.25, 0, FIRING_LINE_Z - 6.5],
     yaw: yawFacing(0, 1),
     width: 1.6,
     height: 0.8,
@@ -850,6 +882,7 @@ const SOLID_SIGNS: BlockingVolume[] = PLAYGROUND_SIGNS.filter((sign) => sign.sol
 
 export const PLAYGROUND_BLOCKING_VOLUMES: readonly BlockingVolume[] = [
   ...(INTERNAL_CONTENT ? COURSE_VOLUMES : []),
+  ...RANGE_LANE_VOLUMES,
   ...BOT_ARENA_VOLUMES,
   ...DRONE_FIELD_VOLUMES,
   ...ACTIVATOR_PEDESTALS,
