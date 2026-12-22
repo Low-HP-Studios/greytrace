@@ -91,12 +91,6 @@ export type WeaponWorldState = {
   reload: WeaponReloadState;
 };
 
-type TracerState = {
-  from: THREE.Vector3;
-  to: THREE.Vector3;
-  until: number;
-};
-
 export type SniperRechamberState = {
   active: boolean;
   progress: number;
@@ -124,10 +118,8 @@ const ACCURATE_SPEED = 1.1;
 const MOVE_REFERENCE_SPEED = 5.3;
 const SPRINT_REFERENCE_SPEED = 8.2;
 const DEG = Math.PI / 180;
-const MUZZLE_FLASH_MS = 40;
 /** Extra slack before recovery starts, so frame jitter never counts as a pause. */
 const SPRAY_GRACE_MS = 30;
-const SNIPER_MUZZLE_FLASH_MS = 70;
 /**
  * A click this long before the gun is ready still fires as soon as it is
  * (interval, bolt, reload or draw). A trigger that stays down waits for longer.
@@ -184,8 +176,6 @@ export class WeaponSystem {
   private lastShotAtMs = -Infinity;
   private shotIndex = 0;
   private burstRemaining = 0;
-  private muzzleFlashUntil = 0;
-  private tracer: TracerState | null = null;
 
   private rechamberStartedAtMs = 0;
   private rechamberUntilMs = 0;
@@ -424,7 +414,6 @@ export class WeaponSystem {
     this.switchStartedAtMs = nowMs;
     this.switchUntilMs = nowMs + switchDurationMs;
     this.resetSpray();
-    this.clearTracer();
     return true;
   }
 
@@ -442,7 +431,6 @@ export class WeaponSystem {
     }
     this.rechamberRestartPending = false;
     this.clearSwitchState();
-    this.clearTracer();
   }
 
   private applyPendingReloadCompletion(nowMs: number) {
@@ -762,8 +750,6 @@ export class WeaponSystem {
 
     this.shotIndex += 1;
     slot.magAmmo = Math.max(0, slot.magAmmo - 1);
-    this.muzzleFlashUntil = nowMs +
-      (definition.model === 'sniper' ? SNIPER_MUZZLE_FLASH_MS : MUZZLE_FLASH_MS);
   }
 
   /** Model archetype of the active gun, used for placeholder visuals, audio and camera. */
@@ -823,7 +809,6 @@ export class WeaponSystem {
       this.raisedSlot = null;
     }
     this.clearSwitchState();
-    this.clearTracer();
   }
 
   setActiveSlot(slotId: WeaponSlotId): boolean {
@@ -973,34 +958,6 @@ export class WeaponSystem {
     };
   }
 
-  setTracer(from: THREE.Vector3, to: THREE.Vector3, nowMs: number) {
-    if (!this.tracer) {
-      this.tracer = {
-        from: new THREE.Vector3(),
-        to: new THREE.Vector3(),
-        until: 0,
-      };
-    }
-    this.tracer.from.copy(from);
-    this.tracer.to.copy(to);
-    this.tracer.until = nowMs + 70;
-  }
-
-  clearTracer() {
-    this.tracer = null;
-  }
-
-  getActiveTracer(nowMs: number): TracerState | null {
-    if (!this.tracer || this.tracer.until <= nowMs) {
-      return null;
-    }
-    return this.tracer;
-  }
-
-  hasMuzzleFlash(nowMs: number): boolean {
-    return this.isEquipped() && this.muzzleFlashUntil > nowMs;
-  }
-
   /** Equipped, or going from one gun straight to the other. */
   isArmed(): boolean {
     return this.isEquipped() ||
@@ -1022,7 +979,6 @@ export class WeaponSystem {
     this.nextShotAtMs = 0;
     this.lastShotAtMs = -Infinity;
     this.resetSpray();
-    this.muzzleFlashUntil = 0;
     this.clearRechamber();
     this.rechamberRestartPending = false;
     this.clearSwitchState();
@@ -1034,6 +990,5 @@ export class WeaponSystem {
     this.planarSpeed = 0;
     this.sprinting = false;
     this.aiming = false;
-    this.clearTracer();
   }
 }

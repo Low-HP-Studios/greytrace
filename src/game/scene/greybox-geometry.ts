@@ -1,25 +1,34 @@
 import * as THREE from "three";
 import type { BlockingVolume, BlockingVolumeMaterial, WalkableRamp } from "../map-layout";
+import { MAP_COLORS } from "./map-palette";
 
 /**
  * Merged geometry for map collision pieces: every box and ramp wedge of a map
- * in one mesh (vertex colours as a tint, world-planar UVs in metres and a
- * `surface` attribute that picks concrete or wood, see
- * beach/beach-materials.ts), and every accent trim in a second one. Two draw
- * calls however many pieces the map has.
+ * in one mesh (the colour of its kind of object per vertex, world-planar UVs in
+ * metres, a `surface` attribute that picks concrete or painted panels, and a
+ * `face` attribute with the place on the face, see scene/block-material.ts),
+ * and every accent trim in a second one. Two draw calls however many pieces
+ * the map has.
  */
 
 export const BLOCK_COLORS: Record<BlockingVolumeMaterial, string> = {
-  cover: "#9aa3ad",
-  wall: "#7d8792",
-  railing: "#5f6873",
+  cover: MAP_COLORS.cover,
+  wall: MAP_COLORS.wall,
+  fixture: MAP_COLORS.frame,
 };
-export const RAMP_COLOR = "#a7a08f";
 
-/** Block surface per vertex (`surface` attribute): drawn as concrete or wood. */
-export const GREYBOX_SURFACE = { concrete: 0, wood: 1 } as const;
+/** Block surface per vertex (`surface` attribute). */
+export const GREYBOX_SURFACE = { concrete: 0, painted: 1 } as const;
 
 const TRIM_SIZE = 0.09;
+/** Walls at least this high get a painted cap along the top. */
+const CAP_MIN_WALL_HEIGHT = 1.5;
+const CAP_HEIGHT = 0.17;
+const CAP_OVERHANG = 0.035;
+/** `face` extent of pieces that have no straight edges to draw. */
+const NO_EDGE = 1000;
+
+type FaceData = readonly [number, number, number, number];
 
 class TriangleSink {
   positions: number[] = [];
@@ -27,6 +36,8 @@ class TriangleSink {
   uvs: number[] = [];
   colors: number[] = [];
   surfaces: number[] = [];
+  /** Per vertex: metres from the middle of its face (x, y), half the face's size (z, w). */
+  faces: number[] = [];
   /** Surface written with the next triangles (GREYBOX_SURFACE). */
   surface: number = GREYBOX_SURFACE.concrete;
 
@@ -34,14 +45,20 @@ class TriangleSink {
   private readonly ac = new THREE.Vector3();
   private readonly n = new THREE.Vector3();
 
-  triangle(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, color: THREE.Color) {
+  triangle(
+    a: THREE.Vector3,
+    b: THREE.Vector3,
+    c: THREE.Vector3,
+    color: THREE.Color,
+    faces?: readonly [FaceData, FaceData, FaceData],
+  ) {
     this.ab.subVectors(b, a);
     this.ac.subVectors(c, a);
     this.n.crossVectors(this.ab, this.ac).normalize();
     const ax = Math.abs(this.n.x);
     const ay = Math.abs(this.n.y);
     const az = Math.abs(this.n.z);
-    for (const p of [a, b, c]) {
+    [a, b, c].forEach((p, corner) => {
       this.positions.push(p.x, p.y, p.z);
       this.normals.push(this.n.x, this.n.y, this.n.z);
       // World-space planar UVs (metres) on the face's dominant axis.
@@ -50,15 +67,30 @@ class TriangleSink {
       else this.uvs.push(p.x, p.y);
       this.colors.push(color.r, color.g, color.b);
       this.surfaces.push(this.surface);
-    }
+      if (faces) this.faces.push(...faces[corner]);
+      else this.faces.push(...this.uvs.slice(-2), NO_EDGE, NO_EDGE);
+    });
   }
 
+  /** The first edge (a to b) is the face's x. */
   quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: THREE.Color) {
-    this.triangle(a, b, c, color);
-    this.triangle(a, c, d, color);
+    const w = a.distanceTo(b) / 2;
+    const h = a.distanceTo(d) / 2;
+    if (Math.abs(b.distanceTo(c) / 2 - h) > 1e-3) {
+      // The side of a ramp: no rectangle to place edges and joints on.
+      this.triangle(a, b, c, color);
+      this.triangle(a, c, d, color);
+      return;
+    }
+    const fa: FaceData = [-w, -h, w, h];
+    const fb: FaceData = [w, -h, w, h];
+    const fc: FaceData = [w, h, w, h];
+    const fd: FaceData = [-w, h, w, h];
+    this.triangle(a, b, c, color, [fa, fb, fc]);
+    this.triangle(a, c, d, color, [fa, fc, fd]);
   }
 
-  /** A box; `yaw` turns it about its vertical axis (drawn-only props). */
+  /** A box; `yaw` turns it about its vertical axis (sign boards and their posts). */
   box(center: readonly number[], size: readonly number[], color: THREE.Color, yaw = 0) {
     const [cx, cy, cz] = center;
     const hx = size[0] / 2;
@@ -71,11 +103,11 @@ class TriangleSink {
       const lz = sz * hz;
       return new THREE.Vector3(cx + lx * c + lz * s, cy + sy * hy, cz - lx * s + lz * c);
     };
-    // Counter-clockwise seen from outside.
+    // Counter-clockwise seen from outside; the sides start along their bottom edge.
     this.quad(v(-1, 1, -1), v(-1, 1, 1), v(1, 1, 1), v(1, 1, -1), color); // top
     this.quad(v(-1, -1, -1), v(1, -1, -1), v(1, -1, 1), v(-1, -1, 1), color); // bottom
-    this.quad(v(1, -1, -1), v(1, 1, -1), v(1, 1, 1), v(1, -1, 1), color); // +x
-    this.quad(v(-1, -1, 1), v(-1, 1, 1), v(-1, 1, -1), v(-1, -1, -1), color); // -x
+    this.quad(v(1, -1, 1), v(1, -1, -1), v(1, 1, -1), v(1, 1, 1), color); // +x
+    this.quad(v(-1, -1, -1), v(-1, -1, 1), v(-1, 1, 1), v(-1, 1, -1), color); // -x
     this.quad(v(-1, -1, 1), v(1, -1, 1), v(1, 1, 1), v(-1, 1, 1), color); // +z
     this.quad(v(1, -1, -1), v(-1, -1, -1), v(-1, 1, -1), v(1, 1, -1), color); // -z
   }
@@ -105,13 +137,14 @@ class TriangleSink {
     geometry.setAttribute("uv", new THREE.Float32BufferAttribute(this.uvs, 2));
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(this.colors, 3));
     geometry.setAttribute("surface", new THREE.Float32BufferAttribute(this.surfaces, 1));
+    geometry.setAttribute("face", new THREE.Float32BufferAttribute(this.faces, 4));
     geometry.computeBoundingSphere();
     geometry.computeBoundingBox();
     return geometry;
   }
 }
 
-/** Extra drawn-only boxes (sign boards, posts) merged with the collision boxes. */
+/** Extra boxes the player walks through (sign boards, posts; bullets stop on them), merged with the collision boxes. */
 export type GreyboxPropBox = {
   center: [number, number, number];
   size: [number, number, number];
@@ -119,6 +152,19 @@ export type GreyboxPropBox = {
   /** Turn about the vertical axis (radians, three.js Y rotation). */
   yaw?: number;
 };
+
+const capColor = new THREE.Color(MAP_COLORS.frame);
+
+/** A painted metal cap: a clean dark edge between a pale wall and the sky. */
+function addCap(sink: TriangleSink, { center, size }: BlockingVolume) {
+  const top = center[1] + size[1] / 2 + 0.01;
+  sink.surface = GREYBOX_SURFACE.painted;
+  sink.box(
+    [center[0], top - CAP_HEIGHT / 2, center[2]],
+    [size[0] + CAP_OVERHANG * 2, CAP_HEIGHT, size[2] + CAP_OVERHANG * 2],
+    capColor,
+  );
+}
 
 /** One geometry for all boxes and ramp wedges (null when there are none). */
 export function buildGreyboxGeometry(
@@ -130,18 +176,20 @@ export function buildGreyboxGeometry(
   const sink = new TriangleSink();
   const color = new THREE.Color();
   for (const volume of volumes) {
+    const wall = volume.material === "wall";
     color.set(volume.color ?? BLOCK_COLORS[volume.material ?? "cover"]);
-    sink.surface = volume.material === "wall" ? GREYBOX_SURFACE.concrete : GREYBOX_SURFACE.wood;
+    sink.surface = wall ? GREYBOX_SURFACE.concrete : GREYBOX_SURFACE.painted;
     sink.box(volume.center, volume.size, color);
+    if (wall && !volume.trim && volume.size[1] >= CAP_MIN_WALL_HEIGHT) addCap(sink, volume);
   }
   for (const ramp of ramps) {
-    color.set(ramp.color ?? RAMP_COLOR);
+    color.set(ramp.color ?? MAP_COLORS.wall);
     sink.surface = GREYBOX_SURFACE.concrete;
     sink.ramp(ramp, color);
   }
   for (const prop of props) {
     color.set(prop.color);
-    sink.surface = GREYBOX_SURFACE.concrete;
+    sink.surface = GREYBOX_SURFACE.painted;
     sink.box(prop.center, prop.size, color, prop.yaw ?? 0);
   }
   return sink.build();

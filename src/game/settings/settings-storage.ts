@@ -34,8 +34,11 @@ import {
   DEFAULT_WEAPON_LOADOUT,
   PRIMARY_WEAPON_IDS,
   SIDEARM_WEAPON_IDS,
+  isWeaponId,
+  type WeaponFinishes,
   type WeaponId,
 } from "../weapons/catalog";
+import { DEFAULT_FINISH_ID, isFinishId } from "../weapons/finishes/catalog";
 import {
   DEFAULT_CHARACTER_ID,
   isCharacterId,
@@ -807,6 +810,8 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           SIDEARM_WEAPON_IDS,
           defaults.settings.loadout.sidearm,
         ),
+        // Saves from before finishes have none: every gun keeps the factory look.
+        finishes: readFinishes(loadout.finishes),
       },
       windowMode: readWindowMode(settings.windowMode, defaults.settings.windowMode),
     },
@@ -882,6 +887,18 @@ export function savePersistedSettings(settings: PersistedSettings) {
   } catch {
     // Ignore storage write failures (private mode/quota) and keep game usable.
   }
+}
+
+/** Keeps every known gun and finish; an unknown one falls back to the factory look. */
+function readFinishes(value: unknown): WeaponFinishes {
+  const finishes: WeaponFinishes = {};
+  if (!isRecord(value)) return finishes;
+  for (const [weapon, finish] of Object.entries(value)) {
+    if (isWeaponId(weapon) && isFinishId(finish) && finish !== DEFAULT_FINISH_ID) {
+      finishes[weapon] = finish;
+    }
+  }
+  return finishes;
 }
 
 function readLoadoutWeapon(

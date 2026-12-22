@@ -23,6 +23,7 @@ import {
   attachTargetAnimLod,
   beginTargetAnimLodFrame,
   createTargetAnimLod,
+  forceTargetAnimStep,
   stepTargetAnimLod,
 } from "../runtime/target-anim-lod";
 import {
@@ -30,8 +31,8 @@ import {
   createWeaponHandAttach,
   type HandAttachPose,
 } from "../runtime/weapon-visuals";
-import { createBotSim, notifyBotHit, pickBotSpawn, resetBotSim, stepBotSim } from "./bot-brain";
-import { BOT_ARENA, PLAYGROUND_BOTS } from "./layout";
+import { type BotSim, createBotSim, notifyBotHit, pickBotSpawn, resetBotSim, stepBotSim } from "./bot-brain";
+import { BOT_ARENA, BOT_PAD, PLAYGROUND_BOTS } from "./layout";
 import { BOT_DIFFICULTIES, BOT_SPEEDS, getPlaygroundHud } from "./playground-store";
 
 /**
@@ -75,8 +76,8 @@ const DEATH_FADE_S = 0.08;
 const SPAWN_GAP_M = 5;
 const PATTERN_BY_ID = new Map(PLAYGROUND_BOTS.map((bot) => [bot.id, bot.pattern]));
 
-/** Live bot positions (spawn spacing). */
-const livePositions = new Map<string, { x: number; z: number }>();
+/** Every mounted bot's movement (spawn spacing, who uses which cover block). */
+const bots: BotSim[] = [];
 
 function pickClip(crouch: boolean, speed: number, forward: number, right: number): BotClip {
   if (speed < 0.35) return crouch ? "rifleCrouchIdle" : "rifleIdle";
@@ -247,7 +248,11 @@ const BotActor = memo(function BotActor({
   const actionsRef = useRef(new Map<string, THREE.AnimationAction>());
   const currentClipRef = useRef<string | null>(null);
   const deathRef = useRef<THREE.AnimationAction | null>(null);
-  const [dead, setDead] = useState(target.disabled);
+  /**
+   * Switched together with the clips below, not React state: a frame between a
+   * kill and the next render would start a walking clip over the fall.
+   */
+  const deadRef = useRef(target.disabled);
   const wasDisabledRef = useRef(target.disabled);
   const lastHpRef = useRef(target.hp);
 
@@ -265,11 +270,11 @@ const BotActor = memo(function BotActor({
   }, [character]);
 
   useEffect(() => {
-    livePositions.set(target.id, sim);
+    bots.push(sim);
     return () => {
-      livePositions.delete(target.id);
+      bots.splice(bots.indexOf(sim), 1);
     };
-  }, [sim, target.id]);
+  }, [sim]);
 
   useEffect(() => {
     if (!character || !asset.debugClips) return;
@@ -315,16 +320,15 @@ const BotActor = memo(function BotActor({
       if (death) fadeRef.current?.play(0, death, { fade: DEATH_FADE_S, timeScale: 1 });
       sim.vx = 0;
       sim.vz = 0;
-      setDead(true);
+      deadRef.current = true;
     } else if (!target.disabled && wasDisabled) {
       fadeRef.current?.clear(0);
-      const others: Array<{ x: number; z: number }> = [];
-      for (const [id, position] of livePositions) if (id !== target.id) others.push(position);
-      pickBotSpawn(BOT_ARENA.roam, others, SPAWN_GAP_M, _spawn);
+      pickBotSpawn(BOT_ARENA.roam, bots.filter((bot) => bot !== sim), SPAWN_GAP_M, _spawn);
       resetBotSim(sim, _spawn.x, _spawn.z);
-      setDead(false);
+      forceTargetAnimStep(lodRef.current);
+      deadRef.current = false;
     }
-  }, [sim, target.disabled, target.id]);
+  }, [sim, target.disabled]);
 
   useEffect(() => {
     if (!character) return;
@@ -368,16 +372,18 @@ const BotActor = memo(function BotActor({
     const prevX = sim.x;
     const prevZ = sim.z;
     const prevYaw = sim.yaw;
+    const dead = deadRef.current;
     if (!dead) {
       const hud = getPlaygroundHud();
       stepBotSim(
         sim,
         delta,
-        BOT_ARENA.observer[0],
-        BOT_ARENA.observer[1],
+        BOT_PAD[0],
+        BOT_PAD[1],
         BOT_SPEEDS[hud.botSpeed].scale,
         BOT_ARENA.roam,
         BOT_DIFFICULTIES[hud.botDifficulty].tuning,
+        bots,
       );
     }
     const moved = sim.x !== prevX || sim.z !== prevZ || sim.yaw !== prevYaw;

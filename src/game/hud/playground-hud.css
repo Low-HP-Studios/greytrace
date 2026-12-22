@@ -70,6 +70,12 @@
   background: rgba(10, 14, 20, 0.62);
   font-size: 13px;
   line-height: 1.55;
+  transition: opacity 0.12s;
+}
+
+/* Aiming brings the area's sign into this corner: its key line stays readable. */
+.app-shell.aiming .pg-hud__help {
+  opacity: 0;
 }
 
 .pg-hud__help-title {

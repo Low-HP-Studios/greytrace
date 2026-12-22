@@ -1,7 +1,6 @@
 import {
   forwardRef,
   type MutableRefObject,
-  startTransition,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -62,24 +61,15 @@ import {
   resolveFootstepPlaybackRate,
   useCharacterModel,
 } from "./CharacterModel";
-import { BloodImpactMarks, BulletImpactMarks } from "./ImpactMarks";
+import { ShotEffects } from "./ShotEffects";
 import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
 import { ReloadChoreographer, reloadHandOnGun } from "../weapons/reload-choreography";
 import {
-  BLOOD_SPLAT_LIFETIME_MS,
-  type BloodSplatMark,
   BULLET_HIT_EPSILON,
-  BULLET_IMPACT_CLEANUP_INTERVAL_MS,
-  BULLET_IMPACT_LIFETIME_MS,
-  BULLET_IMPACT_MARK_SURFACE_OFFSET,
-  type BulletImpactMark,
   CANVAS_CAMERA,
   CHARACTER_YAW_OFFSET,
   type CharacterAnimState,
-  MAX_BLOOD_SPLAT_MARKS,
-  MAX_BULLET_IMPACT_MARKS,
-  MIN_TRACER_DISTANCE,
   RIFLE_RUN_START_MS,
   RIFLE_RUN_STOP_MS,
   TRACER_CAMERA_START_OFFSET,
@@ -128,7 +118,6 @@ import {
   resolveDisplayedSlot,
   resolveSwitchPoseBlend,
   shouldShowBackWeapon,
-  updateTracerMesh,
 } from "./runtime/weapon-visuals";
 import {
   applyReloadGunPose,
@@ -151,14 +140,10 @@ import { beginIkCorrections } from "./runtime/ik-corrections";
 import { applyFingerFit, recordHandJitter } from "./runtime/finger-fit";
 import { isShoulderedStance } from "../weapons/stances";
 import { toViewModelPoint, updateViewModelScale } from "./runtime/view-model";
-import {
-  muzzleFlashGeometry,
-  muzzleFlashMaterial,
-  tracerGeometry,
-  tracerMaterial,
-} from "./runtime/shot-visuals";
 import { PEEK_MAX_PULL, shoulderOutOfView, turnShouldersInPeek } from "./runtime/peek-shoulders";
 import { PlayerMotion } from "./runtime/player-motion";
+import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzzle-flash";
+import { shotVisuals } from "./runtime/shot-visuals";
 import { registerShadowCaster } from "./runtime/shadow-casters";
 import {
   bendSpine,
@@ -495,8 +480,6 @@ export const GameplayRuntime = forwardRef<
   // per-frame string building). [magA, reserveA, magB, reserveB, reloadActive,
   // reloadWeaponKind (0 none, 1 rifle, 2 sniper), reload progress %].
   const lastHudSyncRef = useRef<number[]>([-1, -1, -1, -1, -1, -1, -1]);
-  const [impactMarks, setImpactMarks] = useState<BulletImpactMark[]>([]);
-  const [bloodSplats, setBloodSplats] = useState<BloodSplatMark[]>([]);
   const [jumpPadActivatedAt, setJumpPadActivatedAt] = useState<number[]>(
     () => jumpPads.map(() => Number.NEGATIVE_INFINITY),
   );
@@ -552,21 +535,14 @@ export const GameplayRuntime = forwardRef<
   const backSlotBRef = useRef<THREE.Group>(null);
   const characterWeaponRef = useRef<THREE.Group>(null);
   const characterMuzzleRef = useRef<THREE.Mesh>(null);
-  const tracerRef = useRef<THREE.Mesh>(null);
 
   const tempEndRef = useRef(new THREE.Vector3());
-  const tempMidRef = useRef(new THREE.Vector3());
-  const tempTracerDirRef = useRef(new THREE.Vector3());
   const tempLookDirRef = useRef(new THREE.Vector3());
   const tempAimPointRef = useRef(new THREE.Vector3());
   const tempFireDirectionRef = useRef(new THREE.Vector3());
   const tempTracerOriginRef = useRef(new THREE.Vector3());
   const tempImpactNormalRef = useRef(new THREE.Vector3());
   const tempImpactNormalMatrixRef = useRef(new THREE.Matrix3());
-  const tempImpactQuaternionRef = useRef(new THREE.Quaternion());
-  const tempImpactPositionRef = useRef(new THREE.Vector3());
-  const tempBloodTangentRef = useRef(new THREE.Vector3());
-  const tempBloodBitangentRef = useRef(new THREE.Vector3());
   const raycasterRef = useRef(new THREE.Raycaster());
   const cameraTargetHitRef = useRef<TargetRaycastHit>({
     id: "",
@@ -578,9 +554,6 @@ export const GameplayRuntime = forwardRef<
   });
   const bulletHittableMeshesRef = useRef<THREE.Object3D[]>([]);
   const bulletHittableMeshesDirtyRef = useRef(true);
-  const impactIdRef = useRef(0);
-  const bloodSplatIdRef = useRef(0);
-  const lastImpactCleanupAtRef = useRef(0);
   const lastSniperRechamberActiveRef = useRef<boolean | null>(null);
   const lastReloadActiveRef = useRef<boolean | null>(null);
   const lastReloadWeaponKindRef = useRef<WeaponKind | null>(null);
@@ -847,134 +820,6 @@ export const GameplayRuntime = forwardRef<
     onCriticalAssetsReadyChange?.(characterReady && guns.ready);
   }, [characterReady, onCriticalAssetsReadyChange, guns.ready]);
 
-  const pushImpactMark = useCallback(
-    (point: THREE.Vector3, normal: THREE.Vector3) => {
-      const safeNormal = tempImpactNormalRef.current;
-      safeNormal.copy(normal);
-      if (safeNormal.lengthSq() < 1e-6) {
-        safeNormal.set(0, 1, 0);
-      } else {
-        safeNormal.normalize();
-      }
-
-      const position = tempImpactPositionRef.current
-        .copy(point)
-        .addScaledVector(safeNormal, BULLET_IMPACT_MARK_SURFACE_OFFSET);
-      const quaternion = tempImpactQuaternionRef.current.setFromUnitVectors(
-        Z_AXIS,
-        safeNormal,
-      );
-      const nowMs = performance.now();
-      const nextMark: BulletImpactMark = {
-        id: impactIdRef.current,
-        expiresAt: nowMs + BULLET_IMPACT_LIFETIME_MS,
-        position: [position.x, position.y, position.z],
-        quaternion: [quaternion.x, quaternion.y, quaternion.z, quaternion.w],
-      };
-      impactIdRef.current += 1;
-
-      startTransition(() => {
-        setImpactMarks((previous) => {
-          const alive = previous.filter((mark) => mark.expiresAt > nowMs);
-          if (alive.length >= MAX_BULLET_IMPACT_MARKS) {
-            return [...alive.slice(1), nextMark];
-          }
-          return [...alive, nextMark];
-        });
-      });
-    },
-    [],
-  );
-
-  const pushBloodSpray = useCallback(
-    (
-      point: THREE.Vector3,
-      normal: THREE.Vector3,
-      hitType: "body" | "head" | "leg",
-    ) => {
-      const safeNormal = tempImpactNormalRef.current;
-      safeNormal.copy(normal);
-      if (safeNormal.lengthSq() < 1e-6) {
-        safeNormal.set(0, 1, 0);
-      } else {
-        safeNormal.normalize();
-      }
-
-      const tangent = tempBloodTangentRef.current;
-      tangent.set(
-        Math.abs(safeNormal.y) > 0.9 ? 1 : 0,
-        Math.abs(safeNormal.y) > 0.9 ? 0 : 1,
-        0,
-      );
-      tangent.cross(safeNormal).normalize();
-      const bitangent = tempBloodBitangentRef.current
-        .copy(safeNormal)
-        .cross(tangent)
-        .normalize();
-
-      const nowMs = performance.now();
-      const splatCount = hitType === "head" ? 18 : hitType === "body" ? 10 : 6;
-      const spraySpeed = hitType === "head"
-        ? 3.5
-        : hitType === "body"
-        ? 2.2
-        : 1.4;
-      const spreadAngle = hitType === "head"
-        ? 0.8
-        : hitType === "body"
-        ? 0.6
-        : 0.4;
-      const lifetimeMs = hitType === "head"
-        ? BLOOD_SPLAT_LIFETIME_MS + 200
-        : hitType === "body"
-        ? BLOOD_SPLAT_LIFETIME_MS
-        : BLOOD_SPLAT_LIFETIME_MS - 100;
-      const nextSplats: BloodSplatMark[] = [];
-
-      for (let i = 0; i < splatCount; i += 1) {
-        const angle = Math.random() * Math.PI * 2;
-        const coneSpread = Math.random() * spreadAngle;
-        // Velocity: spray outward along the hit normal with randomized cone spread
-        const speed = spraySpeed * (0.4 + Math.random() * 0.8);
-        const vx = safeNormal.x * speed +
-          tangent.x * Math.cos(angle) * coneSpread * speed +
-          bitangent.x * Math.sin(angle) * coneSpread * speed;
-        const vy = safeNormal.y * speed +
-          tangent.y * Math.cos(angle) * coneSpread * speed +
-          bitangent.y * Math.sin(angle) * coneSpread * speed +
-          Math.random() * 1.2; // slight upward bias
-        const vz = safeNormal.z * speed +
-          tangent.z * Math.cos(angle) * coneSpread * speed +
-          bitangent.z * Math.sin(angle) * coneSpread * speed;
-
-        nextSplats.push({
-          id: bloodSplatIdRef.current,
-          createdAt: nowMs,
-          expiresAt: nowMs + lifetimeMs + Math.random() * 120,
-          position: [point.x, point.y, point.z],
-          velocity: [vx, vy, vz],
-          radius:
-            (hitType === "head" ? 0.036 : hitType === "body" ? 0.03 : 0.024) *
-            (0.5 + Math.random() * 0.8),
-          opacity: hitType === "head"
-            ? 0.95 - Math.random() * 0.15
-            : 0.85 - Math.random() * 0.2,
-        });
-        bloodSplatIdRef.current += 1;
-      }
-
-      setBloodSplats((previous) => {
-        const alive = previous.filter((splat) => splat.expiresAt > nowMs);
-        const merged = [...alive, ...nextSplats];
-        if (merged.length > MAX_BLOOD_SPLAT_MARKS) {
-          return merged.slice(merged.length - MAX_BLOOD_SPLAT_MARKS);
-        }
-        return merged;
-      });
-    },
-    [],
-  );
-
   const emitPlayerSnapshot = useCallback((override?: PlayerSnapshot) => {
     const baseSnapshot = override ?? latestControllerSnapshotRef.current;
     if (!baseSnapshot) {
@@ -1157,11 +1002,7 @@ export const GameplayRuntime = forwardRef<
       spawnYaw,
       spawnPitch,
     );
-    setImpactMarks([]);
-    setBloodSplats([]);
-    impactIdRef.current = 0;
-    bloodSplatIdRef.current = 0;
-    lastImpactCleanupAtRef.current = performance.now();
+    shotVisuals.clear(performance.now());
     lastActiveWeaponRef.current = "rifle";
     lastADSRef.current = false;
     lastFirstPersonRef.current = false;
@@ -1297,21 +1138,6 @@ export const GameplayRuntime = forwardRef<
       0.2,
       1.2,
     );
-    if (
-      nowMs - lastImpactCleanupAtRef.current >=
-        BULLET_IMPACT_CLEANUP_INTERVAL_MS
-    ) {
-      lastImpactCleanupAtRef.current = nowMs;
-      setImpactMarks((previous) => {
-        const alive = previous.filter((mark) => mark.expiresAt > nowMs);
-        return alive.length === previous.length ? previous : alive;
-      });
-      setBloodSplats((previous) => {
-        const alive = previous.filter((splat) => splat.expiresAt > nowMs);
-        return alive.length === previous.length ? previous : alive;
-      });
-    }
-
     const sniperRechamber = weapon.getSniperRechamberState(nowMs);
     const previousSniperRechamberActive = lastSniperRechamberActiveRef.current;
     if (previousSniperRechamberActive !== sniperRechamber.active) {
@@ -2429,7 +2255,6 @@ export const GameplayRuntime = forwardRef<
       gunsRef.current,
       characterMuzzleRef.current,
       weapon,
-      nowMs,
       switchState,
       characterWeaponAnchor,
       weaponAlignment,
@@ -2793,6 +2618,7 @@ export const GameplayRuntime = forwardRef<
         : shots[shotIdx];
       if (shot.pelletIndex === 0 && !debugShot) {
         audio.playGunShot(shot.weaponId, shot.weaponType);
+        shotVisuals.fire(shot.weaponId, nowMs);
       }
       if (shot.recoilPitchRadians !== 0 || shot.recoilYawRadians !== 0) {
         controller.addRecoil(
@@ -2945,13 +2771,7 @@ export const GameplayRuntime = forwardRef<
           );
         }
 
-        if (targetBeforeHit?.kind !== "drone") {
-          pushBloodSpray(
-            resolvedTargetHit.point,
-            resolvedTargetHit.normal,
-            hitType,
-          );
-        }
+        shotVisuals.hitTarget(shot.weaponId, resolvedTargetHit, targetBeforeHit?.kind === "drone", nowMs);
         targetHitCallbackRef.current(
           resolvedTargetHit.id,
           resolvedDamage,
@@ -2969,7 +2789,7 @@ export const GameplayRuntime = forwardRef<
         }
       } else if (blockedWorldHit) {
         tempEndRef.current.copy(blockedWorldHit.point);
-        pushImpactMark(blockedWorldHit.point, blockedWorldHit.normal);
+        shotVisuals.hitWorld(shot.weaponId, blockedWorldHit, nowMs);
         notifyBulletHit(blockedWorldHit);
       } else {
         tempEndRef.current.copy(aimPoint);
@@ -2985,13 +2805,7 @@ export const GameplayRuntime = forwardRef<
 
       // The tracer leaves the muzzle where the zoomed view draws it.
       if (usedMuzzle) toViewModelPoint(tracerOrigin, camera);
-      const tracerDistance = tracerOrigin.distanceTo(tempEndRef.current);
-      if (tracerDistance < MIN_TRACER_DISTANCE) {
-        weapon.clearTracer();
-        continue;
-      }
-
-      weapon.setTracer(tracerOrigin, tempEndRef.current, nowMs);
+      shotVisuals.tracer(shot.weaponId, tracerOrigin, tempEndRef.current, nowMs);
     }
 
     const worldState = weapon.getWorldState();
@@ -3066,13 +2880,7 @@ export const GameplayRuntime = forwardRef<
       slotBOnThigh ? 0 : 1,
     );
 
-    updateTracerMesh(
-      tracerRef.current,
-      weapon,
-      nowMs,
-      tempMidRef.current,
-      tempTracerDirRef.current,
-    );
+    shotVisuals.update(nowMs, gunAimT);
 
     updatePresentationCamera({
       camera,
@@ -3202,22 +3010,13 @@ export const GameplayRuntime = forwardRef<
           geometry={muzzleFlashGeometry}
           material={muzzleFlashMaterial}
           visible={false}
+          frustumCulled={false}
+          renderOrder={9}
           dispose={null}
         />
       </group>
 
-      <mesh
-        ref={tracerRef}
-        geometry={tracerGeometry}
-        material={tracerMaterial}
-        visible={false}
-        frustumCulled={false}
-        renderOrder={8}
-        dispose={null}
-      />
-
-      <BloodImpactMarks impacts={bloodSplats} color={targetColor} />
-      <BulletImpactMarks impacts={impactMarks} />
+      <ShotEffects color={targetColor} />
     </>
   );
 });
