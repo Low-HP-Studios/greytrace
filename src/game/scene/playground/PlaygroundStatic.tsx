@@ -10,6 +10,8 @@ import {
   SIGN_DEPTH,
   type SignBoard,
 } from "./layout";
+import { createBlockMaterial, createBlockShadowMaterial } from "../block-material";
+import { MAP_COLORS } from "../map-palette";
 import { LINE_SEGMENT_M, patchLinePaint } from "./line-paint";
 
 /**
@@ -90,11 +92,11 @@ function drawFitted(
 
 /** One or two lines under the title; a single line is set as large as it. */
 function drawSign(ctx: CanvasRenderingContext2D, sign: SignBoard, x: number, y: number) {
-  ctx.fillStyle = "#15191f";
+  ctx.fillStyle = MAP_COLORS.signFace;
   ctx.fillRect(x, y, SIGN_CELL_W, SIGN_CELL_H);
-  ctx.fillStyle = sign.accent;
+  ctx.fillStyle = MAP_COLORS.signStrip;
   ctx.fillRect(x, y, SIGN_CELL_W, 14);
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = MAP_COLORS.signText;
   ctx.textBaseline = "alphabetic";
   const maxWidth = SIGN_CELL_W - 48;
   drawFitted(ctx, sign.title, 800, 84, x + 24, y + 102, maxWidth);
@@ -105,9 +107,9 @@ function drawSign(ctx: CanvasRenderingContext2D, sign: SignBoard, x: number, y: 
 }
 
 function drawNumber(ctx: CanvasRenderingContext2D, label: string, x: number, y: number, width: number) {
-  ctx.fillStyle = "#15191f";
+  ctx.fillStyle = MAP_COLORS.signFace;
   ctx.fillRect(x, y, width, NUMBER_CELL_H);
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = MAP_COLORS.signText;
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   ctx.font = `800 140px ${SIGN_FONT}`;
@@ -182,7 +184,7 @@ function buildSigns(signs: readonly SignBoard[], numbers: readonly DistanceBoard
     props.push({
       center: [cx, (bottom + top) / 2, cz],
       size: [sign.width + 0.08, sign.height + 0.08, SIGN_DEPTH],
-      color: "#2a2f37",
+      color: MAP_COLORS.frame,
       yaw: sign.yaw,
     });
   };
@@ -202,7 +204,7 @@ function buildSigns(signs: readonly SignBoard[], numbers: readonly DistanceBoard
       props.push({
         center: [cx + rx * side * half, POST_HEIGHT / 2, cz + rz * side * half],
         size: [0.1, POST_HEIGHT, 0.1],
-        color: sign.accent,
+        color: MAP_COLORS.frame,
       });
     }
   });
@@ -219,7 +221,13 @@ function buildSigns(signs: readonly SignBoard[], numbers: readonly DistanceBoard
 export function PlaygroundStatic({ shadows }: { shadows: boolean }) {
   const markingGeometry = useMemo(() => buildMarkingGeometry(PLAYGROUND_FLOOR_MARKINGS), []);
   const signs = useMemo(() => buildSigns(PLAYGROUND_SIGNS, RANGE_DISTANCE_BOARDS), []);
+  const propMaterial = useMemo(() => createBlockMaterial(), []);
+  const propShadowMaterial = useMemo(() => createBlockShadowMaterial(), []);
   useEffect(() => () => markingGeometry.dispose(), [markingGeometry]);
+  useEffect(() => () => {
+    propMaterial.dispose();
+    propShadowMaterial.dispose();
+  }, [propMaterial, propShadowMaterial]);
   // The first drawing uses a fallback font if the game's own has not loaded yet.
   useEffect(() => {
     const { drawFaces, texture } = signs;
@@ -258,9 +266,13 @@ export function PlaygroundStatic({ shadows }: { shadows: boolean }) {
       </mesh>
       {signs.propGeometry
         ? (
-          <mesh geometry={signs.propGeometry} castShadow={shadows} receiveShadow={shadows}>
-            <meshStandardMaterial vertexColors roughness={0.8} metalness={0.05} />
-          </mesh>
+          <mesh
+            geometry={signs.propGeometry}
+            material={propMaterial}
+            customDepthMaterial={propShadowMaterial}
+            castShadow={shadows}
+            receiveShadow={shadows}
+          />
         )
         : null}
       <mesh geometry={signs.faceGeometry}>

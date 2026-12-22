@@ -14,7 +14,8 @@ import {
 } from "./greybox-geometry";
 import type { PracticeMapDefinition } from "./practice-maps";
 import { RANGE_PRACTICE_MAP } from "./practice-maps";
-import { createGreyboxMaterial, createGreyboxShadowMaterial, createSandMaterial } from "./beach/beach-materials";
+import { createSandMaterial } from "./beach/beach-materials";
+import { createBlockMaterial, createBlockShadowMaterial } from "./block-material";
 import { BeachTerrain } from "./beach/BeachTerrain";
 import { buildRangeFloorGeometry } from "./beach/terrain-geometry";
 import { Sea } from "./beach/Sea";
@@ -155,21 +156,19 @@ export function StressBoxes(
  * Draws a map's collision pieces: blocking volumes as boxes and walkable
  * ramps as wedges (flat slabs at floor level are the floor itself, and ramps
  * that stay at or below the floor are the beach shelf, drawn by the
- * terrain), merged into one mesh in concrete and wood, plus one mesh for the
- * accent trims on box tops.
+ * terrain), merged into one mesh of concrete and painted panels, plus one mesh
+ * for the accent trims on box tops.
  */
 export function MapCollisionGeometry({
   blockingVolumes,
   walkableSurfaces,
   castShadows,
   receiveShadows,
-  quality,
 }: {
   blockingVolumes?: readonly BlockingVolume[];
   walkableSurfaces?: readonly WalkableSurface[];
   castShadows: boolean;
   receiveShadows: boolean;
-  quality: EnvironmentQuality;
 }) {
   const geometry = useMemo(() => {
     const ramps = (walkableSurfaces ?? []).filter(
@@ -182,8 +181,8 @@ export function MapCollisionGeometry({
     () => buildTrimGeometry(blockingVolumes ?? []),
     [blockingVolumes],
   );
-  const material = useMemo(() => createGreyboxMaterial(quality), [quality]);
-  const shadowMaterial = useMemo(() => createGreyboxShadowMaterial(), []);
+  const material = useMemo(() => createBlockMaterial(), []);
+  const shadowMaterial = useMemo(() => createBlockShadowMaterial(), []);
   useEffect(() => () => geometry?.dispose(), [geometry]);
   useEffect(() => () => trimGeometry?.dispose(), [trimGeometry]);
   useEffect(() => () => material.dispose(), [material]);
@@ -251,7 +250,6 @@ export function PracticeMapEnvironment({
         walkableSurfaces={practiceMap.walkableSurfaces}
         castShadows={shadows && clamp01(surfaceBlend) > 0.6}
         receiveShadows={structureShadows && clamp01(surfaceBlend) > 0.6}
-        quality={quality}
       />
     </>
   );

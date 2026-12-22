@@ -1,6 +1,7 @@
 import type { BlockingVolume, WalkableRamp, WalkableSurface } from "../../map-layout";
 import { INTERNAL_CONTENT } from "../../internal";
 import type { TargetState } from "../../types";
+import { MAP_COLORS } from "../map-palette";
 
 /**
  * The playground: three practice areas laid out around the range spawn on the
@@ -42,7 +43,7 @@ export type PlaygroundArea = {
   hotkey: string;
   /** Internal testing content: only in dev or with `?internal` (internal.ts). */
   internal?: boolean;
-  /** Accent colour of the area's trims and signs. */
+  /** The area's colour in the area list. */
   accent: string;
   spawn: {
     position: [number, number, number];
@@ -51,18 +52,13 @@ export type PlaygroundArea = {
   };
 };
 
-/**
- * Colours have one meaning each. Red, orange, purple and blue belong to things
- * you shoot (target clothing in settings/target-colors.ts, the drone hulls), so
- * nothing else on the range uses them. Green is the playground's equipment: the
- * switch plates, the floor lights of a section that is on, and its trims and
- * signs. Dark slate is plain floor paint.
- */
-export const SECTION_LIGHT = "#0fae7c";
-const FLOOR_PAINT = "#2a3a48";
+/** Lights of a section that is on, and everything else the player can switch. */
+export const SECTION_LIGHT = MAP_COLORS.control;
+const FLOOR_PAINT = MAP_COLORS.floorPaint;
 
+/** Colour of an area in the area list; a section that is on lights up in SECTION_LIGHT. */
 export const PLAYGROUND_ACCENTS = {
-  range: "#f4f1ea",
+  range: MAP_COLORS.signStrip,
   bots: SECTION_LIGHT,
   drones: SECTION_LIGHT,
   course: "#2ec4ff",
@@ -172,7 +168,6 @@ export type SignBoard = {
   solid?: boolean;
   title: string;
   lines: readonly string[];
-  accent: string;
 };
 
 // ── Range distance lines ─────────────────────────────────────
@@ -289,12 +284,11 @@ export type CourseDefinition = {
 };
 
 const C = PLAYGROUND_ACCENTS.course;
-const COURSE_WALL: BoxStyle = { material: "wall", color: "#a2aab4" };
-const COURSE_BLOCK: BoxStyle = { material: "cover", color: "#c6cbd2", trim: C };
+const COURSE_WALL: BoxStyle = { material: "wall" };
+const COURSE_BLOCK: BoxStyle = { material: "cover", trim: C };
 const COURSE_VAULT: BoxStyle = { material: "cover", color: "#d9c79a", trim: C };
 const COURSE_KICK_WALL: BoxStyle = { material: "wall", color: "#86a8c4", trim: C };
 const WALL_H = 3.5;
-const RAMP_COLOR = "#b7c7d6";
 
 /** Lane z ranges. */
 const L1 = { minZ: 36, maxZ: 44 };
@@ -397,7 +391,7 @@ const COURSE_VOLUMES: BlockingVolume[] = [
 ];
 
 function rampX(minX: number, maxX: number, lane: { minZ: number; maxZ: number }, startY: number, endY: number): WalkableRamp {
-  return { kind: "ramp", minX, maxX, ...lane, startY, endY, axis: "x", color: RAMP_COLOR };
+  return { kind: "ramp", minX, maxX, ...lane, startY, endY, axis: "x" };
 }
 
 const COURSE_RAMPS: WalkableRamp[] = [
@@ -483,14 +477,14 @@ export const BOT_ARENA = {
 };
 
 const BOT_ARENA_VOLUMES: BlockingVolume[] = [
-  box(76, 77, 8, 62, 4.0, { material: "wall", color: "#7d8792", trim: B }),
-  box(44, 76, 8, 8.5, 2.2, { material: "wall", color: "#8c95a0", trim: B }),
-  box(44, 76, 61.5, 62, 2.2, { material: "wall", color: "#8c95a0", trim: B }),
+  box(76, 77, 8, 62, 4.0, { material: "wall" }),
+  box(44, 76, 8, 8.5, 2.2, { material: "wall" }),
+  box(44, 76, 61.5, 62, 2.2, { material: "wall" }),
 ];
 
 const BOT_ARENA_MARKINGS: FloorMarking[] = [
-  { ...BOT_ARENA.floor, color: FLOOR_PAINT, opacity: 0.08 },
-  { ...BOT_ARENA.roam, color: FLOOR_PAINT, opacity: 0.06 },
+  // From wall to wall; the light strip round the roam area shows where the bots stay.
+  { minX: 34, maxX: 76, minZ: 8.5, maxZ: 61.5, color: FLOOR_PAINT, opacity: 0.08 },
   { minX: 36, maxX: 40, minZ: 32, maxZ: 36, color: B, opacity: 0.35 },
 ];
 
@@ -507,7 +501,7 @@ export const DRONE_FIELD = {
 const DRONE_PYLONS: Array<[number, number]> = [[-74, 14], [-74, 30], [-74, 46], [-74, 62], [-58, 66], [-58, 10]];
 
 const DRONE_FIELD_VOLUMES: BlockingVolume[] = DRONE_PYLONS.map(([x, z]) =>
-  box(x - 0.45, x + 0.45, z - 0.45, z + 0.45, 9, { material: "wall", color: "#8c95a0", trim: D })
+  box(x - 0.45, x + 0.45, z - 0.45, z + 0.45, 9, { material: "wall" })
 );
 
 const DRONE_FIELD_MARKINGS: FloorMarking[] = [
@@ -670,8 +664,7 @@ const ACTIVATOR_PEDESTALS: BlockingVolume[] = ACTIVATOR_PLATES.map((plate) => {
   const [x, z] = plate.base;
   const h = ACTIVATOR_PEDESTAL.half;
   return box(x - h, x + h, z - h, z + h, ACTIVATOR_PEDESTAL.height, {
-    material: "cover",
-    color: "#3a3f46",
+    material: "fixture",
     trim: SECTION_LIGHT,
   });
 });
@@ -689,7 +682,6 @@ const COURSE_SIGN: SignBoard = {
   height: 2.1,
   title: "MOVEMENT COURSE",
   lines: ["Mantle, vault, slide, wall jump", "6 start  ·  G restart"],
-  accent: C,
 };
 
 export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
@@ -702,7 +694,6 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     solid: true,
     title: "TARGET RANGE",
     lines: ["Metres from the firing line", "Keys:  4 bots  5 drones"],
-    accent: PLAYGROUND_ACCENTS.range,
   },
   // Seen from the bot pad (38, 34), in front of the area the bots move in.
   {
@@ -713,7 +704,6 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     solid: true,
     title: "BOT ARENA",
     lines: ["Plates on your left:", "on/off, speed, level"],
-    accent: B,
   },
   // Seen from the drone pad (-40, 38), which looks up: further out and larger,
   // under the lowest drones.
@@ -725,7 +715,6 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     solid: true,
     title: "DRONE FIELD",
     lines: ["Plate on your right:", "on/off"],
-    accent: D,
   },
   // Seen from the range spawn, turned around.
   {
@@ -735,7 +724,6 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     height: 3.5,
     title: "BOT ARENA",
     lines: ["Press 4"],
-    accent: B,
   },
   {
     position: [-33, 0, 28],
@@ -744,7 +732,6 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     height: 3.5,
     title: "DRONE FIELD",
     lines: ["Press 5"],
-    accent: D,
   },
   ...(INTERNAL_CONTENT ? [COURSE_SIGN] : []),
 ];
@@ -757,7 +744,7 @@ const SOLID_SIGNS: BlockingVolume[] = PLAYGROUND_SIGNS.filter((sign) => sign.sol
   const alongX = Math.abs(Math.cos(sign.yaw)) > 0.5;
   const halfX = (alongX ? sign.width : SIGN_DEPTH) / 2;
   const halfZ = (alongX ? SIGN_DEPTH : sign.width) / 2;
-  return box(x - halfX, x + halfX, z - halfZ, z + halfZ, sign.height, { material: "wall", color: "#2a2f37" });
+  return box(x - halfX, x + halfX, z - halfZ, z + halfZ, sign.height, { material: "fixture" });
 });
 
 // ── Combined map data ─────────────────────────────────────────
