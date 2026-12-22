@@ -13,7 +13,7 @@ import {
 import { createBlockMaterial, createBlockShadowMaterial } from "../block-material";
 import { MAP_COLORS } from "../map-palette";
 import { LINE_SEGMENT_M, patchLinePaint } from "./line-paint";
-import { NUMBER_BOARD_BASE, SIGN_FRAMES, SIGN_POST_HEIGHT } from "./sign-frames";
+import { NUMBER_BOARD_BASE, signBottom, SIGN_FRAMES } from "./sign-frames";
 
 /**
  * Drawn-only playground dressing (no collision): the floor markings (zone
@@ -177,7 +177,7 @@ function buildSigns(signs: readonly SignBoard[], numbers: readonly DistanceBoard
     corner(-1, top, u0, v1);
   };
   signs.forEach((sign, index) => {
-    addBoard(sign, sign.solid ? 0 : SIGN_POST_HEIGHT, [
+    addBoard(sign, signBottom(sign), [
       (index % SIGN_COLUMNS) * SIGN_CELL_W,
       Math.floor(index / SIGN_COLUMNS) * SIGN_CELL_H,
       SIGN_CELL_W,

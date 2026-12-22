@@ -33,8 +33,13 @@ export const YAW_NEG_Z = 0;
 
 // ── Firing line ──────────────────────────────────────────────
 
-/** Where the range spawn stands. Range distances count from it, down -Z. */
+/**
+ * The one line the player shoots from, in every area. All of them look down
+ * -Z, away from the sun, and lie side by side, so no lane points at another.
+ */
 export const FIRING_LINE_Z = 0;
+/** An area reaches this far behind the line. */
+const LANE_BACK_Z = FIRING_LINE_Z + 10;
 
 // ── Areas (teleport targets, menu mode list) ─────────────────
 
@@ -90,7 +95,7 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
     description: "Bots strafe, run and peek from cover. They never shoot back.",
     hotkey: "Digit4",
     accent: PLAYGROUND_ACCENTS.bots,
-    spawn: { position: [38, 0, 34], yaw: YAW_POS_X, pitch: -0.04 },
+    spawn: { position: [56, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: -0.03 },
   },
   {
     id: "drones",
@@ -149,6 +154,16 @@ export function rectContains(rect: Rect, x: number, z: number) {
   return x >= rect.minX && x <= rect.maxX && z >= rect.minZ && z <= rect.maxZ;
 }
 
+const WALL_THICKNESS = 0.5;
+/** Walls beside a lane: higher than anyone in the next one. */
+const LANE_WALL_HEIGHT = 3;
+/** Pale walls behind the targets. */
+const BACKSTOP_HEIGHT = 4;
+
+function wall(minX: number, maxX: number, minZ: number, maxZ: number, height: number) {
+  return box(minX, maxX, minZ, maxZ, height, { material: "wall" });
+}
+
 // ── Floor markings and signs (drawn by PlaygroundStatic) ─────
 
 export type FloorMarking = Rect & {
@@ -166,10 +181,11 @@ export type SignBoard = {
   width: number;
   height: number;
   /**
-   * A low board standing on the ground: a blocking volume, drawn with the map
-   * (the yaw must be a quarter turn). Otherwise it is on posts, drawn only.
+   * ground: a low board standing on the sand, a blocking volume drawn with the
+   * map (the yaw must be a quarter turn). wall: hung on a wall. posts: on posts
+   * of its own. The last two are drawn only.
    */
-  solid?: boolean;
+  mount: "ground" | "wall" | "posts";
   title: string;
   lines: readonly string[];
 };
@@ -182,25 +198,17 @@ export type SignBoard = {
  * 20 m out, seen from the firing line.
  */
 const RANGE_LANE: Rect = { minX: -33.5, maxX: 33.5, minZ: -76, maxZ: FIRING_LINE_Z };
-const WALL_THICKNESS = 0.5;
-const LANE_WALL_HEIGHT = 3;
-const BACKSTOP_HEIGHT = 4;
-
+/** The walls right and left of the range also bound the bot arena and the drone field. */
 const RANGE_LANE_VOLUMES: BlockingVolume[] = [
-  box(
+  wall(
     RANGE_LANE.minX - WALL_THICKNESS,
     RANGE_LANE.maxX + WALL_THICKNESS,
     RANGE_LANE.minZ - WALL_THICKNESS,
     RANGE_LANE.minZ,
     BACKSTOP_HEIGHT,
-    { material: "wall" },
   ),
-  box(RANGE_LANE.minX - WALL_THICKNESS, RANGE_LANE.minX, RANGE_LANE.minZ, RANGE_LANE.maxZ, LANE_WALL_HEIGHT, {
-    material: "wall",
-  }),
-  box(RANGE_LANE.maxX, RANGE_LANE.maxX + WALL_THICKNESS, RANGE_LANE.minZ, RANGE_LANE.maxZ, LANE_WALL_HEIGHT, {
-    material: "wall",
-  }),
+  wall(RANGE_LANE.minX - WALL_THICKNESS, RANGE_LANE.minX, RANGE_LANE.minZ, RANGE_LANE.maxZ, LANE_WALL_HEIGHT),
+  wall(RANGE_LANE.maxX, RANGE_LANE.maxX + WALL_THICKNESS, RANGE_LANE.minZ, RANGE_LANE.maxZ, LANE_WALL_HEIGHT),
 ];
 
 // ── Range distance lines ─────────────────────────────────────
@@ -522,24 +530,23 @@ export const COURSE_STORAGE_KEY = "greytrace.course.v1";
 
 // ── Bot arena ─────────────────────────────────────────────────
 
-const B = PLAYGROUND_ACCENTS.bots;
+/** Where the player stands. */
+export const BOT_PAD: readonly [number, number] = [56, FIRING_LINE_Z];
 
-/** Where the player stands: the middle of the pad. */
-export const BOT_PAD: readonly [number, number] = [38, 34];
+const BOT_LANE: Rect = { minX: RANGE_LANE.maxX + WALL_THICKNESS, maxX: 78, minZ: -38, maxZ: FIRING_LINE_Z };
 
 export const BOT_ARENA = {
   /** Where bots spawn and move (they never leave it). */
-  roam: { minX: 48, maxX: 72, minZ: 14, maxZ: 56 } as Rect,
-  floor: { minX: 34, maxX: 76, minZ: 9, maxZ: 61 } as Rect,
+  roam: { minX: 36, maxX: 76, minZ: -34, maxZ: -10 } as Rect,
+  floor: { ...BOT_LANE, maxZ: LANE_BACK_Z } as Rect,
 };
 
 const BOT_ARENA_WALLS: BlockingVolume[] = [
-  box(76, 77, 8, 62, 4.0, { material: "wall" }),
-  box(44, 76, 8, 8.5, 2.2, { material: "wall" }),
-  box(44, 76, 61.5, 62, 2.2, { material: "wall" }),
+  wall(BOT_LANE.minX, BOT_LANE.maxX + WALL_THICKNESS, BOT_LANE.minZ - WALL_THICKNESS, BOT_LANE.minZ, BACKSTOP_HEIGHT),
+  wall(BOT_LANE.maxX, BOT_LANE.maxX + WALL_THICKNESS, BOT_LANE.minZ, BOT_LANE.maxZ, LANE_WALL_HEIGHT),
 ];
 
-// Cover, placed in metres ahead of the player pad and to its right. As seen
+// Cover, placed in metres ahead of the player and to the right. As seen
 // from the pad no block stands behind another, so every bot that peeks has the
 // pale back wall behind it. Bots plan their way round these same boxes and
 // peek from behind them (bot-nav.ts).
@@ -551,7 +558,7 @@ const COVER_HIGH = 2.3;
 
 /** Metres ahead of the pad and to its right, to world (x, z). */
 export function fromBotPad(ahead: number, right: number): [number, number] {
-  return [BOT_PAD[0] + ahead, BOT_PAD[1] + right];
+  return [BOT_PAD[0] + right, BOT_PAD[1] - ahead];
 }
 
 /** The block facing the pad: its front face is `ahead`, its middle at `right`. */
@@ -605,12 +612,6 @@ export const BOT_ARENA_COVER: readonly BotCover[] = [
 const BOT_ARENA_VOLUMES: BlockingVolume[] = [
   ...BOT_ARENA_WALLS,
   ...BOT_ARENA_COVER.flatMap((cover) => cover.volumes),
-];
-
-const BOT_ARENA_MARKINGS: FloorMarking[] = [
-  // From wall to wall; the light strip round the roam area shows where the bots stay.
-  { minX: 34, maxX: 76, minZ: 8.5, maxZ: 61.5, color: FLOOR_PAINT, opacity: 0.08 },
-  { minX: 36, maxX: 40, minZ: 32, maxZ: 36, color: B, opacity: 0.35 },
 ];
 
 // ── Drone field ───────────────────────────────────────────────
@@ -708,11 +709,16 @@ function baseRing([x, z]: [number, number], half = 0.6): Rect[] {
 
 const RANGE_SPAWN: [number, number] = [0, FIRING_LINE_Z];
 /**
- * Beside the spawn and a little behind it, so it never stands between a shooter
- * on the firing line and a dummy: a missed shot must not switch the range off.
- * The range sign says where it is.
+ * Plates stand on an arc on the player's right and behind the firing line, all
+ * at the same reach, so none is ever between a shooter and a target: a missed
+ * shot must not switch an area off. The area's sign says where they are.
  */
-const RANGE_PLATE: [number, number] = [4.2, FIRING_LINE_Z + 0.8];
+function besideShooter([x, z]: readonly [number, number], place: number): Pick<ActivatorPlate, "base" | "faceYaw"> {
+  const reach = 4.3;
+  const turn = 0.19 + place * 0.46;
+  const base: [number, number] = [x + reach * Math.cos(turn), z + reach * Math.sin(turn)];
+  return { base, faceYaw: faceToward(...base, x, z) };
+}
 const DRONE_PAD: [number, number] = [-40, 38];
 
 export const ACTIVATOR_PLATES: readonly ActivatorPlate[] = [
@@ -720,19 +726,11 @@ export const ACTIVATOR_PLATES: readonly ActivatorPlate[] = [
     id: "range",
     section: "range",
     kind: "toggle",
-    base: RANGE_PLATE,
-    faceYaw: faceToward(...RANGE_PLATE, ...RANGE_SPAWN),
+    ...besideShooter(RANGE_SPAWN, 0),
   },
-  // The bot console: a row beside the pad, facing it, away from the line of fire.
-  { id: "bots", section: "bots", kind: "toggle", base: [36.2, 30.4], faceYaw: faceToward(36.2, 30.4, ...BOT_PAD) },
-  { id: "botSpeed", section: "bots", kind: "botSpeed", base: [38, 30.4], faceYaw: faceToward(38, 30.4, ...BOT_PAD) },
-  {
-    id: "botDifficulty",
-    section: "bots",
-    kind: "botDifficulty",
-    base: [39.8, 30.4],
-    faceYaw: faceToward(39.8, 30.4, ...BOT_PAD),
-  },
+  { id: "bots", section: "bots", kind: "toggle", ...besideShooter(BOT_PAD, 0) },
+  { id: "botSpeed", section: "bots", kind: "botSpeed", ...besideShooter(BOT_PAD, 1) },
+  { id: "botDifficulty", section: "bots", kind: "botDifficulty", ...besideShooter(BOT_PAD, 2) },
   {
     id: "drones",
     section: "drones",
@@ -742,15 +740,23 @@ export const ACTIVATOR_PLATES: readonly ActivatorPlate[] = [
   },
 ];
 
+/** The line the player stands on, from wall to wall. */
+function firingLine({ minX, maxX }: Rect): Rect {
+  return { minX, maxX, minZ: FIRING_LINE_Z - 0.06, maxZ: FIRING_LINE_Z + 0.06 };
+}
+
+function plateRings(section: PlaygroundSectionId): Rect[] {
+  return ACTIVATOR_PLATES.filter((plate) => plate.section === section).flatMap((plate) => baseRing(plate.base));
+}
+
 export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection> = {
   range: {
     id: "range",
     name: "Target lanes",
-    area: { minX: -80, maxX: 80, minZ: -80, maxZ: 12 },
+    area: { ...RANGE_LANE, maxZ: LANE_BACK_Z },
     strips: [
-      // The firing line, from wall to wall.
-      { minX: RANGE_LANE.minX, maxX: RANGE_LANE.maxX, minZ: FIRING_LINE_Z - 0.06, maxZ: FIRING_LINE_Z + 0.06 },
-      ...baseRing(RANGE_PLATE),
+      firingLine(RANGE_LANE),
+      ...plateRings("range"),
     ],
   },
   bots: {
@@ -758,9 +764,9 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
     name: "Bot arena",
     area: BOT_ARENA.floor,
     strips: [
-      ...outline({ minX: 36, maxX: 40, minZ: 32, maxZ: 36 }),
+      firingLine(BOT_LANE),
       ...outline(BOT_ARENA.roam, 0.16),
-      ...outline({ minX: 35.4, maxX: 40.6, minZ: 29.8, maxZ: 31 }, 0.08),
+      ...plateRings("bots"),
     ],
   },
   drones: {
@@ -809,6 +815,7 @@ const COURSE_SIGN: SignBoard = {
   yaw: yawFacing(0.4, -1),
   width: 4.2,
   height: 2.1,
+  mount: "posts",
   title: "MOVEMENT COURSE",
   lines: ["Mantle, vault, slide, wall jump", "6 start  ·  G restart"],
 };
@@ -820,19 +827,18 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     yaw: yawFacing(0, 1),
     width: 1.6,
     height: 0.8,
-    solid: true,
+    mount: "ground",
     title: "TARGET RANGE",
     lines: ["Plate on your right: on/off", "Keys:  4 bots  5 drones"],
   },
-  // Seen from the bot pad (38, 34), in front of the area the bots move in.
   {
-    position: [43, 0, 32.6],
-    yaw: YAW_NEG_X,
-    width: 1.4,
-    height: 0.7,
-    solid: true,
+    position: [BOT_PAD[0] - 4.25, 0, FIRING_LINE_Z - 6.5],
+    yaw: yawFacing(0, 1),
+    width: 1.6,
+    height: 0.8,
+    mount: "ground",
     title: "BOT ARENA",
-    lines: ["Plates on your left:", "on/off, speed, level"],
+    lines: ["Plates on your right:", "on/off, speed, level"],
   },
   // Seen from the drone pad (-40, 38), which looks up: further out and larger,
   // under the lowest drones.
@@ -841,24 +847,35 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     yaw: YAW_POS_X,
     width: 3,
     height: 1.5,
-    solid: true,
+    mount: "ground",
     title: "DRONE FIELD",
     lines: ["Plate on your right:", "on/off"],
   },
-  // Seen from the range spawn, turned around.
+  // On the walls between the areas, for a player who looks along the line.
   {
-    position: [33, 0, 26],
-    yaw: yawFacing(-33, -20),
-    width: 7,
-    height: 3.5,
+    position: [RANGE_LANE.maxX, 0, FIRING_LINE_Z - 3],
+    yaw: YAW_NEG_X,
+    width: 5.2,
+    height: 2.6,
+    mount: "wall",
     title: "BOT ARENA",
     lines: ["Press 4"],
+  },
+  {
+    position: [BOT_LANE.minX, 0, FIRING_LINE_Z - 3],
+    yaw: YAW_POS_X,
+    width: 5.2,
+    height: 2.6,
+    mount: "wall",
+    title: "TARGET RANGE",
+    lines: ["Press 3"],
   },
   {
     position: [-33, 0, 28],
     yaw: yawFacing(33, -22),
     width: 7,
     height: 3.5,
+    mount: "posts",
     title: "DRONE FIELD",
     lines: ["Press 5"],
   },
@@ -868,7 +885,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
 /** Thickness of every sign board. */
 export const SIGN_DEPTH = 0.12;
 
-const SOLID_SIGNS: BlockingVolume[] = PLAYGROUND_SIGNS.filter((sign) => sign.solid).map((sign) => {
+const SOLID_SIGNS: BlockingVolume[] = PLAYGROUND_SIGNS.filter((sign) => sign.mount === "ground").map((sign) => {
   const [x, , z] = sign.position;
   const alongX = Math.abs(Math.cos(sign.yaw)) > 0.5;
   const halfX = (alongX ? sign.width : SIGN_DEPTH) / 2;
@@ -894,7 +911,6 @@ export const PLAYGROUND_WALKABLE_SURFACES: readonly WalkableSurface[] = INTERNAL
 export const PLAYGROUND_FLOOR_MARKINGS: readonly FloorMarking[] = [
   ...(INTERNAL_CONTENT ? COURSE_MARKINGS : []),
   ...RANGE_DISTANCE_MARKINGS,
-  ...BOT_ARENA_MARKINGS,
   ...DRONE_FIELD_MARKINGS,
 ];
 
@@ -948,7 +964,7 @@ export function createPlaygroundTargets(): TargetState[] {
       id: bot.id,
       kind: "bot",
       position: [x, 0, z],
-      facingYaw: YAW_NEG_X,
+      facingYaw: Math.PI,
       radius: 0,
       hitUntil: 0,
       disabled: false,
