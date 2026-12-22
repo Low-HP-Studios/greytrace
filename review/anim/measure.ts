@@ -18,6 +18,11 @@ import { type MotionTrack, type Side, SIDES, SOLE_POINTS } from "./track";
  *
  * The first-person body hangs under the camera, so its feet may never reach the
  * ground: they are judged from the lowest height they do reach (`floatCm`).
+ *
+ * A kink is a value that changes its speed from one 120 Hz sample to the next:
+ * how far the sample is off the straight line through its neighbours. A foot
+ * pushed up by a rule, not by a leg, shows as a kink in the ankle's height, and
+ * so does a knee that turns back for one sample.
  */
 const CONTACT_HEIGHT = 0.02;
 const PLANT_SHARE = 0.5;
@@ -74,7 +79,15 @@ export type MotionReport = {
     /** Largest change of the bending speed between two 60 Hz frames, nearly straight. */
     snapDegPerS: number;
     snapAt: number;
+    /** Bend when the foot starts to carry; null standing. */
+    landBend: number | null;
   }>;
+  /** Largest one-sample kinks, both legs, at any bend. */
+  kinks: { ankleCm: number; ankleAt: number; kneeDeg: number; kneeAt: number };
+  /** Largest turn between the hips and the upper chest, and the mean height of the head joint and the eye. */
+  trunk: { twistDeg: number; headCm: number; eyeCm: number };
+  /** Barrel against the aim: mean (+ left, + up) and how far it wanders. */
+  gun: { yawDeg: number; pitchDeg: number; yawRangeDeg: number; pitchRangeDeg: number };
   hips: {
     heightCm: number;
     bounceCm: number;
@@ -286,7 +299,55 @@ function sampleIndex(track: MotionTrack, i: number): number {
     : THREE.MathUtils.clamp(i, 0, track.frames - 1);
 }
 
-function measureKnee(track: MotionTrack, side: Side) {
+/** How far a sample is off the middle of its neighbours, times two: its change of speed over one sample. */
+function worstKink(track: MotionTrack, values: ArrayLike<number>): { value: number; at: number } {
+  let worst = { value: 0, at: 0 };
+  // The ends of a scene have no neighbour on one side.
+  const end = track.loops ? track.frames : track.frames - 1;
+  for (let i = track.loops ? 0 : 1; i < end; i += 1) {
+    const value = Math.abs(values[sampleIndex(track, i - 1)] - 2 * values[i] + values[sampleIndex(track, i + 1)]);
+    if (value > worst.value) worst = { value, at: i * track.dt };
+  }
+  return worst;
+}
+
+function measureKinks(track: MotionTrack): MotionReport["kinks"] {
+  const larger = (a: { value: number; at: number }, b: { value: number; at: number }) => (b.value > a.value ? b : a);
+  const [ankle, knee] = [
+    (side: Side) => Array.from({ length: track.frames }, (_, i) => track.positions[`${side}Foot`][i * 3 + 1]),
+    (side: Side) => kneeBends(track, side),
+  ].map((of) => larger(worstKink(track, of("Left")), worstKink(track, of("Right"))));
+  return { ankleCm: cm(ankle.value), ankleAt: ankle.at, kneeDeg: knee.value, kneeAt: knee.at };
+}
+
+function measureTrunk(track: MotionTrack, rest: RestRotations): MotionReport["trunk"] {
+  const hipsInverse = rest.Hips.clone().invert();
+  const chestInverse = rest.Spine2.clone().invert();
+  let twist = 0;
+  let head = 0;
+  let eye = 0;
+  for (let i = 0; i < track.frames; i += 1) {
+    const hips = boneAngles(track, "Hips", hipsInverse, i).yaw;
+    const chest = boneAngles(track, "Spine2", chestInverse, i).yaw;
+    twist = Math.max(twist, Math.abs(chest - hips));
+    head += track.positions.Head[i * 3 + 1] / track.frames;
+    eye += track.eye[i * 3 + 1] / track.frames;
+  }
+  return { twistDeg: twist, headCm: cm(head), eyeCm: cm(eye) };
+}
+
+function measureGun(track: MotionTrack): MotionReport["gun"] {
+  const yaw: number[] = [];
+  const pitch: number[] = [];
+  for (let i = 0; i < track.frames; i += 1) {
+    vec(track.barrel, i, _a);
+    yaw.push(Math.atan2(-_a.x, -_a.z) * DEG);
+    pitch.push(Math.asin(THREE.MathUtils.clamp(_a.y, -1, 1)) * DEG);
+  }
+  return { yawDeg: mean(yaw), pitchDeg: mean(pitch), yawRangeDeg: range(yaw), pitchRangeDeg: range(pitch) };
+}
+
+function measureKnee(track: MotionTrack, side: Side, contacts: Contact[]) {
   const bends = kneeBends(track, side);
   const stride = jumpStride(track);
   const span = stride * track.dt;
@@ -305,7 +366,13 @@ function measureKnee(track: MotionTrack, side: Side) {
       snapAt = i * track.dt;
     }
   }
-  return { minBend: Math.min(...cycle), maxBend: Math.max(...cycle), peakDegPerS: peak, snapDegPerS: snap, snapAt };
+  const landing = track.velocity.lengthSq() > 0
+    ? contacts.find((contact) => contact.side === side && contact.seconds >= MIN_CONTACT_S)
+    : undefined;
+  return {
+    minBend: Math.min(...cycle), maxBend: Math.max(...cycle), peakDegPerS: peak, snapDegPerS: snap, snapAt,
+    landBend: landing ? cycle[Math.round(landing.start / track.dt) % track.frames] : null,
+  };
 }
 
 const _q = new THREE.Quaternion();
@@ -567,7 +634,10 @@ export function measureMotion(
       flightPercent: (flying / track.frames) * 100,
       stepsPerMinute: moving ? (steps.length / cycle) * 60 : 0,
     },
-    knees: { Left: measureKnee(track, "Left"), Right: measureKnee(track, "Right") },
+    knees: { Left: measureKnee(track, "Left", contacts), Right: measureKnee(track, "Right", contacts) },
+    kinks: measureKinks(track),
+    trunk: measureTrunk(track, rest),
+    gun: measureGun(track),
     hips: measureHips(track, rest),
     jumps,
     typicalJump,

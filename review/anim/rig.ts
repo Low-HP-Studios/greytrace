@@ -145,6 +145,11 @@ export class LabRig {
     this.state = null;
   }
 
+  /** Which way the held gun points, in the lab's world. */
+  barrel(out: THREE.Vector3): THREE.Vector3 {
+    return out.set(1, 0, 0).applyQuaternion(this.gunGroup.quaternion);
+  }
+
   /** Seconds after which the state repeats. */
   period(): number {
     return this.state?.duration ?? this.driver.cycleSeconds();
