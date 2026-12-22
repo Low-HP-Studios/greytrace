@@ -192,6 +192,7 @@ export const LAB_STATES: readonly LabState[] = [
   change("turn-f-r", "Forward, then right", go("r", "f")),
   change("turn-f-b", "Forward, then back", go("b", "f")),
   change("turn-r-br", "Right, then back right", go("br", "r")),
+  change("turn-bl-l", "Back left, then left", go("l", "bl")),
 ];
 
 export function getLabState(id: string): LabState {

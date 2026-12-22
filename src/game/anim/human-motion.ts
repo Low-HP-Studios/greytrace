@@ -89,10 +89,10 @@ const HIP_SHARE = 0.68;
 const LEG_SHARE = 0.9;
 /** Beyond this angle from straight ahead the body runs backwards. */
 const BACKWARD_FROM = 112 * DEG;
-/** The first step starts this far into its swing: the other foot stands under the body, not in front of it. */
-const FIRST_STEP_AT = 0.45;
 /** ... and this much back again before it runs forwards. */
 const BACKWARD_HOLD = 6 * DEG;
+/** The first step starts this far into its swing: the other foot stands under the body, not in front of it. */
+const FIRST_STEP_AT = 0.45;
 /** Travel this far off straight ahead or back is led by the foot on that side. */
 const SIDE_LEADS_FROM = 20 * DEG;
 /** The rifle keeps the right shoulder back; a run to the right leaves it there, to the left squares it. */
@@ -184,6 +184,8 @@ export class HumanMotion {
         // Back the way it came: the steps run back too, so a foot on the ground is already in its place.
         this.phase = (1 + this.gait.duty - this.phase) % 1;
         changed = true;
+      } else if (!this.fresh && way !== this.heading.way) {
+        this.phase = this.phaseOfPlantedFoot();
       }
       changed ||= way !== this.heading.way;
       this.phase = (this.phase + dt / this.cycleSeconds()) % 1;
@@ -207,6 +209,22 @@ export class HumanMotion {
     // Straight ahead the foot that stands behind goes first, straight back the one in front.
     const left = side ? travel > 0 : z < 0;
     return (this.gait.duty + FIRST_STEP_AT * (1 - this.gait.duty) + (left ? 0 : 0.5)) % 1;
+  }
+
+  /**
+   * Forwards and backwards a foot stays down for different times. The phase at which
+   * the new step has the foot that is on the ground where it is, so it leaves in time.
+   */
+  private phaseOfPlantedFoot(): number {
+    const { heading, gait } = this;
+    const contact = heading.speed * this.cycleSeconds() * gait.duty;
+    for (let i = 0; i < 2; i += 1) {
+      if (!this.wasPlanted[i]) continue;
+      const along = this.wasGround[i].x * heading.x + this.wasGround[i].y * heading.z;
+      const share = THREE.MathUtils.clamp(0.5 - along / contact, 0, 1);
+      return (1 + share * gait.duty - i * 0.5) % 1;
+    }
+    return this.phase;
   }
 
   /** How a foot kept in place on the ground moves against the pose, which knows only steady running. */
