@@ -20,7 +20,6 @@ import {
   setGunPickerOpen,
   subscribePlaygroundHud,
 } from "./scene/playground/playground-store";
-import { FullscreenButton } from "./menu/FullscreenButton";
 import {
   canResumeWithEscape,
   isFullscreen,
@@ -33,25 +32,15 @@ import {
   type SceneHandle,
   Scene,
 } from "./scene/SceneCanvas";
-import { menuTitle } from "./settings-labels";
 import {
   type ExperiencePhase,
   type MapId,
   type ScenePresentation,
 } from "./types";
 import { getPracticeMapById } from "./scene/practice-maps";
-import {
-  type BindingKey,
-  type SettingsTabId,
-  MENU_TABS,
-} from "./settings";
-import { AudioTab } from "./settings/tabs/AudioTab";
-import { ControlsTab } from "./settings/tabs/ControlsTab";
-import { CrosshairTab } from "./settings/tabs/CrosshairTab";
-import { GraphicsTab } from "./settings/tabs/GraphicsTab";
-import { ImportsTab } from "./settings/tabs/ImportsTab";
-import { SensitivityTab } from "./settings/tabs/SensitivityTab";
+import { SettingsModal } from "./settings/SettingsModal";
 import { usePersistedSettings } from "./settings/use-persisted-settings";
+import { useSettingsModalState } from "./settings/use-settings-modal-state";
 
 /** Lock loss and the Escape key event of one press arrive within this time. */
 const SAME_KEY_PRESS_MS = 150;
@@ -137,30 +126,23 @@ export function GameRoot({
   onSceneBootReady,
 }: GameRootProps) {
   countProbeRender("gameRootRenders");
+  const saved = usePersistedSettings();
   const {
     settings,
-    setSettings,
     hudPanels,
-    setHudPanels,
     stressCount,
     audioVolumes,
-    setAudioVolumes,
     selectedCharacterId,
     handleCharacterSelect,
     selectedMapId,
     setSelectedMapId,
     handleLoadoutChange,
-    settingsProfileJson,
-    handleCopySettingsProfile,
-    importSettingsProfile,
-  } = usePersistedSettings();
+  } = saved;
   const appShellRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<SceneHandle | null>(null);
   const settingsModalRef = useRef<HTMLDivElement | null>(null);
-  const [menuTab, setMenuTab] = useState<SettingsTabId>("sensitivity");
-  const [crosshairSubTab, setCrosshairSubTab] = useState<"normal" | "redDot">("normal");
-  const [bindingCapture, setBindingCapture] = useState<BindingKey | null>(null);
-  const bindingCaptureRef = useRef<BindingKey | null>(null);
+  const settingsModal = useSettingsModalState();
+  const { setMenuTab } = settingsModal;
   const practiceMapWarmupsRef = useRef<Partial<Record<MapId, Promise<void>>>>(
     {},
   );
@@ -188,7 +170,6 @@ export function GameRoot({
   const pauseMenuOpenRef = useRef(false);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
-  const [settingsImportDraft, setSettingsImportDraft] = useState("");
   // The browser refused the mouse on Play or after the gun picker.
   const [needsPointerLock, setNeedsPointerLock] = useState(false);
   const [resuming, setResuming] = useState(false);
@@ -233,16 +214,10 @@ export function GameRoot({
 
   const openPauseMenu = useCallback(() => {
     setNeedsPointerLock(false);
-    setBindingCapture(null);
     setMenuSettingsOpen(false);
     setPauseMenu(true);
     sceneRef.current?.releasePointerLock();
   }, [setPauseMenu]);
-
-  useEffect(() => {
-    bindingCaptureRef.current = bindingCapture;
-  }, [bindingCapture]);
-
 
   // The mouse decides whether play runs: getting it closes every overlay, and
   // losing it, the window's focus or fullscreen pauses.
@@ -258,7 +233,6 @@ export function GameRoot({
     const onPointerLockChange = () => {
       if (document.pointerLockElement !== null) {
         setNeedsPointerLock(false);
-        setBindingCapture(null);
         setPauseMenu(false);
         setGunPickerOpen(false);
         return;
@@ -378,15 +352,13 @@ export function GameRoot({
   }, [gunPickerOpen, pauseMenuOpen, phase]);
 
   const handleCloseSettingsModal = useCallback(() => {
-    setBindingCapture(null);
     setMenuSettingsOpen(false);
   }, []);
 
   const handleOpenSettingsModal = useCallback(() => {
-    setBindingCapture(null);
     setMenuTab("sensitivity");
     setMenuSettingsOpen(true);
-  }, []);
+  }, [setMenuTab]);
 
   const warmPracticeMapAssets = useCallback((mapToWarm = selectedMap) => {
     const existing = practiceMapWarmupsRef.current[mapToWarm.id];
@@ -420,29 +392,11 @@ export function GameRoot({
     void warmPracticeMapAssets(selectedMap);
   }, [selectedMap, warmPracticeMapAssets]);
 
-  useEffect(() => {
-    if (!showSettingsModal) {
-      return;
-    }
-
-    const focusModal = () => {
-      window.focus();
-      settingsModalRef.current?.focus({ preventScroll: true });
-    };
-
-    focusModal();
-    const frameId = window.requestAnimationFrame(focusModal);
-    return () => {
-      window.cancelAnimationFrame(frameId);
-    };
-  }, [showSettingsModal]);
-
   const startPracticeSession = useCallback(() => {
     flushSync(() => {
       setPracticeLoading(false);
       setMenuSettingsOpen(false);
       setPauseMenu(false);
-      setBindingCapture(null);
       setPhase("playing");
     });
     attemptGameplayResume();
@@ -483,17 +437,12 @@ export function GameRoot({
 
   const handleReturnToLobby = useCallback(() => {
     setNeedsPointerLock(false);
-    setBindingCapture(null);
     setMenuSettingsOpen(false);
     setPauseMenu(false);
     sceneRef.current?.releasePointerLock();
     sceneRef.current?.resetForMenu();
     setPhase("menu");
   }, [setPauseMenu]);
-
-  const handleImportSettingsProfile = useCallback(() => {
-    importSettingsProfile(settingsImportDraft);
-  }, [importSettingsProfile, settingsImportDraft]);
 
   useEffect(() => {
     const appShell = appShellRef.current;
@@ -538,41 +487,6 @@ export function GameRoot({
   }, []);
 
   useEffect(() => {
-    if (!bindingCapture) {
-      return;
-    }
-
-    const onCaptureKey = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation?.();
-
-      if (event.code === "Escape") {
-        setBindingCapture(null);
-        return;
-      }
-
-      setSettings((prev) => ({
-        ...prev,
-        keybinds: {
-          ...prev.keybinds,
-          [bindingCapture]: event.code,
-        },
-      }));
-      setBindingCapture(null);
-    };
-
-    window.addEventListener("keydown", onCaptureKey, true);
-    return () => window.removeEventListener("keydown", onCaptureKey, true);
-  }, [bindingCapture, setSettings]);
-
-  useEffect(() => {
-    if (!isGameplayPaused && bindingCapture) {
-      setBindingCapture(null);
-    }
-  }, [bindingCapture, isGameplayPaused]);
-
-  useEffect(() => {
     if (phase !== "playing" && pauseMenuOpen) {
       setPauseMenu(false);
     }
@@ -592,17 +506,6 @@ export function GameRoot({
 
   const isAimingDownSight = combatHud.aimingState.ads && phase === "playing" && !isGameplayPaused;
   const sceneStressCount = selectedMap.supportsStressMode ? stressCount : 0;
-  const duplicateBindingCodes = useMemo(() => {
-    const codeCounts = new Map<string, number>();
-    for (const code of Object.values(settings.keybinds)) {
-      codeCounts.set(code, (codeCounts.get(code) ?? 0) + 1);
-    }
-    return new Set(
-      [...codeCounts.entries()].filter(([, count]) => count > 1).map(([code]) =>
-        code
-      ),
-    );
-  }, [settings.keybinds]);
 
   return (
     <div
@@ -669,247 +572,22 @@ export function GameRoot({
         paused={isGameplayPaused}
         isAimingDownSight={isAimingDownSight}
       >
-          {showSettingsModal
-            ? (
-              <div
-                className={`gt-settings-overlay${showPauseMenu ? " is-pause" : ""}`}
-                onClick={menuSettingsOpen
-                  ? handleCloseSettingsModal
-                  : (e) => e.stopPropagation()}
-                onMouseDown={menuSettingsOpen
-                  ? handleCloseSettingsModal
-                  : (e) => e.stopPropagation()}
-              >
-                <div
-                  className="gt-settings"
-                  ref={settingsModalRef}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    // After a mouse click the keyboard goes back to the menu
-                    // itself, so Enter resumes instead of repeating the click.
-                    if (
-                      showPauseMenu &&
-                      event.detail > 0 &&
-                      (event.target as Element).closest("button")
-                    ) {
-                      event.currentTarget.focus({ preventScroll: true });
-                    }
-                  }}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onKeyDown={(event) => {
-                    const escape = event.code === "Escape";
-                    const enter = event.code === "Enter" || event.code === "NumpadEnter";
-                    // Esc and Enter only leave a number field (Enter keeps the
-                    // value), and Esc leaves a text box. The next press acts
-                    // on the menu.
-                    const target = event.target as HTMLElement;
-                    if (
-                      (escape && target.matches("input[type='number'], textarea")) ||
-                      (enter && target.matches("input[type='number']"))
-                    ) {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      event.currentTarget.focus({ preventScroll: true });
-                      return;
-                    }
-                    if (!escape || showPauseMenu) {
-                      return;
-                    }
-                    event.preventDefault();
-                    event.stopPropagation();
-                    handleCloseSettingsModal();
-                  }}
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="gt-settings-title"
-                  tabIndex={-1}
-                >
-                  <aside className="gt-settings-rail">
-                    <div className="gt-settings-rail-head">
-                      <p className="gt-settings-kicker">
-                        {showPauseMenu ? `${selectedMap.label}, paused` : "Greytrace"}
-                      </p>
-                      <h2 id="gt-settings-title" className="gt-display gt-settings-title">
-                        {showPauseMenu ? "Paused" : "Settings"}
-                      </h2>
-                    </div>
-                    {showPauseMenu ? (
-                      <button
-                        type="button"
-                        className="gt-play gt-play--compact"
-                        onClick={attemptGameplayResume}
-                      >
-                        <span className="gt-play-label">Resume</span>
-                        <span className="gt-play-detail">
-                          {resuming ? "One moment" : resumeKey}
-                        </span>
-                      </button>
-                    ) : null}
-                    <div
-                      className="gt-settings-tabs"
-                      role="tablist"
-                      aria-orientation="vertical"
-                      aria-label="Settings sections"
-                      onKeyDown={(event) => {
-                        const step = event.key === "ArrowDown"
-                          ? 1
-                          : event.key === "ArrowUp"
-                          ? -1
-                          : 0;
-                        if (step === 0) {
-                          return;
-                        }
-                        event.preventDefault();
-                        const index = MENU_TABS.findIndex((tab) => tab.id === menuTab);
-                        const next = MENU_TABS[
-                          (index + step + MENU_TABS.length) % MENU_TABS.length
-                        ];
-                        setMenuTab(next.id);
-                        setBindingCapture(null);
-                        event.currentTarget
-                          .querySelector<HTMLButtonElement>(`#gt-settings-tab-${next.id}`)
-                          ?.focus();
-                      }}
-                    >
-                      {MENU_TABS.map((tab) => (
-                        <button
-                          key={tab.id}
-                          id={`gt-settings-tab-${tab.id}`}
-                          type="button"
-                          role="tab"
-                          aria-selected={menuTab === tab.id}
-                          aria-controls="gt-settings-panel"
-                          tabIndex={menuTab === tab.id ? 0 : -1}
-                          className={`gt-settings-tab${
-                            menuTab === tab.id ? " is-active" : ""
-                          }`}
-                          onClick={() => {
-                            setMenuTab(tab.id);
-                            setBindingCapture(null);
-                          }}
-                        >
-                          <span className="gt-settings-tab-label">{tab.label}</span>
-                          <span className="gt-settings-tab-hint">{tab.hint}</span>
-                        </button>
-                      ))}
-                    </div>
-                    <div className="gt-settings-rail-foot">
-                      {showPauseMenu ? (
-                        <>
-                          <FullscreenButton />
-                          <button
-                            type="button"
-                            className="gt-btn gt-btn--quiet"
-                            onClick={handleReturnToLobby}
-                          >
-                            Back to menu
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="gt-btn"
-                          onClick={handleCloseSettingsModal}
-                        >
-                          Done
-                        </button>
-                      )}
-                    </div>
-                  </aside>
-                  <div className="gt-settings-main">
-                    <header className="gt-settings-head">
-                      <h3 className="gt-display gt-settings-section-title">
-                        {menuTitle(menuTab)}
-                      </h3>
-                      <button
-                        type="button"
-                        className="gt-settings-close"
-                        aria-label={showPauseMenu ? "Resume game" : "Close settings"}
-                        onClick={showPauseMenu
-                          ? attemptGameplayResume
-                          : handleCloseSettingsModal}
-                      >
-                        <span className="gt-key">{showPauseMenu ? resumeKey : "Esc"}</span>
-                        <span>{showPauseMenu ? "Resume" : "Close"}</span>
-                      </button>
-                    </header>
-                    <section
-                      id="gt-settings-panel"
-                      role="tabpanel"
-                      aria-labelledby={`gt-settings-tab-${menuTab}`}
-                      className="gt-settings-content"
-                    >
-
-                    {menuTab === "sensitivity"
-                      ? (
-                        <SensitivityTab
-  settings={settings}
-  setSettings={setSettings}
-/>
-                      )
-                      : null}
-
-                    {menuTab === "imports"
-                      ? (
-                        <ImportsTab
-  handleCopySettingsProfile={handleCopySettingsProfile}
-  setSettingsImportDraft={setSettingsImportDraft}
-  settingsProfileJson={settingsProfileJson}
-  settingsImportDraft={settingsImportDraft}
-  handleImportSettingsProfile={handleImportSettingsProfile}
-/>
-                      )
-                      : null}
-
-                    {menuTab === "audio"
-                      ? (
-                        <AudioTab
-  audioVolumes={audioVolumes}
-  setAudioVolumes={setAudioVolumes}
-/>
-                      )
-                      : null}
-
-                    {menuTab === "controls"
-                      ? (
-                        <ControlsTab
-  settings={settings}
-  setSettings={setSettings}
-  duplicateBindingCodes={duplicateBindingCodes}
-  bindingCapture={bindingCapture}
-  setBindingCapture={setBindingCapture}
-/>
-                      )
-                      : null}
-
-                    {menuTab === "graphics"
-                      ? (
-                        <GraphicsTab
-  settings={settings}
-  setSettings={setSettings}
-  hudPanels={hudPanels}
-  setHudPanels={setHudPanels}
-/>
-                      )
-                      : null}
-
-                    {menuTab === "crosshair"
-                      ? (
-                        <CrosshairTab
-  crosshairSubTab={crosshairSubTab}
-  settings={settings}
-  setCrosshairSubTab={setCrosshairSubTab}
-  setSettings={setSettings}
-/>
-                      )
-                      : null}
-
-                    </section>
-                  </div>
-                </div>
-              </div>
-            )
-            : null}
+        {showSettingsModal
+          ? (
+            <SettingsModal
+              modalRef={settingsModalRef}
+              state={settingsModal}
+              saved={saved}
+              isPauseMenu={showPauseMenu}
+              mapLabel={selectedMap.label}
+              resuming={resuming}
+              resumeKey={resumeKey}
+              onResume={attemptGameplayResume}
+              onReturnToLobby={handleReturnToLobby}
+              onClose={handleCloseSettingsModal}
+            />
+          )
+          : null}
       </CombatHud>
       {showClickToContinueOverlay ? (
         <div

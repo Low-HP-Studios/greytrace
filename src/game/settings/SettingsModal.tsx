@@ -1,0 +1,359 @@
+import { useEffect, useMemo, useState, type RefObject } from "react";
+import { FullscreenButton } from "../menu/FullscreenButton";
+import { menuTitle } from "../settings-labels";
+import { MENU_TABS, type BindingKey } from "./settings-constants";
+import { AudioTab } from "./tabs/AudioTab";
+import { ControlsTab } from "./tabs/ControlsTab";
+import { CrosshairTab } from "./tabs/CrosshairTab";
+import { GraphicsTab } from "./tabs/GraphicsTab";
+import { ImportsTab } from "./tabs/ImportsTab";
+import { SensitivityTab } from "./tabs/SensitivityTab";
+import type { PersistedSettingsState } from "./use-persisted-settings";
+import type { SettingsModalState } from "./use-settings-modal-state";
+
+type SettingsModalProps = {
+  /** The window itself: GameRoot puts the focus back when the browser refuses the mouse. */
+  modalRef: RefObject<HTMLDivElement | null>;
+  state: SettingsModalState;
+  saved: PersistedSettingsState;
+  /** Opened over a range as the pause menu; otherwise from the main menu. */
+  isPauseMenu: boolean;
+  mapLabel: string;
+  resuming: boolean;
+  resumeKey: string;
+  onResume: () => void;
+  onReturnToLobby: () => void;
+  onClose: () => void;
+};
+
+/**
+ * The settings window and the pause menu. Mounted only while open, so a key
+ * capture never outlives it; the open tab and the import text are kept outside
+ * (useSettingsModalState). Must stay inside the app shell, which plays the
+ * button sounds.
+ */
+export function SettingsModal({
+  modalRef,
+  state,
+  saved,
+  isPauseMenu,
+  mapLabel,
+  resuming,
+  resumeKey,
+  onResume,
+  onReturnToLobby,
+  onClose,
+}: SettingsModalProps) {
+  const {
+    menuTab,
+    setMenuTab,
+    crosshairSubTab,
+    setCrosshairSubTab,
+    settingsImportDraft,
+    setSettingsImportDraft,
+  } = state;
+  const {
+    settings,
+    setSettings,
+    hudPanels,
+    setHudPanels,
+    audioVolumes,
+    setAudioVolumes,
+    settingsProfileJson,
+    handleCopySettingsProfile,
+    importSettingsProfile,
+  } = saved;
+  const [bindingCapture, setBindingCapture] = useState<BindingKey | null>(null);
+
+  useEffect(() => {
+    const focusModal = () => {
+      window.focus();
+      modalRef.current?.focus({ preventScroll: true });
+    };
+
+    focusModal();
+    const frameId = window.requestAnimationFrame(focusModal);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+    };
+  }, [modalRef]);
+
+  useEffect(() => {
+    if (!bindingCapture) {
+      return;
+    }
+
+    const onCaptureKey = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation?.();
+
+      if (event.code === "Escape") {
+        setBindingCapture(null);
+        return;
+      }
+
+      setSettings((prev) => ({
+        ...prev,
+        keybinds: {
+          ...prev.keybinds,
+          [bindingCapture]: event.code,
+        },
+      }));
+      setBindingCapture(null);
+    };
+
+    window.addEventListener("keydown", onCaptureKey, true);
+    return () => window.removeEventListener("keydown", onCaptureKey, true);
+  }, [bindingCapture, setSettings]);
+
+  const duplicateBindingCodes = useMemo(() => {
+    const codeCounts = new Map<string, number>();
+    for (const code of Object.values(settings.keybinds)) {
+      codeCounts.set(code, (codeCounts.get(code) ?? 0) + 1);
+    }
+    return new Set(
+      [...codeCounts.entries()].filter(([, count]) => count > 1).map(([code]) =>
+        code
+      ),
+    );
+  }, [settings.keybinds]);
+
+  return (
+    <div
+      className={`gt-settings-overlay${isPauseMenu ? " is-pause" : ""}`}
+      onClick={isPauseMenu
+        ? (e) => e.stopPropagation()
+        : onClose}
+      onMouseDown={isPauseMenu
+        ? (e) => e.stopPropagation()
+        : onClose}
+    >
+      <div
+        className="gt-settings"
+        ref={modalRef}
+        onClick={(event) => {
+          event.stopPropagation();
+          // After a mouse click the keyboard goes back to the menu
+          // itself, so Enter resumes instead of repeating the click.
+          if (
+            isPauseMenu &&
+            event.detail > 0 &&
+            (event.target as Element).closest("button")
+          ) {
+            event.currentTarget.focus({ preventScroll: true });
+          }
+        }}
+        onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={(event) => {
+          const escape = event.code === "Escape";
+          const enter = event.code === "Enter" || event.code === "NumpadEnter";
+          // Esc and Enter only leave a number field (Enter keeps the
+          // value), and Esc leaves a text box. The next press acts
+          // on the menu.
+          const target = event.target as HTMLElement;
+          if (
+            (escape && target.matches("input[type='number'], textarea")) ||
+            (enter && target.matches("input[type='number']"))
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.focus({ preventScroll: true });
+            return;
+          }
+          if (!escape || isPauseMenu) {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="gt-settings-title"
+        tabIndex={-1}
+      >
+        <aside className="gt-settings-rail">
+          <div className="gt-settings-rail-head">
+            <p className="gt-settings-kicker">
+              {isPauseMenu ? `${mapLabel}, paused` : "Greytrace"}
+            </p>
+            <h2 id="gt-settings-title" className="gt-display gt-settings-title">
+              {isPauseMenu ? "Paused" : "Settings"}
+            </h2>
+          </div>
+          {isPauseMenu ? (
+            <button
+              type="button"
+              className="gt-play gt-play--compact"
+              onClick={onResume}
+            >
+              <span className="gt-play-label">Resume</span>
+              <span className="gt-play-detail">
+                {resuming ? "One moment" : resumeKey}
+              </span>
+            </button>
+          ) : null}
+          <div
+            className="gt-settings-tabs"
+            role="tablist"
+            aria-orientation="vertical"
+            aria-label="Settings sections"
+            onKeyDown={(event) => {
+              const step = event.key === "ArrowDown"
+                ? 1
+                : event.key === "ArrowUp"
+                ? -1
+                : 0;
+              if (step === 0) {
+                return;
+              }
+              event.preventDefault();
+              const index = MENU_TABS.findIndex((tab) => tab.id === menuTab);
+              const next = MENU_TABS[
+                (index + step + MENU_TABS.length) % MENU_TABS.length
+              ];
+              setMenuTab(next.id);
+              setBindingCapture(null);
+              event.currentTarget
+                .querySelector<HTMLButtonElement>(`#gt-settings-tab-${next.id}`)
+                ?.focus();
+            }}
+          >
+            {MENU_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                id={`gt-settings-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={menuTab === tab.id}
+                aria-controls="gt-settings-panel"
+                tabIndex={menuTab === tab.id ? 0 : -1}
+                className={`gt-settings-tab${
+                  menuTab === tab.id ? " is-active" : ""
+                }`}
+                onClick={() => {
+                  setMenuTab(tab.id);
+                  setBindingCapture(null);
+                }}
+              >
+                <span className="gt-settings-tab-label">{tab.label}</span>
+                <span className="gt-settings-tab-hint">{tab.hint}</span>
+              </button>
+            ))}
+          </div>
+          <div className="gt-settings-rail-foot">
+            {isPauseMenu ? (
+              <>
+                <FullscreenButton />
+                <button
+                  type="button"
+                  className="gt-btn gt-btn--quiet"
+                  onClick={onReturnToLobby}
+                >
+                  Back to menu
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="gt-btn"
+                onClick={onClose}
+              >
+                Done
+              </button>
+            )}
+          </div>
+        </aside>
+        <div className="gt-settings-main">
+          <header className="gt-settings-head">
+            <h3 className="gt-display gt-settings-section-title">
+              {menuTitle(menuTab)}
+            </h3>
+            <button
+              type="button"
+              className="gt-settings-close"
+              aria-label={isPauseMenu ? "Resume game" : "Close settings"}
+              onClick={isPauseMenu
+                ? onResume
+                : onClose}
+            >
+              <span className="gt-key">{isPauseMenu ? resumeKey : "Esc"}</span>
+              <span>{isPauseMenu ? "Resume" : "Close"}</span>
+            </button>
+          </header>
+          <section
+            id="gt-settings-panel"
+            role="tabpanel"
+            aria-labelledby={`gt-settings-tab-${menuTab}`}
+            className="gt-settings-content"
+          >
+            {menuTab === "sensitivity"
+              ? (
+                <SensitivityTab
+                  settings={settings}
+                  setSettings={setSettings}
+                />
+              )
+              : null}
+
+            {menuTab === "imports"
+              ? (
+                <ImportsTab
+                  handleCopySettingsProfile={handleCopySettingsProfile}
+                  setSettingsImportDraft={setSettingsImportDraft}
+                  settingsProfileJson={settingsProfileJson}
+                  settingsImportDraft={settingsImportDraft}
+                  handleImportSettingsProfile={() => importSettingsProfile(settingsImportDraft)}
+                />
+              )
+              : null}
+
+            {menuTab === "audio"
+              ? (
+                <AudioTab
+                  audioVolumes={audioVolumes}
+                  setAudioVolumes={setAudioVolumes}
+                />
+              )
+              : null}
+
+            {menuTab === "controls"
+              ? (
+                <ControlsTab
+                  settings={settings}
+                  setSettings={setSettings}
+                  duplicateBindingCodes={duplicateBindingCodes}
+                  bindingCapture={bindingCapture}
+                  setBindingCapture={setBindingCapture}
+                />
+              )
+              : null}
+
+            {menuTab === "graphics"
+              ? (
+                <GraphicsTab
+                  settings={settings}
+                  setSettings={setSettings}
+                  hudPanels={hudPanels}
+                  setHudPanels={setHudPanels}
+                />
+              )
+              : null}
+
+            {menuTab === "crosshair"
+              ? (
+                <CrosshairTab
+                  crosshairSubTab={crosshairSubTab}
+                  settings={settings}
+                  setCrosshairSubTab={setCrosshairSubTab}
+                  setSettings={setSettings}
+                />
+              )
+              : null}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
