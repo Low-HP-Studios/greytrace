@@ -2,7 +2,7 @@
 
 No clips here: the new motion is made by code in `src/game/anim` and posed by
 `../human-driver.ts`. The animation lab (`pnpm dev`, then `/review/anim/`) shows it
-beside today's clips; the game does not use it yet. A `manifest.json` put here takes
+beside the clips, and the player uses it with "Character motion: New". A `manifest.json` put here takes
 its place in the lab. Nothing in the game reads this folder, and the production
 build leaves it out.
 
