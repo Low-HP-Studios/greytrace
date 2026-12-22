@@ -60,11 +60,11 @@
   white-space: nowrap;
 }
 
+/* At the top: the areas' signs stand on the ground and end up in the lower corner. */
 .pg-hud__help {
   position: absolute;
   left: 22px;
-  bottom: 22px;
-  min-width: 230px;
+  top: 22px;
   padding: 8px 12px;
   border-radius: 8px;
   background: rgba(10, 14, 20, 0.62);
@@ -73,7 +73,11 @@
   transition: opacity 0.12s;
 }
 
-/* Aiming brings the area's sign into this corner: its key line stays readable. */
+.pg-hud__help--open {
+  min-width: 230px;
+}
+
+/* Aiming at a drone up there, nothing stands in front of it. */
 .app-shell.aiming .pg-hud__help {
   opacity: 0;
 }

@@ -89,7 +89,7 @@ export function PlaygroundHud() {
 
       {hud.helpOpen
         ? (
-          <div className="pg-hud__help">
+          <div className="pg-hud__help pg-hud__help--open">
             <div className="pg-hud__help-title">Playground</div>
             <div className="pg-hud__note">Entering an area turns it on, leaving turns it off. Shoot its plate to switch it by hand.</div>
             {VISIBLE_PLAYGROUND_AREAS.map((area) => {
