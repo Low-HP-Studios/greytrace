@@ -2,12 +2,7 @@ import { useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import type * as THREE from "three";
 import { HPBar } from "../Targets";
-import {
-  muzzleFlashGeometry,
-  muzzleFlashMaterial,
-  tracerGeometry,
-  tracerMaterial,
-} from "./runtime/shot-visuals";
+import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzzle-flash";
 
 /** Frames the warm-up stays in the scene; the first ones are under the fade-in. */
 const WARMUP_FRAMES = 4;
@@ -18,8 +13,8 @@ const WARMUP_SCALE = 0.0002;
  * Draws what only appears with a shot or a hit once, while the range fades in:
  * the first draw of a material builds its shader, which froze the game at the
  * first hit of a session. The HUD side is `HitFeedbackWarmup` in
- * hud/HitFeedback.tsx. (Impact marks and blood are drawn every frame, even with
- * none to show, and need no help.)
+ * hud/HitFeedback.tsx. (Tracers, impacts and bullet marks are drawn every
+ * frame, even with none to show, and need no help: ShotEffects.tsx.)
  */
 export function HitEffectsWarmup() {
   const groupRef = useRef<THREE.Group>(null);
@@ -38,8 +33,8 @@ export function HitEffectsWarmup() {
   return (
     <group ref={groupRef} scale={WARMUP_SCALE}>
       <HPBar hp={1} maxHp={2} />
+      {/* The gun that carries the flash may still be hidden (a scope, a holster). */}
       <mesh geometry={muzzleFlashGeometry} material={muzzleFlashMaterial} dispose={null} />
-      <mesh geometry={tracerGeometry} material={tracerMaterial} dispose={null} />
     </group>
   );
 }
