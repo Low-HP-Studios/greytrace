@@ -1074,6 +1074,10 @@ export const GameplayRuntime = forwardRef<
     return weaponRef.current.isEquipped();
   }, []);
 
+  useEffect(() => {
+    playerMotion.armed = () => weaponRef.current.isArmed();
+  }, [playerMotion]);
+
   const handleGetActiveWeapon = useCallback(() => {
     return weaponRef.current.getActiveWeapon();
   }, []);

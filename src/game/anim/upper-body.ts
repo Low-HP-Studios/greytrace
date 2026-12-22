@@ -8,7 +8,8 @@ export type UpperInput = {
   sprint: number;
   aim: number;
   aimPitch: number;
-  pistol: boolean;
+  /** 0 a gun with a stock, 1 a pistol; between the two while they change. */
+  pistol: number;
 };
 
 const DEG = Math.PI / 180;
@@ -57,7 +58,7 @@ export function upperBody(input: UpperInput, pose: HumanPose): void {
   // The hips lead, the chest and head follow.
   const late = lean * (0.55 + 0.45 * out);
   hips.side -= lean * PEEK.hipTilt;
-  chest.side -= late * PEEK.chestTilt * (pistol ? PEEK.pistolChest : 1);
+  chest.side -= late * PEEK.chestTilt * lerp(1, PEEK.pistolChest, pistol);
   hips.yaw -= lean * PEEK.hipYaw;
   chest.yaw -= late * PEEK.chestYaw;
   chest.front += out * PEEK.front;
@@ -65,7 +66,7 @@ export function upperBody(input: UpperInput, pose: HumanPose): void {
 
   const follow = 1 - sprint;
   // Two hands out on a pistol: the head stays up behind the sights.
-  const cheek = pistol ? 0 : aim;
+  const cheek = aim * (1 - pistol);
   hips.front -= aimPitch * 0.08 * follow;
   chest.front += -aimPitch * 0.42 * follow + AIM.chestFront * aim;
   headTurn.yaw = AIM.headYaw * cheek;
@@ -85,12 +86,12 @@ export function upperBody(input: UpperInput, pose: HumanPose): void {
   gun.shoulderForward[1] = 6 * DEG + AIM.shoulderForward * aim;
   gun.shoulderUp[0] = 4 * DEG + AIM.shoulderUp * aim;
   gun.shoulderUp[1] = 5 * DEG + AIM.shoulderUp * aim;
-  if (pistol) {
-    gun.shoulderUp[0] += under * PEEK.pistolShoulder;
-    gun.shoulderForward[0] = PISTOL_SHOULDER_FORWARD;
-    chest.front = chest.front * PISTOL_CHEST_FOLD - aimPitch * PISTOL_CHEST_LOOK * follow;
+  if (pistol > 0) {
+    gun.shoulderUp[0] += under * PEEK.pistolShoulder * pistol;
+    gun.shoulderForward[0] = lerp(gun.shoulderForward[0], PISTOL_SHOULDER_FORWARD, pistol);
+    chest.front = chest.front * lerp(1, PISTOL_CHEST_FOLD, pistol) - aimPitch * PISTOL_CHEST_LOOK * follow * pistol;
     // Tipped to the side and forward at once, the chest's front swings round: turned back.
-    chest.yaw += 0.5 * chest.front * chest.side;
+    chest.yaw += 0.5 * chest.front * chest.side * pistol;
   }
   gun.elbowLeft[0] = 0.35;
   gun.elbowLeft[1] = -0.93;

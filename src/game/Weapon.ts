@@ -1001,6 +1001,12 @@ export class WeaponSystem {
     return this.isEquipped() && this.muzzleFlashUntil > nowMs;
   }
 
+  /** Equipped, or going from one gun straight to the other. */
+  isArmed(): boolean {
+    return this.isEquipped() ||
+      (this.switchActive && this.switchFromSlot !== null && this.switchToSlot !== null);
+  }
+
   isEquipped(): boolean {
     this.applyPendingSwitch(performance.now());
     return !this.switchActive && this.resolveRaisedSlotState() !== null;

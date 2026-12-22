@@ -1913,7 +1913,7 @@ export function usePlayerController({
     }
 
     // Our own motion turns the hips and feet itself: the body stands on the aim.
-    const motionKnows = weaponEquipped && !traversalActive && cameraEnabledRef.current;
+    const motionKnows = motion.armed() && !traversalActive && cameraEnabledRef.current;
     if (motion.canPose(motionKnows)) {
       targetBodyYawRef.current = yawRef.current;
       bodyYawRef.current = yawRef.current;

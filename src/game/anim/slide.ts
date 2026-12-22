@@ -23,13 +23,13 @@ const UNDER = { along: 0.2, left: 0.13, up: 0.004, pitch: 24 * DEG, yaw: 72 * DE
 const SHAKE = 0.0035;
 
 /** Fills hips and chest; the head, the aim and the gun are laid over it by the caller. */
-export function slideTrunk(body: HumanBody, legYaw: number, seconds: number, speed: number, pistol: boolean, pose: HumanPose): void {
+export function slideTrunk(body: HumanBody, legYaw: number, seconds: number, speed: number, pistol: number, pose: HumanPose): void {
   const shake = SHAKE * Math.min(1, speed / 10) * (Math.sin(seconds * 61) + 0.6 * Math.sin(seconds * 97 + 1));
   pose.hipHeight = HIP_HEIGHT * (body.hipHeight / 0.86) + shake;
   pose.hips.yaw = HIPS.yaw + legYaw * HIP_SHARE;
   pose.hips.side = HIPS.side;
   pose.hips.front = HIPS.front;
-  pose.chest.yaw = pistol ? 0 : CHEST.yaw + legYaw * CHEST_SHARE;
+  pose.chest.yaw = (CHEST.yaw + legYaw * CHEST_SHARE) * (1 - pistol);
   pose.chest.side = CHEST.side;
   pose.chest.front = CHEST.front;
 }

@@ -36,6 +36,8 @@ const AIM_SHARE = 0.6;
 /** Going over between the clips and the motion: the body (seconds), and half the time for the eye. */
 const HAND_OVER_SECONDS = 0.2;
 const EYE_SECONDS = 0.11;
+/** Half the time from one way to hold a gun to the other (seconds). */
+const PISTOL_SECONDS = 0.09;
 /** A foot does not come down twice in this time (seconds). */
 const LEAST_STEP_SECONDS = 0.13;
 /** The landing's own sound covers the feet for this long. */
@@ -145,8 +147,9 @@ export class PlayerMotion {
   private readonly keys: StanceKeys = { crouch: 0, lean: 0, sprint: 0, aim: 0 };
   private readonly input: HumanMotionInput = {
     velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false, crouch: 0, lean: 0,
-    sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: false, pistol: false,
+    sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: false, pistol: 0,
   };
+  private readonly pistolShare = createEased();
   private player: Player | null = null;
   private attached = 0;
   private fresh = true;
@@ -208,6 +211,9 @@ export class PlayerMotion {
     return (speed + (aimed - speed) * aim) * share;
   }
 
+  /** A gun is in the hands, or one is on its way out and the other in. */
+  armed: () => boolean = () => false;
+
   /** Whether the motion can pose the body; `known`: it is doing something the motion knows. */
   canPose(known: boolean): boolean {
     return this.enabled && known && this.player !== null;
@@ -267,9 +273,11 @@ export class PlayerMotion {
     keys.sprint = frame.sprinting && !keys.crouch && !keys.aim ? 1 : 0;
     if (!was || this.fresh) {
       easing.snap(keys);
+      setEased(this.pistolShare, this.pistol ? 1 : 0);
       motion.reset();
     } else {
       easing.step(keys, dt);
+      easeTowards(this.pistolShare, this.pistol ? 1 : 0, PISTOL_SECONDS, dt);
     }
     const sin = Math.sin(frame.aimYaw);
     const cos = Math.cos(frame.aimYaw);
@@ -286,7 +294,7 @@ export class PlayerMotion {
     input.aimPitch = frame.aimPitch;
     input.aimYaw = frame.aimYaw;
     input.firstPerson = frame.firstPerson;
-    input.pistol = this.pistol;
+    input.pistol = this.pistolShare.value;
     resetStanceArmStretch(player.arms);
     motion.update(input, dt);
     if (this.handOver !== null) player.left.lay(this.leftShare(this.handOver));

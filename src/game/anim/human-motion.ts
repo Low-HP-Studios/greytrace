@@ -38,7 +38,8 @@ export type HumanMotionInput = {
   aimYaw: number;
   /** The player's own body: less bounce, because the camera rides on its head. */
   firstPerson: boolean;
-  pistol: boolean;
+  /** 0 a gun with a stock, 1 a pistol. Already eased. */
+  pistol: number;
 };
 
 export type HumanMode = "stand" | "move" | "air" | "slide";
@@ -298,10 +299,10 @@ export class HumanMotion {
     }
     this.listen(planted, was);
     this.landing.update(dt);
-    this.landing.apply(this.pose, input.pistol ? PISTOL_FOLD : 1);
+    this.landing.apply(this.pose, lerp(1, PISTOL_FOLD, input.pistol));
     this.keepKneesSoft();
     this.fresh = false;
-    this.body.setPistol(input.pistol);
+    this.body.setPistol(input.pistol > 0.5);
     this.body.apply(this.pose);
   }
 
@@ -538,11 +539,11 @@ export class HumanMotion {
     // On the way down the chest dips ahead of the hips, and comes up first.
     const dip = 4 * crouch * (1 - crouch);
     pose.hipHeight = this.hipHeight(lerp(STAND.hipHeight, CROUCH.hipHeight, down)) + 0.0016 * breath - 0.002 * shift * shift;
-    pose.hips.yaw = (pistol ? PISTOL_HIP_YAW : lerp(STAND.hipYaw, CROUCH.hipYaw, down)) + 0.8 * DEG * shift +
-      turn * (pistol ? PISTOL_TURN_HIPS : TURN_HIPS);
+    pose.hips.yaw = lerp(lerp(STAND.hipYaw, CROUCH.hipYaw, down), PISTOL_HIP_YAW, pistol) + 0.8 * DEG * shift +
+      turn * lerp(TURN_HIPS, PISTOL_TURN_HIPS, pistol);
     pose.hips.side = -0.7 * DEG * shift;
     pose.hips.front = lerp(STAND.hipLean, CROUCH.hipLean, down) + dip * 4 * DEG;
-    pose.chest.yaw = (pistol ? PISTOL_CHEST_YAW : lerp(STAND.chestYaw, CROUCH.chestYaw, down) + turn * TURN_CHEST) +
+    pose.chest.yaw = lerp(lerp(STAND.chestYaw, CROUCH.chestYaw, down) + turn * TURN_CHEST, PISTOL_CHEST_YAW, pistol) +
       0.5 * DEG * drift * calm;
     // The hips go over to the standing foot; the chest leans back over them.
     pose.chest.side = -1.8 * DEG * shift * calm;
@@ -588,8 +589,8 @@ export class HumanMotion {
     const lean = AIR_LEAN * running;
     pose.hips.side += lean * heading.x;
     pose.hips.front += lean * heading.z;
-    pose.chest.side += lean * heading.x * (input.pistol ? PISTOL_FOLD : 1);
-    pose.chest.front += lean * heading.z * (input.pistol ? PISTOL_FOLD : 1);
+    pose.chest.side += lean * heading.x * lerp(1, PISTOL_FOLD, input.pistol);
+    pose.chest.front += lean * heading.z * lerp(1, PISTOL_FOLD, input.pistol);
     air.trunk(pose, input.verticalSpeed, input.aim);
     body.placeTrunk(pose);
     air.legs(body, input.crouch, heading.legYaw, heading.way, running, pose.feet);
@@ -642,10 +643,10 @@ export class HumanMotion {
     const upright = walk * (1 - input.crouch);
     heading.legYaw = facing * lerp(LEG_SHARE, WALK_LEG_SHARE, upright);
     heading.hipYaw = facing * lerp(HIP_SHARE, WALK_HIP_SHARE, upright);
-    heading.chestYaw = input.pistol ? PISTOL_CHEST_YAW : CHEST_YAW + facing * CHEST_FOLLOW;
+    heading.chestYaw = lerp(CHEST_YAW + facing * CHEST_FOLLOW, PISTOL_CHEST_YAW, input.pistol);
     const twist = heading.hipYaw - heading.chestYaw;
     const over = Math.sign(twist) * lack(Math.abs(twist) - MAX_TWIST, TWIST_EASE);
-    const fromHips = input.pistol ? 1 : TWIST_FROM_HIPS;
+    const fromHips = lerp(TWIST_FROM_HIPS, 1, input.pistol);
     heading.hipYaw -= over * fromHips;
     heading.chestYaw += over * (1 - fromHips);
     const { gait } = this;
@@ -658,7 +659,7 @@ export class HumanMotion {
     gait.duty = Math.min(gait.duty, most);
     gait.bounce *= 1 - AIM_BOUNCE * input.aim;
     if (input.firstPerson) gait.bounce *= FIRST_PERSON_BOUNCE;
-    if (input.pistol) gait.chestYaw *= PISTOL_CHEST_ROCK;
+    gait.chestYaw *= lerp(1, PISTOL_CHEST_ROCK, input.pistol);
     gait.chestYaw *= 1 - 0.5 * input.aim;
   }
 
