@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 /**
  * One small tiling texture shared by every finish on every gun, made in code
- * once (about 15 ms). It covers DETAIL_TILE_MM of gun surface:
+ * once (about 25 ms). It covers DETAIL_TILE_MM of gun surface:
  *   R  broad blotches (uneven paint, glaze pooling)
  *   G  fine grain
  *   B  streaks along U (brushed metal, wood fibre)
