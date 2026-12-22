@@ -523,6 +523,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         weaponAlignment={settings.weaponAlignment}
         movement={settings.movement}
         loadout={settings.loadout}
+        targetColor={settings.targetColor}
         targets={runtimeTargets}
         targetVisualRegistryRef={targetVisualRegistryRef}
         onTargetHit={handleTargetHit}

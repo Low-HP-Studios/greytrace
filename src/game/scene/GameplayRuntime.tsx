@@ -43,6 +43,7 @@ import type {
   PerfMetrics,
   PlayerSnapshot,
   ScenePresentation,
+  TargetColor,
   TargetState,
   WeaponAlignmentOffset,
 } from "../types";
@@ -255,6 +256,7 @@ type GameplayRuntimeProps = {
   weaponAlignment: WeaponAlignmentOffset;
   movement: MovementProfileSettings;
   loadout: WeaponLoadout;
+  targetColor: TargetColor;
   targets: TargetState[];
   targetVisualRegistryRef: MutableRefObject<Map<string, TargetVisualHandle>>;
   onTargetHit: (targetId: string, damage: number, nowMs: number) => void;
@@ -395,6 +397,7 @@ export const GameplayRuntime = forwardRef<
   weaponAlignment,
   movement,
   loadout,
+  targetColor,
   targets,
   targetVisualRegistryRef,
   onTargetHit,
@@ -928,22 +931,14 @@ export const GameplayRuntime = forwardRef<
           tangent.z * Math.cos(angle) * coneSpread * speed +
           bitangent.z * Math.sin(angle) * coneSpread * speed;
 
-        const quaternion = tempImpactQuaternionRef.current.set(
-          Math.random() - 0.5,
-          Math.random() - 0.5,
-          Math.random() - 0.5,
-          Math.random(),
-        ).normalize();
-
         nextSplats.push({
           id: bloodSplatIdRef.current,
           createdAt: nowMs,
           expiresAt: nowMs + lifetimeMs + Math.random() * 120,
           position: [point.x, point.y, point.z],
           velocity: [vx, vy, vz],
-          quaternion: [quaternion.x, quaternion.y, quaternion.z, quaternion.w],
           radius:
-            (hitType === "head" ? 0.055 : hitType === "body" ? 0.04 : 0.03) *
+            (hitType === "head" ? 0.036 : hitType === "body" ? 0.03 : 0.024) *
             (0.5 + Math.random() * 0.8),
           opacity: hitType === "head"
             ? 0.95 - Math.random() * 0.15
@@ -3173,7 +3168,7 @@ export const GameplayRuntime = forwardRef<
         dispose={null}
       />
 
-      <BloodImpactMarks impacts={bloodSplats} />
+      <BloodImpactMarks impacts={bloodSplats} color={targetColor} />
       <BulletImpactMarks impacts={impactMarks} />
     </>
   );

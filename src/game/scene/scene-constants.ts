@@ -154,7 +154,6 @@ export type BloodSplatMark = {
   createdAt: number;
   position: [number, number, number];
   velocity: [number, number, number];
-  quaternion: [number, number, number, number];
   radius: number;
   opacity: number;
 };
