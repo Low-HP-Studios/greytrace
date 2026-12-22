@@ -17,6 +17,7 @@ import type { TargetColor, TargetState } from "../../types";
 import { type CharacterModelOverride, normalizeBoneName } from "../CharacterModel";
 import type { GtClipName } from "../character-clip-set";
 import { HITBOX_DEBUG_ENABLED } from "../hitbox-debug";
+import { useTargetHitFlash } from "../target-look";
 import {
   attachTargetAnimLod,
   beginTargetAnimLodFrame,
@@ -230,6 +231,7 @@ const BotActor = memo(function BotActor({
     () => (asset.model ? (SkeletonUtils.clone(asset.model) as THREE.Group) : null),
     [asset.model],
   );
+  useTargetHitFlash(character, asset.look, target.hitUntil);
   const handBone = useMemo(() => {
     let found: THREE.Bone | null = null;
     character?.traverse((child) => {

@@ -32,7 +32,7 @@ export const TRACER_DISTANCE = 260;
 export const TRACER_CAMERA_START_OFFSET = 0.32;
 export const TRACER_MUZZLE_FORWARD_OFFSET = 0.09;
 export const MIN_TRACER_DISTANCE = 10;
-export const TARGET_FLASH_MS = 180;
+export const TARGET_FLASH_MS = 130;
 
 export const MAX_BULLET_IMPACT_MARKS = 160;
 export const BULLET_IMPACT_LIFETIME_MS = 5000;

@@ -6,6 +6,7 @@ import type { TargetColor, TargetState } from "./types";
 import { type CharacterModelOverride } from "./scene/CharacterModel";
 import { HitboxDebugOverlay } from "./scene/HitboxDebug";
 import { HITBOX_DEBUG_ENABLED, hitboxDebugMotion } from "./scene/hitbox-debug";
+import { useTargetHitFlash } from "./scene/target-look";
 import {
   attachTargetAnimLod,
   beginTargetAnimLodFrame,
@@ -117,6 +118,7 @@ const TargetDummy = memo(function TargetDummy({
       : null),
     [characterAsset.model],
   );
+  useTargetHitFlash(characterInstance, characterAsset.look, target.hitUntil);
   // Perf: far and off-screen targets animate at a lower rate (target-anim-lod.ts).
   const camera = useThree((state) => state.camera);
   const animLodRef = useRef(createTargetAnimLod());
@@ -203,13 +205,8 @@ const TargetDummy = memo(function TargetDummy({
         ? mesh.material
         : [mesh.material];
       for (const material of materials) {
-        const litMaterial = material as THREE.MeshStandardMaterial;
-        litMaterial.transparent = reveal < 0.999;
-        litMaterial.opacity = reveal;
-        if ("emissive" in litMaterial) {
-          litMaterial.emissive.set("#000000");
-          litMaterial.emissiveIntensity = 0;
-        }
+        material.transparent = reveal < 0.999;
+        material.opacity = reveal;
       }
     });
   }, [characterInstance, reveal, shadows]);

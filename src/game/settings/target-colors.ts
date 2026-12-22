@@ -6,6 +6,11 @@ export type TargetPalette = {
   top: string;
   /** Trousers, a shade darker so the body keeps its shape far away. */
   bottom: string;
+  /**
+   * Glow of the whole body for a moment after a hit. A bright shade of the same
+   * colour, not white: under rapid fire a pale body would vanish into the sand.
+   */
+  flash: string;
 };
 
 /**
@@ -15,9 +20,9 @@ export type TargetPalette = {
  * may use these colours (see SECTION_LIGHT in scene/playground/layout.ts).
  */
 export const TARGET_PALETTES: Record<TargetColor, TargetPalette> = {
-  red: { label: "Red", top: "#8e1018", bottom: "#5c0a10" },
-  purple: { label: "Purple", top: "#5a1fa0", bottom: "#3a1468" },
-  blue: { label: "Blue", top: "#123fa6", bottom: "#0c2a70" },
+  red: { label: "Red", top: "#8e1018", bottom: "#5c0a10", flash: "#ff5a36" },
+  purple: { label: "Purple", top: "#5a1fa0", bottom: "#3a1468", flash: "#b98aff" },
+  blue: { label: "Blue", top: "#123fa6", bottom: "#0c2a70", flash: "#6aaeff" },
 };
 
 const TARGET_COLORS = Object.keys(TARGET_PALETTES) as TargetColor[];
