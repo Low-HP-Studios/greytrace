@@ -1,4 +1,5 @@
 export {
+  KEYBINDS_VERSION,
   SETTINGS_STORAGE_KEY,
   DEFAULT_GAME_SETTINGS,
   type PersistedSettings,

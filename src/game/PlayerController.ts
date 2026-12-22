@@ -423,6 +423,8 @@ export function usePlayerController({
   const crouchPressedRef = useRef(false);
   const sprintPressedRef = useRef(false);
   const walkPressedRef = useRef(false);
+  /** Walk is a toggle. It outlives a pause; sprinting or a respawn ends it. */
+  const walkToggledRef = useRef(false);
   const crouchedRef = useRef(false);
   const resolvedXZRef = useRef(
     new THREE.Vector2(spawnPosition[0], spawnPosition[2]),
@@ -1107,6 +1109,13 @@ export function usePlayerController({
         firstPersonRef.current = !firstPersonRef.current;
       }
       if (
+        event.code === bindings.walkModifier &&
+        !event.repeat &&
+        pointerLockedRef.current
+      ) {
+        walkToggledRef.current = !walkToggledRef.current;
+      }
+      if (
         event.code === crouchBinding &&
         pointerLockedRef.current
       ) {
@@ -1483,11 +1492,11 @@ export function usePlayerController({
       isBindingDown(keys, bindings.sprint) &&
       !crouchSprintLocked &&
       !adsRef.current;
+    if (sprintPressed) walkToggledRef.current = false;
     const walkPressed =
       keyboardMovementEnabled &&
-      isBindingDown(keys, bindings.walkModifier) &&
-      !crouchSprintLocked &&
-      !sprintPressed;
+      walkToggledRef.current &&
+      !crouchSprintLocked;
     sprintPressedRef.current = sprintPressed;
     walkPressedRef.current = walkPressed;
 
@@ -2519,6 +2528,7 @@ export function usePlayerController({
       leanLerpRef.current = 0;
       sprintPressedRef.current = false;
       walkPressedRef.current = false;
+      walkToggledRef.current = false;
       movementTierRef.current = 'jog';
       shootAlignUntilRef.current = 0;
       runFacingPhaseRef.current = 'off';

@@ -54,6 +54,7 @@ import { getPracticeMapById } from "./scene/practice-maps";
 import {
   type BindingKey,
   type SettingsTabId,
+  KEYBINDS_VERSION,
   MENU_TABS,
   loadPersistedSettings,
   parsePersistedSettings,
@@ -761,6 +762,7 @@ export function GameRoot({
     () =>
       JSON.stringify(
         {
+          keybindsVersion: KEYBINDS_VERSION,
           settings,
           hudPanels,
           stressCount,

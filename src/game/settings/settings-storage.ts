@@ -45,6 +45,25 @@ const PRE_RESET_SETTINGS_STORAGE_KEYS = [
 ] as const;
 export const SETTINGS_STORAGE_KEY = "greytrace.settings.v2";
 
+/**
+ * Saved with the settings and with exported profiles. 2: walk moved off
+ * Left Ctrl, where walking forward (Ctrl+W) closed the browser tab.
+ */
+export const KEYBINDS_VERSION = 2;
+
+/** The old default walk key becomes Z, or the next free key if Z is taken. */
+function migrateWalkBinding(
+  walk: string,
+  keybinds: Record<string, unknown>,
+  version: unknown,
+): string {
+  if (walk !== "ControlLeft" || version === KEYBINDS_VERSION) {
+    return walk;
+  }
+  const taken = Object.values(keybinds);
+  return ["KeyZ", "KeyF", "KeyY", "KeyU"].find((code) => !taken.includes(code)) ?? "KeyZ";
+}
+
 function cloneDefaultCrosshairSettings() {
   return {
     ...DEFAULT_CROSSHAIR_SETTINGS,
@@ -392,9 +411,13 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           defaults.settings.keybinds.moveRight,
         ),
         sprint: readString(keybinds.sprint, defaults.settings.keybinds.sprint),
-        walkModifier: readString(
-          keybinds.walkModifier,
-          defaults.settings.keybinds.walkModifier,
+        walkModifier: migrateWalkBinding(
+          readString(
+            keybinds.walkModifier,
+            defaults.settings.keybinds.walkModifier,
+          ),
+          keybinds,
+          value.keybindsVersion,
         ),
         crouch: readString(keybinds.crouch, defaults.settings.keybinds.crouch),
         jump: readString(keybinds.jump, defaults.settings.keybinds.jump),
@@ -831,7 +854,10 @@ export function savePersistedSettings(settings: PersistedSettings) {
   }
 
   try {
-    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    window.localStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({ keybindsVersion: KEYBINDS_VERSION, ...settings }),
+    );
   } catch {
     // Ignore storage write failures (private mode/quota) and keep game usable.
   }

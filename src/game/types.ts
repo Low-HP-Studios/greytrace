@@ -38,6 +38,7 @@ export type ControlBindings = {
   moveLeft: string;
   moveRight: string;
   sprint: string;
+  /** Pressed once to walk, again to jog. */
   walkModifier: string;
   crouch: string;
   jump: string;
@@ -60,7 +61,8 @@ export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
   moveLeft: 'KeyA',
   moveRight: 'KeyD',
   sprint: 'ShiftLeft',
-  walkModifier: 'ControlLeft',
+  // No default uses Ctrl or Alt: with W, Ctrl closes the browser tab.
+  walkModifier: 'KeyZ',
   crouch: 'KeyC',
   jump: 'Space',
   unarm: 'KeyX',

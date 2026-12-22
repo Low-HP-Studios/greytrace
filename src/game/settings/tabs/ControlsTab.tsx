@@ -124,6 +124,13 @@ export function ControlsTab({
             Escape cancels key capture
           </span>
         </div>
+        {Object.values(settings.keybinds).some((code) => code.startsWith("Control"))
+          ? (
+            <p className="warning-note">
+              In a window, Ctrl with W closes the browser tab and the game cannot stop it.
+            </p>
+          )
+          : null}
         {duplicateBindingCodes.size > 0
           ? (
             <p className="warning-note">

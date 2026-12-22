@@ -51,7 +51,7 @@ export const BINDING_ROWS: BindingDefinition[] = [
   { key: "moveLeft", label: "Move Left", hint: "Strafe left" },
   { key: "moveRight", label: "Move Right", hint: "Strafe right" },
   { key: "sprint", label: "Run Modifier", hint: "Hold to run" },
-  { key: "walkModifier", label: "Walk Modifier", hint: "Hold to walk" },
+  { key: "walkModifier", label: "Walk", hint: "Press to walk, again to jog" },
   { key: "crouch", label: "Crouch", hint: "Hold / toggle stance" },
   { key: "jump", label: "Jump", hint: "Hop" },
   { key: "toggleView", label: "Toggle View", hint: "FPP / TPP" },
