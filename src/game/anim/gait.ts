@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { footDepth, type HumanBody, kneeBend, type Leg, legReach, rollAnkle, softLegReach, thighLead } from "./human-body";
+import { footDepth, type HumanBody, kneeBend, type Leg, legReach, rollAnkle, softLegReach, thighLead, toeRoom } from "./human-body";
 import type { FootPose, HumanPose } from "./human-pose";
 
 /**
@@ -86,20 +86,23 @@ const TAU = Math.PI * 2;
 const STRIDE_SHARE = 0.55;
 const EPS = 0.004;
 /** The hips sink until a landing or leaving leg is no longer than this share of its length. */
-const LONGEST_STEP = 0.973;
+const LONGEST_STEP = 0.965;
 const CONTACT_ENDS = [0, 0.85, 1] as const;
 /** The chest turns this share of the cycle after the hips. */
 const CHEST_LAG = 0.045;
 
 /** Over this many metres the clearance takes over from the swing's own height. */
 const LIFT_EASE = 0.02;
+/** The clearance is reached at this share of the swing, and let go the later and steeper the larger this power. */
+const CLEAR_RISE = 0.2;
+const CLEAR_DROP = 8;
 /** The knee starts to give this much as fast before the foot lands as after it: the landing itself is a knock. */
-const LANDING_GIVE = 0.45;
+const LANDING_GIVE = 0.7;
 /** ... and the foot is held ready for it. */
 const FOOT_GIVE = 0.35;
 /** A swinging leg never locks. */
-const LEAST_KNEE = 13 * (Math.PI / 180);
-const KNEE_EASE = 8 * (Math.PI / 180);
+const LEAST_KNEE = 19 * (Math.PI / 180);
+const KNEE_EASE = 10 * (Math.PI / 180);
 
 const _ankle = new THREE.Vector3();
 const _hip = new THREE.Vector3();
@@ -131,8 +134,8 @@ function hermite(a: number, slopeA: number, b: number, slopeB: number, span: num
 }
 
 /** `value` where it is positive and 0 where it is not, rounded over the corner. */
-function lack(value: number, ease: number): number {
-  if (value < -ease) return 0;
+export function lack(value: number, ease: number): number {
+  if (value <= -ease) return 0;
   return value > ease ? value : (value + ease) ** 2 / (4 * ease);
 }
 
@@ -259,13 +262,17 @@ export class GaitLegs {
           _leave.out, (_leave.out - _leaveBefore.out) * rate, _land.out, (_landAfter.out - _land.out) * rate, 1, t,
         );
         foot.pitch = curve("pitch", gait.ankle, 0.42, FOOT_GIVE) - (thigh - knee);
-        // The toes let go of their bend after the foot leaves, and take it up before it lands on its ball.
-        const toes = Math.max(1 - smooth(t / 0.4), smooth((t - 0.65) / 0.35));
-        foot.toePitch = foot.pitch * (1 - toes) + Math.min(0, foot.pitch) * toes;
         trunk(phase, scratch);
         body.placeTrunk(scratch);
         this.fromHip(heading, leg, thigh, knee, sideways, _ankle);
-        _ankle.y += lack(gait.clear * Math.sin(Math.PI * t) ** 2 - (_ankle.y - footDepth(leg, foot.pitch)), LIFT_EASE);
+        // Nothing at both ends: the foot leaves and lands on the path of the planted one.
+        const clear = smooth(t / CLEAR_RISE) * (1 - t ** CLEAR_DROP);
+        _ankle.y += lack(gait.clear * clear - (_ankle.y - footDepth(leg, foot.pitch)), LIFT_EASE * clear);
+        // The toes let go of their bend after the foot leaves, and take it up before it lands
+        // on its ball; never faster than the foot gives them room.
+        const toes = Math.max(1 - smooth(t / 0.4), smooth((t - 0.65) / 0.35));
+        const joint = _ankle.y + Math.cos(foot.pitch) * leg.ball.y - Math.sin(foot.pitch) * leg.ball.z;
+        foot.toePitch = foot.pitch > 0 ? Math.min(foot.pitch * (1 - toes), toeRoom(leg, joint)) : foot.pitch;
       }
       foot.x = _ankle.x;
       foot.y = _ankle.y;

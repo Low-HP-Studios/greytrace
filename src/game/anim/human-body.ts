@@ -56,8 +56,9 @@ export type Leg = {
   /** What a foot rolls over, from the ankle: the ground under the heel, and the toe joint (the toes stay flat). */
   heel: THREE.Vector3;
   ball: THREE.Vector3;
-  /** Ground points of a flat foot, from the ankle, for keeping a swinging foot clear. */
-  sole: readonly THREE.Vector3[];
+  /** From the toe joint to the sole under it, and to the tip of the toes. */
+  toeHeight: number;
+  toeLength: number;
   ankleHeight: number;
   upper: Joint;
   lower: Joint;
@@ -147,11 +148,19 @@ export function rollAnkle(leg: Leg, x: number, z: number, yaw: number, pitch: nu
   return out;
 }
 
-/** How far the lowest point of a foot is below its ankle. */
+/**
+ * How far a foot reaches below its ankle, with the toes free to bend as they do
+ * on the ground: under the heel or under the toe joint, whichever is lower.
+ */
 export function footDepth(leg: Leg, pitch: number): number {
-  let depth = 0;
-  for (const point of leg.sole) depth = Math.max(depth, Math.sin(pitch) * point.z - Math.cos(pitch) * point.y);
-  return depth;
+  const sin = Math.sin(pitch);
+  const cos = Math.cos(pitch);
+  return Math.max(sin * leg.heel.z - cos * leg.heel.y, sin * leg.ball.z - cos * leg.ball.y + leg.toeHeight);
+}
+
+/** The steepest the toes can hang with the toe joint this high over the ground. */
+export function toeRoom(leg: Leg, jointHeight: number): number {
+  return Math.asin(THREE.MathUtils.clamp((jointHeight - leg.toeHeight) / leg.toeLength, 0, 1));
 }
 
 export class HumanBody {
@@ -236,7 +245,7 @@ export class HumanBody {
     const ball = toe.at.clone().sub(foot.at);
     return {
       side, thigh, shin, length: thigh + shin, heel, ball,
-      sole: [heel, new THREE.Vector3(ball.x, -foot.at.y, ball.z), new THREE.Vector3(ball.x, -foot.at.y, ball.z + 0.07 * this.scale)],
+      toeHeight: toe.at.y, toeLength: 0.07 * this.scale,
       ankleHeight: foot.at.y,
       upper, lower, foot, toe,
       upperFrame: frame(lower.offset), lowerFrame: frame(foot.offset),
