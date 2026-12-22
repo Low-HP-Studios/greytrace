@@ -35,7 +35,8 @@ import { stepBotDifficulty, stepBotSpeed, togglePlaygroundSection } from "./sect
  *
  * Draw calls: one for all plate bodies (the bullet-hittable mesh), one glow
  * mesh per section (ring, dot and strips share the section's material), one
- * for the option rings and one for all labels (a canvas atlas).
+ * for the option rings and one for all labels (a canvas atlas). One more mesh is
+ * never drawn: the floor strips as bullets meet them.
  */
 
 const OFF_GLOW = new THREE.Color("#3b4149");
@@ -131,6 +132,12 @@ function buildGeometry() {
   }
   const option = merge(ACTIVATOR_PLATES.filter((plate) => plate.kind !== "toggle").flatMap(plateRing));
 
+  // The strips stand a little proud of the sand: a bullet that went through them
+  // left its mark underneath, out of sight.
+  const stripStops = merge(PLAYGROUND_SECTION_IDS.flatMap((id) =>
+    PLAYGROUND_SECTIONS[id].strips.map((strip) => stripBox(strip.minX, strip.maxX, strip.minZ, strip.maxZ))
+  ));
+
   // Labels: one quad per plate, each on its own row of the atlas.
   const labelParts = ACTIVATOR_PLATES.map((plate, index) => {
     const geometry = new THREE.PlaneGeometry(LABEL_SIZE.width, LABEL_SIZE.height);
@@ -144,7 +151,7 @@ function buildGeometry() {
     return geometry;
   });
   const labels = merge(labelParts);
-  return { body, glow, option, labels };
+  return { body, glow, option, stripStops, labels };
 }
 
 function plateLabel(plate: ActivatorPlate, hud: PlaygroundHudState): { title: string; value: string; lit: boolean } {
@@ -177,6 +184,8 @@ function drawLabels(ctx: CanvasRenderingContext2D, hud: PlaygroundHudState) {
     ctx.fillText(value.toUpperCase(), LABEL_W - 28, y + LABEL_H / 2 + 2, 200);
   });
 }
+
+const STRIP_USER_DATA = { bulletHittable: true, bulletSurface: "metal" };
 
 type GlowState = {
   material: THREE.MeshBasicMaterial;
@@ -222,6 +231,7 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
   useEffect(() => () => {
     geometry.body.dispose();
     geometry.option.dispose();
+    geometry.stripStops.dispose();
     geometry.labels.dispose();
     for (const id of PLAYGROUND_SECTION_IDS) {
       geometry.glow[id].dispose();
@@ -321,6 +331,7 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
         <mesh key={id} geometry={geometry.glow[id]} material={glows[id].material} />
       ))}
       <mesh geometry={geometry.option} material={optionMaterial} />
+      <mesh geometry={geometry.stripStops} material={optionMaterial} visible={false} userData={STRIP_USER_DATA} />
       {labels ? <mesh geometry={geometry.labels} material={labels.material} /> : null}
     </group>
   );

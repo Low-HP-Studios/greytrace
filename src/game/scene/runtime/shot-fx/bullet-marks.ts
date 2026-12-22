@@ -106,7 +106,7 @@ const fragmentShader = /* glsl */ `
       float pit = 1.0 - smoothstep(0.12, 0.56, r + ragged * 0.2);
       dark = pit * 0.72;
       darkColor = vec3(0.1, 0.066, 0.034);
-      light = rim * 0.5;
+      light = rim * 0.75;
       lightColor = vec3(0.86, 0.76, 0.58);
     } else {
       float hole = 1.0 - smoothstep(0.22, 0.36, r);
