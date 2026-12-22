@@ -485,7 +485,7 @@ export function GameRoot({
       ) {
         returnResetDoneRef.current = true;
         sceneRef.current?.resetForMenu();
-          }
+      }
 
       if (progress >= 1) {
         if (phase === "entering") {
@@ -608,7 +608,7 @@ export function GameRoot({
       setMenuSettingsOpen(false);
       setPauseMenu(false);
       setBindingCapture(null);
-        enteredPlayingAtRef.current = performance.now();
+      enteredPlayingAtRef.current = performance.now();
       setPhase("playing");
     });
     attemptGameplayResume();
