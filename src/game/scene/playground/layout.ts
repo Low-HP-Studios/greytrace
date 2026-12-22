@@ -844,7 +844,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     ...besideFirstView(BOT_PAD),
     mount: "ground",
     title: "BOT ARENA",
-    lines: ["Plates on your right:", "on/off, speed, level"],
+    lines: ["Plates right: on/off, speed, level", "Keys:  3 range  5 drones"],
   },
   // The drone field's spawn looks up: further out and larger, under the lowest drones.
   {
