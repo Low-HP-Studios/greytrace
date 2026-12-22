@@ -16,8 +16,13 @@ const MARKER_POP_SCALE = 1.6;
 const KILL_PULSE_MS = 450;
 const NUMBER_MS = 800;
 
+const KINDS: HitMarkerKind[] = ["body", "head", "kill"];
 const KIND_RANK: Record<HitMarkerKind, number> = { body: 0, head: 1, kill: 2 };
 const EASE_IN_OUT = "cubic-bezier(0.65, 0, 0.35, 1)";
+
+/** Long enough to reach the screen while the range is still fading in. */
+const WARMUP_MS = 400;
+let warmedUp = false;
 
 function useHits(onHit: (hit: Hit) => void) {
   const onHitRef = useRef(onHit);
@@ -122,9 +127,42 @@ function DamageNumbers() {
   );
 }
 
+/**
+ * Shows every marker and number once, too faint to see, as play starts. The
+ * first time the browser draws their glow it builds that effect on the GPU,
+ * and the game waits for it: about 30 ms in the middle of the first hit.
+ */
+function HitFeedbackWarmup() {
+  const [done, setDone] = useState(warmedUp);
+
+  useEffect(() => {
+    if (done) return;
+    const timer = window.setTimeout(() => {
+      warmedUp = true;
+      setDone(true);
+    }, WARMUP_MS);
+    return () => window.clearTimeout(timer);
+  }, [done]);
+
+  if (done) return null;
+  return (
+    <div className="hit-feedback-warmup" aria-hidden="true">
+      {KINDS.map((kind) => (
+        <div key={kind}>
+          <div className={`hit-marker ${kind}`} />
+          <div className="damage-numbers-container">
+            <div className={`damage-number ${kind}`}>0123456789</div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function HitFeedback() {
   return (
     <>
+      <HitFeedbackWarmup />
       <HitMarker />
       <DamageNumbers />
     </>
@@ -135,6 +173,15 @@ export function HitFeedback() {
 export function KillPulse() {
   const ref = useRef<HTMLDivElement | null>(null);
   const running = useRef<Animation | null>(null);
+
+  // See HitFeedbackWarmup: the pulse, too, is drawn once as play starts.
+  useEffect(() => {
+    if (warmedUp || !ref.current) return;
+    const faint = { "--kill-pulse": 0.03, visibility: "visible" } as Keyframe;
+    const animation = ref.current.animate([faint, faint], { duration: WARMUP_MS });
+    running.current = animation;
+    return () => animation.cancel();
+  }, []);
 
   useHits(({ kind }) => {
     if (kind !== "kill" || !ref.current) return;

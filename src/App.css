@@ -723,6 +723,11 @@ code {
     drop-shadow(0 0 14px rgba(255, 171, 66, 0.55));
 }
 
+/* Not zero: the browser would skip drawing it. */
+.hit-feedback-warmup .hit-marker,
+.hit-feedback-warmup .damage-numbers-container {
+  opacity: 0.01;
+}
 
 .damage-numbers-container {
   position: absolute;

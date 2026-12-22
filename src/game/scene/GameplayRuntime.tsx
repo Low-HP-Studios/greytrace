@@ -157,12 +157,13 @@ import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runt
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { applyFingerFit, recordHandJitter } from "./runtime/finger-fit";
 import { isShoulderedStance } from "../weapons/stances";
+import { toViewModelPoint, updateViewModelScale } from "./runtime/view-model";
 import {
-  toViewModelPoint,
-  updateViewModelScale,
-  viewModelOnBeforeCompile,
-  viewModelProgramKey,
-} from "./runtime/view-model";
+  muzzleFlashGeometry,
+  muzzleFlashMaterial,
+  tracerGeometry,
+  tracerMaterial,
+} from "./runtime/shot-visuals";
 import { registerShadowCaster } from "./runtime/shadow-casters";
 import { notifyBulletHit, resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
 import { footstepSurfaceAt } from "./beach/beach-layout";
@@ -3288,33 +3289,24 @@ export const GameplayRuntime = forwardRef<
       <group ref={characterWeaponRef} visible={false}>
         {guns.slotA ? <primitive object={guns.slotA.hand} /> : null}
         {guns.slotB ? <primitive object={guns.slotB.hand} /> : null}
-        <mesh ref={characterMuzzleRef} position={[0, 0, 0]} visible={false}>
-          <sphereGeometry args={[0.05, 8, 8]} />
-          <meshBasicMaterial
-            color="#ffd085"
-            transparent
-            opacity={0.9}
-            onBeforeCompile={viewModelOnBeforeCompile}
-            customProgramCacheKey={viewModelProgramKey}
-          />
-        </mesh>
+        <mesh
+          ref={characterMuzzleRef}
+          geometry={muzzleFlashGeometry}
+          material={muzzleFlashMaterial}
+          visible={false}
+          dispose={null}
+        />
       </group>
 
       <mesh
         ref={tracerRef}
+        geometry={tracerGeometry}
+        material={tracerMaterial}
         visible={false}
         frustumCulled={false}
         renderOrder={8}
-      >
-        <boxGeometry args={[0.004, 0.004, 1]} />
-        <meshBasicMaterial
-          color="#ffeaba"
-          transparent
-          opacity={0.12}
-          depthWrite={false}
-          toneMapped={false}
-        />
-      </mesh>
+        dispose={null}
+      />
 
       <BloodImpactMarks impacts={bloodSplats} />
       <BulletImpactMarks impacts={impactMarks} />
