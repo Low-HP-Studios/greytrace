@@ -82,18 +82,23 @@ export type ArmChain = {
  * it rolls the forearm: where the angle wraps (+180 to -180 degrees) that half
  * jumps by 180, although the pose is the same. The support hand lives close to
  * the wrap, so the twist is followed past it instead (`last`). Past
- * TWIST_WRAP_LIMIT the arm would wring; it then takes the short way round, and
- * the forearm turns there over a few frames (`roll`, eased to 0).
+ * TWIST_WRAP_LIMIT the arm would wring, and so does one that stays past
+ * TWIST_REST_LIMIT; it then takes the short way round, and the forearm turns
+ * there over a few frames (`roll`, eased to 0).
  */
 type WristTwist = {
   /** Last twist, unwrapped (radians); NaN while the arm is not solved. */
   last: number;
+  /** Seconds spent past TWIST_REST_LIMIT. */
+  strained: number;
   /** Forearm roll still to be eased out, and its rate. */
   roll: number;
   rate: Float32Array;
 };
 const TWIST_WRAP_LIMIT = THREE.MathUtils.degToRad(225);
-const TWIST_UNWIND_TIME = 0.12;
+const TWIST_REST_LIMIT = THREE.MathUtils.degToRad(195);
+const TWIST_REST_SECONDS = 0.25;
+const TWIST_UNWIND_TIME = 0.16;
 
 function findBone(model: THREE.Object3D, name: string): THREE.Bone | null {
   const wanted = name.toLowerCase();
@@ -222,7 +227,7 @@ export function createArmChain(
     foreOffset: fore.position.length(),
     handOffset: hand.position.length(),
     stretch: 1,
-    twist: { last: Number.NaN, roll: 0, rate: new Float32Array(1) },
+    twist: { last: Number.NaN, strained: 0, roll: 0, rate: new Float32Array(1) },
   };
 }
 
@@ -336,6 +341,7 @@ export function resetArmStretch(chain: ArmChain) {
 export function releaseArm(chain: ArmChain) {
   resetArmStretch(chain);
   chain.twist.last = Number.NaN;
+  chain.twist.strained = 0;
   chain.twist.roll = 0;
   chain.twist.rate[0] = 0;
 }
@@ -343,6 +349,7 @@ export function releaseArm(chain: ArmChain) {
 /** Once per frame, before the solves: eases out what is left of an unwinding forearm. */
 export function stepArmTwist(chain: ArmChain, dt: number) {
   const { twist } = chain;
+  twist.strained = Math.abs(twist.last) > TWIST_REST_LIMIT ? twist.strained + dt : 0;
   if (twist.roll === 0) return;
   twist.roll = smoothDamp(twist.roll, 0, twist.rate, 0, TWIST_UNWIND_TIME, dt);
   if (Math.abs(twist.roll) < 1e-3) twist.roll = 0;
@@ -366,7 +373,8 @@ function forearmRoll(chain: ArmChain, wrapped: number, clipRoll: number) {
     ? wrapped * 0.5 + wrapAngle(clipRoll - wrapped * 0.5)
     : twist.last * 0.5;
   let unwrapped = wrapped + full * Math.round((near * 2 - wrapped) / full);
-  if (Math.abs(unwrapped) > TWIST_WRAP_LIMIT) {
+  const limit = twist.strained > TWIST_REST_SECONDS ? TWIST_REST_LIMIT : TWIST_WRAP_LIMIT;
+  if (Math.abs(unwrapped) > limit) {
     if (!Number.isNaN(twist.last)) {
       twist.roll = wrapAngle(twist.roll + (unwrapped - wrapped) * 0.5);
     }
