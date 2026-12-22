@@ -1,5 +1,4 @@
 import {
-  type CSSProperties,
   useCallback,
   useEffect,
   useMemo,
@@ -14,6 +13,7 @@ import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById, normalizePlayableCharacterId } from "./characters";
 import { gameNow } from "./game-clock";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
+import { AdsSpreadTicks, Crosshair } from "./hud/Crosshair";
 import { MinimalStatsBar } from "./hud/MinimalStatsBar";
 import { publishPerfMetrics } from "./hud/perf-metrics-store";
 import { TrainerHud } from "./hud/TrainerHud";
@@ -795,43 +795,6 @@ export function GameRoot({
     (activeWeapon === "sniper" && !scopeVisible);
   const activeBoltCycle = activeWeapon === "sniper" ? boltCycle : null;
   const sceneStressCount = selectedMap.supportsStressMode ? stressCount : 0;
-  // Set on the HUD element around the crosshair (hud/spread-readout.ts); the
-  // preview in the settings has none and shows the closed crosshair.
-  const spread = settings.crosshair.dynamic.enabled ? "var(--ch-spread, 0)" : "0";
-  const innerGap = `max(${settings.crosshair.innerLines.gap}, ${spread})`;
-  const outerGap = `calc(${settings.crosshair.outerLines.gap} + max(0, ${spread} - ${settings.crosshair.innerLines.gap}))`;
-  const crosshairStyle = ({
-    ["--ch-color" as string]: CROSSHAIR_COLOR_HEX[settings.crosshair.color],
-    ["--ch-outline-enabled" as string]: settings.crosshair.outline.enabled
-      ? "1"
-      : "0",
-    ["--ch-outline-thickness" as string]: `${settings.crosshair.outline.thickness}`,
-    ["--ch-outline-opacity" as string]: `${settings.crosshair.outline.opacity}`,
-    ["--ch-center-size" as string]: `${settings.crosshair.centerDot.size}`,
-    ["--ch-center-thickness" as string]: `${settings.crosshair.centerDot.thickness}`,
-    ["--ch-inner-length" as string]: `${settings.crosshair.innerLines.length}`,
-    ["--ch-inner-thickness" as string]: `${settings.crosshair.innerLines.thickness}`,
-    ["--ch-inner-gap" as string]: `${innerGap}`,
-    ["--ch-outer-length" as string]: `${settings.crosshair.outerLines.length}`,
-    ["--ch-outer-thickness" as string]: `${settings.crosshair.outerLines.thickness}`,
-    ["--ch-outer-gap" as string]: `${outerGap}`,
-  } as CSSProperties);
-  const redDotStyle = ({
-    ["--ch-color" as string]: CROSSHAIR_COLOR_HEX[settings.crosshair.redDot.color],
-    ["--ch-outline-enabled" as string]: settings.crosshair.redDot.outline.enabled
-      ? "1"
-      : "0",
-    ["--ch-outline-thickness" as string]: `${settings.crosshair.redDot.outline.thickness}`,
-    ["--ch-outline-opacity" as string]: `${settings.crosshair.redDot.outline.opacity}`,
-    ["--ch-center-size" as string]: `${settings.crosshair.redDot.centerDot.size}`,
-    ["--ch-center-thickness" as string]: `${settings.crosshair.redDot.centerDot.thickness}`,
-    ["--ch-inner-length" as string]: `${settings.crosshair.redDot.innerLines.length}`,
-    ["--ch-inner-thickness" as string]: `${settings.crosshair.redDot.innerLines.thickness}`,
-    ["--ch-inner-gap" as string]: `${settings.crosshair.redDot.innerLines.gap}`,
-    ["--ch-outer-length" as string]: `${settings.crosshair.redDot.outerLines.length}`,
-    ["--ch-outer-thickness" as string]: `${settings.crosshair.redDot.outerLines.thickness}`,
-    ["--ch-outer-gap" as string]: `${settings.crosshair.redDot.outerLines.gap}`,
-  } as CSSProperties);
   const duplicateBindingCodes = useMemo(() => {
     const codeCounts = new Map<string, number>();
     for (const code of Object.values(settings.keybinds)) {
@@ -846,77 +809,6 @@ export function GameRoot({
   const gameplayHudVisible = phase === "playing";
   const combatHudVisible = gameplayHudVisible;
   const uiOverlayClassName = "ui-overlay";
-  const renderCrosshair = (className = "") => (
-    <div
-      className={`crosshair ${className}`.trim()}
-      style={crosshairStyle}
-    >
-      {settings.crosshair.centerDot.enabled
-        ? (
-          <div className="crosshair-center" aria-hidden="true">
-            <span className="crosshair-center-line horizontal" />
-            <span className="crosshair-center-line vertical" />
-          </div>
-        )
-        : null}
-      {settings.crosshair.innerLines.enabled
-        ? (
-          <div className="crosshair-lines inner" aria-hidden="true">
-            <span className="line top" />
-            <span className="line right" />
-            <span className="line bottom" />
-            <span className="line left" />
-          </div>
-        )
-        : null}
-      {settings.crosshair.outerLines.enabled
-        ? (
-          <div className="crosshair-lines outer" aria-hidden="true">
-            <span className="line top" />
-            <span className="line right" />
-            <span className="line bottom" />
-            <span className="line left" />
-          </div>
-        )
-        : null}
-    </div>
-  );
-  const renderRedDotCrosshair = (className = "") => (
-    <div
-      className={`crosshair ${className}`.trim()}
-      style={redDotStyle}
-    >
-      {settings.crosshair.redDot.centerDot.enabled
-        ? (
-          <div className="crosshair-center" aria-hidden="true">
-            <span className="crosshair-center-line horizontal" />
-            <span className="crosshair-center-line vertical" />
-          </div>
-        )
-        : null}
-      {settings.crosshair.redDot.innerLines.enabled
-        ? (
-          <div className="crosshair-lines inner" aria-hidden="true">
-            <span className="line top" />
-            <span className="line right" />
-            <span className="line bottom" />
-            <span className="line left" />
-          </div>
-        )
-        : null}
-      {settings.crosshair.redDot.outerLines.enabled
-        ? (
-          <div className="crosshair-lines outer" aria-hidden="true">
-            <span className="line top" />
-            <span className="line right" />
-            <span className="line bottom" />
-            <span className="line left" />
-          </div>
-        )
-        : null}
-    </div>
-  );
-
   return (
     <div
       ref={appShellRef}
@@ -1030,7 +922,7 @@ export function GameRoot({
                 {hipCrosshairVisible
                   ? (
                     <>
-                      {renderCrosshair()}
+                      <Crosshair crosshair={settings.crosshair} />
                       {activeBoltCycle
                         ? (
                           <RechamberRing
@@ -1042,16 +934,7 @@ export function GameRoot({
                     </>
                   )
                   : settings.crosshair.dynamic.enabled
-                  ? (
-                    <div className="crosshair ads-spread" style={crosshairStyle} aria-hidden="true">
-                      <div className="crosshair-lines inner">
-                        <span className="line top" />
-                        <span className="line right" />
-                        <span className="line bottom" />
-                        <span className="line left" />
-                      </div>
-                    </div>
-                  )
+                  ? <AdsSpreadTicks crosshair={settings.crosshair} />
                   : null}
               </div>
             )
@@ -1289,8 +1172,6 @@ export function GameRoot({
                       ? (
                         <CrosshairTab
   crosshairSubTab={crosshairSubTab}
-  renderCrosshair={renderCrosshair}
-  renderRedDotCrosshair={renderRedDotCrosshair}
   settings={settings}
   setCrosshairSubTab={setCrosshairSubTab}
   setSettings={setSettings}

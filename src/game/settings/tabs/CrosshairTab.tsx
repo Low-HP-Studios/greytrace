@@ -1,4 +1,5 @@
-import type { Dispatch, JSX, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
+import { Crosshair, RedDotCrosshair } from "../../hud/Crosshair";
 import { NormalCrosshairSettings } from "./NormalCrosshairSettings";
 import { RedDotCrosshairSettings } from "./RedDotCrosshairSettings";
 import { GameSettings } from "../../types";
@@ -6,8 +7,6 @@ import { CROSSHAIR_COLOR_OPTIONS } from "../crosshair-colors";
 
 type CrosshairTabProps = {
   crosshairSubTab: "normal" | "redDot";
-  renderCrosshair: (className?: string) => JSX.Element;
-  renderRedDotCrosshair: (className?: string) => JSX.Element;
   settings: GameSettings;
   setCrosshairSubTab: Dispatch<SetStateAction<"normal" | "redDot">>;
   setSettings: Dispatch<SetStateAction<GameSettings>>;
@@ -15,8 +14,6 @@ type CrosshairTabProps = {
 
 export function CrosshairTab({
   crosshairSubTab,
-  renderCrosshair,
-  renderRedDotCrosshair,
   settings,
   setCrosshairSubTab,
   setSettings,
@@ -27,8 +24,18 @@ export function CrosshairTab({
         <div className="crosshair-preview-panel">
           <div className="crosshair-preview-stage">
             {crosshairSubTab === "normal"
-              ? renderCrosshair("crosshair-preview-instance")
-              : renderRedDotCrosshair("crosshair-preview-instance")}
+              ? (
+                <Crosshair
+                  crosshair={settings.crosshair}
+                  className="crosshair-preview-instance"
+                />
+              )
+              : (
+                <RedDotCrosshair
+                  crosshair={settings.crosshair}
+                  className="crosshair-preview-instance"
+                />
+              )}
           </div>
           <div className="settings-chip-wrap">
             {crosshairSubTab === "normal"
