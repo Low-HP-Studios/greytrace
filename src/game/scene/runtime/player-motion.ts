@@ -7,6 +7,7 @@ import { PEEK_TRAVEL } from "../../anim/upper-body";
 import type { CharacterDefinition } from "../../characters";
 import { loadCharacterClipSet } from "../character-clip-set";
 import { CHARACTER_YAW_OFFSET } from "../scene-constants";
+import { createPeekRoom, type PeekRoom } from "./peek-room";
 import { createStanceSkeleton, resetStanceArmStretch, type StanceSkeleton } from "./weapon-stance";
 import { createWeaponHandAttach } from "./weapon-visuals";
 
@@ -69,8 +70,9 @@ export type PlayerMotionFrame = {
   crouched: boolean;
   sprinting: boolean;
   aiming: boolean;
-  /** The peek the keys ask for, -1 to 1, less where a wall is in the way. */
+  /** The peek the keys ask for, -1 to 1. */
   lean: number;
+  readonly room: PeekRoom;
   aimYaw: number;
   aimPitch: number;
   firstPerson: boolean;
@@ -78,7 +80,8 @@ export type PlayerMotionFrame = {
 
 const createFrame = (): PlayerMotionFrame => ({
   position: new THREE.Vector3(), velocity: new THREE.Vector2(), verticalSpeed: 0, grounded: true, sliding: false,
-  crouched: false, sprinting: false, aiming: false, lean: 0, aimYaw: 0, aimPitch: 0, firstPerson: true,
+  crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL),
+  aimYaw: 0, aimPitch: 0, firstPerson: true,
 });
 
 /** A pose kept or put back: the bones' own rotations, and where the hips are. */
@@ -268,7 +271,8 @@ export class PlayerMotion {
       root.updateMatrixWorld(true);
     }
     keys.crouch = frame.crouched || frame.sliding ? 1 : 0;
-    keys.lean = frame.lean;
+    const { room } = frame;
+    keys.lean = THREE.MathUtils.clamp(frame.lean, -room.leftSoon / PEEK_TRAVEL, room.rightSoon / PEEK_TRAVEL);
     keys.aim = frame.aiming ? 1 : 0;
     keys.sprint = frame.sprinting && !keys.crouch && !keys.aim ? 1 : 0;
     if (!was || this.fresh) {
@@ -277,6 +281,7 @@ export class PlayerMotion {
       motion.reset();
     } else {
       easing.step(keys, dt);
+      easing.limitLean(room.left / PEEK_TRAVEL, room.right / PEEK_TRAVEL);
       easeTowards(this.pistolShare, this.pistol ? 1 : 0, PISTOL_SECONDS, dt);
     }
     const sin = Math.sin(frame.aimYaw);
@@ -353,6 +358,11 @@ export class PlayerMotion {
     return -this.lean(lean) * PEEK_ROLL;
   }
 
+  /** The setting is on and the view is out to a side, on its way, or about to go; `keys` as for `lean`. */
+  peeks(keys: number): boolean {
+    return this.enabled && (this.frame.lean !== 0 || Math.abs(this.easing.lean) > 1e-3 || Math.abs(keys) > 1e-3);
+  }
+
   /** The eye over the feet; `clips`: where the clips have it (metres). */
   eyeHeight(clips: number): number {
     return THREE.MathUtils.lerp(clips, this.eye.height, this.eyeShare.value);
@@ -365,7 +375,8 @@ export class PlayerMotion {
    */
   placeEye(position: THREE.Vector3, yaw: number, height: number, lean: number, centre: THREE.Vector3, eye: THREE.Vector3): void {
     const share = this.eyeShare.value;
-    const right = THREE.MathUtils.lerp(lean * PEEK_TRAVEL, this.eye.right, share);
+    const { room } = this.frame;
+    const right = THREE.MathUtils.clamp(THREE.MathUtils.lerp(lean * PEEK_TRAVEL, this.eye.right, share), -room.left, room.right);
     centre.set(position.x, position.y + this.eyeHeight(height), position.z);
     eye.set(centre.x + Math.cos(yaw) * right, centre.y, centre.z - Math.sin(yaw) * right);
   }

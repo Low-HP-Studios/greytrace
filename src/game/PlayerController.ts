@@ -10,6 +10,7 @@ import {
 import type { WeaponKind } from './Weapon';
 import { ADS_BLEND_RATE, stepAdsZoom, zoomedFov } from './weapons/ads';
 import { RecoilSpring } from './weapons/recoil-spring';
+import { clearPeekRoom, findPeekRoom } from './scene/runtime/peek-room';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
 import {
@@ -383,8 +384,6 @@ const DIAGONAL_BODY_YAW_OFFSET = THREE.MathUtils.degToRad(30);
 const LEAN_TRANSITION_SPEED = 10;
 const LEAN_CAMERA_OFFSET_X = 0.54;
 const LEAN_CAMERA_TILT = THREE.MathUtils.degToRad(14.4);
-/** Kept free beside the head in a peek towards a wall (motion New, metres). */
-const PEEK_HEAD_ROOM = 0.12;
 // Hide the character early on FPP enter and show it later on FPP exit to reduce camera/model popping.
 const FPP_ENTER_VISUAL_THRESHOLD = 0.35;
 const FPP_EXIT_VISUAL_THRESHOLD = 0.75;
@@ -2285,23 +2284,12 @@ export function usePlayerController({
       frame.aimYaw = yawRef.current;
       frame.aimPitch = pitchRef.current;
       frame.firstPerson = viewT > 0.5;
-      if (motion.enabled && frame.lean !== 0) {
-        // Only as far out as the head has room.
-        const reach = motion.peekTravel + PEEK_HEAD_ROOM;
+      if (motion.peeks(leanT)) {
+        // Only as far out as the eye has room.
         fppClipEye.y = positionRef.current.y + motion.eyeHeight(fppClipEye.y - positionRef.current.y);
-        tempLookAtRef.current.set(
-          fppClipEye.x + Math.cos(yawRef.current) * frame.lean * reach,
-          fppClipEye.y,
-          fppClipEye.z - Math.sin(yawRef.current) * frame.lean * reach,
-        );
-        clipThirdPersonCameraToVolumes(
-          fppClipEye,
-          tempLookAtRef.current,
-          blockingVolumesRef.current,
-          PEEK_HEAD_ROOM,
-          tempLookAtRef.current,
-        );
-        frame.lean *= Math.min(1, tempLookAtRef.current.distanceTo(fppClipEye) / motion.peekTravel);
+        findPeekRoom(fppClipEye, yawRef.current, velocityRef.current, motion.peekTravel, blockingVolumesRef.current, frame.room);
+      } else {
+        clearPeekRoom(motion.peekTravel, frame.room);
       }
       motion.step(motionKnows, delta);
     }

@@ -31,6 +31,13 @@ export class StanceEasing implements StanceKeys {
     setEased(aim, keys.aim);
   }
 
+  /** Holds the peek within -left to right (0 to 1 each): a wall is in the way. */
+  limitLean(left: number, right: number): void {
+    const { lean } = this.parts;
+    if (lean.value < -left) setEased(lean, -left);
+    else if (lean.value > right) setEased(lean, right);
+  }
+
   step(keys: StanceKeys, dt: number): void {
     const { crouch, lean, sprint, aim } = this.parts;
     easeTowards(crouch, keys.crouch, keys.crouch > crouch.value ? CROUCH_DOWN_SECONDS : CROUCH_UP_SECONDS, dt);
