@@ -556,7 +556,6 @@ export const GameplayRuntime = forwardRef<
   const bloodSplatIdRef = useRef(0);
   const lastImpactCleanupAtRef = useRef(0);
   const lastSniperRechamberActiveRef = useRef<boolean | null>(null);
-  const lastSniperRechamberProgressStepRef = useRef(-1);
   const lastReloadActiveRef = useRef<boolean | null>(null);
   const lastReloadWeaponKindRef = useRef<WeaponKind | null>(null);
   const characterWeaponAttachBoneRef = useRef<THREE.Bone | null>(null);
@@ -1197,7 +1196,6 @@ export const GameplayRuntime = forwardRef<
     lastADSRef.current = false;
     lastFirstPersonRef.current = false;
     lastSniperRechamberActiveRef.current = false;
-    lastSniperRechamberProgressStepRef.current = 100;
     lastReloadActiveRef.current = false;
     lastReloadWeaponKindRef.current = null;
     reloadChoreoRef.current.reset();
@@ -1345,17 +1343,9 @@ export const GameplayRuntime = forwardRef<
     }
 
     const sniperRechamber = weapon.getSniperRechamberState(nowMs);
-    const sniperRechamberProgressStep = Math.floor(
-      sniperRechamber.progress * 100,
-    );
     const previousSniperRechamberActive = lastSniperRechamberActiveRef.current;
-    if (
-      previousSniperRechamberActive !== sniperRechamber.active ||
-      lastSniperRechamberProgressStepRef.current !==
-        sniperRechamberProgressStep
-    ) {
+    if (previousSniperRechamberActive !== sniperRechamber.active) {
       lastSniperRechamberActiveRef.current = sniperRechamber.active;
-      lastSniperRechamberProgressStepRef.current = sniperRechamberProgressStep;
       sniperRechamberCallbackRef.current(sniperRechamber);
       // A gun with its own sound set plays its own bolt with each shot.
       if (

@@ -300,7 +300,6 @@ code {
   pointer-events: none;
   width: 0;
   height: 0;
-  --sniper-cycle-progress: 1;
   --ch-color: #eff7ff;
   --ch-outline-enabled: 1;
   --ch-outline-thickness: 1;
@@ -436,32 +435,52 @@ code {
   left: calc(var(--ch-outer-gap) * 1px);
 }
 
-.crosshair-progress {
+/* Bolt cycle (hud/RechamberRing.tsx). Plain strokes: a masked gradient here
+   built its shader at the first shot and froze that frame for 60 ms. */
+.rechamber-ring {
   position: absolute;
-  inset: clamp(-11px, -0.95vw, -8px);
-  border-radius: 50%;
-  opacity: 0;
-  z-index: 1;
-  background: conic-gradient(
-    from -90deg,
-    rgba(255, 171, 66, 0.92) calc(var(--sniper-cycle-progress) * 1turn),
-    rgba(255, 171, 66, 0.12) 0
-  );
-  -webkit-mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 2px),
-    #000 calc(100% - 2px)
-  );
-  mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 2px),
-    #000 calc(100% - 2px)
-  );
-  transition: opacity 100ms ease;
+  overflow: visible;
+  pointer-events: none;
 }
 
-.crosshair.rechambering .crosshair-progress.active {
-  opacity: 1;
+.rechamber-ring.around-crosshair {
+  left: 50%;
+  top: 50%;
+  width: clamp(16px, 1.9vw, 22px);
+  height: clamp(16px, 1.9vw, 22px);
+  transform: translate(-50%, -50%);
+}
+
+.rechamber-ring.around-scope {
+  --ring-out: clamp(6px, 0.8vw, 10px);
+  left: calc(var(--ring-out) * -1);
+  top: calc(var(--ring-out) * -1);
+  width: calc(100% + var(--ring-out) * 2);
+  height: calc(100% + var(--ring-out) * 2);
+}
+
+.rechamber-ring circle {
+  fill: none;
+  stroke-width: 2px;
+}
+
+.rechamber-ring .track {
+  stroke: rgba(255, 171, 66, 0.16);
+}
+
+.rechamber-ring .fill {
+  stroke: rgba(255, 171, 66, 0.92);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  animation: rechamber-fill var(--cycle-ms) linear var(--cycle-elapsed) forwards;
+}
+
+@keyframes rechamber-fill {
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 .crosshair-preview-panel {
@@ -647,27 +666,6 @@ code {
   top: calc(50% + clamp(78px, 6.8vw, 108px));
 }
 
-.scope-rechamber {
-  position: absolute;
-  inset: clamp(-10px, -0.8vw, -6px);
-  border-radius: 50%;
-  opacity: 0.92;
-  background: conic-gradient(
-    from -90deg,
-    rgba(255, 171, 66, 0.9) calc(var(--sniper-cycle-progress) * 1turn),
-    rgba(255, 171, 66, 0.12) 0
-  );
-  -webkit-mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 2px),
-    #000 calc(100% - 2px)
-  );
-  mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 2px),
-    #000 calc(100% - 2px)
-  );
-}
 
 .hit-marker {
   --hit-marker-color: #eff7ff;
@@ -1438,7 +1436,6 @@ code {
   .switch-track,
   .switch-thumb,
   .keybind-btn,
-  .crosshair-progress,
   .hit-marker {
     transition: none !important;
     animation: none !important;

@@ -6,7 +6,7 @@ import { CROSSHAIR_COLOR_OPTIONS } from "../crosshair-colors";
 
 type CrosshairTabProps = {
   crosshairSubTab: "normal" | "redDot";
-  renderCrosshair: (className?: string, showProgress?: boolean) => JSX.Element;
+  renderCrosshair: (className?: string) => JSX.Element;
   renderRedDotCrosshair: (className?: string) => JSX.Element;
   settings: GameSettings;
   setCrosshairSubTab: Dispatch<SetStateAction<"normal" | "redDot">>;

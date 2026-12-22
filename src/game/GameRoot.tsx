@@ -64,6 +64,7 @@ import { ControlsTab } from "./settings/tabs/ControlsTab";
 import { CrosshairTab } from "./settings/tabs/CrosshairTab";
 import { GraphicsTab } from "./settings/tabs/GraphicsTab";
 import { HitFeedback, KillPulse } from "./hud/HitFeedback";
+import { RechamberRing, type BoltCycle } from "./hud/RechamberRing";
 import { setSpreadElement } from "./hud/spread-readout";
 import { ImportsTab } from "./settings/tabs/ImportsTab";
 import { SensitivityTab } from "./settings/tabs/SensitivityTab";
@@ -267,11 +268,19 @@ export function GameRoot({
   }, []);
   const [, setWeaponEquipped] = useState(false);
   const [activeWeapon, setActiveWeapon] = useState<WeaponKind>("rifle");
-  const [sniperRechamber, setSniperRechamber] = useState<SniperRechamberState>({
-    active: false,
-    progress: 1,
-    remainingMs: 0,
-  });
+  /** The bolt cycle under way, if any. */
+  const [boltCycle, setBoltCycle] = useState<BoltCycle | null>(null);
+  const handleSniperRechamberChange = useCallback((state: SniperRechamberState) => {
+    if (!state.active) {
+      setBoltCycle(null);
+      return;
+    }
+    const durationMs = state.remainingMs / Math.max(0.01, 1 - state.progress);
+    setBoltCycle({
+      startedAt: performance.now() + state.remainingMs - durationMs,
+      durationMs,
+    });
+  }, []);
   const [aimingState, setAimingState] = useState<AimingState>({
     ads: false,
     firstPerson: false,
@@ -901,10 +910,7 @@ export function GameRoot({
   // A sniper scope has no sights to look over while the gun comes up.
   const hipCrosshairVisible = !isAimingDownSight ||
     (activeWeapon === "sniper" && !scopeVisible);
-  const sniperRechamberProgress =
-    activeWeapon === "sniper" && sniperRechamber.active
-      ? sniperRechamber.progress
-      : 1;
+  const activeBoltCycle = activeWeapon === "sniper" ? boltCycle : null;
   const sceneStressCount = selectedMap.supportsStressMode ? stressCount : 0;
   // Set on the HUD element around the crosshair (hud/spread-readout.ts); the
   // preview in the settings has none and shows the closed crosshair.
@@ -926,7 +932,6 @@ export function GameRoot({
     ["--ch-outer-length" as string]: `${settings.crosshair.outerLines.length}`,
     ["--ch-outer-thickness" as string]: `${settings.crosshair.outerLines.thickness}`,
     ["--ch-outer-gap" as string]: `${outerGap}`,
-    ["--sniper-cycle-progress" as string]: `${sniperRechamberProgress}`,
   } as CSSProperties);
   const redDotStyle = ({
     ["--ch-color" as string]: CROSSHAIR_COLOR_HEX[settings.crosshair.redDot.color],
@@ -958,10 +963,7 @@ export function GameRoot({
   const gameplayHudVisible = phase === "playing";
   const combatHudVisible = gameplayHudVisible;
   const uiOverlayClassName = "ui-overlay";
-  const renderCrosshair = (
-    className = "",
-    showProgress = false,
-  ) => (
+  const renderCrosshair = (className = "") => (
     <div
       className={`crosshair ${className}`.trim()}
       style={crosshairStyle}
@@ -994,7 +996,6 @@ export function GameRoot({
           </div>
         )
         : null}
-      {showProgress ? <div className="crosshair-progress active" /> : null}
     </div>
   );
   const renderRedDotCrosshair = (className = "") => (
@@ -1054,7 +1055,7 @@ export function GameRoot({
         onPlayerSnapshot={setPlayer}
         onWeaponEquippedChange={setWeaponEquipped}
         onActiveWeaponChange={setActiveWeapon}
-        onSniperRechamberChange={setSniperRechamber}
+        onSniperRechamberChange={handleSniperRechamberChange}
         onAimingStateChange={setAimingState}
         onBootReady={onSceneBootReady}
         characterOverride={characterOverride}
@@ -1121,7 +1122,6 @@ export function GameRoot({
                       : "0",
                     "--ch-outline-thickness": `${settings.crosshair.outline.thickness}`,
                     "--ch-outline-opacity": `${settings.crosshair.outline.opacity}`,
-                    "--sniper-cycle-progress": `${sniperRechamberProgress}`,
                   } as React.CSSProperties
                 }
               >
@@ -1134,8 +1134,8 @@ export function GameRoot({
                     <div className="scope-hash hash-2" />
                     <div className="scope-hash hash-3" />
                   </div>
-                  {sniperRechamber.active
-                    ? <div className="scope-rechamber" />
+                  {activeBoltCycle
+                    ? <RechamberRing className="around-scope" cycle={activeBoltCycle} />
                     : null}
                 </div>
               </div>
@@ -1145,11 +1145,18 @@ export function GameRoot({
             ? (
               <div className="spread-readout" ref={setSpreadElement}>
                 {hipCrosshairVisible
-                  ? renderCrosshair(
-                    activeWeapon === "sniper" && sniperRechamber.active
-                      ? "rechambering"
-                      : "",
-                    activeWeapon === "sniper" && sniperRechamber.active,
+                  ? (
+                    <>
+                      {renderCrosshair()}
+                      {activeBoltCycle
+                        ? (
+                          <RechamberRing
+                            className="around-crosshair"
+                            cycle={activeBoltCycle}
+                          />
+                        )
+                        : null}
+                    </>
                   )
                   : settings.crosshair.dynamic.enabled
                   ? (
