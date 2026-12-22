@@ -70,7 +70,7 @@ export function useLab(canvas: HTMLCanvasElement | null, gunId: WeaponId): LabSt
       let newMotion: NewMotion | null = null;
       for (const body of ["thirdPerson", "firstPerson"] as const) {
         const motionBody = await loadMotionBody(LAB_CHARACTER);
-        const driver = motionBody ? await createNewMotion(motionBody) : null;
+        const driver = motionBody ? await createNewMotion(motionBody, LAB_CHARACTER) : null;
         if (!motionBody || !driver) break;
         newMotion = driver;
         rigs.push({

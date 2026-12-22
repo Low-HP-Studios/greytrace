@@ -4,23 +4,19 @@ import type { CharacterDefinition } from "../../src/game/characters";
 import { cloneCharacterMaterials } from "../../src/game/scene/CharacterModel";
 import { CHARACTER_TARGET_HEIGHT } from "../../src/game/scene/scene-constants";
 import { shareCharacterSkeletons } from "../../src/game/scene/runtime/skeleton-share";
+import { HumanDriver } from "./human-driver";
 import type { EyePose, MotionBody, MotionDriver, MotionInput } from "./motion";
 import { LAB_STATES, PLANNED_PEEK_TRAVEL } from "./states";
 
 /**
- * THE SLOT FOR THE NEW MOTION. Nothing is authored yet: with no
- * `motion/manifest.json` the lab shows today's clips alone.
- *
- * Two ways in, described in motion/README.md:
- *  1. Clips from our own Blender script: put the GLB and manifest.json into
- *     motion/. `ClipMotion` below plays them; no code is needed.
- *  2. Motion written in code (foot planting, a spring on the hips, a layered
- *     lean): implement `MotionDriver` and return it from `createNewMotion`,
- *     alone or wrapped around `ClipMotion`.
+ * THE SLOT FOR THE NEW MOTION. It holds our own motion made by code
+ * (src/game/anim, driven by human-driver.ts). To judge clips from Blender
+ * instead, put a GLB and manifest.json into motion/ (motion/README.md):
+ * `ClipMotion` below plays them and no code is needed.
  */
-export async function createNewMotion(body: MotionBody): Promise<NewMotion | null> {
+export async function createNewMotion(body: MotionBody, definition: CharacterDefinition): Promise<NewMotion | null> {
   const manifest = Object.values(MANIFESTS)[0];
-  if (!manifest) return null;
+  if (!manifest) return HumanDriver.create(body, definition);
   const glbUrl = GLBS[`./motion/${manifest.glb}`];
   if (!glbUrl) throw new Error(`motion/manifest.json names ${manifest.glb}, which is not in motion/`);
   const gltf = await loadGlbWithAnimations(glbUrl);
