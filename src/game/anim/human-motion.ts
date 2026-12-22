@@ -55,7 +55,7 @@ const STEP_LIFT = 0.035;
 /** The peek, fully out. The hips' own way over follows from the head and the bend. */
 export const PEEK_TRAVEL = 0.4;
 const PEEK = {
-  hipTilt: 9 * DEG, chestTilt: 28 * DEG, headTilt: 13 * DEG,
+  hipTilt: 10 * DEG, chestTilt: 32 * DEG, headTilt: 13 * DEG,
   hipYaw: 3 * DEG, chestYaw: 4 * DEG, drop: 0.028, crouchDrop: -0.01, front: 2 * DEG,
   /** Heel of the foot the weight leaves. */
   heel: 20 * DEG,

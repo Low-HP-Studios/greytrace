@@ -60,7 +60,7 @@ const CROUCH_BACK: Gait = {
 
 const SPRINT: Gait = {
   ...JOG_FORWARD,
-  cadence: 226, speed: 8.6, duty: 0.2, ahead: -0.1, width: 0.025,
+  cadence: 230, speed: 8.6, duty: 0.185, ahead: -0.085, width: 0.025,
   hipHeight: 0.955, bounce: 0.026, bounceLow: 0.09, pelvisYaw: 11 * DEG, pelvisDrop: 5 * DEG, chestYaw: 7 * DEG,
   hipLean: 12 * DEG, chestLean: 18 * DEG,
   land: 6 * DEG, flatAt: 0.3, heelUpAt: 0.34, leave: 62 * DEG,

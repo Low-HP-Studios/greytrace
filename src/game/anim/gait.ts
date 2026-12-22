@@ -96,7 +96,7 @@ const LIFT_EASE = 0.02;
 /** The knee starts to give this much as fast before the foot lands as after it: the landing itself is a knock. */
 const LANDING_GIVE = 0.45;
 /** ... and the foot is held ready for it. */
-const FOOT_GIVE = 0.1;
+const FOOT_GIVE = 0.35;
 /** A swinging leg never locks. */
 const LEAST_KNEE = 13 * (Math.PI / 180);
 const KNEE_EASE = 8 * (Math.PI / 180);
