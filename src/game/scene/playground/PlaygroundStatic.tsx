@@ -252,7 +252,14 @@ export function PlaygroundStatic({ shadows }: { shadows: boolean }) {
         )
         : null}
       <mesh geometry={signs.faceGeometry}>
-        <meshBasicMaterial map={signs.texture ?? undefined} toneMapped={false} />
+        {/* The 70 m board is further off than the depth buffer can tell its face from its back. */}
+        <meshBasicMaterial
+          map={signs.texture ?? undefined}
+          toneMapped={false}
+          polygonOffset
+          polygonOffsetFactor={-1}
+          polygonOffsetUnits={-4}
+        />
       </mesh>
     </group>
   );
