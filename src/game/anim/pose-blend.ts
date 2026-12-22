@@ -109,6 +109,12 @@ export class PoseBlend {
     return this.off[footStart(foot) + 2];
   }
 
+  /** In the air on its step into a stop. */
+  stepping(foot: number): boolean {
+    const { time } = this.steps[foot];
+    return time !== null && time > 0;
+  }
+
   /** Where a foot's ankle was put last. */
   shownX(foot: number): number {
     return this.shown[footStart(foot)];

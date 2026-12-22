@@ -184,6 +184,8 @@ export class HumanMotion {
   phase = 0;
   idle = 0;
   mode: HumanMode = "stand";
+  /** Left and right: this foot came down in the last update, walking, running or into a stop (not a jump's landing). */
+  readonly footfalls: [boolean, boolean] = [false, false];
   private readonly scratch = createHumanPose();
   private readonly gaitScratch: Gait = createGait();
   private readonly heading: Heading = { x: 0, z: 1, speed: 0, way: 1, legYaw: 0, hipYaw: 0, chestYaw: 0 };
@@ -209,6 +211,7 @@ export class HumanMotion {
   private readonly slideYaw = createEased();
   private readonly blend = new PoseBlend();
   private readonly wasPlanted: [boolean, boolean] = [false, false];
+  private readonly lifted: [boolean, boolean] = [false, false];
   private readonly wasGround = [new THREE.Vector2(), new THREE.Vector2()] as const;
   private readonly clear = [createEased(), createEased()] as const;
   private readonly roll = [new THREE.Vector2(), new THREE.Vector2()] as const;
@@ -245,6 +248,8 @@ export class HumanMotion {
     setEased(this.walk, 0);
     setEased(this.slideYaw, 0);
     this.wasPlanted.fill(false);
+    this.lifted.fill(false);
+    this.footfalls.fill(false);
     this.pivot.fill(0);
     for (const one of this.clear) setEased(one, 0);
     for (const one of this.roll) one.set(0, 0);
@@ -255,6 +260,7 @@ export class HumanMotion {
 
   update(input: HumanMotionInput, dt: number): void {
     if (dt <= 0 && !this.fresh) {
+      this.footfalls.fill(false);
       // No time has passed: what changed in the input is taken up by the next frame that has some.
       this.body.apply(this.pose);
       return;
@@ -290,12 +296,23 @@ export class HumanMotion {
       // Between two motions height and pitch fade apart: the sole stays out of the ground.
       if (mode !== "air") foot.y = Math.max(foot.y, footDepth(this.body.legs[i], foot.pitch) + this.clearOf(i, planted, dt));
     }
+    this.listen(planted, was);
     this.landing.update(dt);
     this.landing.apply(this.pose, input.pistol ? PISTOL_FOLD : 1);
     this.keepKneesSoft();
     this.fresh = false;
     this.body.setPistol(input.pistol);
     this.body.apply(this.pose);
+  }
+
+  /** Which feet came down in this update. */
+  private listen(planted: readonly [boolean, boolean] | null, was: HumanMode): void {
+    const { mode, lifted, footfalls, blend } = this;
+    for (let i = 0; i < 2; i += 1) {
+      const up = planted ? !planted[i] : blend.stepping(i);
+      footfalls[i] = lifted[i] && !up && was !== "air" && was !== "slide";
+      lifted[i] = up && mode !== "slide";
+    }
   }
 
   /** A foot left further behind than its leg can reach comes up after it, before the knee locks. */
