@@ -191,7 +191,6 @@ import {
   DIRECTION_CHANGE_DAMP_RATE,
   DIRECTION_CHANGE_MIN_INPUT_LENGTH,
   SPRINT_STOP_RECOVERY_MS,
-  SLIDE_ENTRY_VISUAL_SECONDS,
   SLIDE_LOWER_BODY_FADE_SECONDS,
   RIFLE_LOCOMOTION_SCALE_MIN,
   RIFLE_LOCOMOTION_SCALE_MAX,
@@ -607,7 +606,7 @@ export const GameplayRuntime = forwardRef<
   const footstepPhaseRef = useRef<FootstepPhaseTracker>({
     cycle: 0,
     lastNormalizedTime: 0,
-    state: null,
+    clip: null,
   });
   const stepsBeforeSometimesRef = useRef(createSometimesStepWindow());
   const returningFreezePosRef = useRef(new THREE.Vector3());
@@ -1232,7 +1231,7 @@ export const GameplayRuntime = forwardRef<
     footstepPhaseRef.current = {
       cycle: 0,
       lastNormalizedTime: 0,
-      state: null,
+      clip: null,
     };
     stepsBeforeSometimesRef.current = createSometimesStepWindow();
     lastCharacterAnimStateRef.current = "idle";
@@ -1485,7 +1484,6 @@ export const GameplayRuntime = forwardRef<
     let crouchTransitionDuration = crouchTransitionDurationRef.current;
     let crouchTransitionUseRifle = crouchTransitionUseRifleRef.current;
     let crouchTransitionPoseFrom = crouchTransitionPoseFromRef.current;
-    let crouchTransitionSeekNormalized: number | undefined;
     let currentCrouchPose = previousCrouched ? 1 : 0;
 
     if (
@@ -1519,7 +1517,6 @@ export const GameplayRuntime = forwardRef<
       crouchTransitionUseRifle = weaponEquipped;
       crouchTransitionPoseFrom = 1;
       currentCrouchPose = 1;
-      crouchTransitionSeekNormalized = undefined;
     }
 
     const startCrouchTransition = (
@@ -1546,9 +1543,6 @@ export const GameplayRuntime = forwardRef<
       ) * remainingDistance;
       crouchTransitionPoseFrom = fromPose;
       currentCrouchPose = fromPose;
-      crouchTransitionSeekNormalized = nextState === "enter"
-        ? fromPose
-        : 1 - fromPose;
     };
 
     const crouchKeyStillHeld = controller.isCrouchKeyHeld();
@@ -2108,30 +2102,16 @@ export const GameplayRuntime = forwardRef<
       );
 
     setCharacterAnim(nextAnimState, {
-      locomotionScale: characterLocomotionScale,
       groundSpeed: controller.getPlanarSpeed(),
       weaponEquipped,
       aiming: weaponEquipped && (adsActive || fireAnimationIntent),
       pistol: weaponEquipped && stanceBlendRef.current.pistolHeld,
       pistolRaised: stanceBlendRef.current.aim > 0.5,
-      seekNormalizedTime: crouchTransitionSeekNormalized,
-      desiredDurationSeconds:
-        nextAnimState === "crouchEnter" || nextAnimState === "rifleCrouchEnter"
-          ? CROUCH_ENTER_TRANSITION_MS / 1000
-          : undefined,
       fadeDurationSeconds:
         nextAnimState === "crouchEnter" || nextAnimState === "rifleCrouchEnter"
           ? CROUCH_ENTER_BLEND_SECONDS
           : undefined,
       lowerBodyState: lowerBodyOverlayState,
-      lowerBodyLocomotionScale: lowerBodyOverlayLocomotionScale,
-      lowerBodySeekNormalizedTime: crouchTransitionSeekNormalized,
-      lowerBodyDesiredDurationSeconds: slideEntryLowerBodyActive
-        ? SLIDE_ENTRY_VISUAL_SECONDS
-        : lowerBodyOverlayState === "crouchEnter" ||
-            lowerBodyOverlayState === "rifleCrouchEnter"
-        ? CROUCH_ENTER_TRANSITION_MS / 1000
-        : undefined,
       lowerBodyFadeDurationSeconds: slideEntryLowerBodyActive
         ? SLIDE_LOWER_BODY_FADE_SECONDS
         : lowerBodyOverlayState === "crouchEnter" ||
@@ -2139,18 +2119,15 @@ export const GameplayRuntime = forwardRef<
         ? CROUCH_ENTER_BLEND_SECONDS
         : 0.12,
       upperBodyState: upperBodyOverlayState,
-      upperBodyLocomotionScale: characterLocomotionScale,
       movementAction: movementActionClip,
       movementActionProgress: movementAction.progress,
     });
     lastCharacterAnimStateRef.current = nextAnimState;
     const footstepPlaybackRate = resolveFootstepPlaybackRate(
       audioAnimState,
-      {
-        locomotionScale: lowerBodyOverlayState
-          ? lowerBodyOverlayLocomotionScale
-          : characterLocomotionScale,
-      },
+      lowerBodyOverlayState
+        ? lowerBodyOverlayLocomotionScale
+        : characterLocomotionScale,
     );
 
     // Looking through a magnified optic on a non-sniper gun (the Tally's

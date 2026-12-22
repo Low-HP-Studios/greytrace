@@ -49,7 +49,6 @@ export const DIRECTION_CHANGE_PAUSE_MS = 180;
 export const DIRECTION_CHANGE_DAMP_RATE = 18;
 export const DIRECTION_CHANGE_MIN_INPUT_LENGTH = 0.3;
 export const SPRINT_STOP_RECOVERY_MS = 80;
-export const SLIDE_ENTRY_VISUAL_SECONDS = 0.12;
 export const SLIDE_LOWER_BODY_FADE_SECONDS = 0.08;
 export const RIFLE_LOCOMOTION_SCALE_MIN = PHASE1_MOVEMENT_CONFIG.locomotionScaleMin;
 export const RIFLE_LOCOMOTION_SCALE_MAX = PHASE1_MOVEMENT_CONFIG.locomotionScaleMax;
@@ -61,8 +60,7 @@ export const UNARMED_WALK_SPEED_SCALE = 0.68;
 export type FootstepPhaseTracker = {
   cycle: number;
   lastNormalizedTime: number;
-  /** Animation state, or the clip name for gt_rig clip sets. */
-  state: string | null;
+  clip: string | null;
 };
 
 export type FootstepTrigger = {
@@ -78,27 +76,6 @@ export type VisualLocomotionUpdateOptions = {
   skipSnapFromZero?: boolean;
 };
 
-export function getFootstepMarkers(state: CharacterAnimState): readonly number[] {
-  if (
-    state === "sprint" ||
-    state === "rifleRun" ||
-    state === "rifleRunStart" ||
-    state === "rifleRunStop"
-  ) {
-    return [0.12, 0.62];
-  }
-  if (
-    state === "crouchForward" ||
-    state === "crouchBack" ||
-    state === "crouchLeft" ||
-    state === "crouchRight" ||
-    state === "rifleCrouchWalk"
-  ) {
-    return [0.18, 0.68];
-  }
-  return [0.14, 0.64];
-}
-
 const LEFT_STEP: FootstepTrigger = { kind: "step", foot: "left" };
 const RIGHT_STEP: FootstepTrigger = { kind: "step", foot: "right" };
 
@@ -107,10 +84,10 @@ export function consumeFootstepTrigger(
   sample: CharacterFootstepSample | null,
 ): FootstepTrigger | null {
   if (!sample) {
-    const shouldReset = tracker.state !== null ||
+    const shouldReset = tracker.clip !== null ||
       tracker.cycle !== 0 ||
       tracker.lastNormalizedTime !== 0;
-    tracker.state = null;
+    tracker.clip = null;
     tracker.cycle = 0;
     tracker.lastNormalizedTime = 0;
     return shouldReset ? { kind: "reset" } : null;
@@ -121,10 +98,8 @@ export function consumeFootstepTrigger(
     0,
     0.9999,
   );
-  // Clip sets share one clip between several states: track the clip itself.
-  const sampleKey = sample.clip ?? sample.state;
-  if (tracker.state !== sampleKey) {
-    tracker.state = sampleKey;
+  if (tracker.clip !== sample.clip) {
+    tracker.clip = sample.clip;
     tracker.cycle = 0;
     tracker.lastNormalizedTime = normalizedTime;
     return null;
@@ -140,27 +115,14 @@ export function consumeFootstepTrigger(
   tracker.cycle = cycle;
   tracker.lastNormalizedTime = normalizedTime;
 
-  if (sample.markers) {
-    // The clip's own foot plants (fractions of the loop).
-    for (let i = 0; i < sample.markers.length; i++) {
-      const marker = sample.markers[i];
-      if (
-        previousAbsolute < cycle + marker.t &&
-        currentAbsolute >= cycle + marker.t
-      ) {
-        return marker.foot === "left" ? LEFT_STEP : RIGHT_STEP;
-      }
-    }
-    return null;
-  }
-
-  const legacyMarkers = getFootstepMarkers(sample.state);
-  for (let i = 0; i < legacyMarkers.length; i++) {
+  // The clip's own foot plants (fractions of the loop).
+  for (let i = 0; i < sample.markers.length; i++) {
+    const marker = sample.markers[i];
     if (
-      previousAbsolute < cycle + legacyMarkers[i] &&
-      currentAbsolute >= cycle + legacyMarkers[i]
+      previousAbsolute < cycle + marker.t &&
+      currentAbsolute >= cycle + marker.t
     ) {
-      return i === 0 ? LEFT_STEP : RIGHT_STEP;
+      return marker.foot === "left" ? LEFT_STEP : RIGHT_STEP;
     }
   }
 
