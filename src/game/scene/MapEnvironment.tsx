@@ -13,7 +13,7 @@ import {
   buildTrimGeometry,
 } from "./greybox-geometry";
 import { buildGroundShade } from "./ground-shade";
-import { SIGN_FRAMES } from "./playground/sign-frames";
+import { SIGN_FACE_RAISE, SIGN_FRAMES } from "./playground/sign-frames";
 import type { PracticeMapDefinition } from "./practice-maps";
 import { RANGE_PRACTICE_MAP } from "./practice-maps";
 import { createSandMaterial } from "./beach/beach-materials";
@@ -27,6 +27,8 @@ import { BeachProps } from "./beach/BeachProps";
 const GRID_MAJOR_COLOR = new THREE.Color("#8fb3ff");
 const GRID_MINOR_COLOR = new THREE.Color("#ffffff");
 const FLOOR_GRID_DIVISIONS = 16;
+/** The signs that stand on the sand are blocks too: marks on them go over the printed face. */
+const BLOCKS_USER_DATA = { bulletHittable: true, bulletMarkLift: SIGN_FACE_RAISE + 0.001 };
 
 function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
@@ -214,7 +216,7 @@ export function MapCollisionGeometry({
             customDepthMaterial={shadowMaterial}
             castShadow={castShadows}
             receiveShadow={receiveShadows}
-            userData={{ bulletHittable: true }}
+            userData={BLOCKS_USER_DATA}
           />
         )
         : null}

@@ -186,7 +186,7 @@ export type SignBoard = {
   /**
    * ground: a low board standing on the sand, a blocking volume drawn with the
    * map (the yaw must be a quarter turn). wall: hung on a wall. posts: on posts
-   * of its own. The last two are drawn only.
+   * of its own. The last two stop bullets but not the player.
    */
   mount: "ground" | "wall" | "posts";
   title: string;

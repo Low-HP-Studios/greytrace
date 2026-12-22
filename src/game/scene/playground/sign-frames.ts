@@ -7,6 +7,8 @@ const SIGN_BOTTOM: Record<SignBoard["mount"], number> = { ground: 0, wall: 0.3, 
 /** A number board stands this far above the sand. */
 export const NUMBER_BOARD_BASE = 0.12;
 const POST_WIDTH = 0.1;
+/** The printed face lies this far off its board; bullet marks on a board are drawn over it. */
+export const SIGN_FACE_RAISE = 0.006;
 
 export function signBottom(sign: SignBoard) {
   return SIGN_BOTTOM[sign.mount];
@@ -37,7 +39,7 @@ function posts(sign: SignBoard): GreyboxPropBox[] {
   });
 }
 
-/** Drawn-only frames of the signs (boards on the ground are map blocks) and the distance boards. */
+/** Frames of the signs (boards on the ground are map blocks) and the distance boards: they stop bullets, not the player. */
 export const SIGN_FRAMES: readonly GreyboxPropBox[] = [
   ...PLAYGROUND_SIGNS.filter((sign) => sign.mount !== "ground").map((sign) => backPlate(sign, signBottom(sign))),
   ...PLAYGROUND_SIGNS.filter((sign) => sign.mount === "posts").flatMap(posts),

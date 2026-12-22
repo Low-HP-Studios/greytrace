@@ -144,7 +144,7 @@ class TriangleSink {
   }
 }
 
-/** Extra drawn-only boxes (sign boards, posts) merged with the collision boxes. */
+/** Extra boxes without collision (sign boards, posts) merged with the collision boxes. */
 export type GreyboxPropBox = {
   center: [number, number, number];
   size: [number, number, number];

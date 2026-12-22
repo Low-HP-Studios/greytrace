@@ -13,13 +13,14 @@ import {
 import { createBlockMaterial, createBlockShadowMaterial } from "../block-material";
 import { MAP_COLORS } from "../map-palette";
 import { LINE_SEGMENT_M, patchLinePaint } from "./line-paint";
-import { NUMBER_BOARD_BASE, signBottom, SIGN_FRAMES } from "./sign-frames";
+import { NUMBER_BOARD_BASE, SIGN_FACE_RAISE, signBottom, SIGN_FRAMES } from "./sign-frames";
 
 /**
- * Drawn-only playground dressing (no collision): the floor markings (walkway,
+ * Playground dressing the player walks through: the floor markings (walkway,
  * distance lines, course floors, start and finish) in one mesh, the sign
  * posts and the boards of signs and distance numbers in one mesh, and all
- * their faces (one canvas atlas) in one mesh.
+ * their faces (one canvas atlas) in one mesh. Bullets stop on the boards and
+ * posts.
  */
 
 const SIGN_CELL_W = 512;
@@ -28,6 +29,7 @@ const SIGN_COLUMNS = 2;
 const SIGN_FONT = "'Archivo Variable', 'Segoe UI', Arial, sans-serif";
 /** Distance numbers share one atlas row under the signs. */
 const NUMBER_CELL_H = 152;
+const SIGN_USER_DATA = { bulletHittable: true, bulletMarkLift: SIGN_FACE_RAISE + 0.001 };
 const linePaintCacheKey = () => "playground-line-paint";
 
 function buildMarkingGeometry(markings: readonly FloorMarking[]) {
@@ -163,7 +165,7 @@ function buildSigns(signs: readonly SignBoard[], numbers: readonly DistanceBoard
     const [cx, , cz] = sign.position;
     const top = bottom + sign.height;
     const half = sign.width / 2;
-    const face = SIGN_DEPTH / 2 + 0.006;
+    const face = SIGN_DEPTH / 2 + SIGN_FACE_RAISE;
     const corner = (side: number, y: number, u: number, v: number) => {
       point.set(cx + rx * side * half + fx * face, y, cz + rz * side * half + fz * face);
       positions.push(point.x, point.y, point.z);
@@ -248,6 +250,7 @@ export function PlaygroundStatic({ shadows }: { shadows: boolean }) {
             customDepthMaterial={propShadowMaterial}
             castShadow={shadows}
             receiveShadow={shadows}
+            userData={SIGN_USER_DATA}
           />
         )
         : null}
