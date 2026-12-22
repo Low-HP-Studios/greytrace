@@ -1,8 +1,10 @@
 # The slot for the new motion
 
-Empty on purpose: no new motion is authored yet. What is put here shows up in the
-animation lab (`pnpm dev`, then `/review/anim/`) beside today's clips. Nothing in
-the game reads this folder, and the production build leaves it out.
+No clips here: the new motion is made by code in `src/game/anim` and posed by
+`../human-driver.ts`. The animation lab (`pnpm dev`, then `/review/anim/`) shows it
+beside today's clips; the game does not use it yet. A `manifest.json` put here takes
+its place in the lab. Nothing in the game reads this folder, and the production
+build leaves it out.
 
 Motion is ours only: made by our own Blender scripts (`scripts/blender`) or by
 code. No packs, no downloads, nothing measured or copied from one.
@@ -41,10 +43,41 @@ forward jog) and write the game speed in the manifest.
 
 ## Motion in code
 
-Implement `MotionDriver` (`../motion.ts`) with `covers()`, and return it from
-`createNewMotion` in `../new-motion.ts`, alone or around `ClipMotion`. The driver
-gets what the game knows (keys, speed, eased crouch and lean, pitch) and poses the
-bones; the lab does the gun, the hands and the camera after it, as the game does.
+`human-motion.ts` turns the way of travel, crouch, lean, sprint and aim into one
+`HumanPose` of plain numbers (`human-pose.ts`); `human-body.ts` puts that on any
+`gt_rig` body. `gait.ts` walks and runs in any direction: a planted foot moves at
+exactly the ground's speed. The numbers to tune are in `gait-presets.ts` (steps) and
+at the top of `human-motion.ts` (standing, crouching, peeking).
+
+- The body hangs from its head, so the first-person body stays under the camera.
+- Beyond 112 degrees from straight ahead the body runs backwards: another step, not
+  a blend. Turning through that angle needs a crossfade, which is not built.
+- Lean and crouch follow the springs in `ease.ts`; the driver owns them in the lab.
+
+Results on `m-noedge` (`../new.json`), planned speeds, seen by others:
+
+| State | Speed | Slide | today | Slide, first-person body | Steps a minute | Snap | today |
+|---|---|---|---|---|---|---|---|
+| sprint | 8.6 m/s | 3.1 cm | 15.5 cm | 2.9 cm | 230 | 999 deg/s | 970 |
+| jog-f | 5.6 m/s | 2.4 cm | 6.9 cm | 2.2 cm | 188 | 220 deg/s | 1178 |
+| jog-fr | 5.3 m/s | 2.0 cm | 19.8 cm | 1.9 cm | 188 | 226 deg/s | 1178 |
+| jog-r | 5 m/s | 1.8 cm | 20.1 cm | 1.8 cm | 188 | 229 deg/s | 1422 |
+| jog-br | 4.7 m/s | 1.5 cm | 53.1 cm | 1.6 cm | 230 | 0 deg/s | 1133 |
+| jog-b | 4.5 m/s | 1.1 cm | 7.5 cm | 1.1 cm | 226 | 0 deg/s | 1133 |
+| jog-bl | 4.7 m/s | 1.5 cm | 53.1 cm | 1.6 cm | 230 | 0 deg/s | 1133 |
+| jog-l | 5 m/s | 1.2 cm | 20.1 cm | 2.2 cm | 188 | 229 deg/s | 1391 |
+| jog-fl | 5.3 m/s | 1.3 cm | 19.8 cm | 2.3 cm | 188 | 222 deg/s | 1178 |
+| crouch-f | 2.7 m/s | 1.4 cm | 8.6 cm | 1.4 cm | 190 | 0 deg/s | 0 |
+| crouch-fr | 2.55 m/s | 1.3 cm | 17.8 cm | 2.2 cm | 189 | 0 deg/s | 0 |
+| crouch-r | 2.4 m/s | 1.6 cm | 17.6 cm | 3.4 cm | 188 | 0 deg/s | 0 |
+| crouch-br | 2.3 m/s | 1.1 cm | 43.9 cm | 2.4 cm | 196 | 0 deg/s | 0 |
+| crouch-b | 2.2 m/s | 1.4 cm | 11.0 cm | 1.3 cm | 192 | 0 deg/s | 0 |
+| crouch-bl | 2.3 m/s | 1.1 cm | 45.6 cm | 2.4 cm | 196 | 0 deg/s | 0 |
+| crouch-l | 2.4 m/s | 1.1 cm | 17.2 cm | 2.9 cm | 188 | 0 deg/s | 0 |
+| crouch-fl | 2.55 m/s | 1.3 cm | 17.5 cm | 2.2 cm | 189 | 0 deg/s | 0 |
+
+Peek: head and eye 40 cm, hips 13 to 15, the bend shared over the hips, spine and
+neck, 90 percent out after 216 ms, feet on the ground.
 
 ## Speeds to author for
 

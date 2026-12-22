@@ -1,0 +1,5421 @@
+{
+ "note": "The motion made by code (src/game/anim) on m-noedge at the planned speeds, from lab.cjs measure. Compare with baseline.json.",
+ "new": {
+  "thirdPerson": [
+   {
+    "state": "idle",
+    "cycleSeconds": 8,
+    "speedMps": 0,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 8,
+       "slideCm": 0,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0,
+       "seconds": 8,
+       "slideCm": 0,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0,
+       "skimCm": 0,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 0,
+     "worstSlideCm": 0,
+     "acrossCm": 0,
+     "peakSlipMps": 0,
+     "skimCm": 0,
+     "floatCm": 0.692,
+     "sinkCm": 0,
+     "contactMs": 8000,
+     "flightPercent": 0,
+     "stepsPerMinute": 0
+    },
+    "knees": {
+     "Left": {
+      "minBend": 23.583,
+      "maxBend": 25.332,
+      "peakDegPerS": 1.547,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 24.34,
+      "maxBend": 27.769,
+      "peakDegPerS": 2.743,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 85.987,
+     "bounceCm": 0.378,
+     "swayCm": 2.806,
+     "surgeCm": 1.402,
+     "peaks": 2,
+     "yawDeg": 1.64,
+     "pitchDeg": 0.518,
+     "rollDeg": 1.42,
+     "chestYawDeg": 1.129,
+     "counterTurn": 0.137
+    },
+    "jumps": [
+     {
+      "joint": "LeftArm",
+      "at": 2.975,
+      "value": 0.088
+     },
+     {
+      "joint": "RightArm",
+      "at": 2.95,
+      "value": 0.076
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.633,
+      "value": 0.073
+     },
+     {
+      "joint": "LeftShoulder",
+      "at": 6.908,
+      "value": 0.073
+     },
+     {
+      "joint": "RightUpLeg",
+      "at": 6.85,
+      "value": 0.059
+     }
+    ],
+    "typicalJump": 0.061,
+    "seam": {
+     "gapDeg": 0.055,
+     "gapCm": 0,
+     "joint": "ToeBase",
+     "jumpDegPerS": 0,
+     "elsewhereDegPerS": 0
+    },
+    "symmetry": null,
+    "peek": null
+   },
+   {
+    "state": "sprint",
+    "cycleSeconds": 0.522,
+    "speedMps": 8.6,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.48,
+       "seconds": 0.099,
+       "slideCm": 1.263,
+       "alongCm": -1.071,
+       "acrossCm": 0.1,
+       "peakSlipMps": 0.27,
+       "skimCm": 32.649,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.224,
+       "seconds": 0.108,
+       "slideCm": 4.847,
+       "alongCm": 2.562,
+       "acrossCm": -0.108,
+       "peakSlipMps": 4.2,
+       "skimCm": 27.053,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 3.055,
+     "worstSlideCm": 4.847,
+     "acrossCm": 0.104,
+     "peakSlipMps": 4.2,
+     "skimCm": 29.851,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 103.52,
+     "flightPercent": 60.317,
+     "stepsPerMinute": 230
+    },
+    "knees": {
+     "Left": {
+      "minBend": 14.932,
+      "maxBend": 119.936,
+      "peakDegPerS": 1162.075,
+      "snapDegPerS": 868.066,
+      "snapAt": 0.464
+     },
+     "Right": {
+      "minBend": 14.848,
+      "maxBend": 119.973,
+      "peakDegPerS": 1234.426,
+      "snapDegPerS": 999.432,
+      "snapAt": 0.207
+     }
+    },
+    "hips": {
+     "heightCm": 81.737,
+     "bounceCm": 5.205,
+     "swayCm": 2.526,
+     "surgeCm": 2.014,
+     "peaks": 2,
+     "yawDeg": 21.596,
+     "pitchDeg": 0.778,
+     "rollDeg": 6.546,
+     "chestYawDeg": 14.544,
+     "counterTurn": -0.954
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0.099,
+      "value": 1231.574
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.364,
+      "value": 1198.726
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0,
+      "value": 1095.793
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.265,
+      "value": 927.19
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.133,
+      "value": 681.525
+     }
+    ],
+    "typicalJump": 496.219,
+    "seam": {
+     "gapDeg": 0.057,
+     "gapCm": 0,
+     "joint": "Foot",
+     "jumpDegPerS": 1095.793,
+     "elsewhereDegPerS": 927.19
+    },
+    "symmetry": {
+     "against": "its own other half",
+     "footCm": 0.204,
+     "kneeCm": 0.128,
+     "worstCm": 2.46,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-f",
+    "cycleSeconds": 0.638,
+    "speedMps": 5.6,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.605,
+       "seconds": 0.141,
+       "slideCm": 1.249,
+       "alongCm": -0.916,
+       "acrossCm": 0.08,
+       "peakSlipMps": 0.18,
+       "skimCm": 17.793,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.282,
+       "seconds": 0.149,
+       "slideCm": 3.522,
+       "alongCm": 1.287,
+       "acrossCm": -0.087,
+       "peakSlipMps": 2.696,
+       "skimCm": 17.809,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 2.386,
+     "worstSlideCm": 3.522,
+     "acrossCm": 0.084,
+     "peakSlipMps": 2.696,
+     "skimCm": 17.801,
+     "floatCm": 0.459,
+     "sinkCm": 0,
+     "contactMs": 145.068,
+     "flightPercent": 54.545,
+     "stepsPerMinute": 188
+    },
+    "knees": {
+     "Left": {
+      "minBend": 15.602,
+      "maxBend": 103.999,
+      "peakDegPerS": 915.309,
+      "snapDegPerS": 219.538,
+      "snapAt": 0.58
+     },
+     "Right": {
+      "minBend": 15.638,
+      "maxBend": 103.899,
+      "peakDegPerS": 794.13,
+      "snapDegPerS": 213.068,
+      "snapAt": 0.265
+     }
+    },
+    "hips": {
+     "heightCm": 82.214,
+     "bounceCm": 5.606,
+     "swayCm": 2.326,
+     "surgeCm": 2.04,
+     "peaks": 2,
+     "yawDeg": 17.602,
+     "pitchDeg": 0.697,
+     "rollDeg": 7.947,
+     "chestYawDeg": 8.023,
+     "counterTurn": -0.955
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.473,
+      "value": 1036.684
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0.149,
+      "value": 1008.956
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.497,
+      "value": 558.678
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.182,
+      "value": 525.911
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.182,
+      "value": 410.619
+     }
+    ],
+    "typicalJump": 246.497,
+    "seam": {
+     "gapDeg": 2.67,
+     "gapCm": 1.045,
+     "joint": "ForeArm",
+     "jumpDegPerS": 4.664,
+     "elsewhereDegPerS": 4.607
+    },
+    "symmetry": {
+     "against": "its own other half",
+     "footCm": 0.133,
+     "kneeCm": 0.069,
+     "worstCm": 2.29,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-fr",
+    "cycleSeconds": 0.638,
+    "speedMps": 5.3,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.597,
+       "seconds": 0.149,
+       "slideCm": 1.226,
+       "alongCm": -0.883,
+       "acrossCm": 0.159,
+       "peakSlipMps": 0.168,
+       "skimCm": 22.052,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.298,
+       "seconds": 0.158,
+       "slideCm": 2.842,
+       "alongCm": 0.714,
+       "acrossCm": -0.123,
+       "peakSlipMps": 1.88,
+       "skimCm": 6.628,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 2.034,
+     "worstSlideCm": 2.842,
+     "acrossCm": 0.141,
+     "peakSlipMps": 1.88,
+     "skimCm": 14.34,
+     "floatCm": 0.459,
+     "sinkCm": 0,
+     "contactMs": 153.357,
+     "flightPercent": 51.948,
+     "stepsPerMinute": 188
+    },
+    "knees": {
+     "Left": {
+      "minBend": 16.006,
+      "maxBend": 99.469,
+      "peakDegPerS": 936.525,
+      "snapDegPerS": 226.203,
+      "snapAt": 0.572
+     },
+     "Right": {
+      "minBend": 28.083,
+      "maxBend": 99.487,
+      "peakDegPerS": 726.956,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 81.242,
+     "bounceCm": 5.606,
+     "swayCm": 2.285,
+     "surgeCm": 2.161,
+     "peaks": 2,
+     "yawDeg": 16.64,
+     "pitchDeg": 1.833,
+     "rollDeg": 8.13,
+     "chestYawDeg": 6.959,
+     "counterTurn": -0.956
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.481,
+      "value": 972.959
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0.158,
+      "value": 854.833
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.464,
+      "value": 545.011
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0,
+      "value": 441.598
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.506,
+      "value": 392.47
+     }
+    ],
+    "typicalJump": 231.31,
+    "seam": {
+     "gapDeg": 2.651,
+     "gapCm": 1.041,
+     "joint": "Hips",
+     "jumpDegPerS": 14.638,
+     "elsewhereDegPerS": 14.639
+    },
+    "symmetry": {
+     "against": "jog-fl",
+     "footCm": 1.29,
+     "kneeCm": 0.778,
+     "worstCm": 4.943,
+     "shift": 0.494
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-r",
+    "cycleSeconds": 0.638,
+    "speedMps": 5,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.589,
+       "seconds": 0.158,
+       "slideCm": 1.211,
+       "alongCm": -0.763,
+       "acrossCm": 0.246,
+       "peakSlipMps": 0.158,
+       "skimCm": 25.506,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.307,
+       "seconds": 0.158,
+       "slideCm": 2.486,
+       "alongCm": 0.381,
+       "acrossCm": -0.124,
+       "peakSlipMps": 1.536,
+       "skimCm": 2.742,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.849,
+     "worstSlideCm": 2.486,
+     "acrossCm": 0.185,
+     "peakSlipMps": 1.536,
+     "skimCm": 14.124,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 157.502,
+     "flightPercent": 50.649,
+     "stepsPerMinute": 188
+    },
+    "knees": {
+     "Left": {
+      "minBend": 16.533,
+      "maxBend": 98.237,
+      "peakDegPerS": 942.641,
+      "snapDegPerS": 229.373,
+      "snapAt": 0.564
+     },
+     "Right": {
+      "minBend": 26.22,
+      "maxBend": 97.523,
+      "peakDegPerS": 682.7,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 80.742,
+     "bounceCm": 5.61,
+     "swayCm": 2.192,
+     "surgeCm": 2.335,
+     "peaks": 2,
+     "yawDeg": 15.713,
+     "pitchDeg": 3.513,
+     "rollDeg": 8.234,
+     "chestYawDeg": 5.966,
+     "counterTurn": -0.957
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.481,
+      "value": 932.623
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0,
+      "value": 786.48
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.464,
+      "value": 485.231
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.149,
+      "value": 473.833
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.191,
+      "value": 377.657
+     }
+    ],
+    "typicalJump": 218.987,
+    "seam": {
+     "gapDeg": 2.628,
+     "gapCm": 1.035,
+     "joint": "Hips",
+     "jumpDegPerS": 14.046,
+     "elsewhereDegPerS": 14.039
+    },
+    "symmetry": {
+     "against": "jog-l",
+     "footCm": 1.238,
+     "kneeCm": 0.751,
+     "worstCm": 4.882,
+     "shift": 0.494
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-br",
+    "cycleSeconds": 0.521,
+    "speedMps": 4.7,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.008,
+       "seconds": 0.16,
+       "slideCm": 2.214,
+       "alongCm": 1.479,
+       "acrossCm": 0.055,
+       "peakSlipMps": 1.737,
+       "skimCm": 2.805,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.269,
+       "seconds": 0.151,
+       "slideCm": 0.769,
+       "alongCm": 0.002,
+       "acrossCm": -0.021,
+       "peakSlipMps": 0.204,
+       "skimCm": 2.543,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.491,
+     "worstSlideCm": 2.214,
+     "acrossCm": 0.038,
+     "peakSlipMps": 1.737,
+     "skimCm": 2.674,
+     "floatCm": 0.501,
+     "sinkCm": 0,
+     "contactMs": 155.365,
+     "flightPercent": 40.323,
+     "stepsPerMinute": 230.466
+    },
+    "knees": {
+     "Left": {
+      "minBend": 29.627,
+      "maxBend": 101.781,
+      "peakDegPerS": 979.783,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 27.708,
+      "maxBend": 103.301,
+      "peakDegPerS": 1400.309,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 76.624,
+     "bounceCm": 3.609,
+     "swayCm": 1.646,
+     "surgeCm": 1.528,
+     "peaks": 2,
+     "yawDeg": 12.2,
+     "pitchDeg": 1.356,
+     "rollDeg": 8.408,
+     "chestYawDeg": 6.201,
+     "counterTurn": -0.962
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.47,
+      "value": 1133.414
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0.176,
+      "value": 816.893
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.445,
+      "value": 626.749
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.176,
+      "value": 615.16
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.428,
+      "value": 590.51
+     }
+    ],
+    "typicalJump": 301.059,
+    "seam": {
+     "gapDeg": 0.054,
+     "gapCm": 0,
+     "joint": "UpLeg",
+     "jumpDegPerS": 472.682,
+     "elsewhereDegPerS": 374.031
+    },
+    "symmetry": {
+     "against": "jog-bl",
+     "footCm": 0.094,
+     "kneeCm": 0.045,
+     "worstCm": 0.244,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-b",
+    "cycleSeconds": 0.531,
+    "speedMps": 4.5,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 0.166,
+       "slideCm": 1.062,
+       "alongCm": 0.312,
+       "acrossCm": 0.012,
+       "peakSlipMps": 0.561,
+       "skimCm": 2.841,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.265,
+       "seconds": 0.166,
+       "slideCm": 1.106,
+       "alongCm": 0.321,
+       "acrossCm": -0.012,
+       "peakSlipMps": 0.579,
+       "skimCm": 2.922,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.084,
+     "worstSlideCm": 1.106,
+     "acrossCm": 0.012,
+     "peakSlipMps": 0.579,
+     "skimCm": 2.882,
+     "floatCm": 0.498,
+     "sinkCm": 0,
+     "contactMs": 165.929,
+     "flightPercent": 37.5,
+     "stepsPerMinute": 226
+    },
+    "knees": {
+     "Left": {
+      "minBend": 27.605,
+      "maxBend": 100.529,
+      "peakDegPerS": 1324.982,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 27.8,
+      "maxBend": 100.542,
+      "peakDegPerS": 1340.176,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 77.856,
+     "bounceCm": 3.606,
+     "swayCm": 1.622,
+     "surgeCm": 1.485,
+     "peaks": 2,
+     "yawDeg": 12.237,
+     "pitchDeg": 0.437,
+     "rollDeg": 8.623,
+     "chestYawDeg": 6.201,
+     "counterTurn": -0.962
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.481,
+      "value": 1088.356
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0.216,
+      "value": 1048.203
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.473,
+      "value": 491.604
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.207,
+      "value": 488.638
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.456,
+      "value": 477.655
+     }
+    ],
+    "typicalJump": 313.467,
+    "seam": {
+     "gapDeg": 0.057,
+     "gapCm": 0,
+     "joint": "UpLeg",
+     "jumpDegPerS": 432.085,
+     "elsewhereDegPerS": 428.089
+    },
+    "symmetry": {
+     "against": "its own other half",
+     "footCm": 0.094,
+     "kneeCm": 0.042,
+     "worstCm": 0.208,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-bl",
+    "cycleSeconds": 0.521,
+    "speedMps": 4.7,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.008,
+       "seconds": 0.151,
+       "slideCm": 0.739,
+       "alongCm": 0.006,
+       "acrossCm": 0.02,
+       "peakSlipMps": 0.201,
+       "skimCm": 2.515,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.269,
+       "seconds": 0.16,
+       "slideCm": 2.233,
+       "alongCm": 1.463,
+       "acrossCm": -0.055,
+       "peakSlipMps": 1.724,
+       "skimCm": 2.799,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.486,
+     "worstSlideCm": 2.233,
+     "acrossCm": 0.037,
+     "peakSlipMps": 1.724,
+     "skimCm": 2.657,
+     "floatCm": 0.501,
+     "sinkCm": 0,
+     "contactMs": 155.365,
+     "flightPercent": 40.323,
+     "stepsPerMinute": 230.466
+    },
+    "knees": {
+     "Left": {
+      "minBend": 27.667,
+      "maxBend": 103.235,
+      "peakDegPerS": 1398.421,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 29.232,
+      "maxBend": 101.743,
+      "peakDegPerS": 989.045,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 76.652,
+     "bounceCm": 3.609,
+     "swayCm": 1.618,
+     "surgeCm": 1.538,
+     "peaks": 2,
+     "yawDeg": 12.2,
+     "pitchDeg": 1.356,
+     "rollDeg": 8.408,
+     "chestYawDeg": 6.199,
+     "counterTurn": -0.961
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0.21,
+      "value": 1132.665
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.437,
+      "value": 819.476
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.185,
+      "value": 620.773
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.437,
+      "value": 617.497
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.168,
+      "value": 588.245
+     }
+    ],
+    "typicalJump": 304.456,
+    "seam": {
+     "gapDeg": 0.42,
+     "gapCm": 0.042,
+     "joint": "Hand",
+     "jumpDegPerS": 46.841,
+     "elsewhereDegPerS": 32.834
+    },
+    "symmetry": {
+     "against": "jog-br",
+     "footCm": 0.094,
+     "kneeCm": 0.045,
+     "worstCm": 0.244,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-l",
+    "cycleSeconds": 0.638,
+    "speedMps": 5,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.622,
+       "seconds": 0.158,
+       "slideCm": 1.183,
+       "alongCm": -0.795,
+       "acrossCm": -0.074,
+       "peakSlipMps": 0.158,
+       "skimCm": 5.485,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.265,
+       "seconds": 0.149,
+       "slideCm": 1.216,
+       "alongCm": -0.854,
+       "acrossCm": -0.225,
+       "peakSlipMps": 0.159,
+       "skimCm": 27.325,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.199,
+     "worstSlideCm": 1.216,
+     "acrossCm": 0.149,
+     "peakSlipMps": 0.159,
+     "skimCm": 16.405,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 153.357,
+     "flightPercent": 51.948,
+     "stepsPerMinute": 188
+    },
+    "knees": {
+     "Left": {
+      "minBend": 26.06,
+      "maxBend": 97.607,
+      "peakDegPerS": 684.445,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 16.613,
+      "maxBend": 98.25,
+      "peakDegPerS": 817.959,
+      "snapDegPerS": 228.62,
+      "snapAt": 0.24
+     }
+    },
+    "hips": {
+     "heightCm": 80.737,
+     "bounceCm": 5.609,
+     "swayCm": 2.125,
+     "surgeCm": 2.358,
+     "peaks": 2,
+     "yawDeg": 15.709,
+     "pitchDeg": 3.513,
+     "rollDeg": 8.231,
+     "chestYawDeg": 6.102,
+     "counterTurn": -0.953
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0.166,
+      "value": 964.209
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.481,
+      "value": 751.509
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.149,
+      "value": 553.075
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.464,
+      "value": 417.189
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.514,
+      "value": 375.35
+     }
+    ],
+    "typicalJump": 220.694,
+    "seam": {
+     "gapDeg": 1.818,
+     "gapCm": 0.736,
+     "joint": "Hips",
+     "jumpDegPerS": 14.045,
+     "elsewhereDegPerS": 14.038
+    },
+    "symmetry": {
+     "against": "jog-r",
+     "footCm": 1.238,
+     "kneeCm": 0.751,
+     "worstCm": 4.882,
+     "shift": 0.506
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-fl",
+    "cycleSeconds": 0.638,
+    "speedMps": 5.3,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.622,
+       "seconds": 0.149,
+       "slideCm": 1.223,
+       "alongCm": -0.894,
+       "acrossCm": 0.008,
+       "peakSlipMps": 0.168,
+       "skimCm": 6.456,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.274,
+       "seconds": 0.149,
+       "slideCm": 1.297,
+       "alongCm": -0.825,
+       "acrossCm": -0.183,
+       "peakSlipMps": 0.17,
+       "skimCm": 24.06,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.26,
+     "worstSlideCm": 1.297,
+     "acrossCm": 0.095,
+     "peakSlipMps": 0.17,
+     "skimCm": 15.258,
+     "floatCm": 0.459,
+     "sinkCm": 0,
+     "contactMs": 149.212,
+     "flightPercent": 53.247,
+     "stepsPerMinute": 188
+    },
+    "knees": {
+     "Left": {
+      "minBend": 28.056,
+      "maxBend": 99.464,
+      "peakDegPerS": 707.288,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 15.899,
+      "maxBend": 99.483,
+      "peakDegPerS": 818.173,
+      "snapDegPerS": 221.898,
+      "snapAt": 0.249
+     }
+    },
+    "hips": {
+     "heightCm": 81.229,
+     "bounceCm": 5.605,
+     "swayCm": 2.238,
+     "surgeCm": 2.206,
+     "peaks": 2,
+     "yawDeg": 16.638,
+     "pitchDeg": 1.832,
+     "rollDeg": 8.125,
+     "chestYawDeg": 7.044,
+     "counterTurn": -0.952
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0.158,
+      "value": 955.434
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.481,
+      "value": 858.222
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.464,
+      "value": 506.757
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.158,
+      "value": 475.353
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.506,
+      "value": 393.808
+     }
+    ],
+    "typicalJump": 233.742,
+    "seam": {
+     "gapDeg": 2.005,
+     "gapCm": 0.807,
+     "joint": "Hips",
+     "jumpDegPerS": 14.638,
+     "elsewhereDegPerS": 14.639
+    },
+    "symmetry": {
+     "against": "jog-fr",
+     "footCm": 1.29,
+     "kneeCm": 0.778,
+     "worstCm": 4.943,
+     "shift": 0.506
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-idle",
+    "cycleSeconds": 8,
+    "speedMps": 0,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 8,
+       "slideCm": 0,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0,
+       "seconds": 8,
+       "slideCm": 0,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0,
+       "skimCm": 0,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 0,
+     "worstSlideCm": 0,
+     "acrossCm": 0,
+     "peakSlipMps": 0,
+     "skimCm": 0,
+     "floatCm": 0.486,
+     "sinkCm": 0,
+     "contactMs": 8000,
+     "flightPercent": 0,
+     "stepsPerMinute": 0
+    },
+    "knees": {
+     "Left": {
+      "minBend": 86.973,
+      "maxBend": 87.85,
+      "peakDegPerS": 0.85,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 113.303,
+      "maxBend": 114.331,
+      "peakDegPerS": 0.747,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 59.226,
+     "bounceCm": 0.378,
+     "swayCm": 2.768,
+     "surgeCm": 1.336,
+     "peaks": 2,
+     "yawDeg": 1.74,
+     "pitchDeg": 0.601,
+     "rollDeg": 1.623,
+     "chestYawDeg": 1.453,
+     "counterTurn": 0.367
+    },
+    "jumps": [
+     {
+      "joint": "LeftArm",
+      "at": 6.983,
+      "value": 0.091
+     },
+     {
+      "joint": "RightArm",
+      "at": 2.967,
+      "value": 0.085
+     },
+     {
+      "joint": "LeftShoulder",
+      "at": 6.917,
+      "value": 0.064
+     },
+     {
+      "joint": "RightUpLeg",
+      "at": 6.842,
+      "value": 0.061
+     },
+     {
+      "joint": "LeftHand",
+      "at": 6.892,
+      "value": 0.055
+     }
+    ],
+    "typicalJump": 0.059,
+    "seam": {
+     "gapDeg": 0.055,
+     "gapCm": 0,
+     "joint": "ToeBase",
+     "jumpDegPerS": 0,
+     "elsewhereDegPerS": 0
+    },
+    "symmetry": null,
+    "peek": null
+   },
+   {
+    "state": "crouch-in-out",
+    "cycleSeconds": 2,
+    "speedMps": 0,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 3.255,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.125,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0,
+       "seconds": 0.25,
+       "slideCm": 1.136,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.567,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.408,
+       "seconds": 0.758,
+       "slideCm": 2.696,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.588,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 1.367,
+       "seconds": 0.633,
+       "slideCm": 0.851,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.145,
+       "skimCm": 0,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.985,
+     "worstSlideCm": 3.255,
+     "acrossCm": 0,
+     "peakSlipMps": 0.588,
+     "skimCm": 0,
+     "floatCm": 0.486,
+     "sinkCm": 0,
+     "contactMs": 910.417,
+     "flightPercent": 0,
+     "stepsPerMinute": 0
+    },
+    "knees": {
+     "Left": {
+      "minBend": 23.895,
+      "maxBend": 87.605,
+      "peakDegPerS": 542.706,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 24.907,
+      "maxBend": 114.151,
+      "peakDegPerS": 790.11,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 73.678,
+     "bounceCm": 26.764,
+     "swayCm": 1.395,
+     "surgeCm": 14.672,
+     "peaks": 0,
+     "yawDeg": 1.064,
+     "pitchDeg": 9.394,
+     "rollDeg": 3.766,
+     "chestYawDeg": 2.357,
+     "counterTurn": 0.237
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.217,
+      "value": 339.994
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0.233,
+      "value": 252.812
+     },
+     {
+      "joint": "RightUpLeg",
+      "at": 0.217,
+      "value": 233.503
+     },
+     {
+      "joint": "LeftUpLeg",
+      "at": 0.225,
+      "value": 193.842
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.242,
+      "value": 119.846
+     }
+    ],
+    "typicalJump": 29.026,
+    "seam": null,
+    "symmetry": null,
+    "peek": null
+   },
+   {
+    "state": "crouch-f",
+    "cycleSeconds": 0.632,
+    "speedMps": 2.7,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.598,
+       "seconds": 0.349,
+       "slideCm": 1.424,
+       "alongCm": -0.332,
+       "acrossCm": 0.101,
+       "peakSlipMps": 0.351,
+       "skimCm": 9.399,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.283,
+       "seconds": 0.349,
+       "slideCm": 1.451,
+       "alongCm": -0.357,
+       "acrossCm": -0.105,
+       "peakSlipMps": 0.351,
+       "skimCm": 9.396,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.437,
+     "worstSlideCm": 1.451,
+     "acrossCm": 0.103,
+     "peakSlipMps": 0.351,
+     "skimCm": 9.397,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 349.03,
+     "flightPercent": 0,
+     "stepsPerMinute": 190
+    },
+    "knees": {
+     "Left": {
+      "minBend": 28.915,
+      "maxBend": 119.304,
+      "peakDegPerS": 943.182,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 28.74,
+      "maxBend": 119.323,
+      "peakDegPerS": 945.922,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 65.27,
+     "bounceCm": 2.195,
+     "swayCm": 3.792,
+     "surgeCm": 1.065,
+     "peaks": 2,
+     "yawDeg": 19.037,
+     "pitchDeg": 0.559,
+     "rollDeg": 8.569,
+     "chestYawDeg": 6.798,
+     "counterTurn": -0.945
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.316,
+      "value": 811.861
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0,
+      "value": 804.217
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.366,
+      "value": 525.644
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.05,
+      "value": 525.62
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.316,
+      "value": 410.275
+     }
+    ],
+    "typicalJump": 205.262,
+    "seam": {
+     "gapDeg": 0.055,
+     "gapCm": 0,
+     "joint": "Head",
+     "jumpDegPerS": 3.573,
+     "elsewhereDegPerS": 3.573
+    },
+    "symmetry": {
+     "against": "its own other half",
+     "footCm": 0.086,
+     "kneeCm": 0.027,
+     "worstCm": 0.145,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-fr",
+    "cycleSeconds": 0.635,
+    "speedMps": 2.55,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.61,
+       "seconds": 0.351,
+       "slideCm": 1.32,
+       "alongCm": -0.272,
+       "acrossCm": 0.141,
+       "peakSlipMps": 0.319,
+       "skimCm": 6.938,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.292,
+       "seconds": 0.351,
+       "slideCm": 1.346,
+       "alongCm": -0.309,
+       "acrossCm": -0.042,
+       "peakSlipMps": 0.319,
+       "skimCm": 6.182,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.333,
+     "worstSlideCm": 1.346,
+     "acrossCm": 0.091,
+     "peakSlipMps": 0.319,
+     "skimCm": 6.56,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 350.877,
+     "flightPercent": 0,
+     "stepsPerMinute": 189
+    },
+    "knees": {
+     "Left": {
+      "minBend": 26.696,
+      "maxBend": 118.508,
+      "peakDegPerS": 931.59,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 32.359,
+      "maxBend": 117.941,
+      "peakDegPerS": 856.671,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 66.955,
+     "bounceCm": 2.213,
+     "swayCm": 3.769,
+     "surgeCm": 1.319,
+     "peaks": 2,
+     "yawDeg": 18.604,
+     "pitchDeg": 2.332,
+     "rollDeg": 7.882,
+     "chestYawDeg": 6.657,
+     "counterTurn": -0.947
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0,
+      "value": 974.94
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.317,
+      "value": 723.416
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.368,
+      "value": 476.902
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.05,
+      "value": 475.21
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0,
+      "value": 456.995
+     }
+    ],
+    "typicalJump": 193.345,
+    "seam": {
+     "gapDeg": 0.058,
+     "gapCm": 0,
+     "joint": "Leg",
+     "jumpDegPerS": 974.94,
+     "elsewhereDegPerS": 723.416
+    },
+    "symmetry": {
+     "against": "crouch-fl",
+     "footCm": 0.087,
+     "kneeCm": 0.037,
+     "worstCm": 0.16,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-r",
+    "cycleSeconds": 0.638,
+    "speedMps": 2.4,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.613,
+       "seconds": 0.348,
+       "slideCm": 0.964,
+       "alongCm": -0.42,
+       "acrossCm": 0.148,
+       "peakSlipMps": 0.084,
+       "skimCm": 6.162,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.307,
+       "seconds": 0.356,
+       "slideCm": 2.165,
+       "alongCm": 0.664,
+       "acrossCm": -0.125,
+       "peakSlipMps": 1.157,
+       "skimCm": 1.733,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.565,
+     "worstSlideCm": 2.165,
+     "acrossCm": 0.137,
+     "peakSlipMps": 1.157,
+     "skimCm": 3.948,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 352.307,
+     "flightPercent": 0,
+     "stepsPerMinute": 188
+    },
+    "knees": {
+     "Left": {
+      "minBend": 29.483,
+      "maxBend": 118.155,
+      "peakDegPerS": 882.295,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 39.294,
+      "maxBend": 117.999,
+      "peakDegPerS": 765.723,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 67.892,
+     "bounceCm": 2.218,
+     "swayCm": 3.719,
+     "surgeCm": 1.59,
+     "peaks": 2,
+     "yawDeg": 18.02,
+     "pitchDeg": 3.532,
+     "rollDeg": 6.555,
+     "chestYawDeg": 6.418,
+     "counterTurn": -0.95
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0,
+      "value": 806.831
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.025,
+      "value": 460.779
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.058,
+      "value": 436.956
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.373,
+      "value": 432.073
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0,
+      "value": 375.605
+     }
+    ],
+    "typicalJump": 172.667,
+    "seam": {
+     "gapDeg": 1.918,
+     "gapCm": 0.854,
+     "joint": "Leg",
+     "jumpDegPerS": 806.831,
+     "elsewhereDegPerS": 399.639
+    },
+    "symmetry": {
+     "against": "crouch-l",
+     "footCm": 1.111,
+     "kneeCm": 0.555,
+     "worstCm": 3.996,
+     "shift": 0.506
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-br",
+    "cycleSeconds": 0.613,
+    "speedMps": 2.3,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 0.348,
+       "slideCm": 1.043,
+       "alongCm": 0.439,
+       "acrossCm": 0.007,
+       "peakSlipMps": 0.654,
+       "skimCm": 1.18,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.306,
+       "seconds": 0.348,
+       "slideCm": 1.176,
+       "alongCm": 0.546,
+       "acrossCm": -0.031,
+       "peakSlipMps": 0.777,
+       "skimCm": 3.475,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.109,
+     "worstSlideCm": 1.176,
+     "acrossCm": 0.019,
+     "peakSlipMps": 0.777,
+     "skimCm": 2.328,
+     "floatCm": 0.522,
+     "sinkCm": 0,
+     "contactMs": 347.704,
+     "flightPercent": 0,
+     "stepsPerMinute": 195.879
+    },
+    "knees": {
+     "Left": {
+      "minBend": 41.099,
+      "maxBend": 115.965,
+      "peakDegPerS": 1026.297,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 38.531,
+      "maxBend": 115.972,
+      "peakDegPerS": 1072.033,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 67.883,
+     "bounceCm": 2.215,
+     "swayCm": 3.834,
+     "surgeCm": 1.378,
+     "peaks": 2,
+     "yawDeg": 18.179,
+     "pitchDeg": 2.857,
+     "rollDeg": 6.556,
+     "chestYawDeg": 6.683,
+     "counterTurn": -0.969
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0.356,
+      "value": 628.344
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.05,
+      "value": 617.205
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.05,
+      "value": 495.662
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.356,
+      "value": 481.744
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.58,
+      "value": 283.695
+     }
+    ],
+    "typicalJump": 178.587,
+    "seam": {
+     "gapDeg": 3.7,
+     "gapCm": 1.905,
+     "joint": "Hips",
+     "jumpDegPerS": 15.578,
+     "elsewhereDegPerS": 15.577
+    },
+    "symmetry": {
+     "against": "crouch-bl",
+     "footCm": 0.09,
+     "kneeCm": 0.029,
+     "worstCm": 0.138,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-b",
+    "cycleSeconds": 0.625,
+    "speedMps": 2.2,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 0.358,
+       "slideCm": 1.599,
+       "alongCm": 0.997,
+       "acrossCm": 0.025,
+       "peakSlipMps": 1.092,
+       "skimCm": 1.609,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.308,
+       "seconds": 0.358,
+       "slideCm": 1.218,
+       "alongCm": 0.31,
+       "acrossCm": -0.038,
+       "peakSlipMps": 0.675,
+       "skimCm": 3.213,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.409,
+     "worstSlideCm": 1.599,
+     "acrossCm": 0.031,
+     "peakSlipMps": 1.092,
+     "skimCm": 2.411,
+     "floatCm": 0.522,
+     "sinkCm": 0,
+     "contactMs": 358.333,
+     "flightPercent": 0,
+     "stepsPerMinute": 192
+    },
+    "knees": {
+     "Left": {
+      "minBend": 42.763,
+      "maxBend": 115.908,
+      "peakDegPerS": 985.543,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 42.416,
+      "maxBend": 115.999,
+      "peakDegPerS": 991.268,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 67.886,
+     "bounceCm": 2.197,
+     "swayCm": 3.868,
+     "surgeCm": 1.113,
+     "peaks": 2,
+     "yawDeg": 18.511,
+     "pitchDeg": 0.485,
+     "rollDeg": 6.927,
+     "chestYawDeg": 6.564,
+     "counterTurn": -0.971
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0.367,
+      "value": 568.198
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.05,
+      "value": 556.861
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.05,
+      "value": 455.245
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.367,
+      "value": 433.896
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.283,
+      "value": 274.297
+     }
+    ],
+    "typicalJump": 169.039,
+    "seam": {
+     "gapDeg": 0.051,
+     "gapCm": 0,
+     "joint": "Spine",
+     "jumpDegPerS": 7.474,
+     "elsewhereDegPerS": 7.468
+    },
+    "symmetry": {
+     "against": "its own other half",
+     "footCm": 0.12,
+     "kneeCm": 0.052,
+     "worstCm": 1.136,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-bl",
+    "cycleSeconds": 0.613,
+    "speedMps": 2.3,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 0.348,
+       "slideCm": 1.156,
+       "alongCm": 0.556,
+       "acrossCm": 0.03,
+       "peakSlipMps": 0.781,
+       "skimCm": 3.497,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.306,
+       "seconds": 0.348,
+       "slideCm": 1.063,
+       "alongCm": 0.43,
+       "acrossCm": -0.007,
+       "peakSlipMps": 0.65,
+       "skimCm": 1.173,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.11,
+     "worstSlideCm": 1.156,
+     "acrossCm": 0.018,
+     "peakSlipMps": 0.781,
+     "skimCm": 2.335,
+     "floatCm": 0.522,
+     "sinkCm": 0,
+     "contactMs": 347.704,
+     "flightPercent": 0,
+     "stepsPerMinute": 195.879
+    },
+    "knees": {
+     "Left": {
+      "minBend": 38.783,
+      "maxBend": 115.972,
+      "peakDegPerS": 1068.328,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 40.892,
+      "maxBend": 115.965,
+      "peakDegPerS": 1029.332,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 67.883,
+     "bounceCm": 2.216,
+     "swayCm": 3.831,
+     "surgeCm": 1.353,
+     "peaks": 2,
+     "yawDeg": 18.179,
+     "pitchDeg": 2.857,
+     "rollDeg": 6.556,
+     "chestYawDeg": 6.389,
+     "counterTurn": -0.97
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.05,
+      "value": 631.837
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0.356,
+      "value": 613.013
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.356,
+      "value": 493.38
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.05,
+      "value": 483.753
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.273,
+      "value": 283.766
+     }
+    ],
+    "typicalJump": 178.385,
+    "seam": {
+     "gapDeg": 3.512,
+     "gapCm": 1.905,
+     "joint": "Spine1",
+     "jumpDegPerS": 7.361,
+     "elsewhereDegPerS": 7.154
+    },
+    "symmetry": {
+     "against": "crouch-br",
+     "footCm": 0.09,
+     "kneeCm": 0.029,
+     "worstCm": 0.138,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-l",
+    "cycleSeconds": 0.638,
+    "speedMps": 2.4,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.622,
+       "seconds": 0.348,
+       "slideCm": 0.948,
+       "alongCm": -0.441,
+       "acrossCm": -0.009,
+       "peakSlipMps": 0.084,
+       "skimCm": 3.493,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.29,
+       "seconds": 0.348,
+       "slideCm": 1.207,
+       "alongCm": -0.266,
+       "acrossCm": -0.175,
+       "peakSlipMps": 0.256,
+       "skimCm": 7.007,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.077,
+     "worstSlideCm": 1.207,
+     "acrossCm": 0.092,
+     "peakSlipMps": 0.256,
+     "skimCm": 5.25,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 348.162,
+     "flightPercent": 0,
+     "stepsPerMinute": 188
+    },
+    "knees": {
+     "Left": {
+      "minBend": 39.158,
+      "maxBend": 117.906,
+      "peakDegPerS": 766.648,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 31.185,
+      "maxBend": 118.15,
+      "peakDegPerS": 883.413,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 67.893,
+     "bounceCm": 2.22,
+     "swayCm": 3.701,
+     "surgeCm": 1.611,
+     "peaks": 2,
+     "yawDeg": 18.016,
+     "pitchDeg": 3.532,
+     "rollDeg": 6.557,
+     "chestYawDeg": 6.609,
+     "counterTurn": -0.949
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0,
+      "value": 522.483
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.323,
+      "value": 503.736
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.373,
+      "value": 435.278
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.058,
+      "value": 426.555
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.356,
+      "value": 317.377
+     }
+    ],
+    "typicalJump": 169.71,
+    "seam": {
+     "gapDeg": 1.598,
+     "gapCm": 0.734,
+     "joint": "Leg",
+     "jumpDegPerS": 522.483,
+     "elsewhereDegPerS": 503.736
+    },
+    "symmetry": {
+     "against": "crouch-r",
+     "footCm": 1.111,
+     "kneeCm": 0.555,
+     "worstCm": 3.996,
+     "shift": 0.494
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-fl",
+    "cycleSeconds": 0.635,
+    "speedMps": 2.55,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.61,
+       "seconds": 0.351,
+       "slideCm": 1.32,
+       "alongCm": -0.284,
+       "acrossCm": 0.04,
+       "peakSlipMps": 0.319,
+       "skimCm": 6.184,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.292,
+       "seconds": 0.351,
+       "slideCm": 1.346,
+       "alongCm": -0.297,
+       "acrossCm": -0.147,
+       "peakSlipMps": 0.319,
+       "skimCm": 6.942,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.333,
+     "worstSlideCm": 1.346,
+     "acrossCm": 0.093,
+     "peakSlipMps": 0.319,
+     "skimCm": 6.563,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 350.877,
+     "flightPercent": 0,
+     "stepsPerMinute": 189
+    },
+    "knees": {
+     "Left": {
+      "minBend": 32.625,
+      "maxBend": 117.941,
+      "peakDegPerS": 853.435,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 26.695,
+      "maxBend": 118.55,
+      "peakDegPerS": 931.835,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 66.917,
+     "bounceCm": 2.212,
+     "swayCm": 3.758,
+     "surgeCm": 1.349,
+     "peaks": 2,
+     "yawDeg": 18.604,
+     "pitchDeg": 2.332,
+     "rollDeg": 7.882,
+     "chestYawDeg": 6.748,
+     "counterTurn": -0.945
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.317,
+      "value": 976.576
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0,
+      "value": 717.489
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.05,
+      "value": 476.882
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.368,
+      "value": 475.235
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.317,
+      "value": 458.146
+     }
+    ],
+    "typicalJump": 193.424,
+    "seam": {
+     "gapDeg": 0.058,
+     "gapCm": 0,
+     "joint": "Hips",
+     "jumpDegPerS": 14.796,
+     "elsewhereDegPerS": 14.798
+    },
+    "symmetry": {
+     "against": "crouch-fr",
+     "footCm": 0.087,
+     "kneeCm": 0.037,
+     "worstCm": 0.16,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "peek-l",
+    "cycleSeconds": 2,
+    "speedMps": 0,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 0,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 0.709,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.025,
+       "skimCm": 0,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 0.355,
+     "worstSlideCm": 0.709,
+     "acrossCm": 0,
+     "peakSlipMps": 0.025,
+     "skimCm": 0,
+     "floatCm": 0.509,
+     "sinkCm": 0,
+     "contactMs": 2000,
+     "flightPercent": 0,
+     "stepsPerMinute": 0
+    },
+    "knees": {
+     "Left": {
+      "minBend": 23.988,
+      "maxBend": 43.099,
+      "peakDegPerS": 175.597,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 24.907,
+      "maxBend": 37.471,
+      "peakDegPerS": 102.12,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 84.816,
+     "bounceCm": 2.836,
+     "swayCm": 15.421,
+     "surgeCm": 0.972,
+     "peaks": 0,
+     "yawDeg": 3.55,
+     "pitchDeg": 2.94,
+     "rollDeg": 9.72,
+     "chestYawDeg": 4.704,
+     "counterTurn": 0.939
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0.208,
+      "value": 119.842
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.208,
+      "value": 85.284
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.208,
+      "value": 78.265
+     },
+     {
+      "joint": "LeftHand",
+      "at": 1.108,
+      "value": 76.483
+     },
+     {
+      "joint": "LeftUpLeg",
+      "at": 0.208,
+      "value": 72.279
+     }
+    ],
+    "typicalJump": 12.199,
+    "seam": null,
+    "symmetry": null,
+    "peek": {
+     "headCm": 40.22,
+     "eyeCm": 40.22,
+     "chestCm": 23.205,
+     "hipsCm": 15.389,
+     "footCm": 4.699,
+     "headRollDeg": 12.994,
+     "chestRollDeg": 30.245,
+     "bendDeg": {
+      "Hips": 10.021,
+      "Spine": 7.684,
+      "Spine1": 7.259,
+      "Spine2": 6.406,
+      "Neck": 9.113,
+      "Head": 9.183
+     },
+     "reachMs": 216.667
+    }
+   },
+   {
+    "state": "peek-r",
+    "cycleSeconds": 2,
+    "speedMps": 0,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 0.677,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.024,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 0,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0,
+       "skimCm": 0,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 0.339,
+     "worstSlideCm": 0.677,
+     "acrossCm": 0,
+     "peakSlipMps": 0.024,
+     "skimCm": 0,
+     "floatCm": 0.545,
+     "sinkCm": 0,
+     "contactMs": 2000,
+     "flightPercent": 0,
+     "stepsPerMinute": 0
+    },
+    "knees": {
+     "Left": {
+      "minBend": 23.988,
+      "maxBend": 36.46,
+      "peakDegPerS": 90.965,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 24.907,
+      "maxBend": 46.471,
+      "peakDegPerS": 190.406,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 84.818,
+     "bounceCm": 2.833,
+     "swayCm": 15.089,
+     "surgeCm": 1.021,
+     "peaks": 0,
+     "yawDeg": 2.883,
+     "pitchDeg": 3.926,
+     "rollDeg": 9.557,
+     "chestYawDeg": 2.241,
+     "counterTurn": -0.894
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.208,
+      "value": 129.762
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.208,
+      "value": 98.394
+     },
+     {
+      "joint": "RightArm",
+      "at": 1.108,
+      "value": 83.44
+     },
+     {
+      "joint": "RightHand",
+      "at": 1.108,
+      "value": 80.535
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.208,
+      "value": 75.468
+     }
+    ],
+    "typicalJump": 13.185,
+    "seam": null,
+    "symmetry": null,
+    "peek": {
+     "headCm": 39.78,
+     "eyeCm": 39.78,
+     "chestCm": 21.759,
+     "hipsCm": 13.379,
+     "footCm": 4.694,
+     "headRollDeg": 12.994,
+     "chestRollDeg": 31.838,
+     "bendDeg": {
+      "Hips": 10.702,
+      "Spine": 8.047,
+      "Spine1": 7.581,
+      "Spine2": 6.674,
+      "Neck": 10.137,
+      "Head": 10.234
+     },
+     "reachMs": 216.667
+    }
+   },
+   {
+    "state": "crouch-peek-l",
+    "cycleSeconds": 2,
+    "speedMps": 0,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 0,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 0,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0,
+       "skimCm": 0,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 0,
+     "worstSlideCm": 0,
+     "acrossCm": 0,
+     "peakSlipMps": 0,
+     "skimCm": 0,
+     "floatCm": 0.486,
+     "sinkCm": 0,
+     "contactMs": 2000,
+     "flightPercent": 0,
+     "stepsPerMinute": 0
+    },
+    "knees": {
+     "Left": {
+      "minBend": 86.455,
+      "maxBend": 87.927,
+      "peakDegPerS": 14.91,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 100.723,
+      "maxBend": 113.723,
+      "peakDegPerS": 90.683,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 59.764,
+     "bounceCm": 1.25,
+     "swayCm": 15.894,
+     "surgeCm": 0.54,
+     "peaks": 0,
+     "yawDeg": 3.051,
+     "pitchDeg": 2.89,
+     "rollDeg": 9.351,
+     "chestYawDeg": 1.231,
+     "counterTurn": 0.604
+    },
+    "jumps": [
+     {
+      "joint": "RightFoot",
+      "at": 0.208,
+      "value": 100.194
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.208,
+      "value": 86.731
+     },
+     {
+      "joint": "RightHand",
+      "at": 1.108,
+      "value": 77.053
+     },
+     {
+      "joint": "LeftShoulder",
+      "at": 1.108,
+      "value": 72.946
+     },
+     {
+      "joint": "LeftHand",
+      "at": 1.108,
+      "value": 64.666
+     }
+    ],
+    "typicalJump": 11.586,
+    "seam": null,
+    "symmetry": null,
+    "peek": {
+     "headCm": 40.22,
+     "eyeCm": 40.22,
+     "chestCm": 23.571,
+     "hipsCm": 15.862,
+     "footCm": 0,
+     "headRollDeg": 12.994,
+     "chestRollDeg": 28.322,
+     "bendDeg": {
+      "Hips": 9.767,
+      "Spine": 7.49,
+      "Spine1": 7.07,
+      "Spine2": 6.236,
+      "Neck": 9.076,
+      "Head": 9.315
+     },
+     "reachMs": 216.667
+    }
+   },
+   {
+    "state": "crouch-peek-r",
+    "cycleSeconds": 2,
+    "speedMps": 0,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 0.677,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.024,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 0,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0,
+       "skimCm": 0,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 0.339,
+     "worstSlideCm": 0.677,
+     "acrossCm": 0,
+     "peakSlipMps": 0.024,
+     "skimCm": 0,
+     "floatCm": 0.486,
+     "sinkCm": 0,
+     "contactMs": 2000,
+     "flightPercent": 0,
+     "stepsPerMinute": 0
+    },
+    "knees": {
+     "Left": {
+      "minBend": 81.785,
+      "maxBend": 87.515,
+      "peakDegPerS": 44.872,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 113.495,
+      "maxBend": 115.476,
+      "peakDegPerS": 33.032,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 59.766,
+     "bounceCm": 1.255,
+     "swayCm": 15.574,
+     "surgeCm": 0.593,
+     "peaks": 0,
+     "yawDeg": 2.457,
+     "pitchDeg": 3.82,
+     "rollDeg": 9.185,
+     "chestYawDeg": 5.537,
+     "counterTurn": -0.958
+    },
+    "jumps": [
+     {
+      "joint": "LeftFoot",
+      "at": 0.208,
+      "value": 122.601
+     },
+     {
+      "joint": "RightArm",
+      "at": 1.108,
+      "value": 100.636
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.208,
+      "value": 99.801
+     },
+     {
+      "joint": "RightForeArm",
+      "at": 1.108,
+      "value": 89.519
+     },
+     {
+      "joint": "RightHand",
+      "at": 1.108,
+      "value": 87.013
+     }
+    ],
+    "typicalJump": 14.413,
+    "seam": null,
+    "symmetry": null,
+    "peek": {
+     "headCm": 39.78,
+     "eyeCm": 39.78,
+     "chestCm": 22.152,
+     "hipsCm": 13.889,
+     "footCm": 4.694,
+     "headRollDeg": 12.994,
+     "chestRollDeg": 29.46,
+     "bendDeg": {
+      "Hips": 10.519,
+      "Spine": 7.855,
+      "Spine1": 7.354,
+      "Spine2": 6.438,
+      "Neck": 10.003,
+      "Head": 10.354
+     },
+     "reachMs": 216.667
+    }
+   }
+  ],
+  "firstPerson": [
+   {
+    "state": "idle",
+    "cycleSeconds": 8,
+    "speedMps": 0,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 8,
+       "slideCm": 1.8,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.004,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0,
+       "seconds": 8,
+       "slideCm": 1.8,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.004,
+       "skimCm": 0,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.8,
+     "worstSlideCm": 1.8,
+     "acrossCm": 0,
+     "peakSlipMps": 0.004,
+     "skimCm": 0,
+     "floatCm": 0.692,
+     "sinkCm": 0,
+     "contactMs": 8000,
+     "flightPercent": 0,
+     "stepsPerMinute": 0
+    },
+    "knees": {
+     "Left": {
+      "minBend": 23.583,
+      "maxBend": 25.332,
+      "peakDegPerS": 1.547,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 24.34,
+      "maxBend": 27.769,
+      "peakDegPerS": 2.743,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 85.987,
+     "bounceCm": 0.378,
+     "swayCm": 2.806,
+     "surgeCm": 1.176,
+     "peaks": 2,
+     "yawDeg": 1.64,
+     "pitchDeg": 0.518,
+     "rollDeg": 1.42,
+     "chestYawDeg": 1.129,
+     "counterTurn": 0.137
+    },
+    "jumps": [
+     {
+      "joint": "RightArm",
+      "at": 6.908,
+      "value": 0.11
+     },
+     {
+      "joint": "LeftArm",
+      "at": 6.933,
+      "value": 0.102
+     },
+     {
+      "joint": "RightForeArm",
+      "at": 6.883,
+      "value": 0.084
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.633,
+      "value": 0.073
+     },
+     {
+      "joint": "LeftShoulder",
+      "at": 6.975,
+      "value": 0.062
+     }
+    ],
+    "typicalJump": 0.068,
+    "seam": {
+     "gapDeg": 0.055,
+     "gapCm": 0,
+     "joint": "ToeBase",
+     "jumpDegPerS": 0,
+     "elsewhereDegPerS": 0
+    },
+    "symmetry": null,
+    "peek": null
+   },
+   {
+    "state": "sprint",
+    "cycleSeconds": 0.522,
+    "speedMps": 8.6,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.48,
+       "seconds": 0.099,
+       "slideCm": 1.264,
+       "alongCm": -1.071,
+       "acrossCm": 0.1,
+       "peakSlipMps": 0.27,
+       "skimCm": 30.343,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.215,
+       "seconds": 0.108,
+       "slideCm": 4.555,
+       "alongCm": 2.269,
+       "acrossCm": -0.11,
+       "peakSlipMps": 3.848,
+       "skimCm": 29.909,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 2.909,
+     "worstSlideCm": 4.555,
+     "acrossCm": 0.105,
+     "peakSlipMps": 3.848,
+     "skimCm": 30.126,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 103.52,
+     "flightPercent": 60.317,
+     "stepsPerMinute": 230
+    },
+    "knees": {
+     "Left": {
+      "minBend": 16.336,
+      "maxBend": 119.94,
+      "peakDegPerS": 1043.147,
+      "snapDegPerS": 832.351,
+      "snapAt": 0.464
+     },
+     "Right": {
+      "minBend": 16.487,
+      "maxBend": 119.973,
+      "peakDegPerS": 1087.38,
+      "snapDegPerS": 864.342,
+      "snapAt": 0.207
+     }
+    },
+    "hips": {
+     "heightCm": 81.017,
+     "bounceCm": 1.827,
+     "swayCm": 2.526,
+     "surgeCm": 2.014,
+     "peaks": 2,
+     "yawDeg": 21.596,
+     "pitchDeg": 0.778,
+     "rollDeg": 6.546,
+     "chestYawDeg": 14.544,
+     "counterTurn": -0.954
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0.099,
+      "value": 1180.703
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.364,
+      "value": 1153.248
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0,
+      "value": 1025.838
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.265,
+      "value": 886.636
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.133,
+      "value": 681.91
+     }
+    ],
+    "typicalJump": 470.419,
+    "seam": {
+     "gapDeg": 0.153,
+     "gapCm": 0.016,
+     "joint": "Foot",
+     "jumpDegPerS": 1025.838,
+     "elsewhereDegPerS": 886.636
+    },
+    "symmetry": {
+     "against": "its own other half",
+     "footCm": 0.195,
+     "kneeCm": 0.12,
+     "worstCm": 2.458,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-f",
+    "cycleSeconds": 0.638,
+    "speedMps": 5.6,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.597,
+       "seconds": 0.141,
+       "slideCm": 1.249,
+       "alongCm": -0.916,
+       "acrossCm": 0.08,
+       "peakSlipMps": 0.18,
+       "skimCm": 19.969,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.274,
+       "seconds": 0.149,
+       "slideCm": 3.246,
+       "alongCm": 1.015,
+       "acrossCm": -0.089,
+       "peakSlipMps": 2.365,
+       "skimCm": 20.053,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 2.248,
+     "worstSlideCm": 3.246,
+     "acrossCm": 0.084,
+     "peakSlipMps": 2.365,
+     "skimCm": 20.011,
+     "floatCm": 0.459,
+     "sinkCm": 0,
+     "contactMs": 145.068,
+     "flightPercent": 54.545,
+     "stepsPerMinute": 188
+    },
+    "knees": {
+     "Left": {
+      "minBend": 19.118,
+      "maxBend": 104,
+      "peakDegPerS": 797.822,
+      "snapDegPerS": 209.797,
+      "snapAt": 0.572
+     },
+     "Right": {
+      "minBend": 19.01,
+      "maxBend": 103.91,
+      "peakDegPerS": 691.514,
+      "snapDegPerS": 221.907,
+      "snapAt": 0.249
+     }
+    },
+    "hips": {
+     "heightCm": 81.544,
+     "bounceCm": 1.967,
+     "swayCm": 2.326,
+     "surgeCm": 2.04,
+     "peaks": 2,
+     "yawDeg": 17.602,
+     "pitchDeg": 0.697,
+     "rollDeg": 7.947,
+     "chestYawDeg": 8.023,
+     "counterTurn": -0.955
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.473,
+      "value": 947.89
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0.149,
+      "value": 932.961
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.141,
+      "value": 488.536
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.464,
+      "value": 473.258
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.182,
+      "value": 411.275
+     }
+    ],
+    "typicalJump": 241.619,
+    "seam": {
+     "gapDeg": 2.67,
+     "gapCm": 1.045,
+     "joint": "Spine",
+     "jumpDegPerS": 8.053,
+     "elsewhereDegPerS": 8.054
+    },
+    "symmetry": {
+     "against": "its own other half",
+     "footCm": 0.13,
+     "kneeCm": 0.062,
+     "worstCm": 2.29,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-fr",
+    "cycleSeconds": 0.638,
+    "speedMps": 5.3,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.589,
+       "seconds": 0.149,
+       "slideCm": 1.127,
+       "alongCm": -0.872,
+       "acrossCm": 0.151,
+       "peakSlipMps": 0.152,
+       "skimCm": 23.734,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.298,
+       "seconds": 0.158,
+       "slideCm": 2.774,
+       "alongCm": 0.505,
+       "acrossCm": -0.101,
+       "peakSlipMps": 1.643,
+       "skimCm": 6.077,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.95,
+     "worstSlideCm": 2.774,
+     "acrossCm": 0.126,
+     "peakSlipMps": 1.643,
+     "skimCm": 14.906,
+     "floatCm": 0.459,
+     "sinkCm": 0,
+     "contactMs": 153.357,
+     "flightPercent": 51.948,
+     "stepsPerMinute": 188
+    },
+    "knees": {
+     "Left": {
+      "minBend": 20.441,
+      "maxBend": 99.473,
+      "peakDegPerS": 820.937,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 31.321,
+      "maxBend": 99.488,
+      "peakDegPerS": 569.066,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 80.572,
+     "bounceCm": 1.967,
+     "swayCm": 1.739,
+     "surgeCm": 2.448,
+     "peaks": 2,
+     "yawDeg": 16.64,
+     "pitchDeg": 1.833,
+     "rollDeg": 8.13,
+     "chestYawDeg": 6.959,
+     "counterTurn": -0.956
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.481,
+      "value": 878.874
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0.149,
+      "value": 797.194
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.464,
+      "value": 527.009
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.141,
+      "value": 432.054
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.506,
+      "value": 393.186
+     }
+    ],
+    "typicalJump": 223.45,
+    "seam": {
+     "gapDeg": 2.651,
+     "gapCm": 1.041,
+     "joint": "Hips",
+     "jumpDegPerS": 14.638,
+     "elsewhereDegPerS": 14.639
+    },
+    "symmetry": {
+     "against": "jog-fl",
+     "footCm": 1.262,
+     "kneeCm": 0.729,
+     "worstCm": 5.098,
+     "shift": 0.506
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-r",
+    "cycleSeconds": 0.638,
+    "speedMps": 5,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.58,
+       "seconds": 0.158,
+       "slideCm": 1.243,
+       "alongCm": -0.748,
+       "acrossCm": 0.213,
+       "peakSlipMps": 0.153,
+       "skimCm": 27.096,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.298,
+       "seconds": 0.158,
+       "slideCm": 2.396,
+       "alongCm": 0.191,
+       "acrossCm": -0.098,
+       "peakSlipMps": 1.309,
+       "skimCm": 5.235,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.82,
+     "worstSlideCm": 2.396,
+     "acrossCm": 0.156,
+     "peakSlipMps": 1.309,
+     "skimCm": 16.166,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 157.502,
+     "flightPercent": 50.649,
+     "stepsPerMinute": 188
+    },
+    "knees": {
+     "Left": {
+      "minBend": 21.871,
+      "maxBend": 96.454,
+      "peakDegPerS": 828.384,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 34.328,
+      "maxBend": 96.048,
+      "peakDegPerS": 523.958,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 80.072,
+     "bounceCm": 1.971,
+     "swayCm": 1.022,
+     "surgeCm": 2.335,
+     "peaks": 2,
+     "yawDeg": 15.713,
+     "pitchDeg": 3.513,
+     "rollDeg": 8.234,
+     "chestYawDeg": 5.966,
+     "counterTurn": -0.957
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.481,
+      "value": 836.799
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0,
+      "value": 739.29
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.464,
+      "value": 466.312
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.149,
+      "value": 459.47
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.191,
+      "value": 378.195
+     }
+    ],
+    "typicalJump": 214.243,
+    "seam": {
+     "gapDeg": 2.628,
+     "gapCm": 1.035,
+     "joint": "Hips",
+     "jumpDegPerS": 14.046,
+     "elsewhereDegPerS": 14.039
+    },
+    "symmetry": {
+     "against": "jog-l",
+     "footCm": 1.209,
+     "kneeCm": 0.702,
+     "worstCm": 5.022,
+     "shift": 0.494
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-br",
+    "cycleSeconds": 0.521,
+    "speedMps": 4.7,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.008,
+       "seconds": 0.16,
+       "slideCm": 2.689,
+       "alongCm": 1.67,
+       "acrossCm": 0.135,
+       "peakSlipMps": 1.906,
+       "skimCm": 3.037,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.269,
+       "seconds": 0.151,
+       "slideCm": 0.563,
+       "alongCm": -0.032,
+       "acrossCm": -0.062,
+       "peakSlipMps": 0.177,
+       "skimCm": 2.206,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.626,
+     "worstSlideCm": 2.689,
+     "acrossCm": 0.098,
+     "peakSlipMps": 1.906,
+     "skimCm": 2.622,
+     "floatCm": 0.501,
+     "sinkCm": 0,
+     "contactMs": 155.365,
+     "flightPercent": 40.323,
+     "stepsPerMinute": 230.466
+    },
+    "knees": {
+     "Left": {
+      "minBend": 32.618,
+      "maxBend": 100.003,
+      "peakDegPerS": 905.024,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 27.668,
+      "maxBend": 101.3,
+      "peakDegPerS": 1240.038,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 77.122,
+     "bounceCm": 1.272,
+     "swayCm": 0.925,
+     "surgeCm": 1.943,
+     "peaks": 2,
+     "yawDeg": 12.2,
+     "pitchDeg": 1.356,
+     "rollDeg": 8.408,
+     "chestYawDeg": 6.201,
+     "counterTurn": -0.962
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.47,
+      "value": 900.068
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0.176,
+      "value": 766.111
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.176,
+      "value": 591.01
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.428,
+      "value": 576.313
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.445,
+      "value": 527.611
+     }
+    ],
+    "typicalJump": 298.942,
+    "seam": {
+     "gapDeg": 0.054,
+     "gapCm": 0,
+     "joint": "UpLeg",
+     "jumpDegPerS": 431.418,
+     "elsewhereDegPerS": 319.324
+    },
+    "symmetry": {
+     "against": "jog-bl",
+     "footCm": 0.094,
+     "kneeCm": 0.044,
+     "worstCm": 0.239,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-b",
+    "cycleSeconds": 0.531,
+    "speedMps": 4.5,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 0.166,
+       "slideCm": 1.059,
+       "alongCm": 0.309,
+       "acrossCm": 0.012,
+       "peakSlipMps": 0.557,
+       "skimCm": 2.516,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.265,
+       "seconds": 0.166,
+       "slideCm": 1.095,
+       "alongCm": 0.31,
+       "acrossCm": -0.013,
+       "peakSlipMps": 0.566,
+       "skimCm": 2.582,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.077,
+     "worstSlideCm": 1.095,
+     "acrossCm": 0.013,
+     "peakSlipMps": 0.566,
+     "skimCm": 2.549,
+     "floatCm": 0.498,
+     "sinkCm": 0,
+     "contactMs": 165.929,
+     "flightPercent": 37.5,
+     "stepsPerMinute": 226
+    },
+    "knees": {
+     "Left": {
+      "minBend": 27.731,
+      "maxBend": 98.524,
+      "peakDegPerS": 1150.264,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 27.833,
+      "maxBend": 98.534,
+      "peakDegPerS": 1162.214,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 78.354,
+     "bounceCm": 1.266,
+     "swayCm": 1.622,
+     "surgeCm": 1.485,
+     "peaks": 2,
+     "yawDeg": 12.237,
+     "pitchDeg": 0.437,
+     "rollDeg": 8.623,
+     "chestYawDeg": 6.201,
+     "counterTurn": -0.962
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.423,
+      "value": 746.947
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0.158,
+      "value": 728.403
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.431,
+      "value": 441.398
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.166,
+      "value": 434.248
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.05,
+      "value": 416.739
+     }
+    ],
+    "typicalJump": 294.508,
+    "seam": {
+     "gapDeg": 0.054,
+     "gapCm": 0,
+     "joint": "UpLeg",
+     "jumpDegPerS": 390.061,
+     "elsewhereDegPerS": 386.663
+    },
+    "symmetry": {
+     "against": "its own other half",
+     "footCm": 0.093,
+     "kneeCm": 0.039,
+     "worstCm": 0.207,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-bl",
+    "cycleSeconds": 0.521,
+    "speedMps": 4.7,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.008,
+       "seconds": 0.151,
+       "slideCm": 0.54,
+       "alongCm": -0.028,
+       "acrossCm": 0.061,
+       "peakSlipMps": 0.174,
+       "skimCm": 2.182,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.269,
+       "seconds": 0.16,
+       "slideCm": 2.706,
+       "alongCm": 1.654,
+       "acrossCm": -0.135,
+       "peakSlipMps": 1.893,
+       "skimCm": 3.015,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.623,
+     "worstSlideCm": 2.706,
+     "acrossCm": 0.098,
+     "peakSlipMps": 1.893,
+     "skimCm": 2.599,
+     "floatCm": 0.501,
+     "sinkCm": 0,
+     "contactMs": 155.365,
+     "flightPercent": 40.323,
+     "stepsPerMinute": 230.466
+    },
+    "knees": {
+     "Left": {
+      "minBend": 27.646,
+      "maxBend": 101.237,
+      "peakDegPerS": 1236.308,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 32.188,
+      "maxBend": 99.961,
+      "peakDegPerS": 909.514,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 77.15,
+     "bounceCm": 1.272,
+     "swayCm": 0.901,
+     "surgeCm": 1.956,
+     "peaks": 2,
+     "yawDeg": 12.2,
+     "pitchDeg": 1.356,
+     "rollDeg": 8.408,
+     "chestYawDeg": 6.199,
+     "counterTurn": -0.961
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0.21,
+      "value": 893.765
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.437,
+      "value": 771.491
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.437,
+      "value": 594.422
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.168,
+      "value": 573.798
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.185,
+      "value": 522.125
+     }
+    ],
+    "typicalJump": 297.668,
+    "seam": {
+     "gapDeg": 0.054,
+     "gapCm": 0,
+     "joint": "Hips",
+     "jumpDegPerS": 16.246,
+     "elsewhereDegPerS": 16.246
+    },
+    "symmetry": {
+     "against": "jog-br",
+     "footCm": 0.094,
+     "kneeCm": 0.044,
+     "worstCm": 0.239,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-l",
+    "cycleSeconds": 0.638,
+    "speedMps": 5,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.622,
+       "seconds": 0.158,
+       "slideCm": 1.319,
+       "alongCm": -0.786,
+       "acrossCm": -0.103,
+       "peakSlipMps": 0.163,
+       "skimCm": 4.874,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.265,
+       "seconds": 0.158,
+       "slideCm": 3.17,
+       "alongCm": 1.066,
+       "acrossCm": 0.069,
+       "peakSlipMps": 2.335,
+       "skimCm": 23.332,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 2.244,
+     "worstSlideCm": 3.17,
+     "acrossCm": 0.086,
+     "peakSlipMps": 2.335,
+     "skimCm": 14.103,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 157.502,
+     "flightPercent": 50.649,
+     "stepsPerMinute": 188
+    },
+    "knees": {
+     "Left": {
+      "minBend": 34.559,
+      "maxBend": 96.063,
+      "peakDegPerS": 526.644,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 21.823,
+      "maxBend": 96.511,
+      "peakDegPerS": 672.807,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 80.067,
+     "bounceCm": 1.971,
+     "swayCm": 0.952,
+     "surgeCm": 2.358,
+     "peaks": 2,
+     "yawDeg": 15.709,
+     "pitchDeg": 3.513,
+     "rollDeg": 8.231,
+     "chestYawDeg": 6.102,
+     "counterTurn": -0.953
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0.166,
+      "value": 851.648
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.473,
+      "value": 720.455
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.149,
+      "value": 527.223
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.464,
+      "value": 406.522
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.506,
+      "value": 375.898
+     }
+    ],
+    "typicalJump": 210.839,
+    "seam": {
+     "gapDeg": 1.818,
+     "gapCm": 0.736,
+     "joint": "Hips",
+     "jumpDegPerS": 14.045,
+     "elsewhereDegPerS": 14.038
+    },
+    "symmetry": {
+     "against": "jog-r",
+     "footCm": 1.209,
+     "kneeCm": 0.702,
+     "worstCm": 5.022,
+     "shift": 0.506
+    },
+    "peek": null
+   },
+   {
+    "state": "jog-fl",
+    "cycleSeconds": 0.638,
+    "speedMps": 5.3,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.613,
+       "seconds": 0.149,
+       "slideCm": 1.367,
+       "alongCm": -0.9,
+       "acrossCm": 0.001,
+       "peakSlipMps": 0.184,
+       "skimCm": 9.107,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.265,
+       "seconds": 0.158,
+       "slideCm": 3.185,
+       "alongCm": 1.157,
+       "acrossCm": -0.022,
+       "peakSlipMps": 2.351,
+       "skimCm": 23.677,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 2.276,
+     "worstSlideCm": 3.185,
+     "acrossCm": 0.012,
+     "peakSlipMps": 2.351,
+     "skimCm": 16.392,
+     "floatCm": 0.459,
+     "sinkCm": 0,
+     "contactMs": 153.357,
+     "flightPercent": 51.948,
+     "stepsPerMinute": 188
+    },
+    "knees": {
+     "Left": {
+      "minBend": 31.474,
+      "maxBend": 99.468,
+      "peakDegPerS": 571.377,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 20.373,
+      "maxBend": 99.484,
+      "peakDegPerS": 701.778,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 80.559,
+     "bounceCm": 1.966,
+     "swayCm": 1.692,
+     "surgeCm": 2.476,
+     "peaks": 2,
+     "yawDeg": 16.638,
+     "pitchDeg": 1.832,
+     "rollDeg": 8.125,
+     "chestYawDeg": 7.044,
+     "counterTurn": -0.952
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0.158,
+      "value": 865.902
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.473,
+      "value": 798.487
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.464,
+      "value": 493.207
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.141,
+      "value": 460.785
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.506,
+      "value": 394.384
+     }
+    ],
+    "typicalJump": 224.642,
+    "seam": {
+     "gapDeg": 2.005,
+     "gapCm": 0.807,
+     "joint": "Hips",
+     "jumpDegPerS": 14.638,
+     "elsewhereDegPerS": 14.639
+    },
+    "symmetry": {
+     "against": "jog-fr",
+     "footCm": 1.262,
+     "kneeCm": 0.729,
+     "worstCm": 5.098,
+     "shift": 0.494
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-idle",
+    "cycleSeconds": 8,
+    "speedMps": 0,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 8,
+       "slideCm": 1.8,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.004,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0,
+       "seconds": 8,
+       "slideCm": 1.8,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.004,
+       "skimCm": 0,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.8,
+     "worstSlideCm": 1.8,
+     "acrossCm": 0,
+     "peakSlipMps": 0.004,
+     "skimCm": 0,
+     "floatCm": 0.486,
+     "sinkCm": 0,
+     "contactMs": 8000,
+     "flightPercent": 0,
+     "stepsPerMinute": 0
+    },
+    "knees": {
+     "Left": {
+      "minBend": 86.973,
+      "maxBend": 87.85,
+      "peakDegPerS": 0.851,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 113.303,
+      "maxBend": 114.331,
+      "peakDegPerS": 0.747,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 59.226,
+     "bounceCm": 0.378,
+     "swayCm": 2.768,
+     "surgeCm": 1.112,
+     "peaks": 2,
+     "yawDeg": 1.74,
+     "pitchDeg": 0.601,
+     "rollDeg": 1.623,
+     "chestYawDeg": 1.453,
+     "counterTurn": 0.367
+    },
+    "jumps": [
+     {
+      "joint": "LeftArm",
+      "at": 6.95,
+      "value": 0.115
+     },
+     {
+      "joint": "RightArm",
+      "at": 6.9,
+      "value": 0.103
+     },
+     {
+      "joint": "RightForeArm",
+      "at": 6.858,
+      "value": 0.085
+     },
+     {
+      "joint": "RightUpLeg",
+      "at": 6.842,
+      "value": 0.061
+     },
+     {
+      "joint": "LeftShoulder",
+      "at": 6.983,
+      "value": 0.06
+     }
+    ],
+    "typicalJump": 0.065,
+    "seam": {
+     "gapDeg": 0.055,
+     "gapCm": 0,
+     "joint": "ToeBase",
+     "jumpDegPerS": 0,
+     "elsewhereDegPerS": 0
+    },
+    "symmetry": null,
+    "peek": null
+   },
+   {
+    "state": "crouch-in-out",
+    "cycleSeconds": 2,
+    "speedMps": 0,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 3.52,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.126,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0,
+       "seconds": 0.25,
+       "slideCm": 1.152,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.567,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.408,
+       "seconds": 0.758,
+       "slideCm": 2.823,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.59,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 1.367,
+       "seconds": 0.633,
+       "slideCm": 0.929,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.146,
+       "skimCm": 0,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 2.106,
+     "worstSlideCm": 3.52,
+     "acrossCm": 0,
+     "peakSlipMps": 0.59,
+     "skimCm": 0,
+     "floatCm": 0.486,
+     "sinkCm": 0,
+     "contactMs": 910.417,
+     "flightPercent": 0,
+     "stepsPerMinute": 0
+    },
+    "knees": {
+     "Left": {
+      "minBend": 23.895,
+      "maxBend": 87.605,
+      "peakDegPerS": 542.706,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 24.907,
+      "maxBend": 114.151,
+      "peakDegPerS": 790.11,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 73.678,
+     "bounceCm": 26.764,
+     "swayCm": 1.395,
+     "surgeCm": 14.627,
+     "peaks": 0,
+     "yawDeg": 1.064,
+     "pitchDeg": 9.394,
+     "rollDeg": 3.766,
+     "chestYawDeg": 2.357,
+     "counterTurn": 0.237
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.217,
+      "value": 339.994
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0.233,
+      "value": 252.812
+     },
+     {
+      "joint": "RightUpLeg",
+      "at": 0.217,
+      "value": 233.503
+     },
+     {
+      "joint": "LeftUpLeg",
+      "at": 0.225,
+      "value": 193.842
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.242,
+      "value": 119.846
+     }
+    ],
+    "typicalJump": 29.176,
+    "seam": null,
+    "symmetry": null,
+    "peek": null
+   },
+   {
+    "state": "crouch-f",
+    "cycleSeconds": 0.632,
+    "speedMps": 2.7,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.598,
+       "seconds": 0.349,
+       "slideCm": 1.424,
+       "alongCm": -0.331,
+       "acrossCm": 0.101,
+       "peakSlipMps": 0.352,
+       "skimCm": 9.332,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.283,
+       "seconds": 0.349,
+       "slideCm": 1.451,
+       "alongCm": -0.357,
+       "acrossCm": -0.105,
+       "peakSlipMps": 0.352,
+       "skimCm": 9.329,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.438,
+     "worstSlideCm": 1.451,
+     "acrossCm": 0.103,
+     "peakSlipMps": 0.352,
+     "skimCm": 9.33,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 349.03,
+     "flightPercent": 0,
+     "stepsPerMinute": 190
+    },
+    "knees": {
+     "Left": {
+      "minBend": 28.915,
+      "maxBend": 120.909,
+      "peakDegPerS": 1017.321,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 28.74,
+      "maxBend": 120.939,
+      "peakDegPerS": 1021.657,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 64.605,
+     "bounceCm": 0.767,
+     "swayCm": 3.792,
+     "surgeCm": 1.065,
+     "peaks": 2,
+     "yawDeg": 19.037,
+     "pitchDeg": 0.559,
+     "rollDeg": 8.569,
+     "chestYawDeg": 6.798,
+     "counterTurn": -0.945
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.316,
+      "value": 815.01
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0,
+      "value": 807.386
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.366,
+      "value": 525.653
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.05,
+      "value": 525.628
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.316,
+      "value": 410.654
+     }
+    ],
+    "typicalJump": 204.184,
+    "seam": {
+     "gapDeg": 0.055,
+     "gapCm": 0,
+     "joint": "Head",
+     "jumpDegPerS": 3.573,
+     "elsewhereDegPerS": 3.573
+    },
+    "symmetry": {
+     "against": "its own other half",
+     "footCm": 0.086,
+     "kneeCm": 0.027,
+     "worstCm": 0.144,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-fr",
+    "cycleSeconds": 0.635,
+    "speedMps": 2.55,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.61,
+       "seconds": 0.351,
+       "slideCm": 1.537,
+       "alongCm": -0.229,
+       "acrossCm": 0.098,
+       "peakSlipMps": 0.374,
+       "skimCm": 6.722,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.292,
+       "seconds": 0.351,
+       "slideCm": 2.856,
+       "alongCm": -0.352,
+       "acrossCm": 0.001,
+       "peakSlipMps": 0.269,
+       "skimCm": 6.247,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 2.196,
+     "worstSlideCm": 2.856,
+     "acrossCm": 0.05,
+     "peakSlipMps": 0.374,
+     "skimCm": 6.484,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 350.877,
+     "flightPercent": 0,
+     "stepsPerMinute": 189
+    },
+    "knees": {
+     "Left": {
+      "minBend": 26.696,
+      "maxBend": 119.693,
+      "peakDegPerS": 945.582,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 32.359,
+      "maxBend": 118.145,
+      "peakDegPerS": 854.456,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 66.291,
+     "bounceCm": 0.784,
+     "swayCm": 2.677,
+     "surgeCm": 2.009,
+     "peaks": 2,
+     "yawDeg": 18.604,
+     "pitchDeg": 2.332,
+     "rollDeg": 7.882,
+     "chestYawDeg": 6.657,
+     "counterTurn": -0.947
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0,
+      "value": 977.843
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.317,
+      "value": 726.415
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.368,
+      "value": 476.911
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.05,
+      "value": 475.219
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0,
+      "value": 457.313
+     }
+    ],
+    "typicalJump": 190.365,
+    "seam": {
+     "gapDeg": 0.058,
+     "gapCm": 0,
+     "joint": "Leg",
+     "jumpDegPerS": 977.843,
+     "elsewhereDegPerS": 726.415
+    },
+    "symmetry": {
+     "against": "crouch-fl",
+     "footCm": 0.088,
+     "kneeCm": 0.037,
+     "worstCm": 0.159,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-r",
+    "cycleSeconds": 0.638,
+    "speedMps": 2.4,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.613,
+       "seconds": 0.348,
+       "slideCm": 2.673,
+       "alongCm": -0.42,
+       "acrossCm": 0.108,
+       "peakSlipMps": 0.121,
+       "skimCm": 6.088,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.307,
+       "seconds": 0.356,
+       "slideCm": 4.104,
+       "alongCm": 0.67,
+       "acrossCm": -0.087,
+       "peakSlipMps": 1.191,
+       "skimCm": 1.714,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 3.389,
+     "worstSlideCm": 4.104,
+     "acrossCm": 0.097,
+     "peakSlipMps": 1.191,
+     "skimCm": 3.901,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 352.307,
+     "flightPercent": 0,
+     "stepsPerMinute": 188
+    },
+    "knees": {
+     "Left": {
+      "minBend": 26.712,
+      "maxBend": 118.461,
+      "peakDegPerS": 913.531,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 37.247,
+      "maxBend": 117.998,
+      "peakDegPerS": 787.018,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 67.892,
+     "bounceCm": 0.79,
+     "swayCm": 1.387,
+     "surgeCm": 1.59,
+     "peaks": 2,
+     "yawDeg": 18.02,
+     "pitchDeg": 3.532,
+     "rollDeg": 6.555,
+     "chestYawDeg": 6.418,
+     "counterTurn": -0.95
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0,
+      "value": 886.596
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.025,
+      "value": 474.207
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.058,
+      "value": 437.228
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.373,
+      "value": 432.147
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0,
+      "value": 413.538
+     }
+    ],
+    "typicalJump": 180.929,
+    "seam": {
+     "gapDeg": 2.11,
+     "gapCm": 0.921,
+     "joint": "Leg",
+     "jumpDegPerS": 886.596,
+     "elsewhereDegPerS": 436.965
+    },
+    "symmetry": {
+     "against": "crouch-l",
+     "footCm": 1.118,
+     "kneeCm": 0.557,
+     "worstCm": 4.029,
+     "shift": 0.506
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-br",
+    "cycleSeconds": 0.613,
+    "speedMps": 2.3,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 0.348,
+       "slideCm": 2.734,
+       "alongCm": 0.44,
+       "acrossCm": 0.062,
+       "peakSlipMps": 0.644,
+       "skimCm": 1.117,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.306,
+       "seconds": 0.348,
+       "slideCm": 2.01,
+       "alongCm": 0.429,
+       "acrossCm": -0.096,
+       "peakSlipMps": 0.658,
+       "skimCm": 3.134,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 2.372,
+     "worstSlideCm": 2.734,
+     "acrossCm": 0.079,
+     "peakSlipMps": 0.658,
+     "skimCm": 2.125,
+     "floatCm": 0.522,
+     "sinkCm": 0,
+     "contactMs": 347.704,
+     "flightPercent": 0,
+     "stepsPerMinute": 195.879
+    },
+    "knees": {
+     "Left": {
+      "minBend": 38.966,
+      "maxBend": 115.964,
+      "peakDegPerS": 1054.192,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 36.318,
+      "maxBend": 115.971,
+      "peakDegPerS": 1101.342,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 67.883,
+     "bounceCm": 0.787,
+     "swayCm": 2.743,
+     "surgeCm": 2.016,
+     "peaks": 2,
+     "yawDeg": 18.179,
+     "pitchDeg": 2.857,
+     "rollDeg": 6.556,
+     "chestYawDeg": 6.683,
+     "counterTurn": -0.969
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0.356,
+      "value": 656.582
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.05,
+      "value": 648.157
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.05,
+      "value": 508.112
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.356,
+      "value": 493.521
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.58,
+      "value": 283.021
+     }
+    ],
+    "typicalJump": 185.264,
+    "seam": {
+     "gapDeg": 3.755,
+     "gapCm": 1.905,
+     "joint": "Hips",
+     "jumpDegPerS": 15.578,
+     "elsewhereDegPerS": 15.577
+    },
+    "symmetry": {
+     "against": "crouch-bl",
+     "footCm": 0.091,
+     "kneeCm": 0.029,
+     "worstCm": 0.144,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-b",
+    "cycleSeconds": 0.625,
+    "speedMps": 2.2,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 0.358,
+       "slideCm": 1.506,
+       "alongCm": 0.904,
+       "acrossCm": 0.026,
+       "peakSlipMps": 1.003,
+       "skimCm": 1.494,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.308,
+       "seconds": 0.358,
+       "slideCm": 1.163,
+       "alongCm": 0.265,
+       "acrossCm": -0.038,
+       "peakSlipMps": 0.618,
+       "skimCm": 2.987,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 1.335,
+     "worstSlideCm": 1.506,
+     "acrossCm": 0.032,
+     "peakSlipMps": 1.003,
+     "skimCm": 2.24,
+     "floatCm": 0.522,
+     "sinkCm": 0,
+     "contactMs": 358.333,
+     "flightPercent": 0,
+     "stepsPerMinute": 192
+    },
+    "knees": {
+     "Left": {
+      "minBend": 40.777,
+      "maxBend": 115.905,
+      "peakDegPerS": 1011.115,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 40.389,
+      "maxBend": 115.999,
+      "peakDegPerS": 1017.204,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 67.886,
+     "bounceCm": 0.767,
+     "swayCm": 3.868,
+     "surgeCm": 1.113,
+     "peaks": 2,
+     "yawDeg": 18.511,
+     "pitchDeg": 0.485,
+     "rollDeg": 6.927,
+     "chestYawDeg": 6.564,
+     "counterTurn": -0.971
+    },
+    "jumps": [
+     {
+      "joint": "LeftLeg",
+      "at": 0.367,
+      "value": 594.784
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.05,
+      "value": 581.255
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.05,
+      "value": 464.863
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.367,
+      "value": 444.636
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.283,
+      "value": 273.242
+     }
+    ],
+    "typicalJump": 173.162,
+    "seam": {
+     "gapDeg": 0.051,
+     "gapCm": 0,
+     "joint": "Spine",
+     "jumpDegPerS": 7.474,
+     "elsewhereDegPerS": 7.468
+    },
+    "symmetry": {
+     "against": "its own other half",
+     "footCm": 0.12,
+     "kneeCm": 0.053,
+     "worstCm": 1.137,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-bl",
+    "cycleSeconds": 0.613,
+    "speedMps": 2.3,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 0.348,
+       "slideCm": 2.025,
+       "alongCm": 0.438,
+       "acrossCm": 0.094,
+       "peakSlipMps": 0.663,
+       "skimCm": 1.218,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.306,
+       "seconds": 0.348,
+       "slideCm": 2.751,
+       "alongCm": 0.431,
+       "acrossCm": -0.063,
+       "peakSlipMps": 0.64,
+       "skimCm": 1.109,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 2.388,
+     "worstSlideCm": 2.751,
+     "acrossCm": 0.079,
+     "peakSlipMps": 0.663,
+     "skimCm": 1.163,
+     "floatCm": 0.522,
+     "sinkCm": 0,
+     "contactMs": 347.704,
+     "flightPercent": 0,
+     "stepsPerMinute": 195.879
+    },
+    "knees": {
+     "Left": {
+      "minBend": 36.587,
+      "maxBend": 115.971,
+      "peakDegPerS": 1097.386,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 38.747,
+      "maxBend": 115.964,
+      "peakDegPerS": 1057.417,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 67.883,
+     "bounceCm": 0.787,
+     "swayCm": 2.74,
+     "surgeCm": 1.994,
+     "peaks": 2,
+     "yawDeg": 18.179,
+     "pitchDeg": 2.857,
+     "rollDeg": 6.556,
+     "chestYawDeg": 6.389,
+     "counterTurn": -0.97
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.05,
+      "value": 660.428
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0.356,
+      "value": 643.311
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.356,
+      "value": 505.538
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.05,
+      "value": 495.714
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.273,
+      "value": 283.097
+     }
+    ],
+    "typicalJump": 186.277,
+    "seam": {
+     "gapDeg": 3.557,
+     "gapCm": 1.905,
+     "joint": "ForeArm",
+     "jumpDegPerS": 14.76,
+     "elsewhereDegPerS": 14.543
+    },
+    "symmetry": {
+     "against": "crouch-br",
+     "footCm": 0.091,
+     "kneeCm": 0.029,
+     "worstCm": 0.144,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-l",
+    "cycleSeconds": 0.638,
+    "speedMps": 2.4,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.622,
+       "seconds": 0.348,
+       "slideCm": 2.965,
+       "alongCm": -0.442,
+       "acrossCm": -0.049,
+       "peakSlipMps": 0.144,
+       "skimCm": 3.458,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.29,
+       "seconds": 0.348,
+       "slideCm": 2.821,
+       "alongCm": -0.268,
+       "acrossCm": -0.04,
+       "peakSlipMps": 0.264,
+       "skimCm": 6.85,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 2.893,
+     "worstSlideCm": 2.965,
+     "acrossCm": 0.044,
+     "peakSlipMps": 0.264,
+     "skimCm": 5.154,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 348.162,
+     "flightPercent": 0,
+     "stepsPerMinute": 188
+    },
+    "knees": {
+     "Left": {
+      "minBend": 37.007,
+      "maxBend": 117.903,
+      "peakDegPerS": 787.06,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 28.887,
+      "maxBend": 118.453,
+      "peakDegPerS": 913.73,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 67.868,
+     "bounceCm": 0.791,
+     "swayCm": 1.359,
+     "surgeCm": 1.611,
+     "peaks": 2,
+     "yawDeg": 18.016,
+     "pitchDeg": 3.532,
+     "rollDeg": 6.557,
+     "chestYawDeg": 6.609,
+     "counterTurn": -0.949
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.323,
+      "value": 558.148
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0,
+      "value": 545.509
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.373,
+      "value": 435.361
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.058,
+      "value": 426.775
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.356,
+      "value": 311.806
+     }
+    ],
+    "typicalJump": 178.372,
+    "seam": {
+     "gapDeg": 1.69,
+     "gapCm": 0.765,
+     "joint": "Spine",
+     "jumpDegPerS": 7.156,
+     "elsewhereDegPerS": 7.151
+    },
+    "symmetry": {
+     "against": "crouch-r",
+     "footCm": 1.118,
+     "kneeCm": 0.557,
+     "worstCm": 4.029,
+     "shift": 0.494
+    },
+    "peek": null
+   },
+   {
+    "state": "crouch-fl",
+    "cycleSeconds": 0.635,
+    "speedMps": 2.55,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0.61,
+       "seconds": 0.351,
+       "slideCm": 2.832,
+       "alongCm": -0.326,
+       "acrossCm": -0.003,
+       "peakSlipMps": 0.27,
+       "skimCm": 6.249,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0.292,
+       "seconds": 0.351,
+       "slideCm": 1.541,
+       "alongCm": -0.253,
+       "acrossCm": -0.104,
+       "peakSlipMps": 0.373,
+       "skimCm": 6.726,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 2.187,
+     "worstSlideCm": 2.832,
+     "acrossCm": 0.053,
+     "peakSlipMps": 0.373,
+     "skimCm": 6.488,
+     "floatCm": 0.458,
+     "sinkCm": 0,
+     "contactMs": 350.877,
+     "flightPercent": 0,
+     "stepsPerMinute": 189
+    },
+    "knees": {
+     "Left": {
+      "minBend": 32.625,
+      "maxBend": 118.154,
+      "peakDegPerS": 851.237,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 26.695,
+      "maxBend": 119.763,
+      "peakDegPerS": 948.756,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 66.252,
+     "bounceCm": 0.784,
+     "swayCm": 2.665,
+     "surgeCm": 2.039,
+     "peaks": 2,
+     "yawDeg": 18.604,
+     "pitchDeg": 2.332,
+     "rollDeg": 7.882,
+     "chestYawDeg": 6.748,
+     "counterTurn": -0.945
+    },
+    "jumps": [
+     {
+      "joint": "RightLeg",
+      "at": 0.317,
+      "value": 979.487
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0,
+      "value": 720.476
+     },
+     {
+      "joint": "RightToeBase",
+      "at": 0.05,
+      "value": 476.891
+     },
+     {
+      "joint": "LeftToeBase",
+      "at": 0.368,
+      "value": 475.244
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.317,
+      "value": 458.468
+     }
+    ],
+    "typicalJump": 187.674,
+    "seam": {
+     "gapDeg": 0.058,
+     "gapCm": 0,
+     "joint": "Hips",
+     "jumpDegPerS": 14.796,
+     "elsewhereDegPerS": 14.798
+    },
+    "symmetry": {
+     "against": "crouch-fr",
+     "footCm": 0.088,
+     "kneeCm": 0.037,
+     "worstCm": 0.159,
+     "shift": 0.5
+    },
+    "peek": null
+   },
+   {
+    "state": "peek-l",
+    "cycleSeconds": 2,
+    "speedMps": 0,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 0.398,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.004,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 1.017,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.027,
+       "skimCm": 0,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 0.708,
+     "worstSlideCm": 1.017,
+     "acrossCm": 0,
+     "peakSlipMps": 0.027,
+     "skimCm": 0,
+     "floatCm": 0.509,
+     "sinkCm": 0,
+     "contactMs": 2000,
+     "flightPercent": 0,
+     "stepsPerMinute": 0
+    },
+    "knees": {
+     "Left": {
+      "minBend": 23.988,
+      "maxBend": 43.099,
+      "peakDegPerS": 175.597,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 24.907,
+      "maxBend": 37.471,
+      "peakDegPerS": 102.12,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 84.816,
+     "bounceCm": 2.836,
+     "swayCm": 15.421,
+     "surgeCm": 1.125,
+     "peaks": 0,
+     "yawDeg": 3.55,
+     "pitchDeg": 2.94,
+     "rollDeg": 9.72,
+     "chestYawDeg": 4.704,
+     "counterTurn": 0.939
+    },
+    "jumps": [
+     {
+      "joint": "RightForeArm",
+      "at": 1.108,
+      "value": 141.004
+     },
+     {
+      "joint": "RightArm",
+      "at": 1.108,
+      "value": 137.413
+     },
+     {
+      "joint": "LeftArm",
+      "at": 1.108,
+      "value": 132.497
+     },
+     {
+      "joint": "LeftLeg",
+      "at": 0.208,
+      "value": 119.842
+     },
+     {
+      "joint": "RightHand",
+      "at": 1.108,
+      "value": 111.584
+     }
+    ],
+    "typicalJump": 15.616,
+    "seam": null,
+    "symmetry": null,
+    "peek": {
+     "headCm": 40.22,
+     "eyeCm": 40.22,
+     "chestCm": 23.205,
+     "hipsCm": 15.389,
+     "footCm": 4.774,
+     "headRollDeg": 12.994,
+     "chestRollDeg": 30.245,
+     "bendDeg": {
+      "Hips": 10.021,
+      "Spine": 7.684,
+      "Spine1": 7.259,
+      "Spine2": 6.406,
+      "Neck": 9.113,
+      "Head": 9.183
+     },
+     "reachMs": 216.667
+    }
+   },
+   {
+    "state": "peek-r",
+    "cycleSeconds": 2,
+    "speedMps": 0,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 0.983,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.027,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 0.398,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.004,
+       "skimCm": 0,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 0.691,
+     "worstSlideCm": 0.983,
+     "acrossCm": 0,
+     "peakSlipMps": 0.027,
+     "skimCm": 0,
+     "floatCm": 0.545,
+     "sinkCm": 0,
+     "contactMs": 2000,
+     "flightPercent": 0,
+     "stepsPerMinute": 0
+    },
+    "knees": {
+     "Left": {
+      "minBend": 23.988,
+      "maxBend": 36.46,
+      "peakDegPerS": 90.965,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 24.907,
+      "maxBend": 46.471,
+      "peakDegPerS": 190.407,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 84.818,
+     "bounceCm": 2.833,
+     "swayCm": 15.089,
+     "surgeCm": 1.184,
+     "peaks": 0,
+     "yawDeg": 2.883,
+     "pitchDeg": 3.926,
+     "rollDeg": 9.557,
+     "chestYawDeg": 2.241,
+     "counterTurn": -0.894
+    },
+    "jumps": [
+     {
+      "joint": "RightArm",
+      "at": 1.108,
+      "value": 229.803
+     },
+     {
+      "joint": "RightLeg",
+      "at": 0.208,
+      "value": 129.762
+     },
+     {
+      "joint": "LeftArm",
+      "at": 1.108,
+      "value": 120.735
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.208,
+      "value": 98.394
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.208,
+      "value": 75.468
+     }
+    ],
+    "typicalJump": 15.494,
+    "seam": null,
+    "symmetry": null,
+    "peek": {
+     "headCm": 39.78,
+     "eyeCm": 39.78,
+     "chestCm": 21.759,
+     "hipsCm": 13.379,
+     "footCm": 4.782,
+     "headRollDeg": 12.994,
+     "chestRollDeg": 31.838,
+     "bendDeg": {
+      "Hips": 10.702,
+      "Spine": 8.047,
+      "Spine1": 7.581,
+      "Spine2": 6.674,
+      "Neck": 10.137,
+      "Head": 10.234
+     },
+     "reachMs": 216.667
+    }
+   },
+   {
+    "state": "crouch-peek-l",
+    "cycleSeconds": 2,
+    "speedMps": 0,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 0.398,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.004,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 0.398,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.004,
+       "skimCm": 0,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 0.398,
+     "worstSlideCm": 0.398,
+     "acrossCm": 0,
+     "peakSlipMps": 0.004,
+     "skimCm": 0,
+     "floatCm": 0.486,
+     "sinkCm": 0,
+     "contactMs": 2000,
+     "flightPercent": 0,
+     "stepsPerMinute": 0
+    },
+    "knees": {
+     "Left": {
+      "minBend": 86.455,
+      "maxBend": 87.927,
+      "peakDegPerS": 14.911,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 100.723,
+      "maxBend": 113.723,
+      "peakDegPerS": 90.684,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 59.764,
+     "bounceCm": 1.25,
+     "swayCm": 15.894,
+     "surgeCm": 0.742,
+     "peaks": 0,
+     "yawDeg": 3.051,
+     "pitchDeg": 2.89,
+     "rollDeg": 9.351,
+     "chestYawDeg": 1.231,
+     "counterTurn": 0.604
+    },
+    "jumps": [
+     {
+      "joint": "RightArm",
+      "at": 1.108,
+      "value": 139.648
+     },
+     {
+      "joint": "LeftArm",
+      "at": 1.108,
+      "value": 132.944
+     },
+     {
+      "joint": "RightForeArm",
+      "at": 1.108,
+      "value": 115.293
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.208,
+      "value": 100.194
+     },
+     {
+      "joint": "RightHand",
+      "at": 1.108,
+      "value": 95.568
+     }
+    ],
+    "typicalJump": 14.519,
+    "seam": null,
+    "symmetry": null,
+    "peek": {
+     "headCm": 40.22,
+     "eyeCm": 40.22,
+     "chestCm": 23.571,
+     "hipsCm": 15.862,
+     "footCm": 0.197,
+     "headRollDeg": 12.994,
+     "chestRollDeg": 28.322,
+     "bendDeg": {
+      "Hips": 9.767,
+      "Spine": 7.49,
+      "Spine1": 7.07,
+      "Spine2": 6.236,
+      "Neck": 9.076,
+      "Head": 9.315
+     },
+     "reachMs": 216.667
+    }
+   },
+   {
+    "state": "crouch-peek-r",
+    "cycleSeconds": 2,
+    "speedMps": 0,
+    "feet": {
+     "contacts": [
+      {
+       "side": "Left",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 0.983,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.027,
+       "skimCm": 0,
+       "sinkCm": 0
+      },
+      {
+       "side": "Right",
+       "start": 0,
+       "seconds": 2,
+       "slideCm": 0.398,
+       "alongCm": 0,
+       "acrossCm": 0,
+       "peakSlipMps": 0.004,
+       "skimCm": 0,
+       "sinkCm": 0
+      }
+     ],
+     "slideCm": 0.691,
+     "worstSlideCm": 0.983,
+     "acrossCm": 0,
+     "peakSlipMps": 0.027,
+     "skimCm": 0,
+     "floatCm": 0.486,
+     "sinkCm": 0,
+     "contactMs": 2000,
+     "flightPercent": 0,
+     "stepsPerMinute": 0
+    },
+    "knees": {
+     "Left": {
+      "minBend": 81.785,
+      "maxBend": 87.515,
+      "peakDegPerS": 44.872,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     },
+     "Right": {
+      "minBend": 113.495,
+      "maxBend": 115.476,
+      "peakDegPerS": 33.031,
+      "snapDegPerS": 0,
+      "snapAt": 0
+     }
+    },
+    "hips": {
+     "heightCm": 59.766,
+     "bounceCm": 1.255,
+     "swayCm": 15.574,
+     "surgeCm": 0.81,
+     "peaks": 0,
+     "yawDeg": 2.457,
+     "pitchDeg": 3.82,
+     "rollDeg": 9.185,
+     "chestYawDeg": 5.537,
+     "counterTurn": -0.958
+    },
+    "jumps": [
+     {
+      "joint": "RightArm",
+      "at": 1.108,
+      "value": 202.742
+     },
+     {
+      "joint": "LeftFoot",
+      "at": 0.208,
+      "value": 122.601
+     },
+     {
+      "joint": "LeftArm",
+      "at": 1.108,
+      "value": 109.991
+     },
+     {
+      "joint": "RightFoot",
+      "at": 0.208,
+      "value": 99.801
+     },
+     {
+      "joint": "RightUpLeg",
+      "at": 0.208,
+      "value": 67.667
+     }
+    ],
+    "typicalJump": 14.386,
+    "seam": null,
+    "symmetry": null,
+    "peek": {
+     "headCm": 39.78,
+     "eyeCm": 39.78,
+     "chestCm": 22.152,
+     "hipsCm": 13.889,
+     "footCm": 4.782,
+     "headRollDeg": 12.994,
+     "chestRollDeg": 29.46,
+     "bendDeg": {
+      "Hips": 10.519,
+      "Spine": 7.855,
+      "Spine1": 7.354,
+      "Spine2": 6.438,
+      "Neck": 10.003,
+      "Head": 10.354
+     },
+     "reachMs": 216.667
+    }
+   }
+  ]
+ }
+}
