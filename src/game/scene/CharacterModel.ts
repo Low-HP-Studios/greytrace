@@ -44,10 +44,14 @@ import {
   type CharacterAnimState,
 } from "./scene-constants";
 
+import { ClipCrossfade } from "./runtime/clip-crossfade";
 import { shareCharacterSkeletons } from "./runtime/skeleton-share";
 
 /** Crossfade into and out of a movement action clip (slide, mantle, ...). */
 const MOVEMENT_ACTION_FADE_SECONDS = 0.1;
+/** Layers of a gt_rig clip set (runtime/clip-crossfade.ts). */
+const LEGS_LAYER = 0;
+const UPPER_BODY_LAYER = 1;
 
 export type CharacterFootstepSample = {
   state: CharacterAnimState;
@@ -64,6 +68,8 @@ export type CharacterModelResult = {
     state: CharacterAnimState,
     options?: CharacterAnimPlaybackOptions,
   ) => void;
+  /** Steps the fades and the mixer; call once per frame after `setAnimState`. */
+  updateAnimation: (delta: number) => void;
   getFootstepSample: () => CharacterFootstepSample | null;
   getCurrentAnimState: () => CharacterAnimState | null;
 };
@@ -628,7 +634,7 @@ export function useCharacterModel(
   const currentUpperBodyStateRef = useRef<CharacterAnimState | null>(null);
   // gt_rig clip set: actions are keyed by clip name and shared by the game
   // states that map to the same clip (see character-clip-set.ts).
-  const clipSetModeRef = useRef(false);
+  const clipFadeRef = useRef<ClipCrossfade | null>(null);
   const baseGaitRef = useRef<{ gait: ForwardGait }>({ gait: "walk" });
   const footstepSampleRef = useRef<CharacterFootstepSample>({
     state: "idle",
@@ -719,7 +725,8 @@ export function useCharacterModel(
         mixerRef.current = mixer;
         clone.userData.__mixer = mixer;
         clone.userData.restPoseOnly = glb && !clipSet;
-        clipSetModeRef.current = Boolean(clipSet);
+        const clipFade = clipSet ? new ClipCrossfade(2, isLocomotionGtClip) : null;
+        clipFadeRef.current = clipFade;
         baseGaitRef.current.gait = "walk";
 
         const upperBodyBoneNames = collectUpperBodyBoneNames(clone);
@@ -736,9 +743,12 @@ export function useCharacterModel(
             const boneName = splitTrackName(track.name).nodeName;
             return modelBoneNames.has(boneName);
           });
-          const fullAction = mixer.clipAction(sourceClip);
-          configure(fullAction);
-          fullActions.set(key, fullAction);
+          // A clip set only plays its two layers (clip-crossfade.ts).
+          if (!clipFade) {
+            const fullAction = mixer.clipAction(sourceClip);
+            configure(fullAction);
+            fullActions.set(key, fullAction);
+          }
 
           const lowerBodyClip = cloneFilteredClip(
             sourceClip,
@@ -749,9 +759,11 @@ export function useCharacterModel(
             configure(lowerBodyBaseAction);
             lowerBodyBaseActions.set(key, lowerBodyBaseAction);
 
-            const lowerBodyOverlayAction = mixer.clipAction(lowerBodyClip.clone());
-            configure(lowerBodyOverlayAction);
-            lowerBodyOverlayActions.set(key, lowerBodyOverlayAction);
+            if (!clipFade) {
+              const lowerBodyOverlayAction = mixer.clipAction(lowerBodyClip.clone());
+              configure(lowerBodyOverlayAction);
+              lowerBodyOverlayActions.set(key, lowerBodyOverlayAction);
+            }
           }
 
           const upperBodyClip = cloneFilteredClip(
@@ -798,7 +810,13 @@ export function useCharacterModel(
         // Players spawn armed, so a clip set starts in its rifle idle.
         const initialState: CharacterAnimState = clipSet ? "rifleIdle" : "idle";
         const idleAction = fullActions.get(initialState);
-        if (idleAction) {
+        if (clipFade) {
+          const legs = lowerBodyBaseActions.get(initialState);
+          const upper = upperBodyActions.get(initialState);
+          if (legs) clipFade.play(LEGS_LAYER, legs, { fade: 0, timeScale: 1 });
+          if (upper) clipFade.play(UPPER_BODY_LAYER, upper, { fade: 0, timeScale: 1 });
+          currentBaseStateRef.current = initialState;
+        } else if (idleAction) {
           idleAction.play();
           currentBaseActionRef.current = idleAction;
           currentBaseStateRef.current = initialState;
@@ -820,6 +838,7 @@ export function useCharacterModel(
         mixerRef.current.stopAllAction();
         mixerRef.current.uncacheRoot(mixerRef.current.getRoot());
         mixerRef.current = null;
+        clipFadeRef.current = null;
       }
       for (const material of ownedMaterials) material.dispose();
       ownedMaterials = [];
@@ -939,11 +958,11 @@ export function useCharacterModel(
       options?.upperBodyFadeDurationSeconds ?? fadeDuration,
     );
 
-    if (clipSetModeRef.current) {
-      // gt_rig clip set: one clip drives the legs (or the whole body) and, when
-      // the upper body does something else (aim, reload), a second clip
-      // replaces it from spine1 up. The base then plays its lower-body-only
-      // action so the two never blend on the same bones.
+    const clipFade = clipFadeRef.current;
+    if (clipFade) {
+      // gt_rig clip set: the legs and the upper body (spine1 up) are two
+      // layers with their own fades. The upper body plays the legs' clip
+      // unless it does something else (aim, pistol, reload).
       const plan = resolveClipSetPlan(
         {
           state,
@@ -959,47 +978,42 @@ export function useCharacterModel(
         baseGaitRef.current,
         clipSetPlanRef.current,
       );
-      const legsFadeDuration = lowerOverlayState
+      const playClip = (
+        layer: number,
+        actions: Map<string, THREE.AnimationAction>,
+        clipName: string,
+        rate: number,
+        fade: number,
+      ) => {
+        const action = actions.get(clipName);
+        if (!action) return;
+        // Only real one-shots are seeked: a transition state that borrows a
+        // loop (crouch enter, run start, ...) just plays the loop.
+        const seek = options?.movementAction && isOneShotGtClip(clipName) &&
+            clipName === plan.legs
+          ? THREE.MathUtils.clamp(options.movementActionProgress ?? 0, 0, 0.999)
+          : null;
+        clipFade.play(layer, action, { fade, timeScale: rate, seek });
+      };
+      const legsFade = options?.movementAction
+        ? MOVEMENT_ACTION_FADE_SECONDS
+        : lowerOverlayState
         ? Math.max(0, options?.lowerBodyFadeDurationSeconds ?? fadeDuration)
         : fadeDuration;
-      playLayer(
-        currentBaseActionRef,
-        currentBaseStateRef,
-        plan.upper ? lowerBodyBaseActionsRef.current : fullActionsRef.current,
-        plan.upper ? fullActionsRef.current : null,
-        state,
-        { key: plan.legs, rate: plan.legsRate },
-        {
-          fadeDurationSeconds: options?.movementAction
-            ? MOVEMENT_ACTION_FADE_SECONDS
-            : legsFadeDuration,
-          seekNormalizedTime: options?.movementAction
-            ? options.movementActionProgress
-            : undefined,
-        },
-      );
-      playLayer(
-        currentLowerBodyActionRef,
-        currentLowerBodyStateRef,
-        lowerBodyOverlayActionsRef.current,
-        null,
-        null,
-        null,
-        { fadeDurationSeconds: legsFadeDuration },
-      );
-      playLayer(
-        currentUpperBodyActionRef,
-        currentUpperBodyStateRef,
-        upperBodyActionsRef.current,
-        null,
-        plan.upper ? upperOverlayState ?? state : null,
-        plan.upper ? { key: plan.upper, rate: plan.upperRate } : null,
-        {
-          desiredDurationSeconds: options?.upperBodyDesiredDurationSeconds,
-          fadeDurationSeconds: upperFadeDuration,
-          seekNormalizedTime: options?.upperBodySeekNormalizedTime,
-        },
-      );
+      playClip(LEGS_LAYER, lowerBodyBaseActionsRef.current, plan.legs, plan.legsRate, legsFade);
+      currentBaseStateRef.current = state;
+      // Without an upper-body clip of its own the torso follows the legs clip.
+      if (plan.upper) {
+        playClip(
+          UPPER_BODY_LAYER,
+          upperBodyActionsRef.current,
+          plan.upper,
+          plan.upperRate,
+          upperFadeDuration,
+        );
+      } else {
+        playClip(UPPER_BODY_LAYER, upperBodyActionsRef.current, plan.legs, plan.legsRate, legsFade);
+      }
       return;
     }
 
@@ -1054,6 +1068,11 @@ export function useCharacterModel(
     );
   }, []);
 
+  const updateAnimation = useCallback((delta: number) => {
+    clipFadeRef.current?.update(delta);
+    mixerRef.current?.update(delta);
+  }, []);
+
   const getFootstepSample = useCallback((): CharacterFootstepSample | null => {
     const sampleFrom = (
       action: THREE.AnimationAction | null,
@@ -1063,7 +1082,7 @@ export function useCharacterModel(
         return null;
       }
       const clip = action.getClip();
-      const clipSetMode = clipSetModeRef.current;
+      const clipSetMode = clipFadeRef.current !== null;
       if (
         clipSetMode
           ? !isLocomotionGtClip(clip.name)
@@ -1084,6 +1103,12 @@ export function useCharacterModel(
       return sample;
     };
 
+    if (clipFadeRef.current) {
+      return sampleFrom(
+        clipFadeRef.current.current(LEGS_LAYER),
+        currentBaseStateRef.current,
+      );
+    }
     return sampleFrom(
       currentLowerBodyActionRef.current,
       currentLowerBodyStateRef.current,
@@ -1095,5 +1120,12 @@ export function useCharacterModel(
     [],
   );
 
-  return { model, ready, setAnimState, getFootstepSample, getCurrentAnimState };
+  return {
+    model,
+    ready,
+    setAnimState,
+    updateAnimation,
+    getFootstepSample,
+    getCurrentAnimState,
+  };
 }

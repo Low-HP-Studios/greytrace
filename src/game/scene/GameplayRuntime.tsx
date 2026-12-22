@@ -420,6 +420,7 @@ export const GameplayRuntime = forwardRef<
     model: characterModel,
     ready: characterReady,
     setAnimState: setCharacterAnim,
+    updateAnimation: updateCharacterAnimation,
     getFootstepSample,
   } = useCharacterModel(characterOverride);
   const restPoseOnly = characterModel?.userData.restPoseOnly === true;
@@ -2219,12 +2220,7 @@ export const GameplayRuntime = forwardRef<
       if (lowerTorsoBone && lowerTorsoBaseQuat) {
         lowerTorsoBone.quaternion.copy(lowerTorsoBaseQuat);
       }
-      const mixer = characterModel.userData.__mixer as
-        | THREE.AnimationMixer
-        | undefined;
-      if (mixer) {
-        mixer.update(clampedDelta);
-      }
+      updateCharacterAnimation(clampedDelta);
       // Undo last frame's IK safety-net arm stretch before anything reads the arms.
       if (stanceSkeletonRef.current) resetStanceArmStretch(stanceSkeletonRef.current);
       const footstepTrigger = consumeFootstepTrigger(
