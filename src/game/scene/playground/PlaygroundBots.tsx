@@ -15,8 +15,9 @@ import {
 } from "../../target-logic";
 import type { TargetState } from "../../types";
 import { type CharacterModelOverride, normalizeBoneName } from "../CharacterModel";
-import type { GtClipName } from "../character-clip-set";
+import { type GtClipName, isLocomotionGtClip } from "../character-clip-set";
 import { HITBOX_DEBUG_ENABLED } from "../hitbox-debug";
+import { ClipCrossfade } from "../runtime/clip-crossfade";
 import {
   attachTargetAnimLod,
   beginTargetAnimLodFrame,
@@ -69,6 +70,7 @@ const CLIP_SPEED: Partial<Record<BotClip, number>> = {
 };
 
 const CROSSFADE_S = 0.14;
+const DEATH_FADE_S = 0.08;
 const SPAWN_GAP_M = 5;
 const PATTERN_BY_ID = new Map(PLAYGROUND_BOTS.map((bot) => [bot.id, bot.pattern]));
 
@@ -239,6 +241,7 @@ const BotActor = memo(function BotActor({
   }, [character]);
   const lodRef = useRef(createTargetAnimLod());
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+  const fadeRef = useRef<ClipCrossfade | null>(null);
   const actionsRef = useRef(new Map<string, THREE.AnimationAction>());
   const currentClipRef = useRef<string | null>(null);
   const deathRef = useRef<THREE.AnimationAction | null>(null);
@@ -284,13 +287,16 @@ const BotActor = memo(function BotActor({
       death.clampWhenFinished = true;
       deathRef.current = death;
     }
+    const fade = new ClipCrossfade(1, isLocomotionGtClip);
     const idle = actions.get("rifleIdle");
-    idle?.play();
+    if (idle) fade.play(0, idle, { fade: 0, timeScale: 1 });
     currentClipRef.current = idle ? "rifleIdle" : null;
     mixerRef.current = mixer;
+    fadeRef.current = fade;
     return () => {
       mixer.stopAllAction();
       mixerRef.current = null;
+      fadeRef.current = null;
       deathRef.current = null;
       actions.clear();
       currentClipRef.current = null;
@@ -302,19 +308,14 @@ const BotActor = memo(function BotActor({
     const wasDisabled = wasDisabledRef.current;
     wasDisabledRef.current = target.disabled;
     if (target.disabled && !wasDisabled) {
-      const current = currentClipRef.current ? actionsRef.current.get(currentClipRef.current) : null;
-      current?.fadeOut(0.08);
       currentClipRef.current = null;
       const death = deathRef.current;
-      if (death) {
-        death.reset();
-        death.play();
-      }
+      if (death) fadeRef.current?.play(0, death, { fade: DEATH_FADE_S, timeScale: 1 });
       sim.vx = 0;
       sim.vz = 0;
       setDead(true);
     } else if (!target.disabled && wasDisabled) {
-      deathRef.current?.stop();
+      fadeRef.current?.clear(0);
       const others: Array<{ x: number; z: number }> = [];
       for (const [id, position] of livePositions) if (id !== target.id) others.push(position);
       pickBotSpawn(BOT_ARENA.roam, others, SPAWN_GAP_M, _spawn);
@@ -393,9 +394,7 @@ const BotActor = memo(function BotActor({
       if (clip !== currentClipRef.current) {
         const next = actions.get(clip);
         if (next) {
-          const previous = currentClipRef.current ? actions.get(currentClipRef.current) : null;
-          previous?.fadeOut(CROSSFADE_S);
-          next.reset().fadeIn(CROSSFADE_S).play();
+          fadeRef.current?.play(0, next, { fade: CROSSFADE_S, timeScale: 1 });
           currentClipRef.current = clip;
         }
       }
@@ -407,13 +406,17 @@ const BotActor = memo(function BotActor({
     }
 
     if (HITBOX_DEBUG_ENABLED) {
+      fadeRef.current?.update(delta);
       mixer.update(delta);
       if (guns) placeBotGun(guns, gunIndex, handBone, gunAttach, true, group.scale.x);
       return;
     }
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
     const step = stepTargetAnimLod(lodRef.current, group, camera, delta, dead || reveal < 0.999);
-    if (step > 0) mixer.update(step);
+    if (step > 0) {
+      fadeRef.current?.update(step);
+      mixer.update(step);
+    }
     // A frozen skeleton keeps its last world pose (and bone texture); a bot
     // that moved must follow its root, so unfreeze it (the pose still steps
     // at the LOD rate).
