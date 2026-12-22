@@ -7,7 +7,8 @@ import { fxQuad, fxSeconds, fxTime, InstanceRing } from "./instance-ring";
 /**
  * What flies off a hit: soft puffs (dust), solid bits (sand grains, concrete
  * chips, wood splinters) and streaks along their own flight (sparks, and the
- * drops in the suit's bright colour when a body is hit). All in one draw call;
+ * drops in the suit's bright colour when a body is hit), and the burst of light
+ * of a drone that breaks. All in one draw call;
  * their whole flight is worked out by the shader from the moment of the hit.
  */
 
@@ -17,6 +18,7 @@ const MAX_PARTICLES = 512;
 const PUFF = 0;
 const BIT = 1;
 const STREAK = 2;
+const BURST = 3;
 
 const vertexShader = /* glsl */ `
   attribute vec4 fxAt;     // xyz, start time
@@ -51,7 +53,7 @@ const vertexShader = /* glsl */ `
 
     vec2 along;
     float len = size;
-    if (fxShape.x > 1.5) {
+    if (fxShape.x > 1.5 && fxShape.x < 2.5) {
       vec3 flight = fxFlight.xyz * slowed - vec3(0.0, fxBody.z * age, 0.0);
       vec2 streak = (modelViewMatrix * vec4(flight, 0.0)).xy * fxShape.y * (1.0 - t);
       float reach = length(streak);
@@ -115,6 +117,12 @@ const fragmentShader = /* glsl */ `
       shape = 1.0 - smoothstep(1.0 - soft, 1.0, edge);
       // Its own shade, and a light that falls off across it.
       color *= 0.7 + 0.5 * hash(vec2(7.0, 3.0)) + 0.25 * (noise(vAt * 1.6 + 5.0) - 0.5);
+    } else if (vShape.x > 2.5) {
+      // Hot in the middle and gone towards an uneven edge, which has cooled.
+      float reach = 0.62 + 0.38 * noise(vAt / max(r, 1e-3) * 2.6 + 3.0);
+      float heat = pow(max(1.0 - r / reach, 0.0), 1.6) * vColor.a;
+      color = mix(vec3(0.9, 0.2, 0.02), mix(vec3(1.0, 0.55, 0.14), color, smoothstep(0.3, 0.75, heat)), smoothstep(0.02, 0.35, heat));
+      shape = smoothstep(0.0, 0.55, heat);
     } else {
       float soft = fwidth(r);
       shape = 1.0 - smoothstep(1.0 - soft, 1.0, r);
@@ -204,6 +212,14 @@ const BODY_SPRAYS: Record<"head" | "body" | "leg", readonly Spray[]> = {
   leg: bodyHit(6, 2.2, 0.6, 0.01, 0.36),
 };
 
+/** A drone that breaks, at scale 1: light, sparks in all directions and a little smoke. */
+const DRONE_BREAK: readonly Spray[] = [
+  spray(PUFF, 4, "#6a6660", { opacity: 0.5, size: [0.16, 0.5], length: 1, speed: 1.6, cone: 1, lift: 0.8, fall: -0.6, drag: 3, life: 0.6, glow: 0 }),
+  spray(BURST, 1, "#fff6dc", { opacity: 1, size: [1.0, 1.25], length: 1, speed: 0.01, cone: 0, lift: 0, fall: 0, drag: 1, life: 0.14, glow: 1 }),
+  spray(STREAK, 9, "#fff0c0", { opacity: 1, size: [0.024, 0.01], length: 0.05, speed: 9, cone: 1.2, lift: 0.8, fall: 9, drag: 2.5, life: 0.36, glow: 1 }),
+];
+const DRONE_SPARKS_DOWN = DRONE_BREAK.slice(2);
+
 /** The drops wear the colour of the suit they come from (settings). */
 export function setBodyHitColor(color: TargetColor): void {
   const palette = TARGET_PALETTES[color];
@@ -216,7 +232,7 @@ export function setBodyHitColor(color: TargetColor): void {
 const _across = new THREE.Vector3();
 const _up = new THREE.Vector3();
 
-function emit(sprays: readonly Spray[], point: THREE.Vector3, normal: THREE.Vector3, share: number, nowMs: number): void {
+function emit(sprays: readonly Spray[], point: THREE.Vector3, normal: THREE.Vector3, share: number, nowMs: number, larger = 1): void {
   if (Math.abs(normal.y) > 0.9) _across.set(1, 0, 0);
   else _across.set(0, 1, 0);
   _across.cross(normal).normalize();
@@ -233,7 +249,7 @@ function emit(sprays: readonly Spray[], point: THREE.Vector3, normal: THREE.Vect
       const a = Math.cos(turn) * lean * pace;
       const b = Math.sin(turn) * lean * pace;
       const lasts = life * (0.7 + Math.random() * 0.5);
-      const scale = 0.7 + Math.random() * 0.6;
+      const scale = (0.7 + Math.random() * 0.6) * larger;
       const i = ring.claim(nowMs + lasts * 1000);
       point.toArray(array, i);
       array[i + 3] = start;
@@ -262,4 +278,12 @@ export function sprayFromSurface(surface: BulletSurface, point: THREE.Vector3, n
 
 export function sprayFromBody(zone: "head" | "body" | "leg", point: THREE.Vector3, normal: THREE.Vector3, share: number, nowMs: number): void {
   emit(BODY_SPRAYS[zone], point, normal, share, nowMs);
+}
+
+const _out = new THREE.Vector3();
+
+/** `size`: the drone's own scale. Two halves, so the sparks fly to all sides. */
+export function sprayFromDrone(center: THREE.Vector3, size: number, nowMs: number): void {
+  emit(DRONE_BREAK, center, _out.set(0, 1, 0), 1, nowMs, size);
+  emit(DRONE_SPARKS_DOWN, center, _out.set(0, -1, 0), 1, nowMs, size);
 }

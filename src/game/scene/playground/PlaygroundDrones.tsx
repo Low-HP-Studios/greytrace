@@ -6,21 +6,20 @@ import { sharedAudioManager } from "../../Audio";
 import type { TargetRaycastHit, TargetVisualHandle, TargetVisualRegistryRef } from "../../target-logic";
 import type { TargetState } from "../../types";
 import { createDroneSim, type DroneSim, respawnDroneSim, stepDroneSim } from "./drone-flight";
+import { shotVisuals } from "../runtime/shot-visuals";
 import { DRONE_FIELD, type DroneSize, PLAYGROUND_DRONES } from "./layout";
 
 /**
  * Playground drones: an original procedural quad drone (bright hull, dark
  * arms and rotor discs), drawn for all drones with one instanced mesh,
- * plus one instanced white shell for hit flashes and one for break-apart
- * shards. Each drone is a target-list entry whose hitbox follows the drawn
+ * plus one instanced mesh for break-apart shards. A hit makes the body glow
+ * for a moment; a kill bursts through the shot effects (shot-visuals.ts). Each drone is a target-list entry whose hitbox follows the drawn
  * body (hull ellipsoid, two arm boxes and four rotor discs, tested in the
  * drone's own frame by the registry handle's raycast), so shots and kills use
  * the normal path.
  */
 
 const SIZE_SCALE: Record<DroneSize, number> = { large: 1, small: 0.62 };
-/** Flash shell radius at scale 1. */
-const HIT_RADIUS = 0.62;
 /** The hitbox is this much larger than the drawn parts (small, fast targets). */
 const HIT_GROW = 1.06;
 /** Body-space hit shapes at scale 1 (createDroneGeometry). */
@@ -43,7 +42,8 @@ const HULL_COLOR = "#ff4a0a";
 const FRAME_COLOR = "#1b1f25";
 const ROTOR_COLOR = "#2b3038";
 const HULL_GLOW = 0.28;
-const FLASH_MS = 90;
+/** A hit drone glows this long, fading; mostly the hull, so its shape stays readable. */
+const HIT_GLOW_MS = 110;
 const SHARDS_PER_DRONE = 10;
 const SHARD_LIFE_S = 0.9;
 const GRAVITY = 14;
@@ -97,7 +97,7 @@ function createDroneGeometry() {
   return merged!;
 }
 
-/** Lit vertex colours that also glow with a share of their own colour. */
+/** Lit vertex colours that also glow with a share of their own colour, and hot right after a hit (`hitGlow`, 0 to 1). */
 function createBodyMaterial() {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -107,10 +107,15 @@ function createBodyMaterial() {
     emissiveIntensity: HULL_GLOW,
   });
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <emissivemap_fragment>",
-      "totalEmissiveRadiance *= vColor.rgb;",
-    );
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float hitGlow;\nvarying float vHitGlow;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvHitGlow = hitGlow;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vHitGlow;")
+      .replace(
+        "#include <emissivemap_fragment>",
+        "totalEmissiveRadiance = totalEmissiveRadiance * vColor.rgb + vec3(1.0, 0.8, 0.5) * vHitGlow * (0.2 + 0.8 * vColor.r);",
+      );
   };
   material.customProgramCacheKey = () => "playground-drone";
   return material;
@@ -121,7 +126,7 @@ type DroneRuntime = {
   sim: DroneSim;
   scale: number;
   alive: boolean;
-  flashUntil: number;
+  hitAt: number;
   lastHp: number;
   /** Position drawn last frame (what the player aimed at). */
   shown: THREE.Vector3;
@@ -282,7 +287,7 @@ export function PlaygroundDrones({
         sim: createDroneSim(spec.path, spec.size, DRONE_FIELD.flight),
         scale: SIZE_SCALE[spec.size],
         alive: true,
-        flashUntil: 0,
+        hitAt: Number.NEGATIVE_INFINITY,
         lastHp: spec.hp,
         shown: new THREE.Vector3(),
         shownQuat: new THREE.Quaternion(),
@@ -299,12 +304,14 @@ export function PlaygroundDrones({
     })),
     [drones.length],
   );
-  const bodyGeometry = useMemo(() => createDroneGeometry(), []);
+  const hitGlow = useMemo(() => {
+    const attribute = new THREE.InstancedBufferAttribute(new Float32Array(drones.length), 1);
+    return attribute.setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+  }, [drones.length]);
+  const bodyGeometry = useMemo(() => createDroneGeometry().setAttribute("hitGlow", hitGlow), [hitGlow]);
   const bodyMaterial = useMemo(() => createBodyMaterial(), []);
-  const flashGeometry = useMemo(() => new THREE.SphereGeometry(HIT_RADIUS * 0.85, 14, 10), []);
   const shardGeometry = useMemo(() => new THREE.TetrahedronGeometry(0.13), []);
   const bodyRef = useRef<THREE.InstancedMesh>(null);
-  const flashRef = useRef<THREE.InstancedMesh>(null);
   const shardRef = useRef<THREE.InstancedMesh>(null);
   const activeShardsRef = useRef(0);
   const revealRef = useRef(reveal);
@@ -321,9 +328,8 @@ export function PlaygroundDrones({
   useEffect(() => () => {
     bodyGeometry.dispose();
     bodyMaterial.dispose();
-    flashGeometry.dispose();
     shardGeometry.dispose();
-  }, [bodyGeometry, bodyMaterial, flashGeometry, shardGeometry]);
+  }, [bodyGeometry, bodyMaterial, shardGeometry]);
 
   useEffect(() => {
     const registry = visualRegistryRef?.current;
@@ -410,10 +416,12 @@ export function PlaygroundDrones({
           const angle = Math.random() * Math.PI * 2;
           const up = Math.random() * 2 - 0.3;
           const speed = 3 + Math.random() * 4;
+          // Already apart in the first frame: the pieces come from all over the body.
+          const from = 0.2 + Math.random() * 0.4;
           shard.life = SHARD_LIFE_S * (0.7 + Math.random() * 0.3);
-          shard.x = drone.shown.x;
-          shard.y = drone.shown.y;
-          shard.z = drone.shown.z;
+          shard.x = drone.shown.x + Math.cos(angle) * from * drone.scale;
+          shard.y = drone.shown.y + up * 0.12 * drone.scale;
+          shard.z = drone.shown.z + Math.sin(angle) * from * drone.scale;
           shard.vx = Math.cos(angle) * speed + drone.sim.vx * 0.5;
           shard.vy = up * speed * 0.6;
           shard.vz = Math.sin(angle) * speed + drone.sim.vz * 0.5;
@@ -422,13 +430,14 @@ export function PlaygroundDrones({
           shard.spin = 6 + Math.random() * 10;
         }
         activeShardsRef.current = SHARD_LIFE_S + 0.1;
-        drone.flashUntil = now + FLASH_MS;
+        shotVisuals.breakDrone(drone.shown, drone.scale, now);
       } else if (!target.disabled && !drone.alive) {
         drone.alive = true;
+        drone.hitAt = Number.NEGATIVE_INFINITY;
         respawnDroneSim(drone.sim, DRONE_FIELD.flight);
         drone.shown.set(drone.sim.x, drone.sim.y, drone.sim.z);
       } else if (target.hp < drone.lastHp) {
-        drone.flashUntil = now + FLASH_MS;
+        drone.hitAt = now;
       }
       drone.lastHp = target.hp;
     }
@@ -437,8 +446,7 @@ export function PlaygroundDrones({
   useFrame((_, delta) => {
     if (!activeRef.current) return;
     const body = bodyRef.current;
-    const flash = flashRef.current;
-    if (!body || !flash) return;
+    if (!body) return;
     const visible = revealRef.current > 0.01;
     const now = performance.now();
     for (let index = 0; index < drones.length; index += 1) {
@@ -450,14 +458,6 @@ export function PlaygroundDrones({
       drone.handle.root.visible = visible && drone.alive;
       if (!drone.alive || !visible) {
         body.setMatrixAt(index, ZERO_MATRIX);
-        if (visible && !drone.alive && now < drone.flashUntil) {
-          // Kill flash: a bigger white pop where the drone broke.
-          _matrix.makeScale(drone.scale * 1.3, drone.scale * 1.3, drone.scale * 1.3)
-            .setPosition(drone.shown);
-          flash.setMatrixAt(index, _matrix);
-        } else {
-          flash.setMatrixAt(index, ZERO_MATRIX);
-        }
         continue;
       }
       stepDroneSim(sim, delta, DRONE_FIELD.flight);
@@ -468,16 +468,13 @@ export function PlaygroundDrones({
       _scale.setScalar(drone.scale);
       _matrix.compose(_position, _quat, _scale);
       body.setMatrixAt(index, _matrix);
-      if (now < drone.flashUntil) {
-        _scale.setScalar(drone.scale * 1.05);
-        _matrix.compose(_position, _quat, _scale);
-        flash.setMatrixAt(index, _matrix);
-      } else {
-        flash.setMatrixAt(index, ZERO_MATRIX);
+      const glow = Math.max(0, 1 - Math.max(0, now - drone.hitAt) / HIT_GLOW_MS) ** 2;
+      if (hitGlow.array[index] !== glow) {
+        hitGlow.array[index] = glow;
+        hitGlow.needsUpdate = true;
       }
     }
     body.instanceMatrix.needsUpdate = true;
-    flash.instanceMatrix.needsUpdate = true;
 
     const shardMesh = shardRef.current;
     if (shardMesh && activeShardsRef.current > 0) {
@@ -516,13 +513,6 @@ export function PlaygroundDrones({
         frustumCulled={false}
       >
         <primitive object={bodyMaterial} attach="material" />
-      </instancedMesh>
-      <instancedMesh
-        ref={flashRef}
-        args={[flashGeometry, undefined, drones.length]}
-        frustumCulled={false}
-      >
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.85} toneMapped={false} />
       </instancedMesh>
       <instancedMesh
         ref={shardRef}

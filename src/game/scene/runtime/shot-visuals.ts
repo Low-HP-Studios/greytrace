@@ -4,7 +4,7 @@ import { getWeapon, type WeaponId } from "../../weapons/catalog";
 import type { WorldRaycastHit } from "../scene-constants";
 import { bulletMarks, spawnBulletMark } from "./shot-fx/bullet-marks";
 import { bulletSurfaceOf } from "./shot-fx/bullet-surface";
-import { impactParticles, sprayFromBody, sprayFromSurface } from "./shot-fx/impact-particles";
+import { impactParticles, sprayFromBody, sprayFromDrone, sprayFromSurface } from "./shot-fx/impact-particles";
 import { fxAim, restartFxClock, setFxTime } from "./shot-fx/instance-ring";
 import { clearMuzzleFlash, fireMuzzleFlash } from "./shot-fx/muzzle-flash";
 import { spawnTracer, tracers } from "./shot-fx/tracers";
@@ -42,6 +42,10 @@ export const shotVisuals = {
   hitTarget(id: WeaponId, hit: TargetRaycastHit, drone: boolean, nowMs: number): void {
     if (drone) sprayFromSurface("metal", hit.point, hit.normal, share(id), nowMs);
     else sprayFromBody(hit.zone, hit.point, hit.normal, share(id), nowMs);
+  },
+  /** A drone broke apart; `size` is its scale. */
+  breakDrone(center: THREE.Vector3, size: number, nowMs: number): void {
+    sprayFromDrone(center, size, nowMs);
   },
   /** `aimT`: how far the gun is raised to the eye, 0 to 1. */
   update(nowMs: number, aimT: number): void {
