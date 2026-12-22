@@ -134,7 +134,8 @@ export const RangeField = memo(function RangeField({
       cancelDraftRef.current = false;
       return;
     }
-    const parsed = Number(draftValue);
+    // An empty or unreadable field gives "", which Number() turns into 0.
+    const parsed = draftValue.trim() === "" ? Number.NaN : Number(draftValue);
     if (!Number.isFinite(parsed)) {
       setDraftValue(formatValue(value));
       return;
