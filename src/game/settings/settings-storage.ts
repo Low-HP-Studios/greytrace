@@ -8,6 +8,7 @@ import {
   DEFAULT_HUD_OVERLAY_TOGGLES,
   DEFAULT_WEAPON_ALIGNMENT,
   DEFAULT_MOVEMENT_SETTINGS,
+  MAX_ADS_MULTIPLIER,
   PRACTICE_MAP_IDS,
   type CrouchMode,
   type CrosshairColor,
@@ -411,7 +412,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
             value.aimVersion,
           ),
           0.05,
-          2.5,
+          MAX_ADS_MULTIPLIER,
           defaults.settings.sensitivity.rifleAds,
         ),
         sniperAds: readClampedNumber(
@@ -422,7 +423,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
             value.aimVersion,
           ),
           0.05,
-          2.5,
+          MAX_ADS_MULTIPLIER,
           defaults.settings.sensitivity.sniperAds,
         ),
         vertical: readClampedNumber(

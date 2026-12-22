@@ -33,6 +33,9 @@ export const DEFAULT_AIM_SENSITIVITY_SETTINGS: AimSensitivitySettings = {
   vertical: 1,
 };
 
+/** Room for the largest old ADS multiplier once converted (2.5 at hip FOV 120 is 15.1). */
+export const MAX_ADS_MULTIPLIER = 16;
+
 export type ControlBindings = {
   moveForward: string;
   moveBackward: string;

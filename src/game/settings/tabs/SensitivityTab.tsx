@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useRef, type Dispatch, type SetStateAction } from "react";
 import { MenuSection, RangeField } from "../../SettingsPanels";
 import { GameSettings } from "../../types";
 
@@ -7,10 +7,25 @@ type SensitivityTabProps = {
   setSettings: Dispatch<SetStateAction<GameSettings>>;
 };
 
+const ADS_SLIDER_MAX = 2.5;
+
+/**
+ * Slider end for an ADS multiplier. Values converted from older saves can lie
+ * past the normal end; the slider then reaches them for as long as it is open.
+ */
+function useAdsSliderMax(value: number) {
+  const max = useRef(ADS_SLIDER_MAX);
+  max.current = Math.max(max.current, value);
+  return max.current;
+}
+
 export function SensitivityTab({
   settings,
   setSettings,
 }: SensitivityTabProps) {
+  const rifleAdsMax = useAdsSliderMax(settings.sensitivity.rifleAds);
+  const sniperAdsMax = useAdsSliderMax(settings.sensitivity.sniperAds);
+
   return (
     <div className="menu-sections">
       <MenuSection
@@ -38,7 +53,7 @@ export function SensitivityTab({
           hint="1 matches the hip on screen. For every gun without a sniper scope."
           value={settings.sensitivity.rifleAds}
           min={0.05}
-          max={2.5}
+          max={rifleAdsMax}
           step={0.01}
           onChange={(value) =>
             setSettings((prev) => ({
@@ -54,7 +69,7 @@ export function SensitivityTab({
           hint="1 matches the hip on screen, at every zoom step. For the Pike and Kestrel."
           value={settings.sensitivity.sniperAds}
           min={0.05}
-          max={2.5}
+          max={sniperAdsMax}
           step={0.01}
           onChange={(value) =>
             setSettings((prev) => ({

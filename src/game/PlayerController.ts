@@ -19,6 +19,7 @@ import {
   type CrouchMode,
   DEFAULT_FIRST_PERSON,
   DEFAULT_PLAYER_SNAPSHOT,
+  MAX_ADS_MULTIPLIER,
   type MovementTier,
   type PlayerSnapshot,
   type WorldBounds,
@@ -2809,7 +2810,7 @@ function resolveLookSensitivity(
         ? sensitivity.sniperAds
         : sensitivity.rifleAds,
       0.01,
-      5,
+      MAX_ADS_MULTIPLIER,
     ),
     adsT,
   );
