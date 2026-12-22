@@ -7,10 +7,9 @@ import {
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
-import { toast } from "sonner";
-import { sharedAudioManager, type AudioVolumeSettings } from "./Audio";
+import { sharedAudioManager } from "./Audio";
 import { preloadPracticeMapAssets } from "./boot-assets";
-import { getCharacterById, normalizePlayableCharacterId } from "./characters";
+import { getCharacterById } from "./characters";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { CombatHud } from "./hud/CombatHud";
 import { useCombatHudState } from "./hud/combat-hud-state";
@@ -30,7 +29,6 @@ import {
 } from "./session-input";
 import { registerProbeSource } from "./scene/runtime/behaviour-probe";
 import { countProbeRender } from "./scene/runtime/perf-probe";
-import type { WeaponLoadout } from "./weapons/catalog";
 import {
   type SceneHandle,
   Scene,
@@ -38,21 +36,14 @@ import {
 import { menuTitle } from "./settings-labels";
 import {
   type ExperiencePhase,
-  type GameSettings,
-  type HudOverlayToggles,
   type MapId,
   type ScenePresentation,
-  type StressModeCount,
 } from "./types";
 import { getPracticeMapById } from "./scene/practice-maps";
 import {
   type BindingKey,
   type SettingsTabId,
   MENU_TABS,
-  loadPersistedSettings,
-  parsePersistedSettings,
-  SETTINGS_VERSIONS,
-  savePersistedSettings,
 } from "./settings";
 import { AudioTab } from "./settings/tabs/AudioTab";
 import { ControlsTab } from "./settings/tabs/ControlsTab";
@@ -60,6 +51,7 @@ import { CrosshairTab } from "./settings/tabs/CrosshairTab";
 import { GraphicsTab } from "./settings/tabs/GraphicsTab";
 import { ImportsTab } from "./settings/tabs/ImportsTab";
 import { SensitivityTab } from "./settings/tabs/SensitivityTab";
+import { usePersistedSettings } from "./settings/use-persisted-settings";
 
 /** Lock loss and the Escape key event of one press arrive within this time. */
 const SAME_KEY_PRESS_MS = 150;
@@ -145,32 +137,30 @@ export function GameRoot({
   onSceneBootReady,
 }: GameRootProps) {
   countProbeRender("gameRootRenders");
-  const persistedSettings = useMemo(loadPersistedSettings, []);
+  const {
+    settings,
+    setSettings,
+    hudPanels,
+    setHudPanels,
+    stressCount,
+    audioVolumes,
+    setAudioVolumes,
+    selectedCharacterId,
+    handleCharacterSelect,
+    selectedMapId,
+    setSelectedMapId,
+    handleLoadoutChange,
+    settingsProfileJson,
+    handleCopySettingsProfile,
+    importSettingsProfile,
+  } = usePersistedSettings();
   const appShellRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<SceneHandle | null>(null);
   const settingsModalRef = useRef<HTMLDivElement | null>(null);
-  const [settings, setSettings] = useState<GameSettings>(
-    persistedSettings.settings,
-  );
-  const [hudPanels, setHudPanels] = useState<HudOverlayToggles>(
-    persistedSettings.hudPanels,
-  );
   const [menuTab, setMenuTab] = useState<SettingsTabId>("sensitivity");
   const [crosshairSubTab, setCrosshairSubTab] = useState<"normal" | "redDot">("normal");
   const [bindingCapture, setBindingCapture] = useState<BindingKey | null>(null);
   const bindingCaptureRef = useRef<BindingKey | null>(null);
-  const [stressCount, setStressCount] = useState<StressModeCount>(
-    persistedSettings.stressCount,
-  );
-  const [audioVolumes, setAudioVolumes] = useState<AudioVolumeSettings>(
-    persistedSettings.audioVolumes,
-  );
-  const [selectedCharacterId, setSelectedCharacterId] = useState<string>(
-    normalizePlayableCharacterId(persistedSettings.selectedCharacterId),
-  );
-  const [selectedMapId, setSelectedMapId] = useState<MapId>(
-    persistedSettings.selectedMapId,
-  );
   const practiceMapWarmupsRef = useRef<Partial<Record<MapId, Promise<void>>>>(
     {},
   );
@@ -248,10 +238,6 @@ export function GameRoot({
     setPauseMenu(true);
     sceneRef.current?.releasePointerLock();
   }, [setPauseMenu]);
-
-  const handleCharacterSelect = useCallback((characterId: string) => {
-    setSelectedCharacterId(normalizePlayableCharacterId(characterId));
-  }, []);
 
   useEffect(() => {
     bindingCaptureRef.current = bindingCapture;
@@ -396,10 +382,6 @@ export function GameRoot({
     setMenuSettingsOpen(false);
   }, []);
 
-  const handleLoadoutChange = useCallback((next: WeaponLoadout) => {
-    setSettings((prev) => ({ ...prev, loadout: next }));
-  }, []);
-
   const handleOpenSettingsModal = useCallback(() => {
     setBindingCapture(null);
     setMenuTab("sensitivity");
@@ -509,111 +491,9 @@ export function GameRoot({
     setPhase("menu");
   }, [setPauseMenu]);
 
-  const settingsProfileJson = useMemo(
-    () =>
-      JSON.stringify(
-        {
-          ...SETTINGS_VERSIONS,
-          settings,
-          hudPanels,
-          stressCount,
-          audioVolumes,
-          selectedCharacterId,
-          selectedMapId,
-        },
-        null,
-        2,
-      ),
-    [
-      settings,
-      hudPanels,
-      stressCount,
-      audioVolumes,
-      selectedCharacterId,
-      selectedMapId,
-    ],
-  );
-
-  const handleCopySettingsProfile = useCallback(async () => {
-    if (!navigator.clipboard) {
-      toast.error("Clipboard API is unavailable in this runtime.");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(settingsProfileJson);
-      toast.success("Settings profile copied.");
-    } catch (error) {
-      toast.error("Failed to copy settings profile.", {
-        description: error instanceof Error ? error.message : "Unknown clipboard error.",
-      });
-    }
-  }, [settingsProfileJson]);
-
   const handleImportSettingsProfile = useCallback(() => {
-    const raw = settingsImportDraft.trim();
-    if (!raw) {
-      toast.error("Paste a settings profile JSON before importing.");
-      return;
-    }
-
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      const normalizedInput =
-        parsed && typeof parsed === "object" && "settings" in parsed
-          ? parsed
-          : { settings: parsed };
-      const next = parsePersistedSettings(normalizedInput);
-      setSettings(next.settings);
-      setHudPanels(next.hudPanels);
-      setStressCount(next.stressCount);
-      setAudioVolumes(next.audioVolumes);
-      setSelectedCharacterId(next.selectedCharacterId);
-      setSelectedMapId(next.selectedMapId);
-      toast.success("Settings profile imported.");
-    } catch (error) {
-      toast.error("Invalid settings profile JSON.", {
-        description: error instanceof Error ? error.message : "Unknown JSON parse error.",
-      });
-    }
-  }, [settingsImportDraft]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== "KeyP" || event.repeat) {
-        return;
-      }
-
-      setHudPanels((prev) => ({
-        ...prev,
-        statsBar: !prev.statsBar,
-      }));
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  useEffect(() => {
-    savePersistedSettings({
-      settings,
-      hudPanels,
-      stressCount,
-      audioVolumes,
-      selectedCharacterId,
-      selectedMapId,
-    });
-  }, [
-    settings,
-    hudPanels,
-    stressCount,
-    audioVolumes,
-    selectedCharacterId,
-    selectedMapId,
-  ]);
-
-  useEffect(() => {
-    sharedAudioManager.setVolumes(audioVolumes);
-  }, [audioVolumes]);
+    importSettingsProfile(settingsImportDraft);
+  }, [importSettingsProfile, settingsImportDraft]);
 
   useEffect(() => {
     const appShell = appShellRef.current;
@@ -684,7 +564,7 @@ export function GameRoot({
 
     window.addEventListener("keydown", onCaptureKey, true);
     return () => window.removeEventListener("keydown", onCaptureKey, true);
-  }, [bindingCapture]);
+  }, [bindingCapture, setSettings]);
 
   useEffect(() => {
     if (!isGameplayPaused && bindingCapture) {
