@@ -645,7 +645,7 @@ const WALKWAY_MARKING: FloorMarking = { ...WALKWAY, color: FLOOR_PAINT, opacity:
 //
 // The target lanes, the bot arena and the drone field each switch on and off
 // as a whole. Teleporting to an area turns its section on, and so does walking
-// onto the range; shooting a section's activator plate switches it by hand;
+// into it; shooting a section's activator plate switches it by hand;
 // leaving the section's area turns it off. An off section's targets
 // are not updated, drawn or hit. Each activator is a tilted plate on a
 // pedestal (a blocking volume, so it has collision and is drawn with the
@@ -754,7 +754,7 @@ function plateRings(section: PlaygroundSectionId): Rect[] {
 export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection> = {
   range: {
     id: "range",
-    name: "Target lanes",
+    name: "Target range",
     area: { ...RANGE_LANE, maxZ: LANE_BACK_Z },
     strips: [
       firingLine(RANGE_LANE),

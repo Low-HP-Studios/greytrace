@@ -16,8 +16,8 @@ import { LINE_SEGMENT_M, patchLinePaint } from "./line-paint";
 import { NUMBER_BOARD_BASE, signBottom, SIGN_FRAMES } from "./sign-frames";
 
 /**
- * Drawn-only playground dressing (no collision): the floor markings (zone
- * floors, pads, distance lines, pits, start and finish) in one mesh, the sign
+ * Drawn-only playground dressing (no collision): the floor markings (walkway,
+ * distance lines, course floors, start and finish) in one mesh, the sign
  * posts and the boards of signs and distance numbers in one mesh, and all
  * their faces (one canvas atlas) in one mesh.
  */
