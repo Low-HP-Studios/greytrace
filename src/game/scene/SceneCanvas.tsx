@@ -78,7 +78,6 @@ export type { HitMarkerKind, AimingState };
 const DAYLIGHT = DAY_ENVIRONMENT.lighting;
 const LOBBY_STAGE_COLOR = "#000000";
 const MENU_FRAME_RATE = 30;
-const TRANSITION_FRAME_RATE = 60;
 /** Lowest pixel ratio dynamic resolution may reach. */
 const MIN_PIXEL_RATIO = 0.35;
 
@@ -264,22 +263,17 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   const resetTimeoutsRef = useRef<Map<string, number>>(new Map());
   const compileReady = booting && runtimeAssetsReady;
   const isPlaying = presentation.phase === "playing";
-  // Menu and transitions keep their fixed caps; gameplay uses the setting.
-  const paceFps = isPlaying
-    ? settings.fpsCap
-    : presentation.phase === "menu"
-    ? MENU_FRAME_RATE
-    : TRANSITION_FRAME_RATE;
+  // The menu keeps its fixed cap; gameplay uses the setting.
+  const paceFps = isPlaying ? settings.fpsCap : MENU_FRAME_RATE;
   const paceEnabled = paceFps > 0;
   // The menu draws its own backdrop over the scene, so no frames are drawn
   // under it (the canvas is hidden too, see App.css).
   const scenePaused = !booting && presentation.phase === "menu";
-  const isBootReveal = presentation.phase === "bootReveal";
   const isLobbyStage = presentation.phase === "menu";
   const renderedPracticeMap = !booting && presentation.phase === "playing"
     ? practiceMap
     : RANGE_PRACTICE_MAP;
-  const showSkyBackdrop = !isBootReveal && !isLobbyStage;
+  const showSkyBackdrop = !isLobbyStage;
 
   const [dynamicScale, setDynamicScale] = useState(1);
   const handleDynamicScaleChange = useCallback((scale: number) => {
@@ -299,20 +293,12 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
     [settings.antialias],
   );
 
-  const phaseProgress = clamp01(presentation.phaseProgress);
   const worldTheme = clamp01(presentation.worldTheme);
   const rangeThemeBlend = clamp01(presentation.worldTheme);
   // Sun shadows only once the live world is showing (not on the menu stage).
   const sunShadows = settings.shadows && worldTheme > 0.6;
   const sunProfile = SUN_SHADOW_PROFILES[settings.shadowQuality];
   const environmentQuality = getEnvironmentQuality(settings);
-  const floorGridOpacity = presentation.phase === "menu"
-    ? 0
-    : presentation.phase === "entering"
-    ? 0.14 * (1 - clamp01(phaseProgress / 0.28))
-    : presentation.phase === "returning"
-    ? 0.14 * clamp01((phaseProgress - 0.72) / 0.16)
-    : 0;
   const stageFloorColor = isLobbyStage ? LOBBY_STAGE_COLOR : undefined;
 
   const handleTargetHit = useCallback(
@@ -461,7 +447,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         shadows={settings.shadows}
         structureShadows={settings.shadows && sunProfile.fullScene}
         quality={environmentQuality}
-        floorGridOpacity={floorGridOpacity}
         showSkyBackdrop={showSkyBackdrop}
         surfaceBlend={rangeThemeBlend}
         stageFloorColor={stageFloorColor}

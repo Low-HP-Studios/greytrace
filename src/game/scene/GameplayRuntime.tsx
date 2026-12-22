@@ -488,8 +488,6 @@ export const GameplayRuntime = forwardRef<
   const audioRef = useRef(sharedAudioManager);
   const controllerRef = useRef<PlayerControllerApi | null>(null);
   const targetsRef = useRef(targets);
-  const targetRevealRef = useRef(presentation.targetReveal);
-  targetRevealRef.current = presentation.targetReveal;
   const latestControllerSnapshotRef = useRef<PlayerSnapshot | null>(null);
   // Last HUD-relevant weapon values sent up (compared field by field, no
   // per-frame string building). [magA, reserveA, magB, reserveB, reloadActive,
@@ -557,7 +555,6 @@ export const GameplayRuntime = forwardRef<
   const tempEndRef = useRef(new THREE.Vector3());
   const tempMidRef = useRef(new THREE.Vector3());
   const tempTracerDirRef = useRef(new THREE.Vector3());
-  const tempLookDirRef = useRef(new THREE.Vector3());
   const tempAimPointRef = useRef(new THREE.Vector3());
   const tempFireDirectionRef = useRef(new THREE.Vector3());
   const tempTracerOriginRef = useRef(new THREE.Vector3());
@@ -633,9 +630,6 @@ export const GameplayRuntime = forwardRef<
   });
   /** Set by resetForMenu on mount; a random draw here would repeat on every render. */
   const stepsBeforeSometimesRef = useRef(0);
-  const returningFreezePosRef = useRef(new THREE.Vector3());
-  const returningFreezeLookRef = useRef(new THREE.Vector3());
-  const lastPhaseRef = useRef(presentation.phase);
 
 
   useEffect(() => {
@@ -1377,20 +1371,6 @@ export const GameplayRuntime = forwardRef<
     },
   }), [resetForMenu]);
 
-  useEffect(() => {
-    if (lastPhaseRef.current === presentation.phase) {
-      return;
-    }
-    if (presentation.phase === "returning") {
-      returningFreezePosRef.current.copy(camera.position);
-      camera.getWorldDirection(tempLookDirRef.current);
-      returningFreezeLookRef.current
-        .copy(camera.position)
-        .addScaledVector(tempLookDirRef.current, 24);
-    }
-    lastPhaseRef.current = presentation.phase;
-  }, [camera, presentation.phase]);
-
   useFrame((_, delta) => {
     const clampedDelta = Math.min(delta, 1 / 20);
     const nowMs = gameNow();
@@ -2053,10 +2033,7 @@ export const GameplayRuntime = forwardRef<
       rifleReadyPoseActive = false;
     }
 
-    if (
-      presentation.phase === "menu" ||
-      presentation.phase === "bootReveal"
-    ) {
+    if (presentation.phase === "menu") {
       nextAnimState = "rifleIdle";
       lowerBodyOverlayState = null;
       upperBodyOverlayState = null;
@@ -2440,8 +2417,7 @@ export const GameplayRuntime = forwardRef<
       characterWeaponAnchor = null;
     }
     // The menu character holds the primary.
-    const forcedDisplaySlot: WeaponSlotId | null = presentation.phase === "menu" ||
-        presentation.phase === "bootReveal"
+    const forcedDisplaySlot: WeaponSlotId | null = presentation.phase === "menu"
       ? "slotA"
       : null;
 
@@ -3178,11 +3154,8 @@ export const GameplayRuntime = forwardRef<
       aimYaw: controller.getAimYaw(),
       nowMs,
       delta: clampedDelta,
-      gameplayFov: fov,
       keyLight: menuCharacterKeyLightRef.current,
       rimLight: menuCharacterRimLightRef.current,
-      returningFreezePos: returningFreezePosRef.current,
-      returningFreezeLook: returningFreezeLookRef.current,
     });
 
     const equipped = weapon.isEquipped();

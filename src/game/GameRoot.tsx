@@ -71,25 +71,11 @@ import { setSpreadElement } from "./hud/spread-readout";
 import { ImportsTab } from "./settings/tabs/ImportsTab";
 import { SensitivityTab } from "./settings/tabs/SensitivityTab";
 
-const BOOT_REVEAL_WORLD_START = 0.84;
-const ENTER_TRANSITION_MS = 1800;
-const RETURN_TRANSITION_MS = 1350;
-const RETURN_RESET_PROGRESS = 0.58;
 /** Lock loss and the Escape key event of one press arrive within this time. */
 const SAME_KEY_PRESS_MS = 150;
 /** Controls that use Enter themselves. A slider or switch does not, so there it resumes. */
 const ENTER_CONTROLS =
   "button, a, select, textarea, input:not([type='range'], [type='checkbox'])";
-
-function clamp01(value: number) {
-  return Math.max(0, Math.min(1, value));
-}
-
-function easeInOutCubic(value: number) {
-  return value < 0.5
-    ? 4 * value * value * value
-    : 1 - Math.pow(-2 * value + 2, 3) / 2;
-}
 
 function resolveUiAudioButton(target: EventTarget | null) {
   if (!(target instanceof Element)) {
@@ -144,29 +130,25 @@ function isPlayerSnapshotEqual(previous: PlayerSnapshot, next: PlayerSnapshot) {
     previous.weaponReload.remainingMs === next.weaponReload.remainingMs;
 }
 
-const BOOT_PRESENTATION: ScenePresentation = {
+const PLAYING_PRESENTATION: ScenePresentation = {
   phase: "playing",
-  phaseProgress: 1,
   worldTheme: 1,
-  pickupReveal: 1,
   targetReveal: 1,
+  inputEnabled: true,
+};
+
+/** Behind the loading screen the range is drawn as in play, so its shaders are ready. */
+const BOOT_PRESENTATION: ScenePresentation = {
+  ...PLAYING_PRESENTATION,
   inputEnabled: false,
 };
 
-function resolveBootRevealPresentation(progress: number): ScenePresentation {
-  const phaseProgress = clamp01(progress);
-  return {
-    phase: "bootReveal",
-    phaseProgress,
-    worldTheme: easeInOutCubic(
-      clamp01((phaseProgress - BOOT_REVEAL_WORLD_START) /
-        (1 - BOOT_REVEAL_WORLD_START)),
-    ),
-    pickupReveal: 0,
-    targetReveal: 0,
-    inputEnabled: false,
-  };
-}
+const MENU_PRESENTATION: ScenePresentation = {
+  phase: "menu",
+  worldTheme: 0,
+  targetReveal: 0,
+  inputEnabled: false,
+};
 
 const INITIAL_PRACTICE_MAP_READY_STATE: Record<MapId, boolean> = {
   range: true,
@@ -288,16 +270,12 @@ export function GameRoot({
     scoped: false,
   });
   const [phase, setPhase] = useState<ExperiencePhase>("menu");
-  const [phaseProgress, setPhaseProgress] = useState(0);
-  const [bootRevealComplete, setBootRevealComplete] = useState(false);
   const [menuSettingsOpen, setMenuSettingsOpen] = useState(false);
   const [pauseMenuOpen, setPauseMenuOpen] = useState(false);
   const pauseMenuOpenRef = useRef(false);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const [settingsImportDraft, setSettingsImportDraft] = useState("");
-  const returnResetDoneRef = useRef(false);
-  const enteredPlayingAtRef = useRef(0);
   // The browser refused the mouse on Play or after the gun picker.
   const [needsPointerLock, setNeedsPointerLock] = useState(false);
   const [resuming, setResuming] = useState(false);
@@ -462,68 +440,6 @@ export function GameRoot({
     };
   }, [attemptGameplayResume, openPauseMenu, phase]);
 
-  useEffect(() => {
-    if (phase !== "entering" && phase !== "returning") {
-      if (phase !== "bootReveal") {
-        setPhaseProgress(phase === "playing" ? 1 : 0);
-      }
-      return;
-    }
-
-    const duration = phase === "entering"
-      ? ENTER_TRANSITION_MS
-      : RETURN_TRANSITION_MS;
-    // eslint-disable-next-line no-restricted-properties -- real time: the menu transition runs outside play
-    const startedAt = performance.now();
-    returnResetDoneRef.current = false;
-    let rafId = 0;
-
-    const tick = (now: number) => {
-      const progress = clamp01((now - startedAt) / duration);
-      setPhaseProgress(progress);
-
-      if (
-        phase === "returning" &&
-        progress >= RETURN_RESET_PROGRESS &&
-        !returnResetDoneRef.current
-      ) {
-        returnResetDoneRef.current = true;
-        sceneRef.current?.resetForMenu();
-      }
-
-      if (progress >= 1) {
-        if (phase === "entering") {
-          // eslint-disable-next-line no-restricted-properties -- real time: the menu transition runs outside play
-          enteredPlayingAtRef.current = performance.now();
-          setPhase("playing");
-          window.requestAnimationFrame(() => {
-            attemptGameplayResume();
-          });
-        } else {
-          setPhase("menu");
-          setMenuSettingsOpen(false);
-        }
-        return;
-      }
-
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [attemptGameplayResume, phase]);
-
-  // No camera fly-in: the menu draws its own backdrop and shows as soon as
-  // the loading screen starts to fade.
-  useEffect(() => {
-    if (booting || bootRevealComplete) {
-      return;
-    }
-    setPhaseProgress(0);
-    setPhase("menu");
-    setBootRevealComplete(true);
-  }, [bootRevealComplete, booting]);
-
   const showPauseMenu = phase === "playing" && pauseMenuOpen;
   const showSettingsModal = menuSettingsOpen || showPauseMenu;
   const resumeKey = escapeResumes ? "Esc" : "Enter";
@@ -622,8 +538,6 @@ export function GameRoot({
       setMenuSettingsOpen(false);
       setPauseMenu(false);
       setBindingCapture(null);
-      // eslint-disable-next-line no-restricted-properties -- real time: the menu transition runs outside play
-      enteredPlayingAtRef.current = performance.now();
       setPhase("playing");
     });
     attemptGameplayResume();
@@ -867,57 +781,11 @@ export function GameRoot({
     }
   }, [phase]);
 
-  const scenePresentation = useMemo<ScenePresentation>(() => {
-    const progress = clamp01(phaseProgress);
-    switch (phase) {
-      case "menu":
-        return {
-          phase,
-          phaseProgress: 0,
-          worldTheme: 0,
-          pickupReveal: 0,
-          targetReveal: 0,
-          inputEnabled: false,
-        };
-      case "bootReveal":
-        return resolveBootRevealPresentation(progress);
-      case "entering":
-        return {
-          phase,
-          phaseProgress: progress,
-          worldTheme: easeInOutCubic(clamp01(progress / 0.72)),
-          pickupReveal: easeInOutCubic(clamp01((progress - 0.55) / 0.18)),
-          targetReveal: easeInOutCubic(clamp01((progress - 0.72) / 0.18)),
-          inputEnabled: false,
-        };
-      case "returning":
-        return {
-          phase,
-          phaseProgress: progress,
-          worldTheme: 1 - easeInOutCubic(clamp01(progress / 0.58)),
-          pickupReveal: 1 - easeInOutCubic(clamp01((progress - 0.12) / 0.28)),
-          targetReveal: 1 - easeInOutCubic(clamp01((progress - 0.08) / 0.24)),
-          inputEnabled: false,
-        };
-      case "playing":
-      default:
-        return {
-          phase: "playing",
-          phaseProgress: 1,
-          worldTheme: 1,
-          pickupReveal: 1,
-          targetReveal: 1,
-          inputEnabled: true,
-        };
-    }
-  }, [phase, phaseProgress]);
-
-  const bootRevealPending = !booting && !bootRevealComplete;
-  const renderedPresentation = booting
+  const presentation = booting
     ? BOOT_PRESENTATION
-    : bootRevealPending
-    ? resolveBootRevealPresentation(phase === "bootReveal" ? phaseProgress : 0)
-    : scenePresentation;
+    : phase === "playing"
+    ? PLAYING_PRESENTATION
+    : MENU_PRESENTATION;
 
   const isAimingDownSight = aimingState.ads && phase === "playing" && !isGameplayPaused;
   // `scoped` turns on with the aimed accuracy: the scope never lies about it.
@@ -1064,7 +932,7 @@ export function GameRoot({
         practiceMap={selectedMap}
         booting={booting}
         deferredAssetsEnabled={deferredAssetsEnabled}
-        presentation={renderedPresentation}
+        presentation={presentation}
         gameplayInputEnabled={!pauseMenuOpen && !gunPickerOpen && phase === "playing"}
         onPerfMetrics={publishPerfMetrics}
         onPlayerSnapshot={setPlayer}
@@ -1076,7 +944,7 @@ export function GameRoot({
         characterOverride={characterOverride}
       />
 
-      {phase === "menu" && bootRevealComplete
+      {phase === "menu" && !booting
         ? (
           <ExperienceMenuOverlay
             onEnterPractice={handleEnterPractice}
