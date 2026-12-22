@@ -78,7 +78,8 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
   {
     id: "range",
     name: "Target range",
-    description: "Static dummies in lanes from 15 to 70 m.",
+    // The dummies stand at z -20..-68 (target-logic.ts), the firing line at z 2.
+    description: "Static dummies, 22 to 70 m from the firing line.",
     hotkey: "Digit3",
     accent: PLAYGROUND_ACCENTS.range,
     spawn: { position: [0, 0, 6], yaw: YAW_NEG_Z, pitch: -0.05 },
@@ -557,7 +558,7 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
   range: {
     id: "range",
     name: "Target lanes",
-    // Everything in front of the spawn (the dummies stand at z -22..-68).
+    // Everything in front of the spawn (the dummies stand at z -20..-68).
     area: { minX: -80, maxX: 80, minZ: -80, maxZ: 12 },
     strips: [
       // Firing line in front of the spawn.

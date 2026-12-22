@@ -27,7 +27,7 @@ export const MENU_MODES: readonly MenuMode[] = [
     id: "target-range",
     name: "Target range",
     summary:
-      "Open range with standing targets at set distances. Warm up, check your sensitivity, learn each gun's spray.",
+      "Open range with standing targets 22 to 70 m from the firing line. Warm up, check your sensitivity, learn each gun's spray.",
     focus: ["Flicks", "Spray control", "Range"],
     mapId: "range",
   },
