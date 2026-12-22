@@ -3,7 +3,7 @@ import { Air, Landing } from "./air";
 import { createEased, easeTowards, setEased, smoothstep } from "./ease";
 import { cycleSeconds, type Gait, GaitLegs, gaitTrunk, type Heading, lack } from "./gait";
 import { copyGait, createGait, mixGait } from "./gait-presets";
-import { footDepth, type HumanBody, rollAnkle } from "./human-body";
+import { footDepth, type HumanBody, rollAnkle, softLegReach } from "./human-body";
 import { createHumanPose, type HumanPose } from "./human-pose";
 import { PoseBlend, type Slip } from "./pose-blend";
 import { slideLegs, slideTrunk, slideYawOf } from "./slide";
@@ -173,6 +173,7 @@ const SNAP = 0.4;
 
 const wrapAngle = (angle: number) => angle - TAU * Math.round(angle / TAU);
 const NOT_PLANTED: readonly [boolean, boolean] = [false, false];
+const _hip = new THREE.Vector3();
 const _rolled = new THREE.Vector3();
 const slipOf = (): Slip => ({ x: 0, z: 0, yaw: 0 });
 
@@ -285,9 +286,27 @@ export class HumanMotion {
     }
     this.landing.update(dt);
     this.landing.apply(this.pose, input.pistol ? PISTOL_FOLD : 1);
+    this.keepKneesSoft();
     this.fresh = false;
     this.body.setPistol(input.pistol);
     this.body.apply(this.pose);
+  }
+
+  /** A foot left further behind than its leg can reach comes up after it, before the knee locks. */
+  private keepKneesSoft(): void {
+    const { body, pose } = this;
+    body.placeTrunk(pose);
+    for (let i = 0; i < 2; i += 1) {
+      const leg = body.legs[i];
+      const foot = pose.feet[i];
+      const hip = body.hipJoint(leg, _hip);
+      const reach = Math.hypot(foot.x - hip.x, foot.y - hip.y, foot.z - hip.z);
+      const share = softLegReach(leg, reach) / reach;
+      if (share >= 1) continue;
+      foot.x = hip.x + (foot.x - hip.x) * share;
+      foot.y = hip.y + (foot.y - hip.y) * share;
+      foot.z = hip.z + (foot.z - hip.z) * share;
+    }
   }
 
   private nextMode(input: HumanMotionInput, speed: number, dt: number): HumanMode {
