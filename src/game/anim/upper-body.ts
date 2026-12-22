@@ -48,6 +48,22 @@ const AIM = {
   shoulderUp: 6 * DEG, shoulderForward: 6 * DEG, chestFront: 3 * DEG,
 };
 
+/** How far the trunk, the head and the gun follow the look up and down. */
+const LOOK = { hips: 0.08, chest: 0.42, head: 0.85 };
+
+/**
+ * Takes the look up and down out of a finished pose, or puts it back: it comes
+ * straight from the mouse, in jolts, so its speed is not the body's.
+ */
+export function moveLook(input: UpperInput, pose: HumanPose, way: 1 | -1): void {
+  const { pistol } = input;
+  const look = input.aimPitch * (1 - input.sprint) * way;
+  pose.hips.front -= look * LOOK.hips;
+  pose.chest.front -= look * (LOOK.chest * lerp(1, PISTOL_CHEST_FOLD, pistol) + PISTOL_CHEST_LOOK * pistol);
+  pose.headTurn.front -= look * LOOK.head;
+  pose.gun.turn.front -= look;
+}
+
 /** Lays the look pitch and the peek over the trunk, and puts the gun in the shoulder. */
 export function upperBody(input: UpperInput, pose: HumanPose): void {
   const { aimPitch, lean, crouch, sprint, aim, pistol } = input;
@@ -67,11 +83,11 @@ export function upperBody(input: UpperInput, pose: HumanPose): void {
   const follow = 1 - sprint;
   // Two hands out on a pistol: the head stays up behind the sights.
   const cheek = aim * (1 - pistol);
-  hips.front -= aimPitch * 0.08 * follow;
-  chest.front += -aimPitch * 0.42 * follow + AIM.chestFront * aim;
+  hips.front -= aimPitch * LOOK.hips * follow;
+  chest.front += -aimPitch * LOOK.chest * follow + AIM.chestFront * aim;
   headTurn.yaw = AIM.headYaw * cheek;
   headTurn.side = -late * PEEK.headTilt + AIM.headSide * cheek;
-  headTurn.front = -aimPitch * 0.85 * follow + 3 * DEG + AIM.headFront * cheek;
+  headTurn.front = -aimPitch * LOOK.head * follow + 3 * DEG + AIM.headFront * cheek;
 
   // Out to the right that shoulder drops: the gun stays at the cheek.
   const under = Math.max(0, late);

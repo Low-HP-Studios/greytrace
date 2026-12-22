@@ -13,6 +13,8 @@ import type { HumanPose } from "./human-pose";
 const TRUNK_SECONDS = 0.12;
 const LOOSE_SECONDS = 0.07;
 const SWING_SECONDS = 0.075;
+/** No faster than this does a turn of the trunk go on into the new motion (rad/s): more is the mouse, not the body. */
+const MOST_TURN_RATE = 3;
 /** The hardest a leg swings its foot round (m/s²); a sprint needs a little less. */
 const HARDEST_PULL = 430;
 /** Coming to a stop: one step after the other. */
@@ -24,6 +26,7 @@ const NO_STEP = 0.025;
 
 /** Head x and z, hip height, four turns, the gun's roll and pocket, the shoulders. */
 const TRUNK_VALUES = 23;
+const FIRST_TURN = 3;
 /** x, z, yaw; then y, pitch, toePitch, kneeYaw. */
 const FOOT_VALUES = 7;
 const PLANTED_VALUES = 3;
@@ -31,6 +34,7 @@ const VALUES = TRUNK_VALUES + 2 * FOOT_VALUES;
 const footStart = (foot: number) => TRUNK_VALUES + foot * FOOT_VALUES;
 
 const TURNS = 4;
+const LAST_TURN = FIRST_TURN + 3 * TURNS;
 function turnOf(pose: HumanPose, index: number) {
   if (index === 0) return pose.hips;
   if (index === 1) return pose.chest;
@@ -177,6 +181,9 @@ export class PoseBlend {
       } else if (this.began) {
         this.began = false;
         for (let i = 0; i < VALUES; i += 1) rate[i] -= (target[i] - before[i]) / dt;
+        for (let i = FIRST_TURN; i < LAST_TURN; i += 1) {
+          rate[i] = Math.max(-MOST_TURN_RATE, Math.min(MOST_TURN_RATE, rate[i]));
+        }
       }
       if (this.live) this.fade(0, TRUNK_VALUES, TRUNK_SECONDS, dt);
       for (let i = 0; i < 2; i += 1) {
