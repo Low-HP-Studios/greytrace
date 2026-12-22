@@ -63,7 +63,8 @@ function place(x: number, y: number, z: number, sx: number, sy: number, sz: numb
 
 const WOOD = "#8a7358";
 const WHITE = "#e8e1d4";
-const RED = "#b9473a";
+/** Roof stripes and buoys: marker yellow, since red is a target colour. */
+const MARKER = "#e0a526";
 const ROPE = "#d6c39c";
 const DRIFTWOOD = "#a39684";
 const THATCH = "#b89a62";
@@ -104,8 +105,8 @@ function buildStaticProps(): THREE.BufferGeometry {
   }
   addPart(parts, box, place(tx, ty + 3.2, tz, 2.6, 0.14, 2.6), WOOD);
   addPart(parts, box, place(tx, ty + 4.15, tz - 0.4, 2.1, 1.7, 1.6), WHITE);
-  addPart(parts, box, place(tx, ty + 4.5, tz + 0.42, 2.1, 0.12, 0.05), RED);
-  addPart(parts, box, place(tx, ty + 5.1, tz - 0.2, 2.6, 0.12, 2.4, 0, -0.12), RED);
+  addPart(parts, box, place(tx, ty + 4.5, tz + 0.42, 2.1, 0.12, 0.05), MARKER);
+  addPart(parts, box, place(tx, ty + 5.1, tz - 0.2, 2.6, 0.12, 2.4, 0, -0.12), MARKER);
   addPart(parts, box, place(tx, ty + 3.7, tz + 1.25, 2.6, 0.08, 0.08), WHITE);
   addPart(parts, box, place(tx, ty + 1.6, tz + 2.2, 0.7, 0.08, 3.4, 0, 0.95), WOOD);
 
@@ -208,11 +209,11 @@ export function BeachProps({
 
   const buoyMesh = useMemo(() => {
     const mesh = new THREE.InstancedMesh(assets.buoyGeometry, assets.buoyMaterial, BUOY_PLACEMENTS.length);
-    const red = new THREE.Color("#d8452f");
+    const marker = new THREE.Color(MARKER);
     const white = new THREE.Color("#f2ece2");
     BUOY_PLACEMENTS.forEach(([x, z], i) => {
       mesh.setMatrixAt(i, place(x, WATER_LEVEL + 0.08, z, 1, 1, 1));
-      mesh.setColorAt(i, i % 2 === 0 ? red : white);
+      mesh.setColorAt(i, i % 2 === 0 ? marker : white);
     });
     mesh.computeBoundingSphere();
     return mesh;

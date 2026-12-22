@@ -51,10 +51,20 @@ export type PlaygroundArea = {
   };
 };
 
+/**
+ * Colours have one meaning each. Red, orange, purple and blue belong to things
+ * you shoot (target clothing in settings/target-colors.ts, the drone hulls), so
+ * nothing else on the range uses them. Green is the playground's equipment: the
+ * switch plates, the floor lights of a section that is on, and its trims and
+ * signs. Dark slate is plain floor paint.
+ */
+export const SECTION_LIGHT = "#0fae7c";
+const FLOOR_PAINT = "#2a3a48";
+
 export const PLAYGROUND_ACCENTS = {
   range: "#f4f1ea",
-  bots: "#ff3e6c",
-  drones: "#ff7a1a",
+  bots: SECTION_LIGHT,
+  drones: SECTION_LIGHT,
   course: "#2ec4ff",
 } as const;
 
@@ -358,9 +368,9 @@ const COURSE_FAIL_ZONES: CourseFailZone[] = [
 
 const COURSE_MARKINGS: FloorMarking[] = [
   // Lane floors.
-  { minX: -28, maxX: 28, ...L1, color: "#2a3a48", opacity: 0.32 },
-  { minX: -28, maxX: 28, ...L2, color: "#2a3a48", opacity: 0.32 },
-  { minX: -28, maxX: 28, ...L3, color: "#2a3a48", opacity: 0.32 },
+  { minX: -28, maxX: 28, ...L1, color: FLOOR_PAINT, opacity: 0.32 },
+  { minX: -28, maxX: 28, ...L2, color: FLOOR_PAINT, opacity: 0.32 },
+  { minX: -28, maxX: 28, ...L3, color: FLOOR_PAINT, opacity: 0.32 },
   // Start pad and line, finish pad, checkpoint pads on the platforms.
   { ...COURSE_START, color: "#3ee07a", opacity: 0.55 },
   { minX: -23.15, maxX: -22.85, ...L1, color: "#ffffff", opacity: 0.95 },
@@ -375,7 +385,7 @@ const COURSE_MARKINGS: FloorMarking[] = [
     opacity: 0.35,
   })),
   // Pit floors (fall here and you go back).
-  ...COURSE_FAIL_ZONES.map((zone): FloorMarking => ({ ...zone, color: "#ff4a4a", opacity: 0.4 })),
+  ...COURSE_FAIL_ZONES.map((zone): FloorMarking => ({ ...zone, color: "#1d2329", opacity: 0.6 })),
 ];
 
 export const MOVEMENT_COURSE: CourseDefinition = {
@@ -414,9 +424,9 @@ const BOT_ARENA_VOLUMES: BlockingVolume[] = [
 ];
 
 const BOT_ARENA_MARKINGS: FloorMarking[] = [
-  { ...BOT_ARENA.floor, color: "#5a4a4a", opacity: 0.1 },
-  { ...BOT_ARENA.roam, color: B, opacity: 0.06 },
-  { minX: 36, maxX: 40, minZ: 32, maxZ: 36, color: B, opacity: 0.5 },
+  { ...BOT_ARENA.floor, color: FLOOR_PAINT, opacity: 0.08 },
+  { ...BOT_ARENA.roam, color: FLOOR_PAINT, opacity: 0.06 },
+  { minX: 36, maxX: 40, minZ: 32, maxZ: 36, color: B, opacity: 0.35 },
 ];
 
 // ── Drone field ───────────────────────────────────────────────
@@ -436,10 +446,10 @@ const DRONE_FIELD_VOLUMES: BlockingVolume[] = DRONE_PYLONS.map(([x, z]) =>
 );
 
 const DRONE_FIELD_MARKINGS: FloorMarking[] = [
-  { ...DRONE_FIELD.floor, color: "#5a5044", opacity: 0.1 },
-  { minX: -42, maxX: -38, minZ: 36, maxZ: 40, color: D, opacity: 0.5 },
+  { ...DRONE_FIELD.floor, color: FLOOR_PAINT, opacity: 0.08 },
+  { minX: -42, maxX: -38, minZ: 36, maxZ: 40, color: D, opacity: 0.35 },
   // Distance stripes at 10 m steps from the pad.
-  ...[-50, -60, -70].map((x): FloorMarking => ({ minX: x - 0.15, maxX: x + 0.15, minZ: 12, maxZ: 64, color: D, opacity: 0.4 })),
+  ...[-50, -60, -70].map((x): FloorMarking => ({ minX: x - 0.15, maxX: x + 0.15, minZ: 12, maxZ: 64, color: FLOOR_PAINT, opacity: 0.4 })),
 ];
 
 // ── Sections and activators ──────────────────────────────────
@@ -472,7 +482,6 @@ export type ActivatorPlate = {
 export type PlaygroundSection = {
   id: PlaygroundSectionId;
   name: string;
-  accent: string;
   /** Inside this (plus SECTION_EXIT_MARGIN) the section may stay on. */
   area: Rect;
   /** Thin floor light strips, lit while the section is on. */
@@ -547,7 +556,6 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
   range: {
     id: "range",
     name: "Target lanes",
-    accent: "#ff5b14",
     // Everything in front of the spawn (the dummies stand at z -22..-68).
     area: { minX: -80, maxX: 80, minZ: -80, maxZ: 12 },
     strips: [
@@ -559,7 +567,6 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
   bots: {
     id: "bots",
     name: "Bot arena",
-    accent: PLAYGROUND_ACCENTS.bots,
     area: BOT_ARENA.floor,
     strips: [
       ...outline({ minX: 36, maxX: 40, minZ: 32, maxZ: 36 }),
@@ -570,7 +577,6 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
   drones: {
     id: "drones",
     name: "Drone field",
-    accent: PLAYGROUND_ACCENTS.drones,
     area: DRONE_FIELD.floor,
     strips: [
       ...outline({ minX: -42, maxX: -38, minZ: 36, maxZ: 40 }),
@@ -596,7 +602,7 @@ const ACTIVATOR_PEDESTALS: BlockingVolume[] = ACTIVATOR_PLATES.map((plate) => {
   return box(x - h, x + h, z - h, z + h, ACTIVATOR_PEDESTAL.height, {
     material: "cover",
     color: "#3a3f46",
-    trim: PLAYGROUND_SECTIONS[plate.section].accent,
+    trim: SECTION_LIGHT,
   });
 });
 
