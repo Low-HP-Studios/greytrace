@@ -69,7 +69,7 @@ type MovementProfile = {
 
 type UsePlayerControllerOptions = {
   collisionRects: CollisionRect[];
-  collisionCircles: CollisionCircle[];
+  collisionCircles: readonly CollisionCircle[];
   blockingVolumes?: readonly BlockingVolume[];
   jumpPads?: readonly JumpPad[];
   worldBounds: WorldBounds;
@@ -2633,7 +2633,7 @@ function resolveCollisions(
 function resolveCircleCollisions(
   positionXZ: THREE.Vector2,
   radius: number,
-  collisionCircles: CollisionCircle[],
+  collisionCircles: readonly CollisionCircle[],
 ) {
   for (const circle of collisionCircles) {
     resolveCircleCircle(positionXZ, radius, circle);

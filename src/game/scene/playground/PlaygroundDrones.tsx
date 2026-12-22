@@ -5,7 +5,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { sharedAudioManager } from "../../Audio";
 import { gameNow } from "../../game-clock";
 import type { TargetRaycastHit, TargetVisualHandle, TargetVisualRegistryRef } from "../../target-logic";
-import type { TargetState } from "../../types";
+import { type TargetStore, useTargets } from "../../targets/target-store";
 import { registerProbeReset, registerProbeSource } from "../runtime/behaviour-probe";
 import { createDroneSim, type DroneSim, respawnDroneSim, stepDroneSim } from "./drone-flight";
 import { DRONE_FIELD, type DroneSize, PLAYGROUND_DRONES } from "./layout";
@@ -266,17 +266,18 @@ function createDroneHandle(drone: Omit<DroneRuntime, "handle">): TargetVisualHan
 }
 
 export function PlaygroundDrones({
-  targets,
+  store,
   reveal,
   visualRegistryRef,
   active,
 }: {
-  targets: readonly TargetState[];
+  store: TargetStore;
   reveal: number;
   visualRegistryRef?: TargetVisualRegistryRef;
   /** The drone field section is on; off: hidden, not stepped, not hit. */
   active: boolean;
 }) {
+  const targets = useTargets(store);
   const drones = useMemo<DroneRuntime[]>(() =>
     PLAYGROUND_DRONES.map((spec) => {
       const base = {

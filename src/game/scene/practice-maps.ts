@@ -198,12 +198,3 @@ export { PLAYGROUND_AREAS, type PlaygroundArea } from './playground/layout';
 export function getPracticeMapById(mapId: MapId) {
   return PRACTICE_MAPS[mapId];
 }
-
-export function clonePracticeMapTargets(
-  targets: readonly TargetState[],
-): TargetState[] {
-  return targets.map((target) => ({
-    ...target,
-    position: [...target.position] as [number, number, number],
-  }));
-}

@@ -37,6 +37,7 @@ import {
   type TargetRaycastHit,
   type TargetVisualHandle,
 } from "../target-logic";
+import { type TargetStore, useTargetBlockers } from "../targets/target-store";
 import {
   HITBOX_DEBUG_ENABLED,
   hitboxDebugApi,
@@ -57,7 +58,6 @@ import type {
   PlayerSnapshot,
   ScenePresentation,
   TargetColor,
-  TargetState,
   WeaponAlignmentOffset,
 } from "../types";
 import {
@@ -271,10 +271,8 @@ type GameplayRuntimeProps = {
   movement: MovementProfileSettings;
   loadout: WeaponLoadout;
   targetColor: TargetColor;
-  targets: TargetState[];
+  targetStore: TargetStore;
   targetVisualRegistryRef: MutableRefObject<Map<string, TargetVisualHandle>>;
-  onTargetHit: (targetId: string, damage: number, nowMs: number) => void;
-  onResetTargets: () => void;
   onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
   onPerfMetrics: (metrics: PerfMetrics) => void;
   onWeaponEquippedChange: (equipped: boolean) => void;
@@ -413,10 +411,8 @@ export const GameplayRuntime = forwardRef<
   movement,
   loadout,
   targetColor,
-  targets,
+  targetStore,
   targetVisualRegistryRef,
-  onTargetHit,
-  onResetTargets,
   onPlayerSnapshot,
   onPerfMetrics,
   onWeaponEquippedChange,
@@ -487,7 +483,6 @@ export const GameplayRuntime = forwardRef<
   const reloadLookRef = useRef(0);
   const audioRef = useRef(sharedAudioManager);
   const controllerRef = useRef<PlayerControllerApi | null>(null);
-  const targetsRef = useRef(targets);
   const latestControllerSnapshotRef = useRef<PlayerSnapshot | null>(null);
   // Last HUD-relevant weapon values sent up (compared field by field, no
   // per-frame string building). [magA, reserveA, magB, reserveB, reloadActive,
@@ -501,8 +496,6 @@ export const GameplayRuntime = forwardRef<
 
   const playerSnapshotCallbackRef = useRef(onPlayerSnapshot);
   const perfCallbackRef = useRef(onPerfMetrics);
-  const targetHitCallbackRef = useRef(onTargetHit);
-  const resetTargetsCallbackRef = useRef(onResetTargets);
   const weaponEquippedCallbackRef = useRef(onWeaponEquippedChange);
   const activeWeaponCallbackRef = useRef(onActiveWeaponChange);
   const sniperRechamberCallbackRef = useRef(onSniperRechamberChange);
@@ -632,10 +625,6 @@ export const GameplayRuntime = forwardRef<
   const stepsBeforeSometimesRef = useRef(0);
 
 
-  useEffect(() => {
-    targetsRef.current = targets;
-  }, [targets]);
-
   // Dev (?hitboxes): place the player and read the camera, for scripted shots.
   useEffect(() => {
     if (!HITBOX_DEBUG_ENABLED) return undefined;
@@ -643,7 +632,7 @@ export const GameplayRuntime = forwardRef<
     debug.pose = (x: number, y: number, z: number, yaw: number, pitch = 0) => {
       controllerRef.current?.setPose(new THREE.Vector3(x, y, z), yaw, pitch);
     };
-    debug.resetHp = () => resetTargetsCallbackRef.current();
+    debug.resetHp = () => targetStore.reset();
     // A bullet-stopping box, for occlusion tests; returns a remover.
     debug.wall = (x: number, y: number, z: number, w: number, h: number, d: number) => {
       const wall = new THREE.Mesh(
@@ -672,7 +661,7 @@ export const GameplayRuntime = forwardRef<
       delete debug.wall;
       delete debug.camera;
     };
-  }, [camera, scene]);
+  }, [camera, scene, targetStore]);
 
   // Dev (?behaviour): what the player, the gun and the camera show after a frame.
   useEffect(() => {
@@ -808,14 +797,6 @@ export const GameplayRuntime = forwardRef<
   useEffect(() => {
     perfCallbackRef.current = onPerfMetrics;
   }, [onPerfMetrics]);
-
-  useEffect(() => {
-    targetHitCallbackRef.current = onTargetHit;
-  }, [onTargetHit]);
-
-  useEffect(() => {
-    resetTargetsCallbackRef.current = onResetTargets;
-  }, [onResetTargets]);
 
   useEffect(() => {
     weaponEquippedCallbackRef.current = onWeaponEquippedChange;
@@ -1147,10 +1128,10 @@ export const GameplayRuntime = forwardRef<
         return;
       }
       if (action === "reset") {
-        resetTargetsCallbackRef.current();
+        targetStore.reset();
       }
     },
-    [emitPlayerSnapshot],
+    [emitPlayerSnapshot, targetStore],
   );
 
   const handlePlayerSnapshot = useCallback((snapshot: PlayerSnapshot) => {
@@ -1216,25 +1197,11 @@ export const GameplayRuntime = forwardRef<
       weapon.getSwitchState(nowMs).active;
   }, []);
 
-  const targetCollisionCircles = useMemo(
-    () =>
-      targets
-        // Playground bots and drones move, so they do not block the player.
-        .filter((target) => !target.disabled && !target.kind)
-        .map((target) => {
-          const [x, , z] = target.position;
-          return {
-            x,
-            z,
-            radius: target.radius,
-          };
-        }),
-    [targets],
-  );
+  const targetBlockers = useTargetBlockers(targetStore);
 
   const controller = usePlayerController({
     collisionRects: [...practiceMap.collisionRects],
-    collisionCircles: targetCollisionCircles,
+    collisionCircles: targetBlockers,
     blockingVolumes: practiceMap.blockingVolumes,
     jumpPads: practiceMap.jumpPads,
     worldBounds: practiceMap.playerBounds ?? practiceMap.worldBounds,
@@ -2882,7 +2849,7 @@ export const GameplayRuntime = forwardRef<
       const cameraTargetHit = raycastVisibleTargets(
         shot.origin,
         shot.direction,
-        targetsRef.current,
+        targetStore.getShootable(),
         targetVisualRegistryRef.current,
         Number.POSITIVE_INFINITY,
         cameraTargetHitRef.current,
@@ -2966,7 +2933,7 @@ export const GameplayRuntime = forwardRef<
         resolvedTargetHit.distance = tracerOrigin.distanceTo(resolvedTargetHit.point);
       }
       const blockedWorldHit = worldHit ?? (resolvedTargetHit ? null : cameraWorldHit);
-      recordShot(shot, resolvedTargetHit, worldHit !== null, blockedWorldHit?.point ?? null, targetsRef.current);
+      recordShot(shot, resolvedTargetHit, worldHit !== null, blockedWorldHit?.point ?? null, targetStore.getShootable());
       if (HITBOX_DEBUG_ENABLED && !resolvedTargetHit) {
         logHitboxDebugShot({
           weaponId: shot.weaponId,
@@ -2985,12 +2952,8 @@ export const GameplayRuntime = forwardRef<
       if (resolvedTargetHit) {
         tempEndRef.current.copy(resolvedTargetHit.point);
         const resolvedDamage = resolveShotDamage(shot, resolvedTargetHit);
-        const targetBeforeHit = targetsRef.current.find((target) =>
-          target.id === resolvedTargetHit.id
-        );
-        const killed = targetBeforeHit
-          ? targetBeforeHit.hp - resolvedDamage <= 0
-          : false;
+        const hitResult = targetStore.hit(resolvedTargetHit.id, resolvedDamage, nowMs);
+        const killed = hitResult?.killed ?? false;
         const hitType: "head" | "body" | "leg" = resolvedTargetHit.zone;
         if (HITBOX_DEBUG_ENABLED) {
           logHitboxDebugShot({
@@ -3000,36 +2963,20 @@ export const GameplayRuntime = forwardRef<
             part: resolvedTargetHit.part,
             distance: resolvedTargetHit.distance,
             damage: resolvedDamage,
-            hpBefore: targetBeforeHit?.hp ?? null,
-            hpAfter: targetBeforeHit ? Math.max(0, targetBeforeHit.hp - resolvedDamage) : null,
+            hpBefore: hitResult?.hpBefore ?? null,
+            hpAfter: hitResult?.hpAfter ?? null,
             killed,
             blockedByWorld: false,
           });
         }
 
-        // Immediately update targetsRef so subsequent shots in this frame
-        // (and future frames before React re-renders) see the correct HP/disabled state.
-        if (targetBeforeHit) {
-          const newHp = Math.max(0, targetBeforeHit.hp - resolvedDamage);
-          targetsRef.current = targetsRef.current.map((target) =>
-            target.id === resolvedTargetHit.id
-              ? { ...target, hp: newHp, disabled: newHp <= 0 }
-              : target
-          );
-        }
-
-        if (targetBeforeHit?.kind !== "drone") {
+        if (hitResult?.kind !== "drone") {
           pushBloodSpray(
             resolvedTargetHit.point,
             resolvedTargetHit.normal,
             hitType,
           );
         }
-        targetHitCallbackRef.current(
-          resolvedTargetHit.id,
-          resolvedDamage,
-          nowMs,
-        );
         audio.playHit(hitType === "head" ? "head" : "body");
         const markerKind: HitMarkerKind = killed
           ? "kill"

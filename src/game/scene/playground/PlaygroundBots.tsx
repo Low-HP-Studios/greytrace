@@ -13,6 +13,7 @@ import {
   type TargetVisualRegistryRef,
   useTargetCharacterAsset,
 } from "../../target-logic";
+import { type TargetStore, useTargets } from "../../targets/target-store";
 import type { TargetColor, TargetState } from "../../types";
 import { type CharacterModelOverride, normalizeBoneName } from "../CharacterModel";
 import { type GtClipName, isLocomotionGtClip } from "../character-clip-set";
@@ -480,7 +481,7 @@ const BotActor = memo(function BotActor({
 });
 
 export function PlaygroundBots({
-  targets,
+  store,
   shadows,
   reveal,
   color,
@@ -489,7 +490,7 @@ export function PlaygroundBots({
   visualRegistryRef,
   active,
 }: {
-  targets: readonly TargetState[];
+  store: TargetStore;
   shadows: boolean;
   reveal: number;
   /** Clothing colour (settings). */
@@ -500,6 +501,7 @@ export function PlaygroundBots({
   /** The bot arena section is on. */
   active: boolean;
 }) {
+  const targets = useTargets(store);
   const asset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride, BOT_CLIPS);
   const guns = useBotGuns(PLAYGROUND_BOTS.length, shadows);
   // The bots wear the player's body, so they hold the gun the way it does.

@@ -3,6 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { gameNow } from "./game-clock";
+import { type TargetStore, useTargets } from "./targets/target-store";
 import type { TargetColor, TargetState } from "./types";
 import { type CharacterModelOverride } from "./scene/CharacterModel";
 import { HitboxDebugOverlay } from "./scene/HitboxDebug";
@@ -34,7 +35,7 @@ import {
 } from "./target-logic";
 
 type TargetsProps = {
-  targets: TargetState[];
+  store: TargetStore;
   shadows: boolean;
   reveal: number;
   /** Clothing colour (settings). */
@@ -392,7 +393,7 @@ function isDummyTarget(target: TargetState) {
 }
 
 export function Targets({
-  targets,
+  store,
   shadows,
   reveal,
   color,
@@ -402,6 +403,7 @@ export function Targets({
   visualRegistryRef,
   active = true,
 }: TargetsProps) {
+  const targets = useTargets(store);
   const characterAsset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride);
   const assetReady = characterAsset.ready;
 
