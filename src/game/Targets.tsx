@@ -39,6 +39,21 @@ type TargetsProps = {
 
 const _hpBarParentQuat = new THREE.Quaternion();
 
+const HP_BAR_WIDTH = 1.0;
+const HP_BAR_HEIGHT = 0.12;
+
+// Shared by every bar: a bar appears on a hit, which is no time to build these.
+const hpBarPlane = new THREE.PlaneGeometry(1, 1);
+const hpBarFrame = new THREE.MeshBasicMaterial({
+  color: "#000000",
+  opacity: 0.6,
+  transparent: true,
+});
+const hpBarEmpty = new THREE.MeshBasicMaterial({ color: "#1a1a1a" });
+const hpBarHigh = new THREE.MeshBasicMaterial({ color: "#4ade80" });
+const hpBarHalf = new THREE.MeshBasicMaterial({ color: "#facc15" });
+const hpBarLow = new THREE.MeshBasicMaterial({ color: "#ef4444" });
+
 export const HPBar = memo(
   function HPBar({ hp, maxHp }: { hp: number; maxHp: number }) {
     const camera = useThree((state) => state.camera);
@@ -55,31 +70,34 @@ export const HPBar = memo(
     });
 
     const ratio = Math.max(0, hp / maxHp);
-    const barWidth = 1.0;
-    const barHeight = 0.12;
-    const fillWidth = barWidth * ratio;
-    const fillColor = ratio > 0.5
-      ? "#4ade80"
-      : ratio > 0.25
-      ? "#facc15"
-      : "#ef4444";
+    const fillWidth = HP_BAR_WIDTH * ratio;
+    const fill = ratio > 0.5 ? hpBarHigh : ratio > 0.25 ? hpBarHalf : hpBarLow;
 
     return (
       <group ref={groupRef} position={[0, TARGET_HP_BAR_Y, 0]}>
-        <mesh position={[0, 0, -0.005]}>
-          <planeGeometry args={[barWidth + 0.06, barHeight + 0.06]} />
-          <meshBasicMaterial color="#000000" opacity={0.6} transparent />
-        </mesh>
-        <mesh position={[0, 0, -0.003]}>
-          <planeGeometry args={[barWidth, barHeight]} />
-          <meshBasicMaterial color="#1a1a1a" />
-        </mesh>
+        <mesh
+          geometry={hpBarPlane}
+          material={hpBarFrame}
+          position={[0, 0, -0.005]}
+          scale={[HP_BAR_WIDTH + 0.06, HP_BAR_HEIGHT + 0.06, 1]}
+          dispose={null}
+        />
+        <mesh
+          geometry={hpBarPlane}
+          material={hpBarEmpty}
+          position={[0, 0, -0.003]}
+          scale={[HP_BAR_WIDTH, HP_BAR_HEIGHT, 1]}
+          dispose={null}
+        />
         {fillWidth > 0.001
           ? (
-            <mesh position={[(fillWidth - barWidth) / 2, 0, 0]}>
-              <planeGeometry args={[fillWidth, barHeight]} />
-              <meshBasicMaterial color={fillColor} />
-            </mesh>
+            <mesh
+              geometry={hpBarPlane}
+              material={fill}
+              position={[(fillWidth - HP_BAR_WIDTH) / 2, 0, 0]}
+              scale={[fillWidth, HP_BAR_HEIGHT, 1]}
+              dispose={null}
+            />
           )
           : null}
       </group>

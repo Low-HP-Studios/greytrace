@@ -66,6 +66,7 @@ import {
   type PlaygroundSections,
   subscribePlaygroundHud,
 } from "./playground/playground-store";
+import { HitEffectsWarmup } from "./HitEffectsWarmup";
 import { SunLight } from "./SunLight";
 import { BlobShadows } from "./BlobShadows";
 import { SUN_SHADOW_PROFILES } from "./runtime/sun-shadow";
@@ -716,6 +717,10 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         // Contact shadow under the feet: the cheap shadow map loses them.
         contact={sunShadows ? (sunProfile.fullScene ? 0.5 : 0.85) : 0}
       />
+      {presentation.phase === "playing"
+        // Again when the shadows change: they are part of every shader.
+        ? <HitEffectsWarmup key={sunShadows ? "shadows" : "plain"} />
+        : null}
       <PerfProbe />
       <SceneBootCompiler enabled={compileReady} onReady={onBootReady} />
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
