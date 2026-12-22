@@ -201,6 +201,11 @@ export type SignBoard = {
  * 20 m out, seen from the firing line.
  */
 const RANGE_LANE: Rect = { minX: -33.5, maxX: 33.5, minZ: -76, maxZ: FIRING_LINE_Z };
+/**
+ * The dividers start a little ahead of the firing line, so running sideways
+ * from a spawn leads into the next area and not into the end of a wall.
+ */
+const DIVIDER_START_Z = FIRING_LINE_Z - 1;
 /** The walls right and left of the range also bound the bot arena and the drone field. */
 const RANGE_LANE_VOLUMES: BlockingVolume[] = [
   wall(
@@ -210,8 +215,8 @@ const RANGE_LANE_VOLUMES: BlockingVolume[] = [
     RANGE_LANE.minZ,
     BACKSTOP_HEIGHT,
   ),
-  wall(RANGE_LANE.minX - WALL_THICKNESS, RANGE_LANE.minX, RANGE_LANE.minZ, RANGE_LANE.maxZ, LANE_WALL_HEIGHT),
-  wall(RANGE_LANE.maxX, RANGE_LANE.maxX + WALL_THICKNESS, RANGE_LANE.minZ, RANGE_LANE.maxZ, LANE_WALL_HEIGHT),
+  wall(RANGE_LANE.minX - WALL_THICKNESS, RANGE_LANE.minX, RANGE_LANE.minZ, DIVIDER_START_Z, LANE_WALL_HEIGHT),
+  wall(RANGE_LANE.maxX, RANGE_LANE.maxX + WALL_THICKNESS, RANGE_LANE.minZ, DIVIDER_START_Z, LANE_WALL_HEIGHT),
 ];
 
 // ── Range distance lines ─────────────────────────────────────
@@ -853,7 +858,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
   },
   // On the walls between the areas, for a player who looks along the line.
   {
-    position: [RANGE_LANE.maxX, 0, FIRING_LINE_Z - 3],
+    position: [RANGE_LANE.maxX, 0, DIVIDER_START_Z - 3],
     yaw: YAW_NEG_X,
     width: 5.2,
     height: 2.6,
@@ -862,7 +867,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     lines: ["Press 4"],
   },
   {
-    position: [BOT_LANE.minX, 0, FIRING_LINE_Z - 3],
+    position: [BOT_LANE.minX, 0, DIVIDER_START_Z - 3],
     yaw: YAW_POS_X,
     width: 5.2,
     height: 2.6,
@@ -871,7 +876,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     lines: ["Press 3"],
   },
   {
-    position: [RANGE_LANE.minX, 0, FIRING_LINE_Z - 3],
+    position: [RANGE_LANE.minX, 0, DIVIDER_START_Z - 3],
     yaw: YAW_POS_X,
     width: 5.2,
     height: 2.6,
@@ -880,7 +885,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     lines: ["Press 5"],
   },
   {
-    position: [DRONE_LANE.maxX, 0, FIRING_LINE_Z - 3],
+    position: [DRONE_LANE.maxX, 0, DIVIDER_START_Z - 3],
     yaw: YAW_NEG_X,
     width: 5.2,
     height: 2.6,
