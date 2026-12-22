@@ -1,5 +1,4 @@
 import type * as THREE from "three";
-import { type WeaponKind } from "../../Weapon";
 
 export type HitMarkerKind = "body" | "head" | "kill";
 export type AimingState = {
@@ -7,12 +6,6 @@ export type AimingState = {
   firstPerson: boolean;
   /** Looking through a magnified optic drawn in the scene (not the sniper overlay). */
   scoped: boolean;
-};
-
-export type ShotFiredState = {
-  weaponType: WeaponKind;
-  shotCount: number;
-  nowMs: number;
 };
 
 export type GameplayRuntimeHandle = {

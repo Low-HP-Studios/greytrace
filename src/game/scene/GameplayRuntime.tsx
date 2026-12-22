@@ -90,7 +90,6 @@ import type { PracticeMapDefinition } from "./practice-maps";
 import {
   HitMarkerKind,
   AimingState,
-  ShotFiredState,
   GameplayRuntimeHandle,
 } from "./runtime/types";
 import {
@@ -167,6 +166,7 @@ import {
 import { registerShadowCaster } from "./runtime/shadow-casters";
 import { notifyBulletHit, resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
 import { footstepSurfaceAt } from "./beach/beach-layout";
+import { publishSpread } from "../hud/spread-readout";
 import { ADS_RAISE_MS, ADS_READY_T } from "../weapons/ads";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import {
@@ -240,7 +240,6 @@ const _traversalDipQuat = new THREE.Quaternion();
 export type {
   HitMarkerKind,
   AimingState,
-  ShotFiredState,
   GameplayRuntimeHandle,
 } from "./runtime/types";
 
@@ -263,7 +262,6 @@ type GameplayRuntimeProps = {
   onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
   onPerfMetrics: (metrics: PerfMetrics) => void;
   onHitMarker: (kind: HitMarkerKind, damage: number, targetId: string) => void;
-  onShotFired: (state: ShotFiredState) => void;
   onWeaponEquippedChange: (equipped: boolean) => void;
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;
@@ -398,7 +396,6 @@ export const GameplayRuntime = forwardRef<
   onPlayerSnapshot,
   onPerfMetrics,
   onHitMarker,
-  onShotFired,
   onWeaponEquippedChange,
   onActiveWeaponChange,
   onSniperRechamberChange,
@@ -408,6 +405,7 @@ export const GameplayRuntime = forwardRef<
 }: GameplayRuntimeProps, ref) {
   const gl = useThree((state) => state.gl);
   const camera = useThree((state) => state.camera);
+  const viewHeight = useThree((state) => state.size.height);
   const scene = useThree((state) => state.scene);
   const spawnPosition = practiceMap.playerSpawn.position;
   const spawnYaw = practiceMap.playerSpawn.yaw;
@@ -483,7 +481,6 @@ export const GameplayRuntime = forwardRef<
   const targetHitCallbackRef = useRef(onTargetHit);
   const resetTargetsCallbackRef = useRef(onResetTargets);
   const hitMarkerCallbackRef = useRef(onHitMarker);
-  const shotFiredCallbackRef = useRef(onShotFired);
   const weaponEquippedCallbackRef = useRef(onWeaponEquippedChange);
   const activeWeaponCallbackRef = useRef(onActiveWeaponChange);
   const sniperRechamberCallbackRef = useRef(onSniperRechamberChange);
@@ -678,10 +675,6 @@ export const GameplayRuntime = forwardRef<
   useEffect(() => {
     hitMarkerCallbackRef.current = onHitMarker;
   }, [onHitMarker]);
-
-  useEffect(() => {
-    shotFiredCallbackRef.current = onShotFired;
-  }, [onShotFired]);
 
   useEffect(() => {
     weaponEquippedCallbackRef.current = onWeaponEquippedChange;
@@ -2653,6 +2646,16 @@ export const GameplayRuntime = forwardRef<
     });
     weapon.setAiming(controller.getAdsLerp() > ADS_READY_T);
     const shots = weapon.update(clampedDelta, nowMs, camera);
+    if (presentation.phase === "playing") {
+      publishSpread(
+        weapon.getCurrentSpreadDegrees(nowMs),
+        weapon.getStillAimedSpreadDegrees(),
+        controller.isADS() && controller.getAdsLerp() > ADS_READY_T,
+        (camera as THREE.PerspectiveCamera).fov,
+        viewHeight,
+        clampedDelta,
+      );
+    }
     // Dry fire: one click per trigger press on an empty magazine or mid-reload.
     const dryFires = weapon.getDryFireEvents();
     for (let i = 0; i < dryFires.length; i += 1) {
@@ -2893,11 +2896,6 @@ export const GameplayRuntime = forwardRef<
         }
         : shots[shotIdx];
       if (shot.pelletIndex === 0 && !debugShot) {
-        shotFiredCallbackRef.current({
-          weaponType: shot.weaponType,
-          shotCount: shot.shotIndex + 1,
-          nowMs,
-        });
         audio.playGunShot(shot.weaponId, shot.weaponType);
       }
       if (shot.recoilPitchRadians !== 0 || shot.recoilYawRadians !== 0) {

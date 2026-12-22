@@ -130,17 +130,8 @@ export type CrosshairOutlineSettings = {
 };
 
 export type CrosshairDynamicSettings = {
+  /** The lines open to where the shots can land; off draws a fixed crosshair. */
   enabled: boolean;
-  idleSpread: number;
-  walkSpread: number;
-  runSpread: number;
-  shotKick: number;
-  recoveryPerSecond: number;
-};
-
-export type CrosshairWeaponModifierSettings = {
-  rifleGapMultiplier: number;
-  sniperGapMultiplier: number;
 };
 
 export type CrosshairAdsSettings = {
@@ -163,7 +154,6 @@ export type CrosshairSettings = {
   outerLines: CrosshairLineSettings;
   outline: CrosshairOutlineSettings;
   dynamic: CrosshairDynamicSettings;
-  weaponModifiers: CrosshairWeaponModifierSettings;
   ads: CrosshairAdsSettings;
   redDot: RedDotCrosshairSettings;
 };
@@ -203,16 +193,7 @@ export const DEFAULT_CROSSHAIR_SETTINGS: CrosshairSettings = {
     opacity: 0.85,
   },
   dynamic: {
-    enabled: false,
-    idleSpread: 0.6,
-    walkSpread: 0.8,
-    runSpread: 1.1,
-    shotKick: 0.3,
-    recoveryPerSecond: 3.5,
-  },
-  weaponModifiers: {
-    rifleGapMultiplier: 1,
-    sniperGapMultiplier: 1.25,
+    enabled: true,
   },
   ads: {
     sniperDotSize: 6,

@@ -36,7 +36,6 @@ import {
   type GameplayRuntimeHandle,
   type HitMarkerKind,
   type AimingState,
-  type ShotFiredState,
 } from "./GameplayRuntime";
 import type { CharacterModelOverride } from "./CharacterModel";
 import { PracticeMapEnvironment, StressBoxes } from "./MapEnvironment";
@@ -72,7 +71,7 @@ import { BlobShadows } from "./BlobShadows";
 import { SUN_SHADOW_PROFILES } from "./runtime/sun-shadow";
 import { getEnvironmentQuality } from "../settings/graphics-presets";
 
-export type { HitMarkerKind, AimingState, ShotFiredState };
+export type { HitMarkerKind, AimingState };
 
 const VOID_BG = new THREE.Color("#050506");
 const LIVE_BG = new THREE.Color("#b8d4e8");
@@ -187,7 +186,6 @@ type SceneProps = {
   onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
   onPerfMetrics: (metrics: PerfMetrics) => void;
   onHitMarker: (kind: HitMarkerKind, damage: number, targetId: string) => void;
-  onShotFired: (state: ShotFiredState) => void;
   onWeaponEquippedChange: (equipped: boolean) => void;
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;
@@ -316,7 +314,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   onPlayerSnapshot,
   onPerfMetrics,
   onHitMarker,
-  onShotFired,
   onWeaponEquippedChange,
   onActiveWeaponChange,
   onSniperRechamberChange,
@@ -709,7 +706,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         onPlayerSnapshot={onPlayerSnapshot}
         onPerfMetrics={onPerfMetrics}
         onHitMarker={onHitMarker}
-        onShotFired={onShotFired}
         onWeaponEquippedChange={onWeaponEquippedChange}
         onActiveWeaponChange={onActiveWeaponChange}
         onSniperRechamberChange={onSniperRechamberChange}

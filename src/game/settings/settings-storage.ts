@@ -51,6 +51,8 @@ export const SETTINGS_VERSIONS = {
   keybindsVersion: 2,
   /** 1: the ADS multipliers count on top of the zoom (weapons/ads.ts). */
   aimVersion: 1,
+  /** 1: the dynamic crosshair shows the gun's real spread, and is on. */
+  crosshairVersion: 1,
 } as const;
 
 /** The old default walk key becomes Z, or the next free key if Z is taken. */
@@ -103,7 +105,6 @@ function cloneDefaultCrosshairSettings() {
     outerLines: { ...DEFAULT_CROSSHAIR_SETTINGS.outerLines },
     outline: { ...DEFAULT_CROSSHAIR_SETTINGS.outline },
     dynamic: { ...DEFAULT_CROSSHAIR_SETTINGS.dynamic },
-    weaponModifiers: { ...DEFAULT_CROSSHAIR_SETTINGS.weaponModifiers },
     ads: { ...DEFAULT_CROSSHAIR_SETTINGS.ads },
     redDot: {
       ...DEFAULT_CROSSHAIR_SETTINGS.redDot,
@@ -354,9 +355,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   const outerLines = isRecord(crosshair.outerLines) ? crosshair.outerLines : {};
   const crosshairOutline = isRecord(crosshair.outline) ? crosshair.outline : {};
   const crosshairDynamic = isRecord(crosshair.dynamic) ? crosshair.dynamic : {};
-  const crosshairWeaponModifiers = isRecord(crosshair.weaponModifiers)
-    ? crosshair.weaponModifiers
-    : {};
   const crosshairAds = isRecord(crosshair.ads) ? crosshair.ads : {};
   const redDot = isRecord(crosshair.redDot) ? crosshair.redDot : {};
   const redDotCenterDot = isRecord(redDot.centerDot) ? redDot.centerDot : {};
@@ -619,55 +617,15 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
             defaults.settings.crosshair.outline.opacity,
           ),
         },
+        // Off was the old default, of a made-up animation: everyone starts with
+        // the real spread once.
         dynamic: {
-          enabled: readBoolean(
-            crosshairDynamic.enabled,
-            defaults.settings.crosshair.dynamic.enabled,
-          ),
-          idleSpread: readClampedNumber(
-            crosshairDynamic.idleSpread,
-            0,
-            16,
-            defaults.settings.crosshair.dynamic.idleSpread,
-          ),
-          walkSpread: readClampedNumber(
-            crosshairDynamic.walkSpread,
-            0,
-            20,
-            defaults.settings.crosshair.dynamic.walkSpread,
-          ),
-          runSpread: readClampedNumber(
-            crosshairDynamic.runSpread,
-            0,
-            28,
-            defaults.settings.crosshair.dynamic.runSpread,
-          ),
-          shotKick: readClampedNumber(
-            crosshairDynamic.shotKick,
-            0,
-            8,
-            defaults.settings.crosshair.dynamic.shotKick,
-          ),
-          recoveryPerSecond: readClampedNumber(
-            crosshairDynamic.recoveryPerSecond,
-            1,
-            60,
-            defaults.settings.crosshair.dynamic.recoveryPerSecond,
-          ),
-        },
-        weaponModifiers: {
-          rifleGapMultiplier: readClampedNumber(
-            crosshairWeaponModifiers.rifleGapMultiplier,
-            0.5,
-            2,
-            defaults.settings.crosshair.weaponModifiers.rifleGapMultiplier,
-          ),
-          sniperGapMultiplier: readClampedNumber(
-            crosshairWeaponModifiers.sniperGapMultiplier,
-            0.5,
-            2,
-            defaults.settings.crosshair.weaponModifiers.sniperGapMultiplier,
-          ),
+          enabled: value.crosshairVersion === SETTINGS_VERSIONS.crosshairVersion
+            ? readBoolean(
+              crosshairDynamic.enabled,
+              defaults.settings.crosshair.dynamic.enabled,
+            )
+            : defaults.settings.crosshair.dynamic.enabled,
         },
         ads: {
           sniperDotSize: readClampedNumber(

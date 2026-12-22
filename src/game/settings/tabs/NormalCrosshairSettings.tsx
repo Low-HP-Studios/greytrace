@@ -305,51 +305,15 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
               }))}
           />
     
-          <RangeField
-            label="Rifle Gap Multiplier"
-            value={settings.crosshair.weaponModifiers.rifleGapMultiplier}
-            min={0.5}
-            max={2}
-            step={0.01}
-            onChange={(value) =>
-              setSettings((prev) => ({
-                ...prev,
-                crosshair: {
-                  ...prev.crosshair,
-                  weaponModifiers: {
-                    ...prev.crosshair.weaponModifiers,
-                    rifleGapMultiplier: value,
-                  },
-                },
-              }))}
-          />
-          <RangeField
-            label="Sniper Gap Multiplier"
-            value={settings.crosshair.weaponModifiers.sniperGapMultiplier}
-            min={0.5}
-            max={2}
-            step={0.01}
-            onChange={(value) =>
-              setSettings((prev) => ({
-                ...prev,
-                crosshair: {
-                  ...prev.crosshair,
-                  weaponModifiers: {
-                    ...prev.crosshair.weaponModifiers,
-                    sniperGapMultiplier: value,
-                  },
-                },
-              }))}
-          />
         </MenuSection>
     
         <MenuSection
-          title="Dynamic Spread"
-          blurb="Optional visual bloom that reacts to movement and shots. It does not change weapon accuracy."
+          title="Spread"
+          blurb="Every shot lands inside the lines: they open while you move, jump and spray, and close when you stand or crouch."
         >
           <SwitchRow
-            label="Dynamic Spread"
-            hint="Expand the crosshair while moving and firing."
+            label="Show real spread"
+            hint="Also marks the spread while aiming on the move. The gaps above are the smallest it closes to. Off draws a fixed crosshair."
             checked={settings.crosshair.dynamic.enabled}
             onChange={(checked) =>
               setSettings((prev) => ({
@@ -359,97 +323,6 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
                   dynamic: {
                     ...prev.crosshair.dynamic,
                     enabled: checked,
-                  },
-                },
-              }))}
-          />
-          <RangeField
-            label="Idle Spread"
-            value={settings.crosshair.dynamic.idleSpread}
-            min={0}
-            max={16}
-            step={0.1}
-            onChange={(value) =>
-              setSettings((prev) => ({
-                ...prev,
-                crosshair: {
-                  ...prev.crosshair,
-                  dynamic: {
-                    ...prev.crosshair.dynamic,
-                    idleSpread: value,
-                  },
-                },
-              }))}
-          />
-          <RangeField
-            label="Walk Spread"
-            value={settings.crosshair.dynamic.walkSpread}
-            min={0}
-            max={20}
-            step={0.1}
-            onChange={(value) =>
-              setSettings((prev) => ({
-                ...prev,
-                crosshair: {
-                  ...prev.crosshair,
-                  dynamic: {
-                    ...prev.crosshair.dynamic,
-                    walkSpread: value,
-                  },
-                },
-              }))}
-          />
-          <RangeField
-            label="Run Spread"
-            value={settings.crosshair.dynamic.runSpread}
-            min={0}
-            max={28}
-            step={0.1}
-            onChange={(value) =>
-              setSettings((prev) => ({
-                ...prev,
-                crosshair: {
-                  ...prev.crosshair,
-                  dynamic: {
-                    ...prev.crosshair.dynamic,
-                    runSpread: value,
-                  },
-                },
-              }))}
-          />
-          <RangeField
-            label="Shot Bloom Kick"
-            value={settings.crosshair.dynamic.shotKick}
-            min={0}
-            max={8}
-            step={0.1}
-            onChange={(value) =>
-              setSettings((prev) => ({
-                ...prev,
-                crosshair: {
-                  ...prev.crosshair,
-                  dynamic: {
-                    ...prev.crosshair.dynamic,
-                    shotKick: value,
-                  },
-                },
-              }))}
-          />
-          <RangeField
-            label="Bloom Recovery"
-            value={settings.crosshair.dynamic.recoveryPerSecond}
-            min={1}
-            max={60}
-            step={0.5}
-            suffix=" /s"
-            onChange={(value) =>
-              setSettings((prev) => ({
-                ...prev,
-                crosshair: {
-                  ...prev.crosshair,
-                  dynamic: {
-                    ...prev.crosshair.dynamic,
-                    recoveryPerSecond: value,
                   },
                 },
               }))}

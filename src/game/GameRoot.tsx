@@ -35,7 +35,6 @@ import {
   type AimingState,
   type HitMarkerKind,
   type SceneHandle,
-  type ShotFiredState,
   Scene,
 } from "./scene/SceneCanvas";
 import { menuTitle } from "./settings-labels";
@@ -65,6 +64,7 @@ import { AudioTab } from "./settings/tabs/AudioTab";
 import { ControlsTab } from "./settings/tabs/ControlsTab";
 import { CrosshairTab } from "./settings/tabs/CrosshairTab";
 import { GraphicsTab } from "./settings/tabs/GraphicsTab";
+import { setSpreadElement } from "./hud/spread-readout";
 import { ImportsTab } from "./settings/tabs/ImportsTab";
 import { SensitivityTab } from "./settings/tabs/SensitivityTab";
 
@@ -73,7 +73,6 @@ const ENTER_TRANSITION_MS = 1800;
 const RETURN_TRANSITION_MS = 1350;
 const RETURN_RESET_PROGRESS = 0.58;
 const KILL_PULSE_MS = 450;
-const MAX_SHOT_BLOOM = 24;
 /** Lock loss and the Escape key event of one press arrive within this time. */
 const SAME_KEY_PRESS_MS = 150;
 /** Controls that use Enter themselves. A slider or switch does not, so there it resumes. */
@@ -309,16 +308,6 @@ export function GameRoot({
   >([]);
   const damageNumberIdRef = useRef(0);
   const damageNumberTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-  // Shot bloom animates every frame while it recovers, so it is written to the
-  // --ch-bloom CSS variable on the HUD overlay instead of React state.
-  const shotBloomRef = useRef(0);
-  const uiOverlayRef = useRef<HTMLDivElement | null>(null);
-  const setShotBloom = useCallback((value: number) => {
-    shotBloomRef.current = value;
-    uiOverlayRef.current?.style.setProperty("--ch-bloom", value.toFixed(3));
-  }, []);
-  const shotBloomFrameRef = useRef<number | null>(null);
-  const shotBloomLastTimeRef = useRef(0);
   const [settingsImportDraft, setSettingsImportDraft] = useState("");
   const returnResetDoneRef = useRef(false);
   const enteredPlayingAtRef = useRef(0);
@@ -747,27 +736,6 @@ export function GameRoot({
     [phase],
   );
 
-  const handleShotFired = useCallback((state: ShotFiredState) => {
-    if (phase !== "playing") {
-      return;
-    }
-
-    if (!settings.crosshair.dynamic.enabled) {
-      return;
-    }
-    const kick = settings.crosshair.dynamic.shotKick;
-    if (kick <= 0) {
-      return;
-    }
-    setShotBloom(Math.min(MAX_SHOT_BLOOM, shotBloomRef.current + kick));
-    shotBloomLastTimeRef.current = state.nowMs;
-  }, [
-    phase,
-    setShotBloom,
-    settings.crosshair.dynamic.enabled,
-    settings.crosshair.dynamic.shotKick,
-  ]);
-
   const settingsProfileJson = useMemo(
     () =>
       JSON.stringify(
@@ -966,60 +934,8 @@ export function GameRoot({
   useEffect(() => {
     if (phase !== "playing") {
       setHitMarker({ until: 0, kind: "body" });
-      shotBloomRef.current = 0;
-      setShotBloom(0);
     }
-  }, [phase, setShotBloom]);
-
-
-  useEffect(() => {
-    if (settings.crosshair.dynamic.enabled) {
-      return;
-    }
-    if (shotBloomRef.current !== 0) {
-      shotBloomRef.current = 0;
-      setShotBloom(0);
-    }
-  }, [setShotBloom, settings.crosshair.dynamic.enabled]);
-
-  useEffect(() => {
-    if (phase !== "playing" || isGameplayPaused) {
-      if (shotBloomFrameRef.current !== null) {
-        window.cancelAnimationFrame(shotBloomFrameRef.current);
-        shotBloomFrameRef.current = null;
-      }
-      if (shotBloomRef.current !== 0) {
-        shotBloomRef.current = 0;
-        setShotBloom(0);
-      }
-      return;
-    }
-
-    shotBloomLastTimeRef.current = performance.now();
-    const tick = (now: number) => {
-      const previous = shotBloomRef.current;
-      const dt = Math.min(0.06, Math.max(0, (now - shotBloomLastTimeRef.current) / 1000));
-      shotBloomLastTimeRef.current = now;
-      if (previous > 0.0001) {
-        const recoveryPerSecond = settings.crosshair.dynamic.enabled
-          ? settings.crosshair.dynamic.recoveryPerSecond
-          : 120;
-        const next = Math.max(0, previous - recoveryPerSecond * dt);
-        if (Math.abs(next - previous) > 0.0001) {
-          setShotBloom(next);
-        }
-      }
-      shotBloomFrameRef.current = window.requestAnimationFrame(tick);
-    };
-
-    shotBloomFrameRef.current = window.requestAnimationFrame(tick);
-    return () => {
-      if (shotBloomFrameRef.current !== null) {
-        window.cancelAnimationFrame(shotBloomFrameRef.current);
-        shotBloomFrameRef.current = null;
-      }
-    };
-  }, [isGameplayPaused, phase, setShotBloom, settings.crosshair.dynamic.enabled, settings.crosshair.dynamic.recoveryPerSecond]);
+  }, [phase]);
 
   const scenePresentation = useMemo<ScenePresentation>(() => {
     const progress = clamp01(phaseProgress);
@@ -1089,28 +1005,11 @@ export function GameRoot({
       ? sniperRechamber.progress
       : 1;
   const sceneStressCount = selectedMap.supportsStressMode ? stressCount : 0;
-  const movementSpread = !settings.crosshair.dynamic.enabled
-    ? 0
-    : player.grounded && player.moving
-    ? player.sprinting
-      ? settings.crosshair.dynamic.runSpread
-      : settings.crosshair.dynamic.walkSpread
-    : settings.crosshair.dynamic.idleSpread;
-  const weaponSpreadMultiplier = activeWeapon === "sniper"
-    ? settings.crosshair.weaponModifiers.sniperGapMultiplier
-    : settings.crosshair.weaponModifiers.rifleGapMultiplier;
-  const spreadOffset = (settings.crosshair.dynamic.enabled
-    ? movementSpread
-    : 0) * weaponSpreadMultiplier;
-  const bloomScale = settings.crosshair.dynamic.enabled
-    ? weaponSpreadMultiplier
-    : 0;
-  const innerGap = `calc(${
-    settings.crosshair.innerLines.gap + spreadOffset
-  } + var(--ch-bloom, 0) * ${bloomScale})`;
-  const outerGap = `calc(${
-    settings.crosshair.outerLines.gap + spreadOffset * 1.15
-  } + var(--ch-bloom, 0) * ${bloomScale * 1.15})`;
+  // Set on the HUD element around the crosshair (hud/spread-readout.ts); the
+  // preview in the settings has none and shows the closed crosshair.
+  const spread = settings.crosshair.dynamic.enabled ? "var(--ch-spread, 0)" : "0";
+  const innerGap = `max(${settings.crosshair.innerLines.gap}, ${spread})`;
+  const outerGap = `calc(${settings.crosshair.outerLines.gap} + max(0, ${spread} - ${settings.crosshair.innerLines.gap}))`;
   const crosshairStyle = ({
     ["--ch-color" as string]: CROSSHAIR_COLOR_HEX[settings.crosshair.color],
     ["--ch-outline-enabled" as string]: settings.crosshair.outline.enabled
@@ -1253,7 +1152,6 @@ export function GameRoot({
         onPerfMetrics={publishPerfMetrics}
         onPlayerSnapshot={setPlayer}
         onHitMarker={handleHitMarker}
-        onShotFired={handleShotFired}
         onWeaponEquippedChange={setWeaponEquipped}
         onActiveWeaponChange={setActiveWeapon}
         onSniperRechamberChange={setSniperRechamber}
@@ -1292,7 +1190,7 @@ export function GameRoot({
         )
         : null}
 
-      <div ref={uiOverlayRef} className={uiOverlayClassName}>
+      <div className={uiOverlayClassName}>
         {combatHudVisible && hudPanels.statsBar
           ? (
             <div className="corner-top-right">
@@ -1304,16 +1202,6 @@ export function GameRoot({
         <div className="center-stack">
           {combatHudVisible && scopeVisible && activeWeapon !== "sniper"
             ? <div className="optic-scope-mask" />
-            : null}
-          {combatHudVisible && !isGameplayPaused && hipCrosshairVisible
-            ? (
-              renderCrosshair(
-                activeWeapon === "sniper" && sniperRechamber.active
-                  ? "rechambering"
-                  : "",
-                activeWeapon === "sniper" && sniperRechamber.active,
-              )
-            )
             : null}
           {/* Rifle-class guns aim through the sights on their own model (iron, red dot, 2x),
               so no screen crosshair is drawn over them while aiming. */}
@@ -1350,6 +1238,31 @@ export function GameRoot({
                     ? <div className="scope-rechamber" />
                     : null}
                 </div>
+              </div>
+            )
+            : null}
+          {combatHudVisible && !isGameplayPaused
+            ? (
+              <div className="spread-readout" ref={setSpreadElement}>
+                {hipCrosshairVisible
+                  ? renderCrosshair(
+                    activeWeapon === "sniper" && sniperRechamber.active
+                      ? "rechambering"
+                      : "",
+                    activeWeapon === "sniper" && sniperRechamber.active,
+                  )
+                  : settings.crosshair.dynamic.enabled
+                  ? (
+                    <div className="crosshair ads-spread" style={crosshairStyle} aria-hidden="true">
+                      <div className="crosshair-lines inner">
+                        <span className="line top" />
+                        <span className="line right" />
+                        <span className="line bottom" />
+                        <span className="line left" />
+                      </div>
+                    </div>
+                  )
+                  : null}
               </div>
             )
             : null}

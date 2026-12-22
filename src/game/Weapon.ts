@@ -167,6 +167,10 @@ function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
 }
 
+function pelletCone(definition: WeaponDefinition) {
+  return (definition.pellets ?? 1) > 1 ? definition.pelletSpread ?? 0 : 0;
+}
+
 export class WeaponSystem {
   private slotA: WeaponSlotState = emptySlot();
   private slotB: WeaponSlotState = emptySlot();
@@ -493,28 +497,34 @@ export class WeaponSystem {
     return remaining <= 0 ? 0 : this.shotIndex * remaining;
   }
 
-  private resolveSpreadDegrees(definition: WeaponDefinition, bloomIndex: number) {
+  private resolveSpreadDegrees(
+    definition: WeaponDefinition,
+    bloomIndex: number,
+    aiming = this.aiming,
+    planarSpeed = this.planarSpeed,
+    grounded = this.grounded,
+  ) {
     const profile = definition.spread;
     const bloom = Math.max(
       profile.minBloom,
       Math.min(profile.maxBloom, bloomIndex * profile.perShot),
     );
     let cone = Math.max(0, profile.base + bloom);
-    if (this.aiming) {
+    if (aiming) {
       cone *= profile.adsMultiplier;
     }
 
     const moveT = clamp01(
-      (this.planarSpeed - ACCURATE_SPEED) / (MOVE_REFERENCE_SPEED - ACCURATE_SPEED),
+      (planarSpeed - ACCURATE_SPEED) / (MOVE_REFERENCE_SPEED - ACCURATE_SPEED),
     );
     const sprintT = this.sprinting
       ? clamp01(
-        (this.planarSpeed - MOVE_REFERENCE_SPEED) /
+        (planarSpeed - MOVE_REFERENCE_SPEED) /
           (SPRINT_REFERENCE_SPEED - MOVE_REFERENCE_SPEED),
       )
       : 0;
     cone += profile.move * moveT + profile.sprint * sprintT;
-    if (!this.grounded) {
+    if (!grounded) {
       cone += profile.air;
     }
     if (this.crouched) {
@@ -523,14 +533,22 @@ export class WeaponSystem {
     return cone;
   }
 
-  /** Current spread cone of the raised gun, in degrees (for crosshair feedback). */
-  getCurrentSpreadDegrees(): number {
+  /** Largest angle the raised gun's next shot can miss the aim by, in degrees. */
+  getCurrentSpreadDegrees(nowMs: number): number {
     const definition = this.resolveRaisedDefinition();
     return definition
       ? this.resolveSpreadDegrees(
         definition,
-        this.recoveredSprayIndex(performance.now(), definition),
-      )
+        this.recoveredSprayIndex(nowMs, definition),
+      ) + pelletCone(definition)
+      : 0;
+  }
+
+  /** The same for a first shot, aimed and standing still. */
+  getStillAimedSpreadDegrees(): number {
+    const definition = this.resolveRaisedDefinition();
+    return definition
+      ? this.resolveSpreadDegrees(definition, 0, true, 0, true) + pelletCone(definition)
       : 0;
   }
 
