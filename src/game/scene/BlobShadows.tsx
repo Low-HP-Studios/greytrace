@@ -154,7 +154,14 @@ function createBlobWriter(strength: THREE.InstancedBufferAttribute) {
     const rootY = _position.y;
     if (hips) {
       // Follow the body (a death fall, a slide) rather than the root.
-      hips.getWorldPosition(_hips);
+      if (root.children[0]?.userData.posedWhenDrawn) {
+        // Shots are tested against the bones as they were drawn: leave their matrices alone.
+        _hips.copy(hips.position);
+        for (let node = hips.parent; node && node !== root; node = node.parent) _hips.applyMatrix4(node.matrix);
+        _hips.applyMatrix4(root.matrixWorld);
+      } else {
+        hips.getWorldPosition(_hips);
+      }
       _position.x = _hips.x;
       _position.z = _hips.z;
     }
