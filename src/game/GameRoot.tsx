@@ -463,16 +463,24 @@ export function GameRoot({
         attemptGameplayResume();
       }
     };
-    const onBlur = () => {
+    const cancelResume = () => {
       resumeOnRelease = false;
+    };
+    // Holding Esc left fullscreen: letting go of it must not start play.
+    const onFullscreenChange = () => {
+      if (!isFullscreen()) {
+        cancelResume();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", onBlur);
+    window.addEventListener("blur", cancelResume);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("blur", cancelResume);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
     };
   }, [attemptGameplayResume, openPauseMenu, phase]);
 
