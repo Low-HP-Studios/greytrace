@@ -446,8 +446,8 @@ code {
 .rechamber-ring.around-crosshair {
   left: 50%;
   top: 50%;
-  width: clamp(16px, 1.9vw, 22px);
-  height: clamp(16px, 1.9vw, 22px);
+  width: clamp(22px, 1.9vw, 38px);
+  height: clamp(22px, 1.9vw, 38px);
   transform: translate(-50%, -50%);
 }
 
@@ -466,6 +466,12 @@ code {
 
 .rechamber-ring .track {
   stroke: rgba(255, 171, 66, 0.16);
+}
+
+/* Over the open scene the track is a dark band, so the fill reads on sand. */
+.rechamber-ring.around-crosshair .track {
+  stroke: rgba(8, 9, 12, 0.55);
+  stroke-width: 4px;
 }
 
 .rechamber-ring .fill {
