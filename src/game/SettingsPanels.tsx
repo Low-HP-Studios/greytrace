@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -113,6 +113,7 @@ export const RangeField = memo(function RangeField({
     [decimals],
   );
   const [draftValue, setDraftValue] = useState(() => formatValue(value));
+  const cancelDraftRef = useRef(false);
 
   useEffect(() => {
     setDraftValue(formatValue(value));
@@ -129,6 +130,10 @@ export const RangeField = memo(function RangeField({
   };
 
   const commitDraftValue = () => {
+    if (cancelDraftRef.current) {
+      cancelDraftRef.current = false;
+      return;
+    }
     const parsed = Number(draftValue);
     if (!Number.isFinite(parsed)) {
       setDraftValue(formatValue(value));
@@ -184,6 +189,8 @@ export const RangeField = memo(function RangeField({
                 commitDraftValue();
               }
               if (event.key === "Escape") {
+                // Leaving the field commits it, so tell the blur not to.
+                cancelDraftRef.current = true;
                 setDraftValue(formatValue(value));
                 event.currentTarget.blur();
               }
