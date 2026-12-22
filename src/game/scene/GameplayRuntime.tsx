@@ -162,6 +162,7 @@ import { isShoulderedStance } from "../weapons/stances";
 import { registerShadowCaster } from "./runtime/shadow-casters";
 import { notifyBulletHit, resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
 import { footstepSurfaceAt } from "./beach/beach-layout";
+import { ADS_RAISE_MS, ADS_READY_T } from "../weapons/ads";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import {
   type FirstPersonBody,
@@ -1129,11 +1130,13 @@ export const GameplayRuntime = forwardRef<
     return id ? getWeapon(id).adsFov : [];
   }, []);
 
-  const handleGetIsWeaponBusy = useCallback(() => {
+  const handleGetIsAimBlocked = useCallback(() => {
     const nowMs = performance.now();
     const weapon = weaponRef.current;
-    return weapon.isReloading(nowMs) ||
-      weapon.getSniperRechamberState(nowMs).active ||
+    // The aim comes back up at the very end of a reload or bolt cycle, so a
+    // held aim (and a buffered click) is accurate once the gun can fire.
+    return weapon.getReloadState(nowMs).remainingMs > ADS_RAISE_MS ||
+      weapon.getSniperRechamberState(nowMs).remainingMs > ADS_RAISE_MS ||
       weapon.getSwitchState(nowMs).active;
   }, []);
 
@@ -1179,7 +1182,7 @@ export const GameplayRuntime = forwardRef<
     getWeaponEquipped: handleGetWeaponEquipped,
     getActiveWeapon: handleGetActiveWeapon,
     getActiveWeaponAdsFov: handleGetActiveWeaponAdsFov,
-    getIsWeaponBusy: handleGetIsWeaponBusy,
+    getIsAimBlocked: handleGetIsAimBlocked,
   });
 
   controllerRef.current = controller;
@@ -2641,7 +2644,7 @@ export const GameplayRuntime = forwardRef<
       crouched,
       grounded,
     });
-    weapon.setAiming(controller.getAdsLerp() > 0.85);
+    weapon.setAiming(controller.getAdsLerp() > ADS_READY_T);
     const shots = weapon.update(clampedDelta, nowMs, camera);
     // Dry fire: one click per trigger press on an empty magazine or mid-reload.
     const dryFires = weapon.getDryFireEvents();

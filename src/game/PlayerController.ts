@@ -8,6 +8,7 @@ import {
   type WalkableSurface,
 } from './map-layout';
 import type { WeaponKind } from './Weapon';
+import { ADS_BLEND_RATE } from './weapons/ads';
 import { RecoilSpring } from './weapons/recoil-spring';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
 import {
@@ -93,7 +94,8 @@ type UsePlayerControllerOptions = {
   getActiveWeapon: () => WeaponKind;
   /** ADS field-of-view steps of the active gun; the mouse wheel cycles them. */
   getActiveWeaponAdsFov: () => readonly number[];
-  getIsWeaponBusy: () => boolean;
+  /** Reloading, switching or working the bolt: the aim drops until it is over. */
+  getIsAimBlocked: () => boolean;
 };
 
 export type RunFacingPhase = 'off' | 'start' | 'running' | 'stop';
@@ -410,7 +412,7 @@ export function usePlayerController({
   getWeaponEquipped,
   getActiveWeapon,
   getActiveWeaponAdsFov,
-  getIsWeaponBusy,
+  getIsAimBlocked,
 }: UsePlayerControllerOptions): PlayerControllerApi {
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
@@ -469,6 +471,7 @@ export function usePlayerController({
   const recoilYawRef = useRef(0);
   const firstPersonRef = useRef(DEFAULT_FIRST_PERSON);
   const adsRef = useRef(false);
+  /** The aim button is down; survives reloads, bolt cycling and gun switches. */
   const mouseAdsHeldRef = useRef(false);
   const adsLerpRef = useRef(0);
   const crouchLerpRef = useRef(0);
@@ -564,7 +567,7 @@ export function usePlayerController({
   const weaponEquippedGetterRef = useRef(getWeaponEquipped);
   const activeWeaponGetterRef = useRef(getActiveWeapon);
   const adsFovGetterRef = useRef(getActiveWeaponAdsFov);
-  const weaponBusyGetterRef = useRef(getIsWeaponBusy);
+  const aimBlockedGetterRef = useRef(getIsAimBlocked);
   const sensitivityRef = useRef(sensitivity);
   const keybindsRef = useRef(keybinds);
   const crouchModeSettingRef = useRef(crouchMode);
@@ -972,8 +975,8 @@ export function usePlayerController({
   }, [getActiveWeapon, getActiveWeaponAdsFov]);
 
   useEffect(() => {
-    weaponBusyGetterRef.current = getIsWeaponBusy;
-  }, [getIsWeaponBusy]);
+    aimBlockedGetterRef.current = getIsAimBlocked;
+  }, [getIsAimBlocked]);
 
   useEffect(() => {
     sensitivityRef.current = sensitivity;
@@ -1162,10 +1165,7 @@ export function usePlayerController({
         return;
       }
       if (event.button === 2) {
-        mouseAdsHeldRef.current =
-          pointerLockedRef.current &&
-          weaponEquippedGetterRef.current() &&
-          !weaponBusyGetterRef.current();
+        mouseAdsHeldRef.current = pointerLockedRef.current;
         return;
       }
 
@@ -1303,20 +1303,16 @@ export function usePlayerController({
       gameplayInputEnabled && pointerLockedRef.current;
     const weaponEquipped = weaponEquippedGetterRef.current();
     const activeWeapon = activeWeaponGetterRef.current();
-    const weaponBusy = weaponBusyGetterRef.current();
 
     const movementEnabled = keyboardMovementEnabled;
     const mouseLookEnabled =
       gameplayInputEnabled && pointerLockedRef.current;
 
-    if (!weaponEquipped || weaponBusy) {
-      if (adsRef.current || mouseAdsHeldRef.current) {
-        mouseAdsHeldRef.current = false;
-        adsRef.current = false;
-      }
-    } else {
-      adsRef.current = pointerLockedRef.current && mouseAdsHeldRef.current;
-    }
+    // A held aim button comes back by itself once the gun is free again.
+    adsRef.current = pointerLockedRef.current &&
+      mouseAdsHeldRef.current &&
+      weaponEquipped &&
+      !aimBlockedGetterRef.current();
 
     syncTriggerHeld(
       gameplayInputEnabled &&
@@ -2131,7 +2127,7 @@ export function usePlayerController({
     adsLerpRef.current = THREE.MathUtils.damp(
       adsLerpRef.current,
       adsTarget,
-      15,
+      ADS_BLEND_RATE,
       delta,
     );
     const adsT = adsLerpRef.current;
@@ -2342,7 +2338,7 @@ export function usePlayerController({
       }
 
       const adsFovSteps = adsFovGetterRef.current();
-      if (adsZoomIndexRef.current >= adsFovSteps.length || !adsRef.current) {
+      if (adsZoomIndexRef.current >= adsFovSteps.length || !mouseAdsHeldRef.current) {
         adsZoomIndexRef.current = 0;
       }
 
