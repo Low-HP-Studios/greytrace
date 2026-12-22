@@ -182,7 +182,7 @@ export class LabRig {
     });
     this.sprint = this.fpSprint = command.tier === "sprint" ? 1 : 0;
     this.player.start(command, state.speed(speeds, 0));
-    this.travelled.set(0, 0, 0);
+    this.travelled.set(0, command.ground, 0);
     this.passPlayer();
     this.restoreMotion();
     resetStanceArmStretch(this.skeleton);

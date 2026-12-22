@@ -336,13 +336,16 @@ function worstKink(track: MotionTrack, values: ArrayLike<number>): { value: numb
 function measureKinks(track: MotionTrack): MotionReport["kinks"] {
   const larger = (a: { value: number; at: number }, b: { value: number; at: number }) => (b.value > a.value ? b : a);
   const [ankle, knee] = [
-    (side: Side) => Array.from({ length: track.frames }, (_, i) => track.positions[`${side}Foot`][i * 3 + 1]),
+    (side: Side) => Array.from({ length: track.frames }, (_, i) => track.positions[`${side}Foot`][i * 3 + 1] - track.travelled[i * 3 + 1]),
     (side: Side) => kneeBends(track, side),
   ].map((of) => larger(worstKink(track, of("Left")), worstKink(track, of("Right"))));
   return { ankleCm: cm(ankle.value), ankleAt: ankle.at, kneeDeg: knee.value, kneeAt: knee.at };
 }
 
-/** Change of an ankle's way over the ground from one 60 Hz frame to the next. */
+/**
+ * Change of an ankle's way over the ground from one 60 Hz frame to the next. Its
+ * height counts from the player's own: a jump lifts the whole body at once.
+ */
 function footJumpAt(track: MotionTrack, side: Side, i: number): number {
   const stride = jumpStride(track);
   const ankle = track.positions[`${side}Foot`];
@@ -350,7 +353,10 @@ function footJumpAt(track: MotionTrack, side: Side, i: number): number {
   const at = (j: number, out: THREE.Vector3) => {
     const k = sampleIndex(track, j);
     // Over the seam of a loop the ground runs on.
-    vec(ankle, k, out).add(vec(track.travelled, k, _w)).sub(vec(track.travelled, 0, _w));
+    vec(ankle, k, out);
+    out.x += track.travelled[k * 3] - track.travelled[0];
+    out.y -= track.travelled[k * 3 + 1];
+    out.z += track.travelled[k * 3 + 2] - track.travelled[2];
     return out.addScaledVector(track.velocity, track.loops ? Math.floor(j / track.frames) * period : 0);
   };
   return at(i - stride, _a).add(at(i + stride, _b)).addScaledVector(at(i, _c), -2).length();
