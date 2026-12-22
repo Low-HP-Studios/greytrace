@@ -6,15 +6,8 @@ import {
   useState,
 } from "react";
 import * as THREE from "three";
-import {
-  isGlbUrl,
-  loadCharacterAsset,
-  preloadTextureAsset,
-} from "../AssetLoader";
-import type {
-  CharacterTextureEntry,
-  CharacterWeaponAttach,
-} from "../characters";
+import { loadGlbAsset } from "../AssetLoader";
+import type { CharacterWeaponAttach } from "../characters";
 import {
   type ClipSetPlan,
   type ForwardGait,
@@ -30,8 +23,6 @@ import {
 import {
   CHARACTER_MODEL_URL,
   CHARACTER_TARGET_HEIGHT,
-  CHARACTER_TEXTURE_BASE,
-  CHARACTER_TEXTURE_MAP,
   type CharacterAnimState,
 } from "./scene-constants";
 
@@ -172,7 +163,6 @@ export function resolveFootstepPlaybackRate(
 export function normalizeBoneName(name: string): string {
   return name
     .replace(/^mixamorig:/, "")
-    .replace(/^characters3d\.?com___/, "")
     .replace(/^mixamorig_/, "");
 }
 
@@ -277,172 +267,6 @@ function setActionOneShot(action: THREE.AnimationAction, oneShot: boolean): void
   }
 }
 
-export function remapAnimationClip(
-  clip: THREE.AnimationClip,
-  modelBoneNames: Set<string>,
-): THREE.AnimationClip {
-  const firstTrack = clip.tracks[0];
-  if (!firstTrack) return clip;
-
-  const firstBone = splitTrackName(firstTrack.name).nodeName;
-  if (modelBoneNames.has(firstBone)) return clip;
-
-  const normalizedModelMap = new Map<string, string>();
-  for (const bone of modelBoneNames) {
-    normalizedModelMap.set(normalizeBoneName(bone).toLowerCase(), bone);
-  }
-
-  const buildMapping = (): Map<string, string> | null => {
-    const mapping = new Map<string, string>();
-
-    const clipBones = new Set<string>();
-    for (const track of clip.tracks) {
-      clipBones.add(splitTrackName(track.name).nodeName);
-    }
-
-    for (const clipBone of clipBones) {
-      if (modelBoneNames.has(clipBone)) {
-        mapping.set(clipBone, clipBone);
-        continue;
-      }
-
-      const normalized = normalizeBoneName(clipBone).toLowerCase();
-      const normalMatch = normalizedModelMap.get(normalized);
-      if (normalMatch) {
-        mapping.set(clipBone, normalMatch);
-        continue;
-      }
-
-      for (const modelBone of modelBoneNames) {
-        if (modelBone.toLowerCase() === clipBone.toLowerCase()) {
-          mapping.set(clipBone, modelBone);
-          break;
-        }
-      }
-    }
-
-    return mapping.size > 0 ? mapping : null;
-  };
-
-  const mapping = buildMapping();
-  if (!mapping) {
-    console.warn("[Character] Could not remap clip:", clip.name);
-    return clip;
-  }
-
-  const remapped = clip.clone();
-  for (const track of remapped.tracks) {
-    const { nodeName: boneName, property } = splitTrackName(track.name);
-    const mapped = mapping.get(boneName);
-    if (mapped && property) {
-      track.name = mapped + property;
-    }
-  }
-  return remapped;
-}
-
-export function removeRootMotion(clip: THREE.AnimationClip): void {
-  for (const track of clip.tracks) {
-    const { nodeName, property } = splitTrackName(track.name);
-    if (property !== ".position") continue;
-
-    const normalized = normalizeBoneName(nodeName).toLowerCase();
-    if (!normalized.includes("hips")) continue;
-
-    const values = track.values;
-    if (values.length < 3) continue;
-
-    const baseX = values[0];
-    const baseZ = values[2];
-    for (let i = 0; i < values.length; i += 3) {
-      values[i] = baseX;
-      values[i + 2] = baseZ;
-    }
-  }
-}
-
-export async function applyCharacterTextures(
-  model: THREE.Group,
-  textureBase?: string,
-  dynamicTextures?: CharacterTextureEntry[] | null,
-): Promise<void> {
-  const useBase = textureBase ?? CHARACTER_TEXTURE_BASE;
-  const tasks: Promise<void>[] = [];
-
-  model.traverse((child) => {
-    if (!(child as THREE.Mesh).isMesh) return;
-    const mesh = child as THREE.Mesh;
-    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-
-    const task = (async () => {
-      const newMats = await Promise.all(
-        mats.map(async (mat) => {
-          const entry = dynamicTextures
-            ? findDynamicTextureEntry(mat.name || mesh.name, dynamicTextures)
-            : findTextureEntry(mat.name);
-          const phong = mat as THREE.MeshPhongMaterial;
-
-          let baseTex: THREE.Texture | null = null;
-          let normalTex: THREE.Texture | null = null;
-          if (entry) {
-            const loads: Promise<THREE.Texture | null>[] = [
-              preloadTextureAsset(useBase + entry.base),
-            ];
-            if (entry.normal) {
-              loads.push(preloadTextureAsset(useBase + entry.normal));
-            }
-            const [b, n] = await Promise.all(loads);
-            baseTex = b;
-            normalTex = n ?? null;
-          }
-
-          const stdMat = new THREE.MeshStandardMaterial({
-            name: mat.name,
-            color: phong.color ?? new THREE.Color(0xffffff),
-            roughness: 0.75,
-            metalness: 0.05,
-          });
-
-          if (baseTex) {
-            baseTex.colorSpace = THREE.SRGBColorSpace;
-            stdMat.map = baseTex;
-          }
-          if (normalTex) {
-            stdMat.normalMap = normalTex;
-          }
-
-          mat.dispose();
-          return stdMat;
-        }),
-      );
-      mesh.material = newMats.length === 1 ? newMats[0] : newMats;
-    })();
-
-    tasks.push(task);
-  });
-
-  await Promise.all(tasks);
-}
-
-function findTextureEntry(
-  materialName: string,
-): { base: string; normal?: string } | null {
-  if (CHARACTER_TEXTURE_MAP[materialName]) return CHARACTER_TEXTURE_MAP[materialName];
-  const lower = materialName.toLowerCase();
-  for (const [key, value] of Object.entries(CHARACTER_TEXTURE_MAP)) {
-    if (key.toLowerCase() === lower) return value;
-    if (lower.includes(key.toLowerCase())) return value;
-  }
-  return null;
-}
-
-function findDynamicTextureEntry(
-  name: string,
-  textures: CharacterTextureEntry[],
-): CharacterTextureEntry | null {
-  return textures.find((t) => t.match === "" || name.includes(t.match)) ?? null;
-}
-
 /**
  * Gives a cloned character its own material instances and returns them.
  * SkeletonUtils.clone shares materials with its source, and GLB sources are
@@ -472,12 +296,10 @@ export function cloneCharacterMaterials(model: THREE.Object3D): THREE.Material[]
 
 export type CharacterModelOverride = {
   modelUrl: string;
-  /** Animation-only GLB for this body's rig; without it a GLB body stays in rest pose. */
+  /** Animation-only GLB for this body's rig; without it the body stays in rest pose. */
   animationUrl?: string;
   /** Where the weapon sits in the RightHand bone; without it the settings alignment is used. */
   weaponAttach?: CharacterWeaponAttach;
-  textureBasePath: string;
-  textures: CharacterTextureEntry[] | null;
 };
 
 export function useCharacterModel(
@@ -519,10 +341,9 @@ export function useCharacterModel(
         const modelUrl = override?.modelUrl ?? CHARACTER_MODEL_URL;
         // A body animates only from its own gt_rig clip set; without one it
         // stays in its rest pose.
-        const glb = isGlbUrl(modelUrl);
         const animationUrl = override?.animationUrl;
         const [source, SkeletonUtils, clipSet] = await Promise.all([
-          loadCharacterAsset(modelUrl),
+          loadGlbAsset(modelUrl),
           import("three/examples/jsm/utils/SkeletonUtils.js"),
           animationUrl ? loadCharacterClipSet(animationUrl) : null,
         ]);
@@ -554,21 +375,9 @@ export function useCharacterModel(
           }
         });
 
-        // GLB pipeline exports carry their own PBR materials, but the clone
-        // still shares them with the cached source (and so with the targets).
-        if (glb) {
-          ownedMaterials = cloneCharacterMaterials(clone);
-        } else {
-          await applyCharacterTextures(
-            clone,
-            override?.textureBasePath,
-            override?.textures,
-          );
-        }
-        if (disposed) {
-          for (const material of ownedMaterials) material.dispose();
-          return;
-        }
+        // The clone shares its materials with the cached source (and so with
+        // the targets).
+        ownedMaterials = cloneCharacterMaterials(clone);
 
         const modelBoneNames = new Set<string>();
         clone.traverse((child) => {
@@ -663,7 +472,6 @@ export function useCharacterModel(
       for (const material of ownedMaterials) material.dispose();
       ownedMaterials = [];
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [override?.modelUrl, override?.animationUrl]);
 
   const setAnimState = useCallback((

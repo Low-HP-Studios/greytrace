@@ -78,13 +78,6 @@ export const CHARACTER_MODEL_URL =
 export const CHARACTER_TARGET_HEIGHT = 1.65;
 export const PRACTICE_TARGET_HEIGHT = CHARACTER_TARGET_HEIGHT;
 export const CHARACTER_YAW_OFFSET = Math.PI;
-// Legacy FBX texture lookup; the GLB bodies carry their own materials.
-export const CHARACTER_TEXTURE_BASE = '';
-export const CHARACTER_TEXTURE_MAP: Record<
-  string,
-  { base: string; normal?: string }
-> = {};
-
 export const BASE_FOOTSTEP_INTERVAL_SECONDS = 0.566;
 export const RIFLE_HOLD_WALK_SPEED_SCALE = 0.56;
 export const RIFLE_HOLD_JOG_SPEED_SCALE = 0.82;

@@ -1,11 +1,5 @@
 const CHARACTER_BASE = '/assets/models/character';
 
-export type CharacterTextureEntry = {
-  match: string;
-  base: string;
-  normal?: string;
-};
-
 /**
  * Where the held weapon sits in the RightHand bone, in that bone's local frame
  * (glTF keeps Blender's bone axes, Y along the bone). Unit directions, metres.
@@ -30,8 +24,6 @@ export type CharacterDefinition = {
   /** Animation-only GLB (armature gt_rig) with this body's clips. */
   animationUrl?: string;
   weaponAttach?: CharacterWeaponAttach;
-  textureBasePath: string;
-  textures: CharacterTextureEntry[] | null;
 };
 
 // Base bodies and their clip sets from scripts/blender (see
@@ -56,8 +48,6 @@ export const CHARACTER_REGISTRY: CharacterDefinition[] = [
       up: [-0.0635, -0.4586, 0.8863],
       grip: [-0.0265, 0.0838, 0.0167],
     },
-    textureBasePath: '',
-    textures: null,
   },
   {
     id: 'f-swat',
@@ -73,8 +63,6 @@ export const CHARACTER_REGISTRY: CharacterDefinition[] = [
       up: [0.0783, -0.4491, 0.8901],
       grip: [-0.024, 0.0839, 0.0197],
     },
-    textureBasePath: '',
-    textures: null,
   },
 ];
 

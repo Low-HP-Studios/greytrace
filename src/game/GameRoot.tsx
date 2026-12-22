@@ -247,8 +247,6 @@ export function GameRoot({
       modelUrl: def.modelUrl,
       animationUrl: def.animationUrl,
       weaponAttach: def.weaponAttach,
-      textureBasePath: def.textureBasePath,
-      textures: def.textures,
     };
   }, [selectedCharacterId]);
   const [player, setPlayerRaw] = useState<PlayerSnapshot>(

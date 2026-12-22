@@ -1,26 +1,17 @@
 import { useEffect, useState, type MutableRefObject } from "react";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import {
-  isGlbUrl,
-  loadCharacterAsset as loadCharacterModel,
-  loadFbxAnimation,
-} from "./AssetLoader";
+import { loadGlbAsset } from "./AssetLoader";
 import {
   TARGET_CHARACTER_ANIMATION_URL,
   TARGET_CHARACTER_MODEL_URL,
-  TARGET_DEATH_ANIMATION_URL,
-  TARGET_IDLE_ANIMATION_URL,
 } from "./boot-assets";
 import { getFarModelUrls } from "./characters";
 import type { TargetState } from "./types";
 import {
   type CharacterModelOverride,
-  applyCharacterTextures,
   cloneCharacterMaterials,
   normalizeBoneName,
-  remapAnimationClip,
-  removeRootMotion,
 } from "./scene/CharacterModel";
 import { type GtClipName, loadCharacterClipSet } from "./scene/character-clip-set";
 import { PRACTICE_TARGET_HEIGHT } from "./scene/scene-constants";
@@ -344,41 +335,24 @@ function prepareTargetCharacterModel(model: THREE.Group): void {
   });
 }
 
-function sanitizeTargetAnimationClip(
-  clip: THREE.AnimationClip | null,
+/**
+ * A gt_rig clip for a target: in place, in metres and on the body's own bone
+ * names, so it plays as authored. Keeps only tracks this body has, and hip
+ * positions (the other bones never move in their parent).
+ */
+function prepareTargetClip(
+  clip: THREE.AnimationClip | null | undefined,
   modelBoneNames: Set<string>,
-  options?: {
-    preserveHipsPosition?: boolean;
-    /** gt_rig clip: in place and in metres, so the hips track is used as authored. */
-    inPlace?: boolean;
-  },
 ): THREE.AnimationClip | null {
-  if (!clip) {
-    return null;
-  }
-
-  const remappedClip = remapAnimationClip(clip, modelBoneNames).clone();
-  if (!options?.inPlace) {
-    removeRootMotion(remappedClip);
-  }
-  remappedClip.tracks = remappedClip.tracks.filter((track) => {
+  if (!clip) return null;
+  const prepared = clip.clone();
+  prepared.tracks = prepared.tracks.filter((track) => {
     const nodeName = getTrackNodeName(track.name);
-    if (!modelBoneNames.has(nodeName)) {
-      return false;
-    }
-
-    const property = getTrackProperty(track.name);
-    if (property !== ".position") {
-      return true;
-    }
-
-    if (!options?.preserveHipsPosition) {
-      return false;
-    }
-
-    return normalizeBoneName(nodeName).toLowerCase().includes("hips");
+    if (!modelBoneNames.has(nodeName)) return false;
+    return getTrackProperty(track.name) !== ".position" ||
+      normalizeBoneName(nodeName).toLowerCase().includes("hips");
   });
-  return remappedClip;
+  return prepared;
 }
 
 export function useTargetCharacterAsset(
@@ -410,48 +384,29 @@ export function useTargetCharacterAsset(
 
     (async () => {
       try {
-        // A GLB body animates only from its own clip set (and stays in rest
-        // pose without one); the FBX clips are for an FBX model only.
-        const glb = isGlbUrl(modelUrl);
-        const [fbxModel, farModels, clipSet, fbxIdleClip, fbxDeathClip] = await Promise.all([
-          loadCharacterModel(modelUrl),
-          Promise.all(getFarModelUrls(modelUrl).map((url) => loadCharacterModel(url))),
-          glb && animationUrl ? loadCharacterClipSet(animationUrl) : null,
-          glb ? null : loadFbxAnimation(TARGET_IDLE_ANIMATION_URL, "idle"),
-          glb ? null : loadFbxAnimation(TARGET_DEATH_ANIMATION_URL, "death"),
+        // A body animates only from its own clip set, and stays in its rest
+        // pose without one.
+        const [source, farModels, clipSet] = await Promise.all([
+          loadGlbAsset(modelUrl),
+          Promise.all(getFarModelUrls(modelUrl).map((url) => loadGlbAsset(url))),
+          animationUrl ? loadCharacterClipSet(animationUrl) : null,
         ]);
-        // Targets carry no weapon, so they stand in the unarmed idle.
-        const idleClip = clipSet?.get("idle") ?? fbxIdleClip;
-        const deathClip = clipSet?.get("death") ?? fbxDeathClip;
-        const inPlace = Boolean(clipSet);
         if (disposed) return;
-        if (!fbxModel) {
-          console.warn("[Targets] FBX model is null for URL:", modelUrl);
+        if (!source) {
+          console.warn("[Targets] Character model failed to load:", modelUrl);
           setAsset({ model: null, idleClip: null, deathClip: null, debugClips: null, ready: true });
           return;
         }
 
         // Clones share the source's geometry, so this covers every target.
-        registerFarMeshes(fbxModel, farModels);
+        registerFarMeshes(source, farModels);
 
-        const preparedModel = SkeletonUtils.clone(fbxModel) as THREE.Group;
+        const preparedModel = SkeletonUtils.clone(source) as THREE.Group;
         prepareTargetCharacterModel(preparedModel);
 
         // The clone shares its materials with the cached GLB (and so with the
         // player body); the target reveal fade must not touch those.
-        if (glb) {
-          ownedMaterials = cloneCharacterMaterials(preparedModel);
-        } else {
-          await applyCharacterTextures(
-            preparedModel,
-            characterOverride?.textureBasePath,
-            characterOverride?.textures,
-          );
-        }
-        if (disposed) {
-          for (const material of ownedMaterials) material.dispose();
-          return;
-        }
+        ownedMaterials = cloneCharacterMaterials(preparedModel);
 
         const modelBoneNames = new Set<string>();
         preparedModel.traverse((child) => {
@@ -463,16 +418,9 @@ export function useTargetCharacterAsset(
           }
         });
 
-        const remappedIdle = sanitizeTargetAnimationClip(
-          idleClip,
-          modelBoneNames,
-          { preserveHipsPosition: inPlace, inPlace },
-        );
-        const remappedDeath = sanitizeTargetAnimationClip(
-          deathClip,
-          modelBoneNames,
-          { preserveHipsPosition: true, inPlace },
-        );
+        // Targets carry no weapon, so they stand in the unarmed idle.
+        const idleClip = prepareTargetClip(clipSet?.get("idle"), modelBoneNames);
+        const deathClip = prepareTargetClip(clipSet?.get("death"), modelBoneNames);
 
         let debugClips: Map<string, THREE.AnimationClip> | null = null;
         if ((HITBOX_DEBUG_ENABLED || extraClipNames.length > 0) && clipSet) {
@@ -481,23 +429,18 @@ export function useTargetCharacterAsset(
             ? [...DEBUG_CLIP_NAMES, ...extraClipNames]
             : extraClipNames;
           for (const name of names) {
-            const clip = sanitizeTargetAnimationClip(clipSet.get(name) ?? null, modelBoneNames, {
-              preserveHipsPosition: true,
-              inPlace,
-            });
+            const clip = prepareTargetClip(clipSet.get(name), modelBoneNames);
             if (clip) debugClips.set(name, clip);
           }
         }
 
-        if (!disposed) {
-          setAsset({
-            model: preparedModel,
-            idleClip: remappedIdle,
-            deathClip: remappedDeath,
-            debugClips,
-            ready: true,
-          });
-        }
+        setAsset({
+          model: preparedModel,
+          idleClip,
+          deathClip,
+          debugClips,
+          ready: true,
+        });
       } catch (error) {
         console.warn("[Targets] Target asset warm-up failed", error);
         if (!disposed) {
@@ -511,14 +454,7 @@ export function useTargetCharacterAsset(
       for (const material of ownedMaterials) material.dispose();
       ownedMaterials = [];
     };
-  }, [
-    enabled,
-    modelUrl,
-    animationUrl,
-    characterOverride?.textureBasePath,
-    characterOverride?.textures,
-    extraClipNames,
-  ]);
+  }, [enabled, modelUrl, animationUrl, extraClipNames]);
 
   return asset;
 }
