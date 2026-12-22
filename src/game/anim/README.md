@@ -23,7 +23,8 @@ head and torso turns out while `posing` is true and plays the steps `takeFootste
   gun agree, and it eases in ahead of a corner the player walks into.
 - Out to the right in first person the left shoulder comes round to a long gun, further for
   a reload (`scene/runtime/peek-shoulders.ts`). Otherwise the gun has to come back past the
-  eye to stay in that hand.
+  eye to stay in that hand. The picture is drawn without that shoulder (`armFade` in
+  `fp-body.ts`, as down the sights): it would stand in the left of the view.
 - With the setting on Classic nothing of this runs.
 
 ## Setting up

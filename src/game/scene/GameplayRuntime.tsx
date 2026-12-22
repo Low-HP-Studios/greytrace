@@ -157,7 +157,7 @@ import {
   tracerGeometry,
   tracerMaterial,
 } from "./runtime/shot-visuals";
-import { PEEK_MAX_PULL, turnShouldersInPeek } from "./runtime/peek-shoulders";
+import { PEEK_MAX_PULL, shoulderOutOfView, turnShouldersInPeek } from "./runtime/peek-shoulders";
 import { PlayerMotion } from "./runtime/player-motion";
 import { registerShadowCaster } from "./runtime/shadow-casters";
 import {
@@ -2132,8 +2132,12 @@ export const GameplayRuntime = forwardRef<
         fpBodyRef.current,
         headPartMaskBlend,
         fpArmsVisible,
-        // Aiming puts the eye on the sights, over the shoulders.
-        firstPersonBodyMaskBlend * THREE.MathUtils.smoothstep(controller.getAdsLerp(), 0, 0.4),
+        // Aiming puts the eye on the sights, over the shoulders; a peek of the new
+        // motion brings the left one round to a long gun.
+        firstPersonBodyMaskBlend * Math.max(
+          THREE.MathUtils.smoothstep(controller.getAdsLerp(), 0, 0.4),
+          playerMotion.enabled ? shoulderOutOfView(playerMotion.longGunOut) : 0,
+        ),
       );
     }
 
