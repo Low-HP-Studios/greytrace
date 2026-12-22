@@ -130,6 +130,23 @@ export function createSandMaterial(quality: EnvironmentQuality): THREE.MeshStand
 // ── Walls and cover ───────────────────────────────────────────
 
 /**
+ * Draws the blocks into the sun's shadow map. The blocks use both face sides
+ * there (`shadowSide` below): with three.js's default, back faces only, the
+ * shadow bias leaves a sunlit line on the ground along the shaded foot of
+ * every wall. The sunlit faces then need the slope-scaled offset, or the High
+ * preset, where blocks also receive, shows shadow stripes on them. Factor 2
+ * covers the filter radius; it is per block mesh, so character contact
+ * shadows keep the light's own small bias.
+ */
+export function createGreyboxShadowMaterial(): THREE.MeshDepthMaterial {
+  return new THREE.MeshDepthMaterial({
+    polygonOffset: true,
+    polygonOffsetFactor: 2,
+    polygonOffsetUnits: 1,
+  });
+}
+
+/**
  * Light painted concrete (faintly weathered) for walls, ramps and pylons, sun-bleached
  * planks for cover boxes (the geometry's `surface` attribute, GREYBOX_SURFACE
  * in greybox-geometry.ts). The per-volume colour still tints them, at reduced
@@ -142,6 +159,8 @@ export function createGreyboxMaterial(quality: EnvironmentQuality): THREE.MeshSt
     color: "#ffffff",
     roughness: 0.88,
     metalness: 0,
+    // Goes with createGreyboxShadowMaterial.
+    shadowSide: THREE.DoubleSide,
     vertexColors: true,
     map: loadTexture(low ? "concrete_wall_008_diff_512.jpg" : "concrete_wall_008_diff_1k.jpg", true, anisotropy),
     normalMap: low ? null : loadTexture("concrete_wall_008_nor_gl_1k.jpg", false, anisotropy),

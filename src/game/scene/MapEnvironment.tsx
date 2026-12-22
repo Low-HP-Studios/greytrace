@@ -14,7 +14,7 @@ import {
 } from "./greybox-geometry";
 import type { PracticeMapDefinition } from "./practice-maps";
 import { RANGE_PRACTICE_MAP } from "./practice-maps";
-import { createGreyboxMaterial, createSandMaterial } from "./beach/beach-materials";
+import { createGreyboxMaterial, createGreyboxShadowMaterial, createSandMaterial } from "./beach/beach-materials";
 import { BeachTerrain } from "./beach/BeachTerrain";
 import { buildRangeFloorGeometry } from "./beach/terrain-geometry";
 import { Sea } from "./beach/Sea";
@@ -183,9 +183,11 @@ export function MapCollisionGeometry({
     [blockingVolumes],
   );
   const material = useMemo(() => createGreyboxMaterial(quality), [quality]);
+  const shadowMaterial = useMemo(() => createGreyboxShadowMaterial(), []);
   useEffect(() => () => geometry?.dispose(), [geometry]);
   useEffect(() => () => trimGeometry?.dispose(), [trimGeometry]);
   useEffect(() => () => material.dispose(), [material]);
+  useEffect(() => () => shadowMaterial.dispose(), [shadowMaterial]);
   return (
     <group>
       {geometry
@@ -193,6 +195,7 @@ export function MapCollisionGeometry({
           <mesh
             geometry={geometry}
             material={material}
+            customDepthMaterial={shadowMaterial}
             castShadow={castShadows}
             receiveShadow={receiveShadows}
             userData={{ bulletHittable: true }}
