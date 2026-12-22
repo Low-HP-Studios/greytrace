@@ -4,7 +4,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
 import { sharedAudioManager } from "./Audio";
@@ -16,24 +15,21 @@ import { useCombatHudState } from "./hud/combat-hud-state";
 import { publishPerfMetrics } from "./hud/perf-metrics-store";
 import { GunPicker } from "./hud/GunPicker";
 import {
-  getPlaygroundHud,
-  setGunPickerOpen,
-  subscribePlaygroundHud,
-} from "./scene/playground/playground-store";
-import {
-  canResumeWithEscape,
-  isFullscreen,
-  requestFullscreen,
-  useCanResumeWithEscape,
-} from "./session-input";
+  acceptsGameInput,
+  attachSessionListeners,
+  beginPlay,
+  bindSessionScene,
+  isPaused,
+  quitToMenu,
+  requestMouse,
+  resumeSession,
+  useSession,
+} from "./session";
+import { requestFullscreen, useCanResumeWithEscape } from "./session-input";
 import { registerProbeSource } from "./scene/runtime/behaviour-probe";
 import { countProbeRender } from "./scene/runtime/perf-probe";
+import { Scene } from "./scene/SceneCanvas";
 import {
-  type SceneHandle,
-  Scene,
-} from "./scene/SceneCanvas";
-import {
-  type ExperiencePhase,
   type MapId,
   type ScenePresentation,
 } from "./types";
@@ -41,12 +37,6 @@ import { getPracticeMapById } from "./scene/practice-maps";
 import { SettingsModal } from "./settings/SettingsModal";
 import { usePersistedSettings } from "./settings/use-persisted-settings";
 import { useSettingsModalState } from "./settings/use-settings-modal-state";
-
-/** Lock loss and the Escape key event of one press arrive within this time. */
-const SAME_KEY_PRESS_MS = 150;
-/** Controls that use Enter themselves. A slider or switch does not, so there it resumes. */
-const ENTER_CONTROLS =
-  "button, a, select, textarea, input:not([type='range'], [type='checkbox'])";
 
 function resolveUiAudioButton(target: EventTarget | null) {
   if (!(target instanceof Element)) {
@@ -62,8 +52,6 @@ function isUiAudioButtonEnabled(button: HTMLButtonElement) {
     button.getAttribute("aria-disabled") !== "true" &&
     !button.classList.contains("locked");
 }
-
-const getGunPickerOpen = () => getPlaygroundHud().gunPickerOpen;
 
 const PLAYING_PRESENTATION: ScenePresentation = {
   phase: "playing",
@@ -139,8 +127,6 @@ export function GameRoot({
     handleLoadoutChange,
   } = saved;
   const appShellRef = useRef<HTMLDivElement | null>(null);
-  const sceneRef = useRef<SceneHandle | null>(null);
-  const settingsModalRef = useRef<HTMLDivElement | null>(null);
   const settingsModal = useSettingsModalState();
   const { setMenuTab } = settingsModal;
   const practiceMapWarmupsRef = useRef<Partial<Record<MapId, Promise<void>>>>(
@@ -164,192 +150,26 @@ export function GameRoot({
     };
   }, [selectedCharacterId]);
   const combatHud = useCombatHudState();
-  const [phase, setPhase] = useState<ExperiencePhase>("menu");
+  const session = useSession();
+  const { phase, overlay, resuming } = session;
   const [menuSettingsOpen, setMenuSettingsOpen] = useState(false);
-  const [pauseMenuOpen, setPauseMenuOpen] = useState(false);
-  const pauseMenuOpenRef = useRef(false);
-  const phaseRef = useRef(phase);
-  phaseRef.current = phase;
-  // The browser refused the mouse on Play or after the gun picker.
-  const [needsPointerLock, setNeedsPointerLock] = useState(false);
-  const [resuming, setResuming] = useState(false);
-  const browserTookPointerAtRef = useRef(Number.NEGATIVE_INFINITY);
   const escapeResumes = useCanResumeWithEscape();
-  // In-range gun picker (B, opened from the playground controller): pauses
-  // gameplay and frees the pointer like the pause menu, without the menu.
-  const gunPickerOpen = useSyncExternalStore(subscribePlaygroundHud, getGunPickerOpen);
-  const isGameplayPaused =
-    booting ||
-    phase !== "playing" ||
-    pauseMenuOpen ||
-    gunPickerOpen ||
-    (phase === "playing" && needsPointerLock);
+  const isGameplayPaused = booting || isPaused(session);
 
-  const setPauseMenu = useCallback((open: boolean) => {
-    pauseMenuOpenRef.current = open;
-    setPauseMenuOpen(open);
-  }, []);
+  useEffect(() => phase === "playing" ? attachSessionListeners() : undefined, [phase]);
 
-  // Overlays stay open until the browser grants the mouse, so play never runs
-  // without it: the pointerlockchange handler below closes them.
-  const attemptGameplayResume = useCallback(() => {
-    if (phaseRef.current !== "playing") {
-      return;
-    }
-    window.focus();
-    setResuming(true);
-    void (sceneRef.current?.requestPointerLock() ?? Promise.resolve(false)).then((locked) => {
-      setResuming(false);
-      if (locked || phaseRef.current !== "playing") {
-        return;
-      }
-      if (pauseMenuOpenRef.current) {
-        settingsModalRef.current?.focus({ preventScroll: true });
-        return;
-      }
-      setGunPickerOpen(false);
-      setNeedsPointerLock(true);
-    });
-  }, []);
-
-  const openPauseMenu = useCallback(() => {
-    setNeedsPointerLock(false);
-    setMenuSettingsOpen(false);
-    setPauseMenu(true);
-    sceneRef.current?.releasePointerLock();
-  }, [setPauseMenu]);
-
-  // The mouse decides whether play runs: getting it closes every overlay, and
-  // losing it, the window's focus or fullscreen pauses.
-  useEffect(() => {
-    if (phase !== "playing") {
-      return;
-    }
-    const pauseIfPlaying = () => {
-      if (!pauseMenuOpenRef.current && !getGunPickerOpen()) {
-        openPauseMenu();
-      }
-    };
-    const onPointerLockChange = () => {
-      if (document.pointerLockElement !== null) {
-        setNeedsPointerLock(false);
-        setPauseMenu(false);
-        setGunPickerOpen(false);
-        return;
-      }
-      if (!pauseMenuOpenRef.current && !getGunPickerOpen()) {
-        // eslint-disable-next-line no-restricted-properties -- real time: when the browser took the mouse
-        browserTookPointerAtRef.current = performance.now();
-      }
-      pauseIfPlaying();
-    };
-    const onFullscreenChange = () => {
-      if (!isFullscreen()) {
-        pauseIfPlaying();
-      }
-    };
-    document.addEventListener("pointerlockchange", onPointerLockChange);
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-    window.addEventListener("blur", pauseIfPlaying);
-    return () => {
-      document.removeEventListener("pointerlockchange", onPointerLockChange);
-      document.removeEventListener("fullscreenchange", onFullscreenChange);
-      window.removeEventListener("blur", pauseIfPlaying);
-    };
-  }, [openPauseMenu, phase, setPauseMenu]);
-
-  // Esc pauses on the press. It resumes on the release: the browser is then
-  // done with the key (in a window it would take the mouse straight back),
-  // and holding Esc to leave fullscreen does not start play first.
-  useEffect(() => {
-    if (phase !== "playing") {
-      return;
-    }
-    let resumeOnRelease = false;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === "Escape") {
-        event.preventDefault();
-        if (event.repeat) {
-          return;
-        }
-        if (!pauseMenuOpenRef.current && !getGunPickerOpen()) {
-          openPauseMenu();
-          return;
-        }
-        // Safari frees the mouse and also sends the key: one press, one pause.
-        resumeOnRelease =
-          // eslint-disable-next-line no-restricted-properties -- real time: one press of a real key
-          performance.now() - browserTookPointerAtRef.current > SAME_KEY_PRESS_MS;
-        return;
-      }
-      if (
-        (event.code === "Enter" || event.code === "NumpadEnter") &&
-        !event.repeat &&
-        document.pointerLockElement === null &&
-        !getGunPickerOpen() &&
-        !(event.target instanceof Element && event.target.closest(ENTER_CONTROLS))
-      ) {
-        event.preventDefault();
-        attemptGameplayResume();
-      }
-    };
-    const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code !== "Escape" || !resumeOnRelease) {
-        return;
-      }
-      resumeOnRelease = false;
-      if (getGunPickerOpen() || canResumeWithEscape()) {
-        attemptGameplayResume();
-      }
-    };
-    const cancelResume = () => {
-      resumeOnRelease = false;
-    };
-    // Holding Esc left fullscreen: letting go of it must not start play.
-    const onFullscreenChange = () => {
-      if (!isFullscreen()) {
-        cancelResume();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", cancelResume);
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", cancelResume);
-      document.removeEventListener("fullscreenchange", onFullscreenChange);
-    };
-  }, [attemptGameplayResume, openPauseMenu, phase]);
-
-  const showPauseMenu = phase === "playing" && pauseMenuOpen;
+  const showPauseMenu = overlay === "pause";
   const showSettingsModal = menuSettingsOpen || showPauseMenu;
   const resumeKey = escapeResumes ? "Esc" : "Enter";
-  const showClickToContinueOverlay =
-    phase === "playing" &&
-    needsPointerLock &&
-    !showSettingsModal;
 
   // Dev (?behaviour).
   useEffect(() => registerProbeSource("session", "all", () => ({
     phase,
-    pauseMenuOpen,
-    needsPointerLock,
+    pauseMenuOpen: overlay === "pause",
+    needsPointerLock: overlay === "needsMouse",
     resuming,
-    gunPickerOpen,
-  })), [gunPickerOpen, needsPointerLock, pauseMenuOpen, phase, resuming]);
-
-  // The picker frees the pointer while open; it closes if play ends.
-  useEffect(() => {
-    if (!gunPickerOpen) return;
-    if (phase !== "playing" || pauseMenuOpen) {
-      setGunPickerOpen(false);
-      return;
-    }
-    setNeedsPointerLock(false);
-    sceneRef.current?.releasePointerLock();
-  }, [gunPickerOpen, pauseMenuOpen, phase]);
+    gunPickerOpen: overlay === "guns",
+  })), [overlay, phase, resuming]);
 
   const handleCloseSettingsModal = useCallback(() => {
     setMenuSettingsOpen(false);
@@ -396,11 +216,10 @@ export function GameRoot({
     flushSync(() => {
       setPracticeLoading(false);
       setMenuSettingsOpen(false);
-      setPauseMenu(false);
-      setPhase("playing");
+      beginPlay();
     });
-    attemptGameplayResume();
-  }, [attemptGameplayResume, setPauseMenu]);
+    resumeSession();
+  }, []);
 
   // Everything the browser only grants on a click is asked for right here,
   // with no await in between: Escape and the mouse first, then fullscreen.
@@ -409,7 +228,7 @@ export function GameRoot({
     if (ready) {
       startPracticeSession();
     } else {
-      void sceneRef.current?.requestPointerLock();
+      void requestMouse();
     }
     if (settings.windowMode === "fullscreen") {
       requestFullscreen();
@@ -434,15 +253,6 @@ export function GameRoot({
     startPracticeSession,
     warmPracticeMapAssets,
   ]);
-
-  const handleReturnToLobby = useCallback(() => {
-    setNeedsPointerLock(false);
-    setMenuSettingsOpen(false);
-    setPauseMenu(false);
-    sceneRef.current?.releasePointerLock();
-    sceneRef.current?.resetForMenu();
-    setPhase("menu");
-  }, [setPauseMenu]);
 
   useEffect(() => {
     const appShell = appShellRef.current;
@@ -486,18 +296,6 @@ export function GameRoot({
     };
   }, []);
 
-  useEffect(() => {
-    if (phase !== "playing" && pauseMenuOpen) {
-      setPauseMenu(false);
-    }
-  }, [phase, pauseMenuOpen, setPauseMenu]);
-
-  useEffect(() => {
-    if (phase !== "playing") {
-      setNeedsPointerLock(false);
-    }
-  }, [phase]);
-
   const presentation = booting
     ? BOOT_PRESENTATION
     : phase === "playing"
@@ -515,7 +313,7 @@ export function GameRoot({
       } phase-${phase}`}
     >
       <Scene
-        ref={sceneRef}
+        ref={bindSessionScene}
         settings={settings}
         audioVolumes={audioVolumes}
         stressCount={sceneStressCount}
@@ -523,7 +321,7 @@ export function GameRoot({
         booting={booting}
         deferredAssetsEnabled={deferredAssetsEnabled}
         presentation={presentation}
-        gameplayInputEnabled={!pauseMenuOpen && !gunPickerOpen && phase === "playing"}
+        gameplayInputEnabled={acceptsGameInput(session)}
         onPerfMetrics={publishPerfMetrics}
         onPlayerSnapshot={combatHud.setPlayer}
         onWeaponEquippedChange={combatHud.setWeaponEquipped}
@@ -554,12 +352,12 @@ export function GameRoot({
 
       {practiceLoading ? <PracticeLoadingOverlay mapLabel={selectedMap.label} /> : null}
 
-      {gunPickerOpen && phase === "playing"
+      {overlay === "guns"
         ? (
           <GunPicker
             loadout={settings.loadout}
             onLoadoutChange={handleLoadoutChange}
-            onClose={attemptGameplayResume}
+            onClose={resumeSession}
           />
         )
         : null}
@@ -575,21 +373,20 @@ export function GameRoot({
         {showSettingsModal
           ? (
             <SettingsModal
-              modalRef={settingsModalRef}
               state={settingsModal}
               saved={saved}
               isPauseMenu={showPauseMenu}
               mapLabel={selectedMap.label}
               resuming={resuming}
               resumeKey={resumeKey}
-              onResume={attemptGameplayResume}
-              onReturnToLobby={handleReturnToLobby}
+              onResume={resumeSession}
+              onReturnToLobby={quitToMenu}
               onClose={handleCloseSettingsModal}
             />
           )
           : null}
       </CombatHud>
-      {showClickToContinueOverlay ? (
+      {overlay === "needsMouse" ? (
         <div
           className="click-to-continue-overlay"
           role="dialog"
@@ -598,7 +395,7 @@ export function GameRoot({
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
-            attemptGameplayResume();
+            resumeSession();
           }}
         >
           <p className="click-to-continue-label">Click or press Enter to continue</p>

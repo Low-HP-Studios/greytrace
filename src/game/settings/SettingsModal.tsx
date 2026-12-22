@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FullscreenButton } from "../menu/FullscreenButton";
 import { menuTitle } from "../settings-labels";
 import { MENU_TABS, type BindingKey } from "./settings-constants";
@@ -12,8 +12,6 @@ import type { PersistedSettingsState } from "./use-persisted-settings";
 import type { SettingsModalState } from "./use-settings-modal-state";
 
 type SettingsModalProps = {
-  /** The window itself: GameRoot puts the focus back when the browser refuses the mouse. */
-  modalRef: RefObject<HTMLDivElement | null>;
   state: SettingsModalState;
   saved: PersistedSettingsState;
   /** Opened over a range as the pause menu; otherwise from the main menu. */
@@ -33,7 +31,6 @@ type SettingsModalProps = {
  * button sounds.
  */
 export function SettingsModal({
-  modalRef,
   state,
   saved,
   isPauseMenu,
@@ -64,6 +61,8 @@ export function SettingsModal({
     importSettingsProfile,
   } = saved;
   const [bindingCapture, setBindingCapture] = useState<BindingKey | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const wasResumingRef = useRef(false);
 
   useEffect(() => {
     const focusModal = () => {
@@ -76,7 +75,16 @@ export function SettingsModal({
     return () => {
       window.cancelAnimationFrame(frameId);
     };
-  }, [modalRef]);
+  }, []);
+
+  // Still open after a request for the mouse: the browser refused it, and
+  // asking had moved the focus to the range.
+  useEffect(() => {
+    if (wasResumingRef.current && !resuming) {
+      modalRef.current?.focus({ preventScroll: true });
+    }
+    wasResumingRef.current = resuming;
+  }, [resuming]);
 
   useEffect(() => {
     if (!bindingCapture) {

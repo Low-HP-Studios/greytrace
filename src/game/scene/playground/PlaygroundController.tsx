@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { sharedAudioManager } from "../../Audio";
 import { gameNow } from "../../game-clock";
 import { INTERNAL_CONTENT } from "../../internal";
+import { openGunPicker } from "../../session";
 import type { ExperiencePhase } from "../../types";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import {
@@ -26,7 +27,6 @@ import {
   recordCourseTime,
   resetPlaygroundSections,
   setCourseHud,
-  setGunPickerOpen,
   setPlaygroundActive,
   setPlaygroundArea,
   setPlaygroundSection,
@@ -101,10 +101,7 @@ export function PlaygroundController({
     if (spawnSection) insideRef.current[spawnSection] = true;
   }, [phase, spawnSection]);
 
-  useEffect(() => () => {
-    resetPlaygroundSections(null);
-    setGunPickerOpen(false);
-  }, []);
+  useEffect(() => () => resetPlaygroundSections(null), []);
 
   useEffect(() => {
     setCourseHud({ checkpointCount: COURSE.checkpoints.length });
@@ -142,8 +139,7 @@ export function PlaygroundController({
         return;
       }
       if (event.code === "KeyB") {
-        // GameRoot pauses gameplay and releases the pointer while it is open.
-        setGunPickerOpen(true);
+        openGunPicker();
         return;
       }
       if (event.code === "KeyN") {
