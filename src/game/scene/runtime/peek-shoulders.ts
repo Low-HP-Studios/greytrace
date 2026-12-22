@@ -14,10 +14,10 @@ const RELOAD_TURN = THREE.MathUtils.degToRad(30);
 
 /**
  * The furthest a gun slides back to stay in both hands (metres). The heaviest
- * gun needs 0.34 at the hip; past this it would leave the picture, so the hand
+ * gun needs 0.36 on the walk; past this it would leave the picture, so the hand
  * rather lets go.
  */
-export const PEEK_MAX_PULL = 0.36;
+export const PEEK_MAX_PULL = 0.4;
 
 const _position = new THREE.Vector3();
 const _scale = new THREE.Vector3();
