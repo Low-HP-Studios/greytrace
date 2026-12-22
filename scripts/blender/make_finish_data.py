@@ -16,7 +16,9 @@ GLBs are not changed. A gun whose shape no longer matches is reported and left o
 
 Writes to public/assets/weapons/finishes/:
   gt_fin_<model>.webp edge distance, 0..EDGE_RANGE_MM mm over the grey range
-  zones.json          per GLB and mesh: run-length zones over the vertices [zone, count, ...]
+  zones.json          per GLB: "meshes", run-length zones over the vertices of each mesh
+                      [zone, count, ...]; "receiver", the rear and front end of a gun's
+                      receiver along the barrel in mm (its stock may share the zone)
 
 zones.json is rewritten for the guns that were built; others keep their entry.
 """
@@ -66,11 +68,20 @@ PART_ZONE = {
 # An accent on the centre line and this high is a front sight's dot or bead (mm):
 # it keeps the factory colour, since a finish must never change the sights.
 SIGHT_DOT_HALF_WIDTH, SIGHT_DOT_HEIGHT = 3.1, 20.0
+RECEIVER_ROLES = [mg.ROLES.index("upper"), mg.ROLES.index("slide")]
 
 
 def zone_of(role, part):
     zone = ROLE_ZONE[mg.ROLES[role]]
     return PART_ZONE.get(part, {}).get(zone, zone)
+
+
+def receiver_span(obj):
+    """Rear and front end of the receiver along the barrel (mm, gun space), or None for an optic."""
+    me = obj.data
+    role = me.attributes["gt_role"].data
+    along = [-me.vertices[i].co.y / mg.MM for p in me.polygons if role[p.index].value in RECEIVER_ROLES for i in p.vertices]
+    return [round(min(along), 1), round(max(along), 1)] if along else None
 
 
 def read_glb(path):
@@ -262,6 +273,7 @@ def build(gun, variant):
     role = me.attributes.new("gt_role", "INT", "FACE")
     role.data.foreach_set("value", [p.material_index for p in me.polygons])
     distance = edge_map(obj)
+    receiver = receiver_span(obj)
     root = bpy.data.objects.new(g.name, None)
     bpy.context.scene.collection.objects.link(root)
     meshes = mg.split_parts(obj, part_names, g, root)
@@ -270,7 +282,7 @@ def build(gun, variant):
         gt.log(TAG, f"{g.name}: the shipped GLB does not match the generator, skipped")
         return g.name, None
     save_grey(np.clip(distance / (EDGE_RANGE_MM * mg.MM), 0, 1), os.path.join(OUT, f"{g.name.replace('gt_', 'gt_fin_')}.webp"))
-    return g.name, zones
+    return g.name, {"meshes": zones, **({"receiver": receiver} if receiver else {})}
 
 
 def main():

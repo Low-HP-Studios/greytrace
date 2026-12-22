@@ -8,7 +8,6 @@ import {
   type FinishUniforms,
   setFinishUniforms,
 } from "./finish-shader";
-import { FINISH_ZONES } from "./zones";
 
 /**
  * Loads what a finish needs to know about a gun or optic model and puts the
@@ -20,13 +19,18 @@ import { FINISH_ZONES } from "./zones";
 const FINISH_DIR = "/assets/weapons/finishes";
 /** Patterns are drawn full size on guns this long, and finer on shorter ones. */
 const FULL_SCALE_LENGTH_MM = 480;
-const SHELL_ZONE = FINISH_ZONES.indexOf("shell");
 
 /** Per mesh: [zone, vertex count, zone, vertex count, ...]. */
 type MeshZones = Record<string, number[]>;
 
-export type ModelFinishData = {
-  zones: MeshZones;
+/** One model in zones.json. */
+type ModelZones = {
+  meshes: MeshZones;
+  /** Guns only: rear and front end of the receiver along the barrel, mm. */
+  receiver?: [number, number];
+};
+
+export type ModelFinishData = ModelZones & {
   /** Distance to the nearest outer edge, in the model's UV layout. */
   edge: THREE.Texture;
 };
@@ -34,7 +38,7 @@ export type ModelFinishData = {
 /** A loaded model file with its finish data, as the rig was built from it. */
 export type FinishSource = { scene: THREE.Object3D; data: ModelFinishData | null };
 
-let zonesRequest: Promise<Record<string, MeshZones>> | null = null;
+let zonesRequest: Promise<Record<string, ModelZones>> | null = null;
 const dataRequests = new Map<string, Promise<ModelFinishData | null>>();
 
 async function loadEdgeMap(url: string): Promise<THREE.Texture> {
@@ -61,7 +65,7 @@ export function loadModelFinishData(modelUrl: string): Promise<ModelFinishData |
         loadEdgeMap(`${FINISH_DIR}/${model.replace(/^gt_/, "gt_fin_")}.webp`),
       ]);
       const zones = all[model];
-      return zones ? { zones, edge } : null;
+      return zones ? { ...zones, edge } : null;
     })().catch((error: unknown) => {
       console.warn(`[Finishes] No finish data for ${model}`, error);
       return null;
@@ -94,13 +98,6 @@ function buildFinishAttribute(
   return new THREE.BufferAttribute(values, 4);
 }
 
-function expandByZone(box: THREE.Box3, attribute: THREE.BufferAttribute, zone: number) {
-  const point = new THREE.Vector3();
-  for (let i = 0; i < attribute.count; i += 1) {
-    if (attribute.getW(i) === zone) box.expandByPoint(point.fromBufferAttribute(attribute, i));
-  }
-}
-
 export class GunFinish {
   private readonly uniforms: FinishUniforms;
   private readonly edges = new Map<THREE.BufferGeometry, THREE.Texture>();
@@ -124,13 +121,11 @@ export class GunFinish {
       if (!data) continue;
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
-        const runs = mesh.isMesh ? data.zones[mesh.name] : undefined;
+        const runs = mesh.isMesh ? data.meshes[mesh.name] : undefined;
         if (runs) known.set(mesh.geometry, { runs, data });
       });
     }
     const box = new THREE.Box3();
-    const shell = new THREE.Box3();
-    const gunData = sources[0]?.data;
     const toGun = new THREE.Matrix4();
     const rootInverse = new THREE.Matrix4().copy(rig.root.matrixWorld).invert();
     rig.root.traverse((object) => {
@@ -156,15 +151,15 @@ export class GunFinish {
       mesh.geometry = geometry;
       this.edges.set(geometry, entry.data.edge);
       box.union(new THREE.Box3().setFromBufferAttribute(attribute));
-      if (entry.data === gunData) expandByZone(shell, attribute, SHELL_ZONE);
     });
     if (!box.isEmpty()) {
       const length = box.max.z - box.min.z;
+      const receiver = sources[0]?.data?.receiver ?? [box.min.z, box.max.z];
       this.uniforms.uFinBox.value.set(
         box.min.z,
         length,
         THREE.MathUtils.clamp(length / FULL_SCALE_LENGTH_MM, 0.5, 1),
-        shell.isEmpty() ? box.min.z + length / 2 : (shell.min.z + shell.max.z) / 2,
+        (receiver[0] + receiver[1]) / 2,
       );
     }
   }
