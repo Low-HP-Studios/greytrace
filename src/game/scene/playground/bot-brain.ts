@@ -93,6 +93,8 @@ const TURN_RATE = 9;
 const STRAFE_LOOK_AHEAD = 1.2;
 /** A bot turns for the next point of its route this near a corner. */
 const CORNER_REACH = 0.4;
+/** A run not done after this long is given up (s at normal speed; the longest take 7). */
+const RUN_LIMIT_S = 9;
 /** Bots choose between this many of the nearest free blocks. */
 const COVER_CHOICES = 4;
 /** Moving bots start to go round each other at this distance. */
@@ -200,6 +202,7 @@ export function notifyBotHit(sim: BotSim, tuning: BotTuning) {
 function juke(sim: BotSim, tuning: BotTuning) {
   switch (sim.pattern) {
     case "adad":
+      if (sim.hasRoute) break;
       sim.holding = false;
       sim.dir = -sim.dir;
       sim.timer = rand(tuning.strafeMinS, tuning.strafeMaxS);
@@ -266,6 +269,7 @@ function planRunToOpenSpot(sim: BotSim) {
     const z = sim.z + Math.sin(angle) * distance;
     if (!botIsOpen(x, z)) continue;
     planBotRoute(sim.route, sim.x, sim.z, x, z);
+    sim.timer = RUN_LIMIT_S;
     return true;
   }
   return false;
@@ -306,6 +310,7 @@ function planRunToCover(sim: BotSim, crowd: readonly BotSim[]) {
   sim.peeksLeft = Math.random() < 0.5 ? 2 : 3;
   const index = sim.side < 0 ? 0 : 1;
   planBotRoute(sim.route, sim.x, sim.z, spot.hideX[index], spot.hideZ[index]);
+  sim.timer = RUN_LIMIT_S;
   return true;
 }
 
@@ -460,11 +465,16 @@ function stepOnce(
   _want.z = 0;
   sim.faceMove = false;
   sim.timer -= step * speedScale;
+  // Others stand where it wants to go and it circles them: somewhere else, then.
+  if (sim.hasRoute && sim.timer <= 0) sim.hasRoute = false;
 
   switch (sim.pattern) {
     case "adad": {
       if (sim.hasRoute) {
-        if (followRoute(sim)) sim.hasRoute = false;
+        if (followRoute(sim)) {
+          sim.hasRoute = false;
+          sim.timer = 0;
+        }
         break;
       }
       const hidden = botIsHidden(sim.x, sim.z);
