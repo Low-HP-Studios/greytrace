@@ -76,7 +76,7 @@ export type LabCommand = {
 export type LabState = {
   id: string;
   label: string;
-  group: "Stand" | "Jog" | "Crouch" | "Peek";
+  group: "Stand" | "Jog" | "Crouch" | "Peek" | "Change";
   direction: MoveDirection | null;
   /**
    * null: one steady state that repeats with the motion's own cycle.
@@ -88,7 +88,8 @@ export type LabState = {
   /** The state that is this one mirrored left to right. */
   mirror: string;
   command: (time: number) => LabCommand;
-  speed: (set: SpeedSet) => number;
+  /** Of a scene that moves: the speed asked for at `time`; the body gets there as fast as in the game. */
+  speed: (set: SpeedSet, time?: number) => number;
 };
 
 const STILL: LabCommand = { right: 0, forward: 0, tier: "still", crouched: false, lean: 0 };
@@ -131,6 +132,29 @@ const moving = (direction: MoveDirection, tier: "jog" | "sprint", crouched: bool
   right: DIRECTIONS[direction][0], forward: DIRECTIONS[direction][1], tier, crouched, lean: 0,
 });
 
+/** Keys held one after the other: [until seconds, direction or null]. */
+type Keys = ReadonlyArray<readonly [number, MoveDirection | null]>;
+const CHANGE_AT_S = 1;
+const go = (then: MoveDirection | null, first: MoveDirection | null): Keys => [[CHANGE_AT_S, first], [Infinity, then]];
+
+function change(id: string, label: string, keys: Keys, crouched = false, mirror = id): LabState {
+  const at = (time: number) => keys.find(([until]) => time < until)![1];
+  return {
+    id, label, group: "Change", direction: null, duration: SCENE_SECONDS, holdAt: CHANGE_AT_S, mirror,
+    command: (time) => {
+      const direction = at(time);
+      return direction ? moving(direction, "jog", crouched) : { ...STILL, crouched };
+    },
+    speed: (set, time = 0) => {
+      const direction = at(time);
+      if (!direction) return 0;
+      if (set === "today") return crouched ? TODAY.crouch : TODAY.jog;
+      return PLANNED_SPEEDS[crouched ? "crouch" : "jog"][direction];
+    },
+  };
+}
+const START_STOP = (direction: MoveDirection): Keys => [[SCENE_PRESS_S, null], [SCENE_RELEASE_S, direction], [Infinity, null]];
+
 export const LAB_STATES: readonly LabState[] = [
   steady("idle", "Idle", "Stand", STILL, none),
   steady("sprint", "Sprint", "Stand", moving("f", "sprint", false),
@@ -156,6 +180,18 @@ export const LAB_STATES: readonly LabState[] = [
     (time) => ({ ...STILL, crouched: true, lean: pressed(time) ? -1 : 0 })),
   scene("crouch-peek-r", "Crouched peek right", "Peek", "crouch-peek-l",
     (time) => ({ ...STILL, crouched: true, lean: pressed(time) ? 1 : 0 })),
+  change("go-f", "Start and stop, forward", START_STOP("f")),
+  change("go-r", "Start and stop, right", START_STOP("r"), false, "go-l"),
+  change("go-l", "Start and stop, left", START_STOP("l"), false, "go-r"),
+  change("go-b", "Start and stop, back", START_STOP("b")),
+  change("crouch-go-r", "Start and stop crouched, right", START_STOP("r"), true),
+  change("turn-l-r", "Left, then right", go("r", "l")),
+  change("tap-l-r", "Left and right, tapped", [
+    [0.4, null], [0.65, "l"], [0.9, "r"], [1.15, "l"], [1.4, "r"], [Infinity, null],
+  ]),
+  change("turn-f-r", "Forward, then right", go("r", "f")),
+  change("turn-f-b", "Forward, then back", go("b", "f")),
+  change("turn-r-br", "Right, then back right", go("br", "r")),
 ];
 
 export function getLabState(id: string): LabState {
@@ -164,9 +200,9 @@ export function getLabState(id: string): LabState {
   return state;
 }
 
-/** Ground velocity in the lab's world: aim yaw 0 looks along -Z, right is +X. */
-export function groundVelocity(state: LabState, set: SpeedSet, out: THREE.Vector3): THREE.Vector3 {
-  const command = state.command(0);
-  const speed = state.speed(set);
+/** Ground velocity asked for at `time`, in the lab's world: aim yaw 0 looks along -Z, right is +X. */
+export function groundVelocity(state: LabState, set: SpeedSet, out: THREE.Vector3, time = 0): THREE.Vector3 {
+  const command = state.command(time);
+  const speed = state.speed(set, time);
   return out.set(command.right * speed, 0, -command.forward * speed);
 }

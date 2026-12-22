@@ -157,9 +157,9 @@ export class LabStage {
       for (const rig of this.rigs) rig.group.visible = rig === tile.rig;
       const first = tile.view === "firstPerson";
       tile.rig.setHeadHidden(first && tile.rig.firstPerson);
-      const { velocity, time } = tile.rig;
-      this.floor.position.x = -((velocity.x * time) % FLOOR_REPEAT);
-      this.floor.position.z = -((velocity.z * time) % FLOOR_REPEAT);
+      const { travelled } = tile.rig;
+      this.floor.position.x = -(travelled.x % FLOOR_REPEAT);
+      this.floor.position.z = -(travelled.z % FLOOR_REPEAT);
       this.layMarks(first ? null : tile.marks, tile.rig);
       const camera = first ? tile.rig.camera : this.outside;
       const aspect = tile.width / tile.height;

@@ -190,6 +190,8 @@ function lowest(track: MotionTrack, side: Side, i: number): { point: number; hei
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _c = new THREE.Vector3();
+const _v = new THREE.Vector3();
+const _w = new THREE.Vector3();
 
 /** Ground speed of the touching point from sample i to i + 1, m/s (x, z over the ground). */
 function slipVelocity(track: MotionTrack, side: Side, i: number, out: THREE.Vector3): THREE.Vector3 {
@@ -197,14 +199,21 @@ function slipVelocity(track: MotionTrack, side: Side, i: number, out: THREE.Vect
   solePoint(track, side, i, point, _a);
   solePoint(track, side, i + 1, point, out).sub(_a).divideScalar(track.dt);
   out.y = 0;
-  return out.add(track.velocity);
+  return out.add(velocityAt(track, i, _v));
+}
+
+/** Ground velocity from sample i to i + 1. */
+function velocityAt(track: MotionTrack, i: number, out: THREE.Vector3): THREE.Vector3 {
+  return vec(track.travelled, i + 1, out).sub(vec(track.travelled, i, _w)).divideScalar(track.dt);
 }
 
 /** Whether a low foot goes back under the body, rather than along with it. */
 function isPlanted(track: MotionTrack, side: Side, i: number): boolean {
-  const speed = track.velocity.length();
-  if (speed === 0) return true;
-  return slipVelocity(track, side, i, _c).dot(track.velocity) / speed < speed * (1 - PLANT_SHARE);
+  const speed = velocityAt(track, i, _v).length();
+  // Too slow to tell a planted foot from a carried one.
+  if (speed < 0.3) return true;
+  const along = slipVelocity(track, side, i, _c).dot(velocityAt(track, i, _v));
+  return along / speed < speed * (1 - PLANT_SHARE);
 }
 
 /** Runs of samples with the foot low, planted for a while in each. In a loop a run may go on over the seam. */

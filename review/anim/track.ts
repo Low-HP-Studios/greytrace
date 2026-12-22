@@ -20,8 +20,10 @@ export type MotionTrack = {
   frames: number;
   /** The state repeats: sample `frames` is sample 0 again. */
   loops: boolean;
-  /** Ground velocity, m/s: +X the player's right, -Z forward. */
+  /** Ground velocity, m/s: +X the player's right, -Z forward. A scene's is the one it starts with. */
   velocity: THREE.Vector3;
+  /** Way gone over the ground, x, y, z per sample. */
+  travelled: Float32Array;
   /** Joint name -> x, y, z per sample. Lab world: the player stands at the origin, ground at y 0. */
   positions: Record<string, Float32Array>;
   /** Bone name -> local rotation x, y, z, w per sample (no finger bones). */
@@ -118,7 +120,7 @@ export function recordTrack(rig: LabRig, soles: SoleMap, state: LabState, speeds
   const byName = (names: string[], size: number) =>
     Object.fromEntries(names.map((name) => [name, channel(size)]));
   const track: MotionTrack = {
-    dt, frames, loops: state.duration === null, velocity: rig.velocity.clone(),
+    dt, frames, loops: state.duration === null, velocity: rig.velocity.clone(), travelled: channel(3),
     positions: byName(POSITION_JOINTS, 3),
     rotations: byName(turned.map((bone) => bone.name), 4),
     soles: { Left: channel(9), Right: channel(9) },
@@ -148,6 +150,7 @@ export function recordTrack(rig: LabRig, soles: SoleMap, state: LabState, speeds
       });
     }
     rig.camera.position.toArray(track.eye, i * 3);
+    rig.travelled.toArray(track.travelled, i * 3);
     rig.barrel(point).toArray(track.barrel, i * 3);
   }
   return track;

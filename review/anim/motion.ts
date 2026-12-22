@@ -8,8 +8,10 @@ import type { LabCommand } from "./states";
  */
 export type MotionInput = {
   command: LabCommand;
-  /** Ground speed, m/s. */
+  /** Ground speed, m/s, and its two parts in the aim frame: after a key it lags the command. */
   speed: number;
+  velocityRight: number;
+  velocityForward: number;
   /** Seconds since the crouch key last changed. */
   crouchChangedS: number;
   /** Eased 0..1, as the game's camera eases it. */

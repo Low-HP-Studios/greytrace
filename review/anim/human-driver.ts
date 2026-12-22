@@ -62,8 +62,8 @@ export class HumanDriver implements NewMotion {
 
   private request(input: MotionInput): void {
     const { command } = input;
-    this.input.velocityRight = command.right * input.speed;
-    this.input.velocityForward = command.forward * input.speed;
+    this.input.velocityRight = input.velocityRight;
+    this.input.velocityForward = input.velocityForward;
     this.input.sprint = command.tier === "sprint" ? 1 : 0;
     this.input.aimPitch = input.aimPitch;
     this.input.firstPerson = input.firstPerson;

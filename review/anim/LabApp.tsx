@@ -366,6 +366,10 @@ function StatePicker({ current, onPick }: { current: LabState; onPick: (id: stri
       <h2>Crouch</h2>
       {pad("crouch", button(getLabState("crouch-idle"), "Idle"))}
       {button(getLabState("crouch-in-out"))}
+      <h2>Start, stop and turn</h2>
+      <div className="lab-pair">
+        {LAB_STATES.filter((state) => state.group === "Change").map((state) => button(state))}
+      </div>
       <h2>Peek</h2>
       <div className="lab-pair">
         {["peek-l", "peek-r", "crouch-peek-l", "crouch-peek-r"].map((id) => button(getLabState(id)))}
