@@ -19,13 +19,14 @@
  *   --columns N       pictures per cycle (default 8)   --width N   one picture's width (default 240)
  *   --from N --to N   part of the cycle, 0..1          --no-marks  leave the footprints out
  *   --gun ID          gun in the hands                 --pitch N   look up (+) or down, degrees
+ *   --character ID    body to show: m-noedge (default) or f-swat
  *   --chrome PATH     Chrome's program file (or CHROME_PATH)
  */
 const fs = require("node:fs");
 const path = require("node:path");
 
 const VALUE_OPTIONS = new Set([
-  "base", "out", "prefix", "source", "views", "body", "speeds", "columns", "width", "from", "to", "gun", "pitch", "chrome",
+  "base", "out", "prefix", "source", "views", "body", "speeds", "columns", "width", "from", "to", "gun", "pitch", "chrome", "character",
 ]);
 
 function readArguments(argv) {
@@ -64,6 +65,7 @@ async function main() {
     page.on("pageerror", (error) => console.error(`page: ${error}`));
     const base = options.base ?? process.env.GAME_BASE ?? "http://localhost:1420";
     const query = new URLSearchParams({ play: "0" });
+    if (options.character) query.set("character", options.character);
     if (options.gun) query.set("gun", options.gun);
     if (options.pitch) query.set("pitch", options.pitch);
     await page.goto(`${base}/review/anim/?${query}`, { waitUntil: "load" });

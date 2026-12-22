@@ -12,7 +12,8 @@ import { LabRig } from "./rig";
 import { LabStage } from "./stage";
 import { getLabState, LAB_STATES, type SpeedSet } from "./states";
 
-const LAB_CHARACTER = getCharacterById("m-noedge");
+/** `?character=f-swat` shows the other body. */
+const LAB_CHARACTER = getCharacterById(new URLSearchParams(window.location.search).get("character") ?? "m-noedge");
 
 /** For scripts in a headless browser (scripts/anim/lab.cjs). */
 export type LabApi = {
