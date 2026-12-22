@@ -1,10 +1,10 @@
 export {
-  KEYBINDS_VERSION,
   SETTINGS_STORAGE_KEY,
   DEFAULT_GAME_SETTINGS,
   type PersistedSettings,
   createDefaultPersistedSettings,
   parsePersistedSettings,
+  SETTINGS_VERSIONS,
   loadPersistedSettings,
   savePersistedSettings,
 } from "./settings-storage";

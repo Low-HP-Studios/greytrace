@@ -27,8 +27,9 @@ export type AimSensitivitySettings = {
 
 export const DEFAULT_AIM_SENSITIVITY_SETTINGS: AimSensitivitySettings = {
   look: 0.54,
-  rifleAds: 0.42,
-  sniperAds: 0.83,
+  // On top of the zoom: 1 keeps the hip's on-screen mouse speed.
+  rifleAds: 1,
+  sniperAds: 1,
   vertical: 1,
 };
 

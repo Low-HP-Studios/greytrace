@@ -8,7 +8,7 @@ import {
   type WalkableSurface,
 } from './map-layout';
 import type { WeaponKind } from './Weapon';
-import { ADS_BLEND_RATE } from './weapons/ads';
+import { ADS_BLEND_RATE, stepAdsZoom, zoomedFov } from './weapons/ads';
 import { RecoilSpring } from './weapons/recoil-spring';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
 import {
@@ -92,8 +92,8 @@ type UsePlayerControllerOptions = {
   onUserGesture: () => void;
   getWeaponEquipped: () => boolean;
   getActiveWeapon: () => WeaponKind;
-  /** ADS field-of-view steps of the active gun; the mouse wheel cycles them. */
-  getActiveWeaponAdsFov: () => readonly number[];
+  /** ADS zoom steps of the active gun (over the hip FOV); the mouse wheel cycles them. */
+  getActiveWeaponAdsZoom: () => readonly number[];
   /** Reloading, switching or working the bolt: the aim drops until it is over. */
   getIsAimBlocked: () => boolean;
 };
@@ -152,7 +152,6 @@ export type PlayerControllerApi = {
   getViewModeLerp: () => number;
   isADS: () => boolean;
   getAdsLerp: () => number;
-  getSniperZoom: () => number;
   isSprinting: () => boolean;
   isSprintPressed: () => boolean;
   isWalkPressed: () => boolean;
@@ -263,8 +262,6 @@ const FIRST_PERSON_CAMERA_HEIGHT = 1.4;
 const FIRST_PERSON_CAMERA_HEIGHT_CROUCH = 1.08;
 const TPP_CROUCH_LOOK_HEIGHT_OFFSET = -0.3;
 const FIRST_PERSON_CAMERA_FORWARD_OFFSET = 0.06;
-const RIFLE_ADS_FOV = 52;
-const SNIPER_ADS_FOV = 32;
 const VIEW_MODE_TRANSITION_SPEED = 13;
 const CROUCH_TRANSITION_SPEED = 14;
 const TPP_CROUCH_CAMERA_TRANSITION_SPEED = 12;
@@ -411,7 +408,7 @@ export function usePlayerController({
   onUserGesture,
   getWeaponEquipped,
   getActiveWeapon,
-  getActiveWeaponAdsFov,
+  getActiveWeaponAdsZoom,
   getIsAimBlocked,
 }: UsePlayerControllerOptions): PlayerControllerApi {
   const camera = useThree((state) => state.camera);
@@ -536,6 +533,10 @@ export function usePlayerController({
   const leanTargetRef = useRef(0);
   const leanLerpRef = useRef(0);
   const adsZoomIndexRef = useRef(0);
+  /** Zoom on screen right now (1 from the hip); the mouse slows down with it. */
+  const adsZoomRef = useRef(1);
+  /** Eased field of view before any ADS zoom. */
+  const hipFovRef = useRef(fov);
   // Recoil the gun added to the aim that has not been recovered or pulled down yet.
   // Smooth shot kick, visual punch and recovery (recoil-spring.ts).
   const recoilSpringRef = useRef<RecoilSpring | null>(null);
@@ -566,7 +567,7 @@ export function usePlayerController({
   const userGestureCallbackRef = useRef(onUserGesture);
   const weaponEquippedGetterRef = useRef(getWeaponEquipped);
   const activeWeaponGetterRef = useRef(getActiveWeapon);
-  const adsFovGetterRef = useRef(getActiveWeaponAdsFov);
+  const adsZoomStepsGetterRef = useRef(getActiveWeaponAdsZoom);
   const aimBlockedGetterRef = useRef(getIsAimBlocked);
   const sensitivityRef = useRef(sensitivity);
   const keybindsRef = useRef(keybinds);
@@ -971,8 +972,8 @@ export function usePlayerController({
 
   useEffect(() => {
     activeWeaponGetterRef.current = getActiveWeapon;
-    adsFovGetterRef.current = getActiveWeaponAdsFov;
-  }, [getActiveWeapon, getActiveWeaponAdsFov]);
+    adsZoomStepsGetterRef.current = getActiveWeaponAdsZoom;
+  }, [getActiveWeapon, getActiveWeaponAdsZoom]);
 
   useEffect(() => {
     aimBlockedGetterRef.current = getIsAimBlocked;
@@ -1209,7 +1210,7 @@ export function usePlayerController({
         !inputEnabledRef.current ||
         !gameplayInputEnabledRef.current
       ) return;
-      const zoomSteps = adsFovGetterRef.current().length;
+      const zoomSteps = adsZoomStepsGetterRef.current().length;
       if (!adsRef.current || zoomSteps <= 1) return;
       event.preventDefault();
       if (event.deltaY < 0) {
@@ -1323,7 +1324,8 @@ export function usePlayerController({
     const lookSensitivity = resolveLookSensitivity(
       sensitivityRef.current,
       activeWeapon,
-      adsRef.current,
+      adsLerpRef.current,
+      adsZoomRef.current,
     );
     const mouse = pendingMouseRef.current;
     if (mouseLookEnabled && (mouse.x !== 0 || mouse.y !== 0)) {
@@ -2337,25 +2339,27 @@ export function usePlayerController({
         camera.position.copy(tppCameraPos).lerp(clippedFpp, viewT);
       }
 
-      const adsFovSteps = adsFovGetterRef.current();
-      if (adsZoomIndexRef.current >= adsFovSteps.length || !mouseAdsHeldRef.current) {
+      const zoomSteps = adsZoomStepsGetterRef.current();
+      if (adsZoomIndexRef.current >= zoomSteps.length || !mouseAdsHeldRef.current) {
         adsZoomIndexRef.current = 0;
       }
 
       if ('isPerspectiveCamera' in camera && camera.isPerspectiveCamera) {
-        const baseFov = fovRef.current;
-        const fallbackAdsFov = activeWeapon === 'sniper' ? SNIPER_ADS_FOV : RIFLE_ADS_FOV;
-        const adsFovTarget = adsFovSteps[adsZoomIndexRef.current] ?? fallbackAdsFov;
-        const targetFov =
-          THREE.MathUtils.lerp(baseFov, adsFovTarget, adsT) +
-          (adsRef.current ? 0 : SLIDE_FOV_BUMP * slideCameraBlend);
-        const perspectiveCamera = camera as THREE.PerspectiveCamera;
-        const nextFov = THREE.MathUtils.damp(
-          perspectiveCamera.fov,
-          targetFov,
+        hipFovRef.current = THREE.MathUtils.damp(
+          hipFovRef.current,
+          fovRef.current + (adsRef.current ? 0 : SLIDE_FOV_BUMP * slideCameraBlend),
           14,
           delta,
         );
+        adsZoomRef.current = stepAdsZoom(
+          adsZoomRef.current,
+          zoomSteps[adsZoomIndexRef.current] ?? 1,
+          adsRef.current,
+          adsT,
+          delta,
+        );
+        const perspectiveCamera = camera as THREE.PerspectiveCamera;
+        const nextFov = zoomedFov(hipFovRef.current, adsZoomRef.current);
         if (Math.abs(nextFov - perspectiveCamera.fov) > 0.01) {
           perspectiveCamera.fov = nextFov;
           perspectiveCamera.updateProjectionMatrix();
@@ -2384,6 +2388,9 @@ export function usePlayerController({
         perspectiveCamera.fov = nextFov;
         perspectiveCamera.updateProjectionMatrix();
       }
+      // Play eases on from the menu camera's field of view.
+      hipFovRef.current = perspectiveCamera.fov;
+      adsZoomRef.current = 1;
     }
 
     const speed = planarSpeedRef.current;
@@ -2446,10 +2453,6 @@ export function usePlayerController({
     getViewModeLerp: () => viewModeLerpRef.current,
     isADS: () => adsRef.current,
     getAdsLerp: () => adsLerpRef.current,
-    getSniperZoom: () => {
-      const steps = adsFovGetterRef.current();
-      return (steps[0] ?? SNIPER_ADS_FOV) / (steps[adsZoomIndexRef.current] ?? steps[0] ?? SNIPER_ADS_FOV);
-    },
     isSprinting: () => sprintingRef.current,
     isSprintPressed: () => sprintPressedRef.current,
     isWalkPressed: () => walkPressedRef.current,
@@ -2519,6 +2522,7 @@ export function usePlayerController({
       pendingMouseRef.current.set(0, 0);
       adsRef.current = false;
       adsLerpRef.current = 0;
+      adsZoomRef.current = 1;
       crouchedRef.current = false;
       crouchLerpRef.current = 0;
       crouchCameraLerpRef.current = 0;
@@ -2786,23 +2790,31 @@ function dampAngle(
   return normalizeAngle(current + next);
 }
 
+/**
+ * Look speed (radians per mouse count). Aiming divides it by the zoom on
+ * screen, so a hand movement covers the same distance on screen at every
+ * zoom; the player's ADS multipliers go on top (1 = exactly that).
+ */
 function resolveLookSensitivity(
   sensitivity: AimSensitivitySettings,
   activeWeapon: WeaponKind,
-  adsActive: boolean,
+  adsT: number,
+  zoom: number,
 ) {
   const baseMultiplier = clamp(sensitivity.look, 0.01, 5);
-  const adsMultiplier = adsActive
-    ? clamp(
-        activeWeapon === 'sniper'
-          ? sensitivity.sniperAds
-          : sensitivity.rifleAds,
-        0.01,
-        5,
-      )
-    : 1;
+  const adsMultiplier = THREE.MathUtils.lerp(
+    1,
+    clamp(
+      activeWeapon === 'sniper'
+        ? sensitivity.sniperAds
+        : sensitivity.rifleAds,
+      0.01,
+      5,
+    ),
+    adsT,
+  );
   const verticalMultiplier = clamp(sensitivity.vertical, 0.1, 3);
-  const horizontal = LOOK_SENSITIVITY * baseMultiplier * adsMultiplier;
+  const horizontal = (LOOK_SENSITIVITY * baseMultiplier * adsMultiplier) / zoom;
 
   return {
     horizontal,

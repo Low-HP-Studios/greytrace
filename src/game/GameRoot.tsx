@@ -54,10 +54,10 @@ import { getPracticeMapById } from "./scene/practice-maps";
 import {
   type BindingKey,
   type SettingsTabId,
-  KEYBINDS_VERSION,
   MENU_TABS,
   loadPersistedSettings,
   parsePersistedSettings,
+  SETTINGS_VERSIONS,
   savePersistedSettings,
 } from "./settings";
 import { CROSSHAIR_COLOR_HEX } from "./settings/crosshair-colors";
@@ -772,7 +772,7 @@ export function GameRoot({
     () =>
       JSON.stringify(
         {
-          keybindsVersion: KEYBINDS_VERSION,
+          ...SETTINGS_VERSIONS,
           settings,
           hudPanels,
           stressCount,
@@ -1150,10 +1150,6 @@ export function GameRoot({
       ),
     );
   }, [settings.keybinds]);
-  const effectiveRifleAds =
-    (settings.sensitivity.look * settings.sensitivity.rifleAds).toFixed(2);
-  const effectiveSniperAds =
-    (settings.sensitivity.look * settings.sensitivity.sniperAds).toFixed(2);
   const gameplayHudVisible = phase === "playing";
   const combatHudVisible = gameplayHudVisible;
   const uiOverlayClassName = "ui-overlay";
@@ -1560,8 +1556,6 @@ export function GameRoot({
                         <SensitivityTab
   settings={settings}
   setSettings={setSettings}
-  effectiveRifleAds={effectiveRifleAds}
-  effectiveSniperAds={effectiveSniperAds}
 />
                       )
                       : null}

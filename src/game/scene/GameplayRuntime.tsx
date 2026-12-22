@@ -135,7 +135,6 @@ import {
   updateCharacterWeaponMesh,
   resolveDisplayedSlot,
   resolveSwitchPoseBlend,
-  SNIPER_HIDE_ADS_T,
   shouldShowBackWeapon,
   updateTracerMesh,
 } from "./runtime/weapon-visuals";
@@ -159,6 +158,12 @@ import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runt
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { applyFingerFit, recordHandJitter } from "./runtime/finger-fit";
 import { isShoulderedStance } from "../weapons/stances";
+import {
+  toViewModelPoint,
+  updateViewModelScale,
+  viewModelOnBeforeCompile,
+  viewModelProgramKey,
+} from "./runtime/view-model";
 import { registerShadowCaster } from "./runtime/shadow-casters";
 import { notifyBulletHit, resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
 import { footstepSurfaceAt } from "./beach/beach-layout";
@@ -270,8 +275,6 @@ type GameplayRuntimeProps = {
 // Camera near plane while aiming: the eye point sits on the camera, and the
 // nearest sight parts (rear blade, optic body, 2x reticle) are 6-8 cm ahead.
 const ADS_CAMERA_NEAR = 0.04;
-// How far into the ADS raise the magnified-optic view takes over.
-const SCOPED_VIEW_ADS_T = 0.9;
 // First-person near plane: the solid body's chest and shoulders sit just
 // under and behind the camera.
 const FIRST_PERSON_BODY_NEAR = 0.05;
@@ -1125,9 +1128,9 @@ export const GameplayRuntime = forwardRef<
     return weaponRef.current.getActiveWeapon();
   }, []);
 
-  const handleGetActiveWeaponAdsFov = useCallback(() => {
+  const handleGetActiveWeaponAdsZoom = useCallback(() => {
     const id = weaponRef.current.getActiveWeaponId();
-    return id ? getWeapon(id).adsFov : [];
+    return id ? getWeapon(id).adsZoom : [];
   }, []);
 
   const handleGetIsAimBlocked = useCallback(() => {
@@ -1181,7 +1184,7 @@ export const GameplayRuntime = forwardRef<
     onUserGesture: handleUserGesture,
     getWeaponEquipped: handleGetWeaponEquipped,
     getActiveWeapon: handleGetActiveWeapon,
-    getActiveWeaponAdsFov: handleGetActiveWeaponAdsFov,
+    getActiveWeaponAdsZoom: handleGetActiveWeaponAdsZoom,
     getIsAimBlocked: handleGetIsAimBlocked,
   });
 
@@ -2163,7 +2166,7 @@ export const GameplayRuntime = forwardRef<
       raisedGun !== null &&
       raisedGun.magnified &&
       raisedGun.handling !== "sniper" &&
-      controller.getAdsLerp() > SCOPED_VIEW_ADS_T;
+      controller.getAdsLerp() > ADS_READY_T;
 
     if (
       lastADSRef.current !== adsActive ||
@@ -2193,7 +2196,7 @@ export const GameplayRuntime = forwardRef<
     // Sniper scopes hide the gun for the DOM overlay; the arms go with it.
     const sniperScoped = adsActive &&
       raisedGun?.handling === "sniper" &&
-      controller.getAdsLerp() > SNIPER_HIDE_ADS_T;
+      controller.getAdsLerp() > ADS_READY_T;
     const fpArmsVisible = headPartMaskBlend <= 0.001 ||
       Boolean(
         stanceSkeletonRef.current?.right &&
@@ -2560,6 +2563,14 @@ export const GameplayRuntime = forwardRef<
       characterModelScale,
       scopedView,
       stancePlacement,
+    );
+
+    updateViewModelScale(
+      (camera as THREE.PerspectiveCamera).fov,
+      displayedGun ? getWeapon(displayedGun.id).adsGunFov : fov,
+      firstPerson && displayedGun && presentation.phase === "playing"
+        ? controller.getAdsLerp()
+        : 0,
     );
 
     // First person, mantle and vault: a short dip of the camera-held gun
@@ -3082,6 +3093,8 @@ export const GameplayRuntime = forwardRef<
         tracerOrigin.addScaledVector(fireDirection, TRACER_CAMERA_START_OFFSET);
       }
 
+      // The tracer leaves the muzzle where the zoomed view draws it.
+      if (usedMuzzle) toViewModelPoint(tracerOrigin, camera);
       const tracerDistance = tracerOrigin.distanceTo(tempEndRef.current);
       if (tracerDistance < MIN_TRACER_DISTANCE) {
         weapon.clearTracer();
@@ -3298,7 +3311,13 @@ export const GameplayRuntime = forwardRef<
         {guns.slotB ? <primitive object={guns.slotB.hand} /> : null}
         <mesh ref={characterMuzzleRef} position={[0, 0, 0]} visible={false}>
           <sphereGeometry args={[0.05, 8, 8]} />
-          <meshBasicMaterial color="#ffd085" transparent opacity={0.9} />
+          <meshBasicMaterial
+            color="#ffd085"
+            transparent
+            opacity={0.9}
+            onBeforeCompile={viewModelOnBeforeCompile}
+            customProgramCacheKey={viewModelProgramKey}
+          />
         </mesh>
       </group>
 

@@ -32,7 +32,7 @@ const VIEW_OPTIONS: Array<{ value: ViewMode; label: string }> = [
 const VIEW_HINTS: Record<ViewMode, string> = {
   turntable: "Drag to orbit, scroll to zoom. All options turn together.",
   firstPerson: "Game field of view, gun at the game's hip position.",
-  sight: "Eye at the sight, looking down the barrel at the gun's ADS field of view.",
+  sight: "Eye at the sight, looking down the barrel at the field of view the held gun is drawn with.",
   thirdPerson: "Base M body, armed idle, gun in the right hand. Drag to orbit, scroll to zoom.",
 };
 
@@ -69,9 +69,8 @@ export function ModelSection({
   ];
   const [sight, setSight] = useState(pickedSight ?? gun.sights.default);
   const optic = gun.sights.optics.find((entry) => entry.id === sight) ?? null;
-  const adsLevels = gun.weapon?.adsFov ?? [DEFAULT_ADS_FOV];
-  const [zoomLevel, setZoomLevel] = useState(0);
-  const adsFov = adsLevels[Math.min(zoomLevel, adsLevels.length - 1)];
+  // The gun is drawn at this field of view whatever its zoom does to the world.
+  const adsFov = gun.weapon?.adsGunFov ?? DEFAULT_ADS_FOV;
   const [view, setView] = useState<ViewMode>("turntable");
   const [lighting, setLighting] = useState<LightingMode>("game");
   const [layout, setLayout] = useState<"compare" | "single">("compare");
@@ -127,17 +126,6 @@ export function ModelSection({
             <span className="muted">{sightOptions[0]?.label ?? "None"} only</span>
           </div>
         )}
-        {adsLevels.length > 1 ? (
-          <Segmented
-            label="ADS zoom"
-            value={String(Math.min(zoomLevel, adsLevels.length - 1))}
-            options={adsLevels.map((fov, index) => ({
-              value: String(index),
-              label: `Level ${index + 1} (${fov}°)`,
-            }))}
-            onChange={(value) => setZoomLevel(Number(value))}
-          />
-        ) : null}
         <Segmented
           label="Lighting"
           value={lighting}

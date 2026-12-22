@@ -45,11 +45,13 @@ const PRE_RESET_SETTINGS_STORAGE_KEYS = [
 ] as const;
 export const SETTINGS_STORAGE_KEY = "greytrace.settings.v2";
 
-/**
- * Saved with the settings and with exported profiles. 2: walk moved off
- * Left Ctrl, where walking forward (Ctrl+W) closed the browser tab.
- */
-export const KEYBINDS_VERSION = 2;
+/** Saved with the settings and with exported profiles, for the migrations below. */
+export const SETTINGS_VERSIONS = {
+  /** 2: walk moved off Left Ctrl, where walking forward (Ctrl+W) closed the browser tab. */
+  keybindsVersion: 2,
+  /** 1: the ADS multipliers count on top of the zoom (weapons/ads.ts). */
+  aimVersion: 1,
+} as const;
 
 /** The old default walk key becomes Z, or the next free key if Z is taken. */
 function migrateWalkBinding(
@@ -57,11 +59,40 @@ function migrateWalkBinding(
   keybinds: Record<string, unknown>,
   version: unknown,
 ): string {
-  if (walk !== "ControlLeft" || version === KEYBINDS_VERSION) {
+  if (walk !== "ControlLeft" || version === SETTINGS_VERSIONS.keybindsVersion) {
     return walk;
   }
   const taken = Object.values(keybinds);
   return ["KeyZ", "KeyF", "KeyY", "KeyU"].find((code) => !taken.includes(code)) ?? "KeyZ";
+}
+
+/** Before aimVersion 1: default multiplier and ADS field of view per setting. */
+const OLD_ADS = {
+  rifleAds: { multiplier: 0.42, fov: 52 },
+  sniperAds: { multiplier: 0.83, fov: 32 },
+} as const;
+
+/**
+ * ADS multipliers used to be the whole slowdown. An untouched default becomes
+ * the new default; a player's own value becomes the one that moves the aim
+ * across the screen as fast as before.
+ */
+function migrateAdsMultiplier(
+  key: keyof typeof OLD_ADS,
+  value: unknown,
+  hipFov: unknown,
+  version: unknown,
+): unknown {
+  if (version === SETTINGS_VERSIONS.aimVersion || typeof value !== "number") {
+    return value;
+  }
+  const old = OLD_ADS[key];
+  if (Math.abs(value - old.multiplier) < 0.001) {
+    return DEFAULT_AIM_SENSITIVITY_SETTINGS[key];
+  }
+  const halfTan = (fov: number) => Math.tan((fov * Math.PI) / 360);
+  const hip = readClampedNumber(hipFov, 45, 120, 50);
+  return Math.round(value * (halfTan(hip) / halfTan(old.fov)) * 100) / 100;
 }
 
 function cloneDefaultCrosshairSettings() {
@@ -375,15 +406,25 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           defaults.settings.sensitivity.look,
         ),
         rifleAds: readClampedNumber(
-          migratePercent(sensitivity.rifleAds),
+          migrateAdsMultiplier(
+            "rifleAds",
+            migratePercent(sensitivity.rifleAds),
+            settings.fov,
+            value.aimVersion,
+          ),
           0.05,
           2.5,
           defaults.settings.sensitivity.rifleAds,
         ),
         sniperAds: readClampedNumber(
-          migratePercent(sensitivity.sniperAds),
+          migrateAdsMultiplier(
+            "sniperAds",
+            migratePercent(sensitivity.sniperAds),
+            settings.fov,
+            value.aimVersion,
+          ),
           0.05,
-          2,
+          2.5,
           defaults.settings.sensitivity.sniperAds,
         ),
         vertical: readClampedNumber(
@@ -856,7 +897,7 @@ export function savePersistedSettings(settings: PersistedSettings) {
   try {
     window.localStorage.setItem(
       SETTINGS_STORAGE_KEY,
-      JSON.stringify({ keybindsVersion: KEYBINDS_VERSION, ...settings }),
+      JSON.stringify({ ...SETTINGS_VERSIONS, ...settings }),
     );
   } catch {
     // Ignore storage write failures (private mode/quota) and keep game usable.

@@ -5,21 +5,17 @@ import { GameSettings } from "../../types";
 type SensitivityTabProps = {
   settings: GameSettings;
   setSettings: Dispatch<SetStateAction<GameSettings>>;
-  effectiveRifleAds: string;
-  effectiveSniperAds: string;
 };
 
 export function SensitivityTab({
   settings,
   setSettings,
-  effectiveRifleAds,
-  effectiveSniperAds,
 }: SensitivityTabProps) {
   return (
     <div className="menu-sections">
       <MenuSection
         title="Mouse look"
-        blurb="Tune mouse aim speed and ADS multipliers. Changes apply live."
+        blurb="Aiming slows the mouse by the gun's zoom, so the aim crosses the screen as fast as from the hip. The ADS multipliers come on top. Changes apply live."
       >
         <RangeField
           label="Look speed"
@@ -38,8 +34,8 @@ export function SensitivityTab({
             }))}
         />
         <RangeField
-          label="Rifle ADS multiplier"
-          hint="Mouse speed multiplier while aiming the rifle."
+          label="ADS multiplier"
+          hint="1 matches the hip on screen. For every gun without a sniper scope."
           value={settings.sensitivity.rifleAds}
           min={0.05}
           max={2.5}
@@ -54,11 +50,11 @@ export function SensitivityTab({
             }))}
         />
         <RangeField
-          label="Sniper ADS multiplier"
-          hint="Mouse speed multiplier while aiming the sniper."
+          label="Sniper scope multiplier"
+          hint="1 matches the hip on screen, at every zoom step. For the Pike and Kestrel."
           value={settings.sensitivity.sniperAds}
           min={0.05}
-          max={2}
+          max={2.5}
           step={0.01}
           onChange={(value) =>
             setSettings((prev) => ({
@@ -85,17 +81,6 @@ export function SensitivityTab({
               },
             }))}
         />
-        <div className="settings-chip-wrap">
-          <span className="pill-chip">
-            Effective Rifle ADS: {effectiveRifleAds}
-          </span>
-          <span className="pill-chip">
-            Effective Sniper ADS: {effectiveSniperAds}
-          </span>
-          <span className="pill-chip">
-            Applies live while aiming
-          </span>
-        </div>
       </MenuSection>
     </div>
   );
