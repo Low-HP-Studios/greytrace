@@ -36,11 +36,22 @@ const MENU_SKY_BOOST = 1.6;
 
 /** Pictures kept at once; the ones used longest ago are dropped first. */
 const MAX_PICTURES = 36;
-/** One swatch, CSS pixels, and how much of the gun it shows. */
+/** One swatch, CSS pixels. */
 const SWATCH_WIDTH = 140;
 const SWATCH_HEIGHT = 90;
 const SWATCH_COLUMNS = WIDTH / SWATCH_WIDTH;
-const SWATCH_SPAN_M = 0.17;
+/** A swatch shows this many receiver heights of the gun, within the limits (metres). */
+const SWATCH_ZOOM = 1.9;
+const SWATCH_MIN_HEIGHT_M = 0.06;
+const SWATCH_MAX_HEIGHT_M = 0.11;
+/**
+ * Where a swatch looks, [up, along the barrel] in gun space (metres), when the
+ * middle of the receiver is no good: the Pike's is sunk in its stock, so it
+ * shows the front end, where receiver, barrel and stock meet.
+ */
+const SWATCH_AIM: Partial<Record<WeaponId, readonly [number, number]>> = {
+  pike: [0.094, 0.136],
+};
 
 type ManifestEntry = { model?: string; optic?: string | null };
 
@@ -95,7 +106,12 @@ function scheduleRendererDispose() {
   }, RENDERER_IDLE_MS);
 }
 
-function buildStage(gun: THREE.Object3D, skyLight: THREE.Texture | null) {
+function buildStage(
+  id: WeaponId,
+  gun: THREE.Object3D,
+  receiver: THREE.Box3,
+  skyLight: THREE.Texture | null,
+) {
   const scene = new THREE.Scene();
   const { lighting } = DAY_ENVIRONMENT;
   scene.environment = skyLight;
@@ -146,15 +162,27 @@ function buildStage(gun: THREE.Object3D, skyLight: THREE.Texture | null) {
   camera.far = 20;
   camera.updateProjectionMatrix();
 
-  // The swatches look at the receiver, just ahead of the gun's middle.
+  // The swatches look at the middle of the receiver, on the side that is seen,
+  // and closer on the slim ones.
   const swatchCamera = camera.clone();
-  const swatchX = viewCenter.x - size.x * 0.12;
-  const swatchY = viewCenter.y + size.y * 0.06;
-  const span = Math.min(SWATCH_SPAN_M, size.x * 0.6) / 2;
-  swatchCamera.left = swatchX - span;
-  swatchCamera.right = swatchX + span;
-  swatchCamera.top = swatchY + (span * SWATCH_HEIGHT) / SWATCH_WIDTH;
-  swatchCamera.bottom = swatchY - (span * SWATCH_HEIGHT) / SWATCH_WIDTH;
+  const receiverSize = receiver.getSize(new THREE.Vector3());
+  const aim = viewCenter.clone();
+  if (!receiver.isEmpty()) {
+    receiver.getCenter(aim).setX(receiver.min.x);
+    const own = SWATCH_AIM[id];
+    if (own) aim.set(aim.x, own[0], own[1]);
+    aim.applyMatrix4(gun.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+  }
+  const swatchHalfH = THREE.MathUtils.clamp(
+    receiverSize.y * SWATCH_ZOOM,
+    SWATCH_MIN_HEIGHT_M,
+    SWATCH_MAX_HEIGHT_M,
+  ) / 2;
+  const swatchHalfW = (swatchHalfH * SWATCH_WIDTH) / SWATCH_HEIGHT;
+  swatchCamera.left = aim.x - swatchHalfW;
+  swatchCamera.right = aim.x + swatchHalfW;
+  swatchCamera.top = aim.y + swatchHalfH;
+  swatchCamera.bottom = aim.y - swatchHalfH;
   swatchCamera.updateProjectionMatrix();
   return { scene, camera, swatchCamera };
 }
@@ -187,7 +215,7 @@ async function createStage(id: WeaponId): Promise<GunStage | null> {
   finish.dress(rig.root);
   getRenderer();
   return {
-    ...buildStage(rig.root, environment?.texture ?? null),
+    ...buildStage(id, rig.root, finish.getReceiverBox(), environment?.texture ?? null),
     finish,
     dispose: () => {
       finish.dispose();

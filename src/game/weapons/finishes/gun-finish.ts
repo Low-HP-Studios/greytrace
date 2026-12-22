@@ -8,6 +8,7 @@ import {
   type FinishUniforms,
   setFinishUniforms,
 } from "./finish-shader";
+import { FINISH_ZONES } from "./zones";
 
 /**
  * Loads what a finish needs to know about a gun or optic model and puts the
@@ -19,6 +20,8 @@ import {
 const FINISH_DIR = "/assets/weapons/finishes";
 /** Patterns are drawn full size on guns this long, and finer on shorter ones. */
 const FULL_SCALE_LENGTH_MM = 480;
+
+const SHELL_ZONE = FINISH_ZONES.indexOf("shell");
 
 /** Per mesh: [zone, vertex count, zone, vertex count, ...]. */
 type MeshZones = Record<string, number[]>;
@@ -102,6 +105,8 @@ export class GunFinish {
   private readonly uniforms: FinishUniforms;
   private readonly edges = new Map<THREE.BufferGeometry, THREE.Texture>();
   private readonly materials: THREE.Material[] = [];
+  /** Rear and front end of the receiver along the barrel, mm. */
+  private receiver: readonly [number, number] = [-Infinity, Infinity];
   private current: FinishId;
 
   /**
@@ -155,6 +160,7 @@ export class GunFinish {
     if (!box.isEmpty()) {
       const length = box.max.z - box.min.z;
       const receiver = sources[0]?.data?.receiver ?? [box.min.z, box.max.z];
+      this.receiver = receiver;
       this.uniforms.uFinBox.value.set(
         box.min.z,
         length,
@@ -166,6 +172,30 @@ export class GunFinish {
 
   get id() {
     return this.current;
+  }
+
+  /**
+   * The box round the painted shell of the receiver, in gun space (metres):
+   * where a finish shows best. Stocks and shrouds that share the zone are left
+   * out. Empty without finish data.
+   */
+  getReceiverBox(): THREE.Box3 {
+    const box = new THREE.Box3();
+    const point = new THREE.Vector3();
+    const [rear, front] = this.receiver;
+    for (const geometry of this.edges.keys()) {
+      const values = geometry.getAttribute("gtFinish");
+      for (let i = 0; i < values.count; i += 1) {
+        if (values.getW(i) !== SHELL_ZONE) continue;
+        point.fromBufferAttribute(values, i);
+        if (point.z >= rear && point.z <= front) box.expandByPoint(point);
+      }
+    }
+    if (!box.isEmpty()) {
+      box.min.multiplyScalar(0.001);
+      box.max.multiplyScalar(0.001);
+    }
+    return box;
   }
 
   /** Gives the meshes under `root` their own materials with the finish on them. */
