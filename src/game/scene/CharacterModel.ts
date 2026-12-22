@@ -49,6 +49,8 @@ export type CharacterModelResult = {
   ) => void;
   /** Steps the fades and the mixer; call once per frame after `setAnimState`. */
   updateAnimation: (delta: number) => void;
+  /** Stops every clip: something else moves the bones. The next `setAnimState` starts afresh. */
+  releaseClips: () => void;
   getFootstepSample: () => CharacterFootstepSample | null;
 };
 
@@ -545,6 +547,12 @@ export function useCharacterModel(
     mixerRef.current?.update(delta);
   }, []);
 
+  const releaseClips = useCallback(() => {
+    clipFadeRef.current?.clear(LEGS_LAYER);
+    clipFadeRef.current?.clear(UPPER_BODY_LAYER);
+    mixerRef.current?.stopAllAction();
+  }, []);
+
   const getFootstepSample = useCallback((): CharacterFootstepSample | null => {
     const action = clipFadeRef.current?.current(LEGS_LAYER);
     if (!action) return null;
@@ -558,5 +566,5 @@ export function useCharacterModel(
     return sample;
   }, []);
 
-  return { model, ready, setAnimState, updateAnimation, getFootstepSample };
+  return { model, ready, setAnimState, updateAnimation, releaseClips, getFootstepSample };
 }

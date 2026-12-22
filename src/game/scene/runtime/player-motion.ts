@@ -1,0 +1,402 @@
+import * as THREE from "three";
+import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
+import { HumanBody } from "../../anim/human-body";
+import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
+import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
+import { PEEK_TRAVEL } from "../../anim/upper-body";
+import type { CharacterDefinition } from "../../characters";
+import { loadCharacterClipSet } from "../character-clip-set";
+import { CHARACTER_YAW_OFFSET } from "../scene-constants";
+import { createPeekRoom, type PeekRoom } from "./peek-room";
+import { createStanceSkeleton, resetStanceArmStretch, type StanceSkeleton } from "./weapon-stance";
+import { createWeaponHandAttach } from "./weapon-visuals";
+
+/**
+ * The player's side of our own body motion (src/game/anim), for the setting
+ * "Character motion: New". The player controller steps it as soon as it knows
+ * where the player is, puts the camera on its eye, and takes its speeds from
+ * `slowDown`; GameplayRuntime then leaves the clips out while `posing` is true.
+ *
+ * What the motion does not know (a vault, a mantle, no gun in the hands) stays
+ * with the clips. The body and the eye go over softly, both ways.
+ *
+ * With the setting on Classic `enabled` is false and nothing here is used.
+ */
+
+/** The eye below the head joint, as fp-body.ts places the body under the camera (metres). */
+const EYE_BELOW_HEAD = 0.085;
+/** The view tilts less than the head does: the eyes keep the horizon. */
+const PEEK_ROLL = THREE.MathUtils.degToRad(5);
+
+/** Speed for a way to go, against straight ahead: sideways 5.0 and backwards 4.5 m/s where the jog is 5.6. */
+const SIDEWAYS_SHARE = 0.893;
+const BACKWARD_SHARE = 0.804;
+/** Down the sights the player goes no faster than this share of the jog. */
+const AIM_SHARE = 0.6;
+
+/** The lowest the eye gets crouched, over the feet: a step's dip on the crouched walk (metres). */
+const LOW_EYE = 1;
+/** Falling, the eye is taken to be this many seconds further down, and at least so high over the feet (metres). */
+const FALL_AHEAD_SECONDS = 0.2;
+const LEAST_EYE = 0.3;
+
+/** Going over between the clips and the motion: the body (seconds), and half the time for the eye. */
+const HAND_OVER_SECONDS = 0.2;
+const EYE_SECONDS = 0.11;
+/** Half the time from one way to hold a gun to the other (seconds). */
+const PISTOL_SECONDS = 0.09;
+/** A foot does not come down twice in this time (seconds). */
+const LEAST_STEP_SECONDS = 0.13;
+/** The landing's own sound covers the feet for this long. */
+const AFTER_LANDING_SECONDS = 0.2;
+
+const FINGER = /Hand(Thumb|Index|Middle|Ring|Pinky)\d/;
+
+/** The fingers' hold on a gun, from the first frame of one of our own clips. */
+export async function loadGripFingers(definition: Pick<CharacterDefinition, "animationUrl">): Promise<Map<string, THREE.Quaternion>> {
+  const fingers = new Map<string, THREE.Quaternion>();
+  const clips = definition.animationUrl ? await loadCharacterClipSet(definition.animationUrl) : null;
+  for (const track of clips?.get("rifleIdle")?.tracks ?? []) {
+    const [bone, property] = track.name.split(".");
+    if (property === "quaternion" && FINGER.test(bone)) {
+      fingers.set(bone, new THREE.Quaternion().fromArray(track.values));
+    }
+  }
+  return fingers;
+}
+
+/** What the player controller knows in this frame. */
+export type PlayerMotionFrame = {
+  position: THREE.Vector3;
+  /** World velocity over the ground, x and z. */
+  velocity: THREE.Vector2;
+  verticalSpeed: number;
+  grounded: boolean;
+  sliding: boolean;
+  crouched: boolean;
+  sprinting: boolean;
+  aiming: boolean;
+  /** The peek the keys ask for, -1 to 1. */
+  lean: number;
+  readonly room: PeekRoom;
+  /** How far the view stays behind the feet on their way over an obstacle (metres). */
+  viewDrop: number;
+  aimYaw: number;
+  aimPitch: number;
+  firstPerson: boolean;
+};
+
+const createFrame = (): PlayerMotionFrame => ({
+  position: new THREE.Vector3(), velocity: new THREE.Vector2(), verticalSpeed: 0, grounded: true, sliding: false,
+  crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL), viewDrop: 0,
+  aimYaw: 0, aimPitch: 0, firstPerson: true,
+});
+
+/** A pose kept or put back: the bones' own rotations, and where the hips are. */
+class KeptPose {
+  private readonly turns: THREE.Quaternion[];
+  private readonly hips = new THREE.Vector3();
+
+  constructor(private readonly bones: readonly THREE.Bone[]) {
+    this.turns = bones.map(() => new THREE.Quaternion());
+  }
+
+  keep(): void {
+    for (let i = 0; i < this.bones.length; i += 1) this.turns[i].copy(this.bones[i].quaternion);
+    this.hips.copy(this.bones[0].position);
+  }
+
+  restore(): void {
+    for (let i = 0; i < this.bones.length; i += 1) this.bones[i].quaternion.copy(this.turns[i]);
+    this.bones[0].position.copy(this.hips);
+  }
+
+  /** The character turned by this much under the pose, which stays where it was. */
+  turn(yaw: number): void {
+    const above = this.bones[0].parent;
+    if (!above || Math.abs(yaw) < 1e-5) return;
+    // The bones above the hips are not animated: their turn is the rest pose's.
+    _q.copy(above.quaternion);
+    _turn.copy(_q).invert().multiply(_q2.setFromAxisAngle(UP, yaw)).multiply(_q);
+    this.turns[0].premultiply(_turn);
+    this.hips.applyQuaternion(_turn);
+  }
+
+  /** Lays this pose over the bones: 1 all of it, 0 nothing. */
+  lay(share: number): void {
+    for (let i = 0; i < this.bones.length; i += 1) this.bones[i].quaternion.slerp(this.turns[i], share);
+    this.bones[0].position.lerp(this.hips, share);
+  }
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const _q = new THREE.Quaternion();
+const _q2 = new THREE.Quaternion();
+const _turn = new THREE.Quaternion();
+
+/** One character: made anew when the player changes it. */
+type Player = {
+  model: THREE.Object3D;
+  body: HumanBody;
+  motion: HumanMotion;
+  arms: StanceSkeleton;
+  /** The pose the other source left behind, and the clips' own one, put back before they go on. */
+  left: KeptPose;
+  clips: KeptPose;
+  releaseClips: () => void;
+};
+
+export class PlayerMotion {
+  /** The setting. The parts of the movement that belong to it ask this. */
+  enabled = false;
+  /** A pistol is in the hands (GameplayRuntime says so). */
+  pistol = false;
+  /** This frame's body comes from the motion, not from the clips. */
+  posing = false;
+  readonly frame = createFrame();
+  readonly easing = new StanceEasing();
+  private readonly keys: StanceKeys = { crouch: 0, lean: 0, sprint: 0, aim: 0 };
+  private readonly input: HumanMotionInput = {
+    velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false, crouch: 0, lean: 0,
+    sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: false, pistol: 0,
+  };
+  private readonly pistolShare = createEased();
+  private player: Player | null = null;
+  private attached = 0;
+  private fresh = true;
+  /** Where the character stood the frame before. */
+  private lastYaw = 0;
+  /** Seconds since the body went over from the clips to the motion or back, or null. */
+  private handOver: number | null = null;
+  private laid = false;
+  /** On the way over an obstacle, until the body is all the motion's again: the view is lower than the clips' body. */
+  overObstacle = false;
+  /** 1: the camera is on the motion's eye. */
+  private readonly eyeShare = createEased();
+  private readonly eye = { right: 0, height: 0 };
+  private sinceStep = 0;
+  private sinceAir = 0;
+
+  /** The peek's way out with the setting on (metres). */
+  readonly peekTravel = PEEK_TRAVEL;
+
+  /** Still at work although the setting may be off: the body is on its way back to the clips. */
+  get busy(): boolean {
+    return this.posing || this.handOver !== null;
+  }
+
+  /** Takes a character over once its hands are known; returns how to let it go. */
+  attach(model: THREE.Object3D, definition: Pick<CharacterDefinition, "animationUrl" | "weaponAttach">, releaseClips: () => void): () => void {
+    const id = (this.attached += 1);
+    const { weaponAttach } = definition;
+    if (definition.animationUrl && weaponAttach) {
+      void loadGripFingers(definition).then((fingers) => {
+        if (id !== this.attached) return;
+        const body = new HumanBody(model, createWeaponHandAttach(weaponAttach), fingers);
+        this.player = {
+          model, body, motion: new HumanMotion(body), arms: createStanceSkeleton(model),
+          left: new KeptPose(body.bones), clips: new KeptPose(body.bones), releaseClips,
+        };
+      });
+    }
+    return () => {
+      if (id === this.attached) this.attached += 1;
+      this.player = null;
+      this.posing = false;
+      this.laid = false;
+      this.handOver = null;
+      this.reset();
+    };
+  }
+
+  /** A spawn or a teleport: the next frame stands in its pose at once. */
+  reset(): void {
+    this.fresh = true;
+  }
+
+  /** How much slower the player goes than straight ahead with the gun at the hip. */
+  slowDown(moveX: number, moveY: number, speed: number, jogSpeed: number, aim: number, crouched: boolean): number {
+    const angle = Math.abs(Math.atan2(moveX, moveY)) / (Math.PI / 2);
+    const share = angle < 1
+      ? 1 + (SIDEWAYS_SHARE - 1) * angle
+      : SIDEWAYS_SHARE + (BACKWARD_SHARE - SIDEWAYS_SHARE) * (angle - 1);
+    const aimed = crouched ? speed : Math.min(speed, jogSpeed * AIM_SHARE);
+    return (speed + (aimed - speed) * aim) * share;
+  }
+
+  /** A gun is in the hands, or one is on its way out and the other in. */
+  armed: () => boolean = () => false;
+
+  /** Whether the motion can pose the body; `known`: it is doing something the motion knows. */
+  canPose(known: boolean): boolean {
+    return this.enabled && known && this.player !== null;
+  }
+
+  /**
+   * One frame of the body, from `frame`. `known` as for `canPose`. Leaves the
+   * bones alone when the clips are to move them.
+   */
+  step(known: boolean, dt: number): void {
+    const { player, frame, eyeShare } = this;
+    const was = this.posing;
+    this.posing = this.canPose(known);
+    const { posing, fresh } = this;
+    if (!player) return;
+    if (posing !== was && !fresh) {
+      player.left.keep();
+      this.handOver = 0;
+    } else if (this.handOver !== null) {
+      this.handOver += dt;
+      if (this.handOver >= HAND_OVER_SECONDS || fresh) this.handOver = null;
+    }
+    if (frame.viewDrop > 0) this.overObstacle = true;
+    else if (fresh || (this.handOver === null && (posing || !this.armed()))) this.overObstacle = false;
+    if (posing !== was) {
+      if (posing) {
+        this.undoLay();
+        player.releaseClips();
+      }
+      this.laid = false;
+    }
+    if (posing) {
+      this.pose(player, was, dt);
+      const { head } = player.body;
+      this.eye.right = -head.x;
+      this.eye.height = head.y - EYE_BELOW_HEAD;
+    }
+    if (fresh) setEased(eyeShare, posing ? 1 : 0);
+    else easeTowards(eyeShare, posing ? 1 : 0, EYE_SECONDS, dt);
+    this.lastYaw = frame.aimYaw;
+    this.fresh = false;
+  }
+
+  private pose(player: Player, was: boolean, dt: number): void {
+    const { frame, keys, easing, input } = this;
+    const { model, motion } = player;
+    const root = model.parent;
+    if (root) {
+      const yaw = frame.aimYaw + CHARACTER_YAW_OFFSET;
+      // The clips may have stood another way: what is left of them keeps its place.
+      if (this.handOver === 0) player.left.turn(root.rotation.y - yaw);
+      root.position.copy(frame.position);
+      root.rotation.set(0, yaw, 0);
+      root.updateMatrixWorld(true);
+    }
+    keys.crouch = frame.crouched || frame.sliding ? 1 : 0;
+    const { room } = frame;
+    keys.lean = THREE.MathUtils.clamp(frame.lean, -room.leftSoon / PEEK_TRAVEL, room.rightSoon / PEEK_TRAVEL);
+    keys.aim = frame.aiming ? 1 : 0;
+    keys.sprint = frame.sprinting && !keys.crouch && !keys.aim ? 1 : 0;
+    if (!was || this.fresh) {
+      easing.snap(keys);
+      setEased(this.pistolShare, this.pistol ? 1 : 0);
+      motion.reset();
+    } else {
+      easing.step(keys, dt, Math.abs(easing.lean) > Math.abs(keys.lean) && keys.lean !== frame.lean);
+      easing.limitLean(room.left / PEEK_TRAVEL, room.right / PEEK_TRAVEL);
+      easeTowards(this.pistolShare, this.pistol ? 1 : 0, PISTOL_SECONDS, dt);
+    }
+    const sin = Math.sin(frame.aimYaw);
+    const cos = Math.cos(frame.aimYaw);
+    const { x, y } = frame.velocity;
+    input.velocityRight = x * cos - y * sin;
+    input.velocityForward = -x * sin - y * cos;
+    input.verticalSpeed = frame.verticalSpeed;
+    input.grounded = frame.grounded;
+    input.sliding = frame.sliding;
+    input.crouch = easing.crouch;
+    input.lean = easing.lean;
+    input.sprint = easing.sprint;
+    input.aim = easing.aim;
+    input.aimPitch = frame.aimPitch;
+    input.aimYaw = frame.aimYaw;
+    input.firstPerson = frame.firstPerson;
+    input.pistol = this.pistolShare.value;
+    resetStanceArmStretch(player.arms);
+    motion.update(input, dt);
+    if (this.handOver !== null) player.left.lay(this.leftShare(this.handOver));
+    this.sinceStep += dt;
+    this.sinceAir = motion.mode === "air" ? 0 : this.sinceAir + dt;
+  }
+
+  private leftShare(seconds: number): number {
+    return 1 - smoothstep(seconds / HAND_OVER_SECONDS);
+  }
+
+  /** Before the clips move the bones: they write only what changes, so the bones have to be as they left them. */
+  undoLay(): void {
+    if (this.laid) this.player?.clips.restore();
+    this.laid = false;
+  }
+
+  /** After the clips and everything laid over them: what is left of the motion's last pose. */
+  layOverClips(): void {
+    const { player, handOver } = this;
+    if (!player || this.posing || handOver === null) return;
+    const root = player.model.parent;
+    if (handOver === 0 && root) player.left.turn(this.standsAt - root.rotation.y);
+    player.clips.keep();
+    player.left.lay(this.leftShare(handOver));
+    this.laid = true;
+  }
+
+  /** The way the character stood in the motion's last frame. */
+  private get standsAt(): number {
+    return this.lastYaw + CHARACTER_YAW_OFFSET;
+  }
+
+  /** The foot that came down in this frame, for its sound. */
+  takeFootstep(): "left" | "right" | null {
+    if (!this.posing || !this.player) return null;
+    const { footfalls } = this.player.motion;
+    if (!footfalls[0] && !footfalls[1]) return null;
+    if (this.sinceStep < LEAST_STEP_SECONDS || this.sinceAir < AFTER_LANDING_SECONDS) return null;
+    this.sinceStep = 0;
+    return footfalls[0] ? "left" : "right";
+  }
+
+  /** How far out the view is, -1 to 1; `keys`: as the clips have it. */
+  private lean(keys: number): number {
+    return keys + (this.easing.lean - keys) * this.eyeShare.value;
+  }
+
+  /** How far the body is out to the right with a long gun, 0 to 1; 0 with a pistol, and while the clips have the body. */
+  get longGunOut(): number {
+    return Math.max(0, this.easing.lean) * this.eyeShare.value * (1 - this.pistolShare.value);
+  }
+
+  /** The camera's tilt in a peek (radians, for rotateZ). */
+  roll(lean: number): number {
+    return -this.lean(lean) * PEEK_ROLL;
+  }
+
+  /** The setting is on and the view is out to a side, on its way, or about to go; `keys` as for `lean`. */
+  peeks(keys: number): boolean {
+    return this.enabled && (this.frame.lean !== 0 || Math.abs(this.easing.lean) > 1e-3 || Math.abs(keys) > 1e-3);
+  }
+
+  /** The eye over the feet; `clips`: where the clips have it, `viewDrop` taken off (metres). */
+  eyeHeight(clips: number): number {
+    return THREE.MathUtils.lerp(clips, this.eye.height - this.frame.viewDrop, this.eyeShare.value);
+  }
+
+  /** The height over the feet the eye is on its way to; `now`: where it is. */
+  nextEyeHeight(now: number): number {
+    const { crouched, sliding, grounded, verticalSpeed } = this.frame;
+    const next = crouched || sliding ? Math.min(now, LOW_EYE) : now;
+    return grounded || verticalSpeed >= 0 ? next : Math.max(LEAST_EYE, next + verticalSpeed * FALL_AHEAD_SECONDS);
+  }
+
+  /**
+   * Puts the camera on the eye. `height`: where the clips have it, over the
+   * feet; `lean`: the peek as they ease it. `centre` becomes the point in the
+   * middle of the player from which walls stop the eye.
+   */
+  placeEye(position: THREE.Vector3, yaw: number, height: number, lean: number, centre: THREE.Vector3, eye: THREE.Vector3): void {
+    const share = this.eyeShare.value;
+    const { room } = this.frame;
+    const right = THREE.MathUtils.clamp(THREE.MathUtils.lerp(lean * PEEK_TRAVEL, this.eye.right, share), -room.left, room.right);
+    centre.set(position.x, position.y + this.eyeHeight(height), position.z);
+    eye.set(centre.x + Math.cos(yaw) * right, centre.y, centre.z - Math.sin(yaw) * right);
+  }
+}

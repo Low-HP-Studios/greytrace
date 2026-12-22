@@ -10,6 +10,8 @@ import {
 import type { WeaponKind } from './Weapon';
 import { ADS_BLEND_RATE, stepAdsZoom, zoomedFov } from './weapons/ads';
 import { RecoilSpring } from './weapons/recoil-spring';
+import { clearPeekRoom, findPeekRoom } from './scene/runtime/peek-room';
+import type { PlayerMotion } from './scene/runtime/player-motion';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
 import {
   type AimSensitivitySettings,
@@ -97,6 +99,8 @@ type UsePlayerControllerOptions = {
   getActiveWeaponAdsZoom: () => readonly number[];
   /** Reloading, switching or working the bolt: the aim drops until it is over. */
   getIsAimBlocked: () => boolean;
+  /** Our own body motion ("Character motion: New"): the camera rides on its eye. */
+  motion: PlayerMotion;
 };
 
 export type RunFacingPhase = 'off' | 'start' | 'running' | 'stop';
@@ -411,6 +415,7 @@ export function usePlayerController({
   getActiveWeapon,
   getActiveWeaponAdsZoom,
   getIsAimBlocked,
+  motion,
 }: UsePlayerControllerOptions): PlayerControllerApi {
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
@@ -887,6 +892,7 @@ export function usePlayerController({
     if (!MOVE_DEBUG_ENABLED) return;
     const target = window as unknown as Record<string, unknown>;
     target.__moveDebug = {
+      motion,
       state: () => ({
         t: performance.now(),
         x: positionRef.current.x,
@@ -910,6 +916,7 @@ export function usePlayerController({
         firstPerson: firstPersonRef.current,
       }),
       teleport: (x: number, y: number, z: number, yawDeg = 0) => {
+        motion.reset();
         const yaw = THREE.MathUtils.degToRad(yawDeg);
         positionRef.current.set(x, y, z);
         resolvedXZRef.current.set(x, z);
@@ -936,7 +943,7 @@ export function usePlayerController({
     return () => {
       delete target.__moveDebug;
     };
-  }, [camera]);
+  }, [camera, motion]);
 
   useEffect(() => {
     const element = gl.domElement;
@@ -1539,7 +1546,16 @@ export function usePlayerController({
       moveX: localX,
       moveY: localZ,
       aimYaw: yawRef.current,
-      desiredSpeed: moveSpeed,
+      desiredSpeed: motion.enabled
+        ? motion.slowDown(
+          localX,
+          localZ,
+          moveSpeed,
+          WALK_SPEED * movementProfile.jogScale,
+          adsLerpRef.current,
+          crouchedRef.current,
+        )
+        : moveSpeed,
     });
     movementTierRef.current = reportedMovementTier;
 
@@ -1895,6 +1911,14 @@ export function usePlayerController({
       }
     }
 
+    // Our own motion turns the hips and feet itself: the body stands on the aim.
+    const motionKnows = motion.armed() && !traversalActive && cameraEnabledRef.current;
+    if (motion.canPose(motionKnows)) {
+      targetBodyYawRef.current = yawRef.current;
+      bodyYawRef.current = yawRef.current;
+      headYawOffsetRef.current = 0;
+    }
+
     if (!traversalActive) {
       const startX = positionRef.current.x;
       const startZ = positionRef.current.z;
@@ -2210,16 +2234,16 @@ export function usePlayerController({
       )
       .normalize();
 
+    const eyeHeight = THREE.MathUtils.lerp(
+      FIRST_PERSON_CAMERA_HEIGHT,
+      FIRST_PERSON_CAMERA_HEIGHT_CROUCH,
+      crouchT,
+    );
+    const leanTravel = motion.enabled ? motion.peekTravel : LEAN_CAMERA_OFFSET_X;
     const fppCameraPos = tempFirstPersonCameraPosRef.current;
     fppCameraPos.set(
       positionRef.current.x,
-      positionRef.current.y +
-        THREE.MathUtils.lerp(
-          FIRST_PERSON_CAMERA_HEIGHT,
-          FIRST_PERSON_CAMERA_HEIGHT_CROUCH,
-          crouchT,
-        ) -
-        fppFeedbackDrop,
+      positionRef.current.y + eyeHeight - fppFeedbackDrop,
       positionRef.current.z,
     );
     const fppClipEye = cameraClipEyeRef.current;
@@ -2243,6 +2267,34 @@ export function usePlayerController({
       CAMERA_MIN_ARM_SCALE,
       1 - pitchMagnitude * CAMERA_ARM_PITCH_SHORTEN,
     );
+
+    if (motion.enabled || motion.busy) {
+      const { frame } = motion;
+      frame.position.copy(positionRef.current);
+      frame.velocity.copy(velocityRef.current);
+      frame.verticalSpeed = verticalVelocityRef.current;
+      frame.grounded = groundedRef.current;
+      frame.sliding = slideMotionActive;
+      frame.crouched = crouchedRef.current;
+      // A jump out of a sprint is still one.
+      frame.sprinting = sprinting ||
+        (!groundedRef.current && sprintPressed && sprintEligible && movementProfile.allowSprint);
+      frame.aiming = adsRef.current;
+      frame.lean = leanTargetRef.current;
+      frame.aimYaw = yawRef.current;
+      frame.aimPitch = pitchRef.current;
+      frame.firstPerson = viewT > 0.5;
+      frame.viewDrop = traversalCameraDropRef.current;
+      if (motion.peeks(leanT)) {
+        // Only as far out as the eye has room.
+        fppClipEye.y = positionRef.current.y + motion.eyeHeight(fppClipEye.y - positionRef.current.y);
+        const nextHeight = positionRef.current.y + motion.nextEyeHeight(fppClipEye.y - positionRef.current.y);
+        findPeekRoom(fppClipEye, nextHeight, yawRef.current, velocityRef.current, motion.peekTravel, blockingVolumesRef.current, frame.room);
+      } else {
+        clearPeekRoom(motion.peekTravel, frame.room);
+      }
+      motion.step(motionKnows, delta);
+    }
 
     const armLenAdsTarget =
       activeWeapon === 'sniper'
@@ -2293,11 +2345,23 @@ export function usePlayerController({
       positionRef.current.z + orbitHorizontalDist * backZ + shoulder * rightZ,
     );
     if (Math.abs(leanT) > 0.001) {
-      const leanOffsetX = leanT * LEAN_CAMERA_OFFSET_X;
+      const leanOffsetX = leanT * leanTravel;
       fppCameraPos.x += cosCurrentYaw * leanOffsetX;
       fppCameraPos.z += -sinCurrentYaw * leanOffsetX;
       tppCameraPos.x += cosCurrentYaw * leanOffsetX;
       tppCameraPos.z += -sinCurrentYaw * leanOffsetX;
+    }
+
+    if (motion.enabled) {
+      motion.placeEye(
+        positionRef.current,
+        yawRef.current,
+        eyeHeight - fppFeedbackDrop,
+        leanT,
+        fppClipEye,
+        fppCameraPos,
+      );
+      fppCameraPos.addScaledVector(aimDir, FIRST_PERSON_CAMERA_FORWARD_OFFSET);
     }
 
     if (cameraEnabledRef.current) {
@@ -2322,7 +2386,7 @@ export function usePlayerController({
         positionRef.current.z,
       );
       if (Math.abs(leanT) > 0.001) {
-        const leanOffsetX = leanT * LEAN_CAMERA_OFFSET_X;
+        const leanOffsetX = leanT * leanTravel;
         clipEye.x += cosCurrentYaw * leanOffsetX;
         clipEye.z += -sinCurrentYaw * leanOffsetX;
       }
@@ -2371,7 +2435,7 @@ export function usePlayerController({
       lookAt.copy(camera.position).addScaledVector(aimDir, AIM_LOOK_DISTANCE);
       camera.lookAt(lookAt);
       if (Math.abs(leanT) > 0.001 && viewT > 0.95) {
-        camera.rotateZ(-leanT * LEAN_CAMERA_TILT);
+        camera.rotateZ(motion.enabled ? motion.roll(leanT) : -leanT * LEAN_CAMERA_TILT);
       }
       // A slight roll into the slide, first person only.
       if (slideCameraBlend > 0.001 && viewT > 0.5) {
@@ -2501,6 +2565,7 @@ export function usePlayerController({
     },
     releasePointerLock: releasePointerCapture,
     setPose: (position, yawRadians, pitchRadians = spawnPitch) => {
+      motion.reset();
       positionRef.current.copy(position);
       resolvedXZRef.current.set(position.x, position.z);
       velocityRef.current.set(0, 0);
@@ -2579,6 +2644,7 @@ export function usePlayerController({
       };
     },
     teleport: (position, yawRadians, pitchRadians) => {
+      motion.reset();
       positionRef.current.copy(position);
       resolvedXZRef.current.set(position.x, position.z);
       velocityRef.current.set(0, 0);

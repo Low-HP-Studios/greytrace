@@ -519,6 +519,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         sensitivity={settings.sensitivity}
         keybinds={settings.keybinds}
         crouchMode={settings.crouchMode}
+        characterMotion={settings.characterMotion}
         fov={settings.fov}
         weaponAlignment={settings.weaponAlignment}
         movement={settings.movement}
