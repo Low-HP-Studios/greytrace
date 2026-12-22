@@ -4,8 +4,8 @@ import type { BulletSurface } from "./bullet-surface";
 
 /**
  * Bullet marks, drawn by the shader per surface: a chipped hole in concrete,
- * a split along the grain in wood, a small crater in sand, a bright-rimmed
- * dent in metal. Each one fades by itself at the end of its life.
+ * a small crater in sand, a bright-rimmed dent in metal. Each one fades by
+ * itself at the end of its life.
  *
  * A mark lies exactly on the surface (no gap to see from the side). Only its
  * depth is pulled towards the camera, by a little more than the depth buffer
@@ -24,10 +24,9 @@ const NO_EDGE = 1e3;
 type MarkStyle = { kind: number; radius: number; life: number };
 const STYLES: Record<BulletSurface, MarkStyle> = {
   concrete: { kind: 0, radius: 0.085, life: 8 },
-  wood: { kind: 1, radius: 0.075, life: 8 },
   // Loose sand slides back in.
-  sand: { kind: 2, radius: 0.11, life: 5 },
-  metal: { kind: 3, radius: 0.042, life: 8 },
+  sand: { kind: 1, radius: 0.11, life: 5 },
+  metal: { kind: 2, radius: 0.042, life: 8 },
 };
 
 const vertexShader = /* glsl */ `
@@ -103,15 +102,6 @@ const fragmentShader = /* glsl */ `
       light = chip * (1.0 - hole) * 0.6;
       lightColor = vec3(0.72, 0.7, 0.66);
     } else if (vKind < 1.5) {
-      // Planks stand upright: the wood splits up and down.
-      vec2 g = vec2(p.x * 2.4, p.y);
-      float strands = noise(vec2(p.x * 13.0, p.y * 1.6));
-      float split = 1.0 - smoothstep(0.42, 0.74, length(g) + (strands - 0.5) * 0.7);
-      float hole = 1.0 - smoothstep(0.17, 0.27, length(vec2(p.x * 1.25, p.y)) + ragged * 0.1);
-      dark = max(hole * 0.95, split * strands * strands * 0.5);
-      light = split * (1.0 - hole) * (0.35 + 0.5 * strands);
-      lightColor = vec3(0.56, 0.36, 0.18);
-    } else if (vKind < 2.5) {
       float rim = exp(-pow((r + ragged * 0.2 - 0.58) * 6.0, 2.0));
       float pit = 1.0 - smoothstep(0.12, 0.56, r + ragged * 0.2);
       dark = pit * 0.72;

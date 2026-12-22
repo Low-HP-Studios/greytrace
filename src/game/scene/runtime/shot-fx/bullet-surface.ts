@@ -2,8 +2,8 @@ import type * as THREE from "three";
 import { GREYBOX_SURFACE } from "../../greybox-geometry";
 import type { WorldRaycastHit } from "../../scene-constants";
 
-/** What a bullet stopped on: picks the dust, the splinters and the mark. */
-export type BulletSurface = "sand" | "concrete" | "wood" | "metal";
+/** What a bullet stopped on: picks the dust, the bits and the mark. */
+export type BulletSurface = "sand" | "concrete" | "metal";
 
 /**
  * A mesh can say what it is made of (`userData.bulletSurface`); the merged map

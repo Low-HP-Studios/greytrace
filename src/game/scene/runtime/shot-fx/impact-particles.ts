@@ -6,10 +6,9 @@ import { fxQuad, fxSeconds, fxTime, InstanceRing } from "./instance-ring";
 
 /**
  * What flies off a hit: soft puffs (dust), solid bits (sand grains, concrete
- * chips, wood splinters) and streaks along their own flight (sparks, and the
- * drops in the suit's bright colour when a body is hit), and the burst of light
- * of a drone that breaks. All in one draw call;
- * their whole flight is worked out by the shader from the moment of the hit.
+ * chips) and streaks along their own flight (sparks, and the drops in the
+ * suit's bright colour when a body is hit), and the burst of light of a drone
+ * that breaks. All in one draw call; their whole flight is worked out by the shader from the moment of the hit.
  */
 
 /** The fastest gun at a wall keeps about 130 alive; one shotgun shot starts 72. */
@@ -189,10 +188,6 @@ const SURFACE_SPRAYS: Record<BulletSurface, readonly Spray[]> = {
   concrete: [
     spray(PUFF, 3, "#e4e2dc", { opacity: 0.72, size: [0.05, 0.24], length: 1, speed: 1.3, cone: 0.55, lift: 0.1, fall: 0.5, drag: 3.4, life: 0.6, glow: 0 }),
     spray(BIT, 6, "#77756f", { opacity: 1, size: [0.015, 0.011], length: 1.3, speed: 2.8, cone: 0.8, lift: 0.4, fall: 9, drag: 1, life: 0.5, glow: 0 }),
-  ],
-  wood: [
-    spray(PUFF, 2, "#b79a78", { opacity: 0.42, size: [0.03, 0.14], length: 1, speed: 1, cone: 0.5, lift: 0.1, fall: 0.5, drag: 3.4, life: 0.42, glow: 0 }),
-    spray(BIT, 8, "#b58d5a", { opacity: 1, size: [0.005, 0.004], length: 4.5, speed: 2.6, cone: 0.8, lift: 0.5, fall: 9, drag: 1.4, life: 0.5, glow: 0 }),
   ],
   metal: [
     spray(STREAK, 8, "#fff0c0", { opacity: 1, size: [0.007, 0.004], length: 0.022, speed: 6, cone: 0.9, lift: 0.6, fall: 9, drag: 2.5, life: 0.26, glow: 1 }),
