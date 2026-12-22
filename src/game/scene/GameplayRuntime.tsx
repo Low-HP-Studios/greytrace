@@ -157,6 +157,7 @@ import {
   tracerGeometry,
   tracerMaterial,
 } from "./runtime/shot-visuals";
+import { PEEK_MAX_PULL, turnShouldersInPeek } from "./runtime/peek-shoulders";
 import { PlayerMotion } from "./runtime/player-motion";
 import { registerShadowCaster } from "./runtime/shadow-casters";
 import {
@@ -2666,6 +2667,13 @@ export const GameplayRuntime = forwardRef<
         );
       } else {
         _cameraForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+        if (playerMotion.enabled) {
+          turnShouldersInPeek(
+            stanceSkeleton,
+            playerMotion.longGunOut * (1 - controller.getAdsLerp()),
+            reloadLookRef.current,
+          );
+        }
         fitGunToReach(
           stanceSkeleton,
           displayedGun,
@@ -2676,7 +2684,7 @@ export const GameplayRuntime = forwardRef<
           _cameraForward,
           1 - controller.getAdsLerp(),
           _gunHandTargets,
-          Infinity,
+          playerMotion.enabled ? PEEK_MAX_PULL : Infinity,
           handReload ? reloadHandOnGun(handReload) : 1,
         );
         // Aiming the gun cannot move: the hidden chest turns instead.

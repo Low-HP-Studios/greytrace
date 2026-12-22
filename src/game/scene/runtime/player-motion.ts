@@ -343,6 +343,11 @@ export class PlayerMotion {
     return keys + (this.easing.lean - keys) * this.eyeShare.value;
   }
 
+  /** How far the body is out to the right with a long gun, 0 to 1; 0 with a pistol, and while the clips have the body. */
+  get longGunOut(): number {
+    return Math.max(0, this.easing.lean) * this.eyeShare.value * (1 - this.pistolShare.value);
+  }
+
   /** The camera's tilt in a peek (radians, for rotateZ). */
   roll(lean: number): number {
     return -this.lean(lean) * PEEK_ROLL;
