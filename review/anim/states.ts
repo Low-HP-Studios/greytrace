@@ -231,6 +231,70 @@ const sliding = (then: MoveDirection | null, held: boolean): Keys[] => [
   { until: Infinity, go: then, crouched: held },
 ];
 
+/** Strafing, and turning at an even rate from the jump on. */
+const tracking = (direction: MoveDirection, turn: number, at: number): Keys[] => [
+  { until: at, go: direction }, { until: at + 0.1, go: direction, jump: true, turn }, { until: Infinity, go: direction, turn },
+];
+/** Scenes whose key can fall at another moment of the step: `walk-jog@0.35` changes at 0.35 s instead of the first of these. */
+type TimedScene = { at: number; label: string; group: LabState["group"]; seconds?: number; keys: (at: number) => Keys[] };
+const TIMED_SCENES: Record<string, TimedScene> = {
+  "slide-cut": {
+    at: 0.8, label: "Slide, let go while fast", group: "Slide",
+    keys: (at) => [
+      { until: 0.4, go: "f", tier: "sprint" }, { until: at, go: "f", tier: "sprint", crouched: true },
+      { until: Infinity, go: "f", tier: "sprint" },
+    ],
+  },
+  "slide-cut-stop": {
+    at: 0.8, label: "Slide, let go of everything", group: "Slide",
+    keys: (at) => [{ until: 0.4, go: "f", tier: "sprint" }, { until: at, go: "f", tier: "sprint", crouched: true }, { until: Infinity }],
+  },
+  "slide-cut-back": {
+    at: 0.8, label: "Slide, let go and turn back", group: "Slide",
+    keys: (at) => [
+      { until: 0.4, go: "f", tier: "sprint" }, { until: at, go: "f", tier: "sprint", crouched: true }, { until: Infinity, go: "b" },
+    ],
+  },
+  "slide-jump-crouch": {
+    at: 0.8, label: "Slide, jump and land crouched", group: "Slide", seconds: 2.4,
+    keys: (at) => [
+      { until: 0.4, go: "f", tier: "sprint" }, { until: at, go: "f", tier: "sprint", crouched: true },
+      { until: at + 0.1, go: "f", tier: "sprint", crouched: true, jump: true }, { until: Infinity, go: "f", crouched: true },
+    ],
+  },
+  "walk-jog": {
+    at: 0.8, label: "Walk, then jog", group: "Walk",
+    keys: (at) => [{ until: at, go: "f", tier: "walk" }, { until: Infinity, go: "f" }],
+  },
+  "walk-jog-r": {
+    at: 0.8, label: "Walk, then jog, right", group: "Walk",
+    keys: (at) => [{ until: at, go: "r", tier: "walk" }, { until: Infinity, go: "r" }],
+  },
+  "walk-sprint": {
+    at: 0.8, label: "Walk, then sprint", group: "Walk",
+    keys: (at) => [{ until: at, go: "f", tier: "walk" }, { until: Infinity, go: "f", tier: "sprint" }],
+  },
+  // Going right the target drifts left.
+  "jump-track-r": {
+    at: 0.4, label: "Jump right, eyes on a target", group: "Air", seconds: 1.6, keys: (at) => tracking("r", 2.5, at),
+  },
+  "jump-track-l": {
+    at: 0.4, label: "Jump left, eyes on a target", group: "Air", seconds: 1.6, keys: (at) => tracking("l", -2.5, at),
+  },
+  "jump-round": {
+    at: 0.4, label: "Jump, jogging, and turn round in the air", group: "Air", seconds: 1.6,
+    keys: (at) => [
+      { until: at, go: "f" }, { until: at + 0.1, go: "f", jump: true }, { until: at + 0.15, go: "f" },
+      { until: at + 0.45, go: "f", turn: Math.PI / 0.3 }, { until: Infinity, go: "f" },
+    ],
+  },
+};
+
+function timedScene(name: string, at: number | null): LabState {
+  const { at: usual, label, group, seconds, keys } = TIMED_SCENES[name];
+  return script(at === null ? name : `${name}@${at}`, label, group, keys(at ?? usual), { seconds, newOnly: group !== "Walk" });
+}
+
 /** Numbers in 0..1 that are the same for the same seed (mulberry32). */
 function randomNumbers(seed: number): () => number {
   let state = seed >>> 0;
@@ -376,6 +440,7 @@ export const LAB_STATES: readonly LabState[] = [
     { until: 0.4, go: "f", tier: "sprint" }, { until: 0.9, go: "f", tier: "sprint", crouched: true },
     { until: Infinity, go: "f", jump: true },
   ], { seconds: 2, holdAt: 0.8 }),
+  ...Object.keys(TIMED_SCENES).map((name) => timedScene(name, null)),
   ...(["stand", "crouch", "mixed", "all"] as const).map((kind) => randomScene(kind, null)),
 ];
 
@@ -390,6 +455,8 @@ function seeded(id: string, make: () => LabState): LabState {
 export function getLabState(id: string): LabState {
   const [, kind, seed] = /^random-(\w+)@(\d+)$/.exec(id) ?? [];
   if (kind && kind in RANDOM_LABELS) return seeded(id, () => randomScene(kind as RandomKind, Number(seed)));
+  const [, name, at] = /^([\w-]+)@([\d.]+)$/.exec(id) ?? [];
+  if (name && name in TIMED_SCENES) return seeded(id, () => timedScene(name, Number(at)));
   const state = LAB_STATES.find((entry) => entry.id === id);
   if (!state) throw new Error(`Unknown lab state "${id}". Known: ${LAB_STATES.map((s) => s.id).join(", ")}`);
   return state;

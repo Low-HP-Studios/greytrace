@@ -37,6 +37,8 @@ export type MotionTrack = {
   eye: Float32Array;
   /** Barrel direction of the held gun, x, y, z per sample. */
   barrel: Float32Array;
+  /** Where the held gun is in the aim frame, from the player's own eye or, seen by others, his place: right, up, back. */
+  gun: Float32Array;
   /** Bone name -> rotation of the bone in the player's frame, per sample. */
   worldRotations: Record<string, Float32Array>;
 };
@@ -135,6 +137,7 @@ export function recordTrack(
     soles: { Left: channel(9), Right: channel(9) },
     eye: channel(3),
     barrel: channel(3),
+    gun: channel(3),
     worldRotations: byName(WORLD_ROTATION_JOINTS, 4),
   };
   // A loop is written down in its second round: the game eases the hands on the
@@ -163,6 +166,7 @@ export function recordTrack(
     track.ground[i] = rig.ground;
     track.aimYaw[i] = rig.aimYaw;
     rig.barrel(point).toArray(track.barrel, i * 3);
+    rig.gunPlace(point).toArray(track.gun, i * 3);
   }
   return track;
 }

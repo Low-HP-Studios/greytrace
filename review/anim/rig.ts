@@ -55,6 +55,7 @@ const FIRST_PERSON_NEAR = 0.05;
 const MAX_STEP = 1 / 60;
 /** Long enough for the stance code's smoothing to arrive in one step. */
 const SETTLE_DT = 10;
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** A second copy of a loaded gun: the game keeps one per id, the lab holds several. */
 function copyGun(gun: LoadedGun): LoadedGun {
@@ -158,6 +159,12 @@ export class LabRig {
   /** Which way the held gun points, in the lab's world. */
   barrel(out: THREE.Vector3): THREE.Vector3 {
     return out.set(1, 0, 0).applyQuaternion(this.gunGroup.quaternion);
+  }
+
+  /** Where the held gun is in the aim frame: from the eye for the player's own body, else from the player's feet. */
+  gunPlace(out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(this.gunGroup.position).sub(this.firstPerson ? this.camera.position : this.body.position)
+      .applyAxisAngle(UP, -this.input.aimYaw);
   }
 
   /** Where the player looks, radians, + left. */

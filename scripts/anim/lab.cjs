@@ -9,8 +9,9 @@
  *   node <repo>/scripts/anim/lab.cjs smooth random-all --seeds 1-10 --hz 60
  *   node <repo>/scripts/anim/lab.cjs states
  *
- * `smooth` lists thrown feet and kinks per state; with --seeds a random state is
- * played once per seed. Leave the states out for all of them.
+ * `smooth` lists thrown feet, kinks, slide (mean/worst), how low the eye gets and its largest
+ * way up or down in one frame, per state; with --seeds a random state is played once per seed, and
+ * a scene with one key to time takes the moment: walk-jog@0.35. Leave the states out for all of them.
  *
  * Options:
  *   --base URL        dev server (or GAME_BASE; default http://localhost:1420)
@@ -109,11 +110,13 @@ async function main() {
           (request) => window.__animLab.smoothness(request.source, request.body, request.states, request.hz),
           { source, body: options.body ?? "thirdPerson", states: wanted, hz: number(options.hz) ?? 60 },
         );
-        for (const { state, footJump, kinks, twistDeg, sinkCm, slideCm } of rows) {
+        for (const { state, footJump, kinks, view, twistDeg, sinkCm, slideCm, worstSlideCm } of rows) {
           console.log(
             `${source} ${state.padEnd(18)} foot jump ${footJump.cm.toFixed(1).padStart(5)} cm at ${footJump.at.toFixed(2)} s, ` +
               `thrown ${footJump.thrown}; knee kink ${kinks.kneeDeg.toFixed(1)} at ${kinks.kneeAt.toFixed(2)}; ` +
-              `twist ${twistDeg.toFixed(0)}; sink ${sinkCm.toFixed(1)} cm; slide ${slideCm.toFixed(1)} cm`,
+              `twist ${twistDeg.toFixed(0)}; sink ${sinkCm.toFixed(1)} cm; slide ${slideCm.toFixed(1)}/${worstSlideCm.toFixed(1)} cm; ` +
+              `eye low ${view.eyeLowCm.toFixed(0)}, step ${view.eyeStepCm.toFixed(1)} at ${view.eyeStepAt.toFixed(2)}; ` +
+              `hips low ${view.hipsLowCm.toFixed(0)}; gun step ${view.gunStepCm.toFixed(1)} at ${view.gunStepAt.toFixed(2)}, turn ${view.barrelStepDeg.toFixed(1)} at ${view.barrelStepAt.toFixed(2)}`,
           );
         }
       }

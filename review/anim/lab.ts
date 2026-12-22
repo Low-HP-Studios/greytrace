@@ -20,9 +20,9 @@ export const BODY_LABELS: Record<BodyName, string> = {
 type RigEntry = { rig: LabRig; soles: SoleMap; rest: RestRotations };
 
 export type Smoothness =
-  & Pick<MotionReport, "state" | "footJump" | "kinks">
+  & Pick<MotionReport, "state" | "footJump" | "kinks" | "view">
   & Pick<MotionReport["trunk"], "twistDeg">
-  & Pick<MotionReport["feet"], "sinkCm" | "slideCm">;
+  & Pick<MotionReport["feet"], "sinkCm" | "slideCm" | "worstSlideCm">;
 
 export type SheetOptions = {
   state: string;
@@ -133,8 +133,11 @@ export class Lab {
       const state = getLabState(id);
       const { rig, soles, rest } = this.entry(source, body);
       const track = recordTrack(rig, soles, state, DEFAULT_SPEEDS[source], hz);
-      const { footJump, kinks, trunk, feet } = measureMotion(track, state, rest, SCENE_PRESS_S, null);
-      return { state: id, footJump, kinks, twistDeg: trunk.twistDeg, sinkCm: feet.sinkCm, slideCm: feet.slideCm };
+      const { footJump, kinks, view, trunk, feet } = measureMotion(track, state, rest, SCENE_PRESS_S, null);
+      return {
+        state: id, footJump, kinks, view, twistDeg: trunk.twistDeg, sinkCm: feet.sinkCm, slideCm: feet.slideCm,
+        worstSlideCm: feet.worstSlideCm,
+      };
     });
   }
 

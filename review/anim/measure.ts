@@ -24,6 +24,9 @@ import { type MotionTrack, type Side, SIDES, SOLE_POINTS } from "./track";
  * pushed up by a rule, not by a leg, shows as a kink in the ankle's height, and
  * so does a knee that turns back for one sample.
  *
+ * An eye step is how far the view goes up or down in one 60 Hz frame. Sliding in,
+ * the fastest that is meant, takes 6 cm.
+ *
  * A foot jump is the same for the whole ankle, in all three directions and over
  * the ground, from one 60 Hz frame to the next: what the eye sees as a foot
  * thrown aside. Running, a foot starts and stops hard enough for about 10 cm.
@@ -92,6 +95,21 @@ export type MotionReport = {
   kinks: { ankleCm: number; ankleAt: number; kneeDeg: number; kneeAt: number };
   /** The worst foot jump and when, and how often a foot is thrown. */
   footJump: { cm: number; at: number; thrown: number };
+  /**
+   * The view: how low the eye and the hips get over the player's feet, the eye's largest way up or
+   * down in one 60 Hz frame, and the held gun's largest way
+   * and turn in the aim frame; with when.
+   */
+  view: {
+    eyeLowCm: number;
+    hipsLowCm: number;
+    eyeStepCm: number;
+    eyeStepAt: number;
+    gunStepCm: number;
+    gunStepAt: number;
+    barrelStepDeg: number;
+    barrelStepAt: number;
+  };
   /** Largest turn between the hips and the upper chest, and the mean height of the head joint and the eye. */
   trunk: { twistDeg: number; headCm: number; eyeCm: number };
   /** Barrel against the aim: mean (+ left, + up) and how far it wanders. */
@@ -393,6 +411,26 @@ function measureTrunk(track: MotionTrack, rest: RestRotations): MotionReport["tr
     eye += (track.eye[i * 3 + 1] - track.travelled[i * 3 + 1]) / track.frames;
   }
   return { twistDeg: twist, headCm: cm(head), eyeCm: cm(eye) };
+}
+
+function measureView(track: MotionTrack): MotionReport["view"] {
+  const stride = jumpStride(track);
+  const view = { eyeLowCm: Infinity, hipsLowCm: Infinity, eyeStepCm: 0, eyeStepAt: 0, gunStepCm: 0, gunStepAt: 0, barrelStepDeg: 0, barrelStepAt: 0 };
+  const over = (data: Float32Array, i: number) => cm(data[i * 3 + 1] - track.travelled[i * 3 + 1]);
+  for (let i = 0; i < track.frames; i += 1) {
+    const eye = over(track.eye, i);
+    view.eyeLowCm = Math.min(view.eyeLowCm, eye);
+    view.hipsLowCm = Math.min(view.hipsLowCm, over(track.positions.Hips, i));
+    const next = sampleIndex(track, i + stride);
+    const eyeStep = Math.abs(over(track.eye, next) - eye);
+    if (eyeStep > view.eyeStepCm) Object.assign(view, { eyeStepCm: eyeStep, eyeStepAt: i * track.dt });
+    const gunStep = cm(vec(track.gun, next, _a).distanceTo(vec(track.gun, i, _b)));
+    if (gunStep > view.gunStepCm) Object.assign(view, { gunStepCm: gunStep, gunStepAt: i * track.dt });
+    const barrel = vec(track.barrel, next, _a).applyAxisAngle(UP, -track.aimYaw[next])
+      .angleTo(vec(track.barrel, i, _b).applyAxisAngle(UP, -track.aimYaw[i])) * DEG;
+    if (barrel > view.barrelStepDeg) Object.assign(view, { barrelStepDeg: barrel, barrelStepAt: i * track.dt });
+  }
+  return view;
 }
 
 function measureGun(track: MotionTrack): MotionReport["gun"] {
@@ -697,6 +735,7 @@ export function measureMotion(
     knees: { Left: measureKnee(track, "Left", contacts), Right: measureKnee(track, "Right", contacts) },
     kinks: measureKinks(track),
     footJump: measureFootJumps(track),
+    view: measureView(track),
     trunk: measureTrunk(track, rest),
     gun: measureGun(track),
     hips: measureHips(track, rest),
