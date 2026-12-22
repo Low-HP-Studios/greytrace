@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { GunRig } from "../gun-rig";
-import { DEFAULT_FINISH_ID, type FinishId } from "./catalog";
+import type { WeaponId } from "../catalog";
+import { DEFAULT_FINISH_ID, type FinishId, GUN_BANDS } from "./catalog";
 import { getFinishDetailTexture } from "./detail-texture";
 import {
   addFinishShader,
@@ -135,8 +136,10 @@ export class GunFinish {
    * Call right after buildGunRig, before the rig is moved or cloned: the
    * parts must be at rest. The first source is the gun itself.
    */
-  constructor(rig: GunRig, sources: readonly FinishSource[]) {
-    this.uniforms = createFinishUniforms(DEFAULT_FINISH_ID);
+  constructor(private readonly gun: WeaponId, rig: GunRig, sources: readonly FinishSource[]) {
+    this.uniforms = createFinishUniforms(DEFAULT_FINISH_ID, gun);
+    const bands = GUN_BANDS[gun];
+    if (bands?.front !== undefined) this.uniforms.uFinBandFront.value = bands.front;
     // The rig shares its vertex buffers with the cached models: find each mesh's data by them.
     const known = new Map<unknown, { runs: number[]; data: ModelFinishData }>();
     for (const { scene, data } of sources) {
@@ -174,7 +177,7 @@ export class GunFinish {
         box.min.z,
         length,
         THREE.MathUtils.clamp(length / FULL_SCALE_LENGTH_MM, 0.5, 1),
-        (receiver[0] + receiver[1]) / 2,
+        bands?.middle ?? (receiver[0] + receiver[1]) / 2,
       );
     }
   }
@@ -216,7 +219,7 @@ export class GunFinish {
   ): Promise<void> {
     if (this.current !== id) {
       this.current = id;
-      setFinishUniforms(this.uniforms, id);
+      setFinishUniforms(this.uniforms, id, this.gun);
     }
     if (!this.dressing) {
       if (id === DEFAULT_FINISH_ID || this.edges.size === 0) return Promise.resolve();

@@ -247,7 +247,7 @@ async function createStage(id: WeaponId, target: THREE.WebGLRenderer): Promise<G
         loadModelFinishData(model),
         opticModel ? loadModelFinishData(opticModel) : Promise.resolve(null),
       ]);
-      return new GunFinish(rig, [
+      return new GunFinish(id, rig, [
         { scene: gun, data: own.data(gunData) },
         ...(optic ? [{ scene: optic, data: own.data(opticData) }] : []),
       ]);

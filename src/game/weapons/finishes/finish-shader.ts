@@ -1,5 +1,11 @@
 import * as THREE from "three";
-import { getFinish, FINISH_PATTERNS, type FinishId } from "./catalog";
+import type { WeaponId } from "../catalog";
+import {
+  DEFAULT_BAND_FRONT,
+  FINISH_PATTERNS,
+  type FinishId,
+  getFinish,
+} from "./catalog";
 import { DETAIL_TILE_MM } from "./detail-texture";
 import { FINISH_ZONES } from "./zones";
 
@@ -34,9 +40,13 @@ export type FinishUniforms = {
   uFinSurface: { value: Float32Array };
   /**
    * The gun at rest, mm: rear end, length; then the pattern scale (small guns:
-   * finer) and the middle of the receiver, where the bands cross.
+   * finer) and where the bands cross, usually the middle of the receiver.
    */
   uFinBox: { value: THREE.Vector4 };
+  /** How far ahead of there the small copy of the bands sits. */
+  uFinBandFront: { value: number };
+  /** 1 where the barrel wears the receiver's paint. */
+  uFinPaintedBarrel: { value: number };
   /** Set before the first draw (it is made when a finish is first worn). */
   uFinDetail: { value: THREE.Texture | null };
 };
@@ -47,24 +57,29 @@ type FinishValues = {
   second: Float32Array;
   line: Float32Array;
   surface: Float32Array;
+  paintedBarrel: number;
 };
 
-const finishValues = new Map<FinishId, FinishValues>();
+/** By finish, and by gun as well where its barrel is painted. */
+const finishValues = new Map<string, FinishValues>();
 
-function getFinishValues(id: FinishId): FinishValues {
-  const known = finishValues.get(id);
-  if (known) return known;
+function getFinishValues(id: FinishId, gun: WeaponId): FinishValues {
   const finish = getFinish(id);
+  const paintedBarrel = finish.paintedBarrels?.includes(gun) ?? false;
+  const key = paintedBarrel ? `${id}|${gun}` : id;
+  const known = finishValues.get(key);
+  if (known) return known;
   const values: FinishValues = {
     on: Object.keys(finish.zones).length > 0 ? 1 : 0,
     base: new Float32Array(ZONES * 4),
     second: new Float32Array(ZONES * 4),
     line: new Float32Array(ZONES * 4),
     surface: new Float32Array(ZONES * 4),
+    paintedBarrel: paintedBarrel ? 1 : 0,
   };
   const color = new THREE.Color();
   FINISH_ZONES.forEach((name, index) => {
-    const zone = finish.zones[name];
+    const zone = finish.zones[name === "barrel" && paintedBarrel ? "shell" : name];
     if (!zone) return;
     const at = index * 4;
     const put = (target: Float32Array, hex: string, w: number) => {
@@ -76,12 +91,12 @@ function getFinishValues(id: FinishId): FinishValues {
     put(values.line, zone.line ?? zone.base, zone.coachline ?? 0);
     values.surface.set([zone.roughness, zone.metalness, zone.wear, 0], at);
   });
-  finishValues.set(id, values);
+  finishValues.set(key, values);
   return values;
 }
 
-export function createFinishUniforms(id: FinishId): FinishUniforms {
-  const values = getFinishValues(id);
+export function createFinishUniforms(id: FinishId, gun: WeaponId): FinishUniforms {
+  const values = getFinishValues(id, gun);
   return {
     uFinOn: { value: values.on },
     uFinBase: { value: values.base },
@@ -89,18 +104,21 @@ export function createFinishUniforms(id: FinishId): FinishUniforms {
     uFinLine: { value: values.line },
     uFinSurface: { value: values.surface },
     uFinBox: { value: new THREE.Vector4(0, 1, 1, 0) },
+    uFinBandFront: { value: DEFAULT_BAND_FRONT },
+    uFinPaintedBarrel: { value: values.paintedBarrel },
     uFinDetail: { value: null },
   };
 }
 
 /** Switches what is drawn from the next frame on. */
-export function setFinishUniforms(uniforms: FinishUniforms, id: FinishId) {
-  const values = getFinishValues(id);
+export function setFinishUniforms(uniforms: FinishUniforms, id: FinishId, gun: WeaponId) {
+  const values = getFinishValues(id, gun);
   uniforms.uFinOn.value = values.on;
   uniforms.uFinBase.value = values.base;
   uniforms.uFinSecond.value = values.second;
   uniforms.uFinLine.value = values.line;
   uniforms.uFinSurface.value = values.surface;
+  uniforms.uFinPaintedBarrel.value = values.paintedBarrel;
 }
 
 const VERTEX_HEAD = /* glsl */ `
@@ -123,6 +141,8 @@ uniform vec4 uFinSecond[${ZONES}];
 uniform vec4 uFinLine[${ZONES}];
 uniform vec4 uFinSurface[${ZONES}];
 uniform vec4 uFinBox;
+uniform float uFinBandFront;
+uniform float uFinPaintedBarrel;
 uniform sampler2D uFinDetail;
 uniform sampler2D uFinEdge;
 varying vec3 vFinPos;
@@ -268,7 +288,7 @@ if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
     float hair = smoothstep(-soft, soft, 0.7 - abs(s - 55.0));
     // Long guns carry a small copy further forward: from the hip the shooter
     // sees the front of the gun, not the middle of its receiver.
-    float front = s - 215.0;
+    float front = s - uFinBandFront;
     float copies = step(1.0, uFinBox.z);
     second = max(second, copies * smoothstep(-soft, soft, 11.0 - abs(front)));
     line = max(line, copies * smoothstep(-soft, soft, 1.5 - abs(front + 17.0)));
@@ -373,9 +393,15 @@ if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
   finColor *= mix(1.0, 0.2, finRear);
   finRough = mix(finRough, max(finRough, 0.62), finRear);
 
-  diffuseColor.rgb = finColor;
-  roughnessFactor = clamp(finRough, 0.08, 1.0);
-  metalnessFactor = clamp(finMetal, 0.0, 1.0);
+  // A painted barrel lies right under the sights: aiming looks along it, and
+  // there it goes back to its own dark steel.
+  float finCover = 1.0;
+  if (vFinZone == ${FINISH_ZONES.indexOf("barrel")} && uFinPaintedBarrel > 0.5) {
+    finCover = smoothstep(0.1, 0.18, abs(dot(normalize(vNormal), normalize(vViewPosition))));
+  }
+  diffuseColor.rgb = mix(diffuseColor.rgb, finColor, finCover);
+  roughnessFactor = mix(roughnessFactor, clamp(finRough, 0.08, 1.0), finCover);
+  metalnessFactor = mix(metalnessFactor, clamp(finMetal, 0.0, 1.0), finCover);
 }
 `;
 

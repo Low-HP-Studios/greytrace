@@ -113,7 +113,7 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   }
 
   const rig = buildGunRig(gun, optic);
-  const finish = new GunFinish(rig, [
+  const finish = new GunFinish(id, rig, [
     { scene: gun, data: gunFinishData },
     ...(optic ? [{ scene: optic, data: opticFinishData }] : []),
   ]);

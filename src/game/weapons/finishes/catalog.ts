@@ -1,3 +1,4 @@
+import type { WeaponId } from "../catalog";
 import type { FinishZone } from "./zones";
 
 /**
@@ -64,7 +65,27 @@ export type WeaponFinish = {
   /** Three colours for a plain swatch, where the zones do not say enough. */
   swatch?: readonly [string, string, string];
   zones: Partial<Record<FinishZone, ZoneFinish>>;
+  /**
+   * Guns whose barrel wears the receiver's paint instead of the `barrel` zone's.
+   * Seen along its length, as while aiming, it still shows the factory steel.
+   */
+  paintedBarrels?: readonly WeaponId[];
 };
+
+/**
+ * Where the bands cross a gun, mm: `middle` along the barrel (the middle of the
+ * receiver if left out), `front` how far ahead of it the small copy sits. From
+ * the hip only part of a gun is in view, and that part should carry them.
+ */
+export const GUN_BANDS: Partial<Record<WeaponId, { middle?: number; front?: number }>> = {
+  breach: { front: 345 },
+  // The scope and its rail cover the rear of the receiver.
+  pike: { middle: 128, front: 285 },
+};
+export const DEFAULT_BAND_FRONT = 215;
+
+/** From the hip the barrel is most of what is seen of the Breach. */
+const PAINTED_BARRELS: readonly WeaponId[] = ["breach"];
 
 const BLACK_GRIP: ZoneFinish = {
   pattern: "coat", base: "#1b1d20", roughness: 0.78, metalness: 0, wear: 0.15,
@@ -85,6 +106,7 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
     id: "sea-chart",
     name: "Sea Chart",
     description: "Printed depth contours over deep water, with chart paper furniture and brass parts.",
+    paintedBarrels: PAINTED_BARRELS,
     zones: {
       shell: { pattern: "contours", base: "#12394a", second: "#7fb0a6", line: "#efe6c9", roughness: 0.46, metalness: 0.05, wear: 0.55 },
       guard: { pattern: "contours", base: "#12394a", second: "#7fb0a6", line: "#efe6c9", roughness: 0.46, metalness: 0.05, wear: 0.55 },
@@ -101,6 +123,7 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
     id: "regatta",
     name: "Regatta",
     description: "Gloss hull white with raked navy bands and a racing red line.",
+    paintedBarrels: [...PAINTED_BARRELS, "pike"],
     zones: {
       shell: { pattern: "bands", base: "#d8d6ce", second: "#1a2946", line: "#b5302c", roughness: 0.24, metalness: 0, wear: 0.35 },
       guard: { pattern: "bands", base: "#d8d6ce", second: "#1a2946", line: "#b5302c", roughness: 0.24, metalness: 0, wear: 0.35 },
@@ -117,6 +140,7 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
     id: "saltglaze",
     name: "Saltglaze",
     description: "Pale celadon stoneware with a crackled glaze over iron brown.",
+    paintedBarrels: PAINTED_BARRELS,
     zones: {
       shell: { pattern: "crackle", base: "#b9cdb8", second: "#87603a", line: "#4a3320", roughness: 0.17, metalness: 0, wear: 0.12 },
       guard: { pattern: "crackle", base: "#b9cdb8", second: "#87603a", line: "#4a3320", roughness: 0.17, metalness: 0, wear: 0.12 },
@@ -150,6 +174,7 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
     id: "boathouse",
     name: "Boathouse",
     description: "Bottle green enamel with gold coachlines, varnished mahogany and brass.",
+    paintedBarrels: PAINTED_BARRELS,
     zones: {
       shell: { pattern: "coat", base: "#12362b", line: "#c9a65a", roughness: 0.26, metalness: 0, wear: 0.4, coachline: 1 },
       guard: { pattern: "timber", base: "#6b3a1d", second: "#36190b", line: "#1c0c05", roughness: 0.27, metalness: 0, wear: 0.15 },
@@ -166,6 +191,7 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
     id: "windrow",
     name: "Windrow",
     description: "Matte dune ripples in bone, ochre and umber with olive grips.",
+    paintedBarrels: PAINTED_BARRELS,
     zones: {
       shell: { pattern: "ripples", base: "#b3a182", second: "#63533f", line: "#e4dcc9", roughness: 0.68, metalness: 0, wear: 0.7 },
       guard: { pattern: "ripples", base: "#b3a182", second: "#63533f", line: "#e4dcc9", roughness: 0.68, metalness: 0, wear: 0.7 },
