@@ -20,7 +20,8 @@ head and torso turns out while `posing` is true and plays the steps `takeFootste
   the first frame on, and the first-person body goes down with it until it is over.
 - A peek only goes as far as the eye has room (`scene/runtime/peek-room.ts`): 14 cm stay
   free to every wall, in every frame. The eased lean itself is held there, so eye, head and
-  gun agree, and it eases in ahead of a corner the player walks into.
+  gun agree. It eases in ahead of a corner the player walks past, and of a cover's top
+  the eye sinks to when he ducks or comes down (`nextEyeHeight`).
 - Out to the right in first person the left shoulder comes round to a long gun, further for
   a reload (`scene/runtime/peek-shoulders.ts`). Otherwise the gun has to come back past the
   eye to stay in that hand. The picture is drawn without that shoulder (`armFade` in

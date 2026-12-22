@@ -34,6 +34,12 @@ const BACKWARD_SHARE = 0.804;
 /** Down the sights the player goes no faster than this share of the jog. */
 const AIM_SHARE = 0.6;
 
+/** The lowest the eye gets crouched, over the feet: a step's dip on the crouched walk (metres). */
+const LOW_EYE = 1;
+/** Falling, the eye is taken to be this many seconds further down, and at least so high over the feet (metres). */
+const FALL_AHEAD_SECONDS = 0.2;
+const LEAST_EYE = 0.3;
+
 /** Going over between the clips and the motion: the body (seconds), and half the time for the eye. */
 const HAND_OVER_SECONDS = 0.2;
 const EYE_SECONDS = 0.11;
@@ -286,7 +292,7 @@ export class PlayerMotion {
       setEased(this.pistolShare, this.pistol ? 1 : 0);
       motion.reset();
     } else {
-      easing.step(keys, dt);
+      easing.step(keys, dt, Math.abs(easing.lean) > Math.abs(keys.lean) && keys.lean !== frame.lean);
       easing.limitLean(room.left / PEEK_TRAVEL, room.right / PEEK_TRAVEL);
       easeTowards(this.pistolShare, this.pistol ? 1 : 0, PISTOL_SECONDS, dt);
     }
@@ -372,6 +378,13 @@ export class PlayerMotion {
   /** The eye over the feet; `clips`: where the clips have it, `viewDrop` taken off (metres). */
   eyeHeight(clips: number): number {
     return THREE.MathUtils.lerp(clips, this.eye.height - this.frame.viewDrop, this.eyeShare.value);
+  }
+
+  /** The height over the feet the eye is on its way to; `now`: where it is. */
+  nextEyeHeight(now: number): number {
+    const { crouched, sliding, grounded, verticalSpeed } = this.frame;
+    const next = crouched || sliding ? Math.min(now, LOW_EYE) : now;
+    return grounded || verticalSpeed >= 0 ? next : Math.max(LEAST_EYE, next + verticalSpeed * FALL_AHEAD_SECONDS);
   }
 
   /**

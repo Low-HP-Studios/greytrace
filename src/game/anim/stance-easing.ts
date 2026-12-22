@@ -5,6 +5,8 @@ export type StanceKeys = { crouch: number; lean: number; sprint: number; aim: nu
 
 /** Half the time to get there, seconds. */
 const LEAN_SECONDS = 0.11;
+/** The same for a peek that has to come in before a wall is there. */
+const LEAN_IN_SECONDS = 0.07;
 const CROUCH_DOWN_SECONDS = 0.13;
 const CROUCH_UP_SECONDS = 0.16;
 const SPRINT_SECONDS = 0.16;
@@ -38,10 +40,11 @@ export class StanceEasing implements StanceKeys {
     else if (lean.value > right) setEased(lean, right);
   }
 
-  step(keys: StanceKeys, dt: number): void {
+  /** `hurry`: a wall is about to take the peek further out than `keys.lean`. */
+  step(keys: StanceKeys, dt: number, hurry = false): void {
     const { crouch, lean, sprint, aim } = this.parts;
     easeTowards(crouch, keys.crouch, keys.crouch > crouch.value ? CROUCH_DOWN_SECONDS : CROUCH_UP_SECONDS, dt);
-    easeTowards(lean, keys.lean, LEAN_SECONDS, dt);
+    easeTowards(lean, keys.lean, hurry ? LEAN_IN_SECONDS : LEAN_SECONDS, dt);
     easeTowards(sprint, keys.sprint, SPRINT_SECONDS, dt);
     easeTowards(aim, keys.aim, AIM_SECONDS, dt);
   }

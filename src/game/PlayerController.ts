@@ -2288,7 +2288,8 @@ export function usePlayerController({
       if (motion.peeks(leanT)) {
         // Only as far out as the eye has room.
         fppClipEye.y = positionRef.current.y + motion.eyeHeight(fppClipEye.y - positionRef.current.y);
-        findPeekRoom(fppClipEye, yawRef.current, velocityRef.current, motion.peekTravel, blockingVolumesRef.current, frame.room);
+        const nextHeight = positionRef.current.y + motion.nextEyeHeight(fppClipEye.y - positionRef.current.y);
+        findPeekRoom(fppClipEye, nextHeight, yawRef.current, velocityRef.current, motion.peekTravel, blockingVolumesRef.current, frame.room);
       } else {
         clearPeekRoom(motion.peekTravel, frame.room);
       }
