@@ -186,7 +186,8 @@ export const RangeField = memo(function RangeField({
             onBlur={commitDraftValue}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
-                commitDraftValue();
+                // Leaving the field commits it.
+                event.currentTarget.blur();
               }
               if (event.key === "Escape") {
                 // Leaving the field commits it, so tell the blur not to.

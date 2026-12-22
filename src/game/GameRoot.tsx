@@ -76,7 +76,9 @@ const KILL_PULSE_MS = 450;
 const MAX_SHOT_BLOOM = 24;
 /** Lock loss and the Escape key event of one press arrive within this time. */
 const SAME_KEY_PRESS_MS = 150;
-const FOCUSABLE_CONTROLS = "button, input, select, textarea, a";
+/** Controls that use Enter themselves. A slider or switch does not, so there it resumes. */
+const ENTER_CONTROLS =
+  "button, a, select, textarea, input:not([type='range'], [type='checkbox'])";
 
 function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
@@ -446,7 +448,7 @@ export function GameRoot({
         !event.repeat &&
         document.pointerLockElement === null &&
         !getGunPickerOpen() &&
-        !(event.target instanceof Element && event.target.closest(FOCUSABLE_CONTROLS))
+        !(event.target instanceof Element && event.target.closest(ENTER_CONTROLS))
       ) {
         event.preventDefault();
         attemptGameplayResume();
@@ -1402,18 +1404,22 @@ export function GameRoot({
                   }}
                   onMouseDown={(e) => e.stopPropagation()}
                   onKeyDown={(event) => {
-                    if (event.code !== "Escape") {
-                      return;
-                    }
-                    // In a text field Esc only leaves the field.
+                    const escape = event.code === "Escape";
+                    const enter = event.code === "Enter" || event.code === "NumpadEnter";
+                    // Esc and Enter only leave a number field (Enter keeps the
+                    // value), and Esc leaves a text box. The next press acts
+                    // on the menu.
                     const target = event.target as HTMLElement;
-                    if (target.matches("input[type='number'], textarea")) {
+                    if (
+                      (escape && target.matches("input[type='number'], textarea")) ||
+                      (enter && target.matches("input[type='number']"))
+                    ) {
                       event.preventDefault();
                       event.stopPropagation();
                       event.currentTarget.focus({ preventScroll: true });
                       return;
                     }
-                    if (showPauseMenu) {
+                    if (!escape || showPauseMenu) {
                       return;
                     }
                     event.preventDefault();
