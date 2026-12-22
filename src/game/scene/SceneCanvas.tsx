@@ -484,7 +484,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         ? (
           <>
             <PlaygroundStatic shadows={settings.shadows && worldTheme > 0.6} />
-            <PlaygroundActivators />
+            <PlaygroundActivators runtimeRef={runtimeRef} />
             <PlaygroundBots
               targets={targets}
               shadows={settings.shadows && worldTheme > 0.6}

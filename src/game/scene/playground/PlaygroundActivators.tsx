@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef } from "react";
+import { type RefObject, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { BulletHitListener } from "../runtime/ballistics";
+import type { GameplayRuntimeHandle } from "../runtime/types";
 import {
   ACTIVATOR_PLATE,
   ACTIVATOR_PLATES,
@@ -11,6 +12,7 @@ import {
   PLAYGROUND_SECTIONS,
   type PlaygroundSectionId,
   SECTION_LIGHT,
+  sectionContains,
 } from "./layout";
 import {
   BOT_DIFFICULTIES,
@@ -26,8 +28,10 @@ import { stepBotDifficulty, stepBotSpeed, togglePlaygroundSection } from "./sect
  * pedestals are map blocking volumes, layout.ts) with a lit target ring and
  * a label, plus each section's floor light strips. Shooting a toggle plate
  * turns its section on or off; the bot console's other two plates step the
- * bot speed and difficulty. Lit from the playground store on change only;
- * the frame loop runs just for the short flash after a switch.
+ * bot speed and difficulty. A plate answers only a player standing in its own
+ * area, so no section is ever switched on from another one. Lit from the
+ * playground store on change only; the frame loop runs just for the short
+ * flash after a switch.
  *
  * Draw calls: one for all plate bodies (the bullet-hittable mesh), one glow
  * mesh per section (ring, dot and strips share the section's material), one
@@ -178,7 +182,7 @@ type GlowState = {
   flash: number;
 };
 
-export function PlaygroundActivators() {
+export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<GameplayRuntimeHandle | null> }) {
   const geometry = useMemo(buildGeometry, []);
   const centers = useMemo(() => ACTIVATOR_PLATES.map((plate) => plateCenter(plate, new THREE.Vector3())), []);
   const lastHitRef = useRef<number[]>(ACTIVATOR_PLATES.map(() => 0));
@@ -281,14 +285,16 @@ export function PlaygroundActivators() {
       }
     }
     if (best < 0) return;
+    const plate = ACTIVATOR_PLATES[best];
+    const player = runtimeRef.current?.getPlayerPosition();
+    if (!player || !sectionContains(PLAYGROUND_SECTIONS[plate.section], player.x, player.z)) return;
     const now = performance.now();
     if (now - lastHitRef.current[best] < PLATE_DEBOUNCE_MS) return;
     lastHitRef.current[best] = now;
-    const plate = ACTIVATOR_PLATES[best];
     if (plate.kind === "toggle") togglePlaygroundSection(plate.section);
     else if (plate.kind === "botSpeed") stepBotSpeed();
     else stepBotDifficulty();
-  }, [centers]);
+  }, [centers, runtimeRef]);
 
   const bodyUserData = useMemo(() => ({ bulletHittable: true, onBulletHit }), [onBulletHit]);
 
