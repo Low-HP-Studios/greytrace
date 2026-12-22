@@ -5,6 +5,16 @@ const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _turn = new THREE.Quaternion();
 
+/** How a clip holds these bones in its first frame: bone name -> local rotation. */
+export function firstFrameTurns(clip: THREE.AnimationClip | null | undefined, bones: RegExp): Map<string, THREE.Quaternion> {
+  const turns = new Map<string, THREE.Quaternion>();
+  for (const track of clip?.tracks ?? []) {
+    const [bone, property] = track.name.split(".");
+    if (property === "quaternion" && bones.test(bone)) turns.set(bone, new THREE.Quaternion().fromArray(track.values));
+  }
+  return turns;
+}
+
 /**
  * A pose kept or put back: the bones' own rotations, and where the hips (the
  * first bone) are. It carries a body softly from one source of its pose to

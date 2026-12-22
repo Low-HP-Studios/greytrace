@@ -180,19 +180,25 @@ export class HumanBody {
   /** Every bone `apply` turns, the hips first. */
   readonly bones: readonly THREE.Bone[];
   private readonly arms: readonly [ArmChain | null, ArmChain | null];
+  /** From the model down to both hands, parents first. */
+  private readonly armPath: THREE.Object3D[] = [];
   private readonly hipMiddle = new THREE.Vector3();
   private readonly chestCentre = new THREE.Vector3();
   private readonly handAttach: WeaponHandAttach | null;
   private readonly armScale: number;
-  private readonly fingers: { bone: THREE.Bone; hold: THREE.Quaternion }[] = [];
+  private readonly held: { bone: THREE.Bone; hold: THREE.Quaternion }[] = [];
   private pistol: boolean | null = null;
   private grasp: HandAttachPose | null = null;
 
-  /** `fingers`: bone name -> local rotation, how the hands close on a gun. */
+  /**
+   * `holds`: bone name -> local rotation, how the fingers close on a gun; without one (no `handAttach`) the whole arms.
+   * `drawnNext`: every matrix is worked out right after `apply` anyway, so it does only those the arms need.
+   */
   constructor(
     readonly model: THREE.Object3D,
     handAttach: WeaponHandAttach | null,
-    fingers: ReadonlyMap<string, THREE.Quaternion> = new Map(),
+    holds: ReadonlyMap<string, THREE.Quaternion> = new Map(),
+    private readonly drawnNext = false,
   ) {
     this.scale = model.scale.x;
     this.handAttach = handAttach;
@@ -210,9 +216,9 @@ export class HumanBody {
         bone, rest, at, offset: parent ? at.clone().sub(parent.at) : at.clone(), turn: new THREE.Quaternion(),
       });
     });
-    fingers.forEach((hold, name) => {
+    holds.forEach((hold, name) => {
       const joint = this.joints.get(name);
-      if (joint) this.fingers.push({ bone: joint.bone, hold });
+      if (joint) this.held.push({ bone: joint.bone, hold });
     });
     this.spine = Object.fromEntries(SPINE_BONES.map((name) => [name, this.joint(name)])) as Record<SpineBone, Joint>;
     this.clavicles = [this.joint("LeftShoulder"), this.joint("RightShoulder")];
@@ -223,8 +229,13 @@ export class HumanBody {
       ...this.clavicles.map(({ bone }) => bone),
       ...this.arms.flatMap((arm) => (arm ? [arm.upper, arm.fore, arm.hand] : [])),
       ...this.legs.flatMap(({ upper, lower, foot, toe }) => [upper.bone, lower.bone, foot.bone, toe.bone]),
-      ...this.fingers.map(({ bone }) => bone),
+      ...this.held.map(({ bone }) => bone),
     ];
+    for (const arm of this.arms) {
+      const path: THREE.Object3D[] = [];
+      for (let node: THREE.Object3D | null = arm?.hand ?? null; node; node = node === model ? null : node.parent) path.unshift(node);
+      for (const node of path) if (!this.armPath.includes(node)) this.armPath.push(node);
+    }
     const [left, right] = this.legs;
     this.hipHalf = left.upper.at.x;
     this.hipHeight = (left.upper.at.y + right.upper.at.y) / 2;
@@ -371,12 +382,13 @@ export class HumanBody {
         .multiply(_q.set(0, 0, side * Math.sin(gun.shoulderUp[i] / 2), Math.cos(gun.shoulderUp[i] / 2)));
       this.write(clavicle, Spine2);
     }
-    for (let i = 0; i < this.fingers.length; i += 1) this.fingers[i].bone.quaternion.copy(this.fingers[i].hold);
+    for (let i = 0; i < this.held.length; i += 1) this.held[i].bone.quaternion.copy(this.held[i].hold);
     if (left) resetArmStretch(left);
     if (right) resetArmStretch(right);
     if (!right || !left || !this.grasp) return;
 
-    this.model.updateMatrixWorld(true);
+    if (this.drawnNext) this.updateArmMatrices();
+    else this.model.updateMatrixWorld(true);
     this.model.matrixWorld.decompose(_v, _modelQuat, _v2);
     // Shoulder pocket -> grip, in the body frame.
     this.placeChestCentre();
@@ -403,6 +415,16 @@ export class HumanBody {
     _wrist.copy(_contact).addScaledVector(_d, -PALM_CONTACT_ALONG_FINGERS * scale)
       .addScaledVector(_n, -PALM_CONTACT_OFF_PALM * scale);
     this.solveArm(left, gun.elbowLeft, Spine2.turn);
+  }
+
+  /** World matrices from the model to both hands, and of nothing else. */
+  private updateArmMatrices(): void {
+    for (let i = 0; i < this.armPath.length; i += 1) {
+      const node = this.armPath[i];
+      node.updateMatrix();
+      if (node.parent) node.matrixWorld.multiplyMatrices(node.parent.matrixWorld, node.matrix);
+      else node.matrixWorld.copy(node.matrix);
+    }
   }
 
   /** _wrist and _handQuat are the target in the body frame. */

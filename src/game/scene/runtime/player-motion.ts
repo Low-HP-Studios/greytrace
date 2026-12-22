@@ -7,7 +7,7 @@ import { PEEK_TRAVEL } from "../../anim/upper-body";
 import type { CharacterDefinition } from "../../characters";
 import { loadCharacterClipSet } from "../character-clip-set";
 import { CHARACTER_YAW_OFFSET } from "../scene-constants";
-import { KeptPose } from "./kept-pose";
+import { firstFrameTurns, KeptPose } from "./kept-pose";
 import { createPeekRoom, type PeekRoom } from "./peek-room";
 import { createStanceSkeleton, resetStanceArmStretch, type StanceSkeleton } from "./weapon-stance";
 import { createWeaponHandAttach } from "./weapon-visuals";
@@ -55,15 +55,8 @@ const FINGER = /Hand(Thumb|Index|Middle|Ring|Pinky)\d/;
 
 /** The fingers' hold on a gun, from the first frame of one of our own clips. */
 export async function loadGripFingers(definition: Pick<CharacterDefinition, "animationUrl">): Promise<Map<string, THREE.Quaternion>> {
-  const fingers = new Map<string, THREE.Quaternion>();
   const clips = definition.animationUrl ? await loadCharacterClipSet(definition.animationUrl) : null;
-  for (const track of clips?.get("rifleIdle")?.tracks ?? []) {
-    const [bone, property] = track.name.split(".");
-    if (property === "quaternion" && FINGER.test(bone)) {
-      fingers.set(bone, new THREE.Quaternion().fromArray(track.values));
-    }
-  }
-  return fingers;
+  return firstFrameTurns(clips?.get("rifleIdle"), FINGER);
 }
 
 /** What the player controller knows in this frame. */
