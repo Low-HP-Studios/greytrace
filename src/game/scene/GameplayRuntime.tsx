@@ -615,7 +615,8 @@ export const GameplayRuntime = forwardRef<
     lastNormalizedTime: 0,
     clip: null,
   });
-  const stepsBeforeSometimesRef = useRef(createSometimesStepWindow());
+  /** Set by resetForMenu on mount; a random draw here would repeat on every render. */
+  const stepsBeforeSometimesRef = useRef(0);
   const returningFreezePosRef = useRef(new THREE.Vector3());
   const returningFreezeLookRef = useRef(new THREE.Vector3());
   const lastPhaseRef = useRef(presentation.phase);
