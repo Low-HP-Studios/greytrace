@@ -156,6 +156,7 @@ export function Sea({ quality }: { quality: EnvironmentQuality }) {
     const mesh = meshRef.current;
     if (!mesh) return;
     mesh.position.set(state.camera.position.x, WATER_LEVEL, state.camera.position.z);
+    // eslint-disable-next-line no-restricted-syntax -- real time: scenery keeps moving behind the pause menu
     material.uniforms.uTime.value = state.clock.elapsedTime;
   });
 

@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
+import { gameNow } from "./game-clock";
 import type { TargetColor, TargetState } from "./types";
 import { type CharacterModelOverride } from "./scene/CharacterModel";
 import { HitboxDebugOverlay } from "./scene/HitboxDebug";
@@ -298,6 +299,7 @@ const TargetDummy = memo(function TargetDummy({
     const mixer = characterMixerRef.current;
     const root = groupRef.current;
     if (!mixer || !root) return;
+    // eslint-disable-next-line no-restricted-syntax -- real time: only tells frames apart
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
     const step = stepTargetAnimLod(
       animLodRef.current,
@@ -415,7 +417,7 @@ export function Targets({
   useEffect(() => registerProbeSource("targets", "all", () =>
     Object.fromEntries(targetsRef.current.map(({ id, hp, disabled, hitUntil }) => [
       id,
-      [hp, disabled, Math.max(0, hitUntil - performance.now())],
+      [hp, disabled, Math.max(0, hitUntil - gameNow())],
     ]))), []);
 
   return (

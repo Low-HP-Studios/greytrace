@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { gameNow } from "../game-clock";
 import { INTERNAL_CONTENT } from "../internal";
 import { type PlaygroundAreaId, SECTION_LIGHT, VISIBLE_PLAYGROUND_AREAS } from "../scene/playground/layout";
 import {
@@ -36,7 +37,7 @@ export function PlaygroundHud() {
     let frame = 0;
     const tick = () => {
       if (timeRef.current) {
-        timeRef.current.textContent = formatCourseTime(performance.now() - course.startMs);
+        timeRef.current.textContent = formatCourseTime(gameNow() - course.startMs);
       }
       frame = requestAnimationFrame(tick);
     };
@@ -48,14 +49,14 @@ export function PlaygroundHud() {
   const toast = hud.toast;
   useEffect(() => {
     if (!toast) return;
-    const remaining = toast.untilMs - performance.now();
+    const remaining = toast.untilMs - gameNow();
     if (remaining <= 0) return;
     const timer = window.setTimeout(() => forceToastRefresh((value) => value + 1), remaining + 20);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
   if (!hud.active) return null;
-  const toastVisible = toast !== null && toast.untilMs > performance.now();
+  const toastVisible = toast !== null && toast.untilMs > gameNow();
 
   return (
     <div className="pg-hud" aria-live="polite">

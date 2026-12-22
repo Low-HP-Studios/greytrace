@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { sharedAudioManager } from "../../Audio";
+import { gameNow } from "../../game-clock";
 import { INTERNAL_CONTENT } from "../../internal";
 import type { ExperiencePhase } from "../../types";
 import type { GameplayRuntimeHandle } from "../runtime/types";
@@ -199,7 +200,7 @@ export function PlaygroundController({
 
     if (!INTERNAL_CONTENT) return;
     const run = runRef.current;
-    const nowMs = performance.now();
+    const nowMs = gameNow();
 
     // Falls into a gap: back to the last checkpoint during a run, otherwise to
     // the gap's own takeoff platform (practice one jump over and over).

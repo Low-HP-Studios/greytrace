@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gameNow } from './game-clock';
 import {
   getWeapon,
   resolvePatternKick,
@@ -768,7 +769,7 @@ export class WeaponSystem {
 
   /** Model archetype of the active gun, used for placeholder visuals, audio and camera. */
   getActiveWeapon(): WeaponKind {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return this.resolveActiveSlot().weaponKind ??
       this.slotA.weaponKind ??
       this.slotB.weaponKind ??
@@ -776,7 +777,7 @@ export class WeaponSystem {
   }
 
   getActiveWeaponId(): WeaponId | null {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return this.resolveActiveSlot().weaponId ??
       this.slotA.weaponId ??
       this.slotB.weaponId ??
@@ -784,18 +785,18 @@ export class WeaponSystem {
   }
 
   getRaisedWeapon(): WeaponKind | null {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return this.resolveRaisedWeaponKind();
   }
 
   /** Slot of the raised gun (null when holstered); mirrors getRaisedWeapon. */
   getRaisedSlot(): WeaponSlotId | null {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return this.resolveRaisedSlotState() ? this.raisedSlot : null;
   }
 
   getLoadoutState(): WeaponLoadoutState {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return {
       activeSlot: this.activeSlot,
       weaponRaised: this.isEquipped(),
@@ -808,7 +809,7 @@ export class WeaponSystem {
     return {
       activeSlot: this.activeSlot,
       loadout: this.getLoadoutState(),
-      reload: this.getReloadState(performance.now()),
+      reload: this.getReloadState(gameNow()),
     };
   }
 
@@ -827,7 +828,7 @@ export class WeaponSystem {
   }
 
   setActiveSlot(slotId: WeaponSlotId): boolean {
-    const nowMs = performance.now();
+    const nowMs = gameNow();
     const targetSlot = this.getSlotById(slotId);
     if (!targetSlot.hasWeapon || !targetSlot.weaponId) {
       return false;
@@ -1002,7 +1003,7 @@ export class WeaponSystem {
   }
 
   isEquipped(): boolean {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return !this.switchActive && this.resolveRaisedSlotState() !== null;
   }
 

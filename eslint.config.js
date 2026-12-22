@@ -6,6 +6,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   { ignores: ["dist", ".claude"] },
+  { linterOptions: { reportUnusedDisableDirectives: "error" } },
   {
     files: ["**/*.{ts,tsx}"],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
@@ -21,6 +22,29 @@ export default tseslint.config(
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "warn",
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
+    },
+  },
+  {
+    // One clock for the range (src/game/game-clock.ts). A line that really
+    // needs real time says why: "-- real time: <reason>".
+    files: ["src/game/**/*.{ts,tsx}"],
+    // Real time from start to end by design.
+    ignores: [
+      "src/game/game-clock.ts",
+      "src/game/session-input.ts",
+      "src/game/scene/runtime/FrameRateControl.tsx",
+      "src/game/scene/runtime/dynamic-resolution.ts",
+      "src/game/scene/runtime/perf-probe.ts",
+    ],
+    rules: {
+      "no-restricted-properties": ["error",
+        { object: "performance", property: "now", message: "Use gameNow() from game-clock.ts." },
+        { object: "Date", property: "now", message: "Use gameNow() from game-clock.ts." },
+      ],
+      "no-restricted-syntax": ["error", {
+        selector: "MemberExpression[property.name=/^(elapsedTime|getElapsedTime)$/]",
+        message: "Use gameNow() from game-clock.ts.",
+      }],
     },
   },
   {

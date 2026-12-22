@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { sharedAudioManager } from "../../Audio";
+import { gameNow } from "../../game-clock";
 import type { TargetRaycastHit, TargetVisualHandle, TargetVisualRegistryRef } from "../../target-logic";
 import type { TargetState } from "../../types";
 import { registerProbeReset, registerProbeSource } from "../runtime/behaviour-probe";
@@ -402,7 +403,7 @@ export function PlaygroundDrones({
         drawnQuat: drone.drawnQuat.toArray(),
         alive: drone.alive,
         visible: drone.handle.root.visible,
-        flashLeft: Math.max(0, drone.flashUntil - performance.now()),
+        flashLeft: Math.max(0, drone.flashUntil - gameNow()),
       }])),
       shard: shard ? [shard.life, shard.x, shard.y, shard.z, shard.rx, shard.ry] : null,
     };
@@ -424,7 +425,7 @@ export function PlaygroundDrones({
 
   // Hits, kills and respawns arrive through the shared target list.
   useEffect(() => {
-    const now = performance.now();
+    const now = gameNow();
     for (let index = 0; index < drones.length; index += 1) {
       const drone = drones[index];
       const target = targets.find((entry) => entry.id === drone.id);
@@ -468,7 +469,7 @@ export function PlaygroundDrones({
     const flash = flashRef.current;
     if (!body || !flash) return;
     const visible = revealRef.current > 0.01;
-    const now = performance.now();
+    const now = gameNow();
     for (let index = 0; index < drones.length; index += 1) {
       const drone = drones[index];
       const sim = drone.sim;

@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { sharedAudioManager, type AudioVolumeSettings } from "./Audio";
 import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById, normalizePlayableCharacterId } from "./characters";
+import { gameNow } from "./game-clock";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { MinimalStatsBar } from "./hud/MinimalStatsBar";
 import { publishPerfMetrics } from "./hud/perf-metrics-store";
@@ -277,7 +278,7 @@ export function GameRoot({
     }
     const durationMs = state.remainingMs / Math.max(0.01, 1 - state.progress);
     setBoltCycle({
-      startedAt: performance.now() + state.remainingMs - durationMs,
+      startedAt: gameNow() + state.remainingMs - durationMs,
       durationMs,
     });
   }, []);
@@ -376,6 +377,7 @@ export function GameRoot({
         return;
       }
       if (!pauseMenuOpenRef.current && !getGunPickerOpen()) {
+        // eslint-disable-next-line no-restricted-properties -- real time: when the browser took the mouse
         browserTookPointerAtRef.current = performance.now();
       }
       pauseIfPlaying();
@@ -415,6 +417,7 @@ export function GameRoot({
         }
         // Safari frees the mouse and also sends the key: one press, one pause.
         resumeOnRelease =
+          // eslint-disable-next-line no-restricted-properties -- real time: one press of a real key
           performance.now() - browserTookPointerAtRef.current > SAME_KEY_PRESS_MS;
         return;
       }
@@ -470,6 +473,7 @@ export function GameRoot({
     const duration = phase === "entering"
       ? ENTER_TRANSITION_MS
       : RETURN_TRANSITION_MS;
+    // eslint-disable-next-line no-restricted-properties -- real time: the menu transition runs outside play
     const startedAt = performance.now();
     returnResetDoneRef.current = false;
     let rafId = 0;
@@ -489,6 +493,7 @@ export function GameRoot({
 
       if (progress >= 1) {
         if (phase === "entering") {
+          // eslint-disable-next-line no-restricted-properties -- real time: the menu transition runs outside play
           enteredPlayingAtRef.current = performance.now();
           setPhase("playing");
           window.requestAnimationFrame(() => {
@@ -617,6 +622,7 @@ export function GameRoot({
       setMenuSettingsOpen(false);
       setPauseMenu(false);
       setBindingCapture(null);
+      // eslint-disable-next-line no-restricted-properties -- real time: the menu transition runs outside play
       enteredPlayingAtRef.current = performance.now();
       setPhase("playing");
     });

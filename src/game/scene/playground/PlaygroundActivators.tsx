@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { gameNow } from "../../game-clock";
 import { registerProbeSource } from "../runtime/behaviour-probe";
 import type { BulletHitListener } from "../runtime/ballistics";
 import {
@@ -289,7 +290,7 @@ export function PlaygroundActivators() {
       }
     }
     if (best < 0) return;
-    const now = performance.now();
+    const now = gameNow();
     if (now - lastHitRef.current[best] < PLATE_DEBOUNCE_MS) return;
     lastHitRef.current[best] = now;
     const plate = ACTIVATOR_PLATES[best];

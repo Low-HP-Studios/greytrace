@@ -67,6 +67,7 @@ import {
   resolveTraversalHandPlant,
 } from "../movement";
 import type { MovementActionKind } from "../PlayerController";
+import { gameNow } from "../game-clock";
 import type { GtMovementActionClip } from "./character-clip-set";
 
 import {
@@ -734,7 +735,7 @@ export const GameplayRuntime = forwardRef<
       })),
       registerProbeSource("player", "weapon", () => {
         const weapon = weaponRef.current;
-        const nowMs = performance.now();
+        const nowMs = gameNow();
         const hidden = weapon as unknown as Record<string, unknown>;
         const { slotA, slotB, activeSlot, weaponRaised } = weapon.getLoadoutState();
         return {
@@ -990,7 +991,7 @@ export const GameplayRuntime = forwardRef<
         Z_AXIS,
         safeNormal,
       );
-      const nowMs = performance.now();
+      const nowMs = gameNow();
       const nextMark: BulletImpactMark = {
         id: impactIdRef.current,
         expiresAt: nowMs + BULLET_IMPACT_LIFETIME_MS,
@@ -1038,7 +1039,7 @@ export const GameplayRuntime = forwardRef<
         .cross(tangent)
         .normalize();
 
-      const nowMs = performance.now();
+      const nowMs = gameNow();
       const splatCount = hitType === "head" ? 18 : hitType === "body" ? 10 : 6;
       const spraySpeed = hitType === "head"
         ? 3.5
@@ -1107,7 +1108,7 @@ export const GameplayRuntime = forwardRef<
       return;
     }
 
-    const nowMs = performance.now();
+    const nowMs = gameNow();
     playerSnapshotCallbackRef.current({
       ...baseSnapshot,
       weaponLoadout: weaponRef.current.getLoadoutState(),
@@ -1141,12 +1142,12 @@ export const GameplayRuntime = forwardRef<
         audioRef.current.stopReloadCues();
         audioRef.current.cancelSniperShelling();
         audioRef.current.endGunRun(true);
-        weapon.unarm(performance.now());
+        weapon.unarm(gameNow());
         emitPlayerSnapshot();
         return;
       }
       if (action === "reload") {
-        weapon.beginReload(performance.now());
+        weapon.beginReload(gameNow());
         emitPlayerSnapshot();
         return;
       }
@@ -1182,7 +1183,7 @@ export const GameplayRuntime = forwardRef<
   const handleTriggerChange = useCallback((firing: boolean) => {
     rifleFireIntentRef.current = firing;
     if (firing) {
-      weaponRef.current.pressTrigger(performance.now());
+      weaponRef.current.pressTrigger(gameNow());
     } else {
       weaponRef.current.releaseTrigger();
     }
@@ -1211,7 +1212,7 @@ export const GameplayRuntime = forwardRef<
   }, []);
 
   const handleGetIsAimBlocked = useCallback(() => {
-    const nowMs = performance.now();
+    const nowMs = gameNow();
     const weapon = weaponRef.current;
     // The aim comes back up at the very end of a reload or bolt cycle, so a
     // held aim (and a buffered click) is accurate once the gun can fire.
@@ -1282,7 +1283,7 @@ export const GameplayRuntime = forwardRef<
     setBloodSplats([]);
     impactIdRef.current = 0;
     bloodSplatIdRef.current = 0;
-    lastImpactCleanupAtRef.current = performance.now();
+    lastImpactCleanupAtRef.current = gameNow();
     lastActiveWeaponRef.current = "rifle";
     lastADSRef.current = false;
     lastFirstPersonRef.current = false;
@@ -1391,7 +1392,7 @@ export const GameplayRuntime = forwardRef<
 
   useFrame((_, delta) => {
     const clampedDelta = Math.min(delta, 1 / 20);
-    const nowMs = performance.now();
+    const nowMs = gameNow();
     const weapon = weaponRef.current;
     const audio = audioRef.current;
     audio.updateGunSounds(rifleFireIntentRef.current);

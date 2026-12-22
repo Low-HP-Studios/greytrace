@@ -448,6 +448,7 @@ const BotActor = memo(function BotActor({
       if (guns) placeBotGun(guns, gunIndex, handBone, gunAttach, true, group.scale.x);
       return;
     }
+    // eslint-disable-next-line no-restricted-syntax -- real time: only tells frames apart
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
     const step = stepTargetAnimLod(lodRef.current, group, camera, delta, dead || reveal < 0.999);
     if (step > 0) {

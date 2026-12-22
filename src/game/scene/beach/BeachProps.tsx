@@ -222,6 +222,7 @@ export function BeachProps({
   useEffect(() => () => buoyMesh.dispose(), [buoyMesh]);
 
   useFrame((state) => {
+    // eslint-disable-next-line no-restricted-syntax -- real time: scenery keeps moving behind the pause menu
     buoyTime.value = state.clock.elapsedTime;
   });
 

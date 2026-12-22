@@ -2010,6 +2010,7 @@ export function applyFingerFit(
   const rig = getRig(skeleton.model);
   if (!rig) return;
   if (IK_DEBUG_ENABLED) {
+    // eslint-disable-next-line no-restricted-properties -- real time: cost timer
     _costStart = performance.now();
     gunCollisionStats.lookups = 0;
   }
@@ -2028,6 +2029,7 @@ export function applyFingerFit(
   if (rig.left) fitHand(rig.left, skeleton.left, collision, leftWeight, leftPalm, 0, dt, leftReload, leftHeld);
   _capCount = 0;
   if (!IK_DEBUG_ENABLED) return;
+  // eslint-disable-next-line no-restricted-properties -- real time: cost timer
   recordFingerFitCost(performance.now() - _costStart, gunCollisionStats.lookups);
   if (!collision) return;
   _collision = collision;

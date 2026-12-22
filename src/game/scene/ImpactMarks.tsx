@@ -9,6 +9,7 @@ import {
   type BulletImpactMark,
 } from "./scene-constants";
 import { probeMatrix, registerProbeSource } from "./runtime/behaviour-probe";
+import { gameNow } from "../game-clock";
 import { TARGET_PALETTES } from "../settings/target-colors";
 import type { TargetColor } from "../types";
 
@@ -117,7 +118,7 @@ export function BloodImpactMarks({
     if (!mesh) return;
 
     const currentImpacts = impactsRef.current;
-    const nowMs = performance.now();
+    const nowMs = gameNow();
 
     for (let i = 0; i < currentImpacts.length; i++) {
       const impact = currentImpacts[i];

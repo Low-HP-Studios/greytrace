@@ -1,3 +1,4 @@
+import { gameNow } from "../../game-clock";
 import { registerProbeSource } from "../runtime/behaviour-probe";
 import type { BotTuning } from "./bot-brain";
 import {
@@ -52,7 +53,7 @@ export type CourseStatus = "idle" | "ready" | "running" | "finished";
 
 export type CourseHudState = {
   status: CourseStatus;
-  /** performance.now() at the start of the run. */
+  /** Game time at the start of the run. */
   startMs: number;
   /** Final time of the last finished run. */
   lastMs: number | null;
@@ -160,8 +161,8 @@ registerProbeSource("effects", "playground", () => {
   const { toast, course: { startMs, ...course }, ...rest } = state;
   return {
     ...rest,
-    course: { ...course, elapsedMs: course.status === "running" ? performance.now() - startMs : 0 },
-    toast: toast ? [toast.text, Math.max(0, toast.untilMs - performance.now())] : null,
+    course: { ...course, elapsedMs: course.status === "running" ? gameNow() - startMs : 0 },
+    toast: toast ? [toast.text, Math.max(0, toast.untilMs - gameNow())] : null,
   };
 });
 
@@ -179,7 +180,7 @@ export function setPlaygroundArea(area: PlaygroundAreaId | null) {
 
 export function showPlaygroundToast(text: string, durationMs = 1800) {
   toastCounter += 1;
-  set({ toast: { id: toastCounter, text, untilMs: performance.now() + durationMs } });
+  set({ toast: { id: toastCounter, text, untilMs: gameNow() + durationMs } });
 }
 
 export function setPlaygroundSection(id: PlaygroundSectionId, on: boolean) {
