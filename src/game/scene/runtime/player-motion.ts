@@ -73,6 +73,8 @@ export type PlayerMotionFrame = {
   /** The peek the keys ask for, -1 to 1. */
   lean: number;
   readonly room: PeekRoom;
+  /** How far the view stays behind the feet on their way over an obstacle (metres). */
+  viewDrop: number;
   aimYaw: number;
   aimPitch: number;
   firstPerson: boolean;
@@ -80,7 +82,7 @@ export type PlayerMotionFrame = {
 
 const createFrame = (): PlayerMotionFrame => ({
   position: new THREE.Vector3(), velocity: new THREE.Vector2(), verticalSpeed: 0, grounded: true, sliding: false,
-  crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL),
+  crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL), viewDrop: 0,
   aimYaw: 0, aimPitch: 0, firstPerson: true,
 });
 
@@ -161,6 +163,8 @@ export class PlayerMotion {
   /** Seconds since the body went over from the clips to the motion or back, or null. */
   private handOver: number | null = null;
   private laid = false;
+  /** On the way over an obstacle, until the body is all the motion's again: the view is lower than the clips' body. */
+  overObstacle = false;
   /** 1: the camera is on the motion's eye. */
   private readonly eyeShare = createEased();
   private readonly eye = { right: 0, height: 0 };
@@ -239,6 +243,8 @@ export class PlayerMotion {
       this.handOver += dt;
       if (this.handOver >= HAND_OVER_SECONDS || fresh) this.handOver = null;
     }
+    if (frame.viewDrop > 0) this.overObstacle = true;
+    else if (fresh || (this.handOver === null && (posing || !this.armed()))) this.overObstacle = false;
     if (posing !== was) {
       if (posing) {
         this.undoLay();
@@ -363,9 +369,9 @@ export class PlayerMotion {
     return this.enabled && (this.frame.lean !== 0 || Math.abs(this.easing.lean) > 1e-3 || Math.abs(keys) > 1e-3);
   }
 
-  /** The eye over the feet; `clips`: where the clips have it (metres). */
+  /** The eye over the feet; `clips`: where the clips have it, `viewDrop` taken off (metres). */
   eyeHeight(clips: number): number {
-    return THREE.MathUtils.lerp(clips, this.eye.height, this.eyeShare.value);
+    return THREE.MathUtils.lerp(clips, this.eye.height - this.frame.viewDrop, this.eyeShare.value);
   }
 
   /**

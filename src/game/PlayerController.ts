@@ -2284,6 +2284,7 @@ export function usePlayerController({
       frame.aimYaw = yawRef.current;
       frame.aimPitch = pitchRef.current;
       frame.firstPerson = viewT > 0.5;
+      frame.viewDrop = traversalCameraDropRef.current;
       if (motion.peeks(leanT)) {
         // Only as far out as the eye has room.
         fppClipEye.y = positionRef.current.y + motion.eyeHeight(fppClipEye.y - positionRef.current.y);
