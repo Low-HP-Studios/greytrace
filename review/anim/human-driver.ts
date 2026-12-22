@@ -3,7 +3,7 @@ import { HumanBody } from "../../src/game/anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../src/game/anim/human-motion";
 import { StanceEasing, type StanceKeys } from "../../src/game/anim/stance-easing";
 import type { CharacterDefinition } from "../../src/game/characters";
-import { loadCharacterClipSet } from "../../src/game/scene/character-clip-set";
+import { loadGripFingers } from "../../src/game/scene/runtime/player-motion";
 import { createWeaponHandAttach } from "../../src/game/scene/runtime/weapon-visuals";
 import type { EyePose, MotionBody, MotionInput } from "./motion";
 import type { NewMotion } from "./new-motion";
@@ -12,21 +12,6 @@ import type { NewMotion } from "./new-motion";
 const EYE_BELOW_HEAD = 0.085;
 /** The view tilts less than the head does: the eyes keep the horizon. */
 const PEEK_ROLL = THREE.MathUtils.degToRad(5);
-
-const FINGER = /Hand(Thumb|Index|Middle|Ring|Pinky)\d/;
-
-/** The fingers' hold on a gun, from the first frame of one of our own clips. */
-async function loadGripFingers(definition: CharacterDefinition): Promise<Map<string, THREE.Quaternion>> {
-  const fingers = new Map<string, THREE.Quaternion>();
-  const clips = definition.animationUrl ? await loadCharacterClipSet(definition.animationUrl) : null;
-  for (const track of clips?.get("rifleIdle")?.tracks ?? []) {
-    const [bone, property] = track.name.split(".");
-    if (property === "quaternion" && FINGER.test(bone)) {
-      fingers.set(bone, new THREE.Quaternion().fromArray(track.values));
-    }
-  }
-  return fingers;
-}
 
 /** The lab's side of our own body motion (src/game/anim). */
 export class HumanDriver implements NewMotion {

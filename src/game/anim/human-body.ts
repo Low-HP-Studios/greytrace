@@ -176,6 +176,8 @@ export class HumanBody {
   private readonly joints = new Map<string, Joint>();
   private readonly spine: Record<SpineBone, Joint>;
   private readonly clavicles: readonly [Joint, Joint];
+  /** Every bone `apply` turns, the hips first. */
+  readonly bones: readonly THREE.Bone[];
   private readonly arms: readonly [ArmChain | null, ArmChain | null];
   private readonly hipMiddle = new THREE.Vector3();
   private readonly chestCentre = new THREE.Vector3();
@@ -215,6 +217,13 @@ export class HumanBody {
     this.clavicles = [this.joint("LeftShoulder"), this.joint("RightShoulder")];
     this.arms = [createArmChain(model, "Left", bind), createArmChain(model, "Right", bind)];
     this.legs = [this.leg("Left", 1), this.leg("Right", -1)];
+    this.bones = [
+      ...SPINE_BONES.map((name) => this.spine[name].bone),
+      ...this.clavicles.map(({ bone }) => bone),
+      ...this.arms.flatMap((arm) => (arm ? [arm.upper, arm.fore, arm.hand] : [])),
+      ...this.legs.flatMap(({ upper, lower, foot, toe }) => [upper.bone, lower.bone, foot.bone, toe.bone]),
+      ...this.fingers.map(({ bone }) => bone),
+    ];
     const [left, right] = this.legs;
     this.hipHalf = left.upper.at.x;
     this.hipHeight = (left.upper.at.y + right.upper.at.y) / 2;
