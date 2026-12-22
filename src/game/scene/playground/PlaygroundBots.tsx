@@ -247,7 +247,11 @@ const BotActor = memo(function BotActor({
   const actionsRef = useRef(new Map<string, THREE.AnimationAction>());
   const currentClipRef = useRef<string | null>(null);
   const deathRef = useRef<THREE.AnimationAction | null>(null);
-  const [dead, setDead] = useState(target.disabled);
+  /**
+   * Switched together with the clips below, not React state: a frame between a
+   * kill and the next render would start a walking clip over the fall.
+   */
+  const deadRef = useRef(target.disabled);
   const wasDisabledRef = useRef(target.disabled);
   const lastHpRef = useRef(target.hp);
 
@@ -315,12 +319,12 @@ const BotActor = memo(function BotActor({
       if (death) fadeRef.current?.play(0, death, { fade: DEATH_FADE_S, timeScale: 1 });
       sim.vx = 0;
       sim.vz = 0;
-      setDead(true);
+      deadRef.current = true;
     } else if (!target.disabled && wasDisabled) {
       fadeRef.current?.clear(0);
       pickBotSpawn(BOT_ARENA.roam, bots.filter((bot) => bot !== sim), SPAWN_GAP_M, _spawn);
       resetBotSim(sim, _spawn.x, _spawn.z);
-      setDead(false);
+      deadRef.current = false;
     }
   }, [sim, target.disabled]);
 
@@ -366,6 +370,7 @@ const BotActor = memo(function BotActor({
     const prevX = sim.x;
     const prevZ = sim.z;
     const prevYaw = sim.yaw;
+    const dead = deadRef.current;
     if (!dead) {
       const hud = getPlaygroundHud();
       stepBotSim(
