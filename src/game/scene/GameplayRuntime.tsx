@@ -2243,11 +2243,11 @@ export const GameplayRuntime = forwardRef<
           AIM_PITCH_HEAD_QUAT.setFromAxisAngle(X_AXIS, headPitchContrib);
           headBone.quaternion.premultiply(AIM_PITCH_HEAD_QUAT);
         }
-        // Reloading: look down at the gun.
-        if (reloadLookRef.current > 0.001) {
-          HEAD_PITCH_QUAT.setFromAxisAngle(X_AXIS, RELOAD_HEAD_DOWN_ANGLE * reloadLookRef.current);
-          headBone.quaternion.premultiply(HEAD_PITCH_QUAT);
-        }
+      }
+      // Reloading: look down at the gun.
+      if ((clipTorso || motionPosing) && !firstPerson && reloadLookRef.current > 0.001) {
+        HEAD_PITCH_QUAT.setFromAxisAngle(X_AXIS, RELOAD_HEAD_DOWN_ANGLE * reloadLookRef.current);
+        headBone.quaternion.premultiply(HEAD_PITCH_QUAT);
       }
     }
 
