@@ -1,0 +1,217 @@
+import * as THREE from "three";
+import { getWeapon, type WeaponClass, type WeaponId } from "../../../weapons/catalog";
+import { viewModelScale } from "../view-model";
+import { fxAim, fxSeconds, fxTime } from "./instance-ring";
+
+/**
+ * Muzzle flash: a ragged star around the muzzle that faces the camera and a
+ * tongue of flame along the barrel, both drawn by the shader with a hot, nearly
+ * white core and edges that fade out. Every shot turns and stretches the star
+ * differently. It is a child of the held gun (barrel along +X), so it stays on
+ * the muzzle while the gun kicks.
+ *
+ * The flash fades towards the middle of the screen, more while aiming, so it
+ * can never cover what is being shot at.
+ */
+
+type FlashStyle = {
+  /** Reach of the star's longest rays, metres. */
+  radius: number;
+  /** Length of the flame along the barrel, metres. */
+  tongue: number;
+  /** Number of rays. */
+  rays: number;
+  /** Extra jets to the left and right (muzzle brakes), 0 to 1. */
+  jets: number;
+  /** How round and full it is: 0 thin rays, 1 a ball of fire. */
+  fill: number;
+  strength: number;
+  durationMs: number;
+};
+
+const CLASS_STYLE: Record<WeaponClass, FlashStyle> = {
+  sidearm: { radius: 0.1, tongue: 0.13, rays: 5, jets: 0, fill: 0.35, strength: 0.9, durationMs: 36 },
+  smg: { radius: 0.1, tongue: 0.17, rays: 5, jets: 0, fill: 0.25, strength: 0.9, durationMs: 34 },
+  rifle: { radius: 0.14, tongue: 0.26, rays: 6, jets: 0.25, fill: 0.2, strength: 1, durationMs: 40 },
+  shotgun: { radius: 0.2, tongue: 0.36, rays: 9, jets: 0, fill: 0.8, strength: 1, durationMs: 60 },
+  sniper: { radius: 0.24, tongue: 0.42, rays: 6, jets: 1, fill: 0.35, strength: 1, durationMs: 60 },
+  heavy: { radius: 0.18, tongue: 0.3, rays: 7, jets: 0.35, fill: 0.45, strength: 1, durationMs: 42 },
+};
+
+const GUN_STYLE: Partial<Record<WeaponId, Partial<FlashStyle>>> = {
+  hornet: { radius: 0.085, tongue: 0.1, durationMs: 30 },
+  anvil: { radius: 0.17, tongue: 0.24, rays: 7, jets: 0.5, fill: 0.6, strength: 1, durationMs: 55 },
+  // Suppressed: a dull glow in the end cap and nothing else.
+  hush: { radius: 0.03, tongue: 0, fill: 1, strength: 0.3, durationMs: 26 },
+  forge: { radius: 0.16, tongue: 0.3, rays: 5, jets: 0.15, fill: 0.35 },
+  tally: { radius: 0.17, tongue: 0.32, jets: 0.6, durationMs: 48 },
+};
+
+/** Share of the hip size and brightness left while aiming. */
+const AIMED_SIZE = 0.75;
+const AIMED_STRENGTH = 0.7;
+
+const uniforms = {
+  uTime: fxTime,
+  gtViewModelScale: viewModelScale,
+  /** x start (s), y duration (s), z shape seed, w strength. */
+  uShot: { value: new THREE.Vector4(-1e6, 1, 0, 0) },
+  /** x radius, y tongue, z rays, w jets. */
+  uShape: { value: new THREE.Vector4(0.1, 0.1, 5, 0) },
+  uFill: { value: 0.3 },
+  uAim: fxAim,
+};
+
+const vertexShader = /* glsl */ `
+  attribute float tongue;
+  uniform float uTime;
+  uniform float gtViewModelScale;
+  uniform vec4 uShot;
+  uniform vec4 uShape;
+  varying vec2 vAt;
+  varying vec2 vScreen;
+  varying float vTongue;
+  varying float vAge;
+  void main() {
+    vAt = position.xy;
+    vTongue = tongue;
+    vAge = (uTime - uShot.x) / uShot.y;
+    if (vAge < 0.0 || vAge >= 1.0) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    vec3 muzzle = (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    vec3 barrel = normalize((modelViewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
+    float grow = 0.85 + 0.3 * vAge;
+    vec3 at;
+    if (tongue > 0.5) {
+      vec3 across = cross(barrel, muzzle);
+      float size = length(across);
+      across = size > 1e-5 ? across / size : vec3(1.0, 0.0, 0.0);
+      at = muzzle + barrel * (position.y * 0.5 + 0.46) * uShape.y * grow
+        + across * position.x * uShape.y * 0.24;
+    } else {
+      at = muzzle + barrel * uShape.x * 0.15 + vec3(position.xy, 0.0) * uShape.x * grow;
+    }
+    gl_Position = projectionMatrix * vec4(at, 1.0);
+    gl_Position.xy *= gtViewModelScale;
+    vScreen = gl_Position.xy / gl_Position.w * vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0);
+  }
+`;
+
+const fragmentShader = /* glsl */ `
+  uniform vec4 uShot;
+  uniform vec4 uShape;
+  uniform float uFill;
+  uniform float uAim;
+  varying vec2 vAt;
+  varying vec2 vScreen;
+  varying float vTongue;
+  varying float vAge;
+
+  float hash(float n) { return fract(sin(n * 91.345 + uShot.z * 47.13) * 4375.85); }
+  float noise(float x) {
+    float i = floor(x);
+    float f = fract(x);
+    return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f));
+  }
+
+  void main() {
+    float heat;
+    if (vTongue > 0.5) {
+      // A flame that swells just past the muzzle and frays towards its tip.
+      float along = vAt.y * 0.5 + 0.5;
+      float wave = (noise(along * 5.0 + 7.0) - 0.5) * 0.5 * along;
+      float width = 0.75 * smoothstep(-0.08, 0.22, along) * (1.0 - along) * (0.75 + 0.5 * noise(along * 9.0));
+      float side = abs(vAt.x + wave) / max(width, 1e-3);
+      heat = pow(max(1.0 - side, 0.0), 1.3) * pow(1.0 - along, 0.7) * 1.25;
+    } else {
+      float r = length(vAt);
+      float turn = atan(vAt.y, vAt.x) / 6.28318 + 0.5;
+      // Rays: every sector gets its own length and lean.
+      float rays = uShape.z;
+      float sector = turn * rays + uShot.z * rays;
+      float id = mod(floor(sector), rays);
+      float tip = 0.5 + (hash(id + 3.0) - 0.5) * 0.5;
+      float across = fract(sector);
+      float ray = across < tip ? across / tip : (1.0 - across) / (1.0 - tip);
+      float reach = mix(0.35, 1.0, hash(id + 11.0));
+      float jet = uShape.w * pow(abs(cos(turn * 6.28318)), 14.0);
+      float edge = mix(0.3, 0.62, uFill) + (reach - 0.25) * 0.8 * pow(max(ray, 0.0), mix(3.0, 1.2, uFill));
+      edge = min(max(edge, 0.25 + jet * 0.75), 1.0);
+      heat = pow(max(1.0 - r / edge, 0.0), 1.5) * mix(0.9, 1.15, uFill) + 1.1 * exp(-r * r * 40.0);
+      heat *= smoothstep(1.0, 0.8, r);
+    }
+    heat *= uShot.w * (1.0 - vAge * vAge);
+
+    // Clear of the middle of the screen: the target is there.
+    float middle = length(vScreen);
+    heat *= mix(smoothstep(0.03, 0.16, middle), smoothstep(0.07, 0.22, middle), uAim);
+
+    vec3 color = mix(vec3(0.93, 0.25, 0.03), vec3(1.0, 0.58, 0.14), smoothstep(0.05, 0.4, heat));
+    color = mix(color, vec3(1.0, 0.94, 0.72), smoothstep(0.35, 0.95, heat));
+    float alpha = smoothstep(0.0, 0.5, heat);
+    gl_FragColor = vec4(color, 1.0);
+    #include <colorspace_fragment>
+    // Mostly added light, but some cover too: pure light is lost on a bright sky.
+    gl_FragColor = vec4(gl_FragColor.rgb * alpha, alpha * 0.72);
+  }
+`;
+
+export const muzzleFlashMaterial = new THREE.ShaderMaterial({
+  uniforms,
+  vertexShader,
+  fragmentShader,
+  transparent: true,
+  premultipliedAlpha: true,
+  depthWrite: false,
+  fog: false,
+  toneMapped: false,
+  side: THREE.DoubleSide,
+});
+
+/** Two quads: the star (tongue 0) and the flame along the barrel (tongue 1). */
+function createFlashGeometry(): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  const corners = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0];
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute([...corners, ...corners], 3));
+  geometry.setAttribute("tongue", new THREE.Float32BufferAttribute([0, 0, 0, 0, 1, 1, 1, 1], 1));
+  geometry.setIndex([4, 5, 6, 4, 6, 7, 0, 1, 2, 0, 2, 3]);
+  return geometry;
+}
+
+export const muzzleFlashGeometry = createFlashGeometry();
+
+/** Per gun, resolved once: firing must not build objects. */
+const styles = new Map<WeaponId, FlashStyle>();
+function flashStyle(id: WeaponId): FlashStyle {
+  let style = styles.get(id);
+  if (!style) {
+    style = { ...CLASS_STYLE[getWeapon(id).class], ...GUN_STYLE[id] };
+    styles.set(id, style);
+  }
+  return style;
+}
+
+export function fireMuzzleFlash(id: WeaponId, nowMs: number): void {
+  const aimT = fxAim.value;
+  const style = flashStyle(id);
+  const size = (0.85 + Math.random() * 0.3) * THREE.MathUtils.lerp(1, AIMED_SIZE, aimT);
+  uniforms.uShot.value.set(
+    fxSeconds(nowMs),
+    style.durationMs / 1000,
+    Math.random(),
+    style.strength * THREE.MathUtils.lerp(1, AIMED_STRENGTH, aimT),
+  );
+  uniforms.uShape.value.set(
+    style.radius * size,
+    style.tongue * size * (0.8 + Math.random() * 0.4),
+    style.rays,
+    style.jets,
+  );
+  uniforms.uFill.value = style.fill;
+}
+
+export function clearMuzzleFlash(): void {
+  uniforms.uShot.value.x = -1e6;
+}
