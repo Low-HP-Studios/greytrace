@@ -743,30 +743,23 @@ code {
   font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
   font-size: var(--dmg-font-size, 22px);
   font-weight: 800;
-  color: #ff4444;
+  /* The hit marker's colours; the dark edge carries them on sand and sky. */
+  color: #ffffff;
   text-shadow:
-    0 0 6px rgba(255, 40, 40, 0.8),
-    0 0 12px rgba(255, 0, 0, 0.4),
-    0 1px 2px rgba(0, 0, 0, 0.9);
+    0 0 2px rgba(8, 9, 12, 0.95),
+    0 0 3px rgba(8, 9, 12, 0.8),
+    0 1px 5px rgba(8, 9, 12, 0.55);
   animation: damage-float 800ms ease-out forwards;
   white-space: nowrap;
   line-height: 1;
 }
 
 .damage-number.head {
-  color: #ff5555;
-  text-shadow:
-    0 0 8px rgba(255, 60, 60, 0.9),
-    0 0 16px rgba(255, 0, 0, 0.5),
-    0 1px 2px rgba(0, 0, 0, 0.9);
+  color: #ff8c8c;
 }
 
 .damage-number.kill {
-  color: #ffd27e;
-  text-shadow:
-    0 0 8px rgba(255, 210, 126, 0.9),
-    0 0 16px rgba(255, 171, 66, 0.6),
-    0 1px 2px rgba(0, 0, 0, 0.9);
+  color: #ffc94d;
 }
 
 @keyframes damage-float {
