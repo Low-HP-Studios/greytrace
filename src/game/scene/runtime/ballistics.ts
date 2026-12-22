@@ -48,6 +48,7 @@ export function raycastBulletWorld(
       normal: tempNormal,
       distance: intersection.distance,
       object,
+      face: intersection.face,
     };
   }
 
