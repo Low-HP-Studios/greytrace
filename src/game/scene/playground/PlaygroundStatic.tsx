@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { buildGreyboxGeometry, type GreyboxPropBox } from "../greybox-geometry";
+import { buildGreyboxGeometry } from "../greybox-geometry";
 import {
   type DistanceBoard,
   type FloorMarking,
@@ -13,6 +13,7 @@ import {
 import { createBlockMaterial, createBlockShadowMaterial } from "../block-material";
 import { MAP_COLORS } from "../map-palette";
 import { LINE_SEGMENT_M, patchLinePaint } from "./line-paint";
+import { NUMBER_BOARD_BASE, SIGN_FRAMES, SIGN_POST_HEIGHT } from "./sign-frames";
 
 /**
  * Drawn-only playground dressing (no collision): the floor markings (zone
@@ -24,12 +25,9 @@ import { LINE_SEGMENT_M, patchLinePaint } from "./line-paint";
 const SIGN_CELL_W = 512;
 const SIGN_CELL_H = 256;
 const SIGN_COLUMNS = 2;
-const POST_HEIGHT = 1.1;
 const SIGN_FONT = "'Archivo Variable', 'Segoe UI', Arial, sans-serif";
 /** Distance numbers share one atlas row under the signs. */
 const NUMBER_CELL_H = 152;
-/** A number board stands this far above the sand. */
-const NUMBER_BOARD_BASE = 0.12;
 const linePaintCacheKey = () => "playground-line-paint";
 
 function buildMarkingGeometry(markings: readonly FloorMarking[]) {
@@ -145,14 +143,12 @@ function buildSigns(signs: readonly SignBoard[], numbers: readonly DistanceBoard
 
   const positions: number[] = [];
   const uvs: number[] = [];
-  const props: GreyboxPropBox[] = [];
   const point = new THREE.Vector3();
-  /** A face, and its back plate unless the map draws it, showing the atlas rectangle x, y, w, h. */
+  /** The face of a board, showing the atlas rectangle x, y, w, h. */
   const addBoard = (
     sign: Pick<SignBoard, "position" | "yaw" | "width" | "height">,
     bottom: number,
     [x, y, w, h]: [number, number, number, number],
-    faceOnly = false,
   ) => {
     const u0 = x / atlasW;
     const u1 = (x + w) / atlasW;
@@ -179,34 +175,14 @@ function buildSigns(signs: readonly SignBoard[], numbers: readonly DistanceBoard
     corner(-1, bottom, u0, v0);
     corner(1, top, u1, v1);
     corner(-1, top, u0, v1);
-
-    if (faceOnly) return;
-    props.push({
-      center: [cx, (bottom + top) / 2, cz],
-      size: [sign.width + 0.08, sign.height + 0.08, SIGN_DEPTH],
-      color: MAP_COLORS.frame,
-      yaw: sign.yaw,
-    });
   };
   signs.forEach((sign, index) => {
-    addBoard(sign, sign.solid ? 0 : POST_HEIGHT, [
+    addBoard(sign, sign.solid ? 0 : SIGN_POST_HEIGHT, [
       (index % SIGN_COLUMNS) * SIGN_CELL_W,
       Math.floor(index / SIGN_COLUMNS) * SIGN_CELL_H,
       SIGN_CELL_W,
       SIGN_CELL_H,
-    ], sign.solid);
-    if (sign.solid) return;
-    const [cx, , cz] = sign.position;
-    const rx = -Math.cos(sign.yaw);
-    const rz = Math.sin(sign.yaw);
-    for (const side of [-0.7, 0.7]) {
-      const half = sign.width / 2;
-      props.push({
-        center: [cx + rx * side * half, POST_HEIGHT / 2, cz + rz * side * half],
-        size: [0.1, POST_HEIGHT, 0.1],
-        color: MAP_COLORS.frame,
-      });
-    }
+    ]);
   });
   numbers.forEach((board, index) => {
     addBoard(board, NUMBER_BOARD_BASE, [index * numberCellW, signsH, numberCellW, NUMBER_CELL_H]);
@@ -215,7 +191,7 @@ function buildSigns(signs: readonly SignBoard[], numbers: readonly DistanceBoard
   faceGeometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   faceGeometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   faceGeometry.computeBoundingSphere();
-  return { faceGeometry, texture, drawFaces, propGeometry: buildGreyboxGeometry([], [], props) };
+  return { faceGeometry, texture, drawFaces, propGeometry: buildGreyboxGeometry([], [], SIGN_FRAMES) };
 }
 
 export function PlaygroundStatic({ shadows }: { shadows: boolean }) {

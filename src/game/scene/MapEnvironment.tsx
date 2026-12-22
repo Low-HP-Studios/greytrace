@@ -12,6 +12,8 @@ import {
   buildGreyboxGeometry,
   buildTrimGeometry,
 } from "./greybox-geometry";
+import { buildGroundShade } from "./ground-shade";
+import { SIGN_FRAMES } from "./playground/sign-frames";
 import type { PracticeMapDefinition } from "./practice-maps";
 import { RANGE_PRACTICE_MAP } from "./practice-maps";
 import { createSandMaterial } from "./beach/beach-materials";
@@ -30,7 +32,19 @@ function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
 }
 
+/** Ramps that rise above the floor (the others are the beach shelf, drawn by the terrain). */
+function raisedRamps(surfaces: readonly WalkableSurface[] | undefined): WalkableRamp[] {
+  return (surfaces ?? []).filter(
+    (surface): surface is WalkableRamp => surface.kind === "ramp" && Math.max(surface.startY, surface.endY) > 0,
+  );
+}
+
+const NO_VOLUMES: readonly BlockingVolume[] = [];
+
 export type MapEnvironmentProps = {
+  /** The map's blocks, for their shade on the sand. */
+  blockingVolumes?: readonly BlockingVolume[];
+  walkableSurfaces?: readonly WalkableSurface[];
   /** The floor and terrain receive sun shadows. */
   shadows: boolean;
   /** Palms and props cast sun shadows (the full-scene shadow profile). */
@@ -50,6 +64,8 @@ export type MapEnvironmentProps = {
  * menu stage only a plain floor is drawn.
  */
 export function MapEnvironment({
+  blockingVolumes = NO_VOLUMES,
+  walkableSurfaces,
   shadows,
   propShadows = false,
   quality,
@@ -66,7 +82,12 @@ export function MapEnvironment({
   const walkableSizeX = worldBounds.maxX - worldBounds.minX;
   const walkableSizeZ = worldBounds.maxZ - worldBounds.minZ;
 
-  const sandMaterial = useMemo(() => createSandMaterial(quality), [quality]);
+  const groundShade = useMemo(
+    () => buildGroundShade(blockingVolumes, raisedRamps(walkableSurfaces), SIGN_FRAMES),
+    [blockingVolumes, walkableSurfaces],
+  );
+  useEffect(() => () => groundShade.texture.dispose(), [groundShade]);
+  const sandMaterial = useMemo(() => createSandMaterial(quality, groundShade), [groundShade, quality]);
   useEffect(() => () => sandMaterial.dispose(), [sandMaterial]);
   const floorGeometry = useMemo(
     () => buildRangeFloorGeometry(walkableCenterX, walkableCenterZ, walkableSizeX, walkableSizeZ),
@@ -171,11 +192,7 @@ export function MapCollisionGeometry({
   receiveShadows: boolean;
 }) {
   const geometry = useMemo(() => {
-    const ramps = (walkableSurfaces ?? []).filter(
-      (surface): surface is WalkableRamp =>
-        surface.kind === "ramp" && Math.max(surface.startY, surface.endY) > 0,
-    );
-    return buildGreyboxGeometry(blockingVolumes ?? [], ramps);
+    return buildGreyboxGeometry(blockingVolumes ?? [], raisedRamps(walkableSurfaces));
   }, [blockingVolumes, walkableSurfaces]);
   const trimGeometry = useMemo(
     () => buildTrimGeometry(blockingVolumes ?? []),
@@ -236,6 +253,8 @@ export function PracticeMapEnvironment({
   return (
     <>
       <MapEnvironment
+        blockingVolumes={practiceMap.blockingVolumes}
+        walkableSurfaces={practiceMap.walkableSurfaces}
         shadows={shadows}
         propShadows={structureShadows}
         quality={quality}
