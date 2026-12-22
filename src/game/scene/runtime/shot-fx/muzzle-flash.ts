@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { getWeapon, type WeaponClass, type WeaponId } from "../../../weapons/catalog";
+import { ADS_READY_T } from "../../../weapons/ads";
 import { viewModelScale } from "../view-model";
 import { fxAim, fxSeconds, fxTime } from "./instance-ring";
 
@@ -33,23 +34,23 @@ const CLASS_STYLE: Record<WeaponClass, FlashStyle> = {
   sidearm: { radius: 0.1, tongue: 0.13, rays: 5, jets: 0, fill: 0.35, strength: 0.9, durationMs: 36 },
   smg: { radius: 0.1, tongue: 0.17, rays: 5, jets: 0, fill: 0.25, strength: 0.9, durationMs: 34 },
   rifle: { radius: 0.14, tongue: 0.26, rays: 6, jets: 0.25, fill: 0.2, strength: 1, durationMs: 40 },
-  shotgun: { radius: 0.2, tongue: 0.36, rays: 9, jets: 0, fill: 0.8, strength: 1, durationMs: 60 },
+  shotgun: { radius: 0.17, tongue: 0.36, rays: 9, jets: 0, fill: 0.8, strength: 1, durationMs: 60 },
   sniper: { radius: 0.24, tongue: 0.42, rays: 6, jets: 1, fill: 0.35, strength: 1, durationMs: 60 },
   heavy: { radius: 0.18, tongue: 0.3, rays: 7, jets: 0.35, fill: 0.45, strength: 1, durationMs: 42 },
 };
 
 const GUN_STYLE: Partial<Record<WeaponId, Partial<FlashStyle>>> = {
   hornet: { radius: 0.085, tongue: 0.1, durationMs: 30 },
-  anvil: { radius: 0.17, tongue: 0.24, rays: 7, jets: 0.5, fill: 0.6, strength: 1, durationMs: 55 },
+  anvil: { radius: 0.145, tongue: 0.24, rays: 7, jets: 0.5, fill: 0.6, strength: 1, durationMs: 55 },
   // Suppressed: a dull glow in the end cap and nothing else.
   hush: { radius: 0.03, tongue: 0, fill: 1, strength: 0.3, durationMs: 26 },
   forge: { radius: 0.16, tongue: 0.3, rays: 5, jets: 0.15, fill: 0.35 },
   tally: { radius: 0.17, tongue: 0.32, jets: 0.6, durationMs: 48 },
 };
 
-/** Share of the hip size and brightness left while aiming. */
-const AIMED_SIZE = 0.75;
-const AIMED_STRENGTH = 0.7;
+/** Size and brightness while aiming, against the hip: the middle is cut out, so the rest reaches further. */
+const AIMED_SIZE = 1.1;
+const AIMED_STRENGTH = 0.65;
 
 const uniforms = {
   uTime: fxTime,
@@ -144,9 +145,10 @@ const fragmentShader = /* glsl */ `
     }
     heat *= uShot.w * (1.0 - vAge * vAge);
 
-    // Clear of the middle of the screen: the target is there.
+    // Clear of the middle of the screen: the target is there. While aiming also
+    // nothing above the sight line, where the rays would hang in the air.
     float middle = length(vScreen);
-    heat *= mix(smoothstep(0.03, 0.16, middle), smoothstep(0.07, 0.22, middle), uAim);
+    heat *= mix(smoothstep(0.02, 0.1, middle), smoothstep(0.075, 0.19, middle) * (1.0 - smoothstep(-0.12, 0.05, vScreen.y)), uAim);
 
     vec3 color = mix(vec3(0.93, 0.25, 0.03), vec3(1.0, 0.58, 0.14), smoothstep(0.05, 0.4, heat));
     color = mix(color, vec3(1.0, 0.94, 0.72), smoothstep(0.35, 0.95, heat));
@@ -196,6 +198,9 @@ function flashStyle(id: WeaponId): FlashStyle {
 export function fireMuzzleFlash(id: WeaponId, nowMs: number): void {
   const aimT = fxAim.value;
   const style = flashStyle(id);
+  // Fired through a full-screen scope: the shot takes the view out of it, and a
+  // flash of a shot from the scope would then sit on top of the target.
+  if (getWeapon(id).model === "sniper" && aimT > ADS_READY_T) return;
   const size = (0.85 + Math.random() * 0.3) * THREE.MathUtils.lerp(1, AIMED_SIZE, aimT);
   uniforms.uShot.value.set(
     fxSeconds(nowMs),
