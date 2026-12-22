@@ -12,7 +12,6 @@ Downloaded on 2026-12-12 from Poly Haven (1K JPG maps, `https://dl.polyhaven.org
 
 | Files | Source | Author | License |
 | --- | --- | --- | --- |
-| `sand_01_diff_1k.jpg`, `sand_01_diff_512.jpg`, `sand_01_nor_gl_1k.jpg` | [Sand 01](https://polyhaven.com/a/sand_01) (Poly Haven) | Rob Tuytel | CC0 1.0 |
 | `aerial_beach_01_nor_gl_1k.jpg` | [Aerial Beach 01](https://polyhaven.com/a/aerial_beach_01) (Poly Haven) | Rob Tuytel | CC0 1.0 |
 | `concrete_wall_008_diff_1k.jpg`, `concrete_wall_008_diff_512.jpg`, `concrete_wall_008_nor_gl_1k.jpg` | [Concrete Wall 008](https://polyhaven.com/a/concrete_wall_008) (Poly Haven) | Dario Barresi, Charlotte Baglioni | CC0 1.0 |
 | `weathered_planks_diff_1k.jpg`, `weathered_planks_diff_512.jpg`, `weathered_planks_nor_gl_1k.jpg` | [Weathered Planks](https://polyhaven.com/a/weathered_planks) (Poly Haven) | Dario Barresi, Dimitrios Savva | CC0 1.0 |
