@@ -90,7 +90,7 @@ class TriangleSink {
     this.triangle(a, c, d, color, [fa, fc, fd]);
   }
 
-  /** A box; `yaw` turns it about its vertical axis (drawn-only props). */
+  /** A box; `yaw` turns it about its vertical axis (sign boards and their posts). */
   box(center: readonly number[], size: readonly number[], color: THREE.Color, yaw = 0) {
     const [cx, cy, cz] = center;
     const hx = size[0] / 2;
@@ -144,7 +144,7 @@ class TriangleSink {
   }
 }
 
-/** Extra boxes without collision (sign boards, posts) merged with the collision boxes. */
+/** Extra boxes the player walks through (sign boards, posts; bullets stop on them), merged with the collision boxes. */
 export type GreyboxPropBox = {
   center: [number, number, number];
   size: [number, number, number];

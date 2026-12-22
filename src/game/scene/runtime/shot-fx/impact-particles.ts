@@ -8,7 +8,8 @@ import { fxQuad, fxSeconds, fxTime, InstanceRing } from "./instance-ring";
  * What flies off a hit: soft puffs (dust), solid bits (sand grains, concrete
  * chips) and streaks along their own flight (sparks, and the drops in the
  * suit's bright colour when a body is hit), and the burst of light of a drone
- * that breaks. All in one draw call; their whole flight is worked out by the shader from the moment of the hit.
+ * that breaks. All in one draw call; their whole flight is worked out by the
+ * shader from the moment of the hit.
  */
 
 /** The fastest gun at a wall keeps about 130 alive; one shotgun shot starts 72. */

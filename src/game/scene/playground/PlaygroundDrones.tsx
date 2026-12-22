@@ -13,10 +13,11 @@ import { DRONE_FIELD, type DroneSize, PLAYGROUND_DRONES } from "./layout";
  * Playground drones: an original procedural quad drone (bright hull, dark
  * arms and rotor discs), drawn for all drones with one instanced mesh,
  * plus one instanced mesh for break-apart shards. A hit makes the body glow
- * for a moment; a kill bursts through the shot effects (shot-visuals.ts). Each drone is a target-list entry whose hitbox follows the drawn
- * body (hull ellipsoid, two arm boxes and four rotor discs, tested in the
- * drone's own frame by the registry handle's raycast), so shots and kills use
- * the normal path.
+ * for a moment; a kill bursts through the shot effects (shot-visuals.ts). Each
+ * drone is a target-list entry whose hitbox follows the drawn body (hull
+ * ellipsoid, two arm boxes and four rotor discs, tested in the drone's own
+ * frame by the registry handle's raycast), so shots and kills use the normal
+ * path.
  */
 
 const SIZE_SCALE: Record<DroneSize, number> = { large: 1, small: 0.62 };
