@@ -185,7 +185,6 @@ type SceneProps = {
   gameplayInputEnabled: boolean;
   onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
   onPerfMetrics: (metrics: PerfMetrics) => void;
-  onHitMarker: (kind: HitMarkerKind, damage: number, targetId: string) => void;
   onWeaponEquippedChange: (equipped: boolean) => void;
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;
@@ -313,7 +312,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   gameplayInputEnabled,
   onPlayerSnapshot,
   onPerfMetrics,
-  onHitMarker,
   onWeaponEquippedChange,
   onActiveWeaponChange,
   onSniperRechamberChange,
@@ -385,9 +383,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   );
 
   const phaseProgress = clamp01(presentation.phaseProgress);
-  const worldTheme = clamp01(
-    presentation.worldTheme - presentation.killPulse * 0.08,
-  );
+  const worldTheme = clamp01(presentation.worldTheme);
   const rangeThemeBlend = clamp01(presentation.worldTheme);
   // Sun shadows only once the live world is showing (not on the menu stage).
   const sunShadows = settings.shadows && worldTheme > 0.6;
@@ -705,7 +701,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         onResetTargets={handleResetTargets}
         onPlayerSnapshot={onPlayerSnapshot}
         onPerfMetrics={onPerfMetrics}
-        onHitMarker={onHitMarker}
         onWeaponEquippedChange={onWeaponEquippedChange}
         onActiveWeaponChange={onActiveWeaponChange}
         onSniperRechamberChange={onSniperRechamberChange}

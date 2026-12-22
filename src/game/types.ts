@@ -407,7 +407,6 @@ export type ScenePresentation = {
   pickupReveal: number;
   targetReveal: number;
   inputEnabled: boolean;
-  killPulse: number;
 };
 
 export type TargetState = {

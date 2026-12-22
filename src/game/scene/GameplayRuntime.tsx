@@ -166,6 +166,7 @@ import {
 import { registerShadowCaster } from "./runtime/shadow-casters";
 import { notifyBulletHit, resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
 import { footstepSurfaceAt } from "./beach/beach-layout";
+import { showHit } from "../hud/hit-events";
 import { publishSpread } from "../hud/spread-readout";
 import { ADS_RAISE_MS, ADS_READY_T } from "../weapons/ads";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
@@ -261,7 +262,6 @@ type GameplayRuntimeProps = {
   onResetTargets: () => void;
   onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
   onPerfMetrics: (metrics: PerfMetrics) => void;
-  onHitMarker: (kind: HitMarkerKind, damage: number, targetId: string) => void;
   onWeaponEquippedChange: (equipped: boolean) => void;
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;
@@ -395,7 +395,6 @@ export const GameplayRuntime = forwardRef<
   onResetTargets,
   onPlayerSnapshot,
   onPerfMetrics,
-  onHitMarker,
   onWeaponEquippedChange,
   onActiveWeaponChange,
   onSniperRechamberChange,
@@ -480,7 +479,6 @@ export const GameplayRuntime = forwardRef<
   const perfCallbackRef = useRef(onPerfMetrics);
   const targetHitCallbackRef = useRef(onTargetHit);
   const resetTargetsCallbackRef = useRef(onResetTargets);
-  const hitMarkerCallbackRef = useRef(onHitMarker);
   const weaponEquippedCallbackRef = useRef(onWeaponEquippedChange);
   const activeWeaponCallbackRef = useRef(onActiveWeaponChange);
   const sniperRechamberCallbackRef = useRef(onSniperRechamberChange);
@@ -671,10 +669,6 @@ export const GameplayRuntime = forwardRef<
   useEffect(() => {
     resetTargetsCallbackRef.current = onResetTargets;
   }, [onResetTargets]);
-
-  useEffect(() => {
-    hitMarkerCallbackRef.current = onHitMarker;
-  }, [onHitMarker]);
 
   useEffect(() => {
     weaponEquippedCallbackRef.current = onWeaponEquippedChange;
@@ -3067,7 +3061,7 @@ export const GameplayRuntime = forwardRef<
           : hitType === "head"
           ? "head"
           : "body";
-        hitMarkerCallbackRef.current(markerKind, resolvedDamage, resolvedTargetHit.id);
+        showHit(markerKind, resolvedDamage, resolvedTargetHit.id);
         if (killed) {
           audio.playKill();
         }

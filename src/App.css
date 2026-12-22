@@ -679,13 +679,8 @@ code {
   width: clamp(10px, 0.95vw, 14px);
   height: clamp(10px, 0.95vw, 14px);
   transform: translate(-50%, -50%);
+  /* Shown, popped and faded by hud/HitFeedback.tsx, once per hit. */
   opacity: 0;
-  transition: opacity 80ms ease;
-}
-
-.hit-marker.visible {
-  opacity: 1;
-  animation: hit-marker-pop 140ms ease-out;
 }
 
 .hit-marker::before,
@@ -730,20 +725,6 @@ code {
     drop-shadow(0 0 14px rgba(255, 171, 66, 0.55));
 }
 
-@keyframes hit-marker-pop {
-  0% {
-    transform: translate(-50%, -50%) scale(0.84);
-    opacity: 0;
-  }
-  55% {
-    transform: translate(-50%, -50%) scale(1.08);
-    opacity: 1;
-  }
-  100% {
-    transform: translate(-50%, -50%) scale(1);
-    opacity: 1;
-  }
-}
 
 .damage-numbers-container {
   position: absolute;
@@ -803,11 +784,19 @@ code {
   }
 }
 
+/* 0 to 1 and back on a kill, animated by hud/HitFeedback.tsx. */
+@property --kill-pulse {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
 .kill-pulse-overlay {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0;
+  visibility: hidden;
+  opacity: calc(var(--kill-pulse) * 0.72);
   z-index: 24;
   overflow: hidden;
   border-radius: inherit;

@@ -33,7 +33,6 @@ import { countProbeRender } from "./scene/runtime/perf-probe";
 import type { WeaponLoadout } from "./weapons/catalog";
 import {
   type AimingState,
-  type HitMarkerKind,
   type SceneHandle,
   Scene,
 } from "./scene/SceneCanvas";
@@ -64,6 +63,7 @@ import { AudioTab } from "./settings/tabs/AudioTab";
 import { ControlsTab } from "./settings/tabs/ControlsTab";
 import { CrosshairTab } from "./settings/tabs/CrosshairTab";
 import { GraphicsTab } from "./settings/tabs/GraphicsTab";
+import { HitFeedback, KillPulse } from "./hud/HitFeedback";
 import { setSpreadElement } from "./hud/spread-readout";
 import { ImportsTab } from "./settings/tabs/ImportsTab";
 import { SensitivityTab } from "./settings/tabs/SensitivityTab";
@@ -72,7 +72,6 @@ const BOOT_REVEAL_WORLD_START = 0.84;
 const ENTER_TRANSITION_MS = 1800;
 const RETURN_TRANSITION_MS = 1350;
 const RETURN_RESET_PROGRESS = 0.58;
-const KILL_PULSE_MS = 450;
 /** Lock loss and the Escape key event of one press arrive within this time. */
 const SAME_KEY_PRESS_MS = 150;
 /** Controls that use Enter themselves. A slider or switch does not, so there it resumes. */
@@ -87,13 +86,6 @@ function easeInOutCubic(value: number) {
   return value < 0.5
     ? 4 * value * value * value
     : 1 - Math.pow(-2 * value + 2, 3) / 2;
-}
-
-function resolveKillPulseAmount(progress: number) {
-  if (progress <= 0.35) {
-    return easeInOutCubic(progress / 0.35);
-  }
-  return 1 - easeInOutCubic((progress - 0.35) / 0.65);
 }
 
 function resolveUiAudioButton(target: EventTarget | null) {
@@ -155,7 +147,6 @@ const BOOT_PRESENTATION: ScenePresentation = {
   pickupReveal: 1,
   targetReveal: 1,
   inputEnabled: false,
-  killPulse: 0,
 };
 
 function resolveBootRevealPresentation(progress: number): ScenePresentation {
@@ -170,7 +161,6 @@ function resolveBootRevealPresentation(progress: number): ScenePresentation {
     pickupReveal: 0,
     targetReveal: 0,
     inputEnabled: false,
-    killPulse: 0,
   };
 }
 
@@ -295,19 +285,6 @@ export function GameRoot({
   const pauseMenuOpenRef = useRef(false);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
-  const [killPulseToken, setKillPulseToken] = useState(0);
-  const [killPulseAmount, setKillPulseAmount] = useState(0);
-  const [hitMarker, setHitMarker] = useState<
-    { until: number; kind: HitMarkerKind }
-  >({
-    until: 0,
-    kind: "body",
-  });
-  const [damageNumbers, setDamageNumbers] = useState<
-    Array<{ id: number; targetId: string; damage: number; kind: HitMarkerKind; until: number }>
-  >([]);
-  const damageNumberIdRef = useRef(0);
-  const damageNumberTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const [settingsImportDraft, setSettingsImportDraft] = useState("");
   const returnResetDoneRef = useRef(false);
   const enteredPlayingAtRef = useRef(0);
@@ -499,8 +476,7 @@ export function GameRoot({
       ) {
         returnResetDoneRef.current = true;
         sceneRef.current?.resetForMenu();
-        setHitMarker({ until: 0, kind: "body" });
-      }
+          }
 
       if (progress >= 1) {
         if (phase === "entering") {
@@ -533,28 +509,6 @@ export function GameRoot({
     setPhase("menu");
     setBootRevealComplete(true);
   }, [bootRevealComplete, booting]);
-
-  useEffect(() => {
-    if (killPulseToken <= 0) {
-      return;
-    }
-
-    const startedAt = performance.now();
-    let rafId = 0;
-
-    const tick = (now: number) => {
-      const progress = clamp01((now - startedAt) / KILL_PULSE_MS);
-      setKillPulseAmount(resolveKillPulseAmount(progress));
-      if (progress >= 1) {
-        setKillPulseAmount(0);
-        return;
-      }
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [killPulseToken]);
 
   const showPauseMenu = phase === "playing" && pauseMenuOpen;
   const showSettingsModal = menuSettingsOpen || showPauseMenu;
@@ -645,8 +599,7 @@ export function GameRoot({
       setMenuSettingsOpen(false);
       setPauseMenu(false);
       setBindingCapture(null);
-      setHitMarker({ until: 0, kind: "body" });
-      enteredPlayingAtRef.current = performance.now();
+        enteredPlayingAtRef.current = performance.now();
       setPhase("playing");
     });
     attemptGameplayResume();
@@ -692,49 +645,8 @@ export function GameRoot({
     setPauseMenu(false);
     sceneRef.current?.releasePointerLock();
     sceneRef.current?.resetForMenu();
-    setHitMarker({ until: 0, kind: "body" });
     setPhase("menu");
   }, [setPauseMenu]);
-
-  const handleHitMarker = useCallback(
-    (kind: HitMarkerKind, damage: number, targetId: string) => {
-      const now = performance.now();
-      setHitMarker({
-        kind,
-        until: now + (kind === "kill" ? 170 : kind === "head" ? 120 : 90),
-      });
-
-      // Clear existing cleanup timer so accumulation isn't cut short
-      const existingTimer = damageNumberTimersRef.current.get(targetId);
-      if (existingTimer !== undefined) clearTimeout(existingTimer);
-
-      setDamageNumbers((prev) => {
-        const cleaned = prev.filter((d) => d.until > now);
-        const existing = cleaned.find((d) => d.targetId === targetId);
-        if (existing) {
-          return cleaned.map((d) =>
-            d.targetId === targetId
-              ? { ...d, damage: d.damage + damage, kind, until: now + 800 }
-              : d
-          );
-        }
-        const id = ++damageNumberIdRef.current;
-        return [...cleaned, { id, targetId, damage, kind, until: now + 800 }];
-      });
-
-      const timer = setTimeout(() => {
-        damageNumberTimersRef.current.delete(targetId);
-        setDamageNumbers((prev) => prev.filter((d) => d.targetId !== targetId));
-      }, 820);
-      damageNumberTimersRef.current.set(targetId, timer);
-
-      if (kind === "kill" && phase === "playing") {
-        setKillPulseAmount(0);
-        setKillPulseToken((previous) => previous + 1);
-      }
-    },
-    [phase],
-  );
 
   const settingsProfileJson = useMemo(
     () =>
@@ -931,12 +843,6 @@ export function GameRoot({
     }
   }, [phase]);
 
-  useEffect(() => {
-    if (phase !== "playing") {
-      setHitMarker({ until: 0, kind: "body" });
-    }
-  }, [phase]);
-
   const scenePresentation = useMemo<ScenePresentation>(() => {
     const progress = clamp01(phaseProgress);
     switch (phase) {
@@ -948,7 +854,6 @@ export function GameRoot({
           pickupReveal: 0,
           targetReveal: 0,
           inputEnabled: false,
-          killPulse: 0,
         };
       case "bootReveal":
         return resolveBootRevealPresentation(progress);
@@ -960,7 +865,6 @@ export function GameRoot({
           pickupReveal: easeInOutCubic(clamp01((progress - 0.55) / 0.18)),
           targetReveal: easeInOutCubic(clamp01((progress - 0.72) / 0.18)),
           inputEnabled: false,
-          killPulse: 0,
         };
       case "returning":
         return {
@@ -970,7 +874,6 @@ export function GameRoot({
           pickupReveal: 1 - easeInOutCubic(clamp01((progress - 0.12) / 0.28)),
           targetReveal: 1 - easeInOutCubic(clamp01((progress - 0.08) / 0.24)),
           inputEnabled: false,
-          killPulse: 0,
         };
       case "playing":
       default:
@@ -981,10 +884,9 @@ export function GameRoot({
           pickupReveal: 1,
           targetReveal: 1,
           inputEnabled: true,
-          killPulse: killPulseAmount,
         };
     }
-  }, [killPulseAmount, phase, phaseProgress]);
+  }, [phase, phaseProgress]);
 
   const bootRevealPending = !booting && !bootRevealComplete;
   const renderedPresentation = booting
@@ -993,7 +895,6 @@ export function GameRoot({
     ? resolveBootRevealPresentation(phase === "bootReveal" ? phaseProgress : 0)
     : scenePresentation;
 
-  const hitMarkerVisible = hitMarker.until > performance.now();
   const isAimingDownSight = aimingState.ads && phase === "playing" && !isGameplayPaused;
   // `scoped` turns on with the aimed accuracy: the scope never lies about it.
   const scopeVisible = isAimingDownSight && aimingState.scoped;
@@ -1151,7 +1052,6 @@ export function GameRoot({
         gameplayInputEnabled={!pauseMenuOpen && !gunPickerOpen && phase === "playing"}
         onPerfMetrics={publishPerfMetrics}
         onPlayerSnapshot={setPlayer}
-        onHitMarker={handleHitMarker}
         onWeaponEquippedChange={setWeaponEquipped}
         onActiveWeaponChange={setActiveWeapon}
         onSniperRechamberChange={setSniperRechamber}
@@ -1268,34 +1168,7 @@ export function GameRoot({
             : null}
           {combatHudVisible && !isGameplayPaused
             ? (
-              <div
-                className={`hit-marker ${
-                  hitMarkerVisible ? "visible" : ""
-                } ${hitMarker.kind}`}
-              />
-            )
-            : null}
-          {combatHudVisible && !isGameplayPaused && damageNumbers.length > 0
-            ? (
-              <div className="damage-numbers-container">
-                {damageNumbers.map((dn) => {
-                  const fontSize = Math.min(
-                    48,
-                    18 + dn.damage * 0.2,
-                  );
-                  return (
-                    <div
-                      key={dn.id}
-                      className={`damage-number ${dn.kind}`}
-                      style={
-                        { "--dmg-font-size": `${fontSize}px` } as CSSProperties
-                      }
-                    >
-                      {Math.round(dn.damage)}
-                    </div>
-                  );
-                })}
-              </div>
+              <HitFeedback />
             )
             : null}
           {showSettingsModal
@@ -1563,13 +1436,7 @@ export function GameRoot({
           <p className="click-to-continue-label">Click or press Enter to continue</p>
         </div>
       ) : null}
-      <div
-        className="kill-pulse-overlay"
-        style={{
-          opacity: killPulseAmount * 0.72,
-          ["--kill-pulse" as string]: `${killPulseAmount}`,
-        }}
-      />
+      {combatHudVisible && !isGameplayPaused ? <KillPulse /> : null}
     </div>
   );
 }
