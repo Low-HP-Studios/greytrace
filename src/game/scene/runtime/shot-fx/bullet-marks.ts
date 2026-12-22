@@ -10,7 +10,9 @@ import type { BulletSurface } from "./bullet-surface";
  * A mark lies exactly on the surface (no gap to see from the side). Only its
  * depth is pulled towards the camera, by a little more than the depth buffer
  * can tell apart at that distance, so it never flickers. It is cut off at the
- * edge of the face it is on, so nothing hangs over a corner.
+ * edge of the face it is on, so nothing hangs over a corner. A mesh with raised
+ * parts on its face (the switch plates) says how high they stand in
+ * `userData.bulletMarkLift`, in metres, and its marks are drawn over them.
  */
 
 /** Enough for the fastest gun: about 145 shots in one mark's life. */
@@ -32,7 +34,7 @@ const vertexShader = /* glsl */ `
   attribute vec4 fxAt;     // xyz, start time
   attribute vec4 fxNormal; // xyz, shape seed
   attribute vec4 fxEdge;   // the face around the mark: min and max across, min and max up
-  attribute vec4 fxMark;   // kind, radius, life
+  attribute vec4 fxMark;   // kind, radius, life, height of raised parts on the face
   uniform float uTime;
   varying vec2 vAt;
   varying float vFade;
@@ -58,6 +60,8 @@ const vertexShader = /* glsl */ `
     // Depth only: a few steps of a 24-bit depth buffer nearer.
     float near = projectionMatrix[3][2] / (projectionMatrix[2][2] - 1.0);
     float lift = 0.002 + 4.0 * view.z * view.z / (near * 16777216.0);
+    // Along the line of sight a raised part is further off the face the flatter one looks at it.
+    lift += fxMark.w / max(0.08, abs(dot(normalize(view.xyz), normalize((viewMatrix * vec4(n, 0.0)).xyz))));
     vec4 lifted = projectionMatrix * vec4(view.xyz * (1.0 - lift / length(view.xyz)), 1.0);
     gl_Position.z = lifted.z / lifted.w * gl_Position.w;
   }
@@ -205,4 +209,5 @@ export function spawnBulletMark(
   array[i + 12] = style.kind;
   array[i + 13] = style.radius * (0.85 + Math.random() * 0.3);
   array[i + 14] = style.life;
+  array[i + 15] = (object?.userData.bulletMarkLift as number | undefined) ?? 0;
 }

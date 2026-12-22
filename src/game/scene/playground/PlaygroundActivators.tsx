@@ -44,6 +44,8 @@ const PLATE_DEBOUNCE_MS = 350;
 /** A hit this close to a plate's centre counts for that plate. */
 const PLATE_PICK_RADIUS = 0.75;
 const STRIP_HEIGHT = 0.045;
+/** The ring and the dot stand this far off a plate's face; the label lies between. */
+const RAISED = 0.008;
 
 const LABEL_W = 512;
 const LABEL_H = 128;
@@ -81,17 +83,17 @@ function plateBox(plate: ActivatorPlate, w: number, h: number, d: number, x: num
 /** The lit target ring and centre dot on a plate face. */
 function plateRing(plate: ActivatorPlate): THREE.BufferGeometry[] {
   const { outer, width, dot, y } = RING;
-  const z = 0.004;
+  const z = RAISED / 2;
   // The dot is a diamond: a square turned 45 degrees about the face normal.
-  const dotGeometry = new THREE.BoxGeometry(dot * 2, dot * 2, 0.008);
+  const dotGeometry = new THREE.BoxGeometry(dot * 2, dot * 2, RAISED);
   dotGeometry.rotateZ(Math.PI / 4);
   dotGeometry.translate(0, y, z);
   dotGeometry.applyMatrix4(plateMatrix(plate, _matrix));
   const parts = [
-    plateBox(plate, outer * 2, width, 0.008, 0, y + outer - width / 2, z),
-    plateBox(plate, outer * 2, width, 0.008, 0, y - outer + width / 2, z),
-    plateBox(plate, width, outer * 2 - width * 2, 0.008, -outer + width / 2, y, z),
-    plateBox(plate, width, outer * 2 - width * 2, 0.008, outer - width / 2, y, z),
+    plateBox(plate, outer * 2, width, RAISED, 0, y + outer - width / 2, z),
+    plateBox(plate, outer * 2, width, RAISED, 0, y - outer + width / 2, z),
+    plateBox(plate, width, outer * 2 - width * 2, RAISED, -outer + width / 2, y, z),
+    plateBox(plate, width, outer * 2 - width * 2, RAISED, outer - width / 2, y, z),
     dotGeometry,
   ];
   return parts;
@@ -290,7 +292,7 @@ export function PlaygroundActivators() {
     else stepBotDifficulty();
   }, [centers]);
 
-  const bodyUserData = useMemo(() => ({ bulletHittable: true, bulletSurface: "metal", onBulletHit }), [onBulletHit]);
+  const bodyUserData = useMemo(() => ({ bulletHittable: true, bulletSurface: "metal", bulletMarkLift: RAISED + 0.001, onBulletHit }), [onBulletHit]);
 
   // A switch flashes the section's lights white, then settles on the new colour.
   useFrame((_, delta) => {
