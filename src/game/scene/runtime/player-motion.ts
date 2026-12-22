@@ -7,6 +7,7 @@ import { PEEK_TRAVEL } from "../../anim/upper-body";
 import type { CharacterDefinition } from "../../characters";
 import { loadCharacterClipSet } from "../character-clip-set";
 import { CHARACTER_YAW_OFFSET } from "../scene-constants";
+import { KeptPose } from "./kept-pose";
 import { createPeekRoom, type PeekRoom } from "./peek-room";
 import { createStanceSkeleton, resetStanceArmStretch, type StanceSkeleton } from "./weapon-stance";
 import { createWeaponHandAttach } from "./weapon-visuals";
@@ -91,48 +92,6 @@ const createFrame = (): PlayerMotionFrame => ({
   crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL), viewDrop: 0,
   aimYaw: 0, aimPitch: 0, firstPerson: true,
 });
-
-/** A pose kept or put back: the bones' own rotations, and where the hips are. */
-class KeptPose {
-  private readonly turns: THREE.Quaternion[];
-  private readonly hips = new THREE.Vector3();
-
-  constructor(private readonly bones: readonly THREE.Bone[]) {
-    this.turns = bones.map(() => new THREE.Quaternion());
-  }
-
-  keep(): void {
-    for (let i = 0; i < this.bones.length; i += 1) this.turns[i].copy(this.bones[i].quaternion);
-    this.hips.copy(this.bones[0].position);
-  }
-
-  restore(): void {
-    for (let i = 0; i < this.bones.length; i += 1) this.bones[i].quaternion.copy(this.turns[i]);
-    this.bones[0].position.copy(this.hips);
-  }
-
-  /** The character turned by this much under the pose, which stays where it was. */
-  turn(yaw: number): void {
-    const above = this.bones[0].parent;
-    if (!above || Math.abs(yaw) < 1e-5) return;
-    // The bones above the hips are not animated: their turn is the rest pose's.
-    _q.copy(above.quaternion);
-    _turn.copy(_q).invert().multiply(_q2.setFromAxisAngle(UP, yaw)).multiply(_q);
-    this.turns[0].premultiply(_turn);
-    this.hips.applyQuaternion(_turn);
-  }
-
-  /** Lays this pose over the bones: 1 all of it, 0 nothing. */
-  lay(share: number): void {
-    for (let i = 0; i < this.bones.length; i += 1) this.bones[i].quaternion.slerp(this.turns[i], share);
-    this.bones[0].position.lerp(this.hips, share);
-  }
-}
-
-const UP = new THREE.Vector3(0, 1, 0);
-const _q = new THREE.Quaternion();
-const _q2 = new THREE.Quaternion();
-const _turn = new THREE.Quaternion();
 
 /** One character: made anew when the player changes it. */
 type Player = {
