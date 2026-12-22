@@ -67,7 +67,7 @@ export type WeaponFinish = {
   zones: Partial<Record<FinishZone, ZoneFinish>>;
   /**
    * Guns whose barrel wears the receiver's paint instead of the `barrel` zone's.
-   * Seen along its length, as while aiming, it still shows the factory steel.
+   * While aiming down the sights it still shows the factory steel.
    */
   paintedBarrels?: readonly WeaponId[];
 };

@@ -123,15 +123,27 @@ export function setFinishUniforms(uniforms: FinishUniforms, id: FinishId, gun: W
 
 const VERTEX_HEAD = /* glsl */ `
 attribute vec4 gtFinish;
+uniform float uFinPaintedBarrel;
 varying vec3 vFinPos;
 varying vec3 vFinNormal;
 flat varying int vFinZone;
+flat varying float vFinCover;
 `;
 
 const VERTEX_BODY = /* glsl */ `
 vFinPos = gtFinish.xyz;
 vFinNormal = normal;
 vFinZone = int(gtFinish.w + 0.5);
+// A painted barrel lies right under the sights, so while aiming it goes back to
+// its own dark steel. What tells aiming from every other pose is the eye: it is
+// on the gun's middle plane and close behind the sights. From the hip and in a
+// reload it stays 13 cm or more to the side. (The barrel is part of the gun's
+// body, which has the gun's own axes, in metres.)
+vFinCover = 1.0;
+if (vFinZone == ${FINISH_ZONES.indexOf("barrel")} && uFinPaintedBarrel > 0.5) {
+  vec3 finEye = -(modelViewMatrix[3].xyz * mat3(modelViewMatrix)) / dot(modelViewMatrix[0].xyz, modelViewMatrix[0].xyz);
+  vFinCover = max(smoothstep(0.02, 0.07, abs(finEye.x)), smoothstep(0.3, 0.5, length(finEye)));
+}
 `;
 
 const FRAGMENT_HEAD = /* glsl */ `
@@ -142,12 +154,12 @@ uniform vec4 uFinLine[${ZONES}];
 uniform vec4 uFinSurface[${ZONES}];
 uniform vec4 uFinBox;
 uniform float uFinBandFront;
-uniform float uFinPaintedBarrel;
 uniform sampler2D uFinDetail;
 uniform sampler2D uFinEdge;
 varying vec3 vFinPos;
 varying vec3 vFinNormal;
 flat varying int vFinZone;
+flat varying float vFinCover;
 
 // Value noise. The eight corners are hashed together: written out one by one
 // they made most of the shader's compile time.
@@ -393,15 +405,9 @@ if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
   finColor *= mix(1.0, 0.2, finRear);
   finRough = mix(finRough, max(finRough, 0.62), finRear);
 
-  // A painted barrel lies right under the sights: aiming looks along it, and
-  // there it goes back to its own dark steel.
-  float finCover = 1.0;
-  if (vFinZone == ${FINISH_ZONES.indexOf("barrel")} && uFinPaintedBarrel > 0.5) {
-    finCover = smoothstep(0.1, 0.18, abs(dot(normalize(vNormal), normalize(vViewPosition))));
-  }
-  diffuseColor.rgb = mix(diffuseColor.rgb, finColor, finCover);
-  roughnessFactor = mix(roughnessFactor, clamp(finRough, 0.08, 1.0), finCover);
-  metalnessFactor = mix(metalnessFactor, clamp(finMetal, 0.0, 1.0), finCover);
+  diffuseColor.rgb = mix(diffuseColor.rgb, finColor, vFinCover);
+  roughnessFactor = mix(roughnessFactor, clamp(finRough, 0.08, 1.0), vFinCover);
+  metalnessFactor = mix(metalnessFactor, clamp(finMetal, 0.0, 1.0), vFinCover);
 }
 `;
 
