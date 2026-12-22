@@ -54,8 +54,8 @@ const vertexShader = /* glsl */ `
     vec3 across = cross(axis, center.xyz);
     float size = length(across);
     across = size > 1e-6 ? across / size : vec3(1.0, 0.0, 0.0);
-    // At least about 1.5 px to each side on a 1080-line screen.
-    float halfWidth = max(0.005, -center.z * 0.0028 / projectionMatrix[1][1]);
+    // At least about 1.7 px to each side on a 1080-line screen.
+    float halfWidth = max(0.005, -center.z * 0.0031 / projectionMatrix[1][1]);
     gl_Position = projectionMatrix * vec4(center.xyz + across * position.x * halfWidth, 1.0);
     vScreen = gl_Position.xy / gl_Position.w * vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0);
   }
@@ -76,7 +76,7 @@ const fragmentShader = /* glsl */ `
       * exp(-vBehind / ${GLOW_LENGTH.toFixed(1)})
       * vBright
       // While aiming the target is in the middle, and the streak ends there.
-      * mix(1.0, smoothstep(0.02, 0.2, length(vScreen)), uAim);
+      * mix(1.0, 0.8 * smoothstep(0.05, 0.32, length(vScreen)), uAim);
     alpha = min(alpha, 0.95);
     gl_FragColor = vec4(color, alpha);
     #include <colorspace_fragment>
@@ -108,5 +108,5 @@ export function spawnTracer(id: WeaponId, from: THREE.Vector3, to: THREE.Vector3
   array[i + 3] = fxSeconds(nowMs);
   to.toArray(array, i + 4);
   // Eight pellets together must not turn into a bright fan.
-  array[i + 7] = getWeapon(id).pellets ? 0.6 : id === "hush" ? 0.7 : 1.15;
+  array[i + 7] = getWeapon(id).pellets ? 0.7 : id === "hush" ? 0.8 : 1.5;
 }
