@@ -266,7 +266,7 @@ export class HumanMotion {
     }
     let changed = begins;
     if (mode === "move") changed = this.goOn(input, speed, begins, was, dt);
-    else if (mode === "air") this.fly(input, speed, begins, was, dt);
+    else if (mode === "air") changed = this.fly(input, speed, begins, was, dt);
     else if (mode === "slide") this.slide(input, speed, begins || fresh, dt);
     else {
       this.idle = (this.idle + dt / IDLE_SECONDS) % 1;
@@ -451,7 +451,7 @@ export class HumanMotion {
         // The legs may turn to a new way meanwhile: this foot has to wait for its step.
         if (moves && !changed) one.yaw += wasYaw[i] - pose.feet[i].yaw;
       }
-      this.rollSlip(i, one, moves && planted, changed || !wasPlanted[i]);
+      this.rollSlip(i, one, moves && planted, changed);
       pivot[i] = moves && planted ? clamp(pivot[i] + one.yaw, -MOST_PIVOT, MOST_PIVOT) : pivot[i] * Math.exp(-dt / PIVOT_SECONDS);
       wasPlanted[i] = planted;
       wasYaw[i] = pose.feet[i].yaw;
@@ -463,7 +463,7 @@ export class HumanMotion {
    * A foot rolls over its ball the way it points, not the way the legs do: what that is
    * off (metres), kept from frame to frame.
    */
-  private rollSlip(i: number, slip: Slip, planted: boolean, starts: boolean): void {
+  private rollSlip(i: number, slip: Slip, planted: boolean, changed: boolean): void {
     const { pose, body, blend, roll } = this;
     const leg = body.legs[i];
     const { yaw, pitch } = pose.feet[i];
@@ -472,10 +472,10 @@ export class HumanMotion {
       was.set(0, 0);
       return;
     }
-    rollAnkle(leg, 0, 0, yaw + blend.offYaw(i), pitch, _rolled);
+    rollAnkle(leg, 0, 0, changed ? blend.shownYaw(i) : yaw + blend.offYaw(i), pitch, _rolled);
     const { x, z } = _rolled;
     rollAnkle(leg, 0, 0, yaw, pitch, _rolled);
-    if (!starts) {
+    if (!changed && this.wasPlanted[i]) {
       slip.x += x - _rolled.x - was.x;
       slip.z += z - _rolled.z - was.y;
     }
@@ -531,8 +531,10 @@ export class HumanMotion {
 
   // ── Off the ground, and sliding ──
 
-  private fly(input: HumanMotionInput, speed: number, begins: boolean, was: HumanMode, dt: number): void {
+  /** Returns whether the legs do something else than in the last frame. */
+  private fly(input: HumanMotionInput, speed: number, begins: boolean, was: HumanMode, dt: number): boolean {
     const { pose, body, air, heading } = this;
+    const { way } = heading;
     this.steer(input, speed, this.fresh || (begins && was !== "move"), dt);
     if (begins || this.fresh) air.begin(this.leadingFoot(was), input.verticalSpeed);
     air.update(input.verticalSpeed);
@@ -549,6 +551,8 @@ export class HumanMotion {
     air.trunk(pose, input.verticalSpeed, input.aim);
     body.placeTrunk(pose);
     air.legs(body, input.crouch, heading.legYaw, heading.way, running, pose.feet);
+    // Turning the view in the air can swing the travel behind the body.
+    return begins || way !== heading.way;
   }
 
   private slide(input: HumanMotionInput, speed: number, begins: boolean, dt: number): void {

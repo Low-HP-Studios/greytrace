@@ -118,6 +118,10 @@ export class PoseBlend {
     return this.shown[footStart(foot) + 1];
   }
 
+  shownYaw(foot: number): number {
+    return this.shown[footStart(foot) + 2];
+  }
+
   /** Forget everything: the next pose stands as it is. */
   reset(): void {
     this.started = false;
