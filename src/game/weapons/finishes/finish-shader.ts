@@ -128,24 +128,26 @@ varying vec3 vFinPos;
 varying vec3 vFinNormal;
 flat varying int vFinZone;
 
-float finHash(vec3 p) {
-  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
-  p += dot(p, p.yxz + 33.33);
-  return fract((p.x + p.y) * p.z);
-}
-
+// Value noise. The eight corners are hashed together: written out one by one
+// they made most of the shader's compile time.
 float finNoise(vec3 p) {
   vec3 i = floor(p);
   // Not fract(p): on a flat face that lies on a whole number, the compiler may
   // round p differently in floor and fract, and single pixels jump a full cell.
   vec3 f = p - i;
   f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-  return mix(
-    mix(mix(finHash(i), finHash(i + vec3(1, 0, 0)), f.x),
-        mix(finHash(i + vec3(0, 1, 0)), finHash(i + vec3(1, 1, 0)), f.x), f.y),
-    mix(mix(finHash(i + vec3(0, 0, 1)), finHash(i + vec3(1, 0, 1)), f.x),
-        mix(finHash(i + vec3(0, 1, 1)), finHash(i + vec3(1, 1, 1)), f.x), f.y),
+  vec4 x = fract((i.x + vec4(0, 1, 0, 1)) * 0.1031);
+  vec4 y = fract((i.y + vec4(0, 0, 1, 1)) * 0.1030);
+  vec2 z = fract((i.z + vec2(0, 1)) * 0.0973);
+  vec4 mixed = x * (y + 33.33) + y * (x + 33.33);
+  vec4 rear = mixed + z.x * (z.x + 33.33);
+  vec4 front = mixed + z.y * (z.y + 33.33);
+  vec4 corners = mix(
+    fract((x + y + rear * 2.0) * (z.x + rear)),
+    fract((x + y + front * 2.0) * (z.y + front)),
     f.z);
+  vec2 edges = mix(corners.xy, corners.zw, f.y);
+  return mix(edges.x, edges.y, f.x);
 }
 
 // Distance in mm to the nearest whole number of a field that changes by
@@ -162,7 +164,13 @@ float finLine(float distanceMm, float widthMm, float pixelMm) {
 }
 `;
 
+/**
+ * Written to compile fast (a slow shader holds up the page when a gun is first
+ * drawn): the patterns share one noise loop, and gradients are worked out
+ * outside the branches, or the compiler has to run every branch.
+ */
 const FRAGMENT_BODY = /* glsl */ `
+float finEdge = texture2D(uFinEdge, vRoughnessMapUv).r;
 if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
   vec4 finBase = uFinBase[vFinZone];
   vec4 finSecond = uFinSecond[vFinZone];
@@ -188,12 +196,51 @@ if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
   else { q = p.xy + 37.0; qx = px.xy; qy = py.xy; }
   const float finTile = 1.0 / ${DETAIL_TILE_MM.toFixed(1)};
   vec4 finDetail = textureGrad(uFinDetail, q * finTile, qx * finTile, qy * finTile);
-  float edgeMm = texture2D(uFinEdge, vRoughnessMapUv).r * ${EDGE_RANGE_MM.toFixed(1)} / uFinBox.z;
+  float edgeMm = finEdge * ${EDGE_RANGE_MM.toFixed(1)} / uFinBox.z;
   float finOcclusion = texelRoughness.r;
 
   // Across the gun: climbs the sides and runs in over the top to the middle,
   // so a raked band meets its mirror image in a chevron.
   float finRise = p.y - abs(p.x);
+  vec3 finGrain = p;
+  // Wood grain runs along the barrel, and down a grip.
+  bool finUpright = vFinZone == ${FINISH_ZONES.indexOf("grip")};
+  if (finUpright) finGrain = vec3(p.x, p.z + p.y * 0.25, p.y);
+
+  // Up to three layers of slow noise, each pattern at its own sizes.
+  int finLayers = 0;
+  vec3 finAt0 = p;
+  vec3 finAt1 = p;
+  if (finPattern == ${FINISH_PATTERNS.contours}) {
+    finLayers = 2;
+    finAt0 = p / 52.0 + 3.0;
+    finAt1 = p / 21.0 + 11.0;
+  } else if (finPattern == ${FINISH_PATTERNS.crackle}) {
+    finLayers = 2;
+    finAt0 = p / 17.0;
+    finAt1 = finAt0 + 31.0;
+  } else if (finPattern == ${FINISH_PATTERNS.heat}) {
+    finLayers = 1;
+    finAt0 = p / 34.0;
+  } else if (finPattern == ${FINISH_PATTERNS.timber}) {
+    finLayers = 1;
+    finAt0 = finGrain / vec3(26.0, 26.0, 150.0);
+  } else if (finPattern == ${FINISH_PATTERNS.ripples}) {
+    finLayers = 3;
+    finAt0 = p / vec3(70.0, 70.0, 60.0);
+    finAt1 = p / 22.0 + 5.0;
+  }
+  vec3 finSlow = vec3(0.0);
+  for (int layer = 0; layer < finLayers; layer++) {
+    float noise = finNoise(layer == 0 ? finAt0 : layer == 1 ? finAt1 : p / 55.0 + 21.0);
+    if (layer == 0) finSlow.x = noise;
+    else if (layer == 1) finSlow.y = noise;
+    else finSlow.z = noise;
+  }
+  vec2 finSlowStep0 = vec2(dFdx(finSlow.x), dFdy(finSlow.x));
+  vec2 finSlowStep1 = vec2(dFdx(finSlow.y), dFdy(finSlow.y));
+  vec2 finRiseStep = vec2(dFdx(finRise), dFdy(finRise));
+
   vec3 finColor = finBase.rgb;
   float finRough = finSurface.x;
   float finMetal = finSurface.y;
@@ -202,8 +249,8 @@ if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
     finColor *= 0.93 + 0.14 * finDetail.r;
     finRough += (finDetail.r - 0.5) * 0.1;
   } else if (finPattern == ${FINISH_PATTERNS.contours}) {
-    float depth = (finNoise(p / 52.0 + 3.0) * 0.72 + finNoise(p / 21.0 + 11.0) * 0.28) * 11.0;
-    float slope = length(vec2(dFdx(depth), dFdy(depth))) / mm;
+    float depth = (finSlow.x * 0.72 + finSlow.y * 0.28) * 11.0;
+    float slope = length(finSlowStep0 * 0.72 + finSlowStep1 * 0.28) * 11.0 / mm;
     float level = clamp((floor(depth) - 2.0) / 6.0, 0.0, 1.0);
     finColor = mix(finBase.rgb, finSecond.rgb, level * level);
     finColor *= 0.95 + 0.1 * finDetail.g;
@@ -230,7 +277,7 @@ if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
     finRough += (finDetail.r - 0.5) * 0.06;
   } else if (finPattern == ${FINISH_PATTERNS.crackle}) {
     // Two nets bent by slow noise: long cracks, and finer ones that come and go.
-    vec2 bend = vec2(finNoise(p / 17.0), finNoise(p / 17.0 + 31.0)) * 9.0 + (finDetail.r - 0.5) * 3.0;
+    vec2 bend = finSlow.xy * 9.0 + (finDetail.r - 0.5) * 3.0;
     vec2 at = (q + bend) * finTile * 0.62;
     vec4 net = textureGrad(uFinDetail, at, qx * finTile * 0.62, qy * finTile * 0.62);
     vec4 finer = textureGrad(uFinDetail, at.yx * 2.9 + 0.37, qx.yx * finTile * 1.8, qy.yx * finTile * 1.8);
@@ -247,7 +294,7 @@ if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
     finRough += max(crack, craze) * 0.3 + thin * 0.12;
   } else if (finPattern == ${FINISH_PATTERNS.heat}) {
     float along = clamp((vFinPos.z - uFinBox.x) / uFinBox.y, 0.0, 1.0);
-    float cloud = finNoise(p / 34.0) * 0.6 + finDetail.r * 0.4;
+    float cloud = finSlow.x * 0.6 + finDetail.r * 0.4;
     // The blooms sit at the ends of the gun and creep in along the edges.
     float ends = max(smoothstep(0.55, 0.98, along), 0.8 * smoothstep(0.2, 0.0, along));
     float edgeHeat = 1.0 - smoothstep(0.0, 6.5, edgeMm - cloud * 1.5);
@@ -263,13 +310,10 @@ if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
     finColor *= 0.82 + 0.36 * finDetail.b;
     finRough += (finDetail.b - 0.5) * 0.22;
   } else if (finPattern == ${FINISH_PATTERNS.timber}) {
-    // The grain runs along the barrel, and down a grip.
-    bool upright = vFinZone == ${FINISH_ZONES.indexOf("grip")};
-    vec3 g = upright ? vec3(p.x, p.z + p.y * 0.25, p.y) : p;
     float fibre = finDetail.b;
-    if (upright) fibre = textureGrad(uFinDetail, q.yx * finTile, qx.yx * finTile, qy.yx * finTile).b;
-    float warp = finNoise(vec3(g.x / 26.0, g.y / 26.0, g.z / 150.0)) * 5.0;
-    float rings = (g.y + abs(g.x) * 0.6) * 0.11 + warp;
+    if (finUpright) fibre = textureGrad(uFinDetail, q.yx * finTile, qx.yx * finTile, qy.yx * finTile).b;
+    float warp = finSlow.x * 5.0;
+    float rings = (finGrain.y + abs(finGrain.x) * 0.6) * 0.11 + warp;
     float ring = fract(rings);
     float late = smoothstep(0.25, 0.95, ring) * (1.0 - smoothstep(0.95, 1.0, ring));
     finColor = mix(finColor, finSecond.rgb, late * 0.75);
@@ -279,12 +323,13 @@ if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
     finRough += pore * 0.12;
   } else if (finPattern == ${FINISH_PATTERNS.ripples}) {
     // Each ripple has a sharp crest: sunlit sand climbs to it, shade falls away behind.
-    float warp = finNoise(p / vec3(70.0, 70.0, 60.0)) * 4.2 + finNoise(p / 22.0 + 5.0) * 0.8;
+    float warp = finSlow.x * 4.2 + finSlow.y * 0.8;
     float field = finRise * 0.05 + p.z * 0.035 + warp;
-    float soft = clamp(length(vec2(dFdx(field), dFdy(field))), 0.004, 0.5);
+    vec2 fieldStep = finRiseStep * 0.05 + vec2(px.z, py.z) * 0.035 + finSlowStep0 * 4.2 + finSlowStep1 * 0.8;
+    float soft = clamp(length(fieldStep), 0.004, 0.5);
     float ridge = fract(field);
     float crest = smoothstep(1.0 - soft, 1.0, ridge);
-    float swell = smoothstep(0.3, 0.7, finNoise(p / 55.0 + 21.0));
+    float swell = smoothstep(0.3, 0.7, finSlow.z);
     float shade = pow(1.0 - ridge, 2.2) * (1.0 - crest) + crest;
     float light = smoothstep(0.55, 0.97, ridge) * (1.0 - crest);
     finColor = mix(finColor, finSecond.rgb, shade * mix(0.4, 0.95, swell));
