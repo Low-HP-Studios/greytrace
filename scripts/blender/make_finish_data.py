@@ -68,12 +68,27 @@ PART_ZONE = {
 # An accent on the centre line and this high is a front sight's dot or bead (mm):
 # it keeps the factory colour, since a finish must never change the sights.
 SIGHT_DOT_HALF_WIDTH, SIGHT_DOT_HEIGHT = 3.1, 20.0
+# Posts that carry a sight are part of the sight picture and keep the factory colour too.
+# Boxes in the generator's own (x, u, v) mm: half width, rear, front, bottom, top.
+SIGHT_TOWERS = {
+    "gt_wpn_grinder": [(6.0, -16.0, 11.0, 39.0, 62.6), (4.5, 586.0, 600.0, 28.0, 62.6)],
+}
 RECEIVER_ROLES = [mg.ROLES.index("upper"), mg.ROLES.index("slide")]
 
 
 def zone_of(role, part):
     zone = ROLE_ZONE[mg.ROLES[role]]
     return PART_ZONE.get(part, {}).get(zone, zone)
+
+
+def in_sight_tower(name, corner):
+    """Whether a face corner (Blender metres, gun space) belongs to a post under a sight."""
+    x = abs(corner.x) / mg.MM
+    u = mg.ORIGIN[0] - corner.y / mg.MM
+    v = mg.ORIGIN[1] + corner.z / mg.MM
+    e = 0.01
+    return any(x < half + e and rear - e < u < front + e and bottom - e < v < top + e
+               for half, rear, front, bottom, top in SIGHT_TOWERS.get(name, ()))
 
 
 def receiver_span(obj):
@@ -216,7 +231,7 @@ def match_zones(name, meshes):
     path = os.path.join(WEAPONS, f"{name}.glb")
     doc, blob = read_glb(path)
     built = {o.name: o for o in meshes}
-    result, worst, mixed, dots = {}, 0.0, 0, 0
+    result, worst, mixed, dots, towers = {}, 0.0, 0, 0, 0
     for node in doc["nodes"]:
         if "mesh" not in node:
             continue
@@ -230,12 +245,14 @@ def match_zones(name, meshes):
         me = obj.data
         role = me.attributes["gt_role"].data
         layer = me.uv_layers.active.data
-        rows, roles = [], []
+        rows, roles, tower = [], [], []
         for poly in me.polygons:
+            on_tower = all(in_sight_tower(name, me.vertices[i].co + obj.location) for i in poly.vertices)
             for li in poly.loop_indices:
                 c, t = me.vertices[me.loops[li].vertex_index].co, layer[li].uv
                 rows.append((c.x, c.z, -c.y, t.x, 1.0 - t.y))
                 roles.append(role[poly.index].value)
+                tower.append(on_tower)
         rows, roles = np.array(rows), np.array(roles)
         want = np.concatenate([pos, uv], 1)
         zones = np.zeros(len(want), dtype=int)
@@ -245,7 +262,10 @@ def match_zones(name, meshes):
             gap = d[np.arange(len(near)), near]
             worst = max(worst, float(gap.max()))
             zones[i:i + 256] = [ZONES.index(zone_of(roles[k], node["name"])) for k in near]
-            for row in range(len(near)):
+            for row, k in enumerate(near):
+                if tower[k]:
+                    zones[i + row] = 0
+                    towers += 1
                 x, y = want[i + row, :2] / mg.MM
                 if zones[i + row] == ZONES.index("accent") and abs(x) < SIGHT_DOT_HALF_WIDTH and y > SIGHT_DOT_HEIGHT:
                     zones[i + row] = 0
@@ -259,7 +279,7 @@ def match_zones(name, meshes):
             else:
                 runs += [int(z), 1]
         result[node["name"]] = runs
-    gt.log(TAG, f"{name}: match error {worst:.2e}, {mixed} vertices shared by two zones, {dots} in sight dots")
+    gt.log(TAG, f"{name}: match error {worst:.2e}, {mixed} vertices shared by two zones, {dots} in sight dots, {towers} on sight towers")
     return result if worst < 1e-4 else None
 
 
