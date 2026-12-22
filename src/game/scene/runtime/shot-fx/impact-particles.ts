@@ -40,6 +40,14 @@ const vertexShader = /* glsl */ `
     at.y = max(0.01, at.y - 0.5 * fxBody.z * age * age);
     vec4 view = modelViewMatrix * vec4(at, 1.0);
     float size = mix(fxBody.x, fxBody.y, sqrt(t));
+    float longer = fxShape.y;
+    if (fxShape.x > 0.5 && fxShape.x < 1.5) {
+      // A bit that flies past the eye stays a crumb: never more than this
+      // share of the view, long ones no longer either.
+      float screen = -view.z / projectionMatrix[1][1];
+      size = min(size, 0.022 * mix(0.4, 1.0, fract(fxShape.z * 7.3)) * screen);
+      longer = min(longer, 0.04 * screen / size);
+    }
 
     vec2 along;
     float len = size;
@@ -52,7 +60,7 @@ const vertexShader = /* glsl */ `
     } else {
       float turn = fxShape.z * 6.2832 + (fxShape.x > 0.5 ? (fxShape.z - 0.5) * 40.0 * age : 0.0);
       along = vec2(cos(turn), sin(turn));
-      len *= fxShape.x > 0.5 ? fxShape.y : 1.0;
+      len *= fxShape.x > 0.5 ? longer : 1.0;
     }
     view.xy += along * position.y * len + vec2(along.y, -along.x) * position.x * size;
     gl_Position = projectionMatrix * view;
@@ -66,6 +74,7 @@ const vertexShader = /* glsl */ `
     float fade = fxShape.x < 0.5 ? (1.0 - t) * (1.0 - t) : 1.0 - t * t * t;
     // Dust right in front of the eye would fill the view.
     if (fxShape.x < 0.5) fade *= smoothstep(0.4, 1.4, -view.z);
+    else if (fxShape.x < 1.5) fade *= smoothstep(0.25, 0.6, -view.z);
     vAt = position.xy;
     vColor = vec4(fxColor.rgb, fxColor.a * fade);
     vShape = vec3(fxShape.x, fxShape.w, fxShape.z);
@@ -95,10 +104,17 @@ const fragmentShader = /* glsl */ `
       shape *= shape * (3.0 - 2.0 * shape);
       shape *= 0.45 + 1.1 * noise(vAt * 2.3 + 3.0);
     } else if (vShape.x < 1.5) {
-      // A flat chip with uneven corners.
-      float edge = abs(vAt.x) * (0.8 + 0.5 * vShape.z) + abs(vAt.y) * (1.2 - 0.4 * vShape.z);
-      shape = 1.0 - smoothstep(0.75, 1.0, edge);
-      color *= 0.75 + 0.5 * step(vAt.x, vAt.y * 0.4);
+      // A broken crumb: five straight sides, each at its own angle and distance.
+      float edge = 0.0;
+      for (int k = 0; k < 5; k++) {
+        float side = float(k);
+        float turn = (side + 0.7 * hash(vec2(side, 1.0))) * 1.2566;
+        edge = max(edge, dot(vAt, vec2(cos(turn), sin(turn))) / mix(0.4, 0.85, hash(vec2(side, 2.0))));
+      }
+      float soft = min(fwidth(edge), 0.6);
+      shape = 1.0 - smoothstep(1.0 - soft, 1.0, edge);
+      // Its own shade, and a light that falls off across it.
+      color *= 0.7 + 0.5 * hash(vec2(7.0, 3.0)) + 0.25 * (noise(vAt * 1.6 + 5.0) - 0.5);
     } else {
       float soft = fwidth(r);
       shape = 1.0 - smoothstep(1.0 - soft, 1.0, r);
@@ -164,7 +180,7 @@ const SURFACE_SPRAYS: Record<BulletSurface, readonly Spray[]> = {
   ],
   concrete: [
     spray(PUFF, 3, "#e4e2dc", { opacity: 0.72, size: [0.05, 0.24], length: 1, speed: 1.3, cone: 0.55, lift: 0.1, fall: 0.5, drag: 3.4, life: 0.6, glow: 0 }),
-    spray(BIT, 6, "#77756f", { opacity: 1, size: [0.012, 0.009], length: 1.3, speed: 2.8, cone: 0.8, lift: 0.4, fall: 9, drag: 1, life: 0.5, glow: 0 }),
+    spray(BIT, 6, "#77756f", { opacity: 1, size: [0.015, 0.011], length: 1.3, speed: 2.8, cone: 0.8, lift: 0.4, fall: 9, drag: 1, life: 0.5, glow: 0 }),
   ],
   wood: [
     spray(PUFF, 2, "#b79a78", { opacity: 0.42, size: [0.03, 0.14], length: 1, speed: 1, cone: 0.5, lift: 0.1, fall: 0.5, drag: 3.4, life: 0.42, glow: 0 }),
