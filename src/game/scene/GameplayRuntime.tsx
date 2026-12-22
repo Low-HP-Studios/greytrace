@@ -139,6 +139,7 @@ import {
   shouldShowBackWeapon,
   updateTracerMesh,
 } from "./runtime/weapon-visuals";
+import { TRACER_SHADER } from "./runtime/tracer-material";
 import {
   applyReloadGunPose,
   applyStanceArmIK,
@@ -3309,13 +3310,7 @@ export const GameplayRuntime = forwardRef<
         renderOrder={8}
       >
         <boxGeometry args={[0.004, 0.004, 1]} />
-        <meshBasicMaterial
-          color="#ffeaba"
-          transparent
-          opacity={0.12}
-          depthWrite={false}
-          toneMapped={false}
-        />
+        <shaderMaterial args={[TRACER_SHADER]} />
       </mesh>
 
       <BloodImpactMarks impacts={bloodSplats} />
