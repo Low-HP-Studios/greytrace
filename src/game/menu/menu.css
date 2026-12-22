@@ -623,6 +623,8 @@ html {
 .gt-gun-preview {
   position: relative;
   display: grid;
+  /* A fixed cell: the picture shrinks to the box, however wide the box is. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   min-height: 0;
 }
@@ -832,6 +834,7 @@ html {
 .gt-finish-stage {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0.7rem;
   min-height: 0;
   padding: 0.6rem 0.85rem 0.8rem;
   border: 1px solid var(--gt-line);
@@ -1546,6 +1549,17 @@ html {
 
   .gt-finish {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The stage has the full width now: the words go beside a larger gun. */
+  .gt-finish-stage {
+    grid-template: minmax(0, 1fr) / minmax(0, 3fr) minmax(0, 2fr);
+    align-items: center;
+    gap: 1.2rem;
+  }
+
+  .gt-finish-stage .gt-gun-preview {
+    height: clamp(8rem, 20vh, 13rem);
   }
 
   .gt-career-grid {
