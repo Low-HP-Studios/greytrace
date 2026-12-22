@@ -18,7 +18,8 @@ import type { FootPose, HumanPose, Turn } from "./human-pose";
  * on the body's own rest pose, so one pose fits the male and the female body.
  *
  * "Body frame": the frame the model stands in, +X its left, +Y up, +Z forward,
- * metres in the game, feet at y 0.
+ * metres in the game, feet at y 0. The model itself may be moved and turned in
+ * its parent (the targets' is).
  */
 const SPINE_BONES = ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head"] as const;
 type SpineBone = (typeof SPINE_BONES)[number];
@@ -87,7 +88,7 @@ const _wrist = new THREE.Vector3();
 const _contact = new THREE.Vector3();
 const _gunQuat = new THREE.Quaternion();
 const _handQuat = new THREE.Quaternion();
-const _rootQuat = new THREE.Quaternion();
+const _modelQuat = new THREE.Quaternion();
 const _barrel = new THREE.Vector3();
 const _up = new THREE.Vector3();
 const _right = new THREE.Vector3();
@@ -373,12 +374,10 @@ export class HumanBody {
     for (let i = 0; i < this.fingers.length; i += 1) this.fingers[i].bone.quaternion.copy(this.fingers[i].hold);
     if (left) resetArmStretch(left);
     if (right) resetArmStretch(right);
-    this.model.updateMatrixWorld(true);
     if (!right || !left || !this.grasp) return;
 
-    const root = this.model.parent;
-    if (root) root.matrixWorld.decompose(_v, _rootQuat, _v2);
-    else _rootQuat.identity();
+    this.model.updateMatrixWorld(true);
+    this.model.matrixWorld.decompose(_v, _modelQuat, _v2);
     // Shoulder pocket -> grip, in the body frame.
     this.placeChestCentre();
     const { armScale, scale } = this;
@@ -408,9 +407,9 @@ export class HumanBody {
 
   /** _wrist and _handQuat are the target in the body frame. */
   private solveArm(chain: ArmChain, elbow: readonly number[], chest: THREE.Quaternion): void {
-    _pole.set(elbow[0], elbow[1], elbow[2]).applyQuaternion(chest).applyQuaternion(_rootQuat);
-    if (this.model.parent) _wrist.applyMatrix4(this.model.parent.matrixWorld);
-    solveArmIK(chain, _wrist, _handQuat.premultiply(_rootQuat), _pole, 1);
+    _pole.set(elbow[0], elbow[1], elbow[2]).applyQuaternion(chest).applyQuaternion(_modelQuat);
+    _wrist.multiplyScalar(1 / this.scale).applyMatrix4(this.model.matrixWorld);
+    solveArmIK(chain, _wrist, _handQuat.premultiply(_modelQuat), _pole, 1);
   }
 
   private placeChestCentre(): void {
