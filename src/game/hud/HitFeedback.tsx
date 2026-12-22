@@ -30,6 +30,18 @@ function useHits(onHit: (hit: Hit) => void) {
   useEffect(() => subscribeHits((hit) => onHitRef.current(hit)), []);
 }
 
+/** Two strokes of one shape: a dark edge under the coloured core (App.css). */
+const MARKER_PATH = "M4 4L9 9M-4 4L-9 9M4-4L9-9M-4-4L-9-9";
+
+function MarkerShape() {
+  return (
+    <svg viewBox="-10 -10 20 20" aria-hidden="true">
+      <path className="edge" d={MARKER_PATH} />
+      <path className="core" d={MARKER_PATH} />
+    </svg>
+  );
+}
+
 function HitMarker() {
   const ref = useRef<HTMLDivElement | null>(null);
   const shown = useRef<{ kind: HitMarkerKind; at: number; animation: Animation } | null>(null);
@@ -61,7 +73,11 @@ function HitMarker() {
     shown.current = { kind, at: now, animation };
   });
 
-  return <div ref={ref} className="hit-marker body" />;
+  return (
+    <div ref={ref} className="hit-marker body">
+      <MarkerShape />
+    </div>
+  );
 }
 
 type DamageNumber = Hit & { id: number; hits: number };
@@ -149,7 +165,9 @@ function HitFeedbackWarmup() {
     <div className="hit-feedback-warmup" aria-hidden="true">
       {KINDS.map((kind) => (
         <div key={kind}>
-          <div className={`hit-marker ${kind}`} />
+          <div className={`hit-marker ${kind}`}>
+            <MarkerShape />
+          </div>
           <div className="damage-numbers-container">
             <div className={`damage-number ${kind}`}>0123456789</div>
           </div>

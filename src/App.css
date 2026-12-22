@@ -667,60 +667,51 @@ code {
 }
 
 
+/* Four strokes around an open centre, each in a dark edge: the light core
+   reads on a target, the edge on pale sand and sky. No glow (hud/HitFeedback.tsx). */
 .hit-marker {
-  --hit-marker-color: #eff7ff;
-  --hit-marker-glow: rgba(255, 171, 66, 0.44);
-  --hit-marker-scale: 1;
+  --hit-marker-color: #ffffff;
   position: absolute;
   left: 50%;
   top: 50%;
-  width: clamp(10px, 0.95vw, 14px);
-  height: clamp(10px, 0.95vw, 14px);
+  width: clamp(16px, 1.25vw, 26px);
+  height: clamp(16px, 1.25vw, 26px);
   transform: translate(-50%, -50%);
   /* Shown, popped and faded by hud/HitFeedback.tsx, once per hit. */
   opacity: 0;
 }
 
-.hit-marker::before,
-.hit-marker::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
+.hit-marker svg {
+  display: block;
   width: 100%;
-  height: 1px;
-  background: var(--hit-marker-color);
-  transform-origin: center;
-  filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.72))
-    drop-shadow(0 0 4px var(--hit-marker-glow));
-  transform: scale(var(--hit-marker-scale));
+  height: 100%;
+  overflow: visible;
 }
 
-.hit-marker::before {
-  transform: translate(-50%, -50%) rotate(45deg) scale(var(--hit-marker-scale));
+.hit-marker path {
+  fill: none;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
 }
 
-.hit-marker::after {
-  transform: translate(-50%, -50%) rotate(-45deg) scale(var(--hit-marker-scale));
+.hit-marker .edge {
+  stroke: rgba(8, 9, 12, 0.78);
+  stroke-width: 4px;
+}
+
+.hit-marker .core {
+  stroke: var(--hit-marker-color);
+  stroke-width: 2px;
 }
 
 .hit-marker.head {
-  --hit-marker-color: #ff7581;
-  --hit-marker-glow: rgba(255, 111, 122, 0.72);
-  --hit-marker-scale: 1.03;
+  --hit-marker-color: #ff8c8c;
 }
 
 .hit-marker.kill {
-  --hit-marker-color: #ffd27e;
-  --hit-marker-glow: rgba(255, 171, 66, 0.95);
-  --hit-marker-scale: 1.1;
-  width: clamp(12px, 1.1vw, 17px);
-  height: clamp(12px, 1.1vw, 17px);
-}
-
-.hit-marker.kill::after {
-  filter: drop-shadow(0 0 6px rgba(255, 210, 126, 0.95))
-    drop-shadow(0 0 14px rgba(255, 171, 66, 0.55));
+  --hit-marker-color: #ffc94d;
+  width: clamp(20px, 1.55vw, 32px);
+  height: clamp(20px, 1.55vw, 32px);
 }
 
 /* Not zero: the browser would skip drawing it. */
