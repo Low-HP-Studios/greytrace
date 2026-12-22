@@ -24,8 +24,8 @@ export type TargetAnimLod = {
   phase: number;
   /** True between steps: bones keep their last world matrices. */
   frozen: boolean;
-  /** Mixer steps so far (tells whether a skeleton has uploaded the last pose). */
-  steps: number;
+  /** Times the bones got new world matrices (tells whether a skeleton has uploaded the last ones). */
+  poses: number;
   attached: THREE.Object3D | null;
 };
 
@@ -47,7 +47,7 @@ export function createTargetAnimLod(): TargetAnimLod {
     skipped: 1_000_000,
     phase: lodPhaseCounter,
     frozen: false,
-    steps: 0,
+    poses: 0,
     attached: null,
   };
 }
@@ -64,20 +64,29 @@ export function attachTargetAnimLod(lod: TargetAnimLod, character: THREE.Object3
   character.updateMatrixWorld = function updateMatrixWorldUnlessFrozen(force?: boolean) {
     // A moved parent passes force=true, which always updates.
     if (lod.frozen && !force) return;
+    lod.poses += 1;
     baseUpdateMatrixWorld.call(this, force);
   };
+  const uploadedPose = new Map<THREE.Skeleton, number>();
   for (const skeleton of skeletons) {
     const baseUpdate = skeleton.update;
-    let uploadedStep = -1;
-    skeleton.update = function updateUnlessFrozen() {
-      // three only calls this for characters it draws. One that was culled on
-      // its last step still has an older pose in its bone texture, so it must
-      // upload once when it comes into view, even while frozen.
-      if (lod.frozen && uploadedStep === lod.steps) return;
-      uploadedStep = lod.steps;
+    skeleton.update = function updateUnlessUploaded() {
+      if (lod.frozen && uploadedPose.get(skeleton) === lod.poses) return;
+      uploadedPose.set(skeleton, lod.poses);
       baseUpdate.call(this);
     };
   }
+  // three skips the skeleton of a character it draws when the shadow pass of
+  // the frame before updated it, and counts on the next shadow pass to do it.
+  // A fast flick can leave the character out of that one (the shadow box
+  // follows the view), and it would be drawn in its old pose for a frame.
+  character.traverse((child) => {
+    const mesh = child as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return;
+    mesh.onBeforeRender = () => {
+      if (uploadedPose.get(mesh.skeleton) !== lod.poses) mesh.skeleton.update();
+    };
+  });
 }
 
 const _center = new THREE.Vector3();
@@ -135,7 +144,6 @@ export function stepTargetAnimLod(
     return 0;
   }
   const step = lod.pending;
-  lod.steps += 1;
   lod.pending = 0;
   lod.skipped = 0;
   lod.frozen = false;

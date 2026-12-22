@@ -1134,6 +1134,7 @@ html {
 
 .gt-settings-rail-foot {
   display: grid;
+  gap: 0.6rem;
   margin-top: auto;
 }
 

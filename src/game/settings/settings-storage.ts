@@ -9,6 +9,7 @@ import {
   DEFAULT_WEAPON_ALIGNMENT,
   DEFAULT_MOVEMENT_SETTINGS,
   DEFAULT_TARGET_COLOR,
+  MAX_ADS_MULTIPLIER,
   PRACTICE_MAP_IDS,
   type CrouchMode,
   type CrosshairColor,
@@ -47,6 +48,63 @@ const PRE_RESET_SETTINGS_STORAGE_KEYS = [
 ] as const;
 export const SETTINGS_STORAGE_KEY = "greytrace.settings.v2";
 
+/** Saved with the settings and with exported profiles, for the migrations below. */
+export const SETTINGS_VERSIONS = {
+  /** 2: walk moved off Left Ctrl, where walking forward (Ctrl+W) closed the browser tab. */
+  keybindsVersion: 2,
+  /** 1: the ADS multipliers count on top of the zoom (weapons/ads.ts). */
+  aimVersion: 1,
+  /** 1: the dynamic crosshair shows the gun's real spread, and is on. */
+  crosshairVersion: 1,
+} as const;
+
+/** The old default walk key becomes Z, or the next free key if Z is taken. */
+function migrateWalkBinding(
+  walk: string,
+  keybinds: Record<string, unknown>,
+  version: unknown,
+): string {
+  if (walk !== "ControlLeft" || version === SETTINGS_VERSIONS.keybindsVersion) {
+    return walk;
+  }
+  const taken = Object.values(keybinds);
+  return ["KeyZ", "KeyF", "KeyY", "KeyU"].find((code) => !taken.includes(code)) ?? "KeyZ";
+}
+
+/** Before aimVersion 1: default multiplier and ADS field of view per setting. */
+const OLD_ADS = {
+  rifleAds: { multiplier: 0.42, fov: 52 },
+  sniperAds: { multiplier: 0.83, fov: 32 },
+} as const;
+
+/**
+ * ADS multipliers used to be the whole slowdown. An untouched default becomes
+ * the new default; a player's own value becomes the one that moves the aim
+ * across the screen as fast as before. Converted values can pass 5, so only
+ * saves from before the change may still hold percentages.
+ */
+function migrateAdsMultiplier(
+  key: keyof typeof OLD_ADS,
+  saved: unknown,
+  hipFov: unknown,
+  version: unknown,
+): unknown {
+  if (version === SETTINGS_VERSIONS.aimVersion) {
+    return saved;
+  }
+  const value = migratePercent(saved);
+  if (typeof value !== "number") {
+    return value;
+  }
+  const old = OLD_ADS[key];
+  if (Math.abs(value - old.multiplier) < 0.001) {
+    return DEFAULT_AIM_SENSITIVITY_SETTINGS[key];
+  }
+  const halfTan = (fov: number) => Math.tan((fov * Math.PI) / 360);
+  const hip = readClampedNumber(hipFov, 45, 120, 50);
+  return Math.round(value * (halfTan(hip) / halfTan(old.fov)) * 100) / 100;
+}
+
 function cloneDefaultCrosshairSettings() {
   return {
     ...DEFAULT_CROSSHAIR_SETTINGS,
@@ -55,7 +113,6 @@ function cloneDefaultCrosshairSettings() {
     outerLines: { ...DEFAULT_CROSSHAIR_SETTINGS.outerLines },
     outline: { ...DEFAULT_CROSSHAIR_SETTINGS.outline },
     dynamic: { ...DEFAULT_CROSSHAIR_SETTINGS.dynamic },
-    weaponModifiers: { ...DEFAULT_CROSSHAIR_SETTINGS.weaponModifiers },
     ads: { ...DEFAULT_CROSSHAIR_SETTINGS.ads },
     redDot: {
       ...DEFAULT_CROSSHAIR_SETTINGS.redDot,
@@ -171,6 +228,7 @@ function readClampedNumber(
   return Math.min(max, Math.max(min, value));
 }
 
+/** The oldest saves held sensitivities as percentages; no multiplier reached 5 then. */
 function migratePercent(value: unknown): unknown {
   if (typeof value === "number" && Number.isFinite(value) && value >= 5) {
     return value / 100;
@@ -276,16 +334,15 @@ function readCrouchMode(
 }
 
 const FPS_CAP_VALUES: FpsCap[] = [0, 30, 60, 120, 144, 240];
-const WINDOW_MODE_VALUES: WindowMode[] = ["windowed", "fullscreen", "borderless"];
 
 function readFpsCap(value: unknown, fallback: FpsCap): FpsCap {
   return FPS_CAP_VALUES.includes(value as FpsCap) ? (value as FpsCap) : fallback;
 }
 
 function readWindowMode(value: unknown, fallback: WindowMode): WindowMode {
-  return WINDOW_MODE_VALUES.includes(value as WindowMode)
-    ? (value as WindowMode)
-    : fallback;
+  // "borderless" was saved by the retired desktop build.
+  if (value === "borderless") return "fullscreen";
+  return value === "windowed" || value === "fullscreen" ? value : fallback;
 }
 
 export function parsePersistedSettings(value: unknown): PersistedSettings {
@@ -308,9 +365,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   const outerLines = isRecord(crosshair.outerLines) ? crosshair.outerLines : {};
   const crosshairOutline = isRecord(crosshair.outline) ? crosshair.outline : {};
   const crosshairDynamic = isRecord(crosshair.dynamic) ? crosshair.dynamic : {};
-  const crosshairWeaponModifiers = isRecord(crosshair.weaponModifiers)
-    ? crosshair.weaponModifiers
-    : {};
   const crosshairAds = isRecord(crosshair.ads) ? crosshair.ads : {};
   const redDot = isRecord(crosshair.redDot) ? crosshair.redDot : {};
   const redDotCenterDot = isRecord(redDot.centerDot) ? redDot.centerDot : {};
@@ -365,15 +419,25 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           defaults.settings.sensitivity.look,
         ),
         rifleAds: readClampedNumber(
-          migratePercent(sensitivity.rifleAds),
+          migrateAdsMultiplier(
+            "rifleAds",
+            sensitivity.rifleAds,
+            settings.fov,
+            value.aimVersion,
+          ),
           0.05,
-          2.5,
+          MAX_ADS_MULTIPLIER,
           defaults.settings.sensitivity.rifleAds,
         ),
         sniperAds: readClampedNumber(
-          migratePercent(sensitivity.sniperAds),
+          migrateAdsMultiplier(
+            "sniperAds",
+            sensitivity.sniperAds,
+            settings.fov,
+            value.aimVersion,
+          ),
           0.05,
-          2,
+          MAX_ADS_MULTIPLIER,
           defaults.settings.sensitivity.sniperAds,
         ),
         vertical: readClampedNumber(
@@ -401,9 +465,13 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           defaults.settings.keybinds.moveRight,
         ),
         sprint: readString(keybinds.sprint, defaults.settings.keybinds.sprint),
-        walkModifier: readString(
-          keybinds.walkModifier,
-          defaults.settings.keybinds.walkModifier,
+        walkModifier: migrateWalkBinding(
+          readString(
+            keybinds.walkModifier,
+            defaults.settings.keybinds.walkModifier,
+          ),
+          keybinds,
+          value.keybindsVersion,
         ),
         crouch: readString(keybinds.crouch, defaults.settings.keybinds.crouch),
         jump: readString(keybinds.jump, defaults.settings.keybinds.jump),
@@ -564,55 +632,15 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
             defaults.settings.crosshair.outline.opacity,
           ),
         },
+        // Off was the old default, of a made-up animation: everyone starts with
+        // the real spread once.
         dynamic: {
-          enabled: readBoolean(
-            crosshairDynamic.enabled,
-            defaults.settings.crosshair.dynamic.enabled,
-          ),
-          idleSpread: readClampedNumber(
-            crosshairDynamic.idleSpread,
-            0,
-            16,
-            defaults.settings.crosshair.dynamic.idleSpread,
-          ),
-          walkSpread: readClampedNumber(
-            crosshairDynamic.walkSpread,
-            0,
-            20,
-            defaults.settings.crosshair.dynamic.walkSpread,
-          ),
-          runSpread: readClampedNumber(
-            crosshairDynamic.runSpread,
-            0,
-            28,
-            defaults.settings.crosshair.dynamic.runSpread,
-          ),
-          shotKick: readClampedNumber(
-            crosshairDynamic.shotKick,
-            0,
-            8,
-            defaults.settings.crosshair.dynamic.shotKick,
-          ),
-          recoveryPerSecond: readClampedNumber(
-            crosshairDynamic.recoveryPerSecond,
-            1,
-            60,
-            defaults.settings.crosshair.dynamic.recoveryPerSecond,
-          ),
-        },
-        weaponModifiers: {
-          rifleGapMultiplier: readClampedNumber(
-            crosshairWeaponModifiers.rifleGapMultiplier,
-            0.5,
-            2,
-            defaults.settings.crosshair.weaponModifiers.rifleGapMultiplier,
-          ),
-          sniperGapMultiplier: readClampedNumber(
-            crosshairWeaponModifiers.sniperGapMultiplier,
-            0.5,
-            2,
-            defaults.settings.crosshair.weaponModifiers.sniperGapMultiplier,
-          ),
+          enabled: value.crosshairVersion === SETTINGS_VERSIONS.crosshairVersion
+            ? readBoolean(
+              crosshairDynamic.enabled,
+              defaults.settings.crosshair.dynamic.enabled,
+            )
+            : defaults.settings.crosshair.dynamic.enabled,
         },
         ads: {
           sniperDotSize: readClampedNumber(
@@ -840,7 +868,10 @@ export function savePersistedSettings(settings: PersistedSettings) {
   }
 
   try {
-    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    window.localStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({ ...SETTINGS_VERSIONS, ...settings }),
+    );
   } catch {
     // Ignore storage write failures (private mode/quota) and keep game usable.
   }

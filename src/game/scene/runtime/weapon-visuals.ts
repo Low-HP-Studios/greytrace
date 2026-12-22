@@ -7,6 +7,7 @@ import {
 import type { CharacterWeaponAttach } from "../../characters";
 import type { WeaponAlignmentOffset } from "../../types";
 import { setGunRigScoped } from "../../weapons/gun-rig";
+import { ADS_READY_T } from "../../weapons/ads";
 import {
   CLIP_STOCK_LENGTH,
   getAdsEyeShift,
@@ -28,8 +29,6 @@ export const WEAPON_ADS_BASE_EULER = new THREE.Euler(0, Math.PI / 2, 0);
 // up, forward), metres, when the gun has no stance (still loading). Each
 // stance has its own (STANCE_PROFILES.firstPersonHip).
 const CAMERA_HIP_OFFSET = { x: 0.15, y: -0.25, z: 0.5 };
-// Sniper-class guns hide once the DOM scope overlay takes over.
-export const SNIPER_HIDE_ADS_T = 0.6;
 // Muzzle flash fallback while a model is still loading (weapon group frame).
 const DEFAULT_MUZZLE = new THREE.Vector3(0.5, 0.08, 0);
 
@@ -616,7 +615,7 @@ export function updateCharacterWeaponMesh(
   }
 
   // Sniper-class guns hand over to the DOM scope overlay.
-  if (aiming && gun?.handling === "sniper" && adsT > SNIPER_HIDE_ADS_T) {
+  if (aiming && gun?.handling === "sniper" && adsT > ADS_READY_T) {
     weaponGroup.visible = false;
   }
 

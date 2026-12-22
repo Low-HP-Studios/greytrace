@@ -4,6 +4,7 @@ export {
   type PersistedSettings,
   createDefaultPersistedSettings,
   parsePersistedSettings,
+  SETTINGS_VERSIONS,
   loadPersistedSettings,
   savePersistedSettings,
 } from "./settings-storage";

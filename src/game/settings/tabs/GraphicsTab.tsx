@@ -75,6 +75,21 @@ export function GraphicsTab({
   return (
     <div className="menu-sections">
       <MenuSection
+        title="Display"
+        blurb="In fullscreen, Esc pauses and resumes. Hold Esc to leave fullscreen."
+      >
+        <SwitchRow
+          label="Play in fullscreen"
+          hint="Play opens fullscreen. In a window the browser takes Esc, and resuming needs Enter or a click."
+          checked={settings.windowMode === "fullscreen"}
+          onChange={(checked) =>
+            setSettings((prev) => ({
+              ...prev,
+              windowMode: checked ? "fullscreen" : "windowed",
+            }))}
+        />
+      </MenuSection>
+      <MenuSection
         title="Quality preset"
         blurb="Low suits older laptops; High suits strong desktop GPUs. Changing an option under Render quality switches to Custom."
       >
@@ -139,7 +154,7 @@ export function GraphicsTab({
         />
         <ChoiceRow
           label="Shadows"
-          hint="Sun shadows near you. Low: characters only. High: sharper, the whole scene. Off: soft blobs under characters."
+          hint="Sun shadows near you. Low: characters and walls, on the ground only. High: sharper, the whole scene. Off: soft blobs under characters."
           value={shadowValue}
           options={SHADOW_OPTIONS}
           onChange={(value) =>

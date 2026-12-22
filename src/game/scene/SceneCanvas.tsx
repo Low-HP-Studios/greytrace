@@ -36,7 +36,6 @@ import {
   type GameplayRuntimeHandle,
   type HitMarkerKind,
   type AimingState,
-  type ShotFiredState,
 } from "./GameplayRuntime";
 import type { CharacterModelOverride } from "./CharacterModel";
 import { PracticeMapEnvironment, StressBoxes } from "./MapEnvironment";
@@ -67,13 +66,14 @@ import {
   type PlaygroundSections,
   subscribePlaygroundHud,
 } from "./playground/playground-store";
+import { HitEffectsWarmup } from "./HitEffectsWarmup";
 import { SkyEnvironment } from "./SkyEnvironment";
 import { SunLight } from "./SunLight";
 import { BlobShadows } from "./BlobShadows";
 import { SUN_SHADOW_PROFILES } from "./runtime/sun-shadow";
 import { getEnvironmentQuality } from "../settings/graphics-presets";
 
-export type { HitMarkerKind, AimingState, ShotFiredState };
+export type { HitMarkerKind, AimingState };
 
 const DAYLIGHT = DAY_ENVIRONMENT.lighting;
 const LOBBY_STAGE_COLOR = "#000000";
@@ -87,9 +87,9 @@ function clamp01(value: number) {
 }
 
 export type SceneHandle = {
-  requestPointerLock: () => void;
+  /** Resolves to whether the canvas holds the pointer. */
+  requestPointerLock: () => Promise<boolean>;
   releasePointerLock: () => void;
-  hasPointerLock: () => boolean;
   resetForMenu: () => void;
 };
 
@@ -104,15 +104,12 @@ type SceneProps = {
   gameplayInputEnabled: boolean;
   onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
   onPerfMetrics: (metrics: PerfMetrics) => void;
-  onHitMarker: (kind: HitMarkerKind, damage: number, targetId: string) => void;
-  onShotFired: (state: ShotFiredState) => void;
   onWeaponEquippedChange: (equipped: boolean) => void;
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;
   onAimingStateChange: (state: AimingState) => void;
   onBootReady: () => void;
   characterOverride?: CharacterModelOverride;
-  onPauseMenuToggle?: () => void;
 };
 
 const getPlaygroundSections = () => getPlaygroundHud().sections;
@@ -234,15 +231,12 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   gameplayInputEnabled,
   onPlayerSnapshot,
   onPerfMetrics,
-  onHitMarker,
-  onShotFired,
   onWeaponEquippedChange,
   onActiveWeaponChange,
   onSniperRechamberChange,
   onAimingStateChange,
   onBootReady,
   characterOverride,
-  onPauseMenuToggle,
 }: SceneProps, ref) {
   countProbeRender("sceneRenders");
   const [canvasEpoch, setCanvasEpoch] = useState(0);
@@ -306,9 +300,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   );
 
   const phaseProgress = clamp01(presentation.phaseProgress);
-  const worldTheme = clamp01(
-    presentation.worldTheme - presentation.killPulse * 0.08,
-  );
+  const worldTheme = clamp01(presentation.worldTheme);
   const rangeThemeBlend = clamp01(presentation.worldTheme);
   // Sun shadows only once the live world is showing (not on the menu stage).
   const sunShadows = settings.shadows && worldTheme > 0.6;
@@ -409,14 +401,10 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   }, []);
 
   useImperativeHandle(ref, () => ({
-    requestPointerLock: () => {
-      runtimeRef.current?.requestPointerLock();
-    },
+    requestPointerLock: () =>
+      runtimeRef.current?.requestPointerLock() ?? Promise.resolve(false),
     releasePointerLock: () => {
       runtimeRef.current?.releasePointerLock();
-    },
-    hasPointerLock: () => {
-      return runtimeRef.current?.hasPointerLock() ?? false;
     },
     resetForMenu: () => {
       handleResetTargets();
@@ -535,21 +523,19 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         weaponAlignment={settings.weaponAlignment}
         movement={settings.movement}
         loadout={settings.loadout}
+        targetColor={settings.targetColor}
         targets={runtimeTargets}
         targetVisualRegistryRef={targetVisualRegistryRef}
         onTargetHit={handleTargetHit}
         onResetTargets={handleResetTargets}
         onPlayerSnapshot={onPlayerSnapshot}
         onPerfMetrics={onPerfMetrics}
-        onHitMarker={onHitMarker}
-        onShotFired={onShotFired}
         onWeaponEquippedChange={onWeaponEquippedChange}
         onActiveWeaponChange={onActiveWeaponChange}
         onSniperRechamberChange={onSniperRechamberChange}
         onAimingStateChange={onAimingStateChange}
         onCriticalAssetsReadyChange={setRuntimeAssetsReady}
         characterOverride={characterOverride}
-        onPauseMenuToggle={onPauseMenuToggle}
       />
       <BlobShadows
         opacity={clamp01((rangeThemeBlend - 0.6) / 0.4)}
@@ -559,6 +545,10 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         // Contact shadow under the feet: the cheap shadow map loses them.
         contact={sunShadows ? (sunProfile.fullScene ? 0.5 : 0.85) : 0}
       />
+      {presentation.phase === "playing"
+        // Again when the shadows change: they are part of every shader.
+        ? <HitEffectsWarmup key={sunShadows ? "shadows" : "plain"} />
+        : null}
       <PerfProbe />
       <SceneBootCompiler enabled={compileReady} onReady={onBootReady} />
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}

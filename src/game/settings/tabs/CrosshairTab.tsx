@@ -6,7 +6,7 @@ import { CROSSHAIR_COLOR_OPTIONS } from "../crosshair-colors";
 
 type CrosshairTabProps = {
   crosshairSubTab: "normal" | "redDot";
-  renderCrosshair: (className?: string, showProgress?: boolean) => JSX.Element;
+  renderCrosshair: (className?: string) => JSX.Element;
   renderRedDotCrosshair: (className?: string) => JSX.Element;
   settings: GameSettings;
   setCrosshairSubTab: Dispatch<SetStateAction<"normal" | "redDot">>;
@@ -40,7 +40,7 @@ export function CrosshairTab({
                     )?.label ?? "White"}
                   </span>
                   <span className="pill-chip">
-                    Dynamic spread: {settings.crosshair.dynamic.enabled ? "On" : "Off"}
+                    Real spread: {settings.crosshair.dynamic.enabled ? "On" : "Off"}
                   </span>
                   <span className="pill-chip">
                     Outline: {settings.crosshair.outline.enabled ? "On" : "Off"}
