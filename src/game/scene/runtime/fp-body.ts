@@ -435,6 +435,7 @@ export function placeFirstPersonBody(
   camera: THREE.Camera,
   pitch: number,
   blend: number,
+  maxSink = MAX_SINK,
 ): void {
   if (debugState) debugState.pitch = pitch;
   // The roll is set here every frame; the caller only sets the yaw.
@@ -459,7 +460,7 @@ export function placeFirstPersonBody(
     measureHeadShift(head, playerChar, camera, back);
   }
   const wantedY = _shift.y;
-  _shift.y = THREE.MathUtils.clamp(_shift.y, -MAX_SINK, MAX_LIFT);
+  _shift.y = THREE.MathUtils.clamp(_shift.y, -maxSink, MAX_LIFT);
   // Torso clearance, measured as if the shift were already applied.
   let push = 0;
   if (body.chest && body.spineBase && body.neck) {

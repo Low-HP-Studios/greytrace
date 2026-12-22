@@ -235,6 +235,7 @@ const MOVEMENT_ACTION_CLIPS: Record<MovementActionKind, GtMovementActionClip | n
   wallKick: "rifleWallKick",
   land: "rifleLand",
 };
+const VAULT_BODY_SINK = 0.6;
 const TRAVERSAL_GUN_DIP_RAD = THREE.MathUtils.degToRad(MOVEMENT_TUNING.traversalGunDipDeg);
 const _traversalDipAxis = new THREE.Vector3();
 const _traversalDipQuat = new THREE.Quaternion();
@@ -2301,6 +2302,9 @@ export const GameplayRuntime = forwardRef<
         camera,
         controller.getPitch(),
         weaponHandAttach ? firstPersonBodyMaskBlend : 0,
+        // Over a vault the view stays low while the feet go up: the body goes down
+        // with it, or the arms could not reach the gun.
+        playerMotion.enabled && movementAction.kind === "vault" ? VAULT_BODY_SINK : undefined,
       );
       updateFirstPersonHeadPivot(fpBody);
     }
