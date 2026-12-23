@@ -3,7 +3,7 @@
  * How it shoots is in gun-rules.ts, and part of every definition here. Names
  * and numbers are original to Greytrace.
  */
-import { TARGET_HEALTH } from '../types';
+import { TARGET_HEALTH } from '../target-health';
 import { DEFAULT_FINISH_ID, type FinishId } from './finishes/catalog';
 import { damageAt, GUN_RULES, type GunRules } from './gun-rules';
 
