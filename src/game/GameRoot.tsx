@@ -12,7 +12,8 @@ import { getCharacterById } from "./characters";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { CombatHud } from "./hud/CombatHud";
 import { useCombatHudState } from "./hud/combat-hud-state";
-import { GunPicker } from "./hud/GunPicker";
+import { GunRack } from "./hud/rack/GunRack";
+import { preloadRackPictures } from "./hud/rack/preload-pictures";
 import {
   acceptsGameInput,
   attachSessionListeners,
@@ -156,6 +157,11 @@ export function GameRoot({
   const isGameplayPaused = booting || isPaused(session);
 
   useEffect(() => phase === "playing" ? attachSessionListeners() : undefined, [phase]);
+
+  // In the menu already, so the rack is complete at the first B.
+  useEffect(() => {
+    if (deferredAssetsEnabled) void preloadRackPictures(settings.loadout);
+  }, [deferredAssetsEnabled, settings.loadout]);
 
   const showPauseMenu = overlay === "pause";
   const showSettingsModal = menuSettingsOpen || showPauseMenu;
@@ -349,10 +355,12 @@ export function GameRoot({
 
       {practiceLoading ? <PracticeLoadingOverlay mapLabel={selectedMap.label} /> : null}
 
-      {overlay === "guns"
+      {phase === "playing"
         ? (
-          <GunPicker
+          <GunRack
+            open={overlay === "guns"}
             loadout={settings.loadout}
+            keybinds={settings.keybinds}
             onLoadoutChange={handleLoadoutChange}
             onClose={resumeSession}
           />

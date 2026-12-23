@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useMemo } from "react";
 import { CROSSHAIR_COLOR_HEX } from "../settings/crosshair-colors";
 import type { ControlBindings, CrosshairSettings, HudOverlayToggles } from "../types";
 import type { CombatHudState } from "./combat-hud-state";
@@ -6,6 +6,7 @@ import { AdsSpreadTicks, Crosshair } from "./Crosshair";
 import { GunHud } from "./GunHud";
 import { HitFeedback, KillPulse } from "./HitFeedback";
 import { MinimalStatsBar } from "./MinimalStatsBar";
+import { getSlotKeys } from "./rack/rack-places";
 import { RechamberRing } from "./RechamberRing";
 import { setSpreadElement } from "./spread-readout";
 import { StanceSign } from "./StanceSign";
@@ -45,6 +46,12 @@ export function CombatHud({
   const hipCrosshairVisible = !isAimingDownSight ||
     (activeWeapon === "sniper" && !scopeVisible);
   const activeBoltCycle = activeWeapon === "sniper" ? boltCycle : null;
+  // Beside the open rack the caps show the keys that work there.
+  const gunKeys = useMemo(() => {
+    if (!pickingGuns) return keybinds;
+    const { primary, sidearm } = getSlotKeys(keybinds);
+    return { ...keybinds, equipRifle: primary, equipSniper: sidearm };
+  }, [keybinds, pickingGuns]);
 
   return (
     <>
@@ -126,7 +133,7 @@ export function CombatHud({
         {visible && !paused && panels.stanceSign
           ? <StanceSign walkKey={keybinds.walkModifier} />
           : null}
-        {visible && (!paused || pickingGuns) ? <GunHud keybinds={keybinds} /> : null}
+        {visible && (!paused || pickingGuns) ? <GunHud keybinds={gunKeys} /> : null}
       </div>
       {visible && !paused ? <KillPulse /> : null}
     </>

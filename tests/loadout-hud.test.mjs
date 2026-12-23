@@ -171,3 +171,43 @@ test("slide and crouch show at once, moving or not", () => {
   assert.equal(tracker.next(false, false, false, 3, 1032), "run");
   assert.equal(tracker.next(false, true, true, 0, 1048), "crouch");
 });
+
+test("a pick in the slot in the hand shows at once and waits for its own draw, undo too", () => {
+  const { weapon, frame } = carry("arc", "wren");
+  for (const gun of ["tally", "arc"]) {
+    weapon.takeInHand("slotA", gun, now);
+    let hud = frame();
+    assert.equal(hud.wanted, "slotA");
+    assert.equal(hud.slotA.gun, gun);
+    assert.ok(hud.wait);
+    const { wait } = hud;
+    while (!weapon.isEquipped()) {
+      assert.equal(hud.wait, wait);
+      hud = frame();
+    }
+    assert.equal(frame().wait, null);
+  }
+});
+
+test("a gun that waits for its model shows an empty line, written once", () => {
+  const { weapon, frame } = carry("arc", "wren");
+  weapon.takeInHand("slotA", "kestrel", now);
+  const held = () => {
+    weapon.waitForModel("slotA", null, now + FRAME_MS);
+    return frame();
+  };
+  held();
+  assert.equal(held().wait.startedAt, null);
+  writes = 0;
+  for (let i = 0; i < 100; i += 1) held();
+  assert.equal(writes, 0);
+  // The model is there: the line runs from here on.
+  const { wait } = frame();
+  assert.equal(wait.startedAt, now);
+  while (!weapon.isEquipped()) {
+    assert.equal(getLoadoutHud().wait, wait);
+    frame();
+  }
+  assert.equal(frame().wait, null);
+  assert.equal(writes, 2);
+});

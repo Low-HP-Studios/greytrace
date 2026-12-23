@@ -280,6 +280,91 @@ export class WeaponSystem {
   ) {
     const hadOwnedWeapon = this.slotA.hasWeapon || this.slotB.hasWeapon;
     const hadRaisedWeapon = this.raisedSlot !== null;
+    this.fillSlot(slotId, id, options);
+
+    if (!this.getSlotById(this.activeSlot).hasWeapon) {
+      this.activeSlot = slotId;
+    }
+    if (!hadOwnedWeapon && !hadRaisedWeapon) {
+      this.activeSlot = slotId;
+      this.raisedSlot = slotId;
+    }
+    this.activeWeaponChanged();
+  }
+
+  /**
+   * Puts a gun in its slot and takes it in hand in one go (the gun rack). A gun
+   * that is already there keeps its rounds. One that replaces the gun in the
+   * hands is drawn: the old one is gone at once, and the new one comes up over
+   * its own `equipMs`. Also in the middle of a switch. True if anything changed.
+   */
+  takeInHand(
+    slotId: WeaponSlotId,
+    id: WeaponId,
+    nowMs: number,
+    options?: { infiniteReserveAmmo?: boolean },
+  ): boolean {
+    this.applyPendingSwitch(nowMs);
+    if (this.getSlotById(slotId).weaponId === id) {
+      return this.beginSwitchToSlot(slotId, nowMs);
+    }
+    const shown = this.resolveRaisedSlotState() ? this.raisedSlot : null;
+    this.fillSlot(slotId, id, options);
+    this.nextShotAtMs[slotId] = 0;
+    if (this.cutBolt?.slot === slotId) {
+      this.cutBolt = null;
+    }
+    if (shown === slotId) {
+      this.beginDraw(slotId, nowMs);
+    } else if (this.switchActive && this.switchToSlot === slotId) {
+      // Already on its way to the gun this one replaces: only the way up changes.
+      this.switchRaiseMs = (WEAPON_HOLSTER_DURATION_MS + getWeapon(id).equipMs) / 2;
+    } else {
+      this.beginSwitchToSlot(slotId, nowMs);
+    }
+    return true;
+  }
+
+  /**
+   * Called every frame with the gun whose model is on screen for this slot. As
+   * long as that is not the slot's gun, the gun stays down and cannot fire.
+   */
+  waitForModel(slotId: WeaponSlotId, modelId: WeaponId | null, nowMs: number) {
+    const { weaponId } = this.getSlotById(slotId);
+    if (!weaponId || weaponId === modelId) {
+      return;
+    }
+    this.applyPendingSwitch(nowMs);
+    if (this.raisedSlot === slotId && (!this.switchActive || this.switchToSlot === slotId)) {
+      this.beginDraw(slotId, nowMs);
+    }
+  }
+
+  /** The gun in this slot comes up from its holster, with no gun going down first. */
+  private beginDraw(slotId: WeaponSlotId, nowMs: number) {
+    const { weaponId } = this.getSlotById(slotId);
+    if (!this.switchActive) {
+      this.switchFromUnarmed = false;
+    }
+    this.activeSlot = slotId;
+    this.raisedSlot = slotId;
+    this.switchActive = true;
+    this.switchToSlot = slotId;
+    this.switchSwapAtMs = nowMs;
+    this.switchLowerMs = 0;
+    this.switchRaiseMs = weaponId ? getWeapon(weaponId).equipMs : 0;
+    this.clearRechamber();
+    this.cancelReload();
+    this.resetSpray();
+    this.triggerPressPending = false;
+    this.dryFireRunOutAtMs = null;
+  }
+
+  private fillSlot(
+    slotId: WeaponSlotId,
+    id: WeaponId,
+    options?: { infiniteReserveAmmo?: boolean },
+  ) {
     const definition = getWeapon(id);
     const infinite = options?.infiniteReserveAmmo ?? false;
     const maxReserve = definition.magazine * RESERVE_MAGAZINES;
@@ -298,15 +383,6 @@ export class WeaponSystem {
     if (this.reloadSlot === slotId) {
       this.cancelReload();
     }
-
-    if (!this.getSlotById(this.activeSlot).hasWeapon) {
-      this.activeSlot = slotId;
-    }
-    if (!hadOwnedWeapon && !hadRaisedWeapon) {
-      this.activeSlot = slotId;
-      this.raisedSlot = slotId;
-    }
-    this.activeWeaponChanged();
   }
 
   private getSlotById(slotId: WeaponSlotId): WeaponSlotState {
