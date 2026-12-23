@@ -1348,7 +1348,7 @@ export const GameplayRuntime = forwardRef<
         if (event.type === "landed") landed = true;
         else if (event.type === "padLaunched") jumpPadLaunchIndex = event.index;
         // After a drop the same slide goes on, and so does its sound.
-        else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide();
+        else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide(event.pushed);
       }
       if (presentation.phase === "playing" && gameplayInputEnabled) publishSlideWait(mover.view.slideReady);
       if (mover.fellOut) controller.teleport(spawnPositionVector, spawnYaw, spawnPitch);
