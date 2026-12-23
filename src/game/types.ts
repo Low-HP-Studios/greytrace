@@ -175,7 +175,6 @@ export type MovementProfileSettings = {
   rifleWalkSpeedScale: number;
   rifleJogSpeedScale: number;
   rifleRunSpeedScale: number;
-  rifleFirePrepSpeedScale: number;
   crouchSpeedScale: number;
   rifleRunForwardThreshold: number;
   rifleRunLateralThreshold: number;
@@ -243,7 +242,6 @@ export const DEFAULT_MOVEMENT_SETTINGS: MovementProfileSettings = {
   rifleWalkSpeedScale: 0.2,
   rifleJogSpeedScale: 1.08,
   rifleRunSpeedScale: 1.13,
-  rifleFirePrepSpeedScale: 0.37,
   crouchSpeedScale: 0.52,
   rifleRunForwardThreshold: 1,
   rifleRunLateralThreshold: 1,
@@ -411,6 +409,8 @@ export type ScenePresentation = {
   targetReveal: number;
   inputEnabled: boolean;
 };
+
+export { TARGET_HEALTH } from './target-health';
 
 export type TargetState = {
   id: string;

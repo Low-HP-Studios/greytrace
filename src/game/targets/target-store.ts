@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { PlaygroundSections } from "../scene/playground/playground-store";
 import { TARGET_FLASH_MS } from "../scene/scene-constants";
+import { TARGET_HEALTH } from "../target-health";
 import type { CollisionCircle, TargetState } from "../types";
 
 const RESPAWN_DELAY_MS = 2000;
@@ -36,6 +37,8 @@ export class TargetStore {
   private shootable: readonly TargetState[];
   private blockers: readonly CollisionCircle[] = [];
   private sections: PlaygroundSections = { range: true, bots: true, drones: true };
+  /** What a dummy, bot or large drone has at most: `TARGET_HEALTH`, or what the tuning menu says. */
+  private fullHealth = TARGET_HEALTH;
   private readonly respawns = new Set<ReturnType<typeof setTimeout>>();
   private readonly listeners = new Set<() => void>();
 
@@ -76,7 +79,7 @@ export class TargetStore {
     if (killed) {
       const respawn = setTimeout(() => {
         this.respawns.delete(respawn);
-        this.change(id, { hp: target.maxHp, disabled: false });
+        this.change(id, { hp: this.targets.find((entry) => entry.id === id)?.maxHp, disabled: false });
       }, target.respawnMs ?? RESPAWN_DELAY_MS);
       this.respawns.add(respawn);
     }
@@ -90,10 +93,30 @@ export class TargetStore {
 
   load(targets: readonly TargetState[]) {
     this.cancelRespawns();
-    this.spawned = targets;
-    if (targets === this.targets) return;
-    this.targets = targets;
+    this.spawned = this.withHealth(targets, TARGET_HEALTH);
+    if (this.spawned === this.targets) return;
+    this.targets = this.spawned;
     this.update();
+  }
+
+  /** Another full health for all but the small drones; hurt ones keep their share of it. */
+  setFullHealth(health: number) {
+    if (health === this.fullHealth) return;
+    const before = this.fullHealth;
+    this.fullHealth = health;
+    this.spawned = this.withHealth(this.spawned, before);
+    this.targets = this.withHealth(this.targets, before);
+    this.update();
+  }
+
+  /** `before`: the full health these targets were made with. */
+  private withHealth(targets: readonly TargetState[], before: number): readonly TargetState[] {
+    const { fullHealth } = this;
+    return fullHealth === before ? targets : targets.map((target) =>
+      target.maxHp === before
+        ? { ...target, hp: Math.ceil((target.hp * fullHealth) / before), maxHp: fullHealth }
+        : target
+    );
   }
 
   cancelRespawns() {

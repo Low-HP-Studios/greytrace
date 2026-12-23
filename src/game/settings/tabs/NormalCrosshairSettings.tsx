@@ -309,11 +309,11 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
     
         <MenuSection
           title="Spread"
-          blurb="Every shot lands inside the lines: they open while you move, jump and spray, and close when you stand or crouch."
+          blurb="Every hip shot lands inside the lines. How far they stand apart depends only on the gun, and they close as you aim."
         >
           <SwitchRow
             label="Show real spread"
-            hint="Also marks the spread while aiming on the move. The gaps above are the smallest it closes to. Off draws a fixed crosshair."
+            hint="The gaps above are the smallest it closes to. Off draws a fixed crosshair."
             checked={settings.crosshair.dynamic.enabled}
             onChange={(checked) =>
               setSettings((prev) => ({

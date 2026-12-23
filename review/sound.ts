@@ -80,10 +80,7 @@ export function buildShotPattern(
     }
     return pattern;
   }
-  const interval = weapon.fireMode === "bolt"
-    ? Math.max(weapon.rechamberMs ?? 0, weapon.fireIntervalMs)
-    : weapon.fireIntervalMs;
-  for (let i = 0; i < shots; i += 1) pattern.push(i * interval);
+  for (let i = 0; i < shots; i += 1) pattern.push(i * weapon.fireIntervalMs);
   return pattern;
 }
 

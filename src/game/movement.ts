@@ -19,8 +19,6 @@ export const MOVEMENT_TUNING = {
   /** Speed for a way to go, against straight ahead (motion New): 5.0 and 4.5 m/s where the jog is 5.6. */
   sidewaysShare: 0.893,
   backwardShare: 0.804,
-  /** Down the sights the player goes no faster than this share of the jog (motion New). */
-  aimShare: 0.6,
 
   // ── Sprint build-up (off: a sprint is at its full speed at once) ──
   /** The speed over the jog comes in over this long; 0 switches the build-up off. */

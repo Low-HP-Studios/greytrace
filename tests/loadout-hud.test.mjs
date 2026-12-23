@@ -7,6 +7,7 @@ const { WeaponSystem } = await loadModule("/src/game/Weapon.ts");
 const { getLoadoutHud, publishLoadoutHud, subscribeLoadoutHud } = await loadModule(
   "/src/game/hud/loadout-hud-store.ts",
 );
+const { getWeapon } = await loadModule("/src/game/weapons/catalog.ts");
 const { StanceTracker } = await loadModule("/src/game/hud/stance.ts");
 
 const camera = new THREE.PerspectiveCamera();
@@ -99,16 +100,17 @@ test("fast presses mark the last one, each with its own wait", () => {
 
 test("a reload is a wait, a cut one is over, and the rounds count when they are in", () => {
   const { weapon, frame, run } = carry();
+  const { magazine } = getWeapon("arc");
   weapon.pressTrigger(now);
   weapon.releaseTrigger();
   run(300);
-  assert.equal(getLoadoutHud().slotA.rounds, 29);
+  assert.equal(getLoadoutHud().slotA.rounds, magazine - 1);
   weapon.beginReload(now);
   assert.ok(frame().wait.durationMs > 2000);
-  assert.equal(getLoadoutHud().slotA.rounds, 29);
+  assert.equal(getLoadoutHud().slotA.rounds, magazine - 1);
   run(2400);
   assert.equal(getLoadoutHud().wait, null);
-  assert.equal(getLoadoutHud().slotA.rounds, 30);
+  assert.equal(getLoadoutHud().slotA.rounds, magazine);
 });
 
 test("a bolt cycle is not a wait: it has its own ring", () => {
@@ -116,7 +118,7 @@ test("a bolt cycle is not a wait: it has its own ring", () => {
   weapon.pressTrigger(now);
   weapon.releaseTrigger();
   const hud = frame();
-  assert.equal(hud.slotA.rounds, 4);
+  assert.equal(hud.slotA.rounds, getWeapon("pike").magazine - 1);
   assert.ok(weapon.getSniperRechamberState(now).active);
   assert.equal(hud.wait, null);
 });

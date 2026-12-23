@@ -10,7 +10,7 @@ type ValueRowProps = {
 };
 
 export function ValueRow({ value, changed, tuner }: ValueRowProps) {
-  const { key, name, hint, unit, min, max, step } = value;
+  const { key, name, hint, unit, min, max, step, options } = value;
   const decimals = countDecimals(step);
   const today = tuner.book.todayOf(key);
   const now = changed ?? today;
@@ -29,8 +29,8 @@ export function ValueRow({ value, changed, tuner }: ValueRowProps) {
   return (
     <div className={`gt-tune-row${changed === undefined ? "" : " is-changed"}`} data-tuning-key={key}>
       <div className="gt-tune-row-head">
-        <label className="gt-tune-name" htmlFor={`gt-tune-${key}`}>{name}</label>
-        <span className="gt-tune-today">today {today.toFixed(decimals)}</span>
+        <label className="gt-tune-name" htmlFor={options ? undefined : `gt-tune-${key}`}>{name}</label>
+        <span className="gt-tune-today">today {options ? options[today] : today.toFixed(decimals)}</span>
         <button
           type="button"
           className="gt-tune-small"
@@ -45,7 +45,25 @@ export function ValueRow({ value, changed, tuner }: ValueRowProps) {
         {hint}
         {value.live ? <span className="gt-tune-live"> Now: {value.live()}.</span> : null}
       </p>
-      <div className="gt-tune-control">
+      {options
+        ? (
+          <div className="gt-tune-options" role="radiogroup" aria-label={name}>
+            {options.map((option, index) => (
+              <button
+                key={option}
+                type="button"
+                role="radio"
+                aria-checked={index === now}
+                className={`gt-tune-small${index === now ? " is-chosen" : ""}`}
+                onClick={() => tuner.setValue(key, index)}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+        )
+        : null}
+      <div className="gt-tune-control" hidden={options !== undefined}>
         <span
           className="gt-tune-slider"
           style={{ "--at": share(now), "--today": share(Number(today.toFixed(decimals))) } as CSSProperties}

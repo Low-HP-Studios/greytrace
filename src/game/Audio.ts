@@ -527,13 +527,14 @@ export class AudioManager {
 
   /**
    * One trigger shot of this gun with its own sound set and extras. Falls back
-   * to the generic `playGunshot(kind)` until the set has loaded.
+   * to the generic `playGunshot(kind)` until the set has loaded. `worksAction`:
+   * the bolt or pump follows (not after the last round, where the reload works it).
    */
-  playGunShot(id: WeaponId, kind: WeaponKind) {
+  playGunShot(id: WeaponId, kind: WeaponKind, worksAction = true) {
     if (!this.context || this.context.state !== 'running' || !this.gunGain) {
       return;
     }
-    if (this.gunSounds?.playShot(id)) {
+    if (this.gunSounds?.playShot(id, worksAction)) {
       return;
     }
     void this.gunSounds?.preload(id);

@@ -1,6 +1,6 @@
 import type { BlockingVolume, WalkableRamp, WalkableSurface } from "../../map-layout";
 import { INTERNAL_CONTENT } from "../../internal";
-import type { TargetState } from "../../types";
+import { TARGET_HEALTH, type TargetState } from "../../types";
 import { MAP_COLORS } from "../map-palette";
 
 /**
@@ -940,8 +940,8 @@ export const PLAYGROUND_BOTS: readonly BotSpec[] = [
 ];
 
 export const PLAYGROUND_DRONES: readonly DroneSpec[] = [
-  { id: "drone1", path: "figure8", size: "large", hp: 120 },
-  { id: "drone2", path: "figure8", size: "large", hp: 120 },
+  { id: "drone1", path: "figure8", size: "large", hp: TARGET_HEALTH },
+  { id: "drone2", path: "figure8", size: "large", hp: TARGET_HEALTH },
   { id: "drone3", path: "wander", size: "small", hp: 1 },
   { id: "drone4", path: "wander", size: "small", hp: 1 },
   { id: "drone5", path: "dive", size: "small", hp: 1 },
@@ -975,8 +975,8 @@ export function createPlaygroundTargets(): TargetState[] {
       radius: 0,
       hitUntil: 0,
       disabled: false,
-      hp: 100,
-      maxHp: 100,
+      hp: TARGET_HEALTH,
+      maxHp: TARGET_HEALTH,
       respawnMs: BOT_RESPAWN_MS,
     };
   });

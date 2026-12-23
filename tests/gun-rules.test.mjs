@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import { loadModule } from "../scripts/load-module.mjs";
+
+const settled = createRequire(import.meta.url)("./settled/guns.cjs");
+const rules = await loadModule("/src/game/weapons/gun-rules.ts");
+const { WEAPON_CATALOG } = await loadModule("/src/game/weapons/catalog.ts");
+const { GUN_FAMILIES, GUN_RULES } = rules;
+const IDS = Object.keys(GUN_RULES);
+
+const near = (actual, expected, note) =>
+  assert.ok(Math.abs(actual - expected) < 1e-9, `${note}: ${actual}, settled ${expected}`);
+
+test("the families are the settled ones", () => {
+  assert.deepEqual(Object.keys(GUN_FAMILIES), Object.keys(settled.FAMILY));
+  for (const [name, family] of Object.entries(GUN_FAMILIES)) {
+    const { speed, fall, hip, aimWalk } = settled.FAMILY[name];
+    assert.deepEqual(family, { bulletSpeed: speed, farFrom: fall ?? Infinity, hipRing: hip, aimShare: aimWalk }, name);
+  }
+  assert.equal(rules.HEAD_FACTOR, settled.HEAD);
+});
+
+test("every number of every gun is the settled one", () => {
+  assert.deepEqual([...IDS].sort(), [...settled.IDS].sort());
+  for (const id of IDS) {
+    const gun = GUN_RULES[id];
+    const want = settled.GUNS[id];
+    assert.deepEqual(
+      {
+        family: gun.family,
+        mode: gun.fireMode,
+        gap: gun.fireIntervalMs,
+        burst: gun.burst?.count,
+        burstGap: gun.burst?.intervalMs,
+        magazine: gun.magazine,
+        reload: rules.reloadDurationMs(gun, gun.magazine),
+        draw: gun.equipMs,
+        raise: gun.raiseMs,
+        damage: gun.damage,
+        far: gun.damageFar ?? gun.damage,
+        back: gun.returnMs,
+        ownReturn: Boolean(gun.ownReturn),
+        hopUp: gun.hopUp,
+        pellets: gun.pellets,
+        slot: WEAPON_CATALOG[id].slot,
+        zoom: WEAPON_CATALOG[id].adsZoom.at(-1),
+      },
+      {
+        family: want.fam,
+        mode: want.mode,
+        gap: want.gap,
+        burst: want.burst,
+        burstGap: want.burstGap,
+        magazine: want.mag,
+        reload: want.reload,
+        draw: want.equip,
+        raise: want.raise,
+        damage: want.dmg,
+        far: want.far,
+        back: want.back,
+        ownReturn: Boolean(want.ownReturn),
+        hopUp: want.hopUp,
+        pellets: want.pellets,
+        slot: want.slot,
+        zoom: want.zoom,
+      },
+      id,
+    );
+    assert.equal(rules.returnDelayMs(gun), settled.settle(want), `${id}: start of the return`);
+  }
+});
+
+test("path, hip ring and damage are the settled ones for every shot and distance", () => {
+  for (const id of IDS) {
+    const gun = GUN_RULES[id];
+    const want = settled.GUNS[id];
+    for (let shot = 0; shot <= gun.magazine; shot += 1) {
+      for (const [name, mine, theirs] of [["aim", rules.recoilAt, settled.at], ["kick", rules.kickAt, settled.kick]]) {
+        const [up, right] = mine(gun, shot);
+        const [wantUp, wantRight] = theirs(want, shot);
+        near(up, wantUp, `${id}, ${name} up at shot ${shot}`);
+        near(right, wantRight, `${id}, ${name} right at shot ${shot}`);
+      }
+      const ring = want.hipEnd ? Math.max(want.hipEnd, want.hip - (want.hip - want.hipEnd) * shot / want.hipShots) : want.hip;
+      near(rules.hipRingAt(gun, shot), ring, `${id}, hip ring at shot ${shot}`);
+    }
+    for (const distance of [0.5, 5, 29.9, 30, 30.1, 70]) {
+      for (const zone of ["head", "body"]) {
+        assert.equal(rules.damageAt(gun, zone, distance), settled.dmg(want, distance, zone), `${id}, ${zone} at ${distance} m`);
+      }
+      assert.equal(rules.damageAt(gun, "leg", distance), rules.damageAt(gun, "body", distance), `${id}, leg`);
+    }
+  }
+});
+
+test("a gun's job fits on its card", () => {
+  for (const id of IDS) {
+    const { job, bestRange: [from, to] } = GUN_RULES[id];
+    assert.ok(job.length <= 40, `${id}: ${job.length} letters`);
+    assert.ok(from < to, id);
+  }
+});

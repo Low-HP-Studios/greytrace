@@ -402,10 +402,7 @@ function resolveTiming(weapon: WeaponDefinition): GunTiming {
       runEndAfterS: cadenceS * RUN_END_CADENCE_FACTOR,
     };
   }
-  const intervalMs = weapon.fireMode === "bolt"
-    ? Math.max(weapon.rechamberMs ?? 0, weapon.fireIntervalMs)
-    : weapon.fireIntervalMs;
-  const cadenceS = intervalMs / 1000;
+  const cadenceS = weapon.fireIntervalMs / 1000;
   const runEndAfterS = cadenceS * RUN_END_CADENCE_FACTOR;
   return {
     minGapS: cadenceS,
@@ -434,7 +431,6 @@ export class GunSoundPlayer {
   private readonly output: GainNode;
   private readonly sets = new Map<WeaponId, GunSoundSet>();
   private readonly loading = new Map<WeaponId, Promise<GunSoundSet | null>>();
-  private readonly timings = new Map<WeaponId, GunTiming>();
 
   private readonly shotVoices = new VoicePool(MAX_SHOT_VOICES, true);
   private readonly tailVoices = new VoicePool(MAX_TAIL_VOICES, true);
@@ -526,10 +522,10 @@ export class GunSoundPlayer {
   }
 
   /** Plays one trigger shot of `id`. Returns false when its set is not loaded yet. */
-  playShot(id: WeaponId): boolean {
+  playShot(id: WeaponId, worksAction = true): boolean {
     const set = this.sets.get(id);
     if (!set) return false;
-    const timing = this.timing(id);
+    const timing = resolveTiming(getWeapon(id));
     const now = this.context.currentTime;
 
     let time = now;
@@ -568,7 +564,9 @@ export class GunSoundPlayer {
     // The bolt or pump of the previous shot gives way to this one.
     const previousAction = this.actionVoices.latestSounding(time);
     if (previousAction >= 0) this.actionVoices.cut(previousAction, time, true);
-    if (set.bolt) {
+    if (!worksAction) {
+      // Nothing moves until the reload.
+    } else if (set.bolt) {
       this.play(this.actionVoices, set.bolt, time + BOLT_AFTER_SHOT_S, 1, 1, true);
     } else if (set.pump) {
       this.play(this.actionVoices, set.pump, time + PUMP_AFTER_SHOT_S, 1, 1, true);
@@ -664,15 +662,6 @@ export class GunSoundPlayer {
     this.linkVoices.stopAll();
     this.endVoices.stopAll();
     this.reloadVoices.stopAll();
-  }
-
-  private timing(id: WeaponId): GunTiming {
-    let timing = this.timings.get(id);
-    if (!timing) {
-      timing = resolveTiming(getWeapon(id));
-      this.timings.set(id, timing);
-    }
-    return timing;
   }
 
   private play(

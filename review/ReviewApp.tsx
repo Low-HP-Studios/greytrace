@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { WEAPON_CLASS_LABELS, weaponRpm } from "../src/game/weapons/catalog";
+import { WEAPON_CLASS_LABELS } from "../src/game/weapons/catalog";
 import { manifest, resolveOptions, REVIEW_GUNS, useAssetFiles, useAssetJson } from "./data";
 import { ModelSection } from "./ModelSection";
 import { gunPick, usePicks, type SaveStatus } from "./picks";
@@ -35,7 +35,7 @@ export function ReviewApp() {
     ? [
       WEAPON_CLASS_LABELS[weapon.class],
       `${weapon.fireMode === "auto" ? "full auto" : weapon.fireMode}`,
-      `${Math.round(weaponRpm(weapon))} rpm`,
+      `${weapon.fireIntervalMs} ms between ${weapon.burst ? "bursts" : "shots"}`,
       `${weapon.magazine} rounds`,
     ]
     : [gun.class, "not in the weapon catalog"];

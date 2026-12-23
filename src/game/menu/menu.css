@@ -805,23 +805,10 @@ html {
   font-size: 1.85rem;
 }
 
-/* Small damage meter along the bottom edge of each card. */
-.gt-gun-meter {
-  height: 2px;
-  margin-top: 0.25rem;
-  background: linear-gradient(
-    90deg,
-    rgba(235, 233, 228, 0.55) calc(var(--amount) * 100%),
-    rgba(235, 233, 228, 0.1) calc(var(--amount) * 100%)
-  );
-}
-
-.gt-gun-card.is-equipped .gt-gun-meter {
-  background: linear-gradient(
-    90deg,
-    var(--gt-tracer) calc(var(--amount) * 100%),
-    rgba(235, 233, 228, 0.1) calc(var(--amount) * 100%)
-  );
+.gt-gun-range {
+  color: rgba(235, 233, 228, 0.7);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Finish: the gun on a small stage, and a close-up of it per finish. */
@@ -971,65 +958,15 @@ html {
   animation: gt-rise 260ms var(--gt-ease) both;
 }
 
-.gt-gun-detail-trains {
+.gt-gun-detail-job {
   margin: 0.6rem 0 0;
   color: rgba(235, 233, 228, 0.75);
   font-size: 0.95rem;
 }
 
-.gt-stat-list {
-  display: grid;
-  gap: 0.55rem;
-  margin: clamp(1rem, 2.6vh, 1.6rem) 0 0;
-}
-
-.gt-stat {
-  display: grid;
-  grid-template-columns: 6.2rem minmax(0, 1fr);
-  align-items: center;
-  gap: 0.8rem;
-}
-
-.gt-stat dt {
-  color: rgba(235, 233, 228, 0.7);
-  font-size: 0.85rem;
-}
-
-.gt-stat dd {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 6.4rem;
-  align-items: center;
-  gap: 0.8rem;
-  margin: 0;
-}
-
-.gt-stat-bar {
-  position: relative;
-  height: 0.5rem;
-  background: rgba(235, 233, 228, 0.1);
-  overflow: hidden;
-}
-
-.gt-stat-bar::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--gt-tracer);
-  transform: scaleX(var(--amount));
-  transform-origin: left;
-  transition: transform 320ms var(--gt-ease);
-}
-
-.gt-stat-value {
-  text-align: right;
-  font-size: 0.85rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 .gt-fact-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, auto);
   margin-top: clamp(1rem, 2.4vh, 1.5rem);
   border-top: 1px solid var(--gt-line);
   border-bottom: 1px solid var(--gt-line);
@@ -1600,10 +1537,6 @@ html {
 
   .gt-gun-name {
     font-size: 1.6rem;
-  }
-
-  .gt-stat-list {
-    gap: 0.4rem;
   }
 
   .gt-settings-rail {

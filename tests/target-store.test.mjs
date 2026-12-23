@@ -80,6 +80,22 @@ describe("target store", () => {
     assert.equal(find("t1").disabled, true);
   });
 
+  test("targets: another full health keeps the share of the hurt ones and leaves small drones alone", () => {
+    store.setFullHealth(100);
+    assert.deepEqual(store.getAll(), SPAWNED);
+    store.hit("b1", 40, 0);
+    store.hit("t1", 500, 0);
+    store.setFullHealth(150);
+    assert.deepEqual([find("b1").hp, find("b1").maxHp], [90, 150]);
+    assert.deepEqual([find("d1").hp, find("d1").maxHp], [SPAWNED.find(({ id }) => id === "d1").hp, SPAWNED.find(({ id }) => id === "d1").maxHp]);
+    mock.timers.tick(5000);
+    assert.equal(find("t1").hp, 150);
+    store.reset();
+    assert.equal(find("b1").hp, 150);
+    store.setFullHealth(100);
+    assert.deepEqual(store.getAll(), SPAWNED);
+  });
+
   test("targets: an off section cannot be hit, but keeps its health", () => {
     store.hit("b1", 40, 0);
     store.setSections({ ...ALL_ON, bots: false });

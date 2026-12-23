@@ -1,7 +1,10 @@
+import type { WeaponId } from "../weapons/catalog";
+
 /**
  * The tuning menu's values are data: a tab lists groups of values, and each
  * value knows how to read and write one number of the game. To add some, write
- * a tab (movement-values.ts is one) and put it in `TUNING_TABS` in tabs.ts.
+ * a tab (movement-values.ts is one, gun-values.ts makes one per gun) and put it
+ * in `TUNING_TABS` in tabs.ts.
  *
  * The game must read a tuned number each time it uses it: a copy kept in a
  * constant when the module loads does not change.
@@ -20,7 +23,15 @@ export type TunedValue = {
   get: () => number;
   set: (value: number) => void;
   /** The number of the new movement core it becomes (`MOVE` in src/sim/movement/tuning.ts), or null. */
-  core: string | null;
+  core?: string | null;
+  /** Where the number is in the code, and what it says there now: for the saved file. */
+  code?: { at: string; text: () => string };
+  /** A choice instead of a number: the value is the place in this list. */
+  options?: readonly string[];
+  /** The same number on another gun has the same name here ("Copy to guns of this family"). Without it: not copied. */
+  field?: string;
+  /** Left out of the menu while it means nothing. */
+  shown?: () => boolean;
   /** More about the value as it is now, for example "0 to jog in 0.13 s". */
   live?: () => string;
   /**
@@ -31,35 +42,48 @@ export type TunedValue = {
 };
 
 export type TunedGroup = {
+  /** Groups that say the same about several guns share it, so they fold together. */
   id: string;
   name: string;
+  /** Only shown for this gun. A value that several guns share may stand in the group of each. */
+  gun?: WeaponId;
+  /** Shows the gun's recoil path above the values. */
+  drawsRecoil?: boolean;
   live?: () => string;
   values: readonly TunedValue[];
 };
 
 export type TunedNumbers = Readonly<Record<string, number>>;
 
+/** Changes only the values it lists. */
 export type TunedPreset = { name: string; hint: string; values: TunedNumbers };
 
 export type TuningTab = {
   id: string;
   name: string;
-  /** The objects its values write into. They are put back number by number, so a reset leaves no trace. */
+  /** The objects its values write into. They are put back entry by entry, so a reset leaves no trace. */
   sources: readonly object[];
   groups: readonly TunedGroup[];
   presets: readonly TunedPreset[];
 };
 
-type Leaf = readonly [holder: Record<string, unknown>, key: string, value: number];
+type Kept = readonly [holder: object, entries: object];
 
-/** Every number in plain data, arrays and nested objects too, with where it is. */
-function numbersOf(source: object, out: Leaf[] = []): Leaf[] {
-  const holder = source as Record<string, unknown>;
-  for (const [key, value] of Object.entries(holder)) {
-    if (typeof value === "number") out.push([holder, key, value]);
-    else if (typeof value === "object" && value !== null) numbersOf(value, out);
+/** Plain data with every array and object inside it, each beside a copy of its own entries. */
+function keep(holder: object, out: Kept[] = []): Kept[] {
+  out.push([holder, Array.isArray(holder) ? [...holder] : { ...holder }]);
+  for (const value of Object.values(holder)) {
+    if (typeof value === "object" && value !== null) keep(value as object, out);
   }
   return out;
+}
+
+function putBack([holder, entries]: Kept): void {
+  for (const key of Object.keys(holder)) {
+    if (!(key in entries)) delete (holder as Record<string, unknown>)[key];
+  }
+  if (Array.isArray(holder)) holder.length = (entries as unknown[]).length;
+  Object.assign(holder, entries);
 }
 
 export function countDecimals(step: number): number {
@@ -70,15 +94,17 @@ export function countDecimals(step: number): number {
 export class TuningBook {
   readonly byKey = new Map<string, TunedValue>();
   private readonly today = new Map<string, number>();
-  private readonly originals: Leaf[] = [];
+  private readonly originals: Kept[] = [];
   private touched = false;
 
   constructor(readonly tabs: readonly TuningTab[]) {
     for (const tab of tabs) {
-      for (const source of tab.sources) numbersOf(source, this.originals);
+      for (const source of tab.sources) keep(source, this.originals);
       for (const group of tab.groups) {
         for (const value of group.values) {
-          if (this.byKey.has(value.key)) throw new Error(`Two tuned values are called "${value.key}"`);
+          const known = this.byKey.get(value.key);
+          if (known === value) continue;
+          if (known) throw new Error(`Two tuned values are called "${value.key}"`);
           this.byKey.set(value.key, value);
           this.today.set(value.key, value.get());
         }
@@ -111,12 +137,18 @@ export class TuningBook {
     return out;
   }
 
+  /** What a slot holds once these values are put into it; the others stay. */
+  merge(slot: TunedNumbers, wanted: TunedNumbers): Record<string, number> {
+    const others = Object.entries(slot).filter(([key]) => !(key in wanted));
+    return { ...Object.fromEntries(others), ...this.cleanAll(wanted) };
+  }
+
   /** Puts the game's own numbers back and then the changed ones in, in the order of the tabs. */
   apply(changed: TunedNumbers): void {
     const any = Object.keys(changed).length > 0;
     if (!any && !this.touched) return;
     this.touched = any;
-    for (const [holder, key, value] of this.originals) holder[key] = value;
+    for (const kept of this.originals) putBack(kept);
     if (!any) return;
     for (const [key, value] of this.byKey) {
       if (key in changed) value.set(changed[key]);

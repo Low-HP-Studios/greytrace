@@ -1,3 +1,4 @@
+import { getWeapon, type WeaponId } from "../weapons/catalog";
 import type { TunerSlot } from "./tuner-store";
 import type { TunedNumbers, TuningBook } from "./values";
 
@@ -8,15 +9,22 @@ export type TuningSave = {
   startedFrom: string;
   /** What felt right, in the player's words. */
   note: string;
-  /** Only what differs from the game as it was; `newCore` is the number of `MOVE` it becomes. */
+  /** Only what differs from the game as it was. */
   changed: {
     where: string;
+    gun?: WeaponId;
     name: string;
     key: string;
     value: number;
     today: number;
     unit: string;
-    newCore: string | null;
+    /** The chosen option, for a choice. */
+    means?: string;
+    /** The number of `MOVE` it becomes. */
+    newCore?: string | null;
+    /** The number of today's code it belongs to, and what has to stand there. */
+    code?: string;
+    becomes?: string;
   }[];
   /** Every value of the menu as it was played. */
   all: Record<string, number>;
@@ -26,17 +34,27 @@ export type SavedFile = { name: string; note: string; values: TunedNumbers };
 
 const tidy = (value: number) => Number(value.toFixed(3));
 
+/** `slot` is the one the game runs on: `becomes` is read from the game. */
 export function describeSave(book: TuningBook, slot: TunerSlot, note: string, savedAt: string): TuningSave {
   const save: TuningSave = { savedAt, startedFrom: slot.name, note: note.trim(), changed: [], all: {} };
   for (const tab of book.tabs) {
     for (const group of tab.groups) {
-      for (const { key, name, unit, core } of group.values) {
+      for (const { key, name, unit, core, code, options, field } of group.values) {
+        // Guns can share a value.
+        if (key in save.all) continue;
         const today = tidy(book.todayOf(key));
         const value = slot.values[key] ?? today;
         save.all[key] = value;
-        if (key in slot.values) {
-          save.changed.push({ where: `${tab.name}: ${group.name}`, name, key, value, today, unit, newCore: core });
-        }
+        if (!(key in slot.values)) continue;
+        const gun = field === undefined ? undefined : group.gun;
+        save.changed.push({
+          where: gun ? `${tab.name}: ${getWeapon(gun).name}, ${group.name}` : `${tab.name}: ${group.name}`,
+          ...(gun && { gun }),
+          name, key, value, today, unit,
+          ...(options && { means: options[value] }),
+          ...(core !== undefined && { newCore: core }),
+          ...(code && { code: code.at, becomes: code.text() }),
+        });
       }
     }
   }

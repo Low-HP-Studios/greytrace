@@ -194,14 +194,14 @@ export class PlayerMotion {
     this.keysFresh = true;
   }
 
-  /** How much slower the player goes than straight ahead with the gun at the hip. */
-  slowDown(moveX: number, moveY: number, speed: number, jogSpeed: number, aim: number, crouched: boolean): number {
+  /** How much slower the player goes than straight ahead with the gun at the hip; `aimSpeed`: the most down the sights. */
+  slowDown(moveX: number, moveY: number, speed: number, aimSpeed: number, aim: number, crouched: boolean): number {
     const angle = Math.abs(Math.atan2(moveX, moveY)) / (Math.PI / 2);
-    const { sidewaysShare, backwardShare, aimShare } = MOVEMENT_TUNING;
+    const { sidewaysShare, backwardShare } = MOVEMENT_TUNING;
     const share = angle < 1
       ? 1 + (sidewaysShare - 1) * angle
       : sidewaysShare + (backwardShare - sidewaysShare) * (angle - 1);
-    const aimed = crouched ? speed : Math.min(speed, jogSpeed * aimShare);
+    const aimed = crouched ? speed : Math.min(speed, aimSpeed);
     return (speed + (aimed - speed) * aim) * share;
   }
 

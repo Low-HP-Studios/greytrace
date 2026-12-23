@@ -792,12 +792,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           3.5,
           defaults.settings.movement.rifleRunSpeedScale,
         ),
-        rifleFirePrepSpeedScale: readClampedNumber(
-          movement.rifleFirePrepSpeedScale,
-          0.1,
-          2,
-          defaults.settings.movement.rifleFirePrepSpeedScale,
-        ),
         crouchSpeedScale: readClampedNumber(
           movement.crouchSpeedScale,
           0.2,

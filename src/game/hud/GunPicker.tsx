@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import { getPlainSwatchStyle } from "../menu/finish-swatch";
 import {
-  type FireMode,
   getLoadoutFinish,
   getWeapon,
   PRIMARY_WEAPON_IDS,
@@ -12,6 +11,7 @@ import {
   withLoadoutFinish,
 } from "../weapons/catalog";
 import { type FinishId, getFinish, WEAPON_FINISHES } from "../weapons/finishes/catalog";
+import type { FireMode } from "../weapons/gun-rules";
 import "./gun-picker.css";
 
 /**

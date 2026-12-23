@@ -120,14 +120,3 @@ export function RedDotCrosshair({ crosshair, className = "" }: CrosshairProps) {
     />
   );
 }
-
-/** The four ticks that show the spread while aiming (hud/spread-readout.ts). */
-export function AdsSpreadTicks({ crosshair }: { crosshair: CrosshairSettings }) {
-  return (
-    <div className="crosshair ads-spread" style={getCrosshairStyle(crosshair)} aria-hidden="true">
-      <div className="crosshair-lines inner">
-        <CrosshairLines />
-      </div>
-    </div>
-  );
-}
