@@ -14,7 +14,6 @@ import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById, normalizePlayableCharacterId } from "./characters";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { MinimalStatsBar } from "./hud/MinimalStatsBar";
-import { publishPerfMetrics } from "./hud/perf-metrics-store";
 import { TrainerHud } from "./hud/TrainerHud";
 import { GunPicker } from "./hud/GunPicker";
 import {
@@ -59,6 +58,7 @@ import {
   savePersistedSettings,
 } from "./settings";
 import { CROSSHAIR_COLOR_HEX } from "./settings/crosshair-colors";
+import { nextStatsBarMode } from "./settings/stats-bar-mode";
 import { AudioTab } from "./settings/tabs/AudioTab";
 import { ControlsTab } from "./settings/tabs/ControlsTab";
 import { CrosshairTab } from "./settings/tabs/CrosshairTab";
@@ -732,7 +732,7 @@ export function GameRoot({
 
       setHudPanels((prev) => ({
         ...prev,
-        statsBar: !prev.statsBar,
+        statsBar: nextStatsBarMode(prev.statsBar),
       }));
     };
 
@@ -1050,7 +1050,6 @@ export function GameRoot({
         deferredAssetsEnabled={deferredAssetsEnabled}
         presentation={renderedPresentation}
         gameplayInputEnabled={!pauseMenuOpen && !gunPickerOpen && phase === "playing"}
-        onPerfMetrics={publishPerfMetrics}
         onPlayerSnapshot={setPlayer}
         onWeaponEquippedChange={setWeaponEquipped}
         onActiveWeaponChange={setActiveWeapon}
@@ -1091,13 +1090,7 @@ export function GameRoot({
         : null}
 
       <div className={uiOverlayClassName}>
-        {combatHudVisible && hudPanels.statsBar
-          ? (
-            <div className="corner-top-right">
-              <MinimalStatsBar visible />
-            </div>
-          )
-          : null}
+        {combatHudVisible && !isGameplayPaused ? <MinimalStatsBar mode={hudPanels.statsBar} /> : null}
 
         <div className="center-stack">
           {combatHudVisible && scopeVisible && activeWeapon !== "sniper"

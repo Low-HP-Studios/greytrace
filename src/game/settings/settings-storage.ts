@@ -23,6 +23,7 @@ import {
   type StressModeCount,
 } from "../types";
 import { PIXEL_RATIO_OPTIONS, STRESS_STEPS } from "./settings-constants";
+import { isStatsBarMode } from "./stats-bar-mode";
 import {
   DEFAULT_GRAPHICS_PRESET,
   GRAPHICS_PRESETS,
@@ -198,13 +199,12 @@ function readHudOverlayToggles(
   defaults: HudOverlayToggles,
 ): HudOverlayToggles {
   const hud = isRecord(raw) ? raw : {};
-  if (typeof hud.statsBar === "boolean") {
-    return { statsBar: hud.statsBar };
+  const saved = hud.statsBar ?? hud.performance;
+  // Older saves have an on/off switch: on was the bar with everything in it.
+  if (typeof saved === "boolean") {
+    return { statsBar: saved ? "full" : "off" };
   }
-  if (typeof hud.performance === "boolean") {
-    return { statsBar: hud.performance };
-  }
-  return { ...defaults };
+  return isStatsBarMode(saved) ? { statsBar: saved } : { ...defaults };
 }
 
 function readString(value: unknown, fallback: string): string {

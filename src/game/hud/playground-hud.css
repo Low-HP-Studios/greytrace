@@ -77,11 +77,15 @@
   min-width: 230px;
 }
 
-/* In narrow windows App.css moves the stats bar to this corner: stand under it. */
 @media (max-width: 900px) {
   .pg-hud__help {
     left: 10px;
-    top: 52px;
+    top: 10px;
+  }
+
+  /* No room beside the course timer: stand under it. */
+  .pg-hud__course ~ .pg-hud__help {
+    top: 74px;
   }
 }
 

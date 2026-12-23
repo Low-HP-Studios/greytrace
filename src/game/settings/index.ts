@@ -18,5 +18,4 @@ export {
   PIXEL_RATIO_OPTIONS,
   MENU_TABS,
   BINDING_ROWS,
-  OVERLAY_ROWS,
 } from "./settings-constants";
