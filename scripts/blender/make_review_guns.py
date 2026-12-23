@@ -140,7 +140,7 @@ def style_defs(style):
                          wear_rough=-0.05, wear_metal=0.4, grain=0.0, bevel=0.1)
     # What a reload shows: the inside of ports and wells (dark metal, not a black hole), and the ammunition.
     roles["inside"] = metal("#1f2226", rough=0.6, wear="#3f4247", wear_amt=0.2, metallic=0.5, bevel=0.6)
-    roles["brass"] = metal("#a87a34", rough=0.34, wear="#d2ae69", wear_amt=0.35, metallic=1.0, bevel=0.3)
+    roles["brass"] = metal("#a5854f", rough=0.34, wear="#d0b888", wear_amt=0.35, metallic=1.0, bevel=0.3)
     roles["bullet"] = metal("#8a4a2b", rough=0.4, wear="#b9795a", wear_amt=0.25, metallic=1.0, bevel=0.3)
     roles["knob"] = with_(m2, pattern="ribs_u", pitch=2.2, depth=0.3)
     if style == "b":
@@ -292,15 +292,15 @@ def _steps(c, rnd):
     return [(0.0, c), (c, 0.0)]
 
 
-def prism(poly, x0, x1, mat, c=0.0, c0=None, c1=None, rnd=False, most=None):
+def prism(poly, x0, x1, mat, c=0.0, c0=None, c1=None, rnd=False, ease=None):
     """Extrude a (u, v) outline from x0 to x1. c chamfers the outline edge at either end
-    (c0/c1 per end); rnd turns the chamfer into a three-step round. most: {corner: millimetres}, how far
-    a corner may move in; where the outline is narrow the chamfers of its two sides would cross."""
+    (c0/c1 per end); rnd turns the chamfer into a three-step round. ease: {corner: share}, how much
+    of the chamfer a corner gets; where the outline is narrow the chamfers of its two sides would cross."""
 
     def ring(ins):
         out = inset(poly, ins)
-        for i, d in (most or {}).items():
-            out[i] = inset(poly, min(ins, d))[i]
+        for i, share in (ease or {}).items():
+            out[i] = inset(poly, ins * share)[i]
         return out
 
     c0 = c if c0 is None else c0
@@ -490,9 +490,8 @@ HIDDEN_SCALE = 1e-4
 def cartridge(x, u, v, length, r, rifle=True, segs=12):
     """A round along the barrel with its base at u; a rifle round has a shoulder, a pistol round a blunt nose."""
     neck, waist = (r * 0.6, 0.66) if rifle else (r * 0.97, 0.7)
-    prof = [(0.35, 0), (0.35, r * 0.4), (0, r * 0.42), (0, r * 0.92), (0.3, r), (1.1, r), (1.4, r * 0.84), (2.3, r * 0.84), (2.9, r),
-            (length * waist, r * 0.96)]
-    mats = ["bullet"] + ["brass"] * 8
+    prof = [(0, 0), (0, r * 0.42), (0, r), (1.6, r), (2.4, r * 0.84), (3.4, r), (length * waist, r * 0.96)]
+    mats = ["bullet"] + ["brass"] * 5
     if rifle:
         prof += [(length * 0.73, neck), (length * 0.8, neck)]
         mats += ["brass", "brass"]
@@ -1175,9 +1174,9 @@ def build_anvil(o):
     g.child("part_yoke", "part_crane", 6, 51, -20)
     # The ejector: a star between the cases and its rod, whose end stands out in front of the yoke.
     CY = "part_cylinder"
-    star = lathe("u", 0, 0, [(-0.4, 0), (-0.4, 11), (0, 11.4), (0.7, 11.4), (0.7, 0)], 18, "steel")
+    star = lathe("u", 0, 0, [(-0.4, 0), (-0.4, 10.6), (0.7, 10.6), (0.7, 0)], 24, "steel")
     EJ = "part_ejector"
-    g.add(EJ, boolean(star, [lathe("u", 0, 13.6, [(-3, 6.9), (3, 6.9)], 14, "steel").rot_u(60 * k, 0) for k in range(6)]))
+    g.add(EJ, boolean(star, [lathe("u", 0, 13.6, [(-3, 6.7), (3, 6.7)], 16, "steel").rot_u(60 * k, 0) for k in range(6)]))
     g.add(EJ, lathe("u", 0, 0, [(0.2, 2.3), (51, 2.3), (51.4, 2.8), (58, 2.8), (58.6, 2.2), (58.6, 0)], 10, "steel"))
     g.child(EJ, CY, 0, 0.4, 0)
     # Six rounds in the cylinder, six empty cases that can take their place, and the loader with six more: shown by the reload.
@@ -1187,14 +1186,14 @@ def build_anvil(o):
     def shell(x, v):
         """A fired case: open and dark inside."""
         q = 5.6
-        prof = [(0.35, 0), (0.35, 2.2), (0, 2.4), (0, rim - 0.5), (0.4, rim), (1.2, rim), (1.5, q), (27, q), (27, q - 0.5), (10, q - 0.7), (10, 0)]
-        return lathe("u", x, v, [(base + t, r) for t, r in prof], 12, "brass", mats=["bullet"] + ["brass"] * 7 + ["inside"] * 2)
+        prof = [(0, 0), (0, 2.3), (0, rim), (1.5, rim), (1.5, q), (27, q), (27, q - 0.6), (10, q - 0.7), (10, 0)]
+        return lathe("u", x, v, [(base + t, r) for t, r in prof], 12, "brass", mats=["bullet"] + ["brass"] * 5 + ["inside"] * 2)
 
     def live(x, v):
         q = 5.6
-        prof = [(0.35, 0), (0.35, 2.2), (0, 2.4), (0, rim - 0.5), (0.4, rim), (1.2, rim), (1.5, q), (29, q), (29, q - 0.4), (36, q - 0.8),
+        prof = [(0, 0), (0, 2.3), (0, rim), (1.5, rim), (1.5, q), (29, q), (29, q - 0.4), (36, q - 0.8),
                 (long - 1.5, q - 2.4), (long, q - 3.4), (long, 0)]
-        return lathe("u", x, v, [(base + t, r) for t, r in prof], 12, "brass", mats=["bullet"] + ["brass"] * 7 + ["bullet"] * 4)
+        return lathe("u", x, v, [(base + t, r) for t, r in prof], 12, "brass", mats=["bullet"] + ["brass"] * 5 + ["bullet"] * 4)
 
     g.add("part_round_1", live(*ring[0]))
     g.child("part_round_1", CY, ring[0][0], base, ring[0][1])
@@ -1255,7 +1254,7 @@ def build_anvil(o):
     # Grip.
     grip = [(-8, -37), (-1, -46), (-5, -62), (-11, gb + 12), (-13, gb + 3), (-19, gb - 3), (-58, gb - 6), (-66, gb + 2),
             (-63, gb + 22), (-53, -66), (-45, -40), (-41, -16), (-34, -10), (-26, -30), (-16, -37)]
-    g.add(B, prism(grip, -14.5, 14.5, "grip", c=6, rnd=True, most={11: 2.6, 12: 2.6}))     # the tip behind the frame is narrow
+    g.add(B, prism(grip, -14.5, 14.5, "grip", c=6, rnd=True, ease={11: 0.5, 12: 0.5}))     # the tip behind the frame is narrow
     g.add(B, both(prism([(-13, -58), (-21, gb + 13), (-52, gb + 13), (-45, -66), (-38, -50), (-18, -50)], 13.6, 15.5, "grip_tex", c0=0, c1=1)))
     med = lathe("x", -31, -41, [(14, 3), (15.2, 3), (15.2, 0)], 12, "accent")
     g.add(B, med, med.mirror_x())
@@ -1878,9 +1877,9 @@ def build_breach(o):
 
     # One shell in the loading port stands in for the magazine (the tube is fixed).
     M = "part_mag"
-    g.add(M, lathe("u", 0, -14, [(100.4, 0), (100.4, 3), (100, 3.1), (100, 10.2), (100.4, 10.7), (101.6, 10.7), (102, 10.1), (111, 10.1), (111.4, 9.9),
+    g.add(M, lathe("u", 0, -14, [(100, 0), (100, 3.1), (100, 10.7), (101.8, 10.7), (101.8, 10.1), (111, 10.1), (111.4, 9.9),
                                  (155.6, 9.9), (157.6, 9.2), (158, 8.4), (157.4, 7), (155.4, 6.2), (155.4, 0)], 20, "accent",
-                   mats=["bullet"] + ["brass"] * 7 + ["accent"] * 6))
+                   mats=["bullet"] + ["brass"] * 5 + ["accent"] * 6))
     # Two pressed rings round the hull.
     g.add(M, band(-14, 116, 117, 9.6, 10.15, 20, "accent"), band(-14, 150, 151, 9.6, 10.15, 20, "accent"))
     g.pivot(M, 0, 129, -14)
@@ -2872,6 +2871,7 @@ def reset_scene():
 # Parts that stay where they are during the bake: they never leave the place where the gun shades them.
 BAKED_IN_PLACE = {"body", "part_trigger", "part_hammer", "part_sight_rear", "part_sight_front", "part_sight_rear_leaf", "part_lever"}
 APART_M = 0.6
+AMMO_TEXELS = 2.0
 
 
 def bake_offsets(g):
@@ -2916,6 +2916,16 @@ def assemble(g, src_mats):
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(SHARP_DEG + 4), island_margin=0.0, area_weight=0.0,
                              correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    # Ammunition is small and looked at from close: twice the texture, or its rims take the colour of their neighbours.
+    ids, uvs = me.attributes["gt_part"].data, me.uv_layers.active.data
+    for f in me.polygons:
+        if part_names[ids[f.index].value].startswith(("part_round", "part_case", "part_mag_rounds", "part_belt", "part_loader_rounds")):
+            for i in f.loop_indices:
+                uvs[i].uv *= AMMO_TEXELS
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.select_all(action="SELECT")
     try:
         bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=0.0035, shape_method="CONCAVE")
