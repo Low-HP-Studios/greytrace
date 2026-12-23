@@ -1176,7 +1176,7 @@ export const GameplayRuntime = forwardRef<
       (!previousReloadActive ||
         previousReloadWeaponKind !== weaponReload.weaponKind)
     ) {
-      audio.endGunRun();
+      audio.endGunRun(weaponReload.empty);
       audio.playReload(
         weaponReload.weaponKind,
         reloadDurationSeconds,

@@ -255,6 +255,24 @@ function pistolPlan(empty: boolean): ReloadPlan {
 /** Kestrel, Pike: the bolt opens, the magazine is swapped, the bolt closes. */
 function boltActionPlan(empty: boolean): ReloadPlan {
   const R = shape(16, 6, 10, 0.04, -0.09, -0.04);
+  if (!empty) {
+    // A round is in the chamber: only the magazine is changed, the bolt stays shut.
+    return new PlanBuilder("boltAction", empty, 0)
+      .pose(0, REST_POSE).pose(0.1, R)
+      .move(0.04, 0.17, "mag")
+      .mag(0, "track", 0).mag(0.2, "track", 0).mag(0.31, "track", 1)
+      .cue(0.22, "magOut")
+      .mag(0.31, "hand", 1)
+      .move(0.31, 0.43, "chest")
+      .mag(0.44, "hidden").cue(0.45, "magPouch").mag(0.51, "hand", 1)
+      .move(0.52, 0.65, "mag")
+      .mag(0.65, "track", 1).mag(0.75, "track", 0)
+      .cue(0.73, "magIn")
+      .move(0.78, 0.9, "grip")
+      .pose(0.8, R).pose(0.94, REST_POSE)
+      .done(0.94);
+  }
+  // The one bolt stroke after the last shot: it opens here and closes on the new magazine.
   return new PlanBuilder("boltAction", empty, 0)
     .pose(0, REST_POSE).pose(0.1, R)
     .move(0.02, 0.12, "bolt")
