@@ -19,6 +19,8 @@ type CombatHudProps = {
   visible: boolean;
   /** Markers, numbers and the crosshair are dropped while paused and start fresh. */
   paused: boolean;
+  /** The gun block stays while guns are picked: it is where a pick shows. */
+  pickingGuns: boolean;
   isAimingDownSight: boolean;
   /** The settings window: it sits above the scope, in the middle of the screen. */
   children?: ReactNode;
@@ -32,6 +34,7 @@ export function CombatHud({
   keybinds,
   visible,
   paused,
+  pickingGuns,
   isAimingDownSight,
   children,
 }: CombatHudProps) {
@@ -123,7 +126,7 @@ export function CombatHud({
         {visible && !paused && panels.stanceSign
           ? <StanceSign walkKey={keybinds.walkModifier} />
           : null}
-        {visible && !paused ? <GunHud keybinds={keybinds} /> : null}
+        {visible && (!paused || pickingGuns) ? <GunHud keybinds={keybinds} /> : null}
       </div>
       {visible && !paused ? <KillPulse /> : null}
     </>

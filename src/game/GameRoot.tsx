@@ -366,6 +366,7 @@ export function GameRoot({
         keybinds={settings.keybinds}
         visible={phase === "playing"}
         paused={isGameplayPaused}
+        pickingGuns={overlay === "guns"}
         isAimingDownSight={isAimingDownSight}
       >
         {showSettingsModal
