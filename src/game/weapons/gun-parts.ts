@@ -58,7 +58,7 @@ const GUN_PART_PROFILES: Partial<Record<WeaponId, Partial<GunPartProfile>>> = {
   // Bolt actions: the bolt face clears the port (96-172 / 104-170 mm).
   kestrel: { boltTravel: 0.06 },
   pike: { boltTravel: 0.055 },
-  breach: { pumpTravel: 0.07 },
+  breach: { pumpTravel: 0.064 },
   // Six chambers (bores at 60 * k + 60 degrees).
   anvil: { chambers: 6 },
 };
