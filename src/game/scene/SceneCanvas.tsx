@@ -350,6 +350,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         loadCharacterAsset={deferredAssetsEnabled}
         characterOverride={characterOverride}
         visualRegistryRef={targetVisualRegistryRef}
+        motion={settings.characterMotion}
         active={playgroundSections.range}
       />
       <StressBoxes
@@ -369,6 +370,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
               loadCharacterAsset={deferredAssetsEnabled}
               characterOverride={characterOverride}
               visualRegistryRef={targetVisualRegistryRef}
+              motion={settings.characterMotion}
               active={playgroundSections.bots}
             />
             <PlaygroundDrones

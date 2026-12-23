@@ -4,9 +4,29 @@
 writes it to the bones: standing and turning on the spot, walking, running, sprinting and
 crouch walking in every direction, peeking, aiming, jumping, landing and sliding.
 
-Two callers use it: the player, with the setting "Character motion: New"
-(`scene/runtime/player-motion.ts`), and the animation lab (`/review/anim/`, driver
-`review/anim/human-driver.ts`). Bots still run on the clips. This note is for any caller.
+Three callers use it: the player and the bots, with the setting "Character motion: New"
+(`scene/runtime/player-motion.ts`, `scene/runtime/target-motion.ts`), and the animation lab
+(`/review/anim/`, driver `review/anim/human-driver.ts`). This note is for any caller.
+
+## Bots and range dummies
+
+Each bot has a `BotMotion` and each dummy a `DummyMotion` of its own. A dummy has empty
+hands, so it does not use `HumanMotion` but `RelaxedStand`: weight from leg to leg, breath,
+and the arms as the first frame of its idle clip holds them.
+
+- **The pose is put on just before it is drawn,** not in the frame loop. A shot is tested
+  against the bones' world matrices, and those have to be the ones the player saw last.
+  `step` only leaves the request in `lod.pose`; the model's `updateMatrixWorld` takes it
+  (`target-anim-lod.ts`), and `lod.posed` then puts the gun in the hand. Nothing in the
+  frame loop may update a matrix of such a body (`userData.posedWhenDrawn`).
+- **Rate** (`stepMotionLod`): every frame when the body fills more than 12 % of the screen's
+  height (about 16 m without a zoom), at most every second frame and 60 a second down to 5 %,
+  every third and 30 below, 10 off the screen, half of that for the dummies. In between the
+  whole body glides with its root, so far feet slide a little within those frames.
+- The velocity is the way since the last pose over its time, so a foot is back in its place
+  on the ground with every pose, at any rate.
+- The fall is still the death clip. The pose the hit found goes over into it in 0.16 s.
+- `drawnNext` of `HumanBody` saves working out every matrix twice.
 
 ## The player
 
@@ -96,8 +116,7 @@ the body keeps to it in every frame, also while one motion goes over to another.
 
 Use the frame's real `dt`, capped as the game caps it. A `dt` of 0 shows the last pose
 again; what changed in the input is taken up by the next frame with time in it. A body that
-is updated less often (far bots) gets the time since its last update; under 60 updates a
-second nobody has looked at the result yet.
+is updated less often (far bots) gets the time since its last update.
 
 After the update `footfalls` says which feet came down in it (left, right), for the sound of
 the steps. The first contact after a jump or a slide is left out.
@@ -142,7 +161,8 @@ Only one of the two may write the bones of a character in a frame.
 ## Cost
 
 About 0.013 ms standing or sliding, 0.018 in the air and 0.03 moving, per body and update, in
-Chrome on the owner's PC. No objects are made per frame.
+Chrome on the owner's PC. No objects are made per frame. With the arms and all, a bot is about
+0.05 ms a pose; clips with the same hands were about 0.02.
 
 ## Files
 
@@ -154,5 +174,6 @@ Chrome on the owner's PC. No objects are made per frame.
 | `air.ts`, `slide.ts` | Jump, fall and landing; the slide |
 | `upper-body.ts` | Aim, peek and gun |
 | `pose-blend.ts` | Carries the body from one motion to the next |
+| `relaxed-stand.ts` | At ease with empty hands (range dummies) |
 | `stance-easing.ts`, `ease.ts` | Easing of the keys; springs |
 | `human-pose.ts`, `human-body.ts` | The pose as numbers; putting it on the bones |

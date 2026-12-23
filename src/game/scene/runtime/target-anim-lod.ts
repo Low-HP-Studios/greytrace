@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { PRACTICE_TARGET_HEIGHT } from "../scene-constants";
 import { shareCharacterSkeletons } from "./skeleton-share";
 
 /**
@@ -14,6 +15,10 @@ import { shareCharacterSkeletons } from "./skeleton-share";
  *
  * The frozen pose is the drawn pose, so raycasts against the bones still match
  * what the player sees.
+ *
+ * With our own motion (target-motion.ts) the rate goes by the size on screen and
+ * by time instead (`stepMotionLod`): a scope brings the full rate back, and a
+ * fast screen does not pose what a slow one cannot show.
  */
 export type TargetAnimLod = {
   /** Summed delta since the last mixer step. */
@@ -27,6 +32,12 @@ export type TargetAnimLod = {
   /** Times the bones got new world matrices (tells whether a skeleton has uploaded the last ones). */
   poses: number;
   attached: THREE.Object3D | null;
+  /** Seconds until our own motion is due again. */
+  wait: number;
+  /** Puts a new pose on the bones just before they are drawn; taken once. */
+  pose: (() => void) | null;
+  /** Called whenever the bones got new world matrices: a gun follows its hand. */
+  posed: (() => void) | null;
 };
 
 const NEAR_DISTANCE_M = 14;
@@ -52,6 +63,9 @@ export function createTargetAnimLod(): TargetAnimLod {
     frozen: false,
     poses: 0,
     attached: null,
+    wait: 0,
+    pose: null,
+    posed: null,
   };
 }
 
@@ -73,7 +87,11 @@ export function attachTargetAnimLod(lod: TargetAnimLod, character: THREE.Object3
     // A moved parent passes force=true, which always updates.
     if (lod.frozen && !force) return;
     lod.poses += 1;
+    const { pose } = lod;
+    lod.pose = null;
+    pose?.();
     baseUpdateMatrixWorld.call(this, force);
+    lod.posed?.();
   };
   const uploadedPose = new Map<THREE.Skeleton, number>();
   for (const skeleton of skeletons) {
@@ -124,7 +142,7 @@ export function beginTargetAnimLodFrame(camera: THREE.Camera, frame: number) {
  */
 export function resetTargetAnimLods(entries: ReadonlyArray<{ id: string; lod: TargetAnimLod }>) {
   [...entries].sort((a, b) => (a.id < b.id ? -1 : 1)).forEach(({ lod }, index) => {
-    lod.skipped = 1_000_000;
+    lod.skipped = STEP_NEXT;
     lod.pending = 0;
     lod.frozen = false;
     lod.phase = index + 1;
@@ -132,6 +150,15 @@ export function resetTargetAnimLods(entries: ReadonlyArray<{ id: string; lod: Ta
   lodFrame = 0;
   frustumFrame = -1;
   frustumCamera = null;
+}
+
+/** Moves the test sphere to the target; returns how far it is from the camera. */
+function placeSphere(root: THREE.Object3D, camera: THREE.Camera): number {
+  root.getWorldPosition(_center);
+  const distance = _center.distanceTo(camera.position);
+  _center.y += TARGET_CENTER_Y_M * root.scale.y;
+  _sphere.set(_center, TARGET_RADIUS_M * root.scale.y);
+  return distance;
 }
 
 function intervalFor(distance: number, onScreen: boolean) {
@@ -156,10 +183,7 @@ export function stepTargetAnimLod(
   lod.pending += delta;
   let interval = 1;
   if (!full) {
-    root.getWorldPosition(_center);
-    const distance = _center.distanceTo(camera.position);
-    _center.y += TARGET_CENTER_Y_M * root.scale.y;
-    _sphere.set(_center, TARGET_RADIUS_M * root.scale.y);
+    const distance = placeSphere(root, camera);
     interval = intervalFor(distance, _frustum.intersectsSphere(_sphere));
   }
   lod.skipped += 1;
@@ -167,6 +191,60 @@ export function stepTargetAnimLod(
     lod.frozen = true;
     return 0;
   }
+  const step = lod.pending;
+  lod.pending = 0;
+  lod.skipped = 0;
+  lod.frozen = false;
+  return step;
+}
+
+/**
+ * Our own motion's rates: a share of the screen's height the body fills (without
+ * a zoom about 16 m and 40 m away), and the seconds between two poses.
+ */
+const LARGE_SHARE = 0.12;
+const SMALL_SHARE = 0.05;
+const MIDDLE_SECONDS = 1 / 60;
+const SMALL_SECONDS = 1 / 30;
+const OFFSCREEN_SECONDS = 1 / 10;
+/** Standing at ease moves so little that a small body needs half of that. */
+const STILL_FACTOR = 2;
+/** The bots take no longer steps than this either (bot-brain.ts). */
+const LONGEST_FRAME_SECONDS = 0.1;
+const GOLDEN = 0.618034;
+
+/**
+ * As `stepTargetAnimLod`, for our own motion: returns the seconds to step it by
+ * in this frame, or 0. `still`: it only stands there.
+ */
+export function stepMotionLod(
+  lod: TargetAnimLod,
+  root: THREE.Object3D,
+  camera: THREE.Camera,
+  delta: number,
+  still: boolean,
+): number {
+  const frame = Math.min(delta, LONGEST_FRAME_SECONDS);
+  lod.pending += frame;
+  const distance = placeSphere(root, camera);
+  // projectionMatrix[5] is 1 / tan(half the vertical field of view).
+  const share = (PRACTICE_TARGET_HEIGHT * root.scale.y * camera.projectionMatrix.elements[5]) / (2 * distance);
+  let period = OFFSCREEN_SECONDS;
+  if (_frustum.intersectsSphere(_sphere)) {
+    // And at most every second or third frame: a slow screen is where time is short.
+    period = share > LARGE_SHARE ? 0
+      : share > SMALL_SHARE ? Math.max(MIDDLE_SECONDS, frame * 2) : Math.max(SMALL_SECONDS, frame * 3);
+    if (still) period *= STILL_FACTOR;
+  }
+  const forced = lod.skipped >= STEP_NEXT;
+  lod.wait = Math.min(lod.wait, period) - frame;
+  // Half a frame early is nearer than half a frame late.
+  if (!forced && lod.wait > frame / 2) {
+    lod.frozen = true;
+    return 0;
+  }
+  // Equal ones that start together do not stay together.
+  lod.wait = forced ? period * ((lod.phase * GOLDEN) % 1) : Math.max(lod.wait, -period) + period;
   const step = lod.pending;
   lod.pending = 0;
   lod.skipped = 0;
