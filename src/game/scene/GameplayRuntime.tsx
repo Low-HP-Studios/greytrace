@@ -171,6 +171,7 @@ import { footstepSurfaceAt } from "./beach/beach-layout";
 import { showHit } from "../hud/hit-events";
 import { publishSpread } from "../hud/spread-readout";
 import { publishLoadoutHud } from "../hud/loadout-hud-store";
+import { StanceTracker } from "../hud/stance";
 import { ADS_RAISE_MS, ADS_READY_T } from "../weapons/ads";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import {
@@ -529,6 +530,7 @@ export const GameplayRuntime = forwardRef<
   const skipDirectionChangeSnapRef = useRef(false);
   const unarmedWalkStateRef = useRef<UnarmedWalkVisualState>("idle");
   const unarmedWalkStateUntilRef = useRef(0);
+  const stanceTrackerRef = useRef(new StanceTracker());
   const lastCharacterAnimStateRef = useRef<CharacterAnimState>("idle");
 
   const menuCharacterKeyLightRef = useRef<THREE.PointLight>(null);
@@ -2490,7 +2492,14 @@ export const GameplayRuntime = forwardRef<
       postUpdateLoadout,
       switchState,
       postUpdateReload,
-      slideMotionActive ? "slide" : crouched ? "crouch" : controller.isWalkToggled() ? "walk" : "stand",
+      stanceTrackerRef.current.next(
+        slideMotionActive,
+        crouched,
+        controller.isWalkToggled(),
+        planarSpeed,
+        nowMs,
+      ),
+      controller.isWalkToggled(),
       nowMs,
     );
     const displayedSlotAmmo = stanceSlot ? postUpdateLoadout[stanceSlot].magAmmo : 1;

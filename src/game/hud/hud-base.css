@@ -11,3 +11,12 @@
   /* Dark enough for white cloud and sunlit sand behind it. */
   --gt-hud-ground: rgba(14, 16, 18, 0.82);
 }
+
+/* A backquote, comma, period or quote on a key cap (KeyPrint.tsx). */
+.key-sign {
+  display: block;
+  font-size: 2em;
+  font-weight: 800;
+  line-height: 0;
+  transform: translateY(var(--key-sign-drop));
+}

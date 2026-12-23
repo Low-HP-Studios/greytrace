@@ -134,7 +134,7 @@ export function GraphicsTab({
         />
         <SwitchRow
           label="Stance sign"
-          hint="A small figure at the bottom of the screen shows if you stand, walk, crouch or slide."
+          hint="A small figure at the bottom left shows if you stand, walk, run, crouch or slide."
           checked={hudPanels.stanceSign}
           onChange={(stanceSign) => setHudPanels((prev) => ({ ...prev, stanceSign }))}
         />
