@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import type { TargetColor, TargetState } from "./types";
+import type { CharacterMotion, TargetColor, TargetState } from "./types";
 import { type CharacterModelOverride } from "./scene/CharacterModel";
 import { HitboxDebugOverlay } from "./scene/HitboxDebug";
 import { HITBOX_DEBUG_ENABLED, hitboxDebugMotion } from "./scene/hitbox-debug";
@@ -13,8 +13,10 @@ import {
   beginTargetAnimLodFrame,
   createTargetAnimLod,
   forceTargetAnimStep,
+  stepMotionLod,
   stepTargetAnimLod,
 } from "./scene/runtime/target-anim-lod";
+import { DummyMotion } from "./scene/runtime/target-motion";
 import {
   T,
   TARGET_HP_BAR_Y,
@@ -35,6 +37,8 @@ type TargetsProps = {
   onReadyChange?: (ready: boolean) => void;
   characterOverride?: CharacterModelOverride;
   visualRegistryRef?: TargetVisualRegistryRef;
+  /** The setting "Character motion". */
+  motion: CharacterMotion;
   /**
    * The range dummies are on (playground target lanes). Off: not updated,
    * not drawn, and (hidden root) not hit. Default on.
@@ -110,12 +114,20 @@ export const HPBar = memo(
   },
 );
 
+/** 0 to 1 by the target's id: the dummies do not all breathe at once. */
+function motionOffset(id: string) {
+  let sum = 0;
+  for (let i = 0; i < id.length; i += 1) sum = sum * 31 + id.charCodeAt(i);
+  return (sum * 0.618034) % 1;
+}
+
 const TargetDummy = memo(function TargetDummy({
   target,
   shadows,
   reveal,
   characterAsset,
   visualRegistryRef,
+  motion,
   active,
 }: {
   target: TargetState;
@@ -123,6 +135,7 @@ const TargetDummy = memo(function TargetDummy({
   reveal: number;
   characterAsset: TargetCharacterAsset;
   visualRegistryRef?: TargetVisualRegistryRef;
+  motion: CharacterMotion;
   active: boolean;
 }) {
   const [x, baseY, z] = target.position;
@@ -146,6 +159,14 @@ const TargetDummy = memo(function TargetDummy({
     if (characterInstance) attachTargetAnimLod(animLodRef.current, characterInstance);
   }, [characterInstance]);
 
+  /** Our own motion (runtime/target-motion.ts), or null: the idle clip. The hitbox checks play clips too. */
+  const ownMotion = useMemo(
+    () => (motion === "new" && !HITBOX_DEBUG_ENABLED && characterInstance && characterAsset.idleClip
+      ? new DummyMotion(characterInstance, characterAsset.idleClip, motionOffset(target.id), animLodRef.current)
+      : null),
+    [characterAsset.idleClip, characterInstance, motion, target.id],
+  );
+
   useEffect(() => {
     if (!characterInstance) return;
 
@@ -153,8 +174,10 @@ const TargetDummy = memo(function TargetDummy({
       const mixer = new THREE.AnimationMixer(characterInstance);
       const idleAction = mixer.clipAction(characterAsset.idleClip);
       idleAction.setLoop(THREE.LoopRepeat, Infinity);
-      idleAction.play();
+      const lying = previousDisabledRef.current;
+      if (!ownMotion && !lying) idleAction.play();
       idleActionRef.current = idleAction;
+      forceTargetAnimStep(animLodRef.current);
 
       if (characterAsset.deathClip) {
         const deathAction = mixer.clipAction(characterAsset.deathClip);
@@ -162,6 +185,11 @@ const TargetDummy = memo(function TargetDummy({
         deathAction.clampWhenFinished = true;
         deathAction.enabled = true;
         deathActionRef.current = deathAction;
+        // The setting changed while it lies there.
+        if (lying) {
+          deathAction.play();
+          deathAction.time = characterAsset.deathClip.duration;
+        }
       }
 
       characterMixerRef.current = mixer;
@@ -175,7 +203,7 @@ const TargetDummy = memo(function TargetDummy({
     }
 
     return undefined;
-  }, [characterAsset.deathClip, characterAsset.idleClip, characterInstance]);
+  }, [characterAsset.deathClip, characterAsset.idleClip, characterInstance, ownMotion]);
 
   // Layout effect: the death pose is on in the same commit as the kill. A plain
   // effect runs after it, and frames drawn in between showed no body at all.
@@ -187,6 +215,7 @@ const TargetDummy = memo(function TargetDummy({
       if (!wasDisabled) {
         const deathAction = deathActionRef.current;
         if (deathAction) {
+          ownMotion?.fall();
           idleActionRef.current?.fadeOut(0.08);
           deathAction.reset();
           deathAction.paused = false;
@@ -204,7 +233,7 @@ const TargetDummy = memo(function TargetDummy({
         deathAction.stop();
       }
       const idleAction = idleActionRef.current;
-      if (idleAction) {
+      if (idleAction && !ownMotion) {
         idleAction.reset();
         idleAction.enabled = true;
         idleAction.setEffectiveTimeScale(1);
@@ -216,7 +245,7 @@ const TargetDummy = memo(function TargetDummy({
       forceTargetAnimStep(animLodRef.current);
       setShowDeathPose(false);
     }
-  }, [target.disabled]);
+  }, [ownMotion, target.disabled]);
 
   useEffect(() => {
     if (!characterInstance) return;
@@ -277,6 +306,15 @@ const TargetDummy = memo(function TargetDummy({
     const root = groupRef.current;
     if (!mixer || !root) return;
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
+    if (ownMotion) {
+      if (target.disabled) {
+        ownMotion.stepFall(mixer, delta);
+        return;
+      }
+      const step = stepMotionLod(animLodRef.current, root, camera, delta, true);
+      if (step > 0) ownMotion.step(step);
+      return;
+    }
     const step = stepTargetAnimLod(
       animLodRef.current,
       root,
@@ -376,6 +414,7 @@ export function Targets({
   onReadyChange,
   characterOverride,
   visualRegistryRef,
+  motion,
   active = true,
 }: TargetsProps) {
   const characterAsset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride);
@@ -399,6 +438,7 @@ export function Targets({
           reveal={reveal}
           characterAsset={characterAsset}
           visualRegistryRef={visualRegistryRef}
+          motion={motion}
           active={active}
         />
       ))}

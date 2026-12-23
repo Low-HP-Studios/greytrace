@@ -70,7 +70,7 @@ export function ControlsTab({
           <div>
             <div className="field-label">Character motion</div>
             <div className="field-hint">
-              New peeks 40 cm and steps sideways, back and while aiming more slowly. Classic moves as before.
+              New peeks 40 cm and steps sideways, back and while aiming more slowly; bots and range dummies move the same way. Classic moves as before.
             </div>
           </div>
           <div className="segmented-row compact">

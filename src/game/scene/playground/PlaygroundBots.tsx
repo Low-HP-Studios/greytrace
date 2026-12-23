@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -13,7 +13,7 @@ import {
   type TargetVisualRegistryRef,
   useTargetCharacterAsset,
 } from "../../target-logic";
-import type { TargetColor, TargetState } from "../../types";
+import type { CharacterMotion, TargetColor, TargetState } from "../../types";
 import { type CharacterModelOverride, normalizeBoneName } from "../CharacterModel";
 import { type GtClipName, isLocomotionGtClip } from "../character-clip-set";
 import { HITBOX_DEBUG_ENABLED } from "../hitbox-debug";
@@ -24,12 +24,15 @@ import {
   beginTargetAnimLodFrame,
   createTargetAnimLod,
   forceTargetAnimStep,
+  stepMotionLod,
   stepTargetAnimLod,
 } from "../runtime/target-anim-lod";
+import { BotMotion } from "../runtime/target-motion";
 import {
   clipHandAttach,
   createWeaponHandAttach,
   type HandAttachPose,
+  type WeaponHandAttach,
 } from "../runtime/weapon-visuals";
 import { type BotSim, createBotSim, notifyBotHit, pickBotSpawn, resetBotSim, stepBotSim } from "./bot-brain";
 import { BOT_ARENA, BOT_PAD, PLAYGROUND_BOTS } from "./layout";
@@ -40,6 +43,8 @@ import { BOT_DIFFICULTIES, BOT_SPEEDS, getPlaygroundHud } from "./playground-sto
  * and animation LOD as the dummies), moved by bot-brain.ts. They are entries
  * of the shared target list, so shots, damage, kills and respawns go through
  * the normal target path; on respawn a bot appears at a new random spot.
+ * With the setting "Character motion: New" our own motion moves them instead of
+ * the clips (runtime/target-motion.ts); only the death stays a clip.
  * While the bot arena section is off (`active` false) the bots and their guns
  * are hidden and not stepped; they stay mounted so turning on is instant.
  */
@@ -177,7 +182,7 @@ function useBotGuns(count: number, shadows: boolean) {
   return mesh;
 }
 
-/** Puts gun slot `index` in `hand` (or hides it), in world space. */
+/** Puts gun slot `index` in `hand` (or hides it), in world space. `posed`: the hand's world matrix is this frame's already. */
 function placeBotGun(
   guns: THREE.InstancedMesh,
   index: number,
@@ -185,12 +190,13 @@ function placeBotGun(
   attach: HandAttachPose,
   visible: boolean,
   scale: number,
+  posed = false,
 ) {
   if (!visible || !hand) {
     guns.setMatrixAt(index, HIDDEN_MATRIX);
   } else {
     // The bone's world matrix after this frame's animation and root move.
-    hand.updateWorldMatrix(true, false);
+    if (!posed) hand.updateWorldMatrix(true, false);
     hand.matrixWorld.decompose(_bonePos, _boneQuat, _boneScale);
     // Attach offsets are in bone units: the bone's world scale makes them metres.
     _gunPos.copy(attach.position).multiplyScalar(_boneScale.x).applyQuaternion(_boneQuat).add(_bonePos);
@@ -210,9 +216,12 @@ const BotActor = memo(function BotActor({
   guns,
   gunIndex,
   gunAttach,
+  handAttach,
+  motion,
   active,
 }: {
   active: boolean;
+  motion: CharacterMotion;
   target: TargetState;
   shadows: boolean;
   reveal: number;
@@ -221,6 +230,7 @@ const BotActor = memo(function BotActor({
   guns: THREE.InstancedMesh | null;
   gunIndex: number;
   gunAttach: HandAttachPose;
+  handAttach: WeaponHandAttach | null;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const camera = useThree((state) => state.camera);
@@ -255,6 +265,14 @@ const BotActor = memo(function BotActor({
   const deadRef = useRef(target.disabled);
   const wasDisabledRef = useRef(target.disabled);
   const lastHpRef = useRef(target.hp);
+
+  /** Our own motion, or null: the clips move the bot. */
+  const ownMotion = useMemo(() => {
+    const rifle = asset.debugClips?.get("rifleIdle");
+    return motion === "new" && character && handAttach && rifle
+      ? new BotMotion(character, handAttach, rifle, lodRef.current)
+      : null;
+  }, [asset.debugClips, character, handAttach, motion]);
 
   // A hit that does not kill: the bot jukes after its reaction time.
   useEffect(() => {
@@ -310,12 +328,43 @@ const BotActor = memo(function BotActor({
     };
   }, [asset.deathClip, asset.debugClips, character]);
 
+  // Before its first step, which a frame may ask for ahead of the effect below.
+  useLayoutEffect(() => {
+    ownMotion?.start(sim);
+  }, [ownMotion, sim]);
+
+  // The motion changes hands: nothing of the other one is left. A fall goes on as it is.
+  const movedItselfRef = useRef(false);
+  useEffect(() => {
+    // Clips from the start: the effect above has begun them.
+    if (!ownMotion && !movedItselfRef.current) return;
+    movedItselfRef.current = ownMotion !== null;
+    if (character) character.userData.posedWhenDrawn = ownMotion !== null;
+    if (deadRef.current) return;
+    fadeRef.current?.clear(0);
+    currentClipRef.current = null;
+    ownMotion?.start(sim);
+    forceTargetAnimStep(lodRef.current);
+  }, [asset.debugClips, character, ownMotion, sim]);
+
+  // The gun follows the hand of a body that is posed as it is drawn.
+  useEffect(() => {
+    const lod = lodRef.current;
+    if (!ownMotion || !guns) return;
+    lod.posed = () => placeBotGun(guns, gunIndex, handBone, gunAttach, true, groupRef.current?.scale.x ?? 1, true);
+    forceTargetAnimStep(lod);
+    return () => {
+      lod.posed = null;
+    };
+  }, [gunAttach, gunIndex, guns, handBone, ownMotion]);
+
   // Death and respawn.
   useEffect(() => {
     const wasDisabled = wasDisabledRef.current;
     wasDisabledRef.current = target.disabled;
     if (target.disabled && !wasDisabled) {
       currentClipRef.current = null;
+      ownMotion?.fall();
       const death = deathRef.current;
       if (death) fadeRef.current?.play(0, death, { fade: DEATH_FADE_S, timeScale: 1 });
       sim.vx = 0;
@@ -325,10 +374,11 @@ const BotActor = memo(function BotActor({
       fadeRef.current?.clear(0);
       pickBotSpawn(BOT_ARENA.roam, bots.filter((bot) => bot !== sim), SPAWN_GAP_M, _spawn);
       resetBotSim(sim, _spawn.x, _spawn.z);
+      ownMotion?.start(sim);
       forceTargetAnimStep(lodRef.current);
       deadRef.current = false;
     }
-  }, [sim, target.disabled]);
+  }, [ownMotion, sim, target.disabled]);
 
   useEffect(() => {
     if (!character) return;
@@ -394,6 +444,18 @@ const BotActor = memo(function BotActor({
       if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1);
       return;
     }
+    if (ownMotion) {
+      if (dead) {
+        fadeRef.current?.update(delta);
+        ownMotion.stepFall(mixer, delta);
+        return;
+      }
+      beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
+      const step = stepMotionLod(lodRef.current, group, camera, delta, false);
+      if (step > 0) ownMotion.step(sim, step);
+      else if (moved) lodRef.current.frozen = false;
+      return;
+    }
     if (!dead) {
       const forward = -Math.sin(sim.yaw) * sim.vx - Math.cos(sim.yaw) * sim.vz;
       const right = Math.cos(sim.yaw) * sim.vx - Math.sin(sim.yaw) * sim.vz;
@@ -457,6 +519,7 @@ export function PlaygroundBots({
   loadCharacterAsset = true,
   characterOverride,
   visualRegistryRef,
+  motion,
   active,
 }: {
   targets: readonly TargetState[];
@@ -467,6 +530,8 @@ export function PlaygroundBots({
   loadCharacterAsset?: boolean;
   characterOverride?: CharacterModelOverride;
   visualRegistryRef?: TargetVisualRegistryRef;
+  /** The setting "Character motion". */
+  motion: CharacterMotion;
   /** The bot arena section is on. */
   active: boolean;
 }) {
@@ -474,13 +539,14 @@ export function PlaygroundBots({
   const guns = useBotGuns(PLAYGROUND_BOTS.length, shadows);
   // The bots wear the player's body, so they hold the gun the way it does.
   const attachFrame = characterOverride?.weaponAttach ?? getCharacterById(DEFAULT_CHARACTER_ID).weaponAttach;
+  const handAttach = useMemo(() => (attachFrame ? createWeaponHandAttach(attachFrame) : null), [attachFrame]);
   const gunAttach = useMemo(
     (): HandAttachPose =>
-      attachFrame
+      handAttach
         // Bots play the rifle clips, so place the Forge from the clip grip.
-        ? clipHandAttach(createWeaponHandAttach(attachFrame), "rifle")
+        ? clipHandAttach(handAttach, "rifle")
         : { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() },
-    [attachFrame],
+    [handAttach],
   );
   let gunIndex = 0;
   return (
@@ -499,6 +565,8 @@ export function PlaygroundBots({
               guns={guns}
               gunIndex={Math.min(gunIndex++, PLAYGROUND_BOTS.length - 1)}
               gunAttach={gunAttach}
+              handAttach={handAttach}
+              motion={motion}
               active={active}
             />
           )
