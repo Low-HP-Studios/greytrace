@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
-import { keepFeetOverFloor } from "../../anim/foot-floor";
+import { keepFootOverFloor, lowestOfFoot } from "../../anim/foot-floor";
 import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
 import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
@@ -9,6 +9,7 @@ import type { CharacterDefinition } from "../../characters";
 import type { BlockingVolume } from "../../map-layout";
 import { loadCharacterClipSet } from "../character-clip-set";
 import { CHARACTER_YAW_OFFSET } from "../scene-constants";
+import { MAX_SINK } from "./fp-body";
 import { firstFrameTurns, KeptPose } from "./kept-pose";
 import type { SlidePhase } from "../../PlayerController";
 import { clearPeekRoom, createPeekRoom, createPeekView, eyeRoomFor, findPeekRoom, type PeekRoom } from "./peek-room";
@@ -148,6 +149,8 @@ export class PlayerMotion {
   private readonly eyeShare = createEased();
   private readonly eye = { right: 0, height: 0 };
   private readonly slide = { phase: "none" as SlidePhase, from: 0, shown: 0 };
+  /** How far each foot of the motion's own pose is in the ground, under the feet's height (metres). */
+  private readonly ownDepth: [number, number] = [0, 0];
   private sinceStep = 0;
   private sinceAir = 0;
 
@@ -300,14 +303,21 @@ export class PlayerMotion {
     input.pistol = this.pistolShare.value;
     resetStanceArmStretch(player.arms);
     motion.update(input, dt);
-    if (this.handOver !== null) player.left.lay(this.leftShare(this.handOver));
+    if (this.handOver !== null) {
+      const { legs } = player.body;
+      const at = root?.position.y ?? 0;
+      for (let i = 0; i < 2; i += 1) this.ownDepth[i] = at - lowestOfFoot(legs[i]);
+      player.left.lay(this.leftShare(this.handOver));
+    }
     this.sinceStep += dt;
     this.sinceAir = motion.mode === "air" ? 0 : this.sinceAir + dt;
   }
 
   /**
    * Once the body is in its place: a vault's body comes down with the view, legs hanging,
-   * and what is left of them on landing would stand in the ground.
+   * and what is left of them on landing would stand in the ground. A foot the motion itself
+   * has in the ground (looking down lowers the first-person body) stays there by the motion's
+   * share of the pose: lifted all the way at once, or let go at once, the knee would kick.
    */
   keepFeetUp(): void {
     const { player, frame, posing } = this;
@@ -318,7 +328,17 @@ export class PlayerMotion {
       player.clips.keep();
       this.laid = true;
     }
-    keepFeetOverFloor(player.body, over ? Math.min(frame.vaultFloor!, frame.position.y) : frame.position.y);
+    const { ownDepth, handOver } = this;
+    const { legs } = player.body;
+    const floor = over ? Math.min(frame.vaultFloor!, frame.position.y) : frame.position.y;
+    const left = handOver === null ? 0 : this.leftShare(handOver);
+    // The first-person body hangs from the camera: over an obstacle lower than it will stand after it.
+    const placed = Math.max(-MAX_SINK, (player.model.parent?.position.y ?? floor) - frame.position.y);
+    for (let i = 0; i < 2; i += 1) {
+      if (over && handOver === 0) ownDepth[i] = floor - lowestOfFoot(legs[i]);
+      const depth = Math.max(0, over ? ownDepth[i] : ownDepth[i] - placed);
+      keepFootOverFloor(legs[i], floor - depth * (over ? left : 1 - left));
+    }
   }
 
   private leftShare(seconds: number): number {

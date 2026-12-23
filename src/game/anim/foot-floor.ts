@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type HumanBody, kneeBend, type Leg, thighLead } from "./human-body";
+import { kneeBend, type Leg, thighLead } from "./human-body";
 
 /**
  * A pose laid over another one keeps neither's feet: with straight legs from the one
@@ -7,11 +7,15 @@ import { type HumanBody, kneeBend, type Leg, thighLead } from "./human-body";
  * leg: the knee bends further in its plane, the foot keeps its turn.
  */
 
+/** A leg with its knee out by less than this is all but straight: where the knee is says little about its plane (metres). */
+const STRAIGHT_KNEE = 0.06;
+
 const _hip = new THREE.Vector3();
 const _knee = new THREE.Vector3();
 const _ankle = new THREE.Vector3();
 const _to = new THREE.Vector3();
 const _pole = new THREE.Vector3();
+const _out = new THREE.Vector3();
 const _was = new THREE.Vector3();
 const _now = new THREE.Vector3();
 const _point = new THREE.Vector3();
@@ -21,33 +25,40 @@ const _sole = new THREE.Quaternion();
 const _turn = new THREE.Quaternion();
 const _parent = new THREE.Quaternion();
 
-/** `floorY`: in the world. */
-export function keepFeetOverFloor(body: HumanBody, floorY: number): void {
-  for (const leg of body.legs) keepFootOverFloor(leg, floorY);
-}
-
-function keepFootOverFloor(leg: Leg, floorY: number): void {
-  const { upper, lower, foot, toe } = leg;
+/** The height in the world of a foot's lowest point: under the heel, the toe joint or the tip of the toes. */
+export function lowestOfFoot(leg: Leg): number {
+  const { upper, foot, toe } = leg;
   upper.bone.updateWorldMatrix(true, true);
   foot.bone.matrixWorld.decompose(_ankle, _foot, _scale);
-  // The lowest of heel, toe joint and tip of the toes.
   _sole.copy(foot.rest).invert().premultiply(_foot);
   let low = _ankle.y + _point.copy(leg.heel).applyQuaternion(_sole).y;
   toe.bone.matrixWorld.decompose(_point, _sole, _scale);
   low = Math.min(low, _point.y - leg.toeHeight);
   _sole.multiply(_turn.copy(toe.rest).invert());
-  low = Math.min(low, _point.y + _now.set(0, -leg.toeHeight, leg.toeLength).applyQuaternion(_sole).y);
+  return Math.min(low, _point.y + _now.set(0, -leg.toeHeight, leg.toeLength).applyQuaternion(_sole).y);
+}
+
+/** `floorY`: in the world. */
+export function keepFootOverFloor(leg: Leg, floorY: number): void {
+  const { upper, lower, foot } = leg;
+  const low = lowestOfFoot(leg);
   if (low >= floorY) return;
   _hip.setFromMatrixPosition(upper.bone.matrixWorld);
   _knee.setFromMatrixPosition(lower.bone.matrixWorld);
   _to.copy(_ankle);
   _to.y += floorY - low;
-  // The knee goes the way the thigh faces: where it is says little on a straight leg.
+  // The knee goes on out the way it is; on a straight leg the way the thigh faces.
+  _was.copy(_ankle).sub(_hip).normalize();
+  _out.copy(_knee).sub(_hip);
+  _out.addScaledVector(_was, -_out.dot(_was));
   _now.copy(_to).sub(_hip);
   const reach = Math.min(_now.length(), leg.length);
   _now.normalize();
   upper.bone.matrixWorld.decompose(_point, _sole, _scale);
   _pole.set(0, 0, 1).applyQuaternion(_sole.multiply(_turn.copy(upper.rest).invert()));
+  _pole.addScaledVector(_now, -_pole.dot(_now));
+  if (_pole.lengthSq() < 1e-8) return;
+  _pole.setLength(Math.max(0, STRAIGHT_KNEE - _out.length())).add(_out);
   _pole.addScaledVector(_now, -_pole.dot(_now));
   if (_pole.lengthSq() < 1e-8) return;
   _pole.normalize();
