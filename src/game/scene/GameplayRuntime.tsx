@@ -2391,7 +2391,9 @@ export const GameplayRuntime = forwardRef<
       !restPoseOnly
     ) {
       stanceBlend.right = THREE.MathUtils.damp(stanceBlend.right, 1, ARM_IK_BLEND_RATE, clampedDelta);
-      stanceBlend.left = stanceBlend.right * (1 - resolveSwitchPoseBlend(switchState)) *
+      // A made hold stays on the gun while it is lowered and raised: let go, the hand would hang in the view.
+      const madeGrip = gripFingersRef.current?.get(displayedGun.id) ?? null;
+      stanceBlend.left = stanceBlend.right * (madeGrip ? 1 : 1 - resolveSwitchPoseBlend(switchState)) *
         // The left hand plants on the ledge in third person only: in first
         // person it would leave the view and the gun with no hands.
         (firstPerson ? 1 : 1 - resolveTraversalHandPlant(movementAction.kind, movementAction.progress));
@@ -2514,7 +2516,6 @@ export const GameplayRuntime = forwardRef<
         if (!handReload && !(motionPosing && pistolHeld)) turnChestForReach(stanceSkeleton, _gunHandTargets);
       }
       // Third person, the rifle clips bend the elbows for their own hold; a made one sets them.
-      const madeGrip = gripFingersRef.current?.get(displayedGun.id) ?? null;
       const keepClipElbows = !madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance)
         ? displayedGun.stance === "heavy" ? 0.3 : 1
         : 0;
