@@ -192,7 +192,7 @@ const WEAPONS: WeaponDefinition[] = [
     patternNoise: 0.08,
     recoveryMs: 360,
     adsZoom: [1.2],
-    adsGunFov: 30,
+    adsGunFov: 38,
   },
   {
     id: 'hornet',
@@ -219,7 +219,7 @@ const WEAPONS: WeaponDefinition[] = [
     patternNoiseLate: 0.22,
     recoveryMs: 300,
     adsZoom: [1.2],
-    adsGunFov: 30,
+    adsGunFov: 38,
   },
   {
     id: 'anvil',
@@ -242,7 +242,7 @@ const WEAPONS: WeaponDefinition[] = [
     patternNoise: 0.25,
     recoveryMs: 520,
     adsZoom: [1.25],
-    adsGunFov: 30,
+    adsGunFov: 38,
   },
   {
     id: 'lancer',
@@ -266,7 +266,7 @@ const WEAPONS: WeaponDefinition[] = [
     patternNoise: 0.08,
     recoveryMs: 380,
     adsZoom: [1.2],
-    adsGunFov: 30,
+    adsGunFov: 38,
   },
   {
     id: 'viper',
