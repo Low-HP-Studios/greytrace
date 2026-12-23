@@ -1,0 +1,410 @@
+import { TICK_HZ, TICK_MS } from "../tick";
+import {
+  createInput, createState, heightOf, NEVER, placeState, pushReady, speedOf, type EventList, type MoveInput, type MoveMode,
+  type MoveState,
+} from "./state";
+import { stepMovement } from "./step";
+import { MOVE } from "./tuning";
+import { canStand, faceAhead, length, lerp, type MoveWorld } from "./world";
+
+const TICK_S = 1 / TICK_HZ;
+/** Closer to the end of a tick than this is the end: float error (ms). */
+const SNAP_MS = 1e-6;
+/** A slow frame runs at most this many ticks (50 ms); older time is dropped. */
+export const MAX_TICKS = 6;
+const QUEUE = 64;
+/** The wall is announced this long before the touch, for the view (seconds). */
+const WALL_AHEAD_S = 0.15;
+/** Scripted runs are played as tuned, whatever the player has set. */
+const AS_TUNED = createInput();
+
+export type MoveButton = "forward" | "back" | "left" | "right" | "sprint" | "crouch" | "jump";
+
+/** What holds for a whole frame. Set it before `advance`; it stays until it is changed. */
+export type MoveSettings = Pick<MoveInput,
+  "walk" | "peek" | "aim" | "fire" | "aimShare" | "freeHands" | "crouchToggle" |
+  "walkScale" | "jogScale" | "sprintScale" | "crouchScale">;
+
+/** Where the player is for this picture, and everything others need to know. Read only, used again. */
+export type MovementView = {
+  /** Between the last two ticks. The feet. */
+  x: number;
+  y: number;
+  z: number;
+  /** Add to the height of the eye: it glides over steps. */
+  eyeSoft: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  /** Over the ground. */
+  speed: number;
+  /** The way of the DRAWN body over the ground by the time of the frame: for the feet of HumanMotion. */
+  drawnVx: number;
+  drawnVz: number;
+  /** Where the last tick looked. The same as the camera, but for a scripted run. */
+  yaw: number;
+
+  mode: MoveMode;
+  stance: "stand" | "walk" | "crouch" | "slide";
+  tier: "walk" | "jog" | "run";
+  grounded: boolean;
+  crouched: boolean;
+  /** Crouched only because there is no room to stand. */
+  heldLow: boolean;
+  bodyHeight: number;
+  /** 0 to 1: field of view, carry of the gun. */
+  runUp: number;
+  sprinting: boolean;
+  /** Since the feet left the ground, 0 on it (seconds). */
+  airS: number;
+
+  slide: { active: boolean; pushed: boolean; ageS: number; speed: number; yaw: number };
+  /** The wait for the next push, on the game clock. `durationMs` grows when a slide comes too early. */
+  slideReady: { ready: boolean; startedAtMs: number; durationMs: number; remainingMs: number };
+  wall: {
+    /** On the wall: the beat, or climbing. */
+    touching: boolean;
+    climbing: boolean;
+    /** Out of the face, and the place on it (y: the top of the wall). */
+    nx: number;
+    nz: number;
+    x: number;
+    y: number;
+    z: number;
+    /** Since the touch (seconds). */
+    ageS: number;
+    /** Time to a touch that is coming, or -1 (seconds, at most 0.15). */
+    comingS: number;
+  };
+  over: {
+    active: boolean;
+    /** 0 to 1 while the feet rise, 1 on the way on. */
+    rise: number;
+    riseS: number;
+    /** From the place it began to the top. */
+    height: number;
+    onto: boolean;
+    yaw: number;
+    /** The left hand's place on the edge, and out of the face. */
+    handX: number;
+    handY: number;
+    handZ: number;
+    nx: number;
+    nz: number;
+  };
+  /** The left hand is on a wall or an edge. The right one always keeps the gun. */
+  leftHandBusy: boolean;
+};
+
+const createView = (): MovementView => ({
+  x: 0, y: 0, z: 0, eyeSoft: 0, vx: 0, vy: 0, vz: 0, speed: 0, drawnVx: 0, drawnVz: 0, yaw: 0,
+  mode: "ground", stance: "stand", tier: "jog", grounded: true, crouched: false, heldLow: false,
+  bodyHeight: MOVE.stand, runUp: 0, sprinting: false, airS: 0,
+  slide: { active: false, pushed: false, ageS: 0, speed: 0, yaw: 0 },
+  slideReady: { ready: true, startedAtMs: 0, durationMs: 0, remainingMs: 0 },
+  wall: { touching: false, climbing: false, nx: 0, nz: 0, x: 0, y: 0, z: 0, ageS: 0, comingS: -1 },
+  over: {
+    active: false, rise: 0, riseS: 0, height: 0, onto: false, yaw: 0, handX: 0, handY: 0, handZ: 0, nx: 0, nz: 0,
+  },
+  leftHandBusy: false,
+});
+
+/** The parts of the state that are blended for the picture. */
+type Drawn = { x: number; y: number; z: number; vx: number; vy: number; vz: number; soft: number };
+const createDrawn = (): Drawn => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, soft: 0 });
+
+function copyDrawn(to: Drawn, from: Drawn) {
+  to.x = from.x;
+  to.y = from.y;
+  to.z = from.z;
+  to.vx = from.vx;
+  to.vy = from.vy;
+  to.vz = from.vz;
+  to.soft = from.soft;
+}
+
+type Press = { button: MoveButton; down: boolean; atMs: number };
+
+/**
+ * Runs the movement in ticks of 1/120 s behind frames of any length: keys come
+ * in with the time they happened, `advance` runs the ticks that are due, and
+ * `view` is the place between the last two. All times are game time (ms).
+ */
+export class MovementSim {
+  readonly view = createView();
+  readonly state: MoveState = createState();
+  readonly settings: MoveSettings = {
+    walk: false, peek: false, aim: false, fire: false, aimShare: 0.6, freeHands: false, crouchToggle: false,
+    walkScale: 1, jogScale: 1, sprintScale: 1, crouchScale: 1,
+  };
+  /**
+   * A scripted run (the lab): fills the keys of each tick itself, false ends
+   * it. The player's own keys and settings count for nothing meanwhile.
+   */
+  autopilot: ((state: MoveState, input: MoveInput) => boolean) | null = null;
+
+  private readonly input = createInput();
+  private readonly before = createDrawn();
+  private readonly held: Record<MoveButton, boolean> = {
+    forward: false, back: false, left: false, right: false, sprint: false, crouch: false, jump: false,
+  };
+  /** Waiting presses by time; the objects are used again. */
+  private readonly queue: Press[] = Array.from({ length: QUEUE }, () => ({ button: "jump", down: false, atMs: 0 }));
+  private queued = 0;
+  /** Game time of the state's time 0. */
+  private originMs = NaN;
+  private lastMs = NaN;
+  private lastYaw = 0;
+  /** The view was put somewhere: no speed from the way there. */
+  private placed = true;
+
+  constructor(public world: MoveWorld) {}
+
+  /** What happened in the ticks of the last `advance`. */
+  get events(): EventList {
+    return this.state.events;
+  }
+
+  /**
+   * A key went down or up at this game time. A time that makes no sense (not a
+   * number, or later than `nowMs`) means now. Repeats of a held key are ignored.
+   */
+  button(button: MoveButton, down: boolean, atMs: number, nowMs: number) {
+    let last = this.held[button];
+    for (let i = 0; i < this.queued; i += 1) if (this.queue[i].button === button) last = this.queue[i].down;
+    if (last === down) return;
+    if (this.queued === QUEUE) this.take();
+    const time = atMs <= nowMs ? atMs : nowMs;
+    let at = this.queued;
+    const press = this.queue[at];
+    // In order of time; the ups and downs of one key keep the order they came in.
+    while (at > 0 && this.queue[at - 1].atMs > time && this.queue[at - 1].button !== button) {
+      this.queue[at] = this.queue[at - 1];
+      at -= 1;
+    }
+    this.queue[at] = press;
+    press.button = button;
+    press.down = down;
+    press.atMs = at > 0 ? Math.max(time, this.queue[at - 1].atMs) : time;
+    this.queued += 1;
+  }
+
+  isHeld(button: MoveButton): boolean {
+    return this.held[button];
+  }
+
+  /** Focus or the mouse was lost, or play stopped: every key is up, nothing waits. */
+  releaseButtons() {
+    this.queued = 0;
+    for (const button in this.held) this.held[button as MoveButton] = false;
+    this.state.wantCrouch = false;
+    this.state.jumpAt = this.state.slideWantAt = NEVER;
+  }
+
+  /** After a pause that did not stop the game clock: the time in between never was. */
+  restartClock(nowMs: number) {
+    this.originMs += nowMs - this.lastMs;
+    this.lastMs = nowMs;
+    this.queued = 0;
+    this.state.jumpAt = this.state.slideWantAt = NEVER;
+  }
+
+  /** Spawn or teleport: stands still there with everything fresh. `keepKeys`: held keys and crouch stay. */
+  reset(x: number, y: number, z: number, yaw: number, keepKeys = false) {
+    if (!keepKeys) this.releaseButtons();
+    placeState(this.state, x, y, z, keepKeys);
+    this.state.events.count = 0;
+    this.jumpView(yaw);
+  }
+
+  /** Moves the player with all his speed, as if the map were longer (the lab's endless lane). */
+  shift(dx: number, dz: number) {
+    this.state.x += dx;
+    this.state.z += dz;
+    this.before.x += dx;
+    this.before.z += dz;
+    this.view.x += dx;
+    this.view.z += dz;
+  }
+
+  /** Runs the ticks that are due at `nowMs` and brings `view` up to date. Once per frame. */
+  advance(nowMs: number, yaw: number): MovementView {
+    const { state } = this;
+    state.events.count = 0;
+    if (Number.isNaN(this.originMs)) {
+      this.originMs = nowMs - state.t * 1000;
+      this.lastMs = nowMs;
+      this.jumpView(yaw);
+    }
+    const frameMs = nowMs - this.lastMs;
+    let due = Math.floor((nowMs - this.originMs + SNAP_MS) / TICK_MS) - state.tick;
+    if (due > MAX_TICKS) {
+      this.originMs += (due - MAX_TICKS) * TICK_MS;
+      due = MAX_TICKS;
+    }
+    for (; due > 0; due -= 1) {
+      copyDrawn(this.before, state);
+      const endMs = this.originMs + (state.tick + 1) * TICK_MS;
+      this.readInput(endMs);
+      this.input.yaw = frameMs > 0
+        ? lerp(this.lastYaw, yaw, Math.max(0, Math.min(1, (endMs - this.lastMs) / frameMs)))
+        : yaw;
+      if (this.autopilot) {
+        const { yaw: looks } = this.input;
+        Object.assign(this.input, AS_TUNED);
+        if (!this.autopilot(state, this.input)) {
+          this.autopilot = null;
+          this.input.yaw = looks;
+        }
+      }
+      stepMovement(this.world, state, this.input, TICK_S);
+    }
+    const { events } = state;
+    for (let i = 0; i < events.count; i += 1) events.items[i].atMs = this.originMs + events.items[i].t * 1000;
+    this.lastMs = nowMs;
+    this.lastYaw = yaw;
+    this.fillView(nowMs, frameMs);
+    return this.view;
+  }
+
+  /** The first waiting press is used up; what it says about its key counts from now on. */
+  private take(): Press {
+    const press = this.queue[0];
+    this.queued -= 1;
+    for (let i = 0; i < this.queued; i += 1) this.queue[i] = this.queue[i + 1];
+    this.queue[this.queued] = press;
+    this.held[press.button] = press.down;
+    return press;
+  }
+
+  private readInput(endMs: number) {
+    const { input, settings, held } = this;
+    input.jumpPresses = input.crouchPresses = 0;
+    while (this.queued > 0 && this.queue[0].atMs <= endMs + SNAP_MS) {
+      const { button, down, atMs } = this.take();
+      if (!down || endMs - atMs > MOVE.pressTooOldS * 1000) continue;
+      if (button === "jump") {
+        input.jumpPresses += 1;
+        input.jumpAt = (atMs - this.originMs) / 1000;
+      } else if (button === "crouch") {
+        input.crouchPresses += 1;
+        input.crouchAt = (atMs - this.originMs) / 1000;
+      }
+    }
+    input.moveX = (held.right ? 1 : 0) - (held.left ? 1 : 0);
+    input.moveY = (held.forward ? 1 : 0) - (held.back ? 1 : 0);
+    input.sprint = held.sprint;
+    input.crouch = held.crouch;
+    input.walk = settings.walk;
+    input.peek = settings.peek;
+    input.aim = settings.aim;
+    input.fire = settings.fire;
+    input.aimShare = settings.aimShare;
+    input.freeHands = settings.freeHands;
+    input.crouchToggle = settings.crouchToggle;
+    input.walkScale = settings.walkScale;
+    input.jogScale = settings.jogScale;
+    input.sprintScale = settings.sprintScale;
+    input.crouchScale = settings.crouchScale;
+  }
+
+  private jumpView(yaw: number) {
+    const { state, view } = this;
+    copyDrawn(this.before, state);
+    this.lastYaw = view.yaw = yaw;
+    view.x = state.x;
+    view.y = state.y;
+    view.z = state.z;
+    this.placed = true;
+  }
+
+  private fillView(nowMs: number, frameMs: number) {
+    const { view, state, before, world } = this;
+    const share = Math.max(0, Math.min(1, (nowMs - this.originMs) / TICK_MS - state.tick));
+    const x = lerp(before.x, state.x, share);
+    const z = lerp(before.z, state.z, share);
+    if (this.placed) {
+      view.drawnVx = state.vx;
+      view.drawnVz = state.vz;
+      this.placed = false;
+    } else if (frameMs > 0) {
+      view.drawnVx = ((x - view.x) * 1000) / frameMs;
+      view.drawnVz = ((z - view.z) * 1000) / frameMs;
+    }
+    view.x = x;
+    view.y = lerp(before.y, state.y, share);
+    view.z = z;
+    view.eyeSoft = lerp(before.soft, state.soft, share);
+    view.vx = lerp(before.vx, state.vx, share);
+    view.vy = lerp(before.vy, state.vy, share);
+    view.vz = lerp(before.vz, state.vz, share);
+    view.speed = length(view.vx, view.vz);
+    view.yaw = this.input.yaw;
+
+    const { mode } = state;
+    const sliding = mode === "slide";
+    view.mode = mode;
+    view.grounded = mode === "ground" || sliding;
+    view.crouched = state.crouched;
+    view.heldLow = state.crouched && !state.wantCrouch && !sliding && !canStand(world, state.x, state.z, state.y);
+    view.bodyHeight = heightOf(state);
+    view.stance = sliding ? "slide" : state.crouched ? "crouch" : state.walking ? "walk" : "stand";
+    view.tier = sliding || state.sprinting ? "run" : state.walking ? "walk" : "jog";
+    view.runUp = state.run;
+    view.sprinting = state.sprinting;
+    view.airS = view.grounded ? 0 : state.t - state.airSince;
+
+    view.slide.active = sliding;
+    view.slide.pushed = sliding && state.slide.pushed;
+    view.slide.ageS = sliding ? state.t - state.slide.at : 0;
+    view.slide.speed = sliding ? state.slide.v : 0;
+    view.slide.yaw = Math.atan2(-state.slide.dx, -state.slide.dz);
+
+    const { slideReady } = view;
+    slideReady.ready = pushReady(state);
+    slideReady.startedAtMs = slideReady.ready ? 0 : this.originMs + state.waitFrom * 1000;
+    slideReady.durationMs = slideReady.ready ? 0 : (state.readyAt - state.waitFrom) * 1000;
+    slideReady.remainingMs = slideReady.ready ? 0 : Math.max(0, this.originMs + state.readyAt * 1000 - nowMs);
+
+    this.fillWall();
+    const { over } = state;
+    view.over.active = mode === "over";
+    view.over.rise = view.over.active ? Math.min(1, (state.t - over.at) / over.riseS) : 0;
+    view.over.riseS = over.riseS;
+    view.over.height = over.top - over.y0;
+    view.over.onto = over.onto;
+    view.over.yaw = Math.atan2(-over.dx, -over.dz);
+    view.over.handX = over.handX;
+    view.over.handY = over.handY;
+    view.over.handZ = over.handZ;
+    view.over.nx = over.nx;
+    view.over.nz = over.nz;
+    view.leftHandBusy = view.over.active || view.wall.touching;
+  }
+
+  private fillWall() {
+    const { state, world } = this;
+    const { wall } = this.view;
+    wall.touching = state.mode === "wall";
+    wall.climbing = wall.touching && state.wall.climbing;
+    wall.ageS = wall.touching ? state.t - state.wall.at : 0;
+    wall.comingS = -1;
+    if (wall.touching) {
+      wall.nx = state.wall.nx;
+      wall.nz = state.wall.nz;
+      wall.x = state.wall.x + state.vx * wall.ageS;
+      wall.z = state.wall.z + state.vz * wall.ageS;
+      wall.y = world.boxes[state.wall.box].maxY;
+      return;
+    }
+    const speed = speedOf(state);
+    if (state.mode !== "air" || speed < MOVE.wallInto) return;
+    const hit = faceAhead(
+      world, state.x, state.y, state.z, state.vx / speed, state.vz / speed, speed * WALL_AHEAD_S, -MOVE.wallTop,
+    );
+    if (hit.box < 0 || speed * hit.cos < MOVE.wallInto) return;
+    wall.comingS = Math.max(0, hit.gap / speed);
+    wall.nx = hit.nx;
+    wall.nz = hit.nz;
+  }
+}
