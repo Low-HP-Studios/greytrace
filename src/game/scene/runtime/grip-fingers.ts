@@ -3,6 +3,7 @@ import type { WeaponId } from "../../weapons/catalog";
 import { type BodyGrips, GRIP_FINGERS, GRIP_JOINTS, type GunGrip, type HandShape, INDEX_JOINT } from "../../weapons/grips";
 import { isBodyAnchor, type ReloadFrame } from "../../weapons/reload-choreography";
 import { normalizeBoneName } from "../CharacterModel";
+import { IK_DEBUG_ENABLED, recordJitterFrame } from "./ik-debug";
 
 /**
  * Puts the finger poses of the held gun (weapons/grips) on the hands. A pose is
@@ -92,6 +93,13 @@ export class GripFingers {
 
   private shape(shape: HandShape): readonly THREE.Quaternion[] {
     return this.grips!.shapes[shape];
+  }
+
+  /** ?ikdebug: notes how the hands and fingers moved on `gun` this frame. */
+  record(gun: THREE.Object3D, right: THREE.Object3D | null, left: THREE.Object3D | null, dt: number): void {
+    if (!IK_DEBUG_ENABLED) return;
+    const { Right, Left } = this.hands;
+    recordJitterFrame(gun, right, left, Right.map(({ bone }) => bone), Left.map(({ bone }) => bone), dt);
   }
 
   /** Nothing in the hands: the clip or the motion has the fingers again. */

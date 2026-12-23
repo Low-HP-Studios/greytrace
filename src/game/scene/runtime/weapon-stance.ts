@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { normalizeBoneName } from "../CharacterModel";
 import type { LoadedGun } from "../WeaponModels";
-import { getRightGripOffset, STANCE_PROFILES, type StanceProfile, type WeaponStance } from "../../weapons/stances";
+import { STANCE_PROFILES, type StanceProfile, type WeaponStance } from "../../weapons/stances";
 import {
   BODY_ANCHORS,
   type HandAnchor,
@@ -471,23 +471,6 @@ export type GunHandTargets = {
   leftPivot: THREE.Vector3;
   rightComfort: boolean;
   leftComfort: boolean;
-  /**
-   * A part the left hand carries (a reload's magazine, shell or box), or
-   * null; and its pose relative to the left wrist target (position in the
-   * wrist's frame, world units; rotation), so the finger fit can keep it in
-   * the hand as the hand actually ends up.
-   */
-  heldNode: THREE.Object3D | null;
-  heldOffset: THREE.Vector3;
-  heldTurn: THREE.Quaternion;
-  /**
-   * The left palm does the work flat (a pistol magazine pushed home, a feed
-   * cover slapped shut): its fingers curl no further than the clip has them,
-   * so there is no wrap for the gun or the strong hand to close on.
-   */
-  palmSlap: boolean;
-  /** The left hand is on its way from one place on the gun to another (its fingers only open on the way). */
-  handMoving: boolean;
 };
 
 export function createGunHandTargets(): GunHandTargets {
@@ -501,11 +484,6 @@ export function createGunHandTargets(): GunHandTargets {
     leftPivot: new THREE.Vector3(),
     rightComfort: false,
     leftComfort: false,
-    heldNode: null,
-    heldOffset: new THREE.Vector3(),
-    heldTurn: new THREE.Quaternion(),
-    palmSlap: false,
-    handMoving: false,
   };
 }
 
@@ -718,13 +696,6 @@ function applyReloadHand(
     _contact.lerp(_gripPose.contact, reload.release);
   }
 
-  out.handMoving = !isBodyAnchor(reload.handFrom) && !isBodyAnchor(reload.handTo) &&
-    reload.handFrom !== reload.handTo && b > 0 && b < 1;
-  // Flat-palm moments: a pistol magazine pushed home under the strong hand, the heavy's feed cover shut and its belt laid.
-  out.palmSlap = reload.style === "pistol"
-    ? reload.handTo === "mag" && reload.magMode === "track"
-    : reload.style === "heavy" && (reload.handTo === "cover" || reload.handTo === "feed");
-
   // Magazine in the hand: carried as the hand holds it at the well (palm
   // under its floor plate), turning with the hand.
   const mag = gun.parts.mag;
@@ -737,16 +708,17 @@ function applyReloadHand(
     _heldMatrix.decompose(_heldPos, _heldQuat, _tmpScale);
     // ... relative to the hand there, then on the hand as it is now.
     _turnQ.copy(_magPose.quat).invert();
-    out.heldOffset.subVectors(_heldPos, _magPose.wrist).applyQuaternion(_turnQ);
-    out.heldTurn.copy(_turnQ).multiply(_heldQuat);
-    out.heldNode = mag.node;
-    placeHeldPart(mag.node, out.leftWrist, out.leftQuat, out.heldOffset, out.heldTurn);
+    _heldOffset.subVectors(_heldPos, _magPose.wrist).applyQuaternion(_turnQ);
+    _heldTurn.copy(_turnQ).multiply(_heldQuat);
+    placeHeldPart(mag.node, out.leftWrist, out.leftQuat, _heldOffset, _heldTurn);
   }
 }
 
 const _magPose = handPose();
 const _heldMatrix = new THREE.Matrix4();
 const _heldPos = new THREE.Vector3();
+const _heldOffset = new THREE.Vector3();
+const _heldTurn = new THREE.Quaternion();
 const _heldQuat = new THREE.Quaternion();
 const _turnQ = new THREE.Quaternion();
 const _heldScale = new THREE.Vector3();
@@ -756,7 +728,7 @@ const _heldScale = new THREE.Vector3();
  * and `turn` from the wrist at `wrist` turned by `quat` (world). Keeps the
  * part's scale.
  */
-export function placeHeldPart(
+function placeHeldPart(
   node: THREE.Object3D,
   wrist: THREE.Vector3,
   quat: THREE.Quaternion,
@@ -791,9 +763,6 @@ function contactFromWrist(left: ArmChain, wrist: THREE.Vector3, quat: THREE.Quat
     .addScaledVector(_n, PALM_CONTACT_OFF_PALM * scale);
 }
 const _along = new THREE.Vector3();
-
-/** World offset of the strong hand on the gun this frame (stances.ts rightGrip). */
-const _gripShift = new THREE.Vector3();
 
 /**
  * Wrist targets for the gun as the weapon group now holds it: the right hand
@@ -844,18 +813,6 @@ export function computeGunHandTargets(
     }
   }
 
-  const grip = getRightGripOffset(gun.id);
-  _gripShift.set(0, 0, 0);
-  if (grip) {
-    // Gun-frame metres to world (the gun model's world scale applies).
-    gun.rig.root.matrixWorld.decompose(_rootPos, _rootQuat, _tmpScale);
-    _gripShift.set(grip[0], grip[1], grip[2]).multiply(_tmpScale).applyQuaternion(_rootQuat);
-    out.rightWrist.add(_gripShift);
-  }
-
-  out.heldNode = null;
-  out.palmSlap = false;
-  out.handMoving = false;
   out.rightPivot.copy(weaponGroup.position);
   // The strong hand stays exactly in the clip's grip: turning it on the grip
   // to ease the wrist left the gun outside the palm (the clips' fingers are
@@ -887,8 +844,6 @@ export function computeGunHandTargets(
     out.leftComfort = true;
   } else if (gun.stance === "pistol" && !PISTOL_SUPPORT_CUP) {
     supportGripPalm(left, weaponGroup, scale);
-    // The support hand wraps the strong hand: it moves with it.
-    _contact.add(_gripShift);
     out.leftPivot.copy(_contact);
     out.leftComfort = true;
   } else {
@@ -922,9 +877,6 @@ function computeMadeTargets(
   _barrel.set(0, 0, 1).applyQuaternion(_rootQuat);
   _up.set(0, 1, 0).applyQuaternion(_rootQuat);
   _right.crossVectors(_barrel, _up);
-  out.heldNode = null;
-  out.palmSlap = false;
-  out.handMoving = false;
   out.rightComfort = false;
   out.leftComfort = false;
   out.rightPivot.copy(weaponGroup.position);

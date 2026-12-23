@@ -34,12 +34,6 @@ type StanceEntry = {
   adsRearSight?: number;
   /** First person sprint carry, where the stance's own would bend this gun's wrists too far. */
   firstPersonSprint?: SprintCarry;
-  /**
-   * Strong hand: move it this far on the gun (gun frame, metres: +X the gun's
-   * left, +Y up, +Z towards the muzzle) where the stance's grip leaves the
-   * palm or fingers in the gun (measured with ?ikdebug's finger fit).
-   */
-  rightGrip?: Vec3;
 };
 
 /**
@@ -70,10 +64,6 @@ const WEAPON_STANCES: Record<WeaponId, StanceEntry> = {
 
 export function getWeaponStance(id: WeaponId): WeaponStance {
   return WEAPON_STANCES[id].stance;
-}
-
-export function getRightGripOffset(id: WeaponId): Vec3 | undefined {
-  return WEAPON_STANCES[id].rightGrip;
 }
 
 export function getSprintCarry(id: WeaponId): SprintCarry {

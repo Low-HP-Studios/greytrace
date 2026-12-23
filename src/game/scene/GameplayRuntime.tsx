@@ -152,7 +152,6 @@ import {
 } from "./runtime/weapon-stance";
 import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
 import { beginIkCorrections } from "./runtime/ik-corrections";
-import { applyFingerFit, recordHandJitter } from "./runtime/finger-fit";
 import { GripFingers } from "./runtime/grip-fingers";
 import { isShoulderedStance } from "../weapons/stances";
 import { toViewModelPoint, updateViewModelScale, viewModelScale } from "./runtime/view-model";
@@ -2636,30 +2635,17 @@ export const GameplayRuntime = forwardRef<
         keepClipElbows,
         madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance) ? SHOULDERED_ELBOW_OUT : undefined,
       );
-      // Fingers onto the gun's surfaces; the right index onto the trigger while it is in use.
+      // The gun's made finger poses; the right index on the trigger while it is in use.
       const onTrigger = !handReload && !switchState.active && stanceBlend.sprint < 0.5 &&
         (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);
       const gripFingers = gripFingersRef.current;
       if (gripFingers && madeGrip) {
         gripFingers.apply(madeGrip, stanceBlend.right, stanceBlend.left, onTrigger, handReload, clampedDelta);
       } else gripFingers?.release();
-      if (!madeGrip) applyFingerFit(
-        stanceSkeleton,
-        displayedGun.collision,
-        stanceBlend.right,
-        stanceBlend.left,
-        1,
-        onTrigger ? 1 : 0,
-        clampedDelta,
-        handReload !== null,
-        // A magazine (shell, box) in the reload hand: on the palm, the fingers round it.
-        _gunHandTargets,
-      );
-      recordHandJitter(stanceSkeleton, displayedGun.rig.root, clampedDelta);
+      gripFingers?.record(displayedGun.rig.root, stanceSkeleton.right?.hand ?? null, stanceSkeleton.left?.hand ?? null, clampedDelta);
     } else {
       stanceBlend.right = 0;
       stanceBlend.left = 0;
-      if (stanceSkeleton) applyFingerFit(stanceSkeleton, null, 0, 0, 0, 0, clampedDelta);
       gripFingersRef.current?.release();
     }
 
