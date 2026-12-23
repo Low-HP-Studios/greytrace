@@ -965,6 +965,12 @@ function overreach(chain: ArmChain, wrist: THREE.Vector3, forward: THREE.Vector3
 
 const _restWrist = new THREE.Vector3();
 const _slidWrist = new THREE.Vector3();
+/**
+ * How much further back (metres) the running reload holds the gun than the
+ * front grip needs it. Cut short, it lets go of this and asks for no more: on
+ * its way down the magazine would soon be out of reach and jerk the gun back.
+ */
+let _reloadSlide = 0;
 
 /** The left wrist at one of the reload's points on the gun, the parts at rest (the magazine: all the way out). */
 function anchorWristAtRest(gun: LoadedGun, anchor: GunAnchor, scale: number, out: THREE.Vector3): boolean {
@@ -1042,12 +1048,15 @@ export function fitGunToReach(
   const carryWrist = reloading ? _gripPose.wrist : targets.hasLeft ? targets.leftWrist : null;
   let pull = reachPull(skeleton, right, carryWrist, forward, amount, maxPull, reachShare);
   if (reloading) {
-    let hold = 0;
-    for (const anchor of reload.reach) {
-      if (!anchorWristAtRest(gun, anchor, scale, _restWrist)) continue;
-      hold = Math.max(hold, reachPull(skeleton, right, _restWrist, forward, amount, maxPull, reachShare));
+    if (reload.release === 0) {
+      let hold = 0;
+      for (const anchor of reload.reach) {
+        if (!anchorWristAtRest(gun, anchor, scale, _restWrist)) continue;
+        hold = Math.max(hold, reachPull(skeleton, right, _restWrist, forward, amount, maxPull, reachShare));
+      }
+      _reloadSlide = hold - pull;
     }
-    pull += (hold - pull) * reload.weight;
+    pull += _reloadSlide * reload.weight;
   }
   // Any pull is applied (a minimum step would make the gun jump when it starts).
   if (pull < 1e-5) return;
