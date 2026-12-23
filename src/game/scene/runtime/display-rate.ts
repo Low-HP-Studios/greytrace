@@ -56,6 +56,15 @@ export function estimateRefreshHz(intervals: Float32Array) {
   return Math.round((1000 * refreshes) / ms);
 }
 
+/** Rates screens are sold with. */
+const SCREEN_RATES = [60, 72, 75, 90, 100, 120, 144, 160, 165, 170, 175, 180, 200, 240, 280, 300, 360, 480, 500, 540];
+
+/** A measured rate as the player knows it from the box: 199 is a 200 Hz screen. */
+export function namedRefreshHz(hz: number) {
+  const nearest = SCREEN_RATES.reduce((a, b) => (Math.abs(b - hz) < Math.abs(a - hz) ? b : a));
+  return Math.abs(nearest - hz) <= hz * 0.02 ? nearest : hz;
+}
+
 const sameRate = (a: number, b: number) => Math.abs(a - b) <= SAME_RATE * Math.max(a, b);
 
 function setDisplayHz(hz: number) {
