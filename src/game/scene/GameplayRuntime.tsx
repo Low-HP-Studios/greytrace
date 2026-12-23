@@ -136,6 +136,7 @@ import {
 import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { applyFingerFit, recordHandJitter } from "./runtime/finger-fit";
+import { GripFingers } from "./runtime/grip-fingers";
 import { isShoulderedStance } from "../weapons/stances";
 import { toViewModelPoint, updateViewModelScale } from "./runtime/view-model";
 import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzzle-flash";
@@ -439,6 +440,7 @@ export const GameplayRuntime = forwardRef<
     [weaponAttachFrame, restPoseOnly],
   );
   const hasWeaponAttachFrame = Boolean(weaponAttachFrame);
+  const characterId = characterOverride?.id;
   const characterModelScale = characterModel?.scale.x ?? 1;
   // This gun's own model for the primary (slot A) and sidearm (slot B).
   const guns = useLoadoutGuns(loadout);
@@ -568,6 +570,7 @@ export const GameplayRuntime = forwardRef<
   const backWeaponAttachRef = useRef<BackWeaponAttach | null>(null);
   const thighHolsterAttachRef = useRef<BackWeaponPose | null>(null);
   const stanceSkeletonRef = useRef<StanceSkeleton | null>(null);
+  const gripFingersRef = useRef<GripFingers | null>(null);
   // Smoothed stance blends: pistol aim and sprint, the pistol's chest
   // twist correction, and the arm IK weights.
   const stanceBlendRef = useRef({
@@ -737,9 +740,10 @@ export const GameplayRuntime = forwardRef<
       : null;
     // Stances: arm IK chains, chest and thigh (gt_rig bodies only).
     const stanceSkeleton = hasWeaponAttachFrame
-      ? createStanceSkeleton(characterModel)
+      ? createStanceSkeleton(characterModel, characterId)
       : null;
     stanceSkeletonRef.current = stanceSkeleton;
+    gripFingersRef.current = stanceSkeleton && new GripFingers(characterModel, stanceSkeleton.grips);
     thighHolsterAttachRef.current = stanceSkeleton?.thigh
       ? createThighHolsterAttach(characterModel, stanceSkeleton.thigh)
       : null;
@@ -759,7 +763,7 @@ export const GameplayRuntime = forwardRef<
         "[Character] Could not find right-hand bone for weapon attach",
       );
     }
-  }, [characterModel, hasWeaponAttachFrame]);
+  }, [characterId, characterModel, hasWeaponAttachFrame]);
 
   // True first-person body (runtime/fp-body.ts): solid body, head hidden in
   // the colour pass only.
@@ -2509,8 +2513,9 @@ export const GameplayRuntime = forwardRef<
         // (A pistol of the new motion hangs from the chest: that stays as posed.)
         if (!handReload && !(motionPosing && pistolHeld)) turnChestForReach(stanceSkeleton, _gunHandTargets);
       }
-      // Third person, the rifle clips already bend the elbows right.
-      const keepClipElbows = !firstPerson && isShoulderedStance(displayedGun.stance)
+      // Third person, the rifle clips bend the elbows for their own hold; a made one sets them.
+      const madeGrip = gripFingersRef.current?.get(displayedGun.id) ?? null;
+      const keepClipElbows = !madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance)
         ? displayedGun.stance === "heavy" ? 0.3 : 1
         : 0;
       applyStanceArmIK(
@@ -2524,7 +2529,11 @@ export const GameplayRuntime = forwardRef<
       // Fingers onto the gun's surfaces; the right index onto the trigger while it is in use.
       const onTrigger = !handReload && !switchState.active && stanceBlend.sprint < 0.5 &&
         (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);
-      applyFingerFit(
+      const gripFingers = gripFingersRef.current;
+      if (gripFingers && madeGrip) {
+        gripFingers.apply(madeGrip, stanceBlend.right, stanceBlend.left, onTrigger, handReload, clampedDelta);
+      } else gripFingers?.release();
+      if (!madeGrip) applyFingerFit(
         stanceSkeleton,
         displayedGun.collision,
         stanceBlend.right,
@@ -2541,6 +2550,7 @@ export const GameplayRuntime = forwardRef<
       stanceBlend.right = 0;
       stanceBlend.left = 0;
       if (stanceSkeleton) applyFingerFit(stanceSkeleton, null, 0, 0, 0, 0, clampedDelta);
+      gripFingersRef.current?.release();
     }
 
     const hudSync = lastHudSyncRef.current;
