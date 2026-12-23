@@ -112,10 +112,6 @@ export const MOVEMENT_TAB: TuningTab = {
           key: "backwardShare", name: "Backwards", hint: "S, as a part of the speed forward. Lower: backing off is slower.",
           ...PERCENT, min: 60, max: 100, core: "backShare", live: () => `${speed(jog() * live.backwardShare)} at a jog`,
         }),
-        one("aimShare", 100, {
-          key: "aimShare", name: "Aiming on foot", hint: "The most you move down the sights, as a part of the jog.",
-          ...PERCENT, min: 30, max: 100, core: "aimShare (given to the core, one for each gun family)", live: () => speed(jog() * live.aimShare),
-        }),
       ],
     },
     {
@@ -337,7 +333,7 @@ export const MOVEMENT_TAB: TuningTab = {
       name: "New design",
       hint: "The numbers of the new movement, as far as today's game has them.",
       values: {
-        jogSpeed: 5.6, sprintSpeed: 8.6, walkSpeed: 1, crouchSpeed: 2.7, sidewaysShare: 89, backwardShare: 80, aimShare: 60,
+        jogSpeed: 5.6, sprintSpeed: 8.6, walkSpeed: 1, crouchSpeed: 2.7, sidewaysShare: 89, backwardShare: 80,
         groundAccel: 42, groundDecel: 56, groundReverseDecel: 64, groundSlowdown: 20, sprintRunUpS: 0.6,
         gravityUp: 28, gravityPeak: 16, gravityDown: 48, jumpHeight: 1.11, hopLoss: 50, hopLossMost: 50, jumpRecoverS: 0.6,
         jumpBuffer: 150, jumpAfterEdge: 150, airAccel: 6, airSpeedFloor: 3.2,

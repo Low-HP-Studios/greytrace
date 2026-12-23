@@ -308,7 +308,7 @@ test("a switch cuts a reload, and none starts before it is over", () => {
 });
 
 test("a bolt cycle cut by a switch goes on when the gun is back", () => {
-  const { rechamberMs } = getWeapon("kestrel");
+  const { fireIntervalMs } = getWeapon("kestrel");
   for (const gapMs of [100, 1500]) {
     const range = holdTwo("kestrel");
     const { weapon } = range;
@@ -324,7 +324,7 @@ test("a bolt cycle cut by a switch goes on when the gun is back", () => {
     range.run(Math.ceil(range.state().remainingMs / (1000 / 60)) * (1000 / 60));
     assert.equal(weapon.getFireState(range.now).reason, "sniperRechamber");
     const left = weapon.getSniperRechamberState(range.now).remainingMs;
-    assert.ok(Math.abs(left - (rechamberMs - done)) < 17, `${left} ms left of ${rechamberMs - done}`);
+    assert.ok(Math.abs(left - (fireIntervalMs - done)) < 17, `${left} ms left of ${fireIntervalMs - done}`);
     range.run(left + 20);
     range.settledOn(1);
     click(range);
