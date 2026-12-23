@@ -63,6 +63,9 @@ export function getHitsToKill(
   };
 }
 
+/** How many hits come with one click of a burst gun, else null. */
+export const getHitsPerBurst = (id: WeaponId) => getWeapon(id).burst?.count ?? null;
+
 /** Automatic guns show the start of a spray. */
 const SPRAY_SHOTS = 20;
 
@@ -78,6 +81,9 @@ export type Kick = {
 /** Reach of the drawn path in degrees from which the word changes: a spray adds up, one shot does not. */
 const SPRAY_LIMITS = { medium: 3, strong: 4.8 };
 const SHOT_LIMITS = { medium: 1.2, strong: 3 };
+
+/** A smaller jump, in degrees, is part of how the shot feels and nothing to be told. */
+const JUMP_FROM = 0.5;
 
 /** The recoil path the gun really has: a spray, one burst or one shot. */
 export function getKick(id: WeaponId): Kick {
@@ -98,6 +104,6 @@ export function getKick(id: WeaponId): Kick {
     path,
     shots: burst ? "1 burst" : count === 1 ? "1 shot" : `${count} shots`,
     word: reach < medium ? "light" : reach < strong ? "medium" : "strong",
-    jumps: hopUp > 0,
+    jumps: hopUp >= JUMP_FROM,
   };
 }

@@ -324,7 +324,7 @@
 
 .gt-rack-facts {
   display: grid;
-  grid-template-columns: 1fr calc(11 * var(--u));
+  grid-template-columns: minmax(0, 1fr) calc(11 * var(--u));
   height: calc(8.4 * var(--u));
   margin-top: calc(0.6 * var(--u));
 }
@@ -334,7 +334,7 @@
 }
 
 .gt-rack-hits {
-  grid-template-columns: calc(3.6 * var(--u)) 1fr;
+  grid-template-columns: calc(3.6 * var(--u)) minmax(0, 1fr);
   align-items: center;
   min-height: calc(2 * var(--u));
 }
@@ -345,6 +345,18 @@
   gap: calc(0.28 * var(--u));
 }
 
+/* Many marks get thinner, so that they stay on one line. */
+.gt-rack-hits p > span {
+  display: flex;
+  gap: inherit;
+  min-width: 0;
+}
+
+/* One burst from the next. */
+.gt-rack-hits p > span + span {
+  margin-left: calc(0.35 * var(--u));
+}
+
 .gt-rack-hits i {
   width: calc(0.62 * var(--u));
   height: calc(1.15 * var(--u));
@@ -353,9 +365,17 @@
 }
 
 .gt-rack-hits b {
+  flex: none;
+  padding-right: calc(0.8 * var(--u));
   margin-left: calc(0.35 * var(--u));
   font-size: calc(1.1 * var(--u));
   font-weight: 600;
+}
+
+.gt-rack-hits b small {
+  margin-left: calc(0.5 * var(--u));
+  color: var(--steel);
+  font: 500 var(--small) / 1 var(--gt-font-ui);
 }
 
 .gt-rack-hits.is-yours {

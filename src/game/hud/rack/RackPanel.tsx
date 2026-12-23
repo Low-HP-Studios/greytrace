@@ -1,7 +1,7 @@
 import type { WeaponSlotId } from "../../Weapon";
 import { getLoadoutFinish, getWeapon, type WeaponId, type WeaponLoadout } from "../../weapons/catalog";
 import { type FinishId, getFinish, WEAPON_FINISHES } from "../../weapons/finishes/catalog";
-import { describeGun, getKick, getTestDistance, getHitsToKill, type Kick } from "./gun-facts";
+import { describeGun, getHitsPerBurst, getHitsToKill, getKick, getTestDistance, type Kick } from "./gun-facts";
 import { getSwatchBackground } from "./gun-pictures";
 import { LOADOUT_SLOTS, WEAPON_SLOT } from "./rack-places";
 
@@ -32,13 +32,22 @@ function RangeRuler({ gun, compare }: { gun: WeaponId; compare: WeaponId | null 
   );
 }
 
-function Hits({ label, count }: { label: string; count: number }) {
+const counted = (count: number, what: string) => `${count} ${what}${count === 1 ? "" : "s"}`;
+
+/** One mark a hit; the ones that come with one burst stand together. */
+function Hits({ label, count, perBurst }: { label: string; count: number; perBurst: number | null }) {
+  const inGroup = perBurst ?? count;
+  const bursts = Math.ceil(count / inGroup);
   return (
     <div className="gt-rack-hits">
       <span>{label}</span>
       <p>
-        {Array.from({ length: count }, (_, i) => <i key={i} />)}
-        <b>{count} {count === 1 ? "hit" : "hits"}</b>
+        {Array.from({ length: bursts }, (_, burst) => (
+          <span key={burst}>
+            {Array.from({ length: Math.min(inGroup, count - burst * inGroup) }, (_, i) => <i key={i} />)}
+          </span>
+        ))}
+        <b>{counted(count, "hit")}{perBurst ? <small>{counted(bursts, "burst")}</small> : null}</b>
       </p>
     </div>
   );
@@ -95,6 +104,7 @@ export function RackPanel({ gun, loadout, onShowSlot, onFinish }: RackPanelProps
   const yours = carried === gun ? null : carried;
   const distance = getTestDistance(gun);
   const hits = getHitsToKill(gun, distance);
+  const perBurst = getHitsPerBurst(gun);
   const yourHits = yours && getHitsToKill(yours, distance);
   const finish = getLoadoutFinish(loadout, gun);
 
@@ -117,8 +127,8 @@ export function RackPanel({ gun, loadout, onShowSlot, onFinish }: RackPanelProps
         <div className="gt-rack-facts">
           <div>
             <h3>To kill at {distance} m</h3>
-            {hits.body ? <Hits label="Body" count={hits.body} /> : null}
-            {hits.head ? <Hits label="Head" count={hits.head} /> : null}
+            {hits.body ? <Hits label="Body" count={hits.body} perBurst={perBurst} /> : null}
+            {hits.head ? <Hits label="Head" count={hits.head} perBurst={perBurst} /> : null}
             {yours && yourHits
               ? (
                 <div className="gt-rack-hits is-yours">

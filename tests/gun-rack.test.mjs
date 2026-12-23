@@ -6,7 +6,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { getWeapon, resolveWeaponDamage, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
 const { kickAt } = await loadModule("/src/game/weapons/gun-rules.ts");
 const { WEAPON_FINISHES } = await loadModule("/src/game/weapons/finishes/catalog.ts");
-const { getKick, getHitsToKill, getTestDistance } = await loadModule("/src/game/hud/rack/gun-facts.ts");
+const { describeGun, getHitsPerBurst, getHitsToKill, getKick, getTestDistance } = await loadModule("/src/game/hud/rack/gun-facts.ts");
 const { getPictureLayers, getRackPictureUrls } = await loadModule("/src/game/hud/rack/gun-pictures.ts");
 const { GUN_BY_KEY, getSlotKeys, RACK_BAYS } = await loadModule("/src/game/hud/rack/rack-places.ts");
 const { WalkingGuard } = await loadModule("/src/game/hud/rack/walking-guard.ts");
@@ -34,9 +34,9 @@ test("the shown hits are the fewest that take all health at the shown distance",
 });
 
 test("a shotgun's hits are counted with the pellets that land", () => {
-  // The settled pattern kills with one shot to 10 m and with two to about 15 m.
+  // One shot kills to 10 m; past that the pellets do a third of it.
   const hits = Object.fromEntries([3, 8, 10, 13, 15, 20, 45].map((metres) => [metres, getHitsToKill("breach", metres).body]));
-  assert.deepEqual(hits, { 3: 1, 8: 1, 10: 1, 13: 2, 15: 2, 20: null, 45: null });
+  assert.deepEqual(hits, { 3: 1, 8: 1, 10: 1, 13: 4, 15: 4, 20: null, 45: null });
   assert.equal(getHitsToKill("breach", 3).head, null);
   // Beside itself every gun has a number.
   for (const id of WEAPON_IDS) assert.ok(getHitsToKill(id, getTestDistance(id)).body, id);
@@ -58,12 +58,21 @@ test("the drawn kick is the path of the gun's own rules", () => {
   }
 });
 
-test("the kick has one word a gun, and only the Forge jumps", () => {
+test("a burst gun says so, and its hits come burst by burst", () => {
+  assert.equal(describeGun("arc"), "Rifle, bursts of 4");
+  assert.equal(describeGun("lancer"), "Sidearm, bursts of 3");
+  assert.deepEqual(WEAPON_IDS.filter((id) => getHitsPerBurst(id) !== null).sort(), ["arc", "lancer"]);
+  assert.equal(getHitsPerBurst("arc"), 4);
+  // One burst to the head, two to the body: its job says so.
+  assert.deepEqual(getHitsToKill("arc", getTestDistance("arc")), { body: 6, head: 3 });
+});
+
+test("the kick has one word a gun, and a small jump is not worth one", () => {
   const words = (word) => WEAPON_IDS.filter((id) => getKick(id).word === word).sort();
   assert.deepEqual(words("light"), ["hush", "lancer", "tally", "wren"]);
-  assert.deepEqual(words("medium"), ["arc", "grinder", "kestrel", "pike"]);
-  assert.deepEqual(words("strong"), ["anvil", "breach", "forge", "hornet", "viper"]);
-  assert.deepEqual(WEAPON_IDS.filter((id) => getKick(id).jumps), ["forge"]);
+  assert.deepEqual(words("medium"), ["anvil", "arc", "forge", "grinder", "hornet", "kestrel", "pike"]);
+  assert.deepEqual(words("strong"), ["breach", "viper"]);
+  assert.deepEqual(WEAPON_IDS.filter((id) => getKick(id).jumps), []);
 });
 
 test("every picture the rack can ask for is a file", () => {

@@ -84,7 +84,11 @@ export type GunRules = {
   pellets?: readonly (readonly [right: number, up: number])[];
   /** What it is for, in at most 40 letters. */
   job: string;
-  /** Where it works best, metres. */
+  /**
+   * Where it works best, metres: up to its fall-off line, and no further than
+   * where a player of some skill, aiming at a target that strafes, takes twice
+   * as long to kill as at the gun's best distance. Worked out in the fight model.
+   */
   bestRange: readonly [from: number, to: number];
 };
 
@@ -100,28 +104,28 @@ export const GUN_RULES: Readonly<Record<WeaponId, GunRules>> = {
     magazine: 12, reloadMs: 1300, equipMs: 250, raiseMs: 110,
     damage: 20, damageFar: 14, hipRing: 0.1,
     recoil: steps(0.7), returnMs: 260, ownReturn: true,
-    job: 'Calm shots that land where you point', bestRange: [5, 30],
+    job: 'Exact from the hip, no need to aim', bestRange: [0, 30],
   },
   hornet: {
     family: 'close', fireMode: 'auto', fireIntervalMs: 56,
     magazine: 20, reloadMs: 1600, equipMs: 300, raiseMs: 110,
     damage: 7, damageFar: 5, hipRing: 0.6,
     recoil: [[0, 0, 0], [20, 3.52, 0.7]], returnMs: 280,
-    job: 'Panic button: hold it from the hip', bestRange: [0, 15],
+    job: 'Sprays from the hip, but hits softly', bestRange: [0, 25],
   },
   anvil: {
     family: 'close', fireMode: 'semi', fireIntervalMs: 399,
     magazine: 6, reloadMs: 2200, equipMs: 400, raiseMs: 150,
     damage: 55, damageFar: 38,
     recoil: steps(1.8), returnMs: 420,
-    job: 'One to the head, two to the body', bestRange: [5, 20],
+    job: 'One to the head, two to the body', bestRange: [0, 25],
   },
   lancer: {
     family: 'close', fireMode: 'burst', fireIntervalMs: 225, burst: { count: 3, intervalMs: 60 },
     magazine: 18, reloadMs: 1700, equipMs: 300, raiseMs: 120,
     damage: 17, damageFar: 12,
     recoil: steps(0.2, -0.06), returnMs: 220, ownReturn: true,
-    job: 'One good burst to the head kills', bestRange: [5, 30],
+    job: 'One good burst to the head kills', bestRange: [0, 25],
   },
   viper: {
     family: 'close', fireMode: 'auto', fireIntervalMs: 40,
@@ -129,7 +133,7 @@ export const GUN_RULES: Readonly<Record<WeaponId, GunRules>> = {
     damage: 14, damageFar: 5, farFrom: 10, hipRing: 1.1,
     recoil: [[0, 0, 0], [1, 0.396, 0], [4, 1.476, 0], [27, 6.516, -3.3]], hopUp: 0.3, kickEaseMs: 22,
     returnMs: 300, ownReturn: true,
-    job: 'Melts targets up close, if you aim', bestRange: [0, 20],
+    job: 'Melts targets, but only up to 10 m', bestRange: [0, 10],
   },
   hush: {
     family: 'close', fireMode: 'auto', fireIntervalMs: 80,
@@ -137,7 +141,7 @@ export const GUN_RULES: Readonly<Record<WeaponId, GunRules>> = {
     damage: 13, damageFar: 9, farFrom: 22, hipRing: 0.7,
     recoil: [[0, 0, 0], [1, 0.198, 0], [4, 0.594, 0], [30, 4.026, 0.2]], kickEaseMs: 104,
     returnMs: 260, ownReturn: true,
-    job: 'Fire from the hip and keep moving', bestRange: [5, 20],
+    job: 'Fire from the hip and keep moving', bestRange: [0, 22],
   },
   breach: {
     family: 'close', fireMode: 'semi', fireIntervalMs: 850,
@@ -150,7 +154,7 @@ export const GUN_RULES: Readonly<Record<WeaponId, GunRules>> = {
     ],
     recoil: [[0, 0, 0], [1, 4.224, -0.264], [2, 7.744, -0.484]], hopUp: 0.3, kickEaseMs: 20,
     returnMs: 500, ownReturn: true,
-    job: 'One shot up close', bestRange: [0, 8],
+    job: 'One good shot up close kills', bestRange: [0, 8],
   },
   arc: {
     family: 'middle', fireMode: 'burst', fireIntervalMs: 180, burst: { count: 4, intervalMs: 70 },
@@ -158,7 +162,7 @@ export const GUN_RULES: Readonly<Record<WeaponId, GunRules>> = {
     damage: 17,
     recoil: [[0, 0, 0], [1, 0.4, 0], [2, 0.8, 0.096], [26, 7.68, 2.4]], hopUp: 0.1, kickEaseMs: 21,
     returnMs: 320, ownReturn: true,
-    job: 'Steady and quick, best up to 20 m', bestRange: [5, 20],
+    job: 'One burst to the head, two to the body', bestRange: [0, 35],
   },
   forge: {
     family: 'middle', fireMode: 'auto', fireIntervalMs: 102,
@@ -166,35 +170,35 @@ export const GUN_RULES: Readonly<Record<WeaponId, GunRules>> = {
     damage: 30, headFactor: 2.1,
     recoil: [[0, 0, 0], [1, 0.126, -0.015], [14, 2.466, -0.2936]], hopUp: 0.3, kickEaseMs: 37,
     returnMs: 380, ownReturn: true,
-    job: 'Three heavy hits that jump and settle', bestRange: [20, 40],
+    job: 'Fast, steady and strong at any range', bestRange: [0, 40],
   },
   tally: {
     family: 'far', fireMode: 'semi', fireIntervalMs: 240,
     magazine: 15, reloadMs: 2300, equipMs: 450, raiseMs: 230,
     damage: 36, hipRing: 0.5, hipSettle: { ring: 0.49, shots: 15 },
     recoil: steps(0.9), returnMs: 300, ownReturn: true,
-    job: 'Steady single shots, far away', bestRange: [40, 70],
+    job: 'Exact single shots, also from the hip', bestRange: [5, 70],
   },
   pike: {
     family: 'far', fireMode: 'bolt', fireIntervalMs: 650,
     magazine: 6, reloadMs: 2300, equipMs: 450, raiseMs: 170,
     damage: 70, hipRing: 2.6,
     recoil: steps(1.6), returnMs: 420,
-    job: 'Quick scope: one to the head', bestRange: [10, 70],
+    job: 'Quick scope: one to the head', bestRange: [5, 70],
   },
   kestrel: {
     family: 'far', fireMode: 'bolt', fireIntervalMs: 1500,
     magazine: 5, reloadMs: 3200, equipMs: 650, raiseMs: 450,
     damage: 110,
     recoil: steps(1.2), returnMs: 700,
-    job: 'One hit anywhere kills', bestRange: [20, 70],
+    job: 'One hit anywhere kills', bestRange: [10, 70],
   },
   grinder: {
     family: 'middle', fireMode: 'auto', fireIntervalMs: 70,
     magazine: 80, reloadMs: 4000, equipMs: 700, raiseMs: 330,
     damage: 15, hipRing: 4.5, hipSettle: { ring: 1.5, shots: 15 },
     recoil: [[0, 0, 0], [5, 1.5, 0.7], [10, 3, -0.7], [15, 4, 0], [80, 5.7, 0]], returnMs: 500,
-    job: 'Many targets: hold it down, 80 rounds', bestRange: [10, 30],
+    job: 'Many targets: hold it down, 80 rounds', bestRange: [0, 40],
   },
 };
 
