@@ -72,7 +72,10 @@ function KickDrawing({ kick, compare }: { kick: Kick; compare: Kick | null }) {
         Kick
         <b>{kick.word}</b>
       </p>
-      <small>{kick.jumps ? `${kick.shots}, each jumps` : kick.shots}</small>
+      <small>
+        {kick.shots}
+        {kick.jumps && <span>each jumps</span>}
+      </small>
     </div>
   );
 }

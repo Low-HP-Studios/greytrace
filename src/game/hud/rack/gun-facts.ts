@@ -13,7 +13,7 @@ import { type FireMode, type GunRules, kickAt } from "../../weapons/gun-rules";
  */
 
 /** How far from the middle of a chest a pellet still lands on the body, metres. Below it there is more of it. */
-const CHEST = { side: 0.2, up: 0.2, down: 0.5 };
+const CHEST = { side: 0.2, up: 0.23, down: 0.5 };
 /** Below this share of the pellets the gun is too far away. */
 const FEWEST_PELLETS = 0.5;
 

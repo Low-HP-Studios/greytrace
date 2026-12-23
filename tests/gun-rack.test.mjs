@@ -34,9 +34,9 @@ test("the shown hits are the fewest that take all health at the shown distance",
 });
 
 test("a shotgun's hits are counted with the pellets that land", () => {
-  // The settled pattern kills with one shot to 8 m and with two to about 15 m.
+  // The settled pattern kills with one shot to 10 m and with two to about 15 m.
   const hits = Object.fromEntries([3, 8, 10, 13, 15, 20, 45].map((metres) => [metres, getHitsToKill("breach", metres).body]));
-  assert.deepEqual(hits, { 3: 1, 8: 1, 10: 2, 13: 2, 15: 2, 20: null, 45: null });
+  assert.deepEqual(hits, { 3: 1, 8: 1, 10: 1, 13: 2, 15: 2, 20: null, 45: null });
   assert.equal(getHitsToKill("breach", 3).head, null);
   // Beside itself every gun has a number.
   for (const id of WEAPON_IDS) assert.ok(getHitsToKill(id, getTestDistance(id)).body, id);

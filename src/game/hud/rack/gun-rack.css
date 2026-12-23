@@ -402,6 +402,10 @@
   bottom: calc(0.35 * var(--u));
 }
 
+.gt-rack-kick small span {
+  display: block;
+}
+
 .gt-rack-kick p b {
   display: block;
   color: var(--gt-chalk);
