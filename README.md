@@ -88,9 +88,10 @@ and automatic desktop updates are no longer produced.
 - Jump: `Space`
 - Shoot: left mouse button
 - Aim/look: mouse
-- Pick up weapon: `F`
-- Drop weapon: `G`
-- Reset targets: `R`
+- Walk: `Z`, crouch and slide: `C`, lean: `Q` and `E`
+- Primary: `1`, sidearm: `2`, unarmed: `3` or `X`
+- Reload: `R`, pick guns: `B`, change view: `V`
+- Reset targets: `T`, areas and keys: `H`, bot difficulty: `N`
 - Stats bar: `P` steps through Off, FPS only and Full
 
 Controls can be adjusted from the in-game settings.

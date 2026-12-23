@@ -179,7 +179,7 @@ export type PlayerControllerApi = {
     pitchRadians?: number,
   ) => void;
   /**
-   * Moves the player in game (playground area hotkeys, course respawns): stops
+   * Moves the player in game (course respawns): stops
    * all motion, slides, climbs and wall jumps, but keeps the view mode, the
    * held keys, crouch and ADS, unlike setPose (a full reset for the menu).
    */
@@ -1108,7 +1108,10 @@ export function usePlayerController({
 
       keyStateRef.current[event.code] = true;
 
-      if (event.code === bindings.unarm && !event.repeat) {
+      if (
+        (event.code === bindings.unarmSlot || event.code === bindings.unarm) &&
+        !event.repeat
+      ) {
         actionCallbackRef.current('unarm');
       }
       if (event.code === bindings.reload && !event.repeat) {

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { gameNow } from "../game-clock";
-import { INTERNAL_CONTENT } from "../internal";
 import { type PlaygroundAreaId, SECTION_LIGHT, VISIBLE_PLAYGROUND_AREAS } from "../scene/playground/layout";
 import {
   BOT_DIFFICULTIES,
@@ -13,8 +12,8 @@ import "./playground-hud.css";
 
 /**
  * Playground overlay: the course timer (start/checkpoints/finish, best time;
- * internal content only), short toasts, and the help list (H): the areas with
- * their teleport keys and on/off state, the gun picker and bot settings.
+ * internal content only), short toasts, and the help list (H): which areas are
+ * on, the gun picker and bot settings.
  * Reads the playground store; the running timer ticks on its own animation
  * frame.
  */
@@ -92,7 +91,7 @@ export function PlaygroundHud() {
         ? (
           <div className="pg-hud__help pg-hud__help--open">
             <div className="pg-hud__help-title">Playground</div>
-            <div className="pg-hud__note">Entering an area turns it on, leaving turns it off. Shoot its plate to switch it by hand.</div>
+            <div className="pg-hud__note">Walk along the firing line to change areas. Entering one turns it on, leaving turns it off. Shoot its plate to switch it by hand.</div>
             {VISIBLE_PLAYGROUND_AREAS.map((area) => {
               const state = areaState(area.id, hud.sections);
               return (
@@ -100,7 +99,6 @@ export function PlaygroundHud() {
                   key={area.id}
                   className={`pg-hud__row${hud.area === area.id ? " pg-hud__row--here" : ""}`}
                 >
-                  <span className="pg-hud__key">{area.hotkey.replace("Digit", "")}</span>
                   <span className="pg-hud__dot" style={{ background: state === "on" ? SECTION_LIGHT : state === "off" ? DOT_OFF : area.accent }} />
                   {area.name}
                   {state ? <span className={`pg-hud__state pg-hud__state--${state}`}>{state}</span> : null}
@@ -118,14 +116,6 @@ export function PlaygroundHud() {
             <div className="pg-hud__row pg-hud__row--plain">
               Bot speed: {BOT_SPEEDS[hud.botSpeed].label} (shoot the speed plate)
             </div>
-            {INTERNAL_CONTENT
-              ? (
-                <div className="pg-hud__row">
-                  <span className="pg-hud__key">G</span>
-                  Restart course
-                </div>
-              )
-              : null}
             <div className="pg-hud__row">
               <span className="pg-hud__key">H</span>
               Hide
@@ -136,7 +126,7 @@ export function PlaygroundHud() {
           <div className="pg-hud__help">
             <div className="pg-hud__row">
               <span className="pg-hud__key">H</span>
-              Playground areas
+              Areas and keys
             </div>
           </div>
         )}

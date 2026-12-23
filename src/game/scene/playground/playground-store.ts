@@ -67,7 +67,7 @@ export type PlaygroundSections = Readonly<Record<PlaygroundSectionId, boolean>>;
 const ALL_SECTIONS_OFF: PlaygroundSections = { range: false, bots: false, drones: false };
 
 export type PlaygroundHudState = {
-  /** In gameplay (HUD and hotkeys live). */
+  /** In gameplay (HUD and keys live). */
   active: boolean;
   helpOpen: boolean;
   area: PlaygroundAreaId | null;

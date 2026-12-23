@@ -62,6 +62,17 @@ test("an old profile's reset key makes room for reload", () => {
   assert.equal(parse({ keybinds: { reset: "KeyR", reload: "KeyG" } }).keybinds.reset, "KeyR");
 });
 
+test("3 empties the hands in old saves too, unless the player uses it for something else", () => {
+  const old = (keybinds) => parse({ keybinds }).keybinds;
+  assert.deepEqual([old({ unarm: "KeyX" }).unarmSlot, old({ unarm: "KeyX" }).unarm], ["Digit3", "KeyX"]);
+  assert.deepEqual([old({ unarm: "KeyF" }).unarmSlot, old({ unarm: "KeyF" }).unarm], ["Digit3", "KeyF"]);
+  const taken = old({ unarm: "KeyX", jump: "Digit3" });
+  assert.deepEqual([taken.unarmSlot, taken.unarm, taken.jump], ["", "KeyX", "Digit3"]);
+  assert.equal(old(taken).unarmSlot, "");
+  assert.equal(old({ unarmSlot: "KeyL" }).unarmSlot, "KeyL");
+  assert.equal(old(undefined).unarmSlot, "Digit3");
+});
+
 describe("in the browser's storage", () => {
   let stored;
 

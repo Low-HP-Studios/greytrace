@@ -44,7 +44,7 @@ export const FIRING_LINE_Z = 0;
 /** An area reaches this far behind the line: to the back of the walkway that joins them. */
 const LANE_BACK_Z = FIRING_LINE_Z + 9;
 
-// ── Areas (teleport targets, menu mode list) ─────────────────
+// ── Areas (spawns, menu mode list) ───────────────────────────
 
 export type PlaygroundAreaId = "range" | "bots" | "drones" | "course";
 
@@ -52,8 +52,6 @@ export type PlaygroundArea = {
   id: PlaygroundAreaId;
   name: string;
   description: string;
-  /** Key that teleports here in game (KeyboardEvent.code). */
-  hotkey: string;
   /** Internal testing content: only in dev or with `?internal` (internal.ts). */
   internal?: boolean;
   /** The area's colour in the area list. */
@@ -79,16 +77,14 @@ export const PLAYGROUND_ACCENTS = {
 
 /**
  * The playground's areas, in menu order. Each spawn is a feet position on
- * the range map (y 0 = floor) with a look yaw and pitch in radians. A mode
- * picker can list these and spawn the player at `spawn`; in game the
- * `hotkey` teleports to the area.
+ * the range map (y 0 = floor) with a look yaw and pitch in radians. The
+ * menu's modes start here; in game the player walks from one to the next.
  */
 export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
   {
     id: "range",
     name: "Target range",
     description: "Static dummies, 10 to 70 m from where you stand.",
-    hotkey: "Digit3",
     accent: PLAYGROUND_ACCENTS.range,
     spawn: { position: [0, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: -0.03 },
   },
@@ -96,7 +92,6 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
     id: "bots",
     name: "Bot arena",
     description: "Bots strafe, run and peek from cover. They never shoot back.",
-    hotkey: "Digit4",
     accent: PLAYGROUND_ACCENTS.bots,
     spawn: { position: [56, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: -0.03 },
   },
@@ -104,7 +99,6 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
     id: "drones",
     name: "Drone field",
     description: "Small drones fly figure-eights, wander, dive and dart across the sky.",
-    hotkey: "Digit5",
     accent: PLAYGROUND_ACCENTS.drones,
     spawn: { position: [-56, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: 0.28 },
   },
@@ -112,7 +106,6 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
     id: "course",
     name: "Movement course",
     description: "Mantles, vaults, slide ramps, wall jumps and jump gaps against the clock.",
-    hotkey: "Digit6",
     accent: PLAYGROUND_ACCENTS.course,
     internal: true,
     spawn: { position: [-26, 0, 40], yaw: YAW_POS_X, pitch: -0.05 },
@@ -649,9 +642,8 @@ const WALKWAY_MARKING: FloorMarking = { ...WALKWAY, color: FLOOR_PAINT, opacity:
 // ── Sections and activators ──────────────────────────────────
 //
 // The target lanes, the bot arena and the drone field each switch on and off
-// as a whole. Teleporting to an area turns its section on, and so does walking
-// into it; shooting a section's activator plate switches it by hand;
-// leaving the section's area turns it off. An off section's targets
+// as a whole. Walking into an area turns its section on and leaving it turns it
+// off; shooting a section's activator plate switches it by hand. An off section's targets
 // are not updated, drawn or hit. Each activator is a tilted plate on a
 // pedestal (a blocking volume, so it has collision and is drawn with the
 // map), facing the section's player pad; the bot arena has two more plates
@@ -825,7 +817,7 @@ const COURSE_SIGN: SignBoard = {
   height: 2.1,
   mount: "posts",
   title: "MOVEMENT COURSE",
-  lines: ["Mantle, vault, slide, wall jump", "6 start  ·  G restart"],
+  lines: ["Mantle, vault, slide, wall jump"],
 };
 
 /** A sign's place ahead of a spawn and left of its middle. */
@@ -838,13 +830,13 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     ...besideFirstView(RANGE_SPAWN),
     mount: "ground",
     title: "TARGET RANGE",
-    lines: ["Plate on your right: on/off", "Keys:  4 bots  5 drones"],
+    lines: ["Plate on your right: on/off", "Drones: left.  Bots: right"],
   },
   {
     ...besideFirstView(BOT_PAD),
     mount: "ground",
     title: "BOT ARENA",
-    lines: ["Plates right: on/off, speed, level", "Keys:  3 range  5 drones"],
+    lines: ["Plates right: on/off, speed, level", "Target range: walk left"],
   },
   // The drone field's spawn looks up: further out and larger, under the lowest drones.
   {
@@ -854,7 +846,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     height: 1.6,
     mount: "ground",
     title: "DRONE FIELD",
-    lines: ["Plate on your right: on/off", "Keys:  3 range  4 bots"],
+    lines: ["Plate on your right: on/off", "Target range: walk right"],
   },
   // On the walls between the areas, for a player who looks along the line.
   {
@@ -864,7 +856,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     height: 2.6,
     mount: "wall",
     title: "BOT ARENA",
-    lines: ["Press 4"],
+    lines: ["Behind this wall"],
   },
   {
     position: [BOT_LANE.minX, 0, DIVIDER_START_Z - 3],
@@ -873,7 +865,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     height: 2.6,
     mount: "wall",
     title: "TARGET RANGE",
-    lines: ["Press 3"],
+    lines: ["Behind this wall"],
   },
   {
     position: [RANGE_LANE.minX, 0, DIVIDER_START_Z - 3],
@@ -882,7 +874,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     height: 2.6,
     mount: "wall",
     title: "DRONE FIELD",
-    lines: ["Press 5"],
+    lines: ["Behind this wall"],
   },
   {
     position: [DRONE_LANE.maxX, 0, DIVIDER_START_Z - 3],
@@ -891,7 +883,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     height: 2.6,
     mount: "wall",
     title: "TARGET RANGE",
-    lines: ["Press 3"],
+    lines: ["Behind this wall"],
   },
   ...(INTERNAL_CONTENT ? [COURSE_SIGN] : []),
 ];

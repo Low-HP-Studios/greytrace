@@ -46,6 +46,9 @@ export type ControlBindings = {
   walkModifier: string;
   crouch: string;
   jump: string;
+  /** Empty hands, on the number after the guns ... */
+  unarmSlot: string;
+  /** ... and on a key of its own. */
   unarm: string;
   reload: string;
   reset: string;
@@ -69,6 +72,7 @@ export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
   walkModifier: 'KeyZ',
   crouch: 'KeyC',
   jump: 'Space',
+  unarmSlot: 'Digit3',
   unarm: 'KeyX',
   reload: 'KeyR',
   reset: 'KeyT',

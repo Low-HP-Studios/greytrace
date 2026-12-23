@@ -1,6 +1,6 @@
 /**
  * Internal testing content (the movement course and the movement test area
- * behind the range spawn, the course's menu mode, signs and hotkeys) is only
+ * behind the range spawn, the course's menu mode and sign) is only
  * built and drawn in dev, or in a production build opened with `?internal`.
  * Read once at load; the flag does not change while the page is open.
  */
