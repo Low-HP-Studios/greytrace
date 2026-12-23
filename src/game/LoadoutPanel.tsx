@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CHARACTER_REGISTRY, isCharacterSelectable } from "./characters";
+import { describeGun } from "./hud/rack/gun-facts";
 import { FinishPicker } from "./menu/FinishPicker";
 import { GunPreview } from "./menu/GunPreview";
 import {
@@ -13,20 +14,13 @@ import {
   type WeaponLoadout,
   withLoadoutFinish,
 } from "./weapons/catalog";
-import { damageAt, farDistance, type FireMode } from "./weapons/gun-rules";
+import { damageAt, farDistance } from "./weapons/gun-rules";
 
 type LoadoutPanelProps = {
   loadout: WeaponLoadout;
   onLoadoutChange: (next: WeaponLoadout) => void;
   selectedCharacterId: string;
   onCharacterSelect: (characterId: string) => void;
-};
-
-const FIRE_MODE_LABELS: Record<FireMode, string> = {
-  auto: "full auto",
-  semi: "single shots",
-  burst: "bursts of 3",
-  bolt: "bolt action",
 };
 
 function WeaponSlot({
@@ -111,7 +105,7 @@ export function LoadoutPanel({
     : [{ label: "Any range", distance: 0 }])
     .map(({ label, distance }) => ({
       label,
-      head: damageAt(shown, "head", distance),
+      head: Math.round(damageAt(shown, "head", distance)),
       body: damageAt(shown, "body", distance),
     }));
 
@@ -189,9 +183,7 @@ export function LoadoutPanel({
           })}
         </div>
         <div aria-live="polite">
-          <p className="gt-gun-detail-class">
-            {WEAPON_CLASS_LABELS[shown.class]}, {FIRE_MODE_LABELS[shown.fireMode]}
-          </p>
+          <p className="gt-gun-detail-class">{describeGun(shownId)}</p>
           <h2 key={shownId} className="gt-display gt-gun-detail-name">{shown.name}</h2>
           <p className="gt-gun-detail-job">{shown.job}.</p>
         </div>
