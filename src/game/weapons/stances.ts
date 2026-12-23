@@ -20,6 +20,9 @@ export type StanceTweak = {
   up?: number;
 };
 
+/** The grip in camera space (right, up, forward) and the gun's turn from the view (see StanceProfile). */
+type SprintCarry = { grip: Vec3; turn: Vec3 };
+
 type StanceEntry = {
   stance: WeaponStance;
   tweak?: StanceTweak;
@@ -29,6 +32,8 @@ type StanceEntry = {
    * back face of the rear sight, metres. Measured from the models.
    */
   adsRearSight?: number;
+  /** First person sprint carry, where the stance's own would bend this gun's wrists too far. */
+  firstPersonSprint?: SprintCarry;
   /**
    * Strong hand: move it this far on the gun (gun frame, metres: +X the gun's
    * left, +Y up, +Z towards the muzzle) where the stance's grip leaves the
@@ -54,7 +59,12 @@ const WEAPON_STANCES: Record<WeaponId, StanceEntry> = {
   grinder: { stance: "heavy" },
   breach: { stance: "shotgun" },
   wren: { stance: "pistol", adsRearSight: 0.2165 },
-  hornet: { stance: "pistol", adsRearSight: 0.2165 },
+  // One hand on each grip: muzzle down as the other pistols are, the right wrist would bend 66 degrees.
+  hornet: {
+    stance: "pistol",
+    adsRearSight: 0.2165,
+    firstPersonSprint: { grip: [0.09, -0.155, 0.34], turn: [28, -12, 30] },
+  },
   anvil: { stance: "pistol", adsRearSight: 0.2095 },
 };
 
@@ -64,6 +74,11 @@ export function getWeaponStance(id: WeaponId): WeaponStance {
 
 export function getRightGripOffset(id: WeaponId): Vec3 | undefined {
   return WEAPON_STANCES[id].rightGrip;
+}
+
+export function getSprintCarry(id: WeaponId): SprintCarry {
+  const { stance, firstPersonSprint } = WEAPON_STANCES[id];
+  return firstPersonSprint ?? STANCE_PROFILES[stance].firstPersonSprint;
 }
 
 export function getWeaponStanceTweak(id: WeaponId): StanceTweak | undefined {
@@ -107,7 +122,7 @@ export type StanceProfile = {
    * down, +roll top towards the left), so it is carried low across the body
    * with both hands on it.
    */
-  firstPersonSprint: { grip: Vec3; turn: Vec3 };
+  firstPersonSprint: SprintCarry;
   /** Elbow pole hints, character frame: elbows down and out. */
   elbowRight: Vec3;
   elbowLeft: Vec3;

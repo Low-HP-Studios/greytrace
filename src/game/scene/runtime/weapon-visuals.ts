@@ -12,6 +12,7 @@ import {
   CLIP_STOCK_LENGTH,
   getAdsEyeShift,
   CLIP_GRIP_TURN_DEG,
+  getSprintCarry,
   gripTurnQuaternion,
   isShoulderedStance,
   STANCE_PROFILES,
@@ -568,7 +569,7 @@ export function updateCharacterWeaponMesh(
     const sprint = gun && stance ? stance.firstPersonSprint : 0;
     if (gun && sprint > 0.001) {
       // Sprint carry: low across the body, muzzle down and to the left, canted.
-      const carry = STANCE_PROFILES[gun.stance].firstPersonSprint;
+      const carry = getSprintCarry(gun.id);
       _tempSprintPos.copy(camera.position)
         .addScaledVector(_tempCameraRight, carry.grip[0])
         .addScaledVector(_tempCameraUp, carry.grip[1] - switchPoseBlend * 0.25)
