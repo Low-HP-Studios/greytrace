@@ -192,7 +192,7 @@ const WEAPONS: WeaponDefinition[] = [
     patternNoise: 0.08,
     recoveryMs: 360,
     adsZoom: [1.2],
-    adsGunFov: 60,
+    adsGunFov: 38,
   },
   {
     id: 'hornet',

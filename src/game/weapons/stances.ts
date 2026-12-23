@@ -71,12 +71,11 @@ export function getWeaponStanceTweak(id: WeaponId): StanceTweak | undefined {
 }
 
 /**
- * First person ADS: how far the camera sits from the rear of the sight
- * picture on the rifles (metres). The red dots' rear housing is 6.5 cm from
- * the camera and the iron-sighted rifles' rear blade (Hush, Arc) 7.6 cm, so
- * the pistols put their rear sight at the iron-sight distance too.
+ * First person ADS: how far a pistol's rear sight is from the camera (metres):
+ * in two hands held out, not at the nose, so the hands are in the picture and
+ * the wrists stay straight.
  */
-export const ADS_REAR_SIGHT_DISTANCE = 0.076;
+export const ADS_REAR_SIGHT_DISTANCE = 0.3;
 
 /**
  * First person ADS: slide the gun this far forward (+) or back (-) along the
@@ -233,9 +232,9 @@ export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
     hipForward: 0,
     // Lower and closer than the aim, as on main: the strong hand wraps the
     // grip in view, the support hand cups under it.
-    firstPersonHip: [0.06, -0.19, 0.36],
+    firstPersonHip: [0.06, -0.165, 0.4],
     // Low ready: both hands on it, muzzle down in front of the chest.
-    firstPersonSprint: { grip: [0.07, -0.19, 0.3], turn: [12, -28, 14] },
+    firstPersonSprint: { grip: [0.06, -0.155, 0.36], turn: [16, -24, 14] },
     // Isosceles: elbows down and a little out.
     elbowRight: [-0.6, -0.8, 0],
     elbowLeft: [0.6, -0.8, 0],
