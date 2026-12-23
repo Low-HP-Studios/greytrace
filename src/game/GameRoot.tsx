@@ -129,6 +129,7 @@ export function GameRoot({
     selectedMapId,
     setSelectedMapId,
     handleLoadoutChange,
+    handleSuitChange,
   } = saved;
   const appShellRef = useRef<HTMLDivElement | null>(null);
   const settingsModal = useSettingsModalState();
@@ -358,6 +359,8 @@ export function GameRoot({
             onOpenSettings={handleOpenSettingsModal}
             selectedCharacterId={selectedCharacterId}
             onCharacterSelect={handleCharacterSelect}
+            suit={settings.suit}
+            onSuitChange={handleSuitChange}
             selectedMapId={selectedMapId}
             onMapSelect={setSelectedMapId}
             loadout={settings.loadout}
