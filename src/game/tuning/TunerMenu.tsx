@@ -54,14 +54,16 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
     const gunName = getWeapon(gun).name.toLowerCase();
     return words.some((word) => word.length > 2 && gunName.startsWith(word));
   };
+  // The guns share a few values: in a list of several guns each is there once, with this gun if it can be.
+  const ofThisGun = new Set(tabs.flatMap((tab) => tab.groups).filter(({ gun }) => gun === gunId).flatMap(({ values }) => values).map(({ key }) => key));
   const seen = new Set<string>();
   const groups = shownTabs.flatMap((tab) => tab.groups).filter(isAbout).map((group) => ({
     group,
-    // The guns share a few values: in a list of several guns each is there once.
     values: group.values.filter((value) => {
       const gunName = group.gun ? getWeapon(group.gun).name : "";
       const text = `${gunName} ${group.name} ${value.name} ${value.hint}`.toLowerCase();
       const matches = value.shown?.() !== false && !seen.has(value.key) &&
+        (group.gun === gunId || !ofThisGun.has(value.key)) &&
         (!changedOnly || value.key in slot.values) && words.every((word) => text.includes(word));
       if (matches) seen.add(value.key);
       return matches;

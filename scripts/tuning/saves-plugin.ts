@@ -10,7 +10,7 @@ import type { Plugin } from "vite";
 const PLAIN_NAME = /^[a-z0-9][a-z0-9 _-]{0,39}$/i;
 /** Windows gives these names to devices, whatever comes after them. */
 const DEVICE_NAME = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
-const MAX_BYTES = 64 * 1024;
+const MAX_BYTES = 512 * 1024;
 const MAX_LISTED = 200;
 
 /** The plan's folder of the main checkout: worktrees lie inside it, so all of them share one. */
@@ -38,7 +38,7 @@ async function readBody(req: IncomingMessage): Promise<string | null> {
  * Dev-only backend of the tuning menu (src/game/tuning). Not part of the build.
  *
  *   GET  /__tuning          { files: [{ name, save }] }, newest first
- *   POST /__tuning/<name>   writes <name>.json (readable JSON, at most 64 KB)
+ *   POST /__tuning/<name>   writes <name>.json (readable JSON, at most 512 KB)
  *
  * The files go to .claude/rebuild-plan/tuning of the main checkout, or to
  * TUNING_DIR. Only pages of this server may write: a JSON body and an Origin
@@ -112,7 +112,7 @@ export function tuningSavesPlugin(): Plugin {
           }
           const text = await readBody(req);
           if (text === null) {
-            send(413, { error: "Too much to save: at most 64 KB." });
+            send(413, { error: "Too much to save: at most 512 KB." });
             return;
           }
           let save: unknown;
