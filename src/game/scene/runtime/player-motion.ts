@@ -44,6 +44,9 @@ const LOW_EYE = 1;
 const FALL_AHEAD_SECONDS = 0.2;
 const LEAST_EYE = 0.3;
 
+/** The view comes up from a slide that ends in a vault (seconds). */
+const SLIDE_LEFT_SECONDS = 0.2;
+
 /** The mouse moves in jolts: the speed of a turn is taken over about this time (seconds). */
 const TURN_RATE_SECONDS = 0.03;
 
@@ -364,15 +367,17 @@ export class PlayerMotion {
   /**
    * How far the view is down in a slide (0-1). `blend`: the same for a slide that runs its
    * course, 0 to 1 on the way in and 1 to 0 on the way out. One cut short on the way in, by a
-   * jump or an edge, goes out from where it is, and one that follows it in from there.
+   * jump or an edge, goes out from where it is, and one that follows it in from there. One
+   * that ends in a vault has no way out of its own.
    */
-  slideView(phase: SlidePhase, blend: number): number {
+  slideView(phase: SlidePhase, blend: number, dt: number): number {
     const { slide } = this;
     if (phase !== slide.phase) {
       slide.phase = phase;
       slide.from = this.fresh ? 0 : slide.shown;
     }
-    if (phase === "recover") slide.shown = slide.from * blend;
+    if (phase === "none") slide.shown = this.fresh ? 0 : Math.max(0, slide.shown - dt / SLIDE_LEFT_SECONDS);
+    else if (phase === "recover") slide.shown = slide.from * blend;
     else slide.shown = phase === "entry" ? slide.from + (1 - slide.from) * blend : blend;
     return slide.shown;
   }
