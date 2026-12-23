@@ -234,9 +234,16 @@ if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
   float edgeMm = finEdge * ${EDGE_RANGE_MM.toFixed(1)} / uFinBox.z;
   float finOcclusion = texelRoughness.r;
 
+  const float FIN_ROUND = 14.0;
   // Across the gun: climbs the sides and runs in over the top to the middle,
   // so a raked band meets its mirror image in a chevron.
-  float finRise = p.y - abs(p.x);
+  // Ripples and wood grain go round the middle instead: on a wide flat stock
+  // the mirrored lines would meet in long dark spikes, right below the sights.
+  float finSide = abs(p.x);
+  if (finSide < FIN_ROUND && (finPattern == ${FINISH_PATTERNS.ripples} || finPattern == ${FINISH_PATTERNS.timber})) {
+    finSide = 0.5 * (finSide * finSide / FIN_ROUND + FIN_ROUND);
+  }
+  float finRise = p.y - finSide;
   vec3 finGrain = p;
   // Wood grain runs along the barrel, and down a grip.
   bool finUpright = vFinZone == ${FINISH_ZONES.indexOf("grip")};
@@ -348,7 +355,7 @@ if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
     float fibre = finDetail.b;
     if (finUpright) fibre = textureGrad(uFinDetail, q.yx * finTile, qx.yx * finTile, qy.yx * finTile).b;
     float warp = finSlow.x * 5.0;
-    float rings = (finGrain.y + abs(finGrain.x) * 0.6) * 0.11 + warp;
+    float rings = (finGrain.y + finSide * 0.6) * 0.11 + warp;
     float ring = fract(rings);
     float late = smoothstep(0.25, 0.95, ring) * (1.0 - smoothstep(0.95, 1.0, ring));
     finColor = mix(finColor, finSecond.rgb, late * 0.75);
