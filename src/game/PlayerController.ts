@@ -1996,7 +1996,7 @@ export function usePlayerController({
 
     // Our own motion turns the hips and feet itself: the body stands on the aim. It takes
     // over in the frame an obstacle's path ends: the clips would begin a fade of their own.
-    const motionKnows = motion.armed() && traversalPath.kind === 'none' && cameraEnabledRef.current;
+    const motionKnows = (motion.armed() || motion.parkour.active) && traversalPath.kind === 'none' && cameraEnabledRef.current;
     if (motion.canPose(motionKnows)) {
       targetBodyYawRef.current = yawRef.current;
       bodyYawRef.current = yawRef.current;
@@ -2379,6 +2379,7 @@ export function usePlayerController({
       frame.firstPerson = viewT > 0.5;
       frame.viewDrop = traversalCameraDropRef.current;
       frame.eyeSoft = eyeSoft;
+      frame.moves = mover?.view ?? null;
       frame.vaultFloor = traversalPath.kind === 'vault' ? traversalPath.endY : null;
       motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, delta);
       motion.step(motionKnows, delta);

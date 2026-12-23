@@ -1,0 +1,608 @@
+import * as THREE from "three";
+import type { MovementView } from "../../../sim/movement/movement-sim";
+import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
+import { createParkourCue, WALL_STEP } from "../../anim/parkour";
+import {
+  type ArmChain, PALM_CONTACT_ALONG_FINGERS, PALM_CONTACT_OFF_PALM, palmQuaternion, solveArmIK,
+} from "./arm-ik";
+import type { GunHandTargets, StanceSkeleton } from "./weapon-stance";
+
+/**
+ * The player's body and hands over low cover, up ledges and off walls (`?move2`).
+ * MovementSim has the path; this works out from its view what `anim/parkour.ts`
+ * needs, and holds the left hand on the edge of the real block: the spot is chosen
+ * once and stays where it is in the world until the arm has to let go.
+ *
+ * `step` runs before the body motion, `placeLeftHand` between the gun and the arm IK.
+ */
+
+/** Over a block that takes a hand, the eye passes this far over its top (metres). */
+const EYE_OVER_TOP = 0.7;
+const EYE_STANDING = 1.55;
+/** Lower ones are stepped over: the eye keeps this share of the way up. */
+const EYE_RISE_LOW = 0.4;
+/** The hand is used from this height on, and the body goes all the way down for it from there (metres). */
+const HAND_FROM = 0.62;
+const LOW_BODY_FROM = 0.5;
+const LOW_BODY_FULL = 0.8;
+/** Taken from here on, a block is climbed: pulled up to, not hopped over. */
+const PULL_FROM = 1.15;
+const PULL_FULL = 1.5;
+
+/** Half the time to get there (seconds). */
+const TUCK_IN = 0.04;
+const TUCK_OUT = 0.075;
+const DROP_SECONDS = 0.04;
+/** The body is down for the hand a little before the feet are up. */
+const DROP_AHEAD = 1.2;
+/** On the way down behind the block the legs reach for the ground from this high (metres). */
+const LEGS_OUT = 0.35;
+const STAND_UP_SECONDS = 0.1;
+const WALL_IN = 0.035;
+const WALL_OUT = 0.06;
+const CLIMB_IN = 0.05;
+const GUN_UP_IN = 0.055;
+const GUN_UP_OUT = 0.075;
+/** A kicked wall is under the foot this long, unless the leg is out before (seconds, metres from the hip). */
+const PUSH_SECONDS = 0.13;
+const PUSH_REACH = 0.8;
+const LEAN_AWAY_SECONDS = 0.2;
+/** This much of the gun's way up for a wall that is only touched: a short gun has room there. */
+const GUN_UP_TOUCH = { short: 0.45, long: 1, from: 0.25, to: 0.65 };
+const TOUCH_SECONDS = 0.15;
+const FIRST_FOOT_UP = 0.48;
+/** About what it is while a wall comes nearer (m/s²). */
+const GRAVITY = 28;
+/** A wall more to the side than this is met by the foot on that side. */
+const BESIDE = 0.4;
+/** The pull is over at this share of the rise: the gun comes back while the body stands up. */
+const PULL_DONE = 0.72;
+
+/** The palm is this far to the left of his way, in from the edge, and from the end of the block (metres). */
+const HAND_LEFT = 0.25;
+const HAND_LEFT_PULL = 0.17;
+const HAND_IN = 0.07;
+const END_ROOM = 0.07;
+/** The hand sets off this long before the arm reaches (seconds): no sooner, no later. */
+const REACH_MOST = 0.2;
+const REACH_LEAST = 0.09;
+/** The arm holds on up to this share of its length (the shoulder gives a little), and takes hold a little before. */
+const HOLD_SHARE = 1.08;
+const GRAB_SHARE = 1.03;
+/** The shoulder passes this far over the top of a block he goes over (metres). */
+const SHOULDER_OVER_TOP = 0.46;
+/** Back to the gun, and quicker when he aims or reloads (seconds). */
+const BACK_SECONDS = 0.17;
+const HURRY_BACK_SECONDS = 0.11;
+/** The hand that lets go goes on with the block for a moment (seconds). */
+const DRIFT_SECONDS = 0.03;
+/** On its way out the hand rises over the straight line (metres). */
+const REACH_LIFT = 0.06;
+const PALM_AHEAD = 1.7;
+const REACH_ROUND = 0.26;
+const REACH_UNDER = 0.16;
+/** Only an edge between these angles from the aim, + left, has a hand to spare (radians). */
+const HAND_FROM_ANGLE = -0.9;
+const HAND_TO_ANGLE = 1.9;
+
+/** The gun on the camera: up beside the shoulder, and in one hand (metres, radians). */
+const GUN_CARRY = { tilt: 1.3, roll: 0.12, down: 0.05, clear: 0.04, nearest: 0.2, right: 0, dip: 0.015, aloneTilt: 0.1, aloneRoll: 0.12 };
+
+const { clamp, lerp } = THREE.MathUtils;
+
+const _shoulder = new THREE.Vector3();
+const _plant = new THREE.Vector3();
+const _way = new THREE.Vector3();
+const _spot = new THREE.Vector3();
+const _quat = new THREE.Quaternion();
+const _press = new THREE.Quaternion();
+const _hang = new THREE.Quaternion();
+const _d = new THREE.Vector3();
+const _n = new THREE.Vector3();
+const _pole = new THREE.Vector3();
+const _chest = new THREE.Quaternion();
+const _contact = new THREE.Vector3();
+const DOWN = new THREE.Vector3(0, -1, 0);
+
+type Hand = {
+  /** none: on the gun; reach, hold; back: on its way home. */
+  phase: "none" | "reach" | "hold" | "back";
+  /** 0 on the gun, 1 on the edge, by time. */
+  t: number;
+  /** How long this way takes (seconds). */
+  seconds: number;
+  /** Middle of the palm on the top of the block, in the world. */
+  spot: THREE.Vector3;
+  /** Where the wrist was from the shoulder when it let go (body frame), its speed, and the hand's turn. */
+  left: THREE.Vector3;
+  leftSpeed: THREE.Vector3;
+  leftQuat: THREE.Quaternion;
+  leftFor: number;
+  /** This edge had its hand: no second one. */
+  spent: boolean;
+};
+
+export class Parkour {
+  readonly cue = createParkourCue();
+  /** The left hand is off the gun by this much, 0-1, and how much its fingers hook over the edge. */
+  handShare = 0;
+  hook = 0;
+  /** Where the wrist was sent in the last frame (world), for tests. */
+  readonly wrist = new THREE.Vector3();
+  readonly hand: Hand = {
+    phase: "none", t: 0, seconds: REACH_MOST, spot: new THREE.Vector3(), left: new THREE.Vector3(),
+    leftSpeed: new THREE.Vector3(), leftQuat: new THREE.Quaternion(), leftFor: 0, spent: false,
+  };
+  private readonly tuck = createEased();
+  private readonly drop = createEased();
+  private readonly climb = createEased();
+  private readonly wallFoot = createEased();
+  private readonly away = createEased();
+  private readonly gunUp = createEased();
+  private view: MovementView | null = null;
+  private touchUp = GUN_UP_TOUCH.long;
+  private readonly at = new THREE.Vector3();
+  private yaw = 0;
+  private sin = 0;
+  private cos = 1;
+  /** The edge of the last obstacle: a place on it, the way out of the face, how the move goes. */
+  private readonly edge = { x: 0, y: 0, z: 0, nx: 0, nz: 1, left: 0, right: 0, depth: 0, onto: false, pull: 0, from: 0, wayX: 0, wayZ: -1 };
+  private wasOver = false;
+  /** Off the far side, until the ground is there. */
+  private falling = false;
+  /** The wall of the last touch: a place on it, and the height the first foot met it at. */
+  private readonly wall = { x: 0, z: 0, nx: 0, nz: 1, y: 0 };
+  private wasAtWall = false;
+  private lastAge = 1e9;
+  /** Seconds since anything of this was on the body. */
+  private quiet = 1;
+
+  /** The body is in one of these moves, or on its way out of one. */
+  get active(): boolean {
+    return this.quiet < 0.05;
+  }
+
+  /** What the left hand's fingers do, or null on the gun. */
+  get fingers(): "open" | "hook" | null {
+    if (this.handShare < 0.12) return null;
+    return this.hook > 0.5 ? "hook" : "open";
+  }
+
+  reset(): void {
+    for (const one of [this.tuck, this.drop, this.climb, this.wallFoot, this.away, this.gunUp]) setEased(one, 0);
+    const { cue, hand } = this;
+    cue.tuck = cue.drop = cue.climb = cue.wallFoot = cue.away = cue.gunUp = 0;
+    hand.phase = "none";
+    hand.t = 0;
+    hand.spent = false;
+    this.handShare = this.hook = 0;
+    this.wasOver = this.falling = this.wasAtWall = false;
+    this.lastAge = 1e9;
+    this.quiet = 1;
+  }
+
+  /**
+   * Once per frame, before the body. `lead`: the foot in front, 0 left. `gunBusy` 0-1:
+   * he aims or fires, so the gun stays on the aim. `handBusy`: the left hand has other work.
+   */
+  step(view: MovementView, at: THREE.Vector3, yaw: number, lead: 0 | 1, gunBusy: number, handBusy: boolean, dt: number): void {
+    this.view = view;
+    this.at.copy(at);
+    this.yaw = yaw;
+    this.sin = Math.sin(yaw);
+    this.cos = Math.cos(yaw);
+    const { cue } = this;
+    this.stepEdge(view, lead, dt);
+    this.stepWall(view, lead, dt);
+    const { over } = view;
+    const pulls = over.active && over.rise < PULL_DONE ? this.edge.pull : 0;
+    const touch = view.wall.touching || (view.wall.comingS >= 0 && view.wall.comingS < TOUCH_SECONDS) ? this.touchUp : 0;
+    const up = Math.max(pulls, view.wall.climbing ? 1 : 0, this.facing(view.wall.nx, view.wall.nz) * touch) * (1 - gunBusy);
+    cue.gunUp = easeTowards(this.gunUp, up, up > this.gunUp.value ? GUN_UP_IN : GUN_UP_OUT, dt);
+    this.planHand(view, handBusy, dt);
+    const moving = cue.tuck + cue.drop + cue.climb + cue.wallFoot + cue.away + cue.gunUp + this.hand.t;
+    this.quiet = over.active || moving > 0.02 ? 0 : this.quiet + dt;
+  }
+
+  /** How much he looks at a face with this normal, 0-1. */
+  private facing(nx: number, nz: number): number {
+    return smoothstep((nx * this.sin + nz * this.cos - 0.2) / 0.5);
+  }
+
+  private stepEdge(view: MovementView, lead: 0 | 1, dt: number): void {
+    const { over } = view;
+    const { edge, cue, at } = this;
+    if (over.active) {
+      if (!this.wasOver) {
+        edge.from = Math.min(over.floorY, at.y);
+        edge.pull = smoothstep((over.handY - at.y - PULL_FROM) / (PULL_FULL - PULL_FROM));
+        // Up from a wall he hangs on it already, however little is left.
+        if (view.wall.touching || this.wasAtWall) edge.pull = 1;
+        this.hand.spent = this.hand.phase === "reach" || this.hand.phase === "hold";
+        if (cue.wallFoot + cue.climb < 0.05) cue.foot = lead;
+        this.falling = false;
+      }
+      edge.x = over.handX;
+      edge.y = over.handY;
+      edge.z = over.handZ;
+      edge.nx = over.nx;
+      edge.nz = over.nz;
+      edge.left = over.edge.left;
+      edge.right = over.edge.right;
+      edge.depth = over.edge.depth;
+      edge.onto = over.onto;
+      edge.wayX = -Math.sin(over.yaw);
+      edge.wayZ = -Math.cos(over.yaw);
+      if (!edge.onto) edge.from = Math.min(edge.from, over.floorY);
+    } else if (this.wasOver) this.falling = !edge.onto && !view.grounded;
+    if (view.grounded || view.wall.touching) this.falling = false;
+    this.wasOver = over.active;
+
+    const { x, z } = at;
+    const wayAhead = -(edge.nx * edge.wayX + edge.nz * edge.wayZ);
+    cue.ahead = ((x - edge.x) * edge.nx + (z - edge.z) * edge.nz) / Math.max(0.3, wayAhead);
+    cue.above = edge.y - at.y;
+    cue.wayX = this.toLeft(edge.wayX, edge.wayZ);
+    cue.wayZ = this.toFront(edge.wayX, edge.wayZ);
+    cue.onto = edge.onto ? 1 : 0;
+
+    const floor = this.falling ? over.floorY : edge.from;
+    const height = edge.y - edge.from;
+    const low = smoothstep((height - LOW_BODY_FROM) / (LOW_BODY_FULL - LOW_BODY_FROM));
+    const atTop = lerp(height * (1 - EYE_RISE_LOW), EYE_STANDING - EYE_OVER_TOP, low);
+    let drop = 0;
+    if (over.active || this.falling) {
+      // The legs are out again before the ground is there.
+      const risen = edge.onto || !this.falling
+        ? over.rise * DROP_AHEAD
+        : (at.y - floor - LEGS_OUT) / Math.max(0.1, edge.y - floor - LEGS_OUT);
+      drop = atTop * clamp(risen, 0, 1);
+      if (edge.onto && over.rise > 0.97) drop = 0;
+    }
+    cue.drop = easeTowards(this.drop, drop, edge.onto && drop < this.drop.value ? STAND_UP_SECONDS : DROP_SECONDS, dt);
+    // He pushes off first.
+    const tuck = over.active ? smoothstep((over.rise - 0.05) / 0.4)
+      : this.falling ? smoothstep((at.y - floor - LEGS_OUT) / Math.max(0.1, (edge.y - floor - LEGS_OUT) * 0.7)) : 0;
+    cue.tuck = easeTowards(this.tuck, tuck, over.active ? TUCK_IN : TUCK_OUT, dt);
+  }
+
+  private stepWall(view: MovementView, lead: 0 | 1, dt: number): void {
+    const { cue, wall, at } = this;
+    const { kick } = view;
+    const seen = view.wall;
+    const coming = seen.comingS >= 0;
+    const kicked = kick.ageS < this.lastAge;
+    this.lastAge = kick.ageS;
+    const near = seen.touching || coming;
+    if (near || kicked) {
+      const begins = !this.wasAtWall;
+      wall.nx = kicked && !near ? kick.nx : seen.nx;
+      wall.nz = kicked && !near ? kick.nz : seen.nz;
+      if (begins || coming || !seen.climbing) {
+        wall.x = kicked && !near ? kick.x : seen.x;
+        wall.z = kicked && !near ? kick.z : seen.z;
+      }
+      if (begins || coming) {
+        wall.y = at.y + (coming ? (view.vy - (GRAVITY / 2) * seen.comingS) * seen.comingS : 0) + FIRST_FOOT_UP;
+        if (cue.wallFoot < 0.05) {
+          const side = -this.toLeft(wall.nx, wall.nz);
+          cue.foot = side > BESIDE ? 0 : side < -BESIDE ? 1 : lead;
+        }
+      }
+    }
+    this.wasAtWall = near;
+
+    const intoX = this.toLeft(-wall.nx, -wall.nz);
+    const intoZ = this.toFront(-wall.nx, -wall.nz);
+    cue.wallYaw = Math.atan2(intoX, intoZ);
+    cue.wallGap = (at.x - wall.x) * wall.nx + (at.z - wall.z) * wall.nz;
+    cue.footX = this.toLeft(wall.x - at.x, wall.z - at.z);
+    cue.footZ = this.toFront(wall.x - at.x, wall.z - at.z);
+    cue.footY = wall.y - at.y;
+    // The steps go on from the foot that is on the wall.
+    cue.stride = ((WALL_STEP.top - cue.footY) * WALL_STEP.contact) / WALL_STEP.length;
+
+    const out = Math.hypot(cue.footX, cue.footY - 0.8, cue.footZ);
+    const pushes = kick.ageS < PUSH_SECONDS && out < PUSH_REACH;
+    const foot = pushes || (near && !seen.climbing) ? 1 : 0;
+    cue.climb = easeTowards(this.climb, seen.climbing ? 1 : 0, seen.climbing ? CLIMB_IN : WALL_OUT, dt);
+    cue.wallFoot = easeTowards(this.wallFoot, foot, foot ? WALL_IN : WALL_OUT, dt);
+    cue.away = easeTowards(this.away, kick.ageS < LEAN_AWAY_SECONDS || (near && !seen.climbing) ? 1 : 0, WALL_OUT, dt);
+  }
+
+  // ── The gun and the left hand ──
+
+  /** How far the gun has to come back for the wall in front of the camera (metres). */
+  private backFromWall(gun: THREE.Object3D, camera: THREE.Camera, length: number, up: number): number {
+    const { edge, wall, view } = this;
+    const over = view!.over.active;
+    // With all of the gun over the top there is nothing in front of it any more.
+    const under = over ? smoothstep((this.cue.above - EYE_STANDING + this.cue.drop + 0.55) / 0.15) : 1;
+    if (under === 0) return 0;
+    const { nx, nz, x, z } = over ? edge : wall;
+    const { position } = camera;
+    const facing = -(_way.x * nx + _way.z * nz);
+    if (facing > -0.3) return 0;
+    const gap = ((position.x - x) * nx + (position.z - z) * nz) / -facing;
+    const grip = -((gun.position.x - position.x) * _way.x + (gun.position.y - position.y) * _way.y + (gun.position.z - position.z) * _way.z);
+    const muzzle = grip + length * Math.cos(GUN_CARRY.tilt * up);
+    return under * clamp(muzzle - gap + GUN_CARRY.clear, 0, Math.max(0, grip - GUN_CARRY.nearest));
+  }
+
+  /**
+   * First person, where the gun is held on the camera: its muzzle goes up beside the
+   * shoulder at a wall, back until it is clear of it, and it dips while one hand has it
+   * alone. `length`: from the grip to the muzzle (metres). `aim` 0-1: none of it.
+   */
+  carryGun(gun: THREE.Object3D, camera: THREE.Camera, length: number, aim: number): void {
+    const { quaternion: view } = camera;
+    const { short, long, from, to } = GUN_UP_TOUCH;
+    this.touchUp = lerp(short, long, clamp((length - from) / (to - from), 0, 1));
+    const up = this.cue.gunUp * (1 - aim);
+    const alone = this.handShare * (1 - up) * (1 - aim);
+    if (up + alone < 1e-3) return;
+    _way.set(0, 1, 0).applyQuaternion(view);
+    gun.position.addScaledVector(_way, -GUN_CARRY.down * up - GUN_CARRY.dip * alone);
+    _way.set(0, 0, 1).applyQuaternion(view);
+    gun.position.addScaledVector(_way, this.backFromWall(gun, camera, length, up) * up);
+    _quat.setFromAxisAngle(_way, GUN_CARRY.roll * up - GUN_CARRY.aloneRoll * alone);
+    gun.quaternion.premultiply(_quat);
+    _way.set(1, 0, 0).applyQuaternion(view);
+    gun.position.addScaledVector(_way, GUN_CARRY.right * up);
+    _quat.setFromAxisAngle(_way, GUN_CARRY.tilt * up - GUN_CARRY.aloneTilt * alone);
+    gun.quaternion.premultiply(_quat);
+  }
+
+  /** Decides what the hand does; where it is comes with `placeLeftHand`. */
+  private planHand(view: MovementView, busy: boolean, dt: number): void {
+    const { hand, edge } = this;
+    const { over, wall } = view;
+    const climbs = wall.touching && wall.canClimb && (wall.climbing || wall.ageS > 0.06);
+    if (climbs && !over.active) {
+      // The edge he is on his way up to: MovementSim takes it over from here with the same one.
+      edge.x = wall.x;
+      edge.y = wall.y;
+      edge.z = wall.z;
+      edge.nx = wall.nx;
+      edge.nz = wall.nz;
+      edge.left = wall.edge.left;
+      edge.right = wall.edge.right;
+      edge.depth = wall.edge.depth;
+    }
+    if (hand.phase === "none") {
+      const wants = !busy && !hand.spent && (over.active ? edge.y - edge.from > HAND_FROM || edge.pull > 0 : climbs);
+      if (wants && this.handFits()) this.chooseSpot();
+    }
+    if (hand.phase === "none") {
+      if (!over.active && !climbs) hand.spent = false;
+      return;
+    }
+    if (hand.phase === "back") {
+      hand.leftFor += dt;
+      hand.t = Math.max(0, hand.t - dt / hand.seconds);
+      if (hand.t === 0) hand.phase = "none";
+      return;
+    }
+    const on = over.active || climbs;
+    if (busy || !(on || (this.reaching && (this.falling || view.grounded)))) {
+      this.letGo(busy ? HURRY_BACK_SECONDS : BACK_SECONDS);
+      return;
+    }
+    if (hand.phase === "reach" && this.reaching) hand.t = Math.min(1, hand.t + dt / hand.seconds);
+  }
+
+  /** The arm has been told to go: it was close enough to. */
+  private reaching = false;
+
+  private handFits(): boolean {
+    const { edge } = this;
+    const angle = Math.atan2(this.toLeft(-edge.nx, -edge.nz), this.toFront(-edge.nx, -edge.nz));
+    return angle > HAND_FROM_ANGLE && angle < HAND_TO_ANGLE;
+  }
+
+  private chooseSpot(): void {
+    const { hand, edge } = this;
+    const wide = this.view!.over.active ? lerp(HAND_LEFT, HAND_LEFT_PULL, edge.pull) : HAND_LEFT_PULL;
+    const left = clamp(wide, -edge.right + END_ROOM, Math.max(-edge.right + END_ROOM, edge.left - END_ROOM));
+    const inside = Math.min(HAND_IN, edge.depth / 2);
+    // Seen by who comes at the face, his left is (-nz, nx).
+    hand.spot.set(edge.x - edge.nz * left - edge.nx * inside, edge.y, edge.z + edge.nx * left - edge.nz * inside);
+    hand.phase = "reach";
+    hand.t = 0;
+    hand.spent = true;
+    this.reaching = false;
+  }
+
+  private letGo(seconds: number): void {
+    const { hand } = this;
+    if (hand.t === 0) {
+      hand.phase = "none";
+      return;
+    }
+    hand.phase = "back";
+    hand.seconds = seconds;
+    hand.leftFor = 0;
+  }
+
+  /**
+   * Takes the left hand off the gun and onto the edge: `targets` has where the gun wants
+   * it and leaves with where it goes. Before the arms are solved, with their matrices current.
+   */
+  placeLeftHand(skeleton: StanceSkeleton, targets: GunHandTargets, scale: number): void {
+    const { hand, view } = this;
+    const chain = skeleton.left;
+    if (hand.phase === "none" || !chain || !view) {
+      this.handShare = this.hook = 0;
+      return;
+    }
+    _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
+    if (hand.phase !== "back") {
+      const reach = (chain.foreOffset + chain.handOffset) * chain.upper.matrixWorld.getMaxScaleOnAxis();
+      const hook = this.handOnEdge(chain, _shoulder, scale, _plant, _quat);
+      if (hand.phase === "reach" && !this.reaching) this.setOff(_plant, _shoulder, reach, view);
+      const far = _plant.distanceTo(_shoulder) / reach;
+      const nears = (_plant.x - _shoulder.x) * view.drawnVx + (_plant.y - _shoulder.y) * view.vy + (_plant.z - _shoulder.z) * view.drawnVz;
+      if (hand.t === 1 && far <= HOLD_SHARE) hand.phase = "hold";
+      // Held once, it lets go when the arm runs out; on the way there only when the edge goes away again.
+      if (hand.t === 1 && far > HOLD_SHARE && (hand.phase === "hold" || nears <= 0)) {
+        this.letGo(BACK_SECONDS);
+      } else {
+        this.hook = hook;
+        if (far > HOLD_SHARE) _plant.sub(_shoulder).multiplyScalar(HOLD_SHARE / far).add(_shoulder);
+        this.toBody(_plant, _shoulder, hand.left);
+        hand.leftSpeed.set(-this.toLeft(view.drawnVx, view.drawnVz), -view.vy, -this.toFront(view.drawnVx, view.drawnVz));
+        hand.leftQuat.copy(this.unturned(_quat));
+      }
+    }
+    const share = smoothstep(hand.t);
+    if (hand.phase === "back") {
+      const drift = DRIFT_SECONDS * (1 - Math.exp(-hand.leftFor / DRIFT_SECONDS));
+      _way.copy(hand.left).addScaledVector(hand.leftSpeed, drift);
+      this.toWorldWay(_way.x, _way.y, _way.z, _plant);
+      _plant.add(_shoulder);
+      _quat.setFromAxisAngle(_n.set(0, 1, 0), this.yaw).multiply(hand.leftQuat);
+      this.hook *= share;
+    }
+    this.handShare = share;
+    if (!targets.hasLeft) {
+      targets.leftWrist.copy(_plant);
+      targets.leftQuat.copy(_quat);
+    }
+    const bow = hand.phase === "reach" ? Math.sin(Math.PI * Math.sqrt(share)) : 0;
+    targets.leftWrist.lerp(_plant, share);
+    // Up to an edge over him it leaves the gun low and goes round his face, not through the view.
+    targets.leftWrist.y += lerp(REACH_LIFT, -REACH_UNDER * (1 - share), this.hook) * bow;
+    targets.leftWrist.x -= this.cos * REACH_ROUND * bow * this.hook;
+    targets.leftWrist.z += this.sin * REACH_ROUND * bow * this.hook;
+    // The palm turns down early.
+    targets.leftQuat.slerp(_quat, hand.phase === "reach" ? smoothstep(hand.t * PALM_AHEAD) : share);
+    targets.leftPivot.copy(targets.leftWrist);
+    if (share > 0.02) targets.leftComfort = false;
+    targets.hasLeft = true;
+    this.wrist.copy(targets.leftWrist);
+  }
+
+  /** Whether it is time to go, and how long the way takes: the hand is to be there when the arm is long enough. */
+  private setOff(plant: THREE.Vector3, shoulder: THREE.Vector3, reach: number, view: MovementView): void {
+    const x = plant.x - shoulder.x;
+    const y = plant.y - shoulder.y;
+    const z = plant.z - shoulder.z;
+    const grab = reach * GRAB_SHARE;
+    let gap = Math.sqrt(x * x + y * y + z * z) - grab;
+    let wait = 0;
+    if (gap > 0) {
+      let speed = (x * view.drawnVx + y * view.vy + z * view.drawnVz) / (gap + grab);
+      const { over } = view;
+      if (over.active && this.edge.pull < 0.5) {
+        // Run past from above: only the way along the ground is left when he is up there.
+        const flat = Math.hypot(x, z);
+        gap = flat - Math.sqrt(Math.max(0, grab * grab - SHOULDER_OVER_TOP * SHOULDER_OVER_TOP));
+        speed = (x * view.drawnVx + z * view.drawnVz) / Math.max(1e-3, flat);
+      }
+      if (speed <= 0.2) return;
+      wait = gap / speed;
+      if (wait > REACH_MOST) return;
+    }
+    this.hand.seconds = Math.max(REACH_LEAST, wait);
+    this.reaching = true;
+  }
+
+  /**
+   * The hand on its spot: flat on the top while the shoulder is over it, hooked over the
+   * edge while he hangs below. Returns how much it hooks (0-1).
+   */
+  private handOnEdge(chain: ArmChain, shoulder: THREE.Vector3, scale: number, wrist: THREE.Vector3, quat: THREE.Quaternion, shift = 0): number {
+    const { edge } = this;
+    const spot = _spot.copy(this.hand.spot);
+    // Along the edge to the left.
+    spot.x -= edge.nz * shift;
+    spot.z += edge.nx * shift;
+    const hook = smoothstep((spot.y - shoulder.y + 0.3) / 0.4);
+    // Fingers ahead over the block and a little out to the left.
+    const out = chain.sign * 0.38;
+    _d.set(-edge.nx * 0.92 - edge.nz * out, 0, -edge.nz * 0.92 + edge.nx * out).normalize();
+    palmQuaternion(chain, _d, DOWN, _press);
+    const along = PALM_CONTACT_ALONG_FINGERS * scale;
+    const off = PALM_CONTACT_OFF_PALM * scale;
+    wrist.copy(spot).addScaledVector(_d, -along * 0.6);
+    wrist.y += off + 0.012;
+    quat.copy(_press);
+    if (hook > 0) {
+      // Fingers up over the edge, the palm on the face.
+      _d.set(-edge.nx * 0.2, 1, -edge.nz * 0.2).normalize();
+      _n.set(-edge.nx, -0.1, -edge.nz).normalize();
+      palmQuaternion(chain, _d, _n, _hang);
+      const inside = Math.min(HAND_IN, edge.depth / 2);
+      _contact.set(spot.x + edge.nx * (inside + off + 0.012), spot.y - along * 1.1, spot.z + edge.nz * (inside + off + 0.012));
+      wrist.lerp(_contact, hook);
+      quat.slerp(_hang, hook);
+    }
+    return hook;
+  }
+
+  // ── Empty hands ──
+
+  /**
+   * With nothing in the hands there is no gun to solve the arms to: a runner's arms, the
+   * left one on the edge as above, both when he pulls himself up. `share`: how much of the
+   * arms is not still the pose from before the move (0-1).
+   */
+  placeFreeArms(skeleton: StanceSkeleton, targets: GunHandTargets, scale: number, share: number): void {
+    const { left, right } = skeleton;
+    if (!left || !right || !this.view) return;
+    this.freeArm(left, 1, targets.leftWrist, targets.leftQuat);
+    this.freeArm(right, -1, targets.rightWrist, targets.rightQuat);
+    targets.hasLeft = true;
+    this.placeLeftHand(skeleton, targets, scale);
+    const both = this.handShare * this.edge.pull;
+    if (both > 0 && this.hand.phase !== "back") {
+      // The other hand beside it.
+      _shoulder.setFromMatrixPosition(right.upper.matrixWorld);
+      this.handOnEdge(right, _shoulder, scale, _plant, _quat, Math.max(-HAND_LEFT_PULL * 2, -this.edge.right + END_ROOM - HAND_LEFT_PULL));
+      targets.rightWrist.lerp(_plant, both);
+      targets.rightQuat.slerp(_quat, both);
+    }
+    this.toWorldWay(0.5, -0.75, -0.45, _pole);
+    solveArmIK(left, targets.leftWrist, targets.leftQuat, _pole, share, 0);
+    this.toWorldWay(-0.5, -0.75, -0.45, _pole);
+    solveArmIK(right, targets.rightWrist, targets.rightQuat, _pole, share, 0);
+  }
+
+  /** A loose fist in front of the ribs. */
+  private freeArm(chain: ArmChain, side: 1 | -1, wrist: THREE.Vector3, quat: THREE.Quaternion): void {
+    _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
+    this.toWorldWay(side * 0.04, -0.24, 0.27, wrist);
+    wrist.add(_shoulder);
+    this.toWorldWay(-side * 0.25, 0.35, 0.9, _d);
+    this.toWorldWay(-side, 0, -0.25, _n);
+    palmQuaternion(chain, _d.normalize(), _n.normalize(), quat);
+  }
+
+  // ── World and body frame ──
+
+  private toLeft(x: number, z: number): number {
+    return z * this.sin - x * this.cos;
+  }
+
+  private toFront(x: number, z: number): number {
+    return -x * this.sin - z * this.cos;
+  }
+
+  /** A direction of the body frame (left, up, front) in the world. */
+  private toWorldWay(left: number, up: number, front: number, out: THREE.Vector3): void {
+    const { sin, cos } = this;
+    out.set(-left * cos - front * sin, up, left * sin - front * cos);
+  }
+
+  /** From a place in the world, in the body frame. */
+  private toBody(world: THREE.Vector3, from: THREE.Vector3, out: THREE.Vector3): void {
+    const x = world.x - from.x;
+    const z = world.z - from.z;
+    out.set(this.toLeft(x, z), world.y - from.y, this.toFront(x, z));
+  }
+
+  /** A turn in the world as it is from the way he looks. */
+  private unturned(quat: THREE.Quaternion): THREE.Quaternion {
+    return _chest.setFromAxisAngle(_n.set(0, 1, 0), -this.yaw).multiply(quat);
+  }
+}
