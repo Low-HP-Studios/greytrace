@@ -19,8 +19,26 @@ export function menuTitle(tab: SettingsTabId) {
   }
 }
 
+/** Keys whose code is longer than what is printed on them. */
+const KEY_NAMES: Record<string, string> = {
+  Backquote: "`",
+  Minus: "-",
+  Equal: "=",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Backslash: "\\",
+  IntlBackslash: "\\",
+  Semicolon: ";",
+  Quote: "'",
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+  CapsLock: "Caps",
+};
+
 export function formatKeyCode(code: string) {
   if (code === "") return "None";
+  if (code in KEY_NAMES) return KEY_NAMES[code];
   if (code.startsWith("Key")) return code.slice(3).toUpperCase();
   if (code.startsWith("Digit")) return code.slice(5);
   if (code === "Space") return "Space";

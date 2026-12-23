@@ -1,0 +1,232 @@
+@import './hud-base.css';
+
+/*
+ * Both guns, lower right (GunHud.tsx). Sizes are in --gt-u, so the block is the
+ * same picture on every screen: 198 px wide at 720p, 267 at 1080p, 356 at 1440p.
+ * A switch only changes transform, height and opacity.
+ */
+.gun-hud {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  width: calc(16.5 * var(--gt-u));
+  height: calc(10.2 * var(--gt-u));
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  contain: layout style;
+  pointer-events: none;
+}
+
+.gun-row {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(5.1 * var(--gt-u));
+  background: var(--gt-hud-ground);
+  overflow: hidden;
+  transition: transform 150ms var(--gt-ease), height 150ms var(--gt-ease), opacity 120ms linear;
+}
+
+.gun-row.is-held {
+  z-index: 1;
+}
+
+.gun-row.is-above,
+.gun-row.is-top {
+  height: calc(2.3 * var(--gt-u));
+}
+
+.gun-row.is-above {
+  transform: translateY(calc(-5.3 * var(--gt-u)));
+}
+
+.gun-row.is-top {
+  transform: translateY(calc(-7.8 * var(--gt-u)));
+}
+
+.gun-row.is-away {
+  transform: translateY(calc(5.1 * var(--gt-u)));
+  opacity: 0;
+}
+
+.gun-row > * {
+  position: absolute;
+  transition: transform 150ms var(--gt-ease), opacity 120ms linear;
+}
+
+.gun-row__head {
+  left: calc(0.7 * var(--gt-u));
+  top: calc(0.52 * var(--gt-u));
+  display: flex;
+  align-items: center;
+  gap: calc(0.55 * var(--gt-u));
+  white-space: nowrap;
+}
+
+.gun-row__key {
+  display: grid;
+  place-items: center;
+  min-width: calc(1.25 * var(--gt-u));
+  height: calc(1.25 * var(--gt-u));
+  max-width: calc(3.4 * var(--gt-u));
+  padding: 0 0.25em;
+  overflow: hidden;
+  background: var(--gt-chalk);
+  color: var(--gt-graphite-950);
+  font: 700 max(12px, calc(0.92 * var(--gt-u))) / 1 var(--gt-font-ui);
+  font-variant-numeric: lining-nums;
+}
+
+.gun-row:not(.is-held) .gun-row__key {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(163, 171, 178, 0.6);
+  color: var(--gt-steel-2);
+}
+
+.gun-row__name {
+  font: 800 calc(1.5 * var(--gt-u)) / 0.86 var(--gt-font-display);
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  transform-origin: 0 50%;
+  transition: transform 150ms var(--gt-ease);
+}
+
+.gun-row:not(.is-held) :is(.gun-row__name, .gun-row__rounds) {
+  color: #c9ccca;
+}
+
+.gun-row:not(.is-held) .gun-row__name {
+  transform: scale(0.88);
+}
+
+/* The files have exactly this shape (scripts/weapons/make-marks.mjs). */
+.gun-row__mark {
+  left: calc(0.7 * var(--gt-u));
+  bottom: calc(0.52 * var(--gt-u));
+  width: calc(8.8 * var(--gt-u));
+  height: calc(2.35 * var(--gt-u));
+  transform-origin: 0 100%;
+}
+
+.gun-row:not(.is-held) .gun-row__mark {
+  opacity: 0.8;
+  transform: translate(calc(6.6 * var(--gt-u)), calc(0.17 * var(--gt-u))) scale(0.68);
+}
+
+.has-long-key > .gun-row__key {
+  font-stretch: 80%;
+}
+
+/* A key like L-Shift leaves no room for the small mark: the name says it. */
+.gun-row:not(.is-held) .has-long-key + .gun-row__mark {
+  opacity: 0;
+}
+
+.gun-row__rounds {
+  right: calc(2.75 * var(--gt-u));
+  bottom: calc(0.8 * var(--gt-u));
+  display: flex;
+  font: 800 calc(4 * var(--gt-u)) / 0.76 var(--gt-font-display);
+  transform-origin: 100% 100%;
+}
+
+.gun-row__rounds > span {
+  width: 0.49em;
+  text-align: center;
+}
+
+.gun-row:not(.is-held) .gun-row__rounds {
+  transform: translate(calc(2.05 * var(--gt-u)), calc(0.2 * var(--gt-u))) scale(0.36);
+}
+
+.gun-row__magazine {
+  left: calc(100% - 2.55 * var(--gt-u));
+  bottom: calc(0.78 * var(--gt-u));
+  color: var(--gt-steel-2);
+  font-size: max(12px, calc(1.05 * var(--gt-u)));
+  font-stretch: 88%;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.gun-row:not(.is-held) .gun-row__magazine {
+  opacity: 0;
+  transition: none;
+}
+
+/* The warning colour is for rounds, the grey for a gun that is not ready yet. */
+.gun-row.is-low .gun-row__rounds {
+  color: var(--gt-alert);
+}
+
+.gun-row.is-waiting .gun-row__rounds {
+  color: var(--gt-steel-2);
+}
+
+.gun-row__line {
+  inset: auto 0 0;
+  height: calc(0.26 * var(--gt-u));
+  background: rgba(235, 233, 228, 0.2);
+}
+
+.gun-row__line > i {
+  display: block;
+  height: 100%;
+  background: var(--gt-chalk);
+  transform-origin: 0 0;
+  animation: gun-row-line linear both;
+}
+
+@keyframes gun-row-line {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.gun-row__flash {
+  inset: 0;
+  background: var(--gt-chalk);
+  opacity: 0;
+  animation: gun-row-flash 420ms linear;
+}
+
+@keyframes gun-row-flash {
+  from {
+    opacity: 0.5;
+  }
+}
+
+.gun-row--hands .gun-row__mark {
+  width: auto;
+  fill: var(--gt-chalk);
+}
+
+.gun-row--hands .gaps {
+  fill: none;
+  stroke: var(--gt-graphite-900);
+  stroke-width: 1.7;
+}
+
+/* While aiming the other gun steps back, but its ground stays, so it can be read over sand. */
+.app-shell.aiming .gun-row:not(.is-held) > * {
+  opacity: 0.7;
+}
+
+.app-shell.aiming .gun-row:not(.is-held) > :is(.gun-row__magazine, .has-long-key + .gun-row__mark) {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gun-row,
+  .gun-row > *,
+  .gun-row__name {
+    transition: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .gun-hud {
+    right: 10px;
+    bottom: 10px;
+  }
+}

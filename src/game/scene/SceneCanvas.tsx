@@ -90,7 +90,7 @@ type SceneProps = {
   deferredAssetsEnabled: boolean;
   presentation: ScenePresentation;
   gameplayInputEnabled: boolean;
-  onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
+  onPlayerSnapshot?: (snapshot: PlayerSnapshot) => void;
   onWeaponEquippedChange: (equipped: boolean) => void;
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;

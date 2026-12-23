@@ -160,6 +160,8 @@ export type PlayerControllerApi = {
   isSprinting: () => boolean;
   isSprintPressed: () => boolean;
   isWalkPressed: () => boolean;
+  /** Walk is switched on, also while something else (a crouch, a slide) sets the pace. */
+  isWalkToggled: () => boolean;
   isCrouched: () => boolean;
   isCrouchKeyHeld: () => boolean;
   isMoving: () => boolean;
@@ -1102,6 +1104,9 @@ export function usePlayerController({
       ) {
         event.preventDefault();
       }
+
+      // Some media and macro keys have no code. An action without a key is "", so they would match it.
+      if (event.code === '') return;
 
       const bindings = keybindsRef.current;
       const crouchBinding = bindings.crouch;
@@ -2524,6 +2529,7 @@ export function usePlayerController({
     isSprinting: () => sprintingRef.current,
     isSprintPressed: () => sprintPressedRef.current,
     isWalkPressed: () => walkPressedRef.current,
+    isWalkToggled: () => walkToggledRef.current,
     isCrouched: () => crouchedRef.current,
     isCrouchKeyHeld: () =>
       isBindingDown(keyStateRef.current, keybindsRef.current.crouch),

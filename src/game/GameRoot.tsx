@@ -327,7 +327,6 @@ export function GameRoot({
         deferredAssetsEnabled={deferredAssetsEnabled}
         presentation={presentation}
         gameplayInputEnabled={acceptsGameInput(session)}
-        onPlayerSnapshot={combatHud.setPlayer}
         onWeaponEquippedChange={combatHud.setWeaponEquipped}
         onActiveWeaponChange={combatHud.setActiveWeapon}
         onSniperRechamberChange={combatHud.handleSniperRechamberChange}
@@ -371,10 +370,11 @@ export function GameRoot({
       <CombatHud
         state={combatHud}
         crosshair={settings.crosshair}
-        statsBar={hudPanels.statsBar}
+        panels={hudPanels}
+        keybinds={settings.keybinds}
         visible={phase === "playing"}
         paused={isGameplayPaused}
-        gunsShown={!isGameplayPaused || overlay === "guns"}
+        pickingGuns={overlay === "guns"}
         isAimingDownSight={isAimingDownSight}
       >
         {showSettingsModal

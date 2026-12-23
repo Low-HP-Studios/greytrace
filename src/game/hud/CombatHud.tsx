@@ -1,41 +1,44 @@
 import type { CSSProperties, ReactNode } from "react";
 import { CROSSHAIR_COLOR_HEX } from "../settings/crosshair-colors";
-import type { CrosshairSettings, StatsBarMode } from "../types";
+import type { ControlBindings, CrosshairSettings, HudOverlayToggles } from "../types";
 import type { CombatHudState } from "./combat-hud-state";
 import { AdsSpreadTicks, Crosshair } from "./Crosshair";
+import { GunHud } from "./GunHud";
 import { HitFeedback, KillPulse } from "./HitFeedback";
 import { MinimalStatsBar } from "./MinimalStatsBar";
 import { RechamberRing } from "./RechamberRing";
 import { setSpreadElement } from "./spread-readout";
-import { TrainerHud } from "./TrainerHud";
+import { StanceSign } from "./StanceSign";
 
 type CombatHudProps = {
   state: CombatHudState;
   crosshair: CrosshairSettings;
-  statsBar: StatsBarMode;
+  panels: HudOverlayToggles;
+  keybinds: ControlBindings;
   /** In a range, also behind the pause menu. */
   visible: boolean;
   /** Markers, numbers and the crosshair are dropped while paused and start fresh. */
   paused: boolean;
-  /** The rounds of the gun in hand, also beside the open gun rack. */
-  gunsShown: boolean;
+  /** The gun block stays while guns are picked: it is where a pick shows. */
+  pickingGuns: boolean;
   isAimingDownSight: boolean;
   /** The settings window: it sits above the scope, in the middle of the screen. */
   children?: ReactNode;
 };
 
-/** Everything drawn over the range during play: crosshair, scope, hits, ammo, stats. */
+/** Everything drawn over the range during play: crosshair, scope, hits, guns, stance, stats. */
 export function CombatHud({
   state,
   crosshair,
-  statsBar,
+  panels,
+  keybinds,
   visible,
   paused,
-  gunsShown,
+  pickingGuns,
   isAimingDownSight,
   children,
 }: CombatHudProps) {
-  const { player, activeWeapon, boltCycle, aimingState } = state;
+  const { activeWeapon, boltCycle, aimingState } = state;
   // `scoped` turns on with the aimed accuracy: the scope never lies about it.
   const scopeVisible = isAimingDownSight && aimingState.scoped;
   // A sniper scope has no sights to look over while the gun comes up.
@@ -46,7 +49,7 @@ export function CombatHud({
   return (
     <>
       <div className="ui-overlay">
-        {visible && !paused ? <MinimalStatsBar mode={statsBar} /> : null}
+        {visible && !paused ? <MinimalStatsBar mode={panels.statsBar} /> : null}
 
         <div className="center-stack">
           {visible && scopeVisible && activeWeapon !== "sniper"
@@ -120,10 +123,10 @@ export function CombatHud({
           {children}
         </div>
 
-        {visible && gunsShown ? (
-          <TrainerHud player={player} visible />
-        ) : null}
-
+        {visible && !paused && panels.stanceSign
+          ? <StanceSign walkKey={keybinds.walkModifier} />
+          : null}
+        {visible && (!paused || pickingGuns) ? <GunHud keybinds={keybinds} /> : null}
       </div>
       {visible && !paused ? <KillPulse /> : null}
     </>
