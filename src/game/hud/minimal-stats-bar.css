@@ -99,6 +99,10 @@
     padding: 0.4rem 0.6rem;
   }
 
+  .stats-bar--full {
+    padding-bottom: 1rem;
+  }
+
   .stats-bar__fps,
   .stats-bar__cell--frame {
     justify-content: flex-end;
