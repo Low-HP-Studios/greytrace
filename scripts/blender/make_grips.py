@@ -1,97 +1,137 @@
 """Makes the grip poses: how the two hands of each body hold each gun.
 
-A person describes a hold in grips/specs.py; this closes the hand's own skin on the gun's own
-surface once, here, and writes the result as fixed rotations. The game only plays them back,
-so the fingers never move by themselves.
+A person describes a hold in grips/specs.py; this closes the hand's own skin, at the size it has
+in the game, on the gun's own surface once, here, and writes the result as fixed rotations. The
+game only plays them back, so the fingers never move by themselves.
 
     blender --background --python scripts/blender/make_grips.py -- [--gun wren,forge] [--body m,f]
-        [--views DIR] [--no-write]
+        [--views DIR] [--no-write] [--check] [--stale] [--jobs N] [--cache DIR]
 
-Output: src/game/weapons/grips/<body>.json. --views renders each hold from six sides.
+A hold with a fault (Grip.faults) is refused: nothing is written for that gun and the exit code is 1.
+--check solves again and compares with the committed poses; --stale only lists the guns whose model
+or description changed since. --views renders each hold from six sides: always look at them.
+
+Output: src/game/weapons/grips/<body>.json, and grips/made.json (what each was made from).
 """
 
 import argparse
+import hashlib
 import json
 import os
 import pickle
+import subprocess
 import sys
+import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np  # noqa: E402
 
-from grips.glb import Glb, matrix_quat  # noqa: E402
-from grips.hand import FINGERS, Hand, NAMES  # noqa: E402
+from grips.glb import Glb, matrix_quat, quat_matrix  # noqa: E402
+from grips.hand import FINGERS, Hand  # noqa: E402
 from grips.solid import Solid  # noqa: E402
 from grips.solve import Grip  # noqa: E402
 from grips import specs  # noqa: E402
 from gt_blender import script_args  # noqa: E402
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 ASSETS = os.path.join(ROOT, "public", "assets")
+POSES = os.path.join(ROOT, "src", "game", "weapons", "grips")
+MADE = os.path.join(HERE, "grips", "made.json")
 BODIES = {"m": ("m-noedge", "gt_m_body_noedge"), "f": ("f-swat", "gt_f_body_swat")}
+# CharacterModel.ts CHARACTER_TARGET_HEIGHT: the game scales every body to this height (metres); the guns it does not.
+GAME_HEIGHT = 1.65
+# --check: how far a pose may be from the committed one.
+SAME_MM, SAME_DEGREES = 1.0, 3.0
 
 
-def cached(path, make):
+def gun_file(gun):
+    return os.path.join(ASSETS, "weapons", f"gt_wpn_{gun}.glb")
+
+
+def body_file(body):
+    return os.path.join(ASSETS, "models", "character", "base", f"{BODIES[body][1]}.glb")
+
+
+def digest(*things):
+    h = hashlib.sha1()
+    for thing in things:
+        h.update(thing if isinstance(thing, bytes) else repr(thing).encode())
+    return h.hexdigest()[:12]
+
+
+def read(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def source(name):
+    return read(os.path.join(HERE, "grips", name)).replace(b"\r", b"")
+
+
+def made_from(gun, body):
+    """Everything a hold depends on."""
+    return digest(read(gun_file(gun)), read(body_file(body)), specs.for_body(gun, body), *map(source, ("solve.py", "hand.py", "solid.py")))
+
+
+def solid_of(gun, triangles, low, high, cache):
+    """The gun's distance field; the cache knows it by everything it is made from."""
+    # On one grid for all, so a small change of the box does not move the points it is measured at.
+    low, high = (np.round(np.array(v) / Solid.STEP) * Solid.STEP for v in (low, high))
+    path = cache and os.path.join(cache, f"{gun}-{digest(triangles.tobytes(), low, high, source('solid.py'))}.pickle")
     if path and os.path.exists(path):
         with open(path, "rb") as f:
             return pickle.load(f)
-    value = make()
+    value = Solid(triangles, low, high)
     if path:
+        os.makedirs(cache, exist_ok=True)
         with open(path, "wb") as f:
             pickle.dump(value, f)
     return value
 
 
-def solve(gun, spec, hands, scale, cache):
-    """Both hands on one gun: {"right": Grip, "left": Grip, "trigger": angles}."""
-    parts, _ = Glb(os.path.join(ASSETS, "weapons", f"gt_wpn_{gun}.glb")).parts()
+def trigger_blade(parts):
+    """The middle of the trigger's front, where its curve is deepest: that is where a finger lies."""
+    t = parts["part_trigger"]
+    low, high = t[:, :, 1].min(), t[:, :, 1].max()
+    best = None
+    for y in np.linspace(low + 0.3 * (high - low), high - 0.3 * (high - low), 15):
+        ahead = -1
+        for i in range(3):
+            a, b = t[:, i], t[:, (i + 1) % 3]
+            cut = (a[:, 1] > y) != (b[:, 1] > y)
+            if cut.any():
+                s = (y - a[cut, 1]) / (b[cut, 1] - a[cut, 1])
+                ahead = max(ahead, (a[cut, 2] + s * (b[cut, 2] - a[cut, 2])).max())
+        if best is None or ahead < best[2]:
+            best = np.array([0, y, ahead])
+    return best
+
+
+def solve(gun, body, hands, scale, cache):
+    """Both hands on one gun: {"right": Grip, "left": Grip}."""
+    spec = specs.for_body(gun, body)
+    parts, _ = Glb(gun_file(gun)).parts()
     everything = np.concatenate([*parts.values(), *(specs.prism(*f) for f in spec.get("fill", ()))])
     out = {}
     for side in ("right", "left"):
         if side not in spec:
             continue
         low, high = spec.get(f"box_{side}", spec["box"])
-        solid = cached(cache and os.path.join(cache, f"{gun}-{side}.pickle"), lambda: Solid(everything, low, high))
-        solids = [solid]
-        if side == "left" and spec.get("over_right", False):
-            solids.append(out["right_solid"])
-        grip = Grip(hands[side], spec[side], solids, scale)
+        solids = [solid_of(gun, everything, low, high, cache)]
+        if side == "left" and spec.get("over_right"):
+            right = out["right"]
+            solids.append(Solid(hands["right"].skin(right.bones(right.x))[hands["right"].faces], low, high))
+        grip = out[side] = Grip(hands[side], spec[side], solids, scale, trigger_blade(parts) if side == "right" else None)
         grip.solve()
-        out[side] = grip
-        if side == "right":
-            if spec.get("over_right", False):
-                bones = grip.bones(grip.x)
-                out["right_solid"] = Solid(hands[side].skin(bones)[hands[side].faces], low, high)
-            out["trigger"] = trigger(grip, spec[side]["trigger"])
     return out
 
 
-def trigger(grip, ask):
-    """The index finger on the trigger, the rest of the hand as it is."""
-    x = grip.x.copy()
-    index = [6 + NAMES.index(f"Index.{j}") for j in ("spread", "knuckle", "middle", "tip")]
-    spec = grip.spec
-    grip.spec = {**spec, "touch": {}, "at": ask["at"], "tips_free": ("Index",)}
-    like = grip.like
-    grip.like = like.copy()
-    grip.like[[i - 6 for i in index]] = ask["bend"]
-    x[index] = ask["bend"]
-    for _ in range(40):
-        r = grip.residuals(x)
-        j = np.stack([(grip.residuals(x + 0.5 * e) - grip.residuals(x - 0.5 * e)) for e in np.eye(len(x))[index]], 1)
-        a = j.T @ j
-        move = np.clip(np.linalg.solve(a + 0.02 * np.diag(np.diag(a) + 1e-3), -j.T @ r), -8, 8)
-        x[index] += 0.7 * move
-        if np.abs(move).max() < 0.02:
-            break
-    grip.spec, grip.like = spec, like
-    return x
-
-
-def record(hand, grip, x):
-    wrist = grip.bones(x)[0]
-    return {"wrist": short(wrist[:3, 3]), "turn": short(matrix_quat(wrist[:3, :3])), "fingers": quats(hand, x[6:])}
+def record(hand, grip, pulled=False):
+    return {"wrist": short(grip.bones(grip.x)[0][:3, 3]), "turn": short(matrix_quat(grip.rotation(grip.x))),
+            "fingers": quats(hand, grip.angles(grip.x, pulled))}
 
 
 def quats(hand, angles):
@@ -103,46 +143,123 @@ def short(numbers):
     return [round(float(n), 4) for n in numbers]
 
 
+def hands_of(body):
+    glb = Glb(body_file(body))
+    height = np.ptp(np.concatenate([glb.accessor(p["attributes"]["POSITION"])[:, 1] for m in glb.json["meshes"] for p in m["primitives"]]))
+    size = GAME_HEIGHT / height
+    return {"right": Hand(glb, "Right", size), "left": Hand(glb, "Left", size)}, size
+
+
+def make(gun, body, views, cache):
+    """One gun on one body: its record, and what is wrong with it."""
+    t = time.time()
+    hands, size = hands_of(body)
+    held = solve(gun, body, hands, size * np.linalg.norm(hands["right"].joint_rest("Middle", 3)) / 0.1642, cache)
+    entry, faults = {}, []
+    for side, grip in held.items():
+        entry[side] = record(hands[side], grip)
+        faults += [f"{side} hand: {f}" for f in grip.faults()]
+        print(f"[grips] {body} {gun} {side}", json.dumps(grip.report()))
+    at = FINGERS.index("Index") * 3 * 4
+    entry["trigger"] = record(hands["right"], held["right"], True)["fingers"][at:at + 12]
+    if views:
+        from grips.views import render
+        render(views, f"{gun}-{body}", gun_file(gun), hands, held)
+    print(f"[grips] {body} {gun} {time.time() - t:.0f} s:", "; ".join(faults) or "no fault")
+    return entry, faults
+
+
+def apart(a, b):
+    """The largest differences between two records of a gun: millimetres at a wrist, degrees at a joint."""
+    mm = max(np.linalg.norm(np.subtract(a[s]["wrist"], b[s]["wrist"])) * 1000 for s in ("right", "left"))
+    degrees = 0
+    for x, y in [(a["trigger"], b["trigger"])] + [(a[s][k], b[s][k]) for s in ("right", "left") for k in ("turn", "fingers")]:
+        for i in range(0, len(x), 4):
+            turned = np.trace(quat_matrix(x[i:i + 4]).T @ quat_matrix(y[i:i + 4]))
+            degrees = max(degrees, np.degrees(np.arccos(np.clip((turned - 1) / 2, -1, 1))))
+    return mm, degrees
+
+
+def in_parts(work, a):
+    """Every gun and body in a Blender of its own, `a.jobs` at a time."""
+    import bpy
+
+    def one(item):
+        gun, body = item
+        with tempfile.TemporaryDirectory() as folder:
+            part = os.path.join(folder, "part.json")
+            args = ["--gun", gun, "--body", body, "--part", part]
+            args += ["--views", a.views] if a.views else []
+            args += ["--cache", a.cache] if a.cache else []
+            done = subprocess.run([bpy.app.binary_path, "--background", "--python", os.path.abspath(__file__), "--", *args],
+                                  capture_output=True, text=True, env={**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
+                                  creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
+            print("\n".join(line for line in done.stdout.splitlines() if line.startswith("[grips]")), flush=True)
+            if not os.path.exists(part):
+                print(done.stdout[-2000:], done.stderr[-2000:])
+                raise SystemExit(f"{gun} on {body} did not finish")
+            with open(part) as f:
+                return json.load(f)
+    with ThreadPoolExecutor(a.jobs) as pool:
+        return dict(zip(work, pool.map(one, work)))
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--gun", default=",".join(specs.GRIPS))
     p.add_argument("--body", default="m,f")
     p.add_argument("--views")
     p.add_argument("--cache")
+    p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--no-write", action="store_true")
+    p.add_argument("--check", action="store_true")
+    p.add_argument("--stale", action="store_true")
+    p.add_argument("--part", help="internal: solve one gun on one body into this file")
     a = p.parse_args(script_args())
+    work = [(gun, body) for gun in filter(None, a.gun.split(",")) for body in a.body.split(",")]
+    if a.part:
+        with open(a.part, "w") as f:
+            json.dump(make(*work[0], a.views, a.cache), f)
+        return
+    made = json.loads(read(MADE)) if os.path.exists(MADE) else {}
+    if a.stale:
+        old = [f"{gun}-{body}" for gun, body in work if made.get(f"{gun}-{body}") != made_from(gun, body)]
+        print("[grips] to make again:", ", ".join(old) or "none")
+        sys.exit(1 if old else 0)
+
+    results = in_parts(work, a)
+    bad = 0
     for body in a.body.split(","):
-        name, model = BODIES[body]
-        glb = Glb(os.path.join(ASSETS, "models", "character", "base", f"{model}.glb"))
-        hands = {"right": Hand(glb, "Right"), "left": Hand(glb, "Left")}
-        size = np.linalg.norm(hands["right"].joint_rest("Middle", 3)) / 0.1642
-        path = os.path.join(ROOT, "src", "game", "weapons", "grips", f"{name}.json")
-        data = json.load(open(path)) if os.path.exists(path) else {}
-        left = hands["left"]
+        path = os.path.join(POSES, f"{BODIES[body][0]}.json")
+        data = json.loads(read(path)) if os.path.exists(path) else {}
+        left = hands_of(body)[0]["left"]
         data["shapes"] = {
             shape: quats(left, [v for f in FINGERS for v in bend[f]]) for shape, bend in specs.SHAPES.items()
         }
-        for gun in filter(None, a.gun.split(",")):
-            t = time.time()
-            spec = specs.for_body(gun, body)
-            held = solve(gun, spec, hands, size, a.cache)
-            entry = data[gun] = {}
-            for side in ("right", "left"):
-                if side in held:
-                    entry[side] = record(hands[side], held[side], held[side].x)
-                    print(f"[grips] {name} {gun} {side}", json.dumps(held[side].report()))
-            full = record(hands["right"], held["right"], held["trigger"])["fingers"]
-            at = FINGERS.index("Index") * 3 * 4
-            entry["trigger"] = full[at:at + 12]
-            tip = held["right"].point(held["right"].bones(held["trigger"]), "Index3")
-            print(f"[grips] trigger pad at {np.round(tip * 1000, 1).tolist()}, {time.time() - t:.0f} s")
-            if a.views:
-                from grips.views import render
-                render(a.views, f"{gun}-{body}", os.path.join(ASSETS, "weapons", f"gt_wpn_{gun}.glb"), hands, held)
-        if not a.no_write:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", newline="\n") as f:
-                f.write("{\n" + ",\n".join(f'"{g}": {json.dumps(v, separators=(",", ":"))}' for g, v in sorted(data.items())) + "\n}\n")
+        for (gun, on), (entry, faults) in results.items():
+            if on != body:
+                continue
+            if faults:
+                bad += 1
+                print(f"[grips] REFUSED {gun} on {body}:", "; ".join(faults))
+            elif a.check:
+                mm, degrees = apart(entry, data[gun])
+                same = mm <= SAME_MM and degrees <= SAME_DEGREES
+                bad += not same
+                print(f"[grips] {'same' if same else 'DIFFERENT'}: {gun} on {body}, {mm:.2f} mm, {degrees:.1f} degrees")
+            else:
+                data[gun] = entry
+                made[f"{gun}-{body}"] = made_from(gun, body)
+        if not (a.no_write or a.check):
+            write(path, data)
+    if not (a.no_write or a.check):
+        write(MADE, made)
+    sys.exit(1 if bad else 0)
+
+
+def write(path, data):
+    with open(path, "w", newline="\n") as f:
+        f.write("{\n" + ",\n".join(f'"{g}": {json.dumps(v, separators=(",", ":"))}' for g, v in sorted(data.items())) + "\n}\n")
 
 
 main()

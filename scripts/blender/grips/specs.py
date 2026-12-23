@@ -8,6 +8,9 @@ middle of the grip at the origin. For a hand:
   bend            degrees per finger: spread, knuckle, middle, tip; the thumb: across, swing, twist, knuckle, tip
   touch           pads that have to lie on the gun, and how much that matters
   at              (pad, joint or fingertip, point with None for "anywhere", how much)
+  stay            (finger bone, axis, least, most, how much): all its skin stays within
+  face            (pad, direction, how much)
+  pull            the index finger's bend on the trigger; where the trigger is comes from the GLB
   mind*           how strongly the hand keeps to `bend`, `fingers`/`palm` and `place`
 """
 
@@ -22,9 +25,8 @@ def aim(up, left=0.0):
 TIPS = ("Index", "Middle", "Ring")
 
 
-def strong(trigger, web=0.043, thumb=(0.017, 0.030, 0.016), pistol=False, **other):
-    """The right hand round a pistol grip, the web high under the frame, the index finger along it. `trigger`: (y, z) of its middle."""
-    y, z = trigger
+def strong(web=0.043, along=0.037, thumb=(0.017, 0.030, 0.016), pistol=False, **other):
+    """The right hand round a pistol grip, the web high under the frame; the index finger lies `along` the frame at that height."""
     return {
         "fingers": aim(2, -24), "palm": (0.91, 0.0, 0.41),
         "place": ("knuckles", (-0.018, 0.006, -0.014 if pistol else -0.012)),
@@ -39,10 +41,9 @@ def strong(trigger, web=0.043, thumb=(0.017, 0.030, 0.016), pistol=False, **othe
                   "Middle2": 1.0, "Middle3": 1.0, "Ring2": 1.0, "Ring3": 1.0, "Pinky2": 1.0, "Pinky3": 1.0,
                   "Thumb3": 0.7, "Index2": 0.4, "Index3": 0.6},
         "at": [("web", (-0.004 if pistol else -0.002, web, None), 1.0), ("Thumb3", thumb, 0.6 if pistol else 0.5),
-               ("Index3", (None, y + (0.0 if pistol else 0.003), None), 0.3), ("Middle2", (None, web - 0.041, None), 0.6)],
+               ("Index3", (None, along, None), 0.3), ("Middle2", (None, web - 0.041, None), 0.6)],
+        "pull": (4, 24, 44, 24),
         **other,
-        # The same hand with the finger on the trigger.
-        "trigger": {"at": [("Index3", (-0.002, y, z), 1.0)], "bend": (2, 30, 42, 20)},
     }
 
 
@@ -62,6 +63,8 @@ def cupped(thumb=0.048, index=0.003, **other):
                   "Index2": 0.8, "Index3": 1.0, "Middle2": 0.8, "Middle3": 1.0, "Ring2": 0.8, "Ring3": 1.0,
                   "Pinky2": 0.6, "Pinky3": 0.8, "Thumb2": 0.4, "Thumb3": 0.8},
         "at": [("Thumb3", (None, thumb, None), 0.5), ("Index2", (None, index, None), 0.6)],
+        # The thumb lies along the frame, clear of the trigger, and all of it on the left.
+        "stay": [("Thumb3", "y", thumb - 0.013, None, 1.6), ("Thumb3", "x", 0.003, None, 1.6)],
         **other,
     }
 
@@ -71,29 +74,9 @@ UNDER_TOUCH = {"ball": 0.6, "heel": 0.3, "knuckles": 1.0,
                "Pinky2": 0.6, "Pinky3": 1.0, "Thumb2": 0.4, "Thumb3": 1.0}
 
 
-def under(z, bottom, **other):
+def under(z, bottom, half, top, **other):
     """The left hand open under a handguard whose underside is at `bottom`, its knuckles at `z`; the tips stay below the top rail."""
     return {
-        "fingers": (-0.80, 0.02, 0.60), "palm": (-0.10, 0.99, 0.0),
-        "place": ("knuckles", (0.008, bottom - 0.002, z)),
-        "bend": {
-            "Thumb": (20, 20, 0, 6, 0),
-            "Index": (2, 60, 40, 22),
-            "Middle": (0, 62, 42, 24),
-            "Ring": (0, 64, 42, 24),
-            "Pinky": (-2, 66, 40, 22),
-        },
-        "touch": UNDER_TOUCH,
-        "at": [("Thumb3", (None, bottom + 0.022, None), 0.3), ("knuckles", (None, None, z), 0.5),
-               *((f"{f}3", (None, bottom + 0.033, None), 0.5) for f in TIPS)],
-        **other,
-    }
-
-
-def under_small(z, bottom, **other):
-    """The same for the smaller hand, which has to reach round it further."""
-    return {
-        **under(z, bottom),
         "fingers": (-0.76, 0.20, 0.62), "palm": (0.26, 0.966, 0.0),
         "place": ("knuckles", (-0.002, bottom - 0.002, z)),
         "bend": {
@@ -103,52 +86,101 @@ def under_small(z, bottom, **other):
             "Ring": (0, 56, 46, 24),
             "Pinky": (-2, 58, 44, 24),
         },
+        "touch": UNDER_TOUCH,
         "at": [("Thumb3", (None, bottom + 0.024, None), 0.3), ("knuckles", (None, None, z), 0.5),
                *((f"{f}3", (None, bottom + 0.028, None), 0.7) for f in TIPS)],
+        "stay": [*((f"{f}3", "y", None, top - 0.007, 1.5) for f in (*TIPS, "Pinky")), *((f"{f}3", "x", None, 0.002, 0.5) for f in (*TIPS, "Pinky")),
+                 ("Thumb3", "x", half * 0.6, None, 0.8), ("Thumb3", "y", bottom + 0.004, top - 0.004, 0.8)],
         **other,
     }
 
 
-def long_gun(z, bottom, half, top, web=0.043, trigger=(0.034, 0.060), near=0.13, **right):
-    """A gun with a pistol grip and a handguard: `bottom`, `half` and `top` of its outline round the left hand at `z`."""
-    edge = min(0.012, half * 0.5)
+def fore_fist(y, z, **other):
+    """The left hand closed round a stub grip under the barrel, its middle at (y, z): the thumb up along the frame, the forearm coming from the left."""
     return {
-        "box": ((-0.075, -0.13, -0.11), (0.075, 0.12, 0.15)),
-        "box_left": ((-0.085, bottom - 0.065, z - near), (0.085, bottom + 0.085, z + 0.14)),
-        # Slots are holes in the handguard; a hand rests on its outline.
-        "fill": [((z - 0.12, z + 0.14), ((half * 0.55, bottom), (half, bottom + edge), (half, top - edge), (half * 0.55, top)))],
-        "right": strong(trigger, web, **right),
-        "left": under(z, bottom),
-        "small": {"right": {"fingers": aim(15, -24)}, "left": under_small(z - 0.006, bottom)},
+        "fingers": aim(4, -12), "palm": (-0.98, 0.0, -0.2),
+        "place": ("knuckles", (0.016, y - 0.004, z - 0.008)),
+        "bend": {
+            "Thumb": (40, 10, 0, 6, 4),
+            "Index": (4, 40, 80, 44),
+            "Middle": (0, 40, 86, 48),
+            "Ring": (0, 40, 86, 48),
+            "Pinky": (-2, 40, 84, 46),
+        },
+        "touch": {"ball": 0.8, "heel": 0.4, "knuckles": 0.6, "Index2": 0.8, "Index3": 0.8, "Middle2": 1.0, "Middle3": 1.0,
+                  "Ring2": 0.7, "Ring3": 0.8, "Thumb3": 0.6},
+        "at": [("Middle2", (None, y + 0.010, None), 0.5), ("Thumb3", (None, y + 0.034, None), 0.5)],
+        "stay": [("Thumb3", "x", 0.004, None, 0.8), *((f"{f}3", "x", None, 0.004, 0.5) for f in TIPS)],
+        **other,
     }
 
 
-def pistol(trigger, web=0.045, thumb=0.048, **right):
+def long_gun(z, bottom, half, top, web=0.043, along=0.050, near=0.13, **right):
+    """A gun with a pistol grip and a handguard: `bottom`, `half` and `top` of its outline round the left hand at `z`."""
+    edge = min(0.012, half * 0.5)
     return {
-        "box": ((-0.075, -0.13, -0.11), (0.075, 0.10, 0.15)),
+        "box": ((-0.080, -0.13, -0.11), (0.080, 0.12, 0.16)),
+        "box_left": ((-0.090, bottom - 0.080, z - near), (0.090, bottom + 0.100, z + 0.14)),
+        # Slots are holes in the handguard; a hand rests on its outline.
+        "fill": [((z - 0.12, z + 0.14), ((half * 0.55, bottom), (half, bottom + edge), (half, top - edge), (half * 0.55, top)))],
+        "right": strong(web, along, **right),
+        "left": under(z, bottom, half, top),
+        "small": {"right": {"fingers": aim(15, -24)}},
+    }
+
+
+def pistol(web=0.045, thumb=0.048, along=0.047, **right):
+    return {
+        "box": ((-0.080, -0.13, -0.11), (0.080, 0.12, 0.16)),
         "over_right": True,
-        "right": strong(trigger, web, (0.017, web - 0.005, 0.012), pistol=True, **right),
+        "right": strong(web, along, (0.017, web - 0.005, 0.012), pistol=True, **right),
         "left": cupped(thumb, web - 0.042),
         "small": {"left": {"fingers": aim(-18, -28)}},
     }
 
 
+def stock_wrist(z, bottom, half, top):
+    """A straight stock without a pistol grip (the Breach): the strong hand over its neck, turned down along the slope, the thumb across the top."""
+    return {
+        "box": ((-0.080, -0.13, -0.11), (0.080, 0.12, 0.16)),
+        "box_left": ((-0.090, bottom - 0.080, z - 0.13), (0.090, bottom + 0.120, z + 0.14)),
+        "right": {
+            **strong(),
+            "fingers": aim(-20, -4), "palm": (0.86, 0.0, 0.50), "mind_turn": 0.5,
+            "place": ("knuckles", (-0.018, -0.004, 0.016)),
+            "at": [("web", (-0.002, 0.048, None), 1.0), ("Thumb3", (0.014, 0.034, None), 0.4),
+                   ("Index3", (None, 0.023, None), 0.4), ("Middle2", (None, -0.004, None), 0.4)],
+            # The neck is wide and slants away: the little finger only follows.
+            "touch": {**strong()["touch"], "Pinky2": 0.4, "Pinky3": 0.6},
+        },
+        "left": under(z, bottom, half, top),
+    }
+
+
+def stub_gun(y, z, **right):
+    """A pistol with a stub grip in front (the Hornet): one hand on each."""
+    both = pistol(**right)
+    return {
+        "box": both["box"], "box_left": ((-0.080, -0.10, z - 0.13), (0.080, 0.12, z + 0.12)),
+        "right": both["right"], "left": fore_fist(y, z),
+    }
+
+
 # `small`: what the smaller hands of the female body do another way.
 GRIPS = {
-    "wren": pistol((0.036, 0.070)),
+    "wren": pistol(),
     "forge": long_gun(0.282, 0.068, 0.021, 0.124),
-}
-# First tries that nobody has finished by eye; solved only when asked for by name (--no-write --views).
-DRAFTS = {
-    "lancer": pistol((0.036, 0.071)),
-    "anvil": pistol((0.034, 0.056), web=0.040, thumb=0.036),
-    "viper": long_gun(0.207, 0.064, 0.019, 0.112, web=0.046, trigger=(0.033, 0.059)),
-    "hush": long_gun(0.202, 0.061, 0.020, 0.110, web=0.046, trigger=(0.033, 0.059)),
-    "tally": long_gun(0.296, 0.076, 0.020, 0.118, trigger=(0.036, 0.065)),
-    "kestrel": long_gun(0.256, 0.053, 0.018, 0.108, web=0.036, trigger=(0.036, 0.065)),
-    "arc": long_gun(0.142, 0.058, 0.019, 0.108, web=0.052, trigger=(0.048, 0.059), near=0.09),
-    "pike": long_gun(0.267, 0.058, 0.017, 0.100, web=0.036, trigger=(0.040, 0.066)),
-    "grinder": long_gun(0.392, 0.066, 0.030, 0.120, trigger=(0.034, 0.059)),
+    "lancer": pistol(thumb=0.040),
+    "anvil": pistol(web=0.040, thumb=0.036, along=0.044),
+    "viper": long_gun(0.176, 0.064, 0.019, 0.112, web=0.046),
+    "hush": long_gun(0.202, 0.061, 0.020, 0.110, web=0.046),
+    "tally": long_gun(0.296, 0.076, 0.020, 0.118),
+    "kestrel": long_gun(0.256, 0.053, 0.018, 0.108, web=0.036),
+    "arc": long_gun(0.142, 0.058, 0.019, 0.108, web=0.052, along=0.064, near=0.09),
+    "pike": long_gun(0.267, 0.058, 0.017, 0.100, web=0.041),
+    "breach": stock_wrist(0.358, 0.008, 0.019, 0.064),
+    "hornet": stub_gun(0.019, 0.137),
+    "grinder": long_gun(0.360, 0.066, 0.030, 0.120),
 }
 
 
@@ -176,6 +208,6 @@ def prism(span, profile):
 
 
 def for_body(gun, body):
-    spec = {**DRAFTS, **GRIPS}[gun]
+    spec = GRIPS[gun]
     small = spec.get("small", {}) if body == "f" else {}
     return {**spec, **{side: {**spec[side], **other} for side, other in small.items()}}

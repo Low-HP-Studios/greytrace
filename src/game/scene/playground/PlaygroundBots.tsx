@@ -191,6 +191,8 @@ function placeBotGun(
   attach: HandAttachPose,
   visible: boolean,
   scale: number,
+  /** `attach` is a made grip's: in metres, for the body at the height it has in the game. */
+  made: boolean,
   posed = false,
 ) {
   if (!visible || !hand) {
@@ -199,8 +201,8 @@ function placeBotGun(
     // The bone's world matrix after this frame's animation and root move.
     if (!posed) hand.updateWorldMatrix(true, false);
     hand.matrixWorld.decompose(_bonePos, _boneQuat, _boneScale);
-    // Attach offsets are in bone units: the bone's world scale makes them metres.
-    _gunPos.copy(attach.position).multiplyScalar(_boneScale.x).applyQuaternion(_boneQuat).add(_bonePos);
+    // The clips' offsets are in bone units: the bone's world scale makes them metres.
+    _gunPos.copy(attach.position).multiplyScalar(made ? scale : _boneScale.x).applyQuaternion(_boneQuat).add(_bonePos);
     _gunQuat.copy(_boneQuat).multiply(attach.quaternion).multiply(GUN_TO_WEAPON_GROUP);
     _gunScale.setScalar(scale);
     guns.setMatrixAt(index, _gunMatrix.compose(_gunPos, _gunQuat, _gunScale));
@@ -355,7 +357,7 @@ const BotActor = memo(function BotActor({
   useEffect(() => {
     const lod = lodRef.current;
     if (!ownMotion || !guns) return;
-    lod.posed = () => placeBotGun(guns, gunIndex, handBone, gunAttach, true, groupRef.current?.scale.x ?? 1, true);
+    lod.posed = () => placeBotGun(guns, gunIndex, handBone, gunAttach, true, groupRef.current?.scale.x ?? 1, grip !== null, true);
     forceTargetAnimStep(lod);
     return () => {
       lod.posed = null;
@@ -419,7 +421,7 @@ const BotActor = memo(function BotActor({
     const mixer = mixerRef.current;
     if (!active) return;
     if (!group || reveal <= 0.01) {
-      if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1);
+      if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1, false);
       return;
     }
 
@@ -445,7 +447,7 @@ const BotActor = memo(function BotActor({
     group.rotation.y = sim.yaw;
 
     if (!mixer) {
-      if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1);
+      if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1, false);
       return;
     }
     if (ownMotion) {
@@ -482,7 +484,7 @@ const BotActor = memo(function BotActor({
     if (HITBOX_DEBUG_ENABLED) {
       fadeRef.current?.update(delta);
       mixer.update(delta);
-      if (guns) placeBotGun(guns, gunIndex, handBone, gunAttach, true, group.scale.x);
+      if (guns) placeBotGun(guns, gunIndex, handBone, gunAttach, true, group.scale.x, grip !== null);
       return;
     }
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
@@ -495,7 +497,7 @@ const BotActor = memo(function BotActor({
     // that moved must follow its root, so unfreeze it (the pose still steps
     // at the LOD rate).
     if (moved) lodRef.current.frozen = false;
-    if (guns) placeBotGun(guns, gunIndex, handBone, gunAttach, true, group.scale.x);
+    if (guns) placeBotGun(guns, gunIndex, handBone, gunAttach, true, group.scale.x, grip !== null);
   });
 
   const scale = targetDummyGroupScale(reveal);

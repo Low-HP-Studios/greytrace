@@ -767,8 +767,9 @@ export function placeHeldPart(
 }
 
 /** The wrist of a made pose (weapons/grips), riding `along` with a part of the gun that has moved. */
-function placeGrip(grip: HandGrip, along: THREE.Vector3 | null, scale: number, wrist: THREE.Vector3, quat: THREE.Quaternion) {
-  wrist.copy(grip.wrist).multiplyScalar(scale);
+function placeGrip(grip: HandGrip, along: THREE.Vector3 | null, wrist: THREE.Vector3, quat: THREE.Quaternion) {
+  // In the metres of the gun, which has one size: the pose is made with the hand at its size in the game.
+  wrist.copy(grip.wrist);
   if (along) wrist.add(along);
   wrist.applyQuaternion(_rootQuat).add(_rootPos);
   quat.copy(_rootQuat).multiply(grip.turn);
@@ -920,7 +921,7 @@ function computeMadeTargets(
   out.rightComfort = false;
   out.leftComfort = false;
   out.rightPivot.copy(weaponGroup.position);
-  placeGrip(made.right, null, scale, out.rightWrist, out.rightQuat);
+  placeGrip(made.right, null, out.rightWrist, out.rightQuat);
   const { left } = skeleton;
   out.hasLeft = left !== null;
   if (!left) return out;
@@ -928,7 +929,7 @@ function computeMadeTargets(
   placeGrip(
     made.left,
     pump ? _along.subVectors(pump.node.position, pump.position) : null,
-    scale, out.leftWrist, out.leftQuat,
+    out.leftWrist, out.leftQuat,
   );
   contactFromWrist(left, out.leftWrist, out.leftQuat, scale, _contact);
   out.leftPivot.copy(_contact);

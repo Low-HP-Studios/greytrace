@@ -436,7 +436,7 @@ export class HumanBody {
   private holdMade(chain: ArmChain, hold: HandGrip, elbow: readonly number[], chest: THREE.Quaternion): void {
     const side = chain.side === "Right" ? -1 : 1;
     _handQuat.copy(_gunQuat).multiply(hold.turn);
-    _wrist.copy(hold.wrist).multiplyScalar(this.scale).applyQuaternion(_gunQuat).add(_grip);
+    _wrist.copy(hold.wrist).applyQuaternion(_gunQuat).add(_grip);
     _d.copy(chain.palmD).applyQuaternion(_handQuat);
     _pole.set(elbow[0], elbow[1], elbow[2]).applyQuaternion(chest).normalize().addScaledVector(_d, -STRAIGHT_WRIST_POLE);
     _pole.normalize();

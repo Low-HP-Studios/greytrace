@@ -10,11 +10,11 @@ LONG = FINGERS[1:]
 # Every angle is in degrees from the rest pose, where the fingers lie nearly straight.
 # (name, least, most, how the joint likes to be, how much it minds being elsewhere)
 ANGLES = [
-    ("Thumb.across", -15, 80),    # out of the palm's plane, towards what the hand holds
-    ("Thumb.swing", -25, 60),     # in the palm's plane, towards the fingers
-    ("Thumb.twist", -30, 40),
-    ("Thumb.knuckle", -12, 50),
-    ("Thumb.tip", -25, 70),
+    ("Thumb.across", -10, 72),    # out of the palm's plane, towards what the hand holds
+    ("Thumb.swing", -20, 40),     # in the palm's plane, towards the fingers
+    ("Thumb.twist", -25, 25),
+    ("Thumb.knuckle", -8, 40),
+    ("Thumb.tip", -18, 50),
 ]
 for _f in LONG:
     ANGLES += [(f"{_f}.spread", -14, 14), (f"{_f}.knuckle", -18, 95), (f"{_f}.middle", 0, 112), (f"{_f}.tip", -5, 72)]
@@ -40,8 +40,9 @@ def turn(axis, degrees):
 
 
 class Hand:
-    def __init__(self, glb: Glb, side):
-        self.side = side
+    def __init__(self, glb: Glb, side, size=1.0):
+        """`size`: the body's scale in the game. A hold is solved with the hand the player sees."""
+        self.side, self.size = side, size
         self.sign = 1 if side == "Left" else -1
         skin = glb.json["skins"][0]
         joints = [glb.nodes[n].get("name") for n in skin["joints"]]
@@ -132,6 +133,7 @@ class Hand:
         gap = np.abs(y - (index_y + 0.62 * (thumb[1] - index_y))) < 0.0055
         gap &= x < reach
         self.pads["web"] = np.nonzero(gap & (x > x[gap].max() - 0.009))[0]
+        self.normals = normals
 
     def joint_rest(self, finger, i):
         """A finger joint in the rest pose, in the hand bone's frame."""
@@ -161,7 +163,7 @@ class Hand:
     def pose(self, wrist, rotation, angles, fore=None):
         """Bone matrices in the gun's frame, (17, 4, 4) with the forearm last. `fore`: the way from elbow to wrist."""
         hand = np.eye(4)
-        hand[:3, :3], hand[:3, 3] = rotation, wrist
+        hand[:3, :3], hand[:3, 3] = rotation * self.size, wrist
         world = {self.bones[0]: hand}
         turns = self.locals(angles)
         for f in FINGERS:
@@ -193,6 +195,11 @@ class Hand:
         points = self.points[which]
         m = np.einsum("vb,bij->vij", self.weights[which], bones @ self.inverse)
         return np.einsum("vij,vj->vi", m[:, :3, :3], points) + m[:, :3, 3]
+
+    def facing(self, bones, pad):
+        """Which way a finger's pad ("Index3") looks."""
+        b = self.bones.index(f"{self.side}Hand{pad}")
+        return unit((bones[b] @ self.inverse[b])[:3, :3] @ self.normals[self.pads[pad]].mean(0))
 
     def joint(self, bones, name):
         """A joint ("Index1") or fingertip ("IndexT") of posed bones."""
