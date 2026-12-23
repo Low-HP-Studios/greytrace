@@ -9,6 +9,7 @@ import type { BlockingVolume } from "../../map-layout";
 import { loadCharacterClipSet } from "../character-clip-set";
 import { CHARACTER_YAW_OFFSET } from "../scene-constants";
 import { firstFrameTurns, KeptPose } from "./kept-pose";
+import type { SlidePhase } from "../../PlayerController";
 import { clearPeekRoom, createPeekRoom, createPeekView, eyeRoomFor, findPeekRoom, type PeekRoom } from "./peek-room";
 import { createStanceSkeleton, resetStanceArmStretch, type StanceSkeleton } from "./weapon-stance";
 import { createWeaponHandAttach } from "./weapon-visuals";
@@ -136,6 +137,7 @@ export class PlayerMotion {
   /** 1: the camera is on the motion's eye. */
   private readonly eyeShare = createEased();
   private readonly eye = { right: 0, height: 0 };
+  private readonly slide = { phase: "none" as SlidePhase, from: 0, shown: 0 };
   private sinceStep = 0;
   private sinceAir = 0;
 
@@ -330,6 +332,22 @@ export class PlayerMotion {
   /** The camera's tilt in a peek (radians, for rotateZ). */
   roll(lean: number): number {
     return -this.lean(lean) * PEEK_ROLL;
+  }
+
+  /**
+   * How far the view is down in a slide (0-1). `blend`: the same for a slide that runs its
+   * course, 0 to 1 on the way in and 1 to 0 on the way out. One cut short on the way in, by a
+   * jump or an edge, goes out from where it is, and one that follows it in from there.
+   */
+  slideView(phase: SlidePhase, blend: number): number {
+    const { slide } = this;
+    if (phase !== slide.phase) {
+      slide.phase = phase;
+      slide.from = this.fresh ? 0 : slide.shown;
+    }
+    if (phase === "recover") slide.shown = slide.from * blend;
+    else slide.shown = phase === "entry" ? slide.from + (1 - slide.from) * blend : blend;
+    return slide.shown;
   }
 
   /**
