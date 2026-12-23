@@ -131,6 +131,9 @@ export class PlayerMotion {
   private attached = 0;
   private fresh = true;
   private keysFresh = true;
+  /** Where the camera is in first person, also while it is still on its way there. */
+  readonly eyeSpot = new THREE.Vector3();
+  private readonly holder = new THREE.Camera();
   /** Where the character stood the frame before. */
   private lastYaw = 0;
   /** Radians a second, + left. */
@@ -409,6 +412,19 @@ export class PlayerMotion {
     view.out = this.easing.lean * PEEK_TRAVEL;
     view.dt = dt;
     findPeekRoom(view, volumes, frame.room);
+  }
+
+  /**
+   * What the gun is held in front of in first person. After V that starts with the camera
+   * still far behind the body, and a gun held on it would be behind the hands. `share`: how
+   * far the body is under the camera (0-1); down the sights the gun is always on the camera.
+   */
+  gunHolder(camera: THREE.Camera, share: number, aim: number): THREE.Camera {
+    const near = Math.max(share, aim);
+    if (!this.enabled || near >= 1) return camera;
+    this.holder.position.lerpVectors(this.eyeSpot, camera.position, near);
+    this.holder.quaternion.copy(camera.quaternion);
+    return this.holder;
   }
 
   /** The setting is on and the view is out to a side, on its way, or about to go. */

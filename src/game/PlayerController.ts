@@ -2372,6 +2372,7 @@ export function usePlayerController({
       } else {
         clippedFpp.copy(fppCameraPos);
       }
+      motion.eyeSpot.copy(clippedFpp);
 
       const clipEye = cameraClipEyeRef.current;
       clipEye.set(

@@ -2261,7 +2261,7 @@ export const GameplayRuntime = forwardRef<
       weaponAlignment,
       firstPerson,
       gunAimT,
-      camera,
+      playerMotion.gunHolder(camera, firstPersonBodyMaskBlend, gunAimT),
       forcedDisplaySlot,
       firstPerson,
       weaponHandAttach,

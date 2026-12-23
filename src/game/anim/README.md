@@ -54,6 +54,8 @@ head and torso turns out while `posing` is true and plays the steps `takeFootste
 - The keys are eased in every frame (`stepKeys`), also while the clips have the body, and the
   eye's peek, tilt and crouch come from there both ways. A peek held into a vault or let go
   on landing goes on as anywhere else.
+- From third to first person the gun is held where the eye will be until the body is under
+  the camera (`gunHolder`): held on the camera, still on its way, it was behind the hands.
 - With the setting on Classic nothing of this runs.
 
 ## Setting up
