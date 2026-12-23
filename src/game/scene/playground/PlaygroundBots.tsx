@@ -362,7 +362,7 @@ const BotActor = memo(function BotActor({
     return () => {
       lod.posed = null;
     };
-  }, [gunAttach, gunIndex, guns, handBone, ownMotion]);
+  }, [grip, gunAttach, gunIndex, guns, handBone, ownMotion]);
 
   // Death and respawn.
   useEffect(() => {
