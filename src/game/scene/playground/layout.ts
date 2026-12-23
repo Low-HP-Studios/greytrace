@@ -125,7 +125,7 @@ export function getPlaygroundArea(id: PlaygroundAreaId): PlaygroundArea {
 
 export type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
 
-type BoxStyle = Pick<BlockingVolume, "material" | "color" | "trim">;
+type BoxStyle = Pick<BlockingVolume, "material" | "color" | "trim" | "noClimb" | "noAutoOver">;
 
 /** A blocking box from its footprint, height and base. */
 function box(
@@ -143,6 +143,8 @@ function box(
     material: style.material ?? "cover",
     color: style.color,
     trim: style.trim,
+    noClimb: style.noClimb,
+    noAutoOver: style.noAutoOver,
   };
 }
 
@@ -156,8 +158,9 @@ const LANE_WALL_HEIGHT = 3;
 /** Pale walls behind the targets. */
 const BACKSTOP_HEIGHT = 4;
 
+/** The high ones round the areas stay closed for climbing; the walkway's low one is open. */
 function wall(minX: number, maxX: number, minZ: number, maxZ: number, height: number) {
-  return box(minX, maxX, minZ, maxZ, height, { material: "wall" });
+  return box(minX, maxX, minZ, maxZ, height, { material: "wall", noClimb: height >= LANE_WALL_HEIGHT });
 }
 
 // ── Floor markings and signs (drawn by PlaygroundStatic) ─────
@@ -555,7 +558,7 @@ const BOT_ARENA_WALLS: BlockingVolume[] = [
 
 /** Head and shoulders of a standing bot show above it, the scalp of a crouched one. */
 const COVER_LOW = 1.1;
-/** Hides a standing bot, and is just too high to climb (MOVEMENT_TUNING.mantleMaxHeight). */
+/** Hides a standing bot. Nobody gets on it: too high for the old mantle, closed for the climb of `?move2`. */
 const COVER_HIGH = 2.3;
 
 /** Metres ahead of the pad and to its right, to world (x, z). */
@@ -577,7 +580,9 @@ export type BotCover = {
 function coverBox({ ahead, right, width, depth }: BotCoverFront, height: number): BlockingVolume {
   const [x0, z0] = fromBotPad(ahead, right - width / 2);
   const [x1, z1] = fromBotPad(ahead + depth, right + width / 2);
-  return box(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1), height);
+  return box(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1), height, {
+    noClimb: height >= COVER_HIGH,
+  });
 }
 
 function lowCover(ahead: number, right: number): BotCover {
@@ -801,6 +806,7 @@ const ACTIVATOR_PEDESTALS: BlockingVolume[] = ACTIVATOR_PLATES.map((plate) => {
   return box(x - h, x + h, z - h, z + h, ACTIVATOR_PEDESTAL.height, {
     material: "fixture",
     trim: SECTION_LIGHT,
+    noAutoOver: true,
   });
 });
 
