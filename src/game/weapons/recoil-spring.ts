@@ -12,9 +12,9 @@
  * and out instead of starting and stopping at a constant rate. Pulling the
  * mouse against the kick pays the recoil off, so the return never overshoots.
  *
- * Two things the mouse cannot pay off. A `hop` (the Forge) is a jump of the view
- * on the same spring as the punch: it goes and comes back by itself, about an
- * eighth of it is left after 195 ms. And a gun with `ownReturn` comes back
+ * Two things the mouse cannot pay off. A `hop` is a jump of the view on the
+ * same spring as the punch: it goes and comes back by itself, about half of it
+ * is left after 100 ms and an eighth after 195 ms. And a gun with `ownReturn` comes back
  * all the way whatever the mouse does, so it asks for no pull at all.
  *
  * All steps use the spring's closed-form solution, so the path is the same at

@@ -1,6 +1,6 @@
 import { getWeapon, type WeaponId } from "../weapons/catalog";
 import type { TunerSlot } from "./tuner-store";
-import type { TunedNumbers, TuningBook } from "./values";
+import type { SavedNumbers, TuningBook } from "./values";
 
 /** A file in .claude/rebuild-plan/tuning, written through scripts/tuning/saves-plugin.ts. */
 export type TuningSave = {
@@ -26,24 +26,25 @@ export type TuningSave = {
     code?: string;
     becomes?: string;
   }[];
-  /** Every value of the menu as it was played. */
+  /** Every value of the menu as it was played: a file gives this game again, whatever the numbers are by then. */
   all: Record<string, number>;
 };
 
-export type SavedFile = { name: string; note: string; values: TunedNumbers };
+export type SavedFile = { name: string; note: string; numbers: SavedNumbers };
 
 const tidy = (value: number) => Number(value.toFixed(3));
 
 /** `slot` is the one the game runs on: `becomes` is read from the game. */
 export function describeSave(book: TuningBook, slot: TunerSlot, note: string, savedAt: string): TuningSave {
   const save: TuningSave = { savedAt, startedFrom: slot.name, note: note.trim(), changed: [], all: {} };
+  const everyNumber = book.everyNumber(slot.values);
   for (const tab of book.tabs) {
     for (const group of tab.groups) {
       for (const { key, name, unit, core, code, options, field } of group.values) {
         // Guns can share a value.
         if (key in save.all) continue;
         const today = tidy(book.todayOf(key));
-        const value = slot.values[key] ?? tidy(book.byItself(key, slot.values));
+        const value = tidy(everyNumber[key]);
         save.all[key] = value;
         if (!(key in slot.values)) continue;
         const gun = field === undefined ? undefined : group.gun;
@@ -61,15 +62,15 @@ export function describeSave(book: TuningBook, slot: TunerSlot, note: string, sa
   return save;
 }
 
-/** The changed numbers of a file, which may have been edited by hand. */
-function valuesOf(save: unknown): TunedNumbers {
-  const { changed } = (save ?? {}) as { changed?: unknown };
+/** The numbers of a file. Its list of changes may have been edited by hand, so it goes before the rest. */
+export function numbersOf(save: unknown): SavedNumbers {
+  const { changed, all } = (save ?? {}) as { changed?: unknown; all?: unknown };
   const values: Record<string, number> = {};
-  if (!Array.isArray(changed)) return values;
+  if (!Array.isArray(changed)) return { changed: values, all };
   for (const entry of changed as { key?: unknown; value?: unknown }[]) {
     if (typeof entry?.key === "string" && typeof entry.value === "number") values[entry.key] = entry.value;
   }
-  return values;
+  return { changed: values, all };
 }
 
 async function ask<T>(path: string, options?: RequestInit): Promise<T> {
@@ -83,7 +84,7 @@ export async function listSaves(): Promise<SavedFile[]> {
   const { files } = await ask<{ files: { name: string; save: unknown }[] }>("");
   return files.map(({ name, save }) => {
     const { note } = (save ?? {}) as { note?: unknown };
-    return { name, note: typeof note === "string" ? note : "", values: valuesOf(save) };
+    return { name, note: typeof note === "string" ? note : "", numbers: numbersOf(save) };
   });
 }
 

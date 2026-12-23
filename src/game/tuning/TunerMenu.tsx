@@ -80,12 +80,12 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
     });
 
   const load = (choice: string) => {
-    if (choice === "today") tuner.load(TODAY, {});
+    if (choice === "today") tuner.load(TODAY, { changed: {} });
     const [kind, index] = choice.split(":");
     const preset = kind === "preset" ? presets[Number(index)] : undefined;
     const save = kind === "save" ? saves[Number(index)] : undefined;
     if (preset) tuner.put(preset.values, preset.name);
-    if (save) tuner.load(save.name, save.values);
+    if (save) tuner.load(save.name, save.numbers);
   };
 
   return (

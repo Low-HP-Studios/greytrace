@@ -57,6 +57,13 @@ export type TunedGroup = {
 
 export type TunedNumbers = Readonly<Record<string, number>>;
 
+/**
+ * What a file or the browser's storage holds. The changed numbers alone say
+ * nothing once the game's own have moved on, so `all` has every number as it
+ * was played: `TuningBook.changesFor` makes the same game of it again.
+ */
+export type SavedNumbers = Readonly<{ changed: unknown; all?: unknown }>;
+
 /** Changes only the values it lists. */
 export type TunedPreset = { name: string; hint: string; values: TunedNumbers };
 
@@ -88,8 +95,24 @@ function putBack([holder, entries]: Kept): void {
   Object.assign(holder, entries);
 }
 
+/** Saved files have three decimals. */
+const SAME = 0.0005 + 1e-9;
+
+/** The entries that are numbers; saved things may hold anything. */
+export const numbersIn = (holder: unknown): [string, number][] =>
+  typeof holder === "object" && holder !== null
+    ? Object.entries(holder).filter((entry): entry is [string, number] => Number.isFinite(entry[1]))
+    : [];
+
 export function countDecimals(step: number): number {
   return step < 1 ? Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)) : 0;
+}
+
+const keepInside = ({ min, max }: TunedValue, wanted: number) => Math.min(max, Math.max(min, wanted));
+
+function onStep(value: TunedValue, wanted: number): number {
+  const rounded = Math.round(keepInside(value, wanted) / value.step) * value.step;
+  return Number(keepInside(value, rounded).toFixed(countDecimals(value.step)));
 }
 
 /** The tabs with the numbers the game has by itself. Make it before anything is changed. */
@@ -128,23 +151,52 @@ export class TuningBook {
   clean(key: string, wanted: unknown, changed: TunedNumbers = {}): number | null {
     const value = this.byKey.get(key);
     if (!value || typeof wanted !== "number" || !Number.isFinite(wanted)) return null;
-    const { min, max, step } = value;
-    const inside = Math.min(max, Math.max(min, wanted));
-    if (Math.abs(inside - this.byItself(key, changed)) <= step / 2 + 1e-9) return null;
-    const rounded = Math.round(inside / step) * step;
-    return Number(Math.min(max, Math.max(min, rounded)).toFixed(countDecimals(step)));
+    if (Math.abs(keepInside(value, wanted) - this.byItself(key, changed)) <= value.step / 2 + 1e-9) return null;
+    return onStep(value, wanted);
   }
 
   /** `beside`: changed numbers that stay. */
   cleanAll(wanted: unknown, beside: TunedNumbers = {}): Record<string, number> {
     const out: Record<string, number> = {};
-    if (typeof wanted !== "object" || wanted === null) return out;
-    const entries = Object.entries(wanted);
-    // Those that move along come last: they are measured by the others.
-    const movesAlong = ([key]: [string, unknown]) => this.byKey.get(key)?.follows !== undefined;
-    for (const [key, number] of [...entries.filter((entry) => !movesAlong(entry)), ...entries.filter(movesAlong)]) {
+    for (const [key, number] of this.leadersFirst(numbersIn(wanted))) {
       const cleaned = this.clean(key, number, { ...beside, ...out });
       if (cleaned !== null) out[key] = cleaned;
+    }
+    return out;
+  }
+
+  /** Those that move along come last: they are measured by the others. */
+  private leadersFirst(entries: [string, number][]): [string, number][] {
+    const movesAlong = ([key]: [string, number]) => this.byKey.get(key)?.follows !== undefined;
+    return [...entries.filter((entry) => !movesAlong(entry)), ...entries.filter(movesAlong)];
+  }
+
+  /** Every number of the game with these changes. */
+  everyNumber(changed: TunedNumbers): Record<string, number> {
+    return Object.fromEntries([...this.byKey.keys()].map((key) => [key, changed[key] ?? this.byItself(key, changed)]));
+  }
+
+  /**
+   * What has to be changed today to play a save as it was played, also when it
+   * was saved against other numbers of the game: nothing, if they are the
+   * game's own by now.
+   */
+  changesFor({ changed, all }: SavedNumbers): Record<string, number> {
+    const wanted = new Map<string, number>();
+    for (const [key, number] of numbersIn(all)) {
+      const value = this.byKey.get(key);
+      // The game's own numbers need not lie on a step.
+      if (value) wanted.set(key, value.options ? onStep(value, number) : keepInside(value, number));
+    }
+    for (const [key, number] of numbersIn(changed)) {
+      const value = this.byKey.get(key);
+      const played = wanted.get(key);
+      // Another number than the one played was typed into the file by hand.
+      if (value && (played === undefined || Math.abs(played - number) > SAME)) wanted.set(key, onStep(value, number));
+    }
+    const out: Record<string, number> = {};
+    for (const [key, number] of this.leadersFirst([...wanted])) {
+      if (Math.abs(number - this.byItself(key, out)) > SAME) out[key] = number;
     }
     return out;
   }

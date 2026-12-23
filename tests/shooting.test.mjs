@@ -66,14 +66,15 @@ test("the kick is the gun's path, the same for every spray, with right to the ri
       assert.ok(Math.abs(kick.pitch - up * DEG) < 1e-12, `${id} up, shot ${shot}`);
       assert.ok(Math.abs(kick.yaw + right * DEG) < 1e-12, `${id} right, shot ${shot}`);
       assert.equal(kick.hop, (definition.hopUp ?? 0) * DEG);
-      assert.equal(kick.ownReturn, ["wren", "lancer", "tally"].includes(id));
+      assert.equal(kick.ownReturn, ["wren", "lancer", "viper", "hush", "breach", "arc", "forge", "tally"].includes(id));
     });
   }
 });
 
 test("every hip shot lands inside the ring the HUD draws, and they fill it", () => {
   for (const id of WEAPON_IDS.filter((id) => !getWeapon(id).pellets && id !== "grinder")) {
-    const ring = getWeapon(id).hipRing ?? { close: 1.8, middle: 3, far: 7 }[getWeapon(id).family];
+    // The Tally's is as good as the same from the first shot to the last.
+    const ring = getWeapon(id).hipSettle?.ring ?? getWeapon(id).hipRing ?? { close: 1.8, middle: 3, far: 7 }[getWeapon(id).family];
     for (const raised of [0, 0.5]) {
       let widest = 0;
       for (let shots = 0; shots < 500; shots += getWeapon(id).magazine) {
@@ -82,7 +83,7 @@ test("every hip shot lands inside the ring the HUD draws, and they fill it", () 
         assert.ok(Math.abs(drawn - ring * (1 - raised)) < 1e-9, `${id} draws ${drawn}`);
         for (const event of range.events) widest = Math.max(widest, event.direction.angleTo(camera.getWorldDirection(new THREE.Vector3())) / DEG);
       }
-      assert.ok(widest <= ring * (1 - raised) + 1e-6, `${id}: ${widest}`);
+      assert.ok(widest <= (getWeapon(id).hipRing ?? ring) * (1 - raised) + 1e-6, `${id}: ${widest}`);
       assert.ok(widest > ring * (1 - raised) * 0.9, `${id}: ${widest}`);
     }
   }
@@ -134,7 +135,7 @@ test("the automatic reload leaves 200 ms to see the last hit; a reload by hand d
 });
 
 test("the Breach's reload takes as long as the shells that are missing", () => {
-  for (const shells of [1, 6]) {
+  for (const shells of [1, getWeapon("breach").magazine]) {
     const range = fire("breach", shells);
     range.weapon.beginReload(range.now());
     assert.ok(Math.abs(range.weapon.getReloadState(range.now()).remainingMs - (560 + 340 * shells)) < 1e-6);

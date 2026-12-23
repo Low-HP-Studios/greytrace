@@ -99,8 +99,8 @@ test("fast presses mark the last one, each with its own wait", () => {
 });
 
 test("a reload is a wait, a cut one is over, and the rounds count when they are in", () => {
-  const { weapon, frame, run } = carry();
-  const { magazine } = getWeapon("arc");
+  const { weapon, frame, run } = carry("forge");
+  const { magazine } = getWeapon("forge");
   weapon.pressTrigger(now);
   weapon.releaseTrigger();
   run(300);

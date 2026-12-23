@@ -436,7 +436,8 @@ export class GunSoundPlayer {
   private readonly tailVoices = new VoicePool(MAX_TAIL_VOICES, true);
   private readonly actionVoices = new VoicePool(1, true);
   private readonly cylinderVoices = new VoicePool(MAX_CYLINDER_VOICES, false);
-  private readonly casingVoices = new VoicePool(MAX_CASING_VOICES, false);
+  /** Fast guns throw the next casing while the last one still rings. */
+  private readonly casingVoices = new VoicePool(MAX_CASING_VOICES, true);
   private readonly linkVoices = new VoicePool(MAX_LINK_VOICES, false);
   private readonly endVoices = new VoicePool(MAX_END_VOICES, true);
   /** Reload cues and dry fire share this small pool. */
