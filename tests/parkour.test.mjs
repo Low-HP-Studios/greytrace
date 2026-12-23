@@ -7,9 +7,47 @@ const RATES = [60, 144, 200];
 const SHARES = ["tuck", "drop", "climb", "wallFoot", "away", "gunUp"];
 
 const { Parkour } = await loadModule("/src/game/scene/runtime/parkour.ts");
+const { createArmChain } = await loadModule("/src/game/scene/runtime/arm-ik.ts");
+const { createGunHandTargets } = await loadModule("/src/game/scene/runtime/weapon-stance.ts");
 const { MovementSim } = await loadModule("/src/sim/movement/movement-sim.ts");
 const { getLabStation, LAB_WORLD } = await loadModule("/src/sim/movement/lab.ts");
 const { LabPilot } = await loadModule("/src/sim/movement/lab-run.ts");
+
+/** Two arms on a trunk, hanging, 0.48 m from shoulder to wrist. */
+function createArms() {
+  const model = new THREE.Group();
+  const bind = new Map();
+  const bones = [];
+  const add = (parent, name, x, y) => {
+    const bone = new THREE.Bone();
+    bone.name = name;
+    bone.position.set(x, y, 0);
+    parent.add(bone);
+    bones.push(bone);
+    return bone;
+  };
+  const trunk = add(model, "Spine2", 0, 1.3);
+  for (const [side, x] of [["Left", 1], ["Right", -1]]) {
+    const upper = add(add(trunk, `${side}Shoulder`, 0.04 * x, 0.1), `${side}Arm`, 0.13 * x, 0);
+    const hand = add(add(upper, `${side}ForeArm`, 0, -0.25), `${side}Hand`, 0, -0.23);
+    for (const [finger, off] of [["Index", 0.03], ["Middle", 0], ["Pinky", -0.04]]) add(hand, `${side}Hand${finger}1`, off * x, -0.09);
+  }
+  model.updateMatrixWorld(true);
+  for (const bone of bones) bind.set(bone, bone.matrixWorld.clone());
+  const rest = bones.map((bone) => bone.position.clone());
+  const skeleton = { left: createArmChain(model, "Left", bind), right: createArmChain(model, "Right", bind) };
+  /** As the body motion leaves them, before the arms are solved. */
+  const pose = (at, drop) => {
+    bones.forEach((bone, i) => {
+      bone.position.copy(rest[i]);
+      bone.quaternion.identity();
+    });
+    model.position.set(at.x, at.y - drop, at.z);
+    model.rotation.y = Math.PI;
+    model.updateMatrixWorld(true);
+  };
+  return { skeleton, pose };
+}
 
 describe("parkour body and hand", () => {
   /** Plays the first try of a station and calls `each` after every frame. */
@@ -79,6 +117,38 @@ describe("parkour body and hand", () => {
       assert.equal(hand.phase, "none");
       assert.ok(cue.gunUp < 1e-6);
     }, { gunBusy: 1, handBusy: true });
+  });
+
+  test("with empty hands the right hand goes to the edge and home again without a jump", () => {
+    for (const id of ["O7", "T2", "T4", "T5", "T6"]) {
+      const { skeleton, pose } = createArms();
+      const targets = createGunHandTargets();
+      const now = new THREE.Vector3();
+      const last = new THREE.Vector3();
+      const way = new THREE.Vector3();
+      const lastWay = new THREE.Vector3();
+      let frames = 0;
+      let held = 0;
+      play(id, 200, (view, parkour) => {
+        pose(view, parkour.cue.drop);
+        parkour.placeFreeArms(skeleton, targets, 1, 1);
+        now.copy(targets.rightWrist).sub(view);
+        way.copy(now).sub(last);
+        if (frames > 1) {
+          assert.ok(way.length() < 0.08, `${id}: ${way.length()} m in one frame, ${parkour.right.phase}`);
+          assert.ok(way.distanceTo(lastWay) < 0.05, `${id}: a kink of ${way.distanceTo(lastWay)} m, ${parkour.right.phase}`);
+        }
+        if (parkour.right.phase === "hold") {
+          held += 1;
+          assert.ok(targets.rightWrist.distanceTo(parkour.hand.spot) < 0.5, `${id}: not beside the left hand`);
+        }
+        last.copy(now);
+        lastWay.copy(way);
+        frames += 1;
+      });
+      // The trunk here does not lean over the edge, so some let go early.
+      assert.ok(held > 0, `${id}: the right hand never got there`);
+    }
   });
 
   test("low blocks are stepped over without a hand", () => {

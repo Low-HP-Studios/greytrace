@@ -67,6 +67,8 @@ const END_ROOM = 0.07;
 /** The hand sets off this long before the arm reaches (seconds): no sooner, no later. */
 const REACH_MOST = 0.2;
 const REACH_LEAST = 0.09;
+/** With empty hands the right one follows, and takes at least this long. */
+const RIGHT_REACH_LEAST = 0.14;
 /** The arm holds on up to this share of its length (the shoulder gives a little), and takes hold a little before. */
 const HOLD_SHARE = 1.11;
 const GRAB_SHARE = 1.03;
@@ -125,6 +127,13 @@ type Hand = {
   spent: boolean;
 };
 
+function createHand(): Hand {
+  return {
+    phase: "none", t: 0, seconds: REACH_MOST, spot: new THREE.Vector3(), from: 1, left: new THREE.Vector3(),
+    leftSpeed: new THREE.Vector3(), leftQuat: new THREE.Quaternion(), leftFor: 0, spent: false,
+  };
+}
+
 export class Parkour {
   readonly cue = createParkourCue();
   /** The left hand is off the gun by this much, 0-1, and how much its fingers hook over the edge. */
@@ -132,10 +141,17 @@ export class Parkour {
   hook = 0;
   /** Where the wrist was sent in the last frame (world), for tests. */
   readonly wrist = new THREE.Vector3();
-  readonly hand: Hand = {
-    phase: "none", t: 0, seconds: REACH_MOST, spot: new THREE.Vector3(), from: 1, left: new THREE.Vector3(),
-    leftSpeed: new THREE.Vector3(), leftQuat: new THREE.Quaternion(), leftFor: 0, spent: false,
-  };
+  readonly hand = createHand();
+  /**
+   * With empty hands the right one pulls too, beside the left (its `spot` is not used).
+   * It follows the left hand's phase on a way of its own, so it never changes place at once.
+   */
+  readonly right = createHand();
+  /** The edge's pull when the right hand set off: this much of the way it goes. */
+  private rightPull = 0;
+  /** The arms were free in the last frame. */
+  private armsFree = false;
+  private dt = 1 / 60;
   private readonly tuck = createEased();
   private readonly drop = createEased();
   private readonly climb = createEased();
@@ -178,6 +194,9 @@ export class Parkour {
     hand.phase = "none";
     hand.t = 0;
     hand.spent = false;
+    this.right.phase = "none";
+    this.right.t = 0;
+    this.armsFree = false;
     this.handShare = this.hook = 0;
     this.wasOver = this.falling = this.wasAtWall = false;
     this.lastAge = 1e9;
@@ -203,7 +222,8 @@ export class Parkour {
     const up = Math.max(pulls, view.wall.climbing ? 1 : 0, this.facing(view.wall.nx, view.wall.nz) * touch) * (1 - gunBusy);
     cue.gunUp = easeTowards(this.gunUp, up, up > this.gunUp.value ? GUN_UP_IN : GUN_UP_OUT, dt);
     this.planHand(view, handBusy, dt);
-    const moving = cue.tuck + cue.drop + cue.climb + cue.wallFoot + cue.away + cue.gunUp + this.hand.t;
+    this.stepRight(dt);
+    const moving = cue.tuck + cue.drop + cue.climb + cue.wallFoot + cue.away + cue.gunUp + this.hand.t + this.right.t;
     this.quiet = over.active || moving > 0.02 ? 0 : this.quiet + dt;
   }
 
@@ -373,6 +393,7 @@ export class Parkour {
       edge.left = wall.edge.left;
       edge.right = wall.edge.right;
       edge.depth = wall.edge.depth;
+      edge.pull = 1;
     }
     if (hand.phase === "none") {
       const wants = !busy && !hand.spent && (over.active ? edge.y - edge.from > HAND_FROM || edge.pull > 0 : climbs);
@@ -390,7 +411,7 @@ export class Parkour {
     }
     const on = over.active || climbs;
     if (busy || !(on || (this.reaching && (this.falling || view.grounded)))) {
-      this.letGo(busy ? HURRY_BACK_SECONDS : BACK_SECONDS);
+      this.letGo(hand, this.handShare, busy ? HURRY_BACK_SECONDS : BACK_SECONDS);
       return;
     }
     if (hand.phase === "reach" && this.reaching) hand.t = Math.min(1, hand.t + dt / hand.seconds);
@@ -418,9 +439,9 @@ export class Parkour {
     this.reaching = false;
   }
 
-  private letGo(seconds: number): void {
-    const { hand } = this;
-    hand.from = this.handShare;
+  /** `share`: how far off the gun (or off its place at the ribs) the hand is now. */
+  private letGo(hand: Hand, share: number, seconds: number): void {
+    hand.from = share;
     if (hand.t === 0 || hand.from === 0) {
       hand.phase = "none";
       hand.t = 0;
@@ -453,7 +474,7 @@ export class Parkour {
       if (hand.t === 1 && far <= HOLD_SHARE) hand.phase = "hold";
       // Held once, it lets go when the arm runs out; on the way there only when the edge goes away again.
       if (hand.t === 1 && far > HOLD_SHARE && (hand.phase === "hold" || nears <= 0)) {
-        this.letGo(BACK_SECONDS);
+        this.letGo(hand, this.handShare, BACK_SECONDS);
       } else {
         this.hook = hook;
         if (far > HOLD_SHARE) _plant.sub(_shoulder).multiplyScalar(HOLD_SHARE / far).add(_shoulder);
@@ -462,11 +483,7 @@ export class Parkour {
     }
     const share = smoothstep(hand.t);
     if (hand.phase === "back") {
-      const drift = hand.from * DRIFT_SECONDS * (1 - Math.exp(-hand.leftFor / DRIFT_SECONDS));
-      _way.copy(hand.left).addScaledVector(hand.leftSpeed, drift);
-      this.toWorldWay(_way.x, _way.y, _way.z, _plant);
-      _plant.add(_shoulder);
-      _quat.setFromAxisAngle(_n.set(0, 1, 0), this.yaw).multiply(hand.leftQuat);
+      this.whereLeft(hand, _shoulder, _plant, _quat);
       this.hook *= share;
     }
     this.handShare = hand.phase === "back" ? share * hand.from : share;
@@ -490,6 +507,15 @@ export class Parkour {
       this.toBody(targets.leftWrist, _shoulder, hand.left);
       hand.leftQuat.copy(this.unturned(targets.leftQuat));
     }
+  }
+
+  /** Where a hand on its way home let go, seen from the shoulder now, and a little on with the block. */
+  private whereLeft(hand: Hand, shoulder: THREE.Vector3, wrist: THREE.Vector3, quat: THREE.Quaternion): void {
+    const drift = hand.from * DRIFT_SECONDS * (1 - Math.exp(-hand.leftFor / DRIFT_SECONDS));
+    _way.copy(hand.left).addScaledVector(hand.leftSpeed, drift);
+    this.toWorldWay(_way.x, _way.y, _way.z, wrist);
+    wrist.add(shoulder);
+    quat.setFromAxisAngle(_n.set(0, 1, 0), this.yaw).multiply(hand.leftQuat);
   }
 
   /** Whether it is time to go, and how long the way takes: the hand is to be there when the arm is long enough. */
@@ -564,18 +590,69 @@ export class Parkour {
     this.freeArm(right, -1, targets.rightWrist, targets.rightQuat);
     targets.hasLeft = true;
     this.placeLeftHand(skeleton, targets, scale);
-    const both = this.handShare * this.edge.pull;
-    if (both > 0 && this.hand.phase !== "back") {
-      // The other hand beside it.
-      _shoulder.setFromMatrixPosition(right.upper.matrixWorld);
-      this.handOnEdge(right, _shoulder, scale, _plant, _quat, Math.max(-HAND_LEFT_PULL * 2, -this.edge.right + END_ROOM - HAND_LEFT_PULL));
-      targets.rightWrist.lerp(_plant, both);
-      targets.rightQuat.slerp(_quat, both);
-    }
+    this.placeRightHand(right, targets, scale);
     this.toWorldWay(0.5, -0.75, -0.45, _pole);
     solveArmIK(left, targets.leftWrist, targets.leftQuat, _pole, share, 0);
     this.toWorldWay(-0.5, -0.75, -0.45, _pole);
     solveArmIK(right, targets.rightWrist, targets.rightQuat, _pole, share, 0);
+  }
+
+  /** The right hand's time; with a gun in it, it has no way of its own. */
+  private stepRight(dt: number): void {
+    const { right } = this;
+    this.dt = dt;
+    if (!this.armsFree) {
+      right.phase = "none";
+      right.t = 0;
+    }
+    this.armsFree = false;
+    if (right.phase === "back") {
+      right.leftFor += dt;
+      right.t = Math.max(0, right.t - dt / right.seconds);
+      if (right.t === 0) right.phase = "none";
+    } else if (right.phase !== "none") {
+      right.t = Math.min(1, right.t + dt / right.seconds);
+      if (right.t === 1) right.phase = "hold";
+    }
+  }
+
+  /** The right hand beside the left while he pulls himself up. `targets` has its place at the ribs and leaves with where it goes. */
+  private placeRightHand(chain: ArmChain, targets: GunHandTargets, scale: number): void {
+    const { hand, right, edge } = this;
+    const { rightWrist, rightQuat } = targets;
+    this.armsFree = true;
+    _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
+    const pulls = (hand.phase === "hold" || (hand.phase === "reach" && this.reaching)) && edge.pull > 0;
+    if (right.phase === "none") {
+      if (!pulls) return;
+      right.phase = "reach";
+      right.seconds = Math.max(RIGHT_REACH_LEAST, hand.seconds);
+      this.rightPull = edge.pull;
+      this.toBody(rightWrist, _shoulder, right.left);
+    } else if (right.phase !== "back" && !pulls) {
+      this.letGo(right, smoothstep(right.t) * this.rightPull, BACK_SECONDS);
+      // Its last place is a frame old: it goes on from there without a stop.
+      right.leftFor = this.dt;
+    }
+    if (right.t === 0) return;
+    const share = smoothstep(right.t);
+    if (right.phase === "back") {
+      this.whereLeft(right, _shoulder, _plant, _quat);
+      rightWrist.lerp(_plant, share);
+      rightQuat.slerp(_quat, share);
+      return;
+    }
+    const hook = this.handOnEdge(chain, _shoulder, scale, _plant, _quat, Math.max(-HAND_LEFT_PULL * 2, -edge.right + END_ROOM - HAND_LEFT_PULL));
+    rightWrist.lerp(_plant, share * this.rightPull);
+    rightQuat.slerp(_quat, share * this.rightPull);
+    // Round his face, as the left one.
+    const bow = Math.sin(Math.PI * share) * hook * this.rightPull * REACH_ROUND;
+    rightWrist.x += this.cos * bow;
+    rightWrist.z -= this.sin * bow;
+    _way.copy(right.left);
+    this.toBody(rightWrist, _shoulder, right.left);
+    if (this.dt > 0) right.leftSpeed.subVectors(right.left, _way).divideScalar(this.dt);
+    right.leftQuat.copy(this.unturned(rightQuat));
   }
 
   /** A loose fist in front of the ribs. */
