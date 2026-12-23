@@ -36,11 +36,14 @@ sideways, backwards and down the sights from `slowDown`. `GameplayRuntime` leave
 head and torso turns out while `posing` is true and plays the steps `takeFootstep` reports.
 
 - A vault, a mantle and empty hands (`armed`) stay with the clips. Body and eye go over in
-  0.2 s, both ways. Over a vault the view stays low while the feet go up (`viewDrop`), from
-  the first frame on, and the first-person body goes down with it until it is over. Its
-  hanging legs are kept over the ground it comes down on (`keepFeetUp`, `foot-floor.ts`),
-  and so is what is left of them in the 0.2 s after, low in a slide too. The lift comes and
-  goes with the clips' share of the pose, or the knee would kick in one frame.
+  0.2 s, both ways, and back to the motion in the frame the obstacle's path ends: one more frame
+  of the clips would begin a fade of their own and drop the hips. Over a vault the view stays
+  low while the feet go up (`viewDrop`), from the first frame on, and the first-person body goes
+  down with it until it is over. Its hanging legs are kept over the ground it comes down on
+  (`keepFeetUp`, `foot-floor.ts`), and so is what is left of them in the 0.2 s after, low in a
+  slide too. A foot that one of the two poses has in the ground of its own (a mantle's clip, or
+  the motion looking down) stays there by that pose's share, or the knee would kick in one
+  frame.
 - Out of a slide into a vault the tilt goes in 0.2 s, but the dip in 0.05 s (`slideDip`): any
   longer and the eye goes through the top edge of the cover.
 - A peek only goes as far as the eye has room (`scene/runtime/peek-room.ts`): 14 cm stay
