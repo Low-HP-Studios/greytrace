@@ -236,9 +236,18 @@ export function hipRingAt({ family, hipRing = GUN_FAMILIES[family].hipRing, hipS
   return Math.max(hipSettle.ring, hipRing - ((hipRing - hipSettle.ring) * shot) / hipSettle.shots);
 }
 
+/** Worked out once per pattern, because the HUD asks every frame. A tuned gun gets a new pattern. */
+const reaches = new WeakMap<NonNullable<GunRules['pellets']>, number>();
+
 /** Half angle of the fixed pellet pattern (0 without pellets). */
-export function pelletReach({ pellets = [] }: Pick<GunRules, 'pellets'>): number {
-  return Math.max(0, ...pellets.map(([right, up]) => Math.hypot(right, up)));
+export function pelletReach({ pellets }: Pick<GunRules, 'pellets'>): number {
+  if (!pellets) return 0;
+  let reach = reaches.get(pellets);
+  if (reach === undefined) {
+    reach = Math.max(...pellets.map(([right, up]) => Math.hypot(right, up)));
+    reaches.set(pellets, reach);
+  }
+  return reach;
 }
 
 export function reloadDurationMs({ reloadMs, reloadRoundMs = 0 }: GunRules, rounds: number): number {
