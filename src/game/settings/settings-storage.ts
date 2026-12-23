@@ -213,11 +213,15 @@ function readHudOverlayToggles(
 ): HudOverlayToggles {
   const hud = isRecord(raw) ? raw : {};
   const saved = hud.statsBar ?? hud.performance;
-  // Older saves have an on/off switch: on was the bar with everything in it.
-  if (typeof saved === "boolean") {
-    return { statsBar: saved ? "full" : "off" };
-  }
-  return isStatsBarMode(saved) ? { statsBar: saved } : { ...defaults };
+  return {
+    // Older saves have an on/off switch: on was the bar with everything in it.
+    statsBar: typeof saved === "boolean"
+      ? (saved ? "full" : "off")
+      : isStatsBarMode(saved)
+      ? saved
+      : defaults.statsBar,
+    stanceSign: readBoolean(hud.stanceSign, defaults.stanceSign),
+  };
 }
 
 function readString(value: unknown, fallback: string): string {
