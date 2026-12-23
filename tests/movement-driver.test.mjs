@@ -124,7 +124,7 @@ describe("MovementDriver", () => {
     const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
     const { ACTIVATOR_PEDESTAL, ACTIVATOR_PLATES } = await loadModule("/src/game/scene/playground/layout.ts");
     const { boxes } = createMoveWorld({ ...PRACTICE_MAPS.range, bounds: null });
-    // The test area and the course behind the walkway are not part of them.
+    // The movement lab behind the walkway is not part of them.
     const own = boxes.filter((box) => box.minZ < 10);
     const open = own.filter((box) => !box.noClimb).map((box) => box.maxY);
     assert.ok(own.length > 20 && Math.max(...open) <= 1.6, `${Math.max(...open)}`);

@@ -1201,6 +1201,7 @@ export const GameplayRuntime = forwardRef<
     },
     resetForMenu,
     getPlayerPosition: () => controllerRef.current?.getPosition() ?? null,
+    getMover: () => controllerRef.current?.getMover() ?? null,
     teleportPlayer: (position, yaw, pitch) => {
       controllerRef.current?.teleport(position, yaw, pitch);
     },
