@@ -160,6 +160,8 @@ export type PlayerControllerApi = {
   isSprinting: () => boolean;
   isSprintPressed: () => boolean;
   isWalkPressed: () => boolean;
+  /** Walk is switched on, also while something else (a crouch, a slide) sets the pace. */
+  isWalkToggled: () => boolean;
   isCrouched: () => boolean;
   isCrouchKeyHeld: () => boolean;
   isMoving: () => boolean;
@@ -2527,6 +2529,7 @@ export function usePlayerController({
     isSprinting: () => sprintingRef.current,
     isSprintPressed: () => sprintPressedRef.current,
     isWalkPressed: () => walkPressedRef.current,
+    isWalkToggled: () => walkToggledRef.current,
     isCrouched: () => crouchedRef.current,
     isCrouchKeyHeld: () =>
       isBindingDown(keyStateRef.current, keybindsRef.current.crouch),

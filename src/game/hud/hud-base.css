@@ -1,0 +1,13 @@
+/*
+ * Shared by the HUD parts drawn over the range. `--gt-u` is one size unit for
+ * all of them: 12 px at 1280x720, 16.2 at 1920x1080, 21.6 at 2560x1440. Colours
+ * and fonts are the menu's (menu/menu.css); these are added for small text and
+ * warnings over a bright scene, where the menu's steel and tracer are too weak.
+ */
+:root {
+  --gt-u: clamp(12px, min(1.5vh, 0.94vw), 34px);
+  --gt-steel-2: #a3abb2;
+  --gt-alert: #ff8048;
+  /* Dark enough for white cloud and sunlit sand behind it. */
+  --gt-hud-ground: rgba(14, 16, 18, 0.82);
+}

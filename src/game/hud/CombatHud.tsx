@@ -1,18 +1,19 @@
 import type { CSSProperties, ReactNode } from "react";
 import { CROSSHAIR_COLOR_HEX } from "../settings/crosshair-colors";
-import type { CrosshairSettings, StatsBarMode } from "../types";
+import type { ControlBindings, CrosshairSettings, HudOverlayToggles } from "../types";
 import type { CombatHudState } from "./combat-hud-state";
 import { AdsSpreadTicks, Crosshair } from "./Crosshair";
+import { GunHud } from "./GunHud";
 import { HitFeedback, KillPulse } from "./HitFeedback";
 import { MinimalStatsBar } from "./MinimalStatsBar";
 import { RechamberRing } from "./RechamberRing";
 import { setSpreadElement } from "./spread-readout";
-import { TrainerHud } from "./TrainerHud";
 
 type CombatHudProps = {
   state: CombatHudState;
   crosshair: CrosshairSettings;
-  statsBar: StatsBarMode;
+  panels: HudOverlayToggles;
+  keybinds: ControlBindings;
   /** In a range, also behind the pause menu. */
   visible: boolean;
   /** Markers, numbers and the crosshair are dropped while paused and start fresh. */
@@ -22,17 +23,18 @@ type CombatHudProps = {
   children?: ReactNode;
 };
 
-/** Everything drawn over the range during play: crosshair, scope, hits, ammo, stats. */
+/** Everything drawn over the range during play: crosshair, scope, hits, guns, stats. */
 export function CombatHud({
   state,
   crosshair,
-  statsBar,
+  panels,
+  keybinds,
   visible,
   paused,
   isAimingDownSight,
   children,
 }: CombatHudProps) {
-  const { player, activeWeapon, boltCycle, aimingState } = state;
+  const { activeWeapon, boltCycle, aimingState } = state;
   // `scoped` turns on with the aimed accuracy: the scope never lies about it.
   const scopeVisible = isAimingDownSight && aimingState.scoped;
   // A sniper scope has no sights to look over while the gun comes up.
@@ -43,7 +45,7 @@ export function CombatHud({
   return (
     <>
       <div className="ui-overlay">
-        {visible && !paused ? <MinimalStatsBar mode={statsBar} /> : null}
+        {visible && !paused ? <MinimalStatsBar mode={panels.statsBar} /> : null}
 
         <div className="center-stack">
           {visible && scopeVisible && activeWeapon !== "sniper"
@@ -117,10 +119,7 @@ export function CombatHud({
           {children}
         </div>
 
-        {visible && !paused ? (
-          <TrainerHud player={player} visible />
-        ) : null}
-
+        {visible && !paused ? <GunHud keybinds={keybinds} /> : null}
       </div>
       {visible && !paused ? <KillPulse /> : null}
     </>
