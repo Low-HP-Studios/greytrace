@@ -670,6 +670,9 @@ function resolveStation(
   const state = point.node && thingOf(reload, point.node.name);
   const matrix = state ? trackMatrix(point.node!, gun, state, _stationMatrix) : (point.node ?? gun.rig.root).matrixWorld;
   _contactAt.applyMatrix4(matrix);
+  if (point.aimed && reload.aimed > 0) {
+    _contactAt.addScaledVector(_arc.copy(point.aimed).applyQuaternion(_rootQuat), reload.aimed * scale);
+  }
   if (point.restTurnInverse) _nodeTurn.setFromRotationMatrix(_turnMatrix.extractRotation(matrix));
   return handAtStation(chain, point, _contactAt, point.restTurnInverse ? _nodeTurn : null, scale, out);
 }

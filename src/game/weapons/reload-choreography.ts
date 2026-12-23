@@ -52,6 +52,8 @@ export type ReloadFrame = {
   things: readonly ThingState[];
   /** 0 while it plays; up to 1 while one that was cut short lets go: the hands are this far back on their holds. */
   release: number;
+  /** How far the player aims in first person, 0-1 (set by GameplayRuntime): some stations keep the hand out of his view. */
+  aimed: number;
   /** Plan.reach of the plan being shown. */
   reach: readonly HandStation[];
   /** Cues crossed this frame, in order (cleared every update). */
@@ -75,6 +77,7 @@ export function createReloadFrame(): ReloadFrame {
     parts: { ...PARTS_AT_REST },
     things: [],
     release: 0,
+    aimed: 0,
     reach: [],
     cues: [],
   };

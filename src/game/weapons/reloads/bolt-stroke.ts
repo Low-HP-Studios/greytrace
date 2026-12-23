@@ -19,8 +19,10 @@ export type BoltStroke = {
 export const KNOB: StationSpec = {
   node: "part_bolt",
   tip: -1,
-  palm: { fingers: [0.35, 0.45, 0.8], palm: [0.9, -0.1, -0.35] },
+  palm: { fingers: [0.3, 0.8, 0.5], palm: [0.95, -0.3, -0.1] },
   fingers: "knob",
+  // The knob is beside the scope and as near to the eye: the hand works below it, in the corner of the picture.
+  aimed: [-0.01, -0.025, 0],
 };
 
 /** The hand stays on the grip this long: the gun is still coming down from the shot. */

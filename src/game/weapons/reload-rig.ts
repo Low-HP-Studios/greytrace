@@ -25,6 +25,8 @@ export type Station = {
   palm: PalmStyle;
   fingers: FingerShape;
   followsBolt: boolean;
+  /** Added while the player aims in first person, in the gun's frame. */
+  aimed: THREE.Vector3 | null;
 };
 
 export type GunReloadRig = {
@@ -136,6 +138,7 @@ function place(root: THREE.Object3D, spec: StationSpec): Station | null {
     palm: spec.palm,
     fingers: spec.fingers ?? "open",
     followsBolt: spec.followsBolt === true,
+    aimed: spec.aimed ? new THREE.Vector3(...spec.aimed) : null,
   };
 }
 

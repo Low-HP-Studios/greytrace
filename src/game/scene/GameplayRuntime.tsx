@@ -78,7 +78,8 @@ import {
 import { ShotEffects } from "./ShotEffects";
 import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
-import { ReloadChoreographer, standingParts, type StrokeInput } from "../weapons/reload-choreography";
+import { type ForcedPlan, ReloadChoreographer, standingParts, type StrokeInput } from "../weapons/reload-choreography";
+import { getPlan } from "../weapons/reloads";
 import { MAG } from "../weapons/reloads/plan";
 import {
   BULLET_HIT_EPSILON,
@@ -490,9 +491,17 @@ export const GameplayRuntime = forwardRef<
   const strokeInputRef = useRef<StrokeInput>({ weaponId: "kestrel", elapsedMs: 0, ms: 1 });
   useEffect(() => {
     if (!IK_DEBUG_ENABLED) return;
-    // ?ikdebug: scripted reload checks read the reload frame and set the magazine.
+    // ?ikdebug: scripts read the reload frame, set the magazine and hold any plan of the gun at any time.
     const target = window as unknown as { __reloadDebug?: unknown };
-    target.__reloadDebug = { frame: reloadChoreoRef.current.frame, weapon: weaponRef.current };
+    const { current: choreographer } = reloadChoreoRef;
+    target.__reloadDebug = {
+      frame: choreographer.frame,
+      weapon: weaponRef.current,
+      getPlan,
+      show: (forced: ForcedPlan | null) => {
+        choreographer.forced = forced;
+      },
+    };
     return () => {
       delete target.__reloadDebug;
     };
@@ -2444,6 +2453,7 @@ export const GameplayRuntime = forwardRef<
       boltStroke,
       standing ?? undefined,
     );
+    reloadFrame.aimed = firstPerson ? controller.getAdsLerp() : 0;
     reloadLookRef.current = reloadFrame.active ? reloadFrame.weight : 0;
     for (const { cue, gain, rate } of reloadFrame.cues) {
       if (reloadFrame.weaponId) {

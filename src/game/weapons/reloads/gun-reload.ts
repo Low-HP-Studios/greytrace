@@ -57,6 +57,8 @@ export type StationSpec = {
   turns?: boolean;
   /** Moves with the bolt's track although its node does not (a knob that is part of the body). */
   followsBolt?: boolean;
+  /** Further off by this (metres, the gun's frame) while the player aims in first person: here the hand would fill his view. */
+  aimed?: Vec3;
 } & (
   | {
     /** The palm's contact point in the gun's frame, every part at rest. */
