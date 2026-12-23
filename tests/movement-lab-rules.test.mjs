@@ -255,6 +255,24 @@ test("a jump off a block of the range falls as it should", () => {
   }
 });
 
+test("nobody is thrown on over the middle of a thin top", () => {
+  const world = worldOf([box(-3, 3, -0.45, 0, 0.8)]);
+  for (let z = 0; z > -0.45; z -= 0.01) {
+    for (const speed of [2, 6, 9, 11]) {
+      const state = createState();
+      const input = createInput();
+      placeState(state, 0, 0.8, z);
+      Object.assign(state, { mode: "air", vz: -speed, jumped: true, airCap: speed, perch: 0 });
+      for (let tick = 0; tick < 12; tick += 1) {
+        const before = state.z;
+        stepMovement(world, state, input, 1 / 120);
+        const most = (speed + MOVE.edgePush) / 120 + 1e-9;
+        assert.ok(Math.abs(state.z - before) <= most, `from ${z.toFixed(2)} at ${speed} m/s: ${before} to ${state.z}`);
+      }
+    }
+  }
+});
+
 /** Keys at random; what may never happen stops the test with the run and the tick. */
 function playAtRandom(world, runs, place) {
   let played = 0;

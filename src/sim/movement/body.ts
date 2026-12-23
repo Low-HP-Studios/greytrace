@@ -22,10 +22,11 @@ const RAMP_LIP = 0.3;
 function pushOut(state: MoveState, rect: Rect, oldX: number, oldZ: number, dt: number): boolean {
   const gap = gapTo(rect, state.x, state.z);
   if (gap >= MOVE.radius) return false;
-  const need = Math.min(MOVE.radius, gapTo(rect, oldX, oldZ) + MOVE.edgePush * dt);
-  const way = need - gap;
-  if (way <= 0) return false;
+  const out = MOVE.edgePush * dt;
+  const oldGap = gapTo(rect, oldX, oldZ);
   if (gap > 1e-6) {
+    const way = Math.min(MOVE.radius, oldGap + out) - gap;
+    if (way <= 0) return false;
     state.x += ((state.x - clamp(state.x, rect.minX, rect.maxX)) / gap) * way;
     state.z += ((state.z - clamp(state.z, rect.minZ, rect.maxZ)) / gap) * way;
     return true;
@@ -35,6 +36,17 @@ function pushOut(state: MoveState, rect: Rect, oldX: number, oldZ: number, dt: n
   const near = state.z - rect.minZ;
   const back = rect.maxZ - state.z;
   const least = Math.min(left, right, near, back);
+  // Its middle was over it before: how deep that was counts from the side it leaves by now. The
+  // nearest one may have been the side behind it, and the body would be thrown on over the top.
+  let had = oldGap;
+  if (oldGap < 0) {
+    if (least === left) had = rect.minX - oldX;
+    else if (least === right) had = oldX - rect.maxX;
+    else if (least === near) had = rect.minZ - oldZ;
+    else had = oldZ - rect.maxZ;
+  }
+  const way = Math.min(MOVE.radius, had + out) + least;
+  if (way <= 0) return false;
   if (least === left) state.x -= way;
   else if (least === right) state.x += way;
   else if (least === near) state.z -= way;
