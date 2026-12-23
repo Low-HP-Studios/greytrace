@@ -67,6 +67,7 @@ export type HandAttachPose = {
 export type WeaponHandAttach = HandAttachPose & {
   clip: HandAttachPose;
   grips: Record<WeaponStance, HandAttachPose>;
+  heavyHip: readonly [number, number];
 };
 
 /** Where the clip's right hand holds a gun of this stance (placing the gun from the hand). */
@@ -125,6 +126,7 @@ export function createWeaponHandAttach(
     position,
     quaternion,
     clip: turnedAttach(position, quaternion, CLIP_GRIP_TURN_DEG),
+    heavyHip: attach.heavyHip ?? [0, 0],
     grips,
   };
 }
@@ -449,9 +451,11 @@ function placeStanceWeapon(
       // Barrel is the weapon group's +X.
       target.translateX(gun.rig.stockBack - CLIP_STOCK_LENGTH + (tweak?.along ?? 0));
       const profile = STANCE_PROFILES[gun.stance];
-      const up = (tweak?.up ?? 0) - profile.hipDrop;
-      if ((up !== 0 || profile.hipForward !== 0) && stance.chestQuaternion) {
-        _stanceOffset.set(0, up, profile.hipForward)
+      const heavyHip = gun.stance === "heavy" ? handAttach?.heavyHip : undefined;
+      const out = heavyHip?.[0] ?? 0;
+      const up = (tweak?.up ?? 0) - profile.hipDrop + (heavyHip?.[1] ?? 0);
+      if ((out !== 0 || up !== 0 || profile.hipForward !== 0) && stance.chestQuaternion) {
+        _stanceOffset.set(-out, up, profile.hipForward)
           .multiplyScalar(handScale)
           .applyQuaternion(stance.chestQuaternion);
         target.position.add(_stanceOffset);
