@@ -15,7 +15,7 @@ import { getChestFrame, type GunHandTargets, type StanceSkeleton } from "./weapo
 
 /** The chest's turn fully out, and what a reload adds (radians, about the spine). */
 const PEEK_TURN = THREE.MathUtils.degToRad(14);
-const RELOAD_TURN = THREE.MathUtils.degToRad(30);
+const RELOAD_TURN = THREE.MathUtils.degToRad(12);
 
 /**
  * The furthest a gun slides back to stay in both hands (metres). The heaviest
