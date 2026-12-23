@@ -34,7 +34,7 @@ test("the shown hits are the fewest that take all health at the shown distance",
 });
 
 test("a shotgun promises no kill where its pellets no longer all land", () => {
-  // Counted on a dummy's chest: one shot kills at 3 m, two at 8 m, and 20 do not from 25 m on.
+  // Counted on a dummy's chest: one shot kills at 3 m, two at 8 m, about 20 at 25 m, more beyond.
   const others = WEAPON_IDS.filter((id) => id !== "breach" && getWeapon(id).slot === "primary");
   for (const id of others) {
     const distance = getTestDistance(id);
