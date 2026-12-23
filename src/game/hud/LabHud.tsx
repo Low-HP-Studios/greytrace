@@ -85,7 +85,11 @@ export function LabHud() {
               <dd className="lab-readout__note">{slide ? (slide.pushed ? "with push" : "too soon, no push") : ""}</dd>
             </dl>
           )
-          : <p>This lab is built for the new movement. Open the page with ?move2 in the address.</p>}
+          : <p>
+              This lab is built for the new movement. {import.meta.env.DEV
+                ? "Open the page with ?move2 in the address."
+                : "This build does not have it yet."}
+            </p>}
       </div>
     </div>
   );
