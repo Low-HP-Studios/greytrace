@@ -316,7 +316,12 @@ const _stancePlacement: WeaponStancePlacement = {
 const _pistolPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _chestFramePos = new THREE.Vector3();
 const _chestFrameQuat = new THREE.Quaternion();
-const _holsterPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), reach: 1 };
+const _holsterPose = {
+  position: new THREE.Vector3(),
+  quaternion: new THREE.Quaternion(),
+  reach: 1,
+  turn: new THREE.Quaternion(0, 0, 0, 0),
+};
 const _holsterOffset = new THREE.Vector3();
 const _thighAnchor = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _cameraForward = new THREE.Vector3();
@@ -2232,7 +2237,9 @@ export const GameplayRuntime = forwardRef<
 
     const switchState = weapon.getSwitchState(nowMs);
     // A pump still sounding stops as its gun leaves the hands.
-    if (switchState.shownSlot !== lastSwitchRef.current.shownSlot) audio.endGunRun(true);
+    const gunSwapped = switchState.shownSlot !== lastSwitchRef.current.shownSlot;
+    if (gunSwapped) audio.endGunRun(true);
+    if (gunSwapped || !switchState.active) _holsterPose.turn.set(0, 0, 0, 0);
     lastSwitchRef.current = switchState;
     const handBone = characterWeaponAttachBoneRef.current;
     let characterWeaponAnchor = characterWeaponAnchorRef.current;

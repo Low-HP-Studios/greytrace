@@ -376,12 +376,40 @@ export type WeaponStancePlacement = {
    * The displayed gun's holster, as a pose of its hand instance: a weapon
    * switch carries the gun `reach` of the way there before it is swapped.
    */
-  holster: { position: THREE.Vector3; quaternion: THREE.Quaternion; reach: number } | null;
+  holster: {
+    position: THREE.Vector3;
+    quaternion: THREE.Quaternion;
+    reach: number;
+    /** Last frame's turn from the hand to the holster (`turnToHolster`); all 0 for a gun just shown. */
+    turn: THREE.Quaternion;
+  } | null;
   /** First person: how far the camera-held gun is in the stance's sprint carry (0 hip, 1 sprint). */
   firstPersonSprint: number;
 };
 
 const _stanceOffset = new THREE.Vector3();
+const _holsterTurn = new THREE.Quaternion();
+
+/**
+ * Turns `gun` by the share `t` of the way to its holster, on the side it went
+ * round last frame. The shorter side changes while the arms still settle under
+ * the gun (180 degrees apart), and the gun would flip over in one frame.
+ */
+export function turnToHolster(gun: THREE.Quaternion, holster: THREE.Quaternion, turn: THREE.Quaternion, t: number) {
+  _holsterTurn.copy(gun).invert().multiply(holster);
+  const side = turn.dot(_holsterTurn) || _holsterTurn.w;
+  if (side < 0) {
+    _holsterTurn.set(-_holsterTurn.x, -_holsterTurn.y, -_holsterTurn.z, -_holsterTurn.w);
+  }
+  turn.copy(_holsterTurn);
+  const half = Math.acos(THREE.MathUtils.clamp(turn.w, -1, 1));
+  const sin = Math.sin(half);
+  // No turn, or once all the way round: nothing to go along.
+  if (sin < 1e-4) return;
+  const part = Math.sin(half * t) / sin;
+  _holsterTurn.set(turn.x * part, turn.y * part, turn.z * part, Math.cos(half * t));
+  gun.multiply(_holsterTurn);
+}
 
 /**
  * Third-person gun pose per stance. Shouldered guns follow the clip's rifle
@@ -433,7 +461,7 @@ function placeStanceWeapon(
   if (holster && switchPoseBlend > 0) {
     const t = switchPoseBlend * holster.reach;
     target.position.lerp(holster.position, t);
-    target.quaternion.slerp(holster.quaternion, t);
+    turnToHolster(target.quaternion, holster.quaternion, holster.turn, t);
   }
 }
 
