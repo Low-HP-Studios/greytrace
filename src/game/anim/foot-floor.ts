@@ -42,11 +42,12 @@ function keepFootOverFloor(leg: Leg, floorY: number): void {
   _knee.setFromMatrixPosition(lower.bone.matrixWorld);
   _to.copy(_ankle);
   _to.y += floorY - low;
-  // The knee stays on the side it is on.
+  // The knee goes the way the thigh faces: where it is says little on a straight leg.
   _now.copy(_to).sub(_hip);
   const reach = Math.min(_now.length(), leg.length);
   _now.normalize();
-  _pole.copy(_knee).sub(_hip);
+  upper.bone.matrixWorld.decompose(_point, _sole, _scale);
+  _pole.set(0, 0, 1).applyQuaternion(_sole.multiply(_turn.copy(upper.rest).invert()));
   _pole.addScaledVector(_now, -_pole.dot(_now));
   if (_pole.lengthSq() < 1e-8) return;
   _pole.normalize();
