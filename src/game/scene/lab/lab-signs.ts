@@ -32,8 +32,8 @@ const { signFace, signText, signStrip, floorPaint, frame } = MAP_COLORS;
 type Cell = { x: number; y: number; w: number; h: number };
 type Ctx = CanvasRenderingContext2D;
 
-/** Two in a row of `text` share a cell. */
-const cellKey = ({ text, flat }: LabLabel) => `${flat ? "floor" : "face"} ${text}`;
+/** Labels that look the same share a cell. */
+const cellKey = ({ text, flat, bare }: LabLabel) => `${bare ? "bare" : flat ? "floor" : "face"} ${text}`;
 
 function layOut(ctx: Ctx) {
   const signs = LAB_STOPS.map((_, i): Cell => ({
@@ -126,7 +126,7 @@ function drawPlan(ctx: Ctx, { x, y, w, h }: Cell) {
   ctx.font = `800 56px ${FONT}`;
   ctx.fillText("MOVEMENT LAB", x + 24, y + 58);
   ctx.font = `600 36px ${FONT}`;
-  ctx.fillText("Follow the numbers. 16 is a run against the clock.", x + 440, y + 56, w - 464);
+  ctx.fillText("Follow the numbers. 16 is a run on time.", x + 540, y + 56, w - 564);
   const scale = Math.min((w - 40) / 160, (h - 88) / 70);
   const px = (worldX: number) => x + w / 2 + worldX * scale;
   const pz = (worldZ: number) => y + 80 + (worldZ - 11) * scale;
@@ -184,8 +184,11 @@ export function createLabSigns() {
     ctx.textAlign = "center";
     for (const label of LAB_LABELS) {
       const { x, y, w, h } = cells.labels.get(cellKey(label))!;
-      ctx.fillStyle = label.flat ? floorPaint : signFace;
-      ctx.fillRect(x, y, w, h);
+      ctx.clearRect(x, y, w, h);
+      if (!label.bare) {
+        ctx.fillStyle = label.flat ? floorPaint : signFace;
+        ctx.fillRect(x, y, w, h);
+      }
       ctx.fillStyle = signText;
       ctx.font = LABEL_FONT;
       ctx.fillText(label.text, x + w / 2, y + 60, w - LABEL_PAD);

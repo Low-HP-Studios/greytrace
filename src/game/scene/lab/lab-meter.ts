@@ -3,8 +3,8 @@ import type { EventList } from "../../../sim/movement/state";
 
 /** What the last moves came to, for the lab's readout. */
 export type LabReadout = {
-  /** Highest feet over the take-off, once landed. `bounced`: with a wall on the way. */
-  jump: { metres: number; bounced: boolean } | null;
+  /** Highest feet over the take-off, once landed; how far along the ground, and off how many walls. */
+  jump: { metres: number; far: number; bounces: number } | null;
   /** `quality` 1 is perfect, `lateS` after the touch, `high`: with crouch. */
   bounce: { quality: number; lateS: number; high: boolean } | null;
   /** Along the ground, also over a drop in the middle. */
@@ -16,7 +16,9 @@ export class LabMeter {
   readout: LabReadout = { jump: null, bounce: null, slide: null };
   private takeOffY = NaN;
   private topY = 0;
-  private bounced = false;
+  private jumpX = 0;
+  private jumpZ = 0;
+  private bounces = 0;
   private slideX = NaN;
   private slideZ = 0;
   private pushed = false;
@@ -37,11 +39,14 @@ export class LabMeter {
           this.endSlide(event.x, event.z);
           this.takeOffY = event.y;
           this.topY = view.y;
-          this.bounced = false;
+          this.jumpX = event.x;
+          this.jumpZ = event.z;
+          this.bounces = 0;
           break;
         case "landed":
           if (!Number.isNaN(this.takeOffY)) {
-            this.readout = { ...this.readout, jump: { metres: this.topY - this.takeOffY, bounced: this.bounced } };
+            const far = Math.hypot(event.x - this.jumpX, event.z - this.jumpZ);
+            this.readout = { ...this.readout, jump: { metres: this.topY - this.takeOffY, far, bounces: this.bounces } };
           }
           this.takeOffY = NaN;
           break;
@@ -51,7 +56,7 @@ export class LabMeter {
           this.takeOffY = NaN;
           break;
         case "kicked":
-          this.bounced = true;
+          this.bounces += 1;
           this.readout = {
             ...this.readout, bounce: { quality: event.quality, lateS: event.late, high: event.crouched },
           };

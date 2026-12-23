@@ -127,8 +127,9 @@ describe("the readout of the lab", () => {
     const { bounce } = read(meter, 0.9, { type: "kicked", quality: 0.7, late: 0.1, crouched: true });
     assert.deepEqual(bounce, { quality: 0.7, lateS: 0.1, high: true });
     read(meter, 1.4);
-    const { jump } = read(meter, 0, { type: "landed" });
-    assert.ok(Math.abs(jump.metres - 1.4) < 1e-9 && jump.bounced);
+    const { jump } = read(meter, 0, { type: "landed", x: 3, y: 0, z: 4 });
+    assert.ok(Math.abs(jump.metres - 1.4) < 1e-9);
+    assert.deepEqual([jump.far, jump.bounces], [5, 1]);
   });
 
   test("a slide ends in a stand or in a jump", () => {

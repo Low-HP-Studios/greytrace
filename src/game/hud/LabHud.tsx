@@ -1,10 +1,17 @@
 import { useEffect, useRef } from "react";
 import { LAB_COURSE } from "../../sim/movement/lab-course";
 import { gameNow } from "../game-clock";
+import type { LabReadout } from "../scene/lab/lab-meter";
 import { formatLabTime, type LabHudState, setLabSpeedElement, useLabHud } from "../scene/lab/lab-store";
 import "./lab-hud.css";
 
 const metres = (value: number) => `${value.toFixed(value < 3 ? 2 : 1)} m`;
+
+const jumpNote = (jump: LabReadout["jump"]) => {
+  if (!jump) return "";
+  if (jump.bounces === 0) return `high, ${jump.far.toFixed(1)} m far`;
+  return `high, ${jump.bounces} bounce${jump.bounces > 1 ? "s" : ""}`;
+};
 
 function CourseClockView({ course }: { course: LabHudState["course"] }) {
   const timeRef = useRef<HTMLSpanElement>(null);
@@ -33,10 +40,12 @@ function CourseClockView({ course }: { course: LabHudState["course"] }) {
           </span>
         )}
       <span className="lab-clock__meta">
-        {running ? `${course.gate} of ${LAB_COURSE.gates.length}` : null}
-        {finished && course.newBest
-          ? "New best"
-          : `Best ${course.bestMs === null ? "none yet" : formatLabTime(course.bestMs)}`}
+        {running ? <span>Gate {course.gate} of {LAB_COURSE.gates.length}</span> : null}
+        <span>
+          {finished && course.newBest
+            ? "New best"
+            : `Best ${course.bestMs === null ? "none yet" : formatLabTime(course.bestMs)}`}
+        </span>
       </span>
     </div>
   );
@@ -65,7 +74,7 @@ export function LabHud() {
               <dd className="lab-readout__note" />
               <dt>Jump</dt>
               <dd>{jump ? metres(jump.metres) : "-"}</dd>
-              <dd className="lab-readout__note">{jump?.bounced ? "with bounce" : jump && jump.metres < 0.9 ? "tired legs" : ""}</dd>
+              <dd className="lab-readout__note">{jumpNote(jump)}</dd>
               <dt>Bounce</dt>
               <dd>{bounce ? `${Math.round(bounce.quality * 100)}%` : "-"}</dd>
               <dd className="lab-readout__note">

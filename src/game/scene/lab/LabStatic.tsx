@@ -31,8 +31,8 @@ export function LabStatic({ keybinds }: { keybinds: ControlBindings }) {
   }, [signs]);
   if (!signs) return null;
   return (
-    <mesh name="lab-signs" geometry={signs.geometry} frustumCulled={false}>
-      <meshBasicMaterial map={signs.texture} toneMapped={false} polygonOffset polygonOffsetFactor={-3} polygonOffsetUnits={-4} />
+    <mesh name="lab-signs" geometry={signs.geometry} frustumCulled={false} renderOrder={1}>
+      <meshBasicMaterial map={signs.texture} transparent toneMapped={false} polygonOffset polygonOffsetFactor={-3} polygonOffsetUnits={-4} />
     </mesh>
   );
 }

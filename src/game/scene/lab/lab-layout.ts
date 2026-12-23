@@ -123,13 +123,13 @@ export const LAB_STOPS: readonly LabStop[] = [
   },
   {
     number: 10, name: "TWO WALLS", sign: [22.4, 33], zone: zone(21.5, 30.6, 12, 43.5),
-    lines: ["Bounce from wall to wall.", "Look at the next wall", "before you press [jump]."],
+    lines: ["Sprint, turn a little left, [jump]", "on the band, hold [crouch]. [jump] off", "the wall, turn, [jump] off the other."],
     good: "two bounces before you land",
   },
   {
     number: 11, name: "HIGH LEDGE", sign: [30.6, 33], zone: zone(30.6, 46, 12, 43.5),
-    lines: ["[jump] at the left wall, hold [crouch],", "bounce, and turn right", "onto the block."],
-    good: "you stand on 3.85 m",
+    lines: ["No sprint. Turn a little left, [jump]", "on the band, hold [crouch], [jump] off", "the wall and turn right."],
+    good: "you stand on 3.85 m (hard)",
   },
   {
     number: 12, name: "CORNERS", sign: [46.4, 27], zone: zone(46, 62.5, 12, 30),
@@ -176,7 +176,7 @@ const board = (
 export const LAB_STOP_BOARDS: readonly SignBoard[] = LAB_STOPS.map(({ sign, signWidth = SIGN_WIDTH }) =>
   board(sign, signWidth, signWidth * LAB_SIGN_SHAPE, TOWARD_START));
 
-const MAP_PLACE = [-39.3, 66] as const;
+const MAP_PLACE = [-39.3, 65.5] as const;
 /** The plan of the lab, turned to the spawn. */
 export const LAB_MAP_BOARD: SignBoard = board(
   MAP_PLACE, 4.6, 2.1, Math.atan2(MAP_PLACE[0] - LAB_SPAWN[0], MAP_PLACE[1] - LAB_SPAWN[2]),
@@ -223,6 +223,9 @@ export const LAB_BANDS: readonly Band[] = [
   band("SLIDE", 15, 51.5, 2),
   ...[-20, -15, -10, -5, 0, 5].map((x) => jumpBand(x, ROW_2)),
   band("JUMP", 27.5, 47, 1.3, 0, 11), band("JUMP", 38.5, 47, 1.3, 0, 11),
+  // Between the walls of the pair, and of the high ledge.
+  band("JUMP", 26.1, 29.6, 1.3, 0, 3.3),
+  band("JUMP", 35, 29.6, 1.3, 0, 3.1),
   ...GAP_X.slice(1).map((x) => band("SLIDE", x, 51.4, 1.2, GAP_TOP)),
   band("SLIDE", 67, 49.5, 2, 0, 4),
   // The course, out and back.
@@ -279,6 +282,8 @@ export type LabLabel = {
    */
   look: number;
   flat: boolean;
+  /** Letters only, on the paint of a band. */
+  bare?: boolean;
 };
 
 const BACK = Math.PI;
@@ -296,7 +301,7 @@ const heightOnFace = (x: number, face: number, metres: number, text = `${metres}
 
 export const LAB_LABELS: readonly LabLabel[] = [
   ...LAB_BANDS.map(({ word, rect, y, look }) =>
-    flat(word, (rect.minX + rect.maxX) / 2, (rect.minZ + rect.maxZ) / 2, y, look)),
+    ({ ...flat(word, (rect.minX + rect.maxX) / 2, (rect.minZ + rect.maxZ) / 2, y, look), bare: true })),
   ...STARTS.map(([x, z, stop]) => flat(String(stop), x, z + 0.65)),
   flat("JUMP", JUMP_STRIP.x, JUMP_STRIP.line + 0.7),
   ...[4, 5, 6, 7].map((metres) => flat(`${metres} m`, JUMP_STRIP.x - 1, JUMP_STRIP.line - metres + 0.45, 0, 0, 0.35)),
