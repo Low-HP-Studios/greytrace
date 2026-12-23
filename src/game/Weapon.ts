@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import type { RandomSource } from '../sim/contracts';
+import { gameNow } from './game-clock';
+import { gameRandom } from './game-random';
 import {
   getWeapon,
   resolvePatternKick,
@@ -11,7 +14,13 @@ import {
 export type WeaponKind = WeaponModelKind;
 
 export type WeaponShotEvent = {
+  /** Time of the frame that fired the shot. */
   timestamp: number;
+  /**
+   * Exact time of the shot: the click, or the gun's own cadence mid-spray. At or
+   * before `timestamp`; the same when the frame came more than 100 ms late.
+   */
+  firedAtMs: number;
   shotIndex: number;
   /** Pellet number within one trigger shot; 0 for single-projectile guns. */
   pelletIndex: number;
@@ -99,14 +108,12 @@ export type SniperRechamberState = {
 
 export type WeaponSwitchState = {
   active: boolean;
-  progress: number;
-  from: WeaponKind | null;
-  to: WeaponKind | null;
-  /** Slot being lowered / raised (null when holstered); picks the model to draw. */
-  fromSlot: WeaponSlotId | null;
+  /** Slot of the gun in the hands (null: empty). Changes when the old gun is all the way down. */
+  shownSlot: WeaponSlotId | null;
+  /** Slot that will be up at the end (null: empty hands). */
   toSlot: WeaponSlotId | null;
-  fromHolstered: boolean;
-  toHolstered: boolean;
+  /** How far the shown gun is on its way down to its holster: 0 up, 1 away. */
+  lowered: number;
   remainingMs: number;
 };
 
@@ -166,28 +173,34 @@ function pelletCone(definition: WeaponDefinition) {
 export class WeaponSystem {
   private slotA: WeaponSlotState = emptySlot();
   private slotB: WeaponSlotState = emptySlot();
+  /** The gun asked for last. */
   private activeSlot: WeaponSlotId = 'slotA';
+  /** The gun in the hands, also while it goes down or comes up. */
   private raisedSlot: WeaponSlotId | null = null;
 
   private triggerHeld = false;
   private triggerPressPending = false;
   private triggerPressedAtMs = -Infinity;
-  private nextShotAtMs = 0;
+  /** Per gun: one that has just fired does not hold up the other. */
+  private nextShotAtMs: Record<WeaponSlotId, number> = { slotA: 0, slotB: 0 };
   private lastShotAtMs = -Infinity;
   private shotIndex = 0;
   private burstRemaining = 0;
 
   private rechamberStartedAtMs = 0;
   private rechamberUntilMs = 0;
-  private rechamberRestartPending = false;
+  /** A bolt cycle cut by a switch: it goes on from here once its gun is up again. */
+  private cutBolt: { slot: WeaponSlotId; doneMs: number; durationMs: number } | null = null;
 
+  // A switch: the shown gun goes down until `switchSwapAtMs`, then the wanted
+  // one comes up. The swap lies in the past if that gun was already in the hands.
   private switchActive = false;
-  private switchFromSlot: WeaponSlotId | null = null;
   private switchToSlot: WeaponSlotId | null = null;
-  private switchFromKind: WeaponKind | null = null;
-  private switchToKind: WeaponKind | null = null;
-  private switchStartedAtMs = 0;
-  private switchUntilMs = 0;
+  private switchSwapAtMs = 0;
+  private switchLowerMs = 0;
+  private switchRaiseMs = 0;
+  /** This switch began with empty hands. */
+  private switchFromUnarmed = false;
 
   private reloadSlot: WeaponSlotId | null = null;
   private reloadWeaponKind: WeaponKind | null = null;
@@ -216,6 +229,9 @@ export class WeaponSystem {
   private tempDirection = new THREE.Vector3();
   private tempSpreadRight = new THREE.Vector3();
   private tempSpreadUp = new THREE.Vector3();
+
+  /** `random` decides spread and recoil noise. */
+  constructor(private readonly random: RandomSource = gameRandom) {}
 
   /**
    * The trigger went down. Called from the input event, not the frame, so a
@@ -335,7 +351,6 @@ export class WeaponSystem {
     if (rechamberMs <= 0) {
       return;
     }
-    this.rechamberRestartPending = false;
     this.rechamberStartedAtMs = nowMs;
     this.rechamberUntilMs = nowMs + rechamberMs;
   }
@@ -351,86 +366,112 @@ export class WeaponSystem {
   }
 
   private isSwitching(nowMs: number) {
-    return this.switchActive &&
-      nowMs >= this.switchStartedAtMs &&
-      nowMs < this.switchUntilMs;
+    return this.switchActive && nowMs < this.switchSwapAtMs + this.switchRaiseMs;
   }
 
   private clearSwitchState() {
     this.switchActive = false;
-    this.switchFromSlot = null;
     this.switchToSlot = null;
-    this.switchFromKind = null;
-    this.switchToKind = null;
-    this.switchStartedAtMs = 0;
-    this.switchUntilMs = 0;
+    this.switchSwapAtMs = 0;
+    this.switchLowerMs = 0;
+    this.switchRaiseMs = 0;
+    this.switchFromUnarmed = false;
   }
 
+  /** How far the gun in the hands is down, at an even pace: 0 up, 1 away. */
+  private loweredAt(nowMs: number) {
+    if (!this.switchActive) {
+      return 0;
+    }
+    const toSwapMs = this.switchSwapAtMs - nowMs;
+    return clamp01(
+      toSwapMs > 0
+        ? 1 - toSwapMs / this.switchLowerMs
+        : this.switchToSlot === null
+        ? 1
+        : 1 + toSwapMs / this.switchRaiseMs,
+    );
+  }
+
+  /**
+   * Goes for a gun (null: empty hands), also in the middle of another switch:
+   * the last call wins. The gun in the hands goes on from where it is, so one
+   * that was only on its way down is back as fast as it left. False if there is
+   * nothing to do.
+   */
   private beginSwitchToSlot(slotId: WeaponSlotId | null, nowMs: number) {
     this.applyPendingSwitch(nowMs);
-    if (this.isSwitching(nowMs)) {
+
+    const wanted = slotId ? this.getSlotById(slotId) : null;
+    if (wanted && (!wanted.hasWeapon || !wanted.weaponId)) {
+      return false;
+    }
+    const shown = this.resolveRaisedSlotState() ? this.raisedSlot : null;
+    // Empty hands keep the gun they put away as the active one.
+    this.activeSlot = slotId ?? shown ?? this.activeSlot;
+    if (slotId === (this.switchActive ? this.switchToSlot : shown)) {
       return false;
     }
 
-    const currentRaisedSlot = this.resolveRaisedSlotState()
-      ? this.raisedSlot
-      : null;
-    const targetSlot = slotId ? this.getSlotById(slotId) : null;
-
-    if (slotId) {
-      if (!targetSlot?.hasWeapon || !targetSlot.weaponId) {
-        return false;
-      }
-      this.activeSlot = slotId;
+    const lowered = this.loweredAt(nowMs);
+    if (!this.switchActive) {
+      this.switchFromUnarmed = shown === null;
     }
-
-    if (currentRaisedSlot === slotId) {
-      return false;
+    if (shown === slotId) {
+      // On its way down: the same way back up.
+      this.switchRaiseMs = this.switchLowerMs;
+      this.switchSwapAtMs = nowMs - (1 - lowered) * this.switchRaiseMs;
+    } else {
+      const drawMs = wanted?.weaponId ? getWeapon(wanted.weaponId).equipMs : 0;
+      // From gun to gun, half of the time is the way down and half the way up.
+      this.switchLowerMs = !shown
+        ? 0
+        : wanted
+        ? (WEAPON_HOLSTER_DURATION_MS + drawMs) / 2
+        : WEAPON_HOLSTER_DURATION_MS;
+      this.switchRaiseMs = shown && wanted ? this.switchLowerMs : drawMs;
+      this.switchSwapAtMs = nowMs + (1 - lowered) * this.switchLowerMs;
     }
-
-    if (currentRaisedSlot && this.rechamberUntilMs > nowMs) {
-      this.clearRechamber();
-      this.rechamberRestartPending = true;
-    }
-
-    const drawMs = targetSlot?.weaponId ? getWeapon(targetSlot.weaponId).equipMs : 0;
-    const switchDurationMs = (currentRaisedSlot ? WEAPON_HOLSTER_DURATION_MS : 0) +
-      (slotId ? drawMs : 0);
-    if (switchDurationMs <= 0) {
-      return false;
-    }
-
-    if (this.reloadSlot && this.reloadSlot !== slotId) {
-      this.cancelReload();
-    }
-
     this.switchActive = true;
-    this.switchFromSlot = currentRaisedSlot;
     this.switchToSlot = slotId;
-    this.switchFromKind = currentRaisedSlot
-      ? this.getSlotById(currentRaisedSlot).weaponKind
-      : null;
-    this.switchToKind = targetSlot?.weaponKind ?? null;
-    this.switchStartedAtMs = nowMs;
-    this.switchUntilMs = nowMs + switchDurationMs;
-    this.resetSpray();
+
+    if (shown && this.rechamberUntilMs > nowMs) {
+      // After the last shot the reload works the bolt, and it starts anew.
+      if (this.getSlotById(shown).magAmmo > 0) {
+        this.cutBolt = {
+          slot: shown,
+          doneMs: nowMs - this.rechamberStartedAtMs,
+          durationMs: this.rechamberUntilMs - this.rechamberStartedAtMs,
+        };
+      }
+      this.clearRechamber();
+    }
+    this.cancelReload();
+    this.burstRemaining = 0;
+    this.triggerPressPending = false;
+    this.dryFireRunOutAtMs = null;
+    this.applyPendingSwitch(nowMs);
     return true;
   }
 
   private applyPendingSwitch(nowMs: number) {
-    if (!this.switchActive || nowMs < this.switchUntilMs) {
+    if (!this.switchActive || nowMs < this.switchSwapAtMs) {
       return;
     }
-    this.raisedSlot = this.switchToSlot &&
-        this.getSlotById(this.switchToSlot).hasWeapon
-      ? this.switchToSlot
-      : null;
-    const definition = this.resolveRaisedDefinition();
-    if (definition?.rechamberMs && this.rechamberRestartPending) {
-      this.startRechamber(nowMs, definition.rechamberMs);
+    if (this.raisedSlot !== this.switchToSlot) {
+      this.raisedSlot = this.switchToSlot;
+      this.shotIndex = 0;
     }
-    this.rechamberRestartPending = false;
+    if (this.isSwitching(nowMs)) {
+      return;
+    }
     this.clearSwitchState();
+    const { cutBolt } = this;
+    if (cutBolt && cutBolt.slot === this.raisedSlot) {
+      this.rechamberStartedAtMs = nowMs - cutBolt.doneMs;
+      this.rechamberUntilMs = this.rechamberStartedAtMs + cutBolt.durationMs;
+      this.cutBolt = null;
+    }
   }
 
   private applyPendingReloadCompletion(nowMs: number) {
@@ -547,8 +588,8 @@ export class WeaponSystem {
     this.tempSpreadUp.set(0, 1, 0);
     this.tempSpreadRight.crossVectors(direction, this.tempSpreadUp).normalize();
     this.tempSpreadUp.crossVectors(this.tempSpreadRight, direction).normalize();
-    const angle = Math.random() * Math.PI * 2;
-    const radius = Math.tan(coneDegrees * DEG) * Math.sqrt(Math.random());
+    const angle = this.random() * Math.PI * 2;
+    const radius = Math.tan(coneDegrees * DEG) * Math.sqrt(this.random());
     direction
       .addScaledVector(this.tempSpreadRight, Math.cos(angle) * radius)
       .addScaledVector(this.tempSpreadUp, Math.sin(angle) * radius)
@@ -635,15 +676,15 @@ export class WeaponSystem {
 
     // Catch-up loop so high fire rates stay exact at low frame rates.
     let guard = 0;
-    while (guard < 4 && this.wantsToFire(definition) && nowMs >= this.nextShotAtMs) {
+    while (guard < 4 && this.wantsToFire(definition) && nowMs >= this.nextShotAtMs[raisedSlotId]) {
       guard += 1;
       // A gun mid-spray keeps its exact cadence, an idle one fires when it was
       // clicked, so a late click never shortens the wait for the next shot.
       const earliestMs = this.triggerPressPending && this.burstRemaining <= 0
-        ? Math.max(this.nextShotAtMs, this.triggerPressedAtMs)
-        : this.nextShotAtMs;
+        ? Math.max(this.nextShotAtMs[raisedSlotId], this.triggerPressedAtMs)
+        : this.nextShotAtMs[raisedSlotId];
       const shotAtMs = earliestMs < nowMs - 100 ? nowMs : earliestMs;
-      this.fireOnce(definition, activeSlot, camera, nowMs, shotEvents);
+      this.fireOnce(definition, activeSlot, camera, nowMs, shotAtMs, shotEvents);
       this.lastShotAtMs = shotAtMs;
 
       if (definition.fireMode === 'burst' && definition.burst) {
@@ -654,10 +695,10 @@ export class WeaponSystem {
           // A click during the burst waits for the next one.
           this.burstRemaining -= 1;
         }
-        this.nextShotAtMs = shotAtMs +
+        this.nextShotAtMs[raisedSlotId] = shotAtMs +
           (this.burstRemaining > 0 ? definition.burst.intervalMs : definition.fireIntervalMs);
       } else {
-        this.nextShotAtMs = shotAtMs + definition.fireIntervalMs;
+        this.nextShotAtMs[raisedSlotId] = shotAtMs + definition.fireIntervalMs;
         this.triggerPressPending = false;
       }
 
@@ -669,7 +710,7 @@ export class WeaponSystem {
       if (activeSlot.magAmmo <= 0) {
         this.burstRemaining = 0;
         if (definition.fireMode === 'auto' && this.triggerHeld) {
-          this.dryFireRunOutAtMs = this.nextShotAtMs;
+          this.dryFireRunOutAtMs = this.nextShotAtMs[raisedSlotId];
         }
         this.beginReload(nowMs);
         break;
@@ -705,6 +746,7 @@ export class WeaponSystem {
     slot: WeaponSlotState,
     camera: THREE.Camera,
     nowMs: number,
+    shotAtMs: number,
     out: WeaponShotEvent[],
   ) {
     camera.getWorldPosition(this.tempOrigin);
@@ -721,8 +763,8 @@ export class WeaponSystem {
     const noise = definition.patternNoise +
       ((definition.patternNoiseLate ?? definition.patternNoise) - definition.patternNoise) * late;
     const recoilScale = this.crouched ? CROUCH_RECOIL_SCALE : 1;
-    const recoilPitch = (kickPitch + (Math.random() - 0.5) * noise) * DEG * recoilScale;
-    const recoilYaw = (kickYaw + (Math.random() - 0.5) * noise) * DEG * recoilScale;
+    const recoilPitch = (kickPitch + (this.random() - 0.5) * noise) * DEG * recoilScale;
+    const recoilYaw = (kickYaw + (this.random() - 0.5) * noise) * DEG * recoilScale;
     const pellets = Math.max(1, definition.pellets ?? 1);
 
     for (let pellet = 0; pellet < pellets; pellet += 1) {
@@ -733,6 +775,7 @@ export class WeaponSystem {
       }
       out.push({
         timestamp: nowMs,
+        firedAtMs: shotAtMs,
         shotIndex,
         pelletIndex: pellet,
         weaponId: definition.id,
@@ -754,7 +797,7 @@ export class WeaponSystem {
 
   /** Model archetype of the active gun, used for placeholder visuals, audio and camera. */
   getActiveWeapon(): WeaponKind {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return this.resolveActiveSlot().weaponKind ??
       this.slotA.weaponKind ??
       this.slotB.weaponKind ??
@@ -762,7 +805,7 @@ export class WeaponSystem {
   }
 
   getActiveWeaponId(): WeaponId | null {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return this.resolveActiveSlot().weaponId ??
       this.slotA.weaponId ??
       this.slotB.weaponId ??
@@ -770,18 +813,18 @@ export class WeaponSystem {
   }
 
   getRaisedWeapon(): WeaponKind | null {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return this.resolveRaisedWeaponKind();
   }
 
-  /** Slot of the raised gun (null when holstered); mirrors getRaisedWeapon. */
+  /** Slot of the gun in the hands, also during a switch (null: empty); mirrors getRaisedWeapon. */
   getRaisedSlot(): WeaponSlotId | null {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return this.resolveRaisedSlotState() ? this.raisedSlot : null;
   }
 
   getLoadoutState(): WeaponLoadoutState {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return {
       activeSlot: this.activeSlot,
       weaponRaised: this.isEquipped(),
@@ -794,34 +837,34 @@ export class WeaponSystem {
     return {
       activeSlot: this.activeSlot,
       loadout: this.getLoadoutState(),
-      reload: this.getReloadState(performance.now()),
+      reload: this.getReloadState(gameNow()),
     };
   }
 
   private activeWeaponChanged() {
     this.triggerHeld = false;
-    this.nextShotAtMs = 0;
+    this.nextShotAtMs.slotA = 0;
+    this.nextShotAtMs.slotB = 0;
     this.lastShotAtMs = -Infinity;
     this.resetSpray();
     this.clearRechamber();
-    this.rechamberRestartPending = false;
+    this.cutBolt = null;
+    // A switch under way ends here, with the gun it was going for.
+    if (this.switchActive) {
+      this.raisedSlot = this.switchToSlot;
+    }
     if (this.raisedSlot && !this.getSlotById(this.raisedSlot).hasWeapon) {
       this.raisedSlot = null;
     }
     this.clearSwitchState();
   }
 
-  setActiveSlot(slotId: WeaponSlotId): boolean {
-    const nowMs = performance.now();
-    const targetSlot = this.getSlotById(slotId);
-    if (!targetSlot.hasWeapon || !targetSlot.weaponId) {
-      return false;
-    }
-
-    this.activeSlot = slotId;
+  /** Takes this gun in hand. True if that starts or changes a switch. */
+  setActiveSlot(slotId: WeaponSlotId, nowMs = gameNow()): boolean {
     return this.beginSwitchToSlot(slotId, nowMs);
   }
 
+  /** Puts the gun away. True if that starts or changes a switch. */
   unarm(nowMs: number): boolean {
     return this.beginSwitchToSlot(null, nowMs);
   }
@@ -831,7 +874,7 @@ export class WeaponSystem {
     this.applyPendingSwitch(nowMs);
 
     const slotId = this.raisedSlot;
-    if (this.isReloading(nowMs) || !slotId) {
+    if (this.isReloading(nowMs) || this.isSwitching(nowMs) || !slotId) {
       return false;
     }
     const slot = this.getSlotById(slotId);
@@ -925,47 +968,40 @@ export class WeaponSystem {
     };
   }
 
+  /**
+   * How long the bolt of the gun in the hands has been cycling: it stands still
+   * during a switch that cut it and goes on from there. Infinity: not cycling.
+   */
+  getBoltElapsedMs(nowMs: number): number {
+    if (this.cutBolt && this.cutBolt.slot === this.raisedSlot) {
+      return this.cutBolt.doneMs;
+    }
+    return this.rechamberUntilMs > nowMs ? nowMs - this.rechamberStartedAtMs : Infinity;
+  }
+
   getSwitchState(nowMs: number): WeaponSwitchState {
     this.applyPendingSwitch(nowMs);
-    if (!this.switchActive) {
-      const active = this.resolveRaisedWeaponKind();
-      const activeSlot = this.resolveRaisedSlotState() ? this.raisedSlot : null;
-      return {
-        active: false,
-        progress: 1,
-        from: active,
-        to: active,
-        fromSlot: activeSlot,
-        toSlot: activeSlot,
-        fromHolstered: active === null,
-        toHolstered: active === null,
-        remainingMs: 0,
-      };
-    }
-
-    const duration = Math.max(1, this.switchUntilMs - this.switchStartedAtMs);
-    const elapsed = Math.max(0, nowMs - this.switchStartedAtMs);
+    const shownSlot = this.resolveRaisedSlotState() ? this.raisedSlot : null;
+    const active = this.switchActive;
     return {
-      active: true,
-      progress: Math.min(1, elapsed / duration),
-      from: this.switchFromKind,
-      to: this.switchToKind,
-      fromSlot: this.switchFromSlot,
-      toSlot: this.switchToSlot,
-      fromHolstered: this.switchFromSlot === null,
-      toHolstered: this.switchToSlot === null,
-      remainingMs: Math.max(0, this.switchUntilMs - nowMs),
+      active,
+      shownSlot,
+      toSlot: active ? this.switchToSlot : shownSlot,
+      lowered: this.loweredAt(nowMs),
+      remainingMs: active
+        ? Math.max(0, this.switchSwapAtMs + this.switchRaiseMs - nowMs)
+        : 0,
     };
   }
 
-  /** Equipped, or going from one gun straight to the other. */
+  /** A gun is in the hands, also one on its way out; one drawn with empty hands counts once it is up. */
   isArmed(): boolean {
     return this.isEquipped() ||
-      (this.switchActive && this.switchFromSlot !== null && this.switchToSlot !== null);
+      (this.switchActive && !this.switchFromUnarmed && this.resolveRaisedSlotState() !== null);
   }
 
   isEquipped(): boolean {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return !this.switchActive && this.resolveRaisedSlotState() !== null;
   }
 
@@ -976,11 +1012,12 @@ export class WeaponSystem {
     this.raisedSlot = null;
 
     this.triggerHeld = false;
-    this.nextShotAtMs = 0;
+    this.nextShotAtMs.slotA = 0;
+    this.nextShotAtMs.slotB = 0;
     this.lastShotAtMs = -Infinity;
     this.resetSpray();
     this.clearRechamber();
-    this.rechamberRestartPending = false;
+    this.cutBolt = null;
     this.clearSwitchState();
     this.cancelReload();
     this.dryFirePressPending = false;

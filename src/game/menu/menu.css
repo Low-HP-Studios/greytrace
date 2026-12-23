@@ -1137,6 +1137,7 @@ html {
   border-right: 1px solid var(--gt-line);
   background: var(--gt-graphite-950);
   overflow-y: auto;
+  container-type: inline-size;
   animation: gt-slide-in 260ms var(--gt-ease) both;
 }
 
@@ -1148,7 +1149,8 @@ html {
 
 .gt-settings-title {
   margin: 0;
-  font-size: clamp(3.2rem, 8vh, 5.6rem);
+  /* "Settings" is 3.55em wide: 27cqi keeps it inside the rail at every size. */
+  font-size: min(clamp(3.2rem, 8vh, 5.6rem), 27cqi);
   font-weight: 900;
 }
 

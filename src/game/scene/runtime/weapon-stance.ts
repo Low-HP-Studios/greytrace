@@ -8,6 +8,7 @@ import {
   isBodyAnchor,
   type PalmStyle,
   type ReloadFrame,
+  type GunAnchor,
 } from "../../weapons/reload-choreography";
 import {
   type ArmChain,
@@ -710,6 +711,12 @@ function applyReloadHand(
     out.leftWrist.add(_arc);
     _contact.add(_arc);
   }
+  if (reload.release > 0) {
+    // Cut short: back onto the grip from wherever it was.
+    out.leftWrist.lerp(_gripPose.wrist, reload.release);
+    out.leftQuat.slerp(_gripPose.quat, reload.release);
+    _contact.lerp(_gripPose.contact, reload.release);
+  }
 
   out.handMoving = !isBodyAnchor(reload.handFrom) && !isBodyAnchor(reload.handTo) &&
     reload.handFrom !== reload.handTo && b > 0 && b < 1;
@@ -958,7 +965,8 @@ const FIRST_PERSON_RELOAD_PITCH = THREE.MathUtils.degToRad(6);
  * the gun's right +Z) from its stance pose into the reload pose. `basis` is
  * the camera's rotation in first person (forward -Z, right +X), else the
  * chest's character frame (+X the body's left, +Z forward). Run before the
- * arms are solved, so both hands follow.
+ * arms are solved, so both hands follow. `share`: how much of it, for a gun in
+ * a kept pose (PlayerMotion.keptShare), whose hand is already in the reload pose.
  */
 export function applyReloadGunPose(
   weaponGroup: THREE.Object3D,
@@ -966,6 +974,7 @@ export function applyReloadGunPose(
   basis: THREE.Quaternion,
   firstPerson: boolean,
   scale: number,
+  share = 1,
 ) {
   if (!reload.active) return;
   // Muzzle towards the body (yaw), up or down (pitch), top rolled to the right
@@ -975,9 +984,9 @@ export function applyReloadGunPose(
   const pitch = firstPerson ? reload.pitch * 0.5 + FIRST_PERSON_RELOAD_PITCH * reload.weight : reload.pitch;
   const roll = firstPerson ? reload.roll * 0.7 : reload.roll;
   weaponGroup.quaternion
-    .multiply(_reloadQuat.setFromAxisAngle(GROUP_Y, yaw))
-    .multiply(_reloadQuat.setFromAxisAngle(GROUP_Z, pitch))
-    .multiply(_reloadQuat.setFromAxisAngle(GROUP_X, roll));
+    .multiply(_reloadQuat.setFromAxisAngle(GROUP_Y, yaw * share))
+    .multiply(_reloadQuat.setFromAxisAngle(GROUP_Z, pitch * share))
+    .multiply(_reloadQuat.setFromAxisAngle(GROUP_X, roll * share));
   if (firstPerson) {
     _reloadOffset.set(
       -(reload.center * 0.5 + FIRST_PERSON_RELOAD_LIFT.x * reload.weight),
@@ -987,7 +996,7 @@ export function applyReloadGunPose(
   } else {
     _reloadOffset.set(reload.center, reload.up, reload.forward).multiplyScalar(scale);
   }
-  weaponGroup.position.add(_reloadOffset.applyQuaternion(basis));
+  weaponGroup.position.add(_reloadOffset.multiplyScalar(share).applyQuaternion(basis));
 }
 
 // ── Keep the gun within reach (first person, and the heavy's hip carry) ──
@@ -1015,11 +1024,70 @@ function overreach(chain: ArmChain, wrist: THREE.Vector3, forward: THREE.Vector3
   return (distance - reach) / forwardShare;
 }
 
+const _restWrist = new THREE.Vector3();
+const _slidWrist = new THREE.Vector3();
+/**
+ * How much further back (metres) the running reload holds the gun than the
+ * front grip needs it. Cut short, it lets go of this and asks for no more: on
+ * its way down the magazine would soon be out of reach and jerk the gun back.
+ */
+let _reloadSlide = 0;
+
+/** The left wrist at one of the reload's points on the gun, the parts at rest (the magazine: all the way out). */
+function anchorWristAtRest(gun: LoadedGun, anchor: GunAnchor, scale: number, out: THREE.Vector3): boolean {
+  const rig = gun.parts.reload;
+  if (anchor === "mag") {
+    if (!gun.rig.mag) return false;
+    if (rig.magGrab) _anchorLocal.copy(rig.magGrab);
+    else _anchorLocal.copy(gun.rig.mag).y -= rig.magGrabDepth;
+    _anchorLocal.y -= rig.magDropM;
+    palmFrame("under");
+  } else {
+    const point = rig.anchors[anchor];
+    if (!point) return false;
+    _anchorLocal.copy(point.rest);
+    palmFrame(point.palm);
+  }
+  wristFromContact(_anchorLocal.applyMatrix4(gun.rig.root.matrixWorld), _d, _n, scale, out);
+  return true;
+}
+
+/** How far the gun has to slide back for the strong hand and, if given, a left wrist (metres, at most `maxPull`). */
+function reachPull(
+  skeleton: StanceSkeleton,
+  rightWrist: THREE.Vector3,
+  leftWrist: THREE.Vector3 | null,
+  forward: THREE.Vector3,
+  amount: number,
+  maxPull: number,
+  reachShare: number,
+) {
+  let pulled = 0;
+  for (let pass = 0; pass < 2; pass += 1) {
+    let pull = 0;
+    if (skeleton.right) {
+      _slidWrist.copy(rightWrist).addScaledVector(forward, -pulled);
+      pull = Math.max(pull, overreach(skeleton.right, _slidWrist, forward, reachShare));
+    }
+    if (skeleton.left && leftWrist) {
+      _slidWrist.copy(leftWrist).addScaledVector(forward, -pulled);
+      pull = Math.max(pull, overreach(skeleton.left, _slidWrist, forward, reachShare));
+    }
+    pulled += Math.min(pull * amount, maxPull - pulled);
+  }
+  return pulled;
+}
+
 /**
  * If either wrist would have to stretch past a natural reach, slide the gun
  * back against `forward` (the view in first person, scaled by `amount` so the
- * ADS pose stays exact; the barrel for the heavy's hip carry). The targets
- * are recomputed for the moved gun. `maxPull` caps the slide (metres).
+ * ADS pose stays exact; the barrel in third person). The targets are
+ * recomputed for the moved gun. `maxPull` caps the slide (metres).
+ *
+ * In a reload the gun must not follow the left hand to the magazine and back.
+ * It goes with the reload pose from where the front grip needs it to the one
+ * place from which the hand reaches everything it does on the gun, stays
+ * there, and goes back with the pose.
  */
 export function fitGunToReach(
   skeleton: StanceSkeleton,
@@ -1032,27 +1100,31 @@ export function fitGunToReach(
   amount: number,
   targets: GunHandTargets,
   maxPull = Infinity,
-  /** How much the left hand counts (a reload's left hand leaves the gun: it mustn't drag it in). */
-  leftShare = 1,
   /** Wrist distance from the shoulder (share of the arm) past which the gun is pulled in. */
   reachShare = MAX_CARRY_REACH,
 ) {
-  let pulled = 0;
-  for (let pass = 0; pass < 2; pass += 1) {
-    let pull = 0;
-    if (skeleton.right) pull = Math.max(pull, overreach(skeleton.right, targets.rightWrist, forward, reachShare));
-    if (skeleton.left && targets.hasLeft && leftShare > 0) {
-      pull = Math.max(pull, overreach(skeleton.left, targets.leftWrist, forward, reachShare) * leftShare);
+  const right = targets.rightWrist;
+  const reloading = reload !== null && reload.weaponId === gun.id && targets.hasLeft;
+  // In a reload the last computeGunHandTargets left the grip's own hand in _gripPose.
+  const carryWrist = reloading ? _gripPose.wrist : targets.hasLeft ? targets.leftWrist : null;
+  let pull = reachPull(skeleton, right, carryWrist, forward, amount, maxPull, reachShare);
+  if (reloading) {
+    if (reload.release === 0) {
+      let hold = 0;
+      for (const anchor of reload.reach) {
+        if (!anchorWristAtRest(gun, anchor, scale, _restWrist)) continue;
+        hold = Math.max(hold, reachPull(skeleton, right, _restWrist, forward, amount, maxPull, reachShare));
+      }
+      _reloadSlide = hold - pull;
     }
-    pull = Math.min(pull * amount, maxPull - pulled);
-    // Any pull is applied (a minimum step would make the gun jump when it starts).
-    if (pull < 1e-5) return;
-    pulled += pull;
-    ikCorrections.reachPull += pull * 1000;
-    weaponGroup.position.addScaledVector(forward, -pull);
-    weaponGroup.updateMatrixWorld(true);
-    computeGunHandTargets(skeleton, gun, weaponGroup, handAttach, scale, reload, targets);
+    pull += _reloadSlide * reload.weight;
   }
+  // Any pull is applied (a minimum step would make the gun jump when it starts).
+  if (pull < 1e-5) return;
+  ikCorrections.reachPull += pull * 1000;
+  weaponGroup.position.addScaledVector(forward, -pull);
+  weaponGroup.updateMatrixWorld(true);
+  computeGunHandTargets(skeleton, gun, weaponGroup, handAttach, scale, reload, targets);
 }
 
 // ── Third person: swing the gun about the grip into the support hand's reach ──

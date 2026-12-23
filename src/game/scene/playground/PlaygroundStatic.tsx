@@ -14,6 +14,7 @@ import { createBlockMaterial, createBlockShadowMaterial } from "../block-materia
 import { MAP_COLORS } from "../map-palette";
 import { LINE_SEGMENT_M, patchLinePaint } from "./line-paint";
 import { NUMBER_BOARD_BASE, SIGN_FACE_RAISE, signBottom, SIGN_FRAMES } from "./sign-frames";
+import { WallNote } from "./WallNote";
 
 /**
  * Playground dressing the player walks through: the floor markings (walkway,
@@ -264,6 +265,7 @@ export function PlaygroundStatic({ shadows }: { shadows: boolean }) {
           polygonOffsetUnits={-4}
         />
       </mesh>
+      <WallNote />
     </group>
   );
 }

@@ -554,6 +554,11 @@ export class AudioManager {
     this.gunSounds?.endRun(cutAction);
   }
 
+  /** The rest of a bolt cycle that a weapon switch had cut (ms after its shot). */
+  resumeBolt(id: WeaponId | null, elapsedMs: number) {
+    if (id && this.context?.state === 'running') this.gunSounds?.resumeBolt(id, elapsedMs / 1000);
+  }
+
   /**
    * True once this gun's reload cues have loaded (with its shots, see
    * preloadGunSounds). While true, `playReload` stays silent for the gun so the

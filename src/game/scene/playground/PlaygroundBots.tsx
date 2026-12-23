@@ -13,6 +13,7 @@ import {
   type TargetVisualRegistryRef,
   useTargetCharacterAsset,
 } from "../../target-logic";
+import { type TargetStore, useTargets } from "../../targets/target-store";
 import type { CharacterMotion, TargetColor, TargetState } from "../../types";
 import { type GunGrip, getBodyGrips } from "../../weapons/grips";
 import { type CharacterModelOverride, normalizeBoneName } from "../CharacterModel";
@@ -20,6 +21,16 @@ import { type GtClipName, isLocomotionGtClip } from "../character-clip-set";
 import { HITBOX_DEBUG_ENABLED } from "../hitbox-debug";
 import { ClipCrossfade } from "../runtime/clip-crossfade";
 import { useTargetHitFlash } from "../target-look";
+import {
+  findProbeBone,
+  findProbeJoints,
+  probeClips,
+  probeMatrix,
+  probeTurns,
+  registerProbeLod,
+  registerProbeReset,
+  registerProbeSource,
+} from "../runtime/behaviour-probe";
 import {
   attachTargetAnimLod,
   beginTargetAnimLodFrame,
@@ -416,6 +427,38 @@ const BotActor = memo(function BotActor({
     };
   }, [character, target.id, visualRegistryRef]);
 
+  // Dev (?behaviour): what this bot shows, and its sim from a known start.
+  useEffect(() => registerProbeLod(target.id, lodRef.current), [target.id]);
+  useEffect(() => {
+    const [x, , z] = target.position;
+    return registerProbeReset(`bot:${target.id}`, () => {
+      Object.assign(sim, createBotSim(PATTERN_BY_ID.get(target.id) ?? "adad", x, z, target.facingYaw));
+      ownMotion?.start(sim);
+    });
+  }, [ownMotion, sim, target.facingYaw, target.id, target.position]);
+  useEffect(() => {
+    const head = findProbeBone(character, "Head");
+    const joints = character ? findProbeJoints(character) : [];
+    return registerProbeSource("bots", target.id, () => {
+      const mixer = mixerRef.current;
+      if (!mixer || !head || !handBone || !guns) return null;
+      guns.getMatrixAt(gunIndex, _gunMatrix);
+      return {
+        visible: groupRef.current?.visible,
+        sim: { ...sim },
+        clip: currentClipRef.current,
+        mixerTime: mixer.time,
+        clips: probeClips(mixer),
+        head: probeMatrix(head.matrixWorld),
+        hand: probeMatrix(handBone.matrixWorld),
+        gun: probeMatrix(_gunMatrix),
+        joints: probeTurns(joints),
+        ownMotion: ownMotion !== null,
+        wait: lodRef.current.wait,
+      };
+    });
+  }, [character, gunIndex, guns, handBone, ownMotion, sim, target.id]);
+
   useFrame((state, delta) => {
     const group = groupRef.current;
     const mixer = mixerRef.current;
@@ -456,6 +499,7 @@ const BotActor = memo(function BotActor({
         ownMotion.stepFall(mixer, delta);
         return;
       }
+      // eslint-disable-next-line no-restricted-syntax -- real time: only tells frames apart
       beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
       const step = stepMotionLod(lodRef.current, group, camera, delta, false);
       if (step > 0) ownMotion.step(sim, step);
@@ -487,6 +531,7 @@ const BotActor = memo(function BotActor({
       if (guns) placeBotGun(guns, gunIndex, handBone, gunAttach, true, group.scale.x, grip !== null);
       return;
     }
+    // eslint-disable-next-line no-restricted-syntax -- real time: only tells frames apart
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
     const step = stepTargetAnimLod(lodRef.current, group, camera, delta, dead || reveal < 0.999);
     if (step > 0) {
@@ -518,7 +563,7 @@ const BotActor = memo(function BotActor({
 });
 
 export function PlaygroundBots({
-  targets,
+  store,
   shadows,
   reveal,
   color,
@@ -528,7 +573,7 @@ export function PlaygroundBots({
   motion,
   active,
 }: {
-  targets: readonly TargetState[];
+  store: TargetStore;
   shadows: boolean;
   reveal: number;
   /** Clothing colour (settings). */
@@ -541,6 +586,7 @@ export function PlaygroundBots({
   /** The bot arena section is on. */
   active: boolean;
 }) {
+  const targets = useTargets(store);
   const asset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride, BOT_CLIPS);
   const guns = useBotGuns(PLAYGROUND_BOTS.length, shadows);
   // The bots wear the player's body, so they hold the gun the way it does.

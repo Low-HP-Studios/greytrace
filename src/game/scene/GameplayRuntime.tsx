@@ -11,6 +11,21 @@ import {
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { updatePresentationCamera } from "./runtime/presentation-camera";
+import { countProbeRender } from "./runtime/perf-probe";
+import {
+  BEHAVIOUR_PROBE_ENABLED,
+  findProbeBone,
+  findProbeJoints,
+  probeClips,
+  probeLocal,
+  probeMatrix,
+  probeNumbers,
+  probePosition,
+  recordFrame,
+  recordShot,
+  registerProbeReset,
+  registerProbeSource,
+} from "./runtime/behaviour-probe";
 import { type AudioVolumeSettings, sharedAudioManager } from "../Audio";
 import {
   type PlayerControllerApi,
@@ -22,6 +37,7 @@ import {
   type TargetRaycastHit,
   type TargetVisualHandle,
 } from "../target-logic";
+import { type TargetStore, useTargetBlockers } from "../targets/target-store";
 import {
   HITBOX_DEBUG_ENABLED,
   hitboxDebugApi,
@@ -34,6 +50,7 @@ import {
   type WeaponSlotId,
   type WeaponShotEvent,
   WeaponSystem,
+  type WeaponSwitchState,
 } from "../Weapon";
 import type {
   GameSettings,
@@ -41,7 +58,6 @@ import type {
   PlayerSnapshot,
   ScenePresentation,
   TargetColor,
-  TargetState,
   WeaponAlignmentOffset,
 } from "../types";
 import {
@@ -51,6 +67,7 @@ import {
   resolveTraversalHandPlant,
 } from "../movement";
 import type { MovementActionKind } from "../PlayerController";
+import { gameNow } from "../game-clock";
 import type { GtMovementActionClip } from "./character-clip-set";
 
 import {
@@ -62,7 +79,7 @@ import {
 import { ShotEffects } from "./ShotEffects";
 import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
-import { ReloadChoreographer, reloadHandOnGun } from "../weapons/reload-choreography";
+import { ReloadChoreographer } from "../weapons/reload-choreography";
 import {
   BULLET_HIT_EPSILON,
   CANVAS_CAMERA,
@@ -115,7 +132,6 @@ import {
   updateCharacterWeaponMesh,
   resolveDisplayedSlot,
   resolveSwitchPoseBlend,
-  shouldShowBackWeapon,
 } from "./runtime/weapon-visuals";
 import {
   applyReloadGunPose,
@@ -139,10 +155,10 @@ import { beginIkCorrections } from "./runtime/ik-corrections";
 import { applyFingerFit, recordHandJitter } from "./runtime/finger-fit";
 import { GripFingers } from "./runtime/grip-fingers";
 import { isShoulderedStance } from "../weapons/stances";
-import { toViewModelPoint, updateViewModelScale } from "./runtime/view-model";
+import { toViewModelPoint, updateViewModelScale, viewModelScale } from "./runtime/view-model";
 import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzzle-flash";
 import { shotVisuals } from "./runtime/shot-visuals";
-import { PEEK_MAX_PULL, shoulderOutOfView, turnShouldersInPeek } from "./runtime/peek-shoulders";
+import { PEEK_MAX_PULL, shoulderOutOfView, tipShoulderToReach, turnShouldersInPeek } from "./runtime/peek-shoulders";
 import { PlayerMotion } from "./runtime/player-motion";
 import { registerShadowCaster } from "./runtime/shadow-casters";
 import {
@@ -246,10 +262,8 @@ type GameplayRuntimeProps = {
   movement: MovementProfileSettings;
   loadout: WeaponLoadout;
   targetColor: TargetColor;
-  targets: TargetState[];
+  targetStore: TargetStore;
   targetVisualRegistryRef: MutableRefObject<Map<string, TargetVisualHandle>>;
-  onTargetHit: (targetId: string, damage: number, nowMs: number) => void;
-  onResetTargets: () => void;
   onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
   onWeaponEquippedChange: (equipped: boolean) => void;
   onActiveWeaponChange: (weapon: WeaponKind) => void;
@@ -304,7 +318,12 @@ const _stancePlacement: WeaponStancePlacement = {
 const _pistolPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _chestFramePos = new THREE.Vector3();
 const _chestFrameQuat = new THREE.Quaternion();
-const _holsterPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), reach: 1 };
+const _holsterPose = {
+  position: new THREE.Vector3(),
+  quaternion: new THREE.Quaternion(),
+  reach: 1,
+  turn: new THREE.Quaternion(0, 0, 0, 0),
+};
 const _holsterOffset = new THREE.Vector3();
 const _thighAnchor = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _cameraForward = new THREE.Vector3();
@@ -358,6 +377,7 @@ const MUZZLE_BLOCK_MARGIN = 0.05;
 /** Base fields for dev test shots (?hitboxes) fired when no real shot is in the frame. */
 const DEBUG_SHOT_TEMPLATE: WeaponShotEvent = {
   timestamp: 0,
+  firedAtMs: 0,
   shotIndex: 0,
   pelletIndex: 0,
   weaponId: "arc",
@@ -387,10 +407,8 @@ export const GameplayRuntime = forwardRef<
   movement,
   loadout,
   targetColor,
-  targets,
+  targetStore,
   targetVisualRegistryRef,
-  onTargetHit,
-  onResetTargets,
   onPlayerSnapshot,
   onWeaponEquippedChange,
   onActiveWeaponChange,
@@ -399,6 +417,7 @@ export const GameplayRuntime = forwardRef<
   onCriticalAssetsReadyChange,
   characterOverride,
 }: GameplayRuntimeProps, ref) {
+  countProbeRender("runtimeRenders");
   const camera = useThree((state) => state.camera);
   const viewHeight = useThree((state) => state.size.height);
   const scene = useThree((state) => state.scene);
@@ -470,9 +489,6 @@ export const GameplayRuntime = forwardRef<
   const reloadLookRef = useRef(0);
   const audioRef = useRef(sharedAudioManager);
   const controllerRef = useRef<PlayerControllerApi | null>(null);
-  const targetsRef = useRef(targets);
-  const targetRevealRef = useRef(presentation.targetReveal);
-  targetRevealRef.current = presentation.targetReveal;
   const latestControllerSnapshotRef = useRef<PlayerSnapshot | null>(null);
   // Last HUD-relevant weapon values sent up (compared field by field, no
   // per-frame string building). [magA, reserveA, magB, reserveB, reloadActive,
@@ -483,8 +499,6 @@ export const GameplayRuntime = forwardRef<
   );
 
   const playerSnapshotCallbackRef = useRef(onPlayerSnapshot);
-  const targetHitCallbackRef = useRef(onTargetHit);
-  const resetTargetsCallbackRef = useRef(onResetTargets);
   const weaponEquippedCallbackRef = useRef(onWeaponEquippedChange);
   const activeWeaponCallbackRef = useRef(onActiveWeaponChange);
   const sniperRechamberCallbackRef = useRef(onSniperRechamberChange);
@@ -533,7 +547,6 @@ export const GameplayRuntime = forwardRef<
   const characterMuzzleRef = useRef<THREE.Mesh>(null);
 
   const tempEndRef = useRef(new THREE.Vector3());
-  const tempLookDirRef = useRef(new THREE.Vector3());
   const tempAimPointRef = useRef(new THREE.Vector3());
   const tempFireDirectionRef = useRef(new THREE.Vector3());
   const tempTracerOriginRef = useRef(new THREE.Vector3());
@@ -551,6 +564,14 @@ export const GameplayRuntime = forwardRef<
   const bulletHittableMeshesRef = useRef<THREE.Object3D[]>([]);
   const bulletHittableMeshesDirtyRef = useRef(true);
   const lastSniperRechamberActiveRef = useRef<boolean | null>(null);
+  /** The switch state of the last frame. */
+  const lastSwitchRef = useRef<WeaponSwitchState>({
+    active: false,
+    shownSlot: null,
+    toSlot: null,
+    lowered: 0,
+    remainingMs: 0,
+  });
   const lastReloadActiveRef = useRef<boolean | null>(null);
   const lastReloadWeaponKindRef = useRef<WeaponKind | null>(null);
   const characterWeaponAttachBoneRef = useRef<THREE.Bone | null>(null);
@@ -601,15 +622,9 @@ export const GameplayRuntime = forwardRef<
     lastNormalizedTime: 0,
     clip: null,
   });
-  const stepsBeforeSometimesRef = useRef(createSometimesStepWindow());
-  const returningFreezePosRef = useRef(new THREE.Vector3());
-  const returningFreezeLookRef = useRef(new THREE.Vector3());
-  const lastPhaseRef = useRef(presentation.phase);
+  /** Set by resetForMenu on mount; a random draw here would repeat on every render. */
+  const stepsBeforeSometimesRef = useRef(0);
 
-
-  useEffect(() => {
-    targetsRef.current = targets;
-  }, [targets]);
 
   // Dev (?hitboxes): place the player and read the camera, for scripted shots.
   useEffect(() => {
@@ -618,7 +633,7 @@ export const GameplayRuntime = forwardRef<
     debug.pose = (x: number, y: number, z: number, yaw: number, pitch = 0) => {
       controllerRef.current?.setPose(new THREE.Vector3(x, y, z), yaw, pitch);
     };
-    debug.resetHp = () => resetTargetsCallbackRef.current();
+    debug.resetHp = () => targetStore.reset();
     // A bullet-stopping box, for occlusion tests; returns a remover.
     debug.wall = (x: number, y: number, z: number, w: number, h: number, d: number) => {
       const wall = new THREE.Mesh(
@@ -647,19 +662,143 @@ export const GameplayRuntime = forwardRef<
       delete debug.wall;
       delete debug.camera;
     };
-  }, [camera, scene]);
+  }, [camera, scene, targetStore]);
+
+  // Dev (?behaviour): what the player, the gun and the camera show after a frame.
+  useEffect(() => {
+    if (!BEHAVIOUR_PROBE_ENABLED) return undefined;
+    const perspective = camera as THREE.PerspectiveCamera;
+    const bones = [
+      "Head", "Spine2", "LeftHand", "RightHand", "LeftFoot", "RightFoot",
+      "LeftHandIndex3", "RightHandIndex3",
+    ].map((name) => [name, findProbeBone(characterModel, name)] as const);
+    const joints = characterModel && findProbeJoints(characterModel);
+    const shown = (object: THREE.Object3D | null) =>
+      object?.visible ? probeMatrix(object.matrixWorld) : null;
+    const removers = [
+      registerProbeReset("footsteps", () => {
+        stepsBeforeSometimesRef.current = createSometimesStepWindow();
+      }),
+      registerProbeSource("player", "movement", () => {
+        const player = controllerRef.current;
+        return player && {
+          position: player.getPosition().toArray(),
+          velocity: player.getPlanarVelocity().toArray(),
+          speed: player.getPlanarSpeed(),
+          verticalVelocity: player.getVerticalVelocity(),
+          input: player.getMoveInput().toArray(),
+          grounded: player.isGrounded(),
+          moving: player.isMoving(),
+          crouched: player.isCrouched(),
+          sprinting: player.isSprinting(),
+          walking: player.isWalkPressed(),
+          tier: player.getMovementTier(),
+          slide: { ...player.getSlideState() },
+          action: { ...player.getMovementAction() },
+        };
+      }),
+      registerProbeSource("player", "aim", () => {
+        const player = controllerRef.current;
+        return player && {
+          yaw: player.getYaw(),
+          aimYaw: player.getAimYaw(),
+          pitch: player.getPitch(),
+          bodyYaw: player.getBodyYaw(),
+          headYaw: player.getHeadYawOffset(),
+          lean: player.getLeanValue(),
+          view: player.getViewModeLerp(),
+          firstPerson: player.isFirstPerson(),
+          ads: player.isADS(),
+          adsBlend: player.getAdsLerp(),
+        };
+      }),
+      registerProbeSource("player", "camera", () => ({
+        position: camera.position.toArray(),
+        rotation: camera.quaternion.toArray(),
+        fov: perspective.fov,
+        near: perspective.near,
+        viewModelScale: viewModelScale.value,
+      })),
+      registerProbeSource("player", "weapon", () => {
+        const weapon = weaponRef.current;
+        const nowMs = gameNow();
+        const hidden = weapon as unknown as Record<string, unknown>;
+        const { slotA, slotB, activeSlot, weaponRaised } = weapon.getLoadoutState();
+        return {
+          id: weapon.getActiveWeaponId(),
+          activeSlot,
+          weaponRaised,
+          ammo: [slotA.magAmmo, slotB.magAmmo],
+          reload: { ...weapon.getReloadState(nowMs) },
+          bolt: { ...weapon.getSniperRechamberState(nowMs) },
+          switch: { ...weapon.getSwitchState(nowMs) },
+          spread: weapon.getCurrentSpreadDegrees(nowMs),
+          aiming: hidden.aiming,
+          triggerHeld: hidden.triggerHeld,
+          shotIndex: hidden.shotIndex,
+          burstRemaining: hidden.burstRemaining,
+        };
+      }),
+      registerProbeSource("player", "clips", () => {
+        const mixer = characterModel?.userData.__mixer as THREE.AnimationMixer | undefined;
+        return mixer ? { mixerTime: mixer.time, clips: probeClips(mixer) } : null;
+      }),
+      registerProbeSource("player", "pose", () =>
+        characterModel && {
+          root: playerCharacterRef.current && probeMatrix(playerCharacterRef.current.matrixWorld),
+          visible: playerCharacterRef.current?.visible,
+          ...Object.fromEntries(bones.map(([name, bone]) => [name, bone && probePosition(bone)])),
+        }),
+      // Every bone's own turn: the clips and the motion made by code both end here.
+      registerProbeSource("player", "joints", () => joints && Object.fromEntries(joints.map((bone) =>
+        [bone.name, bone === joints[0] ? probeLocal(bone) : bone.quaternion.toArray()]
+      ))),
+      registerProbeSource("player", "motion", () => probeNumbers(playerMotion)),
+      registerProbeSource("player", "gun", () => ({
+        held: shown(characterWeaponRef.current),
+        muzzle: characterMuzzleRef.current && probeMatrix(characterMuzzleRef.current.matrixWorld),
+        backA: shown(backSlotARef.current),
+        backB: shown(backSlotBRef.current),
+        flash: characterMuzzleRef.current?.visible,
+      })),
+      // Read off the materials, so it is what the shader gets.
+      registerProbeSource("player", "body", () => {
+        const body = fpBodyRef.current;
+        return body && {
+          headHide: body.headHide.value,
+          headPivot: body.headPivot.value.toArray(),
+          armFade: body.armFade.value,
+          visible: Object.fromEntries(body.materials.map((material, index) =>
+            [`${index}-${material.name}`, material.visible]
+          )),
+        };
+      }),
+      ...([["slotA", guns.slotA], ["slotB", guns.slotB]] as const).map(([slot, gun]) =>
+        registerProbeSource("gunParts", slot, () => {
+          if (!gun) return null;
+          const { trigger, bolt, pump, cylinder, hammer, mag, crane, cover } = gun.parts;
+          const moving = { trigger, bolt, pump, cylinder, hammer, mag, crane, cover };
+          return {
+            id: gun.id,
+            inHand: gun.hand.visible,
+            // Everything but the reticle is hidden behind a magnified optic.
+            drawn: gun.rig.scopeHidden.every((object) => object.visible),
+            finish: gun.finish.probe(gun.hand),
+            ...Object.fromEntries(Object.entries(moving).map(([name, part]) =>
+              [name, part ? probeLocal(part.node) : "none"]
+            )),
+          };
+        })
+      ),
+    ];
+    return () => {
+      for (const remove of removers) remove();
+    };
+  }, [camera, characterModel, guns.slotA, guns.slotB, playerMotion]);
 
   useEffect(() => {
     playerSnapshotCallbackRef.current = onPlayerSnapshot;
   }, [onPlayerSnapshot]);
-
-  useEffect(() => {
-    targetHitCallbackRef.current = onTargetHit;
-  }, [onTargetHit]);
-
-  useEffect(() => {
-    resetTargetsCallbackRef.current = onResetTargets;
-  }, [onResetTargets]);
 
   useEffect(() => {
     weaponEquippedCallbackRef.current = onWeaponEquippedChange;
@@ -820,7 +959,7 @@ export const GameplayRuntime = forwardRef<
       return;
     }
 
-    const nowMs = performance.now();
+    const nowMs = gameNow();
     playerSnapshotCallbackRef.current({
       ...baseSnapshot,
       weaponLoadout: weaponRef.current.getLoadoutState(),
@@ -831,43 +970,32 @@ export const GameplayRuntime = forwardRef<
   const handleAction = useCallback(
     (action: string) => {
       const weapon = weaponRef.current;
-      if (action === "equipRifle") {
-        audioRef.current.cancelReload();
-        audioRef.current.stopReloadCues();
-        audioRef.current.cancelSniperShelling();
-        audioRef.current.endGunRun(true);
-        weapon.setActiveSlot("slotA");
-        emitPlayerSnapshot();
-        return;
-      }
-      if (action === "equipSniper") {
-        audioRef.current.cancelReload();
-        audioRef.current.stopReloadCues();
-        audioRef.current.cancelSniperShelling();
-        audioRef.current.endGunRun(true);
-        weapon.setActiveSlot("slotB");
-        emitPlayerSnapshot();
-        return;
-      }
-      if (action === "unarm") {
-        audioRef.current.cancelReload();
-        audioRef.current.stopReloadCues();
-        audioRef.current.cancelSniperShelling();
-        audioRef.current.endGunRun(true);
-        weapon.unarm(performance.now());
-        emitPlayerSnapshot();
+      if (action === "equipRifle" || action === "equipSniper" || action === "unarm") {
+        const nowMs = gameNow();
+        const boltOpen = weapon.getSniperRechamberState(nowMs).active;
+        const switched = action === "unarm"
+          ? weapon.unarm(nowMs)
+          : weapon.setActiveSlot(action === "equipRifle" ? "slotA" : "slotB", nowMs);
+        // The key of the gun already in hand cuts nothing, so its sounds go on.
+        if (switched) {
+          audioRef.current.cancelReload();
+          audioRef.current.stopReloadCues();
+          audioRef.current.cancelSniperShelling();
+          audioRef.current.endGunRun(boltOpen);
+          emitPlayerSnapshot();
+        }
         return;
       }
       if (action === "reload") {
-        weapon.beginReload(performance.now());
+        weapon.beginReload(gameNow());
         emitPlayerSnapshot();
         return;
       }
       if (action === "reset") {
-        resetTargetsCallbackRef.current();
+        targetStore.reset();
       }
     },
-    [emitPlayerSnapshot],
+    [emitPlayerSnapshot, targetStore],
   );
 
   const handlePlayerSnapshot = useCallback((snapshot: PlayerSnapshot) => {
@@ -895,7 +1023,7 @@ export const GameplayRuntime = forwardRef<
   const handleTriggerChange = useCallback((firing: boolean) => {
     rifleFireIntentRef.current = firing;
     if (firing) {
-      weaponRef.current.pressTrigger(performance.now());
+      weaponRef.current.pressTrigger(gameNow());
     } else {
       weaponRef.current.releaseTrigger();
     }
@@ -928,7 +1056,7 @@ export const GameplayRuntime = forwardRef<
   }, []);
 
   const handleGetIsAimBlocked = useCallback(() => {
-    const nowMs = performance.now();
+    const nowMs = gameNow();
     const weapon = weaponRef.current;
     // The aim comes back up at the very end of a reload or bolt cycle, so a
     // held aim (and a buffered click) is accurate once the gun can fire.
@@ -937,25 +1065,11 @@ export const GameplayRuntime = forwardRef<
       weapon.getSwitchState(nowMs).active;
   }, []);
 
-  const targetCollisionCircles = useMemo(
-    () =>
-      targets
-        // Playground bots and drones move, so they do not block the player.
-        .filter((target) => !target.disabled && !target.kind)
-        .map((target) => {
-          const [x, , z] = target.position;
-          return {
-            x,
-            z,
-            radius: target.radius,
-          };
-        }),
-    [targets],
-  );
+  const targetBlockers = useTargetBlockers(targetStore);
 
   const controller = usePlayerController({
     collisionRects: [...practiceMap.collisionRects],
-    collisionCircles: targetCollisionCircles,
+    collisionCircles: targetBlockers,
     blockingVolumes: practiceMap.blockingVolumes,
     jumpPads: practiceMap.jumpPads,
     worldBounds: practiceMap.playerBounds ?? practiceMap.worldBounds,
@@ -996,7 +1110,7 @@ export const GameplayRuntime = forwardRef<
       spawnYaw,
       spawnPitch,
     );
-    shotVisuals.clear(performance.now());
+    shotVisuals.clear(gameNow());
     lastActiveWeaponRef.current = "rifle";
     lastADSRef.current = false;
     lastFirstPersonRef.current = false;
@@ -1089,23 +1203,9 @@ export const GameplayRuntime = forwardRef<
     },
   }), [resetForMenu]);
 
-  useEffect(() => {
-    if (lastPhaseRef.current === presentation.phase) {
-      return;
-    }
-    if (presentation.phase === "returning") {
-      returningFreezePosRef.current.copy(camera.position);
-      camera.getWorldDirection(tempLookDirRef.current);
-      returningFreezeLookRef.current
-        .copy(camera.position)
-        .addScaledVector(tempLookDirRef.current, 24);
-    }
-    lastPhaseRef.current = presentation.phase;
-  }, [camera, presentation.phase]);
-
   useFrame((_, delta) => {
     const clampedDelta = Math.min(delta, 1 / 20);
-    const nowMs = performance.now();
+    const nowMs = gameNow();
     const weapon = weaponRef.current;
     const audio = audioRef.current;
     audio.updateGunSounds(rifleFireIntentRef.current);
@@ -1134,6 +1234,10 @@ export const GameplayRuntime = forwardRef<
     );
     const sniperRechamber = weapon.getSniperRechamberState(nowMs);
     const previousSniperRechamberActive = lastSniperRechamberActiveRef.current;
+    if (sniperRechamber.active && !previousSniperRechamberActive && lastSwitchRef.current.active) {
+      // The gun is back up after a switch that cut its bolt cycle.
+      audio.resumeBolt(weapon.getActiveWeaponId(), weapon.getBoltElapsedMs(nowMs));
+    }
     if (previousSniperRechamberActive !== sniperRechamber.active) {
       lastSniperRechamberActiveRef.current = sniperRechamber.active;
       sniperRechamberCallbackRef.current(sniperRechamber);
@@ -1181,7 +1285,7 @@ export const GameplayRuntime = forwardRef<
       (!previousReloadActive ||
         previousReloadWeaponKind !== weaponReload.weaponKind)
     ) {
-      audio.endGunRun();
+      audio.endGunRun(weaponReload.empty);
       audio.playReload(
         weaponReload.weaponKind,
         reloadDurationSeconds,
@@ -1750,10 +1854,7 @@ export const GameplayRuntime = forwardRef<
       rifleReadyPoseActive = false;
     }
 
-    if (
-      presentation.phase === "menu" ||
-      presentation.phase === "bootReveal"
-    ) {
+    if (presentation.phase === "menu") {
       nextAnimState = "rifleIdle";
       lowerBodyOverlayState = null;
       upperBodyOverlayState = null;
@@ -2137,8 +2238,14 @@ export const GameplayRuntime = forwardRef<
       );
       updateFirstPersonHeadPivot(fpBody);
     }
+    playerMotion.keepFeetUp();
 
     const switchState = weapon.getSwitchState(nowMs);
+    // A pump still sounding stops as its gun leaves the hands.
+    const gunSwapped = switchState.shownSlot !== lastSwitchRef.current.shownSlot;
+    if (gunSwapped) audio.endGunRun(true);
+    if (gunSwapped || !switchState.active) _holsterPose.turn.set(0, 0, 0, 0);
+    lastSwitchRef.current = switchState;
     const handBone = characterWeaponAttachBoneRef.current;
     let characterWeaponAnchor = characterWeaponAnchorRef.current;
     if (handBone) {
@@ -2155,15 +2262,14 @@ export const GameplayRuntime = forwardRef<
       characterWeaponAnchor = null;
     }
     // The menu character holds the primary.
-    const forcedDisplaySlot: WeaponSlotId | null = presentation.phase === "menu" ||
-        presentation.phase === "bootReveal"
+    const forcedDisplaySlot: WeaponSlotId | null = presentation.phase === "menu"
       ? "slotA"
       : null;
 
     // ── Weapon stance: where the gun goes before the arms are solved ──
     const stanceSkeleton = stanceSkeletonRef.current;
     const stanceBlend = stanceBlendRef.current;
-    const stanceSlot = resolveDisplayedSlot(weapon, switchState, forcedDisplaySlot);
+    const stanceSlot = resolveDisplayedSlot(switchState, forcedDisplaySlot);
     const stanceGun = stanceSlot ? gunsRef.current[stanceSlot] : null;
     const pistolHeld = stanceGun !== null && !isShoulderedStance(stanceGun.stance);
     stanceBlend.pistolHeld = pistolHeld;
@@ -2248,13 +2354,12 @@ export const GameplayRuntime = forwardRef<
       characterWeaponRef.current,
       gunsRef.current,
       characterMuzzleRef.current,
-      weapon,
       switchState,
       characterWeaponAnchor,
       weaponAlignment,
       firstPerson,
       gunAimT,
-      camera,
+      playerMotion.gunHolder(camera, firstPersonBodyMaskBlend, gunAimT),
       forcedDisplaySlot,
       firstPerson,
       weaponHandAttach,
@@ -2300,6 +2405,7 @@ export const GameplayRuntime = forwardRef<
         ? weaponReload
         : null,
       weapon.getCompletedReloadSerial(),
+      nowMs,
     );
     reloadLookRef.current = reloadFrame.active ? reloadFrame.weight : 0;
     for (const cue of reloadFrame.cues) {
@@ -2317,6 +2423,7 @@ export const GameplayRuntime = forwardRef<
         reloadPoseBasis,
         firstPerson,
         characterModelScale,
+        firstPerson || pistolHeld ? 1 : 1 - playerMotion.keptShare,
       );
     }
     // Aiming puts the sights a few centimetres from the eye: pull the near
@@ -2380,6 +2487,7 @@ export const GameplayRuntime = forwardRef<
       reloadFrame.active ? reloadFrame : null,
       dryFires,
       displayedSlotAmmo <= 0,
+      weapon.getBoltElapsedMs(nowMs),
     );
 
     // ── Arms onto the gun: right palm on the grip, left on socket_hand_l ──
@@ -2392,9 +2500,10 @@ export const GameplayRuntime = forwardRef<
       !restPoseOnly
     ) {
       stanceBlend.right = THREE.MathUtils.damp(stanceBlend.right, 1, ARM_IK_BLEND_RATE, clampedDelta);
-      // A made hold stays on the gun while it is lowered and raised: let go, the hand would hang in the view.
       const madeGrip = gripFingersRef.current?.get(displayedGun.id) ?? null;
-      stanceBlend.left = stanceBlend.right * (madeGrip ? 1 : 1 - resolveSwitchPoseBlend(switchState)) *
+      stanceBlend.left = stanceBlend.right *
+        // In first person the left hand goes down with the gun: let go, it would hang in the view.
+        (firstPerson ? 1 : 1 - resolveSwitchPoseBlend(switchState)) *
         // The left hand plants on the ledge in third person only: in first
         // person it would leave the view and the gun with no hands.
         (firstPerson ? 1 : 1 - resolveTraversalHandPlant(movementAction.kind, movementAction.progress));
@@ -2456,8 +2565,6 @@ export const GameplayRuntime = forwardRef<
           1,
           _gunHandTargets,
           THIRD_PERSON_MAX_PULL,
-          // The reload's left hand counts while it is on the gun (magazine, slide ...), not at a pouch.
-          handReload ? reloadHandOnGun(handReload) : 1,
           THIRD_PERSON_REACH_SHARE,
         );
         swingGunToReach(
@@ -2486,8 +2593,6 @@ export const GameplayRuntime = forwardRef<
           1,
           _gunHandTargets,
           THIRD_PERSON_MAX_PULL,
-          // The reload's left hand counts while it is on the gun (magazine, slide ...), not at a pouch.
-          handReload ? reloadHandOnGun(handReload) : 1,
           THIRD_PERSON_REACH_SHARE,
         );
       } else {
@@ -2510,11 +2615,13 @@ export const GameplayRuntime = forwardRef<
           1 - controller.getAdsLerp(),
           _gunHandTargets,
           playerMotion.enabled ? PEEK_MAX_PULL : Infinity,
-          handReload ? reloadHandOnGun(handReload) : 1,
         );
         // Aiming the gun cannot move: the hidden chest turns instead.
         // (A pistol of the new motion hangs from the chest: that stays as posed.)
-        if (!handReload && !(motionPosing && pistolHeld)) turnChestForReach(stanceSkeleton, _gunHandTargets);
+        if (!handReload && !(motionPosing && pistolHeld)) {
+          turnChestForReach(stanceSkeleton, _gunHandTargets);
+          if (motionPosing) tipShoulderToReach(stanceSkeleton, _gunHandTargets);
+        }
       }
       // Third person, the rifle clips bend the elbows for their own hold; a made one sets them.
       const keepClipElbows = !madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance)
@@ -2638,7 +2745,7 @@ export const GameplayRuntime = forwardRef<
       const cameraTargetHit = raycastVisibleTargets(
         shot.origin,
         shot.direction,
-        targetsRef.current,
+        targetStore.getShootable(),
         targetVisualRegistryRef.current,
         Number.POSITIVE_INFINITY,
         cameraTargetHitRef.current,
@@ -2722,6 +2829,7 @@ export const GameplayRuntime = forwardRef<
         resolvedTargetHit.distance = tracerOrigin.distanceTo(resolvedTargetHit.point);
       }
       const blockedWorldHit = worldHit ?? (resolvedTargetHit ? null : cameraWorldHit);
+      recordShot(shot, resolvedTargetHit, worldHit !== null, blockedWorldHit?.point ?? null, targetStore.getShootable());
       if (HITBOX_DEBUG_ENABLED && !resolvedTargetHit) {
         logHitboxDebugShot({
           weaponId: shot.weaponId,
@@ -2740,12 +2848,8 @@ export const GameplayRuntime = forwardRef<
       if (resolvedTargetHit) {
         tempEndRef.current.copy(resolvedTargetHit.point);
         const resolvedDamage = resolveShotDamage(shot, resolvedTargetHit);
-        const targetBeforeHit = targetsRef.current.find((target) =>
-          target.id === resolvedTargetHit.id
-        );
-        const killed = targetBeforeHit
-          ? targetBeforeHit.hp - resolvedDamage <= 0
-          : false;
+        const hitResult = targetStore.hit(resolvedTargetHit.id, resolvedDamage, nowMs);
+        const killed = hitResult?.killed ?? false;
         const hitType: "head" | "body" | "leg" = resolvedTargetHit.zone;
         if (HITBOX_DEBUG_ENABLED) {
           logHitboxDebugShot({
@@ -2755,30 +2859,14 @@ export const GameplayRuntime = forwardRef<
             part: resolvedTargetHit.part,
             distance: resolvedTargetHit.distance,
             damage: resolvedDamage,
-            hpBefore: targetBeforeHit?.hp ?? null,
-            hpAfter: targetBeforeHit ? Math.max(0, targetBeforeHit.hp - resolvedDamage) : null,
+            hpBefore: hitResult?.hpBefore ?? null,
+            hpAfter: hitResult?.hpAfter ?? null,
             killed,
             blockedByWorld: false,
           });
         }
 
-        // Immediately update targetsRef so subsequent shots in this frame
-        // (and future frames before React re-renders) see the correct HP/disabled state.
-        if (targetBeforeHit) {
-          const newHp = Math.max(0, targetBeforeHit.hp - resolvedDamage);
-          targetsRef.current = targetsRef.current.map((target) =>
-            target.id === resolvedTargetHit.id
-              ? { ...target, hp: newHp, disabled: newHp <= 0 }
-              : target
-          );
-        }
-
-        shotVisuals.hitTarget(shot.weaponId, resolvedTargetHit, targetBeforeHit?.kind === "drone", nowMs);
-        targetHitCallbackRef.current(
-          resolvedTargetHit.id,
-          resolvedDamage,
-          nowMs,
-        );
+        shotVisuals.hitTarget(shot.weaponId, resolvedTargetHit, hitResult?.kind === "drone", nowMs);
         audio.playHit(hitType === "head" ? "head" : "body");
         const markerKind: HitMarkerKind = killed
           ? "kill"
@@ -2811,11 +2899,7 @@ export const GameplayRuntime = forwardRef<
     }
 
     const worldState = weapon.getWorldState();
-    const displayedSlot = resolveDisplayedSlot(
-      weapon,
-      switchState,
-      forcedDisplaySlot,
-    );
+    const displayedSlot = resolveDisplayedSlot(switchState, forcedDisplaySlot);
     const showBackSlots = presentation.phase === "playing" && !firstPerson;
     const backWeaponAttach = backWeaponAttachRef.current;
     const slingBone = characterBackBoneRef.current;
@@ -2856,7 +2940,7 @@ export const GameplayRuntime = forwardRef<
     const showBackSlotA =
       (slotAOnThigh ? showThigh : showBackSlots && backWeaponAttach !== null) &&
       worldState.loadout.slotA.hasWeapon &&
-      shouldShowBackWeapon("slotA", displayedSlot, switchState);
+      displayedSlot !== "slotA";
     updateBackWeaponMesh(
       backSlotARef.current,
       showBackSlotA,
@@ -2872,7 +2956,7 @@ export const GameplayRuntime = forwardRef<
       backSlotBRef.current,
       (slotBOnThigh ? showThigh : showBackSlots && backWeaponAttach !== null) &&
         worldState.loadout.slotB.hasWeapon &&
-        shouldShowBackWeapon("slotB", displayedSlot, switchState),
+        displayedSlot !== "slotB",
       switchState,
       1,
       slotBOnThigh ? thighAnchor : backWeaponAnchor,
@@ -2891,11 +2975,8 @@ export const GameplayRuntime = forwardRef<
       aimYaw: controller.getAimYaw(),
       nowMs,
       delta: clampedDelta,
-      gameplayFov: fov,
       keyLight: menuCharacterKeyLightRef.current,
       rimLight: menuCharacterRimLightRef.current,
-      returningFreezePos: returningFreezePosRef.current,
-      returningFreezeLook: returningFreezeLookRef.current,
     });
 
     const equipped = weapon.isEquipped();
@@ -2908,6 +2989,30 @@ export const GameplayRuntime = forwardRef<
     if (lastActiveWeaponRef.current !== currentActiveWeapon) {
       lastActiveWeaponRef.current = currentActiveWeapon;
       activeWeaponCallbackRef.current(currentActiveWeapon);
+    }
+
+    if (BEHAVIOUR_PROBE_ENABLED) {
+      recordFrame("runtime", {
+        clip: nextAnimState,
+        lowerBody: lowerBodyOverlayState,
+        upperBody: upperBodyOverlayState,
+        actionClip: movementActionClip,
+        runState,
+        crouchState: crouchTransitionState,
+        crouchPose,
+        directionPause: directionChangePauseActive,
+        speedScales: [
+          movementProfileWalkScale,
+          movementProfileJogScale,
+          movementProfileRunScale,
+          movementProfileAllowSprint,
+        ],
+        sprintCarry: weaponSprinting,
+        fireInput: fireInputHeld,
+        scoped: scopedView,
+        reloadLook: reloadLookRef.current,
+        stance: { ...stanceBlendRef.current, lastShotMs: null },
+      });
     }
   });
 

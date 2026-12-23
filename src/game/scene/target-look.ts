@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { gameNow } from "../game-clock";
 import { TARGET_PALETTES } from "../settings/target-colors";
 import type { TargetColor } from "../types";
 import { cloneCharacterMaterials } from "./CharacterModel";
@@ -91,7 +92,7 @@ export function createTargetLook(model: THREE.Object3D): TargetLook {
 type FlashMesh = { mesh: THREE.Mesh; base: THREE.Material; twin: THREE.Material };
 
 /**
- * Plays the hit flash of one target until `hitUntil` (performance.now time).
+ * Plays the hit flash of one target until `hitUntil` (game time).
  * The twins are shared, so two targets hit within one flash glow alike.
  */
 export function useTargetHitFlash(
@@ -117,7 +118,7 @@ export function useTargetHitFlash(
   }, [meshes]);
 
   useFrame(() => {
-    const remaining = hitUntil > 0 ? hitUntil - performance.now() : 0;
+    const remaining = hitUntil > 0 ? hitUntil - gameNow() : 0;
     const lit = remaining > 0;
     if (lit !== litRef.current) {
       litRef.current = lit;

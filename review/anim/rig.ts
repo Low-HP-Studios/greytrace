@@ -321,7 +321,7 @@ export class LabRig {
       ? this.pistolPose
       : null;
     updateCharacterWeaponMesh(
-      gunGroup, guns, null, this.weapon, this.weapon.getSwitchState(now), this.anchor,
+      gunGroup, guns, null, this.weapon.getSwitchState(now), this.anchor,
       DEFAULT_GAME_SETTINGS.weaponAlignment, firstPerson, firstPerson ? this.input.aim : 0, camera, "slotA", firstPerson, attach, scale, false,
       placement,
     );
@@ -330,14 +330,14 @@ export class LabRig {
     computeGunHandTargets(skeleton, gun, gunGroup, attach, scale, null, targets);
     if (firstPerson) {
       this.forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-      fitGunToReach(skeleton, gun, gunGroup, attach, scale, null, this.forward, 1 - this.input.aim, targets, Infinity, 1);
+      fitGunToReach(skeleton, gun, gunGroup, attach, scale, null, this.forward, 1 - this.input.aim, targets);
       turnChestForReach(skeleton, targets);
     } else {
       const heavy = gun.stance === "heavy";
       this.forward.set(1, 0, 0).applyQuaternion(gunGroup.quaternion);
       fitGunToReach(
         skeleton, gun, gunGroup, attach, scale, null, this.forward, 1, targets,
-        heavy ? HEAVY_HIP_MAX_PULL : THIRD_PERSON_MAX_PULL, 1, heavy ? undefined : THIRD_PERSON_REACH_SHARE,
+        heavy ? HEAVY_HIP_MAX_PULL : THIRD_PERSON_MAX_PULL, heavy ? undefined : THIRD_PERSON_REACH_SHARE,
       );
       if (shouldered) swingGunToReach(skeleton, gun, gunGroup, attach, scale, null, targets, THIRD_PERSON_MAX_SWING);
     }

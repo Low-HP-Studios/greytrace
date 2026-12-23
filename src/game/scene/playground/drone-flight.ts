@@ -1,3 +1,5 @@
+import type { RandomSource } from "../../../sim/contracts";
+import { gameRandom } from "../../game-random";
 import type { DronePathKind, DroneSize } from "./layout";
 
 /**
@@ -53,8 +55,8 @@ export type DroneSim = {
   diveLow: number;
 };
 
-function rand(min: number, max: number) {
-  return min + Math.random() * (max - min);
+function rand(random: RandomSource, min: number, max: number) {
+  return min + random() * (max - min);
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -63,7 +65,12 @@ function clamp(value: number, min: number, max: number) {
 
 const DIVE_DURATION_S = 1.8;
 
-export function createDroneSim(path: DronePathKind, size: DroneSize, box: FlightBox): DroneSim {
+export function createDroneSim(
+  path: DronePathKind,
+  size: DroneSize,
+  box: FlightBox,
+  random: RandomSource = gameRandom,
+): DroneSim {
   const sim: DroneSim = {
     path,
     size,
@@ -94,17 +101,23 @@ export function createDroneSim(path: DronePathKind, size: DroneSize, box: Flight
     diveT: -1,
     diveLow: 4,
   };
-  respawnDroneSim(sim, box);
+  respawnDroneSim(sim, box, random);
   return sim;
 }
 
-function pickPoint(sim: DroneSim, box: FlightBox, minDistance: number, maxDistance: number) {
+function pickPoint(
+  sim: DroneSim,
+  box: FlightBox,
+  minDistance: number,
+  maxDistance: number,
+  random: RandomSource,
+) {
   for (let attempt = 0; attempt < 12; attempt += 1) {
-    const yaw = rand(0, Math.PI * 2);
-    const distance = rand(minDistance, maxDistance);
+    const yaw = rand(random, 0, Math.PI * 2);
+    const distance = rand(random, minDistance, maxDistance);
     sim.tx = sim.x + Math.cos(yaw) * distance;
     sim.tz = sim.z + Math.sin(yaw) * distance;
-    sim.ty = rand(box.minY + 1, box.maxY - 3);
+    sim.ty = rand(random, box.minY + 1, box.maxY - 3);
     if (sim.tx > box.minX + 2 && sim.tx < box.maxX - 2 && sim.tz > box.minZ + 2 && sim.tz < box.maxZ - 2) return;
   }
   sim.tx = clamp(sim.tx, box.minX + 2, box.maxX - 2);
@@ -112,41 +125,41 @@ function pickPoint(sim: DroneSim, box: FlightBox, minDistance: number, maxDistan
 }
 
 /** New path parameters and a new spot (spawn and every respawn). */
-export function respawnDroneSim(sim: DroneSim, box: FlightBox) {
-  sim.t = rand(0, 10);
-  sim.heading = rand(0, Math.PI * 2);
+export function respawnDroneSim(sim: DroneSim, box: FlightBox, random: RandomSource = gameRandom) {
+  sim.t = rand(random, 0, 10);
+  sim.heading = rand(random, 0, Math.PI * 2);
   sim.vx = 0;
   sim.vy = 0;
   sim.vz = 0;
   sim.diveT = -1;
   switch (sim.path) {
     case "figure8": {
-      sim.a = rand(6, 9);
-      sim.b = rand(5, 8);
-      sim.h = rand(1, 3);
-      sim.omega = rand(4.5, 6.5) / sim.a;
-      sim.cx = rand(box.minX + sim.a + 1, box.maxX - sim.a - 1);
-      sim.cz = rand(box.minZ + sim.a + 1, box.maxZ - sim.a - 1);
-      sim.cy = rand(box.minY + 4, box.maxY - 4);
+      sim.a = rand(random, 6, 9);
+      sim.b = rand(random, 5, 8);
+      sim.h = rand(random, 1, 3);
+      sim.omega = rand(random, 4.5, 6.5) / sim.a;
+      sim.cx = rand(random, box.minX + sim.a + 1, box.maxX - sim.a - 1);
+      sim.cz = rand(random, box.minZ + sim.a + 1, box.maxZ - sim.a - 1);
+      sim.cy = rand(random, box.minY + 4, box.maxY - 4);
       break;
     }
     case "dive": {
-      sim.a = rand(6, 10);
-      sim.omega = rand(6, 8) / sim.a;
-      sim.cx = rand(box.minX + sim.a + 1, box.maxX - sim.a - 1);
-      sim.cz = rand(box.minZ + sim.a + 1, box.maxZ - sim.a - 1);
-      sim.cy = rand(Math.min(14, box.maxY - 2), box.maxY - 1);
-      sim.diveTimer = rand(1.5, 4);
+      sim.a = rand(random, 6, 10);
+      sim.omega = rand(random, 6, 8) / sim.a;
+      sim.cx = rand(random, box.minX + sim.a + 1, box.maxX - sim.a - 1);
+      sim.cz = rand(random, box.minZ + sim.a + 1, box.maxZ - sim.a - 1);
+      sim.cy = rand(random, Math.min(14, box.maxY - 2), box.maxY - 1);
+      sim.diveTimer = rand(random, 1.5, 4);
       break;
     }
     case "wander":
     case "dart": {
-      sim.x = rand(box.minX + 2, box.maxX - 2);
-      sim.z = rand(box.minZ + 2, box.maxZ - 2);
-      sim.y = rand(box.minY + 2, box.maxY - 3);
-      sim.timer = rand(0.3, 0.8);
+      sim.x = rand(random, box.minX + 2, box.maxX - 2);
+      sim.z = rand(random, box.minZ + 2, box.maxZ - 2);
+      sim.y = rand(random, box.minY + 2, box.maxY - 3);
+      sim.timer = rand(random, 0.3, 0.8);
       sim.moving = false;
-      pickPoint(sim, box, 6, 14);
+      pickPoint(sim, box, 6, 14, random);
       break;
     }
   }
@@ -179,7 +192,7 @@ function sampleOrbit(sim: DroneSim, t: number) {
   sim.z = sim.cz + lx * sh + lz * ch;
 }
 
-export function stepDroneSim(sim: DroneSim, dt: number, box: FlightBox) {
+export function stepDroneSim(sim: DroneSim, dt: number, box: FlightBox, random: RandomSource = gameRandom) {
   const step = Math.min(dt, 0.1);
   const px = sim.x;
   const py = sim.y;
@@ -195,13 +208,13 @@ export function stepDroneSim(sim: DroneSim, dt: number, box: FlightBox) {
         sim.diveT += step;
         if (sim.diveT >= DIVE_DURATION_S) {
           sim.diveT = -1;
-          sim.diveTimer = rand(3, 5);
+          sim.diveTimer = rand(random, 3, 5);
         }
       } else {
         sim.diveTimer -= step;
         if (sim.diveTimer <= 0) {
           sim.diveT = 0;
-          sim.diveLow = rand(box.minY, box.minY + 1.5);
+          sim.diveLow = rand(random, box.minY, box.minY + 1.5);
         }
       }
       // Faster along the circle while diving.
@@ -216,8 +229,8 @@ export function stepDroneSim(sim: DroneSim, dt: number, box: FlightBox) {
       const dz = sim.tz - sim.z;
       const distance = Math.hypot(dx, dy, dz);
       if (distance < 1.5 || sim.timer <= 0) {
-        pickPoint(sim, box, 5, 12);
-        sim.timer = rand(1.5, 3);
+        pickPoint(sim, box, 5, 12, random);
+        sim.timer = rand(random, 1.5, 3);
       }
       const maxSpeed = 6.5;
       const accel = 7;
@@ -234,7 +247,7 @@ export function stepDroneSim(sim: DroneSim, dt: number, box: FlightBox) {
       if (!sim.moving) {
         sim.timer -= step;
         if (sim.timer <= 0) {
-          pickPoint(sim, box, 6, 14);
+          pickPoint(sim, box, 6, 14, random);
           sim.moving = true;
         }
       } else {
@@ -247,7 +260,7 @@ export function stepDroneSim(sim: DroneSim, dt: number, box: FlightBox) {
         const move = Math.min(distance, speed * step);
         if (distance < 0.05) {
           sim.moving = false;
-          sim.timer = rand(0.3, 0.9);
+          sim.timer = rand(random, 0.3, 0.9);
         } else {
           sim.x += (dx / distance) * move;
           sim.y += (dy / distance) * move;

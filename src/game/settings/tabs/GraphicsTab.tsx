@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { MenuSection, SwitchRow } from "../../SettingsPanels";
 import { GameSettings, HudOverlayToggles } from "../../types";
+import { namedRefreshHz, useDisplayHz } from "../../scene/runtime/display-rate";
 import { PIXEL_RATIO_OPTIONS } from "../settings-constants";
 import {
   applyGraphicsPreset,
@@ -72,6 +73,12 @@ export function GraphicsTab({
   setHudPanels,
 }: GraphicsTabProps) {
   const shadowValue = settings.shadows ? settings.shadowQuality : "off";
+  const displayHz = useDisplayHz();
+  const fpsCapOptions = FPS_CAP_OPTIONS.map((option) =>
+    option.value === 0 && displayHz > 0
+      ? { ...option, label: `${option.label} (${namedRefreshHz(displayHz)})` }
+      : option
+  );
 
   return (
     <div className="menu-sections">
@@ -170,9 +177,9 @@ export function GraphicsTab({
         />
         <ChoiceRow
           label="FPS cap"
-          hint="Upper frame rate limit (the screen's refresh rate still applies)"
+          hint="The most pictures the game draws per second. Monitor rate: one for every refresh of your screen, the most a browser can show. A lower number keeps the PC cooler and quieter."
           value={settings.fpsCap}
-          options={FPS_CAP_OPTIONS}
+          options={fpsCapOptions}
           onChange={(fpsCap) =>
             setSettings((prev) => withGraphicsChange(prev, { fpsCap }))}
         />

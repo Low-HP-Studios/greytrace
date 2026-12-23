@@ -268,7 +268,9 @@ export class GunPartAnimator {
    * none); `shots` are this frame's shot events; `triggerHeld` the fire input;
    * `reload` the reload choreography of this gun (null when it isn't
    * reloading); `dryFires` this frame's empty trigger pulls; `magEmpty` that
-   * its magazine is empty (pistol slides lock back).
+   * its magazine is empty (pistol slides lock back); `boltElapsedMs` how far a
+   * bolt gun's cycle has come (a switch can hold it up; by default the time
+   * since its shot).
    */
   update(
     parts: GunParts | null,
@@ -278,6 +280,7 @@ export class GunPartAnimator {
     reload: ReloadFrame | null,
     dryFires: readonly GunPartDryFire[] = [],
     magEmpty = false,
+    boltElapsedMs?: number,
   ) {
     this.switchTo(parts);
     if (!parts) return;
@@ -292,7 +295,9 @@ export class GunPartAnimator {
     for (const dry of dryFires) {
       if (dry.weaponId === parts.id) this.lastDryFireMs = dry.timestamp;
     }
-    if (!Number.isFinite(this.lastShotMs) && !Number.isFinite(this.lastDryFireMs) && reload === null) {
+    // An empty pistol is also drawn with its slide back.
+    const slideLocked = magEmpty && parts.profile.slideLocks;
+    if (!Number.isFinite(this.lastShotMs) && !Number.isFinite(this.lastDryFireMs) && reload === null && !slideLocked && !(boltElapsedMs! < Infinity)) {
       resetGunParts(parts);
       return;
     }
@@ -319,9 +324,9 @@ export class GunPartAnimator {
       let back: number;
       let recoilBackMs = 0;
       if (parts.id === "kestrel") {
-        back = stroke(since, KESTREL_BOLT);
+        back = stroke(boltElapsedMs ?? since, KESTREL_BOLT);
       } else if (parts.id === "pike" || definition.fireMode === "bolt") {
-        back = stroke(since, PIKE_BOLT);
+        back = stroke(boltElapsedMs ?? since, PIKE_BOLT);
       } else {
         const intervalMs = definition.burst ? definition.burst.intervalMs : definition.fireIntervalMs;
         const cycleMs = Math.min(BOLT_CYCLE_MAX_MS, intervalMs * BOLT_CYCLE_FRACTION);
@@ -329,19 +334,23 @@ export class GunPartAnimator {
         recoilBackMs = cycleMs * BOLT_BACK_SHARE;
       }
       if (reload) {
-        // The choreography drives the bolt (a bolt action's own stroke would cycle it twice).
-        back = rig.style === "boltAction" ? reload.bolt : Math.max(back, reload.bolt);
-      } else if (profile.slideLocks && magEmpty && since >= recoilBackMs) {
-        // Slide lock: the slide stays back after the shot that emptied the magazine.
-        back = 1;
+        // After its last shot a bolt action is worked once, by the reload. With
+        // rounds left the reload leaves the bolt alone and the shot's stroke runs on.
+        back = rig.style === "boltAction" && reload.empty ? reload.bolt : Math.max(back, reload.bolt);
+      }
+      if (slideLocked && since >= recoilBackMs) {
+        // Slide lock: the slide stays back after the shot that emptied the
+        // magazine. A reload works it; one cut short leaves it back again.
+        back = reload ? Math.max(back, reload.bolt + reload.release) : 1;
       }
       slideBack(parts.bolt, back * profile.boltTravel);
       if (rig.boltLift > 0) rotateAbout(parts.bolt, Z_AXIS, -(reload ? reload.boltLift : 0) * rig.boltLift);
     }
 
-    // Pump: racked after each shot, and at the end of an empty reload.
+    // Pump: racked after each shot; after the last one only at the end of its
+    // reload, also when a switch cuts that reload short.
     if (parts.pump) {
-      const pump = Math.max(stroke(since, BREACH_PUMP), reload ? reload.pump : 0);
+      const pump = reload?.empty ? reload.pump : magEmpty ? 0 : stroke(since, BREACH_PUMP);
       slideBack(parts.pump, pump * profile.pumpTravel);
     }
 

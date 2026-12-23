@@ -2,7 +2,9 @@ import { type RefObject, useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { sharedAudioManager } from "../../Audio";
+import { gameNow } from "../../game-clock";
 import { INTERNAL_CONTENT } from "../../internal";
+import { openGunPicker } from "../../session";
 import type { ExperiencePhase } from "../../types";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import {
@@ -17,7 +19,6 @@ import {
   rectContains,
   SECTION_EXIT_MARGIN,
   sectionContains,
-  VISIBLE_PLAYGROUND_AREAS,
 } from "./layout";
 import {
   formatCourseTime,
@@ -25,22 +26,19 @@ import {
   recordCourseTime,
   resetPlaygroundSections,
   setCourseHud,
-  setGunPickerOpen,
   setPlaygroundActive,
   setPlaygroundArea,
   setPlaygroundSection,
   showPlaygroundToast,
   togglePlaygroundHelp,
 } from "./playground-store";
-import { startPlaygroundArea, stepBotDifficulty, switchPlaygroundSection } from "./sections";
+import { stepBotDifficulty, switchPlaygroundSection } from "./sections";
 
 /**
- * Playground glue inside the canvas: the hotkeys (H list, 3-5 teleport, N bot
- * difficulty, B gun picker; with internal content 6 and G for the course),
- * the sections (the spawn's section starts on; teleporting to an area turns
- * its section on, and so does walking into it; leaving a section's area turns
- * it off; shots on the activator plates switch it by hand,
- * PlaygroundActivators) and the movement-course run (internal only: start, ordered checkpoints,
+ * Playground glue inside the canvas: the keys (H help, B gun picker, N bot
+ * difficulty), the sections (the spawn's section starts on; walking into an
+ * area turns its section on, leaving it turns it off; shots on the activator
+ * plates switch it by hand, PlaygroundActivators) and the movement-course run (internal only: start, ordered checkpoints,
  * fall respawns, finish and best time). Reads the player's feet position
  * each frame; writes the store only on events.
  */
@@ -92,21 +90,15 @@ export function PlaygroundController({
     return () => setPlaygroundActive(false);
   }, [enabled]);
 
-  // Each run starts with only the spawn's section on (also behind the menu,
-  // so the entry transition shows it).
+  // Each run starts with only the spawn's section on. Again at the start of
+  // play: the menu pose may sit outside the spawn's area (which turns it off).
   useEffect(() => {
-    // "playing" too: the lighter menu goes straight from the menu to play, and
-    // the menu pose may sit outside the spawn's area (which turns it off).
-    if (phase !== "entering" && phase !== "menu" && phase !== "playing") return;
     resetPlaygroundSections(spawnSection);
     insideRef.current = { range: false, bots: false, drones: false };
     if (spawnSection) insideRef.current[spawnSection] = true;
   }, [phase, spawnSection]);
 
-  useEffect(() => () => {
-    resetPlaygroundSections(null);
-    setGunPickerOpen(false);
-  }, []);
+  useEffect(() => () => resetPlaygroundSections(null), []);
 
   useEffect(() => {
     setCourseHud({ checkpointCount: COURSE.checkpoints.length });
@@ -121,22 +113,6 @@ export function PlaygroundController({
   }, []);
 
   useEffect(() => {
-    const teleport = (position: readonly number[], yaw: number, pitch?: number) => {
-      _teleportTarget.set(position[0], position[1], position[2]);
-      runtimeRef.current?.teleportPlayer(_teleportTarget, yaw, pitch);
-    };
-    // The frame loop then sees no change of area: it neither reports the old
-    // section as left nor the new one as entered.
-    const startArea = (id: PlaygroundAreaId) => {
-      startPlaygroundArea(id);
-      for (const sectionId of PLAYGROUND_SECTION_IDS) insideRef.current[sectionId] = sectionId === id;
-    };
-    const setRun = (status: CourseRun["status"]) => {
-      const run = runRef.current;
-      run.status = status;
-      if (status !== "running") run.checkpoint = 0;
-      setCourseHud({ status, checkpoint: run.checkpoint, newBest: false });
-    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (!enabledRef.current || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
       if (event.code === "KeyH") {
@@ -144,32 +120,16 @@ export function PlaygroundController({
         return;
       }
       if (event.code === "KeyB") {
-        // GameRoot pauses gameplay and releases the pointer while it is open.
-        setGunPickerOpen(true);
+        openGunPicker();
         return;
       }
       if (event.code === "KeyN") {
         stepBotDifficulty();
-        return;
-      }
-      if (event.code === "KeyG" && INTERNAL_CONTENT) {
-        teleport(COURSE.start.respawn, COURSE.start.yaw, -0.05);
-        startArea("course");
-        setRun("ready");
-        showPlaygroundToast("Course reset");
-        return;
-      }
-      const area = VISIBLE_PLAYGROUND_AREAS.find((entry) => entry.hotkey === event.code);
-      if (area) {
-        teleport(area.spawn.position, area.spawn.yaw, area.spawn.pitch);
-        if (runRef.current.status === "running") setRun("idle");
-        startArea(area.id);
-        showPlaygroundToast(area.name);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [runtimeRef]);
+  }, []);
 
   useFrame(() => {
     if (!enabledRef.current) return;
@@ -197,7 +157,7 @@ export function PlaygroundController({
 
     if (!INTERNAL_CONTENT) return;
     const run = runRef.current;
-    const nowMs = performance.now();
+    const nowMs = gameNow();
 
     // Falls into a gap: back to the last checkpoint during a run, otherwise to
     // the gap's own takeoff platform (practice one jump over and over).

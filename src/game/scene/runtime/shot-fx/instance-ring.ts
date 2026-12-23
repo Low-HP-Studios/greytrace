@@ -93,6 +93,12 @@ export class InstanceRing {
     if (nowMs > this.aliveUntilMs) this.clear();
   }
 
+  /** Dev (behaviour probe): the values of the last instance written. */
+  newest(): Float32Array {
+    const last = (this.next + this.capacity - 1) % this.capacity;
+    return this.array.subarray(last * this.stride, (last + 1) * this.stride);
+  }
+
   clear(): void {
     for (let i = FLOATS - 1; i < this.array.length; i += this.stride) this.array[i] = NEVER;
     this.next = 0;

@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import { DaySky } from "./DaySky";
-import * as THREE from "three";
 import type { StressModeCount } from "../types";
 import type {
   BlockingVolume,
@@ -24,9 +23,6 @@ import { Sea } from "./beach/Sea";
 import { PalmTrees } from "./beach/PalmTrees";
 import { BeachProps } from "./beach/BeachProps";
 
-const GRID_MAJOR_COLOR = new THREE.Color("#8fb3ff");
-const GRID_MINOR_COLOR = new THREE.Color("#ffffff");
-const FLOOR_GRID_DIVISIONS = 16;
 /** The signs that stand on the sand are blocks too: marks on them go over the printed face. */
 const BLOCKS_USER_DATA = { bulletHittable: true, bulletMarkLift: SIGN_FACE_RAISE + 0.001 };
 
@@ -52,7 +48,6 @@ export type MapEnvironmentProps = {
   /** Palms and props cast sun shadows (the full-scene shadow profile). */
   propShadows?: boolean;
   quality: EnvironmentQuality;
-  floorGridOpacity: number;
   worldBounds?: PracticeMapDefinition["worldBounds"];
   showSkyBackdrop?: boolean;
   surfaceBlend?: number;
@@ -71,13 +66,11 @@ export function MapEnvironment({
   shadows,
   propShadows = false,
   quality,
-  floorGridOpacity,
   worldBounds = RANGE_PRACTICE_MAP.worldBounds,
   showSkyBackdrop = true,
   surfaceBlend = 1,
   stageFloorColor,
 }: MapEnvironmentProps) {
-  const floorGridRef = useRef<THREE.GridHelper>(null);
   const shadowEnabled = shadows && clamp01(surfaceBlend) > 0.6;
   const walkableCenterX = (worldBounds.minX + worldBounds.maxX) / 2;
   const walkableCenterZ = (worldBounds.minZ + worldBounds.maxZ) / 2;
@@ -96,25 +89,6 @@ export function MapEnvironment({
     [walkableCenterX, walkableCenterZ, walkableSizeX, walkableSizeZ],
   );
   useEffect(() => () => floorGeometry.dispose(), [floorGeometry]);
-
-  useEffect(() => {
-    const helper = floorGridRef.current;
-    if (!helper) {
-      return;
-    }
-
-    const materials = Array.isArray(helper.material)
-      ? helper.material
-      : [helper.material];
-
-    for (const material of materials) {
-      const lineMaterial = material as THREE.LineBasicMaterial;
-      lineMaterial.transparent = true;
-      lineMaterial.opacity = floorGridOpacity;
-      lineMaterial.depthWrite = false;
-      lineMaterial.needsUpdate = true;
-    }
-  }, [floorGridOpacity]);
 
   const beach = !stageFloorColor;
 
@@ -146,23 +120,6 @@ export function MapEnvironment({
             <meshBasicMaterial color={stageFloorColor} />
           </mesh>
         )}
-
-      {floorGridOpacity > 0.001
-        ? (
-          <gridHelper
-            ref={floorGridRef}
-            args={[
-              walkableSizeX,
-              FLOOR_GRID_DIVISIONS,
-              GRID_MAJOR_COLOR,
-              GRID_MINOR_COLOR,
-            ]}
-            position={[walkableCenterX, 0.05, walkableCenterZ]}
-            renderOrder={5}
-          />
-        )
-        : null}
-
     </group>
   );
 }
@@ -236,7 +193,6 @@ export function PracticeMapEnvironment({
   shadows,
   structureShadows = shadows,
   quality,
-  floorGridOpacity,
   showSkyBackdrop = true,
   surfaceBlend = 1,
   stageFloorColor,
@@ -247,7 +203,6 @@ export function PracticeMapEnvironment({
   /** Blocks and ramps also receive, and palms and props cast (off on the cheap shadow profile). */
   structureShadows?: boolean;
   quality: EnvironmentQuality;
-  floorGridOpacity: number;
   showSkyBackdrop?: boolean;
   surfaceBlend?: number;
   stageFloorColor?: string;
@@ -260,7 +215,6 @@ export function PracticeMapEnvironment({
         shadows={shadows}
         propShadows={structureShadows}
         quality={quality}
-        floorGridOpacity={floorGridOpacity}
         worldBounds={practiceMap.worldBounds}
         showSkyBackdrop={showSkyBackdrop}
         surfaceBlend={surfaceBlend}

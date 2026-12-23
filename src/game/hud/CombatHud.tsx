@@ -1,0 +1,128 @@
+import type { CSSProperties, ReactNode } from "react";
+import { CROSSHAIR_COLOR_HEX } from "../settings/crosshair-colors";
+import type { CrosshairSettings, StatsBarMode } from "../types";
+import type { CombatHudState } from "./combat-hud-state";
+import { AdsSpreadTicks, Crosshair } from "./Crosshair";
+import { HitFeedback, KillPulse } from "./HitFeedback";
+import { MinimalStatsBar } from "./MinimalStatsBar";
+import { RechamberRing } from "./RechamberRing";
+import { setSpreadElement } from "./spread-readout";
+import { TrainerHud } from "./TrainerHud";
+
+type CombatHudProps = {
+  state: CombatHudState;
+  crosshair: CrosshairSettings;
+  statsBar: StatsBarMode;
+  /** In a range, also behind the pause menu. */
+  visible: boolean;
+  /** Markers, numbers and the crosshair are dropped while paused and start fresh. */
+  paused: boolean;
+  isAimingDownSight: boolean;
+  /** The settings window: it sits above the scope, in the middle of the screen. */
+  children?: ReactNode;
+};
+
+/** Everything drawn over the range during play: crosshair, scope, hits, ammo, stats. */
+export function CombatHud({
+  state,
+  crosshair,
+  statsBar,
+  visible,
+  paused,
+  isAimingDownSight,
+  children,
+}: CombatHudProps) {
+  const { player, activeWeapon, boltCycle, aimingState } = state;
+  // `scoped` turns on with the aimed accuracy: the scope never lies about it.
+  const scopeVisible = isAimingDownSight && aimingState.scoped;
+  // A sniper scope has no sights to look over while the gun comes up.
+  const hipCrosshairVisible = !isAimingDownSight ||
+    (activeWeapon === "sniper" && !scopeVisible);
+  const activeBoltCycle = activeWeapon === "sniper" ? boltCycle : null;
+
+  return (
+    <>
+      <div className="ui-overlay">
+        {visible && !paused ? <MinimalStatsBar mode={statsBar} /> : null}
+
+        <div className="center-stack">
+          {visible && scopeVisible && activeWeapon !== "sniper"
+            ? <div className="optic-scope-mask" />
+            : null}
+          {/* Rifle-class guns aim through the sights on their own model (iron, red dot, 2x),
+              so no screen crosshair is drawn over them while aiming. */}
+          {scopeVisible && activeWeapon === "sniper" && visible
+            ? (
+              <div
+                className="sniper-scope-overlay"
+                style={
+                  {
+                    "--scope-dot-size": `${crosshair.ads.sniperDotSize}`,
+                    "--scope-dot-color":
+                      CROSSHAIR_COLOR_HEX[
+                        crosshair.ads.sniperDotColor
+                      ],
+                    "--ch-outline-enabled": crosshair.outline.enabled
+                      ? "1"
+                      : "0",
+                    "--ch-outline-thickness": `${crosshair.outline.thickness}`,
+                    "--ch-outline-opacity": `${crosshair.outline.opacity}`,
+                  } as CSSProperties
+                }
+              >
+                <div className="sniper-ads-reticle">
+                  <div className="scope-reticle">
+                    <div className="scope-line vertical" />
+                    <div className="scope-line horizontal" />
+                    <div className="scope-center-dot" />
+                    <div className="scope-hash hash-1" />
+                    <div className="scope-hash hash-2" />
+                    <div className="scope-hash hash-3" />
+                  </div>
+                  {activeBoltCycle
+                    ? <RechamberRing className="around-scope" cycle={activeBoltCycle} />
+                    : null}
+                </div>
+              </div>
+            )
+            : null}
+          {visible && !paused
+            ? (
+              <div className="spread-readout" ref={setSpreadElement}>
+                {hipCrosshairVisible
+                  ? (
+                    <>
+                      <Crosshair crosshair={crosshair} />
+                      {activeBoltCycle
+                        ? (
+                          <RechamberRing
+                            className="around-crosshair"
+                            cycle={activeBoltCycle}
+                          />
+                        )
+                        : null}
+                    </>
+                  )
+                  : crosshair.dynamic.enabled
+                  ? <AdsSpreadTicks crosshair={crosshair} />
+                  : null}
+              </div>
+            )
+            : null}
+          {visible && !paused
+            ? (
+              <HitFeedback />
+            )
+            : null}
+          {children}
+        </div>
+
+        {visible && !paused ? (
+          <TrainerHud player={player} visible />
+        ) : null}
+
+      </div>
+      {visible && !paused ? <KillPulse /> : null}
+    </>
+  );
+}

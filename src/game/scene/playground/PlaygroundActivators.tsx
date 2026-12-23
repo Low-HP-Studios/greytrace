@@ -2,6 +2,8 @@ import { type RefObject, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { gameNow } from "../../game-clock";
+import { registerProbeSource } from "../runtime/behaviour-probe";
 import type { BulletHitListener } from "../runtime/ballistics";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import {
@@ -243,6 +245,13 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
     labels?.material.dispose();
   }, [bodyMaterial, geometry, glows, labels, optionMaterial]);
 
+  // Dev (?behaviour): each section's lights.
+  useEffect(() => registerProbeSource("effects", "plates", () =>
+    Object.fromEntries(PLAYGROUND_SECTION_IDS.map((id) => [
+      id,
+      [glows[id].flash, ...glows[id].material.color.toArray()],
+    ]))), [glows]);
+
   // Light the plates, strips and labels from the store (on change only).
   useEffect(() => {
     let last: PlaygroundHudState | null = null;
@@ -300,7 +309,7 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
     const plate = ACTIVATOR_PLATES[best];
     const player = runtimeRef.current?.getPlayerPosition();
     if (!player || !sectionContains(PLAYGROUND_SECTIONS[plate.section], player.x, player.z)) return;
-    const now = performance.now();
+    const now = gameNow();
     if (now - lastHitRef.current[best] < PLATE_DEBOUNCE_MS) return;
     lastHitRef.current[best] = now;
     if (plate.kind === "toggle") togglePlaygroundSection(plate.section);

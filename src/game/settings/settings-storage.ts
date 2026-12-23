@@ -76,6 +76,19 @@ function migrateWalkBinding(
   return ["KeyZ", "KeyF", "KeyY", "KeyU"].find((code) => !taken.includes(code)) ?? "KeyZ";
 }
 
+/**
+ * Saves from before 3 meant empty hands: 3, unless the player has put
+ * something else on it. Then this action has no key (""), and X still does it.
+ */
+function readUnarmSlotBinding(keybinds: Record<string, unknown>): string {
+  const { unarmSlot } = keybinds;
+  if (typeof unarmSlot === "string") {
+    return unarmSlot;
+  }
+  const { unarmSlot: key } = DEFAULT_CONTROL_BINDINGS;
+  return Object.values(keybinds).includes(key) ? "" : key;
+}
+
 /** Before aimVersion 1: default multiplier and ADS field of view per setting. */
 const OLD_ADS = {
   rifleAds: { multiplier: 0.42, fov: 52 },
@@ -485,6 +498,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         ),
         crouch: readString(keybinds.crouch, defaults.settings.keybinds.crouch),
         jump: readString(keybinds.jump, defaults.settings.keybinds.jump),
+        unarmSlot: readUnarmSlotBinding(keybinds),
         unarm: readString(keybinds.unarm, defaults.settings.keybinds.unarm),
         reload: parsedReloadBinding,
         reset: migratedResetBinding,

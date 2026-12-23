@@ -31,7 +31,7 @@ const LOOK_DOWN_START = 0.25; // rad below the horizon
 const LOOK_DOWN_FULL = 1.35;
 // Vertical follow is limited so the feet stay on (or within a few
 // centimetres of) the ground the player stands on.
-const MAX_SINK = 0.04;
+export const MAX_SINK = 0.04;
 const MAX_LIFT = 0.02;
 // Largest sideways body roll (sine): about 24 degrees.
 const MAX_ROLL_SIN = 0.4;

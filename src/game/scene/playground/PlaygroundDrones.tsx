@@ -3,8 +3,10 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { sharedAudioManager } from "../../Audio";
+import { gameNow } from "../../game-clock";
 import type { TargetRaycastHit, TargetVisualHandle, TargetVisualRegistryRef } from "../../target-logic";
-import type { TargetState } from "../../types";
+import { type TargetStore, useTargets } from "../../targets/target-store";
+import { registerProbeReset, registerProbeSource } from "../runtime/behaviour-probe";
 import { createDroneSim, type DroneSim, respawnDroneSim, stepDroneSim } from "./drone-flight";
 import { shotVisuals } from "../runtime/shot-visuals";
 import { DRONE_FIELD, type DroneSize, PLAYGROUND_DRONES } from "./layout";
@@ -270,17 +272,18 @@ function createDroneHandle(drone: Omit<DroneRuntime, "handle">): TargetVisualHan
 }
 
 export function PlaygroundDrones({
-  targets,
+  store,
   reveal,
   visualRegistryRef,
   active,
 }: {
-  targets: readonly TargetState[];
+  store: TargetStore;
   reveal: number;
   visualRegistryRef?: TargetVisualRegistryRef;
   /** The drone field section is on; off: hidden, not stepped, not hit. */
   active: boolean;
 }) {
+  const targets = useTargets(store);
   const drones = useMemo<DroneRuntime[]>(() =>
     PLAYGROUND_DRONES.map((spec) => {
       const base = {
@@ -387,6 +390,34 @@ export function PlaygroundDrones({
     };
   }, [bodyGeometry, drones]);
 
+  // Dev (?behaviour): what is drawn, and the drones from a known start.
+  useEffect(() => registerProbeReset("drones", () => {
+    drones.forEach((drone, index) => {
+      const spec = PLAYGROUND_DRONES[index];
+      Object.assign(drone.sim, createDroneSim(spec.path, spec.size, DRONE_FIELD.flight));
+      drone.shown.set(drone.sim.x, drone.sim.y, drone.sim.z);
+      drone.shownQuat.identity();
+      drone.drawnQuat.identity();
+      drone.alive = true;
+      drone.hitAt = Number.NEGATIVE_INFINITY;
+    });
+  }), [drones]);
+  useEffect(() => registerProbeSource("drones", "all", () => {
+    const shard = shards.find((entry) => entry.life > 0);
+    return {
+      drones: Object.fromEntries(drones.map((drone, index) => [drone.id, {
+        shown: drone.shown.toArray(),
+        shownQuat: drone.shownQuat.toArray(),
+        drawnQuat: drone.drawnQuat.toArray(),
+        alive: drone.alive,
+        visible: drone.handle.root.visible,
+        glow: hitGlow.array[index],
+        sinceHit: gameNow() - drone.hitAt,
+      }])),
+      shard: shard ? [shard.life, shard.x, shard.y, shard.z, shard.rx, shard.ry] : null,
+    };
+  }), [drones, hitGlow, shards]);
+
   useEffect(() => {
     const shardMesh = shardRef.current;
     if (shardMesh) {
@@ -403,7 +434,7 @@ export function PlaygroundDrones({
 
   // Hits, kills and respawns arrive through the shared target list.
   useEffect(() => {
-    const now = performance.now();
+    const now = gameNow();
     for (let index = 0; index < drones.length; index += 1) {
       const drone = drones[index];
       const target = targets.find((entry) => entry.id === drone.id);
@@ -449,7 +480,7 @@ export function PlaygroundDrones({
     const body = bodyRef.current;
     if (!body) return;
     const visible = revealRef.current > 0.01;
-    const now = performance.now();
+    const now = gameNow();
     for (let index = 0; index < drones.length; index += 1) {
       const drone = drones[index];
       const sim = drone.sim;

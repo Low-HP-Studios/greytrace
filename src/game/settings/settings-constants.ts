@@ -58,7 +58,8 @@ export const BINDING_ROWS: BindingDefinition[] = [
   { key: "peekRight", label: "Peek Right", hint: "Lean right" },
   { key: "equipRifle", label: "Equip Primary", hint: "Weapon slot" },
   { key: "equipSniper", label: "Equip Sidearm", hint: "Weapon slot" },
-  { key: "unarm", label: "Holster Weapons", hint: "Put weapons on back" },
+  { key: "unarmSlot", label: "Unarmed", hint: "Put the guns away" },
+  { key: "unarm", label: "Unarmed, Second Key", hint: "Does the same" },
   { key: "reload", label: "Reload", hint: "Manual reload" },
   { key: "reset", label: "Reset Targets", hint: "Practice reset" },
 ];
