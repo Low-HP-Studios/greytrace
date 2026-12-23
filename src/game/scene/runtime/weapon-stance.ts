@@ -665,7 +665,6 @@ function resolveStation(
   const point = gun.parts.reload.stations[name];
   if (!point) return false;
   _contactAt.copy(point.local);
-  if (point.followsBolt) _contactAt.z -= reload.parts.bolt * gun.parts.profile.boltTravel;
   // On a loose thing: at its place on the gun, also while a hand has it.
   const state = point.node && thingOf(reload, point.node.name);
   const matrix = state ? trackMatrix(point.node!, gun, state, _stationMatrix) : (point.node ?? gun.rig.root).matrixWorld;

@@ -23,6 +23,8 @@ import { evalScalar, MAG, type PartPose, PARTS_AT_REST, type PlanNeed, smooth, S
 type GunPartProfile = {
   /** How far the bolt or slide comes back, metres (about 70% of what the port shows). */
   boltTravel: number;
+  /** How far a hand pulls it back in a reload or an inspect, metres: as far as the shot does, if the gun does not say. */
+  handTravel: number;
   /** Pump stroke, metres. */
   pumpTravel: number;
   /** Revolver chambers: the cylinder turns 1/n per shot. */
@@ -31,13 +33,14 @@ type GunPartProfile = {
 
 const DEFAULT_PROFILE: GunPartProfile = {
   boltTravel: 0.03,
+  handTravel: 0.03,
   pumpTravel: 0,
   chambers: 6,
 };
 
 const GUN_PART_PROFILES: Partial<Record<WeaponId, Partial<GunPartProfile>>> = {
   // Ejection port 96-166 mm, carrier 64-178 mm.
-  forge: { boltTravel: 0.045 },
+  forge: { boltTravel: 0.045, handTravel: 0.07 },
   // Charging slot 90-150 mm, knob at 142: about 47 mm free.
   viper: { boltTravel: 0.032 },
   hush: { boltTravel: 0.032 },
@@ -118,6 +121,8 @@ export type GunParts = {
   profile: GunPartProfile;
   trigger: PartRest | null;
   bolt: PartRest | null;
+  /** A handle that only a hand moves, not the recoil. */
+  charge: PartRest | null;
   pump: PartRest | null;
   cylinder: PartRest | null;
   hammer: PartRest | null;
@@ -174,12 +179,16 @@ export function createGunParts(root: THREE.Object3D, id: WeaponId): GunParts {
   const spare = GUN_RELOADS[id].spareMag ? addSpareMag(root) : null;
   const reload = createGunReloadRig(root, id);
   spare?.scale.setScalar(HIDDEN_SCALE);
+  const own = GUN_PART_PROFILES[id];
+  const profile = { ...DEFAULT_PROFILE, ...own };
+  profile.handTravel = own?.handTravel ?? profile.boltTravel;
   return {
     id,
     definition: getWeapon(id),
-    profile: { ...DEFAULT_PROFILE, ...GUN_PART_PROFILES[id] },
+    profile,
     trigger: restOf(root, "part_trigger"),
     bolt: restOf(root, "part_bolt"),
+    charge: restOf(root, "part_charge"),
     pump: restOf(root, "part_pump"),
     cylinder: restOf(root, "part_cylinder"),
     hammer: restOf(root, "part_hammer"),
@@ -203,6 +212,7 @@ export function resetGunParts(parts: GunParts) {
   if (!parts.posed) return;
   restore(parts.trigger);
   restore(parts.bolt);
+  restore(parts.charge);
   restore(parts.pump);
   restore(parts.cylinder);
   restore(parts.hammer);
@@ -365,30 +375,34 @@ export class GunPartAnimator {
 
     // Bolt or slide.
     if (parts.bolt) {
+      /** Metres. */
       let back: number;
       let lift = 0;
       if (definition.fireMode === "bolt") {
         if (worked) {
-          back = reload!.parts.bolt;
+          back = reload!.parts.bolt * profile.handTravel;
           lift = reload!.parts.boltLift;
         } else if (standing) {
-          back = standing.bolt * leftOpen;
+          back = standing.bolt * leftOpen * profile.handTravel;
           lift = standing.boltLift * leftOpen;
         } else {
           // With rounds left the reload leaves the bolt alone and the shot's stroke runs on.
           const plan = getPlan(parts.id, "stroke", { ms: definition.fireIntervalMs, rounds: 0, open: false });
           const t = (boltElapsedMs ?? since) / plan.ms;
           const stroking = t >= 0 && t < 1;
-          back = Math.max(stroking ? evalScalar(plan.parts.bolt, t) : 0, reload ? reload.parts.bolt : 0);
+          back = Math.max(stroking ? evalScalar(plan.parts.bolt, t) : 0, reload ? reload.parts.bolt : 0) * profile.handTravel;
           lift = Math.max(stroking ? evalScalar(plan.parts.boltLift, t) : 0, reload ? reload.parts.boltLift : 0);
         }
       } else {
         const intervalMs = definition.burst ? definition.burst.intervalMs : definition.fireIntervalMs;
         const cycleMs = Math.min(BOLT_CYCLE_MAX_MS, intervalMs * BOLT_CYCLE_FRACTION);
-        back = recoilCycle(since, cycleMs);
-        if (since >= cycleMs * BOLT_BACK_SHARE) back = Math.max(back, reload ? reload.parts.bolt : standing ? standing.bolt : 0);
+        back = recoilCycle(since, cycleMs) * profile.boltTravel;
+        if (since >= cycleMs * BOLT_BACK_SHARE) {
+          back = Math.max(back, (reload ? reload.parts.bolt : standing ? standing.bolt : 0) * profile.handTravel);
+        }
       }
-      slideBack(parts.bolt, back * profile.boltTravel);
+      slideBack(parts.bolt, back);
+      slideBack(parts.charge, reload ? reload.parts.bolt * profile.handTravel : 0);
       if (rig.boltLift > 0) rotateAbout(parts.bolt, Z_AXIS, -lift * rig.boltLift);
     }
 
