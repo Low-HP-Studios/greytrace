@@ -148,6 +148,7 @@ export function GameRoot({
   const characterOverride = useMemo(() => {
     const def = getCharacterById(selectedCharacterId);
     return {
+      id: def.id,
       modelUrl: def.modelUrl,
       animationUrl: def.animationUrl,
       weaponAttach: def.weaponAttach,

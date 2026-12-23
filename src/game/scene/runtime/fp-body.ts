@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createGloveUniforms, GLOVES_ENABLED, type GloveUniforms, paintGloves } from "./gloves";
 import { BODY_VIEW_MODEL_VERTEX, viewModelScale } from "./view-model";
 
 /**
@@ -128,7 +129,7 @@ function ensureWeightAttribute(
   geometry.setAttribute(attribute, new THREE.BufferAttribute(values, 1));
 }
 
-function patchMaterial(material: THREE.Material, body: FirstPersonBody): void {
+function patchMaterial(material: THREE.Material, body: FirstPersonBody, gloves: GloveUniforms | null): void {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.gtHeadHideAmount = body.headHide;
     shader.uniforms.gtHeadPivot = body.headPivot;
@@ -163,8 +164,9 @@ if (gtArmFade > 0.0) {
 }
 ${BODY_VIEW_MODEL_VERTEX}`,
       );
+    if (gloves) paintGloves(shader, gloves);
   };
-  material.customProgramCacheKey = () => BODY_PROGRAM_KEY;
+  material.customProgramCacheKey = () => gloves ? `${BODY_PROGRAM_KEY}-gloves` : BODY_PROGRAM_KEY;
   material.needsUpdate = true;
 }
 
@@ -195,6 +197,7 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
     restore: [],
   };
   const seen = new Set<THREE.Material>();
+  const gloves = GLOVES_ENABLED ? createGloveUniforms(meshes[0].skeleton) : null;
   for (const mesh of meshes) {
     ensureWeightAttribute(mesh, HEAD_HIDE_ATTRIBUTE, head ? [head] : []);
     ensureWeightAttribute(mesh, UPPER_ARM_ATTRIBUTE, upperArmBones);
@@ -213,7 +216,7 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
       if (name.includes("skin_arm") || name.includes("skin_hand") || name.includes("glove")) {
         body.armMaterials.push(material);
       }
-      patchMaterial(material, body);
+      patchMaterial(material, body, body.armMaterials.includes(material) ? gloves : null);
     }
   }
   return body;

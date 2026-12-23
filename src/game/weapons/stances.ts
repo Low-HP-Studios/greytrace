@@ -20,6 +20,9 @@ export type StanceTweak = {
   up?: number;
 };
 
+/** The grip in camera space (right, up, forward) and the gun's turn from the view (see StanceProfile). */
+type SprintCarry = { grip: Vec3; turn: Vec3 };
+
 type StanceEntry = {
   stance: WeaponStance;
   tweak?: StanceTweak;
@@ -29,12 +32,8 @@ type StanceEntry = {
    * back face of the rear sight, metres. Measured from the models.
    */
   adsRearSight?: number;
-  /**
-   * Strong hand: move it this far on the gun (gun frame, metres: +X the gun's
-   * left, +Y up, +Z towards the muzzle) where the stance's grip leaves the
-   * palm or fingers in the gun (measured with ?ikdebug's finger fit).
-   */
-  rightGrip?: Vec3;
+  /** First person sprint carry, where the stance's own would bend this gun's wrists too far. */
+  firstPersonSprint?: SprintCarry;
 };
 
 /**
@@ -54,7 +53,12 @@ const WEAPON_STANCES: Record<WeaponId, StanceEntry> = {
   grinder: { stance: "heavy" },
   breach: { stance: "shotgun" },
   wren: { stance: "pistol", adsRearSight: 0.2165 },
-  hornet: { stance: "pistol", adsRearSight: 0.2165 },
+  // One hand on each grip: muzzle down as the other pistols are, the right wrist would bend 66 degrees.
+  hornet: {
+    stance: "pistol",
+    adsRearSight: 0.2165,
+    firstPersonSprint: { grip: [0.09, -0.155, 0.34], turn: [28, -12, 30] },
+  },
   anvil: { stance: "pistol", adsRearSight: 0.2095 },
 };
 
@@ -62,8 +66,9 @@ export function getWeaponStance(id: WeaponId): WeaponStance {
   return WEAPON_STANCES[id].stance;
 }
 
-export function getRightGripOffset(id: WeaponId): Vec3 | undefined {
-  return WEAPON_STANCES[id].rightGrip;
+export function getSprintCarry(id: WeaponId): SprintCarry {
+  const { stance, firstPersonSprint } = WEAPON_STANCES[id];
+  return firstPersonSprint ?? STANCE_PROFILES[stance].firstPersonSprint;
 }
 
 export function getWeaponStanceTweak(id: WeaponId): StanceTweak | undefined {
@@ -71,12 +76,11 @@ export function getWeaponStanceTweak(id: WeaponId): StanceTweak | undefined {
 }
 
 /**
- * First person ADS: how far the camera sits from the rear of the sight
- * picture on the rifles (metres). The red dots' rear housing is 6.5 cm from
- * the camera and the iron-sighted rifles' rear blade (Hush, Arc) 7.6 cm, so
- * the pistols put their rear sight at the iron-sight distance too.
+ * First person ADS: how far a pistol's rear sight is from the camera (metres):
+ * in two hands held out, not at the nose, so the hands are in the picture and
+ * the wrists stay straight.
  */
-export const ADS_REAR_SIGHT_DISTANCE = 0.076;
+export const ADS_REAR_SIGHT_DISTANCE = 0.32;
 
 /**
  * First person ADS: slide the gun this far forward (+) or back (-) along the
@@ -108,7 +112,7 @@ export type StanceProfile = {
    * down, +roll top towards the left), so it is carried low across the body
    * with both hands on it.
    */
-  firstPersonSprint: { grip: Vec3; turn: Vec3 };
+  firstPersonSprint: SprintCarry;
   /** Elbow pole hints, character frame: elbows down and out. */
   elbowRight: Vec3;
   elbowLeft: Vec3;
@@ -233,9 +237,9 @@ export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
     hipForward: 0,
     // Lower and closer than the aim, as on main: the strong hand wraps the
     // grip in view, the support hand cups under it.
-    firstPersonHip: [0.06, -0.19, 0.36],
+    firstPersonHip: [0.06, -0.165, 0.4],
     // Low ready: both hands on it, muzzle down in front of the chest.
-    firstPersonSprint: { grip: [0.07, -0.19, 0.3], turn: [12, -28, 14] },
+    firstPersonSprint: { grip: [0.06, -0.155, 0.36], turn: [16, -24, 14] },
     // Isosceles: elbows down and a little out.
     elbowRight: [-0.6, -0.8, 0],
     elbowLeft: [0.6, -0.8, 0],

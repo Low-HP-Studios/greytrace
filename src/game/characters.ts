@@ -10,6 +10,8 @@ export type CharacterWeaponAttach = {
   barrel: [number, number, number];
   up: [number, number, number];
   grip: [number, number, number];
+  /** From outside, the heavy at the hip: out to the side and up (metres), so its stock passes this body's ribs. */
+  heavyHip?: [number, number];
 };
 
 export type CharacterDefinition = {
@@ -47,6 +49,7 @@ export const CHARACTER_REGISTRY: CharacterDefinition[] = [
       barrel: [0.0006, 0.8881, 0.4596],
       up: [-0.0635, -0.4586, 0.8863],
       grip: [-0.0265, 0.0838, 0.0167],
+      heavyHip: [0.035, 0.03],
     },
   },
   {

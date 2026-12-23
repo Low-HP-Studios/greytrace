@@ -501,8 +501,8 @@ def build_forge(o):
         g.add(B, sc, sc.mirror_x())
 
     # Trigger.
-    g.add("part_trigger", prism(strip([(77, -44), (73, -55), (73.5, -64), (78, -70)], 5), -3.6, 3.6, "trigger", c=1.2))
-    g.pivot("part_trigger", 0, 76, -42)
+    g.add("part_trigger", prism(strip([(73, -44), (69, -55), (69.5, -64), (74, -70)], 5), -3.6, 3.6, "trigger", c=1.2))
+    g.pivot("part_trigger", 0, 72, -42)
 
     # Pistol grip with stippled side panels.
     g.add(B, prism([(4, -44), (50, -44), (50, -52), (46, -62), (28, -134), (25, -140), (-15, -140), (-18, -135),
@@ -644,9 +644,9 @@ def build_wren(o):
     g.add(B, lathe("u", 0, 4.6, [(100, 3.2), (132.6, 3.2), (132.6, 1.6), (130.5, 1.6), (130.5, 0)], 12, "steel"))
 
     # Trigger and magazine.
-    g.add("part_trigger", prism(strip([(38, -13), (35, -25), (36, -35), (40, -41)], 4.6), -3.4, 3.4, "trigger", c=1))
-    g.add("part_trigger", prism(strip([(39.6, -22), (37.6, -30), (38.6, -37.5)], 1.8), -1.1, 1.1, "accent" if o["strip"] else "small"))
-    g.pivot("part_trigger", 0, 38, -10)
+    g.add("part_trigger", prism(strip([(26, -13), (23, -25), (24, -35), (28, -41)], 4.6), -3.4, 3.4, "trigger", c=1))
+    g.add("part_trigger", prism(strip([(27.6, -22), (25.6, -30), (26.6, -37.5)], 1.8), -1.1, 1.1, "accent" if o["strip"] else "small"))
+    g.pivot("part_trigger", 0, 26, -10)
     g.add("part_mag", prism([(-1, -24), (-35, -24), (-60, -104), (-26, -104)], -9.8, 9.8, "mag", c=1))
     g.add("part_mag", prism([(-15, -104.3), (-15, -108), (-19, -111.5), (-68, -111.5), (-71.5, -108), (-71.5, -104.3)], -13.4, 13.4, "mag_base", c=2.5, rnd=True))
     g.pivot("part_mag", 0, -43, -104)
@@ -1100,8 +1100,8 @@ def build_kestrel(o):
                    -13, 13, "grip", c=5, rnd=True))
     g.add(B, both(prism([(48, -68), (41, -124), (12, -124), (20, -68)], 12.4, 14.1, "grip_tex", c0=0, c1=0.9)))
     g.add(B, prism(strip([(121, -48), (119, -62), (112, -68), (74, -68), (64, -62), (57, -60)], 4.6), -6.5, 6.5, body_mat, c=1.5, rnd=True))
-    g.add("part_trigger", prism(strip([(96, -42), (93, -52), (93.5, -58), (97, -63.5)], 4.6), -3.4, 3.4, "trigger", c=1.1))
-    g.pivot("part_trigger", 0, 96, -40)
+    g.add("part_trigger", prism(strip([(90, -42), (87, -52), (87.5, -58), (91, -63.5)], 4.6), -3.4, 3.4, "trigger", c=1.1))
+    g.pivot("part_trigger", 0, 90, -40)
     M = "part_mag"
     g.add(M, prism([(130, -22), (184, -22), (186, -100), (134, -105)], -11, 11, "mag", c=1.5))
     g.add(M, both(prism(strip([(147, -66), (149, -96)], 26), 10.7, 12, "mag", c0=0, c1=0.8)))
@@ -1329,8 +1329,8 @@ def build_hornet(o):
     ccuts += [side, side.mirror_x()]
     g.add(B, boolean(comp, ccuts))
 
-    g.add("part_trigger", prism(strip([(38, -13), (35, -25), (36, -35), (40, -41)], 4.6), -3.4, 3.4, "trigger", c=1))
-    g.pivot("part_trigger", 0, 38, -10)
+    g.add("part_trigger", prism(strip([(28, -13), (25, -25), (26, -35), (30, -41)], 4.6), -3.4, 3.4, "trigger", c=1))
+    g.pivot("part_trigger", 0, 28, -10)
     k = 0.146
     d = -24 - MB
     fx, bx = -1 - k * d, -35 - k * d
@@ -1443,8 +1443,8 @@ def build_lancer(o):
     if var == "v2":
         g.add(B, prism([(80, -17), (112, -17), (108, -30), (96, -34), (88, -30)], -8, 8, "handstop", c=3, rnd=True))
 
-    g.add("part_trigger", prism(strip([(38, -13), (35, -25), (36, -35), (40, -41)], 4.6), -3.4, 3.4, "trigger", c=1))
-    g.pivot("part_trigger", 0, 38, -10)
+    g.add("part_trigger", prism(strip([(26, -13), (23, -25), (24, -35), (28, -41)], 4.6), -3.4, 3.4, "trigger", c=1))
+    g.pivot("part_trigger", 0, 26, -10)
     M = "part_mag"
     d = (-104 - MB) * 0.3125
     g.add(M, prism([(-1, -24), (-35, -24), (-60 - d, MB), (-26 - d, MB)], -9.4, 9.4, "barrel", c=1))
@@ -1554,7 +1554,7 @@ def build_breach(o):
     TL = {"v1": 600, "v2": 540, "v3": 548}[var]
     PC = {"v1": 350, "v2": 330, "v3": 320}[var]
     pistol = var != "v1"
-    g = Gun("gt_wpn_breach", "rifle", (-45, -75) if pistol else (-45, -40))
+    g = Gun("gt_wpn_breach", "rifle", (-45, -75) if pistol else (-40, -75))
     g.fp_eye = (100, -300, 118)
     B = "body"
 
@@ -1564,7 +1564,9 @@ def build_breach(o):
     g.add(B, pin(30, -6, 15.4, 2.6), pin(176, -12, 15.4, 2.6))
     g.add(B, lathe("x", 8, -8, [(14, 4.2), (17.4, 4.2), (18, 3.6), (18, 0)], 12, "knob"))
     g.add(B, prism(rect(1.5, 3.5, -1.6, 0.4), 15, 15.8, "accent"))
-    g.add(B, prism(rect(74, 84, -34, -27, c=1.5), -4, 4, "small", c=1))                         # slide release
+    # v1: guard and trigger sit further back, within reach of a hand on the stock's grip.
+    near = 0 if pistol else -18
+    g.add(B, prism(rect(76 + near, 86 + near, -34 - near / 6, -27 - near / 3, c=1.5), -4, 4, "small", c=1))   # slide release
 
     g.add(B, lathe("u", 0, 10, [(200, 14.5), (214, 14.5), (218, 12.5), (BL - 1, 12.5), (BL, 11.5), (BL, 9.6), (BL - 30, 9.6), (BL - 30, 0)], 20, "barrel",
                    mats=["barrel"] * 4 + ["cavity"] * 3))
@@ -1591,14 +1593,16 @@ def build_breach(o):
                    mats=["steel", "steel", "steel", "accent", "accent", "accent"]))
     g.pivot(M, 0, 129, -14)
 
-    g.add(B, prism(strip([(74, -28), (72, -50), (64, -56), (24, -56), (14, -50), (10, -22)], 4.5), -6, 6, "small", c=1.5, rnd=True))
-    g.add("part_trigger", prism(strip([(42, -24), (39, -35), (40, -43), (44, -48.5)], 4.6), -3.2, 3.2, "trigger", c=1))
-    g.pivot("part_trigger", 0, 42, -22)
+    g.add(B, prism(strip(shift([(74, -28 - near / 3), (72, -50), (64, -56), (24, -56), (14, -50), (10, -22 + near / 2)], near, 0), 4.5), -6, 6, "small", c=1.5, rnd=True))
+    g.add("part_trigger", prism(strip(shift([(30, -24), (27, -35), (28, -43), (32, -48.5)], near * 8 / 9, 0), 4.6), -3.2, 3.2, "trigger", c=1))
+    g.pivot("part_trigger", 0, 30 + near * 8 / 9, -22)
 
     if not pistol:
-        g.add(B, prism([(-6, 18), (-70, 8), (-250, -2), (-262, -8), (-266, -100), (-254, -106), (-236, -102), (-130, -58), (-98, -58),
-                        (-72, -84), (-48, -86), (-38, -76), (-22, -42), (-6, -26)], -13, 13, "stock", c=5, rnd=True))
-        g.add(B, both(prism([(-32, -38), (-45, -76), (-66, -76), (-84, -52), (-70, -32)], 12.3, 14, "grip_tex", c0=0, c1=0.9)))
+        # One piece: the stock runs above the strong hand, and a full grip hangs under it.
+        g.add(B, prism([(-6, 18), (-70, 10), (-250, 0), (-262, -6), (-266, -100), (-254, -106), (-236, -102), (-130, -46), (-92, -30),
+                        (-62, -32), (-53, -42), (-58, -66), (-70, -112), (-68, -119), (-62, -123), (-36, -123), (-29, -117), (-14, -62),
+                        (-8, -40), (-6, -26)], -13, 13, "stock", c=5, rnd=True))
+        g.add(B, both(prism([(-17, -62), (-31, -110), (-63, -110), (-52, -62)], 12.3, 14, "grip_tex", c0=0, c1=0.9)))
         g.add(B, prism([(-264, -6), (-273, -8), (-277, -14), (-277, -98), (-273, -106), (-264, -106)], -12.5, 12.5, "butt", c=4, rnd=True))
         # Slim vent rib: lifts the bead clear of the receiver rail in the sight picture.
         g.add(B, prism([(208, 34.6), (214, 37.4), (BL - 6, 37.4), (BL - 4, 34.6)], -3.2, 3.2, "sight", c=0.6))
@@ -1822,8 +1826,8 @@ def build_tally(o):
     g.pivot(PB, 0, 108, cv)
     well = prism(rect(134, 190, -84, -6), -10.2, 10.2, "cavity")
     guard = strip([(125, -50), (121, -64), (112, -70), (74, -70), (64, -64), (57, -60)], 4.6)
-    g.add("part_trigger", prism(strip([(96, -42), (93, -52), (93.5, -58), (97, -63.5)], 4.6), -3.4, 3.4, "trigger", c=1.1))
-    g.pivot("part_trigger", 0, 96, -40)
+    g.add("part_trigger", prism(strip([(90, -42), (87, -52), (87.5, -58), (91, -63.5)], 4.6), -3.4, 3.4, "trigger", c=1.1))
+    g.pivot("part_trigger", 0, 90, -40)
     g.add(M, prism([(136, -20), (188, -20), (191, -112), (141, -118)], -9.6, 9.6, "mag", c=1.5))
     g.add(M, both(prism(strip([(158, -66), (160, -108)], 26), 9.3, 10.6, "mag", c0=0, c1=0.8)))
     g.add(M, prism([(138.5, -115.5), (193, -109.5), (194, -117), (140, -123.5)], -11.5, 11.5, "mag_base", c=2, rnd=True))
@@ -1938,8 +1942,8 @@ def build_pike(o):
     g.add(M, prism([(130, -20), (184, -20), (186, -70), (134, -74)], -10.4, 10.4, "mag", c=1.5))
     g.add(M, prism([(131.5, -71.5), (188, -67.5), (189, -75), (133, -80)], -12, 12, "mag_base", c=2, rnd=True))
     g.pivot(M, 0, 157, -48)
-    g.add("part_trigger", prism(strip([(96, -36), (93, -46), (93.5, -52), (97, -57)], 4.6), -3.4, 3.4, "trigger", c=1.1))
-    g.pivot("part_trigger", 0, 96, -34)
+    g.add("part_trigger", prism(strip([(86, -36), (83, -46), (83.5, -52), (87, -57)], 4.6), -3.4, 3.4, "trigger", c=1.1))
+    g.pivot("part_trigger", 0, 86, -34)
     guard = strip([(121, -40), (119, -56), (112, -62), (74, -62), (64, -56), (57, -54)], 4.6)
     g.add(B, prism(rect(-6, 8, -2, 5, c=1.5), 12, 17.5, "knob", c0=0, c1=1))
     g.add(B, prism(rect(12, 15, 0.2, 2.6), 14.6, 15.6, "accent"))
