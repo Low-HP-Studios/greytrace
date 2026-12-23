@@ -8,6 +8,7 @@ import { HitFeedback, KillPulse } from "./HitFeedback";
 import { MinimalStatsBar } from "./MinimalStatsBar";
 import { RechamberRing } from "./RechamberRing";
 import { setSpreadElement } from "./spread-readout";
+import { StanceSign } from "./StanceSign";
 
 type CombatHudProps = {
   state: CombatHudState;
@@ -23,7 +24,7 @@ type CombatHudProps = {
   children?: ReactNode;
 };
 
-/** Everything drawn over the range during play: crosshair, scope, hits, guns, stats. */
+/** Everything drawn over the range during play: crosshair, scope, hits, guns, stance, stats. */
 export function CombatHud({
   state,
   crosshair,
@@ -119,6 +120,9 @@ export function CombatHud({
           {children}
         </div>
 
+        {visible && !paused && panels.stanceSign
+          ? <StanceSign walkKey={keybinds.walkModifier} />
+          : null}
         {visible && !paused ? <GunHud keybinds={keybinds} /> : null}
       </div>
       {visible && !paused ? <KillPulse /> : null}
