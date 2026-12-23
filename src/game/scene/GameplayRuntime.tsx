@@ -2486,7 +2486,9 @@ export const GameplayRuntime = forwardRef<
       !restPoseOnly
     ) {
       stanceBlend.right = THREE.MathUtils.damp(stanceBlend.right, 1, ARM_IK_BLEND_RATE, clampedDelta);
-      stanceBlend.left = stanceBlend.right * (1 - resolveSwitchPoseBlend(switchState)) *
+      stanceBlend.left = stanceBlend.right *
+        // In first person the left hand goes down with the gun: let go, it would hang in the view.
+        (firstPerson ? 1 : 1 - resolveSwitchPoseBlend(switchState)) *
         // The left hand plants on the ledge in third person only: in first
         // person it would leave the view and the gun with no hands.
         (firstPerson ? 1 : 1 - resolveTraversalHandPlant(movementAction.kind, movementAction.progress));
