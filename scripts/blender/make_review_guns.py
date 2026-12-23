@@ -447,6 +447,275 @@ class Gun:
         self.hinges[name] = (P(x, u, v), list(children))
 
 
+# ---------------------------------------------------------------- iron sights
+
+# Pistols are drawn through a wider view (adsGunFov 38 instead of the 30 their sights were drawn for):
+# this much larger, they look the same (tan 19 / tan 15 degrees).
+PISTOL_SIGHTS = 1.285
+
+
+def arc(r, a0, a1, n, cy=0.0):
+    """Points on a circle of radius r about (0, cy), from a0 to a1 degrees."""
+    return [(r * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * i / n)))
+            for i in range(n + 1)]
+
+
+def mirrored(outline):
+    return [(-x, y) for x, y in reversed(outline)]
+
+
+class IronSight:
+    """The iron sight of one gun, drawn in mm: x sideways, z along the barrel from the grip (as in the GLB) and y up
+    from the hit line. The hit line is `line` (authoring v); the bullet goes there. Every edge that faces the eye is
+    chamfered, so it catches the light. The bright mark is not modelled: the game draws it at `sight_mark`
+    (src/game/weapons/iron-sights.ts), over the dark post that ends just below the line."""
+
+    def __init__(self, g, line, h, rear="part_sight_rear", front="part_sight_front", scale=1.0):
+        self.g, self.line, self.h, self.k = g, line, h, scale
+        self.parts = {"rear": rear, "front": front}
+        self.on = rear
+
+    def at(self, which):
+        self.on = self.parts[which]
+        return self
+
+    def eye(self, z):
+        """What the eye's distance is measured from: the rear sight, or the bead of a gun without one."""
+        self.g.socket("sight_eye_iron", 0, z + ORIGIN[0], self.line)
+
+    def mark(self, z):
+        """The plane the bright mark is drawn in: just in front of the post, seen from the eye."""
+        self.g.socket("sight_mark", 0, z + ORIGIN[0], self.line)
+
+    def _place(self, outline):
+        return [(x * self.k, self.line + y * self.k) for x, y in outline]
+
+    def sec(self, outline, z0, z1, c=0.25, both_sides=False):
+        """An (x, y) outline pushed along the barrel."""
+        for o in (outline, mirrored(outline)) if both_sides else (outline,):
+            self.g.add(self.on, loft_c(self._place(o), z0 + ORIGIN[0], z1 + ORIGIN[0], c, "sight"))
+
+    def box(self, x0, x1, y0, y1, z0, z1, c=0.25):
+        self.sec([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], z0, z1, c)
+
+    def ribbon(self, outer, inner, z0, z1, closed=True, c=0.2):
+        """A band between two runs of points: hoops, arcs, frames. Its thickness may change along the way."""
+        s = Solid()
+        u0, u1 = z0 + ORIGIN[0], z1 + ORIGIN[0]
+        outer, inner = self._place(outer), self._place(inner)
+        rings = []
+        for a, b in zip(outer, inner):
+            f = min(0.3, c / max(math.hypot(a[0] - b[0], a[1] - b[1]), 1e-6))
+            mix = lambda p, q: (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f)
+            run = [(u0 + c, a), (u1 - c, a), (u1, mix(a, b)), (u1, mix(b, a)), (u1 - c, b), (u0 + c, b), (u0, mix(b, a)), (u0, mix(a, b))]
+            rings.append([P(x, u, v) for u, (x, v) in run])
+        n = len(rings)
+        for i in range(n if closed else n - 1):
+            a, b = rings[i], rings[(i + 1) % n]
+            for j in range(8):
+                k = (j + 1) % 8
+                s.face([a[j], a[k], b[k], b[j]], "sight")
+        if not closed:
+            s.cap(rings[0], "sight")
+            s.cap(rings[-1], "sight")
+        self.g.add(self.on, s.finish())
+
+    def hoop(self, r0, r1, z, t=2.0, n=56, c=0.15):
+        self.ribbon(arc(r1, 0, 360, n)[:-1], arc(r0, 0, 360, n)[:-1], z - t / 2, z + t / 2, c=c)
+
+    def foot(self, hw, z, length=8.0, top=2.0):
+        """A stepped clamp on the rail: a mount from the hip, low and narrow in the sight picture."""
+        self.box(-hw, hw, -self.h - 1.6, -self.h + top * 0.6, z - length / 2, z + length / 2, c=0.4)
+        self.box(-hw * 0.62, hw * 0.62, -self.h, -self.h + top, z - length * 0.36, z + length * 0.36, c=0.3)
+
+    def riser(self, hw, z, drop, length=15.0):
+        """Under a foot that stands higher than the fore-end: a narrow tower, so the view past it stays open."""
+        low = [(-hw - 1.2, -self.h - drop - 0.6), (hw + 1.2, -self.h - drop - 0.6), (hw, -self.h), (-hw, -self.h)]
+        self.sec(low, z - length / 2, z + length / 2, c=0.6)
+
+    def buttress(self, outline, z, t, length, c=0.2):
+        """An upright outline that runs out in a wedge along the barrel: a solid piece from the hip, never a stick."""
+        foot = min(y for _, y in outline)
+        low = [(x, foot + (y - foot) * 0.12) for x, y in outline]
+        u = z + ORIGIN[0]
+        rows = [(u - t / 2, inset(self._place(outline), c)), (u - t / 2 + c, self._place(outline)), (u + t / 2, self._place(outline)),
+                (u + t / 2 + length, self._place(low))]
+        self.g.add(self.on, loft(rows, "sight"))
+
+    def stem(self, y1, w0, w1, z, length=9.0):
+        """From the foot up to y1, half as wide as w0 at the foot and w1 at the top."""
+        b = -self.h + 1
+        self.buttress([(-w0, b), (w0, b), (w1, y1), (-w1, y1)], z, 2.0, length)
+
+    def post(self, z, base, neck, top, shoulder, up=1.2, t=2.0, length=8.0):
+        """The dark front post: `base` half wide at the rail, `neck` from `shoulder` up to `top`."""
+        b = -self.h + up
+        self.buttress([(-base, b), (base, b), (neck, shoulder), (neck, top), (-neck, top), (-neck, shoulder)], z, t, length, c=0.12)
+
+
+def cup_sights(g, slide_top):
+    """Wren, the Cup: a round cup cut into a solid block, and a square post."""
+    s = IronSight(g, slide_top + 11.5 * PISTOL_SIGHTS, 11.5, "part_bolt", "part_bolt", PISTOL_SIGHTS)
+    cup = [(x * 5.9, -0.4 + y * 7.9) for x, y in arc(1, 0, -180, 28)]
+    s.sec([(-8, -11.9), (8, -11.9), (8, -1.2), (7.2, -0.4), *cup, (-7.2, -0.4), (-8, -1.2)], -19, -14.5, c=0.3)
+    s.post(155, 1.0, 0.45, -0.6, -2.2, up=-0.3, t=3)
+    s.eye(-17.5)
+    s.mark(153.2)
+
+
+def feeler_sights(g, slide_top):
+    """Hornet, the Feelers: two slim feelers that lean outward, and a post under a short flat bar."""
+    s = IronSight(g, slide_top + 11 * PISTOL_SIGHTS, 11, "part_bolt", "part_bolt", PISTOL_SIGHTS)
+    s.box(-5.8, 5.8, -11.4, -10, -21, -13.5, c=0.4)
+    s.sec([(4.1, -10.6), (5.4, -10.6), (9.7, 5.6), (8.9, 5.6)], -18.8, -16.2, c=0.2, both_sides=True)
+    s.buttress([(-0.75, -11.4), (0.75, -11.4), (0.6, -1), (-0.6, -1)], 138, 3, 7, c=0.15)
+    s.eye(-17.5)
+    s.mark(136.2)
+
+
+def fang_sights(g, rail_top, u):
+    """Anvil, the Fangs: two sharp fangs with a wide V between them, and a tall slim blade."""
+    s = IronSight(g, rail_top + 11 * PISTOL_SIGHTS, 11, "body", "body", PISTOL_SIGHTS)
+    s.sec([(-6, -11.4), (6, -11.4), (8.6, 3.4), (8.2, 3.4), (0.5, -9.4), (-0.5, -9.4), (-8.2, 3.4), (-8.6, 3.4)], 15.5, 19, c=0.18)
+    s.post(u - ORIGIN[0], 0.95, 0.45, -0.5, -4.2, up=-0.3, t=9, length=5)
+    s.eye(17)
+    s.mark(u - ORIGIN[0] - 5)
+
+
+def bracket_sights(g, rail_top, u):
+    """Lancer, the Brackets: square brackets left and right, and a post for the three bars of its burst."""
+    s = IronSight(g, rail_top + 14 * PISTOL_SIGHTS, 14, scale=PISTOL_SIGHTS)
+    s.at("rear").foot(6.5, -22)
+    s.sec([(5.8, -13), (8.2, -13), (8.2, 4.6), (5.8, 4.6), (5.8, 3.7), (7.3, 3.7), (7.3, -10), (5.8, -10)], -23.5, -20.5, c=0.2, both_sides=True)
+    s.eye(-22)
+    z = u - ORIGIN[0]
+    s.at("front").foot(1.8, z, 10)
+    s.buttress([(-0.75, -13), (0.75, -13), (0.6, -3.9), (-0.6, -3.9)], z, 2, 7, c=0.12)
+    s.box(-1.35, 1.35, -5, -3.9, z - 1, z + 1, c=0.12)
+    s.box(-0.3, 0.3, -4.1, -0.6, z - 1, z + 1, c=0.08)
+    s.mark(z - 1.8)
+
+
+def crescent_sights(g, rail_top):
+    """Viper, the Crescent: a crescent moon open to the sky, and a post for the bead between its horns."""
+    s = IronSight(g, rail_top + 15, 15)
+    s.at("rear").foot(5.4, -8)
+    s.stem(-7.3, 2.6, 1.2, -8)
+    s.ribbon(arc(8, 25, -205, 56), arc(7.35, 18.5, -198.5, 56, 0.95), -9, -7, closed=False)
+    s.eye(-8)
+    s.at("front").foot(2, 200, 12)
+    s.post(200, 1.0, 0.4, -1, -3)
+    s.mark(198.2)
+
+
+def halo_sights(g, rail_top):
+    """Hush, the Halo: a small ring floats inside a thin hoop, with a needle for the bead in its centre."""
+    s = IronSight(g, rail_top + 16, 16)
+    s.at("rear").foot(5, -10)
+    s.stem(-6.1, 2, 0.75, -10)
+    s.hoop(6, 6.5, -10)
+    s.eye(-10)
+    s.at("front").foot(1.6, 128, 12)
+    s.stem(-5.1, 1.2, 0.45, 128)
+    s.hoop(4.92, 5.4, 128, 1.6, n=48)
+    s.box(-0.32, 0.32, -5.1, -0.7, 127.5, 128.5, c=0.1)
+    s.mark(126.2)
+
+
+def bead_sight(g, rib_top, u):
+    """Breach, the Bead on a rib: one round bead at the end of the raised rib, and no rear sight."""
+    z = u - ORIGIN[0]
+    s = IronSight(g, rib_top + 13, 13).at("front")
+    s.box(-1.8, 1.8, -13.4, -10.5, z - 7, z + 7, c=0.4)
+    s.buttress([(-1.5, -11), (1.5, -11), (0.8, -3.2), (-0.8, -3.2)], z, 3, 6, c=0.3)
+    # Behind the bright face, so that it is a bead from the side as well.
+    ball = [(-1.7, 0), (-1.7, 1.7), (-0.4, 2.05), (1, 1.6), (2, 0)]
+    g.add(s.on, lathe("u", 0, s.line - 3.1, [(u + du, r) for du, r in ball], 16, "sight"))
+    s.eye(z)
+    s.mark(z - 3)
+
+
+def tent_sights(g, rail_top):
+    """Arc, the Tent: two thin bars meet above the target, with one tapering needle inside."""
+    s = IronSight(g, rail_top + 17, 17)
+    s.at("rear").ribbon([(-10.7, -17.4), (10.7, -17.4), (10.7, -17), (0.75, 9.4), (-0.75, 9.4), (-10.7, -17)],
+                        [(-9.7, -16.2), (9.7, -16.2), (9.66, -16.1), (0.3, 8.8), (-0.3, 8.8), (-9.66, -16.1)], -101, -99)
+    s.box(-10.7, 10.7, -17.4, -16.2, -103, -95, c=0.3)
+    s.sec([(8.4, -17.4), (11, -17.4), (11, -15.4), (9.6, -14)], -103, -95, c=0.3, both_sides=True)
+    s.eye(-100)
+    s.at("front").foot(1.8, 90, 12)
+    s.post(90, 1.05, 0.42, -0.3, -2.9)
+    s.mark(88.2)
+
+
+def diamond_sights(g, rail_top, drop):
+    """Forge, the Diamond: a thin square frame standing on its corner, and an arrow-head post on a tower."""
+    s = IronSight(g, rail_top + 22, 22)
+    s.at("rear").foot(5, 12)
+    s.stem(-7.5, 2.4, 0.8, 12)
+    s.ribbon([(0, -8), (8, 0), (0, 8), (-8, 0)], [(0, -7.2), (7.2, 0), (0, 7.2), (-7.2, 0)], 11, 13)
+    s.eye(12)
+    s.at("front").riser(3.0, 510, drop)
+    s.foot(3.4, 510, 11)
+    s.post(510, 1.2, 0.8, -3.4, -6)
+    s.mark(508.2)
+
+
+def hoop_sights(g, rail_top, drop):
+    """Tally, the Split hoop: two arcs left and right with nothing above or below, and a fine post on a tower."""
+    s = IronSight(g, rail_top + 20, 20)
+    s.at("rear").foot(5.8, -16)
+    for a0, a1 in ((-52, 52), (128, 232)):
+        s.ribbon(arc(7.2, a0, a1, 24), arc(6.6, a0, a1, 24), -17, -15, closed=False)
+    s.sec([(3.95, -5.2), (4.5, -5.7), (5.6, -19), (4.1, -19)], -17, -15, c=0.15, both_sides=True)
+    s.sec([(4.4, -19.5), (5.8, -19.5), (5.4, -15), (4.5, -15)], -19, -11, c=0.25, both_sides=True)
+    s.eye(-16)
+    s.at("front").riser(3.0, 424, drop)
+    s.foot(3.4, 424, 11)
+    s.post(424, 1.1, 0.72, -1, -4.6)
+    s.mark(422.2)
+
+
+def ladder_sights(g, rail_top):
+    """Pike, the Ladder: two tall rails with a low rung, and a post for the tall triangle."""
+    s = IronSight(g, rail_top + 20, 20)
+    s.at("rear").foot(6.6, -20)
+    s.sec([(5.2, -19), (6.3, -19), (5.95, 5.2), (5.2, 5.2)], -21, -19, c=0.2, both_sides=True)
+    s.sec([(5.2, -19), (6.5, -19), (6.2, -12.5), (5.2, -12.5)], -23, -14, c=0.25, both_sides=True)
+    s.box(-5.3, 5.3, -6.6, -6, -20.8, -19.2, c=0.15)
+    s.eye(-20)
+    s.at("front").foot(1.8, 158, 12)
+    s.post(158, 1.1, 0.5, -1.9, -3.4)
+    s.mark(156.2)
+
+
+def horizon_sights(g, rail_top, drop):
+    """Kestrel, the Horizon: one thin level bar, broken in the middle, and a post for the dot in the gap, on a tower."""
+    s = IronSight(g, rail_top + 23, 23)
+    s.at("rear").foot(6, -22)
+    s.sec([(2.4, -0.28), (9.0, -0.28), (5.7, -22), (6.9, -22), (9.6, 0.28), (2.4, 0.28)], -23, -21, c=0.15, both_sides=True)
+    s.sec([(5.5, -22.5), (7, -22.5), (7.6, -15), (6.7, -15)], -25, -16, c=0.25, both_sides=True)
+    s.eye(-22)
+    s.at("front").riser(2.8, 500, drop)
+    s.foot(3.2, 500, 11)
+    s.post(500, 1.05, 0.7, -1.6, -5)
+    s.mark(498.2)
+
+
+def arch_sights(g, rail_top, u):
+    """Grinder, the Arch: a heavy square arch, and a broad shoulder that narrows to a small tip. On its two towers."""
+    s = IronSight(g, rail_top + 18, 18)
+    s.at("rear").box(-9.8, 9.8, -20.5, -16.4, -34.5, -25.5, c=0.5)
+    s.sec([(-9.4, -17), (-8.4, -17), (-8.4, 5.2), (-6.4, 7.2), (6.4, 7.2), (8.4, 5.2), (8.4, -17), (9.4, -17), (9.4, 5.7), (6.9, 8.2),
+           (-6.9, 8.2), (-9.4, 5.7)], -31, -29, c=0.25)
+    s.sec([(8.4, -17), (9.8, -17), (9.4, -9), (8.4, -9)], -34, -24, c=0.3, both_sides=True)
+    s.eye(-30)
+    z = u - ORIGIN[0]
+    s.at("front").foot(3.4, z, 11)
+    s.buttress([(-2.9, -17), (2.9, -17), (2.5, -9), (0.85, -5), (0.85, -1), (-0.85, -1), (-0.85, -5), (-2.5, -9)], z, 2, 7, c=0.2)
+    s.mark(z - 1.8)
+
+
 # ---------------------------------------------------------------- Forge (rifle)
 
 def build_forge(o):
@@ -555,6 +824,7 @@ def build_forge(o):
         slots(lambda uc, vc: stadium(uc, vc, 36, 8), row, 0, 3)
         slots(lambda uc, vc: stadium(uc, vc, 30, 6), [r + 23 for r in row[:-1]], 45, 9.15)
         slots(lambda uc, vc: stadium(uc, vc, 36, 8), [r for r in row if not 310 < r < 380], -90, -3, sides=False)
+        slots(lambda uc, vc: stadium(uc, vc, 36, 8), row[:-1], 90, 3, sides=False)
     elif o["hg"] == "holes":
         row = [258 + 28 * i for i in range(11)]
         slots(lambda uc, vc: stadium(uc, vc, 17, 10), row, 0, 3)
@@ -568,7 +838,6 @@ def build_forge(o):
         slots(lambda uc, vc: stadium(uc, vc, 28, 8), [r for r in row if not 310 < r < 380], -90, -3, sides=False)
         cuts.append(prism([(536, -40), (575, -40), (575, 2)], -30, 30, "handguard"))    # raked front end
     g.add(B, boolean(hg, cuts))
-    g.add(B, rail(236, 557, 30, "rail_hg"))
     collar = [(x * 1.06, 3 + (v - 3) * 1.045) for x, v in sec]
     g.add(B, loft_c(collar, 227, 237.5, 1.2, "small"))
     g.add(B, prism([(318, -23), (372, -23), (366, -34), (353, -40), (346, -40), (337, -31)], -9, 9, "handstop", c=3, rnd=True))
@@ -587,18 +856,8 @@ def build_forge(o):
     ports.append(prism(rect(609, 615, -2.5, 2.5, c=1), 8, 17, "cavity").rot_u(90, 0))
     g.add(B, boolean(brake, ports))
 
-    # Backup sights: slim and upright. Each is its own part, hinged at the rail, so the game can
-    # fold it flat (rotate about X at its origin) or hide it when an optic is mounted.
-    R, F = "part_sight_rear", "part_sight_front"
-    g.add(B, prism(rect(23, 32, 35.6, 38.8, c=0.6), -5, 5, "sight", c=0.6))
-    g.add(R, prism(rect(26.6, 28, 38.4, 41.4), -1.6, 1.6, "sight", c=0.3))
-    g.add(R, lathe("u", 0, 47, [(26.7, 5.2), (26.7, 6.0), (27.9, 6.0), (27.9, 5.2), (26.7, 5.2)], 32, "sight", caps=False))
-    g.pivot(R, 0, 27.3, 38.8)
-    g.add(B, prism(rect(532, 543, 35.6, 38.8, c=0.6), -6.6, 6.6, "sight", c=0.6))
-    g.add(F, prism(rect(536.4, 538.2, 38.6, 47), -0.8, 0.8, "sight"))
-    g.add(F, both(prism([(533, 38.6), (542, 38.6), (540.5, 48.5), (538.5, 50), (536, 50), (534, 48.5)], 5.6, 6.5, "sight", c=0.25)))
-    g.pivot(F, 0, 537.3, 38.8)
-    g.socket("sight_iron", 0, -50, 47)
+    # The fore-end is lower than the receiver's rail, so it covers less of the target; the front sight has its tower.
+    diamond_sights(g, 35.8, drop=5.8)
 
     g.socket("socket_optic", 0, 96, 36.3)
     g.socket("socket_muzzle", 0, 650, 0)
@@ -680,11 +939,7 @@ def build_wren(o):
     slide = boolean(slide, cuts)
     g.add("part_bolt", slide)
     PB = "part_bolt"
-    rs = [(-8, 23.6), (-8, 28.6), (-3.7, 28.6), (-3.7, 25.8), (3.7, 25.8), (3.7, 28.6), (8, 28.6), (8, 23.6)]
-    g.add(PB, loft([(-47.5, rs), (-45.5, rs)], "sight"))                                     # thin rear blade, wide U
-    g.add(PB, prism(rect(-47.5, -41, 23.6, 25.0), -8, 8, "sight", c=0.4))
-    g.add(PB, prism([(123, 23.6), (128.5, 23.6), (126.5, 28.6), (123, 28.6)], -1.2, 1.2, "sight"))   # slim front post
-    g.add(PB, lathe("u", 0, 27.5, [(122.6, 0), (122.6, 0.85), (123.3, 0.85)], 12, "accent"))
+    cup_sights(g, 24)
     g.add(PB, prism(rect(-34, 4, 23.5, 25, c=2), -8, 8, "small", c=0.6))                    # optic cover plate
     for u in (-28, -2):
         g.add(PB, lathe("v", 0, u, [(24.4, 2.3), (25.5, 2.3), (25.5, 1.1), (24.9, 1.1), (24.9, 0)], 8, "steel"))
@@ -694,7 +949,6 @@ def build_wren(o):
         g.add(PB, both(prism(rect(-8, 90, 2.0, 3.2), 13.2, 13.85, "accent")))
     g.pivot(PB, 0, -52, 0)
 
-    g.socket("sight_iron", 0, -167, 28.6)
     g.socket("socket_optic", 0, -15, 25)
     g.socket("socket_muzzle", 0, 135, 13)
     g.socket("socket_mag", 0, -43, -104)
@@ -758,24 +1012,6 @@ VARIANTS = {
         ("v2", "Straight", "Slimmer straight-profile scope on a one-piece bar mount; fine crosshair with hash marks."),
     ],
 }
-
-
-def slim_sights(g, ur, uf, v0, mat="sight"):
-    """The Forge's slim irons for a rail whose base is at v0: ring rear at ur, eared post at uf.
-    Both are their own hinged parts. Adds sight_iron 77 mm behind the ring."""
-    B, R, F = "body", "part_sight_rear", "part_sight_front"
-    t = v0 + 5.6                      # rail top
-    c = t + 11.4                      # sight line
-    g.add(B, prism(rect(ur - 4.5, ur + 4.5, t, t + 3.2, c=0.6), -5, 5, mat, c=0.6))
-    g.add(R, prism(rect(ur - 0.7, ur + 0.7, t + 2.8, t + 5.8), -1.6, 1.6, mat, c=0.3))
-    g.add(R, lathe("u", 0, c, [(ur - 0.6, 5.2), (ur - 0.6, 6.0), (ur + 0.6, 6.0), (ur + 0.6, 5.2), (ur - 0.6, 5.2)], 32, mat, caps=False))
-    g.pivot(R, 0, ur, t + 3.2)
-    g.add(B, prism(rect(uf - 5.5, uf + 5.5, t, t + 3.2, c=0.6), -6.6, 6.6, mat, c=0.6))
-    g.add(F, prism(rect(uf - 0.9, uf + 0.9, t + 3.0, c), -0.8, 0.8, mat))
-    ear = [(uf - 4.3, t + 3.0), (uf + 4.7, t + 3.0), (uf + 3.2, c + 1.5), (uf + 1.2, c + 3), (uf - 1.3, c + 3), (uf - 3.3, c + 1.5)]
-    g.add(F, both(prism(ear, 5.6, 6.5, mat, c=0.25)))
-    g.pivot(F, 0, uf, t + 3.2)
-    g.socket("sight_iron", 0, ur - 77, c)
 
 
 def tube(cv, outer, inner, segs, mat, inner_mat="cavity"):
@@ -858,12 +1094,7 @@ def build_anvil(o):
         g.add(B, lathe("u", 0, -14.5, [(120, 2.6), (150, 2.6), (152, 3.8), (160, 3.8), (160, 0)], 10, "steel"))
         g.add(B, prism([(58, 6), (L - 1, 6), (L - 1, vt), (58, 27.5)], -2.6, 2.6, "slide", c=0.8))
 
-    # Slim sights: thin U notch on the top strap, blade with one accent dot.
-    rs = [(-7, 30.5), (-7, 35.5), (-3.4, 35.5), (-3.4, 32.8), (3.4, 32.8), (3.4, 35.5), (7, 35.5), (7, 30.5)]
-    g.add(B, loft([(-19.5, rs), (-17.5, rs)], "sight"))
-    g.add(B, prism([(L - 13, vt - 0.6), (L - 3, vt - 0.6), (L - 5.5, 35.5), (L - 13, 35.5)], -1.2, 1.2, "sight"))
-    g.add(B, lathe("u", 0, 34.2, [(L - 13.5, 0), (L - 13.5, 0.85), (L - 12.8, 0.85)], 12, "accent"))
-    g.socket("sight_iron", 0, -150, 35.5)
+    fang_sights(g, 27.5, L - 12)
 
     # Hammer and trigger.
     H = "part_hammer"
@@ -925,7 +1156,7 @@ def build_viper(o):
     g.add(B, rail(13, HG - 16, 28, "rail"))
     g.add(B, prism(rect(-10, 1, -15, 19, c=3), -16, 16, "small", c=2))                 # end cap
     g.add(B, pin(8, -8, 19.7, 3.0), pin(160, -12, 19.7, 3.2))
-    slim_sights(g, 20, HG - 34, 28)
+    crescent_sights(g, 33.8)
 
     # Bolt with its charging knob.
     g.add("part_bolt", lathe("u", 0, 7, [(70, 10), (118, 10), (120, 8.8), (150, 8.8)], 16, "steel"))
@@ -1060,8 +1291,9 @@ def build_kestrel(o):
             d = prism(stadium(uc + 22, -1, 26, 5.5), 10, 30, "handguard").rot_u(45, -1)
             hcuts += [d, d.mirror_x()]
             hcuts.append(prism(stadium(uc, -1, 32, 7), 10, 30, "handguard").rot_u(-90, -1))
+            if uc < 510:
+                hcuts.append(prism(stadium(uc, -1, 32, 7), 10, 30, "handguard").rot_u(90, -1))
         g.add(B, boolean(hg, hcuts))
-        g.add(B, rail(232, 557, 18, "rail_hg"))
     if var == "v1":
         g.add(B, prism(rect(FE - 42, FE - 14, -47, -36, c=2), -14, 14, "small", c=1.5))
         for x in (-11, 11):
@@ -1128,6 +1360,8 @@ def build_kestrel(o):
         if var == "v2":
             g.add(B, prism([(-298, -100), (-256, -100), (-246, -90), (-296, -76)], -6, 6, "lower", c=2))   # bag rider
 
+    # The tube is lower than the receiver's rail, so it covers less of the target; the front sight has its tower.
+    horizon_sights(g, 23.8, drop=6.8 if var == "v2" else 11)
     g.socket("socket_optic", 0, 110, 23.9)
     g.socket("socket_muzzle", 0, ML, 0)
     g.socket("socket_mag", 0, 157, -63)
@@ -1349,11 +1583,7 @@ def build_hornet(o):
         s = prism(slant(rect(-45 + 5.2 * i, -42.4 + 5.2 * i, 7, 18), -0.35, 10), 12.05, 16, "slide")
         cuts += [s, s.mirror_x()]
     g.add(PB, boolean(slide, cuts))
-    rs = [(-8, 23.6), (-8, 28.6), (-3.7, 28.6), (-3.7, 25.8), (3.7, 25.8), (3.7, 28.6), (8, 28.6), (8, 23.6)]
-    g.add(PB, loft([(-47.5, rs), (-45.5, rs)], "sight"))
-    g.add(PB, prism(rect(-47.5, -41, 23.6, 25.0), -8, 8, "sight", c=0.4))
-    g.add(PB, prism([(108, 23.6), (113.5, 23.6), (111.5, 28.6), (108, 28.6)], -1.2, 1.2, "sight"))
-    g.add(PB, lathe("u", 0, 27.5, [(107.6, 0), (107.6, 0.85), (108.3, 0.85)], 12, "accent"))
+    feeler_sights(g, 24)
     g.add(PB, prism(rect(-34, 4, 23.5, 25, c=2), -8, 8, "small", c=0.6))
     g.add(PB, prism(rect(-4, 22, 12.5, 16.5, c=1), -13.7, -12.5, "small", c0=0.5, c1=0))
     g.add(PB, prism(rect(-53.2, -51, 2, 19, c=2), -9, 9, "small", c=0.5))
@@ -1368,7 +1598,6 @@ def build_hornet(o):
             g.add(B, lathe("u", x, -5, [(-206, 2.8), (-70, 2.8)], 10, "small"))
         g.add(B, prism([(-204, 10), (-212, 8), (-214, 3), (-214, -58), (-210, -64), (-204, -62)], -11, 11, "butt", c=3, rnd=True))
 
-    g.socket("sight_iron", 0, -167, 28.6)
     g.socket("socket_optic", 0, -15, 25)
     g.socket("socket_muzzle", 0, CL, 13)
     g.socket("socket_mag", 0, -30, -104)
@@ -1402,7 +1631,7 @@ def build_lancer(o):
         cuts += [s, s.mirror_x()]
     g.add(B, boolean(up, cuts))
     g.add(B, rail(-62, UF - 14, 30, "rail"))
-    slim_sights(g, -54, UF - 24, 30)
+    bracket_sights(g, 35.8, UF - 26)
     g.add(B, prism(rect(-74, -69, 4, 26, c=2), -11, 11, "small", c=1.5))
 
     PB = "part_bolt"
@@ -1476,7 +1705,7 @@ def build_hush(o):
     g.add(B, rail(8, 168, 27, "rail"))
     g.add(B, prism(rect(-10, 1, -13, 22, c=3), -15, 15, "small", c=2))
     g.add(B, pin(8, -8, 19.7, 3.0), pin(160, -10, 19.7, 3.2))
-    slim_sights(g, 16, 158, 27)
+    halo_sights(g, 32.8)
 
     g.add("part_bolt", lathe("u", 0, 5, [(70, 10), (118, 10), (120, 8.8), (150, 8.8)], 16, "steel"))
     g.add("part_bolt", lathe("x", 142, 9.7, [(15, 3), (20, 3), (20.5, 5), (30, 5), (31.5, 3.8), (31.5, 0)], 12, "knob"))
@@ -1604,19 +1833,11 @@ def build_breach(o):
                         (-8, -40), (-6, -26)], -13, 13, "stock", c=5, rnd=True))
         g.add(B, both(prism([(-17, -62), (-31, -110), (-63, -110), (-52, -62)], 12.3, 14, "grip_tex", c0=0, c1=0.9)))
         g.add(B, prism([(-264, -6), (-273, -8), (-277, -14), (-277, -98), (-273, -106), (-264, -106)], -12.5, 12.5, "butt", c=4, rnd=True))
-        # Slim vent rib: lifts the bead clear of the receiver rail in the sight picture.
-        g.add(B, prism([(208, 34.6), (214, 37.4), (BL - 6, 37.4), (BL - 4, 34.6)], -3.2, 3.2, "sight", c=0.6))
-        for u in range(214, BL - 20, 54):
-            g.add(B, prism(rect(u, u + 7, 21.5, 35.2), -1.5, 1.5, "sight"))
-        g.add(B, prism(rect(BL - 17, BL - 11, 21.5, 35.2), -1.5, 1.5, "sight"))
-        g.add(B, lathe("u", 0, 40.2, [(BL - 17, 0), (BL - 17, 2.8), (BL - 11.5, 2.8), (BL - 11.5, 0)], 12, "accent"))
-        g.socket("sight_iron", 0, -70, 41.6)
     else:
         g.add(B, prism(rect(-62, -4, -28, 12, c=3), -13, 13, "upper", c=2.5))
         grip = shift([(22, -42), (60, -42), (60, -52), (55, -64), (47, -130), (43, -136), (8, -136), (4, -130), (14, -80), (18, -56)], -72, 16)
         g.add(B, prism(grip, -13, 13, "grip", c=5, rnd=True))
         g.add(B, both(prism(shift([(48, -68), (41, -124), (12, -124), (20, -68)], -72, 16), 12.4, 14.1, "grip_tex", c0=0, c1=0.9)))
-        slim_sights(g, 26, 178, 24)
         if var == "v2":
             spine = [(7, 12), (11, 7), (11, -4), (7, -9), (-7, -9), (-11, -4), (-11, 7), (-7, 12)]
             g.add(B, loft_c(spine, -264, -58, 1.5, "lower"))
@@ -1637,6 +1858,13 @@ def build_breach(o):
             so = lathe("u", 0, 10, [(BL - 30, 12.6), (BL - 28, 16), (BL + 14, 16), (BL + 14, 12.8), (BL - 30, 12.8), (BL - 30, 12.6)], 20, "muzzle", caps=False)
             teeth = [prism(rect(BL + 5, BL + 20, 6.5, 13.5), -22, 22, "muzzle").rot_u(a, 10) for a in (0, 60, 120)]
             g.add(B, boolean(so, teeth))
+
+    # Slim vent rib: lifts the bead clear of the receiver rail in the sight picture.
+    g.add(B, prism([(208, 34.6), (214, 37.4), (BL - 6, 37.4), (BL - 4, 34.6)], -3.2, 3.2, "sight", c=0.6))
+    for u in range(214, BL - 20, 54):
+        g.add(B, prism(rect(u, u + 7, 21.5, 35.2), -1.5, 1.5, "sight"))
+    g.add(B, prism(rect(BL - 17, BL - 11, 21.5, 35.2), -1.5, 1.5, "sight"))
+    bead_sight(g, 37.4, BL - 17)
 
     g.socket("socket_optic", 0, 100, 29.9)
     g.socket("socket_muzzle", 0, BL + (14 if var == "v3" else 0), 10)
@@ -1743,7 +1971,7 @@ def build_arc(o):
         g.add(B, prism([(148, 30), (196, 12), (196, -18), (186, -28), (148, -28)], -19, 19, "upper", c=3))
         g.add(B, prism(rect(-212, 152, 28, 36, c=2), -9, 9, "upper", c=1.5))
         g.add(B, rail(-206, 146, 36, "rail"))
-        slim_sights(g, -60, 132, 36)
+        tent_sights(g, 41.8)
         g.add(PB, lathe("x", 132, 9, knob, 12, "knob"))
         g.add(B, prism(grip, -13.5, 13.5, "grip", c=4, rnd=True))
         g.add(B, prism(strip([(111, -24), (108, -44), (100, -50), (68, -50), (58, -44), (53, -42)], 4.6), -6, 6, "stock", c=1.5, rnd=True))
@@ -1762,7 +1990,7 @@ def build_arc(o):
             cuts += [s, s.mirror_x()]
         g.add(B, boolean(up, cuts))
         g.add(B, rail(-206, 206, 30, "rail"))
-        slim_sights(g, -60, 190, 30)
+        tent_sights(g, 35.8)
         g.add(PB, lathe("x", 152, 9, knob, 12, "knob"))
         g.add(B, prism([(-4, -18), (124, -18), (120, -40), (112, -46), (62, -46), (57, -50), (54, -62), (42, -120), (39, -125), (4, -125),
                         (1, -119), (13, -58), (2, -40)], -14.5, 14.5, "stock", c=4, rnd=True))
@@ -1785,7 +2013,7 @@ def build_arc(o):
         g.add(B, prism(rect(-86, -66, 20, 46, c=2), -7, 7, "upper", c=1.5), prism(rect(106, 126, 20, 46, c=2), -7, 7, "upper", c=1.5))
         g.add(B, prism(rect(-90, 130, 43, 50, c=2), -9, 9, "upper", c=1.5))
         g.add(B, rail(-86, 126, 50, "rail"))
-        slim_sights(g, -74, 114, 50)
+        tent_sights(g, 55.8)
         g.add(B, prism(grip, -13.5, 13.5, "grip", c=4, rnd=True))
         g.add(B, prism(strip([(42, -119), (96, -112), (114, -92), (117, -30)], 6), -6, 6, "small", c=1.5, rnd=True))
         g.add(B, both(prism(rect(-300, -110, -14, 14, c=5), 17.4, 19.6, "cheek", c0=0, c1=1.5)))
@@ -1853,8 +2081,7 @@ def build_tally(o):
             d = prism(stadium(uc + 21, -14, 24, 5), 4, 30, "handguard")
             cuts += [s, s.mirror_x(), d, d.mirror_x()]
         g.add(B, boolean(hg, cuts))
-        g.add(B, rail(216, 516, 27, "rail_hg"))
-        slim_sights(g, 16, 500, 27)
+        hoop_sights(g, 32.8, drop=5.8)
         g.add(B, lathe("u", 0, cv, [(212, 12), (240, 12), (246, 10), (BL - 56, 9)], 18, "barrel"))
         bk = lathe("u", 0, cv, [(BL - 58, 9), (BL - 56, 12.5), (BL - 2, 12.5), (BL, 11), (BL, 5), (BL - 34, 5), (BL - 34, 0)], 18, "muzzle",
                    mats=["muzzle"] * 4 + ["cavity"] * 2)
@@ -1887,7 +2114,7 @@ def build_tally(o):
         g.add(B, boolean(bk, brake_ports(BL - 32, 2, cv, 3.2, pitch=12, width=7)))
         g.add(B, band(cv, 486, 502, 9, 12.5, 18, "small"))
         g.add(B, prism(rect(487, 501, 14, 32.6, c=1.5), -5, 5, "small", c=1))
-        slim_sights(g, 16, 494, 27)
+        hoop_sights(g, 32.8, drop=14)
         hand = (330, -34)
     else:
         holes = []
@@ -1895,10 +2122,11 @@ def build_tally(o):
             for ang in (0, 60, -60):
                 h = prism(stadium(uc + (13 if ang else 0), cv, 16, 6), 10, 30, "cavity").rot_u(ang, cv)
                 holes += [h, h.mirror_x()]
+            if uc < 440:
+                holes.append(prism(stadium(uc, cv, 16, 6), 10, 30, "cavity").rot_u(90, cv))
         g.add(B, boolean(tube(cv, [(212, 18.5), (214, 20.5), (476, 20.5), (478, 18.5)], [(212, 17.5), (478, 17.5)], 20, "handguard"), holes))
-        g.add(B, prism(rect(214, 476, 22, 27.4, c=1), -7, 7, "handguard", c=1))
-        g.add(B, rail(216, 474, 27, "rail_hg"))
-        slim_sights(g, 16, 458, 27)
+        # The tube is lower than the receiver's rail, so it covers less of the target; the front sight has its tower.
+        hoop_sights(g, 32.8, drop=6.8)
         g.add(B, lathe("u", 0, cv, [(212, 13), (BL - 70, 11.5)], 18, "barrel"))
         bk = lathe("u", 0, cv, [(BL - 74, 11.5), (BL - 70, 14.5), (BL - 2, 14.5), (BL, 13), (BL, 5), (BL - 50, 5), (BL - 50, 0)], 18, "muzzle",
                    mats=["muzzle"] * 4 + ["cavity"] * 2)
@@ -1998,6 +2226,7 @@ def build_pike(o):
                 holes.append(prism(ngon(BL - 34 + k * 11, 0, 3.2), -30, 30, "cavity").rot_u(a, 0))
         g.add(B, boolean(bk, holes))
 
+    ladder_sights(g, 23.8)
     g.socket("socket_optic", 0, 110, 23.9)
     g.socket("socket_muzzle", 0, BL, 0)
     g.socket("socket_mag", 0, 157, -48)
@@ -2102,8 +2331,8 @@ def build_grinder(o):
             d2 = prism(stadium(uc + 20, 0, 24, 8), 14, 40, "handguard").rot_u(-45, 0)
             cuts += [s, s.mirror_x(), d1, d1.mirror_x(), d2, d2.mirror_x()]
         g.add(B, boolean(sh, cuts))
-        g.add(B, prism(rect(586, 600, 28, CT + 5.6, c=1.5), -4.5, 4.5, "small", c=1))
-        uf = 593
+        g.add(B, prism(rect(581, 595, 28, CT + 5.6, c=1.5), -3.2, 3.2, "small", c=1))
+        uf = 588
         g.add(B, prism(rect(560, 582, -40, -28, c=2), -15, 15, "small", c=2))
         for a in (22, -22):
             g.add(B, prism(rect(566, 576, -246, -30, c=2), -4.5, 4.5, "small", c=1.5).rot_u(a, -30))
@@ -2136,7 +2365,7 @@ def build_grinder(o):
         g.add(M, prism(rect(96, 184, -44, -33, c=2), -16, 34, "mag_base", c=2))
         g.add(M, prism([(100, -40), (180, -40), (180, -62), (140, -74), (100, -62)], 31.6, 33.6, "mag_base", c0=0, c1=1))
         hand = (346, -66)
-    slim_sights(g, -2, uf, CT)
+    arch_sights(g, CT + 5.8, uf)
 
     g.socket("socket_optic", 0, 110, CT + 5.9)
     g.socket("socket_muzzle", 0, BL, 0)
@@ -2766,8 +2995,9 @@ def render_stills(g, meshes, tag, folder, only=None):
     else:
         eye = g.sockets["sight_eye"]
         views.append(("fp", "PERSP", eye, eye + Vector((0, -1, 0)), 40))
-    if "sight_iron" in g.sockets:
-        eye = g.sockets["sight_iron"]
+    if "sight_eye_iron" in g.sockets:
+        # A guess of the game's distance (iron-sights.ts has the real ones), enough for a still.
+        eye = g.sockets["sight_eye_iron"] + Vector((0, 0.32 if g.kind == "pistol" else 0.08, 0))
         views.append(("sight", "PERSP", eye, eye + Vector((0, -1, 0)), 40))
     paths = []
     for name, kind, loc, target, param in views:

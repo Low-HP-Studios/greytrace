@@ -354,15 +354,17 @@ Parts (each is its own object with its origin on the pivot or travel start):
   export check still requires for it: here it is one shell lying in the loading port under
   the receiver, origin at the shell's middle on the magazine-tube axis. The tube itself is
   fixed and part of `body`. No `part_bolt`.
-- Forge, Viper, Lancer, Hush, Arc, Tally, Grinder and Breach v2/v3: `part_sight_rear` (thin ring) and
-  `part_sight_front` (post with two thin ears), each with its origin on the hinge so they can
-  fold. The Wren, Hornet and Anvil sights and the Breach v1 bead are fixed (on the slide for
-  the two pistols, otherwise part of `body`).
+- Iron sights: `part_sight_rear` and `part_sight_front`, feet and towers included, hidden under
+  an optic. The Breach has only the front one. The Wren and the Hornet carry theirs on the slide
+  (`part_bolt`), the Anvil on its frame (`body`). All of them are drawn by `IronSight` in mm from
+  the line the bullet takes; pistols 1.285 times larger, because the game draws them through a wider
+  view. The bright mark on the front post is not in the model: `src/game/weapons/iron-sights.ts` has it.
 
 Sight empties:
 
-- `sight_iron` (every gun except the Kestrel and the Pike, which are scope-only): the eye position for aiming down the irons, on
-  the sight line behind the rear sight. The Kestrel has no irons and no `sight_iron`.
+- `sight_eye_iron` (every gun): on the line the bullet takes, at the rear sight (the Breach: at its bead). How far the eye is
+  behind it is in `iron-sights.ts`. Round 1 to 4 models from before had `sight_iron`, the eye itself.
+- `sight_mark` (every gun): on the same line, just in front of the front post; the game draws the mark here.
 - `sight_eye` (optics): on the optical axis behind the eyepiece - 80 mm behind the mount
   centre for the red dot, 65 mm behind the eyepiece for the 2x, 76 mm for the 4x, 88 mm for the 8x, and 80 mm behind
   the mount centre for the holo sight. An optic's
@@ -384,8 +386,8 @@ Lenses and reticles:
   warning for the scopes; that is expected.
 
 Stills: `side` (orthographic, left side), `34` (three-quarter from the front right), `fp`
-(first-person hold for guns, through `sight_eye` for optics) and `sight` (through
-`sight_iron`, for guns that have it). The Kestrel stills import the exported `r2/optics/v1`
+(first-person hold for guns, through `sight_eye` for optics) and `sight` (down the
+iron sights). The Kestrel stills import the exported `r2/optics/v1`
 8x scope onto `socket_optic` when it exists (the Pike stills do the same with the `r4/optics/v1`
 4x), so build the optics first (the default order
 does).
