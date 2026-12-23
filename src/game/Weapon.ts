@@ -8,7 +8,7 @@ import {
   type WeaponId,
   type WeaponModelKind,
 } from './weapons/catalog';
-import { hipRingAt, kickAt, pelletReach, reloadDurationMs, returnDelayMs } from './weapons/gun-rules';
+import { hipRingAt, pelletReach, reloadDurationMs, returnDelayMs, shotKick } from './weapons/gun-rules';
 import type { RecoilKick } from './weapons/recoil-spring';
 
 /** Handling class of a gun ('rifle' or 'sniper'); the model is chosen by weapon id. */
@@ -290,6 +290,20 @@ export class WeaponSystem {
     this.activeWeaponChanged();
   }
 
+  /**
+   * The tuning menu can change a magazine while it is in use: the rounds that
+   * were fired stay fired, but at least one is left if there was one.
+   */
+  private followMagazine(slot: WeaponSlotState) {
+    if (!slot.weaponId) return;
+    const { magazine } = getWeapon(slot.weaponId);
+    if (magazine === slot.maxMagAmmo) return;
+    slot.magAmmo = Math.max(Math.min(1, slot.magAmmo), slot.magAmmo + magazine - slot.maxMagAmmo);
+    slot.maxMagAmmo = slot.packAmmo = magazine;
+    slot.maxReserveAmmo = magazine * RESERVE_MAGAZINES;
+    slot.reserveAmmo = Math.min(slot.reserveAmmo, slot.maxReserveAmmo);
+  }
+
   private getSlotById(slotId: WeaponSlotId): WeaponSlotState {
     return slotId === 'slotA' ? this.slotA : this.slotB;
   }
@@ -493,7 +507,9 @@ export class WeaponSystem {
     if (this.shotIndex <= 0) {
       return 0;
     }
-    const idleMs = nowMs - this.lastShotAtMs - definition.fireIntervalMs - SPRAY_GRACE_MS;
+    // A return that waits longer than the usual 40 ms holds the path as well.
+    const graceMs = Math.max(SPRAY_GRACE_MS, returnDelayMs(definition) - definition.fireIntervalMs - 10);
+    const idleMs = nowMs - this.lastShotAtMs - definition.fireIntervalMs - graceMs;
     if (idleMs <= 0) {
       return this.shotIndex;
     }
@@ -546,6 +562,8 @@ export class WeaponSystem {
     const shotEvents: WeaponShotEvent[] = [];
     this.dryFireEvents.length = 0;
 
+    this.followMagazine(this.slotA);
+    this.followMagazine(this.slotB);
     this.applyPendingSwitch(nowMs);
     this.applyPendingReloadCompletion(nowMs);
 
@@ -677,16 +695,7 @@ export class WeaponSystem {
 
     this.shotIndex = this.recoveredSprayIndex(shotAtMs, definition);
     const shotIndex = Math.floor(this.shotIndex + 1e-6);
-    const [kickUp, kickRight] = kickAt(definition, shotIndex);
-    const kick: RecoilKick = {
-      pitch: kickUp * DEG,
-      // Yaw counts to the left.
-      yaw: -kickRight * DEG,
-      hop: (definition.hopUp ?? 0) * DEG,
-      ownReturn: definition.ownReturn ?? false,
-      returnMs: definition.returnMs,
-      returnDelayMs: returnDelayMs(definition),
-    };
+    const kick = shotKick(definition, shotIndex);
 
     // Spread evenly over the ring.
     let ringRight = 0;

@@ -2152,7 +2152,13 @@ export function usePlayerController({
     recoilPitchRef.current = recoilSpringRef.current!.punchPitch;
     recoilYawRef.current = recoilSpringRef.current!.punchYaw;
 
-    adsLerpRef.current = stepRaise(adsLerpRef.current, adsRef.current, activeGun?.raiseMs ?? 200, delta * 1000);
+    adsLerpRef.current = stepRaise(
+      adsLerpRef.current,
+      adsRef.current,
+      activeGun?.raiseMs ?? 200,
+      delta * 1000,
+      activeGun?.lowerMs,
+    );
     const adsT = adsLerpRef.current;
     const sniperADS = activeWeapon === 'sniper' ? adsT : 0;
     const crouchTarget = crouchedRef.current ? 1 : 0;

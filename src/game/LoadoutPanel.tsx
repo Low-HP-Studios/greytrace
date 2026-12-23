@@ -13,7 +13,7 @@ import {
   type WeaponLoadout,
   withLoadoutFinish,
 } from "./weapons/catalog";
-import { damageAt, type FireMode, GUN_FAMILIES } from "./weapons/gun-rules";
+import { damageAt, farDistance, type FireMode } from "./weapons/gun-rules";
 
 type LoadoutPanelProps = {
   loadout: WeaponLoadout;
@@ -105,7 +105,7 @@ export function LoadoutPanel({
     }
   };
 
-  const { farFrom } = GUN_FAMILIES[shown.family];
+  const farFrom = farDistance(shown);
   const damageRows = (Number.isFinite(farFrom)
     ? [{ label: `Up to ${farFrom} m`, distance: 0 }, { label: `Past ${farFrom} m`, distance: farFrom + 1 }]
     : [{ label: "Any range", distance: 0 }])

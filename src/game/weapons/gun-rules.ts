@@ -14,6 +14,7 @@
  * Units: degrees, metres, milliseconds. Up and right are positive.
  */
 import type { WeaponId } from './catalog';
+import type { RecoilKick } from './recoil-spring';
 
 export type GunFamily = 'close' | 'middle' | 'far';
 
@@ -53,16 +54,26 @@ export type GunRules = {
   equipMs: number;
   /** From pressing aim until the sight is in place, which is when the shot is exact. */
   raiseMs: number;
+  /** The way back down to the hip; `LOWER_MS` (ads.ts) unless given. */
+  lowerMs?: number;
   /** One bullet (or pellet) on the body. The head takes `HEAD_FACTOR` times as much. */
   damage: number;
+  /** `HEAD_FACTOR` unless given. */
+  headFactor?: number;
   damageFar?: number;
+  /** Where this gun differs from its family. */
+  farFrom?: number;
   recoil: readonly RecoilPoint[];
   /** The view jumps up by this much with every shot and is back by itself: not the mouse's business. */
   hopUp?: number;
   /** The aim comes back by itself: pulling against the kick is not needed, and is not taken off the return. */
   ownReturn?: boolean;
+  /** The kick is quickest this long after the shot; about 26 ms unless given. */
+  kickEaseMs?: number;
   /** Time the aim takes to come back. */
   returnMs: number;
+  /** How long it waits before that (`returnDelayMs`); 40 ms on automatic and burst guns, else 50, unless given. */
+  returnWaitMs?: number;
   /** Where this gun differs from its family. */
   hipRing?: number;
   /** The hip ring closes to `ring` over the first `shots` of a spray. */
@@ -76,6 +87,7 @@ export type GunRules = {
 };
 
 export const HEAD_FACTOR = 2;
+const DEG = Math.PI / 180;
 
 /** The same step with every shot. */
 const steps = (up: number, right = 0): readonly RecoilPoint[] => [[0, 0, 0], [1, up, right]];
@@ -198,9 +210,24 @@ export function kickAt(rules: Pick<GunRules, 'recoil'>, shot: number): [up: numb
 }
 
 /** From a shot until the aim starts to come back: at once on guns fired shot by shot, else once no other shot follows. */
-export function returnDelayMs({ fireMode, fireIntervalMs, burst }: GunRules): number {
-  if (burst) return burst.intervalMs + 40;
-  return fireMode === 'auto' ? fireIntervalMs + 40 : 50;
+export function returnDelayMs({ fireMode, fireIntervalMs, burst, returnWaitMs }: GunRules): number {
+  if (burst) return burst.intervalMs + (returnWaitMs ?? 40);
+  return fireMode === 'auto' ? fireIntervalMs + (returnWaitMs ?? 40) : returnWaitMs ?? 50;
+}
+
+/** What shot number `shot` of a spray (from 0) does to the aim, for `RecoilSpring.addKick`. */
+export function shotKick(rules: GunRules, shot: number): RecoilKick {
+  const [up, right] = kickAt(rules, shot);
+  return {
+    pitch: up * DEG,
+    // Yaw counts to the left.
+    yaw: -right * DEG,
+    hop: (rules.hopUp ?? 0) * DEG,
+    easeMs: rules.kickEaseMs,
+    ownReturn: rules.ownReturn ?? false,
+    returnMs: rules.returnMs,
+    returnDelayMs: returnDelayMs(rules),
+  };
 }
 
 /** The hip ring at shot number `shot` of a spray (from 0). */
@@ -218,8 +245,13 @@ export function reloadDurationMs({ reloadMs, reloadRoundMs = 0 }: GunRules, roun
   return reloadMs + reloadRoundMs * rounds;
 }
 
+/** `damageFar` counts past this many metres. */
+export function farDistance({ family, farFrom = GUN_FAMILIES[family].farFrom }: Pick<GunRules, 'family' | 'farFrom'>): number {
+  return farFrom;
+}
+
 /** What one bullet (or pellet) takes at a distance. */
 export function damageAt(rules: GunRules, zone: 'head' | 'body' | 'leg', distance: number): number {
-  const { damage, damageFar = damage, family } = rules;
-  return (distance > GUN_FAMILIES[family].farFrom ? damageFar : damage) * (zone === 'head' ? HEAD_FACTOR : 1);
+  const { damage, damageFar = damage, headFactor = HEAD_FACTOR } = rules;
+  return (distance > farDistance(rules) ? damageFar : damage) * (zone === 'head' ? headFactor : 1);
 }

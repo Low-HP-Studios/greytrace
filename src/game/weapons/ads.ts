@@ -8,8 +8,8 @@
  * on screen is z times as large as from the hip, whatever the FOV setting.
  */
 
-/** The gun goes down in the same time for every gun. */
-const LOWER_MS = 160;
+/** The way down, the same for every gun that does not name its own. */
+export const LOWER_MS = 160;
 
 /**
  * Only looks: from this far into the raise the scope picture shows, and the
@@ -31,9 +31,15 @@ export function zoomedFov(hipFov: number, zoom: number): number {
  * The raise after another `deltaMs`: it starts fast and stops dead in its place
  * after `raiseMs`. Turning round half way goes on from where it is.
  */
-export function stepRaise(raised: number, aiming: boolean, raiseMs: number, deltaMs: number): number {
+export function stepRaise(
+  raised: number,
+  aiming: boolean,
+  raiseMs: number,
+  deltaMs: number,
+  lowerMs = LOWER_MS,
+): number {
   // How far along in time; the hair's breadth keeps rounding from costing a frame.
-  const along = 1 - Math.sqrt(aiming ? 1 - raised : raised) + deltaMs / (aiming ? raiseMs : LOWER_MS);
+  const along = 1 - Math.sqrt(aiming ? 1 - raised : raised) + deltaMs / (aiming ? raiseMs : lowerMs);
   const rest = along >= 1 - 1e-6 ? 0 : (1 - along) ** 2;
   return aiming ? 1 - rest : rest;
 }

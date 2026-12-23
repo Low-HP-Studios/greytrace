@@ -3,7 +3,7 @@
  * How it shoots is in gun-rules.ts, and part of every definition here. Names
  * and numbers are original to Greytrace.
  */
-import { TARGET_HEALTH } from '../target-health';
+import { TARGET_RULES } from '../target-health';
 import { DEFAULT_FINISH_ID, type FinishId } from './finishes/catalog';
 import { damageAt, GUN_RULES, type GunRules } from './gun-rules';
 
@@ -246,5 +246,5 @@ export function resolveWeaponDamage(
 /** Fewest hits that kill at a distance; for a shotgun, with every pellet on the target. */
 export function hitsToKill(id: WeaponId, zone: 'head' | 'body', distance: number): number {
   const { pellets } = WEAPON_CATALOG[id];
-  return Math.ceil(TARGET_HEALTH / (resolveWeaponDamage(id, zone, distance) * (pellets?.length ?? 1)));
+  return Math.ceil(TARGET_RULES.health / (resolveWeaponDamage(id, zone, distance) * (pellets?.length ?? 1)));
 }

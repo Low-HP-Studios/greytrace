@@ -9,8 +9,11 @@ export function healthTrial(search: string, allowed: boolean): number {
   return allowed && TRIAL_HEALTH.includes(wanted) ? wanted : DEFAULT_HEALTH;
 }
 
-/** Health of every dummy, bot and large drone. */
+/** Health of every dummy, bot and large drone, as the page was loaded. */
 export const TARGET_HEALTH = healthTrial(
   typeof window === "undefined" ? "" : window.location.search,
   INTERNAL_CONTENT,
 );
+
+/** The same while the game runs: the tuning menu changes it, `TargetStore.setFullHealth` follows. */
+export const TARGET_RULES = { health: TARGET_HEALTH };

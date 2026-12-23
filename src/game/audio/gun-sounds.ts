@@ -431,7 +431,6 @@ export class GunSoundPlayer {
   private readonly output: GainNode;
   private readonly sets = new Map<WeaponId, GunSoundSet>();
   private readonly loading = new Map<WeaponId, Promise<GunSoundSet | null>>();
-  private readonly timings = new Map<WeaponId, GunTiming>();
 
   private readonly shotVoices = new VoicePool(MAX_SHOT_VOICES, true);
   private readonly tailVoices = new VoicePool(MAX_TAIL_VOICES, true);
@@ -526,7 +525,7 @@ export class GunSoundPlayer {
   playShot(id: WeaponId, worksAction = true): boolean {
     const set = this.sets.get(id);
     if (!set) return false;
-    const timing = this.timing(id);
+    const timing = resolveTiming(getWeapon(id));
     const now = this.context.currentTime;
 
     let time = now;
@@ -663,15 +662,6 @@ export class GunSoundPlayer {
     this.linkVoices.stopAll();
     this.endVoices.stopAll();
     this.reloadVoices.stopAll();
-  }
-
-  private timing(id: WeaponId): GunTiming {
-    let timing = this.timings.get(id);
-    if (!timing) {
-      timing = resolveTiming(getWeapon(id));
-      this.timings.set(id, timing);
-    }
-    return timing;
   }
 
   private play(

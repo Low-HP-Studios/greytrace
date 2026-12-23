@@ -21,7 +21,7 @@
  * 30, 60 or 144 fps. No allocation.
  */
 
-/** Aim kick spring rate (1/s): 1/omega is the time of the fastest aim motion. */
+/** Aim kick spring rate (1/s) unless the kick names its own: 1/omega is the time of the fastest aim motion. */
 export const RECOIL_KICK_OMEGA = 38;
 /** Visual punch spring rate (1/s): the punch peaks 1/omega after the shot. */
 export const RECOIL_PUNCH_OMEGA = 24;
@@ -36,6 +36,8 @@ export type RecoilKick = {
   pitch: number;
   yaw: number;
   hop: number;
+  /** The aim moves fastest this long after the shot; 1 / `RECOIL_KICK_OMEGA` unless given. */
+  easeMs?: number;
   ownReturn: boolean;
   returnMs: number;
   /** From the shot until the aim starts to come back. */
@@ -75,6 +77,7 @@ export class RecoilSpring {
   /** Visual punch on top of the aim (radians). */
   private readonly punchPitchState = axis();
   private readonly punchYawState = axis();
+  private kickOmega = RECOIL_KICK_OMEGA;
   private recoverAfterMs = 0;
   private returnMs = 400;
   private ownReturn = false;
@@ -90,7 +93,8 @@ export class RecoilSpring {
     return this.punchYawState.x;
   }
 
-  addKick({ pitch, yaw, hop, ownReturn, returnMs, returnDelayMs }: RecoilKick, nowMs: number) {
+  addKick({ pitch, yaw, hop, easeMs, ownReturn, returnMs, returnDelayMs }: RecoilKick, nowMs: number) {
+    this.kickOmega = easeMs ? 1000 / easeMs : RECOIL_KICK_OMEGA;
     this.kickPitch.x += pitch;
     this.kickYaw.x += yaw;
     this.debtPitch.x += pitch;
@@ -120,8 +124,8 @@ export class RecoilSpring {
       return;
     }
     // stepCritical returns the change of the pending kick (negative): the aim gains it.
-    let pitch = -stepCritical(this.kickPitch, RECOIL_KICK_OMEGA, dt);
-    let yaw = -stepCritical(this.kickYaw, RECOIL_KICK_OMEGA, dt);
+    let pitch = -stepCritical(this.kickPitch, this.kickOmega, dt);
+    let yaw = -stepCritical(this.kickYaw, this.kickOmega, dt);
     if (nowMs >= this.recoverAfterMs && (this.debtPitch.x !== 0 || this.debtYaw.x !== 0)) {
       const omega = RECOVERY_SETTLE / Math.max(0.05, this.returnMs / 1000);
       pitch += this.returnStep(this.debtPitch, omega, dt);
