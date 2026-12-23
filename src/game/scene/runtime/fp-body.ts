@@ -171,7 +171,7 @@ ${BODY_VIEW_MODEL_VERTEX}`,
       );
     paintCloth(shader, suit, gloves);
   };
-  material.customProgramCacheKey = () => `${BODY_PROGRAM_KEY}-${clothProgramKey(gloves !== null)}`;
+  material.customProgramCacheKey = () => `${BODY_PROGRAM_KEY}-${clothProgramKey(suit, gloves)}`;
   material.needsUpdate = true;
 }
 

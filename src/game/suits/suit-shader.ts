@@ -15,6 +15,26 @@ import { FINISH_NOISE_GLSL } from "../weapons/finishes/finish-shader";
 /** Jersey and shorts hang over a close base layer: its sleeves and its leggings. */
 export const SUIT_PARTS = { none: 0, jersey: 1, sleeves: 2, shorts: 3, leggings: 4, shoes: 5 } as const;
 
+/**
+ * The parts that share a compiled program: a program holds the code of its own
+ * parts only, or each would take three times as long to build as the plain body.
+ */
+const PROGRAMS: ReadonlyArray<readonly number[]> = [
+  [SUIT_PARTS.none, SUIT_PARTS.leggings, SUIT_PARTS.shoes],
+  [SUIT_PARTS.jersey, SUIT_PARTS.shorts],
+  [SUIT_PARTS.sleeves],
+];
+
+export function suitProgramOf(part: number): number {
+  return PROGRAMS.findIndex((parts) => parts.includes(part));
+}
+
+/** `gsIs(part)`: false for the compiler already where the program does not hold the part. */
+export function suitPartsGlsl(program: number): string {
+  const bits = PROGRAMS[program].reduce((sum, part) => sum | (1 << part), 0);
+  return `#define gsIs(part) (((${bits} >> part) & 1) == 1 && gtSuitPart == part)`;
+}
+
 /** The collar is lower in front: its edge is level in y + this times z. */
 export const COLLAR_SLOPE = 0.4;
 
@@ -105,7 +125,7 @@ vec3 gtSuit(vec3 skin) {
   float depth = 0.0;
   if (gtSuitPattern == 2) depth = (finNoise(vGtRest / 0.115 + 3.0) * 0.76 + finNoise(vGtRest / 0.048 + 11.0) * 0.24) * 15.0;
   float depthStep = max(fwidth(depth), 1e-5);
-  if (gtSuitPattern < 0 || gtSuitPart == ${SUIT_PARTS.none}) return skin;
+  if (gtSuitPattern < 0 || gsIs(${SUIT_PARTS.none})) return skin;
 
   vec3 p = vec3(abs(vGtRest.x), vGtRest.yz);
   vec3 main = gtSuitColor[0], tone = gtSuitColor[1], panel = gtSuitColor[2], trim = gtSuitColor[3], accent = gtSuitColor[4], sole = gtSuitColor[5];
@@ -118,8 +138,7 @@ vec3 gtSuit(vec3 skin) {
   vec3 q = p;       // where the bands sit
   float near = 1.0 - smoothstep(0.0006, 0.0022, gtPixel);
 
-  if (gtSuitPart <= ${SUIT_PARTS.sleeves}) {
-    bool jersey = gtSuitPart == ${SUIT_PARTS.jersey};
+  if (gsIs(${SUIT_PARTS.jersey}) || gsIs(${SUIT_PARTS.sleeves})) {
     vec3 along = gtSuitArm[2] - gtSuitArm[0];
     float wrist = length(along);
     along /= wrist;
@@ -129,7 +148,7 @@ vec3 gtSuit(vec3 skin) {
     float up = dot(a, normalize(vec3(-along.y, along.x, 0.0)));
     float fore = a.z - u * along.z;
 
-    if (jersey) {
+    if (gsIs(${SUIT_PARTS.jersey})) {
       float neck = gtSuitTrunk.x, top = gtSuitEnds.x, bottom = gtSuitEnds.y;
       // The sleeve is set in along a slanted seam from the collar to the armpit.
       vec2 armpit = vec2(gtSuitArm[0].x - 0.046, gtSuitArm[0].y - 0.150), throat = vec2(0.060, neck + 0.01);
@@ -176,7 +195,7 @@ vec3 gtSuit(vec3 skin) {
       folds = max(gather, 0.8 * exp(-pow(sleeve / 0.05, 2.0)) * gsIn(p.y - gtSuitArm[0].y + 0.03));
       run = mix(vec3(p.y + 0.5 * p.x, p.x, p.z), vec3(u, up, fore), onSleeve);
       q.x = mix((p.y - gtSuitTrunk.y) - 0.42 * vGtRest.x + 0.012, u - 0.10 + 0.35 * up, onSleeve);
-    } else {
+    } else if (gsIs(${SUIT_PARTS.sleeves})) {
       // The base layer's sleeve: dark on the inside of the arm, a pad on the elbow, a ribbed cuff under the glove.
       gsPanel(up + 0.014 + 0.10 * abs(fore), 1.0, panel, 0.0);
       float elbowPad = gtBox(vec2(u - elbow - 0.008, up + 0.002), vec2(0.060, 0.030), 0.018);
@@ -194,7 +213,7 @@ vec3 gtSuit(vec3 skin) {
     vec3 hip = gtSuitLeg[0], knee = gtSuitLeg[1], ankle = gtSuitLeg[2], ball = gtSuitLeg[3];
     vec2 axis = p.y > knee.y ? mix(knee.xz, hip.xz, (p.y - knee.y) / (hip.y - knee.y)) : mix(ankle.xz, knee.xz, (p.y - ankle.y) / (knee.y - ankle.y));
     vec2 l = p.xz - axis;
-    if (gtSuitPart == ${SUIT_PARTS.shorts}) {
+    if (gsIs(${SUIT_PARTS.shorts})) {
       float waist = gtSuitEnds.y, bottom = gtSuitEnds.w;
       // A side panel, wider towards the leg's end, piped along its front edge.
       float wide = mix(0.030, 0.018, smoothstep(bottom, waist, p.y));
@@ -211,7 +230,7 @@ vec3 gtSuit(vec3 skin) {
       piping = max(piping * (1.0 - ribs), gsLine(hem - 0.0024, 0.0013));
       folds = 0.9 * exp(-pow((p.y - hip.y + 0.07) / 0.05, 2.0));
       q.x = p.y - mix(bottom, waist, 0.42) - 0.35 * l.y;
-    } else if (gtSuitPart == ${SUIT_PARTS.leggings}) {
+    } else if (gsIs(${SUIT_PARTS.leggings})) {
       // The base layer's leg: dark round the calf and the inside, a quilted knee, a ribbed cuff over the shoe.
       gsPanel(l.y + 0.004 + 0.22 * abs(l.x), 1.0, panel, 0.0);
       float pad = gtBox(vec2(atan(l.x, l.y) * length(l), p.y - knee.y + 0.004), vec2(0.046, 0.074), 0.024);
@@ -223,7 +242,7 @@ vec3 gtSuit(vec3 skin) {
       ribs = max(ribs * (1.0 - gsIn(cuff)), gsIn(cuff));
       folds = max(exp(-pow((p.y - knee.y + 0.01) / 0.07, 2.0)) * (1.0 - ribs), 0.8 * exp(-pow((p.y - ankle.y - 0.11) / 0.03, 2.0)));
       q.x = p.y - mix(ankle.y, knee.y, 0.52) - 0.35 * l.y;
-    } else {
+    } else if (gsIs(${SUIT_PARTS.shoes})) {
       // Shoe: rubber sole, a bright line, a toe cap, a heel cup, laces.
       gsRough = 0.62;
       gsCloth = 0.0;

@@ -420,6 +420,7 @@ export const GameplayRuntime = forwardRef<
   characterOverride,
 }: GameplayRuntimeProps, ref) {
   countProbeRender("runtimeRenders");
+  const gl = useThree((state) => state.gl);
   const camera = useThree((state) => state.camera);
   const viewHeight = useThree((state) => state.size.height);
   const scene = useThree((state) => state.scene);
@@ -907,11 +908,13 @@ export const GameplayRuntime = forwardRef<
     }
     const body = createFirstPersonBody(characterModel);
     fpBodyRef.current = body;
+    // Starts building the body's shaders side by side; the first frame would build them one after another.
+    if (body) gl.compile(characterModel, camera, scene);
     return () => {
       if (body) disposeFirstPersonBody(body);
       fpBodyRef.current = null;
     };
-  }, [characterModel]);
+  }, [camera, characterModel, gl, scene]);
 
   // Only values of a shader the body always has, so a change in the menu costs nothing.
   useEffect(() => {

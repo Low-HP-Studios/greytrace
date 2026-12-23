@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 import { GLOVE_GLSL, type GloveUniforms } from "./gloves";
-import { SUIT_GLSL, SUIT_PARTS, SUIT_VERTEX, SUIT_VERTEX_NORMAL, SUIT_VERTEX_PARS, type SuitUniforms } from "../../suits/suit-shader";
+import { SUIT_GLSL, SUIT_PARTS, SUIT_VERTEX, SUIT_VERTEX_NORMAL, SUIT_VERTEX_PARS, suitPartsGlsl, suitProgramOf, type SuitUniforms } from "../../suits/suit-shader";
 
 /**
  * Cloth painted in code over the player's own body: the range suit
@@ -40,9 +40,9 @@ vec3 gtPaintNormal(vec3 at, vec3 n, float facing) {
   return normalize(abs(det) * n - slope);
 }`;
 
-/** The key of the compiled program: the suit is in all of them, the gloves only on the arms. */
-export function clothProgramKey(gloves: boolean): string {
-  return gloves ? "cloth-gloves" : "cloth";
+/** The key of the compiled program: it differs by the parts of the suit it holds, and the gloves are only on the arms. */
+export function clothProgramKey(suit: SuitUniforms, gloves: GloveUniforms | null): string {
+  return `cloth-${suitProgramOf(suit.gtSuitPart.value)}${gloves ? "-gloves" : ""}`;
 }
 
 /** Adds the suit, and on the arms the gloves, to a body material's shader. */
@@ -57,7 +57,7 @@ export function paintCloth(
     .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>${SUIT_VERTEX_NORMAL}\nvGtRestNormal = objectNormal;`)
     .replace("#include <begin_vertex>", `#include <begin_vertex>${SUIT_VERTEX}\nvGtRest = transformed;`);
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", `#include <common>\n${PARS}\n${SUIT_GLSL}\n${gloves ? GLOVE_GLSL : ""}`)
+    .replace("#include <common>", `#include <common>\n${PARS}\n${suitPartsGlsl(suitProgramOf(suit.gtSuitPart.value))}\n${SUIT_GLSL}\n${gloves ? GLOVE_GLSL : ""}`)
     .replace("#include <map_fragment>", `#include <map_fragment>
 gtPaintOn = 0.0;
 gtPaintRough = 0.9;
@@ -70,6 +70,6 @@ ${gloves ? "diffuseColor.rgb = gtGlove(diffuseColor.rgb);" : ""}`)
     .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 normal = normalize(mix(normal, nonPerturbedNormal, gtPaintOn));
 // Between the toes the shoe's surface lies in folds: some of its triangles show their back.
-float gtFacing = gtSuitPattern >= 0 && gtSuitPart == ${SUIT_PARTS.shoes} ? faceDirection : 1.0;
+float gtFacing = gtSuitPattern >= 0 && gsIs(${SUIT_PARTS.shoes}) ? faceDirection : 1.0;
 normal = gtPaintNormal(-vViewPosition, normal * gtFacing, faceDirection * gtFacing);`);
 }
