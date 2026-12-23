@@ -78,8 +78,7 @@ import {
 import { ShotEffects } from "./ShotEffects";
 import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
-import { ReloadChoreographer } from "../weapons/reload-choreography";
-import { getPlan } from "../weapons/reloads";
+import { ReloadChoreographer, standingParts, type StrokeInput } from "../weapons/reload-choreography";
 import { MAG } from "../weapons/reloads/plan";
 import {
   BULLET_HIT_EPSILON,
@@ -488,6 +487,7 @@ export const GameplayRuntime = forwardRef<
   }, []);
   // Per-gun reload timeline: gun pose, left hand, parts and sound cues.
   const reloadChoreoRef = useRef(new ReloadChoreographer());
+  const strokeInputRef = useRef<StrokeInput>({ weaponId: "kestrel", elapsedMs: 0, ms: 1 });
   useEffect(() => {
     if (!IK_DEBUG_ENABLED) return;
     // ?ikdebug: scripted reload checks read the reload frame and set the magazine.
@@ -2419,6 +2419,19 @@ export const GameplayRuntime = forwardRef<
 
     // ── Reload choreography: gun pose offset (here, before the arms are
     // solved), then the parts and left hand below ──
+    const standing = displayedGun && stanceSlot
+      ? standingParts(displayedGun.id, weapon.getNeed(stanceSlot))
+      : null;
+    // A bolt worked by hand after a normal shot; a switch cuts it like a reload.
+    const boltElapsedMs = weapon.getBoltElapsedMs(nowMs);
+    const boltStroke = displayedGun && !switchState.active && boltElapsedMs < Infinity
+      ? strokeInputRef.current
+      : null;
+    if (boltStroke && displayedGun) {
+      boltStroke.weaponId = displayedGun.id;
+      boltStroke.elapsedMs = boltElapsedMs;
+      boltStroke.ms = getWeapon(displayedGun.id).fireIntervalMs;
+    }
     const reloadFrame = reloadChoreoRef.current.update(
       displayedGun &&
         weaponReload.weaponId === displayedGun.id &&
@@ -2428,6 +2441,8 @@ export const GameplayRuntime = forwardRef<
         : null,
       weapon.getCompletedReloadSerial(),
       nowMs,
+      boltStroke,
+      standing ?? undefined,
     );
     reloadLookRef.current = reloadFrame.active ? reloadFrame.weight : 0;
     for (const { cue, gain, rate } of reloadFrame.cues) {
@@ -2445,7 +2460,9 @@ export const GameplayRuntime = forwardRef<
         reloadPoseBasis,
         firstPerson,
         characterModelScale,
-        firstPerson || pistolHeld ? 1 : 1 - playerMotion.keptShare,
+        (firstPerson || pistolHeld ? 1 : 1 - playerMotion.keptShare) *
+          // While he aims nothing but a reload moves the sights.
+          (reloadFrame.kind === "stroke" ? 1 - controller.getAdsLerp() : 1),
       );
     }
     // Aiming puts the sights a few centimetres from the eye: pull the near
@@ -2503,7 +2520,6 @@ export const GameplayRuntime = forwardRef<
       controller.isWalkToggled(),
       nowMs,
     );
-    const displayedSlotAmmo = stanceSlot ? postUpdateLoadout[stanceSlot].magAmmo : 1;
     // Trigger, bolt, pump, cylinder, crane, cover and magazine of the gun in the hand.
     gunPartsRef.current.update(
       displayedGun?.parts ?? null,
@@ -2512,9 +2528,7 @@ export const GameplayRuntime = forwardRef<
       fireInputHeld,
       reloadFrame.active ? reloadFrame : null,
       dryFires,
-      displayedGun && displayedSlotAmmo <= 0
-        ? getPlan(displayedGun.id, "empty", { ms: 1000, rounds: 1, open: false }).start
-        : null,
+      displayedGun && stanceSlot ? standingParts(displayedGun.id, weapon.getNeed(stanceSlot)) : null,
       weapon.getBoltElapsedMs(nowMs),
     );
 
@@ -2646,7 +2660,7 @@ export const GameplayRuntime = forwardRef<
         );
         // Aiming the gun cannot move: the hidden chest turns instead.
         // (A pistol of the new motion hangs from the chest: that stays as posed.)
-        if (!handReload && !(motionPosing && pistolHeld)) {
+        if ((!handReload || handReload.kind === "stroke") && !(motionPosing && pistolHeld)) {
           turnChestForReach(stanceSkeleton, _gunHandTargets);
           if (motionPosing) tipShoulderToReach(stanceSkeleton, _gunHandTargets);
         }

@@ -149,11 +149,14 @@ test("a reload takes its time, fills the magazine and blocks shots", () => {
   assert.equal(range.weapon.beginReload(range.now), true);
   range.run(reloadMs / 2);
   click(range);
+  assert.equal(range.ammo(), magazine - fired);
   range.run(reloadMs / 2 - 50);
   assert.equal(range.dryFires, 1);
-  assert.equal(range.ammo(), magazine - fired);
-  range.run(100);
+  // The rounds are in, but the gun is not up again (tests/weapon-reload.test.mjs).
   assert.equal(range.ammo(), magazine);
+  assert.equal(range.weapon.getFireState(range.now).reason, "reloading");
+  range.run(100);
+  assert.equal(range.weapon.getFireState(range.now).blocked, false);
   assert.equal(range.shots.length, fired);
   assert.equal(range.weapon.getCompletedReloadSerial(), 1);
 });
