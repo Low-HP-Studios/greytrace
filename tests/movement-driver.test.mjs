@@ -120,6 +120,20 @@ describe("MovementDriver", () => {
     }
   });
 
+  test("in the three areas nobody gets on anything high, and plates are not run over", async () => {
+    const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
+    const { ACTIVATOR_PEDESTAL, ACTIVATOR_PLATES } = await loadModule("/src/game/scene/playground/layout.ts");
+    const { boxes } = createMoveWorld({ ...PRACTICE_MAPS.range, bounds: null });
+    // The test area and the course behind the walkway are not part of them.
+    const own = boxes.filter((box) => box.minZ < 10);
+    const open = own.filter((box) => !box.noClimb).map((box) => box.maxY);
+    assert.ok(own.length > 20 && Math.max(...open) <= 1.6, `${Math.max(...open)}`);
+    assert.ok(own.some((box) => box.maxY === 1.1 && !box.noClimb), "the low cover stays open");
+    const plates = own.filter((box) => box.noAutoOver);
+    assert.equal(plates.length, ACTIVATOR_PLATES.length);
+    assert.ok(plates.every((box) => Math.abs(box.maxY - ACTIVATOR_PEDESTAL.height) < 1e-9));
+  });
+
   test("falling out of the map is told once", () => {
     const game = play(createMoveWorld({ walkableSurfaces: [{ kind: "slab", minX: -1, maxX: 1, minZ: -1, maxZ: 1, y: 0 }], bounds: wide }));
     game.key("KeyW", true);
