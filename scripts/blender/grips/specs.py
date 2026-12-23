@@ -104,7 +104,7 @@ def under_small(z, bottom, **other):
             "Pinky": (-2, 58, 44, 24),
         },
         "at": [("Thumb3", (None, bottom + 0.024, None), 0.3), ("knuckles", (None, None, z), 0.5),
-               *((f"{f}3", (None, bottom + 0.032, None), 0.45) for f in TIPS)],
+               *((f"{f}3", (None, bottom + 0.028, None), 0.7) for f in TIPS)],
         **other,
     }
 
