@@ -277,7 +277,13 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
                               : null}
                             {gun && group.drawsRecoil ? <RecoilDrawing key={gun} gun={gun} tuner={tuner} /> : null}
                             {values.map((value) => (
-                              <ValueRow key={value.key} value={value} changed={slot.values[value.key]} tuner={tuner} />
+                              <ValueRow
+                                key={value.key}
+                                value={value}
+                                changed={slot.values[value.key]}
+                                own={tuner.book.byItself(value.key, slot.values)}
+                                tuner={tuner}
+                              />
                             ))}
                           </>
                         )

@@ -4,16 +4,18 @@ import { countDecimals, type TunedValue } from "./values";
 
 type ValueRowProps = {
   value: TunedValue;
-  /** The changed number, or undefined while it is today's. */
+  /** The changed number, or undefined while it is `own`. */
   changed: number | undefined;
+  /** What it is by itself: today's number, unless it moves along with another. */
+  own: number;
   tuner: Tuner;
 };
 
-export function ValueRow({ value, changed, tuner }: ValueRowProps) {
+export function ValueRow({ value, changed, own, tuner }: ValueRowProps) {
   const { key, name, hint, unit, min, max, step, options } = value;
   const decimals = countDecimals(step);
   const today = tuner.book.todayOf(key);
-  const now = changed ?? today;
+  const now = changed ?? own;
   const [draft, setDraft] = useState<string | null>(null);
   const dropDraft = useRef(false);
   const share = (number: number) => Math.min(1, Math.max(0, (number - min) / (max - min)));

@@ -43,7 +43,7 @@ export function describeSave(book: TuningBook, slot: TunerSlot, note: string, sa
         // Guns can share a value.
         if (key in save.all) continue;
         const today = tidy(book.todayOf(key));
-        const value = slot.values[key] ?? today;
+        const value = slot.values[key] ?? tidy(book.byItself(key, slot.values));
         save.all[key] = value;
         if (!(key in slot.values)) continue;
         const gun = field === undefined ? undefined : group.gun;
