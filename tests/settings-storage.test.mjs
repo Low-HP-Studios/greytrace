@@ -9,6 +9,7 @@ const {
   parsePersistedSettings,
   savePersistedSettings,
 } = await loadModule("/src/game/settings/settings-storage.ts");
+const { nextStatsBarMode } = await loadModule("/src/game/settings/stats-bar-mode.ts");
 
 const parse = (settings) => parsePersistedSettings({ settings }).settings;
 
@@ -40,6 +41,20 @@ test("finishes of known guns are kept, the rest is dropped", () => {
     loadout: { finishes: { arc: "sea-chart", wren: "factory", hush: "gone", ghost: "regatta" } },
   }).loadout;
   assert.deepEqual(finishes, { arc: "sea-chart" });
+});
+
+test("the stats bar's old on/off switch becomes Full or Off", () => {
+  const read = (hudPanels) => parsePersistedSettings({ settings: {}, hudPanels }).hudPanels;
+  assert.deepEqual(read({ statsBar: true }), { statsBar: "full" });
+  assert.deepEqual(read({ statsBar: false }), { statsBar: "off" });
+  assert.deepEqual(read({ performance: false }), { statsBar: "off" });
+  assert.deepEqual(read({ statsBar: "fps" }), { statsBar: "fps" });
+  assert.deepEqual(read({ statsBar: "gone" }), { statsBar: "full" });
+  assert.deepEqual(read(undefined), { statsBar: "full" });
+});
+
+test("P steps the stats bar through all modes and back", () => {
+  assert.deepEqual(["off", "fps", "full"].map(nextStatsBarMode), ["fps", "full", "off"]);
 });
 
 test("an old profile's reset key makes room for reload", () => {
