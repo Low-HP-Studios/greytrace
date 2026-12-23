@@ -17,6 +17,8 @@ const AIM_SECONDS = 0.09;
  * that starts at full speed, as `damp` does, jerks the head.
  */
 export class StanceEasing implements StanceKeys {
+  crouchDownSeconds = CROUCH_DOWN_SECONDS;
+  crouchUpSeconds = CROUCH_UP_SECONDS;
   private readonly parts = { crouch: createEased(), lean: createEased(), sprint: createEased(), aim: createEased() };
 
   get crouch(): number { return this.parts.crouch.value; }
@@ -48,7 +50,7 @@ export class StanceEasing implements StanceKeys {
   /** `hurry`: a wall is about to take the peek further out than `keys.lean`. */
   step(keys: StanceKeys, dt: number, hurry = false): void {
     const { crouch, lean, sprint, aim } = this.parts;
-    easeTowards(crouch, keys.crouch, keys.crouch > crouch.value ? CROUCH_DOWN_SECONDS : CROUCH_UP_SECONDS, dt);
+    easeTowards(crouch, keys.crouch, keys.crouch > crouch.value ? this.crouchDownSeconds : this.crouchUpSeconds, dt);
     easeTowards(lean, keys.lean, hurry ? LEAN_IN_SECONDS : LEAN_SECONDS, dt);
     easeTowards(sprint, keys.sprint, SPRINT_SECONDS, dt);
     easeTowards(aim, keys.aim, AIM_SECONDS, dt);

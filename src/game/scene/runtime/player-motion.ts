@@ -7,6 +7,7 @@ import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
 import { PEEK_TRAVEL } from "../../anim/upper-body";
 import type { CharacterDefinition } from "../../characters";
 import type { BlockingVolume } from "../../map-layout";
+import { MOVEMENT_TUNING } from "../../movement";
 import { loadCharacterClipSet } from "../character-clip-set";
 import { CHARACTER_YAW_OFFSET } from "../scene-constants";
 import { MAX_SINK } from "./fp-body";
@@ -32,12 +33,6 @@ import { createWeaponHandAttach } from "./weapon-visuals";
 const EYE_BELOW_HEAD = 0.085;
 /** The view tilts less than the head does: the eyes keep the horizon. */
 const PEEK_ROLL = THREE.MathUtils.degToRad(5);
-
-/** Speed for a way to go, against straight ahead: sideways 5.0 and backwards 4.5 m/s where the jog is 5.6. */
-const SIDEWAYS_SHARE = 0.893;
-const BACKWARD_SHARE = 0.804;
-/** Down the sights the player goes no faster than this share of the jog. */
-const AIM_SHARE = 0.6;
 
 /** The lowest the eye gets crouched, over the feet: a step's dip on the crouched walk (metres). */
 const LOW_EYE = 1;
@@ -202,10 +197,11 @@ export class PlayerMotion {
   /** How much slower the player goes than straight ahead with the gun at the hip. */
   slowDown(moveX: number, moveY: number, speed: number, jogSpeed: number, aim: number, crouched: boolean): number {
     const angle = Math.abs(Math.atan2(moveX, moveY)) / (Math.PI / 2);
+    const { sidewaysShare, backwardShare, aimShare } = MOVEMENT_TUNING;
     const share = angle < 1
-      ? 1 + (SIDEWAYS_SHARE - 1) * angle
-      : SIDEWAYS_SHARE + (BACKWARD_SHARE - SIDEWAYS_SHARE) * (angle - 1);
-    const aimed = crouched ? speed : Math.min(speed, jogSpeed * AIM_SHARE);
+      ? 1 + (sidewaysShare - 1) * angle
+      : sidewaysShare + (backwardShare - sidewaysShare) * (angle - 1);
+    const aimed = crouched ? speed : Math.min(speed, jogSpeed * aimShare);
     return (speed + (aimed - speed) * aim) * share;
   }
 
@@ -268,6 +264,8 @@ export class PlayerMotion {
     keys.lean = THREE.MathUtils.clamp(frame.lean, -room.leftSoon / PEEK_TRAVEL, room.rightSoon / PEEK_TRAVEL);
     keys.aim = frame.aiming ? 1 : 0;
     keys.sprint = frame.sprinting && !keys.crouch && !keys.aim ? 1 : 0;
+    easing.crouchDownSeconds = MOVEMENT_TUNING.crouchDownS;
+    easing.crouchUpSeconds = MOVEMENT_TUNING.crouchUpS;
     if (this.keysFresh) {
       this.keysFresh = false;
       easing.snap(keys);

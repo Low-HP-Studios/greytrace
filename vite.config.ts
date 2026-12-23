@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { tuningSavesPlugin } from "./scripts/tuning/saves-plugin";
 
 const REVIEW_CONTENT_TYPES: Record<string, string> = {
   ".glb": "model/gltf-binary",
@@ -141,7 +142,7 @@ function reviewPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), reviewPlugin()],
+  plugins: [react(), reviewPlugin(), tuningSavesPlugin()],
   base: "/",
   server: {
     port: 1420,
