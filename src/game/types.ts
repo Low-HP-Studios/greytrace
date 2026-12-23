@@ -1,3 +1,4 @@
+import type { SuitChoice } from './suits/catalog';
 import type { WeaponLoadout } from './weapons/catalog';
 export type PixelRatioScale = 0.5 | 0.75 | 1;
 export type StressModeCount = 0 | 50 | 100 | 200;
@@ -10,11 +11,11 @@ export type ShadowQuality = "low" | "high";
 export type WindowMode = "windowed" | "fullscreen";
 /**
  * "range" is the range map with the default spawn; "bots", "drones" and
- * "course" are the same map (with the playground) spawning in that area.
+ * "lab" are the same map (with the playground) spawning in that area.
  */
-export type MapId = "range" | "bots" | "drones" | "course";
+export type MapId = "range" | "bots" | "drones" | "lab";
 export const DEFAULT_PRACTICE_MAP_ID: MapId = "range";
-export const PRACTICE_MAP_IDS: readonly MapId[] = ["range", "bots", "drones", "course"];
+export const PRACTICE_MAP_IDS: readonly MapId[] = ["range", "bots", "drones", "lab"];
 
 export type ExperiencePhase = 'menu' | 'playing';
 
@@ -286,6 +287,8 @@ export type GameSettings = {
   targetColor: TargetColor;
   movement: MovementProfileSettings;
   loadout: WeaponLoadout;
+  /** What the player's body wears; cosmetic. */
+  suit: SuitChoice;
   fpsCap: FpsCap;
   windowMode: WindowMode;
 };

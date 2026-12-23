@@ -179,7 +179,8 @@ export function buildGreyboxGeometry(
     const wall = volume.material === "wall";
     color.set(volume.color ?? BLOCK_COLORS[volume.material ?? "cover"]);
     sink.surface = wall ? GREYBOX_SURFACE.concrete : GREYBOX_SURFACE.painted;
-    sink.box(volume.center, volume.size, color);
+    const { center, size } = volume.shown ?? volume;
+    sink.box(center, size, color);
     if (wall && !volume.trim && volume.size[1] >= CAP_MIN_WALL_HEIGHT) addCap(sink, volume);
   }
   for (const ramp of ramps) {

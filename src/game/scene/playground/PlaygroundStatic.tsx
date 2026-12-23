@@ -18,7 +18,7 @@ import { WallNote } from "./WallNote";
 
 /**
  * Playground dressing the player walks through: the floor markings (walkway,
- * distance lines, course floors, start and finish) in one mesh, the sign
+ * distance lines, and the movement lab's in internal builds) in one mesh, the sign
  * posts and the boards of signs and distance numbers in one mesh, and all
  * their faces (one canvas atlas) in one mesh. Bullets stop on the boards and
  * posts.
@@ -41,7 +41,7 @@ function buildMarkingGeometry(markings: readonly FloorMarking[]) {
   const color = new THREE.Color();
   markings.forEach((marking, index) => {
     // Later markings sit a hair higher so overlaps never z-fight.
-    const y = (marking.y ?? 0) + 0.012 + index * 0.0015;
+    const y = (marking.y ?? 0) + 0.012 + (marking.layer ?? index) * 0.0015;
     color.set(marking.color);
     const a = marking.opacity ?? 0.5;
     const pieces = marking.line ? Math.ceil((marking.maxX - marking.minX) / LINE_SEGMENT_M) : 1;

@@ -1,4 +1,5 @@
 import { MOVEMENT_TUNING, stepSlideSpeed } from "../movement";
+import { MOVE2 } from "../movement-driver";
 import { loadPersistedSettings } from "../settings/settings-storage";
 import type { TunedValue, TuningTab } from "./values";
 
@@ -81,7 +82,8 @@ const speedLost = (height: number) => 1 - Math.sqrt(1 - height / 100);
 
 export const MOVEMENT_TAB: TuningTab = {
   id: "movement",
-  name: "Movement",
+  // Its numbers do not move the player with `?move2`.
+  name: MOVE2 ? "Movement (old)" : "Movement",
   sources: [MOVEMENT_TUNING],
   groups: [
     {

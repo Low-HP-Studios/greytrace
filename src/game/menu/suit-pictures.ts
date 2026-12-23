@@ -1,0 +1,211 @@
+/**
+ * Still pictures of the player's body in a suit for the Loadout page: the body
+ * from the front and from behind on one picture, and a sheet of close-ups with
+ * one swatch per pattern. Drawn by the gun pictures' renderer, in its queue and
+ * in its light, with the same shader as in play (fp-body.ts).
+ */
+import * as THREE from "three";
+import { loadGlbAsset } from "../AssetLoader";
+import { getCharacterById } from "../characters";
+import { loadCharacterClipSet } from "../scene/character-clip-set";
+import { createFirstPersonBody, disposeFirstPersonBody, type FirstPersonBody } from "../scene/runtime/fp-body";
+import { shareCharacterSkeletons } from "../scene/runtime/skeleton-share";
+import { SUIT_PATTERNS, type SuitChoice, type SuitColorId, type SuitId } from "../suits/catalog";
+import { createOwnCopies, getPicture, getPictureRenderer, lightPictureScene, toImageUrl } from "./gun-thumbnails";
+
+const WIDTH = 416;
+const HEIGHT = 480;
+/** Height of the picture on the body, metres. */
+const VIEW_HEIGHT = 1.94;
+/** Front and back view: where the body stands across the picture (metres), and how far it is turned. */
+const VIEWS = [
+  { across: -0.37, turn: THREE.MathUtils.degToRad(28) },
+  { across: 0.39, turn: THREE.MathUtils.degToRad(208) },
+] as const;
+const SWATCH_WIDTH = 140;
+const SWATCH_HEIGHT = 90;
+/** Chest and sleeve, metres. */
+const SWATCH_VIEW_HEIGHT = 0.36;
+const FOV = 16;
+
+type BodyStage = {
+  scene: THREE.Scene;
+  holder: THREE.Group;
+  body: FirstPersonBody;
+  /** Height of the chest joint. */
+  chest: number;
+  camera: THREE.PerspectiveCamera;
+  dispose: () => void;
+};
+
+/** The one body kept ready to draw. */
+let current: { characterId: string; stage: Promise<BodyStage | null> } | null = null;
+
+function dropStage() {
+  void current?.stage.then((stage) => stage?.dispose());
+  current = null;
+}
+
+/** Takes the shadow round the feet and lets it fade out before the picture's edge would cut it. */
+function createGround() {
+  const material = new THREE.ShadowMaterial({ opacity: 0.55 });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vGround;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGround = position.xz;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vGround;")
+      .replace("#include <tonemapping_fragment>", "gl_FragColor.a *= smoothstep(0.55, 0.15, length(vGround));");
+  };
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2).rotateX(-Math.PI / 2), material);
+  ground.receiveShadow = true;
+  return ground;
+}
+
+async function createStage(
+  characterId: string,
+  renderer: THREE.WebGLRenderer,
+  skyLight: THREE.Texture | null,
+): Promise<BodyStage | null> {
+  const { modelUrl, animationUrl } = getCharacterById(characterId);
+  const [source, clips, { clone }] = await Promise.all([
+    loadGlbAsset(modelUrl),
+    animationUrl ? loadCharacterClipSet(animationUrl) : null,
+    import("three/examples/jsm/utils/SkeletonUtils.js"),
+  ]);
+  if (!source) return null;
+  const model = clone(source) as THREE.Group;
+  shareCharacterSkeletons(model);
+  const own = createOwnCopies();
+  own.adopt(model);
+  const body = createFirstPersonBody(model);
+  if (!body) {
+    own.dispose();
+    return null;
+  }
+  model.traverse((object) => {
+    object.frustumCulled = false;
+    object.castShadow = object.receiveShadow = (object as THREE.Mesh).isMesh;
+  });
+  const stand = clips?.get("idle");
+  if (stand) {
+    const mixer = new THREE.AnimationMixer(model);
+    mixer.clipAction(stand).play();
+    mixer.setTime(0);
+  }
+
+  const scene = new THREE.Scene();
+  const sun = lightPictureScene(scene, skyLight);
+  sun.position.multiplyScalar(4);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.normalBias = 0.01;
+  Object.assign(sun.shadow.camera, { left: -1.2, right: 1.2, top: 2, bottom: -1.2, near: 0.1, far: 10 });
+  const holder = new THREE.Group();
+  const ground = createGround();
+  holder.add(model, ground);
+  scene.add(holder);
+
+  renderer.shadowMap.enabled = true;
+  const camera = new THREE.PerspectiveCamera(FOV, WIDTH / HEIGHT, 1, 20);
+  await renderer.compileAsync(scene, camera);
+  return {
+    scene,
+    holder,
+    body,
+    chest: body.chest?.getWorldPosition(new THREE.Vector3()).y ?? 1.2,
+    camera,
+    dispose: () => {
+      disposeFirstPersonBody(body);
+      own.dispose();
+      body.meshes[0].skeleton.dispose();
+      ground.geometry.dispose();
+      ground.material.dispose();
+      sun.dispose();
+    },
+  };
+}
+
+async function getStage(characterId: string) {
+  const { renderer, skyLight } = getPictureRenderer(dropStage);
+  if (current?.characterId !== characterId) {
+    dropStage();
+    current = { characterId, stage: createStage(characterId, renderer, skyLight) };
+  }
+  const stage = await current?.stage;
+  return stage ? { renderer, stage } : null;
+}
+
+/** Looks along +X at a point, with `height` metres in the picture. */
+function aim(camera: THREE.PerspectiveCamera, at: THREE.Vector3, height: number, aspect: number) {
+  camera.aspect = aspect;
+  const distance = height / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+  camera.position.set(at.x - distance, at.y + distance * 0.05, at.z);
+  camera.lookAt(at);
+  camera.near = distance - 1;
+  camera.far = distance + 4;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+}
+
+function place(stage: BodyStage, across: number, turn: number) {
+  // The camera looks along +X, so the body faces it at a quarter turn to the left.
+  stage.holder.position.set(0, 0, across);
+  stage.holder.rotation.y = -Math.PI / 2 + turn;
+  stage.scene.updateMatrixWorld(true);
+}
+
+/** The body in a suit, from the front and from behind (image URL). */
+export function getSuitPicture(characterId: string, suit: SuitChoice): Promise<string | null> {
+  return getPicture(`suit|${characterId}|${suit.pattern}|${suit.color}`, async () => {
+    const ready = await getStage(characterId);
+    if (!ready) return null;
+    const { renderer, stage } = ready;
+    stage.body.suit.wear(suit);
+    renderer.setSize(WIDTH, HEIGHT, false);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, WIDTH, HEIGHT);
+    renderer.clear();
+    renderer.autoClear = false;
+    aim(stage.camera, new THREE.Vector3(0, VIEW_HEIGHT * 0.455, 0), VIEW_HEIGHT, WIDTH / HEIGHT);
+    for (const { across, turn } of VIEWS) {
+      place(stage, across, turn);
+      renderer.clearDepth();
+      renderer.render(stage.scene, stage.camera);
+    }
+    renderer.autoClear = true;
+    return toImageUrl(renderer.domElement);
+  });
+}
+
+/** Close-ups of every pattern in one colour, on one image: show one with `getSuitSwatchStyle`. */
+export function getSuitSwatches(characterId: string, color: SuitColorId): Promise<string | null> {
+  return getPicture(`suit-swatches|${characterId}|${color}`, async () => {
+    const ready = await getStage(characterId);
+    if (!ready) return null;
+    const { renderer, stage } = ready;
+    renderer.setSize(SWATCH_WIDTH * SUIT_PATTERNS.length, SWATCH_HEIGHT, false);
+    renderer.setScissorTest(false);
+    renderer.clear();
+    renderer.setScissorTest(true);
+    aim(stage.camera, new THREE.Vector3(0, stage.chest - 0.02, 0.06), SWATCH_VIEW_HEIGHT, SWATCH_WIDTH / SWATCH_HEIGHT);
+    place(stage, 0, VIEWS[0].turn);
+    SUIT_PATTERNS.forEach(({ id }, index) => {
+      stage.body.suit.wear({ pattern: id, color });
+      renderer.setViewport(index * SWATCH_WIDTH, 0, SWATCH_WIDTH, SWATCH_HEIGHT);
+      renderer.setScissor(index * SWATCH_WIDTH, 0, SWATCH_WIDTH, SWATCH_HEIGHT);
+      renderer.render(stage.scene, stage.camera);
+    });
+    return toImageUrl(renderer.domElement);
+  });
+}
+
+/** CSS background that shows one pattern of a swatch sheet in a box of any size. */
+export function getSuitSwatchStyle(sheet: string, pattern: SuitId) {
+  const index = SUIT_PATTERNS.findIndex(({ id }) => id === pattern);
+  return {
+    backgroundImage: `url("${sheet}")`,
+    backgroundSize: `${SUIT_PATTERNS.length * 100}% 100%`,
+    backgroundPosition: `${(index * 100) / (SUIT_PATTERNS.length - 1)}% 0`,
+  };
+}

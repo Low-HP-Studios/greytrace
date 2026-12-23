@@ -81,7 +81,7 @@ const INITIAL_PRACTICE_MAP_READY_STATE: Record<MapId, boolean> = {
   range: true,
   bots: true,
   drones: true,
-  course: true,
+  lab: true,
 };
 
 function PracticeLoadingOverlay({ mapLabel }: { mapLabel: string }) {
@@ -129,6 +129,7 @@ export function GameRoot({
     selectedMapId,
     setSelectedMapId,
     handleLoadoutChange,
+    handleSuitChange,
   } = saved;
   const appShellRef = useRef<HTMLDivElement | null>(null);
   const settingsModal = useSettingsModalState();
@@ -358,6 +359,8 @@ export function GameRoot({
             onOpenSettings={handleOpenSettingsModal}
             selectedCharacterId={selectedCharacterId}
             onCharacterSelect={handleCharacterSelect}
+            suit={settings.suit}
+            onSuitChange={handleSuitChange}
             selectedMapId={selectedMapId}
             onMapSelect={setSelectedMapId}
             loadout={settings.loadout}

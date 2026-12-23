@@ -40,6 +40,7 @@ import {
   type WeaponId,
 } from "../weapons/catalog";
 import { DEFAULT_FINISH_ID, isFinishId } from "../weapons/finishes/catalog";
+import { DEFAULT_SUIT, readSuit } from "../suits/catalog";
 import {
   DEFAULT_CHARACTER_ID,
   isCharacterId,
@@ -168,6 +169,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   targetColor: DEFAULT_TARGET_COLOR,
   movement: { ...DEFAULT_MOVEMENT_SETTINGS },
   loadout: { ...DEFAULT_WEAPON_LOADOUT },
+  suit: DEFAULT_SUIT,
   windowMode: "fullscreen",
 };
 
@@ -825,6 +827,8 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         // Saves from before finishes have none: every gun keeps the factory look.
         finishes: readFinishes(loadout.finishes),
       },
+      // Saves from before suits have none: the body looks as it did.
+      suit: readSuit(settings.suit),
       windowMode: readWindowMode(settings.windowMode, defaults.settings.windowMode),
     },
     hudPanels: readHudOverlayToggles(value.hudPanels, defaults.hudPanels),

@@ -1,0 +1,117 @@
+@import './hud-base.css';
+
+/* The movement lab's readout and the clock of its course (LabHud.tsx). */
+.lab-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  font-stretch: 88%;
+  font-variant-numeric: tabular-nums lining-nums;
+  pointer-events: none;
+}
+
+/* Below the help label, above the stance sign; everything in it is in em. */
+.lab-readout {
+  position: absolute;
+  left: 22px;
+  top: calc(22px + 5.2 * var(--gt-u));
+  width: 19.5em;
+  padding: 0.55em 0.9em 0.65em;
+  background: var(--gt-hud-ground);
+  font-size: max(13px, calc(0.95 * var(--gt-u)));
+  line-height: 1.5;
+}
+
+.lab-readout__stop {
+  margin-bottom: 0.25em;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.lab-readout__stop b {
+  display: inline-block;
+  min-width: 1.6em;
+  margin-right: 0.55em;
+  background: var(--gt-chalk);
+  color: #15191f;
+  text-align: center;
+}
+
+.lab-readout dl {
+  display: grid;
+  grid-template-columns: 4.4em 5em 1fr;
+  margin: 0;
+}
+
+.lab-readout dt {
+  color: var(--gt-steel-2);
+}
+
+.lab-readout dd {
+  margin: 0;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lab-readout dd.lab-readout__note {
+  color: var(--gt-steel-2);
+  font-weight: 500;
+}
+
+.lab-readout p {
+  margin: 0;
+}
+
+.lab-clock {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+  padding: 8px 16px;
+  background: var(--gt-hud-ground);
+  transform: translateX(-50%);
+}
+
+.lab-clock__label {
+  color: var(--gt-steel-2);
+  font-size: max(12px, var(--gt-u));
+  font-weight: 700;
+}
+
+.lab-clock__time {
+  min-width: 5.2ch;
+  font-size: calc(2.4 * var(--gt-u));
+  font-weight: 800;
+  line-height: 1;
+}
+
+.lab-clock__time.is-best {
+  color: #7ef0b0;
+}
+
+.lab-clock__meta {
+  display: flex;
+  gap: 1em;
+  color: var(--gt-steel-2);
+  font-size: max(12px, var(--gt-u));
+}
+
+@media (max-width: 900px) {
+  .lab-readout {
+    left: 10px;
+  }
+
+  /* No room beside the help label. */
+  .lab-clock {
+    top: 60px;
+  }
+}
+
+/* Aiming, nothing stands beside the sight. */
+.app-shell.aiming .lab-readout {
+  opacity: 0;
+}

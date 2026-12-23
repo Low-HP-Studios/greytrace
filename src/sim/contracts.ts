@@ -4,10 +4,10 @@
  * src/sim may import three, React or the game (see eslint.config.js).
  *
  * The game itself still steps once per rendered frame. TickTime, InputRecord
- * and GameEvent are the agreed shapes for the fixed 60 Hz step to come.
+ * and GameEvent are the agreed shapes for the fixed 120 Hz step to come.
  */
 
-/** 60 Hz tick plus the exact moment inside it. offsetMs is 0 <= x < TICK_MS. */
+/** 120 Hz tick plus the exact moment inside it. offsetMs is 0 <= x < TICK_MS. */
 export type TickTime = { tick: number; offsetMs: number };
 
 // ---- input: one record per tick ----

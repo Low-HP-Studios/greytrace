@@ -1,7 +1,7 @@
 /**
- * Internal testing content (the movement course and the movement test area
- * behind the range spawn, the course's menu mode and sign) is only
- * built and drawn in dev, or in a production build opened with `?internal`.
+ * Internal testing content (the movement lab behind the range spawn with its
+ * menu mode, signs and readout) is only built and drawn in dev, or in a
+ * production build opened with `?internal`.
  * Read once at load; the flag does not change while the page is open.
  */
 function readInternalFlag(): boolean {

@@ -92,6 +92,31 @@
   opacity: 0.6;
 }
 
+/* Under the feet, in the margin, as the waiting line of the guns: gone when the slide is ready. */
+.stance-sign__line {
+  position: absolute;
+  left: calc(0.35 * var(--gt-u));
+  right: calc(0.35 * var(--gt-u));
+  bottom: calc(-0.62 * var(--gt-u));
+  height: calc(0.26 * var(--gt-u));
+  background: rgba(235, 233, 228, 0.28);
+  box-shadow: 0 0 0 1px rgba(14, 16, 18, 0.55), 0 0 5px rgba(14, 16, 18, 0.4);
+}
+
+.stance-sign__line > i {
+  display: block;
+  height: 100%;
+  background: var(--gt-chalk);
+  transform-origin: 0 0;
+  animation: stance-line linear both;
+}
+
+@keyframes stance-line {
+  from {
+    transform: scaleX(0);
+  }
+}
+
 /* Beside the figure's feet: nothing else stands in this corner. */
 .stance-sign__note {
   position: absolute;

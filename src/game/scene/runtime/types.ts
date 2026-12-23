@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { MovementDriver } from "../../movement-driver";
 import type { WeaponSlotId } from "../../Weapon";
 import type { WeaponId } from "../../weapons/catalog";
 
@@ -16,7 +17,9 @@ export type GameplayRuntimeHandle = {
   resetForMenu: () => void;
   /** Player feet position (live object: copy what you keep); null before the controller exists. */
   getPlayerPosition: () => THREE.Vector3 | null;
-  /** In-game teleport (course respawns); keeps the view mode. */
+  /** The new movement (`?move2`); null without it. */
+  getMover: () => MovementDriver | null;
+  /** In-game teleport (scripts of the movement lab); keeps the view mode. */
   teleportPlayer: (position: THREE.Vector3, yaw: number, pitch?: number) => void;
   /** Takes the slot's gun in hand; with `gunId` that gun, which replaces it. */
   takeInHand: (slot: WeaponSlotId, gunId?: WeaponId) => void;

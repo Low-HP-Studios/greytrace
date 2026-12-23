@@ -36,6 +36,12 @@ test("character motion, target colour and window mode are kept, unknown values a
   assert.equal(parse({ windowMode: "borderless" }).windowMode, "fullscreen");
 });
 
+test("a save that ended on the old movement course starts on the range", () => {
+  const read = (selectedMapId) => parsePersistedSettings({ settings: {}, selectedMapId }).selectedMapId;
+  assert.equal(read("course"), "range");
+  assert.equal(read("lab"), "lab");
+});
+
 test("finishes of known guns are kept, the rest is dropped", () => {
   const { finishes } = parse({
     loadout: { finishes: { arc: "sea-chart", wren: "factory", hush: "gone", ghost: "regatta" } },

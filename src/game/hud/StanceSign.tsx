@@ -1,6 +1,8 @@
-import { memo } from "react";
+import { memo, useState } from "react";
+import { gameNow } from "../game-clock";
 import { KeyPrint } from "./KeyPrint";
 import { useStance, useWalkOn } from "./loadout-hud-store";
+import { type SlideWait, useSlideWait } from "./slide-wait";
 import type { Stance } from "./stance";
 import "./stance-sign.css";
 
@@ -51,16 +53,28 @@ const WORDS: Record<Stance, string> = {
 /** The same strokes, wide and faint to narrow and dark, are the soft shadow: a CSS filter could freeze its first frame. */
 const LAYERS = ["shade-4", "shade-3", "shade-2", "shade-1", "body"] as const;
 
+/** Fills until the next slide has its push again; the browser moves it. One that grows keeps its place. */
+function SlideLine({ wait: { startedAt, durationMs } }: { wait: SlideWait }) {
+  const [elapsed] = useState(() => gameNow() - startedAt);
+  return (
+    <span className="stance-sign__line">
+      <i style={{ animationDuration: `${durationMs}ms`, animationDelay: `${-elapsed}ms` }} />
+    </span>
+  );
+}
+
 /**
  * What the player's body does, lower left, without a ground: the figures carry
  * their own dark edge. A change shows at once. Crouch, slide and the walk key
  * also say their word for a moment; walk is a toggle, so its key stays beside
- * the figure for as long as it is on, also while standing still.
+ * the figure for as long as it is on, also while standing still. The line under
+ * the feet is the wait for the next pushed slide (only with `?move2` so far).
  */
 export const StanceSign = memo(function StanceSign({ walkKey }: { walkKey: string }) {
   const stance = useStance();
   const low = stance === "crouch" || stance === "slide";
   const walkOn = useWalkOn() && !low;
+  const slideWait = useSlideWait();
   const word = low ? WORDS[stance] : walkOn ? WORDS.walk : null;
   return (
     <div className="stance-sign" data-stance={stance} role="img" aria-label={WORDS[stance]}>
@@ -79,6 +93,7 @@ export const StanceSign = memo(function StanceSign({ walkKey }: { walkKey: strin
           </svg>
         );
       })}
+      {slideWait ? <SlideLine key={slideWait.startedAt} wait={slideWait} /> : null}
       <span className="stance-sign__note">
         {walkOn && walkKey !== "" ? <kbd><KeyPrint code={walkKey} /></kbd> : null}
         {word ? <em key={word}>{word}</em> : null}

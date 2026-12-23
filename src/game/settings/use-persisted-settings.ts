@@ -8,6 +8,7 @@ import type {
   MapId,
   StressModeCount,
 } from "../types";
+import type { SuitChoice } from "../suits/catalog";
 import type { WeaponLoadout } from "../weapons/catalog";
 import {
   loadPersistedSettings,
@@ -48,6 +49,10 @@ export function usePersistedSettings() {
 
   const handleLoadoutChange = useCallback((next: WeaponLoadout) => {
     setSettings((prev) => ({ ...prev, loadout: next }));
+  }, []);
+
+  const handleSuitChange = useCallback((next: SuitChoice) => {
+    setSettings((prev) => ({ ...prev, suit: next }));
   }, []);
 
   const settingsProfileJson = useMemo(
@@ -169,6 +174,7 @@ export function usePersistedSettings() {
     selectedMapId,
     setSelectedMapId,
     handleLoadoutChange,
+    handleSuitChange,
     settingsProfileJson,
     handleCopySettingsProfile,
     importSettingsProfile,

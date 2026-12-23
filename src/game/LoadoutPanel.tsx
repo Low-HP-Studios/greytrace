@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { CHARACTER_REGISTRY, isCharacterSelectable } from "./characters";
 import { describeGun } from "./hud/rack/gun-facts";
 import { FinishPicker } from "./menu/FinishPicker";
 import { GunPreview } from "./menu/GunPreview";
+import { SuitPicker } from "./menu/SuitPicker";
+import type { SuitChoice } from "./suits/catalog";
 import {
   getLoadoutFinish,
   getWeapon,
@@ -21,6 +22,8 @@ type LoadoutPanelProps = {
   onLoadoutChange: (next: WeaponLoadout) => void;
   selectedCharacterId: string;
   onCharacterSelect: (characterId: string) => void;
+  suit: SuitChoice;
+  onSuitChange: (next: SuitChoice) => void;
 };
 
 function WeaponSlot({
@@ -84,6 +87,8 @@ export function LoadoutPanel({
   onLoadoutChange,
   selectedCharacterId,
   onCharacterSelect,
+  suit,
+  onSuitChange,
 }: LoadoutPanelProps) {
   const [focusedId, setFocusedId] = useState<WeaponId>(loadout.primary);
   const [previewId, setPreviewId] = useState<WeaponId | null>(null);
@@ -133,34 +138,12 @@ export function LoadoutPanel({
           finish={getLoadoutFinish(loadout, focusedId)}
           onPick={(finish) => onLoadoutChange(withLoadoutFinish(loadout, focusedId, finish))}
         />
-        {CHARACTER_REGISTRY.length > 1 ? (
-          <section className="gt-slot" aria-labelledby="gt-slot-character">
-            <header className="gt-slot-head">
-              <h2 id="gt-slot-character" className="gt-slot-title">Character</h2>
-            </header>
-            <div className="gt-chip-row" role="radiogroup" aria-labelledby="gt-slot-character">
-              {CHARACTER_REGISTRY.map((character) => {
-                const active = character.id === selectedCharacterId;
-                return (
-                  <button
-                    key={character.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    className={`gt-chip${active ? " is-active" : ""}`}
-                    onClick={() => {
-                      if (isCharacterSelectable(character.id)) {
-                        onCharacterSelect(character.id);
-                      }
-                    }}
-                  >
-                    {character.displayName}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        ) : null}
+        <SuitPicker
+          characterId={selectedCharacterId}
+          suit={suit}
+          onCharacterPick={onCharacterSelect}
+          onSuitPick={onSuitChange}
+        />
       </div>
 
       <aside className="gt-gun-detail" aria-label={`${shown.name} details`}>

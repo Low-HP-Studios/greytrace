@@ -1,0 +1,188 @@
+/**
+ * Every number that shapes how the player moves, in one place. Metres,
+ * seconds, m/s, m/s²; heights are over the feet unless the line says otherwise.
+ * "Share" is a part of the player's OWN jog or sprint, so saved speeds and
+ * empty hands keep every move. Change numbers here only, then `pnpm lab --all`.
+ */
+export const MOVE = {
+  // ---- speeds on foot ----
+  walk: 1.0,
+  jog: 5.6,
+  sprint: 8.6,
+  crouch: 2.7,
+  /** Sideways and backwards, as a share of straight ahead (5.0 and 4.5 where the jog is 5.6). */
+  sideShare: 5.0 / 5.6,
+  backShare: 4.5 / 5.6,
+  /** Peeking: 1 is no slower, as the game has always been. */
+  peekShare: 1,
+  /** Jog and sprint with nothing in the hands. */
+  handsFree: 1.08,
+  /** Speeding up, stopping, turning round, and slowing to a lower speed with the keys still down. */
+  accel: 42,
+  decel: 56,
+  reverse: 64,
+  slow: 20,
+
+  // ---- sprint ----
+  /** The last speed comes in over this time, once at `runUpFrom` of the jog. */
+  runUpS: 0.6,
+  runUpFrom: 0.8,
+  /** Shift or W may slip this long without a loss; then the run-up is gone in `runUpLossS`. */
+  runUpGraceS: 0.25,
+  runUpLossS: 0.15,
+  /** It counts as a sprint (carry, slide, over by itself) from this far between jog and sprint. */
+  sprintOnShare: 0.467,
+
+  // ---- presses ----
+  /** A jump pressed this long too early still counts: before a landing, a wall, in a slide. */
+  bufferS: 0.15,
+  /** A jump still works this long after walking off an edge. */
+  coyoteS: 0.15,
+  /** A crouch pressed while the run-up builds waits this long for the sprint, then only crouches. */
+  slideMemoryS: 0.3,
+  /** A press that reaches the core later than this is dropped; only the key's state counts. */
+  pressTooOldS: 0.25,
+
+  // ---- air ----
+  airAccel: 6,
+  /** Air control never adds speed over the take-off speed, or this if that was less. */
+  airFloor: 3.2,
+  jumpV: 7.8,
+  /** Gravity on the way up, near the top (slower than `peakV`) and on the way down. */
+  gUp: -28,
+  gPeak: -16,
+  gDown: -48,
+  peakV: 1.4,
+  maxFall: 30,
+  /** Tired legs: a jump right after a landing reaches this share of the height, all of it after `tiredS`. */
+  tiredS: 0.6,
+  tiredHeight: 0.5,
+  /** A hop within `hopTaxS` of a landing takes back at most this much of what is over the sprint. */
+  hopTax: 3.0,
+  hopTaxS: 0.3,
+
+  // ---- slide ----
+  /** Speed the push adds, and how far over the sprint it may bring the player. */
+  boost: 3.0,
+  boostOver: 3.2,
+  /** The next push is ready this long after a pushed slide began ... */
+  boostWaitS: 1.9,
+  /** ... and at least this long after a slide that came too early. */
+  boostEarlyS: 1.5,
+  /** Sliding on a landing needs this share of the jog and this hard a landing. */
+  slideLandShare: 0.9,
+  slideLandImpact: 4,
+  /** A slide off an edge that lands within this time is still the same slide. */
+  slideGoesOnS: 0.8,
+  slideMinS: 0.25,
+  slideMaxS: 3.0,
+  slideJumpFromS: 0.08,
+  slideTop: 14,
+  /** The slide ends below this share of the jog. */
+  slideExitShare: 0.6,
+  /** Friction: base + drag x speed; a pushed slide has only `earlyShare` of it for `earlyS`. */
+  slideBase: 3.6,
+  slideDrag: 0.34,
+  earlyS: 0.4,
+  earlyBlendS: 0.25,
+  earlyShare: 0.1,
+  /** Pull of a slope; downhill at `reliefGrade` the friction is down to `reliefMin` of itself. */
+  slopePull: 21,
+  reliefGrade: 0.22,
+  reliefMin: 0.25,
+  /** The slope is taken from the ground this far ahead and behind. */
+  slopeSpan: 0.35,
+  /** Speed gained from a slope before it counts as earned (kept into a jump). */
+  slopeCredit: 1.0,
+  /** Loss on flat ground for a slide faster than the sprint that did not earn it. */
+  overDrag: 14,
+  /** How fast the keys turn a slide (radians a second), and how hard S brakes it. */
+  steer: 1.1,
+  brake: 8,
+
+  // ---- body, steps, edges ----
+  radius: 0.35,
+  stand: 1.78,
+  low: 1.16,
+  /** Steps walked up, and down, without leaving the ground. */
+  stepUp: 0.3,
+  dropDown: 0.5,
+  /** A top narrower than this either way is gone over, never stood on. */
+  topMin: 1.1,
+  /** A body that already overlaps a block (just off its edge) is let out at this speed, never thrown. */
+  edgePush: 2.5,
+  /** The eye makes up for a step this fast (share a second), about 0.1 s in all. */
+  softStep: 23,
+
+  // ---- over: step-up, vault, mantle ----
+  /** Highest top a jump goes over or onto, over the feet at that moment. With crouch held `overCrouch`. */
+  overMax: 1.6,
+  overCrouch: 1.2,
+  /** Time to rise: base + per metre. */
+  overRiseBase: 0.1,
+  overRisePerM: 0.16,
+  /** How close the body must be for a high one (over 1.0). */
+  overReach: 0.6,
+  /** Speed kept: all of it up to this height, falling to `overKeepLeast` at `overMax`. */
+  overKeepFull: 0.4,
+  overKeepLeast: 0.65,
+  /** The feet pass this far over a thin top. */
+  overClear: 0.05,
+  overAccel: 60,
+  /** After landing from a jump right in front of a low thing the jump still carries on over it. */
+  landGraceS: 0.15,
+  /** The speed and way a face took away in the air stay good for this long. */
+  faceS: 0.25,
+  /** Thin things this low are crossed in any run; up to `autoHigh` only in a sprint. */
+  kerb: 0.3,
+  autoHigh: 1.1,
+  /** By itself up to this angle (degrees); up to `autoAngleFar` only when it hits well inside the face. */
+  autoAngle: 35,
+  autoAngleFar: 50,
+  autoInset: 1.0,
+  autoWidth: 1.1,
+
+  // ---- wall ----
+  /** A face counts as a wall when its top is at least this far over the feet. */
+  wallTop: 1.2,
+  wallReach: 0.06,
+  /** Speed into it that makes a touch, and the time in the air before one can happen. */
+  wallInto: 2.5,
+  wallMinAirS: 0.08,
+  /** The beat: how long the touch lasts, its gravity and its fastest rise. */
+  beatS: 0.25,
+  beatG: -9,
+  beatRise: 3.0,
+  /** Kick: perfect up to `kickFullS` after the touch, down to `kickLeastQ` at `kickEndS`. */
+  kickFullS: 0.15,
+  kickEndS: 0.3,
+  kickLeastQ: 0.5,
+  kickAwayMin: 4.5,
+  /** Fastest kick, as a share of the sprint; with crouch times `kickCrouchAway`. */
+  kickMaxShare: 1.16,
+  kickCrouchAway: 0.9,
+  /** How far over the place of the touch a kick lifts the feet. */
+  liftPlain: 1.0,
+  liftCrouch: 1.35,
+  /** A crouch pressed in the air this long ago still makes a high kick. */
+  crouchMemoryS: 0.35,
+  /** A or D turns the way out by this much (degrees). */
+  kickSteer: 30,
+  /** W toward the wall is ignored for this long after a kick. */
+  wIgnoreS: 0.35,
+  /** The same face can be used again only this much lower. */
+  sameWallLower: 1.0,
+  climbAfterS: 0.12,
+  /** The climb lifts the feet at most this far over the last ground, from fast to slow. */
+  climbFeet: 2.0,
+  climbFrom: 4.6,
+  climbTo: 1.6,
+  /** Hanging at a top that has no room for the body ends after this. */
+  reachWaitS: 0.5,
+
+  // ---- jump pads, map ----
+  padWaitS: 1.5,
+  padSpeed: 6,
+  /** This far under everything that can be stood on the player has fallen out of the map. */
+  fellOut: 20,
+} as const;

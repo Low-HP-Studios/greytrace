@@ -1,15 +1,15 @@
-import type { BlockingVolume, WalkableRamp, WalkableSurface } from "../../map-layout";
+import type { BlockingVolume, WalkableSurface } from "../../map-layout";
 import { INTERNAL_CONTENT } from "../../internal";
 import { TARGET_HEALTH, type TargetState } from "../../types";
+import { LAB_MARKINGS, LAB_SPAWN, LAB_SURFACES, LAB_VOLUMES } from "../lab/lab-layout";
 import { MAP_COLORS } from "../map-palette";
 
 /**
  * The playground: three practice areas side by side on the one range map.
  * Everything here is plain data: the collision (blocking volumes and walkable
- * ramps, the same format as the movement test area in practice-maps.ts), the
- * floor markings and signs drawn by PlaygroundStatic, the course gates read by
- * the course timer, and the spawn rectangles and flight volumes of the bots
- * and drones.
+ * ramps), the floor markings and signs drawn by PlaygroundStatic, and the spawn
+ * rectangles and flight volumes of the bots and drones. The movement lab behind
+ * them has its own (scene/lab/lab-layout.ts); internal builds add it here.
  *
  *            -Z: every area shoots this way, away from the sun
  *        ______________________________
@@ -20,7 +20,7 @@ import { MAP_COLORS } from "../map-palette";
  *   =====o==============o===================o======   firing line, z 0
  *   the walkway between the areas                     z 0..9 
  *
- *   internal only:  movement test area z 16..34, movement course z 36..61
+ *   internal only:  the movement lab, z 12..80
  */
 
 // ── Yaw helpers ──────────────────────────────────────────────
@@ -46,7 +46,7 @@ const LANE_BACK_Z = FIRING_LINE_Z + 9;
 
 // ── Areas (spawns, menu mode list) ───────────────────────────
 
-export type PlaygroundAreaId = "range" | "bots" | "drones" | "course";
+export type PlaygroundAreaId = "range" | "bots" | "drones" | "lab";
 
 export type PlaygroundArea = {
   id: PlaygroundAreaId;
@@ -72,7 +72,7 @@ export const PLAYGROUND_ACCENTS = {
   range: MAP_COLORS.signStrip,
   bots: SECTION_LIGHT,
   drones: SECTION_LIGHT,
-  course: "#2ec4ff",
+  lab: MAP_COLORS.signStrip,
 } as const;
 
 /**
@@ -103,16 +103,16 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
     spawn: { position: [-56, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: 0.28 },
   },
   {
-    id: "course",
-    name: "Movement course",
-    description: "Mantles, vaults, slide ramps, wall jumps and jump gaps against the clock.",
-    accent: PLAYGROUND_ACCENTS.course,
+    id: "lab",
+    name: "Movement lab",
+    description: "Sixteen stations for every move, and a course against the clock.",
+    accent: PLAYGROUND_ACCENTS.lab,
     internal: true,
-    spawn: { position: [-26, 0, 40], yaw: YAW_POS_X, pitch: -0.05 },
+    spawn: { position: LAB_SPAWN, yaw: YAW_NEG_Z, pitch: -0.05 },
   },
 ];
 
-/** The areas this build shows (the course only with internal content). */
+/** The areas this build shows (the lab only with internal content). */
 export const VISIBLE_PLAYGROUND_AREAS: readonly PlaygroundArea[] = PLAYGROUND_AREAS.filter(
   (area) => !area.internal || INTERNAL_CONTENT,
 );
@@ -125,7 +125,7 @@ export function getPlaygroundArea(id: PlaygroundAreaId): PlaygroundArea {
 
 export type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
 
-type BoxStyle = Pick<BlockingVolume, "material" | "color" | "trim">;
+type BoxStyle = Pick<BlockingVolume, "material" | "color" | "trim" | "noClimb" | "noAutoOver">;
 
 /** A blocking box from its footprint, height and base. */
 function box(
@@ -143,6 +143,8 @@ function box(
     material: style.material ?? "cover",
     color: style.color,
     trim: style.trim,
+    noClimb: style.noClimb,
+    noAutoOver: style.noAutoOver,
   };
 }
 
@@ -156,8 +158,9 @@ const LANE_WALL_HEIGHT = 3;
 /** Pale walls behind the targets. */
 const BACKSTOP_HEIGHT = 4;
 
+/** The high ones round the areas stay closed for climbing; the walkway's low one is open. */
 function wall(minX: number, maxX: number, minZ: number, maxZ: number, height: number) {
-  return box(minX, maxX, minZ, maxZ, height, { material: "wall" });
+  return box(minX, maxX, minZ, maxZ, height, { material: "wall", noClimb: height >= LANE_WALL_HEIGHT });
 }
 
 // ── Floor markings and signs (drawn by PlaygroundStatic) ─────
@@ -169,6 +172,8 @@ export type FloorMarking = Rect & {
   opacity?: number;
   /** A line across the range (along x), kept whole when seen from afar (line-paint.ts). */
   line?: boolean;
+  /** Marks of one layer lie at one height, higher layers above; without one the order decides. */
+  layer?: number;
 };
 
 export type SignBoard = {
@@ -293,243 +298,6 @@ export const RANGE_DUMMIES: ReadonlyArray<{ position: [number, number, number]; 
     }));
   });
 
-// ── Movement course ───────────────────────────────────────────
-//
-// Three lanes side by side (z 36..61), run as a snake:
-//   lane 1 (z 36..44)     +X : mantle 1.0 / 1.6, vault 0.8 x2, ledge 2.0,
-//                              sprint-jump gap, slide-jump drop gap
-//   lane 2 (z 44.5..52.5) -X : wall-jump shaft to a 3.0 m ledge, slide ramp
-//                              down, mantle staircase (1.2 / +1.0 / +1.4)
-//   lane 3 (z 53..61)     +X : vault rhythm x3, ramp up, sprint-jump gap,
-//                              wall-kick corridor gap, finish
-//
-// Gap widths are edge to edge, tuned against MOVEMENT_TUNING and measured in
-// game (?movedebug, flat ground, takeoff to touchdown): a sprint jump
-// (8.6 m/s) covers ~5.0 m and peaks at 1.09 m; a slide-jump (11.6 m/s entry,
-// light friction for the first 0.4 s of the slide) covers ~6.5-6.8 m when the
-// jump comes anywhere in the first ~0.4 s, and still beats the sprint jump up
-// to ~0.8 s into the slide. Over the 7.4 m gap with its 1.3 m drop a
-// sprint jump falls ~1.2 m short; a slide-jump in the first 0.3 s lands with
-// room to spare. A jump plus a wall kick peaks ~1.9 m above the takeoff. Falling short in the air still catches a ledge (air mantle) up
-// to 0.9 m ahead and 1.6 m below its top, so each gap has a fail zone: feet
-// below it inside the gap put the player back (last checkpoint during a run,
-// otherwise the gap's own retry point), which cuts the catch short.
-
-export type CourseGate = Rect & {
-  id: string;
-  label: string;
-  /** Feet must be at least this high (platform-top gates). */
-  minY: number;
-  /** Where a fall puts the player back (feet position) and the look yaw. */
-  respawn: [number, number, number];
-  yaw: number;
-};
-
-export type CourseFailZone = Rect & {
-  /** Feet below this height inside the rect count as a fall. */
-  belowY: number;
-  /** Where a fall outside a timed run puts the player (the takeoff platform). */
-  retry: CourseGate;
-};
-
-export type CourseDefinition = {
-  id: string;
-  label: string;
-  accent: string;
-  /** Leaving this during a run cancels the run. */
-  bounds: Rect;
-  /** Standing here arms the timer; leaving it into the course starts the run. */
-  start: CourseGate;
-  /** In order; the finish needs all of them. */
-  checkpoints: readonly CourseGate[];
-  finish: CourseGate;
-  failZones: readonly CourseFailZone[];
-  volumes: readonly BlockingVolume[];
-  ramps: readonly WalkableRamp[];
-  markings: readonly FloorMarking[];
-};
-
-const C = PLAYGROUND_ACCENTS.course;
-const COURSE_WALL: BoxStyle = { material: "wall" };
-const COURSE_BLOCK: BoxStyle = { material: "cover", trim: C };
-const COURSE_VAULT: BoxStyle = { material: "cover", color: "#d9c79a", trim: C };
-const COURSE_KICK_WALL: BoxStyle = { material: "wall", color: "#86a8c4", trim: C };
-const WALL_H = 3.5;
-
-/** Lane z ranges. */
-const L1 = { minZ: 36, maxZ: 44 };
-const L2 = { minZ: 44.5, maxZ: 52.5 };
-const L3 = { minZ: 53, maxZ: 61 };
-
-/** Gap widths (edge to edge) and platform heights; see the notes above. */
-export const COURSE_GAPS = {
-  /** Lane 1, E -> F (same height): a sprint jump. */
-  sprintJump1: 4.6,
-  /** Lane 1, F (2.0 m) -> G (0.7 m) drop gap: needs a slide-jump. */
-  slideJump: 7.4,
-  slideJumpDrop: 1.3,
-  /** Lane 3, O -> P (same height): a sprint jump. */
-  sprintJump2: 5.0,
-  /** Lane 3, P -> R (same height) between two walls: needs wall kicks. */
-  wallJump: 9.5,
-} as const;
-
-const PLATFORM_H = 2.0;
-const G_H = PLATFORM_H - COURSE_GAPS.slideJumpDrop;
-/** Fail zones trigger this far below the landing platform top. */
-const FAIL_DEPTH = 0.4;
-// Lane 1 platforms (x ranges): E ledge, F, G.
-const E = { minX: 4, maxX: 8 };
-const F = { minX: E.maxX + COURSE_GAPS.sprintJump1, maxX: 17 };
-const G = { minX: F.maxX + COURSE_GAPS.slideJump, maxX: 28 };
-// Lane 2: wall-jump shaft and the 3.0 m ledge it leads to, then the slide ramp.
-const SHAFT = { minX: 12, maxX: 19, minZ: 47, maxZ: 50 };
-const LEDGE_I = { minX: 8, maxX: 12, height: 3.0 };
-const SLIDE_RAMP = { minX: -6, maxX: LEDGE_I.minX };
-const STAIRS = [
-  { minX: -13, maxX: -10, height: 1.2 },
-  { minX: -17, maxX: -13, height: 2.2 },
-  { minX: -22, maxX: -17, height: 3.6 },
-] as const;
-// Lane 3: vaults, ramp up to O, gap to P, wall-kick gap to R.
-const LANE3_VAULTS = [-22, -18, -14] as const;
-// The ramp tops out 0.4 m before O and a flat strip bridges the rest, so the
-// body is at O's height before it reaches the face (the grounded step-up onto
-// a box is only 0.3 m).
-const RAMP_UP = { minX: -10, maxX: -1.4, flatTo: -1 };
-const O = { minX: RAMP_UP.flatTo, maxX: 3 };
-const P = { minX: O.maxX + COURSE_GAPS.sprintJump2, maxX: 12.5 };
-const R = { minX: P.maxX + COURSE_GAPS.wallJump, maxX: 28 };
-/** Kick corridor over the P -> R gap: two walls 3.2 m apart. */
-const KICK = { minX: P.maxX - 1, maxX: R.minX + 1, nearZ: L3.minZ + 0.6, farZ: L3.minZ + 3.8 };
-
-function gate(
-  id: string,
-  label: string,
-  rect: Rect,
-  /** Height of the surface the gate lies on. */
-  topY: number,
-  yaw: number,
-): CourseGate {
-  return {
-    id,
-    label,
-    ...rect,
-    minY: topY > 0 ? topY - 0.3 : -1,
-    respawn: [(rect.minX + rect.maxX) / 2, topY, (rect.minZ + rect.maxZ) / 2],
-    yaw,
-  };
-}
-
-const COURSE_VOLUMES: BlockingVolume[] = [
-  // Outer walls (entry gap at the south-west corner, exit off the east end of lane 3).
-  box(-24, 28.5, 35.5, 36, WALL_H, COURSE_WALL),
-  box(-28.5, -28, 35.5, 61.5, WALL_H, COURSE_WALL),
-  box(28, 28.5, 35.5, L2.maxZ, WALL_H, COURSE_WALL),
-  box(-28.5, 28.5, 61, 61.5, WALL_H, COURSE_WALL),
-  // Lane dividers (open at the turns).
-  box(-28, 24, 44, 44.5, WALL_H, COURSE_WALL),
-  box(-24, 28, 52.5, 53, WALL_H, COURSE_WALL),
-
-  // Lane 1.
-  box(-19, -16, L1.minZ, L1.maxZ, 1.0, COURSE_BLOCK),
-  box(-12, -9, L1.minZ, L1.maxZ, 1.6, COURSE_BLOCK),
-  box(-5.2, -4.8, L1.minZ, L1.maxZ, 0.8, COURSE_VAULT),
-  box(-0.2, 0.2, L1.minZ, L1.maxZ, 0.8, COURSE_VAULT),
-  box(E.minX, E.maxX, L1.minZ, L1.maxZ, PLATFORM_H, COURSE_BLOCK),
-  box(F.minX, F.maxX, L1.minZ, L1.maxZ, PLATFORM_H, COURSE_BLOCK),
-  box(G.minX, G.maxX, L1.minZ, L1.maxZ, G_H, COURSE_BLOCK),
-
-  // Lane 2: shaft side fills (too tall to climb), the 3.0 m ledge, stairs.
-  box(SHAFT.minX, SHAFT.maxX, L2.minZ, SHAFT.minZ, 5.0, COURSE_KICK_WALL),
-  box(SHAFT.minX, SHAFT.maxX, SHAFT.maxZ, L2.maxZ, 5.0, COURSE_KICK_WALL),
-  box(LEDGE_I.minX, LEDGE_I.maxX, L2.minZ, L2.maxZ, LEDGE_I.height, COURSE_BLOCK),
-  ...STAIRS.map((step) => box(step.minX, step.maxX, L2.minZ, L2.maxZ, step.height, COURSE_BLOCK)),
-
-  // Lane 3.
-  ...LANE3_VAULTS.map((x) => box(x - 0.2, x + 0.2, L3.minZ, L3.maxZ, 0.8, COURSE_VAULT)),
-  box(O.minX, O.maxX, L3.minZ, L3.maxZ, PLATFORM_H, COURSE_BLOCK),
-  box(P.minX, P.maxX, L3.minZ, L3.maxZ, PLATFORM_H, COURSE_BLOCK),
-  box(R.minX, R.maxX, L3.minZ, L3.maxZ, PLATFORM_H, COURSE_BLOCK),
-  // The kick corridor over the wall gap.
-  box(KICK.minX, KICK.maxX, L3.minZ, KICK.nearZ, 6.0, COURSE_KICK_WALL),
-  box(KICK.minX, KICK.maxX, KICK.farZ, KICK.farZ + 0.6, 6.0, COURSE_KICK_WALL),
-];
-
-function rampX(minX: number, maxX: number, lane: { minZ: number; maxZ: number }, startY: number, endY: number): WalkableRamp {
-  return { kind: "ramp", minX, maxX, ...lane, startY, endY, axis: "x" };
-}
-
-const COURSE_RAMPS: WalkableRamp[] = [
-  rampX(SLIDE_RAMP.minX, SLIDE_RAMP.maxX, L2, 0, LEDGE_I.height),
-  rampX(RAMP_UP.minX, RAMP_UP.maxX, L3, 0, PLATFORM_H),
-  rampX(RAMP_UP.maxX, RAMP_UP.flatTo, L3, PLATFORM_H, PLATFORM_H),
-];
-
-const COURSE_START = gate("start", "Start", { minX: -28, maxX: -23, ...L1 }, 0, YAW_POS_X);
-const COURSE_CHECKPOINTS: CourseGate[] = [
-  gate("cp1", "Ledge", { ...E, ...L1 }, PLATFORM_H, YAW_POS_X),
-  gate("cp2", "Sprint jump", { minX: F.minX, maxX: F.minX + 1.5, ...L1 }, PLATFORM_H, YAW_POS_X),
-  gate("cp3", "Slide jump", { ...G, ...L1 }, G_H, YAW_POS_X),
-  gate("cp4", "Wall-jump shaft", { minX: LEDGE_I.minX, maxX: LEDGE_I.maxX, ...L2 }, LEDGE_I.height, YAW_NEG_X),
-  gate("cp5", "Staircase", { minX: STAIRS[2].minX, maxX: STAIRS[2].maxX, ...L2 }, STAIRS[2].height, YAW_NEG_X),
-  gate("cp6", "Wall gap", { minX: P.minX, maxX: P.minX + 1.5, ...L3 }, PLATFORM_H, YAW_POS_X),
-];
-// Respawn points on the takeoff platforms: at the back, for a run-up.
-COURSE_CHECKPOINTS[0].respawn = [E.minX + 0.6, PLATFORM_H, (L1.minZ + L1.maxZ) / 2];
-COURSE_CHECKPOINTS[1].respawn = [F.minX + 0.6, PLATFORM_H, (L1.minZ + L1.maxZ) / 2];
-COURSE_CHECKPOINTS[5].respawn = [P.minX + 0.6, PLATFORM_H, KICK.nearZ + 1.6];
-const COURSE_FINISH = gate("finish", "Finish", { minX: R.minX + 0.5, maxX: R.maxX, ...L3 }, PLATFORM_H, YAW_POS_X);
-/** Retry point for the lane-3 sprint gap outside a run: the top of the ramp. */
-const O_RETRY = gate("o", "Ramp top", { ...O, ...L3 }, PLATFORM_H, YAW_POS_X);
-O_RETRY.respawn = [O.minX + 0.4, PLATFORM_H, (L3.minZ + L3.maxZ) / 2];
-
-const COURSE_FAIL_ZONES: CourseFailZone[] = [
-  { minX: E.maxX, maxX: F.minX, ...L1, belowY: PLATFORM_H - FAIL_DEPTH, retry: COURSE_CHECKPOINTS[0] },
-  { minX: F.maxX, maxX: G.minX, ...L1, belowY: G_H - FAIL_DEPTH, retry: COURSE_CHECKPOINTS[1] },
-  { minX: O.maxX, maxX: P.minX, ...L3, belowY: PLATFORM_H - FAIL_DEPTH, retry: O_RETRY },
-  { minX: P.maxX, maxX: R.minX, ...L3, belowY: PLATFORM_H - FAIL_DEPTH, retry: COURSE_CHECKPOINTS[5] },
-];
-
-const COURSE_MARKINGS: FloorMarking[] = [
-  // Lane floors.
-  { minX: -28, maxX: 28, ...L1, color: FLOOR_PAINT, opacity: 0.32 },
-  { minX: -28, maxX: 28, ...L2, color: FLOOR_PAINT, opacity: 0.32 },
-  { minX: -28, maxX: 28, ...L3, color: FLOOR_PAINT, opacity: 0.32 },
-  // Start pad and line, finish pad, checkpoint pads on the platforms.
-  { ...COURSE_START, color: "#3ee07a", opacity: 0.55 },
-  { minX: -23.15, maxX: -22.85, ...L1, color: "#ffffff", opacity: 0.95 },
-  { ...COURSE_FINISH, y: PLATFORM_H, color: "#ffffff", opacity: 0.75 },
-  ...COURSE_CHECKPOINTS.map((cp): FloorMarking => ({
-    minX: cp.minX + 0.3,
-    maxX: cp.maxX - 0.3,
-    minZ: cp.minZ + 0.3,
-    maxZ: cp.maxZ - 0.3,
-    y: cp.minY + 0.3,
-    color: C,
-    opacity: 0.35,
-  })),
-  // Pit floors (fall here and you go back).
-  ...COURSE_FAIL_ZONES.map((zone): FloorMarking => ({ ...zone, color: "#1d2329", opacity: 0.6 })),
-];
-
-export const MOVEMENT_COURSE: CourseDefinition = {
-  id: "course",
-  label: "Movement course",
-  accent: C,
-  bounds: { minX: -29, maxX: 29, minZ: 35, maxZ: 62 },
-  start: COURSE_START,
-  checkpoints: COURSE_CHECKPOINTS,
-  finish: COURSE_FINISH,
-  failZones: COURSE_FAIL_ZONES,
-  volumes: COURSE_VOLUMES,
-  ramps: COURSE_RAMPS,
-  markings: COURSE_MARKINGS,
-};
-
-/** localStorage key for the course best time. */
-export const COURSE_STORAGE_KEY = "greytrace.course.v1";
-
 // ── Bot arena ─────────────────────────────────────────────────
 
 /** Where the player stands. */
@@ -555,7 +323,7 @@ const BOT_ARENA_WALLS: BlockingVolume[] = [
 
 /** Head and shoulders of a standing bot show above it, the scalp of a crouched one. */
 const COVER_LOW = 1.1;
-/** Hides a standing bot, and is just too high to climb (MOVEMENT_TUNING.mantleMaxHeight). */
+/** Hides a standing bot. Nobody gets on it: too high for the old mantle, closed for the climb of `?move2`. */
 const COVER_HIGH = 2.3;
 
 /** Metres ahead of the pad and to its right, to world (x, z). */
@@ -577,7 +345,9 @@ export type BotCover = {
 function coverBox({ ahead, right, width, depth }: BotCoverFront, height: number): BlockingVolume {
   const [x0, z0] = fromBotPad(ahead, right - width / 2);
   const [x1, z1] = fromBotPad(ahead + depth, right + width / 2);
-  return box(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1), height);
+  return box(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1), height, {
+    noClimb: height >= COVER_HIGH,
+  });
 }
 
 function lowCover(ahead: number, right: number): BotCover {
@@ -782,11 +552,11 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
 };
 
 /**
- * The section a map's spawn starts with on. The course has none, but without
+ * The section a map's spawn starts with on. The lab has none, but without
  * internal content its map starts at the range spawn (practice-maps.ts).
  */
 export function spawnSectionFor(mapId: string): PlaygroundSectionId | null {
-  if (mapId === "course" && !INTERNAL_CONTENT) return "range";
+  if (mapId === "lab" && !INTERNAL_CONTENT) return "range";
   return mapId === "range" || mapId === "bots" || mapId === "drones" ? mapId : null;
 }
 
@@ -801,6 +571,7 @@ const ACTIVATOR_PEDESTALS: BlockingVolume[] = ACTIVATOR_PLATES.map((plate) => {
   return box(x - h, x + h, z - h, z + h, ACTIVATOR_PEDESTAL.height, {
     material: "fixture",
     trim: SECTION_LIGHT,
+    noAutoOver: true,
   });
 });
 
@@ -810,16 +581,6 @@ const ACTIVATOR_PEDESTALS: BlockingVolume[] = ACTIVATOR_PLATES.map((plate) => {
 // screen shape down to 4:3 at the narrowest field of view, and below the line of
 // fire. The range and the bot arena have theirs close and small: seen over its
 // top the sand shows again from 7 m, so it covers no target and no number board.
-
-const COURSE_SIGN: SignBoard = {
-  position: [-25, 0, 33],
-  yaw: yawFacing(0.4, -1),
-  width: 4.2,
-  height: 2.1,
-  mount: "posts",
-  title: "MOVEMENT COURSE",
-  lines: ["Mantle, vault, slide, wall jump"],
-};
 
 /** A sign's place ahead of a spawn and left of its middle. */
 function besideFirstView([x, z]: readonly [number, number]): Pick<SignBoard, "position" | "yaw" | "width" | "height"> {
@@ -886,7 +647,6 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     title: "TARGET RANGE",
     lines: ["Behind this wall"],
   },
-  ...(INTERNAL_CONTENT ? [COURSE_SIGN] : []),
 ];
 
 /** Thickness of every sign board. */
@@ -901,24 +661,24 @@ const SOLID_SIGNS: BlockingVolume[] = PLAYGROUND_SIGNS.filter((sign) => sign.mou
 });
 
 // ── Combined map data ─────────────────────────────────────────
-// The movement course is internal testing content (internal.ts): without it
-// none of its volumes, ramps or markings are built.
+// The movement lab is internal testing content (internal.ts): without it none
+// of its volumes, ramps or markings are built.
 
 export const PLAYGROUND_BLOCKING_VOLUMES: readonly BlockingVolume[] = [
-  ...(INTERNAL_CONTENT ? COURSE_VOLUMES : []),
   ...RANGE_LANE_VOLUMES,
   WALKWAY_WALL,
   ...BOT_ARENA_VOLUMES,
   ...ACTIVATOR_PEDESTALS,
   ...SOLID_SIGNS,
+  ...(INTERNAL_CONTENT ? LAB_VOLUMES : []),
 ];
 
-export const PLAYGROUND_WALKABLE_SURFACES: readonly WalkableSurface[] = INTERNAL_CONTENT ? [...COURSE_RAMPS] : [];
+export const PLAYGROUND_WALKABLE_SURFACES: readonly WalkableSurface[] = INTERNAL_CONTENT ? LAB_SURFACES : [];
 
 export const PLAYGROUND_FLOOR_MARKINGS: readonly FloorMarking[] = [
-  ...(INTERNAL_CONTENT ? COURSE_MARKINGS : []),
   WALKWAY_MARKING,
   ...RANGE_DISTANCE_MARKINGS,
+  ...(INTERNAL_CONTENT ? LAB_MARKINGS : []),
 ];
 
 // ── Bot and drone target entries ─────────────────────────────

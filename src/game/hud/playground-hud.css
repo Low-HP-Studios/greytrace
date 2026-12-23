@@ -11,43 +11,6 @@
   z-index: 5;
 }
 
-.pg-hud__course {
-  position: absolute;
-  top: 18px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  padding: 8px 16px;
-  background: var(--gt-hud-ground);
-  border-top: 3px solid #2ec4ff;
-}
-
-.pg-hud__label {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  opacity: 0.75;
-}
-
-.pg-hud__time {
-  font-size: 30px;
-  font-weight: 800;
-  line-height: 1;
-  min-width: 5.2ch;
-}
-
-.pg-hud__time--best {
-  color: #7ef0b0;
-}
-
-.pg-hud__meta {
-  font-size: 13px;
-  opacity: 0.8;
-}
-
 .pg-hud__toast {
   position: absolute;
   top: 31%;
@@ -87,11 +50,6 @@
   .pg-hud__help {
     left: 10px;
     top: 10px;
-  }
-
-  /* No room beside the course timer: stand under it. */
-  .pg-hud__course ~ .pg-hud__help {
-    top: 74px;
   }
 }
 
