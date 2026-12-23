@@ -170,7 +170,7 @@ import { notifyBulletHit, resolveShotDamage, raycastBulletWorld } from "./runtim
 import { footstepSurfaceAt } from "./beach/beach-layout";
 import { showHit } from "../hud/hit-events";
 import { publishSpread } from "../hud/spread-readout";
-import { ADS_RAISE_MS, ADS_READY_T } from "../weapons/ads";
+import { ADS_READY_T } from "../weapons/ads";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import {
   type FirstPersonBody,
@@ -370,6 +370,8 @@ function resolveHolsterHandPose(
   return true;
 }
 
+/** A shot from a sprint ends it; it goes on this long after the last one. */
+const SPRINT_AFTER_SHOT_MS = 300;
 /** A world surface closer than this to the aim point does not block the bullet (m). */
 const MUZZLE_BLOCK_MARGIN = 0.05;
 /** Base fields for dev test shots (?hitboxes) fired when no real shot is in the frame. */
@@ -1043,20 +1045,20 @@ export const GameplayRuntime = forwardRef<
     return weaponRef.current.getActiveWeapon();
   }, []);
 
-  const handleGetActiveWeaponAdsZoom = useCallback(() => {
+  const handleGetActiveGun = useCallback(() => {
     const id = weaponRef.current.getActiveWeaponId();
-    return id ? getWeapon(id).adsZoom : [];
+    return id ? getWeapon(id) : null;
   }, []);
 
   const handleGetIsAimBlocked = useCallback(() => {
     const nowMs = gameNow();
     const weapon = weaponRef.current;
-    // The aim comes back up at the very end of a reload or bolt cycle, so a
-    // held aim (and a buffered click) is accurate once the gun can fire.
-    return weapon.getReloadState(nowMs).remainingMs > ADS_RAISE_MS ||
-      weapon.getSniperRechamberState(nowMs).remainingMs > ADS_RAISE_MS ||
+    // The aim comes back up at the very end of a reload, a frame early, so a
+    // held aim (and a buffered click) is exact once the gun can fire.
+    const raiseMs = handleGetActiveGun()?.raiseMs ?? 0;
+    return weapon.getReloadState(nowMs).remainingMs > raiseMs + 20 ||
       weapon.getSwitchState(nowMs).active;
-  }, []);
+  }, [handleGetActiveGun]);
 
   const targetBlockers = useTargetBlockers(targetStore);
 
@@ -1085,7 +1087,7 @@ export const GameplayRuntime = forwardRef<
     onUserGesture: handleUserGesture,
     getWeaponEquipped: handleGetWeaponEquipped,
     getActiveWeapon: handleGetActiveWeapon,
-    getActiveWeaponAdsZoom: handleGetActiveWeaponAdsZoom,
+    getActiveGun: handleGetActiveGun,
     getIsAimBlocked: handleGetIsAimBlocked,
     motion: playerMotion,
   });
@@ -1215,10 +1217,6 @@ export const GameplayRuntime = forwardRef<
     const rifleRunSpeedScale = Math.max(
       0.2,
       movementSettings.rifleRunSpeedScale,
-    );
-    const rifleFirePrepSpeedScale = Math.max(
-      0.1,
-      movementSettings.rifleFirePrepSpeedScale,
     );
     const crouchSpeedScale = THREE.MathUtils.clamp(
       movementSettings.crouchSpeedScale,
@@ -1862,18 +1860,12 @@ export const GameplayRuntime = forwardRef<
     const crouchAimCompositePose = crouchAimCompositeActive ? crouchPose : 0;
     const standingWalkScale = !weaponEquipped
       ? UNARMED_WALK_SPEED_SCALE
-      : firePrepIntent
-      ? rifleFirePrepSpeedScale
       : rifleWalkSpeedScale;
     const standingJogScale = !weaponEquipped
       ? 1
-      : firePrepIntent
-      ? rifleFirePrepSpeedScale
       : rifleJogSpeedScale;
     const standingRunScale = !weaponEquipped
       ? 1
-      : firePrepIntent
-      ? rifleFirePrepSpeedScale
       : rifleRunSpeedScale;
     const movementProfileWalkScale = THREE.MathUtils.lerp(
       standingWalkScale,
@@ -1900,6 +1892,7 @@ export const GameplayRuntime = forwardRef<
     const movementProfileRunScale = baseRunScale * runStopFactor;
     const movementProfileAllowSprint = !adsActive &&
       !firePrepIntent &&
+      nowMs - stanceBlendRef.current.lastShotMs > SPRINT_AFTER_SHOT_MS &&
       crouchPose < CROUCH_SPRINT_RELEASE_POSE &&
       runState !== "stop";
     controller.setMovementProfile({
@@ -2670,7 +2663,6 @@ export const GameplayRuntime = forwardRef<
 
     if (shots.length > 0) {
       stanceBlendRef.current.lastShotMs = nowMs;
-      controller.cancelSlide();
       controller.alignBodyToAim();
     }
     const debugShots = takeHitboxDebugShots();
