@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { addAfterEffect, addEffect, useThree } from "@react-three/fiber";
 import { getPerfMeterMode, perfReadout } from "../../hud/perf-metrics-store";
-import { measureDisplayRefreshHz } from "./dynamic-resolution";
+import { useDisplayHz, watchDisplayRate } from "./display-rate";
 import { FrameMeter } from "./frame-meter";
 import { GpuFrameTimer } from "./gpu-frame-timer";
 
@@ -23,19 +23,11 @@ type FrameMeterDriverProps = {
 export function FrameMeterDriver({ paused, fpsCap, renderScale, gpuTiming }: FrameMeterDriverProps) {
   const gl = useThree((state) => state.gl);
   const [meter] = useState(() => new FrameMeter());
-  const [displayHz, setDisplayHz] = useState(0);
+  const displayHz = useDisplayHz();
 
   useEffect(() => {
-    // Again on every visit to the menu, where nothing else holds the frames
-    // up: the window may have moved to another screen.
-    let cancelled = false;
-    void measureDisplayRefreshHz().then((hz) => {
-      if (!cancelled && hz > 0) setDisplayHz(hz);
-    });
     meter.restart();
-    return () => {
-      cancelled = true;
-    };
+    return watchDisplayRate(paused);
   }, [meter, paused]);
 
   useEffect(() => {
