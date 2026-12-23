@@ -299,6 +299,8 @@ export function cloneCharacterMaterials(model: THREE.Object3D): THREE.Material[]
 }
 
 export type CharacterModelOverride = {
+  /** Its id in characters.ts: which made grips are its own (weapons/grips). */
+  id?: string;
   modelUrl: string;
   /** Animation-only GLB for this body's rig; without it the body stays in rest pose. */
   animationUrl?: string;

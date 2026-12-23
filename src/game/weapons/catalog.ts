@@ -57,7 +57,7 @@ const LOOKS: WeaponLook[] = [
     slot: 'sidearm',
     model: 'rifle',
     adsZoom: [1.2],
-    adsGunFov: 60,
+    adsGunFov: 38,
   },
   {
     id: 'hornet',
@@ -66,7 +66,7 @@ const LOOKS: WeaponLook[] = [
     slot: 'sidearm',
     model: 'rifle',
     adsZoom: [1.2],
-    adsGunFov: 60,
+    adsGunFov: 38,
   },
   {
     id: 'anvil',
@@ -75,7 +75,7 @@ const LOOKS: WeaponLook[] = [
     slot: 'sidearm',
     model: 'rifle',
     adsZoom: [1.25],
-    adsGunFov: 58,
+    adsGunFov: 38,
   },
   {
     id: 'lancer',
@@ -84,7 +84,7 @@ const LOOKS: WeaponLook[] = [
     slot: 'sidearm',
     model: 'rifle',
     adsZoom: [1.2],
-    adsGunFov: 60,
+    adsGunFov: 38,
   },
   {
     id: 'viper',

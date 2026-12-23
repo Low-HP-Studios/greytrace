@@ -404,3 +404,21 @@ blender --background --python scripts/blender/make_review_guns.py -- --final
 - `--gun breach,grinder` bakes a subset (the manifest still lists every file in the folder); `--size 2048` overrides the texture size.
 - Side and sight stills of the two guns fixed after review (Breach, Grinder) go to `review/assets/renders/final/`; `--no-render` skips them.
 - Working files go to `D:/claude/greytrace-assets/blender/review/final/`.
+
+## Grip poses
+
+How the hands of both bodies hold each gun. `grips/specs.py` describes a hold, `make_grips.py` closes the hand on the
+gun once and saves it, and the game plays the saved pose back.
+
+```bash
+blender --background --python scripts/blender/make_grips.py -- --gun wren --body m,f --views D:/tmp/grips --jobs 4
+blender --background --python scripts/blender/make_grips.py -- --stale
+```
+
+- Run it for a gun after every rebuild of its GLB, and for all guns after a change to a body's mesh, rig or height.
+  `--stale` lists the guns that need it.
+- A hold with a fault is refused: nothing is written and the exit code is 1. Change the description, not the limits.
+- `--check` solves everything again and compares it with the committed poses (all 13 guns: 3 to 4 minutes with `--jobs 6`).
+- Look at every picture of `--views` before you commit.
+- `shift_part.py` moves one part of a finished GLB, such as a trigger, without a new bake. Put the same step into the
+  gun's function in `make_review_guns.py`.
