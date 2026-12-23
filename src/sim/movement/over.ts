@@ -12,7 +12,7 @@ import {
  * the feet sets how long the rise takes and how much speed is kept.
  */
 
-/** Feet already above the top: no rise to wait for, so no speed is lost. */
+/** Feet at the top already (a fall ends there): nothing to climb, so no speed is lost. */
 const riseTime = (height: number) =>
   height <= 0 ? 0.02 : Math.min(MOVE.overRiseBase, height * 0.5) + MOVE.overRisePerM * height;
 
@@ -71,7 +71,8 @@ function startOver(
   over.top = box.maxY + (over.onto ? 0 : MOVE.overClear);
   over.dx = dx;
   over.dz = dz;
-  over.v = over.riseV = over.toEdge / over.riseS;
+  // The rise ends at the edge; with nothing to climb the body just runs on.
+  over.v = over.riseV = height <= 0 ? v : over.toEdge / over.riseS;
   over.exitV = Math.max(v * speedKept(height), state.jogV);
   over.gone = 0;
   over.far = hit.far + 0.1;
@@ -119,9 +120,9 @@ function tryFromFoot(
   }
 }
 
-/** Off the ground. Says whether the body flies over this one by itself, so that the next may matter. */
+/** Off the ground. Says whether this one is not in the way (yet), so that the next may matter. */
 function tryFromAir(
-  world: MoveWorld, state: MoveState, input: MoveInput, hit: FaceHit, v: number, dx: number, dz: number,
+  world: MoveWorld, state: MoveState, input: MoveInput, hit: FaceHit, v: number, dx: number, dz: number, dt: number,
 ): boolean {
   const box = world.boxes[hit.box];
   const height = box.maxY - state.y;
@@ -130,9 +131,19 @@ function tryFromAir(
   // until its back (on a wide top: its middle) is past the edge.
   const half = MOVE.radius / Math.max(0.3, hit.cos);
   const pace = Math.max(v, 0.5);
+  // The toes caught its edge on the way up and are over it now: the speed it took comes back.
+  const caught = state.mode === "air" && within(state, state.faceAt, MOVE.faceS);
+  if (caught && height < 0 && (hit.edge - 0.1) / pace <= 0.1) {
+    const had = Math.max(speedOf(state), state.faceV);
+    state.vx = dx * had;
+    state.vz = dz * had;
+    state.faceAt = NEVER;
+  }
   const atFront = flightHeight(state, Math.max(0, (hit.edge - half) / pace));
   const atBack = flightHeight(state, Math.max(0, (standable(box) ? hit.edge : hit.far + half) / pace));
   if (Math.min(atFront, atBack) >= box.maxY + 0.01) return true;
+  // Feet still over the top: he falls on until this tick would take them under it. Never pulled down.
+  if (height < 0 && flightHeight(state, dt) >= box.maxY) return true;
   // Crouch held means "do not climb", and first of all the bounce.
   if (input.crouch && (height > MOVE.overCrouch ||
     (state.mode === "wall" && state.t - state.wall.at < MOVE.kickFullS - SAME))) return false;
@@ -143,7 +154,7 @@ function tryFromAir(
 }
 
 /** Starts one when the body is about to run or fly into something it can get over. */
-export function tryOver(world: MoveWorld, state: MoveState, input: MoveInput, intent: Intent) {
+export function tryOver(world: MoveWorld, state: MoveState, input: MoveInput, intent: Intent, dt: number) {
   const { mode, wall } = state;
   const onFoot = mode === "ground" || mode === "slide";
   const justLanded = onFoot && state.landedFromJump && within(state, state.landedAt, MOVE.landGraceS);
@@ -182,7 +193,7 @@ export function tryOver(world: MoveWorld, state: MoveState, input: MoveInput, in
       return;
     }
     // Stairs in a jump: this step is cleared, the one behind it may not be.
-    if (!tryFromAir(world, state, input, hit, v, dx, dz)) return;
+    if (!tryFromAir(world, state, input, hit, v, dx, dz, dt)) return;
     after = hit.edge + 0.02;
   }
 }

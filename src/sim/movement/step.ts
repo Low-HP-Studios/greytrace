@@ -133,7 +133,7 @@ export function stepMovement(world: MoveWorld, state: MoveState, input: MoveInpu
   stepCrouch(world, state, intent);
   if (buffered && stepJump(world, state)) clearToggle(state, input);
   stepWall(world, state, input, intent, buffered && state.jumpAt !== NEVER);
-  tryOver(world, state, input, intent);
+  tryOver(world, state, input, intent, dt);
 
   const oldX = state.x;
   const oldZ = state.z;

@@ -8,7 +8,7 @@ import { at, box, worldOf } from "./movement-lab-sweeps.mjs";
 const { createRandom } = await loadModule("/src/sim/random.ts");
 const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
 const { LAB_WORLD } = await loadModule("/src/sim/movement/lab.ts");
-const { findEvent, highest, last, play } = await loadModule("/src/sim/movement/lab-run.ts");
+const { findEvent, highest, last, play, slowest } = await loadModule("/src/sim/movement/lab-run.ts");
 const { createInput, createState, placeState } = await loadModule("/src/sim/movement/state.ts");
 const { stepMovement } = await loadModule("/src/sim/movement/step.ts");
 const { createMoveWorld, groundAt, isFree } = await loadModule("/src/sim/movement/world.ts");
@@ -164,6 +164,97 @@ test("a spawn forgets everything", () => {
   }
 });
 
+/** What gravity adds to a fall from one tick to the next (metres). */
+const FALL_MORE = -MOVE.gDown / 120 / 120;
+/**
+ * How much farther the feet went down in a tick than a fall takes them. `fell`: the fall of the tick
+ * before; going over a top it is the one the body came with, so the next `fell` is given back too.
+ */
+function pull(from, to, fell) {
+  const falls = Math.max(0, from.y - to.y);
+  const onFoot = from.mode === "ground" || from.mode === "slide";
+  return { more: onFoot ? 0 : falls - fell - FALL_MORE, fell: to.mode === "over" ? Math.max(fell, falls) : falls };
+}
+/** The most of that in a run (metres), and where. */
+function pulledDown({ rows }) {
+  let most = 0;
+  let where = "";
+  let fell = 0;
+  for (let i = 1; i < rows.length; i += 1) {
+    const now = pull(rows[i - 1], rows[i], fell);
+    fell = now.fell;
+    if (now.more <= most) continue;
+    most = now.more;
+    where = `${rows[i].t} s, ${rows[i].mode}, feet ${rows[i - 1].y} to ${rows[i].y}`;
+  }
+  return { most, where };
+}
+
+/** Runs off a block at a sprint with a jump at its edge, toward something `away` metres off. */
+const jumpOff = (from, away, top, depth) => go(
+  worldOf([box(-3, 3, 0, 6, from), box(-3, 3, -away - depth, -away, top)]), at(0, 5.5, from), 2.2,
+  (state, t, memory) => {
+    if (state.z < 0.25) memory.jumped ??= t;
+    return { ...RUN, jump: memory.jumped !== undefined && t < memory.jumped + 0.05 };
+  },
+);
+
+test("falling toward something low, the feet are never pulled down to its top", () => {
+  for (const [from, tops] of [[2.4, [0.8]], [1, [0.3, 0.5, 0.8]]]) {
+    for (const top of tops) {
+      for (const depth of [0.2, 0.45, 3]) {
+        for (let away = 2; away < 8.7; away += 0.05) {
+          const { most, where } = pulledDown(jumpOff(from, away, top, depth));
+          assert.ok(most < 0.01, `from ${from} m, ${top} m high, ${depth} deep, ${away.toFixed(2)} m away: ${where}`);
+        }
+      }
+    }
+  }
+});
+
+test("a fall that ends on a thin wall goes over it without losing speed", () => {
+  let over = 0;
+  for (let away = 4.5; away < 5.6; away += 0.02) {
+    const run = jumpOff(2.4, away, 0.8, 0.45);
+    if (!findEvent(run, "overStarted")) continue;
+    over += 1;
+    near(slowest(run, 0, -away - 0.8), MOVE.sprint, 0.01, `speed, ${away.toFixed(2)} m away`);
+  }
+  assert.ok(over > 5, `${over} went over`);
+});
+
+test("toes that catch an edge on the way up do not cost the jump its speed", () => {
+  const world = worldOf([box(-3, 3, -0.45, 0, 0.8)]);
+  let caught = 0;
+  // The body meets the face with its feet a hair under the top.
+  for (let y = 0.7; y < 0.8; y += 0.002) {
+    const state = createState();
+    const input = createInput();
+    placeState(state, 0, y, 0.36);
+    Object.assign(state, { mode: "air", vy: 5, vz: -11, jumped: true, airCap: 11, crouched: true, wantCrouch: true });
+    Object.assign(input, { moveY: 1, sprint: true, crouch: true });
+    let hit = false;
+    for (let tick = 0; tick < 24; tick += 1) {
+      stepMovement(world, state, input, 1 / 120);
+      if (state.mode === "air" && Math.hypot(state.vx, state.vz) < 8) hit = true;
+    }
+    if (hit) caught += 1;
+    assert.ok(state.z < -0.8, `feet at ${y.toFixed(3)}: only at ${state.z}`);
+  }
+  assert.ok(caught > 0);
+});
+
+test("a jump off a block of the range falls as it should", () => {
+  const map = PRACTICE_MAPS.range;
+  const world = createMoveWorld({ ...map, bounds: map.playerBounds ?? map.worldBounds });
+  const yaw = (4.56 * 180) / Math.PI;
+  for (let jump = 0.2; jump < 0.5; jump += 0.01) {
+    const run = go(world, at(-13.12, 23.07, 1), 1.5, (_, t) => ({ ...RUN, yaw, jump: t >= jump && t < jump + 0.05 }));
+    const { most, where } = pulledDown(run);
+    assert.ok(most < 0.01, `jump at ${jump.toFixed(2)}: ${where}`);
+  }
+});
+
 /** Keys at random; what may never happen stops the test with the run and the tick. */
 function playAtRandom(world, runs, place) {
   let played = 0;
@@ -181,6 +272,7 @@ function playAtRandom(world, runs, place) {
     let yaw = random() * 6;
     let next = 0;
     let onWall = 0;
+    let fell = 0;
     for (let tick = 0; tick < 900; tick += 1) {
       input.jumpPresses = input.crouchPresses = 0;
       if (tick >= next) {
@@ -205,6 +297,9 @@ function playAtRandom(world, runs, place) {
       assert.ok(Math.hypot(state.vx, state.vz) <= MOVE.slideTop + 1e-6, `speed: ${where}`);
       assert.ok(Math.hypot(state.x - before.x, state.z - before.z) < (MOVE.slideTop + 0.5) / 120, `thrown: ${where}`);
       assert.ok(Math.abs(state.y - before.y) <= MOVE.dropDown + 1e-6, `up or down: ${where}`);
+      const down = pull(before, state, fell);
+      fell = down.fell;
+      assert.ok(down.more < 0.01, `pulled down: ${where}, from ${before.y}`);
       for (let i = 0; i < state.events.count; i += 1) assert.notEqual(state.events.items[i].type, "fellOut", where);
       onWall = state.mode === "wall" ? onWall + 1 : 0;
       assert.ok(onWall < 1.6 * 120, `hangs: ${where}`);
