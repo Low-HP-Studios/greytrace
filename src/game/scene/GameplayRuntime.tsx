@@ -2261,6 +2261,7 @@ export const GameplayRuntime = forwardRef<
         // Over a vault the view stays low while the feet go up: the body goes down
         // with it, or the arms could not reach the gun.
         playerMotion.enabled && playerMotion.overObstacle ? VAULT_BODY_SINK : undefined,
+        mover?.view.eyeSoft,
       );
       updateFirstPersonHeadPivot(fpBody);
     }

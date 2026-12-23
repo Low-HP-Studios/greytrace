@@ -89,6 +89,8 @@ export type PlayerMotionFrame = {
   vaultFloor: number | null;
   /** How far the view stays behind the feet on their way over an obstacle (metres). */
   viewDrop: number;
+  /** Added to the eye, which glides over a step the feet took at once (metres). */
+  eyeSoft: number;
   aimYaw: number;
   aimPitch: number;
   firstPerson: boolean;
@@ -96,7 +98,7 @@ export type PlayerMotionFrame = {
 
 const createFrame = (): PlayerMotionFrame => ({
   position: new THREE.Vector3(), velocity: new THREE.Vector2(), wish: new THREE.Vector2(), verticalSpeed: 0, grounded: true, sliding: false,
-  crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL), viewDrop: 0, vaultFloor: null,
+  crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL), viewDrop: 0, eyeSoft: 0, vaultFloor: null,
   aimYaw: 0, aimPitch: 0, firstPerson: true,
 });
 
@@ -341,8 +343,9 @@ export class PlayerMotion {
       this.laid = true;
     }
     const left = handOver === null ? 0 : this.leftShare(handOver);
-    // The first-person body hangs from the camera: over an obstacle lower than it will stand after it.
-    const placed = Math.max(-MAX_SINK, (player.model.parent?.position.y ?? floor) - frame.position.y);
+    // The first-person body hangs from the camera: over an obstacle lower than it will stand after it,
+    // and on a step as far down as the eye still is.
+    const placed = Math.max(Math.min(0, frame.eyeSoft) - MAX_SINK, (player.model.parent?.position.y ?? floor) - frame.position.y);
     for (let i = 0; i < 2; i += 1) {
       const own = over ? 0 : Math.max(0, ownDepth[i] - placed);
       keepFootOverFloor(legs[i], floor - leftDepth[i] * left - own * (1 - left));
@@ -467,9 +470,9 @@ export class PlayerMotion {
     return this.enabled && (this.frame.lean !== 0 || Math.abs(this.easing.lean) > 1e-3);
   }
 
-  /** The eye over the feet; `clips`: where the clips have it, `viewDrop` taken off (metres). */
+  /** The eye over the feet; `clips`: where the clips have it, with `viewDrop` and `eyeSoft` in it (metres). */
   eyeHeight(clips: number): number {
-    return THREE.MathUtils.lerp(clips, this.eye.height - this.frame.viewDrop, this.eyeShare.value);
+    return THREE.MathUtils.lerp(clips, this.eye.height - this.frame.viewDrop + this.frame.eyeSoft, this.eyeShare.value);
   }
 
   /** The height over the feet the eye is on its way to; `now`: where it is. */
