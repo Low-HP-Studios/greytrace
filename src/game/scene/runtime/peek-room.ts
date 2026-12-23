@@ -26,9 +26,8 @@ export type PeekRoom = {
  */
 export function eyeRoomFor(camera: THREE.Camera): number {
   if (!(camera instanceof THREE.PerspectiveCamera)) return EYE_ROOM;
-  const { near, fov, aspect } = camera;
-  const side = near * Math.tan(THREE.MathUtils.degToRad(fov) / 2) * aspect;
-  return Math.max(EYE_ROOM, Math.hypot(VIEW_OFFSET + near, side) + SPARE);
+  const up = NEAR * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+  return Math.max(EYE_ROOM, Math.hypot(VIEW_OFFSET + NEAR, up * camera.aspect, up) + SPARE);
 }
 
 /** What the room is looked for from; one reused object. */
@@ -59,7 +58,10 @@ export type PeekView = {
 const EYE_ROOM = 0.14;
 /** The view is this far ahead of the eye (FIRST_PERSON_CAMERA_FORWARD_OFFSET). */
 const VIEW_OFFSET = 0.06;
-const SPARE = 0.006;
+/** FIRST_PERSON_BODY_NEAR. It comes nearer while aiming, but the room must not jump when it goes back. */
+const NEAR = 0.05;
+/** The corner's distance is the same however the view turns, tilts or looks up: little more is needed. */
+const SPARE = 0.0005;
 /** The same over a cover's top and under an edge, looking level; up or down the picture dips this much further. */
 const EYE_HEADROOM = 0.045;
 const VIEW_AHEAD = 0.11;
