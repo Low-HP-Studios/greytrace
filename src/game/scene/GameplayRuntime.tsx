@@ -908,12 +908,15 @@ export const GameplayRuntime = forwardRef<
     }
     const body = createFirstPersonBody(characterModel);
     fpBodyRef.current = body;
-    // Starts building the body's shaders side by side; the first frame would build them one after another.
-    if (body) gl.compile(characterModel, camera, scene);
     return () => {
       if (body) disposeFirstPersonBody(body);
       fpBodyRef.current = null;
     };
+  }, [characterModel]);
+
+  // Starts building the body's shaders side by side; the first frame would build them one after another.
+  useEffect(() => {
+    if (characterModel) gl.compile(characterModel, camera, scene);
   }, [camera, characterModel, gl, scene]);
 
   // Only values of a shader the body always has, so a change in the menu costs nothing.
