@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from "react";
+import { gameNow } from "../game-clock";
 
-/** A bolt cycle: when it began (performance.now) and how long it takes. */
+/** A bolt cycle: when it began (game time) and how long it takes. */
 export type BoltCycle = { startedAt: number; durationMs: number };
 
 /**
@@ -9,7 +10,7 @@ export type BoltCycle = { startedAt: number; durationMs: number };
  * where the cycle is.
  */
 export function RechamberRing({ cycle, className }: { cycle: BoltCycle; className: string }) {
-  const [elapsed] = useState(() => performance.now() - cycle.startedAt);
+  const [elapsed] = useState(() => gameNow() - cycle.startedAt);
   return (
     <svg
       className={`rechamber-ring ${className}`}

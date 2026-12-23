@@ -252,6 +252,7 @@ export function PalmTrees({
   }, [palms]);
 
   useFrame((state, delta) => {
+    // eslint-disable-next-line no-restricted-syntax -- real time: scenery keeps moving behind the pause menu
     swayUniform.value = state.clock.elapsedTime;
     const lod = lodState.current;
     lod.timer += delta;

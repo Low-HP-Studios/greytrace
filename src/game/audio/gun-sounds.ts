@@ -595,6 +595,15 @@ export class GunSoundPlayer {
     return true;
   }
 
+  /** The rest of a bolt cycle that a weapon switch had cut, `elapsedS` after its shot. */
+  resumeBolt(id: WeaponId, elapsedS: number) {
+    const bolt = this.sets.get(id)?.bolt;
+    const played = elapsedS - BOLT_AFTER_SHOT_S;
+    if (!bolt || played >= bolt.duration) return;
+    const now = this.context.currentTime;
+    this.play(this.actionVoices, bolt, now + Math.max(0, -played), 1, 1, true, Math.max(0, played));
+  }
+
   /**
    * Call every frame, before the frame's shots: ends the run once the trigger
    * is up and the gun has been quiet long enough. Allocation-free.
@@ -673,6 +682,8 @@ export class GunSoundPlayer {
     rate: number,
     level: number,
     ownGain: boolean,
+    /** Skip this much of the sound (seconds). */
+    offset = 0,
   ) {
     const context = this.context;
     const start = Math.max(time, context.currentTime);
@@ -688,8 +699,8 @@ export class GunSoundPlayer {
     } else {
       source.connect(this.output);
     }
-    source.start(start);
-    pool.set(index, source, gain, level, start, start + buffer.duration / rate);
+    source.start(start, offset);
+    pool.set(index, source, gain, level, start, start + (buffer.duration - offset) / rate);
   }
 }
 

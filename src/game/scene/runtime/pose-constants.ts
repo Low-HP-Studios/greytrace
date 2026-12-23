@@ -9,18 +9,6 @@ export const MENU_LOOK_DRIFT = 0.05;
 export const MENU_SHOULDER_OFFSET = 0.54;
 export const MENU_LOOK_SHOULDER_OFFSET = 0.04;
 export const MENU_FOV = 31;
-// Aligned with PlayerController: CAMERA_ARM_LENGTH=2.25, CAMERA_DEFAULT_ELEVATION=0.35
-// horizontalDist = 2.25 * cos(0.35) ≈ 2.11, verticalDist = 2.25 * sin(0.35) ≈ 0.77
-// camera.y = LOOK_AT_HEIGHT(1.2) + verticalDist(0.77) ≈ 1.97
-export const TRANSITION_BACK_DISTANCE = 2.11;
-export const TRANSITION_BACK_HEIGHT = 1.97;
-export const TRANSITION_SHOULDER = 0.5;
-export const TRANSITION_LOOK_DISTANCE = 14;
-export const BOOT_REVEAL_BACK_DISTANCE = 2.75;
-export const BOOT_REVEAL_BACK_HEIGHT = 1.38;
-export const BOOT_REVEAL_SHOULDER = 0.22;
-export const BOOT_REVEAL_LOOK_HEIGHT = 0.86;
-export const BOOT_REVEAL_LOOK_DISTANCE = 0.42;
 export const HEAD_YAW_AXIS = new THREE.Vector3(0, 1, 0);
 export const X_AXIS = new THREE.Vector3(1, 0, 0);
 export const HEAD_YAW_QUAT = new THREE.Quaternion();

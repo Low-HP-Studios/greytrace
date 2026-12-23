@@ -65,7 +65,7 @@ export const FPS_CAP_OPTIONS: Array<{ value: FpsCap; label: string }> = [
   { value: 120, label: "120" },
   { value: 144, label: "144" },
   { value: 240, label: "240" },
-  { value: 0, label: "Unlimited" },
+  { value: 0, label: "Monitor rate" },
 ];
 
 export const MAX_PIXEL_RATIO_OPTIONS: Array<{

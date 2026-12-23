@@ -16,7 +16,7 @@ export type MapId = "range" | "bots" | "drones" | "course";
 export const DEFAULT_PRACTICE_MAP_ID: MapId = "range";
 export const PRACTICE_MAP_IDS: readonly MapId[] = ["range", "bots", "drones", "course"];
 
-export type ExperiencePhase = 'bootReveal' | 'menu' | 'entering' | 'playing' | 'returning';
+export type ExperiencePhase = 'menu' | 'playing';
 
 export type AimSensitivitySettings = {
   look: number;
@@ -46,6 +46,9 @@ export type ControlBindings = {
   walkModifier: string;
   crouch: string;
   jump: string;
+  /** Empty hands, on the number after the guns ... */
+  unarmSlot: string;
+  /** ... and on a key of its own. */
   unarm: string;
   reload: string;
   reset: string;
@@ -69,6 +72,7 @@ export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
   walkModifier: 'KeyZ',
   crouch: 'KeyC',
   jump: 'Space',
+  unarmSlot: 'Digit3',
   unarm: 'KeyX',
   reload: 'KeyR',
   reset: 'KeyT',
@@ -400,9 +404,7 @@ export type WorldBounds = {
 
 export type ScenePresentation = {
   phase: ExperiencePhase;
-  phaseProgress: number;
   worldTheme: number;
-  pickupReveal: number;
   targetReveal: number;
   inputEnabled: boolean;
 };

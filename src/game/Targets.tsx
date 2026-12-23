@@ -2,6 +2,8 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
+import { gameNow } from "./game-clock";
+import { type TargetStore, useTargets } from "./targets/target-store";
 import type { CharacterMotion, TargetColor, TargetState } from "./types";
 import { type CharacterModelOverride } from "./scene/CharacterModel";
 import { HitboxDebugOverlay } from "./scene/HitboxDebug";
@@ -18,6 +20,16 @@ import {
 } from "./scene/runtime/target-anim-lod";
 import { DummyMotion } from "./scene/runtime/target-motion";
 import {
+  findProbeBone,
+  findProbeJoints,
+  probeClips,
+  probeMatrix,
+  probePosition,
+  probeTurns,
+  registerProbeLod,
+  registerProbeSource,
+} from "./scene/runtime/behaviour-probe";
+import {
   T,
   TARGET_HP_BAR_Y,
   resolveTargetVisualHandle,
@@ -28,7 +40,7 @@ import {
 } from "./target-logic";
 
 type TargetsProps = {
-  targets: TargetState[];
+  store: TargetStore;
   shadows: boolean;
   reveal: number;
   /** Clothing colour (settings). */
@@ -291,6 +303,29 @@ const TargetDummy = memo(function TargetDummy({
     };
   }, [characterInstance, target.id, visualRegistryRef]);
 
+  // Dev (?behaviour): what this dummy shows, in full for a near and a far one.
+  useEffect(() => registerProbeLod(target.id, animLodRef.current), [target.id]);
+  useEffect(() => {
+    const head = findProbeBone(characterInstance, "Head");
+    const hand = findProbeBone(characterInstance, "RightHand");
+    const full = target.id === "t5" || target.id === "t20";
+    const joints = full && characterInstance ? findProbeJoints(characterInstance) : [];
+    return registerProbeSource("dummies", target.id, () => {
+      const mixer = characterMixerRef.current;
+      if (!mixer || !head || !hand) return null;
+      return {
+        visible: groupRef.current?.visible,
+        mixerTime: mixer.time,
+        clips: probeClips(mixer),
+        head: full ? probeMatrix(head.matrixWorld) : probePosition(head),
+        hand: full ? probeMatrix(hand.matrixWorld) : null,
+        joints: probeTurns(joints),
+        ownMotion: ownMotion !== null,
+        wait: animLodRef.current.wait,
+      };
+    });
+  }, [characterInstance, ownMotion, target.id]);
+
   const debugActionRef = useRef<{ name: string; action: THREE.AnimationAction } | null>(null);
   const debugStrafeTimeRef = useRef(0);
 
@@ -305,6 +340,7 @@ const TargetDummy = memo(function TargetDummy({
     const mixer = characterMixerRef.current;
     const root = groupRef.current;
     if (!mixer || !root) return;
+    // eslint-disable-next-line no-restricted-syntax -- real time: only tells frames apart
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
     if (ownMotion) {
       if (target.disabled) {
@@ -406,7 +442,7 @@ function isDummyTarget(target: TargetState) {
 }
 
 export function Targets({
-  targets,
+  store,
   shadows,
   reveal,
   color,
@@ -417,12 +453,24 @@ export function Targets({
   motion,
   active = true,
 }: TargetsProps) {
+  const targets = useTargets(store);
   const characterAsset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride);
   const assetReady = characterAsset.ready;
 
   useEffect(() => {
     onReadyChange?.(assetReady);
   }, [assetReady, onReadyChange]);
+
+  // Dev (?behaviour): every target's state as last rendered.
+  const targetsRef = useRef(targets);
+  useEffect(() => {
+    targetsRef.current = targets;
+  }, [targets]);
+  useEffect(() => registerProbeSource("targets", "all", () =>
+    Object.fromEntries(targetsRef.current.map(({ id, hp, disabled, hitUntil }) => [
+      id,
+      [hp, disabled, Math.max(0, hitUntil - gameNow())],
+    ]))), []);
 
   return (
     <group>

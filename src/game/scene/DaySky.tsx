@@ -117,6 +117,7 @@ export function DaySky({ quality = "high" }: { quality?: EnvironmentQuality }) {
   useEffect(() => () => material.dispose(), [material]);
 
   useFrame((state) => {
+    // eslint-disable-next-line no-restricted-syntax -- real time: scenery keeps moving behind the pause menu
     material.uniforms.uTime.value = state.clock.elapsedTime;
   });
 

@@ -49,6 +49,7 @@ function HitMarker() {
   useHits(({ kind }) => {
     const element = ref.current;
     if (!element) return;
+    // eslint-disable-next-line no-restricted-properties -- real time: the marker is a browser animation, gone while paused
     const now = performance.now();
     const last = shown.current;
     // Pellets of one shot land together: the best one is shown.

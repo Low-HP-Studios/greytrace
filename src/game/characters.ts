@@ -36,7 +36,7 @@ export const DEFAULT_CHARACTER_ID = 'm-noedge';
 export const CHARACTER_REGISTRY: CharacterDefinition[] = [
   {
     id: 'm-noedge',
-    displayName: 'Base M (NoEdge)',
+    displayName: 'Male',
     modelUrl: `${BODY_BASE}/gt_m_body_noedge.glb`,
     farModelUrls: [
       `${BODY_BASE}/gt_m_body_noedge_lod1.glb`,
@@ -51,7 +51,7 @@ export const CHARACTER_REGISTRY: CharacterDefinition[] = [
   },
   {
     id: 'f-swat',
-    displayName: 'Base F (SWAT)',
+    displayName: 'Female',
     modelUrl: `${BODY_BASE}/gt_f_body_swat.glb`,
     farModelUrls: [
       `${BODY_BASE}/gt_f_body_swat_lod1.glb`,

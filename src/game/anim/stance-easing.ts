@@ -33,11 +33,16 @@ export class StanceEasing implements StanceKeys {
     setEased(aim, keys.aim);
   }
 
-  /** Holds the peek within -left to right (0 to 1 each): a wall is in the way. */
-  limitLean(left: number, right: number): void {
+  /** Holds the peek within -left to right (0 to 1 each): a wall is in the way. It comes on in from there, towards `target`. */
+  limitLean(left: number, right: number, target: number, dt: number): void {
     const { lean } = this.parts;
-    if (lean.value < -left) setEased(lean, -left);
-    else if (lean.value > right) setEased(lean, right);
+    const to = Math.min(right, Math.max(-left, lean.value));
+    if (to === lean.value) return;
+    const speed = dt > 0 ? lean.speed + (to - lean.value) / dt : 0;
+    // No faster than the spring can stop at the target.
+    const most = (target - to) * (2 / LEAN_SECONDS);
+    lean.speed = Math.max(Math.min(most, 0), Math.min(Math.max(most, 0), speed));
+    lean.value = to;
   }
 
   /** `hurry`: a wall is about to take the peek further out than `keys.lean`. */

@@ -151,7 +151,7 @@ export function GunPicker({
   }, []);
 
   // B closes; arrows move. Capture phase, so the playground's own B (open
-  // the picker) never sees it. Esc also closes it: GameRoot owns that key.
+  // the picker) never sees it. Esc also closes it: session.ts owns that key.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code === "KeyB") {

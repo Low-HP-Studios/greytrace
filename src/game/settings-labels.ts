@@ -20,6 +20,7 @@ export function menuTitle(tab: SettingsTabId) {
 }
 
 export function formatKeyCode(code: string) {
+  if (code === "") return "None";
   if (code.startsWith("Key")) return code.slice(3).toUpperCase();
   if (code.startsWith("Digit")) return code.slice(5);
   if (code === "Space") return "Space";

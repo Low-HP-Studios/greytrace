@@ -2,7 +2,6 @@ import * as THREE from "three";
 import {
   type WeaponSlotId,
   type WeaponSwitchState,
-  WeaponSystem,
 } from "../../Weapon";
 import type { CharacterWeaponAttach } from "../../characters";
 import type { WeaponAlignmentOffset } from "../../types";
@@ -354,9 +353,8 @@ export function updateBackWeaponMesh(
     mesh.quaternion.copy(anchor.quaternion);
   }
 
-  const switchBlend = switchState.active
-    ? Math.sin(Math.PI * switchState.progress) * wiggle
-    : 0;
+  // At rest both when the gun in the hands is up and when it has arrived back here.
+  const switchBlend = Math.sin(Math.PI * switchState.lowered) * wiggle;
   mesh.translateX(holsterDirection * switchBlend * 0.016);
   mesh.translateY(switchBlend * 0.025);
   mesh.translateZ(-switchBlend * 0.03);
@@ -378,12 +376,40 @@ export type WeaponStancePlacement = {
    * The displayed gun's holster, as a pose of its hand instance: a weapon
    * switch carries the gun `reach` of the way there before it is swapped.
    */
-  holster: { position: THREE.Vector3; quaternion: THREE.Quaternion; reach: number } | null;
+  holster: {
+    position: THREE.Vector3;
+    quaternion: THREE.Quaternion;
+    reach: number;
+    /** Last frame's turn from the hand to the holster (`turnToHolster`); all 0 for a gun just shown. */
+    turn: THREE.Quaternion;
+  } | null;
   /** First person: how far the camera-held gun is in the stance's sprint carry (0 hip, 1 sprint). */
   firstPersonSprint: number;
 };
 
 const _stanceOffset = new THREE.Vector3();
+const _holsterTurn = new THREE.Quaternion();
+
+/**
+ * Turns `gun` by the share `t` of the way to its holster, on the side it went
+ * round last frame. The shorter side changes while the arms still settle under
+ * the gun (180 degrees apart), and the gun would flip over in one frame.
+ */
+export function turnToHolster(gun: THREE.Quaternion, holster: THREE.Quaternion, turn: THREE.Quaternion, t: number) {
+  _holsterTurn.copy(gun).invert().multiply(holster);
+  const side = turn.dot(_holsterTurn) || _holsterTurn.w;
+  if (side < 0) {
+    _holsterTurn.set(-_holsterTurn.x, -_holsterTurn.y, -_holsterTurn.z, -_holsterTurn.w);
+  }
+  turn.copy(_holsterTurn);
+  const half = Math.acos(THREE.MathUtils.clamp(turn.w, -1, 1));
+  const sin = Math.sin(half);
+  // No turn, or once all the way round: nothing to go along.
+  if (sin < 1e-4) return;
+  const part = Math.sin(half * t) / sin;
+  _holsterTurn.set(turn.x * part, turn.y * part, turn.z * part, Math.cos(half * t));
+  gun.multiply(_holsterTurn);
+}
 
 /**
  * Third-person gun pose per stance. Shouldered guns follow the clip's rifle
@@ -435,7 +461,7 @@ function placeStanceWeapon(
   if (holster && switchPoseBlend > 0) {
     const t = switchPoseBlend * holster.reach;
     target.position.lerp(holster.position, t);
-    target.quaternion.slerp(holster.quaternion, t);
+    turnToHolster(target.quaternion, holster.quaternion, holster.turn, t);
   }
 }
 
@@ -459,7 +485,6 @@ export function updateCharacterWeaponMesh(
   weaponGroup: THREE.Group | null,
   guns: LoadoutGunModels,
   muzzleFlashMesh: THREE.Mesh | null,
-  weapon: WeaponSystem,
   switchState: WeaponSwitchState,
   anchor: { position: THREE.Vector3; quaternion: THREE.Quaternion } | null,
   alignment: WeaponAlignmentOffset,
@@ -477,7 +502,7 @@ export function updateCharacterWeaponMesh(
     return null;
   }
 
-  const displayedSlot = resolveDisplayedSlot(weapon, switchState, forcedSlot);
+  const displayedSlot = resolveDisplayedSlot(switchState, forcedSlot);
   const gun = displayedSlot ? guns[displayedSlot] : null;
   if (guns.slotA) {
     guns.slotA.hand.visible = displayedSlot === "slotA";
@@ -629,57 +654,13 @@ export function updateCharacterWeaponMesh(
 
 /** How far the held gun is towards its holster during a switch: 0 raised, 1 holstered. */
 export function resolveSwitchPoseBlend(switchState: WeaponSwitchState): number {
-  return !switchState.active
-    ? 0
-    : switchState.fromHolstered && !switchState.toHolstered
-    ? 1 - easeInOutCubic(switchState.progress)
-    : !switchState.fromHolstered && switchState.toHolstered
-    ? easeInOutCubic(switchState.progress)
-    : switchState.progress < 0.5
-    ? easeInOutCubic(switchState.progress * 2)
-    : 1 - easeInOutCubic((switchState.progress - 0.5) * 2);
+  return easeInOutCubic(switchState.lowered);
 }
 
-/** Slot whose gun is drawn in the hands: the raised one, or the one moving mid-switch. */
+/** Slot whose gun is drawn in the hands. */
 export function resolveDisplayedSlot(
-  weapon: WeaponSystem,
   switchState: WeaponSwitchState,
   forcedSlot: WeaponSlotId | null = null,
 ): WeaponSlotId | null {
-  if (forcedSlot) {
-    return forcedSlot;
-  }
-  if (!switchState.active) {
-    return weapon.getRaisedSlot();
-  }
-  if (switchState.fromHolstered && !switchState.toHolstered) {
-    return switchState.toSlot;
-  }
-  if (!switchState.fromHolstered && switchState.toHolstered) {
-    return switchState.fromSlot;
-  }
-  return switchState.progress < 0.5 ? switchState.fromSlot : switchState.toSlot;
-}
-
-export function shouldShowBackWeapon(
-  slot: WeaponSlotId,
-  displayedSlot: WeaponSlotId | null,
-  switchState: WeaponSwitchState,
-) {
-  if (!displayedSlot) {
-    return true;
-  }
-
-  if (switchState.active) {
-    if (!switchState.fromHolstered && switchState.toHolstered) {
-      return slot === switchState.fromSlot || displayedSlot !== slot;
-    }
-    if (switchState.fromHolstered && !switchState.toHolstered) {
-      if (slot === switchState.toSlot) {
-        return switchState.progress < 0.75;
-      }
-    }
-  }
-
-  return displayedSlot !== slot;
+  return forcedSlot ?? switchState.shownSlot;
 }

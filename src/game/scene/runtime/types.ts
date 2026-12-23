@@ -14,6 +14,6 @@ export type GameplayRuntimeHandle = {
   resetForMenu: () => void;
   /** Player feet position (live object: copy what you keep); null before the controller exists. */
   getPlayerPosition: () => THREE.Vector3 | null;
-  /** In-game teleport (playground areas, course respawns); keeps the view mode. */
+  /** In-game teleport (course respawns); keeps the view mode. */
   teleportPlayer: (position: THREE.Vector3, yaw: number, pitch?: number) => void;
 };

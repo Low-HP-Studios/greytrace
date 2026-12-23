@@ -63,7 +63,6 @@ export type TargetVisualRegistryRef = MutableRefObject<
   Map<string, TargetVisualHandle>
 >;
 
-const RESPAWN_DELAY_MS = 2000;
 export const T = PRACTICE_TARGET_HEIGHT;
 export const TARGET_HP_BAR_Y = 1.32 * T;
 export const TARGET_DUMMY_GROUP_SCALE_MIN = 0.82;
@@ -172,16 +171,7 @@ export function createDefaultTargets(): TargetState[] {
   }));
 }
 
-export function resetTargets(targets: TargetState[]): TargetState[] {
-  return targets.map((target) => ({
-    ...target,
-    hitUntil: 0,
-    disabled: false,
-    hp: target.maxHp,
-  }));
-}
-
-export { RESPAWN_DELAY_MS, TARGET_COLLISION_RADIUS };
+export { TARGET_COLLISION_RADIUS };
 
 const _ray = new THREE.Ray();
 const _rigHit = createHitboxHit();

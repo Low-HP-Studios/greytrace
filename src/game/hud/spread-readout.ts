@@ -1,4 +1,5 @@
 import { MathUtils } from "three";
+import { registerProbeSource } from "../scene/runtime/behaviour-probe";
 
 /**
  * Shows the gun's real spread around the point of aim. It changes every frame
@@ -22,6 +23,13 @@ let element: HTMLElement | null = null;
 let radius = 0;
 let writtenRadius = -1;
 let writtenCue = -1;
+
+// Dev (?behaviour): the exact radius, and what the HUD element was given.
+registerProbeSource("hud", "spread", () => ({
+  radius,
+  shown: element?.style.getPropertyValue("--ch-spread") ?? null,
+  cue: element?.style.getPropertyValue("--ads-spread-cue") ?? null,
+}));
 
 /** Ref callback for the element that wraps the crosshair and the ADS ticks. */
 export function setSpreadElement(next: HTMLElement | null) {
