@@ -1103,6 +1103,9 @@ export function usePlayerController({
         event.preventDefault();
       }
 
+      // Some media and macro keys have no code. An action without a key is "", so they would match it.
+      if (event.code === '') return;
+
       const bindings = keybindsRef.current;
       const crouchBinding = bindings.crouch;
 
