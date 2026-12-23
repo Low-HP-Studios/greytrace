@@ -24,6 +24,12 @@ const ON_KNOB: FingerBends = {
   Thumb: [24, 4, 0, 18, 14], Index: [0, 30, 60, 24], Middle: [0, 34, 62, 26], Ring: [-2, 42, 60, 26], Pinky: [-4, 60, 50, 20],
 };
 
+const OFF_KNOB: FingerBends = {
+  Thumb: [20, 0, 0, 8, 6], Index: [2, 12, 34, 16], Middle: [0, 16, 36, 18], Ring: [-3, 22, 36, 18], Pinky: [-6, 32, 32, 14],
+};
+/** How far the pull takes the knob (`handTravel` in gun-parts.ts). */
+const HAND_TRAVEL_M = 0.07;
+
 /** Where part_mag has its origin, and its upper front edge, which goes into the well first. */
 const MAG_AT = [0, 0.014, 0.122] as const;
 const FRONT_LIP = [0, 0.064, 0.154] as const;
@@ -39,7 +45,7 @@ const OLD_ROUNDS = "part_mag_rounds";
 const MAG_POSE = held(54, 25, 6, -0.045, 0.062, -0.01);
 const PULLED = held(57, 23, 5, -0.049, 0.052, -0.005);
 const WAITING = held(48, 21, 7, -0.042, 0.055, -0.005);
-const WELL = held(60, 28, 3, -0.05, 0.068, -0.01);
+const WELL = held(60, 25, 0, -0.038, 0.058, -0.01);
 const KNOB_POSE = held(41, 20, 10, 0, 0.03, -0.04);
 const KNOB_BACK = held(38, 23, 9, 0, 0.036, -0.02);
 /** What the rocking magazine does to the gun. */
@@ -55,7 +61,7 @@ function pressCatch(b: PlanBuilder, t: number, until: number) {
 function empty({ ms }: PlanNeed): Plan {
   const b = new PlanBuilder("empty", ms, WRITTEN_FOR_MS);
   b.view(0, NO_POSE).view(b.at(70), held(-3, -2, 0, 0, -0.006, 0.004), 0.1)
-    .view(b.at(350), MAG_POSE).view(b.at(420), MAG_POSE).view(b.at(600), PULLED).view(b.at(860), WAITING)
+    .view(b.at(370), MAG_POSE).view(b.at(430), MAG_POSE).view(b.at(600), PULLED).view(b.at(860), WAITING)
     .view(b.at(1200), WELL).view(b.at(1420), WELL).view(b.at(1540), WELL)
     .view(b.at(1790), KNOB_POSE).view(b.at(1840), KNOB_POSE).view(b.at(1945), KNOB_BACK).view(b.at(2040), KNOB_BACK)
     .view(b.at(2375), NO_POSE);
@@ -80,12 +86,12 @@ function empty({ ms }: PlanNeed): Plan {
     .push(b.at(1290), held(0, 1.5, 0, 0, 0.008, 0), 40, 120)
     .push(b.at(1485), LOCKS, 45, 230);
 
-  // One hard pull.
-  b.left(b.at(1560), b.at(1790), "charging")
+  // One hard pull, and the knob springs home out of the opened hand.
+  b.left(b.at(1560), b.at(1790), "charging").left(b.at(2000), b.at(2045), "letGo")
     .part("bolt", 0, 0, b.at(1840), 0, b.at(1940), 1, b.at(2045), 1, b.at(2085), 0)
     .cue(b.at(1880), "chargingBack").cue(b.at(2070), "chargingForward")
     .push(b.at(2075), held(0, -2, 0, 0, -0.004, -0.012), 35, 160);
-  return backToGrip(b, b.at(2085), b.at(2330)).done(b.at(2375));
+  return backToGrip(b, b.at(2060), b.at(2330)).done(b.at(2375));
 }
 
 function tactical({ ms }: PlanNeed): Plan {
@@ -124,6 +130,11 @@ export const forge: GunReload = {
     charging: {
       node: "part_charge", at: [0.058, 0.0795, 0.151],
       palm: { fingers: [-0.12, 0.3, 0.95], palm: [-0.98, -0.1, -0.1] }, fingers: ON_KNOB,
+    },
+    // Where the pull ends (HAND_TRAVEL_M back), the fingers just off the knob.
+    letGo: {
+      at: [0.068, 0.0795, 0.151 - HAND_TRAVEL_M - 0.006],
+      palm: { fingers: [-0.12, 0.3, 0.95], palm: [-0.98, -0.1, -0.1] }, fingers: OFF_KNOB,
     },
     // The same knob from above, for the look at the round: the gun lies on its left side.
     pressCheck: {
