@@ -346,7 +346,7 @@ const WEAPONS: WeaponDefinition[] = [
     model: 'rifle',
     trains: 'Close flicks',
     job: 'One heavy shot, close in.',
-    bestRange: [0, 10],
+    bestRange: [0, 6],
     fireMode: 'semi',
     fireIntervalMs: 900,
     pellets: 8,

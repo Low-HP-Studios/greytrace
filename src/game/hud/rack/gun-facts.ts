@@ -32,9 +32,15 @@ export function getTestDistance(id: WeaponId) {
   return Math.round((from + to) / 2);
 }
 
-/** Hits that kill at a distance; of a shotgun, shots with every pellet on the target. */
-export function hitsToKill(id: WeaponId, zone: "head" | "body", distance: number) {
-  return Math.ceil(TARGET_HEALTH / (resolveWeaponDamage(id, zone, distance) * (getWeapon(id).pellets ?? 1)));
+/**
+ * Hits that kill at a distance. Of a shotgun, shots with every pellet on the
+ * body; its cloud is wider than a head, so there it promises nothing.
+ */
+export function getHitsToKill(id: WeaponId, distance: number): { body: number; head: number | null } {
+  const { pellets = 1 } = getWeapon(id);
+  const count = (zone: "head" | "body") =>
+    Math.ceil(TARGET_HEALTH / (resolveWeaponDamage(id, zone, distance) * pellets));
+  return { body: count("body"), head: pellets > 1 ? null : count("head") };
 }
 
 /** Automatic guns show the start of a spray. */
