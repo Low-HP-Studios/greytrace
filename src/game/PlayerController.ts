@@ -7,6 +7,7 @@ import {
   type JumpPad,
   type WalkableSurface,
 } from './map-layout';
+import { gameNow } from './game-clock';
 import type { WeaponKind } from './Weapon';
 import { ADS_BLEND_RATE, stepAdsZoom, zoomedFov } from './weapons/ads';
 import { RecoilSpring } from './weapons/recoil-spring';
@@ -69,7 +70,7 @@ type MovementProfile = {
 
 type UsePlayerControllerOptions = {
   collisionRects: CollisionRect[];
-  collisionCircles: CollisionCircle[];
+  collisionCircles: readonly CollisionCircle[];
   blockingVolumes?: readonly BlockingVolume[];
   jumpPads?: readonly JumpPad[];
   worldBounds: WorldBounds;
@@ -640,7 +641,7 @@ export function usePlayerController({
     );
   }, []);
 
-  const getSlideStateSnapshot = useCallback((nowMs = performance.now()): SlideState => {
+  const getSlideStateSnapshot = useCallback((nowMs = gameNow()): SlideState => {
     const phase = slidePhaseRef.current;
     if (phase === 'none') {
       slideSnapshotRef.current = {
@@ -741,7 +742,7 @@ export function usePlayerController({
   const cancelSlide = useCallback(() => {
     const crouchHeld =
       isBindingDown(keyStateRef.current, keybindsRef.current.crouch);
-    const nowMs = performance.now();
+    const nowMs = gameNow();
     if (
       slidePhaseRef.current === 'entry' ||
       slidePhaseRef.current === 'glide'
@@ -893,7 +894,7 @@ export function usePlayerController({
     target.__moveDebug = {
       motion,
       state: () => ({
-        t: performance.now(),
+        t: gameNow(),
         x: positionRef.current.x,
         y: positionRef.current.y,
         z: positionRef.current.z,
@@ -910,7 +911,10 @@ export function usePlayerController({
         action: movementActionRef.current.kind,
         actionProgress: movementActionRef.current.progress,
         wallJumps: wallJumpsUsedRef.current,
+        walkToggled: walkToggledRef.current,
         yaw: yawRef.current,
+        punchPitch: recoilPitchRef.current,
+        punchYaw: recoilYawRef.current,
         cameraY: camera.position.y,
         firstPerson: firstPersonRef.current,
       }),
@@ -1149,7 +1153,7 @@ export function usePlayerController({
       ) {
         // Resolved in the frame: slide-jump, mantle, jump, wall jump or (crouched) stand up.
         jumpPressedRef.current = true;
-        jumpBufferUntilRef.current = performance.now() + MT.jumpBufferS * 1000;
+        jumpBufferUntilRef.current = gameNow() + MT.jumpBufferS * 1000;
       }
     };
 
@@ -1304,7 +1308,7 @@ export function usePlayerController({
 
   useFrame((_, rawDelta) => {
     const delta = Math.min(rawDelta, 1 / 20);
-    const nowMs = performance.now();
+    const nowMs = gameNow();
     const keys = keyStateRef.current;
     const gameplayInputEnabled = gameplayInputEnabledRef.current;
     const keyboardMovementEnabled =
@@ -1351,7 +1355,7 @@ export function usePlayerController({
     // Each shot's kick eases into the aim over a few frames; after the spray
     // the aim eases back (critically damped, the same at any frame rate).
     const recoilSpring = recoilSpringRef.current!;
-    recoilSpring.step(delta, performance.now());
+    recoilSpring.step(delta, gameNow());
     if (recoilSpring.aimPitch !== 0 || recoilSpring.aimYaw !== 0) {
       targetPitchRef.current = THREE.MathUtils.clamp(
         targetPitchRef.current + recoilSpring.aimPitch,
@@ -2487,13 +2491,13 @@ export function usePlayerController({
         yawRadians,
         recoveryMs,
         recoveryDelayMs,
-        performance.now(),
+        gameNow(),
       );
     },
     alignBodyToAim: (durationMs = SHOOT_ALIGN_WINDOW_MS) => {
       shootAlignUntilRef.current = Math.max(
         shootAlignUntilRef.current,
-        performance.now() + Math.max(0, durationMs),
+        gameNow() + Math.max(0, durationMs),
       );
     },
     cancelSlide,
@@ -2691,7 +2695,7 @@ function resolveCollisions(
 function resolveCircleCollisions(
   positionXZ: THREE.Vector2,
   radius: number,
-  collisionCircles: CollisionCircle[],
+  collisionCircles: readonly CollisionCircle[],
 ) {
   for (const circle of collisionCircles) {
     resolveCircleCircle(positionXZ, radius, circle);

@@ -1,3 +1,5 @@
+import { gameNow } from "../../game-clock";
+import { registerProbeSource } from "../runtime/behaviour-probe";
 import type { BotTuning } from "./bot-brain";
 import {
   COURSE_STORAGE_KEY,
@@ -11,8 +13,7 @@ import {
  * events only (course start, checkpoint, finish, key presses, sections on
  * and off), never per frame; the DOM HUD (PlaygroundHud) subscribes and
  * draws the running timer itself from `course.startMs`. The scene reads
- * `sections` to update and draw only the sections that are on; GameRoot
- * reads `gunPickerOpen` (the in-range gun picker, B).
+ * `sections` to update and draw only the sections that are on.
  */
 
 export type BotSpeedId = "slow" | "normal" | "fast";
@@ -51,7 +52,7 @@ export type CourseStatus = "idle" | "ready" | "running" | "finished";
 
 export type CourseHudState = {
   status: CourseStatus;
-  /** performance.now() at the start of the run. */
+  /** Game time at the start of the run. */
   startMs: number;
   /** Final time of the last finished run. */
   lastMs: number | null;
@@ -76,8 +77,6 @@ export type PlaygroundHudState = {
   toast: { id: number; text: string; untilMs: number } | null;
   /** Which sections are on (targets updated, drawn and shootable). */
   sections: PlaygroundSections;
-  /** The in-range gun picker is open (gameplay paused, pointer released). */
-  gunPickerOpen: boolean;
 };
 
 const SETTINGS_KEY = "greytrace.playground.v1";
@@ -132,7 +131,6 @@ let state: PlaygroundHudState = {
   },
   toast: null,
   sections: ALL_SECTIONS_OFF,
-  gunPickerOpen: false,
 };
 
 const listeners = new Set<() => void>();
@@ -154,6 +152,16 @@ export function getPlaygroundHud() {
   return state;
 }
 
+// Dev (?behaviour).
+registerProbeSource("effects", "playground", () => {
+  const { toast, course: { startMs, ...course }, ...rest } = state;
+  return {
+    ...rest,
+    course: { ...course, elapsedMs: course.status === "running" ? gameNow() - startMs : 0 },
+    toast: toast ? [toast.text, Math.max(0, toast.untilMs - gameNow())] : null,
+  };
+});
+
 export function setPlaygroundActive(active: boolean) {
   if (state.active !== active) set({ active });
 }
@@ -168,7 +176,7 @@ export function setPlaygroundArea(area: PlaygroundAreaId | null) {
 
 export function showPlaygroundToast(text: string, durationMs = 1800) {
   toastCounter += 1;
-  set({ toast: { id: toastCounter, text, untilMs: performance.now() + durationMs } });
+  set({ toast: { id: toastCounter, text, untilMs: gameNow() + durationMs } });
 }
 
 export function setPlaygroundSection(id: PlaygroundSectionId, on: boolean) {
@@ -179,10 +187,6 @@ export function setPlaygroundSection(id: PlaygroundSectionId, on: boolean) {
 export function resetPlaygroundSections(only: PlaygroundSectionId | null) {
   const sections = only ? { ...ALL_SECTIONS_OFF, [only]: true } : ALL_SECTIONS_OFF;
   if (PLAYGROUND_SECTION_IDS.some((id) => sections[id] !== state.sections[id])) set({ sections });
-}
-
-export function setGunPickerOpen(open: boolean) {
-  if (state.gunPickerOpen !== open) set({ gunPickerOpen: open });
 }
 
 export function cycleBotSpeed(): BotSpeedId {

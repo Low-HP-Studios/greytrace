@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { loadModule } from "../scripts/load-module.mjs";
+
+const {
+  SETTINGS_STORAGE_KEY,
+  createDefaultPersistedSettings,
+  loadPersistedSettings,
+  parsePersistedSettings,
+  savePersistedSettings,
+} = await loadModule("/src/game/settings/settings-storage.ts");
+
+const parse = (settings) => parsePersistedSettings({ settings }).settings;
+
+test("a save from before the newer settings keeps its values and gets their defaults", () => {
+  const settings = parse({ fov: 70, crouchMode: "toggle", loadout: { primary: "breach", sidearm: "anvil" } });
+  assert.equal(settings.fov, 70);
+  assert.equal(settings.crouchMode, "toggle");
+  assert.deepEqual(settings.loadout, { primary: "breach", sidearm: "anvil", finishes: {} });
+  assert.equal(settings.characterMotion, "new");
+  assert.equal(settings.targetColor, "red");
+  assert.equal(settings.windowMode, "fullscreen");
+});
+
+test("character motion, target colour and window mode are kept, unknown values are not", () => {
+  for (const [key, kept, other] of [
+    ["characterMotion", "classic", "new"],
+    ["targetColor", "purple", "red"],
+    ["windowMode", "windowed", "fullscreen"],
+  ]) {
+    assert.equal(parse({ [key]: kept })[key], kept);
+    assert.equal(parse({ [key]: "gone" })[key], other);
+  }
+  // The retired desktop build's own mode.
+  assert.equal(parse({ windowMode: "borderless" }).windowMode, "fullscreen");
+});
+
+test("finishes of known guns are kept, the rest is dropped", () => {
+  const { finishes } = parse({
+    loadout: { finishes: { arc: "sea-chart", wren: "factory", hush: "gone", ghost: "regatta" } },
+  }).loadout;
+  assert.deepEqual(finishes, { arc: "sea-chart" });
+});
+
+test("an old profile's reset key makes room for reload", () => {
+  assert.equal(parse({ keybinds: { reset: "KeyR" } }).keybinds.reset, "KeyT");
+  assert.equal(parse({ keybinds: { reset: "KeyR", reload: "KeyG" } }).keybinds.reset, "KeyR");
+});
+
+describe("in the browser's storage", () => {
+  let stored;
+
+  beforeEach(() => {
+    stored = new Map();
+    globalThis.window = {
+      localStorage: {
+        getItem: (key) => stored.get(key) ?? null,
+        setItem: (key, value) => stored.set(key, value),
+        removeItem: (key) => stored.delete(key),
+      },
+    };
+  });
+  afterEach(() => {
+    delete globalThis.window;
+  });
+
+  test("what is saved comes back the same, and migrates only once", () => {
+    const saved = createDefaultPersistedSettings();
+    Object.assign(saved.settings, { characterMotion: "classic", targetColor: "blue", windowMode: "windowed" });
+    saved.settings.sensitivity.rifleAds = 1.4;
+    saved.settings.loadout = { primary: "kestrel", sidearm: "hornet", finishes: { kestrel: "windrow" } };
+    savePersistedSettings(saved);
+    assert.deepEqual(loadPersistedSettings(), saved);
+    savePersistedSettings(loadPersistedSettings());
+    assert.deepEqual(loadPersistedSettings(), saved);
+  });
+
+  test("a broken save gives the defaults", () => {
+    stored.set(SETTINGS_STORAGE_KEY, "{nope");
+    assert.deepEqual(loadPersistedSettings(), createDefaultPersistedSettings());
+  });
+});

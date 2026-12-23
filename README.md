@@ -58,13 +58,14 @@ The Vite dev server uses port `1420`.
 
 ```bash
 pnpm typecheck
+pnpm test
 pnpm build
 pnpm lint
 pnpm audit --audit-level moderate
 ```
 
-There are no automated gameplay tests yet, so visual and browser smoke testing
-are still required before shipping a build.
+`pnpm test` covers the rules that run without a browser. How the game plays and
+looks still has to be checked in the browser before shipping a build.
 
 ## Web build
 
@@ -97,10 +98,11 @@ Controls can be adjusted from the in-game settings.
 ## Project Layout
 
 - `src/App.tsx` - app screen flow and boot handoff
-- `src/game/GameRoot.tsx` - main lobby/game state and overlays
+- `src/game/GameRoot.tsx` - puts the scene, HUD, menu and settings together
+- `src/game/session.ts` - menu, play, pause and the gun picker
 - `src/game/scene/` - Three.js scene, runtime, camera, and lobby/game presentation
 - `src/game/ExperienceMenuOverlay.tsx` - lobby tabs and UI surfaces
-- `src/game/SettingsPanels.tsx` - settings panels
+- `src/game/settings/` - saved settings and the settings window
 - `src/screens/LoadingScreen.tsx` - loading experience
 - `public/assets/` - models (with their animation clips), guns, audio, textures, and
   `ATTRIBUTION.md` with the source and licence of each

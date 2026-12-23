@@ -68,7 +68,7 @@ export function HitboxDebugOverlay({
   targets,
 }: {
   registryRef?: TargetVisualRegistryRef;
-  targets: TargetState[];
+  targets: readonly TargetState[];
 }) {
   const rootGroup = useMemo(() => new THREE.Group(), []);
   const drawnRef = useRef(new Map<string, DrawnRig>());

@@ -1,3 +1,5 @@
+import type { RandomSource } from "../../../sim/contracts";
+import { gameRandom } from "../../game-random";
 import type { BotPattern, Rect } from "./layout";
 import { yawFacing } from "./layout";
 import {
@@ -103,16 +105,22 @@ const COVER_CHOICES = 4;
 const PASSING_GAP = 1.6;
 const ACTIVE_PATTERNS: ActivePattern[] = ["adad", "runline", "peek"];
 
-function rand(min: number, max: number) {
-  return min + Math.random() * (max - min);
+function rand(random: RandomSource, min: number, max: number) {
+  return min + random() * (max - min);
 }
 
-function patternTime(pattern: ActivePattern) {
+function patternTime(pattern: ActivePattern, random: RandomSource) {
   // Getting to a block takes a few seconds of its own.
-  return pattern === "peek" ? rand(8, 12) : rand(4, 8);
+  return pattern === "peek" ? rand(random, 8, 12) : rand(random, 4, 8);
 }
 
-export function createBotSim(pattern: BotPattern, x: number, z: number, yaw: number): BotSim {
+export function createBotSim(
+  pattern: BotPattern,
+  x: number,
+  z: number,
+  yaw: number,
+  random: RandomSource = gameRandom,
+): BotSim {
   const sim: BotSim = {
     x,
     z,
@@ -124,7 +132,7 @@ export function createBotSim(pattern: BotPattern, x: number, z: number, yaw: num
     pattern: pattern === "mixed" ? "adad" : pattern,
     holding: false,
     timer: 0,
-    dir: Math.random() < 0.5 ? -1 : 1,
+    dir: random() < 0.5 ? -1 : 1,
     route: createBotRoute(),
     hasRoute: false,
     cover: -1,
@@ -138,13 +146,13 @@ export function createBotSim(pattern: BotPattern, x: number, z: number, yaw: num
     speed: 0,
     reactIn: -1,
   };
-  resetBotSim(sim, x, z);
+  resetBotSim(sim, x, z, random);
   return sim;
 }
 
-function startPattern(sim: BotSim, pattern: ActivePattern, holdS: number) {
+function startPattern(sim: BotSim, pattern: ActivePattern, holdS: number, random: RandomSource) {
   sim.pattern = pattern;
-  sim.patternTimer = patternTime(pattern);
+  sim.patternTimer = patternTime(pattern, random);
   sim.holding = true;
   sim.timer = holdS;
   sim.crouch = false;
@@ -154,7 +162,7 @@ function startPattern(sim: BotSim, pattern: ActivePattern, holdS: number) {
 }
 
 /** Puts the bot at a new spot with its pattern restarted (spawn, respawn). */
-export function resetBotSim(sim: BotSim, x: number, z: number) {
+export function resetBotSim(sim: BotSim, x: number, z: number, random: RandomSource = gameRandom) {
   sim.x = x;
   sim.z = z;
   sim.vx = 0;
@@ -163,9 +171,9 @@ export function resetBotSim(sim: BotSim, x: number, z: number) {
   sim.speed = 0;
   sim.reactIn = -1;
   const pattern = sim.basePattern === "mixed"
-    ? ACTIVE_PATTERNS[Math.floor(Math.random() * ACTIVE_PATTERNS.length)]
+    ? ACTIVE_PATTERNS[Math.floor(random() * ACTIVE_PATTERNS.length)]
     : sim.basePattern;
-  startPattern(sim, pattern, rand(0.15, 0.5));
+  startPattern(sim, pattern, rand(random, 0.15, 0.5), random);
 }
 
 /** A random open spot in `roam`, at least `minGap` from the given points if it can find one. */
@@ -174,10 +182,11 @@ export function pickBotSpawn(
   others: ReadonlyArray<{ x: number; z: number }>,
   minGap: number,
   out: { x: number; z: number },
+  random: RandomSource = gameRandom,
 ) {
   for (let attempt = 0; attempt < 60; attempt += 1) {
-    const x = rand(roam.minX + 1.5, roam.maxX - 1.5);
-    const z = rand(roam.minZ + 1.5, roam.maxZ - 1.5);
+    const x = rand(random, roam.minX + 1.5, roam.maxX - 1.5);
+    const z = rand(random, roam.minZ + 1.5, roam.maxZ - 1.5);
     if (!botIsOpen(x, z)) continue;
     out.x = x;
     out.z = z;
@@ -201,13 +210,13 @@ export function notifyBotHit(sim: BotSim, tuning: BotTuning) {
 }
 
 /** The juke: break the current move the way a player would when shot. */
-function juke(sim: BotSim, tuning: BotTuning) {
+function juke(sim: BotSim, tuning: BotTuning, random: RandomSource) {
   switch (sim.pattern) {
     case "adad":
       if (sim.hasRoute) break;
       sim.holding = false;
       sim.dir = -sim.dir;
-      sim.timer = rand(tuning.strafeMinS, tuning.strafeMaxS);
+      sim.timer = rand(random, tuning.strafeMinS, tuning.strafeMaxS);
       break;
     case "runline":
       // Cut the run (or the wait) short and break off in a new direction.
@@ -263,10 +272,10 @@ function followRoute(sim: BotSim) {
   return false;
 }
 
-function planRunToOpenSpot(sim: BotSim) {
+function planRunToOpenSpot(sim: BotSim, random: RandomSource) {
   for (let attempt = 0; attempt < 30; attempt += 1) {
-    const angle = rand(0, Math.PI * 2);
-    const distance = rand(6, 16);
+    const angle = rand(random, 0, Math.PI * 2);
+    const distance = rand(random, 6, 16);
     const x = sim.x + Math.cos(angle) * distance;
     const z = sim.z + Math.sin(angle) * distance;
     if (!botIsOpen(x, z)) continue;
@@ -291,9 +300,9 @@ function isTaken(cover: number, sim: BotSim, crowd: readonly BotSim[]) {
 }
 
 /** Picks one of the nearest cover blocks no other bot uses and plans the run there. */
-function planRunToCover(sim: BotSim, crowd: readonly BotSim[]) {
+function planRunToCover(sim: BotSim, crowd: readonly BotSim[], random: RandomSource) {
   let chosen = -1;
-  let skip = Math.floor(Math.random() * COVER_CHOICES);
+  let skip = Math.floor(random() * COVER_CHOICES);
   let nearerThan = 0;
   for (;;) {
     let nearest = -1;
@@ -316,25 +325,25 @@ function planRunToCover(sim: BotSim, crowd: readonly BotSim[]) {
   if (chosen < 0) return false;
   sim.cover = chosen;
   const spot = BOT_PEEK_SPOTS[chosen];
-  sim.side = spot.sides[Math.floor(Math.random() * spot.sides.length)];
-  sim.peeksLeft = Math.random() < 0.5 ? 2 : 3;
+  sim.side = spot.sides[Math.floor(random() * spot.sides.length)];
+  sim.peeksLeft = random() < 0.5 ? 2 : 3;
   const index = sim.side < 0 ? 0 : 1;
   planBotRoute(sim.route, sim.x, sim.z, spot.hideX[index], spot.hideZ[index]);
   sim.timer = RUN_LIMIT_S;
   return true;
 }
 
-function stepPeek(sim: BotSim, tuning: BotTuning, crowd: readonly BotSim[]) {
+function stepPeek(sim: BotSim, tuning: BotTuning, crowd: readonly BotSim[], random: RandomSource) {
   if (sim.stage === "travel") {
     if (!sim.hasRoute) {
       if (sim.timer > 0) return;
       sim.crouch = false;
-      sim.hasRoute = planRunToCover(sim, crowd);
+      sim.hasRoute = planRunToCover(sim, crowd, random);
       if (!sim.hasRoute) return;
     }
     if (followRoute(sim)) {
       sim.hasRoute = false;
-      wait(sim, tuning);
+      wait(sim, tuning, random);
     }
     return;
   }
@@ -349,7 +358,7 @@ function stepPeek(sim: BotSim, tuning: BotTuning, crowd: readonly BotSim[]) {
         return;
       }
       sim.peeksLeft -= 1;
-      if (spot.sides.length > 1 && Math.random() < (spot.low ? 0.65 : 0.35)) {
+      if (spot.sides.length > 1 && random() < (spot.low ? 0.65 : 0.35)) {
         // Behind a high block that is a longer way in hiding, so not crouched.
         sim.side = -sim.side;
         sim.crouch = false;
@@ -363,7 +372,7 @@ function stepPeek(sim: BotSim, tuning: BotTuning, crowd: readonly BotSim[]) {
         sim.outZ = spot.hideZ[index];
       } else {
         const index = sim.side < 0 ? 0 : 1;
-        const out = sim.side * rand(PEEK_OUT_MIN, PEEK_OUT_MAX);
+        const out = sim.side * rand(random, PEEK_OUT_MIN, PEEK_OUT_MAX);
         sim.outX = spot.edgeX[index] + spot.rightX * out;
         sim.outZ = spot.edgeZ[index] + spot.rightZ * out;
       }
@@ -371,8 +380,8 @@ function stepPeek(sim: BotSim, tuning: BotTuning, crowd: readonly BotSim[]) {
     case "out":
       if (!moveTo(sim, sim.outX, sim.outZ, speed, 0.12)) return;
       sim.stage = "show";
-      if (!spot.low) sim.crouch = Math.random() < 0.5;
-      sim.timer = rand(0.5, 1.1) * tuning.holdScale;
+      if (!spot.low) sim.crouch = random() < 0.5;
+      sim.timer = rand(random, 0.5, 1.1) * tuning.holdScale;
       return;
     case "show":
       if (sim.timer <= 0) sim.stage = "back";
@@ -382,7 +391,7 @@ function stepPeek(sim: BotSim, tuning: BotTuning, crowd: readonly BotSim[]) {
         const index = sim.side < 0 ? 0 : 1;
         if (!moveTo(sim, spot.hideX[index], spot.hideZ[index], speed, 0.12)) return;
       }
-      wait(sim, tuning);
+      wait(sim, tuning, random);
       return;
     }
   }
@@ -414,10 +423,10 @@ function keepApart(sim: BotSim, crowd: readonly BotSim[]) {
 }
 
 /** Down behind the block. Never for long: an easier bot shows itself longer, it does not hide longer. */
-function wait(sim: BotSim, tuning: BotTuning) {
+function wait(sim: BotSim, tuning: BotTuning, random: RandomSource) {
   sim.stage = "wait";
-  sim.crouch = BOT_PEEK_SPOTS[sim.cover].low || Math.random() < 0.4;
-  sim.timer = rand(0.3, 0.8) * Math.min(1, tuning.holdScale);
+  sim.crouch = BOT_PEEK_SPOTS[sim.cover].low || random() < 0.4;
+  sim.timer = rand(random, 0.3, 0.8) * Math.min(1, tuning.holdScale);
 }
 
 /** Longer frames are split, or a bot would jump back and forth over the spot it heads for. */
@@ -432,11 +441,12 @@ export function stepBotSim(
   roam: Rect,
   tuning: BotTuning,
   crowd: readonly BotSim[],
+  random: RandomSource = gameRandom,
 ) {
   const total = Math.min(dt, 0.1);
   const steps = Math.ceil(total / MAX_STEP_S);
   for (let i = 0; i < steps; i += 1) {
-    stepOnce(sim, total / steps, observerX, observerZ, speedScale, roam, tuning, crowd);
+    stepOnce(sim, total / steps, observerX, observerZ, speedScale, roam, tuning, crowd, random);
   }
 }
 
@@ -449,10 +459,11 @@ function stepOnce(
   roam: Rect,
   tuning: BotTuning,
   crowd: readonly BotSim[],
+  random: RandomSource,
 ) {
   if (sim.reactIn >= 0) {
     sim.reactIn -= step;
-    if (sim.reactIn < 0) juke(sim, tuning);
+    if (sim.reactIn < 0) juke(sim, tuning, random);
   }
   let tx = observerX - sim.x;
   let tz = observerZ - sim.z;
@@ -465,9 +476,9 @@ function stepOnce(
     if (sim.patternTimer <= 0) {
       let pattern: ActivePattern;
       do {
-        pattern = ACTIVE_PATTERNS[Math.floor(Math.random() * ACTIVE_PATTERNS.length)];
+        pattern = ACTIVE_PATTERNS[Math.floor(random() * ACTIVE_PATTERNS.length)];
       } while (pattern === sim.pattern);
-      startPattern(sim, pattern, rand(0.2, 0.6));
+      startPattern(sim, pattern, rand(random, 0.2, 0.6), random);
     }
   }
 
@@ -493,13 +504,13 @@ function stepOnce(
         // Well out into view, or it turns back in the moment it shows.
         sim.timer = tuning.strafeMaxS;
       } else if (sim.timer <= 0) {
-        if (!sim.holding && Math.random() < tuning.holdChance) {
+        if (!sim.holding && random() < tuning.holdChance) {
           sim.holding = true;
-          sim.timer = rand(0.2, 0.55) * tuning.holdScale;
+          sim.timer = rand(random, 0.2, 0.55) * tuning.holdScale;
         } else {
           sim.holding = false;
           sim.dir = -sim.dir;
-          sim.timer = rand(tuning.strafeMinS, tuning.strafeMaxS);
+          sim.timer = rand(random, tuning.strafeMinS, tuning.strafeMaxS);
         }
       }
       if (!sim.holding) {
@@ -508,7 +519,7 @@ function stepOnce(
         if (!botCanAim(sim.x - tz * ahead, sim.z + tx * ahead)) {
           sim.dir = -sim.dir;
           // Too little room on the other side as well: strafe somewhere else.
-          if (!hasStrafeRoom(sim, -tz * sim.dir, tx * sim.dir)) sim.hasRoute = planRunToOpenSpot(sim);
+          if (!hasStrafeRoom(sim, -tz * sim.dir, tx * sim.dir)) sim.hasRoute = planRunToOpenSpot(sim, random);
         }
         _want.x = -tz * sim.dir * STRAFE_SPEED;
         _want.z = tx * sim.dir * STRAFE_SPEED;
@@ -520,15 +531,15 @@ function stepOnce(
         if (sim.timer <= 0) sim.holding = false;
         break;
       }
-      if (!sim.hasRoute) sim.hasRoute = planRunToOpenSpot(sim);
+      if (!sim.hasRoute) sim.hasRoute = planRunToOpenSpot(sim, random);
       if (sim.hasRoute && followRoute(sim)) {
         sim.hasRoute = false;
         sim.holding = true;
-        sim.timer = rand(0.4, 1.2) * tuning.holdScale;
+        sim.timer = rand(random, 0.4, 1.2) * tuning.holdScale;
       }
       break;
     case "peek":
-      stepPeek(sim, tuning, crowd);
+      stepPeek(sim, tuning, crowd, random);
       break;
   }
 

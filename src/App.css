@@ -1571,11 +1571,3 @@ code {
   background-size: 52px 52px;
   opacity: 0.16;
 }
-
-.app-shell.phase-bootReveal {
-  background: #000;
-}
-
-.app-shell.phase-bootReveal::before {
-  opacity: 0;
-}

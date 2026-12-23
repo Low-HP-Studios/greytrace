@@ -8,8 +8,11 @@ import type * as THREE from "three";
  * - `frames`: rendered frames;
  * - `frameJsMs`: JS time of the r3f frame (all useFrame callbacks + render);
  * - `useFrameMs`: the useFrame callbacks alone;
+ * - `steppedFrames`: frames that moved game time (delta above 0). The behaviour
+ *   probe's driver holds the clock still while loading and checks this stays 0;
  * - `renderMs`: `gl.render` alone (scene traversal, skinning, uniforms, draws);
- * - `gameRootRenders` / `sceneRenders`: React renders of GameRoot and Scene;
+ * - `gameRootRenders` / `sceneRenders` / `runtimeRenders`: React renders of
+ *   GameRoot, Scene and GameplayRuntime;
  * - `draws` / `triangles`: summed `renderer.info` counts (main pass only:
  *   three resets `info` after the shadow pass);
  * - `shadowDraws` / `shadowMs`: draw calls and JS time of the shadow-map pass;
@@ -25,9 +28,11 @@ type ProbeTotals = {
   frames: number;
   frameJsMs: number;
   useFrameMs: number;
+  steppedFrames: number;
   renderMs: number;
   gameRootRenders: number;
   sceneRenders: number;
+  runtimeRenders: number;
   draws: number;
   triangles: number;
   shadowDraws: number;
@@ -42,9 +47,11 @@ export const perfProbe: ProbeTotals = {
   frames: 0,
   frameJsMs: 0,
   useFrameMs: 0,
+  steppedFrames: 0,
   renderMs: 0,
   gameRootRenders: 0,
   sceneRenders: 0,
+  runtimeRenders: 0,
   draws: 0,
   triangles: 0,
   shadowDraws: 0,
@@ -59,9 +66,11 @@ function resetProbe() {
   perfProbe.frames = 0;
   perfProbe.frameJsMs = 0;
   perfProbe.useFrameMs = 0;
+  perfProbe.steppedFrames = 0;
   perfProbe.renderMs = 0;
   perfProbe.gameRootRenders = 0;
   perfProbe.sceneRenders = 0;
+  perfProbe.runtimeRenders = 0;
   perfProbe.draws = 0;
   perfProbe.triangles = 0;
   perfProbe.shadowDraws = 0;
@@ -75,7 +84,7 @@ if (PERF_PROBE_ENABLED) {
 }
 
 /** Counts a React render of the named component (no-op without ?perfprobe). */
-export function countProbeRender(kind: "gameRootRenders" | "sceneRenders") {
+export function countProbeRender(kind: "gameRootRenders" | "sceneRenders" | "runtimeRenders") {
   if (PERF_PROBE_ENABLED) {
     perfProbe[kind] += 1;
   }
@@ -84,8 +93,9 @@ export function countProbeRender(kind: "gameRootRenders" | "sceneRenders") {
 let frameStartMs = 0;
 
 /** Marks the start of the r3f frame (before every useFrame callback). */
-export function markProbeFrameStart() {
+export function markProbeFrameStart(_state: unknown, delta: number) {
   frameStartMs = performance.now();
+  if (delta > 0) perfProbe.steppedFrames += 1;
 }
 
 /** Wraps `gl.render` so each render adds its timings to the probe. */

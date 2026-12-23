@@ -230,6 +230,7 @@ export function recordFingerFitCost(ms: number, lookups: number) {
   cost.frames += 1;
   cost.mean += (ms - cost.mean) / Math.min(cost.frames, 300);
   if (ms > cost.max) cost.max = ms;
+  // eslint-disable-next-line no-restricted-properties -- real time: spaces the log lines of a cost timer
   const now = performance.now();
   if (now - lastCostLog > 10000) {
     lastCostLog = now;

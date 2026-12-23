@@ -1,0 +1,137 @@
+import { useSyncExternalStore } from "react";
+import type { PlaygroundSections } from "../scene/playground/playground-store";
+import { TARGET_FLASH_MS } from "../scene/scene-constants";
+import type { CollisionCircle, TargetState } from "../types";
+
+const RESPAWN_DELAY_MS = 2000;
+
+export type TargetHitResult = {
+  hpBefore: number;
+  hpAfter: number;
+  killed: boolean;
+  kind: TargetState["kind"];
+};
+
+/** The section a target belongs to (range dummies, bots, drones) is off. */
+function isSectionOff(target: TargetState, sections: PlaygroundSections) {
+  if (target.kind === "bot") return !sections.bots;
+  if (target.kind === "drone") return !sections.drones;
+  return !sections.range;
+}
+
+const isSameCircle = (a: CollisionCircle, b: CollisionCircle | undefined) =>
+  b !== undefined && a.x === b.x && a.z === b.z && a.radius === b.radius;
+
+/**
+ * The only live copy of the targets' health. Hits count at once, so the
+ * pellets of one shot see each other's damage, and a kill is decided here.
+ *
+ * Dummies, bots and drones learn of hits, deaths and respawns from React
+ * effects on the list, so every change makes a new list with new objects for
+ * the changed targets only. `useTargets` re-renders on each change;
+ * `useTargetBlockers` only when a dummy that blocks the player comes or goes.
+ */
+export class TargetStore {
+  private targets: readonly TargetState[];
+  private shootable: readonly TargetState[];
+  private blockers: readonly CollisionCircle[] = [];
+  private sections: PlaygroundSections = { range: true, bots: true, drones: true };
+  private readonly respawns = new Set<ReturnType<typeof setTimeout>>();
+  private readonly listeners = new Set<() => void>();
+
+  /** `spawned`: the targets as they are at full health; never changed. */
+  constructor(private spawned: readonly TargetState[]) {
+    this.targets = this.shootable = spawned;
+    this.update();
+  }
+
+  readonly getAll = () => this.targets;
+
+  /** For the bullets: targets of a section that is off count as disabled. */
+  readonly getShootable = () => this.shootable;
+
+  /** Where standing dummies block the player. Bots and drones move, so they do not. */
+  readonly getBlockers = () => this.blockers;
+
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  setSections(sections: PlaygroundSections) {
+    if (sections === this.sections) return;
+    this.sections = sections;
+    this.update();
+  }
+
+  /** Damages a live target; null when there is none. A killed one comes back later. */
+  hit(id: string, damage: number, nowMs: number): TargetHitResult | null {
+    const target = this.shootable.find((entry) => entry.id === id);
+    if (!target || target.disabled) return null;
+    const hpAfter = Math.max(0, target.hp - damage);
+    const killed = hpAfter <= 0;
+    this.change(id, { hp: hpAfter, disabled: killed, hitUntil: nowMs + TARGET_FLASH_MS });
+    if (killed) {
+      const respawn = setTimeout(() => {
+        this.respawns.delete(respawn);
+        this.change(id, { hp: target.maxHp, disabled: false });
+      }, target.respawnMs ?? RESPAWN_DELAY_MS);
+      this.respawns.add(respawn);
+    }
+    return { hpBefore: target.hp, hpAfter, killed, kind: target.kind };
+  }
+
+  /** Every target back at full health. */
+  reset() {
+    this.load(this.spawned);
+  }
+
+  load(targets: readonly TargetState[]) {
+    this.cancelRespawns();
+    this.spawned = targets;
+    if (targets === this.targets) return;
+    this.targets = targets;
+    this.update();
+  }
+
+  cancelRespawns() {
+    for (const respawn of this.respawns) clearTimeout(respawn);
+    this.respawns.clear();
+  }
+
+  private change(id: string, next: Partial<TargetState>) {
+    this.targets = this.targets.map((target) => target.id === id ? { ...target, ...next } : target);
+    this.update();
+  }
+
+  /** Works out what depends on the targets and sections, then tells React. */
+  private update() {
+    const { range, bots, drones } = this.sections;
+    this.shootable = range && bots && drones
+      ? this.targets
+      : this.targets.map((target) =>
+        !target.disabled && isSectionOff(target, this.sections) ? { ...target, disabled: true } : target
+      );
+    const blockers = this.shootable
+      .filter((target) => !target.disabled && !target.kind)
+      .map(({ position: [x, , z], radius }) => ({ x, z, radius }));
+    // Keep the old list when it says the same: a new one re-renders the runtime.
+    if (
+      blockers.length !== this.blockers.length ||
+      !blockers.every((circle, index) => isSameCircle(circle, this.blockers[index]))
+    ) {
+      this.blockers = blockers;
+    }
+    for (const listener of this.listeners) listener();
+  }
+}
+
+export function useTargets(store: TargetStore) {
+  return useSyncExternalStore(store.subscribe, store.getAll);
+}
+
+export function useTargetBlockers(store: TargetStore) {
+  return useSyncExternalStore(store.subscribe, store.getBlockers);
+}

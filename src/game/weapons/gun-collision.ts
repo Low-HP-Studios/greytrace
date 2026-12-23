@@ -388,6 +388,7 @@ export function buildGunCollision(
   root: THREE.Object3D,
   sockets: { handL: THREE.Vector3 | null; mag: THREE.Vector3 | null; eject: THREE.Vector3 | null },
 ): GunCollision {
+  // eslint-disable-next-line no-restricted-properties -- real time: cost timer
   const started = performance.now();
   root.updateMatrixWorld(true);
   const volumes: SdfVolume[] = [];
@@ -432,6 +433,7 @@ export function buildGunCollision(
     const volume = region && buildVolume(part.name, part, entries, region);
     if (volume) volumes.push(volume);
   }
+  // eslint-disable-next-line no-restricted-properties -- real time: cost timer
   return { volumes, root, wrapGrip: false, thumbForward: 0, gripUnturn: new THREE.Quaternion(), buildMs: performance.now() - started };
 }
 

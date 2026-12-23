@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import type { RandomSource } from '../sim/contracts';
+import { gameNow } from './game-clock';
+import { gameRandom } from './game-random';
 import {
   getWeapon,
   resolvePatternKick,
@@ -11,7 +14,13 @@ import {
 export type WeaponKind = WeaponModelKind;
 
 export type WeaponShotEvent = {
+  /** Time of the frame that fired the shot. */
   timestamp: number;
+  /**
+   * Exact time of the shot: the click, or the gun's own cadence mid-spray. At or
+   * before `timestamp`; the same when the frame came more than 100 ms late.
+   */
+  firedAtMs: number;
   shotIndex: number;
   /** Pellet number within one trigger shot; 0 for single-projectile guns. */
   pelletIndex: number;
@@ -216,6 +225,9 @@ export class WeaponSystem {
   private tempDirection = new THREE.Vector3();
   private tempSpreadRight = new THREE.Vector3();
   private tempSpreadUp = new THREE.Vector3();
+
+  /** `random` decides spread and recoil noise. */
+  constructor(private readonly random: RandomSource = gameRandom) {}
 
   /**
    * The trigger went down. Called from the input event, not the frame, so a
@@ -547,8 +559,8 @@ export class WeaponSystem {
     this.tempSpreadUp.set(0, 1, 0);
     this.tempSpreadRight.crossVectors(direction, this.tempSpreadUp).normalize();
     this.tempSpreadUp.crossVectors(this.tempSpreadRight, direction).normalize();
-    const angle = Math.random() * Math.PI * 2;
-    const radius = Math.tan(coneDegrees * DEG) * Math.sqrt(Math.random());
+    const angle = this.random() * Math.PI * 2;
+    const radius = Math.tan(coneDegrees * DEG) * Math.sqrt(this.random());
     direction
       .addScaledVector(this.tempSpreadRight, Math.cos(angle) * radius)
       .addScaledVector(this.tempSpreadUp, Math.sin(angle) * radius)
@@ -643,7 +655,7 @@ export class WeaponSystem {
         ? Math.max(this.nextShotAtMs, this.triggerPressedAtMs)
         : this.nextShotAtMs;
       const shotAtMs = earliestMs < nowMs - 100 ? nowMs : earliestMs;
-      this.fireOnce(definition, activeSlot, camera, nowMs, shotEvents);
+      this.fireOnce(definition, activeSlot, camera, nowMs, shotAtMs, shotEvents);
       this.lastShotAtMs = shotAtMs;
 
       if (definition.fireMode === 'burst' && definition.burst) {
@@ -705,6 +717,7 @@ export class WeaponSystem {
     slot: WeaponSlotState,
     camera: THREE.Camera,
     nowMs: number,
+    shotAtMs: number,
     out: WeaponShotEvent[],
   ) {
     camera.getWorldPosition(this.tempOrigin);
@@ -721,8 +734,8 @@ export class WeaponSystem {
     const noise = definition.patternNoise +
       ((definition.patternNoiseLate ?? definition.patternNoise) - definition.patternNoise) * late;
     const recoilScale = this.crouched ? CROUCH_RECOIL_SCALE : 1;
-    const recoilPitch = (kickPitch + (Math.random() - 0.5) * noise) * DEG * recoilScale;
-    const recoilYaw = (kickYaw + (Math.random() - 0.5) * noise) * DEG * recoilScale;
+    const recoilPitch = (kickPitch + (this.random() - 0.5) * noise) * DEG * recoilScale;
+    const recoilYaw = (kickYaw + (this.random() - 0.5) * noise) * DEG * recoilScale;
     const pellets = Math.max(1, definition.pellets ?? 1);
 
     for (let pellet = 0; pellet < pellets; pellet += 1) {
@@ -733,6 +746,7 @@ export class WeaponSystem {
       }
       out.push({
         timestamp: nowMs,
+        firedAtMs: shotAtMs,
         shotIndex,
         pelletIndex: pellet,
         weaponId: definition.id,
@@ -754,7 +768,7 @@ export class WeaponSystem {
 
   /** Model archetype of the active gun, used for placeholder visuals, audio and camera. */
   getActiveWeapon(): WeaponKind {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return this.resolveActiveSlot().weaponKind ??
       this.slotA.weaponKind ??
       this.slotB.weaponKind ??
@@ -762,7 +776,7 @@ export class WeaponSystem {
   }
 
   getActiveWeaponId(): WeaponId | null {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return this.resolveActiveSlot().weaponId ??
       this.slotA.weaponId ??
       this.slotB.weaponId ??
@@ -770,18 +784,18 @@ export class WeaponSystem {
   }
 
   getRaisedWeapon(): WeaponKind | null {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return this.resolveRaisedWeaponKind();
   }
 
   /** Slot of the raised gun (null when holstered); mirrors getRaisedWeapon. */
   getRaisedSlot(): WeaponSlotId | null {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return this.resolveRaisedSlotState() ? this.raisedSlot : null;
   }
 
   getLoadoutState(): WeaponLoadoutState {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return {
       activeSlot: this.activeSlot,
       weaponRaised: this.isEquipped(),
@@ -794,7 +808,7 @@ export class WeaponSystem {
     return {
       activeSlot: this.activeSlot,
       loadout: this.getLoadoutState(),
-      reload: this.getReloadState(performance.now()),
+      reload: this.getReloadState(gameNow()),
     };
   }
 
@@ -812,7 +826,7 @@ export class WeaponSystem {
   }
 
   setActiveSlot(slotId: WeaponSlotId): boolean {
-    const nowMs = performance.now();
+    const nowMs = gameNow();
     const targetSlot = this.getSlotById(slotId);
     if (!targetSlot.hasWeapon || !targetSlot.weaponId) {
       return false;
@@ -965,7 +979,7 @@ export class WeaponSystem {
   }
 
   isEquipped(): boolean {
-    this.applyPendingSwitch(performance.now());
+    this.applyPendingSwitch(gameNow());
     return !this.switchActive && this.resolveRaisedSlotState() !== null;
   }
 

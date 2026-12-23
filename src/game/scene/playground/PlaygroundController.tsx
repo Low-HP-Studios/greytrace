@@ -2,7 +2,9 @@ import { type RefObject, useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { sharedAudioManager } from "../../Audio";
+import { gameNow } from "../../game-clock";
 import { INTERNAL_CONTENT } from "../../internal";
+import { openGunPicker } from "../../session";
 import type { ExperiencePhase } from "../../types";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import {
@@ -25,7 +27,6 @@ import {
   recordCourseTime,
   resetPlaygroundSections,
   setCourseHud,
-  setGunPickerOpen,
   setPlaygroundActive,
   setPlaygroundArea,
   setPlaygroundSection,
@@ -92,21 +93,15 @@ export function PlaygroundController({
     return () => setPlaygroundActive(false);
   }, [enabled]);
 
-  // Each run starts with only the spawn's section on (also behind the menu,
-  // so the entry transition shows it).
+  // Each run starts with only the spawn's section on. Again at the start of
+  // play: the menu pose may sit outside the spawn's area (which turns it off).
   useEffect(() => {
-    // "playing" too: the lighter menu goes straight from the menu to play, and
-    // the menu pose may sit outside the spawn's area (which turns it off).
-    if (phase !== "entering" && phase !== "menu" && phase !== "playing") return;
     resetPlaygroundSections(spawnSection);
     insideRef.current = { range: false, bots: false, drones: false };
     if (spawnSection) insideRef.current[spawnSection] = true;
   }, [phase, spawnSection]);
 
-  useEffect(() => () => {
-    resetPlaygroundSections(null);
-    setGunPickerOpen(false);
-  }, []);
+  useEffect(() => () => resetPlaygroundSections(null), []);
 
   useEffect(() => {
     setCourseHud({ checkpointCount: COURSE.checkpoints.length });
@@ -144,8 +139,7 @@ export function PlaygroundController({
         return;
       }
       if (event.code === "KeyB") {
-        // GameRoot pauses gameplay and releases the pointer while it is open.
-        setGunPickerOpen(true);
+        openGunPicker();
         return;
       }
       if (event.code === "KeyN") {
@@ -197,7 +191,7 @@ export function PlaygroundController({
 
     if (!INTERNAL_CONTENT) return;
     const run = runRef.current;
-    const nowMs = performance.now();
+    const nowMs = gameNow();
 
     // Falls into a gap: back to the last checkpoint during a run, otherwise to
     // the gap's own takeoff platform (practice one jump over and over).
