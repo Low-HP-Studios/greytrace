@@ -1042,6 +1042,13 @@ const _slidWrist = new THREE.Vector3();
  * its way down the magazine would soon be out of reach and jerk the gun back.
  */
 let _reloadSlide = 0;
+/**
+ * On its way into a reload pose the gun comes out of the carry's pull, and
+ * where that ends the pull would stop from one frame to the next: it follows
+ * over this (seconds), less the nearer the gun is to its carry.
+ */
+const RELOAD_PULL_SECONDS = 0.09;
+const _reloadPull = { on: false, value: 0, rate: new Float32Array(1) };
 
 /** The left wrist at one of the reload's stations on the gun, the parts at rest (the magazine: all the way out). */
 function stationWristAtRest(gun: LoadedGun, name: HandStation, scale: number, out: THREE.Vector3): boolean {
@@ -1122,7 +1129,14 @@ export function fitGunToReach(
       _reloadSlide = hold - pull;
     }
     pull += _reloadSlide * reload.weight;
+    if (_reloadPull.on) {
+      pull = smoothDamp(_reloadPull.value, pull, _reloadPull.rate, 0, RELOAD_PULL_SECONDS * reload.weight, _stanceDt);
+    } else {
+      _reloadPull.rate[0] = 0;
+    }
+    _reloadPull.value = pull;
   }
+  _reloadPull.on = reloading;
   // Any pull is applied (a minimum step would make the gun jump when it starts).
   if (pull < 1e-5) return;
   ikCorrections.reachPull += pull * 1000;
