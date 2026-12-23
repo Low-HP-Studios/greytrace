@@ -1,0 +1,298 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { beforeEach, test } from "node:test";
+import * as THREE from "three";
+import { loadModule } from "../scripts/load-module.mjs";
+
+const { MOVEMENT_TUNING: numbers } = await loadModule("/src/game/movement.ts");
+const { TuningBook } = await loadModule("/src/game/tuning/values.ts");
+const { TUNING_TABS } = await loadModule("/src/game/tuning/tabs.ts");
+const { createTuner } = await loadModule("/src/game/tuning/tuner-store.ts");
+const { describeSave } = await loadModule("/src/game/tuning/saves.ts");
+
+const { getWeapon, WEAPON_CATALOG, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
+const { GUN_FAMILIES, hipRingAt, kickAt, recoilAt } = await loadModule("/src/game/weapons/gun-rules.ts");
+const { TARGET_RULES } = await loadModule("/src/game/target-health.ts");
+const { WeaponSystem } = await loadModule("/src/game/Weapon.ts");
+const { valuesForPathEnd } = await loadModule("/src/game/tuning/gun-values.ts");
+
+const before = structuredClone(numbers);
+const gunsBefore = structuredClone([WEAPON_CATALOG, GUN_FAMILIES, TARGET_RULES]);
+const book = new TuningBook(TUNING_TABS);
+const values = [...book.byKey.values()];
+const byKey = (key) => book.byKey.get(key);
+const near = (a, b, within, what) => assert.ok(Math.abs(a - b) <= within, `${what}: ${a} instead of ${b}`);
+
+beforeEach(() => book.apply({}));
+
+test("every value starts inside its limits and says what you will feel", () => {
+  for (const { key, name, hint, min, max, step, get } of values) {
+    assert.ok(get() >= min && get() <= max, `${key}: ${get()} is outside ${min} to ${max}`);
+    assert.ok(step > 0 && name && hint, key);
+  }
+});
+
+test("a value goes in and comes back, and a reset leaves no trace", () => {
+  for (const { key, min, max, step, get, shown } of values) {
+    for (const wanted of [min, max]) {
+      const cleaned = book.clean(key, wanted);
+      if (cleaned === null) continue;
+      book.apply({ [key]: cleaned });
+      if (shown?.() !== false) near(get(), cleaned, step / 1000, key);
+      for (const number of Object.values(numbers)) assert.ok(Number.isFinite(number) && number >= 0, key);
+    }
+    book.apply({});
+    assert.deepEqual(numbers, before, key);
+    assert.deepEqual([WEAPON_CATALOG, GUN_FAMILIES, TARGET_RULES], gunsBefore, key);
+  }
+});
+
+test("all lowest and all highest values at once keep every number sound", () => {
+  for (const end of ["min", "max"]) {
+    book.apply(book.cleanAll(Object.fromEntries(values.map((value) => [value.key, value[end]]))));
+    for (const number of Object.values(numbers)) assert.ok(Number.isFinite(number) && number >= 0);
+    for (const tab of TUNING_TABS) {
+      for (const group of tab.groups) {
+        for (const text of [group.live?.(), ...group.values.map(({ live }) => live?.())]) {
+          assert.ok(!/NaN|Infinity/.test(text ?? ""), text);
+        }
+      }
+    }
+  }
+});
+
+test("a typed or loaded number is kept inside the limits, on a step", () => {
+  const { min, max } = byKey("sprintSpeed");
+  assert.equal(book.clean("sprintSpeed", 500), max);
+  assert.equal(book.clean("sprintSpeed", -5), min);
+  assert.equal(book.clean("sprintSpeed", 9.13), 9.1);
+  assert.equal(book.clean("sprintSpeed", book.todayOf("sprintSpeed")), null);
+  for (const junk of [NaN, Infinity, "9", null, undefined, {}]) assert.equal(book.clean("sprintSpeed", junk), null);
+  assert.deepEqual(book.cleanAll({ sprintSpeed: 9, gone: 4, jogSpeed: "x" }), { sprintSpeed: 9 });
+  for (const junk of [null, "x", 4]) assert.deepEqual(book.cleanAll(junk), {});
+});
+
+test("a jump keeps its height when only the pull changes", () => {
+  book.apply({ gravityUp: 40 });
+  near(byKey("jumpHeight").get(), book.todayOf("jumpHeight"), 1e-9, "height");
+  assert.ok(numbers.jumpSpeed > before.jumpSpeed);
+});
+
+test("the new design changes what it should and nothing by accident", () => {
+  const [design] = TUNING_TABS[0].presets;
+  for (const key of Object.keys(design.values)) assert.ok(byKey(key), key);
+  assert.deepEqual(Object.keys(book.cleanAll(design.values)).sort(), [
+    "hopLoss", "hopLossMost", "jumpAfterEdge", "jumpBuffer", "jumpRecoverS",
+    "slideEarlyPush", "slideEarlyWait", "slideFrom", "slideWait", "sprintRunUpS",
+  ]);
+});
+
+const memory = (text = null) => ({
+  text,
+  getItem() { return this.text; },
+  setItem(_key, value) { this.text = value; },
+});
+
+test("the two slots keep their own values, over a reload too", () => {
+  const storage = memory();
+  const tuner = createTuner(book, storage);
+  tuner.setValue("jogSpeed", 6);
+  tuner.swap();
+  assert.equal(numbers.jogSpeed, before.jogSpeed);
+  tuner.setValue("sprintSpeed", 9);
+  const again = createTuner(book, storage).get();
+  assert.equal(again.active, "B");
+  assert.deepEqual(again.slots.A.values, { jogSpeed: 6 });
+  assert.deepEqual(again.slots.B.values, { sprintSpeed: 9 });
+  near(byKey("sprintSpeed").get(), 9, 1e-9, "sprint after a reload");
+});
+
+test("broken storage starts as today", () => {
+  for (const text of ["{", "null", "[]", '{"A":4,"B":{"values":{"jogSpeed":"x"}}}']) {
+    const { slots } = createTuner(book, memory(text)).get();
+    assert.deepEqual([slots.A.values, slots.B.values], [{}, {}], text);
+    assert.deepEqual(numbers, before);
+  }
+});
+
+test("today's number, a reset and an undo", () => {
+  const tuner = createTuner(book, null);
+  tuner.setValue("jogSpeed", 6);
+  tuner.setValue("jogSpeed", NaN);
+  assert.deepEqual(tuner.get().slots.A.values, { jogSpeed: 6 });
+  tuner.setValue("jogSpeed", book.todayOf("jogSpeed"));
+  assert.deepEqual(tuner.get().slots.A, { values: {}, name: "Today" });
+  tuner.setValue("jogSpeed", 6);
+  tuner.load("New design", TUNING_TABS[0].presets[0].values);
+  assert.equal(tuner.get().slots.A.name, "New design");
+  tuner.undo();
+  assert.deepEqual(tuner.get().slots.A.values, { jogSpeed: 6 });
+  tuner.reset(["jogSpeed"]);
+  assert.deepEqual(numbers, before);
+});
+
+test("undo goes back change by change, a slider on its way being one", () => {
+  const tuner = createTuner(book, null);
+  for (const speed of [6, 6.1, 6.2]) tuner.setValue("jogSpeed", speed);
+  tuner.setValue("sprintSpeed", 9);
+  tuner.setValue("jogSpeed", 7);
+  const steps = [{ jogSpeed: 6.2, sprintSpeed: 9 }, { jogSpeed: 6.2 }, {}];
+  for (const step of steps) {
+    tuner.undo();
+    assert.deepEqual(tuner.get().slots.A.values, step);
+  }
+  assert.deepEqual(numbers, before);
+  tuner.undo();
+  assert.deepEqual(tuner.get().undo, []);
+});
+
+test("a saved file says what changed, from what, and what it becomes", () => {
+  const save = describeSave(book, { name: "Your own", values: { sprintSpeed: 9 } }, " quick ", "2026-01-01T00:00:00Z");
+  assert.equal(save.note, "quick");
+  assert.deepEqual(save.changed, [{
+    where: "Movement: Speed on foot", name: "Sprint", key: "sprintSpeed",
+    value: 9, today: 8.588, unit: "m/s", newCore: "sprint",
+  }]);
+  assert.equal(Object.keys(save.all).length, values.length);
+});
+
+// ── Guns ──
+
+const camera = new THREE.PerspectiveCamera();
+camera.updateMatrixWorld();
+
+test("a stronger path is the same path, only higher; the side has its own slider", () => {
+  for (const id of WEAPON_IDS) {
+    const gun = getWeapon(id);
+    const today = { recoil: gun.recoil };
+    book.apply({ [`${id}.up`]: 150 });
+    for (let shot = 0; shot <= gun.magazine + 5; shot += 1) {
+      const [up, right] = recoilAt(gun, shot);
+      const [wasUp, wasRight] = recoilAt(today, shot);
+      near(up, wasUp * 1.5, 2e-2, `${id} up at ${shot}`);
+      near(right, wasRight, 2e-2, `${id} right at ${shot}`);
+    }
+    book.apply({ [`${id}.first`]: 200 });
+    near(kickAt(gun, 0)[0], kickAt(today, 0)[0] * 2, 1e-3, `${id} first shot`);
+    for (let shot = 1; shot < 5; shot += 1) near(kickAt(gun, shot)[0], kickAt(today, shot)[0], 1e-3, `${id} shot ${shot}`);
+  }
+});
+
+test("side and bend move only the lean", () => {
+  const viper = getWeapon("viper");
+  book.apply({ "viper.side": 3, "viper.bend": 10 });
+  near(recoilAt(viper, 10)[1], 0, 1e-9, "straight until it bends");
+  near(recoilAt(viper, 27)[1], 3, 1e-9, "end");
+  near(recoilAt(viper, 4)[0], 1.2, 1e-9, "up is left alone");
+  book.apply({ "hush.side": -2 });
+  assert.deepEqual(recoilAt(getWeapon("hush"), 30), [3.6, -2]);
+  book.apply({ "grinder.settle": 30 });
+  near(recoilAt(getWeapon("grinder"), 10)[1], 0.7, 1e-9, "the swing takes twice as long");
+  near(recoilAt(getWeapon("grinder"), 80)[0], 5.7, 1e-9, "and ends in the same place");
+});
+
+test("a dragged end is where the last shot goes", () => {
+  for (const id of ["viper", "arc", "hush", "hornet", "forge", "grinder"]) {
+    book.apply(book.cleanAll(valuesForPathEnd(id, 5, 2)));
+    const gun = getWeapon(id);
+    const [up, right] = recoilAt(gun, gun.magazine - 1);
+    near(up, 5, 0.2, `${id} up`);
+    near(right, 2, 0.1, `${id} right`);
+    book.apply({});
+  }
+});
+
+test("no value can stop a gun from firing or break its numbers", () => {
+  for (const end of ["min", "max"]) {
+    for (const mode of [0, 1, 2]) {
+      const all = Object.fromEntries(values.map((value) => [value.key, value.key.endsWith(".mode") ? mode : value[end]]));
+      book.apply(book.cleanAll(all));
+      for (const id of WEAPON_IDS) {
+        const weapon = new WeaponSystem();
+        weapon.equipSlotWithWeapon("slotA", id, { infiniteReserveAmmo: true });
+        let shots = 0;
+        for (let now = 1000; now < 21_000; now += 1000 / 60) {
+          if (Math.round(now) % 5 === 0) weapon.pressTrigger(now);
+          for (const { direction, kick } of weapon.update(1 / 60, now, camera)) {
+            assert.ok(direction.toArray().every(Number.isFinite), id);
+            if (!kick) continue;
+            shots += 1;
+            assert.ok([kick.pitch, kick.yaw, kick.hop, kick.returnMs, kick.returnDelayMs].every(Number.isFinite), id);
+          }
+          assert.ok(Number.isFinite(weapon.getCurrentSpreadDegrees(now)), id);
+        }
+        assert.ok(shots > 1, `${id}, ${end}, mode ${mode}: ${shots} shots`);
+      }
+    }
+  }
+});
+
+test("a magazine changes while it is in use", () => {
+  const { magazine } = getWeapon("arc");
+  const weapon = new WeaponSystem();
+  weapon.equipSlotWithWeapon("slotA", "arc", { infiniteReserveAmmo: true });
+  weapon.pressTrigger(1000);
+  weapon.releaseTrigger();
+  weapon.update(1 / 60, 1000, camera);
+  const rounds = () => {
+    weapon.update(1 / 60, 1016, camera);
+    const { magAmmo, maxMagAmmo } = weapon.getLoadoutState().slotA;
+    return [magAmmo, maxMagAmmo];
+  };
+  assert.deepEqual(rounds(), [magazine - 1, magazine]);
+  book.apply({ "arc.magazine": 40 });
+  assert.deepEqual(rounds(), [39, 40]);
+  book.apply({ "arc.magazine": 1 });
+  assert.deepEqual(rounds(), [1, 1]);
+  book.apply({});
+  assert.deepEqual(rounds(), [magazine, magazine]);
+});
+
+test("what a value hangs on is what the menu shows", () => {
+  book.apply({ "grinder.ring": 6 });
+  near(hipRingAt(getWeapon("grinder"), 40), 2, 1e-3, "still a third");
+  book.apply({ "arc.damage": 30 });
+  assert.equal(byKey("arc.damageFar").get(), 17);
+  book.apply({ "arc.mode": 2 });
+  assert.deepEqual(getWeapon("arc").burst, { count: 3, intervalMs: 60 });
+  book.apply({ "lancer.mode": 0 });
+  assert.equal(getWeapon("lancer").burst, undefined);
+});
+
+test("a preset changes only its own values", () => {
+  const tuner = createTuner(book, null);
+  const preset = (name) => TUNING_TABS[1].presets.find((entry) => entry.name === name);
+  tuner.put(preset("Quick kills").values, "Quick kills");
+  assert.deepEqual(tuner.get().slots.A, { values: { targetHealth: 75 }, name: "Quick kills" });
+  tuner.setValue("jogSpeed", 6);
+  tuner.put(preset("Calm recoil").values, "Calm recoil");
+  assert.equal(tuner.get().slots.A.name, "Calm recoil, changed");
+  assert.equal(Object.keys(tuner.get().slots.A.values).length, 2 + WEAPON_IDS.length);
+  tuner.put(preset("All guns as today").values, "All guns as today");
+  assert.deepEqual(tuner.get().slots.A.values, { jogSpeed: 6 });
+  tuner.undo();
+  assert.equal(tuner.get().slots.A.values.targetHealth, 75);
+  tuner.reset(Object.keys(tuner.get().slots.A.values));
+  assert.deepEqual([WEAPON_CATALOG, GUN_FAMILIES, TARGET_RULES], gunsBefore);
+});
+
+test("a saved file names the gun and the number in the code", () => {
+  const slot = { name: "Your own", values: { "viper.damage": 16, "viper.up": 80, "lancer.mode": 1, "aimShare.close": 60 } };
+  book.apply(slot.values);
+  const { changed } = describeSave(book, slot, "", "2026-01-01T00:00:00Z");
+  const of = (key) => changed.find((entry) => entry.key === key);
+  assert.equal(changed.length, 4);
+  assert.deepEqual(of("viper.damage"), {
+    where: "Guns: Viper, Damage", gun: "viper", name: "Body", key: "viper.damage",
+    value: 16, today: 14, unit: "", code: "src/game/weapons/gun-rules.ts: GUN_RULES.viper.damage",
+    becomes: "damage: 16, damageFar: 10",
+  });
+  assert.equal(of("viper.up").becomes, "recoil: [[0, 0, 0], [4, 0.96, 0], [27, 4.32, -4.2]]");
+  assert.equal(of("lancer.mode").means, "Click");
+  assert.equal(of("aimShare.close").becomes, "aimShare: 0.6");
+});
+
+test("only the dev server loads the menu", async () => {
+  const main = await readFile(new URL("../src/main.tsx", import.meta.url), "utf8");
+  assert.match(main, /if \(import\.meta\.env\.DEV\) void import\("\.\/game\/tuning"\);/);
+});

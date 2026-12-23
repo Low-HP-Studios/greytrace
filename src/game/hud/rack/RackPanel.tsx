@@ -1,4 +1,3 @@
-import { memo } from "react";
 import type { WeaponSlotId } from "../../Weapon";
 import { getLoadoutFinish, getWeapon, type WeaponId, type WeaponLoadout } from "../../weapons/catalog";
 import { type FinishId, getFinish, WEAPON_FINISHES } from "../../weapons/finishes/catalog";
@@ -46,11 +45,18 @@ function Hits({ label, count }: { label: string; count: number }) {
 }
 
 /** Drawn units per degree: the same for every gun, so the drawings compare. */
-const KICK_SCALE = 15;
-const toPoint = ([right, up]: Kick["path"][number]) =>
-  `${(right * KICK_SCALE).toFixed(1)},${(-up * KICK_SCALE).toFixed(1)}`;
+const KICK_SCALE = 9.3;
+/** Room around the start of the path. */
+const KICK_ROOM = { left: 70, right: 26, up: 60 };
 
 function KickDrawing({ kick, compare }: { kick: Kick; compare: Kick | null }) {
+  // Only a kick made stronger in the tuning menu does not fit at the usual scale.
+  const scale = Math.min(KICK_SCALE, ...[...kick.path, ...compare?.path ?? []].flatMap(([right, up]) => [
+    KICK_ROOM.up / Math.max(up, 0.1),
+    (right < 0 ? KICK_ROOM.left : KICK_ROOM.right) / Math.max(Math.abs(right), 0.1),
+  ]));
+  const toPoint = ([right, up]: Kick["path"][number]) =>
+    `${(right * scale).toFixed(1)},${(-up * scale).toFixed(1)}`;
   return (
     <div className="gt-rack-kick">
       {/* The path starts right of the middle, clear of the words. */}
@@ -66,7 +72,7 @@ function KickDrawing({ kick, compare }: { kick: Kick; compare: Kick | null }) {
         Kick
         <b>{kick.word}</b>
       </p>
-      <small>{kick.shots}</small>
+      <small>{kick.jumps ? `${kick.shots}, each jumps` : kick.shots}</small>
     </div>
   );
 }
@@ -80,7 +86,7 @@ type RackPanelProps = {
 };
 
 /** What a gun is for, beside the wall. A gun he does not carry is set against the one he does. */
-export const RackPanel = memo(function RackPanel({ gun, loadout, onShowSlot, onFinish }: RackPanelProps) {
+export function RackPanel({ gun, loadout, onShowSlot, onFinish }: RackPanelProps) {
   const { name, slot, job, magazine } = getWeapon(gun);
   const carried = loadout[slot];
   const yours = carried === gun ? null : carried;
@@ -100,7 +106,7 @@ export const RackPanel = memo(function RackPanel({ gun, loadout, onShowSlot, onF
             {magazine} rounds
           </p>
         </div>
-        <p className="gt-rack-job">{job}</p>
+        <p className="gt-rack-job">{job}.</p>
         <div className="gt-rack-range">
           <span>Best range</span>
           <RangeRuler gun={gun} compare={yours} />
@@ -163,4 +169,4 @@ export const RackPanel = memo(function RackPanel({ gun, loadout, onShowSlot, onF
       </div>
     </aside>
   );
-});
+}

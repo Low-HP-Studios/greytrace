@@ -9,11 +9,13 @@ import { flushSync } from "react-dom";
 import { sharedAudioManager } from "./Audio";
 import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById } from "./characters";
+import { gunRequest } from "./gun-request";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { CombatHud } from "./hud/CombatHud";
 import { useCombatHudState } from "./hud/combat-hud-state";
 import { GunRack } from "./hud/rack/GunRack";
 import { preloadRackPictures } from "./hud/rack/preload-pictures";
+import { WEAPON_SLOT } from "./hud/rack/rack-places";
 import {
   acceptsGameInput,
   attachSessionListeners,
@@ -23,6 +25,7 @@ import {
   quitToMenu,
   requestMouse,
   resumeSession,
+  takeInHand,
   useSession,
 } from "./session";
 import { requestFullscreen, useCanResumeWithEscape } from "./session-input";
@@ -33,6 +36,7 @@ import {
   type MapId,
   type ScenePresentation,
 } from "./types";
+import { getWeapon } from "./weapons/catalog";
 import { getPracticeMapById } from "./scene/practice-maps";
 import { SettingsModal } from "./settings/SettingsModal";
 import { usePersistedSettings } from "./settings/use-persisted-settings";
@@ -166,6 +170,17 @@ export function GameRoot({
   const showPauseMenu = overlay === "pause";
   const showSettingsModal = menuSettingsOpen || showPauseMenu;
   const resumeKey = escapeResumes ? "Esc" : "Enter";
+
+  // Dev (the tuning menu).
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    gunRequest.take = (gun) => {
+      const { slot } = getWeapon(gun);
+      const carried = settings.loadout[slot] === gun;
+      takeInHand(WEAPON_SLOT[slot], carried ? undefined : gun);
+      if (!carried) handleLoadoutChange({ ...settings.loadout, [slot]: gun });
+    };
+  }, [handleLoadoutChange, settings.loadout]);
 
   // Dev (?behaviour).
   useEffect(() => registerProbeSource("session", "all", () => ({

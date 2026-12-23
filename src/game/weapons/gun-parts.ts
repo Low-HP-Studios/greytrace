@@ -226,6 +226,9 @@ function stroke(sinceShotMs: number, timing: StrokeTiming) {
   return 1 - easeIn(span(sinceShotMs, timing.forwardFrom, timing.forwardTo));
 }
 
+/** A stroke runs faster when the next shot would come before its end (only a tuned gun is that quick). */
+const hurry = (timing: StrokeTiming, fireIntervalMs: number) => Math.max(1, timing.forwardTo / fireIntervalMs);
+
 /** 0 at rest, 1 fully back, for a recoil-driven bolt or slide. */
 function recoilCycle(sinceShotMs: number, cycleMs: number) {
   if (sinceShotMs < 0 || sinceShotMs >= cycleMs) return 0;
@@ -323,10 +326,9 @@ export class GunPartAnimator {
     if (parts.bolt) {
       let back: number;
       let recoilBackMs = 0;
-      if (parts.id === "kestrel") {
-        back = stroke(boltElapsedMs ?? since, KESTREL_BOLT);
-      } else if (parts.id === "pike" || definition.fireMode === "bolt") {
-        back = stroke(boltElapsedMs ?? since, PIKE_BOLT);
+      if (parts.id === "kestrel" || parts.id === "pike" || definition.fireMode === "bolt") {
+        const timing = parts.id === "kestrel" ? KESTREL_BOLT : PIKE_BOLT;
+        back = stroke((boltElapsedMs ?? since) * hurry(timing, definition.fireIntervalMs), timing);
       } else {
         const intervalMs = definition.burst ? definition.burst.intervalMs : definition.fireIntervalMs;
         const cycleMs = Math.min(BOLT_CYCLE_MAX_MS, intervalMs * BOLT_CYCLE_FRACTION);
@@ -350,7 +352,9 @@ export class GunPartAnimator {
     // Pump: racked after each shot; after the last one only at the end of its
     // reload, also when a switch cuts that reload short.
     if (parts.pump) {
-      const pump = reload?.empty ? reload.pump : magEmpty ? 0 : stroke(since, BREACH_PUMP);
+      const pump = reload?.empty ? reload.pump : magEmpty
+        ? 0
+        : stroke(since * hurry(BREACH_PUMP, definition.fireIntervalMs), BREACH_PUMP);
       slideBack(parts.pump, pump * profile.pumpTravel);
     }
 

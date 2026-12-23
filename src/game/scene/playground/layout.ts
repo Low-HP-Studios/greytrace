@@ -940,8 +940,8 @@ export const PLAYGROUND_BOTS: readonly BotSpec[] = [
 ];
 
 export const PLAYGROUND_DRONES: readonly DroneSpec[] = [
-  { id: "drone1", path: "figure8", size: "large", hp: 120 },
-  { id: "drone2", path: "figure8", size: "large", hp: 120 },
+  { id: "drone1", path: "figure8", size: "large", hp: TARGET_HEALTH },
+  { id: "drone2", path: "figure8", size: "large", hp: TARGET_HEALTH },
   { id: "drone3", path: "wander", size: "small", hp: 1 },
   { id: "drone4", path: "wander", size: "small", hp: 1 },
   { id: "drone5", path: "dive", size: "small", hp: 1 },

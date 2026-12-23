@@ -4,6 +4,7 @@ import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { findStalePictures } from "./scripts/weapons/picture-sources.mjs";
+import { tuningSavesPlugin } from "./scripts/tuning/saves-plugin";
 
 const REVIEW_CONTENT_TYPES: Record<string, string> = {
   ".glb": "model/gltf-binary",
@@ -160,7 +161,7 @@ function rackPicturesPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), reviewPlugin(), rackPicturesPlugin()],
+  plugins: [react(), reviewPlugin(), rackPicturesPlugin(), tuningSavesPlugin()],
   base: "/",
   server: {
     port: 1420,
