@@ -1,5 +1,4 @@
-import { type CSSProperties, type ReactNode, useMemo } from "react";
-import { CROSSHAIR_COLOR_HEX } from "../settings/crosshair-colors";
+import { type ReactNode, useMemo } from "react";
 import type { ControlBindings, CrosshairSettings, HudOverlayToggles } from "../types";
 import type { CombatHudState } from "./combat-hud-state";
 import { Crosshair } from "./Crosshair";
@@ -23,11 +22,11 @@ type CombatHudProps = {
   /** The gun block stays while guns are picked: it is where a pick shows. */
   pickingGuns: boolean;
   isAimingDownSight: boolean;
-  /** The settings window: it sits above the scope, in the middle of the screen. */
+  /** The settings window: it sits in the middle of the screen. */
   children?: ReactNode;
 };
 
-/** Everything drawn over the range during play: crosshair, scope, hits, guns, stance, stats. */
+/** Everything drawn over the range during play: crosshair, hits, guns, stance, stats. */
 export function CombatHud({
   state,
   crosshair,
@@ -55,50 +54,12 @@ export function CombatHud({
         {visible && !paused ? <MinimalStatsBar mode={panels.statsBar} /> : null}
 
         <div className="center-stack">
-          {visible && scopeVisible && activeWeapon !== "sniper"
-            ? <div className="optic-scope-mask" />
-            : null}
-          {/* Rifle-class guns aim through the sights on their own model (iron, red dot, 2x),
-              so no screen crosshair is drawn over them while aiming. */}
-          {scopeVisible && activeWeapon === "sniper" && visible
-            ? (
-              <div
-                className="sniper-scope-overlay"
-                style={
-                  {
-                    "--scope-dot-size": `${crosshair.ads.sniperDotSize}`,
-                    "--scope-dot-color":
-                      CROSSHAIR_COLOR_HEX[
-                        crosshair.ads.sniperDotColor
-                      ],
-                    "--ch-outline-enabled": crosshair.outline.enabled
-                      ? "1"
-                      : "0",
-                    "--ch-outline-thickness": `${crosshair.outline.thickness}`,
-                    "--ch-outline-opacity": `${crosshair.outline.opacity}`,
-                  } as CSSProperties
-                }
-              >
-                <div className="sniper-ads-reticle">
-                  <div className="scope-reticle">
-                    <div className="scope-line vertical" />
-                    <div className="scope-line horizontal" />
-                    <div className="scope-center-dot" />
-                    <div className="scope-hash hash-1" />
-                    <div className="scope-hash hash-2" />
-                    <div className="scope-hash hash-3" />
-                  </div>
-                  {activeBoltCycle
-                    ? <RechamberRing className="under-scope" cycle={activeBoltCycle} />
-                    : null}
-                </div>
-              </div>
-            )
-            : null}
+          {/* While aiming the sight in the picture has the mark (scene/runtime/sight-glass.ts, sight-mark.ts). */}
           {visible && !paused
             ? (
               <div className="spread-readout" ref={setSpreadElement}>
                 <Crosshair crosshair={crosshair} />
+                {/* In a scope the glass shows the bolt. */}
                 {activeBoltCycle && !scopeVisible
                   ? <RechamberRing className="around-crosshair" cycle={activeBoltCycle} />
                   : null}

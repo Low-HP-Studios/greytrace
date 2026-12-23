@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { getWeapon, type WeaponClass, type WeaponId } from "../../../weapons/catalog";
-import { IRONS_ONLY } from "../../../weapons/iron-sights";
 import { ADS_READY_T } from "../../../weapons/ads";
 import { viewModelScale } from "../view-model";
 import { fxAim, fxSeconds, fxTime } from "./instance-ring";
@@ -20,8 +19,10 @@ import { fxAim, fxSeconds, fxTime } from "./instance-ring";
  * off the strip under the crosshair, where the target's legs are. It changes to
  * the jets once the shot counts as aimed and the gun hides the muzzle: first the
  * one on the gun's own side, then, with the gun in the middle, the other.
- * Through a magnified optic, where the gun is not drawn, the flash lights the
- * lower rim of the lens instead.
+ * Through a scope, whose glass leaves out the gun, the flash lights the lower rim
+ * of the glass instead. Behind the window of a dot or ring sight the jets come out
+ * at its foot, so they stay off the target. The look belongs to the shot: it stays the one the flash
+ * was fired with, also when the sight goes down meanwhile.
  */
 
 type FlashStyle = {
@@ -71,9 +72,12 @@ const uniforms = {
   uFill: { value: 0.3 },
   /** x reach and y side while aiming, on the screen. */
   uAimed: { value: new THREE.Vector2() },
-  uAim: fxAim,
-  /** 1 while looking through a magnified optic. */
+  /** How far the sight was up when the shot was fired. */
+  uAim: { value: 0 },
+  /** The radius of the scope's glass on the screen, 1 being half its height; 0: no scope. */
   uLens: { value: 0 },
+  /** How far the foot of an open sight's window is under the sight line, in the same measure; 0: none. */
+  uFoot: { value: 0 },
 };
 
 const vertexShader = /* glsl */ `
@@ -85,6 +89,7 @@ const vertexShader = /* glsl */ `
   uniform vec2 uAimed;
   uniform float uAim;
   uniform float uLens;
+  uniform float uFoot;
   varying vec2 vAt;
   varying vec2 vScreen;
   varying float vTongue;
@@ -126,9 +131,9 @@ const vertexShader = /* glsl */ `
       vec3 center = muzzle + barrel * uShape.x * raised * 0.15;
       // The gun covers more of the view further down: the jets come out where
       // it is narrow, right under the sights.
-      center.y = mix(center.y, clamp(center.y, -0.17 * screen, -0.14 * screen), vJets);
+      center.y = mix(center.y, clamp(center.y, -max(0.17, uFoot) * screen, -max(0.14, uFoot) * screen), vJets);
       at = center + vec3(position.xy, 0.0) * size;
-      at = mix(at, vec3(position.x, position.y * 0.5 - 0.5, 0.0) * screen + vec3(0.0, 0.0, muzzle.z), uLens);
+      at = mix(at, vec3(position.x, position.y * 0.5 - 0.5, 0.0) * screen + vec3(0.0, 0.0, muzzle.z), step(0.001, uLens));
     }
     gl_Position = projectionMatrix * vec4(at, 1.0);
     gl_Position.xy *= gtViewModelScale;
@@ -143,6 +148,7 @@ const fragmentShader = /* glsl */ `
   uniform vec2 uAimed;
   uniform float uAim;
   uniform float uLens;
+  uniform float uFoot;
   varying vec2 vAt;
   varying vec2 vScreen;
   varying float vTongue;
@@ -210,10 +216,14 @@ const fragmentShader = /* glsl */ `
     float clear = smoothstep(0.045, 0.1, abs(vScreen.x));
     clear *= mix(1.0, 1.0 - smoothstep(0.014, 0.032, abs(vBeside)), step(vScreen.x * vBeside, 0.0));
     heat *= mix(1.0, clear, between);
+    // In a window there is no post in front of the target: only its foot lights up.
+    heat *= mix(1.0, 1.0 - smoothstep(0.02, 0.085, vScreen.y + uFoot), step(0.001, uFoot) * vJets);
     // The lens shows the target down to its feet: only its lower rim lights up.
-    float rim = 0.5 * smoothstep(0.58, 0.88, middle) * (1.0 - smoothstep(0.9, 1.0, middle)) * smoothstep(-0.2, -0.75, vScreen.y);
+    vec2 onGlass = vScreen / max(uLens, 0.001);
+    float out1 = length(onGlass);
+    float rim = 0.5 * smoothstep(0.7, 0.95, out1) * (1.0 - smoothstep(0.97, 1.02, out1)) * smoothstep(-0.3, -0.85, onGlass.y);
     rim *= 0.65 + 0.7 * noise(atan(vScreen.x, -vScreen.y) * 5.0 + 20.0);
-    heat = mix(heat, rim * uShot.w * (1.0 - vAge * vAge) * (1.0 - vTongue), uLens);
+    heat = mix(heat, rim * uShot.w * (1.0 - vAge * vAge) * (1.0 - vTongue), step(0.001, uLens));
 
     vec3 color = mix(vec3(0.93, 0.25, 0.03), vec3(1.0, 0.58, 0.14), smoothstep(0.05, 0.4, heat));
     color = mix(color, vec3(1.0, 0.94, 0.72), smoothstep(0.35, 0.95, heat));
@@ -261,11 +271,10 @@ function flashStyle(id: WeaponId): FlashStyle {
 }
 
 export function fireMuzzleFlash(id: WeaponId, nowMs: number): void {
-  const aimT = fxAim.value;
   const style = flashStyle(id);
-  // Fired through a full-screen scope: the shot takes the view out of it, and a
-  // flash of a shot from the scope would then sit on top of the target.
-  if (getWeapon(id).model === "sniper" && !IRONS_ONLY && aimT > ADS_READY_T) return;
+  uniforms.uAim.value = fxAim.value;
+  uniforms.uLens.value = lens;
+  uniforms.uFoot.value = windowFoot;
   const size = 0.85 + Math.random() * 0.3;
   uniforms.uShot.value.set(
     fxSeconds(nowMs),
@@ -283,9 +292,12 @@ export function fireMuzzleFlash(id: WeaponId, nowMs: number): void {
   uniforms.uAimed.value.set(style.aimedReach * size, style.aimedSide);
 }
 
-/** While `scoped` the gun is not drawn and the eye looks through its optic. */
-export function setMuzzleFlashLens(scoped: boolean): void {
-  uniforms.uLens.value = scoped ? 1 : 0;
+/** What one looks through, for the next shot (`uLens`, `uFoot`). */
+let lens = 0;
+let windowFoot = 0;
+export function setMuzzleFlashSight(scopeRadius: number, foot: number): void {
+  lens = scopeRadius;
+  windowFoot = foot;
 }
 
 export function clearMuzzleFlash(): void {

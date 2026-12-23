@@ -48,11 +48,16 @@ export const IRON_SIGHTS: Readonly<Record<WeaponId, IronSight>> = {
     eyeRelief: AT_ARMS_LENGTH,
     marks: [bar(-1.2, 1.2, -9, 0), bar(3.4, 5.4, -15, -7), bar(-5.4, -3.4, -15, -7)],
   },
-  viper: { name: "Crescent", eyeRelief: AT_THE_STOCK, marks: [bead(2.1)] },
+  viper: { name: "Crescent", eyeRelief: AT_THE_STOCK, view: { zoom: 1.25, gunFov: 58 }, marks: [bead(2.1)] },
   hush: { name: "Halo", eyeRelief: AT_THE_STOCK, marks: [bead(1.95)] },
   breach: { name: "Bead on a rib", eyeRelief: 0.753, marks: [bead(2.5)] },
   arc: { name: "Tent", eyeRelief: AT_THE_STOCK, marks: [[[-1.9, -11], [1.9, -11], [0.9, 0], [-0.9, 0]]] },
-  forge: { name: "Diamond", eyeRelief: AT_THE_STOCK, marks: [[[-3.2, -7.2], [3.2, -7.2], [0.6, 0], [-0.6, 0]]] },
+  forge: {
+    name: "Diamond",
+    eyeRelief: AT_THE_STOCK,
+    view: { zoom: 1.5, gunFov: 52 },
+    marks: [[[-3.2, -7.2], [3.2, -7.2], [0.6, 0], [-0.6, 0]]],
+  },
   tally: {
     name: "Split hoop",
     eyeRelief: AT_THE_STOCK,

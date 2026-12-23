@@ -11,7 +11,7 @@ import type { WeaponId } from "../src/game/weapons/catalog";
 import { IRON_SIGHTS } from "../src/game/weapons/iron-sights";
 import { createGunParts, GunPartAnimator, type GunPartShot } from "../src/game/weapons/gun-parts";
 import { useReviewCharacter } from "./character";
-import { buildGunRig, setGunRigScoped, useGlb, type GunRig } from "./gun-rig";
+import { buildGunRig, useGlb, type GunRig } from "./gun-rig";
 
 export type ViewMode = "turntable" | "firstPerson" | "sight" | "thirdPerson";
 export type LightingMode = "game" | "studio";
@@ -95,7 +95,6 @@ function Stage({
   rig,
   view,
   adsFov,
-  scoped,
   orbit,
   onCharacterError,
   weaponId,
@@ -106,8 +105,6 @@ function Stage({
   /** Each increment fires one shot through the moving parts. */
   fireCount: number;
   view: ViewMode;
-  /** Looking through a scope: only its reticle is drawn, the page masks the rest. */
-  scoped: boolean;
   adsFov: number;
   orbit: OrbitState;
   onCharacterError: (failed: boolean) => void;
@@ -142,13 +139,10 @@ function Stage({
       root.rotation.y = BARREL_TO_WEAPON_GROUP;
     }
     parent?.add(root);
-    // Through a magnified scope only the reticle and the world show: the barrel
-    // below the line of sight would otherwise poke into the bottom of the lens.
-    setGunRigScoped(rig, scoped);
     return () => {
       parent?.remove(root);
     };
-  }, [rig, view, scoped, character, holder]);
+  }, [rig, view, character, holder]);
 
   const parts = useMemo(() => (weaponId ? createGunParts(rig.root, weaponId) : null), [rig, weaponId]);
   const animator = useMemo(() => new GunPartAnimator(), []);
@@ -257,9 +251,6 @@ export function ModelViewport({
     () => (gunScene ? buildGunRig(gunScene, opticScene, weaponId ? IRON_SIGHTS[weaponId].eyeRelief : undefined) : null),
     [gunScene, opticScene, weaponId],
   );
-  const scoped = view === "sight" && wantedOptic?.magnified === true &&
-    rig !== null && rig.opticBody.length > 0;
-
   // Wheel zoom needs a non-passive listener to keep the page from scrolling.
   useEffect(() => {
     const frame = frameRef.current;
@@ -312,7 +303,6 @@ export function ModelViewport({
             rig={rig}
             view={view}
             adsFov={adsFov}
-            scoped={scoped}
             orbit={orbit}
             onCharacterError={setCharacterFailed}
             weaponId={weaponId}
@@ -337,7 +327,6 @@ export function ModelViewport({
           )}
         </div>
       )}
-      {scoped ? <div className="scope-mask" /> : null}
       {notes.length > 0 ? (
         <ul className="viewport-notes">
           {notes.map((note) => <li key={note}>{note}</li>)}

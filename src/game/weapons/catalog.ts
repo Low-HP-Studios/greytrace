@@ -25,7 +25,7 @@ export type WeaponId =
 
 export type WeaponClass = 'sidearm' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'heavy';
 
-/** Handling class ('sniper': DOM scope overlay, sniper camera, audio); models are per gun id. */
+/** Handling class ('sniper': sniper camera, sensitivity, audio); models are per gun id. */
 export type WeaponModelKind = 'rifle' | 'sniper';
 
 /** What a gun is, besides how it shoots. */
@@ -94,7 +94,7 @@ const LOOKS: WeaponLook[] = [
     slot: 'primary',
     model: 'rifle',
     adsZoom: [1.25],
-    adsGunFov: 58,
+    adsGunFov: 50,
   },
   {
     id: 'hush',
@@ -130,7 +130,7 @@ const LOOKS: WeaponLook[] = [
     slot: 'primary',
     model: 'rifle',
     adsZoom: [1.5],
-    adsGunFov: 52,
+    adsGunFov: 50,
   },
   {
     id: 'tally',
@@ -139,7 +139,7 @@ const LOOKS: WeaponLook[] = [
     slot: 'primary',
     model: 'rifle',
     adsZoom: [2],
-    adsGunFov: 46,
+    adsGunFov: 43,
   },
   {
     id: 'pike',
@@ -148,7 +148,7 @@ const LOOKS: WeaponLook[] = [
     slot: 'primary',
     model: 'sniper',
     adsZoom: [3],
-    adsGunFov: 52,
+    adsGunFov: 43,
   },
   {
     id: 'kestrel',
@@ -157,7 +157,7 @@ const LOOKS: WeaponLook[] = [
     slot: 'primary',
     model: 'sniper',
     adsZoom: [4, 8],
-    adsGunFov: 52,
+    adsGunFov: 43,
   },
   {
     id: 'grinder',

@@ -4,6 +4,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 
 const {
   SETTINGS_STORAGE_KEY,
+  SETTINGS_VERSIONS,
   createDefaultPersistedSettings,
   loadPersistedSettings,
   parsePersistedSettings,
@@ -58,6 +59,26 @@ test("the stance sign is on unless it was switched off", () => {
   assert.equal(read(undefined), true);
   assert.equal(read({ statsBar: "off" }), true);
   assert.equal(read({ stanceSign: false }), false);
+});
+
+test("the mark in the sights takes over what was chosen for the old dots", () => {
+  const cases = [
+    [{}, { color: "lime", size: 1 }],
+    [{ ads: { sniperDotSize: 6, sniperDotColor: "red" }, redDot: { color: "red" } }, { color: "lime", size: 1 }],
+    [{ redDot: { color: "cyan" } }, { color: "cyan", size: 1 }],
+    [{ ads: { sniperDotColor: "white", sniperDotSize: 9 }, redDot: { color: "cyan" } }, { color: "white", size: 1.5 }],
+    [{ ads: { sniperDotSize: 3 } }, { color: "lime", size: 0.5 }],
+    [{ ads: { sniperDotSize: 18, sniperDotColor: "beige" } }, { color: "lime", size: 3 }],
+  ];
+  for (const [crosshair, sight] of cases) {
+    assert.deepEqual(parsePersistedSettings({ settings: { crosshair } }).settings.sight, sight);
+  }
+  const saved = (sight) => parsePersistedSettings({
+    ...SETTINGS_VERSIONS,
+    settings: { sight, crosshair: { ads: { sniperDotSize: 18, sniperDotColor: "cyan" } } },
+  }).settings.sight;
+  assert.deepEqual(saved({ color: "red", size: 0.7 }), { color: "red", size: 0.7 }, "only once");
+  assert.deepEqual(saved({ color: "mauve", size: 40 }), { color: "lime", size: 3 });
 });
 
 test("P steps the stats bar through all modes and back", () => {

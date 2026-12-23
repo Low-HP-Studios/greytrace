@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { IRON_SIGHTS, type MarkOutline } from "../../weapons/iron-sights";
 import { getWeapon, type WeaponId } from "../../weapons/catalog";
+import { sightLook } from "./sight-look";
 import { viewModelScale } from "./view-model";
 
 /**
@@ -8,14 +9,13 @@ import { viewModelScale } from "./view-model";
  * line round all of it, unlit, so it is the same in sun and shade, in every
  * finish and at every resolution. The line keeps its width on the screen (one
  * pixel of a picture 1080 high, and never less than one drawn pixel). Its top
- * edge lies on `sight_mark`, where the bullet goes; the plate hangs below it.
+ * edge lies on `sight_mark`, where the bullet goes; the plate hangs below it,
+ * also with another size from the settings.
  * Away from the eye (hip, third person) the line shrinks with the plate.
  */
-const MARK_COLOR = "#b6ff3c";
 /** The plate lies this far in front of its line, metres. */
 const LINE_BEHIND_M = 0.00025;
 
-const markColor = { value: new THREE.Color(MARK_COLOR) };
 const pictureHeight = { value: 1080 };
 
 const VERTEX = /* glsl */ `
@@ -23,9 +23,10 @@ attribute vec3 gtOut;
 uniform float gtViewModelScale;
 uniform float uHeight;
 uniform float uAimed;
+uniform float uSize;
 flat varying float vCore;
 void main() {
-  vec4 seen = modelViewMatrix * vec4(position, 1.0);
+  vec4 seen = modelViewMatrix * vec4(position.xy * uSize, position.z, 1.0);
   gl_Position = projectionMatrix * seen;
   gl_Position.xy *= gtViewModelScale;
   vCore = gtOut.z;
@@ -116,7 +117,8 @@ export function addSightMark(root: THREE.Object3D, id: WeaponId): THREE.Mesh | n
         gtViewModelScale: viewModelScale,
         uHeight: pictureHeight,
         uAimed: { value: 1 / (Math.tan((gunFov * Math.PI) / 360) * distance) },
-        uColor: markColor,
+        uColor: sightLook.color,
+        uSize: sightLook.markSize,
       },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,

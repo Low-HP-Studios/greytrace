@@ -9,17 +9,19 @@ import {
   DEFAULT_HUD_OVERLAY_TOGGLES,
   DEFAULT_WEAPON_ALIGNMENT,
   DEFAULT_MOVEMENT_SETTINGS,
+  DEFAULT_SIGHT_SETTINGS,
   DEFAULT_TARGET_COLOR,
   MAX_ADS_MULTIPLIER,
   PRACTICE_MAP_IDS,
+  SIGHT_SIZE_RANGE,
   type CrouchMode,
-  type CrosshairColor,
   type FpsCap,
   type MapId,
   type WindowMode,
   type GameSettings,
   type HudOverlayToggles,
   type PixelRatioScale,
+  type SightSettings,
   type StressModeCount,
 } from "../types";
 import { PIXEL_RATIO_OPTIONS, STRESS_STEPS } from "./settings-constants";
@@ -30,6 +32,8 @@ import {
   matchGraphicsPreset,
   type GraphicsPresetValues,
 } from "./graphics-presets";
+import { CROSSHAIR_COLOR_HEX } from "./crosshair-colors";
+import { SIGHT_COLOR_HEX } from "./sight-colors";
 import { readTargetColor } from "./target-colors";
 import {
   DEFAULT_WEAPON_LOADOUT,
@@ -61,6 +65,8 @@ export const SETTINGS_VERSIONS = {
   aimVersion: 1,
   /** 1: the dynamic crosshair shows the gun's real spread, and is on. */
   crosshairVersion: 1,
+  /** 1: one colour and one size for the marks in all sights, instead of a red dot and a sniper dot over the picture. */
+  sightVersion: 1,
 } as const;
 
 /** The old default walk key becomes Z, or the next free key if Z is taken. */
@@ -131,25 +137,8 @@ function cloneDefaultCrosshairSettings() {
     outerLines: { ...DEFAULT_CROSSHAIR_SETTINGS.outerLines },
     outline: { ...DEFAULT_CROSSHAIR_SETTINGS.outline },
     dynamic: { ...DEFAULT_CROSSHAIR_SETTINGS.dynamic },
-    ads: { ...DEFAULT_CROSSHAIR_SETTINGS.ads },
-    redDot: {
-      ...DEFAULT_CROSSHAIR_SETTINGS.redDot,
-      centerDot: { ...DEFAULT_CROSSHAIR_SETTINGS.redDot.centerDot },
-      innerLines: { ...DEFAULT_CROSSHAIR_SETTINGS.redDot.innerLines },
-      outerLines: { ...DEFAULT_CROSSHAIR_SETTINGS.redDot.outerLines },
-      outline: { ...DEFAULT_CROSSHAIR_SETTINGS.redDot.outline },
-    },
   };
 }
-
-const CROSSHAIR_COLORS: CrosshairColor[] = [
-  "white",
-  "green",
-  "red",
-  "yellow",
-  "cyan",
-  "magenta",
-];
 
 const CROUCH_MODES: CrouchMode[] = ["hold", "toggle"];
 
@@ -165,6 +154,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   fov: 50,
   weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
   crosshair: cloneDefaultCrosshairSettings(),
+  sight: { ...DEFAULT_SIGHT_SETTINGS },
   targetColor: DEFAULT_TARGET_COLOR,
   movement: { ...DEFAULT_MOVEMENT_SETTINGS },
   loadout: { ...DEFAULT_WEAPON_LOADOUT },
@@ -188,6 +178,7 @@ export function createDefaultPersistedSettings(): PersistedSettings {
       keybinds: { ...DEFAULT_CONTROL_BINDINGS },
       weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
       crosshair: cloneDefaultCrosshairSettings(),
+      sight: { ...DEFAULT_SIGHT_SETTINGS },
       movement: { ...DEFAULT_MOVEMENT_SETTINGS },
       loadout: { ...DEFAULT_WEAPON_LOADOUT },
     },
@@ -337,13 +328,38 @@ function readStressModeCount(
     : fallback;
 }
 
-function readCrosshairColor(
-  value: unknown,
-  fallback: CrosshairColor,
-): CrosshairColor {
-  return CROSSHAIR_COLORS.includes(value as CrosshairColor)
-    ? (value as CrosshairColor)
-    : fallback;
+function readColor<T extends string>(value: unknown, colors: Record<T, string>, fallback: T): T {
+  return typeof value === "string" && value in colors ? value as T : fallback;
+}
+
+/** The sniper dot's old default: its size was in pixels. */
+const OLD_SNIPER_DOT_SIZE = 6;
+
+/**
+ * The marks in the sights. A save from before had a dot for the red dot sight
+ * and one for the sniper scope, red both: a colour the player chose himself is
+ * kept, the sniper's first, and the sniper dot keeps its share of the old size.
+ */
+function readSight(settings: Record<string, unknown>, version: unknown): SightSettings {
+  const { min, max } = SIGHT_SIZE_RANGE;
+  if (version === SETTINGS_VERSIONS.sightVersion) {
+    const sight = isRecord(settings.sight) ? settings.sight : {};
+    return {
+      color: readColor(sight.color, SIGHT_COLOR_HEX, DEFAULT_SIGHT_SETTINGS.color),
+      size: readClampedNumber(sight.size, min, max, DEFAULT_SIGHT_SETTINGS.size),
+    };
+  }
+  const crosshair = isRecord(settings.crosshair) ? settings.crosshair : {};
+  const sniper = isRecord(crosshair.ads) ? crosshair.ads : {};
+  const redDot = isRecord(crosshair.redDot) ? crosshair.redDot : {};
+  const chosen = [sniper.sniperDotColor, redDot.color]
+    .map((color) => readColor(color, CROSSHAIR_COLOR_HEX, "red"))
+    .find((color) => color !== "red");
+  const size = readClampedNumber(sniper.sniperDotSize, 1, 18, OLD_SNIPER_DOT_SIZE) / OLD_SNIPER_DOT_SIZE;
+  return {
+    color: chosen ?? DEFAULT_SIGHT_SETTINGS.color,
+    size: Math.min(max, Math.max(min, Math.round(size * 10) / 10)),
+  };
 }
 
 function readCrouchMode(
@@ -387,12 +403,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   const outerLines = isRecord(crosshair.outerLines) ? crosshair.outerLines : {};
   const crosshairOutline = isRecord(crosshair.outline) ? crosshair.outline : {};
   const crosshairDynamic = isRecord(crosshair.dynamic) ? crosshair.dynamic : {};
-  const crosshairAds = isRecord(crosshair.ads) ? crosshair.ads : {};
-  const redDot = isRecord(crosshair.redDot) ? crosshair.redDot : {};
-  const redDotCenterDot = isRecord(redDot.centerDot) ? redDot.centerDot : {};
-  const redDotInnerLines = isRecord(redDot.innerLines) ? redDot.innerLines : {};
-  const redDotOuterLines = isRecord(redDot.outerLines) ? redDot.outerLines : {};
-  const redDotOutline = isRecord(redDot.outline) ? redDot.outline : {};
   const movement = isRecord(settings.movement) ? settings.movement : {};
   const loadout = isRecord(settings.loadout) ? settings.loadout : {};
   const audioVolumes = isRecord(value.audioVolumes) ? value.audioVolumes : {};
@@ -572,8 +582,9 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         ),
       },
       crosshair: {
-        color: readCrosshairColor(
+        color: readColor(
           crosshair.color,
+          CROSSHAIR_COLOR_HEX,
           defaults.settings.crosshair.color,
         ),
         centerDot: {
@@ -670,109 +681,8 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
             )
             : defaults.settings.crosshair.dynamic.enabled,
         },
-        ads: {
-          sniperDotSize: readClampedNumber(
-            crosshairAds.sniperDotSize,
-            1,
-            18,
-            defaults.settings.crosshair.ads.sniperDotSize,
-          ),
-          sniperDotColor: readCrosshairColor(
-            crosshairAds.sniperDotColor,
-            defaults.settings.crosshair.ads.sniperDotColor,
-          ),
-        },
-        redDot: {
-          color: readCrosshairColor(
-            redDot.color,
-            defaults.settings.crosshair.redDot.color,
-          ),
-          centerDot: {
-            enabled: readBoolean(
-              redDotCenterDot.enabled,
-              defaults.settings.crosshair.redDot.centerDot.enabled,
-            ),
-            size: readClampedNumber(
-              redDotCenterDot.size,
-              1,
-              18,
-              defaults.settings.crosshair.redDot.centerDot.size,
-            ),
-            thickness: readClampedNumber(
-              redDotCenterDot.thickness,
-              1,
-              12,
-              defaults.settings.crosshair.redDot.centerDot.thickness,
-            ),
-          },
-          innerLines: {
-            enabled: readBoolean(
-              redDotInnerLines.enabled,
-              defaults.settings.crosshair.redDot.innerLines.enabled,
-            ),
-            length: readClampedNumber(
-              redDotInnerLines.length,
-              1,
-              28,
-              defaults.settings.crosshair.redDot.innerLines.length,
-            ),
-            thickness: readClampedNumber(
-              redDotInnerLines.thickness,
-              1,
-              10,
-              defaults.settings.crosshair.redDot.innerLines.thickness,
-            ),
-            gap: readClampedNumber(
-              redDotInnerLines.gap,
-              0,
-              28,
-              defaults.settings.crosshair.redDot.innerLines.gap,
-            ),
-          },
-          outerLines: {
-            enabled: readBoolean(
-              redDotOuterLines.enabled,
-              defaults.settings.crosshair.redDot.outerLines.enabled,
-            ),
-            length: readClampedNumber(
-              redDotOuterLines.length,
-              1,
-              28,
-              defaults.settings.crosshair.redDot.outerLines.length,
-            ),
-            thickness: readClampedNumber(
-              redDotOuterLines.thickness,
-              1,
-              10,
-              defaults.settings.crosshair.redDot.outerLines.thickness,
-            ),
-            gap: readClampedNumber(
-              redDotOuterLines.gap,
-              0,
-              36,
-              defaults.settings.crosshair.redDot.outerLines.gap,
-            ),
-          },
-          outline: {
-            enabled: readBoolean(
-              redDotOutline.enabled,
-              defaults.settings.crosshair.redDot.outline.enabled,
-            ),
-            thickness: readClampedNumber(
-              redDotOutline.thickness,
-              0,
-              4,
-              defaults.settings.crosshair.redDot.outline.thickness,
-            ),
-            opacity: readClampedNumber(
-              redDotOutline.opacity,
-              0,
-              1,
-              defaults.settings.crosshair.redDot.outline.opacity,
-            ),
-          },
-        },
       },
+      sight: readSight(settings, value.sightVersion),
       movement: {
         rifleWalkSpeedScale: readClampedNumber(
           movement.rifleWalkSpeedScale,

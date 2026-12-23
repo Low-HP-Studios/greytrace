@@ -153,6 +153,8 @@ import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runt
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { GripFingers } from "./runtime/grip-fingers";
 import { isShoulderedStance } from "../weapons/stances";
+import { SightWindow } from "./runtime/sight-glass";
+import { setMuzzleFlashSight } from "./runtime/shot-fx/muzzle-flash";
 import { toViewModelPoint, updateViewModelScale, viewModelScale } from "./runtime/view-model";
 import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzzle-flash";
 import { shotVisuals } from "./runtime/shot-visuals";
@@ -611,6 +613,7 @@ export const GameplayRuntime = forwardRef<
     } | null
   >(null);
   const fpBodyRef = useRef<FirstPersonBody | null>(null);
+  const [sightWindow] = useState(() => new SightWindow());
   const footstepPhaseRef = useRef<FootstepPhaseTracker>({
     cycle: 0,
     lastNormalizedTime: 0,
@@ -775,8 +778,6 @@ export const GameplayRuntime = forwardRef<
           return {
             id: gun.id,
             inHand: gun.hand.visible,
-            // Everything but the reticle is hidden behind a magnified optic.
-            drawn: gun.rig.scopeHidden.every((object) => object.visible),
             finish: gun.finish.probe(gun.hand),
             ...Object.fromEntries(Object.entries(moving).map(([name, part]) =>
               [name, part ? probeLocal(part.node) : "none"]
@@ -1977,9 +1978,7 @@ export const GameplayRuntime = forwardRef<
         : characterLocomotionScale,
     );
 
-    // Looking through a magnified optic on a non-sniper gun (the Tally's
-    // 2x): only the reticle is drawn and the HUD masks the rest. Sniper-class
-    // guns keep the DOM scope overlay instead.
+    // Looking through a scope, whose glass shows the bolt cycle instead of the HUD.
     const raisedSlot = weapon.getRaisedSlot();
     const raisedGun = raisedSlot ? gunsRef.current[raisedSlot] : null;
     const scopedView = adsActive &&
@@ -2017,9 +2016,7 @@ export const GameplayRuntime = forwardRef<
       Boolean(
         stanceSkeletonRef.current?.right &&
           weaponHandAttach &&
-          !restPoseOnly &&
-          // Looking through a scope, the arms would float in its picture.
-          !scopedView,
+          !restPoseOnly,
       );
     if (fpBodyRef.current) {
       updateFirstPersonBodyMaterials(
@@ -2320,9 +2317,7 @@ export const GameplayRuntime = forwardRef<
         : null;
     }
 
-    // In a scope picture only the reticle is left of the gun: it sits on the
-    // aim at once instead of drifting in with the last of the raise.
-    const gunAimT = scopedView ? 1 : controller.getAdsLerp();
+    const gunAimT = controller.getAdsLerp();
     const displayedGun = updateCharacterWeaponMesh(
       characterWeaponRef.current,
       gunsRef.current,
@@ -2337,15 +2332,25 @@ export const GameplayRuntime = forwardRef<
       firstPerson,
       weaponHandAttach,
       characterModelScale,
-      scopedView,
       stancePlacement,
     );
 
+    const sightRaised = firstPerson && displayedGun && presentation.phase === "playing" ? gunAimT : 0;
     updateViewModelScale(
       (camera as THREE.PerspectiveCamera).fov,
+      controller.getLiveZoom(),
       displayedGun ? getWeapon(displayedGun.id).adsGunFov : fov,
-      firstPerson && displayedGun && presentation.phase === "playing" ? gunAimT : 0,
+      sightRaised,
     );
+    sightWindow.step(
+      displayedGun,
+      gunsRef.current,
+      fpBodyRef.current,
+      sightRaised,
+      controller.getSightZoom(),
+      sniperRechamber.active ? sniperRechamber.progress : -1,
+    );
+    setMuzzleFlashSight(gunAimT > ADS_READY_T ? sightWindow.scopeRadius : 0, sightWindow.windowFoot);
 
     // First person, mantle and vault: a short dip of the camera-held gun
     // (both hands stay on it; the arms are solved onto it below).
@@ -2400,12 +2405,9 @@ export const GameplayRuntime = forwardRef<
       );
     }
     // Aiming puts the sights a few centimetres from the eye: pull the near
-    // plane in so the rear sight and optic body are not clipped. Sniper-class
-    // guns hide behind the DOM scope overlay and keep the normal near plane
-    // (closer, the fading arms would show across the view).
+    // plane in so the rear sight and optic body are not clipped.
     const cameraNear = presentation.phase === "playing" &&
-        controller.getAdsLerp() > 0.02 &&
-        !(raisedGun?.magnified && raisedGun.handling === "sniper")
+        controller.getAdsLerp() > 0.02
       ? ADS_CAMERA_NEAR
       : firstPersonBodyMaskBlend > 0.5
       ? FIRST_PERSON_BODY_NEAR

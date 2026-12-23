@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { gunScale } from "../../weapons/ads";
 
 /**
  * The view model's own field of view while aiming.
@@ -57,12 +58,10 @@ export function makeViewModel(root: THREE.Object3D) {
 
 /**
  * Sets the scale for this frame: 1 from the hip (and in third person), the
- * gun's own aimed field of view once `aimT` reaches 1.
+ * gun's own aimed field of view once `raised` reaches 1.
  */
-export function updateViewModelScale(cameraFov: number, aimedFov: number, aimT: number) {
-  const aimed = Math.tan(THREE.MathUtils.degToRad(cameraFov / 2)) /
-    Math.tan(THREE.MathUtils.degToRad(aimedFov / 2));
-  viewModelScale.value = THREE.MathUtils.lerp(1, aimed, THREE.MathUtils.clamp(aimT, 0, 1));
+export function updateViewModelScale(cameraFov: number, liveZoom: number, gunFov: number, raised: number) {
+  viewModelScale.value = gunScale(cameraFov, liveZoom, gunFov, raised);
 }
 
 const _inverse = new THREE.Quaternion();
