@@ -54,6 +54,8 @@ const HAND_OVER_SECONDS = 0.2;
 const EYE_SECONDS = 0.11;
 /** With empty hands the motion has the body only for such a move, and that is short. */
 const PARKOUR_EYE_SECONDS = 0.05;
+/** More than gravity, so a fall is followed as it is (m/s²). */
+const MOST_VERTICAL_PULL = 70;
 /** Half the time from one way to hold a gun to the other (seconds). */
 const PISTOL_SECONDS = 0.09;
 /** A foot does not come down twice in this time (seconds). */
@@ -312,7 +314,11 @@ export class PlayerMotion {
     const { x, y } = frame.velocity;
     input.velocityRight = x * cos - y * sin;
     input.velocityForward = -x * sin - y * cos;
-    input.verticalSpeed = frame.verticalSpeed;
+    // A climb and a kick change it at once; the body takes a moment, and the eye with it.
+    const most = MOST_VERTICAL_PULL * dt;
+    input.verticalSpeed = this.parkour.active
+      ? THREE.MathUtils.clamp(frame.verticalSpeed, input.verticalSpeed - most, input.verticalSpeed + most)
+      : frame.verticalSpeed;
     input.grounded = frame.grounded;
     input.sliding = frame.sliding;
     input.crouch = easing.crouch;

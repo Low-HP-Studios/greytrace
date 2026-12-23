@@ -76,6 +76,8 @@ const REACH_OUT = [0.05, -0.5] as const;
 /** The foot that goes on the top is put this far behind its edge, and lifted no higher than this for it. */
 const TOP_STEP = 0.16;
 const HIGHEST_STEP = 0.42;
+/** Farther ahead than this the top is out of the leg's reach. */
+const STEP_REACH = 1.1;
 /** A foot lower than the top stays this far in front of the face. */
 const TOE = 0.17;
 const KNEE_OUT = 16 * DEG;
@@ -153,8 +155,8 @@ function overEdge(body: HumanBody, i: number, cue: ParkourCue, foot: FootPose): 
   let pitch = legPart(place, "pitch", drawn, past);
   if (lead && onto > 0) {
     // On the top as soon as the knee gets it there, and then the body comes up over it.
-    const there = onto * smoothstep((HIGHEST_STEP + 0.1 - above) / 0.25);
-    along = lerp(along, Math.max(ahead + TOP_STEP, hips - 0.1), there);
+    const there = onto * smoothstep((HIGHEST_STEP + 0.1 - above) / 0.25) * smoothstep((STEP_REACH - ahead) / 0.5);
+    along = lerp(along, clamp(ahead + TOP_STEP, hips - 0.1, hips + STEP_REACH * 0.7), there);
     up = lerp(up, Math.max(0, above), there);
     pitch = lerp(pitch, 0, there);
   }

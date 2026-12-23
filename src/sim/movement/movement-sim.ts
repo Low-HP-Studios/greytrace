@@ -452,8 +452,12 @@ export class MovementSim {
     wall.comingS = Math.max(0, hit.gap / speed);
     wall.nx = hit.nx;
     wall.nz = hit.nz;
-    wall.x = state.x + (state.vx / speed) * hit.edge;
-    wall.z = state.z + (state.vz / speed) * hit.edge;
+    // Straight at the face from where the body will be when it meets it, as in the touch itself.
+    const wayX = state.vx / speed;
+    const wayZ = state.vz / speed;
+    const off = (hit.edge - hit.gap) * -(wayX * hit.nx + wayZ * hit.nz);
+    wall.x = state.x + wayX * hit.gap - hit.nx * off;
+    wall.z = state.z + wayZ * hit.gap - hit.nz * off;
     wall.y = world.boxes[hit.box].maxY;
     wall.canClimb = !world.boxes[hit.box].noClimb;
     readEdge(world, hit.box, hit.nx, hit.nz, wall.x, wall.z, wall.edge);

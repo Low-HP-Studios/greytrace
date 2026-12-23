@@ -113,7 +113,9 @@ type Hand = {
   seconds: number;
   /** Middle of the palm on the top of the block, in the world. */
   spot: THREE.Vector3;
-  /** Where the wrist was from the shoulder when it let go (body frame), its speed, and the hand's turn. */
+  /** How far off the gun it was when it let go (0-1): a hand sent home early was still on its way. */
+  from: number;
+  /** Where the wrist was from the shoulder then (body frame), its speed, and the hand's turn. */
   left: THREE.Vector3;
   leftSpeed: THREE.Vector3;
   leftQuat: THREE.Quaternion;
@@ -130,7 +132,7 @@ export class Parkour {
   /** Where the wrist was sent in the last frame (world), for tests. */
   readonly wrist = new THREE.Vector3();
   readonly hand: Hand = {
-    phase: "none", t: 0, seconds: REACH_MOST, spot: new THREE.Vector3(), left: new THREE.Vector3(),
+    phase: "none", t: 0, seconds: REACH_MOST, spot: new THREE.Vector3(), from: 1, left: new THREE.Vector3(),
     leftSpeed: new THREE.Vector3(), leftQuat: new THREE.Quaternion(), leftFor: 0, spent: false,
   };
   private readonly tuck = createEased();
@@ -317,7 +319,7 @@ export class Parkour {
     const { edge, wall, view } = this;
     const over = view!.over.active;
     // With all of the gun over the top there is nothing in front of it any more.
-    const under = over ? smoothstep((this.cue.above - EYE_STANDING + this.cue.drop + 0.55) / 0.15) : 1;
+    const under = over ? smoothstep((this.cue.above - EYE_STANDING + this.cue.drop + 0.64) / 0.14) : 1;
     if (under === 0) return 0;
     const { nx, nz, x, z } = over ? edge : wall;
     const { position } = camera;
@@ -415,12 +417,15 @@ export class Parkour {
 
   private letGo(seconds: number): void {
     const { hand } = this;
-    if (hand.t === 0) {
+    hand.from = this.handShare;
+    if (hand.t === 0 || hand.from === 0) {
       hand.phase = "none";
+      hand.t = 0;
       return;
     }
     hand.phase = "back";
-    hand.seconds = seconds;
+    hand.t = 1;
+    hand.seconds = Math.max(HURRY_BACK_SECONDS / 2, seconds * hand.from);
     hand.leftFor = 0;
   }
 
@@ -449,21 +454,19 @@ export class Parkour {
       } else {
         this.hook = hook;
         if (far > HOLD_SHARE) _plant.sub(_shoulder).multiplyScalar(HOLD_SHARE / far).add(_shoulder);
-        this.toBody(_plant, _shoulder, hand.left);
         hand.leftSpeed.set(-this.toLeft(view.drawnVx, view.drawnVz), -view.vy, -this.toFront(view.drawnVx, view.drawnVz));
-        hand.leftQuat.copy(this.unturned(_quat));
       }
     }
     const share = smoothstep(hand.t);
     if (hand.phase === "back") {
-      const drift = DRIFT_SECONDS * (1 - Math.exp(-hand.leftFor / DRIFT_SECONDS));
+      const drift = hand.from * DRIFT_SECONDS * (1 - Math.exp(-hand.leftFor / DRIFT_SECONDS));
       _way.copy(hand.left).addScaledVector(hand.leftSpeed, drift);
       this.toWorldWay(_way.x, _way.y, _way.z, _plant);
       _plant.add(_shoulder);
       _quat.setFromAxisAngle(_n.set(0, 1, 0), this.yaw).multiply(hand.leftQuat);
       this.hook *= share;
     }
-    this.handShare = share;
+    this.handShare = hand.phase === "back" ? share * hand.from : share;
     if (!targets.hasLeft) {
       targets.leftWrist.copy(_plant);
       targets.leftQuat.copy(_quat);
@@ -480,6 +483,10 @@ export class Parkour {
     if (share > 0.02) targets.leftComfort = false;
     targets.hasLeft = true;
     this.wrist.copy(targets.leftWrist);
+    if (hand.phase !== "back") {
+      this.toBody(targets.leftWrist, _shoulder, hand.left);
+      hand.leftQuat.copy(this.unturned(targets.leftQuat));
+    }
   }
 
   /** Whether it is time to go, and how long the way takes: the hand is to be there when the arm is long enough. */
