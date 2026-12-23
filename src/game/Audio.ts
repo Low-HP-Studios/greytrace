@@ -77,6 +77,9 @@ const FOOTSTEP_BUFFER_KEYS: readonly FootstepBufferKey[] = [
   'footstepRight',
   'footstepSometimes',
 ];
+/** The same sounds for a slide without the push. */
+const PLAIN_SLIDE = { rate: 0.8, lowpassHz: 620, volume: 0.7, fadeFromS: 0.22, lastsS: 0.6 };
+
 const SLIDE_BUFFER_KEYS: readonly SlideBufferKey[] = [
   'slide1',
   'slide2',
@@ -362,7 +365,8 @@ export class AudioManager {
     void this.prepareBuffer('crouchEnter');
   }
 
-  playSlide() {
+  /** `pushed`: with the push of a fresh slide; without it the sound is duller, softer and shorter. */
+  playSlide(pushed = true) {
     if (
       !this.context ||
       this.context.state !== 'running' ||
@@ -381,18 +385,24 @@ export class AudioManager {
       if (buffer) {
         const source = this.context.createBufferSource();
         source.buffer = buffer;
-        source.playbackRate.value = 0.95 + Math.random() * 0.08;
+        source.playbackRate.value = (pushed ? 0.95 : PLAIN_SLIDE.rate) + Math.random() * 0.08;
         const gain = this.context.createGain();
         const tone = this.context.createBiquadFilter();
         tone.type = 'lowpass';
-        tone.frequency.value = 1600;
-        gain.gain.value = 0.95 * this.slideFileGains[slideKey];
+        tone.frequency.value = pushed ? 1600 : PLAIN_SLIDE.lowpassHz;
+        const volume = (pushed ? 0.95 : PLAIN_SLIDE.volume) * this.slideFileGains[slideKey];
+        gain.gain.value = volume;
         source.connect(tone);
         tone.connect(gain);
         gain.connect(this.footstepGain);
         const now = this.context.currentTime;
         source.start(now);
-        source.stop(now + source.buffer.duration);
+        if (pushed) source.stop(now + source.buffer.duration);
+        else {
+          gain.gain.setValueAtTime(volume, now + PLAIN_SLIDE.fadeFromS);
+          gain.gain.linearRampToValueAtTime(0, now + PLAIN_SLIDE.lastsS);
+          source.stop(now + PLAIN_SLIDE.lastsS);
+        }
         if (AUDIO_DEBUG) {
           this.slideDebugCounter += 1;
           if (this.slideDebugCounter % 6 === 0) {

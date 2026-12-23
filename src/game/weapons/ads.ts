@@ -12,19 +12,47 @@
 export const LOWER_MS = 160;
 
 /**
- * Only looks: from this far into the raise the scope picture shows, and the
- * flash and tracers have their aimed form. The shot is exact at 1, not here.
+ * Only looks: from this far into the raise the flash and tracers have their
+ * aimed form. The shot is exact at 1, not here.
  */
 export const ADS_READY_T = 0.85;
 
 /** Time from one zoom step of a scope to twice that. */
 const ZOOM_STEP_MS = 120;
 
+/** From this zoom on a sight is a scope, whose picture grows only once the glass is near the eye. */
+const SCOPE_MIN_ZOOM = 2;
+/** So far into the raise a scope starts to zoom. */
+const SCOPE_ZOOM_FROM = 0.35;
+
 const DEG = Math.PI / 180;
 
 /** Vertical field of view (degrees) at `zoom`, for a hip field of view. */
 export function zoomedFov(hipFov: number, zoom: number): number {
   return (2 * Math.atan(Math.tan((hipFov * DEG) / 2) / zoom)) / DEG;
+}
+
+/**
+ * The zoom of the picture with a sight of `zoom` raised this far. It goes by the
+ * raise alone, so gun, picture and mouse speed arrive together and nothing is
+ * left to creep in at the end.
+ */
+export function zoomAt(zoom: number, raised: number): number {
+  if (zoom < SCOPE_MIN_ZOOM) return zoom ** raised;
+  const x = Math.min(1, Math.max(0, (raised - SCOPE_ZOOM_FROM) / (1 - SCOPE_ZOOM_FROM)));
+  return zoom ** (x * x * (3 - 2 * x));
+}
+
+/**
+ * How much smaller or larger the held gun is drawn than the camera would draw
+ * it. Its field of view goes from the hip's to the sight's own with the raise,
+ * by its tangent; the zoom of the world does not touch it.
+ */
+export function gunScale(cameraFov: number, liveZoom: number, gunFov: number, raised: number): number {
+  if (raised <= 0) return 1;
+  const camera = Math.tan((cameraFov * DEG) / 2);
+  const hip = camera * liveZoom;
+  return camera / (hip + (Math.tan((gunFov * DEG) / 2) - hip) * Math.min(1, raised));
 }
 
 /**

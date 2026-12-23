@@ -44,6 +44,8 @@ export const CANVAS_CAMERA = {
 export const CANVAS_GL = {
   antialias: true,
   powerPreference: 'high-performance' as const,
+  // The glass of a raised sight (runtime/sight-glass.ts).
+  stencil: true,
   // Neutral keeps target and gun colours true; it only rolls off highlights.
   toneMapping: THREE.NeutralToneMapping,
   toneMappingExposure: DAY_ENVIRONMENT.lighting.exposure,

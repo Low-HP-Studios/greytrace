@@ -11,9 +11,10 @@ import { createMoveWorld } from '../sim/movement/world';
 import { gameNow } from './game-clock';
 import { MOVE2, MovementDriver } from './movement-driver';
 import type { WeaponKind } from './Weapon';
-import { stepRaise, stepZoom, zoomedFov } from './weapons/ads';
+import { stepRaise, stepZoom, zoomAt, zoomedFov } from './weapons/ads';
 import type { WeaponDefinition } from './weapons/catalog';
 import { GUN_FAMILIES } from './weapons/gun-rules';
+import { IRONS_ONLY } from './weapons/iron-sights';
 import { type RecoilKick, RecoilSpring } from './weapons/recoil-spring';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
@@ -155,6 +156,10 @@ export type PlayerControllerApi = {
   getViewModeLerp: () => number;
   isADS: () => boolean;
   getAdsLerp: () => number;
+  /** What the raised sight zooms to right now; between two steps while the wheel changes it. */
+  getSightZoom: () => number;
+  /** The zoom on screen: 1 from the hip. */
+  getLiveZoom: () => number;
   isSprinting: () => boolean;
   isSprintPressed: () => boolean;
   isWalkPressed: () => boolean;
@@ -1996,7 +2001,7 @@ export function usePlayerController({
 
     // Our own motion turns the hips and feet itself: the body stands on the aim. It takes
     // over in the frame an obstacle's path ends: the clips would begin a fade of their own.
-    const motionKnows = motion.armed() && traversalPath.kind === 'none' && cameraEnabledRef.current;
+    const motionKnows = (motion.armed() || motion.parkour.active) && traversalPath.kind === 'none' && cameraEnabledRef.current;
     if (motion.canPose(motionKnows)) {
       targetBodyYawRef.current = yawRef.current;
       bodyYawRef.current = yawRef.current;
@@ -2244,7 +2249,7 @@ export function usePlayerController({
       activeGun?.lowerMs,
     );
     const adsT = adsLerpRef.current;
-    const sniperADS = activeWeapon === 'sniper' ? adsT : 0;
+    const sniperADS = activeWeapon === 'sniper' && !IRONS_ONLY ? adsT : 0;
     const crouchTarget = crouchedRef.current ? 1 : 0;
     crouchLerpRef.current = THREE.MathUtils.damp(
       crouchLerpRef.current,
@@ -2379,6 +2384,7 @@ export function usePlayerController({
       frame.firstPerson = viewT > 0.5;
       frame.viewDrop = traversalCameraDropRef.current;
       frame.eyeSoft = eyeSoft;
+      frame.moves = mover?.view ?? null;
       frame.vaultFloor = traversalPath.kind === 'vault' ? traversalPath.endY : null;
       motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, delta);
       motion.step(motionKnows, delta);
@@ -2509,7 +2515,7 @@ export function usePlayerController({
         const chosenZoom = zoomSteps[adsZoomIndexRef.current] ?? 1;
         if (adsT === 0) sightZoomRef.current = chosenZoom;
         else if (adsRef.current) sightZoomRef.current = stepZoom(sightZoomRef.current, chosenZoom, delta * 1000);
-        adsZoomRef.current = sightZoomRef.current ** adsT;
+        adsZoomRef.current = zoomAt(sightZoomRef.current, adsT);
         const perspectiveCamera = camera as THREE.PerspectiveCamera;
         const nextFov = zoomedFov(hipFovRef.current, adsZoomRef.current);
         if (Math.abs(nextFov - perspectiveCamera.fov) > 0.01) {
@@ -2583,6 +2589,8 @@ export function usePlayerController({
     getViewModeLerp: () => viewModeLerpRef.current,
     isADS: () => adsRef.current,
     getAdsLerp: () => adsLerpRef.current,
+    getSightZoom: () => sightZoomRef.current,
+    getLiveZoom: () => adsZoomRef.current,
     isSprinting: () => sprintingRef.current,
     isSprintPressed: () => sprintPressedRef.current,
     isWalkPressed: () => walkPressedRef.current,

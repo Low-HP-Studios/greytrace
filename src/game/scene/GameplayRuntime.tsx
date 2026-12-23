@@ -153,6 +153,8 @@ import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runt
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { GripFingers } from "./runtime/grip-fingers";
 import { isShoulderedStance } from "../weapons/stances";
+import { SightWindow } from "./runtime/sight-glass";
+import { setMuzzleFlashSight } from "./runtime/shot-fx/muzzle-flash";
 import { toViewModelPoint, updateViewModelScale, viewModelScale } from "./runtime/view-model";
 import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzzle-flash";
 import { shotVisuals } from "./runtime/shot-visuals";
@@ -620,6 +622,7 @@ export const GameplayRuntime = forwardRef<
     } | null
   >(null);
   const fpBodyRef = useRef<FirstPersonBody | null>(null);
+  const [sightWindow] = useState(() => new SightWindow());
   const footstepPhaseRef = useRef<FootstepPhaseTracker>({
     cycle: 0,
     lastNormalizedTime: 0,
@@ -784,8 +787,6 @@ export const GameplayRuntime = forwardRef<
           return {
             id: gun.id,
             inHand: gun.hand.visible,
-            // Everything but the reticle is hidden behind a magnified optic.
-            drawn: gun.rig.scopeHidden.every((object) => object.visible),
             finish: gun.finish.probe(gun.hand),
             ...Object.fromEntries(Object.entries(moving).map(([name, part]) =>
               [name, part ? probeLocal(part.node) : "none"]
@@ -1348,7 +1349,7 @@ export const GameplayRuntime = forwardRef<
         if (event.type === "landed") landed = true;
         else if (event.type === "padLaunched") jumpPadLaunchIndex = event.index;
         // After a drop the same slide goes on, and so does its sound.
-        else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide();
+        else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide(event.pushed);
       }
       if (presentation.phase === "playing" && gameplayInputEnabled) publishSlideWait(mover.view.slideReady);
       if (mover.fellOut) controller.teleport(spawnPositionVector, spawnYaw, spawnPitch);
@@ -2017,15 +2018,13 @@ export const GameplayRuntime = forwardRef<
         : characterLocomotionScale,
     );
 
-    // Looking through a magnified optic on a non-sniper gun (the Tally's
-    // 2x): only the reticle is drawn and the HUD masks the rest. Sniper-class
-    // guns keep the DOM scope overlay instead.
+    // Looking through a scope, whose glass shows the bolt cycle instead of the HUD.
     const raisedSlot = weapon.getRaisedSlot();
     const raisedGun = raisedSlot ? gunsRef.current[raisedSlot] : null;
     const scopedView = adsActive &&
       presentation.phase === "playing" &&
       raisedGun !== null &&
-      (raisedGun.magnified || raisedGun.handling === "sniper") &&
+      raisedGun.magnified &&
       controller.getAdsLerp() > ADS_READY_T;
 
     if (
@@ -2057,9 +2056,7 @@ export const GameplayRuntime = forwardRef<
       Boolean(
         stanceSkeletonRef.current?.right &&
           weaponHandAttach &&
-          !restPoseOnly &&
-          // Looking through a scope, the arms would float in its picture.
-          !scopedView,
+          !restPoseOnly,
       );
     if (fpBodyRef.current) {
       updateFirstPersonBodyMaterials(
@@ -2288,6 +2285,8 @@ export const GameplayRuntime = forwardRef<
     const pistolHeld = stanceGun !== null && !isShoulderedStance(stanceGun.stance);
     stanceBlend.pistolHeld = pistolHeld;
     playerMotion.pistol = pistolHeld;
+    playerMotion.gunBusy = Math.max(controller.getAdsLerp(), fireInputHeld ? 1 : 0);
+    playerMotion.handBusy = adsActive || weaponReload.active || switchState.active;
     const runAnimActive = nextAnimState === "rifleRun" ||
       nextAnimState === "rifleRunStart" ||
       nextAnimState === "rifleRunStop";
@@ -2361,9 +2360,7 @@ export const GameplayRuntime = forwardRef<
         : null;
     }
 
-    // In a scope picture only the reticle is left of the gun: it sits on the
-    // aim at once instead of drifting in with the last of the raise.
-    const gunAimT = scopedView ? 1 : controller.getAdsLerp();
+    const gunAimT = controller.getAdsLerp();
     const displayedGun = updateCharacterWeaponMesh(
       characterWeaponRef.current,
       gunsRef.current,
@@ -2378,15 +2375,25 @@ export const GameplayRuntime = forwardRef<
       firstPerson,
       weaponHandAttach,
       characterModelScale,
-      scopedView,
       stancePlacement,
     );
 
+    const sightRaised = firstPerson && displayedGun && presentation.phase === "playing" ? gunAimT : 0;
     updateViewModelScale(
       (camera as THREE.PerspectiveCamera).fov,
+      controller.getLiveZoom(),
       displayedGun ? getWeapon(displayedGun.id).adsGunFov : fov,
-      firstPerson && displayedGun && presentation.phase === "playing" ? gunAimT : 0,
+      sightRaised,
     );
+    sightWindow.step(
+      displayedGun,
+      gunsRef.current,
+      fpBodyRef.current,
+      sightRaised,
+      controller.getSightZoom(),
+      sniperRechamber.active ? sniperRechamber.progress : -1,
+    );
+    setMuzzleFlashSight(gunAimT > ADS_READY_T ? sightWindow.scopeRadius : 0, sightWindow.windowFoot);
 
     // First person, mantle and vault: a short dip of the camera-held gun
     // (both hands stay on it; the arms are solved onto it below).
@@ -2407,6 +2414,12 @@ export const GameplayRuntime = forwardRef<
         -TRAVERSAL_GUN_DIP_RAD * traversalGunDip,
       );
       gunGroup.quaternion.premultiply(_traversalDipQuat);
+    }
+
+    if (mover && motionPosing && firstPerson && characterWeaponRef.current) {
+      playerMotion.parkour.carryGun(
+        characterWeaponRef.current, camera, displayedGun?.rig.muzzle?.length() ?? 0.5, controller.getAdsLerp(),
+      );
     }
 
     // ── Reload choreography: gun pose offset (here, before the arms are
@@ -2441,12 +2454,9 @@ export const GameplayRuntime = forwardRef<
       );
     }
     // Aiming puts the sights a few centimetres from the eye: pull the near
-    // plane in so the rear sight and optic body are not clipped. Sniper-class
-    // guns hide behind the DOM scope overlay and keep the normal near plane
-    // (closer, the fading arms would show across the view).
+    // plane in so the rear sight and optic body are not clipped.
     const cameraNear = presentation.phase === "playing" &&
-        controller.getAdsLerp() > 0.02 &&
-        raisedGun?.handling !== "sniper"
+        controller.getAdsLerp() > 0.02
       ? ADS_CAMERA_NEAR
       : firstPersonBodyMaskBlend > 0.5
       ? FIRST_PERSON_BODY_NEAR
@@ -2633,7 +2643,8 @@ export const GameplayRuntime = forwardRef<
           characterModelScale,
           handReload,
           _cameraForward,
-          1 - controller.getAdsLerp(),
+          // A left hand on the edge of a block needs no gun within its reach.
+          (1 - controller.getAdsLerp()) * (mover ? 1 - playerMotion.parkour.handShare : 1),
           _gunHandTargets,
           playerMotion.enabled ? PEEK_MAX_PULL : Infinity,
         );
@@ -2644,6 +2655,7 @@ export const GameplayRuntime = forwardRef<
           if (motionPosing) tipShoulderToReach(stanceSkeleton, _gunHandTargets);
         }
       }
+      if (mover && motionPosing) playerMotion.parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
       // Third person, the rifle clips bend the elbows for their own hold; a made one sets them.
       const keepClipElbows = !madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance)
         ? displayedGun.stance === "heavy" ? 0.3 : 1
@@ -2662,13 +2674,18 @@ export const GameplayRuntime = forwardRef<
         (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);
       const gripFingers = gripFingersRef.current;
       if (gripFingers && madeGrip) {
-        gripFingers.apply(madeGrip, stanceBlend.right, stanceBlend.left, onTrigger, handReload, clampedDelta);
+        gripFingers.apply(madeGrip, stanceBlend.right, stanceBlend.left, onTrigger, handReload, clampedDelta, playerMotion.parkour.fingers);
       } else gripFingers?.release();
       gripFingers?.record(displayedGun.rig.root, stanceSkeleton.right?.hand ?? null, stanceSkeleton.left?.hand ?? null, clampedDelta);
     } else {
       stanceBlend.right = 0;
       stanceBlend.left = 0;
-      gripFingersRef.current?.release();
+      if (mover && motionPosing && stanceSkeleton && !displayedGun) {
+        const { parkour } = playerMotion;
+        const own = 1 - playerMotion.keptShare;
+        parkour.placeFreeArms(stanceSkeleton, _gunHandTargets, characterModelScale, own);
+        gripFingersRef.current?.loose(parkour.handShare, own);
+      } else gripFingersRef.current?.release();
     }
 
     if (shots.length > 0) {

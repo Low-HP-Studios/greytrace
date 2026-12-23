@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { stepRaise, stepZoom } = await loadModule("/src/game/weapons/ads.ts");
+const { gunScale, stepRaise, stepZoom, zoomAt, zoomedFov } = await loadModule("/src/game/weapons/ads.ts");
 const { GUN_RULES } = await loadModule("/src/game/weapons/gun-rules.ts");
 
 const RATES = [30, 60, 144, 240];
@@ -67,4 +67,30 @@ test("the zoom goes from 4x to 8x and back in 120 ms", () => {
   for (let i = 0; i < 13; i += 1) zoom = stepZoom(zoom, 4, 10);
   assert.equal(zoom, 4);
   assert.equal(stepZoom(2, 2, 10), 2);
+});
+
+test("the picture has its whole zoom with the sight up, none at the hip, and grows all the way", () => {
+  for (const zoom of [1.2, 1.5, 2, 3, 8]) {
+    assert.equal(zoomAt(zoom, 0), 1);
+    assert.ok(Math.abs(zoomAt(zoom, 1) - zoom) < 1e-12);
+    let last = 1;
+    for (let raised = 0; raised <= 1; raised += 0.01) {
+      const now = zoomAt(zoom, raised);
+      assert.ok(now >= last, `${zoom} at ${raised}`);
+      last = now;
+    }
+  }
+  assert.equal(zoomAt(4, 0.3), 1, "a scope zooms once its glass is near the eye");
+});
+
+test("the held gun has the hip's size at the hip and its sight's own with the sight up", () => {
+  const tan = (fov) => Math.tan((fov * Math.PI) / 360);
+  for (const zoom of [1.5, 3, 8]) {
+    assert.equal(gunScale(80, 1, 43, 0), 1);
+    const camera = zoomedFov(80, zoom);
+    assert.ok(Math.abs(gunScale(camera, zoom, 43, 1) - tan(camera) / tan(43)) < 1e-9);
+    // The gun on the screen does not notice the zoom of the world behind it.
+    const seen = (live) => gunScale(zoomedFov(80, live), live, 43, 0.6) / tan(zoomedFov(80, live));
+    assert.ok(Math.abs(seen(zoom) - seen(1)) < 1e-9);
+  }
 });

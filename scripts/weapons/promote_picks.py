@@ -1,4 +1,4 @@
-"""Copy the guns, optics and sounds picked on the review page into the game.
+"""Copy the guns and sounds picked on the review page, and the guns' optics, into the game.
 
 Reads review/picks.json and the final 1K bake in review/assets/models/final/
 (made by scripts/blender/make_review_guns.py, see its README), then writes:
@@ -31,14 +31,8 @@ GUNS = [
     "hush", "breach", "arc", "tally", "pike", "grinder",
 ]
 
-# Review optic ids -> the single optic of each kind the game ships.
-OPTIC_FILES = {
-    "reddot": "gt_opt_reddot.glb",
-    "2x-v1": "gt_opt_2x.glb",
-    "4x-v1": "gt_opt_4x.glb",
-    "8x-v1": "gt_opt_8x.glb",
-}
-MAGNIFIED = {"2x-v1": 2, "4x-v1": 4, "8x-v1": 8}
+# The optic a gun ships with and its magnification; the others aim with their irons.
+OPTICS = {"viper": ("holo", 1), "forge": ("dot", 1), "tally": ("2x", 2), "pike": ("3x", 3), "kestrel": ("8x", 8)}
 
 # Far versions are for hearing someone else's gun; the trainer only plays the player's own.
 SKIP_SOUND_PREFIXES = ("far_",)
@@ -77,10 +71,8 @@ def main() -> None:
             fail(f"{model.relative_to(ROOT)} is missing; run the final bake first")
         copies.append((model, OUT_WEAPONS / model.name))
 
-        optic = pick.get("optic") or "iron"
-        if optic != "iron":
-            if optic not in OPTIC_FILES:
-                fail(f"{gun}: optic {optic!r} has no final file")
+        optic, magnification = OPTICS.get(gun, (None, None))
+        if optic:
             optics_used.add(optic)
 
         sound_dir = REVIEW_SOUNDS / gun / pick["sound"]
@@ -94,18 +86,18 @@ def main() -> None:
 
         weapons[gun] = {
             "model": f"/assets/weapons/gt_wpn_{gun}.glb",
-            "optic": None if optic == "iron" else f"/assets/weapons/{OPTIC_FILES[optic]}",
-            "opticMagnification": MAGNIFIED.get(optic, 1) if optic != "iron" else None,
+            "optic": f"/assets/weapons/gt_opt_{optic}.glb" if optic else None,
+            "opticMagnification": magnification,
             "sound": {
                 "dir": f"/assets/audio/weapons/{gun}/",
                 "name": info.get("name"),
                 "review": f"{gun}/{pick['sound']}",
             },
-            "review": {"model": pick["model"], "sound": pick["sound"], "optic": optic},
+            "review": {"model": pick["model"], "sound": pick["sound"]},
         }
 
     for optic in sorted(optics_used):
-        source = FINAL_MODELS / OPTIC_FILES[optic]
+        source = FINAL_MODELS / f"gt_opt_{optic}.glb"
         if not source.exists():
             fail(f"{source.relative_to(ROOT)} is missing; run the final bake first")
         copies.append((source, OUT_WEAPONS / source.name))

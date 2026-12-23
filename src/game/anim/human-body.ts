@@ -345,13 +345,18 @@ export class HumanBody {
     joint.bone.quaternion.copy(joint.turn).multiply(joint.rest).premultiply(_q);
   }
 
+  /** 0-1: the legs are drawn up ahead of the hips (parkour), so the knees need more than a yaw. */
+  kneesUp = 0;
+
   private applyLeg(leg: Leg, foot: FootPose): void {
     const hip = this.hipJoint(leg, _v2);
     _axis.set(foot.x, foot.y, foot.z).sub(hip);
     const reach = Math.max(_axis.length(), 1e-4);
     _axis.multiplyScalar(1 / reach);
     const bend = kneeBend(leg, Math.min(reach, leg.length * MAX_LEG));
-    _pole.set(Math.sin(foot.kneeYaw), 0, Math.cos(foot.kneeYaw)).addScaledVector(_axis, 0);
+    _pole.set(Math.sin(foot.kneeYaw), 0, Math.cos(foot.kneeYaw));
+    // A leg held out level or higher has its knee on top; ahead alone says nothing there.
+    if (this.kneesUp > 0) _pole.y += this.kneesUp * 2 * Math.max(0, _pole.dot(_axis)) ** 2;
     _pole.addScaledVector(_axis, -_pole.dot(_axis)).normalize();
     const lead = thighLead(leg, bend);
     _knee.copy(_axis).multiplyScalar(Math.cos(lead)).addScaledVector(_pole, Math.sin(lead));

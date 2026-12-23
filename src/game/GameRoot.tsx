@@ -38,6 +38,7 @@ import {
 } from "./types";
 import { getWeapon } from "./weapons/catalog";
 import { getPracticeMapById } from "./scene/practice-maps";
+import { setSightLook } from "./scene/runtime/sight-look";
 import { SettingsModal } from "./settings/SettingsModal";
 import { usePersistedSettings } from "./settings/use-persisted-settings";
 import { useSettingsModalState } from "./settings/use-settings-modal-state";
@@ -168,6 +169,8 @@ export function GameRoot({
   useEffect(() => {
     if (deferredAssetsEnabled) void preloadRackPictures(settings.loadout);
   }, [deferredAssetsEnabled, settings.loadout]);
+
+  useEffect(() => setSightLook(settings.sight), [settings.sight]);
 
   const showPauseMenu = overlay === "pause";
   const showSettingsModal = menuSettingsOpen || showPauseMenu;

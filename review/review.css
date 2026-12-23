@@ -327,20 +327,6 @@ input[type='range'] {
   font-size: 17px;
 }
 
-/* Looking through a scope: everything outside the lens is the dark tube. */
-.scope-mask {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    circle closest-side,
-    transparent 0,
-    transparent 80%,
-    rgba(0, 0, 0, 0.55) 84%,
-    #050607 87%
-  );
-}
-
 .sight-pick {
   display: flex;
   align-items: center;

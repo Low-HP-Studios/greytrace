@@ -6,7 +6,7 @@ export type BoltCycle = { startedAt: number; durationMs: number };
 
 /**
  * Ring that fills while the bolt cycles. The browser animates it, so the HUD
- * renders once per cycle; mounted late (the scope coming back up) it starts
+ * renders once per cycle; mounted late (the scope coming down) it starts
  * where the cycle is.
  */
 export function RechamberRing({ cycle, className }: { cycle: BoltCycle; className: string }) {

@@ -1,16 +1,21 @@
 import type { Dispatch, SetStateAction } from "react";
-import { Crosshair, RedDotCrosshair } from "../../hud/Crosshair";
+import { Crosshair } from "../../hud/Crosshair";
 import { NormalCrosshairSettings } from "./NormalCrosshairSettings";
-import { RedDotCrosshairSettings } from "./RedDotCrosshairSettings";
+import { SightPreview, SightSettings } from "./SightSettings";
 import { GameSettings } from "../../types";
 import { CROSSHAIR_COLOR_OPTIONS } from "../crosshair-colors";
 
 type CrosshairTabProps = {
-  crosshairSubTab: "normal" | "redDot";
+  crosshairSubTab: "crosshair" | "sights";
   settings: GameSettings;
-  setCrosshairSubTab: Dispatch<SetStateAction<"normal" | "redDot">>;
+  setCrosshairSubTab: Dispatch<SetStateAction<"crosshair" | "sights">>;
   setSettings: Dispatch<SetStateAction<GameSettings>>;
 };
+
+const SUB_TABS = [
+  { id: "crosshair", label: "Crosshair" },
+  { id: "sights", label: "Sights" },
+] as const;
 
 export function CrosshairTab({
   crosshairSubTab,
@@ -22,25 +27,16 @@ export function CrosshairTab({
     <>
       <div className="crosshair-preview-sticky">
         <div className="crosshair-preview-panel">
-          <div className="crosshair-preview-stage">
-            {crosshairSubTab === "normal"
-              ? (
-                <Crosshair
-                  crosshair={settings.crosshair}
-                  className="crosshair-preview-instance"
-                />
-              )
-              : (
-                <RedDotCrosshair
-                  crosshair={settings.crosshair}
-                  className="crosshair-preview-instance"
-                />
-              )}
-          </div>
-          <div className="settings-chip-wrap">
-            {crosshairSubTab === "normal"
-              ? (
-                <>
+          {crosshairSubTab === "crosshair"
+            ? (
+              <>
+                <div className="crosshair-preview-stage">
+                  <Crosshair
+                    crosshair={settings.crosshair}
+                    className="crosshair-preview-instance"
+                  />
+                </div>
+                <div className="settings-chip-wrap">
                   <span className="pill-chip">
                     Color: {CROSSHAIR_COLOR_OPTIONS.find((option) =>
                       option.id === settings.crosshair.color
@@ -52,45 +48,30 @@ export function CrosshairTab({
                   <span className="pill-chip">
                     Outline: {settings.crosshair.outline.enabled ? "On" : "Off"}
                   </span>
-                </>
-              )
-              : (
-                <>
-                  <span className="pill-chip">
-                    Color: {CROSSHAIR_COLOR_OPTIONS.find((option) =>
-                      option.id === settings.crosshair.redDot.color
-                    )?.label ?? "Red"}
-                  </span>
-                  <span className="pill-chip">
-                    Outline: {settings.crosshair.redDot.outline.enabled ? "On" : "Off"}
-                  </span>
-                </>
-              )}
-          </div>
+                </div>
+              </>
+            )
+            : <SightPreview settings={settings} />}
         </div>
       </div>
-    
+
       <div className="crosshair-sub-tabs">
-        <button
-          type="button"
-          className={`crosshair-sub-tab ${crosshairSubTab === "normal" ? "active" : ""}`}
-          onClick={() => setCrosshairSubTab("normal")}
-        >
-          Normal
-        </button>
-        <button
-          type="button"
-          className={`crosshair-sub-tab ${crosshairSubTab === "redDot" ? "active" : ""}`}
-          onClick={() => setCrosshairSubTab("redDot")}
-        >
-          Red Dot (ADS)
-        </button>
+        {SUB_TABS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            className={`crosshair-sub-tab ${crosshairSubTab === id ? "active" : ""}`}
+            onClick={() => setCrosshairSubTab(id)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
-    
+
       <div className="menu-sections">
-        {crosshairSubTab === "normal"
+        {crosshairSubTab === "crosshair"
           ? <NormalCrosshairSettings settings={settings} setSettings={setSettings} />
-          : <RedDotCrosshairSettings settings={settings} setSettings={setSettings} />}
+          : <SightSettings settings={settings} setSettings={setSettings} />}
       </div>
     </>
   );

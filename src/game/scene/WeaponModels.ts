@@ -10,9 +10,13 @@ import {
   type WeaponLoadout,
 } from "../weapons/catalog";
 import { readyPickedGun } from "./gun-readiness";
-import { makeViewModel } from "./runtime/view-model";
+import { addSightGlass, type SightGlass } from "./runtime/sight-glass";
+import { addSightMark } from "./runtime/sight-mark";
+import { makeViewModel, ownMaterials } from "./runtime/view-model";
 import { buildGunRig, type GunRig } from "../weapons/gun-rig";
 import { createGunParts, type GunParts } from "../weapons/gun-parts";
+import { IRON_SIGHTS, IRONS_ONLY } from "../weapons/iron-sights";
+import { opticOfModel } from "../weapons/optics";
 import type { FinishId } from "../weapons/finishes/catalog";
 import { GunFinish, loadModelFinishData } from "../weapons/finishes/gun-finish";
 import {
@@ -41,7 +45,7 @@ const GUN_TO_WEAPON_GROUP = new THREE.Euler(0, Math.PI / 2, 0);
 
 export type LoadedGun = {
   id: WeaponId;
-  /** Handling class from the catalog (scope overlay, sniper camera, audio). */
+  /** Handling class from the catalog (sniper camera, audio). */
   handling: WeaponKind;
   /** How the character holds it (weapons/stances.ts). */
   stance: WeaponStance;
@@ -63,6 +67,8 @@ export type LoadedGun = {
   eject: THREE.Vector3 | null;
   /** A magnified optic (2x and up) is mounted. */
   magnified: boolean;
+  /** What one looks through while aiming (runtime/sight-glass.ts); null with irons. */
+  glass: SightGlass | null;
   /** The finish on both instances (weapons/finishes/). */
   finish: GunFinish;
 };
@@ -85,7 +91,8 @@ function toWeaponGroupFrame(point: THREE.Vector3): THREE.Vector3 {
 
 async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   const manifest = await loadWeaponModelManifest();
-  const entry = manifest[id];
+  const listed = manifest[id];
+  const entry = listed && IRONS_ONLY ? { ...listed, optic: null, opticMagnification: null } : listed;
   const modelUrl = entry?.model ?? `/assets/weapons/gt_wpn_${id}.glb`;
   const [gun, optic, gunFinishData, opticFinishData] = await Promise.all([
     loadGlbAsset(modelUrl),
@@ -101,7 +108,7 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
     console.warn(`[Weapons] Could not load the ${id} optic (${entry.optic})`);
   }
 
-  const rig = buildGunRig(gun, optic);
+  const rig = buildGunRig(gun, optic, IRON_SIGHTS[id].eyeRelief);
   const finish = new GunFinish(id, rig, [
     { scene: gun, data: gunFinishData },
     ...(optic ? [{ scene: optic, data: opticFinishData }] : []),
@@ -128,8 +135,16 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   const back = new THREE.Group();
   back.name = `gun-${id}-back`;
   back.add(backRoot);
+  // The loaded model's own materials are on the bots' guns too, and the glass
+  // of a sight must never cut those (runtime/sight-glass.ts).
+  ownMaterials(backRoot);
   // The held gun keeps its size on screen while the sights zoom the world in.
   makeViewModel(rig.root);
+  // Under an optic the irons are away, and so is their mark.
+  if (!optic) addSightMark(rig.root, id);
+  const opticId = optic && entry?.optic ? opticOfModel(entry.optic) : null;
+  const glass = opticId ? addSightGlass(rig.root, rig.eye, id, opticId) : null;
+  if (optic && !glass) console.warn(`[Weapons] ${id}: the optic has no glass to look through`);
 
   const muzzle = rig.muzzle ??
     new THREE.Vector3(rig.center.x, rig.center.y, rig.center.z + rig.length / 2);
@@ -146,6 +161,7 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
     eye: toWeaponGroupFrame(rig.eye),
     muzzle: toWeaponGroupFrame(muzzle),
     eject: rig.eject ? toWeaponGroupFrame(rig.eject) : null,
+    glass,
     magnified: (entry?.opticMagnification ?? 1) > 1 && optic !== null,
     finish,
   };

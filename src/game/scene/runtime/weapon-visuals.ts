@@ -5,12 +5,8 @@ import {
 } from "../../Weapon";
 import type { CharacterWeaponAttach } from "../../characters";
 import type { WeaponAlignmentOffset } from "../../types";
-import { setGunRigScoped } from "../../weapons/gun-rig";
-import { ADS_READY_T } from "../../weapons/ads";
-import { setMuzzleFlashLens } from "./shot-fx/muzzle-flash";
 import {
   CLIP_STOCK_LENGTH,
-  getAdsEyeShift,
   CLIP_GRIP_TURN_DEG,
   getSprintCarry,
   gripTurnQuaternion,
@@ -482,9 +478,8 @@ export function slotHolsterDirection(slot: WeaponSlotId): number {
 
 /**
  * Places the held gun's weapon group: in the hand (hip), or on the camera's
- * line of sight while aiming. Shows the displayed slot's model, positions the
- * muzzle flash on its socket_muzzle and, for magnified non-sniper optics,
- * hides everything but the reticle while `scoped`. Returns the displayed gun.
+ * line of sight while aiming. Shows the displayed slot's model and positions the
+ * muzzle flash on its socket_muzzle. Returns the displayed gun.
  */
 export function updateCharacterWeaponMesh(
   weaponGroup: THREE.Group | null,
@@ -500,7 +495,6 @@ export function updateCharacterWeaponMesh(
   cameraHip = false,
   handAttach: WeaponHandAttach | null = null,
   handScale = 1,
-  scoped = false,
   stance: WeaponStancePlacement | null = null,
 ): LoadedGun | null {
   if (!weaponGroup) {
@@ -511,11 +505,9 @@ export function updateCharacterWeaponMesh(
   const gun = displayedSlot ? guns[displayedSlot] : null;
   if (guns.slotA) {
     guns.slotA.hand.visible = displayedSlot === "slotA";
-    setGunRigScoped(guns.slotA.rig, scoped && displayedSlot === "slotA");
   }
   if (guns.slotB) {
     guns.slotB.hand.visible = displayedSlot === "slotB";
-    setGunRigScoped(guns.slotB.rig, scoped && displayedSlot === "slotB");
   }
 
   weaponGroup.visible = displayedSlot !== null;
@@ -532,19 +524,11 @@ export function updateCharacterWeaponMesh(
 
   if (aiming) {
     // ADS pose: the camera looks down the gun's sight line, with the eye
-    // point (optic sight_eye, else sight_iron) on the camera itself.
+    // point (optic sight_eye, else the iron sights') on the camera itself.
     _tempAdsQuat.copy(camera.quaternion).multiply(_tempAlignQuat);
     if (gun) {
       _tempAdsPos.copy(gun.eye).applyQuaternion(_tempAdsQuat).negate()
         .add(camera.position);
-      // Pistols: slide along the view axis so the rear sight sits as close
-      // to the camera as a rifle's sight picture; the sight line still runs
-      // exactly through the camera.
-      const shift = getAdsEyeShift(gun.id);
-      if (shift !== 0) {
-        _tempCameraForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-        _tempAdsPos.addScaledVector(_tempCameraForward, shift);
-      }
     } else {
       _tempAdsPos.copy(camera.position);
     }
@@ -643,16 +627,10 @@ export function updateCharacterWeaponMesh(
     );
   }
 
-  // Sniper-class guns hand over to the DOM scope overlay.
-  if (aiming && gun?.handling === "sniper" && adsT > ADS_READY_T) {
-    weaponGroup.visible = false;
-  }
-
   if (muzzleFlashMesh) {
     muzzleFlashMesh.position.copy(gun?.muzzle ?? DEFAULT_MUZZLE);
     // Drawn all the time: nothing shows between shots (shot-fx/muzzle-flash.ts).
     muzzleFlashMesh.visible = true;
-    setMuzzleFlashLens(scoped);
   }
   return gun;
 }

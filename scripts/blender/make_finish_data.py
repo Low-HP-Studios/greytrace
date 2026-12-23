@@ -59,19 +59,17 @@ ROLE_ZONE = {
     "steel": "action", "small": "action", "knob": "action", "trigger": "action",
     "accent": "accent",
     "butt": "factory", "cavity": "factory", "dot": "factory", "rubber": "factory", "sight": "factory",
+    "eyepiece": "factory", "edge": "factory",
 }
 # Roles name a material; on these moving parts another zone fits better.
 PART_ZONE = {
     "part_mag": {"barrel": "mag", "action": "mag"},
     "part_cylinder": {"shell": "action", "barrel": "action"},
 }
-# An accent on the centre line and this high is a front sight's dot or bead (mm):
-# it keeps the factory colour, since a finish must never change the sights.
-SIGHT_DOT_HALF_WIDTH, SIGHT_DOT_HEIGHT = 3.1, 20.0
 # Posts that carry a sight are part of the sight picture and keep the factory colour too.
 # Boxes in the generator's own (x, u, v) mm: half width, rear, front, bottom, top.
 SIGHT_TOWERS = {
-    "gt_wpn_grinder": [(6.0, -16.0, 11.0, 39.0, 62.6), (4.5, 586.0, 600.0, 28.0, 62.6)],
+    "gt_wpn_grinder": [(6.0, -16.0, 11.0, 39.0, 62.6), (3.2, 581.0, 595.0, 28.0, 62.6)],
 }
 RECEIVER_ROLES = [mg.ROLES.index("upper"), mg.ROLES.index("slide")]
 
@@ -231,14 +229,14 @@ def match_zones(name, meshes):
     path = os.path.join(WEAPONS, f"{name}.glb")
     doc, blob = read_glb(path)
     built = {o.name: o for o in meshes}
-    result, worst, mixed, dots, towers = {}, 0.0, 0, 0, 0
+    result, worst, mixed, towers = {}, 0.0, 0, 0
     for node in doc["nodes"]:
         if "mesh" not in node:
             continue
         prims = doc["meshes"][node["mesh"]]["primitives"]
         obj = built.get(node["name"])
         if obj is None or len(prims) != 1:
-            continue  # lens and reticle meshes have no finish
+            continue  # the glass of an optic has no finish
         attrs = prims[0]["attributes"]
         pos = accessor(doc, blob, attrs["POSITION"]).astype(np.float64)
         uv = accessor(doc, blob, attrs["TEXCOORD_0"]).astype(np.float64)
@@ -266,10 +264,6 @@ def match_zones(name, meshes):
                 if tower[k]:
                     zones[i + row] = 0
                     towers += 1
-                x, y = want[i + row, :2] / mg.MM
-                if zones[i + row] == ZONES.index("accent") and abs(x) < SIGHT_DOT_HALF_WIDTH and y > SIGHT_DOT_HEIGHT:
-                    zones[i + row] = 0
-                    dots += 1
                 touching = {zone_of(r, node["name"]) for r in roles[d[row] < 1e-5]}
                 mixed += len(touching) > 1
         runs = []
@@ -279,7 +273,7 @@ def match_zones(name, meshes):
             else:
                 runs += [int(z), 1]
         result[node["name"]] = runs
-    gt.log(TAG, f"{name}: match error {worst:.2e}, {mixed} vertices shared by two zones, {dots} in sight dots, {towers} on sight towers")
+    gt.log(TAG, f"{name}: match error {worst:.2e}, {mixed} vertices shared by two zones, {towers} on sight towers")
     return result if worst < 1e-4 else None
 
 
@@ -323,6 +317,8 @@ def main():
             failed.append(name)
         else:
             data[name] = zones
+    # Models that are gone leave nothing behind.
+    data = {name: zones for name, zones in data.items() if os.path.exists(os.path.join(WEAPONS, f"{name}.glb"))}
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(dict(sorted(data.items())), f, separators=(",", ":"))
         f.write("\n")

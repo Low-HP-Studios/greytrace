@@ -58,7 +58,8 @@ export class GripFingers {
 
   /**
    * One frame with `grip` in the hands. The weights are the arms' own; `trigger`:
-   * the index finger is on it; `reload`: the left hand is away on its own work.
+   * the index finger is on it; `reload`: the left hand is away on its own work; `planted`:
+   * it is on a block, flat ("open") or hooked over its edge ("hook").
    */
   apply(
     grip: GunGrip,
@@ -67,12 +68,13 @@ export class GripFingers {
     trigger: boolean,
     reload: ReloadFrame | null,
     dt: number,
+    planted: "open" | "hook" | null = null,
   ): void {
     const hold = this.fresh ? 1 : 1 - Math.exp(-dt / HOLD_SECONDS);
     const pull = this.fresh ? 1 : 1 - Math.exp(-dt / TRIGGER_SECONDS);
     this.fresh = false;
     const { Right, Left } = this.hands;
-    const left = reload ? this.leftShape(grip, reload) : grip.left.fingers;
+    const left = planted === "open" ? this.shape("open") : reload && !planted ? this.leftShape(grip, reload) : grip.left.fingers;
     for (let i = 0; i < GRIP_JOINTS; i += 1) {
       const index = i - INDEX_JOINT;
       const isIndex = index >= 0 && index < 3;
@@ -100,6 +102,22 @@ export class GripFingers {
     if (!IK_DEBUG_ENABLED) return;
     const { Right, Left } = this.hands;
     recordJitterFrame(gun, right, left, Right.map(({ bone }) => bone), Left.map(({ bone }) => bone), dt);
+  }
+
+  /** Empty hands of the body motion, laid on by `weight`: loose fists, the left one flat on a block by `open`. */
+  loose(open: number, weight: number): void {
+    const fist = this.get("arc");
+    if (!fist) return;
+    this.fresh = false;
+    const { Right, Left } = this.hands;
+    const flat = this.shape("open");
+    for (let i = 0; i < GRIP_JOINTS; i += 1) {
+      const index = i - INDEX_JOINT;
+      Left[i].pose.copy(fist.left.fingers[i]).slerp(flat[i], open);
+      Right[i].pose.copy(index >= 0 && index < 3 ? fist.trigger[index] : fist.right.fingers[i]);
+      lay(Left[i], weight);
+      lay(Right[i], weight);
+    }
   }
 
   /** Nothing in the hands: the clip or the motion has the fingers again. */

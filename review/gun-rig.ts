@@ -28,4 +28,4 @@ export function useGlb(url: string | null): GlbState {
   return loaded.scene ? { status: "ready", scene: loaded.scene } : { status: "error" };
 }
 
-export { buildGunRig, setGunRigScoped, type GunRig } from "../src/game/weapons/gun-rig";
+export { buildGunRig, type GunRig } from "../src/game/weapons/gun-rig";

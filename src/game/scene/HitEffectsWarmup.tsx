@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import type * as THREE from "three";
 import { HPBar } from "../Targets";
+import { createSightWarmup } from "./runtime/sight-glass";
 import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzzle-flash";
 
 /** Frames the warm-up stays in the scene; the first ones are under the fade-in. */
@@ -20,6 +21,7 @@ export function HitEffectsWarmup() {
   const groupRef = useRef<THREE.Group>(null);
   const framesRef = useRef(0);
   const [done, setDone] = useState(false);
+  const [sight] = useState(createSightWarmup);
 
   useFrame(({ camera }) => {
     const group = groupRef.current;
@@ -35,6 +37,8 @@ export function HitEffectsWarmup() {
       <HPBar hp={1} maxHp={2} />
       {/* The gun that carries the flash may still be hidden (a scope, a holster). */}
       <mesh geometry={muzzleFlashGeometry} material={muzzleFlashMaterial} dispose={null} />
+      {/* The first look through a sight. */}
+      {sight.map((object) => <primitive key={object.uuid} object={object} dispose={null} />)}
     </group>
   );
 }

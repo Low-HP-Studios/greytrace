@@ -61,7 +61,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 function copyGun(gun: LoadedGun): LoadedGun {
   const hand = gun.hand.clone(true);
   const root = hand.children[0] as THREE.Group;
-  return { ...gun, hand, rig: { ...gun.rig, root, opticBody: [], scopeHidden: [] }, parts: createGunParts(root, gun.id) };
+  return { ...gun, hand, rig: { ...gun.rig, root, opticBody: [] }, parts: createGunParts(root, gun.id) };
 }
 
 type BonePose = { bone: THREE.Bone; position: THREE.Vector3; quaternion: THREE.Quaternion };
@@ -322,7 +322,7 @@ export class LabRig {
       : null;
     updateCharacterWeaponMesh(
       gunGroup, guns, null, this.weapon.getSwitchState(now), this.anchor,
-      DEFAULT_GAME_SETTINGS.weaponAlignment, firstPerson, firstPerson ? this.input.aim : 0, camera, "slotA", firstPerson, attach, scale, false,
+      DEFAULT_GAME_SETTINGS.weaponAlignment, firstPerson, firstPerson ? this.input.aim : 0, camera, "slotA", firstPerson, attach, scale,
       placement,
     );
     beginStanceFrame(handDt);
