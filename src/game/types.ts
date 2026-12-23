@@ -88,7 +88,7 @@ export type StatsBarMode = 'off' | 'fps' | 'full';
 
 export type HudOverlayToggles = {
   statsBar: StatsBarMode;
-  /** The stance figure, bottom middle (hud/StanceSign.tsx). */
+  /** The stance figure, lower left (hud/StanceSign.tsx). */
   stanceSign: boolean;
 };
 
