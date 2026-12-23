@@ -1,0 +1,184 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { loadModule } from "../scripts/load-module.mjs";
+
+const { GUN_RELOADS, getPlan } = await loadModule("/src/game/weapons/reloads/index.ts");
+const { getWeapon, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
+const plans = await loadModule("/src/game/weapons/reloads/plan.ts");
+const { throwOut, bringIn, seat, pull, backToGrip } = await loadModule("/src/game/weapons/reloads/pieces.ts");
+const { GRIP, MAG, SPARE, NO_POSE, PARTS_AT_REST, PlanBuilder, held, evalPose, evalHand, evalScalar, evalThing, partsAt, isPouch } = plans;
+
+const wholeMs = (gun, rounds) => gun.reloadMs + (gun.reloadRoundMs ?? 0) * rounds;
+
+/** Every plan of every gun: [name, plan, gun, its reloads]. */
+function* all() {
+  for (const id of WEAPON_IDS) {
+    const gun = getWeapon(id);
+    const own = GUN_RELOADS[id];
+    const loads = gun.reloadRoundMs ? [1, 2, 3, 4, 5] : [gun.magazine];
+    for (const rounds of loads) {
+      const need = { ms: wholeMs(gun, rounds), rounds, open: false };
+      yield [`${id} empty ${rounds}`, getPlan(id, "empty", need), gun, own];
+      if (loads.length === 1 || rounds < gun.magazine) yield [`${id} tactical ${rounds}`, getPlan(id, "tactical", need), gun, own];
+    }
+    const whole = { ms: wholeMs(gun, gun.magazine), rounds: gun.magazine, open: false };
+    yield [`${id} empty, open`, getPlan(id, "empty", { ...whole, open: true }), gun, own];
+    yield [`${id} action`, getPlan(id, "action", whole), gun, own];
+    yield [`${id} inspect`, getPlan(id, "inspect", { ms: own.inspectMs, rounds: 0, open: false }), gun, own];
+    if (own.stroke) yield [`${id} stroke`, getPlan(id, "stroke", { ms: gun.fireIntervalMs, rounds: 0, open: false }), gun, own];
+  }
+}
+
+const pose = () => ({ ...NO_POSE });
+/** Where a hand is at `t`. */
+function handAt(moves, t) {
+  const out = { from: GRIP, to: GRIP, blend: 0, bend: null };
+  evalHand(moves, t, out);
+  return out;
+}
+/** How often a track sets off from its rest or from being open. */
+function pulls(keys) {
+  let count = 0;
+  for (let i = 1; i < keys.length; i += 1) if (keys[i].v > keys[i - 1].v && keys[i - 1].v === 0) count += 1;
+  return count;
+}
+
+test("every plan starts and ends with both hands on the gun and the gun at rest", () => {
+  for (const [name, plan] of all()) {
+    for (const keys of [plan.view, plan.body]) {
+      if (keys.length === 0) continue;
+      const end = pose();
+      assert.ok(Math.abs(evalPose(keys, 1, end)) < 1e-9, name);
+      for (const key of Object.keys(NO_POSE)) assert.ok(Math.abs(end[key]) < 1e-9, `${name}: ${key} at the end`);
+      if (plan.kind !== "action") {
+        evalPose(keys, 0, end);
+        for (const key of Object.keys(NO_POSE)) assert.ok(Math.abs(end[key]) < 1e-9, `${name}: ${key} at the start`);
+      }
+    }
+    for (const moves of [plan.left, plan.right]) {
+      const last = handAt(moves, 1);
+      assert.equal(last.to, GRIP, `${name}: a hand ends at ${last.to}`);
+      assert.ok(last.from === GRIP || last.blend === 1, name);
+    }
+    for (const [part, keys] of Object.entries(plan.parts)) assert.equal(evalScalar(keys, 1), 0, `${name}: ${part} is not closed`);
+    for (const track of plan.things) {
+      const { node, state } = track;
+      evalThing(track, 1, plan.ms);
+      if (node === MAG) assert.ok(state.mode === "track" && Math.hypot(state.x, state.y, state.z) < 1e-9, `${name}: ${node} is not in its place`);
+      if (node === SPARE) assert.equal(state.mode, "hidden", `${name}: the copy is left over`);
+    }
+    assert.ok(plan.settled > 0 && plan.settled <= 1, name);
+  }
+});
+
+test("the hands only go to stations the gun has", () => {
+  for (const [name, plan, , own] of all()) {
+    // "mag" and "spare" are found on the model (weapons/reload-rig.ts).
+    const known = new Set([GRIP, "mag", ...(own.spareMag ? ["spare"] : []), ...Object.keys(own.stations)]);
+    const used = [...plan.left, ...plan.right].map(({ station }) => station);
+    for (const { keys } of plan.things) for (const key of keys) if (key.mode === "hand") used.push(key.station);
+    for (const station of used) assert.ok(known.has(station) || isPouch(station), `${name}: no station "${station}"`);
+  }
+});
+
+test("hand moves follow one another and every time is in the plan", () => {
+  for (const [name, plan] of all()) {
+    for (const moves of [plan.left, plan.right]) {
+      moves.forEach(({ from, to }, i) => {
+        assert.ok(from <= to + 1e-9 && to <= 1 + 1e-9, `${name}: move ${i}`);
+        if (i > 0) assert.ok(moves[i - 1].to <= from + 1e-9, `${name}: move ${i} begins before the last one is done`);
+      });
+    }
+    for (const { t } of plan.cues) assert.ok(t >= 0 && t <= 1, `${name}: a sound at ${t}`);
+  }
+});
+
+test("the rounds count at 50 to 75% of a reload with one magazine", () => {
+  for (const [name, plan, gun] of all()) {
+    if (plan.kind !== "empty" && plan.kind !== "tactical") {
+      assert.equal(plan.seats.length, 0, name);
+      continue;
+    }
+    if (gun.reloadRoundMs) continue;
+    assert.equal(plan.seats.length, 1, name);
+    assert.ok(plan.seats[0] >= 0.5 && plan.seats[0] <= 0.75, `${name}: ${plan.seats[0]}`);
+  }
+});
+
+test("bolt, handle, slide and pump are worked once at most, and only when the gun was empty", () => {
+  for (const [name, plan] of all()) {
+    for (const part of ["bolt", "pump"]) {
+      const keys = plan.parts[part];
+      const count = pulls(keys);
+      if (plan.kind === "tactical") assert.equal(keys.some(({ v }) => v > 0), false, `${name}: ${part}`);
+      else assert.ok(count <= 1, `${name}: ${part} is worked ${count} times`);
+    }
+  }
+});
+
+test("what a stopped reload leaves to do is the end of the whole one", () => {
+  for (const id of WEAPON_IDS) {
+    const gun = getWeapon(id);
+    const need = { ms: wholeMs(gun, gun.magazine), rounds: gun.magazine, open: false };
+    const whole = getPlan(id, "empty", need);
+    const rest = getPlan(id, "action", need);
+    assert.ok(rest.ms > 0 && rest.ms < whole.ms / 2 + 1, `${id}: ${rest.ms} of ${whole.ms}`);
+    // The parts begin as that plan leaves them, and it says so for a gun that stands and waits.
+    const at = partsAt(rest, 0, { ...PARTS_AT_REST });
+    for (const part of Object.keys(PARTS_AT_REST)) assert.ok(Math.abs(at[part] - rest.start[part]) < 1e-9, `${id}: ${part}`);
+  }
+});
+
+test("a reload stopped by a click goes on from where everything stands the same", () => {
+  let found = 0;
+  for (const [name, plan] of all()) {
+    if (!plan.stop) continue;
+    found += 1;
+    const { after, to } = plan.stop;
+    assert.equal(after.length, plan.seats.length, name);
+    for (const from of after) {
+      if (from >= to) continue;
+      const a = pose();
+      const b = pose();
+      const w = evalPose(plan.view, from, a) - evalPose(plan.view, to, b);
+      assert.ok(Math.abs(w) < 1e-6, name);
+      for (const key of Object.keys(NO_POSE)) assert.ok(Math.abs(a[key] - b[key]) < 1e-6, `${name}: ${key} at ${from}`);
+      const placeOf = ({ from, to, blend }) => (blend >= 1 - 1e-6 ? to : blend <= 1e-6 ? from : `${from}>${to}`);
+      assert.equal(placeOf(handAt(plan.left, from)), placeOf(handAt(plan.left, to)), `${name}: the left hand at ${from}`);
+      for (const [part, keys] of Object.entries(plan.parts)) assert.ok(Math.abs(evalScalar(keys, from) - evalScalar(keys, to)) < 1e-6, `${name}: ${part}`);
+    }
+  }
+  assert.ok(found > 0, "the Breach has one");
+});
+
+test("a third-person inspect is smaller", () => {
+  const most = (keys) => Math.max(...keys.map(({ roll, pitch, yaw }) => Math.max(Math.abs(roll), Math.abs(pitch), Math.abs(yaw))));
+  for (const [name, plan] of all()) if (plan.kind === "inspect") assert.ok(most(plan.body) < most(plan.view) * 0.7, name);
+});
+
+test("the pieces make a reload with two magazines, two poses and the right hand on a bolt", () => {
+  const drop = 0.1;
+  const b = new PlanBuilder("empty", 2000);
+  b.view(0, NO_POSE).view(0.12, held(10, 20, 10)).view(0.6, held(10, 20, 10)).view(0.72, held(-10, 5, 0)).view(0.88, held(-10, 5, 0)).view(1, NO_POSE);
+  throwOut(b, 0.1, { by: [-1, 1, 0], spin: [0, 0, 300] });
+  bringIn(b, { take: 0.2, go: 0.25, well: 0.5 }, { drop, node: SPARE });
+  b.left(0.05, 0.2, "chest");
+  seat(b, { from: 0.55, to: 0.62 }, { drop, node: SPARE });
+  backToGrip(b, 0.63, 0.7);
+  pull(b, { go: 0.68, grab: 0.74, back: 0.79, letGo: 0.82, home: 0.86 }, { station: "knob", hand: "right" });
+  backToGrip(b, 0.87, 0.95, "right");
+  const plan = b.done();
+  const thing = (node, t) => {
+    const track = plan.things.find((other) => other.node === node);
+    evalThing(track, t, plan.ms);
+    return track.state;
+  };
+  assert.deepEqual([thing(MAG, 0.05).mode, thing(MAG, 0.2).mode, thing(MAG, 0.4).mode, thing(MAG, 0.7).mode], ["track", "thrown", "hidden", "track"]);
+  assert.ok(Math.abs(thing(MAG, 0.2).sinceMs - 200) < 1e-6);
+  assert.deepEqual([thing(SPARE, 0.1).mode, thing(SPARE, 0.4).mode, thing(SPARE, 0.6).mode, thing(SPARE, 0.7).mode], ["hidden", "hand", "track", "hidden"]);
+  assert.equal(handAt(plan.right, 0.8).to, "knob");
+  assert.equal(handAt(plan.left, 0.8).to, GRIP);
+  assert.equal(evalScalar(plan.parts.bolt, 0.8), 1);
+  assert.equal(plan.seats.length, 1);
+  assert.equal(plan.pushes.length, 1);
+});

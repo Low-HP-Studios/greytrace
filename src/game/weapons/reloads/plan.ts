@@ -309,6 +309,10 @@ export class PlanBuilder {
     const { plan } = this;
     plan.settled = settled;
     if (plan.view.length === 0) this.view(0, NO_POSE);
+    // A thing is where it always is until its first key.
+    for (const { node, keys } of plan.things) {
+      if (!keys.some(({ t }) => t <= 0)) keys.push(thingKey(0, "track", node, {}));
+    }
     if (plan.body.length === 0) {
       const share = this.bodyShare;
       for (const { t, w, roll, pitch, yaw } of plan.view) {
