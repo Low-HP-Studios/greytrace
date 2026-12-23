@@ -220,7 +220,7 @@ function recordSounds() {
   let lastTrigger: unknown = null;
   for (const name of Object.getOwnPropertyNames(Object.getPrototypeOf(audio))) {
     const method = audio[name];
-    if (!/^(play|stop|cancel|end|updateGun)[A-Z]/.test(name) || typeof method !== "function") continue;
+    if (!/^(play|resume|stop|cancel|end|updateGun)[A-Z]/.test(name) || typeof method !== "function") continue;
     audio[name] = (...args: unknown[]) => {
       // Called every frame: only its changes count.
       if (name !== "updateGunSounds" || args[0] !== lastTrigger) {

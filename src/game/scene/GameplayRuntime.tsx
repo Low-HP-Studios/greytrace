@@ -50,6 +50,7 @@ import {
   type WeaponSlotId,
   type WeaponShotEvent,
   WeaponSystem,
+  type WeaponSwitchState,
 } from "../Weapon";
 import type {
   GameSettings,
@@ -131,7 +132,6 @@ import {
   updateCharacterWeaponMesh,
   resolveDisplayedSlot,
   resolveSwitchPoseBlend,
-  shouldShowBackWeapon,
 } from "./runtime/weapon-visuals";
 import {
   applyReloadGunPose,
@@ -556,6 +556,14 @@ export const GameplayRuntime = forwardRef<
   const bulletHittableMeshesRef = useRef<THREE.Object3D[]>([]);
   const bulletHittableMeshesDirtyRef = useRef(true);
   const lastSniperRechamberActiveRef = useRef<boolean | null>(null);
+  /** The switch state of the last frame. */
+  const lastSwitchRef = useRef<WeaponSwitchState>({
+    active: false,
+    shownSlot: null,
+    toSlot: null,
+    lowered: 0,
+    remainingMs: 0,
+  });
   const lastReloadActiveRef = useRef<boolean | null>(null);
   const lastReloadWeaponKindRef = useRef<WeaponKind | null>(null);
   const characterWeaponAttachBoneRef = useRef<THREE.Bone | null>(null);
@@ -952,31 +960,20 @@ export const GameplayRuntime = forwardRef<
   const handleAction = useCallback(
     (action: string) => {
       const weapon = weaponRef.current;
-      if (action === "equipRifle") {
-        audioRef.current.cancelReload();
-        audioRef.current.stopReloadCues();
-        audioRef.current.cancelSniperShelling();
-        audioRef.current.endGunRun(true);
-        weapon.setActiveSlot("slotA");
-        emitPlayerSnapshot();
-        return;
-      }
-      if (action === "equipSniper") {
-        audioRef.current.cancelReload();
-        audioRef.current.stopReloadCues();
-        audioRef.current.cancelSniperShelling();
-        audioRef.current.endGunRun(true);
-        weapon.setActiveSlot("slotB");
-        emitPlayerSnapshot();
-        return;
-      }
-      if (action === "unarm") {
-        audioRef.current.cancelReload();
-        audioRef.current.stopReloadCues();
-        audioRef.current.cancelSniperShelling();
-        audioRef.current.endGunRun(true);
-        weapon.unarm(gameNow());
-        emitPlayerSnapshot();
+      if (action === "equipRifle" || action === "equipSniper" || action === "unarm") {
+        const nowMs = gameNow();
+        const boltOpen = weapon.getSniperRechamberState(nowMs).active;
+        const switched = action === "unarm"
+          ? weapon.unarm(nowMs)
+          : weapon.setActiveSlot(action === "equipRifle" ? "slotA" : "slotB", nowMs);
+        // The key of the gun already in hand cuts nothing, so its sounds go on.
+        if (switched) {
+          audioRef.current.cancelReload();
+          audioRef.current.stopReloadCues();
+          audioRef.current.cancelSniperShelling();
+          audioRef.current.endGunRun(boltOpen);
+          emitPlayerSnapshot();
+        }
         return;
       }
       if (action === "reload") {
@@ -1227,6 +1224,10 @@ export const GameplayRuntime = forwardRef<
     );
     const sniperRechamber = weapon.getSniperRechamberState(nowMs);
     const previousSniperRechamberActive = lastSniperRechamberActiveRef.current;
+    if (sniperRechamber.active && !previousSniperRechamberActive && lastSwitchRef.current.active) {
+      // The gun is back up after a switch that cut its bolt cycle.
+      audio.resumeBolt(weapon.getActiveWeaponId(), weapon.getBoltElapsedMs(nowMs));
+    }
     if (previousSniperRechamberActive !== sniperRechamber.active) {
       lastSniperRechamberActiveRef.current = sniperRechamber.active;
       sniperRechamberCallbackRef.current(sniperRechamber);
@@ -2230,6 +2231,9 @@ export const GameplayRuntime = forwardRef<
     playerMotion.keepFeetUp();
 
     const switchState = weapon.getSwitchState(nowMs);
+    // A pump still sounding stops as its gun leaves the hands.
+    if (switchState.shownSlot !== lastSwitchRef.current.shownSlot) audio.endGunRun(true);
+    lastSwitchRef.current = switchState;
     const handBone = characterWeaponAttachBoneRef.current;
     let characterWeaponAnchor = characterWeaponAnchorRef.current;
     if (handBone) {
@@ -2253,7 +2257,7 @@ export const GameplayRuntime = forwardRef<
     // ── Weapon stance: where the gun goes before the arms are solved ──
     const stanceSkeleton = stanceSkeletonRef.current;
     const stanceBlend = stanceBlendRef.current;
-    const stanceSlot = resolveDisplayedSlot(weapon, switchState, forcedDisplaySlot);
+    const stanceSlot = resolveDisplayedSlot(switchState, forcedDisplaySlot);
     const stanceGun = stanceSlot ? gunsRef.current[stanceSlot] : null;
     const pistolHeld = stanceGun !== null && !isShoulderedStance(stanceGun.stance);
     stanceBlend.pistolHeld = pistolHeld;
@@ -2338,7 +2342,6 @@ export const GameplayRuntime = forwardRef<
       characterWeaponRef.current,
       gunsRef.current,
       characterMuzzleRef.current,
-      weapon,
       switchState,
       characterWeaponAnchor,
       weaponAlignment,
@@ -2470,6 +2473,7 @@ export const GameplayRuntime = forwardRef<
       reloadFrame.active ? reloadFrame : null,
       dryFires,
       displayedSlotAmmo <= 0,
+      weapon.getBoltElapsedMs(nowMs),
     );
 
     // ── Arms onto the gun: right palm on the grip, left on socket_hand_l ──
@@ -2877,11 +2881,7 @@ export const GameplayRuntime = forwardRef<
     }
 
     const worldState = weapon.getWorldState();
-    const displayedSlot = resolveDisplayedSlot(
-      weapon,
-      switchState,
-      forcedDisplaySlot,
-    );
+    const displayedSlot = resolveDisplayedSlot(switchState, forcedDisplaySlot);
     const showBackSlots = presentation.phase === "playing" && !firstPerson;
     const backWeaponAttach = backWeaponAttachRef.current;
     const slingBone = characterBackBoneRef.current;
@@ -2922,7 +2922,7 @@ export const GameplayRuntime = forwardRef<
     const showBackSlotA =
       (slotAOnThigh ? showThigh : showBackSlots && backWeaponAttach !== null) &&
       worldState.loadout.slotA.hasWeapon &&
-      shouldShowBackWeapon("slotA", displayedSlot, switchState);
+      displayedSlot !== "slotA";
     updateBackWeaponMesh(
       backSlotARef.current,
       showBackSlotA,
@@ -2938,7 +2938,7 @@ export const GameplayRuntime = forwardRef<
       backSlotBRef.current,
       (slotBOnThigh ? showThigh : showBackSlots && backWeaponAttach !== null) &&
         worldState.loadout.slotB.hasWeapon &&
-        shouldShowBackWeapon("slotB", displayedSlot, switchState),
+        displayedSlot !== "slotB",
       switchState,
       1,
       slotBOnThigh ? thighAnchor : backWeaponAnchor,

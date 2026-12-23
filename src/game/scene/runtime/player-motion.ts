@@ -209,7 +209,7 @@ export class PlayerMotion {
     return (speed + (aimed - speed) * aim) * share;
   }
 
-  /** A gun is in the hands, or one is on its way out and the other in. */
+  /** `WeaponSystem.isArmed`. */
   armed: () => boolean = () => false;
 
   /** Whether the motion can pose the body; `known`: it is doing something the motion knows. */

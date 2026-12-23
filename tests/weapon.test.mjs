@@ -167,3 +167,225 @@ test("an empty magazine reloads by itself", () => {
   range.run(reloadMs);
   assert.equal(range.ammo(), magazine);
 });
+
+/** The Arc (or another gun) and the Wren, with the Arc up. */
+function holdTwo(primary = "arc", fps = 60) {
+  const range = hold(primary, fps);
+  const { weapon } = range;
+  weapon.equipSlotWithWeapon("slotB", "wren", { infiniteReserveAmmo: true });
+  const press = {
+    1: () => weapon.setActiveSlot("slotA", range.now),
+    2: () => weapon.setActiveSlot("slotB", range.now),
+    3: () => weapon.unarm(range.now),
+  };
+  const slots = { 1: "slotA", 2: "slotB", 3: null };
+  return {
+    ...range,
+    get now() { return range.now; },
+    run: range.run,
+    press: (key) => press[key](),
+    state: () => weapon.getSwitchState(range.now),
+    /** Everything that tells which gun is up agrees on `key`. */
+    settledOn(key, note = "") {
+      const state = weapon.getSwitchState(range.now);
+      const loadout = weapon.getLoadoutState();
+      assert.equal(state.active, false, `${note}: still switching`);
+      assert.equal(state.shownSlot, slots[key], `${note}: held gun`);
+      assert.equal(weapon.getRaisedSlot(), slots[key], `${note}: raised gun`);
+      assert.equal(loadout.weaponRaised, slots[key] !== null, `${note}: HUD shows a gun`);
+      if (slots[key]) assert.equal(loadout.activeSlot, slots[key], `${note}: HUD's gun`);
+      assert.equal(weapon.getFireState(range.now).reason, slots[key] ? "none" : "noWeapon", `${note}: fire block`);
+    },
+  };
+}
+
+const LONGEST_SWITCH_MS = 900;
+
+test("the last gun key wins, whatever the time between the presses", () => {
+  for (const first of [1, 2, 3]) {
+    for (const second of [1, 2, 3]) {
+      for (const third of [1, 2, 3]) {
+        for (let gapMs = 0; gapMs <= 700; gapMs += 50) {
+          const range = holdTwo();
+          range.press(first);
+          range.run(gapMs);
+          range.press(second);
+          range.run(gapMs);
+          range.press(third);
+          range.run(LONGEST_SWITCH_MS);
+          range.settledOn(third, `${first} ${second} ${third}, ${gapMs} ms apart`);
+        }
+      }
+    }
+  }
+});
+
+test("the gun in the hands never jumps, and is only swapped when it is down", () => {
+  const FPS = 240;
+  const fastest = 1000 / FPS / 200;
+  for (const keys of [[2, 1], [2, 3], [3, 1], [3, 2], [2, 1, 2], [3, 1, 3], [2, 3, 1], [2, 1, 3, 2]]) {
+    for (let gapMs = 25; gapMs <= 600; gapMs += 25) {
+      const range = holdTwo("arc", FPS);
+      let last = range.state();
+      const watch = (ms) => {
+        for (let t = 0; t < ms; t += 1000 / FPS) {
+          range.run(1000 / FPS);
+          const state = range.state();
+          const note = `${keys} every ${gapMs} ms, at ${t.toFixed(0)}`;
+          if (state.shownSlot === last.shownSlot && state.shownSlot !== null) {
+            assert.ok(Math.abs(state.lowered - last.lowered) <= fastest + 1e-6, `${note}: ${last.lowered} to ${state.lowered}`);
+          } else if (state.shownSlot !== last.shownSlot) {
+            if (last.shownSlot) assert.ok(last.lowered >= 1 - fastest - 1e-6, `${note}: gone at ${last.lowered}`);
+            if (state.shownSlot) assert.ok(state.lowered >= 1 - fastest - 1e-6, `${note}: there at ${state.lowered}`);
+          }
+          last = state;
+        }
+      };
+      for (const key of keys) {
+        range.press(key);
+        const { shownSlot, lowered } = range.state();
+        if (last.shownSlot) {
+          assert.equal(shownSlot, last.shownSlot);
+          assert.ok(Math.abs(lowered - last.lowered) < 1e-6, `${keys}: a key moves nothing by itself`);
+        }
+        watch(gapMs);
+      }
+      watch(LONGEST_SWITCH_MS);
+    }
+  }
+});
+
+test("a gun that was only on its way down is back as fast as it left", () => {
+  for (const away of [2, 3]) {
+    const range = holdTwo();
+    range.press(away);
+    range.run(100);
+    range.press(1);
+    assert.ok(Math.abs(range.state().remainingMs - 100) < 1e-6, `${range.state().remainingMs} ms`);
+    range.run(117);
+    range.settledOn(1);
+  }
+});
+
+test("a whole switch takes the time to put one gun away and draw the other", () => {
+  const range = holdTwo();
+  range.press(2);
+  assert.equal(range.state().remainingMs, 200 + getWeapon("wren").equipMs);
+  range.run(LONGEST_SWITCH_MS);
+  range.press(3);
+  assert.equal(range.state().remainingMs, 200);
+  range.run(LONGEST_SWITCH_MS);
+  range.press(1);
+  assert.equal(range.state().remainingMs, getWeapon("arc").equipMs);
+});
+
+test("the key of the gun already in hand changes nothing, also in a reload", () => {
+  const range = holdTwo();
+  assert.equal(range.press(1), false);
+  click(range);
+  range.run(100);
+  range.weapon.beginReload(range.now);
+  range.run(300);
+  assert.equal(range.press(1), false);
+  assert.equal(range.weapon.isReloading(range.now), true);
+});
+
+test("a switch cuts a reload, and none starts before it is over", () => {
+  const range = holdTwo();
+  const { magazine } = getWeapon("arc");
+  click(range);
+  range.run(100);
+  range.weapon.beginReload(range.now);
+  range.run(1000);
+  range.press(2);
+  assert.equal(range.weapon.isReloading(range.now), false);
+  assert.equal(range.weapon.beginReload(range.now), false);
+  range.run(100);
+  range.press(1);
+  range.run(200);
+  range.settledOn(1);
+  assert.equal(range.ammo(), magazine - 1);
+});
+
+test("a bolt cycle cut by a switch goes on when the gun is back", () => {
+  const { rechamberMs } = getWeapon("kestrel");
+  for (const gapMs of [100, 1500]) {
+    const range = holdTwo("kestrel");
+    const { weapon } = range;
+    click(range);
+    range.run(500);
+    const done = weapon.getBoltElapsedMs(range.now);
+    range.press(2);
+    assert.equal(weapon.getSniperRechamberState(range.now).active, false);
+    range.run(50);
+    assert.equal(weapon.getBoltElapsedMs(range.now), done, "the bolt stands still on the way down");
+    range.run(gapMs);
+    range.press(1);
+    range.run(Math.ceil(range.state().remainingMs / (1000 / 60)) * (1000 / 60));
+    assert.equal(weapon.getFireState(range.now).reason, "sniperRechamber");
+    const left = weapon.getSniperRechamberState(range.now).remainingMs;
+    assert.ok(Math.abs(left - (rechamberMs - done)) < 17, `${left} ms left of ${rechamberMs - done}`);
+    range.run(left + 20);
+    range.settledOn(1);
+    click(range);
+    range.run(50);
+    assert.equal(range.shots.length, 2);
+  }
+});
+
+test("a gun just drawn is not held up by the other gun's last shot", () => {
+  const range = holdTwo("kestrel");
+  click(range);
+  range.run(50);
+  range.press(2);
+  range.run(200 + getWeapon("wren").equipMs + 20);
+  range.settledOn(2);
+  click(range);
+  range.run(20);
+  assert.equal(range.shots.length, 2);
+});
+
+test("a quick switch and back neither fires nor forgets the spray", () => {
+  const range = holdTwo();
+  weaponPress(range);
+  range.run(1000);
+  const fired = range.shots.length;
+  range.press(2);
+  range.run(50);
+  range.press(1);
+  range.run(40);
+  assert.equal(range.shots.length, fired);
+  range.run(100);
+  assert.ok(range.shots.length > fired, "the held trigger goes on");
+  assert.ok(range.shots[fired].shotIndex > 5, `spray at ${range.shots[fired].shotIndex}`);
+});
+
+test("picking another gun in the middle of a switch ends it on the wanted one", () => {
+  const range = holdTwo();
+  range.press(2);
+  range.run(50);
+  range.weapon.equipSlotWithWeapon("slotA", "forge", { infiniteReserveAmmo: true });
+  range.settledOn(2);
+});
+
+test("the hands count as armed until the gun is away, and again once one is drawn", () => {
+  const range = holdTwo();
+  const armed = () => {
+    range.state();
+    return range.weapon.isArmed();
+  };
+  range.press(3);
+  range.run(100);
+  assert.equal(armed(), true);
+  range.press(1);
+  range.run(50);
+  assert.equal(armed(), true);
+  range.press(3);
+  range.run(LONGEST_SWITCH_MS);
+  assert.equal(armed(), false);
+  range.press(2);
+  range.run(100);
+  assert.equal(armed(), false);
+  range.run(LONGEST_SWITCH_MS);
+  assert.equal(armed(), true);
+});

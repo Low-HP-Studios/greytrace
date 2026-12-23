@@ -268,7 +268,9 @@ export class GunPartAnimator {
    * none); `shots` are this frame's shot events; `triggerHeld` the fire input;
    * `reload` the reload choreography of this gun (null when it isn't
    * reloading); `dryFires` this frame's empty trigger pulls; `magEmpty` that
-   * its magazine is empty (pistol slides lock back).
+   * its magazine is empty (pistol slides lock back); `boltElapsedMs` how far a
+   * bolt gun's cycle has come (a switch can hold it up; by default the time
+   * since its shot).
    */
   update(
     parts: GunParts | null,
@@ -278,6 +280,7 @@ export class GunPartAnimator {
     reload: ReloadFrame | null,
     dryFires: readonly GunPartDryFire[] = [],
     magEmpty = false,
+    boltElapsedMs?: number,
   ) {
     this.switchTo(parts);
     if (!parts) return;
@@ -292,7 +295,7 @@ export class GunPartAnimator {
     for (const dry of dryFires) {
       if (dry.weaponId === parts.id) this.lastDryFireMs = dry.timestamp;
     }
-    if (!Number.isFinite(this.lastShotMs) && !Number.isFinite(this.lastDryFireMs) && reload === null) {
+    if (!Number.isFinite(this.lastShotMs) && !Number.isFinite(this.lastDryFireMs) && reload === null && !(boltElapsedMs! < Infinity)) {
       resetGunParts(parts);
       return;
     }
@@ -319,9 +322,9 @@ export class GunPartAnimator {
       let back: number;
       let recoilBackMs = 0;
       if (parts.id === "kestrel") {
-        back = stroke(since, KESTREL_BOLT);
+        back = stroke(boltElapsedMs ?? since, KESTREL_BOLT);
       } else if (parts.id === "pike" || definition.fireMode === "bolt") {
-        back = stroke(since, PIKE_BOLT);
+        back = stroke(boltElapsedMs ?? since, PIKE_BOLT);
       } else {
         const intervalMs = definition.burst ? definition.burst.intervalMs : definition.fireIntervalMs;
         const cycleMs = Math.min(BOLT_CYCLE_MAX_MS, intervalMs * BOLT_CYCLE_FRACTION);
