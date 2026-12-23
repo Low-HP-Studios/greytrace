@@ -63,7 +63,7 @@ def solve(gun, spec, hands, scale, cache):
             if spec.get("over_right", False):
                 bones = grip.bones(grip.x)
                 out["right_solid"] = Solid(hands[side].skin(bones)[hands[side].faces], low, high)
-            out["trigger"] = trigger(grip, spec["trigger"])
+            out["trigger"] = trigger(grip, spec[side]["trigger"])
     return out
 
 
@@ -124,7 +124,7 @@ def main():
         }
         for gun in filter(None, a.gun.split(",")):
             t = time.time()
-            spec = specs.for_body(gun, body) if hasattr(specs, "for_body") else specs.GRIPS[gun]
+            spec = specs.for_body(gun, body)
             held = solve(gun, spec, hands, size, a.cache)
             entry = data[gun] = {}
             for side in ("right", "left"):
