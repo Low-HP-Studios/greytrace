@@ -20,6 +20,8 @@ export type GunWait = Readonly<{ startedAt: number; durationMs: number }>;
 export type LoadoutHud = Readonly<{
   /** The gun of the last gun key, from the key press on; null: empty hands. */
   wanted: WeaponSlotId | null;
+  /** The gun of the last gun key, also once the hands are empty. */
+  lastGun: WeaponSlotId;
   slotA: HudGun;
   slotB: HudGun;
   /** A switch or a reload. The bolt has its own ring (RechamberRing.tsx). */
@@ -31,7 +33,14 @@ const NO_GUN: HudGun = { gun: null, rounds: 0, magazine: 0 };
 /** The same wait, worked out in two frames, ends this close together (ms). */
 const SAME_END_MS = 1;
 
-let hud: LoadoutHud = { wanted: null, slotA: NO_GUN, slotB: NO_GUN, wait: null, stance: "stand" };
+let hud: LoadoutHud = {
+  wanted: null,
+  lastGun: "slotA",
+  slotA: NO_GUN,
+  slotB: NO_GUN,
+  wait: null,
+  stance: "stand",
+};
 const listeners = new Set<() => void>();
 
 function nextGun(previous: HudGun, slot: WeaponLoadoutState["slotA"]): HudGun {
@@ -74,7 +83,7 @@ export function publishLoadoutHud(
   ) {
     return;
   }
-  hud = { wanted, slotA, slotB, wait, stance };
+  hud = { wanted, lastGun: wanted ?? hud.lastGun, slotA, slotB, wait, stance };
   for (const listener of listeners) listener();
 }
 

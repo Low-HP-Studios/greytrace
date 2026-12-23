@@ -11,8 +11,8 @@ import "./gun-hud.css";
 /** At this share of the magazine or less the number turns to the warning colour. */
 const LOW_SHARE = 0.25;
 
-/** Where a row stands: the big place at the bottom, or small above it. */
-type RowPlace = "held" | "above" | "top" | "away";
+/** Where a row stands: big at the bottom, small in that same place (empty hands), or small above it. */
+type RowPlace = "held" | "resting" | "above";
 
 // Outlines made from our own models by scripts/weapons/make-marks.mjs.
 const markUrl = (gun: WeaponId) => `/assets/weapons/marks/${gun}.png`;
@@ -94,30 +94,18 @@ const GunRow = memo(function GunRow({
   );
 });
 
-const HandsRow = memo(function HandsRow({ held, keyCode }: { held: boolean; keyCode: string }) {
-  return (
-    <div className={`gun-row gun-row--hands is-${held ? "held" : "away"}`} aria-hidden={!held}>
-      <RowHead keyCode={keyCode} name="Unarmed" />
-      <svg className="gun-row__mark" viewBox="0 0 53 40" aria-hidden="true">
-        <path d="M2 14h13l6-5h22c3 0 4.5 1.7 4.5 3.6 0 1-.4 1.9-1 2.5 1.7.6 2.7 1.9 2.7 3.6 0 1.5-.8 2.8-2 3.4 1 .7 1.6 1.8 1.6 3 0 2-1.5 3.5-3.5 3.7.4.6.6 1.2.6 1.9 0 1.9-1.5 3.3-3.7 3.3H23l-8-4H2z" />
-        <path className="gaps" d="M31 15.5h15M31 21.7h16M31 27.9h13" />
-      </svg>
-    </div>
-  );
-});
-
 /**
  * Both carried guns, lower right, for as long as play is on. The gun of the
  * last gun key has the big place at the bottom from the first frame, the other
- * stands small above it; on a switch they slide past each other. Empty hands
- * take the big place too, with both guns above.
+ * stands small above it; on a switch they slide past each other. With empty
+ * hands both are small: the big one folds up, and its key and name stay put.
  */
 export const GunHud = memo(function GunHud({ keybinds }: { keybinds: ControlBindings }) {
-  const { wanted, slotA, slotB, wait } = useLoadoutHud();
+  const { wanted, lastGun, slotA, slotB, wait } = useLoadoutHud();
   useEffect(loadMarks, []);
 
   const placeOf = (slot: WeaponSlotId): RowPlace =>
-    slot === wanted ? "held" : slot === "slotA" && wanted === null ? "top" : "above";
+    slot === wanted ? "held" : slot === lastGun ? "resting" : "above";
   return (
     <div className="gun-hud" role="group" aria-label="Guns">
       <GunRow
@@ -132,7 +120,6 @@ export const GunHud = memo(function GunHud({ keybinds }: { keybinds: ControlBind
         keyCode={keybinds.equipSniper}
         wait={wanted === "slotB" ? wait : null}
       />
-      <HandsRow held={wanted === null} keyCode={keybinds.unarmSlot || keybinds.unarm} />
     </div>
   );
 });

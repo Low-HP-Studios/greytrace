@@ -67,6 +67,20 @@ test("the wanted gun is marked in the first frame, and the wait ends when it can
   }
 });
 
+test("empty hands keep the last gun's row, so no gun changes places", () => {
+  const { weapon, frame, run } = carry();
+  for (const slot of ["slotB", "slotA"]) {
+    weapon.setActiveSlot(slot, now);
+    run(1000);
+    weapon.unarm(now);
+    const hud = frame();
+    assert.equal(hud.wanted, null);
+    assert.equal(hud.lastGun, slot);
+    run(1000);
+    assert.equal(getLoadoutHud().lastGun, slot);
+  }
+});
+
 test("fast presses mark the last one, each with its own wait", () => {
   const { weapon, frame } = carry();
   weapon.setActiveSlot("slotB", now);
