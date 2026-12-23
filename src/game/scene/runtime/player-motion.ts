@@ -1,14 +1,18 @@
 import * as THREE from "three";
 import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
+import { keepFootOverFloor, lowestOfFoot } from "../../anim/foot-floor";
 import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
 import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
 import { PEEK_TRAVEL } from "../../anim/upper-body";
 import type { CharacterDefinition } from "../../characters";
+import type { BlockingVolume } from "../../map-layout";
 import { loadCharacterClipSet } from "../character-clip-set";
 import { CHARACTER_YAW_OFFSET } from "../scene-constants";
+import { MAX_SINK } from "./fp-body";
 import { firstFrameTurns, KeptPose } from "./kept-pose";
-import { createPeekRoom, type PeekRoom } from "./peek-room";
+import type { SlidePhase } from "../../PlayerController";
+import { clearPeekRoom, createPeekRoom, createPeekView, eyeRoomFor, findPeekRoom, type PeekRoom } from "./peek-room";
 import { createStanceSkeleton, resetStanceArmStretch, type StanceSkeleton } from "./weapon-stance";
 import { createWeaponHandAttach } from "./weapon-visuals";
 
@@ -41,6 +45,13 @@ const LOW_EYE = 1;
 const FALL_AHEAD_SECONDS = 0.2;
 const LEAST_EYE = 0.3;
 
+/** A slide that ends in a vault or in the air: its tilt goes in this time, and its dip, which has to be out before the obstacle (seconds). */
+const SLIDE_LEFT_SECONDS = 0.2;
+const DIP_LEFT_SECONDS = 0.05;
+
+/** The mouse moves in jolts: the speed of a turn is taken over about this time (seconds). */
+const TURN_RATE_SECONDS = 0.03;
+
 /** Going over between the clips and the motion: the body (seconds), and half the time for the eye. */
 const HAND_OVER_SECONDS = 0.2;
 const EYE_SECONDS = 0.11;
@@ -51,6 +62,7 @@ const LEAST_STEP_SECONDS = 0.13;
 /** The landing's own sound covers the feet for this long. */
 const AFTER_LANDING_SECONDS = 0.2;
 
+const wrapAngle = (angle: number) => angle - Math.PI * 2 * Math.round(angle / (Math.PI * 2));
 const FINGER = /Hand(Thumb|Index|Middle|Ring|Pinky)\d/;
 
 /** The fingers' hold on a gun, from the first frame of one of our own clips. */
@@ -64,6 +76,8 @@ export type PlayerMotionFrame = {
   position: THREE.Vector3;
   /** World velocity over the ground, x and z. */
   velocity: THREE.Vector2;
+  /** The same as the keys want it. */
+  wish: THREE.Vector2;
   verticalSpeed: number;
   grounded: boolean;
   sliding: boolean;
@@ -73,6 +87,8 @@ export type PlayerMotionFrame = {
   /** The peek the keys ask for, -1 to 1. */
   lean: number;
   readonly room: PeekRoom;
+  /** The ground a vault comes down on, or null (world height). */
+  vaultFloor: number | null;
   /** How far the view stays behind the feet on their way over an obstacle (metres). */
   viewDrop: number;
   aimYaw: number;
@@ -81,8 +97,8 @@ export type PlayerMotionFrame = {
 };
 
 const createFrame = (): PlayerMotionFrame => ({
-  position: new THREE.Vector3(), velocity: new THREE.Vector2(), verticalSpeed: 0, grounded: true, sliding: false,
-  crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL), viewDrop: 0,
+  position: new THREE.Vector3(), velocity: new THREE.Vector2(), wish: new THREE.Vector2(), verticalSpeed: 0, grounded: true, sliding: false,
+  crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL), viewDrop: 0, vaultFloor: null,
   aimYaw: 0, aimPitch: 0, firstPerson: true,
 });
 
@@ -116,8 +132,15 @@ export class PlayerMotion {
   private player: Player | null = null;
   private attached = 0;
   private fresh = true;
+  private keysFresh = true;
+  /** Where the camera is in first person, also while it is still on its way there. */
+  readonly eyeSpot = new THREE.Vector3();
+  private readonly holder = new THREE.Camera();
   /** Where the character stood the frame before. */
   private lastYaw = 0;
+  /** Radians a second, + left. */
+  private turnRate = 0;
+  private readonly view = createPeekView(PEEK_TRAVEL);
   /** Seconds since the body went over from the clips to the motion or back, or null. */
   private handOver: number | null = null;
   private laid = false;
@@ -126,6 +149,15 @@ export class PlayerMotion {
   /** 1: the camera is on the motion's eye. */
   private readonly eyeShare = createEased();
   private readonly eye = { right: 0, height: 0 };
+  private readonly slide = { phase: "none" as SlidePhase, from: 0, shown: 0 };
+  /** How far the view is down in a slide, 0-1: as its tilt, but quicker out in a vault. */
+  slideDip = 0;
+  /** How far each foot of the motion's own pose is in the ground, under the feet's height (metres). */
+  private readonly ownDepth: [number, number] = [0, 0];
+  /** The same for the pose left behind at the hand-over, as the body stood then. */
+  private readonly leftDepth: [number, number] = [0, 0];
+  /** A vault's feet were kept over the ground in the frame before. */
+  private feetKept = false;
   private sinceStep = 0;
   private sinceAir = 0;
 
@@ -164,6 +196,7 @@ export class PlayerMotion {
   /** A spawn or a teleport: the next frame stands in its pose at once. */
   reset(): void {
     this.fresh = true;
+    this.keysFresh = true;
   }
 
   /** How much slower the player goes than straight ahead with the gun at the hip. */
@@ -190,6 +223,7 @@ export class PlayerMotion {
    */
   step(known: boolean, dt: number): void {
     const { player, frame, eyeShare } = this;
+    this.stepKeys(dt);
     const was = this.posing;
     this.posing = this.canPose(known);
     const { posing, fresh } = this;
@@ -222,8 +256,31 @@ export class PlayerMotion {
     this.fresh = false;
   }
 
+  /** In every frame with the setting on: a peek or a crouch goes on over a vault and out of it. */
+  private stepKeys(dt: number): void {
+    if (!this.enabled) {
+      this.keysFresh = true;
+      return;
+    }
+    const { frame, keys, easing } = this;
+    const { room } = frame;
+    keys.crouch = frame.crouched || frame.sliding ? 1 : 0;
+    keys.lean = THREE.MathUtils.clamp(frame.lean, -room.leftSoon / PEEK_TRAVEL, room.rightSoon / PEEK_TRAVEL);
+    keys.aim = frame.aiming ? 1 : 0;
+    keys.sprint = frame.sprinting && !keys.crouch && !keys.aim ? 1 : 0;
+    if (this.keysFresh) {
+      this.keysFresh = false;
+      easing.snap(keys);
+      setEased(this.pistolShare, this.pistol ? 1 : 0);
+      return;
+    }
+    easing.step(keys, dt, Math.abs(easing.lean) > Math.abs(keys.lean) && keys.lean !== frame.lean);
+    easing.limitLean(room.leftNow / PEEK_TRAVEL, room.rightNow / PEEK_TRAVEL, keys.lean, dt);
+    easeTowards(this.pistolShare, this.pistol ? 1 : 0, PISTOL_SECONDS, dt);
+  }
+
   private pose(player: Player, was: boolean, dt: number): void {
-    const { frame, keys, easing, input } = this;
+    const { frame, easing, input } = this;
     const { model, motion } = player;
     const root = model.parent;
     if (root) {
@@ -234,20 +291,7 @@ export class PlayerMotion {
       root.rotation.set(0, yaw, 0);
       root.updateMatrixWorld(true);
     }
-    keys.crouch = frame.crouched || frame.sliding ? 1 : 0;
-    const { room } = frame;
-    keys.lean = THREE.MathUtils.clamp(frame.lean, -room.leftSoon / PEEK_TRAVEL, room.rightSoon / PEEK_TRAVEL);
-    keys.aim = frame.aiming ? 1 : 0;
-    keys.sprint = frame.sprinting && !keys.crouch && !keys.aim ? 1 : 0;
-    if (!was || this.fresh) {
-      easing.snap(keys);
-      setEased(this.pistolShare, this.pistol ? 1 : 0);
-      motion.reset();
-    } else {
-      easing.step(keys, dt, Math.abs(easing.lean) > Math.abs(keys.lean) && keys.lean !== frame.lean);
-      easing.limitLean(room.left / PEEK_TRAVEL, room.right / PEEK_TRAVEL);
-      easeTowards(this.pistolShare, this.pistol ? 1 : 0, PISTOL_SECONDS, dt);
-    }
+    if (!was || this.fresh) motion.reset();
     const sin = Math.sin(frame.aimYaw);
     const cos = Math.cos(frame.aimYaw);
     const { x, y } = frame.velocity;
@@ -266,9 +310,45 @@ export class PlayerMotion {
     input.pistol = this.pistolShare.value;
     resetStanceArmStretch(player.arms);
     motion.update(input, dt);
-    if (this.handOver !== null) player.left.lay(this.leftShare(this.handOver));
+    if (this.handOver !== null) {
+      const { legs } = player.body;
+      const at = root?.position.y ?? 0;
+      for (let i = 0; i < 2; i += 1) this.ownDepth[i] = at - lowestOfFoot(legs[i]);
+      player.left.lay(this.leftShare(this.handOver));
+    }
     this.sinceStep += dt;
     this.sinceAir = motion.mode === "air" ? 0 : this.sinceAir + dt;
+  }
+
+  /**
+   * Once the body is in its place: a vault's body comes down with the view, legs hanging,
+   * and what is left of them on landing would stand in the ground. A foot that one of the
+   * two poses has in the ground (a mantle's clip, or the motion looking down, which lowers
+   * the first-person body) stays there by that pose's share: lifted all the way at once, or
+   * let go at once, the knee would kick.
+   */
+  keepFeetUp(): void {
+    const { player, frame, posing, handOver, ownDepth, leftDepth } = this;
+    if (!player || !this.enabled) return;
+    const { legs } = player.body;
+    const over = frame.vaultFloor !== null && !posing;
+    const floor = over ? Math.min(frame.vaultFloor!, frame.position.y) : frame.position.y;
+    if (handOver === 0) {
+      for (let i = 0; i < 2; i += 1) leftDepth[i] = this.feetKept ? 0 : Math.max(0, floor - lowestOfFoot(legs[i]));
+    }
+    this.feetKept = over;
+    if (!over && !(posing && handOver !== null)) return;
+    if (over && !this.laid) {
+      player.clips.keep();
+      this.laid = true;
+    }
+    const left = handOver === null ? 0 : this.leftShare(handOver);
+    // The first-person body hangs from the camera: over an obstacle lower than it will stand after it.
+    const placed = Math.max(-MAX_SINK, (player.model.parent?.position.y ?? floor) - frame.position.y);
+    for (let i = 0; i < 2; i += 1) {
+      const own = over ? 0 : Math.max(0, ownDepth[i] - placed);
+      keepFootOverFloor(legs[i], floor - leftDepth[i] * left - own * (1 - left));
+    }
   }
 
   private leftShare(seconds: number): number {
@@ -307,24 +387,81 @@ export class PlayerMotion {
     return footfalls[0] ? "left" : "right";
   }
 
-  /** How far out the view is, -1 to 1; `keys`: as the clips have it. */
-  private lean(keys: number): number {
-    return keys + (this.easing.lean - keys) * this.eyeShare.value;
-  }
-
   /** How far the body is out to the right with a long gun, 0 to 1; 0 with a pistol, and while the clips have the body. */
   get longGunOut(): number {
     return Math.max(0, this.easing.lean) * this.eyeShare.value * (1 - this.pistolShare.value);
   }
 
   /** The camera's tilt in a peek (radians, for rotateZ). */
-  roll(lean: number): number {
-    return -this.lean(lean) * PEEK_ROLL;
+  get roll(): number {
+    return -this.easing.lean * PEEK_ROLL;
   }
 
-  /** The setting is on and the view is out to a side, on its way, or about to go; `keys` as for `lean`. */
-  peeks(keys: number): boolean {
-    return this.enabled && (this.frame.lean !== 0 || Math.abs(this.easing.lean) > 1e-3 || Math.abs(keys) > 1e-3);
+  /**
+   * How far the view is down in a slide (0-1). `blend`: the same for a slide that runs its
+   * course, 0 to 1 on the way in and 1 to 0 on the way out. One cut short on the way in, by a
+   * jump or an edge, goes out from where it is, and one that follows it in from there. One
+   * that ends in a vault has no way out of its own. `slideDip` is set with it.
+   */
+  slideView(phase: SlidePhase, blend: number, vaulting: boolean, dt: number): number {
+    const { slide } = this;
+    if (phase !== slide.phase) {
+      slide.phase = phase;
+      slide.from = this.fresh ? 0 : slide.shown;
+    }
+    if (phase === "none") slide.shown = this.fresh ? 0 : Math.max(0, slide.shown - dt / SLIDE_LEFT_SECONDS);
+    else if (phase === "recover") slide.shown = slide.from * blend;
+    else slide.shown = phase === "entry" ? slide.from + (1 - slide.from) * blend : blend;
+    const dip = vaulting ? Math.max(0, this.slideDip - dt / DIP_LEFT_SECONDS) : this.slideDip;
+    this.slideDip = phase === "none" ? Math.min(slide.shown, dip) : slide.shown;
+    return slide.shown;
+  }
+
+  /**
+   * How far out the eye has room, into `frame.room`. `height`: where the clips have
+   * it, over the feet. Before `step`.
+   */
+  findRoom(height: number, volumes: readonly BlockingVolume[], camera: THREE.Camera, dt: number): void {
+    const { frame, view } = this;
+    const turned = this.fresh || dt <= 0 ? 0 : wrapAngle(frame.aimYaw - this.lastYaw) / dt;
+    this.turnRate += (turned - this.turnRate) * (this.fresh ? 1 : 1 - Math.exp(-dt / TURN_RATE_SECONDS));
+    if (!this.peeks) {
+      clearPeekRoom(PEEK_TRAVEL, frame.room);
+      return;
+    }
+    const now = this.eyeHeight(height);
+    const { x, y, z } = frame.position;
+    view.centre.set(x, y + now, z);
+    view.footY = y;
+    view.nextHeight = y + this.nextEyeHeight(now);
+    view.yaw = frame.aimYaw;
+    view.pitch = frame.aimPitch;
+    view.turnRate = this.turnRate;
+    view.velocity.copy(frame.velocity);
+    view.wish.copy(frame.wish);
+    view.walking = frame.grounded && !frame.sliding;
+    view.eyeRoom = eyeRoomFor(camera);
+    view.out = this.easing.lean * PEEK_TRAVEL;
+    view.dt = dt;
+    findPeekRoom(view, volumes, frame.room);
+  }
+
+  /**
+   * What the gun is held in front of in first person. After V that starts with the camera
+   * still far behind the body, and a gun held on it would be behind the hands. `share`: how
+   * far the body is under the camera (0-1); down the sights the gun is always on the camera.
+   */
+  gunHolder(camera: THREE.Camera, share: number, aim: number): THREE.Camera {
+    const near = Math.max(share, aim);
+    if (!this.enabled || near >= 1) return camera;
+    this.holder.position.lerpVectors(this.eyeSpot, camera.position, near);
+    this.holder.quaternion.copy(camera.quaternion);
+    return this.holder;
+  }
+
+  /** The setting is on and the view is out to a side, on its way, or about to go. */
+  private get peeks(): boolean {
+    return this.enabled && (this.frame.lean !== 0 || Math.abs(this.easing.lean) > 1e-3);
   }
 
   /** The eye over the feet; `clips`: where the clips have it, `viewDrop` taken off (metres). */
@@ -333,7 +470,7 @@ export class PlayerMotion {
   }
 
   /** The height over the feet the eye is on its way to; `now`: where it is. */
-  nextEyeHeight(now: number): number {
+  private nextEyeHeight(now: number): number {
     const { crouched, sliding, grounded, verticalSpeed } = this.frame;
     const next = crouched || sliding ? Math.min(now, LOW_EYE) : now;
     return grounded || verticalSpeed >= 0 ? next : Math.max(LEAST_EYE, next + verticalSpeed * FALL_AHEAD_SECONDS);
@@ -341,13 +478,13 @@ export class PlayerMotion {
 
   /**
    * Puts the camera on the eye. `height`: where the clips have it, over the
-   * feet; `lean`: the peek as they ease it. `centre` becomes the point in the
-   * middle of the player from which walls stop the eye.
+   * feet. `centre` becomes the point in the middle of the player from which
+   * walls stop the eye.
    */
-  placeEye(position: THREE.Vector3, yaw: number, height: number, lean: number, centre: THREE.Vector3, eye: THREE.Vector3): void {
+  placeEye(position: THREE.Vector3, yaw: number, height: number, centre: THREE.Vector3, eye: THREE.Vector3): void {
     const share = this.eyeShare.value;
     const { room } = this.frame;
-    const right = THREE.MathUtils.clamp(THREE.MathUtils.lerp(lean * PEEK_TRAVEL, this.eye.right, share), -room.left, room.right);
+    const right = THREE.MathUtils.clamp(THREE.MathUtils.lerp(this.easing.lean * PEEK_TRAVEL, this.eye.right, share), -room.left, room.right);
     centre.set(position.x, position.y + this.eyeHeight(height), position.z);
     eye.set(centre.x + Math.cos(yaw) * right, centre.y, centre.z - Math.sin(yaw) * right);
   }

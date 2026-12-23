@@ -140,7 +140,7 @@ import { isShoulderedStance } from "../weapons/stances";
 import { toViewModelPoint, updateViewModelScale } from "./runtime/view-model";
 import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzzle-flash";
 import { shotVisuals } from "./runtime/shot-visuals";
-import { PEEK_MAX_PULL, shoulderOutOfView, turnShouldersInPeek } from "./runtime/peek-shoulders";
+import { PEEK_MAX_PULL, shoulderOutOfView, tipShoulderToReach, turnShouldersInPeek } from "./runtime/peek-shoulders";
 import { PlayerMotion } from "./runtime/player-motion";
 import { registerShadowCaster } from "./runtime/shadow-casters";
 import {
@@ -2132,6 +2132,7 @@ export const GameplayRuntime = forwardRef<
       );
       updateFirstPersonHeadPivot(fpBody);
     }
+    playerMotion.keepFeetUp();
 
     const switchState = weapon.getSwitchState(nowMs);
     const handBone = characterWeaponAttachBoneRef.current;
@@ -2249,7 +2250,7 @@ export const GameplayRuntime = forwardRef<
       weaponAlignment,
       firstPerson,
       gunAimT,
-      camera,
+      playerMotion.gunHolder(camera, firstPersonBodyMaskBlend, gunAimT),
       forcedDisplaySlot,
       firstPerson,
       weaponHandAttach,
@@ -2507,7 +2508,10 @@ export const GameplayRuntime = forwardRef<
         );
         // Aiming the gun cannot move: the hidden chest turns instead.
         // (A pistol of the new motion hangs from the chest: that stays as posed.)
-        if (!handReload && !(motionPosing && pistolHeld)) turnChestForReach(stanceSkeleton, _gunHandTargets);
+        if (!handReload && !(motionPosing && pistolHeld)) {
+          turnChestForReach(stanceSkeleton, _gunHandTargets);
+          if (motionPosing) tipShoulderToReach(stanceSkeleton, _gunHandTargets);
+        }
       }
       // Third person, the rifle clips already bend the elbows right.
       const keepClipElbows = !firstPerson && isShoulderedStance(displayedGun.stance)

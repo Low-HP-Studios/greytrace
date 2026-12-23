@@ -10,7 +10,6 @@ import {
 import type { WeaponKind } from './Weapon';
 import { ADS_BLEND_RATE, stepAdsZoom, zoomedFov } from './weapons/ads';
 import { RecoilSpring } from './weapons/recoil-spring';
-import { clearPeekRoom, findPeekRoom } from './scene/runtime/peek-room';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
 import {
@@ -1911,8 +1910,9 @@ export function usePlayerController({
       }
     }
 
-    // Our own motion turns the hips and feet itself: the body stands on the aim.
-    const motionKnows = motion.armed() && !traversalActive && cameraEnabledRef.current;
+    // Our own motion turns the hips and feet itself: the body stands on the aim. It takes
+    // over in the frame an obstacle's path ends: the clips would begin a fade of their own.
+    const motionKnows = motion.armed() && traversalPath.kind === 'none' && cameraEnabledRef.current;
     if (motion.canPose(motionKnows)) {
       targetBodyYawRef.current = yawRef.current;
       bodyYawRef.current = yawRef.current;
@@ -2179,8 +2179,9 @@ export function usePlayerController({
     );
     const crouchLookHeightOffset =
       TPP_CROUCH_LOOK_HEIGHT_OFFSET * crouchCameraLerpRef.current;
-    const slideCameraBlend = resolveSlideCameraBlend(slideState);
-    const slideFppDip = SLIDE_CAMERA_DIP_FPP * slideCameraBlend;
+    const slideCurve = resolveSlideCameraBlend(slideState);
+    const slideCameraBlend = motion.enabled ? motion.slideView(slideState.phase, slideCurve, traversalActive, delta) : slideCurve;
+    const slideFppDip = SLIDE_CAMERA_DIP_FPP * (motion.enabled ? motion.slideDip : slideCameraBlend);
     const slideTppDip = SLIDE_CAMERA_DIP_TPP * slideCameraBlend;
     // Landing: a short dip that eases back up. Vaults: the head rises less than the feet.
     const landingDip = sampleLandingDip(
@@ -2237,7 +2238,7 @@ export function usePlayerController({
     const eyeHeight = THREE.MathUtils.lerp(
       FIRST_PERSON_CAMERA_HEIGHT,
       FIRST_PERSON_CAMERA_HEIGHT_CROUCH,
-      crouchT,
+      motion.enabled ? motion.easing.crouch : crouchT,
     );
     const leanTravel = motion.enabled ? motion.peekTravel : LEAN_CAMERA_OFFSET_X;
     const fppCameraPos = tempFirstPersonCameraPosRef.current;
@@ -2272,6 +2273,7 @@ export function usePlayerController({
       const { frame } = motion;
       frame.position.copy(positionRef.current);
       frame.velocity.copy(velocityRef.current);
+      frame.wish.copy(desired);
       frame.verticalSpeed = verticalVelocityRef.current;
       frame.grounded = groundedRef.current;
       frame.sliding = slideMotionActive;
@@ -2285,14 +2287,8 @@ export function usePlayerController({
       frame.aimPitch = pitchRef.current;
       frame.firstPerson = viewT > 0.5;
       frame.viewDrop = traversalCameraDropRef.current;
-      if (motion.peeks(leanT)) {
-        // Only as far out as the eye has room.
-        fppClipEye.y = positionRef.current.y + motion.eyeHeight(fppClipEye.y - positionRef.current.y);
-        const nextHeight = positionRef.current.y + motion.nextEyeHeight(fppClipEye.y - positionRef.current.y);
-        findPeekRoom(fppClipEye, nextHeight, yawRef.current, velocityRef.current, motion.peekTravel, blockingVolumesRef.current, frame.room);
-      } else {
-        clearPeekRoom(motion.peekTravel, frame.room);
-      }
+      frame.vaultFloor = traversalPath.kind === 'vault' ? traversalPath.endY : null;
+      motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, delta);
       motion.step(motionKnows, delta);
     }
 
@@ -2357,7 +2353,6 @@ export function usePlayerController({
         positionRef.current,
         yawRef.current,
         eyeHeight - fppFeedbackDrop,
-        leanT,
         fppClipEye,
         fppCameraPos,
       );
@@ -2378,6 +2373,7 @@ export function usePlayerController({
       } else {
         clippedFpp.copy(fppCameraPos);
       }
+      motion.eyeSpot.copy(clippedFpp);
 
       const clipEye = cameraClipEyeRef.current;
       clipEye.set(
@@ -2435,7 +2431,7 @@ export function usePlayerController({
       lookAt.copy(camera.position).addScaledVector(aimDir, AIM_LOOK_DISTANCE);
       camera.lookAt(lookAt);
       if (Math.abs(leanT) > 0.001 && viewT > 0.95) {
-        camera.rotateZ(motion.enabled ? motion.roll(leanT) : -leanT * LEAN_CAMERA_TILT);
+        camera.rotateZ(motion.enabled ? motion.roll : -leanT * LEAN_CAMERA_TILT);
       }
       // A slight roll into the slide, first person only.
       if (slideCameraBlend > 0.001 && viewT > 0.5) {
