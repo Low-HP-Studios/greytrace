@@ -400,6 +400,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         movement={settings.movement}
         loadout={settings.loadout}
         suit={settings.suit}
+        sunCasts={settings.shadows}
         targetColor={settings.targetColor}
         targetStore={targetStore}
         targetVisualRegistryRef={targetVisualRegistryRef}

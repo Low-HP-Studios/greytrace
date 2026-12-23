@@ -174,6 +174,7 @@ import { publishLoadoutHud } from "../hud/loadout-hud-store";
 import { StanceTracker } from "../hud/stance";
 import { TARGET_RULES } from "../target-health";
 import { ADS_READY_T } from "../weapons/ads";
+import { compileForPlay } from "./runtime/compile-for-play";
 import type { SuitChoice } from "../suits/catalog";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import {
@@ -264,6 +265,8 @@ type GameplayRuntimeProps = {
   movement: MovementProfileSettings;
   loadout: WeaponLoadout;
   suit: SuitChoice;
+  /** The sun casts shadows in play (it never does behind the menu). */
+  sunCasts: boolean;
   targetColor: TargetColor;
   targetStore: TargetStore;
   targetVisualRegistryRef: MutableRefObject<Map<string, TargetVisualHandle>>;
@@ -409,6 +412,7 @@ export const GameplayRuntime = forwardRef<
   movement,
   loadout,
   suit,
+  sunCasts,
   targetColor,
   targetStore,
   targetVisualRegistryRef,
@@ -916,8 +920,8 @@ export const GameplayRuntime = forwardRef<
 
   // Starts building the body's shaders side by side; the first frame would build them one after another.
   useEffect(() => {
-    if (characterModel) gl.compile(characterModel, camera, scene);
-  }, [camera, characterModel, gl, scene]);
+    if (characterModel) compileForPlay(gl, characterModel, camera, scene, sunCasts);
+  }, [camera, characterModel, gl, scene, sunCasts]);
 
   // Only values of a shader the body always has, so a change in the menu costs nothing.
   useEffect(() => {
