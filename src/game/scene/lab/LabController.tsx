@@ -61,6 +61,7 @@ export function LabController({
       // The clock of the course stands behind the pause menu.
       frame.stopped = false;
       clock.skip(nowMs - frame.lastMs);
+      if (clock.status === "running") setLabCourse({ startMs: clock.startMs });
     }
     frame.lastMs = nowMs;
 
