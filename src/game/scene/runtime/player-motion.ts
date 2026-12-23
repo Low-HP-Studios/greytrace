@@ -45,8 +45,9 @@ const LOW_EYE = 1;
 const FALL_AHEAD_SECONDS = 0.2;
 const LEAST_EYE = 0.3;
 
-/** The view comes up from a slide that ends in a vault (seconds). */
+/** A slide that ends in a vault or in the air: its tilt goes in this time, and its dip, which has to be out before the obstacle (seconds). */
 const SLIDE_LEFT_SECONDS = 0.2;
+const DIP_LEFT_SECONDS = 0.05;
 
 /** The mouse moves in jolts: the speed of a turn is taken over about this time (seconds). */
 const TURN_RATE_SECONDS = 0.03;
@@ -149,6 +150,8 @@ export class PlayerMotion {
   private readonly eyeShare = createEased();
   private readonly eye = { right: 0, height: 0 };
   private readonly slide = { phase: "none" as SlidePhase, from: 0, shown: 0 };
+  /** How far the view is down in a slide, 0-1: as its tilt, but quicker out in a vault. */
+  slideDip = 0;
   /** How far each foot of the motion's own pose is in the ground, under the feet's height (metres). */
   private readonly ownDepth: [number, number] = [0, 0];
   private sinceStep = 0;
@@ -391,9 +394,9 @@ export class PlayerMotion {
    * How far the view is down in a slide (0-1). `blend`: the same for a slide that runs its
    * course, 0 to 1 on the way in and 1 to 0 on the way out. One cut short on the way in, by a
    * jump or an edge, goes out from where it is, and one that follows it in from there. One
-   * that ends in a vault has no way out of its own.
+   * that ends in a vault has no way out of its own. `slideDip` is set with it.
    */
-  slideView(phase: SlidePhase, blend: number, dt: number): number {
+  slideView(phase: SlidePhase, blend: number, vaulting: boolean, dt: number): number {
     const { slide } = this;
     if (phase !== slide.phase) {
       slide.phase = phase;
@@ -402,6 +405,8 @@ export class PlayerMotion {
     if (phase === "none") slide.shown = this.fresh ? 0 : Math.max(0, slide.shown - dt / SLIDE_LEFT_SECONDS);
     else if (phase === "recover") slide.shown = slide.from * blend;
     else slide.shown = phase === "entry" ? slide.from + (1 - slide.from) * blend : blend;
+    const dip = vaulting ? Math.max(0, this.slideDip - dt / DIP_LEFT_SECONDS) : this.slideDip;
+    this.slideDip = phase === "none" ? Math.min(slide.shown, dip) : slide.shown;
     return slide.shown;
   }
 

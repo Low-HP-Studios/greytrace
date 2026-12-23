@@ -2179,8 +2179,8 @@ export function usePlayerController({
     const crouchLookHeightOffset =
       TPP_CROUCH_LOOK_HEIGHT_OFFSET * crouchCameraLerpRef.current;
     const slideCurve = resolveSlideCameraBlend(slideState);
-    const slideCameraBlend = motion.enabled ? motion.slideView(slideState.phase, slideCurve, delta) : slideCurve;
-    const slideFppDip = SLIDE_CAMERA_DIP_FPP * slideCameraBlend;
+    const slideCameraBlend = motion.enabled ? motion.slideView(slideState.phase, slideCurve, traversalActive, delta) : slideCurve;
+    const slideFppDip = SLIDE_CAMERA_DIP_FPP * (motion.enabled ? motion.slideDip : slideCameraBlend);
     const slideTppDip = SLIDE_CAMERA_DIP_TPP * slideCameraBlend;
     // Landing: a short dip that eases back up. Vaults: the head rises less than the feet.
     const landingDip = sampleLandingDip(
