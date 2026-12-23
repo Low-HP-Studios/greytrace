@@ -67,13 +67,15 @@ export const getGunInHand = (loadout: WeaponLoadout, slot: WeaponSlotId | null) 
 
 /**
  * The player's own keys for the two carried guns. One the rack uses itself (a
- * gun's letter, B or U) cannot do both: there the default key takes over.
+ * gun's letter, B or U) cannot do both: there 1 or 2 takes over, whichever the
+ * other gun leaves free.
  */
 export function getSlotKeys({ equipRifle, equipSniper }: ControlBindings): Record<LoadoutSlot, string> {
   const isFree = (code: string) =>
     code !== "" && code !== RACK_KEY && code !== UNDO_KEY && !GUN_BY_KEY.has(code);
-  return {
-    primary: isFree(equipRifle) ? equipRifle : "Digit1",
-    sidearm: isFree(equipSniper) ? equipSniper : "Digit2",
-  };
+  const primary = isFree(equipRifle) ? equipRifle : equipSniper === "Digit1" ? "Digit2" : "Digit1";
+  const sidearm = isFree(equipSniper) && equipSniper !== primary
+    ? equipSniper
+    : primary === "Digit2" ? "Digit1" : "Digit2";
+  return { primary, sidearm };
 }

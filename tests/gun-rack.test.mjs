@@ -145,5 +145,8 @@ test("keys 1 and 2 follow the player's own, unless the rack needs them", () => {
   assert.deepEqual(keys("Digit1", "Digit2"), { primary: "Digit1", sidearm: "Digit2" });
   assert.deepEqual(keys("Digit8", "KeyM"), { primary: "Digit8", sidearm: "KeyM" });
   assert.deepEqual(keys("KeyQ", ""), { primary: "Digit1", sidearm: "Digit2" });
+  // The key that takes over is never the other gun's own.
+  assert.deepEqual(keys("Digit2", "KeyQ"), { primary: "Digit2", sidearm: "Digit1" });
+  assert.deepEqual(keys("KeyQ", "Digit1"), { primary: "Digit2", sidearm: "Digit1" });
 });
 
