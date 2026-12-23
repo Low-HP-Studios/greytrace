@@ -1554,7 +1554,7 @@ def build_breach(o):
     TL = {"v1": 600, "v2": 540, "v3": 548}[var]
     PC = {"v1": 350, "v2": 330, "v3": 320}[var]
     pistol = var != "v1"
-    g = Gun("gt_wpn_breach", "rifle", (-45, -75) if pistol else (-45, -40))
+    g = Gun("gt_wpn_breach", "rifle", (-45, -75) if pistol else (-40, -75))
     g.fp_eye = (100, -300, 118)
     B = "body"
 
@@ -1564,7 +1564,9 @@ def build_breach(o):
     g.add(B, pin(30, -6, 15.4, 2.6), pin(176, -12, 15.4, 2.6))
     g.add(B, lathe("x", 8, -8, [(14, 4.2), (17.4, 4.2), (18, 3.6), (18, 0)], 12, "knob"))
     g.add(B, prism(rect(1.5, 3.5, -1.6, 0.4), 15, 15.8, "accent"))
-    g.add(B, prism(rect(74, 84, -34, -27, c=1.5), -4, 4, "small", c=1))                         # slide release
+    # v1: guard and trigger sit further back, within reach of a hand on the stock's grip.
+    near = 0 if pistol else -18
+    g.add(B, prism(rect(76 + near, 86 + near, -34 - near / 6, -27 - near / 3, c=1.5), -4, 4, "small", c=1))   # slide release
 
     g.add(B, lathe("u", 0, 10, [(200, 14.5), (214, 14.5), (218, 12.5), (BL - 1, 12.5), (BL, 11.5), (BL, 9.6), (BL - 30, 9.6), (BL - 30, 0)], 20, "barrel",
                    mats=["barrel"] * 4 + ["cavity"] * 3))
@@ -1591,14 +1593,16 @@ def build_breach(o):
                    mats=["steel", "steel", "steel", "accent", "accent", "accent"]))
     g.pivot(M, 0, 129, -14)
 
-    g.add(B, prism(strip([(74, -28), (72, -50), (64, -56), (24, -56), (14, -50), (10, -22)], 4.5), -6, 6, "small", c=1.5, rnd=True))
-    g.add("part_trigger", prism(strip([(30, -24), (27, -35), (28, -43), (32, -48.5)], 4.6), -3.2, 3.2, "trigger", c=1))
-    g.pivot("part_trigger", 0, 30, -22)
+    g.add(B, prism(strip(shift([(74, -28 - near / 3), (72, -50), (64, -56), (24, -56), (14, -50), (10, -22 + near / 2)], near, 0), 4.5), -6, 6, "small", c=1.5, rnd=True))
+    g.add("part_trigger", prism(strip(shift([(30, -24), (27, -35), (28, -43), (32, -48.5)], near * 8 / 9, 0), 4.6), -3.2, 3.2, "trigger", c=1))
+    g.pivot("part_trigger", 0, 30 + near * 8 / 9, -22)
 
     if not pistol:
-        g.add(B, prism([(-6, 18), (-70, 8), (-250, -2), (-262, -8), (-266, -100), (-254, -106), (-236, -102), (-130, -58), (-98, -58),
-                        (-72, -84), (-48, -86), (-38, -76), (-22, -42), (-6, -26)], -13, 13, "stock", c=5, rnd=True))
-        g.add(B, both(prism([(-32, -38), (-45, -76), (-66, -76), (-84, -52), (-70, -32)], 12.3, 14, "grip_tex", c0=0, c1=0.9)))
+        # One piece: the stock runs above the strong hand, and a full grip hangs under it.
+        g.add(B, prism([(-6, 18), (-70, 10), (-250, 0), (-262, -6), (-266, -100), (-254, -106), (-236, -102), (-130, -46), (-92, -30),
+                        (-62, -32), (-53, -42), (-58, -66), (-70, -112), (-68, -119), (-62, -123), (-36, -123), (-29, -117), (-14, -62),
+                        (-8, -40), (-6, -26)], -13, 13, "stock", c=5, rnd=True))
+        g.add(B, both(prism([(-17, -62), (-31, -110), (-63, -110), (-52, -62)], 12.3, 14, "grip_tex", c0=0, c1=0.9)))
         g.add(B, prism([(-264, -6), (-273, -8), (-277, -14), (-277, -98), (-273, -106), (-264, -106)], -12.5, 12.5, "butt", c=4, rnd=True))
         # Slim vent rib: lifts the bead clear of the receiver rail in the sight picture.
         g.add(B, prism([(208, 34.6), (214, 37.4), (BL - 6, 37.4), (BL - 4, 34.6)], -3.2, 3.2, "sight", c=0.6))

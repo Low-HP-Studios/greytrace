@@ -139,24 +139,6 @@ def pistol(web=0.045, thumb=0.048, along=0.047, **right):
     }
 
 
-def stock_wrist(z, bottom, half, top):
-    """A straight stock without a pistol grip (the Breach): the strong hand over its neck, turned down along the slope, the thumb across the top."""
-    return {
-        "box": ((-0.080, -0.13, -0.11), (0.080, 0.12, 0.16)),
-        "box_left": ((-0.090, bottom - 0.080, z - 0.13), (0.090, bottom + 0.120, z + 0.14)),
-        "right": {
-            **strong(),
-            "fingers": aim(-20, -4), "palm": (0.86, 0.0, 0.50), "mind_turn": 0.5,
-            "place": ("knuckles", (-0.018, -0.004, 0.016)),
-            "at": [("web", (-0.002, 0.048, None), 1.0), ("Thumb3", (0.014, 0.034, None), 0.4),
-                   ("Index3", (None, 0.023, None), 0.4), ("Middle2", (None, -0.004, None), 0.4)],
-            # The neck is wide and slants away: the little finger only follows.
-            "touch": {**strong()["touch"], "Pinky2": 0.4, "Pinky3": 0.6},
-        },
-        "left": under(z, bottom, half, top),
-    }
-
-
 def stub_gun(y, z, **right):
     """A pistol with a stub grip in front (the Hornet): one hand on each."""
     both = pistol(**right)
@@ -178,7 +160,7 @@ GRIPS = {
     "kestrel": long_gun(0.256, 0.053, 0.018, 0.108, web=0.036),
     "arc": long_gun(0.142, 0.058, 0.019, 0.108, web=0.052, along=0.064, near=0.09),
     "pike": long_gun(0.267, 0.058, 0.017, 0.100, web=0.041),
-    "breach": stock_wrist(0.358, 0.008, 0.019, 0.064),
+    "breach": long_gun(0.353, 0.043, 0.019, 0.099),
     "hornet": stub_gun(0.019, 0.137),
     "grinder": long_gun(0.360, 0.066, 0.030, 0.120),
 }
