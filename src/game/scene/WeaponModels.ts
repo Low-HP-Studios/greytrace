@@ -222,11 +222,22 @@ export function useLoadoutGuns(loadout: WeaponLoadout, playing: boolean): Loadou
     stageRef.current = { gl, camera, scene, playing };
   }, [gl, camera, scene, playing]);
 
+  /** The guns on screen need no check; empty until the first two have loaded. */
+  const shownRef = useRef<(LoadedGun | null)[]>([]);
+  useEffect(() => {
+    shownRef.current = loaded ? [loaded.slotA, loaded.slotB] : [];
+  }, [loaded]);
+
   useEffect(() => {
     let disposed = false;
     const load = async (id: WeaponId) => {
       const gun = await loadGun(id);
-      if (gun && stageRef.current.playing) await readyPickedGun(stageRef.current, gun);
+      const { current: stage } = stageRef;
+      const { current: shown } = shownRef;
+      // The first two belong to the loading screen, which compiles the whole scene.
+      if (gun && stage.playing && shown.length > 0 && !shown.includes(gun)) {
+        await readyPickedGun(stage, gun);
+      }
       return gun;
     };
     void Promise.all([load(primary), load(sidearm)]).then(([slotA, slotB]) => {

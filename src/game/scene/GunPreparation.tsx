@@ -2,7 +2,13 @@ import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { markBootEvent } from "../boot-trace";
-import { getLoadoutFinish, WEAPON_IDS, type WeaponId, type WeaponLoadout } from "../weapons/catalog";
+import {
+  getLoadoutFinish,
+  PRIMARY_WEAPON_IDS,
+  SIDEARM_WEAPON_IDS,
+  type WeaponId,
+  type WeaponLoadout,
+} from "../weapons/catalog";
 import { DEFAULT_FINISH_ID } from "../weapons/finishes/catalog";
 import { getFinishDetailTexture } from "../weapons/finishes/detail-texture";
 import { compileGun, uploadGunTextures, uploadOnce } from "./gun-readiness";
@@ -15,6 +21,9 @@ const WARMUP_SCALE = 0.0002;
  * browser never has a moment to spare. The largest slice takes a few ms.
  */
 const IDLE_TIMEOUT_MS = 40;
+
+/** The primaries carry the optics, whose lens shaders take longest. */
+const PREPARATION_ORDER = [...PRIMARY_WEAPON_IDS, ...SIDEARM_WEAPON_IDS];
 
 /** Resolves when the browser has a moment to spare. */
 function whenIdle(): Promise<void> {
@@ -68,13 +77,13 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
       // Drawn in code, in about 30 ms: here it holds up nothing but the menu.
       uploadOnce(gl, getFinishDetailTexture());
       const guns: { gun: LoadedGun; compiled: Promise<void> | null }[] = [];
-      for (const id of WEAPON_IDS) {
+      for (const id of PREPARATION_ORDER) {
         await whenIdle();
         if (cancelled) return;
         const gun = await loadGun(id);
         if (cancelled) return;
         // Shaders take longest but run by themselves: all start before the first texture.
-        if (gun) guns.push({ gun, compiled: playing ? compileGun({ gl, camera, scene }, gun) : null });
+        if (gun) guns.push({ gun, compiled: playing ? compileGun({ gl, camera, scene }, gun, whenIdle) : null });
       }
       for (const { gun, compiled } of guns) {
         await uploadGunTextures(gl, gun, whenIdle);

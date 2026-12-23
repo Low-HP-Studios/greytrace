@@ -13,6 +13,9 @@ export type Stage = {
   scene: THREE.Scene;
 };
 
+/** Waits until there is time for one more slice of work. */
+export type Pause = () => Promise<void>;
+
 /** Textures on the graphics card, per renderer. */
 const uploads = new WeakMap<THREE.WebGLRenderer, WeakSet<THREE.Texture>>();
 
@@ -31,7 +34,7 @@ export function uploadOnce(gl: THREE.WebGLRenderer, texture: THREE.Texture) {
 export async function uploadGunTextures(
   gl: THREE.WebGLRenderer,
   gun: LoadedGun,
-  pause: () => Promise<void>,
+  pause: Pause,
 ) {
   const textures = new Set<THREE.Texture>();
   gun.hand.traverse((object) => {
@@ -54,7 +57,11 @@ export async function uploadGunTextures(
  * be drawn with. A shader takes about 0.2 s, and drawing before that freezes the
  * game for the rest of it. Resolves at once when they are there already.
  */
-export async function compileGun({ gl, camera, scene }: Stage, gun: LoadedGun): Promise<void> {
+export async function compileGun(
+  { gl, camera, scene }: Stage,
+  gun: LoadedGun,
+  pause: Pause,
+): Promise<void> {
   // Lenses are drawn in two passes, back and front, each with its own shader,
   // but compileAsync waits only for the front one: a copy per side is waited for.
   const sides = new THREE.Group();
@@ -74,15 +81,23 @@ export async function compileGun({ gl, camera, scene }: Stage, gun: LoadedGun): 
       }
     });
   }
-  // If this fails the shaders compile on their first draw instead.
-  await Promise.all([gun.hand, gun.back, sides].map((objects) => gl.compileAsync(objects, camera, scene)))
-    .catch(() => undefined);
+  const compiling: Promise<unknown>[] = [];
+  for (const objects of [gun.hand, gun.back, sides]) {
+    const before = gl.info.programs?.length;
+    // If this fails the shaders compile on their first draw instead.
+    compiling.push(gl.compileAsync(objects, camera, scene).catch(() => undefined));
+    // Writing the text of a new shader takes a few ms too.
+    if (gl.info.programs?.length !== before) await pause();
+  }
+  await Promise.all(compiling);
   for (const copy of copies) copy.dispose();
 }
 
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+/** Resolves once the next frame has been drawn, so it does not hold that one up. */
+const nextFrame: Pause = () =>
+  new Promise((resolve) => requestAnimationFrame(() => window.setTimeout(resolve)));
 
 /** Gets a gun he has just picked ready to be drawn, as fast as the frames allow. */
 export async function readyPickedGun(stage: Stage, gun: LoadedGun): Promise<void> {
-  await Promise.all([uploadGunTextures(stage.gl, gun, nextFrame), compileGun(stage, gun)]);
+  await Promise.all([uploadGunTextures(stage.gl, gun, nextFrame), compileGun(stage, gun, nextFrame)]);
 }
