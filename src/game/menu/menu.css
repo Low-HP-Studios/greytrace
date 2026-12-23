@@ -966,7 +966,7 @@ html {
 
 .gt-fact-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, auto);
   margin-top: clamp(1rem, 2.4vh, 1.5rem);
   border-top: 1px solid var(--gt-line);
   border-bottom: 1px solid var(--gt-line);
