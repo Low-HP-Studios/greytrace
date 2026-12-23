@@ -39,6 +39,8 @@ export type TunedValue = {
    * the number the menu shows: a jump keeps its height when only the pull changes.
    */
   dependsOn?: readonly string[];
+  /** The number it is set to then, worked out from the changed ones; today's unless given. */
+  follows?: (changed: TunedNumbers) => number;
 };
 
 export type TunedGroup = {
@@ -116,22 +118,32 @@ export class TuningBook {
     return this.today.get(key) ?? 0;
   }
 
-  /** The number as the menu writes it: within the limits, on a step, or null when it is today's. */
-  clean(key: string, wanted: unknown): number | null {
+  /** What a value is as long as it is not changed itself: today's number, or one that moves along with the changed ones. */
+  byItself(key: string, changed: TunedNumbers): number {
+    const { dependsOn, follows } = this.byKey.get(key) ?? {};
+    return follows && dependsOn?.some((other) => other in changed) ? follows(changed) : this.todayOf(key);
+  }
+
+  /** The number as the menu writes it: within the limits, on a step, or null when it is that by itself beside the changed ones. */
+  clean(key: string, wanted: unknown, changed: TunedNumbers = {}): number | null {
     const value = this.byKey.get(key);
     if (!value || typeof wanted !== "number" || !Number.isFinite(wanted)) return null;
     const { min, max, step } = value;
     const inside = Math.min(max, Math.max(min, wanted));
-    if (Math.abs(inside - this.todayOf(key)) <= step / 2 + 1e-9) return null;
+    if (Math.abs(inside - this.byItself(key, changed)) <= step / 2 + 1e-9) return null;
     const rounded = Math.round(inside / step) * step;
     return Number(Math.min(max, Math.max(min, rounded)).toFixed(countDecimals(step)));
   }
 
-  cleanAll(wanted: unknown): Record<string, number> {
+  /** `beside`: changed numbers that stay. */
+  cleanAll(wanted: unknown, beside: TunedNumbers = {}): Record<string, number> {
     const out: Record<string, number> = {};
     if (typeof wanted !== "object" || wanted === null) return out;
-    for (const [key, number] of Object.entries(wanted)) {
-      const cleaned = this.clean(key, number);
+    const entries = Object.entries(wanted);
+    // Those that move along come last: they are measured by the others.
+    const movesAlong = ([key]: [string, unknown]) => this.byKey.get(key)?.follows !== undefined;
+    for (const [key, number] of [...entries.filter((entry) => !movesAlong(entry)), ...entries.filter(movesAlong)]) {
+      const cleaned = this.clean(key, number, { ...beside, ...out });
       if (cleaned !== null) out[key] = cleaned;
     }
     return out;
@@ -139,8 +151,8 @@ export class TuningBook {
 
   /** What a slot holds once these values are put into it; the others stay. */
   merge(slot: TunedNumbers, wanted: TunedNumbers): Record<string, number> {
-    const others = Object.entries(slot).filter(([key]) => !(key in wanted));
-    return { ...Object.fromEntries(others), ...this.cleanAll(wanted) };
+    const others = Object.fromEntries(Object.entries(slot).filter(([key]) => !(key in wanted)));
+    return { ...others, ...this.cleanAll(wanted, others) };
   }
 
   /** Puts the game's own numbers back and then the changed ones in, in the order of the tabs. */
@@ -152,7 +164,7 @@ export class TuningBook {
     if (!any) return;
     for (const [key, value] of this.byKey) {
       if (key in changed) value.set(changed[key]);
-      else if (value.dependsOn?.some((other) => other in changed)) value.set(this.todayOf(key));
+      else if (value.dependsOn?.some((other) => other in changed)) value.set(this.byItself(key, changed));
     }
   }
 }

@@ -3,7 +3,7 @@ import { SaveForm } from "./SaveForm";
 import { listSaves, type SavedFile } from "./saves";
 import { countChanges, otherSlot, type SlotId, TODAY, type Tuner } from "./tuner-store";
 import { useLoadoutHud } from "../hud/loadout-hud-store";
-import { requestGun } from "../gun-request";
+import { gunRequest } from "../gun-request";
 import { getWeapon, WEAPON_IDS, type WeaponId } from "../weapons/catalog";
 import { GunBar } from "./GunBar";
 import { RecoilDrawing } from "./RecoilDrawing";
@@ -236,7 +236,7 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
                     gun={gunId}
                     onPick={(gun) => {
                       setPicked(gun);
-                      requestGun(gun);
+                      gunRequest.take(gun);
                     }}
                   />
                 )
@@ -277,7 +277,13 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
                               : null}
                             {gun && group.drawsRecoil ? <RecoilDrawing key={gun} gun={gun} tuner={tuner} /> : null}
                             {values.map((value) => (
-                              <ValueRow key={value.key} value={value} changed={slot.values[value.key]} tuner={tuner} />
+                              <ValueRow
+                                key={value.key}
+                                value={value}
+                                changed={slot.values[value.key]}
+                                own={tuner.book.byItself(value.key, slot.values)}
+                                tuner={tuner}
+                              />
                             ))}
                           </>
                         )

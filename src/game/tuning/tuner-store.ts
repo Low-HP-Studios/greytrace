@@ -104,13 +104,13 @@ export function createTuner(book: TuningBook, storage: Store | null) {
       if (open !== state.open) update({ open, swaps: 0 });
     },
     setValue(key: string, wanted: number) {
-      const cleaned = book.clean(key, wanted);
+      const slot = state.slots[state.active];
+      const cleaned = book.clean(key, wanted, slot.values);
       if (cleaned === null) {
-        // Not a number at all changes nothing; today's number takes the change out.
+        // Not a number at all changes nothing; the number it is by itself takes the change out.
         if (Number.isFinite(wanted)) reset([key], key);
         return;
       }
-      const slot = state.slots[state.active];
       if (slot.values[key] === cleaned) return;
       setSlot(state.active, { name: editedName(slot.name), values: { ...slot.values, [key]: cleaned } }, key);
     },

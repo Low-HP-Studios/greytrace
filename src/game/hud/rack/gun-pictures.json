@@ -1,0 +1,230 @@
+{
+  "version": "0a9cbfd0",
+  "guns": {
+    "wren": {
+      "width": 552,
+      "height": 376,
+      "scale": 2600,
+      "mount": [
+        158.3,
+        16.4
+      ],
+      "optic": null,
+      "irons": false
+    },
+    "hornet": {
+      "width": 600,
+      "height": 538,
+      "scale": 2600,
+      "mount": [
+        140.1,
+        16.5
+      ],
+      "optic": null,
+      "irons": false
+    },
+    "anvil": {
+      "width": 633,
+      "height": 389,
+      "scale": 2600,
+      "mount": [
+        233.8,
+        17.7
+      ],
+      "optic": null,
+      "irons": false
+    },
+    "lancer": {
+      "width": 651,
+      "height": 485,
+      "scale": 2600,
+      "mount": [
+        226.7,
+        48.7
+      ],
+      "optic": null,
+      "irons": true
+    },
+    "viper": {
+      "width": 940,
+      "height": 422,
+      "scale": 1694.3,
+      "mount": [
+        564.3,
+        33.2
+      ],
+      "optic": "reddot",
+      "irons": true
+    },
+    "hush": {
+      "width": 940,
+      "height": 344,
+      "scale": 1458.3,
+      "mount": [
+        455.2,
+        29
+      ],
+      "optic": null,
+      "irons": true
+    },
+    "breach": {
+      "width": 940,
+      "height": 151,
+      "scale": 955.3,
+      "mount": [
+        364.9,
+        16.9
+      ],
+      "optic": null,
+      "irons": false
+    },
+    "arc": {
+      "width": 940,
+      "height": 310,
+      "scale": 1263.3,
+      "mount": [
+        462.8,
+        25.5
+      ],
+      "optic": null,
+      "irons": true
+    },
+    "forge": {
+      "width": 940,
+      "height": 286,
+      "scale": 1032.1,
+      "mount": [
+        366.4,
+        21.4
+      ],
+      "optic": "reddot",
+      "irons": true
+    },
+    "tally": {
+      "width": 940,
+      "height": 191,
+      "scale": 984.4,
+      "mount": [
+        376.8,
+        21
+      ],
+      "optic": "2x",
+      "irons": true
+    },
+    "pike": {
+      "width": 940,
+      "height": 149,
+      "scale": 940.6,
+      "mount": [
+        429.7,
+        5.7
+      ],
+      "optic": "4x",
+      "irons": false
+    },
+    "kestrel": {
+      "width": 940,
+      "height": 145,
+      "scale": 803.3,
+      "mount": [
+        359.3,
+        12.5
+      ],
+      "optic": "8x",
+      "irons": false
+    },
+    "grinder": {
+      "width": 940,
+      "height": 312,
+      "scale": 921.6,
+      "mount": [
+        357.3,
+        19.8
+      ],
+      "optic": null,
+      "irons": true
+    }
+  },
+  "optics": {
+    "reddot": {
+      "width": 62,
+      "height": 60,
+      "scale": 1500,
+      "mount": [
+        28,
+        52.9
+      ]
+    },
+    "8x": {
+      "width": 508,
+      "height": 99,
+      "scale": 1500,
+      "mount": [
+        230.5,
+        92.5
+      ]
+    },
+    "2x": {
+      "width": 157,
+      "height": 79,
+      "scale": 1500,
+      "mount": [
+        77.9,
+        72.7
+      ]
+    },
+    "4x": {
+      "width": 290,
+      "height": 87,
+      "scale": 1500,
+      "mount": [
+        140.5,
+        80.5
+      ]
+    }
+  },
+  "sources": {
+    "public/assets/weapons/finishes/gt_fin_opt_2x.webp": "a8d995fc69",
+    "public/assets/weapons/finishes/gt_fin_opt_4x.webp": "31f2117d97",
+    "public/assets/weapons/finishes/gt_fin_opt_8x.webp": "8bbbc950a9",
+    "public/assets/weapons/finishes/gt_fin_opt_reddot.webp": "07cc05d222",
+    "public/assets/weapons/finishes/gt_fin_wpn_anvil.webp": "1f666c9f76",
+    "public/assets/weapons/finishes/gt_fin_wpn_arc.webp": "9fe2da86e1",
+    "public/assets/weapons/finishes/gt_fin_wpn_breach.webp": "c6ed613b3f",
+    "public/assets/weapons/finishes/gt_fin_wpn_forge.webp": "d112dacdbc",
+    "public/assets/weapons/finishes/gt_fin_wpn_grinder.webp": "bf4926dd65",
+    "public/assets/weapons/finishes/gt_fin_wpn_hornet.webp": "409b52a376",
+    "public/assets/weapons/finishes/gt_fin_wpn_hush.webp": "bc9b1ac6a5",
+    "public/assets/weapons/finishes/gt_fin_wpn_kestrel.webp": "9902b50bd2",
+    "public/assets/weapons/finishes/gt_fin_wpn_lancer.webp": "8ff63ded5b",
+    "public/assets/weapons/finishes/gt_fin_wpn_pike.webp": "c1f64ff3de",
+    "public/assets/weapons/finishes/gt_fin_wpn_tally.webp": "7f029da278",
+    "public/assets/weapons/finishes/gt_fin_wpn_viper.webp": "9109004a7b",
+    "public/assets/weapons/finishes/gt_fin_wpn_wren.webp": "febf06bd6f",
+    "public/assets/weapons/finishes/zones.json": "dd044f2b8c",
+    "public/assets/weapons/gt_opt_2x.glb": "e295a10347",
+    "public/assets/weapons/gt_opt_4x.glb": "175e943abd",
+    "public/assets/weapons/gt_opt_8x.glb": "20a4830fae",
+    "public/assets/weapons/gt_opt_reddot.glb": "4052b1babb",
+    "public/assets/weapons/gt_wpn_anvil.glb": "dd2f4e4773",
+    "public/assets/weapons/gt_wpn_arc.glb": "9a1d8fb6cc",
+    "public/assets/weapons/gt_wpn_breach.glb": "49a4692a82",
+    "public/assets/weapons/gt_wpn_forge.glb": "1572f96cdd",
+    "public/assets/weapons/gt_wpn_grinder.glb": "b99a34d30f",
+    "public/assets/weapons/gt_wpn_hornet.glb": "14cde8db97",
+    "public/assets/weapons/gt_wpn_hush.glb": "a5626ffa97",
+    "public/assets/weapons/gt_wpn_kestrel.glb": "521053d576",
+    "public/assets/weapons/gt_wpn_lancer.glb": "816d0b46c9",
+    "public/assets/weapons/gt_wpn_pike.glb": "36d8559656",
+    "public/assets/weapons/gt_wpn_tally.glb": "286fc32462",
+    "public/assets/weapons/gt_wpn_viper.glb": "ae12639644",
+    "public/assets/weapons/gt_wpn_wren.glb": "556c33287c",
+    "public/assets/weapons/weapons.json": "dec5bacc36",
+    "review/pictures/main.ts": "76d0ebe69c",
+    "src/game/scene/day-environment.ts": "c55687bcf4",
+    "src/game/weapons/finishes/catalog.ts": "9c5d093842",
+    "src/game/weapons/finishes/detail-texture.ts": "83d6466ecc",
+    "src/game/weapons/finishes/finish-shader.ts": "497c0b91f4",
+    "src/game/weapons/finishes/zones.ts": "85907d0804"
+  }
+}

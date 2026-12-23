@@ -243,8 +243,12 @@ export function resolveWeaponDamage(
   return damageAt(WEAPON_CATALOG[id], zone, distance);
 }
 
-/** Fewest hits that kill at a distance; for a shotgun, with every pellet on the target. */
-export function hitsToKill(id: WeaponId, zone: 'head' | 'body', distance: number): number {
-  const { pellets } = WEAPON_CATALOG[id];
-  return Math.ceil(TARGET_RULES.health / (resolveWeaponDamage(id, zone, distance) * (pellets?.length ?? 1)));
+/** Fewest hits that kill at a distance; for a shotgun, with every pellet on the target or `landing` of them. */
+export function hitsToKill(
+  id: WeaponId,
+  zone: 'head' | 'body',
+  distance: number,
+  landing = WEAPON_CATALOG[id].pellets?.length ?? 1,
+): number {
+  return Math.ceil(TARGET_RULES.health / (resolveWeaponDamage(id, zone, distance) * landing));
 }

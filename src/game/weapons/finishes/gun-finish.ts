@@ -123,6 +123,16 @@ export function shareGeometry(source: THREE.BufferGeometry): THREE.BufferGeometr
   return geometry;
 }
 
+/** A copy that keeps an earlier shader patch (the view model's): clone() leaves it behind. */
+export function cloneWithShader(source: THREE.Material): THREE.Material {
+  const material = source.clone();
+  if (Object.prototype.hasOwnProperty.call(source, "onBeforeCompile")) {
+    material.onBeforeCompile = source.onBeforeCompile;
+    material.customProgramCacheKey = source.customProgramCacheKey;
+  }
+  return material;
+}
+
 export class GunFinish {
   private readonly uniforms: FinishUniforms;
   private readonly edges = new Map<THREE.BufferGeometry, THREE.Texture>();
@@ -255,12 +265,7 @@ export class GunFinish {
   }
 
   private createMaterial(source: THREE.Material, edge: THREE.Texture): THREE.Material {
-    const material = source.clone();
-    // clone() leaves an earlier shader patch (the view model's) behind.
-    if (Object.prototype.hasOwnProperty.call(source, "onBeforeCompile")) {
-      material.onBeforeCompile = source.onBeforeCompile;
-      material.customProgramCacheKey = source.customProgramCacheKey;
-    }
+    const material = cloneWithShader(source);
     addFinishShader(material, this.uniforms, edge);
     this.materials.push(material);
     return material;

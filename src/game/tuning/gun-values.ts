@@ -211,6 +211,7 @@ function gunGroups(id: WeaponId): TunedGroup[] {
   });
 
   const pelletGun = gun.pellets !== undefined;
+  const bodyKey = key(pelletGun ? "pelletDamage" : "damage");
   const step = isStep(id);
   const [lastShot] = lastPoint(id);
   const end = () => recoilAt(gun, step ? 1 : lastShot);
@@ -224,7 +225,7 @@ function gunGroups(id: WeaponId): TunedGroup[] {
       values: [
         one("damage", {
           field: pelletGun ? "pelletDamage" : "damage",
-          name: pelletGun ? "Body, each pellet" : "Body", hint: "What one hit takes. Legs count the same.",
+          name: pelletGun ? "Body, each pellet" : "Body", hint: "What one hit takes, legs the same. Far away moves along with it.",
           unit: "", min: 1, max: pelletGun ? 60 : 200, step: 1,
         }, undefined, "damageFar"),
         one("headFactor", {
@@ -233,8 +234,10 @@ function gunGroups(id: WeaponId): TunedGroup[] {
         }, () => HEAD_FACTOR),
         one("damageFar", {
           field: pelletGun ? "pelletDamageFar" : "damageFar",
-          name: "Far away", hint: "What a body hit takes past the distance below.",
-          unit: "", min: 1, max: pelletGun ? 60 : 200, step: 1, dependsOn: [key(pelletGun ? "pelletDamage" : "damage")],
+          name: "Far away", hint: "What a body hit takes past the distance below. It moves along with the body until you set it yourself.",
+          unit: "", min: 1, max: pelletGun ? 60 : 200, step: 1, dependsOn: [bodyKey],
+          follows: ({ [bodyKey]: body = today[id].damage }) =>
+            Math.max(1, Math.round((today[id].damageFar ?? today[id].damage) * body / today[id].damage)),
           live: () => (Number.isFinite(farDistance(gun)) ? `counts past ${farDistance(gun)} m` : "this gun does not get weaker; set the distance below first"),
         }, () => gun.damage, "farFrom"),
         {

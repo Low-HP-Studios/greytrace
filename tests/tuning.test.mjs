@@ -10,10 +10,11 @@ const { TUNING_TABS } = await loadModule("/src/game/tuning/tabs.ts");
 const { createTuner } = await loadModule("/src/game/tuning/tuner-store.ts");
 const { describeSave } = await loadModule("/src/game/tuning/saves.ts");
 
-const { getWeapon, WEAPON_CATALOG, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
-const { GUN_FAMILIES, hipRingAt, kickAt, recoilAt } = await loadModule("/src/game/weapons/gun-rules.ts");
+const { getWeapon, resolveWeaponDamage, WEAPON_CATALOG, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
+const { GUN_FAMILIES, hipRingAt, kickAt, pelletReach, recoilAt } = await loadModule("/src/game/weapons/gun-rules.ts");
 const { TARGET_RULES } = await loadModule("/src/game/target-health.ts");
 const { WeaponSystem } = await loadModule("/src/game/Weapon.ts");
+const { describeGun, getHitsToKill, getKick } = await loadModule("/src/game/hud/rack/gun-facts.ts");
 const { valuesForPathEnd } = await loadModule("/src/game/tuning/gun-values.ts");
 
 const before = structuredClone(numbers);
@@ -251,12 +252,57 @@ test("a magazine changes while it is in use", () => {
 test("what a value hangs on is what the menu shows", () => {
   book.apply({ "grinder.ring": 6 });
   near(hipRingAt(getWeapon("grinder"), 40), 2, 1e-3, "still a third");
-  book.apply({ "arc.damage": 30 });
-  assert.equal(byKey("arc.damageFar").get(), 17);
   book.apply({ "arc.mode": 2 });
   assert.deepEqual(getWeapon("arc").burst, { count: 3, intervalMs: 60 });
   book.apply({ "lancer.mode": 0 });
   assert.equal(getWeapon("lancer").burst, undefined);
+});
+
+test("far damage moves along with the body until it is set itself", () => {
+  const tuner = createTuner(book, null);
+  const { slots } = tuner.get();
+  const far = () => resolveWeaponDamage("viper", "body", 40);
+  const values = () => tuner.get().slots.A.values;
+  assert.equal(far(), 10);
+  tuner.setValue("viper.damage", 28);
+  assert.equal(far(), 20);
+  assert.deepEqual(values(), { "viper.damage": 28 });
+  // Today's number is a choice of its own now.
+  tuner.setValue("viper.damageFar", 10);
+  assert.equal(far(), 10);
+  tuner.setValue("viper.damage", 42);
+  assert.equal(far(), 10);
+  // Also in a saved file and over a reload.
+  const loaded = book.cleanAll({ "viper.damageFar": 10, "viper.damage": 42 });
+  assert.deepEqual(loaded, { "viper.damageFar": 10, "viper.damage": 42 });
+  tuner.reset(["viper.damageFar"]);
+  assert.equal(far(), 30);
+  const { all } = describeSave(book, tuner.get().slots.A, "", "2026-01-01T00:00:00Z");
+  assert.equal(all["viper.damageFar"], 30);
+  // The number it has by itself is no change.
+  tuner.setValue("viper.damageFar", 30);
+  assert.deepEqual(values(), { "viper.damage": 42 });
+  tuner.put(TUNING_TABS[1].presets[0].values);
+  assert.deepEqual(values(), slots.A.values);
+  // A gun without a far damage keeps one number; each pellet follows too.
+  book.apply({ "arc.damage": 30, "breach.pelletDamage": 30 });
+  assert.deepEqual([getWeapon("arc").damageFar, getWeapon("breach").damageFar], [30, 20]);
+});
+
+test("the gun rack says what the tuned guns do", () => {
+  assert.deepEqual(getHitsToKill("viper", 10), { body: 8, head: 4 });
+  book.apply({ targetHealth: 125 });
+  assert.deepEqual(getHitsToKill("viper", 10), { body: 9, head: 5 });
+  book.apply({ "viper.damage": 50, "viper.mode": 1, "viper.hop": 1 });
+  assert.deepEqual(getHitsToKill("viper", 10), { body: 2, head: 1 });
+  assert.equal(describeGun("viper"), "SMG, single shots");
+  assert.deepEqual([getKick("viper").shots, getKick("viper").jumps], ["1 shot", true]);
+  book.apply({ "breach.pelletSpread": 50, "arc.up": 200 });
+  assert.equal(getHitsToKill("breach", 13).body, 1);
+  assert.equal(getKick("arc").word, "strong");
+  assert.ok(pelletReach(getWeapon("breach")) < 0.81);
+  book.apply({});
+  assert.ok(pelletReach(getWeapon("breach")) > 1.59);
 });
 
 test("a preset changes only its own values", () => {
@@ -285,7 +331,7 @@ test("a saved file names the gun and the number in the code", () => {
   assert.deepEqual(of("viper.damage"), {
     where: "Guns: Viper, Damage", gun: "viper", name: "Body", key: "viper.damage",
     value: 16, today: 14, unit: "", code: "src/game/weapons/gun-rules.ts: GUN_RULES.viper.damage",
-    becomes: "damage: 16, damageFar: 10",
+    becomes: "damage: 16, damageFar: 11",
   });
   assert.equal(of("viper.up").becomes, "recoil: [[0, 0, 0], [4, 0.96, 0], [27, 4.32, -4.2]]");
   assert.equal(of("lancer.mode").means, "Click");

@@ -100,7 +100,7 @@ Controls can be adjusted from the in-game settings.
 
 - `src/App.tsx` - app screen flow and boot handoff
 - `src/game/GameRoot.tsx` - puts the scene, HUD, menu and settings together
-- `src/game/session.ts` - menu, play, pause and the gun picker
+- `src/game/session.ts` - menu, play, pause and the gun rack
 - `src/game/scene/` - Three.js scene, runtime, camera, and lobby/game presentation
 - `src/game/ExperienceMenuOverlay.tsx` - lobby tabs and UI surfaces
 - `src/game/settings/` - saved settings and the settings window

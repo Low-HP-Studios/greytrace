@@ -42,14 +42,19 @@ function RowHead({ keyCode, name }: { keyCode: string; name: string }) {
 
 /**
  * Runs to its full width and is gone when the gun can fire. The browser moves
- * it; mounted late (back from the pause menu) it starts where the wait is.
+ * it; mounted late (back from the pause menu) it starts where the wait is. It
+ * stands empty as long as the gun waits for its model.
  */
-function WaitLine({ wait }: { wait: GunWait }) {
-  const [elapsed] = useState(() => gameNow() - wait.startedAt);
+function WaitLine({ wait: { startedAt, durationMs } }: { wait: GunWait }) {
+  const [elapsed] = useState(() => startedAt === null ? 0 : gameNow() - startedAt);
   return (
     <span className="gun-row__line">
       <i
-        style={{ animationDuration: `${wait.durationMs}ms`, animationDelay: `${-elapsed}ms` }}
+        style={{
+          animationDuration: `${durationMs}ms`,
+          animationDelay: `${-elapsed}ms`,
+          animationPlayState: startedAt === null ? "paused" : "running",
+        }}
       />
     </span>
   );

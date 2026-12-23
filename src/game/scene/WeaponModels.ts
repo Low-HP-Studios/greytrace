@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { loadGlbAsset } from "../AssetLoader";
@@ -9,9 +9,10 @@ import {
   type WeaponId,
   type WeaponLoadout,
 } from "../weapons/catalog";
+import { readyPickedGun } from "./gun-readiness";
 import { makeViewModel } from "./runtime/view-model";
 import { buildGunRig, type GunRig } from "../weapons/gun-rig";
-import { buildGunCollision, type GunCollision } from "../weapons/gun-collision";
+import { createGunCollision, type GunCollision } from "../weapons/gun-collision";
 import { createGunParts, type GunParts } from "../weapons/gun-parts";
 import type { FinishId } from "../weapons/finishes/catalog";
 import { GunFinish, loadModelFinishData } from "../weapons/finishes/gun-finish";
@@ -117,7 +118,7 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
     { scene: gun, data: gunFinishData },
     ...(optic ? [{ scene: optic, data: opticFinishData }] : []),
   ]);
-  const collision = buildGunCollision(rig.root, rig);
+  const collision = createGunCollision(rig.root, rig);
   const stance = getWeaponStance(id);
   collision.wrapGrip = stance === "pistol";
   // Thumbs forward: along a pistol's frame below the slide; the Breach's steeply down the side of
@@ -130,10 +131,6 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   collision.gripUnturn.copy(toGroup).invert()
     .multiply(gripTurnQuaternion(turn).invert())
     .multiply(toGroup);
-  if (import.meta.env.DEV) {
-    const cells = collision.volumes.reduce((sum, v) => sum + v.data.length, 0);
-    console.debug(`[Weapons] ${id}: hand collision ${collision.volumes.map((v) => v.name).join(", ")} (${(cells / 1000).toFixed(0)}k cells, ${collision.buildMs.toFixed(0)} ms)`);
-  }
   for (const note of rig.notes) console.warn(`[Weapons] ${id}: ${note}`);
   if (rig.eyeNote) console.warn(`[Weapons] ${id}: ${rig.eyeNote}`);
   rig.root.traverse((child) => {
@@ -204,8 +201,12 @@ export type LoadoutGuns = {
   ready: boolean;
 };
 
-/** The models of the loadout's primary and sidearm, each in its chosen finish. */
-export function useLoadoutGuns(loadout: WeaponLoadout): LoadoutGuns {
+/**
+ * The models of the loadout's primary and sidearm, each in its chosen finish.
+ * While `playing`, a new gun counts as loaded only when it can be drawn without
+ * stopping the picture.
+ */
+export function useLoadoutGuns(loadout: WeaponLoadout, playing: boolean): LoadoutGuns {
   const { primary, sidearm } = loadout;
   const [loaded, setLoaded] = useState<{
     primary: WeaponId;
@@ -213,10 +214,33 @@ export function useLoadoutGuns(loadout: WeaponLoadout): LoadoutGuns {
     slotA: LoadedGun | null;
     slotB: LoadedGun | null;
   } | null>(null);
+  const gl = useThree((state) => state.gl);
+  const camera = useThree((state) => state.camera);
+  const scene = useThree((state) => state.scene);
+  const stageRef = useRef({ gl, camera, scene, playing });
+  useEffect(() => {
+    stageRef.current = { gl, camera, scene, playing };
+  }, [gl, camera, scene, playing]);
+
+  /** The guns on screen need no check; empty until the first two have loaded. */
+  const shownRef = useRef<(LoadedGun | null)[]>([]);
+  useEffect(() => {
+    shownRef.current = loaded ? [loaded.slotA, loaded.slotB] : [];
+  }, [loaded]);
 
   useEffect(() => {
     let disposed = false;
-    void Promise.all([loadGun(primary), loadGun(sidearm)]).then(([slotA, slotB]) => {
+    const load = async (id: WeaponId) => {
+      const gun = await loadGun(id);
+      const { current: stage } = stageRef;
+      const { current: shown } = shownRef;
+      // The first two belong to the loading screen, which compiles the whole scene.
+      if (gun && stage.playing && shown.length > 0 && !shown.includes(gun)) {
+        await readyPickedGun(stage, gun);
+      }
+      return gun;
+    };
+    void Promise.all([load(primary), load(sidearm)]).then(([slotA, slotB]) => {
       if (!disposed) setLoaded({ primary, sidearm, slotA, slotB });
     });
     return () => {
@@ -226,9 +250,6 @@ export function useLoadoutGuns(loadout: WeaponLoadout): LoadoutGuns {
 
   const primaryFinish = getLoadoutFinish(loadout, primary);
   const sidearmFinish = getLoadoutFinish(loadout, sidearm);
-  const gl = useThree((state) => state.gl);
-  const camera = useThree((state) => state.camera);
-  const scene = useThree((state) => state.scene);
   // Before paint: a finish whose shader is ready is on in the gun's first frame.
   useLayoutEffect(() => {
     const wear = (gun: LoadedGun | null | undefined, finish: FinishId) => {

@@ -11,7 +11,7 @@ const {
   getSession,
   isPaused,
   isRangeFrozen,
-  openGunPicker,
+  openGunRack,
   quitToMenu,
   reduceSession,
   resumeSession,
@@ -134,7 +134,7 @@ describe("session listeners", () => {
 
   test("session: the state changes before the mouse is released", () => {
     document.pointerLockElement = {};
-    openGunPicker();
+    openGunRack();
     assert.equal(overlay(), "guns");
     assert.deepEqual(calls, ["release while guns"]);
   });
@@ -149,8 +149,8 @@ describe("session listeners", () => {
     assert.deepEqual(calls, ["release while pause"]);
   });
 
-  test("session: Esc closes the gun picker on the release", async () => {
-    openGunPicker();
+  test("session: Esc closes the gun rack on the release", async () => {
+    openGunRack();
     key("keydown", "Escape");
     await settle();
     assert.equal(overlay(), "guns");
@@ -160,7 +160,7 @@ describe("session listeners", () => {
   });
 
   test("session: leaving the window cancels the resume of a held Esc", async () => {
-    openGunPicker();
+    openGunRack();
     key("keydown", "Escape");
     window.dispatchEvent(new Event("blur"));
     key("keyup", "Escape");

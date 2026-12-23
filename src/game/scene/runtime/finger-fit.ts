@@ -2009,6 +2009,8 @@ export function applyFingerFit(
 ) {
   const rig = getRig(skeleton.model);
   if (!rig) return;
+  // The clips' own fingers need no grids: reading them would build them.
+  if (!fingerFitOptions.enabled && !IK_DEBUG_ENABLED) collision = null;
   if (IK_DEBUG_ENABLED) {
     // eslint-disable-next-line no-restricted-properties -- real time: cost timer
     _costStart = performance.now();

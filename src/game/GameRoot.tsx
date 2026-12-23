@@ -13,7 +13,9 @@ import { gunRequest } from "./gun-request";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { CombatHud } from "./hud/CombatHud";
 import { useCombatHudState } from "./hud/combat-hud-state";
-import { GunPicker } from "./hud/GunPicker";
+import { GunRack } from "./hud/rack/GunRack";
+import { preloadRackPictures } from "./hud/rack/preload-pictures";
+import { WEAPON_SLOT } from "./hud/rack/rack-places";
 import {
   acceptsGameInput,
   attachSessionListeners,
@@ -23,6 +25,7 @@ import {
   quitToMenu,
   requestMouse,
   resumeSession,
+  takeInHand,
   useSession,
 } from "./session";
 import { requestFullscreen, useCanResumeWithEscape } from "./session-input";
@@ -159,6 +162,11 @@ export function GameRoot({
 
   useEffect(() => phase === "playing" ? attachSessionListeners() : undefined, [phase]);
 
+  // In the menu already, so the rack is complete at the first B.
+  useEffect(() => {
+    if (deferredAssetsEnabled) void preloadRackPictures(settings.loadout);
+  }, [deferredAssetsEnabled, settings.loadout]);
+
   const showPauseMenu = overlay === "pause";
   const showSettingsModal = menuSettingsOpen || showPauseMenu;
   const resumeKey = escapeResumes ? "Esc" : "Enter";
@@ -166,9 +174,11 @@ export function GameRoot({
   // Dev (the tuning menu).
   useEffect(() => {
     if (!import.meta.env.DEV) return;
-    gunRequest.carry = (gun) => {
+    gunRequest.take = (gun) => {
       const { slot } = getWeapon(gun);
-      if (settings.loadout[slot] !== gun) handleLoadoutChange({ ...settings.loadout, [slot]: gun });
+      const carried = settings.loadout[slot] === gun;
+      takeInHand(WEAPON_SLOT[slot], carried ? undefined : gun);
+      if (!carried) handleLoadoutChange({ ...settings.loadout, [slot]: gun });
     };
   }, [handleLoadoutChange, settings.loadout]);
 
@@ -360,10 +370,12 @@ export function GameRoot({
 
       {practiceLoading ? <PracticeLoadingOverlay mapLabel={selectedMap.label} /> : null}
 
-      {overlay === "guns"
+      {phase === "playing"
         ? (
-          <GunPicker
+          <GunRack
+            open={overlay === "guns"}
             loadout={settings.loadout}
+            keybinds={settings.keybinds}
             onLoadoutChange={handleLoadoutChange}
             onClose={resumeSession}
           />

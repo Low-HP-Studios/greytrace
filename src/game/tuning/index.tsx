@@ -26,7 +26,7 @@ const tuner = createTuner(new TuningBook(TUNING_TABS), window.localStorage);
 
 function openMenu() {
   const { phase, overlay } = getSession();
-  // The gun picker has its own way out.
+  // The gun rack has its own way out.
   if (phase !== "playing" || overlay === "guns") return;
   tuner.setOpen(true);
   pauseSession();

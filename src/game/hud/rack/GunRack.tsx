@@ -1,0 +1,268 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { gameNow } from "../../game-clock";
+import { getSlotInHand, takeInHand } from "../../session";
+import type { ControlBindings } from "../../types";
+import type { WeaponSlotId } from "../../Weapon";
+import {
+  getWeapon,
+  type WeaponId,
+  type WeaponLoadout,
+  withLoadoutFinish,
+} from "../../weapons/catalog";
+import type { FinishId } from "../../weapons/finishes/catalog";
+import { KeyPrint } from "../KeyPrint";
+import { useKeyNames } from "./key-names";
+import { type Pick, PickHistory } from "./pick-history";
+import { preloadFinishPictures, preloadRackPictures } from "./preload-pictures";
+import {
+  getGunInHand,
+  getSlotKeys,
+  GUN_BY_KEY,
+  LOADOUT_SLOT,
+  RACK_KEY,
+  UNDO_KEY,
+  WEAPON_SLOT,
+} from "./rack-places";
+import { RackPanel } from "./RackPanel";
+import { RackWall } from "./RackWall";
+import { findNeighbour, isArrow } from "./find-neighbour";
+import { getWalkKeys, WalkingGuard } from "./walking-guard";
+import "./gun-rack.css";
+
+/**
+ * The gun rack (B): all 13 guns on a wall over the range, each at the place of
+ * its key. A pick goes into the hand at once and is saved; the rack stays open
+ * until B, Esc or a click beside it.
+ *
+ * It stays in the page while the player is in the range, only hidden, and is
+ * drawn once unseen when play starts: the first B then costs one frame.
+ */
+
+/** Frames of the unseen first drawing. */
+const WARMUP_FRAMES = 3;
+
+const history = new PickHistory();
+
+type GunRackProps = {
+  open: boolean;
+  loadout: WeaponLoadout;
+  keybinds: ControlBindings;
+  onLoadoutChange: (next: WeaponLoadout) => void;
+  onClose: () => void;
+};
+
+export const GunRack = memo(function GunRack({
+  open,
+  loadout,
+  keybinds,
+  onLoadoutChange,
+  onClose,
+}: GunRackProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [warming, setWarming] = useState(false);
+  /** The slot in the hands, or on its way there. */
+  const [hand, setHand] = useState<WeaponSlotId | null>(null);
+  /** The gun under the mouse or the arrow keys. */
+  const [look, setLook] = useState<WeaponId | null>(null);
+  /** What the panel shows when no gun is looked at. */
+  const [panelSlot, setPanelSlot] = useState<WeaponSlotId>("slotA");
+  const keyNames = useKeyNames();
+  const slotKeys = useMemo(() => getSlotKeys(keybinds), [keybinds]);
+  const undo = history.last(loadout);
+
+  // Before paint, so the marks are right in the first frame.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      const inHand = getSlotInHand();
+      setHand(inHand);
+      setPanelSlot(inHand ?? "slotA");
+      setLook(null);
+    }
+  }
+
+  const firstLoadout = useRef(loadout);
+  useEffect(() => {
+    let frame = 0;
+    let cancelled = false;
+    void preloadRackPictures(firstLoadout.current).then(() => {
+      if (cancelled) return;
+      setWarming(true);
+      let left = WARMUP_FRAMES;
+      const step = () => {
+        left -= 1;
+        if (left <= 0) setWarming(false);
+        else frame = requestAnimationFrame(step);
+      };
+      frame = requestAnimationFrame(step);
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  // The carried guns can change their finish: the other pictures of these two.
+  const { primary, sidearm } = loadout;
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => {
+      preloadFinishPictures(primary);
+      preloadFinishPictures(sidearm);
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [open, primary, sidearm]);
+
+  const take = useCallback((slot: WeaponSlotId, gun?: WeaponId) => {
+    takeInHand(slot, gun);
+    setHand(slot);
+    setPanelSlot(slot);
+    setLook(null);
+  }, []);
+
+  const pick = useCallback((gun: WeaponId) => {
+    const slot = getWeapon(gun).slot;
+    const carried = loadout[slot];
+    const weaponSlot = WEAPON_SLOT[slot];
+    if (carried === gun) {
+      take(weaponSlot);
+      return;
+    }
+    history.add({ slot: weaponSlot, from: carried, to: gun, hand: getSlotInHand() });
+    take(weaponSlot, gun);
+    onLoadoutChange({ ...loadout, [slot]: gun });
+  }, [loadout, onLoadoutChange, take]);
+
+  const undoPick = useCallback(({ slot, from, hand: before }: Pick) => {
+    history.drop();
+    take(slot, from);
+    if (before && before !== slot) take(before);
+    onLoadoutChange({ ...loadout, [LOADOUT_SLOT[slot]]: from });
+  }, [loadout, onLoadoutChange, take]);
+
+  const chooseFinish = useCallback((gun: WeaponId, finish: FinishId) => {
+    onLoadoutChange(withLoadoutFinish(loadout, gun, finish));
+  }, [loadout, onLoadoutChange]);
+
+  /** Moves the focus to the next gun or tile in the direction of an arrow key. */
+  const moveFocus = useCallback((code: string) => {
+    const root = rootRef.current;
+    if (!root) return;
+    const carried = loadout[LOADOUT_SLOT[hand ?? "slotA"]];
+    const from = root.contains(document.activeElement) &&
+      document.activeElement?.closest<HTMLButtonElement>("button");
+    const next = from
+      ? findNeighbour(root.querySelectorAll("button"), from, code)
+      : root.querySelector<HTMLButtonElement>(`[data-gun="${carried}"]`);
+    if (!next) return;
+    // The tiles belong to a gun he carries, not to one he only looked at.
+    if (!next.dataset.gun) flushSync(() => setLook(null));
+    next.focus({ preventScroll: true });
+  }, [hand, loadout]);
+
+  const walkKeys = useRef<string[]>([]);
+  const [guard] = useState(() => new WalkingGuard((code) => walkKeys.current.includes(code)));
+  const actions = useRef({ open, pick, take, undo, undoPick, moveFocus, slotKeys, onClose });
+  useEffect(() => {
+    walkKeys.current = getWalkKeys(keybinds);
+    actions.current = { open, pick, take, undo, undoPick, moveFocus, slotKeys, onClose };
+  });
+
+  useEffect(() => {
+    if (open) {
+      guard.open(gameNow());
+      rootRef.current?.focus({ preventScroll: true });
+    } else if (rootRef.current?.contains(document.activeElement)) {
+      (document.activeElement as HTMLElement).blur();
+    }
+  }, [guard, open]);
+
+  // Capture phase, so the range's own B (open the rack) does not hear the B that
+  // closes it. Esc closes it too: session.ts owns that key. Also listens while
+  // the rack is closed, to know which keys were already down when it opened.
+  useEffect(() => {
+    const listening = new AbortController();
+    const { signal } = listening;
+    window.addEventListener("keydown", (event) => {
+      const { code } = event;
+      const mayPick = event.repeat ? false : guard.press(code, gameNow());
+      const now = actions.current;
+      if (!now.open || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (isArrow(code)) {
+        now.moveFocus(code);
+      } else if (code === RACK_KEY) {
+        if (!event.repeat) now.onClose();
+      } else if (event.repeat) {
+        return;
+      } else if (code === UNDO_KEY) {
+        if (now.undo) now.undoPick(now.undo);
+      } else if (code === now.slotKeys.primary || code === now.slotKeys.sidearm) {
+        now.take(code === now.slotKeys.primary ? "slotA" : "slotB");
+      } else {
+        const gun = GUN_BY_KEY.get(code);
+        if (!gun) return;
+        if (mayPick) now.pick(gun);
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    }, { capture: true, signal });
+    window.addEventListener("keyup", (event) => guard.release(event.code, gameNow()), {
+      capture: true,
+      signal,
+    });
+    window.addEventListener("blur", () => guard.forget(), { signal });
+    return () => listening.abort();
+  }, [guard]);
+
+  const carriedGun = loadout[LOADOUT_SLOT[panelSlot]];
+  const shownGun = look ?? carriedGun;
+  const keyCap = (code: string) => <kbd><KeyPrint code={code} print={keyNames(code)} /></kbd>;
+
+  return (
+    <div
+      ref={rootRef}
+      className={`gt-rack${open ? " is-open" : warming ? " is-warming" : ""}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Gun rack"
+      aria-hidden={!open}
+      tabIndex={-1}
+      onMouseDown={(event) => {
+        // Beside the wall and the panel is the range: back to it. No shot: the
+        // range never hears this button go down.
+        if (event.button === 0 && !(event.target as Element).closest("[data-solid]")) onClose();
+      }}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <section className="gt-rack-wall">
+        <header>
+          <h1>Gun rack</h1>
+          <p>
+            <span>{keyCap(slotKeys.primary)} {keyCap(slotKeys.sidearm)} Take in hand</span>
+            {undo ? <span>{keyCap(UNDO_KEY)} Undo</span> : null}
+            <span>{keyCap(RACK_KEY)} Back to the range</span>
+          </p>
+        </header>
+        <RackWall
+          loadout={loadout}
+          hand={getGunInHand(loadout, hand)}
+          look={look}
+          keyNames={keyNames}
+          onLook={setLook}
+          onPick={pick}
+        />
+      </section>
+      <RackPanel
+        gun={shownGun}
+        loadout={loadout}
+        onShowSlot={(slot) => {
+          setLook(null);
+          setPanelSlot(slot);
+        }}
+        onFinish={chooseFinish}
+      />
+    </div>
+  );
+});
