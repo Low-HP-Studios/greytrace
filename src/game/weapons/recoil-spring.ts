@@ -6,11 +6,16 @@
  * feeds into the aim over the next few frames (most of it within ~60 ms, no
  * overshoot), so the camera never jumps. A small visual punch on top of the
  * aim (the view kicks a little further and settles) is a critically damped
- * impulse. After the trigger is released (the gun's recovery delay), the aim
+ * impulse. After the trigger is released (the gun's return delay), the aim
  * returns to where the player was aiming with another critically damped
- * spring, about 95% of the way within the gun's recovery time: it eases in
+ * spring, about 95% of the way within the gun's return time: it eases in
  * and out instead of starting and stopping at a constant rate. Pulling the
  * mouse against the kick pays the recoil off, so the return never overshoots.
+ *
+ * Two things the mouse cannot pay off. A `hop` (the Forge) is a jump of the view
+ * on the same spring as the punch: it goes and comes back by itself, about an
+ * eighth of it is left after 195 ms. And a gun with `ownReturn` comes back
+ * all the way whatever the mouse does, so it asks for no pull at all.
  *
  * All steps use the spring's closed-form solution, so the path is the same at
  * 30, 60 or 144 fps. No allocation.
@@ -23,8 +28,19 @@ export const RECOIL_PUNCH_OMEGA = 24;
 /** Visual punch peak as a share of the shot's kick (pitch, yaw). */
 const PUNCH_SHARE_PITCH = 0.12;
 const PUNCH_SHARE_YAW = 0.1;
-/** omega * recovery time for a critically damped return to settle to 5%. */
+/** omega * return time for a critically damped return to settle to 5%. */
 const RECOVERY_SETTLE = 4.74;
+
+/** What one shot does to the aim, in radians (yaw counts to the left). */
+export type RecoilKick = {
+  pitch: number;
+  yaw: number;
+  hop: number;
+  ownReturn: boolean;
+  returnMs: number;
+  /** From the shot until the aim starts to come back. */
+  returnDelayMs: number;
+};
 
 type Axis = { x: number; v: number };
 
@@ -60,7 +76,8 @@ export class RecoilSpring {
   private readonly punchPitchState = axis();
   private readonly punchYawState = axis();
   private recoverAfterMs = 0;
-  private recoveryMs = 400;
+  private returnMs = 400;
+  private ownReturn = false;
   /** Aim change from the last step() (radians), to add to the aim. */
   aimPitch = 0;
   aimYaw = 0;
@@ -73,7 +90,7 @@ export class RecoilSpring {
     return this.punchYawState.x;
   }
 
-  addKick(pitch: number, yaw: number, recoveryMs: number, recoveryDelayMs: number, nowMs: number) {
+  addKick({ pitch, yaw, hop, ownReturn, returnMs, returnDelayMs }: RecoilKick, nowMs: number) {
     this.kickPitch.x += pitch;
     this.kickYaw.x += yaw;
     this.debtPitch.x += pitch;
@@ -81,14 +98,16 @@ export class RecoilSpring {
     // A new shot holds the return; it restarts from rest after the next pause.
     this.debtPitch.v = 0;
     this.debtYaw.v = 0;
-    this.recoveryMs = recoveryMs;
-    this.recoverAfterMs = nowMs + recoveryDelayMs;
-    this.punchPitchState.v += pitch * PUNCH_SHARE_PITCH * RECOIL_PUNCH_OMEGA * Math.E;
+    this.returnMs = returnMs;
+    this.ownReturn = ownReturn;
+    this.recoverAfterMs = nowMs + returnDelayMs;
+    this.punchPitchState.v += (pitch * PUNCH_SHARE_PITCH + hop) * RECOIL_PUNCH_OMEGA * Math.E;
     this.punchYawState.v += yaw * PUNCH_SHARE_YAW * RECOIL_PUNCH_OMEGA * Math.E;
   }
 
   /** The player's own look movement (radians); against the kick it pays the recoil off. */
   look(pitchDelta: number, yawDelta: number) {
+    if (this.ownReturn) return;
     payDown(this.debtPitch, pitchDelta);
     payDown(this.debtYaw, yawDelta);
   }
@@ -104,7 +123,7 @@ export class RecoilSpring {
     let pitch = -stepCritical(this.kickPitch, RECOIL_KICK_OMEGA, dt);
     let yaw = -stepCritical(this.kickYaw, RECOIL_KICK_OMEGA, dt);
     if (nowMs >= this.recoverAfterMs && (this.debtPitch.x !== 0 || this.debtYaw.x !== 0)) {
-      const omega = RECOVERY_SETTLE / Math.max(0.05, this.recoveryMs / 1000);
+      const omega = RECOVERY_SETTLE / Math.max(0.05, this.returnMs / 1000);
       pitch += this.returnStep(this.debtPitch, omega, dt);
       yaw += this.returnStep(this.debtYaw, omega, dt);
     }

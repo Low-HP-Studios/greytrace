@@ -5,6 +5,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 
 const settled = createRequire(import.meta.url)("./settled/guns.cjs");
 const rules = await loadModule("/src/game/weapons/gun-rules.ts");
+const { WEAPON_CATALOG } = await loadModule("/src/game/weapons/catalog.ts");
 const { GUN_FAMILIES, GUN_RULES } = rules;
 const IDS = Object.keys(GUN_RULES);
 
@@ -42,6 +43,8 @@ test("every number of every gun is the settled one", () => {
         ownReturn: Boolean(gun.ownReturn),
         hopUp: gun.hopUp,
         pellets: gun.pellets,
+        slot: WEAPON_CATALOG[id].slot,
+        zoom: WEAPON_CATALOG[id].adsZoom.at(-1),
       },
       {
         family: want.fam,
@@ -59,6 +62,8 @@ test("every number of every gun is the settled one", () => {
         ownReturn: Boolean(want.ownReturn),
         hopUp: want.hopUp,
         pellets: want.pellets,
+        slot: want.slot,
+        zoom: want.zoom,
       },
       id,
     );

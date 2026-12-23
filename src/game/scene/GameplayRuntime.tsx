@@ -382,10 +382,8 @@ const DEBUG_SHOT_TEMPLATE: WeaponShotEvent = {
   weaponType: "rifle",
   origin: new THREE.Vector3(),
   direction: new THREE.Vector3(0, 0, -1),
-  recoilPitchRadians: 0,
-  recoilYawRadians: 0,
-  recoveryMs: 0,
-  recoveryDelayMs: 0,
+  kick: null,
+  lastRound: false,
 };
 
 export const GameplayRuntime = forwardRef<
@@ -729,7 +727,7 @@ export const GameplayRuntime = forwardRef<
           bolt: { ...weapon.getSniperRechamberState(nowMs) },
           switch: { ...weapon.getSwitchState(nowMs) },
           spread: weapon.getCurrentSpreadDegrees(nowMs),
-          aiming: hidden.aiming,
+          aiming: hidden.raised,
           triggerHeld: hidden.triggerHeld,
           shotIndex: hidden.shotIndex,
           burstRemaining: hidden.burstRemaining,
@@ -2447,19 +2445,12 @@ export const GameplayRuntime = forwardRef<
       : nextAnimState === "rifleRun" ||
         nextAnimState === "rifleRunStart" ||
         nextAnimState === "rifleRunStop");
-    weapon.setMovementState({
-      planarSpeed: controller.getPlanarSpeed(),
-      sprinting: weaponSprinting,
-      crouched,
-      grounded,
-    });
-    weapon.setAiming(controller.getAdsLerp() > ADS_READY_T);
+    weapon.setAiming(controller.getAdsLerp());
     const shots = weapon.update(clampedDelta, nowMs, camera);
     if (presentation.phase === "playing") {
       publishSpread(
         weapon.getCurrentSpreadDegrees(nowMs),
-        weapon.getStillAimedSpreadDegrees(),
-        controller.isADS() && controller.getAdsLerp() > ADS_READY_T,
+        controller.getAdsLerp(),
         (camera as THREE.PerspectiveCamera).fov,
         viewHeight,
         clampedDelta,
@@ -2709,22 +2700,14 @@ export const GameplayRuntime = forwardRef<
           origin: debugShot.origin,
           direction: debugShot.direction,
           pelletIndex: 0,
-          recoilPitchRadians: 0,
-          recoilYawRadians: 0,
+          kick: null,
         }
         : shots[shotIdx];
       if (shot.pelletIndex === 0 && !debugShot) {
-        audio.playGunShot(shot.weaponId, shot.weaponType);
+        audio.playGunShot(shot.weaponId, shot.weaponType, !shot.lastRound);
         shotVisuals.fire(shot.weaponId, nowMs);
       }
-      if (shot.recoilPitchRadians !== 0 || shot.recoilYawRadians !== 0) {
-        controller.addRecoil(
-          shot.recoilPitchRadians,
-          shot.recoilYawRadians,
-          shot.recoveryMs,
-          shot.recoveryDelayMs,
-        );
-      }
+      if (shot.kick) controller.addRecoil(shot.kick);
 
       // What the crosshair is on decides the hit: the nearest target hitbox or
       // world surface along the camera ray. The bullet then flies from the

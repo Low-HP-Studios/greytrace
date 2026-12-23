@@ -402,10 +402,7 @@ function resolveTiming(weapon: WeaponDefinition): GunTiming {
       runEndAfterS: cadenceS * RUN_END_CADENCE_FACTOR,
     };
   }
-  const intervalMs = weapon.fireMode === "bolt"
-    ? Math.max(weapon.rechamberMs ?? 0, weapon.fireIntervalMs)
-    : weapon.fireIntervalMs;
-  const cadenceS = intervalMs / 1000;
+  const cadenceS = weapon.fireIntervalMs / 1000;
   const runEndAfterS = cadenceS * RUN_END_CADENCE_FACTOR;
   return {
     minGapS: cadenceS,
@@ -526,7 +523,7 @@ export class GunSoundPlayer {
   }
 
   /** Plays one trigger shot of `id`. Returns false when its set is not loaded yet. */
-  playShot(id: WeaponId): boolean {
+  playShot(id: WeaponId, worksAction = true): boolean {
     const set = this.sets.get(id);
     if (!set) return false;
     const timing = this.timing(id);
@@ -568,7 +565,9 @@ export class GunSoundPlayer {
     // The bolt or pump of the previous shot gives way to this one.
     const previousAction = this.actionVoices.latestSounding(time);
     if (previousAction >= 0) this.actionVoices.cut(previousAction, time, true);
-    if (set.bolt) {
+    if (!worksAction) {
+      // Nothing moves until the reload.
+    } else if (set.bolt) {
       this.play(this.actionVoices, set.bolt, time + BOLT_AFTER_SHOT_S, 1, 1, true);
     } else if (set.pump) {
       this.play(this.actionVoices, set.pump, time + PUMP_AFTER_SHOT_S, 1, 1, true);

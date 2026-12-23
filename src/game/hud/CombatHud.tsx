@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { CROSSHAIR_COLOR_HEX } from "../settings/crosshair-colors";
 import type { CrosshairSettings, StatsBarMode } from "../types";
 import type { CombatHudState } from "./combat-hud-state";
-import { AdsSpreadTicks, Crosshair } from "./Crosshair";
+import { Crosshair } from "./Crosshair";
 import { HitFeedback, KillPulse } from "./HitFeedback";
 import { MinimalStatsBar } from "./MinimalStatsBar";
 import { RechamberRing } from "./RechamberRing";
@@ -33,11 +33,7 @@ export function CombatHud({
   children,
 }: CombatHudProps) {
   const { player, activeWeapon, boltCycle, aimingState } = state;
-  // `scoped` turns on with the aimed accuracy: the scope never lies about it.
   const scopeVisible = isAimingDownSight && aimingState.scoped;
-  // A sniper scope has no sights to look over while the gun comes up.
-  const hipCrosshairVisible = !isAimingDownSight ||
-    (activeWeapon === "sniper" && !scopeVisible);
   const activeBoltCycle = activeWeapon === "sniper" ? boltCycle : null;
 
   return (
@@ -89,22 +85,9 @@ export function CombatHud({
           {visible && !paused
             ? (
               <div className="spread-readout" ref={setSpreadElement}>
-                {hipCrosshairVisible
-                  ? (
-                    <>
-                      <Crosshair crosshair={crosshair} />
-                      {activeBoltCycle
-                        ? (
-                          <RechamberRing
-                            className="around-crosshair"
-                            cycle={activeBoltCycle}
-                          />
-                        )
-                        : null}
-                    </>
-                  )
-                  : crosshair.dynamic.enabled
-                  ? <AdsSpreadTicks crosshair={crosshair} />
+                <Crosshair crosshair={crosshair} />
+                {activeBoltCycle && !scopeVisible
+                  ? <RechamberRing className="around-crosshair" cycle={activeBoltCycle} />
                   : null}
               </div>
             )

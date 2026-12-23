@@ -4,11 +4,12 @@ import { gameNow } from './game-clock';
 import { gameRandom } from './game-random';
 import {
   getWeapon,
-  resolvePatternKick,
   type WeaponDefinition,
   type WeaponId,
   type WeaponModelKind,
 } from './weapons/catalog';
+import { hipRingAt, kickAt, pelletReach, reloadDurationMs, returnDelayMs } from './weapons/gun-rules';
+import type { RecoilKick } from './weapons/recoil-spring';
 
 /** Handling class of a gun ('rifle' or 'sniper'); the model is chosen by weapon id. */
 export type WeaponKind = WeaponModelKind;
@@ -28,12 +29,10 @@ export type WeaponShotEvent = {
   weaponType: WeaponKind;
   origin: THREE.Vector3;
   direction: THREE.Vector3;
-  recoilPitchRadians: number;
-  recoilYawRadians: number;
-  /** How long the camera kick takes to settle after firing stops. */
-  recoveryMs: number;
-  /** Earliest time the camera may start recovering. */
-  recoveryDelayMs: number;
+  /** What the shot does to the aim: once per trigger shot, so null on the other pellets. */
+  kick: RecoilKick | null;
+  /** The magazine is empty now: the reload works the bolt or pump, not the shot. */
+  lastRound: boolean;
 };
 
 /** The trigger was pulled on an empty magazine or during a reload: one per press. */
@@ -75,7 +74,7 @@ export type WeaponReloadState = {
   /** 'empty': started with an empty magazine (needs the bolt or slide worked); else 'tactical'. */
   kind: WeaponReloadKind;
   empty: boolean;
-  /** Rounds this reload loads (the Breach loads one shell per missing round in the same time). */
+  /** Rounds this reload loads (the Breach loads shell by shell). */
   roundsToLoad: number;
   /** Increments with every reload started; tells reloads apart for cue tracking. */
   serial: number;
@@ -118,12 +117,7 @@ export type WeaponSwitchState = {
 };
 
 const WEAPON_HOLSTER_DURATION_MS = 200;
-const CROUCH_RECOIL_SCALE = 0.9;
 const RESERVE_MAGAZINES = 8;
-/** Below this planar speed the shot counts as standing still. */
-const ACCURATE_SPEED = 1.1;
-const MOVE_REFERENCE_SPEED = 5.3;
-const SPRINT_REFERENCE_SPEED = 8.2;
 const DEG = Math.PI / 180;
 /** Extra slack before recovery starts, so frame jitter never counts as a pause. */
 const SPRAY_GRACE_MS = 30;
@@ -132,6 +126,8 @@ const SPRAY_GRACE_MS = 30;
  * (interval, bolt, reload or draw). A trigger that stays down waits for longer.
  */
 const CLICK_BUFFER_MS = 150;
+/** After the last round the automatic reload waits this long, so that its hit or miss is seen. */
+const LAST_ROUND_LOOK_MS = 200;
 /** Dry-fire clicks are at least this far apart. */
 const DRY_FIRE_MIN_INTERVAL_MS = 150;
 
@@ -166,9 +162,7 @@ function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
 }
 
-function pelletCone(definition: WeaponDefinition) {
-  return (definition.pellets ?? 1) > 1 ? definition.pelletSpread ?? 0 : 0;
-}
+const NO_PELLETS: readonly (readonly [number, number])[] = [[0, 0]];
 
 export class WeaponSystem {
   private slotA: WeaponSlotState = emptySlot();
@@ -211,6 +205,7 @@ export class WeaponSystem {
   private reloadEmpty = false;
   private reloadSerial = 0;
   private completedReloadSerial = 0;
+  private autoReloadAtMs = 0;
 
   private dryFirePressPending = false;
   /** An automatic gun ran dry with the trigger held: click once at this time. */
@@ -218,19 +213,16 @@ export class WeaponSystem {
   private lastDryFireAtMs = -Infinity;
   private dryFireEvents: WeaponDryFireEvent[] = [];
 
-  private planarSpeed = 0;
-  private sprinting = false;
-  private crouched = false;
-  private grounded = true;
-  private aiming = false;
+  /** How far the sight is up: 0 at the hip, exactly 1 when it is in place. */
+  private raised = 0;
 
   private tempOrigin = new THREE.Vector3();
   private tempAim = new THREE.Vector3();
   private tempDirection = new THREE.Vector3();
-  private tempSpreadRight = new THREE.Vector3();
-  private tempSpreadUp = new THREE.Vector3();
+  private tempRight = new THREE.Vector3();
+  private tempUp = new THREE.Vector3();
 
-  /** `random` decides spread and recoil noise. */
+  /** `random` decides where in the ring a hip shot lands. */
   constructor(private readonly random: RandomSource = gameRandom) {}
 
   /**
@@ -257,20 +249,9 @@ export class WeaponSystem {
     this.dryFirePressPending = false;
   }
 
-  setMovementState(state: {
-    planarSpeed: number;
-    sprinting: boolean;
-    crouched: boolean;
-    grounded: boolean;
-  }) {
-    this.planarSpeed = state.planarSpeed;
-    this.sprinting = state.sprinting;
-    this.crouched = state.crouched;
-    this.grounded = state.grounded;
-  }
-
-  setAiming(aiming: boolean) {
-    this.aiming = aiming;
+  /** `raised`: `PlayerControllerApi.getAdsLerp`. Shots are exact at 1, not before. */
+  setAiming(raised: number) {
+    this.raised = raised;
   }
 
   equipSlotWithWeapon(
@@ -347,12 +328,9 @@ export class WeaponSystem {
     this.rechamberUntilMs = 0;
   }
 
-  private startRechamber(nowMs: number, rechamberMs: number) {
-    if (rechamberMs <= 0) {
-      return;
-    }
-    this.rechamberStartedAtMs = nowMs;
-    this.rechamberUntilMs = nowMs + rechamberMs;
+  private startRechamber(shotAtMs: number, durationMs: number) {
+    this.rechamberStartedAtMs = shotAtMs;
+    this.rechamberUntilMs = shotAtMs + durationMs;
   }
 
   private cancelReload() {
@@ -436,14 +414,11 @@ export class WeaponSystem {
     this.switchToSlot = slotId;
 
     if (shown && this.rechamberUntilMs > nowMs) {
-      // After the last shot the reload works the bolt, and it starts anew.
-      if (this.getSlotById(shown).magAmmo > 0) {
-        this.cutBolt = {
-          slot: shown,
-          doneMs: nowMs - this.rechamberStartedAtMs,
-          durationMs: this.rechamberUntilMs - this.rechamberStartedAtMs,
-        };
-      }
+      this.cutBolt = {
+        slot: shown,
+        doneMs: nowMs - this.rechamberStartedAtMs,
+        durationMs: this.rechamberUntilMs - this.rechamberStartedAtMs,
+      };
       this.clearRechamber();
     }
     this.cancelReload();
@@ -510,9 +485,9 @@ export class WeaponSystem {
   }
 
   /**
-   * Spray index after recovery: it decays back to zero over the gun's recovery
-   * time once shots stop coming at the gun's cadence. Pure, so it can be read
-   * every frame and only committed when a shot fires.
+   * Spray index after a pause: it goes back to zero with the aim, over the
+   * gun's return time, once shots stop coming at the gun's cadence. Pure, so it
+   * can be read every frame and only committed when a shot fires.
    */
   private recoveredSprayIndex(nowMs: number, definition: WeaponDefinition) {
     if (this.shotIndex <= 0) {
@@ -522,78 +497,21 @@ export class WeaponSystem {
     if (idleMs <= 0) {
       return this.shotIndex;
     }
-    const remaining = 1 - idleMs / Math.max(1, definition.recoveryMs);
+    const remaining = 1 - idleMs / Math.max(1, definition.returnMs);
     return remaining <= 0 ? 0 : this.shotIndex * remaining;
   }
 
-  private resolveSpreadDegrees(
-    definition: WeaponDefinition,
-    bloomIndex: number,
-    aiming = this.aiming,
-    planarSpeed = this.planarSpeed,
-    grounded = this.grounded,
-  ) {
-    const profile = definition.spread;
-    const bloom = Math.max(
-      profile.minBloom,
-      Math.min(profile.maxBloom, bloomIndex * profile.perShot),
-    );
-    let cone = Math.max(0, profile.base + bloom);
-    if (aiming) {
-      cone *= profile.adsMultiplier;
-    }
-
-    const moveT = clamp01(
-      (planarSpeed - ACCURATE_SPEED) / (MOVE_REFERENCE_SPEED - ACCURATE_SPEED),
-    );
-    const sprintT = this.sprinting
-      ? clamp01(
-        (planarSpeed - MOVE_REFERENCE_SPEED) /
-          (SPRINT_REFERENCE_SPEED - MOVE_REFERENCE_SPEED),
-      )
-      : 0;
-    cone += profile.move * moveT + profile.sprint * sprintT;
-    if (!grounded) {
-      cone += profile.air;
-    }
-    if (this.crouched) {
-      cone *= profile.crouchMultiplier;
-    }
-    return cone;
-  }
-
-  /** Largest angle the raised gun's next shot can miss the aim by, in degrees. */
+  /** Every shot of the raised gun lands inside this angle of the aim, in degrees. */
   getCurrentSpreadDegrees(nowMs: number): number {
     const definition = this.resolveRaisedDefinition();
     return definition
-      ? this.resolveSpreadDegrees(
-        definition,
-        this.recoveredSprayIndex(nowMs, definition),
-      ) + pelletCone(definition)
+      ? this.hipSpread(definition, this.recoveredSprayIndex(nowMs, definition)) + pelletReach(definition)
       : 0;
   }
 
-  /** The same for a first shot, aimed and standing still. */
-  getStillAimedSpreadDegrees(): number {
-    const definition = this.resolveRaisedDefinition();
-    return definition
-      ? this.resolveSpreadDegrees(definition, 0, true, 0, true) + pelletCone(definition)
-      : 0;
-  }
-
-  private applyCone(direction: THREE.Vector3, coneDegrees: number) {
-    if (coneDegrees <= 0) {
-      return;
-    }
-    this.tempSpreadUp.set(0, 1, 0);
-    this.tempSpreadRight.crossVectors(direction, this.tempSpreadUp).normalize();
-    this.tempSpreadUp.crossVectors(this.tempSpreadRight, direction).normalize();
-    const angle = this.random() * Math.PI * 2;
-    const radius = Math.tan(coneDegrees * DEG) * Math.sqrt(this.random());
-    direction
-      .addScaledVector(this.tempSpreadRight, Math.cos(angle) * radius)
-      .addScaledVector(this.tempSpreadUp, Math.sin(angle) * radius)
-      .normalize();
+  /** The hip ring, which closes as the sight comes up and is gone when it is in place. */
+  private hipSpread(definition: WeaponDefinition, shotIndex: number) {
+    return hipRingAt(definition, shotIndex) * (1 - this.raised);
   }
 
   private wantsToFire(definition: WeaponDefinition) {
@@ -660,6 +578,7 @@ export class WeaponSystem {
       activeSlot &&
       definition &&
       activeSlot.magAmmo <= 0 &&
+      nowMs >= this.autoReloadAtMs &&
       (activeSlot.infiniteReserveAmmo || activeSlot.reserveAmmo > 0)
     ) {
       this.beginReload(nowMs);
@@ -702,8 +621,9 @@ export class WeaponSystem {
         this.triggerPressPending = false;
       }
 
-      if (definition.fireMode === 'bolt' && definition.rechamberMs) {
-        this.startRechamber(nowMs, definition.rechamberMs);
+      // After the last round the reload works the bolt.
+      if (definition.fireMode === 'bolt' && activeSlot.magAmmo > 0) {
+        this.startRechamber(shotAtMs, definition.fireIntervalMs);
       }
 
       this.setSlotById(raisedSlotId, activeSlot);
@@ -712,7 +632,7 @@ export class WeaponSystem {
         if (definition.fireMode === 'auto' && this.triggerHeld) {
           this.dryFireRunOutAtMs = this.nextShotAtMs[raisedSlotId];
         }
-        this.beginReload(nowMs);
+        this.autoReloadAtMs = shotAtMs + LAST_ROUND_LOOK_MS;
         break;
       }
       if (definition.fireMode === 'bolt') {
@@ -752,27 +672,41 @@ export class WeaponSystem {
     camera.getWorldPosition(this.tempOrigin);
     camera.getWorldDirection(this.tempAim).normalize();
 
-    this.shotIndex = this.recoveredSprayIndex(nowMs, definition);
-    const shotIndex = Math.floor(this.shotIndex + 1e-6);
-    const coneDegrees = this.resolveSpreadDegrees(definition, shotIndex);
-    const [kickPitch, kickYaw] = resolvePatternKick(definition.pattern, shotIndex);
-    // Noise grows over the pattern, so the end of a long spray is hard to hold.
-    const late = definition.pattern.length > 1
-      ? Math.min(1, shotIndex / (definition.pattern.length - 1))
-      : 0;
-    const noise = definition.patternNoise +
-      ((definition.patternNoiseLate ?? definition.patternNoise) - definition.patternNoise) * late;
-    const recoilScale = this.crouched ? CROUCH_RECOIL_SCALE : 1;
-    const recoilPitch = (kickPitch + (this.random() - 0.5) * noise) * DEG * recoilScale;
-    const recoilYaw = (kickYaw + (this.random() - 0.5) * noise) * DEG * recoilScale;
-    const pellets = Math.max(1, definition.pellets ?? 1);
+    this.tempRight.setFromMatrixColumn(camera.matrixWorld, 0);
+    this.tempUp.setFromMatrixColumn(camera.matrixWorld, 1);
 
-    for (let pellet = 0; pellet < pellets; pellet += 1) {
-      this.tempDirection.copy(this.tempAim);
-      this.applyCone(this.tempDirection, coneDegrees);
-      if (pellets > 1) {
-        this.applyCone(this.tempDirection, definition.pelletSpread ?? 0);
-      }
+    this.shotIndex = this.recoveredSprayIndex(shotAtMs, definition);
+    const shotIndex = Math.floor(this.shotIndex + 1e-6);
+    const [kickUp, kickRight] = kickAt(definition, shotIndex);
+    const kick: RecoilKick = {
+      pitch: kickUp * DEG,
+      // Yaw counts to the left.
+      yaw: -kickRight * DEG,
+      hop: (definition.hopUp ?? 0) * DEG,
+      ownReturn: definition.ownReturn ?? false,
+      returnMs: definition.returnMs,
+      returnDelayMs: returnDelayMs(definition),
+    };
+
+    // Spread evenly over the ring.
+    let ringRight = 0;
+    let ringUp = 0;
+    const spread = this.hipSpread(definition, shotIndex);
+    if (spread > 0) {
+      const angle = this.random() * Math.PI * 2;
+      const radius = Math.tan(spread * DEG) * Math.sqrt(this.random());
+      ringRight = Math.cos(angle) * radius;
+      ringUp = Math.sin(angle) * radius;
+    }
+
+    slot.magAmmo = Math.max(0, slot.magAmmo - 1);
+    const pellets = definition.pellets ?? NO_PELLETS;
+    for (let pellet = 0; pellet < pellets.length; pellet += 1) {
+      const [right, up] = pellets[pellet];
+      this.tempDirection.copy(this.tempAim)
+        .addScaledVector(this.tempRight, ringRight + Math.tan(right * DEG))
+        .addScaledVector(this.tempUp, ringUp + Math.tan(up * DEG))
+        .normalize();
       out.push({
         timestamp: nowMs,
         firedAtMs: shotAtMs,
@@ -782,17 +716,12 @@ export class WeaponSystem {
         weaponType: definition.model,
         origin: this.tempOrigin.clone(),
         direction: this.tempDirection.clone(),
-        recoilPitchRadians: pellet === 0 ? recoilPitch : 0,
-        recoilYawRadians: pellet === 0 ? recoilYaw : 0,
-        recoveryMs: definition.recoveryMs,
-        recoveryDelayMs: definition.burst
-          ? definition.burst.intervalMs + 40
-          : definition.fireIntervalMs + 40,
+        kick: pellet === 0 ? kick : null,
+        lastRound: slot.magAmmo === 0,
       });
     }
 
     this.shotIndex += 1;
-    slot.magAmmo = Math.max(0, slot.magAmmo - 1);
   }
 
   /** Model archetype of the active gun, used for placeholder visuals, audio and camera. */
@@ -896,7 +825,7 @@ export class WeaponSystem {
       ? need
       : Math.min(need, slot.reserveAmmo);
     this.reloadStartedAtMs = nowMs;
-    this.reloadUntilMs = nowMs + getWeapon(slot.weaponId).reloadMs;
+    this.reloadUntilMs = nowMs + reloadDurationMs(getWeapon(slot.weaponId), this.reloadAmmoToLoad);
     this.resetSpray();
     return true;
   }
@@ -1024,8 +953,7 @@ export class WeaponSystem {
     this.dryFireRunOutAtMs = null;
     this.dryFireEvents.length = 0;
 
-    this.planarSpeed = 0;
-    this.sprinting = false;
-    this.aiming = false;
+    this.autoReloadAtMs = 0;
+    this.raised = 0;
   }
 }

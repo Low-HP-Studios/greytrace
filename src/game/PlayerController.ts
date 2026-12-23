@@ -10,7 +10,7 @@ import {
 import { gameNow } from './game-clock';
 import type { WeaponKind } from './Weapon';
 import { ADS_BLEND_RATE, stepAdsZoom, zoomedFov } from './weapons/ads';
-import { RecoilSpring } from './weapons/recoil-spring';
+import { type RecoilKick, RecoilSpring } from './weapons/recoil-spring';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
 import {
@@ -135,12 +135,7 @@ export type MovementActionState = {
 };
 
 export type PlayerControllerApi = {
-  addRecoil: (
-    pitchRadians: number,
-    yawRadians: number,
-    recoveryMs: number,
-    recoveryDelayMs: number,
-  ) => void;
+  addRecoil: (kick: RecoilKick) => void;
   alignBodyToAim: (durationMs?: number) => void;
   cancelSlide: () => void;
   getPosition: () => THREE.Vector3;
@@ -2485,17 +2480,11 @@ export function usePlayerController({
   });
 
   return {
-    addRecoil: (pitchRadians, yawRadians, recoveryMs, recoveryDelayMs) => {
+    addRecoil: (kick) => {
       // Recoil moves the real aim point (the crosshair climbs and the player
       // pulls down against it), eased in over a few frames, plus a small
       // visual punch; see recoil-spring.ts.
-      recoilSpringRef.current!.addKick(
-        pitchRadians,
-        yawRadians,
-        recoveryMs,
-        recoveryDelayMs,
-        gameNow(),
-      );
+      recoilSpringRef.current!.addKick(kick, gameNow());
     },
     alignBodyToAim: (durationMs = SHOOT_ALIGN_WINDOW_MS) => {
       shootAlignUntilRef.current = Math.max(
