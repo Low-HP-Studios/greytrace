@@ -2314,6 +2314,7 @@ export const GameplayRuntime = forwardRef<
         reloadPoseBasis,
         firstPerson,
         characterModelScale,
+        firstPerson || pistolHeld ? 1 : 1 - playerMotion.keptShare,
       );
     }
     // Aiming puts the sights a few centimetres from the eye: pull the near

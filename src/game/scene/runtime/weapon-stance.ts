@@ -904,7 +904,8 @@ const FIRST_PERSON_RELOAD_PITCH = THREE.MathUtils.degToRad(6);
  * the gun's right +Z) from its stance pose into the reload pose. `basis` is
  * the camera's rotation in first person (forward -Z, right +X), else the
  * chest's character frame (+X the body's left, +Z forward). Run before the
- * arms are solved, so both hands follow.
+ * arms are solved, so both hands follow. `share`: how much of it, for a gun in
+ * a kept pose (PlayerMotion.keptShare), whose hand is already in the reload pose.
  */
 export function applyReloadGunPose(
   weaponGroup: THREE.Object3D,
@@ -912,6 +913,7 @@ export function applyReloadGunPose(
   basis: THREE.Quaternion,
   firstPerson: boolean,
   scale: number,
+  share = 1,
 ) {
   if (!reload.active) return;
   // Muzzle towards the body (yaw), up or down (pitch), top rolled to the right
@@ -921,9 +923,9 @@ export function applyReloadGunPose(
   const pitch = firstPerson ? reload.pitch * 0.5 + FIRST_PERSON_RELOAD_PITCH * reload.weight : reload.pitch;
   const roll = firstPerson ? reload.roll * 0.7 : reload.roll;
   weaponGroup.quaternion
-    .multiply(_reloadQuat.setFromAxisAngle(GROUP_Y, yaw))
-    .multiply(_reloadQuat.setFromAxisAngle(GROUP_Z, pitch))
-    .multiply(_reloadQuat.setFromAxisAngle(GROUP_X, roll));
+    .multiply(_reloadQuat.setFromAxisAngle(GROUP_Y, yaw * share))
+    .multiply(_reloadQuat.setFromAxisAngle(GROUP_Z, pitch * share))
+    .multiply(_reloadQuat.setFromAxisAngle(GROUP_X, roll * share));
   if (firstPerson) {
     _reloadOffset.set(
       -(reload.center * 0.5 + FIRST_PERSON_RELOAD_LIFT.x * reload.weight),
@@ -933,7 +935,7 @@ export function applyReloadGunPose(
   } else {
     _reloadOffset.set(reload.center, reload.up, reload.forward).multiplyScalar(scale);
   }
-  weaponGroup.position.add(_reloadOffset.applyQuaternion(basis));
+  weaponGroup.position.add(_reloadOffset.multiplyScalar(share).applyQuaternion(basis));
 }
 
 // ── Keep the gun within reach (first person, and the heavy's hip carry) ──

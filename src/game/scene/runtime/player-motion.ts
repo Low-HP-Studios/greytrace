@@ -351,6 +351,11 @@ export class PlayerMotion {
     }
   }
 
+  /** How much of the last pose before a hand-over to or from the clips is still on the bones (0-1). */
+  get keptShare(): number {
+    return this.handOver === null ? 0 : this.leftShare(this.handOver);
+  }
+
   private leftShare(seconds: number): number {
     return 1 - smoothstep(seconds / HAND_OVER_SECONDS);
   }
