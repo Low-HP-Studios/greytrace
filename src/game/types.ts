@@ -409,6 +409,8 @@ export type ScenePresentation = {
   inputEnabled: boolean;
 };
 
+export { TARGET_HEALTH } from './target-health';
+
 export type TargetState = {
   id: string;
   position: [number, number, number];
