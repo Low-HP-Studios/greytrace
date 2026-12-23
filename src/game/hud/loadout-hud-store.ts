@@ -14,8 +14,11 @@ export type Stance = "stand" | "walk" | "crouch" | "slide";
 
 export type HudGun = Readonly<{ gun: WeaponId | null; rounds: number; magazine: number }>;
 
-/** The wanted gun cannot fire before this is over (game time). */
-export type GunWait = Readonly<{ startedAt: number; durationMs: number }>;
+/**
+ * The wanted gun cannot fire before this is over (game time). Without a start
+ * the gun is still down: a gun picked in the rack waits for its model.
+ */
+export type GunWait = Readonly<{ startedAt: number | null; durationMs: number }>;
 
 export type LoadoutHud = Readonly<{
   /** The gun of the last gun key, from the key press on; null: empty hands. */
@@ -30,6 +33,8 @@ export type LoadoutHud = Readonly<{
 const NO_GUN: HudGun = { gun: null, rounds: 0, magazine: 0 };
 /** The same wait, worked out in two frames, ends this close together (ms). */
 const SAME_END_MS = 1;
+/** Less than any frame takes, more than sums of large times are off. */
+const SAME_LENGTH_MS = 0.01;
 
 let hud: LoadoutHud = { wanted: null, slotA: NO_GUN, slotB: NO_GUN, wait: null, stance: "stand" };
 const listeners = new Set<() => void>();
@@ -59,12 +64,16 @@ export function publishLoadoutHud(
   let { wait } = hud;
   if (remainingMs <= 0) {
     wait = null;
+  } else if (wait === null || wanted !== hud.wanted) {
+    wait = { startedAt: nowMs, durationMs: remainingMs };
   } else if (
-    wait === null ||
-    wanted !== hud.wanted ||
+    wait.startedAt === null ||
     Math.abs(wait.startedAt + wait.durationMs - nowMs - remainingMs) > SAME_END_MS
   ) {
-    wait = { startedAt: nowMs, durationMs: remainingMs };
+    // Another wait, or time went by and all of this one is still to come.
+    const held = Math.abs(wait.durationMs - remainingMs) < SAME_LENGTH_MS;
+    if (!held) wait = { startedAt: nowMs, durationMs: remainingMs };
+    else if (wait.startedAt !== null) wait = { startedAt: null, durationMs: remainingMs };
   }
   const slotA = nextGun(hud.slotA, loadout.slotA);
   const slotB = nextGun(hud.slotB, loadout.slotB);
