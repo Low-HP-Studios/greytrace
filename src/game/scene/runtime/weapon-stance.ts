@@ -1191,7 +1191,7 @@ const WRIST_COMFORT_POLE = 1.6;
 /** The elbow always points at least this much down (cosine share of the chest's down). */
 const ELBOW_MIN_DOWN = 0.3;
 /** Third person, a gun in the shoulder: the elbows stay outside the ribs (cosine share of the chest's side). */
-export const SHOULDERED_ELBOW_OUT = 0.42;
+export const SHOULDERED_ELBOW_OUT = 0.33;
 
 /**
  * Elbow pole for a straight wrist: the elbow sits on a circle round the
