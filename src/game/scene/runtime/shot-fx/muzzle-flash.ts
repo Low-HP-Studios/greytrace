@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { getWeapon, type WeaponClass, type WeaponId } from "../../../weapons/catalog";
+import { IRONS_ONLY } from "../../../weapons/iron-sights";
 import { ADS_READY_T } from "../../../weapons/ads";
 import { viewModelScale } from "../view-model";
 import { fxAim, fxSeconds, fxTime } from "./instance-ring";
@@ -264,7 +265,7 @@ export function fireMuzzleFlash(id: WeaponId, nowMs: number): void {
   const style = flashStyle(id);
   // Fired through a full-screen scope: the shot takes the view out of it, and a
   // flash of a shot from the scope would then sit on top of the target.
-  if (getWeapon(id).model === "sniper" && aimT > ADS_READY_T) return;
+  if (getWeapon(id).model === "sniper" && !IRONS_ONLY && aimT > ADS_READY_T) return;
   const size = 0.85 + Math.random() * 0.3;
   uniforms.uShot.value.set(
     fxSeconds(nowMs),

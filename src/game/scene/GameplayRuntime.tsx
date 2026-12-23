@@ -1985,7 +1985,7 @@ export const GameplayRuntime = forwardRef<
     const scopedView = adsActive &&
       presentation.phase === "playing" &&
       raisedGun !== null &&
-      (raisedGun.magnified || raisedGun.handling === "sniper") &&
+      raisedGun.magnified &&
       controller.getAdsLerp() > ADS_READY_T;
 
     if (
@@ -2405,7 +2405,7 @@ export const GameplayRuntime = forwardRef<
     // (closer, the fading arms would show across the view).
     const cameraNear = presentation.phase === "playing" &&
         controller.getAdsLerp() > 0.02 &&
-        raisedGun?.handling !== "sniper"
+        !(raisedGun?.magnified && raisedGun.handling === "sniper")
       ? ADS_CAMERA_NEAR
       : firstPersonBodyMaskBlend > 0.5
       ? FIRST_PERSON_BODY_NEAR

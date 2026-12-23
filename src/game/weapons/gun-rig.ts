@@ -42,13 +42,8 @@ const ESTIMATED_EYE_BACK = 0.14;
 const ESTIMATED_EYE_UP = 0.035;
 /** Iron-sight parts that fold away (here: hide) when an optic is mounted. */
 const FOLDING_SIGHT_PARTS = ["part_sight_rear", "part_sight_front"];
-/**
- * Pistols are held at arm's length, so their sight_iron (which sits just
- * behind the rear blade) puts the slide across the screen. Guns shorter than
- * this are treated as pistols and the eye moves back along the sight line.
- */
-const PISTOL_MAX_LENGTH = 0.35;
-const PISTOL_EXTRA_EYE_BACK = 0.1;
+/** From the eye to the rear iron sight, for a rig built without saying which gun it is. */
+const DEFAULT_EYE_RELIEF = 0.077;
 
 /** Reticle dot radius: matches the dot baked into the red dot's lens texture. */
 const RETICLE_RADIUS_M = 0.00036;
@@ -137,7 +132,12 @@ function makeReticleUnlit(optic: THREE.Object3D): boolean {
  * folding iron sights under it, and works out the eye point, muzzle and
  * ejection port. The cached GLB scenes are left untouched.
  */
-export function buildGunRig(gun: THREE.Group, optic: THREE.Group | null): GunRig {
+export function buildGunRig(
+  gun: THREE.Group,
+  optic: THREE.Group | null,
+  /** From the eye to the rear iron sight (weapons/iron-sights.ts), metres. */
+  eyeRelief = DEFAULT_EYE_RELIEF,
+): GunRig {
   const root = gun.clone(true);
   const notes: string[] = [];
   const socket = root.getObjectByName("socket_optic") ?? null;
@@ -168,13 +168,13 @@ export function buildGunRig(gun: THREE.Group, optic: THREE.Group | null): GunRig
   const eye = new THREE.Vector3();
   let eyeNote: string | null = null;
   const sightEye = mountedOptic?.getObjectByName("sight_eye");
-  const sightIron = root.getObjectByName("sight_iron");
+  const rearSight = root.getObjectByName("sight_eye_iron");
   if (sightEye) {
     sightEye.getWorldPosition(eye);
-  } else if (!mountedOptic && sightIron) {
-    sightIron.getWorldPosition(eye);
+  } else if (!mountedOptic && rearSight) {
+    rearSight.getWorldPosition(eye);
     // The barrel points +Z, so "back along the sight line" is -Z.
-    if (size.z < PISTOL_MAX_LENGTH) eye.z -= PISTOL_EXTRA_EYE_BACK;
+    eye.z -= eyeRelief;
   } else {
     if (socket) {
       socket.getWorldPosition(eye);
@@ -185,7 +185,7 @@ export function buildGunRig(gun: THREE.Group, optic: THREE.Group | null): GunRig
     eye.z -= ESTIMATED_EYE_BACK;
     eyeNote = mountedOptic
       ? "Optic has no sight_eye empty: eye position estimated"
-      : "No sight_iron empty: eye position estimated";
+      : "No sight_eye_iron empty: eye position estimated";
   }
 
   const socketPosition = (name: string) => {

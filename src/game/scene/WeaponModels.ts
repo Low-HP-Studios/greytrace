@@ -10,9 +10,11 @@ import {
   type WeaponLoadout,
 } from "../weapons/catalog";
 import { readyPickedGun } from "./gun-readiness";
+import { addSightMark } from "./runtime/sight-mark";
 import { makeViewModel } from "./runtime/view-model";
 import { buildGunRig, type GunRig } from "../weapons/gun-rig";
 import { createGunParts, type GunParts } from "../weapons/gun-parts";
+import { IRON_SIGHTS, IRONS_ONLY } from "../weapons/iron-sights";
 import type { FinishId } from "../weapons/finishes/catalog";
 import { GunFinish, loadModelFinishData } from "../weapons/finishes/gun-finish";
 import {
@@ -85,7 +87,8 @@ function toWeaponGroupFrame(point: THREE.Vector3): THREE.Vector3 {
 
 async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   const manifest = await loadWeaponModelManifest();
-  const entry = manifest[id];
+  const listed = manifest[id];
+  const entry = listed && IRONS_ONLY ? { ...listed, optic: null, opticMagnification: null } : listed;
   const modelUrl = entry?.model ?? `/assets/weapons/gt_wpn_${id}.glb`;
   const [gun, optic, gunFinishData, opticFinishData] = await Promise.all([
     loadGlbAsset(modelUrl),
@@ -101,7 +104,7 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
     console.warn(`[Weapons] Could not load the ${id} optic (${entry.optic})`);
   }
 
-  const rig = buildGunRig(gun, optic);
+  const rig = buildGunRig(gun, optic, IRON_SIGHTS[id].eyeRelief);
   const finish = new GunFinish(id, rig, [
     { scene: gun, data: gunFinishData },
     ...(optic ? [{ scene: optic, data: opticFinishData }] : []),
@@ -130,6 +133,8 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   back.add(backRoot);
   // The held gun keeps its size on screen while the sights zoom the world in.
   makeViewModel(rig.root);
+  // Under an optic the irons are away, and so is their mark.
+  if (!optic) addSightMark(rig.root, id);
 
   const muzzle = rig.muzzle ??
     new THREE.Vector3(rig.center.x, rig.center.y, rig.center.z + rig.length / 2);

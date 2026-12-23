@@ -10,7 +10,6 @@ import { ADS_READY_T } from "../../weapons/ads";
 import { setMuzzleFlashLens } from "./shot-fx/muzzle-flash";
 import {
   CLIP_STOCK_LENGTH,
-  getAdsEyeShift,
   CLIP_GRIP_TURN_DEG,
   getSprintCarry,
   gripTurnQuaternion,
@@ -532,19 +531,11 @@ export function updateCharacterWeaponMesh(
 
   if (aiming) {
     // ADS pose: the camera looks down the gun's sight line, with the eye
-    // point (optic sight_eye, else sight_iron) on the camera itself.
+    // point (optic sight_eye, else the iron sights') on the camera itself.
     _tempAdsQuat.copy(camera.quaternion).multiply(_tempAlignQuat);
     if (gun) {
       _tempAdsPos.copy(gun.eye).applyQuaternion(_tempAdsQuat).negate()
         .add(camera.position);
-      // Pistols: slide along the view axis so the rear sight sits as close
-      // to the camera as a rifle's sight picture; the sight line still runs
-      // exactly through the camera.
-      const shift = getAdsEyeShift(gun.id);
-      if (shift !== 0) {
-        _tempCameraForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-        _tempAdsPos.addScaledVector(_tempCameraForward, shift);
-      }
     } else {
       _tempAdsPos.copy(camera.position);
     }
@@ -643,8 +634,8 @@ export function updateCharacterWeaponMesh(
     );
   }
 
-  // Sniper-class guns hand over to the DOM scope overlay.
-  if (aiming && gun?.handling === "sniper" && adsT > ADS_READY_T) {
+  // Sniper-class guns hand over to the DOM scope overlay, unless they aim with their irons.
+  if (aiming && gun?.handling === "sniper" && gun.magnified && adsT > ADS_READY_T) {
     weaponGroup.visible = false;
   }
 

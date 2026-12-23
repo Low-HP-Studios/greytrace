@@ -8,6 +8,7 @@ import { SUN_DIRECTION } from "../src/game/scene/runtime/sun-shadow";
 import { DAY_ENVIRONMENT } from "../src/game/scene/day-environment";
 import { DEFAULT_GAME_SETTINGS } from "../src/game/settings/settings-storage";
 import type { WeaponId } from "../src/game/weapons/catalog";
+import { IRON_SIGHTS } from "../src/game/weapons/iron-sights";
 import { createGunParts, GunPartAnimator, type GunPartShot } from "../src/game/weapons/gun-parts";
 import { useReviewCharacter } from "./character";
 import { buildGunRig, setGunRigScoped, useGlb, type GunRig } from "./gun-rig";
@@ -253,8 +254,8 @@ export function ModelViewport({
   const gunScene = gun.status === "ready" ? gun.scene : null;
   const opticScene = optic.status === "ready" ? optic.scene : null;
   const rig = useMemo(
-    () => (gunScene ? buildGunRig(gunScene, opticScene) : null),
-    [gunScene, opticScene],
+    () => (gunScene ? buildGunRig(gunScene, opticScene, weaponId ? IRON_SIGHTS[weaponId].eyeRelief : undefined) : null),
+    [gunScene, opticScene, weaponId],
   );
   const scoped = view === "sight" && wantedOptic?.magnified === true &&
     rig !== null && rig.opticBody.length > 0;

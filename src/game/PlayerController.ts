@@ -12,6 +12,7 @@ import type { WeaponKind } from './Weapon';
 import { stepRaise, stepZoom, zoomedFov } from './weapons/ads';
 import type { WeaponDefinition } from './weapons/catalog';
 import { GUN_FAMILIES } from './weapons/gun-rules';
+import { IRONS_ONLY } from './weapons/iron-sights';
 import { type RecoilKick, RecoilSpring } from './weapons/recoil-spring';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
@@ -2147,7 +2148,7 @@ export function usePlayerController({
       activeGun?.lowerMs,
     );
     const adsT = adsLerpRef.current;
-    const sniperADS = activeWeapon === 'sniper' ? adsT : 0;
+    const sniperADS = activeWeapon === 'sniper' && !IRONS_ONLY ? adsT : 0;
     const crouchTarget = crouchedRef.current ? 1 : 0;
     crouchLerpRef.current = THREE.MathUtils.damp(
       crouchLerpRef.current,
