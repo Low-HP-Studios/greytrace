@@ -38,7 +38,7 @@ const DROP_AHEAD = 1.2;
 /** On the way down behind the block the legs reach for the ground from this high (metres). */
 const LEGS_OUT = 0.35;
 const STAND_UP_SECONDS = 0.1;
-const WALL_IN = 0.035;
+const WALL_IN = 0.05;
 const WALL_OUT = 0.06;
 const CLIMB_IN = 0.05;
 const GUN_UP_IN = 0.055;
@@ -51,6 +51,7 @@ const LEAN_AWAY_SECONDS = 0.2;
 const GUN_UP_TOUCH = { short: 0.45, long: 1, from: 0.25, to: 0.65 };
 const TOUCH_SECONDS = 0.15;
 const FIRST_FOOT_UP = 0.48;
+const HIGHEST_FOOT = 0.56;
 /** About what it is while a wall comes nearer (m/s²). */
 const GRAVITY = 28;
 /** A wall more to the side than this is met by the foot on that side. */
@@ -59,7 +60,7 @@ const BESIDE = 0.4;
 const PULL_DONE = 0.72;
 
 /** The palm is this far to the left of his way, in from the edge, and from the end of the block (metres). */
-const HAND_LEFT = 0.25;
+const HAND_LEFT = 0.22;
 const HAND_LEFT_PULL = 0.17;
 const HAND_IN = 0.07;
 const END_ROOM = 0.07;
@@ -67,7 +68,7 @@ const END_ROOM = 0.07;
 const REACH_MOST = 0.2;
 const REACH_LEAST = 0.09;
 /** The arm holds on up to this share of its length (the shoulder gives a little), and takes hold a little before. */
-const HOLD_SHARE = 1.08;
+const HOLD_SHARE = 1.11;
 const GRAB_SHARE = 1.03;
 /** The shoulder passes this far over the top of a block he goes over (metres). */
 const SHOULDER_OVER_TOP = 0.46;
@@ -300,6 +301,8 @@ export class Parkour {
     cue.wallGap = (at.x - wall.x) * wall.nx + (at.z - wall.z) * wall.nz;
     cue.footX = this.toLeft(wall.x - at.x, wall.z - at.z);
     cue.footZ = this.toFront(wall.x - at.x, wall.z - at.z);
+    // Sinking on the wall he takes the foot down with him.
+    if (!seen.climbing) wall.y = Math.min(wall.y, at.y + HIGHEST_FOOT);
     cue.footY = wall.y - at.y;
     // The steps go on from the foot that is on the wall.
     cue.stride = ((WALL_STEP.top - cue.footY) * WALL_STEP.contact) / WALL_STEP.length;
