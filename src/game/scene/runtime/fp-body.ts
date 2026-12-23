@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createGloveUniforms, GLOVES_ENABLED, type GloveUniforms, paintGloves } from "./gloves";
+import { createGloveUniforms, type GloveUniforms, paintGloves } from "./gloves";
 import { BODY_VIEW_MODEL_VERTEX, viewModelScale } from "./view-model";
 
 /**
@@ -197,7 +197,7 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
     restore: [],
   };
   const seen = new Set<THREE.Material>();
-  const gloves = GLOVES_ENABLED ? createGloveUniforms(meshes[0].skeleton) : null;
+  const gloves = createGloveUniforms(meshes[0].skeleton);
   for (const mesh of meshes) {
     ensureWeightAttribute(mesh, HEAD_HIDE_ATTRIBUTE, head ? [head] : []);
     ensureWeightAttribute(mesh, UPPER_ARM_ATTRIBUTE, upperArmBones);

@@ -12,7 +12,6 @@ import * as THREE from "three";
  * way the skin looks: the hand has few triangles, and a line that follows
  * their normals jumps from one to the next and looks torn.
  */
-export const GLOVES_ENABLED = typeof window === "undefined" || !new URLSearchParams(window.location.search).has("barehands");
 
 export type GloveUniforms = {
   /** The wrist, and which way the fingers and the back of the hand look; the left hand, x mirrored for the right. */
