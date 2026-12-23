@@ -460,7 +460,7 @@ export const GameplayRuntime = forwardRef<
   const hasWeaponAttachFrame = Boolean(weaponAttachFrame);
   const characterModelScale = characterModel?.scale.x ?? 1;
   // This gun's own model for the primary (slot A) and sidearm (slot B).
-  const guns = useLoadoutGuns(loadout);
+  const guns = useLoadoutGuns(loadout, presentation.phase === "playing");
   const gunsRef = useRef(guns);
   gunsRef.current = guns;
 

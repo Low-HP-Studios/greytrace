@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { markBootEvent } from "../boot-trace";
 import { getLoadoutFinish, WEAPON_IDS, type WeaponId, type WeaponLoadout } from "../weapons/catalog";
+import { DEFAULT_FINISH_ID } from "../weapons/finishes/catalog";
 import { getFinishDetailTexture } from "../weapons/finishes/detail-texture";
+import { compileGun, uploadGunTextures, uploadOnce } from "./gun-readiness";
 import { type LoadedGun, loadGun } from "./WeaponModels";
 
 /** Smaller than a pixel: drawn, but not seen. */
@@ -23,20 +25,6 @@ function whenIdle(): Promise<void> {
       window.setTimeout(resolve, 16);
     }
   });
-}
-
-/** The textures its materials need, each once. */
-function texturesOf(gun: LoadedGun): Set<THREE.Texture> {
-  const textures = new Set<THREE.Texture>();
-  gun.hand.traverse((object) => {
-    const { material } = object as THREE.Mesh;
-    for (const one of Array.isArray(material) ? material : material ? [material] : []) {
-      for (const value of Object.values(one)) {
-        if (value instanceof THREE.Texture) textures.add(value);
-      }
-    }
-  });
-  return textures;
 }
 
 type GunPreparationProps = {
@@ -63,8 +51,6 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
   /** Compiled guns that still have to be drawn once. */
   const toDraw = useRef<LoadedGun[]>([]);
   const drawing = useRef<LoadedGun | null>(null);
-  /** Textures on the graphics card: this lives and dies with its renderer. */
-  const [uploaded] = useState(() => new WeakSet<THREE.Texture>());
   const loadoutRef = useRef(loadout);
   useEffect(() => {
     loadoutRef.current = loadout;
@@ -79,41 +65,37 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
       id === loadoutRef.current.primary || id === loadoutRef.current.sidearm;
 
     void (async () => {
-      const guns: LoadedGun[] = [];
-      const upload = (texture: THREE.Texture) => {
-        if (!uploaded.has(texture)) gl.initTexture(texture);
-        uploaded.add(texture);
-      };
       // Drawn in code, in about 30 ms: here it holds up nothing but the menu.
-      upload(getFinishDetailTexture());
+      uploadOnce(gl, getFinishDetailTexture());
+      const guns: { gun: LoadedGun; compiled: Promise<void> | null }[] = [];
       for (const id of WEAPON_IDS) {
         await whenIdle();
         if (cancelled) return;
         const gun = await loadGun(id);
-        if (!gun) continue;
-        guns.push(gun);
-        for (const texture of texturesOf(gun)) {
-          if (uploaded.has(texture)) continue;
-          await whenIdle();
-          if (cancelled) return;
-          upload(texture);
-        }
+        if (cancelled) return;
+        // Shaders take longest but run by themselves: all start before the first texture.
+        if (gun) guns.push({ gun, compiled: playing ? compileGun({ gl, camera, scene }, gun) : null });
       }
-      if (!playing) return;
-      for (const gun of guns) {
-        await whenIdle();
+      for (const { gun, compiled } of guns) {
+        await uploadGunTextures(gl, gun, whenIdle);
+        await compiled;
         if (cancelled) return;
         // The two in the loadout are drawn already.
-        if (!isCarried(gun.id)) {
-          const compile = (objects: THREE.Object3D) => gl.compileAsync(objects, camera, scene);
-          await Promise.all([
-            compile(gun.hand),
-            compile(gun.back),
-            gun.finish.wear(getLoadoutFinish(loadoutRef.current, gun.id), [gun.hand, gun.back], compile),
-          ]);
-          if (cancelled) return;
-          queue.push(gun);
-        }
+        if (playing && !isCarried(gun.id)) queue.push(gun);
+      }
+      if (!playing) return;
+      for (const { gun } of guns) {
+        await whenIdle();
+        if (cancelled) return;
+        const finish = getLoadoutFinish(loadoutRef.current, gun.id);
+        await gun.finish.wear(
+          finish,
+          [gun.hand, gun.back],
+          (objects) => gl.compileAsync(objects, camera, scene),
+        );
+        if (cancelled) return;
+        // Once more, now with the finish's own shader and texture.
+        if (finish !== DEFAULT_FINISH_ID && !isCarried(gun.id)) queue.push(gun);
       }
       markBootEvent("guns:prepared");
     })();
@@ -125,7 +107,7 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
       drawing.current = null;
       group?.clear();
     };
-  }, [camera, enabled, gl, playing, scene, shadows, uploaded]);
+  }, [camera, enabled, gl, playing, scene, shadows]);
 
   useFrame(() => {
     const group = groupRef.current;
