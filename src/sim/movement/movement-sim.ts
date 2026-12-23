@@ -215,6 +215,8 @@ export class MovementSim {
     placeState(this.state, x, y, z, keepKeys);
     this.state.events.count = 0;
     this.jumpView(yaw);
+    this.fillView(this.lastMs, 0);
+    this.placed = true;
   }
 
   /** Moves the player with all his speed, as if the map were longer (the lab's endless lane). */
@@ -311,16 +313,18 @@ export class MovementSim {
   private jumpView(yaw: number) {
     const { state, view } = this;
     copyDrawn(this.before, state);
-    this.lastYaw = view.yaw = yaw;
+    this.lastYaw = this.input.yaw = yaw;
     view.x = state.x;
-    view.y = state.y;
     view.z = state.z;
     this.placed = true;
   }
 
   private fillView(nowMs: number, frameMs: number) {
     const { view, state, before, world } = this;
-    const share = Math.max(0, Math.min(1, (nowMs - this.originMs) / TICK_MS - state.tick));
+    // Before the first frame there is no clock, and nothing to blend.
+    const share = Number.isNaN(this.originMs)
+      ? 1
+      : Math.max(0, Math.min(1, (nowMs - this.originMs) / TICK_MS - state.tick));
     const x = lerp(before.x, state.x, share);
     const z = lerp(before.z, state.z, share);
     if (this.placed) {
