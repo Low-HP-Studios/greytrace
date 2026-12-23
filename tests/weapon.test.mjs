@@ -36,12 +36,12 @@ function hold(id, fps = 60) {
 
 test("automatic fire keeps its rate at every frame rate", () => {
   for (const id of WEAPON_IDS.filter((id) => getWeapon(id).fireMode === "auto")) {
-    const { fireIntervalMs } = getWeapon(id);
+    const { fireIntervalMs, magazine } = getWeapon(id);
     for (const fps of [20, 30, 60, 144]) {
       const range = hold(id, fps);
       weaponPress(range);
       range.run(1000);
-      const expected = 1 + Math.floor(1000 / fireIntervalMs);
+      const expected = Math.min(magazine, 1 + Math.floor(1000 / fireIntervalMs));
       assert.ok(Math.abs(range.shots.length - expected) <= 1, `${id} at ${fps} fps: ${range.shots.length} / ${expected}`);
     }
   }
@@ -76,16 +76,18 @@ test("each shot carries its exact time, also when frames are slow", () => {
 });
 
 test("a burst keeps its exact times too", () => {
-  const { burst } = getWeapon("lancer");
-  const range = hold("lancer", 20);
-  click(range);
-  range.run(400);
-  const gaps = range.shots.slice(1).map((shot, i) => shot.firedAtMs - range.shots[i].firedAtMs);
-  assert.deepEqual(gaps, new Array(burst.count - 1).fill(burst.intervalMs));
+  for (const id of ["lancer", "arc"]) {
+    const { burst } = getWeapon(id);
+    const range = hold(id, 20);
+    click(range);
+    range.run(400);
+    const gaps = range.shots.slice(1).map((shot, i) => shot.firedAtMs - range.shots[i].firedAtMs);
+    assert.deepEqual(gaps, new Array(burst.count - 1).fill(burst.intervalMs), id);
+  }
 });
 
 test("a click that is over before the next frame still fires once", () => {
-  for (const id of ["wren", "arc", "kestrel", "breach"]) {
+  for (const id of ["wren", "forge", "kestrel", "breach"]) {
     const range = hold(id);
     click(range);
     range.run(400);
@@ -168,8 +170,8 @@ test("an empty magazine reloads by itself", () => {
   assert.equal(range.ammo(), magazine);
 });
 
-/** The Arc (or another gun) and the Wren, with the Arc up. */
-function holdTwo(primary = "arc", fps = 60) {
+/** The Forge (or another gun) and the Wren, with the Forge up. */
+function holdTwo(primary = "forge", fps = 60) {
   const range = hold(primary, fps);
   const { weapon } = range;
   weapon.equipSlotWithWeapon("slotB", "wren", { infiniteReserveAmmo: true });
@@ -225,7 +227,7 @@ test("the gun in the hands never jumps, and is only swapped when it is down", ()
   const fastest = 1000 / FPS / 200;
   for (const keys of [[2, 1], [2, 3], [3, 1], [3, 2], [2, 1, 2], [3, 1, 3], [2, 3, 1], [2, 1, 3, 2]]) {
     for (let gapMs = 25; gapMs <= 600; gapMs += 25) {
-      const range = holdTwo("arc", FPS);
+      const range = holdTwo("forge", FPS);
       let last = range.state();
       const watch = (ms) => {
         for (let t = 0; t < ms; t += 1000 / FPS) {
@@ -276,7 +278,7 @@ test("a whole switch takes the time to put one gun away and draw the other", () 
   assert.equal(range.state().remainingMs, 200);
   range.run(LONGEST_SWITCH_MS);
   range.press(1);
-  assert.equal(range.state().remainingMs, getWeapon("arc").equipMs);
+  assert.equal(range.state().remainingMs, getWeapon("forge").equipMs);
 });
 
 test("the key of the gun already in hand changes nothing, also in a reload", () => {
@@ -292,7 +294,7 @@ test("the key of the gun already in hand changes nothing, also in a reload", () 
 
 test("a switch cuts a reload, and none starts before it is over", () => {
   const range = holdTwo();
-  const { magazine } = getWeapon("arc");
+  const { magazine } = getWeapon("forge");
   click(range);
   range.run(100);
   range.weapon.beginReload(range.now);
@@ -385,7 +387,7 @@ test("picking another gun in the middle of a switch ends it on the wanted one", 
   const range = holdTwo();
   range.press(2);
   range.run(50);
-  range.weapon.equipSlotWithWeapon("slotA", "forge", { infiniteReserveAmmo: true });
+  range.weapon.equipSlotWithWeapon("slotA", "arc", { infiniteReserveAmmo: true });
   range.settledOn(2);
 });
 

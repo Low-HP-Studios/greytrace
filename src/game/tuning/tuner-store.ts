@@ -1,4 +1,5 @@
-import type { TunedNumbers, TuningBook } from "./values";
+import { numbersOfFirstStorage } from "./first-numbers";
+import { numbersIn, type SavedNumbers, type TunedNumbers, type TuningBook } from "./values";
 
 export type SlotId = "A" | "B";
 /** Only the numbers that differ from today's, and what they were loaded from. */
@@ -19,7 +20,10 @@ export type TunerState = Readonly<{
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
-const STORAGE_KEY = "greytrace.tuning.v1";
+/** Each slot with every number it is played with. */
+const STORAGE_KEY = "greytrace.tuning.v2";
+/** Only the changes; it is read as long as there is no newer one, and left as it is. */
+const FIRST_STORAGE_KEY = "greytrace.tuning.v1";
 export const TODAY = "Today";
 const OWN = "Your own";
 const CHANGED = ", changed";
@@ -37,14 +41,20 @@ export function sameNumbers(a: TunedNumbers, b: TunedNumbers): boolean {
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }
 
+type StoredSlot = { name?: unknown; values?: unknown; all?: unknown };
+
 function readSaved(book: TuningBook, storage: Store | null): Pick<TunerState, "active" | "slots"> {
   const slots = { A: EMPTY, B: EMPTY };
   try {
-    const saved = JSON.parse(storage?.getItem(STORAGE_KEY) ?? "{}") as Partial<Record<string, unknown>>;
+    const text = storage?.getItem(STORAGE_KEY);
+    const saved = JSON.parse(text ?? storage?.getItem(FIRST_STORAGE_KEY) ?? "{}") as Partial<Record<string, unknown>>;
     for (const id of ["A", "B"] as const) {
-      const slot = saved[id] as { values?: unknown; name?: unknown } | undefined;
-      if (!slot) continue;
-      slots[id] = { values: book.cleanAll(slot.values), name: typeof slot.name === "string" ? slot.name : TODAY };
+      const { name, values, all } = (saved[id] ?? {}) as StoredSlot;
+      const changed = Object.fromEntries(numbersIn(values));
+      // A slot without changes is the game itself, whatever that is today.
+      if (Object.keys(changed).length === 0) continue;
+      const changes = book.changesFor({ changed, all: text ? all : numbersOfFirstStorage(changed) });
+      if (Object.keys(changes).length > 0) slots[id] = { values: changes, name: typeof name === "string" ? name : OWN };
     }
     return { active: saved.active === "B" ? "B" : "A", slots };
   } catch {
@@ -60,13 +70,16 @@ export function createTuner(book: TuningBook, storage: Store | null) {
   let lastMoved: string | null = null;
   book.apply(state.slots[state.active].values);
 
+  const toStore = (slot: TunerSlot): StoredSlot =>
+    countChanges(slot) === 0 ? slot : { ...slot, all: book.everyNumber(slot.values) };
   const update = (change: Partial<TunerState>) => {
     const before = state;
     state = { ...state, ...change };
     if (state.slots !== before.slots || state.active !== before.active) {
       book.apply(state.slots[state.active].values);
       try {
-        storage?.setItem(STORAGE_KEY, JSON.stringify({ active: state.active, ...state.slots }));
+        const { active, slots: { A, B } } = state;
+        storage?.setItem(STORAGE_KEY, JSON.stringify({ active, A: toStore(A), B: toStore(B) }));
       } catch {
         // Full or blocked storage: the values still work until the page is closed.
       }
@@ -115,9 +128,9 @@ export function createTuner(book: TuningBook, storage: Store | null) {
       setSlot(state.active, { name: editedName(slot.name), values: { ...slot.values, [key]: cleaned } }, key);
     },
     reset,
-    /** Fills the slot in use from a saved file; everything else in it is today's again. */
-    load(name: string, wanted: unknown) {
-      const values = book.cleanAll(wanted);
+    /** Fills the slot in use from a saved file: the game as it was when it was saved. */
+    load(name: string, saved: SavedNumbers) {
+      const values = book.changesFor(saved);
       setSlot(state.active, Object.keys(values).length === 0 ? EMPTY : { values, name });
     },
     /** Puts some values into the slot in use and leaves the others: a preset (`name`), a copy to other guns, or a drag (`moved`). */

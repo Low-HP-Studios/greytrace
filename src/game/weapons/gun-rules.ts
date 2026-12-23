@@ -1,15 +1,17 @@
 /**
  * How every gun shoots, as data: three families and what each gun adds.
  *
+ * The numbers are the owner's. He tuned the guns himself and has learned their
+ * recoil: nobody changes, rounds or balances one without his word (23 December
+ * 2026). tests/settled/guns.cjs has them a second time, and
+ * tests/gun-rules.test.mjs compares the two.
+ *
  * The rules a player has to know:
  * - Sight all the way up: the bullet goes exactly where the sight points.
  * - From the hip: it lands somewhere inside the ring, whose size is the gun's own.
  * - The aim kicks along the gun's path, the same one every time.
- * - A head hit counts double, everything else the same.
- * - Close guns do about a third less damage past their 30 m line.
- *
- * Every number was settled in the fight model whose data is in
- * tests/settled/guns.cjs; tests/gun-rules.test.mjs compares the two.
+ * - A head hit counts double (on the Forge a little more), everything else the same.
+ * - Close guns do less damage past their own line, 10 to 30 m away.
  *
  * Units: degrees, metres, milliseconds. Up and right are positive.
  */
@@ -96,22 +98,22 @@ export const GUN_RULES: Readonly<Record<WeaponId, GunRules>> = {
   wren: {
     family: 'close', fireMode: 'semi', fireIntervalMs: 180,
     magazine: 12, reloadMs: 1300, equipMs: 250, raiseMs: 110,
-    damage: 26, damageFar: 18,
+    damage: 20, damageFar: 14, hipRing: 0.1,
     recoil: steps(0.7), returnMs: 260, ownReturn: true,
     job: 'Calm shots that land where you point', bestRange: [5, 30],
   },
   hornet: {
     family: 'close', fireMode: 'auto', fireIntervalMs: 56,
     magazine: 20, reloadMs: 1600, equipMs: 300, raiseMs: 110,
-    damage: 12, damageFar: 8, hipRing: 1.2,
-    recoil: [[0, 0, 0], [20, 4.4, 2.2]], returnMs: 280,
+    damage: 7, damageFar: 5, hipRing: 0.6,
+    recoil: [[0, 0, 0], [20, 3.52, 0.7]], returnMs: 280,
     job: 'Panic button: hold it from the hip', bestRange: [0, 15],
   },
   anvil: {
-    family: 'close', fireMode: 'semi', fireIntervalMs: 480,
+    family: 'close', fireMode: 'semi', fireIntervalMs: 399,
     magazine: 6, reloadMs: 2200, equipMs: 400, raiseMs: 150,
     damage: 55, damageFar: 38,
-    recoil: steps(4), returnMs: 420,
+    recoil: steps(1.8), returnMs: 420,
     job: 'One to the head, two to the body', bestRange: [5, 20],
   },
   lancer: {
@@ -122,56 +124,61 @@ export const GUN_RULES: Readonly<Record<WeaponId, GunRules>> = {
     job: 'One good burst to the head kills', bestRange: [5, 30],
   },
   viper: {
-    family: 'close', fireMode: 'auto', fireIntervalMs: 55,
-    magazine: 27, reloadMs: 1900, equipMs: 350, raiseMs: 130,
-    damage: 14, damageFar: 10,
-    recoil: [[0, 0, 0], [4, 1.2, 0], [27, 5.4, -4.2]], returnMs: 300,
+    family: 'close', fireMode: 'auto', fireIntervalMs: 40,
+    magazine: 20, reloadMs: 1700, equipMs: 290, raiseMs: 120, lowerMs: 120,
+    damage: 14, damageFar: 5, farFrom: 10, hipRing: 1.1,
+    recoil: [[0, 0, 0], [1, 0.396, 0], [4, 1.476, 0], [27, 6.516, -3.3]], hopUp: 0.3, kickEaseMs: 22,
+    returnMs: 300, ownReturn: true,
     job: 'Melts targets up close, if you aim', bestRange: [0, 20],
   },
   hush: {
-    family: 'close', fireMode: 'auto', fireIntervalMs: 72,
+    family: 'close', fireMode: 'auto', fireIntervalMs: 80,
     magazine: 30, reloadMs: 2000, equipMs: 350, raiseMs: 130,
-    damage: 13, damageFar: 9, hipRing: 1,
-    recoil: [[0, 0, 0], [30, 3.6, 0]], returnMs: 260,
+    damage: 13, damageFar: 9, farFrom: 22, hipRing: 0.7,
+    recoil: [[0, 0, 0], [1, 0.198, 0], [4, 0.594, 0], [30, 4.026, 0.2]], kickEaseMs: 104,
+    returnMs: 260, ownReturn: true,
     job: 'Fire from the hip and keep moving', bestRange: [5, 20],
   },
   breach: {
     family: 'close', fireMode: 'semi', fireIntervalMs: 850,
-    magazine: 6, reloadMs: 560, reloadRoundMs: 340, equipMs: 400, raiseMs: 140,
-    damage: 15, damageFar: 10, hipRing: 0,
+    magazine: 5, reloadMs: 560, reloadRoundMs: 340, equipMs: 400, raiseMs: 140,
+    damage: 15, damageFar: 5, farFrom: 10, hipRing: 0,
     pellets: [
       [0, 0],
       [0, 0.5], [0.43, -0.25], [-0.43, -0.25],
       [0.94, 1.29], [1.52, -0.49], [0, -1.6], [-1.52, -0.49], [-0.94, 1.29],
     ],
-    recoil: steps(3.2), returnMs: 500,
+    recoil: [[0, 0, 0], [1, 4.224, -0.264], [2, 7.744, -0.484]], hopUp: 0.3, kickEaseMs: 20,
+    returnMs: 500, ownReturn: true,
     job: 'One shot up close', bestRange: [0, 8],
   },
   arc: {
-    family: 'middle', fireMode: 'auto', fireIntervalMs: 84,
+    family: 'middle', fireMode: 'burst', fireIntervalMs: 180, burst: { count: 4, intervalMs: 70 },
     magazine: 26, reloadMs: 2200, equipMs: 400, raiseMs: 180,
     damage: 17,
-    recoil: [[0, 0, 0], [2, 0.5, 0], [26, 4.8, 3.4]], returnMs: 320,
+    recoil: [[0, 0, 0], [1, 0.4, 0], [2, 0.8, 0.096], [26, 7.68, 2.4]], hopUp: 0.1, kickEaseMs: 21,
+    returnMs: 320, ownReturn: true,
     job: 'Steady and quick, best up to 20 m', bestRange: [5, 20],
   },
   forge: {
-    family: 'middle', fireMode: 'auto', fireIntervalMs: 195,
-    magazine: 14, reloadMs: 2400, equipMs: 450, raiseMs: 270,
-    damage: 34,
-    recoil: [[0, 0, 0], [14, 6.3, 0]], hopUp: 1.1, returnMs: 380,
+    family: 'middle', fireMode: 'auto', fireIntervalMs: 102,
+    magazine: 25, reloadMs: 2400, equipMs: 450, raiseMs: 270,
+    damage: 30, headFactor: 2.1,
+    recoil: [[0, 0, 0], [1, 0.126, -0.015], [14, 2.466, -0.2936]], hopUp: 0.3, kickEaseMs: 37,
+    returnMs: 380, ownReturn: true,
     job: 'Three heavy hits that jump and settle', bestRange: [20, 40],
   },
   tally: {
     family: 'far', fireMode: 'semi', fireIntervalMs: 240,
     magazine: 15, reloadMs: 2300, equipMs: 450, raiseMs: 230,
-    damage: 36,
+    damage: 36, hipRing: 0.5, hipSettle: { ring: 0.49, shots: 15 },
     recoil: steps(0.9), returnMs: 300, ownReturn: true,
     job: 'Steady single shots, far away', bestRange: [40, 70],
   },
   pike: {
     family: 'far', fireMode: 'bolt', fireIntervalMs: 650,
     magazine: 6, reloadMs: 2300, equipMs: 450, raiseMs: 170,
-    damage: 70,
+    damage: 70, hipRing: 2.6,
     recoil: steps(1.6), returnMs: 420,
     job: 'Quick scope: one to the head', bestRange: [10, 70],
   },

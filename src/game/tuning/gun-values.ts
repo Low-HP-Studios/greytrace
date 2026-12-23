@@ -11,12 +11,12 @@ import {
   HEAD_FACTOR,
   hipRingAt,
   pelletReach,
-  type RecoilPoint,
   recoilAt,
   reloadDurationMs,
 } from "../weapons/gun-rules";
 import { RECOIL_KICK_OMEGA } from "../weapons/recoil-spring";
 import { jog } from "./movement-values";
+import { isStep, lastShotOf, ownShape, type PathShape, plainPath, settles, shapedPath } from "./recoil-shapes";
 import type { TunedGroup, TunedNumbers, TunedValue, TuningTab } from "./values";
 
 /**
@@ -57,68 +57,8 @@ const written = (value: unknown): string =>
 
 // ── The recoil path ──
 
-/**
- * What the sliders say about a path; `recoil` is worked out from it and from
- * today's path. `side` is what the aim has moved right at the end of the path
- * (guns fired shot by shot: with each shot), `bend` the shot from which it does.
- */
-type PathShape = { up: number; side: number; sway: number; bend: number; first: number };
-
-/** One step, the same with every shot. */
-const isStep = (id: WeaponId) => today[id].recoil.length === 2 && today[id].recoil[1][0] === 1;
-/** The Grinder: swings from side to side until it settles. */
-const settles = (id: WeaponId) => today[id].hipSettle !== undefined;
-const lastPoint = (id: WeaponId) => today[id].recoil[today[id].recoil.length - 1];
-/** The last point before the path leans over (0: it leans from the first shot, or never). */
-const todaysBend = (id: WeaponId) =>
-  settles(id)
-    ? today[id].hipSettle!.shots
-    : lastPoint(id)[2] === 0
-    ? 0
-    : Math.max(...today[id].recoil.filter(([, , right]) => right === 0).map(([shots]) => shots));
-
-const shapes = Object.fromEntries(WEAPON_IDS.map((id): [WeaponId, PathShape] => [id, {
-  up: 100, side: lastPoint(id)[2], sway: 100, bend: todaysBend(id), first: 100,
-}])) as Record<WeaponId, PathShape>;
-
-/** Up and right after so many shots, without the extra of the first shot. */
-function plainPath(id: WeaponId, { up, side, sway, bend }: PathShape, shots: number): [up: number, right: number] {
-  const path = today[id];
-  if (isStep(id)) return [recoilAt(path, shots)[0] * up / 100, side * shots];
-  const last = lastPoint(id)[0];
-  // The Grinder reaches the shot where it settles sooner or later.
-  const bendToday = todaysBend(id);
-  const at = !settles(id)
-    ? shots
-    : shots <= bend
-    ? shots * bendToday / bend
-    : bendToday + (shots - bend) * (last - bendToday) / (last - bend);
-  const [pathUp, pathRight] = recoilAt(path, at);
-  const lean = side * Math.max(0, shots - bend) / (last - bend);
-  return [pathUp * up / 100, lean + (settles(id) ? pathRight * sway / 100 : 0)];
-}
-
-function shapedPath(id: WeaponId, shape: PathShape): RecoilPoint[] {
-  const [firstUp, firstRight] = plainPath(id, shape, 1);
-  const extra = shape.first / 100 - 1;
-  const at = (shots: number): RecoilPoint => {
-    const [up, right] = plainPath(id, shape, shots);
-    return shots === 0 ? [0, 0, 0] : [shots, round(up + extra * firstUp, 4), round(right + extra * firstRight, 4)];
-  };
-  const shots = new Set<number>([1]);
-  if (isStep(id)) {
-    if (extra !== 0) shots.add(2);
-  } else {
-    if (extra === 0) shots.delete(1);
-    const bendToday = todaysBend(id);
-    for (const [point] of today[id].recoil) {
-      shots.add(settles(id) && point <= bendToday ? round(point * shape.bend / bendToday, 2) : point);
-    }
-    if (shape.side !== 0) shots.add(shape.bend);
-  }
-  shots.delete(0);
-  return [at(0), ...[...shots].sort((a, b) => a - b).map(at)];
-}
+/** Where each gun's recoil sliders stand; its path is worked out from them (recoil-shapes.ts). */
+const shapes = Object.fromEntries(WEAPON_IDS.map((id) => [id, ownShape(id)])) as Record<WeaponId, PathShape>;
 
 /** Up and side that bring the aim here at the last shot of a magazine. */
 export function valuesForPathEnd(id: WeaponId, up: number, right: number): TunedNumbers {
@@ -143,6 +83,7 @@ const MODE_NAMES = ["Hold", "Click", "Burst"];
 const hasModes = (id: WeaponId) => today[id].fireMode !== "bolt" && id !== "breach" && id !== "anvil";
 const NEW_BURST = { count: 3, intervalMs: 60 };
 const NEW_SETTLE_SHOTS = 15;
+const USUAL_EASE_MS = 1000 / RECOIL_KICK_OMEGA;
 /** From here on the slider means "never". */
 const NEVER_M = 100;
 
@@ -213,7 +154,7 @@ function gunGroups(id: WeaponId): TunedGroup[] {
   const pelletGun = gun.pellets !== undefined;
   const bodyKey = key(pelletGun ? "pelletDamage" : "damage");
   const step = isStep(id);
-  const [lastShot] = lastPoint(id);
+  const lastShot = lastShotOf(id);
   const end = () => recoilAt(gun, step ? 1 : lastShot);
 
   return [
@@ -351,12 +292,19 @@ function gunGroups(id: WeaponId): TunedGroup[] {
           name: "Hop", hint: "The view jumps up with each shot and is back by itself. The mouse cannot hold it.",
           unit: "°", min: 0, max: 4, step: 0.1,
         }),
-        one("kickEaseMs", {
-          field: "ease",
-          name: "Softness of the kick", hint: "Low: a hard knock. High: a slow push.",
-          unit: "ms", min: 5, max: 200, step: 1,
-          live: () => `two thirds of it are in after ${Math.round((gun.kickEaseMs ?? 1000 / RECOIL_KICK_OMEGA) * 2.3)} ms`,
-        }, () => 1000 / RECOIL_KICK_OMEGA),
+        {
+          ...one("kickEaseMs", {
+            field: "ease",
+            name: "Softness of the kick", hint: "Low: a hard knock. High: a slow push.",
+            unit: "ms", min: 5, max: 200, step: 1,
+            live: () => `two thirds of it are in after ${Math.round((gun.kickEaseMs ?? USUAL_EASE_MS) * 2.3)} ms`,
+          }, () => USUAL_EASE_MS),
+          set: (value) => {
+            // A saved file has the usual softness with three decimals.
+            if (Math.abs(value - USUAL_EASE_MS) < 0.001) delete gun.kickEaseMs;
+            else gun.kickEaseMs = value;
+          },
+        },
         one("returnWaitMs", {
           field: "wait",
           name: "Wait before it comes back",
@@ -550,7 +498,8 @@ const AIM_SPEED_VALUES: Record<GunFamily, TunedValue> = {
 };
 
 const groups = WEAPON_IDS.flatMap(gunGroups);
-const forAllGuns = (field: string, value: number) => Object.fromEntries(WEAPON_IDS.map((id) => [`${id}.${field}`, value]));
+/** Every gun's own climb, so many times as strong. */
+const climbTimes = (factor: number) => Object.fromEntries(WEAPON_IDS.map((id) => [`${id}.up`, ownShape(id).up * factor]));
 
 export const GUNS_TAB: TuningTab = {
   id: "guns",
@@ -563,8 +512,8 @@ export const GUNS_TAB: TuningTab = {
       hint: "Takes every change of the guns out and leaves the movement.",
       values: Object.fromEntries(groups.flatMap((group) => group.values.map((value) => [value.key, value.get()]))),
     },
-    { name: "Calm recoil", hint: "Every gun climbs a third less.", values: forAllGuns("up", 65) },
-    { name: "Strong recoil", hint: "Every gun climbs half as much again.", values: forAllGuns("up", 150) },
+    { name: "Calm recoil", hint: "Every gun climbs about a third less than today.", values: climbTimes(0.65) },
+    { name: "Strong recoil", hint: "Every gun climbs about half as much again as today.", values: climbTimes(1.5) },
     { name: "Quick kills", hint: "Targets have 75 health.", values: { targetHealth: 75 } },
     { name: "Long fights", hint: "Targets have 125 health.", values: { targetHealth: 125 } },
   ],
