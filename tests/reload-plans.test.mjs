@@ -5,7 +5,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { GUN_RELOADS, getPlan } = await loadModule("/src/game/weapons/reloads/index.ts");
 const { getWeapon, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
 const plans = await loadModule("/src/game/weapons/reloads/plan.ts");
-const { throwOut, bringIn, seat, pull, backToGrip } = await loadModule("/src/game/weapons/reloads/pieces.ts");
+const { throwOut, bringIn, seat, pull, backToGrip, tipped } = await loadModule("/src/game/weapons/reloads/pieces.ts");
 const { GRIP, MAG, SPARE, NO_POSE, PARTS_AT_REST, PlanBuilder, held, evalPose, evalHand, evalScalar, evalThing, partsAt, isPouch } = plans;
 
 const wholeMs = (gun, rounds) => gun.reloadMs + (gun.reloadRoundMs ?? 0) * rounds;
@@ -181,4 +181,44 @@ test("the pieces make a reload with two magazines, two poses and the right hand 
   assert.equal(evalScalar(plan.parts.bolt, 0.8), 1);
   assert.equal(plan.seats.length, 1);
   assert.equal(plan.pushes.length, 1);
+});
+
+test("the gun moves through a key that is on its way, stops at one where it turns round, and never goes past one", () => {
+  const keys = [0, 10, 30, 30, 5].map((deg, i) => ({ t: i / 4, w: 1, ...held(deg, 0, 0) }));
+  const roll = (t) => {
+    const out = pose();
+    evalPose(keys, t, out);
+    return out.roll;
+  };
+  const speed = (t) => (roll(t + 1e-4) - roll(t - 1e-4)) / 2e-4;
+  keys.forEach(({ t, roll: at }) => assert.ok(Math.abs(roll(t) - at) < 1e-9));
+  assert.ok(speed(0.25) > 0.5, "it goes on through the second key");
+  assert.ok(Math.abs(speed(0.5)) < 0.01 && Math.abs(speed(0.75)) < 0.01, "it rests between two equal keys");
+  for (let t = 0; t < 0.5; t += 0.01) assert.ok(roll(t + 0.01) >= roll(t) - 1e-9);
+  for (let t = 0; t <= 1; t += 0.01) assert.ok(roll(t) >= -1e-9 && roll(t) <= keys[2].roll + 1e-9);
+});
+
+test("a thing that is let go leaves from where it was, and `at` stretches with the plan", () => {
+  const out = { at: [0, -0.1, 0.02], turn: [-15, 0, 0] };
+  const b = new PlanBuilder("empty", 1000, 2000);
+  assert.equal(b.at(500), 0.25);
+  assert.equal(b.share(500), 0.5);
+  b.view(1, NO_POSE).thing(MAG, 0.2, "track").thing(MAG, 0.4, "track", out).thing(MAG, 0.4, "thrown", { throwBy: [1, 0, 0] }).thing(MAG, 0.6, "hidden");
+  const [track] = b.done().things;
+  for (const t of [0.4, 0.5, 0.7]) {
+    evalThing(track, t, 1000);
+    assert.ok(Math.abs(track.state.y + 0.1) < 1e-9, `at ${t}`);
+    assert.ok(Math.abs(track.state.turnX + (15 * Math.PI) / 180) < 1e-9);
+  }
+});
+
+test("a tipped thing turns about its point", () => {
+  const rest = [0, 0.01, 0.12];
+  const about = [0, 0.06, 0.15];
+  const { at, turn } = tipped(-30, about, rest);
+  const a = (turn[0] * Math.PI) / 180;
+  // The point, seen from the thing, turned and moved with it, has not moved.
+  const [y, z] = [about[1] - rest[1], about[2] - rest[2]];
+  assert.ok(Math.abs(rest[1] + at[1] + y * Math.cos(a) - z * Math.sin(a) - about[1]) < 1e-9);
+  assert.ok(Math.abs(rest[2] + at[2] + y * Math.sin(a) + z * Math.cos(a) - about[2]) < 1e-9);
 });

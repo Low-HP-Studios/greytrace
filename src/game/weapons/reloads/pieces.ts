@@ -10,6 +10,22 @@ const toStation = (b: PlanBuilder, hand: Hand, from: number, to: number, station
   hand === "left" ? b.left(from, to, station, bend) : b.right(from, to, station, bend);
 
 /**
+ * Where a thing is that is turned by `deg` about the gun's crosswise axis (+: its
+ * lower end back) at the point `about`, and then moved by `by`. `rest` is its
+ * own place in the gun, all in the gun's frame.
+ */
+export function tipped(deg: number, about: Vec3, rest: Vec3, by: Vec3 = [0, 0, 0]): { at: Vec3; turn: Vec3 } {
+  const cos = Math.cos((deg * Math.PI) / 180);
+  const sin = Math.sin((deg * Math.PI) / 180);
+  const up = rest[1] - about[1];
+  const along = rest[2] - about[2];
+  return {
+    at: [by[0], by[1] + up * (cos - 1) - along * sin, by[2] + up * sin + along * (cos - 1)],
+    turn: [deg, 0, 0],
+  };
+}
+
+/**
  * Takes the old magazine out: the hand sets off at `go`, has it at `grab`, it
  * is clear of the well at `out` (`drop` metres down) and gone in the pouch at `away`.
  */

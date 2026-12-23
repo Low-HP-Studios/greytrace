@@ -127,7 +127,7 @@ export type ThingKey = {
   at: Vec3;
   /** Degrees about the gun's own axes. */
   turn: Vec3;
-  /** On the way to this key it falls instead of being moved by a hand. */
+  /** It comes to this key faster and faster and stops there at once: it falls, is thrown, or a hand drives it against a stop. */
   fall: boolean;
   hand: "left" | "right";
   station: HandStation;
@@ -198,14 +198,17 @@ const BODY_UP = -0.08;
 const BODY_BACK = 0.04;
 
 /**
- * Builds a plan. Times are shares of the whole; `share(ms)` turns milliseconds
- * into one. The order of the calls does not matter.
+ * Builds a plan. Times are shares of the whole; `at(ms)` and `share(ms)` turn
+ * milliseconds into one. The order of the calls does not matter.
  */
 export class PlanBuilder {
   readonly plan: Plan;
   private bodyShare = 1;
+  /** Keys that did not say where the thing is: where it was. */
+  private readonly whereItWas = new Set<ThingKey>();
 
-  constructor(kind: PlanKind, readonly ms: number) {
+  /** `writtenFor`: the length, in ms, that the times given to `at` belong to. */
+  constructor(kind: PlanKind, readonly ms: number, private readonly writtenFor = ms) {
     this.plan = {
       kind,
       ms,
@@ -226,8 +229,14 @@ export class PlanBuilder {
     };
   }
 
+  /** This many real milliseconds, however long the plan takes. */
   share(ms: number) {
     return ms / this.ms;
+  }
+
+  /** The moment `ms` of the plan as it was written; a gun tuned to reload faster runs through it faster. */
+  at(ms: number) {
+    return ms / this.writtenFor;
   }
 
   /** First person: the gun gets to `pose` at `t`. Two keys with the same pose hold it. */
@@ -277,7 +286,11 @@ export class PlanBuilder {
     return this;
   }
 
-  /** A key of a loose thing: MAG, SPARE or another node of the model. */
+  /**
+   * A key of a loose thing: MAG, SPARE or another node of the model. One that is
+   * let go, taken or put away without an `at` leaves from where the key before
+   * has it, and so does the hand.
+   */
   thing(node: string, t: number, mode: ThingMode, more: Partial<Omit<ThingKey, "t" | "mode">> = {}) {
     let track = this.plan.things.find((other) => other.node === node);
     if (!track) {
@@ -285,7 +298,9 @@ export class PlanBuilder {
       track = { node, keys: [], state: { node, mode: "track", x: 0, y: 0, z: 0, turnX: 0, turnY: 0, turnZ: 0, key, sinceMs: 0 } };
       this.plan.things.push(track);
     }
-    track.keys.push(thingKey(t, mode, node, more));
+    const key = thingKey(t, mode, node, more);
+    if (mode !== "track" && !more.at && !more.turn) this.whereItWas.add(key);
+    track.keys.push(key);
     return this;
   }
 
@@ -326,6 +341,11 @@ export class PlanBuilder {
     for (const keys of [plan.view, plan.body, plan.cues, ...Object.values(plan.parts), ...plan.things.map(({ keys }) => keys)]) {
       (keys as { t: number }[]).sort(byTime);
     }
+    for (const { keys } of plan.things) {
+      keys.forEach((key, i) => {
+        if (i > 0 && this.whereItWas.has(key)) Object.assign(key, { at: keys[i - 1].at, turn: keys[i - 1].turn });
+      });
+    }
     plan.left.sort((a, b) => a.from - b.from);
     plan.right.sort((a, b) => a.from - b.from);
     plan.seats.sort((a, b) => a - b);
@@ -365,6 +385,8 @@ function thingKey(t: number, mode: ThingMode, node: string, more: Partial<ThingK
 export const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 export const smooth = (t: number) => t * t * (3 - 2 * t);
 const easeIn = (t: number) => t * t;
+/** A hand on its way: quick to set off, with more time to arrive. */
+const reach = (t: number) => smooth(Math.pow(t, 0.86));
 const shareOf = (t: number, from: number, to: number) => clamp01((t - from) / Math.max(1e-4, to - from));
 
 export function evalScalar(keys: readonly ScalarKey[], t: number): number {
@@ -385,30 +407,53 @@ export function partsAt(plan: Plan, t: number, out: PartPose): PartPose {
   return out;
 }
 
+/**
+ * From `b` to `c` at the share `s`, without stopping at a key that lies on the
+ * way of one movement: `a` and `d` are the keys around, `ab`, `bc` and `cd` the
+ * times between them. It never goes past a key, and rests at one where the
+ * movement turns round, where two keys are the same, and at both ends. (A
+ * monotone cubic; between two rests it is `smooth`.)
+ */
+function flow(a: number, b: number, c: number, d: number, ab: number, bc: number, cd: number, s: number): number {
+  const slope = (c - b) / bc;
+  const out = slopeAt((b - a) / ab, slope, ab, bc) * bc;
+  const into = slopeAt(slope, (d - c) / cd, bc, cd) * bc;
+  const s2 = s * s;
+  const s3 = s2 * s;
+  return (2 * s3 - 3 * s2 + 1) * b + (s3 - 2 * s2 + s) * out + (3 * s2 - 2 * s3) * c + (s3 - s2) * into;
+}
+
+/** The slope at a key between the slopes before and after it (Fritsch and Butland). */
+function slopeAt(before: number, after: number, timeBefore: number, timeAfter: number): number {
+  if (!(before * after > 0)) return 0;
+  const u = 2 * timeAfter + timeBefore;
+  const v = timeAfter + 2 * timeBefore;
+  return (u + v) / (u / before + v / after);
+}
+const LEAST_SPAN = 1e-4;
+const between = (a: { t: number }, b: { t: number }) => Math.max(LEAST_SPAN, b.t - a.t);
+
+const POSE_CHANNELS = ["roll", "pitch", "yaw", "right", "up", "back"] as const;
+
 /** Writes the pose at `t` into `out` and returns its weight. */
 export function evalPose(keys: readonly PoseKey[], t: number, out: GunPose): number {
-  let a = keys[0];
-  let b = keys[0];
-  let s = 0;
-  if (t >= keys[keys.length - 1].t) {
-    a = b = keys[keys.length - 1];
-  } else {
-    for (let i = 1; i < keys.length; i += 1) {
-      if (t < keys[i].t) {
-        a = keys[i - 1];
-        b = keys[i];
-        s = smooth(shareOf(t, a.t, b.t));
-        break;
-      }
-    }
+  const last = keys.length - 1;
+  let i = 0;
+  while (i < last && keys[i + 1].t <= t) i += 1;
+  const b = keys[i];
+  const c = keys[Math.min(last, i + 1)];
+  if (b === c || t <= b.t) {
+    for (const channel of POSE_CHANNELS) out[channel] = b[channel];
+    return b.w;
   }
-  out.roll = a.roll + (b.roll - a.roll) * s;
-  out.pitch = a.pitch + (b.pitch - a.pitch) * s;
-  out.yaw = a.yaw + (b.yaw - a.yaw) * s;
-  out.right = a.right + (b.right - a.right) * s;
-  out.up = a.up + (b.up - a.up) * s;
-  out.back = a.back + (b.back - a.back) * s;
-  return a.w + (b.w - a.w) * s;
+  const a = keys[Math.max(0, i - 1)];
+  const d = keys[Math.min(last, i + 2)];
+  const ab = between(a, b);
+  const bc = between(b, c);
+  const cd = between(c, d);
+  const s = shareOf(t, b.t, c.t);
+  for (const channel of POSE_CHANNELS) out[channel] = flow(a[channel], b[channel], c[channel], d[channel], ab, bc, cd, s);
+  return b.w + (c.w - b.w) * smooth(s);
 }
 
 export function addPose(out: GunPose, pose: GunPose, amount: number) {
@@ -420,11 +465,18 @@ export function addPose(out: GunPose, pose: GunPose, amount: number) {
   out.back += pose.back * amount;
 }
 
-/** How much of a push is on the gun, 0 to 1. */
+/** From 1 back to 0, a little past it and to rest: a weight in two hands. */
+function settle(t: number): number {
+  const over = Math.sin(Math.PI * clamp01((t - 0.35) / 0.65));
+  return 1 - smooth(Math.min(1, t * 1.6)) - PAST_REST * over * over;
+}
+const PAST_REST = 0.14;
+
+/** How much of a push is on the gun: up to 1, and a little below 0 on its way out. */
 export function pushAt(push: Push, t: number): number {
   const since = t - push.t;
   if (since <= 0 || since >= push.attack + push.decay) return 0;
-  return since < push.attack ? smooth(since / push.attack) : 1 - smooth((since - push.attack) / push.decay);
+  return since < push.attack ? smooth(since / push.attack) : settle((since - push.attack) / push.decay);
 }
 
 export function evalHand(moves: readonly HandMove[], t: number, out: HandState) {
@@ -439,7 +491,7 @@ export function evalHand(moves: readonly HandMove[], t: number, out: HandState) 
     if (t > move.from) {
       out.from = current;
       out.to = move.station;
-      out.blend = smooth(shareOf(t, move.from, move.to));
+      out.blend = reach(shareOf(t, move.from, move.to));
       out.bend = move.bend;
       return;
     }
@@ -456,19 +508,36 @@ export function evalThing({ keys, state }: ThingTrack, t: number, ms: number) {
   state.key = a;
   state.mode = a.mode;
   state.sinceMs = Math.max(0, t - a.t) * ms;
-  const b = keys[index + 1];
-  let s = 0;
-  if (t > a.t && a.mode === "track" && b?.mode === "track") {
-    s = b.t > a.t ? clamp01((t - a.t) / (b.t - a.t)) : 1;
-    s = b.fall ? easeIn(s) : smooth(s);
+  const next = keys[index + 1];
+  const b = t > a.t && a.mode === "track" && next?.mode === "track" ? next : a;
+  if (a === b) {
+    place(state, a);
+    return;
   }
-  const to = s > 0 ? b : a;
-  state.x = a.at[0] + (to.at[0] - a.at[0]) * s;
-  state.y = a.at[1] + (to.at[1] - a.at[1]) * s;
-  state.z = a.at[2] + (to.at[2] - a.at[2]) * s;
-  state.turnX = (a.turn[0] + (to.turn[0] - a.turn[0]) * s) * DEG;
-  state.turnY = (a.turn[1] + (to.turn[1] - a.turn[1]) * s) * DEG;
-  state.turnZ = (a.turn[2] + (to.turn[2] - a.turn[2]) * s) * DEG;
+  const s = shareOf(t, a.t, b.t);
+  // Through a key on the way it goes on, but it does not carry the speed of a fall into the next move.
+  const before = keys[index - 1]?.mode === "track" && !a.fall ? keys[index - 1] : a;
+  const after = keys[index + 2]?.mode === "track" && !keys[index + 2].fall ? keys[index + 2] : b;
+  state.x = onTrack("at", 0, before, a, b, after, s);
+  state.y = onTrack("at", 1, before, a, b, after, s);
+  state.z = onTrack("at", 2, before, a, b, after, s);
+  state.turnX = onTrack("turn", 0, before, a, b, after, s) * DEG;
+  state.turnY = onTrack("turn", 1, before, a, b, after, s) * DEG;
+  state.turnZ = onTrack("turn", 2, before, a, b, after, s) * DEG;
+}
+
+function onTrack(of: "at" | "turn", axis: 0 | 1 | 2, a: ThingKey, b: ThingKey, c: ThingKey, d: ThingKey, s: number): number {
+  if (c.fall) return b[of][axis] + (c[of][axis] - b[of][axis]) * easeIn(s);
+  return flow(a[of][axis], b[of][axis], c[of][axis], d[of][axis], between(a, b), between(b, c), between(c, d), s);
+}
+
+function place(state: ThingState, { at, turn }: ThingKey) {
+  state.x = at[0];
+  state.y = at[1];
+  state.z = at[2];
+  state.turnX = turn[0] * DEG;
+  state.turnY = turn[1] * DEG;
+  state.turnZ = turn[2] * DEG;
 }
 
 // ── What is left after a stopped reload ──
