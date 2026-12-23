@@ -9,7 +9,7 @@ import { at, box, worldOf } from "./movement-lab-sweeps.mjs";
 const { createRandom } = await loadModule("/src/sim/random.ts");
 const { MAX_TICKS, MovementSim } = await loadModule("/src/sim/movement/movement-sim.ts");
 const { getLabStation, LAB_WORLD } = await loadModule("/src/sim/movement/lab.ts");
-const { LabPilot, last, play } = await loadModule("/src/sim/movement/lab-run.ts");
+const { LabPilot, play } = await loadModule("/src/sim/movement/lab-run.ts");
 
 const TICK = 1000 / 120;
 const START = 50_000;
@@ -159,23 +159,28 @@ test("a coming wall and the left hand are in the view", () => {
   assert.ok(touched && least < 0.02);
 });
 
-test("the lab's script plays the same through MovementSim", () => {
-  for (const id of ["F1", "P2", "R10"]) {
-    const [entry] = getLabStation(id).tries;
-    const { rows } = play(LAB_WORLD, entry);
-    const sim = new MovementSim(LAB_WORLD);
-    const pilot = new LabPilot(entry.drive, entry.maxS);
-    // What the player has set and holds must not matter.
-    sim.settings.sprintScale = 0.5;
-    sim.settings.crouchToggle = true;
-    sim.autopilot = (state, input) => pilot.fill(state, input, (dz) => sim.shift(0, dz));
-    sim.reset(entry.start.x, entry.start.y, entry.start.z, 0);
-    sim.advance(START, 0);
-    sim.button("back", true, START, START);
-    for (let i = 1; sim.state.tick < rows.length; i += 1) sim.advance(START + i * 7, 0);
-    const end = rows[sim.state.tick - 1];
-    if (sim.state.tick === rows.length) assert.deepEqual([sim.state.x, sim.state.y, sim.state.z], [end.x, end.y, end.z], id);
-    else assert.ok(Math.hypot(sim.state.x - last(rows).x, sim.state.z - last(rows).z) < 0.2, id);
+test("the lab's script plays the same through MovementSim, also late in a session", () => {
+  for (const id of ["F1", "P2", "R10", "G3", "W6"]) {
+    for (const waited of [0, 20, 1800]) {
+      const [entry] = getLabStation(id).tries;
+      const { rows } = play(LAB_WORLD, entry);
+      const sim = new MovementSim(LAB_WORLD);
+      const pilot = new LabPilot(entry.drive, entry.maxS);
+      // What the player has set and holds must not matter.
+      sim.settings.sprintScale = 0.5;
+      sim.settings.crouchToggle = true;
+      sim.advance(START, 0);
+      for (let i = 1; i <= waited * 20; i += 1) sim.advance(START + i * 50, 0);
+      const from = START + waited * 1000;
+      const first = sim.state.tick;
+      sim.autopilot = (state, input) => pilot.fill(state, input, (dz) => sim.shift(0, dz));
+      sim.reset(entry.start.x, entry.start.y, entry.start.z, 0);
+      sim.button("back", true, from, from);
+      for (let i = 1; sim.state.tick - first < rows.length - 1; i += 1) sim.advance(from + i * 7, 0);
+      const end = rows[sim.state.tick - first - 1];
+      assert.ok(sim.autopilot, id);
+      assert.ok(Math.hypot(sim.state.x - end.x, sim.state.y - end.y, sim.state.z - end.z) < 0.001, `${id} after ${waited} s`);
+    }
   }
 });
 
