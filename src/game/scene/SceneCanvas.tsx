@@ -79,7 +79,7 @@ export type SceneHandle = {
   requestPointerLock: () => Promise<boolean>;
   releasePointerLock: () => void;
   resetForMenu: () => void;
-};
+} & Pick<GameplayRuntimeHandle, "takeInHand" | "getSlotInHand">;
 
 type SceneProps = {
   settings: GameSettings;
@@ -303,6 +303,8 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       targetStore.reset();
       runtimeRef.current?.resetForMenu();
     },
+    takeInHand: (slot, gunId) => runtimeRef.current?.takeInHand(slot, gunId),
+    getSlotInHand: () => runtimeRef.current?.getSlotInHand() ?? null,
   }), [targetStore]);
 
   return (

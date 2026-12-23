@@ -1,4 +1,6 @@
 import type * as THREE from "three";
+import type { WeaponSlotId } from "../../Weapon";
+import type { WeaponId } from "../../weapons/catalog";
 
 export type HitMarkerKind = "body" | "head" | "kill";
 export type AimingState = {
@@ -16,4 +18,8 @@ export type GameplayRuntimeHandle = {
   getPlayerPosition: () => THREE.Vector3 | null;
   /** In-game teleport (course respawns); keeps the view mode. */
   teleportPlayer: (position: THREE.Vector3, yaw: number, pitch?: number) => void;
+  /** Takes the slot's gun in hand; with `gunId` that gun, which replaces it. */
+  takeInHand: (slot: WeaponSlotId, gunId?: WeaponId) => void;
+  /** The slot in the hands, or on its way there; null with empty hands. */
+  getSlotInHand: () => WeaponSlotId | null;
 };

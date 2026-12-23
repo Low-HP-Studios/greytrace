@@ -962,23 +962,27 @@ export const GameplayRuntime = forwardRef<
     });
   }, []);
 
+  /** Puts another gun in the hands. The key of the gun already there cuts nothing, so its sounds go on. */
+  const switchGun = useCallback((change: (weapon: WeaponSystem, nowMs: number) => boolean) => {
+    const weapon = weaponRef.current;
+    const nowMs = gameNow();
+    const boltOpen = weapon.getSniperRechamberState(nowMs).active;
+    if (!change(weapon, nowMs)) return;
+    audioRef.current.cancelReload();
+    audioRef.current.stopReloadCues();
+    audioRef.current.cancelSniperShelling();
+    audioRef.current.endGunRun(boltOpen);
+    emitPlayerSnapshot();
+  }, [emitPlayerSnapshot]);
+
   const handleAction = useCallback(
     (action: string) => {
       const weapon = weaponRef.current;
       if (action === "equipRifle" || action === "equipSniper" || action === "unarm") {
-        const nowMs = gameNow();
-        const boltOpen = weapon.getSniperRechamberState(nowMs).active;
-        const switched = action === "unarm"
-          ? weapon.unarm(nowMs)
-          : weapon.setActiveSlot(action === "equipRifle" ? "slotA" : "slotB", nowMs);
-        // The key of the gun already in hand cuts nothing, so its sounds go on.
-        if (switched) {
-          audioRef.current.cancelReload();
-          audioRef.current.stopReloadCues();
-          audioRef.current.cancelSniperShelling();
-          audioRef.current.endGunRun(boltOpen);
-          emitPlayerSnapshot();
-        }
+        switchGun((guns, nowMs) =>
+          action === "unarm"
+            ? guns.unarm(nowMs)
+            : guns.setActiveSlot(action === "equipRifle" ? "slotA" : "slotB", nowMs));
         return;
       }
       if (action === "reload") {
@@ -990,7 +994,7 @@ export const GameplayRuntime = forwardRef<
         targetStore.reset();
       }
     },
-    [emitPlayerSnapshot, targetStore],
+    [emitPlayerSnapshot, switchGun, targetStore],
   );
 
   const handlePlayerSnapshot = useCallback((snapshot: PlayerSnapshot) => {
@@ -999,17 +1003,17 @@ export const GameplayRuntime = forwardRef<
   }, [emitPlayerSnapshot]);
 
   useEffect(() => {
-    const previous = loadoutRef.current;
     loadoutRef.current = loadout;
     const weapon = weaponRef.current;
     const loadoutState = weapon.getLoadoutState();
     if (!loadoutState.slotA.hasWeapon && !loadoutState.slotB.hasWeapon) {
       return;
     }
-    if (previous.primary !== loadout.primary) {
+    // The gun rack has already put its gun in the hands (takeInHand).
+    if (loadoutState.slotA.weaponId !== loadout.primary) {
       weapon.equipSlotWithWeapon("slotA", loadout.primary, { infiniteReserveAmmo: true });
     }
-    if (previous.sidearm !== loadout.sidearm) {
+    if (loadoutState.slotB.weaponId !== loadout.sidearm) {
       weapon.equipSlotWithWeapon("slotB", loadout.sidearm, { infiniteReserveAmmo: true });
     }
     emitPlayerSnapshot();
@@ -1196,13 +1200,24 @@ export const GameplayRuntime = forwardRef<
     teleportPlayer: (position, yaw, pitch) => {
       controllerRef.current?.teleport(position, yaw, pitch);
     },
-  }), [resetForMenu]);
+    takeInHand: (slot, gunId) =>
+      switchGun((weapon, nowMs) =>
+        gunId
+          ? weapon.takeInHand(slot, gunId, nowMs, { infiniteReserveAmmo: true })
+          : weapon.setActiveSlot(slot, nowMs)),
+    getSlotInHand: () => weaponRef.current.getSwitchState(gameNow()).toSlot,
+  }), [resetForMenu, switchGun]);
 
   useFrame((_, delta) => {
     const clampedDelta = Math.min(delta, 1 / 20);
     const nowMs = gameNow();
     const weapon = weaponRef.current;
     const audio = audioRef.current;
+    // A gun is not up before its model is there. One that failed to load is not waited for.
+    if (presentation.phase === "playing") {
+      if (guns.slotA || !guns.ready) weapon.waitForModel("slotA", guns.slotA?.id ?? null, nowMs);
+      if (guns.slotB || !guns.ready) weapon.waitForModel("slotB", guns.slotB?.id ?? null, nowMs);
+    }
     audio.updateGunSounds(rifleFireIntentRef.current);
     const activeWeaponKind = weapon.getActiveWeapon();
     const movementSettings = movementSettingsRef.current;
