@@ -4,7 +4,7 @@ import { stepGroundPlanarVelocity } from "../../movement";
 
 /**
  * How far a peek can go before a wall, for the motion "New". The eye never comes
- * nearer to a wall than EYE_ROOM, whatever the player does: strafing into it,
+ * nearer to a wall than 14 cm, whatever the player does: strafing into it,
  * turning beside it, aiming or crouching. The way the player is about to go is
  * looked at too, so that the peek comes in on the way to a corner, not at it.
  */
@@ -19,6 +19,17 @@ export type PeekRoom = {
   leftNow: number;
   rightNow: number;
 };
+
+/**
+ * The free space round the eye for what `camera` draws: with less, the near corners of the
+ * picture get into a wall beside the player, and it opens (metres).
+ */
+export function eyeRoomFor(camera: THREE.Camera): number {
+  if (!(camera instanceof THREE.PerspectiveCamera)) return EYE_ROOM;
+  const { near, fov, aspect } = camera;
+  const side = near * Math.tan(THREE.MathUtils.degToRad(fov) / 2) * aspect;
+  return Math.max(EYE_ROOM, Math.hypot(VIEW_OFFSET + near, side) + SPARE);
+}
 
 /** What the room is looked for from; one reused object. */
 export type PeekView = {
@@ -36,17 +47,19 @@ export type PeekView = {
   readonly wish: THREE.Vector2;
   /** The keys move the player: not in the air, nor in a slide. */
   walking: boolean;
+  /** Kept free round the eye (metres). */
+  eyeRoom: number;
   /** Where the eye is, + right, and the whole peek (metres). */
   out: number;
   reach: number;
   dt: number;
 };
 
-/**
- * Kept free round the eye (metres). The view is 6 cm ahead of the eye and draws
- * from 5 cm on, in the corners of a wide picture from 8: with less, a wall opens.
- */
+/** Kept free round the eye (metres), and more for a picture wide enough to need it. */
 const EYE_ROOM = 0.14;
+/** The view is this far ahead of the eye (FIRST_PERSON_CAMERA_FORWARD_OFFSET). */
+const VIEW_OFFSET = 0.06;
+const SPARE = 0.006;
 /** The same over a cover's top and under an edge, looking level; up or down the picture dips this much further. */
 const EYE_HEADROOM = 0.045;
 const VIEW_AHEAD = 0.11;
@@ -74,7 +87,7 @@ export function createPeekRoom(reach: number): PeekRoom {
 export function createPeekView(reach: number): PeekView {
   return {
     centre: new THREE.Vector3(), footY: 0, nextHeight: 0, yaw: 0, pitch: 0, turnRate: 0,
-    velocity: new THREE.Vector2(), wish: new THREE.Vector2(), walking: true, out: 0, reach, dt: 0,
+    velocity: new THREE.Vector2(), wish: new THREE.Vector2(), walking: true, eyeRoom: EYE_ROOM, out: 0, reach, dt: 0,
   };
 }
 
@@ -91,7 +104,7 @@ export function findPeekRoom(view: PeekView, volumes: readonly BlockingVolume[],
   const { centre, velocity, yaw, reach, dt } = view;
   clearPeekRoom(reach, out);
   const speed = Math.max(velocity.length(), view.wish.length());
-  gather(centre, reach + EYE_ROOM + BODY_RADIUS + speed * LOOK_AHEAD, volumes);
+  gather(centre, reach + view.eyeRoom + BODY_RADIUS + speed * LOOK_AHEAD, volumes);
   if (_near.length === 0) return;
   out.left = roomForEye(view, centre, centre.y, yaw, -1);
   out.right = roomForEye(view, centre, centre.y, yaw, 1);
@@ -163,13 +176,13 @@ function walkOn(footY: number, time: number): void {
 }
 
 /** How wide the free space round a box is that the eye passes `over` it or under it (metres), or -1 for no box at all. */
-function widthOver(over: number, dip: number): number {
+function widthOver(over: number, dip: number, room: number): number {
   const faded = (over - EYE_HEADROOM - VIEW_AHEAD * Math.max(0, dip)) / FADE_HEIGHT;
-  return faded >= 1 ? -1 : EYE_ROOM - (EYE_ROOM + FADE_OVER) * Math.max(0, faded);
+  return faded >= 1 ? -1 : room - (room + FADE_OVER) * Math.max(0, faded);
 }
 
 /**
- * From `centre` to the side (-1 left, 1 right) until a wall is EYE_ROOM away on any
+ * From `centre` to the side (-1 left, 1 right) until a wall is `eyeRoom` away on any
  * side, at every height from the centre's to `toHeight`.
  */
 function roomForEye(view: PeekView, centre: THREE.Vector3, toHeight: number, yaw: number, side: number): number {
@@ -183,7 +196,7 @@ function roomForEye(view: PeekView, centre: THREE.Vector3, toHeight: number, yaw
     const { center, size } = _near[i];
     const over = low - center[1] - size[1] / 2;
     const under = center[1] - size[1] / 2 - high;
-    const width = over > under ? widthOver(over, -dip) : widthOver(under, dip);
+    const width = over > under ? widthOver(over, -dip, view.eyeRoom) : widthOver(under, dip, view.eyeRoom);
     if (width === -1) continue;
     // The box grown by that, seen from the centre.
     const boxX = center[0] - centre.x;

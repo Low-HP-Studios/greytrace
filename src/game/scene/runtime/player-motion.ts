@@ -9,7 +9,7 @@ import type { BlockingVolume } from "../../map-layout";
 import { loadCharacterClipSet } from "../character-clip-set";
 import { CHARACTER_YAW_OFFSET } from "../scene-constants";
 import { firstFrameTurns, KeptPose } from "./kept-pose";
-import { clearPeekRoom, createPeekRoom, createPeekView, findPeekRoom, type PeekRoom } from "./peek-room";
+import { clearPeekRoom, createPeekRoom, createPeekView, eyeRoomFor, findPeekRoom, type PeekRoom } from "./peek-room";
 import { createStanceSkeleton, resetStanceArmStretch, type StanceSkeleton } from "./weapon-stance";
 import { createWeaponHandAttach } from "./weapon-visuals";
 
@@ -336,7 +336,7 @@ export class PlayerMotion {
    * How far out the eye has room, into `frame.room`. `height`: where the clips have
    * it, over the feet; `keys`: the peek as they ease it. Before `step`.
    */
-  findRoom(height: number, keys: number, volumes: readonly BlockingVolume[], dt: number): void {
+  findRoom(height: number, keys: number, volumes: readonly BlockingVolume[], camera: THREE.Camera, dt: number): void {
     const { frame, view } = this;
     const turned = this.fresh || dt <= 0 ? 0 : wrapAngle(frame.aimYaw - this.lastYaw) / dt;
     this.turnRate += (turned - this.turnRate) * (this.fresh ? 1 : 1 - Math.exp(-dt / TURN_RATE_SECONDS));
@@ -355,6 +355,7 @@ export class PlayerMotion {
     view.velocity.copy(frame.velocity);
     view.wish.copy(frame.wish);
     view.walking = frame.grounded && !frame.sliding;
+    view.eyeRoom = eyeRoomFor(camera);
     view.out = this.lean(keys) * PEEK_TRAVEL;
     view.dt = dt;
     findPeekRoom(view, volumes, frame.room);
