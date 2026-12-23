@@ -171,6 +171,7 @@ import { footstepSurfaceAt } from "./beach/beach-layout";
 import { showHit } from "../hud/hit-events";
 import { publishSpread } from "../hud/spread-readout";
 import { publishLoadoutHud } from "../hud/loadout-hud-store";
+import { publishSlideWait } from "../hud/slide-wait";
 import { StanceTracker } from "../hud/stance";
 import { ADS_READY_T } from "../weapons/ads";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
@@ -1070,7 +1071,7 @@ export const GameplayRuntime = forwardRef<
   const targetBlockers = useTargetBlockers(targetStore);
 
   const controller = usePlayerController({
-    collisionRects: [...practiceMap.collisionRects],
+    collisionRects: practiceMap.collisionRects,
     collisionCircles: targetBlockers,
     blockingVolumes: practiceMap.blockingVolumes,
     jumpPads: practiceMap.jumpPads,
@@ -1269,6 +1270,8 @@ export const GameplayRuntime = forwardRef<
     const grounded = controller.isGrounded();
     const playerPosition = controller.getPosition();
     const moving = controller.isMoving() && grounded;
+    /** The new movement (`?move2`) says itself what happened; else it is told from two frames. */
+    const mover = controller.getMover();
     const sprinting = controller.isSprinting();
     const sprintPressed = controller.isSprintPressed();
     const walkPressed = controller.isWalkPressed();
@@ -1321,7 +1324,7 @@ export const GameplayRuntime = forwardRef<
     // lean and drop are only for clip sets without one.
     const proceduralSlideBlend = movementActionClip === "rifleSlide" ? 0 : slidePoseBlend;
     const previousSlideMotionActive = wasSlideMotionActiveRef.current;
-    if (slideMotionActive && !previousSlideMotionActive) {
+    if (!mover && slideMotionActive && !previousSlideMotionActive) {
       audio.playSlide();
     }
     wasSlideMotionActiveRef.current = slideMotionActive;
@@ -1347,11 +1350,25 @@ export const GameplayRuntime = forwardRef<
     wasCrouchedRef.current = crouched;
     const previousGrounded = wasGroundedRef.current;
     const justLanded = grounded && !previousGrounded;
-    const jumpPadLaunchIndex = !grounded && previousGrounded
-      ? findJumpPadIndexAtXZ(jumpPads, playerPosition.x, playerPosition.z)
-      : -1;
+    let landed = justLanded;
+    let jumpPadLaunchIndex = -1;
+    if (mover) {
+      landed = false;
+      const { items, count } = mover.events;
+      for (let i = 0; i < count; i += 1) {
+        const event = items[i];
+        if (event.type === "landed") landed = true;
+        else if (event.type === "padLaunched") jumpPadLaunchIndex = event.index;
+        // After a drop the same slide goes on, and so does its sound.
+        else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide();
+      }
+      if (presentation.phase === "playing" && gameplayInputEnabled) publishSlideWait(mover.view.slideReady);
+      if (mover.fellOut) controller.teleport(spawnPositionVector, spawnYaw, spawnPitch);
+    } else if (!grounded && previousGrounded) {
+      jumpPadLaunchIndex = findJumpPadIndexAtXZ(jumpPads, playerPosition.x, playerPosition.z);
+    }
     wasGroundedRef.current = grounded;
-    if (justLanded) {
+    if (landed) {
       audio.playLanding();
     } else if (!grounded) {
       if (jumpPadLaunchIndex !== -1) {
@@ -1913,7 +1930,11 @@ export const GameplayRuntime = forwardRef<
       nowMs - stanceBlendRef.current.lastShotMs > SPRINT_AFTER_SHOT_MS &&
       crouchPose < CROUCH_SPRINT_RELEASE_POSE &&
       runState !== "stop";
-    controller.setMovementProfile({
+    mover?.setFromGame(
+      movement,
+      firePrepIntent || nowMs - stanceBlendRef.current.lastShotMs <= SPRINT_AFTER_SHOT_MS,
+    );
+    if (!mover) controller.setMovementProfile({
       walkScale: movementProfileWalkScale,
       jogScale: movementProfileJogScale,
       sprintScale: movementProfileRunScale,
