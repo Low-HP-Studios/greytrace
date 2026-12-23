@@ -75,7 +75,7 @@ export function getWeaponStanceTweak(id: WeaponId): StanceTweak | undefined {
  * in two hands held out, not at the nose, so the hands are in the picture and
  * the wrists stay straight.
  */
-export const ADS_REAR_SIGHT_DISTANCE = 0.3;
+export const ADS_REAR_SIGHT_DISTANCE = 0.32;
 
 /**
  * First person ADS: slide the gun this far forward (+) or back (-) along the
