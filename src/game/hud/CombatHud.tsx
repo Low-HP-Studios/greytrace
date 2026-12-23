@@ -76,7 +76,7 @@ export function CombatHud({
                     <div className="scope-hash hash-3" />
                   </div>
                   {activeBoltCycle
-                    ? <RechamberRing className="around-scope" cycle={activeBoltCycle} />
+                    ? <RechamberRing className="under-scope" cycle={activeBoltCycle} />
                     : null}
                 </div>
               </div>

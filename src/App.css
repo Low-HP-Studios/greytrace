@@ -432,7 +432,8 @@ code {
   pointer-events: none;
 }
 
-.rechamber-ring.around-crosshair {
+.rechamber-ring.around-crosshair,
+.rechamber-ring.under-scope {
   left: 50%;
   top: 50%;
   width: clamp(22px, 1.9vw, 38px);
@@ -440,12 +441,9 @@ code {
   transform: translate(-50%, -50%);
 }
 
-.rechamber-ring.around-scope {
-  --ring-out: clamp(6px, 0.8vw, 10px);
-  left: calc(var(--ring-out) * -1);
-  top: calc(var(--ring-out) * -1);
-  width: calc(100% + var(--ring-out) * 2);
-  height: calc(100% + var(--ring-out) * 2);
+/* The sight stays up while the bolt works: clear of the target, to see the hit. */
+.rechamber-ring.under-scope {
+  top: calc(50% + 30vh);
 }
 
 .rechamber-ring circle {
@@ -453,12 +451,8 @@ code {
   stroke-width: 2px;
 }
 
+/* A dark band, so the fill reads on sand. */
 .rechamber-ring .track {
-  stroke: rgba(255, 171, 66, 0.16);
-}
-
-/* Over the open scene the track is a dark band, so the fill reads on sand. */
-.rechamber-ring.around-crosshair .track {
   stroke: rgba(8, 9, 12, 0.55);
   stroke-width: 4px;
 }

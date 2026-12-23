@@ -154,7 +154,7 @@ export const GUN_RULES: Readonly<Record<WeaponId, GunRules>> = {
     magazine: 15, reloadMs: 2300, equipMs: 450, raiseMs: 230,
     damage: 36,
     recoil: steps(0.9), returnMs: 300, ownReturn: true,
-    job: 'Steady single shots, far away', bestRange: [30, 70],
+    job: 'Steady single shots, far away', bestRange: [40, 70],
   },
   pike: {
     family: 'far', fireMode: 'bolt', fireIntervalMs: 650,
