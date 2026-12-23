@@ -2237,7 +2237,7 @@ export function usePlayerController({
     const eyeHeight = THREE.MathUtils.lerp(
       FIRST_PERSON_CAMERA_HEIGHT,
       FIRST_PERSON_CAMERA_HEIGHT_CROUCH,
-      crouchT,
+      motion.enabled ? motion.easing.crouch : crouchT,
     );
     const leanTravel = motion.enabled ? motion.peekTravel : LEAN_CAMERA_OFFSET_X;
     const fppCameraPos = tempFirstPersonCameraPosRef.current;
@@ -2287,7 +2287,7 @@ export function usePlayerController({
       frame.firstPerson = viewT > 0.5;
       frame.viewDrop = traversalCameraDropRef.current;
       frame.vaultFloor = traversalActive && traversalPath.kind !== 'mantle' ? traversalPath.endY : null;
-      motion.findRoom(eyeHeight - fppFeedbackDrop, leanT, blockingVolumesRef.current, camera, delta);
+      motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, delta);
       motion.step(motionKnows, delta);
     }
 
@@ -2352,7 +2352,6 @@ export function usePlayerController({
         positionRef.current,
         yawRef.current,
         eyeHeight - fppFeedbackDrop,
-        leanT,
         fppClipEye,
         fppCameraPos,
       );
@@ -2430,7 +2429,7 @@ export function usePlayerController({
       lookAt.copy(camera.position).addScaledVector(aimDir, AIM_LOOK_DISTANCE);
       camera.lookAt(lookAt);
       if (Math.abs(leanT) > 0.001 && viewT > 0.95) {
-        camera.rotateZ(motion.enabled ? motion.roll(leanT) : -leanT * LEAN_CAMERA_TILT);
+        camera.rotateZ(motion.enabled ? motion.roll : -leanT * LEAN_CAMERA_TILT);
       }
       // A slight roll into the slide, first person only.
       if (slideCameraBlend > 0.001 && viewT > 0.5) {

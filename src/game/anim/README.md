@@ -51,6 +51,9 @@ head and torso turns out while `posing` is true and plays the steps `takeFootste
   a reload (`scene/runtime/peek-shoulders.ts`). Otherwise the gun has to come back past the
   eye to stay in that hand. The picture is drawn without that shoulder (`armFade` in
   `fp-body.ts`, as down the sights): it would stand in the left of the view.
+- The keys are eased in every frame (`stepKeys`), also while the clips have the body, and the
+  eye's peek, tilt and crouch come from there both ways. A peek held into a vault or let go
+  on landing goes on as anywhere else.
 - With the setting on Classic nothing of this runs.
 
 ## Setting up

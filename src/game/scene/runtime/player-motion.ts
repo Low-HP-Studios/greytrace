@@ -127,6 +127,7 @@ export class PlayerMotion {
   private player: Player | null = null;
   private attached = 0;
   private fresh = true;
+  private keysFresh = true;
   /** Where the character stood the frame before. */
   private lastYaw = 0;
   /** Radians a second, + left. */
@@ -179,6 +180,7 @@ export class PlayerMotion {
   /** A spawn or a teleport: the next frame stands in its pose at once. */
   reset(): void {
     this.fresh = true;
+    this.keysFresh = true;
   }
 
   /** How much slower the player goes than straight ahead with the gun at the hip. */
@@ -205,6 +207,7 @@ export class PlayerMotion {
    */
   step(known: boolean, dt: number): void {
     const { player, frame, eyeShare } = this;
+    this.stepKeys(dt);
     const was = this.posing;
     this.posing = this.canPose(known);
     const { posing, fresh } = this;
@@ -237,8 +240,31 @@ export class PlayerMotion {
     this.fresh = false;
   }
 
+  /** In every frame with the setting on: a peek or a crouch goes on over a vault and out of it. */
+  private stepKeys(dt: number): void {
+    if (!this.enabled) {
+      this.keysFresh = true;
+      return;
+    }
+    const { frame, keys, easing } = this;
+    const { room } = frame;
+    keys.crouch = frame.crouched || frame.sliding ? 1 : 0;
+    keys.lean = THREE.MathUtils.clamp(frame.lean, -room.leftSoon / PEEK_TRAVEL, room.rightSoon / PEEK_TRAVEL);
+    keys.aim = frame.aiming ? 1 : 0;
+    keys.sprint = frame.sprinting && !keys.crouch && !keys.aim ? 1 : 0;
+    if (this.keysFresh) {
+      this.keysFresh = false;
+      easing.snap(keys);
+      setEased(this.pistolShare, this.pistol ? 1 : 0);
+      return;
+    }
+    easing.step(keys, dt, Math.abs(easing.lean) > Math.abs(keys.lean) && keys.lean !== frame.lean);
+    easing.limitLean(room.leftNow / PEEK_TRAVEL, room.rightNow / PEEK_TRAVEL, keys.lean, dt);
+    easeTowards(this.pistolShare, this.pistol ? 1 : 0, PISTOL_SECONDS, dt);
+  }
+
   private pose(player: Player, was: boolean, dt: number): void {
-    const { frame, keys, easing, input } = this;
+    const { frame, easing, input } = this;
     const { model, motion } = player;
     const root = model.parent;
     if (root) {
@@ -249,20 +275,7 @@ export class PlayerMotion {
       root.rotation.set(0, yaw, 0);
       root.updateMatrixWorld(true);
     }
-    keys.crouch = frame.crouched || frame.sliding ? 1 : 0;
-    const { room } = frame;
-    keys.lean = THREE.MathUtils.clamp(frame.lean, -room.leftSoon / PEEK_TRAVEL, room.rightSoon / PEEK_TRAVEL);
-    keys.aim = frame.aiming ? 1 : 0;
-    keys.sprint = frame.sprinting && !keys.crouch && !keys.aim ? 1 : 0;
-    if (!was || this.fresh) {
-      easing.snap(keys);
-      setEased(this.pistolShare, this.pistol ? 1 : 0);
-      motion.reset();
-    } else {
-      easing.step(keys, dt, Math.abs(easing.lean) > Math.abs(keys.lean) && keys.lean !== frame.lean);
-      easing.limitLean(room.leftNow / PEEK_TRAVEL, room.rightNow / PEEK_TRAVEL, keys.lean, dt);
-      easeTowards(this.pistolShare, this.pistol ? 1 : 0, PISTOL_SECONDS, dt);
-    }
+    if (!was || this.fresh) motion.reset();
     const sin = Math.sin(frame.aimYaw);
     const cos = Math.cos(frame.aimYaw);
     const { x, y } = frame.velocity;
@@ -338,19 +351,14 @@ export class PlayerMotion {
     return footfalls[0] ? "left" : "right";
   }
 
-  /** How far out the view is, -1 to 1; `keys`: as the clips have it. */
-  private lean(keys: number): number {
-    return keys + (this.easing.lean - keys) * this.eyeShare.value;
-  }
-
   /** How far the body is out to the right with a long gun, 0 to 1; 0 with a pistol, and while the clips have the body. */
   get longGunOut(): number {
     return Math.max(0, this.easing.lean) * this.eyeShare.value * (1 - this.pistolShare.value);
   }
 
   /** The camera's tilt in a peek (radians, for rotateZ). */
-  roll(lean: number): number {
-    return -this.lean(lean) * PEEK_ROLL;
+  get roll(): number {
+    return -this.easing.lean * PEEK_ROLL;
   }
 
   /**
@@ -371,13 +379,13 @@ export class PlayerMotion {
 
   /**
    * How far out the eye has room, into `frame.room`. `height`: where the clips have
-   * it, over the feet; `keys`: the peek as they ease it. Before `step`.
+   * it, over the feet. Before `step`.
    */
-  findRoom(height: number, keys: number, volumes: readonly BlockingVolume[], camera: THREE.Camera, dt: number): void {
+  findRoom(height: number, volumes: readonly BlockingVolume[], camera: THREE.Camera, dt: number): void {
     const { frame, view } = this;
     const turned = this.fresh || dt <= 0 ? 0 : wrapAngle(frame.aimYaw - this.lastYaw) / dt;
     this.turnRate += (turned - this.turnRate) * (this.fresh ? 1 : 1 - Math.exp(-dt / TURN_RATE_SECONDS));
-    if (!this.peeks(keys)) {
+    if (!this.peeks) {
       clearPeekRoom(PEEK_TRAVEL, frame.room);
       return;
     }
@@ -393,14 +401,14 @@ export class PlayerMotion {
     view.wish.copy(frame.wish);
     view.walking = frame.grounded && !frame.sliding;
     view.eyeRoom = eyeRoomFor(camera);
-    view.out = this.lean(keys) * PEEK_TRAVEL;
+    view.out = this.easing.lean * PEEK_TRAVEL;
     view.dt = dt;
     findPeekRoom(view, volumes, frame.room);
   }
 
-  /** The setting is on and the view is out to a side, on its way, or about to go; `keys` as for `lean`. */
-  private peeks(keys: number): boolean {
-    return this.enabled && (this.frame.lean !== 0 || Math.abs(this.easing.lean) > 1e-3 || Math.abs(keys) > 1e-3);
+  /** The setting is on and the view is out to a side, on its way, or about to go. */
+  private get peeks(): boolean {
+    return this.enabled && (this.frame.lean !== 0 || Math.abs(this.easing.lean) > 1e-3);
   }
 
   /** The eye over the feet; `clips`: where the clips have it, `viewDrop` taken off (metres). */
@@ -417,13 +425,13 @@ export class PlayerMotion {
 
   /**
    * Puts the camera on the eye. `height`: where the clips have it, over the
-   * feet; `lean`: the peek as they ease it. `centre` becomes the point in the
-   * middle of the player from which walls stop the eye.
+   * feet. `centre` becomes the point in the middle of the player from which
+   * walls stop the eye.
    */
-  placeEye(position: THREE.Vector3, yaw: number, height: number, lean: number, centre: THREE.Vector3, eye: THREE.Vector3): void {
+  placeEye(position: THREE.Vector3, yaw: number, height: number, centre: THREE.Vector3, eye: THREE.Vector3): void {
     const share = this.eyeShare.value;
     const { room } = this.frame;
-    const right = THREE.MathUtils.clamp(THREE.MathUtils.lerp(lean * PEEK_TRAVEL, this.eye.right, share), -room.left, room.right);
+    const right = THREE.MathUtils.clamp(THREE.MathUtils.lerp(this.easing.lean * PEEK_TRAVEL, this.eye.right, share), -room.left, room.right);
     centre.set(position.x, position.y + this.eyeHeight(height), position.z);
     eye.set(centre.x + Math.cos(yaw) * right, centre.y, centre.z - Math.sin(yaw) * right);
   }
