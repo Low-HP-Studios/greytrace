@@ -1,5 +1,7 @@
 import * as THREE from "three";
-import { createGloveUniforms, type GloveUniforms, paintGloves } from "./gloves";
+import { PlayerSuit } from "../../suits/player-suit";
+import { clothProgramKey, paintCloth } from "./cloth-paint";
+import { createGloveUniforms, type GloveUniforms } from "./gloves";
 import { BODY_VIEW_MODEL_VERTEX, viewModelScale } from "./view-model";
 
 /**
@@ -83,6 +85,8 @@ export type FirstPersonBody = {
    * of the camera out of the view (colour pass only). Used while aiming.
    */
   armFade: { value: number };
+  /** The range suit and the colours of the gloves (suits/). */
+  suit: PlayerSuit;
   /** Material state before the patch, restored by disposeFirstPersonBody. */
   restore: Array<{
     material: THREE.Material;
@@ -130,6 +134,7 @@ function ensureWeightAttribute(
 }
 
 function patchMaterial(material: THREE.Material, body: FirstPersonBody, gloves: GloveUniforms | null): void {
+  const suit = body.suit.uniformsFor(material);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.gtHeadHideAmount = body.headHide;
     shader.uniforms.gtHeadPivot = body.headPivot;
@@ -164,9 +169,9 @@ if (gtArmFade > 0.0) {
 }
 ${BODY_VIEW_MODEL_VERTEX}`,
       );
-    if (gloves) paintGloves(shader, gloves);
+    paintCloth(shader, suit, gloves);
   };
-  material.customProgramCacheKey = () => gloves ? `${BODY_PROGRAM_KEY}-gloves` : BODY_PROGRAM_KEY;
+  material.customProgramCacheKey = () => `${BODY_PROGRAM_KEY}-${clothProgramKey(gloves !== null)}`;
   material.needsUpdate = true;
 }
 
@@ -183,6 +188,7 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
   });
   if (meshes.length === 0) return null;
 
+  const gloves = createGloveUniforms(meshes[0].skeleton);
   const body: FirstPersonBody = {
     meshes,
     materials: [],
@@ -194,10 +200,10 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
     headHide: { value: 0 },
     headPivot: { value: new THREE.Vector3() },
     armFade: { value: 0 },
+    suit: new PlayerSuit(meshes, gloves),
     restore: [],
   };
   const seen = new Set<THREE.Material>();
-  const gloves = createGloveUniforms(meshes[0].skeleton);
   for (const mesh of meshes) {
     ensureWeightAttribute(mesh, HEAD_HIDE_ATTRIBUTE, head ? [head] : []);
     ensureWeightAttribute(mesh, UPPER_ARM_ATTRIBUTE, upperArmBones);

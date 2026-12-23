@@ -23,6 +23,21 @@ export type GloveUniforms = {
   /** The thumb's three joints and its tip, and which way its nail looks, in the same frame. */
   gtGloveThumb: { value: THREE.Vector3[] };
   gtGloveNail: { value: THREE.Vector3 };
+  /** Linear colours: cloth, the panel and the patch, knuckles and pads, palm, the strap round the wrist. */
+  gtGloveFabric: { value: THREE.Color };
+  gtGlovePanel: { value: THREE.Color };
+  gtGloveRubber: { value: THREE.Color };
+  gtGloveLeather: { value: THREE.Color };
+  gtGloveStrap: { value: THREE.Color };
+};
+
+/** The gloves worn without a suit. */
+export const PLAIN_GLOVES = {
+  gtGloveFabric: new THREE.Color(0.036, 0.040, 0.047),
+  gtGlovePanel: new THREE.Color(0.105, 0.112, 0.122),
+  gtGloveRubber: new THREE.Color(0.016, 0.017, 0.020),
+  gtGloveLeather: new THREE.Color(0.092, 0.084, 0.078),
+  gtGloveStrap: new THREE.Color(0.0256, 0.0272, 0.032),
 };
 
 const FINGERS = ["index", "middle", "ring", "pinky"] as const;
@@ -60,33 +75,19 @@ export function createGloveUniforms(skeleton: THREE.Skeleton): GloveUniforms | n
     gtGloveFinger: { value: FINGERS.flatMap((f) => [inHand(`${f}1`), inHand(`${f}2`), inHand(`${f}3`)]) },
     gtGloveThumb: { value: thumb },
     gtGloveNail: { value: nail },
+    gtGloveFabric: { value: PLAIN_GLOVES.gtGloveFabric.clone() },
+    gtGlovePanel: { value: PLAIN_GLOVES.gtGlovePanel.clone() },
+    gtGloveRubber: { value: PLAIN_GLOVES.gtGloveRubber.clone() },
+    gtGloveLeather: { value: PLAIN_GLOVES.gtGloveLeather.clone() },
+    gtGloveStrap: { value: PLAIN_GLOVES.gtGloveStrap.clone() },
   };
 }
 
-const VARYINGS = /* glsl */ `
-varying vec3 vGtRest;`;
-
-const PARS = /* glsl */ `
-${VARYINGS}
+/** The shared helpers it uses are in cloth-paint.ts. */
+export const GLOVE_GLSL = /* glsl */ `
 uniform vec3 gtGloveWrist, gtGloveAlong, gtGloveBack, gtGloveFinger[12], gtGloveThumb[4], gtGloveNail;
-float gtGloveHeight, gtGloveOn, gtGloveRough;
+uniform vec3 gtGloveFabric, gtGlovePanel, gtGloveRubber, gtGloveLeather, gtGloveStrap;
 
-float gtEdge(float d) { return clamp(0.5 - d / max(fwidth(d), 1e-6), 0.0, 1.0); }
-// A line of half this width (metres) where d is 0; it fades instead of flickering when it gets finer than a pixel.
-float gtLine(float d, float halfWidth) {
-  float pixel = max(fwidth(d), 1e-6);
-  return clamp(0.5 - (abs(d) - halfWidth) / pixel, 0.0, 1.0) * min(1.0, 2.0 * halfWidth / pixel);
-}
-// Distance to a box with round corners; inside negative.
-float gtBox(vec2 p, vec2 size, float r) {
-  vec2 q = abs(p) - size + r;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
-// Where two shapes overlap, the corner between them rounded by r.
-float gtBoth(float a, float b, float r) {
-  float h = max(r - abs(a - b), 0.0);
-  return max(a, b) + h * h * 0.25 / r;
-}
 float gtSegment(vec3 p, vec3 a, vec3 b) {
   vec3 d = b - a;
   return distance(p, a + d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0));
@@ -103,15 +104,10 @@ vec3 gtGlove(vec3 skin) {
   q = vec3(dot(q, gtGloveAlong), dot(q, gtGloveBack), q.z);
   float u = q.x;
   float cuff = u + 0.030;
-  gtGloveOn = 1.0 - gtEdge(cuff);
-  gtGloveHeight = 0.0;
-  gtGloveRough = 0.9;
+  float on = 1.0 - gtEdge(cuff);
   if (cuff < -0.004) return skin;
 
-  vec3 fabric = vec3(0.036, 0.040, 0.047);
-  vec3 panel = vec3(0.105, 0.112, 0.122);
-  vec3 rubber = vec3(0.016, 0.017, 0.020);
-  vec3 leather = vec3(0.092, 0.084, 0.078);
+  vec3 fabric = gtGloveFabric, panel = gtGlovePanel, rubber = gtGloveRubber, leather = gtGloveLeather;
 
   // Woven cloth, gone where its threads are finer than a pixel.
   vec2 weave = vec2(u, q.z + q.y) * 2400.0;
@@ -185,38 +181,17 @@ vec3 gtGlove(vec3 skin) {
 
   colour = mix(colour, colour * 1.7 + 0.012, stitch);
   colour *= 1.0 - 0.6 * seam;
-  gtGloveRough = mix(0.92, 0.55, raised);
-  gtGloveHeight = raised * 0.0011 + onSaddle * (0.0004 + 0.0004 * ribs) - seam * 0.0005;
+  float rough = mix(0.92, 0.55, raised);
+  float height = raised * 0.0011 + onSaddle * (0.0004 + 0.0004 * ribs) - seam * 0.0005;
 
   // The strap round the wrist.
   float onStrap = gtEdge(gtBox(vec2(u + 0.013, 0.0), vec2(0.0085, 1.0), 0.0015));
-  colour = mix(colour, rubber * 1.6, onStrap);
-  gtGloveHeight = mix(gtGloveHeight, 0.0014, onStrap);
+  colour = mix(colour, gtGloveStrap, onStrap);
+  height = mix(height, 0.0014, onStrap);
   float hem = 1.0 - gtEdge(cuff - 0.0022);
   colour *= mix(0.55, 1.0, hem);
-  return mix(skin, colour, gtGloveOn);
-}
-
-vec3 gtGloveNormal(vec3 at, vec3 n, float facing) {
-  vec3 dx = dFdx(at), dy = dFdy(at);
-  vec3 r1 = cross(dy, n), r2 = cross(n, dx);
-  float det = dot(dx, r1) * facing;
-  vec3 slope = sign(det) * (dFdx(gtGloveHeight) * r1 + dFdy(gtGloveHeight) * r2);
-  return normalize(abs(det) * n - slope);
+  gtPaintOn = max(gtPaintOn, on);
+  gtPaintRough = mix(gtPaintRough, rough, on);
+  gtPaintHeight = mix(gtPaintHeight, height, on);
+  return mix(skin, colour, on);
 }`;
-
-/** Adds the gloves to an arm material's shader; `uniforms` are shared by all arms of the body. */
-export function paintGloves(shader: THREE.WebGLProgramParametersWithUniforms, uniforms: GloveUniforms): void {
-  Object.assign(shader.uniforms, uniforms);
-  shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", `#include <common>\n${VARYINGS}`)
-    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGtRest = position;");
-  shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", `#include <common>\n${PARS}`)
-    .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = gtGlove(diffuseColor.rgb);")
-    .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, gtGloveRough, gtGloveOn);")
-    // Cloth hides the skin's own relief.
-    .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-normal = normalize(mix(normal, nonPerturbedNormal, gtGloveOn));
-normal = gtGloveNormal(-vViewPosition, normal, faceDirection);`);
-}

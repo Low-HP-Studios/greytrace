@@ -148,22 +148,8 @@ if (vFinZone == ${FINISH_ZONES.indexOf("barrel")} && uFinBarrelClears > 0.5) {
 }
 `;
 
-const FRAGMENT_HEAD = /* glsl */ `
-uniform float uFinOn;
-uniform vec4 uFinBase[${ZONES}];
-uniform vec4 uFinSecond[${ZONES}];
-uniform vec4 uFinLine[${ZONES}];
-uniform vec4 uFinSurface[${ZONES}];
-uniform vec4 uFinBox;
-uniform float uFinBandFront;
-uniform sampler2D uFinDetail;
-uniform sampler2D uFinEdge;
-varying vec3 vFinPos;
-varying vec3 vFinNormal;
-flat varying int vFinZone;
-flat varying float vFinCover;
-
-// Value noise. The eight corners are hashed together: written out one by one
+/** Also used by the player's suit (suits/suit-shader.ts). */
+export const FINISH_NOISE_GLSL = /* glsl */ `// Value noise. The eight corners are hashed together: written out one by one
 // they made most of the shader's compile time.
 float finNoise(vec3 p) {
   vec3 i = floor(p);
@@ -183,7 +169,24 @@ float finNoise(vec3 p) {
     f.z);
   vec2 edges = mix(corners.xy, corners.zw, f.y);
   return mix(edges.x, edges.y, f.x);
-}
+}`;
+
+const FRAGMENT_HEAD = /* glsl */ `
+uniform float uFinOn;
+uniform vec4 uFinBase[${ZONES}];
+uniform vec4 uFinSecond[${ZONES}];
+uniform vec4 uFinLine[${ZONES}];
+uniform vec4 uFinSurface[${ZONES}];
+uniform vec4 uFinBox;
+uniform float uFinBandFront;
+uniform sampler2D uFinDetail;
+uniform sampler2D uFinEdge;
+varying vec3 vFinPos;
+varying vec3 vFinNormal;
+flat varying int vFinZone;
+flat varying float vFinCover;
+
+${FINISH_NOISE_GLSL}
 
 // Distance in mm to the nearest whole number of a field that changes by
 // slope per mm: lines keep their width however fast the field runs.
