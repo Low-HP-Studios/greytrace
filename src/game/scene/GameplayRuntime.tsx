@@ -320,6 +320,9 @@ const PISTOL_AIM_HOLD_MS = 900;
 const TRIGGER_FINGER_HOLD_MS = 600;
 /** Third person: how far the head tips down to watch the gun during a reload. */
 const RELOAD_HEAD_DOWN_ANGLE = THREE.MathUtils.degToRad(22);
+/** First person: how far the head tips to the magazine in a reload, and its share of a knock on the gun. About the line of sight: the aim stays. */
+const RELOAD_VIEW_TIP = THREE.MathUtils.degToRad(0.45);
+const RELOAD_VIEW_JOLT = 0.12;
 /** A weapon switch carries a pistol all the way to its thigh holster, a long gun part of the way to the back. */
 const THIGH_HOLSTER_REACH = 1;
 const BACK_HOLSTER_REACH = 0.45;
@@ -2530,6 +2533,9 @@ export const GameplayRuntime = forwardRef<
         nextAnimState === "rifleRunStop");
     weapon.setAiming(controller.getAdsLerp());
     const shots = weapon.update(clampedDelta, nowMs, camera);
+    if (firstPerson && reloadFrame.active && isReload(reloadFrame)) {
+      camera.rotateZ((RELOAD_VIEW_TIP * reloadFrame.weight - RELOAD_VIEW_JOLT * reloadFrame.jolt) * (1 - controller.getAdsLerp()));
+    }
     if (presentation.phase === "playing") {
       publishSpread(
         weapon.getCurrentSpreadDegrees(nowMs),

@@ -45,6 +45,8 @@ export type ReloadFrame = {
   /** How the gun is held in first person, and in third person. */
   view: GunPose;
   body: GunPose;
+  /** How far the pushes tip the gun right now (radians, + muzzle up): the player's head gives a little too. */
+  jolt: number;
   left: HandState;
   right: HandState;
   parts: PartPose;
@@ -72,6 +74,7 @@ export function createReloadFrame(): ReloadFrame {
     weight: 0,
     view: { ...NO_POSE },
     body: { ...NO_POSE },
+    jolt: 0,
     left: handAtRest(),
     right: handAtRest(),
     parts: { ...PARTS_AT_REST },
@@ -109,11 +112,13 @@ export function evaluatePlan(plan: Plan, t: number, out: ReloadFrame) {
   out.progress = t;
   out.weight = evalPose(plan.view, t, out.view);
   evalPose(plan.body, t, out.body);
+  out.jolt = 0;
   for (const push of plan.pushes) {
     const amount = pushAt(push, t);
     if (amount === 0) continue;
     addPose(out.view, push.pose, amount);
     addPose(out.body, push.pose, amount);
+    out.jolt += push.pose.pitch * amount;
   }
   evalHand(plan.left, t, out.left);
   evalHand(plan.right, t, out.right);
@@ -140,6 +145,7 @@ function releaseFrame(out: ReloadFrame, released: number, standing: PartPose) {
   out.weight *= keep;
   scalePose(out.view, keep);
   scalePose(out.body, keep);
+  out.jolt *= keep;
   for (const track of PART_TRACKS) out.parts[track] = standing[track] + (out.parts[track] - standing[track]) * keep;
   // A magazine still by its well slides home; one in the hand or a pouch is back when the gun is.
   for (const thing of out.things) {
