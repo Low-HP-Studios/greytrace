@@ -81,6 +81,7 @@ import { GunPartAnimator } from "../weapons/gun-parts";
 import { type ForcedPlan, isReload, ReloadChoreographer, standingParts, type StrokeInput } from "../weapons/reload-choreography";
 import { getPlan } from "../weapons/reloads";
 import { GunInspect, type InspectSituation } from "../weapons/inspect";
+import { DrawnGun } from "./runtime/drawn-gun";
 import { muzzleWithoutInspect } from "./runtime/inspect-shot";
 import { MAG } from "../weapons/reloads/plan";
 import {
@@ -491,6 +492,7 @@ export const GameplayRuntime = forwardRef<
   }, []);
   // Per-gun reload timeline: gun pose, left hand, parts and sound cues.
   const reloadChoreoRef = useRef(new ReloadChoreographer());
+  const drawnGunRef = useRef(new DrawnGun());
   const inspectRef = useRef(new GunInspect());
   /** The weapon group's place without the inspect, and the muzzle of a shot that ends one. */
   const inspectRestRef = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), muzzle: new THREE.Vector3() });
@@ -2399,6 +2401,13 @@ export const GameplayRuntime = forwardRef<
       stancePlacement,
     );
 
+    if (displayedGun && playerChar && characterWeaponRef.current) {
+      drawnGunRef.current.lay(
+        displayedGun, characterWeaponRef.current, playerChar.position,
+        !firstPerson && motionPosing ? playerMotion.keptShare : 0,
+      );
+    }
+
     const sightRaised = firstPerson && displayedGun && presentation.phase === "playing" ? gunAimT : 0;
     updateViewModelScale(
       (camera as THREE.PerspectiveCamera).fov,
@@ -2589,6 +2598,9 @@ export const GameplayRuntime = forwardRef<
       setIkDebugContext(firstPerson, controller.getAdsLerp(), leanValue, displayedGun.id);
       beginIkCorrections();
       beginStanceFrame(clampedDelta);
+      const drawn = !firstPerson && !motionPosing && switchState.active && playerChar !== null;
+      const pulledIn = displayedGun.stance === "heavy";
+      if (drawn && pulledIn) drawnGunRef.current.keep(displayedGun, ikWeaponGroup, playerChar.position);
       if (inspectShot) {
         const longGun = isShoulderedStance(displayedGun.stance);
         const heavy = displayedGun.stance === "heavy";
@@ -2736,6 +2748,7 @@ export const GameplayRuntime = forwardRef<
       // The gun's made finger poses; the right index on the trigger while it is in use.
       const onTrigger = !handReload && !switchState.active && stanceBlend.sprint < 0.5 &&
         (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);
+      if (drawn && !pulledIn) drawnGunRef.current.keep(displayedGun, ikWeaponGroup, playerChar.position);
       const gripFingers = gripFingersRef.current;
       if (gripFingers && madeGrip) {
         gripFingers.apply(madeGrip, stanceBlend.right, stanceBlend.left, onTrigger, handReload, displayedGun.parts.reload, clampedDelta);
