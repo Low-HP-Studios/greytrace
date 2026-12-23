@@ -29,9 +29,10 @@ const SPINE_SHARE: Record<"Spine" | "Spine1", number> = { Spine: 0.36, Spine1: 0
 const NECK_SHARE = 0.5;
 
 /** make_anims.py: butt plate to grip, and grip to the left palm (metres on the 1.80 m body). */
-/** A made hold: how much the elbow follows the hand, and how far down it stays. */
+/** A made hold: how much the elbow follows the hand, and how far down and out it stays (outside the ribs). */
 const STRAIGHT_WRIST_POLE = 1.6;
 const ELBOW_DOWN = 0.3;
+const ELBOW_OUT = 0.42;
 const GUN_FROM_GROUP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
 const STOCK_LENGTH = 0.27;
 const HANDGUARD_FORWARD = 0.25;
@@ -433,11 +434,14 @@ export class HumanBody {
 
   /** One hand where its made pose has it on the gun at _grip and _gunQuat, the elbow behind the hand for a straight wrist. */
   private holdMade(chain: ArmChain, hold: HandGrip, elbow: readonly number[], chest: THREE.Quaternion): void {
+    const side = chain.side === "Right" ? -1 : 1;
     _handQuat.copy(_gunQuat).multiply(hold.turn);
     _wrist.copy(hold.wrist).multiplyScalar(this.scale).applyQuaternion(_gunQuat).add(_grip);
     _d.copy(chain.palmD).applyQuaternion(_handQuat);
     _pole.set(elbow[0], elbow[1], elbow[2]).applyQuaternion(chest).normalize().addScaledVector(_d, -STRAIGHT_WRIST_POLE);
+    _pole.normalize();
     if (_pole.y > -ELBOW_DOWN) _pole.y = -ELBOW_DOWN;
+    if (_pole.x * side < ELBOW_OUT) _pole.x = ELBOW_OUT * side;
     this.reach(chain);
   }
 

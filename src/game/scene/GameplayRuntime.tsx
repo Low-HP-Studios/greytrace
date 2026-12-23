@@ -131,6 +131,7 @@ import {
   turnChestForReach,
   getChestFrame,
   measureChestYaw,
+  SHOULDERED_ELBOW_OUT,
   type StanceSkeleton,
 } from "./runtime/weapon-stance";
 import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
@@ -2526,6 +2527,7 @@ export const GameplayRuntime = forwardRef<
         stanceBlend.right,
         stanceBlend.left,
         keepClipElbows,
+        madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance) ? SHOULDERED_ELBOW_OUT : undefined,
       );
       // Fingers onto the gun's surfaces; the right index onto the trigger while it is in use.
       const onTrigger = !handReload && !switchState.active && stanceBlend.sprint < 0.5 &&

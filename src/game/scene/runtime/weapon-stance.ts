@@ -1184,25 +1184,32 @@ function rotateChest(chest: THREE.Bone, angle: number) {
 const _pole = new THREE.Vector3();
 const _comfort = new THREE.Vector3();
 const _chestUp = new THREE.Vector3();
+const _chestSide = new THREE.Vector3();
 /** How strongly the elbow turns to line the forearm up with the hand (see comfortPole). */
 const WRIST_COMFORT_POLE = 1.6;
 /** The elbow always points at least this much down (cosine share of the chest's down). */
 const ELBOW_MIN_DOWN = 0.3;
+/** Third person, a gun in the shoulder: the elbows stay outside the ribs (cosine share of the chest's side). */
+export const SHOULDERED_ELBOW_OUT = 0.42;
 
 /**
  * Elbow pole for a straight wrist: the elbow sits on a circle round the
  * shoulder-wrist line, and the wrist bends least where the forearm lies along
  * the hand's metacarpal line, i.e. with the elbow behind the wrist along the
  * fingers' direction (-d). The stance's own hint is added (elbows out and
- * down), and the elbow never points up.
+ * down), and the elbow never points up. `minOut`: how far out to its own side it
+ * stays at least (a cosine), or a straight wrist puts it inside the ribs.
  */
-function comfortPole(chain: ArmChain, handQuat: THREE.Quaternion, hint: THREE.Vector3, out: THREE.Vector3) {
+function comfortPole(chain: ArmChain, handQuat: THREE.Quaternion, hint: THREE.Vector3, minOut: number, out: THREE.Vector3) {
   out.copy(hint).normalize();
   _comfort.copy(chain.palmD).applyQuaternion(handQuat).negate();
   out.addScaledVector(_comfort, WRIST_COMFORT_POLE).normalize();
   _chestUp.set(0, 1, 0).applyQuaternion(_chestQuat);
   const up = out.dot(_chestUp);
   if (up > -ELBOW_MIN_DOWN) out.addScaledVector(_chestUp, -ELBOW_MIN_DOWN - up).normalize();
+  _chestSide.set(chain.side === "Right" ? -1 : 1, 0, 0).applyQuaternion(_chestQuat);
+  const side = out.dot(_chestSide);
+  if (side < minOut) out.addScaledVector(_chestSide, minOut - side).normalize();
   return out;
 }
 
@@ -1321,6 +1328,7 @@ export function applyStanceArmIK(
   rightWeight: number,
   leftWeight: number,
   keepElbow: number,
+  minOut = -1,
 ) {
   if (!getChestFrame(skeleton, _chestPos, _chestQuat)) _chestQuat.identity();
   const profile = STANCE_PROFILES[stance];
@@ -1328,7 +1336,7 @@ export function applyStanceArmIK(
     stepArmTwist(skeleton.right, _stanceDt);
     if (rightWeight > 1e-4) {
       _pole.fromArray(profile.elbowRight).applyQuaternion(_chestQuat);
-      comfortPole(skeleton.right, targets.rightQuat, _pole, _pole);
+      comfortPole(skeleton.right, targets.rightQuat, _pole, minOut, _pole);
       solveComfortable(
         skeleton.right,
         targets.rightWrist,
@@ -1348,7 +1356,7 @@ export function applyStanceArmIK(
     stepArmTwist(skeleton.left, _stanceDt);
     if (targets.hasLeft && leftWeight > 1e-4) {
       _pole.fromArray(profile.elbowLeft).applyQuaternion(_chestQuat);
-      comfortPole(skeleton.left, targets.leftQuat, _pole, _pole);
+      comfortPole(skeleton.left, targets.leftQuat, _pole, minOut, _pole);
       solveComfortable(
         skeleton.left,
         targets.leftWrist,
