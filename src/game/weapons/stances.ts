@@ -26,12 +26,6 @@ type SprintCarry = { grip: Vec3; turn: Vec3 };
 type StanceEntry = {
   stance: WeaponStance;
   tweak?: StanceTweak;
-  /**
-   * Iron-sighted pistols: distance along the sight line from the rig's eye
-   * point (sight_iron, moved back by gun-rig.ts PISTOL_EXTRA_EYE_BACK) to the
-   * back face of the rear sight, metres. Measured from the models.
-   */
-  adsRearSight?: number;
   /** First person sprint carry, where the stance's own would bend this gun's wrists too far. */
   firstPersonSprint?: SprintCarry;
 };
@@ -47,19 +41,18 @@ const WEAPON_STANCES: Record<WeaponId, StanceEntry> = {
   hush: { stance: "rifle" },
   arc: { stance: "rifle" },
   tally: { stance: "rifle" },
-  lancer: { stance: "pistol", adsRearSight: 0.1763 },
+  lancer: { stance: "pistol" },
   kestrel: { stance: "longRifle" },
   pike: { stance: "longRifle" },
   grinder: { stance: "heavy" },
   breach: { stance: "shotgun" },
-  wren: { stance: "pistol", adsRearSight: 0.2165 },
+  wren: { stance: "pistol" },
   // One hand on each grip: muzzle down as the other pistols are, the right wrist would bend 66 degrees.
   hornet: {
     stance: "pistol",
-    adsRearSight: 0.2165,
     firstPersonSprint: { grip: [0.09, -0.155, 0.34], turn: [28, -12, 30] },
   },
-  anvil: { stance: "pistol", adsRearSight: 0.2095 },
+  anvil: { stance: "pistol" },
 };
 
 export function getWeaponStance(id: WeaponId): WeaponStance {
@@ -73,24 +66,6 @@ export function getSprintCarry(id: WeaponId): SprintCarry {
 
 export function getWeaponStanceTweak(id: WeaponId): StanceTweak | undefined {
   return WEAPON_STANCES[id].tweak;
-}
-
-/**
- * First person ADS: how far a pistol's rear sight is from the camera (metres):
- * in two hands held out, not at the nose, so the hands are in the picture and
- * the wrists stay straight.
- */
-export const ADS_REAR_SIGHT_DISTANCE = 0.32;
-
-/**
- * First person ADS: slide the gun this far forward (+) or back (-) along the
- * view axis from "eye point on the camera", so a pistol's rear sight sits
- * ADS_REAR_SIGHT_DISTANCE from the camera. The sight line still runs through
- * the camera. 0 for guns aimed with their eye point on the camera (rifles).
- */
-export function getAdsEyeShift(id: WeaponId): number {
-  const rearSight = WEAPON_STANCES[id].adsRearSight;
-  return rearSight === undefined ? 0 : ADS_REAR_SIGHT_DISTANCE - rearSight;
 }
 
 /** Shouldered long guns: their pose follows the clips' rifle hand. */

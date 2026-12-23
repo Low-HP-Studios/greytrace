@@ -148,19 +148,6 @@ export type CrosshairDynamicSettings = {
   enabled: boolean;
 };
 
-export type CrosshairAdsSettings = {
-  sniperDotSize: number;
-  sniperDotColor: CrosshairColor;
-};
-
-export type RedDotCrosshairSettings = {
-  color: CrosshairColor;
-  centerDot: CrosshairCenterDotSettings;
-  innerLines: CrosshairLineSettings;
-  outerLines: CrosshairLineSettings;
-  outline: CrosshairOutlineSettings;
-};
-
 export type CrosshairSettings = {
   color: CrosshairColor;
   centerDot: CrosshairCenterDotSettings;
@@ -168,9 +155,21 @@ export type CrosshairSettings = {
   outerLines: CrosshairLineSettings;
   outline: CrosshairOutlineSettings;
   dynamic: CrosshairDynamicSettings;
-  ads: CrosshairAdsSettings;
-  redDot: RedDotCrosshairSettings;
 };
+
+/** Lime by default: no suit and nothing on the range has it. */
+export type SightColor = CrosshairColor | 'lime';
+
+/** The mark one aims with, on every iron sight and in every optic (scene/runtime/sight-look.ts). */
+export type SightSettings = {
+  color: SightColor;
+  /** 1 is the size it was made for. */
+  size: number;
+};
+
+export const DEFAULT_SIGHT_SETTINGS: SightSettings = { color: 'lime', size: 1 };
+/** Smallest, largest and step of `SightSettings.size`. */
+export const SIGHT_SIZE_RANGE = { min: 0.5, max: 3, step: 0.1 } as const;
 
 export type MovementProfileSettings = {
   rifleWalkSpeedScale: number;
@@ -207,35 +206,6 @@ export const DEFAULT_CROSSHAIR_SETTINGS: CrosshairSettings = {
   },
   dynamic: {
     enabled: true,
-  },
-  ads: {
-    sniperDotSize: 6,
-    sniperDotColor: 'red',
-  },
-  redDot: {
-    color: 'red',
-    centerDot: {
-      enabled: true,
-      size: 3.5,
-      thickness: 3,
-    },
-    innerLines: {
-      enabled: false,
-      length: 6.5,
-      thickness: 1.5,
-      gap: 8.5,
-    },
-    outerLines: {
-      enabled: false,
-      length: 7,
-      thickness: 2,
-      gap: 13,
-    },
-    outline: {
-      enabled: true,
-      thickness: 1,
-      opacity: 0.85,
-    },
   },
 };
 
@@ -284,6 +254,7 @@ export type GameSettings = {
   fov: number;
   weaponAlignment: WeaponAlignmentOffset;
   crosshair: CrosshairSettings;
+  sight: SightSettings;
   targetColor: TargetColor;
   movement: MovementProfileSettings;
   loadout: WeaponLoadout;

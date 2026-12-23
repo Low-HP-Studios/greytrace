@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { gunScale } from "../../weapons/ads";
 
 /**
  * The view model's own field of view while aiming.
@@ -33,15 +34,17 @@ export function viewModelOnBeforeCompile(shader: THREE.WebGLProgramParametersWit
 
 export const viewModelProgramKey = () => "gt-view-model";
 
-/** Gives every mesh under `root` its own view-model copy of its materials. */
-export function makeViewModel(root: THREE.Object3D) {
+/**
+ * Gives the meshes under `root` copies of their materials, which nothing else
+ * draws with. `change` is called once for each copy.
+ */
+export function ownMaterials(root: THREE.Object3D, change?: (own: THREE.Material) => void) {
   const copies = new Map<THREE.Material, THREE.Material>();
   const copy = (material: THREE.Material) => {
     let own = copies.get(material);
     if (!own) {
       own = material.clone();
-      own.onBeforeCompile = viewModelOnBeforeCompile;
-      own.customProgramCacheKey = viewModelProgramKey;
+      change?.(own);
       copies.set(material, own);
     }
     return own;
@@ -55,14 +58,20 @@ export function makeViewModel(root: THREE.Object3D) {
   });
 }
 
+/** Gives every mesh under `root` its own view-model copy of its materials. */
+export function makeViewModel(root: THREE.Object3D) {
+  ownMaterials(root, (own) => {
+    own.onBeforeCompile = viewModelOnBeforeCompile;
+    own.customProgramCacheKey = viewModelProgramKey;
+  });
+}
+
 /**
  * Sets the scale for this frame: 1 from the hip (and in third person), the
- * gun's own aimed field of view once `aimT` reaches 1.
+ * gun's own aimed field of view once `raised` reaches 1.
  */
-export function updateViewModelScale(cameraFov: number, aimedFov: number, aimT: number) {
-  const aimed = Math.tan(THREE.MathUtils.degToRad(cameraFov / 2)) /
-    Math.tan(THREE.MathUtils.degToRad(aimedFov / 2));
-  viewModelScale.value = THREE.MathUtils.lerp(1, aimed, THREE.MathUtils.clamp(aimT, 0, 1));
+export function updateViewModelScale(cameraFov: number, liveZoom: number, gunFov: number, raised: number) {
+  viewModelScale.value = gunScale(cameraFov, liveZoom, gunFov, raised);
 }
 
 const _inverse = new THREE.Quaternion();

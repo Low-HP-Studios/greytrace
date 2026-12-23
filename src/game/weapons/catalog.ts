@@ -6,6 +6,7 @@
 import { TARGET_RULES } from '../target-health';
 import { DEFAULT_FINISH_ID, type FinishId } from './finishes/catalog';
 import { damageAt, GUN_RULES, type GunRules } from './gun-rules';
+import { IRON_SIGHTS, IRONS_ONLY } from './iron-sights';
 
 export type WeaponId =
   | 'wren'
@@ -24,7 +25,7 @@ export type WeaponId =
 
 export type WeaponClass = 'sidearm' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'heavy';
 
-/** Handling class ('sniper': DOM scope overlay, sniper camera, audio); models are per gun id. */
+/** Handling class ('sniper': sniper camera, sensitivity, audio); models are per gun id. */
 export type WeaponModelKind = 'rifle' | 'sniper';
 
 /** What a gun is, besides how it shoots. */
@@ -93,7 +94,7 @@ const LOOKS: WeaponLook[] = [
     slot: 'primary',
     model: 'rifle',
     adsZoom: [1.25],
-    adsGunFov: 58,
+    adsGunFov: 50,
   },
   {
     id: 'hush',
@@ -129,7 +130,7 @@ const LOOKS: WeaponLook[] = [
     slot: 'primary',
     model: 'rifle',
     adsZoom: [1.5],
-    adsGunFov: 52,
+    adsGunFov: 50,
   },
   {
     id: 'tally',
@@ -138,7 +139,7 @@ const LOOKS: WeaponLook[] = [
     slot: 'primary',
     model: 'rifle',
     adsZoom: [2],
-    adsGunFov: 46,
+    adsGunFov: 43,
   },
   {
     id: 'pike',
@@ -147,7 +148,7 @@ const LOOKS: WeaponLook[] = [
     slot: 'primary',
     model: 'sniper',
     adsZoom: [3],
-    adsGunFov: 52,
+    adsGunFov: 43,
   },
   {
     id: 'kestrel',
@@ -156,7 +157,7 @@ const LOOKS: WeaponLook[] = [
     slot: 'primary',
     model: 'sniper',
     adsZoom: [4, 8],
-    adsGunFov: 52,
+    adsGunFov: 43,
   },
   {
     id: 'grinder',
@@ -169,7 +170,13 @@ const LOOKS: WeaponLook[] = [
   },
 ];
 
-const WEAPONS: WeaponDefinition[] = LOOKS.map((look) => ({ ...look, ...GUN_RULES[look.id] }));
+/** With `?irons` a gun that wears a scope has the view of its iron sights. */
+function ironLook(id: WeaponId): Partial<WeaponLook> {
+  const view = IRONS_ONLY ? IRON_SIGHTS[id].view : undefined;
+  return view ? { adsZoom: [view.zoom], adsGunFov: view.gunFov } : {};
+}
+
+const WEAPONS: WeaponDefinition[] = LOOKS.map((look) => ({ ...look, ...ironLook(look.id), ...GUN_RULES[look.id] }));
 
 export const WEAPON_CATALOG: Readonly<Record<WeaponId, WeaponDefinition>> =
   Object.fromEntries(WEAPONS.map((weapon) => [weapon.id, weapon])) as Record<
