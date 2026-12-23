@@ -30,9 +30,10 @@ function loadMarks() {
 
 /** The key and the name; an action without a key has no cap. */
 function RowHead({ keyCode, name }: { keyCode: string; name: string }) {
+  const key = keyCode === "" ? "" : formatKeyCode(keyCode);
   return (
-    <span className="gun-row__head">
-      {keyCode === "" ? null : <kbd className="gun-row__key">{formatKeyCode(keyCode)}</kbd>}
+    <span className={`gun-row__head${key.length > 2 ? " has-long-key" : ""}`}>
+      {key === "" ? null : <kbd className="gun-row__key">{key}</kbd>}
       <span className="gun-row__name">{name}</span>
     </span>
   );

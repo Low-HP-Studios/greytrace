@@ -41,6 +41,7 @@ const WORDS: Record<Stance, string> = { stand: "Stand", walk: "Walk", crouch: "C
  */
 export const StanceSign = memo(function StanceSign({ walkKey }: { walkKey: string }) {
   const stance = useStance();
+  const key = walkKey === "" ? "" : formatKeyCode(walkKey);
   return (
     <div className={`stance-sign is-${stance}`} role="img" aria-label={WORDS[stance]}>
       {STANCES.map((id) => {
@@ -54,7 +55,8 @@ export const StanceSign = memo(function StanceSign({ walkKey }: { walkKey: strin
           </svg>
         );
       })}
-      {stance === "walk" ? <kbd>{formatKeyCode(walkKey)}</kbd> : null}
+      {/* The corner beside the figure's head has room for a letter, not for "L-Shift". */}
+      {stance === "walk" && key.length <= 2 ? <kbd>{key}</kbd> : null}
       {stance === "stand" ? null : <em key={stance}>{WORDS[stance]}</em>}
     </div>
   );

@@ -67,7 +67,9 @@
   place-items: center;
   min-width: calc(1.25 * var(--gt-u));
   height: calc(1.25 * var(--gt-u));
+  max-width: calc(3.4 * var(--gt-u));
   padding: 0 0.25em;
+  overflow: hidden;
   background: var(--gt-chalk);
   color: var(--gt-graphite-950);
   font: 700 max(12px, calc(0.92 * var(--gt-u))) / 1 var(--gt-font-ui);
@@ -110,6 +112,15 @@
   transform: translate(calc(6.6 * var(--gt-u)), calc(0.17 * var(--gt-u))) scale(0.68);
 }
 
+.has-long-key > .gun-row__key {
+  font-stretch: 80%;
+}
+
+/* A key like L-Shift leaves no room for the small mark: the name says it. */
+.gun-row:not(.is-held) .has-long-key + .gun-row__mark {
+  opacity: 0;
+}
+
 .gun-row__rounds {
   right: calc(2.75 * var(--gt-u));
   bottom: calc(0.8 * var(--gt-u));
@@ -140,6 +151,7 @@
 
 .gun-row:not(.is-held) .gun-row__magazine {
   opacity: 0;
+  transition: none;
 }
 
 /* The warning colour is for rounds, the grey for a gun that is not ready yet. */
@@ -200,7 +212,7 @@
   opacity: 0.7;
 }
 
-.app-shell.aiming .gun-row:not(.is-held) > .gun-row__magazine {
+.app-shell.aiming .gun-row:not(.is-held) > :is(.gun-row__magazine, .has-long-key + .gun-row__mark) {
   opacity: 0;
 }
 
