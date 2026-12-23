@@ -5,10 +5,11 @@ import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
 import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
 import { PEEK_TRAVEL } from "../../anim/upper-body";
 import type { CharacterDefinition } from "../../characters";
+import type { BlockingVolume } from "../../map-layout";
 import { loadCharacterClipSet } from "../character-clip-set";
 import { CHARACTER_YAW_OFFSET } from "../scene-constants";
 import { firstFrameTurns, KeptPose } from "./kept-pose";
-import { createPeekRoom, type PeekRoom } from "./peek-room";
+import { clearPeekRoom, createPeekRoom, createPeekView, findPeekRoom, type PeekRoom } from "./peek-room";
 import { createStanceSkeleton, resetStanceArmStretch, type StanceSkeleton } from "./weapon-stance";
 import { createWeaponHandAttach } from "./weapon-visuals";
 
@@ -41,6 +42,9 @@ const LOW_EYE = 1;
 const FALL_AHEAD_SECONDS = 0.2;
 const LEAST_EYE = 0.3;
 
+/** The mouse moves in jolts: the speed of a turn is taken over about this time (seconds). */
+const TURN_RATE_SECONDS = 0.03;
+
 /** Going over between the clips and the motion: the body (seconds), and half the time for the eye. */
 const HAND_OVER_SECONDS = 0.2;
 const EYE_SECONDS = 0.11;
@@ -51,6 +55,7 @@ const LEAST_STEP_SECONDS = 0.13;
 /** The landing's own sound covers the feet for this long. */
 const AFTER_LANDING_SECONDS = 0.2;
 
+const wrapAngle = (angle: number) => angle - Math.PI * 2 * Math.round(angle / (Math.PI * 2));
 const FINGER = /Hand(Thumb|Index|Middle|Ring|Pinky)\d/;
 
 /** The fingers' hold on a gun, from the first frame of one of our own clips. */
@@ -64,6 +69,8 @@ export type PlayerMotionFrame = {
   position: THREE.Vector3;
   /** World velocity over the ground, x and z. */
   velocity: THREE.Vector2;
+  /** The same as the keys want it. */
+  wish: THREE.Vector2;
   verticalSpeed: number;
   grounded: boolean;
   sliding: boolean;
@@ -81,7 +88,7 @@ export type PlayerMotionFrame = {
 };
 
 const createFrame = (): PlayerMotionFrame => ({
-  position: new THREE.Vector3(), velocity: new THREE.Vector2(), verticalSpeed: 0, grounded: true, sliding: false,
+  position: new THREE.Vector3(), velocity: new THREE.Vector2(), wish: new THREE.Vector2(), verticalSpeed: 0, grounded: true, sliding: false,
   crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL), viewDrop: 0,
   aimYaw: 0, aimPitch: 0, firstPerson: true,
 });
@@ -118,6 +125,9 @@ export class PlayerMotion {
   private fresh = true;
   /** Where the character stood the frame before. */
   private lastYaw = 0;
+  /** Radians a second, + left. */
+  private turnRate = 0;
+  private readonly view = createPeekView(PEEK_TRAVEL);
   /** Seconds since the body went over from the clips to the motion or back, or null. */
   private handOver: number | null = null;
   private laid = false;
@@ -245,7 +255,7 @@ export class PlayerMotion {
       motion.reset();
     } else {
       easing.step(keys, dt, Math.abs(easing.lean) > Math.abs(keys.lean) && keys.lean !== frame.lean);
-      easing.limitLean(room.left / PEEK_TRAVEL, room.right / PEEK_TRAVEL);
+      easing.limitLean(room.leftNow / PEEK_TRAVEL, room.rightNow / PEEK_TRAVEL, keys.lean, dt);
       easeTowards(this.pistolShare, this.pistol ? 1 : 0, PISTOL_SECONDS, dt);
     }
     const sin = Math.sin(frame.aimYaw);
@@ -322,8 +332,36 @@ export class PlayerMotion {
     return -this.lean(lean) * PEEK_ROLL;
   }
 
+  /**
+   * How far out the eye has room, into `frame.room`. `height`: where the clips have
+   * it, over the feet; `keys`: the peek as they ease it. Before `step`.
+   */
+  findRoom(height: number, keys: number, volumes: readonly BlockingVolume[], dt: number): void {
+    const { frame, view } = this;
+    const turned = this.fresh || dt <= 0 ? 0 : wrapAngle(frame.aimYaw - this.lastYaw) / dt;
+    this.turnRate += (turned - this.turnRate) * (this.fresh ? 1 : 1 - Math.exp(-dt / TURN_RATE_SECONDS));
+    if (!this.peeks(keys)) {
+      clearPeekRoom(PEEK_TRAVEL, frame.room);
+      return;
+    }
+    const now = this.eyeHeight(height);
+    const { x, y, z } = frame.position;
+    view.centre.set(x, y + now, z);
+    view.footY = y;
+    view.nextHeight = y + this.nextEyeHeight(now);
+    view.yaw = frame.aimYaw;
+    view.pitch = frame.aimPitch;
+    view.turnRate = this.turnRate;
+    view.velocity.copy(frame.velocity);
+    view.wish.copy(frame.wish);
+    view.walking = frame.grounded && !frame.sliding;
+    view.out = this.lean(keys) * PEEK_TRAVEL;
+    view.dt = dt;
+    findPeekRoom(view, volumes, frame.room);
+  }
+
   /** The setting is on and the view is out to a side, on its way, or about to go; `keys` as for `lean`. */
-  peeks(keys: number): boolean {
+  private peeks(keys: number): boolean {
     return this.enabled && (this.frame.lean !== 0 || Math.abs(this.easing.lean) > 1e-3 || Math.abs(keys) > 1e-3);
   }
 
@@ -333,7 +371,7 @@ export class PlayerMotion {
   }
 
   /** The height over the feet the eye is on its way to; `now`: where it is. */
-  nextEyeHeight(now: number): number {
+  private nextEyeHeight(now: number): number {
     const { crouched, sliding, grounded, verticalSpeed } = this.frame;
     const next = crouched || sliding ? Math.min(now, LOW_EYE) : now;
     return grounded || verticalSpeed >= 0 ? next : Math.max(LEAST_EYE, next + verticalSpeed * FALL_AHEAD_SECONDS);

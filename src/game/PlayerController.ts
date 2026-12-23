@@ -10,7 +10,6 @@ import {
 import type { WeaponKind } from './Weapon';
 import { ADS_BLEND_RATE, stepAdsZoom, zoomedFov } from './weapons/ads';
 import { RecoilSpring } from './weapons/recoil-spring';
-import { clearPeekRoom, findPeekRoom } from './scene/runtime/peek-room';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
 import {
@@ -2272,6 +2271,7 @@ export function usePlayerController({
       const { frame } = motion;
       frame.position.copy(positionRef.current);
       frame.velocity.copy(velocityRef.current);
+      frame.wish.copy(desired);
       frame.verticalSpeed = verticalVelocityRef.current;
       frame.grounded = groundedRef.current;
       frame.sliding = slideMotionActive;
@@ -2285,14 +2285,7 @@ export function usePlayerController({
       frame.aimPitch = pitchRef.current;
       frame.firstPerson = viewT > 0.5;
       frame.viewDrop = traversalCameraDropRef.current;
-      if (motion.peeks(leanT)) {
-        // Only as far out as the eye has room.
-        fppClipEye.y = positionRef.current.y + motion.eyeHeight(fppClipEye.y - positionRef.current.y);
-        const nextHeight = positionRef.current.y + motion.nextEyeHeight(fppClipEye.y - positionRef.current.y);
-        findPeekRoom(fppClipEye, nextHeight, yawRef.current, velocityRef.current, motion.peekTravel, blockingVolumesRef.current, frame.room);
-      } else {
-        clearPeekRoom(motion.peekTravel, frame.room);
-      }
+      motion.findRoom(eyeHeight - fppFeedbackDrop, leanT, blockingVolumesRef.current, delta);
       motion.step(motionKnows, delta);
     }
 
