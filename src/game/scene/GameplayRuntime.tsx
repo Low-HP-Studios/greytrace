@@ -170,6 +170,8 @@ import { notifyBulletHit, resolveShotDamage, raycastBulletWorld } from "./runtim
 import { footstepSurfaceAt } from "./beach/beach-layout";
 import { showHit } from "../hud/hit-events";
 import { publishSpread } from "../hud/spread-readout";
+import { publishLoadoutHud } from "../hud/loadout-hud-store";
+import { StanceTracker } from "../hud/stance";
 import { ADS_RAISE_MS, ADS_READY_T } from "../weapons/ads";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import {
@@ -262,7 +264,7 @@ type GameplayRuntimeProps = {
   targetColor: TargetColor;
   targetStore: TargetStore;
   targetVisualRegistryRef: MutableRefObject<Map<string, TargetVisualHandle>>;
-  onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
+  onPlayerSnapshot?: (snapshot: PlayerSnapshot) => void;
   onWeaponEquippedChange: (equipped: boolean) => void;
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;
@@ -528,6 +530,7 @@ export const GameplayRuntime = forwardRef<
   const skipDirectionChangeSnapRef = useRef(false);
   const unarmedWalkStateRef = useRef<UnarmedWalkVisualState>("idle");
   const unarmedWalkStateUntilRef = useRef(0);
+  const stanceTrackerRef = useRef(new StanceTracker());
   const lastCharacterAnimStateRef = useRef<CharacterAnimState>("idle");
 
   const menuCharacterKeyLightRef = useRef<THREE.PointLight>(null);
@@ -955,7 +958,7 @@ export const GameplayRuntime = forwardRef<
     }
 
     const nowMs = gameNow();
-    playerSnapshotCallbackRef.current({
+    playerSnapshotCallbackRef.current?.({
       ...baseSnapshot,
       weaponLoadout: weaponRef.current.getLoadoutState(),
       weaponReload: weaponRef.current.getReloadState(nowMs),
@@ -2472,6 +2475,20 @@ export const GameplayRuntime = forwardRef<
     }
     const postUpdateLoadout = weapon.getLoadoutState();
     const postUpdateReload = weapon.getReloadState(nowMs);
+    publishLoadoutHud(
+      postUpdateLoadout,
+      switchState,
+      postUpdateReload,
+      stanceTrackerRef.current.next(
+        slideMotionActive,
+        crouched,
+        controller.isWalkToggled(),
+        planarSpeed,
+        nowMs,
+      ),
+      controller.isWalkToggled(),
+      nowMs,
+    );
     const displayedSlotAmmo = stanceSlot ? postUpdateLoadout[stanceSlot].magAmmo : 1;
     // Trigger, bolt, pump, cylinder, crane, cover and magazine of the gun in the hand.
     gunPartsRef.current.update(

@@ -88,10 +88,13 @@ export type StatsBarMode = 'off' | 'fps' | 'full';
 
 export type HudOverlayToggles = {
   statsBar: StatsBarMode;
+  /** The stance figure, bottom middle (hud/StanceSign.tsx). */
+  stanceSign: boolean;
 };
 
 export const DEFAULT_HUD_OVERLAY_TOGGLES: HudOverlayToggles = {
   statsBar: 'full',
+  stanceSign: true,
 };
 
 export type WeaponAlignmentOffset = {

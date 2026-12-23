@@ -44,13 +44,20 @@ test("finishes of known guns are kept, the rest is dropped", () => {
 });
 
 test("the stats bar's old on/off switch becomes Full or Off", () => {
-  const read = (hudPanels) => parsePersistedSettings({ settings: {}, hudPanels }).hudPanels;
-  assert.deepEqual(read({ statsBar: true }), { statsBar: "full" });
-  assert.deepEqual(read({ statsBar: false }), { statsBar: "off" });
-  assert.deepEqual(read({ performance: false }), { statsBar: "off" });
-  assert.deepEqual(read({ statsBar: "fps" }), { statsBar: "fps" });
-  assert.deepEqual(read({ statsBar: "gone" }), { statsBar: "full" });
-  assert.deepEqual(read(undefined), { statsBar: "full" });
+  const read = (hudPanels) => parsePersistedSettings({ settings: {}, hudPanels }).hudPanels.statsBar;
+  assert.equal(read({ statsBar: true }), "full");
+  assert.equal(read({ statsBar: false }), "off");
+  assert.equal(read({ performance: false }), "off");
+  assert.equal(read({ statsBar: "fps" }), "fps");
+  assert.equal(read({ statsBar: "gone" }), "full");
+  assert.equal(read(undefined), "full");
+});
+
+test("the stance sign is on unless it was switched off", () => {
+  const read = (hudPanels) => parsePersistedSettings({ settings: {}, hudPanels }).hudPanels.stanceSign;
+  assert.equal(read(undefined), true);
+  assert.equal(read({ statsBar: "off" }), true);
+  assert.equal(read({ stanceSign: false }), false);
 });
 
 test("P steps the stats bar through all modes and back", () => {
