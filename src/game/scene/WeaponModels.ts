@@ -11,7 +11,7 @@ import {
 } from "../weapons/catalog";
 import { makeViewModel } from "./runtime/view-model";
 import { buildGunRig, type GunRig } from "../weapons/gun-rig";
-import { buildGunCollision, type GunCollision } from "../weapons/gun-collision";
+import { createGunCollision, type GunCollision } from "../weapons/gun-collision";
 import { createGunParts, type GunParts } from "../weapons/gun-parts";
 import type { FinishId } from "../weapons/finishes/catalog";
 import { GunFinish, loadModelFinishData } from "../weapons/finishes/gun-finish";
@@ -117,7 +117,7 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
     { scene: gun, data: gunFinishData },
     ...(optic ? [{ scene: optic, data: opticFinishData }] : []),
   ]);
-  const collision = buildGunCollision(rig.root, rig);
+  const collision = createGunCollision(rig.root, rig);
   const stance = getWeaponStance(id);
   collision.wrapGrip = stance === "pistol";
   // Thumbs forward: along a pistol's frame below the slide; the Breach's steeply down the side of
@@ -130,10 +130,6 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   collision.gripUnturn.copy(toGroup).invert()
     .multiply(gripTurnQuaternion(turn).invert())
     .multiply(toGroup);
-  if (import.meta.env.DEV) {
-    const cells = collision.volumes.reduce((sum, v) => sum + v.data.length, 0);
-    console.debug(`[Weapons] ${id}: hand collision ${collision.volumes.map((v) => v.name).join(", ")} (${(cells / 1000).toFixed(0)}k cells, ${collision.buildMs.toFixed(0)} ms)`);
-  }
   for (const note of rig.notes) console.warn(`[Weapons] ${id}: ${note}`);
   if (rig.eyeNote) console.warn(`[Weapons] ${id}: ${rig.eyeNote}`);
   rig.root.traverse((child) => {
