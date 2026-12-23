@@ -76,6 +76,18 @@ export class MovementDriver {
     }
   }
 
+  /**
+   * A key that has been down for a while: it repeats, or the mouse came after it.
+   * It moves the player again after a pause, but is no fresh press of jump or crouch.
+   */
+  hold(code: string, bindings: ControlBindings, nowMs: number) {
+    if (code === "") return;
+    for (const [button, action] of BUTTONS) {
+      if (button === "jump" || button === "crouch") continue;
+      if (bindings[action] === code) this.sim.button(button, true, nowMs, nowMs);
+    }
+  }
+
   /** The saved speeds against their defaults, and whether the gun fires (it ends a sprint). */
   setFromGame(saved: MovementProfileSettings, fire: boolean) {
     const { settings } = this.sim;

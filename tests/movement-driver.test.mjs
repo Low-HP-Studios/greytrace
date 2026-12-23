@@ -50,6 +50,30 @@ describe("MovementDriver", () => {
     assert.equal(game.driver.view.x, 0);
   });
 
+  test("a key held through a pause moves him again, but does not jump or slide", () => {
+    const game = play();
+    const holdAll = () => {
+      for (const code of ["KeyW", "ShiftLeft", "Space", DEFAULT_CONTROL_BINDINGS.crouch]) {
+        game.driver.hold(code, DEFAULT_CONTROL_BINDINGS, game.now());
+      }
+    };
+    game.key("KeyW", true);
+    game.run(300);
+    game.driver.sim.releaseButtons();
+    game.run(500);
+    assert.equal(game.driver.view.speed, 0);
+    // The repeats of a second, about 30 of them.
+    for (let i = 0; i < 30; i += 1) {
+      holdAll();
+      game.run(33, (view) => assert.ok(view.grounded && !view.crouched));
+    }
+    assert.ok(game.driver.view.sprinting);
+    game.key("KeyW", false);
+    game.key("ShiftLeft", false);
+    game.run(500);
+    assert.equal(game.driver.view.speed, 0);
+  });
+
   test("the saved speeds count against their defaults", () => {
     const { driver } = play();
     driver.setFromGame(DEFAULT_MOVEMENT_SETTINGS, false);

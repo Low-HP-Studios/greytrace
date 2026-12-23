@@ -1128,8 +1128,9 @@ export function usePlayerController({
       const crouchBinding = bindings.crouch;
 
       keyStateRef.current[event.code] = true;
-      if (mover && !event.repeat && pointerLockedRef.current) {
-        mover.key(event.code, true, bindings, gameTimeOf(event), gameNow());
+      if (mover && pointerLockedRef.current) {
+        if (event.repeat) mover.hold(event.code, bindings, gameNow());
+        else mover.key(event.code, true, bindings, gameTimeOf(event), gameNow());
       }
 
       if (
@@ -1279,6 +1280,10 @@ export function usePlayerController({
       pointerLockedRef.current = locked;
       if (locked) {
         userGestureCallbackRef.current();
+        // Keys that went down after Play, before the mouse was taken. Only the last one repeats.
+        for (const code in keyStateRef.current) {
+          if (keyStateRef.current[code]) mover?.hold(code, keybindsRef.current, gameNow());
+        }
       }
       if (!locked) {
         mouseTriggerHeldRef.current = false;
