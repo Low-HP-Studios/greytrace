@@ -87,7 +87,7 @@
   letter-spacing: 0.01em;
   text-transform: uppercase;
   transform-origin: 0 50%;
-  transition: transform 150ms var(--gt-ease);
+  transition: transform 150ms var(--gt-ease), opacity 120ms linear;
 }
 
 .gun-row:not(.is-held) :is(.gun-row__name, .gun-row__rounds) {
@@ -208,11 +208,15 @@
 }
 
 /* While aiming the other gun steps back, but its ground stays, so it can be read over sand. */
-.app-shell.aiming .gun-row:not(.is-held) > * {
+.app-shell.aiming .gun-row:not(.is-held) :is(.gun-row__name, .gun-row__mark, .gun-row__rounds) {
   opacity: 0.7;
 }
 
-.app-shell.aiming .gun-row:not(.is-held) > :is(.gun-row__magazine, .has-long-key + .gun-row__mark) {
+.app-shell.aiming .gun-row:not(.is-held) .gun-row__key {
+  opacity: 0.8;
+}
+
+.app-shell.aiming .gun-row:not(.is-held) .has-long-key + .gun-row__mark {
   opacity: 0;
 }
 

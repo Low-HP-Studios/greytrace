@@ -4,6 +4,7 @@ import { formatKeyCode } from "../settings-labels";
 import type { ControlBindings } from "../types";
 import type { WeaponSlotId } from "../Weapon";
 import { getWeapon, WEAPON_IDS, type WeaponId } from "../weapons/catalog";
+import { KeyPrint } from "./KeyPrint";
 import { type GunWait, type HudGun, useLoadoutHud } from "./loadout-hud-store";
 import "./gun-hud.css";
 
@@ -30,10 +31,10 @@ function loadMarks() {
 
 /** The key and the name; an action without a key has no cap. */
 function RowHead({ keyCode, name }: { keyCode: string; name: string }) {
-  const key = keyCode === "" ? "" : formatKeyCode(keyCode);
+  const long = keyCode !== "" && formatKeyCode(keyCode).length > 2;
   return (
-    <span className={`gun-row__head${key.length > 2 ? " has-long-key" : ""}`}>
-      {key === "" ? null : <kbd className="gun-row__key">{key}</kbd>}
+    <span className={`gun-row__head${long ? " has-long-key" : ""}`}>
+      {keyCode === "" ? null : <kbd className="gun-row__key"><KeyPrint code={keyCode} /></kbd>}
       <span className="gun-row__name">{name}</span>
     </span>
   );
