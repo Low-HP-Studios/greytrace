@@ -126,7 +126,7 @@ void main() {
   float drawn = uPicture.y / 1080.0;
   // Small pictures get wider strokes: they never fall under two drawn pixels.
   float grow = drawn * max(1.0, 0.95 / drawn);
-  // The ring keeps its size against the target there, and the dot nearly so.
+  // The ring keeps its size against the target there, the dot and the arrow nearly so.
   float keep = drawn / grow;
   float spot = max(2.1 * keep, 1.5);
   vec2 fromAim = gl_FragCoord.xy - 0.5 * uPicture;
@@ -139,7 +139,7 @@ void main() {
   else if (uKind < 2.5) shape = min(away - spot, abs(away - 26.0 * keep) - 0.8);
   else if (uKind < 3.5) {
     vec2 q = vec2(abs(p.x), p.y);
-    shape = toLine(q, vec2(0.0, -0.9), vec2(3.9, -4.6)) - 0.9;
+    shape = toLine(q, vec2(0.0, -0.9), vec2(0.0, -0.9) + vec2(3.9, -3.7) * max(keep, 0.7)) - 0.9;
   } else shape = away - spot;
 
   vec4 glass;
