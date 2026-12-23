@@ -1,76 +1,20 @@
+import { DEEP, JUMP_STRIP, LAB_WORLD, THIN } from "./lab-blocks";
+import { CourseClock, LAB_COURSE, runCourse } from "./lab-course";
 import {
   findEvent, highest, last, LAB_AT_START as at, meanSpeed, play, slowest, type LabDrive, type LabKeys, type LabRow,
   type LabRun, type LabStart, type LabTry, type RunOptions,
 } from "./lab-run";
 import type { MoveEvent } from "./state";
 import { MOVE } from "./tuning";
-import type { MoveBox, MoveRamp, MoveWorld } from "./world";
 
 /**
- * The movement lab as data: the blocks, and for every station a script that
- * plays it and a check that judges the run. `pnpm lab` plays it in Node; the
- * game draws the same blocks and can play the same scripts. Everything runs
- * toward -Z. Ids and places are a promise to scripts: never move or use one
- * again, only add. "Face" is the z of the side a player runs at.
+ * The stations of the movement lab (blocks: lab-blocks.ts): for each a script
+ * that plays it and a check that judges the run. `pnpm lab` plays them in Node,
+ * `window.__lab` in the game (scene/lab/lab-debug.ts). Ids are a promise to
+ * scripts: never use one again, only add.
  */
 
-export type LabBlock = MoveBox & { look: "wall" | "cover" };
-
-const block = (
-  minX: number, maxX: number, minZ: number, maxZ: number, height: number,
-  { base = 0, look = "cover", noClimb = false }: { base?: number; look?: LabBlock["look"]; noClimb?: boolean } = {},
-): LabBlock => ({ minX, maxX, minZ, maxZ, minY: base, maxY: base + height, look, noClimb });
-
-const THIN = 0.45;
-const DEEP = 3;
-/** 3 m wide, its face at `face`. */
-const hurdle = (x: number, face: number, height: number, depth = THIN) =>
-  block(x - 1.5, x + 1.5, face - depth, face, height);
-const wall = { look: "wall" } as const;
-
-const GAPS = [{ x: 48, gap: 4.4 }, { x: 53, gap: 6 }, { x: 58, gap: 8.2 }];
-
-export const LAB_BLOCKS: readonly LabBlock[] = [
-  // Hills: up, a flat top, down again (H1 to H3).
-  block(-37, -32, 44, 50, 3), block(-30, -25, 42, 48, 2),
-  // Row 1, faces at z 48 (O1 to O7).
-  hurdle(-20, 48, 0.3), hurdle(-15, 48, 0.5), hurdle(-10, 48, 0.8), hurdle(-5, 48, 1.1), hurdle(0, 48, 1.3),
-  hurdle(5, 48, 1, DEEP), hurdle(10, 48, 1.6, DEEP),
-  // The low roof with its sides (O8).
-  block(13.5, 16.5, 44, 48, 0.3, { base: 1.3 }), block(13.2, 13.5, 44, 48, 1.6), block(16.5, 16.8, 44, 48, 1.6),
-  // Row 2, faces at z 24 (T1 to T7), and the stairs (T8).
-  hurdle(-20, 24, 1.8), hurdle(-15, 24, 2.2), hurdle(-10, 24, 2, DEEP), hurdle(-5, 24, 2.5, DEEP),
-  hurdle(0, 24, 3, DEEP), hurdle(5, 24, 3.5, DEEP), hurdle(10, 24, 4, DEEP),
-  ...Array.from({ length: 10 }, (_, i) => block(13.5, 16.5, 18, 24 - i * 0.4, (i + 1) * 0.2)),
-  // Bounce wall (W), the pair (P1), the gate (P2 to P4), and the one nobody climbs (T9).
-  block(22, 44, 43, 44, 6, wall),
-  block(24, 24.4, 16, 30, 6, wall), block(27.8, 28.2, 16, 30, 6, wall),
-  block(33, 33.4, 16, 30, 6, wall), block(36.6, 40.6, 16, 30, 3.85, wall),
-  block(43.2, 45.8, 21, 24, 2.3, { noClimb: true }),
-  // Gaps between platforms 2.4 high (G).
-  ...GAPS.flatMap(({ x, gap }) => [block(x, x + 3, 48, 62, 2.4), block(x, x + 3, 40 - gap, 48 - gap, 2.4)]),
-  // The flow line (F1).
-  block(65, 69, 53.55, 54, 0.8), block(65, 69, 42, 46, 0.3, { base: 1.3 }), block(65, 69, 30, 34, 1),
-  block(65, 69, 23.55, 24, 1.1),
-  // A roof 2.2 up: room to run, none to jump (E4).
-  block(-11.5, -8.5, 65, 69, 0.3, { base: 2.2 }), block(-11.8, -11.5, 65, 69, 2.5), block(-8.5, -8.2, 65, 69, 2.5),
-];
-
-export const LAB_RAMPS: readonly MoveRamp[] = [
-  { minX: -37, maxX: -32, minZ: 50, maxZ: 62, startY: 3, endY: 0, axis: "z" },
-  { minX: -37, maxX: -32, minZ: 32, maxZ: 44, startY: 0, endY: 3, axis: "z" },
-  { minX: -30, maxX: -25, minZ: 48, maxZ: 62, startY: 2, endY: 0, axis: "z" },
-  { minX: -30, maxX: -25, minZ: 28, maxZ: 42, startY: 0, endY: 2, axis: "z" },
-  ...GAPS.map(({ x }) => ({ minX: x, maxX: x + 3, minZ: 62, maxZ: 72, startY: 2.4, endY: 0, axis: "z" as const })),
-];
-
-/** The lab alone on an endless floor, for Node. In the game it is a part of the range. */
-export const LAB_WORLD: MoveWorld = {
-  boxes: LAB_BLOCKS,
-  ramps: LAB_RAMPS,
-  floors: [{ minX: -Infinity, maxX: Infinity, minZ: -Infinity, maxZ: Infinity, y: 0 }],
-  pads: [], circles: [], bounds: null, lowest: 0,
-};
+export { LAB_WORLD };
 
 export type LabResult = { pass: boolean; text: string };
 
@@ -573,5 +517,53 @@ add("F1", "flow line", "Over, under, onto, over: without a stop", at(67, 62), 9,
   return {
     pass: !!end && end.t < 6.2,
     text: end ? `${fixed(end.t)} s, slowest ${fixed(slowest(run, 57, 16), 1)}` : `stuck at z ${fixed(last(run.rows).z, 1)}`,
+  };
+});
+
+// ---- J: measured jumps ----
+
+const strip = (id: string, label: string, rule: string, slide: boolean, least: number, most: number) =>
+  add(id, label, rule, at(JUMP_STRIP.x, 62), 4, (state) => ({
+    ...RUN,
+    crouch: slide && state.mode !== "air" && between(state.z, JUMP_STRIP.line, JUMP_STRIP.line + 2.7),
+    jump: between(state.z, JUMP_STRIP.line - 1, JUMP_STRIP.line + 0.12),
+  }), (run) => {
+    const jumped = findEvent(run, "jumped");
+    const landed = jumped && findEvent(run, "landed", (event) => event.t > jumped.t);
+    const far = jumped && landed ? jumped.z - landed.z : 0;
+    return { pass: between(far, least, most), text: `${fixed(far)} m from a jump at ${fixed(jumped?.speed, 1)}` };
+  });
+strip("J1", "sprint jump, measured", "Jump at the line", false, 4.8, 5.3);
+strip("J2", "slide-jump, measured", "Slide, then jump at the line", true, 6.3, 6.9);
+
+// ---- S: big steps ----
+
+add("S1", "steps of 0.5 m, no key", "Sprint up them: no key", at(75, 62), 4, () => RUN, (run) => {
+  const least = slowest(run, 50, 40);
+  const top = highest(run.rows);
+  return { pass: least > 5 && between(top, 1.79, 1.95), text: `slowest ${fixed(least, 1)}, top ${fixed(top, 1)} m` };
+});
+
+// ---- K: corners ----
+
+add("K1", "step out of a corner and back", "D to step out, A to step back", at(51.9, 23), 1.4,
+  (_, t) => ({ d: t < 0.3, a: between(t, 0.5, 0.8) }), (run) => {
+    const out = Math.max(...run.rows.map((row) => row.x)) - 51.9;
+    const left = Math.abs(last(run.rows).x - 51.9);
+    return { pass: between(out, 1.2, 1.9) && left < 0.05, text: `${fixed(out)} m out, ends ${fixed(left)} m from the mark` };
+  });
+
+// ---- C: the free course ----
+
+add("C1", "the course", "Every move in one run", at(-56, 75), 30, runCourse, (run) => {
+  const clock = new CourseClock();
+  for (const row of run.rows) clock.step(row.x, row.y, row.z, row.t * 1000);
+  const kicked = findEvent(run, "kicked");
+  const pushed = pushes(run);
+  return {
+    pass: clock.status === "finished" && clock.timeMs < 17_000 && !!kicked,
+    text: clock.status === "finished"
+      ? `${fixed(clock.timeMs / 1000)} s, bounce ${fixed(kicked?.quality)}, ${pushed} pushed slides`
+      : `${clock.status} at gate ${clock.gate} of ${LAB_COURSE.gates.length}, x ${fixed(last(run.rows).x, 1)} z ${fixed(last(run.rows).z, 1)}`,
   };
 });
