@@ -20,7 +20,7 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `export_glb.py` | 9 | Checks a body or clothing piece against the specs (naming, bones, transforms, weights, triangles, textures, height) and exports `<name>.glb`, an optional `<name>_lod1.glb` (material names only: the game reuses LOD0's textured materials by name), and `<name>.report.json`. |
 | `export_body_lods.py` | 9 | Exports only the far meshes of a finished body (`<name>_lod1.glb` at 4,275 triangles, `<name>_lod2.glb` at 2,000) with `make_lod1.py` and `export_glb.py`, without saving the `.blend` or rebuilding the full GLB. The game shows them on targets and bots that are small on screen (`src/game/scene/runtime/character-mesh-lod.ts`). Terminal only. |
 | `export_weapon_glb.py` | guns | Checks a gun (first- or third-person) or optic against the specs (naming, root at the origin, barrel along -Y, sockets, moving parts, triangles, textures, length) and exports `<name>.glb` plus `<name>.report.json`. |
-| `make_review_guns.py` | guns (art-direction review) | Generates the review guns and optics procedurally (round 1: Forge, Wren, red dot in three styles; round 2: Anvil, Viper, Kestrel and the 2x / 8x scopes in shape variants), bakes one texture set each, runs the `export_weapon_glb.py` check and renders stills. See "Review guns". |
+| `make_review_guns.py` | guns (art-direction review) | Generates the review guns and optics procedurally (round 1: Forge and Wren in three styles; round 2: Anvil, Viper and Kestrel in shape variants) and the optics, bakes one texture set each, runs the `export_weapon_glb.py` check and renders stills. See "Review guns". |
 | `make_finish_data.py` | guns (finishes) | Makes what the weapon finishes need from the generated guns and optics: an edge distance map per model and `zones.json`, in `public/assets/weapons/finishes/`. The GLBs are not changed. Run it again after a gun or optic is rebuilt (`--gun arc,wren` for some of them). |
 | `make_anims.py` | animations | Builds the procedural animation set (40 clips: rifle, pistol upper-body, unarmed, crouch, movement actions) for one body and exports `gt_<m\|f>_anims_<body>.glb`: armature only, one glTF animation per clip. Optional EEVEE contact sheets. See "Animations". |
 | `smoke_test.py` | — | Builds both MPFB bases, exports them, re-imports the GLBs and checks bones, materials, height, influences and budgets. |
@@ -252,7 +252,7 @@ Change a budget in `TRI_BUDGET_LOD0` at the top of `export_glb.py`.
 ## Guns and optics
 
 Each file has one root object named like the file, with everything parented under it:
-`gt_wpn_kestrel` (first-person), `gt_wpn_kestrel_tp` (third-person), `gt_opt_reddot`.
+`gt_wpn_kestrel` (first-person), `gt_wpn_kestrel_tp` (third-person), `gt_opt_dot`.
 Select the roots and run `export_weapon_glb.py`, or from a terminal:
 
 ```bash
@@ -266,8 +266,8 @@ blender guns.blend --background --python scripts/blender/export_weapon_glb.py --
 | Rifle, first-person | 12,000 | 2048 px | 4 MB |
 | Sniper or heavy, first-person | 15,000 | 2048 px | 4 MB |
 | Any gun, third-person | 30% of first-person | 1024 px | 1 MB |
-| Red dot, holographic | 1,500 | 1024 px | 1.5 MB |
-| 2x, 4x, 8x scope | 3,000 | 1024 px | 1.5 MB |
+| Dot, ring (`dot`, `holo`) | 1,500 | 1024 px | 1.5 MB |
+| 2x, 3x, 8x scope | 3,000 | 1024 px | 1.5 MB |
 
 Required empties: first-person `socket_optic`, `socket_muzzle`, `socket_mag`,
 `socket_hand_l`, `socket_eject`; third-person `socket_muzzle`, `socket_hand_l`,
@@ -288,25 +288,25 @@ set on the GPU, splits the moving parts into their own objects, adds the sockets
 `export_weapon_glb.py` check and renders EEVEE stills.
 
 ```bash
-# round 1: Forge, Wren and the red dot in three styles
-blender --background --python scripts/blender/make_review_guns.py                              # everything: 3 models x 3 styles
+# round 1: Forge and Wren in three styles
+blender --background --python scripts/blender/make_review_guns.py                              # everything: 2 models x 3 styles
 blender --background --python scripts/blender/make_review_guns.py -- --gun forge --style a     # one gun, one style
 blender --background --python scripts/blender/make_review_guns.py -- --gun wren --style b --fast --out D:/tmp/models
 
-# round 2: Anvil, Viper, Kestrel (v1-v3) and the 2x / 8x scopes (v1-v2), all in style a
+# round 2: Anvil, Viper, Kestrel (v1-v3), all in style a
 blender --background --python scripts/blender/make_review_guns.py -- --round 2
 blender --background --python scripts/blender/make_review_guns.py -- --round 2 --gun kestrel --variant v2
 
 # round 3: Hornet, Lancer, Hush, Breach (v1-v3), all in style a
 blender --background --python scripts/blender/make_review_guns.py -- --round 3
 
-# round 4: Arc, Tally, Pike, Grinder (v1-v3) and the holo sight / 4x scope (v1-v2), all in style a
+# round 4: Arc, Tally, Pike, Grinder (v1-v3), all in style a
 blender --background --python scripts/blender/make_review_guns.py -- --round 4
 ```
 
-Options: `--round 1|2|3|4` (default 1), `--gun NAME,...|all` (round 1: `forge`, `wren`,
-`reddot`; round 2: `2x`, `8x`, `anvil`, `viper`, `kestrel`; round 3: `hornet`, `lancer`, `hush`,
-`breach`; round 4: `holo`, `4x`, `arc`, `tally`, `pike`, `grinder`), `--style a,b,c|all` (rounds
+Options: `--round 1|2|3|4` (default 1), `--gun NAME,...|all` (round 1: `forge`, `wren`;
+round 2: `anvil`, `viper`, `kestrel`; round 3: `hornet`, `lancer`, `hush`,
+`breach`; round 4: `arc`, `tally`, `pike`, `grinder`), `--style a,b,c|all` (rounds
 2 to 4 use the first one given, default `a`), `--variant v1,v2,v3|all` (rounds 2 to 4), `--out DIR`,
 `--renders DIR`, `--blend DIR` (working `.blend` files and textures), `--size PX` (2048;
 optics are capped at 1024), `--samples N` (48), `--fast` (512 px, 6 samples, for checking
@@ -314,13 +314,13 @@ shapes), `--no-render`, `--cpu`. It exits with code 1 when an export check fails
 
 | | Round 1 | Round 2 |
 | --- | --- | --- |
-| GLB + report | `review/assets/models/<style>/` | `review/assets/models/r2/<gun>/<variant>/`, optics in `r2/optics/<variant>/` |
-| Index | `review/assets/models/styles.json` | `r2/<gun>/variants.json` (a list), `r2/optics/variants.json` (`{"2x": [...], "8x": [...]}`) |
+| GLB + report | `review/assets/models/<style>/` | `review/assets/models/r2/<gun>/<variant>/` |
+| Index | `review/assets/models/styles.json` | `r2/<gun>/variants.json` (a list) |
 | Stills | `review/assets/renders/<style>_<gun>_<view>.png` | `review/assets/renders/r2/<gun>_<variant>_<view>.png` |
 | Working files | `D:/claude/greytrace-assets/blender/review` | `D:/claude/greytrace-assets/blender/review/r2` |
 
-Rounds 3 and 4 use the round-2 layout with `r3` / `r4` in place of `r2`. Round 3 has no optics
-folder; round 4's `optics/variants.json` is `{"holo": [...], "4x": [...]}`.
+Rounds 3 and 4 use the round-2 layout with `r3` / `r4` in place of `r2`. The first optics
+of rounds 1, 2 and 4 can no longer be built; what was built of them stays on the review page.
 
 Styles: `a` Graphite & Sand, `b` Olive Polymer, `c` Two-tone Tactical. Colours, which piece
 gets which material, and the per-style shape options (handguard slot pattern, slide
@@ -365,32 +365,23 @@ Sight empties:
 - `sight_eye_iron` (every gun): on the line the bullet takes, at the rear sight (the Breach: at its bead). How far the eye is
   behind it is in `iron-sights.ts`. Round 1 to 4 models from before had `sight_iron`, the eye itself.
 - `sight_mark` (every gun): on the same line, just in front of the front post; the game draws the mark here.
-- `sight_eye` (optics): on the optical axis behind the eyepiece - 80 mm behind the mount
-  centre for the red dot, 65 mm behind the eyepiece for the 2x, 76 mm for the 4x, 88 mm for the 8x, and 80 mm behind
-  the mount centre for the holo sight. An optic's
-  origin is the middle of its mount's underside; it sits on a gun's `socket_optic`.
+- `sight_eye` (optics): on the optical axis, where the eye is while aiming: 92 mm behind the glass of the dot and the ring,
+  68, 66 and 64 mm behind that of the 2x, 3x and 8x. An optic's origin is the middle of its mount's underside; it sits
+  on a gun's `socket_optic`. The scopes reach back from it, so the eyepiece hangs over the grip and the hand is in view.
 
-Lenses and reticles:
+Optics (`build_dot`, `build_holo`, `build_2x`, `build_3x`, `build_8x`; final bake only):
 
-- Red dot: object `lens`, second material `<name>_lens`. Its base colour is a small RGBA
-  texture (dark tint, alpha 0.08), the dot is an emissive texture `<name>_reticle`; both are
-  clamped (no repeat) and the UVs cover the central 8 mm. A low-alpha emissive lens washes
-  out in three.js, so the review page draws its own dot.
-- Holo sight: object `lens` is the flat window (same nearly clear material as the scopes) and
-  `reticle` is a ring, dot and four ticks just behind it, in a black material with red
-  emission (`emissiveFactor`), so it reads as lit red rather than black.
-- Scopes: object `lens` holds the eyepiece and objective discs (factor-only material, alpha
-  0.08), and the reticle is its own flat mesh object `reticle` just in front of the eyepiece
-  lens, with a plain black, fully rough, zero-specular material `<name>_reticle`. That makes
-  three materials, so the export check prints its "keep it to 1 (2 with a separate lens)"
-  warning for the scopes; that is expected.
+- `sight_glass` is the glass at the eye. Its outline is exactly the opening: the game cuts it out of the gun, the gloves
+  and the body and draws the dot, ring or lines in it (`src/game/scene/runtime/sight-glass.ts`). Keep it flat, facing the
+  eye, and nothing in front of it. There is no reticle in the models.
+- `lens` is the lens at the front of a scope, dark and glossy. With the glass that makes three materials.
+- `part_lever` (8x): the ribbed zoom ring with its lever, upright, origin on the optical axis; the game turns it.
+- Everything seen while aiming is the eyepiece: role `eyepiece`, with bevels in the brighter `edge`, and `collar()` makes
+  such a frame between two outlines. Round frames have 64 sides. What is behind the eyepiece hides behind it.
 
 Stills: `side` (orthographic, left side), `34` (three-quarter from the front right), `fp`
-(first-person hold for guns, through `sight_eye` for optics) and `sight` (down the
-iron sights). The Kestrel stills import the exported `r2/optics/v1`
-8x scope onto `socket_optic` when it exists (the Pike stills do the same with the `r4/optics/v1`
-4x), so build the optics first (the default order
-does).
+(first-person hold for guns) and `sight` (down the
+iron sights).
 
 ### Final bake
 

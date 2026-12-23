@@ -59,6 +59,7 @@ ROLE_ZONE = {
     "steel": "action", "small": "action", "knob": "action", "trigger": "action",
     "accent": "accent",
     "butt": "factory", "cavity": "factory", "dot": "factory", "rubber": "factory", "sight": "factory",
+    "eyepiece": "factory", "edge": "factory",
 }
 # Roles name a material; on these moving parts another zone fits better.
 PART_ZONE = {
@@ -235,7 +236,7 @@ def match_zones(name, meshes):
         prims = doc["meshes"][node["mesh"]]["primitives"]
         obj = built.get(node["name"])
         if obj is None or len(prims) != 1:
-            continue  # lens and reticle meshes have no finish
+            continue  # the glass of an optic has no finish
         attrs = prims[0]["attributes"]
         pos = accessor(doc, blob, attrs["POSITION"]).astype(np.float64)
         uv = accessor(doc, blob, attrs["TEXCOORD_0"]).astype(np.float64)
@@ -316,6 +317,8 @@ def main():
             failed.append(name)
         else:
             data[name] = zones
+    # Models that are gone leave nothing behind.
+    data = {name: zones for name, zones in data.items() if os.path.exists(os.path.join(WEAPONS, f"{name}.glb"))}
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(dict(sorted(data.items())), f, separators=(",", ":"))
         f.write("\n")

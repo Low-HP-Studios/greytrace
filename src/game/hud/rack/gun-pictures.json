@@ -1,5 +1,5 @@
 {
-  "version": "e383a866",
+  "version": "2aedc648",
   "guns": {
     "wren": {
       "width": 552,
@@ -53,7 +53,7 @@
         564.3,
         36.5
       ],
-      "optic": "reddot",
+      "optic": "holo",
       "irons": true
     },
     "hush": {
@@ -97,7 +97,7 @@
         366.4,
         34.4
       ],
-      "optic": "reddot",
+      "optic": "dot",
       "irons": true
     },
     "tally": {
@@ -119,7 +119,7 @@
         429.7,
         28.5
       ],
-      "optic": "4x",
+      "optic": "3x",
       "irons": true
     },
     "kestrel": {
@@ -146,48 +146,58 @@
     }
   },
   "optics": {
-    "reddot": {
-      "width": 62,
-      "height": 60,
+    "dot": {
+      "width": 51,
+      "height": 57,
       "scale": 1500,
       "mount": [
-        28,
-        52.9
+        6.3,
+        50.2
+      ]
+    },
+    "holo": {
+      "width": 64,
+      "height": 62,
+      "scale": 1500,
+      "mount": [
+        6.4,
+        55.4
       ]
     },
     "8x": {
-      "width": 508,
-      "height": 99,
+      "width": 450,
+      "height": 100,
       "scale": 1500,
       "mount": [
-        230.5,
-        92.5
+        181.4,
+        93.6
       ]
     },
     "2x": {
-      "width": 157,
+      "width": 128,
       "height": 79,
       "scale": 1500,
       "mount": [
-        77.9,
-        72.7
+        139.3,
+        72.8
       ]
     },
-    "4x": {
-      "width": 290,
-      "height": 87,
+    "3x": {
+      "width": 293,
+      "height": 85,
       "scale": 1500,
       "mount": [
-        140.5,
-        80.5
+        165.9,
+        78.6
       ]
     }
   },
   "sources": {
-    "public/assets/weapons/finishes/gt_fin_opt_2x.webp": "a8d995fc69",
-    "public/assets/weapons/finishes/gt_fin_opt_4x.webp": "31f2117d97",
-    "public/assets/weapons/finishes/gt_fin_opt_8x.webp": "8bbbc950a9",
-    "public/assets/weapons/finishes/gt_fin_opt_reddot.webp": "07cc05d222",
+    "public/assets/weapons/finishes/gt_fin_opt_2x.webp": "eb5298997f",
+    "public/assets/weapons/finishes/gt_fin_opt_3x.webp": "150ab6b2d1",
+    "public/assets/weapons/finishes/gt_fin_opt_8x.webp": "b4ef859238",
+    "public/assets/weapons/finishes/gt_fin_opt_dot.webp": "c17f29a331",
+    "public/assets/weapons/finishes/gt_fin_opt_holo.webp": "0425962625",
     "public/assets/weapons/finishes/gt_fin_wpn_anvil.webp": "a08a6e4711",
     "public/assets/weapons/finishes/gt_fin_wpn_arc.webp": "b6659b458a",
     "public/assets/weapons/finishes/gt_fin_wpn_breach.webp": "198775669b",
@@ -201,11 +211,12 @@
     "public/assets/weapons/finishes/gt_fin_wpn_tally.webp": "7e1c61d628",
     "public/assets/weapons/finishes/gt_fin_wpn_viper.webp": "e459e4af8c",
     "public/assets/weapons/finishes/gt_fin_wpn_wren.webp": "fc261209f6",
-    "public/assets/weapons/finishes/zones.json": "63df6f87cc",
-    "public/assets/weapons/gt_opt_2x.glb": "e295a10347",
-    "public/assets/weapons/gt_opt_4x.glb": "175e943abd",
-    "public/assets/weapons/gt_opt_8x.glb": "20a4830fae",
-    "public/assets/weapons/gt_opt_reddot.glb": "4052b1babb",
+    "public/assets/weapons/finishes/zones.json": "df37046be6",
+    "public/assets/weapons/gt_opt_2x.glb": "12901faf21",
+    "public/assets/weapons/gt_opt_3x.glb": "32fd3ddbc8",
+    "public/assets/weapons/gt_opt_8x.glb": "51cd4e2b09",
+    "public/assets/weapons/gt_opt_dot.glb": "4ffa8fe54a",
+    "public/assets/weapons/gt_opt_holo.glb": "4f3ad8883d",
     "public/assets/weapons/gt_wpn_anvil.glb": "9533375df2",
     "public/assets/weapons/gt_wpn_arc.glb": "bf0513385a",
     "public/assets/weapons/gt_wpn_breach.glb": "813faa82b4",
@@ -219,7 +230,7 @@
     "public/assets/weapons/gt_wpn_tally.glb": "8550abc504",
     "public/assets/weapons/gt_wpn_viper.glb": "28fa03db9a",
     "public/assets/weapons/gt_wpn_wren.glb": "abdbe107e3",
-    "public/assets/weapons/weapons.json": "dec5bacc36",
+    "public/assets/weapons/weapons.json": "98f2c08039",
     "review/pictures/main.ts": "76d0ebe69c",
     "src/game/scene/day-environment.ts": "c55687bcf4",
     "src/game/weapons/finishes/catalog.ts": "9c5d093842",
