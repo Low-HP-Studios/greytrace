@@ -399,6 +399,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         weaponAlignment={settings.weaponAlignment}
         movement={settings.movement}
         loadout={settings.loadout}
+        suit={settings.suit}
         targetColor={settings.targetColor}
         targetStore={targetStore}
         targetVisualRegistryRef={targetVisualRegistryRef}

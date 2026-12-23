@@ -1,3 +1,4 @@
+import type { SuitChoice } from './suits/catalog';
 import type { WeaponLoadout } from './weapons/catalog';
 export type PixelRatioScale = 0.5 | 0.75 | 1;
 export type StressModeCount = 0 | 50 | 100 | 200;
@@ -286,6 +287,8 @@ export type GameSettings = {
   targetColor: TargetColor;
   movement: MovementProfileSettings;
   loadout: WeaponLoadout;
+  /** What the player's body wears; cosmetic. */
+  suit: SuitChoice;
   fpsCap: FpsCap;
   windowMode: WindowMode;
 };

@@ -174,6 +174,7 @@ import { publishLoadoutHud } from "../hud/loadout-hud-store";
 import { StanceTracker } from "../hud/stance";
 import { TARGET_RULES } from "../target-health";
 import { ADS_READY_T } from "../weapons/ads";
+import type { SuitChoice } from "../suits/catalog";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import {
   type FirstPersonBody,
@@ -262,6 +263,7 @@ type GameplayRuntimeProps = {
   weaponAlignment: WeaponAlignmentOffset;
   movement: MovementProfileSettings;
   loadout: WeaponLoadout;
+  suit: SuitChoice;
   targetColor: TargetColor;
   targetStore: TargetStore;
   targetVisualRegistryRef: MutableRefObject<Map<string, TargetVisualHandle>>;
@@ -406,6 +408,7 @@ export const GameplayRuntime = forwardRef<
   weaponAlignment,
   movement,
   loadout,
+  suit,
   targetColor,
   targetStore,
   targetVisualRegistryRef,
@@ -909,6 +912,11 @@ export const GameplayRuntime = forwardRef<
       fpBodyRef.current = null;
     };
   }, [characterModel]);
+
+  // Only values of a shader the body always has, so a change in the menu costs nothing.
+  useEffect(() => {
+    fpBodyRef.current?.suit.wear(suit);
+  }, [characterModel, suit]);
 
   useEffect(() => {
     audioRef.current.setVolumes(audioVolumes);
