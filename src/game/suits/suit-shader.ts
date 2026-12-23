@@ -134,7 +134,9 @@ vec3 gtSuit(vec3 skin) {
       // The sleeve is set in along a slanted seam from the collar to the armpit.
       vec2 armpit = vec2(gtSuitArm[0].x - 0.046, gtSuitArm[0].y - 0.150), throat = vec2(0.060, neck + 0.01);
       vec2 cut = normalize(armpit - throat);
-      float sleeve = dot(p.xy - throat, vec2(-cut.y, cut.x)), down = dot(p.xy - throat, cut);
+      float seam = dot(p.xy - throat, vec2(-cut.y, cut.x)), down = dot(p.xy - throat, cut);
+      // Under the armpit it turns to the back, or a wide hip would count as sleeve again.
+      float sleeve = -gtBoth(-seam, armpit.y - 0.050 - p.y, 0.030);
       float onSleeve = gsIn(-sleeve), onTrunk = 1.0 - onSleeve;
 
       // Side panels, cut in at the waist.
@@ -148,7 +150,7 @@ vec3 gtSuit(vec3 skin) {
 
       // The recoil patch, along the seam in front of the right shoulder.
       float front = gsIn(-0.03 - p.z) * step(vGtRest.x, 0.0);
-      float butt = gtBox(vec2(sleeve + 0.036, down - 0.112), vec2(0.029, 0.052), 0.014);
+      float butt = gtBox(vec2(seam - 0.006, down - 0.108), vec2(0.029, 0.052), 0.014);
       gsPanel(butt, front, trim, 0.0012);
       ribs = 0.8 * gsIn(butt) * front;
       piping *= 1.0 - gsIn(butt) * front;
@@ -248,13 +250,16 @@ vec3 gtSuit(vec3 skin) {
   }
 
   // The pattern, on the main cloth only.
-  float light = 1.0;
   if (gtSuitPattern == 2) {
     float level = clamp((floor(depth) - 4.0) / 7.0, 0.0, 1.0);
     float major = 1.0 - step(0.5, mod(floor(depth + 0.5), 3.0));
     float line = abs(fract(depth + 0.5) - 0.5) / depthStep * gtPixel;
-    vec3 chart = mix(main, tone, level);
-    chart = mix(chart, mix(tone, accent, major * 0.8), gsLine(line, mix(0.0006, 0.0013, major)) * mix(0.6, 0.95, major));
+    // The accent only draws lines on cloth much darker than itself; on pale cloth they are inked.
+    vec3 light = vec3(0.21, 0.72, 0.07);
+    bool pale = dot(accent, light) < 2.0 * dot(main, light);
+    vec3 ink = pale ? mix(tone, panel, 0.35 + 0.65 * major) : mix(tone, accent, major * 0.8);
+    vec3 chart = mix(main, tone, pale ? level * 0.45 : level);
+    chart = mix(chart, ink, gsLine(line, mix(0.0006, 0.0013, major)) * mix(0.6, 0.95, major));
     gsColor = mix(gsColor, chart, gsCloth);
   } else {
     vec2 laid = gsPattern(p, q) * gsCloth;
