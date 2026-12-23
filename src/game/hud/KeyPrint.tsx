@@ -12,9 +12,8 @@ const SMALL_SIGNS: Record<string, number> = {
   Period: -0.3,
 };
 
-/** What is printed on a key, for a key cap in the HUD: tiny signs are drawn larger. */
-export function KeyPrint({ code }: { code: string }) {
-  const print = formatKeyCode(code);
+/** What is printed on a key, for a key cap in the HUD and the gun rack: tiny signs are drawn larger. */
+export function KeyPrint({ code, print = formatKeyCode(code) }: { code: string; print?: string }) {
   if (!(code in SMALL_SIGNS)) return print;
   return (
     <span className="key-sign" style={{ "--key-sign-drop": `${SMALL_SIGNS[code]}em` } as CSSProperties}>

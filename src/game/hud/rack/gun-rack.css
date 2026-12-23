@@ -104,9 +104,12 @@
 }
 
 .gt-rack-wall header kbd {
-  display: inline-block;
+  display: inline-grid;
+  place-items: center;
   min-width: 1.65em;
-  padding: 0.05em 0.38em;
+  height: 1.55em;
+  padding: 0 0.38em;
+  vertical-align: middle;
   border: 1px solid var(--gt-line-strong);
   background: rgba(14, 16, 18, 0.6);
   font: 600 1em / 1.35 var(--gt-font-ui);

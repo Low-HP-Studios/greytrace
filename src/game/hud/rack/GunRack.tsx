@@ -11,6 +11,7 @@ import {
   withLoadoutFinish,
 } from "../../weapons/catalog";
 import type { FinishId } from "../../weapons/finishes/catalog";
+import { KeyPrint } from "../KeyPrint";
 import { useKeyNames } from "./key-names";
 import { type Pick, PickHistory } from "./pick-history";
 import { preloadFinishPictures, preloadRackPictures } from "./preload-pictures";
@@ -19,7 +20,6 @@ import {
   getSlotKeys,
   GUN_BY_KEY,
   LOADOUT_SLOT,
-  LOADOUT_SLOTS,
   RACK_KEY,
   UNDO_KEY,
   WEAPON_SLOT,
@@ -218,7 +218,7 @@ export const GunRack = memo(function GunRack({
 
   const carriedGun = loadout[LOADOUT_SLOT[panelSlot]];
   const shownGun = look ?? carriedGun;
-  const keyCaps = LOADOUT_SLOTS.map((slot) => keyNames(slotKeys[slot]));
+  const keyCap = (code: string) => <kbd><KeyPrint code={code} print={keyNames(code)} /></kbd>;
 
   return (
     <div
@@ -240,9 +240,9 @@ export const GunRack = memo(function GunRack({
         <header>
           <h1>Gun rack</h1>
           <p>
-            <span><kbd>{keyCaps[0]}</kbd> <kbd>{keyCaps[1]}</kbd> Take in hand</span>
-            {undo ? <span><kbd>{keyNames(UNDO_KEY)}</kbd> Undo</span> : null}
-            <span><kbd>{keyNames(RACK_KEY)}</kbd> Back to the range</span>
+            <span>{keyCap(slotKeys.primary)} {keyCap(slotKeys.sidearm)} Take in hand</span>
+            {undo ? <span>{keyCap(UNDO_KEY)} Undo</span> : null}
+            <span>{keyCap(RACK_KEY)} Back to the range</span>
           </p>
         </header>
         <RackWall
