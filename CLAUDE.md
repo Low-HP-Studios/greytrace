@@ -14,7 +14,7 @@ pnpm lint             # eslint .
 pnpm preview          # preview the Vite web build
 ```
 
-Package manager is `pnpm`. `pnpm test` covers the rules that run without a browser (session, target health, weapon timing, movement, recoil, bots, clock, random numbers) with Node's own test runner; `scripts/load-module.mjs` loads the TypeScript through Vite. All files run in one process, so put `beforeEach` and `afterEach` inside a `describe()`: outside one they run for the tests of every file. A test fails after 20 s and the run stops after 2 minutes. How the game plays and looks is checked in the browser, see the behaviour probe below.
+Package manager is `pnpm`. `pnpm test` covers the rules that run without a browser (session, saved settings, target health, weapon timing, movement, recoil, bots, clock, random numbers) with Node's own test runner; `scripts/load-module.mjs` loads the TypeScript through Vite. All files run in one process, so put `beforeEach` and `afterEach` inside a `describe()`: outside one they run for the tests of every file. A test fails after 20 s and the run stops after 2 minutes. How the game plays and looks is checked in the browser, see the behaviour probe below.
 
 ## Architecture
 
