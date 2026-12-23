@@ -436,11 +436,14 @@ export class WeaponSystem {
     this.switchToSlot = slotId;
 
     if (shown && this.rechamberUntilMs > nowMs) {
-      this.cutBolt = {
-        slot: shown,
-        doneMs: nowMs - this.rechamberStartedAtMs,
-        durationMs: this.rechamberUntilMs - this.rechamberStartedAtMs,
-      };
+      // After the last shot the reload works the bolt, and it starts anew.
+      if (this.getSlotById(shown).magAmmo > 0) {
+        this.cutBolt = {
+          slot: shown,
+          doneMs: nowMs - this.rechamberStartedAtMs,
+          durationMs: this.rechamberUntilMs - this.rechamberStartedAtMs,
+        };
+      }
       this.clearRechamber();
     }
     this.cancelReload();

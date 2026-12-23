@@ -333,6 +333,27 @@ test("a bolt cycle cut by a switch goes on when the gun is back", () => {
   }
 });
 
+test("after the last shot a cut bolt cycle is not picked up again: the reload works the bolt", () => {
+  for (const id of ["pike", "kestrel"]) {
+    const range = hold(id);
+    const { weapon } = range;
+    weapon.equipSlotWithWeapon("slotB", "wren", { infiniteReserveAmmo: true });
+    while (range.ammo() > 0) {
+      click(range);
+      range.run(20);
+    }
+    range.run(100);
+    weapon.setActiveSlot("slotB", range.now);
+    range.run(50);
+    weapon.setActiveSlot("slotA", range.now);
+    range.run(50);
+    assert.equal(weapon.getBoltElapsedMs(range.now), Infinity, id);
+    range.run(50);
+    assert.ok(weapon.isReloading(range.now), id);
+    assert.equal(weapon.getSniperRechamberState(range.now).active, false, id);
+  }
+});
+
 test("a gun just drawn is not held up by the other gun's last shot", () => {
   const range = holdTwo("kestrel");
   click(range);

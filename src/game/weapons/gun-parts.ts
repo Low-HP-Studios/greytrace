@@ -295,7 +295,9 @@ export class GunPartAnimator {
     for (const dry of dryFires) {
       if (dry.weaponId === parts.id) this.lastDryFireMs = dry.timestamp;
     }
-    if (!Number.isFinite(this.lastShotMs) && !Number.isFinite(this.lastDryFireMs) && reload === null && !(boltElapsedMs! < Infinity)) {
+    // An empty pistol is also drawn with its slide back.
+    const slideLocked = magEmpty && parts.profile.slideLocks;
+    if (!Number.isFinite(this.lastShotMs) && !Number.isFinite(this.lastDryFireMs) && reload === null && !slideLocked && !(boltElapsedMs! < Infinity)) {
       resetGunParts(parts);
       return;
     }
@@ -335,17 +337,20 @@ export class GunPartAnimator {
         // After its last shot a bolt action is worked once, by the reload. With
         // rounds left the reload leaves the bolt alone and the shot's stroke runs on.
         back = rig.style === "boltAction" && reload.empty ? reload.bolt : Math.max(back, reload.bolt);
-      } else if (profile.slideLocks && magEmpty && since >= recoilBackMs) {
-        // Slide lock: the slide stays back after the shot that emptied the magazine.
-        back = 1;
+      }
+      if (slideLocked && since >= recoilBackMs) {
+        // Slide lock: the slide stays back after the shot that emptied the
+        // magazine. A reload works it; one cut short leaves it back again.
+        back = reload ? Math.max(back, reload.bolt + reload.release) : 1;
       }
       slideBack(parts.bolt, back * profile.boltTravel);
       if (rig.boltLift > 0) rotateAbout(parts.bolt, Z_AXIS, -(reload ? reload.boltLift : 0) * rig.boltLift);
     }
 
-    // Pump: racked after each shot; after the last one only at the end of its reload.
+    // Pump: racked after each shot; after the last one only at the end of its
+    // reload, also when a switch cuts that reload short.
     if (parts.pump) {
-      const pump = reload?.empty ? reload.pump : stroke(since, BREACH_PUMP);
+      const pump = reload?.empty ? reload.pump : magEmpty ? 0 : stroke(since, BREACH_PUMP);
       slideBack(parts.pump, pump * profile.pumpTravel);
     }
 
