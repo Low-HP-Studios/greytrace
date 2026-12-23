@@ -201,6 +201,13 @@ export type SignBoard = {
  * 20 m out, seen from the firing line.
  */
 const RANGE_LANE: Rect = { minX: -33.5, maxX: 33.5, minZ: -76, maxZ: FIRING_LINE_Z };
+/** The wall behind the dummies; its far side looks out to sea (WallNote.tsx). */
+export const RANGE_BACKSTOP: Rect = {
+  minX: RANGE_LANE.minX - WALL_THICKNESS,
+  maxX: RANGE_LANE.maxX + WALL_THICKNESS,
+  minZ: RANGE_LANE.minZ - WALL_THICKNESS,
+  maxZ: RANGE_LANE.minZ,
+};
 /**
  * The dividers start a little ahead of the firing line, so running sideways
  * from a spawn leads into the next area and not into the end of a wall.
@@ -208,13 +215,7 @@ const RANGE_LANE: Rect = { minX: -33.5, maxX: 33.5, minZ: -76, maxZ: FIRING_LINE
 const DIVIDER_START_Z = FIRING_LINE_Z - 1;
 /** The walls right and left of the range also bound the bot arena and the drone field. */
 const RANGE_LANE_VOLUMES: BlockingVolume[] = [
-  wall(
-    RANGE_LANE.minX - WALL_THICKNESS,
-    RANGE_LANE.maxX + WALL_THICKNESS,
-    RANGE_LANE.minZ - WALL_THICKNESS,
-    RANGE_LANE.minZ,
-    BACKSTOP_HEIGHT,
-  ),
+  wall(RANGE_BACKSTOP.minX, RANGE_BACKSTOP.maxX, RANGE_BACKSTOP.minZ, RANGE_BACKSTOP.maxZ, BACKSTOP_HEIGHT),
   wall(RANGE_LANE.minX - WALL_THICKNESS, RANGE_LANE.minX, RANGE_LANE.minZ, DIVIDER_START_Z, LANE_WALL_HEIGHT),
   wall(RANGE_LANE.maxX, RANGE_LANE.maxX + WALL_THICKNESS, RANGE_LANE.minZ, DIVIDER_START_Z, LANE_WALL_HEIGHT),
 ];
