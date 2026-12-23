@@ -41,7 +41,7 @@ const AT_ARMS_LENGTH = 0.32;
 
 export const IRON_SIGHTS: Readonly<Record<WeaponId, IronSight>> = {
   wren: { name: "Cup", eyeRelief: AT_ARMS_LENGTH, marks: [bar(-1.9, 1.9, -4.6, 0)] },
-  hornet: { name: "Feelers", eyeRelief: AT_ARMS_LENGTH, marks: [bar(-4, 4, -2.8, 0)] },
+  hornet: { name: "Feelers", eyeRelief: AT_ARMS_LENGTH, marks: [bar(-4, 4, -3.2, 0)] },
   anvil: { name: "Fangs", eyeRelief: AT_ARMS_LENGTH, marks: [bar(-1.4, 1.4, -14, 0)] },
   lancer: {
     name: "Brackets",
