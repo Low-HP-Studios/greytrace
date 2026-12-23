@@ -10,7 +10,7 @@
 - Collision resolution (XZ plane, circle vs AABB)
 - TPS camera orbit (over-the-shoulder, PUBG-style)
 - ADS zoom (right-click hold, smooth interpolation)
-- Action keys (`F` pickup, `G` drop, `R` reset targets)
+- Action keys (`1` primary, `2` sidearm, `3` or `X` unarmed, `R` reload, `T` reset targets)
 - Trigger state for firing (left-click)
 - Pointer lock management (standard Chromium API)
 
@@ -90,7 +90,7 @@
 ### Current behavior
 
 - Two weapons: rifle (auto) and sniper (semi-auto with rechamber)
-- Switch with 1/2 keys
+- Switch with 1/2, empty hands with 3 or X; the last key pressed wins at once
 - No ammo/reload
 
 ### Future ideas
@@ -109,7 +109,7 @@
 - Ray hit tests against target hit spheres (center at chest height)
 - Hit flash (red body flash for 180ms)
 - Destruction: disabled at 0 HP, respawn at full HP after 2 seconds
-- Manual reset via `R` key (all targets back to full HP)
+- Manual reset via `T` key (all targets back to full HP)
 
 ### Target layout
 
