@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { WeaponLoadoutState, WeaponReloadState, WeaponSlotId, WeaponSwitchState } from "../Weapon";
 import type { WeaponId } from "../weapons/catalog";
+import type { Stance } from "./stance";
 
 /**
  * What the gun block and the stance sign show (GunHud.tsx, StanceSign.tsx).
@@ -9,8 +10,6 @@ import type { WeaponId } from "../weapons/catalog";
  * the waiting line by itself from `wait`, so a switch or a reload costs one
  * render at its start and one at its end.
  */
-
-export type Stance = "stand" | "walk" | "crouch" | "slide";
 
 export type HudGun = Readonly<{ gun: WeaponId | null; rounds: number; magazine: number }>;
 
@@ -27,6 +26,8 @@ export type LoadoutHud = Readonly<{
   /** A switch or a reload. The bolt has its own ring (RechamberRing.tsx). */
   wait: GunWait | null;
   stance: Stance;
+  /** The walk toggle is on, also while standing still. */
+  walkOn: boolean;
 }>;
 
 const NO_GUN: HudGun = { gun: null, rounds: 0, magazine: 0 };
@@ -40,6 +41,7 @@ let hud: LoadoutHud = {
   slotB: NO_GUN,
   wait: null,
   stance: "stand",
+  walkOn: false,
 };
 const listeners = new Set<() => void>();
 
@@ -56,6 +58,7 @@ export function publishLoadoutHud(
   switching: WeaponSwitchState,
   reload: WeaponReloadState,
   stance: Stance,
+  walkOn: boolean,
   nowMs: number,
 ) {
   const wanted = switching.toSlot;
@@ -79,16 +82,18 @@ export function publishLoadoutHud(
   const slotB = nextGun(hud.slotB, loadout.slotB);
   if (
     wanted === hud.wanted && wait === hud.wait && stance === hud.stance &&
+    walkOn === hud.walkOn &&
     slotA === hud.slotA && slotB === hud.slotB
   ) {
     return;
   }
-  hud = { wanted, lastGun: wanted ?? hud.lastGun, slotA, slotB, wait, stance };
+  hud = { wanted, lastGun: wanted ?? hud.lastGun, slotA, slotB, wait, stance, walkOn };
   for (const listener of listeners) listener();
 }
 
 export const getLoadoutHud = () => hud;
 const getStance = () => hud.stance;
+const getWalkOn = () => hud.walkOn;
 
 export function subscribeLoadoutHud(listener: () => void) {
   listeners.add(listener);
@@ -99,3 +104,4 @@ export function subscribeLoadoutHud(listener: () => void) {
 
 export const useLoadoutHud = () => useSyncExternalStore(subscribeLoadoutHud, getLoadoutHud);
 export const useStance = () => useSyncExternalStore(subscribeLoadoutHud, getStance);
+export const useWalkOn = () => useSyncExternalStore(subscribeLoadoutHud, getWalkOn);

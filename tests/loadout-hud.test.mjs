@@ -7,6 +7,7 @@ const { WeaponSystem } = await loadModule("/src/game/Weapon.ts");
 const { getLoadoutHud, publishLoadoutHud, subscribeLoadoutHud } = await loadModule(
   "/src/game/hud/loadout-hud-store.ts",
 );
+const { StanceTracker } = await loadModule("/src/game/hud/stance.ts");
 
 const camera = new THREE.PerspectiveCamera();
 camera.updateMatrixWorld();
@@ -23,12 +24,13 @@ function carry(primary = "arc", sidearm = "wren") {
   const range = {
     weapon,
     stance: "stand",
+    walkOn: false,
     frame() {
       now += FRAME_MS;
       const switching = weapon.getSwitchState(now);
       weapon.update(FRAME_MS / 1000, now, camera);
       publishLoadoutHud(
-        weapon.getLoadoutState(), switching, weapon.getReloadState(now), range.stance, now,
+        weapon.getLoadoutState(), switching, weapon.getReloadState(now), range.stance, range.walkOn, now,
       );
       return getLoadoutHud();
     },
@@ -127,8 +129,45 @@ test("nothing is written while nothing changes", () => {
   range.stance = "crouch";
   range.run(1000);
   assert.equal(writes, 1);
+  range.walkOn = true;
+  range.run(1000);
+  assert.equal(writes, 2);
   // Through a whole switch: its start and its end.
   range.weapon.setActiveSlot("slotB", now);
   range.run(1000);
-  assert.equal(writes, 3);
+  assert.equal(writes, 4);
+});
+
+/** The figures shown over `steps` of [ms, speed, walkOn], at 60 frames a second, without repeats. */
+function figures(...steps) {
+  const tracker = new StanceTracker();
+  const seen = [];
+  for (const [ms, speed, walkOn = false] of steps) {
+    for (let left = ms; left > 0; left -= FRAME_MS) {
+      now += FRAME_MS;
+      const stance = tracker.next(false, false, walkOn, speed, now);
+      if (seen.at(-1) !== stance) seen.push(stance);
+    }
+  }
+  return seen;
+}
+
+test("the figure follows the body: still, jog, slow walk", () => {
+  assert.deepEqual(figures([500, 0], [500, 5.6], [500, 0]), ["stand", "run", "stand"]);
+  // The walk toggle alone does not walk.
+  assert.deepEqual(figures([500, 0, true], [500, 2, true], [500, 0, true]), ["stand", "walk", "stand"]);
+  assert.deepEqual(figures([500, 5.6], [500, 2, true], [500, 7.6]), ["run", "walk", "run"]);
+});
+
+test("a short stop or a turn round does not flicker", () => {
+  assert.deepEqual(figures([500, 5.6], [150, 0], [500, 5.6], [100, 0.3], [500, 5.6]), ["run"]);
+  assert.deepEqual(figures([500, 2, true], [150, 0, true], [500, 2, true]), ["walk"]);
+});
+
+test("slide and crouch show at once, moving or not", () => {
+  const tracker = new StanceTracker();
+  assert.equal(tracker.next(true, true, false, 9, 1000), "slide");
+  assert.equal(tracker.next(false, true, false, 3, 1016), "crouch");
+  assert.equal(tracker.next(false, false, false, 3, 1032), "run");
+  assert.equal(tracker.next(false, true, true, 0, 1048), "crouch");
 });

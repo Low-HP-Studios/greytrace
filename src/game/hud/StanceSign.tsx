@@ -1,21 +1,31 @@
 import { memo } from "react";
-import { formatKeyCode } from "../settings-labels";
-import { type Stance, useStance } from "./loadout-hud-store";
+import { KeyPrint } from "./KeyPrint";
+import { useStance, useWalkOn } from "./loadout-hud-store";
+import type { Stance } from "./stance";
 import "./stance-sign.css";
 
-/** Our own figures, from the side and heading right: legs and arms as strokes, the trunk as a thick one. */
+/** Our own figures, heading right: legs and arms as strokes, the trunk as a thick one. */
 const FIGURES: Record<Stance, { head: [x: number, y: number]; trunk: string; legs: string; arms: string }> = {
+  // From the front, at rest: the only one that is the same on both sides.
   stand: {
+    head: [28, 8],
+    trunk: "M28 20.5V31",
+    legs: "M25.2 33 23.6 52.5M30.8 33 32.4 52.5",
+    arms: "M21.6 19.5 18.6 26 18 33M34.4 19.5 37.4 26 38 33",
+  },
+  // Upright, a short step, arms hanging.
+  walk: {
     head: [28.5, 8],
     trunk: "M28 20.5 27.5 30",
-    legs: "M29.3 33 30.5 43 30 52.5M25.8 33 25 43 22.5 52.5",
-    arms: "M31.5 19.5 35 27 40 24.5",
+    legs: "M28.5 33 32 42.5 36.5 52.5M26.5 33 25 43 18.5 51.5",
+    arms: "M31 19.5 34.5 26.5 38.5 31.5M25 19.5 21.5 26.5 20 33",
   },
-  walk: {
-    head: [29.5, 8],
-    trunk: "M28.5 20.5 27 30",
-    legs: "M28.5 33 35 41.5 39.5 52M25.5 33 21 42.5 11.5 50.5",
-    arms: "M31.5 19.5 35.5 27 41 25M25 19.5 19.5 27.5",
+  // Leaning in, a knee high, a foot thrown back, elbows bent.
+  run: {
+    head: [37, 8.5],
+    trunk: "M32 20 26.5 30",
+    legs: "M28 32.5 39.5 36 38 47.5M25 33 20.5 43.5 7.5 45",
+    arms: "M34.5 19.5 40 28 48.5 23.5M28.5 18 17.5 19.5 14 28.5",
   },
   crouch: {
     head: [31.5, 20],
@@ -31,33 +41,48 @@ const FIGURES: Record<Stance, { head: [x: number, y: number]; trunk: string; leg
   },
 };
 const STANCES = Object.keys(FIGURES) as Stance[];
-const WORDS: Record<Stance, string> = { stand: "Stand", walk: "Walk", crouch: "Crouch", slide: "Slide" };
+const WORDS: Record<Stance, string> = {
+  stand: "Stand",
+  walk: "Walk",
+  run: "Run",
+  crouch: "Crouch",
+  slide: "Slide",
+};
+/** The same strokes, wide and faint to narrow and dark, are the soft shadow: a CSS filter could freeze its first frame. */
+const LAYERS = ["shade-4", "shade-3", "shade-2", "shade-1", "body"] as const;
 
 /**
- * How the player stands, bottom middle: quiet while standing or running, solid
- * otherwise. The figures differ in height and direction, so no colour is
- * needed. A change shows at once, with its word for a moment; walk is a toggle
- * and keeps its key in the corner for as long as it is on.
+ * What the player's body does, lower left, without a ground: the figures carry
+ * their own dark edge. A change shows at once. Crouch, slide and the walk key
+ * also say their word for a moment; walk is a toggle, so its key stays beside
+ * the figure for as long as it is on, also while standing still.
  */
 export const StanceSign = memo(function StanceSign({ walkKey }: { walkKey: string }) {
   const stance = useStance();
-  const key = walkKey === "" ? "" : formatKeyCode(walkKey);
+  const low = stance === "crouch" || stance === "slide";
+  const walkOn = useWalkOn() && !low;
+  const word = low ? WORDS[stance] : walkOn ? WORDS.walk : null;
   return (
-    <div className={`stance-sign is-${stance}`} role="img" aria-label={WORDS[stance]}>
+    <div className="stance-sign" data-stance={stance} role="img" aria-label={WORDS[stance]}>
       {STANCES.map((id) => {
         const { head, trunk, legs, arms } = FIGURES[id];
         return (
           <svg key={id} className={`stance-sign__${id}${id === stance ? " is-on" : ""}`} viewBox="0 0 56 56">
-            <circle cx={head[0]} cy={head[1]} r="5.6" />
-            <path strokeWidth="10" d={trunk} />
-            <path strokeWidth="6.2" d={legs} />
-            <path strokeWidth="4.4" d={arms} />
+            {LAYERS.map((layer) => (
+              <g key={layer} className={`stance-sign__${layer}`}>
+                <circle className="head" cx={head[0]} cy={head[1]} r="5.6" />
+                <path className="trunk" d={trunk} />
+                <path className="legs" d={legs} />
+                <path className="arms" d={arms} />
+              </g>
+            ))}
           </svg>
         );
       })}
-      {/* The corner beside the figure's head has room for a letter, not for "L-Shift". */}
-      {stance === "walk" && key.length <= 2 ? <kbd>{key}</kbd> : null}
-      {stance === "stand" ? null : <em key={stance}>{WORDS[stance]}</em>}
+      <span className="stance-sign__note">
+        {walkOn && walkKey !== "" ? <kbd><KeyPrint code={walkKey} /></kbd> : null}
+        {word ? <em key={word}>{word}</em> : null}
+      </span>
     </div>
   );
 });
