@@ -149,7 +149,7 @@
 - CPU: main-thread time of the r3f frame against the time between frames (`scene/runtime/frame-meter.ts`)
 - GPU: timer queries around the draws, against the same time, about twice a second (`scene/runtime/gpu-frame-timer.ts`); left out where the browser has none
 - Both are the game's own load, not the PC's. Not counted: the browser's own compositing and the antialiasing resolve
-- Orange marks a problem only: FPS well under the cap or the display's rate, visible hitches, and the side (CPU or GPU) that fills the frame meanwhile
+- Orange marks a problem only: FPS well under the cap or the display's rate (read in the menu, `scene/runtime/display-rate.ts`), visible hitches, and the side (CPU or GPU) that fills the frame meanwhile
 - Spawn render stress boxes (50/100/200)
 
 ### Current limitations
