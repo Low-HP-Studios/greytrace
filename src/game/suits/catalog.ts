@@ -54,7 +54,7 @@ export const SUIT_COLORS: readonly SuitColors[] = [
   { id: "sailcloth", name: "Sailcloth", main: "#bdb5a4", tone: "#7d7668", panel: "#403f3d", trim: "#242322", accent: "#c9831f", sole: "#7d5b3c" },
   { id: "oilskin", name: "Oilskin", main: "#a87c22", tone: "#6f5216", panel: "#312e2a", trim: "#1c1a18", accent: "#ece2c6", sole: "#cfc6b0" },
   { id: "bottle", name: "Bottle", main: "#2f4a34", tone: "#627c5c", panel: "#1f2a20", trim: "#141813", accent: "#c4a35c", sole: "#cbbf9d" },
-  { id: "celadon", name: "Celadon", main: "#959d84", tone: "#626a52", panel: "#43352b", trim: "#29211c", accent: "#d3b05c", sole: "#7a5a3a" },
+  { id: "celadon", name: "Celadon", main: "#959d84", tone: "#626a52", panel: "#34382f", trim: "#20221c", accent: "#d3b05c", sole: "#7a5a3a" },
   { id: "dune", name: "Dune", main: "#97866a", tone: "#5a4c3c", panel: "#43452f", trim: "#292a21", accent: "#d9772f", sole: "#c4b79a" },
 ];
 
