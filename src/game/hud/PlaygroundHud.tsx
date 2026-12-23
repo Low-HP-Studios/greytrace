@@ -13,7 +13,7 @@ import "./playground-hud.css";
 /**
  * Playground overlay: the course timer (start/checkpoints/finish, best time;
  * internal content only), short toasts, and the help list (H): which areas are
- * on, the gun picker and bot settings.
+ * on, the gun rack and bot settings.
  * Reads the playground store; the running timer ticks on its own animation
  * frame.
  */

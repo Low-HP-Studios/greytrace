@@ -17,6 +17,8 @@ type CombatHudProps = {
   visible: boolean;
   /** Markers, numbers and the crosshair are dropped while paused and start fresh. */
   paused: boolean;
+  /** The rounds of the gun in hand, also beside the open gun rack. */
+  gunsShown: boolean;
   isAimingDownSight: boolean;
   /** The settings window: it sits above the scope, in the middle of the screen. */
   children?: ReactNode;
@@ -29,6 +31,7 @@ export function CombatHud({
   statsBar,
   visible,
   paused,
+  gunsShown,
   isAimingDownSight,
   children,
 }: CombatHudProps) {
@@ -117,7 +120,7 @@ export function CombatHud({
           {children}
         </div>
 
-        {visible && !paused ? (
+        {visible && gunsShown ? (
           <TrainerHud player={player} visible />
         ) : null}
 

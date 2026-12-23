@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { sharedAudioManager } from "../../Audio";
 import { gameNow } from "../../game-clock";
 import { INTERNAL_CONTENT } from "../../internal";
-import { openGunPicker } from "../../session";
+import { openGunRack } from "../../session";
 import type { ExperiencePhase } from "../../types";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import {
@@ -35,7 +35,7 @@ import {
 import { stepBotDifficulty, switchPlaygroundSection } from "./sections";
 
 /**
- * Playground glue inside the canvas: the keys (H help, B gun picker, N bot
+ * Playground glue inside the canvas: the keys (H help, B gun rack, N bot
  * difficulty), the sections (the spawn's section starts on; walking into an
  * area turns its section on, leaving it turns it off; shots on the activator
  * plates switch it by hand, PlaygroundActivators) and the movement-course run (internal only: start, ordered checkpoints,
@@ -120,7 +120,7 @@ export function PlaygroundController({
         return;
       }
       if (event.code === "KeyB") {
-        openGunPicker();
+        openGunRack();
         return;
       }
       if (event.code === "KeyN") {

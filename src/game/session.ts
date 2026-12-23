@@ -44,7 +44,7 @@ export const MENU_SESSION: SessionState = {
   resuming: false,
 };
 
-/** The pause menu or the gun picker is open. */
+/** The pause menu or the gun rack is open. */
 const isOverlayOpen = ({ overlay }: SessionState) => overlay === "pause" || overlay === "guns";
 
 /** The state after an event; the same object when nothing changes. */
@@ -165,8 +165,8 @@ export function pauseSession() {
   coverRange("pause");
 }
 
-/** The gun picker (B): pauses like the pause menu, without the menu. */
-export function openGunPicker() {
+/** The gun rack (B): pauses like the pause menu, without the menu. */
+export function openGunRack() {
   coverRange("openGuns");
 }
 

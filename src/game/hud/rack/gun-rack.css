@@ -1,0 +1,512 @@
+/*
+ * The gun rack (B). One unit, --u, for everything in it: the picture is the
+ * same at every size of the window. The bays are lighter than the rest of the
+ * interface, because the guns are nearly black. Tracer orange marks the guns
+ * the player carries and the chosen finish, and nothing else.
+ */
+
+.gt-rack {
+  --u: clamp(12px, min(1.5vh, 0.94vw), 34px);
+  --edge: 22px;
+  --steel: #a3abb2;
+  --soft: #c4c9cd;
+  --small: max(12px, calc(1.05 * var(--u)));
+
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  /* Laid out all the time, so opening it only has to paint. */
+  visibility: hidden;
+  contain: strict;
+  overflow: hidden;
+  pointer-events: none;
+  outline: 0;
+  /* Clear towards the lower right, where the real gun is. */
+  background: radial-gradient(85% 95% at 98% 106%, rgba(10, 12, 14, 0) 0 30%, rgba(10, 12, 14, 0.55) 95%);
+  color: var(--gt-chalk);
+  font: 500 var(--u) / 1.3 var(--gt-font-ui);
+  font-stretch: 92%;
+  font-variant-numeric: tabular-nums lining-nums;
+  user-select: none;
+}
+
+.gt-rack.is-open {
+  visibility: visible;
+  pointer-events: auto;
+  cursor: default;
+}
+
+/* Drawn once, unseen, when play starts: the first B then costs nothing. */
+.gt-rack.is-warming {
+  visibility: visible;
+  opacity: 0.01;
+}
+
+.gt-rack h1,
+.gt-rack h2,
+.gt-rack h3,
+.gt-rack p {
+  margin: 0;
+}
+
+.gt-rack button {
+  appearance: none;
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  overflow: hidden;
+  color: inherit;
+  font: inherit;
+  font-stretch: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gt-rack button:focus {
+  outline: 0;
+}
+
+/* ── The wall ────────────────────────────────────────────── */
+
+.gt-rack-wall {
+  position: absolute;
+  left: var(--edge);
+  top: var(--edge);
+  width: calc(100vw - 2 * var(--edge) - 33.6 * var(--u));
+  max-width: calc(84 * var(--u));
+}
+
+.gt-rack-wall header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding-bottom: calc(0.9 * var(--u));
+}
+
+.gt-rack h1 {
+  font: 800 calc(3.4 * var(--u)) / 0.8 var(--gt-font-display);
+  letter-spacing: 0.005em;
+  text-transform: uppercase;
+}
+
+.gt-rack-wall header p {
+  font-weight: 600;
+  font-stretch: 88%;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.gt-rack-wall header span + span {
+  margin-left: 1.2em;
+}
+
+.gt-rack-wall header kbd {
+  display: inline-block;
+  min-width: 1.65em;
+  padding: 0.05em 0.38em;
+  border: 1px solid var(--gt-line-strong);
+  background: rgba(14, 16, 18, 0.6);
+  font: 600 1em / 1.35 var(--gt-font-ui);
+  font-stretch: 88%;
+  text-align: center;
+  text-shadow: none;
+}
+
+.gt-rack-bays {
+  display: grid;
+  grid-template-columns: 3fr 1.12fr;
+  gap: calc(0.9 * var(--u));
+}
+
+.gt-rack-bay {
+  padding: calc(0.5 * var(--u));
+  background: var(--gt-graphite-950);
+}
+
+.gt-rack-bay h2 {
+  padding: calc(0.1 * var(--u)) calc(0.2 * var(--u)) calc(0.5 * var(--u));
+  color: var(--soft);
+  font: 600 var(--small) / 1.15 var(--gt-font-ui);
+  font-stretch: 92%;
+}
+
+.gt-rack-heads,
+.gt-rack-places {
+  display: grid;
+  gap: calc(0.35 * var(--u));
+}
+
+.is-primary .gt-rack-heads,
+.is-primary .gt-rack-places {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.is-primary .gt-rack-places {
+  grid-template-rows: repeat(3, calc(9.6 * var(--u)));
+}
+
+.is-sidearm .gt-rack-places {
+  grid-template: repeat(2, calc(14.575 * var(--u))) / repeat(2, 1fr);
+}
+
+.gt-rack .gt-rack-gun {
+  --peg: radial-gradient(circle, rgba(14, 16, 18, 0.5) 0 0.075em, transparent 0.1em) 50% 50% / 1.5em 1.5em;
+
+  container-type: inline-size;
+  background: var(--peg), linear-gradient(180deg, #566069 0, #434b53 58%, #353c43 100%);
+}
+
+.gt-rack .gt-rack-gun.is-looked {
+  background: var(--peg), linear-gradient(180deg, #7b868f 0, #606a73 58%, #4a525a 100%);
+}
+
+.gt-rack-gun.is-looked::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--gt-chalk);
+}
+
+.gt-rack-gun.is-in-hand {
+  box-shadow: inset 0 calc(-0.35 * var(--u)) 0 var(--gt-tracer);
+}
+
+/* One scale for a bay: every gun shrinks alike when the cells are narrow. */
+.gt-rack-picture {
+  --metre: calc(14.9 * min(var(--u), 5.3cqw));
+
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: calc(var(--metres) * var(--metre));
+  translate: -50% -50%;
+}
+
+.is-sidearm .gt-rack-picture {
+  --metre: calc(38 * min(var(--u), 9.5cqw));
+}
+
+.gt-rack-picture img {
+  position: absolute;
+  filter: drop-shadow(0 calc(0.35 * var(--u)) calc(0.25 * var(--u)) rgba(8, 10, 12, 0.55));
+}
+
+.gt-rack-gun kbd {
+  position: absolute;
+  left: calc(0.5 * var(--u));
+  top: calc(0.5 * var(--u));
+  min-width: calc(1.6 * var(--u));
+  height: calc(1.6 * var(--u));
+  display: grid;
+  place-items: center;
+  background: var(--gt-graphite-950);
+  font: 700 var(--small) / 1 var(--gt-font-ui);
+}
+
+.gt-rack-name {
+  position: absolute;
+  left: calc(0.6 * var(--u));
+  bottom: calc(0.85 * var(--u));
+  font: 800 calc(2 * var(--u)) / 0.8 var(--gt-font-display);
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.gt-rack-tag {
+  position: absolute;
+  right: 0;
+  top: 0;
+  padding: calc(0.38 * var(--u)) calc(0.6 * var(--u));
+  background: var(--gt-tracer);
+  color: var(--gt-tracer-ink);
+  font: 700 max(12px, var(--u)) / 1 var(--gt-font-ui);
+}
+
+/* ── The panel beside it ─────────────────────────────────── */
+
+.gt-rack-panel {
+  position: absolute;
+  left: min(100vw - var(--edge) - 32.4 * var(--u), var(--edge) + 84.9 * var(--u));
+  top: var(--edge);
+  width: calc(32.4 * var(--u));
+  padding: calc(1.1 * var(--u)) calc(1.3 * var(--u)) calc(1.25 * var(--u));
+  background: rgba(14, 16, 18, 0.93);
+}
+
+.gt-rack-title {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1em;
+}
+
+.gt-rack-title h2 {
+  font: 800 calc(4.2 * var(--u)) / 0.78 var(--gt-font-display);
+  text-transform: uppercase;
+}
+
+.gt-rack-title p {
+  color: var(--soft);
+  font-size: var(--small);
+  line-height: 1.2;
+  text-align: right;
+}
+
+.gt-rack .gt-rack-job {
+  margin: calc(0.9 * var(--u)) 0 var(--u);
+  font-size: calc(1.22 * var(--u));
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.gt-rack-panel h3,
+.gt-rack-range > span,
+.gt-rack-hits > span,
+.gt-rack-kick p,
+.gt-rack-kick small {
+  color: var(--steel);
+  font: 500 var(--small) / 1.3 var(--gt-font-ui);
+  font-stretch: 92%;
+}
+
+.gt-rack-range,
+.gt-rack-hits {
+  display: grid;
+  grid-template-columns: calc(6.4 * var(--u)) 1fr;
+  column-gap: calc(0.6 * var(--u));
+}
+
+.gt-rack-ruler {
+  position: relative;
+  height: calc(2.9 * var(--u));
+  margin-top: calc(0.25 * var(--u));
+}
+
+.gt-rack-ruler i {
+  position: absolute;
+  top: 0;
+  height: calc(0.85 * var(--u));
+}
+
+.gt-rack-ruler .gt-rack-ruler-ground {
+  inset-inline: 0;
+  background: var(--gt-graphite-700);
+}
+
+.gt-rack-ruler .gt-rack-ruler-best {
+  background: var(--gt-chalk);
+}
+
+.gt-rack-ruler .gt-rack-ruler-yours {
+  top: calc(1.02 * var(--u));
+  height: max(3px, calc(0.2 * var(--u)));
+  background: #7d868e;
+}
+
+.gt-rack-ruler b {
+  position: absolute;
+  top: calc(1.4 * var(--u));
+  translate: -50%;
+  color: var(--soft);
+  font: 600 max(12px, var(--u)) / 1.2 var(--gt-font-ui);
+  white-space: nowrap;
+}
+
+.gt-rack-ruler b:last-child {
+  translate: -100%;
+}
+
+.gt-rack-facts {
+  display: grid;
+  grid-template-columns: 1fr calc(11 * var(--u));
+  height: calc(8.4 * var(--u));
+  margin-top: calc(0.6 * var(--u));
+}
+
+.gt-rack-facts h3 {
+  padding-bottom: calc(0.3 * var(--u));
+}
+
+.gt-rack-hits {
+  grid-template-columns: calc(3.6 * var(--u)) 1fr;
+  align-items: center;
+  min-height: calc(2 * var(--u));
+}
+
+.gt-rack-hits p {
+  display: flex;
+  align-items: center;
+  gap: calc(0.28 * var(--u));
+}
+
+.gt-rack-hits i {
+  width: calc(0.62 * var(--u));
+  height: calc(1.15 * var(--u));
+  background: var(--gt-chalk);
+  clip-path: polygon(0 30%, 50% 0, 100% 30%, 100% 100%, 0 100%);
+}
+
+.gt-rack-hits b {
+  margin-left: calc(0.35 * var(--u));
+  font-size: calc(1.1 * var(--u));
+  font-weight: 600;
+}
+
+.gt-rack-hits.is-yours {
+  grid-template-columns: auto 1fr;
+  color: var(--steel);
+  font-size: var(--small);
+}
+
+.gt-rack-kick {
+  position: relative;
+  background: var(--gt-graphite-800);
+}
+
+.gt-rack-kick svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.gt-rack-kick polyline {
+  fill: none;
+  stroke: var(--gt-chalk);
+  stroke-width: 1.4;
+}
+
+.gt-rack-kick polyline.is-yours {
+  stroke: #7d868e;
+}
+
+.gt-rack-kick circle {
+  fill: var(--gt-chalk);
+}
+
+.gt-rack-kick p,
+.gt-rack-kick small {
+  position: absolute;
+  left: calc(0.5 * var(--u));
+  top: calc(0.35 * var(--u));
+}
+
+.gt-rack-kick small {
+  top: auto;
+  bottom: calc(0.35 * var(--u));
+}
+
+.gt-rack-kick p b {
+  display: block;
+  color: var(--gt-chalk);
+  font-size: calc(1.1 * var(--u));
+  font-weight: 600;
+}
+
+.gt-rack-finish {
+  margin-top: calc(1.1 * var(--u));
+}
+
+.gt-rack-finish-head {
+  display: flex;
+  align-items: center;
+  gap: calc(0.4 * var(--u));
+  padding-bottom: calc(0.5 * var(--u));
+}
+
+.gt-rack-finish-head h3 {
+  margin-right: calc(0.4 * var(--u));
+}
+
+.gt-rack-finish-head b {
+  margin-left: auto;
+  font-size: var(--small);
+  font-weight: 600;
+}
+
+.gt-rack .gt-rack-tab {
+  padding: calc(0.2 * var(--u)) calc(0.7 * var(--u));
+  background: var(--gt-graphite-700);
+  color: var(--soft);
+  font-size: var(--small);
+  font-weight: 600;
+}
+
+.gt-rack .gt-rack-tab[aria-pressed='true'] {
+  background: var(--gt-chalk);
+  color: var(--gt-graphite-950);
+}
+
+.gt-rack-tiles {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: calc(0.35 * var(--u));
+}
+
+.gt-rack .gt-rack-tile {
+  height: calc(3.2 * var(--u));
+  background-color: #3a4148;
+}
+
+.gt-rack .gt-rack-tile:hover:enabled {
+  background-color: #59636c;
+}
+
+.gt-rack-tile.is-on::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px var(--gt-tracer), inset 0 0 0 3px var(--gt-graphite-950);
+}
+
+.gt-rack .gt-rack-tile:focus-visible,
+.gt-rack .gt-rack-tab:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--gt-chalk);
+  outline-offset: 1px;
+}
+
+.gt-rack .gt-rack-tile:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (max-width: 900px) {
+  .gt-rack {
+    --edge: 10px;
+  }
+}
+
+/* Narrow or square windows: the panel goes under the wall, in two columns. */
+@media (max-aspect-ratio: 3/2) {
+  .gt-rack {
+    --u: clamp(12px, min(1.45vh, 1.16vw), 30px);
+  }
+
+  .gt-rack-wall {
+    width: calc(100vw - 2 * var(--edge));
+    max-width: none;
+  }
+
+  .is-primary .gt-rack-places {
+    grid-template-rows: repeat(3, calc(8.1 * var(--u)));
+  }
+
+  .is-sidearm .gt-rack-places {
+    grid-template-rows: repeat(2, calc(12.325 * var(--u)));
+  }
+
+  .gt-rack-panel {
+    left: var(--edge);
+    top: auto;
+    bottom: var(--edge);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: calc(1.6 * var(--u));
+    width: calc(100vw - 2 * var(--edge) - 17.5 * var(--u));
+  }
+
+  .gt-rack-finish {
+    margin-top: 0;
+  }
+}

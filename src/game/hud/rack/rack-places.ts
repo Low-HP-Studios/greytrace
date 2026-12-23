@@ -1,0 +1,79 @@
+import type { ControlBindings } from "../../types";
+import type { WeaponSlotId } from "../../Weapon";
+import type { WeaponId, WeaponLoadout } from "../../weapons/catalog";
+
+/**
+ * The only list of the rack's places. A gun's place on the wall is the place of
+ * its key on the keyboard, so hands learn both at once: a gun that changes its
+ * job may move here once, before release, and never again.
+ */
+export type RackPlace = { code: string; gun: WeaponId };
+
+export type RackBay = {
+  id: "primary" | "sidearm";
+  /** One over each column, or one over the whole bay. */
+  heads: readonly string[];
+  columns: number;
+  /** Row by row. */
+  places: readonly RackPlace[];
+};
+
+export const RACK_BAYS: readonly RackBay[] = [
+  {
+    id: "primary",
+    heads: ["SMGs, shotgun", "Rifles", "Snipers, heavy"],
+    columns: 3,
+    places: [
+      { code: "KeyQ", gun: "viper" },
+      { code: "KeyW", gun: "arc" },
+      { code: "KeyE", gun: "pike" },
+      { code: "KeyA", gun: "hush" },
+      { code: "KeyS", gun: "forge" },
+      { code: "KeyD", gun: "kestrel" },
+      { code: "KeyZ", gun: "breach" },
+      { code: "KeyX", gun: "tally" },
+      { code: "KeyC", gun: "grinder" },
+    ],
+  },
+  {
+    id: "sidearm",
+    heads: ["Sidearms"],
+    columns: 2,
+    places: [
+      { code: "KeyR", gun: "wren" },
+      { code: "KeyT", gun: "hornet" },
+      { code: "KeyF", gun: "anvil" },
+      { code: "KeyG", gun: "lancer" },
+    ],
+  },
+];
+
+export const RACK_KEY = "KeyB";
+export const UNDO_KEY = "KeyU";
+
+export const GUN_BY_KEY: ReadonlyMap<string, WeaponId> = new Map(
+  RACK_BAYS.flatMap((bay) => bay.places.map(({ code, gun }) => [code, gun] as const)),
+);
+
+type LoadoutSlot = RackBay["id"];
+
+export const LOADOUT_SLOTS: readonly LoadoutSlot[] = ["primary", "sidearm"];
+export const WEAPON_SLOT: Record<LoadoutSlot, WeaponSlotId> = { primary: "slotA", sidearm: "slotB" };
+export const LOADOUT_SLOT: Record<WeaponSlotId, LoadoutSlot> = { slotA: "primary", slotB: "sidearm" };
+
+/** The gun in the hands; null with empty hands. */
+export const getGunInHand = (loadout: WeaponLoadout, slot: WeaponSlotId | null) =>
+  slot && loadout[LOADOUT_SLOT[slot]];
+
+/**
+ * The player's own keys for the two carried guns. One the rack uses itself (a
+ * gun's letter, B or U) cannot do both: there the default key takes over.
+ */
+export function getSlotKeys({ equipRifle, equipSniper }: ControlBindings): Record<LoadoutSlot, string> {
+  const isFree = (code: string) =>
+    code !== "" && code !== RACK_KEY && code !== UNDO_KEY && !GUN_BY_KEY.has(code);
+  return {
+    primary: isFree(equipRifle) ? equipRifle : "Digit1",
+    sidearm: isFree(equipSniper) ? equipSniper : "Digit2",
+  };
+}
