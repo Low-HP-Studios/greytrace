@@ -20,7 +20,6 @@ import type { TargetVisualHandle } from "../target-logic";
 import { TargetStore } from "../targets/target-store";
 import type {
   GameSettings,
-  PlayerSnapshot,
   ScenePresentation,
   StressModeCount,
 } from "../types";
@@ -90,7 +89,6 @@ type SceneProps = {
   deferredAssetsEnabled: boolean;
   presentation: ScenePresentation;
   gameplayInputEnabled: boolean;
-  onPlayerSnapshot?: (snapshot: PlayerSnapshot) => void;
   onWeaponEquippedChange: (equipped: boolean) => void;
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;
@@ -209,7 +207,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   deferredAssetsEnabled,
   presentation,
   gameplayInputEnabled,
-  onPlayerSnapshot,
   onWeaponEquippedChange,
   onActiveWeaponChange,
   onSniperRechamberChange,
@@ -405,7 +402,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         targetColor={settings.targetColor}
         targetStore={targetStore}
         targetVisualRegistryRef={targetVisualRegistryRef}
-        onPlayerSnapshot={onPlayerSnapshot}
         onWeaponEquippedChange={onWeaponEquippedChange}
         onActiveWeaponChange={onActiveWeaponChange}
         onSniperRechamberChange={onSniperRechamberChange}

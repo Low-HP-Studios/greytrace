@@ -55,7 +55,6 @@ import {
 import type {
   GameSettings,
   MovementProfileSettings,
-  PlayerSnapshot,
   ScenePresentation,
   TargetColor,
   WeaponAlignmentOffset,
@@ -265,7 +264,6 @@ type GameplayRuntimeProps = {
   targetColor: TargetColor;
   targetStore: TargetStore;
   targetVisualRegistryRef: MutableRefObject<Map<string, TargetVisualHandle>>;
-  onPlayerSnapshot?: (snapshot: PlayerSnapshot) => void;
   onWeaponEquippedChange: (equipped: boolean) => void;
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;
@@ -410,7 +408,6 @@ export const GameplayRuntime = forwardRef<
   targetColor,
   targetStore,
   targetVisualRegistryRef,
-  onPlayerSnapshot,
   onWeaponEquippedChange,
   onActiveWeaponChange,
   onSniperRechamberChange,
@@ -489,16 +486,10 @@ export const GameplayRuntime = forwardRef<
   const reloadLookRef = useRef(0);
   const audioRef = useRef(sharedAudioManager);
   const controllerRef = useRef<PlayerControllerApi | null>(null);
-  const latestControllerSnapshotRef = useRef<PlayerSnapshot | null>(null);
-  // Last HUD-relevant weapon values sent up (compared field by field, no
-  // per-frame string building). [magA, reserveA, magB, reserveB, reloadActive,
-  // reloadWeaponKind (0 none, 1 rifle, 2 sniper), reload progress %].
-  const lastHudSyncRef = useRef<number[]>([-1, -1, -1, -1, -1, -1, -1]);
   const [jumpPadActivatedAt, setJumpPadActivatedAt] = useState<number[]>(
     () => jumpPads.map(() => Number.NEGATIVE_INFINITY),
   );
 
-  const playerSnapshotCallbackRef = useRef(onPlayerSnapshot);
   const weaponEquippedCallbackRef = useRef(onWeaponEquippedChange);
   const activeWeaponCallbackRef = useRef(onActiveWeaponChange);
   const sniperRechamberCallbackRef = useRef(onSniperRechamberChange);
@@ -797,10 +788,6 @@ export const GameplayRuntime = forwardRef<
   }, [camera, characterModel, guns.slotA, guns.slotB, playerMotion]);
 
   useEffect(() => {
-    playerSnapshotCallbackRef.current = onPlayerSnapshot;
-  }, [onPlayerSnapshot]);
-
-  useEffect(() => {
     weaponEquippedCallbackRef.current = onWeaponEquippedChange;
   }, [onWeaponEquippedChange]);
 
@@ -952,20 +939,6 @@ export const GameplayRuntime = forwardRef<
     onCriticalAssetsReadyChange?.(characterReady && guns.ready);
   }, [characterReady, onCriticalAssetsReadyChange, guns.ready]);
 
-  const emitPlayerSnapshot = useCallback((override?: PlayerSnapshot) => {
-    const baseSnapshot = override ?? latestControllerSnapshotRef.current;
-    if (!baseSnapshot) {
-      return;
-    }
-
-    const nowMs = gameNow();
-    playerSnapshotCallbackRef.current?.({
-      ...baseSnapshot,
-      weaponLoadout: weaponRef.current.getLoadoutState(),
-      weaponReload: weaponRef.current.getReloadState(nowMs),
-    });
-  }, []);
-
   /** Puts another gun in the hands. The key of the gun already there cuts nothing, so its sounds go on. */
   const switchGun = useCallback((change: (weapon: WeaponSystem, nowMs: number) => boolean) => {
     const weapon = weaponRef.current;
@@ -976,8 +949,7 @@ export const GameplayRuntime = forwardRef<
     audioRef.current.stopReloadCues();
     audioRef.current.cancelSniperShelling();
     audioRef.current.endGunRun(boltOpen);
-    emitPlayerSnapshot();
-  }, [emitPlayerSnapshot]);
+  }, []);
 
   const handleAction = useCallback(
     (action: string) => {
@@ -991,20 +963,14 @@ export const GameplayRuntime = forwardRef<
       }
       if (action === "reload") {
         weapon.beginReload(gameNow());
-        emitPlayerSnapshot();
         return;
       }
       if (action === "reset") {
         targetStore.reset();
       }
     },
-    [emitPlayerSnapshot, switchGun, targetStore],
+    [switchGun, targetStore],
   );
-
-  const handlePlayerSnapshot = useCallback((snapshot: PlayerSnapshot) => {
-    latestControllerSnapshotRef.current = snapshot;
-    emitPlayerSnapshot(snapshot);
-  }, [emitPlayerSnapshot]);
 
   useEffect(() => {
     loadoutRef.current = loadout;
@@ -1020,8 +986,7 @@ export const GameplayRuntime = forwardRef<
     if (loadoutState.slotB.weaponId !== loadout.sidearm) {
       weapon.equipSlotWithWeapon("slotB", loadout.sidearm, { infiniteReserveAmmo: true });
     }
-    emitPlayerSnapshot();
-  }, [emitPlayerSnapshot, loadout]);
+  }, [loadout]);
 
   const handleTriggerChange = useCallback((firing: boolean) => {
     rifleFireIntentRef.current = firing;
@@ -1089,7 +1054,6 @@ export const GameplayRuntime = forwardRef<
     gameplayInputEnabled,
     cameraEnabled: presentation.phase === "playing",
     onAction: handleAction,
-    onPlayerSnapshot: handlePlayerSnapshot,
     onTriggerChange: handleTriggerChange,
     onTriggerCancel: handleTriggerCancel,
     onUserGesture: handleUserGesture,
@@ -1122,7 +1086,6 @@ export const GameplayRuntime = forwardRef<
     lastReloadWeaponKindRef.current = null;
     reloadChoreoRef.current.reset();
     reloadLookRef.current = 0;
-    lastHudSyncRef.current.fill(-1);
     bulletHittableMeshesRef.current = [];
     bulletHittableMeshesDirtyRef.current = true;
     rifleFireIntentRef.current = false;
@@ -1180,7 +1143,6 @@ export const GameplayRuntime = forwardRef<
     weaponRef.current.setActiveSlot("slotA");
     lastWeaponEquippedRef.current = true;
     weaponEquippedCallbackRef.current(true);
-    latestControllerSnapshotRef.current = null;
     setJumpPadActivatedAt(jumpPads.map(() => Number.NEGATIVE_INFINITY));
   }, [
     jumpPads,
@@ -2668,32 +2630,6 @@ export const GameplayRuntime = forwardRef<
       stanceBlend.right = 0;
       stanceBlend.left = 0;
       if (stanceSkeleton) applyFingerFit(stanceSkeleton, null, 0, 0, 0, 0, clampedDelta);
-    }
-
-    const hudSync = lastHudSyncRef.current;
-    const hudReloadKind = postUpdateReload.weaponKind === null
-      ? 0
-      : postUpdateReload.weaponKind === "sniper"
-      ? 2
-      : 1;
-    const hudReloadProgress = Math.floor(postUpdateReload.progress * 100);
-    if (
-      hudSync[0] !== postUpdateLoadout.slotA.magAmmo ||
-      hudSync[1] !== postUpdateLoadout.slotA.reserveAmmo ||
-      hudSync[2] !== postUpdateLoadout.slotB.magAmmo ||
-      hudSync[3] !== postUpdateLoadout.slotB.reserveAmmo ||
-      hudSync[4] !== (postUpdateReload.active ? 1 : 0) ||
-      hudSync[5] !== hudReloadKind ||
-      hudSync[6] !== hudReloadProgress
-    ) {
-      hudSync[0] = postUpdateLoadout.slotA.magAmmo;
-      hudSync[1] = postUpdateLoadout.slotA.reserveAmmo;
-      hudSync[2] = postUpdateLoadout.slotB.magAmmo;
-      hudSync[3] = postUpdateLoadout.slotB.reserveAmmo;
-      hudSync[4] = postUpdateReload.active ? 1 : 0;
-      hudSync[5] = hudReloadKind;
-      hudSync[6] = hudReloadProgress;
-      emitPlayerSnapshot();
     }
 
     if (shots.length > 0) {

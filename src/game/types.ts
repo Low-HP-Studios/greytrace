@@ -1,4 +1,4 @@
-import type { WeaponId, WeaponLoadout } from './weapons/catalog';
+import type { WeaponLoadout } from './weapons/catalog';
 export type PixelRatioScale = 0.5 | 0.75 | 1;
 export type StressModeCount = 0 | 50 | 100 | 200;
 export type FpsCap = 0 | 30 | 60 | 120 | 144 | 240; // 0 = uncapped
@@ -291,97 +291,6 @@ export type GameSettings = {
 };
 
 export type MovementTier = 'walk' | 'jog' | 'run';
-
-export type WeaponSnapshotKind = 'rifle' | 'sniper';
-
-export type PlayerWeaponSlotSnapshot = {
-  weaponId: WeaponId | null;
-  weaponKind: WeaponSnapshotKind | null;
-  hasWeapon: boolean;
-  magAmmo: number;
-  reserveAmmo: number;
-  infiniteReserveAmmo: boolean;
-  maxMagAmmo: number;
-  maxReserveAmmo: number;
-  maxPacks: number;
-  packAmmo: number;
-};
-
-export type PlayerWeaponLoadoutSnapshot = {
-  activeSlot: 'slotA' | 'slotB';
-  weaponRaised: boolean;
-  slotA: PlayerWeaponSlotSnapshot;
-  slotB: PlayerWeaponSlotSnapshot;
-};
-
-export type PlayerWeaponReloadSnapshot = {
-  active: boolean;
-  weaponKind: WeaponSnapshotKind | null;
-  progress: number;
-  remainingMs: number;
-};
-
-export type PlayerSnapshot = {
-  x: number;
-  y: number;
-  z: number;
-  speed: number;
-  sprinting: boolean;
-  movementTier: MovementTier;
-  crouched: boolean;
-  moving: boolean;
-  grounded: boolean;
-  pointerLocked: boolean;
-  weaponLoadout: PlayerWeaponLoadoutSnapshot;
-  weaponReload: PlayerWeaponReloadSnapshot;
-};
-
-export const DEFAULT_PLAYER_SNAPSHOT: PlayerSnapshot = {
-  x: 0,
-  y: 0,
-  z: 0,
-  speed: 0,
-  sprinting: false,
-  movementTier: 'jog',
-  crouched: false,
-  moving: false,
-  grounded: true,
-  pointerLocked: false,
-  weaponLoadout: {
-    activeSlot: 'slotA',
-    weaponRaised: false,
-    slotA: {
-      weaponId: null,
-      weaponKind: 'rifle',
-      hasWeapon: false,
-      magAmmo: 0,
-      reserveAmmo: 0,
-      infiniteReserveAmmo: false,
-      maxMagAmmo: 30,
-      maxReserveAmmo: 240,
-      maxPacks: 8,
-      packAmmo: 30,
-    },
-    slotB: {
-      weaponId: null,
-      weaponKind: 'rifle',
-      hasWeapon: false,
-      magAmmo: 0,
-      reserveAmmo: 0,
-      infiniteReserveAmmo: false,
-      maxMagAmmo: 12,
-      maxReserveAmmo: 96,
-      maxPacks: 8,
-      packAmmo: 12,
-    },
-  },
-  weaponReload: {
-    active: false,
-    weaponKind: null,
-    progress: 1,
-    remainingMs: 0,
-  },
-};
 
 export type CollisionRect = {
   minX: number;

@@ -22,10 +22,8 @@ import {
   type ControlBindings,
   type CrouchMode,
   DEFAULT_FIRST_PERSON,
-  DEFAULT_PLAYER_SNAPSHOT,
   MAX_ADS_MULTIPLIER,
   type MovementTier,
-  type PlayerSnapshot,
   type WorldBounds,
 } from './types';
 import {
@@ -92,7 +90,6 @@ type UsePlayerControllerOptions = {
   gameplayInputEnabled: boolean;
   cameraEnabled: boolean;
   onAction: (action: PlayerAction) => void;
-  onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
   /** The fire button went down or up; called from the input event itself. */
   onTriggerChange: (firing: boolean) => void;
   /** Held input was dropped (pause, lost pointer): forget clicks not fired yet. */
@@ -399,7 +396,6 @@ export function usePlayerController({
   gameplayInputEnabled,
   cameraEnabled,
   onAction,
-  onPlayerSnapshot,
   onTriggerChange,
   onTriggerCancel,
   onUserGesture,
@@ -559,14 +555,9 @@ export function usePlayerController({
     endPosture: 'stand',
     cancelReason: 'none',
   });
-  const snapshotAccumulatorRef = useRef(0);
-  const snapshotObjectRef = useRef<PlayerSnapshot>({
-    ...DEFAULT_PLAYER_SNAPSHOT,
-  });
   const actionCallbackRef = useRef(onAction);
   const triggerCallbackRef = useRef(onTriggerChange);
   const triggerCancelCallbackRef = useRef(onTriggerCancel);
-  const snapshotCallbackRef = useRef(onPlayerSnapshot);
   const userGestureCallbackRef = useRef(onUserGesture);
   const weaponEquippedGetterRef = useRef(getWeaponEquipped);
   const activeWeaponGetterRef = useRef(getActiveWeapon);
@@ -943,10 +934,6 @@ export function usePlayerController({
     triggerCallbackRef.current = onTriggerChange;
     triggerCancelCallbackRef.current = onTriggerCancel;
   }, [onTriggerCancel, onTriggerChange]);
-
-  useEffect(() => {
-    snapshotCallbackRef.current = onPlayerSnapshot;
-  }, [onPlayerSnapshot]);
 
   useEffect(() => {
     userGestureCallbackRef.current = onUserGesture;
@@ -2459,23 +2446,6 @@ export function usePlayerController({
     movingRef.current = speed > 0.15;
     sprintingRef.current =
       slideVisualActive || (baseMovementTier === 'run' && movingRef.current);
-
-    snapshotAccumulatorRef.current += delta;
-    if (snapshotAccumulatorRef.current >= 0.05) {
-      snapshotAccumulatorRef.current = 0;
-      const snap = snapshotObjectRef.current;
-      snap.x = positionRef.current.x;
-      snap.y = positionRef.current.y;
-      snap.z = positionRef.current.z;
-      snap.speed = speed;
-      snap.sprinting = sprintingRef.current;
-      snap.movementTier = movementTierRef.current;
-      snap.crouched = crouchedRef.current;
-      snap.moving = movingRef.current;
-      snap.grounded = groundedRef.current;
-      snap.pointerLocked = pointerLockedRef.current;
-      snapshotCallbackRef.current(snap);
-    }
   });
 
   return {
@@ -2616,18 +2586,6 @@ export function usePlayerController({
         triggerHeldRef.current = false;
         triggerCallbackRef.current(false);
       }
-      const snapshot = snapshotObjectRef.current;
-      snapshot.x = position.x;
-      snapshot.y = position.y;
-      snapshot.z = position.z;
-      snapshot.speed = 0;
-      snapshot.sprinting = false;
-      snapshot.movementTier = 'jog';
-      snapshot.crouched = false;
-      snapshot.moving = false;
-      snapshot.grounded = true;
-      snapshot.pointerLocked = pointerLockedRef.current;
-      snapshotCallbackRef.current(snapshot);
       movementProfileRef.current = {
         walkScale: 1,
         jogScale: 1,
