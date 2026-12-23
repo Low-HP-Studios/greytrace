@@ -33,6 +33,19 @@ test("the shown hits are the fewest that take all health at the shown distance",
   }
 });
 
+test("a shotgun promises no kill where its pellets no longer all land", () => {
+  // Counted on a dummy's chest: one shot kills at 3 m, two at 8 m, and 20 do not from 25 m on.
+  const others = WEAPON_IDS.filter((id) => id !== "breach" && getWeapon(id).slot === "primary");
+  for (const id of others) {
+    const distance = getTestDistance(id);
+    assert.ok(distance >= 8, `${id}: count the Breach on a dummy at ${distance} m`);
+    assert.deepEqual(getHitsToKill("breach", distance), { body: null, head: null }, `beside ${id}`);
+  }
+  assert.deepEqual(getHitsToKill("breach", 3), { body: 1, head: null });
+  // Beside itself every gun has a number.
+  for (const id of WEAPON_IDS) assert.ok(getHitsToKill(id, getTestDistance(id)).body, id);
+});
+
 test("the drawn kick is the catalog's pattern", () => {
   for (const id of WEAPON_IDS) {
     const { path } = getKick(id);

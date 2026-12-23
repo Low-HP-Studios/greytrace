@@ -7,11 +7,12 @@ import {
   type WeaponDefinition,
   type WeaponId,
 } from "../../weapons/catalog";
+import { TARGET_HEALTH } from "../../types";
 
 /** What the rack says about a gun, all worked out from the catalog. */
 
-/** Health of every dummy and bot. */
-const TARGET_HEALTH = 100;
+/** Half the width of a chest, metres: a pellet cloud this wide lands whole. */
+const CHEST_REACH_M = 0.2;
 
 const FIRE_MODES: Record<FireMode, (weapon: WeaponDefinition) => string> = {
   auto: () => "automatic",
@@ -33,14 +34,20 @@ export function getTestDistance(id: WeaponId) {
 }
 
 /**
- * Hits that kill at a distance. Of a shotgun, shots with every pellet on the
- * body; its cloud is wider than a head, so there it promises nothing.
+ * Hits that kill at a distance, null where no number would be true. A shotgun's
+ * count is with every pellet on the body, so it has one only as far as the whole
+ * cloud lands there, and never one for the head, which is smaller than the cloud.
  */
-export function getHitsToKill(id: WeaponId, distance: number): { body: number; head: number | null } {
-  const { pellets = 1 } = getWeapon(id);
+export function getHitsToKill(
+  id: WeaponId,
+  distance: number,
+): { body: number | null; head: number | null } {
+  const { pellets = 1, pelletSpread = 0 } = getWeapon(id);
   const count = (zone: "head" | "body") =>
     Math.ceil(TARGET_HEALTH / (resolveWeaponDamage(id, zone, distance) * pellets));
-  return { body: count("body"), head: pellets > 1 ? null : count("head") };
+  if (pellets === 1) return { body: count("body"), head: count("head") };
+  const cloud = distance * Math.tan((pelletSpread * Math.PI) / 180);
+  return { body: cloud <= CHEST_REACH_M ? count("body") : null, head: null };
 }
 
 /** Automatic guns show the start of a spray. */

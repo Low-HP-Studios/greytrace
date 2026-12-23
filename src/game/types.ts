@@ -409,6 +409,9 @@ export type ScenePresentation = {
   inputEnabled: boolean;
 };
 
+/** Health of every dummy and bot. */
+export const TARGET_HEALTH = 100;
+
 export type TargetState = {
   id: string;
   position: [number, number, number];

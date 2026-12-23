@@ -1,6 +1,6 @@
 import type { BlockingVolume, WalkableRamp, WalkableSurface } from "../../map-layout";
 import { INTERNAL_CONTENT } from "../../internal";
-import type { TargetState } from "../../types";
+import { TARGET_HEALTH, type TargetState } from "../../types";
 import { MAP_COLORS } from "../map-palette";
 
 /**
@@ -974,8 +974,8 @@ export function createPlaygroundTargets(): TargetState[] {
       radius: 0,
       hitUntil: 0,
       disabled: false,
-      hp: 100,
-      maxHp: 100,
+      hp: TARGET_HEALTH,
+      maxHp: TARGET_HEALTH,
       respawnMs: BOT_RESPAWN_MS,
     };
   });

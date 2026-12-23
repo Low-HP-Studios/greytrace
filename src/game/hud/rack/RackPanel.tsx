@@ -108,13 +108,17 @@ export const RackPanel = memo(function RackPanel({ gun, loadout, onShowSlot, onF
         <div className="gt-rack-facts">
           <div>
             <h3>To kill at {distance} m</h3>
-            <Hits label="Body" count={hits.body} />
+            {hits.body ? <Hits label="Body" count={hits.body} /> : null}
             {hits.head ? <Hits label="Head" count={hits.head} /> : null}
             {yours && yourHits
               ? (
                 <div className="gt-rack-hits is-yours">
                   <span>Your {getWeapon(yours).name}</span>
-                  <p>{yourHits.body} body{yourHits.head ? `, ${yourHits.head} head` : ""}</p>
+                  <p>
+                    {yourHits.body
+                      ? `${yourHits.body} body${yourHits.head ? `, ${yourHits.head} head` : ""}`
+                      : "too far"}
+                  </p>
                 </div>
               )
               : null}
