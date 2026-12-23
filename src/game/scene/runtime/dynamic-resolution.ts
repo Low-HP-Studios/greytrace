@@ -170,11 +170,13 @@ export class DynamicResolutionController {
 
 /**
  * Estimates the display refresh rate from requestAnimationFrame intervals: the
- * fast end (10th percentile) of ~40 frames, snapped up to a common refresh
- * rate, so a busy page does not read as a slow screen. Resolves 0 if it
- * cannot tell.
+ * fast end (10th percentile) of ~40 frames, taken as the common refresh rate
+ * it matches, or else the next one up, so a busy page does not read as a slow
+ * screen. Resolves 0 if it cannot tell.
  */
-const COMMON_REFRESH_HZ = [60, 75, 90, 100, 120, 144, 165, 180, 240];
+const COMMON_REFRESH_HZ = [60, 75, 90, 100, 120, 144, 165, 180, 200, 240, 280, 360];
+/** A measured rate this close (as a share) is that refresh rate. */
+const REFRESH_MATCH = 0.03;
 
 export function measureDisplayRefreshHz(): Promise<number> {
   return new Promise((resolve) => {
@@ -198,7 +200,8 @@ export function measureDisplayRefreshHz(): Promise<number> {
         return;
       }
       const hz = 1000 / fast;
-      const snapped = COMMON_REFRESH_HZ.find((rate) => rate >= hz * 0.92);
+      const snapped = COMMON_REFRESH_HZ.find((rate) => Math.abs(hz / rate - 1) <= REFRESH_MATCH) ??
+        COMMON_REFRESH_HZ.find((rate) => rate >= hz);
       resolve(snapped ?? Math.round(hz));
     };
     window.requestAnimationFrame(tick);
