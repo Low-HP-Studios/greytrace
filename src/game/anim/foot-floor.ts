@@ -1,0 +1,71 @@
+import * as THREE from "three";
+import { type HumanBody, kneeBend, type Leg, thighLead } from "./human-body";
+
+/**
+ * A pose laid over another one keeps neither's feet: with straight legs from the one
+ * and low hips from the other they go into the floor. Lifts such a foot out on its own
+ * leg: the knee bends further in its plane, the foot keeps its turn.
+ */
+
+const _hip = new THREE.Vector3();
+const _knee = new THREE.Vector3();
+const _ankle = new THREE.Vector3();
+const _to = new THREE.Vector3();
+const _pole = new THREE.Vector3();
+const _was = new THREE.Vector3();
+const _now = new THREE.Vector3();
+const _point = new THREE.Vector3();
+const _scale = new THREE.Vector3();
+const _foot = new THREE.Quaternion();
+const _sole = new THREE.Quaternion();
+const _turn = new THREE.Quaternion();
+const _parent = new THREE.Quaternion();
+
+/** `floorY`: in the world. */
+export function keepFeetOverFloor(body: HumanBody, floorY: number): void {
+  for (const leg of body.legs) keepFootOverFloor(leg, floorY);
+}
+
+function keepFootOverFloor(leg: Leg, floorY: number): void {
+  const { upper, lower, foot, toe } = leg;
+  upper.bone.updateWorldMatrix(true, true);
+  foot.bone.matrixWorld.decompose(_ankle, _foot, _scale);
+  // The lowest of heel, toe joint and tip of the toes.
+  _sole.copy(foot.rest).invert().premultiply(_foot);
+  let low = _ankle.y + _point.copy(leg.heel).applyQuaternion(_sole).y;
+  toe.bone.matrixWorld.decompose(_point, _sole, _scale);
+  low = Math.min(low, _point.y - leg.toeHeight);
+  _sole.multiply(_turn.copy(toe.rest).invert());
+  low = Math.min(low, _point.y + _now.set(0, -leg.toeHeight, leg.toeLength).applyQuaternion(_sole).y);
+  if (low >= floorY) return;
+  _hip.setFromMatrixPosition(upper.bone.matrixWorld);
+  _knee.setFromMatrixPosition(lower.bone.matrixWorld);
+  _to.copy(_ankle);
+  _to.y += floorY - low;
+  // The knee stays on the side it is on.
+  _now.copy(_to).sub(_hip);
+  const reach = Math.min(_now.length(), leg.length);
+  _now.normalize();
+  _pole.copy(_knee).sub(_hip);
+  _pole.addScaledVector(_now, -_pole.dot(_now));
+  if (_pole.lengthSq() < 1e-8) return;
+  _pole.normalize();
+  const lead = thighLead(leg, kneeBend(leg, reach));
+  _to.copy(_hip).addScaledVector(_now, reach);
+  _was.copy(_knee).sub(_hip).normalize();
+  _knee.copy(_hip).addScaledVector(_now, Math.cos(lead) * leg.thigh).addScaledVector(_pole, Math.sin(lead) * leg.thigh);
+  turnBone(upper.bone, _was, _now.copy(_knee).sub(_hip).normalize());
+  _was.setFromMatrixPosition(foot.bone.matrixWorld).sub(_knee).normalize();
+  turnBone(lower.bone, _was, _now.copy(_to).sub(_knee).normalize());
+  foot.bone.parent!.matrixWorld.decompose(_point, _parent, _scale);
+  foot.bone.quaternion.copy(_parent.invert()).multiply(_foot);
+  foot.bone.updateWorldMatrix(false, true);
+}
+
+/** Turns a bone in the world by what takes `from` to `to` (both of length 1). Its parent's matrix is up to date. */
+function turnBone(bone: THREE.Bone, from: THREE.Vector3, to: THREE.Vector3): void {
+  bone.parent!.matrixWorld.decompose(_point, _parent, _scale);
+  _turn.setFromUnitVectors(from, to).multiply(_parent);
+  bone.quaternion.premultiply(_turn.premultiply(_parent.invert()));
+  bone.updateWorldMatrix(false, true);
+}

@@ -37,7 +37,9 @@ head and torso turns out while `posing` is true and plays the steps `takeFootste
 
 - A vault, a mantle and empty hands (`armed`) stay with the clips. Body and eye go over in
   0.2 s, both ways. Over a vault the view stays low while the feet go up (`viewDrop`), from
-  the first frame on, and the first-person body goes down with it until it is over.
+  the first frame on, and the first-person body goes down with it until it is over. Its
+  hanging legs are kept over the ground it comes down on (`keepFeetUp`, `foot-floor.ts`),
+  and so is what is left of them in the 0.2 s after, low in a slide too.
 - A peek only goes as far as the eye has room (`scene/runtime/peek-room.ts`): 14 cm stay
   free to every wall, in every frame. The eased lean itself is held there, so eye, head and
   gun agree. The player's way over the next 0.2 s is worked out from his speed, the keys and
@@ -159,7 +161,8 @@ Only one of the two may write the bones of a character in a frame.
 - **Without a jump:** keep the bones' local rotations and the hips' position of the last
   frame; for 0.2 s, after each update and before the gun is placed, turn every bone from the
   kept rotation to the new one with a share going 1 to 0. Before the clips move the bones
-  again, put back what they wrote themselves. `PlayerMotion` does this. Feet slide in that time.
+  again, put back what they wrote themselves. `PlayerMotion` does this. Feet slide in that time,
+  and may go into the floor: `keepFeetOverFloor` bends such a leg until its foot is out.
 
 ## Cost
 
@@ -179,4 +182,5 @@ Chrome on the owner's PC. No objects are made per frame. With the arms and all, 
 | `pose-blend.ts` | Carries the body from one motion to the next |
 | `relaxed-stand.ts` | At ease with empty hands (range dummies) |
 | `stance-easing.ts`, `ease.ts` | Easing of the keys; springs |
+| `foot-floor.ts` | Lifts a foot out of the floor after another pose was laid over this one |
 | `human-pose.ts`, `human-body.ts` | The pose as numbers; putting it on the bones |

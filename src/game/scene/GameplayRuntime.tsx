@@ -2143,6 +2143,7 @@ export const GameplayRuntime = forwardRef<
       );
       updateFirstPersonHeadPivot(fpBody);
     }
+    playerMotion.keepFeetUp();
 
     const switchState = weapon.getSwitchState(nowMs);
     const handBone = characterWeaponAttachBoneRef.current;

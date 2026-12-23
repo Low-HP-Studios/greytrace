@@ -2286,6 +2286,7 @@ export function usePlayerController({
       frame.aimPitch = pitchRef.current;
       frame.firstPerson = viewT > 0.5;
       frame.viewDrop = traversalCameraDropRef.current;
+      frame.vaultFloor = traversalActive && traversalPath.kind !== 'mantle' ? traversalPath.endY : null;
       motion.findRoom(eyeHeight - fppFeedbackDrop, leanT, blockingVolumesRef.current, camera, delta);
       motion.step(motionKnows, delta);
     }

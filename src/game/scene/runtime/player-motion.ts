@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
+import { keepFeetOverFloor } from "../../anim/foot-floor";
 import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
 import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
@@ -81,6 +82,8 @@ export type PlayerMotionFrame = {
   /** The peek the keys ask for, -1 to 1. */
   lean: number;
   readonly room: PeekRoom;
+  /** The ground a vault comes down on, or null (world height). */
+  vaultFloor: number | null;
   /** How far the view stays behind the feet on their way over an obstacle (metres). */
   viewDrop: number;
   aimYaw: number;
@@ -90,7 +93,7 @@ export type PlayerMotionFrame = {
 
 const createFrame = (): PlayerMotionFrame => ({
   position: new THREE.Vector3(), velocity: new THREE.Vector2(), wish: new THREE.Vector2(), verticalSpeed: 0, grounded: true, sliding: false,
-  crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL), viewDrop: 0,
+  crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL), viewDrop: 0, vaultFloor: null,
   aimYaw: 0, aimPitch: 0, firstPerson: true,
 });
 
@@ -281,6 +284,22 @@ export class PlayerMotion {
     if (this.handOver !== null) player.left.lay(this.leftShare(this.handOver));
     this.sinceStep += dt;
     this.sinceAir = motion.mode === "air" ? 0 : this.sinceAir + dt;
+  }
+
+  /**
+   * Once the body is in its place: a vault's body comes down with the view, legs hanging,
+   * and what is left of them on landing would stand in the ground.
+   */
+  keepFeetUp(): void {
+    const { player, frame, posing } = this;
+    if (!player || !this.enabled) return;
+    const over = frame.vaultFloor !== null && !posing;
+    if (!over && !(posing && this.handOver !== null && frame.grounded)) return;
+    if (over && !this.laid) {
+      player.clips.keep();
+      this.laid = true;
+    }
+    keepFeetOverFloor(player.body, over ? Math.min(frame.vaultFloor!, frame.position.y) : frame.position.y);
   }
 
   private leftShare(seconds: number): number {
