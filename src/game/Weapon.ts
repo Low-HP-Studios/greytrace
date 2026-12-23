@@ -76,6 +76,12 @@ export type WeaponReloadState = {
   empty: boolean;
   /** Rounds this reload loads (the Breach loads shell by shell). */
   roundsToLoad: number;
+  /** The time of the whole reload. */
+  wholeMs: number;
+  /** The bolt already stood open when it began. */
+  open: boolean;
+  /** Left out of the reload's plan, because a click stopped it (null: nothing). */
+  skip: { from: number; to: number } | null;
   /** Increments with every reload started; tells reloads apart for cue tracking. */
   serial: number;
 };
@@ -140,6 +146,9 @@ const INACTIVE_RELOAD: WeaponReloadState = Object.freeze({
   kind: 'tactical',
   empty: false,
   roundsToLoad: 0,
+  wholeMs: 0,
+  open: false,
+  skip: null,
   serial: 0,
 });
 
@@ -931,6 +940,9 @@ export class WeaponSystem {
       kind: this.reloadEmpty ? 'empty' : 'tactical',
       empty: this.reloadEmpty,
       roundsToLoad: this.reloadAmmoToLoad,
+      wholeMs: duration,
+      open: false,
+      skip: null,
       serial: this.reloadSerial,
     };
   }

@@ -576,11 +576,11 @@ export class AudioManager {
    * nothing when the gun's family has no file for the cue or its set is not
    * loaded yet (that starts the load).
    */
-  playReloadCue(id: WeaponId, cue: ReloadCue) {
+  playReloadCue(id: WeaponId, cue: ReloadCue, gain = 1, rate = 1) {
     if (!this.context || this.context.state !== 'running' || !this.gunSounds) {
       return;
     }
-    if (this.gunSounds.playReloadCue(id, cue)) {
+    if (this.gunSounds.playReloadCue(id, cue, gain, rate)) {
       return;
     }
     if (!this.gunSounds.has(id)) {

@@ -79,6 +79,8 @@ import { ShotEffects } from "./ShotEffects";
 import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
 import { ReloadChoreographer } from "../weapons/reload-choreography";
+import { getPlan } from "../weapons/reloads";
+import { MAG } from "../weapons/reloads/plan";
 import {
   BULLET_HIT_EPSILON,
   CANVAS_CAMERA,
@@ -782,7 +784,8 @@ export const GameplayRuntime = forwardRef<
       ...([["slotA", guns.slotA], ["slotB", guns.slotB]] as const).map(([slot, gun]) =>
         registerProbeSource("gunParts", slot, () => {
           if (!gun) return null;
-          const { trigger, bolt, pump, cylinder, hammer, mag, crane, cover } = gun.parts;
+          const { trigger, bolt, pump, cylinder, hammer, crane, cover, things } = gun.parts;
+          const mag = things.find(({ node }) => node.name === MAG) ?? null;
           const moving = { trigger, bolt, pump, cylinder, hammer, mag, crane, cover };
           return {
             id: gun.id,
@@ -2427,9 +2430,9 @@ export const GameplayRuntime = forwardRef<
       nowMs,
     );
     reloadLookRef.current = reloadFrame.active ? reloadFrame.weight : 0;
-    for (const cue of reloadFrame.cues) {
+    for (const { cue, gain, rate } of reloadFrame.cues) {
       if (reloadFrame.weaponId) {
-        audio.playReloadCue(reloadFrame.weaponId, cue);
+        audio.playReloadCue(reloadFrame.weaponId, cue, gain, rate);
       }
     }
     const reloadPoseBasis = firstPerson
@@ -2509,7 +2512,9 @@ export const GameplayRuntime = forwardRef<
       fireInputHeld,
       reloadFrame.active ? reloadFrame : null,
       dryFires,
-      displayedSlotAmmo <= 0,
+      displayedGun && displayedSlotAmmo <= 0
+        ? getPlan(displayedGun.id, "empty", { ms: 1000, rounds: 1, open: false }).start
+        : null,
       weapon.getBoltElapsedMs(nowMs),
     );
 
@@ -2664,7 +2669,7 @@ export const GameplayRuntime = forwardRef<
         (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);
       const gripFingers = gripFingersRef.current;
       if (gripFingers && madeGrip) {
-        gripFingers.apply(madeGrip, stanceBlend.right, stanceBlend.left, onTrigger, handReload, clampedDelta);
+        gripFingers.apply(madeGrip, stanceBlend.right, stanceBlend.left, onTrigger, handReload, displayedGun.parts.reload, clampedDelta);
       } else gripFingers?.release();
       gripFingers?.record(displayedGun.rig.root, stanceSkeleton.right?.hand ?? null, stanceSkeleton.left?.hand ?? null, clampedDelta);
     } else {

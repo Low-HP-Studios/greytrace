@@ -78,8 +78,8 @@ const RELOAD_PITCH_JITTER = 0.025;
 /** Reload cues still sounding when the reload is interrupted fade out over this. */
 const RELOAD_STOP_FADE_S = 0.04;
 
-// The cue names are owned by the reload choreography, which fires them.
-import { RELOAD_CUES, type ReloadCue } from "../weapons/reload-choreography";
+// The cue names are owned by the reload plans, which fire them.
+import { RELOAD_CUES, type ReloadCue } from "../weapons/reloads/plan";
 export { RELOAD_CUES, type ReloadCue };
 
 type ReloadCueSounds = {
@@ -475,16 +475,16 @@ export class GunSoundPlayer {
 
   /**
    * Plays one reload cue of `id` now: a random variation (never the same twice
-   * in a row) with a little pitch jitter. Returns false (and plays nothing) when
+   * in a row) with a little pitch jitter, `gain` times as loud and `rate` times as fast. Returns false (and plays nothing) when
    * the set is not loaded or has no file for this cue.
    */
-  playReloadCue(id: WeaponId, cue: ReloadCue | string): boolean {
+  playReloadCue(id: WeaponId, cue: ReloadCue | string, gain = 1, speed = 1): boolean {
     const reload = this.sets.get(id)?.reload;
     const sounds = reload?.cues.get(cue);
     if (!reload || !sounds) return false;
     sounds.last = pickNoRepeat(sounds.buffers, sounds.last);
-    const rate = reload.rate * jitter(RELOAD_PITCH_JITTER);
-    this.play(this.reloadVoices, sounds.last, this.context.currentTime, rate, reload.gain * sounds.gain, true);
+    const rate = reload.rate * speed * jitter(RELOAD_PITCH_JITTER);
+    this.play(this.reloadVoices, sounds.last, this.context.currentTime, rate, reload.gain * sounds.gain * gain, true);
     return true;
   }
 

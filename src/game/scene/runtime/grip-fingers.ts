@@ -1,14 +1,18 @@
 import * as THREE from "three";
 import type { WeaponId } from "../../weapons/catalog";
-import { type BodyGrips, GRIP_FINGERS, GRIP_JOINTS, type GunGrip, type HandShape, INDEX_JOINT } from "../../weapons/grips";
-import { isBodyAnchor, type ReloadFrame } from "../../weapons/reload-choreography";
+import { type BodyGrips, GRIP_FINGERS, GRIP_JOINTS, type GunGrip, INDEX_JOINT } from "../../weapons/grips";
+import { isHandAway, type ReloadFrame } from "../../weapons/reload-choreography";
+import { type GunReloadRig, POUCHES } from "../../weapons/reload-rig";
+import type { FingerShape } from "../../weapons/reloads/finger-shapes";
+import { GRIP, type HandState, type HandStation, isPouch } from "../../weapons/reloads/plan";
 import { normalizeBoneName } from "../CharacterModel";
+import { FingerShaper } from "./finger-shaper";
 import { IK_DEBUG_ENABLED, recordJitterFrame } from "./ik-debug";
 
 /**
  * Puts the finger poses of the held gun (weapons/grips) on the hands. A pose is
  * fixed; the fingers move only on their way from one to another: a new gun, the
- * trigger, a reload's left hand. Runs after the arms are solved.
+ * trigger, a hand at one of a reload's stations. Runs after the arms are solved.
  */
 
 /** Time constants of the way from one pose to the next (seconds). */
@@ -32,6 +36,7 @@ export type GripHand = "Right" | "Left";
 
 export class GripFingers {
   private readonly hands: Record<GripHand, Finger[]>;
+  private readonly shaper: FingerShaper;
   private fresh = true;
 
   constructor(model: THREE.Object3D, private readonly grips: BodyGrips | null) {
@@ -49,6 +54,7 @@ export class GripFingers {
         })
       );
     this.hands = { Right: hand("Right"), Left: hand("Left") };
+    this.shaper = new FingerShaper(model);
   }
 
   get(gun: WeaponId): GunGrip | null {
@@ -58,7 +64,7 @@ export class GripFingers {
 
   /**
    * One frame with `grip` in the hands. The weights are the arms' own; `trigger`:
-   * the index finger is on it; `reload`: the left hand is away on its own work.
+   * the index finger is on it; `reload`: a hand may be away on its own work, at the stations of `rig`.
    */
   apply(
     grip: GunGrip,
@@ -66,33 +72,32 @@ export class GripFingers {
     leftWeight: number,
     trigger: boolean,
     reload: ReloadFrame | null,
+    rig: GunReloadRig,
     dt: number,
   ): void {
     const hold = this.fresh ? 1 : 1 - Math.exp(-dt / HOLD_SECONDS);
     const pull = this.fresh ? 1 : 1 - Math.exp(-dt / TRIGGER_SECONDS);
     this.fresh = false;
     const { Right, Left } = this.hands;
-    const left = reload ? this.leftShape(grip, reload) : grip.left.fingers;
+    const left = (reload && this.shapeAway("Left", reload.left, reload, rig)) ?? grip.left.fingers;
+    const right = reload && this.shapeAway("Right", reload.right, reload, rig);
     for (let i = 0; i < GRIP_JOINTS; i += 1) {
       const index = i - INDEX_JOINT;
       const isIndex = index >= 0 && index < 3;
-      Right[i].pose.slerp(isIndex && trigger ? grip.trigger[index] : grip.right.fingers[i], isIndex ? pull : hold);
+      Right[i].pose.slerp(right ? right[i] : isIndex && trigger ? grip.trigger[index] : grip.right.fingers[i], isIndex ? pull : hold);
       Left[i].pose.slerp(left[i], hold);
       lay(Right[i], rightWeight);
       lay(Left[i], leftWeight);
     }
   }
 
-  /** Open on the way, closing as it arrives. */
-  private leftShape(grip: GunGrip, reload: ReloadFrame): readonly THREE.Quaternion[] {
-    const { handFrom, handTo, handBlend } = reload;
-    const at = handTo === handFrom || handBlend > ARRIVING ? handTo : handBlend < LEAVING ? handFrom : null;
-    if (at === "grip") return grip.left.fingers;
-    return this.shape(at !== null && (at === "mag" || isBodyAnchor(at)) || reload.magMode === "hand" ? "carry" : "open");
-  }
-
-  private shape(shape: HandShape): readonly THREE.Quaternion[] {
-    return this.grips!.shapes[shape];
+  /** Open on the way (or round what it carries), closing as it arrives. Null: on its hold. */
+  private shapeAway(side: GripHand, hand: HandState, reload: ReloadFrame, rig: GunReloadRig): readonly THREE.Quaternion[] | null {
+    if (!isHandAway(hand) || reload.release > 0.5) return null;
+    const { from, to, blend } = hand;
+    const at = to === from || blend > ARRIVING ? to : blend < LEAVING ? from : null;
+    if (at === GRIP) return null;
+    return this.shaper.get(side, at === null ? carriedFingers(side, reload, rig) : fingersAt(at, rig));
   }
 
   /** ?ikdebug: notes how the hands and fingers moved on `gun` this frame. */
@@ -108,6 +113,17 @@ export class GripFingers {
     this.fresh = true;
     for (const hand of [this.hands.Right, this.hands.Left]) for (const finger of hand) lay(finger, 0);
   }
+}
+
+const fingersAt = (station: HandStation, rig: GunReloadRig): FingerShape =>
+  isPouch(station) ? POUCHES[station].fingers : rig.stations[station]?.fingers ?? "open";
+
+/** What the hand does on its way: round the thing it carries, or open. */
+function carriedFingers(side: GripHand, reload: ReloadFrame, rig: GunReloadRig): FingerShape {
+  for (const { mode, key } of reload.things) {
+    if (mode === "hand" && (key.hand === "right") === (side === "Right")) return fingersAt(key.station, rig);
+  }
+  return "open";
 }
 
 function lay(finger: Finger, weight: number): void {
