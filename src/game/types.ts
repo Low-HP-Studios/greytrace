@@ -79,12 +79,15 @@ export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
   peekRight: 'KeyE',
 };
 
+/** The performance numbers in the top right corner. */
+export type StatsBarMode = 'off' | 'fps' | 'full';
+
 export type HudOverlayToggles = {
-  statsBar: boolean;
+  statsBar: StatsBarMode;
 };
 
 export const DEFAULT_HUD_OVERLAY_TOGGLES: HudOverlayToggles = {
-  statsBar: true,
+  statsBar: 'full',
 };
 
 export type WeaponAlignmentOffset = {
@@ -282,17 +285,6 @@ export type GameSettings = {
   windowMode: WindowMode;
 };
 
-export type PerfMetrics = {
-  fps: number;
-  frameMs: number;
-  cpuUtilPercent: number;
-  gpuUtilPercent: number;
-  drawCalls: number;
-  triangles: number;
-  geometries: number;
-  textures: number;
-};
-
 export type MovementTier = 'walk' | 'jog' | 'run';
 
 export type WeaponSnapshotKind = 'rifle' | 'sniper';
@@ -322,17 +314,6 @@ export type PlayerWeaponReloadSnapshot = {
   weaponKind: WeaponSnapshotKind | null;
   progress: number;
   remainingMs: number;
-};
-
-export const DEFAULT_PERF_METRICS: PerfMetrics = {
-  fps: 0,
-  frameMs: 0,
-  cpuUtilPercent: 0,
-  gpuUtilPercent: 0,
-  drawCalls: 0,
-  triangles: 0,
-  geometries: 0,
-  textures: 0,
 };
 
 export type PlayerSnapshot = {

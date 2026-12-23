@@ -140,12 +140,16 @@
 - No surface-dependent footsteps
 - No spatial audio positioning
 
-## Perf HUD / Stress Mode
+## Stats Bar / Stress Mode
 
 ### Responsibilities
 
-- FPS + frame time display
-- `gl.info` stats (draw calls, tris, memory)
+- Top right: Off, FPS only or Full (Graphics settings, or `P`)
+- FPS and frame time of the frames really drawn; 1% low is the average of the slowest 1% of the last ten seconds' frames
+- CPU: main-thread time of the r3f frame against the time between frames (`scene/runtime/frame-meter.ts`)
+- GPU: timer queries around the draws, against the same time, about twice a second (`scene/runtime/gpu-frame-timer.ts`); left out where the browser has none
+- Both are the game's own load, not the PC's. Not counted: the browser's own compositing and the antialiasing resolve
+- Orange marks a problem only: FPS well under the cap or the display's rate (read in the menu, `scene/runtime/display-rate.ts`), visible hitches, and the side (CPU or GPU) that fills the frame meanwhile
 - Spawn render stress boxes (50/100/200)
 
 ### Current limitations
@@ -157,7 +161,7 @@
 
 ### Layout
 
-- 4 corner panels: info (top-left), perf HUD (top-right), controls (bottom-left), settings (bottom-right)
+- 4 corner panels: info (top-left), stats bar (top-right), controls (bottom-left), settings (bottom-right)
 - Center: crosshair + hit marker (playing), pause info (paused)
 - Toggleable HUD visibility from pause menu
 - Pause menu is pointer-events transparent (clicks pass through to canvas)
@@ -165,4 +169,4 @@
 ### Controls displayed
 
 - WASD move, Mouse look, Left Click fire, Right Click ADS, Shift sprint, Space jump
-- F pickup, G drop, R reset targets, Esc pause, P toggle perf HUD
+- F pickup, G drop, R reset targets, Esc pause, P steps the stats bar (off, FPS only, full)

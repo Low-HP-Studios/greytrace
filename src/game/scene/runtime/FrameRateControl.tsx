@@ -1,9 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import {
-  DynamicResolutionController,
-  measureDisplayRefreshHz,
-} from "./dynamic-resolution";
+import { useDisplayHz } from "./display-rate";
+import { DynamicResolutionController } from "./dynamic-resolution";
 
 /** Lets a frame start this early (ms) so a cap equal to the refresh rate never skips frames. */
 const PACER_SLACK_MS = 2;
@@ -72,19 +70,6 @@ export function PausedClockRebase({ paused }: { paused: boolean }) {
   return null;
 }
 
-let displayRefreshHz = 0;
-let displayRefreshPromise: Promise<number> | null = null;
-
-function getDisplayRefreshHz() {
-  if (!displayRefreshPromise) {
-    displayRefreshPromise = measureDisplayRefreshHz().then((hz) => {
-      displayRefreshHz = hz;
-      return hz;
-    });
-  }
-  return displayRefreshPromise;
-}
-
 /**
  * Dynamic resolution (see dynamic-resolution.ts). Reports the render scale
  * through `onScaleChange` (a few times at most per second; the canvas pixel
@@ -108,18 +93,10 @@ export function DynamicResolution({
     onScaleChangeRef.current = onScaleChange;
   }, [onScaleChange]);
 
+  const displayHz = useDisplayHz();
   useEffect(() => {
-    const controller = controllerRef.current;
-    if (!controller) return;
-    controller.setTarget(fpsCap, displayRefreshHz);
-    let cancelled = false;
-    void getDisplayRefreshHz().then((hz) => {
-      if (!cancelled) controller.setTarget(fpsCap, hz);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [fpsCap]);
+    controllerRef.current?.setTarget(fpsCap, displayHz);
+  }, [displayHz, fpsCap]);
 
   useEffect(() => {
     const controller = controllerRef.current;

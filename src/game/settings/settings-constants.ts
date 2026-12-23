@@ -1,6 +1,5 @@
 import type {
   ControlBindings,
-  HudOverlayToggles,
   PixelRatioScale,
   StressModeCount,
 } from "../types";
@@ -62,14 +61,4 @@ export const BINDING_ROWS: BindingDefinition[] = [
   { key: "unarm", label: "Holster Weapons", hint: "Put weapons on back" },
   { key: "reload", label: "Reload", hint: "Manual reload" },
   { key: "reset", label: "Reset Targets", hint: "Practice reset" },
-];
-
-export const OVERLAY_ROWS: Array<
-  { key: keyof HudOverlayToggles; label: string; hint: string }
-> = [
-  {
-    key: "statsBar",
-    label: "Stats bar",
-    hint: "Ping, FPS, CPU, GPU (top-right)",
-  },
 ];

@@ -24,7 +24,6 @@ import {
 } from "../target-logic";
 import type {
   GameSettings,
-  PerfMetrics,
   PlayerSnapshot,
   ScenePresentation,
   StressModeCount,
@@ -53,7 +52,7 @@ import {
   PausedClockRebase,
   SceneFramePacer,
 } from "./runtime/FrameRateControl";
-import { publishRenderScale } from "../hud/perf-metrics-store";
+import { FrameMeterDriver } from "./runtime/FrameMeterDriver";
 import { PlaygroundHud } from "../hud/PlaygroundHud";
 import { PlaygroundBots } from "./playground/PlaygroundBots";
 import { PlaygroundController } from "./playground/PlaygroundController";
@@ -81,6 +80,7 @@ const MENU_FRAME_RATE = 30;
 const TRANSITION_FRAME_RATE = 60;
 /** Lowest pixel ratio dynamic resolution may reach. */
 const MIN_PIXEL_RATIO = 0.35;
+const clampPixelRatio = (ratio: number) => Math.min(2, Math.max(MIN_PIXEL_RATIO, ratio));
 
 function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
@@ -103,7 +103,6 @@ type SceneProps = {
   presentation: ScenePresentation;
   gameplayInputEnabled: boolean;
   onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
-  onPerfMetrics: (metrics: PerfMetrics) => void;
   onWeaponEquippedChange: (equipped: boolean) => void;
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;
@@ -230,7 +229,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   presentation,
   gameplayInputEnabled,
   onPlayerSnapshot,
-  onPerfMetrics,
   onWeaponEquippedChange,
   onActiveWeaponChange,
   onSniperRechamberChange,
@@ -284,16 +282,15 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   const [dynamicScale, setDynamicScale] = useState(1);
   const handleDynamicScaleChange = useCallback((scale: number) => {
     setDynamicScale(scale);
-    publishRenderScale(scale);
     perfProbe.renderScale = scale;
   }, []);
-  const dpr = useMemo(() => {
+  const baseDpr = useMemo(() => {
     const devicePixelRatio =
       typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-    const base = Math.min(devicePixelRatio, settings.maxPixelRatio) *
+    return Math.min(devicePixelRatio, settings.maxPixelRatio) *
       settings.pixelRatioScale;
-    return Math.min(2, Math.max(MIN_PIXEL_RATIO, base * dynamicScale));
-  }, [dynamicScale, settings.maxPixelRatio, settings.pixelRatioScale]);
+  }, [settings.maxPixelRatio, settings.pixelRatioScale]);
+  const dpr = clampPixelRatio(baseDpr * dynamicScale);
   const canvasGl = useMemo(
     () => ({ ...CANVAS_GL, antialias: settings.antialias }),
     [settings.antialias],
@@ -532,7 +529,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         onTargetHit={handleTargetHit}
         onResetTargets={handleResetTargets}
         onPlayerSnapshot={onPlayerSnapshot}
-        onPerfMetrics={onPerfMetrics}
         onWeaponEquippedChange={onWeaponEquippedChange}
         onActiveWeaponChange={onActiveWeaponChange}
         onSniperRechamberChange={onSniperRechamberChange}
@@ -553,6 +549,12 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         ? <HitEffectsWarmup key={sunShadows ? "shadows" : "plain"} />
         : null}
       <PerfProbe />
+      <FrameMeterDriver
+        paused={scenePaused}
+        fpsCap={paceFps}
+        renderScale={dpr / clampPixelRatio(baseDpr)}
+        gpuTiming={!settings.showR3fPerf}
+      />
       <SceneBootCompiler enabled={compileReady} onReady={onBootReady} />
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
     </Canvas>

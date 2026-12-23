@@ -9,6 +9,7 @@ import {
   MAX_PIXEL_RATIO_OPTIONS,
   withGraphicsChange,
 } from "../graphics-presets";
+import { STATS_BAR_OPTIONS } from "../stats-bar-mode";
 import { TARGET_COLOR_OPTIONS } from "../target-colors";
 
 type GraphicsTabProps = {
@@ -175,15 +176,17 @@ export function GraphicsTab({
           onChange={(fpsCap) =>
             setSettings((prev) => withGraphicsChange(prev, { fpsCap }))}
         />
-        <SwitchRow
-          label="Performance HUD"
-          hint="Show the top-right panel with FPS and hardware timings."
-          checked={hudPanels.statsBar}
-          onChange={(checked) =>
-            setHudPanels((prev) => ({
-              ...prev,
-              statsBar: checked,
-            }))}
+      </MenuSection>
+      <MenuSection
+        title="Performance display"
+        blurb="CPU and GPU show how much of each frame this game's own work fills, not how busy the whole PC is, so Task Manager shows other numbers. GPU is left out where the browser does not report it."
+      >
+        <ChoiceRow
+          label="Stats bar"
+          hint="Top right while you play; P steps through it. Full adds the time per frame, the 1% low (your slowest frames in the last 10 seconds, as FPS), CPU and GPU."
+          value={hudPanels.statsBar}
+          options={STATS_BAR_OPTIONS}
+          onChange={(statsBar) => setHudPanels((prev) => ({ ...prev, statsBar }))}
         />
       </MenuSection>
     </div>

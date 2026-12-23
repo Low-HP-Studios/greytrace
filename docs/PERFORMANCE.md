@@ -2,8 +2,8 @@
 
 ## What We Measure (Current)
 
-- FPS (sampled in runtime)
-- Frame time (ms)
+- FPS, frame time (ms) and 1% low
+- CPU and GPU time of a frame against the time between frames
 - Draw calls
 - Triangles
 - Geometry count
@@ -11,7 +11,8 @@
 
 ## Built-in Tools
 
-- In-app `Perf HUD`
+- In-app stats bar (`P`)
+- `?perfprobe` for per-frame JS times and draw counts
 - Optional `r3f-perf` overlay
 - Stress mode button (spawns 50/100/200 boxes)
 

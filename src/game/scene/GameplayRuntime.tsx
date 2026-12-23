@@ -11,7 +11,6 @@ import {
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { updatePresentationCamera } from "./runtime/presentation-camera";
-import { PerfSampler } from "./runtime/perf-sampler";
 import { type AudioVolumeSettings, sharedAudioManager } from "../Audio";
 import {
   type PlayerControllerApi,
@@ -39,7 +38,6 @@ import {
 import type {
   GameSettings,
   MovementProfileSettings,
-  PerfMetrics,
   PlayerSnapshot,
   ScenePresentation,
   TargetColor,
@@ -251,7 +249,6 @@ type GameplayRuntimeProps = {
   onTargetHit: (targetId: string, damage: number, nowMs: number) => void;
   onResetTargets: () => void;
   onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
-  onPerfMetrics: (metrics: PerfMetrics) => void;
   onWeaponEquippedChange: (equipped: boolean) => void;
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;
@@ -393,7 +390,6 @@ export const GameplayRuntime = forwardRef<
   onTargetHit,
   onResetTargets,
   onPlayerSnapshot,
-  onPerfMetrics,
   onWeaponEquippedChange,
   onActiveWeaponChange,
   onSniperRechamberChange,
@@ -401,7 +397,6 @@ export const GameplayRuntime = forwardRef<
   onCriticalAssetsReadyChange,
   characterOverride,
 }: GameplayRuntimeProps, ref) {
-  const gl = useThree((state) => state.gl);
   const camera = useThree((state) => state.camera);
   const viewHeight = useThree((state) => state.size.height);
   const scene = useThree((state) => state.scene);
@@ -485,7 +480,6 @@ export const GameplayRuntime = forwardRef<
   );
 
   const playerSnapshotCallbackRef = useRef(onPlayerSnapshot);
-  const perfCallbackRef = useRef(onPerfMetrics);
   const targetHitCallbackRef = useRef(onTargetHit);
   const resetTargetsCallbackRef = useRef(onResetTargets);
   const weaponEquippedCallbackRef = useRef(onWeaponEquippedChange);
@@ -493,7 +487,6 @@ export const GameplayRuntime = forwardRef<
   const sniperRechamberCallbackRef = useRef(onSniperRechamberChange);
   const aimingStateCallbackRef = useRef(onAimingStateChange);
 
-  const perfSamplerRef = useRef(new PerfSampler());
   const lastWeaponEquippedRef = useRef<boolean | null>(null);
   const lastActiveWeaponRef = useRef<WeaponKind | null>(null);
   const lastADSRef = useRef<boolean | null>(null);
@@ -655,10 +648,6 @@ export const GameplayRuntime = forwardRef<
   useEffect(() => {
     playerSnapshotCallbackRef.current = onPlayerSnapshot;
   }, [onPlayerSnapshot]);
-
-  useEffect(() => {
-    perfCallbackRef.current = onPerfMetrics;
-  }, [onPerfMetrics]);
 
   useEffect(() => {
     targetHitCallbackRef.current = onTargetHit;
@@ -2906,11 +2895,6 @@ export const GameplayRuntime = forwardRef<
     if (lastActiveWeaponRef.current !== currentActiveWeapon) {
       lastActiveWeaponRef.current = currentActiveWeapon;
       activeWeaponCallbackRef.current(currentActiveWeapon);
-    }
-
-    const perfMetrics = perfSamplerRef.current.sample(clampedDelta, gl);
-    if (perfMetrics) {
-      perfCallbackRef.current(perfMetrics);
     }
   });
 

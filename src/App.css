@@ -277,13 +277,6 @@ code {
   color: var(--muted);
 }
 
-.corner-top-right {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: start;
-  justify-self: end;
-}
-
 .center-stack {
   grid-column: 1 / -1;
   grid-row: 1 / -1;
@@ -1388,20 +1381,6 @@ code {
     grid-template-rows: auto auto 1fr auto auto;
     gap: 10px;
     padding: 10px;
-  }
-
-  .corner-top-right {
-    grid-column: 1;
-  }
-
-  .corner-top-right {
-    grid-row: 2;
-    justify-self: stretch;
-  }
-
-  .corner-top-right .panel {
-    max-width: none;
-    min-width: 0;
   }
 
   .panel {

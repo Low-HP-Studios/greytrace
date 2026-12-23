@@ -90,7 +90,7 @@ and automatic desktop updates are no longer produced.
 - Pick up weapon: `F`
 - Drop weapon: `G`
 - Reset targets: `R`
-- Performance HUD: `P`
+- Stats bar: `P` steps through Off, FPS only and Full
 
 Controls can be adjusted from the in-game settings.
 
