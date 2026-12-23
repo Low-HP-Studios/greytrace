@@ -154,6 +154,10 @@ export class PlayerMotion {
   slideDip = 0;
   /** How far each foot of the motion's own pose is in the ground, under the feet's height (metres). */
   private readonly ownDepth: [number, number] = [0, 0];
+  /** The same for the pose left behind at the hand-over, as the body stood then. */
+  private readonly leftDepth: [number, number] = [0, 0];
+  /** A vault's feet were kept over the ground in the frame before. */
+  private feetKept = false;
   private sinceStep = 0;
   private sinceAir = 0;
 
@@ -318,29 +322,32 @@ export class PlayerMotion {
 
   /**
    * Once the body is in its place: a vault's body comes down with the view, legs hanging,
-   * and what is left of them on landing would stand in the ground. A foot the motion itself
-   * has in the ground (looking down lowers the first-person body) stays there by the motion's
-   * share of the pose: lifted all the way at once, or let go at once, the knee would kick.
+   * and what is left of them on landing would stand in the ground. A foot that one of the
+   * two poses has in the ground (a mantle's clip, or the motion looking down, which lowers
+   * the first-person body) stays there by that pose's share: lifted all the way at once, or
+   * let go at once, the knee would kick.
    */
   keepFeetUp(): void {
-    const { player, frame, posing } = this;
+    const { player, frame, posing, handOver, ownDepth, leftDepth } = this;
     if (!player || !this.enabled) return;
+    const { legs } = player.body;
     const over = frame.vaultFloor !== null && !posing;
-    if (!over && !(posing && this.handOver !== null && frame.grounded)) return;
+    const floor = over ? Math.min(frame.vaultFloor!, frame.position.y) : frame.position.y;
+    if (handOver === 0) {
+      for (let i = 0; i < 2; i += 1) leftDepth[i] = this.feetKept ? 0 : Math.max(0, floor - lowestOfFoot(legs[i]));
+    }
+    this.feetKept = over;
+    if (!over && !(posing && handOver !== null)) return;
     if (over && !this.laid) {
       player.clips.keep();
       this.laid = true;
     }
-    const { ownDepth, handOver } = this;
-    const { legs } = player.body;
-    const floor = over ? Math.min(frame.vaultFloor!, frame.position.y) : frame.position.y;
     const left = handOver === null ? 0 : this.leftShare(handOver);
     // The first-person body hangs from the camera: over an obstacle lower than it will stand after it.
     const placed = Math.max(-MAX_SINK, (player.model.parent?.position.y ?? floor) - frame.position.y);
     for (let i = 0; i < 2; i += 1) {
-      if (over && handOver === 0) ownDepth[i] = floor - lowestOfFoot(legs[i]);
-      const depth = Math.max(0, over ? ownDepth[i] : ownDepth[i] - placed);
-      keepFootOverFloor(legs[i], floor - depth * (over ? left : 1 - left));
+      const own = over ? 0 : Math.max(0, ownDepth[i] - placed);
+      keepFootOverFloor(legs[i], floor - leftDepth[i] * left - own * (1 - left));
     }
   }
 
