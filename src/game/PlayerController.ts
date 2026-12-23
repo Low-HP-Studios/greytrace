@@ -40,8 +40,10 @@ import {
   resolveAirSpeedCap,
   resolveDesiredPlanarVelocity,
   resolveLandingDip,
+  resolveSlideChargeAfterStart,
   resolveSlideEntrySpeed,
   resolveSlopeGrade,
+  resolveSprintSpeed,
   resolveTraversalCameraDrop,
   sampleLandingDip,
   sampleTraversalPath,
@@ -50,6 +52,7 @@ import {
   stepAirPlanarVelocity,
   stepGroundPlanarVelocity,
   stepSlideSpeed,
+  stepSprintRunUp,
   stepYawTowards,
   type LedgeProbeOptions,
 } from './movement';
@@ -190,19 +193,9 @@ type KeyState = Record<string, boolean>;
 
 const PLAYER_RADIUS = 0.35;
 // Gameplay movement tunables live in movement.ts (MOVEMENT_TUNING).
-const WALK_SPEED = MT.jogSpeed;
-const SPRINT_SPEED = MT.sprintSpeed;
 const LOOK_SENSITIVITY = 0.0022;
 const MAX_PITCH = 0.85;
 const MIN_PITCH = -1.5;
-const GRAVITY_UP = -28;
-const GRAVITY_PEAK = -16;
-const GRAVITY_DOWN = -48;
-const PEAK_VELOCITY_THRESHOLD = 1.4;
-const JUMP_SPEED = 7.8;
-const JUMP_PENALTY_PER_CONSECUTIVE = 0.12;
-const MAX_CONSECUTIVE_JUMP_PENALTY = 0.4;
-const CONSECUTIVE_JUMP_RESET_MS = 800;
 const PLAYER_STAND_HEIGHT = 1.78;
 const PLAYER_CROUCH_HEIGHT = 1.16;
 // Steps the feet follow without a jump (ramps, kerbs); anything higher needs a jump or a mantle.
@@ -496,6 +489,7 @@ export function usePlayerController({
   const slideSuppressCrouchUntilReleaseRef = useRef(false);
   const slideSpeedRef = useRef(0);
   const slideBoostChargeRef = useRef(1);
+  const sprintRunUpRef = useRef({ share: 1, lostS: 0 });
   const slideOnLandingRef = useRef(false);
   // Jump input: buffered presses, coyote time, air state.
   const jumpPressedRef = useRef(false);
@@ -726,7 +720,7 @@ export function usePlayerController({
       planarSpeedRef.current,
       slideBoostChargeRef.current,
     );
-    slideBoostChargeRef.current = 0;
+    slideBoostChargeRef.current = resolveSlideChargeAfterStart(slideBoostChargeRef.current);
     slideEntrySpeedRef.current = slideSpeedRef.current;
     slideEntryHeadingYawRef.current = entryHeadingYaw;
     slideForwardYawRef.current = yawRef.current;
@@ -780,14 +774,14 @@ export function usePlayerController({
   const launchJump = useCallback((nowMs: number, heightScale: number, penalized = true) => {
     const jumpPenalty = penalized
       ? Math.min(
-        consecutiveJumpsRef.current * JUMP_PENALTY_PER_CONSECUTIVE,
-        MAX_CONSECUTIVE_JUMP_PENALTY,
+        consecutiveJumpsRef.current * MT.jumpPenaltyPerJump,
+        MT.jumpPenaltyMax,
       )
       : 0;
     airSpeedCapRef.current = resolveAirSpeedCap(planarSpeedRef.current);
     airborneMomentumSpeedRef.current = planarSpeedRef.current;
     groundedRef.current = false;
-    verticalVelocityRef.current = JUMP_SPEED * (1 - jumpPenalty) * heightScale;
+    verticalVelocityRef.current = MT.jumpSpeed * (1 - jumpPenalty) * heightScale;
     consecutiveJumpsRef.current += 1;
     jumpedSinceGroundedRef.current = true;
     airborneSinceRef.current = nowMs;
@@ -1537,13 +1531,29 @@ export function usePlayerController({
       ? 'run'
       : baseMovementTier;
 
+    const jogSpeed =
+      (MT.jogSpeed + (MT.crouchSpeed - MT.jogSpeed) * crouchLerpRef.current) *
+      movementProfile.jogScale;
+    if (groundedRef.current && !slideMotionActive) {
+      stepSprintRunUp(
+        sprintRunUpRef.current,
+        sprinting,
+        adsRef.current,
+        planarSpeedRef.current,
+        jogSpeed,
+        delta,
+      );
+    }
     const moveSpeed =
       baseMovementTier === 'run'
-        ? SPRINT_SPEED * movementProfile.sprintScale
-        : WALK_SPEED *
-          (baseMovementTier === 'walk'
-            ? movementProfile.walkScale
-            : movementProfile.jogScale);
+        ? resolveSprintSpeed(
+          jogSpeed,
+          MT.sprintSpeed * movementProfile.sprintScale,
+          sprintRunUpRef.current.share,
+        )
+        : baseMovementTier === 'walk'
+          ? MT.walkSpeed * movementProfile.walkScale
+          : jogSpeed;
 
     const localX = moveInputRef.current.x;
     const localZ = moveInputRef.current.y;
@@ -1557,7 +1567,7 @@ export function usePlayerController({
           localX,
           localZ,
           moveSpeed,
-          WALK_SPEED * movementProfile.jogScale,
+          MT.jogSpeed * movementProfile.jogScale,
           adsLerpRef.current,
           crouchedRef.current,
         )
@@ -2004,12 +2014,12 @@ export function usePlayerController({
       if (!groundedRef.current || verticalVelocityRef.current !== 0) {
         const vy = verticalVelocityRef.current;
         const gravity =
-          vy > PEAK_VELOCITY_THRESHOLD
-            ? GRAVITY_UP
-            : vy > -PEAK_VELOCITY_THRESHOLD
-              ? GRAVITY_PEAK
-              : GRAVITY_DOWN;
-        verticalVelocityRef.current += gravity * delta;
+          vy > MT.peakVelocity
+            ? MT.gravityUp
+            : vy > -MT.peakVelocity
+              ? MT.gravityPeak
+              : MT.gravityDown;
+        verticalVelocityRef.current -= gravity * delta;
         positionRef.current.y += verticalVelocityRef.current * delta;
         const groundSample = sampleGroundHeight(
           surfaces,
@@ -2113,7 +2123,7 @@ export function usePlayerController({
 
       if (
         groundedRef.current &&
-        nowJumpMs - lastLandedAtRef.current >= CONSECUTIVE_JUMP_RESET_MS
+        nowJumpMs - lastLandedAtRef.current >= MT.jumpRecoverS * 1000
       ) {
         consecutiveJumpsRef.current = 0;
       }

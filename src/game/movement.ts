@@ -13,8 +13,23 @@ export const MOVEMENT_TUNING = {
   jogSpeed: 5.2,
   /** Sprint base. With the default rifle run scale (1.13) the sprint is ~8.6 m/s. */
   sprintSpeed: 7.6,
-  // The walk (walk modifier, 0.2x) and crouch (0.52x) speeds are scales of the
-  // jog base from the movement settings: ~1.0 and ~2.7 m/s.
+  /** Bases of the walk (settings scale 0.2) and of the crouched speed (0.52): ~1.0 and ~2.7 m/s. */
+  walkSpeed: 5.2,
+  crouchSpeed: 5.2,
+  /** Speed for a way to go, against straight ahead (motion New): 5.0 and 4.5 m/s where the jog is 5.6. */
+  sidewaysShare: 0.893,
+  backwardShare: 0.804,
+  /** Down the sights the player goes no faster than this share of the jog (motion New). */
+  aimShare: 0.6,
+
+  // ── Sprint build-up (off: a sprint is at its full speed at once) ──
+  /** The speed over the jog comes in over this long; 0 switches the build-up off. */
+  sprintRunUpS: 0,
+  /** It begins at this share of the jog. */
+  sprintRunUpFrom: 0.8,
+  /** Sprint or forward may slip this long without a loss; then the build-up is gone in `sprintRunUpLossS`. */
+  sprintRunUpGraceS: 0.25,
+  sprintRunUpLossS: 0.15,
 
   // ── Ground acceleration (linear "move towards": no slow exponential tail) ──
   /** Speeding up: 0 -> jog in ~0.13 s, 0 -> sprint in ~0.2 s. */
@@ -35,6 +50,17 @@ export const MOVEMENT_TUNING = {
   jumpBufferS: 0.12,
   /** Coyote time: walking off a ledge, a jump still works for this long. */
   coyoteS: 0.1,
+  /** Upward speed of a jump: 1.11 m high. */
+  jumpSpeed: 7.8,
+  /** Pull on the way up, near the top (slower than `peakVelocity`, m/s) and on the way down. */
+  gravityUp: 28,
+  gravityPeak: 16,
+  gravityDown: 48,
+  peakVelocity: 1.4,
+  /** Share of the jump speed each further jump in a row loses, and the most; all back after this long on the ground. */
+  jumpPenaltyPerJump: 0.12,
+  jumpPenaltyMax: 0.4,
+  jumpRecoverS: 0.8,
 
   // ── Slide ──
   /** Ground speed needed to start a slide (a sprint, or the speed carried from one). */
@@ -43,6 +69,10 @@ export const MOVEMENT_TUNING = {
   slideBoost: 3.0,
   /** The boost recharges linearly from 0 to full over this long after each slide start. */
   slideBoostRechargeS: 2.4,
+  /** Share of the recharged part that a slide gets before the boost is full (0: all or nothing). */
+  slideEarlyPush: 1,
+  /** After such an early slide the full boost is at least this far away. */
+  slideEarlyWaitS: 2.4,
   /** Minimum time between two slides (stops crouch-tap spam). */
   slideCooldownS: 0.3,
   /** Hard cap on slide speed (downhill included). */
@@ -76,6 +106,10 @@ export const MOVEMENT_TUNING = {
   slideJumpCarry: 1,
   /** Jump height of a slide-jump relative to a normal jump. */
   slideJumpHeightScale: 1,
+
+  // ── Crouching view (motion New): time to about halfway ──
+  crouchDownS: 0.13,
+  crouchUpS: 0.16,
 
   // ── Mantle (climb onto a ledge) ──
   /** Ledge heights (top - feet) a grounded jump + forward climbs. Waist to head-plus. */
@@ -288,6 +322,42 @@ export function stepGroundPlanarVelocity(
   return response;
 }
 
+/** How far a sprint has built up. Caller-owned; stepped by `stepSprintRunUp`. */
+export type SprintRunUp = { share: number; lostS: number };
+
+/** One step on the ground. Aiming drops the build-up at once, everything else after a short grace. */
+export function stepSprintRunUp(
+  runUp: SprintRunUp,
+  sprinting: boolean,
+  aiming: boolean,
+  planarSpeed: number,
+  jogSpeed: number,
+  delta: number,
+  tuning: MovementTuning = MOVEMENT_TUNING,
+): void {
+  if (tuning.sprintRunUpS <= 0) {
+    runUp.share = 1;
+    runUp.lostS = 0;
+  } else if (sprinting) {
+    runUp.lostS = 0;
+    if (planarSpeed >= jogSpeed * tuning.sprintRunUpFrom) {
+      runUp.share = Math.min(1, runUp.share + delta / tuning.sprintRunUpS);
+    }
+  } else {
+    runUp.lostS += delta;
+    if (aiming) runUp.share = 0;
+    else if (runUp.lostS > tuning.sprintRunUpGraceS) {
+      runUp.share = Math.max(0, runUp.share - delta / tuning.sprintRunUpLossS);
+    }
+  }
+}
+
+/** Sprint speed at a share of the build-up: quick at first, then the last bit slowly. */
+export function resolveSprintSpeed(jogSpeed: number, sprintSpeed: number, share: number): number {
+  if (share >= 1) return sprintSpeed;
+  return jogSpeed + (sprintSpeed - jogSpeed) * (1 - (1 - share) * (1 - share));
+}
+
 // ── Air ────────────────────────────────────────────────────────────────────
 
 /**
@@ -403,8 +473,17 @@ export function resolveSlideEntrySpeed(
   boostCharge: number,
   tuning: MovementTuning = MOVEMENT_TUNING,
 ): number {
-  const charge = THREE.MathUtils.clamp(boostCharge, 0, 1);
+  const charge = boostCharge >= 1 ? 1 : Math.max(0, boostCharge) * tuning.slideEarlyPush;
   return Math.min(tuning.slideMaxSpeed, currentSpeed + tuning.slideBoost * charge);
+}
+
+/** Boost charge once a slide has started: empty, or after an early slide at most `slideEarlyWaitS` short of full. */
+export function resolveSlideChargeAfterStart(
+  charge: number,
+  tuning: MovementTuning = MOVEMENT_TUNING,
+): number {
+  if (charge >= 1) return 0;
+  return Math.max(0, Math.min(charge, 1 - tuning.slideEarlyWaitS / tuning.slideBoostRechargeS));
 }
 
 /** Boost charge after `delta` seconds of recharge (0 right after a slide starts). */
