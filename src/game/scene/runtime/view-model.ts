@@ -34,15 +34,17 @@ export function viewModelOnBeforeCompile(shader: THREE.WebGLProgramParametersWit
 
 export const viewModelProgramKey = () => "gt-view-model";
 
-/** Gives every mesh under `root` its own view-model copy of its materials. */
-export function makeViewModel(root: THREE.Object3D) {
+/**
+ * Gives the meshes under `root` copies of their materials, which nothing else
+ * draws with. `change` is called once for each copy.
+ */
+export function ownMaterials(root: THREE.Object3D, change?: (own: THREE.Material) => void) {
   const copies = new Map<THREE.Material, THREE.Material>();
   const copy = (material: THREE.Material) => {
     let own = copies.get(material);
     if (!own) {
       own = material.clone();
-      own.onBeforeCompile = viewModelOnBeforeCompile;
-      own.customProgramCacheKey = viewModelProgramKey;
+      change?.(own);
       copies.set(material, own);
     }
     return own;
@@ -53,6 +55,14 @@ export function makeViewModel(root: THREE.Object3D) {
     mesh.material = Array.isArray(mesh.material)
       ? mesh.material.map(copy)
       : copy(mesh.material);
+  });
+}
+
+/** Gives every mesh under `root` its own view-model copy of its materials. */
+export function makeViewModel(root: THREE.Object3D) {
+  ownMaterials(root, (own) => {
+    own.onBeforeCompile = viewModelOnBeforeCompile;
+    own.customProgramCacheKey = viewModelProgramKey;
   });
 }
 

@@ -314,6 +314,8 @@ function leaveOutGlass(material: THREE.Material, on: boolean) {
 /** Opens and closes the glass of the gun in the hand, once per frame. */
 export class SightWindow {
   private glass: SightGlass | null = null;
+  /** The guns that leave out the glass now. */
+  private readonly cutGuns: [SightedGun | null, SightedGun | null] = [null, null];
   private readonly meshes = new WeakMap<object, THREE.Mesh[]>();
 
   /**
@@ -335,8 +337,8 @@ export class SightWindow {
       this.glass.plain.visible = true;
     }
     if (glass || this.glass) {
-      this.cut(carried.slotA, glass !== null);
-      this.cut(carried.slotB, glass !== null);
+      this.cutSlot(0, glass ? carried.slotA : null);
+      this.cutSlot(1, glass ? carried.slotB : null);
       if (body) for (const material of body.materials) leaveOutGlass(material, glass !== null);
     }
     this.glass = glass;
@@ -370,9 +372,16 @@ export class SightWindow {
     return tangent / Math.tan(THREE.MathUtils.degToRad(getWeapon(this.glass.weaponId).adsGunFov / 2));
   }
 
+  /** Cuts `gun`, and makes the one before it whole again if that was another. */
+  private cutSlot(slot: 0 | 1, gun: SightedGun | null) {
+    const before = this.cutGuns[slot];
+    if (before && before !== gun) this.cut(before, false);
+    if (gun) this.cut(gun, true);
+    this.cutGuns[slot] = gun;
+  }
+
   /** Never the materials of a target: they would lose what is behind the glass. */
-  private cut(gun: SightedGun | null, on: boolean) {
-    if (!gun) return;
+  private cut(gun: SightedGun, on: boolean) {
     for (const { material } of this.meshesOf(gun)) {
       if (!Array.isArray(material)) leaveOutGlass(material, on);
       else for (const one of material) leaveOutGlass(one, on);

@@ -12,7 +12,7 @@ import {
 import { readyPickedGun } from "./gun-readiness";
 import { addSightGlass, type SightGlass } from "./runtime/sight-glass";
 import { addSightMark } from "./runtime/sight-mark";
-import { makeViewModel } from "./runtime/view-model";
+import { makeViewModel, ownMaterials } from "./runtime/view-model";
 import { buildGunRig, type GunRig } from "../weapons/gun-rig";
 import { createGunParts, type GunParts } from "../weapons/gun-parts";
 import { IRON_SIGHTS, IRONS_ONLY } from "../weapons/iron-sights";
@@ -135,6 +135,9 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   const back = new THREE.Group();
   back.name = `gun-${id}-back`;
   back.add(backRoot);
+  // The loaded model's own materials are on the bots' guns too, and the glass
+  // of a sight must never cut those (runtime/sight-glass.ts).
+  ownMaterials(backRoot);
   // The held gun keeps its size on screen while the sights zoom the world in.
   makeViewModel(rig.root);
   // Under an optic the irons are away, and so is their mark.
