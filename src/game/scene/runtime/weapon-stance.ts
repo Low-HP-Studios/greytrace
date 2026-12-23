@@ -972,8 +972,10 @@ function overreach(chain: ArmChain, wrist: THREE.Vector3, forward: THREE.Vector3
   const distance = _toWrist.length();
   if (distance <= reach) return 0;
   // Moving the gun back along the view shortens this arm by about the forward share.
-  const forwardShare = Math.max(0.35, _toWrist.dot(forward) / Math.max(distance, 1e-6));
-  return (distance - reach) / forwardShare;
+  const ahead = _toWrist.dot(forward);
+  const forwardShare = Math.max(0.35, ahead / Math.max(distance, 1e-6));
+  // Never past the point nearest to the shoulder: with the barrel steeply up the gun would run off downwards.
+  return Math.min((distance - reach) / forwardShare, Math.max(0, ahead));
 }
 
 const _restWrist = new THREE.Vector3();
