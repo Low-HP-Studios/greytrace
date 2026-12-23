@@ -9,6 +9,7 @@ import { flushSync } from "react-dom";
 import { sharedAudioManager } from "./Audio";
 import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById } from "./characters";
+import { gunRequest } from "./gun-request";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { CombatHud } from "./hud/CombatHud";
 import { useCombatHudState } from "./hud/combat-hud-state";
@@ -32,6 +33,7 @@ import {
   type MapId,
   type ScenePresentation,
 } from "./types";
+import { getWeapon } from "./weapons/catalog";
 import { getPracticeMapById } from "./scene/practice-maps";
 import { SettingsModal } from "./settings/SettingsModal";
 import { usePersistedSettings } from "./settings/use-persisted-settings";
@@ -160,6 +162,15 @@ export function GameRoot({
   const showPauseMenu = overlay === "pause";
   const showSettingsModal = menuSettingsOpen || showPauseMenu;
   const resumeKey = escapeResumes ? "Esc" : "Enter";
+
+  // Dev (the tuning menu).
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    gunRequest.carry = (gun) => {
+      const { slot } = getWeapon(gun);
+      if (settings.loadout[slot] !== gun) handleLoadoutChange({ ...settings.loadout, [slot]: gun });
+    };
+  }, [handleLoadoutChange, settings.loadout]);
 
   // Dev (?behaviour).
   useEffect(() => registerProbeSource("session", "all", () => ({

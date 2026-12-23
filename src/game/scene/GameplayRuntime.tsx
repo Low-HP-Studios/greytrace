@@ -172,6 +172,8 @@ import { showHit } from "../hud/hit-events";
 import { publishSpread } from "../hud/spread-readout";
 import { publishLoadoutHud } from "../hud/loadout-hud-store";
 import { StanceTracker } from "../hud/stance";
+import { gunRequest } from "../gun-request";
+import { TARGET_RULES } from "../target-health";
 import { ADS_READY_T } from "../weapons/ads";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import {
@@ -1206,6 +1208,16 @@ export const GameplayRuntime = forwardRef<
     const nowMs = gameNow();
     const weapon = weaponRef.current;
     const audio = audioRef.current;
+    if (import.meta.env.DEV) {
+      // The tuning menu: the targets' health, and a gun to take in hand.
+      targetStore.setFullHealth(TARGET_RULES.health);
+      const { wanted } = gunRequest;
+      const slot = wanted && getWeapon(wanted).slot;
+      if (slot && loadoutRef.current[slot] === wanted) {
+        gunRequest.wanted = null;
+        handleAction(slot === "primary" ? "equipRifle" : "equipSniper");
+      }
+    }
     audio.updateGunSounds(rifleFireIntentRef.current);
     const activeWeaponKind = weapon.getActiveWeapon();
     const movementSettings = movementSettingsRef.current;

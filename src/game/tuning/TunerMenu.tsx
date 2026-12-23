@@ -2,6 +2,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { SaveForm } from "./SaveForm";
 import { listSaves, type SavedFile } from "./saves";
 import { countChanges, otherSlot, type SlotId, TODAY, type Tuner } from "./tuner-store";
+import { useLoadoutHud } from "../hud/loadout-hud-store";
+import { requestGun } from "../gun-request";
+import { getWeapon, WEAPON_IDS, type WeaponId } from "../weapons/catalog";
+import { GunBar } from "./GunBar";
+import { RecoilDrawing } from "./RecoilDrawing";
 import { ValueRow } from "./ValueRow";
 import type { TunedGroup } from "./values";
 
@@ -20,15 +25,20 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
   const { tabs } = tuner.book;
   const slot = slots[active];
   const [tabId, setTabId] = useState(tabs[0].id);
-  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set([tabs[0].groups[0].id]));
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set(tabs.map((tab) => tab.groups[0].id)));
   const [search, setSearch] = useState("");
   const [changedOnly, setChangedOnly] = useState(false);
   const [saves, setSaves] = useState<readonly SavedFile[]>([]);
   const panelRef = useRef<HTMLElement | null>(null);
+  // The tab is about the gun in the hands; a picked one counts until it is there.
+  const carried = useLoadoutHud();
+  const [picked, setPicked] = useState<WeaponId | null>(null);
+  const gunId = picked ?? carried[carried.wanted ?? carried.lastGun].gun ?? WEAPON_IDS[0];
 
   const refreshSaves = () => listSaves().then(setSaves, () => setSaves([]));
   useEffect(() => {
     if (!open) return;
+    setPicked(null);
     panelRef.current?.focus({ preventScroll: true });
     void refreshSaves();
   }, [open]);
@@ -38,12 +48,26 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const filtering = words.length > 0 || changedOnly;
   const shownTabs = filtering ? tabs : tabs.filter(({ id }) => id === tabId);
-  const visibleValues = (group: TunedGroup) =>
-    group.values.filter((value) => {
-      const text = `${group.name} ${value.name} ${value.hint}`.toLowerCase();
-      return (!changedOnly || value.key in slot.values) && words.every((word) => text.includes(word));
-    });
-  const groups = shownTabs.flatMap((tab) => tab.groups).filter((group) => visibleValues(group).length > 0);
+  /** Other guns only show what is changed on them, or when the search names them. */
+  const isAbout = ({ gun }: TunedGroup) => {
+    if (gun === undefined || gun === gunId || changedOnly) return true;
+    const gunName = getWeapon(gun).name.toLowerCase();
+    return words.some((word) => word.length > 2 && gunName.startsWith(word));
+  };
+  const seen = new Set<string>();
+  const groups = shownTabs.flatMap((tab) => tab.groups).filter(isAbout).map((group) => ({
+    group,
+    // The guns share a few values: in a list of several guns each is there once.
+    values: group.values.filter((value) => {
+      const gunName = group.gun ? getWeapon(group.gun).name : "";
+      const text = `${gunName} ${group.name} ${value.name} ${value.hint}`.toLowerCase();
+      const matches = value.shown?.() !== false && !seen.has(value.key) &&
+        (!changedOnly || value.key in slot.values) && words.every((word) => text.includes(word));
+      if (matches) seen.add(value.key);
+      return matches;
+    }),
+  })).filter(({ values }) => values.length > 0);
+  const showsGun = !filtering && shownTabs.some((tab) => tab.groups.some(({ gun }) => gun === gunId));
   const presets = tabs.flatMap((tab) => tab.presets);
 
   const toggleGroup = (id: string) =>
@@ -56,8 +80,10 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
   const load = (choice: string) => {
     if (choice === "today") tuner.load(TODAY, {});
     const [kind, index] = choice.split(":");
-    const from = kind === "preset" ? presets[Number(index)] : kind === "save" ? saves[Number(index)] : undefined;
-    if (from) tuner.load(from.name, from.values);
+    const preset = kind === "preset" ? presets[Number(index)] : undefined;
+    const save = kind === "save" ? saves[Number(index)] : undefined;
+    if (preset) tuner.put(preset.values, preset.name);
+    if (save) tuner.load(save.name, save.values);
   };
 
   return (
@@ -119,7 +145,7 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
                   <button type="button" className="gt-tune-small" onClick={() => tuner.startBlind(Math.random())}>
                     Blind test
                   </button>
-                  <button type="button" className="gt-tune-small" disabled={!undo} onClick={tuner.undo}>Undo</button>
+                  <button type="button" className="gt-tune-small" disabled={undo.length === 0} onClick={tuner.undo}>Undo</button>
                   <select
                     aria-label={`Load values into ${active}`}
                     value=""
@@ -127,8 +153,14 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
                   >
                     <option value="" disabled>Load into {active}</option>
                     <option value="today">{TODAY}</option>
-                    {presets.map(({ name, hint }, index) => (
-                      <option key={name} value={`preset:${index}`} title={hint}>{name}</option>
+                    {tabs.map((tab) => (
+                      <optgroup key={tab.id} label={tab.name}>
+                        {tab.presets.map((preset) => (
+                          <option key={preset.name} value={`preset:${presets.indexOf(preset)}`} title={preset.hint}>
+                            {preset.name}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                     {saves.length > 0
                       ? (
@@ -194,26 +226,42 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
                 ))}
               </div>
 
+              {showsGun
+                ? (
+                  <GunBar
+                    tuner={tuner}
+                    slot={slot}
+                    gun={gunId}
+                    onPick={(gun) => {
+                      setPicked(gun);
+                      requestGun(gun);
+                    }}
+                  />
+                )
+                : null}
+
               <div className="gt-tune-list">
                 {groups.length === 0
                   ? <p className="gt-tune-none">{changedOnly && !words.length ? `Nothing is changed in ${active}.` : "Nothing found."}</p>
                   : null}
-                {groups.map((group) => {
+                {groups.map(({ group, values }) => {
+                  const { gun } = group;
                   const isOpen = filtering || openGroups.has(group.id);
-                  const changedKeys = group.values.map(({ key }) => key).filter((key) => key in slot.values);
+                  const changedKeys = (filtering ? values : group.values).map(({ key }) => key).filter((key) => key in slot.values);
+                  const name = filtering && gun ? `${getWeapon(gun).name}: ${group.name}` : group.name;
                   return (
-                    <section key={group.id} className="gt-tune-group">
+                    <section key={`${gun ?? ""}.${group.id}`} className="gt-tune-group">
                       <div className="gt-tune-group-head">
                         <button type="button" aria-expanded={isOpen} disabled={filtering} onClick={() => toggleGroup(group.id)}>
                           <span className="gt-tune-fold" aria-hidden="true" />
-                          <span className="gt-tune-group-name">{group.name}</span>
+                          <span className="gt-tune-group-name">{name}</span>
                           {changedKeys.length > 0 ? <span className="gt-tune-count">{changedKeys.length} changed</span> : null}
                         </button>
                         <button
                           type="button"
                           className="gt-tune-small"
                           disabled={changedKeys.length === 0}
-                          aria-label={`Reset ${group.name}`}
+                          aria-label={`Reset ${name}`}
                           onClick={() => tuner.reset(changedKeys)}
                         >
                           Reset group
@@ -222,8 +270,11 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
                       {isOpen
                         ? (
                           <>
-                            {group.live ? <p className="gt-tune-group-live">Now: {group.live()}</p> : null}
-                            {visibleValues(group).map((value) => (
+                            {group.live
+                              ? <p className="gt-tune-group-live">{gun ? group.live() : `Now: ${group.live()}`}</p>
+                              : null}
+                            {gun && group.drawsRecoil ? <RecoilDrawing key={gun} gun={gun} tuner={tuner} /> : null}
+                            {values.map((value) => (
                               <ValueRow key={value.key} value={value} changed={slot.values[value.key]} tuner={tuner} />
                             ))}
                           </>

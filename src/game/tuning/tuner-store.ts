@@ -13,8 +13,8 @@ export type TunerState = Readonly<{
   blind: boolean;
   /** Goes up with every swap in play, so the mark on the HUD can answer the key. */
   swaps: number;
-  /** The slots before the last load, copy or reset of many values. */
-  undo: TunerState["slots"] | null;
+  /** The slots before each change, the last one at the end. */
+  undo: readonly TunerState["slots"][];
 }>;
 
 type Store = Pick<Storage, "getItem" | "setItem">;
@@ -23,6 +23,7 @@ const STORAGE_KEY = "greytrace.tuning.v1";
 export const TODAY = "Today";
 const OWN = "Your own";
 const CHANGED = ", changed";
+const MOST_UNDO = 100;
 const EMPTY: TunerSlot = { values: {}, name: TODAY };
 
 export const otherSlot = (slot: SlotId): SlotId => (slot === "A" ? "B" : "A");
@@ -53,8 +54,10 @@ function readSaved(book: TuningBook, storage: Store | null): Pick<TunerState, "a
 
 /** The menu's state. Every change of the slot in use goes into the game at once and into the browser's storage. */
 export function createTuner(book: TuningBook, storage: Store | null) {
-  let state: TunerState = { open: false, blind: false, swaps: 0, undo: null, ...readSaved(book, storage) };
+  let state: TunerState = { open: false, blind: false, swaps: 0, undo: [], ...readSaved(book, storage) };
   const listeners = new Set<() => void>();
+  /** What the last change was about: a slider on its way is one step to undo. */
+  let lastMoved: string | null = null;
   book.apply(state.slots[state.active].values);
 
   const update = (change: Partial<TunerState>) => {
@@ -70,15 +73,21 @@ export function createTuner(book: TuningBook, storage: Store | null) {
     }
     for (const listener of listeners) listener();
   };
-  const setSlot = (id: SlotId, slot: TunerSlot, canUndo = false) =>
-    update({ slots: { ...state.slots, [id]: slot }, undo: canUndo ? state.slots : null });
+  const setSlot = (id: SlotId, slot: TunerSlot, moved: string | null = null) => {
+    const goesOn = moved !== null && moved === lastMoved;
+    lastMoved = moved;
+    update({
+      slots: { ...state.slots, [id]: slot },
+      undo: goesOn ? state.undo : [...state.undo.slice(1 - MOST_UNDO), state.slots],
+    });
+  };
   /** Takes the changes of these keys out of the slot in use. */
-  const reset = (keys: readonly string[]) => {
+  const reset = (keys: readonly string[], moved: string | null = null) => {
     const slot = state.slots[state.active];
     const values = { ...slot.values };
     for (const key of keys) delete values[key];
     if (sameNumbers(values, slot.values)) return;
-    setSlot(state.active, Object.keys(values).length === 0 ? EMPTY : { name: editedName(slot.name), values }, keys.length > 1);
+    setSlot(state.active, Object.keys(values).length === 0 ? EMPTY : { name: editedName(slot.name), values }, moved);
   };
 
   return {
@@ -91,32 +100,45 @@ export function createTuner(book: TuningBook, storage: Store | null) {
       };
     },
     setOpen(open: boolean) {
+      lastMoved = null;
       if (open !== state.open) update({ open, swaps: 0 });
     },
     setValue(key: string, wanted: number) {
       const cleaned = book.clean(key, wanted);
       if (cleaned === null) {
         // Not a number at all changes nothing; today's number takes the change out.
-        if (Number.isFinite(wanted)) reset([key]);
+        if (Number.isFinite(wanted)) reset([key], key);
         return;
       }
       const slot = state.slots[state.active];
       if (slot.values[key] === cleaned) return;
-      setSlot(state.active, { name: editedName(slot.name), values: { ...slot.values, [key]: cleaned } });
+      setSlot(state.active, { name: editedName(slot.name), values: { ...slot.values, [key]: cleaned } }, key);
     },
     reset,
-    /** Fills the slot in use from a preset or a saved file. */
+    /** Fills the slot in use from a saved file; everything else in it is today's again. */
     load(name: string, wanted: unknown) {
       const values = book.cleanAll(wanted);
-      setSlot(state.active, Object.keys(values).length === 0 ? EMPTY : { values, name }, true);
+      setSlot(state.active, Object.keys(values).length === 0 ? EMPTY : { values, name });
+    },
+    /** Puts some values into the slot in use and leaves the others: a preset (`name`), a copy to other guns, or a drag (`moved`). */
+    put(wanted: TunedNumbers, name?: string, moved: string | null = null) {
+      const slot = state.slots[state.active];
+      const values = book.merge(slot.values, wanted);
+      if (sameNumbers(values, slot.values)) return;
+      const nothingElse = Object.keys(values).every((key) => key in wanted);
+      const next = name === undefined ? editedName(slot.name) : nothingElse ? name : editedName(name);
+      setSlot(state.active, Object.keys(values).length === 0 ? EMPTY : { values, name: next }, moved);
     },
     copyToOther() {
-      setSlot(otherSlot(state.active), state.slots[state.active], true);
+      setSlot(otherSlot(state.active), state.slots[state.active]);
     },
     undo() {
-      if (state.undo) update({ slots: state.undo, undo: null });
+      const slots = state.undo[state.undo.length - 1];
+      lastMoved = null;
+      if (slots) update({ slots, undo: state.undo.slice(0, -1) });
     },
     use(active: SlotId) {
+      lastMoved = null;
       if (active !== state.active) update({ active });
     },
     swap() {

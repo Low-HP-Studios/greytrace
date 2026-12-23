@@ -34,7 +34,7 @@ const one = (field: keyof Live, scale: number, about: Numbers): TunedValue => ({
 });
 
 const PERCENT = { unit: "%", step: 1 } as const;
-const jog = () => live.jogSpeed * JOG_SHARE;
+export const jog = () => live.jogSpeed * JOG_SHARE;
 const sprint = () => live.sprintSpeed * SPRINT_SHARE;
 const speed = (value: number) => `${value.toFixed(1)} m/s`;
 const seconds = (value: number) => `${value.toFixed(2)} s`;
