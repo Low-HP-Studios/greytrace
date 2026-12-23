@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { findStalePictures } from "./scripts/weapons/picture-sources.mjs";
 
 const REVIEW_CONTENT_TYPES: Record<string, string> = {
   ".glb": "model/gltf-binary",
@@ -140,8 +141,26 @@ function reviewPlugin(): Plugin {
   };
 }
 
+/** Says so in the dev server's console when the rack's still pictures are out of date. */
+function rackPicturesPlugin(): Plugin {
+  return {
+    name: "greytrace-rack-pictures",
+    apply: "serve",
+    configureServer(server) {
+      findStalePictures(server.config.root).then((changed) => {
+        if (changed.length === 0) return;
+        server.config.logger.warn(
+          `[Rack pictures] Out of date, run scripts/weapons/make-pictures.cjs. Changed: ${changed.join(", ")}`,
+        );
+      }).catch((error: unknown) => {
+        server.config.logger.warn(`[Rack pictures] Could not check them: ${String(error)}`);
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), reviewPlugin()],
+  plugins: [react(), reviewPlugin(), rackPicturesPlugin()],
   base: "/",
   server: {
     port: 1420,

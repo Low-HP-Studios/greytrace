@@ -13,7 +13,7 @@ import "./playground-hud.css";
 /**
  * Playground overlay: the course timer (start/checkpoints/finish, best time;
  * internal content only), short toasts, and the help list (H): which areas are
- * on, the gun picker and bot settings.
+ * on, the gun rack and bot settings.
  * Reads the playground store; the running timer ticks on its own animation
  * frame.
  */
@@ -90,7 +90,7 @@ export function PlaygroundHud() {
       {hud.helpOpen
         ? (
           <div className="pg-hud__help pg-hud__help--open">
-            <div className="pg-hud__help-title">Playground</div>
+            <div className="pg-hud__help-title">Help</div>
             <div className="pg-hud__note">Walk along the firing line to change areas. Entering one turns it on, leaving turns it off. Shoot its plate to switch it by hand.</div>
             {VISIBLE_PLAYGROUND_AREAS.map((area) => {
               const state = areaState(area.id, hud.sections);
@@ -107,7 +107,7 @@ export function PlaygroundHud() {
             })}
             <div className="pg-hud__row">
               <span className="pg-hud__key">B</span>
-              Pick guns
+              Guns
             </div>
             <div className="pg-hud__row">
               <span className="pg-hud__key">N</span>
@@ -123,10 +123,14 @@ export function PlaygroundHud() {
           </div>
         )
         : (
-          <div className="pg-hud__help">
+          <div className="pg-hud__help pg-hud__help--closed">
+            <div className="pg-hud__row">
+              <span className="pg-hud__key">B</span>
+              Guns
+            </div>
             <div className="pg-hud__row">
               <span className="pg-hud__key">H</span>
-              Areas and keys
+              Help
             </div>
           </div>
         )}

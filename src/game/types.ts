@@ -88,10 +88,13 @@ export type StatsBarMode = 'off' | 'fps' | 'full';
 
 export type HudOverlayToggles = {
   statsBar: StatsBarMode;
+  /** The stance figure, lower left (hud/StanceSign.tsx). */
+  stanceSign: boolean;
 };
 
 export const DEFAULT_HUD_OVERLAY_TOGGLES: HudOverlayToggles = {
   statsBar: 'full',
+  stanceSign: true,
 };
 
 export type WeaponAlignmentOffset = {
@@ -408,6 +411,9 @@ export type ScenePresentation = {
   targetReveal: number;
   inputEnabled: boolean;
 };
+
+/** Health of every dummy and bot. */
+export const TARGET_HEALTH = 100;
 
 export type TargetState = {
   id: string;

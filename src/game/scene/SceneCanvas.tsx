@@ -56,6 +56,7 @@ import { PlaygroundActivators } from "./playground/PlaygroundActivators";
 import { spawnSectionFor } from "./playground/layout";
 import { getPlaygroundHud, subscribePlaygroundHud } from "./playground/playground-store";
 import { HitEffectsWarmup } from "./HitEffectsWarmup";
+import { GunPreparation } from "./GunPreparation";
 import { RangeLights } from "./RangeLights";
 import { BlobShadows } from "./BlobShadows";
 import { SUN_SHADOW_PROFILES } from "./runtime/sun-shadow";
@@ -78,7 +79,7 @@ export type SceneHandle = {
   requestPointerLock: () => Promise<boolean>;
   releasePointerLock: () => void;
   resetForMenu: () => void;
-};
+} & Pick<GameplayRuntimeHandle, "takeInHand" | "getSlotInHand">;
 
 type SceneProps = {
   settings: GameSettings;
@@ -89,7 +90,7 @@ type SceneProps = {
   deferredAssetsEnabled: boolean;
   presentation: ScenePresentation;
   gameplayInputEnabled: boolean;
-  onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
+  onPlayerSnapshot?: (snapshot: PlayerSnapshot) => void;
   onWeaponEquippedChange: (equipped: boolean) => void;
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;
@@ -302,6 +303,8 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       targetStore.reset();
       runtimeRef.current?.resetForMenu();
     },
+    takeInHand: (slot, gunId) => runtimeRef.current?.takeInHand(slot, gunId),
+    getSlotInHand: () => runtimeRef.current?.getSlotInHand() ?? null,
   }), [targetStore]);
 
   return (
@@ -422,6 +425,12 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         // Again when the shadows change: they are part of every shader.
         ? <HitEffectsWarmup key={sunShadows ? "shadows" : "plain"} />
         : null}
+      <GunPreparation
+        enabled={deferredAssetsEnabled}
+        playing={isPlaying}
+        shadows={sunShadows}
+        loadout={settings.loadout}
+      />
       <PerfProbe />
       <FrameMeterDriver
         paused={scenePaused}

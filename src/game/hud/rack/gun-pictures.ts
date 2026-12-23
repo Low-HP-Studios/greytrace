@@ -1,0 +1,89 @@
+import type { WeaponId } from "../../weapons/catalog";
+import { DEFAULT_FINISH_ID, type FinishId, WEAPON_FINISHES } from "../../weapons/finishes/catalog";
+import data from "./gun-pictures.json";
+
+/**
+ * The still pictures of the rack: files made from the gun models by
+ * `scripts/weapons/make-pictures.cjs`, which also writes gun-pictures.json. Run
+ * it again when a gun, an optic or a finish has changed; the dev server says so.
+ */
+
+type Picture = {
+  /** Pixels. */
+  width: number;
+  height: number;
+  /** Pixels per metre of gun. */
+  scale: number;
+};
+
+type Point = readonly [x: number, y: number];
+
+type GunPicture = Picture & {
+  /** Where an optic sits, in pixels. */
+  mount: Point | null;
+  /** The optic it carries today; its picture is a layer of its own. */
+  optic: string | null;
+  /** Its iron sights fold: they are a layer of their own, for a gun without an optic. */
+  irons: boolean;
+};
+
+export type GunPictures = {
+  guns: Record<WeaponId, GunPicture>;
+  optics: Record<string, Picture & { mount: Point }>;
+};
+
+const { guns, optics, version } = data as unknown as GunPictures & { version: string };
+const FOLDER = "/assets/weapons/pictures";
+const fileUrl = (name: string) => `${FOLDER}/${name}.webp?v=${version}`;
+
+/** One image of a gun's picture, placed in parts of the whole (0 to 1). */
+export type PictureLayer = { url: string; left: number; top: number; width: number };
+
+/** The size of a gun's picture in metres. */
+export function getPictureSize(id: WeaponId) {
+  const { width, height, scale } = guns[id];
+  return { width: width / scale, height: height / scale };
+}
+
+/** The gun in a finish and what sits on it, from the back to the front. */
+export function getPictureLayers(id: WeaponId, finish: FinishId): PictureLayer[] {
+  const gun = guns[id];
+  const layers: PictureLayer[] = [];
+  const optic = gun.optic ? optics[gun.optic] : undefined;
+  if (optic && gun.mount) {
+    const size = gun.scale / optic.scale;
+    layers.push({
+      url: fileUrl(`opt_${gun.optic}.${finish}`),
+      left: (gun.mount[0] - optic.mount[0] * size) / gun.width,
+      top: (gun.mount[1] - optic.mount[1] * size) / gun.height,
+      width: (optic.width * size) / gun.width,
+    });
+  } else if (gun.irons) {
+    layers.push({ url: fileUrl(`${id}.irons`), left: 0, top: 0, width: 1 });
+  }
+  // Last: the gun covers the foot of what is mounted on it.
+  layers.push({ url: fileUrl(`${id}.${finish}`), left: 0, top: 0, width: 1 });
+  return layers;
+}
+
+const getSwatchSheet = (id: WeaponId) => fileUrl(`${id}.swatches`);
+
+/** CSS background that shows one finish of a gun's swatch sheet, in a box of any size. */
+export function getSwatchBackground(id: WeaponId, finish: FinishId) {
+  const last = WEAPON_FINISHES.length - 1;
+  const index = WEAPON_FINISHES.findIndex((entry) => entry.id === finish);
+  return {
+    backgroundImage: `url("${getSwatchSheet(id)}")`,
+    backgroundSize: `${WEAPON_FINISHES.length * 100}% 100%`,
+    backgroundPosition: `${(index * 100) / last}% 0`,
+  };
+}
+
+/** What the rack shows at first: every gun in its finish, and all swatch sheets. */
+export function getRackPictureUrls(finishOf: (id: WeaponId) => FinishId = () => DEFAULT_FINISH_ID): string[] {
+  const ids = Object.keys(guns) as WeaponId[];
+  return [...new Set([
+    ...ids.flatMap((id) => getPictureLayers(id, finishOf(id)).map((layer) => layer.url)),
+    ...ids.map(getSwatchSheet),
+  ])];
+}

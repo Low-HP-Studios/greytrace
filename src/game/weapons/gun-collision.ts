@@ -3,9 +3,11 @@ import { isReticleObject } from "./gun-rig";
 
 /**
  * Collision shapes for the hands on a gun: small signed distance grids built
- * once, when the gun's rig is built, from the gun's own triangles.
+ * once from the gun's own triangles, when they are first asked for. They take
+ * 30 to 160 ms a gun and only the finger fit reads them, so with that switched
+ * off they are never built.
  *
- * How they are made (buildGunCollision):
+ * How they are made (buildVolumes):
  * - Regions. The body gets one grid round the grip (from behind the grip to
  *   past the magazine well and ejection port, the whole height of the gun:
  *   grip, trigger guard, frame, receiver sides, charging handle, bolt), and,
@@ -53,7 +55,8 @@ export type SdfVolume = {
 };
 
 export type GunCollision = {
-  volumes: SdfVolume[];
+  /** Built on the first read. */
+  readonly volumes: SdfVolume[];
   /** The gun's root (its frame carries the hands' smoothed offsets). */
   root: THREE.Object3D;
   /**
@@ -76,7 +79,7 @@ export type GunCollision = {
    * gun in the base grip. Identity for the base grip (pistols).
    */
   gripUnturn: THREE.Quaternion;
-  /** Build time, ms (dev diagnostics). */
+  /** Build time, ms (dev diagnostics); 0 until the grids exist. */
   buildMs: number;
 };
 
@@ -380,16 +383,36 @@ function clampRegion(region: Box, bounds: Box): Box | null {
   return { min, max };
 }
 
-/**
- * Builds the hand collision grids of a gun rig (GLB frame: grip at the
- * origin, barrel +Z, top +Y). `root` must have current world matrices.
- */
-export function buildGunCollision(
-  root: THREE.Object3D,
-  sockets: { handL: THREE.Vector3 | null; mag: THREE.Vector3 | null; eject: THREE.Vector3 | null },
-): GunCollision {
-  // eslint-disable-next-line no-restricted-properties -- real time: cost timer
-  const started = performance.now();
+type HandSockets = {
+  handL: THREE.Vector3 | null;
+  mag: THREE.Vector3 | null;
+  eject: THREE.Vector3 | null;
+};
+
+/** The hand collision of a gun rig (GLB frame: grip at the origin, barrel +Z, top +Y). */
+export function createGunCollision(root: THREE.Object3D, sockets: HandSockets): GunCollision {
+  let volumes: SdfVolume[] | null = null;
+  const collision: GunCollision = {
+    get volumes() {
+      if (!volumes) {
+        // eslint-disable-next-line no-restricted-properties -- real time: cost timer
+        const started = performance.now();
+        volumes = buildVolumes(root, sockets);
+        // eslint-disable-next-line no-restricted-properties -- real time: cost timer
+        collision.buildMs = performance.now() - started;
+      }
+      return volumes;
+    },
+    root,
+    wrapGrip: false,
+    thumbForward: 0,
+    gripUnturn: new THREE.Quaternion(),
+    buildMs: 0,
+  };
+  return collision;
+}
+
+function buildVolumes(root: THREE.Object3D, sockets: HandSockets): SdfVolume[] {
   root.updateMatrixWorld(true);
   const volumes: SdfVolume[] = [];
   const ownParts = OWN_GRID_PARTS
@@ -433,8 +456,7 @@ export function buildGunCollision(
     const volume = region && buildVolume(part.name, part, entries, region);
     if (volume) volumes.push(volume);
   }
-  // eslint-disable-next-line no-restricted-properties -- real time: cost timer
-  return { volumes, root, wrapGrip: false, thumbForward: 0, gripUnturn: new THREE.Quaternion(), buildMs: performance.now() - started };
+  return volumes;
 }
 
 const _scaleProbe = new THREE.Vector3();

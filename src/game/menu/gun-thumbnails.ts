@@ -56,7 +56,7 @@ const SWATCH_MAX_HEIGHT_M = 0.11;
  * middle of the receiver is no good: the Pike's is sunk in its stock, so it
  * shows the front end, where receiver, barrel and stock meet.
  */
-const SWATCH_AIM: Partial<Record<WeaponId, readonly [number, number]>> = {
+export const SWATCH_AIM: Partial<Record<WeaponId, readonly [number, number]>> = {
   pike: [0.094, 0.136],
 };
 
