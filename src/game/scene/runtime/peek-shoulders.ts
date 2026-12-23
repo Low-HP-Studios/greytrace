@@ -29,7 +29,7 @@ const SHOULDER_GONE_AT = 0.5;
 
 /** The left wrist's way from the shoulder (share of the arm) past which the shoulder tips after it. */
 const TIP_REACH = 0.95;
-const TIP_MAX = THREE.MathUtils.degToRad(16);
+const TIP_MAX = THREE.MathUtils.degToRad(26);
 
 const _shoulder = new THREE.Vector3();
 const _elbow = new THREE.Vector3();
