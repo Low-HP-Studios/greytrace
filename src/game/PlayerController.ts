@@ -534,9 +534,9 @@ export function usePlayerController({
   const leanTargetRef = useRef(0);
   const leanLerpRef = useRef(0);
   const adsZoomIndexRef = useRef(0);
-  /** Zoom on screen right now (1 from the hip); the mouse slows down with it. */
   /** The sight's own zoom; how much of it is on screen goes by the raise. */
   const sightZoomRef = useRef(1);
+  /** Zoom on screen right now (1 from the hip); the mouse slows down with it. */
   const adsZoomRef = useRef(1);
   /** Eased field of view before any ADS zoom. */
   const hipFovRef = useRef(fov);
