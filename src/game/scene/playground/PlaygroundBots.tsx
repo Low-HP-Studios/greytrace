@@ -22,8 +22,10 @@ import { ClipCrossfade } from "../runtime/clip-crossfade";
 import { useTargetHitFlash } from "../target-look";
 import {
   findProbeBone,
+  findProbeJoints,
   probeClips,
   probeMatrix,
+  probeTurns,
   registerProbeLod,
   registerProbeReset,
   registerProbeSource,
@@ -425,10 +427,12 @@ const BotActor = memo(function BotActor({
     const [x, , z] = target.position;
     return registerProbeReset(`bot:${target.id}`, () => {
       Object.assign(sim, createBotSim(PATTERN_BY_ID.get(target.id) ?? "adad", x, z, target.facingYaw));
+      ownMotion?.start(sim);
     });
-  }, [sim, target.facingYaw, target.id, target.position]);
+  }, [ownMotion, sim, target.facingYaw, target.id, target.position]);
   useEffect(() => {
     const head = findProbeBone(character, "Head");
+    const joints = character ? findProbeJoints(character) : [];
     return registerProbeSource("bots", target.id, () => {
       const mixer = mixerRef.current;
       if (!mixer || !head || !handBone || !guns) return null;
@@ -442,9 +446,12 @@ const BotActor = memo(function BotActor({
         head: probeMatrix(head.matrixWorld),
         hand: probeMatrix(handBone.matrixWorld),
         gun: probeMatrix(_gunMatrix),
+        joints: probeTurns(joints),
+        ownMotion: ownMotion !== null,
+        wait: lodRef.current.wait,
       };
     });
-  }, [character, gunIndex, guns, handBone, sim, target.id]);
+  }, [character, gunIndex, guns, handBone, ownMotion, sim, target.id]);
 
   useFrame((state, delta) => {
     const group = groupRef.current;

@@ -137,6 +137,11 @@ export function findProbeBone(root: THREE.Object3D | null, name: string) {
   return found as THREE.Object3D | null;
 }
 
+/** Every joint's own turn, one after the other. */
+export function probeTurns(joints: readonly THREE.Object3D[]) {
+  return joints.flatMap(({ quaternion }) => quaternion.toArray());
+}
+
 /** The skeleton without its fingers, hips first. */
 export function findProbeJoints(root: THREE.Object3D) {
   const joints: THREE.Object3D[] = [];

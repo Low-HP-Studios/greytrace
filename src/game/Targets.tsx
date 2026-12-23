@@ -21,9 +21,11 @@ import {
 import { DummyMotion } from "./scene/runtime/target-motion";
 import {
   findProbeBone,
+  findProbeJoints,
   probeClips,
   probeMatrix,
   probePosition,
+  probeTurns,
   registerProbeLod,
   registerProbeSource,
 } from "./scene/runtime/behaviour-probe";
@@ -307,6 +309,7 @@ const TargetDummy = memo(function TargetDummy({
     const head = findProbeBone(characterInstance, "Head");
     const hand = findProbeBone(characterInstance, "RightHand");
     const full = target.id === "t5" || target.id === "t20";
+    const joints = full && characterInstance ? findProbeJoints(characterInstance) : [];
     return registerProbeSource("dummies", target.id, () => {
       const mixer = characterMixerRef.current;
       if (!mixer || !head || !hand) return null;
@@ -316,9 +319,12 @@ const TargetDummy = memo(function TargetDummy({
         clips: probeClips(mixer),
         head: full ? probeMatrix(head.matrixWorld) : probePosition(head),
         hand: full ? probeMatrix(hand.matrixWorld) : null,
+        joints: probeTurns(joints),
+        ownMotion: ownMotion !== null,
+        wait: animLodRef.current.wait,
       };
     });
-  }, [characterInstance, target.id]);
+  }, [characterInstance, ownMotion, target.id]);
 
   const debugActionRef = useRef<{ name: string; action: THREE.AnimationAction } | null>(null);
   const debugStrafeTimeRef = useRef(0);
