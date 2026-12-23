@@ -1,14 +1,17 @@
+@import '../hud-base.css';
+
 /*
  * The gun rack (B). One unit, --u, for everything in it: the picture is the
- * same at every size of the window. The bays are lighter than the rest of the
- * interface, because the guns are nearly black. Tracer orange marks the guns
- * the player carries and the chosen finish, and nothing else.
+ * same at every size of the window. It is the HUD's unit, except in narrow
+ * windows. The bays are lighter than the rest of the interface, because the
+ * guns are nearly black. Tracer orange marks the guns the player carries and
+ * the chosen finish, and nothing else.
  */
 
 .gt-rack {
-  --u: clamp(12px, min(1.5vh, 0.94vw), 34px);
+  --u: var(--gt-u);
   --edge: 22px;
-  --steel: #a3abb2;
+  --steel: var(--gt-steel-2);
   --soft: #c4c9cd;
   --small: max(12px, calc(1.05 * var(--u)));
 
