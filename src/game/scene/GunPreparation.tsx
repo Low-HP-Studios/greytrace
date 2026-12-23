@@ -3,6 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { markBootEvent } from "../boot-trace";
 import { getLoadoutFinish, WEAPON_IDS, type WeaponId, type WeaponLoadout } from "../weapons/catalog";
+import { getFinishDetailTexture } from "../weapons/finishes/detail-texture";
 import { type LoadedGun, loadGun } from "./WeaponModels";
 
 /** Smaller than a pixel: drawn, but not seen. */
@@ -79,6 +80,12 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
 
     void (async () => {
       const guns: LoadedGun[] = [];
+      const upload = (texture: THREE.Texture) => {
+        if (!uploaded.has(texture)) gl.initTexture(texture);
+        uploaded.add(texture);
+      };
+      // Drawn in code, in about 30 ms: here it holds up nothing but the menu.
+      upload(getFinishDetailTexture());
       for (const id of WEAPON_IDS) {
         await whenIdle();
         if (cancelled) return;
@@ -89,8 +96,7 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
           if (uploaded.has(texture)) continue;
           await whenIdle();
           if (cancelled) return;
-          gl.initTexture(texture);
-          uploaded.add(texture);
+          upload(texture);
         }
       }
       if (!playing) return;
