@@ -9,8 +9,10 @@ import {
 } from './map-layout';
 import { gameNow } from './game-clock';
 import type { WeaponKind } from './Weapon';
-import { ADS_BLEND_RATE, stepAdsZoom, zoomedFov } from './weapons/ads';
-import { RecoilSpring } from './weapons/recoil-spring';
+import { stepRaise, stepZoom, zoomedFov } from './weapons/ads';
+import type { WeaponDefinition } from './weapons/catalog';
+import { GUN_FAMILIES } from './weapons/gun-rules';
+import { type RecoilKick, RecoilSpring } from './weapons/recoil-spring';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
 import {
@@ -95,9 +97,9 @@ type UsePlayerControllerOptions = {
   onUserGesture: () => void;
   getWeaponEquipped: () => boolean;
   getActiveWeapon: () => WeaponKind;
-  /** ADS zoom steps of the active gun (over the hip FOV); the mouse wheel cycles them. */
-  getActiveWeaponAdsZoom: () => readonly number[];
-  /** Reloading, switching or working the bolt: the aim drops until it is over. */
+  /** For its raise time, its speed while aiming and its zoom steps, which the mouse wheel cycles. */
+  getActiveGun: () => WeaponDefinition | null;
+  /** Reloading or switching: the aim drops until it is over. */
   getIsAimBlocked: () => boolean;
   /** Our own body motion ("Character motion: New"): the camera rides on its eye. */
   motion: PlayerMotion;
@@ -135,14 +137,8 @@ export type MovementActionState = {
 };
 
 export type PlayerControllerApi = {
-  addRecoil: (
-    pitchRadians: number,
-    yawRadians: number,
-    recoveryMs: number,
-    recoveryDelayMs: number,
-  ) => void;
+  addRecoil: (kick: RecoilKick) => void;
   alignBodyToAim: (durationMs?: number) => void;
-  cancelSlide: () => void;
   getPosition: () => THREE.Vector3;
   getYaw: () => number;
   getAimYaw: () => number;
@@ -270,6 +266,7 @@ const FIRST_PERSON_CAMERA_HEIGHT_CROUCH = 1.08;
 const TPP_CROUCH_LOOK_HEIGHT_OFFSET = -0.3;
 const FIRST_PERSON_CAMERA_FORWARD_OFFSET = 0.06;
 const VIEW_MODE_TRANSITION_SPEED = 13;
+const NO_ZOOM: readonly number[] = [1];
 const CROUCH_TRANSITION_SPEED = 14;
 const TPP_CROUCH_CAMERA_TRANSITION_SPEED = 12;
 const TPP_CROUCH_CAMERA_ACTIVATION_THRESHOLD = 0.98;
@@ -415,7 +412,7 @@ export function usePlayerController({
   onUserGesture,
   getWeaponEquipped,
   getActiveWeapon,
-  getActiveWeaponAdsZoom,
+  getActiveGun,
   getIsAimBlocked,
   motion,
 }: UsePlayerControllerOptions): PlayerControllerApi {
@@ -481,6 +478,8 @@ export function usePlayerController({
   const adsLerpRef = useRef(0);
   const crouchLerpRef = useRef(0);
   const crouchCameraLerpRef = useRef(0);
+  /** The view that was chosen, 0 behind the shoulder; `viewModeLerpRef` is this and the raise. */
+  const chosenViewRef = useRef(0);
   const viewModeLerpRef = useRef(0);
   const crouchModeRef = useRef<CrouchMode>(crouchMode);
   const crouchHoldLatchRef = useRef(false);
@@ -542,6 +541,8 @@ export function usePlayerController({
   const leanLerpRef = useRef(0);
   const adsZoomIndexRef = useRef(0);
   /** Zoom on screen right now (1 from the hip); the mouse slows down with it. */
+  /** The sight's own zoom; how much of it is on screen goes by the raise. */
+  const sightZoomRef = useRef(1);
   const adsZoomRef = useRef(1);
   /** Eased field of view before any ADS zoom. */
   const hipFovRef = useRef(fov);
@@ -575,7 +576,7 @@ export function usePlayerController({
   const userGestureCallbackRef = useRef(onUserGesture);
   const weaponEquippedGetterRef = useRef(getWeaponEquipped);
   const activeWeaponGetterRef = useRef(getActiveWeapon);
-  const adsZoomStepsGetterRef = useRef(getActiveWeaponAdsZoom);
+  const activeGunGetterRef = useRef(getActiveGun);
   const aimBlockedGetterRef = useRef(getIsAimBlocked);
   const sensitivityRef = useRef(sensitivity);
   const keybindsRef = useRef(keybinds);
@@ -740,28 +741,6 @@ export function usePlayerController({
     crouchHoldLatchRef.current = false;
     getSlideStateSnapshot(nowMs);
   }, [getSlideStateSnapshot]);
-
-  const cancelSlide = useCallback(() => {
-    const crouchHeld =
-      isBindingDown(keyStateRef.current, keybindsRef.current.crouch);
-    const nowMs = gameNow();
-    if (
-      slidePhaseRef.current === 'entry' ||
-      slidePhaseRef.current === 'glide'
-    ) {
-      beginSlideRecovery(nowMs, 'stand', 'input', crouchHeld);
-      return;
-    }
-    if (slidePhaseRef.current === 'recover') {
-      slideEndPostureRef.current = 'stand';
-      slideCancelReasonRef.current = 'input';
-      crouchedRef.current = false;
-      if (crouchModeSettingRef.current === 'hold' && crouchHeld) {
-        slideSuppressCrouchUntilReleaseRef.current = true;
-      }
-      getSlideStateSnapshot(nowMs);
-    }
-  }, [beginSlideRecovery, getSlideStateSnapshot]);
 
   const startTimedAction = useCallback((
     kind: MovementActionKind,
@@ -985,8 +964,8 @@ export function usePlayerController({
 
   useEffect(() => {
     activeWeaponGetterRef.current = getActiveWeapon;
-    adsZoomStepsGetterRef.current = getActiveWeaponAdsZoom;
-  }, [getActiveWeapon, getActiveWeaponAdsZoom]);
+    activeGunGetterRef.current = getActiveGun;
+  }, [getActiveWeapon, getActiveGun]);
 
   useEffect(() => {
     aimBlockedGetterRef.current = getIsAimBlocked;
@@ -1229,7 +1208,7 @@ export function usePlayerController({
         !inputEnabledRef.current ||
         !gameplayInputEnabledRef.current
       ) return;
-      const zoomSteps = adsZoomStepsGetterRef.current().length;
+      const zoomSteps = activeGunGetterRef.current()?.adsZoom.length ?? 0;
       if (!adsRef.current || zoomSteps <= 1) return;
       event.preventDefault();
       if (event.deltaY < 0) {
@@ -1340,6 +1319,7 @@ export function usePlayerController({
         mouseTriggerHeldRef.current,
     );
 
+    const activeGun = activeGunGetterRef.current();
     const lookSensitivity = resolveLookSensitivity(
       sensitivityRef.current,
       activeWeapon,
@@ -1562,7 +1542,7 @@ export function usePlayerController({
           localX,
           localZ,
           moveSpeed,
-          WALK_SPEED * movementProfile.jogScale,
+          WALK_SPEED * movementProfile.jogScale * (activeGun ? GUN_FAMILIES[activeGun.family].aimShare : 1),
           adsLerpRef.current,
           crouchedRef.current,
         )
@@ -2162,13 +2142,7 @@ export function usePlayerController({
     recoilPitchRef.current = recoilSpringRef.current!.punchPitch;
     recoilYawRef.current = recoilSpringRef.current!.punchYaw;
 
-    const adsTarget = adsRef.current ? 1 : 0;
-    adsLerpRef.current = THREE.MathUtils.damp(
-      adsLerpRef.current,
-      adsTarget,
-      ADS_BLEND_RATE,
-      delta,
-    );
+    adsLerpRef.current = stepRaise(adsLerpRef.current, adsRef.current, activeGun?.raiseMs ?? 200, delta * 1000);
     const adsT = adsLerpRef.current;
     const sniperADS = activeWeapon === 'sniper' ? adsT : 0;
     const crouchTarget = crouchedRef.current ? 1 : 0;
@@ -2220,17 +2194,18 @@ export function usePlayerController({
     const leanT = leanLerpRef.current;
     // Outside play (menu, the camera flights in and out) the view stays third
     // person; a first-person start then eases from behind the shoulder into the head.
-    const viewTarget = cameraEnabledRef.current && (firstPersonRef.current || adsRef.current) ? 1 : 0;
+    // Aiming in third person brings the eye to the sight together with the gun.
     if (adsRef.current && Math.abs(leanT) > 0.08) {
-      viewModeLerpRef.current = 1;
+      chosenViewRef.current = 1;
     } else {
-      viewModeLerpRef.current = THREE.MathUtils.damp(
-        viewModeLerpRef.current,
-        viewTarget,
+      chosenViewRef.current = THREE.MathUtils.damp(
+        chosenViewRef.current,
+        cameraEnabledRef.current && firstPersonRef.current ? 1 : 0,
         VIEW_MODE_TRANSITION_SPEED,
         delta,
       );
     }
+    viewModeLerpRef.current = chosenViewRef.current + (1 - chosenViewRef.current) * adsT;
     const viewT = viewModeLerpRef.current;
 
     const currentYaw = yawRef.current + recoilYawRef.current;
@@ -2412,7 +2387,7 @@ export function usePlayerController({
         camera.position.copy(tppCameraPos).lerp(clippedFpp, viewT);
       }
 
-      const zoomSteps = adsZoomStepsGetterRef.current();
+      const zoomSteps = activeGun?.adsZoom ?? NO_ZOOM;
       if (adsZoomIndexRef.current >= zoomSteps.length || !mouseAdsHeldRef.current) {
         adsZoomIndexRef.current = 0;
       }
@@ -2424,13 +2399,11 @@ export function usePlayerController({
           14,
           delta,
         );
-        adsZoomRef.current = stepAdsZoom(
-          adsZoomRef.current,
-          zoomSteps[adsZoomIndexRef.current] ?? 1,
-          adsRef.current,
-          adsT,
-          delta,
-        );
+        // On the way down the sight keeps the zoom it had.
+        const chosenZoom = zoomSteps[adsZoomIndexRef.current] ?? 1;
+        if (adsT === 0) sightZoomRef.current = chosenZoom;
+        else if (adsRef.current) sightZoomRef.current = stepZoom(sightZoomRef.current, chosenZoom, delta * 1000);
+        adsZoomRef.current = sightZoomRef.current ** adsT;
         const perspectiveCamera = camera as THREE.PerspectiveCamera;
         const nextFov = zoomedFov(hipFovRef.current, adsZoomRef.current);
         if (Math.abs(nextFov - perspectiveCamera.fov) > 0.01) {
@@ -2490,17 +2463,11 @@ export function usePlayerController({
   });
 
   return {
-    addRecoil: (pitchRadians, yawRadians, recoveryMs, recoveryDelayMs) => {
+    addRecoil: (kick) => {
       // Recoil moves the real aim point (the crosshair climbs and the player
       // pulls down against it), eased in over a few frames, plus a small
       // visual punch; see recoil-spring.ts.
-      recoilSpringRef.current!.addKick(
-        pitchRadians,
-        yawRadians,
-        recoveryMs,
-        recoveryDelayMs,
-        gameNow(),
-      );
+      recoilSpringRef.current!.addKick(kick, gameNow());
     },
     alignBodyToAim: (durationMs = SHOOT_ALIGN_WINDOW_MS) => {
       shootAlignUntilRef.current = Math.max(
@@ -2508,7 +2475,6 @@ export function usePlayerController({
         gameNow() + Math.max(0, durationMs),
       );
     },
-    cancelSlide,
     getPosition: () => positionRef.current,
     getYaw: () => yawRef.current,
     getAimYaw: () => yawRef.current,
@@ -2605,6 +2571,7 @@ export function usePlayerController({
       crouchPressedRef.current = false;
       firstPersonRef.current = DEFAULT_FIRST_PERSON;
       viewModeLerpRef.current = 0;
+      chosenViewRef.current = 0;
       headYawOffsetRef.current = 0;
       leanTargetRef.current = 0;
       leanLerpRef.current = 0;

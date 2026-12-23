@@ -3,8 +3,8 @@ import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { getWeapon, resolvePatternKick, resolveWeaponDamage, WEAPON_IDS } =
-  await loadModule("/src/game/weapons/catalog.ts");
+const { getWeapon, resolveWeaponDamage, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
+const { kickAt } = await loadModule("/src/game/weapons/gun-rules.ts");
 const { WEAPON_FINISHES } = await loadModule("/src/game/weapons/finishes/catalog.ts");
 const { getKick, getHitsToKill, getTestDistance } = await loadModule("/src/game/hud/rack/gun-facts.ts");
 const { getPictureLayers, getRackPictureUrls } = await loadModule("/src/game/hud/rack/gun-pictures.ts");
@@ -27,7 +27,7 @@ test("the shown hits are the fewest that take all health at the shown distance",
     assert.ok(distance >= from && distance <= to);
     for (const [zone, hits] of Object.entries(getHitsToKill(id, distance))) {
       if (hits === null) continue;
-      const damage = resolveWeaponDamage(id, zone, distance) * (getWeapon(id).pellets ?? 1);
+      const damage = resolveWeaponDamage(id, zone, distance) * (getWeapon(id).pellets?.length ?? 1);
       assert.ok(hits * damage >= 100 && (hits - 1) * damage < 100, `${id} ${zone}: ${hits}`);
     }
   }
@@ -46,20 +46,28 @@ test("a shotgun promises no kill where its pellets no longer all land", () => {
   for (const id of WEAPON_IDS) assert.ok(getHitsToKill(id, getTestDistance(id)).body, id);
 });
 
-test("the drawn kick is the catalog's pattern", () => {
+test("the drawn kick is the path of the gun's own rules", () => {
   for (const id of WEAPON_IDS) {
     const { path } = getKick(id);
-    const { fireMode, burst, magazine, pattern } = getWeapon(id);
+    const { fireMode, burst, magazine } = getWeapon(id);
     assert.equal(path.length - 1, fireMode === "auto" ? Math.min(20, magazine) : burst ? burst.count : 1);
     let up = 0;
     let right = 0;
     for (let shot = 0; shot + 1 < path.length; shot += 1) {
-      const kick = resolvePatternKick(pattern, shot);
+      const kick = kickAt(getWeapon(id), shot);
       up += kick[0];
       right += kick[1];
       assert.ok(Math.abs(path[shot + 1][0] - right) < 1e-9 && Math.abs(path[shot + 1][1] - up) < 1e-9);
     }
   }
+});
+
+test("the kick has one word a gun, and only the Forge jumps", () => {
+  const words = (word) => WEAPON_IDS.filter((id) => getKick(id).word === word).sort();
+  assert.deepEqual(words("light"), ["hush", "lancer", "tally", "wren"]);
+  assert.deepEqual(words("medium"), ["arc", "grinder", "kestrel", "pike"]);
+  assert.deepEqual(words("strong"), ["anvil", "breach", "forge", "hornet", "viper"]);
+  assert.deepEqual(WEAPON_IDS.filter((id) => getKick(id).jumps), ["forge"]);
 });
 
 test("every picture the rack can ask for is a file", () => {

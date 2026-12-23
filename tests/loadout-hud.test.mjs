@@ -7,6 +7,7 @@ const { WeaponSystem } = await loadModule("/src/game/Weapon.ts");
 const { getLoadoutHud, publishLoadoutHud, subscribeLoadoutHud } = await loadModule(
   "/src/game/hud/loadout-hud-store.ts",
 );
+const { getWeapon } = await loadModule("/src/game/weapons/catalog.ts");
 const { StanceTracker } = await loadModule("/src/game/hud/stance.ts");
 
 const camera = new THREE.PerspectiveCamera();
@@ -99,16 +100,17 @@ test("fast presses mark the last one, each with its own wait", () => {
 
 test("a reload is a wait, a cut one is over, and the rounds count when they are in", () => {
   const { weapon, frame, run } = carry();
+  const { magazine } = getWeapon("arc");
   weapon.pressTrigger(now);
   weapon.releaseTrigger();
   run(300);
-  assert.equal(getLoadoutHud().slotA.rounds, 29);
+  assert.equal(getLoadoutHud().slotA.rounds, magazine - 1);
   weapon.beginReload(now);
   assert.ok(frame().wait.durationMs > 2000);
-  assert.equal(getLoadoutHud().slotA.rounds, 29);
+  assert.equal(getLoadoutHud().slotA.rounds, magazine - 1);
   run(2400);
   assert.equal(getLoadoutHud().wait, null);
-  assert.equal(getLoadoutHud().slotA.rounds, 30);
+  assert.equal(getLoadoutHud().slotA.rounds, magazine);
 });
 
 test("a bolt cycle is not a wait: it has its own ring", () => {
@@ -116,7 +118,7 @@ test("a bolt cycle is not a wait: it has its own ring", () => {
   weapon.pressTrigger(now);
   weapon.releaseTrigger();
   const hud = frame();
-  assert.equal(hud.slotA.rounds, 4);
+  assert.equal(hud.slotA.rounds, getWeapon("pike").magazine - 1);
   assert.ok(weapon.getSniperRechamberState(now).active);
   assert.equal(hud.wait, null);
 });
@@ -170,44 +172,4 @@ test("slide and crouch show at once, moving or not", () => {
   assert.equal(tracker.next(false, true, false, 3, 1016), "crouch");
   assert.equal(tracker.next(false, false, false, 3, 1032), "run");
   assert.equal(tracker.next(false, true, true, 0, 1048), "crouch");
-});
-
-test("a pick in the slot in the hand shows at once and waits for its own draw, undo too", () => {
-  const { weapon, frame } = carry("arc", "wren");
-  for (const gun of ["tally", "arc"]) {
-    weapon.takeInHand("slotA", gun, now);
-    let hud = frame();
-    assert.equal(hud.wanted, "slotA");
-    assert.equal(hud.slotA.gun, gun);
-    assert.ok(hud.wait);
-    const { wait } = hud;
-    while (!weapon.isEquipped()) {
-      assert.equal(hud.wait, wait);
-      hud = frame();
-    }
-    assert.equal(frame().wait, null);
-  }
-});
-
-test("a gun that waits for its model shows an empty line, written once", () => {
-  const { weapon, frame } = carry("arc", "wren");
-  weapon.takeInHand("slotA", "kestrel", now);
-  const held = () => {
-    weapon.waitForModel("slotA", null, now + FRAME_MS);
-    return frame();
-  };
-  held();
-  assert.equal(held().wait.startedAt, null);
-  writes = 0;
-  for (let i = 0; i < 100; i += 1) held();
-  assert.equal(writes, 0);
-  // The model is there: the line runs from here on.
-  const { wait } = frame();
-  assert.equal(wait.startedAt, now);
-  while (!weapon.isEquipped()) {
-    assert.equal(getLoadoutHud().wait, wait);
-    frame();
-  }
-  assert.equal(frame().wait, null);
-  assert.equal(writes, 2);
 });

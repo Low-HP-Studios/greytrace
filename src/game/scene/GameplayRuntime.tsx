@@ -172,7 +172,7 @@ import { showHit } from "../hud/hit-events";
 import { publishSpread } from "../hud/spread-readout";
 import { publishLoadoutHud } from "../hud/loadout-hud-store";
 import { StanceTracker } from "../hud/stance";
-import { ADS_RAISE_MS, ADS_READY_T } from "../weapons/ads";
+import { ADS_READY_T } from "../weapons/ads";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import {
   type FirstPersonBody,
@@ -372,6 +372,8 @@ function resolveHolsterHandPose(
   return true;
 }
 
+/** A shot from a sprint ends it; it goes on this long after the last one. */
+const SPRINT_AFTER_SHOT_MS = 300;
 /** A world surface closer than this to the aim point does not block the bullet (m). */
 const MUZZLE_BLOCK_MARGIN = 0.05;
 /** Base fields for dev test shots (?hitboxes) fired when no real shot is in the frame. */
@@ -384,10 +386,8 @@ const DEBUG_SHOT_TEMPLATE: WeaponShotEvent = {
   weaponType: "rifle",
   origin: new THREE.Vector3(),
   direction: new THREE.Vector3(0, 0, -1),
-  recoilPitchRadians: 0,
-  recoilYawRadians: 0,
-  recoveryMs: 0,
-  recoveryDelayMs: 0,
+  kick: null,
+  lastRound: false,
 };
 
 export const GameplayRuntime = forwardRef<
@@ -732,7 +732,7 @@ export const GameplayRuntime = forwardRef<
           bolt: { ...weapon.getSniperRechamberState(nowMs) },
           switch: { ...weapon.getSwitchState(nowMs) },
           spread: weapon.getCurrentSpreadDegrees(nowMs),
-          aiming: hidden.aiming,
+          aiming: hidden.raised,
           triggerHeld: hidden.triggerHeld,
           shotIndex: hidden.shotIndex,
           burstRemaining: hidden.burstRemaining,
@@ -1052,20 +1052,20 @@ export const GameplayRuntime = forwardRef<
     return weaponRef.current.getActiveWeapon();
   }, []);
 
-  const handleGetActiveWeaponAdsZoom = useCallback(() => {
+  const handleGetActiveGun = useCallback(() => {
     const id = weaponRef.current.getActiveWeaponId();
-    return id ? getWeapon(id).adsZoom : [];
+    return id ? getWeapon(id) : null;
   }, []);
 
   const handleGetIsAimBlocked = useCallback(() => {
     const nowMs = gameNow();
     const weapon = weaponRef.current;
-    // The aim comes back up at the very end of a reload or bolt cycle, so a
-    // held aim (and a buffered click) is accurate once the gun can fire.
-    return weapon.getReloadState(nowMs).remainingMs > ADS_RAISE_MS ||
-      weapon.getSniperRechamberState(nowMs).remainingMs > ADS_RAISE_MS ||
+    // The aim comes back up at the very end of a reload, a frame early, so a
+    // held aim (and a buffered click) is exact once the gun can fire.
+    const raiseMs = handleGetActiveGun()?.raiseMs ?? 0;
+    return weapon.getReloadState(nowMs).remainingMs > raiseMs + 20 ||
       weapon.getSwitchState(nowMs).active;
-  }, []);
+  }, [handleGetActiveGun]);
 
   const targetBlockers = useTargetBlockers(targetStore);
 
@@ -1094,7 +1094,7 @@ export const GameplayRuntime = forwardRef<
     onUserGesture: handleUserGesture,
     getWeaponEquipped: handleGetWeaponEquipped,
     getActiveWeapon: handleGetActiveWeapon,
-    getActiveWeaponAdsZoom: handleGetActiveWeaponAdsZoom,
+    getActiveGun: handleGetActiveGun,
     getIsAimBlocked: handleGetIsAimBlocked,
     motion: playerMotion,
   });
@@ -1235,10 +1235,6 @@ export const GameplayRuntime = forwardRef<
     const rifleRunSpeedScale = Math.max(
       0.2,
       movementSettings.rifleRunSpeedScale,
-    );
-    const rifleFirePrepSpeedScale = Math.max(
-      0.1,
-      movementSettings.rifleFirePrepSpeedScale,
     );
     const crouchSpeedScale = THREE.MathUtils.clamp(
       movementSettings.crouchSpeedScale,
@@ -1882,18 +1878,12 @@ export const GameplayRuntime = forwardRef<
     const crouchAimCompositePose = crouchAimCompositeActive ? crouchPose : 0;
     const standingWalkScale = !weaponEquipped
       ? UNARMED_WALK_SPEED_SCALE
-      : firePrepIntent
-      ? rifleFirePrepSpeedScale
       : rifleWalkSpeedScale;
     const standingJogScale = !weaponEquipped
       ? 1
-      : firePrepIntent
-      ? rifleFirePrepSpeedScale
       : rifleJogSpeedScale;
     const standingRunScale = !weaponEquipped
       ? 1
-      : firePrepIntent
-      ? rifleFirePrepSpeedScale
       : rifleRunSpeedScale;
     const movementProfileWalkScale = THREE.MathUtils.lerp(
       standingWalkScale,
@@ -1920,6 +1910,7 @@ export const GameplayRuntime = forwardRef<
     const movementProfileRunScale = baseRunScale * runStopFactor;
     const movementProfileAllowSprint = !adsActive &&
       !firePrepIntent &&
+      nowMs - stanceBlendRef.current.lastShotMs > SPRINT_AFTER_SHOT_MS &&
       crouchPose < CROUCH_SPRINT_RELEASE_POSE &&
       runState !== "stop";
     controller.setMovementProfile({
@@ -2465,19 +2456,12 @@ export const GameplayRuntime = forwardRef<
       : nextAnimState === "rifleRun" ||
         nextAnimState === "rifleRunStart" ||
         nextAnimState === "rifleRunStop");
-    weapon.setMovementState({
-      planarSpeed: controller.getPlanarSpeed(),
-      sprinting: weaponSprinting,
-      crouched,
-      grounded,
-    });
-    weapon.setAiming(controller.getAdsLerp() > ADS_READY_T);
+    weapon.setAiming(controller.getAdsLerp());
     const shots = weapon.update(clampedDelta, nowMs, camera);
     if (presentation.phase === "playing") {
       publishSpread(
         weapon.getCurrentSpreadDegrees(nowMs),
-        weapon.getStillAimedSpreadDegrees(),
-        controller.isADS() && controller.getAdsLerp() > ADS_READY_T,
+        controller.getAdsLerp(),
         (camera as THREE.PerspectiveCamera).fov,
         viewHeight,
         clampedDelta,
@@ -2711,7 +2695,6 @@ export const GameplayRuntime = forwardRef<
 
     if (shots.length > 0) {
       stanceBlendRef.current.lastShotMs = nowMs;
-      controller.cancelSlide();
       controller.alignBodyToAim();
     }
     const debugShots = takeHitboxDebugShots();
@@ -2741,22 +2724,14 @@ export const GameplayRuntime = forwardRef<
           origin: debugShot.origin,
           direction: debugShot.direction,
           pelletIndex: 0,
-          recoilPitchRadians: 0,
-          recoilYawRadians: 0,
+          kick: null,
         }
         : shots[shotIdx];
       if (shot.pelletIndex === 0 && !debugShot) {
-        audio.playGunShot(shot.weaponId, shot.weaponType);
+        audio.playGunShot(shot.weaponId, shot.weaponType, !shot.lastRound);
         shotVisuals.fire(shot.weaponId, nowMs);
       }
-      if (shot.recoilPitchRadians !== 0 || shot.recoilYawRadians !== 0) {
-        controller.addRecoil(
-          shot.recoilPitchRadians,
-          shot.recoilYawRadians,
-          shot.recoveryMs,
-          shot.recoveryDelayMs,
-        );
-      }
+      if (shot.kick) controller.addRecoil(shot.kick);
 
       // What the crosshair is on decides the hit: the nearest target hitbox or
       // world surface along the camera ray. The bullet then flies from the

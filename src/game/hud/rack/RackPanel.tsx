@@ -46,7 +46,7 @@ function Hits({ label, count }: { label: string; count: number }) {
 }
 
 /** Drawn units per degree: the same for every gun, so the drawings compare. */
-const KICK_SCALE = 15;
+const KICK_SCALE = 9.3;
 const toPoint = ([right, up]: Kick["path"][number]) =>
   `${(right * KICK_SCALE).toFixed(1)},${(-up * KICK_SCALE).toFixed(1)}`;
 
@@ -66,7 +66,7 @@ function KickDrawing({ kick, compare }: { kick: Kick; compare: Kick | null }) {
         Kick
         <b>{kick.word}</b>
       </p>
-      <small>{kick.shots}</small>
+      <small>{kick.jumps ? `${kick.shots}, each jumps` : kick.shots}</small>
     </div>
   );
 }
@@ -100,7 +100,7 @@ export const RackPanel = memo(function RackPanel({ gun, loadout, onShowSlot, onF
             {magazine} rounds
           </p>
         </div>
-        <p className="gt-rack-job">{job}</p>
+        <p className="gt-rack-job">{job}.</p>
         <div className="gt-rack-range">
           <span>Best range</span>
           <RangeRuler gun={gun} compare={yours} />
