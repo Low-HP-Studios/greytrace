@@ -17,7 +17,7 @@ export const kestrel: GunReload = {
   empty: (need) => boltAction("empty", need, DROP_M),
   tactical: (need) => boltAction("tactical", need, DROP_M),
   stroke: ({ ms }) => workBolt(ms, STROKE),
-  inspect: (need) => lookBothSides(need, LONG_GUN_LEFT, LONG_GUN_RIGHT),
+  inspect: (need) => lookBothSides(need, { ...LONG_GUN_LEFT, up: -0.05 }, { ...LONG_GUN_RIGHT, up: 0 }),
   inspectMs: 3000,
   magDropM: DROP_M,
   boltLiftDeg: 60,

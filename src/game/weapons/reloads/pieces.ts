@@ -113,7 +113,9 @@ export function lookBothSides({ ms }: PlanNeed, left: GunPose, right: GunPose, l
   if (letsGo) b.left(0.42, 0.56, "hip").left(0.85, 0.96, "grip");
   return b.view(1, NO_POSE).done();
 }
-export const LONG_GUN_LEFT = held(24, 20, -38, -0.02, 0.05, 0.02);
-export const LONG_GUN_RIGHT = held(-28, 16, 42, -0.05, 0.05, 0.02);
-export const PISTOL_LEFT = held(20, 12, -44, -0.03, 0.05, 0.03);
-export const PISTOL_RIGHT = held(-24, 12, 46, -0.05, 0.05, 0.03);
+/** The muzzle to the left, low in the picture: the middle stays free. */
+export const LONG_GUN_LEFT = held(-12, 9, 60, -0.05, 0.01, -0.03);
+/** Rolled over to the left. Pointed to the right instead, it would break the wrist and need the left arm across the picture. */
+export const LONG_GUN_RIGHT = held(-75, 15, 25, -0.06, 0.04, -0.06);
+export const PISTOL_LEFT = held(-10, 8, 55, -0.06, 0.02, 0);
+export const PISTOL_RIGHT = held(-55, 22, -8, -0.08, 0.04, 0);

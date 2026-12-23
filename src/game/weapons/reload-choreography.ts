@@ -83,6 +83,9 @@ export function createReloadFrame(): ReloadFrame {
   };
 }
 
+/** A reload, whole or the end of one: not an inspect and not the hand on a bolt after a shot. */
+export const isReload = ({ kind }: ReloadFrame) => kind !== "inspect" && kind !== "stroke";
+
 export const isHandAway = ({ from, to }: HandState) => from !== GRIP || to !== GRIP;
 
 /** The state of one thing in this frame, or null if the plan leaves it alone. */

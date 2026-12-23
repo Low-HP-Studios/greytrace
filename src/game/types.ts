@@ -52,6 +52,8 @@ export type ControlBindings = {
   /** ... and on a key of its own. */
   unarm: string;
   reload: string;
+  /** A look at the gun in the hands. */
+  inspect: string;
   reset: string;
   equipRifle: string;
   equipSniper: string;
@@ -76,6 +78,7 @@ export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
   unarmSlot: 'Digit3',
   unarm: 'KeyX',
   reload: 'KeyR',
+  inspect: 'KeyF',
   reset: 'KeyT',
   equipRifle: 'Digit1',
   equipSniper: 'Digit2',
