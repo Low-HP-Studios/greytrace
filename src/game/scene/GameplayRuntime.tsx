@@ -62,7 +62,7 @@ import {
 import { ShotEffects } from "./ShotEffects";
 import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
-import { ReloadChoreographer, reloadHandOnGun } from "../weapons/reload-choreography";
+import { ReloadChoreographer } from "../weapons/reload-choreography";
 import {
   BULLET_HIT_EPSILON,
   CANVAS_CAMERA,
@@ -2296,6 +2296,7 @@ export const GameplayRuntime = forwardRef<
         ? weaponReload
         : null,
       weapon.getCompletedReloadSerial(),
+      nowMs,
     );
     reloadLookRef.current = reloadFrame.active ? reloadFrame.weight : 0;
     for (const cue of reloadFrame.cues) {
@@ -2450,8 +2451,6 @@ export const GameplayRuntime = forwardRef<
           1,
           _gunHandTargets,
           THIRD_PERSON_MAX_PULL,
-          // The reload's left hand counts while it is on the gun (magazine, slide ...), not at a pouch.
-          handReload ? reloadHandOnGun(handReload) : 1,
           THIRD_PERSON_REACH_SHARE,
         );
         swingGunToReach(
@@ -2480,8 +2479,6 @@ export const GameplayRuntime = forwardRef<
           1,
           _gunHandTargets,
           THIRD_PERSON_MAX_PULL,
-          // The reload's left hand counts while it is on the gun (magazine, slide ...), not at a pouch.
-          handReload ? reloadHandOnGun(handReload) : 1,
           THIRD_PERSON_REACH_SHARE,
         );
       } else {
@@ -2504,7 +2501,6 @@ export const GameplayRuntime = forwardRef<
           1 - controller.getAdsLerp(),
           _gunHandTargets,
           playerMotion.enabled ? PEEK_MAX_PULL : Infinity,
-          handReload ? reloadHandOnGun(handReload) : 1,
         );
         // Aiming the gun cannot move: the hidden chest turns instead.
         // (A pistol of the new motion hangs from the chest: that stays as posed.)

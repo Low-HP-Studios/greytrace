@@ -117,6 +117,8 @@ export type ReloadPlan = {
   cues: CueKey[];
   /** Normalized time when everything is back at rest (tactical reloads finish early, then hold). */
   settled: number;
+  /** The points on the gun (besides the grip) the left hand goes to: the gun stays where it can reach them all. */
+  reach: GunAnchor[];
 };
 
 const DEG = Math.PI / 180;
@@ -146,12 +148,15 @@ class PlanBuilder {
       mag: [],
       cues: [],
       settled: 1,
+      reach: [],
     };
   }
 
   /** Left hand travels to `anchor` during [from, to] and stays there. */
   move(from: number, to: number, anchor: HandAnchor) {
-    this.plan.hand.push({ from, to, anchor });
+    const { hand, reach } = this.plan;
+    hand.push({ from, to, anchor });
+    if (anchor !== "grip" && !isBodyAnchor(anchor) && !reach.includes(anchor)) reach.push(anchor);
     return this;
   }
 
@@ -285,7 +290,8 @@ function shotgunPlan(empty: boolean, shells: number): ReloadPlan {
     .mag(0, "track", 0).mag(s0, "hidden");
   for (let i = 0; i < n; i += 1) {
     const t = s0 + i * per;
-    b.move(t, t + per * 0.38, "belt")
+    // The first time the hand sets off with the gun: it cannot stay on the pump once the gun is up.
+    b.move(i === 0 ? 0.02 : t, t + per * 0.38, "belt")
       .mag(t + per * 0.4, "hand", 1)
       .move(t + per * 0.42, t + per * 0.72, "mag")
       .mag(t + per * 0.72, "track", 1).mag(t + per * 0.88, "track", 0)
@@ -385,17 +391,6 @@ export function getReloadPlan(style: ReloadStyle, empty: boolean, shells: number
   return plan;
 }
 
-/**
- * How much the left hand is on the gun (0-1): 1 at a gun anchor (the grip,
- * the magazine, a charging handle ...), 0 at a pouch, blended along a move.
- */
-export function reloadHandOnGun(frame: ReloadFrame): number {
-  if (!frame.active) return 1;
-  const from = isBodyAnchor(frame.handFrom) ? 0 : 1;
-  const to = isBodyAnchor(frame.handTo) ? 0 : 1;
-  return from + (to - from) * frame.handBlend;
-}
-
 // ── Evaluation ──
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
@@ -444,6 +439,10 @@ export type ReloadFrame = {
   magMode: MagMode;
   /** Below the seat, in units of the gun's magazine drop distance. */
   magDrop: number;
+  /** 0 while reloading; up to 1 while a reload that was cut short lets go: the left hand is this far back on the grip. */
+  release: number;
+  /** ReloadPlan.reach of the reload being shown. */
+  reach: readonly GunAnchor[];
   /** Cues crossed this frame, in order (cleared every update). */
   cues: ReloadCue[];
 };
@@ -472,6 +471,8 @@ export function createReloadFrame(): ReloadFrame {
     cover: 0,
     magMode: "track",
     magDrop: 0,
+    release: 0,
+    reach: [],
     cues: [],
   };
 }
@@ -562,6 +563,28 @@ export function evaluateReloadPlan(plan: ReloadPlan, t: number, out: ReloadFrame
   out.pump = evalScalar(plan.pump, t);
   out.crane = evalScalar(plan.crane, t);
   out.cover = evalScalar(plan.cover, t);
+  out.release = 0;
+  out.reach = plan.reach;
+}
+
+/** Takes a frame `released` (0-1) of the way back to the gun's normal carry. */
+function releaseReloadFrame(out: ReloadFrame, released: number) {
+  const keep = 1 - released;
+  out.release = released;
+  out.weight *= keep;
+  out.roll *= keep;
+  out.pitch *= keep;
+  out.yaw *= keep;
+  out.center *= keep;
+  out.up *= keep;
+  out.forward *= keep;
+  out.bolt *= keep;
+  out.boltLift *= keep;
+  out.pump *= keep;
+  out.crane *= keep;
+  out.cover *= keep;
+  // A magazine still by its well slides home; one in the hand or a pouch is back when the gun is.
+  if (out.magMode === "track") out.magDrop *= keep;
 }
 
 /** The reload as WeaponSystem reports it (see WeaponReloadState). */
@@ -572,38 +595,60 @@ export type ReloadInput = {
   roundsToLoad: number;
   serial: number;
   progress: number;
+  remainingMs: number;
 };
+
+/**
+ * A reload cut short eases back to the normal carry over this. Shorter than
+ * the 200 ms a gun takes to go down in a switch, so it is done before the next one shows.
+ */
+const RELEASE_MS = 180;
+/** A pose this small (ReloadFrame.weight) is simply dropped. */
+const RELEASE_MIN_WEIGHT = 0.02;
 
 /**
  * Follows the weapon's reload, evaluates its plan into `frame` and collects
  * the cues crossed since the last update. A reload that ends early
- * (cancelled) just stops: the frame goes inactive and the visuals snap back.
- * One that completes flushes its remaining cues.
+ * (cancelled) is let go over RELEASE_MS, with no more cues, and only then the
+ * frame goes inactive. One that completes flushes its remaining cues.
  */
 export class ReloadChoreographer {
   readonly frame: ReloadFrame = createReloadFrame();
   private plan: ReloadPlan | null = null;
   private serial = -1;
   private lastProgress = 0;
+  /** When the reload being let go was cut short, or null. */
+  private releasedAtMs: number | null = null;
 
   /**
    * `input` is the raised gun's reload, or null when it is not the gun in the
    * hands; `completedSerial` is the serial of the last reload that finished.
    */
-  update(input: ReloadInput | null, completedSerial: number): ReloadFrame {
+  update(input: ReloadInput | null, completedSerial: number, nowMs: number): ReloadFrame {
     const frame = this.frame;
     frame.cues.length = 0;
 
     const active = input !== null && input.active && input.weaponId !== null;
-    if (this.plan && (!active || input.serial !== this.serial)) {
+    if (this.plan && this.releasedAtMs === null && (!active || input.serial !== this.serial)) {
       // The previous reload ended: if it completed, play out its last cues.
       if (completedSerial === this.serial) this.collectCues(this.lastProgress, 1.0001);
-      this.plan = null;
-      this.serial = -1;
+      this.releasedAtMs = nowMs;
     }
     if (!active) {
-      frame.active = false;
+      const released = this.releasedAtMs === null ? 1 : (nowMs - this.releasedAtMs) / RELEASE_MS;
+      if (this.plan && released < 1) evaluateReloadPlan(this.plan, this.lastProgress, frame);
+      if (!this.plan || released >= 1 || frame.weight < RELEASE_MIN_WEIGHT) {
+        this.plan = null;
+        this.releasedAtMs = null;
+        frame.active = false;
+      } else {
+        releaseReloadFrame(frame, smooth(clamp01(released)));
+      }
       return frame;
+    }
+    if (this.releasedAtMs !== null) {
+      this.plan = null;
+      this.releasedAtMs = null;
     }
 
     if (!this.plan) {
@@ -624,6 +669,7 @@ export class ReloadChoreographer {
   reset() {
     this.plan = null;
     this.serial = -1;
+    this.releasedAtMs = null;
     this.frame.active = false;
     this.frame.cues.length = 0;
   }
@@ -654,6 +700,8 @@ export type ReloadAnchorPoint = {
   node: THREE.Object3D | null;
   /** Position in that node's local frame (gun frame for the root). */
   local: THREE.Vector3;
+  /** The same point in the gun's frame, every part at rest. */
+  rest: THREE.Vector3;
   palm: PalmStyle;
   /** Slides back with the bolt track (a charging handle on the receiver). */
   followsBolt: boolean;
@@ -755,7 +803,8 @@ const GUN_SPECS: Record<WeaponId, GunSpec> = {
 };
 
 const DEFAULT_MAG_GRAB_DEPTH = 0.09;
-const DEFAULT_MAG_DROP_M = 0.25;
+/** Clear of every well (the deepest holds 5 cm of its magazine), and still within the arm's reach. */
+const DEFAULT_MAG_DROP_M = 0.1;
 const CRANE_SWING_RAD = 80 * DEG;
 const COVER_OPEN_RAD = 70 * DEG;
 const BOLT_LIFT_RAD: Partial<Record<WeaponId, number>> = { kestrel: 60 * DEG };
@@ -854,9 +903,12 @@ export function createGunReloadRig(root: THREE.Object3D, id: WeaponId): GunReloa
       if (node) local.applyMatrix4(_m.copy(restMatrixToRoot(node, root, _m)).invert());
     }
     if (!local) continue;
+    const rest = local.clone();
+    if (node) rest.applyMatrix4(restMatrixToRoot(node, root, _m));
     anchors[name] = {
       node,
       local,
+      rest,
       palm: anchor.palm,
       followsBolt: "followsBolt" in anchor && anchor.followsBolt === true,
     };
