@@ -1,5 +1,4 @@
 import type * as THREE from "three";
-import { type WeaponKind } from "../../Weapon";
 
 export type HitMarkerKind = "body" | "head" | "kill";
 export type AimingState = {
@@ -9,16 +8,9 @@ export type AimingState = {
   scoped: boolean;
 };
 
-export type ShotFiredState = {
-  weaponType: WeaponKind;
-  shotCount: number;
-  nowMs: number;
-};
-
 export type GameplayRuntimeHandle = {
-  requestPointerLock: () => void;
+  requestPointerLock: () => Promise<boolean>;
   releasePointerLock: () => void;
-  hasPointerLock: () => boolean;
   resetForMenu: () => void;
   /** Player feet position (live object: copy what you keep); null before the controller exists. */
   getPlayerPosition: () => THREE.Vector3 | null;

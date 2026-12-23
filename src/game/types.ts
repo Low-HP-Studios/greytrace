@@ -6,7 +6,8 @@ export type GraphicsPreset = "low" | "medium" | "high" | "custom";
 /** Upper limit for the device pixel ratio (HiDPI screens). */
 export type MaxPixelRatio = 1 | 1.5 | 2;
 export type ShadowQuality = "low" | "high";
-export type WindowMode = "windowed" | "fullscreen" | "borderless";
+/** Whether Play opens fullscreen. */
+export type WindowMode = "windowed" | "fullscreen";
 /**
  * "range" is the range map with the default spawn; "bots", "drones" and
  * "course" are the same map (with the playground) spawning in that area.
@@ -26,10 +27,14 @@ export type AimSensitivitySettings = {
 
 export const DEFAULT_AIM_SENSITIVITY_SETTINGS: AimSensitivitySettings = {
   look: 0.54,
-  rifleAds: 0.42,
-  sniperAds: 0.83,
+  // On top of the zoom: 1 keeps the hip's on-screen mouse speed.
+  rifleAds: 1,
+  sniperAds: 1,
   vertical: 1,
 };
+
+/** Room for the largest old ADS multiplier once converted (2.5 at hip FOV 120 is 15.1). */
+export const MAX_ADS_MULTIPLIER = 16;
 
 export type ControlBindings = {
   moveForward: string;
@@ -37,6 +42,7 @@ export type ControlBindings = {
   moveLeft: string;
   moveRight: string;
   sprint: string;
+  /** Pressed once to walk, again to jog. */
   walkModifier: string;
   crouch: string;
   jump: string;
@@ -59,7 +65,8 @@ export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
   moveLeft: 'KeyA',
   moveRight: 'KeyD',
   sprint: 'ShiftLeft',
-  walkModifier: 'ControlLeft',
+  // No default uses Ctrl or Alt: with W, Ctrl closes the browser tab.
+  walkModifier: 'KeyZ',
   crouch: 'KeyC',
   jump: 'Space',
   unarm: 'KeyX',
@@ -72,12 +79,15 @@ export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
   peekRight: 'KeyE',
 };
 
+/** The performance numbers in the top right corner. */
+export type StatsBarMode = 'off' | 'fps' | 'full';
+
 export type HudOverlayToggles = {
-  statsBar: boolean;
+  statsBar: StatsBarMode;
 };
 
 export const DEFAULT_HUD_OVERLAY_TOGGLES: HudOverlayToggles = {
-  statsBar: true,
+  statsBar: 'full',
 };
 
 export type WeaponAlignmentOffset = {
@@ -126,17 +136,8 @@ export type CrosshairOutlineSettings = {
 };
 
 export type CrosshairDynamicSettings = {
+  /** The lines open to where the shots can land; off draws a fixed crosshair. */
   enabled: boolean;
-  idleSpread: number;
-  walkSpread: number;
-  runSpread: number;
-  shotKick: number;
-  recoveryPerSecond: number;
-};
-
-export type CrosshairWeaponModifierSettings = {
-  rifleGapMultiplier: number;
-  sniperGapMultiplier: number;
 };
 
 export type CrosshairAdsSettings = {
@@ -159,7 +160,6 @@ export type CrosshairSettings = {
   outerLines: CrosshairLineSettings;
   outline: CrosshairOutlineSettings;
   dynamic: CrosshairDynamicSettings;
-  weaponModifiers: CrosshairWeaponModifierSettings;
   ads: CrosshairAdsSettings;
   redDot: RedDotCrosshairSettings;
 };
@@ -199,16 +199,7 @@ export const DEFAULT_CROSSHAIR_SETTINGS: CrosshairSettings = {
     opacity: 0.85,
   },
   dynamic: {
-    enabled: false,
-    idleSpread: 0.6,
-    walkSpread: 0.8,
-    runSpread: 1.1,
-    shotKick: 0.3,
-    recoveryPerSecond: 3.5,
-  },
-  weaponModifiers: {
-    rifleGapMultiplier: 1,
-    sniperGapMultiplier: 1.25,
+    enabled: true,
   },
   ads: {
     sniperDotSize: 6,
@@ -254,6 +245,18 @@ export const DEFAULT_MOVEMENT_SETTINGS: MovementProfileSettings = {
 export type CrouchMode = 'hold' | 'toggle';
 export const DEFAULT_CROUCH_MODE: CrouchMode = 'hold';
 
+/**
+ * How the player's body moves: our own motion made by code (src/game/anim),
+ * with its peek, eye height and slower sideways and backward steps, or the
+ * animation clips and the movement the game had before.
+ */
+export type CharacterMotion = 'new' | 'classic';
+export const DEFAULT_CHARACTER_MOTION: CharacterMotion = 'new';
+
+/** Clothing colour of the range dummies and bots (settings/target-colors.ts). */
+export type TargetColor = 'red' | 'purple' | 'blue';
+export const DEFAULT_TARGET_COLOR: TargetColor = 'red';
+
 export type GameSettings = {
   /** Which preset the graphics settings below match ("custom": none). */
   graphicsPreset: GraphicsPreset;
@@ -271,24 +274,15 @@ export type GameSettings = {
   sensitivity: AimSensitivitySettings;
   keybinds: ControlBindings;
   crouchMode: CrouchMode;
+  characterMotion: CharacterMotion;
   fov: number;
   weaponAlignment: WeaponAlignmentOffset;
   crosshair: CrosshairSettings;
+  targetColor: TargetColor;
   movement: MovementProfileSettings;
   loadout: WeaponLoadout;
   fpsCap: FpsCap;
   windowMode: WindowMode;
-};
-
-export type PerfMetrics = {
-  fps: number;
-  frameMs: number;
-  cpuUtilPercent: number;
-  gpuUtilPercent: number;
-  drawCalls: number;
-  triangles: number;
-  geometries: number;
-  textures: number;
 };
 
 export type MovementTier = 'walk' | 'jog' | 'run';
@@ -322,17 +316,6 @@ export type PlayerWeaponReloadSnapshot = {
   remainingMs: number;
 };
 
-export const DEFAULT_PERF_METRICS: PerfMetrics = {
-  fps: 0,
-  frameMs: 0,
-  cpuUtilPercent: 0,
-  gpuUtilPercent: 0,
-  drawCalls: 0,
-  triangles: 0,
-  geometries: 0,
-  textures: 0,
-};
-
 export type PlayerSnapshot = {
   x: number;
   y: number;
@@ -351,7 +334,7 @@ export type PlayerSnapshot = {
 export const DEFAULT_PLAYER_SNAPSHOT: PlayerSnapshot = {
   x: 0,
   y: 0,
-  z: 6,
+  z: 0,
   speed: 0,
   sprinting: false,
   movementTier: 'jog',
@@ -422,7 +405,6 @@ export type ScenePresentation = {
   pickupReveal: number;
   targetReveal: number;
   inputEnabled: boolean;
-  killPulse: number;
 };
 
 export type TargetState = {

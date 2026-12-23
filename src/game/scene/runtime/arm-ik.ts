@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { normalizeBoneName } from "../CharacterModel";
 import { ikCorrections } from "./ik-corrections";
+import { smoothDamp } from "./smooth";
 
 /**
  * Two-bone arm IK for the gt_rig bodies (Mixamo-style bone names: Arm ->
@@ -73,7 +74,31 @@ export type ArmChain = {
   handOffset: number;
   /** Current safety-net stretch of the arm chain (1 = none). */
   stretch: number;
+  twist: WristTwist;
 };
+
+/**
+ * The wrist's twist against the forearm is an angle on a circle, and half of
+ * it rolls the forearm: where the angle wraps (+180 to -180 degrees) that half
+ * jumps by 180, although the pose is the same. The support hand lives close to
+ * the wrap, so the twist is followed past it instead (`last`). Past
+ * TWIST_WRAP_LIMIT the arm would wring, and so does one that stays past
+ * TWIST_REST_LIMIT; it then takes the short way round, and the forearm turns
+ * there over a few frames (`roll`, eased to 0).
+ */
+type WristTwist = {
+  /** Last twist, unwrapped (radians); NaN while the arm is not solved. */
+  last: number;
+  /** Seconds spent past TWIST_REST_LIMIT. */
+  strained: number;
+  /** Forearm roll still to be eased out, and its rate. */
+  roll: number;
+  rate: Float32Array;
+};
+const TWIST_WRAP_LIMIT = THREE.MathUtils.degToRad(225);
+const TWIST_REST_LIMIT = THREE.MathUtils.degToRad(195);
+const TWIST_REST_SECONDS = 0.25;
+const TWIST_UNWIND_TIME = 0.16;
 
 function findBone(model: THREE.Object3D, name: string): THREE.Bone | null {
   const wanted = name.toLowerCase();
@@ -202,6 +227,7 @@ export function createArmChain(
     foreOffset: fore.position.length(),
     handOffset: hand.position.length(),
     stretch: 1,
+    twist: { last: Number.NaN, strained: 0, roll: 0, rate: new Float32Array(1) },
   };
 }
 
@@ -253,6 +279,7 @@ const _handGoal = new THREE.Quaternion();
 const _parentQuat = new THREE.Quaternion();
 const _upperQuat = new THREE.Quaternion();
 const _foreQuat = new THREE.Quaternion();
+const _foreNow = new THREE.Quaternion();
 const _relQuat = new THREE.Quaternion();
 const _twistQuat = new THREE.Quaternion();
 const _basis = new THREE.Matrix4();
@@ -310,6 +337,53 @@ export function resetArmStretch(chain: ArmChain) {
   chain.upper.updateMatrixWorld(true);
 }
 
+/** The arm is not solved this frame: no stretch, and the next solve starts from the clip's forearm. */
+export function releaseArm(chain: ArmChain) {
+  resetArmStretch(chain);
+  chain.twist.last = Number.NaN;
+  chain.twist.strained = 0;
+  chain.twist.roll = 0;
+  chain.twist.rate[0] = 0;
+}
+
+/** Once per frame, before the solves: eases out what is left of an unwinding forearm. */
+export function stepArmTwist(chain: ArmChain, dt: number) {
+  const { twist } = chain;
+  twist.strained = Math.abs(twist.last) > TWIST_REST_LIMIT ? twist.strained + dt : 0;
+  if (twist.roll === 0) return;
+  twist.roll = smoothDamp(twist.roll, 0, twist.rate, 0, TWIST_UNWIND_TIME, dt);
+  if (Math.abs(twist.roll) < 1e-3) twist.roll = 0;
+}
+
+function wrapAngle(angle: number) {
+  return THREE.MathUtils.euclideanModulo(angle + Math.PI, Math.PI * 2) - Math.PI;
+}
+
+/** Twist of `q` about `axis`, -180 to 180 degrees (radians). */
+function axisTwist(q: THREE.Quaternion, axis: THREE.Vector3) {
+  return wrapAngle(2 * Math.atan2(q.x * axis.x + q.y * axis.y + q.z * axis.z, q.w));
+}
+
+/** The forearm's share of a wrist twist (`wrapped`), continuous over the wrap. `clipRoll`: the clip's own forearm roll. */
+function forearmRoll(chain: ArmChain, wrapped: number, clipRoll: number) {
+  const { twist } = chain;
+  const full = Math.PI * 2;
+  // Nearest to last frame's twist; on the first solve, to the clip's forearm.
+  const near = Number.isNaN(twist.last)
+    ? wrapped * 0.5 + wrapAngle(clipRoll - wrapped * 0.5)
+    : twist.last * 0.5;
+  let unwrapped = wrapped + full * Math.round((near * 2 - wrapped) / full);
+  const limit = twist.strained > TWIST_REST_SECONDS ? TWIST_REST_LIMIT : TWIST_WRAP_LIMIT;
+  if (Math.abs(unwrapped) > limit) {
+    if (!Number.isNaN(twist.last)) {
+      twist.roll = wrapAngle(twist.roll + (unwrapped - wrapped) * 0.5);
+    }
+    unwrapped = wrapped;
+  }
+  twist.last = unwrapped;
+  return unwrapped * 0.5 + twist.roll;
+}
+
 /** Stretch (1 to SAFETY_MAX_STRETCH) at which the soft reach clamp lets the wrist within tolerance of `distance`. */
 function stretchFor(distance: number, reach: number) {
   const wanted = distance - REACH_TOLERANCE;
@@ -349,8 +423,11 @@ export function solveArmIK(
   weight: number,
   keepElbow = 0,
 ): number {
+  if (!(weight > 1e-4)) {
+    releaseArm(chain);
+    return 0;
+  }
   resetArmStretch(chain);
-  if (!(weight > 1e-4)) return 0;
   const w = Math.min(1, weight);
   const { upper, fore, hand } = chain;
   if (!Number.isFinite(wrist.x + wrist.y + wrist.z)) return 0;
@@ -362,6 +439,7 @@ export function solveArmIK(
   let foreLength = _elbow.distanceTo(_wrist);
   if (upperLength < 1e-5 || foreLength < 1e-5) return 0;
   hand.matrixWorld.decompose(_tmpPos, _handNow, _tmpScale);
+  fore.matrixWorld.decompose(_tmpPos, _foreNow, _tmpScale);
 
   _target.lerpVectors(_wrist, wrist, w);
   // A far target: let the clavicle bring the shoulder forward first.
@@ -465,14 +543,15 @@ export function solveArmIK(
   _foreQuat.setFromRotationMatrix(_basis);
 
   // Share the wrist twist: half of it rolls the forearm.
-  _relQuat.copy(_foreQuat).invert().multiply(_handGoal);
-  let twist = 2 * Math.atan2(
-    _relQuat.x * chain.foreAxis.x + _relQuat.y * chain.foreAxis.y +
-      _relQuat.z * chain.foreAxis.z,
-    _relQuat.w,
+  _relQuat.copy(_foreQuat).invert();
+  _foreNow.premultiply(_relQuat);
+  _relQuat.multiply(_handGoal);
+  const roll = forearmRoll(
+    chain,
+    axisTwist(_relQuat, chain.foreAxis),
+    axisTwist(_foreNow, chain.foreAxis),
   );
-  twist = THREE.MathUtils.euclideanModulo(twist + Math.PI, Math.PI * 2) - Math.PI;
-  _twistQuat.setFromAxisAngle(chain.foreAxis, twist * 0.5);
+  _twistQuat.setFromAxisAngle(chain.foreAxis, roll);
   _foreQuat.multiply(_twistQuat);
 
   const parent = upper.parent;
@@ -511,11 +590,6 @@ const _mn = new THREE.Vector3();
 const _ml = new THREE.Vector3();
 const RAD = 180 / Math.PI;
 
-function twistAbout(q: THREE.Quaternion, axis: THREE.Vector3) {
-  const t = 2 * Math.atan2(q.x * axis.x + q.y * axis.y + q.z * axis.z, q.w);
-  return (THREE.MathUtils.euclideanModulo(t + Math.PI, Math.PI * 2) - Math.PI) * RAD;
-}
-
 /**
  * Measures one arm as posed now: how far the wrist is from `target`, the
  * wrist's bend (the forearm's direction in the palm frame: a straight wrist
@@ -536,8 +610,8 @@ export function measureArm(chain: ArmChain, target: THREE.Vector3, out: ArmMeasu
   out.flexion = Math.atan2(-_mf.dot(_mn), along) * RAD;
   out.deviation = Math.atan2(-_mf.dot(_ml), along) * RAD;
   _mq.copy(chain.handRest).invert().multiply(chain.hand.quaternion);
-  out.wristTwist = twistAbout(_mq, chain.palmD);
+  out.wristTwist = axisTwist(_mq, chain.palmD) * RAD;
   _mq.copy(chain.foreRest).invert().multiply(chain.fore.quaternion);
-  out.foreTwist = twistAbout(_mq, chain.foreAxis);
+  out.foreTwist = axisTwist(_mq, chain.foreAxis) * RAD;
   return out;
 }

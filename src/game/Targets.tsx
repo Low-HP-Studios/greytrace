@@ -1,17 +1,22 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import type { TargetState } from "./types";
+import type { CharacterMotion, TargetColor, TargetState } from "./types";
 import { type CharacterModelOverride } from "./scene/CharacterModel";
 import { HitboxDebugOverlay } from "./scene/HitboxDebug";
 import { HITBOX_DEBUG_ENABLED, hitboxDebugMotion } from "./scene/hitbox-debug";
+import { useTargetHitFlash } from "./scene/target-look";
+import { TargetMeshLod } from "./scene/TargetMeshLod";
 import {
   attachTargetAnimLod,
   beginTargetAnimLodFrame,
   createTargetAnimLod,
+  forceTargetAnimStep,
+  stepMotionLod,
   stepTargetAnimLod,
 } from "./scene/runtime/target-anim-lod";
+import { DummyMotion } from "./scene/runtime/target-motion";
 import {
   T,
   TARGET_HP_BAR_Y,
@@ -26,10 +31,14 @@ type TargetsProps = {
   targets: TargetState[];
   shadows: boolean;
   reveal: number;
+  /** Clothing colour (settings). */
+  color: TargetColor;
   loadCharacterAsset?: boolean;
   onReadyChange?: (ready: boolean) => void;
   characterOverride?: CharacterModelOverride;
   visualRegistryRef?: TargetVisualRegistryRef;
+  /** The setting "Character motion". */
+  motion: CharacterMotion;
   /**
    * The range dummies are on (playground target lanes). Off: not updated,
    * not drawn, and (hidden root) not hit. Default on.
@@ -38,6 +47,21 @@ type TargetsProps = {
 };
 
 const _hpBarParentQuat = new THREE.Quaternion();
+
+const HP_BAR_WIDTH = 1.0;
+const HP_BAR_HEIGHT = 0.12;
+
+// Shared by every bar: a bar appears on a hit, which is no time to build these.
+const hpBarPlane = new THREE.PlaneGeometry(1, 1);
+const hpBarFrame = new THREE.MeshBasicMaterial({
+  color: "#000000",
+  opacity: 0.6,
+  transparent: true,
+});
+const hpBarEmpty = new THREE.MeshBasicMaterial({ color: "#1a1a1a" });
+const hpBarHigh = new THREE.MeshBasicMaterial({ color: "#4ade80" });
+const hpBarHalf = new THREE.MeshBasicMaterial({ color: "#facc15" });
+const hpBarLow = new THREE.MeshBasicMaterial({ color: "#ef4444" });
 
 export const HPBar = memo(
   function HPBar({ hp, maxHp }: { hp: number; maxHp: number }) {
@@ -55,31 +79,34 @@ export const HPBar = memo(
     });
 
     const ratio = Math.max(0, hp / maxHp);
-    const barWidth = 1.0;
-    const barHeight = 0.12;
-    const fillWidth = barWidth * ratio;
-    const fillColor = ratio > 0.5
-      ? "#4ade80"
-      : ratio > 0.25
-      ? "#facc15"
-      : "#ef4444";
+    const fillWidth = HP_BAR_WIDTH * ratio;
+    const fill = ratio > 0.5 ? hpBarHigh : ratio > 0.25 ? hpBarHalf : hpBarLow;
 
     return (
       <group ref={groupRef} position={[0, TARGET_HP_BAR_Y, 0]}>
-        <mesh position={[0, 0, -0.005]}>
-          <planeGeometry args={[barWidth + 0.06, barHeight + 0.06]} />
-          <meshBasicMaterial color="#000000" opacity={0.6} transparent />
-        </mesh>
-        <mesh position={[0, 0, -0.003]}>
-          <planeGeometry args={[barWidth, barHeight]} />
-          <meshBasicMaterial color="#1a1a1a" />
-        </mesh>
+        <mesh
+          geometry={hpBarPlane}
+          material={hpBarFrame}
+          position={[0, 0, -0.005]}
+          scale={[HP_BAR_WIDTH + 0.06, HP_BAR_HEIGHT + 0.06, 1]}
+          dispose={null}
+        />
+        <mesh
+          geometry={hpBarPlane}
+          material={hpBarEmpty}
+          position={[0, 0, -0.003]}
+          scale={[HP_BAR_WIDTH, HP_BAR_HEIGHT, 1]}
+          dispose={null}
+        />
         {fillWidth > 0.001
           ? (
-            <mesh position={[(fillWidth - barWidth) / 2, 0, 0]}>
-              <planeGeometry args={[fillWidth, barHeight]} />
-              <meshBasicMaterial color={fillColor} />
-            </mesh>
+            <mesh
+              geometry={hpBarPlane}
+              material={fill}
+              position={[(fillWidth - HP_BAR_WIDTH) / 2, 0, 0]}
+              scale={[fillWidth, HP_BAR_HEIGHT, 1]}
+              dispose={null}
+            />
           )
           : null}
       </group>
@@ -87,12 +114,20 @@ export const HPBar = memo(
   },
 );
 
+/** 0 to 1 by the target's id: the dummies do not all breathe at once. */
+function motionOffset(id: string) {
+  let sum = 0;
+  for (let i = 0; i < id.length; i += 1) sum = sum * 31 + id.charCodeAt(i);
+  return (sum * 0.618034) % 1;
+}
+
 const TargetDummy = memo(function TargetDummy({
   target,
   shadows,
   reveal,
   characterAsset,
   visualRegistryRef,
+  motion,
   active,
 }: {
   target: TargetState;
@@ -100,6 +135,7 @@ const TargetDummy = memo(function TargetDummy({
   reveal: number;
   characterAsset: TargetCharacterAsset;
   visualRegistryRef?: TargetVisualRegistryRef;
+  motion: CharacterMotion;
   active: boolean;
 }) {
   const [x, baseY, z] = target.position;
@@ -115,12 +151,21 @@ const TargetDummy = memo(function TargetDummy({
       : null),
     [characterAsset.model],
   );
+  useTargetHitFlash(characterInstance, characterAsset.look, target.hitUntil);
   // Perf: far and off-screen targets animate at a lower rate (target-anim-lod.ts).
   const camera = useThree((state) => state.camera);
   const animLodRef = useRef(createTargetAnimLod());
   useEffect(() => {
     if (characterInstance) attachTargetAnimLod(animLodRef.current, characterInstance);
   }, [characterInstance]);
+
+  /** Our own motion (runtime/target-motion.ts), or null: the idle clip. The hitbox checks play clips too. */
+  const ownMotion = useMemo(
+    () => (motion === "new" && !HITBOX_DEBUG_ENABLED && characterInstance && characterAsset.idleClip
+      ? new DummyMotion(characterInstance, characterAsset.idleClip, motionOffset(target.id), animLodRef.current)
+      : null),
+    [characterAsset.idleClip, characterInstance, motion, target.id],
+  );
 
   useEffect(() => {
     if (!characterInstance) return;
@@ -129,8 +174,10 @@ const TargetDummy = memo(function TargetDummy({
       const mixer = new THREE.AnimationMixer(characterInstance);
       const idleAction = mixer.clipAction(characterAsset.idleClip);
       idleAction.setLoop(THREE.LoopRepeat, Infinity);
-      idleAction.play();
+      const lying = previousDisabledRef.current;
+      if (!ownMotion && !lying) idleAction.play();
       idleActionRef.current = idleAction;
+      forceTargetAnimStep(animLodRef.current);
 
       if (characterAsset.deathClip) {
         const deathAction = mixer.clipAction(characterAsset.deathClip);
@@ -138,6 +185,11 @@ const TargetDummy = memo(function TargetDummy({
         deathAction.clampWhenFinished = true;
         deathAction.enabled = true;
         deathActionRef.current = deathAction;
+        // The setting changed while it lies there.
+        if (lying) {
+          deathAction.play();
+          deathAction.time = characterAsset.deathClip.duration;
+        }
       }
 
       characterMixerRef.current = mixer;
@@ -151,9 +203,11 @@ const TargetDummy = memo(function TargetDummy({
     }
 
     return undefined;
-  }, [characterAsset.deathClip, characterAsset.idleClip, characterInstance]);
+  }, [characterAsset.deathClip, characterAsset.idleClip, characterInstance, ownMotion]);
 
-  useEffect(() => {
+  // Layout effect: the death pose is on in the same commit as the kill. A plain
+  // effect runs after it, and frames drawn in between showed no body at all.
+  useLayoutEffect(() => {
     const wasDisabled = previousDisabledRef.current;
     previousDisabledRef.current = target.disabled;
 
@@ -161,6 +215,7 @@ const TargetDummy = memo(function TargetDummy({
       if (!wasDisabled) {
         const deathAction = deathActionRef.current;
         if (deathAction) {
+          ownMotion?.fall();
           idleActionRef.current?.fadeOut(0.08);
           deathAction.reset();
           deathAction.paused = false;
@@ -178,17 +233,19 @@ const TargetDummy = memo(function TargetDummy({
         deathAction.stop();
       }
       const idleAction = idleActionRef.current;
-      if (idleAction) {
+      if (idleAction && !ownMotion) {
         idleAction.reset();
         idleAction.enabled = true;
         idleAction.setEffectiveTimeScale(1);
         idleAction.setEffectiveWeight(1);
-        idleAction.fadeIn(0.08);
+        // No fade: with nothing to fade from, the arms would swing down from the rest pose.
         idleAction.play();
       }
+      // At the lower animation rate the body would stand up a few frames late.
+      forceTargetAnimStep(animLodRef.current);
       setShowDeathPose(false);
     }
-  }, [target.disabled]);
+  }, [ownMotion, target.disabled]);
 
   useEffect(() => {
     if (!characterInstance) return;
@@ -201,13 +258,8 @@ const TargetDummy = memo(function TargetDummy({
         ? mesh.material
         : [mesh.material];
       for (const material of materials) {
-        const litMaterial = material as THREE.MeshStandardMaterial;
-        litMaterial.transparent = reveal < 0.999;
-        litMaterial.opacity = reveal;
-        if ("emissive" in litMaterial) {
-          litMaterial.emissive.set("#000000");
-          litMaterial.emissiveIntensity = 0;
-        }
+        material.transparent = reveal < 0.999;
+        material.opacity = reveal;
       }
     });
   }, [characterInstance, reveal, shadows]);
@@ -254,6 +306,15 @@ const TargetDummy = memo(function TargetDummy({
     const root = groupRef.current;
     if (!mixer || !root) return;
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
+    if (ownMotion) {
+      if (target.disabled) {
+        ownMotion.stepFall(mixer, delta);
+        return;
+      }
+      const step = stepMotionLod(animLodRef.current, root, camera, delta, true);
+      if (step > 0) ownMotion.step(step);
+      return;
+    }
     const step = stepTargetAnimLod(
       animLodRef.current,
       root,
@@ -348,13 +409,15 @@ export function Targets({
   targets,
   shadows,
   reveal,
+  color,
   loadCharacterAsset = true,
   onReadyChange,
   characterOverride,
   visualRegistryRef,
+  motion,
   active = true,
 }: TargetsProps) {
-  const characterAsset = useTargetCharacterAsset(loadCharacterAsset, characterOverride);
+  const characterAsset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride);
   const assetReady = characterAsset.ready;
 
   useEffect(() => {
@@ -363,6 +426,7 @@ export function Targets({
 
   return (
     <group>
+      <TargetMeshLod registryRef={visualRegistryRef} />
       {HITBOX_DEBUG_ENABLED
         ? <HitboxDebugOverlay registryRef={visualRegistryRef} targets={targets} />
         : null}
@@ -374,6 +438,7 @@ export function Targets({
           reveal={reveal}
           characterAsset={characterAsset}
           visualRegistryRef={visualRegistryRef}
+          motion={motion}
           active={active}
         />
       ))}

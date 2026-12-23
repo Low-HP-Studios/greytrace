@@ -11,6 +11,7 @@ import { LoadoutPanel } from "./LoadoutPanel";
 import { FullscreenPrompt } from "./menu/FullscreenPrompt";
 import { useFullscreen } from "./menu/fullscreen";
 import { GunPreview } from "./menu/GunPreview";
+import { holdGunPictures } from "./menu/gun-thumbnails";
 import {
   getListedMenuModes,
   getModeForMap,
@@ -18,7 +19,13 @@ import {
   type MenuMode,
 } from "./menu/menu-modes";
 import type { MapId } from "./types";
-import { getWeapon, type WeaponId, type WeaponLoadout } from "./weapons/catalog";
+import {
+  getLoadoutFinish,
+  getWeapon,
+  type WeaponId,
+  type WeaponLoadout,
+} from "./weapons/catalog";
+import type { FinishId } from "./weapons/finishes/catalog";
 
 type ExperienceMenuOverlayProps = {
   onEnterPractice: () => void;
@@ -29,6 +36,7 @@ type ExperienceMenuOverlayProps = {
   onMapSelect: (mapId: MapId) => void;
   loadout: WeaponLoadout;
   onLoadoutChange: (next: WeaponLoadout) => void;
+  playOpensFullscreen: boolean;
 };
 
 type MenuTab = "play" | "loadout" | "career";
@@ -150,15 +158,17 @@ function ModeSelector({
 function KitCard({
   role,
   id,
+  finish,
   onClick,
 }: {
   role: string;
   id: WeaponId;
+  finish: FinishId;
   onClick: () => void;
 }) {
   return (
     <button type="button" className="gt-kit-card" onClick={onClick}>
-      <GunPreview id={id} className="gt-kit-preview" />
+      <GunPreview id={id} finish={finish} className="gt-kit-preview" />
       <span className="gt-kit-text">
         <span className="gt-kit-role">{role}</span>
         <span className="gt-kit-name">{getWeapon(id).name}</span>
@@ -206,8 +216,8 @@ function HomePanel({
       </div>
 
       <div className="gt-home-kit" aria-label="Loadout">
-        <KitCard role="Primary" id={loadout.primary} onClick={onShowLoadout} />
-        <KitCard role="Sidearm" id={loadout.sidearm} onClick={onShowLoadout} />
+        <KitCard role="Primary" id={loadout.primary} finish={getLoadoutFinish(loadout, loadout.primary)} onClick={onShowLoadout} />
+        <KitCard role="Sidearm" id={loadout.sidearm} finish={getLoadoutFinish(loadout, loadout.sidearm)} onClick={onShowLoadout} />
       </div>
     </section>
   );
@@ -244,6 +254,7 @@ export function ExperienceMenuOverlay({
   onMapSelect,
   loadout,
   onLoadoutChange,
+  playOpensFullscreen,
 }: ExperienceMenuOverlayProps) {
   const [activeTab, setActiveTab] = useState<MenuTab>("play");
   const modes = useMemo(getListedMenuModes, []);
@@ -252,6 +263,9 @@ export function ExperienceMenuOverlay({
   );
   const tabRefs = useRef<Partial<Record<MenuTab, HTMLButtonElement | null>>>({});
   const fullscreen = useFullscreen();
+
+  // The picture renderer stays ready while the menu is up and goes when play starts.
+  useEffect(holdGunPictures, []);
 
   const selectedMode = useMemo(() => {
     const mode = modes.find((entry) => entry.id === selectedModeId);
@@ -295,8 +309,9 @@ export function ExperienceMenuOverlay({
       if (target?.closest(".gt-settings")) {
         return;
       }
+      // Always handled: Safari leaves fullscreen on an Escape the page ignores.
+      event.preventDefault();
       if (activeTab !== "play") {
-        event.preventDefault();
         selectTab("play", true);
       }
     };
@@ -421,6 +436,7 @@ export function ExperienceMenuOverlay({
       {fullscreen.promptVisible && activeTab === "play"
         ? (
           <FullscreenPrompt
+            playOpensFullscreen={playOpensFullscreen}
             onEnter={fullscreen.enter}
             onDismiss={fullscreen.dismissPrompt}
           />

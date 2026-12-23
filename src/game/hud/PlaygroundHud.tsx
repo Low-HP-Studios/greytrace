@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { INTERNAL_CONTENT } from "../internal";
-import { type PlaygroundAreaId, VISIBLE_PLAYGROUND_AREAS } from "../scene/playground/layout";
+import { type PlaygroundAreaId, SECTION_LIGHT, VISIBLE_PLAYGROUND_AREAS } from "../scene/playground/layout";
 import {
   BOT_DIFFICULTIES,
   BOT_SPEEDS,
@@ -17,6 +17,9 @@ import "./playground-hud.css";
  * Reads the playground store; the running timer ticks on its own animation
  * frame.
  */
+
+/** Same colours as the plates in the world: lit while the area is on. */
+const DOT_OFF = "#5b636d";
 
 function areaState(id: PlaygroundAreaId, sections: { range: boolean; bots: boolean; drones: boolean }) {
   if (id === "course") return null;
@@ -86,9 +89,9 @@ export function PlaygroundHud() {
 
       {hud.helpOpen
         ? (
-          <div className="pg-hud__help">
+          <div className="pg-hud__help pg-hud__help--open">
             <div className="pg-hud__help-title">Playground</div>
-            <div className="pg-hud__note">Shoot an area's plate to turn it on. Leave the area and it turns off.</div>
+            <div className="pg-hud__note">Entering an area turns it on, leaving turns it off. Shoot its plate to switch it by hand.</div>
             {VISIBLE_PLAYGROUND_AREAS.map((area) => {
               const state = areaState(area.id, hud.sections);
               return (
@@ -97,7 +100,7 @@ export function PlaygroundHud() {
                   className={`pg-hud__row${hud.area === area.id ? " pg-hud__row--here" : ""}`}
                 >
                   <span className="pg-hud__key">{area.hotkey.replace("Digit", "")}</span>
-                  <span className="pg-hud__dot" style={{ background: area.accent }} />
+                  <span className="pg-hud__dot" style={{ background: state === "on" ? SECTION_LIGHT : state === "off" ? DOT_OFF : area.accent }} />
                   {area.name}
                   {state ? <span className={`pg-hud__state pg-hud__state--${state}`}>{state}</span> : null}
                 </div>

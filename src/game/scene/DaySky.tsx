@@ -4,9 +4,9 @@ import * as THREE from "three";
 import type { EnvironmentQuality } from "../settings/graphics-presets";
 import {
   getNoiseTexture,
+  SKY_COLORS,
   SKY_GRADIENT_GLSL,
   SKY_UNIFORMS,
-  SUNSET_COLORS,
 } from "./beach/beach-shaders";
 
 const vertexShader = /* glsl */ `
@@ -26,19 +26,25 @@ const fragmentShader = /* glsl */ `
   uniform float uTime;
   uniform vec3 uSunColor;
   uniform vec3 uCloudLit;
-  uniform vec3 uCloudSunLit;
   uniform vec3 uCloudShade;
   varying vec3 vDirection;
 
+  // Cloud thickness of a layer seen in plan: rolled-off noise at rising
+  // detail. Each lookup is turned and shifted, so neither the noise's square
+  // cells nor its repeat show.
   float cloudField(vec2 uv) {
-    // Broad soft banks (R, G) carved by finer detail (B, A).
-    float v = texture2D(uNoise, uv * 0.11).r * 0.5;
-    v += texture2D(uNoise, uv * 0.23 + vec2(0.31, 0.17)).g * 0.3;
+    vec4 broad = texture2D(uNoise, uv * 0.085 + vec2(0.13, 0.55));
+    vec4 mid = texture2D(uNoise, mat2(0.80, -0.60, 0.60, 0.80) * uv * 0.19 + vec2(0.31, 0.17));
+    float v = broad.r * 0.42 + mid.r * 0.3 + mid.g * 0.16;
     #if CLOUD_OCTAVES > 2
-      v += texture2D(uNoise, uv * 0.61 + vec2(0.7, 0.4)).b * 0.14;
-    #endif
-    #if CLOUD_OCTAVES > 3
-      v += texture2D(uNoise, uv * 1.37 + vec2(0.2, 0.9)).a * 0.06;
+      vec4 fine = texture2D(uNoise, mat2(0.29, 0.96, -0.96, 0.29) * uv * 0.43 + broad.ga * 0.05);
+      // Folded noise makes the detail round puffs with creases, not smears.
+      v += abs(fine.g * 2.0 - 1.0) * 0.095 + abs(fine.b * 2.0 - 1.0) * 0.055;
+      #if CLOUD_OCTAVES > 3
+        v += abs(fine.a * 2.0 - 1.0) * 0.03;
+      #endif
+    #else
+      v += mid.b * 0.1 + 0.01;
     #endif
     return v;
   }
@@ -51,45 +57,42 @@ const fragmentShader = /* glsl */ `
     } else {
       color = skyGradient(dir);
       float mu = max(dot(dir, uSunDir), 0.0);
-      float bearing = sunBearing(dir);
 
-      // A cloud layer on a plane above the viewer, stretched into long
-      // evening streaks and drifting slowly.
-      vec2 uv = dir.xz / (dir.y + 0.09);
-      uv = vec2(uv.x * 0.55 + uv.y * 0.25, uv.y * 1.6 - uv.x * 0.2);
-      uv += vec2(uTime * 0.0035, uTime * 0.0012);
+      // Fair-weather clouds on a curved layer above the viewer. The curve
+      // (the added height) keeps them round toward the horizon, where a flat
+      // layer would smear them into streaks; there they thin out, so the
+      // strip of sky behind the targets stays plain.
+      vec2 uv = dir.xz / (dir.y + 0.34) * 1.7;
+      uv += vec2(uTime * 0.0022, uTime * 0.0009);
       float field = cloudField(uv);
-      float cover = smoothstep(0.42, 0.72, field);
-      cover *= smoothstep(0.015, 0.16, dir.y) * (1.0 - smoothstep(0.55, 0.95, dir.y) * 0.6);
-      // Lit from below by the low sun: brighter where the field thins toward the sun.
+      float cover = smoothstep(0.55, 0.76, field) * smoothstep(0.05, 0.24, dir.y);
+      // Side toward the sun bright, thick middles and far sides soft blue-grey.
       #if CLOUD_OCTAVES > 2
-        float toward = cloudField(uv + normalize(uSunDir.xz) * 0.06);
-        float light = clamp(0.55 + (field - toward) * 4.0, 0.0, 1.0);
+        float toward = cloudField(uv + normalize(uSunDir.xz) * 0.16);
+        float light = clamp(0.8 + (field - toward) * 2.4 - cover * 0.22, 0.0, 1.0);
       #else
-        float light = 0.6;
+        float light = 0.75;
       #endif
-      vec3 lit = mix(uCloudLit, uCloudSunLit, bearing * bearing);
-      vec3 cloud = mix(uCloudShade, lit, light);
-      cloud += uHalo * pow(mu, 10.0) * 0.6;
-      // Thin clouds catch the colour of the sky behind them.
-      cloud = mix(color, cloud, 0.55 + 0.45 * cover);
-      color = mix(color, cloud, cover * 0.85);
+      vec3 cloud = mix(uCloudShade, uCloudLit, light);
+      color = mix(color, cloud, cover * 0.86);
 
       // The sun: a bright disc with a soft rim, dimmed behind cloud.
-      float disc = smoothstep(0.99955, 0.99975, mu);
-      float rim = pow(mu, 900.0) * 0.6;
-      color += uSunColor * (disc * 2.2 + rim) * (1.0 - cover * 0.7);
+      float disc = smoothstep(0.99965, 0.99982, mu);
+      float rim = pow(mu, 700.0) * 0.5;
+      color += uSunColor * (disc * 1.5 + rim) * (1.0 - cover * 0.6);
     }
+    // Half a colour step of noise hides banding in the smooth gradient.
+    color += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 400.0;
     gl_FragColor = vec4(color, 1.0);
     #include <colorspace_fragment>
   }
 `;
 
 /**
- * Golden hour sky dome: warm pink-orange near the horizon, deepening to
- * blue-violet overhead, soft streaky clouds lit from below, and the sun low
- * in the SUN_DIRECTION the sun light uses. Below the horizon it shows the
- * far sea colour, so the sea plane fades into it without a seam.
+ * Daylight sky dome: pale haze at the horizon deepening to blue overhead, a
+ * few soft fair-weather clouds, and the sun in the SUN_DIRECTION the sun
+ * light uses. Below the horizon it shows the far sea colour, so the sea plane
+ * fades into it without a seam.
  */
 export function DaySky({ quality = "high" }: { quality?: EnvironmentQuality }) {
   const material = useMemo(() => {
@@ -98,10 +101,9 @@ export function DaySky({ quality = "high" }: { quality?: EnvironmentQuality }) {
         ...SKY_UNIFORMS,
         uNoise: { value: getNoiseTexture() },
         uTime: { value: 0 },
-        uSunColor: { value: new THREE.Color(SUNSET_COLORS.sun) },
-        uCloudLit: { value: new THREE.Color(SUNSET_COLORS.cloudLit) },
-        uCloudSunLit: { value: new THREE.Color(SUNSET_COLORS.cloudSunLit) },
-        uCloudShade: { value: new THREE.Color(SUNSET_COLORS.cloudShade) },
+        uSunColor: { value: new THREE.Color(SKY_COLORS.sun) },
+        uCloudLit: { value: new THREE.Color(SKY_COLORS.cloudLit) },
+        uCloudShade: { value: new THREE.Color(SKY_COLORS.cloudShade) },
       },
       defines: { CLOUD_OCTAVES: quality === "low" ? 2 : quality === "medium" ? 3 : 4 },
       vertexShader,

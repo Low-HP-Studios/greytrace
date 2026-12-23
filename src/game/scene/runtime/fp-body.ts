@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { BODY_VIEW_MODEL_VERTEX, viewModelScale } from "./view-model";
 
 /**
  * True first-person body: in first person the player's own character stays
@@ -132,6 +133,7 @@ function patchMaterial(material: THREE.Material, body: FirstPersonBody): void {
     shader.uniforms.gtHeadHideAmount = body.headHide;
     shader.uniforms.gtHeadPivot = body.headPivot;
     shader.uniforms.gtArmFade = body.armFade;
+    shader.uniforms.gtViewModelScale = viewModelScale;
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
@@ -140,7 +142,8 @@ attribute float ${HEAD_HIDE_ATTRIBUTE};
 attribute float ${UPPER_ARM_ATTRIBUTE};
 uniform float gtHeadHideAmount;
 uniform vec3 gtHeadPivot;
-uniform float gtArmFade;`,
+uniform float gtArmFade;
+uniform float gtViewModelScale;`,
       )
       .replace(
         "#include <skinning_vertex>",
@@ -157,7 +160,8 @@ if (gtArmFade > 0.0) {
     mvPosition.xy += gtDir * gtPush * ${ARM_PUSH.toFixed(2)} * max(-mvPosition.z, 0.05);
     gl_Position = projectionMatrix * mvPosition;
   }
-}`,
+}
+${BODY_VIEW_MODEL_VERTEX}`,
       );
   };
   material.customProgramCacheKey = () => BODY_PROGRAM_KEY;
@@ -431,6 +435,7 @@ export function placeFirstPersonBody(
   camera: THREE.Camera,
   pitch: number,
   blend: number,
+  maxSink = MAX_SINK,
 ): void {
   if (debugState) debugState.pitch = pitch;
   // The roll is set here every frame; the caller only sets the yaw.
@@ -455,7 +460,7 @@ export function placeFirstPersonBody(
     measureHeadShift(head, playerChar, camera, back);
   }
   const wantedY = _shift.y;
-  _shift.y = THREE.MathUtils.clamp(_shift.y, -MAX_SINK, MAX_LIFT);
+  _shift.y = THREE.MathUtils.clamp(_shift.y, -maxSink, MAX_LIFT);
   // Torso clearance, measured as if the shift were already applied.
   let push = 0;
   if (body.chest && body.spineBase && body.neck) {

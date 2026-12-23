@@ -9,6 +9,8 @@ import {
   MAX_PIXEL_RATIO_OPTIONS,
   withGraphicsChange,
 } from "../graphics-presets";
+import { STATS_BAR_OPTIONS } from "../stats-bar-mode";
+import { TARGET_COLOR_OPTIONS } from "../target-colors";
 
 type GraphicsTabProps = {
   settings: GameSettings;
@@ -21,7 +23,7 @@ type ChoiceRowProps<T> = {
   label: string;
   hint: string;
   value: T;
-  options: ReadonlyArray<{ value: T; label: string }>;
+  options: ReadonlyArray<{ value: T; label: string; swatch?: string }>;
   onChange: (value: T) => void;
 };
 
@@ -46,6 +48,9 @@ function ChoiceRow<T extends string | number>({
             className={`chip-btn ${value === option.value ? "active" : ""}`}
             onClick={() => onChange(option.value)}
           >
+            {option.swatch
+              ? <span className="chip-swatch" style={{ background: option.swatch }} />
+              : null}
             {option.label}
           </button>
         ))}
@@ -71,8 +76,23 @@ export function GraphicsTab({
   return (
     <div className="menu-sections">
       <MenuSection
+        title="Display"
+        blurb="In fullscreen, Esc pauses and resumes. Hold Esc to leave fullscreen."
+      >
+        <SwitchRow
+          label="Play in fullscreen"
+          hint="Play opens fullscreen. In a window the browser takes Esc, and resuming needs Enter or a click."
+          checked={settings.windowMode === "fullscreen"}
+          onChange={(checked) =>
+            setSettings((prev) => ({
+              ...prev,
+              windowMode: checked ? "fullscreen" : "windowed",
+            }))}
+        />
+      </MenuSection>
+      <MenuSection
         title="Quality preset"
-        blurb="Low suits older laptops; High suits strong desktop GPUs. Changing any option below switches to Custom."
+        blurb="Low suits older laptops; High suits strong desktop GPUs. Changing an option under Render quality switches to Custom."
       >
         <ChoiceRow
           label="Preset"
@@ -91,6 +111,19 @@ export function GraphicsTab({
               ...prev,
               dynamicResolution: checked,
             }))}
+        />
+      </MenuSection>
+      <MenuSection
+        title="Visibility"
+        blurb="Pick the colour you spot fastest. Purple or blue can help if red is hard for you to see."
+      >
+        <ChoiceRow
+          label="Target colour"
+          hint="Clothing of the range targets and bots"
+          value={settings.targetColor}
+          options={TARGET_COLOR_OPTIONS}
+          onChange={(targetColor) =>
+            setSettings((prev) => ({ ...prev, targetColor }))}
         />
       </MenuSection>
       <MenuSection
@@ -122,7 +155,7 @@ export function GraphicsTab({
         />
         <ChoiceRow
           label="Shadows"
-          hint="Sun shadows near you. Low: characters only. High: sharper, the whole scene. Off: soft blobs under characters."
+          hint="Sun shadows near you. Low: characters and walls, on the ground only. High: sharper, the whole scene. Off: soft blobs under characters."
           value={shadowValue}
           options={SHADOW_OPTIONS}
           onChange={(value) =>
@@ -143,15 +176,17 @@ export function GraphicsTab({
           onChange={(fpsCap) =>
             setSettings((prev) => withGraphicsChange(prev, { fpsCap }))}
         />
-        <SwitchRow
-          label="Performance HUD"
-          hint="Show the top-right panel with FPS and hardware timings."
-          checked={hudPanels.statsBar}
-          onChange={(checked) =>
-            setHudPanels((prev) => ({
-              ...prev,
-              statsBar: checked,
-            }))}
+      </MenuSection>
+      <MenuSection
+        title="Performance display"
+        blurb="CPU and GPU show how much of each frame this game's own work fills, not how busy the whole PC is, so Task Manager shows other numbers. GPU is left out where the browser does not report it."
+      >
+        <ChoiceRow
+          label="Stats bar"
+          hint="Top right while you play; P steps through it. Full adds the time per frame, the 1% low (your slowest frames in the last 10 seconds, as FPS), CPU and GPU."
+          value={hudPanels.statsBar}
+          options={STATS_BAR_OPTIONS}
+          onChange={(statsBar) => setHudPanels((prev) => ({ ...prev, statsBar }))}
         />
       </MenuSection>
     </div>

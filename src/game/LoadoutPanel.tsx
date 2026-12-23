@@ -1,8 +1,10 @@
 import { useState, type CSSProperties } from "react";
 import { CHARACTER_REGISTRY, isCharacterSelectable } from "./characters";
+import { FinishPicker } from "./menu/FinishPicker";
 import { GunPreview } from "./menu/GunPreview";
 import { getWeaponStats } from "./menu/weapon-stats";
 import {
+  getLoadoutFinish,
   getWeapon,
   PRIMARY_WEAPON_IDS,
   SIDEARM_WEAPON_IDS,
@@ -10,6 +12,7 @@ import {
   type FireMode,
   type WeaponId,
   type WeaponLoadout,
+  withLoadoutFinish,
 } from "./weapons/catalog";
 
 type LoadoutPanelProps = {
@@ -141,6 +144,11 @@ export function LoadoutPanel({
           onPick={pick}
           onPreview={setPreviewId}
         />
+        <FinishPicker
+          weapon={focusedId}
+          finish={getLoadoutFinish(loadout, focusedId)}
+          onPick={(finish) => onLoadoutChange(withLoadoutFinish(loadout, focusedId, finish))}
+        />
         {CHARACTER_REGISTRY.length > 1 ? (
           <section className="gt-slot" aria-labelledby="gt-slot-character">
             <header className="gt-slot-head">
@@ -181,7 +189,7 @@ export function LoadoutPanel({
                 key={slot}
                 className={`gt-loadout-preview${shown.slot === slot ? " is-shown" : ""}`}
               >
-                <GunPreview id={id} />
+                <GunPreview id={id} finish={getLoadoutFinish(loadout, id)} />
                 <span className="gt-loadout-preview-label">
                   <span>{slot === "primary" ? "Primary" : "Sidearm"}</span>
                   <strong>{getWeapon(id).name}</strong>

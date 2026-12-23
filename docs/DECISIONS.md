@@ -270,3 +270,14 @@ Guns use the existing rifle or sniper model as placeholders until the model wave
 Validation: typecheck, lint (0 errors, 12 warnings) and build pass; fire modes, cadence,
 pellets, rechamber and spray recovery were checked headlessly in the browser. Aiming and
 firing feel still need a normal-browser play-test.
+
+## 2026-12-22 - FBX clips and the FBX character path removed
+
+Deleted the 50 FBX clips in `public/assets/animations` (85 MB of a 141 MB build) and all code
+that only served an FBX character: the model and clip loaders, bone renaming, root-motion
+stripping, by-hand textures and the per-state clip map. Their licence forbids use with AI, and
+no registered body had loaded them since the GLB bodies and clip sets shipped.
+
+This replaces the 2026-02-27 decision to use FBX for the model and animations. Characters are
+GLB only now, and new motion comes from `scripts/blender/make_anims.py`. The files are still
+in the git history; removing them there means rewriting it, which is a separate decision.

@@ -1,0 +1,40 @@
+import { useEffect } from "react";
+import type { TargetColor } from "../types";
+import { bulletMarks } from "./runtime/shot-fx/bullet-marks";
+import { impactParticles, setBodyHitColor } from "./runtime/shot-fx/impact-particles";
+import { tracers } from "./runtime/shot-fx/tracers";
+
+/**
+ * Draws the pools of runtime/shot-visuals.ts: marks under dust under tracers,
+ * one draw call each. Always in the scene, also with nothing to show, so their
+ * shaders are built while the range loads. (The muzzle flash is a child of the
+ * held gun, see GameplayRuntime.)
+ */
+export function ShotEffects({ color }: { color: TargetColor }) {
+  useEffect(() => setBodyHitColor(color), [color]);
+  return (
+    <>
+      <mesh
+        geometry={bulletMarks.ring.geometry}
+        material={bulletMarks.material}
+        frustumCulled={false}
+        renderOrder={3}
+        dispose={null}
+      />
+      <mesh
+        geometry={impactParticles.ring.geometry}
+        material={impactParticles.material}
+        frustumCulled={false}
+        renderOrder={4}
+        dispose={null}
+      />
+      <mesh
+        geometry={tracers.ring.geometry}
+        material={tracers.material}
+        frustumCulled={false}
+        renderOrder={8}
+        dispose={null}
+      />
+    </>
+  );
+}

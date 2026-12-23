@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef } from "react";
+import { type RefObject, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { BulletHitListener } from "../runtime/ballistics";
+import type { GameplayRuntimeHandle } from "../runtime/types";
 import {
   ACTIVATOR_PLATE,
   ACTIVATOR_PLATES,
@@ -10,6 +11,8 @@ import {
   PLAYGROUND_SECTION_IDS,
   PLAYGROUND_SECTIONS,
   type PlaygroundSectionId,
+  SECTION_LIGHT,
+  sectionContains,
 } from "./layout";
 import {
   BOT_DIFFICULTIES,
@@ -25,12 +28,15 @@ import { stepBotDifficulty, stepBotSpeed, togglePlaygroundSection } from "./sect
  * pedestals are map blocking volumes, layout.ts) with a lit target ring and
  * a label, plus each section's floor light strips. Shooting a toggle plate
  * turns its section on or off; the bot console's other two plates step the
- * bot speed and difficulty. Lit from the playground store on change only;
- * the frame loop runs just for the short flash after a switch.
+ * bot speed and difficulty. A plate answers only a player standing in its own
+ * area, so no section is ever switched on from another one. Lit from the
+ * playground store on change only; the frame loop runs just for the short
+ * flash after a switch.
  *
  * Draw calls: one for all plate bodies (the bullet-hittable mesh), one glow
  * mesh per section (ring, dot and strips share the section's material), one
- * for the option rings and one for all labels (a canvas atlas).
+ * for the option rings and one for all labels (a canvas atlas). One more mesh is
+ * never drawn: the floor strips as bullets meet them.
  */
 
 const OFF_GLOW = new THREE.Color("#3b4149");
@@ -43,6 +49,8 @@ const PLATE_DEBOUNCE_MS = 350;
 /** A hit this close to a plate's centre counts for that plate. */
 const PLATE_PICK_RADIUS = 0.75;
 const STRIP_HEIGHT = 0.045;
+/** The ring and the dot stand this far off a plate's face; the label lies between. */
+const RAISED = 0.008;
 
 const LABEL_W = 512;
 const LABEL_H = 128;
@@ -80,17 +88,17 @@ function plateBox(plate: ActivatorPlate, w: number, h: number, d: number, x: num
 /** The lit target ring and centre dot on a plate face. */
 function plateRing(plate: ActivatorPlate): THREE.BufferGeometry[] {
   const { outer, width, dot, y } = RING;
-  const z = 0.004;
+  const z = RAISED / 2;
   // The dot is a diamond: a square turned 45 degrees about the face normal.
-  const dotGeometry = new THREE.BoxGeometry(dot * 2, dot * 2, 0.008);
+  const dotGeometry = new THREE.BoxGeometry(dot * 2, dot * 2, RAISED);
   dotGeometry.rotateZ(Math.PI / 4);
   dotGeometry.translate(0, y, z);
   dotGeometry.applyMatrix4(plateMatrix(plate, _matrix));
   const parts = [
-    plateBox(plate, outer * 2, width, 0.008, 0, y + outer - width / 2, z),
-    plateBox(plate, outer * 2, width, 0.008, 0, y - outer + width / 2, z),
-    plateBox(plate, width, outer * 2 - width * 2, 0.008, -outer + width / 2, y, z),
-    plateBox(plate, width, outer * 2 - width * 2, 0.008, outer - width / 2, y, z),
+    plateBox(plate, outer * 2, width, RAISED, 0, y + outer - width / 2, z),
+    plateBox(plate, outer * 2, width, RAISED, 0, y - outer + width / 2, z),
+    plateBox(plate, width, outer * 2 - width * 2, RAISED, -outer + width / 2, y, z),
+    plateBox(plate, width, outer * 2 - width * 2, RAISED, outer - width / 2, y, z),
     dotGeometry,
   ];
   return parts;
@@ -124,6 +132,12 @@ function buildGeometry() {
   }
   const option = merge(ACTIVATOR_PLATES.filter((plate) => plate.kind !== "toggle").flatMap(plateRing));
 
+  // The strips stand a little proud of the sand: a bullet that went through them
+  // left its mark underneath, out of sight.
+  const stripStops = merge(PLAYGROUND_SECTION_IDS.flatMap((id) =>
+    PLAYGROUND_SECTIONS[id].strips.map((strip) => stripBox(strip.minX, strip.maxX, strip.minZ, strip.maxZ))
+  ));
+
   // Labels: one quad per plate, each on its own row of the atlas.
   const labelParts = ACTIVATOR_PLATES.map((plate, index) => {
     const geometry = new THREE.PlaneGeometry(LABEL_SIZE.width, LABEL_SIZE.height);
@@ -137,7 +151,7 @@ function buildGeometry() {
     return geometry;
   });
   const labels = merge(labelParts);
-  return { body, glow, option, labels };
+  return { body, glow, option, stripStops, labels };
 }
 
 function plateLabel(plate: ActivatorPlate, hud: PlaygroundHudState): { title: string; value: string; lit: boolean } {
@@ -154,7 +168,7 @@ function drawLabels(ctx: CanvasRenderingContext2D, hud: PlaygroundHudState) {
   ACTIVATOR_PLATES.forEach((plate, index) => {
     const y = index * LABEL_H;
     const { title, value, lit } = plateLabel(plate, hud);
-    const accent = plate.kind === "toggle" ? PLAYGROUND_SECTIONS[plate.section].accent : "#d9dde2";
+    const accent = plate.kind === "toggle" ? SECTION_LIGHT : "#d9dde2";
     ctx.fillStyle = "#15181b";
     ctx.fillRect(0, y, LABEL_W, LABEL_H);
     ctx.fillStyle = lit ? accent : "#3b4149";
@@ -171,13 +185,15 @@ function drawLabels(ctx: CanvasRenderingContext2D, hud: PlaygroundHudState) {
   });
 }
 
+const STRIP_USER_DATA = { bulletHittable: true, bulletSurface: "metal" };
+
 type GlowState = {
   material: THREE.MeshBasicMaterial;
   target: THREE.Color;
   flash: number;
 };
 
-export function PlaygroundActivators() {
+export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<GameplayRuntimeHandle | null> }) {
   const geometry = useMemo(buildGeometry, []);
   const centers = useMemo(() => ACTIVATOR_PLATES.map((plate) => plateCenter(plate, new THREE.Vector3())), []);
   const lastHitRef = useRef<number[]>(ACTIVATOR_PLATES.map(() => 0));
@@ -215,6 +231,7 @@ export function PlaygroundActivators() {
   useEffect(() => () => {
     geometry.body.dispose();
     geometry.option.dispose();
+    geometry.stripStops.dispose();
     geometry.labels.dispose();
     for (const id of PLAYGROUND_SECTION_IDS) {
       geometry.glow[id].dispose();
@@ -239,7 +256,7 @@ export function PlaygroundActivators() {
       for (const id of PLAYGROUND_SECTION_IDS) {
         const glow = glows[id];
         const on = hud.sections[id];
-        glow.target.set(on ? PLAYGROUND_SECTIONS[id].accent : OFF_GLOW);
+        glow.target.set(on ? SECTION_LIGHT : OFF_GLOW);
         if (last && last.sections[id] !== on) {
           glow.flash = FLASH_S;
           flashingRef.current = true;
@@ -280,16 +297,18 @@ export function PlaygroundActivators() {
       }
     }
     if (best < 0) return;
+    const plate = ACTIVATOR_PLATES[best];
+    const player = runtimeRef.current?.getPlayerPosition();
+    if (!player || !sectionContains(PLAYGROUND_SECTIONS[plate.section], player.x, player.z)) return;
     const now = performance.now();
     if (now - lastHitRef.current[best] < PLATE_DEBOUNCE_MS) return;
     lastHitRef.current[best] = now;
-    const plate = ACTIVATOR_PLATES[best];
     if (plate.kind === "toggle") togglePlaygroundSection(plate.section);
     else if (plate.kind === "botSpeed") stepBotSpeed();
     else stepBotDifficulty();
-  }, [centers]);
+  }, [centers, runtimeRef]);
 
-  const bodyUserData = useMemo(() => ({ bulletHittable: true, onBulletHit }), [onBulletHit]);
+  const bodyUserData = useMemo(() => ({ bulletHittable: true, bulletSurface: "metal", bulletMarkLift: RAISED + 0.001, onBulletHit }), [onBulletHit]);
 
   // A switch flashes the section's lights white, then settles on the new colour.
   useFrame((_, delta) => {
@@ -312,6 +331,7 @@ export function PlaygroundActivators() {
         <mesh key={id} geometry={geometry.glow[id]} material={glows[id].material} />
       ))}
       <mesh geometry={geometry.option} material={optionMaterial} />
+      <mesh geometry={geometry.stripStops} material={optionMaterial} visible={false} userData={STRIP_USER_DATA} />
       {labels ? <mesh geometry={geometry.labels} material={labels.material} /> : null}
     </group>
   );

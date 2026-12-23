@@ -1,12 +1,12 @@
 /**
- * Lighting of the one static environment: the beach range at golden hour.
+ * Lighting of the one static environment: the beach range on a clear day.
  * The sky colours and the sun direction live in beach/beach-shaders.ts and
- * runtime/sun-shadow.ts; these lights are matched to them: a low warm sun,
- * a lavender sky fill, warm bounce from the sand, and a peach haze that
- * matches the horizon.
+ * runtime/sun-shadow.ts; these lights are matched to them. Most of the fill
+ * comes from the sky environment map (SkyEnvironment.tsx); the hemisphere
+ * light only lifts it a little. The fog is the horizon colour of the sky.
  */
 
-export type SceneLightingPreset = {
+export type SceneLighting = {
   background: string;
   fog: string;
   fogNear: number;
@@ -14,45 +14,32 @@ export type SceneLightingPreset = {
   skyLight: string;
   groundLight: string;
   hemisphereIntensity: number;
-  ambientIntensity: number;
   sunIntensity: number;
   sunColor: string;
-  fillIntensity: number;
-  fillColor: string;
-  menuKeyIntensity: number;
-  menuKeyColor: string;
+  /** Strength of the sky environment map (fill light and reflections). */
+  environmentIntensity: number;
+  exposure: number;
 };
 
 export type EnvironmentTheme = {
   /** Plain stand-in for the sand floor (the dev review page). */
   ground: { color: string; roughness: number; metalness: number };
-  lighting: {
-    menu: SceneLightingPreset;
-    gameplay: SceneLightingPreset;
-  };
-};
-
-const GOLDEN_HOUR: SceneLightingPreset = {
-  background: "#f0a99a",
-  fog: "#e8ab98",
-  fogNear: 120,
-  fogFar: 620,
-  skyLight: "#b4b0dc",
-  groundLight: "#c89a6c",
-  hemisphereIntensity: 0.6,
-  ambientIntensity: 0.12,
-  sunIntensity: 2.5,
-  sunColor: "#ffb57c",
-  fillIntensity: 0.22,
-  fillColor: "#8f92d0",
-  menuKeyIntensity: 0.2,
-  menuKeyColor: "#ffe8c8",
+  lighting: SceneLighting;
 };
 
 export const DAY_ENVIRONMENT: EnvironmentTheme = {
-  ground: { color: "#d2b78e", roughness: 0.95, metalness: 0 },
+  ground: { color: "#d6ccb9", roughness: 0.95, metalness: 0 },
   lighting: {
-    menu: { ...GOLDEN_HOUR, menuKeyIntensity: 0.86, menuKeyColor: "#fff0da" },
-    gameplay: GOLDEN_HOUR,
+    background: "#cfe0ea",
+    fog: "#cfe0ea",
+    fogNear: 110,
+    fogFar: 760,
+    skyLight: "#d6e6f5",
+    groundLight: "#d8c8aa",
+    hemisphereIntensity: 0.3,
+    sunIntensity: 3,
+    sunColor: "#fff1dc",
+    environmentIntensity: 1,
+    exposure: 1,
   },
 };

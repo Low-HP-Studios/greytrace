@@ -1,6 +1,5 @@
 import type {
   ControlBindings,
-  HudOverlayToggles,
   PixelRatioScale,
   StressModeCount,
 } from "../types";
@@ -51,7 +50,7 @@ export const BINDING_ROWS: BindingDefinition[] = [
   { key: "moveLeft", label: "Move Left", hint: "Strafe left" },
   { key: "moveRight", label: "Move Right", hint: "Strafe right" },
   { key: "sprint", label: "Run Modifier", hint: "Hold to run" },
-  { key: "walkModifier", label: "Walk Modifier", hint: "Hold to walk" },
+  { key: "walkModifier", label: "Walk", hint: "Press to walk, again to jog" },
   { key: "crouch", label: "Crouch", hint: "Hold / toggle stance" },
   { key: "jump", label: "Jump", hint: "Hop" },
   { key: "toggleView", label: "Toggle View", hint: "FPP / TPP" },
@@ -62,14 +61,4 @@ export const BINDING_ROWS: BindingDefinition[] = [
   { key: "unarm", label: "Holster Weapons", hint: "Put weapons on back" },
   { key: "reload", label: "Reload", hint: "Manual reload" },
   { key: "reset", label: "Reset Targets", hint: "Practice reset" },
-];
-
-export const OVERLAY_ROWS: Array<
-  { key: keyof HudOverlayToggles; label: string; hint: string }
-> = [
-  {
-    key: "statsBar",
-    label: "Stats bar",
-    hint: "Ping, FPS, CPU, GPU (top-right)",
-  },
 ];

@@ -51,9 +51,9 @@ const fragmentShader = /* glsl */ `
     vec2 p = vWorld.xz;
     float depth = vWorld.y - seabed(p);
 
-    // Wave normal: a few directional waves (+ drifting noise ripples on
-    // Medium/High), calmer in the shallows and flattened with distance so
-    // the far sea does not sparkle.
+    // Wave normal: a few directional waves and drifting noise ripples, calmer
+    // in the shallows and flat from some way out: the far sea is the strip
+    // right behind the heads of the range targets, so it stays plain.
     vec2 slope = waveSlope(p, vec2(0.8, 0.6), 0.33, 0.09, 1.1);
     slope += waveSlope(p, vec2(-0.47, 0.88), 0.51, 0.05, 1.45);
     #if WATER_DETAIL > 0
@@ -62,8 +62,10 @@ const fragmentShader = /* glsl */ `
       vec2 ripple = texture2D(uNoise, p * 0.09 + uTime * vec2(0.011, 0.007)).ba
         - texture2D(uNoise, p * 0.13 - uTime * vec2(0.008, 0.013)).ab;
       slope += ripple * 0.22;
+    #else
+      slope += (texture2D(uNoise, p * 0.12 + uTime * vec2(0.012, 0.009)).ba - 0.5) * 0.3;
     #endif
-    slope *= (1.0 - smoothstep(50.0, 360.0, dist)) * (0.35 + 0.65 * smoothstep(0.0, 1.2, depth));
+    slope *= (1.0 - smoothstep(30.0, 170.0, dist)) * (0.35 + 0.65 * smoothstep(0.0, 1.2, depth));
     vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
 
     float NdV = max(dot(N, V), 0.0);
@@ -113,7 +115,7 @@ const fragmentShader = /* glsl */ `
  * camera. Waves, depth colour, foam and the sun glint are all in the
  * fragment shader; the water depth comes from the analytic sea floor
  * (beach-layout.ts), so no depth texture or extra pass is needed. Low uses
- * two waves and a cheaper glint.
+ * two waves, one ripple lookup and a wider glint.
  */
 export function Sea({ quality }: { quality: EnvironmentQuality }) {
   const meshRef = useRef<THREE.Mesh>(null);
@@ -130,11 +132,11 @@ export function Sea({ quality }: { quality: EnvironmentQuality }) {
         uIslets: createIsletUniform(),
         uTime: { value: 0 },
         uNoise: { value: getNoiseTexture() },
-        uDeep: { value: new THREE.Color("#0c3a52") },
-        uShallow: { value: new THREE.Color("#3fb0a6") },
-        uFoam: { value: new THREE.Color("#fff0e2") },
-        uBodyLight: { value: new THREE.Color("#f2c9ad").multiplyScalar(0.8) },
-        uGlint: { value: new THREE.Color("#ffd49a") },
+        uDeep: { value: new THREE.Color("#11587c") },
+        uShallow: { value: new THREE.Color("#4fc0bd") },
+        uFoam: { value: new THREE.Color("#f6faf9") },
+        uBodyLight: { value: new THREE.Color("#ffffff").multiplyScalar(0.85) },
+        uGlint: { value: new THREE.Color("#fff6e4") },
       },
       defines: {
         WATER_DETAIL: low ? 0 : 1,

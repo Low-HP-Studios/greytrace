@@ -12,6 +12,7 @@
  * Units: angles in degrees, distances in metres, times in milliseconds.
  * Pitch up and yaw right are positive.
  */
+import { DEFAULT_FINISH_ID, type FinishId } from './finishes/catalog';
 
 export type WeaponId =
   | 'wren'
@@ -95,8 +96,17 @@ export type WeaponDefinition = {
   patternNoiseLate?: number;
   /** After release, the spray index returns to zero over this time. */
   recoveryMs: number;
-  /** ADS field of view; sniper models step through every entry with the mouse wheel. */
-  adsFov: number[];
+  /**
+   * ADS zoom over the player's own hip field of view (weapons/ads.ts); the
+   * mouse wheel steps through every entry. 2 and up is a scope, and its zoom is
+   * what the scope says.
+   */
+  adsZoom: number[];
+  /**
+   * Field of view (vertical, degrees) the held gun and the arms are drawn with
+   * while aiming, so the sight picture stays the same at any zoom or FOV setting.
+   */
+  adsGunFov: number;
 };
 
 /**
@@ -181,7 +191,8 @@ const WEAPONS: WeaponDefinition[] = [
     pattern: tapPattern(12, 0.48, 0.06, 0.08),
     patternNoise: 0.08,
     recoveryMs: 360,
-    adsFov: [60],
+    adsZoom: [1.2],
+    adsGunFov: 60,
   },
   {
     id: 'hornet',
@@ -207,7 +218,8 @@ const WEAPONS: WeaponDefinition[] = [
     patternNoise: 0.07,
     patternNoiseLate: 0.22,
     recoveryMs: 300,
-    adsFov: [60],
+    adsZoom: [1.2],
+    adsGunFov: 60,
   },
   {
     id: 'anvil',
@@ -229,7 +241,8 @@ const WEAPONS: WeaponDefinition[] = [
     pattern: tapPattern(6, 2.8, 0.05, 0.3),
     patternNoise: 0.25,
     recoveryMs: 520,
-    adsFov: [58],
+    adsZoom: [1.25],
+    adsGunFov: 58,
   },
   {
     id: 'lancer',
@@ -252,7 +265,8 @@ const WEAPONS: WeaponDefinition[] = [
     pattern: tapPattern(21, 0.4, 0.04, 0.12),
     patternNoise: 0.08,
     recoveryMs: 380,
-    adsFov: [60],
+    adsZoom: [1.2],
+    adsGunFov: 60,
   },
   {
     id: 'viper',
@@ -278,7 +292,8 @@ const WEAPONS: WeaponDefinition[] = [
     patternNoise: 0.08,
     patternNoiseLate: 0.26,
     recoveryMs: 340,
-    adsFov: [58],
+    adsZoom: [1.25],
+    adsGunFov: 58,
   },
   {
     id: 'hush',
@@ -304,7 +319,8 @@ const WEAPONS: WeaponDefinition[] = [
     patternNoise: 0.04,
     patternNoiseLate: 0.16,
     recoveryMs: 360,
-    adsFov: [55],
+    adsZoom: [1.3],
+    adsGunFov: 55,
   },
   {
     id: 'breach',
@@ -329,7 +345,8 @@ const WEAPONS: WeaponDefinition[] = [
     pattern: tapPattern(6, 2.6, 0, 0.2),
     patternNoise: 0.3,
     recoveryMs: 700,
-    adsFov: [62],
+    adsZoom: [1.15],
+    adsGunFov: 62,
   },
   {
     id: 'arc',
@@ -355,7 +372,8 @@ const WEAPONS: WeaponDefinition[] = [
     patternNoise: 0.035,
     patternNoiseLate: 0.18,
     recoveryMs: 380,
-    adsFov: [52],
+    adsZoom: [1.35],
+    adsGunFov: 52,
   },
   {
     id: 'forge',
@@ -378,7 +396,8 @@ const WEAPONS: WeaponDefinition[] = [
     patternNoise: 0.06,
     patternNoiseLate: 0.24,
     recoveryMs: 420,
-    adsFov: [52],
+    adsZoom: [1.35],
+    adsGunFov: 52,
   },
   {
     id: 'tally',
@@ -400,7 +419,8 @@ const WEAPONS: WeaponDefinition[] = [
     pattern: tapPattern(18, 0.78, 0.04, 0.1),
     patternNoise: 0.1,
     recoveryMs: 400,
-    adsFov: [46],
+    adsZoom: [2],
+    adsGunFov: 46,
   },
   {
     id: 'pike',
@@ -420,7 +440,8 @@ const WEAPONS: WeaponDefinition[] = [
     pattern: tapPattern(5, 2.4, 0, 0.2),
     patternNoise: 0.2,
     recoveryMs: 500,
-    adsFov: [32],
+    adsZoom: [4],
+    adsGunFov: 52,
   },
   {
     id: 'kestrel',
@@ -440,7 +461,8 @@ const WEAPONS: WeaponDefinition[] = [
     pattern: tapPattern(5, 3.4, 0, 0.3),
     patternNoise: 0.3,
     recoveryMs: 700,
-    adsFov: [32, 16],
+    adsZoom: [4, 8],
+    adsGunFov: 52,
   },
   {
     id: 'grinder',
@@ -468,7 +490,8 @@ const WEAPONS: WeaponDefinition[] = [
     patternNoise: 0.045,
     patternNoiseLate: 0.14,
     recoveryMs: 520,
-    adsFov: [54],
+    adsZoom: [1.25],
+    adsGunFov: 54,
   },
 ];
 
@@ -500,7 +523,27 @@ export const WEAPON_CLASS_LABELS: Record<WeaponClass, string> = {
 export type WeaponLoadout = {
   primary: WeaponId;
   sidearm: WeaponId;
+  /** Chosen finish per gun; a gun that is not listed has the factory look. */
+  finishes?: WeaponFinishes;
 };
+
+export type WeaponFinishes = Partial<Record<WeaponId, FinishId>>;
+
+export function getLoadoutFinish(loadout: WeaponLoadout, id: WeaponId): FinishId {
+  return loadout.finishes?.[id] ?? DEFAULT_FINISH_ID;
+}
+
+/** The loadout with another finish on one gun (kept per gun, equipped or not). */
+export function withLoadoutFinish(
+  loadout: WeaponLoadout,
+  id: WeaponId,
+  finish: FinishId,
+): WeaponLoadout {
+  const finishes = { ...loadout.finishes };
+  if (finish === DEFAULT_FINISH_ID) delete finishes[id];
+  else finishes[id] = finish;
+  return { ...loadout, finishes };
+}
 
 export const DEFAULT_WEAPON_LOADOUT: WeaponLoadout = {
   primary: 'arc',

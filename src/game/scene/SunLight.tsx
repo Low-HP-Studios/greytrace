@@ -42,9 +42,8 @@ type SunLightProps = {
 /**
  * The sun: a directional light whose shadow box follows the camera
  * (sun-shadow.ts). It also decides which characters cast and receive this
- * frame: only those inside the box cast (the rest would be drawn into the
- * shadow map for nothing, since skinned meshes skip frustum culling), and on
- * the cheap profile the characters do not receive.
+ * frame: only those inside the box cast (so the blob shadows know who has a
+ * real one), and on the cheap profile the characters do not receive.
  */
 export function SunLight({
   intensity,

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WorldBounds } from '../types';
+import { DAY_ENVIRONMENT } from './day-environment';
 
 export const WORLD_BOUNDS: WorldBounds = {
   minX: -80,
@@ -30,18 +31,8 @@ export const DOOR_HEIGHT = 2.2;
 export const TRACER_DISTANCE = 260;
 export const TRACER_CAMERA_START_OFFSET = 0.32;
 export const TRACER_MUZZLE_FORWARD_OFFSET = 0.09;
-export const MIN_TRACER_DISTANCE = 10;
-export const TARGET_FLASH_MS = 180;
+export const TARGET_FLASH_MS = 130;
 
-export const MAX_BULLET_IMPACT_MARKS = 160;
-export const BULLET_IMPACT_LIFETIME_MS = 5000;
-export const BULLET_IMPACT_CLEANUP_INTERVAL_MS = 250;
-export const BULLET_IMPACT_MARK_RADIUS = 0.05;
-export const BULLET_IMPACT_MARK_SURFACE_OFFSET = 0.01;
-
-export const MAX_BLOOD_SPLAT_MARKS = 400;
-export const BLOOD_SPLAT_LIFETIME_MS = 650;
-export const BLOOD_SPLAT_SURFACE_OFFSET = 0.014;
 export const BULLET_HIT_EPSILON = 0.0001;
 
 export const CANVAS_CAMERA = {
@@ -53,8 +44,10 @@ export const CANVAS_CAMERA = {
 export const CANVAS_GL = {
   antialias: true,
   powerPreference: 'high-performance' as const,
+  // Neutral keeps target and gun colours true; it only rolls off highlights.
+  toneMapping: THREE.NeutralToneMapping,
+  toneMappingExposure: DAY_ENVIRONMENT.lighting.exposure,
 };
-export const PLAYER_SPAWN_POSITION = new THREE.Vector3(0, 0, 6);
 export const PLAYER_SPAWN_YAW = 0;
 export const PLAYER_SPAWN_PITCH = -0.05;
 
@@ -78,224 +71,13 @@ export const CHARACTER_MODEL_URL =
 export const CHARACTER_TARGET_HEIGHT = 1.65;
 export const PRACTICE_TARGET_HEIGHT = CHARACTER_TARGET_HEIGHT;
 export const CHARACTER_YAW_OFFSET = Math.PI;
-// Legacy FBX texture lookup; the GLB bodies carry their own materials.
-export const CHARACTER_TEXTURE_BASE = '';
-export const CHARACTER_TEXTURE_MAP: Record<
-  string,
-  { base: string; normal?: string }
-> = {};
-
-export const ANIM_CLIPS: { name: string; url: string }[] = [
-  { name: 'idle', url: '/assets/animations/movement/standing/idle.fbx' },
-  {
-    name: 'walk',
-    url: '/assets/animations/movement/standing/walk-forward.fbx',
-  },
-  {
-    name: 'walkBack',
-    url: '/assets/animations/movement/standing/walk-backward.fbx',
-  },
-  {
-    name: 'walkLeft',
-    url: '/assets/animations/movement/standing/walk-left.fbx',
-  },
-  {
-    name: 'walkRight',
-    url: '/assets/animations/movement/standing/walk-right.fbx',
-  },
-  {
-    name: 'walkStart',
-    url: '/assets/animations/movement/standing/walk-start.fbx',
-  },
-  {
-    name: 'walkStop',
-    url: '/assets/animations/movement/standing/walk-stop.fbx',
-  },
-  {
-    name: 'sprint',
-    url: '/assets/animations/movement/standing/sprint-forward.fbx',
-  },
-  {
-    name: 'walkForwardLeft',
-    url: '/assets/animations/movement/standing/walk-forward-left.fbx',
-  },
-  {
-    name: 'walkForwardRight',
-    url: '/assets/animations/movement/standing/walk-forward-right.fbx',
-  },
-  {
-    name: 'walkBackwardLeft',
-    url: '/assets/animations/movement/standing/walk-backward-left.fbx',
-  },
-  {
-    name: 'walkBackwardRight',
-    url: '/assets/animations/movement/standing/walk-backward-right.fbx',
-  },
-  { name: 'crouchEnter', url: '/assets/animations/movement/crouch/enter.fbx' },
-  { name: 'crouchExit', url: '/assets/animations/movement/crouch/exit.fbx' },
-  { name: 'crouchIdle', url: '/assets/animations/movement/crouch/idle.fbx' },
-  {
-    name: 'crouchForward',
-    url: '/assets/animations/movement/crouch/move-forward.fbx',
-  },
-  {
-    name: 'crouchBack',
-    url: '/assets/animations/movement/crouch/move-backward.fbx',
-  },
-  {
-    name: 'crouchLeft',
-    url: '/assets/animations/movement/crouch/move-left.fbx',
-  },
-  {
-    name: 'crouchRight',
-    url: '/assets/animations/movement/crouch/move-right.fbx',
-  },
-  {
-    name: 'rifleAimHold',
-    url: '/assets/animations/rifle/aim/idle.fbx',
-  },
-  {
-    name: 'rifleAimWalk',
-    url: '/assets/animations/rifle/aim/walk-forward.fbx',
-  },
-  {
-    name: 'rifleAimWalkBack',
-    url: '/assets/animations/rifle/aim/walk-backward.fbx',
-  },
-  {
-    name: 'rifleAimWalkLeft',
-    url: '/assets/animations/rifle/aim/walk-left.fbx',
-  },
-  {
-    name: 'rifleAimWalkRight',
-    url: '/assets/animations/rifle/aim/walk-right.fbx',
-  },
-  {
-    name: 'rifleIdle',
-    url: '/assets/animations/rifle/ready/idle.fbx',
-  },
-  {
-    name: 'rifleCrouchEnter',
-    url: '/assets/animations/rifle/ready/crouch-enter.fbx',
-  },
-  {
-    name: 'rifleCrouchExit',
-    url: '/assets/animations/rifle/ready/crouch-exit.fbx',
-  },
-  {
-    name: 'rifleCrouchIdle',
-    url: '/assets/animations/rifle/ready/crouch-idle.fbx',
-  },
-  {
-    name: 'rifleCrouchWalk',
-    url: '/assets/animations/rifle/ready/crouch-forward.fbx',
-  },
-  {
-    name: 'rifleWalk',
-    url: '/assets/animations/rifle/ready/walk-forward.fbx',
-  },
-  {
-    name: 'rifleWalkBack',
-    url: '/assets/animations/rifle/ready/walk-backward.fbx',
-  },
-  {
-    name: 'rifleWalkLeft',
-    url: '/assets/animations/rifle/ready/walk-left.fbx',
-  },
-  {
-    name: 'rifleWalkRight',
-    url: '/assets/animations/rifle/ready/walk-right.fbx',
-  },
-  {
-    name: 'rifleWalkForwardLeft',
-    url: '/assets/animations/rifle/ready/walk-forward-left.fbx',
-  },
-  {
-    name: 'rifleWalkForwardRight',
-    url: '/assets/animations/rifle/ready/walk-forward-right.fbx',
-  },
-  {
-    name: 'rifleWalkBackwardLeft',
-    url: '/assets/animations/rifle/ready/walk-backward-left.fbx',
-  },
-  {
-    name: 'rifleWalkBackwardRight',
-    url: '/assets/animations/rifle/ready/walk-backward-right.fbx',
-  },
-  {
-    name: 'rifleJog',
-    url: '/assets/animations/rifle/ready/jog-forward.fbx',
-  },
-  {
-    name: 'rifleJogBack',
-    url: '/assets/animations/rifle/ready/jog-backward.fbx',
-  },
-  {
-    name: 'rifleJogLeft',
-    url: '/assets/animations/rifle/ready/jog-left.fbx',
-  },
-  {
-    name: 'rifleJogRight',
-    url: '/assets/animations/rifle/ready/jog-right.fbx',
-  },
-  {
-    name: 'rifleJogForwardLeft',
-    url: '/assets/animations/rifle/ready/jog-forward-left.fbx',
-  },
-  {
-    name: 'rifleJogForwardRight',
-    url: '/assets/animations/rifle/ready/jog-forward-right.fbx',
-  },
-  {
-    name: 'rifleJogBackwardLeft',
-    url: '/assets/animations/rifle/ready/jog-backward-left.fbx',
-  },
-  {
-    name: 'rifleJogBackwardRight',
-    url: '/assets/animations/rifle/ready/jog-backward-right.fbx',
-  },
-  {
-    name: 'rifleRun',
-    url: '/assets/animations/rifle/ready/run-forward.fbx',
-  },
-  {
-    name: 'rifleRunStart',
-    url: '/assets/animations/rifle/ready/run-start.fbx',
-  },
-  {
-    name: 'rifleRunStop',
-    url: '/assets/animations/rifle/ready/run-stop.fbx',
-  },
-  {
-    name: 'rifleReload',
-    url: '/assets/animations/rifle/reload/reload-animation.fbx',
-  },
-];
-
-const SPRINT_ANIM_PLAYBACK_SCALE = 0.6;
-const RIFLE_RUN_TRANSITION_DURATION_SCALE = 1 / SPRINT_ANIM_PLAYBACK_SCALE;
-
-export const WALK_ANIM_TIME_SCALE = 1.18;
-export const SPRINT_ANIM_TIME_SCALE = 1.9 * SPRINT_ANIM_PLAYBACK_SCALE;
-export const RIFLE_HOLD_WALK_TIME_SCALE = 0.58;
-export const RIFLE_HOLD_JOG_TIME_SCALE = 0.96;
-export const RIFLE_HOLD_RUN_TIME_SCALE = 1.6 * SPRINT_ANIM_PLAYBACK_SCALE;
-export const RIFLE_HOLD_RUN_START_TIME_SCALE = 1.2 * SPRINT_ANIM_PLAYBACK_SCALE;
-export const RIFLE_HOLD_RUN_STOP_TIME_SCALE = 1.2 * SPRINT_ANIM_PLAYBACK_SCALE;
-export const CROUCH_ANIM_TIME_SCALE = 1.2;
-export const RIFLE_CROUCH_ANIM_TIME_SCALE = CROUCH_ANIM_TIME_SCALE;
 export const BASE_FOOTSTEP_INTERVAL_SECONDS = 0.566;
 export const RIFLE_HOLD_WALK_SPEED_SCALE = 0.56;
 export const RIFLE_HOLD_JOG_SPEED_SCALE = 0.82;
 export const RIFLE_HOLD_FIRE_PREP_SPEED_SCALE = 0.38;
 
-// Keep rifle run transitions in sync with the slower playback rate.
-export const RIFLE_RUN_START_MS = Math.round(
-  220 * RIFLE_RUN_TRANSITION_DURATION_SCALE,
-);
-export const RIFLE_RUN_STOP_MS = Math.round(
-  220 * RIFLE_RUN_TRANSITION_DURATION_SCALE,
-);
+export const RIFLE_RUN_START_MS = 367;
+export const RIFLE_RUN_STOP_MS = 367;
 
 export type CharacterAnimState =
   | 'idle'
@@ -348,28 +130,12 @@ export type CharacterAnimState =
   | 'rifleReload'
   | 'sprint';
 
-export type BulletImpactMark = {
-  id: number;
-  expiresAt: number;
-  position: [number, number, number];
-  quaternion: [number, number, number, number];
-};
-
-export type BloodSplatMark = {
-  id: number;
-  expiresAt: number;
-  createdAt: number;
-  position: [number, number, number];
-  velocity: [number, number, number];
-  quaternion: [number, number, number, number];
-  radius: number;
-  opacity: number;
-};
-
 export type WorldRaycastHit = {
   point: THREE.Vector3;
   normal: THREE.Vector3;
   distance: number;
   /** The mesh hit (its `userData.onBulletHit`, if any, is told about the hit). */
   object?: THREE.Object3D;
+  /** The triangle hit (bullet marks are cut off at its face, and it knows its surface). */
+  face?: THREE.Face | null;
 };

@@ -32,14 +32,15 @@ import {
   showPlaygroundToast,
   togglePlaygroundHelp,
 } from "./playground-store";
-import { stepBotDifficulty, switchPlaygroundSection } from "./sections";
+import { startPlaygroundArea, stepBotDifficulty, switchPlaygroundSection } from "./sections";
 
 /**
  * Playground glue inside the canvas: the hotkeys (H list, 3-5 teleport, N bot
  * difficulty, B gun picker; with internal content 6 and G for the course),
- * the sections (the spawn's section starts on; leaving a section's area turns
- * it off; shots on the activator plates turn them on, PlaygroundActivators)
- * and the movement-course run (internal only: start, ordered checkpoints,
+ * the sections (the spawn's section starts on; teleporting to an area turns
+ * its section on, and so does walking into it; leaving a section's area turns
+ * it off; shots on the activator plates switch it by hand,
+ * PlaygroundActivators) and the movement-course run (internal only: start, ordered checkpoints,
  * fall respawns, finish and best time). Reads the player's feet position
  * each frame; writes the store only on events.
  */
@@ -83,7 +84,7 @@ export function PlaygroundController({
   const runRef = useRef<CourseRun>({ status: "idle", startMs: 0, checkpoint: 0, finishWarnUntil: 0 });
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
-  /** Sections the player is in (with the exit margin), for the enter hint. */
+  /** Sections the player is in (with the exit margin), to act once on entering. */
   const insideRef = useRef<Record<PlaygroundSectionId, boolean>>({ range: false, bots: false, drones: false });
 
   useEffect(() => {
@@ -124,6 +125,12 @@ export function PlaygroundController({
       _teleportTarget.set(position[0], position[1], position[2]);
       runtimeRef.current?.teleportPlayer(_teleportTarget, yaw, pitch);
     };
+    // The frame loop then sees no change of area: it neither reports the old
+    // section as left nor the new one as entered.
+    const startArea = (id: PlaygroundAreaId) => {
+      startPlaygroundArea(id);
+      for (const sectionId of PLAYGROUND_SECTION_IDS) insideRef.current[sectionId] = sectionId === id;
+    };
     const setRun = (status: CourseRun["status"]) => {
       const run = runRef.current;
       run.status = status;
@@ -147,6 +154,7 @@ export function PlaygroundController({
       }
       if (event.code === "KeyG" && INTERNAL_CONTENT) {
         teleport(COURSE.start.respawn, COURSE.start.yaw, -0.05);
+        startArea("course");
         setRun("ready");
         showPlaygroundToast("Course reset");
         return;
@@ -155,6 +163,7 @@ export function PlaygroundController({
       if (area) {
         teleport(area.spawn.position, area.spawn.yaw, area.spawn.pitch);
         if (runRef.current.status === "running") setRun("idle");
+        startArea(area.id);
         showPlaygroundToast(area.name);
       }
     };
@@ -169,8 +178,8 @@ export function PlaygroundController({
     const { x, y, z } = position;
     setPlaygroundArea(areaAt(x, z));
 
-    // Sections: off once the player leaves the area; a hint on entering one
-    // that is off.
+    // Sections: on when the player walks into the area, so none is ever found
+    // empty; off once the player has left it.
     const sections = getPlaygroundHud().sections;
     for (const id of PLAYGROUND_SECTION_IDS) {
       const section = PLAYGROUND_SECTIONS[id];
@@ -181,8 +190,8 @@ export function PlaygroundController({
       insideRef.current[id] = inside;
       if (!inside && sections[id]) {
         switchPlaygroundSection(id, false, "left");
-      } else if (inside && !sections[id]) {
-        showPlaygroundToast(`${section.name}: shoot the plate to start`, 2200);
+      } else if (inside) {
+        switchPlaygroundSection(id, true, "entered");
       }
     }
 

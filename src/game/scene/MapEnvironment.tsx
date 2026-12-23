@@ -12,9 +12,12 @@ import {
   buildGreyboxGeometry,
   buildTrimGeometry,
 } from "./greybox-geometry";
+import { buildGroundShade } from "./ground-shade";
+import { SIGN_FACE_RAISE, SIGN_FRAMES } from "./playground/sign-frames";
 import type { PracticeMapDefinition } from "./practice-maps";
 import { RANGE_PRACTICE_MAP } from "./practice-maps";
-import { createGreyboxMaterial, createSandMaterial } from "./beach/beach-materials";
+import { createSandMaterial } from "./beach/beach-materials";
+import { createBlockMaterial, createBlockShadowMaterial } from "./block-material";
 import { BeachTerrain } from "./beach/BeachTerrain";
 import { buildRangeFloorGeometry } from "./beach/terrain-geometry";
 import { Sea } from "./beach/Sea";
@@ -24,12 +27,26 @@ import { BeachProps } from "./beach/BeachProps";
 const GRID_MAJOR_COLOR = new THREE.Color("#8fb3ff");
 const GRID_MINOR_COLOR = new THREE.Color("#ffffff");
 const FLOOR_GRID_DIVISIONS = 16;
+/** The signs that stand on the sand are blocks too: marks on them go over the printed face. */
+const BLOCKS_USER_DATA = { bulletHittable: true, bulletMarkLift: SIGN_FACE_RAISE + 0.001 };
 
 function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
 }
 
+/** Ramps that rise above the floor (the others are the beach shelf, drawn by the terrain). */
+function raisedRamps(surfaces: readonly WalkableSurface[] | undefined): WalkableRamp[] {
+  return (surfaces ?? []).filter(
+    (surface): surface is WalkableRamp => surface.kind === "ramp" && Math.max(surface.startY, surface.endY) > 0,
+  );
+}
+
+const NO_VOLUMES: readonly BlockingVolume[] = [];
+
 export type MapEnvironmentProps = {
+  /** The map's blocks, for their shade on the sand. */
+  blockingVolumes?: readonly BlockingVolume[];
+  walkableSurfaces?: readonly WalkableSurface[];
   /** The floor and terrain receive sun shadows. */
   shadows: boolean;
   /** Palms and props cast sun shadows (the full-scene shadow profile). */
@@ -44,11 +61,13 @@ export type MapEnvironmentProps = {
 };
 
 /**
- * The beach around the range: golden hour sky, the endless sea, the sand
+ * The beach around the range: daylight sky, the endless sea, the sand
  * floor, shelf, dunes and islets, palms and props (scene/beach/). On the
  * menu stage only a plain floor is drawn.
  */
 export function MapEnvironment({
+  blockingVolumes = NO_VOLUMES,
+  walkableSurfaces,
   shadows,
   propShadows = false,
   quality,
@@ -65,7 +84,12 @@ export function MapEnvironment({
   const walkableSizeX = worldBounds.maxX - worldBounds.minX;
   const walkableSizeZ = worldBounds.maxZ - worldBounds.minZ;
 
-  const sandMaterial = useMemo(() => createSandMaterial(quality), [quality]);
+  const groundShade = useMemo(
+    () => buildGroundShade(blockingVolumes, raisedRamps(walkableSurfaces), SIGN_FRAMES),
+    [blockingVolumes, walkableSurfaces],
+  );
+  useEffect(() => () => groundShade.texture.dispose(), [groundShade]);
+  const sandMaterial = useMemo(() => createSandMaterial(quality, groundShade), [groundShade, quality]);
   useEffect(() => () => sandMaterial.dispose(), [sandMaterial]);
   const floorGeometry = useMemo(
     () => buildRangeFloorGeometry(walkableCenterX, walkableCenterZ, walkableSizeX, walkableSizeZ),
@@ -114,7 +138,7 @@ export function MapEnvironment({
             geometry={floorGeometry}
             material={sandMaterial}
             receiveShadow={shadowEnabled}
-            userData={{ bulletHittable: true }}
+            userData={{ bulletHittable: true, bulletSurface: "sand" }}
           />
         )
         : (
@@ -155,35 +179,33 @@ export function StressBoxes(
  * Draws a map's collision pieces: blocking volumes as boxes and walkable
  * ramps as wedges (flat slabs at floor level are the floor itself, and ramps
  * that stay at or below the floor are the beach shelf, drawn by the
- * terrain), merged into one mesh in concrete and wood, plus one mesh for the
- * accent trims on box tops.
+ * terrain), merged into one mesh of concrete and painted panels, plus one mesh
+ * for the accent trims on box tops.
  */
 export function MapCollisionGeometry({
   blockingVolumes,
   walkableSurfaces,
-  shadows,
-  quality,
+  castShadows,
+  receiveShadows,
 }: {
   blockingVolumes?: readonly BlockingVolume[];
   walkableSurfaces?: readonly WalkableSurface[];
-  shadows: boolean;
-  quality: EnvironmentQuality;
+  castShadows: boolean;
+  receiveShadows: boolean;
 }) {
   const geometry = useMemo(() => {
-    const ramps = (walkableSurfaces ?? []).filter(
-      (surface): surface is WalkableRamp =>
-        surface.kind === "ramp" && Math.max(surface.startY, surface.endY) > 0,
-    );
-    return buildGreyboxGeometry(blockingVolumes ?? [], ramps);
+    return buildGreyboxGeometry(blockingVolumes ?? [], raisedRamps(walkableSurfaces));
   }, [blockingVolumes, walkableSurfaces]);
   const trimGeometry = useMemo(
     () => buildTrimGeometry(blockingVolumes ?? []),
     [blockingVolumes],
   );
-  const material = useMemo(() => createGreyboxMaterial(quality), [quality]);
+  const material = useMemo(() => createBlockMaterial(), []);
+  const shadowMaterial = useMemo(() => createBlockShadowMaterial(), []);
   useEffect(() => () => geometry?.dispose(), [geometry]);
   useEffect(() => () => trimGeometry?.dispose(), [trimGeometry]);
   useEffect(() => () => material.dispose(), [material]);
+  useEffect(() => () => shadowMaterial.dispose(), [shadowMaterial]);
   return (
     <group>
       {geometry
@@ -191,9 +213,10 @@ export function MapCollisionGeometry({
           <mesh
             geometry={geometry}
             material={material}
-            castShadow={shadows}
-            receiveShadow={shadows}
-            userData={{ bulletHittable: true }}
+            customDepthMaterial={shadowMaterial}
+            castShadow={castShadows}
+            receiveShadow={receiveShadows}
+            userData={BLOCKS_USER_DATA}
           />
         )
         : null}
@@ -219,9 +242,9 @@ export function PracticeMapEnvironment({
   stageFloorColor,
 }: {
   practiceMap: PracticeMapDefinition;
-  /** The floor receives sun shadows. */
+  /** Blocks and ramps cast sun shadows and the floor receives them. */
   shadows: boolean;
-  /** Blocks, ramps, palms and props cast and receive (off on the cheap shadow profile). */
+  /** Blocks and ramps also receive, and palms and props cast (off on the cheap shadow profile). */
   structureShadows?: boolean;
   quality: EnvironmentQuality;
   floorGridOpacity: number;
@@ -232,6 +255,8 @@ export function PracticeMapEnvironment({
   return (
     <>
       <MapEnvironment
+        blockingVolumes={practiceMap.blockingVolumes}
+        walkableSurfaces={practiceMap.walkableSurfaces}
         shadows={shadows}
         propShadows={structureShadows}
         quality={quality}
@@ -244,8 +269,8 @@ export function PracticeMapEnvironment({
       <MapCollisionGeometry
         blockingVolumes={practiceMap.blockingVolumes}
         walkableSurfaces={practiceMap.walkableSurfaces}
-        shadows={structureShadows && clamp01(surfaceBlend) > 0.6}
-        quality={quality}
+        castShadows={shadows && clamp01(surfaceBlend) > 0.6}
+        receiveShadows={structureShadows && clamp01(surfaceBlend) > 0.6}
       />
     </>
   );

@@ -25,17 +25,18 @@ export const HEAD_YAW_AXIS = new THREE.Vector3(0, 1, 0);
 export const X_AXIS = new THREE.Vector3(1, 0, 0);
 export const HEAD_YAW_QUAT = new THREE.Quaternion();
 export const HEAD_PITCH_QUAT = new THREE.Quaternion();
-export const UPPER_TORSO_LEAN_QUAT = new THREE.Quaternion();
-export const UPPER_TORSO_PITCH_QUAT = new THREE.Quaternion();
-export const SLIDE_UPPER_TORSO_PITCH_QUAT = new THREE.Quaternion();
-export const UPPER_TORSO_LEAN_ANGLE = THREE.MathUtils.degToRad(18);
-export const LOWER_TORSO_LEAN_ANGLE = THREE.MathUtils.degToRad(10);
-export const LOWER_TORSO_LEAN_QUAT = new THREE.Quaternion();
-export const SLIDE_LOWER_TORSO_PITCH_QUAT = new THREE.Quaternion();
+/**
+ * Peek: how far the chest leans, over the whole spine. First person leans it
+ * less: the body also rolls about its feet there (fp-body.ts), and more would
+ * fold the strong arm behind the gun.
+ */
+export const TORSO_LEAN_ANGLE = THREE.MathUtils.degToRad(28);
+export const FP_TORSO_LEAN_ANGLE = THREE.MathUtils.degToRad(18);
+/** ... and the head: the first-person camera's tilt. */
+export const HEAD_LEAN_ANGLE = THREE.MathUtils.degToRad(14.4);
 export const CROUCH_AIM_HEAD_LIFT_ANGLE = THREE.MathUtils.degToRad(12);
-export const CROUCH_AIM_UPPER_TORSO_LIFT_ANGLE = THREE.MathUtils.degToRad(16);
-export const SLIDE_UPPER_TORSO_BACK_ANGLE = THREE.MathUtils.degToRad(30);
-export const SLIDE_LOWER_TORSO_BACK_ANGLE = THREE.MathUtils.degToRad(18);
+export const CROUCH_AIM_TORSO_LIFT_ANGLE = THREE.MathUtils.degToRad(16);
+export const SLIDE_TORSO_BACK_ANGLE = THREE.MathUtils.degToRad(30);
 export const SLIDE_CHARACTER_DROP = 0.08;
 
 // Aim follow: distribute camera pitch/yaw across spine and head for natural look
@@ -43,9 +44,6 @@ export const AIM_PITCH_TORSO_FRACTION = 0.55;
 export const AIM_PITCH_HEAD_FRACTION = 0.35;
 export const AIM_YAW_TORSO_FRACTION = 0.6;
 export const RIFLE_READY_PITCH_TORSO_FRACTION = 0.82;
-export const AIM_PITCH_TORSO_QUAT = new THREE.Quaternion();
 export const AIM_PITCH_HEAD_QUAT = new THREE.Quaternion();
-export const AIM_YAW_TORSO_QUAT = new THREE.Quaternion();
 export const RIFLE_READY_YAW_OFFSET = THREE.MathUtils.degToRad(-3.5);
-export const RIFLE_READY_YAW_QUAT = new THREE.Quaternion();
 export const Y_AXIS = new THREE.Vector3(0, 1, 0);

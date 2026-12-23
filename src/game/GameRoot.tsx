@@ -14,7 +14,6 @@ import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById, normalizePlayableCharacterId } from "./characters";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { MinimalStatsBar } from "./hud/MinimalStatsBar";
-import { publishPerfMetrics } from "./hud/perf-metrics-store";
 import { TrainerHud } from "./hud/TrainerHud";
 import { GunPicker } from "./hud/GunPicker";
 import {
@@ -22,13 +21,18 @@ import {
   setGunPickerOpen,
   subscribePlaygroundHud,
 } from "./scene/playground/playground-store";
+import { FullscreenButton } from "./menu/FullscreenButton";
+import {
+  canResumeWithEscape,
+  isFullscreen,
+  requestFullscreen,
+  useCanResumeWithEscape,
+} from "./session-input";
 import { countProbeRender } from "./scene/runtime/perf-probe";
 import type { WeaponLoadout } from "./weapons/catalog";
 import {
   type AimingState,
-  type HitMarkerKind,
   type SceneHandle,
-  type ShotFiredState,
   Scene,
 } from "./scene/SceneCanvas";
 import { menuTitle } from "./settings-labels";
@@ -50,13 +54,18 @@ import {
   MENU_TABS,
   loadPersistedSettings,
   parsePersistedSettings,
+  SETTINGS_VERSIONS,
   savePersistedSettings,
 } from "./settings";
 import { CROSSHAIR_COLOR_HEX } from "./settings/crosshair-colors";
+import { nextStatsBarMode } from "./settings/stats-bar-mode";
 import { AudioTab } from "./settings/tabs/AudioTab";
 import { ControlsTab } from "./settings/tabs/ControlsTab";
 import { CrosshairTab } from "./settings/tabs/CrosshairTab";
 import { GraphicsTab } from "./settings/tabs/GraphicsTab";
+import { HitFeedback, KillPulse } from "./hud/HitFeedback";
+import { RechamberRing, type BoltCycle } from "./hud/RechamberRing";
+import { setSpreadElement } from "./hud/spread-readout";
 import { ImportsTab } from "./settings/tabs/ImportsTab";
 import { SensitivityTab } from "./settings/tabs/SensitivityTab";
 
@@ -64,8 +73,11 @@ const BOOT_REVEAL_WORLD_START = 0.84;
 const ENTER_TRANSITION_MS = 1800;
 const RETURN_TRANSITION_MS = 1350;
 const RETURN_RESET_PROGRESS = 0.58;
-const KILL_PULSE_MS = 450;
-const MAX_SHOT_BLOOM = 24;
+/** Lock loss and the Escape key event of one press arrive within this time. */
+const SAME_KEY_PRESS_MS = 150;
+/** Controls that use Enter themselves. A slider or switch does not, so there it resumes. */
+const ENTER_CONTROLS =
+  "button, a, select, textarea, input:not([type='range'], [type='checkbox'])";
 
 function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
@@ -75,13 +87,6 @@ function easeInOutCubic(value: number) {
   return value < 0.5
     ? 4 * value * value * value
     : 1 - Math.pow(-2 * value + 2, 3) / 2;
-}
-
-function resolveKillPulseAmount(progress: number) {
-  if (progress <= 0.35) {
-    return easeInOutCubic(progress / 0.35);
-  }
-  return 1 - easeInOutCubic((progress - 0.35) / 0.65);
 }
 
 function resolveUiAudioButton(target: EventTarget | null) {
@@ -128,6 +133,7 @@ function isPlayerSnapshotEqual(previous: PlayerSnapshot, next: PlayerSnapshot) {
     previous.crouched === next.crouched &&
     previous.pointerLocked === next.pointerLocked &&
     previous.weaponLoadout.activeSlot === next.weaponLoadout.activeSlot &&
+    previous.weaponLoadout.weaponRaised === next.weaponLoadout.weaponRaised &&
     isLoadoutSlotEqual(previous.weaponLoadout.slotA, next.weaponLoadout.slotA) &&
     isLoadoutSlotEqual(previous.weaponLoadout.slotB, next.weaponLoadout.slotB) &&
     previous.weaponReload.active === next.weaponReload.active &&
@@ -143,7 +149,6 @@ const BOOT_PRESENTATION: ScenePresentation = {
   pickupReveal: 1,
   targetReveal: 1,
   inputEnabled: false,
-  killPulse: 0,
 };
 
 function resolveBootRevealPresentation(progress: number): ScenePresentation {
@@ -158,7 +163,6 @@ function resolveBootRevealPresentation(progress: number): ScenePresentation {
     pickupReveal: 0,
     targetReveal: 0,
     inputEnabled: false,
-    killPulse: 0,
   };
 }
 
@@ -247,8 +251,6 @@ export function GameRoot({
       modelUrl: def.modelUrl,
       animationUrl: def.animationUrl,
       weaponAttach: def.weaponAttach,
-      textureBasePath: def.textureBasePath,
-      textures: def.textures,
     };
   }, [selectedCharacterId]);
   const [player, setPlayerRaw] = useState<PlayerSnapshot>(
@@ -265,11 +267,19 @@ export function GameRoot({
   }, []);
   const [, setWeaponEquipped] = useState(false);
   const [activeWeapon, setActiveWeapon] = useState<WeaponKind>("rifle");
-  const [sniperRechamber, setSniperRechamber] = useState<SniperRechamberState>({
-    active: false,
-    progress: 1,
-    remainingMs: 0,
-  });
+  /** The bolt cycle under way, if any. */
+  const [boltCycle, setBoltCycle] = useState<BoltCycle | null>(null);
+  const handleSniperRechamberChange = useCallback((state: SniperRechamberState) => {
+    if (!state.active) {
+      setBoltCycle(null);
+      return;
+    }
+    const durationMs = state.remainingMs / Math.max(0.01, 1 - state.progress);
+    setBoltCycle({
+      startedAt: performance.now() + state.remainingMs - durationMs,
+      durationMs,
+    });
+  }, []);
   const [aimingState, setAimingState] = useState<AimingState>({
     ads: false,
     firstPerson: false,
@@ -283,37 +293,14 @@ export function GameRoot({
   const pauseMenuOpenRef = useRef(false);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
-  const [killPulseToken, setKillPulseToken] = useState(0);
-  const [killPulseAmount, setKillPulseAmount] = useState(0);
-  const [hitMarker, setHitMarker] = useState<
-    { until: number; kind: HitMarkerKind }
-  >({
-    until: 0,
-    kind: "body",
-  });
-  const [damageNumbers, setDamageNumbers] = useState<
-    Array<{ id: number; targetId: string; damage: number; kind: HitMarkerKind; until: number }>
-  >([]);
-  const damageNumberIdRef = useRef(0);
-  const damageNumberTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-  // Shot bloom animates every frame while it recovers, so it is written to the
-  // --ch-bloom CSS variable on the HUD overlay instead of React state.
-  const shotBloomRef = useRef(0);
-  const uiOverlayRef = useRef<HTMLDivElement | null>(null);
-  const setShotBloom = useCallback((value: number) => {
-    shotBloomRef.current = value;
-    uiOverlayRef.current?.style.setProperty("--ch-bloom", value.toFixed(3));
-  }, []);
-  const shotBloomFrameRef = useRef<number | null>(null);
-  const shotBloomLastTimeRef = useRef(0);
   const [settingsImportDraft, setSettingsImportDraft] = useState("");
-  const [hasBeenLocked, setHasBeenLocked] = useState(false);
   const returnResetDoneRef = useRef(false);
   const enteredPlayingAtRef = useRef(0);
+  // The browser refused the mouse on Play or after the gun picker.
   const [needsPointerLock, setNeedsPointerLock] = useState(false);
-  const pointerLockFallbackFrameRef = useRef<number | null>(null);
-  const pointerLockFallbackVerifyFrameRef = useRef<number | null>(null);
-  const previousPointerLockedRef = useRef(player.pointerLocked);
+  const [resuming, setResuming] = useState(false);
+  const browserTookPointerAtRef = useRef(Number.NEGATIVE_INFINITY);
+  const escapeResumes = useCanResumeWithEscape();
   // In-range gun picker (B, opened from the playground controller): pauses
   // gameplay and frees the pointer like the pause menu, without the menu.
   const gunPickerOpen = useSyncExternalStore(subscribePlaygroundHud, getGunPickerOpen);
@@ -324,58 +311,40 @@ export function GameRoot({
     gunPickerOpen ||
     (phase === "playing" && needsPointerLock);
 
-  useEffect(() => {
-    pauseMenuOpenRef.current = pauseMenuOpen;
-  }, [pauseMenuOpen]);
-
-  const clearPointerLockFallbackCheck = useCallback(() => {
-    if (pointerLockFallbackFrameRef.current !== null) {
-      window.cancelAnimationFrame(pointerLockFallbackFrameRef.current);
-      pointerLockFallbackFrameRef.current = null;
-    }
-    if (pointerLockFallbackVerifyFrameRef.current !== null) {
-      window.cancelAnimationFrame(pointerLockFallbackVerifyFrameRef.current);
-      pointerLockFallbackVerifyFrameRef.current = null;
-    }
+  const setPauseMenu = useCallback((open: boolean) => {
+    pauseMenuOpenRef.current = open;
+    setPauseMenuOpen(open);
   }, []);
 
-  const schedulePointerLockFallbackCheck = useCallback(() => {
-    clearPointerLockFallbackCheck();
-    pointerLockFallbackFrameRef.current = window.requestAnimationFrame(() => {
-      pointerLockFallbackFrameRef.current = null;
-      pointerLockFallbackVerifyFrameRef.current = window.requestAnimationFrame(() => {
-        pointerLockFallbackVerifyFrameRef.current = null;
-        if (
-          phaseRef.current !== "playing" ||
-          pauseMenuOpenRef.current
-        ) {
-          return;
-        }
-        if (!sceneRef.current?.hasPointerLock()) {
-          setNeedsPointerLock(true);
-        }
-      });
-    });
-  }, [clearPointerLockFallbackCheck]);
-
+  // Overlays stay open until the browser grants the mouse, so play never runs
+  // without it: the pointerlockchange handler below closes them.
   const attemptGameplayResume = useCallback(() => {
     if (phaseRef.current !== "playing") {
       return;
     }
-    clearPointerLockFallbackCheck();
-    setNeedsPointerLock(false);
     window.focus();
-    sceneRef.current?.requestPointerLock();
-    schedulePointerLockFallbackCheck();
-  }, [clearPointerLockFallbackCheck, schedulePointerLockFallbackCheck]);
+    setResuming(true);
+    void (sceneRef.current?.requestPointerLock() ?? Promise.resolve(false)).then((locked) => {
+      setResuming(false);
+      if (locked || phaseRef.current !== "playing") {
+        return;
+      }
+      if (pauseMenuOpenRef.current) {
+        settingsModalRef.current?.focus({ preventScroll: true });
+        return;
+      }
+      setGunPickerOpen(false);
+      setNeedsPointerLock(true);
+    });
+  }, []);
 
   const openPauseMenu = useCallback(() => {
-    clearPointerLockFallbackCheck();
     setNeedsPointerLock(false);
     setBindingCapture(null);
     setMenuSettingsOpen(false);
-    setPauseMenuOpen(true);
-  }, [clearPointerLockFallbackCheck]);
+    setPauseMenu(true);
+    sceneRef.current?.releasePointerLock();
+  }, [setPauseMenu]);
 
   const handleCharacterSelect = useCallback((characterId: string) => {
     setSelectedCharacterId(normalizePlayableCharacterId(characterId));
@@ -386,40 +355,108 @@ export function GameRoot({
   }, [bindingCapture]);
 
 
-
+  // The mouse decides whether play runs: getting it closes every overlay, and
+  // losing it, the window's focus or fullscreen pauses.
   useEffect(() => {
-    if (!player.pointerLocked) {
+    if (phase !== "playing") {
       return;
     }
-    clearPointerLockFallbackCheck();
-    setNeedsPointerLock(false);
-    if (!hasBeenLocked) {
-      setHasBeenLocked(true);
-    }
-  }, [clearPointerLockFallbackCheck, hasBeenLocked, player.pointerLocked]);
+    const pauseIfPlaying = () => {
+      if (!pauseMenuOpenRef.current && !getGunPickerOpen()) {
+        openPauseMenu();
+      }
+    };
+    const onPointerLockChange = () => {
+      if (document.pointerLockElement !== null) {
+        setNeedsPointerLock(false);
+        setBindingCapture(null);
+        setPauseMenu(false);
+        setGunPickerOpen(false);
+        return;
+      }
+      if (!pauseMenuOpenRef.current && !getGunPickerOpen()) {
+        browserTookPointerAtRef.current = performance.now();
+      }
+      pauseIfPlaying();
+    };
+    const onFullscreenChange = () => {
+      if (!isFullscreen()) {
+        pauseIfPlaying();
+      }
+    };
+    document.addEventListener("pointerlockchange", onPointerLockChange);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    window.addEventListener("blur", pauseIfPlaying);
+    return () => {
+      document.removeEventListener("pointerlockchange", onPointerLockChange);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      window.removeEventListener("blur", pauseIfPlaying);
+    };
+  }, [openPauseMenu, phase, setPauseMenu]);
 
+  // Esc pauses on the press. It resumes on the release: the browser is then
+  // done with the key (in a window it would take the mouse straight back),
+  // and holding Esc to leave fullscreen does not start play first.
   useEffect(() => {
-    const wasPointerLocked = previousPointerLockedRef.current;
-    previousPointerLockedRef.current = player.pointerLocked;
-    if (
-      phase !== "playing" ||
-      !wasPointerLocked ||
-      player.pointerLocked ||
-      !hasBeenLocked ||
-      pauseMenuOpenRef.current ||
-      getGunPickerOpen() ||
-      needsPointerLock
-    ) {
+    if (phase !== "playing") {
       return;
     }
-    openPauseMenu();
-  }, [
-    hasBeenLocked,
-    needsPointerLock,
-    openPauseMenu,
-    phase,
-    player.pointerLocked,
-  ]);
+    let resumeOnRelease = false;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code === "Escape") {
+        event.preventDefault();
+        if (event.repeat) {
+          return;
+        }
+        if (!pauseMenuOpenRef.current && !getGunPickerOpen()) {
+          openPauseMenu();
+          return;
+        }
+        // Safari frees the mouse and also sends the key: one press, one pause.
+        resumeOnRelease =
+          performance.now() - browserTookPointerAtRef.current > SAME_KEY_PRESS_MS;
+        return;
+      }
+      if (
+        (event.code === "Enter" || event.code === "NumpadEnter") &&
+        !event.repeat &&
+        document.pointerLockElement === null &&
+        !getGunPickerOpen() &&
+        !(event.target instanceof Element && event.target.closest(ENTER_CONTROLS))
+      ) {
+        event.preventDefault();
+        attemptGameplayResume();
+      }
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code !== "Escape" || !resumeOnRelease) {
+        return;
+      }
+      resumeOnRelease = false;
+      if (getGunPickerOpen() || canResumeWithEscape()) {
+        attemptGameplayResume();
+      }
+    };
+    const cancelResume = () => {
+      resumeOnRelease = false;
+    };
+    // Holding Esc left fullscreen: letting go of it must not start play.
+    const onFullscreenChange = () => {
+      if (!isFullscreen()) {
+        cancelResume();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", cancelResume);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", cancelResume);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+    };
+  }, [attemptGameplayResume, openPauseMenu, phase]);
 
   useEffect(() => {
     if (phase !== "entering" && phase !== "returning") {
@@ -447,7 +484,6 @@ export function GameRoot({
       ) {
         returnResetDoneRef.current = true;
         sceneRef.current?.resetForMenu();
-        setHitMarker({ until: 0, kind: "body" });
       }
 
       if (progress >= 1) {
@@ -460,7 +496,6 @@ export function GameRoot({
         } else {
           setPhase("menu");
           setMenuSettingsOpen(false);
-          setHasBeenLocked(false);
         }
         return;
       }
@@ -483,50 +518,13 @@ export function GameRoot({
     setBootRevealComplete(true);
   }, [bootRevealComplete, booting]);
 
-  useEffect(() => {
-    if (killPulseToken <= 0) {
-      return;
-    }
-
-    const startedAt = performance.now();
-    let rafId = 0;
-
-    const tick = (now: number) => {
-      const progress = clamp01((now - startedAt) / KILL_PULSE_MS);
-      setKillPulseAmount(resolveKillPulseAmount(progress));
-      if (progress >= 1) {
-        setKillPulseAmount(0);
-        return;
-      }
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [killPulseToken]);
-
   const showPauseMenu = phase === "playing" && pauseMenuOpen;
   const showSettingsModal = menuSettingsOpen || showPauseMenu;
+  const resumeKey = escapeResumes ? "Esc" : "Enter";
   const showClickToContinueOverlay =
     phase === "playing" &&
     needsPointerLock &&
     !showSettingsModal;
-
-  const handleCloseMenuAndResume = useCallback(() => {
-    flushSync(() => {
-      setBindingCapture(null);
-      setMenuSettingsOpen(false);
-      setPauseMenuOpen(false);
-    });
-    attemptGameplayResume();
-  }, [attemptGameplayResume]);
-
-  const handleCloseGunPicker = useCallback(() => {
-    flushSync(() => {
-      setGunPickerOpen(false);
-    });
-    attemptGameplayResume();
-  }, [attemptGameplayResume]);
 
   // The picker frees the pointer while open; it closes if play ends.
   useEffect(() => {
@@ -535,26 +533,9 @@ export function GameRoot({
       setGunPickerOpen(false);
       return;
     }
-    clearPointerLockFallbackCheck();
     setNeedsPointerLock(false);
     sceneRef.current?.releasePointerLock();
-  }, [clearPointerLockFallbackCheck, gunPickerOpen, pauseMenuOpen, phase]);
-
-  const handlePauseMenuToggle = useCallback(() => {
-    if (bindingCaptureRef.current) {
-      return;
-    }
-    if (getGunPickerOpen()) {
-      handleCloseGunPicker();
-      return;
-    }
-    if (pauseMenuOpenRef.current) {
-      handleCloseMenuAndResume();
-      return;
-    }
-    openPauseMenu();
-    sceneRef.current?.releasePointerLock();
-  }, [handleCloseGunPicker, handleCloseMenuAndResume, openPauseMenu]);
+  }, [gunPickerOpen, pauseMenuOpen, phase]);
 
   const handleCloseSettingsModal = useCallback(() => {
     setBindingCapture(null);
@@ -624,18 +605,27 @@ export function GameRoot({
     flushSync(() => {
       setPracticeLoading(false);
       setMenuSettingsOpen(false);
-      setPauseMenuOpen(false);
+      setPauseMenu(false);
       setBindingCapture(null);
-      setHitMarker({ until: 0, kind: "body" });
       enteredPlayingAtRef.current = performance.now();
       setPhase("playing");
     });
     attemptGameplayResume();
-  }, [attemptGameplayResume]);
+  }, [attemptGameplayResume, setPauseMenu]);
 
+  // Everything the browser only grants on a click is asked for right here,
+  // with no await in between: Escape and the mouse first, then fullscreen.
   const handleEnterPractice = useCallback(() => {
-    if (practiceMapReady[selectedMap.id]) {
+    const ready = practiceMapReady[selectedMap.id];
+    if (ready) {
       startPracticeSession();
+    } else {
+      void sceneRef.current?.requestPointerLock();
+    }
+    if (settings.windowMode === "fullscreen") {
+      requestFullscreen();
+    }
+    if (ready) {
       return;
     }
 
@@ -651,88 +641,26 @@ export function GameRoot({
   }, [
     practiceMapReady,
     selectedMap,
+    settings.windowMode,
     startPracticeSession,
     warmPracticeMapAssets,
   ]);
 
   const handleReturnToLobby = useCallback(() => {
-    clearPointerLockFallbackCheck();
     setNeedsPointerLock(false);
     setBindingCapture(null);
     setMenuSettingsOpen(false);
-    setPauseMenuOpen(false);
+    setPauseMenu(false);
     sceneRef.current?.releasePointerLock();
     sceneRef.current?.resetForMenu();
-    setHitMarker({ until: 0, kind: "body" });
-    setHasBeenLocked(false);
     setPhase("menu");
-  }, [clearPointerLockFallbackCheck]);
-
-  const handleHitMarker = useCallback(
-    (kind: HitMarkerKind, damage: number, targetId: string) => {
-      const now = performance.now();
-      setHitMarker({
-        kind,
-        until: now + (kind === "kill" ? 170 : kind === "head" ? 120 : 90),
-      });
-
-      // Clear existing cleanup timer so accumulation isn't cut short
-      const existingTimer = damageNumberTimersRef.current.get(targetId);
-      if (existingTimer !== undefined) clearTimeout(existingTimer);
-
-      setDamageNumbers((prev) => {
-        const cleaned = prev.filter((d) => d.until > now);
-        const existing = cleaned.find((d) => d.targetId === targetId);
-        if (existing) {
-          return cleaned.map((d) =>
-            d.targetId === targetId
-              ? { ...d, damage: d.damage + damage, kind, until: now + 800 }
-              : d
-          );
-        }
-        const id = ++damageNumberIdRef.current;
-        return [...cleaned, { id, targetId, damage, kind, until: now + 800 }];
-      });
-
-      const timer = setTimeout(() => {
-        damageNumberTimersRef.current.delete(targetId);
-        setDamageNumbers((prev) => prev.filter((d) => d.targetId !== targetId));
-      }, 820);
-      damageNumberTimersRef.current.set(targetId, timer);
-
-      if (kind === "kill" && phase === "playing") {
-        setKillPulseAmount(0);
-        setKillPulseToken((previous) => previous + 1);
-      }
-    },
-    [phase],
-  );
-
-  const handleShotFired = useCallback((state: ShotFiredState) => {
-    if (phase !== "playing") {
-      return;
-    }
-
-    if (!settings.crosshair.dynamic.enabled) {
-      return;
-    }
-    const kick = settings.crosshair.dynamic.shotKick;
-    if (kick <= 0) {
-      return;
-    }
-    setShotBloom(Math.min(MAX_SHOT_BLOOM, shotBloomRef.current + kick));
-    shotBloomLastTimeRef.current = state.nowMs;
-  }, [
-    phase,
-    setShotBloom,
-    settings.crosshair.dynamic.enabled,
-    settings.crosshair.dynamic.shotKick,
-  ]);
+  }, [setPauseMenu]);
 
   const settingsProfileJson = useMemo(
     () =>
       JSON.stringify(
         {
+          ...SETTINGS_VERSIONS,
           settings,
           hudPanels,
           stressCount,
@@ -804,7 +732,7 @@ export function GameRoot({
 
       setHudPanels((prev) => ({
         ...prev,
-        statsBar: !prev.statsBar,
+        statsBar: nextStatsBarMode(prev.statsBar),
       }));
     };
 
@@ -913,79 +841,15 @@ export function GameRoot({
 
   useEffect(() => {
     if (phase !== "playing" && pauseMenuOpen) {
-      setPauseMenuOpen(false);
+      setPauseMenu(false);
     }
-  }, [phase, pauseMenuOpen]);
-
-  useEffect(() => {
-    return clearPointerLockFallbackCheck;
-  }, [clearPointerLockFallbackCheck]);
-
-  useEffect(() => {
-    if (phase === "playing") {
-      return;
-    }
-    clearPointerLockFallbackCheck();
-    setNeedsPointerLock(false);
-  }, [clearPointerLockFallbackCheck, phase]);
+  }, [phase, pauseMenuOpen, setPauseMenu]);
 
   useEffect(() => {
     if (phase !== "playing") {
-      setHitMarker({ until: 0, kind: "body" });
-      shotBloomRef.current = 0;
-      setShotBloom(0);
+      setNeedsPointerLock(false);
     }
-  }, [phase, setShotBloom]);
-
-
-  useEffect(() => {
-    if (settings.crosshair.dynamic.enabled) {
-      return;
-    }
-    if (shotBloomRef.current !== 0) {
-      shotBloomRef.current = 0;
-      setShotBloom(0);
-    }
-  }, [setShotBloom, settings.crosshair.dynamic.enabled]);
-
-  useEffect(() => {
-    if (phase !== "playing" || isGameplayPaused) {
-      if (shotBloomFrameRef.current !== null) {
-        window.cancelAnimationFrame(shotBloomFrameRef.current);
-        shotBloomFrameRef.current = null;
-      }
-      if (shotBloomRef.current !== 0) {
-        shotBloomRef.current = 0;
-        setShotBloom(0);
-      }
-      return;
-    }
-
-    shotBloomLastTimeRef.current = performance.now();
-    const tick = (now: number) => {
-      const previous = shotBloomRef.current;
-      const dt = Math.min(0.06, Math.max(0, (now - shotBloomLastTimeRef.current) / 1000));
-      shotBloomLastTimeRef.current = now;
-      if (previous > 0.0001) {
-        const recoveryPerSecond = settings.crosshair.dynamic.enabled
-          ? settings.crosshair.dynamic.recoveryPerSecond
-          : 120;
-        const next = Math.max(0, previous - recoveryPerSecond * dt);
-        if (Math.abs(next - previous) > 0.0001) {
-          setShotBloom(next);
-        }
-      }
-      shotBloomFrameRef.current = window.requestAnimationFrame(tick);
-    };
-
-    shotBloomFrameRef.current = window.requestAnimationFrame(tick);
-    return () => {
-      if (shotBloomFrameRef.current !== null) {
-        window.cancelAnimationFrame(shotBloomFrameRef.current);
-        shotBloomFrameRef.current = null;
-      }
-    };
-  }, [isGameplayPaused, phase, setShotBloom, settings.crosshair.dynamic.enabled, settings.crosshair.dynamic.recoveryPerSecond]);
+  }, [phase]);
 
   const scenePresentation = useMemo<ScenePresentation>(() => {
     const progress = clamp01(phaseProgress);
@@ -998,7 +862,6 @@ export function GameRoot({
           pickupReveal: 0,
           targetReveal: 0,
           inputEnabled: false,
-          killPulse: 0,
         };
       case "bootReveal":
         return resolveBootRevealPresentation(progress);
@@ -1010,7 +873,6 @@ export function GameRoot({
           pickupReveal: easeInOutCubic(clamp01((progress - 0.55) / 0.18)),
           targetReveal: easeInOutCubic(clamp01((progress - 0.72) / 0.18)),
           inputEnabled: false,
-          killPulse: 0,
         };
       case "returning":
         return {
@@ -1020,7 +882,6 @@ export function GameRoot({
           pickupReveal: 1 - easeInOutCubic(clamp01((progress - 0.12) / 0.28)),
           targetReveal: 1 - easeInOutCubic(clamp01((progress - 0.08) / 0.24)),
           inputEnabled: false,
-          killPulse: 0,
         };
       case "playing":
       default:
@@ -1031,10 +892,9 @@ export function GameRoot({
           pickupReveal: 1,
           targetReveal: 1,
           inputEnabled: true,
-          killPulse: killPulseAmount,
         };
     }
-  }, [killPulseAmount, phase, phaseProgress]);
+  }, [phase, phaseProgress]);
 
   const bootRevealPending = !booting && !bootRevealComplete;
   const renderedPresentation = booting
@@ -1043,35 +903,19 @@ export function GameRoot({
     ? resolveBootRevealPresentation(phase === "bootReveal" ? phaseProgress : 0)
     : scenePresentation;
 
-  const hitMarkerVisible = hitMarker.until > performance.now();
   const isAimingDownSight = aimingState.ads && phase === "playing" && !isGameplayPaused;
-  const sniperRechamberProgress =
-    activeWeapon === "sniper" && sniperRechamber.active
-      ? sniperRechamber.progress
-      : 1;
+  // `scoped` turns on with the aimed accuracy: the scope never lies about it.
+  const scopeVisible = isAimingDownSight && aimingState.scoped;
+  // A sniper scope has no sights to look over while the gun comes up.
+  const hipCrosshairVisible = !isAimingDownSight ||
+    (activeWeapon === "sniper" && !scopeVisible);
+  const activeBoltCycle = activeWeapon === "sniper" ? boltCycle : null;
   const sceneStressCount = selectedMap.supportsStressMode ? stressCount : 0;
-  const movementSpread = !settings.crosshair.dynamic.enabled
-    ? 0
-    : player.grounded && player.moving
-    ? player.sprinting
-      ? settings.crosshair.dynamic.runSpread
-      : settings.crosshair.dynamic.walkSpread
-    : settings.crosshair.dynamic.idleSpread;
-  const weaponSpreadMultiplier = activeWeapon === "sniper"
-    ? settings.crosshair.weaponModifiers.sniperGapMultiplier
-    : settings.crosshair.weaponModifiers.rifleGapMultiplier;
-  const spreadOffset = (settings.crosshair.dynamic.enabled
-    ? movementSpread
-    : 0) * weaponSpreadMultiplier;
-  const bloomScale = settings.crosshair.dynamic.enabled
-    ? weaponSpreadMultiplier
-    : 0;
-  const innerGap = `calc(${
-    settings.crosshair.innerLines.gap + spreadOffset
-  } + var(--ch-bloom, 0) * ${bloomScale})`;
-  const outerGap = `calc(${
-    settings.crosshair.outerLines.gap + spreadOffset * 1.15
-  } + var(--ch-bloom, 0) * ${bloomScale * 1.15})`;
+  // Set on the HUD element around the crosshair (hud/spread-readout.ts); the
+  // preview in the settings has none and shows the closed crosshair.
+  const spread = settings.crosshair.dynamic.enabled ? "var(--ch-spread, 0)" : "0";
+  const innerGap = `max(${settings.crosshair.innerLines.gap}, ${spread})`;
+  const outerGap = `calc(${settings.crosshair.outerLines.gap} + max(0, ${spread} - ${settings.crosshair.innerLines.gap}))`;
   const crosshairStyle = ({
     ["--ch-color" as string]: CROSSHAIR_COLOR_HEX[settings.crosshair.color],
     ["--ch-outline-enabled" as string]: settings.crosshair.outline.enabled
@@ -1087,7 +931,6 @@ export function GameRoot({
     ["--ch-outer-length" as string]: `${settings.crosshair.outerLines.length}`,
     ["--ch-outer-thickness" as string]: `${settings.crosshair.outerLines.thickness}`,
     ["--ch-outer-gap" as string]: `${outerGap}`,
-    ["--sniper-cycle-progress" as string]: `${sniperRechamberProgress}`,
   } as CSSProperties);
   const redDotStyle = ({
     ["--ch-color" as string]: CROSSHAIR_COLOR_HEX[settings.crosshair.redDot.color],
@@ -1116,17 +959,10 @@ export function GameRoot({
       ),
     );
   }, [settings.keybinds]);
-  const effectiveRifleAds =
-    (settings.sensitivity.look * settings.sensitivity.rifleAds).toFixed(2);
-  const effectiveSniperAds =
-    (settings.sensitivity.look * settings.sensitivity.sniperAds).toFixed(2);
   const gameplayHudVisible = phase === "playing";
   const combatHudVisible = gameplayHudVisible;
   const uiOverlayClassName = "ui-overlay";
-  const renderCrosshair = (
-    className = "",
-    showProgress = false,
-  ) => (
+  const renderCrosshair = (className = "") => (
     <div
       className={`crosshair ${className}`.trim()}
       style={crosshairStyle}
@@ -1159,7 +995,6 @@ export function GameRoot({
           </div>
         )
         : null}
-      {showProgress ? <div className="crosshair-progress active" /> : null}
     </div>
   );
   const renderRedDotCrosshair = (className = "") => (
@@ -1203,7 +1038,7 @@ export function GameRoot({
       ref={appShellRef}
       className={`app-shell ${
         isGameplayPaused ? "paused" : "playing"
-      } phase-${phase}`}
+      } phase-${phase}${isAimingDownSight ? " aiming" : ""}`}
     >
       <Scene
         ref={sceneRef}
@@ -1215,17 +1050,13 @@ export function GameRoot({
         deferredAssetsEnabled={deferredAssetsEnabled}
         presentation={renderedPresentation}
         gameplayInputEnabled={!pauseMenuOpen && !gunPickerOpen && phase === "playing"}
-        onPerfMetrics={publishPerfMetrics}
         onPlayerSnapshot={setPlayer}
-        onHitMarker={handleHitMarker}
-        onShotFired={handleShotFired}
         onWeaponEquippedChange={setWeaponEquipped}
         onActiveWeaponChange={setActiveWeapon}
-        onSniperRechamberChange={setSniperRechamber}
+        onSniperRechamberChange={handleSniperRechamberChange}
         onAimingStateChange={setAimingState}
         onBootReady={onSceneBootReady}
         characterOverride={characterOverride}
-        onPauseMenuToggle={handlePauseMenuToggle}
       />
 
       {phase === "menu" && bootRevealComplete
@@ -1239,6 +1070,7 @@ export function GameRoot({
             onMapSelect={setSelectedMapId}
             loadout={settings.loadout}
             onLoadoutChange={handleLoadoutChange}
+            playOpensFullscreen={settings.windowMode === "fullscreen"}
           />
         )
         : null}
@@ -1252,37 +1084,21 @@ export function GameRoot({
           <GunPicker
             loadout={settings.loadout}
             onLoadoutChange={handleLoadoutChange}
-            onClose={handleCloseGunPicker}
+            onClose={attemptGameplayResume}
           />
         )
         : null}
 
-      <div ref={uiOverlayRef} className={uiOverlayClassName}>
-        {combatHudVisible && hudPanels.statsBar
-          ? (
-            <div className="corner-top-right">
-              <MinimalStatsBar visible />
-            </div>
-          )
-          : null}
+      <div className={uiOverlayClassName}>
+        {combatHudVisible && !isGameplayPaused ? <MinimalStatsBar mode={hudPanels.statsBar} /> : null}
 
         <div className="center-stack">
-          {combatHudVisible && isAimingDownSight && aimingState.scoped
+          {combatHudVisible && scopeVisible && activeWeapon !== "sniper"
             ? <div className="optic-scope-mask" />
-            : null}
-          {combatHudVisible && !isGameplayPaused && !isAimingDownSight
-            ? (
-              renderCrosshair(
-                activeWeapon === "sniper" && sniperRechamber.active
-                  ? "rechambering"
-                  : "",
-                activeWeapon === "sniper" && sniperRechamber.active,
-              )
-            )
             : null}
           {/* Rifle-class guns aim through the sights on their own model (iron, red dot, 2x),
               so no screen crosshair is drawn over them while aiming. */}
-          {isAimingDownSight && activeWeapon === "sniper" && combatHudVisible
+          {scopeVisible && activeWeapon === "sniper" && combatHudVisible
             ? (
               <div
                 className="sniper-scope-overlay"
@@ -1298,7 +1114,6 @@ export function GameRoot({
                       : "0",
                     "--ch-outline-thickness": `${settings.crosshair.outline.thickness}`,
                     "--ch-outline-opacity": `${settings.crosshair.outline.opacity}`,
-                    "--sniper-cycle-progress": `${sniperRechamberProgress}`,
                   } as React.CSSProperties
                 }
               >
@@ -1311,8 +1126,8 @@ export function GameRoot({
                     <div className="scope-hash hash-2" />
                     <div className="scope-hash hash-3" />
                   </div>
-                  {sniperRechamber.active
-                    ? <div className="scope-rechamber" />
+                  {activeBoltCycle
+                    ? <RechamberRing className="around-scope" cycle={activeBoltCycle} />
                     : null}
                 </div>
               </div>
@@ -1320,34 +1135,39 @@ export function GameRoot({
             : null}
           {combatHudVisible && !isGameplayPaused
             ? (
-              <div
-                className={`hit-marker ${
-                  hitMarkerVisible ? "visible" : ""
-                } ${hitMarker.kind}`}
-              />
+              <div className="spread-readout" ref={setSpreadElement}>
+                {hipCrosshairVisible
+                  ? (
+                    <>
+                      {renderCrosshair()}
+                      {activeBoltCycle
+                        ? (
+                          <RechamberRing
+                            className="around-crosshair"
+                            cycle={activeBoltCycle}
+                          />
+                        )
+                        : null}
+                    </>
+                  )
+                  : settings.crosshair.dynamic.enabled
+                  ? (
+                    <div className="crosshair ads-spread" style={crosshairStyle} aria-hidden="true">
+                      <div className="crosshair-lines inner">
+                        <span className="line top" />
+                        <span className="line right" />
+                        <span className="line bottom" />
+                        <span className="line left" />
+                      </div>
+                    </div>
+                  )
+                  : null}
+              </div>
             )
             : null}
-          {combatHudVisible && !isGameplayPaused && damageNumbers.length > 0
+          {combatHudVisible && !isGameplayPaused
             ? (
-              <div className="damage-numbers-container">
-                {damageNumbers.map((dn) => {
-                  const fontSize = Math.min(
-                    48,
-                    18 + dn.damage * 0.2,
-                  );
-                  return (
-                    <div
-                      key={dn.id}
-                      className={`damage-number ${dn.kind}`}
-                      style={
-                        { "--dmg-font-size": `${fontSize}px` } as CSSProperties
-                      }
-                    >
-                      {Math.round(dn.damage)}
-                    </div>
-                  );
-                })}
-              </div>
+              <HitFeedback />
             )
             : null}
           {showSettingsModal
@@ -1364,13 +1184,36 @@ export function GameRoot({
                 <div
                   className="gt-settings"
                   ref={settingsModalRef}
-                  onClick={(e) => e.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    // After a mouse click the keyboard goes back to the menu
+                    // itself, so Enter resumes instead of repeating the click.
+                    if (
+                      showPauseMenu &&
+                      event.detail > 0 &&
+                      (event.target as Element).closest("button")
+                    ) {
+                      event.currentTarget.focus({ preventScroll: true });
+                    }
+                  }}
                   onMouseDown={(e) => e.stopPropagation()}
                   onKeyDown={(event) => {
-                    if (event.code !== "Escape") {
+                    const escape = event.code === "Escape";
+                    const enter = event.code === "Enter" || event.code === "NumpadEnter";
+                    // Esc and Enter only leave a number field (Enter keeps the
+                    // value), and Esc leaves a text box. The next press acts
+                    // on the menu.
+                    const target = event.target as HTMLElement;
+                    if (
+                      (escape && target.matches("input[type='number'], textarea")) ||
+                      (enter && target.matches("input[type='number']"))
+                    ) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      event.currentTarget.focus({ preventScroll: true });
                       return;
                     }
-                    if (showPauseMenu) {
+                    if (!escape || showPauseMenu) {
                       return;
                     }
                     event.preventDefault();
@@ -1395,10 +1238,12 @@ export function GameRoot({
                       <button
                         type="button"
                         className="gt-play gt-play--compact"
-                        onClick={handleCloseMenuAndResume}
+                        onClick={attemptGameplayResume}
                       >
                         <span className="gt-play-label">Resume</span>
-                        <span className="gt-play-detail">Esc</span>
+                        <span className="gt-play-detail">
+                          {resuming ? "One moment" : resumeKey}
+                        </span>
                       </button>
                     ) : null}
                     <div
@@ -1451,13 +1296,16 @@ export function GameRoot({
                     </div>
                     <div className="gt-settings-rail-foot">
                       {showPauseMenu ? (
-                        <button
-                          type="button"
-                          className="gt-btn gt-btn--quiet"
-                          onClick={handleReturnToLobby}
-                        >
-                          Back to menu
-                        </button>
+                        <>
+                          <FullscreenButton />
+                          <button
+                            type="button"
+                            className="gt-btn gt-btn--quiet"
+                            onClick={handleReturnToLobby}
+                          >
+                            Back to menu
+                          </button>
+                        </>
                       ) : (
                         <button
                           type="button"
@@ -1479,10 +1327,10 @@ export function GameRoot({
                         className="gt-settings-close"
                         aria-label={showPauseMenu ? "Resume game" : "Close settings"}
                         onClick={showPauseMenu
-                          ? handleCloseMenuAndResume
+                          ? attemptGameplayResume
                           : handleCloseSettingsModal}
                       >
-                        <span className="gt-key">Esc</span>
+                        <span className="gt-key">{showPauseMenu ? resumeKey : "Esc"}</span>
                         <span>{showPauseMenu ? "Resume" : "Close"}</span>
                       </button>
                     </header>
@@ -1498,8 +1346,6 @@ export function GameRoot({
                         <SensitivityTab
   settings={settings}
   setSettings={setSettings}
-  effectiveRifleAds={effectiveRifleAds}
-  effectiveSniperAds={effectiveSniperAds}
 />
                       )
                       : null}
@@ -1579,28 +1425,17 @@ export function GameRoot({
           className="click-to-continue-overlay"
           role="dialog"
           aria-modal="true"
-          aria-label="Click to continue"
-          onMouseDown={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            attemptGameplayResume();
-          }}
+          aria-label="Click or press Enter to continue"
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
             attemptGameplayResume();
           }}
         >
-          <p className="click-to-continue-label">Click to continue</p>
+          <p className="click-to-continue-label">Click or press Enter to continue</p>
         </div>
       ) : null}
-      <div
-        className="kill-pulse-overlay"
-        style={{
-          opacity: killPulseAmount * 0.72,
-          ["--kill-pulse" as string]: `${killPulseAmount}`,
-        }}
-      />
+      {combatHudVisible && !isGameplayPaused ? <KillPulse /> : null}
     </div>
   );
 }

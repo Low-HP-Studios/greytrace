@@ -1,20 +1,25 @@
 import { useEffect, useRef } from "react";
+import { getPlainSwatchStyle } from "../menu/finish-swatch";
 import {
   type FireMode,
+  getLoadoutFinish,
   getWeapon,
   PRIMARY_WEAPON_IDS,
   SIDEARM_WEAPON_IDS,
   WEAPON_CLASS_LABELS,
   type WeaponId,
   type WeaponLoadout,
+  withLoadoutFinish,
 } from "../weapons/catalog";
+import { type FinishId, getFinish, WEAPON_FINISHES } from "../weapons/finishes/catalog";
 import "./gun-picker.css";
 
 /**
  * In-range gun picker (B in the playground): every primary and every
  * sidearm as one grid. A pick swaps that slot at once (GameRoot saves it the
  * same way the menu's loadout does); the picker stays open so both slots can
- * be changed. B or Esc closes it and gameplay takes the pointer back.
+ * be changed. Under each slot are the finishes of its equipped gun, shown on
+ * the gun at once. B or Esc closes it and gameplay takes the pointer back.
  *
  * Keyboard: arrow keys move between cards by position, Enter or Space picks,
  * Tab works as usual. Mouse: click a card.
@@ -89,6 +94,40 @@ function GunCard({
   );
 }
 
+/** Finishes of an equipped gun: flat colour chips, nothing is drawn in play. */
+function FinishRow({
+  weapon,
+  finish,
+  onPick,
+}: {
+  weapon: WeaponId;
+  finish: FinishId;
+  onPick: (finish: FinishId) => void;
+}) {
+  return (
+    <div className="gt-picker-finishes">
+      <p className="gt-picker-finish-label">
+        Finish <span>{getFinish(finish).name}</span>
+      </p>
+      <div className="gt-picker-finish-row" role="radiogroup" aria-label={`${getWeapon(weapon).name} finish`}>
+        {WEAPON_FINISHES.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            role="radio"
+            aria-checked={entry.id === finish}
+            aria-label={entry.name}
+            title={entry.name}
+            className={`gt-picker-finish${entry.id === finish ? " is-equipped" : ""}`}
+            style={getPlainSwatchStyle(entry)}
+            onClick={() => onPick(entry.id)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function GunPicker({
   loadout,
   onLoadoutChange,
@@ -111,11 +150,11 @@ export function GunPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // B and Esc close; arrows move. Capture phase, so gameplay's own Esc
-  // (pause menu) and B (open the picker) never see these keys.
+  // B closes; arrows move. Capture phase, so the playground's own B (open
+  // the picker) never sees it. Esc also closes it: GameRoot owns that key.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === "KeyB" || event.code === "Escape") {
+      if (event.code === "KeyB") {
         event.preventDefault();
         event.stopPropagation();
         if (!event.repeat) onCloseRef.current();
@@ -126,7 +165,7 @@ export function GunPicker({
       if (!direction || !root) return;
       event.preventDefault();
       event.stopPropagation();
-      const cards = Array.from(root.querySelectorAll<HTMLButtonElement>(".gt-picker-card"));
+      const cards = Array.from(root.querySelectorAll<HTMLButtonElement>(".gt-picker-card, .gt-picker-finish"));
       const active = document.activeElement;
       const from = cards.find((card) => card === active);
       const next = from ? findNeighbour(cards, from, direction) : cards[0];
@@ -140,6 +179,14 @@ export function GunPicker({
     const slot = getWeapon(id).slot;
     if (loadout[slot] !== id) onLoadoutChange({ ...loadout, [slot]: id });
   };
+
+  const finishRow = (id: WeaponId) => (
+    <FinishRow
+      weapon={id}
+      finish={getLoadoutFinish(loadout, id)}
+      onPick={(finish) => onLoadoutChange(withLoadoutFinish(loadout, id, finish))}
+    />
+  );
 
   return (
     <div className="gt-picker-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
@@ -166,6 +213,7 @@ export function GunPicker({
                 <GunCard key={id} id={id} equipped={loadout.primary === id} onPick={pick} />
               ))}
             </div>
+            {finishRow(loadout.primary)}
           </section>
           <section className="gt-picker-slot" aria-labelledby="gt-picker-sidearm">
             <h3 id="gt-picker-sidearm" className="gt-picker-slot-title">
@@ -176,6 +224,7 @@ export function GunPicker({
                 <GunCard key={id} id={id} equipped={loadout.sidearm === id} onPick={pick} />
               ))}
             </div>
+            {finishRow(loadout.sidearm)}
           </section>
         </div>
       </div>

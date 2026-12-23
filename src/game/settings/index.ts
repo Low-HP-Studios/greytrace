@@ -4,6 +4,7 @@ export {
   type PersistedSettings,
   createDefaultPersistedSettings,
   parsePersistedSettings,
+  SETTINGS_VERSIONS,
   loadPersistedSettings,
   savePersistedSettings,
 } from "./settings-storage";
@@ -17,5 +18,4 @@ export {
   PIXEL_RATIO_OPTIONS,
   MENU_TABS,
   BINDING_ROWS,
-  OVERLAY_ROWS,
 } from "./settings-constants";

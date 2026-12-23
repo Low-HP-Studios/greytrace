@@ -1,0 +1,225 @@
+/* Dev-only animation lab. Colours and type follow review/review.css. */
+:root {
+  color-scheme: dark;
+  font-family: 'Archivo Variable', 'Segoe UI', system-ui, sans-serif;
+  --bg: #14181c;
+  --panel: #1b2126;
+  --raised: #262e35;
+  --line: rgba(255, 255, 255, 0.12);
+  --text: #eaf0f4;
+  --muted: #a5b3bd;
+  --accent: #ffab42;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 18px;
+}
+
+h2 {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+  accent-color: var(--accent);
+}
+
+button,
+select {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--raised);
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+button.is-on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #1a1206;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lab {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.lab-side {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 14px;
+  background: var(--panel);
+}
+
+.lab-states,
+.lab-options {
+  display: grid;
+  gap: 6px;
+}
+
+.lab-options {
+  gap: 12px;
+}
+
+.lab-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.lab-pad button {
+  height: 38px;
+  padding: 0;
+}
+
+.lab-pair {
+  display: grid;
+  gap: 4px;
+}
+
+.lab-note,
+.toolbar-label,
+.lab-field,
+legend {
+  color: var(--muted);
+}
+
+.toolbar-group,
+.lab-field,
+fieldset {
+  display: grid;
+  gap: 4px;
+}
+
+.toolbar-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.lab-field select,
+.lab-field input {
+  width: 100%;
+  color: var(--text);
+}
+
+.lab-main {
+  min-width: 0;
+}
+
+.lab-stage {
+  position: relative;
+  height: max(460px, calc(100vh - 210px));
+}
+
+.lab-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lab-tile {
+  position: absolute;
+  padding: 6px 9px;
+  color: #14181c;
+  pointer-events: none;
+}
+
+.lab-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.lab-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--panel);
+}
+
+.lab-transport input[type='range'] {
+  flex: 1 1 200px;
+}
+
+.lab-transport .toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lab-clock {
+  min-width: 118px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.lab-report {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-report th,
+.lab-report td {
+  padding: 5px 14px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.lab-report tbody th {
+  font-weight: 500;
+  color: var(--muted);
+}

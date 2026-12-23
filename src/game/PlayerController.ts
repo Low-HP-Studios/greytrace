@@ -8,7 +8,11 @@ import {
   type WalkableSurface,
 } from './map-layout';
 import type { WeaponKind } from './Weapon';
+import { ADS_BLEND_RATE, stepAdsZoom, zoomedFov } from './weapons/ads';
 import { RecoilSpring } from './weapons/recoil-spring';
+import { clearPeekRoom, findPeekRoom } from './scene/runtime/peek-room';
+import type { PlayerMotion } from './scene/runtime/player-motion';
+import { releasePointerCapture, requestPointerCapture } from './session-input';
 import {
   type AimSensitivitySettings,
   type CollisionCircle,
@@ -17,6 +21,7 @@ import {
   type CrouchMode,
   DEFAULT_FIRST_PERSON,
   DEFAULT_PLAYER_SNAPSHOT,
+  MAX_ADS_MULTIPLIER,
   type MovementTier,
   type PlayerSnapshot,
   type WorldBounds,
@@ -83,14 +88,19 @@ type UsePlayerControllerOptions = {
   cameraEnabled: boolean;
   onAction: (action: PlayerAction) => void;
   onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
+  /** The fire button went down or up; called from the input event itself. */
   onTriggerChange: (firing: boolean) => void;
+  /** Held input was dropped (pause, lost pointer): forget clicks not fired yet. */
+  onTriggerCancel: () => void;
   onUserGesture: () => void;
   getWeaponEquipped: () => boolean;
   getActiveWeapon: () => WeaponKind;
-  /** ADS field-of-view steps of the active gun; the mouse wheel cycles them. */
-  getActiveWeaponAdsFov: () => readonly number[];
-  getIsWeaponBusy: () => boolean;
-  onPauseMenuToggle?: () => void;
+  /** ADS zoom steps of the active gun (over the hip FOV); the mouse wheel cycles them. */
+  getActiveWeaponAdsZoom: () => readonly number[];
+  /** Reloading, switching or working the bolt: the aim drops until it is over. */
+  getIsAimBlocked: () => boolean;
+  /** Our own body motion ("Character motion: New"): the camera rides on its eye. */
+  motion: PlayerMotion;
 };
 
 export type RunFacingPhase = 'off' | 'start' | 'running' | 'stop';
@@ -147,7 +157,6 @@ export type PlayerControllerApi = {
   getViewModeLerp: () => number;
   isADS: () => boolean;
   getAdsLerp: () => number;
-  getSniperZoom: () => number;
   isSprinting: () => boolean;
   isSprintPressed: () => boolean;
   isWalkPressed: () => boolean;
@@ -161,9 +170,9 @@ export type PlayerControllerApi = {
   getVerticalVelocity: () => number;
   setRunFacing: (phase: RunFacingPhase, headingYaw?: number) => void;
   setMovementProfile: (profile: Partial<MovementProfile>) => void;
-  requestPointerLock: () => void;
+  /** Resolves to whether the canvas holds the pointer (see session-input.ts). */
+  requestPointerLock: () => Promise<boolean>;
   releasePointerLock: () => void;
-  hasPointerLock: () => boolean;
   setPose: (
     position: THREE.Vector3,
     yawRadians: number,
@@ -258,8 +267,6 @@ const FIRST_PERSON_CAMERA_HEIGHT = 1.4;
 const FIRST_PERSON_CAMERA_HEIGHT_CROUCH = 1.08;
 const TPP_CROUCH_LOOK_HEIGHT_OFFSET = -0.3;
 const FIRST_PERSON_CAMERA_FORWARD_OFFSET = 0.06;
-const RIFLE_ADS_FOV = 52;
-const SNIPER_ADS_FOV = 32;
 const VIEW_MODE_TRANSITION_SPEED = 13;
 const CROUCH_TRANSITION_SPEED = 14;
 const TPP_CROUCH_CAMERA_TRANSITION_SPEED = 12;
@@ -402,12 +409,13 @@ export function usePlayerController({
   onAction,
   onPlayerSnapshot,
   onTriggerChange,
+  onTriggerCancel,
   onUserGesture,
   getWeaponEquipped,
   getActiveWeapon,
-  getActiveWeaponAdsFov,
-  getIsWeaponBusy,
-  onPauseMenuToggle,
+  getActiveWeaponAdsZoom,
+  getIsAimBlocked,
+  motion,
 }: UsePlayerControllerOptions): PlayerControllerApi {
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
@@ -424,6 +432,8 @@ export function usePlayerController({
   const crouchPressedRef = useRef(false);
   const sprintPressedRef = useRef(false);
   const walkPressedRef = useRef(false);
+  /** Walk is a toggle. It outlives a pause; sprinting or a respawn ends it. */
+  const walkToggledRef = useRef(false);
   const crouchedRef = useRef(false);
   const resolvedXZRef = useRef(
     new THREE.Vector2(spawnPosition[0], spawnPosition[2]),
@@ -464,6 +474,7 @@ export function usePlayerController({
   const recoilYawRef = useRef(0);
   const firstPersonRef = useRef(DEFAULT_FIRST_PERSON);
   const adsRef = useRef(false);
+  /** The aim button is down; survives reloads, bolt cycling and gun switches. */
   const mouseAdsHeldRef = useRef(false);
   const adsLerpRef = useRef(0);
   const crouchLerpRef = useRef(0);
@@ -528,6 +539,10 @@ export function usePlayerController({
   const leanTargetRef = useRef(0);
   const leanLerpRef = useRef(0);
   const adsZoomIndexRef = useRef(0);
+  /** Zoom on screen right now (1 from the hip); the mouse slows down with it. */
+  const adsZoomRef = useRef(1);
+  /** Eased field of view before any ADS zoom. */
+  const hipFovRef = useRef(fov);
   // Recoil the gun added to the aim that has not been recovered or pulled down yet.
   // Smooth shot kick, visual punch and recovery (recoil-spring.ts).
   const recoilSpringRef = useRef<RecoilSpring | null>(null);
@@ -553,12 +568,13 @@ export function usePlayerController({
   });
   const actionCallbackRef = useRef(onAction);
   const triggerCallbackRef = useRef(onTriggerChange);
+  const triggerCancelCallbackRef = useRef(onTriggerCancel);
   const snapshotCallbackRef = useRef(onPlayerSnapshot);
   const userGestureCallbackRef = useRef(onUserGesture);
   const weaponEquippedGetterRef = useRef(getWeaponEquipped);
   const activeWeaponGetterRef = useRef(getActiveWeapon);
-  const adsFovGetterRef = useRef(getActiveWeaponAdsFov);
-  const weaponBusyGetterRef = useRef(getIsWeaponBusy);
+  const adsZoomStepsGetterRef = useRef(getActiveWeaponAdsZoom);
+  const aimBlockedGetterRef = useRef(getIsAimBlocked);
   const sensitivityRef = useRef(sensitivity);
   const keybindsRef = useRef(keybinds);
   const crouchModeSettingRef = useRef(crouchMode);
@@ -570,7 +586,6 @@ export function usePlayerController({
   const walkableSurfacesRef = useRef(walkableSurfaces ?? []);
   const blockingVolumesRef = useRef(blockingVolumes ?? []);
   const jumpPadsRef = useRef(jumpPads ?? []);
-  const onPauseMenuToggleRef = useRef(onPauseMenuToggle);
   const syncTriggerHeld = useCallback((nextHeld: boolean) => {
     if (triggerHeldRef.current === nextHeld) {
       return;
@@ -614,6 +629,7 @@ export function usePlayerController({
     mouseAdsHeldRef.current = false;
     adsRef.current = false;
     syncTriggerHeld(false);
+    triggerCancelCallbackRef.current();
   }, [syncTriggerHeld]);
 
   const getSlidePhaseProgress = useCallback((nowMs: number) => {
@@ -868,9 +884,7 @@ export function usePlayerController({
 
   const requestLock = useCallback((element: HTMLElement) => {
     focusCanvas(element);
-    if (document.pointerLockElement === element) return;
-    if (document.pointerLockElement !== null) return;
-    element.requestPointerLock();
+    return requestPointerCapture(element);
   }, [focusCanvas]);
 
 
@@ -878,6 +892,7 @@ export function usePlayerController({
     if (!MOVE_DEBUG_ENABLED) return;
     const target = window as unknown as Record<string, unknown>;
     target.__moveDebug = {
+      motion,
       state: () => ({
         t: performance.now(),
         x: positionRef.current.x,
@@ -901,6 +916,7 @@ export function usePlayerController({
         firstPerson: firstPersonRef.current,
       }),
       teleport: (x: number, y: number, z: number, yawDeg = 0) => {
+        motion.reset();
         const yaw = THREE.MathUtils.degToRad(yawDeg);
         positionRef.current.set(x, y, z);
         resolvedXZRef.current.set(x, z);
@@ -927,11 +943,7 @@ export function usePlayerController({
     return () => {
       delete target.__moveDebug;
     };
-  }, [camera]);
-
-  useEffect(() => {
-    onPauseMenuToggleRef.current = onPauseMenuToggle;
-  }, [onPauseMenuToggle]);
+  }, [camera, motion]);
 
   useEffect(() => {
     const element = gl.domElement;
@@ -951,7 +963,8 @@ export function usePlayerController({
 
   useEffect(() => {
     triggerCallbackRef.current = onTriggerChange;
-  }, [onTriggerChange]);
+    triggerCancelCallbackRef.current = onTriggerCancel;
+  }, [onTriggerCancel, onTriggerChange]);
 
   useEffect(() => {
     snapshotCallbackRef.current = onPlayerSnapshot;
@@ -967,12 +980,12 @@ export function usePlayerController({
 
   useEffect(() => {
     activeWeaponGetterRef.current = getActiveWeapon;
-    adsFovGetterRef.current = getActiveWeaponAdsFov;
-  }, [getActiveWeapon, getActiveWeaponAdsFov]);
+    adsZoomStepsGetterRef.current = getActiveWeaponAdsZoom;
+  }, [getActiveWeapon, getActiveWeaponAdsZoom]);
 
   useEffect(() => {
-    weaponBusyGetterRef.current = getIsWeaponBusy;
-  }, [getIsWeaponBusy]);
+    aimBlockedGetterRef.current = getIsAimBlocked;
+  }, [getIsAimBlocked]);
 
   useEffect(() => {
     sensitivityRef.current = sensitivity;
@@ -1018,11 +1031,8 @@ export function usePlayerController({
       leanLerpRef.current = 0;
       resetSlideState(bodyYawRef.current);
       clearHeldCombatInput();
-      if (document.pointerLockElement === gl.domElement) {
-        document.exitPointerLock();
-      }
     }
-  }, [clearHeldCombatInput, gl.domElement, inputEnabled, resetSlideState]);
+  }, [clearHeldCombatInput, inputEnabled, resetSlideState]);
 
   useEffect(() => {
     gameplayInputEnabledRef.current = gameplayInputEnabled;
@@ -1075,14 +1085,19 @@ export function usePlayerController({
         return;
       }
 
-      if (event.code === 'Escape' && !event.repeat) {
-        event.preventDefault();
-        onPauseMenuToggleRef.current?.();
+      if (!gameplayInputEnabledRef.current) {
         return;
       }
 
-      if (!gameplayInputEnabledRef.current) {
-        return;
+      // Keep the browser's own shortcuts (save, reload, find, the Alt menu)
+      // out of play. Alt+F4 still closes the window. In a window no page can
+      // stop Ctrl+W, which is why no default binding uses Ctrl.
+      if (
+        pointerLockedRef.current &&
+        (event.ctrlKey || event.altKey) &&
+        event.code !== 'F4'
+      ) {
+        event.preventDefault();
       }
 
       const bindings = keybindsRef.current;
@@ -1113,6 +1128,13 @@ export function usePlayerController({
         firstPersonRef.current = !firstPersonRef.current;
       }
       if (
+        event.code === bindings.walkModifier &&
+        !event.repeat &&
+        pointerLockedRef.current
+      ) {
+        walkToggledRef.current = !walkToggledRef.current;
+      }
+      if (
         event.code === crouchBinding &&
         pointerLockedRef.current
       ) {
@@ -1133,6 +1155,10 @@ export function usePlayerController({
     };
 
     const onKeyUp = (event: KeyboardEvent) => {
+      // Releasing Alt on its own moves focus to the browser's menu.
+      if (event.key === 'Alt' && pointerLockedRef.current) {
+        event.preventDefault();
+      }
       keyStateRef.current[event.code] = false;
       if (event.code === keybindsRef.current.crouch) {
         crouchPressedRef.current = false;
@@ -1148,10 +1174,7 @@ export function usePlayerController({
         return;
       }
       if (event.button === 2) {
-        mouseAdsHeldRef.current =
-          pointerLockedRef.current &&
-          weaponEquippedGetterRef.current() &&
-          !weaponBusyGetterRef.current();
+        mouseAdsHeldRef.current = pointerLockedRef.current;
         return;
       }
 
@@ -1162,7 +1185,7 @@ export function usePlayerController({
       userGestureCallbackRef.current();
 
       if (!pointerLockedRef.current) {
-        requestLock(element);
+        void requestLock(element);
         return;
       }
 
@@ -1195,7 +1218,7 @@ export function usePlayerController({
         !inputEnabledRef.current ||
         !gameplayInputEnabledRef.current
       ) return;
-      const zoomSteps = adsFovGetterRef.current().length;
+      const zoomSteps = adsZoomStepsGetterRef.current().length;
       if (!adsRef.current || zoomSteps <= 1) return;
       event.preventDefault();
       if (event.deltaY < 0) {
@@ -1289,20 +1312,16 @@ export function usePlayerController({
       gameplayInputEnabled && pointerLockedRef.current;
     const weaponEquipped = weaponEquippedGetterRef.current();
     const activeWeapon = activeWeaponGetterRef.current();
-    const weaponBusy = weaponBusyGetterRef.current();
 
     const movementEnabled = keyboardMovementEnabled;
     const mouseLookEnabled =
       gameplayInputEnabled && pointerLockedRef.current;
 
-    if (!weaponEquipped || weaponBusy) {
-      if (adsRef.current || mouseAdsHeldRef.current) {
-        mouseAdsHeldRef.current = false;
-        adsRef.current = false;
-      }
-    } else {
-      adsRef.current = pointerLockedRef.current && mouseAdsHeldRef.current;
-    }
+    // A held aim button comes back by itself once the gun is free again.
+    adsRef.current = pointerLockedRef.current &&
+      mouseAdsHeldRef.current &&
+      weaponEquipped &&
+      !aimBlockedGetterRef.current();
 
     syncTriggerHeld(
       gameplayInputEnabled &&
@@ -1313,7 +1332,8 @@ export function usePlayerController({
     const lookSensitivity = resolveLookSensitivity(
       sensitivityRef.current,
       activeWeapon,
-      adsRef.current,
+      adsLerpRef.current,
+      adsZoomRef.current,
     );
     const mouse = pendingMouseRef.current;
     if (mouseLookEnabled && (mouse.x !== 0 || mouse.y !== 0)) {
@@ -1485,11 +1505,11 @@ export function usePlayerController({
       isBindingDown(keys, bindings.sprint) &&
       !crouchSprintLocked &&
       !adsRef.current;
+    if (sprintPressed) walkToggledRef.current = false;
     const walkPressed =
       keyboardMovementEnabled &&
-      isBindingDown(keys, bindings.walkModifier) &&
-      !crouchSprintLocked &&
-      !sprintPressed;
+      walkToggledRef.current &&
+      !crouchSprintLocked;
     sprintPressedRef.current = sprintPressed;
     walkPressedRef.current = walkPressed;
 
@@ -1526,7 +1546,16 @@ export function usePlayerController({
       moveX: localX,
       moveY: localZ,
       aimYaw: yawRef.current,
-      desiredSpeed: moveSpeed,
+      desiredSpeed: motion.enabled
+        ? motion.slowDown(
+          localX,
+          localZ,
+          moveSpeed,
+          WALK_SPEED * movementProfile.jogScale,
+          adsLerpRef.current,
+          crouchedRef.current,
+        )
+        : moveSpeed,
     });
     movementTierRef.current = reportedMovementTier;
 
@@ -1882,6 +1911,14 @@ export function usePlayerController({
       }
     }
 
+    // Our own motion turns the hips and feet itself: the body stands on the aim.
+    const motionKnows = motion.armed() && !traversalActive && cameraEnabledRef.current;
+    if (motion.canPose(motionKnows)) {
+      targetBodyYawRef.current = yawRef.current;
+      bodyYawRef.current = yawRef.current;
+      headYawOffsetRef.current = 0;
+    }
+
     if (!traversalActive) {
       const startX = positionRef.current.x;
       const startZ = positionRef.current.z;
@@ -2117,7 +2154,7 @@ export function usePlayerController({
     adsLerpRef.current = THREE.MathUtils.damp(
       adsLerpRef.current,
       adsTarget,
-      15,
+      ADS_BLEND_RATE,
       delta,
     );
     const adsT = adsLerpRef.current;
@@ -2197,16 +2234,16 @@ export function usePlayerController({
       )
       .normalize();
 
+    const eyeHeight = THREE.MathUtils.lerp(
+      FIRST_PERSON_CAMERA_HEIGHT,
+      FIRST_PERSON_CAMERA_HEIGHT_CROUCH,
+      crouchT,
+    );
+    const leanTravel = motion.enabled ? motion.peekTravel : LEAN_CAMERA_OFFSET_X;
     const fppCameraPos = tempFirstPersonCameraPosRef.current;
     fppCameraPos.set(
       positionRef.current.x,
-      positionRef.current.y +
-        THREE.MathUtils.lerp(
-          FIRST_PERSON_CAMERA_HEIGHT,
-          FIRST_PERSON_CAMERA_HEIGHT_CROUCH,
-          crouchT,
-        ) -
-        fppFeedbackDrop,
+      positionRef.current.y + eyeHeight - fppFeedbackDrop,
       positionRef.current.z,
     );
     const fppClipEye = cameraClipEyeRef.current;
@@ -2230,6 +2267,34 @@ export function usePlayerController({
       CAMERA_MIN_ARM_SCALE,
       1 - pitchMagnitude * CAMERA_ARM_PITCH_SHORTEN,
     );
+
+    if (motion.enabled || motion.busy) {
+      const { frame } = motion;
+      frame.position.copy(positionRef.current);
+      frame.velocity.copy(velocityRef.current);
+      frame.verticalSpeed = verticalVelocityRef.current;
+      frame.grounded = groundedRef.current;
+      frame.sliding = slideMotionActive;
+      frame.crouched = crouchedRef.current;
+      // A jump out of a sprint is still one.
+      frame.sprinting = sprinting ||
+        (!groundedRef.current && sprintPressed && sprintEligible && movementProfile.allowSprint);
+      frame.aiming = adsRef.current;
+      frame.lean = leanTargetRef.current;
+      frame.aimYaw = yawRef.current;
+      frame.aimPitch = pitchRef.current;
+      frame.firstPerson = viewT > 0.5;
+      frame.viewDrop = traversalCameraDropRef.current;
+      if (motion.peeks(leanT)) {
+        // Only as far out as the eye has room.
+        fppClipEye.y = positionRef.current.y + motion.eyeHeight(fppClipEye.y - positionRef.current.y);
+        const nextHeight = positionRef.current.y + motion.nextEyeHeight(fppClipEye.y - positionRef.current.y);
+        findPeekRoom(fppClipEye, nextHeight, yawRef.current, velocityRef.current, motion.peekTravel, blockingVolumesRef.current, frame.room);
+      } else {
+        clearPeekRoom(motion.peekTravel, frame.room);
+      }
+      motion.step(motionKnows, delta);
+    }
 
     const armLenAdsTarget =
       activeWeapon === 'sniper'
@@ -2280,11 +2345,23 @@ export function usePlayerController({
       positionRef.current.z + orbitHorizontalDist * backZ + shoulder * rightZ,
     );
     if (Math.abs(leanT) > 0.001) {
-      const leanOffsetX = leanT * LEAN_CAMERA_OFFSET_X;
+      const leanOffsetX = leanT * leanTravel;
       fppCameraPos.x += cosCurrentYaw * leanOffsetX;
       fppCameraPos.z += -sinCurrentYaw * leanOffsetX;
       tppCameraPos.x += cosCurrentYaw * leanOffsetX;
       tppCameraPos.z += -sinCurrentYaw * leanOffsetX;
+    }
+
+    if (motion.enabled) {
+      motion.placeEye(
+        positionRef.current,
+        yawRef.current,
+        eyeHeight - fppFeedbackDrop,
+        leanT,
+        fppClipEye,
+        fppCameraPos,
+      );
+      fppCameraPos.addScaledVector(aimDir, FIRST_PERSON_CAMERA_FORWARD_OFFSET);
     }
 
     if (cameraEnabledRef.current) {
@@ -2309,7 +2386,7 @@ export function usePlayerController({
         positionRef.current.z,
       );
       if (Math.abs(leanT) > 0.001) {
-        const leanOffsetX = leanT * LEAN_CAMERA_OFFSET_X;
+        const leanOffsetX = leanT * leanTravel;
         clipEye.x += cosCurrentYaw * leanOffsetX;
         clipEye.z += -sinCurrentYaw * leanOffsetX;
       }
@@ -2327,25 +2404,27 @@ export function usePlayerController({
         camera.position.copy(tppCameraPos).lerp(clippedFpp, viewT);
       }
 
-      const adsFovSteps = adsFovGetterRef.current();
-      if (adsZoomIndexRef.current >= adsFovSteps.length || !adsRef.current) {
+      const zoomSteps = adsZoomStepsGetterRef.current();
+      if (adsZoomIndexRef.current >= zoomSteps.length || !mouseAdsHeldRef.current) {
         adsZoomIndexRef.current = 0;
       }
 
       if ('isPerspectiveCamera' in camera && camera.isPerspectiveCamera) {
-        const baseFov = fovRef.current;
-        const fallbackAdsFov = activeWeapon === 'sniper' ? SNIPER_ADS_FOV : RIFLE_ADS_FOV;
-        const adsFovTarget = adsFovSteps[adsZoomIndexRef.current] ?? fallbackAdsFov;
-        const targetFov =
-          THREE.MathUtils.lerp(baseFov, adsFovTarget, adsT) +
-          (adsRef.current ? 0 : SLIDE_FOV_BUMP * slideCameraBlend);
-        const perspectiveCamera = camera as THREE.PerspectiveCamera;
-        const nextFov = THREE.MathUtils.damp(
-          perspectiveCamera.fov,
-          targetFov,
+        hipFovRef.current = THREE.MathUtils.damp(
+          hipFovRef.current,
+          fovRef.current + (adsRef.current ? 0 : SLIDE_FOV_BUMP * slideCameraBlend),
           14,
           delta,
         );
+        adsZoomRef.current = stepAdsZoom(
+          adsZoomRef.current,
+          zoomSteps[adsZoomIndexRef.current] ?? 1,
+          adsRef.current,
+          adsT,
+          delta,
+        );
+        const perspectiveCamera = camera as THREE.PerspectiveCamera;
+        const nextFov = zoomedFov(hipFovRef.current, adsZoomRef.current);
         if (Math.abs(nextFov - perspectiveCamera.fov) > 0.01) {
           perspectiveCamera.fov = nextFov;
           perspectiveCamera.updateProjectionMatrix();
@@ -2356,7 +2435,7 @@ export function usePlayerController({
       lookAt.copy(camera.position).addScaledVector(aimDir, AIM_LOOK_DISTANCE);
       camera.lookAt(lookAt);
       if (Math.abs(leanT) > 0.001 && viewT > 0.95) {
-        camera.rotateZ(-leanT * LEAN_CAMERA_TILT);
+        camera.rotateZ(motion.enabled ? motion.roll(leanT) : -leanT * LEAN_CAMERA_TILT);
       }
       // A slight roll into the slide, first person only.
       if (slideCameraBlend > 0.001 && viewT > 0.5) {
@@ -2374,6 +2453,9 @@ export function usePlayerController({
         perspectiveCamera.fov = nextFov;
         perspectiveCamera.updateProjectionMatrix();
       }
+      // Play eases on from the menu camera's field of view.
+      hipFovRef.current = perspectiveCamera.fov;
+      adsZoomRef.current = 1;
     }
 
     const speed = planarSpeedRef.current;
@@ -2436,10 +2518,6 @@ export function usePlayerController({
     getViewModeLerp: () => viewModeLerpRef.current,
     isADS: () => adsRef.current,
     getAdsLerp: () => adsLerpRef.current,
-    getSniperZoom: () => {
-      const steps = adsFovGetterRef.current();
-      return (steps[0] ?? SNIPER_ADS_FOV) / (steps[adsZoomIndexRef.current] ?? steps[0] ?? SNIPER_ADS_FOV);
-    },
     isSprinting: () => sprintingRef.current,
     isSprintPressed: () => sprintPressedRef.current,
     isWalkPressed: () => walkPressedRef.current,
@@ -2483,16 +2561,11 @@ export function usePlayerController({
     },
     requestPointerLock: () => {
       userGestureCallbackRef.current();
-      requestLock(gl.domElement);
+      return requestLock(gl.domElement);
     },
-    releasePointerLock: () => {
-      if (document.pointerLockElement === gl.domElement) {
-        document.exitPointerLock();
-      }
-    },
-    hasPointerLock: () =>
-      pointerLockedRef.current || document.pointerLockElement === gl.domElement,
+    releasePointerLock: releasePointerCapture,
     setPose: (position, yawRadians, pitchRadians = spawnPitch) => {
+      motion.reset();
       positionRef.current.copy(position);
       resolvedXZRef.current.set(position.x, position.z);
       velocityRef.current.set(0, 0);
@@ -2515,6 +2588,7 @@ export function usePlayerController({
       pendingMouseRef.current.set(0, 0);
       adsRef.current = false;
       adsLerpRef.current = 0;
+      adsZoomRef.current = 1;
       crouchedRef.current = false;
       crouchLerpRef.current = 0;
       crouchCameraLerpRef.current = 0;
@@ -2527,6 +2601,7 @@ export function usePlayerController({
       leanLerpRef.current = 0;
       sprintPressedRef.current = false;
       walkPressedRef.current = false;
+      walkToggledRef.current = false;
       movementTierRef.current = 'jog';
       shootAlignUntilRef.current = 0;
       runFacingPhaseRef.current = 'off';
@@ -2569,6 +2644,7 @@ export function usePlayerController({
       };
     },
     teleport: (position, yawRadians, pitchRadians) => {
+      motion.reset();
       positionRef.current.copy(position);
       resolvedXZRef.current.set(position.x, position.z);
       velocityRef.current.set(0, 0);
@@ -2781,23 +2857,31 @@ function dampAngle(
   return normalizeAngle(current + next);
 }
 
+/**
+ * Look speed (radians per mouse count). Aiming divides it by the zoom on
+ * screen, so a hand movement covers the same distance on screen at every
+ * zoom; the player's ADS multipliers go on top (1 = exactly that).
+ */
 function resolveLookSensitivity(
   sensitivity: AimSensitivitySettings,
   activeWeapon: WeaponKind,
-  adsActive: boolean,
+  adsT: number,
+  zoom: number,
 ) {
   const baseMultiplier = clamp(sensitivity.look, 0.01, 5);
-  const adsMultiplier = adsActive
-    ? clamp(
-        activeWeapon === 'sniper'
-          ? sensitivity.sniperAds
-          : sensitivity.rifleAds,
-        0.01,
-        5,
-      )
-    : 1;
+  const adsMultiplier = THREE.MathUtils.lerp(
+    1,
+    clamp(
+      activeWeapon === 'sniper'
+        ? sensitivity.sniperAds
+        : sensitivity.rifleAds,
+      0.01,
+      MAX_ADS_MULTIPLIER,
+    ),
+    adsT,
+  );
   const verticalMultiplier = clamp(sensitivity.vertical, 0.1, 3);
-  const horizontal = LOOK_SENSITIVITY * baseMultiplier * adsMultiplier;
+  const horizontal = (LOOK_SENSITIVITY * baseMultiplier * adsMultiplier) / zoom;
 
   return {
     horizontal,
