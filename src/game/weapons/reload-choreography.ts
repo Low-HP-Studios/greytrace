@@ -623,12 +623,15 @@ export type ReloadInput = {
 const RELEASE_MS = 180;
 /** A pose this small (ReloadFrame.weight) is simply dropped. */
 const RELEASE_MIN_WEIGHT = 0.02;
+/** A reload that had to wait for the one before it catches up over this share of its time. */
+const CATCH_UP_SHARE = 0.3;
 
 /**
  * Follows the weapon's reload, evaluates its plan into `frame` and collects
  * the cues crossed since the last update. A reload that ends early
  * (cancelled) is let go over RELEASE_MS, with no more cues, and only then the
- * frame goes inactive. One that completes flushes its remaining cues.
+ * frame goes inactive. One that completes flushes its remaining cues. A new
+ * reload of a gun that came straight back up waits for that, then catches up.
  */
 export class ReloadChoreographer {
   readonly frame: ReloadFrame = createReloadFrame();
@@ -637,6 +640,8 @@ export class ReloadChoreographer {
   private lastProgress = 0;
   /** When the reload being let go was cut short, or null. */
   private releasedAtMs: number | null = null;
+  /** How far the reload had come when it could start here (0: it did not wait). */
+  private lateBy = 0;
 
   /**
    * `input` is the raised gun's reload, or null when it is not the gun in the
@@ -652,29 +657,30 @@ export class ReloadChoreographer {
       if (completedSerial === this.serial) this.collectCues(this.lastProgress, 1.0001);
       this.releasedAtMs = nowMs;
     }
-    if (!active) {
-      const released = this.releasedAtMs === null ? 1 : (nowMs - this.releasedAtMs) / RELEASE_MS;
-      if (this.plan && released < 1) evaluateReloadPlan(this.plan, this.lastProgress, frame);
-      if (!this.plan || released >= 1 || frame.weight < RELEASE_MIN_WEIGHT) {
-        this.plan = null;
-        this.releasedAtMs = null;
-        frame.active = false;
-      } else {
+    const waited = this.releasedAtMs !== null;
+    if (this.plan && this.releasedAtMs !== null) {
+      const released = (nowMs - this.releasedAtMs) / RELEASE_MS;
+      evaluateReloadPlan(this.plan, this.lastProgress, frame);
+      if (released < 1 && frame.weight >= RELEASE_MIN_WEIGHT) {
         releaseReloadFrame(frame, smooth(clamp01(released)));
+        return frame;
       }
-      return frame;
-    }
-    if (this.releasedAtMs !== null) {
       this.plan = null;
       this.releasedAtMs = null;
     }
+    if (!active) {
+      frame.active = false;
+      return frame;
+    }
 
+    let t = clamp01(input.progress);
     if (!this.plan) {
       this.plan = getReloadPlan(getReloadStyle(input.weaponId!), input.empty, input.roundsToLoad);
       this.serial = input.serial;
       this.lastProgress = -1;
+      this.lateBy = waited ? t : 0;
     }
-    const t = clamp01(input.progress);
+    if (this.lateBy > 0) t -= this.lateBy * (1 - smooth(clamp01((t - this.lateBy) / CATCH_UP_SHARE)));
     frame.active = true;
     frame.weaponId = input.weaponId;
     evaluateReloadPlan(this.plan, t, frame);
