@@ -46,7 +46,11 @@ import {
   SceneFramePacer,
 } from "./runtime/FrameRateControl";
 import { FrameMeterDriver } from "./runtime/FrameMeterDriver";
+import { LabHud } from "../hud/LabHud";
 import { PlaygroundHud } from "../hud/PlaygroundHud";
+import { INTERNAL_CONTENT } from "../internal";
+import { LabController } from "./lab/LabController";
+import { LabStatic } from "./lab/LabStatic";
 import { PlaygroundBots } from "./playground/PlaygroundBots";
 import { PlaygroundController } from "./playground/PlaygroundController";
 import { PlaygroundDrones } from "./playground/PlaygroundDrones";
@@ -382,6 +386,14 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
               phase={presentation.phase}
               spawnSection={spawnSectionFor(practiceMap.id)}
             />
+            {INTERNAL_CONTENT
+              ? (
+                <>
+                  <LabStatic keybinds={settings.keybinds} />
+                  <LabController runtimeRef={runtimeRef} enabled={isPlaying && gameplayInputEnabled} />
+                </>
+              )
+              : null}
           </>
         )
         : null}
@@ -440,6 +452,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
     </Canvas>
     <PlaygroundHud />
+    {INTERNAL_CONTENT ? <LabHud /> : null}
     </>
   );
 }));

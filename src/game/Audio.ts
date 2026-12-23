@@ -1042,8 +1042,8 @@ export class AudioManager {
   }
 
   /**
-   * Synthesized playground cues (no sound files): course checkpoint, finish
-   * and fall, a drone breaking apart (a short crackle and falling chirp), a
+   * Synthesized playground cues (no sound files): checkpoint, finish and a
+   * missed gate of the lab's course, a drone breaking apart (a short crackle and falling chirp), a
    * section powering up or down (a rising or falling sweep) and an option
    * plate click.
    */
