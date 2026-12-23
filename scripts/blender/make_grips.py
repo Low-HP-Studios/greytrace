@@ -5,11 +5,13 @@ in the game, on the gun's own surface once, here, and writes the result as fixed
 game only plays them back, so the fingers never move by themselves.
 
     blender --background --python scripts/blender/make_grips.py -- [--gun wren,forge] [--body m,f]
-        [--views DIR] [--no-write] [--check] [--stale] [--jobs N] [--cache DIR]
+        [--views DIR] [--no-write] [--check] [--stale] [--keep] [--jobs N] [--cache DIR]
 
 A hold with a fault (Grip.faults) is refused: nothing is written for that gun and the exit code is 1.
 --check solves again and compares with the committed poses; --stale only lists the guns whose model
-or description changed since. --views renders each hold from six sides: always look at them.
+or description changed since. --keep is for a rebuild that left the held parts alone: it lays the
+committed poses on the new models and keeps them if they still fit, because solving again may end in
+another hold that is just as good. --views renders each hold from six sides: always look at them.
 
 Output: src/game/weapons/grips/<body>.json, and grips/made.json (what each was made from).
 """
@@ -31,7 +33,7 @@ import numpy as np  # noqa: E402
 from grips.glb import Glb, matrix_quat, quat_matrix  # noqa: E402
 from grips.hand import FINGERS, Hand  # noqa: E402
 from grips.solid import Solid  # noqa: E402
-from grips.solve import Grip  # noqa: E402
+from grips.solve import MAX_INSIDE_MM, MAX_OFF_MM, MAX_TRIGGER_MM, Grip  # noqa: E402
 from grips import specs  # noqa: E402
 from gt_blender import script_args  # noqa: E402
 
@@ -129,6 +131,43 @@ def solve(gun, body, hands, scale, cache):
     return out
 
 
+def keep(gun, body, entry, cache):
+    """What is wrong with a committed hold on the gun as it is now; empty if it still fits."""
+    hands, _ = hands_of(body)
+    spec = specs.for_body(gun, body)
+    parts, _ = Glb(gun_file(gun)).parts()
+    everything = np.concatenate([*parts.values(), *(specs.prism(*f) for f in spec.get("fill", ()))])
+    out = []
+
+    def posed(hand, side, trigger=None):
+        fingers = np.reshape(entry[side]["fingers"], (-1, 4)).copy()
+        if trigger is not None:
+            at = FINGERS.index("Index") * 3
+            fingers[at:at + 3] = np.reshape(trigger, (3, 4))
+        wrist = np.eye(4)
+        wrist[:3, :3], wrist[:3, 3] = quat_matrix(entry[side]["turn"]) * hand.size, entry[side]["wrist"]
+        return hand.skin(hand.chain(wrist, dict(zip(hand.bones[1:], map(quat_matrix, fingers)))))
+
+    for side in ("right", "left"):
+        hand = hands[side]
+        box = spec.get(f"box_{side}", spec["box"])
+        skin = posed(hand, side)
+        far = solid_of(gun, everything, *box, cache).at(skin) * 1000
+        if side == "left" and spec.get("over_right"):
+            far = np.minimum(far, Solid(posed(hands["right"], "right")[hands["right"].faces], *box).at(skin) * 1000)
+        deepest = -np.sort(far[hand.skin_only])[2]
+        off = {name: np.sort(far[hand.pads[name]])[:5].mean() for name, weight in spec[side]["touch"].items() if weight >= 0.8}
+        worst = max(off, key=off.get)
+        print(f"[grips] {body} {gun} {side}: {deepest:.1f} mm inside, {worst} {off[worst]:.1f} mm off")
+        out += [f"{side} hand: {deepest:.1f} mm inside"] if deepest > MAX_INSIDE_MM else []
+        out += [f"{side} hand: {worst} {off[worst]:.1f} mm off"] if off[worst] > MAX_OFF_MM else []
+    pad = posed(hands["right"], "right", entry["trigger"])[hands["right"].pads["Index3"]].mean(0)
+    x, y, z = (pad - trigger_blade(parts)) * 1000
+    miss = np.linalg.norm([x, max(0, y - 3) + min(0, y + 9), z])
+    out += [f"trigger pad {miss:.1f} mm off"] if miss > MAX_TRIGGER_MM else []
+    return out
+
+
 def record(hand, grip, pulled=False):
     return {"wrist": short(grip.bones(grip.x)[0][:3, 3]), "turn": short(matrix_quat(grip.rotation(grip.x))),
             "fingers": quats(hand, grip.angles(grip.x, pulled))}
@@ -214,6 +253,7 @@ def main():
     p.add_argument("--no-write", action="store_true")
     p.add_argument("--check", action="store_true")
     p.add_argument("--stale", action="store_true")
+    p.add_argument("--keep", action="store_true")
     p.add_argument("--part", help="internal: solve one gun on one body into this file")
     a = p.parse_args(script_args())
     work = [(gun, body) for gun in filter(None, a.gun.split(",")) for body in a.body.split(",")]
@@ -226,6 +266,18 @@ def main():
         old = [f"{gun}-{body}" for gun, body in work if made.get(f"{gun}-{body}") != made_from(gun, body)]
         print("[grips] to make again:", ", ".join(old) or "none")
         sys.exit(1 if old else 0)
+
+    if a.keep:
+        bad = 0
+        for gun, body in work:
+            wrong = keep(gun, body, json.loads(read(os.path.join(POSES, f"{BODIES[body][0]}.json")))[gun], a.cache)
+            bad += bool(wrong)
+            if not wrong and not a.no_write:
+                made[f"{gun}-{body}"] = made_from(gun, body)
+            print(f"[grips] {'MAKE AGAIN' if wrong else 'kept'}: {gun} on {body}", "; ".join(wrong))
+        if not a.no_write:
+            write(MADE, made)
+        sys.exit(1 if bad else 0)
 
     results = in_parts(work, a)
     bad = 0

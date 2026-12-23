@@ -164,8 +164,11 @@ class Hand:
         """Bone matrices in the gun's frame, (17, 4, 4) with the forearm last. `fore`: the way from elbow to wrist."""
         hand = np.eye(4)
         hand[:3, :3], hand[:3, 3] = rotation * self.size, wrist
+        return self.chain(hand, self.locals(angles), fore)
+
+    def chain(self, hand, turns, fore=None):
+        """`pose` from the hand bone's matrix and the fingers' local rotations."""
         world = {self.bones[0]: hand}
-        turns = self.locals(angles)
         for f in FINGERS:
             above = hand
             for i in (1, 2, 3):

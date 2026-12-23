@@ -419,6 +419,8 @@ blender --background --python scripts/blender/make_grips.py -- --stale
 
 - Run it for a gun after every rebuild of its GLB, and for all guns after a change to a body's mesh, rig or height.
   `--stale` lists the guns that need it.
+- `--keep` is for a rebuild that left the held parts alone, such as new sights: it lays the committed poses on the new
+  models and keeps them if they still fit. Solving again may end in another hold that is just as good.
 - A hold with a fault is refused: nothing is written and the exit code is 1. Change the description, not the limits.
 - `--check` solves everything again and compares it with the committed poses (all 13 guns: 3 to 4 minutes with `--jobs 6`).
 - Look at every picture of `--views` before you commit.
