@@ -50,7 +50,8 @@ head and torso turns out while `posing` is true and plays the steps `takeFootste
 - Out to the right in first person the left shoulder comes round to a long gun, further for
   a reload (`scene/runtime/peek-shoulders.ts`). Otherwise the gun has to come back past the
   eye to stay in that hand. The picture is drawn without that shoulder (`armFade` in
-  `fp-body.ts`, as down the sights): it would stand in the left of the view.
+  `fp-body.ts`, as down the sights): it would stand in the left of the view. Down the sights
+  the gun cannot come back at all, so that shoulder tips after the hand (`tipShoulderToReach`).
 - The keys are eased in every frame (`stepKeys`), also while the clips have the body, and the
   eye's peek, tilt and crouch come from there both ways. A peek held into a vault or let go
   on landing goes on as anywhere else.

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getChestFrame, type StanceSkeleton } from "./weapon-stance";
+import { getChestFrame, type GunHandTargets, type StanceSkeleton } from "./weapon-stance";
 
 /**
  * First person with our own body motion: out to the right the chest tips over
@@ -27,6 +27,13 @@ export const PEEK_MAX_PULL = 0.4;
 /** By this far out (0-1) the shoulder is all out of the picture. */
 const SHOULDER_GONE_AT = 0.5;
 
+/** The left wrist's way from the shoulder (share of the arm) past which the shoulder tips after it. */
+const TIP_REACH = 0.95;
+const TIP_MAX = THREE.MathUtils.degToRad(16);
+
+const _shoulder = new THREE.Vector3();
+const _elbow = new THREE.Vector3();
+const _arm = new THREE.Vector3();
 const _position = new THREE.Vector3();
 const _scale = new THREE.Vector3();
 const _axis = new THREE.Vector3();
@@ -49,9 +56,40 @@ export function turnShouldersInPeek(skeleton: StanceSkeleton, out: number, reloa
   const { chest } = skeleton;
   if (!chest?.parent || out < 1e-4 || !getChestFrame(skeleton, _position, _chest)) return;
   _axis.set(0, 1, 0).applyQuaternion(_chest);
-  _turn.setFromAxisAngle(_axis, -(PEEK_TURN + RELOAD_TURN * reload) * out);
+  turnChest(chest, _turn.setFromAxisAngle(_axis, -(PEEK_TURN + RELOAD_TURN * reload) * out));
+}
+
+/**
+ * Down the sights the gun is fixed on the eye. The chest has turned about the
+ * vertical by then (`turnChestForReach`); out in a peek a long fore grip can
+ * still be too far down. The left shoulder tips towards it for the rest.
+ */
+export function tipShoulderToReach({ chest, left }: StanceSkeleton, targets: GunHandTargets): void {
+  if (!chest?.parent || !left || !targets.hasLeft) return;
+  let most = TIP_MAX;
+  for (let pass = 0; pass < 3; pass += 1) {
+    _shoulder.setFromMatrixPosition(left.upper.matrixWorld);
+    _elbow.setFromMatrixPosition(left.fore.matrixWorld);
+    const length = _shoulder.distanceTo(_elbow) + _elbow.distanceTo(_position.setFromMatrixPosition(left.hand.matrixWorld));
+    _arm.copy(targets.leftWrist).sub(_shoulder);
+    const short = _arm.length() - length * TIP_REACH;
+    if (short <= 0) return;
+    // About the axis on which the shoulder moves straight at the hand.
+    _axis.copy(_shoulder).sub(_position.setFromMatrixPosition(chest.matrixWorld)).cross(_arm.normalize());
+    const lever = _axis.length();
+    if (lever < 0.02) return;
+    const angle = Math.min(short / lever, most);
+    turnChest(chest, _turn.setFromAxisAngle(_axis.divideScalar(lever), angle));
+    most -= angle;
+    if (most < 1e-5) return;
+  }
+}
+
+/** `turn`: in the world. */
+function turnChest(chest: THREE.Bone, turn: THREE.Quaternion): void {
+  if (!chest.parent) return;
   chest.matrixWorld.decompose(_position, _bone, _scale);
   chest.parent.matrixWorld.decompose(_position, _parent, _scale);
-  chest.quaternion.copy(_parent).invert().multiply(_turn).multiply(_bone);
+  chest.quaternion.copy(_parent).invert().multiply(turn).multiply(_bone);
   chest.updateMatrixWorld(true);
 }
