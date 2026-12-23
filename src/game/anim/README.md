@@ -39,7 +39,10 @@ head and torso turns out while `posing` is true and plays the steps `takeFootste
   0.2 s, both ways. Over a vault the view stays low while the feet go up (`viewDrop`), from
   the first frame on, and the first-person body goes down with it until it is over. Its
   hanging legs are kept over the ground it comes down on (`keepFeetUp`, `foot-floor.ts`),
-  and so is what is left of them in the 0.2 s after, low in a slide too.
+  and so is what is left of them in the 0.2 s after, low in a slide too. The lift comes and
+  goes with the clips' share of the pose, or the knee would kick in one frame.
+- Out of a slide into a vault the tilt goes in 0.2 s, but the dip in 0.05 s (`slideDip`): any
+  longer and the eye goes through the top edge of the cover.
 - A peek only goes as far as the eye has room (`scene/runtime/peek-room.ts`): 14 cm stay
   free to every wall, in every frame. The eased lean itself is held there, so eye, head and
   gun agree. The player's way over the next 0.2 s is worked out from his speed, the keys and
@@ -168,7 +171,7 @@ Only one of the two may write the bones of a character in a frame.
   frame; for 0.2 s, after each update and before the gun is placed, turn every bone from the
   kept rotation to the new one with a share going 1 to 0. Before the clips move the bones
   again, put back what they wrote themselves. `PlayerMotion` does this. Feet slide in that time,
-  and may go into the floor: `keepFeetOverFloor` bends such a leg until its foot is out.
+  and may go into the floor: `keepFootOverFloor` bends such a leg until its foot is out.
 
 ## Cost
 
