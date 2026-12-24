@@ -42,12 +42,12 @@ const GUN_PART_PROFILES: Partial<Record<WeaponId, Partial<GunPartProfile>>> = {
   // Ejection port 96-166 mm, carrier 64-178 mm.
   forge: { boltTravel: 0.045, handTravel: 0.07 },
   // Charging slot 90-150 mm, knob at 142: about 47 mm free.
-  viper: { boltTravel: 0.032 },
-  hush: { boltTravel: 0.032 },
+  viper: { boltTravel: 0.032, handTravel: 0.044 },
+  hush: { boltTravel: 0.032, handTravel: 0.045 },
   // Port 112-172 mm, charging slot 100-190 mm.
-  tally: { boltTravel: 0.045 },
+  tally: { boltTravel: 0.045, handTravel: 0.07 },
   // Rear port -182 to -118 mm, filled by the bolt.
-  arc: { boltTravel: 0.045 },
+  arc: { boltTravel: 0.045, handTravel: 0.06 },
   // Port 18-58 mm, knob slot 8-66 mm.
   lancer: { boltTravel: 0.028, handTravel: 0.042 },
   // Feed port 110-170 mm.
@@ -415,11 +415,12 @@ export class GunPartAnimator {
         back = recoilCycle(since, cycleMs) * profile.boltTravel;
         if (since >= cycleMs * BOLT_BACK_SHARE) {
           back = Math.max(back, (reload ? reload.parts.bolt : standing ? standing.bolt : 0) * profile.handTravel);
+          lift = reload ? reload.parts.boltLift : standing ? standing.boltLift : 0;
         }
       }
       slideBack(parts.bolt, back);
       slideBack(parts.charge, reload ? reload.parts.bolt * profile.handTravel : 0);
-      if (rig.boltLift > 0) rotateAbout(parts.bolt, Z_AXIS, -lift * rig.boltLift);
+      if (rig.boltLift !== 0) rotateAbout(parts.bolt, Z_AXIS, -lift * rig.boltLift);
     }
 
     // Pump: racked after each shot; after the last one only by its reload, also
