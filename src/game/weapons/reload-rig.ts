@@ -57,12 +57,15 @@ const CRANE_SWING_DEG = 80;
 const COVER_OPEN_DEG = 70;
 
 const _local = new THREE.Matrix4();
+const HIDDEN_BELOW = 0.01;
+const FULL_SIZE = new THREE.Vector3(1, 1, 1);
 
 /** The node's transform relative to `root` from the rest pose (local matrices up the chain). */
 function restMatrixToRoot(node: THREE.Object3D, root: THREE.Object3D) {
   const out = new THREE.Matrix4();
   for (let n: THREE.Object3D | null = node; n && n !== root; n = n.parent) {
-    _local.compose(n.position, n.quaternion, n.scale);
+    // The models hide a part that only a reload shows by its scale.
+    _local.compose(n.position, n.quaternion, n.scale.x < HIDDEN_BELOW ? FULL_SIZE : n.scale);
     out.premultiply(_local);
   }
   return out;
