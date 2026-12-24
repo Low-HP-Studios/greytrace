@@ -5,7 +5,7 @@ import {
 } from "./state";
 import { stepMovement } from "./step";
 import { MOVE } from "./tuning";
-import { canStand, faceAhead, length, lerp, type MoveWorld } from "./world";
+import { canStand, faceAhead, groundAt, length, lerp, type MoveWorld } from "./world";
 
 const TICK_S = 1 / TICK_HZ;
 /** Closer to the end of a tick than this is the end: float error (ms). */
@@ -24,6 +24,9 @@ export type MoveButton = "forward" | "back" | "left" | "right" | "sprint" | "cro
 export type MoveSettings = Pick<MoveInput,
   "walk" | "peek" | "aim" | "fire" | "aimShare" | "freeHands" | "crouchToggle" |
   "walkScale" | "jogScale" | "sprintScale" | "crouchScale">;
+
+/** How far an edge goes on from a place on it, seen by who comes at it, and how deep the block is (metres). */
+export type EdgeRoom = { left: number; right: number; depth: number };
 
 /** Where the player is for this picture, and everything others need to know. Read only, used again. */
 export type MovementView = {
@@ -75,7 +78,12 @@ export type MovementView = {
     ageS: number;
     /** Time to a touch that is coming, or -1 (seconds, at most 0.15). */
     comingS: number;
+    /** Its top is open for a climb. */
+    canClimb: boolean;
+    edge: EdgeRoom;
   };
+  /** The last kick: since when (seconds, large if never), the place on the face and the way out of it. */
+  kick: { ageS: number; x: number; z: number; nx: number; nz: number };
   over: {
     active: boolean;
     /** 0 to 1 while the feet rise, 1 on the way on. */
@@ -91,6 +99,9 @@ export type MovementView = {
     handZ: number;
     nx: number;
     nz: number;
+    edge: EdgeRoom;
+    /** The ground under the player now (metres in the world): where he comes down if he goes across. */
+    floorY: number;
   };
   /** The left hand is on a wall or an edge. The right one always keeps the gun. */
   leftHandBusy: boolean;
@@ -102,12 +113,33 @@ const createView = (): MovementView => ({
   bodyHeight: MOVE.stand, runUp: 0, sprinting: false, airS: 0,
   slide: { active: false, pushed: false, ageS: 0, speed: 0, yaw: 0 },
   slideReady: { ready: true, startedAtMs: 0, durationMs: 0, remainingMs: 0 },
-  wall: { touching: false, climbing: false, nx: 0, nz: 0, x: 0, y: 0, z: 0, ageS: 0, comingS: -1 },
+  wall: {
+    touching: false, climbing: false, nx: 0, nz: 0, x: 0, y: 0, z: 0, ageS: 0, comingS: -1, canClimb: false,
+    edge: { left: 0, right: 0, depth: 0 },
+  },
+  kick: { ageS: 1e9, x: 0, z: 0, nx: 0, nz: 0 },
   over: {
     active: false, rise: 0, riseS: 0, height: 0, onto: false, yaw: 0, handX: 0, handY: 0, handZ: 0, nx: 0, nz: 0,
+    edge: { left: 0, right: 0, depth: 0 }, floorY: 0,
   },
   leftHandBusy: false,
 });
+
+/** The edge of a box's face with the normal (nx, nz) on both sides of (x, z). */
+function readEdge(world: MoveWorld, box: number, nx: number, nz: number, x: number, z: number, out: EdgeRoom) {
+  const { minX, maxX, minZ, maxZ } = world.boxes[box];
+  if (Math.abs(nx) > Math.abs(nz)) {
+    // Out of a face toward +X he looks along -X: his left is +Z.
+    out.left = nx > 0 ? maxZ - z : z - minZ;
+    out.right = maxZ - minZ - out.left;
+    out.depth = maxX - minX;
+  } else {
+    // Out of a face toward +Z he looks along -Z: his left is -X.
+    out.left = nz > 0 ? x - minX : maxX - x;
+    out.right = maxX - minX - out.left;
+    out.depth = maxZ - minZ;
+  }
+}
 
 /** The parts of the state that are blended for the picture. */
 type Drawn = { x: number; y: number; z: number; vx: number; vy: number; vz: number; soft: number };
@@ -157,6 +189,8 @@ export class MovementSim {
   private lastYaw = 0;
   /** The view was put somewhere: no speed from the way there. */
   private placed = true;
+  /** When the last kick was (seconds on the clock of the state). */
+  private kickedAt = NEVER;
 
   constructor(public world: MoveWorld) {}
 
@@ -212,6 +246,7 @@ export class MovementSim {
   /** Spawn or teleport: stands still there with everything fresh. `keepKeys`: held keys and crouch stay. */
   reset(x: number, y: number, z: number, yaw: number, keepKeys = false) {
     if (!keepKeys) this.releaseButtons();
+    this.kickedAt = NEVER;
     placeState(this.state, x, y, z, keepKeys);
     this.state.events.count = 0;
     this.jumpView(yaw);
@@ -371,6 +406,7 @@ export class MovementSim {
     slideReady.remainingMs = slideReady.ready ? 0 : Math.max(0, this.originMs + state.readyAt * 1000 - nowMs);
 
     this.fillWall();
+    this.fillKick();
     const { over } = state;
     view.over.active = mode === "over";
     view.over.rise = view.over.active ? Math.min(1, (state.t - over.at) / over.riseS) : 0;
@@ -383,6 +419,10 @@ export class MovementSim {
     view.over.handZ = over.handZ;
     view.over.nx = over.nx;
     view.over.nz = over.nz;
+    if (view.over.active) readEdge(world, over.box, over.nx, over.nz, over.handX, over.handZ, view.over.edge);
+    // A thin top is no ground: this is what lies under it.
+    const floorY = groundAt(world, x, z, view.y, 0.05);
+    view.over.floorY = floorY > -Infinity ? floorY : world.lowest;
     view.leftHandBusy = view.over.active || view.wall.touching;
   }
 
@@ -399,6 +439,8 @@ export class MovementSim {
       wall.x = state.wall.x + state.vx * wall.ageS;
       wall.z = state.wall.z + state.vz * wall.ageS;
       wall.y = world.boxes[state.wall.box].maxY;
+      wall.canClimb = !world.boxes[state.wall.box].noClimb;
+      readEdge(world, state.wall.box, wall.nx, wall.nz, wall.x, wall.z, wall.edge);
       return;
     }
     const speed = speedOf(state);
@@ -410,5 +452,31 @@ export class MovementSim {
     wall.comingS = Math.max(0, hit.gap / speed);
     wall.nx = hit.nx;
     wall.nz = hit.nz;
+    // Straight at the face from where the body will be when it meets it, as in the touch itself.
+    const wayX = state.vx / speed;
+    const wayZ = state.vz / speed;
+    const off = (hit.edge - hit.gap) * -(wayX * hit.nx + wayZ * hit.nz);
+    wall.x = state.x + wayX * hit.gap - hit.nx * off;
+    wall.z = state.z + wayZ * hit.gap - hit.nz * off;
+    wall.y = world.boxes[hit.box].maxY;
+    wall.canClimb = !world.boxes[hit.box].noClimb;
+    readEdge(world, hit.box, hit.nx, hit.nz, wall.x, wall.z, wall.edge);
+  }
+
+  private fillKick() {
+    const { state, view: { kick } } = this;
+    const { items, count } = state.events;
+    for (let i = 0; i < count; i += 1) {
+      const event = items[i];
+      if (event.type !== "kicked") continue;
+      // The body touched the face, so that is as far off as the place of the touch was.
+      const gap = (event.x - state.wall.x) * event.nx + (event.z - state.wall.z) * event.nz;
+      this.kickedAt = event.t;
+      kick.x = event.x - event.nx * gap;
+      kick.z = event.z - event.nz * gap;
+      kick.nx = event.nx;
+      kick.nz = event.nz;
+    }
+    kick.ageS = state.t - this.kickedAt;
   }
 }

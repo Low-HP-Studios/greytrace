@@ -64,7 +64,8 @@ export class GripFingers {
 
   /**
    * One frame with `grip` in the hands. The weights are the arms' own; `trigger`:
-   * the index finger is on it; `reload`: a hand may be away on its own work, at the stations of `rig`.
+   * the index finger is on it; `reload`: a hand may be away on its own work, at the stations of `rig`;
+   * `planted`: the left hand is on a block, flat ("open") or hooked over its edge ("hook").
    */
   apply(
     grip: GunGrip,
@@ -74,12 +75,15 @@ export class GripFingers {
     reload: ReloadFrame | null,
     rig: GunReloadRig,
     dt: number,
+    planted: "open" | "hook" | null = null,
   ): void {
     const hold = this.fresh ? 1 : 1 - Math.exp(-dt / HOLD_SECONDS);
     const pull = this.fresh ? 1 : 1 - Math.exp(-dt / TRIGGER_SECONDS);
     this.fresh = false;
     const { Right, Left } = this.hands;
-    const left = (reload && this.shapeAway("Left", reload.left, reload, rig)) ?? grip.left.fingers;
+    const left = planted === "open"
+      ? this.shaper.get("Left", "open")
+      : (reload && !planted && this.shapeAway("Left", reload.left, reload, rig)) || grip.left.fingers;
     const right = reload && this.shapeAway("Right", reload.right, reload, rig);
     for (let i = 0; i < GRIP_JOINTS; i += 1) {
       const index = i - INDEX_JOINT;
@@ -105,6 +109,22 @@ export class GripFingers {
     if (!IK_DEBUG_ENABLED) return;
     const { Right, Left } = this.hands;
     recordJitterFrame(gun, right, left, Right.map(({ bone }) => bone), Left.map(({ bone }) => bone), dt);
+  }
+
+  /** Empty hands of the body motion, laid on by `weight`: loose fists, the left one flat on a block by `open`. */
+  loose(open: number, weight: number): void {
+    const fist = this.get("arc");
+    if (!fist) return;
+    this.fresh = false;
+    const { Right, Left } = this.hands;
+    const flat = this.shaper.get("Left", "open");
+    for (let i = 0; i < GRIP_JOINTS; i += 1) {
+      const index = i - INDEX_JOINT;
+      Left[i].pose.copy(fist.left.fingers[i]).slerp(flat[i], open);
+      Right[i].pose.copy(index >= 0 && index < 3 ? fist.trigger[index] : fist.right.fingers[i]);
+      lay(Left[i], weight);
+      lay(Right[i], weight);
+    }
   }
 
   /** Nothing in the hands: the clip or the motion has the fingers again. */

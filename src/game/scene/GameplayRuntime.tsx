@@ -1377,7 +1377,7 @@ export const GameplayRuntime = forwardRef<
         if (event.type === "landed") landed = true;
         else if (event.type === "padLaunched") jumpPadLaunchIndex = event.index;
         // After a drop the same slide goes on, and so does its sound.
-        else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide();
+        else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide(event.pushed);
       }
       if (presentation.phase === "playing" && gameplayInputEnabled) publishSlideWait(mover.view.slideReady);
       if (mover.fellOut) controller.teleport(spawnPositionVector, spawnYaw, spawnPitch);
@@ -2313,6 +2313,8 @@ export const GameplayRuntime = forwardRef<
     const pistolHeld = stanceGun !== null && !isShoulderedStance(stanceGun.stance);
     stanceBlend.pistolHeld = pistolHeld;
     playerMotion.pistol = pistolHeld;
+    playerMotion.gunBusy = Math.max(controller.getAdsLerp(), fireInputHeld ? 1 : 0);
+    playerMotion.handBusy = adsActive || weaponReload.active || switchState.active;
     const runAnimActive = nextAnimState === "rifleRun" ||
       nextAnimState === "rifleRunStart" ||
       nextAnimState === "rifleRunStop";
@@ -2447,6 +2449,12 @@ export const GameplayRuntime = forwardRef<
         -TRAVERSAL_GUN_DIP_RAD * traversalGunDip,
       );
       gunGroup.quaternion.premultiply(_traversalDipQuat);
+    }
+
+    if (mover && motionPosing && firstPerson && characterWeaponRef.current) {
+      playerMotion.parkour.carryGun(
+        characterWeaponRef.current, camera, displayedGun?.rig.muzzle?.length() ?? 0.5, controller.getAdsLerp(),
+      );
     }
 
     // ── Reload choreography: gun pose offset (here, before the arms are
@@ -2727,7 +2735,8 @@ export const GameplayRuntime = forwardRef<
           characterModelScale,
           handReload,
           _cameraForward,
-          1 - controller.getAdsLerp(),
+          // A left hand on the edge of a block needs no gun within its reach.
+          (1 - controller.getAdsLerp()) * (mover ? 1 - playerMotion.parkour.handShare : 1),
           _gunHandTargets,
           playerMotion.enabled ? PEEK_MAX_PULL : Infinity,
         );
@@ -2738,6 +2747,7 @@ export const GameplayRuntime = forwardRef<
           if (motionPosing) tipShoulderToReach(stanceSkeleton, _gunHandTargets);
         }
       }
+      if (mover && motionPosing) playerMotion.parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
       // Third person, the rifle clips bend the elbows for their own hold; a made one sets them.
       const keepClipElbows = !madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance)
         ? displayedGun.stance === "heavy" ? 0.3 : 1
@@ -2757,13 +2767,21 @@ export const GameplayRuntime = forwardRef<
       if (drawn && !pulledIn) drawnGunRef.current.keep(displayedGun, ikWeaponGroup, playerChar.position);
       const gripFingers = gripFingersRef.current;
       if (gripFingers && madeGrip) {
-        gripFingers.apply(madeGrip, stanceBlend.right, stanceBlend.left, onTrigger, handReload, displayedGun.parts.reload, clampedDelta);
+          gripFingers.apply(
+            madeGrip, stanceBlend.right, stanceBlend.left, onTrigger, handReload, displayedGun.parts.reload, clampedDelta,
+            playerMotion.parkour.fingers,
+          );
       } else gripFingers?.release();
       gripFingers?.record(displayedGun.rig.root, stanceSkeleton.right?.hand ?? null, stanceSkeleton.left?.hand ?? null, clampedDelta);
     } else {
       stanceBlend.right = 0;
       stanceBlend.left = 0;
-      gripFingersRef.current?.release();
+      if (mover && motionPosing && stanceSkeleton && !displayedGun) {
+        const { parkour } = playerMotion;
+        const own = 1 - playerMotion.keptShare;
+        parkour.placeFreeArms(stanceSkeleton, _gunHandTargets, characterModelScale, own);
+        gripFingersRef.current?.loose(parkour.handShare, own);
+      } else gripFingersRef.current?.release();
     }
 
     if (shots.length > 0) {
