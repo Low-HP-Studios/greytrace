@@ -2740,7 +2740,7 @@ export const GameplayRuntime = forwardRef<
           handReload,
           _cameraForward,
           // A left hand on the edge of a block needs no gun within its reach.
-          (1 - controller.getAdsLerp()) * (mover ? 1 - playerMotion.parkour.handShare : 1),
+          (1 - controller.getAdsLerp()) * (mover ? playerMotion.parkour.reachPull(switchState.lowered) : 1),
           _gunHandTargets,
           playerMotion.enabled ? PEEK_MAX_PULL : Infinity,
         );
@@ -2765,6 +2765,7 @@ export const GameplayRuntime = forwardRef<
         keepClipElbows,
         madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance) ? SHOULDERED_ELBOW_OUT : undefined,
       );
+      if (mover && motionPosing) playerMotion.parkour.keepHands(stanceSkeleton, displayedGun, firstPerson ? camera.position : null);
       // The gun's made finger poses; the right index on the trigger while it is in use.
       const onTrigger = !handReload && !switchState.active && stanceBlend.sprint < 0.5 &&
         (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);
@@ -2784,7 +2785,11 @@ export const GameplayRuntime = forwardRef<
         const { parkour } = playerMotion;
         const own = 1 - playerMotion.keptShare;
         parkour.placeFreeArms(stanceSkeleton, _gunHandTargets, characterModelScale, own);
-        gripFingersRef.current?.loose(parkour.handShare, own);
+        parkour.keepHands(stanceSkeleton, null, firstPerson ? camera.position : null);
+        // The arms are solved as they are for a gun: one drawn now has them at once.
+        stanceBlend.right = own;
+        stanceBlend.left = own;
+        gripFingersRef.current?.loose(parkour.handShare, own, clampedDelta);
       } else gripFingersRef.current?.release();
     }
 
