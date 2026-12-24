@@ -61,6 +61,6 @@ export const BINDING_ROWS: BindingDefinition[] = [
   { key: "unarmSlot", label: "Unarmed", hint: "Put the guns away" },
   { key: "unarm", label: "Unarmed, Second Key", hint: "Does the same" },
   { key: "reload", label: "Reload", hint: "Manual reload" },
-  { key: "inspect", label: "Inspect Gun", hint: "Look at it from both sides" },
+  { key: "inspect", label: "Inspect Gun", hint: "Look it over; it is ready at once" },
   { key: "reset", label: "Reset Targets", hint: "Practice reset" },
 ];
