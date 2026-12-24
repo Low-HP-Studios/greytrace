@@ -9,9 +9,9 @@
  *    things are: the magazine, a second one, a shell, a loader,
  *  - when each sound plays, and when the rounds count.
  *
- * Every gun has its plans in its own file next to this one; families.ts has the
- * plans that guns still share and pieces.ts the building blocks. Nothing here
- * knows three.js: the rules (Weapon.ts) read the same plans.
+ * Every gun has its plans in its own file next to this one, pieces.ts and
+ * pistol-pieces.ts what several of them use. Nothing here knows three.js: the
+ * rules (Weapon.ts) read the same plans.
  *
  * The gun's frame, in metres: +X its left, +Y up, +Z along the barrel, the
  * middle of the grip at the origin.

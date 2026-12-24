@@ -109,7 +109,7 @@ function tactical({ ms }: PlanNeed): Plan {
     .thing(MAG, b.at(1510), "track")
     .cue(b.at(1490), "magIn", { gain: 0.55, rate: 0.95 }).seated(b.at(1495))
     .push(b.at(1480), held(0, 1.5, 0, 0, 0.008, 0), 70, 220);
-  return backToGrip(b, b.at(1620), b.at(1880), "left").done(b.at(1960));
+  return backToGrip(b, b.at(1620), b.at(1880)).done(b.at(1960));
 }
 const PRESSED = held(58, 25, 3, -0.044, 0.068, -0.01);
 

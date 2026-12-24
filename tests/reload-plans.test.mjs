@@ -5,7 +5,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { GUN_RELOADS, getPlan } = await loadModule("/src/game/weapons/reloads/index.ts");
 const { getWeapon, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
 const plans = await loadModule("/src/game/weapons/reloads/plan.ts");
-const { throwOut, bringIn, seat, pull, backToGrip, tipped } = await loadModule("/src/game/weapons/reloads/pieces.ts");
+const { tipped } = await loadModule("/src/game/weapons/reloads/pieces.ts");
 const { GRIP, MAG, SPARE, NO_POSE, PARTS_AT_REST, PlanBuilder, held, evalPose, evalHand, evalScalar, evalThing, partsAt, isPouch } = plans;
 
 const wholeMs = (gun, rounds) => gun.reloadMs + (gun.reloadRoundMs ?? 0) * rounds;
@@ -160,31 +160,25 @@ test("a third-person inspect is smaller", () => {
   for (const [name, plan] of all()) if (plan.kind === "inspect") assert.ok(most(plan.body) < most(plan.view) * 0.7, name);
 });
 
-test("the pieces make a reload with two magazines, two poses and the right hand on a bolt", () => {
-  const drop = 0.1;
-  const b = new PlanBuilder("empty", 2000);
-  b.view(0, NO_POSE).view(0.12, held(10, 20, 10)).view(0.6, held(10, 20, 10)).view(0.72, held(-10, 5, 0)).view(0.88, held(-10, 5, 0)).view(1, NO_POSE);
-  throwOut(b, 0.1, { by: [-1, 1, 0], spin: [0, 0, 300] });
-  bringIn(b, { take: 0.2, go: 0.25, well: 0.5 }, { drop, node: SPARE });
-  b.left(0.05, 0.2, "chest");
-  seat(b, { from: 0.55, to: 0.62 }, { drop, node: SPARE });
-  backToGrip(b, 0.63, 0.7);
-  pull(b, { go: 0.68, grab: 0.74, back: 0.79, letGo: 0.82, home: 0.86 }, { station: "knob", hand: "right" });
-  backToGrip(b, 0.87, 0.95, "right");
-  const plan = b.done();
-  const thing = (node, t) => {
+test("an old magazine flies away while a new one comes, and the right hand works the bolt (the Pike)", () => {
+  const plan = GUN_RELOADS.pike.empty({ ms: 2300, rounds: 5, open: false });
+  const modesOf = (node) => {
     const track = plan.things.find((other) => other.node === node);
-    evalThing(track, t, plan.ms);
-    return track.state;
+    const modes = [];
+    for (let t = 0; t <= 1; t += 0.005) {
+      evalThing(track, t, plan.ms);
+      if (track.state.mode !== modes.at(-1)) modes.push(track.state.mode);
+    }
+    return modes;
   };
-  assert.deepEqual([thing(MAG, 0.05).mode, thing(MAG, 0.2).mode, thing(MAG, 0.4).mode, thing(MAG, 0.7).mode], ["track", "thrown", "hidden", "track"]);
-  assert.ok(Math.abs(thing(MAG, 0.2).sinceMs - 200) < 1e-6);
-  assert.deepEqual([thing(SPARE, 0.1).mode, thing(SPARE, 0.4).mode, thing(SPARE, 0.6).mode, thing(SPARE, 0.7).mode], ["hidden", "hand", "track", "hidden"]);
-  assert.equal(handAt(plan.right, 0.8).to, "knob");
-  assert.equal(handAt(plan.left, 0.8).to, GRIP);
-  assert.equal(evalScalar(plan.parts.bolt, 0.8), 1);
-  assert.equal(plan.seats.length, 1);
-  assert.equal(plan.pushes.length, 1);
+  assert.deepEqual(modesOf(MAG), ["track", "thrown", "hidden", "track"]);
+  assert.deepEqual(modesOf(SPARE), ["hidden", "hand", "track", "hidden"]);
+  const [seat] = plan.seats;
+  const open = plan.parts.bolt.find((key) => key.v === 1).t;
+  assert.equal(handAt(plan.right, open).to, "handle");
+  assert.equal(handAt(plan.right, seat).to, GRIP);
+  assert.equal(evalScalar(plan.parts.bolt, seat), 1);
+  assert.equal(evalScalar(plan.parts.bolt, 1), 0);
 });
 
 test("the gun moves through a key that is on its way, stops at one where it turns round, and never goes past one", () => {
