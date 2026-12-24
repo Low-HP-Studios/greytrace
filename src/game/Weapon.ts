@@ -10,6 +10,8 @@ import {
 } from './weapons/catalog';
 import { hipRingAt, pelletReach, reloadDurationMs, returnDelayMs, shotKick } from './weapons/gun-rules';
 import type { RecoilKick } from './weapons/recoil-spring';
+import { getPlan } from './weapons/reloads';
+import type { Plan } from './weapons/reloads/plan';
 
 /** Handling class of a gun ('rifle' or 'sniper'); the model is chosen by weapon id. */
 export type WeaponKind = WeaponModelKind;
@@ -63,19 +65,39 @@ export type WeaponLoadoutState = {
   slotB: WeaponSlotState;
 };
 
-export type WeaponReloadKind = 'empty' | 'tactical';
+/**
+ * 'empty': started with an empty magazine (needs the bolt or slide worked),
+ * 'tactical': with rounds left, 'action': only the bolt or slide, after a reload
+ * of an empty gun was stopped with the rounds already in.
+ */
+export type WeaponReloadKind = 'empty' | 'tactical' | 'action';
+
+/** What the gun in a slot needs before it can fire; `open`: its bolt already stands open. */
+export type WeaponNeed = Readonly<{ kind: 'empty' | 'action'; open: boolean }>;
+/** Asked for every frame, so the four there are are made once. */
+const NEEDS: Record<WeaponNeed['kind'], { open: WeaponNeed; closed: WeaponNeed }> = {
+  empty: { open: { kind: 'empty', open: true }, closed: { kind: 'empty', open: false } },
+  action: { open: { kind: 'action', open: true }, closed: { kind: 'action', open: false } },
+};
 
 export type WeaponReloadState = {
   active: boolean;
   weaponKind: WeaponKind | null;
   weaponId: WeaponId | null;
+  /** 0-1 of the reload's plan (weapons/reloads). */
   progress: number;
   remainingMs: number;
-  /** 'empty': started with an empty magazine (needs the bolt or slide worked); else 'tactical'. */
   kind: WeaponReloadKind;
+  /** The gun was empty: 'empty' or 'action'. */
   empty: boolean;
   /** Rounds this reload loads (the Breach loads shell by shell). */
   roundsToLoad: number;
+  /** The time of the whole reload, also for an 'action', which takes only the end of it. */
+  wholeMs: number;
+  /** The bolt already stood open when it began. */
+  open: boolean;
+  /** Left out of the reload's plan, because a click stopped it (null: nothing). */
+  skip: { from: number; to: number } | null;
   /** Increments with every reload started; tells reloads apart for cue tracking. */
   serial: number;
 };
@@ -131,6 +153,23 @@ const LAST_ROUND_LOOK_MS = 200;
 /** Dry-fire clicks are at least this far apart. */
 const DRY_FIRE_MIN_INTERVAL_MS = 150;
 
+type Reload = {
+  slot: WeaponSlotId;
+  weaponId: WeaponId;
+  weaponKind: WeaponKind | null;
+  kind: WeaponReloadKind;
+  plan: Plan;
+  wholeMs: number;
+  startedAtMs: number;
+  untilMs: number;
+  /** Rounds it loads, and how often some of them have counted already. */
+  rounds: number;
+  seated: number;
+  open: boolean;
+  /** Left out of the plan, because a click stopped it. */
+  skip: { from: number; to: number } | null;
+};
+
 const INACTIVE_RELOAD: WeaponReloadState = Object.freeze({
   active: false,
   weaponKind: null,
@@ -140,6 +179,9 @@ const INACTIVE_RELOAD: WeaponReloadState = Object.freeze({
   kind: 'tactical',
   empty: false,
   roundsToLoad: 0,
+  wholeMs: 0,
+  open: false,
+  skip: null,
   serial: 0,
 });
 
@@ -196,17 +238,17 @@ export class WeaponSystem {
   /** This switch began with empty hands. */
   private switchFromUnarmed = false;
 
-  private reloadSlot: WeaponSlotId | null = null;
-  private reloadWeaponKind: WeaponKind | null = null;
-  private reloadStartedAtMs = 0;
-  private reloadUntilMs = 0;
-  private reloadAmmoToLoad = 0;
-  private reloadWeaponId: WeaponId | null = null;
-  private reloadEmpty = false;
+  private reload: Reload | null = null;
+  /** The last round is fired: also with new ones in, the gun needs its bolt, slide or pump worked before it fires. */
+  private actionLeft: Record<WeaponSlotId, boolean> = { slotA: false, slotB: false };
+  /** A reload that was stopped had opened the bolt. */
+  private leftOpen: Record<WeaponSlotId, boolean> = { slotA: false, slotB: false };
   private reloadSerial = 0;
   private completedReloadSerial = 0;
   private autoReloadAtMs = 0;
 
+  /** The press that is still down stopped a reload: let go, it is no shot. */
+  private pressStoppedReload = false;
   private dryFirePressPending = false;
   /** An automatic gun ran dry with the trigger held: click once at this time. */
   private dryFireRunOutAtMs: number | null = null;
@@ -233,12 +275,20 @@ export class WeaponSystem {
     this.triggerHeld = true;
     this.triggerPressPending = true;
     this.triggerPressedAtMs = nowMs;
-    this.dryFirePressPending = true;
+    // The Breach is loaded shell by shell: a click ends that and does not click
+    // dry. One that comes after it is a click like any other.
+    const stoppable = this.isReloading(nowMs) && this.reload?.plan.stop && !this.reload.skip;
+    this.dryFirePressPending = !stoppable;
+    this.pressStoppedReload = stoppable ? this.stopReload(nowMs) : false;
   }
 
   /** The trigger went up. A click still waiting for the gun stays buffered. */
   releaseTrigger() {
     this.triggerHeld = false;
+    if (this.pressStoppedReload) {
+      this.pressStoppedReload = false;
+      this.triggerPressPending = false;
+    }
     this.dryFireRunOutAtMs = null;
   }
 
@@ -361,7 +411,9 @@ export class WeaponSystem {
       maxPacks: RESERVE_MAGAZINES,
       packAmmo: definition.magazine,
     });
-    if (this.reloadSlot === slotId) {
+    this.actionLeft[slotId] = false;
+    this.leftOpen[slotId] = false;
+    if (this.reload?.slot === slotId) {
       this.cancelReload();
     }
   }
@@ -424,13 +476,7 @@ export class WeaponSystem {
   }
 
   private cancelReload() {
-    this.reloadWeaponKind = null;
-    this.reloadWeaponId = null;
-    this.reloadSlot = null;
-    this.reloadStartedAtMs = 0;
-    this.reloadUntilMs = 0;
-    this.reloadAmmoToLoad = 0;
-    this.reloadEmpty = false;
+    this.reload = null;
   }
 
   private isSwitching(nowMs: number) {
@@ -539,33 +585,72 @@ export class WeaponSystem {
     }
   }
 
-  private applyPendingReloadCompletion(nowMs: number) {
-    if (
-      !this.reloadWeaponKind ||
-      !this.reloadSlot ||
-      nowMs < this.reloadUntilMs
-    ) {
+  /** 0-1 of the reload's plan, past the part a click left out. */
+  private planProgress({ plan, startedAtMs, skip }: Reload, nowMs: number) {
+    const t = clamp01((nowMs - startedAtMs) / Math.max(1, plan.ms));
+    return skip && t > skip.from ? Math.min(1, t + skip.to - skip.from) : t;
+  }
+
+  /** The rounds count as they go in; at the end the gun is ready. */
+  private stepReload(nowMs: number) {
+    const { reload } = this;
+    if (!reload) {
       return;
     }
-
-    const slot = this.getSlotById(this.reloadSlot);
-    if (slot.hasWeapon && slot.weaponKind === this.reloadWeaponKind) {
-      const needed = Math.max(0, slot.maxMagAmmo - slot.magAmmo);
-      const availableReserve = slot.infiniteReserveAmmo
-        ? this.reloadAmmoToLoad
-        : slot.reserveAmmo;
-      const load = Math.min(needed, this.reloadAmmoToLoad, availableReserve);
-      if (load > 0) {
-        slot.magAmmo = Math.min(slot.maxMagAmmo, slot.magAmmo + load);
-        slot.reserveAmmo = slot.infiniteReserveAmmo
-          ? slot.maxReserveAmmo
-          : Math.max(0, slot.reserveAmmo - load);
-        this.setSlotById(this.reloadSlot, slot);
-      }
+    const t = nowMs >= reload.untilMs ? 1 : this.planProgress(reload, nowMs);
+    const { seats, opensAt, workedAt } = reload.plan;
+    while (reload.kind !== 'action' && reload.seated < seats.length && t >= seats[reload.seated]) {
+      const seat = seats[reload.seated];
+      reload.seated += 1;
+      if (reload.skip && seat > reload.skip.from && seat < reload.skip.to) continue;
+      this.loadRounds(reload.slot, seats.length > 1 ? 1 : reload.rounds);
     }
-
+    if (opensAt !== null && t >= opensAt) {
+      this.leftOpen[reload.slot] = true;
+    }
+    if (workedAt !== null && t >= workedAt) {
+      this.actionLeft[reload.slot] = false;
+      this.leftOpen[reload.slot] = false;
+    }
+    if (nowMs < reload.untilMs) {
+      return;
+    }
+    this.actionLeft[reload.slot] = false;
+    this.leftOpen[reload.slot] = false;
     this.completedReloadSerial = this.reloadSerial;
     this.cancelReload();
+  }
+
+  private loadRounds(slotId: WeaponSlotId, rounds: number) {
+    const slot = this.getSlotById(slotId);
+    const needed = Math.max(0, slot.maxMagAmmo - slot.magAmmo);
+    const load = Math.min(needed, rounds, slot.infiniteReserveAmmo ? rounds : slot.reserveAmmo);
+    if (load <= 0) {
+      return;
+    }
+    slot.magAmmo += load;
+    slot.reserveAmmo = slot.infiniteReserveAmmo ? slot.maxReserveAmmo : slot.reserveAmmo - load;
+    this.setSlotById(slotId, slot);
+  }
+
+  /** Ends the running reload after the shell in the hand. False if there is nothing to leave out. */
+  private stopReload(nowMs: number): boolean {
+    this.stepReload(nowMs);
+    const { reload } = this;
+    if (!reload?.plan.stop) {
+      return false;
+    }
+    const { stop } = reload.plan;
+    const t = this.planProgress(reload, nowMs);
+    const index = stop.after.findIndex((moment) => moment >= t);
+    const from = stop.after[index];
+    const to = stop.to[index];
+    if (index < 0 || from >= to) {
+      return false;
+    }
+    reload.skip = { from, to };
+    reload.untilMs -= (to - from) * reload.plan.ms;
+    return true;
   }
 
   private resetSpray() {
@@ -641,12 +726,13 @@ export class WeaponSystem {
     this.followMagazine(this.slotA);
     this.followMagazine(this.slotB);
     this.applyPendingSwitch(nowMs);
-    this.applyPendingReloadCompletion(nowMs);
+    this.stepReload(nowMs);
 
     const raisedSlotId = this.raisedSlot;
     const activeSlot = this.resolveRaisedSlotState();
     const definition = this.resolveRaisedDefinition();
     const reloading = this.isReloading(nowMs);
+    const empty = !activeSlot || !raisedSlotId || activeSlot.magAmmo <= 0 || this.actionLeft[raisedSlotId];
 
     // Dry fire: a trigger press on an empty magazine or during a reload
     // clicks once (an empty magazine still starts the reload below). An
@@ -654,9 +740,9 @@ export class WeaponSystem {
     const pressed = this.dryFirePressPending;
     this.dryFirePressPending = false;
     if (activeSlot && definition && !this.isSwitching(nowMs)) {
-      const dry = reloading || activeSlot.magAmmo <= 0;
+      const dry = reloading || empty;
       // A click the buffer will turn into a shot is not a dry one.
-      const readySoon = reloading && this.reloadUntilMs - nowMs < CLICK_BUFFER_MS;
+      const readySoon = this.reload !== null && this.reload.untilMs - nowMs < CLICK_BUFFER_MS;
       if (pressed && dry && !readySoon) {
         this.emitDryFire(nowMs, definition.id);
       }
@@ -671,9 +757,9 @@ export class WeaponSystem {
       !this.isSwitching(nowMs) &&
       activeSlot &&
       definition &&
-      activeSlot.magAmmo <= 0 &&
+      empty &&
       nowMs >= this.autoReloadAtMs &&
-      (activeSlot.infiniteReserveAmmo || activeSlot.reserveAmmo > 0)
+      (activeSlot.magAmmo > 0 || activeSlot.infiniteReserveAmmo || activeSlot.reserveAmmo > 0)
     ) {
       this.beginReload(nowMs);
       return shotEvents;
@@ -683,7 +769,7 @@ export class WeaponSystem {
       return shotEvents;
     }
 
-    if (activeSlot.magAmmo <= 0 || this.rechamberUntilMs > nowMs) {
+    if (empty || this.rechamberUntilMs > nowMs) {
       return shotEvents;
     }
 
@@ -726,6 +812,8 @@ export class WeaponSystem {
         if (definition.fireMode === 'auto' && this.triggerHeld) {
           this.dryFireRunOutAtMs = this.nextShotAtMs[raisedSlotId];
         }
+        this.actionLeft[raisedSlotId] = true;
+        this.leftOpen[raisedSlotId] = false;
         this.autoReloadAtMs = shotAtMs + LAST_ROUND_LOOK_MS;
         break;
       }
@@ -884,7 +972,7 @@ export class WeaponSystem {
   }
 
   beginReload(nowMs: number): boolean {
-    this.applyPendingReloadCompletion(nowMs);
+    this.stepReload(nowMs);
     this.applyPendingSwitch(nowMs);
 
     const slotId = this.raisedSlot;
@@ -896,47 +984,74 @@ export class WeaponSystem {
       return false;
     }
 
-    const need = Math.max(0, slot.maxMagAmmo - slot.magAmmo);
-    if (need <= 0 || (!slot.infiniteReserveAmmo && slot.reserveAmmo <= 0)) {
+    const missing = Math.max(0, slot.maxMagAmmo - slot.magAmmo);
+    const need = this.getNeed(slotId);
+    if (need?.kind !== 'action' && (missing <= 0 || (!slot.infiniteReserveAmmo && slot.reserveAmmo <= 0))) {
       return false;
     }
 
-    this.reloadSlot = slotId;
-    this.reloadWeaponKind = slot.weaponKind;
-    this.reloadWeaponId = slot.weaponId;
-    this.reloadEmpty = slot.magAmmo <= 0;
+    const kind = need?.kind ?? 'tactical';
+    // What is left of a stopped reload takes as long as in a whole one.
+    const rounds = kind === 'action'
+      ? slot.maxMagAmmo
+      : slot.infiniteReserveAmmo
+      ? missing
+      : Math.min(missing, slot.reserveAmmo);
+    const wholeMs = reloadDurationMs(getWeapon(slot.weaponId), rounds);
+    const open = need?.open ?? false;
+    const plan = getPlan(slot.weaponId, kind, { ms: wholeMs, rounds, open });
     this.reloadSerial += 1;
-    this.reloadAmmoToLoad = slot.infiniteReserveAmmo
-      ? need
-      : Math.min(need, slot.reserveAmmo);
-    this.reloadStartedAtMs = nowMs;
-    this.reloadUntilMs = nowMs + reloadDurationMs(getWeapon(slot.weaponId), this.reloadAmmoToLoad);
+    this.reload = {
+      slot: slotId,
+      weaponId: slot.weaponId,
+      weaponKind: slot.weaponKind,
+      kind,
+      plan,
+      wholeMs,
+      startedAtMs: nowMs,
+      untilMs: nowMs + plan.ms,
+      rounds,
+      seated: 0,
+      open,
+      skip: null,
+    };
     this.resetSpray();
     return true;
   }
 
+  /** What the gun in this slot needs before it can fire, also how it is left if its reload is stopped now. Null: nothing. */
+  getNeed(slotId: WeaponSlotId): WeaponNeed | null {
+    const { weaponId, magAmmo } = this.getSlotById(slotId);
+    if (!weaponId || (magAmmo > 0 && !this.actionLeft[slotId])) {
+      return null;
+    }
+    return NEEDS[magAmmo > 0 ? 'action' : 'empty'][this.leftOpen[slotId] ? 'open' : 'closed'];
+  }
+
   getReloadState(nowMs: number): WeaponReloadState {
-    if (this.reloadUntilMs <= nowMs || this.reloadWeaponKind === null) {
+    this.stepReload(nowMs);
+    const { reload } = this;
+    if (!reload) {
       return INACTIVE_RELOAD;
     }
-
-    const duration = Math.max(1, this.reloadUntilMs - this.reloadStartedAtMs);
-    const elapsed = Math.max(0, nowMs - this.reloadStartedAtMs);
     return {
       active: true,
-      weaponKind: this.reloadWeaponKind,
-      weaponId: this.reloadWeaponId,
-      progress: Math.min(1, elapsed / duration),
-      remainingMs: Math.max(0, this.reloadUntilMs - nowMs),
-      kind: this.reloadEmpty ? 'empty' : 'tactical',
-      empty: this.reloadEmpty,
-      roundsToLoad: this.reloadAmmoToLoad,
+      weaponKind: reload.weaponKind,
+      weaponId: reload.weaponId,
+      progress: this.planProgress(reload, nowMs),
+      remainingMs: reload.untilMs - nowMs,
+      kind: reload.kind,
+      empty: reload.kind !== 'tactical',
+      roundsToLoad: reload.rounds,
+      wholeMs: reload.wholeMs,
+      open: reload.open,
+      skip: reload.skip,
       serial: this.reloadSerial,
     };
   }
 
   isReloading(nowMs: number) {
-    return this.reloadUntilMs > nowMs;
+    return this.reload !== null && this.reload.untilMs > nowMs;
   }
 
   getFireState(nowMs: number): WeaponFireState {
@@ -957,7 +1072,7 @@ export class WeaponSystem {
       return { blocked: true, reason: "sniperRechamber" };
     }
 
-    if (active.magAmmo <= 0) {
+    if (active.magAmmo <= 0 || (this.raisedSlot && this.actionLeft[this.raisedSlot])) {
       return { blocked: true, reason: "empty" };
     }
 
@@ -1034,6 +1149,9 @@ export class WeaponSystem {
     this.cutBolt = null;
     this.clearSwitchState();
     this.cancelReload();
+    this.actionLeft = { slotA: false, slotB: false };
+    this.leftOpen = { slotA: false, slotB: false };
+    this.pressStoppedReload = false;
     this.dryFirePressPending = false;
     this.dryFireRunOutAtMs = null;
     this.dryFireEvents.length = 0;

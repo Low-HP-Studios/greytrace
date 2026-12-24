@@ -62,6 +62,7 @@ import {
 
 type PlayerAction =
   | 'unarm'
+  | 'inspect'
   | 'reload'
   | 'reset'
   | 'equipRifle'
@@ -1127,6 +1128,9 @@ export function usePlayerController({
       }
       if (event.code === bindings.reload && !event.repeat) {
         actionCallbackRef.current('reload');
+      }
+      if (event.code === bindings.inspect && !event.repeat) {
+        actionCallbackRef.current('inspect');
       }
       if (
         event.code === bindings.reset &&

@@ -107,6 +107,21 @@ test("3 empties the hands in old saves too, unless the player uses it for someth
   assert.equal(old(undefined).unarmSlot, "Digit3");
 });
 
+test("inspect gets the first free key of F, Y, U and I in old saves, once", () => {
+  const old = (keybinds, keybindsVersion = 2) => parsePersistedSettings({ keybindsVersion, settings: { keybinds } }).settings.keybinds;
+  assert.equal(old(undefined).inspect, "KeyF");
+  assert.equal(old({ jump: "KeyF" }).inspect, "KeyY");
+  assert.deepEqual([old({ jump: "KeyF", crouch: "KeyY" }).inspect, old({ jump: "KeyF", crouch: "KeyY" }).jump], ["KeyU", "KeyF"]);
+  assert.equal(old({ jump: "KeyF", crouch: "KeyY", unarm: "KeyU" }).inspect, "KeyI");
+  assert.equal(old({ jump: "KeyF", crouch: "KeyY", unarm: "KeyU", reset: "KeyI" }).inspect, "", "no key, rather than one that does two things");
+  // Walk moves off Ctrl first and may take F itself.
+  const moved = old({ walkModifier: "ControlLeft", jump: "KeyZ" }, 1);
+  assert.deepEqual([moved.walkModifier, moved.inspect], ["KeyF", "KeyY"]);
+  assert.equal(old({ walkModifier: "ControlLeft" }, 2).walkModifier, "ControlLeft", "chosen again since: stays");
+  assert.equal(old({ inspect: "KeyF", jump: "KeyF" }, SETTINGS_VERSIONS.keybindsVersion).inspect, "KeyF", "the player's own choice");
+  assert.equal(old({ inspect: "" }, SETTINGS_VERSIONS.keybindsVersion).inspect, "");
+});
+
 describe("in the browser's storage", () => {
   let stored;
 

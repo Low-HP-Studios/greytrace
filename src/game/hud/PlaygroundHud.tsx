@@ -7,11 +7,12 @@ import {
   getPlaygroundHud,
   subscribePlaygroundHud,
 } from "../scene/playground/playground-store";
+import { KeyPrint } from "./KeyPrint";
 import "./playground-hud.css";
 
 /**
  * Playground overlay: short toasts, and the help list (H): which areas are on,
- * the gun rack and bot settings. Reads the playground store.
+ * the gun rack, the key to inspect the gun and the bot settings. Reads the playground store.
  */
 
 /** Same colours as the plates in the world: lit while the area is on. */
@@ -21,7 +22,8 @@ function areaState(id: PlaygroundAreaId, sections: { range: boolean; bots: boole
   if (id === "lab") return null;
   return sections[id] ? "on" : "off";
 }
-export function PlaygroundHud() {
+
+export function PlaygroundHud({ inspectKey }: { inspectKey: string }) {
   const hud = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud);
   const [, forceToastRefresh] = useState(0);
 
@@ -64,6 +66,14 @@ export function PlaygroundHud() {
               <span className="pg-hud__key">B</span>
               Guns
             </div>
+            {inspectKey === ""
+              ? null
+              : (
+                <div className="pg-hud__row">
+                  <span className="pg-hud__key"><KeyPrint code={inspectKey} /></span>
+                  Inspect gun
+                </div>
+              )}
             <div className="pg-hud__row">
               <span className="pg-hud__key">N</span>
               Bot difficulty: {BOT_DIFFICULTIES[hud.botDifficulty].label}

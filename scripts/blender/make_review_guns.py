@@ -51,7 +51,7 @@ ROLES = [
     "upper", "lower", "handguard", "rail", "rail_hg", "barrel", "muzzle", "steel", "small",
     "knob", "stock", "cheek", "butt", "grip", "grip_tex", "mag", "mag_base", "trigger",
     "accent", "cavity", "handstop", "slide", "frame", "dot", "body", "mount", "rubber", "sight",
-    "eyepiece", "edge",
+    "eyepiece", "edge", "inside", "brass", "bullet",
 ]
 MI = {r: i for i, r in enumerate(ROLES)}
 
@@ -138,6 +138,10 @@ def style_defs(style):
                              wear_rough=-0.08, wear_metal=0.4, grain=0.015, bevel=0.3)
     roles["edge"] = dict(color=srgb("#7c838c"), rough=0.4, metal=0.35, wear=srgb("#9aa1aa"), wear_amt=0.2,
                          wear_rough=-0.05, wear_metal=0.4, grain=0.0, bevel=0.1)
+    # What a reload shows: the inside of ports and wells (dark metal, not a black hole), and the ammunition.
+    roles["inside"] = metal("#1f2226", rough=0.6, wear="#3f4247", wear_amt=0.2, metallic=0.5, bevel=0.6)
+    roles["brass"] = metal("#a5854f", rough=0.34, wear="#d0b888", wear_amt=0.35, metallic=1.0, bevel=0.3)
+    roles["bullet"] = metal("#8a4a2b", rough=0.4, wear="#b9795a", wear_amt=0.25, metallic=1.0, bevel=0.3)
     roles["knob"] = with_(m2, pattern="ribs_u", pitch=2.2, depth=0.3)
     if style == "b":
         roles["rubber"] = with_(p1, bevel=2.2)          # olive buttons tie the optic to the furniture
@@ -288,13 +292,21 @@ def _steps(c, rnd):
     return [(0.0, c), (c, 0.0)]
 
 
-def prism(poly, x0, x1, mat, c=0.0, c0=None, c1=None, rnd=False):
+def prism(poly, x0, x1, mat, c=0.0, c0=None, c1=None, rnd=False, ease=None):
     """Extrude a (u, v) outline from x0 to x1. c chamfers the outline edge at either end
-    (c0/c1 per end); rnd turns the chamfer into a three-step round."""
+    (c0/c1 per end); rnd turns the chamfer into a three-step round. ease: {corner: share}, how much
+    of the chamfer a corner gets; where the outline is narrow the chamfers of its two sides would cross."""
+
+    def ring(ins):
+        out = inset(poly, ins)
+        for i, share in (ease or {}).items():
+            out[i] = inset(poly, ins * share)[i]
+        return out
+
     c0 = c if c0 is None else c0
     c1 = c if c1 is None else c1
-    rings = [(x0 + dx, inset(poly, ins)) for dx, ins in _steps(c0, rnd)]
-    rings += [(x1 - dx, inset(poly, ins)) for dx, ins in reversed(_steps(c1, rnd))]
+    rings = [(x0 + dx, ring(ins)) for dx, ins in _steps(c0, rnd)]
+    rings += [(x1 - dx, ring(ins)) for dx, ins in reversed(_steps(c1, rnd))]
     s = Solid()
     n = len(poly)
     for (xa, pa), (xb, pb) in zip(rings, rings[1:]):
@@ -430,6 +442,9 @@ class Gun:
         self.sockets = {}
         self.pivots = {}
         self.hinges = {}          # empty name -> (position, [child parts]): a pivot node the parts hang from
+        self.parents = {}         # part -> the part (or hinge) it moves with
+        self.copies = {}          # part name -> (part whose mesh it shows, position)
+        self.hidden = set()       # parts only a reload shows: exported at HIDDEN_SCALE
         self.glass = None         # optics: (outline in (x, v), u, whether one sees through it), the glass at the eye
         self.lenses = []          # scopes: [(radius, u, axis height)], the lens at the front
         self.fp_eye = None        # authoring (x, u, v) of the first-person still's camera
@@ -449,6 +464,86 @@ class Gun:
     def hinge(self, name, x, u, v, *children):
         """An empty at (x, u, v) that the given parts are parented to, so the game can swing them on it."""
         self.hinges[name] = (P(x, u, v), list(children))
+        for child in children:
+            self.parents[child] = name
+
+    def child(self, part, parent, x, u, v, hidden=False):
+        """`part` has its origin at (x, u, v) and moves with `parent`."""
+        self.pivot(part, x, u, v)
+        self.parents[part] = parent
+        if hidden:
+            self.hidden.add(part)
+
+    def copy(self, part, source, parent, x, u, v, hidden=False):
+        """Another node with the mesh of `source`: the same triangles and texture, its origin at (x, u, v)."""
+        self.copies[part] = (source, P(x, u, v))
+        self.child(part, parent, x, u, v, hidden)
+
+
+# The scale of a part that is not there until a reload brings it: every viewer hides it without knowing about it,
+# and the game shows it by setting the scale to 1 (it hides a magazine the same way, gun-parts.ts).
+HIDDEN_SCALE = 1e-4
+
+
+# ---------------------------------------------------------------- what a reload shows
+
+def cartridge(x, u, v, length, r, rifle=True, segs=12):
+    """A round along the barrel with its base at u; a rifle round has a shoulder, a pistol round a blunt nose."""
+    neck, waist = (r * 0.6, 0.66) if rifle else (r * 0.97, 0.7)
+    prof = [(0, 0), (0, r * 0.42), (0, r), (1.6, r), (2.4, r * 0.84), (3.4, r), (length * waist, r * 0.96)]
+    mats = ["bullet"] + ["brass"] * 5
+    if rifle:
+        prof += [(length * 0.73, neck), (length * 0.8, neck)]
+        mats += ["brass", "brass"]
+        nose = [(length * 0.8, neck * 0.94), (length * 0.9, neck * 0.7), (length * 0.97, neck * 0.32), (length, 0)]
+    else:
+        nose = [(length * waist, neck * 0.92), (length * 0.86, neck * 0.82), (length * 0.96, neck * 0.5), (length, 0)]
+    prof += nose
+    mats += ["brass"] + ["bullet"] * (len(nose) - 1)
+    return lathe("u", x, v, [(u + t, q) for t, q in prof], segs, "brass", mats=mats)
+
+
+def mag_feed(g, body, u0, u1, top, hw, r, length, mat, rifle=True, lean=0.0):
+    """The open top of a magazine `body`: hollow, a follower, two feed lips, and the next two rounds as `part_mag_rounds`,
+    a child of `part_mag` that the game hides when the magazine is empty. u0, u1: rear and front of the top edge;
+    `lean`: how far the magazine runs forward for each mm up."""
+    def box(a, b, lo, hi):
+        return [(a + lean * lo, top + lo), (b + lean * lo, top + lo), (b + lean * hi, top + hi), (a + lean * hi, top + hi)]
+
+    g.add("part_mag", boolean(body, [prism(box(u0 + 1.6, u1 - 1.8, -15, 5), -hw + 1.3, hw - 1.3, "inside")]))
+    g.add("part_mag", prism(box(u0 + 2.2, u1 - 2.4, -13.5, -11), -hw + 1.8, hw - 1.8, "mag_base", c=0.6))
+    grip_at = (u0 + 1.0, u0 + (u1 - u0) * 0.62)
+    lip = [(hw - 0.2, top - 3.5), (hw - 0.2, top - 0.6), (hw - 1.4, top + 0.6), (r * 0.62, top + r * 0.55), (r * 0.62, top + r * 0.55 - 1.0),
+           (hw - 1.9, top - 0.9), (hw - 1.9, top - 3.5)]
+    for side in (lip, mirrored(lip)):
+        g.add("part_mag", loft_c(side, *grip_at, 0.3, mat))
+    first, second = (1.6, -2.4) if rifle else (0.0, 0.0)
+    R = "part_mag_rounds"
+    g.add(R, cartridge(first, u0 + 2.4, top - r * 0.62, length, r, rifle, 10))
+    g.add(R, cartridge(second, u0 + 2.4 - lean * r * 1.7, top - r * 2.3, length, r, rifle, 10))
+    g.child(R, "part_mag", 0, u0 + 2.4, top)
+
+
+def chamber(g, cv, u, r, bore):
+    """The rear end of the barrel, seen through an open port: a steel ring round a dark bore."""
+    g.add("body", lathe("u", 0, cv, [(u + 9, 0), (u + 7, 0), (u + 7, bore), (u + 0.7, bore), (u, bore + 0.7), (u, r), (u + 9, r)], 20, "steel",
+                        mats=["inside", "inside", "inside", "steel", "steel", "steel"]))
+
+
+def bolt_body(cv, u0, u1, r, segs=18):
+    """A bolt with a waist and a finished face at the front: recessed, with a firing pin hole and an extractor on the right."""
+    a = u0 + (u1 - u0) * 0.5
+    b = max(a + 8, u1 - 26)
+    prof = [(u0, 0), (u0, r - 0.6), (u0 + 0.6, r), (a, r), (a + 1.6, r - 1.3), (b, r - 1.3), (b + 1.6, r), (u1 - 7, r), (u1 - 6.4, r - 0.8),
+            (u1 - 5.4, r - 0.8), (u1 - 4.8, r), (u1 - 0.6, r), (u1, r - 0.6), (u1, r * 0.66), (u1 - 1.4, r * 0.62), (u1 - 1.4, 1.1), (u1 - 3, 1.1), (u1 - 3, 0)]
+    mats = ["steel"] * 14 + ["steel", "inside", "inside"]
+    claw = prism(rect(u1 - 13, u1 + 0.3, cv - 1.9, cv + 1.9, c=0.6), -r - 0.5, -r * 0.62, "small", c0=0.4, c1=0)
+    return [lathe("u", 0, cv, prof, segs, "steel", mats=mats), claw]
+
+
+def raceway(cv, r, u0, u1):
+    """Cutter: the round channel a bolt runs in."""
+    return lathe("u", 0, cv, [(u0, r + 0.5), (u1, r + 0.5)], 18, "inside")
 
 
 # ---------------------------------------------------------------- iron sights
@@ -590,6 +685,9 @@ def bracket_sights(g, rail_top, u):
     """Lancer, the Brackets: square brackets left and right, and a post for the three bars of its burst."""
     s = IronSight(g, rail_top + 14 * PISTOL_SIGHTS, 14, scale=PISTOL_SIGHTS)
     s.at("rear").foot(6.5, -22)
+    # The brackets fold down on their foot: their own part, hinged where they stand on it.
+    s.on = "part_sight_rear_leaf"
+    g.child(s.on, "part_sight_rear", 0, -22 + ORIGIN[0], s.line - 12.4 * s.k)
     s.sec([(5.8, -13), (8.2, -13), (8.2, 4.6), (5.8, 4.6), (5.8, 3.7), (7.3, 3.7), (7.3, -10), (5.8, -10)], -23.5, -20.5, c=0.2, both_sides=True)
     s.eye(-22)
     z = u - ORIGIN[0]
@@ -730,8 +828,10 @@ def build_forge(o):
     up = prism([(0, -20), (0, 15), (13, 30), (230, 30), (230, -20)], -20, 20, "upper", c=3)
     pocket = prism([(24, -12), (84, -12), (92, -4), (92, 8), (30, 8), (24, 2)], 18.8, 26, "upper")
     up = boolean(up, [
-        prism(rect(96, 166, -5, 15, c=2.5), -26, -7, "cavity"),            # ejection port (right)
-        prism(rect(118, 216, 9.5, 15.5, c=2), 17, 26, "cavity"),           # charging slot (left)
+        prism(rect(96, 166, -5, 15, c=2.5), -26, 0, "inside"),            # ejection port (right)
+        raceway(4, 10.5, 20, 177),
+        prism(rect(110, 170, -30, 2), -7.5, 7.5, "inside"),                # to the magazine
+        prism(rect(118, 216, 9.5, 15.5, c=2), 8, 26, "inside"),            # charging slot (left)
         *both(pocket),
         prism(rect(176, 222, -12, 2, c=3), -26, -18.8, "upper"),           # small pocket right front
     ])
@@ -745,12 +845,18 @@ def build_forge(o):
         g.add(B, both(prism(rect(22, 190, -16.4, -14.8), 19.6, 20.4, "accent")))
 
     # Bolt carrier seen through the port.
-    g.add("part_bolt", lathe("u", 0, 4, [(64, 10.5), (120, 10.5), (122, 9.2), (150, 9.2), (152, 10.5), (178, 10.5)], 16, "steel"))
+    g.add("part_bolt", bolt_body(4, 64, 167.5, 10.5))
+    chamber(g, 4, 168, 11, 6.4)
+    g.add("part_round", cartridge(0, 166.4, 4, 57, 5.8))
+    g.child("part_round", "part_bolt", 0, 166.4, 4, hidden=True)
     g.pivot("part_bolt", 0, 64, 4)
 
     # Charging handle (left), selector, bolt catch, mag release.
-    g.add(B, prism(rect(195, 213, 9.8, 15.2, c=1.5), 17.5, 21, "small", c0=0, c1=1))
-    g.add(B, lathe("x", 204, 12.5, [(19, 3.2), (21, 3.2), (21.5, 5.6), (34, 5.6), (35.5, 4.2), (35.5, 0)], 12, "knob"))
+    CH = "part_charge"
+    g.add(CH, prism(rect(191, 213, 9.8, 15.2, c=1.5), 12, 21, "small", c0=0, c1=1))
+    g.add(CH, prism(rect(150, 194, 10.4, 14.6, c=0.8), 11.5, 16, "steel", c=0.5))
+    g.pivot(CH, 28, 204, 12.5)
+    g.add(CH, lathe("x", 204, 12.5, [(19, 3.2), (21, 3.2), (21.5, 5.6), (34, 5.6), (35.5, 4.2), (35.5, 0)], 12, "knob"))
     sel = lathe("x", 38, -31, [(15, 5.6), (18.4, 5.6), (19.2, 4.8), (19.2, 0)], 12, "small")
     g.add(B, sel, sel.mirror_x())
     g.add(B, prism([(33, -34.6), (58, -33), (59.5, -31), (58, -29), (33, -27.4)], 18.6, 21.2, "small", c0=0, c1=1))
@@ -762,7 +868,7 @@ def build_forge(o):
     # Lower receiver with magazine well.
     low = prism([(4, -18), (180, -18), (180, -74), (183, -80), (102, -80), (100, -74), (100, -52), (96, -46), (8, -46), (2, -40)],
                 -16, 16, "lower", c=2.5)
-    low = boolean(low, [prism(rect(106, 174, -95, -26), -11.5, 11.5, "cavity")])
+    low = boolean(low, [prism(rect(106, 174, -95, -10), -11.5, 11.5, "inside")])
     g.add(B, low)
     plate = prism([(120, -27), (177.5, -27), (177.5, -73), (179.5, -77.5), (120, -77.5)], 15.5, 18.3, "lower", c0=0, c1=1.3)
     plate = boolean(plate, [prism(rect(128, 170, -60, -55, c=1.5), 17.4, 20, "lower"),
@@ -788,7 +894,10 @@ def build_forge(o):
     # Magazine.
     mag = prism([(108, -28), (172, -28), (172, -80), (176, -150), (185, -204), (121, -211), (112, -150), (108, -80)],
                 -10.5, 10.5, "mag", c=1.5)
-    g.add("part_mag", mag)
+    mag_feed(g, mag, 108, 172, -28, 10.5, 5.8, 57, "mag")
+    # The catch behind the magazine: pushed forward to rock it out.
+    g.add("part_mag_catch", prism(strip([(103.5, -78), (102, -86), (98, -94)], 3.4), -5.5, 5.5, "small", c=0.9))
+    g.pivot("part_mag_catch", 0, 103.5, -79)
     for path in ([(127, -88), (130, -150), (137.5, -200)], [(154, -88), (158, -150), (167, -197)]):
         g.add("part_mag", both(prism(strip(path, 11), 10.2, 11.7, "mag", c0=0, c1=0.9)))
     g.add("part_mag", prism(strip([(112.6, -96), (115.6, -150), (122, -197)], 2.4), -10.8, 10.8, "cavity"))
@@ -873,6 +982,21 @@ def build_forge(o):
 
 # ---------------------------------------------------------------- Wren (pistol)
 
+def pistol_breech(g):
+    """Wren and Hornet: the barrel's block with its chamber and the ramp a round climbs, open to the shooter when the slide is back."""
+    block = prism(rect(21, 59, 5, 19.3, c=1), -8.6, 8.6, "steel", c=0.8)
+    g.add("body", boolean(block, [lathe("u", 0, 13, [(18, 5.6), (21.6, 5.6), (22.4, 5.1), (50, 5.1)], 16, "inside", mats=["steel", "steel", "inside"])]))
+    g.add("body", prism([(9, -6), (22, 7.2), (26, 7.2), (26, -6)], -4.6, 4.6, "steel", c=0.4))
+
+
+def breech_face(g):
+    """Wren and Hornet: the front of the slide's rear half, and the round it holds in the chamber."""
+    g.add("part_bolt", lathe("u", 0, 13, [(20, 5), (22.5, 5), (22.5, 1), (21.6, 1), (21.6, 0)], 14, "steel", mats=["steel", "steel", "inside", "inside"]))
+    g.add("part_bolt", prism(rect(12, 24.6, 11.4, 14.6, c=0.5), -7.4, -4.9, "small", c0=0.4, c1=0))
+    g.add("part_round", cartridge(0, 22.6, 13, 28, 4.7, rifle=False))
+    g.child("part_round", "part_bolt", 0, 22.6, 13, hidden=True)
+
+
 def build_wren(o):
     g = Gun("gt_wpn_wren", "pistol", (-30, -62))
     B = "body"
@@ -882,7 +1006,7 @@ def build_wren(o):
                    (2, -42), (-7.5, -70), (-19, -100), (-21, -104), (-67, -104), (-70, -100), (-60, -70), (-53, -45),
                    (-49, -28), (-49.5, -21), (-54, -13.5), (-60, -10), (-63, -8), (-63, -2), (-60, 0)], -13, 13, "frame", c=3, rnd=True)
     groove = prism(rect(68, 135, -11.5, -8.8), 11.4, 20, "frame")
-    cuts = [prism([(0, -22), (-36, -22), (-62.5, -112), (-26.5, -112)], -10.6, 10.6, "cavity"), groove, groove.mirror_x()]
+    cuts = [prism([(0, 4), (-36, 4), (-36, -22), (-62.5, -112), (-26.5, -112), (0, -22)], -10.6, 10.6, "inside"), groove, groove.mirror_x()]
     for u in (78, 94, 110):
         cuts.append(prism(rect(u, u + 5, -22, -14.0), -20, 20, "frame"))
     g.add(B, boolean(frame, cuts))
@@ -893,24 +1017,27 @@ def build_wren(o):
     g.add(B, prism(strip([(-53.2, -45), (-59.9, -70), (-68.2, -96)], 1.5), -7.5, 7.5, "grip_tex", c=1))
 
     # Controls (left side unless noted).
-    g.add(B, prism([(-22, -3.2), (24, -3.2), (26, -5), (24, -7), (-14, -7), (-22, -9)], 12.8, 14.6, "small", c0=0, c1=0.8))
-    g.add(B, prism(rect(-24, -9, -9.5, -2.6, c=1.2), 13, 16.6, "knob", c0=0, c1=1))
+    SC = "part_slide_catch"
+    g.add(SC, prism([(-22, -3.2), (24, -3.2), (26, -5), (24, -7), (-14, -7), (-22, -9)], 12.8, 14.6, "small", c0=0, c1=0.8))
+    g.pivot(SC, 13, 22, -5)
+    g.add(SC, prism(rect(-24, -9, -9.5, -2.6, c=1.2), 13, 16.6, "knob", c0=0, c1=1))
     g.add(B, lathe("x", 60, -6.5, [(12, 3.6), (14.8, 3.6), (15.4, 3), (15.4, 0)], 12, "small"))
     g.add(B, prism(rect(58, 70, -8.6, -4.6, c=1), 13, 15, "small", c0=0, c1=0.8))
-    g.add(B, lathe("x", -4, -30, [(11, 4.6), (15.6, 4.6), (16.3, 3.8), (16.3, 0)], 12, "knob"))
+    g.add("part_mag_catch", lathe("x", -4, -30, [(11, 4.6), (15.6, 4.6), (16.3, 3.8), (16.3, 0)], 12, "knob"))
+    g.pivot("part_mag_catch", 16, -4, -30)
     g.add(B, pin(46, -8.5, 13.5, 1.8), pin(-40, -15, 13.5, 2.0))
 
     # Barrel, chamber block and guide rod stay with the frame.
-    g.add(B, lathe("u", 0, 13, [(20, 6.9), (134, 6.9), (135, 6.2), (135, 4.5), (112, 4.5), (112, 0)], 16, "barrel",
+    g.add(B, lathe("u", 0, 13, [(52, 6.9), (134, 6.9), (135, 6.2), (135, 4.5), (112, 4.5), (112, 0)], 16, "barrel",
                    mats=["barrel", "barrel", "barrel", "cavity", "cavity"]))
-    g.add(B, prism(rect(21, 59, 5, 19.3, c=1), -8.6, 8.6, "steel", c=0.8))
+    pistol_breech(g)
     g.add(B, lathe("u", 0, 4.6, [(100, 3.2), (132.6, 3.2), (132.6, 1.6), (130.5, 1.6), (130.5, 0)], 12, "steel"))
 
     # Trigger and magazine.
     g.add("part_trigger", prism(strip([(26, -13), (23, -25), (24, -35), (28, -41)], 4.6), -3.4, 3.4, "trigger", c=1))
     g.add("part_trigger", prism(strip([(27.6, -22), (25.6, -30), (26.6, -37.5)], 1.8), -1.1, 1.1, "accent" if o["strip"] else "small"))
     g.pivot("part_trigger", 0, 26, -10)
-    g.add("part_mag", prism([(-1, -24), (-35, -24), (-60, -104), (-26, -104)], -9.8, 9.8, "mag", c=1))
+    mag_feed(g, prism([(-1, -24), (-35, -24), (-60, -104), (-26, -104)], -9.8, 9.8, "mag", c=1), -35, -1, -24, 9.8, 4.7, 28, "mag", rifle=False, lean=0.3125)
     g.add("part_mag", prism([(-15, -104.3), (-15, -108), (-19, -111.5), (-68, -111.5), (-71.5, -108), (-71.5, -104.3)], -13.4, 13.4, "mag_base", c=2.5, rnd=True))
     g.pivot("part_mag", 0, -43, -104)
 
@@ -920,7 +1047,8 @@ def build_wren(o):
     slide = loft([(-52, inset(sec, 1.5)), (-50.5, sec), (124, sec), (131.5, nose), (133, inset(nose, 1.5))], "slide")
     cuts = [
         loft([(22, [(-15, 9.5), (-15, 27), (6.5, 27), (6.5, 19.2), (-8.5, 19.2), (-8.5, 9.5)]),
-              (58, [(-15, 9.5), (-15, 27), (6.5, 27), (6.5, 19.2), (-8.5, 19.2), (-8.5, 9.5)])], "cavity"),
+              (58, [(-15, 9.5), (-15, 27), (6.5, 27), (6.5, 19.2), (-8.5, 19.2), (-8.5, 9.5)])], "inside"),
+        prism(rect(21, 61, -2, 19.4), -8.7, 8.7, "inside"),                     # open below: the barrel block stands here
         lathe("u", 0, 13, [(118, 7.5), (136, 7.5)], 16, "cavity"),
         lathe("u", 0, 4.6, [(126, 3.9), (136, 3.9)], 12, "cavity"),
     ]
@@ -943,6 +1071,7 @@ def build_wren(o):
     slide = boolean(slide, cuts)
     g.add("part_bolt", slide)
     PB = "part_bolt"
+    breech_face(g)
     cup_sights(g, 24)
     g.add(PB, prism(rect(-34, 4, 23.5, 25, c=2), -8, 8, "small", c=0.6))                    # optic cover plate
     for u in (-28, -2):
@@ -1003,27 +1132,35 @@ def build_anvil(o):
     g.fp_eye = (72, -205, 66)
     B = "body"
 
+    # The yoke carries the cylinder out on the crane's pin: a flat arm in front of the cylinder, in a pocket open to the left.
+    yoke = [(-6.6, 0), (-4.7, 4.7), (0, 6.6), (9, 6.6), (9, -12), (10.4, -16), (10.4, -23), (7, -25.4), (2.5, -23.5), (0, -16), (-4.7, -4.7)]
+    yoke_room = [(-7.2, 0), (-5.1, 5.1), (0, 7.2), (14, 7.2), (14, -26), (2, -26), (-0.8, -16), (-5.1, -5.1)]
     frame = prism([(-20, 31), (58, 31), (58, -22), (52, -31), (4, -31), (-2, -38), (-12, -42), (-34, -42), (-40, -20),
                    (-34, 4), (-26, 18), (-24, 29)], -9, 9, "upper", c=2.2)
     frame = boolean(frame, [prism(rect(-0.6, 44.8, -24.5, 24.5, c=2), -20, 20, "upper"),
-                            prism(rect(-34, -19, 13, 40), -2.8, 2.8, "cavity")])
+                            prism(rect(-34, -19, 13, 40), -2.8, 2.8, "cavity"),
+                            loft([(44, yoke_room), (50, yoke_room)], "inside"),
+                            prism(rect(49, 59.5, -3, 3), 0, 14, "inside")])                 # the ejector rod swings out here
     g.add(B, frame)
     g.add(B, lathe("u", 0, 0, [(-10, 10), (-5, 19.5), (-0.9, 20.6)], 24, "upper"))          # recoil shield
-    g.add(B, prism(rect(44.9, 57, -30, -13, c=2), -10.5, 10.5, "upper", c=2))               # crane block
+    g.add(B, boolean(prism(rect(44.9, 57, -30, -13, c=2), -10.5, 10.5, "upper", c=2),        # crane block
+                     [loft([(44, yoke_room), (50, yoke_room)], "inside")]))
     g.add(B, prism(strip([(47, -30), (45, -50), (37, -60), (10, -62), (1, -56), (-4, -46)], 4.5), -6, 6, "upper", c=1.5, rnd=True))
     g.add(B, prism(rect(-17, -5, 5, 14, c=2.5), 8.5, 11.4, "knob", c0=0, c1=1))             # cylinder latch
     for u, v in ((30, -27.5), (-6, -22), (-30, -4)):
         g.add(B, screw(9, u, v, 1.9))
 
-    # Cylinder.
+    g.add(B, lathe("u", 0, 0, [(-1.2, 0), (-1.2, 4.4), (-0.7, 4.4), (-0.7, 1.3), (-1.1, 1.3), (-1.1, 0)], 14, "steel", mats=["steel"] * 3 + ["inside"] * 2))
+    g.add(B, lathe("u", 0, 0, [(52, 0), (50.4, 0), (50.4, 5.4), (49.9, 5.8), (49.9, 8), (52, 8)], 16, "steel", mats=["inside", "inside"] + ["steel"] * 3))
+    # Cylinder: six chambers right through, a hole for the ejector's rod.
     cyl = lathe("u", 0, 0, [(0.4, 20.5), (1.6, 22), (42.6, 22), (44, 20.5)], 24, "slide")
-    cuts = []
+    cuts = [lathe("u", 0, 0, [(-2, 2.7), (46, 2.7)], 10, "inside")]
     fl0 = {"v1": 13, "v2": 22, "v3": None}[var]
     for k in range(6):
         ang = 60 * k + 30
         if fl0 is not None:
             cuts.append(lathe("u", 0, 25.8, [(fl0, 0), (fl0 + 8, 7.6), (50, 7.6)], 10, "slide").rot_u(ang, 0))
-        cuts.append(lathe("u", 0, 13.6, [(38, 5.7), (46, 5.7)], 10, "cavity").rot_u(ang + 30, 0))
+        cuts.append(lathe("u", 0, 13.6, [(-2, 5.9), (46, 5.9)], 14, "inside").rot_u(ang + 30, 0))
         cuts.append(prism(rect(4.5, 10, -1.6, 1.6, c=0.5), 20.9, 24, "cavity").rot_u(ang, 0))
     if fl0 is None:
         cuts.append(lathe("u", 0, 0, [(28, 21.3), (28, 24), (29.6, 24), (29.6, 21.3), (28, 21.3)], 24, "cavity", caps=False))
@@ -1033,6 +1170,48 @@ def build_anvil(o):
     # Crane: the cylinder swings out to the left on a rod along the barrel, low in the crane block
     # (in front of and below the cylinder, a little to the left so the swung cylinder clears the frame).
     g.hinge("part_crane", 6, 51, -20, "part_cylinder")
+    g.add("part_yoke", loft_c(yoke, 44.6, 49.6, 0.5, "upper"))
+    g.child("part_yoke", "part_crane", 6, 51, -20)
+    # The ejector: a star between the cases and its rod, whose end stands out in front of the yoke.
+    CY = "part_cylinder"
+    star = lathe("u", 0, 0, [(-0.4, 0), (-0.4, 10.6), (0.7, 10.6), (0.7, 0)], 24, "steel")
+    EJ = "part_ejector"
+    g.add(EJ, boolean(star, [lathe("u", 0, 13.6, [(-3, 6.7), (3, 6.7)], 16, "steel").rot_u(60 * k, 0) for k in range(6)]))
+    g.add(EJ, lathe("u", 0, 0, [(0.2, 2.3), (51, 2.3), (51.4, 2.8), (58, 2.8), (58.6, 2.2), (58.6, 0)], 10, "steel"))
+    g.child(EJ, CY, 0, 0.4, 0)
+    # Six rounds in the cylinder, six empty cases that can take their place, and the loader with six more: shown by the reload.
+    base, rim, long = -0.75, 6.5, 41
+    ring = [(13.6 * math.sin(math.radians(60 * k)), 13.6 * math.cos(math.radians(60 * k))) for k in range(6)]
+
+    def shell(x, v):
+        """A fired case: open and dark inside."""
+        q = 5.6
+        prof = [(0, 0), (0, 2.3), (0, rim), (1.5, rim), (1.5, q), (27, q), (27, q - 0.6), (10, q - 0.7), (10, 0)]
+        return lathe("u", x, v, [(base + t, r) for t, r in prof], 12, "brass", mats=["bullet"] + ["brass"] * 5 + ["inside"] * 2)
+
+    def live(x, v):
+        q = 5.6
+        prof = [(0, 0), (0, 2.3), (0, rim), (1.5, rim), (1.5, q), (29, q), (29, q - 0.4), (36, q - 0.8),
+                (long - 1.5, q - 2.4), (long, q - 3.4), (long, 0)]
+        return lathe("u", x, v, [(base + t, r) for t, r in prof], 12, "brass", mats=["bullet"] + ["brass"] * 5 + ["bullet"] * 4)
+
+    g.add("part_round_1", live(*ring[0]))
+    g.child("part_round_1", CY, ring[0][0], base, ring[0][1])
+    g.add("part_case_1", shell(*ring[0]))
+    g.child("part_case_1", CY, ring[0][0], base, ring[0][1], hidden=True)
+    for k in range(1, 6):
+        g.copy(f"part_round_{k + 1}", "part_round_1", CY, ring[k][0], base, ring[k][1])
+        g.copy(f"part_case_{k + 1}", "part_case_1", CY, ring[k][0], base, ring[k][1], hidden=True)
+    L6 = "part_loader"
+    plate = lathe("u", 0, 0, [(-9, 0), (-9, 17), (-8, 18.6), (-2.6, 18.6), (-1.4, 17.4), (-1.4, 0)], 24, "mag_base")
+    # Bites between the rounds, for the fingers.
+    g.add(L6, boolean(plate, [lathe("u", 0, 23.5, [(-12, 8), (2, 8)], 12, "mag_base").rot_u(60 * k + 30, 0) for k in range(6)]))
+    g.add(L6, lathe("u", 0, 0, [(-10.4, 0), (-10.4, 9.6), (-8.8, 9.6)], 18, "accent"))
+    g.add(L6, lathe("u", 0, 0, [(-31, 0), (-31, 7.6), (-30, 8.8), (-24, 8.8), (-22.5, 6.6), (-10, 6.6)], 16, "knob"))
+    g.child(L6, CY, 0, base, 0, hidden=True)
+    for x, v in ring:
+        g.add("part_loader_rounds", live(x, v))
+    g.child("part_loader_rounds", L6, 0, base, 0)
 
     # Barrel.
     def bore(mat):
@@ -1075,7 +1254,7 @@ def build_anvil(o):
     # Grip.
     grip = [(-8, -37), (-1, -46), (-5, -62), (-11, gb + 12), (-13, gb + 3), (-19, gb - 3), (-58, gb - 6), (-66, gb + 2),
             (-63, gb + 22), (-53, -66), (-45, -40), (-41, -16), (-34, -10), (-26, -30), (-16, -37)]
-    g.add(B, prism(grip, -14.5, 14.5, "grip", c=6, rnd=True))
+    g.add(B, prism(grip, -14.5, 14.5, "grip", c=6, rnd=True, ease={11: 0.5, 12: 0.5}))     # the tip behind the frame is narrow
     g.add(B, both(prism([(-13, -58), (-21, gb + 13), (-52, gb + 13), (-45, -66), (-38, -50), (-18, -50)], 13.6, 15.5, "grip_tex", c0=0, c1=1)))
     med = lathe("x", -31, -41, [(14, 3), (15.2, 3), (15.2, 0)], 12, "accent")
     g.add(B, med, med.mirror_x())
@@ -1101,8 +1280,9 @@ def build_viper(o):
 
     up = prism([(0, -16), (0, 18), (9, 28), (HG - 14, 28), (HG, 6), (HG - 8, -22), (150, -22), (146, -16)], -19, 19, "upper", c=3)
     pocket = prism([(14, -10), (60, -10), (66, -4), (66, 4), (20, 4), (14, -2)], 17.8, 26, "upper")
-    cuts = [prism(rect(92, 140, 0, 15, c=2), -26, -8, "cavity"),                       # ejection port (right)
-            prism(rect(90, 150, 8.8, 14.2, c=2), 17, 26, "cavity"),                    # charging slot (left)
+    cuts = [prism(rect(92, 140, 0, 15, c=2), -26, 0, "inside"),                       # ejection port (right)
+            prism(rect(90, 150, 8.8, 14.2, c=2), 8, 26, "inside"),                     # charging slot (left)
+            raceway(7, 10, 20, 150), prism(rect(118, 144, -30, 4), -7.5, 7.5, "inside"),
             prism(rect(153, HG + 14, -17.5, 22.5), -15.5, 15.5, "cavity"),             # hollow shroud
             pocket, pocket.mirror_x()]
 
@@ -1127,7 +1307,11 @@ def build_viper(o):
     crescent_sights(g, 33.8)
 
     # Bolt with its charging knob.
-    g.add("part_bolt", lathe("u", 0, 7, [(70, 10), (118, 10), (120, 8.8), (150, 8.8)], 16, "steel"))
+    g.add("part_bolt", bolt_body(7, 70, 140.5, 10))
+    chamber(g, 7, 141, 10.4, 5.3)
+    g.add("part_round", cartridge(0, 139.4, 7, 24.5, 4.7, rifle=False))
+    g.child("part_round", "part_bolt", 0, 139.4, 7, hidden=True)
+    g.add("part_bolt", prism(rect(108, 147, 9.4, 13.6, c=0.8), 7, 15.5, "steel", c=0.5))
     g.add("part_bolt", lathe("x", 142, 11.5, [(15, 3), (20, 3), (20.5, 5), (30, 5), (31.5, 3.8), (31.5, 0)], 12, "knob"))
     g.pivot("part_bolt", 0, 70, 7)
 
@@ -1151,7 +1335,7 @@ def build_viper(o):
     # Lower: one sand polymer piece (trigger housing, magazine well, grip).
     low = prism([(10, -14), (150, -14), (152, -62), (149, -68), (112, -68), (110, -50), (104, -44), (62, -44), (57, -50), (54, -62),
                  (42, -120), (39, -125), (4, -125), (1, -119), (13, -58), (8, -40)], -14.5, 14.5, "stock", c=4, rnd=True)
-    low = boolean(low, [prism(rect(115, 147, -90, -15.5), -9.8, 9.8, "cavity")])
+    low = boolean(low, [prism(rect(115, 147, -90, -10), -9.8, 9.8, "inside")])
     g.add(B, low)
     g.add(B, prism(strip([(111, -54), (108, -68), (100, -74), (68, -74), (58, -68), (53, -66)], 4.6), -6, 6, "stock", c=1.5, rnd=True))
     g.add(B, both(prism([(47, -66), (38, -114), (8, -114), (17, -66)], 13.6, 15.5, "grip_tex", c0=0, c1=1)))
@@ -1160,14 +1344,15 @@ def build_viper(o):
     g.add(B, sel, sel.mirror_x())
     g.add(B, prism([(36, -32), (56, -31), (57.5, -29), (56, -27), (36, -26)], 16.8, 19.2, "small", c0=0, c1=0.9))
     g.add(B, prism(rect(61, 63.6, -30.2, -27.8), 14, 15, "accent"), prism(rect(38.8, 41.2, -40, -37.4), 14, 15, "dot"))
-    g.add(B, prism(rect(104.5, 109.5, -66, -52, c=1.5), -5, 5, "small", c=1))           # magazine release paddle
+    g.add("part_mag_catch", prism(rect(104.5, 109.5, -66, -52, c=1.5), -5, 5, "small", c=1))
+    g.pivot("part_mag_catch", 0, 107, -53)           # magazine release paddle
     g.add(B, pin(22, -26, 15, 3.0), pin(96, -30, 15, 2.4))
     g.add("part_trigger", prism(strip([(84, -42), (80.5, -52), (81, -60), (85, -65.5)], 4.8), -3.4, 3.4, "trigger", c=1.1))
     g.pivot("part_trigger", 0, 84, -40)
 
     # Straight stick magazine.
     M = "part_mag"
-    g.add(M, prism([(117, -18), (145, -18), (147, MB), (119, MB - 3)], -9, 9, "barrel", c=1.2))
+    mag_feed(g, prism([(117, -18), (145, -18), (147, MB), (119, MB - 3)], -9, 9, "barrel", c=1.2), 117, 145, -18, 9, 4.7, 24.5, "barrel", rifle=False)
     for u in (124.5, 137.5):
         g.add(M, both(prism(strip([(u, -74), (u + 1.4, MB + 8)], 5), 8.7, 9.9, "barrel", c0=0, c1=0.7)))
     g.add(M, prism([(115.5, MB - 1), (150, MB + 2), (150.5, MB - 5), (116.5, MB - 9)], -11, 11, "mag_base", c=2, rnd=True))
@@ -1218,15 +1403,18 @@ def build_kestrel(o):
     # Action: octagonal receiver with the port on the right, long top rail.
     act = [(8, 18), (17, 9), (17, -9), (8, -18), (-8, -18), (-17, -9), (-17, 9), (-8, 18)]
     action = loft_c(act, 0, 216, 1.5, "upper")
-    action = boolean(action, [prism(rect(96, 172, -3, 13, c=2.5), -30, -5, "cavity"),
-                              lathe("u", 0, 0, [(-5, 9.9), (90, 9.9)], 16, "cavity")])
+    action = boolean(action, [prism(rect(96, 172, -3, 13, c=2.5), -30, 0, "inside"),
+                              raceway(0, 9.5, -5, 181), prism(rect(132, 182, -30, 0), -7.5, 7.5, "inside")])
     g.add(B, action)
     g.add(B, rail(4, 214, 18, "rail"))
     g.add(B, lathe("u", 0, 0, [(210, 17), (212, 18.6), (226, 18.6), (228, 17)], 20, "small"))      # barrel nut
 
     # Bolt: body, shroud, and a handle angled down on the right.
     PB = "part_bolt"
-    g.add(PB, lathe("u", 0, 0, [(-12, 9.5), (176, 9.5)], 16, "steel"))
+    g.add(PB, bolt_body(0, -12, 172, 9.5))
+    chamber(g, 0, 172.5, 10, 6.2)
+    g.add("part_round", cartridge(0, 170.9, 0, 49, 5.7))
+    g.child("part_round", PB, 0, 170.9, 0, hidden=True)
     g.add(PB, lathe("u", 0, 0, [(-34, 0), (-34, 7), (-31, 9.6), (-13, 10.6), (-11, 9.5)], 16, "small"))
     g.add(PB, lathe("u", 0, 0, [(-35.2, 0), (-35.2, 2.6), (-33.5, 2.6)], 10, "accent"))
     g.add(PB, lathe("x", -6, 0, [(-8, 4.6), (-42, 3.6)], 10, "steel").rot_u(38, 0))
@@ -1236,7 +1424,7 @@ def build_kestrel(o):
     # Chassis / stock body.
     low = prism([(-8, -8), (214, -8), (220, -15), (FE, -15), (FE, -30), (FE - 8, -37), (192, -37), (192, -58), (188, -63),
                  (124, -63), (122, -44), (20, -44), (-8, -30)], -16, 16, body_mat, c=2.5, rnd=(var == "v3"))
-    cuts = [prism(rect(128, 186, -80, -20), -11.6, 11.6, "cavity"),
+    cuts = [prism(rect(128, 186, -80, -4), -11.6, 11.6, "inside"), raceway(0, 9.9, -10, 181),
             lathe("u", 0, 0, [(217, 19.6), (FE + 6, 19.6)], 16, body_mat)]
     if var == "v1":
         cuts += [prism(stadium(u, -26, 34, 8), -30, 30, body_mat) for u in range(252, FE - 28, 46)]
@@ -1303,11 +1491,12 @@ def build_kestrel(o):
     g.add("part_trigger", prism(strip([(90, -42), (87, -52), (87.5, -58), (91, -63.5)], 4.6), -3.4, 3.4, "trigger", c=1.1))
     g.pivot("part_trigger", 0, 90, -40)
     M = "part_mag"
-    g.add(M, prism([(130, -22), (184, -22), (186, -100), (134, -105)], -11, 11, "mag", c=1.5))
+    mag_feed(g, prism([(130, -22), (184, -22), (186, -100), (134, -105)], -11, 11, "mag", c=1.5), 130, 184, -22, 11, 5.7, 49, "mag")
     g.add(M, both(prism(strip([(147, -66), (149, -96)], 26), 10.7, 12, "mag", c0=0, c1=0.8)))
     g.add(M, prism([(131.5, -102.5), (188, -97.5), (189, -105), (133, -111)], -12.6, 12.6, "mag_base", c=2, rnd=True))
     g.pivot(M, 0, 157, -63)
-    g.add(B, prism(rect(120, 126, -76, -62, c=1.5), -6, 6, "small", c=1))                       # magazine release
+    g.pivot("part_mag_catch", 0, 123, -63)
+    g.add("part_mag_catch", prism(rect(120, 126, -76, -62, c=1.5), -6, 6, "small", c=1))                       # magazine release
 
     # Stock.
     if var == "v3":
@@ -1316,9 +1505,12 @@ def build_kestrel(o):
         g.add(B, prism([(-110, 12), (-110, 24), (-118, 30), (-236, 30), (-244, 24), (-244, 12)], -13, 13, "cheek", c=5, rnd=True))
         g.add(B, prism([(-318, 14), (-328, 12), (-332, 6), (-332, -98), (-327, -106), (-318, -106)], -14.5, 14.5, "butt", c=4, rnd=True))
     else:
-        g.add(B, prism(rect(-22, -6, -32, 16, c=3), -15, 15, "small", c=2))
+        # The bolt comes back over the stock: a cradle under and on the left of it, open above and on the handle's side.
+        g.add(B, prism(rect(-22, -6, -32, -12, c=3), -15, 15, "small", c=2))
+        cradle = [(-9, -17), (-12, -14.5), (-12, -11.3), (4.4, -11.3), (8.8, -8), (11.6, -3), (11.6, 9), (12.6, 11), (15, 9), (15, -13), (11, -17)]
+        g.add(B, loft_c(cradle, -122, -6, 0.8, "lower"))
         spine = [(7, 16), (11, 11), (11, -4), (7, -9), (-7, -9), (-11, -4), (-11, 11), (-7, 16)]
-        g.add(B, loft_c(spine, -302, -20, 1.5, "lower"))
+        g.add(B, loft_c(spine, -302, -116, 1.5, "lower"))
         g.add(B, prism(strip([(-300, -84), (-70, -22), (-14, -22)], 16), -7, 7, "lower", c=2.5))
         g.add(B, prism(rect(-318, -296, -100, 24, c=4), -11, 11, "lower", c=3))
         g.add(B, prism([(-318, 26), (-328, 24), (-332, 18), (-332, -96), (-328, -102), (-318, -102)], -13, 13, "butt", c=4, rnd=True))
@@ -1382,7 +1574,7 @@ def build_hornet(o):
                    (4, -42), (-3, -70), (-10, -100), (-12, -104), (-58, -104), (-61, -100), (-55, -70), (-51, -45),
                    (-49, -28), (-49.5, -21), (-54, -13.5), (-62, -10), (-66, -8), (-66, -2), (-62, 0)], -13, 13, "frame", c=3, rnd=True)
     groove = prism(rect(70, 146, -12.5, -9.5), 11.4, 20, "frame")
-    cuts = [prism([(0, -22), (-36, -22), (-50, -112), (-14, -112)], -10.6, 10.6, "cavity"), groove, groove.mirror_x()]
+    cuts = [prism([(0, 4), (-36, 4), (-36, -22), (-50, -112), (-14, -112), (0, -22)], -10.6, 10.6, "inside"), groove, groove.mirror_x()]
     for u in (80, 96, 112, 128):
         cuts.append(prism(rect(u, u + 5, -24, -15.5), -20, 20, "frame"))
     g.add(B, boolean(frame, cuts))
@@ -1390,15 +1582,18 @@ def build_hornet(o):
     g.add(B, both(prism([(-2, -40), (-12, -94), (-54, -94), (-49, -54), (-46, -34), (-14, -34)], 12.4, 14.2, "grip_tex", c0=0, c1=1.0)))
     g.add(B, both(prism(rect(22, 54, -9.5, -3.5, c=1.5), 12.6, 13.6, "grip_tex", c0=0, c1=0.5)))
     # Controls: slide stop, selector, magazine release.
-    g.add(B, prism([(-22, -3.2), (24, -3.2), (26, -5), (24, -7), (-14, -7), (-22, -9)], 12.8, 14.6, "small", c0=0, c1=0.8))
+    SC = "part_slide_catch"
+    g.add(SC, prism([(-22, -3.2), (24, -3.2), (26, -5), (24, -7), (-14, -7), (-22, -9)], 12.8, 14.6, "small", c0=0, c1=0.8))
+    g.pivot(SC, 13, 22, -5)
     g.add(B, lathe("x", -36, -8, [(12, 4.4), (15.2, 4.4), (15.9, 3.7), (15.9, 0)], 12, "knob"))
     g.add(B, prism([(-37, -9), (-22, -11.5), (-22, -8), (-36, -5.5)], 15.2, 17.2, "knob", c0=0, c1=0.7))
     g.add(B, prism(rect(-45.5, -43.5, -3.6, -1.6), 12.6, 13.3, "accent"), prism(rect(-45.5, -43.5, -14, -12), 12.6, 13.3, "dot"))
-    g.add(B, lathe("x", 0, -30, [(11, 4.6), (15.6, 4.6), (16.3, 3.8), (16.3, 0)], 12, "knob"))
+    g.pivot("part_mag_catch", 16, 0, -30)
+    g.add("part_mag_catch", lathe("x", 0, -30, [(11, 4.6), (15.6, 4.6), (16.3, 3.8), (16.3, 0)], 12, "knob"))
     g.add(B, pin(46, -8.5, 13.5, 1.8), pin(-40, -18, 13.5, 2.0))
 
-    g.add(B, lathe("u", 0, 13, [(20, 6.9), (CL - 4, 6.9)], 16, "barrel"))
-    g.add(B, prism(rect(21, 59, 5, 19.3, c=1), -8.6, 8.6, "steel", c=0.8))
+    g.add(B, lathe("u", 0, 13, [(52, 6.9), (CL - 4, 6.9)], 16, "barrel"))
+    pistol_breech(g)
     comp = loft_c(SLIDE_SEC, 121, CL, 1.2, "muzzle")
     n = {"v1": 3, "v2": 4, "v3": 2}[var]
     ccuts = [lathe("u", 0, 13, [(CL - 12, 5), (CL + 3, 5)], 16, "cavity")]
@@ -1414,7 +1609,7 @@ def build_hornet(o):
     d = -24 - MB
     fx, bx = -1 - k * d, -35 - k * d
     M = "part_mag"
-    g.add(M, prism([(-1, -24), (-35, -24), (bx, MB), (fx, MB)], -9.8, 9.8, "barrel", c=1))
+    mag_feed(g, prism([(-1, -24), (-35, -24), (bx, MB), (fx, MB)], -9.8, 9.8, "barrel", c=1), -35, -1, -24, 9.8, 4.7, 28, "barrel", rifle=False, lean=k)
     g.add(M, both(prism(strip([(-33, -108), (bx + 16, MB + 6)], 5), 9.5, 10.7, "barrel", c0=0, c1=0.7)))
     g.add(M, prism([(fx + 4, MB + 2), (fx + 4, MB - 3), (fx, MB - 6.5), (bx - 3, MB - 6.5), (bx - 6.5, MB - 3), (bx - 6.5, MB + 2)],
                    -12, 12, "mag_base", c=2.5, rnd=True))
@@ -1422,12 +1617,13 @@ def build_hornet(o):
 
     slide = loft([(-52, inset(SLIDE_SEC, 1.5)), (-50.5, SLIDE_SEC), (116.5, SLIDE_SEC), (118, inset(SLIDE_SEC, 1.2))], "slide")
     port = [(-15, 9.5), (-15, 27), (6.5, 27), (6.5, 19.2), (-8.5, 19.2), (-8.5, 9.5)]
-    cuts = [loft([(22, port), (58, port)], "cavity"), lathe("u", 0, 13, [(104, 7.5), (122, 7.5)], 16, "cavity"),
+    cuts = [loft([(22, port), (58, port)], "inside"), prism(rect(21, 61, -2, 19.4), -8.7, 8.7, "inside"), lathe("u", 0, 13, [(104, 7.5), (122, 7.5)], 16, "cavity"),
             prism(rect(66, 84, 17, 30), -4.2, 4.2, "cavity"), prism(rect(89, 104, 17, 30), -4.2, 4.2, "cavity")]
     for i in range(7):
         s = prism(slant(rect(-45 + 5.2 * i, -42.4 + 5.2 * i, 7, 18), -0.35, 10), 12.05, 16, "slide")
         cuts += [s, s.mirror_x()]
     g.add(PB, boolean(slide, cuts))
+    breech_face(g)
     feeler_sights(g, 24)
     g.add(PB, prism(rect(-34, 4, 23.5, 25, c=2), -8, 8, "small", c=0.6))
     g.add(PB, prism(rect(-4, 22, 12.5, 16.5, c=1), -13.7, -12.5, "small", c0=0.5, c1=0))
@@ -1461,7 +1657,8 @@ def build_lancer(o):
     B = "body"
 
     up = prism([(-70, 2), (-70, 24), (-64, 30), (UF - 10, 30), (UF, 22), (UF, 6), (UF - 6, 2)], -13.5, 13.5, "upper", c=2.5)
-    cuts = [prism(rect(18, 58, 10, 23, c=2), -26, -6, "cavity"), prism(rect(8, 66, 19.4, 24, c=1.5), 12, 26, "cavity")]
+    cuts = [prism(rect(18, 58, 10, 23, c=2), -26, 0, "inside"), prism(rect(8, 66, 19.4, 24, c=1.5), 4.5, 26, "inside"),
+            raceway(15, 8.5, -56, 68), prism(rect(-33, -3, -10, 12), -7, 7, "inside")]
     pk = prism(rect(-62, -8, 7, 21, c=3), 12.7, 26, "upper")
     cuts += [pk, pk.mirror_x()]
     if var == "v1":
@@ -1480,7 +1677,11 @@ def build_lancer(o):
     g.add(B, prism(rect(-74, -69, 4, 26, c=2), -11, 11, "small", c=1.5))
 
     PB = "part_bolt"
-    g.add(PB, lathe("u", 0, 15, [(6, 8.5), (62, 8.5)], 14, "steel"))
+    g.add(PB, bolt_body(15, 0, 58.5, 8.5))
+    chamber(g, 15, 59, 9, 5.2)
+    g.add("part_round", cartridge(0, 57.4, 15, 28, 4.7, rifle=False))
+    g.child("part_round", PB, 0, 57.4, 15, hidden=True)
+    g.add(PB, prism(rect(30, 63, 19.9, 23.4, c=0.8), 4, 11.6, "steel", c=0.5))
     g.add(PB, lathe("x", 58, 21.7, [(11, 2.2), (17, 2.2), (17.5, 4.2), (25, 4.2), (26, 3.2), (26, 0)], 12, "knob"))
     g.pivot(PB, 0, 6, 15)
 
@@ -1504,7 +1705,7 @@ def build_lancer(o):
     low = prism([(-60, 4), (LF, 4), (LF, -10), (LF - 9, -18), (66, -18), (62, -13), (15, -13), (11, -17), (10, -20),
                  (2, -42), (-7.5, -70), (-19, -100), (-21, -104), (-67, -104), (-70, -100), (-60, -70), (-53, -45),
                  (-50, -28), (-52, -18), (-60, -12), (-66, -6)], -12.5, 12.5, "frame", c=3, rnd=True)
-    g.add(B, boolean(low, [prism([(0, -22), (-36, -22), (-62.5, -112), (-26.5, -112)], -10.2, 10.2, "cavity")]))
+    g.add(B, boolean(low, [prism([(0, 8), (-36, 8), (-36, -22), (-62.5, -112), (-26.5, -112), (0, -22)], -10.2, 10.2, "inside")]))
     g.add(B, prism(strip([(60, -14), (61.5, -36), (57, -44.5), (50, -47), (20, -47), (10, -44), (3, -39)], 6), -7.5, 7.5, "frame", c=2, rnd=True))
     g.add(B, both(prism([(-6, -40), (-21, -94), (-62, -94), (-52, -54), (-47, -34), (-18, -34)], 11.9, 13.7, "grip_tex", c0=0, c1=1.0)))
     g.add(B, both(prism(rect(72, LF - 12, -13, -2, c=2), 12.0, 13.2, "grip_tex", c0=0, c1=0.6)))
@@ -1512,7 +1713,8 @@ def build_lancer(o):
     g.add(B, prism([(-31, -9), (-15, -11.5), (-15, -8), (-30, -5.5)], 14.7, 16.7, "knob", c0=0, c1=0.7))
     for k in range(3):
         g.add(B, prism(rect(-12 + k * 4, -10 + k * 4, -4.6, -2.6), 12.1, 12.9, "accent" if k == 0 else "dot"))
-    g.add(B, lathe("x", -4, -30, [(10.5, 4.6), (15.1, 4.6), (15.8, 3.8), (15.8, 0)], 12, "knob"))
+    g.pivot("part_mag_catch", 15.5, -4, -30)
+    g.add("part_mag_catch", lathe("x", -4, -30, [(10.5, 4.6), (15.1, 4.6), (15.8, 3.8), (15.8, 0)], 12, "knob"))
     g.add(B, pin(46, -6, 13, 1.8), pin(-44, -12, 13, 2.0))
     if var == "v2":
         g.add(B, prism([(80, -17), (112, -17), (108, -30), (96, -34), (88, -30)], -8, 8, "handstop", c=3, rnd=True))
@@ -1521,7 +1723,7 @@ def build_lancer(o):
     g.pivot("part_trigger", 0, 26, -10)
     M = "part_mag"
     d = (-104 - MB) * 0.3125
-    g.add(M, prism([(-1, -24), (-35, -24), (-60 - d, MB), (-26 - d, MB)], -9.4, 9.4, "barrel", c=1))
+    mag_feed(g, prism([(-1, -24), (-35, -24), (-60 - d, MB), (-26 - d, MB)], -9.4, 9.4, "barrel", c=1), -35, -1, -24, 9.4, 4.7, 28, "barrel", rifle=False, lean=0.3125)
     g.add(M, prism([(-22 - d, MB + 2), (-22 - d, MB - 3), (-26 - d, MB - 6.5), (-63 - d, MB - 6.5), (-66.5 - d, MB - 3), (-66.5 - d, MB + 2)],
                    -12, 12, "mag_base", c=2.5, rnd=True))
     g.pivot(M, 0, -43, -104)
@@ -1545,14 +1747,20 @@ def build_hush(o):
     sec = [(8, 27), (19, 16), (19, -8), (12, -16), (-12, -16), (-19, -8), (-19, 16), (-8, 27)]
     up = loft_c(sec, 0, 172, 2, "upper")
     pocket = prism([(14, -8), (60, -8), (66, -2), (66, 6), (20, 6), (14, 0)], 17.8, 26, "upper")
-    g.add(B, boolean(up, [prism(rect(92, 140, -2, 13, c=2), -26, -8, "cavity"), prism(rect(90, 150, 7, 12.4, c=2), 17, 26, "cavity"),
+    g.add(B, boolean(up, [prism(rect(92, 140, -2, 13, c=2), -26, 0, "inside"), prism(rect(90, 150, 7, 12.4, c=2), 8, 26, "inside"),
+                          prism(rect(90, 104, 9, 20, c=2), 11, 26, "inside"),               # the notch that holds the handle back
+                          raceway(5, 10, 20, 150), prism(rect(118, 144, -30, 4), -7.5, 7.5, "inside"),
                           pocket, pocket.mirror_x()]))
     g.add(B, rail(8, 168, 27, "rail"))
     g.add(B, prism(rect(-10, 1, -13, 22, c=3), -15, 15, "small", c=2))
     g.add(B, pin(8, -8, 19.7, 3.0), pin(160, -10, 19.7, 3.2))
     halo_sights(g, 32.8)
 
-    g.add("part_bolt", lathe("u", 0, 5, [(70, 10), (118, 10), (120, 8.8), (150, 8.8)], 16, "steel"))
+    g.add("part_bolt", bolt_body(5, 70, 140.5, 10))
+    chamber(g, 5, 141, 10.4, 5.3)
+    g.add("part_round", cartridge(0, 139.4, 5, 24.5, 4.7, rifle=False))
+    g.child("part_round", "part_bolt", 0, 139.4, 5, hidden=True)
+    g.add("part_bolt", prism(rect(134, 147, 7.6, 11.8, c=0.8), 7, 15.5, "steel", c=0.5))
     g.add("part_bolt", lathe("x", 142, 9.7, [(15, 3), (20, 3), (20.5, 5), (30, 5), (31.5, 3.8), (31.5, 0)], 12, "knob"))
     g.pivot("part_bolt", 0, 70, 5)
 
@@ -1582,20 +1790,21 @@ def build_hush(o):
 
     low = prism([(10, -14), (156, -14), (150, -58), (146, -64), (114, -64), (110, -50), (104, -44), (62, -44), (57, -50), (54, -62),
                  (42, -120), (39, -125), (4, -125), (1, -119), (13, -58), (8, -40)], -14.5, 14.5, "stock", c=4, rnd=True)
-    g.add(B, boolean(low, [prism(rect(114, 150, -90, -15.5), -9.8, 9.8, "cavity")]))
+    g.add(B, boolean(low, [prism(rect(114, 150, -90, -10), -9.8, 9.8, "inside")]))
     g.add(B, prism(strip([(111, -54), (108, -68), (100, -74), (68, -74), (58, -68), (53, -66)], 4.6), -6, 6, "stock", c=1.5, rnd=True))
     g.add(B, both(prism([(47, -66), (38, -114), (8, -114), (17, -66)], 13.6, 15.5, "grip_tex", c0=0, c1=1)))
     sel = lathe("x", 40, -29, [(13.5, 5), (16.6, 5), (17.3, 4.3), (17.3, 0)], 12, "small")
     g.add(B, sel, sel.mirror_x())
     g.add(B, prism([(36, -32), (56, -31), (57.5, -29), (56, -27), (36, -26)], 16.8, 19.2, "small", c0=0, c1=0.9))
     g.add(B, prism(rect(61, 63.6, -30.2, -27.8), 14, 15, "accent"), prism(rect(38.8, 41.2, -40, -37.4), 14, 15, "dot"))
-    g.add(B, prism(rect(104.5, 109.5, -62, -50, c=1.5), -5, 5, "small", c=1))
+    g.add("part_mag_catch", prism(rect(104.5, 109.5, -62, -50, c=1.5), -5, 5, "small", c=1))
+    g.pivot("part_mag_catch", 0, 107, -51)
     g.add(B, pin(22, -26, 15, 3.0), pin(96, -30, 15, 2.4))
     g.add("part_trigger", prism(strip([(84, -42), (80.5, -52), (81, -60), (85, -65.5)], 4.8), -3.4, 3.4, "trigger", c=1.1))
     g.pivot("part_trigger", 0, 84, -40)
 
     M = "part_mag"
-    g.add(M, prism([(117, -18), (145, -18), (153, MB), (125, MB - 3)], -9, 9, "barrel", c=1.2))
+    mag_feed(g, prism([(117, -18), (145, -18), (153, MB), (125, MB - 3)], -9, 9, "barrel", c=1.2), 117, 145, -18, 9, 4.7, 24.5, "barrel", rifle=False, lean=-0.05)
     g.add(M, both(prism(strip([(134, -70), (140, MB + 8)], 12), 8.7, 9.9, "barrel", c0=0, c1=0.7)))
     g.add(M, prism([(121.5, MB - 1), (156, MB + 2), (156.5, MB - 5), (122.5, MB - 9)], -11, 11, "mag_base", c=2, rnd=True))
     g.pivot(M, 0, 132, -64)
@@ -1633,7 +1842,8 @@ def build_breach(o):
     B = "body"
 
     rc = prism([(-8, -24), (-8, 16), (0, 24), (196, 24), (204, 16), (204, -28), (72, -28), (52, -22), (0, -22)], -15, 15, "upper", c=3)
-    g.add(B, boolean(rc, [prism(rect(96, 160, 2, 18, c=2.5), -30, -9, "cavity"), prism(rect(86, 166, -44, -2, c=2), -11.5, 11.5, "cavity")]))
+    g.add(B, boolean(rc, [prism(rect(95, 161, -0.6, 20.8, c=2.5), -30, 0, "inside"), raceway(10, 10.1, 20, 201),
+                      prism(rect(86, 166, -44, -3.4, c=2), -11.5, 11.5, "inside"), lathe("u", 0, -14, [(160, 11), (201, 11)], 18, "inside")]))
     g.add(B, rail(16, 188, 24, "rail"))
     g.add(B, pin(30, -6, 15.4, 2.6), pin(176, -12, 15.4, 2.6))
     g.add(B, lathe("x", 8, -8, [(14, 4.2), (17.4, 4.2), (18, 3.6), (18, 0)], 12, "knob"))
@@ -1660,11 +1870,18 @@ def build_breach(o):
     g.add(PP, boolean(pump, grooves))
     g.add(PP, both(prism(rect(198, PC - 74, -9, -3), 12.6, 14.4, "steel")))
     g.pivot(PP, 0, PC, 10)
+    # The bolt behind the port goes back with the pump; the shell it holds shows only while the port is open.
+    g.add(PP, bolt_body(10, 84, 160.5, 9.9))
+    g.add("body", band(10, 161.2, 165, 10.35, 12.4, 18, "steel"), prism(rect(90, 160, -4.4, -3.2, c=0.5), -9, 9, "steel"))
+    g.copy("part_round", "part_mag", PP, 0, 188, 10, hidden=True)
 
     # One shell in the loading port stands in for the magazine (the tube is fixed).
     M = "part_mag"
-    g.add(M, lathe("u", 0, -14, [(100, 0), (100, 10.6), (109, 10.6), (109, 10.2), (156, 10.2), (158, 9), (158, 0)], 14, "accent",
-                   mats=["steel", "steel", "steel", "accent", "accent", "accent"]))
+    g.add(M, lathe("u", 0, -14, [(100, 0), (100, 3.1), (100, 10.7), (101.8, 10.7), (101.8, 10.1), (111, 10.1), (111.4, 9.9),
+                                 (155.6, 9.9), (157.6, 9.2), (158, 8.4), (157.4, 7), (155.4, 6.2), (155.4, 0)], 20, "accent",
+                   mats=["bullet"] + ["brass"] * 5 + ["accent"] * 6))
+    # Two pressed rings round the hull.
+    g.add(M, band(-14, 116, 117, 9.6, 10.15, 20, "accent"), band(-14, 150, 151, 9.6, 10.15, 20, "accent"))
     g.pivot(M, 0, 129, -14)
 
     g.add(B, prism(strip(shift([(74, -28 - near / 3), (72, -50), (64, -56), (24, -56), (14, -50), (10, -22 + near / 2)], near, 0), 4.5), -6, 6, "small", c=1.5, rnd=True))
@@ -1762,16 +1979,19 @@ def build_arc(o):
     B, M, PB = "body", "part_mag", "part_bolt"
 
     # Shared: magazine behind the grip, bolt at the rear port, trigger.
-    g.add(M, prism([(-190, -24), (-134, -24), (-130, -90), (-120, -150), (-172, -160), (-184, -92)], -9.5, 9.5, "mag", c=1.2))
+    mag_feed(g, prism([(-190, -24), (-134, -24), (-130, -90), (-120, -150), (-172, -160), (-184, -92)], -9.5, 9.5, "mag", c=1.2), -190, -134, -24, 9.5, 4.9, 50, "mag", lean=-0.07)
     g.add(M, both(prism(strip([(-160, -70), (-157, -92), (-147, -146)], 22), 9.2, 10.6, "mag", c0=0, c1=0.8)))
     g.add(M, prism([(-117, -148.5), (-175, -159.6), (-176.5, -167), (-118.5, -156)], -11.5, 11.5, "mag_base", c=2, rnd=True))
     g.pivot(M, 0, -162, -56)
-    g.add(PB, lathe("u", 0, 2, [(-182, 9.5), (-118, 9.5)], 14, "steel"))
+    g.add(PB, bolt_body(2, -196, -118.5, 9.5))
+    chamber(g, 2, -118, 10, 5.4)
+    g.add("part_round", cartridge(0, -119.6, 2, 50, 4.9))
+    g.child("part_round", PB, 0, -119.6, 2, hidden=True)
     g.pivot(PB, 0, -182, 2)
     g.add("part_trigger", prism(strip([(84, tv), (80.5, tv - 12), (81, tv - 20), (85, tv - 26)], 4.8), -3.4, 3.4, "trigger", c=1.1))
     g.pivot("part_trigger", 0, 84, tv + 2)
-    port = prism(rect(-182, -118, -6, 12, c=2), -30, -8, "cavity")
-    well = prism(rect(-194, -130, -92, -16), -10, 10, "cavity")
+    port = [prism(rect(-182, -118, -6, 12, c=2), -30, 0, "inside"), raceway(2, 9.5, -260, -109), prism(rect(-186, -138, -40, 0), -7.5, 7.5, "inside")]
+    well = prism(rect(-194, -130, -92, -14), -10, 10, "inside")
     knob = [(15, 3), (20, 3), (20.5, 5), (30, 5), (31.5, 3.8), (31.5, 0)]
     grip = [(8, -20), (57, -20), (54, -62), (42, -120), (39, -125), (4, -125), (1, -119), (13, -58)]
 
@@ -1779,7 +1999,7 @@ def build_arc(o):
         shell = prism([(-330, -74), (-330, 22), (-322, 30), (150, 30), (150, -28), (118, -28), (112, -22), (-60, -22), (-118, -40),
                        (-124, -56), (-200, -56), (-210, -74)], -19, 19, "stock", c=4, rnd=True)
         pk = prism(rect(-110, -10, -8, 18, c=4), 18.2, 26, "stock")
-        g.add(B, boolean(shell, [port, well, prism(rect(40, 140, 6, 12, c=2), 17, 26, "cavity"), pk, pk.mirror_x()]))
+        g.add(B, boolean(shell, [*port, well, prism(rect(40, 140, 6, 12, c=2), 17, 26, "cavity"), pk, pk.mirror_x()]))
         g.add(B, prism([(148, 30), (196, 12), (196, -18), (186, -28), (148, -28)], -19, 19, "upper", c=3))
         g.add(B, prism(rect(-212, 152, 28, 36, c=2), -9, 9, "upper", c=1.5))
         g.add(B, rail(-206, 146, 36, "rail"))
@@ -1796,7 +2016,7 @@ def build_arc(o):
     elif var == "v2":
         sec = [(9, 30), (19, 20), (19, -14), (12, -22), (-12, -22), (-19, -14), (-19, 20), (-9, 30)]
         up = loft_c(sec, -322, 214, 2, "upper")
-        cuts = [port, prism(rect(60, 160, 6, 12, c=2), 17, 26, "cavity"), lathe("u", 0, 0, [(150, 13), (220, 13)], 16, "cavity")]
+        cuts = [*port, prism(rect(60, 160, 6, 12, c=2), 17, 26, "cavity"), lathe("u", 0, 0, [(150, 13), (220, 13)], 16, "cavity")]
         for uc in (134, 172):
             s = prism(stadium(uc, -8, 28, 8), 10, 30, "upper")
             cuts += [s, s.mirror_x()]
@@ -1820,15 +2040,16 @@ def build_arc(o):
     else:
         body = prism([(-330, -80), (-330, 14), (-322, 22), (200, 22), (230, 8), (230, -20), (222, -28), (118, -28), (112, -22), (-60, -22),
                       (-80, -60), (-204, -60), (-230, -80)], -18, 18, "upper", c=3)
-        g.add(B, boolean(body, [port, well, prism(rect(130, 215, -2, 4, c=2), 16, 26, "cavity")]))
-        g.add(PB, lathe("x", 205, 1, knob, 12, "knob"))
+        g.add(B, boolean(body, [*port, well, prism(rect(130, 215, -2, 4, c=2), 7, 26, "inside")]))
+        g.add(PB, lathe("x", 205, 1, knob, 12, "knob"), prism(rect(131, 211, -1.3, 3.3, c=0.8), 8, 14, "steel", c=0.5))
         g.add(B, prism(rect(-86, -66, 20, 46, c=2), -7, 7, "upper", c=1.5), prism(rect(106, 126, 20, 46, c=2), -7, 7, "upper", c=1.5))
         g.add(B, prism(rect(-90, 130, 43, 50, c=2), -9, 9, "upper", c=1.5))
         g.add(B, rail(-86, 126, 50, "rail"))
         tent_sights(g, 55.8)
         g.add(B, prism(grip, -13.5, 13.5, "grip", c=4, rnd=True))
         g.add(B, prism(strip([(42, -119), (96, -112), (114, -92), (117, -30)], 6), -6, 6, "small", c=1.5, rnd=True))
-        g.add(B, both(prism(rect(-300, -110, -14, 14, c=5), 17.4, 19.6, "cheek", c0=0, c1=1.5)))
+        cheek = prism(rect(-300, -110, -14, 14, c=5), 17.4, 19.6, "cheek", c0=0, c1=1.5)
+        g.add(B, cheek, boolean(cheek.mirror_x(), port[:1]))
         g.add(B, both(prism(rect(130, 214, -24, -4, c=3), 17.4, 19.2, "grip_tex", c0=0, c1=0.8)))
         g.add(B, prism([(-330, 24), (-339, 22), (-342, 16), (-342, -76), (-339, -82), (-330, -82)], -15.5, 15.5, "butt", c=4, rnd=True))
         g.add(B, lathe("u", 0, 0, [(228, 11), (BL - 50, 11)], 18, "barrel"))
@@ -1839,7 +2060,8 @@ def build_arc(o):
     gx = 13.6 if var == "v2" else 12.7
     g.add(B, both(prism([(47, -66), (38, -114), (8, -114), (17, -66)], gx, gx + 1.9, "grip_tex", c0=0, c1=1)))
     g.add(B, lathe("x", 40, -30 if var == "v2" else -8, [(13.5, 4.6), (20.4, 4.6), (21, 4), (21, 0)], 12, "small"))
-    g.add(B, prism(rect(-126, -118, -76, -60, c=1.5), -5, 5, "small", c=1))
+    g.add("part_mag_catch", prism(rect(-126, -118, -76, -60, c=1.5), -5, 5, "small", c=1))
+    g.pivot("part_mag_catch", 0, -122, -61)
 
     g.socket("socket_optic", 0, 20, opt_v)
     g.socket("socket_muzzle", 0, BL, 0)
@@ -1859,16 +2081,23 @@ def build_tally(o):
 
     usec = [(8, 27), (16, 19), (16, -8), (11, -14), (-11, -14), (-16, -8), (-16, 19), (-8, 27)]
     up = loft_c(usec, -6, 212, 2, "upper")
-    g.add(B, boolean(up, [prism(rect(112, 172, 0, 15, c=2.5), -30, -6, "cavity"), prism(rect(100, 190, 9, 14, c=2), 14, 26, "cavity")]))
+    g.add(B, boolean(up, [prism(rect(112, 172, 0, 15, c=2.5), -30, 0, "inside"), prism(rect(100, 190, 9, 14, c=2), 7, 26, "inside"),
+                          raceway(cv, 9.4, 20, 182), prism(rect(138, 186, -30, 4), -7.5, 7.5, "inside")]))
     g.add(B, rail(0, 208, 27, "rail"))
-    g.add(PB, lathe("u", 0, cv, [(108, 9.4), (176, 9.4)], 14, "steel"))
+    g.add(PB, bolt_body(cv, 92, 172.5, 9.4))
+    chamber(g, cv, 173, 9.8, 5.4)
+    g.add("part_round", cartridge(0, 171.4, cv, 47, 4.9))
+    g.child("part_round", PB, 0, 171.4, cv, hidden=True)
+    g.add(PB, prism(rect(130, 187, 9.5, 13.5, c=0.8), 6.5, 13.5, "steel", c=0.5))
     g.add(PB, lathe("x", 182, 11.5, [(13, 3), (17, 3), (17.5, 5), (27, 5), (28.5, 3.8), (28.5, 0)], 12, "knob"))
     g.pivot(PB, 0, 108, cv)
-    well = prism(rect(134, 190, -84, -6), -10.2, 10.2, "cavity")
+    well = prism(rect(134, 190, -84, -4), -10.2, 10.2, "inside")
     guard = strip([(125, -50), (121, -64), (112, -70), (74, -70), (64, -64), (57, -60)], 4.6)
     g.add("part_trigger", prism(strip([(90, -42), (87, -52), (87.5, -58), (91, -63.5)], 4.6), -3.4, 3.4, "trigger", c=1.1))
     g.pivot("part_trigger", 0, 90, -40)
-    g.add(M, prism([(136, -20), (188, -20), (191, -112), (141, -118)], -9.6, 9.6, "mag", c=1.5))
+    mag_feed(g, prism([(136, -20), (188, -20), (191, -112), (141, -118)], -9.6, 9.6, "mag", c=1.5), 136, 188, -20, 9.6, 4.9, 47, "mag", lean=-0.04)
+    g.add("part_mag_catch", prism(strip([(130.5, -56), (130, -66), (126.5, -74)], 3.2), -5, 5, "small", c=0.8))
+    g.pivot("part_mag_catch", 0, 130.5, -57)
     g.add(M, both(prism(strip([(158, -66), (160, -108)], 26), 9.3, 10.6, "mag", c0=0, c1=0.8)))
     g.add(M, prism([(138.5, -115.5), (193, -109.5), (194, -117), (140, -123.5)], -11.5, 11.5, "mag_base", c=2, rnd=True))
     g.pivot(M, 0, 162, -60)
@@ -1967,19 +2196,24 @@ def build_pike(o):
     B, M, PB = "body", "part_mag", "part_bolt"
 
     rec = lathe("u", 0, 0, [(-6, 14), (-4, 16), (204, 16), (210, 13)], 20, "upper")
-    g.add(B, boolean(rec, [prism(rect(104, 170, -4, 12, c=2.5), -30, -5, "cavity"), prism(rect(0, 100, -5, 5, c=2), -30, -12, "cavity"),
-                           lathe("u", 0, 0, [(-10, 9.9), (100, 9.9)], 16, "cavity")]))
+    g.add(B, boolean(rec, [prism(rect(104, 170, -4, 12, c=2.5), -30, 0, "inside"), raceway(0, 9.5, -10, 181),
+                           prism(rect(-12, 16, -5, 5, c=2), -30, -6, "inside"),              # the handle's way out to the rear
+                           prism(rect(26, 94, -3.5, 3.5, c=2), -30, -14.8, "upper"),
+                           prism(rect(132, 182, -30, 0), -7.5, 7.5, "inside")]))
     g.add(B, prism(rect(6, 200, 11, 18.4, c=1), -8, 8, "upper", c=1))
     g.add(B, rail(6, 200, 18, "rail"))
     # Straight-pull bolt: the handle sticks straight out to the right and rides in a track.
-    g.add(PB, lathe("u", 0, 0, [(-10, 9.5), (172, 9.5)], 16, "steel"))
+    g.add(PB, bolt_body(0, -10, 170.5, 9.5))
+    chamber(g, 0, 171, 10, 5.4)
+    g.add("part_round", cartridge(0, 169.4, 0, 48, 4.9))
+    g.child("part_round", PB, 0, 169.4, 0, hidden=True)
     g.add(PB, lathe("u", 0, 0, [(-30, 0), (-30, 7), (-27, 9.8), (-11, 10.4), (-9, 9.5)], 16, "small"))
     g.add(PB, lathe("u", 0, 0, [(-31.2, 0), (-31.2, 2.6), (-29.5, 2.6)], 10, "accent"))
     g.add(PB, lathe("x", 10, 0, [(-8, 4.2), (-40, 3.4)], 10, "steel"))
     g.add(PB, lathe("x", 10, 0, [(-38, 3.4), (-41, 8), (-50, 9), (-56, 6.5), (-58, 0)], 12, "knob"))
     g.pivot(PB, 0, 0, 0)
-    well = prism(rect(128, 186, -92, -8), -11, 11, "cavity")
-    g.add(M, prism([(130, -20), (184, -20), (186, -70), (134, -74)], -10.4, 10.4, "mag", c=1.5))
+    well = prism(rect(128, 186, -92, 2), -11, 11, "inside")
+    mag_feed(g, prism([(130, -20), (184, -20), (186, -70), (134, -74)], -10.4, 10.4, "mag", c=1.5), 130, 184, -20, 10.4, 4.9, 48, "mag")
     g.add(M, prism([(131.5, -71.5), (188, -67.5), (189, -75), (133, -80)], -12, 12, "mag_base", c=2, rnd=True))
     g.pivot(M, 0, 157, -48)
     g.add("part_trigger", prism(strip([(86, -36), (83, -46), (83.5, -52), (87, -57)], 4.6), -3.4, 3.4, "trigger", c=1.1))
@@ -2023,7 +2257,9 @@ def build_pike(o):
         st = prism([(-330, -104), (-330, 16), (-322, 24), (-200, 24), (-120, 22), (-90, 10), (-40, 2), (-10, -4), (380, -4), (392, -10),
                     (392, -22), (380, -30), (200, -30), (190, -48), (124, -48), (120, -36), (64, -36), (58, -56), (52, -110),
                     (46, -124), (8, -124), (4, -116), (14, -60), (-30, -40), (-160, -64), (-300, -110), (-322, -110)], -16, 16, "stock", c=5, rnd=True)
-        g.add(B, boolean(st, [well]))
+        # The bolt comes back over the stock: a trough under it, open to the right for the handle.
+        g.add(B, boolean(st, [well, raceway(0, 9.9, -4, 181), lathe("u", 0, 0, [(-96, 11.2), (-4, 11.2)], 18, "inside"), prism(rect(-96, -4, 0, 30), -11.2, 11.2, "inside"),
+                              prism(rect(-58, 17, -5.5, 30, c=2), -30, -6, "inside")]))
         g.add(B, prism(guard, -6, 6, "small", c=1.5, rnd=True))
         g.add(B, both(prism([(50, -62), (46, -112), (12, -112), (18, -66)], 15.2, 17, "grip_tex", c0=0, c1=0.9)))
         g.add(B, both(prism(rect(230, 366, -24, -10, c=3), 15.2, 17, "grip_tex", c0=0, c1=0.8)))
@@ -2060,15 +2296,31 @@ def build_grinder(o):
     rc = prism([(-20, -30 - D), (-20, 24 + T), (-14, 30 + T), (260, 30 + T), (268, 22 + T), (268, -22 - D), (250, -34 - D),
                 (40, -34 - D), (20, -30 - D)], -W, W, "upper", c=3)
     pk = prism(rect(-8, 64, -24 - D, -6, c=4), W - 1, W + 10, "upper")
-    cuts = [prism(rect(110, 170, -22, -6, c=2.5), -W - 10, -W + 8, "cavity"), prism(rect(92, 172, 12 + T, 27 + T, c=2), W - 8, W + 10, "cavity"),
-            prism(rect(60, 212, 0, 6, c=2), -W - 10, -W + 2.5, "cavity"), pk, pk.mirror_x()]
+    FT = 14 + T                                                 # feed tray
+    cuts = [prism(rect(110, 170, -22, -6, c=2.5), -W - 10, 0, "inside"), prism(rect(92, 172, 12 + T, 27 + T, c=2), W - 12, W + 10, "inside"),
+            prism(rect(60, 212, 0, 6, c=2), -W - 10, -W + 8, "inside"), pk, pk.mirror_x(),
+            raceway(-12, 8.5, 40, 182), prism(rect(44, 200, FT, 40 + T, c=2), -W + 7, W - 7, "inside")]     # what the cover hides
     if D:
         pk2 = prism(rect(90, 240, -38, 2, c=4), W - 1, W + 10, "upper")
         cuts += [pk2.mirror_x(), prism(rect(184, 250, 10, 32, c=4), W - 1, W + 10, "upper")]
     g.add(B, boolean(rc, cuts))
     g.add(B, pin(4, 8, W + 0.7, 3.2), pin(240, -20 - D, W + 0.7, 3.2), pin(240, 12 + T, W + 0.7, 3.2))
     g.add(B, prism(rect(92, 172, 8.5 + T, 12 + T, c=1), W - 1, W + 13, "small", c0=0, c1=1))      # feed tray lip (left)
-    g.add(PC, prism([(20, 29 + T), (20, CT - 5), (28, CT), (196, CT), (204, CT - 7), (204, 29 + T)], -W + 1, W - 1, "small", c=2.5))
+    cover = prism([(20, 29 + T), (20, CT - 5), (28, CT), (196, CT), (204, CT - 7), (204, 29 + T)], -W + 1, W - 1, "small", c=2.5)
+    g.add(PC, boolean(cover, [prism(rect(36, 192, 20 + T, CT - 5.5, c=2), -W + 6, W - 6, "inside")]))
+    # Under the cover: the feed arm on its pin, two spring pawls that push the belt, and a rib on each side.
+    g.add(PC, prism([(52, 34 + T), (184, 34 + T), (184, 37 + T), (120, 38.5 + T), (52, 38.5 + T)], -3.2, 3.2, "steel", c=0.7))
+    g.add(PC, lathe("v", 0, 178, [(33 + T, 0), (33 + T, 5), (39 + T, 5), (39 + T, 0)], 12, "small"))
+    for x in (-11.5, 7.5):
+        g.add(PC, prism([(112, 35.5 + T), (150, 35.5 + T), (150, 40 + T), (112, 40 + T)], x, x + 4, "steel", c=0.7))
+        g.add(PC, prism([(116, 32.6 + T), (122, 32.6 + T), (124, 36 + T), (114, 36 + T)], x, x + 4, "small", c=0.6))
+        g.add(PC, prism([(140, 32.6 + T), (146, 32.6 + T), (148, 36 + T), (138, 36 + T)], x, x + 4, "small", c=0.6))
+    # The tray the belt lies on, with the slot the bolt takes the rounds from, and the cover's hinge.
+    tray = prism(rect(88, 176, FT - 2, FT + 1.2, c=0.8), -W + 6.5, W - 6.5, "small", c=0.5)
+    g.add(B, boolean(tray, [prism(rect(94, 170, FT - 6, FT + 6, c=2), -4.4, 4.4, "inside")]))
+    for u in (62, 186):
+        g.add(B, prism(rect(u, u + 6, FT - 1, 28 + T, c=1), -W + 6.5, W - 6.5, "small", c=0.8))
+    g.add(B, lathe("x", 207.5, 30 + T, [(-W + 6, 0), (-W + 6, 3), (-W + 6.6, 3.6), (W - 6.6, 3.6), (W - 6, 3), (W - 6, 0)], 12, "small"))
     g.add(PC, rail(30, 192, CT, "rail"))
     g.add(PC, prism(rect(13, 22, 30 + T, 37 + T, c=1.5), -8, 8, "knob", c=1))
     if C:
@@ -2076,7 +2328,9 @@ def build_grinder(o):
     g.pivot(PC, 0, 204, 30 + T)
     g.add(B, prism(rect(-16, 11, 29 + T, CT + 5.6, c=2), -6, 6, "upper", c=1.5))                # rear sight tower
     g.add(PB, prism(rect(196, 207, -3, 9, c=1.5), -W - 11, -W + 1, "knob", c0=1.2, c1=0))
-    g.add(PB, lathe("u", 0, -12, [(108, 8.5), (172, 8.5)], 12, "steel"))
+    g.add(PB, prism(rect(140, 207, 0.6, 5.4, c=0.8), -W + 1, -W + 7, "steel", c=0.5))
+    g.add(PB, bolt_body(-12, 108, 171.5, 8.5))
+    chamber(g, -12, 172, 9, 5)
     g.pivot(PB, 0, 200, 3)
 
     g.add(B, prism(shift([(8, -28), (57, -28), (54, -70), (42, -128), (39, -133), (4, -133), (1, -127), (13, -66)], 0, -D),
@@ -2093,10 +2347,22 @@ def build_grinder(o):
         belt = [(W + 13 + 1.5 * math.sin(math.pi * i / 7) - 8 * (i / 7) ** 3, -30 - D + i * (47 + T + D) / 7) for i in range(8)]
     else:
         belt = [(33, -30), (34, -17), (33, -4), (30, 8), (25, 17)]
-    for x, v in belt:
-        g.add(M, lathe("u", x, v, [(106, 0), (106, 4.6), (140, 4.6), (147, 3.1), (158, 2.6), (158, 0)], 8, "steel",
-                       mats=["steel", "steel", "steel", "accent", "accent"]))
-    g.add(M, prism(rect(118, 128, -34 - D, 20 + T, c=1), W + 8.5, W + 10.5, "small", c0=0, c1=0.6))
+    # The belt hangs on the container, its end in the tray hangs on the belt: an empty gun shows neither.
+    BE, TE = "part_belt", "part_belt_end"
+
+    def linked(part, x, v):
+        g.add(part, cartridge(x, 106, v, 52, 4.6, segs=8))
+        g.add(part, lathe("u", x, v, [(118, 4.4), (118, 5.2), (128, 5.2), (128, 4.4)], 8, "small"))
+
+    for (x, v), (nx, nv) in zip(belt, belt[1:] + [(18.4, FT + 5.8)]):
+        linked(BE, x, v)
+        g.add(BE, loft([(120, [(x + a, v + b) for a, b in strip([(0, 0), (nx - x, nv - v)], 2)]),
+                        (126, [(x + a, v + b) for a, b in strip([(0, 0), (nx - x, nv - v)], 2)])], "small"))
+    g.child(BE, M, *(lambda p: (p[0], 140, p[1]))(belt[0]))
+    for x in (18.4, 8, -2.4):
+        linked(TE, x, FT + 5.8)
+    g.add(TE, prism(rect(120, 126, FT + 4.8, FT + 6.8), -2.4, 18.4, "small"))
+    g.child(TE, BE, belt[-1][0], 140, belt[-1][1])
     g.pivot(M, 0, 140, -36 - D)
     cr = 3 if D else 0
     g.add(B, lathe("u", 0, 0, [(262, 19 + cr), (264, 21 + cr), (286, 21 + cr), (288, 19 + cr)], 20, "small"))   # barrel collar
@@ -2154,7 +2420,8 @@ def build_grinder(o):
         g.add(B, prism([(-258, 28), (-268, 26), (-272, -84), (-260, -91)], -15, 15, "butt", c=3, rnd=True))
         g.add(M, lathe("x", 140, -98, [(-18, 0), (-18, 48), (-14, 52), (36, 52), (40, 48), (40, 0)], 28, "mag"))
         g.add(M, lathe("x", 140, -98, [(39, 15), (42.5, 15), (43.5, 13), (43.5, 0)], 16, "mag_base"))
-        g.add(M, prism(rect(108, 172, -58, -45, c=2), -16, 38, "mag_base", c=2))
+        lid = prism(rect(108, 172, -58, -45, c=2), -16, 38, "mag_base", c=2)
+        g.add(M, boolean(lid, [prism(rect(112, 168, -53, -40, c=1), 22, 34.5, "inside")]))      # where the belt comes out
         hand = (420, -32)
         g.fp_eye = (115, -290, 145)
     else:
@@ -2601,15 +2868,30 @@ def reset_scene():
     return scene
 
 
+# Parts that stay where they are during the bake: they never leave the place where the gun shades them.
+BAKED_IN_PLACE = {"body", "part_trigger", "part_hammer", "part_sight_rear", "part_sight_front", "part_sight_rear_leaf", "part_lever"}
+APART_M = 0.6
+AMMO_TEXELS = 2.0
+
+
+def bake_offsets(g):
+    """Where each part stands during the bake. A part that comes out of the gun is baked by itself, so it is not dirty
+    and dark where it sat inside, and neither is the well, barrel or cylinder it uncovers."""
+    apart = [name for name in g.parts if name not in BAKED_IN_PLACE]
+    return {name: Vector((APART_M * (apart.index(name) + 1), 0, 0)) if name in apart else Vector() for name in g.parts}
+
+
 def assemble(g, src_mats):
     """One joined, triangulated, unwrapped mesh for baking; faces carry their part index."""
     part_names = list(g.parts)
+    offsets = bake_offsets(g)
     bm = bmesh.new()
     layer = bm.faces.layers.int.new("gt_part")
     for idx, name in enumerate(part_names):
         me = bpy.data.meshes.new("tmp")
         g.parts[name].bm.to_mesh(me)
         before = len(bm.faces)
+        me.transform(Matrix.Translation(offsets[name]))
         bm.from_mesh(me)
         bpy.data.meshes.remove(me)
         bm.faces.ensure_lookup_table()
@@ -2634,6 +2916,16 @@ def assemble(g, src_mats):
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(SHARP_DEG + 4), island_margin=0.0, area_weight=0.0,
                              correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    # Ammunition is small and looked at from close: twice the texture, or its rims take the colour of their neighbours.
+    ids, uvs = me.attributes["gt_part"].data, me.uv_layers.active.data
+    for f in me.polygons:
+        if part_names[ids[f.index].value].startswith(("part_round", "part_case", "part_mag_rounds", "part_belt", "part_loader_rounds")):
+            for i in f.loop_indices:
+                uvs[i].uv *= AMMO_TEXELS
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.select_all(action="SELECT")
     try:
         bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=0.0035, shape_method="CONCAVE")
@@ -2672,6 +2964,7 @@ def bake_textures(obj, name, size, samples, cpu, folder):
 
 def split_parts(baked, part_names, g, root):
     objs = []
+    offsets = bake_offsets(g)
     for idx, name in enumerate(part_names):
         bm = bmesh.new()
         bm.from_mesh(baked.data)
@@ -2680,7 +2973,7 @@ def split_parts(baked, part_names, g, root):
         bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
         bm.faces.layers.int.remove(bm.faces.layers.int["gt_part"])
         pivot = g.pivots.get(name, Vector((0, 0, 0)))
-        bmesh.ops.translate(bm, verts=bm.verts, vec=-pivot)
+        bmesh.ops.translate(bm, verts=bm.verts, vec=-pivot - offsets[name])
         me = bpy.data.meshes.new(name)
         bm.to_mesh(me)
         bm.free()
@@ -2693,7 +2986,36 @@ def split_parts(baked, part_names, g, root):
     data = baked.data
     bpy.data.objects.remove(baked)
     bpy.data.meshes.remove(data)
+    at = {obj.name: obj for obj in objs}
+    for name, (source, place) in g.copies.items():
+        obj = bpy.data.objects.new(name, at[source].data)
+        bpy.context.scene.collection.objects.link(obj)
+        obj.parent = root
+        obj.location = place
+        at[name] = obj
+        objs.append(obj)
     return objs
+
+
+def hang_parts(g, meshes, root):
+    """The hinges, and every part under the one it moves with."""
+    at = {obj.name: (obj, obj.location.copy()) for obj in meshes}
+    for name, (place, _) in g.hinges.items():
+        empty = bpy.data.objects.new(name, None)
+        empty.empty_display_type = "ARROWS"
+        empty.empty_display_size = 0.02
+        empty.location = place
+        empty.parent = root
+        bpy.context.scene.collection.objects.link(empty)
+        at[name] = (empty, place)
+    for name, parent in g.parents.items():
+        obj, place = at[name]
+        obj.parent = at[parent][0]
+        obj.location = place - at[parent][1]
+    for name in g.hidden:
+        obj = at[name][0]
+        obj.scale = (HIDDEN_SCALE,) * 3
+        obj[ew.HIDDEN_PROPERTY] = True
 
 
 def _flat_object(name, polys_3d, mat, root):
@@ -2911,17 +3233,7 @@ def build_one(gun, style, opts, variant=None, final=False):
     root.empty_display_size = 0.05
     bpy.context.scene.collection.objects.link(root)
     meshes = split_parts(baked, part_names, g, root)
-    for hname, (hpos, children) in g.hinges.items():
-        h = bpy.data.objects.new(hname, None)
-        h.empty_display_type = "ARROWS"
-        h.empty_display_size = 0.02
-        h.location = hpos
-        h.parent = root
-        bpy.context.scene.collection.objects.link(h)
-        for obj in meshes:
-            if obj.name in children:
-                obj.parent = h
-                obj.location = g.pivots.get(obj.name, Vector((0, 0, 0))) - hpos
+    hang_parts(g, meshes, root)
     if g.glass:
         meshes.extend(make_glass(g, root, name))
     for sname, pos in g.sockets.items():
