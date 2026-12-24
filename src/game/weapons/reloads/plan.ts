@@ -102,12 +102,12 @@ type Push = { t: number; pose: GunPose; attack: number; decay: number };
 
 // ── Parts and loose things ──
 
-export const PART_TRACKS = ["bolt", "boltLift", "pump", "crane", "cover"] as const;
-/** Bolt, slide or handle back; the bolt's handle lifted; pump back; cylinder out; cover open. */
+export const PART_TRACKS = ["bolt", "boltLift", "pump", "crane", "cover", "spin"] as const;
+/** Bolt, slide or handle back; the bolt's handle lifted; pump back; cylinder out; cover open; the cylinder turned on, in chambers. */
 export type PartTrack = (typeof PART_TRACKS)[number];
-/** How the parts stand, 0 to 1. */
+/** How the parts stand, 0 to 1 (`spin`: any number of chambers). */
 export type PartPose = Record<PartTrack, number>;
-export const PARTS_AT_REST: PartPose = Object.freeze({ bolt: 0, boltLift: 0, pump: 0, crane: 0, cover: 0 });
+export const PARTS_AT_REST: PartPose = Object.freeze({ bolt: 0, boltLift: 0, pump: 0, crane: 0, cover: 0, spin: 0 });
 
 type ScalarKey = { t: number; v: number };
 
@@ -217,7 +217,7 @@ export class PlanBuilder {
       pushes: [],
       left: [],
       right: [],
-      parts: { bolt: [], boltLift: [], pump: [], crane: [], cover: [] },
+      parts: { bolt: [], boltLift: [], pump: [], crane: [], cover: [], spin: [] },
       things: [],
       cues: [],
       settled: 1,

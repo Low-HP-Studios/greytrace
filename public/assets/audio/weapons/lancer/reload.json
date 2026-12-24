@@ -1,5 +1,19 @@
 {
   "family": "pistol",
   "rate": 0.97,
-  "gain": 1
+  "gain": 1,
+  "cues": {
+    "chargingBack": {
+      "files": [
+        "../reload/rifle/chargingBack_1.wav"
+      ],
+      "gain": 0.9
+    },
+    "chargingForward": {
+      "files": [
+        "../reload/rifle/chargingForward_1.wav"
+      ],
+      "gain": 0.9
+    }
+  }
 }

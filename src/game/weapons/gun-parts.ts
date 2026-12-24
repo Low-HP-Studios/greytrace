@@ -49,7 +49,7 @@ const GUN_PART_PROFILES: Partial<Record<WeaponId, Partial<GunPartProfile>>> = {
   // Rear port -182 to -118 mm, filled by the bolt.
   arc: { boltTravel: 0.045 },
   // Port 18-58 mm, knob slot 8-66 mm.
-  lancer: { boltTravel: 0.028 },
+  lancer: { boltTravel: 0.028, handTravel: 0.042 },
   // Feed port 110-170 mm.
   grinder: { boltTravel: 0.045 },
   // Pistol slides: ejection window about 36 mm.
@@ -71,6 +71,8 @@ const TRIGGER_RETURN_MS = 90;
 /** Revolver hammer cocked angle: negative about +X swings the spur back. */
 const HAMMER_COCK_RAD = THREE.MathUtils.degToRad(-42);
 const HAMMER_FALL_MS = 14;
+/** The hammer is down when a quarter of the crane's way is made. */
+const HAMMER_DOWN_BY = 4;
 
 /** Auto/semi/burst bolt or slide: one cycle fits the fire interval, at most this long. */
 const BOLT_CYCLE_MAX_MS = 100;
@@ -295,6 +297,9 @@ export class GunPartAnimator {
   private cylinderSteps = 0;
   private hammerAtShot = 0;
   private hammerCock = 0;
+  /** An opened cylinder lets the hammer down (0-1); it stays there until the next shot. */
+  private hammerDown = 0;
+  private cylinderOut = false;
 
   private switchTo(parts: GunParts | null) {
     if (this.parts === parts) return;
@@ -305,6 +310,14 @@ export class GunPartAnimator {
     this.cylinderSteps = 0;
     this.hammerAtShot = 0;
     this.hammerCock = 0;
+    this.hammerDown = 0;
+    this.cylinderOut = false;
+  }
+
+  /** The hammer goes on from where it is drawn. */
+  private liftHammer() {
+    this.hammerCock *= 1 - this.hammerDown;
+    this.hammerDown = 0;
   }
 
   /** Forget the current gun and put it back at rest. */
@@ -338,11 +351,14 @@ export class GunPartAnimator {
     for (const shot of shots) {
       if (shot.pelletIndex !== 0 || shot.weaponId !== parts.id) continue;
       if (Number.isFinite(this.lastShotMs)) this.cylinderSteps = (this.cylinderSteps + 1) % parts.profile.chambers;
+      this.liftHammer();
       this.hammerAtShot = this.hammerCock;
       this.lastShotMs = shot.timestamp;
     }
     for (const dry of dryFires) {
-      if (dry.weaponId === parts.id) this.lastDryFireMs = dry.timestamp;
+      if (dry.weaponId !== parts.id) continue;
+      this.liftHammer();
+      this.lastDryFireMs = dry.timestamp;
     }
     if (!Number.isFinite(this.lastShotMs) && !Number.isFinite(this.lastDryFireMs) && reload === null && !standing && !(boltElapsedMs! < Infinity)) {
       resetGunParts(parts);
@@ -417,15 +433,25 @@ export class GunPartAnimator {
 
     // Revolver: the cylinder turns one chamber and the hammer cocks with it;
     // the hammer falls on the next shot.
+    const { crane, cover, spin } = reload ? reload.parts : standing ?? PARTS_AT_REST;
+    if (parts.cylinder) {
+      // Opened, it stands on its first chamber again: the used ones are the first ones of a
+      // reload, and the loader and its hand turn with it. Nobody can tell, the chambers are alike.
+      if (!this.cylinderOut && crane > 0) {
+        this.cylinderSteps = 0;
+        this.lastShotMs = -Infinity;
+        this.lastDryFireMs = -Infinity;
+      }
+      this.cylinderOut = crane > 0;
+    }
     const turn = Number.isFinite(this.lastShotMs)
       ? easeInOut(span(since, CYLINDER_TURN_FROM_MS, CYLINDER_TURN_TO_MS))
       : 0;
     if (parts.cylinder) {
       const step = (Math.PI * 2) / profile.chambers;
-      rotateAbout(parts.cylinder, Z_AXIS, (this.cylinderSteps + turn) * step);
+      rotateAbout(parts.cylinder, Z_AXIS, (this.cylinderSteps + turn + spin) * step);
     }
     // The crane swings the cylinder out to the gun's left (about the barrel axis).
-    const { crane, cover } = reload ? reload.parts : standing ?? PARTS_AT_REST;
     if (parts.crane) rotateAbout(parts.crane, Z_AXIS, -crane * rig.craneSwing);
     if (parts.hammer) {
       if (Number.isFinite(this.lastShotMs)) {
@@ -439,7 +465,8 @@ export class GunPartAnimator {
           ? Math.max(this.hammerCock, easeIn(sinceDry / HAMMER_DRY_COCK_MS))
           : 1 - span(sinceDry, HAMMER_DRY_COCK_MS, HAMMER_DRY_COCK_MS + HAMMER_FALL_MS);
       }
-      rotateAbout(parts.hammer, X_AXIS, this.hammerCock * HAMMER_COCK_RAD);
+      this.hammerDown = Math.max(this.hammerDown, Math.min(1, crane * HAMMER_DOWN_BY));
+      rotateAbout(parts.hammer, X_AXIS, this.hammerCock * (1 - this.hammerDown) * HAMMER_COCK_RAD);
     }
 
     // Top cover: its rear edge comes up on the front hinge.
