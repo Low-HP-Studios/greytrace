@@ -270,8 +270,9 @@ export class WeaponSystem {
     this.triggerHeld = true;
     this.triggerPressPending = true;
     this.triggerPressedAtMs = nowMs;
-    // The Breach is loaded shell by shell: a click ends that and does not click dry.
-    const stoppable = this.reload?.plan.stop && this.isReloading(nowMs);
+    // The Breach is loaded shell by shell: a click ends that and does not click
+    // dry. One that comes after it is a click like any other.
+    const stoppable = this.isReloading(nowMs) && this.reload?.plan.stop && !this.reload.skip;
     this.dryFirePressPending = !stoppable;
     this.pressStoppedReload = stoppable ? this.stopReload(nowMs) : false;
   }
@@ -631,8 +632,8 @@ export class WeaponSystem {
   private stopReload(nowMs: number): boolean {
     this.stepReload(nowMs);
     const { reload } = this;
-    if (!reload?.plan.stop || reload.skip) {
-      return reload !== null;
+    if (!reload?.plan.stop) {
+      return false;
     }
     const { stop } = reload.plan;
     const t = this.planProgress(reload, nowMs);

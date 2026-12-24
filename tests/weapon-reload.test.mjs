@@ -248,6 +248,27 @@ test("a click stops the Breach after the shell in the hand", () => {
   }
 });
 
+test("after the click that stopped the Breach the next one is a click like any other", () => {
+  for (let early = 20; early <= 260; early += 20) {
+    const range = hold("breach", 5);
+    range.shootTo(0);
+    range.until(() => range.reload().active);
+    range.run(300);
+    range.click();
+    range.until(() => range.reload().remainingMs <= early);
+    const shots = range.shots.length;
+    const dry = range.dry;
+    range.weapon.pressTrigger(range.now);
+    range.run(50);
+    range.weapon.releaseTrigger();
+    range.until(range.ready);
+    range.run(50);
+    const soon = early < 150;
+    assert.equal(range.shots.length - shots, soon ? 1 : 0, `a shot, clicked ${early} ms early`);
+    assert.equal(range.dry - dry, soon ? 0 : 1, `a dry click, clicked ${early} ms early`);
+  }
+});
+
 test("a trigger held through a stopped reload fires when the Breach is ready", () => {
   const range = hold("breach");
   range.shootTo(0);
