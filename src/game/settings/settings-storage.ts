@@ -60,8 +60,11 @@ export const SETTINGS_STORAGE_KEY = "greytrace.settings.v2";
 
 /** Saved with the settings and with exported profiles, for the migrations below. */
 export const SETTINGS_VERSIONS = {
-  /** 2: walk moved off Left Ctrl, where walking forward (Ctrl+W) closed the browser tab. */
-  keybindsVersion: 2,
+  /**
+   * 2: walk moved off Left Ctrl, where walking forward (Ctrl+W) closed the browser tab.
+   * 3: inspect has a key.
+   */
+  keybindsVersion: 3,
   /** 1: the ADS multipliers count on top of the zoom (weapons/ads.ts). */
   aimVersion: 1,
   /** 1: the dynamic crosshair shows the gun's real spread, and is on. */
@@ -76,7 +79,7 @@ function migrateWalkBinding(
   keybinds: Record<string, unknown>,
   version: unknown,
 ): string {
-  if (walk !== "ControlLeft" || version === SETTINGS_VERSIONS.keybindsVersion) {
+  if (walk !== "ControlLeft" || (typeof version === "number" && version >= 2)) {
     return walk;
   }
   const taken = Object.values(keybinds);
@@ -94,6 +97,26 @@ function readUnarmSlotBinding(keybinds: Record<string, unknown>): string {
   }
   const { unarmSlot: key } = DEFAULT_CONTROL_BINDINGS;
   return Object.values(keybinds).includes(key) ? "" : key;
+}
+
+/**
+ * Saves from before the inspect: F, or the next free key if the player uses it
+ * for something else (walk may have been put there by the migration above).
+ */
+function migrateInspectBinding(
+  keybinds: Record<string, unknown>,
+  walk: string,
+  version: unknown,
+): string {
+  const { inspect } = keybinds;
+  if (typeof inspect === "string") {
+    return inspect;
+  }
+  if (typeof version === "number" && version >= 3) {
+    return DEFAULT_CONTROL_BINDINGS.inspect;
+  }
+  const taken = [...Object.values(keybinds), walk];
+  return ["KeyF", "KeyY", "KeyU", "KeyI"].find((code) => !taken.includes(code)) ?? "";
 }
 
 /** Before aimVersion 1: default multiplier and ADS field of view per setting. */
@@ -410,6 +433,11 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   const audioVolumes = isRecord(value.audioVolumes) ? value.audioVolumes : {};
   const hasExplicitReloadBinding = typeof keybinds.reload === "string" &&
     keybinds.reload.length > 0;
+  const walkBinding = migrateWalkBinding(
+    readString(keybinds.walkModifier, defaults.settings.keybinds.walkModifier),
+    keybinds,
+    value.keybindsVersion,
+  );
   const parsedReloadBinding = readString(
     keybinds.reload,
     defaults.settings.keybinds.reload,
@@ -504,19 +532,13 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           defaults.settings.keybinds.moveRight,
         ),
         sprint: readString(keybinds.sprint, defaults.settings.keybinds.sprint),
-        walkModifier: migrateWalkBinding(
-          readString(
-            keybinds.walkModifier,
-            defaults.settings.keybinds.walkModifier,
-          ),
-          keybinds,
-          value.keybindsVersion,
-        ),
+        walkModifier: walkBinding,
         crouch: readString(keybinds.crouch, defaults.settings.keybinds.crouch),
         jump: readString(keybinds.jump, defaults.settings.keybinds.jump),
         unarmSlot: readUnarmSlotBinding(keybinds),
         unarm: readString(keybinds.unarm, defaults.settings.keybinds.unarm),
         reload: parsedReloadBinding,
+        inspect: migrateInspectBinding(keybinds, walkBinding, value.keybindsVersion),
         reset: migratedResetBinding,
         equipRifle: readString(
           keybinds.equipRifle,

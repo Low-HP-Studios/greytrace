@@ -451,7 +451,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       <SceneBootCompiler enabled={compileReady} onReady={onBootReady} />
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
     </Canvas>
-    <PlaygroundHud />
+    <PlaygroundHud inspectKey={settings.keybinds.inspect} />
     {INTERNAL_CONTENT ? <LabHud /> : null}
     </>
   );

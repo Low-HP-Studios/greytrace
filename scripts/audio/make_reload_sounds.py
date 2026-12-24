@@ -283,6 +283,14 @@ GUNS = {
     "anvil": ("revolver", 1.0),
     "grinder": ("heavy", 1.0),
 }
+# Cues a gun takes from another family: the Lancer's family has no charging handle, the
+# Kestrel's no touch on the magazine.
+BORROWED = {
+    "lancer": {
+        cue: {"files": [f"../reload/rifle/{cue}_1.wav"], "gain": 0.9} for cue in ("chargingBack", "chargingForward")
+    },
+    "kestrel": {"magSlap": {"files": ["../reload/rifle/magSlap_1.wav"], "gain": 1}},
+}
 
 
 def write(path, x):
@@ -342,7 +350,7 @@ def main():
 
     for gun, (family, rate) in GUNS.items():
         with open(os.path.join(args.out_dir, gun, "reload.json"), "w", encoding="utf-8") as f:
-            json.dump({"family": family, "rate": rate, "gain": 1}, f, indent=2)
+            json.dump({"family": family, "rate": rate, "gain": 1, **({"cues": BORROWED[gun]} if gun in BORROWED else {})}, f, indent=2)
             f.write("\n")
 
     print("sources used:", ", ".join(sorted(S.used)))

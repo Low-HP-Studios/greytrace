@@ -61,6 +61,9 @@ LENGTH_RANGE_M = {
     "rifle": (0.7, 1.15), "sniper": (0.95, 1.45), "heavy": (0.85, 1.35),
 }
 
+# On a part that only a reload shows, such as a speedloader: its tiny scale is meant (make_review_guns.py, HIDDEN_SCALE).
+HIDDEN_PROPERTY = "gt_hidden"
+
 SOCKETS_FP = ["socket_optic", "socket_muzzle", "socket_mag", "socket_hand_l", "socket_eject"]
 SOCKETS_TP = ["socket_muzzle", "socket_hand_l", "socket_optic"]
 SOCKETS_OPTIC = ["sight_eye"]
@@ -196,7 +199,7 @@ def check_root(root, report):
 
 def check_meshes(meshes, report):
     for obj in meshes:
-        if any(abs(s - 1.0) > 1e-4 for s in obj.scale):
+        if any(abs(s - 1.0) > 1e-4 for s in obj.scale) and not obj.get(HIDDEN_PROPERTY):
             report.error(f"{obj.name}: scale is {tuple(round(s, 4) for s in obj.scale)}; apply scale (Ctrl+A).")
         if not obj.data.uv_layers:
             report.error(f"{obj.name}: no UV map.")

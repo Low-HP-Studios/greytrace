@@ -42,11 +42,14 @@ const SLIDER_PATHS: Readonly<Record<WeaponId, readonly RecoilPoint[]>> = {
 const OWN_SHAPES: Partial<Record<WeaponId, Partial<PathShape>>> = {
   hornet: { up: 80, side: 0.7 },
   anvil: { up: 45 },
-  viper: { up: 120, side: -3.3, first: 110 },
-  hush: { up: 110, side: 0.2, bend: 4, first: 150 },
+  viper: { up: 95, side: -1.5, bend: 2, first: 30 },
+  hush: { up: 215, side: 0.8, bend: 2, first: 190 },
   breach: { up: 110, side: -0.22, first: 120 },
   arc: { up: 160, side: 2.4, bend: 1 },
-  forge: { up: 40, side: -0.3, first: 70 },
+  forge: { up: 60, side: -0.5, first: 70 },
+  tally: { up: 200, side: 0.32, first: 130 },
+  pike: { up: 70 },
+  grinder: { sway: 65, bend: 33, first: 270 },
 };
 
 /** One step, the same with every shot. */

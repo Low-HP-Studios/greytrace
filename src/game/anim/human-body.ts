@@ -28,12 +28,12 @@ type SpineBone = (typeof SPINE_BONES)[number];
 const SPINE_SHARE: Record<"Spine" | "Spine1", number> = { Spine: 0.36, Spine1: 0.7 };
 const NECK_SHARE = 0.5;
 
-/** make_anims.py: butt plate to grip, and grip to the left palm (metres on the 1.80 m body). */
 /** A made hold: how much the elbow follows the hand, and how far down and out it stays (outside the ribs). */
 const STRAIGHT_WRIST_POLE = 1.6;
 const ELBOW_DOWN = 0.3;
 const ELBOW_OUT = 0.42;
 const GUN_FROM_GROUP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+/** make_anims.py: butt plate to grip, and grip to the left palm (metres on the 1.80 m body). */
 const STOCK_LENGTH = 0.27;
 const HANDGUARD_FORWARD = 0.25;
 const HANDGUARD_UP = 0.045;

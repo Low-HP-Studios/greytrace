@@ -32,6 +32,8 @@ export type TunedValue = {
   field?: string;
   /** Left out of the menu while it means nothing. */
   shown?: () => boolean;
+  /** Whether it means nothing in a game with these numbers: a save's number is left out then. */
+  saysNothing?: (numberOf: (key: string) => number) => boolean;
   /** More about the value as it is now, for example "0 to jog in 0.13 s". */
   live?: () => string;
   /**
@@ -196,8 +198,10 @@ export class TuningBook {
       // Another number than the one played was typed into the file by hand.
       if (value && (played === undefined || Math.abs(played - number) > SAME)) wanted.set(key, onStep(value, number));
     }
+    const inSave = (key: string) => wanted.get(key) ?? this.todayOf(key);
     const out: Record<string, number> = {};
     for (const [key, number] of this.leadersFirst([...wanted])) {
+      if (this.byKey.get(key)?.saysNothing?.(inSave)) continue;
       if (Math.abs(number - this.byItself(key, out)) > SAME) out[key] = number;
     }
     return out;

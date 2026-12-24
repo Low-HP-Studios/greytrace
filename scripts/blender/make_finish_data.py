@@ -59,7 +59,7 @@ ROLE_ZONE = {
     "steel": "action", "small": "action", "knob": "action", "trigger": "action",
     "accent": "accent",
     "butt": "factory", "cavity": "factory", "dot": "factory", "rubber": "factory", "sight": "factory",
-    "eyepiece": "factory", "edge": "factory",
+    "eyepiece": "factory", "edge": "factory", "inside": "factory", "brass": "factory", "bullet": "factory",
 }
 # Roles name a material; on these moving parts another zone fits better.
 PART_ZONE = {

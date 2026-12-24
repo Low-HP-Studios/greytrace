@@ -346,14 +346,26 @@ Parts (each is its own object with its origin on the pivot or travel start):
   straight back along +Y with no rotation.
 - Grinder: `part_cover` is the feed-tray top cover with the optic rail on it, origin on its
   front hinge (it swings up about X). `part_mag` is the belt container (box, drum or pouch by
-  variant) with five linked rounds running up the left side into the feed tray; `part_bolt`
+  variant), with the belt of linked rounds hanging on it; `part_bolt`
   is the charging handle on the right with the bolt behind the ejection port. The iron sights
   sit on fixed towers on the receiver and barrel, not on the cover.
 - Breach: `part_pump` (fore-end and its two action bars; origin on the barrel axis at the
-  fore-end's middle, slides back along +Y by up to about 55 mm) and `part_mag`, which the
+  fore-end's middle, slides back along +Y by up to 64 mm; the bolt behind the port goes with it) and `part_mag`, which the
   export check still requires for it: here it is one shell lying in the loading port under
   the receiver, origin at the shell's middle on the magazine-tube axis. The tube itself is
   fixed and part of `body`. No `part_bolt`.
+- For the reloads and the inspect: `part_mag_rounds` (the rounds seen in the top of a magazine, on `part_mag`),
+  `part_round` (the live round on the face of the bolt, on `part_bolt`; on the Breach a shell on `part_pump`),
+  `part_mag_catch`, `part_slide_catch` (Wren, Hornet), `part_charge` (the Forge's knob), `part_sight_rear_leaf`
+  (the Lancer's folding brackets), `part_belt` and `part_belt_end` (Grinder: from the box, and in the tray),
+  and on the Anvil `part_yoke`, `part_ejector`, `part_round_1` to `6`, `part_case_1` to `6`, `part_loader` with
+  `part_loader_rounds`. `Gun.child` hangs a part on another, `Gun.copy` uses a mesh again.
+- A part only a reload shows (`hidden=True`: `part_round`, `part_case_*`, `part_loader`) is exported at scale 0.0001, so
+  the menu, the marks, the bots and the review page need not know of it. The game sets the scale to 1 to show it.
+- Whatever a reload opens is modelled: `mag_feed` makes the open top of a magazine with lips and follower, `raceway`,
+  `chamber` and `bolt_body` the inside of a receiver. Roles `inside`, `brass` and `bullet` keep the factory look in
+  every finish. The parts that move are baked apart from each other (`bake_offsets`), or wells, bolts and rounds would
+  be black where they touch at rest.
 - Iron sights: `part_sight_rear` and `part_sight_front`, feet and towers included, hidden under
   an optic. The Breach has only the front one. The Wren and the Hornet carry theirs on the slide
   (`part_bolt`), the Anvil on its frame (`body`). All of them are drawn by `IronSight` in mm from
