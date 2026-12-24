@@ -163,7 +163,7 @@ the mantle or vault path. They get no automatic hip drop. The run and sprint wer
 re-timed on 2026-12-11 (faster cadence, shorter steps, foot landing under the hips);
 every other clip bakes bit-identical to before. The slide was re-posed the same day (it read as a
 floating seated tuck); only `rifleSlide` changed. While the slide plays, the game drops
-the first-person camera to the clip's head height (`MOVEMENT_TUNING.slideCameraDrop`)
+the first-person camera to the clip's head height (`VIEW_TUNING.slideCameraDrop`)
 and plays this clip's own upper body when aiming, so the body stays on the ground.
 
 Looping clips repeat their first frame as the last one. Tracks: quaternion rotation on
