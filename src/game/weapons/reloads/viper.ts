@@ -61,6 +61,13 @@ const WELL = held(62, 25, 2, -0.046, 0.074, -0.014);
 const KNOB_POSE = held(40, 19, 12, -0.012, 0.044, -0.004);
 const KNOB_BACK = held(35, 23, 11, -0.012, 0.05, 0.012);
 
+/** The old one falls this long before it is gone. Until then the new one in the gun is the copy. */
+const FALL_MS = 520;
+function changeOver(b: PlanBuilder, thrown: number) {
+  const t = thrown + b.share(FALL_MS + 5);
+  return b.thing(SPARE, t, "hidden").thing(MAG, t, "track").thing(OLD_ROUNDS, t, "track");
+}
+
 function pressCatch(b: PlanBuilder, t: number, until: number) {
   const s = b.share(30);
   b.thing(CATCH, 0, "track").thing(CATCH, t, "track").thing(CATCH, t + s, "track", { turn: [-10, 0, 0] })
@@ -79,7 +86,7 @@ function empty({ ms }: PlanNeed): Plan {
   const beside = both(0, [0, 0, 0]);
   const out = both(0, [0, -DROP_M, 0]);
   const drift = both(-4, [0.004, -DROP_M - 0.004, 0.002]);
-  const flick = both(-24, [-0.008, -DROP_M - 0.03, 0]);
+  const flick = both(-26, [0.014, -DROP_M - 0.008, 0]);
   b.left(b.at(20), b.at(230), "chest").cue(b.at(235), "magPouch")
     .thing(SPARE, 0, "hidden").thing(SPARE, b.at(240), "hand", { ...beside.fresh, station: "pair" })
     .left(b.at(260), b.at(480), "pair").thing(SPARE, b.at(480), "track", beside.fresh);
@@ -92,13 +99,14 @@ function empty({ ms }: PlanNeed): Plan {
     b.thing(node, b.at(530), "track", beside[way]).thing(node, b.at(650), "track", out[way]).thing(node, b.at(780), "track", drift[way])
       .thing(node, b.at(840), "track", { ...flick[way], fall: true });
   }
-  throwOut(b, b.at(840), { by: [-0.1, -0.55, -0.15], spin: [-330, 0, 40], ms: 500 });
+  throwOut(b, b.at(840), { by: [0.16, 0.02, -0.12], spin: [-340, 0, 40], ms: FALL_MS });
+
+  changeOver(b, b.at(840));
 
   // The new one under the well and slapped home.
   b.left(b.at(850), b.at(950), "spare")
     .thing(SPARE, b.at(960), "track", { at: [0, -DROP_M, 0] }).thing(SPARE, b.at(1000), "track", { at: [0, -DROP_M + 0.004, 0] })
-    .thing(SPARE, b.at(1060), "track", { fall: true }).thing(SPARE, b.at(1070), "hidden")
-    .thing(MAG, b.at(1070), "track").thing(OLD_ROUNDS, b.at(1070), "track")
+    .thing(SPARE, b.at(1060), "track", { fall: true })
     .cue(b.at(1052), "magIn", { rate: 1.06 }).cue(b.at(1064), "magSlap", { gain: 0.7, rate: 1.1 }).seated(b.at(1060))
     .push(b.at(1056), held(2, 4.5, 0, 0, 0.016, 0), 35, 190);
 
@@ -126,10 +134,10 @@ function tactical({ ms }: PlanNeed): Plan {
     b.thing(node, b.at(630), "track", beside[way]).thing(node, b.at(780), "track", out[way]).thing(node, b.at(930), "track", drift[way]);
   }
   // Only let go of: it slips out of the fist.
-  throwOut(b, b.at(930), { by: [-0.3, -0.5, -0.15], spin: [-120, 0, 20], ms: 600 });
+  throwOut(b, b.at(930), { by: [-0.3, -0.5, -0.15], spin: [-120, 0, 20], ms: FALL_MS });
+  changeOver(b, b.at(930));
   b.left(b.at(950), b.at(1090), "spare")
-    .thing(SPARE, b.at(1100), "track", { at: [0, -DROP_M, 0] }).thing(SPARE, b.at(1220), "track").thing(SPARE, b.at(1230), "hidden")
-    .thing(MAG, b.at(1230), "track")
+    .thing(SPARE, b.at(1100), "track", { at: [0, -DROP_M, 0] }).thing(SPARE, b.at(1220), "track")
     .cue(b.at(1208), "magIn").seated(b.at(1216))
     .push(b.at(1212), held(1, 3, 0, 0, 0.012, 0), 45, 210);
   return backToGrip(b, b.at(1310), b.at(1570)).done(b.at(1660));
