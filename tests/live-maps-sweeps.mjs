@@ -1,0 +1,306 @@
+// Thousands of runs in the maps the player gets, with keys at random and with
+// the keys of someone who wants to get out. Used by `pnpm lab --all` and by
+// live-maps.test.mjs. Each one says pass and what it counted.
+import { loadModule } from "../scripts/load-module.mjs";
+
+const { createRandom } = await loadModule("/src/sim/random.ts");
+const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
+const { createInput, createState, placeState } = await loadModule("/src/sim/movement/state.ts");
+const { stepMovement } = await loadModule("/src/sim/movement/step.ts");
+const { createMoveWorld, gapTo, groundAt, isFree } = await loadModule("/src/sim/movement/world.ts");
+const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
+const { LAB_SURFACES, LAB_VOLUMES } = await loadModule("/src/game/scene/lab/lab-layout.ts");
+const { TargetStore } = await loadModule("/src/game/targets/target-store.ts");
+
+const { blockingVolumes, walkableSurfaces, playerBounds, targets } = PRACTICE_MAPS.range;
+const DT = 1 / 120;
+const circles = new TargetStore(targets).getBlockers();
+
+/** The range as players get it: without the movement lab. */
+export const LIVE_WORLD = createMoveWorld({
+  blockingVolumes: blockingVolumes.filter((volume) => !LAB_VOLUMES.includes(volume)),
+  walkableSurfaces: walkableSurfaces.filter((surface) => !LAB_SURFACES.includes(surface)),
+  collisionCircles: circles, bounds: playerBounds,
+});
+/** And with it, as on the dev server and with `?internal`. */
+export const INTERNAL_WORLD = createMoveWorld({ blockingVolumes, walkableSurfaces, collisionCircles: circles, bounds: playerBounds });
+
+/**
+ * In the lab these may be: a head comes up under a roof or a ramp's lip, a run
+ * ends in the low tunnel. Its own rules are in movement-lab-rules.test.mjs.
+ */
+const FINE_IN_THE_LAB = new Set(["under the floor", "in a block", "cannot stand up"]);
+
+/** High enough that nobody may get over it. */
+const isWall = (box) => box.maxY >= 2.3;
+
+/** Plays one run and writes down what may never happen. `keys` fills the input before each tick. */
+function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
+  const state = createState();
+  const input = createInput();
+  placeState(state, x, y, z);
+  input.yaw = yaw;
+  const live = world === LIVE_WORLD;
+  const say = (kind) => {
+    if (!live && FINE_IN_THE_LAB.has(kind)) return;
+    const place = `${name} at ${state.x.toFixed(2)}, ${state.y.toFixed(2)}, ${state.z.toFixed(2)} (${state.mode}, ${state.t.toFixed(2)} s)`;
+    (found.bad[kind] ??= []).push(place);
+  };
+  const tick = () => {
+    const oldX = state.x;
+    const oldZ = state.z;
+    state.events.count = 0;
+    stepMovement(world, state, input, DT);
+    input.jumpPresses = input.crouchPresses = 0;
+    found.ticks += 1;
+    found.top = Math.max(found.top, state.y);
+    if (!Number.isFinite(state.x + state.y + state.z + state.vx + state.vy + state.vz)) say("not a number");
+    // The fastest slide, also for a player who set his speeds up by 40%.
+    const top = Math.max(MOVE.slideTop, MOVE.sprint * MOVE.handsFree * input.sprintScale + MOVE.boostOver) + 0.5;
+    if (Math.hypot(state.x - oldX, state.z - oldZ) > top * DT) say("thrown");
+    if (gapTo(playerBounds, state.x, state.z) > -MOVE.radius + 1e-6) say("out of the map");
+    if (state.y < groundAt(world, state.x, state.z, 1000, 0) - 0.05 && state.y < groundAt(world, state.x, state.z, state.y, 0.6) - 0.05) say("under the floor");
+    const onFoot = state.mode === "ground" || state.mode === "slide";
+    for (const box of world.boxes) {
+      const gap = gapTo(box, state.x, state.z);
+      if (gap >= 0 || state.y + MOVE.low <= box.minY) continue;
+      if (state.y >= box.maxY - 0.02) {
+        if (isWall(box) && live) say("on or over a wall");
+        else if (onFoot) found.stood += 1;
+      } else if (state.mode !== "over") say("in a block");
+    }
+    for (const circle of world.circles) {
+      if (state.y < 1.7 && Math.hypot(state.x - circle.x, state.z - circle.z) < circle.radius * 0.5) say("in a dummy");
+    }
+    if (live && onFoot && state.y > 0.01) say("stands on something");
+    for (let i = 0; i < state.events.count; i += 1) {
+      const { type } = state.events.items[i];
+      found.events[type] = (found.events[type] ?? 0) + 1;
+      if (type === "fellOut") say("fell out");
+    }
+  };
+  for (let at = 0; at < ticks; at += 1) {
+    keys(state, input, at);
+    tick();
+  }
+  // Then the keys go up, and he must be able to walk away.
+  input.moveX = input.moveY = 0;
+  input.sprint = input.crouch = input.aim = input.crouchToggle = false;
+  for (let i = 0; i < 180; i += 1) tick();
+  if (state.mode !== "ground") say("never lands");
+  if (state.crouched) say("cannot stand up");
+  const from = { x: state.x, y: state.y, z: state.z };
+  let way = 0;
+  for (let turn = 0; turn < 8 && way < 0.6; turn += 1) {
+    placeState(state, from.x, from.y, from.z);
+    input.yaw = (turn * Math.PI) / 4;
+    input.moveY = 1;
+    for (let i = 0; i < 40; i += 1) tick();
+    way = Math.max(way, Math.hypot(state.x - from.x, state.z - from.z));
+  }
+  if (way < 0.6) say("stuck");
+  found.runs += 1;
+}
+
+/** A place on free ground, anywhere the player can walk. */
+function freePlace(world, random, area) {
+  for (;;) {
+    const x = area.minX + random() * (area.maxX - area.minX);
+    const z = area.minZ + random() * (area.maxZ - area.minZ);
+    const y = groundAt(world, x, z, 0, 0);
+    if (y > -Infinity && isFree(world, x, z, y, MOVE.stand, -1) &&
+      world.circles.every((circle) => Math.hypot(x - circle.x, z - circle.z) > circle.radius + MOVE.radius)) return { x, y, z };
+  }
+}
+
+const inner = { minX: playerBounds.minX + 0.4, maxX: playerBounds.maxX - 0.4, minZ: playerBounds.minZ + 0.4, maxZ: playerBounds.maxZ - 0.4 };
+
+/** Keys as they come. */
+function randomKeys(world, tries, found) {
+  for (let run = 0; run < tries; run += 1) {
+    const random = createRandom(5000 + run);
+    let next = 0;
+    let yaw = random() * 6;
+    playRun(world, `random ${run}`, freePlace(world, random, inner), 1000, (state, input, at) => {
+      if (at === 0) {
+        input.crouchToggle = run % 5 === 0;
+        input.freeHands = run % 7 === 0;
+        if (run % 11 === 0) input.sprintScale = input.jogScale = 1.4;
+      }
+      if (at >= next) {
+        next = at + 4 + random() * 60;
+        input.moveY = random() < 0.85 ? 1 : random() < 0.5 ? 0 : -1;
+        input.moveX = random() < 0.6 ? 0 : random() < 0.5 ? 1 : -1;
+        input.sprint = random() < 0.85;
+        input.aim = random() < 0.08;
+        const crouch = random() < 0.3;
+        if (crouch && !input.crouch) input.crouchPresses = 1;
+        if (random() < 0.55) input.jumpPresses = 1;
+        input.crouch = crouch;
+        input.jumpAt = input.crouchAt = state.t;
+        if (random() < 0.3) yaw += (random() - 0.5) * 3;
+      }
+      input.yaw = yaw += Math.sin(at * 0.01 + run) * 0.01;
+    }, found);
+  }
+}
+
+/**
+ * Someone who wants to get over: runs at a block, jumps off the ground or off
+ * low things beside it, kicks at the best moment with crouch, turns to the next
+ * face at once, and jumps and climbs again.
+ */
+function climber(world, tries, found) {
+  const high = world.boxes.filter((box) => box.maxY >= 0.5);
+  for (let run = 0; run < tries; run += 1) {
+    const random = createRandom(90_000 + run);
+    const goal = high[run % high.length];
+    const near = world.boxes.filter((box) => box !== goal && box.maxY > 0.4 &&
+      gapTo({ minX: box.minX - 6, maxX: box.maxX + 6, minZ: box.minZ - 6, maxZ: box.maxZ + 6 },
+        Math.max(box.minX, Math.min(box.maxX, (goal.minX + goal.maxX) / 2)), Math.max(box.minZ, Math.min(box.maxZ, (goal.minZ + goal.maxZ) / 2))) < 0 &&
+      gapTo(goal, Math.max(goal.minX, Math.min(goal.maxX, (box.minX + box.maxX) / 2)), Math.max(goal.minZ, Math.min(goal.maxZ, (box.minZ + box.maxZ) / 2))) <= 0 &&
+      Math.max(goal.minX - box.maxX, box.minX - goal.maxX, goal.minZ - box.maxZ, box.minZ - goal.maxZ) < 5);
+    const place = near.length > 0 && random() < 0.7 ? near[Math.floor(random() * near.length)] : goal;
+    // Near a corner of the two more often than anywhere.
+    const pick = (box) => {
+      const x = random() < 0.4 ? (random() < 0.5 ? box.minX : box.maxX) : box.minX + random() * (box.maxX - box.minX);
+      const z = random() < 0.4 ? (random() < 0.5 ? box.minZ : box.maxZ) : box.minZ + random() * (box.maxZ - box.minZ);
+      return { x, z };
+    };
+    let aim = pick(goal);
+    const other = pick(place);
+    const around = { minX: Math.max(inner.minX, other.x - 9), maxX: Math.min(inner.maxX, other.x + 9), minZ: Math.max(inner.minZ, other.z - 9), maxZ: Math.min(inner.maxZ, other.z + 9) };
+    const jumpAt = 0.3 + random() * 3;
+    const crouches = random() < 0.65;
+    const late = Math.floor(random() * 16);
+    const hold = random() < 0.25;
+    let touched = -1;
+    let turned = 0;
+    let airborne = 0;
+    playRun(world, `climber ${run}`, freePlace(world, random, around), 700, (state, input, at) => {
+      input.moveY = 1;
+      input.moveX = 0;
+      input.sprint = true;
+      const onFoot = state.mode === "ground" || state.mode === "slide";
+      const press = () => { input.jumpPresses = 1; input.jumpAt = state.t; };
+      if (state.mode === "wall") {
+        if (touched < 0) touched = at;
+        const waits = hold && turned === 0 ? 40 : late;
+        if (crouches && at === touched + Math.max(0, waits - 2)) { input.crouch = true; input.crouchPresses = 1; input.crouchAt = state.t; }
+        if (at === touched + waits) {
+          press();
+          turned += 1;
+          // On to the next face: across, or the same one again.
+          aim = turned % 2 === 1 ? pick(place) : pick(goal);
+        }
+      } else {
+        touched = -1;
+        if (state.mode === "air") airborne += 1; else airborne = 0;
+        if (airborne > 24) input.crouch = false;
+        if (onFoot) {
+          input.crouch = random() < 0.01;
+          if (turned > 0 && random() < 0.02) { aim = pick(random() < 0.6 ? goal : place); turned = 0; }
+          const gap = gapTo(goal, state.x, state.z);
+          if ((gap < jumpAt && random() < 0.2) || random() < 0.01) press();
+        } else if (random() < 0.03) press();
+      }
+      const wish = Math.atan2(-(aim.x - state.x), -(aim.z - state.z));
+      const turn = Math.atan2(Math.sin(wish - input.yaw), Math.cos(wish - input.yaw));
+      input.yaw += Math.max(-0.12, Math.min(0.12, turn));
+    }, found);
+  }
+}
+
+/** Straight at every face of everything, at many angles and with the jump and the kick at many moments. */
+function everyFace(world, tries, found) {
+  const faces = world.boxes.flatMap((box) => [
+    { box, x: 0, z: -1 }, { box, x: 0, z: 1 }, { box, x: -1, z: 0 }, { box, x: 1, z: 0 },
+  ]);
+  for (let run = 0; run < tries; run += 1) {
+    const random = createRandom(400_000 + run);
+    const { box, x: nx, z: nz } = faces[run % faces.length];
+    const along = random();
+    const from = 1 + random() * 9;
+    const slant = (random() - 0.5) * 1.6;
+    const faceX = nx ? (nx > 0 ? box.maxX : box.minX) : box.minX + along * (box.maxX - box.minX);
+    const faceZ = nz ? (nz > 0 ? box.maxZ : box.minZ) : box.minZ + along * (box.maxZ - box.minZ);
+    const x = faceX + nx * from + (nz ? slant * from : 0);
+    const z = faceZ + nz * from + (nx ? slant * from : 0);
+    const y = groundAt(world, x, z, 0, 0);
+    if (gapTo(inner, x, z) > 0 || y === -Infinity || !isFree(world, x, z, y, MOVE.stand, -1)) continue;
+    const yaw = Math.atan2(-(faceX - x), -(faceZ - z));
+    const first = Math.floor(random() * 160);
+    const again = first + 8 + Math.floor(random() * 60);
+    const third = again + 8 + Math.floor(random() * 60);
+    const crouchAt = random() < 0.5 ? again - Math.floor(random() * 10) : random() < 0.5 ? Math.floor(random() * 200) : -1;
+    const jumps = random() < 0.85;
+    playRun(world, `face ${run}`, { x, y, z, yaw }, 420, (state, input, at) => {
+      input.moveY = 1;
+      input.sprint = run % 3 !== 0;
+      if (jumps && (at === first || at === again || at === third)) { input.jumpPresses = 1; input.jumpAt = state.t; }
+      if (at === crouchAt) { input.crouch = true; input.crouchPresses = 1; input.crouchAt = state.t; }
+      if (at === crouchAt + 60) input.crouch = false;
+    }, found);
+  }
+}
+
+/** In the corners where a wall of 3 m meets one of 4 m: off one, off the other, and over the lower one if that were possible. */
+function corners(world, tries, found) {
+  const walls = world.boxes.filter(isWall);
+  const places = [];
+  for (const low of walls) {
+    for (const high of walls) {
+      if (low === high || low.maxY >= high.maxY) continue;
+      if (gapTo({ minX: low.minX - 0.1, maxX: low.maxX + 0.1, minZ: low.minZ - 0.1, maxZ: low.maxZ + 0.1 },
+        Math.max(low.minX, Math.min(low.maxX, (high.minX + high.maxX) / 2)), Math.max(high.minZ, Math.min(high.maxZ, (low.minZ + low.maxZ) / 2))) > 0) continue;
+      for (const side of [-1, 1]) places.push({ faceX: side < 0 ? low.minX : low.maxX, faceZ: high.maxZ, side });
+    }
+  }
+  for (let run = 0; run < tries; run += 1) {
+    const random = createRandom(700_000 + run);
+    const { faceX, faceZ, side } = places[run % places.length];
+    const x = faceX + side * (0.4 + random() * 6);
+    const z = faceZ + 0.4 + random() * 8;
+    if (gapTo(inner, x, z) > 0 || !isFree(world, x, z, 0, MOVE.stand, -1)) continue;
+    // Which wall first, how straight, and where to look and what to press after each kick.
+    const first = random() < 0.5 ? Math.atan2(side, 0) + (random() - 0.5) * 1.6 : (random() - 0.5) * 1.6;
+    const yaws = [0, 1, 2, 3].map(() => random() * Math.PI * 2);
+    const sides = [0, 1, 2, 3].map(() => Math.floor(random() * 3) - 1);
+    const forwards = [0, 1, 2, 3].map(() => (random() < 0.8 ? 1 : 0));
+    const lates = [0, 1, 2, 3].map(() => Math.floor(random() * 18));
+    const jumpAt = Math.floor(random() * 90);
+    const crouches = random() < 0.85;
+    let kicks = 0;
+    let touched = -1;
+    playRun(world, `corner ${run}`, { x, y: 0, z, yaw: first }, 300, (state, input, at) => {
+      input.sprint = true;
+      input.moveY = kicks ? forwards[Math.min(kicks, 3)] : 1;
+      input.moveX = kicks ? sides[Math.min(kicks, 3)] : 0;
+      if (kicks) input.yaw = yaws[Math.min(kicks, 3)];
+      if (at === jumpAt) { input.jumpPresses = 1; input.jumpAt = state.t; }
+      if (state.mode !== "wall") { touched = -1; return; }
+      if (touched < 0) touched = at;
+      const late = lates[Math.min(kicks, 3)];
+      if (crouches) { input.crouchPresses = input.crouch ? 0 : 1; input.crouch = true; input.crouchAt = state.t; }
+      if (at === touched + late) { input.jumpPresses = 1; input.jumpAt = state.t; kicks += 1; }
+    }, found);
+  }
+}
+
+function sweep(world, play, tries) {
+  const found = { bad: {}, runs: 0, ticks: 0, top: 0, stood: 0, events: {} };
+  play(world, tries, found);
+  const lines = Object.entries(found.bad).map(([kind, places]) => `${kind}: ${places.length} times, first ${places.slice(0, 3).join("; ")}`);
+  const count = (type) => found.events[type] ?? 0;
+  lines.push(`${found.runs} runs, ${Math.round((found.ticks * DT) / 60)} minutes: feet at most ${found.top.toFixed(2)} m up, ` +
+    `${count("overStarted")} times over something, ${count("climbStarted")} climbs, ${count("kicked")} kicks, ${count("slideStarted")} slides`);
+  return { pass: Object.keys(found.bad).length === 0 && found.runs > tries / 3, lines };
+}
+
+export const LIVE_SWEEPS = [
+  { name: "Random keys in the maps of the game", run: (share = 1) => sweep(LIVE_WORLD, randomKeys, Math.ceil(3000 * share)) },
+  { name: "Nobody climbs or bounces out of the ranges", run: (share = 1) => sweep(LIVE_WORLD, climber, Math.ceil(6000 * share)) },
+  { name: "Nobody gets over a wall out of a corner", run: (share = 1) => sweep(LIVE_WORLD, corners, Math.ceil(10000 * share)) },
+  { name: "Every face of every block in the ranges", run: (share = 1) => sweep(LIVE_WORLD, everyFace, Math.ceil(6000 * share)) },
+  { name: "Random keys with the movement lab built", run: (share = 1) => sweep(INTERNAL_WORLD, randomKeys, Math.ceil(2000 * share)) },
+];

@@ -19,6 +19,9 @@ const riseTime = (height: number) =>
 const speedKept = (height: number) =>
   lerp(1, MOVE.overKeepLeast, clamp((height - MOVE.overKeepFull) / (MOVE.overMax - MOVE.overKeepFull), 0, 1));
 
+/** A top too thin to stand on is only gone over across it: not along the whole length of a wall (metres). */
+const LONGEST_WAY_OVER = 4;
+
 export const gravityAt = (vy: number) => (vy > MOVE.peakV ? MOVE.gUp : vy > -MOVE.peakV ? MOVE.gPeak : MOVE.gDown);
 
 /** The feet after `seconds` of free flight. */
@@ -55,6 +58,7 @@ function startOver(
   world: MoveWorld, state: MoveState, hit: FaceHit, speed: number, dx: number, dz: number, cause: OverCause,
 ) {
   const box = world.boxes[hit.box];
+  if (!standable(box) && hit.far - hit.edge > LONGEST_WAY_OVER) return;
   const room = roomOver(world, state, hit, box, dx, dz);
   if (room === 0) return;
   const { over } = state;
