@@ -45,7 +45,7 @@ const GUN_PART_PROFILES: Partial<Record<WeaponId, Partial<GunPartProfile>>> = {
   viper: { boltTravel: 0.032, handTravel: 0.044 },
   hush: { boltTravel: 0.032, handTravel: 0.045 },
   // Port 112-172 mm, charging slot 100-190 mm.
-  tally: { boltTravel: 0.045 },
+  tally: { boltTravel: 0.045, handTravel: 0.07 },
   // Rear port -182 to -118 mm, filled by the bolt.
   arc: { boltTravel: 0.045, handTravel: 0.06 },
   // Port 18-58 mm, knob slot 8-66 mm.
