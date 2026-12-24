@@ -55,9 +55,9 @@ function both(deg: number, by: Vec3) {
 
 /** On the way up it stays out at arm's length. */
 const UP_EARLY = held(20, 9, 3, -0.012, 0.016, -0.036);
-const MAG_POSE = held(52, 24, 8, -0.048, 0.062, -0.012);
-const PULLED = held(57, 27, 5, -0.052, 0.074, -0.012);
-const WELL = held(62, 25, 2, -0.046, 0.074, -0.014);
+const MAG_POSE = held(52, 24, 8, -0.048, 0.062, -0.024);
+const PULLED = held(57, 27, 5, -0.052, 0.074, -0.026);
+const WELL = held(62, 25, 2, -0.046, 0.074, -0.026);
 const KNOB_POSE = held(40, 19, 12, -0.012, 0.044, -0.004);
 const KNOB_BACK = held(35, 23, 11, -0.012, 0.05, 0.012);
 
