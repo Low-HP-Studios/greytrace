@@ -37,6 +37,10 @@ type Place = { at: Vec3; turn?: Vec3 };
 const down = (metres: number): Place => ({ at: [0, -metres, 0] });
 /** Held up at the lower left, where the player sees it. */
 const SHOWN: Place = { at: [0.135, -0.115, 0.22], turn: [-25, 0, 0] };
+/** Turned a little while he looks at it. */
+const LOOKED_AT: Place = { at: [0.137, -0.107, 0.222], turn: [-33, 0, 5] };
+/** Where the swing that throws the empty one lets go of it. */
+const LET_GO: Place = { at: [0.153, -0.11, 0.238], turn: [-40, 0, 7] };
 
 const RISING = held(24, 20, 10, -0.02, 0.046, -0.04);
 const MAG_POSE = held(40, 31, 12, -0.03, 0.078, -0.046);
@@ -53,26 +57,28 @@ function pressCatch(b: PlanBuilder, t: number, until: number) {
 
 function empty({ ms }: PlanNeed): Plan {
   const b = new PlanBuilder("empty", ms, WRITTEN_FOR_MS);
-  b.view(0, NO_POSE).view(b.at(210), RISING, 0.6).view(b.at(440), MAG_POSE).view(b.at(540), MAG_POSE).view(b.at(860), AWAY)
+  b.view(0, NO_POSE).view(b.at(190), RISING, 0.6).view(b.at(370), MAG_POSE).view(b.at(450), MAG_POSE).view(b.at(840), AWAY)
     .view(b.at(1200), WELL).view(b.at(1350), WELL).view(b.at(1620), KNOB_POSE).view(b.at(1690), KNOB_POSE)
     .view(b.at(1830), KNOB_BACK).view(b.at(1880), KNOB_BACK).view(b.at(2185), NO_POSE);
-  b.thing(ROUNDS, 0, "hidden").left(b.at(30), b.at(400), "mag", [0.05, -0.04, 0]);
-  pressCatch(b, b.at(440), b.at(530));
-  b.thing(MAG, b.at(470), "track").thing(MAG, b.at(570), "track", down(DROP_M)).thing(MAG, b.at(740), "track", SHOWN)
-    .cue(b.at(455), "magRelease").cue(b.at(505), "magOut");
+  b.thing(ROUNDS, 0, "hidden").left(b.at(20), b.at(325), "mag", [0.05, -0.04, 0]);
+  pressCatch(b, b.at(345), b.at(430));
+  // The hand works at the shoulder, out of the picture, so it is quick there and the gun shows what it does.
+  b.thing(MAG, b.at(365), "track").thing(MAG, b.at(455), "track", down(DROP_M)).thing(MAG, b.at(600), "track", SHOWN)
+    .thing(MAG, b.at(700), "track", LOOKED_AT)
+    .cue(b.at(355), "magRelease").cue(b.at(400), "magOut");
   // Thrown on from there, and the hand is off to the next one.
-  b.thing(MAG, b.at(760), "track", { ...SHOWN, fall: true });
+  b.thing(MAG, b.at(760), "track", { ...LET_GO, fall: true });
   throwOut(b, b.at(760), { by: [0.5, -0.1, 0.5], spin: [-260, 0, 60], ms: 520 });
-  b.left(b.at(765), b.at(905), "chest").cue(b.at(905), "magPouch");
-  b.thing(SPARE, 0, "hidden").thing(SPARE, b.at(925), "hand", SHOWN)
-    .left(b.at(930), b.at(1100), "spare")
-    .thing(SPARE, b.at(1100), "track", SHOWN).thing(SPARE, b.at(1115), "track", SHOWN).thing(SPARE, b.at(1255), "track", down(0.07)).thing(SPARE, b.at(1330), "track")
+  b.left(b.at(765), b.at(910), "chest").cue(b.at(910), "magPouch");
+  b.thing(SPARE, 0, "hidden").thing(SPARE, b.at(918), "hand", SHOWN)
+    .left(b.at(922), b.at(1075), "spare")
+    .thing(SPARE, b.at(1075), "track", SHOWN).thing(SPARE, b.at(1125), "track", LOOKED_AT).thing(SPARE, b.at(1278), "track", down(0.05)).thing(SPARE, b.at(1330), "track")
     .cue(b.at(1322), "magIn").cue(b.at(1332), "magSlap", { gain: 0.8 }).seated(b.at(1330))
-    .push(b.at(480), held(2, -2, 1, 0, -0.006, 0), 60, 240).push(b.at(1324), held(-2, 3, 0, 0, 0.012, 0), 45, 190)
+    .push(b.at(375), held(3, -3.5, 1.5, 0, -0.012, 0), 60, 240).push(b.at(1324), held(-3, 4.5, 0, 0, 0.018, -0.004), 45, 210)
     .thing(SPARE, b.at(1345), "hidden").thing(MAG, b.at(1345), "track").thing(ROUNDS, b.at(1345), "track");
 
   // The long way to the front, and one long pull.
-  b.left(b.at(1390), b.at(1640), "charging", [0.05, -0.03, 0])
+  b.left(b.at(1365), b.at(1630), "charging", [0.05, -0.03, 0])
     .part("bolt", 0, 0, b.at(1690), 0, b.at(1825), 1, b.at(1866), 1, b.at(1900), 0)
     .left(b.at(1864), b.at(1886), "letGo")
     .cue(b.at(1745), "chargingBack").cue(b.at(1892), "chargingForward")
@@ -82,20 +88,21 @@ function empty({ ms }: PlanNeed): Plan {
 
 function tactical({ ms }: PlanNeed): Plan {
   const b = new PlanBuilder("tactical", ms, WRITTEN_FOR_MS);
-  b.view(0, NO_POSE).view(b.at(230), RISING, 0.6).view(b.at(500), MAG_POSE).view(b.at(620), MAG_POSE).view(b.at(980), AWAY)
-    .view(b.at(1370), WELL).view(b.at(1570), WELL).view(b.at(2150), NO_POSE);
-  b.left(b.at(40), b.at(460), "mag", [0.05, -0.04, 0]);
-  pressCatch(b, b.at(510), b.at(620));
-  b.thing(MAG, b.at(540), "track").thing(MAG, b.at(670), "track", down(DROP_M)).thing(MAG, b.at(845), "track", SHOWN)
-    .cue(b.at(525), "magRelease").cue(b.at(600), "magOut")
-    .thing(MAG, b.at(900), "hand", SHOWN).left(b.at(905), b.at(1055), "chest")
+  b.view(0, NO_POSE).view(b.at(210), RISING, 0.6).view(b.at(420), MAG_POSE).view(b.at(520), MAG_POSE).view(b.at(980), AWAY)
+    .view(b.at(1370), WELL).view(b.at(1550), WELL).view(b.at(2150), NO_POSE);
+  b.left(b.at(30), b.at(365), "mag", [0.05, -0.04, 0]);
+  pressCatch(b, b.at(390), b.at(490));
+  // A look at what is left in the old one before it goes into the pouch.
+  b.thing(MAG, b.at(415), "track").thing(MAG, b.at(525), "track", down(DROP_M)).thing(MAG, b.at(690), "track", SHOWN)
+    .cue(b.at(400), "magRelease").cue(b.at(460), "magOut").thing(MAG, b.at(870), "track", LOOKED_AT)
+    .thing(MAG, b.at(900), "hand", LOOKED_AT).left(b.at(905), b.at(1055), "chest")
     .thing(MAG, b.at(1065), "hidden").cue(b.at(1065), "magPouch")
-    .thing(MAG, b.at(1080), "hand", SHOWN).left(b.at(1085), b.at(1245), "mag")
-    .thing(MAG, b.at(1245), "track", SHOWN).thing(MAG, b.at(1275), "track", SHOWN).thing(MAG, b.at(1415), "track", down(0.07)).thing(MAG, b.at(1512), "track")
+    .thing(MAG, b.at(1080), "hand", SHOWN).left(b.at(1085), b.at(1235), "mag")
+    .thing(MAG, b.at(1235), "track", SHOWN).thing(MAG, b.at(1295), "track", LOOKED_AT).thing(MAG, b.at(1452), "track", down(0.05)).thing(MAG, b.at(1512), "track")
     .cue(b.at(1504), "magIn").cue(b.at(1514), "magSlap", { gain: 0.5 }).seated(b.at(1510))
-    .push(b.at(545), held(1.5, -1.5, 1, 0, -0.005, 0), 70, 260).push(b.at(1506), held(-2, 2.5, 0, 0, 0.01, 0), 50, 200);
+    .push(b.at(425), held(2.5, -2.5, 1, 0, -0.009, 0), 70, 260).push(b.at(1506), held(-2.5, 3.5, 0, 0, 0.014, 0), 50, 220);
   // One sweep from the shoulder to the front grip.
-  b.left(b.at(1590), b.at(2040), "grip", [0.06, -0.05, 0]);
+  b.left(b.at(1560), b.at(1990), "grip", [0.06, -0.05, 0]);
   return b.done(b.at(2150));
 }
 
