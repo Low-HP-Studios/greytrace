@@ -33,8 +33,14 @@ class FamilyPlan extends PlanBuilder {
   mag(t: number, mode: ThingMode, down = 0, fall = false) {
     return this.thing(MAG, t, mode, { at: [0, -down, 0], fall });
   }
+
+  /** An empty magazine shows no rounds between its lips; the fresh one, from `t` on, does. */
+  emptyUntil(t: number) {
+    return this.plan.kind === "empty" ? this.thing(ROUNDS, 0, "hidden").thing(ROUNDS, t, "track") : this;
+  }
 }
 const VIEW_PITCH = held(0, 6, 0);
+const ROUNDS = "part_mag_rounds";
 const shape = (roll: number, pitch: number, yaw: number, centre: number, up: number, forward: number) =>
   held(roll, pitch, yaw, -centre, up, -forward);
 
@@ -43,6 +49,7 @@ export function magRifle(kind: "empty" | "tactical", { ms }: PlanNeed, drop: Dro
   const R = shape(32, 8, 15, 0.05, -0.1, -0.04);
   const b = new FamilyPlan(kind, ms)
     .pose(0, NO_POSE).pose(0.12, R)
+    .emptyUntil(0.47)
     // Hand onto the magazine, release it and pull it out.
     .left(0.03, 0.12, "mag")
     .cue(0.12, "magRelease")
@@ -73,6 +80,7 @@ export function pistol(kind: "empty" | "tactical", { ms }: PlanNeed, drop: Drop)
   const R = shape(22, 14, 16, 0.03, -0.04, -0.05);
   const b = new FamilyPlan(kind, ms)
     .pose(0, NO_POSE).pose(0.12, R)
+    .emptyUntil(0.3)
     .cue(0.07, "magRelease")
     // The magazine drops free and falls away.
     .mag(0, "track").mag(0.08, "track").mag(0.2, "track", 4 * drop, true).mag(0.2, "hidden")
@@ -127,6 +135,7 @@ export function boltAction(kind: "empty" | "tactical", { ms, open }: PlanNeed, d
   }
   return b
     .opensAt(0.25)
+    .emptyUntil(0.57)
     .mag(0, "track").mag(0.35, "track").mag(0.43, "track", drop)
     .cue(0.37, "magOut")
     .mag(0.43, "hand", drop)
@@ -188,7 +197,10 @@ export function revolver(kind: "empty" | "tactical", { ms }: PlanNeed): Plan {
   const eject = shape(20, 65, 10, 0.03, 0.0, -0.05);
   const load = shape(25, -35, 15, 0.03, -0.04, -0.04);
   const close = shape(30, 5, 12, 0.03, -0.02, -0.04);
-  return new FamilyPlan(kind, ms)
+  const b = new FamilyPlan(kind, ms);
+  // The chambers are empty from the push on the ejector until the new rounds are in.
+  for (let i = 1; i <= 6; i += 1) b.thing(`part_round_${i}`, 0.27, "hidden").thing(`part_round_${i}`, 0.64, "track");
+  return b
     .pose(0, NO_POSE).pose(0.12, open).pose(0.18, open)
     .left(0.04, 0.11, "cylinder")
     .part("crane", 0, 0, 0.11, 0, 0.17, 1, 0.74, 1, 0.8, 0)
