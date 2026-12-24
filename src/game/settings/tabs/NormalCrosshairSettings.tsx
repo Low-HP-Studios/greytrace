@@ -309,11 +309,11 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
     
         <MenuSection
           title="Spread"
-          blurb="Every shot lands inside the lines: they open while you move, jump and spray, and close when you stand or crouch."
+          blurb="Every hip shot lands inside the lines. How far they stand apart depends only on the gun, and they close as you aim."
         >
           <SwitchRow
             label="Show real spread"
-            hint="Also marks the spread while aiming on the move. The gaps above are the smallest it closes to. Off draws a fixed crosshair."
+            hint="The gaps above are the smallest it closes to. Off draws a fixed crosshair."
             checked={settings.crosshair.dynamic.enabled}
             onChange={(checked) =>
               setSettings((prev) => ({
@@ -327,74 +327,6 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
                 },
               }))}
           />
-        </MenuSection>
-    
-        <MenuSection
-          title="Sniper scope"
-          blurb="Adjust the center dot used while aiming the sniper."
-        >
-          <RangeField
-            label="Sniper Dot Size"
-            value={settings.crosshair.ads.sniperDotSize}
-            min={1}
-            max={18}
-            step={0.5}
-            onChange={(value) =>
-              setSettings((prev) => ({
-                ...prev,
-                crosshair: {
-                  ...prev.crosshair,
-                  ads: {
-                    ...prev.crosshair.ads,
-                    sniperDotSize: value,
-                  },
-                },
-              }))}
-          />
-          <div className="field-row">
-            <div>
-              <div className="field-label">
-                Sniper Dot Color
-              </div>
-              <div className="field-hint">
-                Scope center marker
-              </div>
-            </div>
-            <div className="color-chip-row">
-              {CROSSHAIR_COLOR_OPTIONS.map((option) => (
-                <button
-                  key={`sniper-dot-${option.id}`}
-                  type="button"
-                  className={`color-chip ${
-                    settings.crosshair.ads.sniperDotColor ===
-                      option.id
-                      ? "active"
-                      : ""
-                  }`}
-                  onClick={() =>
-                    setSettings((prev) => ({
-                      ...prev,
-                      crosshair: {
-                        ...prev.crosshair,
-                        ads: {
-                          ...prev.crosshair.ads,
-                          sniperDotColor: option.id,
-                        },
-                      },
-                    }))}
-                >
-                  <span
-                    className="color-chip-swatch"
-                    style={{
-                      backgroundColor:
-                        CROSSHAIR_COLOR_HEX[option.id],
-                    }}
-                  />
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </div>
         </MenuSection>
     </>
   );

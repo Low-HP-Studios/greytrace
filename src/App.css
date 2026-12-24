@@ -307,13 +307,9 @@ code {
   --ch-outer-gap: 13;
 }
 
-/* While aiming: four short ticks at the edge of the spread, once moving or
-   spraying opens it. Still and aimed there is nothing over the sights. */
-.crosshair.ads-spread {
-  --ch-inner-length: 9 !important;
-  --ch-inner-thickness: 3 !important;
-  --ch-inner-gap: var(--ch-spread, 0) !important;
-  opacity: var(--ads-spread-cue, 0);
+/* Fades out as the sight takes over (hud/spread-readout.ts). */
+.spread-readout {
+  opacity: var(--ch-shown, 1);
 }
 
 .crosshair-center {
@@ -444,25 +440,13 @@ code {
   transform: translate(-50%, -50%);
 }
 
-.rechamber-ring.around-scope {
-  --ring-out: clamp(6px, 0.8vw, 10px);
-  left: calc(var(--ring-out) * -1);
-  top: calc(var(--ring-out) * -1);
-  width: calc(100% + var(--ring-out) * 2);
-  height: calc(100% + var(--ring-out) * 2);
-}
-
 .rechamber-ring circle {
   fill: none;
   stroke-width: 2px;
 }
 
+/* A dark band, so the fill reads on sand. */
 .rechamber-ring .track {
-  stroke: rgba(255, 171, 66, 0.16);
-}
-
-/* Over the open scene the track is a dark band, so the fill reads on sand. */
-.rechamber-ring.around-crosshair .track {
   stroke: rgba(8, 9, 12, 0.55);
   stroke-width: 4px;
 }
@@ -522,6 +506,38 @@ code {
   position: absolute;
 }
 
+/* The marks in the sights on a suit, on sand and on the sky (settings/tabs/SightSettings.tsx). */
+.sight-preview {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  min-height: 170px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sight-preview > div {
+  display: grid;
+  place-items: center;
+}
+
+.sight-preview svg {
+  width: 100%;
+  max-width: 320px;
+}
+
+.sight-preview .sight-edge {
+  fill: none;
+  stroke: rgba(3, 5, 3, 0.85);
+  stroke-linecap: round;
+}
+
+.sight-preview .sight-core-edge {
+  fill: rgba(3, 5, 3, 0.85);
+}
+
+.sight-preview .sight-line {
+  stroke: #050505;
+}
+
 .crosshair-preview-sticky {
   position: sticky;
   top: 0;
@@ -565,106 +581,6 @@ code {
   background: rgba(255, 171, 66, 0.1);
   color: #fff;
 }
-
-/* ── Magnified optic on a non-sniper gun: the scene draws only the reticle ── */
-
-.optic-scope-mask {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    circle closest-side,
-    transparent 0,
-    transparent 80%,
-    rgba(0, 0, 0, 0.55) 84%,
-    #050607 87%
-  );
-}
-
-/* ── Rifle ADS Overlay (PUBG-style red dot sight) ── */
-
-.sniper-scope-overlay {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  display: grid;
-  place-items: center;
-  --scope-size: min(18vh, 18vw);
-  --scope-dot-size: 6;
-  --scope-dot-color: #ff455a;
-}
-
-.sniper-ads-reticle {
-  position: relative;
-  width: var(--scope-size);
-  height: var(--scope-size);
-  border-radius: 50%;
-}
-
-.scope-reticle {
-  position: absolute;
-  inset: 0;
-}
-
-.scope-line {
-  position: absolute;
-  background: rgba(12, 16, 22, 0.72);
-  box-shadow: 0 0 6px rgba(0, 0, 0, 0.16);
-}
-
-.scope-line.vertical {
-  left: 50%;
-  top: 0;
-  width: 2px;
-  height: 100%;
-  transform: translateX(-50%);
-}
-
-.scope-line.horizontal {
-  left: 0;
-  top: 50%;
-  width: 100%;
-  height: 2px;
-  transform: translateY(-50%);
-}
-
-.scope-center-dot {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(var(--scope-dot-size) * 1px);
-  height: calc(var(--scope-dot-size) * 1px);
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background: var(--scope-dot-color);
-  box-shadow:
-    0 0 0 calc(var(--ch-outline-enabled) * var(--ch-outline-thickness) * 1px)
-      rgba(0, 0, 0, var(--ch-outline-opacity)),
-    0 0 8px color-mix(in srgb, var(--scope-dot-color) 64%, transparent);
-}
-
-.scope-hash {
-  position: absolute;
-  left: 50%;
-  width: clamp(10px, 0.9vw, 16px);
-  height: 2px;
-  transform: translateX(-50%);
-  background: rgba(12, 16, 22, 0.72);
-  box-shadow: 0 0 6px rgba(0, 0, 0, 0.16);
-}
-
-.scope-hash.hash-1 {
-  top: calc(50% + clamp(26px, 2.4vw, 38px));
-}
-
-.scope-hash.hash-2 {
-  top: calc(50% + clamp(52px, 4.6vw, 74px));
-}
-
-.scope-hash.hash-3 {
-  top: calc(50% + clamp(78px, 6.8vw, 108px));
-}
-
 
 /* Four strokes around an open centre, each in a dark edge: the light core
    reads on a target, the edge on pale sand and sky. No glow (hud/HitFeedback.tsx). */

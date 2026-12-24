@@ -7,11 +7,14 @@ import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
 import { PEEK_TRAVEL } from "../../anim/upper-body";
 import type { CharacterDefinition } from "../../characters";
 import type { BlockingVolume } from "../../map-layout";
+import { MOVEMENT_TUNING } from "../../movement";
 import { loadCharacterClipSet } from "../character-clip-set";
 import { CHARACTER_YAW_OFFSET } from "../scene-constants";
 import { MAX_SINK } from "./fp-body";
 import { firstFrameTurns, KeptPose } from "./kept-pose";
+import type { MovementView } from "../../../sim/movement/movement-sim";
 import type { SlidePhase } from "../../PlayerController";
+import { Parkour } from "./parkour";
 import { clearPeekRoom, createPeekRoom, createPeekView, eyeRoomFor, findPeekRoom, type PeekRoom } from "./peek-room";
 import { createStanceSkeleton, resetStanceArmStretch, type StanceSkeleton } from "./weapon-stance";
 import { createWeaponHandAttach } from "./weapon-visuals";
@@ -33,12 +36,6 @@ const EYE_BELOW_HEAD = 0.085;
 /** The view tilts less than the head does: the eyes keep the horizon. */
 const PEEK_ROLL = THREE.MathUtils.degToRad(5);
 
-/** Speed for a way to go, against straight ahead: sideways 5.0 and backwards 4.5 m/s where the jog is 5.6. */
-const SIDEWAYS_SHARE = 0.893;
-const BACKWARD_SHARE = 0.804;
-/** Down the sights the player goes no faster than this share of the jog. */
-const AIM_SHARE = 0.6;
-
 /** The lowest the eye gets crouched, over the feet: a step's dip on the crouched walk (metres). */
 const LOW_EYE = 1;
 /** Falling, the eye is taken to be this many seconds further down, and at least so high over the feet (metres). */
@@ -55,6 +52,10 @@ const TURN_RATE_SECONDS = 0.03;
 /** Going over between the clips and the motion: the body (seconds), and half the time for the eye. */
 const HAND_OVER_SECONDS = 0.2;
 const EYE_SECONDS = 0.11;
+/** With empty hands the motion has the body only for such a move, and that is short. */
+const PARKOUR_EYE_SECONDS = 0.05;
+/** More than gravity, so a fall is followed as it is (m/s²). */
+const MOST_VERTICAL_PULL = 70;
 /** Half the time from one way to hold a gun to the other (seconds). */
 const PISTOL_SECONDS = 0.09;
 /** A foot does not come down twice in this time (seconds). */
@@ -91,15 +92,19 @@ export type PlayerMotionFrame = {
   vaultFloor: number | null;
   /** How far the view stays behind the feet on their way over an obstacle (metres). */
   viewDrop: number;
+  /** Added to the eye, which glides over a step the feet took at once (metres). */
+  eyeSoft: number;
   aimYaw: number;
   aimPitch: number;
   firstPerson: boolean;
+  /** MovementSim's view (`?move2`), or null: there are no moves over blocks and at walls to pose. */
+  moves: MovementView | null;
 };
 
 const createFrame = (): PlayerMotionFrame => ({
   position: new THREE.Vector3(), velocity: new THREE.Vector2(), wish: new THREE.Vector2(), verticalSpeed: 0, grounded: true, sliding: false,
-  crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL), viewDrop: 0, vaultFloor: null,
-  aimYaw: 0, aimPitch: 0, firstPerson: true,
+  crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL), viewDrop: 0, eyeSoft: 0, vaultFloor: null,
+  aimYaw: 0, aimPitch: 0, firstPerson: true, moves: null,
 });
 
 /** One character: made anew when the player changes it. */
@@ -123,6 +128,11 @@ export class PlayerMotion {
   posing = false;
   readonly frame = createFrame();
   readonly easing = new StanceEasing();
+  /** Over cover, up ledges and off walls. */
+  readonly parkour = new Parkour();
+  /** He aims or fires, and his left hand has a magazine or another gun to see to (GameplayRuntime says so). */
+  gunBusy = 0;
+  handBusy = false;
   private readonly keys: StanceKeys = { crouch: 0, lean: 0, sprint: 0, aim: 0 };
   private readonly input: HumanMotionInput = {
     velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false, crouch: 0, lean: 0,
@@ -199,13 +209,14 @@ export class PlayerMotion {
     this.keysFresh = true;
   }
 
-  /** How much slower the player goes than straight ahead with the gun at the hip. */
-  slowDown(moveX: number, moveY: number, speed: number, jogSpeed: number, aim: number, crouched: boolean): number {
+  /** How much slower the player goes than straight ahead with the gun at the hip; `aimSpeed`: the most down the sights. */
+  slowDown(moveX: number, moveY: number, speed: number, aimSpeed: number, aim: number, crouched: boolean): number {
     const angle = Math.abs(Math.atan2(moveX, moveY)) / (Math.PI / 2);
+    const { sidewaysShare, backwardShare } = MOVEMENT_TUNING;
     const share = angle < 1
-      ? 1 + (SIDEWAYS_SHARE - 1) * angle
-      : SIDEWAYS_SHARE + (BACKWARD_SHARE - SIDEWAYS_SHARE) * (angle - 1);
-    const aimed = crouched ? speed : Math.min(speed, jogSpeed * AIM_SHARE);
+      ? 1 + (sidewaysShare - 1) * angle
+      : sidewaysShare + (backwardShare - sidewaysShare) * (angle - 1);
+    const aimed = crouched ? speed : Math.min(speed, aimSpeed);
     return (speed + (aimed - speed) * aim) * share;
   }
 
@@ -222,8 +233,12 @@ export class PlayerMotion {
    * bones alone when the clips are to move them.
    */
   step(known: boolean, dt: number): void {
-    const { player, frame, eyeShare } = this;
+    const { player, frame, eyeShare, parkour } = this;
     this.stepKeys(dt);
+    if (this.fresh || !frame.moves) parkour.reset();
+    else {
+      parkour.step(frame.moves, frame.position, frame.aimYaw, player?.motion.leadFoot ?? 0, this.gunBusy, this.handBusy, dt);
+    }
     const was = this.posing;
     this.posing = this.canPose(known);
     const { posing, fresh } = this;
@@ -251,7 +266,7 @@ export class PlayerMotion {
       this.eye.height = head.y - EYE_BELOW_HEAD;
     }
     if (fresh) setEased(eyeShare, posing ? 1 : 0);
-    else easeTowards(eyeShare, posing ? 1 : 0, EYE_SECONDS, dt);
+    else easeTowards(eyeShare, posing ? 1 : 0, parkour.active ? PARKOUR_EYE_SECONDS : EYE_SECONDS, dt);
     this.lastYaw = frame.aimYaw;
     this.fresh = false;
   }
@@ -268,6 +283,8 @@ export class PlayerMotion {
     keys.lean = THREE.MathUtils.clamp(frame.lean, -room.leftSoon / PEEK_TRAVEL, room.rightSoon / PEEK_TRAVEL);
     keys.aim = frame.aiming ? 1 : 0;
     keys.sprint = frame.sprinting && !keys.crouch && !keys.aim ? 1 : 0;
+    easing.crouchDownSeconds = MOVEMENT_TUNING.crouchDownS;
+    easing.crouchUpSeconds = MOVEMENT_TUNING.crouchUpS;
     if (this.keysFresh) {
       this.keysFresh = false;
       easing.snap(keys);
@@ -297,7 +314,11 @@ export class PlayerMotion {
     const { x, y } = frame.velocity;
     input.velocityRight = x * cos - y * sin;
     input.velocityForward = -x * sin - y * cos;
-    input.verticalSpeed = frame.verticalSpeed;
+    // A climb and a kick change it at once; the body takes a moment, and the eye with it.
+    const most = MOST_VERTICAL_PULL * dt;
+    input.verticalSpeed = this.parkour.active
+      ? THREE.MathUtils.clamp(frame.verticalSpeed, input.verticalSpeed - most, input.verticalSpeed + most)
+      : frame.verticalSpeed;
     input.grounded = frame.grounded;
     input.sliding = frame.sliding;
     input.crouch = easing.crouch;
@@ -308,6 +329,7 @@ export class PlayerMotion {
     input.aimYaw = frame.aimYaw;
     input.firstPerson = frame.firstPerson;
     input.pistol = this.pistolShare.value;
+    input.parkour = frame.moves ? this.parkour.cue : null;
     resetStanceArmStretch(player.arms);
     motion.update(input, dt);
     if (this.handOver !== null) {
@@ -343,8 +365,9 @@ export class PlayerMotion {
       this.laid = true;
     }
     const left = handOver === null ? 0 : this.leftShare(handOver);
-    // The first-person body hangs from the camera: over an obstacle lower than it will stand after it.
-    const placed = Math.max(-MAX_SINK, (player.model.parent?.position.y ?? floor) - frame.position.y);
+    // The first-person body hangs from the camera: over an obstacle lower than it will stand after it,
+    // and on a step as far down as the eye still is.
+    const placed = Math.max(Math.min(0, frame.eyeSoft) - MAX_SINK, (player.model.parent?.position.y ?? floor) - frame.position.y);
     for (let i = 0; i < 2; i += 1) {
       const own = over ? 0 : Math.max(0, ownDepth[i] - placed);
       keepFootOverFloor(legs[i], floor - leftDepth[i] * left - own * (1 - left));
@@ -469,9 +492,9 @@ export class PlayerMotion {
     return this.enabled && (this.frame.lean !== 0 || Math.abs(this.easing.lean) > 1e-3);
   }
 
-  /** The eye over the feet; `clips`: where the clips have it, `viewDrop` taken off (metres). */
+  /** The eye over the feet; `clips`: where the clips have it, with `viewDrop` and `eyeSoft` in it (metres). */
   eyeHeight(clips: number): number {
-    return THREE.MathUtils.lerp(clips, this.eye.height - this.frame.viewDrop, this.eyeShare.value);
+    return THREE.MathUtils.lerp(clips, this.eye.height - this.frame.viewDrop + this.frame.eyeSoft, this.eyeShare.value);
   }
 
   /** The height over the feet the eye is on its way to; `now`: where it is. */

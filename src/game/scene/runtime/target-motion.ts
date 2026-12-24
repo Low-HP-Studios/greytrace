@@ -4,6 +4,7 @@ import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
 import { RelaxedStand } from "../../anim/relaxed-stand";
 import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
+import { type GunGrip, gripTurns } from "../../weapons/grips";
 import { firstFrameTurns, KeptPose } from "./kept-pose";
 import type { TargetAnimLod } from "./target-anim-lod";
 import type { WeaponHandAttach } from "./weapon-visuals";
@@ -96,9 +97,9 @@ export class BotMotion extends TargetMotion {
   private lastZ = 0;
   private dt = 0;
 
-  /** `rifle`: a clip of this body with a rifle in the hands, for its fingers. */
-  constructor(model: THREE.Object3D, attach: WeaponHandAttach, rifle: THREE.AnimationClip, lod: TargetAnimLod) {
-    const body = new HumanBody(model, attach, firstFrameTurns(rifle, FINGERS), true);
+  /** `rifle`: a clip of this body with a rifle in the hands, for its fingers, unless its gun has a `made` hold. */
+  constructor(model: THREE.Object3D, attach: WeaponHandAttach, rifle: THREE.AnimationClip, made: GunGrip | null, lod: TargetAnimLod) {
+    const body = new HumanBody(model, attach, made ? gripTurns(made) : firstFrameTurns(rifle, FINGERS), true, made);
     super(body, lod);
     this.motion = new HumanMotion(body);
   }

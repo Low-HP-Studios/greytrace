@@ -90,7 +90,7 @@
   height: 0.75rem;
 }
 
-/* A row this long would run into the course timer: stack the numbers instead. */
+/* A row this long would run into the clock of the movement lab: stack the numbers instead. */
 @media (max-width: 1279px) {
   .stats-bar {
     flex-direction: column;

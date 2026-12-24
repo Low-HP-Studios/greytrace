@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "node scripts/test.mjs",
+    "lab": "node scripts/lab.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview"
   },

@@ -11,6 +11,7 @@ import { LoadoutPanel } from "./LoadoutPanel";
 import { FullscreenPrompt } from "./menu/FullscreenPrompt";
 import { useFullscreen } from "./menu/fullscreen";
 import { GunPreview } from "./menu/GunPreview";
+import type { SuitChoice } from "./suits/catalog";
 import { holdGunPictures } from "./menu/gun-thumbnails";
 import {
   getListedMenuModes,
@@ -32,6 +33,8 @@ type ExperienceMenuOverlayProps = {
   onOpenSettings: () => void;
   selectedCharacterId: string;
   onCharacterSelect: (characterId: string) => void;
+  suit: SuitChoice;
+  onSuitChange: (next: SuitChoice) => void;
   selectedMapId: MapId;
   onMapSelect: (mapId: MapId) => void;
   loadout: WeaponLoadout;
@@ -250,6 +253,8 @@ export function ExperienceMenuOverlay({
   onOpenSettings,
   selectedCharacterId,
   onCharacterSelect,
+  suit,
+  onSuitChange,
   selectedMapId,
   onMapSelect,
   loadout,
@@ -422,6 +427,8 @@ export function ExperienceMenuOverlay({
             onLoadoutChange={onLoadoutChange}
             selectedCharacterId={selectedCharacterId}
             onCharacterSelect={onCharacterSelect}
+            suit={suit}
+            onSuitChange={onSuitChange}
           />
         ) : null}
 

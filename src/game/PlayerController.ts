@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -7,10 +7,15 @@ import {
   type JumpPad,
   type WalkableSurface,
 } from './map-layout';
+import { createMoveWorld } from '../sim/movement/world';
 import { gameNow } from './game-clock';
+import { MOVE2, MovementDriver } from './movement-driver';
 import type { WeaponKind } from './Weapon';
-import { ADS_BLEND_RATE, stepAdsZoom, zoomedFov } from './weapons/ads';
-import { RecoilSpring } from './weapons/recoil-spring';
+import { stepRaise, stepZoom, zoomAt, zoomedFov } from './weapons/ads';
+import type { WeaponDefinition } from './weapons/catalog';
+import { GUN_FAMILIES } from './weapons/gun-rules';
+import { IRONS_ONLY } from './weapons/iron-sights';
+import { type RecoilKick, RecoilSpring } from './weapons/recoil-spring';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
 import {
@@ -20,10 +25,8 @@ import {
   type ControlBindings,
   type CrouchMode,
   DEFAULT_FIRST_PERSON,
-  DEFAULT_PLAYER_SNAPSHOT,
   MAX_ADS_MULTIPLIER,
   type MovementTier,
-  type PlayerSnapshot,
   type WorldBounds,
 } from './types';
 import {
@@ -40,8 +43,10 @@ import {
   resolveAirSpeedCap,
   resolveDesiredPlanarVelocity,
   resolveLandingDip,
+  resolveSlideChargeAfterStart,
   resolveSlideEntrySpeed,
   resolveSlopeGrade,
+  resolveSprintSpeed,
   resolveTraversalCameraDrop,
   sampleLandingDip,
   sampleTraversalPath,
@@ -50,12 +55,14 @@ import {
   stepAirPlanarVelocity,
   stepGroundPlanarVelocity,
   stepSlideSpeed,
+  stepSprintRunUp,
   stepYawTowards,
   type LedgeProbeOptions,
 } from './movement';
 
 type PlayerAction =
   | 'unarm'
+  | 'inspect'
   | 'reload'
   | 'reset'
   | 'equipRifle'
@@ -69,7 +76,7 @@ type MovementProfile = {
 };
 
 type UsePlayerControllerOptions = {
-  collisionRects: CollisionRect[];
+  collisionRects: readonly CollisionRect[];
   collisionCircles: readonly CollisionCircle[];
   blockingVolumes?: readonly BlockingVolume[];
   jumpPads?: readonly JumpPad[];
@@ -87,7 +94,6 @@ type UsePlayerControllerOptions = {
   gameplayInputEnabled: boolean;
   cameraEnabled: boolean;
   onAction: (action: PlayerAction) => void;
-  onPlayerSnapshot: (snapshot: PlayerSnapshot) => void;
   /** The fire button went down or up; called from the input event itself. */
   onTriggerChange: (firing: boolean) => void;
   /** Held input was dropped (pause, lost pointer): forget clicks not fired yet. */
@@ -95,9 +101,9 @@ type UsePlayerControllerOptions = {
   onUserGesture: () => void;
   getWeaponEquipped: () => boolean;
   getActiveWeapon: () => WeaponKind;
-  /** ADS zoom steps of the active gun (over the hip FOV); the mouse wheel cycles them. */
-  getActiveWeaponAdsZoom: () => readonly number[];
-  /** Reloading, switching or working the bolt: the aim drops until it is over. */
+  /** For its raise time, its speed while aiming and its zoom steps, which the mouse wheel cycles. */
+  getActiveGun: () => WeaponDefinition | null;
+  /** Reloading or switching: the aim drops until it is over. */
   getIsAimBlocked: () => boolean;
   /** Our own body motion ("Character motion: New"): the camera rides on its eye. */
   motion: PlayerMotion;
@@ -135,14 +141,8 @@ export type MovementActionState = {
 };
 
 export type PlayerControllerApi = {
-  addRecoil: (
-    pitchRadians: number,
-    yawRadians: number,
-    recoveryMs: number,
-    recoveryDelayMs: number,
-  ) => void;
+  addRecoil: (kick: RecoilKick) => void;
   alignBodyToAim: (durationMs?: number) => void;
-  cancelSlide: () => void;
   getPosition: () => THREE.Vector3;
   getYaw: () => number;
   getAimYaw: () => number;
@@ -157,6 +157,10 @@ export type PlayerControllerApi = {
   getViewModeLerp: () => number;
   isADS: () => boolean;
   getAdsLerp: () => number;
+  /** What the raised sight zooms to right now; between two steps while the wheel changes it. */
+  getSightZoom: () => number;
+  /** The zoom on screen: 1 from the hip. */
+  getLiveZoom: () => number;
   isSprinting: () => boolean;
   isSprintPressed: () => boolean;
   isWalkPressed: () => boolean;
@@ -170,6 +174,8 @@ export type PlayerControllerApi = {
   getSlideState: () => SlideState;
   getMovementAction: () => MovementActionState;
   getVerticalVelocity: () => number;
+  /** With `?move2`: the new movement, its view and its events of this frame. Null without. */
+  getMover: () => MovementDriver | null;
   setRunFacing: (phase: RunFacingPhase, headingYaw?: number) => void;
   setMovementProfile: (profile: Partial<MovementProfile>) => void;
   /** Resolves to whether the canvas holds the pointer (see session-input.ts). */
@@ -181,7 +187,7 @@ export type PlayerControllerApi = {
     pitchRadians?: number,
   ) => void;
   /**
-   * Moves the player in game (course respawns): stops
+   * Moves the player in game (scripts): stops
    * all motion, slides, climbs and wall jumps, but keeps the view mode, the
    * held keys, crouch and ADS, unlike setPose (a full reset for the menu).
    */
@@ -192,19 +198,9 @@ type KeyState = Record<string, boolean>;
 
 const PLAYER_RADIUS = 0.35;
 // Gameplay movement tunables live in movement.ts (MOVEMENT_TUNING).
-const WALK_SPEED = MT.jogSpeed;
-const SPRINT_SPEED = MT.sprintSpeed;
 const LOOK_SENSITIVITY = 0.0022;
 const MAX_PITCH = 0.85;
 const MIN_PITCH = -1.5;
-const GRAVITY_UP = -28;
-const GRAVITY_PEAK = -16;
-const GRAVITY_DOWN = -48;
-const PEAK_VELOCITY_THRESHOLD = 1.4;
-const JUMP_SPEED = 7.8;
-const JUMP_PENALTY_PER_CONSECUTIVE = 0.12;
-const MAX_CONSECUTIVE_JUMP_PENALTY = 0.4;
-const CONSECUTIVE_JUMP_RESET_MS = 800;
 const PLAYER_STAND_HEIGHT = 1.78;
 const PLAYER_CROUCH_HEIGHT = 1.16;
 // Steps the feet follow without a jump (ramps, kerbs); anything higher needs a jump or a mantle.
@@ -214,6 +210,12 @@ const GROUND_STEP_DOWN_HEIGHT = 0.5;
 const VOLUME_STEP_UP_HEIGHT = 0.3;
 const BLOCKING_TOP_EPSILON = 0.001;
 const BLOCKING_TOP_MIN_WIDTH = STANDABLE_TOP_MIN_WIDTH;
+/** When the browser saw the key, on the game clock. */
+const gameTimeOf = (event: Event) => {
+  // eslint-disable-next-line no-restricted-properties -- real time: compared with the event's own stamp
+  const age = performance.now() - event.timeStamp;
+  return age >= 0 && age < 1000 ? gameNow() - age : gameNow();
+};
 /** How long the wall-jump kick and hard-landing clips play. */
 const WALL_KICK_ACTION_S = 0.36;
 const LAND_ACTION_S = 0.3;
@@ -270,6 +272,7 @@ const FIRST_PERSON_CAMERA_HEIGHT_CROUCH = 1.08;
 const TPP_CROUCH_LOOK_HEIGHT_OFFSET = -0.3;
 const FIRST_PERSON_CAMERA_FORWARD_OFFSET = 0.06;
 const VIEW_MODE_TRANSITION_SPEED = 13;
+const NO_ZOOM: readonly number[] = [1];
 const CROUCH_TRANSITION_SPEED = 14;
 const TPP_CROUCH_CAMERA_TRANSITION_SPEED = 12;
 const TPP_CROUCH_CAMERA_ACTIVATION_THRESHOLD = 0.98;
@@ -409,19 +412,26 @@ export function usePlayerController({
   gameplayInputEnabled,
   cameraEnabled,
   onAction,
-  onPlayerSnapshot,
   onTriggerChange,
   onTriggerCancel,
   onUserGesture,
   getWeaponEquipped,
   getActiveWeapon,
-  getActiveWeaponAdsZoom,
+  getActiveGun,
   getIsAimBlocked,
   motion,
 }: UsePlayerControllerOptions): PlayerControllerApi {
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
   const initialGroundY = groundLevelY ?? spawnPosition[1];
+  const moveWorld = useMemo(
+    () => MOVE2
+      ? createMoveWorld({ blockingVolumes, walkableSurfaces, collisionRects, jumpPads, bounds: worldBounds, groundLevelY })
+      : null,
+    [blockingVolumes, walkableSurfaces, collisionRects, jumpPads, worldBounds, groundLevelY],
+  );
+  /** The new movement (`?move2`), or null: then everything below moves the player as before. */
+  const [mover] = useState(() => moveWorld && new MovementDriver(moveWorld));
 
   const keyStateRef = useRef<KeyState>({});
   const positionRef = useRef(
@@ -481,6 +491,8 @@ export function usePlayerController({
   const adsLerpRef = useRef(0);
   const crouchLerpRef = useRef(0);
   const crouchCameraLerpRef = useRef(0);
+  /** The view that was chosen, 0 behind the shoulder; `viewModeLerpRef` is this and the raise. */
+  const chosenViewRef = useRef(0);
   const viewModeLerpRef = useRef(0);
   const crouchModeRef = useRef<CrouchMode>(crouchMode);
   const crouchHoldLatchRef = useRef(false);
@@ -498,6 +510,7 @@ export function usePlayerController({
   const slideSuppressCrouchUntilReleaseRef = useRef(false);
   const slideSpeedRef = useRef(0);
   const slideBoostChargeRef = useRef(1);
+  const sprintRunUpRef = useRef({ share: 1, lostS: 0 });
   const slideOnLandingRef = useRef(false);
   // Jump input: buffered presses, coyote time, air state.
   const jumpPressedRef = useRef(false);
@@ -541,6 +554,8 @@ export function usePlayerController({
   const leanTargetRef = useRef(0);
   const leanLerpRef = useRef(0);
   const adsZoomIndexRef = useRef(0);
+  /** The sight's own zoom; how much of it is on screen goes by the raise. */
+  const sightZoomRef = useRef(1);
   /** Zoom on screen right now (1 from the hip); the mouse slows down with it. */
   const adsZoomRef = useRef(1);
   /** Eased field of view before any ADS zoom. */
@@ -564,18 +579,13 @@ export function usePlayerController({
     endPosture: 'stand',
     cancelReason: 'none',
   });
-  const snapshotAccumulatorRef = useRef(0);
-  const snapshotObjectRef = useRef<PlayerSnapshot>({
-    ...DEFAULT_PLAYER_SNAPSHOT,
-  });
   const actionCallbackRef = useRef(onAction);
   const triggerCallbackRef = useRef(onTriggerChange);
   const triggerCancelCallbackRef = useRef(onTriggerCancel);
-  const snapshotCallbackRef = useRef(onPlayerSnapshot);
   const userGestureCallbackRef = useRef(onUserGesture);
   const weaponEquippedGetterRef = useRef(getWeaponEquipped);
   const activeWeaponGetterRef = useRef(getActiveWeapon);
-  const adsZoomStepsGetterRef = useRef(getActiveWeaponAdsZoom);
+  const activeGunGetterRef = useRef(getActiveGun);
   const aimBlockedGetterRef = useRef(getIsAimBlocked);
   const sensitivityRef = useRef(sensitivity);
   const keybindsRef = useRef(keybinds);
@@ -588,6 +598,12 @@ export function usePlayerController({
   const walkableSurfacesRef = useRef(walkableSurfaces ?? []);
   const blockingVolumesRef = useRef(blockingVolumes ?? []);
   const jumpPadsRef = useRef(jumpPads ?? []);
+  useLayoutEffect(() => {
+    if (!mover || !moveWorld) return;
+    mover.sim.world = moveWorld;
+    const { x, y, z } = positionRef.current;
+    mover.place(x, y, z, yawRef.current, false);
+  }, [mover, moveWorld]);
   const syncTriggerHeld = useCallback((nextHeld: boolean) => {
     if (triggerHeldRef.current === nextHeld) {
       return;
@@ -644,6 +660,7 @@ export function usePlayerController({
   }, []);
 
   const getSlideStateSnapshot = useCallback((nowMs = gameNow()): SlideState => {
+    if (mover) return mover.slide;
     const phase = slidePhaseRef.current;
     if (phase === 'none') {
       slideSnapshotRef.current = {
@@ -665,7 +682,7 @@ export function usePlayerController({
       cancelReason: slideCancelReasonRef.current,
     };
     return slideSnapshotRef.current;
-  }, [getSlidePhaseProgress]);
+  }, [getSlidePhaseProgress, mover]);
 
   const beginSlideRecovery = useCallback((
     nowMs: number,
@@ -728,7 +745,7 @@ export function usePlayerController({
       planarSpeedRef.current,
       slideBoostChargeRef.current,
     );
-    slideBoostChargeRef.current = 0;
+    slideBoostChargeRef.current = resolveSlideChargeAfterStart(slideBoostChargeRef.current);
     slideEntrySpeedRef.current = slideSpeedRef.current;
     slideEntryHeadingYawRef.current = entryHeadingYaw;
     slideForwardYawRef.current = yawRef.current;
@@ -740,28 +757,6 @@ export function usePlayerController({
     crouchHoldLatchRef.current = false;
     getSlideStateSnapshot(nowMs);
   }, [getSlideStateSnapshot]);
-
-  const cancelSlide = useCallback(() => {
-    const crouchHeld =
-      isBindingDown(keyStateRef.current, keybindsRef.current.crouch);
-    const nowMs = gameNow();
-    if (
-      slidePhaseRef.current === 'entry' ||
-      slidePhaseRef.current === 'glide'
-    ) {
-      beginSlideRecovery(nowMs, 'stand', 'input', crouchHeld);
-      return;
-    }
-    if (slidePhaseRef.current === 'recover') {
-      slideEndPostureRef.current = 'stand';
-      slideCancelReasonRef.current = 'input';
-      crouchedRef.current = false;
-      if (crouchModeSettingRef.current === 'hold' && crouchHeld) {
-        slideSuppressCrouchUntilReleaseRef.current = true;
-      }
-      getSlideStateSnapshot(nowMs);
-    }
-  }, [beginSlideRecovery, getSlideStateSnapshot]);
 
   const startTimedAction = useCallback((
     kind: MovementActionKind,
@@ -782,14 +777,14 @@ export function usePlayerController({
   const launchJump = useCallback((nowMs: number, heightScale: number, penalized = true) => {
     const jumpPenalty = penalized
       ? Math.min(
-        consecutiveJumpsRef.current * JUMP_PENALTY_PER_CONSECUTIVE,
-        MAX_CONSECUTIVE_JUMP_PENALTY,
+        consecutiveJumpsRef.current * MT.jumpPenaltyPerJump,
+        MT.jumpPenaltyMax,
       )
       : 0;
     airSpeedCapRef.current = resolveAirSpeedCap(planarSpeedRef.current);
     airborneMomentumSpeedRef.current = planarSpeedRef.current;
     groundedRef.current = false;
-    verticalVelocityRef.current = JUMP_SPEED * (1 - jumpPenalty) * heightScale;
+    verticalVelocityRef.current = MT.jumpSpeed * (1 - jumpPenalty) * heightScale;
     consecutiveJumpsRef.current += 1;
     jumpedSinceGroundedRef.current = true;
     airborneSinceRef.current = nowMs;
@@ -919,7 +914,15 @@ export function usePlayerController({
         punchYaw: recoilYawRef.current,
         cameraY: camera.position.y,
         firstPerson: firstPersonRef.current,
+        ...(mover && {
+          mode: mover.view.mode,
+          slidePhase: mover.slide.phase,
+          slideSpeed: mover.view.slide.speed,
+          slideBoostCharge: mover.view.slideReady.ready ? 1 : 0,
+          runUp: mover.view.runUp,
+        }),
       }),
+      sim: mover?.sim ?? null,
       teleport: (x: number, y: number, z: number, yawDeg = 0) => {
         motion.reset();
         const yaw = THREE.MathUtils.degToRad(yawDeg);
@@ -939,6 +942,7 @@ export function usePlayerController({
         targetBodyYawRef.current = yaw;
         pitchRef.current = -0.05;
         targetPitchRef.current = -0.05;
+        mover?.place(x, y, z, yaw, true);
       },
       setPitch: (pitch: number) => {
         pitchRef.current = pitch;
@@ -948,7 +952,7 @@ export function usePlayerController({
     return () => {
       delete target.__moveDebug;
     };
-  }, [camera, motion]);
+  }, [camera, motion, mover]);
 
   useEffect(() => {
     const element = gl.domElement;
@@ -972,10 +976,6 @@ export function usePlayerController({
   }, [onTriggerCancel, onTriggerChange]);
 
   useEffect(() => {
-    snapshotCallbackRef.current = onPlayerSnapshot;
-  }, [onPlayerSnapshot]);
-
-  useEffect(() => {
     userGestureCallbackRef.current = onUserGesture;
   }, [onUserGesture]);
 
@@ -985,8 +985,8 @@ export function usePlayerController({
 
   useEffect(() => {
     activeWeaponGetterRef.current = getActiveWeapon;
-    adsZoomStepsGetterRef.current = getActiveWeaponAdsZoom;
-  }, [getActiveWeapon, getActiveWeaponAdsZoom]);
+    activeGunGetterRef.current = getActiveGun;
+  }, [getActiveWeapon, getActiveGun]);
 
   useEffect(() => {
     aimBlockedGetterRef.current = getIsAimBlocked;
@@ -1004,13 +1004,14 @@ export function usePlayerController({
     crouchModeSettingRef.current = crouchMode;
     crouchModeRef.current = crouchMode;
     crouchHoldLatchRef.current = false;
+    if (crouchMode === 'hold') mover?.sim.releaseButtons();
     if (
       crouchMode === 'hold' &&
       !isBindingDown(keyStateRef.current, keybindsRef.current.crouch)
     ) {
       crouchedRef.current = false;
     }
-  }, [crouchMode]);
+  }, [crouchMode, mover]);
 
   useEffect(() => {
     fovRef.current = fov;
@@ -1020,6 +1021,7 @@ export function usePlayerController({
     inputEnabledRef.current = inputEnabled;
     if (!inputEnabled) {
       keyStateRef.current = {};
+      mover?.sim.releaseButtons();
       crouchPressedRef.current = false;
       jumpPressedRef.current = false;
       jumpBufferUntilRef.current = 0;
@@ -1037,12 +1039,13 @@ export function usePlayerController({
       resetSlideState(bodyYawRef.current);
       clearHeldCombatInput();
     }
-  }, [clearHeldCombatInput, inputEnabled, resetSlideState]);
+  }, [clearHeldCombatInput, inputEnabled, mover, resetSlideState]);
 
   useEffect(() => {
     gameplayInputEnabledRef.current = gameplayInputEnabled;
     if (!gameplayInputEnabled) {
       keyStateRef.current = {};
+      mover?.sim.releaseButtons();
       crouchPressedRef.current = false;
       jumpPressedRef.current = false;
       jumpBufferUntilRef.current = 0;
@@ -1060,7 +1063,7 @@ export function usePlayerController({
       resetSlideState(bodyYawRef.current);
       clearHeldCombatInput();
     }
-  }, [clearHeldCombatInput, gameplayInputEnabled, resetSlideState]);
+  }, [clearHeldCombatInput, gameplayInputEnabled, mover, resetSlideState]);
 
   useEffect(() => {
     cameraEnabledRef.current = cameraEnabled;
@@ -1112,6 +1115,10 @@ export function usePlayerController({
       const crouchBinding = bindings.crouch;
 
       keyStateRef.current[event.code] = true;
+      if (mover && pointerLockedRef.current) {
+        if (event.repeat) mover.hold(event.code, bindings, gameNow());
+        else mover.key(event.code, true, bindings, gameTimeOf(event), gameNow());
+      }
 
       if (
         (event.code === bindings.unarmSlot || event.code === bindings.unarm) &&
@@ -1121,6 +1128,9 @@ export function usePlayerController({
       }
       if (event.code === bindings.reload && !event.repeat) {
         actionCallbackRef.current('reload');
+      }
+      if (event.code === bindings.inspect && !event.repeat) {
+        actionCallbackRef.current('inspect');
       }
       if (
         event.code === bindings.reset &&
@@ -1171,6 +1181,7 @@ export function usePlayerController({
         event.preventDefault();
       }
       keyStateRef.current[event.code] = false;
+      mover?.key(event.code, false, keybindsRef.current, gameTimeOf(event), gameNow());
       if (event.code === keybindsRef.current.crouch) {
         crouchPressedRef.current = false;
         crouchHoldLatchRef.current = false;
@@ -1229,7 +1240,7 @@ export function usePlayerController({
         !inputEnabledRef.current ||
         !gameplayInputEnabledRef.current
       ) return;
-      const zoomSteps = adsZoomStepsGetterRef.current().length;
+      const zoomSteps = activeGunGetterRef.current()?.adsZoom.length ?? 0;
       if (!adsRef.current || zoomSteps <= 1) return;
       event.preventDefault();
       if (event.deltaY < 0) {
@@ -1259,6 +1270,10 @@ export function usePlayerController({
       pointerLockedRef.current = locked;
       if (locked) {
         userGestureCallbackRef.current();
+        // Keys that went down after Play, before the mouse was taken. Only the last one repeats.
+        for (const code in keyStateRef.current) {
+          if (keyStateRef.current[code]) mover?.hold(code, keybindsRef.current, gameNow());
+        }
       }
       if (!locked) {
         mouseTriggerHeldRef.current = false;
@@ -1268,6 +1283,7 @@ export function usePlayerController({
       if (!locked) {
         {
           keyStateRef.current = {};
+          mover?.sim.releaseButtons();
           crouchPressedRef.current = false;
           jumpPressedRef.current = false;
       jumpBufferUntilRef.current = 0;
@@ -1309,6 +1325,7 @@ export function usePlayerController({
   }, [
     clearHeldCombatInput,
     gl.domElement,
+    mover,
     requestLock,
     resetSlideState,
     syncTriggerHeld,
@@ -1340,6 +1357,7 @@ export function usePlayerController({
         mouseTriggerHeldRef.current,
     );
 
+    const activeGun = activeGunGetterRef.current();
     const lookSensitivity = resolveLookSensitivity(
       sensitivityRef.current,
       activeWeapon,
@@ -1398,12 +1416,65 @@ export function usePlayerController({
     if (moveInputRef.current.lengthSq() > 1) {
       moveInputRef.current.normalize();
     }
+    const traversalPath = traversalPathRef.current;
+    const hasMoveInput = moveInputRef.current.lengthSq() > 0.001;
+    const hasDirectionalInput = hasMoveInput;
+    const crouchHeld = keyboardMovementEnabled && isBindingDown(keys, bindings.crouch);
+    const localX = moveInputRef.current.x;
+    const localZ = moveInputRef.current.y;
+    const desired = desiredPlanarVelocityRef.current;
+    const movementProfile = movementProfileRef.current;
+    let slideMotionActive: boolean;
+    let slideVisualActive: boolean;
+    let sprintPressed: boolean;
+    let sprintEligible: boolean;
+    let sprinting: boolean;
+    let baseMovementTier: MovementTier;
+    let traversalActive: boolean;
+    if (mover) {
+      const { sim, settings } = mover;
+      sim.world.circles = collisionCircles;
+      settings.aim = adsRef.current;
+      settings.aimShare = activeGun ? GUN_FAMILIES[activeGun.family].aimShare : 1;
+      settings.peek = keyboardMovementEnabled &&
+        isBindingDown(keys, bindings.peekLeft) !== isBindingDown(keys, bindings.peekRight);
+      settings.walk = walkToggledRef.current;
+      settings.crouchToggle = crouchModeSettingRef.current === 'toggle';
+      settings.freeHands = !weaponEquipped;
+      const paused = cameraEnabledRef.current && !gameplayInputEnabled;
+      if (paused) mover.stand(nowMs);
+      else mover.advance(nowMs, yawRef.current);
+      const { view } = mover;
+      positionRef.current.set(view.x, view.y, view.z);
+      velocityRef.current.set(view.vx, view.vz).multiplyScalar(paused ? 0 : 1);
+      planarSpeedRef.current = paused ? 0 : view.speed;
+      verticalVelocityRef.current = view.vy;
+      groundedRef.current = view.grounded;
+      crouchedRef.current = view.crouched;
+      movementTierRef.current = view.tier;
+      slideMotionActive = slideVisualActive = view.slide.active;
+      traversalActive = view.over.active;
+      if (traversalActive) traversalDirRef.current.set(-Math.sin(view.over.yaw), -Math.cos(view.over.yaw));
+      sprinting = view.sprinting;
+      sprintPressed = keyboardMovementEnabled && sim.isHeld('sprint') && !adsRef.current;
+      sprintPressedRef.current = sprintPressed;
+      if (sprintPressed) walkToggledRef.current = false;
+      walkPressedRef.current = keyboardMovementEnabled && walkToggledRef.current && !view.crouched;
+      // In the air: whether a sprint took him there.
+      sprintEligible = view.runUp > 0.5;
+      baseMovementTier = sprinting ? 'run' : walkPressedRef.current ? 'walk' : 'jog';
+      resolveDesiredPlanarVelocity(desired, {
+        moveX: localX,
+        moveY: localZ,
+        aimYaw: yawRef.current,
+        desiredSpeed: mover.wishSpeed(adsLerpRef.current),
+      });
+    } else {
+    // The movement before MovementSim, up to the end of the other branch. It is not
+    // indented: it goes away as it is once `?move2` is the only one.
 
-    const crouchBinding = bindings.crouch;
     const crouchPressed = crouchPressedRef.current;
     crouchPressedRef.current = false;
-    const crouchHeld =
-      keyboardMovementEnabled && isBindingDown(keys, crouchBinding);
     if (!crouchHeld) {
       slideSuppressCrouchUntilReleaseRef.current = false;
     }
@@ -1412,8 +1483,6 @@ export function usePlayerController({
     jumpPressedRef.current = false;
     const jumpHeld = keyboardMovementEnabled && isBindingDown(keys, bindings.jump);
     slideBoostChargeRef.current = rechargeSlideBoost(slideBoostChargeRef.current, delta);
-    const traversalPath = traversalPathRef.current;
-    const hasMoveInput = moveInputRef.current.lengthSq() > 0.001;
 
     const currentSlidePhase = slidePhaseRef.current;
     const slideInputEligible = isSlideInputEligible(
@@ -1500,18 +1569,16 @@ export function usePlayerController({
       }
     }
 
-    let slideMotionActive =
+    slideMotionActive =
       slidePhaseRef.current === 'entry' || slidePhaseRef.current === 'glide';
-    let slideVisualActive = slidePhaseRef.current !== 'none';
-    const movementProfile = movementProfileRef.current;
-    const hasDirectionalInput = hasMoveInput;
+    slideVisualActive = slidePhaseRef.current !== 'none';
     const crouchSprintLocked =
       !slideMotionActive &&
       (
         crouchedRef.current ||
         crouchLerpRef.current >= CROUCH_SPRINT_LOCK_THRESHOLD
       );
-    const sprintPressed =
+    sprintPressed =
       keyboardMovementEnabled &&
       isBindingDown(keys, bindings.sprint) &&
       !crouchSprintLocked &&
@@ -1524,16 +1591,16 @@ export function usePlayerController({
     sprintPressedRef.current = sprintPressed;
     walkPressedRef.current = walkPressed;
 
-    const sprintEligible =
+    sprintEligible =
       hasDirectionalInput &&
       isSprintInputEligible(moveInputRef.current.x, moveInputRef.current.y);
-    const sprinting =
+    sprinting =
       movementEnabled &&
       movementProfile.allowSprint &&
       sprintPressed &&
       groundedRef.current &&
       sprintEligible;
-    const baseMovementTier: MovementTier = sprinting
+    baseMovementTier = sprinting
       ? 'run'
       : walkPressed
         ? 'walk'
@@ -1542,17 +1609,30 @@ export function usePlayerController({
       ? 'run'
       : baseMovementTier;
 
+    const jogSpeed =
+      (MT.jogSpeed + (MT.crouchSpeed - MT.jogSpeed) * crouchLerpRef.current) *
+      movementProfile.jogScale;
+    if (groundedRef.current && !slideMotionActive) {
+      stepSprintRunUp(
+        sprintRunUpRef.current,
+        sprinting,
+        adsRef.current,
+        planarSpeedRef.current,
+        jogSpeed,
+        delta,
+      );
+    }
     const moveSpeed =
       baseMovementTier === 'run'
-        ? SPRINT_SPEED * movementProfile.sprintScale
-        : WALK_SPEED *
-          (baseMovementTier === 'walk'
-            ? movementProfile.walkScale
-            : movementProfile.jogScale);
+        ? resolveSprintSpeed(
+          jogSpeed,
+          MT.sprintSpeed * movementProfile.sprintScale,
+          sprintRunUpRef.current.share,
+        )
+        : baseMovementTier === 'walk'
+          ? MT.walkSpeed * movementProfile.walkScale
+          : jogSpeed;
 
-    const localX = moveInputRef.current.x;
-    const localZ = moveInputRef.current.y;
-    const desired = desiredPlanarVelocityRef.current;
     resolveDesiredPlanarVelocity(desired, {
       moveX: localX,
       moveY: localZ,
@@ -1562,7 +1642,7 @@ export function usePlayerController({
           localX,
           localZ,
           moveSpeed,
-          WALK_SPEED * movementProfile.jogScale,
+          MT.jogSpeed * movementProfile.jogScale * (activeGun ? GUN_FAMILIES[activeGun.family].aimShare : 1),
           adsLerpRef.current,
           crouchedRef.current,
         )
@@ -1784,7 +1864,7 @@ export function usePlayerController({
         }
       }
     }
-    const traversalActive = traversalPath.kind !== 'none';
+    traversalActive = traversalPath.kind !== 'none';
     slideMotionActive =
       slidePhaseRef.current === 'entry' || slidePhaseRef.current === 'glide';
     slideVisualActive = slidePhaseRef.current !== 'none';
@@ -1831,6 +1911,7 @@ export function usePlayerController({
       }
       resolvedXZRef.current.set(positionRef.current.x, positionRef.current.z);
       planarSpeedRef.current = velocityRef.current.length();
+    }
     }
     const slideState = getSlideStateSnapshot(nowMs);
 
@@ -1924,14 +2005,14 @@ export function usePlayerController({
 
     // Our own motion turns the hips and feet itself: the body stands on the aim. It takes
     // over in the frame an obstacle's path ends: the clips would begin a fade of their own.
-    const motionKnows = motion.armed() && traversalPath.kind === 'none' && cameraEnabledRef.current;
+    const motionKnows = (motion.armed() || motion.parkour.active) && traversalPath.kind === 'none' && cameraEnabledRef.current;
     if (motion.canPose(motionKnows)) {
       targetBodyYawRef.current = yawRef.current;
       bodyYawRef.current = yawRef.current;
       headYawOffsetRef.current = 0;
     }
 
-    if (!traversalActive) {
+    if (!mover && !traversalActive) {
       const startX = positionRef.current.x;
       const startZ = positionRef.current.z;
       const bodyHeight = crouchedRef.current ? PLAYER_CROUCH_HEIGHT : PLAYER_STAND_HEIGHT;
@@ -2009,12 +2090,12 @@ export function usePlayerController({
       if (!groundedRef.current || verticalVelocityRef.current !== 0) {
         const vy = verticalVelocityRef.current;
         const gravity =
-          vy > PEAK_VELOCITY_THRESHOLD
-            ? GRAVITY_UP
-            : vy > -PEAK_VELOCITY_THRESHOLD
-              ? GRAVITY_PEAK
-              : GRAVITY_DOWN;
-        verticalVelocityRef.current += gravity * delta;
+          vy > MT.peakVelocity
+            ? MT.gravityUp
+            : vy > -MT.peakVelocity
+              ? MT.gravityPeak
+              : MT.gravityDown;
+        verticalVelocityRef.current -= gravity * delta;
         positionRef.current.y += verticalVelocityRef.current * delta;
         const groundSample = sampleGroundHeight(
           surfaces,
@@ -2118,7 +2199,7 @@ export function usePlayerController({
 
       if (
         groundedRef.current &&
-        nowJumpMs - lastLandedAtRef.current >= CONSECUTIVE_JUMP_RESET_MS
+        nowJumpMs - lastLandedAtRef.current >= MT.jumpRecoverS * 1000
       ) {
         consecutiveJumpsRef.current = 0;
       }
@@ -2126,7 +2207,9 @@ export function usePlayerController({
 
     // The timed movement clips and the state the character animates.
     const action = movementActionRef.current;
-    if (traversalActive && traversalPath.kind !== 'none') {
+    if (mover) {
+      mover.readAction(action, bodyYawRef.current, nowMs);
+    } else if (traversalActive && traversalPath.kind !== 'none') {
       action.kind = traversalPath.kind === 'vault' ? 'vault' : 'mantle';
       action.progress = clamp01(
         (nowMs - traversalStartedAtRef.current) /
@@ -2162,15 +2245,15 @@ export function usePlayerController({
     recoilPitchRef.current = recoilSpringRef.current!.punchPitch;
     recoilYawRef.current = recoilSpringRef.current!.punchYaw;
 
-    const adsTarget = adsRef.current ? 1 : 0;
-    adsLerpRef.current = THREE.MathUtils.damp(
+    adsLerpRef.current = stepRaise(
       adsLerpRef.current,
-      adsTarget,
-      ADS_BLEND_RATE,
-      delta,
+      adsRef.current,
+      activeGun?.raiseMs ?? 200,
+      delta * 1000,
+      activeGun?.lowerMs,
     );
     const adsT = adsLerpRef.current;
-    const sniperADS = activeWeapon === 'sniper' ? adsT : 0;
+    const sniperADS = activeWeapon === 'sniper' && !IRONS_ONLY ? adsT : 0;
     const crouchTarget = crouchedRef.current ? 1 : 0;
     crouchLerpRef.current = THREE.MathUtils.damp(
       crouchLerpRef.current,
@@ -2196,11 +2279,13 @@ export function usePlayerController({
     const slideFppDip = SLIDE_CAMERA_DIP_FPP * (motion.enabled ? motion.slideDip : slideCameraBlend);
     const slideTppDip = SLIDE_CAMERA_DIP_TPP * slideCameraBlend;
     // Landing: a short dip that eases back up. Vaults: the head rises less than the feet.
-    const landingDip = sampleLandingDip(
+    const landingDip = mover ? mover.landingDip(nowMs) : sampleLandingDip(
       landDipDepthRef.current,
       (nowMs - landedAtMsRef.current) / 1000,
     );
-    const fppFeedbackDrop = slideFppDip + landingDip + traversalCameraDropRef.current;
+    /** The eye glides over steps, the body does not. */
+    const eyeSoft = mover?.view.eyeSoft ?? 0;
+    const fppFeedbackDrop = slideFppDip + landingDip + traversalCameraDropRef.current - eyeSoft;
     const peekLeftHeld =
       keyboardMovementEnabled && isBindingDown(keys, bindings.peekLeft);
     const peekRightHeld =
@@ -2220,17 +2305,18 @@ export function usePlayerController({
     const leanT = leanLerpRef.current;
     // Outside play (menu, the camera flights in and out) the view stays third
     // person; a first-person start then eases from behind the shoulder into the head.
-    const viewTarget = cameraEnabledRef.current && (firstPersonRef.current || adsRef.current) ? 1 : 0;
+    // Aiming in third person brings the eye to the sight together with the gun.
     if (adsRef.current && Math.abs(leanT) > 0.08) {
-      viewModeLerpRef.current = 1;
+      chosenViewRef.current = 1;
     } else {
-      viewModeLerpRef.current = THREE.MathUtils.damp(
-        viewModeLerpRef.current,
-        viewTarget,
+      chosenViewRef.current = THREE.MathUtils.damp(
+        chosenViewRef.current,
+        cameraEnabledRef.current && firstPersonRef.current ? 1 : 0,
         VIEW_MODE_TRANSITION_SPEED,
         delta,
       );
     }
+    viewModeLerpRef.current = chosenViewRef.current + (1 - chosenViewRef.current) * adsT;
     const viewT = viewModeLerpRef.current;
 
     const currentYaw = yawRef.current + recoilYawRef.current;
@@ -2284,7 +2370,9 @@ export function usePlayerController({
     if (motion.enabled || motion.busy) {
       const { frame } = motion;
       frame.position.copy(positionRef.current);
-      frame.velocity.copy(velocityRef.current);
+      // The feet go by the way of the drawn body, or they slide.
+      if (mover && planarSpeedRef.current > 0) frame.velocity.set(mover.view.drawnVx, mover.view.drawnVz);
+      else frame.velocity.copy(velocityRef.current);
       frame.wish.copy(desired);
       frame.verticalSpeed = verticalVelocityRef.current;
       frame.grounded = groundedRef.current;
@@ -2299,6 +2387,8 @@ export function usePlayerController({
       frame.aimPitch = pitchRef.current;
       frame.firstPerson = viewT > 0.5;
       frame.viewDrop = traversalCameraDropRef.current;
+      frame.eyeSoft = eyeSoft;
+      frame.moves = mover?.view ?? null;
       frame.vaultFloor = traversalPath.kind === 'vault' ? traversalPath.endY : null;
       motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, delta);
       motion.step(motionKnows, delta);
@@ -2337,6 +2427,7 @@ export function usePlayerController({
     // Pivot = character shoulder area + height bias so head sits just below crosshair
     const pivotY =
       positionRef.current.y +
+      eyeSoft +
       LOOK_AT_HEIGHT +
       crouchLookHeightOffset +
       CAMERA_HEIGHT_BIAS -
@@ -2412,7 +2503,7 @@ export function usePlayerController({
         camera.position.copy(tppCameraPos).lerp(clippedFpp, viewT);
       }
 
-      const zoomSteps = adsZoomStepsGetterRef.current();
+      const zoomSteps = activeGun?.adsZoom ?? NO_ZOOM;
       if (adsZoomIndexRef.current >= zoomSteps.length || !mouseAdsHeldRef.current) {
         adsZoomIndexRef.current = 0;
       }
@@ -2424,13 +2515,11 @@ export function usePlayerController({
           14,
           delta,
         );
-        adsZoomRef.current = stepAdsZoom(
-          adsZoomRef.current,
-          zoomSteps[adsZoomIndexRef.current] ?? 1,
-          adsRef.current,
-          adsT,
-          delta,
-        );
+        // On the way down the sight keeps the zoom it had.
+        const chosenZoom = zoomSteps[adsZoomIndexRef.current] ?? 1;
+        if (adsT === 0) sightZoomRef.current = chosenZoom;
+        else if (adsRef.current) sightZoomRef.current = stepZoom(sightZoomRef.current, chosenZoom, delta * 1000);
+        adsZoomRef.current = zoomAt(sightZoomRef.current, adsT);
         const perspectiveCamera = camera as THREE.PerspectiveCamera;
         const nextFov = zoomedFov(hipFovRef.current, adsZoomRef.current);
         if (Math.abs(nextFov - perspectiveCamera.fov) > 0.01) {
@@ -2447,7 +2536,9 @@ export function usePlayerController({
       }
       // A slight roll into the slide, first person only.
       if (slideCameraBlend > 0.001 && viewT > 0.5) {
-        camera.rotateZ(SLIDE_CAMERA_ROLL * slideCameraBlend * (viewT - 0.5) * 2);
+        // Never through a magnified sight.
+        const steady = mover && sightZoomRef.current >= 2 ? 1 - adsT : 1;
+        camera.rotateZ(SLIDE_CAMERA_ROLL * slideCameraBlend * (viewT - 0.5) * 2 * steady);
       }
     } else if ('isPerspectiveCamera' in camera && camera.isPerspectiveCamera) {
       const perspectiveCamera = camera as THREE.PerspectiveCamera;
@@ -2470,37 +2561,14 @@ export function usePlayerController({
     movingRef.current = speed > 0.15;
     sprintingRef.current =
       slideVisualActive || (baseMovementTier === 'run' && movingRef.current);
-
-    snapshotAccumulatorRef.current += delta;
-    if (snapshotAccumulatorRef.current >= 0.05) {
-      snapshotAccumulatorRef.current = 0;
-      const snap = snapshotObjectRef.current;
-      snap.x = positionRef.current.x;
-      snap.y = positionRef.current.y;
-      snap.z = positionRef.current.z;
-      snap.speed = speed;
-      snap.sprinting = sprintingRef.current;
-      snap.movementTier = movementTierRef.current;
-      snap.crouched = crouchedRef.current;
-      snap.moving = movingRef.current;
-      snap.grounded = groundedRef.current;
-      snap.pointerLocked = pointerLockedRef.current;
-      snapshotCallbackRef.current(snap);
-    }
   });
 
   return {
-    addRecoil: (pitchRadians, yawRadians, recoveryMs, recoveryDelayMs) => {
+    addRecoil: (kick) => {
       // Recoil moves the real aim point (the crosshair climbs and the player
       // pulls down against it), eased in over a few frames, plus a small
       // visual punch; see recoil-spring.ts.
-      recoilSpringRef.current!.addKick(
-        pitchRadians,
-        yawRadians,
-        recoveryMs,
-        recoveryDelayMs,
-        gameNow(),
-      );
+      recoilSpringRef.current!.addKick(kick, gameNow());
     },
     alignBodyToAim: (durationMs = SHOOT_ALIGN_WINDOW_MS) => {
       shootAlignUntilRef.current = Math.max(
@@ -2508,7 +2576,6 @@ export function usePlayerController({
         gameNow() + Math.max(0, durationMs),
       );
     },
-    cancelSlide,
     getPosition: () => positionRef.current,
     getYaw: () => yawRef.current,
     getAimYaw: () => yawRef.current,
@@ -2526,19 +2593,24 @@ export function usePlayerController({
     getViewModeLerp: () => viewModeLerpRef.current,
     isADS: () => adsRef.current,
     getAdsLerp: () => adsLerpRef.current,
+    getSightZoom: () => sightZoomRef.current,
+    getLiveZoom: () => adsZoomRef.current,
     isSprinting: () => sprintingRef.current,
     isSprintPressed: () => sprintPressedRef.current,
     isWalkPressed: () => walkPressedRef.current,
     isWalkToggled: () => walkToggledRef.current,
     isCrouched: () => crouchedRef.current,
     isCrouchKeyHeld: () =>
-      isBindingDown(keyStateRef.current, keybindsRef.current.crouch),
+      mover
+        ? mover.sim.isHeld('crouch')
+        : isBindingDown(keyStateRef.current, keybindsRef.current.crouch),
     isMoving: () => movingRef.current,
     isGrounded: () => groundedRef.current,
     getMovementTier: () => movementTierRef.current,
     getSlideState: () => getSlideStateSnapshot(),
     getMovementAction: () => movementActionRef.current,
     getVerticalVelocity: () => verticalVelocityRef.current,
+    getMover: () => mover,
     setRunFacing: (phase, headingYaw) => {
       runFacingPhaseRef.current = phase;
       if (typeof headingYaw === 'number' && Number.isFinite(headingYaw)) {
@@ -2605,6 +2677,7 @@ export function usePlayerController({
       crouchPressedRef.current = false;
       firstPersonRef.current = DEFAULT_FIRST_PERSON;
       viewModeLerpRef.current = 0;
+      chosenViewRef.current = 0;
       headYawOffsetRef.current = 0;
       leanTargetRef.current = 0;
       leanLerpRef.current = 0;
@@ -2629,22 +2702,11 @@ export function usePlayerController({
       jumpedSinceGroundedRef.current = false;
       airSpeedCapRef.current = 0;
       keyStateRef.current = {};
+      mover?.place(position.x, position.y, position.z, yawRadians, false);
       if (triggerHeldRef.current) {
         triggerHeldRef.current = false;
         triggerCallbackRef.current(false);
       }
-      const snapshot = snapshotObjectRef.current;
-      snapshot.x = position.x;
-      snapshot.y = position.y;
-      snapshot.z = position.z;
-      snapshot.speed = 0;
-      snapshot.sprinting = false;
-      snapshot.movementTier = 'jog';
-      snapshot.crouched = false;
-      snapshot.moving = false;
-      snapshot.grounded = true;
-      snapshot.pointerLocked = pointerLockedRef.current;
-      snapshotCallbackRef.current(snapshot);
       movementProfileRef.current = {
         walkScale: 1,
         jogScale: 1,
@@ -2687,6 +2749,7 @@ export function usePlayerController({
       jumpedSinceGroundedRef.current = false;
       airSpeedCapRef.current = 0;
       jumpPadFlightRef.current = false;
+      mover?.place(position.x, position.y, position.z, yawRadians, true);
     },
   };
 }
@@ -2694,7 +2757,7 @@ export function usePlayerController({
 function resolveCollisions(
   positionXZ: THREE.Vector2,
   radius: number,
-  collisionRects: CollisionRect[],
+  collisionRects: readonly CollisionRect[],
 ) {
   for (const rect of collisionRects) {
     resolveCircleRect(positionXZ, radius, rect);

@@ -9,10 +9,13 @@ import { flushSync } from "react-dom";
 import { sharedAudioManager } from "./Audio";
 import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById } from "./characters";
+import { gunRequest } from "./gun-request";
 import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
 import { CombatHud } from "./hud/CombatHud";
 import { useCombatHudState } from "./hud/combat-hud-state";
-import { GunPicker } from "./hud/GunPicker";
+import { GunRack } from "./hud/rack/GunRack";
+import { preloadRackPictures } from "./hud/rack/preload-pictures";
+import { WEAPON_SLOT } from "./hud/rack/rack-places";
 import {
   acceptsGameInput,
   attachSessionListeners,
@@ -22,6 +25,7 @@ import {
   quitToMenu,
   requestMouse,
   resumeSession,
+  takeInHand,
   useSession,
 } from "./session";
 import { requestFullscreen, useCanResumeWithEscape } from "./session-input";
@@ -32,7 +36,9 @@ import {
   type MapId,
   type ScenePresentation,
 } from "./types";
+import { getWeapon } from "./weapons/catalog";
 import { getPracticeMapById } from "./scene/practice-maps";
+import { setSightLook } from "./scene/runtime/sight-look";
 import { SettingsModal } from "./settings/SettingsModal";
 import { usePersistedSettings } from "./settings/use-persisted-settings";
 import { useSettingsModalState } from "./settings/use-settings-modal-state";
@@ -76,7 +82,7 @@ const INITIAL_PRACTICE_MAP_READY_STATE: Record<MapId, boolean> = {
   range: true,
   bots: true,
   drones: true,
-  course: true,
+  lab: true,
 };
 
 function PracticeLoadingOverlay({ mapLabel }: { mapLabel: string }) {
@@ -124,6 +130,7 @@ export function GameRoot({
     selectedMapId,
     setSelectedMapId,
     handleLoadoutChange,
+    handleSuitChange,
   } = saved;
   const appShellRef = useRef<HTMLDivElement | null>(null);
   const settingsModal = useSettingsModalState();
@@ -143,6 +150,7 @@ export function GameRoot({
   const characterOverride = useMemo(() => {
     const def = getCharacterById(selectedCharacterId);
     return {
+      id: def.id,
       modelUrl: def.modelUrl,
       animationUrl: def.animationUrl,
       weaponAttach: def.weaponAttach,
@@ -157,9 +165,27 @@ export function GameRoot({
 
   useEffect(() => phase === "playing" ? attachSessionListeners() : undefined, [phase]);
 
+  // In the menu already, so the rack is complete at the first B.
+  useEffect(() => {
+    if (deferredAssetsEnabled) void preloadRackPictures(settings.loadout);
+  }, [deferredAssetsEnabled, settings.loadout]);
+
+  useEffect(() => setSightLook(settings.sight), [settings.sight]);
+
   const showPauseMenu = overlay === "pause";
   const showSettingsModal = menuSettingsOpen || showPauseMenu;
   const resumeKey = escapeResumes ? "Esc" : "Enter";
+
+  // Dev (the tuning menu).
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    gunRequest.take = (gun) => {
+      const { slot } = getWeapon(gun);
+      const carried = settings.loadout[slot] === gun;
+      takeInHand(WEAPON_SLOT[slot], carried ? undefined : gun);
+      if (!carried) handleLoadoutChange({ ...settings.loadout, [slot]: gun });
+    };
+  }, [handleLoadoutChange, settings.loadout]);
 
   // Dev (?behaviour).
   useEffect(() => registerProbeSource("session", "all", () => ({
@@ -336,6 +362,8 @@ export function GameRoot({
             onOpenSettings={handleOpenSettingsModal}
             selectedCharacterId={selectedCharacterId}
             onCharacterSelect={handleCharacterSelect}
+            suit={settings.suit}
+            onSuitChange={handleSuitChange}
             selectedMapId={selectedMapId}
             onMapSelect={setSelectedMapId}
             loadout={settings.loadout}
@@ -349,10 +377,12 @@ export function GameRoot({
 
       {practiceLoading ? <PracticeLoadingOverlay mapLabel={selectedMap.label} /> : null}
 
-      {overlay === "guns"
+      {phase === "playing"
         ? (
-          <GunPicker
+          <GunRack
+            open={overlay === "guns"}
             loadout={settings.loadout}
+            keybinds={settings.keybinds}
             onLoadoutChange={handleLoadoutChange}
             onClose={resumeSession}
           />

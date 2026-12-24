@@ -2,10 +2,10 @@ import { MathUtils } from "three";
 import { registerProbeSource } from "../scene/runtime/behaviour-probe";
 
 /**
- * Shows the gun's real spread around the point of aim. It changes every frame
- * while moving or firing, so it goes straight into CSS variables on one HUD
- * element (never React state): `--ch-spread` is the radius in CSS pixels that
- * every shot lands inside, `--ads-spread-cue` how visible the ADS ticks are.
+ * Shows the ring every hip shot lands in. It closes while the sight comes up,
+ * so it goes straight into CSS variables on one HUD element (never React
+ * state): `--ch-spread` is its radius in CSS pixels, `--ch-shown` how visible
+ * the crosshair is. It is gone when the sight is in place and the shot exact.
  */
 
 /** Share of the screen height the radius may reach. */
@@ -13,41 +13,38 @@ const MAX_RADIUS = 0.4;
 /** Opens at once, closes a little softer (1/s). */
 const OPEN_RATE = 60;
 const CLOSE_RATE = 22;
-/** Extra spread (degrees over a still, aimed shot) where the ADS ticks appear / are full. */
-const CUE_FROM = 0.08;
-const CUE_FULL = 0.35;
+/** The crosshair starts to fade when this share of the raise is left. */
+const FADE_FROM = 0.4;
 
 const DEG = Math.PI / 180;
 
 let element: HTMLElement | null = null;
 let radius = 0;
 let writtenRadius = -1;
-let writtenCue = -1;
+let writtenShown = -1;
 
 // Dev (?behaviour): the exact radius, and what the HUD element was given.
 registerProbeSource("hud", "spread", () => ({
   radius,
   shown: element?.style.getPropertyValue("--ch-spread") ?? null,
-  cue: element?.style.getPropertyValue("--ads-spread-cue") ?? null,
+  crosshair: element?.style.getPropertyValue("--ch-shown") ?? null,
 }));
 
-/** Ref callback for the element that wraps the crosshair and the ADS ticks. */
+/** Ref callback for the element that wraps the crosshair. */
 export function setSpreadElement(next: HTMLElement | null) {
   element = next;
   writtenRadius = -1;
-  writtenCue = -1;
+  writtenShown = -1;
 }
 
 /**
  * @param coneDegrees largest angle between the aim and a shot right now
- * @param stillDegrees the same for an aimed, unmoving first shot
- * @param aimed the shot has its aimed accuracy
+ * @param raised how far the sight is up, 1: in place
  * @param cameraFov vertical field of view on screen, degrees
  */
 export function publishSpread(
   coneDegrees: number,
-  stillDegrees: number,
-  aimed: boolean,
+  raised: number,
   cameraFov: number,
   viewHeight: number,
   delta: number,
@@ -62,11 +59,9 @@ export function publishSpread(
     writtenRadius = radius;
     element.style.setProperty("--ch-spread", radius.toFixed(1));
   }
-  const cue = aimed
-    ? Math.round(MathUtils.smoothstep(coneDegrees - stillDegrees, CUE_FROM, CUE_FULL) * 20) / 20
-    : 0;
-  if (cue !== writtenCue) {
-    writtenCue = cue;
-    element.style.setProperty("--ads-spread-cue", String(cue));
+  const shown = Math.round(MathUtils.clamp((1 - raised) / FADE_FROM, 0, 1) * 20) / 20;
+  if (shown !== writtenShown) {
+    writtenShown = shown;
+    element.style.setProperty("--ch-shown", String(shown));
   }
 }

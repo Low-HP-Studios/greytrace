@@ -148,22 +148,8 @@ if (vFinZone == ${FINISH_ZONES.indexOf("barrel")} && uFinBarrelClears > 0.5) {
 }
 `;
 
-const FRAGMENT_HEAD = /* glsl */ `
-uniform float uFinOn;
-uniform vec4 uFinBase[${ZONES}];
-uniform vec4 uFinSecond[${ZONES}];
-uniform vec4 uFinLine[${ZONES}];
-uniform vec4 uFinSurface[${ZONES}];
-uniform vec4 uFinBox;
-uniform float uFinBandFront;
-uniform sampler2D uFinDetail;
-uniform sampler2D uFinEdge;
-varying vec3 vFinPos;
-varying vec3 vFinNormal;
-flat varying int vFinZone;
-flat varying float vFinCover;
-
-// Value noise. The eight corners are hashed together: written out one by one
+/** Also used by the player's suit (suits/suit-shader.ts). */
+export const FINISH_NOISE_GLSL = /* glsl */ `// Value noise. The eight corners are hashed together: written out one by one
 // they made most of the shader's compile time.
 float finNoise(vec3 p) {
   vec3 i = floor(p);
@@ -183,7 +169,24 @@ float finNoise(vec3 p) {
     f.z);
   vec2 edges = mix(corners.xy, corners.zw, f.y);
   return mix(edges.x, edges.y, f.x);
-}
+}`;
+
+const FRAGMENT_HEAD = /* glsl */ `
+uniform float uFinOn;
+uniform vec4 uFinBase[${ZONES}];
+uniform vec4 uFinSecond[${ZONES}];
+uniform vec4 uFinLine[${ZONES}];
+uniform vec4 uFinSurface[${ZONES}];
+uniform vec4 uFinBox;
+uniform float uFinBandFront;
+uniform sampler2D uFinDetail;
+uniform sampler2D uFinEdge;
+varying vec3 vFinPos;
+varying vec3 vFinNormal;
+flat varying int vFinZone;
+flat varying float vFinCover;
+
+${FINISH_NOISE_GLSL}
 
 // Distance in mm to the nearest whole number of a field that changes by
 // slope per mm: lines keep their width however fast the field runs.
@@ -234,9 +237,16 @@ if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
   float edgeMm = finEdge * ${EDGE_RANGE_MM.toFixed(1)} / uFinBox.z;
   float finOcclusion = texelRoughness.r;
 
+  const float FIN_ROUND = 14.0;
   // Across the gun: climbs the sides and runs in over the top to the middle,
   // so a raked band meets its mirror image in a chevron.
-  float finRise = p.y - abs(p.x);
+  // Ripples and wood grain go round the middle instead: on a wide flat stock
+  // the mirrored lines would meet in long dark spikes, right below the sights.
+  float finSide = abs(p.x);
+  if (finSide < FIN_ROUND && (finPattern == ${FINISH_PATTERNS.ripples} || finPattern == ${FINISH_PATTERNS.timber})) {
+    finSide = 0.5 * (finSide * finSide / FIN_ROUND + FIN_ROUND);
+  }
+  float finRise = p.y - finSide;
   vec3 finGrain = p;
   // Wood grain runs along the barrel, and down a grip.
   bool finUpright = vFinZone == ${FINISH_ZONES.indexOf("grip")};
@@ -348,7 +358,7 @@ if (uFinOn > 0.5 && uFinBase[vFinZone].a > 0.5) {
     float fibre = finDetail.b;
     if (finUpright) fibre = textureGrad(uFinDetail, q.yx * finTile, qx.yx * finTile, qy.yx * finTile).b;
     float warp = finSlow.x * 5.0;
-    float rings = (finGrain.y + abs(finGrain.x) * 0.6) * 0.11 + warp;
+    float rings = (finGrain.y + finSide * 0.6) * 0.11 + warp;
     float ring = fract(rings);
     float late = smoothstep(0.25, 0.95, ring) * (1.0 - smoothstep(0.95, 1.0, ring));
     finColor = mix(finColor, finSecond.rgb, late * 0.75);

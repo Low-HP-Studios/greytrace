@@ -54,6 +54,12 @@ export type BlockingVolume = {
   color?: string;
   /** Accent trim drawn along the top edges (zone colour). */
   trim?: string;
+  /** Nobody gets on top of it: no climb, and no way over from more than 1.1 m below. */
+  noClimb?: boolean;
+  /** Never gone over just by running at it (things with a control plate on them). */
+  noAutoOver?: boolean;
+  /** The part that is drawn, where the rest lies inside another block (stairs). */
+  shown?: { center: [number, number, number]; size: [number, number, number] };
 };
 
 const SURFACE_EPSILON = 0.001;

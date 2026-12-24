@@ -1,4 +1,5 @@
-import type { WeaponId, WeaponLoadout } from './weapons/catalog';
+import type { SuitChoice } from './suits/catalog';
+import type { WeaponLoadout } from './weapons/catalog';
 export type PixelRatioScale = 0.5 | 0.75 | 1;
 export type StressModeCount = 0 | 50 | 100 | 200;
 export type FpsCap = 0 | 30 | 60 | 120 | 144 | 240; // 0 = uncapped
@@ -10,11 +11,11 @@ export type ShadowQuality = "low" | "high";
 export type WindowMode = "windowed" | "fullscreen";
 /**
  * "range" is the range map with the default spawn; "bots", "drones" and
- * "course" are the same map (with the playground) spawning in that area.
+ * "lab" are the same map (with the playground) spawning in that area.
  */
-export type MapId = "range" | "bots" | "drones" | "course";
+export type MapId = "range" | "bots" | "drones" | "lab";
 export const DEFAULT_PRACTICE_MAP_ID: MapId = "range";
-export const PRACTICE_MAP_IDS: readonly MapId[] = ["range", "bots", "drones", "course"];
+export const PRACTICE_MAP_IDS: readonly MapId[] = ["range", "bots", "drones", "lab"];
 
 export type ExperiencePhase = 'menu' | 'playing';
 
@@ -51,6 +52,8 @@ export type ControlBindings = {
   /** ... and on a key of its own. */
   unarm: string;
   reload: string;
+  /** A look at the gun in the hands. */
+  inspect: string;
   reset: string;
   equipRifle: string;
   equipSniper: string;
@@ -75,6 +78,7 @@ export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
   unarmSlot: 'Digit3',
   unarm: 'KeyX',
   reload: 'KeyR',
+  inspect: 'KeyF',
   reset: 'KeyT',
   equipRifle: 'Digit1',
   equipSniper: 'Digit2',
@@ -88,7 +92,7 @@ export type StatsBarMode = 'off' | 'fps' | 'full';
 
 export type HudOverlayToggles = {
   statsBar: StatsBarMode;
-  /** The stance figure, bottom middle (hud/StanceSign.tsx). */
+  /** The stance figure, lower left (hud/StanceSign.tsx). */
   stanceSign: boolean;
 };
 
@@ -147,19 +151,6 @@ export type CrosshairDynamicSettings = {
   enabled: boolean;
 };
 
-export type CrosshairAdsSettings = {
-  sniperDotSize: number;
-  sniperDotColor: CrosshairColor;
-};
-
-export type RedDotCrosshairSettings = {
-  color: CrosshairColor;
-  centerDot: CrosshairCenterDotSettings;
-  innerLines: CrosshairLineSettings;
-  outerLines: CrosshairLineSettings;
-  outline: CrosshairOutlineSettings;
-};
-
 export type CrosshairSettings = {
   color: CrosshairColor;
   centerDot: CrosshairCenterDotSettings;
@@ -167,15 +158,26 @@ export type CrosshairSettings = {
   outerLines: CrosshairLineSettings;
   outline: CrosshairOutlineSettings;
   dynamic: CrosshairDynamicSettings;
-  ads: CrosshairAdsSettings;
-  redDot: RedDotCrosshairSettings;
 };
+
+/** Lime by default: no suit and nothing on the range has it. */
+export type SightColor = CrosshairColor | 'lime';
+
+/** The mark one aims with, on every iron sight and in every optic (scene/runtime/sight-look.ts). */
+export type SightSettings = {
+  color: SightColor;
+  /** 1 is the size it was made for. */
+  size: number;
+};
+
+export const DEFAULT_SIGHT_SETTINGS: SightSettings = { color: 'lime', size: 1 };
+/** Smallest, largest and step of `SightSettings.size`. */
+export const SIGHT_SIZE_RANGE = { min: 0.5, max: 3, step: 0.1 } as const;
 
 export type MovementProfileSettings = {
   rifleWalkSpeedScale: number;
   rifleJogSpeedScale: number;
   rifleRunSpeedScale: number;
-  rifleFirePrepSpeedScale: number;
   crouchSpeedScale: number;
   rifleRunForwardThreshold: number;
   rifleRunLateralThreshold: number;
@@ -208,42 +210,12 @@ export const DEFAULT_CROSSHAIR_SETTINGS: CrosshairSettings = {
   dynamic: {
     enabled: true,
   },
-  ads: {
-    sniperDotSize: 6,
-    sniperDotColor: 'red',
-  },
-  redDot: {
-    color: 'red',
-    centerDot: {
-      enabled: true,
-      size: 3.5,
-      thickness: 3,
-    },
-    innerLines: {
-      enabled: false,
-      length: 6.5,
-      thickness: 1.5,
-      gap: 8.5,
-    },
-    outerLines: {
-      enabled: false,
-      length: 7,
-      thickness: 2,
-      gap: 13,
-    },
-    outline: {
-      enabled: true,
-      thickness: 1,
-      opacity: 0.85,
-    },
-  },
 };
 
 export const DEFAULT_MOVEMENT_SETTINGS: MovementProfileSettings = {
   rifleWalkSpeedScale: 0.2,
   rifleJogSpeedScale: 1.08,
   rifleRunSpeedScale: 1.13,
-  rifleFirePrepSpeedScale: 0.37,
   crouchSpeedScale: 0.52,
   rifleRunForwardThreshold: 1,
   rifleRunLateralThreshold: 1,
@@ -285,105 +257,17 @@ export type GameSettings = {
   fov: number;
   weaponAlignment: WeaponAlignmentOffset;
   crosshair: CrosshairSettings;
+  sight: SightSettings;
   targetColor: TargetColor;
   movement: MovementProfileSettings;
   loadout: WeaponLoadout;
+  /** What the player's body wears; cosmetic. */
+  suit: SuitChoice;
   fpsCap: FpsCap;
   windowMode: WindowMode;
 };
 
 export type MovementTier = 'walk' | 'jog' | 'run';
-
-export type WeaponSnapshotKind = 'rifle' | 'sniper';
-
-export type PlayerWeaponSlotSnapshot = {
-  weaponId: WeaponId | null;
-  weaponKind: WeaponSnapshotKind | null;
-  hasWeapon: boolean;
-  magAmmo: number;
-  reserveAmmo: number;
-  infiniteReserveAmmo: boolean;
-  maxMagAmmo: number;
-  maxReserveAmmo: number;
-  maxPacks: number;
-  packAmmo: number;
-};
-
-export type PlayerWeaponLoadoutSnapshot = {
-  activeSlot: 'slotA' | 'slotB';
-  weaponRaised: boolean;
-  slotA: PlayerWeaponSlotSnapshot;
-  slotB: PlayerWeaponSlotSnapshot;
-};
-
-export type PlayerWeaponReloadSnapshot = {
-  active: boolean;
-  weaponKind: WeaponSnapshotKind | null;
-  progress: number;
-  remainingMs: number;
-};
-
-export type PlayerSnapshot = {
-  x: number;
-  y: number;
-  z: number;
-  speed: number;
-  sprinting: boolean;
-  movementTier: MovementTier;
-  crouched: boolean;
-  moving: boolean;
-  grounded: boolean;
-  pointerLocked: boolean;
-  weaponLoadout: PlayerWeaponLoadoutSnapshot;
-  weaponReload: PlayerWeaponReloadSnapshot;
-};
-
-export const DEFAULT_PLAYER_SNAPSHOT: PlayerSnapshot = {
-  x: 0,
-  y: 0,
-  z: 0,
-  speed: 0,
-  sprinting: false,
-  movementTier: 'jog',
-  crouched: false,
-  moving: false,
-  grounded: true,
-  pointerLocked: false,
-  weaponLoadout: {
-    activeSlot: 'slotA',
-    weaponRaised: false,
-    slotA: {
-      weaponId: null,
-      weaponKind: 'rifle',
-      hasWeapon: false,
-      magAmmo: 0,
-      reserveAmmo: 0,
-      infiniteReserveAmmo: false,
-      maxMagAmmo: 30,
-      maxReserveAmmo: 240,
-      maxPacks: 8,
-      packAmmo: 30,
-    },
-    slotB: {
-      weaponId: null,
-      weaponKind: 'rifle',
-      hasWeapon: false,
-      magAmmo: 0,
-      reserveAmmo: 0,
-      infiniteReserveAmmo: false,
-      maxMagAmmo: 12,
-      maxReserveAmmo: 96,
-      maxPacks: 8,
-      packAmmo: 12,
-    },
-  },
-  weaponReload: {
-    active: false,
-    weaponKind: null,
-    progress: 1,
-    remainingMs: 0,
-  },
-};
 
 export type CollisionRect = {
   minX: number;
@@ -411,6 +295,8 @@ export type ScenePresentation = {
   targetReveal: number;
   inputEnabled: boolean;
 };
+
+export { TARGET_HEALTH } from './target-health';
 
 export type TargetState = {
   id: string;

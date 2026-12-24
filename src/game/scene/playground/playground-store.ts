@@ -2,7 +2,6 @@ import { gameNow } from "../../game-clock";
 import { registerProbeSource } from "../runtime/behaviour-probe";
 import type { BotTuning } from "./bot-brain";
 import {
-  COURSE_STORAGE_KEY,
   PLAYGROUND_SECTION_IDS,
   type PlaygroundAreaId,
   type PlaygroundSectionId,
@@ -10,10 +9,9 @@ import {
 
 /**
  * Playground HUD store. The scene side (PlaygroundController) writes it on
- * events only (course start, checkpoint, finish, key presses, sections on
- * and off), never per frame; the DOM HUD (PlaygroundHud) subscribes and
- * draws the running timer itself from `course.startMs`. The scene reads
- * `sections` to update and draw only the sections that are on.
+ * events only (key presses, sections on and off), never per frame; the DOM HUD
+ * (PlaygroundHud) subscribes. The scene reads `sections` to update and draw
+ * only the sections that are on.
  */
 
 export type BotSpeedId = "slow" | "normal" | "fast";
@@ -48,20 +46,6 @@ export const BOT_DIFFICULTIES: Record<BotDifficultyId, { label: string; tuning: 
 };
 const BOT_DIFFICULTY_ORDER: BotDifficultyId[] = ["easy", "normal", "hard"];
 
-export type CourseStatus = "idle" | "ready" | "running" | "finished";
-
-export type CourseHudState = {
-  status: CourseStatus;
-  /** Game time at the start of the run. */
-  startMs: number;
-  /** Final time of the last finished run. */
-  lastMs: number | null;
-  bestMs: number | null;
-  newBest: boolean;
-  checkpoint: number;
-  checkpointCount: number;
-};
-
 export type PlaygroundSections = Readonly<Record<PlaygroundSectionId, boolean>>;
 
 const ALL_SECTIONS_OFF: PlaygroundSections = { range: false, bots: false, drones: false };
@@ -73,7 +57,6 @@ export type PlaygroundHudState = {
   area: PlaygroundAreaId | null;
   botSpeed: BotSpeedId;
   botDifficulty: BotDifficultyId;
-  course: CourseHudState;
   toast: { id: number; text: string; untilMs: number } | null;
   /** Which sections are on (targets updated, drawn and shootable). */
   sections: PlaygroundSections;
@@ -99,11 +82,6 @@ function writeJson(key: string, value: unknown) {
   }
 }
 
-function loadBestMs(): number | null {
-  const best = readJson(COURSE_STORAGE_KEY)?.bestMs;
-  return typeof best === "number" && Number.isFinite(best) && best > 0 ? best : null;
-}
-
 function loadBotSpeed(): BotSpeedId {
   const speed = readJson(SETTINGS_KEY)?.botSpeed;
   return speed === "slow" || speed === "fast" ? speed : "normal";
@@ -120,15 +98,6 @@ let state: PlaygroundHudState = {
   area: null,
   botSpeed: loadBotSpeed(),
   botDifficulty: loadBotDifficulty(),
-  course: {
-    status: "idle",
-    startMs: 0,
-    lastMs: null,
-    bestMs: loadBestMs(),
-    newBest: false,
-    checkpoint: 0,
-    checkpointCount: 0,
-  },
   toast: null,
   sections: ALL_SECTIONS_OFF,
 };
@@ -154,10 +123,9 @@ export function getPlaygroundHud() {
 
 // Dev (?behaviour).
 registerProbeSource("effects", "playground", () => {
-  const { toast, course: { startMs, ...course }, ...rest } = state;
+  const { toast, ...rest } = state;
   return {
     ...rest,
-    course: { ...course, elapsedMs: course.status === "running" ? gameNow() - startMs : 0 },
     toast: toast ? [toast.text, Math.max(0, toast.untilMs - gameNow())] : null,
   };
 });
@@ -203,28 +171,4 @@ export function cycleBotDifficulty(): BotDifficultyId {
   writeJson(SETTINGS_KEY, { ...readJson(SETTINGS_KEY), botDifficulty });
   set({ botDifficulty });
   return botDifficulty;
-}
-
-export function setCourseHud(next: Partial<CourseHudState>) {
-  set({ course: { ...state.course, ...next } });
-}
-
-/** Records a finished run; returns true for a new best (saved to localStorage). */
-export function recordCourseTime(timeMs: number): boolean {
-  const previous = state.course.bestMs;
-  const newBest = previous === null || timeMs < previous;
-  const bestMs = newBest ? timeMs : previous;
-  if (newBest) {
-    writeJson(COURSE_STORAGE_KEY, { bestMs: timeMs, savedAt: new Date().toISOString() });
-  }
-  setCourseHud({ status: "finished", lastMs: timeMs, bestMs, newBest });
-  return newBest;
-}
-
-export function formatCourseTime(ms: number) {
-  const totalCs = Math.max(0, Math.floor(ms / 10));
-  const minutes = Math.floor(totalCs / 6000);
-  const seconds = Math.floor((totalCs % 6000) / 100);
-  const cs = totalCs % 100;
-  return `${minutes}:${String(seconds).padStart(2, "0")}.${String(cs).padStart(2, "0")}`;
 }

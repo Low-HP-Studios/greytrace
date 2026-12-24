@@ -1,15 +1,11 @@
 import * as THREE from "three";
 import { normalizeBoneName } from "../CharacterModel";
 import type { LoadedGun } from "../WeaponModels";
-import { getRightGripOffset, STANCE_PROFILES, type StanceProfile, type WeaponStance } from "../../weapons/stances";
-import {
-  BODY_ANCHORS,
-  type HandAnchor,
-  isBodyAnchor,
-  type PalmStyle,
-  type ReloadFrame,
-  type GunAnchor,
-} from "../../weapons/reload-choreography";
+import { STANCE_PROFILES, type StanceProfile, type WeaponStance } from "../../weapons/stances";
+import { isHandAway, type ReloadFrame, thingOf } from "../../weapons/reload-choreography";
+import { POUCHES, type Station } from "../../weapons/reload-rig";
+import type { PalmStyle } from "../../weapons/reloads/gun-reload";
+import { GRIP, type HandState, type HandStation, isPouch, type ThingState } from "../../weapons/reloads/plan";
 import {
   type ArmChain,
   createArmChain,
@@ -23,6 +19,7 @@ import {
   solveArmIK,
   stepArmTwist,
 } from "./arm-ik";
+import { type BodyGrips, getBodyGrips, type GunGrip, type HandGrip } from "../../weapons/grips";
 import { recordArmIk } from "./ik-debug";
 import { ikCorrections } from "./ik-corrections";
 import { smoothDamp } from "./smooth";
@@ -46,6 +43,8 @@ export type StanceSkeleton = {
   head: THREE.Bone | null;
   /** RightUpLeg: carries the sidearm holster. */
   thigh: THREE.Bone | null;
+  /** The made poses of both hands on each gun; a gun without one is held by the rules below. */
+  grips: BodyGrips | null;
 };
 
 function findBone(model: THREE.Object3D, name: string): THREE.Bone | null {
@@ -58,7 +57,7 @@ function findBone(model: THREE.Object3D, name: string): THREE.Bone | null {
   return found;
 }
 
-export function createStanceSkeleton(model: THREE.Object3D): StanceSkeleton {
+export function createStanceSkeleton(model: THREE.Object3D, characterId?: string): StanceSkeleton {
   const bind = getBindMatrices(model);
   const chest = findBone(model, "Spine2");
   return {
@@ -69,6 +68,7 @@ export function createStanceSkeleton(model: THREE.Object3D): StanceSkeleton {
     chestRestInverse: chest ? getBindRotationInverse(bind, chest) : null,
     head: findBone(model, "Head"),
     thigh: findBone(model, "RightUpLeg"),
+    grips: getBodyGrips(characterId),
   };
 }
 
@@ -467,23 +467,6 @@ export type GunHandTargets = {
   leftPivot: THREE.Vector3;
   rightComfort: boolean;
   leftComfort: boolean;
-  /**
-   * A part the left hand carries (a reload's magazine, shell or box), or
-   * null; and its pose relative to the left wrist target (position in the
-   * wrist's frame, world units; rotation), so the finger fit can keep it in
-   * the hand as the hand actually ends up.
-   */
-  heldNode: THREE.Object3D | null;
-  heldOffset: THREE.Vector3;
-  heldTurn: THREE.Quaternion;
-  /**
-   * The left palm does the work flat (a pistol magazine pushed home, a feed
-   * cover slapped shut): its fingers curl no further than the clip has them,
-   * so there is no wrap for the gun or the strong hand to close on.
-   */
-  palmSlap: boolean;
-  /** The left hand is on its way from one place on the gun to another (its fingers only open on the way). */
-  handMoving: boolean;
 };
 
 export function createGunHandTargets(): GunHandTargets {
@@ -497,11 +480,6 @@ export function createGunHandTargets(): GunHandTargets {
     leftPivot: new THREE.Vector3(),
     rightComfort: false,
     leftComfort: false,
-    heldNode: null,
-    heldOffset: new THREE.Vector3(),
-    heldTurn: new THREE.Quaternion(),
-    palmSlap: false,
-    handMoving: false,
   };
 }
 
@@ -553,17 +531,17 @@ function wristFromContact(
     .addScaledVector(n, -PALM_CONTACT_OFF_PALM * scale);
 }
 
-// ── Reload: the left hand's anchors ──
+// ── Reload, inspect and bolt stroke: the hands away from their holds ──
 
-/** A hand at an anchor: contact, wrist and rotation. */
-type HandPose = { contact: THREE.Vector3; wrist: THREE.Vector3; quat: THREE.Quaternion };
+type HandPose = { wrist: THREE.Vector3; quat: THREE.Quaternion };
 function handPose(): HandPose {
-  return { contact: new THREE.Vector3(), wrist: new THREE.Vector3(), quat: new THREE.Quaternion() };
+  return { wrist: new THREE.Vector3(), quat: new THREE.Quaternion() };
 }
-const _gripPose = handPose();
+/** Each hand's own hold on the gun as it is now. */
+const _hold = { Left: handPose(), Right: handPose() };
 const _fromPose = handPose();
 const _toPose = handPose();
-const _anchorLocal = new THREE.Vector3();
+const _contactAt = new THREE.Vector3();
 const _bodyPos = new THREE.Vector3();
 const _bodyQuat = new THREE.Quaternion();
 const _bodyX = new THREE.Vector3();
@@ -574,6 +552,11 @@ const _arc = new THREE.Vector3();
 
 /** Palm frame (d fingers, n towards what it holds) for a style, from the gun axes or the chest's. */
 function palmFrame(style: PalmStyle) {
+  if (typeof style === "object") {
+    _d.fromArray(style.fingers).applyQuaternion(_rootQuat).normalize();
+    _n.fromArray(style.palm).applyQuaternion(_rootQuat).normalize();
+    return;
+  }
   switch (style) {
     case "under":
       handguardPalm(_palm);
@@ -616,133 +599,197 @@ function palmFrame(style: PalmStyle) {
   }
 }
 
-/**
- * Contact, wrist and hand rotation of the left hand at a reload anchor. The
- * gun axes (_barrel, _up, _right, _rootPos/_rootQuat) and _gripPose must be
- * current. False if the anchor is missing on this gun (the caller keeps the grip).
- */
-function resolveAnchor(
-  skeleton: StanceSkeleton,
-  left: ArmChain,
-  gun: LoadedGun,
-  anchor: HandAnchor,
-  reload: ReloadFrame,
-  scale: number,
-  out: HandPose,
-): boolean {
-  if (anchor === "grip") {
-    out.contact.copy(_gripPose.contact);
-    out.wrist.copy(_gripPose.wrist);
-    out.quat.copy(_gripPose.quat);
-    return true;
+const _stationMatrix = new THREE.Matrix4();
+const _stationTurn = new THREE.Quaternion();
+const _thingTurn = new THREE.Euler();
+
+/** Where a loose thing is on its track, in the world, whatever hand or pouch it is in now. */
+function trackMatrix(node: THREE.Object3D, gun: LoadedGun, state: ThingState, out: THREE.Matrix4): THREE.Matrix4 {
+  const { things } = gun.parts;
+  let rest = things[0];
+  for (let i = 0; i < things.length; i += 1) if (things[i].node === node) rest = things[i];
+  _v.copy(rest.position);
+  _v.x += state.x;
+  _v.y += state.y;
+  _v.z += state.z;
+  _turnQ.setFromEuler(_thingTurn.set(state.turnX, state.turnY, state.turnZ)).multiply(rest.quaternion);
+  return out.compose(_v, _turnQ, ONE).premultiply(node.parent!.matrixWorld);
+}
+const ONE = new THREE.Vector3(1, 1, 1);
+
+/** The hand's directions at a station; its contact point is `contact`, in the world. */
+function handAtStation(chain: ArmChain, point: Station, contact: THREE.Vector3, turn: THREE.Quaternion | null, scale: number, out: HandPose): boolean {
+  palmFrame(point.palm);
+  if (turn && point.restTurnInverse) {
+    // It turns with its node: from the gun's axes at rest to where the node is now.
+    _stationTurn.copy(turn).multiply(point.restTurnInverse).multiply(_turnQ.copy(_rootQuat).invert());
+    _d.applyQuaternion(_stationTurn);
+    _n.applyQuaternion(_stationTurn);
   }
-  const rig = gun.parts.reload;
-  if (isBodyAnchor(anchor)) {
-    if (!getChestFrame(skeleton, _bodyPos, _bodyQuat)) return false;
-    _bodyX.set(1, 0, 0).applyQuaternion(_bodyQuat);
-    _bodyY.set(0, 1, 0).applyQuaternion(_bodyQuat);
-    _bodyZ.set(0, 0, 1).applyQuaternion(_bodyQuat);
-    const body = BODY_ANCHORS[anchor];
-    out.contact.copy(body.offset).multiplyScalar(scale).applyQuaternion(_bodyQuat).add(_bodyPos);
-    palmFrame(body.palm);
-  } else if (anchor === "mag") {
-    // The magazine where it is now (riding its drop), held from below: the
-    // palm under its bottom face.
-    const magSocket = gun.rig.mag;
-    if (!magSocket) return false;
-    if (rig.magGrab) out.contact.copy(rig.magGrab);
-    else out.contact.copy(magSocket).y -= rig.magGrabDepth;
-    const mag = gun.parts.mag;
-    if (mag && reload.magMode === "track") out.contact.add(_v.copy(mag.node.position).sub(mag.position));
-    else out.contact.y -= reload.magDrop * rig.magDropM;
-    out.contact.applyMatrix4(gun.rig.root.matrixWorld);
-    palmFrame("under");
-  } else {
-    const point = rig.anchors[anchor];
-    if (!point) return false;
-    _anchorLocal.copy(point.local);
-    if (point.followsBolt) _anchorLocal.z -= reload.bolt * gun.parts.profile.boltTravel;
-    out.contact.copy(_anchorLocal).applyMatrix4((point.node ?? gun.rig.root).matrixWorld);
-    palmFrame(point.palm);
-  }
-  if (!palmQuaternion(left, _d, _n, out.quat)) return false;
-  wristFromContact(out.contact, _d, _n, scale, out.wrist);
+  if (!palmQuaternion(chain, _d, _n, out.quat)) return false;
+  wristFromContact(contact, _d, _n, scale, out.wrist);
   return true;
 }
 
 /**
- * The reload's left hand: between two anchors, swung out on the way between
- * the gun and the body. A magazine "in the hand" is moved to the palm.
+ * Wrist and rotation of a hand at a station. The gun axes (_barrel, _up,
+ * _right, _rootPos/_rootQuat) and _hold must be current. False if the station
+ * is missing on this gun (the caller keeps the hold).
  */
-function applyReloadHand(
+function resolveStation(
   skeleton: StanceSkeleton,
-  left: ArmChain,
+  chain: ArmChain,
   gun: LoadedGun,
+  name: HandStation,
   reload: ReloadFrame,
   scale: number,
-  out: GunHandTargets,
-) {
-  _gripPose.contact.copy(_contact);
-  _gripPose.wrist.copy(out.leftWrist);
-  _gripPose.quat.copy(out.leftQuat);
-  // A missing anchor (or a rig without a chest bone) keeps the grip.
-  if (!resolveAnchor(skeleton, left, gun, reload.handFrom, reload, scale, _fromPose)) {
-    resolveAnchor(skeleton, left, gun, "grip", reload, scale, _fromPose);
+  out: HandPose,
+): boolean {
+  if (name === GRIP) {
+    out.wrist.copy(_hold[chain.side].wrist);
+    out.quat.copy(_hold[chain.side].quat);
+    return true;
   }
-  if (reload.handBlend <= 0 || reload.handTo === reload.handFrom) {
-    _toPose.contact.copy(_fromPose.contact);
+  if (isPouch(name)) {
+    if (!getChestFrame(skeleton, _bodyPos, _bodyQuat)) return false;
+    _bodyX.set(1, 0, 0).applyQuaternion(_bodyQuat);
+    _bodyY.set(0, 1, 0).applyQuaternion(_bodyQuat);
+    _bodyZ.set(0, 0, 1).applyQuaternion(_bodyQuat);
+    const pouch = POUCHES[name];
+    _contactAt.copy(pouch.offset).multiplyScalar(scale).applyQuaternion(_bodyQuat).add(_bodyPos);
+    palmFrame(pouch.palm);
+    if (!palmQuaternion(chain, _d, _n, out.quat)) return false;
+    wristFromContact(_contactAt, _d, _n, scale, out.wrist);
+    return true;
+  }
+  const point = gun.parts.reload.stations[name];
+  if (!point) return false;
+  _contactAt.copy(point.local);
+  // On a loose thing: at its place on the gun, also while a hand has it.
+  const state = point.node && thingOf(reload, point.node.name);
+  const matrix = state ? trackMatrix(point.node!, gun, state, _stationMatrix) : (point.node ?? gun.rig.root).matrixWorld;
+  _contactAt.applyMatrix4(matrix);
+  if (point.aimed && reload.aimed > 0) {
+    _contactAt.addScaledVector(_arc.copy(point.aimed).applyQuaternion(_rootQuat), reload.aimed * scale);
+  }
+  if (point.restTurnInverse) _nodeTurn.setFromRotationMatrix(_turnMatrix.extractRotation(matrix));
+  return handAtStation(chain, point, _contactAt, point.restTurnInverse ? _nodeTurn : null, scale, out);
+}
+const _nodeTurn = new THREE.Quaternion();
+const _turnMatrix = new THREE.Matrix4();
+
+/** One hand between two stations, swung out on the way between the gun and the body. */
+function moveHand(
+  skeleton: StanceSkeleton,
+  chain: ArmChain,
+  gun: LoadedGun,
+  hand: HandState,
+  reload: ReloadFrame,
+  scale: number,
+  wrist: THREE.Vector3,
+  quat: THREE.Quaternion,
+) {
+  // A missing station (or a rig without a chest bone) keeps the hold.
+  if (!resolveStation(skeleton, chain, gun, hand.from, reload, scale, _fromPose)) {
+    resolveStation(skeleton, chain, gun, GRIP, reload, scale, _fromPose);
+  }
+  const b = hand.blend;
+  if (b <= 0 || hand.to === hand.from) {
     _toPose.wrist.copy(_fromPose.wrist);
     _toPose.quat.copy(_fromPose.quat);
-  } else if (!resolveAnchor(skeleton, left, gun, reload.handTo, reload, scale, _toPose)) {
-    resolveAnchor(skeleton, left, gun, "grip", reload, scale, _toPose);
+  } else if (!resolveStation(skeleton, chain, gun, hand.to, reload, scale, _toPose)) {
+    resolveStation(skeleton, chain, gun, GRIP, reload, scale, _toPose);
   }
-
-  const b = reload.handBlend;
-  out.leftWrist.lerpVectors(_fromPose.wrist, _toPose.wrist, b);
-  out.leftQuat.slerpQuaternions(_fromPose.quat, _toPose.quat, b);
-  _contact.lerpVectors(_fromPose.contact, _toPose.contact, b);
-  if (isBodyAnchor(reload.handFrom) !== isBodyAnchor(reload.handTo) && b > 0 && b < 1) {
-    // Between the gun and a pouch: out to the gun's left and down a little, so the hand clears the gun.
-    _arc.copy(_right).multiplyScalar(-0.8).addScaledVector(_up, -0.3).multiplyScalar(RELOAD_HAND_ARC * scale * Math.sin(Math.PI * b));
-    out.leftWrist.add(_arc);
-    _contact.add(_arc);
+  wrist.lerpVectors(_fromPose.wrist, _toPose.wrist, b);
+  quat.slerpQuaternions(_fromPose.quat, _toPose.quat, b);
+  if (b > 0 && b < 1) {
+    const middle = Math.sin(Math.PI * b);
+    if (hand.bend) {
+      wrist.add(_arc.fromArray(hand.bend).applyQuaternion(_rootQuat).multiplyScalar(middle));
+    } else if (isPouch(hand.from) !== isPouch(hand.to)) {
+      // Between the gun and a pouch: out to the hand's own side and down a little, so it clears the gun.
+      _arc.copy(_right).multiplyScalar(-0.8 * chain.sign).addScaledVector(_up, -0.3).multiplyScalar(RELOAD_HAND_ARC * scale * middle);
+      wrist.add(_arc);
+    }
   }
   if (reload.release > 0) {
-    // Cut short: back onto the grip from wherever it was.
-    out.leftWrist.lerp(_gripPose.wrist, reload.release);
-    out.leftQuat.slerp(_gripPose.quat, reload.release);
-    _contact.lerp(_gripPose.contact, reload.release);
+    // Cut short: back onto the hold from wherever it was.
+    wrist.lerp(_hold[chain.side].wrist, reload.release);
+    quat.slerp(_hold[chain.side].quat, reload.release);
   }
+}
 
-  out.handMoving = !isBodyAnchor(reload.handFrom) && !isBodyAnchor(reload.handTo) &&
-    reload.handFrom !== reload.handTo && b > 0 && b < 1;
-  // Flat-palm moments: a pistol magazine pushed home under the strong hand, the heavy's feed cover shut and its belt laid.
-  out.palmSlap = reload.style === "pistol"
-    ? reload.handTo === "mag" && reload.magMode === "track"
-    : reload.style === "heavy" && (reload.handTo === "cover" || reload.handTo === "feed");
-
-  // Magazine in the hand: carried as the hand holds it at the well (palm
-  // under its floor plate), turning with the hand.
-  const mag = gun.parts.mag;
-  const parent = mag?.node.parent;
-  if (reload.magMode === "hand" && mag && parent && resolveAnchor(skeleton, left, gun, "mag", reload, scale, _magPose)) {
-    // The magazine at the well (riding its drop), in the world ...
-    _v.copy(mag.position);
-    _v.y -= reload.magDrop * gun.parts.reload.magDropM;
-    _heldMatrix.compose(_v, mag.quaternion, mag.scale).premultiply(parent.matrixWorld);
-    _heldMatrix.decompose(_heldPos, _heldQuat, _tmpScale);
-    // ... relative to the hand there, then on the hand as it is now.
-    _turnQ.copy(_magPose.quat).invert();
-    out.heldOffset.subVectors(_heldPos, _magPose.wrist).applyQuaternion(_turnQ);
-    out.heldTurn.copy(_turnQ).multiply(_heldQuat);
-    out.heldNode = mag.node;
-    placeHeldPart(mag.node, out.leftWrist, out.leftQuat, out.heldOffset, out.heldTurn);
+/** Both hands where the plan has them, and what they carry or have thrown. */
+function applyReloadHands(skeleton: StanceSkeleton, gun: LoadedGun, reload: ReloadFrame, scale: number, out: GunHandTargets) {
+  const { left, right } = skeleton;
+  _hold.Right.wrist.copy(out.rightWrist);
+  _hold.Right.quat.copy(out.rightQuat);
+  _hold.Left.wrist.copy(out.leftWrist);
+  _hold.Left.quat.copy(out.leftQuat);
+  if (right && isHandAway(reload.right)) {
+    moveHand(skeleton, right, gun, reload.right, reload, scale, out.rightWrist, out.rightQuat);
   }
+  if (left && out.hasLeft) moveHand(skeleton, left, gun, reload.left, reload, scale, out.leftWrist, out.leftQuat);
+
+  for (const thing of gun.parts.things) {
+    const { node } = thing;
+    const state = thingOf(reload, node.name);
+    if (!state || !node.parent) continue;
+    let flight = _flights.get(node);
+    if (!flight) _flights.set(node, flight = { from: new THREE.Vector3(), turn: new THREE.Quaternion(), by: new THREE.Vector3(), spin: new THREE.Vector3(), key: null });
+    if (state.mode === "thrown") {
+      fly(node, state, flight);
+      continue;
+    }
+    trackMatrix(node, gun, state, _heldMatrix);
+    if (state.mode === "hand") {
+      const chain = state.key.hand === "right" ? right : left;
+      const onLeft = chain === left;
+      if (!chain || !resolveStation(skeleton, chain, gun, state.key.station, reload, scale, _magPose)) continue;
+      // Carried as the hand holds it at its station: the thing there, relative to the hand there ...
+      _heldMatrix.decompose(_heldPos, _heldQuat, _tmpScale);
+      _heldPos.add(_arc.fromArray(state.key.aside).applyQuaternion(_rootQuat));
+      _turnQ.copy(_magPose.quat).invert();
+      _heldOffset.subVectors(_heldPos, _magPose.wrist).applyQuaternion(_turnQ);
+      _heldTurn.copy(_turnQ).multiply(_heldQuat);
+      // ... then on the hand as it is now.
+      placeHeldPart(node, onLeft ? out.leftWrist : out.rightWrist, onLeft ? out.leftQuat : out.rightQuat, _heldOffset, _heldTurn);
+      _heldMatrix.copy(node.matrixWorld);
+    }
+    // From here it flies, if the next key throws it.
+    flight.key = null;
+    _heldMatrix.decompose(flight.from, flight.turn, _tmpScale);
+  }
+}
+
+/** A thing let go: where it was, how fast it went, and the key that threw it. */
+type Flight = { from: THREE.Vector3; turn: THREE.Quaternion; by: THREE.Vector3; spin: THREE.Vector3; key: ThingState["key"] | null };
+const _flights = new WeakMap<THREE.Object3D, Flight>();
+/** How fast the player moves, metres a second: what he throws has that too. */
+export const throwerVelocity = new THREE.Vector3();
+const GRAVITY = 9.81;
+
+function fly(node: THREE.Object3D, state: ThingState, flight: Flight) {
+  const { key } = state;
+  if (flight.key !== key) {
+    flight.key = key;
+    flight.by.fromArray(key.throwBy).applyQuaternion(_rootQuat).add(throwerVelocity);
+    flight.spin.fromArray(key.spin).multiplyScalar(THREE.MathUtils.DEG2RAD).applyQuaternion(_rootQuat);
+  }
+  const seconds = state.sinceMs / 1000;
+  _heldPos.copy(flight.from).addScaledVector(flight.by, seconds);
+  _heldPos.y -= (GRAVITY / 2) * seconds * seconds;
+  const angle = flight.spin.length() * seconds;
+  _heldQuat.copy(flight.turn);
+  if (angle > 0) _heldQuat.premultiply(_turnQ.setFromAxisAngle(_arc.copy(flight.spin).normalize(), angle));
+  placeInWorld(node, _heldPos, _heldQuat);
 }
 
 const _magPose = handPose();
 const _heldMatrix = new THREE.Matrix4();
 const _heldPos = new THREE.Vector3();
+const _heldOffset = new THREE.Vector3();
+const _heldTurn = new THREE.Quaternion();
 const _heldQuat = new THREE.Quaternion();
 const _turnQ = new THREE.Quaternion();
 const _heldScale = new THREE.Vector3();
@@ -752,25 +799,45 @@ const _heldScale = new THREE.Vector3();
  * and `turn` from the wrist at `wrist` turned by `quat` (world). Keeps the
  * part's scale.
  */
-export function placeHeldPart(
+function placeHeldPart(
   node: THREE.Object3D,
   wrist: THREE.Vector3,
   quat: THREE.Quaternion,
   offset: THREE.Vector3,
   turn: THREE.Quaternion,
 ) {
-  const parent = node.parent;
-  if (!parent) return;
   _heldPos.copy(offset).applyQuaternion(quat).add(wrist);
   _heldQuat.copy(quat).multiply(turn);
+  placeInWorld(node, _heldPos, _heldQuat);
+}
+
+function placeInWorld(node: THREE.Object3D, position: THREE.Vector3, turn: THREE.Quaternion) {
+  const { parent } = node;
+  if (!parent) return;
   _heldScale.set(1, 1, 1).multiply(node.scale).multiply(_tmpScale.setFromMatrixScale(parent.matrixWorld));
-  _heldMatrix.compose(_heldPos, _heldQuat, _heldScale).premultiply(_rootInverse.copy(parent.matrixWorld).invert());
+  _heldMatrix.compose(position, turn, _heldScale).premultiply(_rootInverse.copy(parent.matrixWorld).invert());
   _heldMatrix.decompose(node.position, node.quaternion, _heldScale);
   node.updateMatrixWorld(true);
 }
 
-/** World offset of the strong hand on the gun this frame (stances.ts rightGrip). */
-const _gripShift = new THREE.Vector3();
+/** The wrist of a made pose (weapons/grips), riding `along` with a part of the gun that has moved. */
+function placeGrip(grip: HandGrip, along: THREE.Vector3 | null, wrist: THREE.Vector3, quat: THREE.Quaternion) {
+  // In the metres of the gun, which has one size: the pose is made with the hand at its size in the game.
+  wrist.copy(grip.wrist);
+  if (along) wrist.add(along);
+  wrist.applyQuaternion(_rootQuat).add(_rootPos);
+  quat.copy(_rootQuat).multiply(grip.turn);
+}
+
+/** Palm contact -> wrist, undone: what a reload moves the left hand from. */
+function contactFromWrist(left: ArmChain, wrist: THREE.Vector3, quat: THREE.Quaternion, scale: number, out: THREE.Vector3) {
+  _d.copy(left.palmD).applyQuaternion(quat);
+  _n.copy(left.palmN).applyQuaternion(quat);
+  return out.copy(wrist)
+    .addScaledVector(_d, PALM_CONTACT_ALONG_FINGERS * scale)
+    .addScaledVector(_n, PALM_CONTACT_OFF_PALM * scale);
+}
+const _along = new THREE.Vector3();
 
 /**
  * Wrist targets for the gun as the weapon group now holds it: the right hand
@@ -787,6 +854,8 @@ export function computeGunHandTargets(
   reload: ReloadFrame | null,
   out: GunHandTargets,
 ): GunHandTargets {
+  const made = skeleton.grips?.guns[gun.id];
+  if (made) return computeMadeTargets(made, skeleton, gun, weaponGroup, scale, reload, out);
   // Right: the inverse of placeWeaponInHand.
   const grasp = stanceHandAttach(handAttach, gun.stance);
   _attachInverse.copy(grasp.quaternion).invert();
@@ -819,18 +888,6 @@ export function computeGunHandTargets(
     }
   }
 
-  const grip = getRightGripOffset(gun.id);
-  _gripShift.set(0, 0, 0);
-  if (grip) {
-    // Gun-frame metres to world (the gun model's world scale applies).
-    gun.rig.root.matrixWorld.decompose(_rootPos, _rootQuat, _tmpScale);
-    _gripShift.set(grip[0], grip[1], grip[2]).multiply(_tmpScale).applyQuaternion(_rootQuat);
-    out.rightWrist.add(_gripShift);
-  }
-
-  out.heldNode = null;
-  out.palmSlap = false;
-  out.handMoving = false;
   out.rightPivot.copy(weaponGroup.position);
   // The strong hand stays exactly in the clip's grip: turning it on the grip
   // to ease the wrist left the gun outside the palm (the clips' fingers are
@@ -862,8 +919,6 @@ export function computeGunHandTargets(
     out.leftComfort = true;
   } else if (gun.stance === "pistol" && !PISTOL_SUPPORT_CUP) {
     supportGripPalm(left, weaponGroup, scale);
-    // The support hand wraps the strong hand: it moves with it.
-    _contact.add(_gripShift);
     out.leftPivot.copy(_contact);
     out.leftComfort = true;
   } else {
@@ -877,9 +932,42 @@ export function computeGunHandTargets(
   out.hasLeft = true;
 
   if (reload?.active && reload.weaponId === gun.id) {
-    applyReloadHand(skeleton, left, gun, reload, scale, out);
+    applyReloadHands(skeleton, gun, reload, scale, out);
     out.leftComfort = false;
   }
+  return out;
+}
+
+/** Both wrists where the made pose of this gun has them, or the left one on its way through a reload. */
+function computeMadeTargets(
+  made: GunGrip,
+  skeleton: StanceSkeleton,
+  gun: LoadedGun,
+  weaponGroup: THREE.Object3D,
+  scale: number,
+  reload: ReloadFrame | null,
+  out: GunHandTargets,
+): GunHandTargets {
+  gun.rig.root.matrixWorld.decompose(_rootPos, _rootQuat, _tmpScale);
+  _barrel.set(0, 0, 1).applyQuaternion(_rootQuat);
+  _up.set(0, 1, 0).applyQuaternion(_rootQuat);
+  _right.crossVectors(_barrel, _up);
+  out.rightComfort = false;
+  out.leftComfort = false;
+  out.rightPivot.copy(weaponGroup.position);
+  placeGrip(made.right, null, out.rightWrist, out.rightQuat);
+  const { left } = skeleton;
+  out.hasLeft = left !== null;
+  if (!left) return out;
+  const { pump } = gun.parts;
+  placeGrip(
+    made.left,
+    pump ? _along.subVectors(pump.node.position, pump.position) : null,
+    out.leftWrist, out.leftQuat,
+  );
+  contactFromWrist(left, out.leftWrist, out.leftQuat, scale, _contact);
+  out.leftPivot.copy(_contact);
+  if (reload?.active && reload.weaponId === gun.id) applyReloadHands(skeleton, gun, reload, scale, out);
   return out;
 }
 
@@ -890,15 +978,6 @@ const _reloadOffset = new THREE.Vector3();
 const GROUP_X = new THREE.Vector3(1, 0, 0);
 const GROUP_Y = new THREE.Vector3(0, 1, 0);
 const GROUP_Z = new THREE.Vector3(0, 0, 1);
-/**
- * First person: on top of the reload pose the gun comes up, in towards the
- * centre and back towards the camera, so both hands stay in view (metres:
- * centre, up, back).
- */
-const FIRST_PERSON_RELOAD_LIFT = new THREE.Vector3(0.02, 0.06, -0.04);
-/** First person: extra muzzle-up tilt, so the underside (magazine well, loading port) faces the camera. */
-const FIRST_PERSON_RELOAD_PITCH = THREE.MathUtils.degToRad(6);
-
 /**
  * Turns and moves the weapon group (grip at its origin; barrel +X, top +Y,
  * the gun's right +Z) from its stance pose into the reload pose. `basis` is
@@ -916,25 +995,14 @@ export function applyReloadGunPose(
   share = 1,
 ) {
   if (!reload.active) return;
-  // Muzzle towards the body (yaw), up or down (pitch), top rolled to the right
-  // (roll). First person tones the turn down (the gun is right at the eye) and
-  // tips the muzzle up a little so the underside faces the camera.
-  const yaw = firstPerson ? reload.yaw * 0.3 : reload.yaw;
-  const pitch = firstPerson ? reload.pitch * 0.5 + FIRST_PERSON_RELOAD_PITCH * reload.weight : reload.pitch;
-  const roll = firstPerson ? reload.roll * 0.7 : reload.roll;
+  const { yaw, pitch, roll, right, up, back } = firstPerson ? reload.view : reload.body;
   weaponGroup.quaternion
     .multiply(_reloadQuat.setFromAxisAngle(GROUP_Y, yaw * share))
     .multiply(_reloadQuat.setFromAxisAngle(GROUP_Z, pitch * share))
     .multiply(_reloadQuat.setFromAxisAngle(GROUP_X, roll * share));
-  if (firstPerson) {
-    _reloadOffset.set(
-      -(reload.center * 0.5 + FIRST_PERSON_RELOAD_LIFT.x * reload.weight),
-      reload.up * 0.3 + FIRST_PERSON_RELOAD_LIFT.y * reload.weight,
-      FIRST_PERSON_RELOAD_LIFT.z * reload.weight,
-    );
-  } else {
-    _reloadOffset.set(reload.center, reload.up, reload.forward).multiplyScalar(scale);
-  }
+  // The camera looks along its -Z with +X to the right, the chest along +Z with +X to the left.
+  if (firstPerson) _reloadOffset.set(right, up, back);
+  else _reloadOffset.set(-right, up, -back).multiplyScalar(scale);
   weaponGroup.position.add(_reloadOffset.multiplyScalar(share).applyQuaternion(basis));
 }
 
@@ -959,8 +1027,10 @@ function overreach(chain: ArmChain, wrist: THREE.Vector3, forward: THREE.Vector3
   const distance = _toWrist.length();
   if (distance <= reach) return 0;
   // Moving the gun back along the view shortens this arm by about the forward share.
-  const forwardShare = Math.max(0.35, _toWrist.dot(forward) / Math.max(distance, 1e-6));
-  return (distance - reach) / forwardShare;
+  const ahead = _toWrist.dot(forward);
+  const forwardShare = Math.max(0.35, ahead / Math.max(distance, 1e-6));
+  // Never past the point nearest to the shoulder: with the barrel steeply up the gun would run off downwards.
+  return Math.min((distance - reach) / forwardShare, Math.max(0, ahead));
 }
 
 const _restWrist = new THREE.Vector3();
@@ -971,23 +1041,26 @@ const _slidWrist = new THREE.Vector3();
  * its way down the magazine would soon be out of reach and jerk the gun back.
  */
 let _reloadSlide = 0;
+/**
+ * On its way into a reload pose the gun comes out of the carry's pull, and
+ * where that ends the pull would stop from one frame to the next: it follows
+ * over this (seconds), less the nearer the gun is to its carry. Only on the way
+ * in: on the way back it would come late and catch up all at once.
+ */
+const RELOAD_PULL_SECONDS = 0.05;
+/** Once the gun is in its pose the pull stops following late, over this (seconds). */
+const RELOAD_PULL_FADE = 0.08;
+const _reloadPull = { on: false, arrived: false, seconds: 0, value: 0, rate: new Float32Array(1) };
 
-/** The left wrist at one of the reload's points on the gun, the parts at rest (the magazine: all the way out). */
-function anchorWristAtRest(gun: LoadedGun, anchor: GunAnchor, scale: number, out: THREE.Vector3): boolean {
-  const rig = gun.parts.reload;
-  if (anchor === "mag") {
-    if (!gun.rig.mag) return false;
-    if (rig.magGrab) _anchorLocal.copy(rig.magGrab);
-    else _anchorLocal.copy(gun.rig.mag).y -= rig.magGrabDepth;
-    _anchorLocal.y -= rig.magDropM;
-    palmFrame("under");
-  } else {
-    const point = rig.anchors[anchor];
-    if (!point) return false;
-    _anchorLocal.copy(point.rest);
-    palmFrame(point.palm);
-  }
-  wristFromContact(_anchorLocal.applyMatrix4(gun.rig.root.matrixWorld), _d, _n, scale, out);
+/** The left wrist at one of the reload's stations on the gun, the parts at rest (the magazine: all the way out). */
+function stationWristAtRest(gun: LoadedGun, name: HandStation, scale: number, out: THREE.Vector3): boolean {
+  const { stations, magDropM } = gun.parts.reload;
+  const point = stations[name];
+  if (!point) return false;
+  _contactAt.copy(point.rest);
+  if (name === "mag" || name === "spare") _contactAt.y -= magDropM;
+  palmFrame(point.palm);
+  wristFromContact(_contactAt.applyMatrix4(gun.rig.root.matrixWorld), _d, _n, scale, out);
   return true;
 }
 
@@ -1042,22 +1115,35 @@ export function fitGunToReach(
   /** Wrist distance from the shoulder (share of the arm) past which the gun is pulled in. */
   reachShare = MAX_CARRY_REACH,
 ) {
-  const right = targets.rightWrist;
   const reloading = reload !== null && reload.weaponId === gun.id && targets.hasLeft;
-  // In a reload the last computeGunHandTargets left the grip's own hand in _gripPose.
-  const carryWrist = reloading ? _gripPose.wrist : targets.hasLeft ? targets.leftWrist : null;
+  // In a reload the hands may be anywhere; the last computeGunHandTargets left their own holds in _hold.
+  const right = reloading ? _hold.Right.wrist : targets.rightWrist;
+  const carryWrist = reloading ? _hold.Left.wrist : targets.hasLeft ? targets.leftWrist : null;
   let pull = reachPull(skeleton, right, carryWrist, forward, amount, maxPull, reachShare);
   if (reloading) {
     if (reload.release === 0) {
       let hold = 0;
-      for (const anchor of reload.reach) {
-        if (!anchorWristAtRest(gun, anchor, scale, _restWrist)) continue;
+      for (const station of reload.reach) {
+        if (station === GRIP) hold = Math.max(hold, pull);
+        if (!stationWristAtRest(gun, station, scale, _restWrist)) continue;
         hold = Math.max(hold, reachPull(skeleton, right, _restWrist, forward, amount, maxPull, reachShare));
       }
       _reloadSlide = hold - pull;
     }
     pull += _reloadSlide * reload.weight;
+    if (!_reloadPull.on || reload.weight < 0.01) _reloadPull.arrived = false;
+    else if (reload.weight === 1) _reloadPull.arrived = true;
+    _reloadPull.seconds = _reloadPull.arrived
+      ? _reloadPull.seconds * Math.exp(-_stanceDt / RELOAD_PULL_FADE)
+      : RELOAD_PULL_SECONDS * reload.weight;
+    if (_reloadPull.on) {
+      pull = smoothDamp(_reloadPull.value, pull, _reloadPull.rate, 0, _reloadPull.seconds, _stanceDt);
+    } else {
+      _reloadPull.rate[0] = 0;
+    }
+    _reloadPull.value = pull;
   }
+  _reloadPull.on = reloading;
   // Any pull is applied (a minimum step would make the gun jump when it starts).
   if (pull < 1e-5) return;
   ikCorrections.reachPull += pull * 1000;
@@ -1196,25 +1282,32 @@ function rotateChest(chest: THREE.Bone, angle: number) {
 const _pole = new THREE.Vector3();
 const _comfort = new THREE.Vector3();
 const _chestUp = new THREE.Vector3();
+const _chestSide = new THREE.Vector3();
 /** How strongly the elbow turns to line the forearm up with the hand (see comfortPole). */
 const WRIST_COMFORT_POLE = 1.6;
 /** The elbow always points at least this much down (cosine share of the chest's down). */
 const ELBOW_MIN_DOWN = 0.3;
+/** Third person, a gun in the shoulder: the elbows stay outside the ribs (cosine share of the chest's side). */
+export const SHOULDERED_ELBOW_OUT = 0.33;
 
 /**
  * Elbow pole for a straight wrist: the elbow sits on a circle round the
  * shoulder-wrist line, and the wrist bends least where the forearm lies along
  * the hand's metacarpal line, i.e. with the elbow behind the wrist along the
  * fingers' direction (-d). The stance's own hint is added (elbows out and
- * down), and the elbow never points up.
+ * down), and the elbow never points up. `minOut`: how far out to its own side it
+ * stays at least (a cosine), or a straight wrist puts it inside the ribs.
  */
-function comfortPole(chain: ArmChain, handQuat: THREE.Quaternion, hint: THREE.Vector3, out: THREE.Vector3) {
+function comfortPole(chain: ArmChain, handQuat: THREE.Quaternion, hint: THREE.Vector3, minOut: number, out: THREE.Vector3) {
   out.copy(hint).normalize();
   _comfort.copy(chain.palmD).applyQuaternion(handQuat).negate();
   out.addScaledVector(_comfort, WRIST_COMFORT_POLE).normalize();
   _chestUp.set(0, 1, 0).applyQuaternion(_chestQuat);
   const up = out.dot(_chestUp);
   if (up > -ELBOW_MIN_DOWN) out.addScaledVector(_chestUp, -ELBOW_MIN_DOWN - up).normalize();
+  _chestSide.set(chain.side === "Right" ? -1 : 1, 0, 0).applyQuaternion(_chestQuat);
+  const side = out.dot(_chestSide);
+  if (side < minOut) out.addScaledVector(_chestSide, minOut - side).normalize();
   return out;
 }
 
@@ -1333,6 +1426,7 @@ export function applyStanceArmIK(
   rightWeight: number,
   leftWeight: number,
   keepElbow: number,
+  minOut = -1,
 ) {
   if (!getChestFrame(skeleton, _chestPos, _chestQuat)) _chestQuat.identity();
   const profile = STANCE_PROFILES[stance];
@@ -1340,7 +1434,7 @@ export function applyStanceArmIK(
     stepArmTwist(skeleton.right, _stanceDt);
     if (rightWeight > 1e-4) {
       _pole.fromArray(profile.elbowRight).applyQuaternion(_chestQuat);
-      comfortPole(skeleton.right, targets.rightQuat, _pole, _pole);
+      comfortPole(skeleton.right, targets.rightQuat, _pole, minOut, _pole);
       solveComfortable(
         skeleton.right,
         targets.rightWrist,
@@ -1360,7 +1454,7 @@ export function applyStanceArmIK(
     stepArmTwist(skeleton.left, _stanceDt);
     if (targets.hasLeft && leftWeight > 1e-4) {
       _pole.fromArray(profile.elbowLeft).applyQuaternion(_chestQuat);
-      comfortPole(skeleton.left, targets.leftQuat, _pole, _pole);
+      comfortPole(skeleton.left, targets.leftQuat, _pole, minOut, _pole);
       solveComfortable(
         skeleton.left,
         targets.leftWrist,

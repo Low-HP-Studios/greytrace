@@ -1,4 +1,7 @@
 import * as THREE from "three";
+import { PlayerSuit } from "../../suits/player-suit";
+import { clothProgramKey, paintCloth } from "./cloth-paint";
+import { createGloveUniforms, type GloveUniforms } from "./gloves";
 import { BODY_VIEW_MODEL_VERTEX, viewModelScale } from "./view-model";
 
 /**
@@ -82,6 +85,8 @@ export type FirstPersonBody = {
    * of the camera out of the view (colour pass only). Used while aiming.
    */
   armFade: { value: number };
+  /** The range suit and the colours of the gloves (suits/). */
+  suit: PlayerSuit;
   /** Material state before the patch, restored by disposeFirstPersonBody. */
   restore: Array<{
     material: THREE.Material;
@@ -128,7 +133,8 @@ function ensureWeightAttribute(
   geometry.setAttribute(attribute, new THREE.BufferAttribute(values, 1));
 }
 
-function patchMaterial(material: THREE.Material, body: FirstPersonBody): void {
+function patchMaterial(material: THREE.Material, body: FirstPersonBody, gloves: GloveUniforms | null): void {
+  const suit = body.suit.uniformsFor(material);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.gtHeadHideAmount = body.headHide;
     shader.uniforms.gtHeadPivot = body.headPivot;
@@ -163,8 +169,9 @@ if (gtArmFade > 0.0) {
 }
 ${BODY_VIEW_MODEL_VERTEX}`,
       );
+    paintCloth(shader, suit, gloves);
   };
-  material.customProgramCacheKey = () => BODY_PROGRAM_KEY;
+  material.customProgramCacheKey = () => `${BODY_PROGRAM_KEY}-${clothProgramKey(suit, gloves)}`;
   material.needsUpdate = true;
 }
 
@@ -181,6 +188,7 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
   });
   if (meshes.length === 0) return null;
 
+  const gloves = createGloveUniforms(meshes[0].skeleton);
   const body: FirstPersonBody = {
     meshes,
     materials: [],
@@ -192,6 +200,7 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
     headHide: { value: 0 },
     headPivot: { value: new THREE.Vector3() },
     armFade: { value: 0 },
+    suit: new PlayerSuit(meshes, gloves),
     restore: [],
   };
   const seen = new Set<THREE.Material>();
@@ -213,7 +222,7 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
       if (name.includes("skin_arm") || name.includes("skin_hand") || name.includes("glove")) {
         body.armMaterials.push(material);
       }
-      patchMaterial(material, body);
+      patchMaterial(material, body, body.armMaterials.includes(material) ? gloves : null);
     }
   }
   return body;
@@ -428,6 +437,8 @@ function probeNearPlane(state: FirstPersonBodyDebug) {
  * camera-held gun half a metre out; the shoulders must come along); vertical
  * follow is limited so the feet stay on the ground. Call after the mixer and
  * the torso adjustments, before the arms are solved onto the gun.
+ * `eyeSoft`: how far the camera is off while it glides over a step. The body
+ * goes all of that way with it, or the arms could not reach the gun.
  */
 export function placeFirstPersonBody(
   body: FirstPersonBody,
@@ -436,6 +447,7 @@ export function placeFirstPersonBody(
   pitch: number,
   blend: number,
   maxSink = MAX_SINK,
+  eyeSoft = 0,
 ): void {
   if (debugState) debugState.pitch = pitch;
   // The roll is set here every frame; the caller only sets the yaw.
@@ -460,7 +472,7 @@ export function placeFirstPersonBody(
     measureHeadShift(head, playerChar, camera, back);
   }
   const wantedY = _shift.y;
-  _shift.y = THREE.MathUtils.clamp(_shift.y, -maxSink, MAX_LIFT);
+  _shift.y = THREE.MathUtils.clamp(_shift.y, eyeSoft - maxSink, eyeSoft + MAX_LIFT);
   // Torso clearance, measured as if the shift were already applied.
   let push = 0;
   if (body.chest && body.spineBase && body.neck) {

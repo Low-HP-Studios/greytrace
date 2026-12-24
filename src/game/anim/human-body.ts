@@ -10,6 +10,7 @@ import {
   solveArmIK,
 } from "../scene/runtime/arm-ik";
 import { clipHandAttach, type HandAttachPose, type WeaponHandAttach } from "../scene/runtime/weapon-visuals";
+import type { GunGrip, HandGrip } from "../weapons/grips";
 import type { FootPose, HumanPose, Turn } from "./human-pose";
 
 /**
@@ -27,6 +28,11 @@ type SpineBone = (typeof SPINE_BONES)[number];
 const SPINE_SHARE: Record<"Spine" | "Spine1", number> = { Spine: 0.36, Spine1: 0.7 };
 const NECK_SHARE = 0.5;
 
+/** A made hold: how much the elbow follows the hand, and how far down and out it stays (outside the ribs). */
+const STRAIGHT_WRIST_POLE = 1.6;
+const ELBOW_DOWN = 0.3;
+const ELBOW_OUT = 0.42;
+const GUN_FROM_GROUP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
 /** make_anims.py: butt plate to grip, and grip to the left palm (metres on the 1.80 m body). */
 const STOCK_LENGTH = 0.27;
 const HANDGUARD_FORWARD = 0.25;
@@ -192,6 +198,7 @@ export class HumanBody {
 
   /**
    * `holds`: bone name -> local rotation, how the fingers close on a gun; without one (no `handAttach`) the whole arms.
+   * `made`: the made pose of the one gun this body holds; it sets the wrists, not only the fingers.
    * `drawnNext`: every matrix is worked out right after `apply` anyway, so it does only those the arms need.
    */
   constructor(
@@ -199,6 +206,7 @@ export class HumanBody {
     handAttach: WeaponHandAttach | null,
     holds: ReadonlyMap<string, THREE.Quaternion> = new Map(),
     private readonly drawnNext = false,
+    private readonly made: GunGrip | null = null,
   ) {
     this.scale = model.scale.x;
     this.handAttach = handAttach;
@@ -337,13 +345,18 @@ export class HumanBody {
     joint.bone.quaternion.copy(joint.turn).multiply(joint.rest).premultiply(_q);
   }
 
+  /** 0-1: the legs are drawn up ahead of the hips (parkour), so the knees need more than a yaw. */
+  kneesUp = 0;
+
   private applyLeg(leg: Leg, foot: FootPose): void {
     const hip = this.hipJoint(leg, _v2);
     _axis.set(foot.x, foot.y, foot.z).sub(hip);
     const reach = Math.max(_axis.length(), 1e-4);
     _axis.multiplyScalar(1 / reach);
     const bend = kneeBend(leg, Math.min(reach, leg.length * MAX_LEG));
-    _pole.set(Math.sin(foot.kneeYaw), 0, Math.cos(foot.kneeYaw)).addScaledVector(_axis, 0);
+    _pole.set(Math.sin(foot.kneeYaw), 0, Math.cos(foot.kneeYaw));
+    // A leg held out level or higher has its knee on top; ahead alone says nothing there.
+    if (this.kneesUp > 0) _pole.y += this.kneesUp * 2 * Math.max(0, _pole.dot(_axis)) ** 2;
     _pole.addScaledVector(_axis, -_pole.dot(_axis)).normalize();
     const lead = thighLead(leg, bend);
     _knee.copy(_axis).multiplyScalar(Math.cos(lead)).addScaledVector(_pole, Math.sin(lead));
@@ -402,6 +415,13 @@ export class HumanBody {
       .add(_chestCentre).addScaledVector(_barrel, STOCK_LENGTH * scale);
     // Weapon group axes: barrel +X, top +Y, right +Z.
     _gunQuat.setFromRotationMatrix(_basis.makeBasis(_barrel, _up, _right));
+    if (this.made) {
+      // From the weapon group's axes to the gun's own, which the made poses are in.
+      _gunQuat.multiply(GUN_FROM_GROUP);
+      this.holdMade(right, this.made.right, gun.elbowRight, Spine2.turn);
+      this.holdMade(left, this.made.left, gun.elbowLeft, Spine2.turn);
+      return;
+    }
     _handQuat.copy(_gunQuat).multiply(_q.copy(this.grasp.quaternion).invert());
     _wrist.copy(this.grasp.position).multiplyScalar(-scale).applyQuaternion(_handQuat).add(_grip);
     this.solveArm(right, gun.elbowRight, Spine2.turn);
@@ -417,6 +437,19 @@ export class HumanBody {
     this.solveArm(left, gun.elbowLeft, Spine2.turn);
   }
 
+  /** One hand where its made pose has it on the gun at _grip and _gunQuat, the elbow behind the hand for a straight wrist. */
+  private holdMade(chain: ArmChain, hold: HandGrip, elbow: readonly number[], chest: THREE.Quaternion): void {
+    const side = chain.side === "Right" ? -1 : 1;
+    _handQuat.copy(_gunQuat).multiply(hold.turn);
+    _wrist.copy(hold.wrist).applyQuaternion(_gunQuat).add(_grip);
+    _d.copy(chain.palmD).applyQuaternion(_handQuat);
+    _pole.set(elbow[0], elbow[1], elbow[2]).applyQuaternion(chest).normalize().addScaledVector(_d, -STRAIGHT_WRIST_POLE);
+    _pole.normalize();
+    if (_pole.y > -ELBOW_DOWN) _pole.y = -ELBOW_DOWN;
+    if (_pole.x * side < ELBOW_OUT) _pole.x = ELBOW_OUT * side;
+    this.reach(chain);
+  }
+
   /** World matrices from the model to both hands, and of nothing else. */
   private updateArmMatrices(): void {
     for (let i = 0; i < this.armPath.length; i += 1) {
@@ -429,7 +462,13 @@ export class HumanBody {
 
   /** _wrist and _handQuat are the target in the body frame. */
   private solveArm(chain: ArmChain, elbow: readonly number[], chest: THREE.Quaternion): void {
-    _pole.set(elbow[0], elbow[1], elbow[2]).applyQuaternion(chest).applyQuaternion(_modelQuat);
+    _pole.set(elbow[0], elbow[1], elbow[2]).applyQuaternion(chest);
+    this.reach(chain);
+  }
+
+  /** The arm to _wrist and _handQuat, its elbow towards _pole, all in the body frame. */
+  private reach(chain: ArmChain): void {
+    _pole.applyQuaternion(_modelQuat);
     _wrist.multiplyScalar(1 / this.scale).applyMatrix4(this.model.matrixWorld);
     solveArmIK(chain, _wrist, _handQuat.premultiply(_modelQuat), _pole, 1);
   }

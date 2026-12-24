@@ -13,6 +13,8 @@
  * - a gun in its factory look never loads or compiles anything of the finishes;
  * - the renderer lives as long as the menu holds it (`holdGunPictures`), with
  *   the last few guns ready to draw, and is thrown away when play starts.
+ *
+ * suit-pictures.ts draws the player's body with the same renderer and light.
  */
 import * as THREE from "three";
 import { DAY_ENVIRONMENT } from "../scene/day-environment";
@@ -56,7 +58,7 @@ const SWATCH_MAX_HEIGHT_M = 0.11;
  * middle of the receiver is no good: the Pike's is sunk in its stock, so it
  * shows the front end, where receiver, barrel and stock meet.
  */
-const SWATCH_AIM: Partial<Record<WeaponId, readonly [number, number]>> = {
+export const SWATCH_AIM: Partial<Record<WeaponId, readonly [number, number]>> = {
   pike: [0.094, 0.136],
 };
 
@@ -71,6 +73,7 @@ let queue: Promise<unknown> = Promise.resolve();
 let renderer: THREE.WebGLRenderer | null = null;
 let environment: THREE.WebGLRenderTarget | null = null;
 let holders = 0;
+const leaving = new Set<() => void>();
 
 function loadManifest() {
   manifestRequest ??= fetch(WEAPON_MODEL_MANIFEST_URL)
@@ -104,7 +107,15 @@ function getRenderer() {
   return renderer;
 }
 
+/** The renderer for another kind of menu picture (suit-pictures.ts) and its sky light; `onGone` runs before it goes. */
+export function getPictureRenderer(onGone: () => void) {
+  leaving.add(onGone);
+  return { renderer: getRenderer(), skyLight: environment?.texture ?? null };
+}
+
 function disposeRenderer() {
+  for (const onGone of leaving) onGone();
+  leaving.clear();
   for (const stage of stages.values()) void stage.then((built) => built?.dispose());
   stages.clear();
   environment?.dispose();
@@ -129,8 +140,8 @@ export function holdGunPictures(): () => void {
   };
 }
 
-function buildStage(gun: THREE.Object3D, skyLight: THREE.Texture | null) {
-  const scene = new THREE.Scene();
+/** Lights a scene like the range, for a camera that looks along +X. Returns the sun. */
+export function lightPictureScene(scene: THREE.Scene, skyLight: THREE.Texture | null): THREE.DirectionalLight {
   const { lighting } = DAY_ENVIRONMENT;
   scene.environment = skyLight;
   scene.environmentIntensity = lighting.environmentIntensity * MENU_SKY_BOOST;
@@ -148,6 +159,12 @@ function buildStage(gun: THREE.Object3D, skyLight: THREE.Texture | null) {
   const rim = new THREE.DirectionalLight(lighting.skyLight, 2.4);
   rim.position.set(2, 1.6, -1.8);
   scene.add(rim);
+  return sun;
+}
+
+function buildStage(gun: THREE.Object3D, skyLight: THREE.Texture | null) {
+  const scene = new THREE.Scene();
+  lightPictureScene(scene, skyLight);
 
   // The GLB points the barrel along +Z with the top +Y. Seen from -X the
   // barrel points right; a small turn and tilt give it some depth.
@@ -279,7 +296,7 @@ async function createStage(id: WeaponId, target: THREE.WebGLRenderer): Promise<G
  * keeps its renderer in memory until it is disposed, and the game's own must
  * never be disposed from here.
  */
-function createOwnCopies() {
+export function createOwnCopies() {
   const copies = new Map<object, { dispose: () => void }>();
   const copy = <T extends { clone: () => T; dispose: () => void }>(
     source: T,
@@ -333,10 +350,16 @@ async function getStage(id: WeaponId): Promise<{ target: THREE.WebGLRenderer; st
   return stage ? { target, stage } : null;
 }
 
-function toImageUrl(canvas: HTMLCanvasElement): Promise<string | null> {
+export function toImageUrl(canvas: HTMLCanvasElement): Promise<string | null> {
   return new Promise((resolve) => {
     canvas.toBlob((blob) => resolve(blob ? URL.createObjectURL(blob) : null), "image/png");
   });
+}
+
+/** Back to the size of the gun pictures, after a picture of another size. */
+function sizeForGuns(target: THREE.WebGLRenderer) {
+  const size = target.getSize(new THREE.Vector2());
+  if (size.x !== WIDTH || size.y !== HEIGHT) target.setSize(WIDTH, HEIGHT, false);
 }
 
 async function renderPicture(id: WeaponId, finish: FinishId): Promise<string | null> {
@@ -344,6 +367,7 @@ async function renderPicture(id: WeaponId, finish: FinishId): Promise<string | n
   if (!ready) return null;
   const { target, stage } = ready;
   await stage.wear(finish);
+  sizeForGuns(target);
   target.setScissorTest(false);
   target.setViewport(0, 0, WIDTH, HEIGHT);
   target.render(stage.scene, stage.camera);
@@ -355,6 +379,7 @@ async function renderSwatches(id: WeaponId): Promise<string | null> {
   if (!ready) return null;
   const { target, stage } = ready;
   const camera = await stage.getSwatchCamera();
+  sizeForGuns(target);
   target.setScissorTest(false);
   target.clear();
   target.setScissorTest(true);
@@ -371,7 +396,8 @@ async function renderSwatches(id: WeaponId): Promise<string | null> {
   return toImageUrl(target.domElement);
 }
 
-function getPicture(key: string, draw: () => Promise<string | null>): Promise<string | null> {
+/** One picture at a time, kept by its key; null once the menu is gone. */
+export function getPicture(key: string, draw: () => Promise<string | null>): Promise<string | null> {
   let request = pictures.get(key);
   if (request) {
     pictures.delete(key);

@@ -4,6 +4,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 
 const {
   SETTINGS_STORAGE_KEY,
+  SETTINGS_VERSIONS,
   createDefaultPersistedSettings,
   loadPersistedSettings,
   parsePersistedSettings,
@@ -36,6 +37,12 @@ test("character motion, target colour and window mode are kept, unknown values a
   assert.equal(parse({ windowMode: "borderless" }).windowMode, "fullscreen");
 });
 
+test("a save that ended on the old movement course starts on the range", () => {
+  const read = (selectedMapId) => parsePersistedSettings({ settings: {}, selectedMapId }).selectedMapId;
+  assert.equal(read("course"), "range");
+  assert.equal(read("lab"), "lab");
+});
+
 test("finishes of known guns are kept, the rest is dropped", () => {
   const { finishes } = parse({
     loadout: { finishes: { arc: "sea-chart", wren: "factory", hush: "gone", ghost: "regatta" } },
@@ -60,6 +67,26 @@ test("the stance sign is on unless it was switched off", () => {
   assert.equal(read({ stanceSign: false }), false);
 });
 
+test("the mark in the sights takes over what was chosen for the old dots", () => {
+  const cases = [
+    [{}, { color: "lime", size: 1 }],
+    [{ ads: { sniperDotSize: 6, sniperDotColor: "red" }, redDot: { color: "red" } }, { color: "lime", size: 1 }],
+    [{ redDot: { color: "cyan" } }, { color: "cyan", size: 1 }],
+    [{ ads: { sniperDotColor: "white", sniperDotSize: 9 }, redDot: { color: "cyan" } }, { color: "white", size: 1.5 }],
+    [{ ads: { sniperDotSize: 3 } }, { color: "lime", size: 0.5 }],
+    [{ ads: { sniperDotSize: 18, sniperDotColor: "beige" } }, { color: "lime", size: 3 }],
+  ];
+  for (const [crosshair, sight] of cases) {
+    assert.deepEqual(parsePersistedSettings({ settings: { crosshair } }).settings.sight, sight);
+  }
+  const saved = (sight) => parsePersistedSettings({
+    ...SETTINGS_VERSIONS,
+    settings: { sight, crosshair: { ads: { sniperDotSize: 18, sniperDotColor: "cyan" } } },
+  }).settings.sight;
+  assert.deepEqual(saved({ color: "red", size: 0.7 }), { color: "red", size: 0.7 }, "only once");
+  assert.deepEqual(saved({ color: "mauve", size: 40 }), { color: "lime", size: 3 });
+});
+
 test("P steps the stats bar through all modes and back", () => {
   assert.deepEqual(["off", "fps", "full"].map(nextStatsBarMode), ["fps", "full", "off"]);
 });
@@ -78,6 +105,21 @@ test("3 empties the hands in old saves too, unless the player uses it for someth
   assert.equal(old(taken).unarmSlot, "");
   assert.equal(old({ unarmSlot: "KeyL" }).unarmSlot, "KeyL");
   assert.equal(old(undefined).unarmSlot, "Digit3");
+});
+
+test("inspect gets the first free key of F, Y, U and I in old saves, once", () => {
+  const old = (keybinds, keybindsVersion = 2) => parsePersistedSettings({ keybindsVersion, settings: { keybinds } }).settings.keybinds;
+  assert.equal(old(undefined).inspect, "KeyF");
+  assert.equal(old({ jump: "KeyF" }).inspect, "KeyY");
+  assert.deepEqual([old({ jump: "KeyF", crouch: "KeyY" }).inspect, old({ jump: "KeyF", crouch: "KeyY" }).jump], ["KeyU", "KeyF"]);
+  assert.equal(old({ jump: "KeyF", crouch: "KeyY", unarm: "KeyU" }).inspect, "KeyI");
+  assert.equal(old({ jump: "KeyF", crouch: "KeyY", unarm: "KeyU", reset: "KeyI" }).inspect, "", "no key, rather than one that does two things");
+  // Walk moves off Ctrl first and may take F itself.
+  const moved = old({ walkModifier: "ControlLeft", jump: "KeyZ" }, 1);
+  assert.deepEqual([moved.walkModifier, moved.inspect], ["KeyF", "KeyY"]);
+  assert.equal(old({ walkModifier: "ControlLeft" }, 2).walkModifier, "ControlLeft", "chosen again since: stays");
+  assert.equal(old({ inspect: "KeyF", jump: "KeyF" }, SETTINGS_VERSIONS.keybindsVersion).inspect, "KeyF", "the player's own choice");
+  assert.equal(old({ inspect: "" }, SETTINGS_VERSIONS.keybindsVersion).inspect, "");
 });
 
 describe("in the browser's storage", () => {

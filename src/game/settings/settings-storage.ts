@@ -9,17 +9,19 @@ import {
   DEFAULT_HUD_OVERLAY_TOGGLES,
   DEFAULT_WEAPON_ALIGNMENT,
   DEFAULT_MOVEMENT_SETTINGS,
+  DEFAULT_SIGHT_SETTINGS,
   DEFAULT_TARGET_COLOR,
   MAX_ADS_MULTIPLIER,
   PRACTICE_MAP_IDS,
+  SIGHT_SIZE_RANGE,
   type CrouchMode,
-  type CrosshairColor,
   type FpsCap,
   type MapId,
   type WindowMode,
   type GameSettings,
   type HudOverlayToggles,
   type PixelRatioScale,
+  type SightSettings,
   type StressModeCount,
 } from "../types";
 import { PIXEL_RATIO_OPTIONS, STRESS_STEPS } from "./settings-constants";
@@ -30,6 +32,8 @@ import {
   matchGraphicsPreset,
   type GraphicsPresetValues,
 } from "./graphics-presets";
+import { CROSSHAIR_COLOR_HEX } from "./crosshair-colors";
+import { SIGHT_COLOR_HEX } from "./sight-colors";
 import { readTargetColor } from "./target-colors";
 import {
   DEFAULT_WEAPON_LOADOUT,
@@ -40,6 +44,7 @@ import {
   type WeaponId,
 } from "../weapons/catalog";
 import { DEFAULT_FINISH_ID, isFinishId } from "../weapons/finishes/catalog";
+import { DEFAULT_SUIT, readSuit } from "../suits/catalog";
 import {
   DEFAULT_CHARACTER_ID,
   isCharacterId,
@@ -55,12 +60,17 @@ export const SETTINGS_STORAGE_KEY = "greytrace.settings.v2";
 
 /** Saved with the settings and with exported profiles, for the migrations below. */
 export const SETTINGS_VERSIONS = {
-  /** 2: walk moved off Left Ctrl, where walking forward (Ctrl+W) closed the browser tab. */
-  keybindsVersion: 2,
+  /**
+   * 2: walk moved off Left Ctrl, where walking forward (Ctrl+W) closed the browser tab.
+   * 3: inspect has a key.
+   */
+  keybindsVersion: 3,
   /** 1: the ADS multipliers count on top of the zoom (weapons/ads.ts). */
   aimVersion: 1,
   /** 1: the dynamic crosshair shows the gun's real spread, and is on. */
   crosshairVersion: 1,
+  /** 1: one colour and one size for the marks in all sights, instead of a red dot and a sniper dot over the picture. */
+  sightVersion: 1,
 } as const;
 
 /** The old default walk key becomes Z, or the next free key if Z is taken. */
@@ -69,7 +79,7 @@ function migrateWalkBinding(
   keybinds: Record<string, unknown>,
   version: unknown,
 ): string {
-  if (walk !== "ControlLeft" || version === SETTINGS_VERSIONS.keybindsVersion) {
+  if (walk !== "ControlLeft" || (typeof version === "number" && version >= 2)) {
     return walk;
   }
   const taken = Object.values(keybinds);
@@ -87,6 +97,26 @@ function readUnarmSlotBinding(keybinds: Record<string, unknown>): string {
   }
   const { unarmSlot: key } = DEFAULT_CONTROL_BINDINGS;
   return Object.values(keybinds).includes(key) ? "" : key;
+}
+
+/**
+ * Saves from before the inspect: F, or the next free key if the player uses it
+ * for something else (walk may have been put there by the migration above).
+ */
+function migrateInspectBinding(
+  keybinds: Record<string, unknown>,
+  walk: string,
+  version: unknown,
+): string {
+  const { inspect } = keybinds;
+  if (typeof inspect === "string") {
+    return inspect;
+  }
+  if (typeof version === "number" && version >= 3) {
+    return DEFAULT_CONTROL_BINDINGS.inspect;
+  }
+  const taken = [...Object.values(keybinds), walk];
+  return ["KeyF", "KeyY", "KeyU", "KeyI"].find((code) => !taken.includes(code)) ?? "";
 }
 
 /** Before aimVersion 1: default multiplier and ADS field of view per setting. */
@@ -131,25 +161,8 @@ function cloneDefaultCrosshairSettings() {
     outerLines: { ...DEFAULT_CROSSHAIR_SETTINGS.outerLines },
     outline: { ...DEFAULT_CROSSHAIR_SETTINGS.outline },
     dynamic: { ...DEFAULT_CROSSHAIR_SETTINGS.dynamic },
-    ads: { ...DEFAULT_CROSSHAIR_SETTINGS.ads },
-    redDot: {
-      ...DEFAULT_CROSSHAIR_SETTINGS.redDot,
-      centerDot: { ...DEFAULT_CROSSHAIR_SETTINGS.redDot.centerDot },
-      innerLines: { ...DEFAULT_CROSSHAIR_SETTINGS.redDot.innerLines },
-      outerLines: { ...DEFAULT_CROSSHAIR_SETTINGS.redDot.outerLines },
-      outline: { ...DEFAULT_CROSSHAIR_SETTINGS.redDot.outline },
-    },
   };
 }
-
-const CROSSHAIR_COLORS: CrosshairColor[] = [
-  "white",
-  "green",
-  "red",
-  "yellow",
-  "cyan",
-  "magenta",
-];
 
 const CROUCH_MODES: CrouchMode[] = ["hold", "toggle"];
 
@@ -165,9 +178,11 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   fov: 50,
   weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
   crosshair: cloneDefaultCrosshairSettings(),
+  sight: { ...DEFAULT_SIGHT_SETTINGS },
   targetColor: DEFAULT_TARGET_COLOR,
   movement: { ...DEFAULT_MOVEMENT_SETTINGS },
   loadout: { ...DEFAULT_WEAPON_LOADOUT },
+  suit: DEFAULT_SUIT,
   windowMode: "fullscreen",
 };
 
@@ -188,6 +203,7 @@ export function createDefaultPersistedSettings(): PersistedSettings {
       keybinds: { ...DEFAULT_CONTROL_BINDINGS },
       weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
       crosshair: cloneDefaultCrosshairSettings(),
+      sight: { ...DEFAULT_SIGHT_SETTINGS },
       movement: { ...DEFAULT_MOVEMENT_SETTINGS },
       loadout: { ...DEFAULT_WEAPON_LOADOUT },
     },
@@ -337,13 +353,38 @@ function readStressModeCount(
     : fallback;
 }
 
-function readCrosshairColor(
-  value: unknown,
-  fallback: CrosshairColor,
-): CrosshairColor {
-  return CROSSHAIR_COLORS.includes(value as CrosshairColor)
-    ? (value as CrosshairColor)
-    : fallback;
+function readColor<T extends string>(value: unknown, colors: Record<T, string>, fallback: T): T {
+  return typeof value === "string" && value in colors ? value as T : fallback;
+}
+
+/** The sniper dot's old default: its size was in pixels. */
+const OLD_SNIPER_DOT_SIZE = 6;
+
+/**
+ * The marks in the sights. A save from before had a dot for the red dot sight
+ * and one for the sniper scope, red both: a colour the player chose himself is
+ * kept, the sniper's first, and the sniper dot keeps its share of the old size.
+ */
+function readSight(settings: Record<string, unknown>, version: unknown): SightSettings {
+  const { min, max } = SIGHT_SIZE_RANGE;
+  if (version === SETTINGS_VERSIONS.sightVersion) {
+    const sight = isRecord(settings.sight) ? settings.sight : {};
+    return {
+      color: readColor(sight.color, SIGHT_COLOR_HEX, DEFAULT_SIGHT_SETTINGS.color),
+      size: readClampedNumber(sight.size, min, max, DEFAULT_SIGHT_SETTINGS.size),
+    };
+  }
+  const crosshair = isRecord(settings.crosshair) ? settings.crosshair : {};
+  const sniper = isRecord(crosshair.ads) ? crosshair.ads : {};
+  const redDot = isRecord(crosshair.redDot) ? crosshair.redDot : {};
+  const chosen = [sniper.sniperDotColor, redDot.color]
+    .map((color) => readColor(color, CROSSHAIR_COLOR_HEX, "red"))
+    .find((color) => color !== "red");
+  const size = readClampedNumber(sniper.sniperDotSize, 1, 18, OLD_SNIPER_DOT_SIZE) / OLD_SNIPER_DOT_SIZE;
+  return {
+    color: chosen ?? DEFAULT_SIGHT_SETTINGS.color,
+    size: Math.min(max, Math.max(min, Math.round(size * 10) / 10)),
+  };
 }
 
 function readCrouchMode(
@@ -387,17 +428,16 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   const outerLines = isRecord(crosshair.outerLines) ? crosshair.outerLines : {};
   const crosshairOutline = isRecord(crosshair.outline) ? crosshair.outline : {};
   const crosshairDynamic = isRecord(crosshair.dynamic) ? crosshair.dynamic : {};
-  const crosshairAds = isRecord(crosshair.ads) ? crosshair.ads : {};
-  const redDot = isRecord(crosshair.redDot) ? crosshair.redDot : {};
-  const redDotCenterDot = isRecord(redDot.centerDot) ? redDot.centerDot : {};
-  const redDotInnerLines = isRecord(redDot.innerLines) ? redDot.innerLines : {};
-  const redDotOuterLines = isRecord(redDot.outerLines) ? redDot.outerLines : {};
-  const redDotOutline = isRecord(redDot.outline) ? redDot.outline : {};
   const movement = isRecord(settings.movement) ? settings.movement : {};
   const loadout = isRecord(settings.loadout) ? settings.loadout : {};
   const audioVolumes = isRecord(value.audioVolumes) ? value.audioVolumes : {};
   const hasExplicitReloadBinding = typeof keybinds.reload === "string" &&
     keybinds.reload.length > 0;
+  const walkBinding = migrateWalkBinding(
+    readString(keybinds.walkModifier, defaults.settings.keybinds.walkModifier),
+    keybinds,
+    value.keybindsVersion,
+  );
   const parsedReloadBinding = readString(
     keybinds.reload,
     defaults.settings.keybinds.reload,
@@ -492,19 +532,13 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           defaults.settings.keybinds.moveRight,
         ),
         sprint: readString(keybinds.sprint, defaults.settings.keybinds.sprint),
-        walkModifier: migrateWalkBinding(
-          readString(
-            keybinds.walkModifier,
-            defaults.settings.keybinds.walkModifier,
-          ),
-          keybinds,
-          value.keybindsVersion,
-        ),
+        walkModifier: walkBinding,
         crouch: readString(keybinds.crouch, defaults.settings.keybinds.crouch),
         jump: readString(keybinds.jump, defaults.settings.keybinds.jump),
         unarmSlot: readUnarmSlotBinding(keybinds),
         unarm: readString(keybinds.unarm, defaults.settings.keybinds.unarm),
         reload: parsedReloadBinding,
+        inspect: migrateInspectBinding(keybinds, walkBinding, value.keybindsVersion),
         reset: migratedResetBinding,
         equipRifle: readString(
           keybinds.equipRifle,
@@ -572,8 +606,9 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         ),
       },
       crosshair: {
-        color: readCrosshairColor(
+        color: readColor(
           crosshair.color,
+          CROSSHAIR_COLOR_HEX,
           defaults.settings.crosshair.color,
         ),
         centerDot: {
@@ -670,109 +705,8 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
             )
             : defaults.settings.crosshair.dynamic.enabled,
         },
-        ads: {
-          sniperDotSize: readClampedNumber(
-            crosshairAds.sniperDotSize,
-            1,
-            18,
-            defaults.settings.crosshair.ads.sniperDotSize,
-          ),
-          sniperDotColor: readCrosshairColor(
-            crosshairAds.sniperDotColor,
-            defaults.settings.crosshair.ads.sniperDotColor,
-          ),
-        },
-        redDot: {
-          color: readCrosshairColor(
-            redDot.color,
-            defaults.settings.crosshair.redDot.color,
-          ),
-          centerDot: {
-            enabled: readBoolean(
-              redDotCenterDot.enabled,
-              defaults.settings.crosshair.redDot.centerDot.enabled,
-            ),
-            size: readClampedNumber(
-              redDotCenterDot.size,
-              1,
-              18,
-              defaults.settings.crosshair.redDot.centerDot.size,
-            ),
-            thickness: readClampedNumber(
-              redDotCenterDot.thickness,
-              1,
-              12,
-              defaults.settings.crosshair.redDot.centerDot.thickness,
-            ),
-          },
-          innerLines: {
-            enabled: readBoolean(
-              redDotInnerLines.enabled,
-              defaults.settings.crosshair.redDot.innerLines.enabled,
-            ),
-            length: readClampedNumber(
-              redDotInnerLines.length,
-              1,
-              28,
-              defaults.settings.crosshair.redDot.innerLines.length,
-            ),
-            thickness: readClampedNumber(
-              redDotInnerLines.thickness,
-              1,
-              10,
-              defaults.settings.crosshair.redDot.innerLines.thickness,
-            ),
-            gap: readClampedNumber(
-              redDotInnerLines.gap,
-              0,
-              28,
-              defaults.settings.crosshair.redDot.innerLines.gap,
-            ),
-          },
-          outerLines: {
-            enabled: readBoolean(
-              redDotOuterLines.enabled,
-              defaults.settings.crosshair.redDot.outerLines.enabled,
-            ),
-            length: readClampedNumber(
-              redDotOuterLines.length,
-              1,
-              28,
-              defaults.settings.crosshair.redDot.outerLines.length,
-            ),
-            thickness: readClampedNumber(
-              redDotOuterLines.thickness,
-              1,
-              10,
-              defaults.settings.crosshair.redDot.outerLines.thickness,
-            ),
-            gap: readClampedNumber(
-              redDotOuterLines.gap,
-              0,
-              36,
-              defaults.settings.crosshair.redDot.outerLines.gap,
-            ),
-          },
-          outline: {
-            enabled: readBoolean(
-              redDotOutline.enabled,
-              defaults.settings.crosshair.redDot.outline.enabled,
-            ),
-            thickness: readClampedNumber(
-              redDotOutline.thickness,
-              0,
-              4,
-              defaults.settings.crosshair.redDot.outline.thickness,
-            ),
-            opacity: readClampedNumber(
-              redDotOutline.opacity,
-              0,
-              1,
-              defaults.settings.crosshair.redDot.outline.opacity,
-            ),
-          },
-        },
       },
+      sight: readSight(settings, value.sightVersion),
       movement: {
         rifleWalkSpeedScale: readClampedNumber(
           movement.rifleWalkSpeedScale,
@@ -791,12 +725,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           0.5,
           3.5,
           defaults.settings.movement.rifleRunSpeedScale,
-        ),
-        rifleFirePrepSpeedScale: readClampedNumber(
-          movement.rifleFirePrepSpeedScale,
-          0.1,
-          2,
-          defaults.settings.movement.rifleFirePrepSpeedScale,
         ),
         crouchSpeedScale: readClampedNumber(
           movement.crouchSpeedScale,
@@ -831,6 +759,8 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         // Saves from before finishes have none: every gun keeps the factory look.
         finishes: readFinishes(loadout.finishes),
       },
+      // Saves from before suits have none: the body looks as it did.
+      suit: readSuit(settings.suit),
       windowMode: readWindowMode(settings.windowMode, defaults.settings.windowMode),
     },
     hudPanels: readHudOverlayToggles(value.hudPanels, defaults.hudPanels),
