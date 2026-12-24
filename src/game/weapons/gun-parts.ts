@@ -49,7 +49,7 @@ const GUN_PART_PROFILES: Partial<Record<WeaponId, Partial<GunPartProfile>>> = {
   // Rear port -182 to -118 mm, filled by the bolt.
   arc: { boltTravel: 0.045 },
   // Port 18-58 mm, knob slot 8-66 mm.
-  lancer: { boltTravel: 0.028 },
+  lancer: { boltTravel: 0.028, handTravel: 0.042 },
   // Feed port 110-170 mm.
   grinder: { boltTravel: 0.045 },
   // Pistol slides: ejection window about 36 mm.
