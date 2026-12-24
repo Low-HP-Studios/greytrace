@@ -47,7 +47,7 @@ const GUN_PART_PROFILES: Partial<Record<WeaponId, Partial<GunPartProfile>>> = {
   // Port 112-172 mm, charging slot 100-190 mm.
   tally: { boltTravel: 0.045 },
   // Rear port -182 to -118 mm, filled by the bolt.
-  arc: { boltTravel: 0.045 },
+  arc: { boltTravel: 0.045, handTravel: 0.06 },
   // Port 18-58 mm, knob slot 8-66 mm.
   lancer: { boltTravel: 0.028 },
   // Feed port 110-170 mm.
