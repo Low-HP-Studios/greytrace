@@ -4,11 +4,11 @@ import { beforeEach, test } from "node:test";
 import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { MOVEMENT_TUNING: numbers } = await loadModule("/src/game/movement.ts");
+const { VIEW_TUNING } = await loadModule("/src/game/movement.ts");
 const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
 const { LAB_WORLD } = await loadModule("/src/sim/movement/lab.ts");
 const { LAB_AT_START, play } = await loadModule("/src/sim/movement/lab-run.ts");
-const { fullNewSlide } = await loadModule("/src/game/tuning/new-movement-values.ts");
+const { fullSlide } = await loadModule("/src/game/tuning/movement-values.ts");
 const { TuningBook } = await loadModule("/src/game/tuning/values.ts");
 const { TUNING_TABS } = await loadModule("/src/game/tuning/tabs.ts");
 const { createTuner } = await loadModule("/src/game/tuning/tuner-store.ts");
@@ -26,8 +26,16 @@ const ownerChanges = await Promise.all(["owner-changes", "owner-changes-2"].map(
   JSON.parse(await readFile(new URL(`./settled/${name}.json`, import.meta.url), "utf8")).changed
 ));
 
+/** The numbers the Movement tab writes into. Pulls point down and stay so, nothing else gets below 0. */
+const numbers = { MOVE, VIEW_TUNING };
 const before = structuredClone(numbers);
-const moveBefore = structuredClone(MOVE);
+const assertSound = (what) => {
+  for (const set in numbers) {
+    for (const [name, number] of Object.entries(numbers[set])) {
+      assert.ok(Number.isFinite(number) && (before[set][name] < 0 ? number < 0 : number >= 0), `${what}: ${name} is ${number}`);
+    }
+  }
+};
 const gunsBefore = structuredClone([WEAPON_CATALOG, GUN_FAMILIES, TARGET_RULES]);
 const book = new TuningBook(TUNING_TABS);
 const values = [...book.byKey.values()];
@@ -50,11 +58,10 @@ test("a value goes in and comes back, and a reset leaves no trace", () => {
       if (cleaned === null) continue;
       book.apply({ [key]: cleaned });
       if (shown?.() !== false) near(get(), cleaned, step / 1000, key);
-      for (const number of Object.values(numbers)) assert.ok(Number.isFinite(number) && number >= 0, key);
+      assertSound(key);
     }
     book.apply({});
     assert.deepEqual(numbers, before, key);
-    assert.deepEqual(MOVE, moveBefore, key);
     assert.deepEqual([WEAPON_CATALOG, GUN_FAMILIES, TARGET_RULES], gunsBefore, key);
   }
 });
@@ -62,7 +69,7 @@ test("a value goes in and comes back, and a reset leaves no trace", () => {
 test("all lowest and all highest values at once keep every number sound", () => {
   for (const end of ["min", "max"]) {
     book.apply(book.cleanAll(Object.fromEntries(values.map((value) => [value.key, value[end]]))));
-    for (const number of Object.values(numbers)) assert.ok(Number.isFinite(number) && number >= 0);
+    assertSound(end);
     for (const tab of TUNING_TABS) {
       for (const group of tab.groups) {
         for (const text of [group.live?.(), ...group.values.map(({ live }) => live?.())]) {
@@ -74,23 +81,23 @@ test("all lowest and all highest values at once keep every number sound", () => 
 });
 
 test("a typed or loaded number is kept inside the limits, on a step", () => {
-  const { min, max } = byKey("sprintSpeed");
-  assert.equal(book.clean("sprintSpeed", 500), max);
-  assert.equal(book.clean("sprintSpeed", -5), min);
-  assert.equal(book.clean("sprintSpeed", 9.13), 9.1);
-  assert.equal(book.clean("sprintSpeed", book.todayOf("sprintSpeed")), null);
-  for (const junk of [NaN, Infinity, "9", null, undefined, {}]) assert.equal(book.clean("sprintSpeed", junk), null);
-  assert.deepEqual(book.cleanAll({ sprintSpeed: 9, gone: 4, jogSpeed: "x" }), { sprintSpeed: 9 });
+  const { min, max } = byKey("move2.sprint");
+  assert.equal(book.clean("move2.sprint", 500), max);
+  assert.equal(book.clean("move2.sprint", -5), min);
+  assert.equal(book.clean("move2.sprint", 9.13), 9.1);
+  assert.equal(book.clean("move2.sprint", book.todayOf("move2.sprint")), null);
+  for (const junk of [NaN, Infinity, "9", null, undefined, {}]) assert.equal(book.clean("move2.sprint", junk), null);
+  assert.deepEqual(book.cleanAll({ "move2.sprint": 9, gone: 4, "move2.jog": "x" }), { "move2.sprint": 9 });
   for (const junk of [null, "x", 4]) assert.deepEqual(book.cleanAll(junk), {});
 });
 
 test("a jump keeps its height when only the pull changes", () => {
-  book.apply({ gravityUp: 40 });
-  near(byKey("jumpHeight").get(), book.todayOf("jumpHeight"), 1e-9, "height");
-  assert.ok(numbers.jumpSpeed > before.jumpSpeed);
+  book.apply({ "move2.gUp": 40 });
+  near(byKey("move2.jumpHeight").get(), book.todayOf("move2.jumpHeight"), 1e-9, "height");
+  assert.ok(MOVE.jumpV > before.MOVE.jumpV);
 });
 
-test("the new movement plays the tuned numbers", () => {
+test("the movement plays the tuned numbers", () => {
   const sprintOn = (seconds, keys = {}) => play(
     { ...LAB_WORLD, boxes: [], ramps: [], circles: [] },
     { start: LAB_AT_START(0, 0), maxS: seconds, drive: (_, t) => ({ w: true, shift: true, yaw: 0, ...(typeof keys === "function" ? keys(t) : keys) }) },
@@ -111,23 +118,14 @@ test("the new movement plays the tuned numbers", () => {
     const slide = rows.filter(({ mode }) => mode === "slide");
     assert.ok(slide.length > 10, "it slides");
     near(fastest(rows), 8.6 + (changed["move2.boost"] ?? 3), 0.1, "push");
-    near(slide[slide.length - 1].t - slide[0].t, fullNewSlide().time, 0.05, JSON.stringify(changed));
+    near(slide[slide.length - 1].t - slide[0].t, fullSlide().time, 0.05, JSON.stringify(changed));
   }
 });
 
-test("each page shows the tab of its own movement", () => {
-  assert.deepEqual(TUNING_TABS.filter(({ idle }) => !idle).map(({ id }) => id), ["movement", "guns"]);
+test("one tab for the movement, one for the guns", () => {
+  assert.deepEqual(TUNING_TABS.map(({ name }) => name), ["Movement", "Guns"]);
   const groups = TUNING_TABS.flatMap(({ groups }) => groups.filter(({ gun }) => !gun).map(({ id }) => id));
   assert.equal(new Set(groups).size, groups.length, "folds go by the group's id");
-});
-
-test("the new design changes what it should and nothing by accident", () => {
-  const [design] = TUNING_TABS[0].presets;
-  for (const key of Object.keys(design.values)) assert.ok(byKey(key), key);
-  assert.deepEqual(Object.keys(book.cleanAll(design.values)).sort(), [
-    "hopLoss", "hopLossMost", "jumpAfterEdge", "jumpBuffer", "jumpRecoverS",
-    "slideEarlyPush", "slideEarlyWait", "slideFrom", "slideWait", "sprintRunUpS",
-  ]);
 });
 
 const memory = (entries = {}) => ({
@@ -140,24 +138,43 @@ const NEWEST = "greytrace.tuning.v2";
 test("the two slots keep their own values, over a reload too", () => {
   const storage = memory();
   const tuner = createTuner(book, storage);
-  tuner.setValue("jogSpeed", 6);
+  tuner.setValue("move2.jog", 6);
   tuner.swap();
-  assert.equal(numbers.jogSpeed, before.jogSpeed);
-  tuner.setValue("sprintSpeed", 9);
+  assert.equal(MOVE.jog, before.MOVE.jog);
+  tuner.setValue("move2.sprint", 9);
   const again = createTuner(book, storage).get();
   assert.equal(again.active, "B");
-  assert.deepEqual(again.slots.A.values, { jogSpeed: 6 });
-  assert.deepEqual(again.slots.B.values, { sprintSpeed: 9 });
-  near(byKey("sprintSpeed").get(), 9, 1e-9, "sprint after a reload");
+  assert.deepEqual(again.slots.A.values, { "move2.jog": 6 });
+  assert.deepEqual(again.slots.B.values, { "move2.sprint": 9 });
+  near(byKey("move2.sprint").get(), 9, 1e-9, "sprint after a reload");
 });
 
 test("broken storage starts as today", () => {
-  for (const text of ["{", "null", "[]", '{"A":4,"B":{"values":{"jogSpeed":"x"}}}']) {
+  for (const text of ["{", "null", "[]", '{"A":4,"B":{"values":{"move2.jog":"x"}}}']) {
     const { slots } = createTuner(book, memory({ [NEWEST]: text })).get();
     assert.deepEqual([slots.A.values, slots.B.values], [{}, {}], text);
     assert.deepEqual(numbers, before);
     assert.deepEqual([WEAPON_CATALOG, GUN_FAMILIES, TARGET_RULES], gunsBefore, text);
   }
+});
+
+/** The keys of the movement before MovementSim, as his files and slots have them. */
+const GONE = {
+  jogSpeed: 6.2, sprintSpeed: 9.4, walkSpeed: 1.5, gravityUp: 30, jumpHeight: 1.4, slideWait: 2, sprintRunUpS: 0.4, slideFrom: 6,
+};
+
+test("numbers of the movement that is gone are left out, the rest of the save is played", () => {
+  const changed = { ...GONE, "move2.jog": 6, landDip: 12, "arc.magazine": 20 };
+  const kept = { "move2.jog": 6, landDip: 12, "arc.magazine": 20 };
+  for (const saved of [{ changed }, { changed, all: { ...book.everyNumber({}), ...changed } }]) assert.deepEqual(book.changesFor(saved), kept);
+  const stored = { active: "A", A: { name: "from then", values: changed, all: changed }, B: { name: "only old", values: GONE, all: GONE } };
+  const tuner = createTuner(book, memory({ [NEWEST]: JSON.stringify(stored) }));
+  assert.deepEqual(tuner.get().slots, { A: { name: "from then", values: kept }, B: { name: "Today", values: {} } });
+  near(MOVE.jog, 6, 1e-9, "jog");
+  near(VIEW_TUNING.landDipMax, 0.12, 1e-9, "dip");
+  tuner.load("only old", { changed: GONE, all: GONE });
+  assert.deepEqual(tuner.get().slots.A, { name: "Today", values: {} });
+  assert.deepEqual(numbers, before);
 });
 
 // ── Saves made on other numbers of the game ──
@@ -236,26 +253,26 @@ test("a hand-made file without all numbers changes only what it lists", () => {
 
 test("today's number, a reset and an undo", () => {
   const tuner = createTuner(book, null);
-  tuner.setValue("jogSpeed", 6);
-  tuner.setValue("jogSpeed", NaN);
-  assert.deepEqual(tuner.get().slots.A.values, { jogSpeed: 6 });
-  tuner.setValue("jogSpeed", book.todayOf("jogSpeed"));
+  tuner.setValue("move2.jog", 6);
+  tuner.setValue("move2.jog", NaN);
+  assert.deepEqual(tuner.get().slots.A.values, { "move2.jog": 6 });
+  tuner.setValue("move2.jog", book.todayOf("move2.jog"));
   assert.deepEqual(tuner.get().slots.A, { values: {}, name: "Today" });
-  tuner.setValue("jogSpeed", 6);
-  tuner.load("New design", { changed: TUNING_TABS[0].presets[0].values });
-  assert.equal(tuner.get().slots.A.name, "New design");
+  tuner.setValue("move2.jog", 6);
+  tuner.load("another day", { changed: { "move2.sprint": 9 } });
+  assert.deepEqual(tuner.get().slots.A, { values: { "move2.sprint": 9 }, name: "another day" });
   tuner.undo();
-  assert.deepEqual(tuner.get().slots.A.values, { jogSpeed: 6 });
-  tuner.reset(["jogSpeed"]);
+  assert.deepEqual(tuner.get().slots.A.values, { "move2.jog": 6 });
+  tuner.reset(["move2.jog"]);
   assert.deepEqual(numbers, before);
 });
 
 test("undo goes back change by change, a slider on its way being one", () => {
   const tuner = createTuner(book, null);
-  for (const speed of [6, 6.1, 6.2]) tuner.setValue("jogSpeed", speed);
-  tuner.setValue("sprintSpeed", 9);
-  tuner.setValue("jogSpeed", 7);
-  const steps = [{ jogSpeed: 6.2, sprintSpeed: 9 }, { jogSpeed: 6.2 }, {}];
+  for (const speed of [6, 6.1, 6.2]) tuner.setValue("move2.jog", speed);
+  tuner.setValue("move2.sprint", 9);
+  tuner.setValue("move2.jog", 7);
+  const steps = [{ "move2.jog": 6.2, "move2.sprint": 9 }, { "move2.jog": 6.2 }, {}];
   for (const step of steps) {
     tuner.undo();
     assert.deepEqual(tuner.get().slots.A.values, step);
@@ -266,11 +283,12 @@ test("undo goes back change by change, a slider on its way being one", () => {
 });
 
 test("a saved file says what changed, from what, and what it becomes", () => {
-  const save = describeSave(book, { name: "Your own", values: { sprintSpeed: 9 } }, " quick ", "2026-01-01T00:00:00Z");
+  book.apply({ "move2.sprint": 9 });
+  const save = describeSave(book, { name: "Your own", values: { "move2.sprint": 9 } }, " quick ", "2026-01-01T00:00:00Z");
   assert.equal(save.note, "quick");
   assert.deepEqual(save.changed, [{
-    where: "Movement: Speed on foot", name: "Sprint", key: "sprintSpeed",
-    value: 9, today: 8.588, unit: "m/s", newCore: "sprint",
+    where: "Movement: Speed on foot", name: "Sprint", key: "move2.sprint",
+    value: 9, today: 8.6, unit: "m/s", code: "src/sim/movement/tuning.ts: MOVE.sprint", becomes: "sprint: 9",
   }]);
   assert.equal(Object.keys(save.all).length, values.length);
 });
@@ -437,7 +455,7 @@ test("a preset changes only its own values", () => {
   const preset = (name) => TUNING_TABS[1].presets.find((entry) => entry.name === name);
   tuner.put(preset("Quick kills").values, "Quick kills");
   assert.deepEqual(tuner.get().slots.A, { values: { targetHealth: 75 }, name: "Quick kills" });
-  tuner.setValue("jogSpeed", 6);
+  tuner.setValue("move2.jog", 6);
   tuner.put(preset("Calm recoil").values, "Calm recoil");
   assert.equal(tuner.get().slots.A.name, "Calm recoil, changed");
   // Less than each gun's own climb, whatever its slider stands at.
@@ -445,7 +463,7 @@ test("a preset changes only its own values", () => {
   near(byKey("wren.up").get(), 65, 1, "wren");
   assert.equal(Object.keys(tuner.get().slots.A.values).length, 2 + WEAPON_IDS.length);
   tuner.put(preset("All guns as today").values, "All guns as today");
-  assert.deepEqual(tuner.get().slots.A.values, { jogSpeed: 6 });
+  assert.deepEqual(tuner.get().slots.A.values, { "move2.jog": 6 });
   tuner.undo();
   assert.equal(tuner.get().slots.A.values.targetHealth, 75);
   tuner.reset(Object.keys(tuner.get().slots.A.values));

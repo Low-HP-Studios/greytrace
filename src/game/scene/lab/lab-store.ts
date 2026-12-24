@@ -10,8 +10,6 @@ import type { LabReadout } from "./lab-meter";
 export type LabHudState = {
   /** In the lab, with play going on. */
   active: boolean;
-  /** Without the new movement there is nothing to read. */
-  measured: boolean;
   stop: LabStop | null;
   readout: LabReadout;
   course: {
@@ -41,7 +39,6 @@ function loadBestMs(): number | null {
 
 let state: LabHudState = {
   active: false,
-  measured: false,
   stop: null,
   readout: { jump: null, bounce: null, slide: null },
   course: { status: "idle", startMs: 0, lastMs: 0, bestMs: loadBestMs(), newBest: false, gate: 0 },

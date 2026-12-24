@@ -20,7 +20,6 @@
  *   --source a,b      old, new (default: both that exist)
  *   --views a,b       firstPerson, front, side, threeQuarter, back
  *   --body NAME       thirdPerson or firstPerson, for the outside views
- *   --speeds NAME     today or planned, for the old clips (default today)
  *   --columns N       pictures per cycle (default 8)   --width N   one picture's width (default 240)
  *   --from N --to N   part of the cycle, 0..1          --no-marks  leave the footprints out
  *   --hz N            steps a second for smooth (default 60)
@@ -32,7 +31,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const VALUE_OPTIONS = new Set([
-  "base", "out", "prefix", "source", "views", "body", "speeds", "columns", "width", "from", "to", "gun", "pitch", "chrome", "character",
+  "base", "out", "prefix", "source", "views", "body", "columns", "width", "from", "to", "gun", "pitch", "chrome", "character",
   "seeds", "hz",
 ]);
 
@@ -93,7 +92,7 @@ async function main() {
       for (const state of states[0] === "all" ? known : states) {
         const picture = await page.evaluate((request) => window.__animLab.sheet(request), {
           state, sources: list(options.source), views: list(options.views), body: options.body,
-          speeds: options.speeds ? { old: options.speeds } : undefined, columns: number(options.columns),
+          columns: number(options.columns),
           tileWidth: number(options.width), from: number(options.from), to: number(options.to), marks: options.marks,
         });
         const file = path.join(folder, `${options.prefix ?? ""}${state}.png`);
@@ -121,13 +120,13 @@ async function main() {
         }
       }
     } else {
-      const reports = await page.evaluate((speeds) => {
+      const reports = await page.evaluate(() => {
         const lab = window.__animLab;
         return {
-          old: lab.measureAll("old", speeds),
+          old: lab.measureAll("old"),
           new: lab.hasNewMotion ? lab.measureAll("new") : null,
         };
-      }, options.speeds);
+      });
       const text = JSON.stringify(reports, (_, value) => (typeof value === "number" ? Number(value.toFixed(3)) : value), 1);
       if (options.out) fs.writeFileSync(options.out, text);
       else console.log(text);

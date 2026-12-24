@@ -2,9 +2,8 @@ import { useMemo } from "react";
 import type { WeaponId } from "../../src/game/weapons/catalog";
 import { BODY_LABELS, type BodyName, type Lab, SOURCE_LABELS, type SourceName } from "./lab";
 import type { MotionReport } from "./measure";
-import type { SpeedSet } from "./states";
 
-type Column = { source: SourceName; body: BodyName; speeds: SpeedSet };
+type Column = { source: SourceName; body: BodyName };
 type Row = { label: string; hint: string; value: (report: MotionReport) => string | null };
 
 const one = (value: number) => value.toFixed(1);
@@ -68,11 +67,11 @@ export function ReportTable({ lab, stateId, columns, gun, pitch }: {
   gun: WeaponId;
   pitch: number;
 }) {
-  const key = columns.map((column) => `${column.source}/${column.body}/${column.speeds}`).join();
+  const key = columns.map((column) => `${column.source}/${column.body}`).join();
   const reports = useMemo(
     () => {
       lab.setPitch(pitch);
-      return columns.map((column) => lab.measure(column.source, column.body, stateId, column.speeds));
+      return columns.map((column) => lab.measure(column.source, column.body, stateId));
     },
     // `columns` is a new array on every render; `key` says when it differs.
     // eslint-disable-next-line react-hooks/exhaustive-deps

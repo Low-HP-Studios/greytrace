@@ -83,7 +83,7 @@ export type GameEvent = { at: TickTime; actorId: string } & (
   | { type: "jumped" | "slideStarted" | "slideEnded" | "wallKicked" }
   | { type: "landed"; impactSpeed: number }
   | { type: "padLaunched"; padIndex: number }
-  | { type: "traversalStarted"; kind: "mantle" | "vault"; height: number }
+  | { type: "overStarted"; height: number }
 );
 
 // ---- animation input ----
@@ -135,10 +135,8 @@ export type AnimationInput = {
     headingYaw: number;
   };
   action: {
-    kind: "none" | "slide" | "mantle" | "vault" | "wallKick" | "land";
+    kind: "none" | "slide" | "wallKick" | "land";
     progress: number;
-    /** Ledge height above the start (m). */
-    height: number;
     headingYaw: number;
   };
   /** `weight` is last frame's reload look. */

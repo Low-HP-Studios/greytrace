@@ -323,7 +323,7 @@ const BOT_ARENA_WALLS: BlockingVolume[] = [
 
 /** Head and shoulders of a standing bot show above it, the scalp of a crouched one. */
 const COVER_LOW = 1.1;
-/** Hides a standing bot. Nobody gets on it: too high for the old mantle, closed for the climb of `?move2`. */
+/** Hides a standing bot. Nobody gets on it: it is closed for climbing. */
 const COVER_HIGH = 2.3;
 
 /** Metres ahead of the pad and to its right, to world (x, z). */

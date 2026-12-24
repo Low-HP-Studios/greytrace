@@ -732,18 +732,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           1.2,
           defaults.settings.movement.crouchSpeedScale,
         ),
-        rifleRunForwardThreshold: readClampedNumber(
-          movement.rifleRunForwardThreshold,
-          0,
-          1,
-          defaults.settings.movement.rifleRunForwardThreshold,
-        ),
-        rifleRunLateralThreshold: readClampedNumber(
-          movement.rifleRunLateralThreshold,
-          0,
-          1,
-          defaults.settings.movement.rifleRunLateralThreshold,
-        ),
       },
       loadout: {
         primary: readLoadoutWeapon(

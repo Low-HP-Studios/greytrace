@@ -36,7 +36,7 @@ import { createGunParts } from "../../src/game/weapons/gun-parts";
 import { isShoulderedStance } from "../../src/game/weapons/stances";
 import type { EyePose, MotionDriver, MotionInput } from "./motion";
 import { LabPlayer } from "./player";
-import type { LabState, SpeedSet } from "./states";
+import type { LabState } from "./states";
 
 /** PlayerController's easing rates (1/s). */
 const LEAN_RATE = 10;
@@ -110,7 +110,6 @@ export class LabRig {
   private fpSprint = 0;
   private wasCrouched = false;
   private state: LabState | null = null;
-  private speeds: SpeedSet = "today";
   private readonly input: MotionInput;
 
   constructor(
@@ -177,9 +176,8 @@ export class LabRig {
     return this.state?.duration ?? this.driver.cycleSeconds();
   }
 
-  start(state: LabState, speeds: SpeedSet): void {
+  start(state: LabState): void {
     this.state = state;
-    this.speeds = speeds;
     const command = state.command(0);
     this.time = 0;
     this.wasCrouched = command.crouched;
@@ -188,7 +186,8 @@ export class LabRig {
       crouch: command.crouched ? 1 : 0, lean: command.lean, aim: command.aiming ? 1 : 0,
     });
     this.sprint = this.fpSprint = command.tier === "sprint" ? 1 : 0;
-    this.player.start(command, state.speed(speeds, 0));
+    if (state.duration === null) this.player.hold(command, state.speed);
+    else this.player.start(command);
     this.travelled.set(0, command.ground, 0);
     this.passPlayer();
     this.restoreMotion();
@@ -206,14 +205,14 @@ export class LabRig {
    * however it was reached. `settleHands` skips the easing of the hand code,
    * whose memory is shared by every rig on the page.
    */
-  seek(state: LabState, speeds: SpeedSet, time: number, settleHands = true): void {
-    if (this.state !== state || this.speeds !== speeds) this.start(state, speeds);
+  seek(state: LabState, time: number, settleHands = true): void {
+    if (this.state !== state) this.start(state);
     const period = this.period();
     // A repeating state's time runs on; a scene's starts over with the scene.
     const end = state.duration === null ? time : THREE.MathUtils.euclideanModulo(time, period);
     let span = end - this.time;
     if (span < -1e-6 || span > period + 1) {
-      this.start(state, speeds);
+      this.start(state);
       span = THREE.MathUtils.euclideanModulo(time, period);
     }
     const steps = Math.ceil((span - 1e-9) / MAX_STEP);
@@ -229,7 +228,7 @@ export class LabRig {
     input.command = this.state!.command(this.time - dt);
     const { lean, tier } = input.command;
     if (this.state!.duration !== null) {
-      this.player.step(input.command, this.state!.speed(this.speeds, this.time - dt), dt);
+      this.player.step(input.command, dt);
       this.passPlayer();
     }
     const { crouched } = this.player;

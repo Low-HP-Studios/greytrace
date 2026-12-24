@@ -70,7 +70,7 @@ export function ControlsTab({
           <div>
             <div className="field-label">Character motion</div>
             <div className="field-hint">
-              New peeks 40 cm and steps sideways, back and while aiming more slowly; bots and range dummies move the same way. Classic moves as before.
+              How your body, the bots and the range dummies move. New peeks 40 cm and uses the hands on cover and walls; Classic plays the older animations. Your speeds and moves are the same.
             </div>
           </div>
           <div className="segmented-row compact">

@@ -7,7 +7,7 @@
 export const MAP_COLORS = {
   /** Walls, ramps and pylons: cast concrete. They only bound an area. */
   wall: "#dcdddb",
-  /** Blocks to hide behind, climb or vault: cool painted panels. */
+  /** Blocks to hide behind, go over or climb: cool painted panels. */
   cover: "#a3b8be",
   /** Fixtures: wall caps, pedestals, sign frames and posts, in dark painted metal. */
   frame: "#50565a",

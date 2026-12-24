@@ -446,7 +446,6 @@ export function placeFirstPersonBody(
   camera: THREE.Camera,
   pitch: number,
   blend: number,
-  maxSink = MAX_SINK,
   eyeSoft = 0,
 ): void {
   if (debugState) debugState.pitch = pitch;
@@ -472,7 +471,7 @@ export function placeFirstPersonBody(
     measureHeadShift(head, playerChar, camera, back);
   }
   const wantedY = _shift.y;
-  _shift.y = THREE.MathUtils.clamp(_shift.y, eyeSoft - maxSink, eyeSoft + MAX_LIFT);
+  _shift.y = THREE.MathUtils.clamp(_shift.y, eyeSoft - MAX_SINK, eyeSoft + MAX_LIFT);
   // Torso clearance, measured as if the shift were already applied.
   let push = 0;
   if (body.chest && body.spineBase && body.neck) {

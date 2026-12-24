@@ -7,15 +7,6 @@ import { resolveLandingDip, sampleLandingDip } from "./movement";
 import type { MovementActionKind, MovementActionState, SlideState } from "./PlayerController";
 import { DEFAULT_MOVEMENT_SETTINGS, type ControlBindings, type MovementProfileSettings } from "./types";
 
-/**
- * Dev server only, for the life of the page: `?move2` moves the player with
- * MovementSim (src/sim/movement) in the place of the movement in
- * PlayerController.ts. Without it nothing of this file runs.
- */
-export const MOVE2 = import.meta.env.DEV &&
-  typeof window !== "undefined" &&
-  new URLSearchParams(window.location.search).has("move2");
-
 /** The view and the body lean into a slide and come out of it over this long. */
 const SLIDE_ENTRY_S = 0.12;
 const SLIDE_RECOVER_S = 0.14;
@@ -37,15 +28,16 @@ const BUTTONS: readonly (readonly [MoveButton, keyof ControlBindings])[] = [
 ];
 
 /**
- * Joins MovementSim to PlayerController and GameplayRuntime: hands it the keys
- * and what holds for a frame, and keeps what the camera, the body and the
- * sounds take from its events. All times are game time (ms).
+ * Joins MovementSim (src/sim/movement), which moves the player, to
+ * PlayerController and GameplayRuntime: hands it the keys and what holds for a
+ * frame, and keeps what the camera, the body and the sounds take from its
+ * events. All times are game time (ms).
  */
 export class MovementDriver {
   readonly sim: MovementSim;
   /** For view and body, with a way out after the slide. Used again. */
   readonly slide: SlideState = {
-    active: false, phase: "none", progress: 0, headingYaw: 0, endPosture: "stand", cancelReason: "none",
+    active: false, phase: "none", progress: 0, headingYaw: 0,
   };
   /** The player fell out of the map in the last frame. */
   fellOut = false;
@@ -161,10 +153,9 @@ export class MovementDriver {
     return sampleLandingDip(this.dipDepth, (nowMs - this.landedAtMs) / 1000);
   }
 
-  /** The move the body plays a clip for. Over and climb have none yet. */
+  /** The move the body plays a clip for, where clips move it. Going over things and climbing have none. */
   readAction(action: MovementActionState, bodyYaw: number, nowMs: number) {
     const { slide } = this;
-    action.height = 0;
     action.headingYaw = bodyYaw;
     if (slide.active) {
       action.kind = "slide";
@@ -200,6 +191,5 @@ export class MovementDriver {
     slide.active = left < 1;
     slide.phase = left < 1 ? "recover" : "none";
     slide.progress = left < 1 ? left : 0;
-    slide.endPosture = view.crouched ? "crouch" : "stand";
   }
 }

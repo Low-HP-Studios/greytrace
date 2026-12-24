@@ -59,7 +59,7 @@ const RANGE_WORLD_BOUNDS: WorldBounds = {
 const RANGE_COLLIDERS: readonly CollisionRect[] = [];
 
 /** The floor: with any walkable surface present, ground must be a surface too. */
-const RANGE_FLOOR: WalkableSurface = { kind: 'slab', ...RANGE_WORLD_BOUNDS, y: 0, thickness: 0 };
+const RANGE_FLOOR: WalkableSurface = { kind: 'slab', ...RANGE_WORLD_BOUNDS, y: 0 };
 
 // ── Map definitions ────────────────────────────────────────
 

@@ -33,7 +33,7 @@ describe("the glide over a step", () => {
       const camera = new THREE.PerspectiveCamera();
       camera.position.set(0, EYE + soft, 0);
       camera.updateMatrixWorld(true);
-      placeFirstPersonBody({ head }, root, camera, 0, 1, undefined, soft);
+      placeFirstPersonBody({ head }, root, camera, 0, 1, soft);
       return head.getWorldPosition(new THREE.Vector3()).sub(camera.position).y;
     };
     for (const soft of [SOFT, -SOFT]) assert.ok(Math.abs(headUnderEye(soft) - headUnderEye(0)) < 1e-9, `${soft}`);

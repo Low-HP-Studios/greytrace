@@ -89,8 +89,6 @@ const GT_CLIP_META = {
   // Movement actions: the slide holds, the rest are seeked by the move's
   // progress (PlayerController's MovementActionState).
   rifleSlide: hold,
-  rifleMantle: oneShot,
-  rifleVault: oneShot,
   rifleWallKick: oneShot,
   rifleLand: oneShot,
 } satisfies Record<string, GtClipMeta>;
@@ -229,13 +227,8 @@ const WALK_RATE_MAX = 2.4;
 
 export type ForwardGait = "walk" | "jog" | "run";
 
-/** Full-body movement action clips (slide, mantle, vault, wall kick, landing). */
-export type GtMovementActionClip =
-  | "rifleSlide"
-  | "rifleMantle"
-  | "rifleVault"
-  | "rifleWallKick"
-  | "rifleLand";
+/** Full-body movement action clips (slide, wall kick, landing). */
+export type GtMovementActionClip = "rifleSlide" | "rifleWallKick" | "rifleLand";
 
 export type ClipSetRequest = {
   state: CharacterAnimState;

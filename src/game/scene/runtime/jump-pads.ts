@@ -11,17 +11,3 @@ export function getJumpPadCenter(pad: JumpPad) {
     depth: pad.maxZ - pad.minZ,
   };
 }
-
-export function findJumpPadIndexAtXZ(
-  pads: readonly JumpPad[],
-  x: number,
-  z: number,
-): number {
-  for (let index = 0; index < pads.length; index += 1) {
-    const pad = pads[index];
-    if (x >= pad.minX && x <= pad.maxX && z >= pad.minZ && z <= pad.maxZ) {
-      return index;
-    }
-  }
-  return -1;
-}

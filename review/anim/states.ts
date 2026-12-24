@@ -1,13 +1,9 @@
-import { MOVEMENT_TUNING } from "../../src/game/movement";
-import { DEFAULT_MOVEMENT_SETTINGS } from "../../src/game/types";
-
 /**
  * What the character is asked to do, in the player's terms. Every motion
  * (today's clips, the new ones) is driven from these, so both sides of the lab
  * always get the same request at the same moment.
  */
 export type MoveDirection = "f" | "fr" | "r" | "br" | "b" | "bl" | "l" | "fl";
-export type SpeedSet = "today" | "planned";
 
 const DIAGONAL = Math.SQRT1_2;
 /** Unit move direction in the aim frame: [right, forward]. */
@@ -36,35 +32,18 @@ const MIRRORED: Record<MoveDirection, MoveDirection> = {
   f: "f", b: "b", r: "l", l: "r", fr: "fl", fl: "fr", br: "bl", bl: "br",
 };
 
-/** Same speed in every direction, as the game moves now (m/s). */
-const TODAY = {
-  jog: MOVEMENT_TUNING.jogSpeed * DEFAULT_MOVEMENT_SETTINGS.rifleJogSpeedScale,
-  sprint: MOVEMENT_TUNING.sprintSpeed * DEFAULT_MOVEMENT_SETTINGS.rifleRunSpeedScale,
-  crouch: MOVEMENT_TUNING.jogSpeed * DEFAULT_MOVEMENT_SETTINGS.crouchSpeedScale,
-  walk: MOVEMENT_TUNING.jogSpeed * DEFAULT_MOVEMENT_SETTINGS.rifleWalkSpeedScale,
-};
-
 /**
- * The speeds the new motion is authored for (m/s). Forward jog and sprint stay;
- * sideways and backward are the owner's slower values. Diagonals are the point
- * between the two on the ellipse through them, rounded to 0.1. Crouch walking
- * is slowed by the same shares.
+ * The speeds of the steady states (m/s), as the game moves and rounded: jog and
+ * crouch walk by direction, the sprint, the walk key in every direction, and
+ * the jog's share down the sights. A scene moves with the game's own movement.
  */
-export const PLANNED_SPEEDS = {
+const SPEEDS = {
   jog: { f: 5.6, fr: 5.3, fl: 5.3, r: 5.0, l: 5.0, br: 4.7, bl: 4.7, b: 4.5 },
   sprint: 8.6,
-  /** The walk key, in every direction. */
-  walk: TODAY.walk,
-  /** Aiming slows the jog to this share: a proposal, the game does not slow yet. */
+  walk: 1.0,
   aimShare: 0.6,
   crouch: { f: 2.7, fr: 2.55, fl: 2.55, r: 2.4, l: 2.4, br: 2.3, bl: 2.3, b: 2.2 },
-} as const satisfies {
-  jog: Record<MoveDirection, number>;
-  sprint: number;
-  walk: number;
-  aimShare: number;
-  crouch: Record<MoveDirection, number>;
-};
+} as const;
 
 /** Head travel the new peek is authored for (metres; today's camera moves 0.54). */
 export const PLANNED_PEEK_TRAVEL = 0.4;
@@ -103,8 +82,8 @@ export type LabState = {
   /** The state that is this one mirrored left to right. */
   mirror: string;
   command: (time: number) => LabCommand;
-  /** Of a scene that moves: the speed asked for at `time`; the body gets there as fast as in the game. */
-  speed: (set: SpeedSet, time?: number) => number;
+  /** Of a steady state (m/s); a scene has 0 and moves by its keys. */
+  speed: number;
   /** The lab does not play today's clips for this one. */
   newOnly?: boolean;
 };
@@ -118,7 +97,6 @@ export const SCENE_PRESS_S = 0.2;
 export const SCENE_RELEASE_S = 1.1;
 const SCENE_SECONDS = 2;
 const pressed = (time: number) => time >= SCENE_PRESS_S && time < SCENE_RELEASE_S;
-const none = () => 0;
 
 function steady(
   id: string,
@@ -143,7 +121,7 @@ function scene(
 ): LabState {
   return {
     id, label, group, direction: null, duration: SCENE_SECONDS, holdAt: SCENE_RELEASE_S - 0.05,
-    mirror, command, speed: none,
+    mirror, command, speed: 0,
   };
 }
 
@@ -165,15 +143,6 @@ type Keys = {
   turn?: number;
   ground?: number;
 };
-
-/** The speed for a direction and tier. */
-function speedOf(set: SpeedSet, direction: MoveDirection, { tier, crouched, aiming }: LabCommand): number {
-  if (tier === "walk" && !crouched) return TODAY.walk;
-  if (set === "today") return crouched ? TODAY.crouch : tier === "sprint" ? TODAY.sprint : TODAY.jog;
-  if (crouched) return PLANNED_SPEEDS.crouch[direction];
-  if (tier === "sprint") return PLANNED_SPEEDS.sprint;
-  return PLANNED_SPEEDS.jog[direction] * (aiming ? PLANNED_SPEEDS.aimShare : 1);
-}
 
 function script(
   id: string,
@@ -200,11 +169,7 @@ function script(
   };
   return {
     id, label, group, direction: null, duration: options.seconds ?? SCENE_SECONDS, holdAt: options.holdAt ?? CHANGE_AT_S,
-    mirror: options.mirror ?? id, command, newOnly: options.newOnly,
-    speed: (set, time = 0) => {
-      const { go } = at(time);
-      return go ? speedOf(set, go, command(time)) : 0;
-    },
+    mirror: options.mirror ?? id, command, newOnly: options.newOnly, speed: 0,
   };
 }
 
@@ -343,21 +308,20 @@ function randomScene(kind: RandomKind, seed: number | null): LabState {
 }
 
 export const LAB_STATES: readonly LabState[] = [
-  steady("idle", "Idle", "Stand", STILL, none),
-  steady("sprint", "Sprint", "Stand", moving("f", "sprint"),
-    (set) => (set === "today" ? TODAY.sprint : PLANNED_SPEEDS.sprint), "f"),
+  steady("idle", "Idle", "Stand", STILL, 0),
+  steady("sprint", "Sprint", "Stand", moving("f", "sprint"), SPEEDS.sprint, "f"),
   ...MOVE_DIRECTIONS.map((direction) =>
     steady(`jog-${direction}`, `Jog ${DIRECTION_LABELS[direction]}`, "Jog",
       moving(direction, "jog"),
-      (set) => (set === "today" ? TODAY.jog : PLANNED_SPEEDS.jog[direction]),
+      SPEEDS.jog[direction],
       direction, `jog-${MIRRORED[direction]}`)),
-  steady("crouch-idle", "Crouch idle", "Crouch", { ...STILL, crouched: true }, none),
+  steady("crouch-idle", "Crouch idle", "Crouch", { ...STILL, crouched: true }, 0),
   scene("crouch-in-out", "Crouch down and up", "Crouch", "crouch-in-out",
     (time) => ({ ...STILL, crouched: pressed(time) })),
   ...MOVE_DIRECTIONS.map((direction) =>
     steady(`crouch-${direction}`, `Crouch walk ${DIRECTION_LABELS[direction]}`, "Crouch",
       moving(direction, "jog", true),
-      (set) => (set === "today" ? TODAY.crouch : PLANNED_SPEEDS.crouch[direction]),
+      SPEEDS.crouch[direction],
       direction, `crouch-${MIRRORED[direction]}`)),
   scene("peek-l", "Peek left", "Peek", "peek-r",
     (time) => ({ ...STILL, lean: pressed(time) ? -1 : 0 })),
@@ -393,16 +357,16 @@ export const LAB_STATES: readonly LabState[] = [
   ], { seconds: 2.4 }),
   ...MOVE_DIRECTIONS.map((direction) =>
     steady(`walk-${direction}`, `Walk ${DIRECTION_LABELS[direction]}`, "Walk", moving(direction, "walk"),
-      () => TODAY.walk, direction, `walk-${MIRRORED[direction]}`)),
+      SPEEDS.walk, direction, `walk-${MIRRORED[direction]}`)),
   script("go-walk", "Start and stop, walking", "Walk", startStop("f", { tier: "walk" })),
   script("walk-jog-walk", "Walk, jog, walk", "Walk", [
     { until: 0.8, go: "f", tier: "walk" }, { until: 1.6, go: "f" }, { until: Infinity, go: "f", tier: "walk" },
   ], { seconds: 2.8 }),
-  steady("aim-idle", "Aiming, standing", "Aim", { ...STILL, aiming: true }, none),
+  steady("aim-idle", "Aiming, standing", "Aim", { ...STILL, aiming: true }, 0),
   ...(["f", "r", "l", "b"] as const).map((direction) =>
     steady(`aim-${direction}`, `Aiming, ${DIRECTION_LABELS[direction]}`, "Aim",
       { ...moving(direction, "jog"), aiming: true },
-      (set) => (set === "today" ? TODAY.jog : PLANNED_SPEEDS.jog[direction] * PLANNED_SPEEDS.aimShare),
+      SPEEDS.jog[direction] * SPEEDS.aimShare,
       direction, `aim-${MIRRORED[direction]}`)),
   script("aim-in-out", "Gun up and down", "Aim", [
     { until: SCENE_PRESS_S }, { until: SCENE_RELEASE_S, aiming: true }, { until: Infinity },

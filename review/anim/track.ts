@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { LabRig } from "./rig";
-import type { LabState, SpeedSet } from "./states";
+import type { LabState } from "./states";
 
 /**
  * A motion written down: joint positions and local rotations at even steps.
@@ -117,10 +117,9 @@ export function recordTrack(
   rig: LabRig,
   soles: SoleMap,
   state: LabState,
-  speeds: SpeedSet,
   hz = SAMPLE_HZ,
 ): MotionTrack {
-  rig.start(state, speeds);
+  rig.start(state);
   const period = rig.period();
   const frames = Math.max(8, Math.round(period * hz));
   const dt = period / frames;
@@ -144,13 +143,13 @@ export function recordTrack(
   // gun over time, and a first round starts with them settled.
   const lead = track.loops ? Math.min(frames, Math.ceil(LEAD_IN_S / dt)) : 0;
   const origin = track.loops ? period : 0;
-  for (let i = -lead; i < 0; i += 1) rig.seek(state, speeds, origin + i * dt, false);
+  for (let i = -lead; i < 0; i += 1) rig.seek(state, origin + i * dt, false);
   const point = new THREE.Vector3();
   const quaternion = new THREE.Quaternion();
   for (let i = 0; i < count; i += 1) {
     // A scene does not wrap: its last samples hold the end.
     const time = track.loops ? origin + i * dt : Math.min(i * dt, period - 1e-4);
-    rig.seek(state, speeds, time, false);
+    rig.seek(state, time, false);
     joints.forEach((joint, k) => joint.getWorldPosition(point).toArray(track.positions[POSITION_JOINTS[k]], i * 3));
     for (const bone of turned) bone.quaternion.toArray(track.rotations[bone.name], i * 4);
     for (const name of WORLD_ROTATION_JOINTS) {

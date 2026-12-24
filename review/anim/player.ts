@@ -1,27 +1,15 @@
 import * as THREE from "three";
-import {
-  MOVEMENT_TUNING,
-  rechargeSlideBoost,
-  resolveAirSpeedCap,
-  resolveSlideEntrySpeed,
-  stepAirPlanarVelocity,
-  stepGroundPlanarVelocity,
-  stepSlideSpeed,
-} from "../../src/game/movement";
+import { MAX_TICKS, MovementSim, type MoveButton } from "../../src/sim/movement/movement-sim";
+import { createMoveWorld } from "../../src/sim/movement/world";
+import { TICK_MS } from "../../src/sim/tick";
 import type { LabCommand } from "./states";
 
-/** PlayerController keeps these to itself: gravity by the vertical speed, and the jump. */
-const GRAVITY_UP = -28;
-const GRAVITY_PEAK = -16;
-const GRAVITY_DOWN = -48;
-const PEAK_SPEED = 1.4;
-const JUMP_SPEED = 7.8;
-/** Ground that drops away further than this is not walked down but fallen off. */
-const STEP_DOWN_HEIGHT = 0.5;
+/** The keys of a scene's first moment are down this long before it starts: a run is at its full speed (ms). */
+const WARM_UP_MS = 1200;
 
 /**
- * Moves the lab's player as PlayerController moves the game's: the same ground,
- * air, jump and slide rules, on flat ground that may drop once (a ledge).
+ * Moves the lab's player with the game's own movement (`MovementSim`), on an
+ * endless floor that may drop once (a ledge).
  * World frame: +X right and -Z ahead at yaw 0, + yaw turns left.
  */
 export class LabPlayer {
@@ -31,96 +19,61 @@ export class LabPlayer {
   verticalSpeed = 0;
   grounded = true;
   sliding = false;
-  /** In a slide the key only says when it ends; the body stays down for it. */
   crouched = false;
-  private readonly wanted = new THREE.Vector2();
-  private slideFor = 0;
-  private slideSpeed = 0;
-  private boost = 1;
-  private jumpWasDown = false;
-  private crouchWasDown = false;
-  private airCap = 0;
+  /** Far below every ledge, so a drop is never out of the map. */
+  private readonly floor = { minX: -Infinity, maxX: Infinity, minZ: -Infinity, maxZ: Infinity, y: 0 };
+  private readonly sim = new MovementSim({ ...createMoveWorld({}), floors: [this.floor], lowest: -100 });
+  private nowMs = 0;
 
-  start(command: LabCommand, speed: number): void {
-    this.wish(command, speed);
-    this.velocity.copy(this.wanted);
+  /** One pace for as long as the state is shown. */
+  hold(command: LabCommand, speed: number): void {
+    const sin = Math.sin(command.aimYaw);
+    const cos = Math.cos(command.aimYaw);
+    this.velocity.set(
+      (command.right * cos - command.forward * sin) * speed,
+      (-command.right * sin - command.forward * cos) * speed,
+    );
     this.height = command.ground;
     this.verticalSpeed = 0;
     this.grounded = true;
     this.sliding = false;
     this.crouched = command.crouched;
-    this.slideFor = this.slideSpeed = 0;
-    this.boost = 1;
-    this.jumpWasDown = command.jump;
-    this.crouchWasDown = command.crouched;
   }
 
-  private wish(command: LabCommand, speed: number): void {
-    const sin = Math.sin(command.aimYaw);
-    const cos = Math.cos(command.aimYaw);
-    this.wanted.set(
-      (command.right * cos - command.forward * sin) * speed,
-      (-command.right * sin - command.forward * cos) * speed,
-    );
+  start(command: LabCommand): void {
+    this.floor.y = command.ground;
+    this.sim.reset(0, command.ground, 0, command.aimYaw);
+    // First the crouch, then the run: the other way round it would be a slide.
+    this.sim.button("crouch", command.crouched, this.nowMs, this.nowMs);
+    this.run({ ...command, right: 0, forward: 0, jump: false }, MAX_TICKS * TICK_MS);
+    for (let ms = 0; ms < WARM_UP_MS; ms += MAX_TICKS * TICK_MS) this.run({ ...command, jump: false }, MAX_TICKS * TICK_MS);
   }
 
-  step(command: LabCommand, speed: number, dt: number): void {
-    const { velocity, wanted } = this;
-    this.wish(command, speed);
-    const crouchPressed = command.crouched && !this.crouchWasDown;
-    const jumpPressed = command.jump && !this.jumpWasDown;
-    this.crouchWasDown = command.crouched;
-    this.jumpWasDown = command.jump;
-    this.boost = rechargeSlideBoost(this.boost, dt);
-
-    if (this.sliding) {
-      this.slideFor += dt;
-      const over = !command.crouched || !this.grounded || this.slideSpeed < MOVEMENT_TUNING.slideExitSpeed ||
-        this.slideFor > MOVEMENT_TUNING.slideMaxS;
-      if (over) this.sliding = false;
-    } else if (
-      crouchPressed && this.grounded && command.forward > 0.45 && velocity.length() >= MOVEMENT_TUNING.slideMinStartSpeed
-    ) {
-      this.sliding = true;
-      this.slideFor = 0;
-      this.slideSpeed = resolveSlideEntrySpeed(velocity.length(), this.boost);
-      this.boost = 0;
-    }
-    this.crouched = this.sliding || command.crouched;
-
-    if (this.sliding) {
-      this.slideSpeed = stepSlideSpeed(this.slideSpeed, 0, dt, this.slideFor);
-      velocity.setLength(this.slideSpeed);
-    } else if (this.grounded) {
-      stepGroundPlanarVelocity(velocity, wanted, command.tier !== "still", dt);
-    } else {
-      stepAirPlanarVelocity(velocity, wanted.x, wanted.y, this.airCap, dt);
-    }
-
-    if (jumpPressed && this.grounded && (this.sliding || !command.crouched)) {
-      this.sliding = false;
-      this.leaveGround(JUMP_SPEED);
-    } else if (this.grounded && this.height - command.ground > STEP_DOWN_HEIGHT) {
-      this.leaveGround(0);
-    }
-    if (!this.grounded) this.fly(command.ground, dt);
+  step(command: LabCommand, dt: number): void {
+    this.run(command, dt * 1000);
   }
 
-  private leaveGround(speed: number): void {
-    this.grounded = false;
-    this.verticalSpeed = speed;
-    this.airCap = resolveAirSpeedCap(this.velocity.length());
-  }
-
-  private fly(ground: number, dt: number): void {
-    const speed = this.verticalSpeed;
-    const gravity = speed > PEAK_SPEED ? GRAVITY_UP : speed > -PEAK_SPEED ? GRAVITY_PEAK : GRAVITY_DOWN;
-    this.verticalSpeed += gravity * dt;
-    this.height += this.verticalSpeed * dt;
-    if (this.verticalSpeed <= 0 && this.height <= ground) {
-      this.height = ground;
-      this.verticalSpeed = 0;
-      this.grounded = true;
-    }
+  private run(command: LabCommand, ms: number): void {
+    const { sim, nowMs } = this;
+    const press = (button: MoveButton, down: boolean) => sim.button(button, down, nowMs, nowMs);
+    press("forward", command.forward > 0);
+    press("back", command.forward < 0);
+    press("right", command.right > 0);
+    press("left", command.right < 0);
+    press("sprint", command.tier === "sprint");
+    press("crouch", command.crouched);
+    press("jump", command.jump);
+    sim.settings.walk = command.tier === "walk";
+    sim.settings.aim = command.aiming;
+    sim.settings.peek = command.lean !== 0;
+    this.floor.y = command.ground;
+    this.nowMs += ms;
+    const view = sim.advance(this.nowMs, command.aimYaw);
+    this.velocity.set(view.drawnVx, view.drawnVz);
+    this.height = view.y;
+    this.verticalSpeed = view.vy;
+    this.grounded = view.grounded;
+    this.sliding = view.slide.active;
+    this.crouched = view.crouched;
   }
 }

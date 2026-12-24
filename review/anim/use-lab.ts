@@ -4,13 +4,13 @@ import { loadCharacterClipSet } from "../../src/game/scene/character-clip-set";
 import { useCharacterModel } from "../../src/game/scene/CharacterModel";
 import { loadGun } from "../../src/game/scene/WeaponModels";
 import type { WeaponId } from "../../src/game/weapons/catalog";
-import { type BodyName, DEFAULT_SPEEDS, Lab, type SheetOptions, type SourceName } from "./lab";
+import { type BodyName, Lab, type SheetOptions, type SourceName } from "./lab";
 import { LegacyMotion } from "./legacy-motion";
 import type { MotionReport } from "./measure";
 import { createNewMotion, loadMotionBody, type NewMotion } from "./new-motion";
 import { LabRig } from "./rig";
 import { LabStage } from "./stage";
-import { getLabState, LAB_STATES, type SpeedSet } from "./states";
+import { getLabState, LAB_STATES } from "./states";
 
 /** `?character=f-swat` shows the other body. */
 const LAB_CHARACTER = getCharacterById(new URLSearchParams(window.location.search).get("character") ?? "m-noedge");
@@ -22,14 +22,14 @@ export type LabApi = {
   /** The gun in the hands. It and the look pitch come from the page's address. */
   gun: WeaponId;
   sheet: (options: SheetOptions) => string;
-  measure: (source: SourceName, body: BodyName, state: string, speeds?: SpeedSet) => MotionReport;
+  measure: (source: SourceName, body: BodyName, state: string) => MotionReport;
   smoothness: Lab["smoothness"];
   /** For scripts that look closer: the characters, and a state by its id. */
   lab: Lab;
   state: typeof getLabState;
   /** The raw samples behind a measurement (typed arrays come out as plain ones). */
-  track: (source: SourceName, body: BodyName, state: string, speeds?: SpeedSet) => unknown;
-  measureAll: (source: SourceName, speeds?: SpeedSet) => Record<BodyName, MotionReport[]>;
+  track: (source: SourceName, body: BodyName, state: string) => unknown;
+  measureAll: (source: SourceName) => Record<BodyName, MotionReport[]>;
 };
 
 declare global {
@@ -113,16 +113,16 @@ export function useLab(canvas: HTMLCanvasElement | null, gunId: WeaponId): LabSt
         hasNewMotion,
         gun: gunId,
         sheet: (options) => lab.sheet(options),
-        measure: (source, body, state, speeds) => lab.measure(source, body, state, speeds),
+        measure: (source, body, state) => lab.measure(source, body, state),
         lab,
         state: getLabState,
         smoothness: (...request) => lab.smoothness(...request),
-        track: (source, body, state, speeds) => {
-          const { velocity, ...track } = lab.track(source, body, getLabState(state), speeds ?? DEFAULT_SPEEDS[source]);
+        track: (source, body, state) => {
+          const { velocity, ...track } = lab.track(source, body, getLabState(state));
           const plain = JSON.stringify(track, (_, value) => (value instanceof Float32Array ? Array.from(value) : value));
           return { ...JSON.parse(plain), velocity: velocity.toArray() };
         },
-        measureAll: (source, speeds) => lab.measureAll(source, speeds),
+        measureAll: (source) => lab.measureAll(source),
       };
     });
     return () => {

@@ -120,7 +120,7 @@ export function beachHeight(x: number, z: number): number {
 // ── Shore collision ───────────────────────────────────────────
 
 function shoreSlab(minX: number, maxX: number, minZ: number, maxZ: number, y: number): WalkableSurface {
-  return { kind: "slab", minX, maxX, minZ, maxZ, y, thickness: 0 };
+  return { kind: "slab", minX, maxX, minZ, maxZ, y };
 }
 
 /** Corner pieces as 1 m L-shaped steps (7.5 cm each) that follow the Chebyshev shelf. */
@@ -158,19 +158,19 @@ export const SHORE_SURFACES: readonly WalkableSurface[] = [
     kind: "ramp",
     minX: RANGE_HALF, maxX: RANGE_HALF + SHELF_WIDTH,
     minZ: -RANGE_HALF, maxZ: RANGE_HALF,
-    startY: 0, endY: SHELF_DEPTH_Y, axis: "x", thickness: 0,
+    startY: 0, endY: SHELF_DEPTH_Y, axis: "x",
   },
   {
     kind: "ramp",
     minX: -RANGE_HALF - SHELF_WIDTH, maxX: -RANGE_HALF,
     minZ: -RANGE_HALF, maxZ: RANGE_HALF,
-    startY: SHELF_DEPTH_Y, endY: 0, axis: "x", thickness: 0,
+    startY: SHELF_DEPTH_Y, endY: 0, axis: "x",
   },
   {
     kind: "ramp",
     minX: -RANGE_HALF, maxX: RANGE_HALF,
     minZ: -RANGE_HALF - SHELF_WIDTH, maxZ: -RANGE_HALF,
-    startY: SHELF_DEPTH_Y, endY: 0, axis: "z", thickness: 0,
+    startY: SHELF_DEPTH_Y, endY: 0, axis: "z",
   },
   ...cornerSteps(1),
   ...cornerSteps(-1),

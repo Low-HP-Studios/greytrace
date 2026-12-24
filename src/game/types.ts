@@ -179,8 +179,6 @@ export type MovementProfileSettings = {
   rifleJogSpeedScale: number;
   rifleRunSpeedScale: number;
   crouchSpeedScale: number;
-  rifleRunForwardThreshold: number;
-  rifleRunLateralThreshold: number;
 };
 
 export const DEFAULT_CROSSHAIR_SETTINGS: CrosshairSettings = {
@@ -217,17 +215,14 @@ export const DEFAULT_MOVEMENT_SETTINGS: MovementProfileSettings = {
   rifleJogSpeedScale: 1.08,
   rifleRunSpeedScale: 1.13,
   crouchSpeedScale: 0.52,
-  rifleRunForwardThreshold: 1,
-  rifleRunLateralThreshold: 1,
 };
 
 export type CrouchMode = 'hold' | 'toggle';
 export const DEFAULT_CROUCH_MODE: CrouchMode = 'hold';
 
 /**
- * How the player's body moves: our own motion made by code (src/game/anim),
- * with its peek, eye height and slower sideways and backward steps, or the
- * animation clips and the movement the game had before.
+ * How bodies move: our own motion made by code (src/game/anim), with its peek
+ * and eye height, or the animation clips. Where the player goes is the same.
  */
 export type CharacterMotion = 'new' | 'classic';
 export const DEFAULT_CHARACTER_MOTION: CharacterMotion = 'new';

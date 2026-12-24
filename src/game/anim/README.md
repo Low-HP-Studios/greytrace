@@ -31,20 +31,15 @@ and the arms as the first frame of its idle clip holds them.
 ## The player
 
 `PlayerMotion` owns the player's `HumanMotion`. `PlayerController` fills its `frame`, steps
-it and puts the camera on its eye (`placeEye`, `roll`); it also takes the slower speeds
-sideways, backwards and down the sights from `slowDown`. `GameplayRuntime` leaves clips,
+it and puts the camera on its eye (`placeEye`, `roll`). `GameplayRuntime` leaves clips,
 head and torso turns out while `posing` is true and plays the steps `takeFootstep` reports.
 
-- A vault, a mantle and empty hands (`armed`) stay with the clips. Body and eye go over in
-  0.2 s, both ways, and back to the motion in the frame the obstacle's path ends: one more frame
-  of the clips would begin a fade of their own and drop the hips. Over a vault the view stays
-  low while the feet go up (`viewDrop`), from the first frame on, and the first-person body goes
-  down with it until it is over. Its hanging legs are kept over the ground it comes down on
-  (`keepFeetUp`, `foot-floor.ts`), and so is what is left of them in the 0.2 s after, low in a
-  slide too. A foot that one of the two poses has in the ground of its own (a mantle's clip, or
-  the motion looking down) stays there by that pose's share, or the knee would kick in one
-  frame.
-- Out of a slide into a vault the tilt goes in 0.2 s, but the dip in 0.05 s (`slideDip`): any
+- Empty hands (`armed`) stay with the clips, but for a move over a block or at a wall. Body
+  and eye go over in 0.2 s, both ways, and what is left of the clips' legs in that time is
+  kept over the ground (`keepFeetUp`, `foot-floor.ts`), low in a slide too. A foot that one of
+  the two poses has in the ground of its own (a clip, or the motion looking down) stays there
+  by that pose's share, or the knee would kick in one frame.
+- Out of a slide over a block the tilt goes in 0.2 s, but the dip in 0.05 s (`slideDip`): any
   longer and the eye goes through the top edge of the cover.
 - A peek only goes as far as the eye has room (`scene/runtime/peek-room.ts`): 14 cm stay
   free to every wall, in every frame, and more when the picture is so wide that its near corners
@@ -60,7 +55,7 @@ head and torso turns out while `posing` is true and plays the steps `takeFootste
   `fp-body.ts`, as down the sights): it would stand in the left of the view. Down the sights
   the gun cannot come back at all, so that shoulder tips after the hand (`tipShoulderToReach`).
 - The keys are eased in every frame (`stepKeys`), also while the clips have the body, and the
-  eye's peek, tilt and crouch come from there both ways. A peek held into a vault or let go
+  eye's peek, tilt and crouch come from there both ways. A peek held over a block or let go
   on landing goes on as anywhere else.
 - From third to first person the gun is held where the eye will be until the body is under
   the camera (`gunHolder`): held on the camera, still on its way, it was behind the hands.

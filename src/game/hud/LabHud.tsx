@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { LAB_COURSE } from "../../sim/movement/lab-course";
 import { gameNow } from "../game-clock";
 import type { LabReadout } from "../scene/lab/lab-meter";
 import { formatLabTime, type LabHudState, setLabSpeedElement, useLabHud } from "../scene/lab/lab-store";
+import { getPlaygroundHud, subscribePlaygroundHud } from "../scene/playground/playground-store";
 import "./lab-hud.css";
 
 const metres = (value: number) => `${value.toFixed(value < 3 ? 2 : 1)} m`;
@@ -53,43 +54,37 @@ function CourseClockView({ course }: { course: LabHudState["course"] }) {
 
 /**
  * The readout of the movement lab (internal content): the station the player
- * stands at, his speed, and what his last jump, bounce and slide came to.
+ * stands at, his speed, and what his last jump, bounce and slide came to. It
+ * gives its place to the open help list.
  */
 export function LabHud() {
-  const { active, measured, stop, readout, course } = useLabHud();
+  const { active, stop, readout, course } = useLabHud();
+  const helpOpen = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud).helpOpen;
   if (!active) return null;
   const { jump, bounce, slide } = readout;
   return (
     <div className="lab-hud">
       <CourseClockView course={course} />
-      <div className="lab-readout">
+      <div className="lab-readout" hidden={helpOpen}>
         <div className="lab-readout__stop">
           {stop ? <><b>{stop.number}</b>{stop.name}</> : "MOVEMENT LAB"}
         </div>
-        {measured
-          ? (
-            <dl>
-              <dt>Speed</dt>
-              <dd><span ref={setLabSpeedElement}>0.0</span> m/s</dd>
-              <dd className="lab-readout__note" />
-              <dt>Jump</dt>
-              <dd>{jump ? metres(jump.metres) : "-"}</dd>
-              <dd className="lab-readout__note">{jumpNote(jump)}</dd>
-              <dt>Bounce</dt>
-              <dd>{bounce ? `${Math.round(bounce.quality * 100)}%` : "-"}</dd>
-              <dd className="lab-readout__note">
-                {bounce ? (bounce.quality >= 1 ? "perfect" : `${bounce.lateS.toFixed(2)} s late`) + (bounce.high ? ", high" : "") : ""}
-              </dd>
-              <dt>Slide</dt>
-              <dd>{slide ? metres(slide.metres) : "-"}</dd>
-              <dd className="lab-readout__note">{slide ? (slide.pushed ? "with push" : "too soon, no push") : ""}</dd>
-            </dl>
-          )
-          : <p>
-              This lab is built for the new movement. {import.meta.env.DEV
-                ? "Open the page with ?move2 in the address."
-                : "This build does not have it yet."}
-            </p>}
+        <dl>
+          <dt>Speed</dt>
+          <dd><span ref={setLabSpeedElement}>0.0</span> m/s</dd>
+          <dd className="lab-readout__note" />
+          <dt>Jump</dt>
+          <dd>{jump ? metres(jump.metres) : "-"}</dd>
+          <dd className="lab-readout__note">{jumpNote(jump)}</dd>
+          <dt>Bounce</dt>
+          <dd>{bounce ? `${Math.round(bounce.quality * 100)}%` : "-"}</dd>
+          <dd className="lab-readout__note">
+            {bounce ? (bounce.quality >= 1 ? "perfect" : `${bounce.lateS.toFixed(2)} s late`) + (bounce.high ? ", high" : "") : ""}
+          </dd>
+          <dt>Slide</dt>
+          <dd>{slide ? metres(slide.metres) : "-"}</dd>
+          <dd className="lab-readout__note">{slide ? (slide.pushed ? "with push" : "too soon, no push") : ""}</dd>
+        </dl>
       </div>
     </div>
   );

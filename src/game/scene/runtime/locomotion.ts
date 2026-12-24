@@ -1,10 +1,6 @@
 import * as THREE from "three";
 import { type SlideState } from "../../PlayerController";
-import {
-  isSprintInputEligible,
-  MOVEMENT_TUNING,
-  PHASE1_MOVEMENT_CONFIG,
-} from "../../movement";
+import { isSprintInputEligible } from "../../movement";
 import { type CharacterFootstepSample } from "../CharacterModel";
 import { type CharacterAnimState } from "../scene-constants";
 
@@ -29,8 +25,7 @@ export type CrouchTransitionState = "idle" | "enter" | "exit";
 
 export const RIFLE_HOLD_DIAGONAL_THRESHOLD = 0.35;
 export const WALK_DIAGONAL_THRESHOLD = 0.35;
-export const LOCOMOTION_VISUAL_INPUT_DAMP =
-  PHASE1_MOVEMENT_CONFIG.locomotionVisualInputDamp;
+export const LOCOMOTION_VISUAL_INPUT_DAMP = 8;
 export const LOCOMOTION_VISUAL_LATERAL_SWITCH_THRESHOLD = 0.42;
 export const LOCOMOTION_VISUAL_NEUTRAL_THRESHOLD = 0.18;
 export const UNARMED_WALK_START_MS = 220;
@@ -41,7 +36,6 @@ export const CROUCH_ENTER_BLEND_SECONDS = 0.08;
 export const CROUCH_TRANSITION_MS = Math.round(
   260 / CROUCH_TRANSITION_SPEED_MULTIPLIER,
 );
-export const CROUCH_SPRINT_RELEASE_POSE = 0.35;
 export const RIFLE_RUN_INPUT_GRACE_MS = 120;
 export const RIFLE_NEUTRAL_SPRINT_STOP_SPEED = 1.25;
 export const DIRECTION_CHANGE_THRESHOLD_RAD = Math.PI / 2;
@@ -50,11 +44,14 @@ export const DIRECTION_CHANGE_DAMP_RATE = 18;
 export const DIRECTION_CHANGE_MIN_INPUT_LENGTH = 0.3;
 export const SPRINT_STOP_RECOVERY_MS = 80;
 export const SLIDE_LOWER_BODY_FADE_SECONDS = 0.08;
-export const RIFLE_LOCOMOTION_SCALE_MIN = PHASE1_MOVEMENT_CONFIG.locomotionScaleMin;
-export const RIFLE_LOCOMOTION_SCALE_MAX = PHASE1_MOVEMENT_CONFIG.locomotionScaleMax;
-// The controller's base speeds (movement.ts), for animation playback rates.
-export const PLAYER_WALK_SPEED = MOVEMENT_TUNING.jogSpeed;
-export const PLAYER_SPRINT_SPEED = MOVEMENT_TUNING.sprintSpeed;
+export const RIFLE_LOCOMOTION_SCALE_MIN = 0.55;
+export const RIFLE_LOCOMOTION_SCALE_MAX = 1.25;
+// For the clips' playback rates: times the saved speed scales these are the jog and the sprint.
+export const PLAYER_WALK_SPEED = 5.2;
+export const PLAYER_SPRINT_SPEED = 7.6;
+/** The body turns from the keys' way to its real one between these speeds (m/s). */
+const VELOCITY_LEADS_FROM_SPEED = 0.12;
+const VELOCITY_LEADS_FULL_SPEED = 0.9;
 export const UNARMED_WALK_SPEED_SCALE = 0.68;
 
 export type FootstepPhaseTracker = {
@@ -332,8 +329,8 @@ export function updateVisualLocomotionInput(
     const localVelocityLength = Math.sqrt(localVelocityLengthSq);
     const velocityAuthority = THREE.MathUtils.smoothstep(
       planarSpeed,
-      PHASE1_MOVEMENT_CONFIG.visualVelocityAuthorityStartSpeed,
-      PHASE1_MOVEMENT_CONFIG.visualVelocityAuthorityFullSpeed,
+      VELOCITY_LEADS_FROM_SPEED,
+      VELOCITY_LEADS_FULL_SPEED,
     );
     targetX = THREE.MathUtils.lerp(
       moveX,

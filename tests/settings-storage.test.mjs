@@ -24,6 +24,23 @@ test("a save from before the newer settings keeps its values and gets their defa
   assert.equal(settings.windowMode, "fullscreen");
 });
 
+test("a save from before the new movement keeps its keys, crouch mode and speeds", () => {
+  const settings = parse({
+    crouchMode: "toggle",
+    keybinds: { sprint: "KeyV", crouch: "KeyC", jump: "KeyJ" },
+    movement: {
+      rifleWalkSpeedScale: 0.3, rifleJogSpeedScale: 1.2, rifleRunSpeedScale: 1.25, crouchSpeedScale: 0.6,
+      rifleRunForwardThreshold: 0.5, rifleRunLateralThreshold: 0.2,
+    },
+  });
+  assert.equal(settings.crouchMode, "toggle");
+  assert.deepEqual([settings.keybinds.sprint, settings.keybinds.crouch, settings.keybinds.jump], ["KeyV", "KeyC", "KeyJ"]);
+  // The last two of the old save did nothing any more and are gone.
+  assert.deepEqual(settings.movement, {
+    rifleWalkSpeedScale: 0.3, rifleJogSpeedScale: 1.2, rifleRunSpeedScale: 1.25, crouchSpeedScale: 0.6,
+  });
+});
+
 test("character motion, target colour and window mode are kept, unknown values are not", () => {
   for (const [key, kept, other] of [
     ["characterMotion", "classic", "new"],

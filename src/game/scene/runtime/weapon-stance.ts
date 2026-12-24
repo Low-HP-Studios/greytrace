@@ -1114,6 +1114,8 @@ export function fitGunToReach(
   maxPull = Infinity,
   /** Wrist distance from the shoulder (share of the arm) past which the gun is pulled in. */
   reachShare = MAX_CARRY_REACH,
+  /** How much of a reload's own slide there is room for. */
+  reloadRoom = 1,
 ) {
   const reloading = reload !== null && reload.weaponId === gun.id && targets.hasLeft;
   // In a reload the hands may be anywhere; the last computeGunHandTargets left their own holds in _hold.
@@ -1130,7 +1132,7 @@ export function fitGunToReach(
       }
       _reloadSlide = hold - pull;
     }
-    pull += _reloadSlide * reload.weight;
+    pull += _reloadSlide * reload.weight * reloadRoom;
     if (!_reloadPull.on || reload.weight < 0.01) _reloadPull.arrived = false;
     else if (reload.weight === 1) _reloadPull.arrived = true;
     _reloadPull.seconds = _reloadPull.arrived

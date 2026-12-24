@@ -56,7 +56,8 @@ How it works and how to drive it is in `src/game/anim/README.md`. The numbers to
   and more upright, which keeps the left arm out of the player's view.
 - Crouch, lean, sprint and aim are eased by `stance-easing.ts`, from the keys.
 
-Results on `m-noedge` (`../new.json`), planned speeds, seen by others:
+Results on `m-noedge` (`../new.json`), seen by others ("today": the clips before this motion,
+at the speeds the game had then):
 
 | State | Speed | Slide | today | Slide, first-person body | Steps a minute | Snap | today |
 |---|---|---|---|---|---|---|---|
@@ -162,8 +163,8 @@ more than 15 cm from one frame to the next; a sprint alone reaches 11.
 Most of the last row is a foot that moved with a slide of 10 m/s and stands still in the next
 frame. Today's clips throw 255, 118 and 211 feet in the first 200 s of the first three.
 
-Walking, aiming, turning, in the air and sliding (at the planned speeds; aiming slows the jog
-to 60 percent, which is a proposal):
+Walking, aiming, turning, in the air and sliding (measured with the movement before
+`MovementSim`, whose jumps and slides were a little different):
 
 | Scene | Slide | Ankle kink | Knee kink | Foot jump |
 |---|---|---|---|---|
@@ -201,20 +202,20 @@ neck, 90 percent out after 216 ms, feet on the ground.
 
 ## Speeds to author for
 
-`PLANNED_SPEEDS` in `../states.ts`, m/s:
+`SPEEDS` in `../states.ts`, m/s:
 
 | | forward | forward diagonal | sideways | backward diagonal | backward |
 |---|---|---|---|---|---|
 | Jog | 5.6 | 5.3 | 5.0 | 4.7 | 4.5 |
 | Crouch | 2.7 | 2.55 | 2.4 | 2.3 | 2.2 |
 
-Sprint 8.6. Peek: the head travels 40 cm. The diagonals and the crouch speeds other
-than forward are proposals; the rest is from the plan.
+Sprint 8.6. Peek: the head travels 40 cm. Scenes (`../player.ts`) are moved by the
+game's own `MovementSim` from the keys of the scene.
 
 ## What to beat
 
-Today's clips at today's speeds, seen by others (`lab.cjs measure`, all numbers in
-`../baseline.json`):
+The clips as they were before this motion, at the speeds the game had then, seen by others
+(all numbers in `../baseline.json`):
 
 | State | Speed | Slide | of it sideways | Slide, first-person body | Steps a minute | Snap |
 |---|---|---|---|---|---|---|

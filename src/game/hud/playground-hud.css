@@ -79,12 +79,16 @@
 
 .pg-hud__key {
   display: inline-block;
+  flex: none;
   min-width: 1.6em;
   padding: 0 0.35em;
   background: rgba(255, 255, 255, 0.16);
   font-size: max(12px, 0.85em);
   font-weight: 700;
+  /* Lower than a row, or the caps of two rows touch. */
+  line-height: 1.35;
   text-align: center;
+  white-space: nowrap;
 }
 
 .pg-hud__dot {
