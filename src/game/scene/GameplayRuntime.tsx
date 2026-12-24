@@ -59,12 +59,7 @@ import type {
   TargetColor,
   WeaponAlignmentOffset,
 } from "../types";
-import {
-  MOVEMENT_TUNING,
-  resolveLocalPlanarVector,
-  resolveTraversalGunDip,
-  resolveTraversalHandPlant,
-} from "../movement";
+import { resolveLocalPlanarVector } from "../movement";
 import type { MovementActionKind } from "../PlayerController";
 import { gameNow } from "../game-clock";
 import type { GtMovementActionClip } from "./character-clip-set";
@@ -122,7 +117,7 @@ import {
   RIFLE_READY_YAW_OFFSET,
   Y_AXIS,
 } from "./runtime/pose-constants";
-import { EMPTY_JUMP_PADS, findJumpPadIndexAtXZ } from "./runtime/jump-pads";
+import { EMPTY_JUMP_PADS } from "./runtime/jump-pads";
 import { JumpPadFx } from "./runtime/JumpPadFx";
 import {
   createWeaponHandAttach,
@@ -205,7 +200,6 @@ import {
   CROUCH_ENTER_TRANSITION_MS,
   CROUCH_ENTER_BLEND_SECONDS,
   CROUCH_TRANSITION_MS,
-  CROUCH_SPRINT_RELEASE_POSE,
   RIFLE_RUN_INPUT_GRACE_MS,
   RIFLE_NEUTRAL_SPRINT_STOP_SPEED,
   DIRECTION_CHANGE_THRESHOLD_RAD,
@@ -243,15 +237,9 @@ import {
 const MOVEMENT_ACTION_CLIPS: Record<MovementActionKind, GtMovementActionClip | null> = {
   none: null,
   slide: "rifleSlide",
-  mantle: "rifleMantle",
-  vault: "rifleVault",
   wallKick: "rifleWallKick",
   land: "rifleLand",
 };
-const VAULT_BODY_SINK = 0.9;
-const TRAVERSAL_GUN_DIP_RAD = THREE.MathUtils.degToRad(MOVEMENT_TUNING.traversalGunDipDeg);
-const _traversalDipAxis = new THREE.Vector3();
-const _traversalDipQuat = new THREE.Quaternion();
 
 export type {
   HitMarkerKind,
@@ -323,7 +311,7 @@ const RELOAD_HEAD_DOWN_ANGLE = THREE.MathUtils.degToRad(22);
 /** First person: how far the head tips to the magazine in a reload, and its share of a knock on the gun. About the line of sight: the aim stays. */
 const RELOAD_VIEW_TIP = THREE.MathUtils.degToRad(0.45);
 const RELOAD_VIEW_JOLT = 0.12;
-/** First person, `?move2`: how much of a reload's pose the gun gives up while it is held up at a wall. */
+/** First person: how much of a reload's pose the gun gives up while it is held up at a wall. */
 const RELOAD_GIVES_AT_WALL = 0.75;
 /** A weapon switch carries a pistol all the way to its thigh holster, a long gun part of the way to the back. */
 const THIGH_HOLSTER_REACH = 1;
@@ -548,8 +536,6 @@ export const GameplayRuntime = forwardRef<
   const crouchTransitionUseRifleRef = useRef(false);
   const crouchTransitionPoseFromRef = useRef(0);
   const wasCrouchedRef = useRef(false);
-  const wasGroundedRef = useRef(true);
-  const wasSlideMotionActiveRef = useRef(false);
   const movementSettingsRef = useRef<MovementProfileSettings>(movement);
   const locomotionVisualInputRef = useRef(new THREE.Vector2());
   const locomotionLocalVelocityRef = useRef(new THREE.Vector2());
@@ -1153,8 +1139,6 @@ export const GameplayRuntime = forwardRef<
     crouchTransitionUseRifleRef.current = false;
     crouchTransitionPoseFromRef.current = 0;
     wasCrouchedRef.current = false;
-    wasGroundedRef.current = true;
-    wasSlideMotionActiveRef.current = false;
     locomotionVisualInputRef.current.set(0, 0);
     locomotionLocalVelocityRef.current.set(0, 0);
     directionChangeTrackedInputRef.current.set(0, 0);
@@ -1171,12 +1155,6 @@ export const GameplayRuntime = forwardRef<
     stepsBeforeSometimesRef.current = createSometimesStepWindow();
     lastCharacterAnimStateRef.current = "idle";
     controllerRef.current?.setRunFacing("off");
-    controllerRef.current?.setMovementProfile({
-      walkScale: 1,
-      jogScale: 1,
-      sprintScale: 1,
-      allowSprint: true,
-    });
     activeWeaponCallbackRef.current("rifle");
     sniperRechamberCallbackRef.current({
       active: false,
@@ -1289,7 +1267,6 @@ export const GameplayRuntime = forwardRef<
     const grounded = controller.isGrounded();
     const playerPosition = controller.getPosition();
     const moving = controller.isMoving() && grounded;
-    /** The new movement (`?move2`) says itself what happened; else it is told from two frames. */
     const mover = controller.getMover();
     const sprinting = controller.isSprinting();
     const sprintPressed = controller.isSprintPressed();
@@ -1342,11 +1319,6 @@ export const GameplayRuntime = forwardRef<
     // The slide clip leans and drops the body itself; the procedural back
     // lean and drop are only for clip sets without one.
     const proceduralSlideBlend = movementActionClip === "rifleSlide" ? 0 : slidePoseBlend;
-    const previousSlideMotionActive = wasSlideMotionActiveRef.current;
-    if (!mover && slideMotionActive && !previousSlideMotionActive) {
-      audio.playSlide();
-    }
-    wasSlideMotionActiveRef.current = slideMotionActive;
     const localPlanarVelocity = resolveLocalPlanarVector(
       locomotionLocalVelocityRef.current,
       planarVelocity.x,
@@ -1367,26 +1339,18 @@ export const GameplayRuntime = forwardRef<
     const crouchEntered = crouched && !previousCrouched;
     const crouchExited = !crouched && previousCrouched;
     wasCrouchedRef.current = crouched;
-    const previousGrounded = wasGroundedRef.current;
-    const justLanded = grounded && !previousGrounded;
-    let landed = justLanded;
+    let landed = false;
     let jumpPadLaunchIndex = -1;
-    if (mover) {
-      landed = false;
-      const { items, count } = mover.events;
-      for (let i = 0; i < count; i += 1) {
-        const event = items[i];
-        if (event.type === "landed") landed = true;
-        else if (event.type === "padLaunched") jumpPadLaunchIndex = event.index;
-        // After a drop the same slide goes on, and so does its sound.
-        else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide(event.pushed);
-      }
-      if (presentation.phase === "playing" && gameplayInputEnabled) publishSlideWait(mover.view.slideReady);
-      if (mover.fellOut) controller.teleport(spawnPositionVector, spawnYaw, spawnPitch);
-    } else if (!grounded && previousGrounded) {
-      jumpPadLaunchIndex = findJumpPadIndexAtXZ(jumpPads, playerPosition.x, playerPosition.z);
+    const { items: moveEvents, count: moveEventCount } = mover.events;
+    for (let i = 0; i < moveEventCount; i += 1) {
+      const event = moveEvents[i];
+      if (event.type === "landed") landed = true;
+      else if (event.type === "padLaunched") jumpPadLaunchIndex = event.index;
+      // After a drop the same slide goes on, and so does its sound.
+      else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide(event.pushed);
     }
-    wasGroundedRef.current = grounded;
+    if (presentation.phase === "playing" && gameplayInputEnabled) publishSlideWait(mover.view.slideReady);
+    if (mover.fellOut) controller.teleport(spawnPositionVector, spawnYaw, spawnPitch);
     if (landed) {
       audio.playLanding();
     } else if (!grounded) {
@@ -1944,21 +1908,10 @@ export const GameplayRuntime = forwardRef<
         )
       : 1;
     const movementProfileRunScale = baseRunScale * runStopFactor;
-    const movementProfileAllowSprint = !adsActive &&
-      !firePrepIntent &&
-      nowMs - stanceBlendRef.current.lastShotMs > SPRINT_AFTER_SHOT_MS &&
-      crouchPose < CROUCH_SPRINT_RELEASE_POSE &&
-      runState !== "stop";
-    mover?.setFromGame(
+    mover.setFromGame(
       movement,
       firePrepIntent || nowMs - stanceBlendRef.current.lastShotMs <= SPRINT_AFTER_SHOT_MS,
     );
-    if (!mover) controller.setMovementProfile({
-      walkScale: movementProfileWalkScale,
-      jogScale: movementProfileJogScale,
-      sprintScale: movementProfileRunScale,
-      allowSprint: movementProfileAllowSprint,
-    });
 
     const rifleLocomotionState = nextAnimState.startsWith("rifleWalk") ||
       nextAnimState.startsWith("rifleJog") ||
@@ -2272,10 +2225,7 @@ export const GameplayRuntime = forwardRef<
         camera,
         controller.getPitch(),
         weaponHandAttach ? firstPersonBodyMaskBlend : 0,
-        // Over a vault the view stays low while the feet go up: the body goes down
-        // with it, or the arms could not reach the gun.
-        playerMotion.enabled && playerMotion.overObstacle ? VAULT_BODY_SINK : undefined,
-        mover?.view.eyeSoft,
+        mover.view.eyeSoft,
       );
       updateFirstPersonHeadPivot(fpBody);
     }
@@ -2432,28 +2382,7 @@ export const GameplayRuntime = forwardRef<
     );
     setMuzzleFlashSight(gunAimT > ADS_READY_T ? sightWindow.scopeRadius : 0, sightWindow.windowFoot);
 
-    // First person, mantle and vault: a short dip of the camera-held gun
-    // (both hands stay on it; the arms are solved onto it below).
-    const traversalGunDip = firstPerson && characterWeaponRef.current
-      ? resolveTraversalGunDip(movementAction.kind, movementAction.progress) *
-        (1 - controller.getAdsLerp())
-      : 0;
-    if (traversalGunDip > 0.001 && characterWeaponRef.current) {
-      const gunGroup = characterWeaponRef.current;
-      _traversalDipAxis.set(0, 1, 0).applyQuaternion(camera.quaternion);
-      gunGroup.position.addScaledVector(
-        _traversalDipAxis,
-        -MOVEMENT_TUNING.traversalGunDropM * traversalGunDip,
-      );
-      _traversalDipAxis.set(1, 0, 0).applyQuaternion(camera.quaternion);
-      _traversalDipQuat.setFromAxisAngle(
-        _traversalDipAxis,
-        -TRAVERSAL_GUN_DIP_RAD * traversalGunDip,
-      );
-      gunGroup.quaternion.premultiply(_traversalDipQuat);
-    }
-
-    if (mover && motionPosing && firstPerson && characterWeaponRef.current) {
+    if (motionPosing && firstPerson && characterWeaponRef.current) {
       playerMotion.parkour.carryGun(
         characterWeaponRef.current, camera, displayedGun?.rig.muzzle?.length() ?? 0.5, controller.getAdsLerp(),
       );
@@ -2515,7 +2444,7 @@ export const GameplayRuntime = forwardRef<
         characterModelScale,
         (firstPerson || pistolHeld ? 1 : 1 - playerMotion.keptShare) *
           // Up beside the shoulder at a wall there is no room to turn the gun into the pose as well.
-          (mover && motionPosing && firstPerson ? 1 - RELOAD_GIVES_AT_WALL * playerMotion.parkour.cue.gunUp : 1) *
+          (motionPosing && firstPerson ? 1 - RELOAD_GIVES_AT_WALL * playerMotion.parkour.cue.gunUp : 1) *
           // While he aims nothing but a reload moves the sights.
           (isReload(reloadFrame) ? 1 : 1 - controller.getAdsLerp()),
       );
@@ -2607,10 +2536,7 @@ export const GameplayRuntime = forwardRef<
       const madeGrip = gripFingersRef.current?.get(displayedGun.id) ?? null;
       stanceBlend.left = stanceBlend.right *
         // In first person the left hand goes down with the gun: let go, it would hang in the view.
-        (firstPerson ? 1 : 1 - resolveSwitchPoseBlend(switchState)) *
-        // The left hand plants on the ledge in third person only: in first
-        // person it would leave the view and the gun with no hands.
-        (firstPerson ? 1 : 1 - resolveTraversalHandPlant(movementAction.kind, movementAction.progress));
+        (firstPerson ? 1 : 1 - resolveSwitchPoseBlend(switchState));
       const handReload = reloadFrame.active ? reloadFrame : null;
       setIkDebugTransient(switchState.active || reloadFrame.active);
       setIkDebugContext(firstPerson, controller.getAdsLerp(), leanValue, displayedGun.id);
@@ -2740,9 +2666,11 @@ export const GameplayRuntime = forwardRef<
           handReload,
           _cameraForward,
           // A left hand on the edge of a block needs no gun within its reach.
-          (1 - controller.getAdsLerp()) * (mover ? 1 - playerMotion.parkour.handShare : 1),
+          (1 - controller.getAdsLerp()) * playerMotion.parkour.reachPull(switchState.lowered),
           _gunHandTargets,
           playerMotion.enabled ? PEEK_MAX_PULL : Infinity,
+          undefined,
+          playerMotion.parkour.reloadRoom,
         );
         // Aiming the gun cannot move: the hidden chest turns instead.
         // (A pistol of the new motion hangs from the chest: that stays as posed.)
@@ -2751,7 +2679,12 @@ export const GameplayRuntime = forwardRef<
           if (motionPosing) tipShoulderToReach(stanceSkeleton, _gunHandTargets);
         }
       }
-      if (mover && motionPosing) playerMotion.parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
+      if (motionPosing) {
+        const { parkour } = playerMotion;
+        parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
+        // Off a gun that is put away, but not off the edge.
+        stanceBlend.left = Math.max(stanceBlend.left, stanceBlend.right * parkour.handShare);
+      }
       // Third person, the rifle clips bend the elbows for their own hold; a made one sets them.
       const keepClipElbows = !madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance)
         ? displayedGun.stance === "heavy" ? 0.3 : 1
@@ -2765,6 +2698,7 @@ export const GameplayRuntime = forwardRef<
         keepClipElbows,
         madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance) ? SHOULDERED_ELBOW_OUT : undefined,
       );
+      if (motionPosing) playerMotion.parkour.keepHands(stanceSkeleton, displayedGun, firstPerson ? camera.position : null);
       // The gun's made finger poses; the right index on the trigger while it is in use.
       const onTrigger = !handReload && !switchState.active && stanceBlend.sprint < 0.5 &&
         (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);
@@ -2780,11 +2714,15 @@ export const GameplayRuntime = forwardRef<
     } else {
       stanceBlend.right = 0;
       stanceBlend.left = 0;
-      if (mover && motionPosing && stanceSkeleton && !displayedGun) {
+      if (motionPosing && stanceSkeleton && !displayedGun) {
         const { parkour } = playerMotion;
         const own = 1 - playerMotion.keptShare;
         parkour.placeFreeArms(stanceSkeleton, _gunHandTargets, characterModelScale, own);
-        gripFingersRef.current?.loose(parkour.handShare, own);
+        parkour.keepHands(stanceSkeleton, null, firstPerson ? camera.position : null);
+        // The arms are solved as they are for a gun: one drawn now has them at once.
+        stanceBlend.right = own;
+        stanceBlend.left = own;
+        gripFingersRef.current?.loose(parkour.handShare, own, clampedDelta);
       } else gripFingersRef.current?.release();
     }
 
@@ -3096,7 +3034,6 @@ export const GameplayRuntime = forwardRef<
           movementProfileWalkScale,
           movementProfileJogScale,
           movementProfileRunScale,
-          movementProfileAllowSprint,
         ],
         sprintCarry: weaponSprinting,
         fireInput: fireInputHeld,

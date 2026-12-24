@@ -249,6 +249,14 @@ export function flyOn(
       landing = flat;
       approach = -state.vy;
     }
+    // Floors side by side may go up in small steps (the shore's shelf at its corners): flown
+    // against such an edge, he comes down on it, not through it.
+    for (let i = 0; i < world.floors.length; i += 1) {
+      const floor = world.floors[i];
+      if (floor.y <= landing || y > floor.y || oldY < floor.y - RAMP_LIP || !inside(floor, state.x, state.z)) continue;
+      landing = floor.y;
+      approach = -state.vy;
+    }
   }
   if (landing > -Infinity) {
     state.y = landing;
