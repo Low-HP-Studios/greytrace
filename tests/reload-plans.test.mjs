@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
@@ -92,6 +93,27 @@ test("hand moves follow one another and every time is in the plan", () => {
       });
     }
     for (const { t } of plan.cues) assert.ok(t >= 0 && t <= 1, `${name}: a sound at ${t}`);
+  }
+});
+
+test("every sound of a plan has a file", () => {
+  const SOUNDS = new URL("../public/assets/audio/weapons/", import.meta.url);
+  const read = (folder) => JSON.parse(readFileSync(new URL("reload.json", folder), "utf8"));
+  const filesOf = (id) => {
+    const own = new URL(`${id}/`, SOUNDS);
+    const family = new URL(`reload/${read(own).family}/`, SOUNDS);
+    const cues = {};
+    for (const folder of [family, own]) {
+      for (const [cue, { files }] of Object.entries(read(folder).cues ?? {})) cues[cue] = files.map((file) => new URL(file, folder));
+    }
+    return cues;
+  };
+  const files = Object.fromEntries(WEAPON_IDS.map((id) => [id, filesOf(id)]));
+  for (const [name, plan] of all()) {
+    for (const { cue } of plan.cues) {
+      const found = files[name.split(" ")[0]][cue];
+      assert.ok(found?.length > 0 && found.every((file) => existsSync(file)), `${name}: ${cue}`);
+    }
   }
 });
 

@@ -283,11 +283,13 @@ GUNS = {
     "anvil": ("revolver", 1.0),
     "grinder": ("heavy", 1.0),
 }
-# Cues a gun takes from another family: the Lancer's family has no charging handle.
+# Cues a gun takes from another family: the Lancer's family has no charging handle, the
+# Kestrel's no touch on the magazine.
 BORROWED = {
     "lancer": {
         cue: {"files": [f"../reload/rifle/{cue}_1.wav"], "gain": 0.9} for cue in ("chargingBack", "chargingForward")
     },
+    "kestrel": {"magSlap": {"files": ["../reload/rifle/magSlap_1.wav"], "gain": 1}},
 }
 
 

@@ -3,6 +3,7 @@ import type { FingerBends } from "./finger-shapes";
 import type { GunReload } from "./gun-reload";
 import { backToGrip } from "./pieces";
 import { held, MAG, NO_POSE, type Plan, PlanBuilder, type PlanNeed, type Vec3 } from "./plan";
+import { hit } from "./touch";
 
 /**
  * The Kestrel: slow and final. The right hand works the bolt, the left one
@@ -100,8 +101,9 @@ function empty({ ms, open }: PlanNeed): Plan {
     .left(b.at(1380), b.at(1660), "magazine")
     .thing(MAG, b.at(1660), "track", OUT).thing(MAG, b.at(1760), "track", AT_WELL).thing(MAG, b.at(1890), "track", AT_WELL)
     .thing(MAG, b.at(1970), "track", { fall: true })
-    .cue(b.at(1755), "magSlap", { gain: 0.35, rate: 1.2 }).cue(b.at(1955), "magIn").seated(b.at(1965))
+    .cue(b.at(1955), "magIn").seated(b.at(1965))
     .push(b.at(1960), held(2, 3, 0, 0, 0.014, 0), 45, 220);
+  hit(b, 1760, "magSlap", { gain: 0.35, rate: 1.2 });
 
   // The mark: over, forward, a breath, down.
   b.view(b.at(2190), ROLLING_OVER).view(b.at(2400), CLOSING).view(b.at(2605), CLOSING).view(b.at(2735), CLOSED).view(b.at(2795), CLOSED).view(b.at(2990), COMING_BACK, 0.5).view(b.at(3190), NO_POSE)
@@ -130,8 +132,9 @@ function tactical({ ms }: PlanNeed): Plan {
   b.thing(MAG, b.at(1620), "hand", { ...OUT, ...IN_HAND }).left(b.at(1640), b.at(1990), "magazine")
     .thing(MAG, b.at(1990), "track", OUT).thing(MAG, b.at(2110), "track", AT_WELL).thing(MAG, b.at(2230), "track", AT_WELL)
     .thing(MAG, b.at(2340), "track", { fall: true })
-    .cue(b.at(2105), "magSlap", { gain: 0.3, rate: 1.2 }).cue(b.at(2325), "magIn", { gain: 0.9, rate: 0.95 }).seated(b.at(2335))
+    .cue(b.at(2325), "magIn", { gain: 0.9, rate: 0.95 }).seated(b.at(2335))
     .push(b.at(2325), held(2, 2.5, 0, 0, 0.011, 0), 55, 280);
+  hit(b, 2110, "magSlap", { gain: 0.3, rate: 1.2 });
   return backToGrip(b, b.at(2520), b.at(2900)).done(b.at(3120));
 }
 
