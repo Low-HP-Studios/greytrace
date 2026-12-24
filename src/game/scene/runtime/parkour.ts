@@ -8,7 +8,7 @@ import {
 import type { GunHandTargets, StanceSkeleton } from "./weapon-stance";
 
 /**
- * The player's body and hands over low cover, up ledges and off walls (`?move2`).
+ * The player's body and hands over low cover, up ledges and off walls.
  * MovementSim has the path; this works out from its view what `anim/parkour.ts`
  * needs, and holds the left hand on the edge of the real block: the spot is chosen
  * once and stays where it is in the world until the arm has to let go.

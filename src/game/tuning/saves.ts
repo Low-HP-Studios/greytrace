@@ -20,8 +20,6 @@ export type TuningSave = {
     unit: string;
     /** The chosen option, for a choice. */
     means?: string;
-    /** The number of `MOVE` it becomes. */
-    newCore?: string | null;
     /** The number of today's code it belongs to, and what has to stand there. */
     code?: string;
     becomes?: string;
@@ -40,7 +38,7 @@ export function describeSave(book: TuningBook, slot: TunerSlot, note: string, sa
   const everyNumber = book.everyNumber(slot.values);
   for (const tab of book.tabs) {
     for (const group of tab.groups) {
-      for (const { key, name, unit, core, code, options, field } of group.values) {
+      for (const { key, name, unit, code, options, field } of group.values) {
         // Guns can share a value.
         if (key in save.all) continue;
         const today = tidy(book.todayOf(key));
@@ -53,7 +51,6 @@ export function describeSave(book: TuningBook, slot: TunerSlot, note: string, sa
           ...(gun && { gun }),
           name, key, value, today, unit,
           ...(options && { means: options[value] }),
-          ...(core !== undefined && { newCore: core }),
           ...(code && { code: code.at, becomes: code.text() }),
         });
       }

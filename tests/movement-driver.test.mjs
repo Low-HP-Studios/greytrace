@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, describe, test } from "node:test";
 import { closeLoader, loadModule } from "../scripts/load-module.mjs";
 
-const { MovementDriver, MOVE2 } = await loadModule("/src/game/movement-driver.ts");
+const { MovementDriver } = await loadModule("/src/game/movement-driver.ts");
 const { createMoveWorld } = await loadModule("/src/sim/movement/world.ts");
 const { DEFAULT_CONTROL_BINDINGS, DEFAULT_MOVEMENT_SETTINGS } = await loadModule("/src/game/types.ts");
 
@@ -38,8 +38,6 @@ const slideNow = (game) => {
 
 describe("MovementDriver", () => {
   after(closeLoader);
-
-  test("is off without a browser and without the switch", () => assert.equal(MOVE2, false));
 
   test("one key may do two things, and an action without a key does nothing", () => {
     const game = play();
