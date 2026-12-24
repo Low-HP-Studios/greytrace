@@ -152,8 +152,8 @@ leg length), and match the game's: walk 1.06, jog 5.6, sprint 8.6, crouch walk 2
 | `crouchWalk`, `crouchWalkBack`, `crouchWalkLeft`, `crouchWalkRight` | 17 | 0.533 | yes | 2.73 | 225 | unarmed |
 | `death` | 37 | 1.2 | no | | | falls backwards, ends lying on the back |
 | `rifleSlide` | 41 | 1.333 | yes | | | knee slide hold: hips 62% lower and rolled back, chest leaning back 20 degrees, right leg nearly straight out in front (heel down, toes up), left leg folded under (knee out to the side, shin and top of the foot on the ground), rifle level |
-| `rifleMantle` | 25 | 0.8 | no | | | reach, left hand on the ledge, legs tuck up, right foot steps on, stand |
-| `rifleVault` | 19 | 0.6 | no | | | speed vault: left hand on the top, legs swing over on the right, back into the sprint |
+| `rifleMantle` | 25 | 0.8 | no | | | (no longer played) reach, left hand on the ledge, legs tuck up, right foot steps on, stand |
+| `rifleVault` | 19 | 0.6 | no | | | (no longer played) speed vault: left hand on the top, legs swing over on the right, back into the sprint |
 | `rifleWallKick` | 13 | 0.4 | no | | | in the air: tuck, one leg drives off the wall, hang |
 | `rifleLand` | 11 | 0.333 | no | | | knees and hips soak up a hard landing |
 

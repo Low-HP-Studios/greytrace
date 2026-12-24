@@ -20,7 +20,7 @@ const speedKept = (height: number) =>
   lerp(1, MOVE.overKeepLeast, clamp((height - MOVE.overKeepFull) / (MOVE.overMax - MOVE.overKeepFull), 0, 1));
 
 /** A top too thin to stand on is only gone over across it: not along the whole length of a wall (metres). */
-const LONGEST_WAY_OVER = 4;
+const LONGEST_WAY_OVER = 4.5;
 
 export const gravityAt = (vy: number) => (vy > MOVE.peakV ? MOVE.gUp : vy > -MOVE.peakV ? MOVE.gPeak : MOVE.gDown);
 
