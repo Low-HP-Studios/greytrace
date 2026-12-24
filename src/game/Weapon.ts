@@ -592,7 +592,7 @@ export class WeaponSystem {
       return;
     }
     const t = nowMs >= reload.untilMs ? 1 : this.planProgress(reload, nowMs);
-    const { seats, opensAt } = reload.plan;
+    const { seats, opensAt, workedAt } = reload.plan;
     while (reload.kind !== 'action' && reload.seated < seats.length && t >= seats[reload.seated]) {
       const seat = seats[reload.seated];
       reload.seated += 1;
@@ -601,6 +601,10 @@ export class WeaponSystem {
     }
     if (opensAt !== null && t >= opensAt) {
       this.leftOpen[reload.slot] = true;
+    }
+    if (workedAt !== null && t >= workedAt) {
+      this.actionLeft[reload.slot] = false;
+      this.leftOpen[reload.slot] = false;
     }
     if (nowMs < reload.untilMs) {
       return;
@@ -630,10 +634,12 @@ export class WeaponSystem {
     if (!reload?.plan.stop || reload.skip) {
       return reload !== null;
     }
-    const { after, to } = reload.plan.stop;
+    const { stop } = reload.plan;
     const t = this.planProgress(reload, nowMs);
-    const from = after.find((moment) => moment >= t);
-    if (from === undefined || from >= to) {
+    const index = stop.after.findIndex((moment) => moment >= t);
+    const from = stop.after[index];
+    const to = stop.to[index];
+    if (index < 0 || from >= to) {
       return false;
     }
     reload.skip = { from, to };

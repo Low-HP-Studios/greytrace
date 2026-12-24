@@ -134,9 +134,11 @@ test("a reload stopped by a click goes on from where everything stands the same"
   for (const [name, plan] of all()) {
     if (!plan.stop) continue;
     found += 1;
-    const { after, to } = plan.stop;
+    const { after, to: ends } = plan.stop;
     assert.equal(after.length, plan.seats.length, name);
-    for (const from of after) {
+    assert.equal(ends.length, after.length, name);
+    for (const [i, from] of after.entries()) {
+      const to = ends[i];
       if (from >= to) continue;
       const a = pose();
       const b = pose();

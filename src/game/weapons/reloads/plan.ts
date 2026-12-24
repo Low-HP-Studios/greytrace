@@ -184,8 +184,10 @@ export type Plan = {
   seats: number[];
   /** Stopped after this, the bolt stands open. Null: the parts go back by themselves. */
   opensAt: number | null;
-  /** A click ends it early: from one of `after` (one per seat) it goes on at `to`, where everything stands the same. */
-  stop: { after: number[]; to: number } | null;
+  /** From here on nothing is left to do with the bolt or pump, though the reload goes on (the Breach). Null: only at the end. */
+  workedAt: number | null;
+  /** A click ends it early: from one of `after` (one per seat) it goes on at the `to` of the same place, where everything stands the same. */
+  stop: { after: number[]; to: number[] } | null;
   /** How the parts stand as it begins: so does a gun that needs this plan before it can fire. */
   start: PartPose;
 };
@@ -224,6 +226,7 @@ export class PlanBuilder {
       reach: [],
       seats: [],
       opensAt: null,
+      workedAt: null,
       stop: null,
       start: PARTS_AT_REST,
     };
@@ -315,8 +318,14 @@ export class PlanBuilder {
     return this;
   }
 
-  stop(after: number[], to: number) {
-    this.plan.stop = { after, to };
+  worked(t: number) {
+    this.plan.workedAt = t;
+    return this;
+  }
+
+  /** `to`: one for all of them, or one each. */
+  stop(after: number[], to: number | number[]) {
+    this.plan.stop = { after, to: typeof to === "number" ? after.map(() => to) : to };
     return this;
   }
 
