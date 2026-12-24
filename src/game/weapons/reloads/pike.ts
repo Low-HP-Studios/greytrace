@@ -14,7 +14,7 @@ import { held, MAG, NO_POSE, type Plan, PlanBuilder, type PlanNeed, SPARE, type 
 
 /** The times in the plans below are milliseconds of a reload this long. */
 const WRITTEN_FOR_MS = 2300;
-const INSPECT_MS = 3000;
+const INSPECT_MS = 3400;
 const DROP_M = 0.09;
 
 /** A straight pull, laid over bolt.wav (430 ms, from 120 ms after the shot): back at 60-180, forward 200-240. */
@@ -31,6 +31,10 @@ const HOLDING: FingerBends = {
 /** The thumb flat under the magazine's floor. */
 const THUMB_UP: FingerBends = {
   Thumb: [40, 16, 0, 2, 0], Index: [4, 20, 40, 26], Middle: [0, 34, 52, 32], Ring: [-2, 52, 60, 34], Pinky: [-6, 60, 62, 34],
+};
+/** Flat under the gun's left side. */
+const UNDER_FLANK: FingerBends = {
+  Thumb: [36, -2, 0, 2, 2], Index: [4, 4, 6, 4], Middle: [0, 5, 8, 4], Ring: [-2, 8, 10, 5], Pinky: [-6, 20, 30, 16],
 };
 const FROM_BELOW = { fingers: [-0.4, 0.3, 0.86], palm: [-0.34, 0.83, -0.45] } as const;
 
@@ -109,20 +113,24 @@ function tactical({ ms }: PlanNeed): Plan {
 }
 
 const PORT = held(-34, 5, 28, -0.09, 0.03, -0.055);
+/** Rolled on, the bolt open: the round in the port faces the player. */
+const CHAMBER = held(-80, 12, 38, -0.1, 0.077, -0.085);
+const CHAMBER_ON = held(-87, 14, 40, -0.102, 0.084, -0.077);
 const LEFT_SIDE = held(-9, 6, 50, -0.05, -0.012, -0.03);
 const LEFT_SIDE_ON = held(-13, 5, 46, -0.054, -0.008, -0.028);
 
-/** Back and forward in one line, then the slim left side. */
+/** Back in one line, a look at the round, home in one line; then the slim left side. */
 function inspect({ ms }: PlanNeed): Plan {
   const b = new PlanBuilder("inspect", ms, INSPECT_MS).inThirdPerson(0.55);
-  b.view(0, NO_POSE).view(b.at(190), COMING_BACK, 0.5).view(b.at(480), PORT).view(b.at(1330), PORT).view(b.at(1800), LEFT_SIDE).view(b.at(2430), LEFT_SIDE_ON).view(b.at(2940), NO_POSE)
-    .left(b.at(60), b.at(330), "carry").right(b.at(180), b.at(470), "handle", ROUND_THE_STOCK)
-    .thing(ROUND, 0, "hidden").thing(ROUND, b.at(560), "track").thing(ROUND, b.at(1220), "hidden")
-    .part("bolt", 0, 0, b.at(560), 0, b.at(690), 1, b.at(1110), 1, b.at(1190), 0)
-    .cue(b.at(630), "boltBack", { gain: 0.7 }).cue(b.at(1170), "boltForward", { gain: 0.85 })
-    .push(b.at(1182), held(-1, -2, 0, 0, -0.003, -0.012), 40, 180)
-    .right(b.at(1290), b.at(1520), "grip", ROUND_THE_STOCK);
-  return backToGrip(b, b.at(1400), b.at(1700)).done(b.at(2940));
+  b.view(0, NO_POSE).view(b.at(190), COMING_BACK, 0.5).view(b.at(480), PORT).view(b.at(640), PORT).view(b.at(1010), CHAMBER).view(b.at(1560), CHAMBER_ON)
+    .view(b.at(1710), CHAMBER_ON).view(b.at(2210), LEFT_SIDE).view(b.at(2830), LEFT_SIDE_ON).view(b.at(3340), NO_POSE)
+    .left(b.at(60), b.at(330), "carry").left(b.at(690), b.at(960), "flank").right(b.at(180), b.at(470), "handle", ROUND_THE_STOCK)
+    .thing(ROUND, 0, "hidden").thing(ROUND, b.at(560), "track").thing(ROUND, b.at(1620), "hidden")
+    .part("bolt", 0, 0, b.at(560), 0, b.at(690), 1, b.at(1510), 1, b.at(1590), 0)
+    .cue(b.at(630), "boltBack", { gain: 0.7 }).cue(b.at(1570), "boltForward", { gain: 0.85 })
+    .push(b.at(1582), held(-1, -2, 0, 0, -0.003, -0.012), 40, 180)
+    .right(b.at(1670), b.at(1900), "grip", ROUND_THE_STOCK);
+  return backToGrip(b, b.at(1800), b.at(2120)).done(b.at(3340));
 }
 
 export const pike: GunReload = {
@@ -133,6 +141,8 @@ export const pike: GunReload = {
     thumb: { at: [0.012, -0.014, 0.106], palm: FROM_BELOW, fingers: THUMB_UP },
     // Under the stock in front of the magazine, where the gun balances.
     carry: { at: [0, 0.05, 0.19], palm: { fingers: [-0.6, 0.3, 0.75], palm: [0.1, 1, -0.1] }, fingers: "open" },
+    // The gun lies on its left side in it.
+    flank: { at: [0.021, 0.07, 0.175], palm: { fingers: [0, 0.1, 1], palm: [-1, 0, 0] }, fingers: UNDER_FLANK },
     // From above, the knob in the bent fingers: the wrist stays straight.
     handle: {
       node: "part_bolt", tip: -1, beside: [-0.0082, -0.0057, -0.0286],

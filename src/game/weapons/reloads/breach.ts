@@ -173,14 +173,17 @@ function action({ ms }: PlanNeed): Plan {
     .done(b.at(476));
 }
 
-const PORT = held(-50, 8, 28, -0.06, 0.014, -0.06);
-const PORT_ON = held(-58, 10, 30, -0.062, 0.022, -0.05);
+/** The muzzle goes round first: rolled with it still ahead, the gun would come nearer to the face. */
+const TURNING = held(-30, 5, 34, -0.07, 0.002, -0.06);
+/** On its left side, so the opening and the shell in it face the player. */
+const PORT = held(-78, 13, 46, -0.1, 0.05, -0.08);
+const PORT_ON = held(-84, 15, 46, -0.1, 0.057, -0.076);
 const LEFT_SIDE = held(-8, 6, 44, -0.045, 0.002, -0.025);
 
 /** The opening turned up, the pump drawn halfway: there is one in. Then the clean left side. */
 function inspect({ ms }: PlanNeed): Plan {
   const b = new PlanBuilder("inspect", ms, INSPECT_MS).inThirdPerson(0.55);
-  return b.view(0, NO_POSE).view(b.at(480), PORT).view(b.at(820), PORT).view(b.at(1300), PORT_ON).view(b.at(1950), PORT_ON).view(b.at(2250), PORT)
+  return b.view(0, NO_POSE).view(b.at(290), TURNING, 0.7).view(b.at(580), PORT).view(b.at(820), PORT).view(b.at(1300), PORT_ON).view(b.at(1950), PORT_ON).view(b.at(2200), PORT)
     .view(b.at(2700), LEFT_SIDE).view(b.at(3130), LEFT_SIDE).view(b.at(3560), NO_POSE)
     .thing(FIRST, 0, "hidden").thing(FIRST, b.at(850), "track").thing(FIRST, b.at(2190), "hidden")
     .part("pump", 0, 0, b.at(860), 0, b.at(1230), 0.55, b.at(2030), 0.55, b.at(2170), 0)
