@@ -56,7 +56,7 @@ function CourseClockView({ course }: { course: LabHudState["course"] }) {
  * stands at, his speed, and what his last jump, bounce and slide came to.
  */
 export function LabHud() {
-  const { active, measured, stop, readout, course } = useLabHud();
+  const { active, stop, readout, course } = useLabHud();
   if (!active) return null;
   const { jump, bounce, slide } = readout;
   return (
@@ -66,30 +66,22 @@ export function LabHud() {
         <div className="lab-readout__stop">
           {stop ? <><b>{stop.number}</b>{stop.name}</> : "MOVEMENT LAB"}
         </div>
-        {measured
-          ? (
-            <dl>
-              <dt>Speed</dt>
-              <dd><span ref={setLabSpeedElement}>0.0</span> m/s</dd>
-              <dd className="lab-readout__note" />
-              <dt>Jump</dt>
-              <dd>{jump ? metres(jump.metres) : "-"}</dd>
-              <dd className="lab-readout__note">{jumpNote(jump)}</dd>
-              <dt>Bounce</dt>
-              <dd>{bounce ? `${Math.round(bounce.quality * 100)}%` : "-"}</dd>
-              <dd className="lab-readout__note">
-                {bounce ? (bounce.quality >= 1 ? "perfect" : `${bounce.lateS.toFixed(2)} s late`) + (bounce.high ? ", high" : "") : ""}
-              </dd>
-              <dt>Slide</dt>
-              <dd>{slide ? metres(slide.metres) : "-"}</dd>
-              <dd className="lab-readout__note">{slide ? (slide.pushed ? "with push" : "too soon, no push") : ""}</dd>
-            </dl>
-          )
-          : <p>
-              This lab is built for the new movement. {import.meta.env.DEV
-                ? "Open the page with ?move2 in the address."
-                : "This build does not have it yet."}
-            </p>}
+        <dl>
+          <dt>Speed</dt>
+          <dd><span ref={setLabSpeedElement}>0.0</span> m/s</dd>
+          <dd className="lab-readout__note" />
+          <dt>Jump</dt>
+          <dd>{jump ? metres(jump.metres) : "-"}</dd>
+          <dd className="lab-readout__note">{jumpNote(jump)}</dd>
+          <dt>Bounce</dt>
+          <dd>{bounce ? `${Math.round(bounce.quality * 100)}%` : "-"}</dd>
+          <dd className="lab-readout__note">
+            {bounce ? (bounce.quality >= 1 ? "perfect" : `${bounce.lateS.toFixed(2)} s late`) + (bounce.high ? ", high" : "") : ""}
+          </dd>
+          <dt>Slide</dt>
+          <dd>{slide ? metres(slide.metres) : "-"}</dd>
+          <dd className="lab-readout__note">{slide ? (slide.pushed ? "with push" : "too soon, no push") : ""}</dd>
+        </dl>
       </div>
     </div>
   );

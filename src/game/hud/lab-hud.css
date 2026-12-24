@@ -60,10 +60,6 @@
   font-weight: 500;
 }
 
-.lab-readout p {
-  margin: 0;
-}
-
 .lab-clock {
   position: absolute;
   top: 18px;
