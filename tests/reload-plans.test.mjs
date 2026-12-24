@@ -75,6 +75,8 @@ test("the hands only go to stations the gun has", () => {
   for (const [name, plan, , own] of all()) {
     // "mag" and "spare" are found on the model (weapons/reload-rig.ts).
     const known = new Set([GRIP, "mag", ...(own.spareMag ? ["spare"] : []), ...Object.keys(own.stations)]);
+    // A gun with such a station could not be built at all.
+    for (const station of Object.keys(own.stations)) assert.ok(!isPouch(station), `${name}: "${station}" is a pouch on the body`);
     const used = [...plan.left, ...plan.right].map(({ station }) => station);
     for (const { keys } of plan.things) for (const key of keys) if (key.mode === "hand") used.push(key.station);
     for (const station of used) assert.ok(known.has(station) || isPouch(station), `${name}: no station "${station}"`);
@@ -134,9 +136,11 @@ test("a reload stopped by a click goes on from where everything stands the same"
   for (const [name, plan] of all()) {
     if (!plan.stop) continue;
     found += 1;
-    const { after, to } = plan.stop;
+    const { after, to: ends } = plan.stop;
     assert.equal(after.length, plan.seats.length, name);
-    for (const from of after) {
+    assert.equal(ends.length, after.length, name);
+    for (const [i, from] of after.entries()) {
+      const to = ends[i];
       if (from >= to) continue;
       const a = pose();
       const b = pose();

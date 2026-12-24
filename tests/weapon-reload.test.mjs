@@ -125,7 +125,7 @@ test("an empty gun stopped with the magazine in only needs its action, and canno
   for (const id of GUNS) {
     const range = hold(id);
     range.shootTo(0);
-    range.until(() => range.ammo() > 0 && !(id === "breach" && range.ammo() < 5));
+    range.until(() => range.ammo() > 0);
     const full = range.ammo();
     range.away();
     assert.equal(range.ammo(), full, id);
@@ -136,8 +136,7 @@ test("an empty gun stopped with the magazine in only needs its action, and canno
     assert.equal(range.reload().kind, "action", id);
     assert.equal(range.reload().empty, true);
     assert.equal(range.ready(), false);
-    const { seats } = planOf(id, "empty", getWeapon(id).magazine);
-    const rest = (1 - seats.at(-1)) * wholeMs(id, getWeapon(id).magazine);
+    const rest = planOf(id, "action", getWeapon(id).magazine).ms;
     const took = range.until(range.ready);
     assert.ok(Math.abs(took - rest) <= 3 * FRAME_MS, `${id}: ${took} of ${rest}`);
     assert.equal(range.shots.length, before, `${id}: no shot before its action`);
@@ -185,6 +184,17 @@ test("a bolt that was opened stands open for the next reload", () => {
     range.until(() => range.reload().active);
     assert.equal(range.reload().open, false, `${id}: forgotten once it was closed`);
   }
+});
+
+test("a Breach whose pump is closed again needs nothing, however many shells are still to come", () => {
+  const range = hold("breach");
+  range.shootTo(0);
+  range.until(() => range.ammo() === 2);
+  range.away();
+  assert.equal(range.weapon.getNeed("slotA"), null);
+  range.back();
+  assert.equal(range.reload().active, false);
+  assert.equal(range.ready(), true);
 });
 
 test("the Breach counts shell by shell", () => {
