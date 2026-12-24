@@ -41,7 +41,7 @@ const STAND_UP_SECONDS = 0.1;
 const WALL_IN = 0.05;
 const WALL_OUT = 0.06;
 const CLIMB_IN = 0.05;
-const GUN_UP_IN = 0.055;
+const GUN_UP_IN = 0.075;
 const GUN_UP_OUT = 0.075;
 /** A kicked wall is under the foot this long, unless the leg is out before (seconds, metres from the hip). */
 const PUSH_SECONDS = 0.13;
@@ -80,7 +80,7 @@ const HURRY_BACK_SECONDS = 0.11;
 /** The hand that lets go goes on with the block for a moment (seconds). */
 const DRIFT_SECONDS = 0.03;
 /** A hand has at least this long for every metre of its way: at its fastest it does about 10 cm in 1/60 s. */
-const HAND_PACE = 0.26;
+const HAND_PACE = 0.25;
 /** On its way out the hand rises over the straight line (metres). */
 const REACH_LIFT = 0.06;
 const PALM_AHEAD = 1.7;
@@ -521,7 +521,7 @@ export class Parkour {
       targets.leftQuat.copy(_quat);
     }
     if (hand.phase === "back" && hand.t === 1) {
-      hand.seconds = Math.max(hand.seconds, targets.leftWrist.distanceTo(_plant) * HAND_PACE);
+      hand.seconds = Math.max(hand.seconds, targets.leftWrist.distanceTo(_plant) * HAND_PACE * 1.2);
     }
     const bow = hand.phase === "reach" ? Math.sin(Math.PI * gone) : 0;
     targets.leftWrist.lerp(_plant, share);
@@ -578,12 +578,15 @@ export class Parkour {
     }
     let seconds = Math.max(REACH_LEAST, wait);
     const hold = reach * HOLD_SHARE;
+    // Pulled up to, the edge comes down to his shoulder and he hardly nearer; else it goes by as he moves.
+    const pulls = view.over.active && this.edge.pull >= 0.5;
     for (let pass = 0; pass < 2; pass += 1) {
       // Where the edge is, seen from the shoulder, when the hand gets there.
-      _way.set(x - view.drawnVx * seconds, y - view.vy * seconds, z - view.drawnVz * seconds);
+      if (pulls) _way.set(x, Math.min(y, 0), z);
+      else _way.set(x - view.drawnVx * seconds, y - view.vy * seconds, z - view.drawnVz * seconds);
       const far = _way.length();
       // Too late for an edge he runs over: the hand stays on the gun.
-      if (far > hold && view.over.active && this.edge.pull < 0.5) return;
+      if (far > hold && view.over.active && !pulls) return;
       if (far > hold) _way.multiplyScalar(hold / far);
       const way = _way.add(shoulder).distanceTo(from) + hook * REACH_ROUND * 1.4;
       seconds = Math.max(seconds, way * HAND_PACE);

@@ -7,7 +7,7 @@ const RATES = [60, 144, 200];
 const SHARES = ["tuck", "drop", "climb", "wallFoot", "away", "gunUp"];
 
 const { Parkour } = await loadModule("/src/game/scene/runtime/parkour.ts");
-const { createArmChain } = await loadModule("/src/game/scene/runtime/arm-ik.ts");
+const { createArmChain, solveArmIK } = await loadModule("/src/game/scene/runtime/arm-ik.ts");
 const { createGunHandTargets } = await loadModule("/src/game/scene/runtime/weapon-stance.ts");
 const { MovementSim } = await loadModule("/src/sim/movement/movement-sim.ts");
 const { getLabStation, LAB_WORLD } = await loadModule("/src/sim/movement/lab.ts");
@@ -148,6 +148,55 @@ describe("parkour body and hand", () => {
       });
       // The trunk here does not lean over the edge, so some let go early.
       assert.ok(held > 0, `${id}: the right hand never got there`);
+    }
+  });
+
+  test("the hands do not jump when the gun is put away or drawn in the middle of a move", () => {
+    const pole = new THREE.Vector3(0, -1, 0);
+    const spot = new THREE.Vector3();
+    const other = new THREE.Vector3();
+    for (const id of ["O4", "O7", "T6"]) {
+      for (const swapAt of [2, 6, 12, 20, 1e9]) {
+        for (const first of [true, false]) {
+          const { skeleton, pose } = createArms();
+          const targets = createGunHandTargets();
+          const gun = {};
+          const last = [new THREE.Vector3(), new THREE.Vector3()];
+          const feet = new THREE.Vector3();
+          let moved = 0;
+          let frames = 0;
+          play(id, 60, (view, parkour) => {
+            if (parkour.active) moved += 1;
+            const armed = first === (moved < swapAt);
+            pose(view, parkour.cue.drop);
+            if (armed) {
+              // Held in front of the chest.
+              targets.hasLeft = true;
+              targets.leftWrist.set(view.x - 0.02, view.y + 1.2 - parkour.cue.drop, view.z - 0.32);
+              targets.rightWrist.set(view.x + 0.12, view.y + 1.15 - parkour.cue.drop, view.z - 0.15);
+              targets.leftQuat.identity();
+              targets.rightQuat.identity();
+              parkour.placeLeftHand(skeleton, targets, 1);
+              solveArmIK(skeleton.left, targets.leftWrist, targets.leftQuat, pole, 1, 0);
+              solveArmIK(skeleton.right, targets.rightWrist, targets.rightQuat, pole, 1, 0);
+            } else parkour.placeFreeArms(skeleton, targets, 1, 1);
+            parkour.keepHands(skeleton, armed ? gun : null, null);
+            [skeleton.left, skeleton.right].forEach((chain, i) => {
+              spot.setFromMatrixPosition(chain.hand.matrixWorld);
+              // On the edge a hand goes by as fast as he runs: seen from him or in the world, whichever is less.
+              const seen = other.copy(spot).sub(view).distanceTo(new THREE.Vector3().copy(last[i]).sub(feet));
+              const step = Math.min(seen, spot.distanceTo(last[i]));
+              if (frames > 0 && parkour.active) {
+                assert.ok(step < 0.145, `${id}, ${first ? "away" : "drawn"} at frame ${swapAt}: ${i ? "right" : "left"} hand ${step} m in one frame (${parkour.hand.phase})`);
+              }
+              last[i].copy(spot);
+            });
+            feet.set(view.x, view.y, view.z);
+            frames += 1;
+          });
+          assert.ok(moved > 12, id);
+        }
+      }
     }
   });
 

@@ -2751,7 +2751,12 @@ export const GameplayRuntime = forwardRef<
           if (motionPosing) tipShoulderToReach(stanceSkeleton, _gunHandTargets);
         }
       }
-      if (mover && motionPosing) playerMotion.parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
+      if (mover && motionPosing) {
+        const { parkour } = playerMotion;
+        parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
+        // Off a gun that is put away, but not off the edge.
+        stanceBlend.left = Math.max(stanceBlend.left, stanceBlend.right * parkour.handShare);
+      }
       // Third person, the rifle clips bend the elbows for their own hold; a made one sets them.
       const keepClipElbows = !madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance)
         ? displayedGun.stance === "heavy" ? 0.3 : 1
