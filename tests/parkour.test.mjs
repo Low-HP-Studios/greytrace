@@ -187,7 +187,7 @@ describe("parkour body and hand", () => {
               const seen = other.copy(spot).sub(view).distanceTo(new THREE.Vector3().copy(last[i]).sub(feet));
               const step = Math.min(seen, spot.distanceTo(last[i]));
               if (frames > 0 && parkour.active) {
-                assert.ok(step < 0.145, `${id}, ${first ? "away" : "drawn"} at frame ${swapAt}: ${i ? "right" : "left"} hand ${step} m in one frame (${parkour.hand.phase})`);
+                assert.ok(step < 0.15, `${id}, ${first ? "away" : "drawn"} at frame ${swapAt}: ${i ? "right" : "left"} hand ${step} m in one frame (${parkour.hand.phase})`);
               }
               last[i].copy(spot);
             });

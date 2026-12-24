@@ -41,7 +41,7 @@ const STAND_UP_SECONDS = 0.1;
 const WALL_IN = 0.05;
 const WALL_OUT = 0.06;
 const CLIMB_IN = 0.05;
-const GUN_UP_IN = 0.075;
+const GUN_UP_IN = 0.063;
 const GUN_UP_OUT = 0.075;
 /** A kicked wall is under the foot this long, unless the leg is out before (seconds, metres from the hip). */
 const PUSH_SECONDS = 0.13;
@@ -395,13 +395,22 @@ export class Parkour {
 
   /**
    * First person: how much of the pull that brings the gun within both arms' reach is left.
-   * Beside the shoulder at a wall there is nowhere to pull it to, and one on its way down to
-   * be put away (`lowered` 0-1) is out of the picture: it would only fly past his ribs.
+   * Upright beside the shoulder at a wall it needs none.
+   * One on its way down to be put away (`lowered` 0-1) is out of the picture: over a block,
+   * where his shoulders are low and behind him, it would only fly back past his ribs.
    */
   reachPull(lowered: number): number {
     const { gunUp, tuck, climb } = this.cue;
     const low = smoothstep(lowered);
-    return (1 - this.handShare) * (1 - gunUp * (1 - low)) ** 3 * (1 - low * Math.min(1, Math.max(tuck, climb)));
+    return (1 - this.handShare) * (1 - gunUp * (1 - low)) * (1 - low * Math.min(1, Math.max(tuck, climb)));
+  }
+
+  /**
+   * And how much of the slide for all that a reload does on the gun: the magazine of one that
+   * points up is far ahead, and pulled back for it the gun would go out behind the eye.
+   */
+  get reloadRoom(): number {
+    return (1 - this.cue.gunUp) ** 3;
   }
 
   /** Decides what the hand does; where it is comes with `placeLeftHand`. */

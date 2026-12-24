@@ -2743,6 +2743,8 @@ export const GameplayRuntime = forwardRef<
           (1 - controller.getAdsLerp()) * (mover ? playerMotion.parkour.reachPull(switchState.lowered) : 1),
           _gunHandTargets,
           playerMotion.enabled ? PEEK_MAX_PULL : Infinity,
+          undefined,
+          mover ? playerMotion.parkour.reloadRoom : 1,
         );
         // Aiming the gun cannot move: the hidden chest turns instead.
         // (A pistol of the new motion hangs from the chest: that stays as posed.)
