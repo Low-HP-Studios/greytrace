@@ -73,8 +73,7 @@ test("the kick is the gun's path, the same for every spray, with right to the ri
 
 test("every hip shot lands inside the ring the HUD draws, and they fill it", () => {
   for (const id of WEAPON_IDS.filter((id) => !getWeapon(id).pellets && id !== "grinder")) {
-    // The Tally's is as good as the same from the first shot to the last.
-    const ring = getWeapon(id).hipSettle?.ring ?? getWeapon(id).hipRing ?? { close: 1.8, middle: 3, far: 7 }[getWeapon(id).family];
+    const ring = getWeapon(id).hipRing ?? { close: 1.8, middle: 3, far: 7 }[getWeapon(id).family];
     for (const raised of [0, 0.5]) {
       let widest = 0;
       for (let shots = 0; shots < 500; shots += getWeapon(id).magazine) {
@@ -83,8 +82,9 @@ test("every hip shot lands inside the ring the HUD draws, and they fill it", () 
         assert.ok(Math.abs(drawn - ring * (1 - raised)) < 1e-9, `${id} draws ${drawn}`);
         for (const event of range.events) widest = Math.max(widest, event.direction.angleTo(camera.getWorldDirection(new THREE.Vector3())) / DEG);
       }
-      assert.ok(widest <= (getWeapon(id).hipRing ?? ring) * (1 - raised) + 1e-6, `${id}: ${widest}`);
-      assert.ok(widest > ring * (1 - raised) * 0.9, `${id}: ${widest}`);
+      assert.ok(widest <= ring * (1 - raised) + 1e-6, `${id}: ${widest}`);
+      // Without a ring every shot goes to the middle.
+      assert.ok(widest >= ring * (1 - raised) * 0.9, `${id}: ${widest}`);
     }
   }
 });

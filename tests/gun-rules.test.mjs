@@ -6,7 +6,8 @@ import { loadModule } from "../scripts/load-module.mjs";
 // The owner's numbers. If a test here fails, the game is wrong, not the test: only he changes them.
 const require = createRequire(import.meta.url);
 const settled = require("./settled/guns.cjs");
-const ownerChanges = require("./settled/owner-changes.json").changed;
+// What he saved, the newest last.
+const ownerChanges = ["owner-changes", "owner-changes-2"].map((name) => require(`./settled/${name}.json`).changed);
 const rules = await loadModule("/src/game/weapons/gun-rules.ts");
 const { WEAPON_CATALOG } = await loadModule("/src/game/weapons/catalog.ts");
 const { ownShape, shapedPath } = await loadModule("/src/game/tuning/recoil-shapes.ts");
@@ -16,13 +17,21 @@ const IDS = Object.keys(GUN_RULES);
 const near = (actual, expected, note) =>
   assert.ok(Math.abs(actual - expected) < 1e-9, `${note}: ${actual}, settled ${expected}`);
 
-test("each of the 64 values he saved is the game's, exactly", () => {
-  assert.equal(ownerChanges.length, 64);
-  for (const { key, rules: wanted } of ownerChanges) {
-    const gun = GUN_RULES[key.split(".")[0]];
+test("what he saved is the game's, exactly", () => {
+  assert.deepEqual(ownerChanges.map((changes) => changes.length), [64, 64]);
+  const saved = {};
+  for (const { key, rules: wanted } of ownerChanges.flat()) {
+    const [first, second] = key.split(".");
+    const id = first === "aimShare" ? second : first;
+    saved[id] = { ...saved[id], ...wanted };
+  }
+  // The ring is gone, and with it what it closed to.
+  delete saved.tally.hipSettle;
+  for (const [id, wanted] of Object.entries(saved)) {
+    const gun = GUN_RULES[id] ?? GUN_FAMILIES[id];
     // What a gun does not name because it is so by itself.
     const meant = { ...gun, damageFar: gun.damageFar ?? gun.damage, returnWaitMs: gun.returnWaitMs ?? (gun.burst ? 40 : undefined) };
-    for (const [entry, value] of Object.entries(wanted)) assert.deepEqual(meant[entry], value, `${key}: ${entry}`);
+    for (const [entry, value] of Object.entries(wanted)) assert.deepEqual(meant[entry], value, `${id}: ${entry}`);
   }
 });
 

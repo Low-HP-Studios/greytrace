@@ -1,4 +1,3 @@
-import { numbersOfFirstStorage } from "./first-numbers";
 import { numbersIn, type SavedNumbers, type TunedNumbers, type TuningBook } from "./values";
 
 export type SlotId = "A" | "B";
@@ -22,8 +21,6 @@ type Store = Pick<Storage, "getItem" | "setItem">;
 
 /** Each slot with every number it is played with. */
 const STORAGE_KEY = "greytrace.tuning.v2";
-/** Only the changes; it is read as long as there is no newer one, and left as it is. */
-const FIRST_STORAGE_KEY = "greytrace.tuning.v1";
 export const TODAY = "Today";
 const OWN = "Your own";
 const CHANGED = ", changed";
@@ -46,14 +43,13 @@ type StoredSlot = { name?: unknown; values?: unknown; all?: unknown };
 function readSaved(book: TuningBook, storage: Store | null): Pick<TunerState, "active" | "slots"> {
   const slots = { A: EMPTY, B: EMPTY };
   try {
-    const text = storage?.getItem(STORAGE_KEY);
-    const saved = JSON.parse(text ?? storage?.getItem(FIRST_STORAGE_KEY) ?? "{}") as Partial<Record<string, unknown>>;
+    const saved = JSON.parse(storage?.getItem(STORAGE_KEY) ?? "{}") as Partial<Record<string, unknown>>;
     for (const id of ["A", "B"] as const) {
       const { name, values, all } = (saved[id] ?? {}) as StoredSlot;
       const changed = Object.fromEntries(numbersIn(values));
       // A slot without changes is the game itself, whatever that is today.
       if (Object.keys(changed).length === 0) continue;
-      const changes = book.changesFor({ changed, all: text ? all : numbersOfFirstStorage(changed) });
+      const changes = book.changesFor({ changed, all });
       if (Object.keys(changes).length > 0) slots[id] = { values: changes, name: typeof name === "string" ? name : OWN };
     }
     return { active: saved.active === "B" ? "B" : "A", slots };

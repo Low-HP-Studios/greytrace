@@ -154,6 +154,9 @@ function gunGroups(id: WeaponId): TunedGroup[] {
   });
 
   const pelletGun = gun.pellets !== undefined;
+  /** At the first shot. Not `hipRingAt`: that one never goes below where the ring closes to, which is measured by this. */
+  const wholeRing = () => gun.hipRing ?? GUN_FAMILIES[family].hipRing;
+  const noRing = (numberOf: (key: string) => number) => numberOf(key("ring")) === 0;
   const bodyKey = key(pelletGun ? "pelletDamage" : "damage");
   const step = isStep(id);
   const lastShot = lastShotOf(id);
@@ -358,14 +361,12 @@ function gunGroups(id: WeaponId): TunedGroup[] {
           name: "Ring closes to", hint: "Its size late in a spray. 100: it stays as it is.",
           unit: "%", min: 10, max: 100, step: 1, dependsOn: [key("ring")],
           code: code("hipSettle", "hipRing"),
-          shown: () => hipRingAt(gun, 0) > 0,
-          get: () => {
-            const ring = hipRingAt(gun, 0);
-            return gun.hipSettle && ring > 0 ? (gun.hipSettle.ring / ring) * 100 : 100;
-          },
+          shown: () => wholeRing() > 0,
+          saysNothing: noRing,
+          get: () => (gun.hipSettle && wholeRing() > 0 ? (gun.hipSettle.ring / wholeRing()) * 100 : 100),
           set: (value) => {
             if (value >= 100) delete gun.hipSettle;
-            else gun.hipSettle = { ring: round(hipRingAt(gun, 0) * value / 100, 3), shots: gun.hipSettle?.shots ?? NEW_SETTLE_SHOTS };
+            else gun.hipSettle = { ring: round(wholeRing() * value / 100, 3), shots: gun.hipSettle?.shots ?? NEW_SETTLE_SHOTS };
           },
         },
         {
@@ -373,7 +374,8 @@ function gunGroups(id: WeaponId): TunedGroup[] {
           name: "Closed after", hint: "How many shots that takes.",
           unit: "shots", min: 1, max: 60, step: 1,
           code: code("hipSettle"),
-          shown: () => gun.hipSettle !== undefined,
+          shown: () => gun.hipSettle !== undefined && wholeRing() > 0,
+          saysNothing: noRing,
           get: () => gun.hipSettle?.shots ?? NEW_SETTLE_SHOTS,
           set: (value) => {
             if (gun.hipSettle) gun.hipSettle = { ...gun.hipSettle, shots: value };
