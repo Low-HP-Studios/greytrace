@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { LAB_COURSE } from "../../sim/movement/lab-course";
 import { gameNow } from "../game-clock";
 import type { LabReadout } from "../scene/lab/lab-meter";
 import { formatLabTime, type LabHudState, setLabSpeedElement, useLabHud } from "../scene/lab/lab-store";
+import { getPlaygroundHud, subscribePlaygroundHud } from "../scene/playground/playground-store";
 import "./lab-hud.css";
 
 const metres = (value: number) => `${value.toFixed(value < 3 ? 2 : 1)} m`;
@@ -53,16 +54,18 @@ function CourseClockView({ course }: { course: LabHudState["course"] }) {
 
 /**
  * The readout of the movement lab (internal content): the station the player
- * stands at, his speed, and what his last jump, bounce and slide came to.
+ * stands at, his speed, and what his last jump, bounce and slide came to. It
+ * gives its place to the open help list.
  */
 export function LabHud() {
   const { active, stop, readout, course } = useLabHud();
+  const helpOpen = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud).helpOpen;
   if (!active) return null;
   const { jump, bounce, slide } = readout;
   return (
     <div className="lab-hud">
       <CourseClockView course={course} />
-      <div className="lab-readout">
+      <div className="lab-readout" hidden={helpOpen}>
         <div className="lab-readout__stop">
           {stop ? <><b>{stop.number}</b>{stop.name}</> : "MOVEMENT LAB"}
         </div>
