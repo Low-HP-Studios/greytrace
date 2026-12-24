@@ -1044,10 +1044,13 @@ let _reloadSlide = 0;
 /**
  * On its way into a reload pose the gun comes out of the carry's pull, and
  * where that ends the pull would stop from one frame to the next: it follows
- * over this (seconds), less the nearer the gun is to its carry.
+ * over this (seconds), less the nearer the gun is to its carry. Only on the way
+ * in: on the way back it would come late and catch up all at once.
  */
-const RELOAD_PULL_SECONDS = 0.09;
-const _reloadPull = { on: false, value: 0, rate: new Float32Array(1) };
+const RELOAD_PULL_SECONDS = 0.05;
+/** Once the gun is in its pose the pull stops following late, over this (seconds). */
+const RELOAD_PULL_FADE = 0.08;
+const _reloadPull = { on: false, arrived: false, seconds: 0, value: 0, rate: new Float32Array(1) };
 
 /** The left wrist at one of the reload's stations on the gun, the parts at rest (the magazine: all the way out). */
 function stationWristAtRest(gun: LoadedGun, name: HandStation, scale: number, out: THREE.Vector3): boolean {
@@ -1128,8 +1131,13 @@ export function fitGunToReach(
       _reloadSlide = hold - pull;
     }
     pull += _reloadSlide * reload.weight;
+    if (!_reloadPull.on || reload.weight < 0.01) _reloadPull.arrived = false;
+    else if (reload.weight === 1) _reloadPull.arrived = true;
+    _reloadPull.seconds = _reloadPull.arrived
+      ? _reloadPull.seconds * Math.exp(-_stanceDt / RELOAD_PULL_FADE)
+      : RELOAD_PULL_SECONDS * reload.weight;
     if (_reloadPull.on) {
-      pull = smoothDamp(_reloadPull.value, pull, _reloadPull.rate, 0, RELOAD_PULL_SECONDS * reload.weight, _stanceDt);
+      pull = smoothDamp(_reloadPull.value, pull, _reloadPull.rate, 0, _reloadPull.seconds, _stanceDt);
     } else {
       _reloadPull.rate[0] = 0;
     }
