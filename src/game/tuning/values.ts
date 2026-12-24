@@ -70,6 +70,8 @@ export type TunedPreset = { name: string; hint: string; values: TunedNumbers };
 export type TuningTab = {
   id: string;
   name: string;
+  /** Its numbers do nothing on this page (`?move2` or not): not shown, but kept in slots and files. */
+  idle?: boolean;
   /** The objects its values write into. They are put back entry by entry, so a reset leaves no trace. */
   sources: readonly object[];
   groups: readonly TunedGroup[];

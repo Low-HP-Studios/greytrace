@@ -80,10 +80,39 @@ function fullSlide() {
 const heightLost = (speedLost: number) => (1 - (1 - speedLost) ** 2) * 100;
 const speedLost = (height: number) => 1 - Math.sqrt(1 - height / 100);
 
+// These move the view with the new movement too, so its tab has the same values.
+export const LANDING_VIEW: readonly TunedValue[] = [
+  {
+    key: "landDip", name: "View dip on landing", hint: "How far the view sinks when you land. 0: not at all.",
+    unit: "cm", min: 0, max: 20, step: 0.5, core: null,
+    get: () => live.landDipMax * 100,
+    set: (depth) => {
+      // Small and hard landings keep their difference.
+      live.landDipPerMps *= depth / 100 / live.landDipMax;
+      live.landDipMax = depth / 100;
+    },
+  },
+  one("landDipPeakS", 1000, {
+    key: "landDipTime", name: "Lowest point after", hint: "Lower: a quick knock. Higher: a soft, slow dip.",
+    unit: "ms", min: 30, max: 200, step: 5, core: null,
+  }),
+];
+
+export const CROUCH_VIEW: readonly TunedValue[] = [
+  one("crouchDownS", 2000, {
+    key: "crouchDown", name: "Going down", hint: "Time the view takes to get low. Lower: you duck at once.",
+    unit: "ms", min: 80, max: 800, step: 10, core: null,
+  }),
+  one("crouchUpS", 2000, {
+    key: "crouchUp", name: "Standing up", hint: "Time the view takes to get back up.",
+    unit: "ms", min: 80, max: 800, step: 10, core: null,
+  }),
+];
+
 export const MOVEMENT_TAB: TuningTab = {
   id: "movement",
-  // Its numbers do not move the player with `?move2`.
-  name: MOVE2 ? "Movement (old)" : "Movement",
+  name: "Movement",
+  idle: MOVE2,
   sources: [MOVEMENT_TUNING],
   groups: [
     {
@@ -214,20 +243,7 @@ export const MOVEMENT_TAB: TuningTab = {
           key: "airSpeedFloor", name: "Drift of a standing jump", hint: "The speed you can reach in the air after a jump from a stand.",
           unit: "m/s", min: 0, max: 6, step: 0.1, core: "airFloor",
         }),
-        {
-          key: "landDip", name: "View dip on landing", hint: "How far the view sinks when you land. 0: not at all.",
-          unit: "cm", min: 0, max: 20, step: 0.5, core: null,
-          get: () => live.landDipMax * 100,
-          set: (depth) => {
-            // Small and hard landings keep their difference.
-            live.landDipPerMps *= depth / 100 / live.landDipMax;
-            live.landDipMax = depth / 100;
-          },
-        },
-        one("landDipPeakS", 1000, {
-          key: "landDipTime", name: "Lowest point after", hint: "Lower: a quick knock. Higher: a soft, slow dip.",
-          unit: "ms", min: 30, max: 200, step: 5, core: null,
-        }),
+        ...LANDING_VIEW,
       ],
     },
     {
@@ -296,16 +312,7 @@ export const MOVEMENT_TAB: TuningTab = {
     {
       id: "crouch",
       name: "Crouching view",
-      values: [
-        one("crouchDownS", 2000, {
-          key: "crouchDown", name: "Going down", hint: "Time the view takes to get low. Lower: you duck at once.",
-          unit: "ms", min: 80, max: 800, step: 10, core: null,
-        }),
-        one("crouchUpS", 2000, {
-          key: "crouchUp", name: "Standing up", hint: "Time the view takes to get back up.",
-          unit: "ms", min: 80, max: 800, step: 10, core: null,
-        }),
-      ],
+      values: CROUCH_VIEW,
     },
     {
       id: "over",

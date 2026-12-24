@@ -3,14 +3,15 @@ import { NEVER, SAME, say, since, within, type MoveInput, type MoveState } from 
 import { MOVE } from "./tuning";
 import { clamp, length, lerp, wallBeside, type MoveWorld } from "./world";
 
-/** The jump speed that lifts the feet this high: gravity 28 on the way up, 16 near the top. */
-const PEAK_HEIGHT = (MOVE.peakV * MOVE.peakV) / (2 * -MOVE.gPeak);
-const speedToRise = (height: number) =>
-  height <= 0
-    ? 0
-    : height <= PEAK_HEIGHT
-      ? Math.sqrt(2 * -MOVE.gPeak * height)
-      : Math.sqrt((height - PEAK_HEIGHT) * 2 * -MOVE.gUp + MOVE.peakV * MOVE.peakV);
+/** The jump speed that lifts the feet this high: `gUp` on the way up, `gPeak` near the top. */
+export function speedToRise(height: number): number {
+  if (height <= 0) return 0;
+  const peak = MOVE.peakV * MOVE.peakV;
+  const peakHeight = peak / (2 * -MOVE.gPeak);
+  return height <= peakHeight
+    ? Math.sqrt(2 * -MOVE.gPeak * height)
+    : Math.sqrt((height - peakHeight) * 2 * -MOVE.gUp + peak);
+}
 
 const findUsed = (state: MoveState, box: number, nx: number, nz: number): number => {
   for (let i = 0; i < state.usedCount; i += 1) {

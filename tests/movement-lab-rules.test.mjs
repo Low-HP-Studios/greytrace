@@ -7,6 +7,8 @@ import { at, box, worldOf } from "./movement-lab-sweeps.mjs";
 
 const { createRandom } = await loadModule("/src/sim/random.ts");
 const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
+const { NEW_MOVEMENT_TAB } = await loadModule("/src/game/tuning/new-movement-values.ts");
+const { TuningBook } = await loadModule("/src/game/tuning/values.ts");
 const { LAB_WORLD } = await loadModule("/src/sim/movement/lab.ts");
 const { findEvent, highest, last, play, slowest } = await loadModule("/src/sim/movement/lab-run.ts");
 const { createInput, createState, placeState } = await loadModule("/src/sim/movement/state.ts");
@@ -165,7 +167,7 @@ test("a spawn forgets everything", () => {
 });
 
 /** What gravity adds to a fall from one tick to the next (metres). */
-const FALL_MORE = -MOVE.gDown / 120 / 120;
+const fallMore = () => -MOVE.gDown / 120 / 120;
 /**
  * How much farther the feet went down in a tick than a fall takes them. `fell`: the fall of the tick
  * before; going over a top it is the one the body came with, so the next `fell` is given back too.
@@ -173,7 +175,7 @@ const FALL_MORE = -MOVE.gDown / 120 / 120;
 function pull(from, to, fell) {
   const falls = Math.max(0, from.y - to.y);
   const onFoot = from.mode === "ground" || from.mode === "slide";
-  return { more: onFoot ? 0 : falls - fell - FALL_MORE, fell: to.mode === "over" ? Math.max(fell, falls) : falls };
+  return { more: onFoot ? 0 : falls - fell - fallMore(), fell: to.mode === "over" ? Math.max(fell, falls) : falls };
 }
 /** The most of that in a run (metres), and where. */
 function pulledDown({ rows }) {
@@ -274,7 +276,7 @@ test("nobody is thrown on over the middle of a thin top", () => {
 });
 
 /** Keys at random; what may never happen stops the test with the run and the tick. */
-function playAtRandom(world, runs, place) {
+function playAtRandom(world, runs, place, { fastest = MOVE.slideTop, longestOnWall = 1.6 } = {}) {
   let played = 0;
   for (let run = 0; run < runs; run += 1) {
     const random = createRandom(1000 + run);
@@ -312,15 +314,15 @@ function playAtRandom(world, runs, place) {
       stepMovement(world, state, input, 1 / 120);
       const where = `run ${run}, tick ${tick}, ${before.mode} to ${state.mode} at ${state.x}, ${state.y}, ${state.z}`;
       assert.ok(Number.isFinite(state.x + state.y + state.z + state.vx + state.vy + state.vz), `numbers: ${where}`);
-      assert.ok(Math.hypot(state.vx, state.vz) <= MOVE.slideTop + 1e-6, `speed: ${where}`);
-      assert.ok(Math.hypot(state.x - before.x, state.z - before.z) < (MOVE.slideTop + 0.5) / 120, `thrown: ${where}`);
+      assert.ok(Math.hypot(state.vx, state.vz) <= fastest + 1e-6, `speed: ${where}`);
+      assert.ok(Math.hypot(state.x - before.x, state.z - before.z) < (fastest + 0.5) / 120, `thrown: ${where}`);
       assert.ok(Math.abs(state.y - before.y) <= MOVE.dropDown + 1e-6, `up or down: ${where}`);
       const down = pull(before, state, fell);
       fell = down.fell;
       assert.ok(down.more < 0.01, `pulled down: ${where}, from ${before.y}`);
       for (let i = 0; i < state.events.count; i += 1) assert.notEqual(state.events.items[i].type, "fellOut", where);
       onWall = state.mode === "wall" ? onWall + 1 : 0;
-      assert.ok(onWall < 1.6 * 120, `hangs: ${where}`);
+      assert.ok(onWall < longestOnWall * 120, `hangs: ${where}`);
     }
   }
   return played;
@@ -328,6 +330,25 @@ function playAtRandom(world, runs, place) {
 
 test("random play on the lab never breaks a rule", () => {
   assert.ok(playAtRandom(LAB_WORLD, 400, (random) => ({ x: -45 + random() * 115, z: 14 + random() * 60 })) > 300);
+});
+
+/** On this page the tab is idle, so its sliders move only this test. */
+test("random play keeps the rules at both ends of every slider of the tuning menu", () => {
+  const book = new TuningBook([NEW_MOVEMENT_TAB]);
+  const place = (random) => ({ x: -45 + random() * 115, z: 14 + random() * 60 });
+  const ends = ["min", "max"].map((end) => Object.fromEntries([...book.byKey].map(([key, value]) => [key, value[end]])));
+  try {
+    for (const changed of ends) {
+      book.apply(book.cleanAll(changed));
+      const limits = {
+        fastest: Math.max(MOVE.slideTop, MOVE.sprint * MOVE.handsFree + MOVE.boostOver),
+        longestOnWall: 0.2 + MOVE.kickEndS + MOVE.reachWaitS + MOVE.climbFeet / MOVE.climbTo + 0.3,
+      };
+      assert.ok(playAtRandom(LAB_WORLD, 60, place, limits) > 40);
+    }
+  } finally {
+    book.apply({});
+  }
 });
 
 test("random play on the game's own range never breaks a rule", () => {

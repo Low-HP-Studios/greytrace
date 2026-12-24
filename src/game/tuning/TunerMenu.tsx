@@ -22,7 +22,7 @@ type TunerMenuProps = {
 export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
   const state = useSyncExternalStore(tuner.subscribe, tuner.get);
   const { open, active, slots, blind, undo } = state;
-  const { tabs } = tuner.book;
+  const tabs = tuner.book.tabs.filter(({ idle }) => !idle);
   const slot = slots[active];
   const [tabId, setTabId] = useState(tabs[0].id);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set(tabs.map((tab) => tab.groups[0].id)));
@@ -47,7 +47,8 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
 
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const filtering = words.length > 0 || changedOnly;
-  const shownTabs = filtering ? tabs : tabs.filter(({ id }) => id === tabId);
+  // A change on an idle tab still counts in the slot, so it can be found and taken out.
+  const shownTabs = changedOnly ? tuner.book.tabs : filtering ? tabs : tabs.filter(({ id }) => id === tabId);
   /** Other guns only show what is changed on them, or when the search names them. */
   const isAbout = ({ gun }: TunedGroup) => {
     if (gun === undefined || gun === gunId || changedOnly) return true;
@@ -155,7 +156,7 @@ export function TunerMenu({ tuner, onPlay }: TunerMenuProps) {
                   >
                     <option value="" disabled>Load into {active}</option>
                     <option value="today">{TODAY}</option>
-                    {tabs.map((tab) => (
+                    {tabs.filter((tab) => tab.presets.length > 0).map((tab) => (
                       <optgroup key={tab.id} label={tab.name}>
                         {tab.presets.map((preset) => (
                           <option key={preset.name} value={`preset:${presets.indexOf(preset)}`} title={preset.hint}>

@@ -5,6 +5,10 @@ import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { MOVEMENT_TUNING: numbers } = await loadModule("/src/game/movement.ts");
+const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
+const { LAB_WORLD } = await loadModule("/src/sim/movement/lab.ts");
+const { LAB_AT_START, play } = await loadModule("/src/sim/movement/lab-run.ts");
+const { fullNewSlide } = await loadModule("/src/game/tuning/new-movement-values.ts");
 const { TuningBook } = await loadModule("/src/game/tuning/values.ts");
 const { TUNING_TABS } = await loadModule("/src/game/tuning/tabs.ts");
 const { createTuner } = await loadModule("/src/game/tuning/tuner-store.ts");
@@ -20,6 +24,7 @@ const { ownShape } = await loadModule("/src/game/tuning/recoil-shapes.ts");
 const ownerChanges = JSON.parse(await readFile(new URL("./settled/owner-changes.json", import.meta.url), "utf8")).changed;
 
 const before = structuredClone(numbers);
+const moveBefore = structuredClone(MOVE);
 const gunsBefore = structuredClone([WEAPON_CATALOG, GUN_FAMILIES, TARGET_RULES]);
 const book = new TuningBook(TUNING_TABS);
 const values = [...book.byKey.values()];
@@ -46,6 +51,7 @@ test("a value goes in and comes back, and a reset leaves no trace", () => {
     }
     book.apply({});
     assert.deepEqual(numbers, before, key);
+    assert.deepEqual(MOVE, moveBefore, key);
     assert.deepEqual([WEAPON_CATALOG, GUN_FAMILIES, TARGET_RULES], gunsBefore, key);
   }
 });
@@ -79,6 +85,37 @@ test("a jump keeps its height when only the pull changes", () => {
   book.apply({ gravityUp: 40 });
   near(byKey("jumpHeight").get(), book.todayOf("jumpHeight"), 1e-9, "height");
   assert.ok(numbers.jumpSpeed > before.jumpSpeed);
+});
+
+test("the new movement plays the tuned numbers", () => {
+  const sprintOn = (seconds, keys = {}) => play(
+    { ...LAB_WORLD, boxes: [], ramps: [], circles: [] },
+    { start: LAB_AT_START(0, 0), maxS: seconds, drive: (_, t) => ({ w: true, shift: true, yaw: 0, ...(typeof keys === "function" ? keys(t) : keys) }) },
+  ).rows;
+  const fastest = (rows) => Math.max(...rows.map(({ v }) => v));
+  const jumpAt2 = (t) => ({ w: false, shift: false, jump: t > 1 && t < 1.05 });
+  const highest = (rows) => Math.max(...rows.map(({ y }) => y)) - rows[0].y;
+  near(fastest(sprintOn(3)), 8.6, 0.01, "sprint");
+  near(highest(sprintOn(3, jumpAt2)), byKey("move2.jumpHeight").get(), 0.02, "jump");
+  book.apply({ "move2.sprint": 9.5, "move2.jumpHeight": 1.5, "move2.gUp": 40 });
+  near(fastest(sprintOn(3)), 9.5, 0.01, "tuned sprint");
+  near(highest(sprintOn(3, jumpAt2)), 1.5, 0.03, "tuned jump");
+  near(byKey("move2.jumpHeight").get(), 1.5, 1e-9, "the height stays when the pull changes");
+  // What the menu says about a slide is what a slide does.
+  for (const changed of [{}, { "move2.boost": 4.5, "move2.earlyS": 0.8 }, { "move2.slideBase": 8 }]) {
+    book.apply(changed);
+    const rows = sprintOn(7, (t) => ({ crouch: t > 2 }));
+    const slide = rows.filter(({ mode }) => mode === "slide");
+    assert.ok(slide.length > 10, "it slides");
+    near(fastest(rows), 8.6 + (changed["move2.boost"] ?? 3), 0.1, "push");
+    near(slide[slide.length - 1].t - slide[0].t, fullNewSlide().time, 0.05, JSON.stringify(changed));
+  }
+});
+
+test("each page shows the tab of its own movement", () => {
+  assert.deepEqual(TUNING_TABS.filter(({ idle }) => !idle).map(({ id }) => id), ["movement", "guns"]);
+  const groups = TUNING_TABS.flatMap(({ groups }) => groups.filter(({ gun }) => !gun).map(({ id }) => id));
+  assert.equal(new Set(groups).size, groups.length, "folds go by the group's id");
 });
 
 test("the new design changes what it should and nothing by accident", () => {
