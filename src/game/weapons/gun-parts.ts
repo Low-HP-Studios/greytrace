@@ -42,7 +42,7 @@ const GUN_PART_PROFILES: Partial<Record<WeaponId, Partial<GunPartProfile>>> = {
   // Ejection port 96-166 mm, carrier 64-178 mm.
   forge: { boltTravel: 0.045, handTravel: 0.07 },
   // Charging slot 90-150 mm, knob at 142: about 47 mm free.
-  viper: { boltTravel: 0.032 },
+  viper: { boltTravel: 0.032, handTravel: 0.044 },
   hush: { boltTravel: 0.032 },
   // Port 112-172 mm, charging slot 100-190 mm.
   tally: { boltTravel: 0.045 },
