@@ -1,48 +1,42 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { gameNow } from "../game-clock";
 import { type PlaygroundAreaId, SECTION_LIGHT, VISIBLE_PLAYGROUND_AREAS } from "../scene/playground/layout";
 import {
   BOT_DIFFICULTIES,
   BOT_SPEEDS,
-  formatCourseTime,
   getPlaygroundHud,
   subscribePlaygroundHud,
 } from "../scene/playground/playground-store";
+import type { ControlBindings } from "../types";
+import { KeyPrint } from "./KeyPrint";
 import "./playground-hud.css";
 
 /**
- * Playground overlay: the course timer (start/checkpoints/finish, best time;
- * internal content only), short toasts, and the help list (H): which areas are
- * on, the gun picker and bot settings.
- * Reads the playground store; the running timer ticks on its own animation
- * frame.
+ * Playground overlay: short toasts, and the help list (H): which areas are on,
+ * the moves nobody would look for, the gun rack, the key to inspect the gun and
+ * the bot settings. Reads the playground store.
  */
+
+type HelpMove = { keys: readonly (keyof ControlBindings)[]; text: string; onlyIn?: PlaygroundAreaId };
+const MOVES: readonly HelpMove[] = [
+  { keys: ["sprint", "crouch"], text: "Slide" },
+  { keys: ["jump"], text: "Climb over low cover, or sprint at it" },
+  { keys: ["jump"], text: "Wall jump, as you touch a wall" },
+  // The high blocks of the other areas are closed for it (`noClimb`).
+  { keys: ["moveForward"], text: "Climb a high block: hold it in the air", onlyIn: "lab" },
+];
 
 /** Same colours as the plates in the world: lit while the area is on. */
 const DOT_OFF = "#5b636d";
 
 function areaState(id: PlaygroundAreaId, sections: { range: boolean; bots: boolean; drones: boolean }) {
-  if (id === "course") return null;
+  if (id === "lab") return null;
   return sections[id] ? "on" : "off";
 }
-export function PlaygroundHud() {
-  const hud = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud);
-  const timeRef = useRef<HTMLSpanElement>(null);
-  const [, forceToastRefresh] = useState(0);
-  const course = hud.course;
 
-  useEffect(() => {
-    if (course.status !== "running") return;
-    let frame = 0;
-    const tick = () => {
-      if (timeRef.current) {
-        timeRef.current.textContent = formatCourseTime(gameNow() - course.startMs);
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    tick();
-    return () => cancelAnimationFrame(frame);
-  }, [course.startMs, course.status]);
+export function PlaygroundHud({ keybinds }: { keybinds: ControlBindings }) {
+  const hud = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud);
+  const [, forceToastRefresh] = useState(0);
 
   // Hide the toast when it expires.
   const toast = hud.toast;
@@ -59,38 +53,12 @@ export function PlaygroundHud() {
 
   return (
     <div className="pg-hud" aria-live="polite">
-      {course.status !== "idle"
-        ? (
-          <div className="pg-hud__course">
-            <span className="pg-hud__label">
-              {course.status === "ready" ? "Course: go" : course.status === "finished" ? "Finish" : "Course"}
-            </span>
-            {course.status === "running"
-              ? <span key="running" ref={timeRef} className="pg-hud__time" />
-              : (
-                <span
-                  key="static"
-                  className={`pg-hud__time${course.status === "finished" && course.newBest ? " pg-hud__time--best" : ""}`}
-                >
-                  {course.status === "finished" && course.lastMs !== null
-                    ? formatCourseTime(course.lastMs)
-                    : formatCourseTime(0)}
-                </span>
-              )}
-            <span className="pg-hud__meta">
-              {course.status === "running" ? `CP ${course.checkpoint}/${course.checkpointCount}  ·  ` : ""}
-              {course.status === "finished" && course.newBest ? "New best" : `Best ${course.bestMs !== null ? formatCourseTime(course.bestMs) : "--"}`}
-            </span>
-          </div>
-        )
-        : null}
-
       {toastVisible ? <div key={toast.id} className="pg-hud__toast">{toast.text}</div> : null}
 
       {hud.helpOpen
         ? (
           <div className="pg-hud__help pg-hud__help--open">
-            <div className="pg-hud__help-title">Playground</div>
+            <div className="pg-hud__help-title">Help</div>
             <div className="pg-hud__note">Walk along the firing line to change areas. Entering one turns it on, leaving turns it off. Shoot its plate to switch it by hand.</div>
             {VISIBLE_PLAYGROUND_AREAS.map((area) => {
               const state = areaState(area.id, hud.sections);
@@ -105,10 +73,25 @@ export function PlaygroundHud() {
                 </div>
               );
             })}
+            {MOVES.filter(({ keys, onlyIn }) => keys.every((key) => keybinds[key] !== "") && (!onlyIn || onlyIn === hud.area))
+              .map(({ keys, text }) => (
+                <div key={text} className="pg-hud__row">
+                  {keys.map((key) => <span key={key} className="pg-hud__key"><KeyPrint code={keybinds[key]} /></span>)}
+                  {text}
+                </div>
+              ))}
             <div className="pg-hud__row">
               <span className="pg-hud__key">B</span>
-              Pick guns
+              Guns
             </div>
+            {keybinds.inspect === ""
+              ? null
+              : (
+                <div className="pg-hud__row">
+                  <span className="pg-hud__key"><KeyPrint code={keybinds.inspect} /></span>
+                  Inspect gun
+                </div>
+              )}
             <div className="pg-hud__row">
               <span className="pg-hud__key">N</span>
               Bot difficulty: {BOT_DIFFICULTIES[hud.botDifficulty].label}
@@ -123,10 +106,14 @@ export function PlaygroundHud() {
           </div>
         )
         : (
-          <div className="pg-hud__help">
+          <div className="pg-hud__help pg-hud__help--closed">
+            <div className="pg-hud__row">
+              <span className="pg-hud__key">B</span>
+              Guns
+            </div>
             <div className="pg-hud__row">
               <span className="pg-hud__key">H</span>
-              Areas and keys
+              Help
             </div>
           </div>
         )}

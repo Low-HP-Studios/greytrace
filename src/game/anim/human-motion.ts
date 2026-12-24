@@ -3,6 +3,7 @@ import { Air, Landing } from "./air";
 import { createEased, easeTowards, setEased, smoothstep } from "./ease";
 import { cycleSeconds, type Gait, GaitLegs, gaitTrunk, type Heading, lack } from "./gait";
 import { copyGait, createGait, mixGait } from "./gait-presets";
+import { applyParkour, type ParkourCue } from "./parkour";
 import { footDepth, type HumanBody, rollAnkle, softLegReach } from "./human-body";
 import { createHumanPose, type HumanPose } from "./human-pose";
 import { PoseBlend, type Slip } from "./pose-blend";
@@ -40,6 +41,8 @@ export type HumanMotionInput = {
   firstPerson: boolean;
   /** 0 a gun with a stock, 1 a pistol. Already eased. */
   pistol: number;
+  /** Over cover, up a ledge, off a wall; its shares are eased by who fills it in. */
+  parkour?: ParkourCue | null;
 };
 
 export type HumanMode = "stand" | "move" | "air" | "slide";
@@ -233,6 +236,11 @@ export class HumanMotion {
     return this.mode === "move" ? cycleSeconds(this.gait, this.heading.speed) : IDLE_SECONDS;
   }
 
+  /** The foot in front in the last jump or run off an edge, 0 left. */
+  get leadFoot(): 0 | 1 {
+    return this.air.lead;
+  }
+
   /** Forgets everything: the next update stands in its pose at once. */
   reset(): void {
     this.phase = 0;
@@ -304,6 +312,7 @@ export class HumanMotion {
     this.listen(planted, was);
     this.landing.update(dt);
     this.landing.apply(this.pose, lerp(1, PISTOL_FOLD, input.pistol));
+    if (input.parkour) applyParkour(this.body, this.pose, input.parkour, input.pistol, input.firstPerson);
     this.keepKneesSoft();
     this.fresh = false;
     this.body.setPistol(input.pistol > 0.5);

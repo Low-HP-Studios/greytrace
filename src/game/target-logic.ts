@@ -7,7 +7,7 @@ import {
   TARGET_CHARACTER_MODEL_URL,
 } from "./boot-assets";
 import { getFarModelUrls } from "./characters";
-import type { TargetColor, TargetState } from "./types";
+import { TARGET_HEALTH, type TargetColor, type TargetState } from "./types";
 import {
   type CharacterModelOverride,
   normalizeBoneName,
@@ -166,8 +166,8 @@ export function createDefaultTargets(): TargetState[] {
     radius: TARGET_COLLISION_RADIUS,
     hitUntil: 0,
     disabled: false,
-    hp: 100,
-    maxHp: 100,
+    hp: TARGET_HEALTH,
+    maxHp: TARGET_HEALTH,
   }));
 }
 

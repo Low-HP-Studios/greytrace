@@ -122,7 +122,7 @@ export function GraphicsTab({
       </MenuSection>
       <MenuSection
         title="Visibility"
-        blurb="Pick the colour you spot fastest. Purple or blue can help if red is hard for you to see."
+        blurb="Pick the target colour you spot fastest. Purple or blue can help if red is hard for you to see."
       >
         <ChoiceRow
           label="Target colour"
@@ -131,6 +131,12 @@ export function GraphicsTab({
           options={TARGET_COLOR_OPTIONS}
           onChange={(targetColor) =>
             setSettings((prev) => ({ ...prev, targetColor }))}
+        />
+        <SwitchRow
+          label="Stance sign"
+          hint="A small figure at the bottom left shows if you stand, walk, run, crouch or slide."
+          checked={hudPanels.stanceSign}
+          onChange={(stanceSign) => setHudPanels((prev) => ({ ...prev, stanceSign }))}
         />
       </MenuSection>
       <MenuSection

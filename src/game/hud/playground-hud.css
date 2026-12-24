@@ -1,49 +1,14 @@
+@import './hud-base.css';
+
 .pg-hud {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  color: rgba(255, 255, 255, 0.94);
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  font-stretch: 88%;
+  font-variant-numeric: tabular-nums lining-nums;
   z-index: 5;
-}
-
-.pg-hud__course {
-  position: absolute;
-  top: 18px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  padding: 8px 16px;
-  border-radius: 8px;
-  background: rgba(10, 14, 20, 0.66);
-  border-top: 3px solid #2ec4ff;
-}
-
-.pg-hud__label {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  opacity: 0.75;
-}
-
-.pg-hud__time {
-  font-size: 30px;
-  font-weight: 800;
-  line-height: 1;
-  min-width: 5.2ch;
-}
-
-.pg-hud__time--best {
-  color: #7ef0b0;
-}
-
-.pg-hud__meta {
-  font-size: 13px;
-  opacity: 0.8;
 }
 
 .pg-hud__toast {
@@ -52,8 +17,7 @@
   left: 50%;
   transform: translateX(-50%);
   padding: 6px 14px;
-  border-radius: 6px;
-  background: rgba(10, 14, 20, 0.62);
+  background: var(--gt-hud-ground);
   font-size: 18px;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -65,27 +29,27 @@
   position: absolute;
   left: 22px;
   top: 22px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: rgba(10, 14, 20, 0.62);
-  font-size: 13px;
+  padding: 0.55em 0.9em;
+  background: var(--gt-hud-ground);
+  /* Grows with the screen like the gun block; everything in it is in em. */
+  font-size: max(13px, calc(0.95 * var(--gt-u)));
   line-height: 1.55;
   transition: opacity 0.12s;
 }
 
+.pg-hud__help--closed {
+  display: flex;
+  gap: 1.1em;
+}
+
 .pg-hud__help--open {
-  min-width: 230px;
+  width: 21em;
 }
 
 @media (max-width: 900px) {
   .pg-hud__help {
     left: 10px;
     top: 10px;
-  }
-
-  /* No room beside the course timer: stand under it. */
-  .pg-hud__course ~ .pg-hud__help {
-    top: 74px;
   }
 }
 
@@ -95,7 +59,7 @@
 }
 
 .pg-hud__help-title {
-  font-size: 11px;
+  font-size: max(12px, 0.85em);
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -106,7 +70,7 @@
 .pg-hud__row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.6em;
 }
 
 .pg-hud__row--here {
@@ -115,40 +79,41 @@
 
 .pg-hud__key {
   display: inline-block;
-  min-width: 18px;
-  padding: 0 4px;
-  border-radius: 4px;
+  flex: none;
+  min-width: 1.6em;
+  padding: 0 0.35em;
   background: rgba(255, 255, 255, 0.16);
-  font-size: 11px;
+  font-size: max(12px, 0.85em);
   font-weight: 700;
+  /* Lower than a row, or the caps of two rows touch. */
+  line-height: 1.35;
   text-align: center;
+  white-space: nowrap;
 }
 
 .pg-hud__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
+  width: 0.6em;
+  height: 0.6em;
   flex: none;
 }
 
 .pg-hud__note {
-  max-width: 250px;
-  margin-bottom: 4px;
-  font-size: 12px;
+  margin-bottom: 0.35em;
+  font-size: max(12px, 0.92em);
   line-height: 1.35;
   opacity: 0.78;
 }
 
 .pg-hud__row--plain {
-  padding-left: 26px;
-  font-size: 12px;
+  padding-left: 2.1em;
+  font-size: max(12px, 0.92em);
   opacity: 0.78;
 }
 
 .pg-hud__state {
   margin-left: auto;
-  padding-left: 12px;
-  font-size: 10px;
+  padding-left: 1em;
+  font-size: max(12px, 0.8em);
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;

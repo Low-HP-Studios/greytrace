@@ -77,6 +77,9 @@ const FOOTSTEP_BUFFER_KEYS: readonly FootstepBufferKey[] = [
   'footstepRight',
   'footstepSometimes',
 ];
+/** The same sounds for a slide without the push. */
+const PLAIN_SLIDE = { rate: 0.8, lowpassHz: 620, volume: 0.7, fadeFromS: 0.22, lastsS: 0.6 };
+
 const SLIDE_BUFFER_KEYS: readonly SlideBufferKey[] = [
   'slide1',
   'slide2',
@@ -362,7 +365,8 @@ export class AudioManager {
     void this.prepareBuffer('crouchEnter');
   }
 
-  playSlide() {
+  /** `pushed`: with the push of a fresh slide; without it the sound is duller, softer and shorter. */
+  playSlide(pushed = true) {
     if (
       !this.context ||
       this.context.state !== 'running' ||
@@ -381,18 +385,24 @@ export class AudioManager {
       if (buffer) {
         const source = this.context.createBufferSource();
         source.buffer = buffer;
-        source.playbackRate.value = 0.95 + Math.random() * 0.08;
+        source.playbackRate.value = (pushed ? 0.95 : PLAIN_SLIDE.rate) + Math.random() * 0.08;
         const gain = this.context.createGain();
         const tone = this.context.createBiquadFilter();
         tone.type = 'lowpass';
-        tone.frequency.value = 1600;
-        gain.gain.value = 0.95 * this.slideFileGains[slideKey];
+        tone.frequency.value = pushed ? 1600 : PLAIN_SLIDE.lowpassHz;
+        const volume = (pushed ? 0.95 : PLAIN_SLIDE.volume) * this.slideFileGains[slideKey];
+        gain.gain.value = volume;
         source.connect(tone);
         tone.connect(gain);
         gain.connect(this.footstepGain);
         const now = this.context.currentTime;
         source.start(now);
-        source.stop(now + source.buffer.duration);
+        if (pushed) source.stop(now + source.buffer.duration);
+        else {
+          gain.gain.setValueAtTime(volume, now + PLAIN_SLIDE.fadeFromS);
+          gain.gain.linearRampToValueAtTime(0, now + PLAIN_SLIDE.lastsS);
+          source.stop(now + PLAIN_SLIDE.lastsS);
+        }
         if (AUDIO_DEBUG) {
           this.slideDebugCounter += 1;
           if (this.slideDebugCounter % 6 === 0) {
@@ -527,13 +537,14 @@ export class AudioManager {
 
   /**
    * One trigger shot of this gun with its own sound set and extras. Falls back
-   * to the generic `playGunshot(kind)` until the set has loaded.
+   * to the generic `playGunshot(kind)` until the set has loaded. `worksAction`:
+   * the bolt or pump follows (not after the last round, where the reload works it).
    */
-  playGunShot(id: WeaponId, kind: WeaponKind) {
+  playGunShot(id: WeaponId, kind: WeaponKind, worksAction = true) {
     if (!this.context || this.context.state !== 'running' || !this.gunGain) {
       return;
     }
-    if (this.gunSounds?.playShot(id)) {
+    if (this.gunSounds?.playShot(id, worksAction)) {
       return;
     }
     void this.gunSounds?.preload(id);
@@ -575,11 +586,11 @@ export class AudioManager {
    * nothing when the gun's family has no file for the cue or its set is not
    * loaded yet (that starts the load).
    */
-  playReloadCue(id: WeaponId, cue: ReloadCue) {
+  playReloadCue(id: WeaponId, cue: ReloadCue, gain = 1, rate = 1) {
     if (!this.context || this.context.state !== 'running' || !this.gunSounds) {
       return;
     }
-    if (this.gunSounds.playReloadCue(id, cue)) {
+    if (this.gunSounds.playReloadCue(id, cue, gain, rate)) {
       return;
     }
     if (!this.gunSounds.has(id)) {
@@ -1041,8 +1052,8 @@ export class AudioManager {
   }
 
   /**
-   * Synthesized playground cues (no sound files): course checkpoint, finish
-   * and fall, a drone breaking apart (a short crackle and falling chirp), a
+   * Synthesized playground cues (no sound files): checkpoint, finish and a
+   * missed gate of the lab's course, a drone breaking apart (a short crackle and falling chirp), a
    * section powering up or down (a rising or falling sweep) and an option
    * plate click.
    */

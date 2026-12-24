@@ -77,7 +77,7 @@ const LOOK_AHEAD = 0.2;
 const LOOK_GROWTH = 1.5;
 /** A turn of the mouse goes on no further than this (radians). */
 const MOST_TURN = THREE.MathUtils.degToRad(50);
-/** The player's own body: as wide as PLAYER_RADIUS, up to its knees in a step, up to the crouched head. */
+/** The player's own body: as wide as `MOVE.radius`, up to its knees in a step, up to the crouched head. */
 const BODY_RADIUS = 0.35;
 const BODY_FROM = 0.3;
 const BODY_TO = 1.2;
@@ -120,7 +120,7 @@ export function findPeekRoom(view: PeekView, volumes: readonly BlockingVolume[],
   _velocity.copy(velocity);
   let before = 0;
   for (let time = dt; before < LOOK_AHEAD; time = Math.max(time + dt, time * LOOK_GROWTH)) {
-    if (view.walking) stepGroundPlanarVelocity(_velocity, view.wish, true, time - before);
+    if (view.walking) stepGroundPlanarVelocity(_velocity, view.wish, time - before);
     walkOn(view.footY, time - before);
     const share = Math.min(1, time / LOOK_AHEAD);
     const height = centre.y + (view.nextHeight - centre.y) * share;

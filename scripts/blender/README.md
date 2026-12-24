@@ -20,7 +20,7 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `export_glb.py` | 9 | Checks a body or clothing piece against the specs (naming, bones, transforms, weights, triangles, textures, height) and exports `<name>.glb`, an optional `<name>_lod1.glb` (material names only: the game reuses LOD0's textured materials by name), and `<name>.report.json`. |
 | `export_body_lods.py` | 9 | Exports only the far meshes of a finished body (`<name>_lod1.glb` at 4,275 triangles, `<name>_lod2.glb` at 2,000) with `make_lod1.py` and `export_glb.py`, without saving the `.blend` or rebuilding the full GLB. The game shows them on targets and bots that are small on screen (`src/game/scene/runtime/character-mesh-lod.ts`). Terminal only. |
 | `export_weapon_glb.py` | guns | Checks a gun (first- or third-person) or optic against the specs (naming, root at the origin, barrel along -Y, sockets, moving parts, triangles, textures, length) and exports `<name>.glb` plus `<name>.report.json`. |
-| `make_review_guns.py` | guns (art-direction review) | Generates the review guns and optics procedurally (round 1: Forge, Wren, red dot in three styles; round 2: Anvil, Viper, Kestrel and the 2x / 8x scopes in shape variants), bakes one texture set each, runs the `export_weapon_glb.py` check and renders stills. See "Review guns". |
+| `make_review_guns.py` | guns (art-direction review) | Generates the review guns and optics procedurally (round 1: Forge and Wren in three styles; round 2: Anvil, Viper and Kestrel in shape variants) and the optics, bakes one texture set each, runs the `export_weapon_glb.py` check and renders stills. See "Review guns". |
 | `make_finish_data.py` | guns (finishes) | Makes what the weapon finishes need from the generated guns and optics: an edge distance map per model and `zones.json`, in `public/assets/weapons/finishes/`. The GLBs are not changed. Run it again after a gun or optic is rebuilt (`--gun arc,wren` for some of them). |
 | `make_anims.py` | animations | Builds the procedural animation set (40 clips: rifle, pistol upper-body, unarmed, crouch, movement actions) for one body and exports `gt_<m\|f>_anims_<body>.glb`: armature only, one glTF animation per clip. Optional EEVEE contact sheets. See "Animations". |
 | `smoke_test.py` | — | Builds both MPFB bases, exports them, re-imports the GLBs and checks bones, materials, height, influences and budgets. |
@@ -152,8 +152,8 @@ leg length), and match the game's: walk 1.06, jog 5.6, sprint 8.6, crouch walk 2
 | `crouchWalk`, `crouchWalkBack`, `crouchWalkLeft`, `crouchWalkRight` | 17 | 0.533 | yes | 2.73 | 225 | unarmed |
 | `death` | 37 | 1.2 | no | | | falls backwards, ends lying on the back |
 | `rifleSlide` | 41 | 1.333 | yes | | | knee slide hold: hips 62% lower and rolled back, chest leaning back 20 degrees, right leg nearly straight out in front (heel down, toes up), left leg folded under (knee out to the side, shin and top of the foot on the ground), rifle level |
-| `rifleMantle` | 25 | 0.8 | no | | | reach, left hand on the ledge, legs tuck up, right foot steps on, stand |
-| `rifleVault` | 19 | 0.6 | no | | | speed vault: left hand on the top, legs swing over on the right, back into the sprint |
+| `rifleMantle` | 25 | 0.8 | no | | | (no longer played) reach, left hand on the ledge, legs tuck up, right foot steps on, stand |
+| `rifleVault` | 19 | 0.6 | no | | | (no longer played) speed vault: left hand on the top, legs swing over on the right, back into the sprint |
 | `rifleWallKick` | 13 | 0.4 | no | | | in the air: tuck, one leg drives off the wall, hang |
 | `rifleLand` | 11 | 0.333 | no | | | knees and hips soak up a hard landing |
 
@@ -163,7 +163,7 @@ the mantle or vault path. They get no automatic hip drop. The run and sprint wer
 re-timed on 2026-12-11 (faster cadence, shorter steps, foot landing under the hips);
 every other clip bakes bit-identical to before. The slide was re-posed the same day (it read as a
 floating seated tuck); only `rifleSlide` changed. While the slide plays, the game drops
-the first-person camera to the clip's head height (`MOVEMENT_TUNING.slideCameraDrop`)
+the first-person camera to the clip's head height (`VIEW_TUNING.slideCameraDrop`)
 and plays this clip's own upper body when aiming, so the body stays on the ground.
 
 Looping clips repeat their first frame as the last one. Tracks: quaternion rotation on
@@ -252,7 +252,7 @@ Change a budget in `TRI_BUDGET_LOD0` at the top of `export_glb.py`.
 ## Guns and optics
 
 Each file has one root object named like the file, with everything parented under it:
-`gt_wpn_kestrel` (first-person), `gt_wpn_kestrel_tp` (third-person), `gt_opt_reddot`.
+`gt_wpn_kestrel` (first-person), `gt_wpn_kestrel_tp` (third-person), `gt_opt_dot`.
 Select the roots and run `export_weapon_glb.py`, or from a terminal:
 
 ```bash
@@ -266,8 +266,8 @@ blender guns.blend --background --python scripts/blender/export_weapon_glb.py --
 | Rifle, first-person | 12,000 | 2048 px | 4 MB |
 | Sniper or heavy, first-person | 15,000 | 2048 px | 4 MB |
 | Any gun, third-person | 30% of first-person | 1024 px | 1 MB |
-| Red dot, holographic | 1,500 | 1024 px | 1.5 MB |
-| 2x, 4x, 8x scope | 3,000 | 1024 px | 1.5 MB |
+| Dot, ring (`dot`, `holo`) | 1,500 | 1024 px | 1.5 MB |
+| 2x, 3x, 8x scope | 3,000 | 1024 px | 1.5 MB |
 
 Required empties: first-person `socket_optic`, `socket_muzzle`, `socket_mag`,
 `socket_hand_l`, `socket_eject`; third-person `socket_muzzle`, `socket_hand_l`,
@@ -288,25 +288,25 @@ set on the GPU, splits the moving parts into their own objects, adds the sockets
 `export_weapon_glb.py` check and renders EEVEE stills.
 
 ```bash
-# round 1: Forge, Wren and the red dot in three styles
-blender --background --python scripts/blender/make_review_guns.py                              # everything: 3 models x 3 styles
+# round 1: Forge and Wren in three styles
+blender --background --python scripts/blender/make_review_guns.py                              # everything: 2 models x 3 styles
 blender --background --python scripts/blender/make_review_guns.py -- --gun forge --style a     # one gun, one style
 blender --background --python scripts/blender/make_review_guns.py -- --gun wren --style b --fast --out D:/tmp/models
 
-# round 2: Anvil, Viper, Kestrel (v1-v3) and the 2x / 8x scopes (v1-v2), all in style a
+# round 2: Anvil, Viper, Kestrel (v1-v3), all in style a
 blender --background --python scripts/blender/make_review_guns.py -- --round 2
 blender --background --python scripts/blender/make_review_guns.py -- --round 2 --gun kestrel --variant v2
 
 # round 3: Hornet, Lancer, Hush, Breach (v1-v3), all in style a
 blender --background --python scripts/blender/make_review_guns.py -- --round 3
 
-# round 4: Arc, Tally, Pike, Grinder (v1-v3) and the holo sight / 4x scope (v1-v2), all in style a
+# round 4: Arc, Tally, Pike, Grinder (v1-v3), all in style a
 blender --background --python scripts/blender/make_review_guns.py -- --round 4
 ```
 
-Options: `--round 1|2|3|4` (default 1), `--gun NAME,...|all` (round 1: `forge`, `wren`,
-`reddot`; round 2: `2x`, `8x`, `anvil`, `viper`, `kestrel`; round 3: `hornet`, `lancer`, `hush`,
-`breach`; round 4: `holo`, `4x`, `arc`, `tally`, `pike`, `grinder`), `--style a,b,c|all` (rounds
+Options: `--round 1|2|3|4` (default 1), `--gun NAME,...|all` (round 1: `forge`, `wren`;
+round 2: `anvil`, `viper`, `kestrel`; round 3: `hornet`, `lancer`, `hush`,
+`breach`; round 4: `arc`, `tally`, `pike`, `grinder`), `--style a,b,c|all` (rounds
 2 to 4 use the first one given, default `a`), `--variant v1,v2,v3|all` (rounds 2 to 4), `--out DIR`,
 `--renders DIR`, `--blend DIR` (working `.blend` files and textures), `--size PX` (2048;
 optics are capped at 1024), `--samples N` (48), `--fast` (512 px, 6 samples, for checking
@@ -314,13 +314,13 @@ shapes), `--no-render`, `--cpu`. It exits with code 1 when an export check fails
 
 | | Round 1 | Round 2 |
 | --- | --- | --- |
-| GLB + report | `review/assets/models/<style>/` | `review/assets/models/r2/<gun>/<variant>/`, optics in `r2/optics/<variant>/` |
-| Index | `review/assets/models/styles.json` | `r2/<gun>/variants.json` (a list), `r2/optics/variants.json` (`{"2x": [...], "8x": [...]}`) |
+| GLB + report | `review/assets/models/<style>/` | `review/assets/models/r2/<gun>/<variant>/` |
+| Index | `review/assets/models/styles.json` | `r2/<gun>/variants.json` (a list) |
 | Stills | `review/assets/renders/<style>_<gun>_<view>.png` | `review/assets/renders/r2/<gun>_<variant>_<view>.png` |
 | Working files | `D:/claude/greytrace-assets/blender/review` | `D:/claude/greytrace-assets/blender/review/r2` |
 
-Rounds 3 and 4 use the round-2 layout with `r3` / `r4` in place of `r2`. Round 3 has no optics
-folder; round 4's `optics/variants.json` is `{"holo": [...], "4x": [...]}`.
+Rounds 3 and 4 use the round-2 layout with `r3` / `r4` in place of `r2`. The first optics
+of rounds 1, 2 and 4 can no longer be built; what was built of them stays on the review page.
 
 Styles: `a` Graphite & Sand, `b` Olive Polymer, `c` Two-tone Tactical. Colours, which piece
 gets which material, and the per-style shape options (handguard slot pattern, slide
@@ -346,49 +346,54 @@ Parts (each is its own object with its origin on the pivot or travel start):
   straight back along +Y with no rotation.
 - Grinder: `part_cover` is the feed-tray top cover with the optic rail on it, origin on its
   front hinge (it swings up about X). `part_mag` is the belt container (box, drum or pouch by
-  variant) with five linked rounds running up the left side into the feed tray; `part_bolt`
+  variant), with the belt of linked rounds hanging on it; `part_bolt`
   is the charging handle on the right with the bolt behind the ejection port. The iron sights
   sit on fixed towers on the receiver and barrel, not on the cover.
 - Breach: `part_pump` (fore-end and its two action bars; origin on the barrel axis at the
-  fore-end's middle, slides back along +Y by up to about 55 mm) and `part_mag`, which the
+  fore-end's middle, slides back along +Y by up to 64 mm; the bolt behind the port goes with it) and `part_mag`, which the
   export check still requires for it: here it is one shell lying in the loading port under
   the receiver, origin at the shell's middle on the magazine-tube axis. The tube itself is
   fixed and part of `body`. No `part_bolt`.
-- Forge, Viper, Lancer, Hush, Arc, Tally, Grinder and Breach v2/v3: `part_sight_rear` (thin ring) and
-  `part_sight_front` (post with two thin ears), each with its origin on the hinge so they can
-  fold. The Wren, Hornet and Anvil sights and the Breach v1 bead are fixed (on the slide for
-  the two pistols, otherwise part of `body`).
+- For the reloads and the inspect: `part_mag_rounds` (the rounds seen in the top of a magazine, on `part_mag`),
+  `part_round` (the live round on the face of the bolt, on `part_bolt`; on the Breach a shell on `part_pump`),
+  `part_mag_catch`, `part_slide_catch` (Wren, Hornet), `part_charge` (the Forge's knob), `part_sight_rear_leaf`
+  (the Lancer's folding brackets), `part_belt` and `part_belt_end` (Grinder: from the box, and in the tray),
+  and on the Anvil `part_yoke`, `part_ejector`, `part_round_1` to `6`, `part_case_1` to `6`, `part_loader` with
+  `part_loader_rounds`. `Gun.child` hangs a part on another, `Gun.copy` uses a mesh again.
+- A part only a reload shows (`hidden=True`: `part_round`, `part_case_*`, `part_loader`) is exported at scale 0.0001, so
+  the menu, the marks, the bots and the review page need not know of it. The game sets the scale to 1 to show it.
+- Whatever a reload opens is modelled: `mag_feed` makes the open top of a magazine with lips and follower, `raceway`,
+  `chamber` and `bolt_body` the inside of a receiver. Roles `inside`, `brass` and `bullet` keep the factory look in
+  every finish. The parts that move are baked apart from each other (`bake_offsets`), or wells, bolts and rounds would
+  be black where they touch at rest.
+- Iron sights: `part_sight_rear` and `part_sight_front`, feet and towers included, hidden under
+  an optic. The Breach has only the front one. The Wren and the Hornet carry theirs on the slide
+  (`part_bolt`), the Anvil on its frame (`body`). All of them are drawn by `IronSight` in mm from
+  the line the bullet takes; pistols 1.285 times larger, because the game draws them through a wider
+  view. The bright mark on the front post is not in the model: `src/game/weapons/iron-sights.ts` has it.
 
 Sight empties:
 
-- `sight_iron` (every gun except the Kestrel and the Pike, which are scope-only): the eye position for aiming down the irons, on
-  the sight line behind the rear sight. The Kestrel has no irons and no `sight_iron`.
-- `sight_eye` (optics): on the optical axis behind the eyepiece - 80 mm behind the mount
-  centre for the red dot, 65 mm behind the eyepiece for the 2x, 76 mm for the 4x, 88 mm for the 8x, and 80 mm behind
-  the mount centre for the holo sight. An optic's
-  origin is the middle of its mount's underside; it sits on a gun's `socket_optic`.
+- `sight_eye_iron` (every gun): on the line the bullet takes, at the rear sight (the Breach: at its bead). How far the eye is
+  behind it is in `iron-sights.ts`. Round 1 to 4 models from before had `sight_iron`, the eye itself.
+- `sight_mark` (every gun): on the same line, just in front of the front post; the game draws the mark here.
+- `sight_eye` (optics): on the optical axis, where the eye is while aiming: 92 mm behind the glass of the dot and the ring,
+  68, 66 and 64 mm behind that of the 2x, 3x and 8x. An optic's origin is the middle of its mount's underside; it sits
+  on a gun's `socket_optic`. The scopes reach back from it, so the eyepiece hangs over the grip and the hand is in view.
 
-Lenses and reticles:
+Optics (`build_dot`, `build_holo`, `build_2x`, `build_3x`, `build_8x`; final bake only):
 
-- Red dot: object `lens`, second material `<name>_lens`. Its base colour is a small RGBA
-  texture (dark tint, alpha 0.08), the dot is an emissive texture `<name>_reticle`; both are
-  clamped (no repeat) and the UVs cover the central 8 mm. A low-alpha emissive lens washes
-  out in three.js, so the review page draws its own dot.
-- Holo sight: object `lens` is the flat window (same nearly clear material as the scopes) and
-  `reticle` is a ring, dot and four ticks just behind it, in a black material with red
-  emission (`emissiveFactor`), so it reads as lit red rather than black.
-- Scopes: object `lens` holds the eyepiece and objective discs (factor-only material, alpha
-  0.08), and the reticle is its own flat mesh object `reticle` just in front of the eyepiece
-  lens, with a plain black, fully rough, zero-specular material `<name>_reticle`. That makes
-  three materials, so the export check prints its "keep it to 1 (2 with a separate lens)"
-  warning for the scopes; that is expected.
+- `sight_glass` is the glass at the eye. Its outline is exactly the opening: the game cuts it out of the gun, the gloves
+  and the body and draws the dot, ring or lines in it (`src/game/scene/runtime/sight-glass.ts`). Keep it flat, facing the
+  eye, and nothing in front of it. There is no reticle in the models.
+- `lens` is the lens at the front of a scope, dark and glossy. With the glass that makes three materials.
+- `part_lever` (8x): the ribbed zoom ring with its lever, upright, origin on the optical axis; the game turns it.
+- Everything seen while aiming is the eyepiece: role `eyepiece`, with bevels in the brighter `edge`, and `collar()` makes
+  such a frame between two outlines. Round frames have 64 sides. What is behind the eyepiece hides behind it.
 
 Stills: `side` (orthographic, left side), `34` (three-quarter from the front right), `fp`
-(first-person hold for guns, through `sight_eye` for optics) and `sight` (through
-`sight_iron`, for guns that have it). The Kestrel stills import the exported `r2/optics/v1`
-8x scope onto `socket_optic` when it exists (the Pike stills do the same with the `r4/optics/v1`
-4x), so build the optics first (the default order
-does).
+(first-person hold for guns) and `sight` (down the
+iron sights).
 
 ### Final bake
 
@@ -404,3 +409,23 @@ blender --background --python scripts/blender/make_review_guns.py -- --final
 - `--gun breach,grinder` bakes a subset (the manifest still lists every file in the folder); `--size 2048` overrides the texture size.
 - Side and sight stills of the two guns fixed after review (Breach, Grinder) go to `review/assets/renders/final/`; `--no-render` skips them.
 - Working files go to `D:/claude/greytrace-assets/blender/review/final/`.
+
+## Grip poses
+
+How the hands of both bodies hold each gun. `grips/specs.py` describes a hold, `make_grips.py` closes the hand on the
+gun once and saves it, and the game plays the saved pose back.
+
+```bash
+blender --background --python scripts/blender/make_grips.py -- --gun wren --body m,f --views D:/tmp/grips --jobs 4
+blender --background --python scripts/blender/make_grips.py -- --stale
+```
+
+- Run it for a gun after every rebuild of its GLB, and for all guns after a change to a body's mesh, rig or height.
+  `--stale` lists the guns that need it.
+- `--keep` is for a rebuild that left the held parts alone, such as new sights: it lays the committed poses on the new
+  models and keeps them if they still fit. Solving again may end in another hold that is just as good.
+- A hold with a fault is refused: nothing is written and the exit code is 1. Change the description, not the limits.
+- `--check` solves everything again and compares it with the committed poses (all 13 guns: 3 to 4 minutes with `--jobs 6`).
+- Look at every picture of `--views` before you commit.
+- `shift_part.py` moves one part of a finished GLB, such as a trigger, without a new bake. Put the same step into the
+  gun's function in `make_review_guns.py`.

@@ -6,7 +6,7 @@ Layout: one root object per file, named exactly like the file without ".glb",
 with everything else parented under it:
   gt_wpn_kestrel        first-person gun (meshes, part_* objects, socket_* empties)
   gt_wpn_kestrel_tp     third-person gun (simpler meshes, sockets only)
-  gt_opt_reddot         optic (meshes plus a sight_eye empty)
+  gt_opt_dot            optic (meshes plus a sight_eye empty)
 The root can be an Empty or the main mesh. Its origin sits on the grip, the
 barrel points along -Y, Z is up.
 
@@ -40,7 +40,7 @@ GUN_CLASS = {
     "arc": "rifle", "forge": "rifle", "tally": "rifle",
     "pike": "sniper", "kestrel": "sniper", "grinder": "heavy",
 }
-OPTICS = {"reddot", "holo", "2x", "4x", "8x"}
+OPTICS = {"dot", "holo", "2x", "3x", "8x"}
 
 NAME_RE = re.compile(r"^gt_(?:wpn_(?P<gun>[a-z]+)(?P<tp>_tp)?|opt_(?P<optic>[a-z0-9]+))$")
 
@@ -49,7 +49,7 @@ TRI_BUDGET_FP = {
     "rifle": 12000, "sniper": 15000, "heavy": 15000,
 }
 TP_RATIO = 0.3
-TRI_BUDGET_OPTIC = {"reddot": 1500, "holo": 1500, "2x": 3000, "4x": 3000, "8x": 3000}
+TRI_BUDGET_OPTIC = {"dot": 1500, "holo": 1500, "2x": 3000, "3x": 3000, "8x": 3000}
 
 MAX_TEXTURE_PX = {"fp": 2048, "tp": 1024, "optic": 1024}
 MAX_FILE_MB = {"fp": 4, "tp": 1, "optic": 1.5}
@@ -60,6 +60,9 @@ LENGTH_RANGE_M = {
     "sidearm": (0.15, 0.45), "smg": (0.4, 0.85), "shotgun": (0.7, 1.2),
     "rifle": (0.7, 1.15), "sniper": (0.95, 1.45), "heavy": (0.85, 1.35),
 }
+
+# On a part that only a reload shows, such as a speedloader: its tiny scale is meant (make_review_guns.py, HIDDEN_SCALE).
+HIDDEN_PROPERTY = "gt_hidden"
 
 SOCKETS_FP = ["socket_optic", "socket_muzzle", "socket_mag", "socket_hand_l", "socket_eject"]
 SOCKETS_TP = ["socket_muzzle", "socket_hand_l", "socket_optic"]
@@ -125,7 +128,7 @@ def collect_roots(opts):
     if not roots:
         raise SystemExit(
             "[export_weapon] Select a root named like gt_wpn_kestrel, gt_wpn_kestrel_tp "
-            "or gt_opt_reddot (or pass --roots)."
+            "or gt_opt_dot (or pass --roots)."
         )
     return roots
 
@@ -196,7 +199,7 @@ def check_root(root, report):
 
 def check_meshes(meshes, report):
     for obj in meshes:
-        if any(abs(s - 1.0) > 1e-4 for s in obj.scale):
+        if any(abs(s - 1.0) > 1e-4 for s in obj.scale) and not obj.get(HIDDEN_PROPERTY):
             report.error(f"{obj.name}: scale is {tuple(round(s, 4) for s in obj.scale)}; apply scale (Ctrl+A).")
         if not obj.data.uv_layers:
             report.error(f"{obj.name}: no UV map.")
@@ -274,7 +277,7 @@ def process(root, opts):
         report.error(f"Missing empties: {', '.join(missing_sockets)}.")
     for obj in objs:
         n = base_name(obj.name)
-        if (n.startswith("socket_") or n.startswith("sight_")) and obj.type != "EMPTY":
+        if (n.startswith("socket_") or n.startswith("sight_")) and n != "sight_glass" and obj.type != "EMPTY":
             report.warn(f"{obj.name}: sockets should be Empties, not {obj.type.lower()} objects.")
     if variant == "fp":
         missing_parts = [p for p in required_parts(gun) if p not in names]
@@ -315,8 +318,9 @@ def process(root, opts):
     # Materials and textures.
     materials, images = materials_and_images(meshes)
     report.info["materials"] = sorted(materials)
-    if len(materials) > MAX_MATERIALS:
-        report.warn(f"{len(materials)} materials; keep it to 1 (2 with a separate lens).")
+    most = 3 if variant == "optic" else MAX_MATERIALS
+    if len(materials) > most:
+        report.warn(f"{len(materials)} materials; keep it to 1 (an optic: one more for the glass and one for a front lens).")
     max_px = MAX_TEXTURE_PX[variant]
     report.info["textures"] = {}
     for img in images.values():

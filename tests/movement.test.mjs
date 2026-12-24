@@ -4,37 +4,32 @@ import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const movement = await loadModule("/src/game/movement.ts");
-const { MOVEMENT_TUNING: tuning } = movement;
+const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
+const { LAB_AT_START, play } = await loadModule("/src/sim/movement/lab-run.ts");
+const { LAB_WORLD } = await loadModule("/src/sim/movement/lab.ts");
 
-/** Seconds until the velocity reaches `target`. */
-function timeToReach(from, target, fps) {
-  const velocity = new THREE.Vector2(0, from);
-  const desired = new THREE.Vector2(0, target);
-  let seconds = 0;
-  while (Math.abs(velocity.y - target) > 1e-3 && seconds < 5) {
-    movement.stepGroundPlanarVelocity(velocity, desired, target !== 0, 1 / fps);
-    seconds += 1 / fps;
+test("what looks ahead speeds up, slows down and turns round as the player does", () => {
+  const flat = { ...LAB_WORLD, boxes: [], ramps: [], circles: [] };
+  /** Keys by time: jog, sprint and back to a jog, stop, jog, turn round. */
+  const drive = (t) => t < 0.6 ? { w: true } : t < 2.4 ? { w: true, shift: true } : t < 3.2 ? { w: true } : t < 3.8 ? {} : t < 4.4 ? { w: true } : { s: true };
+  const { rows } = play(flat, { start: LAB_AT_START(0, 0), maxS: 5, drive: (_, t) => ({ ...drive(t), yaw: 0 }) });
+  const velocity = new THREE.Vector2();
+  const wish = new THREE.Vector2();
+  const speedAt = (i) => (rows[i].z - rows[i - 1].z) * 120;
+  let checked = 0;
+  for (let i = 2; i < rows.length; i += 1) {
+    const { t } = rows[i];
+    const { w, s, shift } = drive(rows[i - 1].t);
+    // The run-up into a sprint is a rule of its own.
+    if (!shift) {
+      velocity.set(0, speedAt(i - 1));
+      wish.set(0, w ? -MOVE.jog : s ? MOVE.jog * MOVE.backShare : 0);
+      movement.stepGroundPlanarVelocity(velocity, wish, 1 / 120);
+      assert.ok(Math.abs(velocity.y - speedAt(i)) < 0.02, `at ${t.toFixed(3)} s: ${velocity.y}, the player ${speedAt(i)}`);
+      checked += 1;
+    }
   }
-  return seconds;
-}
-
-test("starting and stopping take the same time at every frame rate", () => {
-  for (const fps of [30, 60, 144]) {
-    const start = timeToReach(0, tuning.jogSpeed, fps);
-    const stop = timeToReach(tuning.sprintSpeed, 0, fps);
-    assert.ok(Math.abs(start - tuning.jogSpeed / tuning.groundAccel) <= 1 / fps + 1e-6, `start at ${fps} fps`);
-    assert.ok(Math.abs(stop - tuning.sprintSpeed / tuning.groundDecel) <= 1 / fps + 1e-6, `stop at ${fps} fps`);
-  }
-});
-
-test("air control never adds speed above the cap", () => {
-  const velocity = new THREE.Vector2(0, -8);
-  const cap = movement.resolveAirSpeedCap(velocity.length());
-  for (let frame = 0; frame < 120; frame += 1) {
-    movement.stepAirPlanarVelocity(velocity, 1, -1, cap, 1 / 60);
-    assert.ok(velocity.length() <= cap + 1e-9);
-  }
-  assert.ok(velocity.x > 1);
+  assert.ok(checked > 300);
 });
 
 test("forward runs along the aim and turns back into the same local vector", () => {
@@ -53,4 +48,14 @@ test("sprint needs mostly forward input", () => {
   assert.equal(movement.isSprintInputEligible(1, 1), true);
   assert.equal(movement.isSprintInputEligible(1, 0), false);
   assert.equal(movement.isSprintInputEligible(0, -1), false);
+});
+
+test("a landing dips the view by how hard it was, down and back up", () => {
+  const { landDipMinImpact, landDipMax, landDipPeakS } = movement.VIEW_TUNING;
+  assert.equal(movement.resolveLandingDip(landDipMinImpact - 0.1), 0);
+  const [soft, hard] = [movement.resolveLandingDip(5), movement.resolveLandingDip(20)];
+  assert.ok(soft > 0 && soft < hard && hard === landDipMax);
+  assert.equal(movement.sampleLandingDip(hard, 0), 0);
+  assert.ok(Math.abs(movement.sampleLandingDip(hard, landDipPeakS) - hard) < 1e-9, "deepest");
+  assert.equal(movement.sampleLandingDip(hard, 1), 0);
 });

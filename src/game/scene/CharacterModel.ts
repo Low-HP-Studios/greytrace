@@ -27,7 +27,7 @@ import {
 import { ClipCrossfade } from "./runtime/clip-crossfade";
 import { shareCharacterSkeletons } from "./runtime/skeleton-share";
 
-/** Crossfade into and out of a movement action clip (slide, mantle, ...). */
+/** Crossfade into and out of a movement action clip (slide, wall kick, landing). */
 const MOVEMENT_ACTION_FADE_SECONDS = 0.1;
 /** Layers of a gt_rig clip set (runtime/clip-crossfade.ts). */
 const LEGS_LAYER = 0;
@@ -299,6 +299,8 @@ export function cloneCharacterMaterials(model: THREE.Object3D): THREE.Material[]
 }
 
 export type CharacterModelOverride = {
+  /** Its id in characters.ts: which made grips are its own (weapons/grips). */
+  id?: string;
   modelUrl: string;
   /** Animation-only GLB for this body's rig; without it the body stays in rest pose. */
   animationUrl?: string;

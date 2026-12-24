@@ -46,12 +46,12 @@ export const MENU_MODES: readonly MenuMode[] = [
     mapId: "drones",
   },
   {
-    id: "movement-course",
-    name: "Movement course",
-    summary: "A timed run of mantles, vaults, slide ramps, wall jumps and jump gaps, with checkpoints and a best time.",
-    focus: ["Slides", "Jumps", "Routes"],
-    mapId: "course",
-    // Testing leftovers on the live site: dev server or ?internal only.
+    id: "movement-lab",
+    name: "Movement lab",
+    summary: "Sixteen stations that teach one move each, from the first sprint to the wall bounce, and a timed course at the end.",
+    focus: ["Slides", "Bounces", "Timed run"],
+    mapId: "lab",
+    // For testing, not for the live site: dev server or ?internal only.
     internal: true,
   },
 ];

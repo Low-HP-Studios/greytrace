@@ -1,0 +1,163 @@
+@import './hud-base.css';
+
+/* The stance figure, lower left, free over the scene (StanceSign.tsx). */
+.stance-sign {
+  position: absolute;
+  /* The runner's foot and the slider's hand stand on the margin. */
+  left: calc(22px - 0.35 * var(--gt-u));
+  bottom: 22px;
+  width: calc(4.6 * var(--gt-u));
+  height: calc(4.6 * var(--gt-u));
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  font-stretch: 88%;
+  font-weight: 700;
+  contain: layout style;
+  pointer-events: none;
+}
+
+.stance-sign svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  /* The low figures drop into place; the upright ones only change. */
+  transform: translateY(calc(var(--from, 0) * var(--gt-u)));
+  transition: opacity 70ms linear, transform 110ms var(--gt-ease);
+}
+
+.stance-sign :is(.stance-sign__crouch, .stance-sign__slide) {
+  --from: -0.8;
+}
+
+.stance-sign svg.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+/* Widths in the units of the figures' 56 x 56 box; --edge is added all round. */
+.stance-sign g {
+  --edge: 0;
+  fill: currentcolor;
+  stroke: currentcolor;
+}
+
+.stance-sign g path {
+  fill: none;
+  stroke-width: calc((var(--w) + 2 * var(--edge)) * 1px);
+}
+
+.stance-sign .head {
+  stroke-width: calc(2 * var(--edge) * 1px);
+}
+
+.stance-sign .trunk {
+  --w: 10;
+}
+
+.stance-sign .legs {
+  --w: 6;
+}
+
+.stance-sign .arms {
+  --w: 4.4;
+}
+
+.stance-sign g:not(.stance-sign__body) {
+  color: #0e1012;
+}
+
+.stance-sign .stance-sign__shade-4 {
+  --edge: 4.6;
+  opacity: 0.09;
+}
+
+.stance-sign .stance-sign__shade-3 {
+  --edge: 3.2;
+  opacity: 0.16;
+}
+
+.stance-sign .stance-sign__shade-2 {
+  --edge: 2;
+  opacity: 0.32;
+}
+
+.stance-sign .stance-sign__shade-1 {
+  --edge: 1;
+  opacity: 0.6;
+}
+
+/* Under the feet, in the margin, as the waiting line of the guns: gone when the slide is ready. */
+.stance-sign__line {
+  position: absolute;
+  left: calc(0.35 * var(--gt-u));
+  right: calc(0.35 * var(--gt-u));
+  bottom: calc(-0.62 * var(--gt-u));
+  height: calc(0.26 * var(--gt-u));
+  background: rgba(235, 233, 228, 0.28);
+  box-shadow: 0 0 0 1px rgba(14, 16, 18, 0.55), 0 0 5px rgba(14, 16, 18, 0.4);
+}
+
+.stance-sign__line > i {
+  display: block;
+  height: 100%;
+  background: var(--gt-chalk);
+  transform-origin: 0 0;
+  animation: stance-line linear both;
+}
+
+@keyframes stance-line {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Beside the figure's feet: nothing else stands in this corner. */
+.stance-sign__note {
+  position: absolute;
+  left: calc(100% + 0.5 * var(--gt-u));
+  bottom: calc(0.2 * var(--gt-u));
+  display: flex;
+  align-items: baseline;
+  gap: 0.45em;
+  font-size: max(14px, calc(1.15 * var(--gt-u)));
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 0 0 2px #0e1012, 0 0 2px #0e1012, 0 0 5px rgba(14, 16, 18, 0.8);
+}
+
+.stance-sign kbd {
+  font: inherit;
+}
+
+.stance-sign em {
+  font-style: normal;
+  opacity: 0;
+  animation: stance-word 1360ms linear;
+}
+
+/* Read for 1.2 s, then gone. */
+@keyframes stance-word {
+  0%,
+  88% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stance-sign svg {
+    transition: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .stance-sign {
+    left: calc(10px - 0.35 * var(--gt-u));
+    bottom: 10px;
+  }
+}

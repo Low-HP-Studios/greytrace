@@ -4,10 +4,10 @@
  * src/sim may import three, React or the game (see eslint.config.js).
  *
  * The game itself still steps once per rendered frame. TickTime, InputRecord
- * and GameEvent are the agreed shapes for the fixed 60 Hz step to come.
+ * and GameEvent are the agreed shapes for the fixed 120 Hz step to come.
  */
 
-/** 60 Hz tick plus the exact moment inside it. offsetMs is 0 <= x < TICK_MS. */
+/** 120 Hz tick plus the exact moment inside it. offsetMs is 0 <= x < TICK_MS. */
 export type TickTime = { tick: number; offsetMs: number };
 
 // ---- input: one record per tick ----
@@ -83,7 +83,7 @@ export type GameEvent = { at: TickTime; actorId: string } & (
   | { type: "jumped" | "slideStarted" | "slideEnded" | "wallKicked" }
   | { type: "landed"; impactSpeed: number }
   | { type: "padLaunched"; padIndex: number }
-  | { type: "traversalStarted"; kind: "mantle" | "vault"; height: number }
+  | { type: "overStarted"; height: number }
 );
 
 // ---- animation input ----
@@ -135,10 +135,8 @@ export type AnimationInput = {
     headingYaw: number;
   };
   action: {
-    kind: "none" | "slide" | "mantle" | "vault" | "wallKick" | "land";
+    kind: "none" | "slide" | "wallKick" | "land";
     progress: number;
-    /** Ledge height above the start (m). */
-    height: number;
     headingYaw: number;
   };
   /** `weight` is last frame's reload look. */

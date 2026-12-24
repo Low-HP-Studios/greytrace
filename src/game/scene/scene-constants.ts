@@ -44,6 +44,8 @@ export const CANVAS_CAMERA = {
 export const CANVAS_GL = {
   antialias: true,
   powerPreference: 'high-performance' as const,
+  // The glass of a raised sight (runtime/sight-glass.ts).
+  stencil: true,
   // Neutral keeps target and gun colours true; it only rolls off highlights.
   toneMapping: THREE.NeutralToneMapping,
   toneMappingExposure: DAY_ENVIRONMENT.lighting.exposure,
@@ -71,10 +73,6 @@ export const CHARACTER_MODEL_URL =
 export const CHARACTER_TARGET_HEIGHT = 1.65;
 export const PRACTICE_TARGET_HEIGHT = CHARACTER_TARGET_HEIGHT;
 export const CHARACTER_YAW_OFFSET = Math.PI;
-export const BASE_FOOTSTEP_INTERVAL_SECONDS = 0.566;
-export const RIFLE_HOLD_WALK_SPEED_SCALE = 0.56;
-export const RIFLE_HOLD_JOG_SPEED_SCALE = 0.82;
-export const RIFLE_HOLD_FIRE_PREP_SPEED_SCALE = 0.38;
 
 export const RIFLE_RUN_START_MS = 367;
 export const RIFLE_RUN_STOP_MS = 367;

@@ -78,8 +78,8 @@ const RELOAD_PITCH_JITTER = 0.025;
 /** Reload cues still sounding when the reload is interrupted fade out over this. */
 const RELOAD_STOP_FADE_S = 0.04;
 
-// The cue names are owned by the reload choreography, which fires them.
-import { RELOAD_CUES, type ReloadCue } from "../weapons/reload-choreography";
+// The cue names are owned by the reload plans, which fire them.
+import { RELOAD_CUES, type ReloadCue } from "../weapons/reloads/plan";
 export { RELOAD_CUES, type ReloadCue };
 
 type ReloadCueSounds = {
@@ -402,10 +402,7 @@ function resolveTiming(weapon: WeaponDefinition): GunTiming {
       runEndAfterS: cadenceS * RUN_END_CADENCE_FACTOR,
     };
   }
-  const intervalMs = weapon.fireMode === "bolt"
-    ? Math.max(weapon.rechamberMs ?? 0, weapon.fireIntervalMs)
-    : weapon.fireIntervalMs;
-  const cadenceS = intervalMs / 1000;
+  const cadenceS = weapon.fireIntervalMs / 1000;
   const runEndAfterS = cadenceS * RUN_END_CADENCE_FACTOR;
   return {
     minGapS: cadenceS,
@@ -434,13 +431,13 @@ export class GunSoundPlayer {
   private readonly output: GainNode;
   private readonly sets = new Map<WeaponId, GunSoundSet>();
   private readonly loading = new Map<WeaponId, Promise<GunSoundSet | null>>();
-  private readonly timings = new Map<WeaponId, GunTiming>();
 
   private readonly shotVoices = new VoicePool(MAX_SHOT_VOICES, true);
   private readonly tailVoices = new VoicePool(MAX_TAIL_VOICES, true);
   private readonly actionVoices = new VoicePool(1, true);
   private readonly cylinderVoices = new VoicePool(MAX_CYLINDER_VOICES, false);
-  private readonly casingVoices = new VoicePool(MAX_CASING_VOICES, false);
+  /** Fast guns throw the next casing while the last one still rings. */
+  private readonly casingVoices = new VoicePool(MAX_CASING_VOICES, true);
   private readonly linkVoices = new VoicePool(MAX_LINK_VOICES, false);
   private readonly endVoices = new VoicePool(MAX_END_VOICES, true);
   /** Reload cues and dry fire share this small pool. */
@@ -478,16 +475,16 @@ export class GunSoundPlayer {
 
   /**
    * Plays one reload cue of `id` now: a random variation (never the same twice
-   * in a row) with a little pitch jitter. Returns false (and plays nothing) when
+   * in a row) with a little pitch jitter, `gain` times as loud and `rate` times as fast. Returns false (and plays nothing) when
    * the set is not loaded or has no file for this cue.
    */
-  playReloadCue(id: WeaponId, cue: ReloadCue | string): boolean {
+  playReloadCue(id: WeaponId, cue: ReloadCue | string, gain = 1, speed = 1): boolean {
     const reload = this.sets.get(id)?.reload;
     const sounds = reload?.cues.get(cue);
     if (!reload || !sounds) return false;
     sounds.last = pickNoRepeat(sounds.buffers, sounds.last);
-    const rate = reload.rate * jitter(RELOAD_PITCH_JITTER);
-    this.play(this.reloadVoices, sounds.last, this.context.currentTime, rate, reload.gain * sounds.gain, true);
+    const rate = reload.rate * speed * jitter(RELOAD_PITCH_JITTER);
+    this.play(this.reloadVoices, sounds.last, this.context.currentTime, rate, reload.gain * sounds.gain * gain, true);
     return true;
   }
 
@@ -526,10 +523,10 @@ export class GunSoundPlayer {
   }
 
   /** Plays one trigger shot of `id`. Returns false when its set is not loaded yet. */
-  playShot(id: WeaponId): boolean {
+  playShot(id: WeaponId, worksAction = true): boolean {
     const set = this.sets.get(id);
     if (!set) return false;
-    const timing = this.timing(id);
+    const timing = resolveTiming(getWeapon(id));
     const now = this.context.currentTime;
 
     let time = now;
@@ -568,7 +565,9 @@ export class GunSoundPlayer {
     // The bolt or pump of the previous shot gives way to this one.
     const previousAction = this.actionVoices.latestSounding(time);
     if (previousAction >= 0) this.actionVoices.cut(previousAction, time, true);
-    if (set.bolt) {
+    if (!worksAction) {
+      // Nothing moves until the reload.
+    } else if (set.bolt) {
       this.play(this.actionVoices, set.bolt, time + BOLT_AFTER_SHOT_S, 1, 1, true);
     } else if (set.pump) {
       this.play(this.actionVoices, set.pump, time + PUMP_AFTER_SHOT_S, 1, 1, true);
@@ -664,15 +663,6 @@ export class GunSoundPlayer {
     this.linkVoices.stopAll();
     this.endVoices.stopAll();
     this.reloadVoices.stopAll();
-  }
-
-  private timing(id: WeaponId): GunTiming {
-    let timing = this.timings.get(id);
-    if (!timing) {
-      timing = resolveTiming(getWeapon(id));
-      this.timings.set(id, timing);
-    }
-    return timing;
   }
 
   private play(

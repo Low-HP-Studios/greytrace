@@ -85,10 +85,10 @@ and automatic desktop updates are no longer produced.
 
 - Move: `WASD`
 - Sprint: `Shift`
-- Jump: `Space`
+- Jump: `Space`, also over low cover and, as you touch a wall in the air, off it
 - Shoot: left mouse button
 - Aim/look: mouse
-- Walk: `Z`, crouch and slide: `C`, lean: `Q` and `E`
+- Walk: `Z`, crouch and, out of a sprint, slide: `C`, lean: `Q` and `E`
 - Primary: `1`, sidearm: `2`, unarmed: `3` or `X`
 - Reload: `R`, pick guns: `B`, change view: `V`
 - Reset targets: `T`, areas and keys: `H`, bot difficulty: `N`
@@ -100,7 +100,7 @@ Controls can be adjusted from the in-game settings.
 
 - `src/App.tsx` - app screen flow and boot handoff
 - `src/game/GameRoot.tsx` - puts the scene, HUD, menu and settings together
-- `src/game/session.ts` - menu, play, pause and the gun picker
+- `src/game/session.ts` - menu, play, pause and the gun rack
 - `src/game/scene/` - Three.js scene, runtime, camera, and lobby/game presentation
 - `src/game/ExperienceMenuOverlay.tsx` - lobby tabs and UI surfaces
 - `src/game/settings/` - saved settings and the settings window

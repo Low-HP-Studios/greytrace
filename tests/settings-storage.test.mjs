@@ -4,6 +4,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 
 const {
   SETTINGS_STORAGE_KEY,
+  SETTINGS_VERSIONS,
   createDefaultPersistedSettings,
   loadPersistedSettings,
   parsePersistedSettings,
@@ -23,6 +24,23 @@ test("a save from before the newer settings keeps its values and gets their defa
   assert.equal(settings.windowMode, "fullscreen");
 });
 
+test("a save from before the new movement keeps its keys, crouch mode and speeds", () => {
+  const settings = parse({
+    crouchMode: "toggle",
+    keybinds: { sprint: "KeyV", crouch: "KeyC", jump: "KeyJ" },
+    movement: {
+      rifleWalkSpeedScale: 0.3, rifleJogSpeedScale: 1.2, rifleRunSpeedScale: 1.25, crouchSpeedScale: 0.6,
+      rifleRunForwardThreshold: 0.5, rifleRunLateralThreshold: 0.2,
+    },
+  });
+  assert.equal(settings.crouchMode, "toggle");
+  assert.deepEqual([settings.keybinds.sprint, settings.keybinds.crouch, settings.keybinds.jump], ["KeyV", "KeyC", "KeyJ"]);
+  // The last two of the old save did nothing any more and are gone.
+  assert.deepEqual(settings.movement, {
+    rifleWalkSpeedScale: 0.3, rifleJogSpeedScale: 1.2, rifleRunSpeedScale: 1.25, crouchSpeedScale: 0.6,
+  });
+});
+
 test("character motion, target colour and window mode are kept, unknown values are not", () => {
   for (const [key, kept, other] of [
     ["characterMotion", "classic", "new"],
@@ -36,6 +54,12 @@ test("character motion, target colour and window mode are kept, unknown values a
   assert.equal(parse({ windowMode: "borderless" }).windowMode, "fullscreen");
 });
 
+test("a save that ended on the old movement course starts on the range", () => {
+  const read = (selectedMapId) => parsePersistedSettings({ settings: {}, selectedMapId }).selectedMapId;
+  assert.equal(read("course"), "range");
+  assert.equal(read("lab"), "lab");
+});
+
 test("finishes of known guns are kept, the rest is dropped", () => {
   const { finishes } = parse({
     loadout: { finishes: { arc: "sea-chart", wren: "factory", hush: "gone", ghost: "regatta" } },
@@ -44,13 +68,40 @@ test("finishes of known guns are kept, the rest is dropped", () => {
 });
 
 test("the stats bar's old on/off switch becomes Full or Off", () => {
-  const read = (hudPanels) => parsePersistedSettings({ settings: {}, hudPanels }).hudPanels;
-  assert.deepEqual(read({ statsBar: true }), { statsBar: "full" });
-  assert.deepEqual(read({ statsBar: false }), { statsBar: "off" });
-  assert.deepEqual(read({ performance: false }), { statsBar: "off" });
-  assert.deepEqual(read({ statsBar: "fps" }), { statsBar: "fps" });
-  assert.deepEqual(read({ statsBar: "gone" }), { statsBar: "full" });
-  assert.deepEqual(read(undefined), { statsBar: "full" });
+  const read = (hudPanels) => parsePersistedSettings({ settings: {}, hudPanels }).hudPanels.statsBar;
+  assert.equal(read({ statsBar: true }), "full");
+  assert.equal(read({ statsBar: false }), "off");
+  assert.equal(read({ performance: false }), "off");
+  assert.equal(read({ statsBar: "fps" }), "fps");
+  assert.equal(read({ statsBar: "gone" }), "full");
+  assert.equal(read(undefined), "full");
+});
+
+test("the stance sign is on unless it was switched off", () => {
+  const read = (hudPanels) => parsePersistedSettings({ settings: {}, hudPanels }).hudPanels.stanceSign;
+  assert.equal(read(undefined), true);
+  assert.equal(read({ statsBar: "off" }), true);
+  assert.equal(read({ stanceSign: false }), false);
+});
+
+test("the mark in the sights takes over what was chosen for the old dots", () => {
+  const cases = [
+    [{}, { color: "lime", size: 1 }],
+    [{ ads: { sniperDotSize: 6, sniperDotColor: "red" }, redDot: { color: "red" } }, { color: "lime", size: 1 }],
+    [{ redDot: { color: "cyan" } }, { color: "cyan", size: 1 }],
+    [{ ads: { sniperDotColor: "white", sniperDotSize: 9 }, redDot: { color: "cyan" } }, { color: "white", size: 1.5 }],
+    [{ ads: { sniperDotSize: 3 } }, { color: "lime", size: 0.5 }],
+    [{ ads: { sniperDotSize: 18, sniperDotColor: "beige" } }, { color: "lime", size: 3 }],
+  ];
+  for (const [crosshair, sight] of cases) {
+    assert.deepEqual(parsePersistedSettings({ settings: { crosshair } }).settings.sight, sight);
+  }
+  const saved = (sight) => parsePersistedSettings({
+    ...SETTINGS_VERSIONS,
+    settings: { sight, crosshair: { ads: { sniperDotSize: 18, sniperDotColor: "cyan" } } },
+  }).settings.sight;
+  assert.deepEqual(saved({ color: "red", size: 0.7 }), { color: "red", size: 0.7 }, "only once");
+  assert.deepEqual(saved({ color: "mauve", size: 40 }), { color: "lime", size: 3 });
 });
 
 test("P steps the stats bar through all modes and back", () => {
@@ -71,6 +122,21 @@ test("3 empties the hands in old saves too, unless the player uses it for someth
   assert.equal(old(taken).unarmSlot, "");
   assert.equal(old({ unarmSlot: "KeyL" }).unarmSlot, "KeyL");
   assert.equal(old(undefined).unarmSlot, "Digit3");
+});
+
+test("inspect gets the first free key of F, Y, U and I in old saves, once", () => {
+  const old = (keybinds, keybindsVersion = 2) => parsePersistedSettings({ keybindsVersion, settings: { keybinds } }).settings.keybinds;
+  assert.equal(old(undefined).inspect, "KeyF");
+  assert.equal(old({ jump: "KeyF" }).inspect, "KeyY");
+  assert.deepEqual([old({ jump: "KeyF", crouch: "KeyY" }).inspect, old({ jump: "KeyF", crouch: "KeyY" }).jump], ["KeyU", "KeyF"]);
+  assert.equal(old({ jump: "KeyF", crouch: "KeyY", unarm: "KeyU" }).inspect, "KeyI");
+  assert.equal(old({ jump: "KeyF", crouch: "KeyY", unarm: "KeyU", reset: "KeyI" }).inspect, "", "no key, rather than one that does two things");
+  // Walk moves off Ctrl first and may take F itself.
+  const moved = old({ walkModifier: "ControlLeft", jump: "KeyZ" }, 1);
+  assert.deepEqual([moved.walkModifier, moved.inspect], ["KeyF", "KeyY"]);
+  assert.equal(old({ walkModifier: "ControlLeft" }, 2).walkModifier, "ControlLeft", "chosen again since: stays");
+  assert.equal(old({ inspect: "KeyF", jump: "KeyF" }, SETTINGS_VERSIONS.keybindsVersion).inspect, "KeyF", "the player's own choice");
+  assert.equal(old({ inspect: "" }, SETTINGS_VERSIONS.keybindsVersion).inspect, "");
 });
 
 describe("in the browser's storage", () => {

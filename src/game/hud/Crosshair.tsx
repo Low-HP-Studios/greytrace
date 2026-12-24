@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { CROSSHAIR_COLOR_HEX } from "../settings/crosshair-colors";
 import type { CrosshairSettings } from "../types";
 
-/** The crosshair at the hip and the red-dot one, in play and in the settings preview. */
+/** The crosshair at the hip, in play and in the settings preview. */
 
 function getCrosshairStyle(crosshair: CrosshairSettings) {
   // Set on the HUD element around the crosshair (hud/spread-readout.ts); the
@@ -28,25 +28,6 @@ function getCrosshairStyle(crosshair: CrosshairSettings) {
   } as CSSProperties);
 }
 
-function getRedDotStyle(redDot: CrosshairSettings["redDot"]) {
-  return ({
-    ["--ch-color" as string]: CROSSHAIR_COLOR_HEX[redDot.color],
-    ["--ch-outline-enabled" as string]: redDot.outline.enabled
-      ? "1"
-      : "0",
-    ["--ch-outline-thickness" as string]: `${redDot.outline.thickness}`,
-    ["--ch-outline-opacity" as string]: `${redDot.outline.opacity}`,
-    ["--ch-center-size" as string]: `${redDot.centerDot.size}`,
-    ["--ch-center-thickness" as string]: `${redDot.centerDot.thickness}`,
-    ["--ch-inner-length" as string]: `${redDot.innerLines.length}`,
-    ["--ch-inner-thickness" as string]: `${redDot.innerLines.thickness}`,
-    ["--ch-inner-gap" as string]: `${redDot.innerLines.gap}`,
-    ["--ch-outer-length" as string]: `${redDot.outerLines.length}`,
-    ["--ch-outer-thickness" as string]: `${redDot.outerLines.thickness}`,
-    ["--ch-outer-gap" as string]: `${redDot.outerLines.gap}`,
-  } as CSSProperties);
-}
-
 function CrosshairLines() {
   return (
     <>
@@ -59,7 +40,7 @@ function CrosshairLines() {
 }
 
 type CrosshairShapeProps = {
-  parts: Pick<CrosshairSettings["redDot"], "centerDot" | "innerLines" | "outerLines">;
+  parts: Pick<CrosshairSettings, "centerDot" | "innerLines" | "outerLines">;
   style: CSSProperties;
   className: string;
 };
@@ -108,26 +89,5 @@ export function Crosshair({ crosshair, className = "" }: CrosshairProps) {
       style={getCrosshairStyle(crosshair)}
       className={className}
     />
-  );
-}
-
-export function RedDotCrosshair({ crosshair, className = "" }: CrosshairProps) {
-  return (
-    <CrosshairShape
-      parts={crosshair.redDot}
-      style={getRedDotStyle(crosshair.redDot)}
-      className={className}
-    />
-  );
-}
-
-/** The four ticks that show the spread while aiming (hud/spread-readout.ts). */
-export function AdsSpreadTicks({ crosshair }: { crosshair: CrosshairSettings }) {
-  return (
-    <div className="crosshair ads-spread" style={getCrosshairStyle(crosshair)} aria-hidden="true">
-      <div className="crosshair-lines inner">
-        <CrosshairLines />
-      </div>
-    </div>
   );
 }

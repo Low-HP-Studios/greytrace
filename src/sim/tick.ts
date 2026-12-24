@@ -1,6 +1,7 @@
 import type { TickTime } from "./contracts";
 
-export const TICK_HZ = 60;
+/** The simulation steps 120 times a second at every frame rate. */
+export const TICK_HZ = 120;
 export const TICK_MS = 1000 / TICK_HZ;
 
 /** Closer to the next tick than this is that tick: float error, not time. */

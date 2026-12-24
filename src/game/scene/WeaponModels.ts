@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { loadGlbAsset } from "../AssetLoader";
@@ -9,17 +9,19 @@ import {
   type WeaponId,
   type WeaponLoadout,
 } from "../weapons/catalog";
-import { makeViewModel } from "./runtime/view-model";
+import { readyPickedGun } from "./gun-readiness";
+import { addSightGlass, type SightGlass } from "./runtime/sight-glass";
+import { addSightMark } from "./runtime/sight-mark";
+import { makeViewModel, ownMaterials } from "./runtime/view-model";
 import { buildGunRig, type GunRig } from "../weapons/gun-rig";
-import { buildGunCollision, type GunCollision } from "../weapons/gun-collision";
 import { createGunParts, type GunParts } from "../weapons/gun-parts";
+import { IRON_SIGHTS, IRONS_ONLY } from "../weapons/iron-sights";
+import { opticOfModel } from "../weapons/optics";
 import type { FinishId } from "../weapons/finishes/catalog";
 import { GunFinish, loadModelFinishData } from "../weapons/finishes/gun-finish";
 import {
   getWeaponStance,
   getWeaponStanceTweak,
-  gripTurnQuaternion,
-  STANCE_PROFILES,
   type StanceTweak,
   type WeaponStance,
 } from "../weapons/stances";
@@ -40,17 +42,10 @@ type WeaponModelEntry = {
  */
 const GUN_TO_WEAPON_GROUP = new THREE.Euler(0, Math.PI / 2, 0);
 
-/**
- * Guns whose strong thumb lies along the frame at their own slope
- * (GunCollision.thumbForward), others by stance. The Hornet's full left
- * grip panel takes the thumb base unless the thumb is laid further down the
- * frame (laid steeper still, it meets the frame when aimed).
- */
-const THUMB_FORWARD: Partial<Record<WeaponId, number>> = { hornet: 0.5 };
 
 export type LoadedGun = {
   id: WeaponId;
-  /** Handling class from the catalog (scope overlay, sniper camera, audio). */
+  /** Handling class from the catalog (sniper camera, audio). */
   handling: WeaponKind;
   /** How the character holds it (weapons/stances.ts). */
   stance: WeaponStance;
@@ -72,8 +67,8 @@ export type LoadedGun = {
   eject: THREE.Vector3 | null;
   /** A magnified optic (2x and up) is mounted. */
   magnified: boolean;
-  /** Hand collision grids of the hand instance (finger fit, runtime/finger-fit.ts). */
-  collision: GunCollision;
+  /** What one looks through while aiming (runtime/sight-glass.ts); null with irons. */
+  glass: SightGlass | null;
   /** The finish on both instances (weapons/finishes/). */
   finish: GunFinish;
 };
@@ -96,7 +91,8 @@ function toWeaponGroupFrame(point: THREE.Vector3): THREE.Vector3 {
 
 async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   const manifest = await loadWeaponModelManifest();
-  const entry = manifest[id];
+  const listed = manifest[id];
+  const entry = listed && IRONS_ONLY ? { ...listed, optic: null, opticMagnification: null } : listed;
   const modelUrl = entry?.model ?? `/assets/weapons/gt_wpn_${id}.glb`;
   const [gun, optic, gunFinishData, opticFinishData] = await Promise.all([
     loadGlbAsset(modelUrl),
@@ -112,28 +108,11 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
     console.warn(`[Weapons] Could not load the ${id} optic (${entry.optic})`);
   }
 
-  const rig = buildGunRig(gun, optic);
+  const rig = buildGunRig(gun, optic, IRON_SIGHTS[id].eyeRelief);
   const finish = new GunFinish(id, rig, [
     { scene: gun, data: gunFinishData },
     ...(optic ? [{ scene: optic, data: opticFinishData }] : []),
   ]);
-  const collision = buildGunCollision(rig.root, rig);
-  const stance = getWeaponStance(id);
-  collision.wrapGrip = stance === "pistol";
-  // Thumbs forward: along a pistol's frame below the slide; the Breach's steeply down the side of
-  // the stock's wrist, away from the eye at the cheek; the other long guns' along the left of the
-  // receiver (the rifle clips' turned grip lays the thumb across the receiver).
-  collision.thumbForward = THUMB_FORWARD[id] ?? (stance === "pistol" ? 0.35 : stance === "shotgun" ? 3 : 0.5);
-  // The stance's grip turn (weapon group frame) undone, in the gun root's frame.
-  const turn = STANCE_PROFILES[stance].gripTurn;
-  const toGroup = new THREE.Quaternion().setFromEuler(GUN_TO_WEAPON_GROUP);
-  collision.gripUnturn.copy(toGroup).invert()
-    .multiply(gripTurnQuaternion(turn).invert())
-    .multiply(toGroup);
-  if (import.meta.env.DEV) {
-    const cells = collision.volumes.reduce((sum, v) => sum + v.data.length, 0);
-    console.debug(`[Weapons] ${id}: hand collision ${collision.volumes.map((v) => v.name).join(", ")} (${(cells / 1000).toFixed(0)}k cells, ${collision.buildMs.toFixed(0)} ms)`);
-  }
   for (const note of rig.notes) console.warn(`[Weapons] ${id}: ${note}`);
   if (rig.eyeNote) console.warn(`[Weapons] ${id}: ${rig.eyeNote}`);
   rig.root.traverse((child) => {
@@ -156,8 +135,16 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   const back = new THREE.Group();
   back.name = `gun-${id}-back`;
   back.add(backRoot);
+  // The loaded model's own materials are on the bots' guns too, and the glass
+  // of a sight must never cut those (runtime/sight-glass.ts).
+  ownMaterials(backRoot);
   // The held gun keeps its size on screen while the sights zoom the world in.
   makeViewModel(rig.root);
+  // Under an optic the irons are away, and so is their mark.
+  if (!optic) addSightMark(rig.root, id);
+  const opticId = optic && entry?.optic ? opticOfModel(entry.optic) : null;
+  const glass = opticId ? addSightGlass(rig.root, rig.eye, id, opticId) : null;
+  if (optic && !glass) console.warn(`[Weapons] ${id}: the optic has no glass to look through`);
 
   const muzzle = rig.muzzle ??
     new THREE.Vector3(rig.center.x, rig.center.y, rig.center.z + rig.length / 2);
@@ -174,8 +161,8 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
     eye: toWeaponGroupFrame(rig.eye),
     muzzle: toWeaponGroupFrame(muzzle),
     eject: rig.eject ? toWeaponGroupFrame(rig.eject) : null,
+    glass,
     magnified: (entry?.opticMagnification ?? 1) > 1 && optic !== null,
-    collision,
     finish,
   };
 }
@@ -204,8 +191,12 @@ export type LoadoutGuns = {
   ready: boolean;
 };
 
-/** The models of the loadout's primary and sidearm, each in its chosen finish. */
-export function useLoadoutGuns(loadout: WeaponLoadout): LoadoutGuns {
+/**
+ * The models of the loadout's primary and sidearm, each in its chosen finish.
+ * While `playing`, a new gun counts as loaded only when it can be drawn without
+ * stopping the picture.
+ */
+export function useLoadoutGuns(loadout: WeaponLoadout, playing: boolean): LoadoutGuns {
   const { primary, sidearm } = loadout;
   const [loaded, setLoaded] = useState<{
     primary: WeaponId;
@@ -213,10 +204,33 @@ export function useLoadoutGuns(loadout: WeaponLoadout): LoadoutGuns {
     slotA: LoadedGun | null;
     slotB: LoadedGun | null;
   } | null>(null);
+  const gl = useThree((state) => state.gl);
+  const camera = useThree((state) => state.camera);
+  const scene = useThree((state) => state.scene);
+  const stageRef = useRef({ gl, camera, scene, playing });
+  useEffect(() => {
+    stageRef.current = { gl, camera, scene, playing };
+  }, [gl, camera, scene, playing]);
+
+  /** The guns on screen need no check; empty until the first two have loaded. */
+  const shownRef = useRef<(LoadedGun | null)[]>([]);
+  useEffect(() => {
+    shownRef.current = loaded ? [loaded.slotA, loaded.slotB] : [];
+  }, [loaded]);
 
   useEffect(() => {
     let disposed = false;
-    void Promise.all([loadGun(primary), loadGun(sidearm)]).then(([slotA, slotB]) => {
+    const load = async (id: WeaponId) => {
+      const gun = await loadGun(id);
+      const { current: stage } = stageRef;
+      const { current: shown } = shownRef;
+      // The first two belong to the loading screen, which compiles the whole scene.
+      if (gun && stage.playing && shown.length > 0 && !shown.includes(gun)) {
+        await readyPickedGun(stage, gun);
+      }
+      return gun;
+    };
+    void Promise.all([load(primary), load(sidearm)]).then(([slotA, slotB]) => {
       if (!disposed) setLoaded({ primary, sidearm, slotA, slotB });
     });
     return () => {
@@ -226,9 +240,6 @@ export function useLoadoutGuns(loadout: WeaponLoadout): LoadoutGuns {
 
   const primaryFinish = getLoadoutFinish(loadout, primary);
   const sidearmFinish = getLoadoutFinish(loadout, sidearm);
-  const gl = useThree((state) => state.gl);
-  const camera = useThree((state) => state.camera);
-  const scene = useThree((state) => state.scene);
   // Before paint: a finish whose shader is ready is on in the gun's first frame.
   useLayoutEffect(() => {
     const wear = (gun: LoadedGun | null | undefined, finish: FinishId) => {

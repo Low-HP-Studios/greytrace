@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import { after, describe, test } from "node:test";
+import { closeLoader, loadModule } from "../scripts/load-module.mjs";
+
+const { MovementDriver } = await loadModule("/src/game/movement-driver.ts");
+const { createMoveWorld } = await loadModule("/src/sim/movement/world.ts");
+const { DEFAULT_CONTROL_BINDINGS, DEFAULT_MOVEMENT_SETTINGS } = await loadModule("/src/game/types.ts");
+
+const FRAME = 1000 / 60;
+const wide = { minX: -200, maxX: 200, minZ: -200, maxZ: 200 };
+const floor = (y = 0) => createMoveWorld({ walkableSurfaces: [{ kind: "slab", ...wide, y }], bounds: wide });
+
+/** A driver with a clock of its own; `run` draws frames until the time is over. */
+function play(world = floor(), y = 0) {
+  const driver = new MovementDriver(world);
+  let now = 50_000;
+  driver.place(0, y, 0, 0, false);
+  return {
+    driver,
+    now: () => now,
+    key: (code, down, bindings = DEFAULT_CONTROL_BINDINGS) => driver.key(code, down, bindings, now, now),
+    run(ms, each = () => {}) {
+      for (const end = now + ms; now < end;) {
+        now += FRAME;
+        driver.advance(now, 0);
+        each(driver.view);
+      }
+    },
+  };
+}
+const slideNow = (game) => {
+  game.key("KeyW", true);
+  game.key("ShiftLeft", true);
+  game.run(1000);
+  game.key(DEFAULT_CONTROL_BINDINGS.crouch, true);
+  game.run(60);
+};
+
+describe("MovementDriver", () => {
+  after(closeLoader);
+
+  test("one key may do two things, and an action without a key does nothing", () => {
+    const game = play();
+    game.key("KeyW", true, { ...DEFAULT_CONTROL_BINDINGS, sprint: "KeyW" });
+    game.key("", true, { ...DEFAULT_CONTROL_BINDINGS, moveLeft: "" });
+    game.run(800);
+    assert.ok(game.driver.view.sprinting);
+    assert.equal(game.driver.view.x, 0);
+  });
+
+  test("a key held through a pause moves him again, but does not jump or slide", () => {
+    const game = play();
+    const holdAll = () => {
+      for (const code of ["KeyW", "ShiftLeft", "Space", DEFAULT_CONTROL_BINDINGS.crouch]) {
+        game.driver.hold(code, DEFAULT_CONTROL_BINDINGS, game.now());
+      }
+    };
+    game.key("KeyW", true);
+    game.run(300);
+    game.driver.sim.releaseButtons();
+    game.run(500);
+    assert.equal(game.driver.view.speed, 0);
+    // The repeats of a second, about 30 of them.
+    for (let i = 0; i < 30; i += 1) {
+      holdAll();
+      game.run(33, (view) => assert.ok(view.grounded && !view.crouched));
+    }
+    assert.ok(game.driver.view.sprinting);
+    game.key("KeyW", false);
+    game.key("ShiftLeft", false);
+    game.run(500);
+    assert.equal(game.driver.view.speed, 0);
+  });
+
+  test("the saved speeds count against their defaults", () => {
+    const { driver } = play();
+    driver.setFromGame(DEFAULT_MOVEMENT_SETTINGS, false);
+    const { walkScale, jogScale, sprintScale, crouchScale } = driver.settings;
+    assert.deepEqual([walkScale, jogScale, sprintScale, crouchScale], [1, 1, 1, 1]);
+    driver.setFromGame({ ...DEFAULT_MOVEMENT_SETTINGS, rifleJogSpeedScale: 0.54 }, true);
+    assert.equal(driver.settings.jogScale, 0.5);
+    assert.equal(driver.settings.fire, true);
+  });
+
+  test("a slide comes in, holds and goes out in the view", () => {
+    const game = play();
+    slideNow(game);
+    const { slide } = game.driver;
+    assert.equal(slide.phase, "entry");
+    game.run(150);
+    assert.equal(slide.phase, "glide");
+    game.key(DEFAULT_CONTROL_BINDINGS.crouch, false);
+    game.run(40);
+    assert.equal(slide.phase, "recover");
+    assert.ok(slide.progress < 0.4);
+    game.run(160);
+    assert.deepEqual([slide.phase, slide.active], ["none", false]);
+  });
+
+  test("a teleport out of a slide leaves nothing of it", () => {
+    const game = play();
+    slideNow(game);
+    game.driver.place(5, 0, 5, 1, true);
+    assert.equal(game.driver.slide.active, false);
+    assert.equal(game.driver.view.slide.active, false);
+    assert.equal(game.driver.view.speed, 0);
+    game.run(20);
+    assert.equal(game.driver.slide.phase, "none");
+  });
+
+  test("behind the pause menu he hangs where he is, and then flies on", () => {
+    const game = play();
+    game.key("Space", true);
+    game.run(200);
+    const { view } = game.driver;
+    const { y, vy } = view;
+    assert.ok(y > 0.5);
+    let now = game.now();
+    for (let i = 0; i < 300; i += 1) game.driver.stand((now += FRAME));
+    assert.equal(game.driver.events.count, 0);
+    game.driver.advance(now + FRAME, 0);
+    assert.ok(Math.abs(view.y - (y + (vy * FRAME) / 1000)) < 0.02, `${y} at ${vy} to ${view.y}`);
+  });
+
+  test("hard landings dip the eye, and the clip is for someone who stands", () => {
+    const action = { kind: "none", progress: 0, headingYaw: 0 };
+    for (const [forward, kind] of [[false, "land"], [true, "none"]]) {
+      const game = play(floor(), 3);
+      if (forward) game.key("KeyW", true);
+      let landed = 0;
+      for (let i = 0; i < 90 && !landed; i += 1) {
+        game.run(1);
+        for (let e = 0; e < game.driver.events.count; e += 1) landed ||= game.driver.events.items[e].impact;
+      }
+      assert.ok(landed >= 7, `${landed}`);
+      if (forward) game.run(200);
+      game.driver.readAction(action, 0, game.now());
+      assert.equal(action.kind, kind);
+      if (!forward) assert.ok(game.driver.landingDip(game.now() + 60) > 0.01);
+      game.driver.readAction(action, 0, game.now() + 400);
+      assert.equal(action.kind, "none");
+    }
+  });
+
+  test("in the three areas nobody gets on anything high, and plates are not run over", async () => {
+    const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
+    const { ACTIVATOR_PEDESTAL, ACTIVATOR_PLATES } = await loadModule("/src/game/scene/playground/layout.ts");
+    const { boxes } = createMoveWorld({ ...PRACTICE_MAPS.range, bounds: null });
+    // The movement lab behind the walkway is not part of them.
+    const own = boxes.filter((box) => box.minZ < 10);
+    const open = own.filter((box) => !box.noClimb).map((box) => box.maxY);
+    assert.ok(own.length > 20 && Math.max(...open) <= 1.6, `${Math.max(...open)}`);
+    assert.ok(own.some((box) => box.maxY === 1.1 && !box.noClimb), "the low cover stays open");
+    const plates = own.filter((box) => box.noAutoOver);
+    assert.equal(plates.length, ACTIVATOR_PLATES.length);
+    assert.ok(plates.every((box) => Math.abs(box.maxY - ACTIVATOR_PEDESTAL.height) < 1e-9));
+  });
+
+  test("falling out of the map is told once", () => {
+    const game = play(createMoveWorld({ walkableSurfaces: [{ kind: "slab", minX: -1, maxX: 1, minZ: -1, maxZ: 1, y: 0 }], bounds: wide }));
+    game.key("KeyW", true);
+    let falls = 0;
+    game.run(4000, () => (falls += game.driver.fellOut ? 1 : 0));
+    assert.equal(falls, 1);
+  });
+});

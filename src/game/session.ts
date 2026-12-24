@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { canResumeWithEscape, isFullscreen } from "./session-input";
+import type { WeaponSlotId } from "./Weapon";
+import type { WeaponId } from "./weapons/catalog";
 
 /**
  * One owner for the play session: menu or playing, and what covers the range.
@@ -42,7 +44,7 @@ export const MENU_SESSION: SessionState = {
   resuming: false,
 };
 
-/** The pause menu or the gun picker is open. */
+/** The pause menu or the gun rack is open. */
 const isOverlayOpen = ({ overlay }: SessionState) => overlay === "pause" || overlay === "guns";
 
 /** The state after an event; the same object when nothing changes. */
@@ -102,6 +104,8 @@ export type SessionScene = {
   requestPointerLock: () => Promise<boolean>;
   releasePointerLock: () => void;
   resetForMenu: () => void;
+  takeInHand: (slot: WeaponSlotId, gunId?: WeaponId) => void;
+  getSlotInHand: () => WeaponSlotId | null;
 };
 
 let state = MENU_SESSION;
@@ -161,14 +165,22 @@ export function pauseSession() {
   coverRange("pause");
 }
 
-/** The gun picker (B): pauses like the pause menu, without the menu. */
-export function openGunPicker() {
+/** The gun rack (B): pauses like the pause menu, without the menu. */
+export function openGunRack() {
   coverRange("openGuns");
 }
 
 function coverRange(event: "pause" | "openGuns" | "mouseLost") {
   if (dispatch(event)) scene?.releasePointerLock();
 }
+
+/** For the gun rack: play does not hear the gun keys while it is open. */
+export function takeInHand(slot: WeaponSlotId, gunId?: WeaponId) {
+  scene?.takeInHand(slot, gunId);
+}
+
+/** The slot in the hands, or on its way there; null with empty hands. */
+export const getSlotInHand = () => scene?.getSlotInHand() ?? null;
 
 export function quitToMenu() {
   dispatch("quit");
