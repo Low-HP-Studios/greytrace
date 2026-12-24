@@ -86,7 +86,7 @@ function empty({ ms, open }: PlanNeed): Plan {
   // Up over the handle, and down on it.
   b.left(b.at(1430), b.at(1590), "over", [0.05, -0.04, 0]).left(b.at(1620), b.at(1672), "struck")
     .part("boltLift", b.at(1638), 1, b.at(1660), 0).part("bolt", b.at(1655), 1, b.at(1695), 0)
-    .cue(b.at(1645), "magSlap", { gain: 0.8, rate: 0.9 }).cue(b.at(1688), "chargingForward", { gain: 1.1, rate: 0.95 })
+    .cue(b.at(1645), "magRelease", { gain: 1.1, rate: 0.75 }).cue(b.at(1688), "chargingForward", { gain: 1.1, rate: 0.95 })
     .push(b.at(1642), held(4, -2.5, 0, 0, -0.01, 0), 45, 190);
   return backToGrip(b, b.at(1715), b.at(1930)).done(b.at(1985));
 }
