@@ -12,7 +12,6 @@ export type WalkableSlab = {
   minZ: number;
   maxZ: number;
   y: number;
-  thickness?: number;
   material?: WalkableSurfaceMaterial;
 };
 
@@ -25,7 +24,6 @@ export type WalkableRamp = {
   startY: number;
   endY: number;
   axis: "x" | "z";
-  thickness?: number;
   material?: WalkableSurfaceMaterial;
   /** Draw colour of the ramp wedge (MapCollisionGeometry); default greybox tan. */
   color?: string;
@@ -91,37 +89,6 @@ export function getWalkableSurfaceHeight(
   const depth = Math.max(SURFACE_EPSILON, surface.maxZ - surface.minZ);
   const t = (z - surface.minZ) / depth;
   return lerp(surface.startY, surface.endY, clamp01(t));
-}
-
-export function sampleWalkableSurfaceHeight(
-  surfaces: readonly WalkableSurface[],
-  x: number,
-  z: number,
-  currentY: number,
-  maxStepUp = Number.POSITIVE_INFINITY,
-): number | null {
-  let resolvedHeight: number | null = null;
-  const maxAllowedHeight = currentY + maxStepUp;
-
-  for (const surface of surfaces) {
-    const height = getWalkableSurfaceHeight(surface, x, z);
-    if (height === null) {
-      continue;
-    }
-    if (height > maxAllowedHeight) {
-      continue;
-    }
-
-    if (resolvedHeight === null || height > resolvedHeight) {
-      resolvedHeight = height;
-    }
-  }
-
-  return resolvedHeight;
-}
-
-export function getWalkableSurfaceThickness(surface: WalkableSurface): number {
-  return surface.thickness ?? 0.6;
 }
 
 function clamp01(value: number) {

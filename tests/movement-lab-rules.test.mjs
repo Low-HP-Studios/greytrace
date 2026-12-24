@@ -7,7 +7,7 @@ import { at, box, worldOf } from "./movement-lab-sweeps.mjs";
 
 const { createRandom } = await loadModule("/src/sim/random.ts");
 const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
-const { NEW_MOVEMENT_TAB } = await loadModule("/src/game/tuning/new-movement-values.ts");
+const { MOVEMENT_TAB } = await loadModule("/src/game/tuning/movement-values.ts");
 const { TuningBook } = await loadModule("/src/game/tuning/values.ts");
 const { LAB_WORLD } = await loadModule("/src/sim/movement/lab.ts");
 const { findEvent, highest, last, play, slowest } = await loadModule("/src/sim/movement/lab-run.ts");
@@ -332,9 +332,8 @@ test("random play on the lab never breaks a rule", () => {
   assert.ok(playAtRandom(LAB_WORLD, 400, (random) => ({ x: -45 + random() * 115, z: 14 + random() * 60 })) > 300);
 });
 
-/** On this page the tab is idle, so its sliders move only this test. */
 test("random play keeps the rules at both ends of every slider of the tuning menu", () => {
-  const book = new TuningBook([NEW_MOVEMENT_TAB]);
+  const book = new TuningBook([MOVEMENT_TAB]);
   const place = (random) => ({ x: -45 + random() * 115, z: 14 + random() * 60 });
   const ends = ["min", "max"].map((end) => Object.fromEntries([...book.byKey].map(([key, value]) => [key, value[end]])));
   try {

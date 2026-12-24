@@ -112,16 +112,17 @@ export class GripFingers {
   }
 
   /** Empty hands of the body motion, laid on by `weight`: loose fists, the left one flat on a block by `open`. */
-  loose(open: number, weight: number): void {
+  loose(open: number, weight: number, dt: number): void {
     const fist = this.get("arc");
     if (!fist) return;
+    const hold = this.fresh ? 1 : 1 - Math.exp(-dt / HOLD_SECONDS);
     this.fresh = false;
     const { Right, Left } = this.hands;
     const flat = this.shaper.get("Left", "open");
     for (let i = 0; i < GRIP_JOINTS; i += 1) {
       const index = i - INDEX_JOINT;
-      Left[i].pose.copy(fist.left.fingers[i]).slerp(flat[i], open);
-      Right[i].pose.copy(index >= 0 && index < 3 ? fist.trigger[index] : fist.right.fingers[i]);
+      Left[i].pose.slerp(_finger.copy(fist.left.fingers[i]).slerp(flat[i], open), hold);
+      Right[i].pose.slerp(index >= 0 && index < 3 ? fist.trigger[index] : fist.right.fingers[i], hold);
       lay(Left[i], weight);
       lay(Right[i], weight);
     }
@@ -134,6 +135,8 @@ export class GripFingers {
     for (const hand of [this.hands.Right, this.hands.Left]) for (const finger of hand) lay(finger, 0);
   }
 }
+
+const _finger = new THREE.Quaternion();
 
 const fingersAt = (station: HandStation, rig: GunReloadRig): FingerShape =>
   isPouch(station) ? POUCHES[station].fingers : rig.stations[station]?.fingers ?? "open";

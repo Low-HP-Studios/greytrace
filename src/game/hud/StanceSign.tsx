@@ -68,7 +68,7 @@ function SlideLine({ wait: { startedAt, durationMs } }: { wait: SlideWait }) {
  * their own dark edge. A change shows at once. Crouch, slide and the walk key
  * also say their word for a moment; walk is a toggle, so its key stays beside
  * the figure for as long as it is on, also while standing still. The line under
- * the feet is the wait for the next pushed slide (only with `?move2` so far).
+ * the feet is the wait for the next pushed slide.
  */
 export const StanceSign = memo(function StanceSign({ walkKey }: { walkKey: string }) {
   const stance = useStance();

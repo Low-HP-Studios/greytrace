@@ -67,8 +67,7 @@ export function LabController({
 
     const hud = getLabHud();
     const active = x >= LAB_BOUNDS.minX && x <= LAB_BOUNDS.maxX && z >= LAB_BOUNDS.minZ && z <= LAB_BOUNDS.maxZ;
-    const mover = runtime.getMover();
-    if (active !== hud.active) setLabHud({ active, measured: mover !== null });
+    if (active !== hud.active) setLabHud({ active });
     if (!active) {
       if (clock.status !== "idle") {
         clock.reset();
@@ -79,6 +78,7 @@ export function LabController({
     }
     const stop = stopAt(x, z);
     if (stop !== hud.stop) setLabHud({ stop });
+    const mover = runtime.getMover();
     if (mover) {
       const readout = meter.read(mover.view, mover.events);
       if (readout) setLabHud({ readout });

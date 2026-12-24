@@ -8,7 +8,7 @@ import type { GameplayRuntimeHandle } from "../runtime/types";
 const DEG = Math.PI / 180;
 
 /**
- * Dev server with `?move2`: `window.__lab` plays the stations of
+ * Dev server: `window.__lab` plays the stations of
  * src/sim/movement/lab.ts in the game, through the same ticks, map, body and
  * sounds as a player, and judges them with the same checks as `pnpm lab`.
  *
@@ -33,7 +33,7 @@ export function attachLabDebug(runtimeRef: RefObject<GameplayRuntimeHandle | nul
     new Promise<LabRun>((resolve, reject) => {
       const sim = runtimeRef.current?.getMover()?.sim;
       if (!sim) {
-        reject(new Error("the lab needs ?move2 and play"));
+        reject(new Error("the lab needs play"));
         return;
       }
       const { drive, maxS } = need(id).tries[index];

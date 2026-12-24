@@ -4,7 +4,7 @@ import { contactMarks, measureMotion, type MotionReport, type RestRotations } fr
 import type { NewMotion } from "./new-motion";
 import type { LabRig } from "./rig";
 import { LabStage, type Tile, VIEW_LABELS, type ViewName } from "./stage";
-import { getLabState, LAB_STATES, type LabState, SCENE_PRESS_S, type SpeedSet } from "./states";
+import { getLabState, LAB_STATES, type LabState, SCENE_PRESS_S } from "./states";
 import { findSoles, type MotionTrack, recordTrack, type SoleMap } from "./track";
 
 /** Today's clips, or the ones being made. */
@@ -30,8 +30,6 @@ export type SheetOptions = {
   views?: ViewName[];
   /** Body for the outside views; the first-person view always shows the player's. */
   body?: BodyName;
-  /** Speeds per source; by default today's for the old clips, the planned ones for the new. */
-  speeds?: Partial<Record<SourceName, SpeedSet>>;
   /** Pictures over one cycle (or one scene). */
   columns?: number;
   /** Part of the cycle or scene to show, 0..1. */
@@ -41,7 +39,6 @@ export type SheetOptions = {
   marks?: boolean;
 };
 
-export const DEFAULT_SPEEDS: Record<SourceName, SpeedSet> = { old: "today", new: "planned" };
 const SHEET_VIEWS: ViewName[] = ["firstPerson", "front", "side", "threeQuarter"];
 const SHEET_HEADER = 26;
 const SHEET_LABEL = 20;
@@ -95,12 +92,12 @@ export class Lab {
     this.tracks.clear();
   }
 
-  track(source: SourceName, body: BodyName, state: LabState, speeds: SpeedSet): MotionTrack {
-    const key = `${source}/${body}/${state.id}/${speeds}`;
+  track(source: SourceName, body: BodyName, state: LabState): MotionTrack {
+    const key = `${source}/${body}/${state.id}`;
     let track = this.tracks.get(key);
     if (!track) {
       const { rig, soles } = this.entry(source, body);
-      track = recordTrack(rig, soles, state, speeds);
+      track = recordTrack(rig, soles, state);
       this.tracks.set(key, track);
     }
     return track;
@@ -110,14 +107,13 @@ export class Lab {
     source: SourceName,
     body: BodyName,
     stateId: string,
-    speeds: SpeedSet = DEFAULT_SPEEDS[source],
   ): MotionReport {
     const state = getLabState(stateId);
     if (!this.has(source, stateId)) throw new Error(`No new motion for "${stateId}"`);
-    const track = this.track(source, body, state, speeds);
+    const track = this.track(source, body, state);
     const mirrored = this.has(source, state.mirror)
       ? {
-        track: this.track(source, body, getLabState(state.mirror), speeds),
+        track: this.track(source, body, getLabState(state.mirror)),
         name: state.mirror === state.id ? "its own other half" : state.mirror,
       }
       : null;
@@ -132,7 +128,7 @@ export class Lab {
     return stateIds.filter((id) => this.has(source, id)).map((id) => {
       const state = getLabState(id);
       const { rig, soles, rest } = this.entry(source, body);
-      const track = recordTrack(rig, soles, state, DEFAULT_SPEEDS[source], hz);
+      const track = recordTrack(rig, soles, state, hz);
       const { footJump, kinks, view, trunk, feet } = measureMotion(track, state, rest, SCENE_PRESS_S, null);
       return {
         state: id, footJump, kinks, view, twistDeg: trunk.twistDeg, sinkCm: feet.sinkCm, slideCm: feet.slideCm,
@@ -142,10 +138,10 @@ export class Lab {
   }
 
   /** Every state the source has, on both bodies. */
-  measureAll(source: SourceName, speeds: SpeedSet = DEFAULT_SPEEDS[source]): Record<BodyName, MotionReport[]> {
+  measureAll(source: SourceName): Record<BodyName, MotionReport[]> {
     const of = (body: BodyName) =>
       LAB_STATES.filter((state) => this.has(source, state.id))
-        .map((state) => this.measure(source, body, state.id, speeds));
+        .map((state) => this.measure(source, body, state.id));
     return { thirdPerson: of("thirdPerson"), firstPerson: of("firstPerson") };
   }
 
@@ -177,22 +173,21 @@ export class Lab {
     const shareAt = (column: number) => from + ((to - from) * column) / Math.max(1, whole ? columns : columns - 1);
     const canvas = this.stage.renderer.domElement;
     sources.forEach((source, block) => {
-      const speeds = options.speeds?.[source] ?? DEFAULT_SPEEDS[source];
       const outside = this.rig(source, body);
       const own = this.rig(source, "firstPerson");
-      const marks = options.marks === false ? null : contactMarks(this.track(source, body, state, speeds));
+      const marks = options.marks === false ? null : contactMarks(this.track(source, body, state));
       const top = SHEET_HEADER + block * (SHEET_LABEL + blockHeight);
       this.stage.setSize(output.width, blockHeight, 1);
       let period = 0;
       // Once through, picture after picture, as it plays: what jumps here jumps there.
-      outside.seek(state, speeds, 0);
-      own.seek(state, speeds, 0);
+      outside.seek(state, 0);
+      own.seek(state, 0);
       for (let column = 0; column < columns; column += 1) {
         const share = shareAt(column);
         period = outside.period();
         const time = Math.min(share * period, state.duration === null ? Infinity : period - 1e-4);
-        outside.seek(state, speeds, time);
-        own.seek(state, speeds, time);
+        outside.seek(state, time);
+        own.seek(state, time);
         let y = 0;
         const tiles = views.map((view, row): Tile => {
           const tile = {
@@ -208,7 +203,7 @@ export class Lab {
       context.fillStyle = "#c9d3da";
       context.font = "13px sans-serif";
       context.fillText(
-        `${SOURCE_LABELS[source]}: ${outside.driver.describe()}, ${state.speed(speeds).toFixed(2)} m/s. ` +
+        `${SOURCE_LABELS[source]}: ${outside.driver.describe()}, ${state.speed.toFixed(2)} m/s. ` +
           `Views: ${views.map((view) => VIEW_LABELS[view]).join(", ")}. Outside views: ${BODY_LABELS[body].toLowerCase()}.`,
         8, top + 14,
       );

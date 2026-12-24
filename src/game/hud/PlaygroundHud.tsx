@@ -7,13 +7,24 @@ import {
   getPlaygroundHud,
   subscribePlaygroundHud,
 } from "../scene/playground/playground-store";
+import type { ControlBindings } from "../types";
 import { KeyPrint } from "./KeyPrint";
 import "./playground-hud.css";
 
 /**
  * Playground overlay: short toasts, and the help list (H): which areas are on,
- * the gun rack, the key to inspect the gun and the bot settings. Reads the playground store.
+ * the moves nobody would look for, the gun rack, the key to inspect the gun and
+ * the bot settings. Reads the playground store.
  */
+
+type HelpMove = { keys: readonly (keyof ControlBindings)[]; text: string; onlyIn?: PlaygroundAreaId };
+const MOVES: readonly HelpMove[] = [
+  { keys: ["sprint", "crouch"], text: "Slide" },
+  { keys: ["jump"], text: "Climb over low cover, or sprint at it" },
+  { keys: ["jump"], text: "Wall jump, as you touch a wall" },
+  // The high blocks of the other areas are closed for it (`noClimb`).
+  { keys: ["moveForward"], text: "Climb a high block: hold it in the air", onlyIn: "lab" },
+];
 
 /** Same colours as the plates in the world: lit while the area is on. */
 const DOT_OFF = "#5b636d";
@@ -23,7 +34,7 @@ function areaState(id: PlaygroundAreaId, sections: { range: boolean; bots: boole
   return sections[id] ? "on" : "off";
 }
 
-export function PlaygroundHud({ inspectKey }: { inspectKey: string }) {
+export function PlaygroundHud({ keybinds }: { keybinds: ControlBindings }) {
   const hud = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud);
   const [, forceToastRefresh] = useState(0);
 
@@ -62,15 +73,22 @@ export function PlaygroundHud({ inspectKey }: { inspectKey: string }) {
                 </div>
               );
             })}
+            {MOVES.filter(({ keys, onlyIn }) => keys.every((key) => keybinds[key] !== "") && (!onlyIn || onlyIn === hud.area))
+              .map(({ keys, text }) => (
+                <div key={text} className="pg-hud__row">
+                  {keys.map((key) => <span key={key} className="pg-hud__key"><KeyPrint code={keybinds[key]} /></span>)}
+                  {text}
+                </div>
+              ))}
             <div className="pg-hud__row">
               <span className="pg-hud__key">B</span>
               Guns
             </div>
-            {inspectKey === ""
+            {keybinds.inspect === ""
               ? null
               : (
                 <div className="pg-hud__row">
-                  <span className="pg-hud__key"><KeyPrint code={inspectKey} /></span>
+                  <span className="pg-hud__key"><KeyPrint code={keybinds.inspect} /></span>
                   Inspect gun
                 </div>
               )}

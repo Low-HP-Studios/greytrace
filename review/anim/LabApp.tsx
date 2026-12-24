@@ -6,7 +6,7 @@ import { BODY_LABELS, type BodyName, type Lab, SOURCE_LABELS, type SourceName } 
 import { contactMarks } from "./measure";
 import { ReportTable } from "./ReportTable";
 import { type Tile, VIEW_LABELS, VIEW_NAMES, type ViewName } from "./stage";
-import { getLabState, LAB_STATES, type LabState, type MoveDirection, type SpeedSet } from "./states";
+import { getLabState, LAB_STATES, type LabState, type MoveDirection } from "./states";
 import { useLab } from "./use-lab";
 
 const FRAME_S = 1 / 60;
@@ -36,7 +36,6 @@ type Settings = {
   views: ViewName[];
   show: "both" | SourceName;
   body: BodyName;
-  oldSpeeds: SpeedSet;
   gun: WeaponId;
   pitch: number;
   marks: boolean;
@@ -54,7 +53,6 @@ function settingsFromAddress(): Settings {
     views: views.length > 0 ? views : ["firstPerson", "front", "side", "threeQuarter"],
     show: "both",
     body: query.get("body") === "firstPerson" ? "firstPerson" : "thirdPerson",
-    oldSpeeds: query.get("speeds") === "planned" ? "planned" : "today",
     gun: isWeaponId(gun) ? gun : DEFAULT_WEAPON_LOADOUT.primary,
     pitch: Number(query.get("pitch")) || 0,
     marks: true,
@@ -122,10 +120,6 @@ export function LabApp() {
     if (!hasNewMotion) return ["old"];
     return settings.show === "both" ? ["old", "new"] : [settings.show];
   }, [hasNewMotion, settings.show]);
-  const speedsOf = useCallback(
-    (source: SourceName): SpeedSet => (source === "new" ? "planned" : settings.oldSpeeds),
-    [settings.oldSpeeds],
-  );
 
   const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
@@ -150,7 +144,7 @@ export function LabApp() {
       frame = requestAnimationFrame(draw);
       if (playing) time.current += (THREE.MathUtils.clamp(now - last, 0, 100) / 1000) * rate;
       last = now;
-      drawTiles(lab, shown, state, settings, speedsOf, time.current, size);
+      drawTiles(lab, shown, state, settings, time.current, size);
       const period = shown[0] ? lab.rig(shown[0].source, "thirdPerson").period() : 1;
       const inCycle = time.current % period;
       if (slider.current) slider.current.value = String(inCycle / period);
@@ -160,7 +154,7 @@ export function LabApp() {
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [lab, tiles, state, settings, speedsOf, playing, rate, size]);
+  }, [lab, tiles, state, settings, playing, rate, size]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -187,12 +181,6 @@ export function LabApp() {
             value={settings.body}
             options={(["thirdPerson", "firstPerson"] as const).map((value) => ({ value, label: BODY_LABELS[value] }))}
             onChange={(body) => change({ body })}
-          />
-          <Segmented
-            label="Speeds for today's clips"
-            value={settings.oldSpeeds}
-            options={[{ value: "today", label: "Today" }, { value: "planned", label: "Planned" }]}
-            onChange={(oldSpeeds) => change({ oldSpeeds })}
           />
           {hasNewMotion ? (
             <Segmented
@@ -298,7 +286,7 @@ export function LabApp() {
             lab={lab}
             stateId={state.id}
             columns={sources.filter((source) => lab.has(source, state.id)).flatMap((source) =>
-              (["firstPerson", "thirdPerson"] as const).map((body) => ({ source, body, speeds: speedsOf(source) })))}
+              (["firstPerson", "thirdPerson"] as const).map((body) => ({ source, body })))}
             gun={status.status === "ready" ? status.gun : settings.gun}
             pitch={pitchOf(settings)}
           />
@@ -315,31 +303,29 @@ function drawTiles(
   tiles: LaidTile[],
   state: LabState,
   settings: Settings,
-  speedsOf: (source: SourceName) => SpeedSet,
   time: number,
   size: { width: number; height: number },
 ) {
   lab.setPitch(pitchOf(settings));
   const placed = tiles.map((tile): Tile => {
-    const speeds = speedsOf(tile.source);
     const body = tile.view === "firstPerson" ? "firstPerson" : settings.body;
     // Written down before the rig is posed: the recording moves it.
-    const marks = settings.marks ? contactMarksOf(lab, tile.source, body, state, speeds) : null;
+    const marks = settings.marks ? contactMarksOf(lab, tile.source, body, state) : null;
     return { ...tile, rig: lab.rig(tile.source, body), marks };
   });
   const posed = new Set<Tile["rig"]>();
-  placed.forEach((tile, i) => {
+  placed.forEach((tile) => {
     if (posed.has(tile.rig)) return;
     posed.add(tile.rig);
-    tile.rig.seek(state, speedsOf(tiles[i].source), time);
+    tile.rig.seek(state, time);
   });
   lab.stage.setSize(size.width, size.height, Math.min(window.devicePixelRatio, 2));
   lab.stage.render(placed, size.height);
 }
 
 const markCache = new WeakMap<object, ReturnType<typeof contactMarks>>();
-function contactMarksOf(lab: Lab, source: SourceName, body: BodyName, state: LabState, speeds: SpeedSet) {
-  const track = lab.track(source, body, state, speeds);
+function contactMarksOf(lab: Lab, source: SourceName, body: BodyName, state: LabState) {
+  const track = lab.track(source, body, state);
   let marks = markCache.get(track);
   if (!marks) {
     marks = contactMarks(track);
