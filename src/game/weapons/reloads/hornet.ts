@@ -121,9 +121,9 @@ function action({ ms: whole }: PlanNeed): Plan {
 function inspect({ ms }: PlanNeed): Plan {
   const b = new PlanBuilder("inspect", ms, INSPECT_MS);
   const LEFT = held(-6, 6, 50, -0.05, 0.015, 0.062), RIGHT = held(-62, 20, 14, -0.075, 0.035, 0.05), MAGAZINE = held(62, 22, 14, 0.02, 0.07, 0.04);
-  const TURNED = held(-30, 8, 34, -0.04, 0.07, -0.03);
+  const TURNED = held(-30, 8, 18, -0.04, 0.07, -0.03), MAGAZINE_OUT = held(42, 8, 22, -0.04, 0.1, -0.04);
   b.body(0, NO_POSE).body(b.at(330), held(-4, 6, 30, -0.04, 0.05, 0)).body(b.at(720), held(-4, 6, 31, -0.04, 0.05, 0))
-    .body(b.at(1080), TURNED).body(b.at(1480), TURNED).body(b.at(1860), BODY_WELL).body(b.at(2330), BODY_WELL).body(b.at(2850), NO_POSE);
+    .body(b.at(1080), TURNED).body(b.at(1480), TURNED).body(b.at(1860), MAGAZINE_OUT).body(b.at(2330), MAGAZINE_OUT).body(b.at(2850), NO_POSE);
   b.view(0, NO_POSE).view(b.at(330), LEFT).view(b.at(720), held(-5, 7, 52, -0.052, 0.018, 0.062))
     .view(b.at(1080), RIGHT).view(b.at(1480), held(-65, 21, 15, -0.075, 0.037, 0.05))
     .view(b.at(1660), held(2, 8, 14, -0.03, -0.012, 0.065)).view(b.at(1840), MAGAZINE).view(b.at(2330), held(65, 23, 15, 0.02, 0.073, 0.04)).view(b.at(2700), PAST_REST, 0.8).view(b.at(2850), NO_POSE)
