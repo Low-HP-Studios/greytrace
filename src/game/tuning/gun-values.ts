@@ -15,7 +15,9 @@ import {
   reloadDurationMs,
 } from "../weapons/gun-rules";
 import { RECOIL_KICK_OMEGA } from "../weapons/recoil-spring";
+import { MOVE2 } from "../movement-driver";
 import { jog } from "./movement-values";
+import { newJog } from "./new-movement-values";
 import { isStep, lastShotOf, ownShape, type PathShape, plainPath, settles, shapedPath } from "./recoil-shapes";
 import type { TunedGroup, TunedNumbers, TunedValue, TuningTab } from "./values";
 
@@ -484,7 +486,7 @@ const aimSpeedValue = (family: GunFamily): TunedValue => ({
   name: `Walking while aiming, all ${FAMILY_NAMES[family]} guns`,
   hint: "The most you move down the sight, as a part of the jog. Character motion: New.",
   unit: "%", min: 30, max: 100, step: 1,
-  live: () => `${(jog() * families[family].aimShare).toFixed(1)} m/s`,
+  live: () => `${((MOVE2 ? newJog() : jog()) * families[family].aimShare).toFixed(1)} m/s`,
   code: { at: `${RULES_FILE}: GUN_FAMILIES.${family}.aimShare`, text: () => `aimShare: ${families[family].aimShare}` },
   get: () => families[family].aimShare * 100,
   set: (value) => {
