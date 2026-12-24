@@ -73,7 +73,12 @@ export type WeaponLoadoutState = {
 export type WeaponReloadKind = 'empty' | 'tactical' | 'action';
 
 /** What the gun in a slot needs before it can fire; `open`: its bolt already stands open. */
-export type WeaponNeed = { kind: 'empty' | 'action'; open: boolean };
+export type WeaponNeed = Readonly<{ kind: 'empty' | 'action'; open: boolean }>;
+/** Asked for every frame, so the four there are are made once. */
+const NEEDS: Record<WeaponNeed['kind'], { open: WeaponNeed; closed: WeaponNeed }> = {
+  empty: { open: { kind: 'empty', open: true }, closed: { kind: 'empty', open: false } },
+  action: { open: { kind: 'action', open: true }, closed: { kind: 'action', open: false } },
+};
 
 export type WeaponReloadState = {
   active: boolean;
@@ -1020,7 +1025,7 @@ export class WeaponSystem {
     if (!weaponId || (magAmmo > 0 && !this.actionLeft[slotId])) {
       return null;
     }
-    return { kind: magAmmo > 0 ? 'action' : 'empty', open: this.leftOpen[slotId] };
+    return NEEDS[magAmmo > 0 ? 'action' : 'empty'][this.leftOpen[slotId] ? 'open' : 'closed'];
   }
 
   getReloadState(nowMs: number): WeaponReloadState {

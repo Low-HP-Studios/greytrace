@@ -178,11 +178,19 @@ export type PlanInput = {
 /** The bolt cycle after a shot. */
 export type StrokeInput = { weaponId: WeaponId; elapsedMs: number; ms: number };
 
-/** How the parts of a gun stand that needs `need` before it can fire: as that begins. Null: it needs nothing. */
-export const standingParts = (id: WeaponId, need: { kind: "empty" | "action"; open: boolean } | null): PartPose | null =>
-  need && getPlan(id, need.kind, { ms: STANDING_MS, rounds: 1, open: need.open }).start;
+type Standing = { [kind in "empty" | "action"]?: PartPose };
+/** By gun, with the bolt closed and open. Asked for every frame, so kept without a text key. */
+const standingOf: [Partial<Record<WeaponId, Standing>>, Partial<Record<WeaponId, Standing>>] = [{}, {}];
 /** Any time does: nothing has moved yet. */
 const STANDING_MS = 2000;
+
+/** How the parts of a gun stand that needs `need` before it can fire: as that begins. Null: it needs nothing. */
+export function standingParts(id: WeaponId, need: { readonly kind: "empty" | "action"; readonly open: boolean } | null): PartPose | null {
+  if (!need) return null;
+  const { kind, open } = need;
+  const ofGun = standingOf[open ? 1 : 0][id] ??= {};
+  return ofGun[kind] ??= getPlan(id, kind, { ms: STANDING_MS, rounds: 1, open }).start;
+}
 
 /** A plan shown by hand (dev, runtime/gun-work.ts). */
 export type ForcedPlan = { weaponId: WeaponId; plan: Plan; t: number };

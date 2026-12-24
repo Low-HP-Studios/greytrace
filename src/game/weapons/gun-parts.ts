@@ -5,7 +5,7 @@ import { getWeapon, type WeaponDefinition, type WeaponId } from "./catalog";
 import { type ReloadFrame, thingOf } from "./reload-choreography";
 import { createGunReloadRig, type GunReloadRig } from "./reload-rig";
 import { getPlan, GUN_RELOADS } from "./reloads";
-import { evalScalar, MAG, type PartPose, PARTS_AT_REST, type PlanNeed, smooth, SPARE } from "./reloads/plan";
+import { evalScalar, MAG, type PartPose, PARTS_AT_REST, type Plan, type PlanNeed, smooth, SPARE } from "./reloads/plan";
 
 /**
  * Moving parts of the held gun: trigger, bolt or slide, pump, revolver
@@ -292,6 +292,8 @@ function recoilCycle(sinceShotMs: number, cycleMs: number) {
  */
 export class GunPartAnimator {
   private parts: GunParts | null = null;
+  /** The bolt after a shot, for a gun whose bolt is worked by hand. */
+  private strokePlan: Plan | null = null;
   private lastShotMs = -Infinity;
   private lastDryFireMs = -Infinity;
   private cylinderSteps = 0;
@@ -305,6 +307,7 @@ export class GunPartAnimator {
     if (this.parts === parts) return;
     if (this.parts) resetGunParts(this.parts);
     this.parts = parts;
+    this.strokePlan = null;
     this.lastShotMs = -Infinity;
     this.lastDryFireMs = -Infinity;
     this.cylinderSteps = 0;
@@ -403,7 +406,11 @@ export class GunPartAnimator {
           lift = standing.boltLift * leftOpen;
         } else {
           // With rounds left the reload leaves the bolt alone and the shot's stroke runs on.
-          const plan = getPlan(parts.id, "stroke", { ms: definition.fireIntervalMs, rounds: 0, open: false });
+          // Asked for again only if the gun was tuned.
+          if (this.strokePlan?.ms !== definition.fireIntervalMs) {
+            this.strokePlan = getPlan(parts.id, "stroke", { ms: definition.fireIntervalMs, rounds: 0, open: false });
+          }
+          const plan = this.strokePlan;
           const t = (boltElapsedMs ?? since) / plan.ms;
           const stroking = t >= 0 && t < 1;
           back = Math.max(stroking ? evalScalar(plan.parts.bolt, t) : 0, reload ? reload.parts.bolt : 0) * profile.handTravel;
