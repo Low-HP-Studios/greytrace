@@ -20,8 +20,8 @@ import "./playground-hud.css";
 type HelpMove = { keys: readonly (keyof ControlBindings)[]; text: string; onlyIn?: PlaygroundAreaId };
 const MOVES: readonly HelpMove[] = [
   { keys: ["sprint", "crouch"], text: "Slide" },
-  { keys: ["jump"], text: "Climb over low cover, or just sprint at it" },
-  { keys: ["jump"], text: "Wall jump, as you touch a wall in the air" },
+  { keys: ["jump"], text: "Climb over low cover, or sprint at it" },
+  { keys: ["jump"], text: "Wall jump, as you touch a wall" },
   // The high blocks of the other areas are closed for it (`noClimb`).
   { keys: ["moveForward"], text: "Climb a high block: hold it in the air", onlyIn: "lab" },
 ];
