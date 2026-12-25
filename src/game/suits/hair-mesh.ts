@@ -50,6 +50,11 @@ export class HairMesh {
   /** The head as the body came; the bots of this body draw the same one. */
   private readonly bareHead: THREE.BufferGeometry;
   private readonly locks = new Map<string, Promise<Locks | null>>();
+  /** The locks worn now, and the files of the outfit whose hat lies on them. */
+  private worn: Locks | null = null;
+  private hat: string | null = null;
+  /** False until the first hair: up to then the head is bald. */
+  started = false;
   private disposed = false;
 
   /** Adds the empty mesh to a body, behind its own; null for a model without a head of its own. */
@@ -185,10 +190,23 @@ export class HairMesh {
     return i * (data?.stride ?? from.itemSize) + offset;
   }
 
-  /** From the next frame on. `hat`: the files of the outfit whose hat is worn over it. */
-  show(locks: Locks | null, hat: string | null, hair: HairId, hairColor: HairColorId): void {
-    this.mesh.geometry = locks ? hat ? this.press(locks, hat) : locks.full : this.nothing;
+  /** From the next frame on. Without its locks a style is only the paint on the scalp. */
+  show(locks: Locks | null, hair: HairId, hairColor: HairColorId): void {
+    this.started = true;
+    this.worn = locks;
+    this.lay();
     setHair(this.uniforms, hair, hairColor);
+  }
+
+  /** From the next frame on. `hat`: the files of the outfit whose hat is worn over the hair, or null. */
+  wearHat(hat: string | null): void {
+    this.hat = hat;
+    this.lay();
+  }
+
+  private lay(): void {
+    const { worn, hat } = this;
+    this.mesh.geometry = worn ? hat ? this.press(worn, hat) : worn.full : this.nothing;
   }
 
   dispose(): void {

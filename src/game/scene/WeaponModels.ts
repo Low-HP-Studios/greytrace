@@ -9,7 +9,8 @@ import {
   type WeaponId,
   type WeaponLoadout,
 } from "../weapons/catalog";
-import { compileAhead, readyPickedGun } from "./gun-readiness";
+import { readyPickedGun } from "./gun-readiness";
+import { compileAhead } from "./runtime/compile-ahead";
 import { GunLookMotion } from "./runtime/gun-look";
 import { addSightGlass, type SightGlass } from "./runtime/sight-glass";
 import { addSightMark } from "./runtime/sight-mark";

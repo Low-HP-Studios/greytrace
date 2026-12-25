@@ -78,25 +78,40 @@ export class PlayerSuit {
    * The only way to change clothes and hair. The T-shirt and the fitted suit show from
    * the next frame on. An outfit is loaded first and until then the old clothes
    * stay on, the colours too; if a file is missing the fitted suit takes its
-   * place, and the next pick tries again; without its file hair is only the paint on the scalp. Nothing is ever compiled. `gl` gets the outfit's picture ahead of
-   * the change, so no frame has to wait for it. Resolves to whether every file was there.
+   * place, and the next pick tries again. The same goes for the hair, by itself:
+   * neither waits for the file of the other. Without its file hair is only the paint
+   * on the scalp. Nothing is ever compiled. `gl` gets the outfit's picture ahead of
+   * the change, so no frame has to wait for it. Resolves to whether every file was
+   * there, once both are on.
    */
   async wear(suit: SuitChoice, gl?: THREE.WebGLRenderer): Promise<boolean> {
     const pick = ++this.pick;
+    const [clothes, hair] = await Promise.all([this.wearClothes(suit, pick, gl), this.wearHair(suit, pick)]);
+    return clothes && hair;
+  }
+
+  private async wearClothes(suit: SuitChoice, pick: number, gl?: THREE.WebGLRenderer): Promise<boolean> {
     const outfit = getOutfit(suit.outfit);
-    const [shape, locks] = await Promise.all([
-      outfit.files ? this.outfits.load(outfit, gl) : null,
-      this.hair?.load(suit.hair) ?? null,
-    ]);
-    const whole = (shape !== null || !outfit.files) && (locks !== null || !this.hair || !HairMesh.needsFile(suit.hair));
-    if (pick !== this.pick) return whole;
-    this.outfits.show(shape, suit.hat);
-    // Only a hat that is really there presses the hair flat.
-    this.hair?.show(locks, shape && suit.hat ? outfit.files : null, suit.hair, suit.hairColor);
-    this.backRoom = shape ? outfit.backRoom : 0;
-    this.shaped = shape !== null;
-    this.paint(suit);
-    return whole;
+    const shape = outfit.files ? await this.outfits.load(outfit, gl) : null;
+    if (pick === this.pick) {
+      this.outfits.show(shape, suit.hat);
+      // Only a hat that is really there presses the hair flat.
+      this.hair?.wearHat(shape && suit.hat ? outfit.files : null);
+      this.backRoom = shape ? outfit.backRoom : 0;
+      this.shaped = shape !== null;
+      this.paint(suit);
+    }
+    return shape !== null || !outfit.files;
+  }
+
+  private async wearHair({ hair, hairColor }: SuitChoice, pick: number): Promise<boolean> {
+    const { hair: mesh } = this;
+    if (!mesh) return true;
+    // A body that has just come is not bald while its first locks load.
+    if (!mesh.started) mesh.show(null, hair, hairColor);
+    const locks = await mesh.load(hair);
+    if (pick === this.pick) mesh.show(locks, hair, hairColor);
+    return locks !== null || !HairMesh.needsFile(hair);
   }
 
   dispose(): void {

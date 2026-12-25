@@ -16,6 +16,7 @@ import { type GunPictures, SWATCH_AIM } from "../../src/game/hud/rack/gun-pictur
 import { DAY_ENVIRONMENT } from "../../src/game/scene/day-environment";
 import { createSkyEnvironment } from "../../src/game/scene/sky-environment";
 import { WEAPON_IDS, type WeaponId } from "../../src/game/weapons/catalog";
+import { compileAhead } from "../../src/game/scene/runtime/compile-ahead";
 import { GunLookMotion } from "../../src/game/scene/runtime/gun-look";
 import { getGunLook } from "../../src/game/weapons/collections";
 import { COLLECTION_FINISHES, WEAPON_FINISHES } from "../../src/game/weapons/finishes/catalog";
@@ -197,7 +198,7 @@ async function drawAll(save: Save): Promise<GunPictures> {
     return {
       finish,
       wear: (name: typeof finishes[number]) =>
-        finish.wear(name, [rig.root], (objects) => renderer.compileAsync(objects, camera, scene)),
+        finish.wear(name, [rig.root], (objects) => compileAhead(renderer, objects, camera, scene)),
     };
   };
 

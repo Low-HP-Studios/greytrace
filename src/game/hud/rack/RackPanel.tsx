@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { WeaponSlotId } from "../../Weapon";
 import { getLoadoutFinish, getWeapon, type WeaponId, type WeaponLoadout } from "../../weapons/catalog";
-import { getFinishChoices } from "../../weapons/collections";
+import { getFinishChoices, isCollection } from "../../weapons/collections";
 import { type FinishId, getFinish } from "../../weapons/finishes/catalog";
 import { getLoadoutSight, getSightChoices, SIGHT_NAMES, type SightId } from "../../weapons/sight-choice";
 import { describeGun, getHitsPerBurst, getHitsToKill, getKick, getTestDistance, type Kick } from "./gun-facts";
@@ -205,13 +205,12 @@ export function RackPanel({ gun, loadout, sightKey, onShowSlot, onFinish, onSigh
               key={entry.id}
               type="button"
               role="radio"
-              data-finish={entry.id}
               aria-checked={entry.id === finish}
               aria-label={entry.name}
               title={entry.name}
               // Only a gun he carries can be painted.
               disabled={yours !== null}
-              className={`gt-rack-tile${entry.id === finish ? " is-on" : ""}`}
+              className={`gt-rack-tile${isCollection(entry.id) ? " is-wide" : ""}${entry.id === finish ? " is-on" : ""}`}
               style={getSwatchBackground(gun, entry.id)}
               onClick={() => onFinish(gun, entry.id)}
             />

@@ -573,7 +573,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     ...besideFirstView(RANGE_SPAWN),
     mount: "ground",
     title: "TARGET RANGE",
-    lines: ["Plate on your right: on/off", "Drones: left.  Bots: right"],
+    lines: ["Right: on/off, challenge", "Drones: left.  Bots: right"],
   },
   {
     ...besideFirstView(BOT_PAD),
@@ -589,7 +589,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     height: 1.6,
     mount: "ground",
     title: "DRONE RANGE",
-    lines: ["Plate on your right: on/off", "Target range: walk right", "Dashing drones: shoot when they stop."],
+    lines: ["Right: on/off, challenge", "Target range: walk right", "Dashing drones: shoot when they stop."],
   },
   // On the walls between the areas, for a player who looks along the line.
   {

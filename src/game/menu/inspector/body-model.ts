@@ -9,6 +9,7 @@ import { loadGlbAsset } from "../../AssetLoader";
 import { getCharacterById } from "../../characters";
 import { loadCharacterClipSet } from "../../scene/character-clip-set";
 import { uploadTextures } from "../../scene/gun-readiness";
+import { compileAhead } from "../../scene/runtime/compile-ahead";
 import { createFirstPersonBody, disposeFirstPersonBody } from "../../scene/runtime/fp-body";
 import { GripFingers } from "../../scene/runtime/grip-fingers";
 import { firstFrameTurns } from "../../scene/runtime/kept-pose";
@@ -193,7 +194,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   };
   await uploadTextures(view.renderer, root, nextFrame, stopped);
   // If this fails the shaders are built at the first draw instead.
-  if (!stopped()) await view.renderer.compileAsync(root, view.camera, view.scene).catch(() => undefined);
+  if (!stopped()) await compileAhead(view.renderer, root, view.camera, view.scene).catch(() => undefined);
   if (!stopped()) await clothes.suit.wear(look.suit, view.renderer);
   if (!stopped()) await view.drawOnceUnseen(root, nextFrame, stopped);
   if (stopped()) {

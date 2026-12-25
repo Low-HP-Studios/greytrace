@@ -29,7 +29,7 @@ const MOVES: readonly HelpMove[] = [
   { keys: ["moveLeft", "moveRight"], text: "Right after a jump: turn in the air" },
   { keys: ["jump"], text: "As you get onto a block: jump on" },
   { keys: ["unarm"], text: "Empty hands: you run faster" },
-  { keys: ["moveForward"], text: "Hold in the air at the pump deck: climb it", onlyIn: "saltern" },
+  { keys: ["moveForward"], text: "Hold in the air at an end of the pump deck: climb it", onlyIn: "saltern" },
   // The high blocks of the range are closed for it (`noClimb`).
   { keys: ["moveForward"], text: "Hold in the air at a high block: climb it", onlyIn: "movement" },
 ];

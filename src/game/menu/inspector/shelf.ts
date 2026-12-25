@@ -19,11 +19,6 @@ export class Shelf<K, T extends { dispose: () => void }> {
     return request;
   }
 
-  /** Only if it is there already. */
-  peek(key: K): T | null {
-    return this.ready.get(key) ?? null;
-  }
-
   /** All that are there. */
   items(): T[] {
     return [...this.ready.values()];

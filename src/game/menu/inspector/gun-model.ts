@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { loadGlbAsset } from "../../AssetLoader";
 import { compileGun, uploadTextures } from "../../scene/gun-readiness";
+import { compileAhead } from "../../scene/runtime/compile-ahead";
 import { GunLookMotion } from "../../scene/runtime/gun-look";
 import type { LoadedGun } from "../../scene/WeaponModels";
 import { getWeapon, type WeaponId } from "../../weapons/catalog";
@@ -170,7 +171,7 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
     lookMotion,
   } satisfies LoadedGun;
 
-  const compile = (objects: THREE.Object3D) => view.renderer.compileAsync(objects, view.camera, view.scene);
+  const compile = (objects: THREE.Object3D) => compileAhead(view.renderer, objects, view.camera, view.scene);
   const made: MenuGun = {
     loaded: loadedGun,
     subject,

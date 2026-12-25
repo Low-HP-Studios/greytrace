@@ -5,6 +5,33 @@
   margin-bottom: 0.9rem;
 }
 
+/* The bottom edge is soft as long as more follows below it. Without anything to scroll the
+   animation does not run; a browser without it keeps the hard edge. */
+@property --gt-more {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@supports (animation-timeline: scroll(self)) {
+  .gt-stage--scroll {
+    mask-image: linear-gradient(to top, transparent, #000 var(--gt-more));
+    animation: gt-more linear both;
+    animation-timeline: scroll(self);
+  }
+
+  @keyframes gt-more {
+    0%,
+    70% {
+      --gt-more: 6rem;
+    }
+
+    100% {
+      --gt-more: 0px;
+    }
+  }
+}
+
 .gt-cr {
   display: grid;
   grid-template-columns: minmax(0, 1.75fr) minmax(19rem, 1fr);

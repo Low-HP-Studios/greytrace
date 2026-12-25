@@ -220,7 +220,7 @@ export const COLLECTION_FINISHES: readonly WeaponFinish[] = [
   {
     id: "strake",
     name: "Strake",
-    description: "New plates, sounds and reload. Shoots exactly like the normal gun.",
+    description: "Another shape, with sounds of its own. Shoots exactly like the normal gun.",
     zones: {
       optic: { pattern: "coat", base: "#1b6066", roughness: 0.36, metalness: 0.7, wear: 0.1 },
     },
@@ -230,10 +230,6 @@ export const COLLECTION_FINISHES: readonly WeaponFinish[] = [
 export const DEFAULT_FINISH_ID: FinishId = "factory";
 
 const FINISH_BY_ID = new Map([...WEAPON_FINISHES, ...COLLECTION_FINISHES].map((finish) => [finish.id, finish]));
-
-export function isFinishId(value: unknown): value is FinishId {
-  return typeof value === "string" && FINISH_BY_ID.has(value as FinishId);
-}
 
 export function getFinish(id: FinishId): WeaponFinish {
   return FINISH_BY_ID.get(id) ?? WEAPON_FINISHES[0];

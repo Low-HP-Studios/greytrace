@@ -57,9 +57,10 @@ function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
   const live = world === LIVE_WORLD;
   const lab = world === MOVEMENT_WORLD;
   const saltern = world === SALTERN_WORLD;
-  // At two corners of the stations a block lets him out 0.2 m/s faster, for one tick: 1 mm.
-  // Beside the steps of Saltern it was 0.36 once in 6000 runs: 3 mm.
-  const room = live ? 0.01 : saltern ? 0.4 : 0.2;
+  // Where blocks stand against each other two may let him out in one tick, each by its bit, and
+  // `keepOut` goes over both once more then: four bits at most, 8 cm. In 80,000 runs with other
+  // random numbers it was 2 cm at most. The blocks of the ranges stand apart.
+  const room = live ? 0.01 : 3 * MOVE.edgePush;
   let inStep = 0;
   let footing = y;
   const say = (kind) => {

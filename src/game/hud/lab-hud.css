@@ -89,6 +89,7 @@
   align-items: baseline;
   padding: 8px 16px;
   background: var(--gt-hud-ground);
+  white-space: nowrap;
   transform: translateX(-50%);
 }
 
@@ -121,9 +122,26 @@
     left: 10px;
   }
 
-  /* No room beside the help label. */
+  /* In the middle between the help label and the stats bar, above the readout. */
   .lab-clock {
-    top: 60px;
+    top: 10px;
+    right: 98px;
+    left: 164px;
+    width: fit-content;
+    margin: 0 auto;
+    transform: none;
+  }
+
+  /* The open help list, which hides the readout, needs this place; the time runs on. */
+  .lab-hud:has(.lab-readout[hidden]) .lab-clock {
+    display: none;
+  }
+}
+
+/* Only the time and the best one fit; the goals stand on the course's sign too. */
+@media (max-width: 760px) {
+  .lab-goals {
+    display: none;
   }
 }
 

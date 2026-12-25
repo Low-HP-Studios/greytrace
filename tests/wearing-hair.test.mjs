@@ -115,6 +115,51 @@ describe("putting hair on", () => {
     assert.equal(uniforms().gtHairMain.value.getHexString(), "392a20");
   });
 
+  test("clothes and hair do not wait for each other", async () => {
+    // Styles no test before this one has loaded are there at once too, so both are held back by hand.
+    const { outfits, hair } = body.suit;
+    const held = (of) => {
+      const { load: real } = of;
+      let letGo;
+      const gate = new Promise((resolve) => { letGo = resolve; });
+      of.load = async (...args) => { await gate; return real.apply(of, args); };
+      return () => { delete of.load; letGo(); };
+    };
+    const soon = () => new Promise((resolve) => setTimeout(resolve, 50));
+    const dressed = () => !made.meshes.skin_feet.visible;
+    const nothing = mesh().geometry;
+
+    // Hair comes late: the clothes are on, and the head has the paint, not bare skin.
+    const hairComes = held(hair);
+    let whole = null;
+    const first = body.suit.wear(suitOf("swept", { outfit: "marram", hairColor: "lime" })).then((all) => { whole = all; });
+    assert.equal(uniforms().gtScalpOn.value, 1);
+    await soon();
+    assert.ok(dressed());
+    assert.equal(mesh().geometry, nothing);
+    assert.equal(whole, null, "it says it is done only when both are on");
+    hairComes();
+    await first;
+    assert.equal(whole, true);
+    const under = mesh().geometry;
+    assert.notEqual(under, nothing);
+
+    // The clothes come late: the new hair is on, still under the old hat.
+    const clothesCome = held(outfits);
+    const second = body.suit.wear(suitOf("bob", { outfit: "squall" }));
+    await soon();
+    const bob = mesh().geometry;
+    assert.ok(bob !== under && bob !== nothing);
+    // And a newer pick is not undone by them.
+    await body.suit.wear(suitOf("crop"));
+    const crop = mesh().geometry;
+    clothesCome();
+    await second;
+    assert.ok(!dressed());
+    assert.equal(mesh().geometry, crop);
+    assert.equal(uniforms().gtHairMain.value.getHexString(), "392a20");
+  });
+
   test("the head the bots share is left alone", async () => {
     disposeFirstPersonBody(body);
     const shared = made.meshes.skin_head.geometry;
