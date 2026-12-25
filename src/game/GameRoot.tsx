@@ -309,7 +309,8 @@ export function GameRoot({
 
     const handleClick = (event: MouseEvent) => {
       const button = resolveUiAudioButton(event.target);
-      if (!button || !isUiAudioButtonEnabled(button)) {
+      // A button that lets you hear a sound makes no other one.
+      if (!button || !isUiAudioButtonEnabled(button) || "ownSound" in button.dataset) {
         return;
       }
 
