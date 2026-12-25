@@ -262,9 +262,9 @@ describe("putting an outfit on", () => {
   test("the gun on the back makes room for the outfit, and for nothing else", async () => {
     const slot = (outwards) => ({ bare: new THREE.Vector3(1, 2, 3), outwards, position: new THREE.Vector3() });
     const attach = { slotA: slot(new THREE.Vector3(0, 0, -1)), slotB: slot(new THREE.Vector3(0, 1, 0)) };
-    for (const outfit of ["watch", "fitted", "marshal", "none"]) {
+    for (const outfit of ["watch", "fitted", "marshal", "marram", "squall", "none"]) {
       await body.suit.wear(suitOf(outfit));
-      const wanted = outfit === "watch" || outfit === "marshal" ? 0.03 : 0;
+      const wanted = { watch: 0.03, marshal: 0.03, marram: 0.03, squall: 0.042 }[outfit] ?? 0;
       assert.equal(body.suit.backRoom, wanted, outfit);
       assert.equal(body.suit.shaped, wanted > 0, outfit);
       setBackRoom(attach, body.suit.backRoom);
