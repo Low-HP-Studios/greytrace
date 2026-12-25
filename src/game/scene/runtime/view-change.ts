@@ -17,6 +17,10 @@ import type { StanceSkeleton } from "./weapon-stance";
  * Up beside the shoulder in a climb the wrist is a few centimetres from the shoulder joint,
  * and the straight way from there leads through it: the arm would fold up and come out on the
  * other side at once, whatever the elbow does. So near it the hand goes round the shoulder.
+ *
+ * In first person the chest also turns by up to 45 degrees after the arms' reach, and nobody
+ * else does that: from outside this turn has to go out (`keepChest`), or head and shoulders
+ * jump back in one frame.
  */
 
 /** The way takes at least this long, and longer from afar (seconds; for each metre and each radian). */
@@ -50,6 +54,7 @@ const _round = new THREE.Vector3();
 const _reach = new THREE.Vector3();
 const _grip = new THREE.Vector3();
 const _joint = new THREE.Vector3();
+const _chest = new THREE.Quaternion();
 
 /** How near the straight way from `a` to `b` leads past the middle (metres). */
 function nearest(a: THREE.Vector3, b: THREE.Vector3): number {
@@ -92,6 +97,10 @@ export class ViewChange {
   private t = 1;
   private seconds = LEAST_SECONDS;
   private aimFrom = 0;
+  /** What is laid on the chest for the arms: its pose without it, the last frame's, and what it was when the view changed. */
+  private readonly chestPose = new THREE.Quaternion();
+  private readonly chestTurn = new THREE.Quaternion();
+  private readonly chestFrom = new THREE.Quaternion();
   private readonly elbows = { left: createElbow(), right: createElbow() };
 
   /** No gun in the hands, or somebody else places it: nothing to go on from. */
@@ -99,6 +108,24 @@ export class ViewChange {
     this.gun = null;
     this.t = 1;
     this.elbows.left.known = this.elbows.right.known = false;
+    this.chestTurn.identity();
+  }
+
+  /** The chest as the body has it, before this view turns it after the arms. */
+  readChest(chest: THREE.Object3D | null): void {
+    if (chest) this.chestPose.copy(chest.quaternion);
+  }
+
+  /** After `step` and after that turn, before the arms are solved: the last view's turn goes over into this one's. */
+  keepChest(chest: THREE.Object3D | null): void {
+    if (!chest) return;
+    _chest.copy(this.chestPose).invert().multiply(chest.quaternion);
+    if (this.t < 1 && (this.chestFrom.w !== 1 || _chest.w !== 1)) {
+      _chest.slerp(this.chestFrom, 1 - smoothstep(this.t));
+      chest.quaternion.copy(this.chestPose).multiply(_chest);
+      chest.updateMatrixWorld(true);
+    }
+    this.chestTurn.copy(_chest);
   }
 
   /** After the arms are solved, in every frame `step` was called in. */
@@ -161,6 +188,7 @@ export class ViewChange {
         LEAST_SECONDS, this.way.length() * SECONDS_PER_METRE, this.wayTurn.angleTo(NONE) * SECONDS_PER_RADIAN,
       );
       this.aimFrom = Math.min(aim, 0.99);
+      this.chestFrom.copy(this.chestTurn);
       this.reachFrom.copy(this.reach);
       this.round = arm && wrist ? 1 - smoothstep((nearest(this.reachFrom, _reach) - ROUND_NEAR) / (ROUND_FAR - ROUND_NEAR)) : 0;
     }

@@ -196,3 +196,62 @@ describe("V with the wrist beside the shoulder", () => {
     }
   });
 });
+
+describe("the chest's turn after the arms, over V", () => {
+  const UP = new THREE.Vector3(0, 1, 0);
+  /** In first person the chest is turned by `turn` for the arms, from outside it is not; returns its turn off the body's pose. */
+  function play(hz, view, { turn = 0.6, sway = 0 } = {}) {
+    const change = new ViewChange();
+    const group = new THREE.Object3D();
+    const chest = new THREE.Object3D();
+    const pose = new THREE.Quaternion();
+    const rows = [];
+    for (let i = 0; i <= hz; i += 1) {
+      const at = i / hz;
+      chest.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), sway * at);
+      pose.copy(chest.quaternion);
+      change.readChest(chest);
+      change.step(group, GUN, view(at), new THREE.Vector3(), 0, 0, 1 / hz);
+      if (view(at)) chest.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(UP, turn));
+      change.keepChest(chest);
+      rows.push({ at, turned: pose.angleTo(chest.quaternion), off: view(at) ? turn : 0 });
+    }
+    return rows;
+  }
+
+  test("it goes out and comes in over some frames, and then it is exactly the view's own", () => {
+    for (const hz of [60, 144]) {
+      for (const own of [true, false]) {
+        const rows = play(hz, (at) => at >= 0.3 === own, { sway: 0.8 });
+        const most = Math.max(...rows.slice(1).map((row, i) => Math.abs(row.turned - rows[i].turned))) * hz;
+        assert.ok(most < 4, `${hz}: ${most} rad/s`);
+        const early = rows.find((row) => row.at > 0.32);
+        assert.ok(Math.abs(early.turned - early.off) > 0.4, "it goes on from the last view's turn");
+        for (const row of rows) if (row.at < 0.3 || row.at > 0.6) assert.ok(Math.abs(row.turned - row.off) < 1e-6);
+      }
+    }
+  });
+
+  test("V again on the way goes on from where the chest is", () => {
+    const rows = play(60, (at) => at < 0.3 || at >= 0.4);
+    const most = Math.max(...rows.slice(1).map((row, i) => Math.abs(row.turned - rows[i].turned)));
+    assert.ok(most < 0.07, `${most} rad in one frame`);
+  });
+
+  test("with no gun in the hands nothing is left of it", () => {
+    const change = new ViewChange();
+    const chest = new THREE.Object3D();
+    const group = new THREE.Object3D();
+    const step = (own) => {
+      chest.quaternion.identity();
+      change.readChest(chest);
+      change.step(group, GUN, own, new THREE.Vector3(), 0, 0, 1 / 60);
+      if (own) chest.quaternion.setFromAxisAngle(UP, 0.5);
+      change.keepChest(chest);
+    };
+    step(true);
+    change.forget();
+    step(false);
+    assert.ok(chest.quaternion.angleTo(new THREE.Quaternion()) < 1e-6);
+  });
+});

@@ -132,6 +132,7 @@ import {
   fitGunToReach,
   resetStanceArmStretch,
   swingGunToReach,
+  restChestTurn,
   turnChestForReach,
   getChestFrame,
   measureChestYaw,
@@ -2593,6 +2594,7 @@ export const GameplayRuntime = forwardRef<
       );
       const viewChange = motionPosing || !switchState.active ? viewChangeRef.current : null;
       if (!viewChange) viewChangeRef.current.forget();
+      viewChange?.readChest(stanceSkeleton.chest);
       if (!firstPerson && displayedGun.stance === "heavy") {
         // The heavy's fore grip sits far forward: carried at the hip, the gun
         // slides back along its barrel until the left hand reaches it.
@@ -2712,6 +2714,8 @@ export const GameplayRuntime = forwardRef<
           stanceSkeleton, displayedGun, ikWeaponGroup, weaponHandAttach, characterModelScale, handReload, _gunHandTargets,
         );
       }
+      if (!firstPerson) restChestTurn();
+      viewChange?.keepChest(stanceSkeleton.chest);
       if (motionPosing) {
         const { parkour } = playerMotion;
         parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
