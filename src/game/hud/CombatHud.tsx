@@ -1,5 +1,7 @@
 import { type ReactNode, useMemo } from "react";
 import type { ControlBindings, CrosshairSettings, HudOverlayToggles } from "../types";
+import type { WeaponLoadout } from "../weapons/catalog";
+import { getLoadoutSight } from "../weapons/sight-choice";
 import type { CombatHudState } from "./combat-hud-state";
 import { Crosshair } from "./Crosshair";
 import { GunHud } from "./GunHud";
@@ -15,6 +17,7 @@ type CombatHudProps = {
   crosshair: CrosshairSettings;
   panels: HudOverlayToggles;
   keybinds: ControlBindings;
+  loadout: WeaponLoadout;
   /** In a range, also behind the pause menu. */
   visible: boolean;
   /** Markers, numbers and the crosshair are dropped while paused and start fresh. */
@@ -32,6 +35,7 @@ export function CombatHud({
   crosshair,
   panels,
   keybinds,
+  loadout,
   visible,
   paused,
   pickingGuns,
@@ -41,6 +45,12 @@ export function CombatHud({
   const { activeWeapon, boltCycle, aimingState } = state;
   const scopeVisible = isAimingDownSight && aimingState.scoped;
   const activeBoltCycle = activeWeapon === "sniper" ? boltCycle : null;
+  // In a scope the glass shows the bolt. Over iron sights nothing else does, so
+  // there the ring stays while the crosshair fades, wide enough to leave the target clear.
+  const overIrons = isAimingDownSight && getLoadoutSight(loadout, loadout.primary) === "irons";
+  const boltRing = activeBoltCycle && !scopeVisible
+    ? <RechamberRing className={`around-crosshair${overIrons ? " is-aiming" : ""}`} cycle={activeBoltCycle} />
+    : null;
   // Beside the open rack the caps show the keys that work there.
   const gunKeys = useMemo(() => {
     if (!pickingGuns) return keybinds;
@@ -59,13 +69,11 @@ export function CombatHud({
             ? (
               <div className="spread-readout" ref={setSpreadElement}>
                 <Crosshair crosshair={crosshair} />
-                {/* In a scope the glass shows the bolt. */}
-                {activeBoltCycle && !scopeVisible
-                  ? <RechamberRing className="around-crosshair" cycle={activeBoltCycle} />
-                  : null}
+                {overIrons ? null : boltRing}
               </div>
             )
             : null}
+          {visible && !paused && overIrons ? boltRing : null}
           {visible && !paused
             ? (
               <HitFeedback />
@@ -77,7 +85,7 @@ export function CombatHud({
         {visible && !paused && panels.stanceSign
           ? <StanceSign walkKey={keybinds.walkModifier} />
           : null}
-        {visible && (!paused || pickingGuns) ? <GunHud keybinds={gunKeys} /> : null}
+        {visible && (!paused || pickingGuns) ? <GunHud keybinds={gunKeys} loadout={loadout} /> : null}
       </div>
       {visible && !paused ? <KillPulse /> : null}
     </>

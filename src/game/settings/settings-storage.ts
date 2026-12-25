@@ -44,6 +44,7 @@ import {
   type WeaponId,
 } from "../weapons/catalog";
 import { DEFAULT_FINISH_ID, isFinishId } from "../weapons/finishes/catalog";
+import { isOtherSight, type WeaponSights } from "../weapons/sight-choice";
 import { DEFAULT_SUIT, readSuit } from "../suits/catalog";
 import {
   DEFAULT_CHARACTER_ID,
@@ -748,6 +749,8 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         ),
         // Saves from before finishes have none: every gun keeps the factory look.
         finishes: readFinishes(loadout.finishes),
+        // Nor a sight: every gun wears the one it ships with.
+        sights: readSights(loadout.sights),
       },
       // Saves from before suits have none: the body looks as it did.
       suit: readSuit(settings.suit),
@@ -837,6 +840,16 @@ function readFinishes(value: unknown): WeaponFinishes {
     }
   }
   return finishes;
+}
+
+/** Keeps a sight that its gun can wear; any other falls back to the one it ships with. */
+function readSights(value: unknown): WeaponSights {
+  const sights: WeaponSights = {};
+  if (!isRecord(value)) return sights;
+  for (const [weapon, sight] of Object.entries(value)) {
+    if (isWeaponId(weapon) && isOtherSight(weapon, sight)) sights[weapon] = sight;
+  }
+  return sights;
 }
 
 function readLoadoutWeapon(

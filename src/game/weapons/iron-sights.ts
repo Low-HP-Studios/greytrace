@@ -12,8 +12,8 @@ export type IronSight = {
   name: string;
   /** From the eye to the rear sight while aiming (the Breach: to its bead), metres. */
   eyeRelief: number;
-  /** The view with the irons, for guns whose optic has another one in the catalog. */
-  view?: { zoom: number; gunFov: number };
+  /** The view with the irons, for guns whose optic has another one in the catalog (sight-choice.ts). */
+  view?: { adsZoom: number[]; adsGunFov: number };
   /**
    * The bright core of the mark, in pixels of a picture 1080 high while aiming:
    * x to the right, y up from its own top edge. A dark line runs round all of
@@ -48,37 +48,37 @@ export const IRON_SIGHTS: Readonly<Record<WeaponId, IronSight>> = {
     eyeRelief: AT_ARMS_LENGTH,
     marks: [bar(-1.2, 1.2, -9, 0), bar(3.4, 5.4, -15, -7), bar(-5.4, -3.4, -15, -7)],
   },
-  viper: { name: "Crescent", eyeRelief: AT_THE_STOCK, view: { zoom: 1.25, gunFov: 58 }, marks: [bead(2.1)] },
+  viper: { name: "Crescent", eyeRelief: AT_THE_STOCK, view: { adsZoom: [1.25], adsGunFov: 58 }, marks: [bead(2.1)] },
   hush: { name: "Halo", eyeRelief: AT_THE_STOCK, marks: [bead(1.95)] },
   breach: { name: "Bead on a rib", eyeRelief: 0.753, marks: [bead(2.5)] },
   arc: { name: "Tent", eyeRelief: AT_THE_STOCK, marks: [[[-1.9, -11], [1.9, -11], [0.9, 0], [-0.9, 0]]] },
   forge: {
     name: "Diamond",
     eyeRelief: AT_THE_STOCK,
-    view: { zoom: 1.5, gunFov: 52 },
+    view: { adsZoom: [1.5], adsGunFov: 52 },
     marks: [[[-3.2, -7.2], [3.2, -7.2], [0.6, 0], [-0.6, 0]]],
   },
   tally: {
     name: "Split hoop",
     eyeRelief: AT_THE_STOCK,
-    view: { zoom: 1.35, gunFov: 52 },
+    view: { adsZoom: [1.35], adsGunFov: 52 },
     marks: [bar(-1.2, 1.2, -9, 0)],
   },
   pike: {
     name: "Ladder",
     eyeRelief: AT_THE_STOCK,
-    view: { zoom: 1.35, gunFov: 50 },
+    view: { adsZoom: [1.35], adsGunFov: 50 },
     marks: [[[-3.1, -14], [3.1, -14], [0.95, 0], [-0.95, 0]]],
   },
   kestrel: {
     name: "Horizon",
     eyeRelief: AT_THE_STOCK,
-    view: { zoom: 1.35, gunFov: 50 },
+    view: { adsZoom: [1.35], adsGunFov: 50 },
     marks: [bead(1.8)],
   },
   grinder: { name: "Arch", eyeRelief: 0.08, marks: [bar(-1.1, 1.1, -4.5, 0)] },
 };
 
-/** `?irons`: every gun without its optic, to look at all the iron sights. */
+/** `?irons`: every gun wears its irons, whatever is chosen, to look at all of them. */
 export const IRONS_ONLY = typeof window !== "undefined" &&
   new URLSearchParams(window.location.search).has("irons");

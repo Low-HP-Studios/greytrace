@@ -15,6 +15,7 @@ import {
   recoilAt,
   reloadDurationMs,
 } from "../weapons/gun-rules";
+import { IRON_SIGHTS } from "../weapons/iron-sights";
 import { RECOIL_KICK_OMEGA } from "../weapons/recoil-spring";
 import { jog } from "./movement-values";
 import { isStep, lastShotOf, ownShape, type PathShape, plainPath, settles, shapedPath } from "./recoil-shapes";
@@ -151,6 +152,8 @@ function gunGroups(id: WeaponId): TunedGroup[] {
       gun.adsZoom = gun.adsZoom.map((old, index) => (index === step ? value : old));
     },
   });
+
+  const irons = IRON_SIGHTS[id].view;
 
   const pelletGun = gun.pellets !== undefined;
   /** At the first shot. Not `hipRingAt`: that one never goes below where the ring closes to, which is measured by this. */
@@ -435,6 +438,21 @@ function gunGroups(id: WeaponId): TunedGroup[] {
             unit: "x", min: 1, max: 12, step: 0.05,
           })]
           : []),
+        ...(irons
+          ? [{
+            key: key("ironZoom"),
+            name: "Zoom, iron sights", hint: "For this gun without its optic.",
+            unit: "x", min: 1, max: 12, step: 0.05,
+            code: {
+              at: `src/game/weapons/iron-sights.ts: IRON_SIGHTS, ${id}, view.adsZoom`,
+              text: () => `adsZoom: ${written(irons.adsZoom)}`,
+            },
+            get: () => irons.adsZoom[0],
+            set: (value: number) => {
+              irons.adsZoom = [value];
+            },
+          }]
+          : []),
       ],
     },
   ];
@@ -526,7 +544,7 @@ const climbTimes = (factor: number) => Object.fromEntries(WEAPON_IDS.map((id) =>
 export const GUNS_TAB: TuningTab = {
   id: "guns",
   name: "Guns",
-  sources: [...WEAPON_IDS.map(getWeapon), GUN_FAMILIES, TARGET_RULES, shapes, pelletShape],
+  sources: [...WEAPON_IDS.map(getWeapon), ...WEAPON_IDS.map((id) => IRON_SIGHTS[id]), GUN_FAMILIES, TARGET_RULES, shapes, pelletShape],
   groups,
   presets: [
     {

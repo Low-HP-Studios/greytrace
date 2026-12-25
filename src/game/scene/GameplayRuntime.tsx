@@ -172,6 +172,7 @@ import { ADS_READY_T } from "../weapons/ads";
 import { compileForPlay } from "./runtime/compile-for-play";
 import type { SuitChoice } from "../suits/catalog";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
+import { getLoadoutSight, getSightView } from "../weapons/sight-choice";
 import {
   type FirstPersonBody,
   createFirstPersonBody,
@@ -1059,6 +1060,11 @@ export const GameplayRuntime = forwardRef<
     return id ? getWeapon(id) : null;
   }, []);
 
+  const handleGetActiveSight = useCallback(() => {
+    const id = weaponRef.current.getActiveWeaponId();
+    return id ? getLoadoutSight(loadoutRef.current, id) : "irons";
+  }, []);
+
   const handleGetIsAimBlocked = useCallback(() => {
     const nowMs = gameNow();
     const weapon = weaponRef.current;
@@ -1096,6 +1102,7 @@ export const GameplayRuntime = forwardRef<
     getWeaponEquipped: handleGetWeaponEquipped,
     getActiveWeapon: handleGetActiveWeapon,
     getActiveGun: handleGetActiveGun,
+    getActiveSight: handleGetActiveSight,
     getIsAimBlocked: handleGetIsAimBlocked,
     motion: playerMotion,
   });
@@ -2007,7 +2014,7 @@ export const GameplayRuntime = forwardRef<
     const scopedView = adsActive &&
       presentation.phase === "playing" &&
       raisedGun !== null &&
-      raisedGun.magnified &&
+      raisedGun.glass?.scope === true &&
       controller.getAdsLerp() > ADS_READY_T;
 
     if (
@@ -2376,7 +2383,7 @@ export const GameplayRuntime = forwardRef<
     updateViewModelScale(
       (camera as THREE.PerspectiveCamera).fov,
       controller.getLiveZoom(),
-      displayedGun ? getWeapon(displayedGun.id).adsGunFov : fov,
+      displayedGun ? getSightView(getWeapon(displayedGun.id), displayedGun.sight).adsGunFov : fov,
       sightRaised,
     );
     sightWindow.step(

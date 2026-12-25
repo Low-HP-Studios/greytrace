@@ -2,7 +2,8 @@
  * The optics as data. The models come from `scripts/blender/make_review_guns.py`
  * (`gt_opt_<id>.glb`): their mesh `sight_glass` has the exact outline of the
  * opening, and the game draws the reticle in it (scene/runtime/sight-glass.ts).
- * Which gun carries which one is in `public/assets/weapons/weapons.json`.
+ * Which one a gun ships with is in `public/assets/weapons/weapons.json`, and
+ * which ones fit it in sight-choice.ts.
  */
 export type OpticId = "dot" | "holo" | "2x" | "3x" | "8x";
 
@@ -26,6 +27,8 @@ export const OPTICS: Record<OpticId, Optic> = {
   "3x": { reticle: "cross", scope: true, lines: 0.55, zoomLights: false },
   "8x": { reticle: "cross", scope: true, lines: 0.8, zoomLights: true },
 };
+
+export const opticUrl = (id: OpticId) => `/assets/weapons/gt_opt_${id}.glb`;
 
 /** The optic a model file holds, null for one the game does not know. */
 export function opticOfModel(url: string): OpticId | null {
