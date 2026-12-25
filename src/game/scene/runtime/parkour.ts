@@ -77,6 +77,8 @@ const SHOULDER_OVER_TOP = 0.46;
 /** Back to the gun, and quicker when he aims or reloads (seconds). */
 const BACK_SECONDS = 0.17;
 const HURRY_BACK_SECONDS = 0.11;
+/** An empty hand goes back into the swing of a run, which may be all the way in front by then. */
+const FREE_BACK_SECONDS = 0.3;
 /** The hand that lets go goes on with the block for a moment (seconds). */
 const DRIFT_SECONDS = 0.03;
 /** A hand has at least this long for every metre of its way: at its fastest it does about 10 cm in 1/60 s. */
@@ -530,7 +532,8 @@ export class Parkour {
       targets.leftQuat.copy(_quat);
     }
     if (hand.phase === "back" && hand.t === 1) {
-      hand.seconds = Math.max(hand.seconds, targets.leftWrist.distanceTo(_plant) * HAND_PACE * 1.2);
+      const least = this.armsFree ? FREE_BACK_SECONDS * hand.from : 0;
+      hand.seconds = Math.max(hand.seconds, least, targets.leftWrist.distanceTo(_plant) * HAND_PACE * 1.2);
     }
     const bow = hand.phase === "reach" ? Math.sin(Math.PI * gone) : 0;
     targets.leftWrist.lerp(_plant, share);
@@ -649,6 +652,7 @@ export class Parkour {
     left.hand.matrixWorld.decompose(targets.leftWrist, targets.leftQuat, _way);
     right.hand.matrixWorld.decompose(targets.rightWrist, targets.rightQuat, _way);
     targets.hasLeft = true;
+    this.armsFree = true;
     this.placeLeftHand(skeleton, targets, scale);
     this.placeRightHand(right, targets, scale);
     if (this.handShare > 0) {
@@ -722,7 +726,6 @@ export class Parkour {
   private placeRightHand(chain: ArmChain, targets: GunHandTargets, scale: number): void {
     const { hand, right, edge } = this;
     const { rightWrist, rightQuat } = targets;
-    this.armsFree = true;
     _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
     const pulls = (hand.phase === "hold" || (hand.phase === "reach" && this.reaching)) && edge.pull > 0;
     if (right.phase === "none") {
@@ -732,7 +735,7 @@ export class Parkour {
       this.rightPull = edge.pull;
       this.toBody(rightWrist, _shoulder, right.left);
     } else if (right.phase !== "back" && !pulls) {
-      this.letGo(right, smoothstep(right.t) * this.rightPull, BACK_SECONDS);
+      this.letGo(right, smoothstep(right.t) * this.rightPull, FREE_BACK_SECONDS);
     }
     if (right.t === 0) return;
     const share = smoothstep(right.t);

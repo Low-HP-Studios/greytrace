@@ -24,7 +24,7 @@ const RISE = angles(16, 30, 18, 58, 14);
 const FALL = angles(8, 46, 8, 44, 34);
 const BRACE = angles(22, 58, 4, 48, 40);
 /** Low on the right hip: that arm goes back to the ground, the left one is loose in front. */
-const SLIDE = [angles(38, 24, 16, 66, 22), angles(-52, 27, -8, 20, 62)] as const;
+const SLIDE = [angles(46, 22, 14, 62, 20), angles(-52, 27, -8, 20, 62)] as const;
 
 /** The swing with the steps: its middle, how far it goes to each side, and the bend at its front and back end. */
 type Swing = { middle: number; swing: number; out: number; turn: number; front: number; back: number; palm: number };
@@ -35,7 +35,7 @@ const JOG = swingOf(-9, 27, 14, 26, 92, 74, 8);
 /** Flat out: from behind the hip to the cheek, the elbow opening a little as it goes by the hip. */
 const DASH = swingOf(-3, 56, 13, 13, 112, 82, 2);
 /** The same before the player's own eyes: the hands come up low at both sides of the picture, never into its middle. */
-const DASH_SEEN = swingOf(4, 50, 17, -14, 84, 84, 6);
+const DASH_SEEN = swingOf(17, 55, 15, -4, 74, 86, 6);
 const CROUCHED = swingOf(14, 13, 16, 24, 64, 50, 16);
 const SWINGS = [WALK, JOG, DASH, CROUCHED] as const;
 /** The arms come a little after the legs (share of the cycle). */
@@ -46,7 +46,7 @@ export const EASY_HAND: FingerBends = {
   Thumb: [34, 10, 4, 12, 14], Index: [3, 20, 26, 14], Middle: [0, 27, 31, 17], Ring: [-2, 33, 35, 19], Pinky: [-5, 38, 36, 19],
 };
 export const RUNNING_HAND: FingerBends = {
-  Thumb: [44, 20, 6, 22, 26], Index: [1, 44, 56, 28], Middle: [0, 52, 62, 32], Ring: [-1, 58, 66, 34], Pinky: [-3, 62, 64, 34],
+  Thumb: [46, 26, 8, 30, 34], Index: [1, 60, 76, 38], Middle: [0, 66, 80, 42], Ring: [-1, 70, 82, 42], Pinky: [-3, 72, 80, 40],
 };
 
 function put(arm: ArmPose, from: ArmPose, share: number): void {
@@ -101,7 +101,7 @@ export function flyArms(pose: HumanPose, up: number, brace: number, running: num
     put(arm, FALL, 1);
     put(arm, RISE, smoothstep(up));
     const ahead = i === lead ? -1 : 1;
-    arm.swing += running * ahead * lerp(24, 40, up) * DEG;
+    arm.swing += running * ahead * lerp(24, 30, up) * DEG;
     arm.bend += running * 22 * DEG;
     put(arm, BRACE, brace);
   }
