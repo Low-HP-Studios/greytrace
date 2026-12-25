@@ -105,6 +105,7 @@ export async function preloadPracticeMapAssets(
   switch (practiceMap.world) {
     case "range":
     case "movement":
+    case "saltern":
       break;
   }
 

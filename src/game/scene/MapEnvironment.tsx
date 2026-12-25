@@ -95,6 +95,7 @@ export function MapEnvironment({
   const sandMaterial = sand.material;
   useEffect(() => () => sandMaterial.dispose(), [sandMaterial]);
   useLayoutEffect(() => sand.setShade(groundShade), [groundShade, sand]);
+  useLayoutEffect(() => sand.setLand(land), [land, sand]);
   const floorGeometry = useMemo(() => buildFloorGeometry(land), [land]);
   useEffect(() => () => floorGeometry.dispose(), [floorGeometry]);
 

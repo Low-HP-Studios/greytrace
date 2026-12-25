@@ -66,7 +66,7 @@ describe("what the map is built of", () => {
   });
 
   test("every block and ramp of the maps looks outward, and a ramp is made of what its block is", () => {
-    const maps = [PRACTICE_MAPS.range, PRACTICE_MAPS.lab];
+    const maps = [PRACTICE_MAPS.range, PRACTICE_MAPS.lab, PRACTICE_MAPS.saltern];
     const blockingVolumes = maps.flatMap((map) => map.blockingVolumes);
     const walkableSurfaces = maps.flatMap((map) => map.walkableSurfaces);
     for (const volume of blockingVolumes) {

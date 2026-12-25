@@ -28,6 +28,7 @@ const MOVES: readonly HelpMove[] = [
   { keys: ["moveLeft", "moveRight"], text: "Right after a jump: turn in the air" },
   { keys: ["jump"], text: "As you get onto a block: jump on" },
   { keys: ["unarm"], text: "Empty hands: you run faster" },
+  { keys: ["moveForward"], text: "Hold in the air at the pump deck: climb it", onlyIn: "saltern" },
   // The high blocks of the range are closed for it (`noClimb`).
   { keys: ["moveForward"], text: "Hold in the air at a high block: climb it", onlyIn: "movement" },
 ];
@@ -38,6 +39,7 @@ const DOT_OFF = "#5b636d";
 const NOTES: Record<WorldId, string> = {
   range: "Walk along the firing line to change areas. Entering one turns it on, leaving turns it off. Shoot its plate to switch it by hand.",
   movement: "Every sign says what to press. The course is on the left of the start: run through the arches, the next one is green.",
+  saltern: "Bots walk the whole map and do not shoot back. In the north the pans, in the middle the pumps with the tunnel under them, in the south the sheds and the court.",
 };
 
 export function PlaygroundHud({ keybinds, loadout, world }: { keybinds: ControlBindings; loadout: WeaponLoadout; world: WorldId }) {
@@ -108,17 +110,19 @@ export function PlaygroundHud({ keybinds, loadout, world }: { keybinds: ControlB
                 </div>
               )
               : null}
+            {world !== "movement"
+              ? (
+                <div className="pg-hud__row">
+                  <span className="pg-hud__key">N</span>
+                  Bot level: {BOT_DIFFICULTIES[hud.botDifficulty].label}
+                </div>
+              )
+              : null}
             {onRange
               ? (
-                <>
-                  <div className="pg-hud__row">
-                    <span className="pg-hud__key">N</span>
-                    Bot level: {BOT_DIFFICULTIES[hud.botDifficulty].label}
-                  </div>
-                  <div className="pg-hud__row pg-hud__row--plain">
-                    Bot speed: {BOT_SPEEDS[hud.botSpeed].label} (shoot the speed plate)
-                  </div>
-                </>
+                <div className="pg-hud__row pg-hud__row--plain">
+                  Bot speed: {BOT_SPEEDS[hud.botSpeed].label} (shoot the speed plate)
+                </div>
               )
               : null}
             <div className="pg-hud__row">

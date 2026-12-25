@@ -1,9 +1,10 @@
 import type { BlockingVolume, JumpPad, WalkableSurface } from '../map-layout';
 import type { CollisionRect, MapId, TargetState, WorldBounds } from '../types';
 import { createDefaultTargets } from '../target-logic';
-import { MOVEMENT_MAP_OPEN } from '../internal';
+import { SALTERN_BOUNDS, salternFloors, SALTERN_SPAWNS } from '../../sim/maps/saltern';
+import { MOVEMENT_MAP_OPEN, SALTERN_OPEN } from '../internal';
 import { getPlayerBounds, getShoreSurfaces } from './beach/beach-layout';
-import { type Land, MOVEMENT_LAND, RANGE_LAND } from './beach/land';
+import { type Land, MOVEMENT_LAND, RANGE_LAND, SALTERN_LAND } from './beach/land';
 import type { GreyboxPropBox } from './greybox-geometry';
 import { LAB_ARCH_BOXES, LAB_FRAMES, LAB_SPAWN, LAB_SURFACES, LAB_VOLUMES } from './lab/lab-layout';
 import {
@@ -13,6 +14,8 @@ import {
   PLAYGROUND_BLOCKING_VOLUMES,
 } from './playground/layout';
 import { SIGN_FRAMES } from './playground/sign-frames';
+import { createSalternTargets } from './saltern/saltern-bots';
+import { SALTERN_FRAMES, SALTERN_VOLUMES } from './saltern/saltern-map';
 
 export type OccluderVolume = {
   center: [number, number, number];
@@ -24,7 +27,7 @@ export type OccluderVolume = {
  * world: then only the spawn and the section that is on differ, and going from
  * one to the other builds nothing.
  */
-export type WorldId = 'range' | 'movement';
+export type WorldId = 'range' | 'movement' | 'saltern';
 
 export type PracticeMapDefinition = {
   id: MapId;
@@ -112,6 +115,30 @@ const MOVEMENT_PRACTICE_MAP: PracticeMapDefinition = {
   frames: [...LAB_FRAMES, ...LAB_ARCH_BOXES],
 };
 
+/** The salt works (sim/maps/saltern.ts), for two teams later; now one player and the bots. */
+const SALTERN_PRACTICE_MAP: PracticeMapDefinition = {
+  id: 'saltern',
+  world: 'saltern',
+  label: 'Saltern',
+  description: 'An old salt works by the sea, with bots on all of it.',
+  supportsStressMode: false,
+  land: SALTERN_LAND,
+  worldBounds: SALTERN_LAND,
+  playerBounds: SALTERN_BOUNDS,
+  collisionRects: [],
+  occluderVolumes: [],
+  playerSpawn: {
+    position: [SALTERN_SPAWNS[0].x, SALTERN_SPAWNS[0].y, SALTERN_SPAWNS[0].z],
+    yaw: SALTERN_SPAWNS[0].yaw,
+    pitch: -0.02,
+  },
+  // The range's rest meanwhile, all but its bots: they walk here.
+  targets: createSalternTargets(RANGE_PRACTICE_MAP.targets),
+  walkableSurfaces: salternFloors(SALTERN_LAND),
+  blockingVolumes: SALTERN_VOLUMES,
+  frames: SALTERN_FRAMES,
+};
+
 // ── Playground areas ───────────────────────────────────────
 // The bot arena and the drone field are parts of the range map
 // (scene/playground/layout.ts); each also has its own map id that is the same
@@ -135,11 +162,14 @@ export const PRACTICE_MAPS: Record<MapId, PracticeMapDefinition> = {
   // While the movement map is not open (internal.ts), a saved pick of it
   // starts at the range spawn instead.
   lab: MOVEMENT_MAP_OPEN ? MOVEMENT_PRACTICE_MAP : { ...RANGE_PRACTICE_MAP, id: 'lab' },
+  saltern: SALTERN_OPEN ? SALTERN_PRACTICE_MAP : { ...RANGE_PRACTICE_MAP, id: 'saltern' },
 };
 
-const LISTED_MAP_IDS: readonly MapId[] = MOVEMENT_MAP_OPEN
-  ? ['range', 'bots', 'drones', 'lab']
-  : ['range', 'bots', 'drones'];
+const LISTED_MAP_IDS: readonly MapId[] = [
+  'range', 'bots', 'drones',
+  ...(MOVEMENT_MAP_OPEN ? ['lab' as const] : []),
+  ...(SALTERN_OPEN ? ['saltern' as const] : []),
+];
 
 export const PRACTICE_MAP_OPTIONS = LISTED_MAP_IDS.map((id) => ({
   id,

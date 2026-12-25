@@ -54,6 +54,7 @@ import { PlaygroundHud } from "../hud/PlaygroundHud";
 import { INTERNAL_CONTENT } from "../internal";
 import { LabController } from "./lab/LabController";
 import { LabStatic } from "./lab/LabStatic";
+import { RANGE_BOTS } from "./playground/bot-arena";
 import { PlaygroundBots } from "./playground/PlaygroundBots";
 import { PlaygroundController } from "./playground/PlaygroundController";
 import { PlayKeys } from "./playground/PlayKeys";
@@ -62,6 +63,9 @@ import { PlaygroundStatic } from "./playground/PlaygroundStatic";
 import { PlaygroundActivators } from "./playground/PlaygroundActivators";
 import { spawnSectionFor } from "./playground/layout";
 import { getPlaygroundHud, subscribePlaygroundHud } from "./playground/playground-store";
+import { createSalternBots, type SalternBots } from "./saltern/saltern-bots";
+import { SalternController } from "./saltern/SalternController";
+import { SalternStatic } from "./saltern/SalternStatic";
 import { WorldGroup } from "./WorldGroup";
 import { HitEffectsWarmup } from "./HitEffectsWarmup";
 import { GunPreparation } from "./GunPreparation";
@@ -270,6 +274,9 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   // the movement map from the first time it is picked.
   const [movementBuilt, setMovementBuilt] = useState(false);
   if (practiceMap.world === "movement" && !movementBuilt) setMovementBuilt(true);
+  // The salt works likewise, with the ways of its bots. The bots themselves are those of the range.
+  const [salternBots, setSalternBots] = useState<SalternBots | null>(null);
+  if (practiceMap.world === "saltern" && !salternBots) setSalternBots(createSalternBots());
   const showSkyBackdrop = !isLobbyStage;
 
   const [dynamicScale, setDynamicScale] = useState(1);
@@ -299,7 +306,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   useEffect(() => {
     // On another map the range's targets only rest, with all sections off: taking them out would
     // cost their models and shaders, and a long way back.
-    targetStore.load((practiceMap.world === "range" ? practiceMap : RANGE_PRACTICE_MAP).targets);
+    targetStore.load((practiceMap.world === "movement" ? RANGE_PRACTICE_MAP : practiceMap).targets);
     return () => targetStore.cancelRespawns();
   }, [practiceMap, targetStore]);
 
@@ -392,18 +399,6 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         />
         <PlaygroundStatic shadows={settings.shadows && worldTheme > 0.6} />
         <PlaygroundActivators runtimeRef={runtimeRef} />
-        <PlaygroundBots
-          kept={kept}
-          store={targetStore}
-          shadows={settings.shadows && worldTheme > 0.6}
-          reveal={presentation.targetReveal}
-          color={settings.targetColor}
-          loadCharacterAsset={deferredAssetsEnabled}
-          characterOverride={characterOverride}
-          visualRegistryRef={targetVisualRegistryRef}
-          motion={settings.characterMotion}
-          active={playgroundSections.bots}
-        />
         <PlaygroundDrones
           kept={kept}
           store={targetStore}
@@ -412,6 +407,26 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
           active={playgroundSections.drones}
         />
       </WorldGroup>
+      <PlaygroundBots
+        kept={kept}
+        arena={practiceMap.world === "saltern" && salternBots ? salternBots : RANGE_BOTS}
+        store={targetStore}
+        shadows={settings.shadows && worldTheme > 0.6}
+        reveal={presentation.targetReveal}
+        color={settings.targetColor}
+        loadCharacterAsset={deferredAssetsEnabled}
+        characterOverride={characterOverride}
+        visualRegistryRef={targetVisualRegistryRef}
+        motion={settings.characterMotion}
+        active={playgroundSections.bots}
+      />
+      {salternBots
+        ? (
+          <WorldGroup name="saltern-world" shown={renderedPracticeMap.world === "saltern"}>
+            <SalternStatic shadows={settings.shadows} />
+          </WorldGroup>
+        )
+        : null}
       {movementBuilt
         ? (
           <WorldGroup name="movement-world" shown={renderedPracticeMap.world === "movement"}>
@@ -419,7 +434,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
           </WorldGroup>
         )
         : null}
-      <PlayKeys enabled={isPlaying && gameplayInputEnabled} bots={practiceMap.world === "range"} />
+      <PlayKeys enabled={isPlaying && gameplayInputEnabled} bots={practiceMap.world !== "movement"} />
       {practiceMap.world === "range"
         ? (
           <PlaygroundController
@@ -430,14 +445,20 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
             spawnSection={spawnSectionFor(practiceMap.id)}
           />
         )
-        : (
+        : null}
+      {practiceMap.world === "movement"
+        ? (
           <LabController
             kept={kept}
             runtimeRef={runtimeRef}
             enabled={isPlaying && gameplayInputEnabled}
             phase={presentation.phase}
           />
-        )}
+        )
+        : null}
+      {practiceMap.world === "saltern" && salternBots
+        ? <SalternController kept={kept} bots={salternBots} phase={presentation.phase} />
+        : null}
       <GameplayRuntime
         ref={runtimeRef}
         kept={kept}

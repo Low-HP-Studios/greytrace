@@ -6,7 +6,7 @@
  * "In development" and cannot be picked. Mark a mode `internal` to list it
  * only on the dev server or with `?internal` in the URL.
  */
-import { INTERNAL_CONTENT, MOVEMENT_MAP_OPEN } from "../internal";
+import { INTERNAL_CONTENT, MOVEMENT_MAP_OPEN, SALTERN_OPEN } from "../internal";
 import type { MapId } from "../types";
 
 export type MenuMode = {
@@ -54,6 +54,14 @@ export const MENU_MODES: readonly MenuMode[] = [
     mapId: "lab",
     // Listed for everybody once the switch in internal.ts says so.
     internal: !MOVEMENT_MAP_OPEN,
+  },
+  {
+    id: "saltern",
+    name: "Saltern",
+    summary: "An old salt works by the sea. Bots walk all of it: hold a lane, or hunt them.",
+    focus: ["Lanes", "Tracking", "Peeks"],
+    mapId: "saltern",
+    internal: !SALTERN_OPEN,
   },
 ];
 

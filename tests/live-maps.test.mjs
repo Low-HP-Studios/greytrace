@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
-import { LIVE_SWEEPS, LIVE_WORLD, MOVEMENT_WORLD } from "./live-maps-sweeps.mjs";
+import { LIVE_SWEEPS, LIVE_WORLD, MOVEMENT_WORLD, SALTERN_WORLD } from "./live-maps-sweeps.mjs";
 import { at, worldOf } from "./movement-lab-sweeps.mjs";
 
 const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
@@ -24,8 +24,8 @@ for (const { name, run } of LIVE_SWEEPS) {
 }
 
 test("every spawn is free ground, and he can run, slide and jump off it", () => {
-  for (const id of ["range", "bots", "drones", "lab"]) {
-    const world = id === "lab" ? MOVEMENT_WORLD : LIVE_WORLD;
+  for (const id of ["range", "bots", "drones", "lab", "saltern"]) {
+    const world = id === "lab" ? MOVEMENT_WORLD : id === "saltern" ? SALTERN_WORLD : LIVE_WORLD;
     const { position: [x, y, z] } = PRACTICE_MAPS[id].playerSpawn;
     assert.ok(Math.abs(groundAt(world, x, z, y, 0.1) - y) < 1e-6 && isFree(world, x, z, y, MOVE.stand, -1), id);
     const { rows, events } = play(world, {

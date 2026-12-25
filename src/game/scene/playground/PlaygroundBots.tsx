@@ -49,15 +49,14 @@ import {
   type HandAttachPose,
   type WeaponHandAttach,
 } from "../runtime/weapon-visuals";
-import { type BotSim, createBotSim, notifyBotHit, pickBotSpawn, resetBotSim, stepBotSim } from "./bot-brain";
-import { BOT_ARENA, BOT_PAD, PLAYGROUND_BOTS } from "./layout";
-import { BOT_DIFFICULTIES, BOT_SPEEDS, getPlaygroundHud } from "./playground-store";
+import type { BotArena } from "./bot-arena";
 
 /**
  * Playground bots: the range's target character (same model, clips, hitboxes
- * and animation LOD as the dummies), moved by bot-brain.ts. They are entries
- * of the shared target list, so shots, damage, kills and respawns go through
- * the normal target path; on respawn a bot appears at a new random spot.
+ * and animation LOD as the dummies), moved by the arena of the map that is
+ * played (bot-arena.ts). They are entries of the shared target list, so shots,
+ * damage, kills and respawns go through the normal target path; on respawn the
+ * arena puts a bot somewhere else.
  * With the setting "Character motion: New" our own motion moves them instead of
  * the clips (runtime/target-motion.ts); only the death stays a clip.
  * While the bot arena section is off (`active` false) the bots and their guns
@@ -93,11 +92,8 @@ const CLIP_SPEED: Partial<Record<BotClip, number>> = {
 
 const CROSSFADE_S = 0.14;
 const DEATH_FADE_S = 0.08;
-const SPAWN_GAP_M = 5;
-const PATTERN_BY_ID = new Map(PLAYGROUND_BOTS.map((bot) => [bot.id, bot.pattern]));
-
-/** Every mounted bot's movement (spawn spacing, who uses which cover block). */
-const bots: BotSim[] = [];
+/** The most bots of any map: they share one buffer of guns. */
+const MOST_BOTS = 8;
 
 function pickClip(crouch: boolean, speed: number, forward: number, right: number): BotClip {
   if (speed < 0.35) return crouch ? "rifleCrouchIdle" : "rifleIdle";
@@ -108,8 +104,6 @@ function pickClip(crouch: boolean, speed: number, forward: number, right: number
   if (crouch) return right >= 0 ? "rifleCrouchWalkRight" : "rifleCrouchWalkLeft";
   return right >= 0 ? "rifleJogRight" : "rifleJogLeft";
 }
-
-const _spawn = { x: 0, z: 0 };
 
 // ── Bot guns ──────────────────────────────────────────────────
 // Every bot holds a Forge: one merged geometry drawn as one InstancedMesh
@@ -226,6 +220,7 @@ function placeBotGun(
 
 const BotActor = memo(function BotActor({
   kept,
+  arena,
   target,
   shadows,
   reveal,
@@ -240,6 +235,7 @@ const BotActor = memo(function BotActor({
   active,
 }: {
   kept: KeptPlay;
+  arena: BotArena;
   active: boolean;
   motion: CharacterMotion;
   target: TargetState;
@@ -256,12 +252,13 @@ const BotActor = memo(function BotActor({
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const camera = useThree((state) => state.camera);
-  const sim = useMemo(() => {
-    const [x, , z] = target.position;
-    return kept.get(`bot.${target.id}`, () => createBotSim(PATTERN_BY_ID.get(target.id) ?? "adad", x, z, target.facingYaw));
+  const sim = useMemo(
+    () => kept.get(`${arena.name}.${target.id}`, () => arena.make(target)),
     // The sim lives for the bot's lifetime; respawns reset it in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target.id]);
+    [arena, target.id],
+  );
+  const placedRef = useRef(arena.placed);
   const character = useMemo(
     () => (asset.model ? (SkeletonUtils.clone(asset.model) as THREE.Group) : null),
     [asset.model],
@@ -304,20 +301,21 @@ const BotActor = memo(function BotActor({
     const lastHp = lastHpRef.current;
     lastHpRef.current = target.hp;
     if (target.hp < lastHp && target.hp > 0 && !target.disabled) {
-      notifyBotHit(sim, BOT_DIFFICULTIES[getPlaygroundHud().botDifficulty].tuning);
+      arena.hit(sim);
     }
-  }, [sim, target.disabled, target.hp]);
+  }, [arena, sim, target.disabled, target.hp]);
 
   useEffect(() => {
     if (character) attachTargetAnimLod(lodRef.current, character);
   }, [character]);
 
   useEffect(() => {
-    bots.push(sim);
+    const { crowd } = arena;
+    crowd.push(sim);
     return () => {
-      bots.splice(bots.indexOf(sim), 1);
+      crowd.splice(crowd.indexOf(sim), 1);
     };
-  }, [sim]);
+  }, [arena, sim]);
 
   useEffect(() => {
     if (!character || !asset.debugClips) return;
@@ -404,13 +402,12 @@ const BotActor = memo(function BotActor({
       deadRef.current = true;
     } else if (!target.disabled && wasDisabled) {
       fadeRef.current?.clear(0);
-      pickBotSpawn(BOT_ARENA.roam, bots.filter((bot) => bot !== sim), SPAWN_GAP_M, _spawn);
-      resetBotSim(sim, _spawn.x, _spawn.z);
+      arena.respawn(sim, camera.position);
       ownMotion?.start(sim);
       forceTargetAnimStep(lodRef.current);
       deadRef.current = false;
     }
-  }, [ownMotion, sim, target.disabled]);
+  }, [arena, camera, ownMotion, sim, target.disabled]);
 
   useEffect(() => {
     if (!character) return;
@@ -448,12 +445,12 @@ const BotActor = memo(function BotActor({
   // Dev (?behaviour): what this bot shows, and its sim from a known start.
   useEffect(() => registerProbeLod(target.id, lodRef.current), [target.id]);
   useEffect(() => {
-    const [x, , z] = target.position;
     return registerProbeReset(`bot:${target.id}`, () => {
-      Object.assign(sim, createBotSim(PATTERN_BY_ID.get(target.id) ?? "adad", x, z, target.facingYaw));
+      Object.assign(sim, arena.make(target));
       ownMotion?.start(sim);
     });
-  }, [ownMotion, sim, target.facingYaw, target.id, target.position]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arena, ownMotion, sim, target.facingYaw, target.id, target.position]);
   useEffect(() => {
     const head = findProbeBone(character, "Head");
     const joints = character ? findProbeJoints(character) : [];
@@ -486,26 +483,21 @@ const BotActor = memo(function BotActor({
       return;
     }
 
+    if (placedRef.current !== arena.placed) {
+      placedRef.current = arena.placed;
+      ownMotion?.start(sim);
+      forceTargetAnimStep(lodRef.current);
+    }
     const prevX = sim.x;
+    const prevY = sim.y ?? 0;
     const prevZ = sim.z;
     const prevYaw = sim.yaw;
     const dead = deadRef.current;
-    if (!dead && live) {
-      const hud = getPlaygroundHud();
-      stepBotSim(
-        sim,
-        delta,
-        BOT_PAD[0],
-        BOT_PAD[1],
-        BOT_SPEEDS[hud.botSpeed].scale,
-        BOT_ARENA.roam,
-        BOT_DIFFICULTIES[hud.botDifficulty].tuning,
-        bots,
-      );
-    }
-    movedRef.current.set(sim.x - prevX, 0, sim.z - prevZ);
+    if (!dead && live) arena.step(sim, delta, camera.position);
+    const y = sim.y ?? 0;
+    movedRef.current.set(sim.x - prevX, y - prevY, sim.z - prevZ);
     const moved = sim.x !== prevX || sim.z !== prevZ || sim.yaw !== prevYaw;
-    group.position.set(sim.x, 0, sim.z);
+    group.position.set(sim.x, y, sim.z);
     group.rotation.y = sim.yaw;
 
     if (!mixer) {
@@ -564,13 +556,13 @@ const BotActor = memo(function BotActor({
     // at the LOD rate).
     if (moved) lodRef.current.frozen = false;
     if (guns) placeBotGun(guns, gunIndex, handBone, gunAttach, true, group.scale.x, grip !== null);
-  }, [character, guns, ownMotion]);
+  }, [arena, character, guns, ownMotion]);
 
   const scale = targetDummyGroupScale(reveal);
   return (
     <group
       ref={groupRef}
-      position={[sim.x, 0, sim.z]}
+      position={[sim.x, sim.y ?? 0, sim.z]}
       rotation={[0, sim.yaw, 0]}
       scale={scale}
       visible={active && reveal > 0.01}
@@ -585,6 +577,7 @@ const BotActor = memo(function BotActor({
 
 export function PlaygroundBots({
   kept,
+  arena,
   store,
   shadows,
   reveal,
@@ -596,6 +589,8 @@ export function PlaygroundBots({
   active,
 }: {
   kept: KeptPlay;
+  /** How they move on the map that is played. */
+  arena: BotArena;
   store: TargetStore;
   shadows: boolean;
   reveal: number;
@@ -611,7 +606,7 @@ export function PlaygroundBots({
 }) {
   const targets = useTargets(store);
   const asset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride, BOT_CLIPS);
-  const guns = useBotGuns(PLAYGROUND_BOTS.length, shadows);
+  const guns = useBotGuns(MOST_BOTS, shadows);
   // The bots wear the player's body, so they hold the gun the way it does.
   const attachFrame = characterOverride?.weaponAttach ?? getCharacterById(DEFAULT_CHARACTER_ID).weaponAttach;
   const handAttach = useMemo(() => (attachFrame ? createWeaponHandAttach(attachFrame) : null), [attachFrame]);
@@ -639,13 +634,14 @@ export function PlaygroundBots({
             <BotActor
               key={target.id}
               kept={kept}
+              arena={arena}
               target={target}
               shadows={shadows}
               reveal={reveal}
               asset={asset}
               visualRegistryRef={visualRegistryRef}
               guns={guns}
-              gunIndex={Math.min(gunIndex++, PLAYGROUND_BOTS.length - 1)}
+              gunIndex={Math.min(gunIndex++, MOST_BOTS - 1)}
               gunAttach={gunAttach}
               handAttach={handAttach}
               grip={grip}
