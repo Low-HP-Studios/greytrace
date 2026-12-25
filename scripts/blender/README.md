@@ -135,7 +135,7 @@ Zones: the red vertex colour is the zone's number divided by 8. The game gives e
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | main cloth, takes the pattern | panel | trim | accent | sole | second tone | rib | inside |
 
-Weights come from the nearest place on the body, with three rules:
+Weights come from the nearest place on the body, with four rules:
 
 - A piece only listens to its own limb. A trouser leg that hears the other leg is torn out in a slide.
 - The first ring of a sleeve has the weights of the place on the trunk it is sewn to, or the
@@ -143,6 +143,13 @@ Weights come from the nearest place on the body, with three rules:
 - Clothes never move with the head or a hand, and a hat moves with the head only. A neck cloth and
   a hood go over from the head through the neck to the very places of the top they lie on; in first
   person the game takes them away whole.
+- A cape does not go along with the arm next to the neck, and goes over to it evenly from there
+  (`calm_yoke`). With the skin's own weights its seam gets teeth and its points come through the hood.
+
+Three more things keep Squall whole, on the narrow female shoulders above all: the hood ends nearer
+to the neck there, `cover` in `drapes.py` lifts it off the cape between its points too, and the
+sleeve has a row of its own right under the edge of the cape's lip. Look at a change here with the
+arms forward, looking 60 degrees down and straight up, in Sailcloth, where dark points show.
 
 Limits: 12,000 triangles with the hat, 700 KB for a GLB, 80 KB for a picture, cloth at most 6 cm
 off the body (8 cm where a loose hem hangs between the legs), sleeves end above the elbow and nothing goes past it. First person must keep its
