@@ -256,10 +256,10 @@ export function SettingsModal({
                 <FullscreenButton />
                 {run
                   ? (
-                    <>
+                    <div className="gt-settings-run">
                       <button type="button" className="gt-btn" onClick={run.onRestart}>Restart run</button>
                       <button type="button" className="gt-btn gt-btn--quiet" onClick={run.onEnd}>End run</button>
-                    </>
+                    </div>
                   )
                   : null}
                 <button

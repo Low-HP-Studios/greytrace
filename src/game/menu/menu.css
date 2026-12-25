@@ -1103,6 +1103,11 @@ html {
   color: var(--gt-chalk);
 }
 
+/* On a short window the rail scrolls; Resume keeps its size. */
+.gt-settings-rail > * {
+  flex: none;
+}
+
 .gt-settings-tabs {
   display: grid;
   gap: 0.15rem;
@@ -1174,6 +1179,18 @@ html {
   display: grid;
   gap: 0.6rem;
   margin-top: auto;
+}
+
+/* Restart run and End run share one row, so the menu needs no more room than two buttons do. */
+.gt-settings-run {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.5rem;
+}
+
+.gt-settings-run .gt-btn {
+  padding: 0 0.4rem;
+  white-space: nowrap;
 }
 
 .gt-settings-main {
@@ -1537,6 +1554,22 @@ html {
   }
 }
 
+/* Four tabs and both buttons still fit side by side. */
+@media (max-width: 760px) {
+  .gt-topbar {
+    gap: 0.9rem;
+  }
+
+  .gt-nav-tab {
+    padding: 0 0.45rem;
+  }
+
+  .gt-nav-tab::after {
+    left: 0.45rem;
+    right: 0.45rem;
+  }
+}
+
 /* Four cloths beside each other leave no room for their names. */
 @media (max-width: 950px) {
   .gt-suit-grid:not(.is-outfit, .is-color) {
@@ -1585,6 +1618,24 @@ html {
 
   .gt-settings-head {
     padding-top: 1.4rem;
+  }
+}
+
+/* A browser window on a small laptop: all of the pause menu fits, also with a run up. */
+@media (max-height: 640px) {
+  .gt-settings-rail {
+    gap: 0.8rem;
+    padding-top: 1rem;
+    padding-bottom: 1rem;
+  }
+
+  .gt-settings-tab {
+    padding-top: 0.32rem;
+    padding-bottom: 0.38rem;
+  }
+
+  .gt-settings-rail-foot {
+    gap: 0.45rem;
   }
 }
 
