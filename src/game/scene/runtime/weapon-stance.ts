@@ -1199,6 +1199,12 @@ const CHEST_TURN_TIME = 0.08;
 /** Metres of reach the last frame's turn direction is favoured by. */
 const CHEST_SIGN_HYSTERESIS = 0.003;
 
+/** Nobody turns the chest after the arms from outside: back in first person it starts from nothing. */
+export function restChestTurn(): void {
+  _chestTurn.value = 0;
+  _chestTurn.rate[0] = 0;
+}
+
 function rotateChest(chest: THREE.Bone, angle: number) {
   chest.matrixWorld.decompose(_v, _chestWorldQuat, _tmpScale);
   if (chest.parent) chest.parent.matrixWorld.decompose(_v, _chestParentQuat, _tmpScale);

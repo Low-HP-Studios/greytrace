@@ -5,6 +5,7 @@ import { createParkourCue, WALL_STEP } from "../../anim/parkour";
 import {
   type ArmChain, PALM_CONTACT_ALONG_FINGERS, PALM_CONTACT_OFF_PALM, palmQuaternion, solveArmIK,
 } from "./arm-ik";
+import { HandTurn } from "./hand-turn";
 import type { GunHandTargets, StanceSkeleton } from "./weapon-stance";
 
 /**
@@ -135,6 +136,8 @@ type Hand = {
   leftSpeed: THREE.Vector3;
   leftQuat: THREE.Quaternion;
   leftFor: number;
+  /** Which way round the hand turns over between what it held and where it goes. */
+  readonly over: HandTurn;
   /** This edge had its hand: no second one. */
   spent: boolean;
 };
@@ -142,7 +145,7 @@ type Hand = {
 function createHand(): Hand {
   return {
     phase: "none", t: 0, seconds: REACH_MOST, spot: new THREE.Vector3(), from: 1, left: new THREE.Vector3(),
-    leftSpeed: new THREE.Vector3(), leftQuat: new THREE.Quaternion(), leftFor: 0, spent: false,
+    leftSpeed: new THREE.Vector3(), leftQuat: new THREE.Quaternion(), leftFor: 0, over: new HandTurn(), spent: false,
   };
 }
 
@@ -496,6 +499,7 @@ export class Parkour {
     hand.spot.set(edge.x - edge.nz * left - edge.nx * inside, edge.y, edge.z + edge.nx * left - edge.nz * inside);
     hand.phase = "reach";
     hand.t = 0;
+    hand.over.begin();
     hand.spent = true;
     this.reaching = false;
   }
@@ -510,6 +514,7 @@ export class Parkour {
     }
     hand.phase = "back";
     hand.t = 1;
+    hand.over.begin();
     hand.seconds = Math.max(HURRY_BACK_SECONDS / 2, seconds * hand.from);
     // Its last place is a frame old: it goes on from there without a stop.
     hand.leftFor = this.dt;
@@ -566,7 +571,7 @@ export class Parkour {
     targets.leftWrist.x -= this.cos * REACH_ROUND * bow * this.hook;
     targets.leftWrist.z += this.sin * REACH_ROUND * bow * this.hook;
     // The palm turns down early.
-    targets.leftQuat.slerp(_quat, hand.phase === "reach" ? smoothstep(hand.t * PALM_AHEAD) : share);
+    hand.over.turn(targets.leftQuat, _quat, hand.phase === "reach" ? smoothstep(hand.t * PALM_AHEAD) : share);
     targets.leftPivot.copy(targets.leftWrist);
     if (share > 0.02) targets.leftComfort = false;
     targets.hasLeft = true;
@@ -763,6 +768,7 @@ export class Parkour {
     if (right.phase === "none") {
       if (!pulls) return;
       right.phase = "reach";
+      right.over.begin();
       right.seconds = Math.max(RIGHT_REACH_LEAST, hand.seconds);
       this.rightPull = edge.pull;
       this.toBody(rightWrist, _shoulder, right.left);
@@ -774,12 +780,12 @@ export class Parkour {
     if (right.phase === "back") {
       this.whereLeft(right, _shoulder, _plant, _quat);
       rightWrist.lerp(_plant, share);
-      rightQuat.slerp(_quat, share);
+      right.over.turn(rightQuat, _quat, share);
       return;
     }
     const hook = this.handOnEdge(chain, _shoulder, scale, _plant, _quat, Math.max(-HAND_LEFT_PULL * 2, -edge.right + END_ROOM - HAND_LEFT_PULL));
     rightWrist.lerp(_plant, share * this.rightPull);
-    rightQuat.slerp(_quat, share * this.rightPull);
+    right.over.turn(rightQuat, _quat, share * this.rightPull);
     // Round his face, as the left one.
     const bow = Math.sin(Math.PI * share) * hook * this.rightPull * REACH_ROUND;
     rightWrist.x += this.cos * bow;

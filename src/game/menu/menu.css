@@ -961,6 +961,13 @@ html {
   display: grid;
 }
 
+/* The body and the hat: two choices in one row. */
+.gt-suit-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
 .gt-suit-label {
   margin: 1rem 0 0.4rem;
   color: var(--gt-steel);
@@ -970,11 +977,19 @@ html {
 
 .gt-suit-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.5rem;
 }
 
-.gt-suit-color .gt-finish-chip {
+.gt-suit-grid.is-color {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.gt-suit-grid.is-outfit .gt-finish-chip {
+  aspect-ratio: 5 / 6;
+}
+
+.gt-suit-grid.is-color .gt-finish-chip {
   aspect-ratio: 14 / 5;
 }
 
