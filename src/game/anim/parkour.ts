@@ -32,9 +32,12 @@ export type ParkourCue = {
   footX: number;
   footY: number;
   footZ: number;
-  /** Into the wall (yaw), its distance from the middle of the body, and 0-1: leaning away from it. */
+  /** Into the wall the feet are on (yaw), and its distance from the middle of the body. */
   wallYaw: number;
   wallGap: number;
+  /** Out of the wall he leans off, a unit vector (shorter while it turns to another wall), and 0-1: leaning. */
+  awayX: number;
+  awayZ: number;
   away: number;
   /** 0-1: the muzzle is up beside the shoulder, out of the way of the block. */
   gunUp: number;
@@ -44,7 +47,7 @@ export type ParkourCue = {
 
 export const createParkourCue = (): ParkourCue => ({
   tuck: 0, onto: 0, drop: 0, wayX: 0, wayZ: 1, ahead: 0, above: 0, climb: 0, stride: 0,
-  wallFoot: 0, foot: 0, footX: 0, footY: 0, footZ: 0, wallYaw: 0, wallGap: 1, away: 0, gunUp: 0, thrown: 0,
+  wallFoot: 0, foot: 0, footX: 0, footY: 0, footZ: 0, wallYaw: 0, wallGap: 1, awayX: 0, awayZ: 0, away: 0, gunUp: 0, thrown: 0,
 });
 
 const DEG = Math.PI / 180;
@@ -106,7 +109,7 @@ const GUN_UP = { front: -58 * DEG, yaw: -6 * DEG, down: 0.05, back: 0.03 };
 
 /** Hips and chest; before `body.placeTrunk`. */
 function trunk(body: HumanBody, pose: HumanPose, cue: ParkourCue, pistol: number, firstPerson: number): void {
-  const { tuck, drop, climb, away, wallYaw, wayX, wayZ, gunUp, thrown } = cue;
+  const { tuck, drop, climb, away, awayX, awayZ, wayX, wayZ, gunUp, thrown } = cue;
   const { hips, chest, gun } = pose;
   body.placeTrunk(pose);
   const stood = body.head.y;
@@ -121,8 +124,8 @@ function trunk(body: HumanBody, pose: HumanPose, cue: ParkourCue, pistol: number
   chest.yaw += TUCK.reach * low * fold * clamp(-cue.ahead / 0.5, -1, 1);
   const lean = Math.max(away, climb * 0.35);
   if (lean > 0) {
-    const x = -Math.sin(wallYaw) * lean;
-    const z = -Math.cos(wallYaw) * lean;
+    const x = awayX * lean;
+    const z = awayZ * lean;
     hips.side += AWAY.hips * x;
     hips.front += AWAY.hips * z;
     chest.side += AWAY.chest * x * fold;
