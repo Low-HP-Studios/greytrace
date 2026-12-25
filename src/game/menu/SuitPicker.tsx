@@ -156,21 +156,21 @@ export function SuitPicker({
   const [picks, setPicks] = useState(0);
   const [picture, setPicture] = useState<{ key: string; url: string | null; alt: string } | null>(null);
   const shown = hovered ?? suit;
-  const { outfit, pattern, color, hat } = shown;
-  const shownKey = `${characterId}|${outfit}|${pattern}|${color}|${hat}`;
+  const { outfit, pattern, color, hat, hair, hairColor } = shown;
+  const shownKey = `${characterId}|${outfit}|${pattern}|${color}|${hat}|${hair}|${hairColor}`;
 
   useEffect(() => {
     let cancelled = false;
-    const wanted = { outfit, pattern, color, hat };
+    const wanted = { outfit, pattern, color, hat, hair, hairColor };
     const alt = `${getCharacterById(characterId).displayName} body, front and back: ${describe(wanted)}`;
     void getSuitPicture(characterId, wanted).then((url) => {
-      if (!cancelled) setPicture({ key: `${characterId}|${outfit}|${pattern}|${color}|${hat}`, url, alt });
+      if (!cancelled) setPicture({ key: `${characterId}|${outfit}|${pattern}|${color}|${hat}|${hair}|${hairColor}`, url, alt });
     });
     return () => {
       cancelled = true;
     };
     // Asked for again with every pick: kept, unless a file was missing.
-  }, [characterId, color, hat, outfit, pattern, picks]);
+  }, [characterId, color, hair, hairColor, hat, outfit, pattern, picks]);
 
   // A cloth or a colour alone says nothing: with the T-shirt on, picking one puts on the fitted suit.
   const undressed = suit.outfit === "none";
@@ -183,7 +183,7 @@ export function SuitPicker({
   };
 
   // The big picture is asked for first: these wait behind it.
-  const cards = useSheet(characterId, `${characterId}|${suit.pattern}|${suit.color}|${suit.hat}`, picks, () =>
+  const cards = useSheet(characterId, `${characterId}|${suit.pattern}|${suit.color}|${suit.hat}|${suit.hair}|${suit.hairColor}`, picks, () =>
     getOutfitCards(characterId, suit));
   const cloths = useSheet(characterId, `${characterId}|${dressed.outfit}|${suit.color}`, picks, () =>
     getSuitSwatches(characterId, dressed));

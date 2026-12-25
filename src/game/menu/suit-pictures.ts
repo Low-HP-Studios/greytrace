@@ -164,7 +164,7 @@ function place(stage: BodyStage, across: number, turn: number) {
 
 /** The body in a suit, from the front and from behind (image URL). */
 export function getSuitPicture(characterId: string, suit: SuitChoice): Promise<string | null> {
-  return getPicture(`suit|${characterId}|${suit.outfit}|${suit.pattern}|${suit.color}|${suit.hat}`, async (forget) => {
+  return getPicture(`suit|${characterId}|${suit.outfit}|${suit.pattern}|${suit.color}|${suit.hat}|${suit.hair}|${suit.hairColor}`, async (forget) => {
     const ready = await getStage(characterId);
     if (!ready) return null;
     const { renderer, stage } = ready;
@@ -192,14 +192,19 @@ function drawSheet(
   [width, height]: readonly [number, number],
   aimAt: (stage: BodyStage) => void,
 ): Promise<string | null> {
-  const key = suits.map(({ outfit, pattern, color, hat }) => `${outfit} ${pattern} ${color} ${hat}`).join();
+  const key = suits.map(({ outfit, pattern, color, hat, hair, hairColor }) => `${outfit} ${pattern} ${color} ${hat} ${hair} ${hairColor}`).join();
   return getPicture(`suit-sheet|${characterId}|${width}|${key}`, async (forget) => {
     const ready = await getStage(characterId);
     if (!ready) return null;
     const { renderer, stage } = ready;
     // First the files, which may take a while: `wear` waits for them, and the canvas is not touched before.
     // One that is missing is asked for once, and shown as the fitted suit until the next try.
+    // The hair, the same on all of them, is asked for alone, or its missing file would count against every outfit.
     const missing = new Set<OutfitId>();
+    if (!await stage.body.suit.wear({ ...suits[0], outfit: "none" })) {
+      forget();
+      suits = suits.map((suit) => ({ ...suit, hair: "buzz" }));
+    }
     for (const suit of suits) {
       if (!missing.has(suit.outfit) && !await stage.body.suit.wear(suit)) missing.add(suit.outfit);
     }
@@ -227,8 +232,8 @@ export function getOutfitCards(characterId: string, suit: SuitChoice): Promise<s
 }
 
 /** Close-ups of the outfit of `suit` in every cloth, in its colour. */
-export function getSuitSwatches(characterId: string, { outfit, color }: SuitChoice): Promise<string | null> {
-  const suits = SUIT_PATTERNS.map(({ id }) => ({ outfit, pattern: id, color, hat: false }));
+export function getSuitSwatches(characterId: string, suit: SuitChoice): Promise<string | null> {
+  const suits = SUIT_PATTERNS.map(({ id }) => ({ ...suit, pattern: id, hat: false, hair: "none" as const }));
   return drawSheet(characterId, suits, SWATCH, ({ camera, chest }) =>
     aim(camera, new THREE.Vector3(0, chest - 0.02, 0.06), SWATCH_VIEW_HEIGHT, SWATCH[0] / SWATCH[1]));
 }

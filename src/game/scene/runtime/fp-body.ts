@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { HairMesh } from "../../suits/hair-mesh";
+import { HAIR_MATERIAL, paintHair, paintScalp } from "../../suits/hair-shader";
 import { OutfitMeshes } from "../../suits/outfit-meshes";
 import { PlayerSuit } from "../../suits/player-suit";
 import { clothProgramKey, paintCloth } from "./cloth-paint";
@@ -147,6 +149,8 @@ function ensureWeightAttribute(
 
 function patchMaterial(material: THREE.Material, body: FirstPersonBody, gloves: GloveUniforms | null): void {
   const suit = body.suit.uniformsFor(material);
+  const hair = body.suit.hair?.uniforms;
+  const paint = !hair ? "" : material.name === HAIR_MATERIAL ? "hair" : material.name === "skin_head" ? "scalp" : "";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.gtHeadHideAmount = body.headHide;
     shader.uniforms.gtHeadPivot = body.headPivot;
@@ -193,9 +197,12 @@ if (gtArrive.x > 0.0) {
 }
 ${bodyViewModelVertex(gloves !== null, ARM_SIDE_ATTRIBUTE)}`,
       );
-    paintCloth(shader, suit, gloves);
+    if (hair && paint === "hair") paintHair(shader, hair);
+    else paintCloth(shader, suit, gloves);
+    if (hair && paint === "scalp") paintScalp(shader, hair);
   };
-  material.customProgramCacheKey = () => `${BODY_PROGRAM_KEY}-${clothProgramKey(suit, gloves)}`;
+  material.customProgramCacheKey = () =>
+    `${BODY_PROGRAM_KEY}-${paint === "hair" ? paint : `${clothProgramKey(suit, gloves)}${paint && `-${paint}`}`}`;
   material.needsUpdate = true;
 }
 
@@ -223,6 +230,7 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
   };
   const outfits = OutfitMeshes.addTo(model, addMasks);
   if (!outfits) return null;
+  const hair = HairMesh.addTo(model, addMasks);
   const meshes: THREE.SkinnedMesh[] = [];
   model.traverse((child) => {
     if ((child as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(child as THREE.SkinnedMesh);
@@ -241,7 +249,7 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
     headPivot: { value: new THREE.Vector3() },
     armFade: { value: 0 },
     arrive: { value: new THREE.Vector2() },
-    suit: new PlayerSuit(meshes, gloves, outfits),
+    suit: new PlayerSuit(meshes, gloves, outfits, hair),
     restore: [],
   };
   const seen = new Set<THREE.Material>();
