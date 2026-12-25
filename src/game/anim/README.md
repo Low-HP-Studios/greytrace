@@ -92,13 +92,14 @@ const easing = new StanceEasing();
 | `verticalSpeed` | m/s, + up | As the controller has it; the last value in the air sets how deep the knees bend |
 | `grounded` | | Under 0.05 s off the ground is a step down, unless `verticalSpeed` is over 2 |
 | `sliding` | | True only while the game's slide moves the player |
+| `grade` | rise per metre | Optional, for a slide: how the ground rises along the way, downhill less than 0 |
 | `crouch` | 0..1, eased | 1 crouched, and 1 during a slide |
 | `lean` | -1..1, eased | -1 left, 1 right |
 | `sprint` | 0..1, eased | The sprint's steps; the gun stays at the shoulder and on the aim, a little lower |
 | `aim` | 0..1, eased | Down the sights |
 | `aimPitch` | radians, + up | |
 | `aimYaw` | radians in the world, + left | Any range; it may wrap |
-| `firstPerson` | | The player's own body: less bounce and a smaller landing dip |
+| `firstPerson` | | The player's own body: less bounce, a smaller landing dip, and the slide as his own eyes need it; without it a slide has the long leg, and with empty hands he lies back |
 | `pistol` | 0..1, eased | 1 a gun held in the pistol stance, between the two while the guns change |
 | `empty` | 0..1, eased | 1 nothing in the hands: square stance, free arms, and `sprint` is the run flat out (`DASH`) |
 
@@ -123,8 +124,8 @@ the body keeps to it in every frame, also while one motion goes over to another.
 - The height of the parent is the player's height, in the air too.
 - The first-person eye is the head the others see: `body.head` (body frame) less 0.085 m,
   `right = -head.x`. It includes crouch, peek, slide and landing. Do not add the camera's own
-  landing dip, slide drop or peek offset on top. Down in a slide it is at 0.71 m, where the
-  game's camera is now at 0.81.
+  landing dip, slide drop or peek offset on top. In first person it is at 0.71 m down in a slide,
+  where the game's camera is now at 0.81; seen from outside with empty hands the head is lower.
 
 ## Call order
 
@@ -203,7 +204,7 @@ Chrome on the owner's PC. No objects are made per frame. With the arms and all, 
 | `air.ts`, `slide.ts` | Jump, fall and landing; the slide |
 | `upper-body.ts` | Aim, peek and gun |
 | `free-arms.ts` | The arms and fingers of empty hands, as joint angles from the chest; `DASH_SEEN` is the swing before the player's own eyes |
-| `pose-blend.ts` | Carries the body from one motion to the next |
+| `pose-blend.ts` | Carries the body from one motion to the next; `slower` stretches the way out of a low slide |
 | `relaxed-stand.ts` | At ease with empty hands (range dummies) |
 | `stance-easing.ts`, `ease.ts` | Easing of the keys; springs |
 | `foot-floor.ts` | Lifts a foot out of the floor after another pose was laid over this one |
