@@ -31,6 +31,19 @@ const audioBufferCache = new Map<string, Promise<AudioBuffer | null>>();
 
 THREE.Cache.enabled = true;
 
+/**
+ * Keeps a request for whoever asks next, unless it ends in null: then the next
+ * one tries again. For files that have to be there; a sound that may be missing
+ * is asked for at every shot, so those keep the null.
+ */
+export function keepIfLoaded<T>(cache: Map<string, Promise<T | null>>, key: string, request: Promise<T | null>): Promise<T | null> {
+  cache.set(key, request);
+  void request.then((result) => {
+    if (result === null && cache.get(key) === request) cache.delete(key);
+  });
+  return request;
+}
+
 export function loadGlbAsset(url: string): Promise<THREE.Group | null> {
   const cacheKey = encodeURI(url);
   const cached = glbCache.get(cacheKey);
@@ -55,8 +68,7 @@ export function loadGlbAsset(url: string): Promise<THREE.Group | null> {
   })();
 
   request.then(tracker.done, tracker.done);
-  glbCache.set(cacheKey, request);
-  return request;
+  return keepIfLoaded(glbCache, cacheKey, request);
 }
 
 export function loadGlbWithAnimations(url: string): Promise<GltfResult | null> {
@@ -81,8 +93,7 @@ export function loadGlbWithAnimations(url: string): Promise<GltfResult | null> {
   })();
 
   request.then(tracker.done, tracker.done);
-  gltfFullCache.set(cacheKey, request);
-  return request;
+  return keepIfLoaded(gltfFullCache, cacheKey, request);
 }
 
 export async function fetchBinaryAsset(url: string): Promise<ArrayBuffer | null> {

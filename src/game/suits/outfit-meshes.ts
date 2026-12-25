@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { loadGlbAsset } from "../AssetLoader";
+import { keepIfLoaded, loadGlbAsset } from "../AssetLoader";
 import { trackAssetLoad } from "../load-progress";
 import { shareGeometry } from "../weapons/finishes/gun-finish";
 import type { Outfit } from "./catalog";
@@ -34,14 +34,11 @@ const pictures = new Map<string, Promise<ImageBitmap | null>>();
 
 /** The normal picture, decoded beside the game; the same for both bodies. */
 function loadPicture(files: string): Promise<ImageBitmap | null> {
-  let request = pictures.get(files);
-  if (!request) {
-    const loader = new THREE.ImageBitmapLoader();
-    loader.setOptions({ imageOrientation: "none", premultiplyAlpha: "none", colorSpaceConversion: "none" });
-    request = trackAssetLoad(loader.loadAsync(`${DIR}/${files}.webp`).catch(() => null));
-    pictures.set(files, request);
-  }
-  return request;
+  const known = pictures.get(files);
+  if (known) return known;
+  const loader = new THREE.ImageBitmapLoader();
+  loader.setOptions({ imageOrientation: "none", premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  return keepIfLoaded(pictures, files, trackAssetLoad(loader.loadAsync(`${DIR}/${files}.webp`).catch(() => null)));
 }
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -183,7 +180,7 @@ export class OutfitMeshes {
   }
 
   /**
-   * Gets an outfit ready; null if a file is missing. With `gl` its picture is
+   * Gets an outfit ready; null if a file is missing (the next call tries again). With `gl` its picture is
    * on the graphics card before this ends, in frames before the change.
    */
   async load(outfit: Outfit, gl?: THREE.WebGLRenderer): Promise<Shape | null> {
@@ -199,8 +196,7 @@ export class OutfitMeshes {
       }
       return shape;
     });
-    this.shapes.set(files, request);
-    return request;
+    return keepIfLoaded(this.shapes, files, request);
   }
 
   private async make(files: string, coversTo: number): Promise<Shape | null> {

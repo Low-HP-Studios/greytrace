@@ -108,8 +108,10 @@ function Swatches<T extends Option>({ kind, label, options, current, idle = fals
 
 type Sheet = { key: string; url: string | null };
 
-/** A sheet of small pictures; until a new one is drawn the last one stays, unless it shows another body. */
-function useSheet(characterId: string, key: string, draw: () => Promise<string | null>): string | null {
+/**
+ * A sheet of small pictures, asked for again with every pick, in case a file was missing; until a new one is drawn the last one stays, unless it shows another body.
+ */
+function useSheet(characterId: string, key: string, picks: number, draw: () => Promise<string | null>): string | null {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -121,7 +123,7 @@ function useSheet(characterId: string, key: string, draw: () => Promise<string |
     };
     // `key` names everything `draw` goes by.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, picks]);
   return sheet?.key.startsWith(`${characterId}|`) ? sheet.url : null;
 }
 
@@ -138,6 +140,7 @@ export function SuitPicker({
   onSuitPick: (suit: SuitChoice) => void;
 }) {
   const [hovered, setHovered] = useState<SuitChoice | null>(null);
+  const [picks, setPicks] = useState(0);
   const [picture, setPicture] = useState<{ key: string; url: string | null; alt: string } | null>(null);
   const shown = hovered ?? suit;
   const { outfit, pattern, color, hat } = shown;
@@ -153,20 +156,22 @@ export function SuitPicker({
     return () => {
       cancelled = true;
     };
-  }, [characterId, color, hat, outfit, pattern]);
+    // Asked for again with every pick: kept, unless a file was missing.
+  }, [characterId, color, hat, outfit, pattern, picks]);
 
   // A cloth or a colour alone says nothing: with the T-shirt on, picking one puts on the fitted suit.
   const undressed = suit.outfit === "none";
   const dressed: SuitChoice = undressed ? { ...suit, outfit: "fitted" } : suit;
   const pick = (next: SuitChoice) => {
     setHovered(null);
+    setPicks((count) => count + 1);
     onSuitPick(next);
   };
 
   // The big picture is asked for first: these wait behind it.
-  const cards = useSheet(characterId, `${characterId}|${suit.pattern}|${suit.color}|${suit.hat}`, () =>
+  const cards = useSheet(characterId, `${characterId}|${suit.pattern}|${suit.color}|${suit.hat}`, picks, () =>
     getOutfitCards(characterId, suit));
-  const cloths = useSheet(characterId, `${characterId}|${dressed.outfit}|${suit.color}`, () =>
+  const cloths = useSheet(characterId, `${characterId}|${dressed.outfit}|${suit.color}`, picks, () =>
     getSuitSwatches(characterId, dressed));
 
   return (
