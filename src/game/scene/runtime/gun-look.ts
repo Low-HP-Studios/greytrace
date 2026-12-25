@@ -36,8 +36,8 @@ const PLATE_SHARE = 0.7;
 
 type LightUniforms = Record<"uFull" | "uPulse" | "uFrom" | "uTo" | "uLevel" | "uOpen", { value: number }>;
 
-/** When the magazine starts to move, and when its rounds count, as shares of the plan. Null: it has none of that. */
-type Moments = { leaves: number; seats: number };
+/** When the magazine starts to move, when its rounds count and when the slide starts home, as shares of the plan. Null: it has none of that. */
+type Moments = { leaves: number; seats: number; home: number };
 const momentsOf = new WeakMap<Plan, Moments | null>();
 
 export function getMoments(plan: Plan): Moments | null {
@@ -46,7 +46,9 @@ export function getMoments(plan: Plan): Moments | null {
     const keys = plan.things.find(({ node }) => node === MAG)?.keys ?? [];
     const moved = keys.findIndex(({ mode, at, turn }) => mode !== "track" || [...at, ...turn].some((v) => v !== 0));
     const [seats] = plan.seats;
-    moments = moved > 0 && seats !== undefined && plan.kind !== "action" ? { leaves: keys[moved - 1].t, seats } : null;
+    const { bolt } = plan.parts;
+    const home = bolt.findIndex(({ v }, i) => i > 0 && v === 0 && bolt[i - 1].v > 0 && bolt[i].t > seats);
+    moments = moved > 0 && seats !== undefined && plan.kind !== "action" ? { leaves: keys[moved - 1].t, seats, home: home > 0 ? bolt[home - 1].t : seats } : null;
     momentsOf.set(plan, moments);
   }
   return moments;
@@ -163,7 +165,8 @@ export class GunLookMotion {
         const leaving = clamp01((ms - moments.leaves * plan.ms + OPEN_BEFORE_MS) / OPEN_MS);
         const since = ms - moments.seats * plan.ms;
         open = leaving * (1 - clamp01(since / SHUT_MS));
-        full = rounds * (since < 0 ? 1 - smooth(leaving) : smooth(clamp01(since / REFILL_MS)));
+        const filling = ms - (this.look.fillsWithSlide ? moments.home : moments.seats) * plan.ms;
+        full = rounds * (filling < 0 ? 1 - smooth(leaving) : smooth(clamp01(filling / REFILL_MS)));
       }
     }
     // Over, or cut short: they shut by themselves.

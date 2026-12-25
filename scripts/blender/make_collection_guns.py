@@ -26,7 +26,7 @@ import export_weapon_glb as ew  # noqa: E402
 import gun_collections.shapes as shapes  # noqa: E402,F401  adds its roles before any material is made
 import make_review_guns as rg  # noqa: E402
 
-GUNS = {"strake": ["forge"]}
+GUNS = {"strake": ["forge", "wren"]}
 # New parts that stay where they are during the bake: what lies under them is shaded by them.
 rg.BAKED_IN_PLACE |= {f"skin_plate_{k}{side}" for k in "123" for side in "lr"} | {"skin_light", "skin_light_in", "skin_light_slide"}
 

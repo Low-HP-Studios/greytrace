@@ -33,6 +33,10 @@ LIMITS = {
         {"name": "fore-end", "u": (244, 556), "out": 0.0, "up": 0.05, "down": 0.05},
         {"name": "muzzle", "u": (568, 648), "out": 1.0, "up": 1.0, "down": 1.0},
     ], "part_mag": 0.3},
+    "wren": {"origin": (-30, -62), "stretches": [
+        {"name": "frame front", "u": (66, 126), "out": 0.0, "up": 0.05, "down": 0.05, "plates": 14.6},
+        {"name": "grip and slide", "u": (-70, 60), "out": 0.0, "up": 0.05, "down": 0.05, "plates": 14.6},
+    ], "part_bolt": 1.15, "part_mag": 0.85},
 }
 # The knob of a charging handle runs through this box: u, v and x in mm, with 1.5 mm of air round it.
 FREE = {"forge": [{"name": "charging knob", "u": (112, 212), "v": (5.4, 19.6), "x": (21.4, 37)},

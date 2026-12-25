@@ -3,6 +3,7 @@ import { COLLECTION_FINISHES, type FinishId, WEAPON_FINISHES, type WeaponFinish 
 import type { Plan, PlanNeed } from "../reloads/plan";
 import { forgeStrake } from "./forge-strake";
 import type { PlanStyle } from "./restyle";
+import { wrenStrake } from "./wren-strake";
 
 /**
  * Our own gun collections. A collection is a finish (finishes/catalog.ts) that also gives a gun
@@ -43,15 +44,17 @@ export type GunLook = {
   model: string;
   /** Folder of its sounds; null: the gun's own. */
   sounds: string | null;
-  /** Where the lit line begins and ends along the barrel, metres from the grip. */
+  /** Where the lit line begins and ends along the barrel, metres from the origin of its own node. */
   light: { from: number; to: number };
+  /** After an empty magazine the line fills when the slide runs home, not when the magazine is in. */
+  fillsWithSlide?: boolean;
   plates: readonly LookPlate[];
   style?: PlanStyle;
   inspect?: LookInspect;
 };
 
 export const COLLECTIONS: Partial<Record<FinishId, Partial<Record<WeaponId, GunLook>>>> = {
-  strake: { forge: forgeStrake },
+  strake: { forge: forgeStrake, wren: wrenStrake },
 };
 
 /** The look a finish gives this gun, or null: then it is paint on the normal gun. */
