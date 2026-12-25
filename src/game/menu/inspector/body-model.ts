@@ -5,7 +5,6 @@
 import * as THREE from "three";
 import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
-import { RelaxedStand } from "../../anim/relaxed-stand";
 import { loadGlbAsset } from "../../AssetLoader";
 import { getCharacterById } from "../../characters";
 import { loadCharacterClipSet } from "../../scene/character-clip-set";
@@ -54,10 +53,7 @@ export type MenuBody = {
   dispose: () => void;
 };
 
-const ARMS = /^(Left|Right)(Shoulder|Arm|ForeArm|Hand)/;
 const FINGERS = /Hand(Thumb|Index|Middle|Ring|Pinky)\d/;
-/** A little into the sway, so he does not begin on one leg. */
-const EASE_OFFSET = 0.2;
 /** The gun points down this far (radians), or it hides his face. A sidearm is held out, or his forearm is in his clothes. */
 const LOWERED = { long: -0.3, sidearm: -0.12 };
 /** He faces the camera at this turn, and stands beside it by so much: with a gun it is seen from its side. */
@@ -113,11 +109,10 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   root.add(model, ground, gunGroup);
 
   const attach = createWeaponHandAttach(definition.weaponAttach);
-  const atEase = new RelaxedStand(new HumanBody(model, null, firstFrameTurns(clips?.get("idle"), ARMS)), EASE_OFFSET);
   const motion = new HumanMotion(new HumanBody(model, attach, firstFrameTurns(clips?.get("rifleIdle"), FINGERS)));
   const input: HumanMotionInput = {
     velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false, crouch: 0, lean: 0,
-    sprint: 0, aim: 0, aimPitch: 0, aimYaw: Math.PI, firstPerson: 0, pistol: 0, empty: 0,
+    sprint: 0, aim: 0, aimPitch: 0, aimYaw: Math.PI, firstPerson: 0, pistol: 0, empty: 1,
   };
   const skeleton = createStanceSkeleton(model, look.characterId);
   const fingers = new GripFingers(model, skeleton.grips);
@@ -136,15 +131,14 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   /** One step of him, standing unturned in the world. `handDt`: seconds for the smoothing of the hand code. */
   const stand = (dt: number, now: number, handDt = dt) => {
     resetStanceArmStretch(skeleton);
+    motion.update(input, dt);
     if (!held) {
-      fingers.release();
-      atEase.update(dt);
+      fingers.loose(0, 0, 1, handDt);
       return;
     }
     const gun = held.loaded;
     const scale = model.scale.x;
     const long = isShoulderedStance(gun.stance);
-    motion.update(input, dt);
     model.updateMatrixWorld(true);
     handBone.getWorldPosition(anchor.position);
     handBone.getWorldQuaternion(anchor.quaternion);
@@ -231,12 +225,15 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       held = gun;
       guns.slotA = gun?.loaded ?? null;
       placeViews();
+      input.empty = gun ? 0 : 1;
+      input.pistol = input.aim = input.aimPitch = 0;
+      motion.reset();
+      fingers.release();
       if (!gun) return;
       gunGroup.add(gun.takeUp());
       const long = isShoulderedStance(gun.loaded.stance);
       input.pistol = input.aim = long ? 0 : 1;
       input.aimPitch = long ? LOWERED.long : LOWERED.sidearm;
-      motion.reset();
       // He holds it right in the first picture: the hand code eases a few small turns.
       const { parent } = root;
       parent?.remove(root);
