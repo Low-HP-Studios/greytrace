@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { gameNow } from "../../game-clock";
 import { getSlotInHand, takeInHand } from "../../session";
@@ -11,9 +11,10 @@ import {
   withLoadoutFinish,
 } from "../../weapons/catalog";
 import type { FinishId } from "../../weapons/finishes/catalog";
+import { getLoadoutSight, getNextSight, type SightId, withLoadoutSight } from "../../weapons/sight-choice";
 import { KeyPrint } from "../KeyPrint";
 import { useKeyNames } from "./key-names";
-import { type Pick, PickHistory } from "./pick-history";
+import { isSightPick, type Pick, PickHistory } from "./pick-history";
 import { preloadFinishPictures, preloadRackPictures } from "./preload-pictures";
 import {
   getGunInHand,
@@ -21,9 +22,11 @@ import {
   GUN_BY_KEY,
   LOADOUT_SLOT,
   RACK_KEY,
+  SIGHT_KEY,
   UNDO_KEY,
   WEAPON_SLOT,
 } from "./rack-places";
+import { getShownGun, RACK_LOOK_START, stepRackLook } from "./rack-look";
 import { RackPanel } from "./RackPanel";
 import { RackWall } from "./RackWall";
 import { findNeighbour, isArrow } from "./find-neighbour";
@@ -33,7 +36,8 @@ import "./gun-rack.css";
 /**
  * The gun rack (B): all 13 guns on a wall over the range, each at the place of
  * its key. A pick goes into the hand at once and is saved; the rack stays open
- * until B, Esc or a click beside it.
+ * until B, Esc or a click beside it. V changes the sight of the gun looked at,
+ * U takes the last pick or sight back.
  *
  * It stays in the page while the player is in the range, only hidden, and is
  * drawn once unseen when play starts: the first B then costs one frame.
@@ -63,10 +67,7 @@ export const GunRack = memo(function GunRack({
   const [warming, setWarming] = useState(false);
   /** The slot in the hands, or on its way there. */
   const [hand, setHand] = useState<WeaponSlotId | null>(null);
-  /** The gun under the mouse or the arrow keys. */
-  const [look, setLook] = useState<WeaponId | null>(null);
-  /** What the panel shows when no gun is looked at. */
-  const [panelSlot, setPanelSlot] = useState<WeaponSlotId>("slotA");
+  const [look, stepLook] = useReducer(stepRackLook, RACK_LOOK_START);
   const keyNames = useKeyNames();
   const slotKeys = useMemo(() => getSlotKeys(keybinds), [keybinds]);
   const undo = history.last(loadout);
@@ -78,8 +79,7 @@ export const GunRack = memo(function GunRack({
     if (open) {
       const inHand = getSlotInHand();
       setHand(inHand);
-      setPanelSlot(inHand ?? "slotA");
-      setLook(null);
+      stepLook({ type: "open", slot: inHand ?? "slotA" });
     }
   }
 
@@ -118,8 +118,7 @@ export const GunRack = memo(function GunRack({
   const take = useCallback((slot: WeaponSlotId, gun?: WeaponId) => {
     takeInHand(slot, gun);
     setHand(slot);
-    setPanelSlot(slot);
-    setLook(null);
+    stepLook({ type: "showSlot", slot });
   }, []);
 
   const pick = useCallback((gun: WeaponId) => {
@@ -135,8 +134,13 @@ export const GunRack = memo(function GunRack({
     onLoadoutChange({ ...loadout, [slot]: gun });
   }, [loadout, onLoadoutChange, take]);
 
-  const undoPick = useCallback(({ slot, from, hand: before }: Pick) => {
+  const undoPick = useCallback((last: Pick) => {
     history.drop();
+    if (isSightPick(last)) {
+      onLoadoutChange(withLoadoutSight(loadout, last.gun, last.from));
+      return;
+    }
+    const { slot, from, hand: before } = last;
     take(slot, from);
     if (before && before !== slot) take(before);
     onLoadoutChange({ ...loadout, [LOADOUT_SLOT[slot]]: from });
@@ -145,6 +149,19 @@ export const GunRack = memo(function GunRack({
   const chooseFinish = useCallback((gun: WeaponId, finish: FinishId) => {
     onLoadoutChange(withLoadoutFinish(loadout, gun, finish));
   }, [loadout, onLoadoutChange]);
+
+  const chooseSight = useCallback((gun: WeaponId, sight: SightId) => {
+    const from = getLoadoutSight(loadout, gun);
+    if (sight === from) return;
+    history.add({ gun, from, to: sight });
+    onLoadoutChange(withLoadoutSight(loadout, gun, sight));
+  }, [loadout, onLoadoutChange]);
+
+  const shownGun = getShownGun(look, loadout);
+  const nextSight = useCallback(() => {
+    const next = getNextSight(shownGun, getLoadoutSight(loadout, shownGun));
+    if (next) chooseSight(shownGun, next);
+  }, [chooseSight, loadout, shownGun]);
 
   /** Moves the focus to the next gun or tile in the direction of an arrow key. */
   const moveFocus = useCallback((code: string) => {
@@ -158,16 +175,18 @@ export const GunRack = memo(function GunRack({
       : root.querySelector<HTMLButtonElement>(`[data-gun="${carried}"]`);
     if (!next) return;
     // The tiles belong to a gun he carries, not to one he only looked at.
-    if (!next.dataset.gun) flushSync(() => setLook(null));
-    next.focus({ preventScroll: true });
-  }, [hand, loadout]);
+    if (!next.dataset.gun) flushSync(() => stepLook({ type: "showSlot", slot: look.slot }));
+    // The carried gun may have no row of sights.
+    const there = next.isConnected || !from ? next : findNeighbour(root.querySelectorAll("button"), from, code);
+    there?.focus({ preventScroll: true });
+  }, [hand, loadout, look.slot]);
 
   const walkKeys = useRef<string[]>([]);
   const [guard] = useState(() => new WalkingGuard((code) => walkKeys.current.includes(code)));
-  const actions = useRef({ open, pick, take, undo, undoPick, moveFocus, slotKeys, onClose });
+  const actions = useRef({ open, pick, take, undo, undoPick, nextSight, moveFocus, slotKeys, onClose });
   useEffect(() => {
     walkKeys.current = getWalkKeys(keybinds);
-    actions.current = { open, pick, take, undo, undoPick, moveFocus, slotKeys, onClose };
+    actions.current = { open, pick, take, undo, undoPick, nextSight, moveFocus, slotKeys, onClose };
   });
 
   useEffect(() => {
@@ -197,7 +216,15 @@ export const GunRack = memo(function GunRack({
       } else if (event.repeat) {
         return;
       } else if (code === UNDO_KEY) {
-        if (now.undo) now.undoPick(now.undo);
+        if (now.undo) {
+          stepLook({ type: "key" });
+          now.undoPick(now.undo);
+        }
+      } else if (code === SIGHT_KEY) {
+        if (mayPick) {
+          stepLook({ type: "key" });
+          now.nextSight();
+        }
       } else if (code === now.slotKeys.primary || code === now.slotKeys.sidearm) {
         now.take(code === now.slotKeys.primary ? "slotA" : "slotB");
       } else {
@@ -216,8 +243,6 @@ export const GunRack = memo(function GunRack({
     return () => listening.abort();
   }, [guard]);
 
-  const carriedGun = loadout[LOADOUT_SLOT[panelSlot]];
-  const shownGun = look ?? carriedGun;
   const keyCap = (code: string) => <kbd><KeyPrint code={code} print={keyNames(code)} /></kbd>;
 
   return (
@@ -248,20 +273,19 @@ export const GunRack = memo(function GunRack({
         <RackWall
           loadout={loadout}
           hand={getGunInHand(loadout, hand)}
-          look={look}
+          look={look.gun}
           keyNames={keyNames}
-          onLook={setLook}
+          stepLook={stepLook}
           onPick={pick}
         />
       </section>
       <RackPanel
         gun={shownGun}
         loadout={loadout}
-        onShowSlot={(slot) => {
-          setLook(null);
-          setPanelSlot(slot);
-        }}
+        sightKey={keyCap(SIGHT_KEY)}
+        onShowSlot={(slot) => stepLook({ type: "showSlot", slot })}
         onFinish={chooseFinish}
+        onSight={chooseSight}
       />
     </div>
   );

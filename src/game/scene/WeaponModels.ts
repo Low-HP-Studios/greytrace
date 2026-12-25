@@ -12,11 +12,13 @@ import {
 import { readyPickedGun } from "./gun-readiness";
 import { addSightGlass, type SightGlass } from "./runtime/sight-glass";
 import { addSightMark } from "./runtime/sight-mark";
+import { requestStillStep } from "./runtime/range-frame";
 import { makeViewModel, ownMaterials } from "./runtime/view-model";
-import { buildGunRig, type GunRig } from "../weapons/gun-rig";
+import { buildGunRig, findOptic, type GunRig, showSight } from "../weapons/gun-rig";
 import { createGunParts, type GunParts } from "../weapons/gun-parts";
-import { IRON_SIGHTS, IRONS_ONLY } from "../weapons/iron-sights";
-import { opticOfModel } from "../weapons/optics";
+import { IRON_SIGHTS } from "../weapons/iron-sights";
+import { opticUrl } from "../weapons/optics";
+import { getLoadoutSight, getOpticsOf, type SightId } from "../weapons/sight-choice";
 import type { FinishId } from "../weapons/finishes/catalog";
 import { GunFinish, loadModelFinishData } from "../weapons/finishes/gun-finish";
 import {
@@ -26,14 +28,10 @@ import {
   type WeaponStance,
 } from "../weapons/stances";
 
-/** Per-gun model, optic and sound files, written by scripts/weapons. */
+/** Per-gun model and sound files, written by scripts/weapons. Which optics fit is in weapons/sight-choice.ts. */
 const WEAPON_MODEL_MANIFEST_URL = "/assets/weapons/weapons.json";
 
-type WeaponModelEntry = {
-  model: string;
-  optic: string | null;
-  opticMagnification: number | null;
-};
+type WeaponModelEntry = { model: string };
 
 /**
  * The gun GLBs point the barrel along +Z with the origin on the grip. The hand
@@ -42,6 +40,15 @@ type WeaponModelEntry = {
  */
 const GUN_TO_WEAPON_GROUP = new THREE.Euler(0, Math.PI / 2, 0);
 
+/** One of a gun's sights. */
+type GunSight = {
+  /** Its place on the rig (weapons/gun-rig.ts). */
+  place: number | null;
+  /** Eye point when aiming, in the weapon group frame. */
+  eye: THREE.Vector3;
+  /** What one looks through while aiming (runtime/sight-glass.ts); null with irons. */
+  glass: SightGlass | null;
+};
 
 export type LoadedGun = {
   id: WeaponId;
@@ -59,14 +66,16 @@ export type LoadedGun = {
   back: THREE.Group;
   /** Where `back` puts the grip: the gun's centre in the weapon group frame. */
   centre: THREE.Vector3;
-  /** Eye point when aiming, in the weapon group frame. */
+  /** All sights it can wear: they are on the model from the start, and `wearSight` shows one of them. */
+  sights: ReadonlyMap<SightId, GunSight>;
+  /** The sight it wears now. */
+  sight: SightId;
+  /** Eye point when aiming with that, in the weapon group frame. */
   eye: THREE.Vector3;
   /** socket_muzzle in the weapon group frame. */
   muzzle: THREE.Vector3;
   /** socket_eject in the weapon group frame (null if the model has none). */
   eject: THREE.Vector3 | null;
-  /** A magnified optic (2x and up) is mounted. */
-  magnified: boolean;
   /** What one looks through while aiming (runtime/sight-glass.ts); null with irons. */
   glass: SightGlass | null;
   /** The finish on both instances (weapons/finishes/). */
@@ -91,28 +100,25 @@ function toWeaponGroupFrame(point: THREE.Vector3): THREE.Vector3 {
 
 async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   const manifest = await loadWeaponModelManifest();
-  const listed = manifest[id];
-  const entry = listed && IRONS_ONLY ? { ...listed, optic: null, opticMagnification: null } : listed;
-  const modelUrl = entry?.model ?? `/assets/weapons/gt_wpn_${id}.glb`;
-  const [gun, optic, gunFinishData, opticFinishData] = await Promise.all([
+  const modelUrl = manifest[id]?.model ?? `/assets/weapons/gt_wpn_${id}.glb`;
+  const [gun, gunFinishData, ...loaded] = await Promise.all([
     loadGlbAsset(modelUrl),
-    entry?.optic ? loadGlbAsset(entry.optic) : Promise.resolve(null),
     loadModelFinishData(modelUrl),
-    entry?.optic ? loadModelFinishData(entry.optic) : Promise.resolve(null),
+    ...getOpticsOf(id).map(async (optic) => {
+      const [scene, data] = await Promise.all([loadGlbAsset(opticUrl(optic)), loadModelFinishData(opticUrl(optic))]);
+      if (!scene) console.warn(`[Weapons] Could not load the ${id} optic (${opticUrl(optic)})`);
+      return scene && { id: optic, scene, data };
+    }),
   ]);
   if (!gun) {
     console.warn(`[Weapons] Could not load the ${id} model (${modelUrl})`);
     return null;
   }
-  if (entry?.optic && !optic) {
-    console.warn(`[Weapons] Could not load the ${id} optic (${entry.optic})`);
-  }
 
-  const rig = buildGunRig(gun, optic, IRON_SIGHTS[id].eyeRelief);
-  const finish = new GunFinish(id, rig, [
-    { scene: gun, data: gunFinishData },
-    ...(optic ? [{ scene: optic, data: opticFinishData }] : []),
-  ]);
+  const optics = loaded.filter((optic) => optic !== null);
+  const [main = null, ...spares] = optics.map(({ scene }) => scene);
+  const rig = buildGunRig(gun, main, IRON_SIGHTS[id].eyeRelief, spares);
+  const finish = new GunFinish(id, rig, [{ scene: gun, data: gunFinishData }, ...optics]);
   for (const note of rig.notes) console.warn(`[Weapons] ${id}: ${note}`);
   if (rig.eyeNote) console.warn(`[Weapons] ${id}: ${rig.eyeNote}`);
   rig.root.traverse((child) => {
@@ -140,15 +146,22 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   ownMaterials(backRoot);
   // The held gun keeps its size on screen while the sights zoom the world in.
   makeViewModel(rig.root);
-  // Under an optic the irons are away, and so is their mark.
-  if (!optic) addSightMark(rig.root, id);
-  const opticId = optic && entry?.optic ? opticOfModel(entry.optic) : null;
-  const glass = opticId ? addSightGlass(rig.root, rig.eye, id, opticId) : null;
-  if (optic && !glass) console.warn(`[Weapons] ${id}: the optic has no glass to look through`);
+  addSightMark(rig.root, id);
+  const sights = new Map<SightId, GunSight>();
+  optics.forEach((optic, place) => {
+    const mounted = findOptic(rig.root, place);
+    const eye = rig.eyes.get(place);
+    if (!mounted || !eye) return;
+    const glass = addSightGlass(rig.root, mounted, eye, id, optic.id);
+    if (!glass) console.warn(`[Weapons] ${id}: the optic has no glass to look through`);
+    sights.set(optic.id, { place, eye: toWeaponGroupFrame(eye), glass });
+  });
+  sights.set("irons", { place: null, eye: toWeaponGroupFrame(rig.eyes.get(null) ?? rig.eye), glass: null });
+  const [[sight, { eye, glass }]] = sights;
 
   const muzzle = rig.muzzle ??
     new THREE.Vector3(rig.center.x, rig.center.y, rig.center.z + rig.length / 2);
-  return {
+  const loadedGun: LoadedGun = {
     id,
     handling: getWeapon(id).model,
     stance: getWeaponStance(id),
@@ -158,18 +171,41 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
     parts: createGunParts(rig.root, id),
     back,
     centre,
-    eye: toWeaponGroupFrame(rig.eye),
+    sights,
+    sight,
+    eye,
     muzzle: toWeaponGroupFrame(muzzle),
     eject: rig.eject ? toWeaponGroupFrame(rig.eject) : null,
     glass,
-    magnified: (entry?.opticMagnification ?? 1) > 1 && optic !== null,
     finish,
   };
+  if (optics.length > 0) showSights(loadedGun);
+  return loadedGun;
+}
+
+function showSights({ sights, sight, hand, back }: LoadedGun) {
+  const { place } = sights.get(sight)!;
+  showSight(hand, place);
+  showSight(back, place);
+}
+
+/**
+ * Changes the sight on both instances, in the hand and on the back, for the
+ * next frame drawn. All of it is built already, so it costs next to nothing.
+ */
+export function wearSight(gun: LoadedGun, wanted: SightId) {
+  const sight = gun.sights.has(wanted) ? wanted : "irons";
+  if (gun.sight === sight) return;
+  const { eye, glass } = gun.sights.get(sight)!;
+  gun.sight = sight;
+  gun.eye = eye;
+  gun.glass = glass;
+  showSights(gun);
 }
 
 const gunRequests = new Map<WeaponId, Promise<LoadedGun | null>>();
 
-/** Loads a gun (model + optic) and builds its rig once; later calls share it. */
+/** Loads a gun (model + optics) and builds its rig once; later calls share it. */
 export function loadGun(id: WeaponId): Promise<LoadedGun | null> {
   let request = gunRequests.get(id);
   if (!request) {
@@ -192,7 +228,7 @@ export type LoadoutGuns = {
 };
 
 /**
- * The models of the loadout's primary and sidearm, each in its chosen finish.
+ * The models of the loadout's primary and sidearm, each with its chosen sight and finish.
  * While `playing`, a new gun counts as loaded only when it can be drawn without
  * stopping the picture.
  */
@@ -237,6 +273,16 @@ export function useLoadoutGuns(loadout: WeaponLoadout, playing: boolean): Loadou
       disposed = true;
     };
   }, [primary, sidearm]);
+
+  const primarySight = getLoadoutSight(loadout, primary);
+  const sidearmSight = getLoadoutSight(loadout, sidearm);
+  // Before paint, like the finish.
+  useLayoutEffect(() => {
+    if (loaded?.primary === primary && loaded.slotA) wearSight(loaded.slotA, primarySight);
+    if (loaded?.sidearm === sidearm && loaded.slotB) wearSight(loaded.slotB, sidearmSight);
+    // For a sight that comes with an imported profile while the range stands.
+    requestStillStep();
+  }, [loaded, primary, sidearm, primarySight, sidearmSight]);
 
   const primaryFinish = getLoadoutFinish(loadout, primary);
   const sidearmFinish = getLoadoutFinish(loadout, sidearm);

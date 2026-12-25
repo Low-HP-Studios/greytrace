@@ -47,6 +47,20 @@ const DASH = swingOf(-3, 56, 13, 13, 112, 82, 2);
 const DASH_SEEN = swingOf(17, 55, 15, -4, 74, 86, 6);
 const CROUCHED = swingOf(14, 13, 16, 24, 64, 50, 16);
 const SWINGS = [WALK, JOG, DASH, CROUCHED] as const;
+const _dash = { ...DASH };
+/** The run flat out, as others see it (0) to as he sees it himself (1). */
+function dashFor(own: number): Swing {
+  if (own <= 0) return DASH;
+  if (own >= 1) return DASH_SEEN;
+  _dash.middle = lerp(DASH.middle, DASH_SEEN.middle, own);
+  _dash.swing = lerp(DASH.swing, DASH_SEEN.swing, own);
+  _dash.out = lerp(DASH.out, DASH_SEEN.out, own);
+  _dash.turn = lerp(DASH.turn, DASH_SEEN.turn, own);
+  _dash.front = lerp(DASH.front, DASH_SEEN.front, own);
+  _dash.back = lerp(DASH.back, DASH_SEEN.back, own);
+  _dash.palm = lerp(DASH.palm, DASH_SEEN.palm, own);
+  return _dash;
+}
 /** The arms come a little after the legs (share of the cycle). */
 const ARM_LAG = 0.03;
 
@@ -76,7 +90,7 @@ export function hangArms(pose: Arms, crouch: number, breath: number): void {
 }
 
 /** What the steps are like, 0-1 each; a walk, a run flat out and a crouch are laid over the jog in that order. */
-export type SwingInput = { phase: number; way: 1 | -1; sideways: number; walk: number; dash: number; crouch: number; firstPerson: boolean };
+export type SwingInput = { phase: number; way: 1 | -1; sideways: number; walk: number; dash: number; crouch: number; firstPerson: number };
 
 /** Each arm goes with the other side's leg. */
 export function swingArms(pose: Arms, steps: SwingInput): void {
@@ -88,7 +102,7 @@ export function swingArms(pose: Arms, steps: SwingInput): void {
     for (const n of ORDER) {
       const share = n === 0 ? steps.walk : n === 1 ? 1 : n === 2 ? steps.dash : steps.crouch;
       if (share <= 0) continue;
-      const one = n === 2 && steps.firstPerson ? DASH_SEEN : SWINGS[n];
+      const one = n === 2 ? dashFor(steps.firstPerson) : SWINGS[n];
       _arm.swing = one.middle + one.swing * at * wide;
       _arm.out = one.out + 6 * DEG * steps.sideways;
       // In front the hand comes in towards the middle, behind it goes by the hip.
@@ -117,11 +131,11 @@ export function flyArms(pose: Arms, up: number, brace: number, running: number, 
 }
 
 /** Over the finished pose: the arms of a throw off a ledge, by `share`. */
-export function throwArms(pose: Arms, share: number, firstPerson: boolean): void {
+export function throwArms(pose: Arms, share: number, firstPerson: number): void {
   for (let i = 0; i < 2; i += 1) {
     const arm = pose.arms[i];
     put(arm, THROWN[i], share);
-    if (firstPerson) arm.swing += THROWN_SEEN * share;
+    arm.swing += THROWN_SEEN * share * firstPerson;
   }
 }
 

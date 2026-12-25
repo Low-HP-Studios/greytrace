@@ -174,11 +174,11 @@ export class Landing {
   }
 
   /** `fall`: speed down at the ground, m/s, positive. */
-  land(fall: number, running: number, crouch: number, firstPerson: boolean): void {
+  land(fall: number, running: number, crouch: number, firstPerson: number): void {
     if (fall < NO_GIVE_UNDER) return;
     let depth = Math.min(DEEPEST, fall * GIVE_PER_SPEED);
     this.rate = 1 / lerp(LOWEST_AFTER[0], LOWEST_AFTER[1], depth / DEEPEST);
-    depth *= lerp(1, RUNNING_GIVE, running) * lerp(1, CROUCHED_GIVE, crouch) * (firstPerson ? FIRST_PERSON_GIVE : 1);
+    depth *= lerp(1, RUNNING_GIVE, running) * lerp(1, CROUCHED_GIVE, crouch) * lerp(1, FIRST_PERSON_GIVE, firstPerson);
     // From rest the deepest point of the spring is speed / (e * rate).
     this.speed += depth * Math.E * this.rate;
   }

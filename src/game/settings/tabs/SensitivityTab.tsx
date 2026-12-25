@@ -50,7 +50,7 @@ export function SensitivityTab({
         />
         <RangeField
           label="ADS multiplier"
-          hint="1 matches the hip on screen. For every gun without a sniper scope."
+          hint="1 matches the hip on screen. For every sight but a sniper scope."
           value={settings.sensitivity.rifleAds}
           min={0.05}
           max={rifleAdsMax}
@@ -66,7 +66,7 @@ export function SensitivityTab({
         />
         <RangeField
           label="Sniper scope multiplier"
-          hint="1 matches the hip on screen, at every zoom step. For the Pike and Kestrel."
+          hint="1 matches the hip on screen, at every zoom step. For the scopes of the Pike and Kestrel."
           value={settings.sensitivity.sniperAds}
           min={0.05}
           max={sniperAdsMax}

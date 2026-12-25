@@ -26,7 +26,7 @@ import {
   type WeaponId,
   type WeaponLoadout,
 } from "./weapons/catalog";
-import type { FinishId } from "./weapons/finishes/catalog";
+import { getLoadoutSight } from "./weapons/sight-choice";
 
 type ExperienceMenuOverlayProps = {
   onEnterPractice: () => void;
@@ -158,20 +158,20 @@ function ModeSelector({
   );
 }
 
-function KitCard({
-  role,
-  id,
-  finish,
-  onClick,
-}: {
+function KitCard({ role, id, loadout, onClick }: {
   role: string;
   id: WeaponId;
-  finish: FinishId;
+  loadout: WeaponLoadout;
   onClick: () => void;
 }) {
   return (
     <button type="button" className="gt-kit-card" onClick={onClick}>
-      <GunPreview id={id} finish={finish} className="gt-kit-preview" />
+      <GunPreview
+        id={id}
+        finish={getLoadoutFinish(loadout, id)}
+        sight={getLoadoutSight(loadout, id)}
+        className="gt-kit-preview"
+      />
       <span className="gt-kit-text">
         <span className="gt-kit-role">{role}</span>
         <span className="gt-kit-name">{getWeapon(id).name}</span>
@@ -219,8 +219,8 @@ function HomePanel({
       </div>
 
       <div className="gt-home-kit" aria-label="Loadout">
-        <KitCard role="Primary" id={loadout.primary} finish={getLoadoutFinish(loadout, loadout.primary)} onClick={onShowLoadout} />
-        <KitCard role="Sidearm" id={loadout.sidearm} finish={getLoadoutFinish(loadout, loadout.sidearm)} onClick={onShowLoadout} />
+        <KitCard role="Primary" id={loadout.primary} loadout={loadout} onClick={onShowLoadout} />
+        <KitCard role="Sidearm" id={loadout.sidearm} loadout={loadout} onClick={onShowLoadout} />
       </div>
     </section>
   );

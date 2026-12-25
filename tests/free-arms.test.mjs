@@ -32,7 +32,7 @@ function createArms() {
   return { model, left: createArmChain(model, "Left", bind), right: createArmChain(model, "Right", bind) };
 }
 const at = (object) => new THREE.Vector3().setFromMatrixPosition(object.matrixWorld);
-const steps = (phase, more) => ({ phase, way: 1, sideways: 0, walk: 0, dash: 1, crouch: 0, firstPerson: false, ...more });
+const steps = (phase, more) => ({ phase, way: 1, sideways: 0, walk: 0, dash: 1, crouch: 0, firstPerson: 0, ...more });
 
 describe("empty arms", () => {
   // (The chest stands upright here: leaning into the run, the hands go further back.)
@@ -88,7 +88,7 @@ describe("empty arms", () => {
 
   test("a throw off a ledge swings both hands up and ahead, a little higher in first person so they are seen", () => {
     const { left, right } = createArms();
-    const heights = [false, true].map((firstPerson) => {
+    const heights = [0, 1].map((firstPerson) => {
       const pose = createHumanPose();
       arms.hangArms(pose, 0, 0);
       arms.throwArms(pose, 1, firstPerson);

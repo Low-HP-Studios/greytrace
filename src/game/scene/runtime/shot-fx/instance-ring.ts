@@ -2,8 +2,8 @@ import * as THREE from "three";
 
 /**
  * Seconds on the effects' own clock, shared by every effect shader. An effect
- * is written once when it starts (a trail once more, when its bullet hits
- * somebody); from then on the vertex shader works out where it is from its age,
+ * is written once when it starts (a trail again when its bullet hits somebody, and
+ * for two or three frames while its tail hangs on the muzzle); from then on the vertex shader works out where it is from its age,
  * so nothing is computed or uploaded per frame.
  */
 export const fxTime = { value: 0 };
@@ -81,6 +81,12 @@ export class InstanceRing {
   /** Changes one value of a living instance. */
   set(start: number, offset: number, value: number): void {
     this.array[start + offset] = value;
+    this.send(start);
+  }
+
+  /** Moves one point of a living instance. */
+  setPoint(start: number, offset: number, point: THREE.Vector3): void {
+    point.toArray(this.array, start + offset);
     this.send(start);
   }
 

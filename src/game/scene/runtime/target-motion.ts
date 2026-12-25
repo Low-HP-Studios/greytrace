@@ -91,7 +91,7 @@ export class BotMotion extends TargetMotion {
   private readonly keys: StanceKeys = { crouch: 0, lean: 0, sprint: 0, aim: 0 };
   private readonly input: HumanMotionInput = {
     velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false, crouch: 0, lean: 0,
-    sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: false, pistol: 0, empty: 0,
+    sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: 0, pistol: 0, empty: 0,
   };
   private lastX = 0;
   private lastZ = 0;

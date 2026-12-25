@@ -38,8 +38,8 @@ export type HumanMotionInput = {
   /** Radians: + up; and in the world, + left. The body's root has to stand at this yaw. */
   aimPitch: number;
   aimYaw: number;
-  /** The player's own body: less bounce, because the camera rides on its head. */
-  firstPerson: boolean;
+  /** 0-1, the player's own body: less bounce, because the camera rides on its head. */
+  firstPerson: number;
   /** In a slide: how much the ground rises for each metre of the way, downhill less than 0. */
   grade?: number;
   /** 0 a gun with a stock, 1 a pistol. Already eased. */
@@ -258,7 +258,7 @@ export class HumanMotion {
   private readonly bank = { x: 0, z: 0 };
   private readonly bankSide = createEased();
   private readonly bankFront = createEased();
-  private readonly swing: SwingInput = { phase: 0, way: 1, sideways: 0, walk: 0, dash: 0, crouch: 0, firstPerson: false };
+  private readonly swing: SwingInput = { phase: 0, way: 1, sideways: 0, walk: 0, dash: 0, crouch: 0, firstPerson: 0 };
   private readonly scratch = createHumanPose();
   private readonly gaitScratch: Gait = createGait();
   private readonly heading: Heading = { x: 0, z: 1, speed: 0, way: 1, legYaw: 0, hipYaw: 0, chestYaw: 0 };
@@ -812,7 +812,7 @@ export class HumanMotion {
     if (begins) setEased(slideYaw, yaw);
     else easeTowards(slideYaw, yaw, SLIDE_TURN_SECONDS, dt);
     this.slideFor = begins ? 0 : this.slideFor + dt;
-    const outside = input.firstPerson ? 0 : 1;
+    const outside = 1 - input.firstPerson;
     const steep = clamp(input.grade ?? 0, -STEEPEST_GRADE, STEEPEST_GRADE);
     if (begins) {
       setEased(this.slideSeen, outside);
@@ -883,7 +883,7 @@ export class HumanMotion {
     const most = lerp(MOST_CONTACT, MOST_WALK_CONTACT, walk) / (heading.speed * cycleSeconds(gait, heading.speed));
     gait.duty = Math.min(gait.duty, most);
     gait.bounce *= 1 - AIM_BOUNCE * input.aim;
-    if (input.firstPerson) gait.bounce *= lerp(FIRST_PERSON_BOUNCE, FIRST_PERSON_DASH_BOUNCE, this.dash);
+    gait.bounce *= lerp(1, lerp(FIRST_PERSON_BOUNCE, FIRST_PERSON_DASH_BOUNCE, this.dash), input.firstPerson);
     gait.chestYaw *= lerp(1, EMPTY_CHEST_ROCK, empty * (1 - this.dash));
     gait.chestFold *= lerp(1, EMPTY_WALK_FOLD, empty * walk * (1 - input.crouch));
     gait.chestYaw *= lerp(1, PISTOL_CHEST_ROCK, input.pistol);

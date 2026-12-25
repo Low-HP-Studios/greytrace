@@ -50,6 +50,8 @@ export const RACK_BAYS: readonly RackBay[] = [
 
 export const RACK_KEY = "KeyB";
 export const UNDO_KEY = "KeyU";
+/** The next sight on the gun looked at. In play the player has his camera on it. */
+export const SIGHT_KEY = "KeyV";
 
 export const GUN_BY_KEY: ReadonlyMap<string, WeaponId> = new Map(
   RACK_BAYS.flatMap((bay) => bay.places.map(({ code, gun }) => [code, gun] as const)),
@@ -67,12 +69,12 @@ export const getGunInHand = (loadout: WeaponLoadout, slot: WeaponSlotId | null) 
 
 /**
  * The player's own keys for the two carried guns. One the rack uses itself (a
- * gun's letter, B or U) cannot do both: there 1 or 2 takes over, whichever the
+ * gun's letter, B, U or V) cannot do both: there 1 or 2 takes over, whichever the
  * other gun leaves free.
  */
 export function getSlotKeys({ equipRifle, equipSniper }: ControlBindings): Record<LoadoutSlot, string> {
   const isFree = (code: string) =>
-    code !== "" && code !== RACK_KEY && code !== UNDO_KEY && !GUN_BY_KEY.has(code);
+    code !== "" && code !== RACK_KEY && code !== UNDO_KEY && code !== SIGHT_KEY && !GUN_BY_KEY.has(code);
   const primary = isFree(equipRifle) ? equipRifle : equipSniper === "Digit1" ? "Digit2" : "Digit1";
   const sidearm = isFree(equipSniper) && equipSniper !== primary
     ? equipSniper

@@ -105,14 +105,14 @@ const THROWN_LEGS: readonly [LegPlace, LegPlace] = [
 const GUN_UP = { front: -58 * DEG, yaw: -6 * DEG, down: 0.05, back: 0.03 };
 
 /** Hips and chest; before `body.placeTrunk`. */
-function trunk(body: HumanBody, pose: HumanPose, cue: ParkourCue, pistol: number, firstPerson: boolean): void {
+function trunk(body: HumanBody, pose: HumanPose, cue: ParkourCue, pistol: number, firstPerson: number): void {
   const { tuck, drop, climb, away, wallYaw, wayX, wayZ, gunUp, thrown } = cue;
   const { hips, chest, gun } = pose;
   body.placeTrunk(pose);
   const stood = body.head.y;
   const low = tuck * smoothstep(drop / FULL_DROP);
   // Under his own eyes the shoulders stay up with the gun, which hangs from the view.
-  const fold = lerp(1, 0.6, pistol) * (firstPerson ? 0.4 : 1);
+  const fold = lerp(1, 0.6, pistol) * lerp(1, 0.4, firstPerson);
   hips.side += TUCK.hips * low * wayX;
   hips.front += TUCK.hips * low * wayZ;
   chest.side += (TUCK.chest * wayX * fold + TUCK.side) * low;
@@ -214,7 +214,7 @@ function onWall(body: HumanBody, i: number, share: number, cue: ParkourCue, foot
 }
 
 /** Lays the move over `pose`, before it goes on the bones. */
-export function applyParkour(body: HumanBody, pose: HumanPose, cue: ParkourCue, pistol: number, firstPerson: boolean): void {
+export function applyParkour(body: HumanBody, pose: HumanPose, cue: ParkourCue, pistol: number, firstPerson: number): void {
   body.kneesUp = Math.max(cue.tuck, cue.climb, cue.wallFoot);
   if (cue.tuck + cue.climb + cue.wallFoot + cue.away + cue.gunUp + cue.drop + cue.thrown < 1e-4) return;
   trunk(body, pose, cue, pistol, firstPerson);

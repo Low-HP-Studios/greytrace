@@ -63,8 +63,16 @@ head and torso turns out while `posing` is true and plays the steps `takeFootste
 - The keys are eased in every frame (`stepKeys`), also while the clips have the body, and the
   eye's peek, tilt and crouch come from there both ways. A peek held over a block or let go
   on landing goes on as anywhere else.
-- From third to first person the gun is held where the eye will be until the body is under
-  the camera (`gunHolder`): held on the camera, still on its way, it was behind the hands.
+- V moves the camera and nothing else at once. Body and gun hang from the eye (`ownEye` in
+  `player-motion.ts`), never from the camera, which is still on its way. The body goes under the
+  eye with the same share as the picture changes (`bodyUnderEye`), and what the motion does
+  differently for his own eyes comes in over 0.07 s half time (`ownView`).
+- The two views hold the gun in different places. `ViewChange` (`scene/runtime/view-change.ts`)
+  takes it from one to the other in 0.24 s or more, seen from the player, and lets the elbows
+  follow only as fast as an arm turns. With the sight up it stands exactly where the sight needs
+  it. The arms are solved after it, so hands on the gun stay on it and a hand on an edge on that.
+- The camera comes into the head through the neck. What it has not passed yet sinks out of the
+  picture (`arrive` in `fp-body.ts`); gun and hands are ahead of the eye and stay whole.
 - With the setting on Classic nothing of this runs. Only the arms of `free-arms.ts` lie over the
   clips that hold a rifle which is not there (`scene/runtime/classic-arms.ts`).
 
@@ -99,7 +107,7 @@ const easing = new StanceEasing();
 | `aim` | 0..1, eased | Down the sights |
 | `aimPitch` | radians, + up | |
 | `aimYaw` | radians in the world, + left | Any range; it may wrap |
-| `firstPerson` | | The player's own body: less bounce, a smaller landing dip, and the slide as his own eyes need it; without it a slide has the long leg, and with empty hands he lies back |
+| `firstPerson` | 0..1, eased | The player's own body: less bounce, a smaller landing dip, and the slide as his own eyes need it; without it a slide has the long leg, and with empty hands he lies back |
 | `pistol` | 0..1, eased | 1 a gun held in the pistol stance, between the two while the guns change |
 | `empty` | 0..1, eased | 1 nothing in the hands: square stance, free arms, and `sprint` is the run flat out (`DASH`) |
 
@@ -112,7 +120,7 @@ the body keeps to it in every frame, also while one motion goes over to another.
 
 **From `AnimationInput`** (phase 2 blueprint): the velocities, `verticalSpeed`, `grounded`,
 `aimYaw`, `aimPitch` and `slide.active` fit as they are (`slide.active` only without the
-`recover` phase). `firstPerson` is on from 0.5. The eased ones come from `StanceEasing`.
+`recover` phase). The eased ones come from `StanceEasing`.
 
 ## Frames of reference
 

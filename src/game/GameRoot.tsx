@@ -396,6 +396,7 @@ export function GameRoot({
         crosshair={settings.crosshair}
         panels={hudPanels}
         keybinds={settings.keybinds}
+        loadout={settings.loadout}
         visible={phase === "playing"}
         paused={isGameplayPaused}
         pickingGuns={overlay === "guns"}

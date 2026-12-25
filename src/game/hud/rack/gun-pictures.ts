@@ -1,5 +1,6 @@
 import type { WeaponId } from "../../weapons/catalog";
 import { DEFAULT_FINISH_ID, type FinishId, WEAPON_FINISHES } from "../../weapons/finishes/catalog";
+import { getDefaultSight, getSightChoices, type SightId } from "../../weapons/sight-choice";
 import data from "./gun-pictures.json";
 
 /**
@@ -21,7 +22,7 @@ type Point = readonly [x: number, y: number];
 type GunPicture = Picture & {
   /** Where an optic sits, in pixels. */
   mount: Point | null;
-  /** The optic it carries today; its picture is a layer of its own. */
+  /** The optic it ships with; the picture of an optic is a layer of its own. */
   optic: string | null;
   /** Its iron sights fold: they are a layer of their own, for a gun without an optic. */
   irons: boolean;
@@ -45,15 +46,15 @@ export function getPictureSize(id: WeaponId) {
   return { width: width / scale, height: height / scale };
 }
 
-/** The gun in a finish and what sits on it, from the back to the front. */
-export function getPictureLayers(id: WeaponId, finish: FinishId): PictureLayer[] {
+/** The gun in a finish and the sight on it, from the back to the front. */
+export function getPictureLayers(id: WeaponId, finish: FinishId, sight = getDefaultSight(id)): PictureLayer[] {
   const gun = guns[id];
   const layers: PictureLayer[] = [];
-  const optic = gun.optic ? optics[gun.optic] : undefined;
+  const optic = sight === "irons" ? undefined : optics[sight];
   if (optic && gun.mount) {
     const size = gun.scale / optic.scale;
     layers.push({
-      url: fileUrl(`opt_${gun.optic}.${finish}`),
+      url: fileUrl(`opt_${sight}.${finish}`),
       left: (gun.mount[0] - optic.mount[0] * size) / gun.width,
       top: (gun.mount[1] - optic.mount[1] * size) / gun.height,
       width: (optic.width * size) / gun.width,
@@ -79,11 +80,21 @@ export function getSwatchBackground(id: WeaponId, finish: FinishId) {
   };
 }
 
+/** All sights a gun can wear, the one it ships with first. */
+const getAllSights = (id: WeaponId): readonly SightId[] => {
+  const choices = getSightChoices(id);
+  return choices.length > 0 ? choices : [getDefaultSight(id)];
+};
+
+/** A gun in a finish with each of its sights: a change must not wait for a picture. */
+export const getPictureUrls = (id: WeaponId, finish: FinishId): string[] =>
+  getAllSights(id).flatMap((sight) => getPictureLayers(id, finish, sight).map((layer) => layer.url));
+
 /** What the rack shows at first: every gun in its finish, and all swatch sheets. */
 export function getRackPictureUrls(finishOf: (id: WeaponId) => FinishId = () => DEFAULT_FINISH_ID): string[] {
   const ids = Object.keys(guns) as WeaponId[];
   return [...new Set([
-    ...ids.flatMap((id) => getPictureLayers(id, finishOf(id)).map((layer) => layer.url)),
+    ...ids.flatMap((id) => getPictureUrls(id, finishOf(id))),
     ...ids.map(getSwatchSheet),
   ])];
 }

@@ -147,8 +147,10 @@ function createHand(): Hand {
 }
 
 /** A hand on its way from what it held to what it holds now; `place` is in the body frame. */
-type KeptHand = { t: number; seconds: number; place: THREE.Vector3; quat: THREE.Quaternion };
-const createKeptHand = (): KeptHand => ({ t: 1, seconds: 0, place: new THREE.Vector3(), quat: new THREE.Quaternion() });
+type KeptHand = { t: number; seconds: number; place: THREE.Vector3; fromFeet: THREE.Vector3; quat: THREE.Quaternion };
+const createKeptHand = (): KeptHand => ({
+  t: 1, seconds: 0, place: new THREE.Vector3(), fromFeet: new THREE.Vector3(), quat: new THREE.Quaternion(),
+});
 
 export class Parkour {
   readonly cue = createParkourCue();
@@ -198,6 +200,8 @@ export class Parkour {
   private held: object | null = null;
   private solved = false;
   private wasSolved = false;
+  /** The hands were seen from the eye then, not from the shoulders. */
+  private keptFromEye = false;
   private readonly kept = { left: createKeptHand(), right: createKeptHand() };
 
   /** The body is in one of these moves, or on its way out of one. */
@@ -697,6 +701,7 @@ export class Parkour {
     // (On the edge the left one stays where it is, whatever the other holds.)
     this.keepHand(skeleton.left, this.kept.left, swapped && this.hand.phase !== "hold", eye);
     this.keepHand(skeleton.right, this.kept.right, swapped, eye);
+    this.keptFromEye = eye !== null;
   }
 
   private keepHand(chain: ArmChain | null, kept: KeptHand, swapped: boolean, eye: THREE.Vector3 | null): void {
@@ -706,6 +711,11 @@ export class Parkour {
     chain.hand.matrixWorld.decompose(_plant, _quat, _way);
     this.toWorldWay(kept.place.x, kept.place.y, kept.place.z, _spot);
     _spot.add(_shoulder);
+    if (this.keptFromEye !== (eye !== null)) {
+      // V on the way: from where it was, seen from the player.
+      this.toWorldWay(kept.fromFeet.x, kept.fromFeet.y, kept.fromFeet.z, _spot);
+      _spot.add(this.at);
+    }
     if (swapped) {
       kept.t = 0;
       kept.seconds = _spot.distanceTo(_plant) * HAND_PACE;
@@ -717,10 +727,12 @@ export class Parkour {
       const part = 1 - (1 - smoothstep(kept.t)) / left;
       _plant.lerpVectors(_spot, _plant, part);
       _press.setFromAxisAngle(_n.set(0, 1, 0), this.yaw).multiply(kept.quat);
-      _quat.slerpQuaternions(_press, _quat, part);
+      // (Not `slerpQuaternions` into `_quat`: it writes the start over the end first.)
+      _quat.slerp(_press, 1 - part);
       if (part < 1) solveArmIK(chain, _plant, _quat, DOWN, 1, 1);
     } else kept.t = 1;
     this.toBody(_plant, _shoulder, kept.place);
+    this.toBody(_plant, this.at, kept.fromFeet);
     kept.quat.copy(this.unturned(_quat));
   }
 

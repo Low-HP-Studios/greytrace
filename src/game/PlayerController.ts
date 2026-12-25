@@ -9,7 +9,7 @@ import type { WeaponKind } from './Weapon';
 import { stepRaise, stepZoom, zoomAt, zoomedFov } from './weapons/ads';
 import type { WeaponDefinition } from './weapons/catalog';
 import { GUN_FAMILIES } from './weapons/gun-rules';
-import { IRONS_ONLY } from './weapons/iron-sights';
+import { getSightView, type SightId } from './weapons/sight-choice';
 import { type RecoilKick, RecoilSpring } from './weapons/recoil-spring';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { requestStillStep, stillStep, usePlayerFrame } from './scene/runtime/range-frame';
@@ -64,6 +64,8 @@ type UsePlayerControllerOptions = {
   getActiveWeapon: () => WeaponKind;
   /** For its raise time, its speed while aiming and its zoom steps, which the mouse wheel cycles. */
   getActiveGun: () => WeaponDefinition | null;
+  /** The sight on that gun: with its irons a sniper is aimed like any other gun. */
+  getActiveSight: () => SightId;
   /** Reloading or switching: the aim drops until it is over. */
   getIsAimBlocked: () => boolean;
   /** Our own body motion ("Character motion: New"): the camera rides on its eye. */
@@ -300,6 +302,9 @@ const LEAN_CAMERA_TILT = THREE.MathUtils.degToRad(14.4);
 // Hide the character early on FPP enter and show it later on FPP exit to reduce camera/model popping.
 const FPP_ENTER_VISUAL_THRESHOLD = 0.35;
 const FPP_EXIT_VISUAL_THRESHOLD = 0.75;
+/** `viewT`: 0 behind the shoulder to 1 in the eye; `chosen`: he wants first person. */
+const showsFirstPerson = (chosen: boolean, viewT: number): boolean =>
+  chosen ? viewT >= FPP_ENTER_VISUAL_THRESHOLD : viewT > FPP_EXIT_VISUAL_THRESHOLD;
 
 export function usePlayerController({
   collisionRects,
@@ -326,6 +331,7 @@ export function usePlayerController({
   getWeaponEquipped,
   getActiveWeapon,
   getActiveGun,
+  getActiveSight,
   getIsAimBlocked,
   motion,
 }: UsePlayerControllerOptions): PlayerControllerApi {
@@ -417,6 +423,7 @@ export function usePlayerController({
   const weaponEquippedGetterRef = useRef(getWeaponEquipped);
   const activeWeaponGetterRef = useRef(getActiveWeapon);
   const activeGunGetterRef = useRef(getActiveGun);
+  const activeSightGetterRef = useRef(getActiveSight);
   const aimBlockedGetterRef = useRef(getIsAimBlocked);
   const sensitivityRef = useRef(sensitivity);
   const keybindsRef = useRef(keybinds);
@@ -565,7 +572,8 @@ export function usePlayerController({
   useEffect(() => {
     activeWeaponGetterRef.current = getActiveWeapon;
     activeGunGetterRef.current = getActiveGun;
-  }, [getActiveWeapon, getActiveGun]);
+    activeSightGetterRef.current = getActiveSight;
+  }, [getActiveWeapon, getActiveGun, getActiveSight]);
 
   useEffect(() => {
     aimBlockedGetterRef.current = getIsAimBlocked;
@@ -742,7 +750,8 @@ export function usePlayerController({
         !inputEnabledRef.current ||
         !gameplayInputEnabledRef.current
       ) return;
-      const zoomSteps = activeGunGetterRef.current()?.adsZoom.length ?? 0;
+      const gun = activeGunGetterRef.current();
+      const zoomSteps = gun ? getSightView(gun, activeSightGetterRef.current()).adsZoom.length : 0;
       if (!adsRef.current || zoomSteps <= 1) return;
       event.preventDefault();
       if (event.deltaY < 0) {
@@ -826,9 +835,11 @@ export function usePlayerController({
     );
 
     const activeGun = activeGunGetterRef.current();
+    const activeSight = activeSightGetterRef.current();
+    const sniperScope = activeWeapon === 'sniper' && activeSight !== 'irons';
     const lookSensitivity = resolveLookSensitivity(
       sensitivityRef.current,
-      activeWeapon,
+      sniperScope,
       adsLerpRef.current,
       adsZoomRef.current,
     );
@@ -1037,7 +1048,7 @@ export function usePlayerController({
       activeGun?.lowerMs,
     );
     const adsT = adsLerpRef.current;
-    const sniperADS = activeWeapon === 'sniper' && !IRONS_ONLY ? adsT : 0;
+    const sniperADS = sniperScope ? adsT : 0;
     const crouchTarget = crouchedRef.current ? 1 : 0;
     crouchLerpRef.current = THREE.MathUtils.damp(
       crouchLerpRef.current,
@@ -1168,7 +1179,7 @@ export function usePlayerController({
       frame.lean = leanTargetRef.current;
       frame.aimYaw = yawRef.current;
       frame.aimPitch = pitchRef.current;
-      frame.firstPerson = viewT > 0.5;
+      frame.firstPerson = showsFirstPerson(firstPersonRef.current, viewT);
       frame.eyeSoft = eyeSoft;
       frame.moves = view;
       motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, delta);
@@ -1176,11 +1187,11 @@ export function usePlayerController({
     }
 
     const armLenAdsTarget =
-      activeWeapon === 'sniper'
+      sniperScope
         ? CAMERA_ARM_LENGTH_SNIPER_ADS
         : CAMERA_ARM_LENGTH_ADS;
     const shoulderAdsTarget =
-      activeWeapon === 'sniper'
+      sniperScope
         ? SHOULDER_OFFSET_SNIPER_ADS
         : SHOULDER_OFFSET_ADS;
     const baseArmLen = THREE.MathUtils.lerp(
@@ -1223,8 +1234,12 @@ export function usePlayerController({
       Math.max(positionRef.current.y + CAMERA_MIN_Y_ABOVE_FEET, rawCamY),
       positionRef.current.z + orbitHorizontalDist * backZ + shoulder * rightZ,
     );
+    // Behind the shoulder too the view goes out only as far as the peek has room, or it stands behind the wall.
+    const { room } = motion.frame;
+    const leanOffsetX = motion.enabled
+      ? clamp(leanT * leanTravel, -room.left, room.right)
+      : leanT * leanTravel;
     if (Math.abs(leanT) > 0.001) {
-      const leanOffsetX = leanT * leanTravel;
       fppCameraPos.x += cosCurrentYaw * leanOffsetX;
       fppCameraPos.z += -sinCurrentYaw * leanOffsetX;
       tppCameraPos.x += cosCurrentYaw * leanOffsetX;
@@ -1265,7 +1280,6 @@ export function usePlayerController({
         positionRef.current.z,
       );
       if (Math.abs(leanT) > 0.001) {
-        const leanOffsetX = leanT * leanTravel;
         clipEye.x += cosCurrentYaw * leanOffsetX;
         clipEye.z += -sinCurrentYaw * leanOffsetX;
       }
@@ -1283,7 +1297,7 @@ export function usePlayerController({
         camera.position.copy(tppCameraPos).lerp(clippedFpp, viewT);
       }
 
-      const zoomSteps = activeGun?.adsZoom ?? NO_ZOOM;
+      const zoomSteps = activeGun ? getSightView(activeGun, activeSight).adsZoom : NO_ZOOM;
       if (adsZoomIndexRef.current >= zoomSteps.length || !mouseAdsHeldRef.current) {
         adsZoomIndexRef.current = 0;
       }
@@ -1311,7 +1325,9 @@ export function usePlayerController({
       const lookAt = tempLookAtRef.current;
       lookAt.copy(camera.position).addScaledVector(aimDir, AIM_LOOK_DISTANCE);
       camera.lookAt(lookAt);
-      if (viewT > 0.95) camera.rotateZ(motion.enabled ? motion.roll : -leanT * LEAN_CAMERA_TILT);
+      // The head's tilt comes with the eye, not at once at the end of the way there.
+      const tilt = THREE.MathUtils.smoothstep(viewT, FPP_ENTER_VISUAL_THRESHOLD, 1);
+      if (tilt > 0) camera.rotateZ((motion.enabled ? motion.roll : -leanT * LEAN_CAMERA_TILT) * tilt);
       // A slight roll into the slide, first person only.
       if (slideCameraBlend > 0.001 && viewT > 0.5) {
         // Never through a magnified sight.
@@ -1319,6 +1335,8 @@ export function usePlayerController({
         camera.rotateZ(THREE.MathUtils.DEG2RAD * VIEW_TUNING.slideCameraRollDeg * slideCameraBlend * (viewT - 0.5) * 2 * steady);
       }
     } else if ('isPerspectiveCamera' in camera && camera.isPerspectiveCamera) {
+      // Outside play the camera is somebody else's: the body hangs from it.
+      motion.eyeSpot.copy(camera.position);
       const perspectiveCamera = camera as THREE.PerspectiveCamera;
       const nextFov = THREE.MathUtils.damp(
         perspectiveCamera.fov,
@@ -1364,10 +1382,7 @@ export function usePlayerController({
     getPlanarVelocity: () => velocityRef.current,
     getPlanarSpeed: () => planarSpeedRef.current,
     getMoveInput: () => moveInputRef.current,
-    isFirstPerson: () =>
-      firstPersonRef.current
-        ? viewModeLerpRef.current >= FPP_ENTER_VISUAL_THRESHOLD
-        : viewModeLerpRef.current > FPP_EXIT_VISUAL_THRESHOLD,
+    isFirstPerson: () => showsFirstPerson(firstPersonRef.current, viewModeLerpRef.current),
     getViewModeLerp: () => viewModeLerpRef.current,
     isADS: () => adsRef.current,
     getAdsLerp: () => adsLerpRef.current,
@@ -1512,7 +1527,7 @@ function dampAngle(
  */
 function resolveLookSensitivity(
   sensitivity: AimSensitivitySettings,
-  activeWeapon: WeaponKind,
+  sniperScope: boolean,
   adsT: number,
   zoom: number,
 ) {
@@ -1520,7 +1535,7 @@ function resolveLookSensitivity(
   const adsMultiplier = THREE.MathUtils.lerp(
     1,
     clamp(
-      activeWeapon === 'sniper'
+      sniperScope
         ? sensitivity.sniperAds
         : sensitivity.rifleAds,
       0.01,

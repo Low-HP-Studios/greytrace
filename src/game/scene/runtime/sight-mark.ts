@@ -108,7 +108,7 @@ export function addSightMark(root: THREE.Object3D, id: WeaponId): THREE.Mesh | n
   if (!post || !rear) return null;
   const { marks, eyeRelief, view } = IRON_SIGHTS[id];
   const distance = post.position.z - rear.position.z + eyeRelief;
-  const gunFov = view?.gunFov ?? getWeapon(id).adsGunFov;
+  const gunFov = (view ?? getWeapon(id)).adsGunFov;
   const mark = new THREE.Mesh(
     markGeometry(marks, metresPerPixel(gunFov, distance)),
     new THREE.ShaderMaterial({

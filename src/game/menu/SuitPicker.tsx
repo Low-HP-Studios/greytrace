@@ -1,4 +1,4 @@
-import { type CSSProperties, type KeyboardEvent, useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { CHARACTER_REGISTRY, getCharacterById } from "../characters";
 import {
   getSuitColors,
@@ -8,6 +8,7 @@ import {
   type SuitChoice,
   type SuitColors,
 } from "../suits/catalog";
+import { stepOnArrow } from "./step-on-arrow";
 import { getSuitPicture, getSuitSwatches, getSuitSwatchStyle } from "./suit-pictures";
 
 function describe({ pattern, color }: SuitChoice): string {
@@ -19,22 +20,6 @@ function getColorStyle({ main, panel, accent }: SuitColors): CSSProperties {
   return {
     backgroundImage: `linear-gradient(115deg, ${main} 0 56%, ${accent} 56% 62%, ${panel} 62% 100%)`,
   };
-}
-
-/** One Tab stop for a radio group, arrows to move and pick. */
-function stepOnArrow<T extends { id: string }>(
-  event: KeyboardEvent<HTMLElement>,
-  options: readonly T[],
-  current: string,
-  pick: (option: T) => void,
-) {
-  const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-  if (!by) return;
-  event.preventDefault();
-  const at = options.findIndex(({ id }) => id === current);
-  const next = options[(at + by + options.length) % options.length];
-  pick(next);
-  event.currentTarget.querySelector<HTMLButtonElement>(`[data-option="${next.id}"]`)?.focus();
 }
 
 /** A picture of the chosen body in its suit, and the body, suit and colour to choose from. */

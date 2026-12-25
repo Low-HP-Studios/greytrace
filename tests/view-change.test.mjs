@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import * as THREE from "three";
+import { loadModule } from "../scripts/load-module.mjs";
+
+const { ViewChange } = await loadModule("/src/game/scene/runtime/view-change.ts");
+const { createArmChain, solveArmIK } = await loadModule("/src/game/scene/runtime/arm-ik.ts");
+
+const GUN = {};
+/** Where the two views hold a gun, from the player's place and the way he looks. */
+const HELD = {
+  outside: { position: new THREE.Vector3(0.2, 1.2, -0.3), quaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(1, 0.2, 0)) },
+  own: { position: new THREE.Vector3(0.15, 1.45, -0.55), quaternion: new THREE.Quaternion() },
+};
+
+/** Plays a player who runs and turns; `view(ms)` says whether the view is first person. */
+function play(hz, ms, view, { aim = () => 0, gunAt = () => GUN, steady = false } = {}) {
+  const change = new ViewChange();
+  const group = new THREE.Object3D();
+  const player = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  const rows = [];
+  for (let i = 0; i <= (ms * hz) / 1000; i += 1) {
+    const at = (i * 1000) / hz;
+    const yaw = steady ? 0 : at * 0.002;
+    player.set(steady ? 0 : at * 0.008, 0, steady ? 0 : -at * 0.004);
+    const held = view(at) ? HELD.own : HELD.outside;
+    turn.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    group.position.copy(held.position).applyQuaternion(turn).add(player);
+    group.quaternion.copy(turn).multiply(held.quaternion);
+    const wanted = { position: group.position.clone(), quaternion: group.quaternion.clone() };
+    const moved = change.step(group, gunAt(at), view(at), player, yaw, aim(at), 1 / hz);
+    turn.invert();
+    rows.push({
+      at, moved, off: group.position.distanceTo(wanted.position), turned: group.quaternion.angleTo(wanted.quaternion),
+      place: group.position.clone().sub(player).applyQuaternion(turn), quat: turn.clone().multiply(group.quaternion),
+    });
+  }
+  return rows;
+}
+
+const fastest = (rows, hz) => Math.max(...rows.slice(1).map((row, i) => row.place.distanceTo(rows[i].place) * hz));
+
+describe("V with a gun in the hands", () => {
+  test("the gun goes from one place to the other without a jump, while he runs and turns", () => {
+    for (const hz of [30, 60, 144, 200]) {
+      for (const own of [true, false]) {
+        const rows = play(hz, 1000, (at) => (at >= 200) === own);
+        assert.ok(fastest(rows, hz) < 2.6, `${hz}: ${fastest(rows, hz)} m/s`);
+        const first = rows.find((row) => row.at >= 200);
+        assert.ok(first.off > 0.2, `${hz}: starts ${first.off} m from its new place`);
+        const last = rows[rows.length - 1];
+        assert.ok(!last.moved && last.off < 1e-9 && last.turned < 1e-6);
+        const there = rows.find((row) => row.at > 210 && !row.moved);
+        assert.ok(there.at < 560, `${hz}: there after ${there.at - 200} ms`);
+      }
+    }
+  });
+
+  test("V again on the way goes on from where the gun is", () => {
+    const rows = play(60, 1200, (at) => at >= 200 && at < 300);
+    assert.ok(fastest(rows, 60) < 2.6, `${fastest(rows, 60)} m/s`);
+    assert.ok(rows[rows.length - 1].off < 1e-9);
+  });
+
+  test("a gun that nobody looks at in another way stays exactly where it is held", () => {
+    for (const row of play(60, 500, () => true)) assert.ok(!row.moved && row.off === 0 && row.turned < 1e-6);
+  });
+
+  test("with the sight up the gun is where the sight needs it", () => {
+    const rows = play(60, 600, (at) => at >= 200, { aim: (at) => Math.min(1, Math.max(0, (at - 100) / 150)) });
+    assert.ok(fastest(rows, 60) < 8);
+    for (const row of rows) if (row.at >= 251) assert.ok(row.off < 1e-9, `${row.at}: ${row.off}`);
+  });
+
+  test("another gun starts from its own place", () => {
+    const other = {};
+    const rows = play(60, 500, (at) => at >= 200, { gunAt: (at) => (at < 250 ? GUN : other) });
+    for (const row of rows) if (row.at >= 251) assert.ok(!row.moved && row.off < 1e-9);
+  });
+});
+
+/** An arm as the solver wants it: shoulder, elbow and wrist, with a palm. */
+function createSkeleton() {
+  const model = new THREE.Group();
+  const bones = [];
+  const add = (parent, name, x, y) => {
+    const bone = new THREE.Bone();
+    bone.name = name;
+    bone.position.set(x, y, 0);
+    parent.add(bone);
+    bones.push(bone);
+    return bone;
+  };
+  const trunk = add(model, "Spine2", 0, 1.3);
+  for (const [side, x] of [["Left", 1], ["Right", -1]]) {
+    const upper = add(add(trunk, `${side}Shoulder`, 0.04 * x, 0.1), `${side}Arm`, 0.13 * x, 0);
+    const hand = add(add(upper, `${side}ForeArm`, 0, -0.25), `${side}Hand`, 0, -0.23);
+    for (const [finger, off] of [["Index", 0.03], ["Middle", 0], ["Pinky", -0.04]]) add(hand, `${side}Hand${finger}1`, off * x, -0.09);
+  }
+  model.updateMatrixWorld(true);
+  const bind = new Map(bones.map((bone) => [bone, bone.matrixWorld.clone()]));
+  return { left: createArmChain(model, "Left", bind), right: createArmChain(model, "Right", bind) };
+}
+
+describe("the elbows after V", () => {
+  test("they go round no faster than an arm turns, and the hands stay where they are", () => {
+    for (const hz of [60, 144]) {
+      const skeleton = createSkeleton();
+      const change = new ViewChange();
+      const group = new THREE.Object3D();
+      const player = new THREE.Vector3();
+      const elbow = new THREE.Vector3();
+      const hand = new THREE.Vector3();
+      const was = new THREE.Vector3();
+      const quat = new THREE.Quaternion();
+      const goals = { left: new THREE.Vector3(0.25, 1.3, 0.25), right: new THREE.Vector3(-0.25, 1.3, 0.25) };
+      let most = 0;
+      for (let i = 0; i < hz; i += 1) {
+        const own = i / hz > 0.2;
+        group.position.set(0, 1.3, own ? 0.3 : 0.25);
+        change.step(group, GUN, own, player, 0, 0, 1 / hz);
+        const pole = new THREE.Vector3(0, own ? 0.9 : -1, 0.2);
+        for (const side of ["left", "right"]) solveArmIK(skeleton[side], goals[side], quat, pole, 1);
+        change.keepElbows(skeleton, 0, 1 / hz);
+        for (const side of ["left", "right"]) {
+          hand.setFromMatrixPosition(skeleton[side].hand.matrixWorld);
+          assert.ok(hand.distanceTo(goals[side]) < 2e-3, `${hz}: ${side} hand ${hand.distanceTo(goals[side])} m off`);
+        }
+        elbow.setFromMatrixPosition(skeleton.right.fore.matrixWorld);
+        if (i > 0) most = Math.max(most, elbow.distanceTo(was) * hz);
+        was.copy(elbow);
+      }
+      assert.ok(most < 3.2, `${hz}: the elbow at ${most} m/s`);
+      assert.ok(was.y > 1.4, `and it gets there: ${was.toArray()}`);
+    }
+  });
+});
