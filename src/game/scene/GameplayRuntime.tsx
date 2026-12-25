@@ -10,7 +10,6 @@ import {
 } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { updatePresentationCamera } from "./runtime/presentation-camera";
 import { countProbeRender } from "./runtime/perf-probe";
 import {
   BEHAVIOUR_PROBE_ENABLED,
@@ -577,8 +576,6 @@ export const GameplayRuntime = forwardRef<
   const stanceTrackerRef = useRef(new StanceTracker());
   const lastCharacterAnimStateRef = useRef<CharacterAnimState>("idle");
 
-  const menuCharacterKeyLightRef = useRef<THREE.PointLight>(null);
-  const menuCharacterRimLightRef = useRef<THREE.PointLight>(null);
   const playerCharacterRef = useRef<THREE.Group>(null);
   // Sun-shadow flags and a blob shadow for the player's body (SunLight, BlobShadows).
   useEffect(() => {
@@ -2990,17 +2987,6 @@ export const GameplayRuntime = forwardRef<
 
     shotVisuals.update(nowMs, gunAimT);
 
-    updatePresentationCamera({
-      camera,
-      presentation,
-      playerPosition: controller.getPosition(),
-      aimYaw: controller.getAimYaw(),
-      nowMs,
-      delta: clampedDelta,
-      keyLight: menuCharacterKeyLightRef.current,
-      rimLight: menuCharacterRimLightRef.current,
-    });
-
     const equipped = weapon.isEquipped();
     if (lastWeaponEquippedRef.current !== equipped) {
       lastWeaponEquippedRef.current = equipped;
@@ -3039,25 +3025,6 @@ export const GameplayRuntime = forwardRef<
 
   return (
     <>
-      {/* Off from the start, as in play: a canvas made behind the menu draws no frame that would do it, and lights are part of every shader. */}
-      <pointLight
-        ref={menuCharacterKeyLightRef}
-        visible={false}
-        position={[0, 0, 0]}
-        intensity={0}
-        distance={9}
-        decay={1.55}
-        color="#ffe7c8"
-      />
-      <pointLight
-        ref={menuCharacterRimLightRef}
-        visible={false}
-        position={[0, 0, 0]}
-        intensity={0}
-        distance={12}
-        decay={2}
-        color="#8eb5ff"
-      />
       {jumpPads.map((pad, index) => (
         <JumpPadFx
           key={`jump-pad-${index}-${pad.minX.toFixed(2)}-${pad.minZ.toFixed(2)}`}
