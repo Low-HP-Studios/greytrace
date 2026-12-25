@@ -247,6 +247,8 @@ export type {
 type GameplayRuntimeProps = {
   /** What outlives a rebuilt canvas. */
   kept: KeptPlay;
+  /** The range stands still (session.ts). */
+  frozen: boolean;
   practiceMap: PracticeMapDefinition;
   audioVolumes: AudioVolumeSettings;
   presentation: ScenePresentation;
@@ -407,6 +409,7 @@ export const GameplayRuntime = forwardRef<
   GameplayRuntimeProps
 >(function GameplayRuntime({
   kept,
+  frozen,
   practiceMap,
   audioVolumes,
   presentation,
@@ -481,7 +484,7 @@ export const GameplayRuntime = forwardRef<
   const characterId = characterOverride?.id;
   const characterModelScale = characterModel?.scale.x ?? 1;
   // This gun's own model for the primary (slot A) and sidearm (slot B).
-  const guns = useLoadoutGuns(loadout, presentation.phase === "playing");
+  const guns = useLoadoutGuns(loadout, presentation.phase === "playing", frozen);
   const gunsRef = useRef(guns);
   gunsRef.current = guns;
   // While the range stands: a rebuilt canvas, a gun from the tuning menu, moved alignment sliders.

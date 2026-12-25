@@ -427,6 +427,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       <GameplayRuntime
         ref={runtimeRef}
         kept={kept}
+        frozen={frozen}
         practiceMap={practiceMap}
         audioVolumes={audioVolumes}
         presentation={presentation}
