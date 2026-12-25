@@ -118,7 +118,7 @@ export function upperBody(input: UpperInput, pose: HumanPose): void {
   gun.turn.front = -aimPitch + CARRY * (1 - aim);
   gun.roll = 0;
   moveLean(input, pose, 1);
-  gun.shoulderForward[0] = 16 * DEG + AIM.shoulderForward * aim;
+  gun.shoulderForward[0] = 21 * DEG + AIM.shoulderForward * aim;
   gun.shoulderForward[1] = 6 * DEG + AIM.shoulderForward * aim;
   gun.shoulderUp[0] = 4 * DEG + AIM.shoulderUp * aim;
   gun.shoulderUp[1] = 5 * DEG + AIM.shoulderUp * aim;

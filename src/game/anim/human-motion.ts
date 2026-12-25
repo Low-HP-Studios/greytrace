@@ -125,8 +125,8 @@ const FIRST_STEP_AT = 0.45;
 /** Travel this far off straight ahead or back is led by the foot on that side. */
 const SIDE_LEADS_FROM = 20 * DEG;
 /** The rifle keeps the right shoulder back; a run to the right leaves it there, to the left squares it. */
-const CHEST_YAW = -16 * DEG;
-const CHEST_FOLLOW = 0.2;
+const CHEST_YAW = -20 * DEG;
+const CHEST_FOLLOW = 0.1;
 /** A pistol points where the chest does, so the chest stays square to the aim. */
 const PISTOL_CHEST_YAW = -1 * DEG;
 const PISTOL_HIP_YAW = -14 * DEG;

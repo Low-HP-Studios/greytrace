@@ -1084,7 +1084,8 @@ export function fitGunToReach(
 
 // ── Third person: swing the gun about the grip into the support hand's reach ──
 
-const SWING_REACH = 0.96;
+/** Over the share the pull stops at, or a gun it has just brought within reach would still be turned off the aim. */
+const SWING_REACH = 0.985;
 const _swingAxis = new THREE.Vector3();
 const _toLeft = new THREE.Vector3();
 const _toShoulder = new THREE.Vector3();
