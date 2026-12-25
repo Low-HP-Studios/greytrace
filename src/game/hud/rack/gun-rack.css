@@ -548,7 +548,9 @@
 }
 
 .gt-sight-icon .is-dark {
-  fill: var(--gt-graphite-950);
+  fill: rgba(14, 16, 18, 0.55);
+  stroke: var(--steel);
+  stroke-width: 1.6;
 }
 
 .gt-rack .gt-rack-choice:focus-visible,

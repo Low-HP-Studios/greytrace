@@ -5,8 +5,8 @@ import type { SightId } from "../../weapons/sight-choice";
 const PICTURES: Record<SightId, ReactNode> = {
   irons: (
     <>
-      <path className="is-dark" d="M3 7v13h18V7h-4v8H7V7z" />
-      <path d="M10.6 9h2.8v11h-2.8z" />
+      <path className="is-dark" d="M2.5 6v14.5h19V6h-4.2v8H6.7V6z" />
+      <path d="M10.4 7.5h3.2V14h-3.2z" />
     </>
   ),
   dot: (

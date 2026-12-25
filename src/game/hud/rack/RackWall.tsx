@@ -65,7 +65,11 @@ const GunCell = memo(function GunCell({
       data-gun={gun}
       className={`gt-rack-gun${looked ? " is-looked" : ""}${inHand ? " is-in-hand" : ""}`}
       aria-label={`${name}, ${describeGun(gun)}${tag ? `, ${tag}` : ""}, key ${keyName}`}
-      onPointerEnter={() => onLook(gun)}
+      // Not on enter: that comes too when the rack opens under a resting mouse,
+      // and V right after B is meant for the gun in the hand.
+      onPointerMove={(event) => {
+        if (!looked && (event.movementX !== 0 || event.movementY !== 0)) onLook(gun);
+      }}
       onFocus={() => onLook(gun)}
       onClick={() => {
         onPick(gun);
