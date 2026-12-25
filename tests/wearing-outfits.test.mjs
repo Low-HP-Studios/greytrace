@@ -266,6 +266,7 @@ describe("putting an outfit on", () => {
       await body.suit.wear(suitOf(outfit));
       const wanted = outfit === "watch" || outfit === "marshal" ? 0.03 : 0;
       assert.equal(body.suit.backRoom, wanted, outfit);
+      assert.equal(body.suit.shaped, wanted > 0, outfit);
       setBackRoom(attach, body.suit.backRoom);
       assert.ok(attach.slotA.position.distanceTo(new THREE.Vector3(1, 2, 3 - wanted)) < 1e-9, outfit);
       assert.ok(attach.slotB.position.distanceTo(new THREE.Vector3(1, 2 + wanted, 3)) < 1e-9, outfit);
