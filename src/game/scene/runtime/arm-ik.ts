@@ -355,7 +355,7 @@ export function stepArmTwist(chain: ArmChain, dt: number) {
   if (Math.abs(twist.roll) < 1e-3) twist.roll = 0;
 }
 
-function wrapAngle(angle: number) {
+export function wrapAngle(angle: number) {
   return THREE.MathUtils.euclideanModulo(angle + Math.PI, Math.PI * 2) - Math.PI;
 }
 
@@ -598,6 +598,29 @@ export function turnArm(
   fore.quaternion.slerp(_upperQuat.invert().multiply(_foreQuat), w);
   hand.quaternion.slerp(_foreQuat.invert().multiply(handQuat), w);
   upper.updateMatrixWorld(true);
+}
+
+/**
+ * How far the forearm is rolled about its own axis against the plane the arm bends in (radians,
+ * -PI to PI): the part of the pose that neither elbow nor hand says. `turnForearm` changes it.
+ */
+export function forearmTurn(chain: ArmChain): number {
+  _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
+  chain.fore.matrixWorld.decompose(_elbow, _foreQuat, _tmpScale);
+  _dir.setFromMatrixPosition(chain.hand.matrixWorld).sub(_elbow).normalize();
+  _hinge.subVectors(_elbow, _shoulder).cross(_dir);
+  if (_hinge.lengthSq() < 1e-10) return 0;
+  _third.crossVectors(_dir, _hinge.normalize());
+  _relQuat.setFromRotationMatrix(_basis.makeBasis(_dir, _hinge, _third).multiply(chain.foreBasisT)).invert();
+  return axisTwist(_relQuat.multiply(_foreQuat), chain.foreAxis);
+}
+
+/** Rolls the forearm by `by` more; elbow and hand stay where they are. */
+export function turnForearm(chain: ArmChain, by: number): void {
+  _twistQuat.setFromAxisAngle(chain.foreAxis, by);
+  chain.fore.quaternion.multiply(_twistQuat);
+  chain.hand.quaternion.premultiply(_twistQuat.invert());
+  chain.fore.updateMatrixWorld(true);
 }
 
 // ── Diagnostics (dev only, see ik-debug.ts) ──

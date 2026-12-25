@@ -182,6 +182,7 @@ import {
   createFirstPersonBody,
   disposeFirstPersonBody,
   placeFirstPersonBody,
+  leaveArmsOut,
   updateFirstPersonBodyMaterials,
   updateFirstPersonHeadPivot,
 } from "./runtime/fp-body";
@@ -284,6 +285,8 @@ const ADS_CAMERA_NEAR = 0.04;
 const FIRST_PERSON_BODY_NEAR = 0.05;
 /** So far on the way into the eye (0-1) all of his body behind it is out of the picture. */
 const BODY_SUNK_FROM = 0.84;
+/** ... and from here on the camera is past the guns on his back. On the way out the view is no longer his own by then. */
+const BACK_GONE_FROM = 0.75;
 
 // Per-weapon stances (runtime/weapon-stance.ts).
 /** How far the heavy may slide back at the hip before the stock meets the body. */
@@ -2082,6 +2085,11 @@ export const GameplayRuntime = forwardRef<
         firstPersonBodyMaskBlend * Math.max(
           THREE.MathUtils.smoothstep(controller.getAdsLerp(), 0, 0.4),
           playerMotion.enabled ? shoulderOutOfView(playerMotion.longGunOut) : 0,
+          // At a wall the gun points up, and under the raised arm the open end of a sleeve would hang into the view
+          // (every outfit with a shape of its own). The arm itself is seen when it goes up to an edge.
+          playerMotion.enabled && fpBodyRef.current.suit.shaped
+            ? playerMotion.parkour.cue.gunUp * (1 - THREE.MathUtils.smoothstep(playerMotion.parkour.handShare, 0, 0.3))
+            : 0,
         ),
         presentation.phase === "playing" ? THREE.MathUtils.smoothstep(viewLerp, 0.7, BODY_SUNK_FROM) : 0,
         playerMotion.eyeAhead(camera),
@@ -2775,7 +2783,7 @@ export const GameplayRuntime = forwardRef<
         madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance) ? SHOULDERED_ELBOW_OUT : undefined,
       );
       if (motionPosing) playerMotion.parkour.keepHands(stanceSkeleton, displayedGun, firstPerson ? playerMotion.eyeSpot : null);
-      viewChange?.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta);
+      viewChange?.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta, switchState.active);
       // The gun's made finger poses; the right index on the trigger while it is in use.
       const onTrigger = !handReload && !switchState.active && stanceBlend.sprint < 0.5 &&
         (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);
@@ -2798,7 +2806,7 @@ export const GameplayRuntime = forwardRef<
         viewChangeRef.current.putAway(stanceSkeleton.chest, clampedDelta);
         parkour.placeFreeArms(stanceSkeleton, _gunHandTargets, characterModelScale);
         parkour.keepHands(stanceSkeleton, null, firstPerson ? playerMotion.eyeSpot : null);
-        viewChangeRef.current.keepFreeElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta);
+        viewChangeRef.current.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta);
         // A gun drawn now has the arms at once: `keepHands` takes them there.
         stanceBlend.right = 1;
         stanceBlend.left = 1;
@@ -2813,6 +2821,7 @@ export const GameplayRuntime = forwardRef<
         else gripFingersRef.current?.release();
       }
     }
+    if (fpBodyRef.current) leaveArmsOut(fpBodyRef.current, playerMotion.enabled ? playerMotion.parkour.emptied : 0);
     if (motionPosing && firstPerson) updateViewModelArms(playerMotion.parkour.handShare, playerMotion.parkour.rightShare);
 
     if (shots.length > 0) {
@@ -2871,7 +2880,8 @@ export const GameplayRuntime = forwardRef<
 
     const worldState = weapon.getWorldState();
     const displayedSlot = resolveDisplayedSlot(switchState, forcedDisplaySlot);
-    const showBackSlots = presentation.phase === "playing" && !firstPerson;
+    // On the way into the eye as long as the back they hang on is in the picture.
+    const showBackSlots = presentation.phase === "playing" && (!firstPerson || viewLerp < BACK_GONE_FROM);
     const backWeaponAttach = backWeaponAttachRef.current;
     const slingBone = characterBackBoneRef.current;
     let backWeaponAnchor = backWeaponAnchorRef.current;
