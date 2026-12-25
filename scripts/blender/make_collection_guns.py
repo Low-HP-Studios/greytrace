@@ -1,0 +1,118 @@
+"""The guns of our own collections, as GLBs for the game: the shapes of gun_collections/ in the bake of make_review_guns.py.
+
+  blender --background --factory-startup --python scripts/blender/make_collection_guns.py -- --collection strake --gun forge
+    --gun LIST      guns, comma separated (default: every gun of the collection)
+    --size PX       texture size (default 1024)
+    --samples N     samples of the bake (default 48)
+    --fast          512 px, 6 samples: a quick look
+    --out DIR       default public/assets/weapons/<collection>/
+    --textures DIR  where the baked pictures go (default D:/claude/greytrace-assets/blender/review/<collection>)
+
+Afterwards run check_collection.py: it decides whether the gun may be used. See "Collections" in the README.
+"""
+
+import argparse
+import importlib
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+
+import bpy  # noqa: E402
+
+import export_weapon_glb as ew  # noqa: E402
+import gun_collections.shapes as shapes  # noqa: E402,F401  adds its roles before any material is made
+import make_review_guns as rg  # noqa: E402
+
+GUNS = {"strake": ["forge"]}
+# New parts that stay where they are during the bake: what lies under them is shaded by them.
+rg.BAKED_IN_PLACE |= {f"skin_plate_{k}{side}" for k in "123" for side in "lr"} | {"skin_light", "skin_light_in", "skin_light_slide"}
+
+
+def light_material(color):
+    """The lit line: black with a glow of its own. The game turns the glow up and down (scene/runtime/gun-look.ts)."""
+    mat = bpy.data.materials.new("skin_light")
+    mat.use_nodes = True
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Base Color"].default_value = (0.02, 0.03, 0.01, 1)
+    bsdf.inputs["Roughness"].default_value = 0.5
+    bsdf.inputs["Emission Color"].default_value = (*rg.srgb(color), 1)
+    bsdf.inputs["Emission Strength"].default_value = 1.0
+    return mat
+
+
+
+def mark_glow(obj, solid):
+    """u of the light's texture coordinates: 1 on the line, falling to 0 at the far edge of the glow. v: 1 on a light behind plates that open."""
+    glow = [v.co.copy() for f in solid.bm.faces if f.material_index == rg.MI["glow"] for v in f.verts]
+    line = [v.co.copy() for f in solid.bm.faces if f.material_index == rg.MI["light"] for v in f.verts]
+    key = lambda p: (round(p.x, 5), round(p.y, 5), round(p.z, 5))
+    edge = {key(p) for p in glow} - {key(p) for p in line}
+    inside = obj.name == "skin_light_in"
+    mesh, at = obj.data, obj.matrix_world.translation
+    uv = mesh.uv_layers.active.data
+    for loop in mesh.loops:
+        uv[loop.index].uv = (0.0 if key(mesh.vertices[loop.vertex_index].co + at) in edge else 1.0, 0.0 if inside else 1.0)
+
+
+def make(collection, gun, a):
+    look = importlib.import_module(f"gun_collections.{collection}")
+    rg.reset_scene()
+    colours = look.colours()
+    materials = [rg.make_src_material(f"src_{r}", colours.get(r, colours["small"])) for r in rg.ROLES]
+    g = getattr(look, gun)()
+    g.name = f"gt_wpn_{gun}"
+    solids = {name: s.copy() for name, s in g.parts.items() if name.startswith("skin_light")}
+    tris = {name: s.tris() for name, s in g.parts.items()}
+    baked, names = rg.assemble(g, materials)
+    rg.bake_textures(baked, f"gt_wpn_{gun}_{collection}", a.size, a.samples, False, os.path.join(a.textures or f"D:/claude/greytrace-assets/blender/review/{collection}", gun))
+    root = bpy.data.objects.new(g.name, None)
+    bpy.context.scene.collection.objects.link(root)
+    meshes = rg.split_parts(baked, names, g, root)
+    bpy.context.view_layer.update()
+    glow = light_material(look.LIGHT)
+    for obj in meshes:
+        if obj.name in solids:
+            mark_glow(obj, solids[obj.name])
+            obj.data.materials.clear()
+            obj.data.materials.append(glow)
+    rg.hang_parts(g, meshes, root)
+    for name, place in g.sockets.items():
+        empty = bpy.data.objects.new(name, None)
+        empty.location = place
+        empty.parent = root
+        bpy.context.scene.collection.objects.link(empty)
+    bpy.context.view_layer.update()
+    out = a.out or os.path.join(rg.REPO, "public", "assets", "weapons", collection)
+    os.makedirs(out, exist_ok=True)
+    ok = ew.process(root, {"out": out, "force": False, "roots": None})
+    # The exporter's checks know the gun by its plain name; the file says which look it is.
+    if ok:
+        os.replace(os.path.join(out, f"{g.name}.glb"), os.path.join(out, f"{g.name}_{collection}.glb"))
+    report = os.path.join(out, f"{g.name}.report.json")
+    if os.path.exists(report):
+        os.remove(report)
+    print(f"[collection] {collection} {gun}: {sum(tris.values())} triangles, {'made' if ok else 'REFUSED'}", tris)
+    return ok
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--collection", default="strake")
+    p.add_argument("--gun")
+    p.add_argument("--size", type=int, default=1024)
+    p.add_argument("--samples", type=int, default=48)
+    p.add_argument("--fast", action="store_true")
+    p.add_argument("--out")
+    p.add_argument("--textures")
+    a = p.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    if a.fast:
+        a.size, a.samples = 512, 6
+    bad = [gun for gun in (a.gun.split(",") if a.gun else GUNS[a.collection]) if not make(a.collection, gun, a)]
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()
