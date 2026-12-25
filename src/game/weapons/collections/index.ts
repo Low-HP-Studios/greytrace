@@ -59,6 +59,9 @@ export function getGunLook(id: WeaponId, finish: FinishId): GunLook | null {
   return COLLECTIONS[finish]?.[id] ?? null;
 }
 
+/** Names the model a gun is drawn with: paint does not change it, a collection does. */
+export const getModelKey = (id: WeaponId, finish: FinishId): string => getGunLook(id, finish) ? `${id}|${finish}` : id;
+
 const choices = new Map<WeaponId, readonly WeaponFinish[]>();
 
 /** The finishes this gun can wear, in the order they are shown: the paints, then the collections it has a look in. */

@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import type { WeaponSlotId } from "../../Weapon";
 import { getLoadoutFinish, getWeapon, type WeaponId, type WeaponLoadout } from "../../weapons/catalog";
-import { type FinishId, getFinish, WEAPON_FINISHES } from "../../weapons/finishes/catalog";
+import { getFinishChoices } from "../../weapons/collections";
+import { type FinishId, getFinish } from "../../weapons/finishes/catalog";
 import { getLoadoutSight, getSightChoices, SIGHT_NAMES, type SightId } from "../../weapons/sight-choice";
 import { describeGun, getHitsPerBurst, getHitsToKill, getKick, getTestDistance, type Kick } from "./gun-facts";
 import { getSwatchBackground } from "./gun-pictures";
@@ -199,7 +200,7 @@ export function RackPanel({ gun, loadout, sightKey, onShowSlot, onFinish, onSigh
           <b>{getFinish(finish).name}</b>
         </div>
         <div className="gt-rack-tiles" role="radiogroup" aria-label={`${name} finish`}>
-          {WEAPON_FINISHES.map((entry) => (
+          {getFinishChoices(gun).map((entry) => (
             <button
               key={entry.id}
               type="button"

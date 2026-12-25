@@ -5,6 +5,7 @@
  */
 import { restStance } from "../../scene/runtime/weapon-stance";
 import type { WeaponId } from "../../weapons/catalog";
+import { getModelKey } from "../../weapons/collections";
 import { describeClothCards, describeOutfitCards, SuitPictures } from "../suit-pictures";
 import { type BodyLook, createMenuBody, type MenuBody } from "./body-model";
 import { createMenuGun, type GunLook, type MenuGun } from "./gun-model";
@@ -29,7 +30,8 @@ const PARTS: InspectorParts = { createView: () => new LiveView(), createGun: cre
 
 export class Inspector {
   readonly view: LiveView;
-  private readonly guns: Shelf<WeaponId, MenuGun>;
+  /** By model: a collection is a gun of its own here. */
+  private readonly guns: Shelf<string, MenuGun>;
   private readonly bodies: Shelf<string, MenuBody>;
   private readonly pictures: SuitPictures;
   /** Work that needs the renderer, besides what the shelves know of. */
@@ -48,7 +50,7 @@ export class Inspector {
   }
 
   private getGun(look: GunLook) {
-    return this.guns.get(look.id, () => this.parts.createGun(look, this.view, this.isClosed));
+    return this.guns.get(getModelKey(look.id, look.finish), () => this.parts.createGun(look, this.view, this.isClosed));
   }
 
   private track<T>(work: Promise<T>): Promise<T> {
@@ -83,8 +85,8 @@ export class Inspector {
   }
 
   workGun(id: WeaponId) {
-    const gun = this.guns.peek(id);
-    if (gun && this.view.current === gun.subject) gun.work();
+    const gun = this.guns.items().find(({ subject }) => subject === this.view.current);
+    if (gun?.loaded.id === id) gun.work();
   }
 
   /** The body in its clothes, with a gun in its hands or none. */

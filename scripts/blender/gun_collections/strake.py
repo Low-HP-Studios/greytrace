@@ -20,7 +20,7 @@ def colours():
     steel = metal("#30353a", rough=0.46, wear="#7e858a", wear_amt=0.45)
     gunmetal = metal("#737c82", rough=0.36, wear="#b4bbbe", wear_amt=0.1, metallic=0.9, bevel=0.5, grain=0.003)
     core = metal("#101214", rough=0.62, wear="#33383c", wear_amt=0.25, metallic=0.5)
-    bone = poly("#c9c5b6", rough=0.52, wear_amt=0.1, grain=0.03)
+    bone = poly("#b4af9f", rough=0.6, wear_amt=0.1, grain=0.03)
     soft = poly("#191b1c", rough=0.78, wear_amt=0.08, grain=0.06, bevel=1.2)
     for role in ("handguard", "rail", "rail_hg", "slide", "body", "mount", "deck"):
         roles[role] = steel

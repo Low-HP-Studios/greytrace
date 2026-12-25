@@ -193,6 +193,16 @@ export class GunLookMotion {
     this.setOpen(open);
   }
 
+  /** For the same menu: shows what it does, `ms` after the start. False once that is over. */
+  demo(ms: number): boolean {
+    const { inspect } = this.look;
+    if (!inspect) return false;
+    const { open, light } = inspect;
+    const from = Math.min(open[0][0], light[0][0]);
+    this.show({ open: along(open, from + ms), full: along(light, from + ms) });
+    return from + ms < Math.max(open[open.length - 1][0], light[light.length - 1][0]);
+  }
+
   /** Dev (behaviour probe). */
   probe() {
     const { uFull, uPulse, uLevel } = this.held;

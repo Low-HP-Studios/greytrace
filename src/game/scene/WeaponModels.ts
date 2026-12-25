@@ -20,7 +20,7 @@ import { createGunParts, type GunParts } from "../weapons/gun-parts";
 import { IRON_SIGHTS } from "../weapons/iron-sights";
 import { opticUrl } from "../weapons/optics";
 import { getLoadoutSight, getOpticsOf, type SightId } from "../weapons/sight-choice";
-import { getGunLook, type GunLook } from "../weapons/collections";
+import { getGunLook, getModelKey, type GunLook } from "../weapons/collections";
 import { DEFAULT_FINISH_ID, type FinishId } from "../weapons/finishes/catalog";
 import { GunFinish, loadModelFinishData } from "../weapons/finishes/gun-finish";
 import {
@@ -227,8 +227,6 @@ export function loadGun(id: WeaponId, finish: FinishId = DEFAULT_FINISH_ID): Pro
   }));
 }
 
-/** Names the model a gun is drawn with: paint does not change it, a collection does. */
-export const getModelKey = (id: WeaponId, finish: FinishId) => getGunLook(id, finish) ? `${id}|${finish}` : id;
 
 export type LoadoutGuns = {
   /** Primary (weapon slot A). */

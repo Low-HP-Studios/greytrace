@@ -5,8 +5,10 @@
 import * as THREE from "three";
 import { loadGlbAsset } from "../../AssetLoader";
 import { compileGun, uploadTextures } from "../../scene/gun-readiness";
+import { GunLookMotion } from "../../scene/runtime/gun-look";
 import type { LoadedGun } from "../../scene/WeaponModels";
 import { getWeapon, type WeaponId } from "../../weapons/catalog";
+import { getGunLook, getModelKey } from "../../weapons/collections";
 import type { FinishId } from "../../weapons/finishes/catalog";
 import { getFinishDetailTexture } from "../../weapons/finishes/detail-texture";
 import { GunFinish, loadModelFinishData } from "../../weapons/finishes/gun-finish";
@@ -38,9 +40,6 @@ export type MenuGun = {
   dispose: () => void;
 };
 
-/** The one place that knows a gun's file: a collection with a model of its own comes in here. */
-export const getGunModelUrl = (id: WeaponId) => `/assets/weapons/gt_wpn_${id}.glb`;
-
 /** The action is shown slower than it is worked in a fight. */
 const WORK_SLOWER = 1.6;
 const WORK_RELOAD_MS = 2600;
@@ -51,10 +50,12 @@ const OPENS: readonly WeaponId[] = ["anvil"];
 /** Null: a file is missing, or nobody wants it any more. */
 export async function createMenuGun(look: GunLook, view: LiveView, stopped: () => boolean): Promise<MenuGun | null> {
   const { id } = look;
-  const url = getGunModelUrl(id);
+  // A collection has a model of its own, on which only the optic is painted.
+  const collection = getGunLook(id, look.finish);
+  const url = collection?.model ?? `/assets/weapons/gt_wpn_${id}.glb`;
   const [gun, data, ...loaded] = await Promise.all([
     loadGlbAsset(url),
-    loadModelFinishData(url),
+    collection ? null : loadModelFinishData(url),
     ...getOpticsOf(id).map(async (optic) => {
       const [scene, opticData] = await Promise.all([loadGlbAsset(opticUrl(optic)), loadModelFinishData(opticUrl(optic))]);
       return scene && { id: optic, scene, data: opticData };
@@ -76,6 +77,10 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
     object.frustumCulled = false;
   });
 
+  const back = new THREE.Group();
+  const lookMotion = collection && new GunLookMotion(collection, rig.root, back);
+  lookMotion?.show();
+
   const parts = createGunParts(rig.root, id);
   const hand = new THREE.Group();
   hand.add(rig.root);
@@ -89,17 +94,19 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
   const workMs = Math.max(WORK_LEAST_MS, plan.ms * WORK_SLOWER);
   /** null: at rest; NaN: from the next frame on. */
   let workFrom: number | null = null;
+  let demoing = false;
   const rest = () => {
     workFrom = null;
     animator.reset();
+    lookMotion?.show();
   };
 
   const box = new THREE.Box3().setFromObject(rig.root);
   const { y: height, z: length } = box.getSize(new THREE.Vector3());
-  const receiver = finish.getReceiverBox();
+  const receiver = collection ? new THREE.Box3() : finish.getReceiverBox();
   const middle = (receiver.isEmpty() ? box : receiver).getCenter(new THREE.Vector3());
   const subject: Subject = {
-    key: `gun|${id}`,
+    key: `gun|${getModelKey(id, look.finish)}`,
     root,
     box,
     // A sidearm is not blown up to the size of a rifle.
@@ -118,6 +125,12 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
     step: (_dt, now) => {
       if (workFrom === null) return;
       if (Number.isNaN(workFrom)) workFrom = now;
+      // First what the collection does, then the action.
+      if (demoing) {
+        demoing = lookMotion?.demo(now - workFrom) ?? false;
+        if (demoing) return;
+        workFrom = now;
+      }
       const share = (now - workFrom) / workMs;
       if (share >= 1) {
         rest();
@@ -144,7 +157,7 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
     rig,
     hand,
     parts,
-    back: new THREE.Group(),
+    back,
     centre: rig.center,
     sights: new Map(),
     sight: look.sight,
@@ -153,6 +166,8 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
     eject: null,
     glass: null,
     finish,
+    look: collection,
+    lookMotion,
   } satisfies LoadedGun;
 
   const compile = (objects: THREE.Object3D) => view.renderer.compileAsync(objects, view.camera, view.scene);
@@ -166,6 +181,7 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
     work: () => {
       rest();
       workFrom = NaN;
+      demoing = lookMotion !== null;
       // The cylinder swings out on the left.
       if (opens) view.look("left");
     },

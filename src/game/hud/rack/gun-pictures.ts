@@ -1,4 +1,5 @@
 import type { WeaponId } from "../../weapons/catalog";
+import { getFinishChoices, getGunLook } from "../../weapons/collections";
 import { DEFAULT_FINISH_ID, type FinishId, WEAPON_FINISHES } from "../../weapons/finishes/catalog";
 import { getDefaultSight, getSightChoices, type SightId } from "../../weapons/sight-choice";
 import data from "./gun-pictures.json";
@@ -78,8 +79,14 @@ export function getPictureLayers(id: WeaponId, finish: FinishId, sight = getDefa
 
 const getSwatchSheet = (id: WeaponId) => fileUrl(`${id}.swatches`);
 
-/** CSS background that shows one finish of a gun's swatch sheet, in a box of any size. */
+/**
+ * CSS background that shows one finish of a gun's swatch sheet, in a box of any size. A collection is
+ * more than a color: it shows the whole gun, for a box about as wide as a gun.
+ */
 export function getSwatchBackground(id: WeaponId, finish: FinishId) {
+  if (getGunLook(id, finish)) {
+    return { backgroundImage: `url("${fileUrl(`${id}.${finish}`)}")`, backgroundSize: "contain", backgroundPosition: "center", backgroundRepeat: "no-repeat" };
+  }
   const last = WEAPON_FINISHES.length - 1;
   const index = WEAPON_FINISHES.findIndex((entry) => entry.id === finish);
   return {
@@ -99,11 +106,12 @@ const getAllSights = (id: WeaponId): readonly SightId[] => {
 export const getPictureUrls = (id: WeaponId, finish: FinishId): string[] =>
   getAllSights(id).flatMap((sight) => getPictureLayers(id, finish, sight).map((layer) => layer.url));
 
-/** What the rack shows at first: every gun in its finish, and all swatch sheets. */
+/** What the rack shows at first: every gun in its finish, all swatch sheets, and the tiles of the collections. */
 export function getRackPictureUrls(finishOf: (id: WeaponId) => FinishId = () => DEFAULT_FINISH_ID): string[] {
   const ids = Object.keys(guns) as WeaponId[];
   return [...new Set([
     ...ids.flatMap((id) => getPictureUrls(id, finishOf(id))),
     ...ids.map(getSwatchSheet),
+    ...ids.flatMap((id) => getFinishChoices(id).filter(({ id: finish }) => getGunLook(id, finish)).map(({ id: finish }) => fileUrl(`${id}.${finish}`))),
   ])];
 }

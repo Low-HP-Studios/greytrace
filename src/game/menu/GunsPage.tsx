@@ -12,7 +12,8 @@ import {
   type WeaponLoadout,
   withLoadoutFinish,
 } from "../weapons/catalog";
-import { type FinishId, getFinish, WEAPON_FINISHES } from "../weapons/finishes/catalog";
+import { getFinishChoices } from "../weapons/collections";
+import { type FinishId, getFinish } from "../weapons/finishes/catalog";
 import { damageAt, farDistance } from "../weapons/gun-rules";
 import { getLoadoutSight, getSightChoices, SIGHT_NAMES, type SightId, withLoadoutSight } from "../weapons/sight-choice";
 import { Choices, Tiles } from "./Choices";
@@ -168,7 +169,7 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
         <Tiles
           name="Finish"
           kind="finish"
-          options={WEAPON_FINISHES}
+          options={getFinishChoices(id)}
           current={finish}
           getStyle={(entry) => getSwatchBackground(id, entry.id)}
           onPick={(entry) => onLoadoutChange(withLoadoutFinish(loadout, id, entry.id))}
