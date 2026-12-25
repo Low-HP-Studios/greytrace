@@ -177,6 +177,29 @@ test("numbers of the movement that is gone are left out, the rest of the save is
   assert.deepEqual(numbers, before);
 });
 
+/** The movement of 24 December. A save from then has no number for what came on the 25th. */
+const DECEMBER_24 = {
+  "move2.runUpS": 0.6, "move2.handsFree": 108, "move2.accel": 42, "move2.decel": 56, "move2.reverse": 64, "move2.steer": 63.025,
+  "move2.gUp": 28, "move2.gPeak": 16, "move2.gDown": 48, "move2.jumpHeight": 1.113, landDip: 8.5, landDipTime: 70, crouchDown: 260, crouchUp: 320,
+};
+const NEW_ON_25 = {
+  "move2.runUpFrom": 80, "move2.shotKeeps": 0, "move2.diagonalShare": 94.643, "move2.handsFreeJog": 108, "move2.glide": 20, "move2.turnKeep": 0,
+  recoilOnTheMove: 0, "move2.airBend": 6, "move2.airTurn": 0, "move2.ledgeBoost": 0, slideTilt: 3.2, "move2.softStep": 23,
+};
+
+test("a save from before the quicker movement plays without what came with it", () => {
+  const { "move2.airTurnS": _s, "move2.airTurnCost": _c, "move2.ledgeS": _l, ...all } = { ...book.everyNumber({}), ...DECEMBER_24 };
+  for (const key of Object.keys(NEW_ON_25)) delete all[key];
+  const changes = book.changesFor({ changed: {}, all });
+  for (const [key, was] of Object.entries({ ...DECEMBER_24, ...NEW_ON_25 })) near(changes[key], was, 1e-3, key);
+  assert.equal(Object.keys(changes).length, Object.keys({ ...DECEMBER_24, ...NEW_ON_25 }).length);
+  book.apply(changes);
+  near(MOVE.jumpV, 7.8, 0.002, "jump");
+  near(MOVE.diagonalShare, (1 + MOVE.sideShare) / 2, 1e-4, "to the side");
+  assert.deepEqual([MOVE.airTurn, MOVE.ledgeBoost, MOVE.turnKeep, MOVE.shotKeeps, MOVE.glide], [0, 0, 0, 0, MOVE.slow]);
+  near(VIEW_TUNING.landDipPerMps, 0.011, 1e-9, "dip");
+});
+
 // ── Saves made on other numbers of the game ──
 
 const numbersIn = (changes, entry) => Object.fromEntries(changes.map((change) => [change.key, change[entry]]));

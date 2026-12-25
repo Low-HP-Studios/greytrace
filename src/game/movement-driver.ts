@@ -79,7 +79,7 @@ export class MovementDriver {
     if (code === "") return;
     for (const [button, action] of BUTTONS) {
       if (button === "jump" || button === "crouch") continue;
-      if (bindings[action] === code) this.sim.button(button, true, nowMs, nowMs);
+      if (bindings[action] === code) this.sim.button(button, true, nowMs, nowMs, false);
     }
   }
 

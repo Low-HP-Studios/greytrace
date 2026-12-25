@@ -359,3 +359,88 @@ test("random play on the game's own range never breaks a rule", () => {
   const world = createMoveWorld({ ...map, bounds: map.playerBounds ?? map.worldBounds });
   assert.ok(playAtRandom(world, 400, (random) => ({ x: -45 + random() * 90, z: -70 + random() * 140 })) > 300);
 });
+
+// ---- 25 December: the turn in the air, the throw off a ledge, speed in turns ----
+
+const wayOf = ({ rows }) => {
+  const [a, b] = rows.slice(-2);
+  return (Math.atan2(b.x - a.x, a.z - b.z) * 180) / Math.PI;
+};
+const jumpThen = (keys, late, yaw = () => 0) => go(worldOf(), at(0, 0), 1.7, (_, t) =>
+  ({ ...(t > 1.25 + late ? keys : RUN), jump: t > 1.2 && t < 1.25, yaw: yaw(t) }));
+
+test("a fresh key in the air turns the speed, less and less, and never adds any", () => {
+  let before = 90;
+  for (const late of [0.02, 0.1, 0.2, 0.26, 0.32, 0.38]) {
+    const run = jumpThen({ d: true }, late);
+    const turned = findEvent(run, "airTurned")?.turned ?? 0;
+    assert.ok(turned <= before + 1e-6, `${late} s: ${turned} after ${before}`);
+    assert.ok(run.rows.every((row) => row.v <= MOVE.sprint + 1e-6));
+    before = turned;
+  }
+  assert.ok(before < 10);
+  assert.equal(findEvent(jumpThen({ d: true }, 0.45), "airTurned"), undefined);
+  near(wayOf(jumpThen({ d: true }, 0.05)), 85, 8, "a quarter turn");
+  assert.ok(last(jumpThen({ s: true }, 0.05).rows).v <= MOVE.airFloor + 0.01, "against the way he only stops");
+  // Many keys one after the other: still no speed out of nothing.
+  const tapped = go(worldOf(), at(0, 0), 1.7, (_, t) => ({ w: Math.floor(t * 30) % 2 === 0 || t < 1.3, d: Math.floor(t * 30) % 2 === 1 && t > 1.3, shift: true, jump: t > 1.2 && t < 1.25, yaw: 0 }));
+  const speeds = tapped.rows.filter((row) => row.mode === "air").map((row) => row.v);
+  speeds.forEach((speed, i) => assert.ok(i === 0 || speed <= Math.max(speeds[i - 1], MOVE.airFloor) + 1e-6));
+});
+
+test("a key held over from the ground does not turn him, the mouse bends the way", () => {
+  const held = go(worldOf(), at(0, 0), 1.7, (_, t) => ({ ...RUN, d: true, jump: t > 1.2 && t < 1.25 }));
+  assert.equal(findEvent(held, "airTurned"), undefined);
+  const bent = go(worldOf(), at(0, 0), 1.7, (_, t) => ({ d: true, w: t < 1, shift: true, jump: t > 1.2 && t < 1.25, yaw: t < 1.25 ? 0 : -(t - 1.25) * 120 }));
+  const way = wayOf(bent);
+  assert.ok(way > 100 && last(bent.rows).v > 4, `${way} degrees at ${last(bent.rows).v}`);
+});
+
+test("the throw off a ledge: in its window, forward, no higher than a jump, and it fades to the sprint", () => {
+  const world = worldOf([box(-3, 3, -3, 0, 2)]);
+  const press = (early) => go(world, at(0, 9), 4, (state, t, memory) => {
+    if (state.z < 2.4) memory.jump ??= t;
+    if (state.mode === "over" && state.over.at + state.over.riseS + 0.025 - state.t <= early) memory.again ??= t;
+    return { ...RUN, jump: (memory.jump !== undefined && t < memory.jump + 0.05) || (memory.again !== undefined && t < memory.again + 0.05) };
+  });
+  const thrown = press(0.08);
+  const jumped = findEvent(thrown, "jumped", (event) => event.boosted);
+  assert.ok(jumped.speed >= 12 && jumped.speed <= 13, `${jumped.speed}`);
+  assert.ok(highest(thrown.rows) < 2 + 1.2);
+  near(last(thrown.rows).v, MOVE.sprint, 0.01, "back at the sprint");
+  // Missed: the same run as without the press.
+  const missed = press(0.3);
+  assert.equal(findEvent(missed, "jumped", (event) => event.boosted), undefined);
+  near(last(missed.rows).z, last(press(-1).rows).z, 1e-9, "nothing lost");
+  // A low block by itself is no ledge.
+  const low = go(worldOf([box(-3, 3, -3, 0, 0.5)]), at(0, 9), 3, (state) => ({ ...RUN, jump: state.mode === "over" }));
+  assert.equal(findEvent(low, "jumped", (event) => event.boosted), undefined);
+});
+
+test("a turn on foot keeps the speed, turning round does not", () => {
+  const turn = go(worldOf(), at(0, 0), 2.4, (_, t) => ({ ...RUN, yaw: t < 1.2 ? 0 : -Math.min(90, (t - 1.2) * 300) }));
+  assert.ok(Math.min(...turn.rows.filter((row) => row.t > 1).map((row) => row.v)) > MOVE.sprint - 0.05);
+  const round = go(worldOf(), at(0, 0), 2, (_, t) => (t < 1 ? { a: true } : { d: true }));
+  assert.ok(Math.min(...round.rows.filter((row) => row.t > 1).map((row) => row.v)) < 1);
+});
+
+test("kicks off closed walls stay under the walls between the ranges, whatever the sliders say", () => {
+  const was = MOVE.liftCrouch;
+  MOVE.liftCrouch = 2.2;
+  try {
+    const walls = [box(-20, 20, -1, 0, 6), box(-20, 20, 4, 5, 6)].map((wall) => ({ ...wall, noClimb: true }));
+    let top = 0;
+    for (let late = 0; late < 0.2; late += 0.02) {
+      const run = go(worldOf(walls), at(-6, 2, 0, 40), 4, (state, t, memory) => {
+        if (state.mode === "wall") memory.touch ??= t; else memory.touch = undefined;
+        const kicks = memory.touch !== undefined && t >= memory.touch + late;
+        if (kicks) memory.yaw = (memory.yaw ?? 40) > 90 ? 40 : 140;
+        return { ...RUN, crouch: true, yaw: memory.yaw ?? 40, jump: t < 0.05 || kicks };
+      });
+      top = Math.max(top, highest(run.rows));
+    }
+    assert.ok(top <= MOVE.closedFeet + 0.01, `${top}`);
+  } finally {
+    MOVE.liftCrouch = was;
+  }
+});
