@@ -526,3 +526,29 @@
     display: none;
   }
 }
+
+/* "Work the action" goes under the views, or the right column lies over it. */
+@media (max-width: 940px) {
+  .gt-pages {
+    /* Room for the four views; in a narrower window the menu scrolls sideways. */
+    min-width: 49rem;
+  }
+
+  .gt-view-row {
+    flex-wrap: wrap;
+    gap: 0.4rem 0.6rem;
+  }
+
+  .gt-view {
+    padding: 0 0.55rem;
+    font-size: 0.8rem;
+  }
+
+  .gt-view.is-act {
+    margin-left: 0;
+  }
+
+  .gt-inspect-facts {
+    bottom: 7.2rem;
+  }
+}

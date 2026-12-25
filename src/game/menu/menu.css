@@ -1157,6 +1157,17 @@ html {
   }
 }
 
+/* Narrower than its own top bar and pages it scrolls sideways, or the right side is out of reach. */
+@media (max-width: 760px) {
+  .gt-menu {
+    overflow: auto hidden;
+  }
+
+  .gt-menu-backdrop {
+    position: fixed;
+  }
+}
+
 @media (max-height: 800px) {
   .gt-home-title {
     font-size: clamp(3.6rem, 12vh, 7rem);
