@@ -1257,6 +1257,15 @@ html {
   animation: gt-enter-fade 360ms ease-out both;
 }
 
+/* Over the menu while the last pick is made ready: the range then comes out of the same dark. */
+.gt-leave-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  background: var(--gt-graphite-950);
+  animation: gt-fade 140ms ease-in both;
+}
+
 @keyframes gt-enter-fade {
   from { opacity: 1; }
   to { opacity: 0; visibility: hidden; }

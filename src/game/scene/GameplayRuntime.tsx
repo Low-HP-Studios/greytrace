@@ -10,7 +10,6 @@ import {
 } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { updatePresentationCamera } from "./runtime/presentation-camera";
 import { countProbeRender } from "./runtime/perf-probe";
 import {
   BEHAVIOUR_PROBE_ENABLED,
@@ -68,6 +67,7 @@ import {
 } from "./CharacterModel";
 import { ShotEffects } from "./ShotEffects";
 import { useCharacterReadiness, useSkeletonRelease } from "./use-character-readiness";
+import { usePlayPreparation } from "./use-play-preparation";
 import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
 import { type ForcedPlan, isReload, ReloadChoreographer, standingParts, type StrokeInput } from "../weapons/reload-choreography";
@@ -462,6 +462,7 @@ export const GameplayRuntime = forwardRef<
   const {
     model: characterModel,
     ready: characterReady,
+    current: characterIsPicked,
     setAnimState: setCharacterAnim,
     updateAnimation: updateCharacterAnimation,
     releaseClips: releaseCharacterClips,
@@ -494,7 +495,7 @@ export const GameplayRuntime = forwardRef<
   const characterId = characterOverride?.id;
   const characterModelScale = characterModel?.scale.x ?? 1;
   // This gun's own model for the primary (slot A) and sidearm (slot B).
-  const guns = useLoadoutGuns(loadout, presentation.phase === "playing", frozen);
+  const guns = useLoadoutGuns(loadout, presentation.phase === "playing", frozen, sunCasts);
   const gunsRef = useRef(guns);
   gunsRef.current = guns;
   // While the range stands: a rebuilt canvas, a gun from the tuning menu, moved alignment sliders.
@@ -579,8 +580,6 @@ export const GameplayRuntime = forwardRef<
   const stanceTrackerRef = useRef(new StanceTracker());
   const lastCharacterAnimStateRef = useRef<CharacterAnimState>("idle");
 
-  const menuCharacterKeyLightRef = useRef<THREE.PointLight>(null);
-  const menuCharacterRimLightRef = useRef<THREE.PointLight>(null);
   const playerCharacterRef = useRef<THREE.Group>(null);
   // Sun-shadow flags and a blob shadow for the player's body (SunLight, BlobShadows).
   useEffect(() => {
@@ -961,14 +960,28 @@ export const GameplayRuntime = forwardRef<
     };
   }, [characterModel]);
 
-  // After the effect above, which gives the body its shaders.
-  useCharacterReadiness(characterModel, sunCasts);
+  // After the effect above, which gives the body its shaders. Behind the menu usePlayPreparation does it.
+  const inMenu = presentation.phase === "menu";
+  useCharacterReadiness(inMenu ? null : characterModel, sunCasts);
   useSkeletonRelease(characterModel);
 
   // The body always has the shaders of every outfit, so a change compiles nothing.
+  const wornRef = useRef<Promise<unknown> | null>(null);
   useEffect(() => {
-    void fpBodyRef.current?.suit.wear(suit, gl).then(requestStillStep);
+    wornRef.current = fpBodyRef.current?.suit.wear(suit, gl).then(requestStillStep) ?? null;
   }, [characterModel, gl, suit]);
+
+  // After the effect above, which gives the body its clothes.
+  usePlayPreparation({
+    inMenu,
+    guns,
+    loadout,
+    model: characterModel,
+    modelReady: characterIsPicked,
+    suit,
+    worn: wornRef,
+    shadows: sunCasts,
+  });
 
   useEffect(() => {
     audioRef.current.setVolumes(audioVolumes);
@@ -2979,17 +2992,6 @@ export const GameplayRuntime = forwardRef<
 
     shotVisuals.update(nowMs, gunAimT);
 
-    updatePresentationCamera({
-      camera,
-      presentation,
-      playerPosition: controller.getPosition(),
-      aimYaw: controller.getAimYaw(),
-      nowMs,
-      delta: clampedDelta,
-      keyLight: menuCharacterKeyLightRef.current,
-      rimLight: menuCharacterRimLightRef.current,
-    });
-
     const equipped = weapon.isEquipped();
     if (lastWeaponEquippedRef.current !== equipped) {
       lastWeaponEquippedRef.current = equipped;
@@ -3028,22 +3030,6 @@ export const GameplayRuntime = forwardRef<
 
   return (
     <>
-      <pointLight
-        ref={menuCharacterKeyLightRef}
-        position={[0, 0, 0]}
-        intensity={0}
-        distance={9}
-        decay={1.55}
-        color="#ffe7c8"
-      />
-      <pointLight
-        ref={menuCharacterRimLightRef}
-        position={[0, 0, 0]}
-        intensity={0}
-        distance={12}
-        decay={2}
-        color="#8eb5ff"
-      />
       {jumpPads.map((pad, index) => (
         <JumpPadFx
           key={`jump-pad-${index}-${pad.minX.toFixed(2)}-${pad.minZ.toFixed(2)}`}

@@ -9,8 +9,7 @@ import {
   type WeaponId,
   type WeaponLoadout,
 } from "../weapons/catalog";
-import { readyPickedGun } from "./gun-readiness";
-import { compileAhead } from "./runtime/compile-ahead";
+import { compileForStage, readyPickedGun } from "./gun-readiness";
 import { GunLookMotion } from "./runtime/gun-look";
 import { addSightGlass, type SightGlass } from "./runtime/sight-glass";
 import { addSightMark } from "./runtime/sight-mark";
@@ -242,9 +241,14 @@ export type LoadoutGuns = {
  * The models of the loadout's primary and sidearm, each with its chosen sight and finish.
  * While `playing`, a new gun counts as loaded only when it can be drawn without
  * stopping the picture.
- * While the range is `standing`, the guns before stay in the picture until the new ones are there.
+ * `shadows`: whether the sun casts in play. While the range is `standing`, the guns before stay in the picture until the new ones are there.
  */
-export function useLoadoutGuns(loadout: WeaponLoadout, playing: boolean, standing: boolean): LoadoutGuns {
+export function useLoadoutGuns(
+  loadout: WeaponLoadout,
+  playing: boolean,
+  standing: boolean,
+  shadows: boolean,
+): LoadoutGuns {
   const { primary, sidearm } = loadout;
   const primaryFinish = getLoadoutFinish(loadout, primary);
   const sidearmFinish = getLoadoutFinish(loadout, sidearm);
@@ -263,10 +267,10 @@ export function useLoadoutGuns(loadout: WeaponLoadout, playing: boolean, standin
   const gl = useThree((state) => state.gl);
   const camera = useThree((state) => state.camera);
   const scene = useThree((state) => state.scene);
-  const stageRef = useRef({ gl, camera, scene, playing });
+  const stageRef = useRef({ gl, camera, scene, shadows, playing });
   useEffect(() => {
-    stageRef.current = { gl, camera, scene, playing };
-  }, [gl, camera, scene, playing]);
+    stageRef.current = { gl, camera, scene, shadows, playing };
+  }, [gl, camera, scene, shadows, playing]);
 
   /** The guns on screen need no check; empty until the first two have loaded. */
   const shownRef = useRef<(LoadedGun | null)[]>([]);
@@ -308,12 +312,12 @@ export function useLoadoutGuns(loadout: WeaponLoadout, playing: boolean, standin
   // Before paint: a finish whose shader is ready is on in the gun's first frame.
   useLayoutEffect(() => {
     const wear = (gun: LoadedGun | null | undefined, finish: FinishId) => {
-      void gun?.finish.wear(finish, [gun.hand, gun.back], (objects) => compileAhead(gl, objects, camera, scene));
+      void gun?.finish.wear(finish, [gun.hand, gun.back], (objects) => compileForStage({ gl, camera, scene, shadows }, objects));
     };
     // Not on the gun that waits for its new model.
     if (loaded?.primary === primaryKey) wear(loaded.slotA, primaryFinish);
     if (loaded?.sidearm === sidearmKey) wear(loaded.slotB, sidearmFinish);
-  }, [loaded, primaryKey, sidearmKey, primaryFinish, sidearmFinish, gl, camera, scene]);
+  }, [loaded, primaryKey, sidearmKey, primaryFinish, sidearmFinish, gl, camera, scene, shadows]);
 
   const ready = loaded?.primary === primaryKey && loaded.sidearm === sidearmKey;
   const waits = standing && loaded !== null && !ready;

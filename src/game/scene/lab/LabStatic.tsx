@@ -3,7 +3,7 @@ import { useThree } from "@react-three/fiber";
 import type * as THREE from "three";
 import type { ControlBindings } from "../../types";
 import { FloorMarkings, SignFrames } from "../playground/MapDressing";
-import { compileForPlay } from "../runtime/compile-for-play";
+import { compileInPlayLights } from "../runtime/compile-for-play";
 import { LAB_FRAMES, LAB_MARKINGS } from "./lab-layout";
 import { createLabSigns, LAB_SIGN_FONT } from "./lab-signs";
 import { LabArches } from "./LabArches";
@@ -26,7 +26,7 @@ export function LabStatic({ keybinds, shadows }: {
   const groupRef = useRef<THREE.Group>(null);
   const signs = useMemo(createLabSigns, []);
   useEffect(() => {
-    if (groupRef.current) void compileForPlay(gl, groupRef.current, camera, scene, shadows);
+    if (groupRef.current) void compileInPlayLights(gl, groupRef.current, camera, scene, shadows);
   }, [camera, gl, scene, shadows]);
   useEffect(() => {
     if (!signs) return;
