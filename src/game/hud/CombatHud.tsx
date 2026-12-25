@@ -63,7 +63,7 @@ export function CombatHud({
 
   return (
     <>
-      <div className="ui-overlay">
+      <div className={`ui-overlay${cardUp ? " has-card" : ""}`}>
         {visible && !paused ? <MinimalStatsBar mode={panels.statsBar} /> : null}
 
         <div className="center-stack">
@@ -77,7 +77,8 @@ export function CombatHud({
             )
             : null}
           {visible && !paused && overIrons ? boltRing : null}
-          {visible && !paused
+          {/* The number of the last hit would stand on the card. */}
+          {visible && !paused && !cardUp
             ? (
               <HitFeedback />
             )

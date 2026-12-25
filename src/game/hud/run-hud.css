@@ -260,3 +260,10 @@
   line-height: 1.45;
   text-align: center;
 }
+
+/* In a very small window the guns and the stats bar would cover the corners of the card. */
+@media (max-width: 720px), (max-width: 960px) and (max-height: 560px) {
+  .ui-overlay.has-card :is(.gun-hud, .stats-bar) {
+    visibility: hidden;
+  }
+}
