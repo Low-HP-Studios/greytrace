@@ -1,11 +1,15 @@
 /* The Challenges page (challenges/ChallengesPage.tsx). Uses the variables of menu.css. */
 
+/* A window too small for the page scrolls it, so Start can always be reached. */
+.gt-menu--challenges .gt-stage {
+  overflow-y: auto;
+}
+
 .gt-ch {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(22rem, 32vw, 36rem);
   gap: clamp(1.5rem, 3vw, 4rem);
-  height: 100%;
-  min-height: 0;
+  min-height: 100%;
 }
 
 .gt-ch-main {
@@ -231,6 +235,19 @@
 .gt-ch-panel .gt-play {
   flex: none;
   margin-top: 1.2rem;
+}
+
+@media (max-width: 1100px) {
+  /* No room for "No runs yet" beside the name of the gun. */
+  .gt-ch-gun {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .gt-ch {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-height: 800px) {
