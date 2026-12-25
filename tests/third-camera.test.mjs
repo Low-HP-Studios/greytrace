@@ -70,7 +70,6 @@ function follow({ start, maxS, drive, pitch = () => 0 }, camera = new ThirdCamer
   seen.camera = last;
   return seen;
 }
-export { follow, VOLUMES, DEG, gapTo, volumesOf };
 
 const WALL_X = 33.5; // between the target range and the bot arena; he stands on its left
 const beside = (more) => ({ start: { x: WALL_X - MOVE.radius - 0.001, z: -20, yaw: 0 }, maxS: 2, ...more });
