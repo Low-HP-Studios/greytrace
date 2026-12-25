@@ -3,7 +3,7 @@ import { OutfitMeshes } from "../../suits/outfit-meshes";
 import { PlayerSuit } from "../../suits/player-suit";
 import { clothProgramKey, paintCloth } from "./cloth-paint";
 import { createGloveUniforms, type GloveUniforms } from "./gloves";
-import { BODY_VIEW_MODEL_VERTEX, viewModelScale } from "./view-model";
+import { bodyViewModelVertex, viewModelDepth, viewModelScale } from "./view-model";
 
 /**
  * True first-person body: in first person the player's own character stays
@@ -149,6 +149,7 @@ function patchMaterial(material: THREE.Material, body: FirstPersonBody, gloves: 
     shader.uniforms.gtArmFade = body.armFade;
     shader.uniforms.gtArrive = body.arrive;
     shader.uniforms.gtViewModelScale = viewModelScale;
+    shader.uniforms.gtViewModelDepth = viewModelDepth;
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
@@ -159,7 +160,8 @@ uniform float gtHeadHideAmount;
 uniform vec3 gtHeadPivot;
 uniform float gtArmFade;
 uniform vec2 gtArrive;
-uniform float gtViewModelScale;`,
+uniform float gtViewModelScale;
+uniform float gtViewModelDepth;`,
       )
       .replace(
         "#include <skinning_vertex>",
@@ -182,7 +184,7 @@ if (gtArrive.x > 0.0) {
   mvPosition.y -= gtArrive.x * (1.0 - smoothstep(gtArrive.y, gtArrive.y + ${ARRIVE_SOFT.toFixed(3)}, gtDepth)) * ${ARM_PUSH.toFixed(2)} * gtDepth;
   gl_Position = projectionMatrix * mvPosition;
 }
-${BODY_VIEW_MODEL_VERTEX}`,
+${bodyViewModelVertex(gloves !== null)}`,
       );
     paintCloth(shader, suit, gloves);
   };

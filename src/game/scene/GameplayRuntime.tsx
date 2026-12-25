@@ -148,7 +148,7 @@ import { isShoulderedStance } from "../weapons/stances";
 import { SightWindow } from "./runtime/sight-glass";
 import { ViewChange } from "./runtime/view-change";
 import { setMuzzleFlashSight } from "./runtime/shot-fx/muzzle-flash";
-import { updateViewModelScale, viewModelScale } from "./runtime/view-model";
+import { updateViewModelDepth, updateViewModelScale, viewModelScale } from "./runtime/view-model";
 import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzzle-flash";
 import { shotVisuals } from "./runtime/shot-visuals";
 import { PEEK_MAX_PULL, shoulderOutOfView, tipShoulderToReach, turnShouldersInPeek } from "./runtime/peek-shoulders";
@@ -2390,6 +2390,7 @@ export const GameplayRuntime = forwardRef<
       displayedGun ? getSightView(getWeapon(displayedGun.id), displayedGun.sight).adsGunFov : fov,
       sightRaised,
     );
+    updateViewModelDepth(firstPerson && presentation.phase === "playing" && playerMotion.parkour.handShare === 0);
     sightWindow.step(
       displayedGun,
       gunsRef.current,
