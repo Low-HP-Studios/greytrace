@@ -43,6 +43,8 @@ const WALL_OUT = 0.06;
 const CLIMB_IN = 0.05;
 const GUN_UP_IN = 0.063;
 const GUN_UP_OUT = 0.075;
+/** ... and on the aim at once when he fires. */
+const GUN_DOWN_TO_FIRE = 0.025;
 /** A kicked wall is under the foot this long, unless the leg is out before (seconds, metres from the hip). */
 const PUSH_SECONDS = 0.13;
 const PUSH_REACH = 0.8;
@@ -166,6 +168,8 @@ export class Parkour {
   private readonly wallFoot = createEased();
   private readonly away = createEased();
   private readonly gunUp = createEased();
+  /** How much of the gun is on the aim, as `gunBusy` asks (0-1). */
+  private readonly onAim = createEased();
   private view: MovementView | null = null;
   private touchUp = GUN_UP_TOUCH.long;
   private readonly at = new THREE.Vector3();
@@ -201,7 +205,7 @@ export class Parkour {
   }
 
   reset(): void {
-    for (const one of [this.tuck, this.drop, this.climb, this.wallFoot, this.away, this.gunUp]) setEased(one, 0);
+    for (const one of [this.tuck, this.drop, this.climb, this.wallFoot, this.away, this.gunUp, this.onAim]) setEased(one, 0);
     const { cue, hand } = this;
     cue.tuck = cue.drop = cue.climb = cue.wallFoot = cue.away = cue.gunUp = 0;
     hand.phase = "none";
@@ -237,7 +241,9 @@ export class Parkour {
     const pulls = over.active && over.rise < PULL_DONE ? this.edge.pull : 0;
     const touch = view.wall.touching || (view.wall.comingS >= 0 && view.wall.comingS < TOUCH_SECONDS) ? this.touchUp : 0;
     const up = Math.max(pulls, view.wall.climbing ? 1 : 0, this.facing(view.wall.nx, view.wall.nz) * touch) * (1 - gunBusy);
-    cue.gunUp = easeTowards(this.gunUp, up, up > this.gunUp.value ? GUN_UP_IN : GUN_UP_OUT, dt);
+    const seconds = up > this.gunUp.value ? GUN_UP_IN : lerp(GUN_UP_OUT, GUN_DOWN_TO_FIRE, gunBusy);
+    cue.gunUp = easeTowards(this.gunUp, up, seconds, dt);
+    easeTowards(this.onAim, gunBusy, gunBusy > this.onAim.value ? GUN_DOWN_TO_FIRE : GUN_UP_IN, dt);
     this.planHand(view, handBusy, dt);
     this.stepRight(dt);
     const moving = cue.tuck + cue.drop + cue.climb + cue.wallFoot + cue.away + cue.gunUp + this.hand.t + this.right.t;
@@ -383,15 +389,16 @@ export class Parkour {
     const up = this.cue.gunUp * (1 - aim);
     const alone = this.handShare * (1 - up) * (1 - aim);
     if (up + alone < 1e-3) return;
+    const dropped = alone * (1 - this.onAim.value);
     _way.set(0, 1, 0).applyQuaternion(view);
     gun.position.addScaledVector(_way, -GUN_CARRY.down * up - GUN_CARRY.dip * alone);
     _way.set(0, 0, 1).applyQuaternion(view);
     gun.position.addScaledVector(_way, this.backFromWall(gun, camera, length, up) * up);
-    _quat.setFromAxisAngle(_way, GUN_CARRY.roll * up - GUN_CARRY.aloneRoll * alone);
+    _quat.setFromAxisAngle(_way, GUN_CARRY.roll * up - GUN_CARRY.aloneRoll * dropped);
     gun.quaternion.premultiply(_quat);
     _way.set(1, 0, 0).applyQuaternion(view);
     gun.position.addScaledVector(_way, GUN_CARRY.right * up);
-    _quat.setFromAxisAngle(_way, GUN_CARRY.tilt * up - GUN_CARRY.aloneTilt * alone);
+    _quat.setFromAxisAngle(_way, GUN_CARRY.tilt * up - GUN_CARRY.aloneTilt * dropped);
     gun.quaternion.premultiply(_quat);
   }
 

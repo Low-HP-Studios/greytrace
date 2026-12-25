@@ -303,6 +303,8 @@ const STANCE_BLEND_RATE = 10;
 /** First person sprint carry blend rate (1/s). */
 const FP_SPRINT_BLEND_RATE = 6;
 const ARM_IK_BLEND_RATE = 14;
+/** At a wall the gun goes up beside the shoulder: not for this long after a shot. */
+const GUN_STAYS_DOWN_MS = 350;
 /** The pistol stays at eye line this long after a shot. */
 const PISTOL_AIM_HOLD_MS = 900;
 /** The trigger finger stays on the trigger this long after a shot (no on/off between taps). */
@@ -2266,7 +2268,8 @@ export const GameplayRuntime = forwardRef<
     stanceBlend.pistolHeld = pistolHeld;
     playerMotion.pistol = pistolHeld;
     playerMotion.empty = stanceGun === null;
-    playerMotion.gunBusy = Math.max(controller.getAdsLerp(), fireInputHeld ? 1 : 0);
+    const firing = fireInputHeld || nowMs - stanceBlend.lastShotMs < GUN_STAYS_DOWN_MS;
+    playerMotion.gunBusy = Math.max(controller.getAdsLerp(), firing ? 1 : 0);
     playerMotion.handBusy = adsActive || weaponReload.active || switchState.active;
     const runAnimActive = nextAnimState === "rifleRun" ||
       nextAnimState === "rifleRunStart" ||
