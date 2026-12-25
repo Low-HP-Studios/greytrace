@@ -72,6 +72,16 @@ body {
   box-shadow: 0 24px 54px rgba(0, 0, 0, 0.4);
 }
 
+/* A message never takes a click from what is under it; only its close button does. */
+[data-sonner-toaster],
+[data-sonner-toaster] [data-sonner-toast] {
+  pointer-events: none;
+}
+
+[data-sonner-toaster] [data-sonner-toast] [data-close-button] {
+  pointer-events: auto;
+}
+
 .app-toast-title {
   font-size: 14px;
   font-weight: 700;
@@ -154,6 +164,12 @@ code {
   position: absolute;
   inset: 0;
   z-index: 0;
+}
+
+/* The last picture fills the place until the canvas has measured itself again. */
+.game-canvas canvas {
+  width: 100% !important;
+  height: 100% !important;
 }
 
 .app-shell.phase-menu .game-canvas {
@@ -302,9 +318,11 @@ code {
   --ch-inner-length: 9;
   --ch-inner-thickness: 2;
   --ch-inner-gap: 6;
+  --ch-inner-gap-across: 6;
   --ch-outer-length: 7;
   --ch-outer-thickness: 2;
   --ch-outer-gap: 13;
+  --ch-outer-gap-across: 13;
 }
 
 /* Fades out as the sight takes over (hud/spread-readout.ts). */
@@ -385,11 +403,11 @@ code {
 }
 
 .crosshair-lines.inner .line.left {
-  left: calc(var(--ch-inner-gap) * -1px - var(--ch-inner-length) * 1px);
+  left: calc(var(--ch-inner-gap-across) * -1px - var(--ch-inner-length) * 1px);
 }
 
 .crosshair-lines.inner .line.right {
-  left: calc(var(--ch-inner-gap) * 1px);
+  left: calc(var(--ch-inner-gap-across) * 1px);
 }
 
 .crosshair-lines.outer .line.top,
@@ -417,11 +435,11 @@ code {
 }
 
 .crosshair-lines.outer .line.left {
-  left: calc(var(--ch-outer-gap) * -1px - var(--ch-outer-length) * 1px);
+  left: calc(var(--ch-outer-gap-across) * -1px - var(--ch-outer-length) * 1px);
 }
 
 .crosshair-lines.outer .line.right {
-  left: calc(var(--ch-outer-gap) * 1px);
+  left: calc(var(--ch-outer-gap-across) * 1px);
 }
 
 /* Bolt cycle (hud/RechamberRing.tsx). Plain strokes: a masked gradient here
@@ -938,6 +956,12 @@ code {
   margin-top: 0;
 }
 
+.picture-size {
+  display: block;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
 .switch-shell {
   position: relative;
   display: inline-flex;
@@ -1242,8 +1266,14 @@ code {
   background: rgba(255, 255, 255, 0.04);
 }
 
-.keybind-row.duplicate {
-  border-color: rgba(255, 80, 80, 0.3);
+.keybind-row {
+  cursor: pointer;
+}
+
+.keybind-conflict {
+  margin-top: 2px;
+  color: #ffbe8a;
+  font-size: 11px;
 }
 
 .keybind-label {

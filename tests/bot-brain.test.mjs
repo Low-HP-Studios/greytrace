@@ -45,3 +45,29 @@ test("a new spot is in the open and keeps its distance from the other bots", () 
     assert.ok(Math.hypot(spot.x - others[0].x, spot.z - others[0].z) >= 4);
   }
 });
+
+test("bots never run through each other, and nobody stands still for long because of it", () => {
+  for (const { tuning, label } of Object.values(BOT_DIFFICULTIES)) {
+    for (const speed of [0.65, 1.3]) {
+      const random = createRandom(3);
+      const crowd = [];
+      for (const { pattern } of PLAYGROUND_BOTS) {
+        const spot = brain.pickBotSpawn(roam, crowd, 4, { x: BOT_PAD[0], z: BOT_PAD[1] }, random);
+        crowd.push(brain.createBotSim(pattern, spot.x, spot.z, 0, random));
+      }
+      const still = crowd.map(() => 0);
+      for (let frame = 0; frame < 60 * 180; frame += 1) {
+        crowd.forEach((sim, i) => {
+          brain.stepBotSim(sim, 1 / 60, BOT_PAD[0], BOT_PAD[1], speed, roam, tuning, crowd, random);
+          still[i] = sim.speed > 0.3 ? 0 : still[i] + 1 / 60;
+          assert.ok(still[i] < 8, `${label} ${sim.basePattern} stands for ${still[i]} s at ${sim.x}, ${sim.z}`);
+          for (const other of crowd) {
+            if (other === sim) continue;
+            const gap = Math.hypot(sim.x - other.x, sim.z - other.z);
+            assert.ok(gap > 0.5, `${label}: ${gap} m between two bots at ${sim.x}, ${sim.z}`);
+          }
+        });
+      }
+    }
+  }
+});

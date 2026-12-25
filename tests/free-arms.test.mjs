@@ -102,6 +102,38 @@ describe("empty arms", () => {
     assert.ok(heights[0].every((y, i) => y > -0.3 && heights[1][i] > y), `${heights}`);
   });
 
+  test("no pose wrings an elbow or a wrist, whatever turn the hold on a gun had got to", () => {
+    const { left, right } = createArms();
+    const pose = createHumanPose();
+    const poses = {
+      hang: () => arms.hangArms(pose, 0, 0),
+      crouch: () => arms.hangArms(pose, 1, 0),
+      ...Object.fromEntries([0, 0.25, 0.5, 0.75].map((phase) => [`run ${phase}`, () => arms.swingArms(pose, steps(phase))])),
+      rise: () => arms.flyArms(pose, 1, 0, 1, 0),
+      fall: () => arms.flyArms(pose, 0, 1, 0, 0),
+      throw: () => arms.throwArms(pose, 1, 1),
+      slide: () => arms.slideArms(pose, 0.4),
+      "slide laid back": () => arms.slideArms(pose, 0.4, 1),
+    };
+    // (From the rest pose of the arms above, whose palms look to the front: a hanging arm is a quarter turn away.)
+    const twist = (q, axis) => {
+      const angle = 2 * Math.atan2(axis.dot(new THREE.Vector3(q.x, q.y, q.z)), q.w);
+      return Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) / DEG;
+    };
+    for (const [name, set] of Object.entries(poses)) {
+      set();
+      for (const [i, arm] of [left, right].entries()) {
+        for (const before of [Number.NaN, 0, 3.9, -3.9]) {
+          arm.twist.last = before;
+          arms.poseFreeArm(arm, pose.arms[i], new THREE.Quaternion(), 1);
+          const elbow = twist(arm.foreRest.clone().invert().multiply(arm.fore.quaternion), arm.foreAxis);
+          const wrist = twist(arm.hand.quaternion.clone().multiply(arm.handRest.clone().invert()), arm.foreAxis);
+          assert.ok(elbow < 90 && wrist < 90, `${name}, ${arm.side}, after ${before}: elbow ${elbow}, wrist ${wrist}`);
+        }
+      }
+    }
+  });
+
   test("a share of 0 leaves the arm alone", () => {
     const { left } = createArms();
     const before = left.upper.quaternion.clone();

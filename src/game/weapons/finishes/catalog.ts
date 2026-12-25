@@ -161,7 +161,7 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
   {
     id: "weld-bloom",
     name: "Weld Bloom",
-    description: "Bare brushed titanium with heat colours blooming from every edge.",
+    description: "Bare brushed titanium with heat colors blooming from every edge.",
     swatch: ["#a9a6a0", "#8a4f86", "#3f62a8"],
     zones: {
       shell: { pattern: "heat", base: "#a9a6a0", roughness: 0.36, metalness: 0.9, wear: 0 },

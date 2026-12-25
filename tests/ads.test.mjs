@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { gunScale, stepRaise, stepZoom, zoomAt, zoomedFov } = await loadModule("/src/game/weapons/ads.ts");
+const { gunScale, hipGunScale, stepRaise, stepZoom, zoomAt, zoomedFov } = await loadModule("/src/game/weapons/ads.ts");
 const { GUN_RULES } = await loadModule("/src/game/weapons/gun-rules.ts");
 
 const RATES = [30, 60, 144, 240];
@@ -93,4 +93,24 @@ test("the held gun has the hip's size at the hip and its sight's own with the si
     const seen = (live) => gunScale(zoomedFov(80, live), live, 43, 0.6) / tan(zoomedFov(80, live));
     assert.ok(Math.abs(seen(zoom) - seen(1)) < 1e-9);
   }
+});
+
+test("the gun keeps its size on the screen in every field of view", () => {
+  const tan = (fov) => Math.tan((fov * Math.PI) / 360);
+  for (const fov of [45, 50, 77.55, 120]) {
+    const fromHip = hipGunScale(fov, fov);
+    for (const raised of [0, 0.3, 0.8, 1]) {
+      const zoom = zoomAt(1.6, raised);
+      const inPlayers = gunScale(zoomedFov(fov, zoom), zoom, 43, raised, fromHip) / tan(zoomedFov(fov, zoom));
+      const inDefault = gunScale(zoomedFov(50, zoom), zoom, 43, raised) / tan(zoomedFov(50, zoom));
+      assert.ok(Math.abs(inPlayers / inDefault - 1) < 1e-9, `${fov}, raised ${raised}`);
+    }
+  }
+  // With the default nothing is scaled at all, also while a slide opens the view.
+  assert.equal(hipGunScale(50, 50), 1);
+  assert.equal(hipGunScale(56, 50), 1);
+  // A slide opens the view for the gun as much as it does with the default.
+  assert.ok(Math.abs(hipGunScale(76, 70) - tan(76) / tan(56)) < 1e-9);
+  // Coming from the menu the view is narrower for a moment.
+  assert.ok(Math.abs(hipGunScale(45, 110) - tan(45) / tan(50)) < 1e-9);
 });

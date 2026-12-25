@@ -443,8 +443,10 @@ export class MovementSim {
     if (wall.touching) {
       wall.nx = state.wall.nx;
       wall.nz = state.wall.nz;
-      wall.x = state.wall.x + state.vx * wall.ageS;
-      wall.z = state.wall.z + state.vz * wall.ageS;
+      // Beside him, not on from the first touch by his speed: a second wall across the way takes that at once.
+      const gap = (state.x - state.wall.x) * wall.nx + (state.z - state.wall.z) * wall.nz;
+      wall.x = state.x - wall.nx * gap;
+      wall.z = state.z - wall.nz * gap;
       wall.y = world.boxes[state.wall.box].maxY;
       wall.canClimb = !world.boxes[state.wall.box].noClimb;
       readEdge(world, state.wall.box, wall.nx, wall.nz, wall.x, wall.z, wall.edge);

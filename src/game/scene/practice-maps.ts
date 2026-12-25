@@ -65,9 +65,9 @@ const RANGE_FLOOR: WalkableSurface = { kind: 'slab', ...RANGE_WORLD_BOUNDS, y: 0
 
 export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
   id: 'range',
-  label: 'Range',
+  label: 'Target range',
   description:
-    'Practice range with the playground: bot arena and drone field.',
+    'Static dummies, with the bot range and the drone range beside them.',
   supportsStressMode: true,
   worldBounds: RANGE_WORLD_BOUNDS,
   // The player can also wade out onto the shelf on the three sea sides.

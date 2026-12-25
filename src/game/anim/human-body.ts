@@ -245,6 +245,8 @@ export class HumanBody {
       ...this.held.map(({ bone }) => bone),
     ];
     for (const arm of this.arms) {
+      // No clip turns these forearms: the first hold goes the short way round, on both bodies.
+      if (arm) arm.twist.last = 0;
       const path: THREE.Object3D[] = [];
       for (let node: THREE.Object3D | null = arm?.hand ?? null; node; node = node === model ? null : node.parent) path.unshift(node);
       for (const node of path) if (!this.armPath.includes(node)) this.armPath.push(node);

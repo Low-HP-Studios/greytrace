@@ -31,14 +31,32 @@ export function uploadOnce(gl: THREE.WebGLRenderer, texture: THREE.Texture) {
   done.add(texture);
 }
 
-/** Uploads the gun's textures, each after a `pause`: one takes a few ms. */
-export async function uploadGunTextures(
+/**
+ * A slice runs at the latest after this long: with an unlimited frame rate the
+ * browser never has a moment to spare. The largest slice takes a few ms.
+ */
+const IDLE_TIMEOUT_MS = 40;
+
+/** Resolves when the browser has a moment to spare. */
+export function whenIdle(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(() => resolve(), { timeout: IDLE_TIMEOUT_MS });
+    } else {
+      window.setTimeout(resolve, 16);
+    }
+  });
+}
+
+/** Uploads the textures of a gun or a body, each after a `pause`: one takes a few ms. `stopped`: no longer wanted. */
+export async function uploadTextures(
   gl: THREE.WebGLRenderer,
-  gun: LoadedGun,
+  root: THREE.Object3D,
   pause: Pause,
+  stopped?: () => boolean,
 ) {
   const textures = new Set<THREE.Texture>();
-  gun.hand.traverse((object) => {
+  root.traverse((object) => {
     const { material } = object as THREE.Mesh;
     for (const one of Array.isArray(material) ? material : material ? [material] : []) {
       for (const value of Object.values(one)) {
@@ -49,6 +67,7 @@ export async function uploadGunTextures(
   for (const texture of textures) {
     if (uploads.get(gl)?.has(texture)) continue;
     await pause();
+    if (stopped?.()) return;
     uploadOnce(gl, texture);
   }
 }
@@ -125,5 +144,5 @@ const nextFrame: Pause = () =>
 
 /** Gets a gun he has just picked ready to be drawn, as fast as the frames allow. */
 export async function readyPickedGun(stage: Stage, gun: LoadedGun): Promise<void> {
-  await Promise.all([uploadGunTextures(stage.gl, gun, nextFrame), compileGun(stage, gun, nextFrame)]);
+  await Promise.all([uploadTextures(stage.gl, gun.hand, nextFrame), compileGun(stage, gun, nextFrame)]);
 }

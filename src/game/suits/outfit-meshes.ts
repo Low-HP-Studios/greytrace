@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { loadGlbAsset } from "../AssetLoader";
+import { keepIfLoaded, loadGlbAsset } from "../AssetLoader";
 import { trackAssetLoad } from "../load-progress";
 import { shareGeometry } from "../weapons/finishes/gun-finish";
 import type { Outfit } from "./catalog";
@@ -18,8 +18,9 @@ import { plainBoneName, restJoint } from "./rest-pose";
 const DIR = "/assets/models/character/outfits";
 const CLOTHES = "gt-clothes";
 const HAT = "gt-hat";
-/** Of the body, by material name: what every outfit covers whole. */
+/** Of the body, by material name: what an outfit covers whole. */
 const COVERED = new Set(["cloth_base_top", "cloth_base_bottom", "skin_legs", "skin_feet"]);
+const LEGS = "skin_legs";
 
 /** One outfit, ready to be shown on this body. */
 type Shape = {
@@ -28,20 +29,19 @@ type Shape = {
   /** The arms without the skin under the sleeves. */
   arms: THREE.BufferGeometry;
   picture: THREE.Texture;
+  /** The body's own legs show, in their leggings. */
+  leggings: boolean;
 };
 
 const pictures = new Map<string, Promise<ImageBitmap | null>>();
 
 /** The normal picture, decoded beside the game; the same for both bodies. */
 function loadPicture(files: string): Promise<ImageBitmap | null> {
-  let request = pictures.get(files);
-  if (!request) {
-    const loader = new THREE.ImageBitmapLoader();
-    loader.setOptions({ imageOrientation: "none", premultiplyAlpha: "none", colorSpaceConversion: "none" });
-    request = trackAssetLoad(loader.loadAsync(`${DIR}/${files}.webp`).catch(() => null));
-    pictures.set(files, request);
-  }
-  return request;
+  const known = pictures.get(files);
+  if (known) return known;
+  const loader = new THREE.ImageBitmapLoader();
+  loader.setOptions({ imageOrientation: "none", premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  return keepIfLoaded(pictures, files, trackAssetLoad(loader.loadAsync(`${DIR}/${files}.webp`).catch(() => null)));
 }
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -115,7 +115,8 @@ function disposeShared(geometry: THREE.BufferGeometry, owner: THREE.BufferGeomet
   geometry.dispose();
 }
 
-type AddMasks = (geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton) => void;
+/** `onHead`: all of it goes with the head in first person, also what lies on the shoulders. */
+type AddMasks = (geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton, onHead?: boolean) => void;
 
 export class OutfitMeshes {
   private readonly arms: THREE.SkinnedMesh | null;
@@ -183,7 +184,7 @@ export class OutfitMeshes {
   }
 
   /**
-   * Gets an outfit ready; null if a file is missing. With `gl` its picture is
+   * Gets an outfit ready; null if a file is missing (the next call tries again). With `gl` its picture is
    * on the graphics card before this ends, in frames before the change.
    */
   async load(outfit: Outfit, gl?: THREE.WebGLRenderer): Promise<Shape | null> {
@@ -191,7 +192,7 @@ export class OutfitMeshes {
     if (!files) return null;
     const known = this.shapes.get(files);
     if (known) return known;
-    const request = this.make(files, outfit.coversTo).then(async (shape) => {
+    const request = this.make(files, outfit).then(async (shape) => {
       if (shape && gl && !this.disposed) {
         gl.initTexture(shape.picture);
         await nextFrame();
@@ -199,11 +200,10 @@ export class OutfitMeshes {
       }
       return shape;
     });
-    this.shapes.set(files, request);
-    return request;
+    return keepIfLoaded(this.shapes, files, request);
   }
 
-  private async make(files: string, coversTo: number): Promise<Shape | null> {
+  private async make(files: string, { coversTo, leggings = false }: Outfit): Promise<Shape | null> {
     // Each body has its own file; which one it is stands in the name of its mesh.
     const which = this.body[0].name.startsWith("gt_f_") ? "f" : "m";
     const [scene, image] = await Promise.all([
@@ -223,13 +223,13 @@ export class OutfitMeshes {
       return null;
     }
     this.addMasks(clothes, skeleton);
-    this.addMasks(hat, skeleton);
+    this.addMasks(hat, skeleton, true);
     const picture = new THREE.Texture(image);
     picture.flipY = false;
     picture.wrapS = picture.wrapT = THREE.RepeatWrapping;
     picture.anisotropy = 4;
     picture.needsUpdate = true;
-    return { clothes, hat, picture, arms: cutArms(this.wholeArms, skeleton, coversTo) };
+    return { clothes, hat, picture, leggings, arms: cutArms(this.wholeArms, skeleton, coversTo) };
   }
 
   /** From the next frame on; null puts the body's own clothes back. */
@@ -240,7 +240,8 @@ export class OutfitMeshes {
     this.material.normalMap = shape?.picture ?? this.flat;
     if (this.arms && this.wholeArms) this.arms.geometry = shape?.arms ?? this.wholeArms;
     for (const mesh of this.body) {
-      if (COVERED.has((mesh.material as THREE.Material).name)) mesh.visible = !shape;
+      const { name } = mesh.material as THREE.Material;
+      if (COVERED.has(name)) mesh.visible = !shape || (shape.leggings && name === LEGS);
     }
   }
 

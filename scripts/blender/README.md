@@ -23,7 +23,7 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `make_review_guns.py` | guns (art-direction review) | Generates the review guns and optics procedurally (round 1: Forge and Wren in three styles; round 2: Anvil, Viper and Kestrel in shape variants) and the optics, bakes one texture set each, runs the `export_weapon_glb.py` check and renders stills. See "Review guns". |
 | `make_finish_data.py` | guns (finishes) | Makes what the weapon finishes need from the generated guns and optics: an edge distance map per model and `zones.json`, in `public/assets/weapons/finishes/`. The GLBs are not changed. Run it again after a gun or optic is rebuilt (`--gun arc,wren` for some of them). |
 | `make_anims.py` | animations | Builds the procedural animation set (40 clips: rifle, pistol upper-body, unarmed, crouch, movement actions) for one body and exports `gt_<m\|f>_anims_<body>.glb`: armature only, one glTF animation per clip. Optional EEVEE contact sheets. See "Animations". |
-| `make_outfits.py` | outfits | Makes the player's outfits (Watch, Marshal) for both bodies: clothes and hat in one GLB per body, and one normal picture per outfit. Terminal only. See "Outfits". |
+| `make_outfits.py` | outfits | Makes the player's outfits (Watch, Marshal, Marram, Squall) for both bodies: clothes and hat in one GLB per body, and one normal picture per outfit. Terminal only. See "Outfits". |
 | `smoke_test.py` | — | Builds both MPFB bases, exports them, re-imports the GLBs and checks bones, materials, height, influences and budgets. |
 | `gt_blender.py` | — | Shared helpers; keep it next to the other scripts. |
 
@@ -101,8 +101,9 @@ blender gt_m_body.blend --background --python scripts/blender/add_base_clothes.p
 
 ## Outfits
 
-`make_outfits.py` makes the player's two whole outfits, Watch (jumper, turned-up trousers,
-knitted cap) and Marshal (range jacket, work trousers, cap and ear defenders):
+`make_outfits.py` makes the player's four whole outfits, Watch (jumper, turned-up trousers,
+knitted cap), Marshal (range jacket, work trousers, cap and ear defenders), Marram (long sun
+shirt, shorts, gaiters, cap with a neck cloth) and Squall (hooded smock with a cape, sea boots):
 `gt_<m|f>_outfit_<name>.glb`, with one skinned mesh `clothes` and one `hat`, and `<name>.webp`,
 the normal picture both bodies share. They go to `public/assets/models/character/outfits/`.
 
@@ -122,6 +123,11 @@ What the outfits are (widths, lengths, pockets, colours of the parts) is data in
 some room, joined to a tube, with folds in it. Folds of about a centimetre and more are in the
 mesh, finer ones and the knit in the picture. Pockets, pads, straps and laces are sewn onto the
 faces of the cloth (`Cloth.sew`), so they neither sink in nor come off in any pose.
+`outfits/drapes.py` makes what hangs from the head onto the shoulders, the neck cloth and the
+hood: a sheet is laid from the head to the top, settles between its neighbours and is pushed out
+of all that is worn under it. A rim that rises and falls (a hem, a cape) is a list of turns and
+metres in the specs. Marram's shorts end above the knee: the game shows the body's own legs with
+the leggings of the fitted suit under them, so the shorts must reach below the top of `skin_legs`.
 
 Zones: the red vertex colour is the zone's number divided by 8. The game gives each its colour.
 
@@ -129,15 +135,24 @@ Zones: the red vertex colour is the zone's number divided by 8. The game gives e
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | main cloth, takes the pattern | panel | trim | accent | sole | second tone | rib | inside |
 
-Weights come from the nearest place on the body, with three rules:
+Weights come from the nearest place on the body, with four rules:
 
 - A piece only listens to its own limb. A trouser leg that hears the other leg is torn out in a slide.
 - The first ring of a sleeve has the weights of the place on the trunk it is sewn to, or the
   shoulder opens when the arm goes up. What is sewn on has the weights of the cloth under it.
-- Clothes never move with the head or a hand, and a hat moves with the head only.
+- Clothes never move with the head or a hand, and a hat moves with the head only. A neck cloth and
+  a hood go over from the head through the neck to the very places of the top they lie on; in first
+  person the game takes them away whole.
+- A cape does not go along with the arm next to the neck, and goes over to it evenly from there
+  (`calm_yoke`). With the skin's own weights its seam gets teeth and its points come through the hood.
+
+Three more things keep Squall whole, on the narrow female shoulders above all: the hood ends nearer
+to the neck there, `cover` in `drapes.py` lifts it off the cape between its points too, and the
+sleeve has a row of its own right under the edge of the cape's lip. Look at a change here with the
+arms forward, looking 60 degrees down and straight up, in Sailcloth, where dark points show.
 
 Limits: 12,000 triangles with the hat, 700 KB for a GLB, 80 KB for a picture, cloth at most 6 cm
-off the body, sleeves end above the elbow and nothing goes past it. First person must keep its
+off the body (8 cm where a loose hem hangs between the legs), sleeves end above the elbow and nothing goes past it. First person must keep its
 outline, and the gun on the back has only 3 cm more room.
 
 The normal picture is for `flipY = false` and a `normalScale` of (1, 1). GLTFLoader turns the

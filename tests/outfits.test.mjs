@@ -13,6 +13,13 @@ const BODIES = { m: "base/gt_m_body_noedge.glb", f: "base/gt_f_body_swat.glb" };
 const KB = 1024;
 /** Metres above the elbow within which no sleeve may reach. */
 const SLEEVE_ENDS = 0.02;
+/** A neck cloth and a hood lie on the shoulders, so they also follow what is under them. */
+const REACHES_SHOULDERS = { marram: 0.072, squall: 0.064 };
+/** Metres from the body. The ear defenders stand off the head, and a loose hem hangs free between the legs. */
+const mostOff = (mesh, outfit, height, hips) => {
+  if (mesh === "hat") return REACHES_SHOULDERS[outfit] ?? (outfit === "marshal" ? 0.075 : 0.032);
+  return outfit in REACHES_SHOULDERS && height < hips - 0.05 ? 0.082 : 0.062;
+};
 /** Zones the suit shader knows, see scripts/blender/README.md. */
 const LAST_ZONE = 7;
 
@@ -127,6 +134,7 @@ describe("the files of the outfits", () => {
       assert.ok(triangles <= 12000, `${triangles} triangles`);
 
       const [shoulder, elbow] = ["LeftArm", "LeftForeArm"].map(glb.meshes[0].joint);
+      const [, hips] = glb.meshes[0].joint("Hips");
       const upperArm = elbow.map((value, axis) => value - shoulder[axis]);
       const armLength = Math.hypot(...upperArm);
       /** Metres from the shoulder along the arm, for both arms. */
@@ -146,7 +154,10 @@ describe("the files of the outfits", () => {
           assert.ok(Math.abs(zone - Math.round(zone)) < 0.05 && Math.round(zone) <= LAST_ZONE, `${where}: zone ${zone}`);
 
           const head = share(held, /^Head/);
-          if (mesh === "hat") assert.ok(head > 0.999, `${where}: a hat moves with the head only`);
+          if (mesh === "hat") {
+            const allowed = name in REACHES_SHOULDERS ? /^(Head|Neck|Spine|(Left|Right)(Shoulder|Arm)$)/ : /^Head/;
+            assert.ok(share(held, allowed) > 0.999, `${where}: a hat moves with the head${name in REACHES_SHOULDERS ? " and the shoulders" : " only"}`);
+          }
           else assert.ok(head === 0, `${where}: clothes do not move with the head`);
           // First person must keep its outline, and the hands their gloves.
           assert.equal(share(held, /Hand/), 0, `${where}: on the hand`);
@@ -158,9 +169,9 @@ describe("the files of the outfits", () => {
           const [left, right] = [share(held, /^Left(UpLeg|Leg|Foot|Toe)/), share(held, /^Right(UpLeg|Leg|Foot|Toe)/)];
           assert.ok(share(held, /^Hips|^Spine/) > 0 || Math.min(left, right) === 0, `${where}: on both legs`);
 
-          // To the nearest corner of the body, so a little more than to its surface. The ear defenders stand off.
+          // To the nearest corner of the body, so a little more than to its surface.
           const off = bodies[which].nearest(...at);
-          const most = mesh === "clothes" ? 0.062 : name === "marshal" ? 0.075 : 0.032;
+          const most = mostOff(mesh, name, at[1], hips);
           assert.ok(off <= most, `${where}: ${Math.round(off * 1000)} mm off the body`);
         }
       }

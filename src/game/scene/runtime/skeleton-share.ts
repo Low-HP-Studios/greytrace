@@ -16,6 +16,13 @@ function sameSkeleton(a: THREE.Skeleton, b: THREE.Skeleton) {
   return true;
 }
 
+/** Frees the bone textures of a character. Drawn again, it makes new ones. */
+export function disposeSkeletons(root: THREE.Object3D): void {
+  root.traverse((child) => {
+    (child as THREE.SkinnedMesh).skeleton?.dispose();
+  });
+}
+
 /**
  * Makes the skinned meshes of one character use one Skeleton.
  *

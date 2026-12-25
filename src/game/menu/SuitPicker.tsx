@@ -14,7 +14,18 @@ import { stepOnArrow } from "./step-on-arrow";
 import { getOutfitCards, getSheetStyle, getSuitPicture, getSuitSwatches } from "./suit-pictures";
 
 const BODIES = CHARACTER_REGISTRY.map(({ id, displayName }) => ({ id, name: displayName }));
-const HATS = [{ id: "on", name: "Hat on" }, { id: "off", name: "Hat off" }] as const;
+
+/** The switch for the hat: what an outfit has on its head may be a hood. */
+function hatOptions(name = "Hat") {
+  return [{ id: "on", name: `${name} on` }, { id: "off", name: `${name} off` }];
+}
+
+/** The outfit's line for the loadout screen, without a hat that is off. */
+function getLine({ outfit, pattern, hat }: SuitChoice): string {
+  const { line, lineBare } = getOutfit(outfit);
+  if (outfit === "fitted") return getSuitPattern(pattern).description;
+  return hat ? line : lineBare ?? line;
+}
 
 function describe({ outfit, pattern, color }: SuitChoice): string {
   const { name } = getOutfit(outfit);
@@ -27,7 +38,8 @@ function getColorStyle({ main, panel, accent }: SuitColors): CSSProperties {
   };
 }
 
-type Option = { id: string; name: string };
+/** `cardName`: a shorter name, where a card is too narrow for the whole one. */
+type Option = { id: string; name: string; cardName?: string };
 
 /** A few words to choose from, side by side. */
 function Chips<T extends Option>({ label, options, current, onPick }: {
@@ -92,12 +104,13 @@ function Swatches<T extends Option>({ kind, label, options, current, idle = fals
               aria-checked={picked}
               tabIndex={option.id === current ? 0 : -1}
               data-option={option.id}
+              aria-label={option.cardName && option.name}
               className={`gt-finish-swatch${picked ? " is-picked" : ""}`}
               onClick={() => onPick(option)}
               onPointerEnter={() => onLook(option)}
             >
               <span className="gt-finish-chip" style={getStyle(option)} aria-hidden="true" />
-              <span className="gt-finish-name">{option.name}</span>
+              <span className="gt-finish-name">{option.cardName ?? option.name}</span>
             </button>
           );
         })}
@@ -108,8 +121,10 @@ function Swatches<T extends Option>({ kind, label, options, current, idle = fals
 
 type Sheet = { key: string; url: string | null };
 
-/** A sheet of small pictures; until a new one is drawn the last one stays, unless it shows another body. */
-function useSheet(characterId: string, key: string, draw: () => Promise<string | null>): string | null {
+/**
+ * A sheet of small pictures, asked for again with every pick, in case a file was missing; until a new one is drawn the last one stays, unless it shows another body.
+ */
+function useSheet(characterId: string, key: string, picks: number, draw: () => Promise<string | null>): string | null {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -121,7 +136,7 @@ function useSheet(characterId: string, key: string, draw: () => Promise<string |
     };
     // `key` names everything `draw` goes by.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, picks]);
   return sheet?.key.startsWith(`${characterId}|`) ? sheet.url : null;
 }
 
@@ -138,6 +153,7 @@ export function SuitPicker({
   onSuitPick: (suit: SuitChoice) => void;
 }) {
   const [hovered, setHovered] = useState<SuitChoice | null>(null);
+  const [picks, setPicks] = useState(0);
   const [picture, setPicture] = useState<{ key: string; url: string | null; alt: string } | null>(null);
   const shown = hovered ?? suit;
   const { outfit, pattern, color, hat } = shown;
@@ -153,20 +169,23 @@ export function SuitPicker({
     return () => {
       cancelled = true;
     };
-  }, [characterId, color, hat, outfit, pattern]);
+    // Asked for again with every pick: kept, unless a file was missing.
+  }, [characterId, color, hat, outfit, pattern, picks]);
 
   // A cloth or a colour alone says nothing: with the T-shirt on, picking one puts on the fitted suit.
   const undressed = suit.outfit === "none";
   const dressed: SuitChoice = undressed ? { ...suit, outfit: "fitted" } : suit;
+  const worn = getOutfit(suit.outfit);
   const pick = (next: SuitChoice) => {
     setHovered(null);
+    setPicks((count) => count + 1);
     onSuitPick(next);
   };
 
   // The big picture is asked for first: these wait behind it.
-  const cards = useSheet(characterId, `${characterId}|${suit.pattern}|${suit.color}|${suit.hat}`, () =>
+  const cards = useSheet(characterId, `${characterId}|${suit.pattern}|${suit.color}|${suit.hat}`, picks, () =>
     getOutfitCards(characterId, suit));
-  const cloths = useSheet(characterId, `${characterId}|${dressed.outfit}|${suit.color}`, () =>
+  const cloths = useSheet(characterId, `${characterId}|${dressed.outfit}|${suit.color}`, picks, () =>
     getSuitSwatches(characterId, dressed));
 
   return (
@@ -184,17 +203,17 @@ export function SuitPicker({
           </div>
           <p className="gt-finish-text">
             <strong>{describe(shown)}</strong>
-            <span>{outfit === "fitted" ? getSuitPattern(pattern).description : getOutfit(outfit).line}</span>
+            <span>{getLine(shown)}</span>
           </p>
         </div>
 
         <div className="gt-suit-options" onPointerLeave={() => setHovered(null)}>
           <div className="gt-suit-switches">
             <Chips label="Body" options={BODIES} current={characterId} onPick={({ id }) => onCharacterPick(id)} />
-            {getOutfit(suit.outfit).files ? (
+            {worn.files ? (
               <Chips
-                label="Hat"
-                options={HATS}
+                label={worn.hatName ?? "Hat"}
+                options={hatOptions(worn.hatName)}
                 current={suit.hat ? "on" : "off"}
                 onPick={({ id }) => pick({ ...suit, hat: id === "on" })}
               />
@@ -221,7 +240,7 @@ export function SuitPicker({
           />
           <Swatches
             kind="color"
-            label="Colour"
+            label="Color"
             options={SUIT_COLORS}
             current={suit.color}
             idle={undressed}

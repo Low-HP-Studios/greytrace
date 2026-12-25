@@ -353,6 +353,8 @@ async function getStage(id: WeaponId): Promise<{ target: THREE.WebGLRenderer; st
   stages.delete(id);
   stages.set(id, request);
   const stage = await request;
+  // A file is missing: the next picture tries again.
+  if (!stage && stages.get(id) === request) stages.delete(id);
   // Dropped only now: the new gun has taken over the compiled shaders.
   if (stages.size > MAX_STAGES) {
     const [oldest, dropped] = stages.entries().next().value!;
@@ -410,23 +412,28 @@ async function renderSwatches(id: WeaponId): Promise<string | null> {
   return toImageUrl(target.domElement);
 }
 
-/** One picture at a time, kept by its key; null once the menu is gone. */
-export function getPicture(key: string, draw: () => Promise<string | null>): Promise<string | null> {
+/**
+ * One picture at a time, kept by its key; null once the menu is gone. Null, or one `draw` calls
+ * `forget` for because a file was missing, is not kept: it is drawn again when it is asked for again.
+ */
+export function getPicture(key: string, draw: (forget: () => void) => Promise<string | null>): Promise<string | null> {
   let request = pictures.get(key);
   if (request) {
     pictures.delete(key);
   } else {
     // One at a time through the shared renderer.
+    const forget = () => {
+      if (pictures.get(key) === drawn) pictures.delete(key);
+    };
     const drawn: Promise<string | null> = queue
-      .then(() => {
-        if (holders > 0) return draw();
-        // The menu closed first: ask again when it is back.
-        if (pictures.get(key) === drawn) pictures.delete(key);
-        return null;
-      })
+      .then(() => (holders > 0 ? draw(forget) : null))
       .catch((error: unknown) => {
         console.warn(`[Menu] Could not draw the ${key} preview`, error);
         return null;
+      })
+      .then((url) => {
+        if (url === null) forget();
+        return url;
       });
     request = drawn;
     queue = drawn;

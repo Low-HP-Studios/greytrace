@@ -8,8 +8,12 @@ function getCrosshairStyle(crosshair: CrosshairSettings) {
   // Set on the HUD element around the crosshair (hud/spread-readout.ts); the
   // preview in the settings has none and shows the closed crosshair.
   const spread = crosshair.dynamic.enabled ? "var(--ch-spread, 0)" : "0";
-  const innerGap = `max(${crosshair.innerLines.gap}, ${spread})`;
-  const outerGap = `calc(${crosshair.outerLines.gap} + max(0, ${spread} - ${crosshair.innerLines.gap}))`;
+  const innerGap = (radius: string) => `max(${crosshair.innerLines.gap}, ${radius})`;
+  const outerGap = (radius: string) =>
+    `calc(${crosshair.outerLines.gap} + max(0, ${radius} - ${crosshair.innerLines.gap}))`;
+  // In a stretched picture (GameRoot.tsx) the shots spread wider to the sides, so the lines there
+  // open further. Their own size, and the closed crosshair, stay as the player made them.
+  const spreadAcross = `${spread} * var(--picture-stretch, 1)`;
   return ({
     ["--ch-color" as string]: CROSSHAIR_COLOR_HEX[crosshair.color],
     ["--ch-outline-enabled" as string]: crosshair.outline.enabled
@@ -21,10 +25,12 @@ function getCrosshairStyle(crosshair: CrosshairSettings) {
     ["--ch-center-thickness" as string]: `${crosshair.centerDot.thickness}`,
     ["--ch-inner-length" as string]: `${crosshair.innerLines.length}`,
     ["--ch-inner-thickness" as string]: `${crosshair.innerLines.thickness}`,
-    ["--ch-inner-gap" as string]: `${innerGap}`,
+    ["--ch-inner-gap" as string]: innerGap(spread),
+    ["--ch-inner-gap-across" as string]: innerGap(spreadAcross),
     ["--ch-outer-length" as string]: `${crosshair.outerLines.length}`,
     ["--ch-outer-thickness" as string]: `${crosshair.outerLines.thickness}`,
-    ["--ch-outer-gap" as string]: `${outerGap}`,
+    ["--ch-outer-gap" as string]: outerGap(spread),
+    ["--ch-outer-gap-across" as string]: outerGap(spreadAcross),
   } as CSSProperties);
 }
 

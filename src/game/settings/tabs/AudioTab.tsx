@@ -14,7 +14,7 @@ export function AudioTab({
   return (
     <div className="menu-sections">
       <MenuSection
-        title="Volume Mixer"
+        title="Volume mixer"
         blurb="Set the mix for weapons, footsteps, hit sounds, and UI."
       >
         <VolumeSlider

@@ -74,17 +74,19 @@ export class PlayerSuit {
    * The only way to change clothes. The T-shirt and the fitted suit show from
    * the next frame on. An outfit is loaded first and until then the old clothes
    * stay on, the colours too; if a file is missing the fitted suit takes its
-   * place. Nothing is ever compiled. `gl` gets the outfit's picture ahead of
-   * the change, so no frame has to wait for it.
+   * place, and the next pick tries again. Nothing is ever compiled. `gl` gets the outfit's picture ahead of
+   * the change, so no frame has to wait for it. Resolves to whether every file was there.
    */
-  async wear(suit: SuitChoice, gl?: THREE.WebGLRenderer): Promise<void> {
+  async wear(suit: SuitChoice, gl?: THREE.WebGLRenderer): Promise<boolean> {
     const pick = ++this.pick;
     const outfit = getOutfit(suit.outfit);
     const shape = outfit.files ? await this.outfits.load(outfit, gl) : null;
-    if (pick !== this.pick) return;
+    const whole = shape !== null || !outfit.files;
+    if (pick !== this.pick) return whole;
     this.outfits.show(shape, suit.hat);
     this.backRoom = shape ? outfit.backRoom : 0;
     this.paint(suit);
+    return whole;
   }
 
   dispose(): void {

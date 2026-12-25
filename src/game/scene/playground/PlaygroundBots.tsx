@@ -21,6 +21,7 @@ import { type GtClipName, isLocomotionGtClip } from "../character-clip-set";
 import { HITBOX_DEBUG_ENABLED } from "../hitbox-debug";
 import { ClipCrossfade } from "../runtime/clip-crossfade";
 import { useTargetHitFlash } from "../target-look";
+import { useSkeletonRelease } from "../use-character-readiness";
 import {
   findProbeBone,
   findProbeJoints,
@@ -262,6 +263,7 @@ const BotActor = memo(function BotActor({
     () => (asset.model ? (SkeletonUtils.clone(asset.model) as THREE.Group) : null),
     [asset.model],
   );
+  useSkeletonRelease(character);
   useTargetHitFlash(character, asset.look, target.hitUntil);
   const handBone = useMemo(() => {
     let found: THREE.Bone | null = null;

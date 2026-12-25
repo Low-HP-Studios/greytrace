@@ -12,7 +12,7 @@
  */
 
 /** `none`: the T-shirt and shorts the body comes with. */
-export type OutfitId = "none" | "fitted" | "watch" | "marshal";
+export type OutfitId = "none" | "fitted" | "watch" | "marshal" | "marram" | "squall";
 export type SuitPatternId = "drill" | "pennant" | "soundings" | "dazzle";
 export type SuitColorId = "graphite" | "sailcloth" | "oilskin" | "bottle" | "celadon" | "dune";
 
@@ -24,19 +24,45 @@ export type Outfit = {
   name: string;
   /** One line for the loadout screen. */
   line: string;
+  /** The same with the hat off, for an outfit that has one. */
+  lineBare?: string;
   /** Its files in public/assets/models/character/outfits; null: no shape of its own, and no hat. */
   files: string | null;
   /** Metres the gun on the back hangs further out than on the bare back. */
   backRoom: number;
   /** Metres above the elbow where its sleeve ends: it hides the arm down to there. */
   coversTo: number;
+  /** For the narrow card in the menu. */
+  cardName?: string;
+  /** Shorts: the painted leggings of the fitted suit show under them. */
+  leggings?: boolean;
+  /** What the switch in the menu calls its hat, when "Hat" is not the word. */
+  hatName?: string;
 };
 
 export const OUTFITS: readonly Outfit[] = [
   { id: "none", name: "T-shirt", line: "T-shirt, shorts and bare feet.", files: null, backRoom: 0, coversTo: 0 },
-  { id: "fitted", name: "Fitted suit", line: "Close cut, with padded knees and light shoes.", files: null, backRoom: 0, coversTo: 0 },
-  { id: "watch", name: "Watch", line: "Heavy jumper, turned-up trousers and a knitted cap.", files: "watch", backRoom: 0.03, coversTo: 0.055 },
-  { id: "marshal", name: "Marshal", line: "Range vest, work trousers, cap and ear defenders.", files: "marshal", backRoom: 0.03, coversTo: 0.055 },
+  { id: "fitted", name: "Fitted suit", cardName: "Fitted", line: "Close cut, with padded knees and light shoes.", files: null, backRoom: 0, coversTo: 0 },
+  {
+    id: "watch", name: "Watch",
+    line: "Heavy jumper, turned-up trousers and a knitted cap.", lineBare: "Heavy jumper and turned-up trousers.",
+    files: "watch", backRoom: 0.03, coversTo: 0.055,
+  },
+  {
+    id: "marshal", name: "Marshal",
+    line: "Range vest, work trousers, cap and ear defenders.", lineBare: "Range vest and work trousers.",
+    files: "marshal", backRoom: 0.03, coversTo: 0.055,
+  },
+  {
+    id: "marram", name: "Marram",
+    line: "Long sun shirt, shorts, gaiters and a cap with a neck cloth.", lineBare: "Long sun shirt, shorts and gaiters.",
+    files: "marram", backRoom: 0.03, coversTo: 0.055, leggings: true,
+  },
+  {
+    id: "squall", name: "Squall",
+    line: "Hooded spray smock with a storm cape, and sea boots.", lineBare: "Spray smock with a storm cape, and sea boots.",
+    files: "squall", backRoom: 0.042, coversTo: 0.055, hatName: "Hood",
+  },
 ];
 
 export type SuitPattern = {

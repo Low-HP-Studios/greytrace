@@ -43,5 +43,5 @@ export function stepBotSpeed() {
 export function stepBotDifficulty() {
   const difficulty = cycleBotDifficulty();
   sharedAudioManager.playPlaygroundCue("option");
-  showPlaygroundToast(`Bot difficulty: ${BOT_DIFFICULTIES[difficulty].label}`);
+  showPlaygroundToast(`Bot level: ${BOT_DIFFICULTIES[difficulty].label}`);
 }

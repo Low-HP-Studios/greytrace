@@ -103,6 +103,12 @@ const RUN_LIMIT_S = 9;
 const COVER_CHOICES = 4;
 /** Moving bots start to go round each other at this distance. */
 const PASSING_GAP = 1.6;
+/** And before that, when they would meet within this time (s) nearer than this (m). */
+const MEET_S = 0.8;
+const MEET_GAP = 1;
+/** Two bodies never stand nearer than this (m), and slow down towards it (m/s for each metre left). */
+const BODY_GAP = 0.6;
+const CLOSING_RATE = 9;
 const ACTIVE_PATTERNS: ActivePattern[] = ["adad", "runline", "peek"];
 
 function rand(random: RandomSource, min: number, max: number) {
@@ -408,7 +414,19 @@ function keepApart(sim: BotSim, crowd: readonly BotSim[]) {
     const dx = sim.x - other.x;
     const dz = sim.z - other.z;
     const distance = Math.hypot(dx, dz);
-    if (distance >= PASSING_GAP || distance < 1e-3) continue;
+    if (distance < 1e-3) continue;
+    const rx = sim.vx - other.vx;
+    const rz = sim.vz - other.vz;
+    const meetS = -(dx * rx + dz * rz) / Math.max(1e-6, rx * rx + rz * rz);
+    if (meetS > 0 && meetS < MEET_S) {
+      const gap = Math.hypot(dx + rx * meetS, dz + rz * meetS);
+      if (gap < MEET_GAP) {
+        const push = (speed * (1 - gap / MEET_GAP) * (1 - meetS / MEET_S)) / distance;
+        pushX -= dz * push;
+        pushZ += dx * push;
+      }
+    }
+    if (distance >= PASSING_GAP) continue;
     const push = (speed * (1 - distance / PASSING_GAP)) / distance;
     pushX += (dx - dz) * push;
     pushZ += (dz + dx) * push;
@@ -420,6 +438,25 @@ function keepApart(sim: BotSim, crowd: readonly BotSim[]) {
   const scale = speed / Math.hypot(x, z);
   _want.x = x * scale;
   _want.z = z * scale;
+}
+
+/** Takes out of his speed what would carry him into another bot; he slides along it instead. */
+function keepOutOfOthers(sim: BotSim, crowd: readonly BotSim[]) {
+  // Twice: beside two others the second one must not push him back into the first.
+  for (let round = 0; round < 2; round += 1) {
+    for (const other of crowd) {
+      if (other === sim) continue;
+      const dx = other.x - sim.x;
+      const dz = other.z - sim.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > 2 || distance < 1e-3) continue;
+      const most = (distance - BODY_GAP) * CLOSING_RATE;
+      const over = (sim.vx * dx + sim.vz * dz) / distance - most;
+      if (over <= 0) continue;
+      sim.vx -= (dx / distance) * over;
+      sim.vz -= (dz / distance) * over;
+    }
+  }
 }
 
 /** Down behind the block. Never for long: an easier bot shows itself longer, it does not hide longer. */
@@ -552,6 +589,7 @@ function stepOnce(
   const change = el > 0 ? Math.min(1, (ACCEL * speedScale * step) / el) : 0;
   sim.vx += ex * change;
   sim.vz += ez * change;
+  keepOutOfOthers(sim, crowd);
   sim.x = Math.min(roam.maxX, Math.max(roam.minX, sim.x + sim.vx * step));
   sim.z = Math.min(roam.maxZ, Math.max(roam.minZ, sim.z + sim.vz * step));
   keepBotOut(sim);

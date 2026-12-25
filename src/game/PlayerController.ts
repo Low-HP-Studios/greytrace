@@ -6,13 +6,14 @@ import { createMoveWorld } from '../sim/movement/world';
 import { gameNow, isGameFrozen } from './game-clock';
 import { MovementDriver } from './movement-driver';
 import type { WeaponKind } from './Weapon';
-import { stepRaise, stepZoom, zoomAt, zoomedFov } from './weapons/ads';
+import { hipGunScale, stepRaise, stepZoom, zoomAt, zoomedFov } from './weapons/ads';
 import type { WeaponDefinition } from './weapons/catalog';
 import { GUN_FAMILIES } from './weapons/gun-rules';
 import { getSightView, type SightId } from './weapons/sight-choice';
 import { type RecoilKick, RecoilSpring } from './weapons/recoil-spring';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { requestStillStep, stillStep, usePlayerFrame } from './scene/runtime/range-frame';
+import { cameraRoomFor, createThirdView, ThirdCamera } from './scene/runtime/third-camera';
 import { acceptsGameInput, getSession } from './session';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
 import {
@@ -118,6 +119,8 @@ export type PlayerControllerApi = {
   getSightZoom: () => number;
   /** The zoom on screen: 1 from the hip. */
   getLiveZoom: () => number;
+  /** How much larger than life the gun is drawn with the sight down (`hipGunScale`); 1 from outside. */
+  getHipGunScale: () => number;
   isSprinting: () => boolean;
   isSprintPressed: () => boolean;
   isWalkPressed: () => boolean;
@@ -175,9 +178,6 @@ const CAMERA_ARM_LENGTH = 2.25;
 const CAMERA_ARM_LENGTH_ADS = 0.0;
 const CAMERA_ARM_LENGTH_SNIPER_ADS = 0.78;
 const CAMERA_HEIGHT_BIAS = 0.55;
-const CAMERA_ARM_PITCH_SHORTEN = 0.3;
-const CAMERA_MIN_ARM_SCALE = 0.55;
-const CAMERA_MIN_Y_ABOVE_FEET = 0.5;
 const LOOK_AT_HEIGHT = 1.2;
 const SHOULDER_OFFSET = 0.2;
 const SHOULDER_OFFSET_ADS = 0.2;
@@ -200,7 +200,6 @@ const RUN_TRANSITION_BODY_YAW_DAMP = 16;
 const ADS_BODY_YAW_DAMP = 22;
 const SHOOT_BODY_YAW_DAMP = 34;
 const SHOOT_ALIGN_WINDOW_MS = 180;
-const CAMERA_BLOCKING_MARGIN = 0.38;
 const FIRST_PERSON_CAMERA_BLOCKING_MARGIN = 0.08;
 const HEAD_TURN_DEAD_ZONE = THREE.MathUtils.degToRad(45);
 
@@ -246,7 +245,7 @@ function rayAabbIntersectEnterDistance(
   return tMin;
 }
 
-function clipThirdPersonCameraToVolumes(
+function clipFirstPersonCameraToVolumes(
   origin: THREE.Vector3,
   target: THREE.Vector3,
   volumes: readonly BlockingVolume[],
@@ -337,6 +336,8 @@ export function usePlayerController({
 }: UsePlayerControllerOptions): PlayerControllerApi {
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
+  const pictureWidth = useThree((state) => state.size.width);
+  const pictureHeight = useThree((state) => state.size.height);
   const moveWorld = useMemo(
     () => createMoveWorld({ blockingVolumes, walkableSurfaces, collisionRects, jumpPads, bounds: worldBounds, groundLevelY }),
     [blockingVolumes, walkableSurfaces, collisionRects, jumpPads, worldBounds, groundLevelY],
@@ -412,9 +413,10 @@ export function usePlayerController({
   const tempLookAtRef = useRef(new THREE.Vector3());
   const tempAimDirRef = useRef(new THREE.Vector3());
   const tempFirstPersonCameraPosRef = useRef(new THREE.Vector3());
-  const tempThirdPersonCameraPosRef = useRef(new THREE.Vector3());
+  const thirdCameraRef = useRef(new ThirdCamera());
+  const thirdViewRef = useRef(createThirdView());
+  const thirdPlaceRef = useRef(new THREE.Vector3());
   const cameraClipEyeRef = useRef(new THREE.Vector3());
-  const cameraClipOutRef = useRef(new THREE.Vector3());
   const cameraClipFirstPersonOutRef = useRef(new THREE.Vector3());
   const actionCallbackRef = useRef(onAction);
   const triggerCallbackRef = useRef(onTriggerChange);
@@ -517,6 +519,7 @@ export function usePlayerController({
       sim: mover.sim,
       teleport: (x: number, y: number, z: number, yawDeg = 0) => {
         motion.reset();
+        thirdCameraRef.current.reset();
         const yaw = THREE.MathUtils.degToRad(yawDeg);
         positionRef.current.set(x, y, z);
         velocityRef.current.set(0, 0);
@@ -598,6 +601,8 @@ export function usePlayerController({
     fovRef.current = fov;
     requestStillStep();
   }, [fov]);
+  // A wider window needs more air round the camera too.
+  useEffect(requestStillStep, [pictureWidth, pictureHeight]);
 
   useEffect(() => {
     inputEnabledRef.current = inputEnabled;
@@ -1155,13 +1160,6 @@ export function usePlayerController({
       fppCameraPos.z += -sinCurrentYaw * 0.03 * rifleADS;
     }
 
-    // Arm shortens at extreme pitch (camera comes closer when looking up/down)
-    const pitchMagnitude = Math.abs(currentPitch);
-    const armShortenFactor = Math.max(
-      CAMERA_MIN_ARM_SCALE,
-      1 - pitchMagnitude * CAMERA_ARM_PITCH_SHORTEN,
-    );
-
     if (motion.enabled || motion.busy) {
       const { frame } = motion;
       frame.position.copy(positionRef.current);
@@ -1182,7 +1180,7 @@ export function usePlayerController({
       frame.firstPerson = showsFirstPerson(firstPersonRef.current, viewT);
       frame.eyeSoft = eyeSoft;
       frame.moves = view;
-      motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, delta);
+      motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, 1 - viewT, delta);
       motion.step(cameraEnabledRef.current, delta);
     }
 
@@ -1194,27 +1192,16 @@ export function usePlayerController({
       sniperScope
         ? SHOULDER_OFFSET_SNIPER_ADS
         : SHOULDER_OFFSET_ADS;
-    const baseArmLen = THREE.MathUtils.lerp(
+    const armLen = THREE.MathUtils.lerp(
       CAMERA_ARM_LENGTH,
       armLenAdsTarget,
       adsT,
     );
-    const armLen = baseArmLen * armShortenFactor;
     const shoulder = THREE.MathUtils.lerp(
       SHOULDER_OFFSET,
       shoulderAdsTarget,
       adsT,
     );
-
-    // PUBG-style orbit: camera extends opposite to aimDir from pivot.
-    // This keeps the character head consistently near the crosshair.
-    const orbitHorizontalDist = armLen * pitchCos;
-    const orbitVerticalDist = armLen * (-Math.sin(currentPitch));
-
-    const backX = sinCurrentYaw;
-    const backZ = cosCurrentYaw;
-    const rightX = cosCurrentYaw;
-    const rightZ = -sinCurrentYaw;
 
     // Pivot = character shoulder area + height bias so head sits just below crosshair
     const pivotY =
@@ -1227,13 +1214,6 @@ export function usePlayerController({
       slideTppDip -
       landingDip * 0.5;
 
-    const tppCameraPos = tempThirdPersonCameraPosRef.current;
-    const rawCamY = pivotY + orbitVerticalDist;
-    tppCameraPos.set(
-      positionRef.current.x + orbitHorizontalDist * backX + shoulder * rightX,
-      Math.max(positionRef.current.y + CAMERA_MIN_Y_ABOVE_FEET, rawCamY),
-      positionRef.current.z + orbitHorizontalDist * backZ + shoulder * rightZ,
-    );
     // Behind the shoulder too the view goes out only as far as the peek has room, or it stands behind the wall.
     const { room } = motion.frame;
     const leanOffsetX = motion.enabled
@@ -1242,8 +1222,6 @@ export function usePlayerController({
     if (Math.abs(leanT) > 0.001) {
       fppCameraPos.x += cosCurrentYaw * leanOffsetX;
       fppCameraPos.z += -sinCurrentYaw * leanOffsetX;
-      tppCameraPos.x += cosCurrentYaw * leanOffsetX;
-      tppCameraPos.z += -sinCurrentYaw * leanOffsetX;
     }
 
     if (motion.enabled) {
@@ -1261,7 +1239,7 @@ export function usePlayerController({
       const volumes = blockingVolumesRef.current;
       const clippedFpp = cameraClipFirstPersonOutRef.current;
       if (volumes.length > 0) {
-        clipThirdPersonCameraToVolumes(
+        clipFirstPersonCameraToVolumes(
           fppClipEye,
           fppCameraPos,
           volumes,
@@ -1273,28 +1251,31 @@ export function usePlayerController({
       }
       motion.eyeSpot.copy(clippedFpp);
 
-      const clipEye = cameraClipEyeRef.current;
-      clipEye.set(
-        positionRef.current.x,
-        pivotY,
-        positionRef.current.z,
-      );
-      if (Math.abs(leanT) > 0.001) {
-        clipEye.x += cosCurrentYaw * leanOffsetX;
-        clipEye.z += -sinCurrentYaw * leanOffsetX;
-      }
-      const clippedTpp = cameraClipOutRef.current;
-      if (volumes.length > 0 && viewT < 0.995) {
-        clipThirdPersonCameraToVolumes(
-          clipEye,
-          tppCameraPos,
-          volumes,
-          CAMERA_BLOCKING_MARGIN,
-          clippedTpp,
-        );
-        camera.position.copy(clippedTpp).lerp(clippedFpp, viewT);
+      if (viewT < 1) {
+        const behind = thirdViewRef.current;
+        behind.x = positionRef.current.x;
+        behind.y = positionRef.current.y;
+        behind.z = positionRef.current.z;
+        behind.pivotY = pivotY;
+        behind.yaw = currentYaw;
+        behind.pitch = currentPitch;
+        behind.arm = armLen;
+        behind.shoulder = shoulder;
+        behind.side = leanOffsetX;
+        behind.velocityX = velocityRef.current.x;
+        behind.velocityZ = velocityRef.current.y;
+        // In a slide or over a block the keys do not turn him.
+        const free = !sliding && !goingOver && groundedRef.current;
+        behind.wishX = free ? desired.x : velocityRef.current.x;
+        behind.wishZ = free ? desired.y : velocityRef.current.y;
+        behind.fallSpeed = groundedRef.current ? 0 : verticalVelocityRef.current;
+        behind.room = cameraRoomFor(camera);
+        const behindPlace = thirdPlaceRef.current;
+        thirdCameraRef.current.place(behind, volumes, delta, behindPlace);
+        camera.position.copy(behindPlace).lerp(clippedFpp, viewT);
       } else {
-        camera.position.copy(tppCameraPos).lerp(clippedFpp, viewT);
+        thirdCameraRef.current.reset();
+        camera.position.copy(clippedFpp);
       }
 
       const zoomSteps = activeGun ? getSightView(activeGun, activeSight).adsZoom : NO_ZOOM;
@@ -1319,6 +1300,8 @@ export function usePlayerController({
         if (Math.abs(nextFov - perspectiveCamera.fov) > 0.01) {
           perspectiveCamera.fov = nextFov;
           perspectiveCamera.updateProjectionMatrix();
+          // While the range stands: once more, or a wider picture opens the wall beside the camera.
+          if (!live) requestStillStep();
         }
       }
 
@@ -1388,6 +1371,12 @@ export function usePlayerController({
     getAdsLerp: () => adsLerpRef.current,
     getSightZoom: () => sightZoomRef.current,
     getLiveZoom: () => adsZoomRef.current,
+    getHipGunScale: () => THREE.MathUtils.lerp(
+      1,
+      hipGunScale(hipFovRef.current, fovRef.current),
+      // From where V leaves the eye: before that the gun is one of the things on the range.
+      THREE.MathUtils.smoothstep(viewModeLerpRef.current, FPP_EXIT_VISUAL_THRESHOLD, 1),
+    ),
     isSprinting: () => sprintingRef.current,
     isSprintPressed: () => sprintPressedRef.current,
     isWalkPressed: () => walkPressedRef.current,
@@ -1417,6 +1406,7 @@ export function usePlayerController({
     releasePointerLock: releasePointerCapture,
     setPose: (position, yawRadians, pitchRadians = spawnPitch) => {
       motion.reset();
+      thirdCameraRef.current.reset();
       positionRef.current.copy(position);
       velocityRef.current.set(0, 0);
       desiredPlanarVelocityRef.current.set(0, 0);
@@ -1462,6 +1452,7 @@ export function usePlayerController({
     },
     teleport: (position, yawRadians, pitchRadians) => {
       motion.reset();
+      thirdCameraRef.current.reset();
       positionRef.current.copy(position);
       velocityRef.current.set(0, 0);
       desiredPlanarVelocityRef.current.set(0, 0);

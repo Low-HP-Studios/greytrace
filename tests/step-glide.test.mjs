@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { after, describe, test } from "node:test";
-import { closeLoader, loadModule } from "../scripts/load-module.mjs";
+import { describe, test } from "node:test";
+import { loadModule } from "../scripts/load-module.mjs";
 
 const THREE = await import("three");
 const { PlayerMotion } = await loadModule("/src/game/scene/runtime/player-motion.ts");
@@ -11,7 +11,6 @@ const EYE = 1.4;
 const SOFT = -0.24;
 
 describe("the glide over a step", () => {
-  after(closeLoader);
 
   test("is in the eye once, whoever has it", () => {
     const motion = new PlayerMotion();
