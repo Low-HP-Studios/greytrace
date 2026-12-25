@@ -42,7 +42,10 @@ export type CharacterFootstepSample = {
 
 export type CharacterModelResult = {
   model: THREE.Group | null;
+  /** A body is there, or could not be loaded. */
   ready: boolean;
+  /** The same for the one asked for now: while another loads, the one before stays. */
+  current: boolean;
   setAnimState: (
     state: CharacterAnimState,
     options?: CharacterAnimPlaybackOptions,
@@ -312,7 +315,9 @@ export function useCharacterModel(
   override?: CharacterModelOverride,
 ): CharacterModelResult {
   const [model, setModel] = useState<THREE.Group | null>(null);
-  const [ready, setReady] = useState(false);
+  /** The body that has loaded, or could not be: its file. */
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const wantedUrl = override?.modelUrl ?? CHARACTER_MODEL_URL;
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   // Actions are keyed by clip name and shared by the game states that map to
   // the same clip (see character-clip-set.ts).
@@ -343,21 +348,17 @@ export function useCharacterModel(
 
     (async () => {
       try {
-        const modelUrl = override?.modelUrl ?? CHARACTER_MODEL_URL;
         // A body animates only from its own gt_rig clip set; without one it
         // stays in its rest pose.
         const animationUrl = override?.animationUrl;
         const [source, SkeletonUtils, clipSet] = await Promise.all([
-          loadGlbAsset(modelUrl),
+          loadGlbAsset(wantedUrl),
           import("three/examples/jsm/utils/SkeletonUtils.js"),
           animationUrl ? loadCharacterClipSet(animationUrl) : null,
         ]);
 
         if (disposed) return;
-        if (!source) {
-          setReady(true);
-          return;
-        }
+        if (!source) return;
 
         const clone = SkeletonUtils.clone(source) as THREE.Group;
         shareCharacterSkeletons(clone);
@@ -458,7 +459,7 @@ export function useCharacterModel(
         console.warn("[Character] Model warm-up failed", error);
       } finally {
         if (!disposed) {
-          setReady(true);
+          setLoadedUrl(wantedUrl);
         }
       }
     })();
@@ -474,7 +475,7 @@ export function useCharacterModel(
       for (const material of ownedMaterials) material.dispose();
       ownedMaterials = [];
     };
-  }, [override?.modelUrl, override?.animationUrl]);
+  }, [wantedUrl, override?.animationUrl]);
 
   const setAnimState = useCallback((
     state: CharacterAnimState,
@@ -568,5 +569,5 @@ export function useCharacterModel(
     return sample;
   }, []);
 
-  return { model, ready, setAnimState, updateAnimation, releaseClips, getFootstepSample };
+  return { model, ready: loadedUrl !== null, current: loadedUrl === wantedUrl, setAnimState, updateAnimation, releaseClips, getFootstepSample };
 }

@@ -178,6 +178,16 @@ function HitFeedbackWarmup() {
   );
 }
 
+/** The same behind the menu, so nothing is left for the start of play. */
+export function HitFeedbackAhead() {
+  return (
+    <div className="hit-feedback-ahead">
+      <HitFeedbackWarmup />
+      <KillPulse />
+    </div>
+  );
+}
+
 export function HitFeedback() {
   return (
     <>
@@ -193,7 +203,7 @@ export function KillPulse() {
   const ref = useRef<HTMLDivElement | null>(null);
   const running = useRef<Animation | null>(null);
 
-  // See HitFeedbackWarmup: the pulse, too, is drawn once as play starts.
+  // See HitFeedbackWarmup: the pulse, too, is drawn once.
   useEffect(() => {
     if (warmedUp || !ref.current) return;
     const faint = { "--kill-pulse": 0.03, visibility: "visible" } as Keyframe;

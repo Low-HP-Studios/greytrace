@@ -18,6 +18,7 @@ import { dispatchRun, getRun, useRun } from "./challenges/run-store";
 import { ExperienceMenuOverlay, type MenuTab } from "./ExperienceMenuOverlay";
 import { CombatHud } from "./hud/CombatHud";
 import { useCombatHudState } from "./hud/combat-hud-state";
+import { HitFeedbackAhead } from "./hud/HitFeedback";
 import { RunHud } from "./hud/RunHud";
 import { GunRack } from "./hud/rack/GunRack";
 import { preloadRackPictures } from "./hud/rack/preload-pictures";
@@ -38,6 +39,8 @@ import {
 import { requestFullscreen, useCanResumeWithEscape } from "./session-input";
 import { registerProbeSource } from "./scene/runtime/behaviour-probe";
 import { countProbeRender } from "./scene/runtime/perf-probe";
+import { whenIdle } from "./scene/gun-readiness";
+import { isReadyForPlay, whenReadyForPlay } from "./scene/play-readiness";
 import { Scene } from "./scene/SceneCanvas";
 import {
   type MapId,
@@ -94,6 +97,9 @@ const INITIAL_PRACTICE_MAP_READY_STATE: Record<MapId, boolean> = {
   lab: true,
   saltern: true,
 };
+
+/** Play waits this long at most for what he has just picked in the menu; then the range starts without it. */
+const PLAY_WAIT_MS = 3000;
 
 function PracticeLoadingOverlay({ mapLabel }: { mapLabel: string }) {
   return (
@@ -153,6 +159,8 @@ export function GameRoot({
     Record<MapId, boolean>
   >(INITIAL_PRACTICE_MAP_READY_STATE);
   const [practiceLoading, setPracticeLoading] = useState(false);
+  /** Play was clicked, and what he has just picked is not ready yet: the menu fades out meanwhile. */
+  const [leavingMenu, setLeavingMenu] = useState(false);
   /** The area of a challenge started from the menu, until he is back there: the mode picked under Play stays his. */
   const [challengeMapId, setChallengeMapId] = useState<MapId | null>(null);
   const selectedMap = useMemo(
@@ -181,6 +189,18 @@ export function GameRoot({
   useEffect(() => {
     if (deferredAssetsEnabled) void preloadRackPictures(settings.loadout);
   }, [deferredAssetsEnabled, settings.loadout]);
+
+  // The rack and the marks of a hit are drawn once, unseen. Behind the menu it holds up nothing;
+  // in the first frames of play the graphics card would do it before the range.
+  const [hudAhead, setHudAhead] = useState(false);
+  useEffect(() => {
+    if (!deferredAssetsEnabled) return;
+    let wanted = true;
+    void whenIdle().then(() => wanted && setHudAhead(true));
+    return () => {
+      wanted = false;
+    };
+  }, [deferredAssetsEnabled]);
 
   useEffect(() => setSightLook(settings.sight), [settings.sight]);
 
@@ -253,6 +273,7 @@ export function GameRoot({
     flushSync(() => {
       setChallengeMapId(map.id === selectedMapId ? null : map.id);
       setPracticeLoading(false);
+      setLeavingMenu(false);
       setMenuSettingsOpen(false);
       beginPlay();
     });
@@ -262,7 +283,8 @@ export function GameRoot({
   // Everything the browser only grants on a click is asked for right here,
   // with no await in between: Escape and the mouse first, then fullscreen.
   const enterPractice = useCallback((map: PracticeMapDefinition) => {
-    const ready = practiceMapReady[map.id];
+    const mapReady = practiceMapReady[map.id];
+    const ready = mapReady && isReadyForPlay();
     if (ready) {
       startPracticeSession(map);
     } else {
@@ -277,8 +299,9 @@ export function GameRoot({
 
     const token = practiceEnterTokenRef.current + 1;
     practiceEnterTokenRef.current = token;
-    setPracticeLoading(true);
-    void warmPracticeMapAssets(map).finally(() => {
+    setPracticeLoading(!mapReady);
+    setLeavingMenu(mapReady);
+    void warmPracticeMapAssets(map).then(() => whenReadyForPlay(PLAY_WAIT_MS)).finally(() => {
       if (practiceEnterTokenRef.current !== token) {
         return;
       }
@@ -429,10 +452,12 @@ export function GameRoot({
         : null}
 
       {phase === "playing" ? <div className="gt-enter-fade" aria-hidden="true" /> : null}
+      {leavingMenu ? <div className="gt-leave-fade" role="status" aria-label="Starting" /> : null}
 
       {practiceLoading ? <PracticeLoadingOverlay mapLabel={selectedMap.label} /> : null}
 
-      {phase === "playing"
+      {hudAhead && phase === "menu" ? <HitFeedbackAhead /> : null}
+      {hudAhead || phase === "playing"
         ? (
           <GunRack
             open={overlay === "guns"}

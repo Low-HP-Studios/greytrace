@@ -67,6 +67,7 @@ import {
 } from "./CharacterModel";
 import { ShotEffects } from "./ShotEffects";
 import { useCharacterReadiness, useSkeletonRelease } from "./use-character-readiness";
+import { usePlayPreparation } from "./use-play-preparation";
 import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
 import { type ForcedPlan, isReload, ReloadChoreographer, standingParts, type StrokeInput } from "../weapons/reload-choreography";
@@ -458,6 +459,7 @@ export const GameplayRuntime = forwardRef<
   const {
     model: characterModel,
     ready: characterReady,
+    current: characterIsPicked,
     setAnimState: setCharacterAnim,
     updateAnimation: updateCharacterAnimation,
     releaseClips: releaseCharacterClips,
@@ -490,7 +492,7 @@ export const GameplayRuntime = forwardRef<
   const characterId = characterOverride?.id;
   const characterModelScale = characterModel?.scale.x ?? 1;
   // This gun's own model for the primary (slot A) and sidearm (slot B).
-  const guns = useLoadoutGuns(loadout, presentation.phase === "playing", frozen);
+  const guns = useLoadoutGuns(loadout, presentation.phase === "playing", frozen, sunCasts);
   const gunsRef = useRef(guns);
   gunsRef.current = guns;
   // While the range stands: a rebuilt canvas, a gun from the tuning menu, moved alignment sliders.
@@ -957,14 +959,28 @@ export const GameplayRuntime = forwardRef<
     };
   }, [characterModel]);
 
-  // After the effect above, which gives the body its shaders.
-  useCharacterReadiness(characterModel, sunCasts);
+  // After the effect above, which gives the body its shaders. Behind the menu usePlayPreparation does it.
+  const inMenu = presentation.phase === "menu";
+  useCharacterReadiness(inMenu ? null : characterModel, sunCasts);
   useSkeletonRelease(characterModel);
 
   // The body always has the shaders of every outfit, so a change compiles nothing.
+  const wornRef = useRef<Promise<unknown> | null>(null);
   useEffect(() => {
-    void fpBodyRef.current?.suit.wear(suit, gl).then(requestStillStep);
+    wornRef.current = fpBodyRef.current?.suit.wear(suit, gl).then(requestStillStep) ?? null;
   }, [characterModel, gl, suit]);
+
+  // After the effect above, which gives the body its clothes.
+  usePlayPreparation({
+    inMenu,
+    guns,
+    loadout,
+    model: characterModel,
+    modelReady: characterIsPicked,
+    suit,
+    worn: wornRef,
+    shadows: sunCasts,
+  });
 
   useEffect(() => {
     audioRef.current.setVolumes(audioVolumes);

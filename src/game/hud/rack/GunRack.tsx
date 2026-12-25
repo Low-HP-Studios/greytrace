@@ -39,8 +39,8 @@ import "./gun-rack.css";
  * until B, Esc or a click beside it. V changes the sight of the gun looked at,
  * U takes the last pick or sight back.
  *
- * It stays in the page while the player is in the range, only hidden, and is
- * drawn once unseen when play starts: the first B then costs one frame.
+ * It stays in the page, only hidden, and is drawn once unseen behind the menu:
+ * the first B then costs one frame, and the start of play none.
  */
 
 /** The unseen first drawing: this many frames, and long enough for the browser to have painted it. */

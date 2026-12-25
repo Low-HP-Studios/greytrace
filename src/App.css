@@ -670,6 +670,13 @@ code {
   height: clamp(20px, 1.55vw, 32px);
 }
 
+.hit-feedback-ahead {
+  position: absolute;
+  inset: 0;
+  z-index: 41;
+  pointer-events: none;
+}
+
 /* Not zero: the browser would skip drawing it. */
 .hit-feedback-warmup .hit-marker,
 .hit-feedback-warmup .damage-numbers-container {

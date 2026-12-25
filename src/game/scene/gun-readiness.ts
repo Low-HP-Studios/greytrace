@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { cloneWithShader } from "../weapons/finishes/gun-finish";
+import { compileInPlayLights, drawForPlay } from "./runtime/compile-for-play";
 import { WINDOW_NAME } from "./runtime/sight-glass";
 import type { LoadedGun } from "./WeaponModels";
 
@@ -12,6 +13,8 @@ export type Stage = {
   gl: THREE.WebGLRenderer;
   camera: THREE.Camera;
   scene: THREE.Scene;
+  /** Whether the sun casts shadows in play: behind the menu it does not, but the shaders are built for play. Without it: as the scene stands. */
+  shadows?: boolean;
 };
 
 /** Waits until there is time for one more slice of work. */
@@ -81,6 +84,7 @@ export async function compileAhead(
   objects: THREE.Object3D,
   camera: THREE.Camera,
   scene: THREE.Scene,
+  shadows?: boolean,
 ): Promise<void> {
   const canvas = gl.domElement;
   let onLost = () => {};
@@ -89,7 +93,10 @@ export async function compileAhead(
   });
   canvas.addEventListener("webglcontextlost", onLost);
   try {
-    await Promise.race([gl.compileAsync(objects, camera, scene), lost]);
+    const compiled = shadows === undefined
+      ? gl.compileAsync(objects, camera, scene)
+      : compileInPlayLights(gl, objects, camera, scene, shadows);
+    await Promise.race([compiled, lost]);
   } finally {
     canvas.removeEventListener("webglcontextlost", onLost);
   }
@@ -101,7 +108,7 @@ export async function compileAhead(
  * game for the rest of it. Resolves at once when they are there already.
  */
 export async function compileGun(
-  { gl, camera, scene }: Stage,
+  { gl, camera, scene, shadows }: Stage,
   gun: LoadedGun,
   pause: Pause,
 ): Promise<void> {
@@ -128,7 +135,7 @@ export async function compileGun(
   for (const objects of [gun.hand, gun.back, sides]) {
     const before = gl.info.programs?.length;
     // If this fails the shaders compile on their first draw instead.
-    compiling.push(compileAhead(gl, objects, camera, scene).catch(() => undefined));
+    compiling.push(compileAhead(gl, objects, camera, scene, shadows).catch(() => undefined));
     // Writing the text of a new shader takes a few ms too.
     if (gl.info.programs?.length !== before) await pause();
   }
@@ -168,4 +175,22 @@ const nextFrame: Pause = () =>
 /** Gets a gun he has just picked ready to be drawn, as fast as the frames allow. */
 export async function readyPickedGun(stage: Stage, gun: LoadedGun): Promise<void> {
   await Promise.all([uploadTextures(stage.gl, gun.hand, nextFrame), compileGun(stage, gun, nextFrame)]);
+}
+
+/**
+ * Behind the menu: a gun in the finish it wears, built for play and drawn unseen on both instances, in small
+ * slices. Costs nothing for a gun that has been through it.
+ */
+export async function readyGunForPlay(
+  stage: Stage & { shadows: boolean },
+  gun: LoadedGun,
+  pause: Pause,
+  stopped: () => boolean,
+): Promise<void> {
+  const { gl, scene, shadows } = stage;
+  await Promise.all([uploadTextures(gl, gun.hand, pause, stopped), compileGun(stage, gun, pause)]);
+  for (const root of [gun.hand, gun.back]) {
+    if (stopped()) return;
+    await drawForPlay(gl, root, scene, shadows, pause, stopped);
+  }
 }

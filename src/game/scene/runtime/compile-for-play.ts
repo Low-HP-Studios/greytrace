@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { WINDOW_NAME } from "./sight-glass";
 import { disposeSkeletons } from "./skeleton-share";
 
 /** Runs `work` with the renderer's shadows as they are in play. */
@@ -33,20 +34,8 @@ function withSolidMaterials<T>(object: THREE.Object3D, work: () => T): T {
   }
 }
 
-/**
- * Starts building the shaders of `object` side by side, with the shadows they
- * will have in play. The sun casts none behind the menu, and shadows are part
- * of every shader: built as they stand there, none would be used, and the
- * first frame of play would build the right ones one after another. Resolves
- * when they are ready.
- */
-export function compileForPlay(
-  gl: THREE.WebGLRenderer,
-  object: THREE.Object3D,
-  camera: THREE.Camera,
-  scene: THREE.Scene,
-  shadows: boolean,
-): Promise<unknown> {
+/** Runs `work` with the sun of `scene` casting as it does in play. */
+function withPlayLights<T>(gl: THREE.WebGLRenderer, scene: THREE.Scene, shadows: boolean, work: () => T): T {
   const suns: { light: THREE.DirectionalLight; castShadow: boolean }[] = [];
   scene.traverseVisible((child) => {
     if (!(child instanceof THREE.DirectionalLight)) return;
@@ -54,24 +43,66 @@ export function compileForPlay(
     child.castShadow = shadows;
   });
   try {
-    // It reads all of this before it returns; after that it only waits.
-    return withPlayShadows(gl, shadows, () => withSolidMaterials(object, () => gl.compileAsync(object, camera, scene)));
+    return withPlayShadows(gl, shadows, work);
   } finally {
     for (const { light, castShadow } of suns) light.castShadow = castShadow;
   }
 }
 
 /**
- * Draws a character once on a single pixel of the canvas, in lights like those of
- * `scene`: the graphics card finishes a shader, and gets the shape, only when
- * something is drawn with it. For behind the menu, where the canvas is hidden.
+ * Starts building the shaders of `objects` side by side, with the shadows they
+ * will have in play. The sun casts none behind the menu, and shadows are part
+ * of every shader: built as they stand there, none would be used, and the
+ * first frame of play would build the right ones one after another. Resolves
+ * when they are ready.
  */
-export function drawForPlay(
+export function compileInPlayLights(
   gl: THREE.WebGLRenderer,
-  character: THREE.Object3D,
+  objects: THREE.Object3D,
+  camera: THREE.Camera,
   scene: THREE.Scene,
   shadows: boolean,
-): void {
+): Promise<unknown> {
+  // It reads all of this before it returns; after that it only waits.
+  return withPlayLights(gl, scene, shadows, () => gl.compileAsync(objects, camera, scene));
+}
+
+/** The same for characters, which may still be faded out. */
+export function compileForPlay(
+  gl: THREE.WebGLRenderer,
+  object: THREE.Object3D,
+  camera: THREE.Camera,
+  scene: THREE.Scene,
+  shadows: boolean,
+): Promise<unknown> {
+  return withSolidMaterials(object, () => compileInPlayLights(gl, object, camera, scene, shadows));
+}
+
+/** What has been drawn unseen, per renderer: the shape and the material, with shadows or without. */
+const drawn = new WeakMap<THREE.WebGLRenderer, WeakMap<THREE.BufferGeometry, Set<string>>>();
+
+/** The meshes to draw, hidden ones too, but not the window of a sight: HitEffectsWarmup has that. */
+function listMeshes(object: THREE.Object3D, meshes: THREE.Mesh[] = []): THREE.Mesh[] {
+  if (object.name === WINDOW_NAME) return meshes;
+  const mesh = object as THREE.Mesh;
+  if (mesh.isMesh && !Array.isArray(mesh.material)) meshes.push(mesh);
+  for (const child of object.children) listMeshes(child, meshes);
+  return meshes;
+}
+
+const isDrawn = (gl: THREE.WebGLRenderer, { geometry, material }: THREE.Mesh, shadows: boolean) =>
+  drawn.get(gl)?.get(geometry)?.has(`${(material as THREE.Material).uuid} ${shadows}`) ?? false;
+
+function markDrawn(gl: THREE.WebGLRenderer, { geometry, material }: THREE.Mesh, shadows: boolean) {
+  let shapes = drawn.get(gl);
+  if (!shapes) drawn.set(gl, shapes = new WeakMap());
+  let looks = shapes.get(geometry);
+  if (!looks) shapes.set(geometry, looks = new Set());
+  looks.add(`${(material as THREE.Material).uuid} ${shadows}`);
+}
+
+/** A scene of its own with lights like those of `scene` in play, drawn on a single pixel of the canvas. */
+function createUnseenStage(gl: THREE.WebGLRenderer, scene: THREE.Scene, shadows: boolean) {
   const stage = new THREE.Scene();
   stage.fog = scene.fog;
   stage.environment = scene.environment;
@@ -83,28 +114,132 @@ export function drawForPlay(
     if (!(light instanceof THREE.DirectionalLight)) continue;
     light.castShadow = shadows;
     light.shadow.mapSize.set(16, 16);
+    light.position.copy(BEHIND_CAMERA).y += 5;
+    light.target.position.copy(BEHIND_CAMERA);
+    light.target.updateMatrixWorld();
+    Object.assign(light.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.1, far: 10 });
+    light.shadow.camera.updateProjectionMatrix();
   }
   stage.add(...lights);
-  character.traverse((child) => {
-    const mesh = child as THREE.SkinnedMesh;
-    if (!mesh.isSkinnedMesh) return;
-    const twin = new THREE.SkinnedMesh(mesh.geometry, mesh.material);
-    twin.bind(mesh.skeleton, mesh.bindMatrix);
-    twin.frustumCulled = false;
-    twin.castShadow = twin.receiveShadow = true;
-    stage.add(twin);
-  });
-  const viewport = gl.getViewport(new THREE.Vector4());
-  const { autoClear } = gl;
-  gl.autoClear = false;
-  gl.setViewport(0, 0, 1, 1);
+  const camera = new THREE.PerspectiveCamera();
+  const viewport = new THREE.Vector4();
+  // The shader of a shadow counts the lights of the frame before: without one it would be built for none.
+  withPlayShadows(gl, shadows, () => gl.compile(new THREE.Group(), camera, stage));
+  return {
+    draw: (object: THREE.Object3D) => {
+      const { autoClear } = gl;
+      gl.getViewport(viewport);
+      gl.autoClear = false;
+      gl.setViewport(0, 0, 1, 1);
+      stage.add(object);
+      try {
+        withPlayShadows(gl, shadows, () => gl.render(stage, camera));
+      } finally {
+        stage.remove(object);
+        gl.autoClear = autoClear;
+        gl.setViewport(viewport);
+      }
+    },
+    dispose: () => {
+      for (const light of lights) light.dispose();
+    },
+  };
+}
+
+/** In the shadow's box of the unseen stage, but not in its picture. */
+const BEHIND_CAMERA = new THREE.Vector3(0, 0, 5);
+
+const shadowsBuilt = new WeakSet<THREE.WebGLRenderer>();
+
+/**
+ * Builds the shaders of all shadows. three has one material for them and changes it from object to object,
+ * but looks for the right shader only between a character and a thing: which one it takes for a picture or a
+ * side hangs on the order in which they are drawn, and that changes with every body and gun. So all of them
+ * are built once, or one is missing in the first frame of play.
+ */
+export async function buildShadowShaders(
+  gl: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  pause: () => Promise<void>,
+  stopped: () => boolean,
+): Promise<void> {
+  if (shadowsBuilt.has(gl)) return;
+  const geometry = new THREE.PlaneGeometry();
+  const { count } = geometry.getAttribute("position");
+  geometry.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(new Uint16Array(count * 4), 4));
+  geometry.setAttribute("skinWeight", new THREE.Float32BufferAttribute(new Float32Array(count * 4), 4));
+  const picture = new THREE.Texture();
+  const material = new THREE.MeshBasicMaterial();
+  const bone = new THREE.Bone();
+  const skeleton = new THREE.Skeleton([bone]);
+  const thing = new THREE.Mesh(geometry, material);
+  const character = new THREE.SkinnedMesh(geometry, material);
+  character.bind(skeleton);
+  character.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+  const stage = createUnseenStage(gl, scene, true);
   try {
-    withPlayShadows(gl, shadows, () => withSolidMaterials(character, () => gl.render(stage, new THREE.PerspectiveCamera())));
+    for (const map of [null, picture]) {
+      for (const side of [THREE.BackSide, THREE.DoubleSide, THREE.FrontSide]) {
+        Object.assign(material, { map, shadowSide: side });
+        for (const mesh of [thing, character]) {
+          await pause();
+          if (stopped()) return;
+          mesh.position.copy(BEHIND_CAMERA);
+          mesh.castShadow = true;
+          stage.draw(mesh);
+        }
+      }
+    }
+    shadowsBuilt.add(gl);
   } finally {
-    gl.autoClear = autoClear;
-    gl.setViewport(viewport);
-    for (const light of lights) light.dispose();
-    // Its bones get their texture back with the first real frame.
-    disposeSkeletons(character);
+    stage.dispose();
+    skeleton.dispose();
+    material.dispose();
+    geometry.dispose();
   }
 }
+
+/**
+ * Draws objects once on a single pixel of the canvas, in lights like those of
+ * `scene`: the graphics card finishes a shader, and gets the shape, only when
+ * something is drawn with it. Only for behind the menu, where the canvas is
+ * hidden. One mesh at a time, each after a `pause`, and none twice: the first
+ * draw of a shader can take 50 ms. What is hidden comes too: another sight may
+ * be put on. `stopped`: no longer wanted.
+ */
+export async function drawForPlay(
+  gl: THREE.WebGLRenderer,
+  root: THREE.Object3D,
+  scene: THREE.Scene,
+  shadows: boolean,
+  pause: () => Promise<void>,
+  stopped: () => boolean,
+): Promise<void> {
+  const waiting = listMeshes(root).filter((mesh) => !isDrawn(gl, mesh, shadows));
+  if (waiting.length === 0) return;
+  const stage = createUnseenStage(gl, scene, shadows);
+  try {
+    for (const mesh of waiting) {
+      await pause();
+      if (stopped()) return;
+      const { geometry, material, skeleton, bindMatrix, isSkinnedMesh } = mesh as THREE.SkinnedMesh;
+      const twin = isSkinnedMesh ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material);
+      if (isSkinnedMesh) (twin as THREE.SkinnedMesh).bind(skeleton, bindMatrix);
+      twin.frustumCulled = false;
+      // A character casts none while it stands outside the shadow's box, as behind the menu (SunLight.tsx).
+      twin.castShadow = mesh.castShadow || isSkinnedMesh;
+      twin.receiveShadow = true;
+      if (isSkinnedMesh) withSolidMaterials(twin, () => stage.draw(twin));
+      else stage.draw(twin);
+      markDrawn(gl, mesh, shadows);
+    }
+  } finally {
+    stage.dispose();
+    // Its bones get their texture back with the first real frame.
+    disposeSkeletons(root);
+  }
+}
+
+/** Whether all of it has been drawn unseen, so its first frame in play costs nothing. */
+export const isDrawnForPlay = (gl: THREE.WebGLRenderer, root: THREE.Object3D, shadows: boolean) =>
+  listMeshes(root).every((mesh) => isDrawn(gl, mesh, shadows));

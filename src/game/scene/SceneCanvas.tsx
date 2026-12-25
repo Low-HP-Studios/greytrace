@@ -507,7 +507,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       <GunPreparation
         enabled={deferredAssetsEnabled}
         playing={isPlaying}
-        shadows={sunShadows}
+        shadows={settings.shadows}
         loadout={settings.loadout}
       />
       <PerfProbe />

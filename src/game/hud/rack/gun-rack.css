@@ -39,7 +39,7 @@
   cursor: default;
 }
 
-/* Drawn once, unseen, when play starts: the first B then costs nothing. */
+/* Drawn once, unseen, behind the menu: the first B then costs nothing. */
 .gt-rack.is-warming {
   visibility: visible;
   opacity: 0.01;
