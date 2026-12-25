@@ -188,6 +188,7 @@ const LANDS_IN = 0.035;
 const SLIDE_ENDS_IN = 0.1;
 /** In a running jump the body leans on into the way it goes. */
 const AIR_LEAN = 6 * DEG;
+const AIR_RUN_SECONDS = 0.06;
 const PEEK_FREE = 3 * DEG;
 /** With a pistol the chest carries the barrel: it folds less. */
 const PISTOL_FOLD = 0.5;
@@ -259,6 +260,8 @@ export class HumanMotion {
   private readonly stride = createEased();
   private readonly walk = createEased();
   private readonly slideYaw = createEased();
+  /** How much of a run the body still has in the air (0-1). */
+  private readonly airRun = createEased();
   private readonly blend = new PoseBlend();
   private readonly wasPlanted: [boolean, boolean] = [false, false];
   private readonly lifted: [boolean, boolean] = [false, false];
@@ -729,7 +732,9 @@ export class HumanMotion {
     if (begins || this.fresh) air.begin(this.leadingFoot(was), input.verticalSpeed);
     air.update(input.verticalSpeed);
     this.fall = Math.max(0, -input.verticalSpeed);
-    const running = Air.running(speed);
+    // A wall takes all of the speed in one frame, the body does not stop its run as fast.
+    if (begins || this.fresh) setEased(this.airRun, Air.running(speed));
+    const running = easeTowards(this.airRun, Air.running(speed), AIR_RUN_SECONDS, dt);
     this.standTrunk(input, input.crouch, pose);
     pose.hips.yaw = lerp(pose.hips.yaw, heading.hipYaw - PEEK_FREE * input.lean, running);
     pose.chest.yaw = lerp(pose.chest.yaw, heading.chestYaw, running);

@@ -152,6 +152,13 @@ The motion owns hips, spine, neck and head.
   the spot to the hips alone. The old chest untwist and head counter-turn (`pistolTwist`)
   must be off.
 - No other lean, look or peek rotation on the spine: `lean` and `aimPitch` are in the pose.
+- A change of the way in the air leans the whole body into it, with a gun too (`AIR_BANK`, at
+  most `MOST_AIR_BANK`; half on the chest with a pistol). `airLean` is its part to the left;
+  `PlayerMotion` rolls the view with it by less than a degree. It comes from the velocity alone,
+  and is left out while a parkour pose is on: walls and edges have poses of their own.
+- `ParkourCue.thrown` is the push off a ledge (0-1, a short pulse): one knee up, the other leg
+  straight behind, empty arms thrown up (`throwArms`). A held gun only sinks and comes back
+  (`GUN_HEAVE`, in `PlayerMotion.gunStep`): its barrel stays on the aim.
 - Recoil belongs on the gun and the arms.
 
 ## Reset

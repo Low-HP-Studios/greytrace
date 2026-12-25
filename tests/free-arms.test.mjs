@@ -72,6 +72,22 @@ describe("empty arms", () => {
     assert.ok(front.z > 0.2 && back.z < -0.2 && back.y < -0.2, `${front.z} ${back.z} ${back.y}`);
   });
 
+  test("a throw off a ledge swings both hands up and ahead, a little higher in first person so they are seen", () => {
+    const { left, right } = createArms();
+    const heights = [false, true].map((firstPerson) => {
+      const pose = createHumanPose();
+      arms.hangArms(pose, 0, 0);
+      arms.throwArms(pose, 1, firstPerson);
+      return [left, right].map((arm, i) => {
+        arms.poseFreeArm(arm, pose.arms[i], new THREE.Quaternion(), 1);
+        const hand = at(arm.hand).sub(at(arm.upper));
+        assert.ok(hand.z > 0.2, `${hand.z}`);
+        return hand.y;
+      });
+    });
+    assert.ok(heights[0].every((y, i) => y > -0.3 && heights[1][i] > y), `${heights}`);
+  });
+
   test("a share of 0 leaves the arm alone", () => {
     const { left } = createArms();
     const before = left.upper.quaternion.clone();
