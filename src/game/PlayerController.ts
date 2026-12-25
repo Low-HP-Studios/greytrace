@@ -6,7 +6,7 @@ import { createMoveWorld } from '../sim/movement/world';
 import { gameNow, isGameFrozen } from './game-clock';
 import { MovementDriver } from './movement-driver';
 import type { WeaponKind } from './Weapon';
-import { stepRaise, stepZoom, zoomAt, zoomedFov } from './weapons/ads';
+import { hipGunScale, stepRaise, stepZoom, zoomAt, zoomedFov } from './weapons/ads';
 import type { WeaponDefinition } from './weapons/catalog';
 import { GUN_FAMILIES } from './weapons/gun-rules';
 import { getSightView, type SightId } from './weapons/sight-choice';
@@ -118,6 +118,8 @@ export type PlayerControllerApi = {
   getSightZoom: () => number;
   /** The zoom on screen: 1 from the hip. */
   getLiveZoom: () => number;
+  /** How much larger than life the gun is drawn with the sight down (`hipGunScale`); 1 from outside. */
+  getHipGunScale: () => number;
   isSprinting: () => boolean;
   isSprintPressed: () => boolean;
   isWalkPressed: () => boolean;
@@ -1388,6 +1390,12 @@ export function usePlayerController({
     getAdsLerp: () => adsLerpRef.current,
     getSightZoom: () => sightZoomRef.current,
     getLiveZoom: () => adsZoomRef.current,
+    getHipGunScale: () => THREE.MathUtils.lerp(
+      1,
+      hipGunScale(hipFovRef.current, fovRef.current),
+      // From where V leaves the eye: before that the gun is one of the things on the range.
+      THREE.MathUtils.smoothstep(viewModeLerpRef.current, FPP_EXIT_VISUAL_THRESHOLD, 1),
+    ),
     isSprinting: () => sprintingRef.current,
     isSprintPressed: () => sprintPressedRef.current,
     isWalkPressed: () => walkPressedRef.current,

@@ -35,6 +35,7 @@ import {
 import { CROSSHAIR_COLOR_HEX } from "./crosshair-colors";
 import { SIGHT_COLOR_HEX } from "./sight-colors";
 import { readTargetColor } from "./target-colors";
+import { DEFAULT_FOV, FOV_LIMITS, readPictureShape } from "./view-size";
 import {
   DEFAULT_WEAPON_LOADOUT,
   PRIMARY_WEAPON_IDS,
@@ -150,7 +151,7 @@ function migrateAdsMultiplier(
     return DEFAULT_AIM_SENSITIVITY_SETTINGS[key];
   }
   const halfTan = (fov: number) => Math.tan((fov * Math.PI) / 360);
-  const hip = readClampedNumber(hipFov, 45, 120, 50);
+  const hip = readClampedNumber(hipFov, FOV_LIMITS.min, FOV_LIMITS.max, DEFAULT_FOV);
   return Math.round(value * (halfTan(hip) / halfTan(old.fov)) * 100) / 100;
 }
 
@@ -177,7 +178,8 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   crouchMode: DEFAULT_CROUCH_MODE,
   characterMotion: DEFAULT_CHARACTER_MOTION,
   missRing: true,
-  fov: 50,
+  fov: DEFAULT_FOV,
+  pictureShape: "screen",
   weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
   crosshair: cloneDefaultCrosshairSettings(),
   sight: { ...DEFAULT_SIGHT_SETTINGS },
@@ -465,7 +467,9 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         settings.showR3fPerf,
         defaults.settings.showR3fPerf,
       ),
-      fov: readClampedNumber(settings.fov, 45, 120, defaults.settings.fov),
+      fov: readClampedNumber(settings.fov, FOV_LIMITS.min, FOV_LIMITS.max, defaults.settings.fov),
+      // Saves from before this setting: the picture fills the window as it did.
+      pictureShape: readPictureShape(settings.pictureShape),
       // Saves from before this setting get the default colour.
       targetColor: readTargetColor(
         settings.targetColor,

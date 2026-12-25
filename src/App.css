@@ -156,6 +156,12 @@ code {
   z-index: 0;
 }
 
+/* The last picture fills the place until the canvas has measured itself again. */
+.game-canvas canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+
 .app-shell.phase-menu .game-canvas {
   visibility: hidden;
 }
@@ -302,9 +308,11 @@ code {
   --ch-inner-length: 9;
   --ch-inner-thickness: 2;
   --ch-inner-gap: 6;
+  --ch-inner-gap-across: 6;
   --ch-outer-length: 7;
   --ch-outer-thickness: 2;
   --ch-outer-gap: 13;
+  --ch-outer-gap-across: 13;
 }
 
 /* Fades out as the sight takes over (hud/spread-readout.ts). */
@@ -385,11 +393,11 @@ code {
 }
 
 .crosshair-lines.inner .line.left {
-  left: calc(var(--ch-inner-gap) * -1px - var(--ch-inner-length) * 1px);
+  left: calc(var(--ch-inner-gap-across) * -1px - var(--ch-inner-length) * 1px);
 }
 
 .crosshair-lines.inner .line.right {
-  left: calc(var(--ch-inner-gap) * 1px);
+  left: calc(var(--ch-inner-gap-across) * 1px);
 }
 
 .crosshair-lines.outer .line.top,
@@ -417,11 +425,11 @@ code {
 }
 
 .crosshair-lines.outer .line.left {
-  left: calc(var(--ch-outer-gap) * -1px - var(--ch-outer-length) * 1px);
+  left: calc(var(--ch-outer-gap-across) * -1px - var(--ch-outer-length) * 1px);
 }
 
 .crosshair-lines.outer .line.right {
-  left: calc(var(--ch-outer-gap) * 1px);
+  left: calc(var(--ch-outer-gap-across) * 1px);
 }
 
 /* Bolt cycle (hud/RechamberRing.tsx). Plain strokes: a masked gradient here
@@ -936,6 +944,12 @@ code {
   font-size: 12px;
   line-height: 1.45;
   margin-top: 0;
+}
+
+.picture-size {
+  display: block;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
 }
 
 .switch-shell {

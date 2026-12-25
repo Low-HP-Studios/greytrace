@@ -2387,6 +2387,7 @@ export const GameplayRuntime = forwardRef<
       controller.getLiveZoom(),
       displayedGun ? getSightView(getWeapon(displayedGun.id), displayedGun.sight).adsGunFov : fov,
       sightRaised,
+      firstPerson ? controller.getHipGunScale() : 1,
     );
     sightWindow.step(
       displayedGun,
