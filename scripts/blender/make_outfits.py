@@ -305,19 +305,21 @@ class Outfit:
             rings.radii[i] = radii[i] + np.maximum(straight - radii[i], 0) * share
 
     def sew_on(self, ring):
-        """Lays a ring just inside the trunk. It gets the weights of the very place it lies on, so the seam
-        cannot open however the arm is held."""
+        """Lays a ring just inside the trunk, and one deeper in. They get the weights of the very place they lie
+        on, so the seam cannot open however the arm is held."""
         trunk = np.array(self.clothes.points[: self.trunk.max() + 1])
         weights, tree = self.weights[0], tree_of(trunk, self.trunk)
-        places, sewn = [], []
+        places, deeper, sewn = [], [], []
         for point in ring:
             hit, normal, index, _ = tree.find_nearest(Vector(point))
             hit, normal, corners = np.array(hit), np.array(normal), self.trunk[index]
             shares = np.linalg.lstsq(np.vstack([trunk[corners].T, np.ones(3)]), np.append(hit, 1), rcond=None)[0]
             outwards = normal @ (hit - np.array([0, 0.03, hit[2]])) > 0
-            places.append(hit - (normal if outwards else -normal) * 0.003)
+            inwards = -normal if outwards else normal
+            places.append(hit + inwards * 0.003)
+            deeper.append(hit + inwards * 0.016)
             sewn.append(np.maximum(shares, 0) @ weights[corners])
-        return np.array(places), np.array(sewn)
+        return np.array(places), np.array(deeper), np.array(sewn)
 
     def close_shoulders(self, tube):
         """The trunk ends where the sleeve starts, and lies no higher than the sleeve there. Otherwise its edge
@@ -460,7 +462,7 @@ class Outfit:
         rows = np.interp(x_rows, steps, tube.rings)
         along = tube.metres(rows)
         points = cloth.at(rows, np.broadcast_to(phis, rows.shape))
-        points[0], sewn = self.sew_on(points[0])
+        points[0], deeper, sewn = self.sew_on(points[0])
         near = body.weights_at(points[1], drop=("Head", "ForeArm", "Hand"))
         count = len(lines)
 
@@ -471,12 +473,16 @@ class Outfit:
 
         base = len(mesh.points)
         mesh.grid(points, zone, uv_rows("sleeve", phis, along, length), closed=True, flip=tube.inside_out)
+        # A strip tucked into the trunk: the sleeve's edge is straight from point to point, the trunk is not.
+        tuck = len(mesh.points) - base
+        mesh.grid(np.array([deeper, points[0]]), ZONE["panel"], closed=True, flip=tube.inside_out)
         cloth.band(mesh, ((tube.count - 1, 0), (tube.count - 1, -0.002), (tube.count - 4, -0.004)), phis, ZONE["inside"])
         if tight:
             piping = np.interp(end - cuff + np.array([-0.004, -0.003, 0.001, 0.002]), steps, tube.rings)
             cloth.band(mesh, list(zip(piping, (-0.001, 0.0025, 0.0025, -0.001))), phis, ZONE["accent"])
         weights = mesh.weights(body, base, only=("Shoulder", side + "Arm", side + "ForeArm", "Spine2"))
         weights[:cols] = sewn
+        weights[tuck : tuck + 2 * cols] = np.vstack([sewn, sewn])
         weights[cols : 2 * cols] = 0.5 * near + 0.5 * weights[cols : 2 * cols]
         self.weights.append(weights)
         if sign > 0:
