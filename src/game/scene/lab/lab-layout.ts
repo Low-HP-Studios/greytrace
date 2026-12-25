@@ -78,8 +78,8 @@ export type SignKey = keyof Pick<ControlBindings,
 const zone = (minX: number, maxX: number, minZ = 12, maxZ = STREET_Z): Rect => ({ minX, maxX, minZ, maxZ });
 
 const courseGoals = () => {
-  const [good, better, best] = LAB_COURSE.goalsS;
-  return `${good} s.  Better: ${better} s.  Best: ${best} s`;
+  const [good, better, top] = LAB_COURSE.goalsS;
+  return `${good} s.  Better: ${better} s.  Top: ${top} s`;
 };
 
 export const LAB_STOPS: readonly LabStop[] = [
