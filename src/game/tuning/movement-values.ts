@@ -430,10 +430,10 @@ export const MOVEMENT_TAB: TuningTab = {
           ...PERCENT, min: 80, max: 150, live: () => speed(sprint() * live.kickMaxShare),
         }),
         one("liftPlain", 1, {
-          name: "Height", hint: "How far a wall jump lifts you over the place you touched.", unit: "m", min: 0.4, max: 1.8, step: 0.05,
+          name: "Height", hint: "How far a wall jump lifts you over the place you touched. Above 1.5 m you can get onto the high covers.", unit: "m", min: 0.4, max: 1.8, step: 0.05,
         }),
         one("liftCrouch", 1, {
-          name: "Height with crouch", hint: "The same with C held or just pressed: higher and a little slower.",
+          name: "Height with crouch", hint: "The same with C held or just pressed: higher and a little slower. Above 1.4 m you can get onto the high covers.",
           unit: "m", min: 0.4, max: 2.2, step: 0.05,
         }),
         {
