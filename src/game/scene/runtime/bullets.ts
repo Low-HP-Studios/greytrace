@@ -35,6 +35,12 @@ import {
 const CAPACITY = 64;
 /** A bullet into the sky is given up this far from the muzzle. */
 const LONGEST_FLIGHT = 170;
+/**
+ * A target comes back within a frame, and React shows it only after that one is
+ * drawn. Its bones lie there dead until the next is drawn too, so the second
+ * step after it came back is the first that can hit it.
+ */
+const STEPS_TO_STAND_UP = 2;
 /** A map surface closer than this to the aim point does not stand in the muzzle's way. */
 const MUZZLE_BLOCK_MARGIN = 0.05;
 
@@ -318,13 +324,12 @@ export class BulletPool {
     this.inAir = kept;
     if (this.passer) this.showMiss(this.passer, nowMs);
 
-    // What is alive now is drawn alive in this frame: from the next one on its
-    // body can be hit. A target that has just come back still lies there dead.
     const targets = this.host.getTargets();
     for (let i = 0; i < targets.length; i += 1) {
-      if (targets[i].disabled) continue;
       const handle = this.host.getHandle(targets[i].id);
-      if (handle?.root.visible) handle.aliveStep = this.stepNo;
+      if (!handle) continue;
+      if (targets[i].disabled || !handle.root.visible) handle.aliveFrom = undefined;
+      else handle.aliveFrom ??= this.stepNo;
     }
     this.stepNo += 1;
     this.lastMs = nowMs;
@@ -376,7 +381,8 @@ export class BulletPool {
   private handleOf(target: TargetState): TargetVisualHandle | null {
     if (target.disabled) return null;
     const handle = this.host.getHandle(target.id);
-    return handle && handle.root.visible && handle.aliveStep === this.stepNo - 1 ? handle : null;
+    if (!handle?.root.visible || handle.aliveFrom === undefined) return null;
+    return this.stepNo - handle.aliveFrom >= STEPS_TO_STAND_UP ? handle : null;
   }
 
   /** How far through this frame's time a moment is, 0 to 1. */

@@ -22,8 +22,9 @@ import {
  * Everything a shot shows: muzzle flash, the bullet's trail, impact, bullet mark
  * and miss ring. The gameplay loop calls these as shots are fired and as bullets
  * land (bullets.ts), and `update` once per frame after them, so an effect is on
- * screen in the frame of what caused it. All of it lives in fixed pools (shot-fx/), drawn by ShotEffects.tsx; a shot creates no
- * objects, no React state and no shaders.
+ * screen in the frame of what caused it. All of it lives in fixed pools
+ * (shot-fx/), drawn by ShotEffects.tsx; a shot creates no objects, no React
+ * state and no shaders.
  */
 
 const pools = [tracers.ring, impactParticles.ring, bulletMarks.ring];

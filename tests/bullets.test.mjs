@@ -39,6 +39,8 @@ function createRange({ walls = [] } = {}) {
       middle: drawn,
       drawn,
       path,
+      // It has stood there for a while.
+      aliveFrom: 0,
       raycast(ray, max, out) {
         const t = rayBall(ray.origin, ray.direction, drawn, radius);
         if (t < 0 || t > max) return false;
@@ -396,9 +398,13 @@ test("a target that is just back is not hit where it lay", () => {
   const { target } = range.add("bot", { path: () => v3(0, 1.6, -3) });
   target.disabled = true;
   run(range, 3);
-  target.disabled = false;
+  // The store brings it back within a frame, which React answers only after that one is drawn.
+  range.frame(16, () => {
+    target.disabled = false;
+    range.shoot(EYE, AHEAD);
+  });
   range.frame(16, () => range.shoot(EYE, AHEAD));
-  assert.equal(range.hits.length, 0, "drawn dead until this frame");
+  assert.equal(range.hits.length, 0, "its bones are as last drawn: dead");
   range.frame(16, () => range.shoot(EYE, AHEAD));
   assert.equal(range.hits.length, 1);
 });

@@ -66,8 +66,8 @@ export type TargetVisualHandle = {
   moved?: THREE.Vector3;
   /** Middle of a target without a standing body (drones), as last drawn. */
   middle?: THREE.Vector3;
-  /** Written by the bullets: the last of their steps after which it stood there alive. */
-  aliveStep?: number;
+  /** Written by the bullets: the first of their steps that found it alive; undefined while it is not. */
+  aliveFrom?: number;
 };
 
 export type TargetVisualRegistryRef = MutableRefObject<
