@@ -151,6 +151,7 @@ import {
 } from "./runtime/weapon-stance";
 import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
 import { beginIkCorrections } from "./runtime/ik-corrections";
+import { ClassicArms } from "./runtime/classic-arms";
 import { GripFingers } from "./runtime/grip-fingers";
 import { isShoulderedStance } from "../weapons/stances";
 import { SightWindow } from "./runtime/sight-glass";
@@ -609,6 +610,7 @@ export const GameplayRuntime = forwardRef<
   const thighHolsterAttachRef = useRef<BackWeaponPose | null>(null);
   const stanceSkeletonRef = useRef<StanceSkeleton | null>(null);
   const gripFingersRef = useRef<GripFingers | null>(null);
+  const classicArmsRef = useRef<ClassicArms | null>(null);
   // Smoothed stance blends: pistol aim and sprint, the pistol's chest
   // twist correction, and the arm IK weights.
   const stanceBlendRef = useRef({
@@ -896,6 +898,7 @@ export const GameplayRuntime = forwardRef<
       : null;
     stanceSkeletonRef.current = stanceSkeleton;
     gripFingersRef.current = stanceSkeleton && new GripFingers(characterModel, stanceSkeleton.grips);
+    classicArmsRef.current = stanceSkeleton && new ClassicArms(characterModel, stanceSkeleton);
     thighHolsterAttachRef.current = stanceSkeleton?.thigh
       ? createThighHolsterAttach(characterModel, stanceSkeleton.thigh)
       : null;
@@ -2315,7 +2318,8 @@ export const GameplayRuntime = forwardRef<
           computePistolPose(
             stanceSkeleton,
             presentation.phase === "playing" ? camera.quaternion : null,
-            stanceBlend.aim,
+            // Eased: the first shot out of a sprint does not throw the gun up in one frame.
+            THREE.MathUtils.smoothstep(stanceBlend.aim, 0, 1),
             stanceBlend.sprint,
             characterModelScale,
             _pistolPose.position,
@@ -2722,7 +2726,14 @@ export const GameplayRuntime = forwardRef<
         stanceBlend.right = 1;
         stanceBlend.left = 1;
         gripFingersRef.current?.loose(parkour.handShare, playerMotion.dash, 1 - playerMotion.keptShare, clampedDelta);
-      } else gripFingersRef.current?.release();
+      } else {
+        // On Classic some clips hold a rifle that is not there.
+        const own = displayedGun || motionPosing
+          ? 0
+          : classicArmsRef.current?.update(controller, presentation.phase === "playing", clampedDelta) ?? 0;
+        if (own > 0) gripFingersRef.current?.loose(0, 0, own, clampedDelta);
+        else gripFingersRef.current?.release();
+      }
     }
 
     if (shots.length > 0) {

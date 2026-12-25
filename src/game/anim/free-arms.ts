@@ -4,6 +4,8 @@ import type { FingerBends } from "../weapons/reloads/finger-shapes";
 import type { ArmPose, HumanPose } from "./human-pose";
 import { smoothstep } from "./ease";
 
+type Arms = Pick<HumanPose, "arms">;
+
 /**
  * The arms of a body with nothing in its hands, as joint angles from the chest:
  * hanging, swinging with the steps, out for balance in the air, one back to the
@@ -58,7 +60,7 @@ function put(arm: ArmPose, from: ArmPose, share: number): void {
 }
 
 /** Standing, crouched or not. `breath` -1 to 1. */
-export function hangArms(pose: HumanPose, crouch: number, breath: number): void {
+export function hangArms(pose: Arms, crouch: number, breath: number): void {
   for (const arm of pose.arms) {
     put(arm, HANG, 1);
     put(arm, LOW, smoothstep(crouch));
@@ -70,7 +72,7 @@ export function hangArms(pose: HumanPose, crouch: number, breath: number): void 
 export type SwingInput = { phase: number; way: 1 | -1; sideways: number; walk: number; dash: number; crouch: number; firstPerson: boolean };
 
 /** Each arm goes with the other side's leg. */
-export function swingArms(pose: HumanPose, steps: SwingInput): void {
+export function swingArms(pose: Arms, steps: SwingInput): void {
   const beat = -Math.cos(TAU * (steps.phase - ARM_LAG)) * steps.way;
   const wide = 1 - 0.45 * steps.sideways;
   for (let i = 0; i < 2; i += 1) {
@@ -95,7 +97,7 @@ const ORDER = [1, 0, 2, 3] as const;
 const _arm: ArmPose = { swing: 0, out: 0, turn: 0, bend: 0, palm: 0 };
 
 /** Off the ground: `up` 1 rising to 0 falling; out of a run the arm across from the leg in front (`lead`) stays ahead. */
-export function flyArms(pose: HumanPose, up: number, brace: number, running: number, lead: 0 | 1): void {
+export function flyArms(pose: Arms, up: number, brace: number, running: number, lead: 0 | 1): void {
   for (let i = 0; i < 2; i += 1) {
     const arm = pose.arms[i];
     put(arm, FALL, 1);
@@ -107,7 +109,7 @@ export function flyArms(pose: HumanPose, up: number, brace: number, running: num
   }
 }
 
-export function slideArms(pose: HumanPose, seconds: number): void {
+export function slideArms(pose: Arms, seconds: number): void {
   // Loose: the ground shakes them a little.
   const shake = Math.sin(seconds * 23) * Math.exp(-seconds * 1.2);
   for (let i = 0; i < 2; i += 1) {
