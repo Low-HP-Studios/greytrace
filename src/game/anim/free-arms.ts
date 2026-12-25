@@ -32,6 +32,9 @@ const THROWN_SEEN = 12 * DEG;
 /** Low on the right hip: that arm goes back to the ground, the left one is loose in front. */
 const SLIDE = [angles(46, 22, 14, 62, 20), angles(-52, 27, -8, 20, 62)] as const;
 
+/** Laid back, as others see it: the right hand close over the ground behind him, the left one ahead and out to the side. */
+const SLIDE_LAID = [angles(-12, 58, 0, 25, 36), angles(-62, 36, -8, 16, 66)] as const;
+
 /** The swing with the steps: its middle, how far it goes to each side, and the bend at its front and back end. */
 type Swing = { middle: number; swing: number; out: number; turn: number; front: number; back: number; palm: number };
 const swingOf = (middle: number, swing: number, out: number, turn: number, front: number, back: number, palm: number): Swing =>
@@ -122,12 +125,14 @@ export function throwArms(pose: Arms, share: number, firstPerson: boolean): void
   }
 }
 
-export function slideArms(pose: Arms, seconds: number): void {
+/** `laid`: 0-1, how far he lies back. */
+export function slideArms(pose: Arms, seconds: number, laid = 0): void {
   // Loose: the ground shakes them a little.
   const shake = Math.sin(seconds * 23) * Math.exp(-seconds * 1.2);
   for (let i = 0; i < 2; i += 1) {
     const arm = pose.arms[i];
     put(arm, SLIDE[i], 1);
+    put(arm, SLIDE_LAID[i], laid);
     arm.bend += 2.5 * DEG * shake;
     arm.out += 1.5 * DEG * shake;
   }
@@ -147,22 +152,27 @@ const _hand = new THREE.Quaternion();
  */
 export function poseFreeArm(chain: ArmChain, pose: ArmPose, chest: THREE.Quaternion, share: number): void {
   const { sign } = chain;
-  const sinOut = Math.sin(pose.out);
-  const cosOut = Math.cos(pose.out);
-  const sin = Math.sin(pose.swing);
-  const cos = Math.cos(pose.swing);
-  // Out to the side, then forward; and the way the elbow bends, square to it.
-  _upper.set(sign * sinOut, -cosOut * cos, cosOut * sin);
-  _front.set(0, sin, cos);
-  _hinge.crossVectors(_upper, _front);
-  // In towards the middle: `_hinge` points to the body's right on both sides.
-  _front.multiplyScalar(Math.cos(pose.turn)).addScaledVector(_hinge, sign * Math.sin(pose.turn)).normalize();
-  _hinge.crossVectors(_upper, _front);
-  _fore.copy(_upper).multiplyScalar(Math.cos(pose.bend)).addScaledVector(_front, Math.sin(pose.bend));
+  freeArmWay(pose, sign, _upper, _fore);
   _palm.copy(_hinge).multiplyScalar(sign).applyAxisAngle(_fore, sign * pose.palm);
   _upper.applyQuaternion(chest);
   _fore.applyQuaternion(chest);
   _hinge.applyQuaternion(chest);
   _palm.applyQuaternion(chest);
   if (palmQuaternion(chain, _fore, _palm, _hand)) turnArm(chain, _upper, _fore, _hinge, _hand, share);
+}
+
+/** The way of the upper arm and the forearm in the chest's frame, each of length 1. `sign`: 1 left, -1 right. */
+export function freeArmWay(pose: ArmPose, sign: number, upper: THREE.Vector3, fore: THREE.Vector3): void {
+  const sinOut = Math.sin(pose.out);
+  const cosOut = Math.cos(pose.out);
+  const sin = Math.sin(pose.swing);
+  const cos = Math.cos(pose.swing);
+  // Out to the side, then forward; and the way the elbow bends, square to it.
+  upper.set(sign * sinOut, -cosOut * cos, cosOut * sin);
+  _front.set(0, sin, cos);
+  _hinge.crossVectors(upper, _front);
+  // In towards the middle: `_hinge` points to the body's right on both sides.
+  _front.multiplyScalar(Math.cos(pose.turn)).addScaledVector(_hinge, sign * Math.sin(pose.turn)).normalize();
+  _hinge.crossVectors(upper, _front);
+  fore.copy(upper).multiplyScalar(Math.cos(pose.bend)).addScaledVector(_front, Math.sin(pose.bend));
 }

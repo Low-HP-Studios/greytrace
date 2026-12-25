@@ -108,6 +108,8 @@ export class PoseBlend {
   /** The new motion's own speed is known one frame after it began. */
   private began = false;
   private live = false;
+  /** How much longer than usual each part takes: the way is long out of some motions. Set with `changed`. */
+  readonly slower = { trunk: 1, arms: 1, feet: 1 };
 
   /** How far a foot stands from where the motion has it (metres, body frame). */
   offX(foot: number): number {
@@ -197,13 +199,17 @@ export class PoseBlend {
           rate[i] = Math.max(-MOST_ARM_RATE, Math.min(MOST_ARM_RATE, rate[i]));
         }
       }
-      if (this.live) this.fade(0, TRUNK_VALUES, TRUNK_SECONDS, dt);
+      const { slower } = this;
+      if (this.live) {
+        this.fade(0, FIRST_ARM, TRUNK_SECONDS * slower.trunk, dt);
+        this.fade(FIRST_ARM, TRUNK_VALUES, TRUNK_SECONDS * slower.arms, dt);
+      }
       for (let i = 0; i < 2; i += 1) {
         const at = footStart(i);
-        if (this.live) this.fade(at + PLANTED_VALUES, at + FOOT_VALUES, LOOSE_SECONDS, dt);
+        if (this.live) this.fade(at + PLANTED_VALUES, at + FOOT_VALUES, LOOSE_SECONDS * slower.feet, dt);
         const lift = planted ? 0 : this.stepOn(i, dt, slip[i]);
         if (planted?.[i]) this.stay(i, slip[i], dt);
-        else if (planted) this.fade(at, at + PLANTED_VALUES, SWING_SECONDS, dt);
+        else if (planted) this.fade(at, at + PLANTED_VALUES, SWING_SECONDS * slower.feet, dt);
         target[at + PLANTED_VALUES] += lift;
       }
     }
