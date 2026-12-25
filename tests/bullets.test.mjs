@@ -403,6 +403,9 @@ test("a target that is just back is not hit where it lay", () => {
     target.disabled = false;
     range.shoot(EYE, AHEAD);
   });
+  // A setting changed in the pause draws the range again without time.
+  range.frame(0);
+  range.frame(0);
   range.frame(16, () => range.shoot(EYE, AHEAD));
   assert.equal(range.hits.length, 0, "its bones are as last drawn: dead");
   range.frame(16, () => range.shoot(EYE, AHEAD));

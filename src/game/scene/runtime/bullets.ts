@@ -331,7 +331,8 @@ export class BulletPool {
       if (targets[i].disabled || !handle.root.visible) handle.aliveFrom = undefined;
       else handle.aliveFrom ??= this.stepNo;
     }
-    this.stepNo += 1;
+    // A frame drawn while the range stands does not count: no target stands up in it.
+    if (nowMs > this.lastMs) this.stepNo += 1;
     this.lastMs = nowMs;
   }
 
