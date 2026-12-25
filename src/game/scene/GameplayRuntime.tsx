@@ -476,7 +476,7 @@ export const GameplayRuntime = forwardRef<
     if (characterModel && characterReady) settleStanding(true);
   }, [characterModel, characterReady]);
   useEffect(() => settleStanding(false), [guns.slotA, guns.slotB, guns.ready]);
-  useEffect(requestStillStep, [weaponAlignment, suit]);
+  useEffect(requestStillStep, [weaponAlignment]);
 
   const weaponRef = useRef<WeaponSystem>(new WeaponSystem());
   const gunPartsRef = useRef(new GunPartAnimator());
@@ -935,10 +935,10 @@ export const GameplayRuntime = forwardRef<
     if (characterModel) compileForPlay(gl, characterModel, camera, scene, sunCasts);
   }, [camera, characterModel, gl, scene, sunCasts]);
 
-  // Only values of a shader the body always has, so a change in the menu costs nothing.
+  // The body always has the shaders of every outfit, so a change compiles nothing.
   useEffect(() => {
-    fpBodyRef.current?.suit.wear(suit);
-  }, [characterModel, suit]);
+    void fpBodyRef.current?.suit.wear(suit, gl).then(requestStillStep);
+  }, [characterModel, gl, suit]);
 
   useEffect(() => {
     audioRef.current.setVolumes(audioVolumes);

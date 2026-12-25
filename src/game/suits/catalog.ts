@@ -1,8 +1,9 @@
 /**
- * Range suits: free, cosmetic clothes for the player's own body. A suit is a
- * pattern in a colourway, both only data; suit-shader.ts paints it over the
- * body, so a new one costs no download and no texture memory. Shape, hitboxes,
- * holds and motion never change.
+ * The player's free clothes. A suit is an outfit (what is worn), a cloth (its
+ * pattern), a colour and a hat. The fitted suit is painted over the body
+ * (suit-shader.ts); the outfits after it have a shape of their own
+ * (outfit-meshes.ts) in the same cloths and colours. Hitboxes, holds and
+ * motion never change.
  *
  * No colour may come close to the targets' red, purple or blue
  * (settings/target-colors.ts); tests/suits.test.mjs checks it.
@@ -10,24 +11,44 @@
  * All designs are our own.
  */
 
-export type SuitPatternId = "drill" | "pennant" | "soundings" | "dazzle";
 /** `none`: the T-shirt and shorts the body comes with. */
-export type SuitId = "none" | SuitPatternId;
+export type OutfitId = "none" | "fitted" | "watch" | "marshal";
+export type SuitPatternId = "drill" | "pennant" | "soundings" | "dazzle";
 export type SuitColorId = "graphite" | "sailcloth" | "oilskin" | "bottle" | "celadon" | "dune";
 
-export type SuitChoice = { pattern: SuitId; color: SuitColorId };
+/** `hat` counts only for an outfit that has one. */
+export type SuitChoice = { outfit: OutfitId; pattern: SuitPatternId; color: SuitColorId; hat: boolean };
+
+export type Outfit = {
+  id: OutfitId;
+  name: string;
+  /** One line for the loadout screen. */
+  line: string;
+  /** Its files in public/assets/models/character/outfits; null: no shape of its own, and no hat. */
+  files: string | null;
+  /** Metres the gun on the back hangs further out than on the bare back. */
+  backRoom: number;
+  /** Metres above the elbow where its sleeve ends: it hides the arm down to there. */
+  coversTo: number;
+};
+
+export const OUTFITS: readonly Outfit[] = [
+  { id: "none", name: "T-shirt", line: "T-shirt, shorts and bare feet.", files: null, backRoom: 0, coversTo: 0 },
+  { id: "fitted", name: "Fitted suit", line: "Close cut, with padded knees and light shoes.", files: null, backRoom: 0, coversTo: 0 },
+  { id: "watch", name: "Watch", line: "Heavy jumper, turned-up trousers and a knitted cap.", files: "watch", backRoom: 0.03, coversTo: 0.055 },
+  { id: "marshal", name: "Marshal", line: "Range vest, work trousers, cap and ear defenders.", files: "marshal", backRoom: 0.03, coversTo: 0.055 },
+];
 
 export type SuitPattern = {
-  id: SuitId;
+  id: SuitPatternId;
   name: string;
   /** One line for the loadout screen. */
   description: string;
-  /** The shader's branch; -1 paints nothing. */
+  /** The shader's branch. */
   shader: number;
 };
 
 export const SUIT_PATTERNS: readonly SuitPattern[] = [
-  { id: "none", name: "No suit", description: "T-shirt, shorts and bare feet.", shader: -1 },
   { id: "drill", name: "Drill", description: "Plain twill with a dark yoke and quilted knees.", shader: 0 },
   { id: "pennant", name: "Pennant", description: "Two raked bands across chest, sleeve and thigh.", shader: 1 },
   { id: "soundings", name: "Soundings", description: "Depth lines off a sea chart, woven into the cloth.", shader: 2 },
@@ -58,9 +79,13 @@ export const SUIT_COLORS: readonly SuitColors[] = [
   { id: "dune", name: "Dune", main: "#97866a", tone: "#5a4c3c", panel: "#43452f", trim: "#292a21", accent: "#d9772f", sole: "#c4b79a" },
 ];
 
-export const DEFAULT_SUIT: SuitChoice = { pattern: "none", color: "graphite" };
+export const DEFAULT_SUIT: SuitChoice = { outfit: "none", pattern: "drill", color: "graphite", hat: true };
 
-export function getSuitPattern(id: SuitId): SuitPattern {
+export function getOutfit(id: OutfitId): Outfit {
+  return OUTFITS.find((outfit) => outfit.id === id) ?? OUTFITS[0];
+}
+
+export function getSuitPattern(id: SuitPatternId): SuitPattern {
   return SUIT_PATTERNS.find((pattern) => pattern.id === id) ?? SUIT_PATTERNS[0];
 }
 
@@ -68,11 +93,18 @@ export function getSuitColors(id: SuitColorId): SuitColors {
   return SUIT_COLORS.find((colors) => colors.id === id) ?? SUIT_COLORS[0];
 }
 
-/** A saved choice; whatever it does not know becomes the default. */
+/**
+ * A saved choice; whatever it does not know becomes the default. Before there
+ * were outfits a save held only a pattern and a colour: `none` was the T-shirt,
+ * any other pattern the fitted suit.
+ */
 export function readSuit(value: unknown): SuitChoice {
   const saved = typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
+  const pattern = SUIT_PATTERNS.find(({ id }) => id === saved.pattern)?.id;
   return {
-    pattern: SUIT_PATTERNS.find(({ id }) => id === saved.pattern)?.id ?? DEFAULT_SUIT.pattern,
+    outfit: OUTFITS.find(({ id }) => id === saved.outfit)?.id ?? (pattern ? "fitted" : DEFAULT_SUIT.outfit),
+    pattern: pattern ?? DEFAULT_SUIT.pattern,
     color: SUIT_COLORS.find(({ id }) => id === saved.color)?.id ?? DEFAULT_SUIT.color,
+    hat: typeof saved.hat === "boolean" ? saved.hat : DEFAULT_SUIT.hat,
   };
 }

@@ -1,6 +1,7 @@
 import { type CSSProperties, type KeyboardEvent, useEffect, useState } from "react";
 import { CHARACTER_REGISTRY, getCharacterById } from "../characters";
 import {
+  getOutfit,
   getSuitColors,
   getSuitPattern,
   SUIT_COLORS,
@@ -8,11 +9,15 @@ import {
   type SuitChoice,
   type SuitColors,
 } from "../suits/catalog";
-import { getSuitPicture, getSuitSwatches, getSuitSwatchStyle } from "./suit-pictures";
+import { getSuitPicture, getSuitSwatches, getSuitSwatchStyle, type SwatchId } from "./suit-pictures";
 
-function describe({ pattern, color }: SuitChoice): string {
-  const { name } = getSuitPattern(pattern);
-  return pattern === "none" ? name : `${name}, ${getSuitColors(color).name}`;
+const NO_SUIT: { id: SwatchId; name: string } = { id: "none", name: "No suit" };
+const SUIT_OPTIONS: readonly { id: SwatchId; name: string }[] = [NO_SUIT, ...SUIT_PATTERNS];
+
+function describe({ outfit, pattern, color }: SuitChoice): string {
+  if (outfit === "none") return NO_SUIT.name;
+  const cloth = `${getSuitPattern(pattern).name}, ${getSuitColors(color).name}`;
+  return outfit === "fitted" ? cloth : `${getOutfit(outfit).name}, ${cloth}`;
 }
 
 function getColorStyle({ main, panel, accent }: SuitColors): CSSProperties {
@@ -52,20 +57,22 @@ export function SuitPicker({
   const [hovered, setHovered] = useState<SuitChoice | null>(null);
   const [picture, setPicture] = useState<{ key: string; url: string | null; alt: string } | null>(null);
   const [sheet, setSheet] = useState<{ key: string; url: string | null } | null>(null);
-  const { pattern, color } = hovered ?? suit;
-  const shownKey = `${characterId}|${pattern}|${color}`;
+  const shown = hovered ?? suit;
+  const { outfit, pattern, color, hat } = shown;
+  const shownKey = `${characterId}|${outfit}|${pattern}|${color}|${hat}`;
   const sheetKey = `${characterId}|${suit.color}`;
 
   useEffect(() => {
     let cancelled = false;
-    const alt = `${getCharacterById(characterId).displayName} body, front and back: ${describe({ pattern, color })}`;
-    void getSuitPicture(characterId, { pattern, color }).then((url) => {
-      if (!cancelled) setPicture({ key: `${characterId}|${pattern}|${color}`, url, alt });
+    const wanted = { outfit, pattern, color, hat };
+    const alt = `${getCharacterById(characterId).displayName} body, front and back: ${describe(wanted)}`;
+    void getSuitPicture(characterId, wanted).then((url) => {
+      if (!cancelled) setPicture({ key: `${characterId}|${outfit}|${pattern}|${color}|${hat}`, url, alt });
     });
     return () => {
       cancelled = true;
     };
-  }, [characterId, color, pattern]);
+  }, [characterId, color, hat, outfit, pattern]);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,11 +84,12 @@ export function SuitPicker({
     };
   }, [characterId, suit.color]);
 
-  // A colour alone says nothing: with no suit on, picking one puts on the plain suit.
-  const inColor = (id: SuitColors["id"]): SuitChoice => ({
-    pattern: suit.pattern === "none" ? "drill" : suit.pattern,
-    color: id,
-  });
+  // A cloth or a colour alone says nothing: with no suit on, picking one puts on the fitted suit.
+  const dressed: SuitChoice = suit.outfit === "none" ? { ...suit, outfit: "fitted" } : suit;
+  const inColor = (id: SuitColors["id"]): SuitChoice => ({ ...dressed, color: id });
+  const inPattern = (id: SwatchId): SuitChoice =>
+    id === "none" ? { ...suit, outfit: "none" } : { ...dressed, pattern: id };
+  const pickedPattern: SwatchId = suit.outfit === "none" ? "none" : suit.pattern;
   const pick = (next: SuitChoice) => {
     setHovered(null);
     onSuitPick(next);
@@ -101,8 +109,8 @@ export function SuitPicker({
             {picture?.url ? <img src={picture.url} alt={picture.alt} draggable={false} /> : null}
           </div>
           <p className="gt-finish-text">
-            <strong>{describe({ pattern, color })}</strong>
-            <span>{getSuitPattern(pattern).description}</span>
+            <strong>{describe(shown)}</strong>
+            <span>{outfit === "fitted" ? getSuitPattern(pattern).description : getOutfit(outfit).line}</span>
           </p>
         </div>
 
@@ -128,10 +136,10 @@ export function SuitPicker({
             role="radiogroup"
             aria-labelledby="gt-suit-pattern"
             onKeyDown={(event) =>
-              stepOnArrow(event, SUIT_PATTERNS, suit.pattern, ({ id }) => pick({ ...suit, pattern: id }))}
+              stepOnArrow(event, SUIT_OPTIONS, pickedPattern, ({ id }) => pick(inPattern(id)))}
           >
-            {SUIT_PATTERNS.map(({ id, name }) => {
-              const picked = id === suit.pattern;
+            {SUIT_OPTIONS.map(({ id, name }) => {
+              const picked = id === pickedPattern;
               return (
                 <button
                   key={id}
@@ -141,8 +149,8 @@ export function SuitPicker({
                   tabIndex={picked ? 0 : -1}
                   data-option={id}
                   className={`gt-finish-swatch${picked ? " is-picked" : ""}`}
-                  onClick={() => pick({ ...suit, pattern: id })}
-                  onPointerEnter={() => setHovered({ ...suit, pattern: id })}
+                  onClick={() => pick(inPattern(id))}
+                  onPointerEnter={() => setHovered(inPattern(id))}
                 >
                   <span
                     className="gt-finish-chip"
@@ -163,7 +171,7 @@ export function SuitPicker({
             onKeyDown={(event) => stepOnArrow(event, SUIT_COLORS, suit.color, ({ id }) => pick(inColor(id)))}
           >
             {SUIT_COLORS.map((colors) => {
-              const picked = suit.pattern !== "none" && colors.id === suit.color;
+              const picked = suit.outfit !== "none" && colors.id === suit.color;
               return (
                 <button
                   key={colors.id}

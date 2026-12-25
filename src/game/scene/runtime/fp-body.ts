@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { OutfitMeshes } from "../../suits/outfit-meshes";
 import { PlayerSuit } from "../../suits/player-suit";
 import { clothProgramKey, paintCloth } from "./cloth-paint";
 import { createGloveUniforms, type GloveUniforms } from "./gloves";
@@ -108,15 +109,15 @@ function findBone(root: THREE.Object3D, name: string): THREE.Bone | null {
 
 /** Per-vertex share of the skin weights that belongs to `bones`. */
 function ensureWeightAttribute(
-  mesh: THREE.SkinnedMesh,
+  geometry: THREE.BufferGeometry,
+  skeleton: THREE.Skeleton,
   attribute: string,
   bones: THREE.Bone[],
 ): void {
-  const geometry = mesh.geometry;
   if (geometry.getAttribute(attribute)) return;
   const skinIndex = geometry.getAttribute("skinIndex");
   const skinWeight = geometry.getAttribute("skinWeight");
-  const wanted = mesh.skeleton.bones.map((bone) => bones.includes(bone));
+  const wanted = skeleton.bones.map((bone) => bones.includes(bone));
   const values = new Float32Array(geometry.getAttribute("position").count);
   if (skinIndex && skinWeight && wanted.some(Boolean)) {
     for (let i = 0; i < skinIndex.count; i++) {
@@ -182,11 +183,16 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
     const bone = findBone(model, name);
     if (bone) upperArmBones.push(bone);
   }
+  const addMasks = (geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton) => {
+    ensureWeightAttribute(geometry, skeleton, HEAD_HIDE_ATTRIBUTE, head ? [head] : []);
+    ensureWeightAttribute(geometry, skeleton, UPPER_ARM_ATTRIBUTE, upperArmBones);
+  };
+  const outfits = OutfitMeshes.addTo(model, addMasks);
+  if (!outfits) return null;
   const meshes: THREE.SkinnedMesh[] = [];
   model.traverse((child) => {
     if ((child as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(child as THREE.SkinnedMesh);
   });
-  if (meshes.length === 0) return null;
 
   const gloves = createGloveUniforms(meshes[0].skeleton);
   const body: FirstPersonBody = {
@@ -200,13 +206,12 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
     headHide: { value: 0 },
     headPivot: { value: new THREE.Vector3() },
     armFade: { value: 0 },
-    suit: new PlayerSuit(meshes, gloves),
+    suit: new PlayerSuit(meshes, gloves, outfits),
     restore: [],
   };
   const seen = new Set<THREE.Material>();
   for (const mesh of meshes) {
-    ensureWeightAttribute(mesh, HEAD_HIDE_ATTRIBUTE, head ? [head] : []);
-    ensureWeightAttribute(mesh, UPPER_ARM_ATTRIBUTE, upperArmBones);
+    addMasks(mesh.geometry, mesh.skeleton);
     const materials = ([] as THREE.Material[]).concat(mesh.material);
     for (const material of materials) {
       if (!material || seen.has(material)) continue;
@@ -229,6 +234,7 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
 }
 
 export function disposeFirstPersonBody(body: FirstPersonBody): void {
+  body.suit.dispose();
   for (const entry of body.restore) {
     entry.material.onBeforeCompile = entry.onBeforeCompile;
     entry.material.customProgramCacheKey = entry.customProgramCacheKey;
