@@ -6,9 +6,13 @@ import { Tiles } from "./Choices";
 /** The mouse has to stay this long, or the picture would jump to the head on its way to the rows below. */
 const DWELL_MS = 160;
 
-/** The sun makes a color look lighter on the head, so the swatch is lifted as much (`.is-hair-color` in the CSS). */
+/** The sun makes a color look this much lighter on the head. */
+const SUNLIT = 1.45;
+const lift = (hex: string) =>
+  `rgb(${[1, 3, 5].map((at) => Math.min(255, Math.round(parseInt(hex.slice(at, at + 2), 16) * SUNLIT))).join()})`;
+/** Tips and roots. A soft gradient or a filter would hold up the page for 60 ms at its first drawing; flat fields do not. */
 const getColorStyle = ({ root, main }: HairColor): CSSProperties => ({
-  backgroundImage: `linear-gradient(160deg, ${main} 45%, color-mix(in srgb, ${root} 55%, ${main}))`,
+  backgroundImage: `linear-gradient(115deg, ${lift(main)} 0 72%, ${lift(root)} 72% 100%)`,
 });
 
 /** Hair and its color. `onHair` tells whether the mouse or the keyboard is on them: the page then shows the head without a hat. */
