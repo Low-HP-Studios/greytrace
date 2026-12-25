@@ -21,7 +21,7 @@ import type { RecoilKick } from './recoil-spring';
 export type GunFamily = 'close' | 'middle' | 'far';
 
 export type FamilyRules = {
-  /** Metres a second. Not used yet: bullets still hit in the frame of the shot. */
+  /** Metres a second, after the first 5 m, which take no time (`scene/runtime/bullets.ts`). No bullet falls. */
   bulletSpeed: number;
   /** `damageFar` counts past this distance (Infinity: never). */
   farFrom: number;

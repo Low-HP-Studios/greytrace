@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, mock, test } from "node:test";
+import { beforeEach, describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { TargetStore } = await loadModule("/src/game/targets/target-store.ts");
@@ -29,12 +29,10 @@ describe("target store", () => {
   const find = (id, list = store.getAll()) => list.find((entry) => entry.id === id);
 
   beforeEach(() => {
-    mock.timers.enable({ apis: ["setTimeout"] });
     store = new TargetStore(SPAWNED);
     changes = 0;
     store.subscribe(() => { changes += 1; });
   });
-  afterEach(() => mock.timers.reset());
 
   test("targets: a hit makes a new list and leaves the others alone", () => {
     assert.deepEqual(store.hit("t1", 30, 5000), { hpBefore: 100, hpAfter: 70, killed: false, kind: undefined });
@@ -54,9 +52,9 @@ describe("target store", () => {
       [10, 0, true],
       null, null, null, null,
     ]);
-    mock.timers.tick(1999);
+    store.step(6999);
     assert.equal(find("t1").disabled, true);
-    mock.timers.tick(1);
+    store.step(7000);
     assert.deepEqual([find("t1").disabled, find("t1").hp], [false, 100]);
     assert.equal(changes, 5);
   });
@@ -64,19 +62,19 @@ describe("target store", () => {
   test("targets: bots and drones come back after their own time", () => {
     assert.equal(store.hit("b1", 500, 0).kind, "bot");
     assert.equal(store.hit("d1", 25, 0).killed, true);
-    mock.timers.tick(900);
+    store.step(900);
     assert.deepEqual([find("b1").disabled, find("d1").disabled], [true, false]);
-    mock.timers.tick(300);
+    store.step(1200);
     assert.equal(find("b1").disabled, false);
   });
 
   test("targets: a reset gives full health and drops the waiting respawns", () => {
     store.hit("t1", 500, 0);
-    mock.timers.tick(1500);
+    store.step(1500);
     store.reset();
     assert.deepEqual(store.getAll(), SPAWNED);
-    store.hit("t1", 500, 0);
-    mock.timers.tick(600); // the first respawn would have been due
+    store.hit("t1", 500, 1500);
+    store.step(2100); // the first respawn would have been due
     assert.equal(find("t1").disabled, true);
   });
 
@@ -88,7 +86,7 @@ describe("target store", () => {
     store.setFullHealth(150);
     assert.deepEqual([find("b1").hp, find("b1").maxHp], [90, 150]);
     assert.deepEqual([find("d1").hp, find("d1").maxHp], [SPAWNED.find(({ id }) => id === "d1").hp, SPAWNED.find(({ id }) => id === "d1").maxHp]);
-    mock.timers.tick(5000);
+    store.step(5000);
     assert.equal(find("t1").hp, 150);
     store.reset();
     assert.equal(find("b1").hp, 150);
@@ -112,16 +110,16 @@ describe("target store", () => {
     store.hit("t1", 30, 0);
     store.hit("b1", 500, 0);
     store.hit("d1", 500, 0);
-    mock.timers.tick(1200);
+    store.step(1200);
     store.setSections({ ...ALL_ON, bots: false, drones: false });
     assert.equal(store.getBlockers(), all);
 
-    store.hit("t1", 500, 0);
+    store.hit("t1", 500, 1200);
     const without = store.getBlockers();
     assert.deepEqual(without, [all[1]]);
     store.hit("t2", 10, 0);
     assert.equal(store.getBlockers(), without);
-    mock.timers.tick(2000);
+    store.step(3200);
     assert.deepEqual(store.getBlockers(), all);
 
     store.setSections({ ...ALL_ON, range: false });

@@ -21,7 +21,7 @@ export class HumanDriver implements NewMotion {
   private readonly keys: StanceKeys = { crouch: 0, lean: 0, sprint: 0, aim: 0 };
   private readonly input: HumanMotionInput = {
     velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false, crouch: 0, lean: 0,
-    sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: false, pistol: 0,
+    sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: false, pistol: 0, empty: 0,
   };
 
   private constructor(human: HumanBody) {
@@ -61,7 +61,8 @@ export class HumanDriver implements NewMotion {
     input.aimPitch = from.aimPitch;
     input.aimYaw = from.aimYaw;
     input.firstPerson = from.firstPerson;
-    input.pistol = from.pistol ? 1 : 0;
+    input.pistol = from.pistol && !from.command.empty ? 1 : 0;
+    input.empty = from.command.empty ? 1 : 0;
     input.crouch = easing.crouch;
     input.lean = easing.lean;
     input.sprint = easing.sprint;

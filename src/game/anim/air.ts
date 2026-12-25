@@ -14,7 +14,7 @@ const DEG = Math.PI / 180;
 const { clamp, lerp } = THREE.MathUtils;
 
 /** The game's own jump leaves the ground this fast; a faster launch (a pad) draws the legs up no further. */
-const JUMP_SPEED = 7.8;
+const JUMP_SPEED = 7.35;
 /** The push is over at this share of the launch speed; the legs reach down between these speeds (m/s). */
 const PUSH_UNTIL = 0.3;
 const REACH_FROM = 0.5;
@@ -103,7 +103,7 @@ export class Air {
    * Both legs, after `body.placeTrunk` with this frame's trunk. `legYaw`: the way
    * they face, from the aim; `way` -1 when they run backwards. `running` 0..1, from `Air.running`.
    */
-  legs(body: HumanBody, crouch: number, legYaw: number, way: 1 | -1, running: number, feet: readonly [FootPose, FootPose]): void {
+  legs(body: HumanBody, crouch: number, empty: number, legYaw: number, way: 1 | -1, running: number, feet: readonly [FootPose, FootPose]): void {
     const { push, tuck, reach, brace, run } = this;
     const high = tuck * this.height;
     // A shorter jump keeps the rest of the way at the reach.
@@ -113,7 +113,7 @@ export class Air {
       const foot = feet[i];
       const own = STAND_TUCK[i];
       const pitch = push * STAND_PUSH.pitch + high * own.pitch + down * STAND_REACH.pitch;
-      stanceFoot(body, i, crouch, 0, 0, foot);
+      stanceFoot(body, i, crouch, 0, 0, foot, empty);
       const flat = Math.max(foot.pitch, pitch);
       foot.pitch = flat;
       foot.z -= high * own.back;

@@ -608,7 +608,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     height: 1.6,
     mount: "ground",
     title: "DRONE FIELD",
-    lines: ["Plate on your right: on/off", "Target range: walk right"],
+    lines: ["Plate on your right: on/off", "Target range: walk right", "Dashing drones: shoot when they stop."],
   },
   // On the walls between the areas, for a player who looks along the line.
   {

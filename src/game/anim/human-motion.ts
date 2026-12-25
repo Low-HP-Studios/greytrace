@@ -4,11 +4,12 @@ import { createEased, easeTowards, setEased, smoothstep } from "./ease";
 import { cycleSeconds, type Gait, GaitLegs, gaitTrunk, type Heading, lack } from "./gait";
 import { copyGait, createGait, mixGait } from "./gait-presets";
 import { applyParkour, type ParkourCue } from "./parkour";
+import { flyArms, hangArms, slideArms, type SwingInput, swingArms } from "./free-arms";
 import { footDepth, type HumanBody, rollAnkle, softLegReach } from "./human-body";
 import { createHumanPose, type HumanPose } from "./human-pose";
 import { PoseBlend, type Slip } from "./pose-blend";
-import { slideLegs, slideTrunk, slideYawOf } from "./slide";
-import { CROUCH, STAND, stanceFoot } from "./stances";
+import { slideHand, slideLegs, slideTrunk, slideYawOf } from "./slide";
+import { CROUCH, EASY, STAND, stanceFoot } from "./stances";
 import { TurnSteps } from "./turn-steps";
 import { moveLean, moveLook, PEEK_HEEL, upperBody } from "./upper-body";
 
@@ -39,8 +40,12 @@ export type HumanMotionInput = {
   aimYaw: number;
   /** The player's own body: less bounce, because the camera rides on its head. */
   firstPerson: boolean;
+  /** In a slide: how much the ground rises for each metre of the way, downhill less than 0. */
+  grade?: number;
   /** 0 a gun with a stock, 1 a pistol. Already eased. */
   pistol: number;
+  /** 0..1, eased: 1 nothing in the hands. Its sprint is the run flat out. */
+  empty: number;
   /** Over cover, up a ledge, off a wall; its shares are eased by who fills it in. */
   parkour?: ParkourCue | null;
 };
@@ -62,6 +67,26 @@ const JUMPED = 2;
 /** The hips and feet turn towards a new way of travel (half the time, seconds). */
 const TURN_SECONDS = 0.1;
 const SLIDE_TURN_SECONDS = 0.12;
+/** In a slide the body lies as it looks best from outside, or as his own eyes need it: half the time between the two (seconds). */
+const SLIDE_SEEN_SECONDS = 0.1;
+/** He sits down into it, then lies back and draws out the leg (seconds). */
+const SLIDE_LIE_FROM = 0.05;
+const SLIDE_LIE_SECONDS = 0.26;
+/** Up from there is a longer way: it takes this much more time. */
+const SLIDE_LEFT_SLOWER = 0.2;
+const SLIDE_LEFT_ARMS_SLOWER = 0.6;
+const WAS_LYING_SECONDS = 0.25;
+/**
+ * Jumping up from there the folded leg swings through under low hips: its foot keeps this far below
+ * them (share of the leg), this soon (seconds), or the knee is thrown round.
+ */
+const SWINGS_THROUGH = 0.42;
+const SWINGS_THROUGH_SECONDS = 0.05;
+/** The way of the ground under a slide is taken over about this time, and no steeper than this. */
+const SLIDE_GRADE_SECONDS = 0.035;
+const STEEPEST_GRADE = 0.45;
+/** The knee of the long leg in a slide comes up, and goes back to the step's own way (half the time, seconds). */
+const SLIDE_KNEE_SECONDS = 0.07;
 /** The game is at full speed after 0.13 s: the steps grow a little softer, and start no shorter than for this speed. */
 const STRIDE_SECONDS = 0.06;
 const FIRST_STRIDE_SPEED = 1.8;
@@ -125,12 +150,40 @@ const FIRST_STEP_AT = 0.45;
 /** Travel this far off straight ahead or back is led by the foot on that side. */
 const SIDE_LEADS_FROM = 20 * DEG;
 /** The rifle keeps the right shoulder back; a run to the right leaves it there, to the left squares it. */
-const CHEST_YAW = -16 * DEG;
-const CHEST_FOLLOW = 0.2;
+const CHEST_YAW = -20 * DEG;
+const CHEST_FOLLOW = 0.1;
 /** A pistol points where the chest does, so the chest stays square to the aim. */
 const PISTOL_CHEST_YAW = -1 * DEG;
 const PISTOL_HIP_YAW = -14 * DEG;
-/** ... and rocks less with the step. */
+/** Empty hands: the chest goes with the run, and turns this much more against the hips; a walk is upright. */
+const EMPTY_CHEST_FOLLOW = 0.3;
+const EMPTY_CHEST_ROCK = 1.7;
+const EMPTY_WALK_FOLD = 0.35;
+/** The run flat out builds up with the speed: from a jog to its full stride (m/s). */
+const DASH_FROM = 5.4;
+const DASH_FULL = 9;
+/** Flat out the head goes up and down with the steps, for the player's own eyes too: more than in a jog. */
+const FIRST_PERSON_DASH_BOUNCE = 0.5;
+/**
+ * With empty hands the body leans into a start, against a stop and into a turn: radians
+ * for each m/s² of what the ground gives it, at most so much, and half the time to get there
+ * (seconds). A hard stop sits the hips down (metres).
+ */
+const PUSH_LEAN = 0.32 * DEG;
+const MOST_PUSH_LEAN = 13 * DEG;
+const PUSH_SECONDS = 0.13;
+const STOP_SIT = 0.05;
+/**
+ * In the air the body leans into every change of its way, with a gun too: radians for each m/s
+ * it changes by, which fades in this time (seconds; on the ground sooner), at most so much, and
+ * half the time to get there. A key that turns the whole way does it in 0.05 s, the mouse slowly.
+ */
+const AIR_BANK = 2.6 * DEG;
+const AIR_BANK_SECONDS = 0.45;
+const GROUND_BANK_SECONDS = 0.08;
+const MOST_AIR_BANK = 20 * DEG;
+const BANK_IN_SECONDS = 0.07;
+/** With a pistol the chest rocks this much less with the step. */
 const PISTOL_CHEST_ROCK = 0.3;
 /**
  * The most the hips turn away from the chest, before the step's own turning adds
@@ -157,6 +210,7 @@ const LANDS_IN = 0.035;
 const SLIDE_ENDS_IN = 0.1;
 /** In a running jump the body leans on into the way it goes. */
 const AIR_LEAN = 6 * DEG;
+const AIR_RUN_SECONDS = 0.06;
 const PEEK_FREE = 3 * DEG;
 /** With a pistol the chest carries the barrel: it folds less. */
 const PISTOL_FOLD = 0.5;
@@ -174,6 +228,8 @@ const CATCH_UP_LIFT = 0.05;
 const CATCH_UP_SECONDS = 0.03;
 /** More than this in one frame is no easing. */
 const SNAP = 0.4;
+/** A landing throws empty arms out and up (radians for each metre the knees give). */
+const LANDING_ARMS = 1.6;
 
 const wrapAngle = (angle: number) => angle - TAU * Math.round(angle / TAU);
 const NOT_PLANTED: readonly [boolean, boolean] = [false, false];
@@ -190,6 +246,19 @@ export class HumanMotion {
   mode: HumanMode = "stand";
   /** Left and right: this foot came down in the last update, walking, running or into a stop (not a jump's landing). */
   readonly footfalls: [boolean, boolean] = [false, false];
+  /** The beat of the steps, -1 to 1 at a full run: 1 lowest, twice a cycle; and to the left, once. */
+  readonly beat = { step: 0, side: 0 };
+  /** 0-1: how much of the run flat out is in the steps. */
+  dash = 0;
+  /** What the lean into a start, a stop or a turn is now: to the left and ahead (radians). */
+  private readonly pushSide = createEased();
+  private readonly pushFront = createEased();
+  private readonly lastVelocity = { x: 0, z: 0 };
+  /** The lean into a turn in the air: in the world, and as it is shown, to the left and ahead (radians). */
+  private readonly bank = { x: 0, z: 0 };
+  private readonly bankSide = createEased();
+  private readonly bankFront = createEased();
+  private readonly swing: SwingInput = { phase: 0, way: 1, sideways: 0, walk: 0, dash: 0, crouch: 0, firstPerson: false };
   private readonly scratch = createHumanPose();
   private readonly gaitScratch: Gait = createGait();
   private readonly heading: Heading = { x: 0, z: 1, speed: 0, way: 1, legYaw: 0, hipYaw: 0, chestYaw: 0 };
@@ -213,6 +282,14 @@ export class HumanMotion {
   private readonly stride = createEased();
   private readonly walk = createEased();
   private readonly slideYaw = createEased();
+  /** 0-1: a slide is seen from outside; and its long leg has its knee on top. */
+  private readonly slideSeen = createEased();
+  private readonly slideKnee = createEased();
+  private readonly slideGrade = createEased();
+  /** How far he lay in the slide the last motion came out of (0-1). */
+  private wasLying = 0;
+  /** How much of a run the body still has in the air (0-1). */
+  private readonly airRun = createEased();
   private readonly blend = new PoseBlend();
   private readonly wasPlanted: [boolean, boolean] = [false, false];
   private readonly lifted: [boolean, boolean] = [false, false];
@@ -256,6 +333,13 @@ export class HumanMotion {
     setEased(this.stride, 0);
     setEased(this.walk, 0);
     setEased(this.slideYaw, 0);
+    setEased(this.slideKnee, 0);
+    setEased(this.pushSide, 0);
+    setEased(this.pushFront, 0);
+    setEased(this.bankSide, 0);
+    setEased(this.bankFront, 0);
+    this.bank.x = this.bank.z = 0;
+    this.dash = 0;
     this.wasPlanted.fill(false);
     this.lifted.fill(false);
     this.footfalls.fill(false);
@@ -264,6 +348,7 @@ export class HumanMotion {
     for (const one of this.roll) one.set(0, 0);
     this.turn.reset();
     this.landing.reset();
+    this.wasLying = 0;
     this.blend.reset();
   }
 
@@ -286,7 +371,9 @@ export class HumanMotion {
     if (begins && was === "air") {
       this.landing.land(this.fall, mode === "move" ? Air.running(speed) : 0, input.crouch, input.firstPerson);
     }
+    this.stepPush(input, was === "air" && mode === "air", dt);
     let changed = begins;
+    this.beat.step = this.beat.side = 0;
     if (mode === "move") changed = this.goOn(input, speed, begins, was, dt);
     else if (mode === "air") changed = this.fly(input, speed, begins, was, dt);
     else if (mode === "slide") this.slide(input, speed, begins || fresh, dt);
@@ -296,6 +383,15 @@ export class HumanMotion {
       this.stand(input);
     }
     changed = (this.isSnapped(input) || changed) && !fresh;
+    this.wasLying *= Math.exp(-dt / WAS_LYING_SECONDS);
+    if (begins) {
+      // (A jump goes by a step on the ground for a frame.)
+      if (was === "slide") this.wasLying = this.lies;
+      const { slower } = this.blend;
+      slower.feet = 1 + SLIDE_LEFT_SLOWER * this.wasLying;
+      slower.trunk = 1 + SLIDE_LEFT_SLOWER * this.wasLying * input.empty;
+      slower.arms = 1 + SLIDE_LEFT_ARMS_SLOWER * this.wasLying * input.empty;
+    }
     this.measureSlip(input, changed, turned, dt);
     const planted = mode === "stand" ? null : mode === "move" ? this.legs.planted : NOT_PLANTED;
     moveLook(input, this.pose, -1);
@@ -312,11 +408,93 @@ export class HumanMotion {
     this.listen(planted, was);
     this.landing.update(dt);
     this.landing.apply(this.pose, lerp(1, PISTOL_FOLD, input.pistol));
+    const { dip } = this.landing;
+    if (input.empty > 0 && dip > 0) {
+      for (const arm of this.pose.arms) {
+        arm.out += dip * LANDING_ARMS;
+        arm.bend += dip * LANDING_ARMS;
+      }
+    }
     if (input.parkour) applyParkour(this.body, this.pose, input.parkour, input.pistol, input.firstPerson);
+    const { slideKnee } = this;
+    if (fresh) setEased(slideKnee, mode === "slide" ? this.lies : 0);
+    else easeTowards(slideKnee, mode === "slide" ? this.lies : 0, SLIDE_KNEE_SECONDS, dt);
+    this.body.leftKneeUp = slideKnee.value;
     this.keepKneesSoft();
     this.fresh = false;
     this.body.setPistol(input.pistol > 0.5);
+    this.body.free = input.empty;
     this.body.apply(this.pose);
+  }
+
+  /** The lean that goes with a push off the ground. */
+  private stepPush(input: HumanMotionInput, flies: boolean, dt: number): void {
+    const { pushSide, pushFront, lastVelocity, bank } = this;
+    const sin = Math.sin(input.aimYaw);
+    const cos = Math.cos(input.aimYaw);
+    // In the world: a turn of the view alone is no push.
+    const x = input.velocityRight * cos - input.velocityForward * sin;
+    const z = -input.velocityRight * sin - input.velocityForward * cos;
+    let side = 0;
+    let front = 0;
+    if (!this.fresh && dt > 0 && input.grounded && !input.sliding) {
+      const ax = (x - lastVelocity.x) / dt;
+      const az = (z - lastVelocity.z) / dt;
+      side = -(ax * cos - az * sin);
+      front = -ax * sin - az * cos;
+      const size = Math.hypot(side, front);
+      const lean = size > 0 ? Math.min(MOST_PUSH_LEAN, size * PUSH_LEAN) / size : 0;
+      side *= lean;
+      front *= lean;
+    }
+    // What a wall or an edge does to his way has poses of its own.
+    const { parkour } = input;
+    if (flies && !(parkour && parkour.tuck + parkour.climb + parkour.wallFoot + parkour.away + parkour.thrown > 0.02)) {
+      bank.x += (x - lastVelocity.x) * AIR_BANK;
+      bank.z += (z - lastVelocity.z) * AIR_BANK;
+      const size = Math.hypot(bank.x, bank.z);
+      if (size > MOST_AIR_BANK) {
+        bank.x *= MOST_AIR_BANK / size;
+        bank.z *= MOST_AIR_BANK / size;
+      }
+    }
+    const kept = Math.exp(-dt / (flies ? AIR_BANK_SECONDS : GROUND_BANK_SECONDS));
+    bank.x *= kept;
+    bank.z *= kept;
+    lastVelocity.x = x;
+    lastVelocity.z = z;
+    if (this.fresh) return;
+    easeTowards(pushSide, side, PUSH_SECONDS, dt);
+    easeTowards(pushFront, front, PUSH_SECONDS, dt);
+    easeTowards(this.bankSide, bank.z * sin - bank.x * cos, BANK_IN_SECONDS, dt);
+    easeTowards(this.bankFront, -bank.x * sin - bank.z * cos, BANK_IN_SECONDS, dt);
+  }
+
+  /** How far the body leans into a turn, to the left (radians). */
+  get sideLean(): number {
+    return this.pushSide.value;
+  }
+
+  /** The same for a turn in the air. */
+  get airLean(): number {
+    return this.bankSide.value;
+  }
+
+  private leanIntoPush(pose: HumanPose, empty: number, pistol: number): void {
+    const airSide = this.bankSide.value;
+    const airFront = this.bankFront.value;
+    pose.hips.side += airSide * 0.8;
+    pose.hips.front += airFront * 0.8;
+    pose.chest.side += airSide * lerp(1, PISTOL_FOLD, pistol);
+    pose.chest.front += airFront * lerp(1, PISTOL_FOLD, pistol);
+    if (empty <= 0) return;
+    const side = this.pushSide.value * empty;
+    const front = this.pushFront.value * empty;
+    pose.hips.side += side * 0.8;
+    pose.hips.front += front * 0.8;
+    pose.chest.side += side;
+    pose.chest.front += front;
+    pose.hipHeight -= STOP_SIT * Math.min(1, Math.max(0, -front) / MOST_PUSH_LEAN);
   }
 
   /** Which feet came down in this update. */
@@ -333,11 +511,18 @@ export class HumanMotion {
   private keepKneesSoft(): void {
     const { body, pose } = this;
     body.placeTrunk(pose);
+    const rises = this.mode === "air" ? smoothstep(this.input!.verticalSpeed / JUMPED) : 0;
+    const least = SWINGS_THROUGH * this.wasLying * this.input!.empty * rises * smoothstep(this.airFor / SWINGS_THROUGH_SECONDS);
     for (let i = 0; i < 2; i += 1) {
       const leg = body.legs[i];
       const foot = pose.feet[i];
       const hip = body.hipJoint(leg, _hip);
       const reach = Math.hypot(foot.x - hip.x, foot.y - hip.y, foot.z - hip.z);
+      if (reach < least * leg.length) {
+        const beside = Math.hypot(foot.x - hip.x, foot.z - hip.z);
+        foot.y = hip.y - Math.sqrt((least * leg.length) ** 2 - beside * beside);
+        continue;
+      }
       const share = softLegReach(leg, reach) / reach;
       if (share >= 1) continue;
       foot.x = hip.x + (foot.x - hip.x) * share;
@@ -543,7 +728,7 @@ export class HumanMotion {
   /** Hips, chest and head of the standing body. */
   private standTrunk(input: HumanMotionInput, crouch: number, pose: HumanPose): void {
     const down = smoothstep(crouch);
-    const { pistol, aim } = input;
+    const { pistol, aim, empty } = input;
     const breath = Math.sin(TAU * this.idle * BREATHS);
     const shift = Math.sin(TAU * this.idle);
     const drift = Math.sin(TAU * this.idle * 3 + 1.1);
@@ -551,23 +736,25 @@ export class HumanMotion {
     const turn = this.turn.middle;
     // On the way down the chest dips ahead of the hips, and comes up first.
     const dip = 4 * crouch * (1 - crouch);
-    pose.hipHeight = this.hipHeight(lerp(STAND.hipHeight, CROUCH.hipHeight, down)) + 0.0016 * breath - 0.002 * shift * shift;
-    pose.hips.yaw = lerp(lerp(STAND.hipYaw, CROUCH.hipYaw, down), PISTOL_HIP_YAW, pistol) + 0.8 * DEG * shift +
+    pose.hipHeight = this.hipHeight(lerp(lerp(STAND.hipHeight, EASY.hipHeight, empty), CROUCH.hipHeight, down)) + 0.0016 * breath - 0.002 * shift * shift;
+    pose.hips.yaw = lerp(lerp(lerp(STAND.hipYaw, EASY.hipYaw, empty), CROUCH.hipYaw, down), PISTOL_HIP_YAW, pistol) + 0.8 * DEG * shift +
       turn * lerp(TURN_HIPS, PISTOL_TURN_HIPS, pistol);
     pose.hips.side = -0.7 * DEG * shift;
-    pose.hips.front = lerp(STAND.hipLean, CROUCH.hipLean, down) + dip * 4 * DEG;
-    pose.chest.yaw = lerp(lerp(STAND.chestYaw, CROUCH.chestYaw, down) + turn * TURN_CHEST, PISTOL_CHEST_YAW, pistol) +
+    pose.hips.front = lerp(lerp(STAND.hipLean, EASY.hipLean, empty), CROUCH.hipLean, down) + dip * 4 * DEG;
+    pose.chest.yaw = lerp(lerp(lerp(STAND.chestYaw, EASY.chestYaw, empty), lerp(CROUCH.chestYaw, EASY.chestYaw, empty), down) + turn * TURN_CHEST, PISTOL_CHEST_YAW, pistol) +
       0.5 * DEG * drift * calm;
     // The hips go over to the standing foot; the chest leans back over them.
     pose.chest.side = -1.8 * DEG * shift * calm;
-    pose.chest.front = lerp(STAND.chestLean, CROUCH.chestLean, down) - 1.4 * DEG * breath * calm + dip * 5 * DEG;
+    pose.chest.front = lerp(lerp(STAND.chestLean, EASY.chestLean, empty), CROUCH.chestLean, down) - 1.4 * DEG * breath * calm + dip * 5 * DEG;
     pose.head.x = 0.007 * shift * calm;
     pose.head.z = HEAD_Z + 0.0015 * drift;
+    this.leanIntoPush(pose, empty, pistol);
     upperBody(input, pose);
     pose.gun.turn.front += 0.25 * DEG * breath * calm;
     pose.gun.turn.yaw += 0.2 * DEG * drift * calm;
     pose.gun.shoulderUp[0] += 2.4 * DEG * breath * calm;
     pose.gun.shoulderUp[1] += 2 * DEG * breath * calm;
+    hangArms(pose, crouch, breath);
   }
 
   private stand(input: HumanMotionInput): void {
@@ -575,7 +762,7 @@ export class HumanMotion {
     this.standTrunk(input, input.crouch, pose);
     for (let i = 0; i < 2; i += 1) {
       const free = Math.max(0, i === 0 ? input.lean : -input.lean);
-      stanceFoot(body, i, input.crouch, turn.yaw[i], free * PEEK_HEEL, pose.feet[i]);
+      stanceFoot(body, i, input.crouch, turn.yaw[i], free * PEEK_HEEL, pose.feet[i], input.empty);
       pose.feet[i].y += turn.lift[i];
     }
   }
@@ -595,7 +782,9 @@ export class HumanMotion {
     if (begins || this.fresh) air.begin(this.leadingFoot(was), input.verticalSpeed);
     air.update(input.verticalSpeed);
     this.fall = Math.max(0, -input.verticalSpeed);
-    const running = Air.running(speed);
+    // A wall takes all of the speed in one frame, the body does not stop its run as fast.
+    if (begins || this.fresh) setEased(this.airRun, Air.running(speed));
+    const running = easeTowards(this.airRun, Air.running(speed), AIR_RUN_SECONDS, dt);
     this.standTrunk(input, input.crouch, pose);
     pose.hips.yaw = lerp(pose.hips.yaw, heading.hipYaw - PEEK_FREE * input.lean, running);
     pose.chest.yaw = lerp(pose.chest.yaw, heading.chestYaw, running);
@@ -605,10 +794,16 @@ export class HumanMotion {
     pose.chest.side += lean * heading.x * lerp(1, PISTOL_FOLD, input.pistol);
     pose.chest.front += lean * heading.z * lerp(1, PISTOL_FOLD, input.pistol);
     air.trunk(pose, input.verticalSpeed, input.aim);
+    flyArms(pose, 1 - air.reach, air.brace, running, air.lead);
     body.placeTrunk(pose);
-    air.legs(body, input.crouch, heading.legYaw, heading.way, running, pose.feet);
+    air.legs(body, input.crouch, input.empty, heading.legYaw, heading.way, running, pose.feet);
     // Turning the view in the air can swing the travel behind the body.
     return begins || way !== heading.way;
+  }
+
+  /** How far he lies in the slide, as others see it (0-1). */
+  private get lies(): number {
+    return this.slideSeen.value * smoothstep((this.slideFor - SLIDE_LIE_FROM) / SLIDE_LIE_SECONDS);
   }
 
   private slide(input: HumanMotionInput, speed: number, begins: boolean, dt: number): void {
@@ -617,12 +812,25 @@ export class HumanMotion {
     if (begins) setEased(slideYaw, yaw);
     else easeTowards(slideYaw, yaw, SLIDE_TURN_SECONDS, dt);
     this.slideFor = begins ? 0 : this.slideFor + dt;
-    slideTrunk(body, slideYaw.value, this.slideFor, speed, input.pistol, pose);
-    pose.head.x = 0;
-    pose.head.z = HEAD_Z;
+    const outside = input.firstPerson ? 0 : 1;
+    const steep = clamp(input.grade ?? 0, -STEEPEST_GRADE, STEEPEST_GRADE);
+    if (begins) {
+      setEased(this.slideSeen, outside);
+      setEased(this.slideGrade, steep);
+    } else {
+      easeTowards(this.slideSeen, outside, SLIDE_SEEN_SECONDS, dt);
+      easeTowards(this.slideGrade, steep, SLIDE_GRADE_SECONDS, dt);
+    }
+    const seen = this.lies;
+    const laid = seen * input.empty;
+    const grade = this.slideGrade.value;
+    slideTrunk(body, slideYaw.value, this.slideFor, speed, Math.max(input.pistol, input.empty), laid, pose);
+    pose.head.z += HEAD_Z;
     upperBody(input, pose);
     body.placeTrunk(pose);
-    slideLegs(body, slideYaw.value, pose.feet);
+    slideLegs(body, slideYaw.value, seen, laid, grade, pose.feet);
+    slideArms(pose, this.slideFor, laid);
+    slideHand(body, slideYaw.value, laid, grade, pose);
   }
 
   // ── Moving ──
@@ -656,7 +864,10 @@ export class HumanMotion {
     const upright = walk * (1 - input.crouch);
     heading.legYaw = facing * lerp(LEG_SHARE, WALK_LEG_SHARE, upright);
     heading.hipYaw = facing * lerp(HIP_SHARE, WALK_HIP_SHARE, upright);
-    heading.chestYaw = lerp(CHEST_YAW + facing * CHEST_FOLLOW, PISTOL_CHEST_YAW, input.pistol);
+    const { empty } = input;
+    heading.chestYaw = lerp(
+      lerp(CHEST_YAW + facing * CHEST_FOLLOW, facing * EMPTY_CHEST_FOLLOW, empty), PISTOL_CHEST_YAW, input.pistol,
+    );
     const twist = heading.hipYaw - heading.chestYaw;
     const over = Math.sign(twist) * lack(Math.abs(twist) - MAX_TWIST, TWIST_EASE);
     const fromHips = lerp(TWIST_FROM_HIPS, 1, input.pistol);
@@ -664,14 +875,17 @@ export class HumanMotion {
     heading.chestYaw += over * (1 - fromHips);
     const { gait } = this;
     const sideways = Math.min(1, Math.abs(facing) / (Math.PI / 2));
-    mixGait(gait, heading.way, sideways, walk, input.crouch, input.sprint, this.gaitScratch);
+    this.dash = input.sprint * empty * smoothstep((heading.speed - DASH_FROM) / (DASH_FULL - DASH_FROM));
+    mixGait(gait, heading.way, sideways, walk, input.crouch, input.sprint, this.dash, this.gaitScratch);
     const long = clamp((LONG_DUTY_FROM - heading.speed) / (LONG_DUTY_FROM - LONG_DUTY_FULL), 0, 1) * (1 - input.crouch);
     const duty = Math.min(LONG_DUTY, LONGEST_CONTACT / (heading.speed * cycleSeconds(gait, heading.speed)));
     gait.duty += Math.max(0, duty - gait.duty) * long;
     const most = lerp(MOST_CONTACT, MOST_WALK_CONTACT, walk) / (heading.speed * cycleSeconds(gait, heading.speed));
     gait.duty = Math.min(gait.duty, most);
     gait.bounce *= 1 - AIM_BOUNCE * input.aim;
-    if (input.firstPerson) gait.bounce *= FIRST_PERSON_BOUNCE;
+    if (input.firstPerson) gait.bounce *= lerp(FIRST_PERSON_BOUNCE, FIRST_PERSON_DASH_BOUNCE, this.dash);
+    gait.chestYaw *= lerp(1, EMPTY_CHEST_ROCK, empty * (1 - this.dash));
+    gait.chestFold *= lerp(1, EMPTY_WALK_FOLD, empty * walk * (1 - input.crouch));
     gait.chestYaw *= lerp(1, PISTOL_CHEST_ROCK, input.pistol);
     gait.chestYaw *= 1 - 0.5 * input.aim;
   }
@@ -682,6 +896,7 @@ export class HumanMotion {
     gaitTrunk(gait, this.heading, phase, pose);
     pose.hipHeight += this.hipHeight(gait.hipHeight) + this.rise - this.sink;
     pose.head.z += HEAD_Z;
+    this.leanIntoPush(pose, this.input!.empty, this.input!.pistol);
     upperBody(this.input!, pose);
   }
 
@@ -706,15 +921,29 @@ export class HumanMotion {
     this.sink = this.legs.sink(gait, heading, this.scratch, this.trunk);
     this.legs.place(gait, heading, this.phase, this.scratch, this.trunk, pose.feet);
     this.trunk(this.phase, pose);
+    const { swing } = this;
+    swing.phase = this.phase;
+    swing.way = heading.way;
+    swing.sideways = Math.min(1, Math.abs(this.facing.value) / (Math.PI / 2));
+    swing.walk = this.walk.value;
+    swing.dash = this.dash;
+    swing.crouch = input.crouch;
+    swing.firstPerson = input.firstPerson;
+    swingArms(pose, swing);
     // The gun lags the chest a little.
     const step = Math.cos(2 * TAU * (this.phase - gait.bounceLow - 0.06));
     const side = Math.cos(TAU * (this.phase - 0.08));
     const pace = Math.min(1, 0.3 + 0.7 * (heading.speed / RUNNING_SPEED));
     const calm = (1 - 0.5 * input.crouch) * (1 - AIM_CALM * input.aim) * pace;
-    pose.gun.turn.front += 1.8 * DEG * step * calm;
-    pose.gun.turn.yaw += 2 * DEG * side * calm;
-    pose.gun.roll += 2.6 * DEG * side * calm;
-    pose.gun.pocket[1] -= 0.01 * step * calm;
+    // It is felt up and down and to and fro: the barrel hardly turns.
+    const firm = calm * (1 + 0.5 * input.sprint);
+    pose.gun.turn.front += 0.5 * DEG * step * calm;
+    pose.gun.turn.yaw += 0.3 * DEG * side * calm;
+    pose.gun.roll += 0.6 * DEG * side * calm;
+    pose.gun.pocket[1] -= 0.01 * step * firm;
+    pose.gun.pocket[2] -= 0.006 * step * firm;
+    this.beat.step = step * calm;
+    this.beat.side = side * calm;
     pose.gun.shoulderUp[0] -= (3 * step + 1.5 * side) * DEG * calm;
     pose.gun.shoulderUp[1] -= (3 * step - 1.5 * side) * DEG * calm;
     pose.headTurn.front += 1.2 * DEG * step * calm;

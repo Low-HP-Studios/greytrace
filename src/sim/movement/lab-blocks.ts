@@ -24,6 +24,11 @@ const hurdle = (x: number, face: number, height: number, depth = THIN) =>
   block(x - 1.5, x + 1.5, face - depth, face, height);
 const wall = { look: "wall" } as const;
 
+/** The ledge boost: from the first block over the gap to the next, 2 m up. */
+export const LEDGE = { x: -48.4, face: 32, height: 2, depth: 1.5, gap: 9.5 } as const;
+/** The lane and the line of the turn in the air. */
+export const AIR_TURN = { x: 73.2, line: 24 } as const;
+
 const GAPS = [{ x: 48, gap: 4.4 }, { x: 53, gap: 6 }, { x: 58, gap: 8.2 }];
 
 export const LAB_BLOCKS: readonly LabBlock[] = [
@@ -55,6 +60,11 @@ export const LAB_BLOCKS: readonly LabBlock[] = [
   // A doorway between two corners and the wall behind it (K1).
   block(48, 52.5, 21.5, 22, 2.3, { noClimb: true }), block(56.5, 61, 21.5, 22, 2.3, { noClimb: true }),
   block(48, 61, 14, 14.5, 3, { ...wall, noClimb: true }),
+  // Round a corner in the air: the wall ahead and the one to turn round (A1 to A3).
+  block(71, 80, 20, 20.5, 3, { ...wall, noClimb: true }), block(74.6, 80, 24.4, 24.9, 2.3, { noClimb: true }),
+  // Up, and thrown on to the far one (L1 to L3).
+  hurdle(LEDGE.x, LEDGE.face, LEDGE.height, LEDGE.depth),
+  hurdle(LEDGE.x, LEDGE.face - LEDGE.depth - LEDGE.gap, LEDGE.height, DEEP),
   ...COURSE_BLOCKS,
 ];
 

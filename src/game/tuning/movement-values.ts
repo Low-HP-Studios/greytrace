@@ -3,6 +3,7 @@ import { speedToRise } from "../../sim/movement/wall";
 import { VIEW_TUNING } from "../movement";
 import { loadPersistedSettings } from "../settings/settings-storage";
 import { DEFAULT_MOVEMENT_SETTINGS } from "../types";
+import { MOVING_RECOIL } from "../weapons/moving-recoil";
 import type { TunedValue, TuningTab } from "./values";
 
 /**
@@ -48,6 +49,12 @@ const one = (field: keyof Live, scale: number, about: Omit<Numbers, "key">): Tun
     live[field] = value / scale;
   },
 });
+
+/** Numbers newer than the saves of 24 December: those were played without them. */
+const since = (was: NonNullable<TunedValue["before"]>["was"]): Pick<TunedValue, "before"> =>
+  ({ before: { beside: "move2.jog", was } });
+/** The same for the view, whose numbers are in older saves too. */
+const sinceDip = (was: number): Pick<TunedValue, "before"> => ({ before: { beside: "landDip", was } });
 
 /** How long the view takes to get low or back up: the code has the time to about halfway. */
 const crouchTime = (field: "crouchDownS" | "crouchUpS", about: Omit<Numbers, "unit" | "min" | "max" | "step">): TunedValue => ({
@@ -100,12 +107,13 @@ export function fullSlide() {
 const BOOST_ROOM = MOVE.boostOver - MOVE.boost;
 const RISE_PER_M = MOVE.overRisePerM / MOVE.overRiseBase;
 const CLIMB_END = MOVE.climbTo / MOVE.climbFrom;
+const TURN_FULL = MOVE.airTurnFullS / MOVE.airTurnS;
 const KICK_LATE_S = MOVE.kickEndS - MOVE.beatS;
 
 export const MOVEMENT_TAB: TuningTab = {
   id: "movement",
   name: "Movement",
-  sources: [MOVE, VIEW_TUNING],
+  sources: [MOVE, VIEW_TUNING, MOVING_RECOIL],
   groups: [
     {
       id: "move2.speed",
@@ -121,11 +129,23 @@ export const MOVEMENT_TAB: TuningTab = {
           name: "Sprint builds up over", hint: "0 is full sprint at once. Higher: a few normal steps come first.",
           unit: "s", min: 0, max: 1.5, step: 0.05,
         }),
+        one("runUpFrom", 100, {
+          name: "Sprint begins at", hint: "It starts to build up at this part of the jog. Lower: sooner after a stand.",
+          ...PERCENT, min: 0, max: 100, ...since(80),
+        }),
+        one("shotKeeps", 100, {
+          name: "Sprint left after a shot", hint: "100: it is back at once. 0: it builds up again.",
+          ...PERCENT, min: 0, max: 100, ...since(0),
+        }),
         one("walk", WALK_SHARE, {
           name: "Walk", hint: "The quiet walk, switched on with Z.", unit: "m/s", min: 0.8, max: 2, step: 0.1,
         }),
         one("crouch", CROUCH_SHARE, {
           name: "Crouched", hint: "How fast you go while you stay low.", unit: "m/s", min: 1.5, max: 4, step: 0.1,
+        }),
+        one("diagonalShare", 100, {
+          name: "Forward and sideways", hint: "W with A or D, as a part of the speed forward. 100: a side key costs nothing.",
+          ...PERCENT, min: 60, max: 100, ...since((numberOf) => (100 + numberOf("move2.sideShare")) / 2),
         }),
         one("sideShare", 100, {
           name: "Sideways", hint: "A and D, as a part of the speed forward. Lower: strafing is slower.",
@@ -139,8 +159,13 @@ export const MOVEMENT_TAB: TuningTab = {
           name: "While peeking", hint: "Speed with Q or E held. 100: no slower.", ...PERCENT, min: 40, max: 100,
         }),
         one("handsFree", 100, {
-          name: "With empty hands", hint: "Jog and sprint with no gun out, against the speeds above.",
-          ...PERCENT, min: 100, max: 115, live: () => `sprint ${speed(sprint() * live.handsFree)}`,
+          name: "Sprint with empty hands", hint: "With no gun out, against the sprint above. Slides and jumps go along.",
+          ...PERCENT, min: 100, max: 130, live: () => speed(sprint() * live.handsFree),
+        }),
+        one("handsFreeJog", 100, {
+          name: "Jog with empty hands", hint: "The same for the jog.",
+          ...PERCENT, min: 100, max: 130, live: () => speed(jog() * live.handsFreeJog),
+          ...since((numberOf) => numberOf("move2.handsFree")),
         }),
       ],
     },
@@ -165,6 +190,34 @@ export const MOVEMENT_TAB: TuningTab = {
           name: "Slowing down", hint: "Letting go of Shift, or starting to aim, with W still held.",
           unit: "m/s²", min: 5, max: 80, step: 1,
         }),
+        one("glide", 1, {
+          name: "Back to the sprint", hint: "After a slide jump or a throw, with Shift held. Lower: the speed lasts longer.",
+          unit: "m/s²", min: 3, max: 80, step: 1, ...since((numberOf) => numberOf("move2.slow")),
+        }),
+        one("turnKeep", 100, {
+          name: "Speed kept in a turn", hint: "100: turning with keys or mouse costs no speed. 0: every turn is a small brake.",
+          ...PERCENT, min: 0, max: 100, ...since(0),
+        }),
+      ],
+    },
+    {
+      id: "move2.shoot",
+      name: "Shooting on the move",
+      values: [
+        {
+          key: "recoilOnTheMove", name: "Less recoil at full speed",
+          hint: "0: like standing. The spray keeps its shape. Nothing in the air, and nothing for a key held at a wall.",
+          ...PERCENT, min: 0, max: 60,
+          code: {
+            at: "src/game/weapons/moving-recoil.ts: MOVING_RECOIL.less",
+            text: () => `less: ${Number(MOVING_RECOIL.less.toFixed(4))}`,
+          },
+          ...sinceDip(0),
+          get: () => MOVING_RECOIL.less * 100,
+          set: (value) => {
+            MOVING_RECOIL.less = value / 100;
+          },
+        },
       ],
     },
     {
@@ -192,6 +245,10 @@ export const MOVEMENT_TAB: TuningTab = {
         one("boostEarlyS", 1, {
           name: "Wait after a slide too early", hint: "The next push is at least this far away. Lower: spamming costs less.",
           unit: "s", min: 0, max: 5, step: 0.1,
+        }),
+        one("earlyKeeps", 100, {
+          name: "Sprint left after a slide too soon", hint: "0: it builds up again, so sliding all the time is slow. 100: it is back at once.",
+          ...PERCENT, min: 0, max: 100, ...since(100),
         }),
         one("earlyS", 1, {
           name: "Glide", hint: "Time before the ground begins to brake. Higher: a longer slide.",
@@ -281,8 +338,28 @@ export const MOVEMENT_TAB: TuningTab = {
       name: "In the air and landing",
       values: [
         one("airAccel", 1, {
-          name: "Steering in the air", hint: "Higher: you can bend a jump round. 0: you fly straight on.",
+          name: "Braking in the air", hint: "Holding S or W: how fast it changes your speed along the way you fly.",
           unit: "m/s²", min: 0, max: 20, step: 0.5,
+        }),
+        one("airBend", 1, {
+          name: "Bending a jump", hint: "Side key and mouse: higher bends the way round quicker. 0: you fly straight on.",
+          unit: "m/s²", min: 0, max: 40, step: 0.5, ...since((numberOf) => numberOf("move2.airAccel")),
+        }),
+        one("airTurn", 100, {
+          name: "Fresh key turns you", hint: "A direction key pressed just after the jump: how far it turns you toward it. 0: not at all.",
+          ...PERCENT, min: 0, max: 100, ...since(0),
+        }),
+        {
+          key: "move2.airTurnS", name: "It works for", hint: "After leaving the ground. In full for the first half, then less and less.",
+          unit: "ms", min: 100, max: 800, step: 20, code: inCode("airTurnS", "airTurnFullS"),
+          get: () => live.airTurnS * 1000,
+          set: (value) => {
+            live.airTurnS = value / 1000;
+            live.airTurnFullS = live.airTurnS * TURN_FULL;
+          },
+        },
+        one("airTurnCost", 100, {
+          name: "It costs", hint: "Speed lost for a quarter turn. It never adds any.", ...PERCENT, min: 0, max: 50,
         }),
         one("airFloor", 1, {
           name: "Drift of a standing jump", hint: "The speed you can reach in the air after a jump from a stand.",
@@ -333,6 +410,15 @@ export const MOVEMENT_TAB: TuningTab = {
           name: "Speed kept over the highest", hint: "Low things cost no speed, the highest leave you this much.",
           ...PERCENT, min: 30, max: 100,
         }),
+        one("ledgeBoost", 1, {
+          name: "Throw off a ledge", hint: "Jump again as you come onto the top: this much faster than your sprint. 0: no throw.",
+          unit: "m/s", min: 0, max: 5, step: 0.1, ...since(0),
+          live: () => speed(Math.min(sprint() + live.ledgeBoost, Math.max(live.slideTop, sprint() + live.boostOver))),
+        }),
+        one("ledgeS", 1000, {
+          name: "Time for it", hint: "How long before you stand on the top the jump may come. Higher: easier.",
+          unit: "ms", min: 50, max: 300, step: 10,
+        }),
       ],
     },
     {
@@ -348,10 +434,10 @@ export const MOVEMENT_TAB: TuningTab = {
           ...PERCENT, min: 80, max: 150, live: () => speed(sprint() * live.kickMaxShare),
         }),
         one("liftPlain", 1, {
-          name: "Height", hint: "How far a wall jump lifts you over the place you touched.", unit: "m", min: 0.4, max: 1.8, step: 0.05,
+          name: "Height", hint: "How far a wall jump lifts you over the place you touched. Above 1.5 m you can get onto the high covers.", unit: "m", min: 0.4, max: 1.8, step: 0.05,
         }),
         one("liftCrouch", 1, {
-          name: "Height with crouch", hint: "The same with C held or just pressed: higher and a little slower.",
+          name: "Height with crouch", hint: "The same with C held or just pressed: higher and a little slower. Above 1.4 m you can get onto the high covers.",
           unit: "m", min: 0.4, max: 2.2, step: 0.05,
         }),
         {
@@ -390,12 +476,24 @@ export const MOVEMENT_TAB: TuningTab = {
     },
     {
       id: "move2.crouch",
-      name: "Crouching view",
+      name: "Crouch, slide and step: the view",
       values: [
         crouchTime("crouchDownS", {
           key: "crouchDown", name: "Going down", hint: "Time the view takes to get low. Lower: you duck at once.",
         }),
         crouchTime("crouchUpS", { key: "crouchUp", name: "Standing up", hint: "Time the view takes to get back up." }),
+        {
+          key: "slideTilt", name: "Tilt in a slide", hint: "How far the picture leans over. 0: it stays level.",
+          unit: "°", min: 0, max: 6, step: 0.2, code: inView("slideCameraRollDeg"), ...sinceDip(3.2),
+          get: () => view.slideCameraRollDeg,
+          set: (value) => {
+            view.slideCameraRollDeg = value;
+          },
+        },
+        one("softStep", 1, {
+          name: "Steps and low tops", hint: "How fast the eye follows the feet up. Higher: more direct. Lower: softer.",
+          unit: "per s", min: 10, max: 60, step: 1, ...since(23),
+        }),
       ],
     },
   ],

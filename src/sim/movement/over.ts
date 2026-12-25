@@ -1,8 +1,9 @@
 import { leaveGround, startSlide, type Intent } from "./slide";
 import {
-  NEVER, SAME, say, setCrouched, speedOf, within, type MoveInput, type MoveState, type OverCause,
+  canJump, NEVER, SAME, say, setCrouched, speedOf, within, type MoveInput, type MoveState, type OverCause,
 } from "./state";
 import { MOVE } from "./tuning";
+import { heightOfJump, speedToRise } from "./wall";
 import {
   clamp, faceAhead, groundAt, isFree, lerp, length, standable, type FaceHit, type MoveBox, type MoveWorld,
 } from "./world";
@@ -79,6 +80,7 @@ function startOver(
   over.v = over.riseV = height <= 0 ? v : over.toEdge / over.riseS;
   over.exitV = Math.max(v * speedKept(height), state.jogV);
   over.gone = 0;
+  over.pressAt = NEVER;
   over.far = hit.far + 0.1;
   over.handX = state.x + dx * hit.edge;
   over.handZ = state.z + dz * hit.edge;
@@ -227,14 +229,42 @@ export function stepOver(state: MoveState, dt: number) {
   state.z += state.vz * dt;
 }
 
-/** The far side or the top is reached: back on foot, or in the air behind it. */
-export function endOver(world: MoveWorld, state: MoveState) {
+/** The fastest there is without a hill: a pushed slide out of a full sprint, or `slideTop`. */
+const mostSpeed = (state: MoveState) => Math.max(MOVE.slideTop, state.sprintV + MOVE.boostOver);
+
+/**
+ * Jump was pressed in the last moment of the way over: he is thrown on. Over
+ * the last ground he gets no higher than any jump does, so off the far side of
+ * a wall it is a flat throw, and nothing opens that a jump does not reach.
+ */
+function throwOn(world: MoveWorld, state: MoveState, height: number): boolean {
   const { over } = state;
-  if (state.t - over.at < over.riseS - SAME) return;
+  if (MOVE.ledgeBoost <= 0 || height < MOVE.ledgeFrom || !within(state, over.pressAt, MOVE.ledgeS) || !canJump(world, state)) return false;
+  const speed = Math.max(over.exitV, Math.min(mostSpeed(state), state.sprintV + MOVE.ledgeBoost));
+  state.vx = over.dx * speed;
+  state.vz = over.dz * speed;
+  state.vy = Math.min(MOVE.jumpV, speedToRise(state.lastGroundY + heightOfJump() - state.y));
+  state.crouched = false;
+  leaveGround(state);
+  state.jumped = true;
+  state.thrownAt = state.t;
+  state.jumpAt = NEVER;
+  state.slide.leftAt = NEVER;
+  const event = say(state, "jumped");
+  event.boosted = true;
+  event.height = 1;
+  return true;
+}
+
+/** The far side or the top is reached: back on foot, or in the air behind it. Says whether a jump took him on. */
+export function endOver(world: MoveWorld, state: MoveState): boolean {
+  const { over } = state;
+  if (state.t - over.at < over.riseS - SAME) return false;
   const there = over.onto
     ? over.gone > over.toEdge + 0.15 && (over.v >= over.exitV * 0.98 || over.gone > over.toEdge + 0.6)
     : over.gone >= over.far;
-  if (!there) return;
+  if (!there) return false;
+  const height = over.top - state.lastGroundY;
   state.vx = over.dx * over.exitV;
   state.vz = over.dz * over.exitV;
   state.usedCount = 0;
@@ -253,7 +283,11 @@ export function endOver(world: MoveWorld, state: MoveState) {
   const event = say(state, "overEnded");
   event.flag = over.onto;
   event.index = over.box;
+  event.height = height;
+  event.late = over.pressAt === NEVER ? 0 : state.t - over.pressAt;
   over.box = -1;
   state.faceAt = NEVER;
+  if (throwOn(world, state, height)) return true;
   if (over.onto && state.wantCrouch && speedOf(state) >= MOVE.slideLandShare * state.jogV) startSlide(state, true);
+  return false;
 }

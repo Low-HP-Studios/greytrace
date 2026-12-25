@@ -175,6 +175,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   keybinds: { ...DEFAULT_CONTROL_BINDINGS },
   crouchMode: DEFAULT_CROUCH_MODE,
   characterMotion: DEFAULT_CHARACTER_MOTION,
+  missRing: true,
   fov: 50,
   weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
   crosshair: cloneDefaultCrosshairSettings(),
@@ -478,6 +479,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           settings.characterMotion === "new"
         ? settings.characterMotion
         : defaults.settings.characterMotion,
+      missRing: readBoolean(settings.missRing, defaults.settings.missRing),
       sensitivity: {
         look: readClampedNumber(
           migratePercent(sensitivity.look),

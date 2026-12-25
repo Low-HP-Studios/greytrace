@@ -371,6 +371,13 @@ export class WeaponSystem {
     }
   }
 
+  /** The switch under way is over at once. */
+  finishSwitch(nowMs: number) {
+    if (!this.switchActive) return;
+    this.switchSwapAtMs = nowMs - this.switchRaiseMs;
+    this.applyPendingSwitch(nowMs);
+  }
+
   /** The gun in this slot comes up from its holster, with no gun going down first. */
   private beginDraw(slotId: WeaponSlotId, nowMs: number) {
     const { weaponId } = this.getSlotById(slotId);

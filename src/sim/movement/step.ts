@@ -1,9 +1,9 @@
 import { followGround, flyOn, keepOut, loseBlockedSpeed } from "./body";
 import { endOver, stepOver, tryOver } from "./over";
 import { clearToggle, stepCrouch, stepJump, stepSlide, type Intent } from "./slide";
-import { NEVER, SAME, speedOf, sprintLimit, within, type MoveInput, type MoveState } from "./state";
+import { NEVER, SAME, say, since, speedOf, sprintLimit, within, type MoveInput, type MoveState } from "./state";
 import { MOVE } from "./tuning";
-import { length, lerp, type MoveWorld } from "./world";
+import { clamp, length, lerp, type MoveWorld } from "./world";
 import { stepWall } from "./wall";
 
 const intent: Intent = {
@@ -48,9 +48,8 @@ function readKeys(state: MoveState, input: MoveInput) {
 /** What the hands and the settings make of the speeds: on the ground only, never inside a move. */
 function readSpeeds(state: MoveState, input: MoveInput) {
   if (state.mode !== "ground") return;
-  const hands = input.freeHands ? MOVE.handsFree : 1;
-  state.jogV = MOVE.jog * input.jogScale * hands;
-  state.sprintV = Math.max(state.jogV, MOVE.sprint * input.sprintScale * hands);
+  state.jogV = MOVE.jog * input.jogScale * (input.freeHands ? MOVE.handsFreeJog : 1);
+  state.sprintV = Math.max(state.jogV, MOVE.sprint * input.sprintScale * (input.freeHands ? MOVE.handsFree : 1));
 }
 
 /** The run-up to the sprint, 0 to 1. Kept in the air, over a top and in a slide. */
@@ -64,8 +63,11 @@ function stepRunUp(state: MoveState, input: MoveInput, dt: number) {
       state.runLostS = 0;
     }
   } else {
-    if (input.aim || input.fire || (state.crouched && mode === "ground")) state.run = 0;
-    state.runLostS = mode === "ground" || mode === "slide" ? state.runLostS + dt : 0;
+    const shoots = input.aim || input.fire;
+    if (state.crouched && mode === "ground") state.run = 0;
+    else if (shoots) state.run = Math.min(state.run, MOVE.shotKeeps);
+    const waits = shoots && input.sprint && intent.forward;
+    state.runLostS = (mode === "ground" || mode === "slide") && !waits ? state.runLostS + dt : 0;
     if (state.runLostS > MOVE.runUpGraceS + SAME) state.run = Math.max(0, state.run - dt / MOVE.runUpLossS);
   }
   state.sprinting = intent.run && speed >= sprintLimit(state) - 0.01;
@@ -85,13 +87,21 @@ function wantedSpeed(state: MoveState, input: MoveInput): number {
   }
   if (state.peeking) speed *= MOVE.peekShare;
   const angle = Math.abs(Math.atan2(intent.mx, intent.my)) / (Math.PI / 2);
-  return speed * (angle < 1
-    ? lerp(1, MOVE.sideShare, angle)
+  return speed * (angle < 0.5
+    ? lerp(1, MOVE.diagonalShare, angle * 2)
+    : angle < 1 ? lerp(MOVE.diagonalShare, MOVE.sideShare, angle * 2 - 1)
     : lerp(MOVE.sideShare, MOVE.backShare, angle - 1));
 }
 
+/** From this angle on a turn is a turn round, and speed is not carried through it: all of it up to 75 degrees, none from 105. */
+const carriedAt = (cos: number) => clamp((cos + 0.26) / 0.52, 0, 1);
+
 function stepOnFoot(state: MoveState, input: MoveInput, dt: number) {
-  const top = wantedSpeed(state, input);
+  let top = wantedSpeed(state, input);
+  const had = speedOf(state);
+  // Faster than a sprint with its keys held: the speed goes slowly, the way turns as ever.
+  const glides = intent.run && had > state.sprintV && top < had && MOVE.glide < MOVE.slow;
+  if (glides) top = Math.max(top, had - MOVE.glide * dt);
   const tx = intent.any ? intent.wx * top : 0;
   const tz = intent.any ? intent.wz * top : 0;
   const dx = tx - state.vx;
@@ -102,16 +112,80 @@ function stepOnFoot(state: MoveState, input: MoveInput, dt: number) {
     ? MOVE.decel
     : state.vx * tx + state.vz * tz < 0
       ? MOVE.reverse
-      : top < speedOf(state) - 1e-6 ? MOVE.slow : MOVE.accel;
+      : top < had - 1e-6 && !glides ? MOVE.slow : MOVE.accel;
+  const cos = intent.any && had > 0 && top > 0 ? (state.vx * tx + state.vz * tz) / (had * length(tx, tz)) : -1;
   const share = Math.min(1, (rate * dt) / gap);
   state.vx += dx * share;
   state.vz += dz * share;
+  const keep = MOVE.turnKeep * carriedAt(cos);
+  if (keep <= 0) return;
+  // The straight way from one speed to the other is a short cut: he goes round, as fast as without the turn.
+  const has = speedOf(state);
+  const whole = top < had ? Math.max(top, had - rate * dt) : Math.min(top, had + rate * dt);
+  if (has <= 0 || has >= whole) return;
+  state.vx *= lerp(1, whole / has, keep);
+  state.vz *= lerp(1, whole / has, keep);
 }
 
-function steerInAir(state: MoveState, dt: number) {
+/** A fresh direction key soon after leaving the ground: the speed he has turns toward it, and never grows. */
+function turnInAir(state: MoveState, input: MoveInput) {
+  if (input.movePresses === 0 || !intent.any || MOVE.airTurn <= 0) return;
+  const fading = (since(state, state.airSince) - MOVE.airTurnFullS) / Math.max(1e-6, MOVE.airTurnS - MOVE.airTurnFullS);
+  const strength = MOVE.airTurn * (1 - clamp(fading, 0, 1));
+  const speed = speedOf(state);
+  const wish = length(intent.wx, intent.wz);
+  if (strength <= 0 || speed < 1 || wish < 0.5) return;
+  const fromX = state.vx / speed;
+  const fromZ = state.vz / speed;
+  const cos = (fromX * intent.wx + fromZ * intent.wz) / wish;
+  const x = lerp(fromX, intent.wx / wish, strength);
+  const z = lerp(fromZ, intent.wz / wish, strength);
+  const left = length(x, z);
+  if (left < 1e-6) {
+    state.turnVx = state.turnVz = 0;
+    state.airCap = MOVE.airFloor;
+  } else {
+    const turned = Math.acos(clamp((fromX * x + fromZ * z) / left, -1, 1)) / (Math.PI / 2);
+    // Round to the side he keeps his speed but for the cost. A key against the way only stops him and sends him back slowly.
+    const carried = clamp((cos + 0.9) / 0.5, 0, 1);
+    const next = Math.min(speed, lerp(Math.min(left * speed, MOVE.airFloor), speed * (1 - MOVE.airTurnCost * turned), carried));
+    state.turnVx = (x / left) * next;
+    state.turnVz = (z / left) * next;
+    state.airCap = Math.max(MOVE.airFloor, next);
+  }
+  state.turnUntil = state.t + MOVE.airTurnEaseS;
+  const next = length(state.turnVx, state.turnVz);
+  const event = say(state, "airTurned");
+  event.quality = next / speed;
+  event.late = since(state, state.airSince);
+  event.turned = next > 0
+    ? (Math.acos(clamp((fromX * state.turnVx + fromZ * state.turnVz) / next, -1, 1)) * 180) / Math.PI
+    : 0;
+}
+
+function steerInAir(state: MoveState, input: MoveInput, dt: number) {
+  turnInAir(state, input);
+  if (state.t <= state.turnUntil + SAME) {
+    const share = Math.min(1, dt / (state.turnUntil - state.t + dt));
+    state.vx += (state.turnVx - state.vx) * share;
+    state.vz += (state.turnVz - state.vz) * share;
+    return;
+  }
   if (!intent.any) return;
+  const had = speedOf(state);
+  const wasX = state.vx;
+  const wasZ = state.vz;
   state.vx += intent.wx * MOVE.airAccel * dt;
   state.vz += intent.wz * MOVE.airAccel * dt;
+  if (had > 0) {
+    // Across the way he flies the keys do more: that bends it.
+    const wayX = wasX / had;
+    const wayZ = wasZ / had;
+    const along = intent.wx * wayX + intent.wz * wayZ;
+    const more = (MOVE.airBend - MOVE.airAccel) * dt;
+    state.vx += (intent.wx - wayX * along) * more;
+    state.vz += (intent.wz - wayZ * along) * more;
+  }
   const cap = Math.max(state.airCap, MOVE.airFloor);
   const speed = speedOf(state);
   if (speed <= cap) return;
@@ -127,6 +201,7 @@ export function stepMovement(world: MoveWorld, state: MoveState, input: MoveInpu
   state.tick += 1;
   state.t = state.tick * dt;
   const buffered = readPresses(state, input);
+  if (state.mode === "over" && input.jumpPresses > 0) state.over.pressAt = state.jumpAt;
   readKeys(state, input);
   readSpeeds(state, input);
   stepRunUp(state, input, dt);
@@ -140,11 +215,11 @@ export function stepMovement(world: MoveWorld, state: MoveState, input: MoveInpu
   if (state.mode === "over") {
     stepOver(state, dt);
     keepOut(world, state, oldX, oldZ, dt);
-    endOver(world, state);
+    if (endOver(world, state)) clearToggle(state, input);
   } else {
     if (state.mode === "slide") stepSlide(world, state, intent, dt);
     else if (state.mode === "ground") stepOnFoot(state, input, dt);
-    else if (state.mode === "air") steerInAir(state, dt);
+    else if (state.mode === "air") steerInAir(state, input, dt);
     else if (!state.wall.climbing) {
       state.vx = state.wall.alongX;
       state.vz = state.wall.alongZ;

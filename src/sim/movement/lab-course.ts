@@ -108,7 +108,7 @@ export class CourseClock {
     this.lastZ = NaN;
   }
 
-  /** Time that did not count (the pause menu). */
+  /** Time that did not count (the gun rack). */
   skip(ms: number) {
     this.startMs += ms;
     this.lastMs += ms;

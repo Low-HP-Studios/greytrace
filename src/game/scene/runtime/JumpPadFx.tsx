@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { gameNow } from "../../game-clock";
 import type { JumpPad } from "../../map-layout";
+import { sceneryTime } from "../scenery-time";
 import { JUMP_PAD_FLASH_MS, getJumpPadCenter } from "./jump-pads";
 
 export function JumpPadFx({
@@ -34,9 +35,8 @@ export function JumpPadFx({
   const innerRadius = Math.max(outerRadius - 0.16, outerRadius * 0.7);
   const beamRadius = Math.max(Math.min(width, depth) * 0.16, 0.42);
 
-  useFrame((state) => {
-    // eslint-disable-next-line no-restricted-syntax -- real time: the glow keeps pulsing while paused
-    const elapsed = state.clock.elapsedTime;
+  useFrame(() => {
+    const elapsed = sceneryTime.value;
     const pulse = 0.58 + 0.42 * (0.5 + 0.5 * Math.sin(elapsed * 2.6 + index));
     if (baseMatRef.current) {
       baseMatRef.current.emissive.copy(padColor);

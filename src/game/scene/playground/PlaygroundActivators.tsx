@@ -1,10 +1,10 @@
 import { type RefObject, useEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { gameNow } from "../../game-clock";
 import { registerProbeSource } from "../runtime/behaviour-probe";
 import type { BulletHitListener } from "../runtime/ballistics";
+import { useRangeFrame } from "../runtime/range-frame";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import {
   ACTIVATOR_PLATE,
@@ -320,7 +320,7 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
   const bodyUserData = useMemo(() => ({ bulletHittable: true, bulletSurface: "metal", bulletMarkLift: RAISED + 0.001, onBulletHit }), [onBulletHit]);
 
   // A switch flashes the section's lights white, then settles on the new colour.
-  useFrame((_, delta) => {
+  useRangeFrame((_, delta) => {
     if (!flashingRef.current) return;
     let any = false;
     for (const id of PLAYGROUND_SECTION_IDS) {

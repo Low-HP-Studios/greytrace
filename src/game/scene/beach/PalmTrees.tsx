@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { EnvironmentQuality } from "../../settings/graphics-presets";
+import { sceneryTime } from "../scenery-time";
 import { PALM_PLACEMENTS, seededRandom } from "./beach-props-layout";
 
 /**
@@ -155,11 +156,9 @@ function createFrondTexture(): THREE.Texture | null {
   return texture;
 }
 
-const swayUniform = { value: 0 };
-
 function addSway(material: THREE.MeshStandardMaterial) {
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uSwayTime = swayUniform;
+    shader.uniforms.uSwayTime = sceneryTime;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nuniform float uSwayTime;")
       .replace(
@@ -252,8 +251,6 @@ export function PalmTrees({
   }, [palms]);
 
   useFrame((state, delta) => {
-    // eslint-disable-next-line no-restricted-syntax -- real time: scenery keeps moving behind the pause menu
-    swayUniform.value = state.clock.elapsedTime;
     const lod = lodState.current;
     lod.timer += delta;
     if (lod.timer < LOD_INTERVAL) return;
