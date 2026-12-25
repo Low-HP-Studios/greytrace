@@ -470,6 +470,30 @@ blender --background --python scripts/blender/make_review_guns.py -- --final
 - Side and sight stills of the two guns fixed after review (Breach, Grinder) go to `review/assets/renders/final/`; `--no-render` skips them.
 - Working files go to `D:/claude/greytrace-assets/blender/review/final/`.
 
+### Collections
+
+A gun of our own collection (`src/game/weapons/collections/`) is the normal gun with another outside. Its script runs the
+normal builder, changes or drops single pieces of it and adds its own (`gun_collections/strake.py`, one function per gun;
+`gun_collections/shapes.py` has the plates, liners and lit lines).
+
+```bash
+blender --background --python scripts/blender/make_collection_guns.py -- --gun forge     # bake; --fast for a quick look
+blender --background --python scripts/blender/check_collection.py -- --gun forge          # then always this
+```
+
+- Writes `public/assets/weapons/<collection>/gt_wpn_<gun>_<collection>.glb`, textures of 1024 px, about 1.1 to 1.5 MB.
+- The check compares it with the normal gun: every node at the same place, how far each stretch may stand out (`LIMITS`),
+  what must stay free for moving parts (`FREE`), and `make_grips.py --keep --look <collection>`, which has to keep the
+  approved holds of both bodies. If it complains, change the plates, never the hold, a socket or a part.
+- Nothing new stands above the rail or in front of the sights, and a pistol's slide grows by 1.1 mm a side at most.
+- Nodes the game knows: `skin_plate_<n>l` and `r` open in a reload (origin on the gun's middle plane, at the rear end),
+  `skin_light` and `skin_light_slide` are the lit line, `skin_light_in` the light behind the plates. A light has its own
+  small emissive material; the first texture number is 1 on the line and 0 where its glow ends, the second tells the inner
+  light from the line.
+- Make shapes inside `change` or after `normal_gun`: before the gun is begun its origin is not set, and they land somewhere
+  else. Cut only closed bodies with `boolean`: an open one leaves the cutter standing.
+- Afterwards run `scripts/weapons/make-pictures.cjs`, and for the sounds `scripts/audio/make_collection_sounds.py`.
+
 ## Grip poses
 
 How the hands of both bodies hold each gun. `grips/specs.py` describes a hold, `make_grips.py` closes the hand on the
