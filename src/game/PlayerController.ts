@@ -1113,10 +1113,8 @@ export function usePlayerController({
     const leanT = leanLerpRef.current;
     // Outside play (menu, the camera flights in and out) the view stays third
     // person; a first-person start then eases from behind the shoulder into the head.
-    // Aiming in third person brings the eye to the sight together with the gun.
-    if (adsRef.current && Math.abs(leanT) > 0.08) {
-      chosenViewRef.current = 1;
-    } else if (!live && stillStep.player > 0) {
+    // Aiming in third person brings the eye to the sight together with the gun, in a peek too.
+    if (!live && stillStep.player > 0) {
       // Put on the range while it stands (a rebuilt canvas): no flight, he is there.
       chosenViewRef.current = firstPersonRef.current ? 1 : 0;
     } else {
