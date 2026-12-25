@@ -18,6 +18,10 @@ Downloaded on 2026-12-12 from Poly Haven (1K JPG maps, `https://dl.polyhaven.org
 
 `sand_1..4.ogg` and `water_1..4.ogg` are original, synthesized by `scripts/audio/make_beach_steps.py` (noise and tone synthesis, no recordings). Project-owned.
 
+## Kill sounds (`/public/assets/audio/kills/`)
+
+`mallet`, `glass`, `steel`, `string`, `drop` and `pop` (`<sound>_1..3.flac`, `<sound>_head_1..2.flac`) are original, worked out by `scripts/audio/make_kill_sounds.py` from sines, a plucked-string loop and noise. No recordings, no samples, not modelled on the sound of another game. "Classic" and the fallback are made in the browser (`src/game/audio/kill-sounds.ts`). Project-owned.
+
 ## Characters (`/public/assets/models/character/base/`)
 
 Checked on the Fab listings on 2026-12-09: both use the Fab Standard License and mark "Allows usage with AI: Yes".
@@ -60,7 +64,7 @@ Self-hosted from npm through Fontsource and bundled by Vite (imported in `src/ma
 | Shots, tails, casings, belt links, heat hiss, bolt, pump and cylinder sounds | Layered and processed by `scripts/audio/make_review_sounds.py` from Freesound recordings, listed per gun with links in [`audio/weapons/SOURCES.md`](audio/weapons/SOURCES.md) | Various Freesound uploaders | CC0 1.0 (checked on each sound page) | Built from 128 kbps previews; swap in the original recordings before release. |
 | Reload cues and dry-fire clicks (`reload/<family>/*.wav`, `reload/common/magPouch_*.wav`, `<gun>/reload.json`) | Cut and levelled by `scripts/audio/make_reload_sounds.py` from Freesound recordings, listed per family with links in [`audio/weapons/SOURCES.md`](audio/weapons/SOURCES.md) | Various Freesound uploaders | CC0 1.0 (checked on each sound page) | Built from 128 kbps previews; swap in the original recordings before release. |
 
-The older placeholders with no recorded source or licence (the gold-skin rifle and sniper FBX, the sights FBX, and the gunshot, sniper shell, reload, dry-fire and kill sounds) were removed on 2026-12-10. Reload cues and per-gun dry fire were added on 2026-12-11 (row above); the kill confirm, and dry fire for a gun whose set has not loaded, still use the synthesized fallbacks in `src/game/Audio.ts`.
+The older placeholders with no recorded source or licence (the gold-skin rifle and sniper FBX, the sights FBX, and the gunshot, sniper shell, reload, dry-fire and kill sounds) were removed on 2026-12-10. Reload cues and per-gun dry fire were added on 2026-12-11 (row above); dry fire for a gun whose set has not loaded still uses the synthesized fallback in `src/game/Audio.ts`. The kill sounds are our own since 2026-12-25 (section above).
 
 Still unrecorded: the footstep, slide and crouch sounds (`/public/assets/audio/footsteps/`, except `beach/` above), `hit.wav` and the UI sounds (`/public/assets/audio/ui/`). Record a source or replace them before release.
 
@@ -69,6 +73,6 @@ The FBX animation clips that used to be in `/public/assets/animations/` (a Fab p
 Pipeline-ready asset locations:
 - `/public/assets/map/*.glb`
 - `/public/assets/models/*.glb`
-- `/public/assets/audio/*.{wav,mp3,ogg}`
+- `/public/assets/audio/*.{wav,mp3,ogg,flac}`
 
 If you add or reactivate downloadable third-party assets, record the source and license here before pretending legal review is a future-you problem.

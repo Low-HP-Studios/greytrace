@@ -338,9 +338,10 @@ const TargetDummy = memo(function TargetDummy({
   useActorFrame((state, delta, live) => {
     if (!active || reveal <= 0.01 || (target.disabled && !showDeathPose)) return;
     if (HITBOX_DEBUG_ENABLED) {
+      if (!characterMixerRef.current) return false;
       // Dev hitbox checks need every frame posed, so skip the animation LOD.
       applyDebugMotion(delta);
-      characterMixerRef.current?.update(delta);
+      characterMixerRef.current.update(delta);
       return;
     }
     const mixer = characterMixerRef.current;

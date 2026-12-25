@@ -410,6 +410,12 @@ export function usePlayerController({
   const adsZoomIndexRef = useRef(0);
   /** The sight's own zoom; how much of it is on screen goes by the raise. */
   const sightZoomRef = useKeptRef(kept, 'player.sightZoom', 1);
+  /** The gun and sight that zoom belongs to. */
+  const zoomOwnerRef = useKeptRef<{ gun: WeaponDefinition | null; sight: SightId | null }>(
+    kept,
+    'player.zoomOwner',
+    { gun: null, sight: null },
+  );
   /** Zoom on screen right now (1 from the hip); the mouse slows down with it. */
   const adsZoomRef = useKeptRef(kept, 'player.adsZoom', 1);
   /** Eased field of view before any ADS zoom. */
@@ -1301,7 +1307,12 @@ export function usePlayerController({
         );
         // On the way down the sight keeps the zoom it had.
         const chosenZoom = zoomSteps[adsZoomIndexRef.current] ?? 1;
-        if (adsT === 0) sightZoomRef.current = chosenZoom;
+        const { current: zoomOwner } = zoomOwnerRef;
+        // Another gun or sight while the range stands (an imported profile): no time passes to step there.
+        const isSwapped = !live && (zoomOwner.gun !== activeGun || zoomOwner.sight !== activeSight);
+        zoomOwner.gun = activeGun;
+        zoomOwner.sight = activeSight;
+        if (adsT === 0 || isSwapped) sightZoomRef.current = chosenZoom;
         else if (adsRef.current) sightZoomRef.current = stepZoom(sightZoomRef.current, chosenZoom, delta * 1000);
         adsZoomRef.current = zoomAt(sightZoomRef.current, adsT);
         const perspectiveCamera = camera as THREE.PerspectiveCamera;
