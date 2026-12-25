@@ -224,7 +224,8 @@ export class PlayerMotion {
       this.posing = false;
       this.laid = false;
       this.handOver = null;
-      this.reset();
+      // The next body stands in its pose at once; the keys, and with them a crouch or a peek, are where they are.
+      this.fresh = true;
     };
   }
 
@@ -250,7 +251,10 @@ export class PlayerMotion {
     else easeTowards(this.ownView, frame.firstPerson ? 1 : 0, OWN_VIEW_SECONDS, dt);
     if (this.fresh || !frame.moves) parkour.reset();
     else {
-      parkour.step(frame.moves, frame.position, frame.aimYaw, player?.motion.leadFoot ?? 0, this.gunBusy, this.handBusy, dt);
+      parkour.step(
+        frame.moves, frame.position, frame.aimYaw, player?.motion.leadFoot ?? 0, this.gunBusy, this.handBusy, dt,
+        this.posing && player ? player.motion.pose.feet : null,
+      );
     }
     const was = this.posing;
     this.posing = this.canPose(playing);

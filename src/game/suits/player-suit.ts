@@ -27,6 +27,8 @@ export class PlayerSuit {
   private pick = 0;
   /** Metres the gun on the back hangs further out over what is worn now (weapon-visuals.ts). */
   backRoom = 0;
+  /** What is worn has a shape of its own over the body, not only paint. */
+  shaped = false;
 
   constructor(
     meshes: readonly THREE.SkinnedMesh[],
@@ -85,6 +87,7 @@ export class PlayerSuit {
     if (pick !== this.pick) return whole;
     this.outfits.show(shape, suit.hat);
     this.backRoom = shape ? outfit.backRoom : 0;
+    this.shaped = shape !== null;
     this.paint(suit);
     return whole;
   }
