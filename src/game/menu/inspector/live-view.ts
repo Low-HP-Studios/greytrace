@@ -113,7 +113,7 @@ export class LiveView {
     return this.subject;
   }
 
-  /** The page's place for it; null takes it out of the page and stops the frames. */
+  /** The page's place for it, where every visit starts in the first view; null takes it out of the page and stops the frames. */
   attach(host: HTMLElement | null) {
     if (this.host === host || this.stop.signal.aborted) return;
     this.watch.disconnect();
@@ -124,6 +124,7 @@ export class LiveView {
     if (!host) return;
     host.append(this.canvas);
     this.watch.observe(host);
+    this.startOver();
     this.resize();
     this.last = performance.now(); // eslint-disable-line no-restricted-properties -- real time: the menu, the range is not running
     this.frame = requestAnimationFrame(this.tick);
@@ -146,12 +147,17 @@ export class LiveView {
     const { camera } = this.sun.shadow;
     Object.assign(camera, { left: -half, right: half, top: half, bottom: -half * 1.4, near: 0.1, far: 12 });
     camera.updateProjectionMatrix();
-    if (!keepView) {
-      this.swayTime = 0;
-      this.swayShare = 0;
-      this.lookFrom(subject.start, SWING_IN);
-    }
+    if (!keepView) this.startOver();
     this.placeCamera();
+  }
+
+  /** What is shown swings into its first view, wherever it was looked at from. */
+  private startOver() {
+    if (!this.subject) return;
+    this.view.still = prefersStill();
+    this.swayTime = 0;
+    this.swayShare = 0;
+    this.lookFrom(this.subject.start, SWING_IN);
   }
 
   /** Takes the model away, for one that is still on its way. */

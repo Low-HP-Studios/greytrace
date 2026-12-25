@@ -34,17 +34,18 @@ export function InspectorStage({ inspector, status, label, views, getRoom, fallb
   useEffect(() => {
     if (!inspector || !host.current) return;
     const live = inspector.view;
-    live.onView = (next, near) => {
-      setView(next);
-      setClose(near);
-    };
     const place = () => {
       const room = roomRef.current();
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
       live.setRoom({ ...room, top: room.top * rem, bottom: room.bottom * rem });
     };
     place();
+    // Back in its first view, as the buttons are. Listened to only then: it may still show the other page's model.
     live.attach(host.current);
+    live.onView = (next, near) => {
+      setView(next);
+      setClose(near);
+    };
     const watch = new ResizeObserver(place);
     watch.observe(host.current);
     return () => {
