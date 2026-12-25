@@ -45,7 +45,8 @@ import {
   type WeaponFinishes,
   type WeaponId,
 } from "../weapons/catalog";
-import { DEFAULT_FINISH_ID, isFinishId } from "../weapons/finishes/catalog";
+import { canWearFinish } from "../weapons/collections";
+import { DEFAULT_FINISH_ID } from "../weapons/finishes/catalog";
 import { isOtherSight, type WeaponSights } from "../weapons/sight-choice";
 import { DEFAULT_SUIT, readSuit } from "../suits/catalog";
 import {
@@ -859,12 +860,12 @@ export function savePersistedSettings(settings: PersistedSettings) {
   }
 }
 
-/** Keeps every known gun and finish; an unknown one falls back to the factory look. */
+/** Keeps every known gun and every finish it can wear; another one falls back to the factory look. */
 function readFinishes(value: unknown): WeaponFinishes {
   const finishes: WeaponFinishes = {};
   if (!isRecord(value)) return finishes;
   for (const [weapon, finish] of Object.entries(value)) {
-    if (isWeaponId(weapon) && isFinishId(finish) && finish !== DEFAULT_FINISH_ID) {
+    if (isWeaponId(weapon) && canWearFinish(weapon, finish) && finish !== DEFAULT_FINISH_ID) {
       finishes[weapon] = finish;
     }
   }

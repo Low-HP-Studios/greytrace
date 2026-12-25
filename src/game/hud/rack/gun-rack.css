@@ -484,6 +484,15 @@
   background-color: #3a4148;
 }
 
+/* A collection shows the whole gun, in the same row. */
+.gt-rack-tiles:has([data-finish='strake']) {
+  grid-template-columns: repeat(9, 1fr);
+}
+
+.gt-rack-tile[data-finish='strake'] {
+  grid-column: span 2;
+}
+
 .gt-rack .gt-rack-tile:hover:enabled {
   background-color: #59636c;
 }

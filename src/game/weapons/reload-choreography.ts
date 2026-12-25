@@ -1,4 +1,5 @@
 import type { WeaponId } from "./catalog";
+import type { GunLook } from "./collections";
 import { getPlan } from "./reloads";
 import {
   type CueKey,
@@ -38,6 +39,8 @@ export type ReloadFrame = {
   weaponId: WeaponId | null;
   /** The reload of an empty gun, or what was left of it: the plan alone works the bolt, slide or pump. */
   empty: boolean;
+  /** What is being shown, or null. */
+  plan: Plan | null;
   /** 0-1 of the plan. */
   progress: number;
   /** 0 at rest, 1 fully in the pose. */
@@ -70,6 +73,7 @@ export function createReloadFrame(): ReloadFrame {
     kind: "tactical",
     weaponId: null,
     empty: false,
+    plan: null,
     progress: 0,
     weight: 0,
     view: { ...NO_POSE },
@@ -107,6 +111,7 @@ function thingStates(plan: Plan): readonly ThingState[] {
 
 /** Fills `out` for the share `t` of `plan` (cues are left alone). */
 export function evaluatePlan(plan: Plan, t: number, out: ReloadFrame) {
+  out.plan = plan;
   out.kind = plan.kind;
   out.empty = plan.kind === "empty" || plan.kind === "action";
   out.progress = t;
@@ -220,6 +225,8 @@ export class ReloadChoreographer {
   readonly frame: ReloadFrame = createReloadFrame();
   /** Dev: shown instead of what the game plays. */
   forced: ForcedPlan | null = null;
+  /** The collection of the gun in the hands: the next plan gets its touches. */
+  look: GunLook | null = null;
   private plan: Plan | null = null;
   private serial = 0;
   private lastProgress = 0;
@@ -283,7 +290,7 @@ export class ReloadChoreographer {
     const { skip } = input;
     let t = clamp01(input.progress);
     if (!this.plan) {
-      this.plan = getPlan(input.weaponId, input.kind, { ms: input.wholeMs, rounds: input.roundsToLoad, open: input.open });
+      this.plan = getPlan(input.weaponId, input.kind, { ms: input.wholeMs, rounds: input.roundsToLoad, open: input.open }, this.look);
       this.serial = input.serial;
       this.lastProgress = -1;
       this.lateBy = this.waiting ? t : 0;
@@ -310,7 +317,7 @@ export class ReloadChoreographer {
   }
 
   private startStroke(stroke: StrokeInput, nowMs: number) {
-    const plan = getPlan(stroke.weaponId, "stroke", { ms: stroke.ms, rounds: 0, open: false });
+    const plan = getPlan(stroke.weaponId, "stroke", { ms: stroke.ms, rounds: 0, open: false }, this.look);
     if (plan.right.length === 0 && plan.left.length === 0) return;
     this.plan = plan;
     this.joinedAtMs = null;

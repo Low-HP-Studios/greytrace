@@ -382,6 +382,17 @@
   background-color: var(--gt-graphite-700);
 }
 
+/* A collection (weapons/collections/) shows the whole gun. */
+.gt-tile[data-option='strake'] {
+  grid-column: span 2;
+  grid-template-rows: 1fr auto;
+}
+
+.gt-tile[data-option='strake'] i {
+  aspect-ratio: auto;
+  height: 100%;
+}
+
 .gt-tile span {
   padding: 0 0.15rem;
   overflow: hidden;

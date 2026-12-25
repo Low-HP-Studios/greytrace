@@ -5,6 +5,7 @@
  *
  * - `<gun>.<finish>.webp`: the gun side-on and level, barrel to the right,
  *   without its optic.
+ * - `<gun>.<collection>.webp`: the same view of its model in a collection.
  * - `<gun>.irons.webp`: its folding iron sights, which the optic replaces.
  * - `opt_<optic>.<finish>.webp`: an optic, to be laid on the gun's mount point.
  * - `<gun>.swatches.webp`: a close-up of the receiver in every finish, in one row.
@@ -15,7 +16,9 @@ import { type GunPictures, SWATCH_AIM } from "../../src/game/hud/rack/gun-pictur
 import { DAY_ENVIRONMENT } from "../../src/game/scene/day-environment";
 import { createSkyEnvironment } from "../../src/game/scene/sky-environment";
 import { WEAPON_IDS, type WeaponId } from "../../src/game/weapons/catalog";
-import { WEAPON_FINISHES } from "../../src/game/weapons/finishes/catalog";
+import { GunLookMotion } from "../../src/game/scene/runtime/gun-look";
+import { getGunLook } from "../../src/game/weapons/collections";
+import { COLLECTION_FINISHES, WEAPON_FINISHES } from "../../src/game/weapons/finishes/catalog";
 import {
   type FinishSource,
   GunFinish,
@@ -53,6 +56,12 @@ const isFoldingSight = (object: THREE.Object3D) => {
     if (/^part_sight_(rear|front)/.test(node.name)) return true;
   }
   return false;
+};
+
+const isShown = (mesh: THREE.Mesh) => {
+  let visible = mesh.visible;
+  mesh.traverseAncestors((node) => (visible &&= node.visible));
+  return visible;
 };
 
 function meshesUnder(root: THREE.Object3D): THREE.Mesh[] {
@@ -198,11 +207,7 @@ async function drawAll(save: Save): Promise<GunPictures> {
     const { model, optic } = manifest[id];
     const { rig, sources } = await load(model, null);
     const scene = lightScene(rig.root, sky);
-    const shown = meshesUnder(rig.root).filter((mesh) => {
-      let visible = true;
-      mesh.traverseAncestors((node) => (visible &&= node.visible));
-      return visible && mesh.visible;
-    });
+    const shown = meshesUnder(rig.root).filter(isShown);
     const irons = shown.filter(isFoldingSight);
     const rest = shown.filter((mesh) => !irons.includes(mesh));
     const box = boundsOf(shown);
@@ -244,6 +249,20 @@ async function drawAll(save: Save): Promise<GunPictures> {
       draw(scene, view);
       await savePaper(`${id}.${name}`);
     }
+    for (const { id: collection } of COLLECTION_FINISHES) {
+      const look = getGunLook(id, collection);
+      const model = look && await loadGlbAsset(look.model);
+      if (!model) continue;
+      const other = buildGunRig(model, null);
+      const lit = new GunLookMotion(look, other.root, new THREE.Group());
+      lit.show();
+      const pose = lightScene(other.root, sky);
+      for (const mesh of meshesUnder(other.root).filter(isFoldingSight)) mesh.visible = false;
+      newPaper(view.width, view.height);
+      // As large and in the same place as the normal gun: the sights are laid on both.
+      draw(pose, view);
+      await savePaper(`${id}.${collection}`);
+    }
     if (irons.length > 0) {
       for (const mesh of irons) mesh.visible = true;
       for (const mesh of rest) mesh.visible = false;
@@ -269,7 +288,7 @@ async function drawAll(save: Save): Promise<GunPictures> {
       scale: view.scale,
       mount: view.pixel(rig.root.getObjectByName("socket_optic")!.getWorldPosition(new THREE.Vector3())),
     };
-    for (const finish of finishes) {
+    for (const finish of [...finishes, ...COLLECTION_FINISHES.map((entry) => entry.id)]) {
       await wear(finish);
       newPaper(view.width, view.height);
       draw(scene, view);
