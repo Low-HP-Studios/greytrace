@@ -6,8 +6,9 @@ import { buildNavGrid, distancesTo, glideHeight, headingFor, type Heading, isStr
  * Bots that walk a whole map: from one named place to another down the fields of
  * nav-grid.ts, round corners, up and down steps. At a goal one stops for a moment
  * and looks where it goes next, or at the player if it sees him. A hit makes it
- * step from side to side before it runs on. They never shoot. Plain state stepped
- * each frame; nothing here makes an object per frame.
+ * step from side to side before it runs on. They go round the player and make way
+ * for one who runs at them; they never push him. They never shoot. Plain state
+ * stepped each frame; nothing here makes an object per frame.
  */
 
 export type WalkArena = {
@@ -15,8 +16,9 @@ export type WalkArena = {
   nav: NavGrid;
   goals: readonly NavField[];
   /** Where they come back. */
-  spawns: readonly { x: number; y: number; z: number }[];
+  spawns: readonly WalkSpawn[];
 };
+export type WalkSpawn = { x: number; y: number; z: number; yaw: number };
 
 /** Works out grid and fields, about 50 ms: behind the menu, not in play. */
 export function createWalkArena(
@@ -27,6 +29,9 @@ export function createWalkArena(
   const nav = buildNavGrid(world);
   return { world, nav, spawns, goals: goals.map(([x, y, z]) => distancesTo(nav, nodeNear(nav, x, y, z))) };
 }
+
+/** The player as the walkers know him: his feet, his eye and how he moves. */
+export type WalkPlayer = { x: number; y: number; z: number; eyeY: number; vx: number; vz: number };
 
 export type Walker = {
   x: number;
@@ -62,6 +67,9 @@ export type WalkMind = {
   dodges: number;
   dodge: number;
   side: number;
+  /** The side it goes round the player on (0: he is not in its way), and how long it keeps to it. */
+  round: number;
+  roundS: number;
   /** How long it has got nowhere. */
   held: number;
 };
@@ -81,6 +89,8 @@ const RUN_SPEED = 5.4;
 const DODGE_SPEED = 4.2;
 /** The feet go up and down no faster than this, m/s. */
 const RISE_SPEED = 3;
+/** Nothing makes one go faster, also not a player running into it. */
+const MOST_SPEED = 7.5;
 const ACCEL = 30;
 const TURN_RATE = 9;
 /** Cells of the field it looks ahead: 8 m. */
@@ -98,6 +108,21 @@ const CLOSING_RATE = 9;
 const SIGHT_M = 45;
 const EYE_Y = 1.55;
 const CHEST_Y = 1.3;
+const HEAD_Y = 1.7;
+const FAR_ENOUGH = 35;
+const TOO_NEAR = 15;
+/** Two do not come back this near to each other if it can be helped. */
+const CROWDED = 8;
+/** They stop this far from the player, middle to middle, and go round him at the next one, or the third where it is narrow. */
+const PLAYER_GAP = 0.75;
+const PLAYER_ROUND = 1.05;
+const PLAYER_ROUND_NARROW = 0.8;
+/** They see it coming this much time and way ahead. */
+const PLAYER_AHEAD_S = 1;
+const PLAYER_AHEAD_M = 6;
+const KEEP_SIDE_S = 0.4;
+/** A body is this high: over a head and under a floor there is nobody in the way. */
+const BODY_HEIGHT = 1.8;
 /** Held up for this long it goes somewhere else. */
 const GIVE_UP_S = 1.2;
 const MAX_STEP_S = 1 / 30;
@@ -107,7 +132,7 @@ const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const yawTo = (dx: number, dz: number) => Math.atan2(-dx, -dz);
 
 export const createWalkMind = (): WalkMind => ({
-  goal: 0, wait: 0, lookYaw: 0, look: 0, toX: 0, toZ: 0, plan: 0, sees: false, ask: 0, react: -1, dodges: 0, dodge: 0, side: 1, held: 0,
+  goal: 0, wait: 0, lookYaw: 0, look: 0, toX: 0, toZ: 0, plan: 0, sees: false, ask: 0, react: -1, dodges: 0, dodge: 0, side: 1, round: 0, roundS: 0, held: 0,
 });
 
 /** Whether nothing stands between two points. */
@@ -173,7 +198,22 @@ export function placeWalker(
   chooseGoal(arena, walker, crowd, random);
 }
 
-/** Where a fallen one comes back: far from the player and out of his sight, on a place that is free. */
+/** Whether a body on this place shows: chest or head, in the middle or at a shoulder. */
+function isBodyInSight(world: MoveWorld, eyeX: number, eyeY: number, eyeZ: number, x: number, y: number, z: number): boolean {
+  const away = Math.hypot(x - eyeX, z - eyeZ) || 1;
+  const sideX = (-(z - eyeZ) / away) * 0.35;
+  const sideZ = ((x - eyeX) / away) * 0.35;
+  for (let side = -1; side <= 1; side += 1) {
+    if (isInSight(world, eyeX, eyeY, eyeZ, x + sideX * side, y + CHEST_Y, z + sideZ * side)) return true;
+  }
+  return isInSight(world, eyeX, eyeY, eyeZ, x, y + HEAD_Y, z);
+}
+
+/**
+ * Where a fallen one comes back: out of the player's sight, not near him, and rather with
+ * nobody else around. From FAR_ENOUGH on one place is as good as another, so they come
+ * from all over the map.
+ */
 export function pickWalkSpawn(
   arena: WalkArena, crowd: readonly Walker[], playerX: number, playerEyeY: number, playerZ: number, random: RandomSource,
 ): number {
@@ -182,9 +222,16 @@ export function pickWalkSpawn(
   let most = -Infinity;
   for (let i = 0; i < spawns.length; i += 1) {
     const { x, y, z } = spawns[i];
-    let worth = Math.hypot(x - playerX, z - playerZ) + random() * 8;
-    if (isInSight(world, playerX, playerEyeY, playerZ, x, y + CHEST_Y, z)) worth -= 200;
-    for (const other of crowd) if (Math.hypot(other.x - x, other.z - z) < 1.5) worth -= 100;
+    const away = Math.hypot(x - playerX, z - playerZ);
+    let worth = Math.min(away, FAR_ENOUGH) + random() * 12;
+    if (away < TOO_NEAR) worth -= 100;
+    // If he sees them all, then the farthest.
+    if (isBodyInSight(world, playerX, playerEyeY, playerZ, x, y, z)) worth += away * 2 - 300;
+    for (const other of crowd) {
+      const gap = Math.hypot(other.x - x, other.z - z);
+      if (Math.abs(other.y - y) > BODY_HEIGHT || gap > CROWDED) continue;
+      worth -= gap < 1.5 ? 100 : (CROWDED - gap) * 4;
+    }
     if (worth > most) {
       most = worth;
       best = i;
@@ -236,8 +283,94 @@ function keepOutOfOthers(walker: Walker, crowd: readonly Walker[]) {
   }
 }
 
-/** Goes there if it is not more than a step up or down; its feet follow at the end of the frame. */
-function tryStep({ nav }: WalkArena, walker: Walker, x: number, z: number): boolean {
+/** Whether the two bodies could touch: not one on a deck and the other below. */
+const isLevel = (walker: Walker, player: WalkPlayer) =>
+  Math.abs(player.y - walker.y) < BODY_HEIGHT;
+
+/**
+ * Turns the speed it wants so that it goes by the player with room between them.
+ * One who stands makes way for him too when he comes straight at it.
+ */
+function goRoundPlayer({ nav }: WalkArena, walker: Walker, player: WalkPlayer, pace: number, dt: number) {
+  const { mind } = walker;
+  mind.roundS -= dt;
+  if (mind.roundS <= 0) mind.round = 0;
+  const dx = player.x - walker.x;
+  const dz = player.z - walker.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance > PLAYER_AHEAD_M || !isLevel(walker, player)) return;
+  // How it goes as he sees it, and where that brings them closest.
+  const rx = want.x * pace - player.vx;
+  const rz = want.z * pace - player.vz;
+  const speed = Math.hypot(rx, rz);
+  if (speed < 0.3) return;
+  const soon = (dx * rx + dz * rz) / (speed * speed);
+  if (soon <= 0 || soon > PLAYER_AHEAD_S) return;
+  const acrossX = -rz / speed;
+  const acrossZ = rx / speed;
+  /** How far to that side it passes him as things are. */
+  const beside = -(dx * acrossX + dz * acrossZ);
+  if (Math.abs(beside) >= PLAYER_ROUND) return;
+
+  // It keeps to a side only while it comes straight at him: the other one would lead through him.
+  const first = mind.round !== 0 && Math.abs(beside) < 0.3 ? mind.round : beside < 0 ? -1 : 1;
+  const hisX = player.x + player.vx * soon;
+  const hisZ = player.z + player.vz * soon;
+  let side = 0;
+  let room = PLAYER_ROUND;
+  const tries = distance < 1.5 ? 2 : 4;
+  for (let i = 0; i < tries && side === 0; i += 1) {
+    // First the side it is on already, wide and then narrow; then the other one.
+    const way = i < 2 ? first : -first;
+    room = i % 2 === 0 ? PLAYER_ROUND : PLAYER_ROUND_NARROW;
+    if (isStraight(nav, walker.x, walker.y, walker.z, hisX + acrossX * room * way, hisZ + acrossZ * room * way)) side = way;
+  }
+  let toX = hisX + acrossX * room * side - walker.x;
+  let toZ = hisZ + acrossZ * room * side - walker.z;
+  if (side === 0) {
+    // Too narrow on its side of him. While he stands: back to the front of him and past the other one.
+    if (Math.hypot(player.vx, player.vz) > 1) return;
+    toX = hisX - (rx / speed) * PLAYER_ROUND - walker.x;
+    toZ = hisZ - (rz / speed) * PLAYER_ROUND - walker.z;
+    if (!isStraight(nav, walker.x, walker.y, walker.z, walker.x + toX, walker.z + toZ)) return;
+  }
+  walker.crouch = false;
+  mind.round = side === 0 ? -first : side;
+  mind.roundS = KEEP_SIDE_S;
+  const length = Math.hypot(toX, toZ);
+  if (length < 0.05) return;
+  const fast = Math.max(Math.hypot(want.x, want.z), DODGE_SPEED);
+  want.x = (toX / length) * fast;
+  want.z = (toZ / length) * fast;
+}
+
+/** Takes out of its speed what would bring it nearer to the player than the gap, his own way counted in. */
+function keepOffPlayer(walker: Walker, player: WalkPlayer) {
+  const dx = player.x - walker.x;
+  const dz = player.z - walker.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance > 2.5 || distance < 1e-3 || !isLevel(walker, player)) return;
+  const closing = ((walker.vx - player.vx) * dx + (walker.vz - player.vz) * dz) / distance;
+  const over = closing - (distance - PLAYER_GAP) * CLOSING_RATE;
+  if (over <= 0) return;
+  walker.vx -= (dx / distance) * over;
+  walker.vz -= (dz / distance) * over;
+  const speed = Math.hypot(walker.vx, walker.vz);
+  if (speed <= MOST_SPEED) return;
+  walker.vx *= MOST_SPEED / speed;
+  walker.vz *= MOST_SPEED / speed;
+}
+
+/** Whether it would step into the player there; away from him it may always go. */
+function isIntoPlayer(walker: Walker, player: WalkPlayer | null, x: number, z: number): boolean {
+  if (!player || !isLevel(walker, player)) return false;
+  const gap = Math.hypot(player.x - x, player.z - z);
+  return gap < PLAYER_GAP - 0.05 && gap < Math.hypot(player.x - walker.x, player.z - walker.z);
+}
+
+/** Goes there if it is not more than a step up or down, and not into the player; its feet follow at the end of the frame. */
+function tryStep({ nav }: WalkArena, walker: Walker, player: WalkPlayer | null, x: number, z: number): boolean {
+  if (isIntoPlayer(walker, player, x, z)) return false;
   const from = nodeNear(nav, walker.x, walker.y, walker.z);
   if (from < 0 || nodeIn(nav, x, nav.y[from], z, NAV_STEP) < 0) return false;
   walker.x = x;
@@ -246,19 +379,20 @@ function tryStep({ nav }: WalkArena, walker: Walker, x: number, z: number): bool
 }
 
 function stepOnce(
-  arena: WalkArena, walker: Walker, dt: number, playerX: number, playerEyeY: number, playerZ: number,
+  arena: WalkArena, walker: Walker, dt: number, player: WalkPlayer | null,
   tuning: WalkTuning, crowd: readonly Walker[], random: RandomSource,
 ) {
   const { nav, world, goals } = arena;
   const { mind } = walker;
-  const toPlayerX = playerX - walker.x;
-  const toPlayerZ = playerZ - walker.z;
+  const toPlayerX = player ? player.x - walker.x : 0;
+  const toPlayerZ = player ? player.z - walker.z : 0;
   const distance = Math.hypot(toPlayerX, toPlayerZ) || 1;
 
   mind.ask -= dt;
   if (mind.ask <= 0) {
     mind.ask = ASK_S;
-    mind.sees = distance < SIGHT_M && isInSight(world, walker.x, walker.y + EYE_Y, walker.z, playerX, playerEyeY, playerZ);
+    mind.sees = player !== null && distance < SIGHT_M &&
+      isInSight(world, walker.x, walker.y + EYE_Y, walker.z, player.x, player.eyeY, player.z);
   }
   if (mind.react >= 0) {
     mind.react -= dt;
@@ -312,6 +446,12 @@ function stepOnce(
         mind.wait = between(random, STOP_MIN_S, STOP_MAX_S) * tuning.hold;
         mind.look = 0;
         walker.crouch = random() < 0.25;
+      } else if (
+        player && heading.left < 3 && isLevel(walker, player) &&
+        Math.hypot(player.x - heading.x, player.z - heading.z) < PLAYER_ROUND + 0.3
+      ) {
+        // He stands on the very place it goes to: it would circle round him.
+        chooseGoal(arena, walker, crowd, random);
       } else {
         mind.toX = heading.x;
         mind.toZ = heading.z;
@@ -328,6 +468,7 @@ function stepOnce(
     }
   }
   keepApart(walker, crowd);
+  if (player) goRoundPlayer(arena, walker, player, tuning.speed, dt);
 
   const ex = want.x * tuning.speed - walker.vx;
   const ez = want.z * tuning.speed - walker.vz;
@@ -336,6 +477,7 @@ function stepOnce(
   walker.vx += ex * change;
   walker.vz += ez * change;
   keepOutOfOthers(walker, crowd);
+  if (player) keepOffPlayer(walker, player);
 
   const wasX = walker.x;
   const wasZ = walker.z;
@@ -343,15 +485,17 @@ function stepOnce(
   const pace = Math.hypot(vx, vz);
   // Straight on; else along the wall; else to the middle of its own cell, where every way is open.
   if (
-    !tryStep(arena, walker, wasX + vx * dt, wasZ + vz * dt) &&
-    !(Math.abs(vx) > 0.3 && tryStep(arena, walker, wasX + Math.sign(vx) * pace * 0.7 * dt, wasZ)) &&
-    !(Math.abs(vz) > 0.3 && tryStep(arena, walker, wasX, wasZ + Math.sign(vz) * pace * 0.7 * dt))
+    !tryStep(arena, walker, player, wasX + vx * dt, wasZ + vz * dt) &&
+    !(Math.abs(vx) > 0.3 && tryStep(arena, walker, player, wasX + Math.sign(vx) * pace * 0.7 * dt, wasZ)) &&
+    !(Math.abs(vz) > 0.3 && tryStep(arena, walker, player, wasX, wasZ + Math.sign(vz) * pace * 0.7 * dt))
   ) {
     const node = nodeNear(nav, wasX, walker.y, wasZ);
-    if (node >= 0) {
-      const share = Math.min(1, dt * 6);
-      walker.x += (nav.x[node] - wasX) * share;
-      walker.z += (nav.z[node] - wasZ) * share;
+    const share = Math.min(1, dt * 6);
+    const x = wasX + ((node < 0 ? wasX : nav.x[node]) - wasX) * share;
+    const z = wasZ + ((node < 0 ? wasZ : nav.z[node]) - wasZ) * share;
+    if (!isIntoPlayer(walker, player, x, z)) {
+      walker.x = x;
+      walker.z = z;
     }
   }
   // Beside the foot of steps the ground changes at once; the body does not.
@@ -370,13 +514,13 @@ function stepOnce(
   walker.yaw = wrap(walker.yaw + Math.max(-TURN_RATE * dt, Math.min(TURN_RATE * dt, turn)));
 }
 
-/** One frame of one walker. Longer frames are split, or it would jump over the place it heads for. */
+/** One frame of one walker; `player` null: nobody is there yet. Longer frames are split, or it would jump over the place it heads for. */
 export function stepWalker(
-  arena: WalkArena, walker: Walker, dt: number, playerX: number, playerEyeY: number, playerZ: number,
+  arena: WalkArena, walker: Walker, dt: number, player: WalkPlayer | null,
   tuning: WalkTuning, crowd: readonly Walker[], random: RandomSource,
 ) {
   const total = Math.min(dt, 0.1);
   const steps = Math.ceil(total / MAX_STEP_S);
-  for (let i = 0; i < steps; i += 1) stepOnce(arena, walker, total / steps, playerX, playerEyeY, playerZ, tuning, crowd, random);
+  for (let i = 0; i < steps; i += 1) stepOnce(arena, walker, total / steps, player, tuning, crowd, random);
 }
 

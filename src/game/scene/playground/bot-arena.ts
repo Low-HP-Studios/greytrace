@@ -43,6 +43,8 @@ export type BotArena<Body extends BotBody = BotBody> = {
   /** Every mounted bot. */
   crowd: Body[];
   make(target: TargetState): Body;
+  /** Where the player is, his feet and the height of his eye, told once per frame: only maps where bots meet him ask for it. */
+  meet?(feet: THREE.Vector3, eyeY: number, delta: number): void;
   /** One frame; `eye` is the player's. */
   step(bot: Body, delta: number, eye: THREE.Vector3, life: BotLife): void;
   /** Hit, and still standing. */
