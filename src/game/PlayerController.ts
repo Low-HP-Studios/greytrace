@@ -497,6 +497,8 @@ export function usePlayerController({
         actionProgress: movementActionRef.current.progress,
         walkToggled: walkToggledRef.current,
         yaw: yawRef.current,
+        pitch: pitchRef.current,
+        kickScale: mover.recoil.scale,
         punchPitch: recoilPitchRef.current,
         punchYaw: recoilYawRef.current,
         cameraY: camera.position.y,

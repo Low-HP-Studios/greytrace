@@ -345,6 +345,7 @@ export const LAB_LABELS: readonly LabLabel[] = [
   heightOnFace(67, 54, 0.8), onFace("1.3 m", 67, 1.45, 46, 0, 0.24),
   heightOnFace(67, 34, 1), heightOnFace(67, 24, 1.1),
   flat("LAND HERE", 77.2, 22.45),
+  onFace("TURN RIGHT", AIR_TURN.x, 1.6, 20.5, 0, 0.5),
   onFace("2 m, THEN JUMP AGAIN", LEDGE.x, 1.4, LEDGE.face, 0, 0.3),
   onFace("LAND HERE", LEDGE.x, 1.4, LEDGE.face - LEDGE.depth - LEDGE.gap),
   // 16
