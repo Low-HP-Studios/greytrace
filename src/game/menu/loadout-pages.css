@@ -1,7 +1,7 @@
 /*
  * The Guns and Character pages: a live 3D picture under the whole page, and a
- * column of choices at each side. Nothing scrolls down to 1280x720; a smaller
- * window lets the columns scroll.
+ * column of choices at each side. Nothing scrolls down to 1366x650 and 800x600; a
+ * smaller window lets the columns scroll, with a soft bottom edge (career.css).
  */
 
 .gt-stage:has(> .gt-pages) {
@@ -592,7 +592,7 @@
 /* "Work the action" goes under the views, or the right column lies over it. */
 @media (max-width: 940px) {
   .gt-pages {
-    /* Room for the four views; in a narrower window the menu scrolls sideways. */
+    /* Room for the four views. */
     min-width: 49rem;
   }
 
@@ -612,5 +612,45 @@
 
   .gt-inspect-facts {
     bottom: 7.2rem;
+  }
+}
+
+/* All three columns at 640 px. Narrower still, the menu scrolls sideways. */
+@media (max-width: 730px) {
+  .gt-pages {
+    --left: 11.5rem;
+    --right: 13rem;
+    --middle-left: calc(var(--gt-pad-x) + var(--left) + 1.3rem);
+    --middle-right: calc(var(--gt-pad-x) + var(--right) + 1.3rem);
+    min-width: 42.6rem;
+  }
+
+  .gt-view {
+    padding: 0 0.4rem;
+    font-size: 0.76rem;
+  }
+
+  .is-hair .gt-tile {
+    font-size: 0.6rem;
+  }
+}
+
+/* A small laptop with the bars of the browser: a hat and what is in his hands still fit. */
+@media (max-height: 700px) {
+  .gt-pages-left,
+  .gt-pages-right {
+    gap: 0.6rem;
+    padding-top: 0.6rem;
+    padding-bottom: 0.6rem;
+  }
+
+  .gt-inspect > .gt-inspect-head {
+    top: 0.6rem;
+  }
+}
+
+@media (max-height: 620px) {
+  .gt-gun-row {
+    height: 2.2rem;
   }
 }
