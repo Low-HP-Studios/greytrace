@@ -2545,7 +2545,7 @@ export const GameplayRuntime = forwardRef<
       const madeGrip = gripFingersRef.current?.get(displayedGun.id) ?? null;
       stanceBlend.left = stanceBlend.right *
         // In first person the left hand goes down with the gun: let go, it would hang in the view.
-        (firstPerson ? 1 : 1 - resolveSwitchPoseBlend(switchState));
+        THREE.MathUtils.lerp(1 - resolveSwitchPoseBlend(switchState), 1, motionPosing ? playerMotion.ownViewShare : firstPerson ? 1 : 0);
       const handReload = reloadFrame.active ? reloadFrame : null;
       setIkDebugTransient(switchState.active || reloadFrame.active);
       setIkDebugContext(firstPerson, controller.getAdsLerp(), leanValue, displayedGun.id);

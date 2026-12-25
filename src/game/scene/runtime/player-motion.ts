@@ -523,6 +523,11 @@ export class PlayerMotion {
     return this.holder;
   }
 
+  /** How far the motion is the one for his own eyes (0-1): after V it comes and goes softly. */
+  get ownViewShare(): number {
+    return this.ownView.value;
+  }
+
   /** How far the camera still is behind the eye, along the view (metres). */
   eyeAhead(camera: THREE.Camera): number {
     _forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
