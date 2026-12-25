@@ -42,7 +42,8 @@ export class Gunfire implements BulletHost {
   private readonly normal = new THREE.Vector3();
   private readonly normalMatrix = new THREE.Matrix3();
 
-  constructor(private readonly game: GunfireGame) {}
+  /** Whoever has the range now: a rebuilt canvas puts its own here. */
+  game!: GunfireGame;
 
   /**
    * One bullet or pellet leaves the gun. `muzzle` is null for a body without a

@@ -1604,6 +1604,13 @@ html {
   }
 }
 
+/* Four cloths beside each other leave no room for their names. */
+@media (max-width: 950px) {
+  .gt-suit-grid:not(.is-outfit, .is-color) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-height: 800px) {
   .gt-home-title {
     font-size: clamp(3.6rem, 12vh, 7rem);
