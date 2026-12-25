@@ -1,6 +1,6 @@
 /**
- * The small pictures of the Character page: a card with head and chest per outfit and a close-up per
- * cloth, each kind side by side on one image. The live view's own renderer draws them (`LiveView.stamp`),
+ * The small pictures of the Character page: a card with head and chest per outfit, a head per hair style
+ * and a close-up per cloth, each kind side by side on one image. The live view's own renderer draws them (`LiveView.stamp`),
  * with a second body that stands still, in the same light and with the same shaders as the big one.
  */
 import * as THREE from "three";
@@ -9,7 +9,8 @@ import { getCharacterById } from "../characters";
 import { loadCharacterClipSet } from "../scene/character-clip-set";
 import { createFirstPersonBody, disposeFirstPersonBody, type FirstPersonBody } from "../scene/runtime/fp-body";
 import { shareCharacterSkeletons } from "../scene/runtime/skeleton-share";
-import { type OutfitId, OUTFITS, SUIT_PATTERNS } from "../suits/catalog";
+import { DEFAULT_SUIT, type OutfitId, OUTFITS, SUIT_PATTERNS } from "../suits/catalog";
+import { HAIR_STYLES, type HairId } from "../suits/hair-catalog";
 import { type BodyLook, createGround } from "./inspector/body-model";
 import type { LiveView } from "./inspector/live-view";
 import { createOwnCopies, lightPictureScene, nextFrame } from "./inspector/menu-scene";
@@ -17,13 +18,19 @@ import { createOwnCopies, lightPictureScene, nextFrame } from "./inspector/menu-
 /** One picture on a sheet, pixels. */
 const CARD = [280, 336] as const;
 const CLOTH = [280, 180] as const;
+const HAIR = [168, 168] as const;
 /** On a card: head and chest, metres. */
 const CARD_VIEW_HEIGHT = 0.83;
 const CARD_ABOVE_CHEST = 0.19;
 /** On a cloth: chest and sleeve, metres. */
 const CLOTH_VIEW_HEIGHT = 0.36;
+/** On a picture of hair: the whole head and some of the neck, metres. */
+const HAIR_VIEW_HEIGHT = 0.31;
+const HAIR_ABOVE_HEAD = 0.075;
 /** The body faces the camera at a quarter turn; a little beside it one sees its shape. */
 const TURN = -Math.PI / 2 + THREE.MathUtils.degToRad(28);
+/** Further round for hair: a knot is at the back. */
+const HAIR_TURN = -Math.PI / 2 + THREE.MathUtils.degToRad(55);
 const FOV = 16;
 /** Sheets kept at once, oldest use first. */
 const MAX_SHEETS = 12;
@@ -33,6 +40,7 @@ type Sheet = {
   key: string;
   looks: readonly BodyLook[];
   size: readonly [number, number];
+  turn: number;
   aim: (stage: BodyStage) => void;
 };
 
@@ -42,6 +50,7 @@ export function describeOutfitCards({ characterId, suit }: BodyLook): Sheet {
     key: `outfits|${characterId}|${suit.pattern}|${suit.color}|${suit.hat}|${suit.hair}|${suit.hairColor}`,
     looks: OUTFITS.map(({ id }) => ({ characterId, suit: { ...suit, outfit: id } })),
     size: CARD,
+    turn: TURN,
     aim: ({ camera, chest }) => aim(camera, 0, chest + CARD_ABOVE_CHEST, -0.03, CARD_VIEW_HEIGHT, CARD[0] / CARD[1]),
   };
 }
@@ -52,15 +61,30 @@ export function describeClothCards({ characterId, suit }: BodyLook): Sheet {
     key: `cloths|${characterId}|${suit.outfit}|${suit.color}`,
     looks: SUIT_PATTERNS.map(({ id }) => ({ characterId, suit: { ...suit, pattern: id, hat: false, hair: "none" as const } })),
     size: CLOTH,
+    turn: TURN,
     aim: ({ camera, chest }) => aim(camera, 0, chest - 0.02, 0.06, CLOTH_VIEW_HEIGHT, CLOTH[0] / CLOTH[1]),
+  };
+}
+
+/** His head with every style in his hair color, never with a hat. Over the T-shirt, so clothes change nothing here. */
+export function describeHairCards({ characterId, suit }: BodyLook): Sheet {
+  return {
+    key: `hair|${characterId}|${suit.hairColor}`,
+    looks: HAIR_STYLES.map(({ id }) => ({ characterId, suit: { ...DEFAULT_SUIT, hair: id, hairColor: suit.hairColor } })),
+    size: HAIR,
+    turn: HAIR_TURN,
+    aim: ({ camera, head }) => aim(camera, 0, head + HAIR_ABOVE_HEAD, 0, HAIR_VIEW_HEIGHT, HAIR[0] / HAIR[1]),
   };
 }
 
 type BodyStage = {
   scene: THREE.Scene;
+  /** Turns the body. */
+  holder: THREE.Group;
   body: FirstPersonBody;
-  /** Height of the chest joint. */
+  /** Heights of these joints. */
   chest: number;
+  head: number;
   camera: THREE.PerspectiveCamera;
   dispose: () => void;
 };
@@ -104,7 +128,6 @@ async function createStage(characterId: string, view: LiveView, stopped: () => b
   const holder = new THREE.Group();
   const ground = createGround(1.2, 0.55);
   holder.add(model, ground);
-  holder.rotation.y = TURN;
   scene.add(holder);
   scene.updateMatrixWorld(true);
   const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 20);
@@ -121,7 +144,9 @@ async function createStage(characterId: string, view: LiveView, stopped: () => b
     dispose();
     return null;
   }
-  return { scene, body, chest: body.chest?.getWorldPosition(new THREE.Vector3()).y ?? 1.2, camera, dispose };
+  const heightOf = (joint: THREE.Object3D | null | undefined, otherwise: number) =>
+    joint?.getWorldPosition(new THREE.Vector3()).y ?? otherwise;
+  return { scene, holder, body, chest: heightOf(body.chest, 1.2), head: heightOf(model.getObjectByName("Head"), 1.6), camera, dispose };
 }
 
 /** Looks along +X at a point, with `height` metres in the picture. */
@@ -191,7 +216,7 @@ export class SuitPictures {
     this.sheets.delete(key);
   }
 
-  private async draw({ key, looks, size: [width, height], aim }: Sheet): Promise<string | null> {
+  private async draw({ key, looks, size: [width, height], turn, aim }: Sheet): Promise<string | null> {
     const { view, stopped } = this;
     const { characterId } = looks[0];
     if (this.current?.characterId !== characterId) {
@@ -207,19 +232,30 @@ export class SuitPictures {
     canvas.width = width * looks.length;
     canvas.height = height;
     const flat = canvas.getContext("2d")!;
-    // An outfit whose file is missing is asked for once, and shown as the fitted suit until the next try.
+    // What has no file is asked for once and shown as `wear` shows it until the next try: an outfit as the
+    // fitted suit, hair as the paint alone. The hair is tried first, by itself, or it would count against every outfit.
     const missing = new Set<OutfitId>();
+    const bald = new Set<HairId>();
+    const tried = new Set<HairId>();
+    const { suit: clothes } = stage.body;
+    stage.holder.rotation.y = turn;
     aim(stage);
-    for (const [index, { suit }] of looks.entries()) {
-      const lost = missing.has(suit.outfit);
-      if (!await stage.body.suit.wear(lost ? { ...suit, outfit: "fitted" } : suit, view.renderer) && !lost) missing.add(suit.outfit);
+    for (const [index, look] of looks.entries()) {
+      let { suit } = look;
+      if (!tried.has(suit.hair)) {
+        tried.add(suit.hair);
+        if (!await clothes.wear({ ...suit, outfit: "none" }, view.renderer)) bald.add(suit.hair);
+      }
+      if (bald.has(suit.hair)) suit = { ...suit, hair: "buzz" };
+      if (missing.has(suit.outfit)) suit = { ...suit, outfit: "fitted" };
+      if (!await clothes.wear(suit, view.renderer)) missing.add(suit.outfit);
       if (stopped()) return null;
       view.stamp(stage.scene, stage.camera, flat, index * width, width, height);
       // One a frame, so turning the big one stays smooth.
       await nextFrame();
       if (stopped()) return null;
     }
-    if (missing.size > 0) this.sheets.delete(key);
+    if (missing.size + bald.size > 0) this.sheets.delete(key);
     return toImageUrl(canvas);
   }
 

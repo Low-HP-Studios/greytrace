@@ -77,6 +77,8 @@ export class LiveView {
   private width = 1;
   private height = 1;
   private viewName: string | null = null;
+  /** Where a glance goes back to. */
+  private before: { name: string | null; pose: ViewPose } | null = null;
   private swaying = false;
   private swayShare = 0;
   private swayTime = 0;
@@ -178,11 +180,37 @@ export class LiveView {
 
   private lookFrom(name: string, from: number | null) {
     const pose = this.subject?.views[name];
-    if (!pose) return;
+    if (pose) this.lookAt(name, pose, from);
+  }
+
+  private lookAt(name: string | null, pose: ViewPose, from: number | null) {
+    this.before = null;
     this.view.look(pose, from);
     this.viewName = name;
     this.swaying = name === this.subject!.start;
     this.onView?.(name, pose.zoom > CLOSE_FROM);
+  }
+
+  /**
+   * A view for as long as the page points at something in it. Nothing moves if one sees it already, from
+   * whatever side. `glanceBack` ends it, `stay` keeps it; so does turning, zooming or picking a view.
+   */
+  glance(name: string) {
+    const pose = this.subject?.views[name];
+    if (!pose || this.before || this.view.sees(pose)) return;
+    const before = { name: this.viewName, pose: this.view.save() };
+    this.look(name);
+    this.before = before;
+  }
+
+  stay() {
+    this.before = null;
+  }
+
+  glanceBack() {
+    if (!this.before) return;
+    this.view.still = prefersStill();
+    this.lookAt(this.before.name, this.before.pose, null);
   }
 
   turnBy(yaw: number, tilt: number) {
@@ -199,6 +227,7 @@ export class LiveView {
   }
 
   private byHand() {
+    this.before = null;
     this.viewName = null;
     this.swaying = false;
     this.onView?.(null, this.view.to.zoom > CLOSE_FROM);

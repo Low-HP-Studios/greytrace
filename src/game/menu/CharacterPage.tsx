@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { CHARACTER_REGISTRY } from "../characters";
 import {
   getOutfit,
@@ -10,9 +10,11 @@ import {
   type SuitChoice,
   type SuitColors,
 } from "../suits/catalog";
+import { HAIR_STYLES } from "../suits/hair-catalog";
 import { getLoadoutFinish, getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight } from "../weapons/sight-choice";
 import { Choices, Tiles } from "./Choices";
+import { HairRows } from "./HairRows";
 import type { Inspector } from "./inspector/inspector";
 import { InspectorStage } from "./inspector/InspectorStage";
 import { followShown, type StageStatus } from "./inspector/stage-status";
@@ -63,7 +65,7 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
   const page = useRef<HTMLDivElement>(null);
   const inspector = useInspector();
   const [status, setStatus] = useState<StageStatus>("shown");
-  /** The clothes the mouse is on. */
+  /** The clothes or hair the mouse is on. */
   const [look, setLook] = useState<SuitChoice | null>(null);
   /** For looking only: never saved, and play starts as ever. */
   const [inHand, setInHand] = useState<InHand>("none");
@@ -73,13 +75,17 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
   const [standing, setStanding] = useState<{ inspector: Inspector; characterId: string } | null>(null);
   const [cards, setCards] = useState<Sheet | null>(null);
   const [cloths, setCloths] = useState<Sheet | null>(null);
+  const [heads, setHeads] = useState<Sheet | null>(null);
+  /** Hair is being chosen: the head comes near, and a hat is off for as long. */
+  const [onHair, setOnHair] = useState(false);
 
-  const shown = look ?? suit;
+  const picked = look ?? suit;
+  const shown = useMemo(() => onHair && picked.hat ? { ...picked, hat: false } : picked, [picked, onHair]);
   // A cloth or a color alone says nothing: with the T-shirt on, picking one puts on the fitted suit.
   const undressed = suit.outfit === "none";
   const dressed: SuitChoice = undressed ? { ...suit, outfit: "fitted" } : suit;
   const worn = getOutfit(suit.outfit);
-  const text = describe(shown);
+  const text = describe(picked);
 
   useEffect(() => {
     if (!inspector) return;
@@ -90,6 +96,12 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
       if (next === "shown") setStanding({ inspector, characterId });
     });
   }, [inspector, characterId, shown, inHand, loadout, picks]);
+
+  useEffect(() => {
+    if (!inspector || !onHair) return;
+    inspector.view.glance("head");
+    return () => inspector.view.glanceBack();
+  }, [inspector, onHair]);
 
   const drawsCards = inspector && standing?.inspector === inspector && standing.characterId === characterId;
   useEffect(() => {
@@ -102,6 +114,7 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
     void inspector
       .getClothCards({ characterId, suit: suit.outfit === "none" ? { ...suit, outfit: "fitted" } : suit })
       .then(keep(setCloths));
+    void inspector.getHairCards({ characterId, suit }).then(keep(setHeads));
     return () => {
       over = true;
     };
@@ -127,7 +140,7 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
       <aside className="gt-pages-left" aria-label="Character">
         <header className="gt-inspect-head">
           <p>{text.colors}</p>
-          <h1 key={shown.outfit} className="gt-display">{text.name}</h1>
+          <h1 key={picked.outfit} className="gt-display">{text.name}</h1>
           <p className="is-line">{text.line}</p>
         </header>
         <Choices
@@ -138,6 +151,18 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
             setPicks((count) => count + 1);
             onCharacterPick(id);
           }}
+        />
+        <HairRows
+          suit={suit}
+          hiddenBy={worn.files && suit.hat ? worn.hatName ?? "Hat" : null}
+          getStyle={({ id }) => getTileStyle(heads, HAIR_STYLES, id)}
+          onLook={setLook}
+          onPick={(next) => {
+            pick(next);
+            inspector?.view.glance("head");
+            inspector?.view.stay();
+          }}
+          onHair={setOnHair}
         />
         {worn.files
           ? (

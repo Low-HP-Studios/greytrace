@@ -1,5 +1,5 @@
 // The Guns and Character pages without a browser: how the 3D view turns and zooms, what it keeps ready
-// and gives back, that the newest pick wins, and the order of the list of guns.
+// and gives back, that the newest pick wins, what the small pictures go by, and the order of the list of guns.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import * as THREE from "three";
@@ -8,6 +8,9 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { ViewPoint } = await loadModule("/src/game/menu/inspector/view-point.ts");
 const { Shelf } = await loadModule("/src/game/menu/inspector/shelf.ts");
 const { Inspector } = await loadModule("/src/game/menu/inspector/inspector.ts");
+const { describeClothCards, describeHairCards, describeOutfitCards } = await loadModule("/src/game/menu/suit-pictures.ts");
+const { DEFAULT_SUIT } = await loadModule("/src/game/suits/catalog.ts");
+const { HAIR_STYLES } = await loadModule("/src/game/suits/hair-catalog.ts");
 const { listGuns } = await loadModule("/src/game/menu/gun-list.ts");
 const { RACK_BAYS } = await loadModule("/src/game/hud/rack/rack-places.ts");
 const { WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
@@ -79,6 +82,22 @@ describe("the 3D view of the menu", () => {
     settle(view, 4);
     assert.equal(view.step(1 / 60), false);
     assert.ok(view.at.yaw > 0.2 + 1);
+  });
+
+  test("a glance at the head: seen already from any side when near, and the way back is kept", () => {
+    const view = createView();
+    const head = { yaw: 1, tilt: 0, zoom: 4, focus: [0, 0.15, 0.6] };
+    assert.equal(view.sees(head), false);
+    view.turnBy(0.4, 0.2);
+    const before = view.save();
+    view.look(head);
+    settle(view);
+    view.turnBy(2.5, 0);
+    assert.equal(view.sees(head), true);
+    view.look(before);
+    settle(view);
+    assert.deepEqual(view.save(), before);
+    assert.equal(view.sees(head), false);
   });
 
   test("with reduced motion it goes to its place at once", () => {
@@ -208,6 +227,29 @@ describe("the inspector", () => {
     await closed;
     assert.equal(await late, "outdated");
     assert.deepEqual(log, ["show viper", "viper gone", "forge gone", "view gone"]);
+  });
+});
+
+describe("the small pictures of the character", () => {
+  const key = (describeCards, suit = {}, characterId = "m") => describeCards({ characterId, suit: { ...DEFAULT_SUIT, ...suit } }).key;
+  const changes = (describeCards, suit) => key(describeCards, suit) !== key(describeCards);
+
+  test("are drawn anew when what is on them changes, and only then", () => {
+    for (const suit of [{ hair: "bob" }, { hairColor: "lime" }]) {
+      assert.ok(changes(describeOutfitCards, suit));
+      assert.ok(!changes(describeClothCards, suit), "no head on a cloth");
+    }
+    assert.ok(changes(describeHairCards, { hairColor: "lime" }));
+    for (const suit of [{ hair: "bob" }, { outfit: "squall" }, { hat: false }, { color: "chalk" }]) assert.ok(!changes(describeHairCards, suit));
+    for (const cards of [describeOutfitCards, describeClothCards, describeHairCards]) assert.notEqual(key(cards), key(cards, {}, "f"));
+  });
+
+  test("one head per style in his color, never under a hat, and no hair is loaded for cloths", () => {
+    const look = { characterId: "m", suit: { ...DEFAULT_SUIT, outfit: "marshal", hairColor: "teal" } };
+    const { looks } = describeHairCards(look);
+    assert.deepEqual(looks.map(({ suit }) => suit.hair), HAIR_STYLES.map(({ id }) => id));
+    assert.ok(looks.every(({ suit }) => suit.hairColor === "teal" && suit.outfit === "none"));
+    assert.ok(describeClothCards(look).looks.every(({ suit }) => suit.hair === "none"));
   });
 });
 

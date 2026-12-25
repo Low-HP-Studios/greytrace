@@ -30,6 +30,8 @@ const FOLLOW_ZOOM = 18;
 const GLIDE = 7;
 /** 1/s: how fast a flick runs out. */
 const SPIN_STOPS = 5;
+/** Zoomed in at least this share of a view and this near to its point (metres), one sees what it shows. */
+const SEES = { zoom: 0.5, metres: 0.2 };
 /** Less than this away from its place it stands. */
 const STILL = 5e-4;
 
@@ -55,6 +57,19 @@ export class ViewPoint {
 
   setLimits(limits: ViewLimits) {
     this.limits = limits;
+  }
+
+  /** Where it is going, as a view to come back to. */
+  save(): ViewPose {
+    const { yaw, tilt, zoom, focus } = this.to;
+    return { yaw, tilt, zoom, focus: focus.toArray() };
+  }
+
+  /** Whether what a view shows is in the picture as near, from whatever side. */
+  sees({ zoom, focus }: ViewPose): boolean {
+    const { to } = this;
+    const at = focus ? _centre.fromArray(focus) : this.limits.box.getCenter(_centre);
+    return to.zoom >= zoom * SEES.zoom && to.focus.distanceTo(at) < SEES.metres;
   }
 
   /** To a view, the shorter way round. `from`: radians beside it to swing in from, null for where it is now. */

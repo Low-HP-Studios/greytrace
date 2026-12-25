@@ -5,7 +5,7 @@
  */
 import { restStance } from "../../scene/runtime/weapon-stance";
 import type { WeaponId } from "../../weapons/catalog";
-import { describeClothCards, describeOutfitCards, SuitPictures } from "../suit-pictures";
+import { describeClothCards, describeHairCards, describeOutfitCards, SuitPictures } from "../suit-pictures";
 import { type BodyLook, createMenuBody, type MenuBody } from "./body-model";
 import { createMenuGun, type GunLook, type MenuGun } from "./gun-model";
 import { LiveView } from "./live-view";
@@ -116,6 +116,10 @@ export class Inspector {
   /** The cards of the Character page (image URLs); null: keep what is there. Ask once the body is shown: they use its shaders. */
   getOutfitCards(look: BodyLook) {
     return this.pictures.get(describeOutfitCards(look));
+  }
+
+  getHairCards(look: BodyLook) {
+    return this.pictures.get(describeHairCards(look));
   }
 
   getClothCards(look: BodyLook) {

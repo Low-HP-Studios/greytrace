@@ -408,6 +408,50 @@
   aspect-ratio: 1;
 }
 
+/* Seven heads and eight colors in the narrow column. */
+.gt-hair-rows {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
+.gt-tiles.is-hair {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.gt-tiles.is-hair-color {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.is-hair .gt-tile {
+  gap: 0.2rem;
+  padding: 0.14rem 0.14rem 0.26rem;
+  font-size: 0.72rem;
+}
+
+.is-hair .gt-tile i {
+  aspect-ratio: 1;
+  background-color: #3b4349;
+}
+
+.is-hair-color .gt-tile {
+  padding: 0.14rem;
+}
+
+.is-hair-color .gt-tile i {
+  aspect-ratio: 1;
+  filter: brightness(1.45);
+  /* Black has an edge too. */
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.gt-tile:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
 .gt-pages-line {
   min-height: 2.8em;
   margin: 0.7rem 0 0;
@@ -511,6 +555,14 @@
 
   .gt-tiles.is-cloth {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .is-hair .gt-tile {
+    font-size: 0.66rem;
+  }
+
+  .is-hair .gt-tile span {
+    padding: 0;
   }
 
   .gt-inspect-facts {
