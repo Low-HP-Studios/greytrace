@@ -19,6 +19,9 @@ import { viewModelScale } from "./view-model";
  * dark edge and the eye shadow of a scope, the bolt cycle and the zoom lights.
  */
 
+/** Name of the group with a glass's mask and window. */
+export const WINDOW_NAME = "sight-window";
+
 /** Before everything else, among the solid things. */
 const MASK_ORDER = -50;
 /** After everything see-through on the range: health bars, tracers, flashes. */
@@ -275,7 +278,7 @@ export function addSightGlass(
     renderer.getDrawingBufferSize(picture.value);
   };
   const open = new THREE.Group();
-  open.name = "sight-window";
+  open.name = WINDOW_NAME;
   open.visible = false;
   open.position.copy(plain.position);
   open.quaternion.copy(plain.quaternion);
@@ -396,7 +399,8 @@ export class SightWindow {
       for (const root of [gun.hand, gun.back]) {
         root.traverse((object) => {
           const mesh = object as THREE.Mesh;
-          if (mesh.isMesh && mesh.parent !== gun.glass?.open) found.push(mesh);
+          // Of no glass on it: the mask is one material for all optics.
+          if (mesh.isMesh && mesh.parent?.name !== WINDOW_NAME) found.push(mesh);
         });
       }
       this.meshes.set(gun, found);

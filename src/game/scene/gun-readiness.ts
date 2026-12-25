@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { cloneWithShader } from "../weapons/finishes/gun-finish";
+import { WINDOW_NAME } from "./runtime/sight-glass";
 import type { LoadedGun } from "./WeaponModels";
 
 /**
@@ -102,7 +103,7 @@ export function copyUnseenSights(gun: LoadedGun): THREE.Group | null {
   if (gun.sights.size < 2) return null;
   const copies = new THREE.Group();
   const add = (object: THREE.Object3D, seen: boolean) => {
-    if (object.name === "sight-window") return;
+    if (object.name === WINDOW_NAME) return;
     const { isMesh, geometry, material, receiveShadow } = object as THREE.Mesh;
     const shown = seen && object.visible;
     if (isMesh && !shown) {
