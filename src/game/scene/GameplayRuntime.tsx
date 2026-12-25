@@ -2314,7 +2314,9 @@ export const GameplayRuntime = forwardRef<
       );
       updateFirstPersonHeadPivot(fpBody);
     }
-    if (backWeaponAttachRef.current) setBackRoom(backWeaponAttachRef.current, fpBody?.suit.backRoom ?? 0);
+    if (backWeaponAttachRef.current) {
+      setBackRoom(backWeaponAttachRef.current, Math.max(weaponAttachFrame?.backRoom ?? 0, fpBody?.suit.backRoom ?? 0));
+    }
     playerMotion.keepFeetUp();
 
     const switchState = weapon.getSwitchState(nowMs);
