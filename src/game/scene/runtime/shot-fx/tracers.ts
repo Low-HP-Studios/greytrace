@@ -25,8 +25,8 @@ import { fxAim, fxQuad, fxSeconds, fxTime, InstanceRing } from "./instance-ring"
 const MAX_TRACERS = 72;
 /** Shorter flights are over before they can be seen. */
 const MIN_DISTANCE = 4;
-/** The tail stays on the muzzle this long: about two frames at 60 fps. */
-const HOLD_S = 0.026;
+/** The tail stays on the muzzle this long after the click: about two drawn frames at 60 fps. */
+const HOLD_S = 0.034;
 /** Behind its front the streak loses most of its light over this many metres. */
 const GLOW_LENGTH = 14;
 /** Past this the eye has lost the streak, and past the second one its front (a shot into the sky never lands). */
