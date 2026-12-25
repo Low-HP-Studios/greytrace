@@ -4,12 +4,9 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { EnvironmentQuality } from "../../settings/graphics-presets";
 import { MAP_COLORS } from "../map-palette";
 import { sceneryTime } from "../scenery-time";
-import { beachHeight, RANGE_HALF, WATER_LEVEL } from "./beach-layout";
-import {
-  BUOY_PLACEMENTS,
-  ROCK_PLACEMENTS,
-  seededRandom,
-} from "./beach-props-layout";
+import { beachHeight, WATER_LEVEL } from "./beach-layout";
+import { placeBuoys, placeRocks, seededRandom } from "./beach-props-layout";
+import type { Land } from "./land";
 
 /**
  * Small beach props, all procedural and outside the reachable area: rocks
@@ -70,18 +67,18 @@ const ROPE = "#d6c39c";
 const DRIFTWOOD = "#a39684";
 const THATCH = "#b89a62";
 
-function buildStaticProps(): THREE.BufferGeometry {
+function buildStaticProps(land: Land): THREE.BufferGeometry {
   const parts: PartList = [];
   const box = new THREE.BoxGeometry(1, 1, 1);
   const cylinder = new THREE.CylinderGeometry(1, 1, 1, 7);
   const cone = new THREE.ConeGeometry(1, 1, 10, 1, true);
 
-  // Rope fence on the dunes side of the range edge (the player stops at z 80).
-  const fenceZ = RANGE_HALF + 0.45;
+  // Rope fence where the land ends at the dunes: the player stops there.
+  const fenceZ = land.maxZ + 0.45;
   const step = 4;
-  for (let x = -RANGE_HALF + 1; x <= RANGE_HALF - 1; x += step) {
+  for (let x = land.minX + 1; x <= land.maxX - 1; x += step) {
     addPart(parts, box, place(x, 0.5, fenceZ, 0.11, 1.0, 0.11), WOOD);
-    if (x + step <= RANGE_HALF - 1) {
+    if (x + step <= land.maxX - 1) {
       for (const height of [0.55, 0.9]) {
         // Two sagging halves per span.
         for (const half of [0, 1]) {
@@ -99,8 +96,8 @@ function buildStaticProps(): THREE.BufferGeometry {
 
   // Lifeguard tower on the dunes, looking out over the +Z sea.
   const tx = 46;
-  const tz = 112;
-  const ty = beachHeight(tx, tz);
+  const tz = land.maxZ + 32;
+  const ty = beachHeight(land, tx, tz);
   for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     addPart(parts, box, place(tx + lx * 1.0, ty + 1.6, tz + lz * 1.0, 0.16, 3.2, 0.16), WHITE);
   }
@@ -112,8 +109,9 @@ function buildStaticProps(): THREE.BufferGeometry {
   addPart(parts, box, place(tx, ty + 1.6, tz + 2.2, 0.7, 0.08, 3.4, 0, 0.95), WOOD);
 
   // Thatched sun shades.
-  for (const [x, z] of [[-30, 98], [-22, 104], [12, 96], [66, 92]]) {
-    const y = beachHeight(x, z);
+  for (const [x, behind] of [[-30, 18], [-22, 24], [12, 16], [66, 12]]) {
+    const z = land.maxZ + behind;
+    const y = beachHeight(land, x, z);
     addPart(parts, cylinder, place(x, y + 1.3, z, 0.07, 2.6, 0.07), WOOD);
     addPart(parts, cone, place(x, y + 2.75, z, 1.7, 0.8, 1.7), THATCH);
   }
@@ -122,12 +120,12 @@ function buildStaticProps(): THREE.BufferGeometry {
   const random = seededRandom(2027);
   for (let i = 0; i < 9; i++) {
     const x = -72 + i * 18 + (random() - 0.5) * 8;
-    const z = RANGE_HALF + 8 + random() * 44;
+    const z = land.maxZ + 8 + random() * 44;
     const length = 1.6 + random() * 2.4;
     addPart(
       parts,
       cylinder,
-      place(x, beachHeight(x, z) + 0.12, z, 0.14 + random() * 0.08, length, 0.14 + random() * 0.08, random() * Math.PI, 0, Math.PI / 2),
+      place(x, beachHeight(land, x, z) + 0.12, z, 0.14 + random() * 0.08, length, 0.14 + random() * 0.08, random() * Math.PI, 0, Math.PI / 2),
       DRIFTWOOD,
     );
   }
@@ -160,16 +158,20 @@ function addBob(material: THREE.MeshStandardMaterial) {
 }
 
 export function BeachProps({
+  land,
   quality,
   castShadows,
 }: {
+  land: Land;
   quality: EnvironmentQuality;
   castShadows: boolean;
 }) {
   const rocks = useMemo(
-    () => (quality === "low" ? ROCK_PLACEMENTS.filter((_, i) => i % 2 === 0) : ROCK_PLACEMENTS),
-    [quality],
+    () => placeRocks(land).filter((_, i) => quality !== "low" || i % 2 === 0),
+    [land, quality],
   );
+  const staticGeometry = useMemo(() => buildStaticProps(land), [land]);
+  useEffect(() => () => staticGeometry.dispose(), [staticGeometry]);
   const assets = useMemo(() => {
     const rockMaterial = new THREE.MeshStandardMaterial({ vertexColors: false, roughness: 0.95, flatShading: true });
     const propMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
@@ -178,7 +180,6 @@ export function BeachProps({
     return {
       rockGeometry: buildRockGeometry(),
       buoyGeometry: new THREE.SphereGeometry(0.4, 12, 8),
-      staticGeometry: buildStaticProps(),
       rockMaterial,
       propMaterial,
       buoyMaterial,
@@ -187,7 +188,6 @@ export function BeachProps({
   useEffect(() => () => {
     assets.rockGeometry.dispose();
     assets.buoyGeometry.dispose();
-    assets.staticGeometry.dispose();
     assets.rockMaterial.dispose();
     assets.propMaterial.dispose();
     assets.buoyMaterial.dispose();
@@ -207,16 +207,17 @@ export function BeachProps({
   }, [assets, rocks]);
 
   const buoyMesh = useMemo(() => {
-    const mesh = new THREE.InstancedMesh(assets.buoyGeometry, assets.buoyMaterial, BUOY_PLACEMENTS.length);
+    const buoys = placeBuoys(land);
+    const mesh = new THREE.InstancedMesh(assets.buoyGeometry, assets.buoyMaterial, buoys.length);
     const marker = new THREE.Color(MARKER);
     const white = new THREE.Color("#f2ece2");
-    BUOY_PLACEMENTS.forEach(([x, z], i) => {
+    buoys.forEach(([x, z], i) => {
       mesh.setMatrixAt(i, place(x, WATER_LEVEL + 0.08, z, 1, 1, 1));
       mesh.setColorAt(i, i % 2 === 0 ? marker : white);
     });
     mesh.computeBoundingSphere();
     return mesh;
-  }, [assets]);
+  }, [assets, land]);
   useEffect(() => () => rockMesh.dispose(), [rockMesh]);
   useEffect(() => () => buoyMesh.dispose(), [buoyMesh]);
 
@@ -224,7 +225,7 @@ export function BeachProps({
     <group name="beach-props">
       <primitive object={rockMesh} castShadow={castShadows} receiveShadow={castShadows} />
       <primitive object={buoyMesh} />
-      <mesh geometry={assets.staticGeometry} material={assets.propMaterial} castShadow={castShadows} receiveShadow={castShadows} />
+      <mesh geometry={staticGeometry} material={assets.propMaterial} castShadow={castShadows} receiveShadow={castShadows} />
     </group>
   );
 }

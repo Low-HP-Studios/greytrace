@@ -7,7 +7,7 @@ import { getNoiseTexture } from "./beach-shaders";
 import { getGrainTexture, GRAIN_TILE_M } from "./grain-texture";
 
 /**
- * The sand of the beach range (range floor, dunes, sea floor): a
+ * The sand of every map (floor, dunes, sea floor): a
  * MeshStandardMaterial with a few shader chunks swapped, so it keeps the
  * scene's lights, shadows and fog. Geometry UVs are world XZ in metres; the
  * shader picks each texture's tile size. The grain and noise are made in code;
@@ -45,21 +45,23 @@ const UV_VERTEX_PARS = /* glsl */ `
  * patches. It is the background of targets, shadows and floor marks, so every
  * detail fades with distance; the ripples are bent and masked by noise at
  * unrelated sizes, so no tile repeat shows. Darker and glossy where wet (just
- * above the waterline and under water). `groundShade` darkens it round the
- * blocks and carries their shadows where the shadow map does not reach.
+ * above the waterline and under water). The ground shade darkens it round the
+ * blocks and carries their shadows where the shadow map does not reach; the map
+ * gives its own with `setShade`, so all maps share one material and its shader.
  */
-export function createSandMaterial(
-  quality: EnvironmentQuality,
-  groundShade: GroundShade,
-): THREE.MeshStandardMaterial {
+export function createSandMaterial(quality: EnvironmentQuality) {
   const low = quality === "low";
   const material = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.94, metalness: 0 });
   const ripple = low ? null : getRippleTexture(quality === "high" ? 8 : 4);
+  const uShade: { value: THREE.Texture | null } = { value: null };
+  /** Middle x and z of the shaded square, and its scale. */
+  const uShadeAt = { value: new THREE.Vector3() };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uNoise = { value: getNoiseTexture() };
     shader.uniforms.uGrain = { value: getGrainTexture() };
     shader.uniforms.uRipple = { value: ripple };
-    shader.uniforms.uShade = { value: groundShade.texture };
+    shader.uniforms.uShade = uShade;
+    shader.uniforms.uShadeAt = uShadeAt;
     shader.uniforms.uSandColor = { value: new THREE.Color(MAP_COLORS.sand) };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${UV_VERTEX_PARS}`)
@@ -78,6 +80,7 @@ export function createSandMaterial(
         uniform sampler2D uGrain;
         uniform sampler2D uRipple;
         uniform sampler2D uShade;
+        uniform vec3 uShadeAt;
         uniform vec3 uSandColor;`,
       )
       .replace(
@@ -93,7 +96,7 @@ export function createSandMaterial(
         sand *= 0.955 + 0.06 * macro.r + 0.03 * patches.g;
         sand *= mix(vec3(1.0), vec3(1.015, 0.985, 0.945), macro.g * 0.7);
         sand *= mix(1.0, 0.52, beachWet);
-        vec2 blockShade = texture2D(uShade, sp * ${groundShade.scale.toFixed(6)} + 0.5).rg;
+        vec2 blockShade = texture2D(uShade, (sp - uShadeAt.xy) * uShadeAt.z + 0.5).rg;
         diffuseColor.rgb *= sand * blockShade.r;
         `,
       )
@@ -135,5 +138,9 @@ export function createSandMaterial(
     );
   };
   material.customProgramCacheKey = () => `beach-sand-${low ? "low" : "full"}`;
-  return material;
+  const setShade = ({ texture, middle, scale }: GroundShade) => {
+    uShade.value = texture;
+    uShadeAt.value.set(...middle, scale);
+  };
+  return { material, setShade };
 }

@@ -2,8 +2,6 @@ import * as THREE from "three";
 import { SUN_DIRECTION } from "../runtime/sun-shadow";
 import {
   ISLETS,
-  LAND_MAX_Z,
-  RANGE_HALF,
   SHELF_DEPTH_Y,
   SHELF_WIDTH,
 } from "./beach-layout";
@@ -73,6 +71,8 @@ export const SKY_GRADIENT_GLSL = /* glsl */ `
 export const SEABED_GLSL = /* glsl */ `
   const int ISLET_COUNT = ${ISLETS.length};
   uniform vec4 uIslets[ISLET_COUNT];
+  // The land of the map: min x, max x, min z, end of the dunes.
+  uniform vec4 uLand;
 
   float shoreProfile(float d) {
     if (d <= ${SHELF_WIDTH.toFixed(1)}) return ${SHELF_DEPTH_Y.toFixed(3)} * max(d, 0.0) / ${SHELF_WIDTH.toFixed(1)};
@@ -82,7 +82,7 @@ export const SEABED_GLSL = /* glsl */ `
 
   // Sea floor height at world (x, z) = p (land returns a positive height).
   float seabed(vec2 p) {
-    float d = max(max(abs(p.x) - ${RANGE_HALF.toFixed(1)}, -p.y - ${RANGE_HALF.toFixed(1)}), p.y - ${LAND_MAX_Z.toFixed(1)});
+    float d = max(max(uLand.x - p.x, p.x - uLand.y), max(uLand.z - p.y, p.y - uLand.w));
     float h = d > 0.0 ? shoreProfile(d) : 0.5;
     for (int i = 0; i < ISLET_COUNT; i++) {
       vec4 islet = uIslets[i];

@@ -3,7 +3,8 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { EnvironmentQuality } from "../../settings/graphics-presets";
 import { sceneryTime } from "../scenery-time";
-import { PALM_PLACEMENTS, seededRandom } from "./beach-props-layout";
+import { placePalms, seededRandom } from "./beach-props-layout";
+import type { Land } from "./land";
 
 /**
  * Instanced palm trees with two levels of detail. The trunk and the fronds
@@ -182,9 +183,11 @@ function copyMatrix(source: Float32Array, from: number, target: Float32Array, to
 }
 
 export function PalmTrees({
+  land,
   quality,
   castShadows,
 }: {
+  land: Land;
   quality: EnvironmentQuality;
   castShadows: boolean;
 }) {
@@ -195,8 +198,8 @@ export function PalmTrees({
 
   const palms = useMemo(
     // Low keeps every other palm.
-    () => (quality === "low" ? PALM_PLACEMENTS.filter((_, i) => i % 2 === 0) : PALM_PLACEMENTS),
-    [quality],
+    () => placePalms(land).filter((_, i) => quality !== "low" || i % 2 === 0),
+    [land, quality],
   );
 
   const assets = useMemo(() => {

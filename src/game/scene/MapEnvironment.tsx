@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo } from "react";
 import { DaySky } from "./DaySky";
 import type { StressModeCount } from "../types";
 import type {
@@ -14,11 +14,11 @@ import {
 import { buildGroundShade } from "./ground-shade";
 import { SIGN_FACE_RAISE, SIGN_FRAMES } from "./playground/sign-frames";
 import type { PracticeMapDefinition } from "./practice-maps";
-import { RANGE_PRACTICE_MAP } from "./practice-maps";
 import { createSandMaterial } from "./beach/beach-materials";
+import { type Land, RANGE_LAND } from "./beach/land";
 import { createBlockMaterial, createBlockShadowMaterial } from "./block-material";
 import { BeachTerrain } from "./beach/BeachTerrain";
-import { buildRangeFloorGeometry } from "./beach/terrain-geometry";
+import { buildFloorGeometry } from "./beach/terrain-geometry";
 import { Sea } from "./beach/Sea";
 import { PalmTrees } from "./beach/PalmTrees";
 import { BeachProps } from "./beach/BeachProps";
@@ -48,7 +48,7 @@ export type MapEnvironmentProps = {
   /** Palms and props cast sun shadows (the full-scene shadow profile). */
   propShadows?: boolean;
   quality: EnvironmentQuality;
-  worldBounds?: PracticeMapDefinition["worldBounds"];
+  land?: Land;
   showSkyBackdrop?: boolean;
   surfaceBlend?: number;
   /** A plain floor colour (the black menu stage): no sky, sea or beach. */
@@ -56,9 +56,10 @@ export type MapEnvironmentProps = {
 };
 
 /**
- * The beach around the range: daylight sky, the endless sea, the sand
- * floor, shelf, dunes and islets, palms and props (scene/beach/). On the
- * menu stage only a plain floor is drawn.
+ * The land of a map and the beach around it: daylight sky, the endless sea, the
+ * sand floor, shelf, dunes and islets, palms and props (scene/beach/). Materials
+ * stay from one map to the next, only shapes and numbers change: a new material
+ * would build its shader again. On the menu stage only a plain floor is drawn.
  */
 export function MapEnvironment({
   blockingVolumes = NO_VOLUMES,
@@ -66,28 +67,23 @@ export function MapEnvironment({
   shadows,
   propShadows = false,
   quality,
-  worldBounds = RANGE_PRACTICE_MAP.worldBounds,
+  land = RANGE_LAND,
   showSkyBackdrop = true,
   surfaceBlend = 1,
   stageFloorColor,
 }: MapEnvironmentProps) {
   const shadowEnabled = shadows && clamp01(surfaceBlend) > 0.6;
-  const walkableCenterX = (worldBounds.minX + worldBounds.maxX) / 2;
-  const walkableCenterZ = (worldBounds.minZ + worldBounds.maxZ) / 2;
-  const walkableSizeX = worldBounds.maxX - worldBounds.minX;
-  const walkableSizeZ = worldBounds.maxZ - worldBounds.minZ;
 
   const groundShade = useMemo(
-    () => buildGroundShade(blockingVolumes, raisedRamps(walkableSurfaces), SIGN_FRAMES),
-    [blockingVolumes, walkableSurfaces],
+    () => buildGroundShade(blockingVolumes, raisedRamps(walkableSurfaces), SIGN_FRAMES, land.shade),
+    [blockingVolumes, land, walkableSurfaces],
   );
   useEffect(() => () => groundShade.texture.dispose(), [groundShade]);
-  const sandMaterial = useMemo(() => createSandMaterial(quality, groundShade), [groundShade, quality]);
+  const sand = useMemo(() => createSandMaterial(quality), [quality]);
+  const sandMaterial = sand.material;
   useEffect(() => () => sandMaterial.dispose(), [sandMaterial]);
-  const floorGeometry = useMemo(
-    () => buildRangeFloorGeometry(walkableCenterX, walkableCenterZ, walkableSizeX, walkableSizeZ),
-    [walkableCenterX, walkableCenterZ, walkableSizeX, walkableSizeZ],
-  );
+  useLayoutEffect(() => sand.setShade(groundShade), [groundShade, sand]);
+  const floorGeometry = useMemo(() => buildFloorGeometry(land), [land]);
   useEffect(() => () => floorGeometry.dispose(), [floorGeometry]);
 
   const beach = !stageFloorColor;
@@ -98,10 +94,10 @@ export function MapEnvironment({
       {beach
         ? (
           <>
-            <Sea quality={quality} />
-            <BeachTerrain material={sandMaterial} shadows={shadowEnabled} />
-            <PalmTrees quality={quality} castShadows={shadowEnabled && propShadows} />
-            <BeachProps quality={quality} castShadows={shadowEnabled && propShadows} />
+            <Sea quality={quality} land={land} />
+            <BeachTerrain land={land} material={sandMaterial} shadows={shadowEnabled} />
+            <PalmTrees land={land} quality={quality} castShadows={shadowEnabled && propShadows} />
+            <BeachProps land={land} quality={quality} castShadows={shadowEnabled && propShadows} />
           </>
         )
         : null}
@@ -215,7 +211,7 @@ export function PracticeMapEnvironment({
         shadows={shadows}
         propShadows={structureShadows}
         quality={quality}
-        worldBounds={practiceMap.worldBounds}
+        land={practiceMap.land}
         showSkyBackdrop={showSkyBackdrop}
         surfaceBlend={surfaceBlend}
         stageFloorColor={stageFloorColor}

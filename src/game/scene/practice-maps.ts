@@ -2,7 +2,8 @@ import type { BlockingVolume, JumpPad, WalkableSurface } from '../map-layout';
 import type { CollisionRect, MapId, TargetState, WorldBounds } from '../types';
 import { createDefaultTargets } from '../target-logic';
 import { INTERNAL_CONTENT } from '../internal';
-import { BEACH_PLAYER_BOUNDS, SHORE_SURFACES } from './beach/beach-layout';
+import { getPlayerBounds, getShoreSurfaces } from './beach/beach-layout';
+import { type Land, RANGE_LAND } from './beach/land';
 import {
   createPlaygroundTargets,
   getPlaygroundArea,
@@ -23,6 +24,8 @@ export type PracticeMapDefinition = {
   label: string;
   description: string;
   supportsStressMode: boolean;
+  /** The flat ground; sea, dunes and palms are worked out from it. */
+  land: Land;
   worldBounds: WorldBounds;
   playerBounds?: WorldBounds;
   collisionRects: readonly CollisionRect[];
@@ -46,20 +49,13 @@ function areaSpawn(id: PlaygroundAreaId): PracticeMapDefinition['playerSpawn'] {
 
 // ── Practice Range ─────────────────────────────────────────
 
-const RANGE_WORLD_BOUNDS: WorldBounds = {
-  minX: -80,
-  maxX: 80,
-  minZ: -80,
-  maxZ: 80,
-};
+/** The floor: with any walkable surface present, ground must be a surface too. */
+const floorOf = ({ minX, maxX, minZ, maxZ }: Land): WalkableSurface => ({ kind: 'slab', minX, maxX, minZ, maxZ, y: 0 });
 
 // The range has no invisible colliders: the two old 4 x 4 m blocks (one in
 // the bot arena at x 53..57, z 38..42, one at x -62..-58, z -42..-38) had no
 // mesh and only blocked the player. Everything solid is a blocking volume.
 const RANGE_COLLIDERS: readonly CollisionRect[] = [];
-
-/** The floor: with any walkable surface present, ground must be a surface too. */
-const RANGE_FLOOR: WalkableSurface = { kind: 'slab', ...RANGE_WORLD_BOUNDS, y: 0 };
 
 // ── Map definitions ────────────────────────────────────────
 
@@ -69,19 +65,20 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
   description:
     'Static dummies, with the bot range and the drone range beside them.',
   supportsStressMode: true,
-  worldBounds: RANGE_WORLD_BOUNDS,
+  land: RANGE_LAND,
+  worldBounds: RANGE_LAND,
   // The player can also wade out onto the shelf on the three sea sides.
-  playerBounds: BEACH_PLAYER_BOUNDS,
+  playerBounds: getPlayerBounds(RANGE_LAND),
   collisionRects: RANGE_COLLIDERS,
   occluderVolumes: [],
   playerSpawn: areaSpawn('range'),
   // Range dummies, then the playground's bots and drones (scene/playground).
   targets: [...createDefaultTargets(), ...createPlaygroundTargets()],
   walkableSurfaces: [
-    RANGE_FLOOR,
+    floorOf(RANGE_LAND),
     ...PLAYGROUND_WALKABLE_SURFACES,
     // The wadeable beach shelf outside the range edge (beach/beach-layout.ts).
-    ...SHORE_SURFACES,
+    ...getShoreSurfaces(RANGE_LAND),
   ],
   blockingVolumes: PLAYGROUND_BLOCKING_VOLUMES,
   environment: { kind: 'range-procedural' },
