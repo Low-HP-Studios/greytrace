@@ -126,6 +126,25 @@ function createUnseenStage(gl: THREE.WebGLRenderer, scene: THREE.Scene, shadows:
   // The shader of a shadow counts the lights of the frame before: without one it would be built for none.
   withPlayShadows(gl, shadows, () => gl.compile(new THREE.Group(), camera, stage));
   return {
+    /** Builds the shaders of `objects` as if they were drawn into a shadow map. */
+    compileForShadow: async (objects: THREE.Object3D) => {
+      const map = new THREE.WebGLRenderTarget(1, 1);
+      const { fog } = stage;
+      const before = gl.getRenderTarget();
+      stage.fog = null;
+      gl.setRenderTarget(map);
+      try {
+        // It reads all of this before it returns.
+        const compiled = withPlayShadows(gl, shadows, () => gl.compileAsync(objects, camera, stage));
+        gl.setRenderTarget(before);
+        stage.fog = fog;
+        await compiled;
+      } finally {
+        gl.setRenderTarget(before);
+        stage.fog = fog;
+        map.dispose();
+      }
+    },
     draw: (object: THREE.Object3D) => {
       const { autoClear } = gl;
       gl.getViewport(viewport);
@@ -152,10 +171,10 @@ const BEHIND_CAMERA = new THREE.Vector3(0, 0, 5);
 const shadowsBuilt = new WeakSet<THREE.WebGLRenderer>();
 
 /**
- * Builds the shaders of all shadows. three has one material for them and changes it from object to object,
- * but looks for the right shader only between a character, a thing and a row of them (palms): which one it takes for a picture or a
- * side hangs on the order in which they are drawn, and that changes with every body and gun. So all of them
- * are built once, or one is missing in the first frame of play.
+ * Builds the shaders of all shadows. three has one material for them and changes it from object to object, but
+ * looks for the right shader only when it goes from a character to a thing or to a row of them (palms). Which
+ * one it takes for a picture or a side hangs on the order in which they are drawn, and that changes with every
+ * body and gun. So all of them are built once, or one is missing in the first frame of play.
  */
 export async function buildShadowShaders(
   gl: THREE.WebGLRenderer,
@@ -178,23 +197,31 @@ export async function buildShadowShaders(
   const many = new THREE.InstancedMesh(geometry, material, 1);
   many.setMatrixAt(0, new THREE.Matrix4());
   character.boundingSphere = many.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+  const looks = [null, picture].flatMap((map) =>
+    [THREE.BackSide, THREE.DoubleSide, THREE.FrontSide].flatMap((side) =>
+      [thing, character, many].map((mesh) => ({ map, side, mesh }))));
   const stage = createUnseenStage(gl, scene, true);
+  // Side by side first, with materials like the one three keeps to itself; then each is drawn.
+  const likeIts = new THREE.Group();
+  for (const { map, side, mesh } of looks) {
+    const copy: THREE.Mesh = mesh.clone();
+    copy.material = new THREE.MeshDepthMaterial({ map, side });
+    likeIts.add(copy);
+  }
   try {
-    for (const map of [null, picture]) {
-      for (const side of [THREE.BackSide, THREE.DoubleSide, THREE.FrontSide]) {
-        Object.assign(material, { map, shadowSide: side });
-        for (const mesh of [thing, character, many]) {
-          await pause();
-          if (stopped()) return;
-          mesh.position.copy(BEHIND_CAMERA);
-          mesh.castShadow = true;
-          stage.draw(mesh);
-        }
-      }
+    await stage.compileForShadow(likeIts);
+    for (const { map, side, mesh } of looks) {
+      await pause();
+      if (stopped()) return;
+      Object.assign(material, { map, shadowSide: side });
+      mesh.position.copy(BEHIND_CAMERA);
+      mesh.castShadow = true;
+      stage.draw(mesh);
     }
     shadowsBuilt.add(gl);
   } finally {
     stage.dispose();
+    for (const copy of likeIts.children) ((copy as THREE.Mesh).material as THREE.Material).dispose();
     skeleton.dispose();
     many.dispose();
     material.dispose();
@@ -202,12 +229,15 @@ export async function buildShadowShaders(
   }
 }
 
+/** A lot of unseen draws ends once it has taken this long. */
+const SLICE_MS = 3;
+
 /**
  * Draws objects once on a single pixel of the canvas, in lights like those of
  * `scene`: the graphics card finishes a shader, and gets the shape, only when
  * something is drawn with it. Only for behind the menu, where the canvas is
- * hidden. One mesh at a time, each after a `pause`, and none twice: the first
- * draw of a shader can take 50 ms. What is hidden comes too: another sight may
+ * hidden. A few meshes at a time, each lot after a `pause`, and none twice: the
+ * first draw of a shader can take 50 ms. What is hidden comes too: another sight may
  * be put on. `stopped`: no longer wanted.
  */
 export async function drawForPlay(
@@ -222,9 +252,13 @@ export async function drawForPlay(
   if (waiting.length === 0) return;
   const stage = createUnseenStage(gl, scene, shadows);
   try {
+    let sliceEnds = 0;
     for (const mesh of waiting) {
-      await pause();
-      if (stopped()) return;
+      if (performance.now() >= sliceEnds) { // eslint-disable-line no-restricted-properties -- real time: what a slice costs
+        await pause();
+        if (stopped()) return;
+        sliceEnds = performance.now() + SLICE_MS; // eslint-disable-line no-restricted-properties -- real time: as above
+      }
       const { geometry, material, skeleton, bindMatrix, isSkinnedMesh } = mesh as THREE.SkinnedMesh;
       const twin = isSkinnedMesh ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material);
       if (isSkinnedMesh) (twin as THREE.SkinnedMesh).bind(skeleton, bindMatrix);

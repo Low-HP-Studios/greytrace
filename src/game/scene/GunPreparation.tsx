@@ -29,6 +29,12 @@ const WARMUP_SCALE = 0.0002;
 /** The primaries carry the optics, whose lens shaders take longest. */
 const PREPARATION_ORDER = [...PRIMARY_WEAPON_IDS, ...SIDEARM_WEAPON_IDS];
 
+/**
+ * The first drawing of the HUD (`hudAhead` in GameRoot.tsx) keeps the graphics card busy for a moment. A texture
+ * sent to it meanwhile waits in its queue, and the menu with it.
+ */
+const AFTER_HUD_MS = 400;
+
 type GunPreparationProps = {
   /** The loading screen is gone. */
   enabled: boolean;
@@ -89,6 +95,7 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
     const isReady = (gun: LoadedGun) => isDrawnForPlay(gl, gun.hand, shadows) && isDrawnForPlay(gl, gun.back, shadows);
 
     const prepareBehindMenu = async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, AFTER_HUD_MS));
       for (const [id, look] of wanted) {
         await whenIdle();
         if (cancelled) return;
