@@ -233,7 +233,7 @@
     "public/assets/weapons/weapons.json": "98f2c08039",
     "review/pictures/main.ts": "76d0ebe69c",
     "src/game/scene/day-environment.ts": "c55687bcf4",
-    "src/game/weapons/finishes/catalog.ts": "9c5d093842",
+    "src/game/weapons/finishes/catalog.ts": "cbe16d3ddb",
     "src/game/weapons/finishes/detail-texture.ts": "83d6466ecc",
     "src/game/weapons/finishes/finish-shader.ts": "f2a99e94de",
     "src/game/weapons/finishes/zones.ts": "85907d0804"

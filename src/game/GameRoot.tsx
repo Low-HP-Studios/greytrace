@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
 import { flushSync } from "react-dom";
 import { sharedAudioManager } from "./Audio";
@@ -43,6 +44,8 @@ import { setSightLook } from "./scene/runtime/sight-look";
 import { SettingsModal } from "./settings/SettingsModal";
 import { usePersistedSettings } from "./settings/use-persisted-settings";
 import { useSettingsModalState } from "./settings/use-settings-modal-state";
+import { useWindowSize } from "./settings/use-window-size";
+import { getStretchedPicture } from "./settings/view-size";
 
 function resolveUiAudioButton(target: EventTarget | null) {
   if (!(target instanceof Element)) {
@@ -331,9 +334,13 @@ export function GameRoot({
   const isAimingDownSight = combatHud.aimingState.ads && phase === "playing" && !isGameplayPaused;
   const sceneStressCount = selectedMap.supportsStressMode ? stressCount : 0;
 
+  const stretch = getStretchedPicture(settings.pictureShape, useWindowSize())?.stretch;
+
   return (
     <div
       ref={appShellRef}
+      // For what the HUD draws at a place in the 3D picture (hud/Crosshair.tsx).
+      style={stretch ? { "--picture-stretch": stretch } as CSSProperties : undefined}
       className={`app-shell ${
         isGameplayPaused ? "paused" : "playing"
       } phase-${phase}${isAimingDownSight ? " aiming" : ""}`}

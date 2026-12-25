@@ -470,9 +470,9 @@ export class PlayerMotion {
 
   /**
    * How far out the eye has room, into `frame.room`. `height`: where the clips have
-   * it, over the feet. Before `step`.
+   * it, over the feet; `behind` 0-1: how far the camera is behind the shoulder. Before `step`.
    */
-  findRoom(height: number, volumes: readonly BlockingVolume[], camera: THREE.Camera, dt: number): void {
+  findRoom(height: number, volumes: readonly BlockingVolume[], camera: THREE.Camera, behind: number, dt: number): void {
     const { frame, view } = this;
     const turned = this.fresh || dt <= 0 ? 0 : wrapAngle(frame.aimYaw - this.lastYaw) / dt;
     this.turnRate += (turned - this.turnRate) * (this.fresh ? 1 : 1 - Math.exp(-dt / TURN_RATE_SECONDS));
@@ -491,7 +491,7 @@ export class PlayerMotion {
     view.velocity.copy(frame.velocity);
     view.wish.copy(frame.wish);
     view.walking = frame.grounded && !frame.sliding;
-    view.eyeRoom = eyeRoomFor(camera);
+    view.eyeRoom = eyeRoomFor(camera, behind);
     view.out = this.easing.lean * PEEK_TRAVEL;
     view.dt = dt;
     findPeekRoom(view, volumes, frame.room);

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { loadGlbWithAnimations } from "../AssetLoader";
+import { keepIfLoaded, loadGlbWithAnimations } from "../AssetLoader";
 import type { CharacterAnimState } from "./scene-constants";
 
 export type GtFootstep = { foot: "left" | "right"; t: number };
@@ -141,8 +141,7 @@ export function loadCharacterClipSet(
     return clips.size > 0 ? clips : null;
   })();
 
-  clipSetCache.set(url, request);
-  return request;
+  return keepIfLoaded(clipSetCache, url, request);
 }
 
 type Motion =

@@ -10,7 +10,7 @@ import { getCharacterById } from "../characters";
 import { loadCharacterClipSet } from "../scene/character-clip-set";
 import { createFirstPersonBody, disposeFirstPersonBody, type FirstPersonBody } from "../scene/runtime/fp-body";
 import { shareCharacterSkeletons } from "../scene/runtime/skeleton-share";
-import { OUTFITS, SUIT_PATTERNS, type SuitChoice } from "../suits/catalog";
+import { type OutfitId, OUTFITS, SUIT_PATTERNS, type SuitChoice } from "../suits/catalog";
 import { createOwnCopies, getPicture, getPictureRenderer, lightPictureScene, toImageUrl } from "./gun-thumbnails";
 
 const WIDTH = 416;
@@ -136,7 +136,10 @@ async function getStage(characterId: string) {
     dropStage();
     current = { characterId, stage: createStage(characterId, renderer, skyLight) };
   }
-  const stage = await current?.stage;
+  const asked = current;
+  const stage = await asked?.stage;
+  // The body's file is missing: the next picture tries again.
+  if (!stage && current === asked) current = null;
   return stage ? { renderer, stage } : null;
 }
 
@@ -161,11 +164,11 @@ function place(stage: BodyStage, across: number, turn: number) {
 
 /** The body in a suit, from the front and from behind (image URL). */
 export function getSuitPicture(characterId: string, suit: SuitChoice): Promise<string | null> {
-  return getPicture(`suit|${characterId}|${suit.outfit}|${suit.pattern}|${suit.color}|${suit.hat}`, async () => {
+  return getPicture(`suit|${characterId}|${suit.outfit}|${suit.pattern}|${suit.color}|${suit.hat}`, async (forget) => {
     const ready = await getStage(characterId);
     if (!ready) return null;
     const { renderer, stage } = ready;
-    await stage.body.suit.wear(suit);
+    if (!await stage.body.suit.wear(suit)) forget();
     renderer.setSize(WIDTH, HEIGHT, false);
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, WIDTH, HEIGHT);
@@ -190,12 +193,17 @@ function drawSheet(
   aimAt: (stage: BodyStage) => void,
 ): Promise<string | null> {
   const key = suits.map(({ outfit, pattern, color, hat }) => `${outfit} ${pattern} ${color} ${hat}`).join();
-  return getPicture(`suit-sheet|${characterId}|${width}|${key}`, async () => {
+  return getPicture(`suit-sheet|${characterId}|${width}|${key}`, async (forget) => {
     const ready = await getStage(characterId);
     if (!ready) return null;
     const { renderer, stage } = ready;
     // First the files, which may take a while: `wear` waits for them, and the canvas is not touched before.
-    for (const suit of suits) await stage.body.suit.wear(suit);
+    // One that is missing is asked for once, and shown as the fitted suit until the next try.
+    const missing = new Set<OutfitId>();
+    for (const suit of suits) {
+      if (!missing.has(suit.outfit) && !await stage.body.suit.wear(suit)) missing.add(suit.outfit);
+    }
+    if (missing.size > 0) forget();
     renderer.setSize(width * suits.length, height, false);
     renderer.setScissorTest(false);
     renderer.clear();
@@ -203,7 +211,7 @@ function drawSheet(
     aimAt(stage);
     place(stage, 0, VIEWS[0].turn);
     for (const [index, suit] of suits.entries()) {
-      await stage.body.suit.wear(suit);
+      await stage.body.suit.wear(missing.has(suit.outfit) ? { ...suit, outfit: "fitted" } : suit);
       renderer.setViewport(index * width, 0, width, height);
       renderer.setScissor(index * width, 0, width, height);
       renderer.render(stage.scene, stage.camera);

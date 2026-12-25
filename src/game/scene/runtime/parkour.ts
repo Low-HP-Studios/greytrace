@@ -3,7 +3,7 @@ import type { MovementView } from "../../../sim/movement/movement-sim";
 import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
 import { createParkourCue, WALL_STEP } from "../../anim/parkour";
 import {
-  type ArmChain, PALM_CONTACT_ALONG_FINGERS, PALM_CONTACT_OFF_PALM, palmQuaternion, solveArmIK,
+  type ArmChain, PALM_CONTACT_ALONG_FINGERS, PALM_CONTACT_OFF_PALM, palmQuaternion, releaseArm, solveArmIK, stepArmTwist,
 } from "./arm-ik";
 import { HandTurn } from "./hand-turn";
 import type { GunHandTargets, StanceSkeleton } from "./weapon-stance";
@@ -42,6 +42,10 @@ const STAND_UP_SECONDS = 0.1;
 const WALL_IN = 0.05;
 const WALL_OUT = 0.06;
 const CLIMB_IN = 0.05;
+/** In a corner the foot lets go of the first wall this fast before it goes to the second. */
+const WALL_CHANGE = 0.03;
+/** Walls that face further apart than this are two (cosine). */
+const SAME_WALL = 0.9;
 const GUN_UP_IN = 0.063;
 const GUN_UP_OUT = 0.075;
 /** ... and on the aim at once when he fires. */
@@ -103,6 +107,9 @@ const HAND_TO_ANGLE = 1.9;
 
 /** The gun on the camera: up beside the shoulder, and in one hand (metres, radians). */
 const GUN_CARRY = { tilt: 1.3, roll: 0.12, down: 0.05, clear: 0.04, nearest: 0.2, right: 0, dip: 0.015, aloneTilt: 0.1, aloneRoll: 0.12 };
+
+/** The wrist passes the shoulder this far ahead, if it is no further to its side or over it than this (metres). */
+const PAST_SHOULDER = { least: 0.11, near: 0.08, far: 0.2 };
 
 const { clamp, lerp } = THREE.MathUtils;
 
@@ -196,6 +203,11 @@ export class Parkour {
   /** The wall of the last touch: a place on it, and the height the first foot met it at. */
   private readonly wall = { x: 0, z: 0, nx: 0, nz: 1, y: 0 };
   private wasAtWall = false;
+  /** The wall the feet are on. It becomes `wall` once they have let go of the one before. */
+  private readonly footWall = { x: 0, z: 0, nx: 0, nz: 1, y: 0 };
+  /** Out of the wall he leans off (world). */
+  private readonly awayX = createEased();
+  private readonly awayZ = createEased();
   private lastAge = 1e9;
   /** Seconds since anything of this was on the body. */
   private quiet = 1;
@@ -210,6 +222,12 @@ export class Parkour {
   /** The body is in one of these moves, or on its way out of one. */
   get active(): boolean {
     return this.quiet < 0.05;
+  }
+
+  /** How far the empty right hand is on its way to the edge, 0-1. */
+  get rightShare(): number {
+    const { right } = this;
+    return smoothstep(right.t) * (right.phase === "back" ? right.from : this.rightPull);
   }
 
   /** What the left hand's fingers do, or null on the gun. */
@@ -346,31 +364,48 @@ export class Parkour {
       }
       if (begins || coming) {
         wall.y = at.y + (coming ? (view.vy - (GRAVITY / 2) * seen.comingS) * seen.comingS : 0) + FIRST_FOOT_UP;
-        if (cue.wallFoot < 0.05) {
-          const side = -this.toLeft(wall.nx, wall.nz);
-          cue.foot = side > BESIDE ? 0 : side < -BESIDE ? 1 : lead;
-        }
       }
     }
     this.wasAtWall = near;
 
-    const intoX = this.toLeft(-wall.nx, -wall.nz);
-    const intoZ = this.toFront(-wall.nx, -wall.nz);
+    const { footWall } = this;
+    const off = cue.wallFoot < 0.05 && cue.climb < 0.05;
+    const changes = !off && footWall.nx * wall.nx + footWall.nz * wall.nz < SAME_WALL;
+    if (!changes) {
+      if (off && near) {
+        const side = -this.toLeft(wall.nx, wall.nz);
+        cue.foot = side > BESIDE ? 0 : side < -BESIDE ? 1 : lead;
+      }
+      Object.assign(footWall, wall);
+    }
+    if (cue.away < 0.05 && cue.climb < 0.05) {
+      setEased(this.awayX, wall.nx);
+      setEased(this.awayZ, wall.nz);
+    }
+    const awayX = easeTowards(this.awayX, wall.nx, WALL_OUT, dt);
+    const awayZ = easeTowards(this.awayZ, wall.nz, WALL_OUT, dt);
+    cue.awayX = this.toLeft(awayX, awayZ);
+    cue.awayZ = this.toFront(awayX, awayZ);
+
+    const intoX = this.toLeft(-footWall.nx, -footWall.nz);
+    const intoZ = this.toFront(-footWall.nx, -footWall.nz);
     cue.wallYaw = Math.atan2(intoX, intoZ);
-    cue.wallGap = (at.x - wall.x) * wall.nx + (at.z - wall.z) * wall.nz;
-    cue.footX = this.toLeft(wall.x - at.x, wall.z - at.z);
-    cue.footZ = this.toFront(wall.x - at.x, wall.z - at.z);
+    cue.wallGap = (at.x - footWall.x) * footWall.nx + (at.z - footWall.z) * footWall.nz;
+    cue.footX = this.toLeft(footWall.x - at.x, footWall.z - at.z);
+    cue.footZ = this.toFront(footWall.x - at.x, footWall.z - at.z);
     // Sinking on the wall he takes the foot down with him.
     if (!seen.climbing) wall.y = Math.min(wall.y, at.y + HIGHEST_FOOT);
-    cue.footY = wall.y - at.y;
+    if (!seen.climbing || changes) footWall.y = Math.min(footWall.y, at.y + HIGHEST_FOOT);
+    cue.footY = footWall.y - at.y;
     // The steps go on from the foot that is on the wall.
     cue.stride = ((WALL_STEP.top - cue.footY) * WALL_STEP.contact) / WALL_STEP.length;
 
     const out = Math.hypot(cue.footX, cue.footY - 0.8, cue.footZ);
     const pushes = kick.ageS < PUSH_SECONDS && out < PUSH_REACH;
-    const foot = pushes || (near && !seen.climbing) ? 1 : 0;
-    cue.climb = easeTowards(this.climb, seen.climbing ? 1 : 0, seen.climbing ? CLIMB_IN : WALL_OUT, dt);
-    cue.wallFoot = easeTowards(this.wallFoot, foot, foot ? WALL_IN : WALL_OUT, dt);
+    const foot = !changes && (pushes || (near && !seen.climbing)) ? 1 : 0;
+    const climbs = seen.climbing && !changes;
+    cue.climb = easeTowards(this.climb, climbs ? 1 : 0, climbs ? CLIMB_IN : changes ? WALL_CHANGE : WALL_OUT, dt);
+    cue.wallFoot = easeTowards(this.wallFoot, foot, foot ? WALL_IN : changes ? WALL_CHANGE : WALL_OUT, dt);
     cue.away = easeTowards(this.away, kick.ageS < LEAN_AWAY_SECONDS || (near && !seen.climbing) ? 1 : 0, WALL_OUT, dt);
   }
 
@@ -428,6 +463,26 @@ export class Parkour {
     const { gunUp, tuck, climb } = this.cue;
     const low = smoothstep(lowered);
     return (1 - this.handShare) * (1 - gunUp * (1 - low)) * (1 - low * Math.min(1, Math.max(tuck, climb)));
+  }
+
+  /**
+   * From outside, in a climb the gun beside the shoulder would take the right wrist through the
+   * joint, and the arm would fold up and come out on the other side at once. This brings the gun
+   * so far ahead that the wrist passes in front of it. Returns whether it moved.
+   */
+  clearShoulder(gun: THREE.Object3D, arm: ArmChain | null, wrist: THREE.Vector3): boolean {
+    const { gunUp, tuck, climb } = this.cue;
+    const share = smoothstep(Math.max(gunUp, tuck, climb) * 2);
+    if (share === 0 || !arm) return false;
+    _d.subVectors(wrist, _shoulder.setFromMatrixPosition(arm.upper.matrixWorld));
+    _way.set(-this.sin, 0, -this.cos);
+    const ahead = _d.dot(_way);
+    const beside = Math.sqrt(Math.max(0, _d.lengthSq() - ahead * ahead));
+    const { least, near, far } = PAST_SHOULDER;
+    const move = share * (1 - smoothstep((beside - near) / (far - near))) * Math.max(0, least - ahead);
+    if (move === 0) return false;
+    gun.position.addScaledVector(_way, move);
+    return true;
   }
 
   /**
@@ -678,6 +733,11 @@ export class Parkour {
   placeFreeArms(skeleton: StanceSkeleton, targets: GunHandTargets, scale: number): void {
     const { left, right } = skeleton;
     if (!left || !right || !this.view) return;
+    // An arm that is where the body motion has it sets off from there, not from the turn its forearm had last.
+    if (!this.wasSolved || (this.handShare === 0 && this.kept.left.t >= 1 && this.held === null)) releaseArm(left);
+    else stepArmTwist(left, this.dt);
+    if (!this.wasSolved || (this.right.t === 0 && this.kept.right.t >= 1 && this.held === null)) releaseArm(right);
+    else stepArmTwist(right, this.dt);
     left.hand.matrixWorld.decompose(targets.leftWrist, targets.leftQuat, _way);
     right.hand.matrixWorld.decompose(targets.rightWrist, targets.rightQuat, _way);
     targets.hasLeft = true;

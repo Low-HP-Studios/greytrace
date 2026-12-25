@@ -65,6 +65,7 @@ import {
   useCharacterModel,
 } from "./CharacterModel";
 import { ShotEffects } from "./ShotEffects";
+import { useCharacterReadiness, useSkeletonRelease } from "./use-character-readiness";
 import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
 import { type ForcedPlan, isReload, ReloadChoreographer, standingParts, type StrokeInput } from "../weapons/reload-choreography";
@@ -148,7 +149,7 @@ import { isShoulderedStance } from "../weapons/stances";
 import { SightWindow } from "./runtime/sight-glass";
 import { ViewChange } from "./runtime/view-change";
 import { setMuzzleFlashSight } from "./runtime/shot-fx/muzzle-flash";
-import { updateViewModelScale, viewModelScale } from "./runtime/view-model";
+import { updateViewModelArms, updateViewModelDepth, updateViewModelScale, viewModelScale } from "./runtime/view-model";
 import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzzle-flash";
 import { shotVisuals } from "./runtime/shot-visuals";
 import { PEEK_MAX_PULL, shoulderOutOfView, tipShoulderToReach, turnShouldersInPeek } from "./runtime/peek-shoulders";
@@ -171,12 +172,12 @@ import { publishSlideWait } from "../hud/slide-wait";
 import { StanceTracker } from "../hud/stance";
 import { TARGET_RULES } from "../target-health";
 import { ADS_READY_T } from "../weapons/ads";
-import { compileForPlay } from "./runtime/compile-for-play";
 import type { SuitChoice } from "../suits/catalog";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight, getSightView } from "../weapons/sight-choice";
 import {
   type FirstPersonBody,
+  HeadHide,
   createFirstPersonBody,
   disposeFirstPersonBody,
   placeFirstPersonBody,
@@ -276,6 +277,8 @@ const ADS_CAMERA_NEAR = 0.04;
 // First-person near plane: the solid body's chest and shoulders sit just
 // under and behind the camera.
 const FIRST_PERSON_BODY_NEAR = 0.05;
+/** So far on the way into the eye (0-1) all of his body behind it is out of the picture. */
+const BODY_SUNK_FROM = 0.84;
 
 // Per-weapon stances (runtime/weapon-stance.ts).
 /** How far the heavy may slide back at the hip before the stock meets the body. */
@@ -493,6 +496,7 @@ export const GameplayRuntime = forwardRef<
   const reloadChoreoRef = useRef(new ReloadChoreographer());
   const drawnGunRef = useRef(new DrawnGun());
   const viewChangeRef = useRef(new ViewChange());
+  const headHideRef = useRef(new HeadHide());
   const inspectRef = useRef(new GunInspect());
   /** The weapon group's place without the inspect, and the muzzle of a shot that ends one. */
   const inspectRestRef = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), muzzle: new THREE.Vector3() });
@@ -935,10 +939,9 @@ export const GameplayRuntime = forwardRef<
     };
   }, [characterModel]);
 
-  // Starts building the body's shaders side by side; the first frame would build them one after another.
-  useEffect(() => {
-    if (characterModel) compileForPlay(gl, characterModel, camera, scene, sunCasts);
-  }, [camera, characterModel, gl, scene, sunCasts]);
+  // After the effect above, which gives the body its shaders.
+  useCharacterReadiness(characterModel, sunCasts);
+  useSkeletonRelease(characterModel);
 
   // The body always has the shaders of every outfit, so a change compiles nothing.
   useEffect(() => {
@@ -2038,9 +2041,8 @@ export const GameplayRuntime = forwardRef<
     const firstPersonBodyMaskBlend = presentation.phase === "playing"
       ? THREE.MathUtils.smoothstep(viewLerp, 0.68, 0.9)
       : 0;
-    // Head fades earlier than body to prevent camera clipping through face geometry
     const headPartMaskBlend = presentation.phase === "playing"
-      ? THREE.MathUtils.smoothstep(viewLerp, 0.2, 0.5)
+      ? headHideRef.current.step(viewLerp, firstPerson, playerMotion.eyeAhead(camera))
       : 0;
     // In first person the arms are solved onto the camera-held gun
     // (weapon-stance.ts). Bodies without them (no stance rig) keep them hidden.
@@ -2061,7 +2063,7 @@ export const GameplayRuntime = forwardRef<
           THREE.MathUtils.smoothstep(controller.getAdsLerp(), 0, 0.4),
           playerMotion.enabled ? shoulderOutOfView(playerMotion.longGunOut) : 0,
         ),
-        presentation.phase === "playing" ? THREE.MathUtils.smoothstep(viewLerp, 0.7, 0.84) : 0,
+        presentation.phase === "playing" ? THREE.MathUtils.smoothstep(viewLerp, 0.7, BODY_SUNK_FROM) : 0,
         playerMotion.eyeAhead(camera),
       );
     }
@@ -2388,6 +2390,11 @@ export const GameplayRuntime = forwardRef<
       controller.getLiveZoom(),
       displayedGun ? getSightView(getWeapon(displayedGun.id), displayedGun.sight).adsGunFov : fov,
       sightRaised,
+      firstPerson ? controller.getHipGunScale() : 1,
+    );
+    updateViewModelDepth(
+      // Only once his back is out of the picture after V, or gun and forearms would show through it.
+      firstPerson && viewLerp >= BODY_SUNK_FROM && presentation.phase === "playing" && playerMotion.parkour.handShare === 0,
     );
     sightWindow.step(
       displayedGun,
@@ -2708,6 +2715,15 @@ export const GameplayRuntime = forwardRef<
         }
       }
       if (
+        !firstPerson && motionPosing && displayedGun.stance !== "heavy" && !pistolHeld &&
+        playerMotion.parkour.clearShoulder(ikWeaponGroup, stanceSkeleton.right, _gunHandTargets.rightWrist)
+      ) {
+        ikWeaponGroup.updateMatrixWorld(true);
+        computeGunHandTargets(
+          stanceSkeleton, displayedGun, ikWeaponGroup, weaponHandAttach, characterModelScale, handReload, _gunHandTargets,
+        );
+      }
+      if (
         !firstPerson &&
         viewChange?.step(ikWeaponGroup, displayedGun, false, playerPosition, controller.getAimYaw(), controller.getAdsLerp(), clampedDelta, stanceSkeleton.right, _gunHandTargets.rightWrist)
       ) {
@@ -2776,6 +2792,7 @@ export const GameplayRuntime = forwardRef<
         else gripFingersRef.current?.release();
       }
     }
+    if (motionPosing && firstPerson) updateViewModelArms(playerMotion.parkour.handShare, playerMotion.parkour.rightShare);
 
     if (shots.length > 0) {
       stanceBlendRef.current.lastShotMs = nowMs;

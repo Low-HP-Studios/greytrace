@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { loadGlbAsset } from "../AssetLoader";
+import { keepIfLoaded, loadGlbAsset } from "../AssetLoader";
 import type { WeaponKind } from "../Weapon";
 import {
   getLoadoutFinish,
@@ -203,19 +203,14 @@ export function wearSight(gun: LoadedGun, wanted: SightId) {
   showSights(gun);
 }
 
-const gunRequests = new Map<WeaponId, Promise<LoadedGun | null>>();
+const gunRequests = new Map<string, Promise<LoadedGun | null>>();
 
 /** Loads a gun (model + optics) and builds its rig once; later calls share it. */
 export function loadGun(id: WeaponId): Promise<LoadedGun | null> {
-  let request = gunRequests.get(id);
-  if (!request) {
-    request = createLoadedGun(id).catch((error: unknown) => {
-      console.warn(`[Weapons] Building the ${id} model failed`, error);
-      return null;
-    });
-    gunRequests.set(id, request);
-  }
-  return request;
+  return gunRequests.get(id) ?? keepIfLoaded(gunRequests, id, createLoadedGun(id).catch((error: unknown) => {
+    console.warn(`[Weapons] Building the ${id} model failed`, error);
+    return null;
+  }));
 }
 
 export type LoadoutGuns = {

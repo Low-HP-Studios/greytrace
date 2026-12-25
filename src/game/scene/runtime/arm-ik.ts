@@ -572,7 +572,8 @@ export function solveArmIK(
  * Turns an arm by its joints, with no target to reach: both bones along `upperDir` and
  * `foreDir`, the elbow about `hinge` (square to both, world directions), the hand to
  * `handQuat`, laid over the pose on the bones by `share`. As with `solveArmIK`, half of
- * the hand's twist rolls the forearm.
+ * the hand's twist rolls the forearm, but always the short way round: a free hand stays far
+ * from the wrap, and the turn a hold on a gun has got to (`chain.twist`) would wring the arm.
  */
 export function turnArm(
   chain: ArmChain,
@@ -584,16 +585,12 @@ export function turnArm(
 ): void {
   const { upper, fore, hand } = chain;
   if (!(share > 1e-4)) return;
-  fore.matrixWorld.decompose(_tmpPos, _foreNow, _tmpScale);
   _third.crossVectors(upperDir, hinge);
   _upperQuat.setFromRotationMatrix(_basis.makeBasis(upperDir, hinge, _third).multiply(chain.upperBasisT));
   _third.crossVectors(foreDir, hinge);
   _foreQuat.setFromRotationMatrix(_basis.makeBasis(foreDir, hinge, _third).multiply(chain.foreBasisT));
-  _relQuat.copy(_foreQuat).invert();
-  _foreNow.premultiply(_relQuat);
-  _relQuat.multiply(handQuat);
-  const roll = forearmRoll(chain, axisTwist(_relQuat, chain.foreAxis), axisTwist(_foreNow, chain.foreAxis));
-  _foreQuat.multiply(_twistQuat.setFromAxisAngle(chain.foreAxis, roll));
+  _relQuat.copy(_foreQuat).invert().multiply(handQuat);
+  _foreQuat.multiply(_twistQuat.setFromAxisAngle(chain.foreAxis, axisTwist(_relQuat, chain.foreAxis) * 0.5));
   if (upper.parent) upper.parent.matrixWorld.decompose(_tmpPos, _parentQuat, _tmpScale);
   else _parentQuat.identity();
   const w = Math.min(1, share);

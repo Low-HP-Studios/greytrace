@@ -11,6 +11,13 @@ const { createArmChain, solveArmIK } = await loadModule("/src/game/scene/runtime
 const { createGunHandTargets } = await loadModule("/src/game/scene/runtime/weapon-stance.ts");
 const { MovementSim } = await loadModule("/src/sim/movement/movement-sim.ts");
 const { getLabStation, LAB_WORLD } = await loadModule("/src/sim/movement/lab.ts");
+const { createMoveWorld } = await loadModule("/src/sim/movement/world.ts");
+/** A wall on the left (its face at x = 0) and one ahead (z = 0). */
+const CORNER = createMoveWorld({
+  blockingVolumes: [{ center: [-0.5, 2, 5], size: [1, 4, 12] }, { center: [5, 2, -0.5], size: [12, 4, 1] }]
+    .map((volume) => ({ ...volume, noClimb: true })),
+  walkableSurfaces: [], collisionCircles: [], bounds: { minX: -20, maxX: 20, minZ: -20, maxZ: 20 },
+});
 const { LabPilot } = await loadModule("/src/sim/movement/lab-run.ts");
 
 /** Two arms on a trunk, hanging, 0.48 m from shoulder to wrist. */
@@ -291,5 +298,67 @@ describe("parkour body and hand", () => {
       assert.ok(Math.hypot(kick.x - wall.x, kick.z - wall.z) < 0.1);
     });
     assert.ok(kicks > 0);
+  });
+
+  test("between two walls of a corner the foot lets go of one before it goes to the other", () => {
+    let changes = 0;
+    for (const x of [0.6, 1.2]) for (const first of [0.17, 0.2, 0.3]) for (const every of [0.18, 0.26, 0.4]) for (const a of [false, true]) {
+      // A wall on the left (x = 0) and one ahead (z = 0), both 4 m high.
+      const sim = new MovementSim(CORNER);
+      sim.reset(x, 0, 4, 0);
+      sim.autopilot = new LabPilot((_, t) => ({ w: true, shift: true, a, yaw: 5, jump: t > first && (t - first) % every < 0.05 }), 2).fill;
+      const parkour = new Parkour();
+      const at = new THREE.Vector3();
+      let now = 1000;
+      let last = null;
+      sim.advance(now, 0);
+      for (let i = 0; i < 120; i += 1) {
+        now += 1000 / 60;
+        const view = sim.advance(now, 0);
+        at.set(view.x, view.y, view.z);
+        const off = Math.hypot(view.wall.x - at.x, view.wall.z - at.z);
+        assert.ok(!view.wall.touching || off < 0.5, `the wall is touched ${off.toFixed(2)} m away`);
+        parkour.step(view, at, 0, 0, 0, false, 1 / 60);
+        const { cue } = parkour;
+        const foot = { x: at.x - cue.footX, z: at.z - cue.footZ, y: at.y + cue.footY, yaw: cue.wallYaw, share: cue.wallFoot };
+        if (last && Math.abs(foot.yaw - last.yaw) > 1) changes += 1;
+        if (last && Math.min(last.share, foot.share) > 0.1) {
+          const step = foot.share * Math.hypot(foot.x - last.x, foot.y - last.y, foot.z - last.z);
+          assert.ok(step < 0.25, `${(step * 100).toFixed(0)} cm in one frame, x ${x}, first ${first}, every ${every}, a ${a}, frame ${i}`);
+          assert.ok(Math.abs(foot.yaw - last.yaw) < 0.5, `the foot changes the wall at a share of ${last.share}`);
+        }
+        last = foot;
+      }
+    }
+    assert.ok(changes > 0, "nobody went from one wall to the other");
+  });
+
+  test("from outside, a gun carried up a ledge takes the wrist round the shoulder, not through it", () => {
+    const { skeleton, pose } = createArms();
+    const at = new THREE.Vector3();
+    pose(at, 0);
+    const shoulder = new THREE.Vector3().setFromMatrixPosition(skeleton.right.upper.matrixWorld);
+    const parkour = new Parkour();
+    const gun = new THREE.Group();
+    const wrist = new THREE.Vector3();
+    parkour.step(new MovementSim(LAB_WORLD).advance(0, 0), at, 0, 0, 0, false, 1 / 60);
+    const run = (each) => {
+      for (let i = 0; i <= 40; i += 1) {
+        // From in front of the shoulder, past it at 1 cm, to under and behind it; the gun is held at the wrist.
+        gun.position.copy(shoulder).add(wrist.set(0.01, 0.05 - 0.004 * i, -0.09 + 0.0045 * i));
+        wrist.copy(gun.position);
+        each(parkour.clearShoulder(gun, skeleton.right, wrist), i);
+      }
+    };
+    parkour.cue.gunUp = parkour.cue.tuck = parkour.cue.climb = 0;
+    run((moved) => assert.equal(moved, false, "outside of a move the gun stays where it is"));
+    parkour.cue.tuck = 1;
+    let last = null;
+    run(() => {
+      const from = gun.position.clone().sub(shoulder);
+      assert.ok(from.length() > 0.09, `${from.length()} m from the joint`);
+      if (last) assert.ok(from.distanceTo(last) < 0.02 && from.angleTo(last) < 0.2);
+      last = from;
+    });
   });
 });

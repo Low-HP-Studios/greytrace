@@ -8,6 +8,8 @@ import {
   subscribePlaygroundHud,
 } from "../scene/playground/playground-store";
 import type { ControlBindings } from "../types";
+import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
+import { getLoadoutSight, getSightView } from "../weapons/sight-choice";
 import { KeyPrint } from "./KeyPrint";
 import "./playground-hud.css";
 
@@ -20,13 +22,13 @@ import "./playground-hud.css";
 type HelpMove = { keys: readonly (keyof ControlBindings)[]; text: string; onlyIn?: PlaygroundAreaId };
 const MOVES: readonly HelpMove[] = [
   { keys: ["sprint", "crouch"], text: "Slide" },
-  { keys: ["jump"], text: "Climb over low cover, or sprint at it" },
-  { keys: ["jump"], text: "Wall jump, as you touch a wall" },
-  { keys: ["moveLeft", "moveRight"], text: "Just after a jump: turn in the air" },
-  { keys: ["jump"], text: "As you come onto a top: thrown on" },
+  { keys: ["jump"], text: "Go over low cover, or just sprint at it" },
+  { keys: ["jump"], text: "Jump off a wall, just as you touch it" },
+  { keys: ["moveLeft", "moveRight"], text: "Right after a jump: turn in the air" },
+  { keys: ["jump"], text: "As you get onto a block: jump on" },
   { keys: ["unarm"], text: "Empty hands: you run faster" },
   // The high blocks of the other areas are closed for it (`noClimb`).
-  { keys: ["moveForward"], text: "Climb a high block: hold it in the air", onlyIn: "lab" },
+  { keys: ["moveForward"], text: "Hold in the air at a high block: climb it", onlyIn: "lab" },
 ];
 
 /** Same colours as the plates in the world: lit while the area is on. */
@@ -37,7 +39,7 @@ function areaState(id: PlaygroundAreaId, sections: { range: boolean; bots: boole
   return sections[id] ? "on" : "off";
 }
 
-export function PlaygroundHud({ keybinds }: { keybinds: ControlBindings }) {
+export function PlaygroundHud({ keybinds, loadout }: { keybinds: ControlBindings; loadout: WeaponLoadout }) {
   const hud = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud);
   const [, forceToastRefresh] = useState(0);
 
@@ -52,6 +54,7 @@ export function PlaygroundHud({ keybinds }: { keybinds: ControlBindings }) {
   }, [active, toast]);
 
   if (!active) return null;
+  const zooms = getSightView(getWeapon(loadout.primary), getLoadoutSight(loadout, loadout.primary)).adsZoom;
   const toastVisible = toast !== null && toast.untilMs > gameNow();
 
   return (
@@ -95,9 +98,17 @@ export function PlaygroundHud({ keybinds }: { keybinds: ControlBindings }) {
                   Inspect gun
                 </div>
               )}
+            {zooms.length > 1
+              ? (
+                <div className="pg-hud__row">
+                  <span className="pg-hud__key">Wheel</span>
+                  While you aim: {zooms.map((zoom) => `${zoom}x`).join(" or ")}
+                </div>
+              )
+              : null}
             <div className="pg-hud__row">
               <span className="pg-hud__key">N</span>
-              Bot difficulty: {BOT_DIFFICULTIES[hud.botDifficulty].label}
+              Bot level: {BOT_DIFFICULTIES[hud.botDifficulty].label}
             </div>
             <div className="pg-hud__row pg-hud__row--plain">
               Bot speed: {BOT_SPEEDS[hud.botSpeed].label} (shoot the speed plate)

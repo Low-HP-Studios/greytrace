@@ -13,7 +13,7 @@ ZONE = {name: number for number, name in enumerate(ZONES)}
 BODIES = {"m": ("gt_m_body.blend", "gt_m_body"), "f": ("gt_f_body_swat.blend", "gt_f_body")}
 
 # First person keeps its outline only if the sleeve ends this far above the elbow (metres on the arm).
-SLEEVE_END = {"watch": 0.028, "marshal": 0.030}
+SLEEVE_END = {"watch": 0.028, "marshal": 0.030, "marram": 0.030, "squall": 0.030}
 
 OUTFITS = {
     "watch": {
@@ -56,6 +56,57 @@ OUTFITS = {
         "legs": {"end": 0.185, "wide": 0.012, "straight": 0.42, "tucked": True, "knees": True, "pocket": True},
         "boots": {"top": 0.225, "laces": True},
         "hat": "cap and ear defenders",
+    },
+    # The dune walker (marram is dune grass).
+    "marram": {
+        "top": {
+            "pad": 0.016,
+            "flare": 0.004,  # more at the hem: the top falls loose, without a rib
+            "blouse": 0.0,
+            "blouse_back": 0.0,
+            "drape": 0.45,
+            "rib": 0.020,
+            "hem": -0.130,
+            "hem_zone": "main",
+            # The hem, turns and metres up: tails before and behind, high at the sides over the holster.
+            "hem_line": ((0.0, 0.004), (0.10, 0.008), (0.17, 0.034), (0.225, 0.062), (0.275, 0.062), (0.34, 0.030), (0.42, 0.004), (0.5, 0.0)),
+            "creases": 0.75,
+            "gather": {"count": 9, "height": (0.0012, 0.0026)},
+            "collar": "shirt",
+            "shirt": True,
+        },
+        "sleeve": {"tight": False, "cuff": 0.044, "turned": "tone", "loose": 0.003},
+        "legs": {"end": 0.528, "wide": 0.016, "straight": 0.0, "shorts": True, "flare": 0.013},
+        "boots": {"top": 0.180, "laces": False, "gaiter": "tone"},
+        "hat": "cap with a neck cloth",
+        # from: turns where its front edge starts; back_rise: how flat it lies out behind; folds: waves round.
+        "neck_cloth": {"from": 0.225, "back_rise": 0.02, "folds": 7, "fold": 0.0045, "zone": "tone"},
+    },
+    # The spray smock.
+    "squall": {
+        "top": {
+            "pad": 0.021,
+            "flare": 0.008,
+            "blouse": 0.0,
+            "blouse_back": 0.0,
+            "drape": 0.55,
+            "rib": 0.034,
+            "hem": -0.105,
+            "hem_zone": "panel",
+            "hem_line": ((0.0, 0.0), (0.12, 0.004), (0.20, 0.020), (0.28, 0.020), (0.38, 0.002), (0.5, -0.004)),
+            # The lower edge of the storm cape: turns, metres under the neck. Longest in the middle of the back.
+            "cape": ((0.0, 0.112), (0.10, 0.122), (0.20, 0.160), (0.26, 0.170), (0.32, 0.180), (0.41, 0.218), (0.5, 0.272)),
+            "creases": 0.7,
+            "gather": {"count": 7, "height": (0.0012, 0.0024)},
+            "collar": "stand",
+        },
+        "sleeve": {"tight": False, "cuff": 0.040, "turned": "panel", "loose": 0.002},
+        "legs": {"end": 0.268, "wide": 0.012, "straight": 0.42, "tucked": True, "puff": 0.008, "shin_rows": 4},
+        "boots": {"top": 0.315, "laces": False, "shaft": 0.007},
+        "hat": "hood",
+        # brow: metres under the crown where the face opening starts; open, chin: half of it in turns; point: how far
+        # the crown stands out behind; seam: half of the gap in front, in turns; brim: metres.
+        "hood": {"brow": 0.058, "open": 0.158, "chin": 0.105, "point": 0.026, "seam": 0.045, "brim": 0.026},
     },
 }
 
