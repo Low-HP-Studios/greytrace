@@ -7,18 +7,19 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import "./menu/menu.css";
-import { LoadoutPanel } from "./LoadoutPanel";
+import { CharacterPage } from "./menu/CharacterPage";
 import { FullscreenPrompt } from "./menu/FullscreenPrompt";
 import { useFullscreen } from "./menu/fullscreen";
-import { GunPreview } from "./menu/GunPreview";
+import { type GunSlot, GunsPage } from "./menu/GunsPage";
+import { holdInspector } from "./menu/inspector/use-inspector";
 import type { SuitChoice } from "./suits/catalog";
-import { holdGunPictures } from "./menu/gun-thumbnails";
 import {
   getListedMenuModes,
   getModeForMap,
   isModePlayable,
   type MenuMode,
 } from "./menu/menu-modes";
+import { StillGun } from "./menu/StillGun";
 import type { MapId } from "./types";
 import {
   getLoadoutFinish,
@@ -42,11 +43,12 @@ type ExperienceMenuOverlayProps = {
   playOpensFullscreen: boolean;
 };
 
-type MenuTab = "play" | "loadout" | "career";
+type MenuTab = "play" | "guns" | "character" | "career";
 
 const NAV_ITEMS: ReadonlyArray<{ id: MenuTab; label: string; soon?: boolean }> = [
   { id: "play", label: "Play" },
-  { id: "loadout", label: "Loadout" },
+  { id: "guns", label: "Guns" },
+  { id: "character", label: "Character" },
   { id: "career", label: "Career", soon: true },
 ];
 
@@ -158,22 +160,19 @@ function ModeSelector({
   );
 }
 
-function KitCard({ role, id, loadout, onClick }: {
-  role: string;
+function KitCard({ slot, id, loadout, onClick }: {
+  slot: GunSlot;
   id: WeaponId;
   loadout: WeaponLoadout;
   onClick: () => void;
 }) {
   return (
-    <button type="button" className="gt-kit-card" onClick={onClick}>
-      <GunPreview
-        id={id}
-        finish={getLoadoutFinish(loadout, id)}
-        sight={getLoadoutSight(loadout, id)}
-        className="gt-kit-preview"
-      />
+    <button type="button" className={`gt-kit-card is-${slot}`} onClick={onClick}>
+      <span className="gt-kit-preview">
+        <StillGun id={id} finish={getLoadoutFinish(loadout, id)} sight={getLoadoutSight(loadout, id)} className="gt-kit-gun" />
+      </span>
       <span className="gt-kit-text">
-        <span className="gt-kit-role">{role}</span>
+        <span className="gt-kit-role">{slot === "primary" ? "Primary" : "Sidearm"}</span>
         <span className="gt-kit-name">{getWeapon(id).name}</span>
       </span>
     </button>
@@ -186,14 +185,14 @@ function HomePanel({
   loadout,
   onSelectMode,
   onEnter,
-  onShowLoadout,
+  onShowGun,
 }: {
   modes: readonly MenuMode[];
   mode: MenuMode;
   loadout: WeaponLoadout;
   onSelectMode: (mode: MenuMode) => void;
   onEnter: () => void;
-  onShowLoadout: () => void;
+  onShowGun: (slot: GunSlot) => void;
 }) {
   return (
     <section className="gt-home" aria-labelledby="gt-home-title">
@@ -219,8 +218,8 @@ function HomePanel({
       </div>
 
       <div className="gt-home-kit" aria-label="Loadout">
-        <KitCard role="Primary" id={loadout.primary} loadout={loadout} onClick={onShowLoadout} />
-        <KitCard role="Sidearm" id={loadout.sidearm} loadout={loadout} onClick={onShowLoadout} />
+        <KitCard slot="primary" id={loadout.primary} loadout={loadout} onClick={() => onShowGun("primary")} />
+        <KitCard slot="sidearm" id={loadout.sidearm} loadout={loadout} onClick={() => onShowGun("sidearm")} />
       </div>
     </section>
   );
@@ -269,8 +268,11 @@ export function ExperienceMenuOverlay({
   const tabRefs = useRef<Partial<Record<MenuTab, HTMLButtonElement | null>>>({});
   const fullscreen = useFullscreen();
 
-  // The picture renderer stays ready while the menu is up and goes when play starts.
-  useEffect(holdGunPictures, []);
+  /** Which of the two carried guns the Guns page shows. */
+  const [gunSlot, setGunSlot] = useState<GunSlot>("primary");
+
+  // The 3D view of the Guns and Character pages stays ready while the menu is up and goes when play starts.
+  useEffect(holdInspector, []);
 
   const selectedMode = useMemo(() => {
     const mode = modes.find((entry) => entry.id === selectedModeId);
@@ -417,18 +419,24 @@ export function ExperienceMenuOverlay({
             loadout={loadout}
             onSelectMode={handleModeSelect}
             onEnter={onEnterPractice}
-            onShowLoadout={() => selectTab("loadout", true)}
+            onShowGun={(slot) => {
+              setGunSlot(slot);
+              selectTab("guns", true);
+            }}
           />
         ) : null}
 
-        {activeTab === "loadout" ? (
-          <LoadoutPanel
-            loadout={loadout}
-            onLoadoutChange={onLoadoutChange}
-            selectedCharacterId={selectedCharacterId}
-            onCharacterSelect={onCharacterSelect}
+        {activeTab === "guns" ? (
+          <GunsPage slot={gunSlot} onSlotChange={setGunSlot} loadout={loadout} onLoadoutChange={onLoadoutChange} />
+        ) : null}
+
+        {activeTab === "character" ? (
+          <CharacterPage
+            characterId={selectedCharacterId}
+            onCharacterPick={onCharacterSelect}
             suit={suit}
-            onSuitChange={onSuitChange}
+            onSuitPick={onSuitChange}
+            loadout={loadout}
           />
         ) : null}
 
