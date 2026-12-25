@@ -446,6 +446,7 @@ export function GameRoot({
             onChallengePick={setChallengePick}
             onStartChallenge={handleStartChallenge}
             onOpenSettings={handleOpenSettingsModal}
+            behindSettings={menuSettingsOpen}
             selectedCharacterId={selectedCharacterId}
             onCharacterSelect={handleCharacterSelect}
             suit={settings.suit}
