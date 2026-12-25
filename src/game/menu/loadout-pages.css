@@ -1,0 +1,481 @@
+/*
+ * The Guns and Character pages: a live 3D picture under the whole page, and a
+ * column of choices at each side. Nothing scrolls down to 1280x720; a smaller
+ * window lets the columns scroll.
+ */
+
+.gt-stage:has(> .gt-pages) {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.gt-pages {
+  --left: clamp(15.5rem, 16.5vw, 19rem);
+  --right: clamp(18rem, 19vw, 23rem);
+  /* From the edge of the screen to the text over the picture. */
+  --middle-left: calc(var(--gt-pad-x) + var(--left) + 2.2rem);
+  --middle-right: calc(var(--gt-pad-x) + var(--right) + 2.2rem);
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  height: 100%;
+}
+
+.gt-pages h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin: 0 0 0.45rem;
+  font: 800 1.25rem/1 var(--gt-font-display);
+  text-transform: uppercase;
+}
+
+.gt-pages h2 small {
+  color: var(--gt-steel);
+  font: 500 0.8rem/1 var(--gt-font-ui);
+  text-transform: none;
+}
+
+.gt-pages-left,
+.gt-pages-right {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.8rem, 2.2vh, 1.7rem);
+  min-height: 0;
+  /* Room for the focus ring, which `overflow` would cut. */
+  margin: 0 -6px;
+  padding: clamp(0.9rem, 2.4vh, 1.7rem) 6px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gt-graphite-700) transparent;
+}
+
+.gt-pages-left > *,
+.gt-pages-right > * {
+  flex-shrink: 0;
+}
+
+.gt-pages-left {
+  width: var(--left);
+  box-sizing: content-box;
+}
+
+.gt-pages-right {
+  width: var(--right);
+  box-sizing: content-box;
+}
+
+/* ── The live picture ────────────────────────────────────── */
+
+.gt-inspect {
+  position: absolute;
+  inset: 0 calc(-1 * var(--gt-pad-x));
+}
+
+/* A soft light behind the model, or a dark gun is lost on the page. */
+.gt-inspect-view {
+  position: absolute;
+  inset: 0;
+  outline-offset: -6px;
+  cursor: grab;
+  background: radial-gradient(33% 46% at 49% 48%, rgba(176, 186, 196, 0.42) 0%, rgba(140, 150, 160, 0.2) 45%, transparent 100%);
+}
+
+.gt-inspect-view:active {
+  cursor: grabbing;
+}
+
+/* The model fades out under the columns, so their text is always readable. */
+.gt-live-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  mask-image:
+    linear-gradient(180deg, transparent 0, #000 5%, #000 88%, transparent 100%),
+    linear-gradient(
+      90deg,
+      transparent calc(var(--gt-pad-x) + 12rem),
+      #000 calc(var(--middle-left) - 0.8rem),
+      #000 calc(100% - var(--middle-right) - 0.2rem),
+      transparent calc(100% - var(--gt-pad-x) - var(--right))
+    );
+  mask-composite: intersect;
+}
+
+.gt-inspect-view.is-hidden .gt-live-canvas {
+  opacity: 0;
+}
+
+.gt-inspect-fallback {
+  position: absolute;
+  inset: 0 var(--middle-right) 0 var(--middle-left);
+  display: grid;
+  place-items: center;
+  color: rgba(235, 233, 228, 0.78);
+  font-size: 0.95rem;
+  pointer-events: none;
+}
+
+.gt-inspect-head,
+.gt-inspect-facts {
+  pointer-events: none;
+}
+
+.gt-inspect > .gt-inspect-head {
+  position: absolute;
+  top: clamp(0.9rem, 2.4vh, 1.7rem);
+  left: var(--middle-left);
+}
+
+.gt-inspect-head p {
+  margin: 0;
+  color: var(--gt-steel);
+  font-size: 0.9rem;
+}
+
+.gt-inspect-head h1 {
+  margin: 0.35rem 0 0.5rem;
+  font-size: clamp(3.6rem, 10.5vh, 7.6rem);
+  font-weight: 900;
+  animation: gt-rise 260ms var(--gt-ease) both;
+}
+
+.gt-pages-left .gt-inspect-head h1 {
+  font-size: clamp(2.8rem, 7.6vh, 5.2rem);
+}
+
+.gt-inspect-head .is-line {
+  color: rgba(235, 233, 228, 0.78);
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+/* Always two lines, so the choices under it stay where they are. */
+.gt-pages-left .is-line {
+  min-height: 2.8em;
+}
+
+.gt-inspect-facts {
+  position: absolute;
+  right: var(--middle-right);
+  bottom: 4.6rem;
+  left: var(--middle-left);
+  display: flex;
+  margin: 0;
+  border-top: 1px solid var(--gt-line);
+  transition: opacity 200ms ease;
+}
+
+.gt-inspect.is-close .gt-inspect-facts {
+  opacity: 0;
+}
+
+.gt-inspect-facts div {
+  flex: 1 1 auto;
+  padding: 0.7rem 0.9rem 0 0;
+}
+
+.gt-inspect-facts div + div {
+  padding-left: 0.9rem;
+}
+
+.gt-inspect-facts dt {
+  color: var(--gt-steel);
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.gt-inspect-facts dd {
+  margin: 0.2rem 0 0;
+  font-size: 1.02rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gt-inspect-bar {
+  position: absolute;
+  right: var(--middle-right);
+  bottom: 0.9rem;
+  left: var(--middle-left);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.is-character .gt-inspect-bar {
+  justify-content: center;
+}
+
+.gt-inspect-bar p {
+  margin: 0;
+  color: var(--gt-steel);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.gt-view-row,
+.gt-view-row > div {
+  display: flex;
+}
+
+.gt-view {
+  min-height: 2.35rem;
+  margin-left: -1px;
+  padding: 0 0.95rem;
+  border: 1px solid var(--gt-line);
+  background: rgba(14, 16, 18, 0.72);
+  color: rgba(235, 233, 228, 0.78);
+  font: 500 0.86rem var(--gt-font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gt-view:hover {
+  background: rgba(42, 47, 52, 0.9);
+  color: var(--gt-chalk);
+}
+
+.gt-view.is-on {
+  color: var(--gt-chalk);
+  box-shadow: inset 0 -2px var(--gt-tracer);
+}
+
+.gt-view.is-act {
+  margin-left: 0.7rem;
+}
+
+/* ── The list of guns ────────────────────────────────────── */
+
+.gt-gun-list {
+  display: grid;
+  gap: 2px;
+}
+
+.gt-gun-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: clamp(2.35rem, 5.35vh, 3.75rem);
+  padding: 0 0.7rem 0 0.9rem;
+  overflow: hidden;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: linear-gradient(90deg, rgba(19, 22, 25, 0.94) 35%, rgba(52, 58, 64, 0.94));
+  color: rgba(235, 233, 228, 0.72);
+  text-align: left;
+  cursor: pointer;
+}
+
+.gt-gun-row:hover {
+  background: linear-gradient(90deg, rgba(38, 43, 48, 0.96) 35%, rgba(66, 73, 80, 0.96));
+  color: var(--gt-chalk);
+}
+
+/* In the loadout; the one in the picture stands on orange. */
+.gt-gun-row.is-carried {
+  border-left-color: var(--gt-tracer);
+  color: var(--gt-chalk);
+}
+
+.gt-gun-row.is-shown {
+  background: linear-gradient(90deg, rgba(255, 91, 20, 0.3), transparent 75%), linear-gradient(90deg, #2a2f34 35%, #4a525a);
+}
+
+.gt-gun-row-text {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.gt-gun-row .gt-display {
+  font-size: 1.3rem;
+}
+
+.gt-gun-row small {
+  color: var(--gt-steel);
+  font: 500 0.7rem/1 var(--gt-font-ui);
+}
+
+.gt-gun-row.is-shown small {
+  color: rgba(235, 233, 228, 0.78);
+}
+
+/* A gun as a picture (StillGun.tsx): so many rem to a metre. */
+.gt-still {
+  position: relative;
+  display: block;
+  flex: none;
+  width: calc(var(--metres) * 8.6rem);
+}
+
+.is-sidearm .gt-still {
+  width: calc(var(--metres) * 17rem);
+}
+
+.gt-still img {
+  position: absolute;
+}
+
+.gt-still.is-large {
+  width: 80%;
+}
+
+.gt-still.is-large.is-sidearm {
+  width: 45%;
+}
+
+/* ── Choices ─────────────────────────────────────────────── */
+
+.gt-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.gt-tiles.is-cloth {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.gt-tiles.is-color {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.gt-tile {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.22rem 0.22rem 0.36rem;
+  border: 1px solid var(--gt-line);
+  background: rgba(21, 24, 27, 0.8);
+  color: rgba(235, 233, 228, 0.78);
+  font: 500 0.78rem var(--gt-font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.gt-tile i {
+  display: block;
+  aspect-ratio: 14 / 9;
+  background-color: var(--gt-graphite-700);
+}
+
+.gt-tile span {
+  padding: 0 0.15rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.is-outfit .gt-tile i {
+  width: 100%;
+  max-height: 17.5vh;
+  aspect-ratio: 5 / 6;
+  background-color: #30363b;
+}
+
+.is-cloth .gt-tile i {
+  background-color: #30363b;
+}
+
+.is-color .gt-tile {
+  padding: 0.22rem;
+}
+
+.is-color .gt-tile i {
+  aspect-ratio: 1;
+}
+
+.gt-pages-line {
+  min-height: 2.8em;
+  margin: 0.7rem 0 0;
+  color: rgba(235, 233, 228, 0.72);
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.gt-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.gt-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.35rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--gt-line);
+  background: rgba(21, 24, 27, 0.8);
+  color: rgba(235, 233, 228, 0.78);
+  font: 500 0.88rem var(--gt-font-ui);
+  cursor: pointer;
+}
+
+.gt-tile:hover,
+.gt-choice:hover {
+  border-color: var(--gt-line-strong);
+  color: var(--gt-chalk);
+}
+
+.gt-tile.is-on,
+.gt-choice.is-on {
+  border-color: var(--gt-tracer);
+  color: var(--gt-chalk);
+  box-shadow: inset 0 0 0 1px var(--gt-tracer);
+}
+
+.gt-choice .gt-sight-icon {
+  width: 1.35rem;
+  height: 1.35rem;
+  fill: currentColor;
+}
+
+.gt-choice .gt-sight-icon .is-line,
+.gt-choice .gt-sight-icon .is-frame {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+.gt-choice .gt-sight-icon .is-frame {
+  opacity: 0.55;
+}
+
+.gt-choice .gt-sight-icon .is-dark {
+  fill: rgba(235, 233, 228, 0.22);
+  stroke: rgba(235, 233, 228, 0.6);
+  stroke-width: 1.2;
+}
+
+/* ── Smaller windows ─────────────────────────────────────── */
+
+@media (max-width: 1440px) {
+  .is-cloth .gt-tile {
+    font-size: 0.72rem;
+  }
+
+  .is-cloth .gt-tile span {
+    padding: 0;
+  }
+}
+
+@media (max-width: 1200px) {
+  .gt-pages {
+    --left: 13rem;
+    --right: 15rem;
+  }
+
+  .gt-inspect-facts {
+    flex-wrap: wrap;
+  }
+
+  .gt-inspect-bar p {
+    display: none;
+  }
+}
