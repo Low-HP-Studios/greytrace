@@ -7,7 +7,8 @@ Every sound is built in the same layers: a soft low thump that is felt more
 than heard, a tuned body that says which sound it is, a breath of air on top
 and a very short room. The second note of the body comes 20 to 60 ms after the
 first, a fifth or an octave higher: the lift is what makes it feel like a
-reward. A head kill is the same sound with one more note on top.
+reward. A head kill is the same sound with one more note on top. The thump
+lies on a note of the same chord.
 
 All six are set to the same loudness, and stay under the same peak. The game
 plays the files as they are (level 1 into the kill bus, src/game/audio/kill-sounds.ts).
@@ -88,7 +89,7 @@ class Take:
         band = sosfilt(butter(2, [low, high], btype="bandpass", fs=SR, output="sos"), self.rng.standard_normal(n + 480))[480:]
         self.add(level * swell(t, attack) * np.exp(-t / decay) * band / (np.std(band) + 1e-9), at)
 
-    def thump(self, level: float, hz: float = 72.0, decay: float = 0.045) -> None:
+    def thump(self, level: float, hz: float, decay: float = 0.045) -> None:
         self.sweep(0.0, hz * 2.3, hz, 0.012, level, decay, 0.004)
 
     def pluck(self, at: float, hz: float, level: float, decay: float, bright: float) -> None:
@@ -141,7 +142,7 @@ def mallet(take: Take, head: bool) -> None:
         take.ring(at, hz * 3.97, level * take.near(0.29, 0.2), 0.032, 0.0012)
         take.ring(at, hz * 9.3, level * take.near(0.045, 0.3), 0.009, 0.0008)
         take.noise(at, 350, 1500, level * take.near(0.10, 0.2), 0.0045)
-    take.thump(0.75)
+    take.thump(0.75, note(-31))
     bar(0.0, note(-2), 0.55)
     bar(take.near(0.030, 0.08), note(5), 0.75)
     if head:
@@ -160,7 +161,7 @@ def glass(take: Take, head: bool) -> None:
         take.ring(at, hz * 2.02, level * take.near(0.24, 0.15), 0.060, 0.002)
         take.ring(at, hz * 2.74, level * take.near(0.17, 0.15), 0.042, 0.0015)
         take.ring(at, hz * 5.2, level * take.near(0.022, 0.3), 0.010, 0.001)
-    take.thump(0.5, 84, 0.035)
+    take.thump(0.5, note(-31), 0.035)
     bowl(0.0, note(5), 0.60)
     bowl(take.near(0.024, 0.1), note(12), 0.75)
     if head:
@@ -180,7 +181,7 @@ def steel(take: Take, head: bool) -> None:
             # Each tone is two that lie side by side: it shimmers.
             take.ring(at, hz * ratio * 1.0055, loud * 0.4, decay * 1.1, 0.002)
         take.noise(at, 900, 3000, level * 0.11, 0.0055)
-    take.thump(0.72, 66, 0.05)
+    take.thump(0.72, note(-31), 0.05)
     bar(0.0, note(-7), 0.66)
     if head:
         bar(take.near(0.052, 0.05), note(5), 0.50)
@@ -191,7 +192,7 @@ def steel(take: Take, head: bool) -> None:
 
 def string(take: Take, head: bool) -> None:
     """Three low strings hit at once and damped: a chunk, not a chord that hangs on."""
-    take.thump(0.7, 82, 0.04)
+    take.thump(0.7, note(-29), 0.04)
     for at, half, level, decay, bright in (
         (0.0, -17, 0.75, 0.10, 0.26), (0.004, -10, 0.62, 0.10, 0.26), (0.009, -5, 0.60, 0.11, 0.30),
     ):
@@ -212,8 +213,8 @@ def string(take: Take, head: bool) -> None:
 
 def drop(take: Take, head: bool) -> None:
     """A deep note that falls away under the feet."""
-    take.sweep(0.0, take.near(470, 0.03), 58, 0.034, 1.0, 0.080, 0.003)
-    take.sweep(0.0, take.near(940, 0.03), 116, 0.034, 0.36, 0.065, 0.003)
+    take.sweep(0.0, take.near(470, 0.03), note(-34), 0.034, 1.0, 0.080, 0.003)
+    take.sweep(0.0, take.near(940, 0.03), note(-22), 0.034, 0.36, 0.065, 0.003)
     take.saturate(2.4)
     take.ring(0.001, note(-5), 0.40, 0.075, 0.003)
     take.ring(0.001, note(2), 0.30, 0.065, 0.003)
@@ -230,7 +231,7 @@ def pop(take: Take, head: bool) -> None:
     def bubble(at: float, start_hz: float, end_hz: float, level: float) -> None:
         take.sweep(at, start_hz, end_hz, 0.016, level, take.near(0.036, 0.08), 0.0025)
         take.sweep(at, start_hz * 2, end_hz * 2, 0.016, level * 0.14, 0.020, 0.002)
-    take.thump(0.6, 90, 0.030)
+    take.thump(0.6, note(-28), 0.030)
     bubble(0.0, take.near(290, 0.04), note(1), 0.85)
     bubble(take.near(0.046, 0.06), take.near(480, 0.04), note(8), 0.80)
     if head:
