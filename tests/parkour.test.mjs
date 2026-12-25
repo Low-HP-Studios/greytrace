@@ -300,6 +300,35 @@ describe("parkour body and hand", () => {
     assert.ok(kicks > 0);
   });
 
+  test("a foot swung out far behind him takes longer to the wall, a near one goes as before", () => {
+    /** The share of the foot's hold on the wall, from the first frame it has one. */
+    const goes = (feet) => {
+      const shares = [];
+      const parkour = new Parkour();
+      const sim = new MovementSim(LAB_WORLD);
+      const { start, drive, maxS } = getLabStation("W1").tries[0];
+      sim.reset(start.x, start.y, start.z, 0);
+      sim.autopilot = new LabPilot(drive, maxS).fill;
+      let now = 1000;
+      sim.advance(now, 0);
+      for (let i = 0; i < maxS * 60 && shares.length < 6; i += 1) {
+        now += 1000 / 60;
+        const view = sim.advance(now, 0);
+        parkour.step(view, new THREE.Vector3(view.x, view.y, view.z), 0, 0, 0, false, 1 / 60, feet);
+        if (parkour.cue.wallFoot > 0) shares.push(parkour.cue.wallFoot);
+      }
+      return shares;
+    };
+    const foot = (z) => ({ x: 0, y: 0.3, z });
+    const plain = goes(null);
+    assert.equal(plain.length, 6);
+    assert.deepEqual(goes([foot(0.2), foot(0.2)]), plain);
+    const far = goes([foot(-1), foot(-1)]);
+    far.forEach((share, i) => assert.ok(share < plain[i], `frame ${i}`));
+    const fastest = (shares) => Math.max(...shares.map((share, i) => share - (shares[i - 1] ?? 0)));
+    assert.ok(fastest(far) < 0.8 * fastest(plain), `${fastest(far)} and ${fastest(plain)}`);
+  });
+
   test("between two walls of a corner the foot lets go of one before it goes to the other", () => {
     let changes = 0;
     for (const x of [0.6, 1.2]) for (const first of [0.17, 0.2, 0.3]) for (const every of [0.18, 0.26, 0.4]) for (const a of [false, true]) {

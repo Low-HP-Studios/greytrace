@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { MovementView } from "../../../sim/movement/movement-sim";
 import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
+import type { FootPose } from "../../anim/human-pose";
 import { createParkourCue, WALL_STEP } from "../../anim/parkour";
 import {
   type ArmChain, PALM_CONTACT_ALONG_FINGERS, PALM_CONTACT_OFF_PALM, palmQuaternion, releaseArm, solveArmIK, stepArmTwist,
@@ -40,6 +41,9 @@ const DROP_AHEAD = 1.2;
 const LEGS_OUT = 0.35;
 const STAND_UP_SECONDS = 0.1;
 const WALL_IN = 0.05;
+/** ... and longer for a foot that is further than this from its place on the wall: swung out behind him at the jump (metres; seconds for each). */
+const WALL_FAR = 0.8;
+const WALL_FAR_PACE = 0.1;
 const WALL_OUT = 0.06;
 const CLIMB_IN = 0.05;
 /** In a corner the foot lets go of the first wall this fast before it goes to the second. */
@@ -184,6 +188,8 @@ export class Parkour {
   private readonly drop = createEased();
   private readonly climb = createEased();
   private readonly wallFoot = createEased();
+  /** Half the time the foot takes to the wall (seconds). */
+  private wallIn = WALL_IN;
   private readonly away = createEased();
   private readonly gunUp = createEased();
   private readonly thrown = createEased();
@@ -256,8 +262,12 @@ export class Parkour {
   /**
    * Once per frame, before the body. `lead`: the foot in front, 0 left. `gunBusy` 0-1:
    * he aims or fires, so the gun stays on the aim. `handBusy`: the left hand has other work.
+   * `feet`: where they were in the last frame (body frame).
    */
-  step(view: MovementView, at: THREE.Vector3, yaw: number, lead: 0 | 1, gunBusy: number, handBusy: boolean, dt: number): void {
+  step(
+    view: MovementView, at: THREE.Vector3, yaw: number, lead: 0 | 1, gunBusy: number, handBusy: boolean, dt: number,
+    feet: readonly FootPose[] | null = null,
+  ): void {
     this.view = view;
     this.dt = dt;
     this.wasSolved = this.solved;
@@ -268,7 +278,7 @@ export class Parkour {
     this.cos = Math.cos(yaw);
     const { cue } = this;
     this.stepEdge(view, lead, dt);
-    this.stepWall(view, lead, dt);
+    this.stepWall(view, lead, dt, feet);
     const { over } = view;
     const pulls = over.active && over.rise < PULL_DONE ? this.edge.pull : 0;
     const touch = view.wall.touching || (view.wall.comingS >= 0 && view.wall.comingS < TOUCH_SECONDS) ? this.touchUp : 0;
@@ -346,7 +356,7 @@ export class Parkour {
     cue.tuck = easeTowards(this.tuck, tuck, over.active ? TUCK_IN : TUCK_OUT, dt);
   }
 
-  private stepWall(view: MovementView, lead: 0 | 1, dt: number): void {
+  private stepWall(view: MovementView, lead: 0 | 1, dt: number, feet: readonly FootPose[] | null): void {
     const { cue, wall, at } = this;
     const { kick } = view;
     const seen = view.wall;
@@ -397,6 +407,7 @@ export class Parkour {
     if (!seen.climbing) wall.y = Math.min(wall.y, at.y + HIGHEST_FOOT);
     if (!seen.climbing || changes) footWall.y = Math.min(footWall.y, at.y + HIGHEST_FOOT);
     cue.footY = footWall.y - at.y;
+    if (off) this.wallIn = WALL_IN + WALL_FAR_PACE * Math.max(0, feet && near ? this.footWay(feet[cue.foot], view) - WALL_FAR : 0);
     // The steps go on from the foot that is on the wall.
     cue.stride = ((WALL_STEP.top - cue.footY) * WALL_STEP.contact) / WALL_STEP.length;
 
@@ -405,8 +416,18 @@ export class Parkour {
     const foot = !changes && (pushes || (near && !seen.climbing)) ? 1 : 0;
     const climbs = seen.climbing && !changes;
     cue.climb = easeTowards(this.climb, climbs ? 1 : 0, climbs ? CLIMB_IN : changes ? WALL_CHANGE : WALL_OUT, dt);
-    cue.wallFoot = easeTowards(this.wallFoot, foot, foot ? WALL_IN : changes ? WALL_CHANGE : WALL_OUT, dt);
+    cue.wallFoot = easeTowards(this.wallFoot, foot, foot ? this.wallIn : changes ? WALL_CHANGE : WALL_OUT, dt);
     cue.away = easeTowards(this.away, kick.ageS < LEAN_AWAY_SECONDS || (near && !seen.climbing) ? 1 : 0, WALL_OUT, dt);
+  }
+
+  /** How far `foot` has to go to the wall, which comes nearer until he touches it (metres). */
+  private footWay(foot: FootPose, view: MovementView): number {
+    const { cue } = this;
+    const seconds = Math.max(0, view.wall.comingS);
+    return Math.hypot(
+      cue.footX - this.toLeft(view.drawnVx, view.drawnVz) * seconds - foot.x, cue.footY - foot.y,
+      cue.footZ - this.toFront(view.drawnVx, view.drawnVz) * seconds - foot.z,
+    );
   }
 
   // ── The gun and the left hand ──
