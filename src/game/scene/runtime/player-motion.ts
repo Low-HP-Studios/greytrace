@@ -61,6 +61,10 @@ const TURN_RATE_SECONDS = 0.03;
 /** Going over between the clips and the motion: the body (seconds), and half the time for the eye. */
 const HAND_OVER_SECONDS = 0.2;
 const EYE_SECONDS = 0.11;
+/** Half the time the body takes from the way others see it to the way he sees it himself, under his eyes (seconds). */
+const OWN_VIEW_SECONDS = 0.07;
+/** Raising the sights from behind the shoulder brings the body under the eye in this part of the raise. */
+const AIM_BRINGS_BODY = [0.68, 0.9] as const;
 /** More than gravity, so a fall is followed as it is (m/s²). */
 const MOST_VERTICAL_PULL = 70;
 /** Half the time from one way to hold a gun to the other (seconds). */
@@ -76,6 +80,8 @@ const LEAST_STEP_SECONDS = 0.13;
 /** The landing's own sound covers the feet for this long. */
 const AFTER_LANDING_SECONDS = 0.2;
 
+const _toEye = new THREE.Vector3();
+const _forward = new THREE.Vector3();
 const wrapAngle = (angle: number) => angle - Math.PI * 2 * Math.round(angle / (Math.PI * 2));
 const FINGER = /Hand(Thumb|Index|Middle|Ring|Pinky)\d/;
 
@@ -147,8 +153,10 @@ export class PlayerMotion {
   private readonly keys: StanceKeys = { crouch: 0, lean: 0, sprint: 0, aim: 0 };
   private readonly input: HumanMotionInput = {
     velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false, crouch: 0, lean: 0,
-    sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: false, pistol: 0, empty: 0,
+    sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: 0, pistol: 0, empty: 0,
   };
+  /** 0-1: the body is the one he sees himself. After V it takes a moment. */
+  private readonly ownView = createEased();
   private readonly pistolShare = createEased();
   private readonly emptyShare = createEased();
   private readonly gunBeat = { step: createEased(), side: createEased() };
@@ -238,6 +246,8 @@ export class PlayerMotion {
   step(playing: boolean, dt: number): void {
     const { player, frame, eyeShare, parkour } = this;
     this.stepKeys(dt);
+    if (this.fresh) setEased(this.ownView, frame.firstPerson ? 1 : 0);
+    else easeTowards(this.ownView, frame.firstPerson ? 1 : 0, OWN_VIEW_SECONDS, dt);
     if (this.fresh || !frame.moves) parkour.reset();
     else {
       parkour.step(frame.moves, frame.position, frame.aimYaw, player?.motion.leadFoot ?? 0, this.gunBusy, this.handBusy, dt);
@@ -337,7 +347,7 @@ export class PlayerMotion {
     input.aim = easing.aim;
     input.aimPitch = frame.aimPitch;
     input.aimYaw = frame.aimYaw;
-    input.firstPerson = frame.firstPerson;
+    input.firstPerson = this.ownView.value;
     input.pistol = this.pistolShare.value;
     input.empty = this.emptyShare.value;
     input.parkour = frame.moves ? this.parkour.cue : null;
@@ -502,16 +512,28 @@ export class PlayerMotion {
   }
 
   /**
-   * What the gun is held in front of in first person. After V that starts with the camera
-   * still far behind the body, and a gun held on it would be behind the hands. `share`: how
-   * far the body is under the camera (0-1); down the sights the gun is always on the camera.
+   * The player's eye: what the body stands under and the gun is held in front of in first
+   * person. It is where the camera is, but after V that is still on its way from behind the
+   * shoulder, and a body or a gun held on it would be thrown back and forth with it.
    */
-  gunHolder(camera: THREE.Camera, share: number, aim: number): THREE.Camera {
-    const near = Math.max(share, aim);
-    if (!this.enabled || near >= 1) return camera;
-    this.holder.position.lerpVectors(this.eyeSpot, camera.position, near);
+  ownEye(camera: THREE.Camera): THREE.Camera {
+    if (!this.enabled) return camera;
+    this.holder.position.copy(this.eyeSpot);
     this.holder.quaternion.copy(camera.quaternion);
     return this.holder;
+  }
+
+  /** How far the camera still is behind the eye, along the view (metres). */
+  eyeAhead(camera: THREE.Camera): number {
+    _forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    const ahead = _toEye.subVectors(this.eyeSpot, camera.position).dot(_forward);
+    return ahead > 1e-3 ? ahead : 0;
+  }
+
+  /** How far the body is under the eye (0-1). `aim`: how far the sight is raised. */
+  bodyUnderEye(aim: number): number {
+    const [from, to] = AIM_BRINGS_BODY;
+    return Math.max(this.ownView.value, smoothstep((aim - from) / (to - from)));
   }
 
   /** The setting is on and the view is out to a side, on its way, or about to go. */

@@ -33,7 +33,7 @@ export class ClassicArms {
   private readonly crouch = createEased();
   private readonly target = { arms: [emptyArm(), emptyArm()] as [ArmPose, ArmPose] };
   private readonly shown: [ArmPose, ArmPose] = [emptyArm(), emptyArm()];
-  private readonly steps: SwingInput = { phase: 0, way: 1, sideways: 0, walk: 0, dash: 0, crouch: 0, firstPerson: false };
+  private readonly steps: SwingInput = { phase: 0, way: 1, sideways: 0, walk: 0, dash: 0, crouch: 0, firstPerson: 0 };
   private airFor = 0;
   private landedFor = 1e9;
   private slideFor = 0;
