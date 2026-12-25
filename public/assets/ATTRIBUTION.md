@@ -34,6 +34,10 @@ Checked on the Fab listings on 2026-12-09: both use the Fab Standard License and
 
 `outfits/*`: original shapes by Low HP Studios, made by `scripts/blender/make_outfits.py`, fitted to the bodies `gt_m_body_noedge` (NoEdge) and `gt_f_body_swat` (Patromes), Fab Standard License. The seat of the trousers is taken from the surface of those bodies. The normal pictures (`<name>.webp`) are drawn by the same script; nothing is copied from another model or picture.
 
+## Hair (`/public/assets/models/character/hair/`)
+
+`hair/*`: original shapes by Low HP Studios, made by `scripts/blender/make_hair.py`, fitted to the heads of the same two bodies and to the hats of the outfits. They have no pictures; their look is drawn in code (`src/game/suits/hair-shader.ts`). Nothing is copied from another model or picture.
+
 ## Guns and optics (`/public/assets/weapons/gt_*.glb`)
 
 | Files | Source | Author | License | Notes |
