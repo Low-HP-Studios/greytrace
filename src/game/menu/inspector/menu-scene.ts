@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { DAY_ENVIRONMENT } from "../../scene/day-environment";
 import { SUN_DIRECTION } from "../../scene/runtime/sun-shadow";
-import { type ModelFinishData, shareGeometry } from "../../weapons/finishes/gun-finish";
+import type { ModelFinishData } from "../../weapons/finishes/gun-finish";
 
 /** The pages are dark, so the sky fill is lifted a little. */
 const MENU_SKY_BOOST = 1.6;
@@ -29,11 +29,16 @@ export function lightPictureScene(scene: THREE.Scene, skyLight: THREE.Texture | 
   return sun;
 }
 
+type Attribute = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
+
 /**
  * The menu's renderer gets its own handles on the shared textures, materials
- * and geometries (the image data stays shared). A handle that was once drawn
- * keeps its renderer in memory until it is disposed, and the game's own must
- * never be disposed from here.
+ * and geometries (the image data and the points stay shared). A handle that was
+ * once drawn keeps its renderer in memory until it is disposed, and the game's
+ * own must never be disposed from here.
+ *
+ * That goes for each buffer of a geometry too: disposing a geometry deletes its
+ * buffers on the graphics card, and two guns can wear the same sight.
  */
 export function createOwnCopies() {
   const copies = new Map<object, { dispose: () => void }>();
@@ -48,6 +53,38 @@ export function createOwnCopies() {
     }
     return made;
   };
+  /** Buffers go with the geometries that use them. */
+  const buffers = new Map<object, object>();
+  const buffer = <T extends object>(source: T, make: () => T): T => {
+    let made = buffers.get(source) as T | undefined;
+    if (!made) {
+      made = make();
+      buffers.set(source, made);
+    }
+    return made;
+  };
+  const attribute = (source: Attribute): Attribute => buffer(source, () => {
+    if (!(source instanceof THREE.InterleavedBufferAttribute)) {
+      const { itemSize, normalized, gpuType } = source;
+      return Object.assign(new THREE.BufferAttribute(source.array, itemSize, normalized), { gpuType });
+    }
+    const { data, itemSize, offset, normalized } = source;
+    return new THREE.InterleavedBufferAttribute(
+      buffer(data, () => new THREE.InterleavedBuffer(data.array, data.stride)),
+      itemSize,
+      offset,
+      normalized,
+    );
+  });
+  const geometry = (source: THREE.BufferGeometry) => copy(source, () => {
+    const made = new THREE.BufferGeometry();
+    made.setIndex(source.index && attribute(source.index) as THREE.BufferAttribute);
+    for (const [name, values] of Object.entries(source.attributes)) made.setAttribute(name, attribute(values));
+    for (const { start, count, materialIndex } of source.groups) made.addGroup(start, count, materialIndex);
+    made.boundingBox = source.boundingBox;
+    made.boundingSphere = source.boundingSphere;
+    return made;
+  });
   const texture = (source: THREE.Texture) => copy(source);
   return {
     texture,
@@ -59,8 +96,7 @@ export function createOwnCopies() {
         const known = copies.has(mesh.material);
         const material = copy<THREE.Material>(mesh.material);
         mesh.material = material;
-        const geometry = mesh.geometry;
-        mesh.geometry = copy(geometry, () => shareGeometry(geometry));
+        mesh.geometry = geometry(mesh.geometry);
         if (known) return;
         for (const [key, value] of Object.entries(material)) {
           if (value instanceof THREE.Texture) Object.assign(material, { [key]: texture(value) });

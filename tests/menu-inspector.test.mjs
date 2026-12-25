@@ -8,6 +8,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { ViewPoint } = await loadModule("/src/game/menu/inspector/view-point.ts");
 const { Shelf } = await loadModule("/src/game/menu/inspector/shelf.ts");
 const { Inspector } = await loadModule("/src/game/menu/inspector/inspector.ts");
+const { createOwnCopies } = await loadModule("/src/game/menu/inspector/menu-scene.ts");
 const { describeClothCards, describeHairCards, describeOutfitCards } = await loadModule("/src/game/menu/suit-pictures.ts");
 const { DEFAULT_SUIT } = await loadModule("/src/game/suits/catalog.ts");
 const { HAIR_STYLES } = await loadModule("/src/game/suits/hair-catalog.ts");
@@ -149,6 +150,32 @@ describe("what the menu keeps ready", () => {
     assert.equal(await asked, null);
     assert.deepEqual(gone, ["a", "b"]);
   });
+});
+
+test("two guns with the same sight share its points, but no buffer on the graphics card", () => {
+  const sight = new THREE.BufferGeometry();
+  const rows = new THREE.InterleavedBuffer(new Float32Array(3 * 8), 8);
+  sight.setAttribute("position", new THREE.InterleavedBufferAttribute(rows, 3, 0));
+  sight.setAttribute("normal", new THREE.InterleavedBufferAttribute(rows, 3, 3));
+  sight.setAttribute("uv", new THREE.BufferAttribute(new Uint16Array(6), 2, true));
+  sight.setIndex([0, 1, 2]);
+  const material = new THREE.MeshStandardMaterial();
+  const wear = (own) => {
+    const mesh = new THREE.Mesh(sight, material);
+    own.adopt(mesh);
+    return mesh.geometry;
+  };
+  /** What three.js deletes with a geometry. */
+  const buffersOf = ({ index, attributes }) => [index, ...Object.values(attributes).map((one) => one.data ?? one)];
+  const [first, second] = [createOwnCopies(), createOwnCopies()];
+  const [one, two] = [wear(first), wear(second)];
+  assert.equal(wear(first), one, "the same part twice in one gun is one geometry");
+  for (const kept of [sight, two]) assert.ok(buffersOf(one).every((buffer) => !buffersOf(kept).includes(buffer)));
+  assert.equal(one.attributes.position.data, one.attributes.normal.data);
+  assert.equal(one.attributes.normal.offset, 3);
+  assert.equal(one.attributes.uv.normalized, true);
+  assert.equal(one.attributes.uv.array, sight.attributes.uv.array);
+  assert.equal(one.attributes.position.data.array, rows.array);
 });
 
 /** An inspector whose view and models only write down what happens to them. */
