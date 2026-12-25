@@ -65,6 +65,9 @@ const ARM_PUSH = 2.5;
 // yet (nearer than the eye, over ARRIVE_SOFT metres) sinks out of the picture the same way:
 // whole, in the colour pass only. Hands and gun are ahead of the eye and stay.
 const ARRIVE_SOFT = 0.12;
+/** Emptied hands on their way down go out from this much further ahead (metres), less over the last way of the camera. */
+const ARRIVE_HANDS = 0.25;
+const ARRIVE_LAST = 0.02;
 const UPPER_ARM_BONES = ["leftshoulder", "leftarm", "rightshoulder", "rightarm"];
 
 const HEAD_HIDE_ATTRIBUTE = "gtHeadHide";
@@ -93,8 +96,8 @@ export type FirstPersonBody = {
    * of the camera out of the view (colour pass only). Used while aiming.
    */
   armFade: { value: number };
-  /** After V into first person: x how far this goes (0-1), y how far the eye is ahead of the camera (metres). */
-  arrive: { value: THREE.Vector2 };
+  /** After V into first person: x how far this goes (0-1), y how far the eye is ahead of the camera, z over what way it goes soft (metres). */
+  arrive: { value: THREE.Vector3 };
   /** The range suit and the colours of the gloves (suits/). */
   suit: PlayerSuit;
   /** Material state before the patch, restored by disposeFirstPersonBody. */
@@ -165,7 +168,7 @@ attribute float ${ARM_SIDE_ATTRIBUTE};
 uniform float gtHeadHideAmount;
 uniform vec3 gtHeadPivot;
 uniform float gtArmFade;
-uniform vec2 gtArrive;
+uniform vec3 gtArrive;
 uniform float gtViewModelScale;
 uniform vec2 gtViewModelArms;
 uniform float gtViewModelDepth;`,
@@ -188,7 +191,7 @@ if (gtArmFade > 0.0) {
 }
 if (gtArrive.x > 0.0) {
   float gtDepth = max(-mvPosition.z, 0.05);
-  mvPosition.y -= gtArrive.x * (1.0 - smoothstep(gtArrive.y, gtArrive.y + ${ARRIVE_SOFT.toFixed(3)}, gtDepth)) * ${ARM_PUSH.toFixed(2)} * gtDepth;
+  mvPosition.y -= gtArrive.x * (1.0 - smoothstep(gtArrive.y, gtArrive.y + gtArrive.z, gtDepth)) * ${ARM_PUSH.toFixed(2)} * gtDepth;
   gl_Position = projectionMatrix * mvPosition;
 }
 ${bodyViewModelVertex(gloves !== null, ARM_SIDE_ATTRIBUTE)}`,
@@ -240,7 +243,7 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
     headHide: { value: 0 },
     headPivot: { value: new THREE.Vector3() },
     armFade: { value: 0 },
-    arrive: { value: new THREE.Vector2() },
+    arrive: { value: new THREE.Vector3(0, 0, ARRIVE_SOFT) },
     suit: new PlayerSuit(meshes, gloves, outfits),
     restore: [],
   };
@@ -303,7 +306,8 @@ export class HeadHide {
  * Per-frame material state. `headHide` 0..1 collapses the head (colour pass
  * only); `armsVisible` false hides the arms (sniper scope overlay); `armFade`
  * 0..1 hides upper arm and shoulder skin near the camera (aiming); `arriving` 0..1
- * sinks what is between the camera and the eye, `eyeAhead` metres before it.
+ * sinks what is between the camera and the eye, `eyeAhead` metres before it, and with `emptied`
+ * (0..1) what is a little ahead of the eye too.
  */
 export function updateFirstPersonBodyMaterials(
   body: FirstPersonBody,
@@ -312,10 +316,11 @@ export function updateFirstPersonBodyMaterials(
   armFade = 0,
   arriving = 0,
   eyeAhead = 0,
+  emptied = 0,
 ): void {
   body.headHide.value = THREE.MathUtils.clamp(headHide, 0, 1);
   body.armFade.value = THREE.MathUtils.clamp(armFade, 0, 1);
-  body.arrive.value.set(eyeAhead > 0 ? arriving : 0, eyeAhead);
+  body.arrive.value.set(eyeAhead > 0 ? arriving : 0, eyeAhead, ARRIVE_SOFT + ARRIVE_HANDS * emptied * Math.min(1, eyeAhead / ARRIVE_LAST));
   for (let i = 0; i < body.armMaterials.length; i++) {
     body.armMaterials[i].visible = armsVisible;
   }

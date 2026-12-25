@@ -2065,6 +2065,7 @@ export const GameplayRuntime = forwardRef<
         ),
         presentation.phase === "playing" ? THREE.MathUtils.smoothstep(viewLerp, 0.7, BODY_SUNK_FROM) : 0,
         playerMotion.eyeAhead(camera),
+        playerMotion.enabled ? playerMotion.parkour.emptied : 0,
       );
     }
 

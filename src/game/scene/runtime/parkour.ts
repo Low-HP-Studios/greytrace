@@ -102,6 +102,9 @@ const DRIFT_SECONDS = 0.03;
 const HAND_PACE = 0.25;
 /** On its way out the hand rises over the straight line (metres). */
 const REACH_LIFT = 0.06;
+/** Emptied hands are out of the view of a camera on its way into the eye for this long, and come back in this time (seconds). */
+const EMPTIED_SECONDS = 0.12;
+const EMPTIED_FADE = 0.15;
 const PALM_AHEAD = 1.7;
 const REACH_ROUND = 0.26;
 const REACH_UNDER = 0.16;
@@ -221,6 +224,8 @@ export class Parkour {
   private held: object | null = null;
   private solved = false;
   private wasSolved = false;
+  /** Seconds since the hands were emptied. */
+  private emptiedFor = 1;
   /** The hands were seen from the eye then, not from the shoulders. */
   private keptFromEye = false;
   private readonly kept = { left: createKeptHand(), right: createKeptHand() };
@@ -234,6 +239,15 @@ export class Parkour {
   get rightShare(): number {
     const { right } = this;
     return smoothstep(right.t) * (right.phase === "back" ? right.from : this.rightPull);
+  }
+
+  /**
+   * 0-1: hands just emptied go beside the head and down past it. A camera that still comes into the
+   * eye from behind has them close before it, and leaves them out by this much.
+   */
+  get emptied(): number {
+    if (this.held !== null) return 0;
+    return (1 - smoothstep((this.emptiedFor - EMPTIED_SECONDS) / EMPTIED_FADE)) * (1 - Math.max(this.handShare, this.rightShare));
   }
 
   /** What the left hand's fingers do, or null on the gun. */
@@ -257,6 +271,7 @@ export class Parkour {
     this.lastAge = 1e9;
     this.quiet = 1;
     this.solved = this.wasSolved = false;
+    this.emptiedFor = 1;
   }
 
   /**
@@ -784,6 +799,7 @@ export class Parkour {
     const swapped = this.wasSolved && held !== this.held;
     this.held = held;
     this.solved = true;
+    this.emptiedFor = swapped && held === null ? 0 : this.emptiedFor + this.dt;
     // (On the edge the left one stays where it is, whatever the other holds.)
     this.keepHand(skeleton.left, this.kept.left, swapped && this.hand.phase !== "hold", eye);
     this.keepHand(skeleton.right, this.kept.right, swapped, eye);
