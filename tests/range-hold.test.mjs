@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, mock, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { RangeHold } = await loadModule("/src/game/audio/range-hold.ts");
+const { MenuSounds } = await loadModule("/src/game/audio/menu-sounds.ts");
 
 const settle = async () => {
   for (let i = 0; i < 5; i += 1) await Promise.resolve();
@@ -87,5 +88,60 @@ describe("the range's sounds in a pause", () => {
     hold.start();
     hold.set(true);
     assert.equal(context.state, "suspended");
+  });
+});
+
+describe("the sounds of buttons", () => {
+  let context, sounds, played;
+
+  beforeEach(() => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    played = 0;
+    const node = () => ({ connect: (next) => next, gain: { value: 1 }, playbackRate: { value: 1 }, start: () => { played += 1; } });
+    context = {
+      state: "suspended",
+      destination: {},
+      createGain: node,
+      createBufferSource: node,
+      resume: async () => { context.state = "running"; },
+      // As in a browser, the state follows a little later.
+      suspend: async () => { await settle(); context.state = "suspended"; },
+    };
+    sounds = new MenuSounds(() => context);
+  });
+  afterEach(() => mock.timers.reset());
+
+  test("their context rests by itself after the last one, also when play starts from the main menu", async () => {
+    sounds.play({}, 1, 1);
+    await settle();
+    mock.timers.tick(4000);
+    sounds.play({}, 1, 1);
+    mock.timers.tick(4000);
+    await settle();
+    await settle();
+    assert.deepEqual([played, context.state], [2, "running"]);
+    mock.timers.tick(1000);
+    await settle();
+    await settle();
+    assert.equal(context.state, "suspended");
+    sounds.play({}, 1, 1);
+    await settle();
+    assert.deepEqual([played, context.state], [3, "running"]);
+  });
+
+  test("one in the moment the context goes to rest waits for it to wake", async () => {
+    sounds.play({}, 1, 1);
+    await settle();
+    let wake;
+    context.resume = () => new Promise((resolve) => { wake = resolve; });
+    mock.timers.tick(5000);
+    sounds.play({}, 1, 1);
+    assert.deepEqual([played, context.state], [1, "running"]);
+    await settle();
+    await settle();
+    context.state = "running";
+    wake();
+    await settle();
+    assert.equal(played, 2);
   });
 });

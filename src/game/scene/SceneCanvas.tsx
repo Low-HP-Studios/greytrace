@@ -62,6 +62,7 @@ import { getPlaygroundHud, subscribePlaygroundHud } from "./playground/playgroun
 import { HitEffectsWarmup } from "./HitEffectsWarmup";
 import { GunPreparation } from "./GunPreparation";
 import { RangeLights } from "./RangeLights";
+import { SceneryClock } from "./scenery-time";
 import { BlobShadows } from "./BlobShadows";
 import { SUN_SHADOW_PROFILES } from "./runtime/sun-shadow";
 import { getEnvironmentQuality } from "../settings/graphics-presets";
@@ -332,6 +333,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       <SceneFramePacer enabled={paceEnabled && !scenePaused} fps={paceFps} />
       <PausedClockRebase paused={scenePaused} />
       <RangeFrameDriver />
+      <SceneryClock />
       <DynamicResolution
         active={settings.dynamicResolution && isPlaying && gameplayInputEnabled && !frozen}
         fpsCap={settings.fpsCap}

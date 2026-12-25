@@ -1,5 +1,5 @@
-/** After the last menu sound its context may rest: it would cost a little for as long as he plays. */
-const REST_AFTER_MS = 1500;
+/** This long after the last button sound the context rests: awake it would cost a little for as long as he plays. */
+const REST_AFTER_MS = 5000;
 
 /**
  * The sounds of buttons, with an audio context of their own: they are heard
@@ -9,6 +9,7 @@ export class MenuSounds {
   private out: { context: AudioContext; master: GainNode; ui: GainNode } | null = null;
   private volumes = { master: 1, ui: 1 };
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private resting = false;
 
   constructor(private readonly createContext: () => AudioContext | null) {}
 
@@ -34,14 +35,14 @@ export class MenuSounds {
       source.connect(gain).connect(ui);
       source.start();
     };
-    if (context.state === 'running') start();
+    // Told to rest, it still says "running" for a moment.
+    if (context.state === 'running' && !this.resting) start();
     else void context.resume().then(start, () => undefined);
-  }
-
-  /** Play goes on: no more buttons for a while. */
-  rest(): void {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.out?.context.suspend().catch(() => undefined), REST_AFTER_MS);
+    this.resting = false;
+    this.timer = setTimeout(() => {
+      this.resting = true;
+      void context.suspend().catch(() => undefined);
+    }, REST_AFTER_MS);
   }
 
   dispose(): void {

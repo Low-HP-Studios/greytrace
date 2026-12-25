@@ -315,7 +315,6 @@ export class AudioManager {
   setHeld(held: boolean) {
     this.held = held;
     this.hold?.set(held);
-    if (!held) this.menuSounds.rest();
   }
 
   /** Back to the menu: nothing of the range is heard any more. What was cut off by the pause must not go on there. */

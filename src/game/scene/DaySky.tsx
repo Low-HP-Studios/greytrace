@@ -1,5 +1,4 @@
 import { useEffect, useMemo } from "react";
-import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { EnvironmentQuality } from "../settings/graphics-presets";
 import {
@@ -8,6 +7,7 @@ import {
   SKY_GRADIENT_GLSL,
   SKY_UNIFORMS,
 } from "./beach/beach-shaders";
+import { sceneryTime } from "./scenery-time";
 
 const vertexShader = /* glsl */ `
   varying vec3 vDirection;
@@ -100,7 +100,7 @@ export function DaySky({ quality = "high" }: { quality?: EnvironmentQuality }) {
       uniforms: {
         ...SKY_UNIFORMS,
         uNoise: { value: getNoiseTexture() },
-        uTime: { value: 0 },
+        uTime: sceneryTime,
         uSunColor: { value: new THREE.Color(SKY_COLORS.sun) },
         uCloudLit: { value: new THREE.Color(SKY_COLORS.cloudLit) },
         uCloudShade: { value: new THREE.Color(SKY_COLORS.cloudShade) },
@@ -115,11 +115,6 @@ export function DaySky({ quality = "high" }: { quality?: EnvironmentQuality }) {
     });
   }, [quality]);
   useEffect(() => () => material.dispose(), [material]);
-
-  useFrame((state) => {
-    // eslint-disable-next-line no-restricted-syntax -- real time: scenery keeps moving behind the pause menu
-    material.uniforms.uTime.value = state.clock.elapsedTime;
-  });
 
   return (
     <mesh
