@@ -248,7 +248,8 @@ class Outfit:
             return ZONE["main"]
 
         cloth.lay(mesh, rows, cols, zone, uv_rows("trunk", phis, along, length))
-        cloth.band(mesh, ((0, 0), (0, -0.010), (4, -0.013)), phis, ZONE["inside"], back=True)
+        # Under the cloth's own rows, or it comes through where the hem bends over a thigh.
+        cloth.band(mesh, ((0, 0), (0, -0.010), (rows[1], -0.011), (rows[2], -0.013)), phis, ZONE["inside"], back=True)
         # The trunk's own faces: its points are the first of the mesh.
         self.trunk = np.array([
             face
@@ -476,7 +477,7 @@ class Outfit:
         # A strip tucked into the trunk: the sleeve's edge is straight from point to point, the trunk is not.
         tuck = len(mesh.points) - base
         mesh.grid(np.array([deeper, points[0]]), ZONE["panel"], closed=True, flip=tube.inside_out)
-        cloth.band(mesh, ((tube.count - 1, 0), (tube.count - 1, -0.002), (tube.count - 4, -0.004)), phis, ZONE["inside"])
+        cloth.band(mesh, ((rows[-1, 0], 0), (rows[-1, 0], -0.002), (rows[-2, 0], -0.004)), phis, ZONE["inside"])
         if tight:
             piping = np.interp(end - cuff + np.array([-0.004, -0.003, 0.001, 0.002]), steps, tube.rings)
             cloth.band(mesh, list(zip(piping, (-0.001, 0.0025, 0.0025, -0.001))), phis, ZONE["accent"])
