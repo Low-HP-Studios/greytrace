@@ -29,7 +29,12 @@ export type GunfireGame = {
 const _drawnMuzzle = new THREE.Vector3();
 const _path = new THREE.Vector3();
 const _way = new THREE.Vector3();
-const _trail = { id: "arc" as Bullet["weaponId"], from: _drawnMuzzle, path: _path, way: _way, end: 0, clear: 0, speed: 0, firedAtMs: 0 };
+const _lead = new THREE.Vector3();
+const _muzzle = new THREE.Vector3();
+const _trail = {
+  id: "arc" as Bullet["weaponId"], from: _drawnMuzzle, lead: null as THREE.Vector3 | null, path: _path, way: _way,
+  end: 0, clear: 0, speed: 0, firedAtMs: 0,
+};
 
 export class Gunfire implements BulletHost {
   readonly bullets = new BulletPool(this);
@@ -63,10 +68,16 @@ export class Gunfire implements BulletHost {
     // The trail leaves the muzzle where the zoomed view draws it.
     if (muzzle) toViewModelPoint(_drawnMuzzle, camera);
     else _drawnMuzzle.addScaledVector(bullet.way, TRACER_CAMERA_START_OFFSET);
+    _trail.lead = muzzle && _lead.subVectors(bullet.muzzle, muzzle);
     _trail.id = shot.weaponId;
     _trail.speed = bullet.speed;
     _trail.firedAtMs = shot.firedAtMs;
     bullet.trail = shotVisuals.trail(_trail);
+  }
+
+  /** Once per frame, after this frame's shots: the trails that still hang on `muzzle` go with it. Null: no gun is drawn. */
+  holdTrails(muzzle: THREE.Object3D | null, camera: THREE.Camera, nowMs: number): void {
+    if (muzzle && shotVisuals.holdsMuzzle(nowMs)) shotVisuals.followMuzzle(muzzle.getWorldPosition(_muzzle), camera, nowMs);
   }
 
   /** Once per frame, after this frame's shots and after the targets have moved. */

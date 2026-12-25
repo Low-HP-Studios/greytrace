@@ -200,6 +200,61 @@ describe("parkour body and hand", () => {
     }
   });
 
+  test("a hand that goes from the gun to hanging turns on the whole way, not at its end", () => {
+    const { skeleton, pose } = createArms();
+    const parkour = new Parkour();
+    const sim = new MovementSim(LAB_WORLD);
+    sim.reset(0, 0, 0, 0);
+    const view = sim.advance(1000, 0);
+    const gun = {};
+    const last = new THREE.Quaternion();
+    const turn = new THREE.Quaternion();
+    const hanging = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 1.6);
+    let most = 0;
+    for (let frame = 0; frame < 24; frame += 1) {
+      const armed = frame < 4;
+      parkour.step(view, new THREE.Vector3(), 0, 0, 0, false, 1 / 60);
+      pose({ x: 0, y: 0, z: 0 }, 0);
+      const goal = armed ? new THREE.Vector3(0.1, 1.2, -0.35) : new THREE.Vector3(0.2, 0.95, 0);
+      solveArmIK(skeleton.right, goal, armed ? new THREE.Quaternion() : hanging, new THREE.Vector3(0, -1, 0), 1, 0);
+      parkour.keepHands(skeleton, armed ? gun : null, null);
+      turn.setFromRotationMatrix(skeleton.right.hand.matrixWorld);
+      if (frame > 0) most = Math.max(most, turn.angleTo(last));
+      last.copy(turn);
+    }
+    assert.ok(last.angleTo(hanging) < 0.01);
+    assert.ok(most < 0.5, `${most} rad in one frame`);
+  });
+
+  test("V in the middle of an empty hand's way to the gun does not throw the hand", () => {
+    const spot = new THREE.Vector3();
+    for (const own of [true, false]) {
+      for (const flipAt of [1, 3, 6]) {
+        const { skeleton, pose } = createArms();
+        const parkour = new Parkour();
+        const sim = new MovementSim(LAB_WORLD);
+        sim.reset(0, 0, 0, 0);
+        const view = sim.advance(1000, 0);
+        const last = new THREE.Vector3();
+        const eye = new THREE.Vector3();
+        for (let frame = 0; frame < 24; frame += 1) {
+          const armed = frame >= 4;
+          parkour.step(view, new THREE.Vector3(), 0, 0, 0, false, 1 / 60);
+          pose({ x: 0, y: 0, z: 0 }, 0);
+          // Hanging beside him, then in front of the chest; the eye bobs a little.
+          const goal = armed ? new THREE.Vector3(0.12, 1.15, -0.15) : new THREE.Vector3(0.2, 0.95, 0);
+          solveArmIK(skeleton.right, goal, new THREE.Quaternion(), new THREE.Vector3(0, -1, 0), 1, 0);
+          const firstPerson = frame >= 4 + flipAt ? own : !own;
+          parkour.keepHands(skeleton, armed ? eye : null, firstPerson ? eye.set(0, 1.62, 0.1) : null);
+          spot.setFromMatrixPosition(skeleton.right.hand.matrixWorld);
+          if (frame > 0) assert.ok(spot.distanceTo(last) < 0.13, `V after ${flipAt} frames: ${spot.distanceTo(last)} m in frame ${frame}`);
+          last.copy(spot);
+        }
+        assert.ok(spot.distanceTo(new THREE.Vector3(0.12, 1.15, -0.15)) < 0.01);
+      }
+    }
+  });
+
   test("a throw off a ledge shows as one soft push in the body, a plain way over does not", () => {
     for (const hz of RATES) {
       let most = 0;

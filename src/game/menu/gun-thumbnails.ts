@@ -1,7 +1,7 @@
 /**
  * Still pictures of the guns for the menu (Play screen and Loadout).
  *
- * Each gun in each finish is drawn once from its own GLB (and optic) into a
+ * Each gun in each finish, with each sight, is drawn once from its own GLB into a
  * small offscreen WebGL renderer, saved as an image URL and cached, so the
  * menu itself shows plain <img> elements and never runs a render loop. The
  * finish swatches are close-ups of the same gun, all on one sheet. They
@@ -21,7 +21,7 @@ import { DAY_ENVIRONMENT } from "../scene/day-environment";
 import { SUN_DIRECTION } from "../scene/runtime/sun-shadow";
 import { createSkyEnvironment } from "../scene/sky-environment";
 import { loadGlbAsset } from "../AssetLoader";
-import { buildGunRig } from "../weapons/gun-rig";
+import { buildGunRig, showSight } from "../weapons/gun-rig";
 import type { WeaponId } from "../weapons/catalog";
 import { DEFAULT_FINISH_ID, type FinishId, WEAPON_FINISHES } from "../weapons/finishes/catalog";
 import { getFinishDetailTexture } from "../weapons/finishes/detail-texture";
@@ -31,6 +31,8 @@ import {
   type ModelFinishData,
   shareGeometry,
 } from "../weapons/finishes/gun-finish";
+import { opticUrl } from "../weapons/optics";
+import { getDefaultSight, getOpticsOf, type SightId } from "../weapons/sight-choice";
 
 const WEAPON_MODEL_MANIFEST_URL = "/assets/weapons/weapons.json";
 const WIDTH = 560;
@@ -62,10 +64,10 @@ export const SWATCH_AIM: Partial<Record<WeaponId, readonly [number, number]>> = 
   pike: [0.094, 0.136],
 };
 
-type ManifestEntry = { model?: string; optic?: string | null };
+type ManifestEntry = { model?: string };
 
 let manifestRequest: Promise<Partial<Record<WeaponId, ManifestEntry>>> | null = null;
-/** Image URLs by "gun|finish", oldest use first. */
+/** Image URLs by "gun|sight|finish", oldest use first. */
 const pictures = new Map<string, Promise<string | null>>();
 /** Guns set up in the current renderer, oldest use first. */
 const stages = new Map<WeaponId, Promise<GunStage | null>>();
@@ -236,22 +238,27 @@ function createSwatchCamera(
 type GunStage = Pick<ReturnType<typeof buildStage>, "scene" | "camera"> & {
   /** Puts a finish on the gun; the factory look needs nothing before the first one. */
   wear: (finish: FinishId) => Promise<void>;
+  /** Puts another sight on it, for the next picture. */
+  mount: (sight: SightId) => void;
   getSwatchCamera: () => Promise<THREE.Camera>;
   dispose: () => void;
 };
 
 async function createStage(id: WeaponId, target: THREE.WebGLRenderer): Promise<GunStage | null> {
   const manifest = await loadManifest();
-  const entry = manifest[id];
-  const model = entry?.model ?? `/assets/weapons/gt_wpn_${id}.glb`;
-  const opticModel = entry?.optic ?? null;
-  const [gun, optic] = await Promise.all([
+  const model = manifest[id]?.model ?? `/assets/weapons/gt_wpn_${id}.glb`;
+  const [gun, ...loaded] = await Promise.all([
     loadGlbAsset(model),
-    opticModel ? loadGlbAsset(opticModel) : Promise.resolve(null),
+    ...getOpticsOf(id).map(async (optic) => {
+      const scene = await loadGlbAsset(opticUrl(optic));
+      return scene && { id: optic, scene };
+    }),
   ]);
   if (!gun) return null;
+  const optics = loaded.filter((optic) => optic !== null);
+  const [main = null, ...spares] = optics.map(({ scene }) => scene);
   // buildGunRig clones the shared GLB, so the game's copy is left alone.
-  const rig = buildGunRig(gun, optic);
+  const rig = buildGunRig(gun, main, undefined, spares);
   const own = createOwnCopies();
   own.adopt(rig.root);
   const stage = buildStage(rig.root, environment?.texture ?? null);
@@ -260,14 +267,14 @@ async function createStage(id: WeaponId, target: THREE.WebGLRenderer): Promise<G
   let finishRequest: Promise<GunFinish> | null = null;
   const getFinish = () => {
     finishRequest ??= (async () => {
-      const [gunData, opticData] = await Promise.all([
-        loadModelFinishData(model),
-        opticModel ? loadModelFinishData(opticModel) : Promise.resolve(null),
-      ]);
-      return new GunFinish(id, rig, [
-        { scene: gun, data: own.data(gunData) },
-        ...(optic ? [{ scene: optic, data: own.data(opticData) }] : []),
-      ]);
+      const sources = [{ scene: gun, url: model }, ...optics.map(({ id: optic, scene }) => ({ scene, url: opticUrl(optic) }))];
+      return new GunFinish(
+        id,
+        rig,
+        await Promise.all(sources.map(async ({ scene, url }) =>
+          ({ scene, data: own.data(await loadModelFinishData(url)) })
+        )),
+      );
     })();
     return finishRequest;
   };
@@ -280,6 +287,11 @@ async function createStage(id: WeaponId, target: THREE.WebGLRenderer): Promise<G
       if (id === DEFAULT_FINISH_ID && !finishRequest) return;
       const finish = await getFinish();
       await finish.wear(id, [rig.root], compile, () => own.texture(getFinishDetailTexture()));
+    },
+    mount: (sight) => {
+      if (optics.length === 0) return;
+      const place = optics.findIndex((optic) => optic.id === sight);
+      showSight(rig.root, place < 0 ? null : place);
     },
     getSwatchCamera: async () =>
       createSwatchCamera(id, rig.root, (await getFinish()).getReceiverBox(), stage),
@@ -362,11 +374,12 @@ function sizeForGuns(target: THREE.WebGLRenderer) {
   if (size.x !== WIDTH || size.y !== HEIGHT) target.setSize(WIDTH, HEIGHT, false);
 }
 
-async function renderPicture(id: WeaponId, finish: FinishId): Promise<string | null> {
+async function renderPicture(id: WeaponId, finish: FinishId, sight: SightId): Promise<string | null> {
   const ready = await getStage(id);
   if (!ready) return null;
   const { target, stage } = ready;
   await stage.wear(finish);
+  stage.mount(sight);
   sizeForGuns(target);
   target.setScissorTest(false);
   target.setViewport(0, 0, WIDTH, HEIGHT);
@@ -379,6 +392,7 @@ async function renderSwatches(id: WeaponId): Promise<string | null> {
   if (!ready) return null;
   const { target, stage } = ready;
   const camera = await stage.getSwatchCamera();
+  stage.mount(getDefaultSight(id));
   sizeForGuns(target);
   target.setScissorTest(false);
   target.clear();
@@ -426,9 +440,9 @@ export function getPicture(key: string, draw: () => Promise<string | null>): Pro
   return request;
 }
 
-/** A picture of the gun in a finish (image URL), or null if its model did not load. */
-export function getGunThumbnail(id: WeaponId, finish: FinishId): Promise<string | null> {
-  return getPicture(`${id}|${finish}`, () => renderPicture(id, finish));
+/** A picture of the gun in a finish and with a sight (image URL), or null if its model did not load. */
+export function getGunThumbnail(id: WeaponId, finish: FinishId, sight: SightId): Promise<string | null> {
+  return getPicture(`${id}|${sight}|${finish}`, () => renderPicture(id, finish, sight));
 }
 
 /**

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { getWeapon, type WeaponId } from "../../../weapons/catalog";
 import { BULLET_INSTANT_METRES, MISS_RING_MS } from "../../scene-constants";
+import { toViewModelPoint } from "../view-model";
 import { fxAim, fxQuad, fxSeconds, fxTime, InstanceRing } from "./instance-ring";
 
 /**
@@ -11,7 +12,9 @@ import { fxAim, fxQuad, fxSeconds, fxTime, InstanceRing } from "./instance-ring"
  * - The streak shoots out of the drawn muzzle and slides over onto the bullet's
  *   line. It is bright at its front and dies away behind it, and it lets go of
  *   the muzzle after a moment, so there is never a solid line across the view
- *   and the gun can turn freely under it. In daylight a faint glow drowns in
+ *   and the gun can turn freely under it. Until then its tail goes along with
+ *   the muzzle (`followMuzzle`): only the tail, the bullet's line, its front
+ *   and its end stay where they are. In daylight a faint glow drowns in
  *   the bright sky and pale sand, so the streak carries its own contrast: a
  *   hot, nearly white core in a deep orange edge. The quad is a ribbon that
  *   faces the camera and never gets thinner than a few pixels. While aiming it
@@ -51,6 +54,7 @@ const vertexShader = /* glsl */ `
   attribute vec4 fxPath; // the bullet's line beside the muzzle (ring: its middle), brightness
   attribute vec4 fxWay;  // direction of the line, metres to the end
   attribute vec4 fxFly;  // metres a second, metres until the trail is on the line, kind
+  attribute vec4 fxHeld; // the tail while it is on the muzzle: where that is drawn now
   uniform float uTime;
   uniform float uStep;
   varying float vPart;   // 0 streak, 1 front, 2 ring
@@ -145,7 +149,7 @@ const vertexShader = /* glsl */ `
     vMetres = mix(tail, head, position.y * 0.5 + 0.5);
     vBehind = front - vMetres;
     vBright *= 1.0 - smoothstep(70.0, ${f(STREAK_FLIGHT)}, tail);
-    vec3 from = trailAt(tail);
+    vec3 from = tail > 0.0 ? trailAt(tail) : fxHeld.xyz;
     vec3 to = trailAt(head);
     vec4 center = viewMatrix * vec4(mix(from, to, position.y * 0.5 + 0.5), 1.0);
     vec3 axis = normalize((viewMatrix * vec4(to - from, 0.0)).xyz);
@@ -235,9 +239,10 @@ function twoQuads(): THREE.BufferGeometry {
   return geometry;
 }
 
-const ring = new InstanceRing(twoQuads(), MAX_TRACERS, ["fxFrom", "fxPath", "fxWay", "fxFly"]);
+const ring = new InstanceRing(twoQuads(), MAX_TRACERS, ["fxFrom", "fxPath", "fxWay", "fxFly", "fxHeld"]);
 const END = 11;
 const JOIN = 13;
+const HELD = 16;
 
 export const tracers = { ring, material };
 
@@ -257,6 +262,8 @@ export type Trail = {
   id: WeaponId;
   /** The muzzle as it is drawn. */
   from: THREE.Vector3;
+  /** From the gun's muzzle to where the trail starts (world), or null: it hangs on no gun. */
+  lead: THREE.Vector3 | null;
   /** The bullet's line: where it is at the muzzle, its direction and its metres from there to the end. */
   path: THREE.Vector3;
   way: THREE.Vector3;
@@ -284,8 +291,45 @@ export function spawnTracer(trail: Trail): number {
   array[i + JOIN] = joinWithin(trail.clear);
   array[i + 14] = TRAIL;
   array[i + 15] = 0;
+  trail.from.toArray(array, i + HELD);
+  array[i + HELD + 3] = 0;
+  if (trail.lead) {
+    const one = held[nextHeld];
+    nextHeld = (nextHeld + 1) % MAX_HELD;
+    one.place = i;
+    one.firedAtMs = firedAtMs;
+    one.lead.copy(trail.lead);
+  }
   return i;
 }
+
+/** The trails that still hang on the muzzle: two or three frames of one shot, eight pellets at most. */
+const MAX_HELD = 16;
+const held = Array.from({ length: MAX_HELD }, () => ({ place: -1, firedAtMs: 0, lead: new THREE.Vector3() }));
+let nextHeld = 0;
+
+/** Whether a trail hangs on the muzzle in this frame. */
+export function holdsMuzzle(nowMs: number): boolean {
+  let holds = false;
+  for (const one of held) {
+    if (one.place < 0) continue;
+    // (The shader's own time is a rounded float: a hair more than its limit.)
+    if (nowMs - one.firedAtMs > HOLD_S * 1000 + 0.5) one.place = -1;
+    else holds = true;
+  }
+  return holds;
+}
+
+/** Puts the tails that hang on it where the muzzle is now, as the zoomed view draws it. After `holdsMuzzle`. */
+export function followMuzzle(muzzle: THREE.Vector3, camera: THREE.Camera, nowMs: number): void {
+  for (const one of held) {
+    const { place, firedAtMs, lead } = one;
+    if (place < 0 || firedAtMs >= nowMs || !ring.holds(place, fxSeconds(firedAtMs))) continue;
+    toViewModelPoint(_tail.addVectors(muzzle, lead), camera);
+    ring.setPoint(place, HELD, _tail);
+  }
+}
+const _tail = new THREE.Vector3();
 
 /** The bullet hit somebody after this many metres: its trail ends there. */
 export function endTracer(place: number, firedAtMs: number, metres: number): void {

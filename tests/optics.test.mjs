@@ -6,7 +6,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 
 const { OPTICS, opticOfModel, zoomStepShare } = await loadModule("/src/game/weapons/optics.ts");
 const { getWeapon } = await loadModule("/src/game/weapons/catalog.ts");
-const { SightWindow } = await loadModule("/src/game/scene/runtime/sight-glass.ts");
+const { addSightGlass, SightWindow } = await loadModule("/src/game/scene/runtime/sight-glass.ts");
 const { makeViewModel, ownMaterials } = await loadModule("/src/game/scene/runtime/view-model.ts");
 const guns = JSON.parse(readFileSync(new URL("../public/assets/weapons/weapons.json", import.meta.url), "utf8"));
 
@@ -69,6 +69,28 @@ describe("the glass cuts only what the player carries", () => {
     new SightWindow().step(gun, { slotA: gun, slotB: null }, null, 1, 1, -1);
     assert.ok(isCut(gun.hand) && isCut(gun.back));
     assert.equal(shared.stencilWrite, false);
+  });
+
+  test("and never the mask of a glass, with two optics on one gun", () => {
+    const hand = new THREE.Group();
+    const glasses = ["dot", "holo"].map((id) => {
+      const plain = new THREE.Mesh(new THREE.PlaneGeometry(0.02, 0.02), new THREE.MeshStandardMaterial());
+      plain.name = "sight_glass";
+      const optic = new THREE.Group().add(plain);
+      hand.add(optic);
+      return addSightGlass(hand, optic, new THREE.Vector3(0, 0, -0.1), "forge", id);
+    });
+    const gun = { hand, back: new THREE.Group(), glass: glasses[0] };
+    const window = new SightWindow();
+    for (const glass of [...glasses, null, glasses[0]]) {
+      gun.glass = glass;
+      window.step(gun, { slotA: gun, slotB: null }, null, 1, 1, -1);
+      for (const { open } of glasses) {
+        assert.equal(open.visible, open === glass?.open);
+        assert.equal(open.children[0].material.stencilFunc, THREE.AlwaysStencilFunc);
+        assert.equal(open.children[1].material.stencilWrite, false);
+      }
+    }
   });
 
   test("a gun that is changed while aiming is whole again", () => {

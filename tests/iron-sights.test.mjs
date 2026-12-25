@@ -43,7 +43,7 @@ const zones = JSON.parse(await asset("finishes/zones.json"));
 const viewOf = (id) => {
   const { eyeRelief, view } = IRON_SIGHTS[id];
   const { sight_eye_iron: rear } = guns[id].empties;
-  return { eye: [0, rear[1], rear[2] - eyeRelief], pixel: metresPerPixel(view?.gunFov ?? getWeapon(id).adsGunFov, 1) };
+  return { eye: [0, rear[1], rear[2] - eyeRelief], pixel: metresPerPixel((view ?? getWeapon(id)).adsGunFov, 1) };
 };
 
 /** Whether the triangle covers the point (x, y) of the plane one metre ahead of the eye. */

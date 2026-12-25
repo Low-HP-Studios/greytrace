@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { cloneWithShader } from "../weapons/finishes/gun-finish";
+import { WINDOW_NAME } from "./runtime/sight-glass";
 import type { LoadedGun } from "./WeaponModels";
 
 /**
@@ -91,6 +92,31 @@ export async function compileGun(
   }
   await Promise.all(compiling);
   for (const copy of copies) copy.dispose();
+}
+
+/**
+ * What the gun would draw with another sight, for the warm-up: the same meshes
+ * once more, so the sight he sees stays on. Null for a gun without a choice.
+ * The window of a glass is not among them (HitEffectsWarmup has that).
+ */
+export function copyUnseenSights(gun: LoadedGun): THREE.Group | null {
+  if (gun.sights.size < 2) return null;
+  const copies = new THREE.Group();
+  const add = (object: THREE.Object3D, seen: boolean) => {
+    if (object.name === WINDOW_NAME) return;
+    const { isMesh, geometry, material, receiveShadow } = object as THREE.Mesh;
+    const shown = seen && object.visible;
+    if (isMesh && !shown) {
+      const copy = new THREE.Mesh(geometry, material);
+      copy.receiveShadow = receiveShadow;
+      copy.frustumCulled = false;
+      copies.add(copy);
+    }
+    for (const child of object.children) add(child, shown);
+  };
+  // Not the instances themselves: one that is in the other place is hidden as a whole.
+  for (const root of [...gun.hand.children, ...gun.back.children]) add(root, true);
+  return copies;
 }
 
 /** Resolves once the next frame has been drawn, so it does not hold that one up. */

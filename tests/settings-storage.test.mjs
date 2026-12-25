@@ -18,7 +18,7 @@ test("a save from before the newer settings keeps its values and gets their defa
   const settings = parse({ fov: 70, crouchMode: "toggle", loadout: { primary: "breach", sidearm: "anvil" } });
   assert.equal(settings.fov, 70);
   assert.equal(settings.crouchMode, "toggle");
-  assert.deepEqual(settings.loadout, { primary: "breach", sidearm: "anvil", finishes: {} });
+  assert.deepEqual(settings.loadout, { primary: "breach", sidearm: "anvil", finishes: {}, sights: {} });
   assert.equal(settings.characterMotion, "new");
   assert.equal(settings.targetColor, "red");
   assert.equal(settings.windowMode, "fullscreen");
@@ -167,7 +167,7 @@ describe("in the browser's storage", () => {
     const saved = createDefaultPersistedSettings();
     Object.assign(saved.settings, { characterMotion: "classic", targetColor: "blue", windowMode: "windowed" });
     saved.settings.sensitivity.rifleAds = 1.4;
-    saved.settings.loadout = { primary: "kestrel", sidearm: "hornet", finishes: { kestrel: "windrow" } };
+    saved.settings.loadout = { primary: "kestrel", sidearm: "hornet", finishes: { kestrel: "windrow" }, sights: { kestrel: "irons" } };
     savePersistedSettings(saved);
     assert.deepEqual(loadPersistedSettings(), saved);
     savePersistedSettings(loadPersistedSettings());
