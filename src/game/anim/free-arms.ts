@@ -25,6 +25,10 @@ const LOW = angles(16, 15, 24, 58, 16);
 const RISE = angles(16, 30, 18, 58, 14);
 const FALL = angles(8, 46, 8, 44, 34);
 const BRACE = angles(22, 58, 4, 48, 40);
+/** Thrown off a ledge both arms swing up ahead of him. */
+const THROWN = [angles(74, 17, 12, 58, 6), angles(62, 20, 12, 66, 6)] as const;
+/** Before his own eyes they come this much higher. */
+const THROWN_SEEN = 12 * DEG;
 /** Low on the right hip: that arm goes back to the ground, the left one is loose in front. */
 const SLIDE = [angles(46, 22, 14, 62, 20), angles(-52, 27, -8, 20, 62)] as const;
 
@@ -106,6 +110,15 @@ export function flyArms(pose: Arms, up: number, brace: number, running: number, 
     arm.swing += running * ahead * lerp(24, 30, up) * DEG;
     arm.bend += running * 22 * DEG;
     put(arm, BRACE, brace);
+  }
+}
+
+/** Over the finished pose: the arms of a throw off a ledge, by `share`. */
+export function throwArms(pose: Arms, share: number, firstPerson: boolean): void {
+  for (let i = 0; i < 2; i += 1) {
+    const arm = pose.arms[i];
+    put(arm, THROWN[i], share);
+    if (firstPerson) arm.swing += THROWN_SEEN * share;
   }
 }
 

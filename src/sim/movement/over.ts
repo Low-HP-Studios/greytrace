@@ -247,6 +247,7 @@ function throwOn(world: MoveWorld, state: MoveState, height: number): boolean {
   state.crouched = false;
   leaveGround(state);
   state.jumped = true;
+  state.thrownAt = state.t;
   state.jumpAt = NEVER;
   state.slide.leftAt = NEVER;
   const event = say(state, "jumped");

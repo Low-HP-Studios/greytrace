@@ -174,6 +174,8 @@ export type MoveState = {
   /** The next jump may be a weak one. */
   tired: boolean;
   airCap: number;
+  /** Thrown on off the end of a way over then. */
+  thrownAt: number;
   /** A fresh key turns the way of a jump: the speed over the ground it ends in, and when. */
   turnUntil: number;
   turnVx: number;
@@ -248,7 +250,7 @@ export function createState(): MoveState {
     jogV: MOVE.jog, sprintV: MOVE.sprint,
     jumpAt: NEVER, crouchAt: NEVER, slideWantAt: NEVER,
     groundedAt: NEVER, landedAt: NEVER, airSince: NEVER, lastGroundY: 0, jumped: false, landedFromJump: false,
-    tired: true, airCap: 0, turnUntil: NEVER, turnVx: 0, turnVz: 0, freeVx: 0, freeVz: 0, faceAt: NEVER, faceV: 0, faceX: 0, faceZ: 0, perch: -1,
+    tired: true, airCap: 0, thrownAt: NEVER, turnUntil: NEVER, turnVx: 0, turnVz: 0, freeVx: 0, freeVz: 0, faceAt: NEVER, faceV: 0, faceX: 0, faceZ: 0, perch: -1,
     slide: { at: NEVER, v: 0, dx: 0, dz: -1, pushed: false, credit: false, gained: 0, leftAt: NEVER },
     readyAt: NEVER, waitFrom: NEVER,
     wall: {
@@ -288,7 +290,7 @@ export function placeState(state: MoveState, x: number, y: number, z: number, ke
   state.jumped = state.landedFromJump = false;
   state.tired = true;
   state.airCap = 0;
-  state.turnUntil = NEVER;
+  state.thrownAt = state.turnUntil = NEVER;
   state.freeVx = state.freeVz = 0;
   state.perch = -1;
   state.slide.at = state.slide.leftAt = NEVER;

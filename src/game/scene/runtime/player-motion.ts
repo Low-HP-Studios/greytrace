@@ -3,6 +3,7 @@ import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease"
 import { keepFootOverFloor, lowestOfFoot } from "../../anim/foot-floor";
 import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
+import { GUN_HEAVE } from "../../anim/parkour";
 import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
 import { PEEK_TRAVEL } from "../../anim/upper-body";
 import type { CharacterDefinition } from "../../characters";
@@ -37,6 +38,8 @@ const PEEK_ROLL = THREE.MathUtils.degToRad(5);
 /** Flat out with empty hands it rocks with the steps, and tilts a touch into a turn: never more than about a degree. */
 const DASH_ROLL = THREE.MathUtils.degToRad(0.6);
 const DASH_TURN_ROLL = 0.035;
+/** ... and this share of the body's lean into a turn in the air, not down the sights: at most about a degree. */
+const AIR_TURN_ROLL = 0.06;
 
 /** The lowest the eye gets crouched, over the feet: a step's dip on the crouched walk (metres). */
 const LOW_EYE = 1;
@@ -408,10 +411,12 @@ export class PlayerMotion {
     return this.posing ? this.player?.motion.dash ?? 0 : 0;
   }
 
-  /** The camera's tilt in a peek, and with the steps of a run flat out (radians, for rotateZ). */
+  /** The camera's tilt in a peek, in a turn in the air, and with the steps of a run flat out (radians, for rotateZ). */
   get roll(): number {
-    const turn = this.posing ? this.player?.motion.sideLean ?? 0 : 0;
-    return -this.easing.lean * PEEK_ROLL + this.dash * (DASH_ROLL * this.gunBeat.side.value + DASH_TURN_ROLL * turn);
+    const motion = this.posing ? this.player?.motion : null;
+    const turn = motion?.sideLean ?? 0;
+    const air = (motion?.airLean ?? 0) * AIR_TURN_ROLL * (1 - this.easing.aim);
+    return -this.easing.lean * PEEK_ROLL + air + this.dash * (DASH_ROLL * this.gunBeat.side.value + DASH_TURN_ROLL * turn);
   }
 
   /**
@@ -463,7 +468,7 @@ export class PlayerMotion {
     findPeekRoom(view, volumes, frame.room);
   }
 
-  /** First person: where the steps have carried the gun from its place on the camera (right, up, forward, metres). */
+  /** First person: where the steps, or a throw off a ledge, have carried the gun from its place on the camera (right, up, forward, metres). */
   gunStep(out: THREE.Vector3): void {
     if (!this.posing) {
       out.set(0, 0, 0);
@@ -472,6 +477,9 @@ export class PlayerMotion {
     const { step, side } = this.gunBeat;
     const size = 1 + GUN_STEP.sprint * this.easing.sprint;
     out.set(-GUN_STEP.side * side.value, -GUN_STEP.up * step.value, -GUN_STEP.back * step.value).multiplyScalar(size);
+    const { thrown } = this.parkour.cue;
+    out.y -= GUN_HEAVE.down * thrown;
+    out.z -= GUN_HEAVE.back * thrown;
   }
 
   /**

@@ -45,6 +45,10 @@ const GUN_UP_IN = 0.063;
 const GUN_UP_OUT = 0.075;
 /** ... and on the aim at once when he fires. */
 const GUN_DOWN_TO_FIRE = 0.025;
+/** The push off a ledge lasts this long; half the time into it and out (seconds). */
+const THROWN_SECONDS = 0.16;
+const THROWN_IN = 0.035;
+const THROWN_OUT = 0.14;
 /** A kicked wall is under the foot this long, unless the leg is out before (seconds, metres from the hip). */
 const PUSH_SECONDS = 0.13;
 const PUSH_REACH = 0.8;
@@ -55,7 +59,7 @@ const TOUCH_SECONDS = 0.15;
 const FIRST_FOOT_UP = 0.48;
 const HIGHEST_FOOT = 0.56;
 /** About what it is while a wall comes nearer (m/s²). */
-const GRAVITY = 28;
+const GRAVITY = 25;
 /** A wall more to the side than this is met by the foot on that side. */
 const BESIDE = 0.4;
 /** The pull is over at this share of the rise: the gun comes back while the body stands up. */
@@ -81,6 +85,8 @@ const BACK_SECONDS = 0.17;
 const HURRY_BACK_SECONDS = 0.11;
 /** An empty hand goes back into the swing of a run, which may be all the way in front by then. */
 const FREE_BACK_SECONDS = 0.3;
+/** Thrown off a ledge both go straight ahead with him. */
+const THROWN_BACK_SECONDS = 0.13;
 /** The hand that lets go goes on with the block for a moment (seconds). */
 const DRIFT_SECONDS = 0.03;
 /** A hand has at least this long for every metre of its way: at its fastest it does about 10 cm in 1/60 s. */
@@ -168,6 +174,7 @@ export class Parkour {
   private readonly wallFoot = createEased();
   private readonly away = createEased();
   private readonly gunUp = createEased();
+  private readonly thrown = createEased();
   /** How much of the gun is on the aim, as `gunBusy` asks (0-1). */
   private readonly onAim = createEased();
   private view: MovementView | null = null;
@@ -205,9 +212,9 @@ export class Parkour {
   }
 
   reset(): void {
-    for (const one of [this.tuck, this.drop, this.climb, this.wallFoot, this.away, this.gunUp, this.onAim]) setEased(one, 0);
+    for (const one of [this.tuck, this.drop, this.climb, this.wallFoot, this.away, this.gunUp, this.thrown, this.onAim]) setEased(one, 0);
     const { cue, hand } = this;
-    cue.tuck = cue.drop = cue.climb = cue.wallFoot = cue.away = cue.gunUp = 0;
+    cue.tuck = cue.drop = cue.climb = cue.wallFoot = cue.away = cue.gunUp = cue.thrown = 0;
     hand.phase = "none";
     hand.t = 0;
     hand.spent = false;
@@ -244,9 +251,11 @@ export class Parkour {
     const seconds = up > this.gunUp.value ? GUN_UP_IN : lerp(GUN_UP_OUT, GUN_DOWN_TO_FIRE, gunBusy);
     cue.gunUp = easeTowards(this.gunUp, up, seconds, dt);
     easeTowards(this.onAim, gunBusy, gunBusy > this.onAim.value ? GUN_DOWN_TO_FIRE : GUN_UP_IN, dt);
+    const thrown = view.thrownS < THROWN_SECONDS;
+    cue.thrown = easeTowards(this.thrown, thrown ? 1 : 0, thrown ? THROWN_IN : THROWN_OUT, dt);
     this.planHand(view, handBusy, dt);
     this.stepRight(dt);
-    const moving = cue.tuck + cue.drop + cue.climb + cue.wallFoot + cue.away + cue.gunUp + this.hand.t + this.right.t;
+    const moving = cue.tuck + cue.drop + cue.climb + cue.wallFoot + cue.away + cue.gunUp + cue.thrown + this.hand.t + this.right.t;
     this.quiet = over.active || moving > 0.02 ? 0 : this.quiet + dt;
   }
 
@@ -422,6 +431,10 @@ export class Parkour {
     return (1 - this.cue.gunUp) ** 3;
   }
 
+  private get freeBackSeconds(): number {
+    return this.view!.thrownS < THROWN_SECONDS ? THROWN_BACK_SECONDS : FREE_BACK_SECONDS;
+  }
+
   /** Decides what the hand does; where it is comes with `placeLeftHand`. */
   private planHand(view: MovementView, busy: boolean, dt: number): void {
     const { hand, edge } = this;
@@ -539,7 +552,7 @@ export class Parkour {
       targets.leftQuat.copy(_quat);
     }
     if (hand.phase === "back" && hand.t === 1) {
-      const least = this.armsFree ? FREE_BACK_SECONDS * hand.from : 0;
+      const least = this.armsFree ? this.freeBackSeconds * hand.from : 0;
       hand.seconds = Math.max(hand.seconds, least, targets.leftWrist.distanceTo(_plant) * HAND_PACE * 1.2);
     }
     const bow = hand.phase === "reach" ? Math.sin(Math.PI * gone) : 0;
@@ -742,7 +755,7 @@ export class Parkour {
       this.rightPull = edge.pull;
       this.toBody(rightWrist, _shoulder, right.left);
     } else if (right.phase !== "back" && !pulls) {
-      this.letGo(right, smoothstep(right.t) * this.rightPull, FREE_BACK_SECONDS);
+      this.letGo(right, smoothstep(right.t) * this.rightPull, this.freeBackSeconds);
     }
     if (right.t === 0) return;
     const share = smoothstep(right.t);

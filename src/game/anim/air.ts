@@ -14,7 +14,7 @@ const DEG = Math.PI / 180;
 const { clamp, lerp } = THREE.MathUtils;
 
 /** The game's own jump leaves the ground this fast; a faster launch (a pad) draws the legs up no further. */
-const JUMP_SPEED = 7.8;
+const JUMP_SPEED = 7.35;
 /** The push is over at this share of the launch speed; the legs reach down between these speeds (m/s). */
 const PUSH_UNTIL = 0.3;
 const REACH_FROM = 0.5;

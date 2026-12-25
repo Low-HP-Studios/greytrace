@@ -42,9 +42,9 @@ export type HumanMotionInput = {
   firstPerson: boolean;
   /** 0 a gun with a stock, 1 a pistol. Already eased. */
   pistol: number;
-  /** Over cover, up a ledge, off a wall; its shares are eased by who fills it in. */
   /** 0..1, eased: 1 nothing in the hands. Its sprint is the run flat out. */
   empty: number;
+  /** Over cover, up a ledge, off a wall; its shares are eased by who fills it in. */
   parkour?: ParkourCue | null;
 };
 
@@ -151,7 +151,17 @@ const PUSH_LEAN = 0.32 * DEG;
 const MOST_PUSH_LEAN = 13 * DEG;
 const PUSH_SECONDS = 0.13;
 const STOP_SIT = 0.05;
-/** ... and rocks less with the step. */
+/**
+ * In the air the body leans into every change of its way, with a gun too: radians for each m/s
+ * it changes by, which fades in this time (seconds; on the ground sooner), at most so much, and
+ * half the time to get there. A key that turns the whole way does it in 0.05 s, the mouse slowly.
+ */
+const AIR_BANK = 2.6 * DEG;
+const AIR_BANK_SECONDS = 0.45;
+const GROUND_BANK_SECONDS = 0.08;
+const MOST_AIR_BANK = 20 * DEG;
+const BANK_IN_SECONDS = 0.07;
+/** With a pistol the chest rocks this much less with the step. */
 const PISTOL_CHEST_ROCK = 0.3;
 /**
  * The most the hips turn away from the chest, before the step's own turning adds
@@ -221,6 +231,10 @@ export class HumanMotion {
   private readonly pushSide = createEased();
   private readonly pushFront = createEased();
   private readonly lastVelocity = { x: 0, z: 0 };
+  /** The lean into a turn in the air: in the world, and as it is shown, to the left and ahead (radians). */
+  private readonly bank = { x: 0, z: 0 };
+  private readonly bankSide = createEased();
+  private readonly bankFront = createEased();
   private readonly swing: SwingInput = { phase: 0, way: 1, sideways: 0, walk: 0, dash: 0, crouch: 0, firstPerson: false };
   private readonly scratch = createHumanPose();
   private readonly gaitScratch: Gait = createGait();
@@ -290,6 +304,9 @@ export class HumanMotion {
     setEased(this.slideYaw, 0);
     setEased(this.pushSide, 0);
     setEased(this.pushFront, 0);
+    setEased(this.bankSide, 0);
+    setEased(this.bankFront, 0);
+    this.bank.x = this.bank.z = 0;
     this.dash = 0;
     this.wasPlanted.fill(false);
     this.lifted.fill(false);
@@ -321,7 +338,7 @@ export class HumanMotion {
     if (begins && was === "air") {
       this.landing.land(this.fall, mode === "move" ? Air.running(speed) : 0, input.crouch, input.firstPerson);
     }
-    this.stepPush(input, dt);
+    this.stepPush(input, was === "air" && mode === "air", dt);
     let changed = begins;
     this.beat.step = this.beat.side = 0;
     if (mode === "move") changed = this.goOn(input, speed, begins, was, dt);
@@ -365,8 +382,8 @@ export class HumanMotion {
   }
 
   /** The lean that goes with a push off the ground. */
-  private stepPush(input: HumanMotionInput, dt: number): void {
-    const { pushSide, pushFront, lastVelocity } = this;
+  private stepPush(input: HumanMotionInput, flies: boolean, dt: number): void {
+    const { pushSide, pushFront, lastVelocity, bank } = this;
     const sin = Math.sin(input.aimYaw);
     const cos = Math.cos(input.aimYaw);
     // In the world: a turn of the view alone is no push.
@@ -384,11 +401,27 @@ export class HumanMotion {
       side *= lean;
       front *= lean;
     }
+    // What a wall or an edge does to his way has poses of its own.
+    const { parkour } = input;
+    if (flies && !(parkour && parkour.tuck + parkour.climb + parkour.wallFoot + parkour.away + parkour.thrown > 0.02)) {
+      bank.x += (x - lastVelocity.x) * AIR_BANK;
+      bank.z += (z - lastVelocity.z) * AIR_BANK;
+      const size = Math.hypot(bank.x, bank.z);
+      if (size > MOST_AIR_BANK) {
+        bank.x *= MOST_AIR_BANK / size;
+        bank.z *= MOST_AIR_BANK / size;
+      }
+    }
+    const kept = Math.exp(-dt / (flies ? AIR_BANK_SECONDS : GROUND_BANK_SECONDS));
+    bank.x *= kept;
+    bank.z *= kept;
     lastVelocity.x = x;
     lastVelocity.z = z;
     if (this.fresh) return;
     easeTowards(pushSide, side, PUSH_SECONDS, dt);
     easeTowards(pushFront, front, PUSH_SECONDS, dt);
+    easeTowards(this.bankSide, bank.z * sin - bank.x * cos, BANK_IN_SECONDS, dt);
+    easeTowards(this.bankFront, -bank.x * sin - bank.z * cos, BANK_IN_SECONDS, dt);
   }
 
   /** How far the body leans into a turn, to the left (radians). */
@@ -396,7 +429,18 @@ export class HumanMotion {
     return this.pushSide.value;
   }
 
-  private leanIntoPush(pose: HumanPose, empty: number): void {
+  /** The same for a turn in the air. */
+  get airLean(): number {
+    return this.bankSide.value;
+  }
+
+  private leanIntoPush(pose: HumanPose, empty: number, pistol: number): void {
+    const airSide = this.bankSide.value;
+    const airFront = this.bankFront.value;
+    pose.hips.side += airSide * 0.8;
+    pose.hips.front += airFront * 0.8;
+    pose.chest.side += airSide * lerp(1, PISTOL_FOLD, pistol);
+    pose.chest.front += airFront * lerp(1, PISTOL_FOLD, pistol);
     if (empty <= 0) return;
     const side = this.pushSide.value * empty;
     const front = this.pushFront.value * empty;
@@ -651,7 +695,7 @@ export class HumanMotion {
     pose.chest.front = lerp(lerp(STAND.chestLean, EASY.chestLean, empty), CROUCH.chestLean, down) - 1.4 * DEG * breath * calm + dip * 5 * DEG;
     pose.head.x = 0.007 * shift * calm;
     pose.head.z = HEAD_Z + 0.0015 * drift;
-    this.leanIntoPush(pose, empty);
+    this.leanIntoPush(pose, empty, pistol);
     upperBody(input, pose);
     pose.gun.turn.front += 0.25 * DEG * breath * calm;
     pose.gun.turn.yaw += 0.2 * DEG * drift * calm;
@@ -780,7 +824,7 @@ export class HumanMotion {
     gaitTrunk(gait, this.heading, phase, pose);
     pose.hipHeight += this.hipHeight(gait.hipHeight) + this.rise - this.sink;
     pose.head.z += HEAD_Z;
-    this.leanIntoPush(pose, this.input!.empty);
+    this.leanIntoPush(pose, this.input!.empty, this.input!.pistol);
     upperBody(this.input!, pose);
   }
 

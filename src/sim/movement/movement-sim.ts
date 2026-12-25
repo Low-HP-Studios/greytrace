@@ -84,6 +84,8 @@ export type MovementView = {
   };
   /** The last kick: since when (seconds, large if never), the place on the face and the way out of it. */
   kick: { ageS: number; x: number; z: number; nx: number; nz: number };
+  /** Since the last throw off a ledge (seconds, large if never). */
+  thrownS: number;
   over: {
     active: boolean;
     /** 0 to 1 while the feet rise, 1 on the way on. */
@@ -118,6 +120,7 @@ const createView = (): MovementView => ({
     edge: { left: 0, right: 0, depth: 0 },
   },
   kick: { ageS: 1e9, x: 0, z: 0, nx: 0, nz: 0 },
+  thrownS: 1e9,
   over: {
     active: false, rise: 0, riseS: 0, height: 0, onto: false, yaw: 0, handX: 0, handY: 0, handZ: 0, nx: 0, nz: 0,
     edge: { left: 0, right: 0, depth: 0 }, floorY: 0,
@@ -411,6 +414,7 @@ export class MovementSim {
 
     this.fillWall();
     this.fillKick();
+    view.thrownS = Math.min(1e9, state.t - state.thrownAt);
     const { over } = state;
     view.over.active = mode === "over";
     view.over.rise = view.over.active ? Math.min(1, (state.t - over.at) / over.riseS) : 0;
