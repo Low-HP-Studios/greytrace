@@ -20,7 +20,7 @@ export function ImportsTab({
     <div className="menu-sections">
       <MenuSection
         title="Settings profile"
-        blurb="Copy the current profile or import one from JSON."
+        blurb="All your settings as text. Copy it to keep it or share it, or paste one below and import it."
       >
         <div className="settings-json-actions">
           <button
@@ -30,18 +30,18 @@ export function ImportsTab({
               void handleCopySettingsProfile();
             }}
           >
-            Copy Current Profile
+            Copy current profile
           </button>
           <button
             type="button"
             className="btn btn-ghost"
             onClick={() => setSettingsImportDraft(settingsProfileJson)}
           >
-            Load Current to Import Box
+            Put current profile in the import box
           </button>
         </div>
         <div className="settings-json-block">
-          <div className="field-label">Current Profile</div>
+          <div className="field-label">Current profile</div>
           <textarea
             className="settings-json-textarea"
             readOnly
@@ -49,13 +49,13 @@ export function ImportsTab({
           />
         </div>
         <div className="settings-json-block">
-          <div className="field-label">Import Profile JSON</div>
+          <div className="field-label">Profile to import</div>
           <textarea
             className="settings-json-textarea"
             value={settingsImportDraft}
             onChange={(event) =>
               setSettingsImportDraft(event.target.value)}
-            placeholder="Paste settings JSON here"
+            placeholder="Paste a settings profile here"
           />
         </div>
         <div className="settings-chip-wrap">
@@ -64,7 +64,7 @@ export function ImportsTab({
             className="btn"
             onClick={handleImportSettingsProfile}
           >
-            Import Profile
+            Import profile
           </button>
         </div>
       </MenuSection>

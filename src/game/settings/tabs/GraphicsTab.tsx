@@ -122,10 +122,10 @@ export function GraphicsTab({
       </MenuSection>
       <MenuSection
         title="Visibility"
-        blurb="Pick the target colour you spot fastest. Purple or blue can help if red is hard for you to see."
+        blurb="Pick the target color you spot fastest. Purple or blue can help if red is hard for you to see."
       >
         <ChoiceRow
-          label="Target colour"
+          label="Target color"
           hint="Clothing of the range targets and bots"
           value={settings.targetColor}
           options={TARGET_COLOR_OPTIONS}

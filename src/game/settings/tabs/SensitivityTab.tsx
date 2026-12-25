@@ -81,7 +81,7 @@ export function SensitivityTab({
             }))}
         />
         <RangeField
-          label="Vertical Multiplier"
+          label="Vertical multiplier"
           hint="Adjust vertical mouse speed without changing horizontal aim."
           value={settings.sensitivity.vertical}
           min={0.3}

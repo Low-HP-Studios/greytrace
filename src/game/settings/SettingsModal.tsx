@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FullscreenButton } from "../menu/FullscreenButton";
 import { menuTitle } from "../settings-labels";
+import { findKeyConflicts } from "./key-conflicts";
 import { MENU_TABS, type BindingKey } from "./settings-constants";
 import { AudioTab } from "./tabs/AudioTab";
 import { ControlsTab } from "./tabs/ControlsTab";
@@ -62,6 +63,7 @@ export function SettingsModal({
   } = saved;
   const [bindingCapture, setBindingCapture] = useState<BindingKey | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLElement | null>(null);
   const wasResumingRef = useRef(false);
 
   useEffect(() => {
@@ -115,17 +117,12 @@ export function SettingsModal({
     return () => window.removeEventListener("keydown", onCaptureKey, true);
   }, [bindingCapture, setSettings]);
 
-  const duplicateBindingCodes = useMemo(() => {
-    const codeCounts = new Map<string, number>();
-    for (const code of Object.values(settings.keybinds)) {
-      codeCounts.set(code, (codeCounts.get(code) ?? 0) + 1);
-    }
-    return new Set(
-      [...codeCounts.entries()].filter(([, count]) => count > 1).map(([code]) =>
-        code
-      ),
-    );
-  }, [settings.keybinds]);
+  const keyConflicts = useMemo(() => findKeyConflicts(settings.keybinds), [settings.keybinds]);
+
+  // Every tab opens at its top, not where the one before was left.
+  useLayoutEffect(() => {
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+  }, [menuTab]);
 
   return (
     <div
@@ -292,6 +289,7 @@ export function SettingsModal({
           </header>
           <section
             id="gt-settings-panel"
+            ref={contentRef}
             role="tabpanel"
             aria-labelledby={`gt-settings-tab-${menuTab}`}
             className="gt-settings-content"
@@ -331,7 +329,7 @@ export function SettingsModal({
                 <ControlsTab
                   settings={settings}
                   setSettings={setSettings}
-                  duplicateBindingCodes={duplicateBindingCodes}
+                  keyConflicts={keyConflicts}
                   bindingCapture={bindingCapture}
                   setBindingCapture={setBindingCapture}
                 />
