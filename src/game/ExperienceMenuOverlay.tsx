@@ -232,12 +232,12 @@ function CareerPanel() {
       <header className="gt-page-head">
         <h1 id="gt-career-title" className="gt-display gt-page-title">Career</h1>
         <p className="gt-page-copy">
-          Session history is not recorded yet. Once it is, your accuracy,
-          time to kill and best course runs will collect here.
+          Your results are not saved yet. Once they are, you will find your
+          accuracy, headshot rate and time to kill here.
         </p>
       </header>
       <div className="gt-career-grid" aria-hidden="true">
-        {["Accuracy", "Headshot rate", "Time to kill", "Best course run"].map((label) => (
+        {["Accuracy", "Headshot rate", "Time to kill", "Shots fired"].map((label) => (
           <div key={label} className="gt-career-cell">
             <span className="gt-career-label">{label}</span>
             <span className="gt-display gt-career-value">--</span>

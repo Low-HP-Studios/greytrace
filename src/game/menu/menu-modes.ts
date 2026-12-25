@@ -48,7 +48,7 @@ export const MENU_MODES: readonly MenuMode[] = [
   {
     id: "movement-lab",
     name: "Movement lab",
-    summary: "Sixteen stations that teach one move each, from the first sprint to the wall bounce, and a timed course at the end.",
+    summary: "Stations that teach one move each, from the first sprint to the wall bounce, and a course against the clock.",
     focus: ["Slides", "Bounces", "Timed run"],
     mapId: "lab",
     // For testing, not for the live site: dev server or ?internal only.
