@@ -2813,6 +2813,7 @@ export const GameplayRuntime = forwardRef<
       }
       gunfire.fire(shot, debugShot || firstPerson ? shot.origin : playerMotion.eyeSpot, shotMuzzle, camera);
     }
+    gunfire.holdTrails(displayedGun && playerChar?.visible ? characterMuzzleRef.current : null, camera, nowMs);
     gunfire.step(nowMs);
 
     const worldState = weapon.getWorldState();
