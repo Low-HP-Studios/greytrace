@@ -161,6 +161,19 @@ test("the plates open with the magazine out and are shut before the handle is wo
   }
 });
 
+test("the gun on the back shows its own rounds, whatever the one in the hands does", () => {
+  for (const { look } of looks) {
+    const { motion } = createMotion(look);
+    const frame = createReloadFrame();
+    motion.sling(0.25);
+    motion.step(0, frame, 1, false, 0);
+    assert.deepEqual([motion.probe().slung, motion.probe().full], [0.25, 1]);
+    motion.sling(0);
+    motion.show();
+    assert.equal(motion.probe().slung, 0);
+  }
+});
+
 test("a reload that is cut shuts the plates in 90 ms, and a still step changes nothing", () => {
   const look = getGunLook("forge", "strake");
   const { kind, need } = plansOf("forge")[0];

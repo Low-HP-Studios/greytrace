@@ -485,11 +485,11 @@
 }
 
 /* A collection shows the whole gun, in the same row. */
-.gt-rack-tiles:has([data-finish='strake']) {
+.gt-rack-tiles:has(.is-wide) {
   grid-template-columns: repeat(9, 1fr);
 }
 
-.gt-rack-tile[data-finish='strake'] {
+.gt-rack-tile.is-wide {
   grid-column: span 2;
 }
 

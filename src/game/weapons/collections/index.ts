@@ -41,6 +41,8 @@ export type LookInspect = {
 export type GunLook = {
   /** The finish it is chosen by. */
   finish: FinishId;
+  /** What is new on this gun, for the Guns page: not every gun of a collection has the same. */
+  line: string;
   model: string;
   /** Folder of its sounds; null: the gun's own. */
   sounds: string | null;
@@ -61,6 +63,9 @@ export const COLLECTIONS: Partial<Record<FinishId, Partial<Record<WeaponId, GunL
 export function getGunLook(id: WeaponId, finish: FinishId): GunLook | null {
   return COLLECTIONS[finish]?.[id] ?? null;
 }
+
+/** A collection shows the whole gun in the menus, on a tile of twice the width. */
+export const isCollection = (finish: FinishId): boolean => COLLECTIONS[finish] !== undefined;
 
 /** Names the model a gun is drawn with: paint does not change it, a collection does. */
 export const getModelKey = (id: WeaponId, finish: FinishId): string => getGunLook(id, finish) ? `${id}|${finish}` : id;

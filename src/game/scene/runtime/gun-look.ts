@@ -111,6 +111,7 @@ export class GunLookMotion {
   /** What is to be heard in this frame, or null. */
   cue: LookCue | null = null;
   private readonly held: LightUniforms;
+  private readonly slung: LightUniforms;
   private readonly plates: Plate[];
   private readonly inner: THREE.Object3D[] = [];
   private open = 0;
@@ -121,10 +122,10 @@ export class GunLookMotion {
   /** After the held gun has its view-model materials and the back one its own. */
   constructor(readonly look: GunLook, hand: THREE.Object3D, back: THREE.Object3D) {
     this.held = newUniforms(look);
-    const onTheBack = newUniforms(look);
-    onTheBack.uLevel.value = ON_THE_BACK;
+    this.slung = newUniforms(look);
+    this.slung.uLevel.value = ON_THE_BACK;
     lightUp(hand, this.held, true);
-    lightUp(back, onTheBack, false);
+    lightUp(back, this.slung, false);
     for (const root of [hand, back]) {
       root.traverse((object) => {
         if (object.name !== INNER_LIGHT) return;
@@ -192,6 +193,11 @@ export class GunLookMotion {
     this.setOpen(open);
   }
 
+  /** Once a frame, whether it is in the hands or not: the line of the gun on the back or thigh. `rounds` as in `step`. */
+  sling(rounds: number) {
+    this.slung.uFull.value = rounds;
+  }
+
   /** For a menu that shows the gun: the line and the plates as they are told. */
   show({ full = 1, open = 0 }: { full?: number; open?: number } = {}) {
     this.held.uFull.value = full;
@@ -214,7 +220,7 @@ export class GunLookMotion {
   probe() {
     const { uFull, uPulse, uLevel } = this.held;
     return {
-      finish: this.look.finish, open: this.open, full: uFull.value, pulse: uPulse.value, level: uLevel.value,
+      finish: this.look.finish, slung: this.slung.uFull.value, open: this.open, full: uFull.value, pulse: uPulse.value, level: uLevel.value,
       plates: this.plates.map(({ nodes }) => nodes.map(([node]) => [node.rotation.x, node.position.x])),
     };
   }

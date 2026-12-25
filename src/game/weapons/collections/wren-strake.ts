@@ -3,6 +3,7 @@ import type { GunLook } from "./index";
 /** No plates that open: its slide carries them, and the line fills as the slide runs home. */
 export const wrenStrake: GunLook = {
   finish: "strake",
+  line: "New plates and sounds, and a light that shows the rounds. Shoots exactly like the normal gun.",
   model: "/assets/weapons/strake/gt_wpn_wren_strake.glb",
   sounds: "/assets/audio/weapons/wren-strake/",
   // From the rear of the slide.

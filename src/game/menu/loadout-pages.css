@@ -383,12 +383,12 @@
 }
 
 /* A collection (weapons/collections/) shows the whole gun. */
-.gt-tile[data-option='strake'] {
+.gt-tile.is-wide {
   grid-column: span 2;
   grid-template-rows: 1fr auto;
 }
 
-.gt-tile[data-option='strake'] i {
+.gt-tile.is-wide i {
   aspect-ratio: auto;
   height: 100%;
 }

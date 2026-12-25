@@ -12,7 +12,7 @@ import {
   type WeaponLoadout,
   withLoadoutFinish,
 } from "../weapons/catalog";
-import { getFinishChoices } from "../weapons/collections";
+import { getFinishChoices, getGunLook, isCollection } from "../weapons/collections";
 import { type FinishId, getFinish } from "../weapons/finishes/catalog";
 import { damageAt, farDistance } from "../weapons/gun-rules";
 import { getLoadoutSight, getSightChoices, SIGHT_NAMES, type SightId, withLoadoutSight } from "../weapons/sight-choice";
@@ -171,11 +171,12 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
           kind="finish"
           options={getFinishChoices(id)}
           current={finish}
+          isWide={(entry) => isCollection(entry.id)}
           getStyle={(entry) => getSwatchBackground(id, entry.id)}
           onPick={(entry) => onLoadoutChange(withLoadoutFinish(loadout, id, entry.id))}
           onLook={(entry) => setLook(entry ? { finish: entry.id } : {})}
         >
-          <p className="gt-pages-line">{getFinish(shownFinish).description}</p>
+          <p className="gt-pages-line">{getGunLook(id, shownFinish)?.line ?? getFinish(shownFinish).description}</p>
         </Tiles>
         {sights.length > 0
           ? (

@@ -220,7 +220,7 @@ export const COLLECTION_FINISHES: readonly WeaponFinish[] = [
   {
     id: "strake",
     name: "Strake",
-    description: "New plates, sounds and reload. Shoots exactly like the normal gun.",
+    description: "Another shape, with sounds of its own. Shoots exactly like the normal gun.",
     zones: {
       optic: { pattern: "coat", base: "#1b6066", roughness: 0.36, metalness: 0.7, wear: 0.1 },
     },

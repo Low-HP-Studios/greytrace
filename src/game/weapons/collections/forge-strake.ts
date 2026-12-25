@@ -10,6 +10,7 @@ const ALONG = held(-8, 20, 40, -0.03, 0.03, -0.035);
 
 export const forgeStrake: GunLook = {
   finish: "strake",
+  line: "New plates, sounds and reload. Shoots exactly like the normal gun.",
   model: "/assets/weapons/strake/gt_wpn_forge_strake.glb",
   sounds: "/assets/audio/weapons/forge-strake/",
   light: { from: -0.012, to: 0.512 },

@@ -69,14 +69,15 @@ export function Choices<T extends Option>({ getIcon, ...choice }: ChoiceProps<T>
 /**
  * Small pictures to choose from. `kind` gives their size and number in a row. Colors have no room for
  * names: the chosen one stands beside the heading. `idle`: none of them counts now; `disabled`: and picking
- * one would change nothing.
+ * one would change nothing. `isWide`: a tile that takes the place of two.
  */
-export function Tiles<T extends Option>({ kind, idle = false, disabled = false, note, getStyle, children, ...choice }: ChoiceProps<T> & {
+export function Tiles<T extends Option>({ kind, idle = false, disabled = false, note, isWide, getStyle, children, ...choice }: ChoiceProps<T> & {
   kind: "finish" | "outfit" | "cloth" | "color" | "hair" | "hair-color";
   idle?: boolean;
   disabled?: boolean;
   /** A few words beside the heading. */
   note?: string | null;
+  isWide?: (option: T) => boolean;
   getStyle: (option: T) => CSSProperties | undefined;
   children?: ReactNode;
 }) {
@@ -93,7 +94,7 @@ export function Tiles<T extends Option>({ kind, idle = false, disabled = false, 
         {choice.options.map((option) => (
           <button
             key={option.id}
-            className={`gt-tile${!idle && !disabled && option.id === choice.current ? " is-on" : ""}`}
+            className={`gt-tile${isWide?.(option) ? " is-wide" : ""}${!idle && !disabled && option.id === choice.current ? " is-on" : ""}`}
             aria-label={option.name}
             title={named ? undefined : option.name}
             {...getOptionProps(option, choice, idle || disabled, disabled)}

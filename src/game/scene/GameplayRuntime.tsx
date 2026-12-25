@@ -43,6 +43,7 @@ import {
   type SniperRechamberState,
   type WeaponKind,
   type WeaponSlotId,
+  type WeaponSlotState,
   type WeaponShotEvent,
   WeaponSystem,
   type WeaponSwitchState,
@@ -356,6 +357,9 @@ function turnTorso(axis: THREE.Vector3, angle: number) {
 }
 /** Easing (1/s) of the ready pose and the aim follow on the torso. */
 const TORSO_BLEND_RATE = 14;
+
+/** How full a gun's magazine is, 0 to 1. */
+const fullness = ({ magAmmo, maxMagAmmo }: WeaponSlotState) => Math.min(1, magAmmo / Math.max(1, maxMagAmmo));
 
 /** Pistol-stance guns ride the thigh holster when the body has one; the rest sling on the back. */
 function holstersOnThigh(gun: LoadedGun | null, thighAttach: BackWeaponPose | null): boolean {
@@ -2601,10 +2605,11 @@ export const GameplayRuntime = forwardRef<
     // The plates and the light of a collection.
     if (displayedGun?.lookMotion) {
       const { id, lookMotion } = displayedGun;
-      const { magAmmo } = postUpdateLoadout[stanceSlot ?? "slotA"];
-      lookMotion.step(nowMs, reloadFrame, Math.min(1, magAmmo / getWeapon(id).magazine), shots.length > 0, controller.getAdsLerp());
+      lookMotion.step(nowMs, reloadFrame, fullness(postUpdateLoadout[stanceSlot ?? "slotA"]), shots.length > 0, controller.getAdsLerp());
       if (lookMotion.cue) audio.playReloadCue(id, lookMotion.cue);
     }
+    gunsRef.current.slotA?.lookMotion?.sling(fullness(postUpdateLoadout.slotA));
+    gunsRef.current.slotB?.lookMotion?.sling(fullness(postUpdateLoadout.slotB));
 
     // A shot ends an inspect and leaves from where the muzzle would be without it.
     const inspectShot = shots.length > 0 && reloadFrame.active && reloadFrame.kind === "inspect" && !!characterMuzzleRef.current;
