@@ -10,12 +10,12 @@ import { MOVE } from "../sim/movement/tuning";
 /** How the view answers to a crouch, a landing and a slide. */
 export const VIEW_TUNING = {
   /** Crouching with the motion New: time to about halfway (seconds). */
-  crouchDownS: 0.13,
-  crouchUpS: 0.16,
-  /** Landing dip: metres per m/s of impact speed, capped. Dips and recovers in ~0.3 s. */
-  landDipPerMps: 0.011,
-  landDipMax: 0.085,
-  landDipPeakS: 0.07,
+  crouchDownS: 0.1,
+  crouchUpS: 0.12,
+  /** Landing dip: metres per m/s of impact speed, capped. Dips and recovers in ~0.2 s. */
+  landDipPerMps: 0.0066,
+  landDipMax: 0.051,
+  landDipPeakS: 0.045,
   /** Impacts slower than this give no dip (small steps). */
   landDipMinImpact: 2.5,
   /**
@@ -24,7 +24,7 @@ export const VIEW_TUNING = {
    * so the first-person body is not lifted off the ground to meet the camera.
    */
   slideCameraDrop: 0.27,
-  slideCameraRollDeg: 3.2,
+  slideCameraRollDeg: 1.8,
   /** Slide FOV bump (degrees), off while aiming. */
   slideFovBump: 2,
 } as const;

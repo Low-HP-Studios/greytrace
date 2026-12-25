@@ -568,6 +568,41 @@ export function solveArmIK(
   return Math.max(0, distance - clamped);
 }
 
+/**
+ * Turns an arm by its joints, with no target to reach: both bones along `upperDir` and
+ * `foreDir`, the elbow about `hinge` (square to both, world directions), the hand to
+ * `handQuat`, laid over the pose on the bones by `share`. As with `solveArmIK`, half of
+ * the hand's twist rolls the forearm.
+ */
+export function turnArm(
+  chain: ArmChain,
+  upperDir: THREE.Vector3,
+  foreDir: THREE.Vector3,
+  hinge: THREE.Vector3,
+  handQuat: THREE.Quaternion,
+  share: number,
+): void {
+  const { upper, fore, hand } = chain;
+  if (!(share > 1e-4)) return;
+  fore.matrixWorld.decompose(_tmpPos, _foreNow, _tmpScale);
+  _third.crossVectors(upperDir, hinge);
+  _upperQuat.setFromRotationMatrix(_basis.makeBasis(upperDir, hinge, _third).multiply(chain.upperBasisT));
+  _third.crossVectors(foreDir, hinge);
+  _foreQuat.setFromRotationMatrix(_basis.makeBasis(foreDir, hinge, _third).multiply(chain.foreBasisT));
+  _relQuat.copy(_foreQuat).invert();
+  _foreNow.premultiply(_relQuat);
+  _relQuat.multiply(handQuat);
+  const roll = forearmRoll(chain, axisTwist(_relQuat, chain.foreAxis), axisTwist(_foreNow, chain.foreAxis));
+  _foreQuat.multiply(_twistQuat.setFromAxisAngle(chain.foreAxis, roll));
+  if (upper.parent) upper.parent.matrixWorld.decompose(_tmpPos, _parentQuat, _tmpScale);
+  else _parentQuat.identity();
+  const w = Math.min(1, share);
+  upper.quaternion.slerp(_parentQuat.invert().multiply(_upperQuat), w);
+  fore.quaternion.slerp(_upperQuat.invert().multiply(_foreQuat), w);
+  hand.quaternion.slerp(_foreQuat.invert().multiply(handQuat), w);
+  upper.updateMatrixWorld(true);
+}
+
 // ── Diagnostics (dev only, see ik-debug.ts) ──
 
 export type ArmMeasure = {

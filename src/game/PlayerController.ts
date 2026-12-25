@@ -190,9 +190,6 @@ const CROUCH_TRANSITION_SPEED = 14;
 const TPP_CROUCH_CAMERA_TRANSITION_SPEED = 12;
 const TPP_CROUCH_CAMERA_ACTIVATION_THRESHOLD = 0.98;
 const SLIDE_CAMERA_DIP_TPP = 0.12;
-const SLIDE_CAMERA_DIP_FPP = VIEW_TUNING.slideCameraDrop;
-const SLIDE_CAMERA_ROLL = THREE.MathUtils.degToRad(VIEW_TUNING.slideCameraRollDeg);
-const SLIDE_FOV_BUMP = VIEW_TUNING.slideFovBump;
 const BODY_YAW_DAMP = 14;
 const RUN_BODY_YAW_DAMP = 24;
 const RUN_TRANSITION_BODY_YAW_DAMP = 16;
@@ -500,6 +497,8 @@ export function usePlayerController({
         actionProgress: movementActionRef.current.progress,
         walkToggled: walkToggledRef.current,
         yaw: yawRef.current,
+        pitch: pitchRef.current,
+        kickScale: mover.recoil.scale,
         punchPitch: recoilPitchRef.current,
         punchYaw: recoilYawRef.current,
         cameraY: camera.position.y,
@@ -898,6 +897,7 @@ export function usePlayerController({
     positionRef.current.set(view.x, view.y, view.z);
     velocityRef.current.set(view.vx, view.vz).multiplyScalar(paused ? 0 : 1);
     planarSpeedRef.current = paused ? 0 : view.speed;
+    mover.stepRecoil(planarSpeedRef.current, adsLerpRef.current, delta);
     verticalVelocityRef.current = view.vy;
     groundedRef.current = view.grounded;
     crouchedRef.current = view.crouched;
@@ -1007,8 +1007,7 @@ export function usePlayerController({
     }
 
     // Our own motion turns the hips and feet itself: the body stands on the aim.
-    const motionKnows = (motion.armed() || motion.parkour.active) && cameraEnabledRef.current;
-    if (motion.canPose(motionKnows)) {
+    if (motion.canPose(cameraEnabledRef.current)) {
       targetBodyYawRef.current = yawRef.current;
       bodyYawRef.current = yawRef.current;
       headYawOffsetRef.current = 0;
@@ -1052,7 +1051,7 @@ export function usePlayerController({
       TPP_CROUCH_LOOK_HEIGHT_OFFSET * crouchCameraLerpRef.current;
     const slideCurve = resolveSlideCameraBlend(slideState);
     const slideCameraBlend = motion.enabled ? motion.slideView(slideState.phase, slideCurve, goingOver, delta) : slideCurve;
-    const slideFppDip = SLIDE_CAMERA_DIP_FPP * (motion.enabled ? motion.slideDip : slideCameraBlend);
+    const slideFppDip = VIEW_TUNING.slideCameraDrop * (motion.enabled ? motion.slideDip : slideCameraBlend);
     const slideTppDip = SLIDE_CAMERA_DIP_TPP * slideCameraBlend;
     // Landing: a short dip that eases back up.
     const landingDip = mover.landingDip(nowMs);
@@ -1161,7 +1160,7 @@ export function usePlayerController({
       frame.eyeSoft = eyeSoft;
       frame.moves = view;
       motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, delta);
-      motion.step(motionKnows, delta);
+      motion.step(cameraEnabledRef.current, delta);
     }
 
     const armLenAdsTarget =
@@ -1280,7 +1279,7 @@ export function usePlayerController({
       if ('isPerspectiveCamera' in camera && camera.isPerspectiveCamera) {
         hipFovRef.current = THREE.MathUtils.damp(
           hipFovRef.current,
-          fovRef.current + (adsRef.current ? 0 : SLIDE_FOV_BUMP * slideCameraBlend),
+          fovRef.current + (adsRef.current ? 0 : VIEW_TUNING.slideFovBump * slideCameraBlend),
           14,
           delta,
         );
@@ -1300,20 +1299,18 @@ export function usePlayerController({
       const lookAt = tempLookAtRef.current;
       lookAt.copy(camera.position).addScaledVector(aimDir, AIM_LOOK_DISTANCE);
       camera.lookAt(lookAt);
-      if (Math.abs(leanT) > 0.001 && viewT > 0.95) {
-        camera.rotateZ(motion.enabled ? motion.roll : -leanT * LEAN_CAMERA_TILT);
-      }
+      if (viewT > 0.95) camera.rotateZ(motion.enabled ? motion.roll : -leanT * LEAN_CAMERA_TILT);
       // A slight roll into the slide, first person only.
       if (slideCameraBlend > 0.001 && viewT > 0.5) {
         // Never through a magnified sight.
         const steady = sightZoomRef.current >= 2 ? 1 - adsT : 1;
-        camera.rotateZ(SLIDE_CAMERA_ROLL * slideCameraBlend * (viewT - 0.5) * 2 * steady);
+        camera.rotateZ(THREE.MathUtils.DEG2RAD * VIEW_TUNING.slideCameraRollDeg * slideCameraBlend * (viewT - 0.5) * 2 * steady);
       }
     } else if ('isPerspectiveCamera' in camera && camera.isPerspectiveCamera) {
       const perspectiveCamera = camera as THREE.PerspectiveCamera;
       const nextFov = THREE.MathUtils.damp(
         perspectiveCamera.fov,
-        fovRef.current + SLIDE_FOV_BUMP * slideCameraBlend,
+        fovRef.current + VIEW_TUNING.slideFovBump * slideCameraBlend,
         14,
         delta,
       );
@@ -1337,7 +1334,7 @@ export function usePlayerController({
       // Recoil moves the real aim point (the crosshair climbs and the player
       // pulls down against it), eased in over a few frames, plus a small
       // visual punch; see recoil-spring.ts.
-      recoilSpringRef.current!.addKick(kick, gameNow());
+      recoilSpringRef.current!.addKick(kick, gameNow(), mover.recoil.scale);
     },
     alignBodyToAim: (durationMs = SHOOT_ALIGN_WINDOW_MS) => {
       shootAlignUntilRef.current = Math.max(

@@ -66,6 +66,7 @@ export class LabPlayer {
     sim.settings.walk = command.tier === "walk";
     sim.settings.aim = command.aiming;
     sim.settings.peek = command.lean !== 0;
+    sim.settings.freeHands = command.empty;
     this.floor.y = command.ground;
     this.nowMs += ms;
     const view = sim.advance(this.nowMs, command.aimYaw);

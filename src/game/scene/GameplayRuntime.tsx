@@ -151,6 +151,7 @@ import {
 } from "./runtime/weapon-stance";
 import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
 import { beginIkCorrections } from "./runtime/ik-corrections";
+import { ClassicArms } from "./runtime/classic-arms";
 import { GripFingers } from "./runtime/grip-fingers";
 import { isShoulderedStance } from "../weapons/stances";
 import { SightWindow } from "./runtime/sight-glass";
@@ -302,6 +303,8 @@ const STANCE_BLEND_RATE = 10;
 /** First person sprint carry blend rate (1/s). */
 const FP_SPRINT_BLEND_RATE = 6;
 const ARM_IK_BLEND_RATE = 14;
+/** At a wall the gun goes up beside the shoulder: not for this long after a shot. */
+const GUN_STAYS_DOWN_MS = 350;
 /** The pistol stays at eye line this long after a shot. */
 const PISTOL_AIM_HOLD_MS = 900;
 /** The trigger finger stays on the trigger this long after a shot (no on/off between taps). */
@@ -321,6 +324,7 @@ const _stancePlacement: WeaponStancePlacement = {
   chestQuaternion: null,
   holster: null,
   firstPersonSprint: 0,
+  step: new THREE.Vector3(),
 };
 const _pistolPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _chestFramePos = new THREE.Vector3();
@@ -608,6 +612,7 @@ export const GameplayRuntime = forwardRef<
   const thighHolsterAttachRef = useRef<BackWeaponPose | null>(null);
   const stanceSkeletonRef = useRef<StanceSkeleton | null>(null);
   const gripFingersRef = useRef<GripFingers | null>(null);
+  const classicArmsRef = useRef<ClassicArms | null>(null);
   // Smoothed stance blends: pistol aim and sprint, the pistol's chest
   // twist correction, and the arm IK weights.
   const stanceBlendRef = useRef({
@@ -895,6 +900,7 @@ export const GameplayRuntime = forwardRef<
       : null;
     stanceSkeletonRef.current = stanceSkeleton;
     gripFingersRef.current = stanceSkeleton && new GripFingers(characterModel, stanceSkeleton.grips);
+    classicArmsRef.current = stanceSkeleton && new ClassicArms(characterModel, stanceSkeleton);
     thighHolsterAttachRef.current = stanceSkeleton?.thigh
       ? createThighHolsterAttach(characterModel, stanceSkeleton.thigh)
       : null;
@@ -1048,10 +1054,6 @@ export const GameplayRuntime = forwardRef<
   const handleGetWeaponEquipped = useCallback(() => {
     return weaponRef.current.isEquipped();
   }, []);
-
-  useEffect(() => {
-    playerMotion.armed = () => weaponRef.current.isArmed();
-  }, [playerMotion]);
 
   const handleGetActiveWeapon = useCallback(() => {
     return weaponRef.current.getActiveWeapon();
@@ -2265,7 +2267,9 @@ export const GameplayRuntime = forwardRef<
     const pistolHeld = stanceGun !== null && !isShoulderedStance(stanceGun.stance);
     stanceBlend.pistolHeld = pistolHeld;
     playerMotion.pistol = pistolHeld;
-    playerMotion.gunBusy = Math.max(controller.getAdsLerp(), fireInputHeld ? 1 : 0);
+    playerMotion.empty = stanceGun === null;
+    const firing = fireInputHeld || nowMs - stanceBlend.lastShotMs < GUN_STAYS_DOWN_MS;
+    playerMotion.gunBusy = Math.max(controller.getAdsLerp(), firing ? 1 : 0);
     playerMotion.handBusy = adsActive || weaponReload.active || switchState.active;
     const runAnimActive = nextAnimState === "rifleRun" ||
       nextAnimState === "rifleRunStart" ||
@@ -2283,7 +2287,7 @@ export const GameplayRuntime = forwardRef<
       STANCE_BLEND_RATE,
       clampedDelta,
     );
-    // First person: the gun swings into the sprint carry a little slower than
+    // First person: the gun goes into the sprint carry a little slower than
     // the third-person blend, and not while reloading or switching.
     stanceBlend.fpSprint = THREE.MathUtils.damp(
       stanceBlend.fpSprint,
@@ -2305,6 +2309,7 @@ export const GameplayRuntime = forwardRef<
       // Eased (smoothstep) so the gun starts and settles gently.
       _stancePlacement.firstPersonSprint = stanceBlend.fpSprint * stanceBlend.fpSprint *
         (3 - 2 * stanceBlend.fpSprint);
+      playerMotion.gunStep(_stancePlacement.step);
       _stancePlacement.chestQuaternion = getChestFrame(
           stanceSkeleton,
           _chestFramePos,
@@ -2316,7 +2321,8 @@ export const GameplayRuntime = forwardRef<
           computePistolPose(
             stanceSkeleton,
             presentation.phase === "playing" ? camera.quaternion : null,
-            stanceBlend.aim,
+            // Eased: the first shot out of a sprint does not throw the gun up in one frame.
+            THREE.MathUtils.smoothstep(stanceBlend.aim, 0, 1),
             stanceBlend.sprint,
             characterModelScale,
             _pistolPose.position,
@@ -2532,7 +2538,9 @@ export const GameplayRuntime = forwardRef<
       ikWeaponGroup &&
       !restPoseOnly
     ) {
-      stanceBlend.right = THREE.MathUtils.damp(stanceBlend.right, 1, ARM_IK_BLEND_RATE, clampedDelta);
+      // Classic: out of empty arms the hands take their way to the gun from there.
+      const handOver = motionPosing ? null : classicArmsRef.current?.handOver(controller, firstPerson, clampedDelta) ?? null;
+      stanceBlend.right = handOver ?? THREE.MathUtils.damp(stanceBlend.right, 1, ARM_IK_BLEND_RATE, clampedDelta);
       const madeGrip = gripFingersRef.current?.get(displayedGun.id) ?? null;
       stanceBlend.left = stanceBlend.right *
         // In first person the left hand goes down with the gun: let go, it would hang in the view.
@@ -2706,7 +2714,8 @@ export const GameplayRuntime = forwardRef<
       const gripFingers = gripFingersRef.current;
       if (gripFingers && madeGrip) {
           gripFingers.apply(
-            madeGrip, stanceBlend.right, stanceBlend.left, onTrigger, handReload, displayedGun.parts.reload, clampedDelta,
+            madeGrip, handOver === null ? stanceBlend.right : 1, handOver === null || !firstPerson ? stanceBlend.left : 1,
+            onTrigger, handReload, displayedGun.parts.reload, clampedDelta,
             playerMotion.parkour.fingers,
           );
       } else gripFingers?.release();
@@ -2716,14 +2725,21 @@ export const GameplayRuntime = forwardRef<
       stanceBlend.left = 0;
       if (motionPosing && stanceSkeleton && !displayedGun) {
         const { parkour } = playerMotion;
-        const own = 1 - playerMotion.keptShare;
-        parkour.placeFreeArms(stanceSkeleton, _gunHandTargets, characterModelScale, own);
+        playerChar?.updateMatrixWorld(true);
+        parkour.placeFreeArms(stanceSkeleton, _gunHandTargets, characterModelScale);
         parkour.keepHands(stanceSkeleton, null, firstPerson ? camera.position : null);
-        // The arms are solved as they are for a gun: one drawn now has them at once.
-        stanceBlend.right = own;
-        stanceBlend.left = own;
-        gripFingersRef.current?.loose(parkour.handShare, own, clampedDelta);
-      } else gripFingersRef.current?.release();
+        // A gun drawn now has the arms at once: `keepHands` takes them there.
+        stanceBlend.right = 1;
+        stanceBlend.left = 1;
+        gripFingersRef.current?.loose(parkour.handShare, playerMotion.dash, 1 - playerMotion.keptShare, clampedDelta);
+      } else {
+        // On Classic some clips hold a rifle that is not there.
+        const own = displayedGun || motionPosing
+          ? 0
+          : classicArmsRef.current?.update(controller, presentation.phase === "playing", clampedDelta) ?? 0;
+        if (own > 0) gripFingersRef.current?.loose(0, 0, own, clampedDelta);
+        else gripFingersRef.current?.release();
+      }
     }
 
     if (shots.length > 0) {

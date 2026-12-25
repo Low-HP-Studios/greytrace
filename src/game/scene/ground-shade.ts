@@ -110,30 +110,41 @@ function rampCorners({ minX, maxX, minZ, maxZ, startY, endY, axis }: WalkableRam
   return corners;
 }
 
+/** A ramp hides the more sky the higher it is there: its rim is worked out piece by piece. */
+const RAMP_PIECES = 8;
+function rampPieces(ramp: WalkableRamp): THREE.Vector3[][] {
+  const { minX, maxX, minZ, maxZ, startY, endY, axis } = ramp;
+  const at = (from: number, to: number, piece: number) => from + ((to - from) * piece) / RAMP_PIECES;
+  return Array.from({ length: RAMP_PIECES }, (_, i) => rampCorners({
+    ...ramp,
+    ...(axis === "z" ? { minZ: at(minZ, maxZ, i), maxZ: at(minZ, maxZ, i + 1) } : { minX: at(minX, maxX, i), maxX: at(minX, maxX, i + 1) }),
+    startY: at(startY, endY, i), endY: at(startY, endY, i + 1),
+  }));
+}
+
 export function buildGroundShade(
   volumes: readonly BlockingVolume[],
   ramps: readonly WalkableRamp[],
   props: readonly GreyboxPropBox[],
 ): GroundShade {
   const data = new Uint8Array(SIZE * SIZE * 2).fill(255);
-  const shapes = [
+  const boxes = [
     ...volumes.map((volume) => boxCorners(volume.center, volume.size)),
-    ...ramps.map(rampCorners),
     ...props.map((prop) => boxCorners(prop.center, prop.size, prop.yaw)),
   ];
   const slopeX = SUN_DIRECTION.x / SUN_DIRECTION.y;
   const slopeZ = SUN_DIRECTION.z / SUN_DIRECTION.y;
-  for (const corners of shapes) {
+  for (const corners of [...boxes, ...ramps.flatMap(rampPieces)]) {
     const heights = corners.map((p) => p.y);
-    const top = Math.max(...heights);
-    if (Math.min(...heights) <= RIM_MAX_BASE_Y) {
-      // The higher the block, the further out it hides the sky.
-      const reach = THREE.MathUtils.clamp(top * 0.3, 0.1, 0.6);
-      eachTexelNear(convexHull(corners.map((p): Point => [p.x, p.z])), reach * 3, (index, distance) => {
-        const open = 1 - RIM_DARKNESS * Math.exp(-Math.max(distance, 0) / reach);
-        data[index * 2] = Math.min(data[index * 2], Math.round(open * 255));
-      });
-    }
+    if (Math.min(...heights) > RIM_MAX_BASE_Y) continue;
+    // The higher the block, the further out it hides the sky.
+    const reach = THREE.MathUtils.clamp(Math.max(...heights) * 0.3, 0.1, 0.6);
+    eachTexelNear(convexHull(corners.map((p): Point => [p.x, p.z])), reach * 3, (index, distance) => {
+      const open = 1 - RIM_DARKNESS * Math.exp(-Math.max(distance, 0) / reach);
+      data[index * 2] = Math.min(data[index * 2], Math.round(open * 255));
+    });
+  }
+  for (const corners of [...boxes, ...ramps.map(rampCorners)]) {
     const shadow = convexHull(corners.map((p): Point => [p.x - p.y * slopeX, p.z - p.y * slopeZ]));
     eachTexelNear(shadow, SHADOW_SOFTNESS, (index, distance) => {
       const sun = THREE.MathUtils.smoothstep(distance, -SHADOW_SOFTNESS, SHADOW_SOFTNESS);

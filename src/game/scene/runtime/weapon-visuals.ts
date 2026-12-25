@@ -8,7 +8,6 @@ import type { WeaponAlignmentOffset } from "../../types";
 import {
   CLIP_STOCK_LENGTH,
   CLIP_GRIP_TURN_DEG,
-  getSprintCarry,
   gripTurnQuaternion,
   isShoulderedStance,
   STANCE_PROFILES,
@@ -39,9 +38,6 @@ const _tempCameraForward = new THREE.Vector3();
 const _tempWeaponGroup = new THREE.Group();
 const _tempAlignQuat = new THREE.Quaternion().setFromEuler(WEAPON_ADS_BASE_EULER);
 const _tempAttachOffset = new THREE.Vector3();
-const _tempSprintPos = new THREE.Vector3();
-const _tempSprintQuat = new THREE.Quaternion();
-const _tempSprintEuler = new THREE.Euler();
 
 // The weapon group's own frame, shared by every gun (see GUN_TO_WEAPON_GROUP
 // in WeaponModels.ts): muzzle towards +X, top towards +Y, origin on the grip,
@@ -384,6 +380,8 @@ export type WeaponStancePlacement = {
   } | null;
   /** First person: how far the camera-held gun is in the stance's sprint carry (0 hip, 1 sprint). */
   firstPersonSprint: number;
+  /** First person: how far the steps carry the gun from its place (right, up, forward, metres). */
+  step: THREE.Vector3;
 };
 
 const _stanceOffset = new THREE.Vector3();
@@ -552,22 +550,16 @@ export function updateCharacterWeaponMesh(
     _tempHipQuat.copy(camera.quaternion).multiply(_tempAlignQuat);
     const sprint = gun && stance ? stance.firstPersonSprint : 0;
     if (gun && sprint > 0.001) {
-      // Sprint carry: low across the body, muzzle down and to the left, canted.
-      const carry = getSprintCarry(gun.id);
-      _tempSprintPos.copy(camera.position)
-        .addScaledVector(_tempCameraRight, carry.grip[0])
-        .addScaledVector(_tempCameraUp, carry.grip[1] - switchPoseBlend * 0.25)
-        .addScaledVector(_tempCameraForward, carry.grip[2]);
-      _tempSprintEuler.set(
-        THREE.MathUtils.degToRad(carry.turn[1]),
-        THREE.MathUtils.degToRad(carry.turn[0]),
-        THREE.MathUtils.degToRad(carry.turn[2]),
-        "YXZ",
-      );
-      _tempSprintQuat.setFromEuler(_tempSprintEuler);
-      _tempSprintQuat.premultiply(camera.quaternion).multiply(_tempAlignQuat);
-      _tempHipPos.lerp(_tempSprintPos, sprint);
-      _tempHipQuat.slerp(_tempSprintQuat, sprint);
+      const carry = STANCE_PROFILES[gun.stance].firstPersonSprint;
+      _tempHipPos
+        .addScaledVector(_tempCameraRight, (carry[0] - hip[0]) * sprint)
+        .addScaledVector(_tempCameraUp, (carry[1] - hip[1]) * sprint)
+        .addScaledVector(_tempCameraForward, (carry[2] - hip[2]) * sprint);
+    }
+    if (stance) {
+      _tempHipPos.addScaledVector(_tempCameraRight, stance.step.x)
+        .addScaledVector(_tempCameraUp, stance.step.y)
+        .addScaledVector(_tempCameraForward, stance.step.z);
     }
     if (aiming) {
       weaponGroup.position.lerpVectors(_tempHipPos, _tempAdsPos, adsT);

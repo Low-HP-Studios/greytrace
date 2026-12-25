@@ -1,5 +1,5 @@
 import type { BlockingVolume, WalkableRamp } from "../../map-layout";
-import { JUMP_STRIP, LAB_BLOCKS, LAB_RAMPS, type LabBlock } from "../../../sim/movement/lab-blocks";
+import { AIR_TURN, JUMP_STRIP, LAB_BLOCKS, LAB_RAMPS, LEDGE, type LabBlock } from "../../../sim/movement/lab-blocks";
 import { LAB_COURSE } from "../../../sim/movement/lab-course";
 import type { MoveRamp, Rect } from "../../../sim/movement/world";
 import type { ControlBindings } from "../../types";
@@ -8,7 +8,7 @@ import type { FloorMarking, SignBoard } from "../playground/layout";
 
 /**
  * The movement lab behind the walkway, internal content only: what the game
- * adds to the blocks of src/sim/movement/lab-blocks.ts. Sixteen numbered
+ * adds to the blocks of src/sim/movement/lab-blocks.ts. Eighteen numbered
  * stations, each with a sign, bands on the floor that say where to press, and
  * the size of every block on its face. Everything but the course is run toward
  * -Z, with the sun behind the player.
@@ -44,7 +44,10 @@ export const LAB_VOLUMES: readonly BlockingVolume[] = LAB_BLOCKS.map((block) => 
   shown: shownPart(block),
 }));
 
-export const LAB_SURFACES: readonly WalkableRamp[] = LAB_RAMPS.map((ramp: MoveRamp) => ({ kind: "ramp", ...ramp }));
+/** Drawn as the blocks they lead up to: block and ramp are one thing. */
+export const LAB_SURFACES: readonly WalkableRamp[] = LAB_RAMPS.map((ramp: MoveRamp) => ({
+  kind: "ramp", ...ramp, look: "cover",
+}));
 
 // ---- the stations ----
 
@@ -77,9 +80,9 @@ const zone = (minX: number, maxX: number, minZ = 12, maxZ = STREET_Z): Rect => (
 
 export const LAB_STOPS: readonly LabStop[] = [
   {
-    number: 1, name: "JUMP", sign: [-51, 57], zone: zone(-52.3, -45.7),
+    number: 1, name: "JUMP", sign: [-51, 57], zone: zone(-52.3, -45.7, 42.5),
     lines: ["Hold [sprint] and [moveForward].", "[jump] at the line.", "Then: [crouch], and at once [jump]."],
-    good: "5 m, and 6.5 m from a slide",
+    good: "5.5 m, and 7.5 m from a slide",
   },
   {
     number: 2, name: "SLIDE", sign: [-39.4, 57], zone: zone(-45.7, -38.5),
@@ -142,7 +145,7 @@ export const LAB_STOPS: readonly LabStop[] = [
     good: "you reach the other side",
   },
   {
-    number: 14, name: "BIG STEPS", sign: [71.2, 57], zone: zone(71, 80),
+    number: 14, name: "BIG STEPS", sign: [71.2, 57], zone: zone(71, 80, 37),
     lines: ["Sprint up the four steps.", "No other key."],
     good: "you never stop",
   },
@@ -155,6 +158,16 @@ export const LAB_STOPS: readonly LabStop[] = [
     number: 16, name: "THE COURSE", sign: [-60.4, 69], zone: zone(-80, -52.3, 12, 80),
     lines: ["Every move in one run,", "there and back. The clock", "starts at the line."],
     good: "under 20 seconds",
+  },
+  {
+    number: 17, name: "TURN IN THE AIR", sign: [78.4, 33], zone: zone(71, 80, 12, 37),
+    lines: ["Straight on from number 14.", "Sprint, [jump] on the band, let go of", "[moveForward] and press [moveRight] at once."],
+    good: "you fly round the corner",
+  },
+  {
+    number: 18, name: "LEDGE JUMP", sign: [-51.1, 36], zone: zone(-52.3, -45.7, 12, 42.5),
+    lines: ["Straight on from number 1. [jump] on", "the band, hold [moveForward]. [jump] again", "just as you come onto the top."],
+    good: "you reach the far block",
   },
 ];
 
@@ -205,6 +218,8 @@ const ROW_2 = 24;
 const SLIDE_LANE = { x: -43, line: 52.5 };
 const GAP_X = [49.5, 54.5, 59.5] as const;
 const GAP_TOP = 2.4;
+/** Between the two walls of station 17. */
+const TURN_END: Rect = { minX: 75.4, maxX: 79, minZ: 20.9, maxZ: 24 };
 const CORNER_MARKS = [51.9, 57.1] as const;
 const CORNER_MARK_Z = 23;
 const { start, finish, gap, turn, out, back, ramp, wallX } = LAB_COURSE;
@@ -228,6 +243,8 @@ export const LAB_BANDS: readonly Band[] = [
   band("JUMP", 35, 29.6, 1.3, 0, 3.1),
   ...GAP_X.slice(1).map((x) => band("SLIDE", x, 51.4, 1.2, GAP_TOP)),
   band("SLIDE", 67, 49.5, 2, 0, 4),
+  band("JUMP", AIR_TURN.x, AIR_TURN.line + 1.1, 1.3),
+  jumpBand(LEDGE.x, LEDGE.face),
   // The course, out and back.
   { word: "SLIDE", rect: { ...out, minZ: 58, maxZ: 60 } },
   { word: "SLIDE", rect: { ...out, minZ: gap.fromZ + 1.8, maxZ: gap.fromZ + 3 }, y: 2 },
@@ -242,6 +259,7 @@ const STARTS: readonly (readonly [x: number, z: number, stop: number])[] = [
   ...[-20, -15, -10, -5].map((x) => [x, 62, 4] as const), ...[0, 5, 10].map((x) => [x, 62, 5] as const), [15, 62, 6],
   [15, 38, 7], ...[-20, -15, -10, -5, 0, 5, 10].map((x) => [x, 38, 8] as const),
   [33, 58, 9], [26.1, 38, 10], [35, 38, 11], [75, 62, 14], [67, 62, 15],
+  [AIR_TURN.x, 34, 17], [LEDGE.x, 40, 18],
 ];
 
 export const LAB_MARKINGS: readonly FloorMarking[] = [
@@ -252,9 +270,11 @@ export const LAB_MARKINGS: readonly FloorMarking[] = [
   ...STARTS.map(([x, z]) => across(x, z + 0.06, 0.12, 0.6)),
   // 1 and 2: the line, then metres.
   across(JUMP_STRIP.x, JUMP_STRIP.line + 0.15, 0.15, LINE),
-  ...[4, 5, 6, 7].map((metres) => across(JUMP_STRIP.x, JUMP_STRIP.line - metres + 0.04, 0.08, 0.7)),
+  ...[4, 5, 6, 7, 8].map((metres) => across(JUMP_STRIP.x, JUMP_STRIP.line - metres + 0.04, 0.08, 0.7)),
   across(SLIDE_LANE.x, SLIDE_LANE.line + 0.15, 0.15, LINE),
   ...[5, 10, 15].map((metres) => across(SLIDE_LANE.x, SLIDE_LANE.line - metres + 0.04, 0.08, 0.7)),
+  // 17: where the turn ends.
+  paint(TURN_END, 0.4),
   // 12: where to stand.
   ...CORNER_MARKS.map((x) => across(x, CORNER_MARK_Z + 0.35, 0.7, LINE, 0, 0.7)),
   // 13: the edge.
@@ -304,7 +324,7 @@ export const LAB_LABELS: readonly LabLabel[] = [
     ({ ...flat(word, (rect.minX + rect.maxX) / 2, (rect.minZ + rect.maxZ) / 2, y, look), bare: true })),
   ...STARTS.map(([x, z, stop]) => flat(String(stop), x, z + 0.65)),
   flat("JUMP", JUMP_STRIP.x, JUMP_STRIP.line + 0.7),
-  ...[4, 5, 6, 7].map((metres) => flat(`${metres} m`, JUMP_STRIP.x - 1, JUMP_STRIP.line - metres + 0.45, 0, 0, 0.35)),
+  ...[4, 5, 6, 7, 8].map((metres) => flat(`${metres} m`, JUMP_STRIP.x - 1, JUMP_STRIP.line - metres + 0.45, 0, 0, 0.35)),
   flat("SLIDE", SLIDE_LANE.x, SLIDE_LANE.line + 0.7),
   ...[5, 10, 15].map((metres) => flat(`${metres} m`, SLIDE_LANE.x - 1, SLIDE_LANE.line - metres + 0.6)),
   flat("3", -34.5, 62.8), flat("3", -27.5, 62.8),
@@ -324,6 +344,10 @@ export const LAB_LABELS: readonly LabLabel[] = [
   ...[0.3, 0.8, 1.3, 1.8].map((metres, i) => onFace(`${metres} m`, 75, metres - 0.15 - (i > 0 ? 0.1 : 0), 48.5 - i * 2.5, 0, 0.22)),
   heightOnFace(67, 54, 0.8), onFace("1.3 m", 67, 1.45, 46, 0, 0.24),
   heightOnFace(67, 34, 1), heightOnFace(67, 24, 1.1),
+  flat("LAND HERE", 77.2, 22.45),
+  onFace("TURN RIGHT", AIR_TURN.x, 1.6, 20.5, 0, 0.5),
+  onFace("2 m, THEN JUMP AGAIN", LEDGE.x, 1.4, LEDGE.face, 0, 0.3),
+  onFace("LAND HERE", LEDGE.x, 1.4, LEDGE.face - LEDGE.depth - LEDGE.gap),
   // 16
   flat("START", -56, 75.3, 0, 0, 0.8), flat("FINISH", -72, 74.6, 0, BACK, 0.8),
   heightOnFace(-56, 64, 0.8), onFace("1.3 m", -56, 1.45, 57, 0, 0.24),

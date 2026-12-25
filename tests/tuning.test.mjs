@@ -167,7 +167,7 @@ test("numbers of the movement that is gone are left out, the rest of the save is
   const changed = { ...GONE, "move2.jog": 6, landDip: 12, "arc.magazine": 20 };
   const kept = { "move2.jog": 6, landDip: 12, "arc.magazine": 20 };
   for (const saved of [{ changed }, { changed, all: { ...book.everyNumber({}), ...changed } }]) assert.deepEqual(book.changesFor(saved), kept);
-  const stored = { active: "A", A: { name: "from then", values: changed, all: changed }, B: { name: "only old", values: GONE, all: GONE } };
+  const stored = { active: "A", A: { name: "from then", values: changed, all: { ...book.everyNumber({}), ...changed } }, B: { name: "only old", values: GONE, all: GONE } };
   const tuner = createTuner(book, memory({ [NEWEST]: JSON.stringify(stored) }));
   assert.deepEqual(tuner.get().slots, { A: { name: "from then", values: kept }, B: { name: "Today", values: {} } });
   near(MOVE.jog, 6, 1e-9, "jog");
@@ -175,6 +175,29 @@ test("numbers of the movement that is gone are left out, the rest of the save is
   tuner.load("only old", { changed: GONE, all: GONE });
   assert.deepEqual(tuner.get().slots.A, { name: "Today", values: {} });
   assert.deepEqual(numbers, before);
+});
+
+/** The movement of 24 December. A save from then has no number for what came on the 25th. */
+const DECEMBER_24 = {
+  "move2.runUpS": 0.6, "move2.handsFree": 108, "move2.accel": 42, "move2.decel": 56, "move2.reverse": 64, "move2.steer": 63.025,
+  "move2.gUp": 28, "move2.gPeak": 16, "move2.gDown": 48, "move2.jumpHeight": 1.113, landDip: 8.5, landDipTime: 70, crouchDown: 260, crouchUp: 320,
+};
+const NEW_ON_25 = {
+  "move2.runUpFrom": 80, "move2.shotKeeps": 0, "move2.earlyKeeps": 100, "move2.diagonalShare": 94.643, "move2.handsFreeJog": 108, "move2.glide": 20, "move2.turnKeep": 0,
+  recoilOnTheMove: 0, "move2.airBend": 6, "move2.airTurn": 0, "move2.ledgeBoost": 0, slideTilt: 3.2, "move2.softStep": 23,
+};
+
+test("a save from before the quicker movement plays without what came with it", () => {
+  const { "move2.airTurnS": _s, "move2.airTurnCost": _c, "move2.ledgeS": _l, ...all } = { ...book.everyNumber({}), ...DECEMBER_24 };
+  for (const key of Object.keys(NEW_ON_25)) delete all[key];
+  const changes = book.changesFor({ changed: {}, all });
+  for (const [key, was] of Object.entries({ ...DECEMBER_24, ...NEW_ON_25 })) near(changes[key], was, 1e-3, key);
+  assert.equal(Object.keys(changes).length, Object.keys({ ...DECEMBER_24, ...NEW_ON_25 }).length);
+  book.apply(changes);
+  near(MOVE.jumpV, 7.8, 0.002, "jump");
+  near(MOVE.diagonalShare, (1 + MOVE.sideShare) / 2, 1e-4, "to the side");
+  assert.deepEqual([MOVE.airTurn, MOVE.ledgeBoost, MOVE.turnKeep, MOVE.shotKeeps, MOVE.earlyKeeps, MOVE.glide], [0, 0, 0, 0, 1, MOVE.slow]);
+  near(VIEW_TUNING.landDipPerMps, 0.011, 1e-9, "dip");
 });
 
 // ── Saves made on other numbers of the game ──

@@ -200,6 +200,28 @@ describe("parkour body and hand", () => {
     }
   });
 
+  test("a throw off a ledge shows as one soft push in the body, a plain way over does not", () => {
+    for (const hz of RATES) {
+      let most = 0;
+      let last = 0;
+      let pushes = 0;
+      let throws = 0;
+      let since = 0;
+      play("L1", hz, (view, { cue }) => {
+        if (view.thrownS < since) throws += 1;
+        since = view.thrownS;
+        assert.ok(Math.abs(cue.thrown - last) < 0.5 * (60 / hz) + 0.1, `${cue.thrown - last} in one frame at ${hz} fps`);
+        if (last < 0.3 && cue.thrown >= 0.3) pushes += 1;
+        last = cue.thrown;
+        most = Math.max(most, last);
+      });
+      assert.equal(throws, 1);
+      assert.equal(pushes, 1);
+      assert.ok(most > 0.6 && last < 0.01, `${most} ${last}`);
+    }
+    play("O4", 60, (_, { cue }) => assert.equal(cue.thrown, 0));
+  });
+
   test("low blocks are stepped over without a hand", () => {
     for (const id of ["O1", "O2"]) play(id, 60, (_, { hand }) => assert.equal(hand.phase, "none", id));
   });

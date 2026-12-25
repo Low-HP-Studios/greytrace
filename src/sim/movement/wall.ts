@@ -13,6 +13,12 @@ export function speedToRise(height: number): number {
     : Math.sqrt((height - peakHeight) * 2 * -MOVE.gUp + peak);
 }
 
+/** How high a jump of `jumpV` lifts the feet. */
+export function heightOfJump(): number {
+  const slow = Math.min(MOVE.jumpV, MOVE.peakV);
+  return (MOVE.jumpV ** 2 - slow ** 2) / (2 * -MOVE.gUp) + slow ** 2 / (2 * -MOVE.gPeak);
+}
+
 const findUsed = (state: MoveState, box: number, nx: number, nz: number): number => {
   for (let i = 0; i < state.usedCount; i += 1) {
     const face = state.used[i];
@@ -77,7 +83,7 @@ function tryTouch(world: MoveWorld, state: MoveState, intent: Intent) {
   event.impact = into;
 }
 
-function kick(state: MoveState, input: MoveInput, intent: Intent) {
+function kick(world: MoveWorld, state: MoveState, input: MoveInput, intent: Intent) {
   const { wall } = state;
   const { nx, nz } = wall;
   const late = Math.max(0, state.jumpAt - wall.at);
@@ -108,6 +114,10 @@ function kick(state: MoveState, input: MoveInput, intent: Intent) {
   // The touch fixes the top: rising or climbing first gains nothing.
   const lift = low ? lerp(MOVE.liftPlain, MOVE.liftCrouch, 2 * quality - 1) : MOVE.liftPlain;
   state.vy = Math.min(speedToRise(lift), speedToRise(wall.y0 + lift - state.y));
+  // Off closed walls no row of kicks gets anybody over the walls between the ranges.
+  if (world.boxes[wall.box].noClimb) {
+    state.vy = Math.min(state.vy, speedToRise(state.lastGroundY + MOVE.closedFeet - state.y));
+  }
   markUsed(state);
   state.jumpAt = state.faceAt = NEVER;
   state.tired = false;
@@ -136,7 +146,7 @@ export function stepWall(world: MoveWorld, state: MoveState, input: MoveInput, i
   if (state.mode !== "wall") return;
   const { wall } = state;
   if (buffered) {
-    kick(state, input, intent);
+    kick(world, state, input, intent);
     return;
   }
   const box = world.boxes[wall.box];

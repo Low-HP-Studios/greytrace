@@ -3,6 +3,7 @@ import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease"
 import { keepFootOverFloor, lowestOfFoot } from "../../anim/foot-floor";
 import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
+import { GUN_HEAVE } from "../../anim/parkour";
 import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
 import { PEEK_TRAVEL } from "../../anim/upper-body";
 import type { CharacterDefinition } from "../../characters";
@@ -25,7 +26,7 @@ import { createWeaponHandAttach } from "./weapon-visuals";
  * where the player is and puts the camera on its eye; GameplayRuntime then
  * leaves the clips out while `posing` is true.
  *
- * What the motion does not know (no gun in the hands) stays with the clips. The body and the eye go over softly, both ways.
+ * Outside play the clips have the body. It and the eye go over softly, both ways.
  *
  * With the setting on Classic `enabled` is false and nothing here is used.
  */
@@ -34,6 +35,11 @@ import { createWeaponHandAttach } from "./weapon-visuals";
 const EYE_BELOW_HEAD = 0.085;
 /** The view tilts less than the head does: the eyes keep the horizon. */
 const PEEK_ROLL = THREE.MathUtils.degToRad(5);
+/** Flat out with empty hands it rocks with the steps, and tilts a touch into a turn: never more than about a degree. */
+const DASH_ROLL = THREE.MathUtils.degToRad(0.6);
+const DASH_TURN_ROLL = 0.035;
+/** ... and this share of the body's lean into a turn in the air, not down the sights: at most about a degree. */
+const AIR_TURN_ROLL = 0.06;
 
 /** The lowest the eye gets crouched, over the feet: a step's dip on the crouched walk (metres). */
 const LOW_EYE = 1;
@@ -51,12 +57,16 @@ const TURN_RATE_SECONDS = 0.03;
 /** Going over between the clips and the motion: the body (seconds), and half the time for the eye. */
 const HAND_OVER_SECONDS = 0.2;
 const EYE_SECONDS = 0.11;
-/** With empty hands the motion has the body only for such a move, and that is short. */
-const PARKOUR_EYE_SECONDS = 0.05;
 /** More than gravity, so a fall is followed as it is (m/s²). */
 const MOST_VERTICAL_PULL = 70;
 /** Half the time from one way to hold a gun to the other (seconds). */
 const PISTOL_SECONDS = 0.09;
+/** ... and from a gun to empty hands and back. */
+const EMPTY_SECONDS = 0.12;
+/** The gun held on the camera goes with the steps: right, up and to him, in a jog and more in a sprint (metres). */
+const GUN_STEP = { side: 0.003, up: 0.006, back: 0.005, sprint: 1.1 };
+/** Half the time it takes to follow them (seconds). */
+const GUN_STEP_SECONDS = 0.03;
 /** A foot does not come down twice in this time (seconds). */
 const LEAST_STEP_SECONDS = 0.13;
 /** The landing's own sound covers the feet for this long. */
@@ -119,6 +129,8 @@ export class PlayerMotion {
   enabled = false;
   /** A pistol is in the hands (GameplayRuntime says so). */
   pistol = false;
+  /** Nothing is in the hands (as above). */
+  empty = false;
   /** This frame's body comes from the motion, not from the clips. */
   posing = false;
   readonly frame = createFrame();
@@ -131,9 +143,11 @@ export class PlayerMotion {
   private readonly keys: StanceKeys = { crouch: 0, lean: 0, sprint: 0, aim: 0 };
   private readonly input: HumanMotionInput = {
     velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false, crouch: 0, lean: 0,
-    sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: false, pistol: 0,
+    sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: false, pistol: 0, empty: 0,
   };
   private readonly pistolShare = createEased();
+  private readonly emptyShare = createEased();
+  private readonly gunBeat = { step: createEased(), side: createEased() };
   private player: Player | null = null;
   private attached = 0;
   private fresh = true;
@@ -200,19 +214,16 @@ export class PlayerMotion {
     this.keysFresh = true;
   }
 
-  /** `WeaponSystem.isArmed`. */
-  armed: () => boolean = () => false;
-
-  /** Whether the motion can pose the body; `known`: it is doing something the motion knows. */
-  canPose(known: boolean): boolean {
-    return this.enabled && known && this.player !== null;
+  /** Whether the motion can pose the body; `playing`: outside play the clips do. */
+  canPose(playing: boolean): boolean {
+    return this.enabled && playing && this.player !== null;
   }
 
   /**
-   * One frame of the body, from `frame`. `known` as for `canPose`. Leaves the
+   * One frame of the body, from `frame`. `playing` as for `canPose`. Leaves the
    * bones alone when the clips are to move them.
    */
-  step(known: boolean, dt: number): void {
+  step(playing: boolean, dt: number): void {
     const { player, frame, eyeShare, parkour } = this;
     this.stepKeys(dt);
     if (this.fresh || !frame.moves) parkour.reset();
@@ -220,7 +231,7 @@ export class PlayerMotion {
       parkour.step(frame.moves, frame.position, frame.aimYaw, player?.motion.leadFoot ?? 0, this.gunBusy, this.handBusy, dt);
     }
     const was = this.posing;
-    this.posing = this.canPose(known);
+    this.posing = this.canPose(playing);
     const { posing, fresh } = this;
     if (!player) return;
     if (posing !== was && !fresh) {
@@ -244,7 +255,7 @@ export class PlayerMotion {
       this.eye.height = head.y - EYE_BELOW_HEAD;
     }
     if (fresh) setEased(eyeShare, posing ? 1 : 0);
-    else easeTowards(eyeShare, posing ? 1 : 0, parkour.active ? PARKOUR_EYE_SECONDS : EYE_SECONDS, dt);
+    else easeTowards(eyeShare, posing ? 1 : 0, EYE_SECONDS, dt);
     this.lastYaw = frame.aimYaw;
     this.fresh = false;
   }
@@ -267,11 +278,13 @@ export class PlayerMotion {
       this.keysFresh = false;
       easing.snap(keys);
       setEased(this.pistolShare, this.pistol ? 1 : 0);
+      setEased(this.emptyShare, this.empty ? 1 : 0);
       return;
     }
     easing.step(keys, dt, Math.abs(easing.lean) > Math.abs(keys.lean) && keys.lean !== frame.lean);
     easing.limitLean(room.leftNow / PEEK_TRAVEL, room.rightNow / PEEK_TRAVEL, keys.lean, dt);
     easeTowards(this.pistolShare, this.pistol ? 1 : 0, PISTOL_SECONDS, dt);
+    easeTowards(this.emptyShare, this.empty ? 1 : 0, EMPTY_SECONDS, dt);
   }
 
   private pose(player: Player, was: boolean, dt: number): void {
@@ -307,6 +320,7 @@ export class PlayerMotion {
     input.aimYaw = frame.aimYaw;
     input.firstPerson = frame.firstPerson;
     input.pistol = this.pistolShare.value;
+    input.empty = this.emptyShare.value;
     input.parkour = frame.moves ? this.parkour.cue : null;
     resetStanceArmStretch(player.arms);
     motion.update(input, dt);
@@ -316,6 +330,9 @@ export class PlayerMotion {
       for (let i = 0; i < 2; i += 1) this.ownDepth[i] = at - lowestOfFoot(legs[i]);
       player.left.lay(this.leftShare(this.handOver));
     }
+    const { step, side } = this.gunBeat;
+    easeTowards(step, motion.beat.step, GUN_STEP_SECONDS, dt);
+    easeTowards(side, motion.beat.side, GUN_STEP_SECONDS, dt);
     this.sinceStep += dt;
     this.sinceAir = motion.mode === "air" ? 0 : this.sinceAir + dt;
   }
@@ -386,12 +403,20 @@ export class PlayerMotion {
 
   /** How far the body is out to the right with a long gun, 0 to 1; 0 with a pistol, and while the clips have the body. */
   get longGunOut(): number {
-    return Math.max(0, this.easing.lean) * this.eyeShare.value * (1 - this.pistolShare.value);
+    return Math.max(0, this.easing.lean) * this.eyeShare.value * (1 - Math.max(this.pistolShare.value, this.emptyShare.value));
   }
 
-  /** The camera's tilt in a peek (radians, for rotateZ). */
+  /** 0-1: how fast the empty hands swing, for their fingers and the look of the run. */
+  get dash(): number {
+    return this.posing ? this.player?.motion.dash ?? 0 : 0;
+  }
+
+  /** The camera's tilt in a peek, in a turn in the air, and with the steps of a run flat out (radians, for rotateZ). */
   get roll(): number {
-    return -this.easing.lean * PEEK_ROLL;
+    const motion = this.posing ? this.player?.motion : null;
+    const turn = motion?.sideLean ?? 0;
+    const air = (motion?.airLean ?? 0) * AIR_TURN_ROLL * (1 - this.easing.aim);
+    return -this.easing.lean * PEEK_ROLL + air + this.dash * (DASH_ROLL * this.gunBeat.side.value + DASH_TURN_ROLL * turn);
   }
 
   /**
@@ -441,6 +466,20 @@ export class PlayerMotion {
     view.out = this.easing.lean * PEEK_TRAVEL;
     view.dt = dt;
     findPeekRoom(view, volumes, frame.room);
+  }
+
+  /** First person: where the steps, or a throw off a ledge, have carried the gun from its place on the camera (right, up, forward, metres). */
+  gunStep(out: THREE.Vector3): void {
+    if (!this.posing) {
+      out.set(0, 0, 0);
+      return;
+    }
+    const { step, side } = this.gunBeat;
+    const size = 1 + GUN_STEP.sprint * this.easing.sprint;
+    out.set(-GUN_STEP.side * side.value, -GUN_STEP.up * step.value, -GUN_STEP.back * step.value).multiplyScalar(size);
+    const { thrown } = this.parkour.cue;
+    out.y -= GUN_HEAVE.down * thrown;
+    out.z -= GUN_HEAVE.back * thrown;
   }
 
   /**
