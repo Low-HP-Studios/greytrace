@@ -23,7 +23,6 @@ const DEFERRED_AUDIO_KEYS: readonly AudioBufferKey[] = [
   "slide1",
   "slide2",
   "slide3",
-  "kill",
   "hit",
   "uiHover",
   "uiPress",
@@ -43,7 +42,6 @@ const AUDIO_LABELS: Record<AudioBufferKey, string> = {
   slide1: "Slide audio 1",
   slide2: "Slide audio 2",
   slide3: "Slide audio 3",
-  kill: "Kill sound",
   hit: "Hit sound",
   uiHover: "UI hover audio",
   uiPress: "UI press audio",
@@ -63,7 +61,6 @@ const AUDIO_WEIGHTS: Record<AudioBufferKey, number> = {
   slide1: 0.9,
   slide2: 0.9,
   slide3: 0.9,
-  kill: 1.0,
   hit: 0.8,
   uiHover: 0.45,
   uiPress: 0.45,
@@ -94,6 +91,13 @@ export function createDeferredBootPreloadManifest(
       bucket: "audio" as const,
       load: () => audioManager.prepareBuffer(key),
     })),
+    {
+      id: "audio:kill",
+      label: "Kill sound",
+      weight: 1,
+      bucket: "audio",
+      load: () => audioManager.prepareKillSound(),
+    },
   ];
 }
 
