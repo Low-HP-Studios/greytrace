@@ -316,7 +316,7 @@ export class MovementSim {
 
   private readInput(endMs: number) {
     const { input, settings, held } = this;
-    input.jumpPresses = input.crouchPresses = 0;
+    input.jumpPresses = input.crouchPresses = input.movePresses = 0;
     while (this.queued > 0 && this.queue[0].atMs <= endMs + SNAP_MS) {
       const { button, down, atMs } = this.take();
       if (!down || endMs - atMs > MOVE.pressTooOldS * 1000) continue;
@@ -326,6 +326,8 @@ export class MovementSim {
       } else if (button === "crouch") {
         input.crouchPresses += 1;
         input.crouchAt = (atMs - this.originMs) / 1000;
+      } else if (button !== "sprint") {
+        input.movePresses += 1;
       }
     }
     input.moveX = (held.right ? 1 : 0) - (held.left ? 1 : 0);

@@ -24,6 +24,8 @@ export type MoveInput = {
   /** The real time of the last of them (seconds on the clock of the state). */
   jumpAt: number;
   crouchAt: number;
+  /** Direction keys (W, A, S, D) that went down in this tick. Fresh ones turn a jump. */
+  movePresses: number;
   walk: boolean;
   peek: boolean;
   aim: boolean;
@@ -43,7 +45,7 @@ export type MoveInput = {
 
 export const createInput = (): MoveInput => ({
   moveX: 0, moveY: 0, yaw: 0, sprint: false, crouch: false,
-  jumpPresses: 0, crouchPresses: 0, jumpAt: NEVER, crouchAt: NEVER,
+  jumpPresses: 0, crouchPresses: 0, jumpAt: NEVER, crouchAt: NEVER, movePresses: 0,
   walk: false, peek: false, aim: false, fire: false, aimShare: 0.6, freeHands: false, crouchToggle: false,
   walkScale: 1, jogScale: 1, sprintScale: 1, crouchScale: 1,
 });
@@ -62,6 +64,7 @@ export type MoveEventType =
   | "overStarted"
   | "overEnded"
   | "leftGround"
+  | "airTurned"
   | "stepped"
   | "padLaunched"
   | "headHit"
@@ -94,9 +97,17 @@ export type MoveEvent = {
   goesOn: boolean;
   /** kicked: with crouch, so the high one. */
   crouched: boolean;
-  /** kicked: 1 is perfect, and how long after the touch the press came (seconds, 0 for early). */
+  /** jumped: thrown forward off the end of a way over. */
+  boosted: boolean;
+  /**
+   * kicked: 1 is perfect, and how long after the touch the press came (seconds, 0 for early).
+   * overEnded: how long before this end jump was pressed on the way (seconds, 0 for not at all).
+   * airTurned: the share of the speed that is kept, and how long after leaving the ground.
+   */
   quality: number;
   late: number;
+  /** airTurned: how far round (degrees). */
+  turned: number;
   cause: OverCause;
   /** Index of the box (wall, over) or of the pad. */
   index: number;
@@ -112,7 +123,7 @@ export type EventList = { readonly items: readonly MoveEvent[]; count: number };
 
 const createEvent = (): MoveEvent => ({
   type: "jumped", t: 0, atMs: 0, x: 0, y: 0, z: 0, speed: 0, impact: 0, height: 0, duration: 0,
-  flag: false, pushed: false, goesOn: false, crouched: false, quality: 0, late: 0, cause: "jump", index: -1, nx: 0, nz: 0,
+  flag: false, pushed: false, goesOn: false, crouched: false, boosted: false, quality: 0, late: 0, turned: 0, cause: "jump", index: -1, nx: 0, nz: 0,
 });
 
 // ---- state ----
@@ -163,6 +174,10 @@ export type MoveState = {
   /** The next jump may be a weak one. */
   tired: boolean;
   airCap: number;
+  /** A fresh key turns the way of a jump: the speed over the ground it ends in, and when. */
+  turnUntil: number;
+  turnVx: number;
+  turnVz: number;
   /** The last speed before anything was in the way. */
   freeVx: number;
   freeVz: number;
@@ -213,6 +228,8 @@ export type MoveState = {
     /** Only a crouched body fits at the end. */
     low: boolean;
     gone: number; toEdge: number; far: number;
+    /** Jump was pressed on the way then, for the throw at its end. */
+    pressAt: number;
     /** Where the left hand goes. */
     handX: number; handZ: number; handY: number; nx: number; nz: number;
   };
@@ -231,7 +248,7 @@ export function createState(): MoveState {
     jogV: MOVE.jog, sprintV: MOVE.sprint,
     jumpAt: NEVER, crouchAt: NEVER, slideWantAt: NEVER,
     groundedAt: NEVER, landedAt: NEVER, airSince: NEVER, lastGroundY: 0, jumped: false, landedFromJump: false,
-    tired: true, airCap: 0, freeVx: 0, freeVz: 0, faceAt: NEVER, faceV: 0, faceX: 0, faceZ: 0, perch: -1,
+    tired: true, airCap: 0, turnUntil: NEVER, turnVx: 0, turnVz: 0, freeVx: 0, freeVz: 0, faceAt: NEVER, faceV: 0, faceX: 0, faceZ: 0, perch: -1,
     slide: { at: NEVER, v: 0, dx: 0, dz: -1, pushed: false, credit: false, gained: 0, leftAt: NEVER },
     readyAt: NEVER, waitFrom: NEVER,
     wall: {
@@ -242,7 +259,7 @@ export function createState(): MoveState {
     ignoreUntil: NEVER, ignoreNx: 0, ignoreNz: 0,
     over: {
       box: -1, at: NEVER, riseS: 0, y0: 0, vy0: 0, top: 0, dx: 0, dz: -1, v: 0, riseV: 0, exitV: 0,
-      onto: false, low: false, gone: 0, toEdge: 0, far: 0, handX: 0, handZ: 0, handY: 0, nx: 0, nz: 0,
+      onto: false, low: false, gone: 0, toEdge: 0, far: 0, pressAt: NEVER, handX: 0, handZ: 0, handY: 0, nx: 0, nz: 0,
     },
     padAt: NEVER, soft: 0, fellOut: false,
     events: { items: Array.from({ length: EVENTS_KEPT }, createEvent), count: 0 },
@@ -271,6 +288,7 @@ export function placeState(state: MoveState, x: number, y: number, z: number, ke
   state.jumped = state.landedFromJump = false;
   state.tired = true;
   state.airCap = 0;
+  state.turnUntil = NEVER;
   state.freeVx = state.freeVz = 0;
   state.perch = -1;
   state.slide.at = state.slide.leftAt = NEVER;
@@ -324,8 +342,8 @@ export function say(state: MoveState, type: MoveEventType): MoveEvent {
   event.y = state.y;
   event.z = state.z;
   event.speed = speedOf(state);
-  event.impact = event.height = event.duration = event.quality = event.late = event.nx = event.nz = 0;
-  event.flag = event.pushed = event.goesOn = event.crouched = false;
+  event.impact = event.height = event.duration = event.quality = event.late = event.turned = event.nx = event.nz = 0;
+  event.flag = event.pushed = event.goesOn = event.crouched = event.boosted = false;
   event.cause = "jump";
   event.index = -1;
   return event;

@@ -139,6 +139,7 @@ export function leaveGround(state: MoveState) {
   state.airSince = state.t;
   state.airCap = Math.max(speedOf(state), MOVE.airFloor);
   state.perch = -1;
+  state.turnUntil = NEVER;
 }
 
 /** A pressed jump from the ground, from a slide, or just after an edge. Says whether it came. */

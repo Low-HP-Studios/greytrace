@@ -1,4 +1,4 @@
-import { DEEP, JUMP_STRIP, LAB_WORLD, THIN } from "./lab-blocks";
+import { AIR_TURN, DEEP, JUMP_STRIP, LAB_WORLD, LEDGE, THIN } from "./lab-blocks";
 import { CourseClock, LAB_COURSE, runCourse } from "./lab-course";
 import {
   findEvent, highest, last, LAB_AT_START as at, meanSpeed, play, slowest, type LabDrive, type LabKeys, type LabRow,
@@ -88,9 +88,9 @@ const notFaster = (run: LabRun, from: number): LabResult => {
   };
 };
 
-add("R1", "sprint build-up", "Full sprint after about two steps", LANE, 2, () => RUN, ({ rows }) => {
+add("R1", "sprint build-up", "Full sprint after about a step", LANE, 2, () => RUN, ({ rows }) => {
   const t = rows.find((row) => row.v >= 0.99 * MOVE.sprint)?.t ?? Infinity;
-  return { pass: between(t, 0.55, 0.67), text: `full sprint after ${fixed(t)} s` };
+  return { pass: between(t, 0.28, 0.38), text: `full sprint after ${fixed(t)} s` };
 });
 add("R2", "stop", "Let go: you stand within a metre", LANE, 3, (_, t) => (t < 1.5 ? RUN : {}), (run) => {
   const a = rowAt(run, 1.5);
@@ -160,6 +160,15 @@ add("R6", "jump again and again", "The second jump is a low one", LANE, 2, (_, t
   return {
     pass: between(jumps[0], 1.08, 1.14) && jumps[1] < 0.65, text: jumps.slice(0, 3).map((height) => fixed(height)).join(", "),
   };
+});
+
+add("R11", "W, then D as well", "A side key costs no speed", LANE, 1.8, (_, t) => ({ ...RUN, d: t > 1.2 }), ({ rows }) => {
+  const least = Math.min(...rows.filter((row) => row.t > 1.2).map((row) => row.v));
+  return { pass: least > MOVE.sprint - 0.1, text: `slowest ${fixed(least)}` };
+});
+add("R12", "a shot in the sprint", "The sprint is back at once", LANE, 3, (_, t) => ({ ...RUN, fire: between(t, 1.2, 1.5) }), ({ rows }) => {
+  const back = rows.find((row) => row.t > 1.5 && row.v >= 0.99 * MOVE.sprint)?.t ?? Infinity;
+  return { pass: back - 1.5 < 0.15, text: `back ${fixed(back - 1.5)} s after the shot's own time` };
 });
 
 // ---- H: hills ----
@@ -438,7 +447,7 @@ const throughGate = (crouch: boolean): LabDrive => (state, t, memory) => {
   if (state.z < 29.5) memory.turn ??= t;
   if (memory.turn === undefined) return keys;
   keys.yaw = 45;
-  if (t > memory.turn + 0.1) memory.air ??= t;
+  if (t > memory.turn + 0.05) memory.air ??= t;
   if (memory.air === undefined) return keys;
   if (state.mode === "wall") memory.touch ??= t;
   if (memory.touch !== undefined && t > memory.touch + 0.03) memory.kick ??= t;
@@ -475,7 +484,7 @@ gap("G1", 49.5, 4.4, false, "clean");
 gap("G2", 54.5, 6, true, "clean");
 gap("G2n", 54.5, 6, false, "caught the edge");
 gap("G3", 59.5, 8.2, true, "caught the edge");
-gap("G3n", 59.5, 8.2, false, "fell");
+gap("G3n", 59.5, 8.2, false, "caught the edge");
 
 // ---- E: edges and ceilings ----
 
@@ -533,8 +542,68 @@ const strip = (id: string, label: string, rule: string, slide: boolean, least: n
     const far = jumped && landed ? jumped.z - landed.z : 0;
     return { pass: between(far, least, most), text: `${fixed(far)} m from a jump at ${fixed(jumped?.speed, 1)}` };
   });
-strip("J1", "sprint jump, measured", "Jump at the line", false, 4.8, 5.3);
-strip("J2", "slide-jump, measured", "Slide, then jump at the line", true, 6.3, 6.9);
+strip("J1", "sprint jump, measured", "Jump at the line", false, 5.5, 6);
+strip("J2", "slide-jump, measured", "Slide, then jump at the line", true, 7.4, 7.9);
+
+// ---- A: the turn in the air ----
+
+/** Sprints to the line, jumps, and gives `keys` from `late` seconds after the jump on. */
+const turnAt = (late: number, keys: LabKeys): LabDrive => (state, t, memory) => {
+  if (state.z < AIR_TURN.line + 0.1) memory.air ??= t;
+  if (memory.air === undefined) return RUN;
+  return { ...(t > memory.air + late ? keys : RUN), jump: t < memory.air + 0.05 };
+};
+const airTurn = (
+  id: string, label: string, rule: string, late: number, keys: LabKeys, good: (degrees: number, share: number, x: number) => boolean,
+) => add(id, label, rule, at(AIR_TURN.x, 34), 2.6, turnAt(late, keys), (run) => {
+  const jumped = findEvent(run, "jumped");
+  const landed = jumped && findEvent(run, "landed", (event) => event.t > jumped.t);
+  if (!jumped || !landed) return { pass: false, text: "no jump" };
+  const b = rowAt(run, landed.t - 0.02);
+  const a = rowAt(run, landed.t - 0.05);
+  const degrees = (Math.atan2(b.x - a.x, a.z - b.z) * 180) / Math.PI;
+  return {
+    pass: good(degrees, b.v / jumped.speed, landed.x),
+    text: `turned ${fixed(degrees, 0)} degrees, ${fixed(b.v, 1)} of ${fixed(jumped.speed, 1)} m/s, lands ${fixed(landed.x - AIR_TURN.x, 1)} m aside`,
+  };
+});
+airTurn("A1", "D just after the jump", "Let go of W, press D: you fly round the corner", 0.08, { d: true },
+  (degrees, share, x) => degrees > 75 && share > 0.8 && share <= 1 && x > AIR_TURN.x + 3);
+add("A2", "D 0.3 s after the jump", "Late turns little", at(AIR_TURN.x, 34), 2, turnAt(0.3, { d: true }), (run) => {
+  const turned = findEvent(run, "airTurned")?.turned;
+  return { pass: turned !== undefined && turned < 45, text: `turned ${fixed(turned, 0)} degrees by the key` };
+});
+add("A3", "D held from the ground", "Only a fresh key turns", at(AIR_TURN.x - 1.5, 34), 2, (state, t, memory) => {
+  if (state.z < AIR_TURN.line + 0.1) memory.air ??= t;
+  if (memory.air === undefined) return state.z > AIR_TURN.line + 1.5 ? RUN : { ...RUN, d: true };
+  return { d: true, jump: t < memory.air + 0.05 };
+}, (run) => ({ pass: !findEvent(run, "airTurned"), text: findEvent(run, "airTurned") ? "turned" : "no turn" }));
+
+// ---- L: thrown on from a ledge ----
+
+/** Jumps at the ledge, holds W, and presses Space again `early` seconds before he stands on it. */
+const throwAt = (early: number | null): LabDrive => {
+  const go = runAt(LEDGE.face, 2);
+  return (state, t, memory) => {
+    const keys = go(state, t, memory);
+    const { over } = state;
+    // He is up after `riseS`, and on his feet a step later.
+    if (early !== null && state.mode === "over" && over.at + over.riseS + 0.025 - state.t <= early) memory.press ??= t;
+    return { ...keys, jump: keys?.jump || (memory.press !== undefined && t < memory.press + 0.05) };
+  };
+};
+const ledge = (id: string, label: string, rule: string, early: number | null, thrown: boolean) =>
+  add(id, label, rule, at(LEDGE.x, 42), 4, throwAt(early), (run) => {
+    const jumped = findEvent(run, "jumped", (event) => event.boosted);
+    const far = run.rows.some((row) => row.mode === "ground" && row.y > LEDGE.height - 0.05 && row.z < LEDGE.face - LEDGE.depth - LEDGE.gap + 0.4);
+    return {
+      pass: !!jumped === thrown && far === thrown,
+      text: `${jumped ? `thrown on at ${fixed(jumped.speed, 1)}` : "not thrown"}, ${far ? "reaches the far block" : "does not reach the far block"}`,
+    };
+  });
+ledge("L1", "Space at the end of the pull-up", "Space again as you come onto the top", 0.07, true);
+ledge("L2", "Space 0.25 s before the end", "Too early: nothing is lost", 0.25, false);
+ledge("L3", "without it", "Only the throw reaches the far block", null, false);
 
 // ---- S: big steps ----
 

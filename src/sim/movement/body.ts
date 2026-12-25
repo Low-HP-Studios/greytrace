@@ -124,6 +124,7 @@ export function loseBlockedSpeed(state: MoveState, oldX: number, oldZ: number, d
     state.faceV = had;
     state.faceX = state.vx / had;
     state.faceZ = state.vz / had;
+    state.turnUntil = NEVER;
   }
   state.vx = vx;
   state.vz = vz;

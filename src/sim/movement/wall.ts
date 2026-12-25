@@ -13,6 +13,12 @@ export function speedToRise(height: number): number {
     : Math.sqrt((height - peakHeight) * 2 * -MOVE.gUp + peak);
 }
 
+/** How high a jump of `jumpV` lifts the feet. */
+export function heightOfJump(): number {
+  const slow = Math.min(MOVE.jumpV, MOVE.peakV);
+  return (MOVE.jumpV ** 2 - slow ** 2) / (2 * -MOVE.gUp) + slow ** 2 / (2 * -MOVE.gPeak);
+}
+
 const findUsed = (state: MoveState, box: number, nx: number, nz: number): number => {
   for (let i = 0; i < state.usedCount; i += 1) {
     const face = state.used[i];
