@@ -149,7 +149,7 @@ import { isShoulderedStance } from "../weapons/stances";
 import { SightWindow } from "./runtime/sight-glass";
 import { ViewChange } from "./runtime/view-change";
 import { setMuzzleFlashSight } from "./runtime/shot-fx/muzzle-flash";
-import { updateViewModelDepth, updateViewModelScale, viewModelScale } from "./runtime/view-model";
+import { updateViewModelArms, updateViewModelDepth, updateViewModelScale, viewModelScale } from "./runtime/view-model";
 import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzzle-flash";
 import { shotVisuals } from "./runtime/shot-visuals";
 import { PEEK_MAX_PULL, shoulderOutOfView, tipShoulderToReach, turnShouldersInPeek } from "./runtime/peek-shoulders";
@@ -2787,6 +2787,7 @@ export const GameplayRuntime = forwardRef<
         else gripFingersRef.current?.release();
       }
     }
+    if (motionPosing && firstPerson) updateViewModelArms(playerMotion.parkour.handShare, playerMotion.parkour.rightShare);
 
     if (shots.length > 0) {
       stanceBlendRef.current.lastShotMs = nowMs;

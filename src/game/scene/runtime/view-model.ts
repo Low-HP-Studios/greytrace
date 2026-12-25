@@ -14,6 +14,13 @@ import { gunScale } from "../../weapons/ads";
 export const viewModelScale = { value: 1 };
 
 /**
+ * The same for each arm of his body: x the left one, y the right one. A hand on the edge of a real
+ * block is drawn where the camera sees that edge, so with a chosen field of view it leaves the gun's size.
+ */
+export const viewModelArms = { value: new THREE.Vector2(1, 1) };
+let atEdge = 1;
+
+/**
  * Close to a wall the held gun reaches into it: a pistol held out goes in whole. In first person gun
  * and arms are therefore drawn in the front part of the depth range (this share of it), so that no
  * wall cuts them and they still cover each other as they did. With the camera's near plane at 5 cm,
@@ -38,9 +45,13 @@ const BODY_FAR = 1.3;
 const SLEEVE_NEAR = 0.6;
 const SLEEVE_FAR = 0.8;
 
-/** For a body material: scales what is within arm's reach. Needs `gtViewModelScale` and `gtViewModelDepth`. */
-export const bodyViewModelVertex = (arms: boolean) => `
-gl_Position.xy *= mix(gtViewModelScale, 1.0, smoothstep(${BODY_NEAR.toFixed(2)}, ${BODY_FAR.toFixed(2)}, length(mvPosition.xyz)));
+/**
+ * For a body material: scales what is within arm's reach. `side`: how much of a point follows an arm,
+ * the left one to 1, the right one to -1. Needs `gtViewModelScale`, `gtViewModelArms` and `gtViewModelDepth`.
+ */
+export const bodyViewModelVertex = (arms: boolean, side: string) => `
+float gtNearScale = gtViewModelScale + ((${side} > 0.0 ? gtViewModelArms.x : gtViewModelArms.y) - gtViewModelScale) * abs(${side});
+gl_Position.xy *= mix(gtNearScale, 1.0, smoothstep(${BODY_NEAR.toFixed(2)}, ${BODY_FAR.toFixed(2)}, length(mvPosition.xyz)));
 ${depthVertex(arms ? "1.0" : `1.0 - smoothstep(${SLEEVE_NEAR.toFixed(2)}, ${SLEEVE_FAR.toFixed(2)}, length(mvPosition.xyz))`)}`;
 
 export function viewModelOnBeforeCompile(shader: THREE.WebGLProgramParametersWithUniforms) {
@@ -106,6 +117,14 @@ export function updateViewModelScale(
   fromHip = 1,
 ) {
   viewModelScale.value = gunScale(cameraFov, liveZoom, gunFov, raised, fromHip);
+  atEdge = fromHip === 1 ? viewModelScale.value : gunScale(cameraFov, liveZoom, gunFov, raised);
+  updateViewModelArms(0, 0);
+}
+
+/** After the scale and the arms: how far each hand is off the gun and on a real edge (0-1). */
+export function updateViewModelArms(left: number, right: number) {
+  const scale = viewModelScale.value;
+  viewModelArms.value.set(scale + (atEdge - scale) * left, scale + (atEdge - scale) * right);
 }
 
 const _inverse = new THREE.Quaternion();

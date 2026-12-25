@@ -224,6 +224,12 @@ export class Parkour {
     return this.quiet < 0.05;
   }
 
+  /** How far the empty right hand is on its way to the edge, 0-1. */
+  get rightShare(): number {
+    const { right } = this;
+    return smoothstep(right.t) * (right.phase === "back" ? right.from : this.rightPull);
+  }
+
   /** What the left hand's fingers do, or null on the gun. */
   get fingers(): "open" | "hook" | null {
     if (this.handShare < 0.12) return null;
