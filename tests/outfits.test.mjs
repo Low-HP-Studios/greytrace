@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, test } from "node:test";
+import { loadModule } from "../scripts/load-module.mjs";
+
+const catalog = await loadModule("/src/game/suits/catalog.ts");
 
 const CHARACTER = new URL("../public/assets/models/character/", import.meta.url);
 const FOLDER = new URL("outfits/", CHARACTER);
-const OUTFITS = ["watch", "marshal"];
+/** The outfits with a shape of their own, by the name of their files. */
+const OUTFITS = catalog.OUTFITS.filter(({ files }) => files);
 const BODIES = { m: "base/gt_m_body_noedge.glb", f: "base/gt_f_body_swat.glb" };
 const KB = 1024;
 /** Metres above the elbow within which no sleeve may reach. */
@@ -103,15 +107,15 @@ describe("the files of the outfits", () => {
   }));
 
   test("the folder holds two bodies and one picture for each outfit, and nothing else", () => {
-    const expected = OUTFITS.flatMap((name) => [...Object.keys(BODIES).map((body) => `gt_${body}_outfit_${name}.glb`), `${name}.webp`]);
+    const expected = OUTFITS.flatMap(({ files: name }) => [...Object.keys(BODIES).map((body) => `gt_${body}_outfit_${name}.glb`), `${name}.webp`]);
     assert.deepEqual(readdirSync(FOLDER).sort(), expected.sort());
-    for (const name of OUTFITS) {
+    for (const { files: name } of OUTFITS) {
       const size = readFileSync(new URL(`${name}.webp`, FOLDER)).length;
       assert.ok(size <= 80 * KB, `${name}.webp is ${Math.round(size / KB)} KB`);
     }
   });
 
-  for (const name of OUTFITS) for (const which of Object.keys(BODIES)) {
+  for (const { files: name, coversTo } of OUTFITS) for (const which of Object.keys(BODIES)) {
     test(`${name} on body ${which}`, () => {
       const file = `gt_${which}_outfit_${name}.glb`;
       const glb = readGlb(new URL(file, FOLDER));
@@ -129,6 +133,7 @@ describe("the files of the outfits", () => {
       const alongArm = ([x, y, z]) =>
         [Math.abs(x), y, z].reduce((sum, value, axis) => sum + ((value - shoulder[axis]) * upperArm[axis]) / armLength, 0);
 
+      let sleeve = 0;
       for (const { name: mesh, parts } of glb.meshes) for (const { position, color, hold } of parts) {
         assert.ok(color, `${mesh} has no zones`);
         for (let i = 0; i < position.count; i++) {
@@ -146,6 +151,7 @@ describe("the files of the outfits", () => {
           // First person must keep its outline, and the hands their gloves.
           assert.equal(share(held, /Hand/), 0, `${where}: on the hand`);
           if (share(held, /Arm$/) > 0.5) {
+            sleeve = Math.max(sleeve, alongArm(at));
             assert.ok(alongArm(at) < armLength - SLEEVE_ENDS, `${where}: past the end of the sleeve`);
           }
           // Below the seat a trouser leg may not hear the other leg, or it is torn out in a slide.
@@ -158,6 +164,9 @@ describe("the files of the outfits", () => {
           assert.ok(off <= most, `${where}: ${Math.round(off * 1000)} mm off the body`);
         }
       }
+      // The game leaves out the arm down to `coversTo` above the elbow: the sleeve has to hang over that edge.
+      const over = sleeve - (armLength - coversTo);
+      assert.ok(over > 0.01, `the sleeve hangs only ${Math.round(over * 1000)} mm over the edge of the arm`);
     });
   }
 });
