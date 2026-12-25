@@ -106,7 +106,7 @@ OUTFITS = {
         "hat": "hood",
         # brow: metres under the crown where the face opening starts; open, chin: half of it in turns; point: how far
         # the crown stands out behind; seam: half of the gap in front, in turns; brim: metres.
-        "hood": {"brow": 0.058, "open": 0.158, "chin": 0.105, "point": 0.011, "seam": 0.045, "brim": 0.026},
+        "hood": {"brow": 0.058, "open": 0.158, "chin": 0.105, "point": 0.026, "seam": 0.045, "brim": 0.026},
     },
 }
 

@@ -210,7 +210,7 @@ def crossways(piece, holds, laid, line, wide, up, zone, name=None):
     rows, weights = [], []
     for (origin, way), w, high in zip(line, wide, up):
         row, held = [], []
-        for side, off in ((-1, -0.001), (-0.93, 0.8), (-0.4, 1.0), (0.4, 1.0), (0.93, 0.8), (1, -0.001)):
+        for side, off in ((-1, -0.001), (-0.93, 0.8), (-0.52, 1.0), (0, 1.0), (0.52, 1.0), (0.93, 0.8), (1, -0.001)):
             hit, normal, weight = laid.along_ray(origin + X * side * w / 2, way)
             row.append(hit + normal * (off * high if off > 0 else off))
             held.append(weight)
@@ -306,8 +306,8 @@ def edge(outfit, points, weights, path, wide, thick, zone, flip=False, top=None)
 
 
 def hood(outfit, spec):
-    """A hood worn up: three panels with a dark one over the middle, a stiff brim, drawn in at the neck by a
-    strap, and sewn to the top round the collar."""
+    """A hood worn up: a dark wedge over the crown that runs out at the neck, a soft point behind, a stiff brim,
+    drawn in at the neck by a tab with a toggle, folds under it, and sewn to the top round the collar."""
     body, mesh = outfit.body, outfit.hat
     head = HeadShape(body)
     crown, neck = head.crown, head.neck
@@ -328,13 +328,20 @@ def hood(outfit, spec):
     opening = np.where(down <= brow, 0, opening)
     way = np.linspace(0, 1, cols)
     phi = opening[:, None] + (1 - 2 * opening[:, None]) * way[None]
-    behind = np.exp(-(((phi - 0.5) / 0.14) ** 2))
+    behind = np.exp(-(((phi - 0.5) / 0.10) ** 2))
     z = np.broadcast_to(crown - down[:, None], phi.shape)
     lift = 0.013 * (1 - ease(down, 0, 0.09))[:, None]
     pad = 0.0165 + 0.004 * (1 - ease(down, 0.01, 0.05))[:, None]
-    # Behind it stands off the round of the skull: flat panels, with a soft corner high at the back.
-    pad = pad + spec["point"] * behind * np.exp(-(((down[:, None] - 0.040) / 0.034) ** 2))
+    # Behind it stands off the round of the skull, with a soft point high at the back.
+    pad = pad + spec["point"] * behind * np.exp(-(((down[:, None] - 0.042) / 0.030) ** 2))
     pad = pad + 0.004 * behind * ease(down, 0.09, 0.13)[:, None]
+    # At the sides it hangs from its widest place, over the ears, and does not go in under them.
+    reach = head.reach(np.minimum(z, crown - 0.005), phi)
+    wide = np.maximum.accumulate(reach[::-1], 0)[::-1]  # from the crown down
+    full = np.maximum(reach, (np.roll(reach, 1, 0) + np.roll(reach, 2, 0) + np.roll(reach, 3, 0)) / 3 * ease(down, 0.02, 0.07)[:, None])
+    beside = 1 - np.exp(-(((phi - 0.5) / 0.15) ** 2))
+    under = ease(down, 0.085, 0.125)[:, None]
+    pad = pad + beside * ((full - reach) * (1 - under) + (wide - reach) * under)
     upper = head.at(np.minimum(z, crown - 0.005), phi, pad) + UP * lift[..., None]
 
     # The seam round the collar.
@@ -354,8 +361,8 @@ def hood(outfit, spec):
     around = np.exp(-(((way - 0.5) / 0.24) ** 2))[None, :, None]
     strap_row = low_rows + 2.0
     out = flat_way(way * (1 - 2 * 0.12) + 0.12)[None]
-    puff = 0.0055 * np.exp(-(((s - strap_row - 2.0) / 1.0) ** 2)) + 0.0060 * np.exp(-(((s - strap_row + 4.2) / 1.1) ** 2))
-    gathers = 0.0022 * np.cos((way - 0.5) * 2 * np.pi * 11)[None] * np.exp(-(((s - strap_row + 1.2) / 1.6) ** 2))[:, None]
+    puff = 0.0125 * np.exp(-(((s - strap_row - 2.0) / 1.0) ** 2)) + 0.0090 * np.exp(-(((s - strap_row + 4.2) / 1.1) ** 2))
+    gathers = 0.0060 * np.cos((way - 0.5) * 2 * np.pi * 6)[None] * np.exp(-(((s - strap_row + 2.2) / 1.7) ** 2))[:, None]
     points += out * (puff[:, None, None] * around + gathers[..., None])
     for _ in range(4):
         push_out(points, np.broadcast_to(1.0, points.shape[:2]), layers)
@@ -384,23 +391,22 @@ def hood(outfit, spec):
     holds.append(np.vstack([weights[-1], head_only]))
 
     laid = Laid(points, weights, (tip, head_only))
-    # The middle panel: from the brow over the crown and down to the seam.
+    # The wedge: from the brow over the crown, running out at the neck, as the cape does on the back.
     centre = np.array([0, 0.018, crown - 0.095 * chin / 0.259])
     line = []
-    for a in np.radians(np.concatenate([[42, 52, 64, 77, 90], np.linspace(103, 180, 7)])):
+    for a in np.radians(np.concatenate([[42, 52, 64, 77, 90], np.linspace(100, 180, 9)])):
         line.append((centre, np.array([0, -math.cos(a), math.sin(a)])))
-    # It ends where the seam is.
-    last = points[0, cols // 2, 2] + 0.004
-    for height in np.linspace(centre[2], last, 9)[1:]:
-        line.append((np.array([0, 0.045, height]), np.array([0.0, 1.0, 0.0])))
-    wide = np.interp(np.arange(len(line)), [0, 5, 12, len(line) - 1], [0.050, 0.066, 0.058, 0.050]) * body.scale
-    crossways(mesh, holds, laid, line, wide, 0.0045, ZONE["panel"])
-
-    # The strap: across the back, with its buckle.
     height = float(points[int(strap_row), cols // 2, 2])
-    turns = np.linspace(0.315, 0.685, 13)
+    for height in np.linspace(centre[2], height + 0.016, 5)[1:]:
+        line.append((np.array([0, 0.045, height]), np.array([0.0, 1.0, 0.0])))
+    wide = np.interp(np.arange(len(line)), [0, 5, 10, len(line) - 1], [0.052, 0.074, 0.070, 0.006]) * body.scale
+    crossways(mesh, holds, laid, line, wide, 0.0055, ZONE["panel"])
+
+    # The tab at the neck, with a toggle like those in front.
+    height = float(points[int(strap_row), cols // 2, 2])
+    turns = 0.5 + np.array([-0.078, -0.076, -0.045, 0, 0.045, 0.076, 0.078])
     rows_, held = [], []
-    for v, off in ((-0.011, -0.001), (-0.0095, 0.0080), (0.0095, 0.0080), (0.011, -0.001)):
+    for v, off in ((-0.0055, -0.001), (-0.0045, 0.0080), (0.0045, 0.0080), (0.0055, -0.001)):
         for turn in turns:
             origin = np.array([0, 0.03, height + v])
             hit, normal, weight = laid.along_ray(origin, flat_way(turn))
@@ -409,10 +415,10 @@ def hood(outfit, spec):
     mesh.grid(np.array(rows_).reshape(4, -1, 3), ZONE["trim"])
     holds.append(np.array(held))
     rows_, held = [], []
-    for v, off in ((-0.0135, 0.002), (-0.0125, 0.0112), (0.0125, 0.0112), (0.0135, 0.002)):
-        for turn in (0.474, 0.476, 0.5, 0.524, 0.526):
+    for v, off in ((-0.0085, 0.002), (-0.0070, 0.0125), (0.0070, 0.0125), (0.0085, 0.002)):
+        for turn in (0.459, 0.462, 0.5, 0.538, 0.541):
             hit, normal, weight = laid.along_ray(np.array([0, 0.03, height + v]), flat_way(turn))
-            rows_.append(hit + normal * (0.002 if turn in (0.474, 0.526) else off))
+            rows_.append(hit + normal * (0.002 if turn in (0.459, 0.541) else off))
             held.append(weight)
     mesh.grid(np.array(rows_).reshape(4, -1, 3), ZONE["accent"])
     holds.append(np.array(held))
