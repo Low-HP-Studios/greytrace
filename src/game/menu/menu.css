@@ -985,8 +985,17 @@ html {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+/* One row, so the whole part still fits a screen 720 high. */
+.gt-suit-grid.is-outfit {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
 .gt-suit-grid.is-outfit .gt-finish-chip {
   aspect-ratio: 5 / 6;
+}
+
+.gt-suit-grid.is-outfit .gt-finish-name {
+  padding: 0;
 }
 
 .gt-suit-grid.is-color .gt-finish-chip {
@@ -1559,6 +1568,10 @@ html {
 }
 
 @media (max-width: 1100px) {
+  .gt-suit-grid.is-outfit {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .gt-home {
     grid-template-columns: minmax(0, 1fr) 16rem;
   }

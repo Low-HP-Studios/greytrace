@@ -225,12 +225,41 @@ class Cloth:
         return self.tube.at(u, phi, off + self.folds.height(along, phi, MESH_FOLD) * self.free(along))
 
     def lay(self, mesh, rows, cols, zone, uv=None):
-        """The cloth itself: a closed grid at these ring numbers and `cols` even turns. Then things can be sewn on."""
-        u, phi = np.meshgrid(rows, np.arange(cols) / cols, indexing="ij")
+        """The cloth itself: a closed grid at these ring numbers and `cols` even turns. Then things can be sewn on.
+        `rows` may be [rows, cols], for a hem or a seam that rises and falls on its way round."""
+        rows = np.asarray(rows, float)
+        if rows.ndim == 2:
+            u, phi = rows, np.broadcast_to(np.arange(cols) / cols, rows.shape)
+        else:
+            u, phi = np.meshgrid(rows, np.arange(cols) / cols, indexing="ij")
         points = self.at(u, phi)
         base = mesh.grid(points, zone, uv, closed=True, flip=self.tube.inside_out)
-        self.sheet = (np.asarray(rows, float), points, base)
+        self.sheet = (rows, points, base)
         return points
+
+    def row_at(self, u, phi):
+        """Which row of the grid lies at ring `u`, with parts of the way to the next."""
+        rows, points, _ = self.sheet
+        if rows.ndim == 1:
+            return np.interp(u, rows, np.arange(len(rows)))
+        cols = points.shape[1]
+        turn = np.ravel(phi) % 1.0 * cols
+        j = np.floor(turn).astype(int) % cols
+        g = turn - np.floor(turn)
+        here = rows[:, j] * (1 - g) + rows[:, (j + 1) % cols] * g
+        return np.array([np.interp(v, here[:, i], np.arange(len(rows))) for i, v in enumerate(np.ravel(u))]).reshape(np.shape(u))
+
+    def ring_of(self, row, phi):
+        """The other way round: the ring number of a row of the grid at these turns."""
+        rows, points, _ = self.sheet
+        cols = points.shape[1]
+        rows = rows if rows.ndim == 2 else np.repeat(rows[:, None], cols, 1)
+        row, phi = np.broadcast_arrays(np.asarray(row, float), phi)
+        i = np.clip(row.astype(int), 0, len(rows) - 2)
+        turn = phi % 1.0 * cols
+        j = np.floor(turn).astype(int) % cols
+        k, f, g = (j + 1) % cols, row - i, turn - np.floor(turn)
+        return (rows[i, j] * (1 - g) + rows[i, k] * g) * (1 - f) + (rows[i + 1, j] * (1 - g) + rows[i + 1, k] * g) * f
 
     def on_sheet(self, u, phi, off=0.0):
         """Places on the faces of the grid, not on the finer tube they stand for, and what each hangs on:
@@ -238,7 +267,7 @@ class Cloth:
         rows, points, base = self.sheet
         u, phi, off = np.broadcast_arrays(u, phi, off)
         cols = points.shape[1]
-        at = np.interp(u, rows, np.arange(len(rows)))
+        at = self.row_at(u, phi)
         i = np.minimum(at.astype(int), len(rows) - 2)
         turn = phi % 1.0 * cols
         j = np.floor(turn).astype(int) % cols
@@ -257,11 +286,24 @@ class Cloth:
 
     def fine_folds(self, along, phis):
         """height(along, phi) of the folds, less what a mesh with these rows and columns already shows."""
-        coarse = self.folds.height(along[:, None], phis[None], MESH_FOLD) * self.free(along)[:, None]
+        if along.ndim == 2:
+            coarse = self.folds.height(along, np.broadcast_to(phis, along.shape), MESH_FOLD) * self.free(along)
+        else:
+            coarse = self.folds.height(along[:, None], phis[None], MESH_FOLD) * self.free(along)[:, None]
         rows, cols = coarse.shape
 
+        def row_of(s, phi):
+            if along.ndim == 1:
+                return np.interp(s, along, np.arange(rows))
+            out = np.zeros(s.shape)
+            for column in range(s.shape[1]):  # every column of the picture is one turn
+                turn = phi[0, column] * cols
+                j, b = int(turn) % cols, turn - math.floor(turn)
+                out[:, column] = np.interp(s[:, column], along[:, j] * (1 - b) + along[:, (j + 1) % cols] * b, np.arange(rows))
+            return out
+
         def height(s, phi):
-            si = np.interp(s, along, np.arange(rows))
+            si = row_of(s, phi)
             i = np.minimum(si.astype(int), rows - 2)
             a, p = si - i, phi * cols
             j = p.astype(int) % cols
@@ -278,7 +320,11 @@ class Cloth:
         rising rings; `back` for one listed the other way."""
         u, off = np.array(profile, float).T
         rows, cols = np.meshgrid(u, phis, indexing="ij")
-        points = self.at(rows, cols, np.repeat(off[:, None], len(phis), 1))
+        return self.strip(mesh, rows, cols, np.repeat(off[:, None], len(phis), 1), zone, closed, back)
+
+    def strip(self, mesh, rows, cols, off, zone, closed=True, back=False):
+        """The same from grids of ring numbers, turns and metres off."""
+        points = self.at(rows, cols, off)
         mesh.grid(points, zone, closed=closed, flip=self.tube.inside_out ^ back, foot=self.at(rows, cols))
         return points
 
@@ -358,9 +404,12 @@ class Mesh:
                 )
         return base
 
-    def weights(self, body, base=0, **where):
-        """Weights of all points from `base` on (Body.weights_at)."""
+    def weights(self, body, base=0, change=None, **where):
+        """Weights of all points from `base` on (Body.weights_at). `change(points, weights)`: before anything sewn
+        on takes its weights from them."""
         out = body.weights_at(np.array(self.feet[base:]), **where)
+        if change:
+            out = change(np.array(self.feet[base:]), out)
         for first, corners, shares in self.held:
             if first >= base:
                 out[first - base : first - base + len(corners)] = (out[corners - base] * shares[..., None]).sum(1)
