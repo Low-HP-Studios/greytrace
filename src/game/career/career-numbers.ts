@@ -20,8 +20,6 @@ const LEAST_CHANGE = 0.02;
 const RUNS_FOR_USUAL = 3;
 const USUAL_OF_LAST = 5;
 
-export const accuracyOf = (hits: number, shots: number): number | null => shots > 0 ? hits / shots : null;
-
 /** Pellets have no one place, so the Breach has no head hits. */
 const countsHeads = (gun: WeaponId, kind: Kind) => kind !== "air" && gun !== "breach";
 

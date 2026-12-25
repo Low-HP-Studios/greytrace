@@ -231,10 +231,6 @@ export const DEFAULT_FINISH_ID: FinishId = "factory";
 
 const FINISH_BY_ID = new Map([...WEAPON_FINISHES, ...COLLECTION_FINISHES].map((finish) => [finish.id, finish]));
 
-export function isFinishId(value: unknown): value is FinishId {
-  return typeof value === "string" && FINISH_BY_ID.has(value as FinishId);
-}
-
 export function getFinish(id: FinishId): WeaponFinish {
   return FINISH_BY_ID.get(id) ?? WEAPON_FINISHES[0];
 }

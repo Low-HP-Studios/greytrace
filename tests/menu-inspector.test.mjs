@@ -128,8 +128,7 @@ describe("what the menu keeps ready", () => {
     const shelf = new Shelf(2, ({ name }) => name === "a");
     for (const name of ["a", "b", "c", "d"]) await shelf.get(name, async () => createItem(name, gone));
     assert.deepEqual(gone, ["b", "c"]);
-    assert.equal(shelf.peek("a").name, "a");
-    assert.equal(shelf.peek("b"), null);
+    assert.deepEqual(shelf.items().map(({ name }) => name), ["a", "d"]);
   });
 
   test("what was missing is asked for again", async () => {
