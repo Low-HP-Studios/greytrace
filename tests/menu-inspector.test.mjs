@@ -9,6 +9,7 @@ const { ViewPoint } = await loadModule("/src/game/menu/inspector/view-point.ts")
 const { Shelf } = await loadModule("/src/game/menu/inspector/shelf.ts");
 const { Inspector } = await loadModule("/src/game/menu/inspector/inspector.ts");
 const { createOwnCopies } = await loadModule("/src/game/menu/inspector/menu-scene.ts");
+const { findLookup, letGoOfLookup } = await loadModule("/src/game/menu/inspector/shared-lookup.ts");
 const { describeClothCards, describeHairCards, describeOutfitCards } = await loadModule("/src/game/menu/suit-pictures.ts");
 const { DEFAULT_SUIT } = await loadModule("/src/game/suits/catalog.ts");
 const { HAIR_STYLES } = await loadModule("/src/game/suits/hair-catalog.ts");
@@ -176,6 +177,44 @@ test("two guns with the same sight share its points, but no buffer on the graphi
   assert.equal(one.attributes.uv.normalized, true);
   assert.equal(one.attributes.uv.array, sight.attributes.uv.array);
   assert.equal(one.attributes.position.data.array, rows.array);
+});
+
+test("a closed view stops listening to the texture all renderers share, and the game's goes on", () => {
+  // As three's WebGLTextures: one listener per renderer, added when a texture is first used, taken back on dispose.
+  const createRenderer = () => {
+    const uses = new Set();
+    const onDispose = ({ target }) => {
+      target.removeEventListener("dispose", onDispose);
+      uses.delete(target);
+    };
+    const known = new Map();
+    return {
+      uses,
+      properties: { get: (material) => known.get(material) ?? {} },
+      initTexture(texture) {
+        if (uses.has(texture)) return;
+        uses.add(texture);
+        texture.addEventListener("dispose", onDispose);
+      },
+      draw(material, lookup) {
+        known.set(material, { uniforms: { dfgLUT: { value: lookup } } });
+        this.initTexture(lookup);
+      },
+    };
+  };
+  const lookup = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  const [game, view] = [createRenderer(), createRenderer()];
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
+  const scene = new THREE.Group().add(new THREE.Group(), mesh);
+  assert.equal(findLookup(view, scene), null);
+  game.draw(mesh.material, lookup);
+  view.draw(mesh.material, lookup);
+  assert.equal(findLookup(view, scene), lookup);
+  letGoOfLookup(view, lookup);
+  assert.equal(view.uses.size, 0);
+  assert.ok(game.uses.has(lookup));
+  lookup.dispose();
+  assert.ok(!game.uses.has(lookup), "it still hears of it");
 });
 
 /** An inspector whose view and models only write down what happens to them. */
