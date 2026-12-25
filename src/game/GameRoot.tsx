@@ -152,9 +152,11 @@ export function GameRoot({
     Record<MapId, boolean>
   >(INITIAL_PRACTICE_MAP_READY_STATE);
   const [practiceLoading, setPracticeLoading] = useState(false);
+  /** The area of a challenge started from the menu, until he is back there: the mode picked under Play stays his. */
+  const [challengeMapId, setChallengeMapId] = useState<MapId | null>(null);
   const selectedMap = useMemo(
-    () => getPracticeMapById(selectedMapId),
-    [selectedMapId],
+    () => getPracticeMapById(challengeMapId ?? selectedMapId),
+    [challengeMapId, selectedMapId],
   );
   const characterOverride = useMemo(() => {
     const def = getCharacterById(selectedCharacterId);
@@ -248,13 +250,13 @@ export function GameRoot({
 
   const startPracticeSession = useCallback((map: PracticeMapDefinition) => {
     flushSync(() => {
-      setSelectedMapId(map.id);
+      setChallengeMapId(map.id === selectedMapId ? null : map.id);
       setPracticeLoading(false);
       setMenuSettingsOpen(false);
       beginPlay();
     });
     resumeSession();
-  }, [setSelectedMapId]);
+  }, [selectedMapId]);
 
   // Everything the browser only grants on a click is asked for right here,
   // with no await in between: Escape and the mouse first, then fullscreen.
@@ -316,6 +318,7 @@ export function GameRoot({
       setChallengePick((pick) => ({ ...pick, challenge }));
       setMenuTabShown("challenges");
     }
+    setChallengeMapId(null);
     quitToMenu();
   }, []);
 
