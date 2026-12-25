@@ -1,4 +1,4 @@
-import { type CSSProperties, type KeyboardEvent, useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { CHARACTER_REGISTRY, getCharacterById } from "../characters";
 import {
   getOutfit,
@@ -10,6 +10,7 @@ import {
   type SuitChoice,
   type SuitColors,
 } from "../suits/catalog";
+import { stepOnArrow } from "./step-on-arrow";
 import { getOutfitCards, getSheetStyle, getSuitPicture, getSuitSwatches } from "./suit-pictures";
 
 const BODIES = CHARACTER_REGISTRY.map(({ id, displayName }) => ({ id, name: displayName }));
@@ -27,22 +28,6 @@ function getColorStyle({ main, panel, accent }: SuitColors): CSSProperties {
 }
 
 type Option = { id: string; name: string };
-
-/** One Tab stop for a radio group, arrows to move and pick. */
-function stepOnArrow<T extends Option>(
-  event: KeyboardEvent<HTMLElement>,
-  options: readonly T[],
-  current: string,
-  pick: (option: T) => void,
-) {
-  const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-  if (!by) return;
-  event.preventDefault();
-  const at = options.findIndex(({ id }) => id === current);
-  const next = options[(at + by + options.length) % options.length];
-  pick(next);
-  event.currentTarget.querySelector<HTMLButtonElement>(`[data-option="${next.id}"]`)?.focus();
-}
 
 /** A few words to choose from, side by side. */
 function Chips<T extends Option>({ label, options, current, onPick }: {
