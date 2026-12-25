@@ -47,7 +47,7 @@ describe("putting hair on", () => {
     console.warn = warn;
   });
 
-  // First, because what has loaded once stays.
+  // First, because what has loaded once stays, in every test file: wearing-outfits.test.mjs has the other two outfits.
   test("without its file hair is only the paint, and the next pick tries again", async () => {
     missing.add("swept");
     assert.equal(await body.suit.wear(suitOf("swept", { hairColor: "teal" })), false);
@@ -61,8 +61,8 @@ describe("putting hair on", () => {
   test("a missing outfit leaves the hair as it is without a hat", async () => {
     await body.suit.wear(suitOf("bob"));
     const free = mesh().geometry;
-    missing.add("marshal");
-    assert.equal(await body.suit.wear(suitOf("bob", { outfit: "marshal" })), false);
+    missing.add("squall");
+    assert.equal(await body.suit.wear(suitOf("bob", { outfit: "squall" })), false);
     assert.equal(mesh().geometry, free);
   });
 
@@ -85,17 +85,17 @@ describe("putting hair on", () => {
   });
 
   test("a hat presses the hair flat, and off it springs back", async () => {
-    await body.suit.wear(suitOf("swept", { outfit: "watch", hat: false }));
+    await body.suit.wear(suitOf("swept", { outfit: "marram", hat: false }));
     const free = mesh().geometry;
-    await body.suit.wear(suitOf("swept", { outfit: "watch" }));
+    await body.suit.wear(suitOf("swept", { outfit: "marram" }));
     const under = mesh().geometry;
     assert.notEqual(under, free);
     assert.equal(under.getAttribute("gtHairUv"), free.getAttribute("gtHairUv"), "only the places are its own");
     const highest = (geometry) => Math.max(...Array.from({ length: geometry.getAttribute("position").count }, (_, i) => geometry.getAttribute("position").getY(i)));
     assert.ok(highest(free) - highest(under) > 0.005, `${highest(free)} ${highest(under)}`);
-    await body.suit.wear(suitOf("swept", { outfit: "marshal" }));
+    await body.suit.wear(suitOf("swept", { outfit: "squall" }));
     assert.notEqual(mesh().geometry, under, "each hat has its own");
-    await body.suit.wear(suitOf("swept", { outfit: "watch" }));
+    await body.suit.wear(suitOf("swept", { outfit: "marram" }));
     assert.equal(mesh().geometry, under, "worked out once");
     await body.suit.wear(suitOf("swept"));
     assert.equal(mesh().geometry, free, "the T-shirt has no hat");
@@ -104,8 +104,8 @@ describe("putting hair on", () => {
   test("of ten quick picks the last one is on", async () => {
     let letGo;
     waiting.set("curls", { promise: new Promise((resolve) => { letGo = resolve; }) });
-    const picks = ["curls", "crop", "swept", "none", "bob", "curls", "knot", "buzz", "curls"].map((hair, i) => body.suit.wear(suitOf(hair, { outfit: i % 2 ? "watch" : "none" })));
-    await body.suit.wear(suitOf("crop", { hairColor: "lime", outfit: "watch", hat: false }));
+    const picks = ["curls", "crop", "swept", "none", "bob", "curls", "knot", "buzz", "curls"].map((hair, i) => body.suit.wear(suitOf(hair, { outfit: i % 2 ? "marram" : "none" })));
+    await body.suit.wear(suitOf("crop", { hairColor: "lime", outfit: "marram", hat: false }));
     const worn = mesh().geometry;
     letGo();
     await Promise.all(picks);

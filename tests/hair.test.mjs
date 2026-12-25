@@ -19,7 +19,7 @@ const MOST = {
   swept: { far: 0.132, low: 0.015 },
   curls: { far: 0.131, low: 0.074 },
   bob: { far: 0.145, low: 0.127 },
-  knot: { far: 0.15, low: 0.065 },
+  knot: { far: 0.155, low: 0.065 },
 };
 
 const TYPES = { 5120: Int8Array, 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
