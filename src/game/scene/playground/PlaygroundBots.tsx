@@ -40,6 +40,7 @@ import {
   stepMotionLod,
   stepTargetAnimLod,
 } from "../runtime/target-anim-lod";
+import type { KeptPlay } from "../runtime/kept-play";
 import { useActorFrame } from "../runtime/range-frame";
 import { BotMotion } from "../runtime/target-motion";
 import {
@@ -224,6 +225,7 @@ function placeBotGun(
 }
 
 const BotActor = memo(function BotActor({
+  kept,
   target,
   shadows,
   reveal,
@@ -237,6 +239,7 @@ const BotActor = memo(function BotActor({
   motion,
   active,
 }: {
+  kept: KeptPlay;
   active: boolean;
   motion: CharacterMotion;
   target: TargetState;
@@ -255,7 +258,7 @@ const BotActor = memo(function BotActor({
   const camera = useThree((state) => state.camera);
   const sim = useMemo(() => {
     const [x, , z] = target.position;
-    return createBotSim(PATTERN_BY_ID.get(target.id) ?? "adad", x, z, target.facingYaw);
+    return kept.get(`bot.${target.id}`, () => createBotSim(PATTERN_BY_ID.get(target.id) ?? "adad", x, z, target.facingYaw));
     // The sim lives for the bot's lifetime; respawns reset it in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target.id]);
@@ -336,8 +339,15 @@ const BotActor = memo(function BotActor({
     }
     const fade = new ClipCrossfade(1, isLocomotionGtClip);
     const idle = actions.get("rifleIdle");
-    if (idle) fade.play(0, idle, { fade: 0, timeScale: 1 });
-    currentClipRef.current = idle ? "rifleIdle" : null;
+    const death = deathRef.current;
+    if (deadRef.current && death) {
+      // Taken over from the canvas before: it lies there already.
+      fade.play(0, death, { fade: 0, timeScale: 1 });
+      death.time = death.getClip().duration;
+    } else {
+      if (idle) fade.play(0, idle, { fade: 0, timeScale: 1 });
+      currentClipRef.current = idle ? "rifleIdle" : null;
+    }
     mixerRef.current = mixer;
     fadeRef.current = fade;
     return () => {
@@ -524,7 +534,8 @@ const BotActor = memo(function BotActor({
       if (clip !== currentClipRef.current) {
         const next = actions.get(clip);
         if (next) {
-          fadeRef.current?.play(0, next, { fade: CROSSFADE_S, timeScale: 1 });
+          // Its one step while the range stands: there is no time for a fade.
+          fadeRef.current?.play(0, next, { fade: live ? CROSSFADE_S : 0, timeScale: 1 });
           currentClipRef.current = clip;
         }
       }
@@ -573,6 +584,7 @@ const BotActor = memo(function BotActor({
 });
 
 export function PlaygroundBots({
+  kept,
   store,
   shadows,
   reveal,
@@ -583,6 +595,7 @@ export function PlaygroundBots({
   motion,
   active,
 }: {
+  kept: KeptPlay;
   store: TargetStore;
   shadows: boolean;
   reveal: number;
@@ -625,6 +638,7 @@ export function PlaygroundBots({
           ? (
             <BotActor
               key={target.id}
+              kept={kept}
               target={target}
               shadows={shadows}
               reveal={reveal}

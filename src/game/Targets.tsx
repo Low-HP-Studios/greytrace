@@ -160,7 +160,8 @@ const TargetDummy = memo(function TargetDummy({
   const deathActionRef = useRef<THREE.AnimationAction | null>(null);
   const groupRef = useRef<THREE.Group>(null);
   const previousDisabledRef = useRef(target.disabled);
-  const [showDeathPose, setShowDeathPose] = useState(false);
+  // Dead already when it mounts: the canvas was rebuilt while it lay there.
+  const [showDeathPose, setShowDeathPose] = useState(target.disabled);
   const characterInstance = useMemo(
     () => (characterAsset.model
       ? (SkeletonUtils.clone(characterAsset.model) as THREE.Group)

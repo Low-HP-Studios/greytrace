@@ -7,6 +7,7 @@ import type { TargetRaycastHit, TargetVisualHandle, TargetVisualRegistryRef } fr
 import { type TargetStore, useTargets } from "../../targets/target-store";
 import { registerProbeReset, registerProbeSource } from "../runtime/behaviour-probe";
 import { createDroneSim, type DroneSim, respawnDroneSim, stepDroneSim } from "./drone-flight";
+import type { KeptPlay } from "../runtime/kept-play";
 import { useActorFrame } from "../runtime/range-frame";
 import { shotVisuals } from "../runtime/shot-visuals";
 import { DRONE_FIELD, type DroneSize, PLAYGROUND_DRONES } from "./layout";
@@ -280,11 +281,13 @@ function createDroneHandle(drone: Omit<DroneRuntime, "handle">): TargetVisualHan
 }
 
 export function PlaygroundDrones({
+  kept,
   store,
   reveal,
   visualRegistryRef,
   active,
 }: {
+  kept: KeptPlay;
   store: TargetStore;
   reveal: number;
   visualRegistryRef?: TargetVisualRegistryRef;
@@ -292,7 +295,7 @@ export function PlaygroundDrones({
   active: boolean;
 }) {
   const targets = useTargets(store);
-  const drones = useMemo<DroneRuntime[]>(() =>
+  const drones = useMemo<DroneRuntime[]>(() => kept.get("drones", () =>
     PLAYGROUND_DRONES.map((spec) => {
       const base = {
         id: spec.id,
@@ -309,12 +312,12 @@ export function PlaygroundDrones({
       const runtime = base as DroneRuntime;
       runtime.handle = createDroneHandle(base);
       return runtime;
-    }), []);
+    })), [kept]);
   const shards = useMemo<Shard[]>(
-    () => Array.from({ length: drones.length * SHARDS_PER_DRONE }, () => ({
+    () => kept.get("drones.shards", () => Array.from({ length: drones.length * SHARDS_PER_DRONE }, () => ({
       life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, spin: 0,
-    })),
-    [drones.length],
+    }))),
+    [drones.length, kept],
   );
   const hitGlow = useMemo(() => {
     const attribute = new THREE.InstancedBufferAttribute(new Float32Array(drones.length), 1);

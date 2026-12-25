@@ -11,6 +11,7 @@ import type { WeaponDefinition } from './weapons/catalog';
 import { GUN_FAMILIES } from './weapons/gun-rules';
 import { getSightView, type SightId } from './weapons/sight-choice';
 import { type RecoilKick, RecoilSpring } from './weapons/recoil-spring';
+import { type KeptPlay, useKeptRef } from './scene/runtime/kept-play';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { requestStillStep, stillStep, usePlayerFrame } from './scene/runtime/range-frame';
 import { cameraRoomFor, createThirdView, ThirdCamera } from './scene/runtime/third-camera';
@@ -38,6 +39,8 @@ type PlayerAction =
   | 'equipSniper';
 
 type UsePlayerControllerOptions = {
+  /** Holds the player: a rebuilt canvas finds him where he was. */
+  kept: KeptPlay;
   collisionRects: readonly CollisionRect[];
   collisionCircles: readonly CollisionCircle[];
   blockingVolumes?: readonly BlockingVolume[];
@@ -306,6 +309,7 @@ const showsFirstPerson = (chosen: boolean, viewT: number): boolean =>
   chosen ? viewT >= FPP_ENTER_VISUAL_THRESHOLD : viewT > FPP_EXIT_VISUAL_THRESHOLD;
 
 export function usePlayerController({
+  kept,
   collisionRects,
   collisionCircles,
   blockingVolumes,
@@ -339,81 +343,86 @@ export function usePlayerController({
   const pictureWidth = useThree((state) => state.size.width);
   const pictureHeight = useThree((state) => state.size.height);
   const moveWorld = useMemo(
-    () => createMoveWorld({ blockingVolumes, walkableSurfaces, collisionRects, jumpPads, bounds: worldBounds, groundLevelY }),
-    [blockingVolumes, walkableSurfaces, collisionRects, jumpPads, worldBounds, groundLevelY],
+    () => kept.memo(
+      'player.world',
+      () => createMoveWorld({ blockingVolumes, walkableSurfaces, collisionRects, jumpPads, bounds: worldBounds, groundLevelY }),
+      [blockingVolumes, walkableSurfaces, collisionRects, jumpPads, worldBounds, groundLevelY],
+    ),
+    [kept, blockingVolumes, walkableSurfaces, collisionRects, jumpPads, worldBounds, groundLevelY],
   );
-  const [mover] = useState(() => new MovementDriver(moveWorld));
+  const [mover] = useState(() => kept.get('player.mover', () => new MovementDriver(moveWorld)));
 
   const keyStateRef = useRef<KeyState>({});
-  const positionRef = useRef(
+  const positionRef = useKeptRef(
+    kept,
+    'player.position',
     new THREE.Vector3(spawnPosition[0], spawnPosition[1], spawnPosition[2]),
   );
-  const velocityRef = useRef(new THREE.Vector2(0, 0));
+  const velocityRef = useKeptRef(kept, 'player.velocity', new THREE.Vector2(0, 0));
   const desiredPlanarVelocityRef = useRef(new THREE.Vector2(0, 0));
   const moveInputRef = useRef(new THREE.Vector2(0, 0));
   const sprintPressedRef = useRef(false);
   const walkPressedRef = useRef(false);
   /** Walk is a toggle. It outlives a pause; sprinting or a respawn ends it. */
-  const walkToggledRef = useRef(false);
-  const crouchedRef = useRef(false);
+  const walkToggledRef = useKeptRef(kept, 'player.walkToggled', false);
+  const crouchedRef = useKeptRef(kept, 'player.crouched', false);
   const pointerLockedRef = useRef(false);
   const triggerHeldRef = useRef(false);
   const mouseTriggerHeldRef = useRef(false);
-  const movingRef = useRef(false);
-  const sprintingRef = useRef(false);
-  const planarSpeedRef = useRef(0);
-  const movementTierRef = useRef<MovementTier>('jog');
-  const groundedRef = useRef(true);
-  const verticalVelocityRef = useRef(0);
-  const yawRef = useRef(spawnYaw);
-  const bodyYawRef = useRef(spawnYaw);
-  const pitchRef = useRef(spawnPitch);
-  const targetYawRef = useRef(spawnYaw);
-  const targetBodyYawRef = useRef(spawnYaw);
+  const movingRef = useKeptRef(kept, 'player.moving', false);
+  const sprintingRef = useKeptRef(kept, 'player.sprinting', false);
+  const planarSpeedRef = useKeptRef(kept, 'player.planarSpeed', 0);
+  const movementTierRef = useKeptRef<MovementTier>(kept, 'player.movementTier', 'jog');
+  const groundedRef = useKeptRef(kept, 'player.grounded', true);
+  const verticalVelocityRef = useKeptRef(kept, 'player.verticalVelocity', 0);
+  const yawRef = useKeptRef(kept, 'player.yaw', spawnYaw);
+  const bodyYawRef = useKeptRef(kept, 'player.bodyYaw', spawnYaw);
+  const pitchRef = useKeptRef(kept, 'player.pitch', spawnPitch);
+  const targetYawRef = useKeptRef(kept, 'player.targetYaw', spawnYaw);
+  const targetBodyYawRef = useKeptRef(kept, 'player.targetBodyYaw', spawnYaw);
   const shootAlignUntilRef = useRef(0);
   const runFacingPhaseRef = useRef<RunFacingPhase>('off');
   const runFacingYawRef = useRef(spawnYaw);
-  const headYawOffsetRef = useRef(0);
-  const targetPitchRef = useRef(0);
+  const headYawOffsetRef = useKeptRef(kept, 'player.headYawOffset', 0);
+  const targetPitchRef = useKeptRef(kept, 'player.targetPitch', 0);
   const pendingMouseRef = useRef(new THREE.Vector2(0, 0));
-  const recoilPitchRef = useRef(0);
-  const recoilYawRef = useRef(0);
-  const firstPersonRef = useRef(DEFAULT_FIRST_PERSON);
+  const recoilPitchRef = useKeptRef(kept, 'player.recoilPitch', 0);
+  const recoilYawRef = useKeptRef(kept, 'player.recoilYaw', 0);
+  const firstPersonRef = useKeptRef(kept, 'player.firstPerson', DEFAULT_FIRST_PERSON);
   const adsRef = useRef(false);
   /** The aim button is down; survives reloads, bolt cycling and gun switches. */
   const mouseAdsHeldRef = useRef(false);
-  const adsLerpRef = useRef(0);
-  const crouchLerpRef = useRef(0);
-  const crouchCameraLerpRef = useRef(0);
+  const adsLerpRef = useKeptRef(kept, 'player.adsLerp', 0);
+  const crouchLerpRef = useKeptRef(kept, 'player.crouchLerp', 0);
+  const crouchCameraLerpRef = useKeptRef(kept, 'player.crouchCameraLerp', 0);
   /** The view that was chosen, 0 behind the shoulder; `viewModeLerpRef` is this and the raise. */
-  const chosenViewRef = useRef(0);
-  const viewModeLerpRef = useRef(0);
+  const chosenViewRef = useKeptRef(kept, 'player.chosenView', 0);
+  const viewModeLerpRef = useKeptRef(kept, 'player.viewModeLerp', 0);
   /** Seen from above, the way over the thing the player goes over. */
-  const overDirRef = useRef(new THREE.Vector2(0, -1));
-  const movementActionRef = useRef<MovementActionState>({
+  const overDirRef = useKeptRef(kept, 'player.overDir', new THREE.Vector2(0, -1));
+  const movementActionRef = useKeptRef<MovementActionState>(kept, 'player.movementAction', {
     kind: 'none',
     progress: 0,
     headingYaw: spawnYaw,
   });
   const leanTargetRef = useRef(0);
-  const leanLerpRef = useRef(0);
+  const leanLerpRef = useKeptRef(kept, 'player.leanLerp', 0);
   const adsZoomIndexRef = useRef(0);
   /** The sight's own zoom; how much of it is on screen goes by the raise. */
-  const sightZoomRef = useRef(1);
+  const sightZoomRef = useKeptRef(kept, 'player.sightZoom', 1);
   /** Zoom on screen right now (1 from the hip); the mouse slows down with it. */
-  const adsZoomRef = useRef(1);
+  const adsZoomRef = useKeptRef(kept, 'player.adsZoom', 1);
   /** Eased field of view before any ADS zoom. */
-  const hipFovRef = useRef(fov);
+  const hipFovRef = useKeptRef(kept, 'player.hipFov', fov);
   /** The gun rack is open: the range runs on, the player does not. */
   const standsRef = useRef(false);
   // Recoil the gun added to the aim that has not been recovered or pulled down yet.
   // Smooth shot kick, visual punch and recovery (recoil-spring.ts).
-  const recoilSpringRef = useRef<RecoilSpring | null>(null);
-  recoilSpringRef.current ??= new RecoilSpring();
+  const recoilSpringRef = useRef(kept.get('player.recoil', () => new RecoilSpring()));
   const tempLookAtRef = useRef(new THREE.Vector3());
   const tempAimDirRef = useRef(new THREE.Vector3());
   const tempFirstPersonCameraPosRef = useRef(new THREE.Vector3());
-  const thirdCameraRef = useRef(new ThirdCamera());
+  const thirdCameraRef = useRef(kept.get('player.thirdCamera', () => new ThirdCamera()));
   const thirdViewRef = useRef(createThirdView());
   const thirdPlaceRef = useRef(new THREE.Vector3());
   const cameraClipEyeRef = useRef(new THREE.Vector3());
@@ -437,9 +446,10 @@ export function usePlayerController({
   const blockingVolumesRef = useRef(blockingVolumes ?? []);
   useLayoutEffect(() => {
     mover.sim.world = moveWorld;
+    if (kept.playing) return;
     const { x, y, z } = positionRef.current;
     mover.place(x, y, z, yawRef.current, false);
-  }, [mover, moveWorld]);
+  }, [kept, mover, moveWorld, positionRef, yawRef]);
   const syncTriggerHeld = useCallback((nextHeld: boolean) => {
     if (triggerHeldRef.current === nextHeld) {
       return;
@@ -468,7 +478,7 @@ export function usePlayerController({
     // What is eased (the lean, the head's turn) goes on from where it is, or a pause would make the view jump.
     leanTargetRef.current = 0;
     clearHeldCombatInput();
-  }, [clearHeldCombatInput, mover]);
+  }, [bodyYawRef, clearHeldCombatInput, mover]);
 
   const focusCanvas = useCallback((element: HTMLElement) => {
     if (element.tabIndex < 0) {
@@ -541,6 +551,7 @@ export function usePlayerController({
     return () => {
       delete target.__moveDebug;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dev only; the refs never change
   }, [camera, motion, mover]);
 
   useEffect(() => {
@@ -600,7 +611,7 @@ export function usePlayerController({
     if (isGameFrozen()) hipFovRef.current += fov - fovRef.current;
     fovRef.current = fov;
     requestStillStep();
-  }, [fov]);
+  }, [fov, hipFovRef]);
   // A wider window needs more air round the camera too.
   useEffect(requestStillStep, [pictureWidth, pictureHeight]);
 
@@ -814,7 +825,7 @@ export function usePlayerController({
       element.removeEventListener('wheel', onWheel);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
     };
-  }, [gl.domElement, mover, releaseInput, requestLock, syncTriggerHeld]);
+  }, [firstPersonRef, gl.domElement, mover, releaseInput, requestLock, syncTriggerHeld, walkToggledRef]);
 
   usePlayerFrame((_, rawDelta, live) => {
     const delta = live ? Math.min(rawDelta, 1 / 20) : stillStep.player;
@@ -859,12 +870,12 @@ export function usePlayerController({
         MAX_PITCH,
       );
       // Pulling against the kick pays the recoil off, so recovery never overshoots.
-      recoilSpringRef.current!.look(pitchDelta, yawDelta);
+      recoilSpringRef.current.look(pitchDelta, yawDelta);
       mouse.set(0, 0);
     }
     // Each shot's kick eases into the aim over a few frames; after the spray
     // the aim eases back (critically damped, the same at any frame rate).
-    const recoilSpring = recoilSpringRef.current!;
+    const recoilSpring = recoilSpringRef.current;
     recoilSpring.step(delta, gameNow());
     if (recoilSpring.aimPitch !== 0 || recoilSpring.aimYaw !== 0) {
       targetPitchRef.current = THREE.MathUtils.clamp(
@@ -1042,8 +1053,8 @@ export function usePlayerController({
     mover.readAction(movementActionRef.current, bodyYawRef.current, nowMs);
 
     // Visual punch on top of the aim (a critically damped impulse per shot).
-    recoilPitchRef.current = recoilSpringRef.current!.punchPitch;
-    recoilYawRef.current = recoilSpringRef.current!.punchYaw;
+    recoilPitchRef.current = recoilSpringRef.current.punchPitch;
+    recoilYawRef.current = recoilSpringRef.current.punchYaw;
 
     adsLerpRef.current = stepRaise(
       adsLerpRef.current,
@@ -1102,10 +1113,8 @@ export function usePlayerController({
     const leanT = leanLerpRef.current;
     // Outside play (menu, the camera flights in and out) the view stays third
     // person; a first-person start then eases from behind the shoulder into the head.
-    // Aiming in third person brings the eye to the sight together with the gun.
-    if (adsRef.current && Math.abs(leanT) > 0.08) {
-      chosenViewRef.current = 1;
-    } else if (!live && stillStep.player > 0) {
+    // Aiming in third person brings the eye to the sight together with the gun, in a peek too.
+    if (!live && stillStep.player > 0) {
       // Put on the range while it stands (a rebuilt canvas): no flight, he is there.
       chosenViewRef.current = firstPersonRef.current ? 1 : 0;
     } else {
@@ -1347,7 +1356,7 @@ export function usePlayerController({
       // Recoil moves the real aim point (the crosshair climbs and the player
       // pulls down against it), eased in over a few frames, plus a small
       // visual punch; see recoil-spring.ts.
-      recoilSpringRef.current!.addKick(kick, gameNow(), mover.recoil.scale);
+      recoilSpringRef.current.addKick(kick, gameNow(), mover.recoil.scale);
     },
     alignBodyToAim: (durationMs = SHOOT_ALIGN_WINDOW_MS) => {
       shootAlignUntilRef.current = Math.max(
@@ -1421,7 +1430,7 @@ export function usePlayerController({
       targetPitchRef.current = pitchRadians;
       recoilPitchRef.current = 0;
       recoilYawRef.current = 0;
-      recoilSpringRef.current!.reset();
+      recoilSpringRef.current.reset();
       pendingMouseRef.current.set(0, 0);
       adsRef.current = false;
       adsLerpRef.current = 0;
@@ -1469,7 +1478,7 @@ export function usePlayerController({
       }
       recoilPitchRef.current = 0;
       recoilYawRef.current = 0;
-      recoilSpringRef.current!.reset();
+      recoilSpringRef.current.reset();
       planarSpeedRef.current = 0;
       mover.place(position.x, position.y, position.z, yawRadians, true);
     },

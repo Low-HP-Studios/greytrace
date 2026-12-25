@@ -3,6 +3,7 @@ import { CourseClock, LAB_COURSE } from "../../../sim/movement/lab-course";
 import { sharedAudioManager } from "../../Audio";
 import { gameNow } from "../../game-clock";
 import { showPlaygroundToast } from "../playground/playground-store";
+import type { KeptPlay } from "../runtime/kept-play";
 import { useRangeFrame } from "../runtime/range-frame";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import { LAB_BOUNDS, stopAt } from "./lab-layout";
@@ -18,16 +19,18 @@ const SPEED_EVERY_MS = 100;
  * per frame and writes the readout's store when something changed.
  */
 export function LabController({
+  kept,
   runtimeRef,
   enabled,
 }: {
+  kept: KeptPlay;
   runtimeRef: RefObject<GameplayRuntimeHandle | null>;
   /** Gameplay is live (playing, input enabled). */
   enabled: boolean;
 }) {
-  const [clock] = useState(() => new CourseClock());
-  const [meter] = useState(() => new LabMeter());
-  const frameRef = useRef({ lastMs: 0, stopped: true, speedAtMs: 0 });
+  const [clock] = useState(() => kept.get("lab.clock", () => new CourseClock()));
+  const [meter] = useState(() => kept.get("lab.meter", () => new LabMeter()));
+  const frameRef = useRef(kept.get("lab.frame", () => ({ lastMs: 0, stopped: true, speedAtMs: 0 })));
 
   useEffect(() => {
     if (enabled) return;
