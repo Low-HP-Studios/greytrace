@@ -11,7 +11,7 @@ const ALONG = held(-8, 20, 40, -0.03, 0.03, -0.035);
 export const forgeStrake: GunLook = {
   finish: "strake",
   model: "/assets/weapons/strake/gt_wpn_forge_strake.glb",
-  sounds: null,
+  sounds: "/assets/audio/weapons/forge-strake/",
   light: { from: -0.012, to: 0.512 },
   plates: [
     { node: "skin_plate_3", turnDeg: 7, out: 0.003, after: 0 },
