@@ -17,6 +17,7 @@ test("a long gap, as after a hidden tab, does not throw the clouds across the sk
 
 describe("the scenery in a pause", () => {
   let real, queue, had, root, store;
+  const drawNowRef = { current: null };
 
   const realSleep = () => new Promise((resolve) => setImmediate(resolve));
   /** Screen refreshes at 60 Hz; returns how the scenery went on in each. */
@@ -38,7 +39,7 @@ describe("the scenery in a pause", () => {
     await root.configure({
       gl: renderer, frameloop: fps > 0 ? "never" : "always", size: { width: 8, height: 8, top: 0, left: 0 }, dpr: 1,
     });
-    store = root.render(h(Fragment, null, h(SceneFramePacer, { enabled: fps > 0, fps }), h(SceneryClock)));
+    store = root.render(h(Fragment, null, h(SceneFramePacer, { enabled: fps > 0, fps, drawNowRef }), h(SceneryClock)));
     for (let i = 0; i < 20; i += 1) await realSleep();
   };
   const renderer = {
