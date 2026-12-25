@@ -1,9 +1,12 @@
 import { loadAudioBuffer } from './AssetLoader';
 import { GunSoundPlayer, type ReloadCue } from './audio/gun-sounds';
+import {
+  DEFAULT_KILL_SOUND, hasKillFiles, type KillSoundId, KillRun, KillSoundBank, KillVoice, playClassicKill,
+} from './audio/kill-sounds';
 import { MenuSounds } from './audio/menu-sounds';
 import { RangeHold } from './audio/range-hold';
 import { SurfaceStepPlayer } from './audio/surface-steps';
-import { onGameFreeze } from './game-clock';
+import { gameNow, onGameFreeze } from './game-clock';
 import type { WeaponKind } from './Weapon';
 import type { WeaponId } from './weapons/catalog';
 
@@ -16,6 +19,7 @@ export type AudioVolumeSettings = {
   gunshot: number;
   footsteps: number;
   hit: number;
+  kill: number;
   ui: number;
 };
 
@@ -33,7 +37,6 @@ type LoadedBuffers = {
   slide1: AudioBuffer | null;
   slide2: AudioBuffer | null;
   slide3: AudioBuffer | null;
-  kill: AudioBuffer | null;
   hit: AudioBuffer | null;
   uiHover: AudioBuffer | null;
   uiPress: AudioBuffer | null;
@@ -53,7 +56,6 @@ type BufferSourceUrls = {
   slide1: string | null;
   slide2: string | null;
   slide3: string | null;
-  kill: string | null;
   hit: string | null;
   uiHover: string | null;
   uiPress: string | null;
@@ -75,6 +77,8 @@ const FOOTSTEP_MAX_SECONDS = 0.32;
 const RIFLE_SHOT_FADE_TAIL_SECONDS = 0.12;
 const SNIPER_SHOT_FADE_TAIL_SECONDS = 0.18;
 const HIT_SOUND_GAIN_SCALE = 0.25;
+/** Between the quick kills of the settings page (seconds). */
+const PREVIEW_KILL_GAP_S = 0.45;
 const FOOTSTEP_BUFFER_KEYS: readonly FootstepBufferKey[] = [
   'footstepLeft',
   'footstepRight',
@@ -114,7 +118,6 @@ const AUDIO_BUFFER_KEYS: AudioBufferKey[] = [
   ...FOOTSTEP_BUFFER_KEYS,
   'crouchEnter',
   ...SLIDE_BUFFER_KEYS,
-  'kill',
   'hit',
   'uiHover',
   'uiPress',
@@ -122,7 +125,8 @@ const AUDIO_BUFFER_KEYS: AudioBufferKey[] = [
 
 // Gun shots, reloads, dry fire and the kill confirm have no bundled file here:
 // each gun's own set (audio/gun-sounds.ts) covers shots, reload cues and dry
-// fire; the kill confirm (and dry fire before a set loads) use the synth fallbacks below.
+// fire; dry fire before a set loads uses the synth fallback below. The kill
+// sounds are in audio/kill-sounds.ts.
 const AUDIO_URL_CANDIDATES: Record<AudioBufferKey, readonly string[]> = {
   rifleShot: [],
   sniperShot: [],
@@ -137,7 +141,6 @@ const AUDIO_URL_CANDIDATES: Record<AudioBufferKey, readonly string[]> = {
   slide1: ['/assets/audio/footsteps/slide/slide-1.wav'],
   slide2: ['/assets/audio/footsteps/slide/slide-2.wav'],
   slide3: ['/assets/audio/footsteps/slide/slide-3.wav'],
-  kill: [],
   hit: ['/assets/audio/hit.wav'],
   uiHover: ['/assets/audio/ui/hover.wav'],
   uiPress: ['/assets/audio/ui/press.wav'],
@@ -148,6 +151,7 @@ export const DEFAULT_AUDIO_VOLUMES: AudioVolumeSettings = {
   gunshot: 1,
   footsteps: 0.1,
   hit: 1,
+  kill: 1,
   ui: 0.5,
 };
 
@@ -161,6 +165,13 @@ export class AudioManager {
   private gunGain: GainNode | null = null;
   private footstepGain: GainNode | null = null;
   private hitGain: GainNode | null = null;
+  private killGain: GainNode | null = null;
+  private killSound: KillSoundId = DEFAULT_KILL_SOUND;
+  private killRises = true;
+  private readonly killSounds = new KillSoundBank();
+  private readonly killRun = new KillRun();
+  private readonly killVoice = new KillVoice();
+  private previewTurn = 0;
   private uiGain: GainNode | null = null;
   /** Noise burst of the drone break cue, made on first use. */
   private droneNoiseBuffer: AudioBuffer | null = null;
@@ -185,7 +196,6 @@ export class AudioManager {
     slide1: null,
     slide2: null,
     slide3: null,
-    kill: null,
     hit: null,
     uiHover: null,
     uiPress: null,
@@ -204,7 +214,6 @@ export class AudioManager {
     slide1: null,
     slide2: null,
     slide3: null,
-    kill: null,
     hit: null,
     uiHover: null,
     uiPress: null,
@@ -243,7 +252,42 @@ export class AudioManager {
     await Promise.all([
       ...AUDIO_BUFFER_KEYS.map((key) => this.prepareBuffer(key)),
       this.surfaceSteps?.preload(),
+      this.prepareKillSound(),
     ]);
+  }
+
+  /** Loads the chosen kill sound, or the one given, before it is needed. */
+  async prepareKillSound(id = this.killSound): Promise<boolean> {
+    const context = this.ensureContext();
+    return context !== null && this.killSounds.load(context, id);
+  }
+
+  /** `rises`: kills in quick succession go up a little. */
+  setKillSound(id: KillSoundId, rises: boolean) {
+    this.killRises = rises;
+    this.killSound = id;
+    // Before the first click nothing is loaded yet; `prepare` does it then.
+    if (this.context) void this.prepareKillSound();
+  }
+
+  /** The settings page plays a kill sound, also while the range stands still. `kills` 3: in quick succession. */
+  async previewKill(id: KillSoundId, head = false, kills = 1) {
+    const turn = ++this.previewTurn;
+    if (id === 'off') return;
+    await this.prepareKillSound(id);
+    // Another button was pressed while this one was loading.
+    if (turn !== this.previewTurn) return;
+    const run = new KillRun();
+    const voice = new KillVoice();
+    this.menuSounds.preview(this.volumes.kill, (context, output) => {
+      for (let i = 0; i < kills; i += 1) {
+        const at = context.currentTime + i * PREVIEW_KILL_GAP_S;
+        run.next(i * PREVIEW_KILL_GAP_S * 1000);
+        const buffer = this.killSounds.pick(id, head);
+        if (buffer) voice.play(context, output, buffer, at, this.killRises ? run.step : 0);
+        else playClassicKill(context, output, at);
+      }
+    });
   }
 
   async prepareBuffer(key: AudioBufferKey): Promise<boolean> {
@@ -322,10 +366,12 @@ export class AudioManager {
     this.cancelReload();
     this.cancelSniperShelling();
     this.gunSounds?.stopAll();
+    this.killRun.reset();
     // The short sounds are not kept anywhere: they end with the bus they play on.
     if (!this.context || !this.masterGain) return;
     this.footstepGain?.disconnect();
     this.hitGain?.disconnect();
+    this.killGain?.disconnect();
     this.uiGain?.disconnect();
     this.createShortBuses(this.context, this.masterGain);
     this.applyVolumeSettings();
@@ -334,8 +380,9 @@ export class AudioManager {
   private createShortBuses(context: AudioContext, master: GainNode) {
     this.footstepGain = context.createGain();
     this.hitGain = context.createGain();
+    this.killGain = context.createGain();
     this.uiGain = context.createGain();
-    for (const bus of [this.footstepGain, this.hitGain, this.uiGain]) bus.connect(master);
+    for (const bus of [this.footstepGain, this.hitGain, this.killGain, this.uiGain]) bus.connect(master);
     if (this.surfaceSteps) this.surfaceSteps.destination = this.footstepGain;
   }
 
@@ -1028,56 +1075,21 @@ export class AudioManager {
     osc.stop(now + 0.07);
   }
 
-  playKill() {
-    if (!this.context || !this.hold?.canPlay || !this.hitGain) {
+  /** In the frame the target dies, for bots, dummies and drones alike. */
+  playKill(head = false) {
+    if (!this.context || !this.hold?.canPlay || !this.killGain || this.killSound === 'off') {
       return;
     }
 
     const now = this.context.currentTime;
-
-    if (this.buffers.kill) {
-      const source = this.context.createBufferSource();
-      source.buffer = this.buffers.kill;
-      source.playbackRate.value = 0.98 + Math.random() * 0.04;
-      const gain = this.context.createGain();
-      gain.gain.value = 1;
-      source.connect(gain);
-      gain.connect(this.hitGain);
-      source.start(now);
-      source.stop(now + Math.min(0.7, source.buffer.duration));
+    const buffer = hasKillFiles(this.killSound) ? this.killSounds.pick(this.killSound, head) : null;
+    if (!buffer) {
+      playClassicKill(this.context, this.killGain, now);
       return;
     }
-
-    const gain = this.context.createGain();
-    gain.gain.value = 0.55;
-    gain.connect(this.hitGain);
-
-    const low = this.context.createOscillator();
-    low.type = 'triangle';
-    low.frequency.setValueAtTime(420, now);
-    low.frequency.exponentialRampToValueAtTime(520, now + 0.05);
-    const lowGain = this.context.createGain();
-    lowGain.gain.setValueAtTime(0.001, now);
-    lowGain.gain.exponentialRampToValueAtTime(0.16, now + 0.006);
-    lowGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
-    low.connect(lowGain);
-    lowGain.connect(gain);
-
-    const high = this.context.createOscillator();
-    high.type = 'sine';
-    high.frequency.setValueAtTime(980, now + 0.028);
-    high.frequency.exponentialRampToValueAtTime(1240, now + 0.085);
-    const highGain = this.context.createGain();
-    highGain.gain.setValueAtTime(0.001, now + 0.02);
-    highGain.gain.exponentialRampToValueAtTime(0.2, now + 0.03);
-    highGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
-    high.connect(highGain);
-    highGain.connect(gain);
-
-    low.start(now);
-    low.stop(now + 0.1);
-    high.start(now + 0.018);
-    high.stop(now + 0.13);
+    const delayMs = this.killRun.next(gameNow());
+    if (delayMs === null) return;
+    this.killVoice.play(this.context, this.killGain, buffer, now + delayMs / 1000, this.killRises ? this.killRun.step : 0);
   }
 
   /**
@@ -1223,6 +1235,7 @@ export class AudioManager {
     this.gunGain = null;
     this.footstepGain = null;
     this.hitGain = null;
+    this.killGain = null;
     this.uiGain = null;
     this.droneNoiseBuffer = null;
     this.whiteNoiseBuffer = null;
@@ -1295,7 +1308,6 @@ export class AudioManager {
         rifleShot: this.sourceUrls.rifleShot,
         sniperShot: this.sourceUrls.sniperShot,
         sniperShell: this.sourceUrls.sniperShell,
-        kill: this.sourceUrls.kill,
       });
       console.info('[Audio] Buffer sources', this.sourceUrls);
     }
@@ -1424,6 +1436,7 @@ export class AudioManager {
       !this.gunGain ||
       !this.footstepGain ||
       !this.hitGain ||
+      !this.killGain ||
       !this.uiGain
     ) {
       return;
@@ -1433,6 +1446,7 @@ export class AudioManager {
     this.gunGain.gain.value = this.volumes.gunshot;
     this.footstepGain.gain.value = this.volumes.footsteps;
     this.hitGain.gain.value = this.volumes.hit;
+    this.killGain.gain.value = this.volumes.kill;
     this.uiGain.gain.value = this.volumes.ui;
   }
 }
