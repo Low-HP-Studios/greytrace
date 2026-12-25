@@ -1,9 +1,9 @@
 import { type RefObject, useEffect, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
 import { INTERNAL_CONTENT } from "../../internal";
 import { openGunRack } from "../../session";
 import type { ExperiencePhase } from "../../types";
 import { LAB_BOUNDS } from "../lab/lab-layout";
+import { useRangeFrame } from "../runtime/range-frame";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import {
   BOT_ARENA,
@@ -104,7 +104,7 @@ export function PlaygroundController({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  useFrame(() => {
+  useRangeFrame(() => {
     if (!enabledRef.current) return;
     const position = runtimeRef.current?.getPlayerPosition();
     if (!position) return;

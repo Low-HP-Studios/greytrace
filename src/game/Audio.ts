@@ -1,6 +1,9 @@
 import { loadAudioBuffer } from './AssetLoader';
 import { GunSoundPlayer, type ReloadCue } from './audio/gun-sounds';
+import { MenuSounds } from './audio/menu-sounds';
+import { RangeHold } from './audio/range-hold';
 import { SurfaceStepPlayer } from './audio/surface-steps';
+import { onGameFreeze } from './game-clock';
 import type { WeaponKind } from './Weapon';
 import type { WeaponId } from './weapons/catalog';
 
@@ -150,6 +153,10 @@ export const DEFAULT_AUDIO_VOLUMES: AudioVolumeSettings = {
 
 export class AudioManager {
   private context: AudioContext | null = null;
+  /** The context's way out; stands still with the range. */
+  private hold: RangeHold | null = null;
+  private held = false;
+  private readonly menuSounds = new MenuSounds(createAudioContext);
   private masterGain: GainNode | null = null;
   private gunGain: GainNode | null = null;
   private footstepGain: GainNode | null = null;
@@ -301,13 +308,36 @@ export class AudioManager {
 
     void this.prepare();
 
-    if (context.state !== 'running') {
-      void context.resume().catch((error: unknown) => {
-        if (AUDIO_DEBUG) {
-          console.warn('[Audio] Resume failed', error);
-        }
-      });
-    }
+    this.hold?.start();
+  }
+
+  /** The range stands still, and its sounds with it, or both go on. The buttons of the menu are heard all the same. */
+  setHeld(held: boolean) {
+    this.held = held;
+    this.hold?.set(held);
+    if (!held) this.menuSounds.rest();
+  }
+
+  /** Back to the menu: nothing of the range is heard any more. What was cut off by the pause must not go on there. */
+  stopRange() {
+    this.cancelReload();
+    this.cancelSniperShelling();
+    this.gunSounds?.stopAll();
+    // The short sounds are not kept anywhere: they end with the bus they play on.
+    if (!this.context || !this.masterGain) return;
+    this.footstepGain?.disconnect();
+    this.hitGain?.disconnect();
+    this.uiGain?.disconnect();
+    this.createShortBuses(this.context, this.masterGain);
+    this.applyVolumeSettings();
+  }
+
+  private createShortBuses(context: AudioContext, master: GainNode) {
+    this.footstepGain = context.createGain();
+    this.hitGain = context.createGain();
+    this.uiGain = context.createGain();
+    for (const bus of [this.footstepGain, this.hitGain, this.uiGain]) bus.connect(master);
+    if (this.surfaceSteps) this.surfaceSteps.destination = this.footstepGain;
   }
 
   setVolumes(next: Partial<AudioVolumeSettings>) {
@@ -323,7 +353,7 @@ export class AudioManager {
     filePlaybackRate?: number,
     surface: FootstepSurfaceKind = 'default',
   ) {
-    if (!this.context || this.context.state !== 'running') {
+    if (!this.context || !this.hold?.canPlay) {
       return;
     }
     if (surface !== 'default' && this.surfaceSteps?.play(surface, filePlaybackRate ?? 1)) {
@@ -335,7 +365,7 @@ export class AudioManager {
   playCrouchEnter() {
     if (
       !this.context ||
-      this.context.state !== 'running' ||
+      !this.hold?.canPlay ||
       !this.footstepGain
     ) {
       return;
@@ -369,7 +399,7 @@ export class AudioManager {
   playSlide(pushed = true) {
     if (
       !this.context ||
-      this.context.state !== 'running' ||
+      !this.hold?.canPlay ||
       !this.footstepGain
     ) {
       return;
@@ -427,7 +457,7 @@ export class AudioManager {
   playLanding() {
     if (
       !this.context ||
-      this.context.state !== 'running' ||
+      !this.hold?.canPlay ||
       !this.footstepGain
     ) {
       return;
@@ -465,7 +495,7 @@ export class AudioManager {
   playJumpPadLaunch() {
     if (
       !this.context ||
-      this.context.state !== 'running' ||
+      !this.hold?.canPlay ||
       !this.footstepGain
     ) {
       return;
@@ -541,7 +571,7 @@ export class AudioManager {
    * the bolt or pump follows (not after the last round, where the reload works it).
    */
   playGunShot(id: WeaponId, kind: WeaponKind, worksAction = true) {
-    if (!this.context || this.context.state !== 'running' || !this.gunGain) {
+    if (!this.context || !this.hold?.canPlay || !this.gunGain) {
       return;
     }
     if (this.gunSounds?.playShot(id, worksAction)) {
@@ -567,7 +597,7 @@ export class AudioManager {
 
   /** The rest of a bolt cycle that a weapon switch had cut (ms after its shot). */
   resumeBolt(id: WeaponId | null, elapsedMs: number) {
-    if (id && this.context?.state === 'running') this.gunSounds?.resumeBolt(id, elapsedMs / 1000);
+    if (id && this.hold?.canPlay) this.gunSounds?.resumeBolt(id, elapsedMs / 1000);
   }
 
   /**
@@ -587,7 +617,7 @@ export class AudioManager {
    * loaded yet (that starts the load).
    */
   playReloadCue(id: WeaponId, cue: ReloadCue, gain = 1, rate = 1) {
-    if (!this.context || this.context.state !== 'running' || !this.gunSounds) {
+    if (!this.context || !this.hold?.canPlay || !this.gunSounds) {
       return;
     }
     if (this.gunSounds.playReloadCue(id, cue, gain, rate)) {
@@ -604,7 +634,7 @@ export class AudioManager {
   }
 
   playGunshot(kind: WeaponKind = 'rifle') {
-    if (!this.context || this.context.state !== 'running' || !this.gunGain) {
+    if (!this.context || !this.hold?.canPlay || !this.gunGain) {
       return;
     }
 
@@ -750,7 +780,7 @@ export class AudioManager {
    * its set has one; otherwise (or without `gunId`) the generic click below.
    */
   playDryFire(gunId?: WeaponId) {
-    if (!this.context || this.context.state !== 'running' || !this.gunGain) {
+    if (!this.context || !this.hold?.canPlay || !this.gunGain) {
       return;
     }
 
@@ -825,7 +855,7 @@ export class AudioManager {
     maxDurationSeconds?: number,
     gunId?: WeaponId,
   ) {
-    if (!this.context || this.context.state !== 'running' || !this.gunGain) {
+    if (!this.context || !this.hold?.canPlay || !this.gunGain) {
       return;
     }
     if (gunId && this.hasReloadCues(gunId)) {
@@ -907,7 +937,7 @@ export class AudioManager {
   }
 
   playSniperShelling() {
-    if (!this.context || this.context.state !== 'running' || !this.gunGain) {
+    if (!this.context || !this.hold?.canPlay || !this.gunGain) {
       return;
     }
 
@@ -957,7 +987,7 @@ export class AudioManager {
   }
 
   playHit(kind: 'body' | 'head' = 'body') {
-    if (!this.context || this.context.state !== 'running' || !this.hitGain) {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) {
       return;
     }
 
@@ -1000,7 +1030,7 @@ export class AudioManager {
   }
 
   playKill() {
-    if (!this.context || this.context.state !== 'running' || !this.hitGain) {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) {
       return;
     }
 
@@ -1062,7 +1092,7 @@ export class AudioManager {
   ) {
     const context = this.context;
     const output = kind === 'droneBreak' ? this.hitGain : this.uiGain;
-    if (!context || context.state !== 'running' || !output) {
+    if (!context || !this.hold?.canPlay || !output) {
       return;
     }
     const now = context.currentTime;
@@ -1188,6 +1218,8 @@ export class AudioManager {
       void this.context.close();
       this.context = null;
     }
+    this.hold = null;
+    this.menuSounds.dispose();
     this.masterGain = null;
     this.gunGain = null;
     this.footstepGain = null;
@@ -1202,31 +1234,19 @@ export class AudioManager {
       return this.context;
     }
 
-    const ContextCtor = getAudioContextConstructor();
-    if (!ContextCtor) {
+    const context = createAudioContext();
+    if (!context) {
       return null;
     }
+    this.context = context;
+    this.hold = new RangeHold(context);
+    this.hold.set(this.held);
 
-    try {
-      this.context = new ContextCtor();
-    } catch (error) {
-      if (AUDIO_DEBUG) {
-        console.warn('[Audio] Context creation failed', error);
-      }
-      return null;
-    }
-
-    this.masterGain = this.context.createGain();
-    this.gunGain = this.context.createGain();
-    this.footstepGain = this.context.createGain();
-    this.hitGain = this.context.createGain();
-    this.uiGain = this.context.createGain();
-
-    this.masterGain.connect(this.context.destination);
+    this.masterGain = context.createGain();
+    this.gunGain = context.createGain();
+    this.masterGain.connect(this.hold.input);
     this.gunGain.connect(this.masterGain);
-    this.footstepGain.connect(this.masterGain);
-    this.hitGain.connect(this.masterGain);
-    this.uiGain.connect(this.masterGain);
+    this.createShortBuses(context, this.masterGain);
 
     this.gunVoicePool = Array.from({ length: 8 }, () => {
       const voiceGain = this.context!.createGain();
@@ -1238,7 +1258,7 @@ export class AudioManager {
     this.applyVolumeSettings();
     this.whiteNoiseBuffer = createWhiteNoiseBuffer(this.context, 0.2);
     this.gunSounds = new GunSoundPlayer(this.context, this.gunGain);
-    this.surfaceSteps = new SurfaceStepPlayer(this.context, this.footstepGain);
+    this.surfaceSteps = new SurfaceStepPlayer(this.context, this.footstepGain!);
     for (const id of this.wantedGunSounds) {
       void this.gunSounds.preload(id);
     }
@@ -1336,7 +1356,7 @@ export class AudioManager {
   ) {
     if (
       !this.context ||
-      this.context.state !== 'running' ||
+      !this.hold?.canPlay ||
       !this.footstepGain
     ) {
       return;
@@ -1388,66 +1408,18 @@ export class AudioManager {
     gainValue: number,
     playbackRateRange: readonly [number, number],
   ) {
-    const context = this.ensureContext();
-    if (!context || !this.uiGain) {
-      return;
-    }
-
-    const playLoadedBuffer = () => {
-      if (context.state !== 'running' || !this.uiGain) {
-        return;
-      }
-
+    const play = () => {
       const buffer = this.buffers[key];
-      if (!buffer) {
-        return;
-      }
-
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      const gain = context.createGain();
-      gain.gain.value = gainValue;
+      if (!buffer) return;
       const [minRate, maxRate] = playbackRateRange;
-      source.playbackRate.value = minRate + Math.random() * (maxRate - minRate);
-      source.connect(gain);
-      gain.connect(this.uiGain);
-      const now = context.currentTime;
-      source.start(now);
-      source.stop(now + buffer.duration);
+      this.menuSounds.play(buffer, gainValue, minRate + Math.random() * (maxRate - minRate));
     };
-
-    const playWhenReady = () => {
-      if (context.state === 'running') {
-        playLoadedBuffer();
-        return;
-      }
-
-      void context
-        .resume()
-        .then(() => {
-          playLoadedBuffer();
-        })
-        .catch((error: unknown) => {
-          if (AUDIO_DEBUG) {
-            console.warn('[Audio] UI sound resume failed', { key, error });
-          }
-        });
-    };
-
-    if (this.buffers[key]) {
-      playWhenReady();
-      return;
-    }
-
-    void this.prepareBuffer(key).then((loaded) => {
-      if (!loaded) {
-        return;
-      }
-      playWhenReady();
-    });
+    if (this.buffers[key]) play();
+    else void this.prepareBuffer(key).then(play);
   }
 
   private applyVolumeSettings() {
+    this.menuSounds.setVolumes(this.volumes.master, this.volumes.ui);
     if (
       !this.masterGain ||
       !this.gunGain ||
@@ -1475,6 +1447,18 @@ function getAudioContextConstructor(): typeof AudioContext | null {
     webkitAudioContext?: typeof AudioContext;
   };
   return globalThis.AudioContext ?? maybeWindow.webkitAudioContext ?? null;
+}
+
+function createAudioContext(): AudioContext | null {
+  const ContextCtor = getAudioContextConstructor();
+  try {
+    return ContextCtor && new ContextCtor();
+  } catch (error) {
+    if (AUDIO_DEBUG) {
+      console.warn('[Audio] Context creation failed', error);
+    }
+    return null;
+  }
 }
 
 function createWhiteNoiseBuffer(
@@ -1535,6 +1519,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 export const sharedAudioManager = new AudioManager();
+onGameFreeze((frozen) => sharedAudioManager.setHeld(frozen));
 
 function isFootstepBufferKey(key: AudioBufferKey): key is FootstepBufferKey {
   return FOOTSTEP_BUFFER_KEYS.includes(key as FootstepBufferKey);

@@ -105,8 +105,9 @@ export class MovementDriver {
   }
 
   /**
-   * Behind the pause menu the player stands still where he is, also in the air.
+   * Behind the gun rack the player stands still where he is, also in the air.
    * The game clock runs on there: called every frame, this takes the time out.
+   * (Behind the pause menu the clock stands, and nobody calls anything.)
    */
   stand(nowMs: number) {
     this.sim.events.count = 0;

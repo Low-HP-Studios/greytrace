@@ -170,8 +170,13 @@ export class PlayerMotion {
     return this.posing || this.handOver !== null;
   }
 
-  /** Takes a character over once its hands are known; returns how to let it go. */
-  attach(model: THREE.Object3D, definition: Pick<CharacterDefinition, "animationUrl" | "weaponAttach">, releaseClips: () => void): () => void {
+  /** Takes a character over once its hands are known, and says so to `attached`; returns how to let it go. */
+  attach(
+    model: THREE.Object3D,
+    definition: Pick<CharacterDefinition, "animationUrl" | "weaponAttach">,
+    releaseClips: () => void,
+    attached?: () => void,
+  ): () => void {
     const id = (this.attached += 1);
     const { weaponAttach } = definition;
     if (definition.animationUrl && weaponAttach) {
@@ -182,6 +187,7 @@ export class PlayerMotion {
           model, body, motion: new HumanMotion(body), arms: createStanceSkeleton(model),
           left: new KeptPose(body.bones), clips: new KeptPose(body.bones), releaseClips,
         };
+        attached?.();
       });
     }
     return () => {
