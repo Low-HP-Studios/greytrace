@@ -10,6 +10,7 @@ const { describeGun, getHitsPerBurst, getHitsToKill, getKick, getTestDistance } 
 const { getPictureLayers, getRackPictureUrls } = await loadModule("/src/game/hud/rack/gun-pictures.ts");
 const { GUN_BY_KEY, getSlotKeys, RACK_BAYS } = await loadModule("/src/game/hud/rack/rack-places.ts");
 const { WalkingGuard } = await loadModule("/src/game/hud/rack/walking-guard.ts");
+const { getShownGun, RACK_LOOK_START, stepRackLook } = await loadModule("/src/game/hud/rack/rack-look.ts");
 const { PickHistory } = await loadModule("/src/game/hud/rack/pick-history.ts");
 
 test("every gun has one place, one key and the bay of its slot", () => {
@@ -170,3 +171,40 @@ test("keys 1 and 2 follow the player's own, unless the rack needs them", () => {
   assert.deepEqual(keys("KeyQ", "Digit1"), { primary: "Digit2", sidearm: "Digit1" });
 });
 
+/** The gun V means after these events, with the Kestrel (once taken) and the Wren carried. */
+const shownAfter = (...events) => {
+  const look = events.reduce(stepRackLook, stepRackLook(RACK_LOOK_START, { type: "open", slot: "slotA" }));
+  return getShownGun(look, { primary: "kestrel", sidearm: "wren" });
+};
+const enter = { type: "mouseEnter" };
+const move = (gun) => ({ type: "mouseMove", gun });
+const takeSlot = (slot) => ({ type: "showSlot", slot });
+
+test("V means the gun just picked by key, also when the mouse moves on in another gun's cell", () => {
+  const picked = [enter, move("tally"), takeSlot("slotA")];
+  assert.equal(shownAfter(enter, move("tally")), "tally");
+  assert.equal(shownAfter(...picked), "kestrel");
+  assert.equal(shownAfter(...picked, move("tally"), move("tally")), "kestrel");
+  // Also when the mouse had only rested there before the pick, and for key 2.
+  assert.equal(shownAfter(enter, takeSlot("slotA"), move("tally")), "kestrel");
+  assert.equal(shownAfter(enter, move("tally"), takeSlot("slotB"), move("tally")), "wren");
+  // The mouse has a say again in the next cell, or back in this one.
+  assert.equal(shownAfter(...picked, move("tally"), enter, move("pike")), "pike");
+  assert.equal(shownAfter(...picked, { type: "mouseLeaveWall" }, enter, move("tally")), "tally");
+});
+
+test("V right after B means the gun in the hand, until the mouse really moves", () => {
+  assert.equal(shownAfter(enter), "kestrel");
+  assert.equal(shownAfter(enter, move("tally")), "tally");
+  // A second V changes the same gun back.
+  assert.equal(shownAfter(enter, { type: "key" }, move("tally")), "kestrel");
+  assert.equal(shownAfter(enter, move("tally"), { type: "key" }, move("tally")), "tally");
+  // Opening the rack again forgets the keys of the last time.
+  assert.equal(shownAfter(takeSlot("slotA"), { type: "open", slot: "slotB" }), "wren");
+  assert.equal(shownAfter(takeSlot("slotA"), { type: "open", slot: "slotB" }, move("tally")), "tally");
+});
+
+test("a gun chosen with the arrow keys or a click stays looked at under a resting hand", () => {
+  assert.equal(shownAfter(enter, move("tally"), { type: "look", gun: "pike" }, move("tally")), "pike");
+  assert.equal(shownAfter(enter, { type: "look", gun: "tally" }, { type: "mouseLeaveWall" }), "kestrel");
+});

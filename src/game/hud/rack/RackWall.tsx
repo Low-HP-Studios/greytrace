@@ -9,6 +9,7 @@ import type { FinishId } from "../../weapons/finishes/catalog";
 import { getLoadoutSight, type SightId } from "../../weapons/sight-choice";
 import { describeGun } from "./gun-facts";
 import { getPictureLayers, getPictureSize } from "./gun-pictures";
+import type { RackLookEvent } from "./rack-look";
 import { RACK_BAYS } from "./rack-places";
 
 const percent = (part: number) => `${(part * 100).toFixed(3)}%`;
@@ -43,7 +44,7 @@ type GunCellProps = {
   tag: string;
   inHand: boolean;
   looked: boolean;
-  onLook: (gun: WeaponId) => void;
+  stepLook: (event: RackLookEvent) => void;
   onPick: (gun: WeaponId) => void;
 };
 
@@ -55,7 +56,7 @@ const GunCell = memo(function GunCell({
   tag,
   inHand,
   looked,
-  onLook,
+  stepLook,
   onPick,
 }: GunCellProps) {
   const { name } = getWeapon(gun);
@@ -65,15 +66,16 @@ const GunCell = memo(function GunCell({
       data-gun={gun}
       className={`gt-rack-gun${looked ? " is-looked" : ""}${inHand ? " is-in-hand" : ""}`}
       aria-label={`${name}, ${describeGun(gun)}${tag ? `, ${tag}` : ""}, key ${keyName}`}
-      // Not on enter: that comes too when the rack opens under a resting mouse,
-      // and V right after B is meant for the gun in the hand.
+      // The enter comes too when the rack opens under a resting mouse: only a
+      // move takes the look (rack-look.ts).
+      onPointerEnter={() => stepLook({ type: "mouseEnter" })}
       onPointerMove={(event) => {
-        if (!looked && (event.movementX !== 0 || event.movementY !== 0)) onLook(gun);
+        if (event.movementX !== 0 || event.movementY !== 0) stepLook({ type: "mouseMove", gun });
       }}
-      onFocus={() => onLook(gun)}
+      onFocus={() => stepLook({ type: "look", gun })}
       onClick={() => {
         onPick(gun);
-        onLook(gun);
+        stepLook({ type: "look", gun });
       }}
     >
       <GunPicture gun={gun} finish={finish} sight={sight} />
@@ -90,7 +92,7 @@ type RackWallProps = {
   hand: WeaponId | null;
   look: WeaponId | null;
   keyNames: (code: string) => string;
-  onLook: (gun: WeaponId | null) => void;
+  stepLook: (event: RackLookEvent) => void;
   onPick: (gun: WeaponId) => void;
 };
 
@@ -100,11 +102,11 @@ export const RackWall = memo(function RackWall({
   hand,
   look,
   keyNames,
-  onLook,
+  stepLook,
   onPick,
 }: RackWallProps) {
   return (
-    <div className="gt-rack-bays" onPointerLeave={() => onLook(null)}>
+    <div className="gt-rack-bays" onPointerLeave={() => stepLook({ type: "mouseLeaveWall" })}>
       {RACK_BAYS.map(({ id, heads, places }, bay) => (
         <div key={id} className={`gt-rack-bay is-${id}`} data-solid>
           <div className="gt-rack-heads">
@@ -121,7 +123,7 @@ export const RackWall = memo(function RackWall({
                 tag={hand === gun ? "In hand" : loadout[id] === gun ? `Slot ${bay + 1}` : ""}
                 inHand={hand === gun}
                 looked={look === gun}
-                onLook={onLook}
+                stepLook={stepLook}
                 onPick={onPick}
               />
             ))}

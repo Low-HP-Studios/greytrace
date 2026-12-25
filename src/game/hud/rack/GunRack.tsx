@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { gameNow } from "../../game-clock";
 import { getSlotInHand, takeInHand } from "../../session";
@@ -26,6 +26,7 @@ import {
   UNDO_KEY,
   WEAPON_SLOT,
 } from "./rack-places";
+import { getShownGun, RACK_LOOK_START, stepRackLook } from "./rack-look";
 import { RackPanel } from "./RackPanel";
 import { RackWall } from "./RackWall";
 import { findNeighbour, isArrow } from "./find-neighbour";
@@ -66,10 +67,7 @@ export const GunRack = memo(function GunRack({
   const [warming, setWarming] = useState(false);
   /** The slot in the hands, or on its way there. */
   const [hand, setHand] = useState<WeaponSlotId | null>(null);
-  /** The gun under the mouse or the arrow keys. */
-  const [look, setLook] = useState<WeaponId | null>(null);
-  /** What the panel shows when no gun is looked at. */
-  const [panelSlot, setPanelSlot] = useState<WeaponSlotId>("slotA");
+  const [look, stepLook] = useReducer(stepRackLook, RACK_LOOK_START);
   const keyNames = useKeyNames();
   const slotKeys = useMemo(() => getSlotKeys(keybinds), [keybinds]);
   const undo = history.last(loadout);
@@ -81,8 +79,7 @@ export const GunRack = memo(function GunRack({
     if (open) {
       const inHand = getSlotInHand();
       setHand(inHand);
-      setPanelSlot(inHand ?? "slotA");
-      setLook(null);
+      stepLook({ type: "open", slot: inHand ?? "slotA" });
     }
   }
 
@@ -121,8 +118,7 @@ export const GunRack = memo(function GunRack({
   const take = useCallback((slot: WeaponSlotId, gun?: WeaponId) => {
     takeInHand(slot, gun);
     setHand(slot);
-    setPanelSlot(slot);
-    setLook(null);
+    stepLook({ type: "showSlot", slot });
   }, []);
 
   const pick = useCallback((gun: WeaponId) => {
@@ -161,7 +157,7 @@ export const GunRack = memo(function GunRack({
     onLoadoutChange(withLoadoutSight(loadout, gun, sight));
   }, [loadout, onLoadoutChange]);
 
-  const shownGun = look ?? loadout[LOADOUT_SLOT[panelSlot]];
+  const shownGun = getShownGun(look, loadout);
   const nextSight = useCallback(() => {
     const next = getNextSight(shownGun, getLoadoutSight(loadout, shownGun));
     if (next) chooseSight(shownGun, next);
@@ -179,11 +175,11 @@ export const GunRack = memo(function GunRack({
       : root.querySelector<HTMLButtonElement>(`[data-gun="${carried}"]`);
     if (!next) return;
     // The tiles belong to a gun he carries, not to one he only looked at.
-    if (!next.dataset.gun) flushSync(() => setLook(null));
+    if (!next.dataset.gun) flushSync(() => stepLook({ type: "showSlot", slot: look.slot }));
     // The carried gun may have no row of sights.
     const there = next.isConnected || !from ? next : findNeighbour(root.querySelectorAll("button"), from, code);
     there?.focus({ preventScroll: true });
-  }, [hand, loadout]);
+  }, [hand, loadout, look.slot]);
 
   const walkKeys = useRef<string[]>([]);
   const [guard] = useState(() => new WalkingGuard((code) => walkKeys.current.includes(code)));
@@ -220,9 +216,15 @@ export const GunRack = memo(function GunRack({
       } else if (event.repeat) {
         return;
       } else if (code === UNDO_KEY) {
-        if (now.undo) now.undoPick(now.undo);
+        if (now.undo) {
+          stepLook({ type: "key" });
+          now.undoPick(now.undo);
+        }
       } else if (code === SIGHT_KEY) {
-        if (mayPick) now.nextSight();
+        if (mayPick) {
+          stepLook({ type: "key" });
+          now.nextSight();
+        }
       } else if (code === now.slotKeys.primary || code === now.slotKeys.sidearm) {
         now.take(code === now.slotKeys.primary ? "slotA" : "slotB");
       } else {
@@ -271,9 +273,9 @@ export const GunRack = memo(function GunRack({
         <RackWall
           loadout={loadout}
           hand={getGunInHand(loadout, hand)}
-          look={look}
+          look={look.gun}
           keyNames={keyNames}
-          onLook={setLook}
+          stepLook={stepLook}
           onPick={pick}
         />
       </section>
@@ -281,10 +283,7 @@ export const GunRack = memo(function GunRack({
         gun={shownGun}
         loadout={loadout}
         sightKey={keyCap(SIGHT_KEY)}
-        onShowSlot={(slot) => {
-          setLook(null);
-          setPanelSlot(slot);
-        }}
+        onShowSlot={(slot) => stepLook({ type: "showSlot", slot })}
         onFinish={chooseFinish}
         onSight={chooseSight}
       />
