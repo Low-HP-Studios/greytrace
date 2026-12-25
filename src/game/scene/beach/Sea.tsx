@@ -10,6 +10,7 @@ import {
   SKY_GRADIENT_GLSL,
   SKY_UNIFORMS,
 } from "./beach-shaders";
+import { sceneryTime } from "../scenery-time";
 
 /** Side of the sea plane; it follows the camera, so it never ends (camera far is 650 m). */
 const SEA_SIZE = 1400;
@@ -130,7 +131,7 @@ export function Sea({ quality }: { quality: EnvironmentQuality }) {
       uniforms: {
         ...SKY_UNIFORMS,
         uIslets: createIsletUniform(),
-        uTime: { value: 0 },
+        uTime: sceneryTime,
         uNoise: { value: getNoiseTexture() },
         uDeep: { value: new THREE.Color("#11587c") },
         uShallow: { value: new THREE.Color("#4fc0bd") },
@@ -158,8 +159,6 @@ export function Sea({ quality }: { quality: EnvironmentQuality }) {
     const mesh = meshRef.current;
     if (!mesh) return;
     mesh.position.set(state.camera.position.x, WATER_LEVEL, state.camera.position.z);
-    // eslint-disable-next-line no-restricted-syntax -- real time: scenery keeps moving behind the pause menu
-    material.uniforms.uTime.value = state.clock.elapsedTime;
   });
 
   return (
