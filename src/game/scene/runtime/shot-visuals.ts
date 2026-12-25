@@ -10,7 +10,9 @@ import { fxAim, fxTime, restartFxClock, setFxTime } from "./shot-fx/instance-rin
 import { clearMuzzleFlash, fireMuzzleFlash, muzzleFlashMaterial } from "./shot-fx/muzzle-flash";
 import {
   endTracer,
+  followMuzzle,
   hideMissRing,
+  holdsMuzzle,
   showMissRing,
   spawnTracer,
   stepTracers,
@@ -45,6 +47,9 @@ export const shotVisuals = {
   trail(trail: Trail): number {
     return spawnTracer(trail);
   },
+  /** Whether a trail still hangs on the muzzle, and where that is by now. */
+  holdsMuzzle,
+  followMuzzle,
   /** The bullet hit somebody `metres` from the muzzle. */
   endTrail(place: number, firedAtMs: number, metres: number): void {
     endTracer(place, firedAtMs, metres);

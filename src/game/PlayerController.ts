@@ -300,6 +300,9 @@ const LEAN_CAMERA_TILT = THREE.MathUtils.degToRad(14.4);
 // Hide the character early on FPP enter and show it later on FPP exit to reduce camera/model popping.
 const FPP_ENTER_VISUAL_THRESHOLD = 0.35;
 const FPP_EXIT_VISUAL_THRESHOLD = 0.75;
+/** `viewT`: 0 behind the shoulder to 1 in the eye; `chosen`: he wants first person. */
+const showsFirstPerson = (chosen: boolean, viewT: number): boolean =>
+  chosen ? viewT >= FPP_ENTER_VISUAL_THRESHOLD : viewT > FPP_EXIT_VISUAL_THRESHOLD;
 
 export function usePlayerController({
   collisionRects,
@@ -1168,7 +1171,7 @@ export function usePlayerController({
       frame.lean = leanTargetRef.current;
       frame.aimYaw = yawRef.current;
       frame.aimPitch = pitchRef.current;
-      frame.firstPerson = viewT > 0.5;
+      frame.firstPerson = showsFirstPerson(firstPersonRef.current, viewT);
       frame.eyeSoft = eyeSoft;
       frame.moves = view;
       motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, delta);
@@ -1319,6 +1322,8 @@ export function usePlayerController({
         camera.rotateZ(THREE.MathUtils.DEG2RAD * VIEW_TUNING.slideCameraRollDeg * slideCameraBlend * (viewT - 0.5) * 2 * steady);
       }
     } else if ('isPerspectiveCamera' in camera && camera.isPerspectiveCamera) {
+      // Outside play the camera is somebody else's: the body hangs from it.
+      motion.eyeSpot.copy(camera.position);
       const perspectiveCamera = camera as THREE.PerspectiveCamera;
       const nextFov = THREE.MathUtils.damp(
         perspectiveCamera.fov,
@@ -1364,10 +1369,7 @@ export function usePlayerController({
     getPlanarVelocity: () => velocityRef.current,
     getPlanarSpeed: () => planarSpeedRef.current,
     getMoveInput: () => moveInputRef.current,
-    isFirstPerson: () =>
-      firstPersonRef.current
-        ? viewModeLerpRef.current >= FPP_ENTER_VISUAL_THRESHOLD
-        : viewModeLerpRef.current > FPP_EXIT_VISUAL_THRESHOLD,
+    isFirstPerson: () => showsFirstPerson(firstPersonRef.current, viewModeLerpRef.current),
     getViewModeLerp: () => viewModeLerpRef.current,
     isADS: () => adsRef.current,
     getAdsLerp: () => adsLerpRef.current,

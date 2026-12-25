@@ -144,6 +144,7 @@ import { ClassicArms } from "./runtime/classic-arms";
 import { GripFingers } from "./runtime/grip-fingers";
 import { isShoulderedStance } from "../weapons/stances";
 import { SightWindow } from "./runtime/sight-glass";
+import { ViewChange } from "./runtime/view-change";
 import { setMuzzleFlashSight } from "./runtime/shot-fx/muzzle-flash";
 import { updateViewModelScale, viewModelScale } from "./runtime/view-model";
 import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzzle-flash";
@@ -488,6 +489,7 @@ export const GameplayRuntime = forwardRef<
   // Per-gun reload timeline: gun pose, left hand, parts and sound cues.
   const reloadChoreoRef = useRef(new ReloadChoreographer());
   const drawnGunRef = useRef(new DrawnGun());
+  const viewChangeRef = useRef(new ViewChange());
   const inspectRef = useRef(new GunInspect());
   /** The weapon group's place without the inspect, and the muzzle of a shot that ends one. */
   const inspectRestRef = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), muzzle: new THREE.Vector3() });
@@ -2050,6 +2052,8 @@ export const GameplayRuntime = forwardRef<
           THREE.MathUtils.smoothstep(controller.getAdsLerp(), 0, 0.4),
           playerMotion.enabled ? shoulderOutOfView(playerMotion.longGunOut) : 0,
         ),
+        presentation.phase === "playing" ? THREE.MathUtils.smoothstep(viewLerp, 0.7, 0.84) : 0,
+        playerMotion.eyeAhead(camera),
       );
     }
 
@@ -2221,9 +2225,9 @@ export const GameplayRuntime = forwardRef<
       placeFirstPersonBody(
         fpBody,
         playerChar,
-        camera,
+        playerMotion.ownEye(camera, firstPerson),
         controller.getPitch(),
-        weaponHandAttach ? firstPersonBodyMaskBlend : 0,
+        !weaponHandAttach ? 0 : motionPosing ? playerMotion.bodyUnderEye(controller.getAdsLerp()) : firstPersonBodyMaskBlend,
         mover.view.eyeSoft,
       );
       updateFirstPersonHeadPivot(fpBody);
@@ -2353,7 +2357,7 @@ export const GameplayRuntime = forwardRef<
       weaponAlignment,
       firstPerson,
       gunAimT,
-      playerMotion.gunHolder(camera, firstPersonBodyMaskBlend, gunAimT),
+      playerMotion.ownEye(camera, firstPerson),
       forcedDisplaySlot,
       firstPerson,
       weaponHandAttach,
@@ -2387,7 +2391,7 @@ export const GameplayRuntime = forwardRef<
 
     if (motionPosing && firstPerson && characterWeaponRef.current) {
       playerMotion.parkour.carryGun(
-        characterWeaponRef.current, camera, displayedGun?.rig.muzzle?.length() ?? 0.5, controller.getAdsLerp(),
+        characterWeaponRef.current, playerMotion.ownEye(camera, firstPerson), displayedGun?.rig.muzzle?.length() ?? 0.5, controller.getAdsLerp(),
       );
     }
 
@@ -2541,7 +2545,7 @@ export const GameplayRuntime = forwardRef<
       const madeGrip = gripFingersRef.current?.get(displayedGun.id) ?? null;
       stanceBlend.left = stanceBlend.right *
         // In first person the left hand goes down with the gun: let go, it would hang in the view.
-        (firstPerson ? 1 : 1 - resolveSwitchPoseBlend(switchState));
+        THREE.MathUtils.lerp(1 - resolveSwitchPoseBlend(switchState), 1, motionPosing ? playerMotion.ownViewShare : firstPerson ? 1 : 0);
       const handReload = reloadFrame.active ? reloadFrame : null;
       setIkDebugTransient(switchState.active || reloadFrame.active);
       setIkDebugContext(firstPerson, controller.getAdsLerp(), leanValue, displayedGun.id);
@@ -2580,6 +2584,8 @@ export const GameplayRuntime = forwardRef<
         handReload,
         _gunHandTargets,
       );
+      const viewChange = motionPosing || !switchState.active ? viewChangeRef.current : null;
+      if (!viewChange) viewChangeRef.current.forget();
       if (!firstPerson && displayedGun.stance === "heavy") {
         // The heavy's fore grip sits far forward: carried at the hip, the gun
         // slides back along its barrel until the left hand reaches it.
@@ -2677,12 +2683,27 @@ export const GameplayRuntime = forwardRef<
           undefined,
           playerMotion.parkour.reloadRoom,
         );
+        if (viewChange?.step(ikWeaponGroup, displayedGun, true, playerPosition, controller.getAimYaw(), controller.getAdsLerp(), clampedDelta)) {
+          ikWeaponGroup.updateMatrixWorld(true);
+          computeGunHandTargets(
+            stanceSkeleton, displayedGun, ikWeaponGroup, weaponHandAttach, characterModelScale, handReload, _gunHandTargets,
+          );
+        }
         // Aiming the gun cannot move: the hidden chest turns instead.
         // (A pistol of the new motion hangs from the chest: that stays as posed.)
         if ((!handReload || !isReload(handReload)) && !(motionPosing && pistolHeld)) {
           turnChestForReach(stanceSkeleton, _gunHandTargets);
           if (motionPosing) tipShoulderToReach(stanceSkeleton, _gunHandTargets);
         }
+      }
+      if (
+        !firstPerson &&
+        viewChange?.step(ikWeaponGroup, displayedGun, false, playerPosition, controller.getAimYaw(), controller.getAdsLerp(), clampedDelta)
+      ) {
+        ikWeaponGroup.updateMatrixWorld(true);
+        computeGunHandTargets(
+          stanceSkeleton, displayedGun, ikWeaponGroup, weaponHandAttach, characterModelScale, handReload, _gunHandTargets,
+        );
       }
       if (motionPosing) {
         const { parkour } = playerMotion;
@@ -2703,7 +2724,8 @@ export const GameplayRuntime = forwardRef<
         keepClipElbows,
         madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance) ? SHOULDERED_ELBOW_OUT : undefined,
       );
-      if (motionPosing) playerMotion.parkour.keepHands(stanceSkeleton, displayedGun, firstPerson ? camera.position : null);
+      if (motionPosing) playerMotion.parkour.keepHands(stanceSkeleton, displayedGun, firstPerson ? playerMotion.eyeSpot : null);
+      viewChange?.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta);
       // The gun's made finger poses; the right index on the trigger while it is in use.
       const onTrigger = !handReload && !switchState.active && stanceBlend.sprint < 0.5 &&
         (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);
@@ -2720,11 +2742,12 @@ export const GameplayRuntime = forwardRef<
     } else {
       stanceBlend.right = 0;
       stanceBlend.left = 0;
+      viewChangeRef.current.forget();
       if (motionPosing && stanceSkeleton && !displayedGun) {
         const { parkour } = playerMotion;
         playerChar?.updateMatrixWorld(true);
         parkour.placeFreeArms(stanceSkeleton, _gunHandTargets, characterModelScale);
-        parkour.keepHands(stanceSkeleton, null, firstPerson ? camera.position : null);
+        parkour.keepHands(stanceSkeleton, null, firstPerson ? playerMotion.eyeSpot : null);
         // A gun drawn now has the arms at once: `keepHands` takes them there.
         stanceBlend.right = 1;
         stanceBlend.left = 1;
@@ -2790,6 +2813,7 @@ export const GameplayRuntime = forwardRef<
       }
       gunfire.fire(shot, debugShot || firstPerson ? shot.origin : playerMotion.eyeSpot, shotMuzzle, camera);
     }
+    gunfire.holdTrails(displayedGun && playerChar?.visible ? characterMuzzleRef.current : null, camera, nowMs);
     gunfire.step(nowMs);
 
     const worldState = weapon.getWorldState();

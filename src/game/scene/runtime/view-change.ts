@@ -1,0 +1,133 @@
+import * as THREE from "three";
+import { smoothstep } from "../../anim/ease";
+import { type ArmChain, solveArmIK } from "./arm-ik";
+import type { StanceSkeleton } from "./weapon-stance";
+
+/**
+ * V with a gun in the hands, on the new motion. The gun hangs from the eye in first person
+ * and lies in the right hand from outside: two places, 20 to 60 cm apart in the middle of a
+ * climb. When the view changes, the gun goes on from where it was drawn, seen from the
+ * player, and what is left of the difference fades out while the new place moves on under
+ * it. The arms are solved onto the gun afterwards, so the hands on it stay on it.
+ *
+ * The two views also hold the elbows in different ways, and with the gun beside the shoulder
+ * a small change of the hand throws an elbow half way round: `keepElbows` lets them follow
+ * only as fast as an arm turns.
+ */
+
+/** The way takes at least this long, and longer from afar (seconds; for each metre and each radian). */
+const LEAST_SECONDS = 0.24;
+const SECONDS_PER_METRE = 0.4;
+const SECONDS_PER_RADIAN = 0.22;
+
+/** An elbow goes round the line from shoulder to wrist at most this fast after a change (radians a second) ... */
+const ELBOW_RATE = 10;
+/** ... and is let go when it is this near to where the arm wants it (radians). */
+const ELBOW_THERE = 0.03;
+
+const UP = new THREE.Vector3(0, 1, 0);
+const NONE = new THREE.Quaternion();
+const _place = new THREE.Vector3();
+const _turn = new THREE.Quaternion();
+const _yaw = new THREE.Quaternion();
+const _back = new THREE.Quaternion();
+const _hand = new THREE.Quaternion();
+const _scale = new THREE.Vector3();
+const _shoulder = new THREE.Vector3();
+const _wrist = new THREE.Vector3();
+const _axis = new THREE.Vector3();
+const _bend = new THREE.Vector3();
+const _was = new THREE.Vector3();
+const _round = new THREE.Vector3();
+
+/** Which way an elbow is out from the line from shoulder to wrist (from the way he looks), and whether it still follows. */
+type Elbow = { bend: THREE.Vector3; follows: boolean; known: boolean };
+const createElbow = (): Elbow => ({ bend: new THREE.Vector3(), follows: false, known: false });
+
+export class ViewChange {
+  private gun: object | null = null;
+  private firstPerson = false;
+  /** Where the gun was drawn last, from the player's place and the way he looks. */
+  private readonly place = new THREE.Vector3();
+  private readonly turn = new THREE.Quaternion();
+  /** From the new place to the one it was drawn at when the view changed. */
+  private readonly way = new THREE.Vector3();
+  private readonly wayTurn = new THREE.Quaternion();
+  private t = 1;
+  private seconds = LEAST_SECONDS;
+  private aimFrom = 0;
+  private readonly elbows = { left: createElbow(), right: createElbow() };
+
+  /** No gun in the hands, or somebody else places it: nothing to go on from. */
+  forget(): void {
+    this.gun = null;
+    this.t = 1;
+    this.elbows.left.known = this.elbows.right.known = false;
+  }
+
+  /** After the arms are solved, in every frame `step` was called in. */
+  keepElbows(skeleton: StanceSkeleton, yaw: number, dt: number): void {
+    _yaw.setFromAxisAngle(UP, yaw);
+    this.keepElbow(skeleton.left, this.elbows.left, dt);
+    this.keepElbow(skeleton.right, this.elbows.right, dt);
+  }
+
+  private keepElbow(chain: ArmChain | null, elbow: Elbow, dt: number): void {
+    if (!chain) return;
+    _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
+    chain.hand.matrixWorld.decompose(_wrist, _hand, _scale);
+    _axis.subVectors(_wrist, _shoulder).normalize();
+    _bend.setFromMatrixPosition(chain.fore.matrixWorld).sub(_shoulder).projectOnPlane(_axis).normalize();
+    if (!elbow.known) elbow.follows = false;
+    else if (this.t < 1) elbow.follows = true;
+    if (elbow.follows) {
+      _was.copy(elbow.bend).applyQuaternion(_yaw).projectOnPlane(_axis).normalize();
+      const angle = _was.angleTo(_bend);
+      const most = ELBOW_RATE * dt;
+      if (angle > most) {
+        // Both are square to the line, so it is the line they turn about.
+        const way = _round.crossVectors(_was, _bend).dot(_axis) < 0 ? -1 : 1;
+        _bend.copy(_was).applyAxisAngle(_axis, way * most);
+        solveArmIK(chain, _wrist, _hand, _bend, 1);
+      } else if (this.t >= 1 && angle < ELBOW_THERE) elbow.follows = false;
+    }
+    elbow.bend.copy(_bend).applyQuaternion(_back.copy(_yaw).invert());
+    elbow.known = true;
+  }
+
+  /**
+   * Once per frame, when `held` (the gun's group) is where this view wants it and before the
+   * hands go on it. `aim` 0-1: down the sights the gun is exactly where the sight needs it.
+   * Returns whether it moved the gun.
+   */
+  step(held: THREE.Object3D, gun: object, firstPerson: boolean, player: THREE.Vector3, yaw: number, aim: number, dt: number): boolean {
+    _yaw.setFromAxisAngle(UP, yaw);
+    _back.copy(_yaw).invert();
+    _place.subVectors(held.position, player).applyQuaternion(_back);
+    _turn.copy(_back).multiply(held.quaternion);
+    if (gun !== this.gun) this.t = 1;
+    else if (firstPerson !== this.firstPerson) {
+      this.way.subVectors(this.place, _place);
+      this.wayTurn.copy(_turn).invert().premultiply(this.turn);
+      this.t = 0;
+      this.seconds = Math.max(
+        LEAST_SECONDS, this.way.length() * SECONDS_PER_METRE, this.wayTurn.angleTo(NONE) * SECONDS_PER_RADIAN,
+      );
+      this.aimFrom = Math.min(aim, 0.99);
+    }
+    this.gun = gun;
+    this.firstPerson = firstPerson;
+    const moves = this.t < 1;
+    if (moves) {
+      this.t = Math.min(1, this.t + dt / this.seconds);
+      const left = (1 - smoothstep(this.t)) * Math.min(1, (1 - aim) / (1 - this.aimFrom));
+      _place.addScaledVector(this.way, left);
+      _turn.premultiply(_back.slerpQuaternions(NONE, this.wayTurn, left));
+      held.position.copy(_place).applyQuaternion(_yaw).add(player);
+      held.quaternion.copy(_yaw).multiply(_turn);
+    }
+    this.place.copy(_place);
+    this.turn.copy(_turn);
+    return moves;
+  }
+}
