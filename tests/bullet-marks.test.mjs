@@ -96,3 +96,18 @@ describe("bullet marks", () => {
     for (const p of drawn(hitAt(block, [0.98, 1.98, 5], [0.98, 1.98, 0]))) assert.ok(p.x <= 1 + 1e-6 && p.y <= 2 + 1e-6);
   });
 });
+
+test("what a bullet meets under the water of a pan is water, and it splashes where the bullet went in", async () => {
+  const { bulletSurfaceOf, waterEntry } = await loadModule("/src/game/scene/runtime/shot-fx/bullet-surface.ts");
+  const { WATER_LEVEL } = await loadModule("/src/game/scene/beach/beach-layout.ts");
+  const { PAN_Y } = await loadModule("/src/sim/maps/saltern.ts");
+  const floor = { userData: { bulletSurface: "sand" } };
+  const at = (y) => bulletSurfaceOf({ point: new THREE.Vector3(3, y, 4), object: floor });
+  assert.deepEqual([at(0), at(0.02), at(PAN_Y)], ["sand", "sand", "water"]);
+  const eye = new THREE.Vector3(0, 1.6, 0);
+  const end = new THREE.Vector3(3, PAN_Y, -12);
+  const entry = waterEntry(end, end.clone().sub(eye).normalize(), new THREE.Vector3());
+  assert.ok(Math.abs(entry.y - WATER_LEVEL) < 0.05, `${entry.y}`);
+  assert.ok(new THREE.Line3(eye, end).closestPointToPoint(entry, true, new THREE.Vector3()).distanceTo(entry) < 1e-6);
+  assert.ok(entry.distanceTo(end) > 1, "well before the place on the floor");
+});

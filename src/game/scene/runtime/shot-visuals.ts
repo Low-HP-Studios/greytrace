@@ -1,10 +1,10 @@
-import type * as THREE from "three";
+import * as THREE from "three";
 import type { TargetRaycastHit } from "../../target-logic";
 import { getWeapon, type WeaponId } from "../../weapons/catalog";
 import type { WorldRaycastHit } from "../scene-constants";
 import { probeDigest, registerProbeSource } from "./behaviour-probe";
 import { bulletMarks, spawnBulletMark } from "./shot-fx/bullet-marks";
-import { bulletSurfaceOf } from "./shot-fx/bullet-surface";
+import { bulletSurfaceOf, waterEntry } from "./shot-fx/bullet-surface";
 import { impactParticles, sprayFromBody, sprayFromDrone, sprayFromSurface } from "./shot-fx/impact-particles";
 import { fxAim, fxTime, restartFxClock, setFxTime } from "./shot-fx/instance-ring";
 import { clearMuzzleFlash, fireMuzzleFlash, muzzleFlashMaterial } from "./shot-fx/muzzle-flash";
@@ -30,6 +30,9 @@ import {
  */
 
 const pools = [tracers.ring, impactParticles.ring, bulletMarks.ring];
+
+const UP = new THREE.Vector3(0, 1, 0);
+const _entry = new THREE.Vector3();
 
 /** Pellets land together: each one throws up less. */
 const PELLET_SHARE = 0.45;
@@ -59,8 +62,13 @@ export const shotVisuals = {
     showMissRing(at, restart, nowMs);
   },
   hideMissRing,
-  hitWorld(id: WeaponId, hit: WorldRaycastHit, nowMs: number): void {
+  /** `way`: how the bullet flew. */
+  hitWorld(id: WeaponId, hit: WorldRaycastHit, way: THREE.Vector3, nowMs: number): void {
     const surface = bulletSurfaceOf(hit);
+    if (surface === "water") {
+      sprayFromSurface(surface, waterEntry(hit.point, way, _entry), UP, share(id), nowMs);
+      return;
+    }
     spawnBulletMark(surface, hit.point, hit.normal, hit.face, hit.object, nowMs);
     sprayFromSurface(surface, hit.point, hit.normal, share(id), nowMs);
   },
