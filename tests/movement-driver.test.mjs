@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { after, describe, test } from "node:test";
-import { closeLoader, loadModule } from "../scripts/load-module.mjs";
+import { describe, test } from "node:test";
+import { loadModule } from "../scripts/load-module.mjs";
 
 const { MovementDriver } = await loadModule("/src/game/movement-driver.ts");
 const { createMoveWorld } = await loadModule("/src/sim/movement/world.ts");
@@ -37,7 +37,6 @@ const slideNow = (game) => {
 };
 
 describe("MovementDriver", () => {
-  after(closeLoader);
 
   test("one key may do two things, and an action without a key does nothing", () => {
     const game = play();
