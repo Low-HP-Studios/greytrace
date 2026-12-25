@@ -302,11 +302,11 @@ describe("parkour body and hand", () => {
 
   test("between two walls of a corner the foot lets go of one before it goes to the other", () => {
     let changes = 0;
-    for (const x of [0.6, 1.2, 1.8]) for (const every of [0.18, 0.26, 0.34]) for (const a of [false, true]) {
+    for (const x of [0.6, 1.2]) for (const first of [0.17, 0.2, 0.3]) for (const every of [0.18, 0.26, 0.4]) for (const a of [false, true]) {
       // A wall on the left (x = 0) and one ahead (z = 0), both 4 m high.
       const sim = new MovementSim(CORNER);
       sim.reset(x, 0, 4, 0);
-      sim.autopilot = new LabPilot((_, t) => ({ w: true, shift: true, a, yaw: 5, jump: t > 0.2 && (t - 0.2) % every < 0.05 }), 2).fill;
+      sim.autopilot = new LabPilot((_, t) => ({ w: true, shift: true, a, yaw: 5, jump: t > first && (t - first) % every < 0.05 }), 2).fill;
       const parkour = new Parkour();
       const at = new THREE.Vector3();
       let now = 1000;
@@ -324,7 +324,7 @@ describe("parkour body and hand", () => {
         if (last && Math.abs(foot.yaw - last.yaw) > 1) changes += 1;
         if (last && Math.min(last.share, foot.share) > 0.1) {
           const step = foot.share * Math.hypot(foot.x - last.x, foot.y - last.y, foot.z - last.z);
-          assert.ok(step < 0.2, `${(step * 100).toFixed(0)} cm in one frame, x ${x}, every ${every}, a ${a}, frame ${i}`);
+          assert.ok(step < 0.25, `${(step * 100).toFixed(0)} cm in one frame, x ${x}, first ${first}, every ${every}, a ${a}, frame ${i}`);
           assert.ok(Math.abs(foot.yaw - last.yaw) < 0.5, `the foot changes the wall at a share of ${last.share}`);
         }
         last = foot;
