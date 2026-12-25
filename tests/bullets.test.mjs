@@ -375,6 +375,39 @@ test("no ring for the dead, for a bullet that hits the next one, or when it is s
   }
 });
 
+test("whom a missed bullet went past is told with the ring on and off, also behind what stopped it", () => {
+  const places = {
+    ahead: [{ path: (s) => v3(4 * (s - 1.6) - 1, 1.6, -30) }, -60],
+    low: [{ at: v3(0.1, 1.0, -30) }, -60],
+    behindCover: [{ at: v3(0.5, 1.6, -30) }, -20],
+    far: [{ at: v3(1.2, 1.6, -30) }, -60],
+  };
+  for (const [name, [place, wall]] of Object.entries(places)) {
+    const [on, off] = [true, false].map((ring) => {
+      const range = createRange({ walls: [wallAt(wall)] });
+      range.add("bot", place);
+      range.pool.missRing = ring;
+      let passed = null;
+      const { host } = range.pool;
+      const { onStop } = host;
+      host.onStop = (bullet, nowMs) => {
+        passed = [bullet.passId, bullet.passAhead, bullet.passUp];
+        onStop(bullet, nowMs);
+      };
+      run(range, 30);
+      range.frame(16, () => range.shoot(EYE, AHEAD));
+      run(range, 30);
+      return { passed, rings: range.rings.length };
+    });
+    assert.deepEqual(on.passed, off.passed, name);
+    assert.equal(on.passed[0], name === "far" ? "" : "bot", name);
+    assert.equal(off.rings, 0, name);
+    assert.equal(on.rings, name === "ahead" || name === "low" ? 1 : 0, `${name}: the ring as before`);
+    if (name === "low") near(on.passed[2], 0.6, 1e-6, "above its middle");
+    if (name === "ahead") assert.ok(Math.abs(on.passed[1]) > 0.05 && Math.abs(on.passed[1]) < 1, `along its way: ${on.passed[1]}`);
+  }
+});
+
 test("a spray beside a bot moves the ring at most every 150 ms", () => {
   const range = createRange({ walls: [wallAt(-60)] });
   range.add("bot", beside(0.5));

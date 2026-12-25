@@ -145,12 +145,10 @@ describe("MovementDriver", () => {
     const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
     const { ACTIVATOR_PEDESTAL, ACTIVATOR_PLATES } = await loadModule("/src/game/scene/playground/layout.ts");
     const { boxes } = createMoveWorld({ ...PRACTICE_MAPS.range, bounds: null });
-    // The movement lab behind the walkway is not part of them.
-    const own = boxes.filter((box) => box.minZ < 10);
-    const open = own.filter((box) => !box.noClimb).map((box) => box.maxY);
-    assert.ok(own.length > 20 && Math.max(...open) <= 1.6, `${Math.max(...open)}`);
-    assert.ok(own.some((box) => box.maxY === 1.1 && !box.noClimb), "the low cover stays open");
-    const plates = own.filter((box) => box.noAutoOver);
+    const open = boxes.filter((box) => !box.noClimb).map((box) => box.maxY);
+    assert.ok(boxes.length > 20 && Math.max(...open) <= 1.6, `${Math.max(...open)}`);
+    assert.ok(boxes.some((box) => box.maxY === 1.1 && !box.noClimb), "the low cover stays open");
+    const plates = boxes.filter((box) => box.noAutoOver);
     assert.equal(plates.length, ACTIVATOR_PLATES.length);
     assert.ok(plates.every((box) => Math.abs(box.maxY - ACTIVATOR_PEDESTAL.height) < 1e-9));
   });

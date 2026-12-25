@@ -1,4 +1,5 @@
 import { type ReactNode, useMemo } from "react";
+import { isCardPhase, useRun } from "../challenges/run-store";
 import type { ControlBindings, CrosshairSettings, HudOverlayToggles } from "../types";
 import type { WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight } from "../weapons/sight-choice";
@@ -43,6 +44,8 @@ export function CombatHud({
   children,
 }: CombatHudProps) {
   const { activeWeapon, boltCycle, aimingState } = state;
+  // The result of a challenge stands in the middle of the screen.
+  const cardUp = isCardPhase(useRun().phase);
   const scopeVisible = isAimingDownSight && aimingState.scoped;
   const activeBoltCycle = activeWeapon === "sniper" ? boltCycle : null;
   // In a scope the glass shows the bolt. Over iron sights nothing else does, so
@@ -60,12 +63,12 @@ export function CombatHud({
 
   return (
     <>
-      <div className="ui-overlay">
+      <div className={`ui-overlay${cardUp ? " has-card" : ""}`}>
         {visible && !paused ? <MinimalStatsBar mode={panels.statsBar} /> : null}
 
         <div className="center-stack">
           {/* While aiming the sight in the picture has the mark (scene/runtime/sight-glass.ts, sight-mark.ts). */}
-          {visible && !paused
+          {visible && !paused && !cardUp
             ? (
               <div className="spread-readout" ref={setSpreadElement}>
                 <Crosshair crosshair={crosshair} />
@@ -74,7 +77,8 @@ export function CombatHud({
             )
             : null}
           {visible && !paused && overIrons ? boltRing : null}
-          {visible && !paused
+          {/* The number of the last hit would stand on the card. */}
+          {visible && !paused && !cardUp
             ? (
               <HitFeedback />
             )

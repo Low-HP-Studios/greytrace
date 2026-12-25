@@ -6,7 +6,7 @@ import { MAP_COLORS } from "../map-palette";
 import { SIGN_DEPTH } from "../playground/layout";
 import { SIGN_FACE_RAISE, signBottom } from "../playground/sign-frames";
 import {
-  FLOOR_STRETCH, LAB_LABELS, LAB_MAP_BOARD, LAB_SIGN_SHAPE, LAB_SPAWN, LAB_STOP_BOARDS, LAB_STOPS, LAB_WAY_BOARD, type LabLabel, type LabStop,
+  FLOOR_STRETCH, LAB_LABELS, LAB_MAP_BOARD, LAB_SIGN_SHAPE, LAB_SPAWN, LAB_STOP_BOARDS, LAB_STOPS, type LabLabel, type LabStop,
   type SignKey,
 } from "./lab-layout";
 
@@ -41,7 +41,6 @@ function layOut(ctx: Ctx) {
   }));
   let y = Math.ceil(LAB_STOPS.length / SIGN_COLUMNS) * (SIGN_H + GAP);
   const map: Cell = { x: 0, y, w: 1280, h: Math.round((1280 * LAB_MAP_BOARD.height) / LAB_MAP_BOARD.width) };
-  const way: Cell = { x: map.w + GAP, y, w: 640, h: Math.round((640 * LAB_WAY_BOARD.height) / LAB_WAY_BOARD.width) };
   y += map.h + GAP;
   const labels = new Map<string, Cell>();
   let x = 0;
@@ -56,7 +55,7 @@ function layOut(ctx: Ctx) {
     labels.set(cellKey(label), { x, y, w, h: LABEL_H });
     x += w + GAP;
   }
-  return { signs, map, way, labels, height: y + LABEL_H };
+  return { signs, map, labels, height: y + LABEL_H };
 }
 
 /** Words and key caps of a line, largest size up to `size` that fits. */
@@ -124,9 +123,9 @@ function drawPlan(ctx: Ctx, { x, y, w, h }: Cell) {
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = signText;
   ctx.font = `800 56px ${FONT}`;
-  ctx.fillText("MOVEMENT LAB", x + 24, y + 58);
+  ctx.fillText("MOVEMENT", x + 24, y + 58);
   ctx.font = `600 36px ${FONT}`;
-  ctx.fillText("Follow the numbers. 16 is a run on time, 17 and 18 are new.", x + 540, y + 56, w - 564);
+  ctx.fillText("Follow the numbers. 16 is a run against the clock.", x + 400, y + 56, w - 424);
   const scale = Math.min((w - 40) / 160, (h - 88) / 70);
   const px = (worldX: number) => x + w / 2 + worldX * scale;
   const pz = (worldZ: number) => y + 80 + (worldZ - 11) * scale;
@@ -155,18 +154,6 @@ function drawPlan(ctx: Ctx, { x, y, w, h }: Cell) {
   ctx.fillText("You are here", px(LAB_SPAWN[0]) + 20, pz(LAB_SPAWN[2]) + 6);
 }
 
-function drawWay(ctx: Ctx, { x, y, w, h }: Cell, keys: ControlBindings) {
-  ctx.fillStyle = signFace;
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = signStrip;
-  ctx.fillRect(x, y, w, 12);
-  ctx.fillStyle = signText;
-  ctx.font = `800 74px ${FONT}`;
-  ctx.fillText("MOVEMENT LAB", x + 24, y + 96, w - 48);
-  drawLine(ctx, "Over the wall, then follow the line", 44, x + 24, y + 166, w - 48, keys);
-  drawLine(ctx, "to number 1.", 44, x + 24, y + 222, w - 48, keys);
-}
-
 export function createLabSigns() {
   const canvas = document.createElement("canvas");
   canvas.width = WIDTH;
@@ -180,7 +167,6 @@ export function createLabSigns() {
     ctx.textAlign = "left";
     LAB_STOPS.forEach((stop, i) => drawStop(ctx, stop, cells.signs[i], keys));
     drawPlan(ctx, cells.map);
-    drawWay(ctx, cells.way, keys);
     ctx.textAlign = "center";
     for (const label of LAB_LABELS) {
       const { x, y, w, h } = cells.labels.get(cellKey(label))!;
@@ -214,8 +200,7 @@ export function createLabSigns() {
   const right = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
   const middle = new THREE.Vector3();
-  [...LAB_STOP_BOARDS.map((sign, i) => [sign, cells.signs[i]] as const), [LAB_MAP_BOARD, cells.map] as const,
-    [LAB_WAY_BOARD, cells.way] as const].forEach(([sign, cell]) => {
+  [...LAB_STOP_BOARDS.map((sign, i) => [sign, cells.signs[i]] as const), [LAB_MAP_BOARD, cells.map] as const].forEach(([sign, cell]) => {
     const [x, , z] = sign.position;
     const off = SIGN_DEPTH / 2 + SIGN_FACE_RAISE;
     middle.set(x - Math.sin(sign.yaw) * off, signBottom(sign) + sign.height / 2, z - Math.cos(sign.yaw) * off);

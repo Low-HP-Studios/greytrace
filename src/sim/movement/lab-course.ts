@@ -71,6 +71,8 @@ export const LAB_COURSE = {
   start: START,
   finish: FINISH,
   gates: GATES,
+  /** Times to beat, in seconds: easy, good, and hard (the clean run below takes 12.9). */
+  goalsS: [22, 17, 14],
   /** Leaving this ends the run. */
   bounds: { minX: -80, maxX: -51, minZ: 13, maxZ: 80 },
   gap: GAP,

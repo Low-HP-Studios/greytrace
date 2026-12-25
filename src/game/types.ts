@@ -14,12 +14,12 @@ export type WindowMode = "windowed" | "fullscreen";
 /** The shape of the 3D picture; all but "screen" are stretched over the window (settings/view-size.ts). */
 export type PictureShape = "screen" | "16:10" | "4:3" | "5:4";
 /**
- * "range" is the range map with the default spawn; "bots", "drones" and
- * "lab" are the same map (with the playground) spawning in that area.
+ * "range" is the range with the default spawn; "bots" and "drones" are the same
+ * map spawning in that area. "lab" is the movement map, "saltern" the salt works (practice-maps.ts).
  */
-export type MapId = "range" | "bots" | "drones" | "lab";
+export type MapId = "range" | "bots" | "drones" | "lab" | "saltern";
 export const DEFAULT_PRACTICE_MAP_ID: MapId = "range";
-export const PRACTICE_MAP_IDS: readonly MapId[] = ["range", "bots", "drones", "lab"];
+export const PRACTICE_MAP_IDS: readonly MapId[] = ["range", "bots", "drones", "lab", "saltern"];
 
 export type ExperiencePhase = 'menu' | 'playing';
 

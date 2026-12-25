@@ -2,7 +2,7 @@ import type { MovementView } from "../../../sim/movement/movement-sim";
 import type { EventList } from "../../../sim/movement/state";
 import { MOVE } from "../../../sim/movement/tuning";
 
-/** What the last moves came to, for the lab's readout. */
+/** What the last moves came to, for the readout of the movement map. */
 export type LabReadout = {
   /** Highest feet over the take-off, once landed; how far along the ground, and off how many walls. */
   jump: { metres: number; far: number; bounces: number } | null;
@@ -17,6 +17,16 @@ export type LabReadout = {
 };
 
 export const NO_READOUT: LabReadout = { jump: null, bounce: null, slide: null, turn: null, ledge: null };
+
+export type LabMove = keyof LabReadout;
+/** Of two that end in one frame the first one here is told. */
+const MOVES: readonly LabMove[] = ["bounce", "ledge", "turn", "slide", "jump"];
+
+/** The move that is new in `after`, or null. A jump off walls is told as its last bounce. */
+export function newestMove(before: LabReadout, after: LabReadout): LabMove | null {
+  const move = MOVES.find((name) => after[name] !== before[name]) ?? null;
+  return move === "jump" && after.jump && after.jump.bounces > 0 ? "bounce" : move;
+}
 
 /** A jump this long after he stands on the top was meant for the throw. */
 const LEDGE_LATE_S = 0.35;

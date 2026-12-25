@@ -1,17 +1,19 @@
 import { useSyncExternalStore } from "react";
 import type { LabStop } from "./lab-layout";
-import { NO_READOUT, type LabReadout } from "./lab-meter";
+import { type LabMove, NO_READOUT, type LabReadout } from "./lab-meter";
 
 /**
- * What the movement lab's readout shows (hud/LabHud.tsx). LabController writes
+ * What the readout of the movement map shows (hud/LabHud.tsx). LabController writes
  * it when a move, a gate or a station changes, never per frame; the speed goes
  * straight into its element.
  */
 export type LabHudState = {
-  /** In the lab, with play going on. */
+  /** On the movement map, with play going on. */
   active: boolean;
   stop: LabStop | null;
   readout: LabReadout;
+  /** Which of its lines is the newest. */
+  lastMove: LabMove | null;
   course: {
     status: "idle" | "ready" | "running" | "finished";
     /** Game time at the start of the run. */
@@ -42,6 +44,7 @@ let state: LabHudState = {
   active: false,
   stop: null,
   readout: NO_READOUT,
+  lastMove: null,
   course: { status: "idle", startMs: 0, lastMs: 0, bestMs: loadBestMs(), newBest: false, gate: 0 },
 };
 const listeners = new Set<() => void>();
@@ -63,6 +66,10 @@ function subscribe(listener: () => void) {
 }
 
 export const useLabHud = () => useSyncExternalStore(subscribe, getLabHud);
+
+const nextGate = () => (state.course.status === "ready" || state.course.status === "running" ? state.course.gate : -1);
+/** The gate a run has to pass next, -1 while there is no run. */
+export const useNextGate = () => useSyncExternalStore(subscribe, nextGate);
 
 export const setLabCourse = (next: Partial<LabHudState["course"]>) => setLabHud({ course: { ...state.course, ...next } });
 

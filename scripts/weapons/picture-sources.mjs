@@ -10,6 +10,7 @@ const CODE = [
   `${WEAPONS}/weapons.json`,
   "review/pictures/main.ts",
   "src/game/weapons/finishes/catalog.ts",
+  "src/game/weapons/collections/index.ts",
   "src/game/weapons/finishes/finish-shader.ts",
   "src/game/weapons/finishes/detail-texture.ts",
   "src/game/weapons/finishes/zones.ts",
@@ -27,6 +28,8 @@ export async function readPictureSources(root) {
   const files = [
     ...CODE,
     ...await list(WEAPONS, /\.glb$/),
+    // Every collection has a folder of models.
+    ...await list(`${WEAPONS}/strake`, /\.glb$/),
     ...await list(`${WEAPONS}/finishes`, /\.(json|webp)$/),
   ].sort();
   const hashes = await Promise.all(files.map(async (file) =>

@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import type { BlockingVolume, WalkableRamp } from "../map-layout";
+import type { Land } from "./beach/land";
 import type { GreyboxPropBox } from "./greybox-geometry";
 import { SUN_DIRECTION } from "./runtime/sun-shadow";
 
 /**
- * Where the map's blocks meet the sand: one small texture over the range floor,
+ * Where the map's blocks meet the sand: one small texture over the land (land.ts),
  * worked out from the block boxes once per map. Red is how open the ground is
  * to the sky (darker in a soft rim round every block), green is the sun: 0 in
  * the shadow a block throws. The sand uses the green channel only where the
@@ -13,9 +14,6 @@ import { SUN_DIRECTION } from "./runtime/sun-shadow";
  */
 
 const SIZE = 1024;
-/** Half the side of the square it covers, metres (the range floor is 80). */
-const HALF = 84;
-const TEXEL = (HALF * 2) / SIZE;
 /** Half the width of a baked shadow's soft edge, metres. */
 const SHADOW_SOFTNESS = 0.13;
 const RIM_DARKNESS = 0.42;
@@ -24,7 +22,8 @@ const RIM_MAX_BASE_Y = 0.2;
 
 export type GroundShade = {
   texture: THREE.DataTexture;
-  /** Texture coordinate = world xz * scale + 0.5. */
+  /** Texture coordinate = (world xz - middle) * scale + 0.5. */
+  middle: readonly [x: number, z: number];
   scale: number;
 };
 
@@ -51,19 +50,22 @@ function convexHull(points: Point[]): Point[] {
 }
 
 /** Calls `write` for every texel within `margin` of the hull with its distance to it (negative inside). */
-function eachTexelNear(hull: Point[], margin: number, write: (index: number, distance: number) => void) {
-  const texel = (metres: number) => (metres + HALF) / TEXEL - 0.5;
+function eachTexelNear(area: Land["shade"], hull: Point[], margin: number, write: (index: number, distance: number) => void) {
+  const size = (area.half * 2) / SIZE;
+  const minX = area.x - area.half;
+  const minZ = area.z - area.half;
+  const texel = (metres: number, from: number) => (metres - from) / size - 0.5;
   const clamp = (value: number) => Math.min(SIZE - 1, Math.max(0, value));
   const xs = hull.map((p) => p[0]);
   const zs = hull.map((p) => p[1]);
-  const x0 = clamp(Math.floor(texel(Math.min(...xs) - margin)));
-  const x1 = clamp(Math.ceil(texel(Math.max(...xs) + margin)));
-  const z0 = clamp(Math.floor(texel(Math.min(...zs) - margin)));
-  const z1 = clamp(Math.ceil(texel(Math.max(...zs) + margin)));
+  const x0 = clamp(Math.floor(texel(Math.min(...xs) - margin, minX)));
+  const x1 = clamp(Math.ceil(texel(Math.max(...xs) + margin, minX)));
+  const z0 = clamp(Math.floor(texel(Math.min(...zs) - margin, minZ)));
+  const z1 = clamp(Math.ceil(texel(Math.max(...zs) + margin, minZ)));
   for (let row = z0; row <= z1; row++) {
-    const z = (row + 0.5) * TEXEL - HALF;
+    const z = (row + 0.5) * size + minZ;
     for (let column = x0; column <= x1; column++) {
-      const x = (column + 0.5) * TEXEL - HALF;
+      const x = (column + 0.5) * size + minX;
       let inside = true;
       let nearest = Infinity;
       for (let i = 0; i < hull.length; i++) {
@@ -126,6 +128,7 @@ export function buildGroundShade(
   volumes: readonly BlockingVolume[],
   ramps: readonly WalkableRamp[],
   props: readonly GreyboxPropBox[],
+  area: Land["shade"],
 ): GroundShade {
   const data = new Uint8Array(SIZE * SIZE * 2).fill(255);
   const boxes = [
@@ -139,14 +142,14 @@ export function buildGroundShade(
     if (Math.min(...heights) > RIM_MAX_BASE_Y) continue;
     // The higher the block, the further out it hides the sky.
     const reach = THREE.MathUtils.clamp(Math.max(...heights) * 0.3, 0.1, 0.6);
-    eachTexelNear(convexHull(corners.map((p): Point => [p.x, p.z])), reach * 3, (index, distance) => {
+    eachTexelNear(area, convexHull(corners.map((p): Point => [p.x, p.z])), reach * 3, (index, distance) => {
       const open = 1 - RIM_DARKNESS * Math.exp(-Math.max(distance, 0) / reach);
       data[index * 2] = Math.min(data[index * 2], Math.round(open * 255));
     });
   }
   for (const corners of [...boxes, ...ramps.map(rampCorners)]) {
     const shadow = convexHull(corners.map((p): Point => [p.x - p.y * slopeX, p.z - p.y * slopeZ]));
-    eachTexelNear(shadow, SHADOW_SOFTNESS, (index, distance) => {
+    eachTexelNear(area, shadow, SHADOW_SOFTNESS, (index, distance) => {
       const sun = THREE.MathUtils.smoothstep(distance, -SHADOW_SOFTNESS, SHADOW_SOFTNESS);
       data[index * 2 + 1] = Math.min(data[index * 2 + 1], Math.round(sun * 255));
     });
@@ -157,5 +160,5 @@ export function buildGroundShade(
   texture.generateMipmaps = true;
   texture.anisotropy = 4;
   texture.needsUpdate = true;
-  return { texture, scale: 1 / (HALF * 2) };
+  return { texture, middle: [area.x, area.z], scale: 1 / (area.half * 2) };
 }

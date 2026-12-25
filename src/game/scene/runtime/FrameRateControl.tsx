@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useDisplayHz } from "./display-rate";
 import { DynamicResolutionController } from "./dynamic-resolution";
@@ -24,7 +24,9 @@ export function SceneFramePacer({
   const advance = useThree((state) => state.advance);
   const clock = useThree((state) => state.clock);
 
-  useEffect(() => {
+  // It ends in the commit itself: a frame drawn after that would show the menu's settings, no sun shadow for one,
+  // and three would build every shader of the range again for it.
+  useLayoutEffect(() => {
     if (!enabled || fps <= 0) return;
     const intervalMs = 1000 / fps;
     let rafId = 0;

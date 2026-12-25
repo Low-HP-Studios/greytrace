@@ -3,12 +3,14 @@ import { AIR_TURN, JUMP_STRIP, LAB_BLOCKS, LAB_RAMPS, LEDGE, type LabBlock } fro
 import { LAB_COURSE } from "../../../sim/movement/lab-course";
 import type { MoveRamp, Rect } from "../../../sim/movement/world";
 import type { ControlBindings } from "../../types";
+import type { GreyboxPropBox } from "../greybox-geometry";
 import { MAP_COLORS } from "../map-palette";
 import type { FloorMarking, SignBoard } from "../playground/layout";
+import { framesOf } from "../playground/sign-frames";
 
 /**
- * The movement lab behind the walkway, internal content only: what the game
- * adds to the blocks of src/sim/movement/lab-blocks.ts. Eighteen numbered
+ * The movement map: what the game adds to the blocks of
+ * src/sim/movement/lab-blocks.ts, on MOVEMENT_LAND. Eighteen numbered
  * stations, each with a sign, bands on the floor that say where to press, and
  * the size of every block on its face. Everything but the course is run toward
  * -Z, with the sun behind the player.
@@ -51,11 +53,8 @@ export const LAB_SURFACES: readonly WalkableRamp[] = LAB_RAMPS.map((ramp: MoveRa
 
 // ---- the stations ----
 
-/** Starts here in the menu's lab mode: stations 1 and 2 ahead, the map board on the right. */
+/** The player starts here: stations 1 and 2 ahead, the map board on the right, the course on the left. */
 export const LAB_SPAWN: [number, number, number] = [-45.5, 0, 76];
-/** The lab with its street; the walkway wall ends before it. */
-export const LAB_BOUNDS: Rect = { minX: -80, maxX: 80, minZ: 12, maxZ: 80 };
-
 /** The painted street in front of all starts; on it the player is at no station. */
 const STREET_Z = 74;
 
@@ -77,6 +76,11 @@ export type SignKey = keyof Pick<ControlBindings,
   "moveForward" | "moveLeft" | "moveRight" | "sprint" | "crouch" | "jump" | "peekLeft" | "peekRight">;
 
 const zone = (minX: number, maxX: number, minZ = 12, maxZ = STREET_Z): Rect => ({ minX, maxX, minZ, maxZ });
+
+const courseGoals = () => {
+  const [good, better, top] = LAB_COURSE.goalsS;
+  return `${good} s.  Better: ${better} s.  Top: ${top} s`;
+};
 
 export const LAB_STOPS: readonly LabStop[] = [
   {
@@ -157,7 +161,7 @@ export const LAB_STOPS: readonly LabStop[] = [
   {
     number: 16, name: "THE COURSE", sign: [-60.4, 69], zone: zone(-80, -52.3, 12, 80),
     lines: ["Every move in one run,", "there and back. The clock", "starts at the line."],
-    good: "under 20 seconds",
+    good: courseGoals(),
   },
   {
     number: 17, name: "TURN IN THE AIR", sign: [78.4, 33], zone: zone(71, 80, 12, 37),
@@ -194,13 +198,9 @@ const MAP_PLACE = [-39.3, 65.5] as const;
 export const LAB_MAP_BOARD: SignBoard = board(
   MAP_PLACE, 4.6, 2.1, Math.atan2(MAP_PLACE[0] - LAB_SPAWN[0], MAP_PLACE[1] - LAB_SPAWN[2]),
 );
-/** The free lane from the walkway to the start of the stations. */
-const PATH_X = 19.5;
-/** For a player on the walkway who looks back. */
-export const LAB_WAY_BOARD: SignBoard = board([PATH_X, 12], 3, 1.2, 0);
 
-/** Their frames and posts are drawn with those of the range (playground/sign-frames.ts). */
-export const LAB_BOARDS: readonly SignBoard[] = [...LAB_STOP_BOARDS, LAB_MAP_BOARD, LAB_WAY_BOARD];
+export const LAB_BOARDS: readonly SignBoard[] = [...LAB_STOP_BOARDS, LAB_MAP_BOARD];
+export const LAB_FRAMES: readonly GreyboxPropBox[] = framesOf(LAB_BOARDS);
 
 // ---- floor paint: where to press, and lines to measure by ----
 
@@ -263,8 +263,7 @@ const STARTS: readonly (readonly [x: number, z: number, stop: number])[] = [
 ];
 
 export const LAB_MARKINGS: readonly FloorMarking[] = [
-  // The way from the walkway, and the street along the starts.
-  paint({ minX: PATH_X - 0.15, maxX: PATH_X + 0.15, minZ: 13, maxZ: STREET_Z }, 0.3, 0, 0),
+  // The street along the starts.
   paint({ minX: LAB_SPAWN[0], maxX: 75, minZ: STREET_Z, maxZ: STREET_Z + 0.3 }, 0.3, 0, 0),
   ...LAB_BANDS.map(({ rect, y }) => paint(rect, LINE, y)),
   ...STARTS.map(([x, z]) => across(x, z + 0.06, 0.12, 0.6)),
@@ -288,6 +287,30 @@ export const LAB_MARKINGS: readonly FloorMarking[] = [
   paint({ ...back, minZ: finish.minZ, maxZ: finish.minZ + 0.25 }, LINE, 0, 2),
   paint({ ...out, minZ: gap.fromZ, maxZ: gap.fromZ + 0.2 }, LINE, 2),
 ];
+
+// ---- the arches of the course ----
+
+/** One per gate, in their order: the player runs through it along z. Drawn only, nothing stops at it. */
+export type LabArch = { x: number; z: number; y: number; width: number; height: number };
+const middleOf = ({ minX, maxX }: { minX: number; maxX: number }) => (minX + maxX) / 2;
+export const LAB_ARCHES: readonly LabArch[] = [
+  // Before the low roof, wider than its sides; over the landing after the gap, where he comes down from high.
+  { x: middleOf(out), z: 57.4, y: 0, width: 6.2, height: 3 },
+  { x: middleOf(out), z: turn.maxZ - 0.4, y: 2, width: 4.8, height: 3.6 },
+  // After the bounce, between the first corner and the second, and over the last climb.
+  { x: -72, z: 42.5, y: 0, width: 11.6, height: 3.6 },
+  { x: -74.35, z: 52.25, y: 0, width: 3.1, height: 3 },
+  { x: middleOf(back), z: 60.5, y: 2.5, width: 5.8, height: 3 },
+];
+const ARCH_BAR = 0.1;
+/** Boxes of one arch, in a row: `LabArches.tsx` counts on it. */
+const archBoxes = ({ x, z, y, width, height }: LabArch): GreyboxPropBox[] => [
+  ...[-1, 1].map((side): GreyboxPropBox => (
+    { center: [x + (side * width) / 2, y + height / 2, z], size: [ARCH_BAR, height, ARCH_BAR], color: MAP_COLORS.marker }
+  )),
+  { center: [x, y + height - ARCH_BAR / 2, z], size: [width - ARCH_BAR, ARCH_BAR, ARCH_BAR], color: MAP_COLORS.marker },
+];
+export const LAB_ARCH_BOXES: readonly GreyboxPropBox[] = LAB_ARCHES.flatMap(archBoxes);
 
 // ---- words and numbers on the floor and on faces ----
 

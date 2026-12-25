@@ -1,7 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { LAB_COURSE } from "../../sim/movement/lab-course";
 import { gameNow } from "../game-clock";
-import type { LabReadout } from "../scene/lab/lab-meter";
+import type { LabMove, LabReadout } from "../scene/lab/lab-meter";
 import { formatLabTime, type LabHudState, setLabSpeedElement, useLabHud } from "../scene/lab/lab-store";
 import { getPlaygroundHud, subscribePlaygroundHud } from "../scene/playground/playground-store";
 import "./lab-hud.css";
@@ -19,6 +19,33 @@ const ledgeNote = (ledge: LabReadout["ledge"]) => {
   if ("speed" in ledge) return "thrown on";
   return `${Math.max(0.01, Math.abs(ledge.missedS)).toFixed(2)} s too ${ledge.missedS > 0 ? "early" : "late"}`;
 };
+
+const bounceNote = ({ quality, lateS }: NonNullable<LabReadout["bounce"]>) =>
+  quality >= 1 ? "perfect" : `${lateS.toFixed(2)} s late`;
+const slideNote = ({ pushed }: NonNullable<LabReadout["slide"]>) => (pushed ? "with push" : "too soon, no push");
+
+/** One line for the small readout: what the newest move was, and what it came to. */
+function moveLine(move: LabMove | null, { jump, bounce, slide, turn, ledge }: LabReadout): [what: string, note: string] {
+  if (move === "jump" && jump) return [`Jump ${metres(jump.far)}`, `${metres(jump.metres)} high`];
+  if (move === "bounce" && bounce) return ["Wall bounce", bounceNote(bounce)];
+  if (move === "slide" && slide) return [`Slide ${metres(slide.metres)}`, slideNote(slide)];
+  if (move === "turn" && turn) return [`Air turn ${Math.round(turn.degrees)}°`, ""];
+  if (move === "ledge" && ledge) return ["Ledge jump", "speed" in ledge ? `${ledge.speed.toFixed(1)} m/s` : ledgeNote(ledge)];
+  return ["-", ""];
+}
+
+/** The three times to beat; the ones `timeMs` is under are lit. */
+function Goals({ timeMs }: { timeMs: number | null }) {
+  return (
+    <span className="lab-goals">
+      Goals
+      {LAB_COURSE.goalsS.map((seconds) => {
+        const reached = timeMs !== null && timeMs < seconds * 1000;
+        return <span key={seconds} className={reached ? "is-reached" : undefined}>{reached ? "✓ " : ""}{seconds} s</span>;
+      })}
+    </span>
+  );
+}
 
 function CourseClockView({ course }: { course: LabHudState["course"] }) {
   const timeRef = useRef<HTMLSpanElement>(null);
@@ -53,50 +80,60 @@ function CourseClockView({ course }: { course: LabHudState["course"] }) {
             ? "New best"
             : `Best ${course.bestMs === null ? "none yet" : formatLabTime(course.bestMs)}`}
         </span>
+        {running ? null : <Goals timeMs={finished ? course.lastMs : course.bestMs} />}
       </span>
     </div>
   );
 }
 
 /**
- * The readout of the movement lab (internal content): the station the player
- * stands at, his speed, and what his last jump, bounce and slide came to. It
+ * The readout of the movement map: the station the player stands at, his speed
+ * and his last move. `full` (testing content) is the table of all of them. It
  * gives its place to the open help list.
  */
-export function LabHud() {
-  const { active, stop, readout, course } = useLabHud();
+export function LabHud({ full }: { full: boolean }) {
+  const { active, stop, readout, lastMove, course } = useLabHud();
   const helpOpen = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud).helpOpen;
   if (!active) return null;
   const { jump, bounce, slide, turn, ledge } = readout;
+  const [move, note] = moveLine(lastMove, readout);
   return (
     <div className="lab-hud">
       <CourseClockView course={course} />
       <div className="lab-readout" hidden={helpOpen}>
         <div className="lab-readout__stop">
-          {stop ? <><b>{stop.number}</b>{stop.name}</> : "MOVEMENT LAB"}
+          {stop ? <><b>{stop.number}</b>{stop.name}</> : "MOVEMENT"}
         </div>
         <dl>
           <dt>Speed</dt>
           <dd><span ref={setLabSpeedElement}>0.0</span> m/s</dd>
           <dd className="lab-readout__note" />
+          {full
+            ? null
+            : (
+              <>
+                <dt>Last</dt>
+                <dd className="lab-readout__move">{move}<span className="lab-readout__note">{note}</span></dd>
+              </>
+            )}
+        </dl>
+        {full ? <dl>
           <dt>Jump</dt>
           <dd>{jump ? metres(jump.metres) : "-"}</dd>
           <dd className="lab-readout__note">{jumpNote(jump)}</dd>
           <dt>Bounce</dt>
           <dd>{bounce ? `${Math.round(bounce.quality * 100)}%` : "-"}</dd>
-          <dd className="lab-readout__note">
-            {bounce ? (bounce.quality >= 1 ? "perfect" : `${bounce.lateS.toFixed(2)} s late`) + (bounce.high ? ", high" : "") : ""}
-          </dd>
+          <dd className="lab-readout__note">{bounce ? bounceNote(bounce) + (bounce.high ? ", high" : "") : ""}</dd>
           <dt>Slide</dt>
           <dd>{slide ? metres(slide.metres) : "-"}</dd>
-          <dd className="lab-readout__note">{slide ? (slide.pushed ? "with push" : "too soon, no push") : ""}</dd>
+          <dd className="lab-readout__note">{slide ? slideNote(slide) : ""}</dd>
           <dt>Air turn</dt>
           <dd>{turn ? `${Math.round(turn.degrees)}°` : "-"}</dd>
           <dd className="lab-readout__note">{turn ? `${turn.afterS.toFixed(2)} s after the jump` : ""}</dd>
           <dt>Ledge</dt>
           <dd>{ledge && "speed" in ledge ? `${ledge.speed.toFixed(1)} m/s` : "-"}</dd>
           <dd className="lab-readout__note">{ledgeNote(ledge)}</dd>
-        </dl>
+        </dl> : null}
       </div>
     </div>
   );

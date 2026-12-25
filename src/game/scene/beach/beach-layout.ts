@@ -1,44 +1,36 @@
 import type { WalkableSurface } from "../../map-layout";
 import type { WorldBounds } from "../../types";
+import type { Land } from "./land";
 
 /**
- * The beach around the range: plain data and height functions shared by the
- * terrain mesh, the sea shader (water depth), the shore collision and the
- * prop placement.
+ * The beach around the land of a map (land.ts): plain data and height
+ * functions shared by the terrain mesh, the sea shader (water depth), the shore
+ * collision and the prop placement.
  *
- * The walkable range stays the 160 x 160 m square at y 0. Outside it:
- *   -Z, +X, -X  the sea. A 6 m shelf slopes from the range edge (y 0) into
+ * The land is flat ground at y 0. Outside it:
+ *   -Z, +X, -X  the sea. A 6 m shelf slopes from the edge (y 0) into
  *               shallow water (y -0.45); the player can wade down it and is
  *               stopped at its outer edge (the player bounds). Past the shelf
  *               the sea floor drops away to deep water.
- *   +Z          dunes with the palm grove (z 80..130, not walkable: the player
- *               is still stopped at z 80, now marked by a rope fence), then
- *               a beach into the sea.
+ *   +Z          dunes with the palm grove (not walkable: a rope fence marks
+ *               where the player stops), then a beach into the sea.
  * Small sand islets with palms sit off the +X and -X shores; the down-range
  * sea (-Z, the shooting direction) is left open.
  *
  * Distances outside the island are Chebyshev (max of the per-axis distances),
- * so the shelf corners match the collision exactly (see SHORE_SURFACES).
+ * so the shelf corners match the collision exactly (see getShoreSurfaces).
  */
 
-/** Half size of the walkable range square (metres). */
-export const RANGE_HALF = 80;
-/** The dunes run from the range's +Z edge to this z, then the beach. */
-export const LAND_MAX_Z = 130;
 /** Still water height (the sea surface moves a few cm around it). */
 export const WATER_LEVEL = -0.06;
-/** Width of the wadeable shelf outside the range edge. */
+/** Width of the wadeable shelf outside the land. */
 export const SHELF_WIDTH = 6;
 /** Sea floor height at the shelf's outer edge (about knee deep). */
 export const SHELF_DEPTH_Y = -0.45;
 
-/** Where the player may go: the range plus the wadeable shelf (not the dunes). */
-export const BEACH_PLAYER_BOUNDS: WorldBounds = {
-  minX: -RANGE_HALF - SHELF_WIDTH,
-  maxX: RANGE_HALF + SHELF_WIDTH,
-  minZ: -RANGE_HALF - SHELF_WIDTH,
-  maxZ: RANGE_HALF,
-};
+/** Where the player may go: the land plus the wadeable shelf (not the dunes). */
+export const getPlayerBounds = ({ minX, maxX, minZ, maxZ }: Land): WorldBounds =>
+  ({ minX: minX - SHELF_WIDTH, maxX: maxX + SHELF_WIDTH, minZ: minZ - SHELF_WIDTH, maxZ });
 
 /** An islet: a flat-topped sand mound (x, z, radius, top height). */
 export type Islet = { x: number; z: number; radius: number; top: number };
@@ -58,9 +50,9 @@ export function shoreProfile(distance: number): number {
   return Math.max(-8, SHELF_DEPTH_Y - 3 - (distance - 30) * 0.15);
 }
 
-/** Chebyshev distance outside the island (range + dunes); negative inside. */
-export function islandDistance(x: number, z: number): number {
-  return Math.max(Math.abs(x) - RANGE_HALF, -z - RANGE_HALF, z - LAND_MAX_Z);
+/** Chebyshev distance outside the island (land and dunes); negative inside. */
+export function islandDistance(land: Land, x: number, z: number): number {
+  return Math.max(land.minX - x, x - land.maxX, land.minZ - z, z - land.duneZ);
 }
 
 /** Islet surface height at (x, z) (very low far from it). */
@@ -94,19 +86,23 @@ function smoothstep(edge0: number, edge1: number, x: number) {
   return t * t * (3 - 2 * t);
 }
 
+/** The mounds were chosen for dunes that begin here; other lands get the same ones, moved. */
+const MOUNDS_FROM_Z = 80;
+
 /**
  * Ground height of the beach (dunes, shelf, sea floor, islets) at (x, z).
- * Inside the walkable square it is the range floor (0).
+ * On the land it is the floor (0).
  */
-export function beachHeight(x: number, z: number): number {
-  const d = islandDistance(x, z);
+export function beachHeight(land: Land, x: number, z: number): number {
+  const d = islandDistance(land, x, z);
   let h: number;
   if (d > 0) {
     h = shoreProfile(d);
-  } else if (z > RANGE_HALF) {
-    // Dunes: low rolling mounds, flat at the range edge and down to the beach.
-    const n = smoothNoise(x * 0.045, z * 0.06) * 0.7 + smoothNoise(x * 0.11, z * 0.13) * 0.3;
-    const rise = smoothstep(RANGE_HALF + 1, RANGE_HALF + 14, z) * smoothstep(0, 16, -d);
+  } else if (z > land.maxZ) {
+    // Dunes: low rolling mounds, flat at the land's edge and down to the beach.
+    const moundZ = z - land.maxZ + MOUNDS_FROM_Z;
+    const n = smoothNoise(x * 0.045, moundZ * 0.06) * 0.7 + smoothNoise(x * 0.11, moundZ * 0.13) * 0.3;
+    const rise = smoothstep(land.maxZ + 1, land.maxZ + 14, z) * smoothstep(0, 16, -d);
     h = (0.25 + n * 1.5) * rise;
   } else {
     h = 0;
@@ -124,11 +120,11 @@ function shoreSlab(minX: number, maxX: number, minZ: number, maxZ: number, y: nu
 }
 
 /** Corner pieces as 1 m L-shaped steps (7.5 cm each) that follow the Chebyshev shelf. */
-function cornerSteps(signX: 1 | -1): WalkableSurface[] {
+function cornerSteps(land: Land, signX: 1 | -1): WalkableSurface[] {
   const out: WalkableSurface[] = [];
   const steps = SHELF_WIDTH;
-  const ex = signX * RANGE_HALF;
-  const ez = -RANGE_HALF;
+  const ex = signX > 0 ? land.maxX : land.minX;
+  const ez = land.minZ;
   const span = (a: number, b: number, sign: number, edge: number): [number, number] => {
     const p = edge + sign * a;
     const q = edge + sign * b;
@@ -151,38 +147,26 @@ function cornerSteps(signX: 1 | -1): WalkableSurface[] {
 
 /**
  * Walkable surfaces of the wadeable shelf: a ramp along each sea edge of the
- * range (+X, -X, -Z) from y 0 down to SHELF_DEPTH_Y, plus stepped corners.
+ * land (+X, -X, -Z) from y 0 down to SHELF_DEPTH_Y, plus stepped corners.
  */
-export const SHORE_SURFACES: readonly WalkableSurface[] = [
-  {
-    kind: "ramp",
-    minX: RANGE_HALF, maxX: RANGE_HALF + SHELF_WIDTH,
-    minZ: -RANGE_HALF, maxZ: RANGE_HALF,
-    startY: 0, endY: SHELF_DEPTH_Y, axis: "x",
-  },
-  {
-    kind: "ramp",
-    minX: -RANGE_HALF - SHELF_WIDTH, maxX: -RANGE_HALF,
-    minZ: -RANGE_HALF, maxZ: RANGE_HALF,
-    startY: SHELF_DEPTH_Y, endY: 0, axis: "x",
-  },
-  {
-    kind: "ramp",
-    minX: -RANGE_HALF, maxX: RANGE_HALF,
-    minZ: -RANGE_HALF - SHELF_WIDTH, maxZ: -RANGE_HALF,
-    startY: SHELF_DEPTH_Y, endY: 0, axis: "z",
-  },
-  ...cornerSteps(1),
-  ...cornerSteps(-1),
-];
+export function getShoreSurfaces(land: Land): readonly WalkableSurface[] {
+  const { minX, maxX, minZ, maxZ } = land;
+  return [
+    { kind: "ramp", minX: maxX, maxX: maxX + SHELF_WIDTH, minZ, maxZ, startY: 0, endY: SHELF_DEPTH_Y, axis: "x" },
+    { kind: "ramp", minX: minX - SHELF_WIDTH, maxX: minX, minZ, maxZ, startY: SHELF_DEPTH_Y, endY: 0, axis: "x" },
+    { kind: "ramp", minX, maxX, minZ: minZ - SHELF_WIDTH, maxZ: minZ, startY: SHELF_DEPTH_Y, endY: 0, axis: "z" },
+    ...cornerSteps(land, 1),
+    ...cornerSteps(land, -1),
+  ];
+}
 
 // ── Footsteps ─────────────────────────────────────────────────
 
 export type FootstepSurface = "default" | "sand" | "water";
 
 /**
- * What the feet stand on: water below the sea surface, sand on the range
- * floor and the dry shelf, the default step on blocks and ramps.
+ * What the feet stand on: water below the sea surface, sand on the floor of
+ * the land and the dry shelf, the default step on blocks and ramps.
  */
 export function footstepSurfaceAt(feetY: number): FootstepSurface {
   if (feetY < WATER_LEVEL - 0.03) return "water";

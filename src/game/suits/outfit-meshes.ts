@@ -108,7 +108,8 @@ function cutArms(arms: THREE.BufferGeometry, skeleton: THREE.Skeleton, coversTo:
 }
 
 /** Frees a geometry without the buffers it shares with `owner`, which is still drawn. */
-function disposeShared(geometry: THREE.BufferGeometry, owner: THREE.BufferGeometry) {
+export function disposeShared(geometry: THREE.BufferGeometry, owner: THREE.BufferGeometry) {
+  if (geometry.index === owner.index) geometry.setIndex(null);
   for (const name of Object.keys(geometry.attributes)) {
     if (geometry.attributes[name] === owner.attributes[name]) geometry.deleteAttribute(name);
   }
@@ -116,7 +117,7 @@ function disposeShared(geometry: THREE.BufferGeometry, owner: THREE.BufferGeomet
 }
 
 /** `onHead`: all of it goes with the head in first person, also what lies on the shoulders. */
-type AddMasks = (geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton, onHead?: boolean) => void;
+export type AddMasks = (geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton, onHead?: boolean) => void;
 
 export class OutfitMeshes {
   private readonly arms: THREE.SkinnedMesh | null;

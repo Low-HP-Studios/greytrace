@@ -9,27 +9,41 @@ const { createInput, createState, placeState } = await loadModule("/src/sim/move
 const { stepMovement } = await loadModule("/src/sim/movement/step.ts");
 const { createMoveWorld, gapTo, groundAt, isFree } = await loadModule("/src/sim/movement/world.ts");
 const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
-const { LAB_SURFACES, LAB_VOLUMES } = await loadModule("/src/game/scene/lab/lab-layout.ts");
 const { TargetStore } = await loadModule("/src/game/targets/target-store.ts");
 
-const { blockingVolumes, walkableSurfaces, playerBounds, targets } = PRACTICE_MAPS.range;
 const DT = 1 / 120;
-const circles = new TargetStore(targets).getBlockers();
+const worldOfMap = ({ playerBounds: bounds, targets, ...map }) =>
+  createMoveWorld({ ...map, collisionCircles: new TargetStore(targets).getBlockers(), bounds });
 
-/** The range as players get it: without the movement lab. */
-export const LIVE_WORLD = createMoveWorld({
-  blockingVolumes: blockingVolumes.filter((volume) => !LAB_VOLUMES.includes(volume)),
-  walkableSurfaces: walkableSurfaces.filter((surface) => !LAB_SURFACES.includes(surface)),
-  collisionCircles: circles, bounds: playerBounds,
-});
-/** And with it, as on the dev server and with `?internal`. */
-export const INTERNAL_WORLD = createMoveWorld({ blockingVolumes, walkableSurfaces, collisionCircles: circles, bounds: playerBounds });
+export const LIVE_WORLD = worldOfMap(PRACTICE_MAPS.range);
+/** Its blocks are there to be climbed: only the edge of the map holds him. */
+export const MOVEMENT_WORLD = worldOfMap(PRACTICE_MAPS.lab);
 
 /**
- * In the lab these may be: a head comes up under a roof or a ramp's lip, a run
+ * On the movement map these may be: a head comes up under a roof or a ramp's lip, a run
  * ends in the low tunnel. Its own rules are in movement-lab-rules.test.mjs.
  */
 const FINE_IN_THE_LAB = new Set(["under the floor", "in a block", "cannot stand up"]);
+
+/** Its steps and its deck are there to be stood on; its walls are the ones nobody can climb. */
+// The targets of the range rest there, switched off, so they stand in nobody's way.
+export const SALTERN_WORLD = worldOfMap({ ...PRACTICE_MAPS.saltern, targets: [] });
+const { SALTERN_BLOCKS } = await loadModule("/src/sim/maps/saltern.ts");
+/** Up its steps, and over the rim of a pan, the feet are a little in the edge ahead for a moment. */
+const STEP_DEPTH = 0.36;
+const LONGEST_IN_A_STEP_S = 0.2;
+/**
+ * Nobody ever gets on a store, the pump house or the wall round the map. The walls inside it
+ * hold against the ground. From the steps, the deck or low cover one can jump over them, and with
+ * two kicks in a corner over the high cover: a way for those who can.
+ */
+const OFF_THE_GROUND = 0.2;
+const HIGH_COVER = 2.3;
+const INNER = new Set(["high", "sluice", "tank", "wall", "shed"]);
+const [OUTER_LEFT, OUTER_RIGHT] = [SALTERN_WORLD.bounds.minX, SALTERN_WORLD.bounds.maxX];
+const kindOf = (box) => SALTERN_BLOCKS[SALTERN_WORLD.boxes.indexOf(box)].kind;
+const isInner = (box) => INNER.has(kindOf(box)) &&
+  box.minX >= OUTER_LEFT && box.maxX <= OUTER_RIGHT && box.minZ < SALTERN_WORLD.bounds.maxZ;
 
 /** High enough that nobody may get over it. */
 const isWall = (box) => box.maxY >= 2.3;
@@ -41,8 +55,16 @@ function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
   placeState(state, x, y, z);
   input.yaw = yaw;
   const live = world === LIVE_WORLD;
+  const lab = world === MOVEMENT_WORLD;
+  const saltern = world === SALTERN_WORLD;
+  // Where blocks stand against each other two may let him out in one tick, each by its bit, and
+  // `keepOut` goes over both once more then: four bits at most, 8 cm. In 80,000 runs with other
+  // random numbers it was 2 cm at most. The blocks of the ranges stand apart.
+  const room = live ? 0.01 : 3 * MOVE.edgePush;
+  let inStep = 0;
+  let footing = y;
   const say = (kind) => {
-    if (!live && FINE_IN_THE_LAB.has(kind)) return;
+    if (lab && FINE_IN_THE_LAB.has(kind)) return;
     const place = `${name} at ${state.x.toFixed(2)}, ${state.y.toFixed(2)}, ${state.z.toFixed(2)} (${state.mode}, ${state.t.toFixed(2)} s)`;
     (found.bad[kind] ??= []).push(place);
   };
@@ -65,18 +87,25 @@ function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
     const v = Math.hypot(state.vx, state.vz);
     if (v > top) say("too fast");
     // No tick takes him further than his own speed does and the bit by which a block lets him out.
-    if (Math.hypot(state.x - oldX, state.z - oldZ) > (Math.max(oldV, v) + MOVE.edgePush + 0.01) * DT) say("thrown");
-    if (gapTo(playerBounds, state.x, state.z) > -MOVE.radius + 1e-6) say("out of the map");
-    if (state.y < groundAt(world, state.x, state.z, 1000, 0) - 0.05 && state.y < groundAt(world, state.x, state.z, state.y, 0.6) - 0.05) say("under the floor");
+    if (Math.hypot(state.x - oldX, state.z - oldZ) > (Math.max(oldV, v) + MOVE.edgePush + room) * DT) say("thrown");
+    if (gapTo(world.bounds, state.x, state.z) > -MOVE.radius + 1e-6) say("out of the map");
     const onFoot = state.mode === "ground" || state.mode === "slide";
+    if (onFoot) footing = state.y;
+    let stepNow = saltern && state.y < groundAt(world, state.x, state.z, state.y, STEP_DEPTH) - 0.05;
+    if (!stepNow && state.y < groundAt(world, state.x, state.z, 1000, 0) - 0.05 && state.y < groundAt(world, state.x, state.z, state.y, 0.6) - 0.05) say("under the floor");
     for (const box of world.boxes) {
       const gap = gapTo(box, state.x, state.z);
       if (gap >= 0 || state.y + MOVE.low <= box.minY) continue;
       if (state.y >= box.maxY - 0.02) {
-        if (isWall(box) && live) say("on or over a wall");
+        if (saltern ? isWall(box) && box.noClimb && kindOf(box) !== "lining" && !(isInner(box) && (footing > OFF_THE_GROUND || box.maxY <= HIGH_COVER)) : isWall(box) && live) say("on or over a wall");
         else if (onFoot) found.stood += 1;
-      } else if (state.mode !== "over") say("in a block");
+        // Over one inner wall, on to the next.
+        footing = Math.max(footing, box.maxY - 0.1);
+      } else if (saltern && state.y > box.maxY - STEP_DEPTH) stepNow = true;
+      else if (state.mode !== "over") say("in a block");
     }
+    inStep = stepNow ? inStep + DT : 0;
+    if (inStep > LONGEST_IN_A_STEP_S) say("in a step");
     for (const circle of world.circles) {
       if (state.y < 1.7 && Math.hypot(state.x - circle.x, state.z - circle.z) < circle.radius * 0.5) say("in a dummy");
     }
@@ -96,11 +125,14 @@ function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
   input.sprint = input.crouch = input.aim = input.crouchToggle = false;
   for (let i = 0; i < 180; i += 1) tick();
   if (state.mode !== "ground") say("never lands");
-  if (state.crouched) say("cannot stand up");
+  // Under the drying table he stays down, and gets out crouched.
+  const under = saltern && state.crouched && Math.abs(state.x) < 5.6 && state.z > 13.7 && state.z < 17.3;
+  if (state.crouched && !under) say("cannot stand up");
   const from = { x: state.x, y: state.y, z: state.z };
   let way = 0;
   for (let turn = 0; turn < 8 && way < 0.6; turn += 1) {
     placeState(state, from.x, from.y, from.z);
+    state.crouched = input.crouch = under;
     input.yaw = (turn * Math.PI) / 4;
     input.moveY = 1;
     for (let i = 0; i < 40; i += 1) tick();
@@ -121,10 +153,11 @@ function freePlace(world, random, area) {
   }
 }
 
-const inner = { minX: playerBounds.minX + 0.4, maxX: playerBounds.maxX - 0.4, minZ: playerBounds.minZ + 0.4, maxZ: playerBounds.maxZ - 0.4 };
+const innerOf = ({ bounds }) => ({ minX: bounds.minX + 0.4, maxX: bounds.maxX - 0.4, minZ: bounds.minZ + 0.4, maxZ: bounds.maxZ - 0.4 });
 
 /** Keys as they come. */
 function randomKeys(world, tries, found) {
+  const inner = innerOf(world);
   for (let run = 0; run < tries; run += 1) {
     const random = createRandom(5000 + run);
     let next = 0;
@@ -159,6 +192,7 @@ function randomKeys(world, tries, found) {
  * face at once, and jumps and climbs again.
  */
 function climber(world, tries, found) {
+  const inner = innerOf(world);
   const high = world.boxes.filter((box) => box.maxY >= 0.5);
   for (let run = 0; run < tries; run += 1) {
     const random = createRandom(90_000 + run);
@@ -223,6 +257,7 @@ function climber(world, tries, found) {
 
 /** Straight at every face of everything, at many angles and with the jump and the kick at many moments. */
 function everyFace(world, tries, found) {
+  const inner = innerOf(world);
   const faces = world.boxes.flatMap((box) => [
     { box, x: 0, z: -1 }, { box, x: 0, z: 1 }, { box, x: -1, z: 0 }, { box, x: 1, z: 0 },
   ]);
@@ -258,6 +293,7 @@ function everyFace(world, tries, found) {
 
 /** In the corners where a wall of 3 m meets one of 4 m: off one, off the other, and over the lower one if that were possible. */
 function corners(world, tries, found) {
+  const inner = innerOf(world);
   const walls = world.boxes.filter(isWall);
   const places = [];
   for (const low of walls) {
@@ -314,5 +350,9 @@ export const LIVE_SWEEPS = [
   { name: "Nobody climbs or bounces out of the ranges", run: (share = 1) => sweep(LIVE_WORLD, climber, Math.ceil(6000 * share)) },
   { name: "Nobody gets over a wall out of a corner", run: (share = 1) => sweep(LIVE_WORLD, corners, Math.ceil(10000 * share)) },
   { name: "Every face of every block in the ranges", run: (share = 1) => sweep(LIVE_WORLD, everyFace, Math.ceil(6000 * share)) },
-  { name: "Random keys with the movement lab built", run: (share = 1) => sweep(INTERNAL_WORLD, randomKeys, Math.ceil(2000 * share)) },
+  { name: "Random keys on the movement map", run: (share = 1) => sweep(MOVEMENT_WORLD, randomKeys, Math.ceil(3000 * share)) },
+  { name: "Nobody climbs or bounces off the movement map", run: (share = 1) => sweep(MOVEMENT_WORLD, climber, Math.ceil(3000 * share)) },
+  { name: "Random keys on Saltern", run: (share = 1) => sweep(SALTERN_WORLD, randomKeys, Math.ceil(3000 * share)) },
+  { name: "Nobody climbs or bounces over the walls of Saltern", run: (share = 1) => sweep(SALTERN_WORLD, climber, Math.ceil(6000 * share)) },
+  { name: "Every face of every block on Saltern", run: (share = 1) => sweep(SALTERN_WORLD, everyFace, Math.ceil(6000 * share)) },
 ];

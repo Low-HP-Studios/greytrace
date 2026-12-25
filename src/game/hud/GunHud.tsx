@@ -1,10 +1,11 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useState } from "react";
 import { gameNow } from "../game-clock";
 import { formatKeyCode } from "../settings-labels";
 import type { ControlBindings } from "../types";
 import type { WeaponSlotId } from "../Weapon";
-import { getWeapon, WEAPON_IDS, type WeaponId, type WeaponLoadout } from "../weapons/catalog";
-import { getDefaultSight, getLoadoutSight, getSightChoices, isOtherSight, type SightId } from "../weapons/sight-choice";
+import { getLoadoutFinish, getWeapon, type WeaponId, type WeaponLoadout } from "../weapons/catalog";
+import { getLoadoutSight } from "../weapons/sight-choice";
+import { markUrl } from "./gun-marks";
 import { KeyPrint } from "./KeyPrint";
 import { type GunWait, type HudGun, useLoadoutHud } from "./loadout-hud-store";
 import "./gun-hud.css";
@@ -14,24 +15,6 @@ const LOW_SHARE = 0.25;
 
 /** Where a row stands: big at the bottom, small in that same place (empty hands), or small above it. */
 type RowPlace = "held" | "resting" | "above";
-
-// Outlines made from our own models by scripts/weapons/make-marks.mjs.
-const markUrl = (gun: WeaponId, sight: SightId) =>
-  `/assets/weapons/marks/${isOtherSight(gun, sight) ? `${gun}.${sight}` : gun}.png`;
-let marks: HTMLImageElement[] = [];
-
-/** All marks are ready before a gun or a sight is picked: 30 KB together, decoded off the main thread. */
-function loadMarks() {
-  if (marks.length > 0) return;
-  marks = WEAPON_IDS.flatMap((gun) =>
-    [...new Set([getDefaultSight(gun), ...getSightChoices(gun)])].map((sight) => {
-      const image = new Image();
-      image.src = markUrl(gun, sight);
-      image.decode().catch(() => undefined);
-      return image;
-    })
-  );
-}
 
 /** The key and the name; an action without a key has no cap. */
 function RowHead({ keyCode, name }: { keyCode: string; name: string }) {
@@ -87,13 +70,15 @@ const GunRow = memo(function GunRow({
   const { gun, rounds, magazine } = slot;
   if (!gun) return null;
   const low = rounds <= magazine * LOW_SHARE;
+  const mark = markUrl(gun, getLoadoutSight(loadout, gun), getLoadoutFinish(loadout, gun));
   return (
     <div
       className={`gun-row is-${place}${wait ? " is-waiting" : ""}${low ? " is-low" : ""}`}
       data-gun={gun}
     >
       <RowHead keyCode={keyCode} name={getWeapon(gun).name} />
-      <img className="gun-row__mark" src={markUrl(gun, getLoadoutSight(loadout, gun))} alt="" decoding="sync" />
+      {/* A new element for a new mark: one that gets another picture shows the old one for a frame more. */}
+      <img key={mark} className="gun-row__mark" src={mark} alt="" decoding="sync" />
       {/* One cell per digit: the display face has no equal-width digits. */}
       <span className="gun-row__rounds">
         {Array.from(String(rounds), (digit, index) => <span key={index}>{digit}</span>)}
@@ -113,11 +98,10 @@ const GunRow = memo(function GunRow({
  */
 export const GunHud = memo(function GunHud({ keybinds, loadout }: {
   keybinds: ControlBindings;
-  /** For the sights on the guns; which guns they are comes with the ammo. */
+  /** For the sights and collections on the guns; which guns they are comes with the ammo. */
   loadout: WeaponLoadout;
 }) {
   const { wanted, lastGun, slotA, slotB, wait } = useLoadoutHud();
-  useEffect(loadMarks, []);
 
   const placeOf = (slot: WeaponSlotId): RowPlace =>
     slot === wanted ? "held" : slot === lastGun ? "resting" : "above";

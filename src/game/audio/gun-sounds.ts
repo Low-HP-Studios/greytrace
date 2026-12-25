@@ -1,4 +1,5 @@
 import { loadAudioBuffer } from "../AssetLoader";
+import type { LookCue } from "../weapons/collections";
 import { getWeapon, type WeaponDefinition, type WeaponId } from "../weapons/catalog";
 
 /**
@@ -29,6 +30,9 @@ import { getWeapon, type WeaponDefinition, type WeaponId } from "../weapons/cata
  *
  *   { "cues": { "<cue>": { "files": ["<cue>_1.wav", "<cue>_2.wav"], "gain": 1 }, ... },
  *     "dryfire": "dryfire.wav", "dryfireGain": 1, "sources": ["Freesound ... (CC0)"] }
+ *
+ * A gun of a collection (weapons/collections/) has a folder of its own, laid out
+ * the same; its two extra cues, for its plates, are LookCue. See setLook.
  *
  * Files are relative to the family folder ("../common/magPouch_1.wav" is fine).
  * Cue names are the ones in RELOAD_CUES; a cue a family does not list plays
@@ -199,9 +203,11 @@ async function loadReloadSet(context: BaseAudioContext, dir: string): Promise<Re
 async function loadGunSoundSet(
   context: BaseAudioContext,
   id: WeaponId,
+  /** The folder of its collection; null: its own. */
+  lookDir: string | null,
 ): Promise<GunSoundSet | null> {
-  const manifest = await loadManifest();
-  const rawDir = stringOrNull(manifest[id]?.sound?.dir) ?? `/assets/audio/weapons/${id}/`;
+  const manifest = lookDir ? {} : await loadManifest();
+  const rawDir = lookDir ?? stringOrNull(manifest[id]?.sound?.dir) ?? `/assets/audio/weapons/${id}/`;
   const dir = rawDir.endsWith("/") ? rawDir : `${rawDir}/`;
   const info = await (fetch(`${dir}info.json`)
     .then((response) => (response.ok ? response.json() : null))
@@ -210,7 +216,7 @@ async function loadGunSoundSet(
     ? (info.extras as Record<string, unknown>)
     : null;
 
-  const buffer = (file: string) => loadAudioBuffer(context, `${dir}${file}`);
+  const buffer = (file: string) => loadAudioBuffer(context, resolvePath(dir, file));
   const optional = (file: string | null) => (file ? buffer(file) : Promise.resolve(null));
   // The sound build may put these at the top level or under extras.
   const files = {
@@ -429,8 +435,11 @@ const randomIn = (range: readonly [number, number]) => range[0] + Math.random() 
  */
 export class GunSoundPlayer {
   private readonly output: GainNode;
-  private readonly sets = new Map<WeaponId, GunSoundSet>();
-  private readonly loading = new Map<WeaponId, Promise<GunSoundSet | null>>();
+  /** By gun, and by the folder of a collection. */
+  private readonly sets = new Map<string, GunSoundSet>();
+  private readonly loading = new Map<string, Promise<GunSoundSet | null>>();
+  /** The folder of the collection a gun wears. */
+  private readonly looks = new Map<WeaponId, string>();
 
   private readonly shotVoices = new VoicePool(MAX_SHOT_VOICES, true);
   private readonly tailVoices = new VoicePool(MAX_TAIL_VOICES, true);
@@ -462,14 +471,26 @@ export class GunSoundPlayer {
     this.output.connect(destination);
   }
 
+  /** The sounds of this gun as it is worn now; its own until those of its collection are there. */
+  private getSet(id: WeaponId): GunSoundSet | undefined {
+    const dir = this.looks.get(id);
+    return (dir && this.sets.get(dir)) || this.sets.get(id);
+  }
+
+  /** The gun wears a collection with sounds in `dir`, or none (null). `preload` fetches them. */
+  setLook(id: WeaponId, dir: string | null) {
+    if (dir) this.looks.set(id, dir);
+    else this.looks.delete(id);
+  }
+
   has(id: WeaponId | null): boolean {
-    return id !== null && this.sets.has(id);
+    return id !== null && this.getSet(id) !== undefined;
   }
 
   /** True once this gun's set has loaded with at least one reload cue. */
   hasReloadCues(id: WeaponId | null): boolean {
     if (id === null) return false;
-    const reload = this.sets.get(id)?.reload;
+    const reload = this.getSet(id)?.reload;
     return reload ? reload.cues.size > 0 : false;
   }
 
@@ -478,8 +499,8 @@ export class GunSoundPlayer {
    * in a row) with a little pitch jitter, `gain` times as loud and `rate` times as fast. Returns false (and plays nothing) when
    * the set is not loaded or has no file for this cue.
    */
-  playReloadCue(id: WeaponId, cue: ReloadCue | string, gain = 1, speed = 1): boolean {
-    const reload = this.sets.get(id)?.reload;
+  playReloadCue(id: WeaponId, cue: ReloadCue | LookCue, gain = 1, speed = 1): boolean {
+    const reload = this.getSet(id)?.reload;
     const sounds = reload?.cues.get(cue);
     if (!reload || !sounds) return false;
     sounds.last = pickNoRepeat(sounds.buffers, sounds.last);
@@ -490,7 +511,7 @@ export class GunSoundPlayer {
 
   /** Plays the gun's own dry-fire click. Returns false when it has none (yet). */
   playDryFire(id: WeaponId): boolean {
-    const reload = this.sets.get(id)?.reload;
+    const reload = this.getSet(id)?.reload;
     if (!reload?.dryFire) return false;
     const rate = reload.rate * jitter(PITCH_JITTER);
     this.play(this.reloadVoices, reload.dryFire, this.context.currentTime, rate, reload.gain * reload.dryFireGain, true);
@@ -502,29 +523,36 @@ export class GunSoundPlayer {
     this.reloadVoices.fadeAll(this.context.currentTime, RELOAD_STOP_FADE_S);
   }
 
-  /** Loads a gun's set once; later calls share the same request. */
-  preload(id: WeaponId): Promise<GunSoundSet | null> {
-    const ready = this.sets.get(id);
+  /** Loads a gun's set once, and that of the collection it wears; later calls share the same requests. */
+  async preload(id: WeaponId): Promise<GunSoundSet | null> {
+    const dir = this.looks.get(id) ?? null;
+    const [own, worn] = await Promise.all([this.load(id, null), dir ? this.load(id, dir) : null]);
+    return worn ?? own;
+  }
+
+  private load(id: WeaponId, dir: string | null): Promise<GunSoundSet | null> {
+    const key = dir ?? id;
+    const ready = this.sets.get(key);
     if (ready) return Promise.resolve(ready);
-    const pending = this.loading.get(id);
+    const pending = this.loading.get(key);
     if (pending) return pending;
-    const request = loadGunSoundSet(this.context, id)
+    const request = loadGunSoundSet(this.context, id, dir)
       .catch((error: unknown) => {
         console.warn(`[Audio] Could not load the ${id} sounds`, error);
         return null;
       })
       .then((set) => {
-        if (set) this.sets.set(id, set);
-        else this.loading.delete(id);
+        if (set) this.sets.set(key, set);
+        else this.loading.delete(key);
         return set;
       });
-    this.loading.set(id, request);
+    this.loading.set(key, request);
     return request;
   }
 
   /** Plays one trigger shot of `id`. Returns false when its set is not loaded yet. */
   playShot(id: WeaponId, worksAction = true): boolean {
-    const set = this.sets.get(id);
+    const set = this.getSet(id);
     if (!set) return false;
     const timing = resolveTiming(getWeapon(id));
     const now = this.context.currentTime;
@@ -596,7 +624,7 @@ export class GunSoundPlayer {
 
   /** The rest of a bolt cycle that a weapon switch had cut, `elapsedS` after its shot. */
   resumeBolt(id: WeaponId, elapsedS: number) {
-    const bolt = this.sets.get(id)?.bolt;
+    const bolt = this.getSet(id)?.bolt;
     const played = elapsedS - BOLT_AFTER_SHOT_S;
     if (!bolt || played >= bolt.duration) return;
     const now = this.context.currentTime;

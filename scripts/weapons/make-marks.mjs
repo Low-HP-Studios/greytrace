@@ -8,8 +8,9 @@
 //
 // Writes public/assets/weapons/marks/<gun>.png, one side view per gun with the
 // barrel to the right and the sight it ships with, <gun>.<sight>.png for each
-// other sight it can wear (src/game/weapons/sight-choice.ts), and marks.json with
-// a hash of the models each one was drawn from. A mark is chalk with two strengths taken
+// other sight it can wear (src/game/weapons/sight-choice.ts), the same again as
+// <gun>-<finish> for a collection it has a look in (src/game/weapons/collections/;
+// names: src/game/hud/gun-marks.ts), and marks.json with a hash of the models each one was drawn from. A mark is chalk with two strengths taken
 // from the finish zones: the parts a hand or a pouch touches are solid, the
 // metal between them is weaker. Every file has the shape of the HUD's box.
 import { createHash } from "node:crypto";
@@ -39,24 +40,32 @@ const FOLDING_SIGHTS = new Set(["part_sight_rear", "part_sight_front"]);
 
 const ASSETS = new URL("../../public/assets/weapons/", import.meta.url);
 const OUT = new URL("marks/", ASSETS);
+const assetFile = (url) => new URL(url.replace("/assets/weapons/", ""), ASSETS);
 const assetName = (url) => url.split("/").pop();
 
 /** Every mark: its name and the models in it. */
 export async function listMarks(guns) {
-  const { getSightChoices, isOtherSight } = await loadModule("/src/game/weapons/sight-choice.ts");
+  const { getMarkName, listOutlines } = await loadModule("/src/game/hud/gun-marks.ts");
+  const { getGunLook } = await loadModule("/src/game/weapons/collections/index.ts");
   const { opticUrl } = await loadModule("/src/game/weapons/optics.ts");
-  return Object.entries(guns).flatMap(([id, { model, optic }]) => [
-    { name: id, gun: id, model, optic },
-    ...getSightChoices(id).filter((sight) => isOtherSight(id, sight))
-      .map((sight) => ({ name: `${id}.${sight}`, gun: id, model, optic: sight === "irons" ? null : opticUrl(sight) })),
-  ]);
+  return Object.entries(guns).flatMap(([id, { model }]) => listOutlines(id).map(({ sight, finish }) => {
+    const look = getGunLook(id, finish);
+    return {
+      name: getMarkName(id, sight, finish),
+      gun: id,
+      model: look?.model ?? model,
+      optic: sight === "irons" ? null : opticUrl(sight),
+      // Its zones are written down for the normal gun only.
+      zonesFrom: look && model,
+    };
+  }));
 }
 
 /** Hash of the model files a gun's mark is drawn from. */
 export async function hashMarkSources({ model, optic }) {
   const hash = createHash("sha256");
   for (const url of optic ? [model, optic] : [model]) {
-    hash.update(await readFile(new URL(assetName(url), ASSETS)));
+    hash.update(await readFile(assetFile(url)));
   }
   return hash.digest("hex").slice(0, 16);
 }
@@ -64,9 +73,51 @@ export async function hashMarkSources({ model, optic }) {
 const FLOATS = 5126;
 const INDEX_ARRAYS = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array };
 
-/** Triangles of a GLB in the gun's frame, each with its zone; and its empties by name. */
-async function readModel(url, zones, mount = new Matrix4(), skip = new Set()) {
-  const file = await readFile(new URL(assetName(url), ASSETS));
+/** What lights up on a gun of a collection has no part in the outline. */
+const LIGHT = "skin_light";
+
+/** Metres between the points of the normal gun's faces that `borrowZone` compares with. */
+const BORROW_STEP_M = 0.01;
+
+/**
+ * The zone of the nearest place on the normal gun, on its part of the same name if it has one: a
+ * collection is that gun with other plates on it.
+ */
+function borrowZone(triangles) {
+  const parts = new Map([[null, []]]);
+  for (const { 0: a, 1: b, 2: c, part } of triangles) {
+    if (!parts.has(part)) parts.set(part, []);
+    const steps = Math.ceil(Math.max(a.at.distanceTo(b.at), b.at.distanceTo(c.at), c.at.distanceTo(a.at)) / BORROW_STEP_M);
+    for (let i = 0; i <= steps; i += 1) {
+      for (let j = 0; j <= steps - i; j += 1) {
+        const at = a.at.clone().multiplyScalar(i / steps).addScaledVector(b.at, j / steps)
+          .addScaledVector(c.at, 1 - (i + j) / steps);
+        const point = [at.x, at.y, at.z, a.zone];
+        parts.get(part).push(point);
+        parts.get(null).push(point);
+      }
+    }
+  }
+  return (at, part) => {
+    let least = Infinity;
+    let found = 0;
+    for (const [x, y, z, zone] of parts.get(part) ?? parts.get(null)) {
+      const far = (x - at.x) ** 2 + (y - at.y) ** 2 + (z - at.z) ** 2;
+      if (far < least) {
+        least = far;
+        found = zone;
+      }
+    }
+    return found;
+  };
+}
+
+/**
+ * Triangles of a GLB in the gun's frame, each with its zone; and its empties by name.
+ * `borrow` finds the zones of a model that has none of its own.
+ */
+async function readModel(url, zones, mount = new Matrix4(), skip = new Set(), borrow = null) {
+  const file = await readFile(assetFile(url));
   const jsonLength = file.readUInt32LE(12);
   const gltf = JSON.parse(file.toString("utf8", 20, 20 + jsonLength));
   const bin = file.subarray(28 + jsonLength);
@@ -82,7 +133,7 @@ async function readModel(url, zones, mount = new Matrix4(), skip = new Set()) {
     return new Type(Uint8Array.from(bin.subarray(start, start + length * Type.BYTES_PER_ELEMENT)).buffer);
   };
 
-  const { meshes: zoneRuns } = zones[assetName(url).replace(/\.glb$/, "")];
+  const zoneRuns = borrow ? null : zones[assetName(url).replace(/\.glb$/, "")].meshes;
   const triangles = [];
   const places = new Map();
   const visit = (index, parent) => {
@@ -98,24 +149,30 @@ async function readModel(url, zones, mount = new Matrix4(), skip = new Set()) {
     const world = parent.clone().multiply(local);
     places.set(node.name, world);
     // Lenses and reticles have no zones: glass is not part of the outline.
-    const runs = zoneRuns[node.name];
-    if (node.mesh !== undefined && runs) {
+    const runs = zoneRuns?.[node.name];
+    if (node.mesh !== undefined && (borrow ? !node.name.startsWith(LIGHT) : runs)) {
       const vertexZones = [];
-      for (let i = 0; i < runs.length; i += 2) {
+      for (let i = 0; i < (runs?.length ?? 0); i += 2) {
         for (let n = 0; n < runs[i + 1]; n += 1) vertexZones.push(runs[i]);
       }
       const [part, ...more] = gltf.meshes[node.mesh].primitives;
       const position = read(part.attributes.POSITION, 3);
-      if (more.length > 0 || vertexZones.length !== position.length / 3) {
+      if (more.length > 0 || (runs && vertexZones.length !== position.length / 3)) {
         throw new Error(`${assetName(url)} ${node.name}: zones.json does not fit, run make_finish_data.py`);
       }
-      const points = vertexZones.map((zone, i) => ({
-        zone,
-        at: new Vector3().fromArray(position, i * 3).applyMatrix4(world),
-      }));
+      const points = Array.from({ length: position.length / 3 }, (_, i) => {
+        const at = new Vector3().fromArray(position, i * 3).applyMatrix4(world);
+        return { zone: runs ? vertexZones[i] : 0, at };
+      });
       const order = read(part.indices, 1);
       for (let i = 0; i < order.length; i += 3) {
-        triangles.push([points[order[i]], points[order[i + 1]], points[order[i + 2]]]);
+        const triangle = [points[order[i]], points[order[i + 1]], points[order[i + 2]]];
+        if (borrow) {
+          const middle = new Vector3().add(triangle[0].at).add(triangle[1].at).add(triangle[2].at).divideScalar(3);
+          triangle[0] = { ...triangle[0], zone: borrow(middle, node.name) };
+        }
+        triangle.part = node.name;
+        triangles.push(triangle);
       }
     }
     for (const child of node.children ?? []) visit(child, world);
@@ -234,9 +291,10 @@ async function main() {
   const sources = {};
   let total = 0;
   const rooms = {};
-  for (const { name, gun, model, optic } of await listMarks(guns)) {
+  for (const { name, gun, model, optic, zonesFrom } of await listMarks(guns)) {
+    const borrow = zonesFrom && borrowZone((await readModel(zonesFrom, zones)).triangles);
     const { triangles, places } = await readModel(
-      model, zones, undefined, optic ? FOLDING_SIGHTS : undefined,
+      model, zones, undefined, optic ? FOLDING_SIGHTS : undefined, borrow,
     );
     if (optic) {
       const mount = places.get("socket_optic");

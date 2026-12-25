@@ -24,6 +24,7 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `make_finish_data.py` | guns (finishes) | Makes what the weapon finishes need from the generated guns and optics: an edge distance map per model and `zones.json`, in `public/assets/weapons/finishes/`. The GLBs are not changed. Run it again after a gun or optic is rebuilt (`--gun arc,wren` for some of them). |
 | `make_anims.py` | animations | Builds the procedural animation set (40 clips: rifle, pistol upper-body, unarmed, crouch, movement actions) for one body and exports `gt_<m\|f>_anims_<body>.glb`: armature only, one glTF animation per clip. Optional EEVEE contact sheets. See "Animations". |
 | `make_outfits.py` | outfits | Makes the player's outfits (Watch, Marshal, Marram, Squall) for both bodies: clothes and hat in one GLB per body, and one normal picture per outfit. Terminal only. See "Outfits". |
+| `make_hair.py` | hair | Makes the player's hair (Crop, Swept, Curls, Bob, Knot) for both bodies, one GLB each. Terminal only. See "Hair". |
 | `smoke_test.py` | — | Builds both MPFB bases, exports them, re-imports the GLBs and checks bones, materials, height, influences and budgets. |
 | `gt_blender.py` | — | Shared helpers; keep it next to the other scripts. |
 
@@ -157,6 +158,43 @@ outline, and the gun on the back has only 3 cm more room.
 
 The normal picture is for `flipY = false` and a `normalScale` of (1, 1). GLTFLoader turns the
 second number round for its own materials; a material made by hand must not.
+
+## Hair
+
+`make_hair.py` makes the player's five haircuts with locks, for both bodies:
+`gt_<m|f>_hair_<crop|swept|curls|bob|knot>.glb` in `public/assets/models/character/hair/`. Shaved
+and Buzz need no file: the scalp and its stubble are painted by `src/game/suits/hair-shader.ts`.
+
+```bash
+blender --background --factory-startup --python scripts/blender/make_hair.py
+blender --background --factory-startup --python scripts/blender/make_hair.py -- --body m --style bob
+blender --background --factory-startup --python scripts/blender/make_hair.py -- --check   # same files again?
+```
+
+It takes some seconds and only reads the bodies in `D:/claude/greytrace-assets/blender/bodies/`
+(`--bodies` for another place) and the hats of the outfits. **Run it again when a head or a hat
+changes**, then `pnpm test hair`.
+
+A haircut is a few hundred solid locks: pointed ribbons, rounded across, in two or three layers that
+grow over the head, with the painted scalp between them. Nothing in it is see-through, so nothing has
+to be sorted.
+
+- `hair/head.py` measures the head from one point inside it, `middle`: the skull without its ears as
+  a table by turn and height, and the hairline (`TURNS`, `LINE`). The painted scalp goes by the same
+  hairline: `hair-catalog.ts` has the same numbers, and the test compares them.
+- `hair/styles.py` has the five styles: where locks start, which way they lie, how far off the head
+  and how wide. `grow` takes one from its root along the way, `cut` ends it at a height. No lock may
+  lie on the face; keep the roots along the hairline even (`edge`), or it looks like a wig.
+- `hair/press.py` works out how flat each point has to lie under each hat, and checks with a ray
+  that none is outside after it. If a hat and hair disagree, the hair gives way.
+
+At each point, besides its place and normal: `TEXCOORD_0` metres across (in units of 2 cm, moved by a
+random number) and along (10 cm); `COLOR_0` the layer (0 inner to 127 outer, 255 the tie of the knot), a random number of the
+lock, root to tip, and side to side; `_FLOW` the way the lock runs; `_UNDER` for each hat of
+`extras.hats` how many steps of 0.25 mm it goes toward `extras.middle`. There are no weights: the
+game hangs all of it on the head bone.
+
+Limits: 12,000 triangles, 11,000 points, 460 KB, no point outside a hat.
 
 ## Animations
 
@@ -469,6 +507,30 @@ blender --background --python scripts/blender/make_review_guns.py -- --final
 - `--gun breach,grinder` bakes a subset (the manifest still lists every file in the folder); `--size 2048` overrides the texture size.
 - Side and sight stills of the two guns fixed after review (Breach, Grinder) go to `review/assets/renders/final/`; `--no-render` skips them.
 - Working files go to `D:/claude/greytrace-assets/blender/review/final/`.
+
+### Collections
+
+A gun of our own collection (`src/game/weapons/collections/`) is the normal gun with another outside. Its script runs the
+normal builder, changes or drops single pieces of it and adds its own (`gun_collections/strake.py`, one function per gun;
+`gun_collections/shapes.py` has the plates, liners and lit lines).
+
+```bash
+blender --background --python scripts/blender/make_collection_guns.py -- --gun forge     # bake; --fast for a quick look
+blender --background --python scripts/blender/check_collection.py -- --gun forge          # then always this
+```
+
+- Writes `public/assets/weapons/<collection>/gt_wpn_<gun>_<collection>.glb`, textures of 1024 px, about 1.1 to 1.5 MB.
+- The check compares it with the normal gun: every node at the same place, how far each stretch may stand out (`LIMITS`),
+  what must stay free for moving parts (`FREE`), and `make_grips.py --keep --look <collection>`, which has to keep the
+  approved holds of both bodies. If it complains, change the plates, never the hold, a socket or a part.
+- Nothing new stands above the rail or in front of the sights, and a pistol's slide grows by 1.1 mm a side at most.
+- Nodes the game knows: `skin_plate_<n>l` and `r` open in a reload (origin on the gun's middle plane, at the rear end),
+  `skin_light` and `skin_light_slide` are the lit line, `skin_light_in` the light behind the plates. A light has its own
+  small emissive material; the first texture number is 1 on the line and 0 where its glow ends, the second tells the inner
+  light from the line.
+- Make shapes inside `change` or after `normal_gun`: before the gun is begun its origin is not set, and they land somewhere
+  else. Cut only closed bodies with `boolean`: an open one leaves the cutter standing.
+- Afterwards run `scripts/weapons/make-pictures.cjs`, and for the sounds `scripts/audio/make_collection_sounds.py`.
 
 ## Grip poses
 

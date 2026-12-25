@@ -1,14 +1,5 @@
 import * as THREE from "three";
 
-export const MENU_LOOK_HEIGHT = 1.12;
-export const MENU_FRONT_DISTANCE = 1.72;
-export const MENU_FRONT_HEIGHT = 1.25;
-export const MENU_SIDE_DRIFT = 0.08;
-export const MENU_VERTICAL_DRIFT = 0.025;
-export const MENU_LOOK_DRIFT = 0.05;
-export const MENU_SHOULDER_OFFSET = 0.54;
-export const MENU_LOOK_SHOULDER_OFFSET = 0.04;
-export const MENU_FOV = 31;
 export const HEAD_YAW_AXIS = new THREE.Vector3(0, 1, 0);
 export const X_AXIS = new THREE.Vector3(1, 0, 0);
 export const HEAD_YAW_QUAT = new THREE.Quaternion();

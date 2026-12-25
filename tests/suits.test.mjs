@@ -3,13 +3,13 @@ import { describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { OUTFITS, SUIT_COLORS, SUIT_PATTERNS, readSuit } = await loadModule("/src/game/suits/catalog.ts");
+const { HAIR_COLORS, HAIR_STYLES } = await loadModule("/src/game/suits/hair-catalog.ts");
 const { TARGET_PALETTES } = await loadModule("/src/game/settings/target-colors.ts");
 const { parsePersistedSettings } = await loadModule("/src/game/settings/settings-storage.ts");
 
-const rgb = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
 /** Hue in degrees and how strong the colour is (0 grey, 1 pure). */
 function hueOf(hex) {
-  const [r, g, b] = rgb(hex);
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
   const max = Math.max(r, g, b);
   const range = max - Math.min(r, g, b);
   if (range === 0) return { hue: 0, strength: 0 };
@@ -18,8 +18,8 @@ function hueOf(hex) {
 }
 
 describe("suits", () => {
-  test("no suit comes near a target's colour", () => {
-    for (const { name, id: _id, ...colors } of SUIT_COLORS) {
+  test("no suit and no hair comes near a target's colour", () => {
+    for (const { name, id: _id, brows: _brows, ...colors } of [...SUIT_COLORS, ...HAIR_COLORS]) {
       for (const [use, hex] of Object.entries(colors)) {
         const { hue, strength } = hueOf(hex);
         if (strength < 0.15) continue;
@@ -36,18 +36,18 @@ describe("suits", () => {
   });
 
   test("names and shader branches are not used twice", () => {
-    for (const list of [OUTFITS, SUIT_COLORS, SUIT_PATTERNS]) {
+    for (const list of [OUTFITS, SUIT_COLORS, SUIT_PATTERNS, HAIR_STYLES, HAIR_COLORS]) {
       for (const key of ["id", "name"]) assert.equal(new Set(list.map((entry) => entry[key])).size, list.length);
     }
     assert.equal(new Set(SUIT_PATTERNS.map(({ shader }) => shader)).size, SUIT_PATTERNS.length);
   });
 
-  const plain = { outfit: "none", pattern: "drill", color: "graphite", hat: true };
+  const plain = { outfit: "none", pattern: "drill", color: "graphite", hat: true, hair: "crop", hairColor: "brown" };
 
   test("a save from before there were outfits keeps its clothes", () => {
     assert.deepEqual(parsePersistedSettings({ settings: { fov: 60 } }).settings.suit, plain);
     assert.deepEqual(readSuit({ pattern: "none", color: "bottle" }), { ...plain, color: "bottle" });
-    assert.deepEqual(readSuit({ pattern: "dazzle", color: "dune", extra: 1 }), { outfit: "fitted", pattern: "dazzle", color: "dune", hat: true });
+    assert.deepEqual(readSuit({ pattern: "dazzle", color: "dune", extra: 1 }), { ...plain, outfit: "fitted", pattern: "dazzle", color: "dune" });
   });
 
   test("a broken choice does no harm", () => {
@@ -59,9 +59,21 @@ describe("suits", () => {
     assert.deepEqual(readSuit({ outfit: "watch", pattern: "none", color: "pink", hat: 0 }), { ...plain, outfit: "watch" });
   });
 
+  test("a save from before there was hair keeps its clothes and gets the default hair", () => {
+    const old = { outfit: "watch", pattern: "dazzle", color: "dune", hat: false };
+    assert.deepEqual(readSuit(old), { ...old, hair: "crop", hairColor: "brown" });
+    assert.deepEqual(readSuit({ ...old, hair: "mohawk", hairColor: 3 }), { ...old, hair: "crop", hairColor: "brown" });
+    // Known in one, not in the other.
+    assert.deepEqual(readSuit({ ...old, hair: "none", hairColor: "pink" }), { ...old, hair: "none", hairColor: "brown" });
+  });
+
   test("a choice is read back as it was saved", () => {
-    for (const { id: outfit } of OUTFITS) {
-      const suit = { outfit, pattern: "soundings", color: "celadon", hat: false };
+    const suits = [
+      ...OUTFITS.map(({ id: outfit }) => ({ ...plain, outfit, pattern: "soundings", color: "celadon", hat: false })),
+      ...HAIR_STYLES.map(({ id: hair }) => ({ ...plain, hair, hairColor: "teal" })),
+      ...HAIR_COLORS.map(({ id: hairColor }) => ({ ...plain, hair: "none", hairColor })),
+    ];
+    for (const suit of suits) {
       const saved = JSON.parse(JSON.stringify({ settings: { suit } }));
       assert.deepEqual(parsePersistedSettings(saved).settings.suit, suit);
     }

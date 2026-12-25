@@ -23,6 +23,12 @@ export type GameplayRuntimeHandle = {
   teleportPlayer: (position: THREE.Vector3, yaw: number, pitch?: number) => void;
   /** Takes the slot's gun in hand; with `gunId` that gun, which replaces it. */
   takeInHand: (slot: WeaponSlotId, gunId?: WeaponId) => void;
+  /** For the start of a challenge: this slot's gun in hand, both guns full, no bullet in the air. */
+  readyGuns: (slot: WeaponSlotId) => void;
+  /** The slot's gun is up and could fire. */
+  isGunUp: (slot: WeaponSlotId) => boolean;
+  /** As if the button was let go, and pressed no more until the next press. */
+  cancelTrigger: () => void;
   /** The slot in the hands, or on its way there; null with empty hands. */
   getSlotInHand: () => WeaponSlotId | null;
 };

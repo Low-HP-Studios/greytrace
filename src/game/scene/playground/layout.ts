@@ -1,15 +1,13 @@
-import type { BlockingVolume, WalkableSurface } from "../../map-layout";
-import { INTERNAL_CONTENT } from "../../internal";
+import type { BlockingVolume } from "../../map-layout";
 import { TARGET_HEALTH, type TargetState } from "../../types";
-import { LAB_MARKINGS, LAB_SPAWN, LAB_SURFACES, LAB_VOLUMES } from "../lab/lab-layout";
 import { MAP_COLORS } from "../map-palette";
 
 /**
  * The playground: three practice areas side by side on the one range map.
- * Everything here is plain data: the collision (blocking volumes and walkable
- * ramps), the floor markings and signs drawn by PlaygroundStatic, and the spawn
- * rectangles and flight volumes of the bots and drones. The movement lab behind
- * them has its own (scene/lab/lab-layout.ts); internal builds add it here.
+ * Everything here is plain data: the collision (blocking volumes), the floor
+ * markings and signs drawn by PlaygroundStatic, and the spawn rectangles and
+ * flight volumes of the bots and drones. The movement map is another world with
+ * its own (scene/lab/lab-layout.ts).
  *
  *            -Z: every area shoots this way, away from the sun
  *        ______________________________
@@ -19,8 +17,7 @@ import { MAP_COLORS } from "../map-palette";
  *   x -78..-34     |   x -33.5..33.5  |  x 34..78  |
  *   =====o==============o===================o======   firing line, z 0
  *   the walkway between the areas                     z 0..9 
- *
- *   internal only:  the movement lab, z 12..80
+ *   sand, a rope fence at z 16, dunes
  */
 
 // ── Yaw helpers ──────────────────────────────────────────────
@@ -46,14 +43,12 @@ const LANE_BACK_Z = FIRING_LINE_Z + 9;
 
 // ── Areas (spawns, menu mode list) ───────────────────────────
 
-export type PlaygroundAreaId = "range" | "bots" | "drones" | "lab";
+export type PlaygroundAreaId = "range" | "bots" | "drones";
 
 export type PlaygroundArea = {
   id: PlaygroundAreaId;
   name: string;
   description: string;
-  /** Internal testing content: only in dev or with `?internal` (internal.ts). */
-  internal?: boolean;
   /** The area's colour in the area list. */
   accent: string;
   spawn: {
@@ -72,7 +67,6 @@ export const PLAYGROUND_ACCENTS = {
   range: MAP_COLORS.signStrip,
   bots: SECTION_LIGHT,
   drones: SECTION_LIGHT,
-  lab: MAP_COLORS.signStrip,
 } as const;
 
 /**
@@ -102,20 +96,7 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
     accent: PLAYGROUND_ACCENTS.drones,
     spawn: { position: [-56, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: 0.28 },
   },
-  {
-    id: "lab",
-    name: "Movement lab",
-    description: "A station for every move, and a course against the clock.",
-    accent: PLAYGROUND_ACCENTS.lab,
-    internal: true,
-    spawn: { position: LAB_SPAWN, yaw: YAW_NEG_Z, pitch: -0.05 },
-  },
 ];
-
-/** The areas this build shows (the lab only with internal content). */
-export const VISIBLE_PLAYGROUND_AREAS: readonly PlaygroundArea[] = PLAYGROUND_AREAS.filter(
-  (area) => !area.internal || INTERNAL_CONTENT,
-);
 
 export function getPlaygroundArea(id: PlaygroundAreaId): PlaygroundArea {
   return PLAYGROUND_AREAS.find((area) => area.id === id) ?? PLAYGROUND_AREAS[0];
@@ -425,7 +406,8 @@ export type PlaygroundSectionId = "range" | "bots" | "drones";
 
 export const PLAYGROUND_SECTION_IDS: readonly PlaygroundSectionId[] = ["range", "bots", "drones"];
 
-export type ActivatorPlateKind = "toggle" | "botSpeed" | "botDifficulty";
+/** `challenge`: starts the timed challenge of its area (challenges/challenges.ts). */
+export type ActivatorPlateKind = "toggle" | "botSpeed" | "botDifficulty" | "challenge";
 
 export type ActivatorPlate = {
   id: string;
@@ -508,6 +490,9 @@ export const ACTIVATOR_PLATES: readonly ActivatorPlate[] = [
     kind: "toggle",
     ...besideShooter(DRONE_PAD, 0),
   },
+  { id: "rangeChallenge", section: "range", kind: "challenge", ...besideShooter(RANGE_SPAWN, 1) },
+  { id: "botChallenge", section: "bots", kind: "challenge", ...besideShooter(BOT_PAD, 3) },
+  { id: "droneChallenge", section: "drones", kind: "challenge", ...besideShooter(DRONE_PAD, 1) },
 ];
 
 /** The line the player stands on, from wall to wall. */
@@ -551,13 +536,9 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
   },
 };
 
-/**
- * The section a map's spawn starts with on. The lab has none, but without
- * internal content its map starts at the range spawn (practice-maps.ts).
- */
-export function spawnSectionFor(mapId: string): PlaygroundSectionId | null {
-  if (mapId === "lab" && !INTERNAL_CONTENT) return "range";
-  return mapId === "range" || mapId === "bots" || mapId === "drones" ? mapId : null;
+/** The section a map of the range starts with on: that of its spawn. */
+export function spawnSectionFor(mapId: string): PlaygroundSectionId {
+  return mapId === "bots" || mapId === "drones" ? mapId : "range";
 }
 
 export function sectionContains(section: PlaygroundSection, x: number, z: number, margin = 0) {
@@ -592,7 +573,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     ...besideFirstView(RANGE_SPAWN),
     mount: "ground",
     title: "TARGET RANGE",
-    lines: ["Plate on your right: on/off", "Drones: left.  Bots: right"],
+    lines: ["Right: on/off, challenge", "Drones: left.  Bots: right"],
   },
   {
     ...besideFirstView(BOT_PAD),
@@ -608,7 +589,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     height: 1.6,
     mount: "ground",
     title: "DRONE RANGE",
-    lines: ["Plate on your right: on/off", "Target range: walk right", "Dashing drones: shoot when they stop."],
+    lines: ["Right: on/off, challenge", "Target range: walk right", "Dashing drones: shoot when they stop."],
   },
   // On the walls between the areas, for a player who looks along the line.
   {
@@ -661,8 +642,6 @@ const SOLID_SIGNS: BlockingVolume[] = PLAYGROUND_SIGNS.filter((sign) => sign.mou
 });
 
 // ── Combined map data ─────────────────────────────────────────
-// The movement lab is internal testing content (internal.ts): without it none
-// of its volumes, ramps or markings are built.
 
 export const PLAYGROUND_BLOCKING_VOLUMES: readonly BlockingVolume[] = [
   ...RANGE_LANE_VOLUMES,
@@ -670,15 +649,11 @@ export const PLAYGROUND_BLOCKING_VOLUMES: readonly BlockingVolume[] = [
   ...BOT_ARENA_VOLUMES,
   ...ACTIVATOR_PEDESTALS,
   ...SOLID_SIGNS,
-  ...(INTERNAL_CONTENT ? LAB_VOLUMES : []),
 ];
-
-export const PLAYGROUND_WALKABLE_SURFACES: readonly WalkableSurface[] = INTERNAL_CONTENT ? LAB_SURFACES : [];
 
 export const PLAYGROUND_FLOOR_MARKINGS: readonly FloorMarking[] = [
   WALKWAY_MARKING,
   ...RANGE_DISTANCE_MARKINGS,
-  ...(INTERNAL_CONTENT ? LAB_MARKINGS : []),
 ];
 
 // ── Bot and drone target entries ─────────────────────────────

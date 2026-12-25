@@ -1,9 +1,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { setCountingBlock } from "../career/counting";
 import { requestStillStep } from "../scene/runtime/range-frame";
 import { getSession, pauseSession, resumeSession, subscribeSession } from "../session";
 import { TUNING_TABS } from "./tabs";
-import { createTuner } from "./tuner-store";
+import { countChanges, createTuner } from "./tuner-store";
 import { TunerMark } from "./TunerMark";
 import { TunerMenu } from "./TunerMenu";
 import { TuningBook } from "./values";
@@ -26,6 +27,9 @@ const OPEN_KEY = "Backquote";
 const SWAP_KEY = "Tab";
 
 const tuner = createTuner(new TuningBook(TUNING_TABS), window.localStorage);
+
+// Shots with changed numbers say nothing about the player: they do not count for the career.
+setCountingBlock(() => countChanges(tuner.get().slots[tuner.get().active]) > 0);
 
 function openMenu() {
   const { phase, overlay } = getSession();

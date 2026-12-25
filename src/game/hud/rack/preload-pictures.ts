@@ -1,5 +1,5 @@
 import { getLoadoutFinish, type WeaponId, type WeaponLoadout } from "../../weapons/catalog";
-import { WEAPON_FINISHES } from "../../weapons/finishes/catalog";
+import { getFinishChoices } from "../../weapons/collections";
 import { getPictureUrls, getRackPictureUrls } from "./gun-pictures";
 
 /** Kept, so the browser neither fetches nor decodes them again. */
@@ -23,7 +23,7 @@ export async function preloadRackPictures(loadout: WeaponLoadout) {
 
 /** The gun in every finish, for when the player changes it. */
 export function preloadFinishPictures(gun: WeaponId) {
-  for (const finish of WEAPON_FINISHES) {
+  for (const finish of getFinishChoices(gun)) {
     for (const url of getPictureUrls(gun, finish.id)) void load(url);
   }
 }

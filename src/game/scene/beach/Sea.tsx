@@ -1,16 +1,18 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { EnvironmentQuality } from "../../settings/graphics-presets";
 import { WATER_LEVEL } from "./beach-layout";
 import {
   createIsletUniform,
+  createPansUniform,
   getNoiseTexture,
   SEABED_GLSL,
   SKY_GRADIENT_GLSL,
   SKY_UNIFORMS,
 } from "./beach-shaders";
 import { sceneryTime } from "../scenery-time";
+import type { Land } from "./land";
 
 /** Side of the sea plane; it follows the camera, so it never ends (camera far is 650 m). */
 const SEA_SIZE = 1400;
@@ -118,19 +120,22 @@ const fragmentShader = /* glsl */ `
  * (beach-layout.ts), so no depth texture or extra pass is needed. Low uses
  * two waves, one ripple lookup and a wider glint.
  */
-export function Sea({ quality }: { quality: EnvironmentQuality }) {
+export function Sea({ quality, land }: { quality: EnvironmentQuality; land: Land }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const geometry = useMemo(() => {
     const plane = new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE, 1, 1);
     plane.rotateX(-Math.PI / 2);
     return plane;
   }, []);
+  const pans = useMemo(createPansUniform, []);
   const material = useMemo(() => {
     const low = quality === "low";
     return new THREE.ShaderMaterial({
       uniforms: {
         ...SKY_UNIFORMS,
         uIslets: createIsletUniform(),
+        uLand: { value: new THREE.Vector4() },
+        uPans: pans.uniform,
         uTime: sceneryTime,
         uNoise: { value: getNoiseTexture() },
         uDeep: { value: new THREE.Color("#11587c") },
@@ -151,9 +156,14 @@ export function Sea({ quality }: { quality: EnvironmentQuality }) {
       fog: false,
       toneMapped: false,
     });
-  }, [quality]);
+  }, [pans, quality]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => () => material.dispose(), [material]);
+  // A number, not a part of the shader's text: all maps share one shader.
+  useLayoutEffect(() => {
+    material.uniforms.uLand.value.set(land.minX, land.maxX, land.minZ, land.duneZ);
+    pans.set(land);
+  }, [land, material, pans]);
 
   useFrame((state) => {
     const mesh = meshRef.current;

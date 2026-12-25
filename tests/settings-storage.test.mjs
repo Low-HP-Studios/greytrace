@@ -58,6 +58,7 @@ test("a save that ended on the old movement course starts on the range", () => {
   const read = (selectedMapId) => parsePersistedSettings({ settings: {}, selectedMapId }).selectedMapId;
   assert.equal(read("course"), "range");
   assert.equal(read("lab"), "lab");
+  assert.equal(read("saltern"), "saltern");
 });
 
 test("finishes of known guns are kept, the rest is dropped", () => {
