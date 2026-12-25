@@ -190,6 +190,8 @@ export class HumanMotion {
   mode: HumanMode = "stand";
   /** Left and right: this foot came down in the last update, walking, running or into a stop (not a jump's landing). */
   readonly footfalls: [boolean, boolean] = [false, false];
+  /** The beat of the steps, -1 to 1 at a full run: 1 lowest, twice a cycle; and to the left, once. */
+  readonly beat = { step: 0, side: 0 };
   private readonly scratch = createHumanPose();
   private readonly gaitScratch: Gait = createGait();
   private readonly heading: Heading = { x: 0, z: 1, speed: 0, way: 1, legYaw: 0, hipYaw: 0, chestYaw: 0 };
@@ -287,6 +289,7 @@ export class HumanMotion {
       this.landing.land(this.fall, mode === "move" ? Air.running(speed) : 0, input.crouch, input.firstPerson);
     }
     let changed = begins;
+    this.beat.step = this.beat.side = 0;
     if (mode === "move") changed = this.goOn(input, speed, begins, was, dt);
     else if (mode === "air") changed = this.fly(input, speed, begins, was, dt);
     else if (mode === "slide") this.slide(input, speed, begins || fresh, dt);
@@ -711,10 +714,15 @@ export class HumanMotion {
     const side = Math.cos(TAU * (this.phase - 0.08));
     const pace = Math.min(1, 0.3 + 0.7 * (heading.speed / RUNNING_SPEED));
     const calm = (1 - 0.5 * input.crouch) * (1 - AIM_CALM * input.aim) * pace;
-    pose.gun.turn.front += 1.8 * DEG * step * calm;
-    pose.gun.turn.yaw += 2 * DEG * side * calm;
-    pose.gun.roll += 2.6 * DEG * side * calm;
-    pose.gun.pocket[1] -= 0.01 * step * calm;
+    // It is felt up and down and to and fro: the barrel hardly turns.
+    const firm = calm * (1 + 0.5 * input.sprint);
+    pose.gun.turn.front += 0.5 * DEG * step * calm;
+    pose.gun.turn.yaw += 0.3 * DEG * side * calm;
+    pose.gun.roll += 0.6 * DEG * side * calm;
+    pose.gun.pocket[1] -= 0.01 * step * firm;
+    pose.gun.pocket[2] -= 0.006 * step * firm;
+    this.beat.step = step * calm;
+    this.beat.side = side * calm;
     pose.gun.shoulderUp[0] -= (3 * step + 1.5 * side) * DEG * calm;
     pose.gun.shoulderUp[1] -= (3 * step - 1.5 * side) * DEG * calm;
     pose.headTurn.front += 1.2 * DEG * step * calm;

@@ -20,14 +20,9 @@ export type StanceTweak = {
   up?: number;
 };
 
-/** The grip in camera space (right, up, forward) and the gun's turn from the view (see StanceProfile). */
-type SprintCarry = { grip: Vec3; turn: Vec3 };
-
 type StanceEntry = {
   stance: WeaponStance;
   tweak?: StanceTweak;
-  /** First person sprint carry, where the stance's own would bend this gun's wrists too far. */
-  firstPersonSprint?: SprintCarry;
 };
 
 /**
@@ -47,21 +42,12 @@ const WEAPON_STANCES: Record<WeaponId, StanceEntry> = {
   grinder: { stance: "heavy" },
   breach: { stance: "shotgun" },
   wren: { stance: "pistol" },
-  // One hand on each grip: muzzle down as the other pistols are, the right wrist would bend 66 degrees.
-  hornet: {
-    stance: "pistol",
-    firstPersonSprint: { grip: [0.09, -0.155, 0.34], turn: [28, -12, 30] },
-  },
+  hornet: { stance: "pistol" },
   anvil: { stance: "pistol" },
 };
 
 export function getWeaponStance(id: WeaponId): WeaponStance {
   return WEAPON_STANCES[id].stance;
-}
-
-export function getSprintCarry(id: WeaponId): SprintCarry {
-  const { stance, firstPersonSprint } = WEAPON_STANCES[id];
-  return firstPersonSprint ?? STANCE_PROFILES[stance].firstPersonSprint;
 }
 
 export function getWeaponStanceTweak(id: WeaponId): StanceTweak | undefined {
@@ -81,13 +67,11 @@ export type StanceProfile = {
   /** First person hip carry: grip position in camera space (right, up, forward). */
   firstPersonHip: Vec3;
   /**
-   * First person sprint carry, blended in over the hip carry while running:
-   * the grip in camera space (right, up, forward), and the gun turned from the
-   * view [yaw, pitch, roll] in degrees (+yaw muzzle to the left, -pitch muzzle
-   * down, +roll top towards the left), so it is carried low across the body
-   * with both hands on it.
+   * First person sprint carry, the grip in camera space as above: a little lower
+   * and closer, the stock in the shoulder. There is no turn: the barrel always
+   * points where he looks, so a shot out of a run leaves along the gun.
    */
-  firstPersonSprint: SprintCarry;
+  firstPersonSprint: Vec3;
   /** Elbow pole hints, character frame: elbows down and out. */
   elbowRight: Vec3;
   elbowLeft: Vec3;
@@ -154,8 +138,8 @@ const SHOULDERED_ELBOWS = {
   elbowLeft: [0.5, -0.85, 0] as Vec3,
   gripRise: 0,
 };
-/** Shouldered guns, first person sprint: muzzle down and to the left, canted, across the body. */
-const SHOULDERED_SPRINT = { grip: [0.1, -0.16, 0.3] as Vec3, turn: [34, -8, 38] as Vec3 };
+/** Shouldered guns, first person sprint: tight at the shoulder. */
+const SHOULDERED_SPRINT: Vec3 = [0.125, -0.215, 0.215];
 /** Shouldered guns: the clips' grip; a wrist past 24 / 15 degrees is eased, the hand turning up to 30 on the gun. */
 const SHOULDERED_GRIP = {
   gripTurn: CLIP_GRIP_TURN_DEG,
@@ -197,7 +181,7 @@ export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
     hipDrop: 0.2,
     hipForward: 0,
     firstPersonHip: [0.14, -0.24, 0.24],
-    firstPersonSprint: { grip: [0.12, -0.17, 0.28], turn: [32, -6, 34] },
+    firstPersonSprint: [0.135, -0.255, 0.2],
     elbowRight: [-0.6, -0.75, -0.3],
     elbowLeft: [0.45, -0.9, 0],
     gripRise: 0,
@@ -213,8 +197,8 @@ export const STANCE_PROFILES: Record<WeaponStance, StanceProfile> = {
     // Lower and closer than the aim, as on main: the strong hand wraps the
     // grip in view, the support hand cups under it.
     firstPersonHip: [0.06, -0.165, 0.4],
-    // Low ready: both hands on it, muzzle down in front of the chest.
-    firstPersonSprint: { grip: [0.06, -0.155, 0.36], turn: [16, -24, 14] },
+    // Drawn in before the chest, both hands on it.
+    firstPersonSprint: [0.05, -0.18, 0.32],
     // Isosceles: elbows down and a little out.
     elbowRight: [-0.6, -0.8, 0],
     elbowLeft: [0.6, -0.8, 0],

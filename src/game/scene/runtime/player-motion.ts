@@ -57,6 +57,10 @@ const PARKOUR_EYE_SECONDS = 0.05;
 const MOST_VERTICAL_PULL = 70;
 /** Half the time from one way to hold a gun to the other (seconds). */
 const PISTOL_SECONDS = 0.09;
+/** The gun held on the camera goes with the steps: right, up and to him, in a jog and more in a sprint (metres). */
+const GUN_STEP = { side: 0.003, up: 0.006, back: 0.005, sprint: 1.1 };
+/** Half the time it takes to follow them (seconds). */
+const GUN_STEP_SECONDS = 0.03;
 /** A foot does not come down twice in this time (seconds). */
 const LEAST_STEP_SECONDS = 0.13;
 /** The landing's own sound covers the feet for this long. */
@@ -134,6 +138,7 @@ export class PlayerMotion {
     sprint: 0, aim: 0, aimPitch: 0, aimYaw: 0, firstPerson: false, pistol: 0,
   };
   private readonly pistolShare = createEased();
+  private readonly gunBeat = { step: createEased(), side: createEased() };
   private player: Player | null = null;
   private attached = 0;
   private fresh = true;
@@ -316,6 +321,9 @@ export class PlayerMotion {
       for (let i = 0; i < 2; i += 1) this.ownDepth[i] = at - lowestOfFoot(legs[i]);
       player.left.lay(this.leftShare(this.handOver));
     }
+    const { step, side } = this.gunBeat;
+    easeTowards(step, motion.beat.step, GUN_STEP_SECONDS, dt);
+    easeTowards(side, motion.beat.side, GUN_STEP_SECONDS, dt);
     this.sinceStep += dt;
     this.sinceAir = motion.mode === "air" ? 0 : this.sinceAir + dt;
   }
@@ -441,6 +449,17 @@ export class PlayerMotion {
     view.out = this.easing.lean * PEEK_TRAVEL;
     view.dt = dt;
     findPeekRoom(view, volumes, frame.room);
+  }
+
+  /** First person: where the steps have carried the gun from its place on the camera (right, up, forward, metres). */
+  gunStep(out: THREE.Vector3): void {
+    if (!this.posing) {
+      out.set(0, 0, 0);
+      return;
+    }
+    const { step, side } = this.gunBeat;
+    const size = 1 + GUN_STEP.sprint * this.easing.sprint;
+    out.set(-GUN_STEP.side * side.value, -GUN_STEP.up * step.value, -GUN_STEP.back * step.value).multiplyScalar(size);
   }
 
   /**

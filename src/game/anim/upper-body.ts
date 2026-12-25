@@ -36,9 +36,15 @@ export const PEEK_HEEL = 20 * DEG;
 const PISTOL_CHEST_FOLD = 0.55;
 const PISTOL_CHEST_LOOK = 0.42;
 const PISTOL_SHOULDER_FORWARD = 4 * DEG;
-/** Carried at the hip the muzzle hangs a little; down the sights it is on the aim. */
-const CARRY = 5 * DEG;
-const CARRY_CROUCHED = 4 * DEG;
+/**
+ * Carried, the barrel is on the aim but for a touch, so a shot at any moment leaves along
+ * the gun. In a sprint the stock stays in the shoulder, drawn in and down this much (metres).
+ */
+const CARRY = 0.6 * DEG;
+const SPRINT_CARRY = { down: 0.03, back: 0.004 };
+/** The butt before the shoulder; carried it is back a little, so the left arm reaches every fore grip in a run (metres). */
+const POCKET_FRONT = 0.055;
+const CARRY_BACK = 0.014;
 /**
  * Down the sights: the butt comes up in the shoulder, the cheek goes to the stock,
  * the shoulders close up behind the gun and the chest leans into it.
@@ -57,7 +63,7 @@ const LOOK = { hips: 0.08, chest: 0.42, head: 0.85 };
  */
 export function moveLook(input: UpperInput, pose: HumanPose, way: 1 | -1): void {
   const { pistol } = input;
-  const look = input.aimPitch * (1 - input.sprint) * way;
+  const look = input.aimPitch * way;
   pose.hips.front -= look * LOOK.hips;
   pose.chest.front -= look * (LOOK.chest * lerp(1, PISTOL_CHEST_FOLD, pistol) + PISTOL_CHEST_LOOK * pistol);
   pose.headTurn.front -= look * LOOK.head;
@@ -94,23 +100,22 @@ export function upperBody(input: UpperInput, pose: HumanPose): void {
   chest.front += out * PEEK.front;
   pose.hipHeight -= out * lerp(PEEK.drop, PEEK.crouchDrop, crouch);
 
-  const follow = 1 - sprint;
   // Two hands out on a pistol: the head stays up behind the sights.
   const cheek = aim * (1 - pistol);
-  hips.front -= aimPitch * LOOK.hips * follow;
-  chest.front += -aimPitch * LOOK.chest * follow + AIM.chestFront * aim;
+  hips.front -= aimPitch * LOOK.hips;
+  chest.front += -aimPitch * LOOK.chest + AIM.chestFront * aim;
   headTurn.yaw = AIM.headYaw * cheek;
   headTurn.side = AIM.headSide * cheek;
-  headTurn.front = -aimPitch * LOOK.head * follow + 3 * DEG + AIM.headFront * cheek;
+  headTurn.front = -aimPitch * LOOK.head + 3 * DEG + AIM.headFront * cheek;
 
   // Out to the right that shoulder drops: the gun stays at the cheek.
   const under = Math.max(0, late(lean));
   gun.pocket[0] = -0.142 + 0.03 * under + AIM.pocketIn * aim;
-  gun.pocket[1] = -0.03 + 0.05 * under + AIM.pocketUp * aim;
-  gun.pocket[2] = 0.055;
+  gun.pocket[1] = -0.03 + 0.05 * under + AIM.pocketUp * aim - SPRINT_CARRY.down * sprint;
+  gun.pocket[2] = POCKET_FRONT - CARRY_BACK * (1 - aim) - SPRINT_CARRY.back * sprint;
   gun.turn.yaw = 0;
   gun.turn.side = 0;
-  gun.turn.front = -aimPitch * follow + lerp(CARRY, CARRY_CROUCHED, crouch) * (1 - aim);
+  gun.turn.front = -aimPitch + CARRY * (1 - aim);
   gun.roll = 0;
   moveLean(input, pose, 1);
   gun.shoulderForward[0] = 16 * DEG + AIM.shoulderForward * aim;
@@ -120,7 +125,7 @@ export function upperBody(input: UpperInput, pose: HumanPose): void {
   if (pistol > 0) {
     gun.shoulderUp[0] += under * PEEK.pistolShoulder * pistol;
     gun.shoulderForward[0] = lerp(gun.shoulderForward[0], PISTOL_SHOULDER_FORWARD, pistol);
-    chest.front = chest.front * lerp(1, PISTOL_CHEST_FOLD, pistol) - aimPitch * PISTOL_CHEST_LOOK * follow * pistol;
+    chest.front = chest.front * lerp(1, PISTOL_CHEST_FOLD, pistol) - aimPitch * PISTOL_CHEST_LOOK * pistol;
     // Tipped to the side and forward at once, the chest's front swings round: turned back.
     chest.yaw += 0.5 * chest.front * chest.side * pistol;
   }
@@ -130,12 +135,4 @@ export function upperBody(input: UpperInput, pose: HumanPose): void {
   gun.elbowRight[0] = -0.62;
   gun.elbowRight[1] = -0.75;
   gun.elbowRight[2] = -0.25;
-  if (sprint > 0) {
-    // Across the body, below the chest, muzzle down to the left.
-    gun.pocket[0] = lerp(gun.pocket[0], -0.19, sprint);
-    gun.pocket[1] = lerp(gun.pocket[1], -0.13, sprint);
-    gun.pocket[2] = lerp(gun.pocket[2], 0.1, sprint);
-    gun.turn.yaw += 38 * DEG * sprint;
-    gun.turn.front += 28 * DEG * sprint;
-  }
 }

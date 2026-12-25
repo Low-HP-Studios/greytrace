@@ -321,6 +321,7 @@ const _stancePlacement: WeaponStancePlacement = {
   chestQuaternion: null,
   holster: null,
   firstPersonSprint: 0,
+  step: new THREE.Vector3(),
 };
 const _pistolPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _chestFramePos = new THREE.Vector3();
@@ -2283,7 +2284,7 @@ export const GameplayRuntime = forwardRef<
       STANCE_BLEND_RATE,
       clampedDelta,
     );
-    // First person: the gun swings into the sprint carry a little slower than
+    // First person: the gun goes into the sprint carry a little slower than
     // the third-person blend, and not while reloading or switching.
     stanceBlend.fpSprint = THREE.MathUtils.damp(
       stanceBlend.fpSprint,
@@ -2305,6 +2306,7 @@ export const GameplayRuntime = forwardRef<
       // Eased (smoothstep) so the gun starts and settles gently.
       _stancePlacement.firstPersonSprint = stanceBlend.fpSprint * stanceBlend.fpSprint *
         (3 - 2 * stanceBlend.fpSprint);
+      playerMotion.gunStep(_stancePlacement.step);
       _stancePlacement.chestQuaternion = getChestFrame(
           stanceSkeleton,
           _chestFramePos,

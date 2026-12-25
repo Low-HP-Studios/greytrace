@@ -104,7 +104,7 @@ export class LabRig {
   private readonly chestQuaternion = new THREE.Quaternion();
   private readonly pistolPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
   private readonly placement: WeaponStancePlacement = {
-    pistolPose: null, chestQuaternion: null, holster: null, firstPersonSprint: 0,
+    pistolPose: null, chestQuaternion: null, holster: null, firstPersonSprint: 0, step: new THREE.Vector3(),
   };
   private sprint = 0;
   private fpSprint = 0;
