@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { smoothstep } from "../../anim/ease";
-import { type ArmChain, solveArmIK } from "./arm-ik";
+import { type ArmChain, forearmTurn, solveArmIK, turnForearm, wrapAngle } from "./arm-ik";
 import type { StanceSkeleton } from "./weapon-stance";
 
 /**
@@ -14,7 +14,9 @@ import type { StanceSkeleton } from "./weapon-stance";
  *
  * The two views also hold the elbows in different ways, and with the gun beside the shoulder
  * a small change of the hand throws an elbow half way round: `keepElbows` lets them follow
- * only as fast as an arm turns.
+ * only as fast as an arm turns. The same goes for a gun put away or drawn: the hands are taken
+ * over by `Parkour.keepHands`, but the empty arm has its elbow, and its forearm its turn,
+ * somewhere else than the arm that held the gun.
  *
  * Up beside the shoulder in a climb the wrist is a few centimetres from the shoulder joint,
  * and the straight way from there leads through it: the arm would fold up and come out on the
@@ -42,6 +44,8 @@ const ELBOW_CALM = 0.15;
 /** A way that leads this near past the shoulder goes round it, and one this far off is straight (metres). */
 const ROUND_NEAR = 0.16;
 const ROUND_FAR = 0.24;
+/** How much of a way that leads this near past the shoulder (metres) goes round it (0-1). */
+export const roundShare = (near: number): number => 1 - smoothstep((near - ROUND_NEAR) / (ROUND_FAR - ROUND_NEAR));
 
 const UP = new THREE.Vector3(0, 1, 0);
 const NONE = new THREE.Quaternion();
@@ -63,7 +67,7 @@ const _joint = new THREE.Vector3();
 const _chest = new THREE.Quaternion();
 
 /** How near the straight way from `a` to `b` leads past the middle (metres). */
-function nearest(a: THREE.Vector3, b: THREE.Vector3): number {
+export function nearest(a: THREE.Vector3, b: THREE.Vector3): number {
   _round.subVectors(b, a);
   const length = _round.lengthSq();
   const t = length > 1e-8 ? THREE.MathUtils.clamp(-a.dot(_round) / length, 0, 1) : 0;
@@ -71,7 +75,7 @@ function nearest(a: THREE.Vector3, b: THREE.Vector3): number {
 }
 
 /** From `a` to `b` round the middle: the direction turns and the distance grows evenly. `out` must not be one of them. */
-function goRound(a: THREE.Vector3, b: THREE.Vector3, share: number, out: THREE.Vector3): THREE.Vector3 {
+export function goRound(a: THREE.Vector3, b: THREE.Vector3, share: number, out: THREE.Vector3): THREE.Vector3 {
   const from = a.length();
   const to = b.length();
   const angle = a.angleTo(b);
@@ -82,9 +86,15 @@ function goRound(a: THREE.Vector3, b: THREE.Vector3, share: number, out: THREE.V
     .multiplyScalar(THREE.MathUtils.lerp(from, to, share));
 }
 
-/** Which way an elbow is out from the line from shoulder to wrist (from the way he looks), whether it still follows, and for how long it has been there. */
-type Elbow = { bend: THREE.Vector3; follows: boolean; known: boolean; calm: number };
-const createElbow = (): Elbow => ({ bend: new THREE.Vector3(), follows: false, known: false, calm: 0 });
+/**
+ * Which way an elbow is out from the line from shoulder to wrist (from the way he looks) and how far the
+ * forearm is rolled, whether they still follow, and for how long they have been there. `side`: the way
+ * round the roll goes, which it keeps when it has half a turn to go.
+ */
+type Elbow = { bend: THREE.Vector3; roll: number; side: number; follows: boolean; known: boolean; calm: number };
+const createElbow = (): Elbow => ({ bend: new THREE.Vector3(), roll: 0, side: 1, follows: false, known: false, calm: 0 });
+/** With more than this to go the other way round is about as short (radians). */
+const HALF_TURN = 2.4;
 
 export class ViewChange {
   private gun: object | null = null;
@@ -109,11 +119,14 @@ export class ViewChange {
   private readonly chestTurn = new THREE.Quaternion();
   private readonly chestFrom = new THREE.Quaternion();
   private readonly elbows = { left: createElbow(), right: createElbow() };
+  /** In this frame the hands hold something else than in the last one: a gun, another gun, or nothing. */
+  private swapped = false;
 
   /** No gun in the hands, or somebody else places it: nothing to go on from. */
   forget(): void {
     this.gun = null;
     this.t = 1;
+    this.swapped = false;
     this.elbows.left.known = this.elbows.right.known = false;
     this.chestTurn.identity();
   }
@@ -142,6 +155,7 @@ export class ViewChange {
   putAway(chest: THREE.Object3D | null, dt: number): void {
     if (this.gun) {
       this.gun = null;
+      this.swapped = true;
       if (this.t < 1) {
         this.t = 0;
         this.seconds = LEAST_SECONDS;
@@ -156,31 +170,26 @@ export class ViewChange {
     else this.chestTurn.identity();
   }
 
-  /** And after the arms are placed: elbows still on their way after V go on to where the empty arms want them. */
-  keepFreeElbows(skeleton: StanceSkeleton, yaw: number, dt: number): void {
-    const { left, right } = this.elbows;
-    left.known &&= left.follows;
-    right.known &&= right.follows;
+  /**
+   * After the arms are solved or placed, in every frame `step` or `putAway` was called in. `switching`:
+   * a gun is on its way down or up, and the hand let go of it may pass close to the shoulder.
+   */
+  keepElbows(skeleton: StanceSkeleton, yaw: number, dt: number, switching = false): void {
     _yaw.setFromAxisAngle(UP, yaw);
-    if (left.known) this.keepElbow(skeleton.left, left, dt);
-    if (right.known) this.keepElbow(skeleton.right, right, dt);
+    const sets = this.t < 1 || this.swapped || switching;
+    this.swapped = false;
+    this.keepElbow(skeleton.left, this.elbows.left, sets, dt);
+    this.keepElbow(skeleton.right, this.elbows.right, sets, dt);
   }
 
-  /** After the arms are solved, in every frame `step` was called in. */
-  keepElbows(skeleton: StanceSkeleton, yaw: number, dt: number): void {
-    _yaw.setFromAxisAngle(UP, yaw);
-    this.keepElbow(skeleton.left, this.elbows.left, dt);
-    this.keepElbow(skeleton.right, this.elbows.right, dt);
-  }
-
-  private keepElbow(chain: ArmChain | null, elbow: Elbow, dt: number): void {
+  private keepElbow(chain: ArmChain | null, elbow: Elbow, sets: boolean, dt: number): void {
     if (!chain) return;
     _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
     chain.hand.matrixWorld.decompose(_wrist, _hand, _scale);
     _axis.subVectors(_wrist, _shoulder).normalize();
     _bend.setFromMatrixPosition(chain.fore.matrixWorld).sub(_shoulder).projectOnPlane(_axis).normalize();
     if (!elbow.known) elbow.follows = false;
-    else if (this.t < 1) elbow.follows = true;
+    else if (sets) elbow.follows = true;
     if (elbow.follows) {
       _was.copy(elbow.bend).applyQuaternion(_yaw).projectOnPlane(_axis).normalize();
       const angle = _was.angleTo(_bend);
@@ -191,9 +200,16 @@ export class ViewChange {
         _bend.copy(_was).applyAxisAngle(_axis, way * most);
         solveArmIK(chain, _wrist, _hand, _bend, 1);
       }
-      elbow.calm = this.t >= 1 && angle < ELBOW_THERE ? elbow.calm + dt : 0;
+      const roll = forearmTurn(chain);
+      const off = wrapAngle(roll - elbow.roll);
+      if (Math.abs(off) < HALF_TURN) elbow.side = Math.sign(off);
+      if (Math.abs(off) > most) {
+        elbow.roll = wrapAngle(elbow.roll + elbow.side * most);
+        turnForearm(chain, wrapAngle(elbow.roll - roll));
+      } else elbow.roll = roll;
+      elbow.calm = !sets && angle < ELBOW_THERE && Math.abs(off) < ELBOW_THERE ? elbow.calm + dt : 0;
       if (elbow.calm > ELBOW_CALM) elbow.follows = false;
-    }
+    } else elbow.roll = forearmTurn(chain);
     elbow.bend.copy(_bend).applyQuaternion(_back.copy(_yaw).invert());
     elbow.known = true;
   }
@@ -219,7 +235,10 @@ export class ViewChange {
       // The wrist on the gun, as the gun lies.
       _grip.subVectors(_wrist, _place).applyQuaternion(_hand.copy(_turn).invert());
     }
-    if (gun !== this.gun) this.t = 1;
+    if (gun !== this.gun) {
+      this.t = 1;
+      this.swapped = true;
+    }
     else if (firstPerson !== this.firstPerson) {
       this.way.subVectors(this.place, _place);
       this.wayTurn.copy(_turn).invert().premultiply(this.turn);
@@ -231,7 +250,7 @@ export class ViewChange {
       this.chestFrom.copy(this.chestTurn);
       this.reachFrom.copy(this.reach);
       this.reachTo.copy(_reach);
-      this.round = arm && wrist ? 1 - smoothstep((nearest(this.reachFrom, _reach) - ROUND_NEAR) / (ROUND_FAR - ROUND_NEAR)) : 0;
+      this.round = arm && wrist ? roundShare(nearest(this.reachFrom, _reach)) : 0;
     }
     this.gun = gun;
     this.firstPerson = firstPerson;
