@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { MenuSection } from "../../SettingsPanels";
 import { formatKeyCode } from "../../settings-labels";
 import { type CharacterMotion, GameSettings, ControlBindings } from "../../types";
+import { FIXED_KEYS } from "../key-conflicts";
 import { BINDING_ROWS } from "../settings-constants";
 
 const CHARACTER_MOTIONS: readonly { value: CharacterMotion; label: string }[] = [
@@ -12,7 +13,8 @@ const CHARACTER_MOTIONS: readonly { value: CharacterMotion; label: string }[] = 
 type ControlsTabProps = {
   settings: GameSettings;
   setSettings: Dispatch<SetStateAction<GameSettings>>;
-  duplicateBindingCodes: Set<string>;
+  /** For an action whose key does something else too: what that is. */
+  keyConflicts: ReadonlyMap<keyof ControlBindings, readonly string[]>;
   bindingCapture: keyof ControlBindings | null;
   setBindingCapture: Dispatch<SetStateAction<keyof ControlBindings | null>>;
 };
@@ -20,21 +22,21 @@ type ControlsTabProps = {
 export function ControlsTab({
   settings,
   setSettings,
-  duplicateBindingCodes,
+  keyConflicts,
   bindingCapture,
   setBindingCapture,
 }: ControlsTabProps) {
   return (
     <div className="menu-sections">
       <MenuSection
-        title="Input behavior"
-        blurb="Set the basics for movement."
+        title="Movement"
+        blurb="How you crouch, and how bodies move."
       >
         <div className="field-row">
           <div>
             <div className="field-label">Crouch mode</div>
             <div className="field-hint">
-              Hold keeps crouch active while the button is down. Toggle switches stance each press.
+              Hold: you crouch while the key is down. Toggle: one press down, one press up.
             </div>
           </div>
           <div className="segmented-row compact">
@@ -88,23 +90,34 @@ export function ControlsTab({
         </div>
       </MenuSection>
       <MenuSection
-        title="Keyboard bindings"
-        blurb="Click a row, press a key, and press Escape to cancel."
+        title="Keys"
+        blurb="Click a row, then press the new key. Esc cancels."
       >
+        {Object.values(settings.keybinds).some((code) => code.startsWith("Control"))
+          ? (
+            <p className="warning-note">
+              In a window, Ctrl with W closes the browser tab and the game cannot stop it.
+            </p>
+          )
+          : null}
+        {keyConflicts.size > 0
+          ? (
+            <p className="warning-note">
+              Some keys do two things at once. The rows with a red border say which.
+            </p>
+          )
+          : null}
         <div className="keybind-grid">
           {BINDING_ROWS.map((row) => {
             const code = settings.keybinds[row.key];
-            const duplicated = duplicateBindingCodes.has(
-              code,
-            );
+            const others = keyConflicts.get(row.key);
+            const capturing = bindingCapture === row.key;
             return (
               <div
                 key={row.key}
-                className={`keybind-row ${
-                  bindingCapture === row.key
-                    ? "capturing"
-                    : ""
-                } ${duplicated ? "duplicate" : ""}`}
+                className={`keybind-row${capturing ? " capturing" : ""}${others ? " duplicate" : ""}`}
+                // The button's own clicks come up to here too.
+                onClick={() => setBindingCapture((prev) => (prev === row.key ? null : row.key))}
               >
                 <div>
                   <div className="keybind-label">
@@ -113,56 +126,29 @@ export function ControlsTab({
                   <div className="keybind-hint">
                     {row.hint}
                   </div>
+                  {others
+                    ? <div className="keybind-conflict">{formatKeyCode(code)} is also: {others.join(", ")}</div>
+                    : null}
                 </div>
                 <button
                   type="button"
-                  className={`keybind-btn ${
-                    bindingCapture === row.key
-                      ? "active"
-                      : ""
-                  }`}
-                  onClick={() => {
-                                                      setBindingCapture((
-                      prev,
-                    ) => (prev === row.key
-                      ? null
-                      : row.key)
-                    );
-                  }}
+                  className={`keybind-btn ${capturing ? "active" : ""}`}
                 >
-                  {bindingCapture === row.key
-                    ? "Press key..."
-                    : formatKeyCode(code)}
+                  {capturing ? "Press a key" : formatKeyCode(code)}
                 </button>
               </div>
             );
           })}
         </div>
         <div className="settings-chip-wrap">
-          <span className="pill-chip">
-            Mouse Left: Fire
-          </span>
-          <span className="pill-chip">
-            Mouse Right: ADS
-          </span>
-          <span className="pill-chip">
-            Escape cancels key capture
-          </span>
+          <span className="keybind-hint">These stay as they are:</span>
+          <span className="pill-chip">Left mouse button: fire</span>
+          <span className="pill-chip">Right mouse button: aim</span>
+          <span className="pill-chip">Mouse wheel: 4x or 8x while you aim with the Kestrel</span>
+          {FIXED_KEYS.map((key) => (
+            <span key={key.code} className="pill-chip">{formatKeyCode(key.code)}: {key.label.toLowerCase()}</span>
+          ))}
         </div>
-        {Object.values(settings.keybinds).some((code) => code.startsWith("Control"))
-          ? (
-            <p className="warning-note">
-              In a window, Ctrl with W closes the browser tab and the game cannot stop it.
-            </p>
-          )
-          : null}
-        {duplicateBindingCodes.size > 0
-          ? (
-            <p className="warning-note">
-              Duplicate keys are allowed, but they can still create chaos.
-            </p>
-          )
-          : null}
       </MenuSection>
     </div>
   );

@@ -90,14 +90,14 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
   },
   {
     id: "bots",
-    name: "Bot arena",
+    name: "Bot range",
     description: "Bots strafe, run and peek from cover. They never shoot back.",
     accent: PLAYGROUND_ACCENTS.bots,
     spawn: { position: [56, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: -0.03 },
   },
   {
     id: "drones",
-    name: "Drone field",
+    name: "Drone range",
     description: "Small drones fly figure-eights, wander, dive and dart across the sky.",
     accent: PLAYGROUND_ACCENTS.drones,
     spawn: { position: [-56, 0, FIRING_LINE_Z], yaw: YAW_NEG_Z, pitch: 0.28 },
@@ -105,7 +105,7 @@ export const PLAYGROUND_AREAS: readonly PlaygroundArea[] = [
   {
     id: "lab",
     name: "Movement lab",
-    description: "Sixteen stations for every move, and a course against the clock.",
+    description: "A station for every move, and a course against the clock.",
     accent: PLAYGROUND_ACCENTS.lab,
     internal: true,
     spawn: { position: LAB_SPAWN, yaw: YAW_NEG_Z, pitch: -0.05 },
@@ -531,7 +531,7 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
   },
   bots: {
     id: "bots",
-    name: "Bot arena",
+    name: "Bot range",
     area: BOT_ARENA.floor,
     strips: [
       firingLine(BOT_LANE),
@@ -541,7 +541,7 @@ export const PLAYGROUND_SECTIONS: Record<PlaygroundSectionId, PlaygroundSection>
   },
   drones: {
     id: "drones",
-    name: "Drone field",
+    name: "Drone range",
     area: DRONE_FIELD.floor,
     strips: [
       firingLine(DRONE_LANE),
@@ -597,7 +597,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
   {
     ...besideFirstView(BOT_PAD),
     mount: "ground",
-    title: "BOT ARENA",
+    title: "BOT RANGE",
     lines: ["Plates right: on/off, speed, level", "Target range: walk left"],
   },
   // The drone field's spawn looks up: further out and larger, under the lowest drones.
@@ -607,8 +607,8 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     width: 3.2,
     height: 1.6,
     mount: "ground",
-    title: "DRONE FIELD",
-    lines: ["Plate on your right: on/off", "Target range: walk right"],
+    title: "DRONE RANGE",
+    lines: ["Plate on your right: on/off", "Target range: walk right", "Dashing drones: shoot when they stop."],
   },
   // On the walls between the areas, for a player who looks along the line.
   {
@@ -617,7 +617,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     width: 5.2,
     height: 2.6,
     mount: "wall",
-    title: "BOT ARENA",
+    title: "BOT RANGE",
     lines: ["Behind this wall"],
   },
   {
@@ -635,7 +635,7 @@ export const PLAYGROUND_SIGNS: readonly SignBoard[] = [
     width: 5.2,
     height: 2.6,
     mount: "wall",
-    title: "DRONE FIELD",
+    title: "DRONE RANGE",
     lines: ["Behind this wall"],
   },
   {

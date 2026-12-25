@@ -1,14 +1,10 @@
 import * as THREE from "three";
 import { type TargetRaycastHit } from "../../target-logic";
-import { type WeaponShotEvent } from "../../Weapon";
 import { type WorldRaycastHit } from "../scene-constants";
-import { resolveWeaponDamage } from "../../weapons/catalog";
+import { resolveWeaponDamage, type WeaponId } from "../../weapons/catalog";
 
-export function resolveShotDamage(
-  shot: WeaponShotEvent,
-  targetHit: TargetRaycastHit,
-): number {
-  return resolveWeaponDamage(shot.weaponId, targetHit.zone, targetHit.distance);
+export function resolveShotDamage(weaponId: WeaponId, targetHit: TargetRaycastHit): number {
+  return resolveWeaponDamage(weaponId, targetHit.zone, targetHit.distance);
 }
 
 export function raycastBulletWorld(

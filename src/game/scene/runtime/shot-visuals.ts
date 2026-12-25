@@ -8,14 +8,25 @@ import { bulletSurfaceOf } from "./shot-fx/bullet-surface";
 import { impactParticles, sprayFromBody, sprayFromDrone, sprayFromSurface } from "./shot-fx/impact-particles";
 import { fxAim, fxTime, restartFxClock, setFxTime } from "./shot-fx/instance-ring";
 import { clearMuzzleFlash, fireMuzzleFlash, muzzleFlashMaterial } from "./shot-fx/muzzle-flash";
-import { spawnTracer, tracers } from "./shot-fx/tracers";
+import {
+  endTracer,
+  followMuzzle,
+  hideMissRing,
+  holdsMuzzle,
+  showMissRing,
+  spawnTracer,
+  stepTracers,
+  type Trail,
+  tracers,
+} from "./shot-fx/tracers";
 
 /**
- * Everything a shot shows: muzzle flash, tracer, impact and bullet mark. The
- * gameplay loop calls these as shots are resolved and `update` once per frame
- * after them, so an effect is on screen in the frame of its shot. All of it
- * lives in fixed pools (shot-fx/), drawn by ShotEffects.tsx; a shot creates no
- * objects, no React state and no shaders.
+ * Everything a shot shows: muzzle flash, the bullet's trail, impact, bullet mark
+ * and miss ring. The gameplay loop calls these as shots are fired and as bullets
+ * land (bullets.ts), and `update` once per frame after them, so an effect is on
+ * screen in the frame of what caused it. All of it lives in fixed pools
+ * (shot-fx/), drawn by ShotEffects.tsx; a shot creates no objects, no React
+ * state and no shaders.
  */
 
 const pools = [tracers.ring, impactParticles.ring, bulletMarks.ring];
@@ -32,9 +43,22 @@ export const shotVisuals = {
   fire(id: WeaponId, nowMs: number): void {
     fireMuzzleFlash(id, nowMs);
   },
-  tracer(id: WeaponId, from: THREE.Vector3, to: THREE.Vector3, nowMs: number): void {
-    spawnTracer(id, from, to, nowMs);
+  /** The trail of a bullet: returns its place for `endTrail`. */
+  trail(trail: Trail): number {
+    return spawnTracer(trail);
   },
+  /** Whether a trail still hangs on the muzzle, and where that is by now. */
+  holdsMuzzle,
+  followMuzzle,
+  /** The bullet hit somebody `metres` from the muzzle. */
+  endTrail(place: number, firedAtMs: number, metres: number): void {
+    endTracer(place, firedAtMs, metres);
+  },
+  /** Where a bullet went past somebody. */
+  missRing(at: THREE.Vector3, restart: boolean, nowMs: number): void {
+    showMissRing(at, restart, nowMs);
+  },
+  hideMissRing,
   hitWorld(id: WeaponId, hit: WorldRaycastHit, nowMs: number): void {
     const surface = bulletSurfaceOf(hit);
     spawnBulletMark(surface, hit.point, hit.normal, hit.face, hit.object, nowMs);
@@ -51,11 +75,13 @@ export const shotVisuals = {
   /** `aimT`: how far the gun is raised to the eye, 0 to 1. */
   update(nowMs: number, aimT: number): void {
     setFxTime(nowMs);
+    stepTracers(nowMs);
     fxAim.value = aimT;
     for (const pool of pools) pool.rest(nowMs);
   },
   clear(nowMs: number): void {
     for (const pool of pools) pool.clear();
+    hideMissRing();
     clearMuzzleFlash();
     restartFxClock(nowMs);
   },

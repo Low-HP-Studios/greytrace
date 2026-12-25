@@ -961,6 +961,13 @@ html {
   display: grid;
 }
 
+/* The body and the hat: two choices in one row. */
+.gt-suit-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
 .gt-suit-label {
   margin: 1rem 0 0.4rem;
   color: var(--gt-steel);
@@ -970,11 +977,28 @@ html {
 
 .gt-suit-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.5rem;
 }
 
-.gt-suit-color .gt-finish-chip {
+.gt-suit-grid.is-color {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* One row, so the whole part still fits a screen 720 high. */
+.gt-suit-grid.is-outfit {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.gt-suit-grid.is-outfit .gt-finish-chip {
+  aspect-ratio: 5 / 6;
+}
+
+.gt-suit-grid.is-outfit .gt-finish-name {
+  padding: 0;
+}
+
+.gt-suit-grid.is-color .gt-finish-chip {
   aspect-ratio: 14 / 5;
 }
 
@@ -1284,6 +1308,21 @@ html {
   overflow: visible;
 }
 
+/* The preview stays in view while the sliders under it scroll: as wide as they
+   are, up to the edge of the page, and solid, so nothing shows beside or over it. */
+.gt-settings-content .crosshair-preview-sticky {
+  top: -1.6rem;
+  max-width: 60rem;
+  margin: -1.6rem 0 0.6rem;
+  padding: 1.6rem 0 0.75rem;
+  background: #0d0f12;
+}
+
+.gt-settings-content .crosshair-sub-tabs {
+  max-width: 60rem;
+  margin-left: 0;
+}
+
 .gt-settings-content .menu-section {
   padding: 1.3rem 1.5rem 1.4rem;
   border: 1px solid var(--gt-line);
@@ -1445,6 +1484,10 @@ html {
   background: rgba(14, 16, 18, 0.55);
 }
 
+.gt-settings-content .keybind-row.duplicate {
+  border-color: rgba(255, 110, 90, 0.75);
+}
+
 .gt-settings-content .keybind-row.capturing {
   border-color: var(--gt-tracer);
 }
@@ -1525,6 +1568,10 @@ html {
 }
 
 @media (max-width: 1100px) {
+  .gt-suit-grid.is-outfit {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .gt-home {
     grid-template-columns: minmax(0, 1fr) 16rem;
   }

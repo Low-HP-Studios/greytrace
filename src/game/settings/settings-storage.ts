@@ -35,6 +35,7 @@ import {
 import { CROSSHAIR_COLOR_HEX } from "./crosshair-colors";
 import { SIGHT_COLOR_HEX } from "./sight-colors";
 import { readTargetColor } from "./target-colors";
+import { DEFAULT_FOV, FOV_LIMITS, readPictureShape } from "./view-size";
 import {
   DEFAULT_WEAPON_LOADOUT,
   PRIMARY_WEAPON_IDS,
@@ -44,6 +45,7 @@ import {
   type WeaponId,
 } from "../weapons/catalog";
 import { DEFAULT_FINISH_ID, isFinishId } from "../weapons/finishes/catalog";
+import { isOtherSight, type WeaponSights } from "../weapons/sight-choice";
 import { DEFAULT_SUIT, readSuit } from "../suits/catalog";
 import {
   DEFAULT_CHARACTER_ID,
@@ -149,7 +151,7 @@ function migrateAdsMultiplier(
     return DEFAULT_AIM_SENSITIVITY_SETTINGS[key];
   }
   const halfTan = (fov: number) => Math.tan((fov * Math.PI) / 360);
-  const hip = readClampedNumber(hipFov, 45, 120, 50);
+  const hip = readClampedNumber(hipFov, FOV_LIMITS.min, FOV_LIMITS.max, DEFAULT_FOV);
   return Math.round(value * (halfTan(hip) / halfTan(old.fov)) * 100) / 100;
 }
 
@@ -175,7 +177,9 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   keybinds: { ...DEFAULT_CONTROL_BINDINGS },
   crouchMode: DEFAULT_CROUCH_MODE,
   characterMotion: DEFAULT_CHARACTER_MOTION,
-  fov: 50,
+  missRing: true,
+  fov: DEFAULT_FOV,
+  pictureShape: "screen",
   weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
   crosshair: cloneDefaultCrosshairSettings(),
   sight: { ...DEFAULT_SIGHT_SETTINGS },
@@ -194,6 +198,24 @@ export type PersistedSettings = {
   selectedCharacterId: string;
   selectedMapId: MapId;
 };
+
+/**
+ * A profile the player pasted, or null when the text holds no settings: then
+ * nothing may change. Old profiles are the settings themselves, without a
+ * `settings` round them.
+ */
+export function readSettingsProfile(text: string): PersistedSettings | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const hasSettings = (value: unknown) =>
+    isRecord(value) && Object.keys(DEFAULT_GAME_SETTINGS).some((key) => key in value);
+  if (isRecord(parsed) && hasSettings(parsed.settings)) return parsePersistedSettings(parsed);
+  return hasSettings(parsed) ? parsePersistedSettings({ settings: parsed }) : null;
+}
 
 export function createDefaultPersistedSettings(): PersistedSettings {
   return {
@@ -463,7 +485,9 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         settings.showR3fPerf,
         defaults.settings.showR3fPerf,
       ),
-      fov: readClampedNumber(settings.fov, 45, 120, defaults.settings.fov),
+      fov: readClampedNumber(settings.fov, FOV_LIMITS.min, FOV_LIMITS.max, defaults.settings.fov),
+      // Saves from before this setting: the picture fills the window as it did.
+      pictureShape: readPictureShape(settings.pictureShape),
       // Saves from before this setting get the default colour.
       targetColor: readTargetColor(
         settings.targetColor,
@@ -478,6 +502,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           settings.characterMotion === "new"
         ? settings.characterMotion
         : defaults.settings.characterMotion,
+      missRing: readBoolean(settings.missRing, defaults.settings.missRing),
       sensitivity: {
         look: readClampedNumber(
           migratePercent(sensitivity.look),
@@ -746,6 +771,8 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         ),
         // Saves from before finishes have none: every gun keeps the factory look.
         finishes: readFinishes(loadout.finishes),
+        // Nor a sight: every gun wears the one it ships with.
+        sights: readSights(loadout.sights),
       },
       // Saves from before suits have none: the body looks as it did.
       suit: readSuit(settings.suit),
@@ -835,6 +862,16 @@ function readFinishes(value: unknown): WeaponFinishes {
     }
   }
   return finishes;
+}
+
+/** Keeps a sight that its gun can wear; any other falls back to the one it ships with. */
+function readSights(value: unknown): WeaponSights {
+  const sights: WeaponSights = {};
+  if (!isRecord(value)) return sights;
+  for (const [weapon, sight] of Object.entries(value)) {
+    if (isWeaponId(weapon) && isOtherSight(weapon, sight)) sights[weapon] = sight;
+  }
+  return sights;
 }
 
 function readLoadoutWeapon(

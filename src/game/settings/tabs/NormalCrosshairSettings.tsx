@@ -20,7 +20,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
         >
           <div className="field-row">
             <div>
-              <div className="field-label">Primary Color</div>
+              <div className="field-label">Primary color</div>
               <div className="field-hint">
                 Applies to center, inner, and outer lines
               </div>
@@ -58,7 +58,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
           </div>
     
           <SwitchRow
-            label="Center Dot"
+            label="Center dot"
             hint="Enable center mark"
             checked={settings.crosshair.centerDot.enabled}
             onChange={(checked) =>
@@ -74,7 +74,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
               }))}
           />
           <RangeField
-            label="Center Size"
+            label="Center size"
             value={settings.crosshair.centerDot.size}
             min={1}
             max={18}
@@ -92,7 +92,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
               }))}
           />
           <RangeField
-            label="Center Thickness"
+            label="Center thickness"
             value={settings.crosshair.centerDot.thickness}
             min={1}
             max={12}
@@ -111,7 +111,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
           />
     
           <SwitchRow
-            label="Inner Lines"
+            label="Inner lines"
             hint="Main four lines around center"
             checked={settings.crosshair.innerLines.enabled}
             onChange={(checked) =>
@@ -127,7 +127,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
               }))}
           />
           <RangeField
-            label="Inner Length"
+            label="Inner length"
             value={settings.crosshair.innerLines.length}
             min={1}
             max={28}
@@ -145,7 +145,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
               }))}
           />
           <RangeField
-            label="Inner Thickness"
+            label="Inner thickness"
             value={settings.crosshair.innerLines.thickness}
             min={1}
             max={10}
@@ -163,7 +163,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
               }))}
           />
           <RangeField
-            label="Inner Gap"
+            label="Inner gap"
             value={settings.crosshair.innerLines.gap}
             min={0}
             max={28}
@@ -182,7 +182,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
           />
     
           <SwitchRow
-            label="Outer Lines"
+            label="Outer lines"
             hint="Secondary line ring"
             checked={settings.crosshair.outerLines.enabled}
             onChange={(checked) =>
@@ -198,7 +198,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
               }))}
           />
           <RangeField
-            label="Outer Length"
+            label="Outer length"
             value={settings.crosshair.outerLines.length}
             min={1}
             max={28}
@@ -216,7 +216,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
               }))}
           />
           <RangeField
-            label="Outer Thickness"
+            label="Outer thickness"
             value={settings.crosshair.outerLines.thickness}
             min={1}
             max={10}
@@ -234,7 +234,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
               }))}
           />
           <RangeField
-            label="Outer Gap"
+            label="Outer gap"
             value={settings.crosshair.outerLines.gap}
             min={0}
             max={36}
@@ -253,7 +253,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
           />
     
           <SwitchRow
-            label="Black Outline"
+            label="Black outline"
             hint="Adds contrast behind center + lines"
             checked={settings.crosshair.outline.enabled}
             onChange={(checked) =>
@@ -269,7 +269,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
               }))}
           />
           <RangeField
-            label="Outline Thickness"
+            label="Outline thickness"
             value={settings.crosshair.outline.thickness}
             min={0}
             max={4}
@@ -287,7 +287,7 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
               }))}
           />
           <RangeField
-            label="Outline Opacity"
+            label="Outline opacity"
             value={settings.crosshair.outline.opacity}
             min={0}
             max={1}
@@ -326,6 +326,18 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
                   },
                 },
               }))}
+          />
+        </MenuSection>
+
+        <MenuSection
+          title="Misses"
+          blurb="Bullets take a moment to arrive, so a runner needs some lead."
+        >
+          <SwitchRow
+            label="Miss ring"
+            hint="A thin ring stands for a moment where your bullet went past a target. Also while aiming."
+            checked={settings.missRing}
+            onChange={(checked) => setSettings((prev) => ({ ...prev, missRing: checked }))}
           />
         </MenuSection>
     </>

@@ -2,8 +2,9 @@ import * as THREE from "three";
 
 /**
  * Seconds on the effects' own clock, shared by every effect shader. An effect
- * is written once when it starts; from then on the vertex shader works out
- * where it is from its age, so nothing is computed or uploaded per frame.
+ * is written once when it starts (a trail again when its bullet hits somebody, and
+ * for two or three frames while its tail hangs on the muzzle); from then on the vertex shader works out where it is from its age,
+ * so nothing is computed or uploaded per frame.
  */
 export const fxTime = { value: 0 };
 /** How far the gun is raised to the eye (0 to 1): effects keep off the middle of the view then. */
@@ -35,7 +36,7 @@ const NEVER = -1e6;
  * interleaved buffer; the first vec4 must end with the start time, and dead
  * instances are the shader's job (it collapses them to a point). Writing
  * allocates nothing, and only the part written since the last frame is sent
- * to the GPU.
+ * to the GPU, in one piece.
  */
 export class InstanceRing {
   readonly geometry = new THREE.InstancedBufferGeometry();
@@ -68,19 +69,45 @@ export class InstanceRing {
     this.next = (this.next + 1) % this.capacity;
     this.geometry.instanceCount = Math.max(this.geometry.instanceCount, start / this.stride + 1);
 
+    this.send(start);
+    return start;
+  }
+
+  /** Whether an effect that started at `startS` still has its place in the buffer. */
+  holds(start: number, startS: number): boolean {
+    return this.array[start + FLOATS - 1] === Math.fround(startS);
+  }
+
+  /** Changes one value of a living instance. */
+  set(start: number, offset: number, value: number): void {
+    this.array[start + offset] = value;
+    this.send(start);
+  }
+
+  /** Moves one point of a living instance. */
+  setPoint(start: number, offset: number, point: THREE.Vector3): void {
+    point.toArray(this.array, start + offset);
+    this.send(start);
+  }
+
+  /** Ends an effect before its time. */
+  end(start: number): void {
+    this.set(start, FLOATS - 1, NEVER);
+  }
+
+  /** The instance goes to the GPU with this frame. */
+  private send(start: number): void {
     const { buffer, dirty } = this;
     buffer.needsUpdate = true;
     if (buffer.updateRanges.length === 0) {
       dirty.start = start;
       dirty.count = this.stride;
       buffer.updateRanges.push(dirty);
-    } else if (start === dirty.start + dirty.count) {
-      dirty.count += this.stride;
-    } else {
-      dirty.start = 0;
-      dirty.count = this.array.length;
+      return;
     }
-    return start;
+    const end = Math.max(dirty.start + dirty.count, start + this.stride);
+    dirty.start = Math.min(dirty.start, start);
+    dirty.count = end - dirty.start;
   }
 
   /**

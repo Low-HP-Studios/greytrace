@@ -18,7 +18,7 @@ test("a save from before the newer settings keeps its values and gets their defa
   const settings = parse({ fov: 70, crouchMode: "toggle", loadout: { primary: "breach", sidearm: "anvil" } });
   assert.equal(settings.fov, 70);
   assert.equal(settings.crouchMode, "toggle");
-  assert.deepEqual(settings.loadout, { primary: "breach", sidearm: "anvil", finishes: {} });
+  assert.deepEqual(settings.loadout, { primary: "breach", sidearm: "anvil", finishes: {}, sights: {} });
   assert.equal(settings.characterMotion, "new");
   assert.equal(settings.targetColor, "red");
   assert.equal(settings.windowMode, "fullscreen");
@@ -82,6 +82,13 @@ test("the stance sign is on unless it was switched off", () => {
   assert.equal(read(undefined), true);
   assert.equal(read({ statsBar: "off" }), true);
   assert.equal(read({ stanceSign: false }), false);
+});
+
+test("the miss ring is on unless it was switched off", () => {
+  const read = (settings) => parsePersistedSettings({ settings }).settings.missRing;
+  assert.equal(read({}), true);
+  assert.equal(read({ missRing: "yes" }), true);
+  assert.equal(read({ missRing: false }), false);
 });
 
 test("the mark in the sights takes over what was chosen for the old dots", () => {
@@ -160,7 +167,7 @@ describe("in the browser's storage", () => {
     const saved = createDefaultPersistedSettings();
     Object.assign(saved.settings, { characterMotion: "classic", targetColor: "blue", windowMode: "windowed" });
     saved.settings.sensitivity.rifleAds = 1.4;
-    saved.settings.loadout = { primary: "kestrel", sidearm: "hornet", finishes: { kestrel: "windrow" } };
+    saved.settings.loadout = { primary: "kestrel", sidearm: "hornet", finishes: { kestrel: "windrow" }, sights: { kestrel: "irons" } };
     savePersistedSettings(saved);
     assert.deepEqual(loadPersistedSettings(), saved);
     savePersistedSettings(loadPersistedSettings());

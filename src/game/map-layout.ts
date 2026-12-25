@@ -25,7 +25,9 @@ export type WalkableRamp = {
   endY: number;
   axis: "x" | "z";
   material?: WalkableSurfaceMaterial;
-  /** Draw colour of the ramp wedge (MapCollisionGeometry); default greybox tan. */
+  /** What it is drawn as, like the block it leads up to; default "wall". */
+  look?: BlockingVolumeMaterial;
+  /** Only for exceptions from the colour of its look. */
   color?: string;
 };
 

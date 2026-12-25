@@ -34,16 +34,22 @@ and the arms as the first frame of its idle clip holds them.
 it and puts the camera on its eye (`placeEye`, `roll`). `GameplayRuntime` leaves clips,
 head and torso turns out while `posing` is true and plays the steps `takeFootstep` reports.
 
-- Empty hands (`armed`) stay with the clips, but for a move over a block or at a wall. Body
-  and eye go over in 0.2 s, both ways, and what is left of the clips' legs in that time is
+- During play the motion has the body, with a gun and with empty hands. The clips have it only
+  outside play and in the menu. Body and eye go over in 0.2 s, both ways, and what is left of the clips' legs in that time is
   kept over the ground (`keepFeetUp`, `foot-floor.ts`), low in a slide too. A foot that one of
   the two poses has in the ground of its own (a clip, or the motion looking down) stays there
   by that pose's share, or the knee would kick in one frame.
+- Empty hands: `empty` goes 0 to 1 in 0.12 s half time, and the wrists go from the gun to their
+  new place by `Parkour.keepHands`, at most about 10 cm a frame, in the middle of any move too.
+  Over a block the free arms are the base and the hand plans of `parkour.ts` lie over them.
+- The gun points where it shoots in every run: its sway is a push up, down, to and fro
+  (`gunStep`), never a turn. It leaves the aim only for a wall in front of the muzzle, a reload,
+  an inspect and a switch; a shot brings it down from a wall in about 0.07 s.
 - Out of a slide over a block the tilt goes in 0.2 s, but the dip in 0.05 s (`slideDip`): any
   longer and the eye goes through the top edge of the cover.
 - A peek only goes as far as the eye has room (`scene/runtime/peek-room.ts`): 14 cm stay
   free to every wall, in every frame, and more when the picture is so wide that its near corners
-  reach further (`eyeRoomFor`). The eased lean itself is held there, so eye, head and
+  reach further (`eyeRoomFor`; behind the shoulder they do sooner). The eased lean itself is held there, so eye, head and
   gun agree. The player's way over the next 0.2 s is worked out from his speed, the keys and
   the turn of the mouse, round the boxes he runs into, and the peek comes in on that way
   (`leftSoon`, and in even steps `leftNow`). So it is in at a corner, and at a cover's top the
@@ -57,9 +63,18 @@ head and torso turns out while `posing` is true and plays the steps `takeFootste
 - The keys are eased in every frame (`stepKeys`), also while the clips have the body, and the
   eye's peek, tilt and crouch come from there both ways. A peek held over a block or let go
   on landing goes on as anywhere else.
-- From third to first person the gun is held where the eye will be until the body is under
-  the camera (`gunHolder`): held on the camera, still on its way, it was behind the hands.
-- With the setting on Classic nothing of this runs.
+- V moves the camera and nothing else at once. Body and gun hang from the eye (`ownEye` in
+  `player-motion.ts`), never from the camera, which is still on its way. The body goes under the
+  eye with the same share as the picture changes (`bodyUnderEye`), and what the motion does
+  differently for his own eyes comes in over 0.07 s half time (`ownView`).
+- The two views hold the gun in different places. `ViewChange` (`scene/runtime/view-change.ts`)
+  takes it from one to the other in 0.24 s or more, seen from the player, and lets the elbows
+  follow only as fast as an arm turns. With the sight up it stands exactly where the sight needs
+  it. The arms are solved after it, so hands on the gun stay on it and a hand on an edge on that.
+- The camera comes into the head through the neck. What it has not passed yet sinks out of the
+  picture (`arrive` in `fp-body.ts`); gun and hands are ahead of the eye and stay whole.
+- With the setting on Classic nothing of this runs. Only the arms of `free-arms.ts` lie over the
+  clips that hold a rifle which is not there (`scene/runtime/classic-arms.ts`).
 
 ## Setting up
 
@@ -85,14 +100,16 @@ const easing = new StanceEasing();
 | `verticalSpeed` | m/s, + up | As the controller has it; the last value in the air sets how deep the knees bend |
 | `grounded` | | Under 0.05 s off the ground is a step down, unless `verticalSpeed` is over 2 |
 | `sliding` | | True only while the game's slide moves the player |
+| `grade` | rise per metre | Optional, for a slide: how the ground rises along the way, downhill less than 0 |
 | `crouch` | 0..1, eased | 1 crouched, and 1 during a slide |
 | `lean` | -1..1, eased | -1 left, 1 right |
-| `sprint` | 0..1, eased | Gun carried across the body and the sprint's steps |
+| `sprint` | 0..1, eased | The sprint's steps; the gun stays at the shoulder and on the aim, a little lower |
 | `aim` | 0..1, eased | Down the sights |
 | `aimPitch` | radians, + up | |
 | `aimYaw` | radians in the world, + left | Any range; it may wrap |
-| `firstPerson` | | The player's own body: less bounce and a smaller landing dip |
+| `firstPerson` | 0..1, eased | The player's own body: less bounce, a smaller landing dip, and the slide as his own eyes need it; without it a slide has the long leg, and with empty hands he lies back |
 | `pistol` | 0..1, eased | 1 a gun held in the pistol stance, between the two while the guns change |
+| `empty` | 0..1, eased | 1 nothing in the hands: square stance, free arms, and `sprint` is the run flat out (`DASH`) |
 
 **Easing.** Feed the four eased values from `StanceEasing`: `step(keys, dt)` with targets
 (crouch, sprint and aim 0 or 1, lean -1, 0 or 1), then read `crouch`, `lean`, `sprint` and
@@ -103,7 +120,7 @@ the body keeps to it in every frame, also while one motion goes over to another.
 
 **From `AnimationInput`** (phase 2 blueprint): the velocities, `verticalSpeed`, `grounded`,
 `aimYaw`, `aimPitch` and `slide.active` fit as they are (`slide.active` only without the
-`recover` phase). `firstPerson` is on from 0.5. The eased ones come from `StanceEasing`.
+`recover` phase). The eased ones come from `StanceEasing`.
 
 ## Frames of reference
 
@@ -115,8 +132,8 @@ the body keeps to it in every frame, also while one motion goes over to another.
 - The height of the parent is the player's height, in the air too.
 - The first-person eye is the head the others see: `body.head` (body frame) less 0.085 m,
   `right = -head.x`. It includes crouch, peek, slide and landing. Do not add the camera's own
-  landing dip, slide drop or peek offset on top. Down in a slide it is at 0.71 m, where the
-  game's camera is now at 0.81.
+  landing dip, slide drop or peek offset on top. In first person it is at 0.71 m down in a slide,
+  where the game's camera is now at 0.81; seen from outside with empty hands the head is lower.
 
 ## Call order
 
@@ -144,6 +161,13 @@ The motion owns hips, spine, neck and head.
   the spot to the hips alone. The old chest untwist and head counter-turn (`pistolTwist`)
   must be off.
 - No other lean, look or peek rotation on the spine: `lean` and `aimPitch` are in the pose.
+- A change of the way in the air leans the whole body into it, with a gun too (`AIR_BANK`, at
+  most `MOST_AIR_BANK`; half on the chest with a pistol). `airLean` is its part to the left;
+  `PlayerMotion` rolls the view with it by less than a degree. It comes from the velocity alone,
+  and is left out while a parkour pose is on: walls and edges have poses of their own.
+- `ParkourCue.thrown` is the push off a ledge (0-1, a short pulse): one knee up, the other leg
+  straight behind, empty arms thrown up (`throwArms`). A held gun only sinks and comes back
+  (`GUN_HEAVE`, in `PlayerMotion.gunStep`): its barrel stays on the aim.
 - Recoil belongs on the gun and the arms.
 
 ## Reset
@@ -187,7 +211,8 @@ Chrome on the owner's PC. No objects are made per frame. With the arms and all, 
 | `stances.ts`, `turn-steps.ts` | Where the feet stand; stepping round on the spot |
 | `air.ts`, `slide.ts` | Jump, fall and landing; the slide |
 | `upper-body.ts` | Aim, peek and gun |
-| `pose-blend.ts` | Carries the body from one motion to the next |
+| `free-arms.ts` | The arms and fingers of empty hands, as joint angles from the chest; `DASH_SEEN` is the swing before the player's own eyes |
+| `pose-blend.ts` | Carries the body from one motion to the next; `slower` stretches the way out of a low slide |
 | `relaxed-stand.ts` | At ease with empty hands (range dummies) |
 | `stance-easing.ts`, `ease.ts` | Easing of the keys; springs |
 | `foot-floor.ts` | Lifts a foot out of the floor after another pose was laid over this one |

@@ -9,6 +9,9 @@ export type MaxPixelRatio = 1 | 1.5 | 2;
 export type ShadowQuality = "low" | "high";
 /** Whether Play opens fullscreen. */
 export type WindowMode = "windowed" | "fullscreen";
+
+/** The shape of the 3D picture; all but "screen" are stretched over the window (settings/view-size.ts). */
+export type PictureShape = "screen" | "16:10" | "4:3" | "5:4";
 /**
  * "range" is the range map with the default spawn; "bots", "drones" and
  * "lab" are the same map (with the playground) spawning in that area.
@@ -249,7 +252,11 @@ export type GameSettings = {
   keybinds: ControlBindings;
   crouchMode: CrouchMode;
   characterMotion: CharacterMotion;
+  /** A thin ring where a bullet went past a target it did not hit. */
+  missRing: boolean;
+  /** Up and down, in degrees; the settings show it from side to side (settings/view-size.ts). */
   fov: number;
+  pictureShape: PictureShape;
   weaponAlignment: WeaponAlignmentOffset;
   crosshair: CrosshairSettings;
   sight: SightSettings;

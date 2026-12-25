@@ -1,3 +1,4 @@
+import { BULLET_INSTANT_METRES } from "../scene/scene-constants";
 import { TARGET_RULES } from "../target-health";
 import { LOWER_MS } from "../weapons/ads";
 import { getWeapon, hitsToKill, WEAPON_IDS, type WeaponDefinition, type WeaponId } from "../weapons/catalog";
@@ -14,6 +15,7 @@ import {
   recoilAt,
   reloadDurationMs,
 } from "../weapons/gun-rules";
+import { IRON_SIGHTS } from "../weapons/iron-sights";
 import { RECOIL_KICK_OMEGA } from "../weapons/recoil-spring";
 import { jog } from "./movement-values";
 import { isStep, lastShotOf, ownShape, type PathShape, plainPath, settles, shapedPath } from "./recoil-shapes";
@@ -150,6 +152,8 @@ function gunGroups(id: WeaponId): TunedGroup[] {
       gun.adsZoom = gun.adsZoom.map((old, index) => (index === step ? value : old));
     },
   });
+
+  const irons = IRON_SIGHTS[id].view;
 
   const pelletGun = gun.pellets !== undefined;
   /** At the first shot. Not `hipRingAt`: that one never goes below where the ring closes to, which is measured by this. */
@@ -421,6 +425,7 @@ function gunGroups(id: WeaponId): TunedGroup[] {
             }),
           ]),
         AIM_SPEED_VALUES[family],
+        BULLET_SPEED_VALUES[family],
         zoom(0, {
           field: "zoom",
           name: gun.adsZoom.length > 1 ? "Zoom, first step" : "Zoom", hint: "How many times larger everything is down the sight.",
@@ -432,6 +437,21 @@ function gunGroups(id: WeaponId): TunedGroup[] {
             name: "Zoom, second step", hint: "With the mouse wheel.",
             unit: "x", min: 1, max: 12, step: 0.05,
           })]
+          : []),
+        ...(irons
+          ? [{
+            key: key("ironZoom"),
+            name: "Zoom, iron sights", hint: "For this gun without its optic.",
+            unit: "x", min: 1, max: 12, step: 0.05,
+            code: {
+              at: `src/game/weapons/iron-sights.ts: IRON_SIGHTS, ${id}, view.adsZoom`,
+              text: () => `adsZoom: ${written(irons.adsZoom)}`,
+            },
+            get: () => irons.adsZoom[0],
+            set: (value: number) => {
+              irons.adsZoom = [value];
+            },
+          }]
           : []),
       ],
     },
@@ -499,6 +519,24 @@ const AIM_SPEED_VALUES: Record<GunFamily, TunedValue> = {
   far: aimSpeedValue("far"),
 };
 
+const bulletSpeedValue = (family: GunFamily): TunedValue => ({
+  key: `bulletSpeed.${family}`,
+  name: `Bullet speed, all ${FAMILY_NAMES[family]} guns`,
+  hint: "How fast a bullet flies after its first 5 m, which take no time. Slower needs more lead on a runner.",
+  unit: "m/s", min: 150, max: 2000, step: 10,
+  live: () => `${Math.round((40 - BULLET_INSTANT_METRES) / families[family].bulletSpeed * 1000)} ms to 40 m`,
+  code: { at: `${RULES_FILE}: GUN_FAMILIES.${family}.bulletSpeed`, text: () => `bulletSpeed: ${families[family].bulletSpeed}` },
+  get: () => families[family].bulletSpeed,
+  set: (value) => {
+    families[family].bulletSpeed = value;
+  },
+});
+const BULLET_SPEED_VALUES: Record<GunFamily, TunedValue> = {
+  close: bulletSpeedValue("close"),
+  middle: bulletSpeedValue("middle"),
+  far: bulletSpeedValue("far"),
+};
+
 const groups = WEAPON_IDS.flatMap(gunGroups);
 /** Every gun's own climb, so many times as strong. */
 const climbTimes = (factor: number) => Object.fromEntries(WEAPON_IDS.map((id) => [`${id}.up`, ownShape(id).up * factor]));
@@ -506,7 +544,7 @@ const climbTimes = (factor: number) => Object.fromEntries(WEAPON_IDS.map((id) =>
 export const GUNS_TAB: TuningTab = {
   id: "guns",
   name: "Guns",
-  sources: [...WEAPON_IDS.map(getWeapon), GUN_FAMILIES, TARGET_RULES, shapes, pelletShape],
+  sources: [...WEAPON_IDS.map(getWeapon), ...WEAPON_IDS.map((id) => IRON_SIGHTS[id]), GUN_FAMILIES, TARGET_RULES, shapes, pelletShape],
   groups,
   presets: [
     {

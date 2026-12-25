@@ -1,5 +1,6 @@
 import type { MovementView } from "../../../sim/movement/movement-sim";
 import type { EventList } from "../../../sim/movement/state";
+import { MOVE } from "../../../sim/movement/tuning";
 
 /** What the last moves came to, for the lab's readout. */
 export type LabReadout = {
@@ -9,11 +10,20 @@ export type LabReadout = {
   bounce: { quality: number; lateS: number; high: boolean } | null;
   /** Along the ground, also over a drop in the middle. */
   slide: { metres: number; pushed: boolean } | null;
+  /** How far round a fresh key turned him, and how long after he left the ground. */
+  turn: { degrees: number; afterS: number } | null;
+  /** The throw off a ledge: its speed, or how much too early (over 0) or too late (under 0) the jump came. */
+  ledge: { speed: number } | { missedS: number } | null;
 };
+
+export const NO_READOUT: LabReadout = { jump: null, bounce: null, slide: null, turn: null, ledge: null };
+
+/** A jump this long after he stands on the top was meant for the throw. */
+const LEDGE_LATE_S = 0.35;
 
 /** Reads jumps, bounces and slides out of the movement's events, once per frame. */
 export class LabMeter {
-  readout: LabReadout = { jump: null, bounce: null, slide: null };
+  readout: LabReadout = NO_READOUT;
   private takeOffY = NaN;
   private topY = 0;
   private jumpX = 0;
@@ -22,10 +32,12 @@ export class LabMeter {
   private slideX = NaN;
   private slideZ = 0;
   private pushed = false;
+  /** When he came onto a ledge without a throw. */
+  private ledgeAt = NaN;
 
   /** Forgets a jump or slide that is under way (a teleport). */
   drop() {
-    this.takeOffY = this.slideX = NaN;
+    this.takeOffY = this.slideX = this.ledgeAt = NaN;
   }
 
   /** A new readout, or null when nothing ended in this frame. */
@@ -42,6 +54,20 @@ export class LabMeter {
           this.jumpX = event.x;
           this.jumpZ = event.z;
           this.bounces = 0;
+          if (event.boosted) this.readout = { ...this.readout, ledge: { speed: event.speed } };
+          else if (event.t - this.ledgeAt < LEDGE_LATE_S) this.readout = { ...this.readout, ledge: { missedS: this.ledgeAt - event.t } };
+          this.ledgeAt = NaN;
+          break;
+        case "overEnded":
+          if (event.height < MOVE.ledgeFrom || MOVE.ledgeBoost <= 0) break;
+          this.ledgeAt = event.t;
+          if (event.late > MOVE.ledgeS) {
+            this.readout = { ...this.readout, ledge: { missedS: event.late - MOVE.ledgeS } };
+            this.ledgeAt = NaN;
+          }
+          break;
+        case "airTurned":
+          this.readout = { ...this.readout, turn: { degrees: event.turned, afterS: event.late } };
           break;
         case "landed":
           if (!Number.isNaN(this.takeOffY)) {

@@ -5,8 +5,8 @@
  */
 import { TARGET_RULES } from '../target-health';
 import { DEFAULT_FINISH_ID, type FinishId } from './finishes/catalog';
-import { damageAt, GUN_RULES, type GunRules } from './gun-rules';
-import { IRON_SIGHTS, IRONS_ONLY } from './iron-sights';
+import { damageAt, GUN_FAMILIES, GUN_RULES, type GunRules } from './gun-rules';
+import type { WeaponSights } from './sight-choice';
 
 export type WeaponId =
   | 'wren'
@@ -38,7 +38,8 @@ type WeaponLook = {
   /**
    * ADS zoom over the player's own hip field of view (weapons/ads.ts); the
    * mouse wheel steps through every entry. 2 and up is a scope, and its zoom is
-   * what the scope says.
+   * what the scope says. A gun on its irons may have another view: ask
+   * `getSightView` (sight-choice.ts), which goes for `adsGunFov` too.
    */
   adsZoom: number[];
   /**
@@ -170,13 +171,7 @@ const LOOKS: WeaponLook[] = [
   },
 ];
 
-/** With `?irons` a gun that wears a scope has the view of its iron sights. */
-function ironLook(id: WeaponId): Partial<WeaponLook> {
-  const view = IRONS_ONLY ? IRON_SIGHTS[id].view : undefined;
-  return view ? { adsZoom: [view.zoom], adsGunFov: view.gunFov } : {};
-}
-
-const WEAPONS: WeaponDefinition[] = LOOKS.map((look) => ({ ...look, ...ironLook(look.id), ...GUN_RULES[look.id] }));
+const WEAPONS: WeaponDefinition[] = LOOKS.map((look) => ({ ...look, ...GUN_RULES[look.id] }));
 
 export const WEAPON_CATALOG: Readonly<Record<WeaponId, WeaponDefinition>> =
   Object.fromEntries(WEAPONS.map((weapon) => [weapon.id, weapon])) as Record<
@@ -208,6 +203,8 @@ export type WeaponLoadout = {
   sidearm: WeaponId;
   /** Chosen finish per gun; a gun that is not listed has the factory look. */
   finishes?: WeaponFinishes;
+  /** Chosen sight per gun; a gun that is not listed wears its optic, if it has one. */
+  sights?: WeaponSights;
 };
 
 export type WeaponFinishes = Partial<Record<WeaponId, FinishId>>;
@@ -239,6 +236,11 @@ export function isWeaponId(value: unknown): value is WeaponId {
 
 export function getWeapon(id: WeaponId): WeaponDefinition {
   return WEAPON_CATALOG[id];
+}
+
+/** Metres a second, for a bullet fired now. */
+export function getBulletSpeed(id: WeaponId): number {
+  return GUN_FAMILIES[WEAPON_CATALOG[id].family].bulletSpeed;
 }
 
 /** Damage for one bullet (or pellet) at a distance and hit zone. */

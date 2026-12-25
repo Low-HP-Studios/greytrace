@@ -11,6 +11,13 @@ const { createArmChain, solveArmIK } = await loadModule("/src/game/scene/runtime
 const { createGunHandTargets } = await loadModule("/src/game/scene/runtime/weapon-stance.ts");
 const { MovementSim } = await loadModule("/src/sim/movement/movement-sim.ts");
 const { getLabStation, LAB_WORLD } = await loadModule("/src/sim/movement/lab.ts");
+const { createMoveWorld } = await loadModule("/src/sim/movement/world.ts");
+/** A wall on the left (its face at x = 0) and one ahead (z = 0). */
+const CORNER = createMoveWorld({
+  blockingVolumes: [{ center: [-0.5, 2, 5], size: [1, 4, 12] }, { center: [5, 2, -0.5], size: [12, 4, 1] }]
+    .map((volume) => ({ ...volume, noClimb: true })),
+  walkableSurfaces: [], collisionCircles: [], bounds: { minX: -20, maxX: 20, minZ: -20, maxZ: 20 },
+});
 const { LabPilot } = await loadModule("/src/sim/movement/lab-run.ts");
 
 /** Two arms on a trunk, hanging, 0.48 m from shoulder to wrist. */
@@ -200,6 +207,83 @@ describe("parkour body and hand", () => {
     }
   });
 
+  test("a hand that goes from the gun to hanging turns on the whole way, not at its end", () => {
+    const { skeleton, pose } = createArms();
+    const parkour = new Parkour();
+    const sim = new MovementSim(LAB_WORLD);
+    sim.reset(0, 0, 0, 0);
+    const view = sim.advance(1000, 0);
+    const gun = {};
+    const last = new THREE.Quaternion();
+    const turn = new THREE.Quaternion();
+    const hanging = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 1.6);
+    let most = 0;
+    for (let frame = 0; frame < 24; frame += 1) {
+      const armed = frame < 4;
+      parkour.step(view, new THREE.Vector3(), 0, 0, 0, false, 1 / 60);
+      pose({ x: 0, y: 0, z: 0 }, 0);
+      const goal = armed ? new THREE.Vector3(0.1, 1.2, -0.35) : new THREE.Vector3(0.2, 0.95, 0);
+      solveArmIK(skeleton.right, goal, armed ? new THREE.Quaternion() : hanging, new THREE.Vector3(0, -1, 0), 1, 0);
+      parkour.keepHands(skeleton, armed ? gun : null, null);
+      turn.setFromRotationMatrix(skeleton.right.hand.matrixWorld);
+      if (frame > 0) most = Math.max(most, turn.angleTo(last));
+      last.copy(turn);
+    }
+    assert.ok(last.angleTo(hanging) < 0.01);
+    assert.ok(most < 0.5, `${most} rad in one frame`);
+  });
+
+  test("V in the middle of an empty hand's way to the gun does not throw the hand", () => {
+    const spot = new THREE.Vector3();
+    for (const own of [true, false]) {
+      for (const flipAt of [1, 3, 6]) {
+        const { skeleton, pose } = createArms();
+        const parkour = new Parkour();
+        const sim = new MovementSim(LAB_WORLD);
+        sim.reset(0, 0, 0, 0);
+        const view = sim.advance(1000, 0);
+        const last = new THREE.Vector3();
+        const eye = new THREE.Vector3();
+        for (let frame = 0; frame < 24; frame += 1) {
+          const armed = frame >= 4;
+          parkour.step(view, new THREE.Vector3(), 0, 0, 0, false, 1 / 60);
+          pose({ x: 0, y: 0, z: 0 }, 0);
+          // Hanging beside him, then in front of the chest; the eye bobs a little.
+          const goal = armed ? new THREE.Vector3(0.12, 1.15, -0.15) : new THREE.Vector3(0.2, 0.95, 0);
+          solveArmIK(skeleton.right, goal, new THREE.Quaternion(), new THREE.Vector3(0, -1, 0), 1, 0);
+          const firstPerson = frame >= 4 + flipAt ? own : !own;
+          parkour.keepHands(skeleton, armed ? eye : null, firstPerson ? eye.set(0, 1.62, 0.1) : null);
+          spot.setFromMatrixPosition(skeleton.right.hand.matrixWorld);
+          if (frame > 0) assert.ok(spot.distanceTo(last) < 0.13, `V after ${flipAt} frames: ${spot.distanceTo(last)} m in frame ${frame}`);
+          last.copy(spot);
+        }
+        assert.ok(spot.distanceTo(new THREE.Vector3(0.12, 1.15, -0.15)) < 0.01);
+      }
+    }
+  });
+
+  test("a throw off a ledge shows as one soft push in the body, a plain way over does not", () => {
+    for (const hz of RATES) {
+      let most = 0;
+      let last = 0;
+      let pushes = 0;
+      let throws = 0;
+      let since = 0;
+      play("L1", hz, (view, { cue }) => {
+        if (view.thrownS < since) throws += 1;
+        since = view.thrownS;
+        assert.ok(Math.abs(cue.thrown - last) < 0.5 * (60 / hz) + 0.1, `${cue.thrown - last} in one frame at ${hz} fps`);
+        if (last < 0.3 && cue.thrown >= 0.3) pushes += 1;
+        last = cue.thrown;
+        most = Math.max(most, last);
+      });
+      assert.equal(throws, 1);
+      assert.equal(pushes, 1);
+      assert.ok(most > 0.6 && last < 0.01, `${most} ${last}`);
+    }
+    play("O4", 60, (_, { cue }) => assert.equal(cue.thrown, 0));
+  });
+
   test("low blocks are stepped over without a hand", () => {
     for (const id of ["O1", "O2"]) play(id, 60, (_, { hand }) => assert.equal(hand.phase, "none", id));
   });
@@ -214,5 +298,67 @@ describe("parkour body and hand", () => {
       assert.ok(Math.hypot(kick.x - wall.x, kick.z - wall.z) < 0.1);
     });
     assert.ok(kicks > 0);
+  });
+
+  test("between two walls of a corner the foot lets go of one before it goes to the other", () => {
+    let changes = 0;
+    for (const x of [0.6, 1.2]) for (const first of [0.17, 0.2, 0.3]) for (const every of [0.18, 0.26, 0.4]) for (const a of [false, true]) {
+      // A wall on the left (x = 0) and one ahead (z = 0), both 4 m high.
+      const sim = new MovementSim(CORNER);
+      sim.reset(x, 0, 4, 0);
+      sim.autopilot = new LabPilot((_, t) => ({ w: true, shift: true, a, yaw: 5, jump: t > first && (t - first) % every < 0.05 }), 2).fill;
+      const parkour = new Parkour();
+      const at = new THREE.Vector3();
+      let now = 1000;
+      let last = null;
+      sim.advance(now, 0);
+      for (let i = 0; i < 120; i += 1) {
+        now += 1000 / 60;
+        const view = sim.advance(now, 0);
+        at.set(view.x, view.y, view.z);
+        const off = Math.hypot(view.wall.x - at.x, view.wall.z - at.z);
+        assert.ok(!view.wall.touching || off < 0.5, `the wall is touched ${off.toFixed(2)} m away`);
+        parkour.step(view, at, 0, 0, 0, false, 1 / 60);
+        const { cue } = parkour;
+        const foot = { x: at.x - cue.footX, z: at.z - cue.footZ, y: at.y + cue.footY, yaw: cue.wallYaw, share: cue.wallFoot };
+        if (last && Math.abs(foot.yaw - last.yaw) > 1) changes += 1;
+        if (last && Math.min(last.share, foot.share) > 0.1) {
+          const step = foot.share * Math.hypot(foot.x - last.x, foot.y - last.y, foot.z - last.z);
+          assert.ok(step < 0.25, `${(step * 100).toFixed(0)} cm in one frame, x ${x}, first ${first}, every ${every}, a ${a}, frame ${i}`);
+          assert.ok(Math.abs(foot.yaw - last.yaw) < 0.5, `the foot changes the wall at a share of ${last.share}`);
+        }
+        last = foot;
+      }
+    }
+    assert.ok(changes > 0, "nobody went from one wall to the other");
+  });
+
+  test("from outside, a gun carried up a ledge takes the wrist round the shoulder, not through it", () => {
+    const { skeleton, pose } = createArms();
+    const at = new THREE.Vector3();
+    pose(at, 0);
+    const shoulder = new THREE.Vector3().setFromMatrixPosition(skeleton.right.upper.matrixWorld);
+    const parkour = new Parkour();
+    const gun = new THREE.Group();
+    const wrist = new THREE.Vector3();
+    parkour.step(new MovementSim(LAB_WORLD).advance(0, 0), at, 0, 0, 0, false, 1 / 60);
+    const run = (each) => {
+      for (let i = 0; i <= 40; i += 1) {
+        // From in front of the shoulder, past it at 1 cm, to under and behind it; the gun is held at the wrist.
+        gun.position.copy(shoulder).add(wrist.set(0.01, 0.05 - 0.004 * i, -0.09 + 0.0045 * i));
+        wrist.copy(gun.position);
+        each(parkour.clearShoulder(gun, skeleton.right, wrist), i);
+      }
+    };
+    parkour.cue.gunUp = parkour.cue.tuck = parkour.cue.climb = 0;
+    run((moved) => assert.equal(moved, false, "outside of a move the gun stays where it is"));
+    parkour.cue.tuck = 1;
+    let last = null;
+    run(() => {
+      const from = gun.position.clone().sub(shoulder);
+      assert.ok(from.length() > 0.09, `${from.length()} m from the joint`);
+      if (last) assert.ok(from.distanceTo(last) < 0.02 && from.angleTo(last) < 0.2);
+      last = from;
+    });
   });
 });

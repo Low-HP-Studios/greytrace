@@ -11,10 +11,12 @@ import type { WeaponId } from "../weapons/catalog";
  *   - `list()`: targets with id, position, hp, disabled.
  *   - `partCenter(id, part)`: world centre [x, y, z] of a part's hitbox.
  *   - `ray(origin, dir)`: the pure target hit test (no world, no damage).
- *   - `fire(origin, aimPoint, weaponId)`: queues a real shot through the
+ *   - `fire(origin, aimPoint, weaponId, agoMs?)`: queues a real shot through the
  *     gameplay shot path (world occlusion, damage, HP, kill, hit marker) from
- *     `origin`, which is also the damage-range origin; the result lands in
- *     `log` on the next frame.
+ *     `origin`, which is also the damage-range origin; the result comes to
+ *     `log` when the bullet lands.
+ *   - `instant`: set to true, bullets land in the frame of their shot, for
+ *     tests that are not about their flight.
  *   - `motion(id, { clip?, strafe?, speed? } | null)`: plays a target clip
  *     (e.g. `rifleJogLeft`) and strafes the target sideways for moving tests.
  *   - `compare(id, from, samples)`: shoots a grid of rays from `from` over the
@@ -39,6 +41,8 @@ export type HitboxDebugShot = {
   origin: THREE.Vector3;
   direction: THREE.Vector3;
   weaponId: WeaponId;
+  /** Fired this long before the end of its frame, as a real click is. */
+  agoMs?: number;
   /**
    * Aim resolved on the frame the shot fires (moving targets): the centre of
    * `part` on `target` plus `offset`; the origin is that point minus `from`.

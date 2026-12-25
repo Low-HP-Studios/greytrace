@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { smoothstep } from "./ease";
+import { throwArms } from "./free-arms";
 import { footDepth, type HumanBody } from "./human-body";
 import type { FootPose, HumanPose } from "./human-pose";
 
 /**
- * What the trunk and the legs do over low cover, up a ledge and at a wall. It is
+ * What the trunk and the legs do over low cover, up a ledge, off it and at a wall. It is
  * laid over the finished pose by eased shares, so it comes in and goes out from
  * whatever the body is doing. The caller works the shares out from the real block
  * (scene/runtime/parkour.ts); the left hand on the edge is solved there too.
@@ -31,22 +32,29 @@ export type ParkourCue = {
   footX: number;
   footY: number;
   footZ: number;
-  /** Into the wall (yaw), its distance from the middle of the body, and 0-1: leaning away from it. */
+  /** Into the wall the feet are on (yaw), and its distance from the middle of the body. */
   wallYaw: number;
   wallGap: number;
+  /** Out of the wall he leans off, a unit vector (shorter while it turns to another wall), and 0-1: leaning. */
+  awayX: number;
+  awayZ: number;
   away: number;
   /** 0-1: the muzzle is up beside the shoulder, out of the way of the block. */
   gunUp: number;
+  /** 0-1: he throws himself off a ledge: the leg on it drives out straight, the other knee and the arms go ahead. */
+  thrown: number;
 };
 
 export const createParkourCue = (): ParkourCue => ({
   tuck: 0, onto: 0, drop: 0, wayX: 0, wayZ: 1, ahead: 0, above: 0, climb: 0, stride: 0,
-  wallFoot: 0, foot: 0, footX: 0, footY: 0, footZ: 0, wallYaw: 0, wallGap: 1, away: 0, gunUp: 0,
+  wallFoot: 0, foot: 0, footX: 0, footY: 0, footZ: 0, wallYaw: 0, wallGap: 1, awayX: 0, awayZ: 0, away: 0, gunUp: 0, thrown: 0,
 });
 
 const DEG = Math.PI / 180;
 const { clamp, lerp } = THREE.MathUtils;
 
+/** The gun is heaved along: down and in to him at the push (metres). The barrel stays on the aim. */
+export const GUN_HEAVE = { down: 0.045, back: 0.03 };
 /** Over an edge the chest goes ahead of the hips and down on the side of the planted hand. */
 const TUCK = { hips: 20 * DEG, chest: 44 * DEG, side: 29 * DEG, reach: 14 * DEG };
 /** A lower body than this many metres is all of it. */
@@ -90,17 +98,24 @@ const SOLE_GAP = 0.1;
 const STEP_OUT = 0.13;
 const AWAY = { hips: 10 * DEG, chest: 23 * DEG };
 
+/** Off a ledge: the trunk goes with it, and the legs as above. */
+const THROWN = { hips: 13 * DEG, chest: 15 * DEG, up: 0.03 };
+const THROWN_LEGS: readonly [LegPlace, LegPlace] = [
+  { along: 0.36, up: 0.42, pitch: 14 * DEG },
+  { along: -0.62, up: -0.04, pitch: 68 * DEG },
+];
+
 const GUN_UP = { front: -58 * DEG, yaw: -6 * DEG, down: 0.05, back: 0.03 };
 
 /** Hips and chest; before `body.placeTrunk`. */
-function trunk(body: HumanBody, pose: HumanPose, cue: ParkourCue, pistol: number, firstPerson: boolean): void {
-  const { tuck, drop, climb, away, wallYaw, wayX, wayZ, gunUp } = cue;
+function trunk(body: HumanBody, pose: HumanPose, cue: ParkourCue, pistol: number, firstPerson: number): void {
+  const { tuck, drop, climb, away, awayX, awayZ, wayX, wayZ, gunUp, thrown } = cue;
   const { hips, chest, gun } = pose;
   body.placeTrunk(pose);
   const stood = body.head.y;
   const low = tuck * smoothstep(drop / FULL_DROP);
   // Under his own eyes the shoulders stay up with the gun, which hangs from the view.
-  const fold = lerp(1, 0.6, pistol) * (firstPerson ? 0.4 : 1);
+  const fold = lerp(1, 0.6, pistol) * lerp(1, 0.4, firstPerson);
   hips.side += TUCK.hips * low * wayX;
   hips.front += TUCK.hips * low * wayZ;
   chest.side += (TUCK.chest * wayX * fold + TUCK.side) * low;
@@ -109,12 +124,22 @@ function trunk(body: HumanBody, pose: HumanPose, cue: ParkourCue, pistol: number
   chest.yaw += TUCK.reach * low * fold * clamp(-cue.ahead / 0.5, -1, 1);
   const lean = Math.max(away, climb * 0.35);
   if (lean > 0) {
-    const x = -Math.sin(wallYaw) * lean;
-    const z = -Math.cos(wallYaw) * lean;
+    const x = awayX * lean;
+    const z = awayZ * lean;
     hips.side += AWAY.hips * x;
     hips.front += AWAY.hips * z;
     chest.side += AWAY.chest * x * fold;
     chest.front += AWAY.chest * z * fold;
+  }
+  if (thrown > 0) {
+    hips.side += THROWN.hips * thrown * wayX;
+    hips.front += THROWN.hips * thrown * wayZ;
+    chest.side += THROWN.chest * thrown * wayX * lerp(1, 0.5, pistol);
+    chest.front += THROWN.chest * thrown * wayZ * lerp(1, 0.5, pistol);
+    pose.hipHeight += THROWN.up * thrown;
+    throwArms(pose, thrown, firstPerson);
+    gun.pocket[1] -= GUN_HEAVE.down * thrown;
+    gun.pocket[2] -= GUN_HEAVE.back * thrown;
   }
   if (gunUp > 0) {
     gun.turn.front = lerp(gun.turn.front, GUN_UP.front, gunUp);
@@ -171,6 +196,16 @@ function overEdge(body: HumanBody, i: number, cue: ParkourCue, foot: FootPose): 
     turn + leg.side * 6 * DEG, pitch, turn + leg.side * KNEE_OUT);
 }
 
+function offLedge(body: HumanBody, i: number, cue: ParkourCue, foot: FootPose): void {
+  const leg = body.legs[i];
+  const { wayX, wayZ, thrown } = cue;
+  const { along, up, pitch } = THROWN_LEGS[i === cue.foot ? 0 : 1];
+  const yaw = clamp(Math.atan2(wayX, wayZ), -1, 1);
+  const line = leg.side * 0.07;
+  mix(foot, thrown, body.hips.x + wayX * along + wayZ * line, footDepth(leg, pitch) + up,
+    body.hips.z + wayZ * along - wayX * line, yaw + leg.side * 5 * DEG, pitch, yaw + leg.side * 8 * DEG);
+}
+
 function onWall(body: HumanBody, i: number, share: number, cue: ParkourCue, foot: FootPose, x: number, y: number, z: number, off: number): void {
   const leg = body.legs[i];
   const sin = Math.sin(cue.wallYaw);
@@ -182,9 +217,9 @@ function onWall(body: HumanBody, i: number, share: number, cue: ParkourCue, foot
 }
 
 /** Lays the move over `pose`, before it goes on the bones. */
-export function applyParkour(body: HumanBody, pose: HumanPose, cue: ParkourCue, pistol: number, firstPerson: boolean): void {
+export function applyParkour(body: HumanBody, pose: HumanPose, cue: ParkourCue, pistol: number, firstPerson: number): void {
   body.kneesUp = Math.max(cue.tuck, cue.climb, cue.wallFoot);
-  if (cue.tuck + cue.climb + cue.wallFoot + cue.away + cue.gunUp + cue.drop < 1e-4) return;
+  if (cue.tuck + cue.climb + cue.wallFoot + cue.away + cue.gunUp + cue.drop + cue.thrown < 1e-4) return;
   trunk(body, pose, cue, pistol, firstPerson);
   body.placeTrunk(pose);
   for (let i = 0; i < 2; i += 1) {
@@ -203,5 +238,6 @@ export function applyParkour(body: HumanBody, pose: HumanPose, cue: ParkourCue, 
     }
     if (cue.wallFoot > 0 && i === cue.foot) onWall(body, i, cue.wallFoot, cue, foot, cue.footX, cue.footY, cue.footZ, 0);
     if (cue.tuck > 0) overEdge(body, i, cue, foot);
+    if (cue.thrown > 0) offLedge(body, i, cue, foot);
   }
 }

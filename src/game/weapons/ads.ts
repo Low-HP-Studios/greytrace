@@ -8,6 +8,8 @@
  * on screen is z times as large as from the hip, whatever the FOV setting.
  */
 
+import { DEFAULT_FOV } from "../settings/view-size";
+
 /** The way down, the same for every gun that does not name its own. */
 export const LOWER_MS = 160;
 
@@ -44,14 +46,34 @@ export function zoomAt(zoom: number, raised: number): number {
 }
 
 /**
+ * How much larger the gun is drawn from the hip than the camera would draw it,
+ * so that it keeps its size and place on the screen in every field of view the
+ * player chooses: as if he had left it at `DEFAULT_FOV`. `hipFov` is the live
+ * one; what a slide adds to it the gun goes along with, as ever. (It is smaller
+ * than chosen while play eases in from the menu.)
+ */
+export function hipGunScale(hipFov: number, chosenFov: number): number {
+  if (chosenFov === DEFAULT_FOV) return 1;
+  const slide = Math.max(0, hipFov - chosenFov);
+  return Math.tan((hipFov * DEG) / 2) / Math.tan(((DEFAULT_FOV + slide) * DEG) / 2);
+}
+
+/**
  * How much smaller or larger the held gun is drawn than the camera would draw
  * it. Its field of view goes from the hip's to the sight's own with the raise,
- * by its tangent; the zoom of the world does not touch it.
+ * by its tangent; the zoom of the world does not touch it. `fromHip` is what it
+ * is with the sight down (`hipGunScale`).
  */
-export function gunScale(cameraFov: number, liveZoom: number, gunFov: number, raised: number): number {
-  if (raised <= 0) return 1;
+export function gunScale(
+  cameraFov: number,
+  liveZoom: number,
+  gunFov: number,
+  raised: number,
+  fromHip = 1,
+): number {
+  if (raised <= 0) return fromHip;
   const camera = Math.tan((cameraFov * DEG) / 2);
-  const hip = camera * liveZoom;
+  const hip = (camera * liveZoom) / fromHip;
   return camera / (hip + (Math.tan((gunFov * DEG) / 2) - hip) * Math.min(1, raised));
 }
 

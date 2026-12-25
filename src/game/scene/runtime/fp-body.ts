@@ -1,8 +1,9 @@
 import * as THREE from "three";
+import { OutfitMeshes } from "../../suits/outfit-meshes";
 import { PlayerSuit } from "../../suits/player-suit";
 import { clothProgramKey, paintCloth } from "./cloth-paint";
 import { createGloveUniforms, type GloveUniforms } from "./gloves";
-import { BODY_VIEW_MODEL_VERTEX, viewModelScale } from "./view-model";
+import { bodyViewModelVertex, viewModelArms, viewModelDepth, viewModelScale } from "./view-model";
 
 /**
  * True first-person body: in first person the player's own character stays
@@ -59,10 +60,17 @@ const ARM_FADE_FAR = 0.5;
 // Push at full strength, in view widths (x tan of the depth): well past the
 // widest view edge.
 const ARM_PUSH = 2.5;
+
+// After V the camera comes into the head from behind, through the neck. What it has not passed
+// yet (nearer than the eye, over ARRIVE_SOFT metres) sinks out of the picture the same way:
+// whole, in the colour pass only. Hands and gun are ahead of the eye and stay.
+const ARRIVE_SOFT = 0.12;
 const UPPER_ARM_BONES = ["leftshoulder", "leftarm", "rightshoulder", "rightarm"];
 
 const HEAD_HIDE_ATTRIBUTE = "gtHeadHide";
 const UPPER_ARM_ATTRIBUTE = "gtUpperArm";
+/** 1 on the left arm, -1 on the right one, from the collarbone to the fingers. */
+const ARM_SIDE_ATTRIBUTE = "gtArmSide";
 const BODY_PROGRAM_KEY = "gt-fp-body";
 
 export type FirstPersonBody = {
@@ -85,6 +93,8 @@ export type FirstPersonBody = {
    * of the camera out of the view (colour pass only). Used while aiming.
    */
   armFade: { value: number };
+  /** After V into first person: x how far this goes (0-1), y how far the eye is ahead of the camera (metres). */
+  arrive: { value: THREE.Vector2 };
   /** The range suit and the colours of the gloves (suits/). */
   suit: PlayerSuit;
   /** Material state before the patch, restored by disposeFirstPersonBody. */
@@ -108,15 +118,17 @@ function findBone(root: THREE.Object3D, name: string): THREE.Bone | null {
 
 /** Per-vertex share of the skin weights that belongs to `bones`. */
 function ensureWeightAttribute(
-  mesh: THREE.SkinnedMesh,
+  geometry: THREE.BufferGeometry,
+  skeleton: THREE.Skeleton,
   attribute: string,
   bones: THREE.Bone[],
+  /** Their share counts as less than nothing. */
+  against: THREE.Bone[] = [],
 ): void {
-  const geometry = mesh.geometry;
   if (geometry.getAttribute(attribute)) return;
   const skinIndex = geometry.getAttribute("skinIndex");
   const skinWeight = geometry.getAttribute("skinWeight");
-  const wanted = mesh.skeleton.bones.map((bone) => bones.includes(bone));
+  const wanted = skeleton.bones.map((bone) => (bones.includes(bone) ? 1 : against.includes(bone) ? -1 : 0));
   const values = new Float32Array(geometry.getAttribute("position").count);
   if (skinIndex && skinWeight && wanted.some(Boolean)) {
     for (let i = 0; i < skinIndex.count; i++) {
@@ -125,7 +137,7 @@ function ensureWeightAttribute(
       for (let j = 0; j < 4; j++) {
         const weight = skinWeight.getComponent(i, j);
         total += weight;
-        if (wanted[skinIndex.getComponent(i, j)]) share += weight;
+        share += weight * wanted[skinIndex.getComponent(i, j)];
       }
       values[i] = total > 0 ? share / total : 0;
     }
@@ -139,17 +151,24 @@ function patchMaterial(material: THREE.Material, body: FirstPersonBody, gloves: 
     shader.uniforms.gtHeadHideAmount = body.headHide;
     shader.uniforms.gtHeadPivot = body.headPivot;
     shader.uniforms.gtArmFade = body.armFade;
+    shader.uniforms.gtArrive = body.arrive;
     shader.uniforms.gtViewModelScale = viewModelScale;
+    shader.uniforms.gtViewModelArms = viewModelArms;
+    shader.uniforms.gtViewModelDepth = viewModelDepth;
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
         `#include <common>
 attribute float ${HEAD_HIDE_ATTRIBUTE};
 attribute float ${UPPER_ARM_ATTRIBUTE};
+attribute float ${ARM_SIDE_ATTRIBUTE};
 uniform float gtHeadHideAmount;
 uniform vec3 gtHeadPivot;
 uniform float gtArmFade;
-uniform float gtViewModelScale;`,
+uniform vec2 gtArrive;
+uniform float gtViewModelScale;
+uniform vec2 gtViewModelArms;
+uniform float gtViewModelDepth;`,
       )
       .replace(
         "#include <skinning_vertex>",
@@ -167,7 +186,12 @@ if (gtArmFade > 0.0) {
     gl_Position = projectionMatrix * mvPosition;
   }
 }
-${BODY_VIEW_MODEL_VERTEX}`,
+if (gtArrive.x > 0.0) {
+  float gtDepth = max(-mvPosition.z, 0.05);
+  mvPosition.y -= gtArrive.x * (1.0 - smoothstep(gtArrive.y, gtArrive.y + ${ARRIVE_SOFT.toFixed(3)}, gtDepth)) * ${ARM_PUSH.toFixed(2)} * gtDepth;
+  gl_Position = projectionMatrix * mvPosition;
+}
+${bodyViewModelVertex(gloves !== null, ARM_SIDE_ATTRIBUTE)}`,
       );
     paintCloth(shader, suit, gloves);
   };
@@ -182,11 +206,27 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
     const bone = findBone(model, name);
     if (bone) upperArmBones.push(bone);
   }
+  const armOf = (side: string): THREE.Bone[] => {
+    const bones: THREE.Bone[] = [];
+    findBone(model, `${side}shoulder`)?.traverse((child) => {
+      if ((child as THREE.Bone).isBone) bones.push(child as THREE.Bone);
+    });
+    return bones;
+  };
+  const leftArm = armOf("left");
+  const rightArm = armOf("right");
+  // A hood or a neck cloth reaches down to the shoulders and is taken away whole, or it would hang before the eye.
+  const addMasks = (geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton, onHead = false) => {
+    ensureWeightAttribute(geometry, skeleton, HEAD_HIDE_ATTRIBUTE, onHead ? skeleton.bones : head ? [head] : []);
+    ensureWeightAttribute(geometry, skeleton, UPPER_ARM_ATTRIBUTE, upperArmBones);
+    ensureWeightAttribute(geometry, skeleton, ARM_SIDE_ATTRIBUTE, leftArm, rightArm);
+  };
+  const outfits = OutfitMeshes.addTo(model, addMasks);
+  if (!outfits) return null;
   const meshes: THREE.SkinnedMesh[] = [];
   model.traverse((child) => {
     if ((child as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(child as THREE.SkinnedMesh);
   });
-  if (meshes.length === 0) return null;
 
   const gloves = createGloveUniforms(meshes[0].skeleton);
   const body: FirstPersonBody = {
@@ -200,13 +240,13 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
     headHide: { value: 0 },
     headPivot: { value: new THREE.Vector3() },
     armFade: { value: 0 },
-    suit: new PlayerSuit(meshes, gloves),
+    arrive: { value: new THREE.Vector2() },
+    suit: new PlayerSuit(meshes, gloves, outfits),
     restore: [],
   };
   const seen = new Set<THREE.Material>();
   for (const mesh of meshes) {
-    ensureWeightAttribute(mesh, HEAD_HIDE_ATTRIBUTE, head ? [head] : []);
-    ensureWeightAttribute(mesh, UPPER_ARM_ATTRIBUTE, upperArmBones);
+    addMasks(mesh.geometry, mesh.skeleton);
     const materials = ([] as THREE.Material[]).concat(mesh.material);
     for (const material of materials) {
       if (!material || seen.has(material)) continue;
@@ -229,6 +269,7 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
 }
 
 export function disposeFirstPersonBody(body: FirstPersonBody): void {
+  body.suit.dispose();
   for (const entry of body.restore) {
     entry.material.onBeforeCompile = entry.onBeforeCompile;
     entry.material.customProgramCacheKey = entry.customProgramCacheKey;
@@ -238,19 +279,43 @@ export function disposeFirstPersonBody(body: FirstPersonBody): void {
   body.headHide.value = 0;
 }
 
+/** Behind the head by this much the camera sees all of it: the two ends of a fade (metres). */
+const HEAD_CLEAR = [0.35, 0.5] as const;
+
+/**
+ * How much of the head is hidden while V moves the camera. On the way in it goes early, or the
+ * camera would pass through the face. On the way out it is there as soon as the camera is behind it.
+ */
+export class HeadHide {
+  private last = 0;
+  private leaves = false;
+
+  /** `view`: 0 behind the shoulder to 1 in the eye; `ownEyes`: the picture is still the one for them; `eyeAhead`: the eye is this far ahead of the camera (metres). */
+  step(view: number, ownEyes: boolean, eyeAhead: number): number {
+    if (view !== this.last) this.leaves = view < this.last;
+    this.last = view;
+    const hidden = THREE.MathUtils.smoothstep(view, 0.2, 0.5);
+    return this.leaves && !ownEyes ? hidden * (1 - THREE.MathUtils.smoothstep(eyeAhead, HEAD_CLEAR[0], HEAD_CLEAR[1])) : hidden;
+  }
+}
+
 /**
  * Per-frame material state. `headHide` 0..1 collapses the head (colour pass
  * only); `armsVisible` false hides the arms (sniper scope overlay); `armFade`
- * 0..1 hides upper arm and shoulder skin near the camera (aiming).
+ * 0..1 hides upper arm and shoulder skin near the camera (aiming); `arriving` 0..1
+ * sinks what is between the camera and the eye, `eyeAhead` metres before it.
  */
 export function updateFirstPersonBodyMaterials(
   body: FirstPersonBody,
   headHide: number,
   armsVisible: boolean,
   armFade = 0,
+  arriving = 0,
+  eyeAhead = 0,
 ): void {
   body.headHide.value = THREE.MathUtils.clamp(headHide, 0, 1);
   body.armFade.value = THREE.MathUtils.clamp(armFade, 0, 1);
+  body.arrive.value.set(eyeAhead > 0 ? arriving : 0, eyeAhead);
   for (let i = 0; i < body.armMaterials.length; i++) {
     body.armMaterials[i].visible = armsVisible;
   }

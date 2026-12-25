@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { IRON_SIGHTS, type MarkOutline } from "../../weapons/iron-sights";
 import { getWeapon, type WeaponId } from "../../weapons/catalog";
 import { sightLook } from "./sight-look";
-import { viewModelScale } from "./view-model";
+import { VIEW_MODEL_DEPTH_VERTEX, viewModelDepth, viewModelScale } from "./view-model";
 
 /**
  * The bright mark of an iron sight: a flat plate on the front post and a dark
@@ -21,6 +21,7 @@ const pictureHeight = { value: 1080 };
 const VERTEX = /* glsl */ `
 attribute vec3 gtOut;
 uniform float gtViewModelScale;
+uniform float gtViewModelDepth;
 uniform float uHeight;
 uniform float uAimed;
 uniform float uSize;
@@ -29,6 +30,7 @@ void main() {
   vec4 seen = modelViewMatrix * vec4(position.xy * uSize, position.z, 1.0);
   gl_Position = projectionMatrix * seen;
   gl_Position.xy *= gtViewModelScale;
+  ${VIEW_MODEL_DEPTH_VERTEX}
   vCore = gtOut.z;
   // One metre on the plate, in half screen heights, against what it is while aiming.
   float size = projectionMatrix[1][1] * gtViewModelScale / gl_Position.w;
@@ -108,13 +110,14 @@ export function addSightMark(root: THREE.Object3D, id: WeaponId): THREE.Mesh | n
   if (!post || !rear) return null;
   const { marks, eyeRelief, view } = IRON_SIGHTS[id];
   const distance = post.position.z - rear.position.z + eyeRelief;
-  const gunFov = view?.gunFov ?? getWeapon(id).adsGunFov;
+  const gunFov = (view ?? getWeapon(id)).adsGunFov;
   const mark = new THREE.Mesh(
     markGeometry(marks, metresPerPixel(gunFov, distance)),
     new THREE.ShaderMaterial({
       name: "sight-mark",
       uniforms: {
         gtViewModelScale: viewModelScale,
+        gtViewModelDepth: viewModelDepth,
         uHeight: pictureHeight,
         uAimed: { value: 1 / (Math.tan((gunFov * Math.PI) / 360) * distance) },
         uColor: sightLook.color,

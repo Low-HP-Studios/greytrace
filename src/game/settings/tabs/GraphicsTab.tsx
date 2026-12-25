@@ -1,6 +1,6 @@
-import type { Dispatch, SetStateAction } from "react";
-import { MenuSection, SwitchRow } from "../../SettingsPanels";
-import { GameSettings, HudOverlayToggles } from "../../types";
+import { useRef, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { MenuSection, RangeField, SwitchRow } from "../../SettingsPanels";
+import { GameSettings, HudOverlayToggles, PictureShape } from "../../types";
 import { namedRefreshHz, useDisplayHz } from "../../scene/runtime/display-rate";
 import { PIXEL_RATIO_OPTIONS } from "../settings-constants";
 import {
@@ -12,6 +12,16 @@ import {
 } from "../graphics-presets";
 import { STATS_BAR_OPTIONS } from "../stats-bar-mode";
 import { TARGET_COLOR_OPTIONS } from "../target-colors";
+import { useWindowSize } from "../use-window-size";
+import {
+  DEFAULT_FOV,
+  FOV_ACROSS,
+  fovAcross,
+  fovFromAcross,
+  getDrawnSize,
+  getStretchedPicture,
+  type WindowSize,
+} from "../view-size";
 
 type GraphicsTabProps = {
   settings: GameSettings;
@@ -22,7 +32,7 @@ type GraphicsTabProps = {
 
 type ChoiceRowProps<T> = {
   label: string;
-  hint: string;
+  hint: ReactNode;
   value: T;
   options: ReadonlyArray<{ value: T; label: string; swatch?: string }>;
   onChange: (value: T) => void;
@@ -60,6 +70,25 @@ function ChoiceRow<T extends string | number>({
   );
 }
 
+const PICTURE_SHAPE_OPTIONS: Array<{ value: PictureShape; label: string }> = [
+  { value: "screen", label: "Your screen" },
+  { value: "16:10", label: "16:10" },
+  { value: "4:3", label: "4:3" },
+  { value: "5:4", label: "5:4" },
+];
+
+/** What the picture shape makes of this window, in pixels of the screen. */
+function describePicture(settings: GameSettings, window: WindowSize): string {
+  const drawn = getDrawnSize(settings, window);
+  const size = `${drawn.width} x ${drawn.height}`;
+  if (settings.pictureShape === "screen") return `In this window the game draws ${size}.`;
+  if (!getStretchedPicture(settings.pictureShape, window)) {
+    return `This window is not wider than ${settings.pictureShape}, so nothing is stretched: the game draws ${size}.`;
+  }
+  const full = [window.width, window.height].map((side) => Math.round(side * window.pixelRatio)).join(" x ");
+  return `In this window the game draws ${size} and stretches it to ${full}.`;
+}
+
 const SHADOW_OPTIONS = [
   { value: "off", label: "Off" },
   { value: "low", label: "Low" },
@@ -73,6 +102,14 @@ export function GraphicsTab({
   setHudPanels,
 }: GraphicsTabProps) {
   const shadowValue = settings.shadows ? settings.shadowQuality : "off";
+  const windowSize = useWindowSize();
+  const across = fovAcross(settings.fov);
+  // A save can hold more than the slider offers: then it reaches as far as that.
+  const fovRange = useRef<{ min: number; max: number }>(FOV_ACROSS);
+  fovRange.current = {
+    min: Math.min(fovRange.current.min, across),
+    max: Math.max(fovRange.current.max, across),
+  };
   const displayHz = useDisplayHz();
   const fpsCapOptions = FPS_CAP_OPTIONS.map((option) =>
     option.value === 0 && displayHz > 0
@@ -95,6 +132,34 @@ export function GraphicsTab({
               ...prev,
               windowMode: checked ? "fullscreen" : "windowed",
             }))}
+        />
+      </MenuSection>
+      <MenuSection
+        title="View"
+        blurb="How much of the range you see, and how wide it is drawn."
+      >
+        <RangeField
+          label="Field of view"
+          hint={`Degrees from side to side on a 16:9 screen; ${fovAcross(DEFAULT_FOV)} is the default. Higher shows more around you, but targets look smaller. The gun keeps its size and the mouse its speed.`}
+          value={across}
+          min={fovRange.current.min}
+          max={fovRange.current.max}
+          step={1}
+          suffix="°"
+          onChange={(next) => setSettings((prev) => ({ ...prev, fov: fovFromAcross(next) }))}
+        />
+        <ChoiceRow
+          label="Picture shape"
+          hint={
+            <>
+              Stretches a narrower 3D picture over the whole window: targets look wider, but you
+              see less at the sides. Menus and text stay sharp.
+              <span className="picture-size">{describePicture(settings, windowSize)}</span>
+            </>
+          }
+          value={settings.pictureShape}
+          options={PICTURE_SHAPE_OPTIONS}
+          onChange={(pictureShape) => setSettings((prev) => ({ ...prev, pictureShape }))}
         />
       </MenuSection>
       <MenuSection
@@ -122,10 +187,10 @@ export function GraphicsTab({
       </MenuSection>
       <MenuSection
         title="Visibility"
-        blurb="Pick the target colour you spot fastest. Purple or blue can help if red is hard for you to see."
+        blurb="Pick the target color you spot fastest. Purple or blue can help if red is hard for you to see."
       >
         <ChoiceRow
-          label="Target colour"
+          label="Target color"
           hint="Clothing of the range targets and bots"
           value={settings.targetColor}
           options={TARGET_COLOR_OPTIONS}

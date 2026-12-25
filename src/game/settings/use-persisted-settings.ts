@@ -12,7 +12,7 @@ import type { SuitChoice } from "../suits/catalog";
 import type { WeaponLoadout } from "../weapons/catalog";
 import {
   loadPersistedSettings,
-  parsePersistedSettings,
+  readSettingsProfile,
   savePersistedSettings,
   SETTINGS_VERSIONS,
 } from "./settings-storage";
@@ -81,46 +81,35 @@ export function usePersistedSettings() {
   );
 
   const handleCopySettingsProfile = useCallback(async () => {
-    if (!navigator.clipboard) {
-      toast.error("Clipboard API is unavailable in this runtime.");
-      return;
-    }
     try {
       await navigator.clipboard.writeText(settingsProfileJson);
       toast.success("Settings profile copied.");
-    } catch (error) {
-      toast.error("Failed to copy settings profile.", {
-        description: error instanceof Error ? error.message : "Unknown clipboard error.",
+    } catch {
+      toast.error("Your browser did not let the game copy.", {
+        description: "Select the text under Current profile and copy it with Ctrl+C.",
       });
     }
   }, [settingsProfileJson]);
 
   const importSettingsProfile = useCallback((json: string) => {
-    const raw = json.trim();
-    if (!raw) {
-      toast.error("Paste a settings profile JSON before importing.");
+    if (!json.trim()) {
+      toast.error("Paste a settings profile into the box first.");
       return;
     }
-
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      const normalizedInput =
-        parsed && typeof parsed === "object" && "settings" in parsed
-          ? parsed
-          : { settings: parsed };
-      const next = parsePersistedSettings(normalizedInput);
-      setSettings(next.settings);
-      setHudPanels(next.hudPanels);
-      setStressCount(next.stressCount);
-      setAudioVolumes(next.audioVolumes);
-      setSelectedCharacterId(next.selectedCharacterId);
-      setSelectedMapId(next.selectedMapId);
-      toast.success("Settings profile imported.");
-    } catch (error) {
-      toast.error("Invalid settings profile JSON.", {
-        description: error instanceof Error ? error.message : "Unknown JSON parse error.",
+    const next = readSettingsProfile(json);
+    if (!next) {
+      toast.error("This text is not a settings profile.", {
+        description: "Nothing was changed. Copy a whole profile, from the first { to the last }, and try again.",
       });
+      return;
     }
+    setSettings(next.settings);
+    setHudPanels(next.hudPanels);
+    setStressCount(next.stressCount);
+    setAudioVolumes(next.audioVolumes);
+    setSelectedCharacterId(next.selectedCharacterId);
+    setSelectedMapId(next.selectedMapId);
+    toast.success("Settings profile imported.");
   }, []);
 
   useEffect(() => {

@@ -12,8 +12,8 @@ import { FINISH_NOISE_GLSL } from "../weapons/finishes/finish-shader";
  * stretching. A suit is a set of uniform values: changing it compiles nothing.
  */
 
-/** Jersey and shorts hang over a close base layer: its sleeves and its leggings. */
-export const SUIT_PARTS = { none: 0, jersey: 1, sleeves: 2, shorts: 3, leggings: 4, shoes: 5 } as const;
+/** Jersey and shorts hang over a close base layer: its sleeves and its leggings. `outfit`: clothes with a shape of their own. */
+export const SUIT_PARTS = { none: 0, jersey: 1, sleeves: 2, shorts: 3, leggings: 4, shoes: 5, outfit: 6 } as const;
 
 /**
  * The parts that share a compiled program: a program holds the code of its own
@@ -23,16 +23,21 @@ const PROGRAMS: ReadonlyArray<readonly number[]> = [
   [SUIT_PARTS.none, SUIT_PARTS.leggings, SUIT_PARTS.shoes],
   [SUIT_PARTS.jersey, SUIT_PARTS.shorts],
   [SUIT_PARTS.sleeves],
+  [SUIT_PARTS.outfit],
 ];
 
 export function suitProgramOf(part: number): number {
   return PROGRAMS.findIndex((parts) => parts.includes(part));
 }
 
-/** `gsIs(part)`: false for the compiler already where the program does not hold the part. */
+/**
+ * `gsIs(part)`: false for the compiler already where the program does not hold
+ * the part. `GT_OUTFIT` is set in the program of the clothes with a shape.
+ */
 export function suitPartsGlsl(program: number): string {
   const bits = PROGRAMS[program].reduce((sum, part) => sum | (1 << part), 0);
-  return `#define gsIs(part) (((${bits} >> part) & 1) == 1 && gtSuitPart == part)`;
+  const outfit = PROGRAMS[program].includes(SUIT_PARTS.outfit) ? "#define GT_OUTFIT\n" : "";
+  return `${outfit}#define gsIs(part) (((${bits} >> part) & 1) == 1 && gtSuitPart == part)`;
 }
 
 /** The collar is lower in front: its edge is level in y + this times z. */
@@ -57,13 +62,20 @@ export type SuitUniforms = {
 export const SUIT_VERTEX_PARS = /* glsl */ `
 attribute vec3 gtSuitShift;
 attribute vec3 gtSuitNormal;
+#ifdef GT_OUTFIT
+attribute float gtZone;
+varying float vGtZone;
+#endif
 uniform int gtSuitPattern, gtSuitPart;`;
 /** A shoe closes over the toes: player-suit.ts works out where each point of the foot goes. */
 export const SUIT_VERTEX_NORMAL = /* glsl */ `
 bool gtShod = gtSuitPattern >= 0 && gtSuitPart == ${SUIT_PARTS.shoes};
 if (gtShod) objectNormal = gtSuitNormal;`;
 export const SUIT_VERTEX = /* glsl */ `
-if (gtShod) transformed += gtSuitShift;`;
+if (gtShod) transformed += gtSuitShift;
+#ifdef GT_OUTFIT
+vGtZone = gtZone;
+#endif`;
 
 export const SUIT_GLSL = /* glsl */ `
 ${FINISH_NOISE_GLSL}
@@ -71,6 +83,9 @@ uniform int gtSuitPattern, gtSuitPart;
 uniform vec3 gtSuitColor[6], gtSuitArm[3], gtSuitLeg[4];
 uniform vec2 gtSuitTrunk;
 uniform vec4 gtSuitEnds;
+#ifdef GT_OUTFIT
+varying float vGtZone;
+#endif
 
 // Edges and lines in metres, as sharp as a pixel allows.
 float gsIn(float d) { return clamp(0.5 - d / gtPixel, 0.0, 1.0); }
@@ -137,6 +152,18 @@ vec3 gtSuit(vec3 skin) {
   vec3 run = p.yxz; // along the limb first, for folds and ribs
   vec3 q = p;       // where the bands sit
   float near = 1.0 - smoothstep(0.0006, 0.0022, gtPixel);
+
+#ifdef GT_OUTFIT
+  // The mesh says what each part is made of: 0 main (the only one with the pattern), 1 panel, 2 trim,
+  // 3 accent, 4 sole, 5 tone, 6 ribbing, 7 the inside of a sleeve or hem. Its seams and folds are real.
+  int zone = int(vGtZone + 0.5);
+  gsColor = zone == 0 ? main : zone == 1 ? panel : zone == 2 ? trim : zone == 3 ? accent : zone == 4 ? sole : zone == 5 ? tone
+    : zone == 6 ? mix(panel, tone, 0.12) : trim * 0.5;
+  gsCloth = zone == 0 ? 1.0 : 0.0;
+  gsRough = zone == 4 ? 0.7 : zone == 2 ? 0.75 : 0.92;
+  // The bands run round the chest, as on the jersey.
+  q.x = (p.y - gtSuitTrunk.y) - 0.42 * vGtRest.x + 0.012;
+#endif
 
   if (gsIs(${SUIT_PARTS.jersey}) || gsIs(${SUIT_PARTS.sleeves})) {
     vec3 along = gtSuitArm[2] - gtSuitArm[0];
@@ -209,7 +236,7 @@ vec3 gtSuit(vec3 skin) {
       run = vec3(u, up, fore);
       q.x = u - elbow - 0.095 + 0.35 * up;
     }
-  } else {
+  } else if (!gsIs(${SUIT_PARTS.outfit})) {
     vec3 hip = gtSuitLeg[0], knee = gtSuitLeg[1], ankle = gtSuitLeg[2], ball = gtSuitLeg[3];
     vec2 axis = p.y > knee.y ? mix(knee.xz, hip.xz, (p.y - knee.y) / (hip.y - knee.y)) : mix(ankle.xz, knee.xz, (p.y - ankle.y) / (knee.y - ankle.y));
     vec2 l = p.xz - axis;

@@ -93,7 +93,12 @@ export class RecoilSpring {
     return this.punchYawState.x;
   }
 
-  addKick({ pitch, yaw, hop, easeMs, ownReturn, returnMs, returnDelayMs }: RecoilKick, nowMs: number) {
+  /** `scale`: what is left of the kick (moving-recoil.ts). */
+  addKick(kick: RecoilKick, nowMs: number, scale = 1) {
+    const { easeMs, ownReturn, returnMs, returnDelayMs } = kick;
+    const pitch = kick.pitch * scale;
+    const yaw = kick.yaw * scale;
+    const hop = kick.hop * scale;
     this.kickOmega = easeMs ? 1000 / easeMs : RECOIL_KICK_OMEGA;
     this.kickPitch.x += pitch;
     this.kickYaw.x += yaw;

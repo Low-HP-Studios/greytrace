@@ -6,6 +6,7 @@ import { gameNow } from "./game-clock";
 import { type TargetStore, useTargets } from "./targets/target-store";
 import type { CharacterMotion, TargetColor, TargetState } from "./types";
 import { type CharacterModelOverride } from "./scene/CharacterModel";
+import { useCharacterReadiness, useSkeletonRelease } from "./scene/use-character-readiness";
 import { HitboxDebugOverlay } from "./scene/HitboxDebug";
 import { HITBOX_DEBUG_ENABLED, hitboxDebugMotion } from "./scene/hitbox-debug";
 import { useTargetHitFlash } from "./scene/target-look";
@@ -18,6 +19,7 @@ import {
   stepMotionLod,
   stepTargetAnimLod,
 } from "./scene/runtime/target-anim-lod";
+import { useActorFrame, useRangeFrame } from "./scene/runtime/range-frame";
 import { DummyMotion } from "./scene/runtime/target-motion";
 import {
   findProbeBone,
@@ -42,6 +44,8 @@ import {
 type TargetsProps = {
   store: TargetStore;
   shadows: boolean;
+  /** Characters cast shadows once play has started: their shaders are built for that. */
+  castsInPlay?: boolean;
   reveal: number;
   /** Clothing colour (settings). */
   color: TargetColor;
@@ -163,6 +167,7 @@ const TargetDummy = memo(function TargetDummy({
       : null),
     [characterAsset.model],
   );
+  useSkeletonRelease(characterInstance);
   useTargetHitFlash(characterInstance, characterAsset.look, target.hitUntil);
   // Perf: far and off-screen targets animate at a lower rate (target-anim-lod.ts).
   const camera = useThree((state) => state.camera);
@@ -329,7 +334,7 @@ const TargetDummy = memo(function TargetDummy({
   const debugActionRef = useRef<{ name: string; action: THREE.AnimationAction } | null>(null);
   const debugStrafeTimeRef = useRef(0);
 
-  useFrame((state, delta) => {
+  useActorFrame((state, delta, live) => {
     if (!active || reveal <= 0.01 || (target.disabled && !showDeathPose)) return;
     if (HITBOX_DEBUG_ENABLED) {
       // Dev hitbox checks need every frame posed, so skip the animation LOD.
@@ -339,7 +344,8 @@ const TargetDummy = memo(function TargetDummy({
     }
     const mixer = characterMixerRef.current;
     const root = groupRef.current;
-    if (!mixer || !root) return;
+    if (!mixer || !root) return false;
+    if (!live) forceTargetAnimStep(animLodRef.current);
     // eslint-disable-next-line no-restricted-syntax -- real time: only tells frames apart
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
     if (ownMotion) {
@@ -359,7 +365,7 @@ const TargetDummy = memo(function TargetDummy({
       target.disabled || reveal < 0.999,
     );
     if (step > 0) mixer.update(step);
-  });
+  }, [characterInstance, ownMotion]);
 
   /** Dev only (?hitboxes): plays a moving clip and strafes the target. */
   function applyDebugMotion(delta: number) {
@@ -384,6 +390,9 @@ const TargetDummy = memo(function TargetDummy({
       }
     }
     if (!group) return;
+    const handle = visualRegistryRef?.current.get(target.id);
+    const fromX = group.position.x;
+    const fromZ = group.position.z;
     const strafe = motion?.strafe ?? 0;
     if (strafe > 0 && !target.disabled) {
       debugStrafeTimeRef.current += delta;
@@ -396,8 +405,13 @@ const TargetDummy = memo(function TargetDummy({
         baseY,
         z - Math.sin(target.facingYaw) * offset,
       );
+      if (handle) {
+        handle.moved ??= new THREE.Vector3();
+        handle.moved.set(group.position.x - fromX, 0, group.position.z - fromZ);
+      }
     } else {
       group.position.set(x, baseY, z);
+      if (handle) handle.moved = undefined;
     }
   }
 
@@ -444,6 +458,7 @@ function isDummyTarget(target: TargetState) {
 export function Targets({
   store,
   shadows,
+  castsInPlay = shadows,
   reveal,
   color,
   loadCharacterAsset = true,
@@ -454,7 +469,10 @@ export function Targets({
   active = true,
 }: TargetsProps) {
   const targets = useTargets(store);
+  useRangeFrame(() => store.step(gameNow()));
   const characterAsset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride);
+  // For the bots too: they wear the same body and suit.
+  useCharacterReadiness(characterAsset.model, castsInPlay);
   const assetReady = characterAsset.ready;
 
   useEffect(() => {

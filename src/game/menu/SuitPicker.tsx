@@ -1,18 +1,35 @@
-import { type CSSProperties, type KeyboardEvent, useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { CHARACTER_REGISTRY, getCharacterById } from "../characters";
 import {
+  getOutfit,
   getSuitColors,
   getSuitPattern,
+  OUTFITS,
   SUIT_COLORS,
   SUIT_PATTERNS,
   type SuitChoice,
   type SuitColors,
 } from "../suits/catalog";
-import { getSuitPicture, getSuitSwatches, getSuitSwatchStyle } from "./suit-pictures";
+import { stepOnArrow } from "./step-on-arrow";
+import { getOutfitCards, getSheetStyle, getSuitPicture, getSuitSwatches } from "./suit-pictures";
 
-function describe({ pattern, color }: SuitChoice): string {
-  const { name } = getSuitPattern(pattern);
-  return pattern === "none" ? name : `${name}, ${getSuitColors(color).name}`;
+const BODIES = CHARACTER_REGISTRY.map(({ id, displayName }) => ({ id, name: displayName }));
+
+/** The switch for the hat: what an outfit has on its head may be a hood. */
+function hatOptions(name = "Hat") {
+  return [{ id: "on", name: `${name} on` }, { id: "off", name: `${name} off` }];
+}
+
+/** The outfit's line for the loadout screen, without a hat that is off. */
+function getLine({ outfit, pattern, hat }: SuitChoice): string {
+  const { line, lineBare } = getOutfit(outfit);
+  if (outfit === "fitted") return getSuitPattern(pattern).description;
+  return hat ? line : lineBare ?? line;
+}
+
+function describe({ outfit, pattern, color }: SuitChoice): string {
+  const { name } = getOutfit(outfit);
+  return outfit === "none" ? name : `${name}, ${getSuitPattern(pattern).name}, ${getSuitColors(color).name}`;
 }
 
 function getColorStyle({ main, panel, accent }: SuitColors): CSSProperties {
@@ -21,23 +38,109 @@ function getColorStyle({ main, panel, accent }: SuitColors): CSSProperties {
   };
 }
 
-/** One Tab stop for a radio group, arrows to move and pick. */
-function stepOnArrow<T extends { id: string }>(
-  event: KeyboardEvent<HTMLElement>,
-  options: readonly T[],
-  current: string,
-  pick: (option: T) => void,
-) {
-  const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-  if (!by) return;
-  event.preventDefault();
-  const at = options.findIndex(({ id }) => id === current);
-  const next = options[(at + by + options.length) % options.length];
-  pick(next);
-  event.currentTarget.querySelector<HTMLButtonElement>(`[data-option="${next.id}"]`)?.focus();
+/** `cardName`: a shorter name, where a card is too narrow for the whole one. */
+type Option = { id: string; name: string; cardName?: string };
+
+/** A few words to choose from, side by side. */
+function Chips<T extends Option>({ label, options, current, onPick }: {
+  label: string;
+  options: readonly T[];
+  current: string;
+  onPick: (option: T) => void;
+}) {
+  return (
+    <div
+      className="gt-chip-row"
+      role="radiogroup"
+      aria-label={label}
+      onKeyDown={(event) => stepOnArrow(event, options, current, onPick)}
+    >
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          role="radio"
+          aria-checked={option.id === current}
+          tabIndex={option.id === current ? 0 : -1}
+          data-option={option.id}
+          className={`gt-chip${option.id === current ? " is-active" : ""}`}
+          onClick={() => onPick(option)}
+        >
+          {option.name}
+        </button>
+      ))}
+    </div>
+  );
 }
 
-/** A picture of the chosen body in its suit, and the body, suit and colour to choose from. */
+/** Small pictures to choose from. `current` is where Tab lands; it counts as picked unless `idle`. */
+function Swatches<T extends Option>({ kind, label, options, current, idle = false, getStyle, onPick, onLook }: {
+  kind: "outfit" | "cloth" | "color";
+  label: string;
+  options: readonly T[];
+  current: string;
+  idle?: boolean;
+  getStyle: (option: T) => CSSProperties | undefined;
+  onPick: (option: T) => void;
+  onLook: (option: T) => void;
+}) {
+  const headingId = `gt-suit-${kind}`;
+  return (
+    <>
+      <h3 id={headingId} className="gt-suit-label">{label}</h3>
+      <div
+        className={`gt-suit-grid is-${kind}`}
+        role="radiogroup"
+        aria-labelledby={headingId}
+        onKeyDown={(event) => stepOnArrow(event, options, current, onPick)}
+      >
+        {options.map((option) => {
+          const picked = !idle && option.id === current;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={picked}
+              tabIndex={option.id === current ? 0 : -1}
+              data-option={option.id}
+              aria-label={option.cardName && option.name}
+              className={`gt-finish-swatch${picked ? " is-picked" : ""}`}
+              onClick={() => onPick(option)}
+              onPointerEnter={() => onLook(option)}
+            >
+              <span className="gt-finish-chip" style={getStyle(option)} aria-hidden="true" />
+              <span className="gt-finish-name">{option.cardName ?? option.name}</span>
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+type Sheet = { key: string; url: string | null };
+
+/**
+ * A sheet of small pictures, asked for again with every pick, in case a file was missing; until a new one is drawn the last one stays, unless it shows another body.
+ */
+function useSheet(characterId: string, key: string, picks: number, draw: () => Promise<string | null>): string | null {
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void draw().then((url) => {
+      if (!cancelled) setSheet({ key, url });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // `key` names everything `draw` goes by.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, picks]);
+  return sheet?.key.startsWith(`${characterId}|`) ? sheet.url : null;
+}
+
+/** A picture of the chosen body in its clothes, and the body, hat, outfit, cloth and colour to choose from. */
 export function SuitPicker({
   characterId,
   suit,
@@ -50,42 +153,40 @@ export function SuitPicker({
   onSuitPick: (suit: SuitChoice) => void;
 }) {
   const [hovered, setHovered] = useState<SuitChoice | null>(null);
+  const [picks, setPicks] = useState(0);
   const [picture, setPicture] = useState<{ key: string; url: string | null; alt: string } | null>(null);
-  const [sheet, setSheet] = useState<{ key: string; url: string | null } | null>(null);
-  const { pattern, color } = hovered ?? suit;
-  const shownKey = `${characterId}|${pattern}|${color}`;
-  const sheetKey = `${characterId}|${suit.color}`;
+  const shown = hovered ?? suit;
+  const { outfit, pattern, color, hat } = shown;
+  const shownKey = `${characterId}|${outfit}|${pattern}|${color}|${hat}`;
 
   useEffect(() => {
     let cancelled = false;
-    const alt = `${getCharacterById(characterId).displayName} body, front and back: ${describe({ pattern, color })}`;
-    void getSuitPicture(characterId, { pattern, color }).then((url) => {
-      if (!cancelled) setPicture({ key: `${characterId}|${pattern}|${color}`, url, alt });
+    const wanted = { outfit, pattern, color, hat };
+    const alt = `${getCharacterById(characterId).displayName} body, front and back: ${describe(wanted)}`;
+    void getSuitPicture(characterId, wanted).then((url) => {
+      if (!cancelled) setPicture({ key: `${characterId}|${outfit}|${pattern}|${color}|${hat}`, url, alt });
     });
     return () => {
       cancelled = true;
     };
-  }, [characterId, color, pattern]);
+    // Asked for again with every pick: kept, unless a file was missing.
+  }, [characterId, color, hat, outfit, pattern, picks]);
 
-  useEffect(() => {
-    let cancelled = false;
-    void getSuitSwatches(characterId, suit.color).then((url) => {
-      if (!cancelled) setSheet({ key: `${characterId}|${suit.color}`, url });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [characterId, suit.color]);
-
-  // A colour alone says nothing: with no suit on, picking one puts on the plain suit.
-  const inColor = (id: SuitColors["id"]): SuitChoice => ({
-    pattern: suit.pattern === "none" ? "drill" : suit.pattern,
-    color: id,
-  });
+  // A cloth or a colour alone says nothing: with the T-shirt on, picking one puts on the fitted suit.
+  const undressed = suit.outfit === "none";
+  const dressed: SuitChoice = undressed ? { ...suit, outfit: "fitted" } : suit;
+  const worn = getOutfit(suit.outfit);
   const pick = (next: SuitChoice) => {
     setHovered(null);
+    setPicks((count) => count + 1);
     onSuitPick(next);
   };
+
+  // The big picture is asked for first: these wait behind it.
+  const cards = useSheet(characterId, `${characterId}|${suit.pattern}|${suit.color}|${suit.hat}`, picks, () =>
+    getOutfitCards(characterId, suit));
+  const cloths = useSheet(characterId, `${characterId}|${dressed.outfit}|${suit.color}`, picks, () =>
+    getSuitSwatches(characterId, dressed));
 
   return (
     <section className="gt-slot" aria-labelledby="gt-slot-character">
@@ -101,87 +202,52 @@ export function SuitPicker({
             {picture?.url ? <img src={picture.url} alt={picture.alt} draggable={false} /> : null}
           </div>
           <p className="gt-finish-text">
-            <strong>{describe({ pattern, color })}</strong>
-            <span>{getSuitPattern(pattern).description}</span>
+            <strong>{describe(shown)}</strong>
+            <span>{getLine(shown)}</span>
           </p>
         </div>
 
         <div className="gt-suit-options" onPointerLeave={() => setHovered(null)}>
-          <div className="gt-chip-row" role="radiogroup" aria-label="Body">
-            {CHARACTER_REGISTRY.map(({ id, displayName }) => (
-              <button
-                key={id}
-                type="button"
-                role="radio"
-                aria-checked={id === characterId}
-                className={`gt-chip${id === characterId ? " is-active" : ""}`}
-                onClick={() => onCharacterPick(id)}
-              >
-                {displayName}
-              </button>
-            ))}
+          <div className="gt-suit-switches">
+            <Chips label="Body" options={BODIES} current={characterId} onPick={({ id }) => onCharacterPick(id)} />
+            {worn.files ? (
+              <Chips
+                label={worn.hatName ?? "Hat"}
+                options={hatOptions(worn.hatName)}
+                current={suit.hat ? "on" : "off"}
+                onPick={({ id }) => pick({ ...suit, hat: id === "on" })}
+              />
+            ) : null}
           </div>
-
-          <h3 id="gt-suit-pattern" className="gt-suit-label">Suit</h3>
-          <div
-            className="gt-suit-grid"
-            role="radiogroup"
-            aria-labelledby="gt-suit-pattern"
-            onKeyDown={(event) =>
-              stepOnArrow(event, SUIT_PATTERNS, suit.pattern, ({ id }) => pick({ ...suit, pattern: id }))}
-          >
-            {SUIT_PATTERNS.map(({ id, name }) => {
-              const picked = id === suit.pattern;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={picked}
-                  tabIndex={picked ? 0 : -1}
-                  data-option={id}
-                  className={`gt-finish-swatch${picked ? " is-picked" : ""}`}
-                  onClick={() => pick({ ...suit, pattern: id })}
-                  onPointerEnter={() => setHovered({ ...suit, pattern: id })}
-                >
-                  <span
-                    className="gt-finish-chip"
-                    style={sheet?.key === sheetKey && sheet.url ? getSuitSwatchStyle(sheet.url, id) : undefined}
-                    aria-hidden="true"
-                  />
-                  <span className="gt-finish-name">{name}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <h3 id="gt-suit-color" className="gt-suit-label">Colour</h3>
-          <div
-            className="gt-suit-grid"
-            role="radiogroup"
-            aria-labelledby="gt-suit-color"
-            onKeyDown={(event) => stepOnArrow(event, SUIT_COLORS, suit.color, ({ id }) => pick(inColor(id)))}
-          >
-            {SUIT_COLORS.map((colors) => {
-              const picked = suit.pattern !== "none" && colors.id === suit.color;
-              return (
-                <button
-                  key={colors.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={picked}
-                  tabIndex={colors.id === suit.color ? 0 : -1}
-                  data-option={colors.id}
-                  className={`gt-finish-swatch gt-suit-color${picked ? " is-picked" : ""}`}
-                  onClick={() => pick(inColor(colors.id))}
-                  onPointerEnter={() => setHovered(inColor(colors.id))}
-                >
-                  <span className="gt-finish-chip" style={getColorStyle(colors)} aria-hidden="true" />
-                  <span className="gt-finish-name">{colors.name}</span>
-                </button>
-              );
-            })}
-          </div>
+          <Swatches
+            kind="outfit"
+            label="Outfit"
+            options={OUTFITS}
+            current={suit.outfit}
+            getStyle={({ id }) => cards ? getSheetStyle(cards, OUTFITS, id) : undefined}
+            onPick={({ id }) => pick({ ...suit, outfit: id })}
+            onLook={({ id }) => setHovered({ ...suit, outfit: id })}
+          />
+          <Swatches
+            kind="cloth"
+            label="Cloth"
+            options={SUIT_PATTERNS}
+            current={suit.pattern}
+            idle={undressed}
+            getStyle={({ id }) => cloths ? getSheetStyle(cloths, SUIT_PATTERNS, id) : undefined}
+            onPick={({ id }) => pick({ ...dressed, pattern: id })}
+            onLook={({ id }) => setHovered({ ...dressed, pattern: id })}
+          />
+          <Swatches
+            kind="color"
+            label="Color"
+            options={SUIT_COLORS}
+            current={suit.color}
+            idle={undressed}
+            getStyle={getColorStyle}
+            onPick={({ id }) => pick({ ...dressed, color: id })}
+            onLook={({ id }) => setHovered({ ...dressed, color: id })}
+          />
         </div>
       </div>
     </section>

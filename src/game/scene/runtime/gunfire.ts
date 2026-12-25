@@ -1,0 +1,156 @@
+import * as THREE from "three";
+import type { AudioManager } from "../../Audio";
+import { showHit } from "../../hud/hit-events";
+import type { TargetRaycastHit, TargetVisualHandle } from "../../target-logic";
+import type { TargetStore } from "../../targets/target-store";
+import { getBulletSpeed } from "../../weapons/catalog";
+import { HITBOX_DEBUG_ENABLED, hitboxDebugApi, logHitboxDebugShot } from "../hitbox-debug";
+import { TRACER_CAMERA_START_OFFSET } from "../scene-constants";
+import { notifyBulletHit, raycastBulletWorld, resolveShotDamage } from "./ballistics";
+import { recordHit, recordLanding, recordShot } from "./behaviour-probe";
+import { type Bullet, type BulletHost, BulletPool, type BulletShot } from "./bullets";
+import { shotVisuals } from "./shot-visuals";
+import { toViewModelPoint } from "./view-model";
+
+/**
+ * Joins the bullets (bullets.ts) to the game: which map meshes and targets they
+ * meet, their trails, and what happens when one lands, in that very frame:
+ * damage, hit marker, sound, effect, mark, plates. The gun's own sound, flash
+ * and kick belong to the shot and stay with the gameplay loop.
+ */
+
+export type GunfireGame = {
+  getMeshes: () => THREE.Object3D[];
+  getStore: () => TargetStore;
+  getHandles: () => Map<string, TargetVisualHandle>;
+  getAudio: () => AudioManager;
+};
+
+const _drawnMuzzle = new THREE.Vector3();
+const _path = new THREE.Vector3();
+const _way = new THREE.Vector3();
+const _lead = new THREE.Vector3();
+const _muzzle = new THREE.Vector3();
+const _trail = {
+  id: "arc" as Bullet["weaponId"], from: _drawnMuzzle, lead: null as THREE.Vector3 | null, path: _path, way: _way,
+  end: 0, clear: 0, speed: 0, firedAtMs: 0,
+};
+
+export class Gunfire implements BulletHost {
+  readonly bullets = new BulletPool(this);
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly normal = new THREE.Vector3();
+  private readonly normalMatrix = new THREE.Matrix3();
+
+  constructor(private readonly game: GunfireGame) {}
+
+  /**
+   * One bullet or pellet leaves the gun. `muzzle` is null for a body without a
+   * drawn gun and for dev test shots: those start at the eye.
+   */
+  fire(shot: BulletShot, eye: THREE.Vector3, muzzle: THREE.Vector3 | null, camera: THREE.Camera): void {
+    if (HITBOX_DEBUG_ENABLED) this.bullets.instant = hitboxDebugApi().instant === true;
+    const bullet = this.bullets.launch(shot, getBulletSpeed(shot.weaponId), eye, muzzle);
+    recordShot(shot, bullet);
+
+    _drawnMuzzle.copy(bullet.muzzle);
+    if (bullet.blocked) {
+      _path.copy(bullet.muzzle);
+      _trail.end = _way.subVectors(bullet.world.point, bullet.muzzle).length();
+      _way.multiplyScalar(1 / Math.max(_trail.end, 1e-6));
+      _trail.clear = _trail.end;
+    } else {
+      _path.copy(bullet.from).addScaledVector(bullet.way, bullet.atMuzzle);
+      _way.copy(bullet.way);
+      _trail.end = bullet.stop - bullet.atMuzzle;
+      _trail.clear = bullet.clear;
+    }
+    // The trail leaves the muzzle where the zoomed view draws it.
+    if (muzzle) toViewModelPoint(_drawnMuzzle, camera);
+    else _drawnMuzzle.addScaledVector(bullet.way, TRACER_CAMERA_START_OFFSET);
+    _trail.lead = muzzle && _lead.subVectors(bullet.muzzle, muzzle);
+    _trail.id = shot.weaponId;
+    _trail.speed = bullet.speed;
+    _trail.firedAtMs = shot.firedAtMs;
+    bullet.trail = shotVisuals.trail(_trail);
+  }
+
+  /** Once per frame, after this frame's shots: the trails that still hang on `muzzle` go with it. Null: no gun is drawn. */
+  holdTrails(muzzle: THREE.Object3D | null, camera: THREE.Camera, nowMs: number): void {
+    if (muzzle && shotVisuals.holdsMuzzle(nowMs)) shotVisuals.followMuzzle(muzzle.getWorldPosition(_muzzle), camera, nowMs);
+  }
+
+  /** Once per frame, after this frame's shots and after the targets have moved. */
+  step(nowMs: number): void {
+    this.bullets.step(nowMs);
+  }
+
+  clear(): void {
+    this.bullets.clear();
+  }
+
+  readonly castWorld = (origin: THREE.Vector3, direction: THREE.Vector3, maxDistance: number) =>
+    raycastBulletWorld(this.game.getMeshes(), origin, direction, this.raycaster, this.normal, this.normalMatrix, maxDistance);
+
+  readonly getTargets = () => this.game.getStore().getShootable();
+
+  readonly getHandle = (id: string) => this.game.getHandles().get(id);
+
+  onTarget(bullet: Bullet, hit: TargetRaycastHit, metres: number, nowMs: number): void {
+    const { weaponId } = bullet;
+    const audio = this.game.getAudio();
+    const damage = resolveShotDamage(weaponId, hit);
+    shotVisuals.endTrail(bullet.trail, bullet.firedAtMs, metres);
+    recordHit(bullet, hit, this.getTargets());
+    const result = this.game.getStore().hit(hit.id, damage, nowMs);
+    const killed = result?.killed ?? false;
+    if (HITBOX_DEBUG_ENABLED) {
+      logHitboxDebugShot({
+        weaponId,
+        target: hit.id,
+        zone: hit.zone,
+        part: hit.part,
+        distance: hit.distance,
+        damage,
+        hpBefore: result?.hpBefore ?? null,
+        hpAfter: result?.hpAfter ?? null,
+        killed,
+        blockedByWorld: false,
+      });
+    }
+    shotVisuals.hitTarget(weaponId, hit, result?.kind === "drone", nowMs);
+    const head = hit.zone === "head";
+    audio.playHit(head ? "head" : "body");
+    showHit(killed ? "kill" : head ? "head" : "body", damage, hit.id);
+    if (killed) audio.playKill();
+  }
+
+  onStop(bullet: Bullet, nowMs: number): void {
+    if (HITBOX_DEBUG_ENABLED) {
+      logHitboxDebugShot({
+        weaponId: bullet.weaponId,
+        target: null,
+        zone: null,
+        part: null,
+        distance: null,
+        damage: 0,
+        hpBefore: null,
+        hpAfter: null,
+        killed: false,
+        blockedByWorld: bullet.blocked || bullet.covered,
+      });
+    }
+    recordLanding(bullet);
+    if (!bullet.hasWorld) return;
+    shotVisuals.hitWorld(bullet.weaponId, bullet.world, nowMs);
+    notifyBulletHit(bullet.world);
+  }
+
+  onMiss(point: THREE.Vector3, restart: boolean, nowMs: number): void {
+    shotVisuals.missRing(point, restart, nowMs);
+  }
+
+  onMissTakenBack(): void {
+    shotVisuals.hideMissRing();
+  }
+}

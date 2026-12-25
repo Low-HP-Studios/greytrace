@@ -46,6 +46,7 @@ import {
   SceneFramePacer,
 } from "./runtime/FrameRateControl";
 import { FrameMeterDriver } from "./runtime/FrameMeterDriver";
+import { RangeFrameDriver } from "./runtime/range-frame";
 import { LabHud } from "../hud/LabHud";
 import { PlaygroundHud } from "../hud/PlaygroundHud";
 import { INTERNAL_CONTENT } from "../internal";
@@ -61,17 +62,21 @@ import { getPlaygroundHud, subscribePlaygroundHud } from "./playground/playgroun
 import { HitEffectsWarmup } from "./HitEffectsWarmup";
 import { GunPreparation } from "./GunPreparation";
 import { RangeLights } from "./RangeLights";
+import { SceneryClock } from "./scenery-time";
 import { BlobShadows } from "./BlobShadows";
 import { SUN_SHADOW_PROFILES } from "./runtime/sun-shadow";
 import { getEnvironmentQuality } from "../settings/graphics-presets";
+import { useWindowSize } from "../settings/use-window-size";
+import { clampPixelRatio, getBasePixelRatio, getStretchedPicture } from "../settings/view-size";
 
 export type { HitMarkerKind, AimingState };
 
 const LOBBY_STAGE_COLOR = "#000000";
 const MENU_FRAME_RATE = 30;
-/** Lowest pixel ratio dynamic resolution may reach. */
-const MIN_PIXEL_RATIO = 0.35;
-const clampPixelRatio = (ratio: number) => Math.min(2, Math.max(MIN_PIXEL_RATIO, ratio));
+/** Behind the pause menu only the sea moves, and a setting that is being changed has to be seen. */
+const STANDING_FRAME_RATE = 30;
+/** A stretched canvas measures itself as it is laid out, not as wide as it is shown, and at once. */
+const STRETCHED_MEASURE = { offsetSize: true, debounce: 0 };
 
 function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
@@ -93,6 +98,8 @@ type SceneProps = {
   deferredAssetsEnabled: boolean;
   presentation: ScenePresentation;
   gameplayInputEnabled: boolean;
+  /** The range stands still (session.ts). */
+  frozen: boolean;
   onWeaponEquippedChange: (equipped: boolean) => void;
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;
@@ -211,6 +218,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   deferredAssetsEnabled,
   presentation,
   gameplayInputEnabled,
+  frozen,
   onWeaponEquippedChange,
   onActiveWeaponChange,
   onSniperRechamberChange,
@@ -239,12 +247,17 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   const compileReady = booting && runtimeAssetsReady;
   const isPlaying = presentation.phase === "playing";
   // The menu keeps its fixed cap; gameplay uses the setting.
-  const paceFps = isPlaying ? settings.fpsCap : MENU_FRAME_RATE;
+  const playFps = isPlaying ? settings.fpsCap : MENU_FRAME_RATE;
+  const paceFps = frozen && (playFps === 0 || playFps > STANDING_FRAME_RATE) ? STANDING_FRAME_RATE : playFps;
   const paceEnabled = paceFps > 0;
   // The menu draws its own backdrop over the scene, so no frames are drawn
   // under it (the canvas is hidden too, see App.css).
   const scenePaused = !booting && presentation.phase === "menu";
-  const isLobbyStage = presentation.phase === "menu";
+  // Once the range has been played it stays built behind the menu, where no frames are drawn:
+  // the sea, palms and props would get new shaders in the first frame of every Play.
+  const [rangeSeen, setRangeSeen] = useState(false);
+  if (isPlaying && !rangeSeen) setRangeSeen(true);
+  const isLobbyStage = presentation.phase === "menu" && !rangeSeen;
   const renderedPracticeMap = !booting && presentation.phase === "playing"
     ? practiceMap
     : RANGE_PRACTICE_MAP;
@@ -255,12 +268,11 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
     setDynamicScale(scale);
     perfProbe.renderScale = scale;
   }, []);
-  const baseDpr = useMemo(() => {
-    const devicePixelRatio =
-      typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-    return Math.min(devicePixelRatio, settings.maxPixelRatio) *
-      settings.pixelRatioScale;
-  }, [settings.maxPixelRatio, settings.pixelRatioScale]);
+  const windowSize = useWindowSize();
+  const baseDpr = getBasePixelRatio(settings, windowSize.pixelRatio);
+  // Drawn narrower and shown over the whole window. The browser does the stretching: the
+  // renderer, the camera and all that reads the canvas's size know only the narrow picture.
+  const stretched = getStretchedPicture(settings.pictureShape, windowSize);
   const dpr = clampPixelRatio(baseDpr * dynamicScale);
   const canvasGl = useMemo(
     () => ({ ...CANVAS_GL, antialias: settings.antialias }),
@@ -315,6 +327,10 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       key={`${canvasEpoch}-${settings.antialias ? "aa" : "noaa"}`}
       className="game-canvas"
       tabIndex={-1}
+      style={stretched
+        ? { width: stretched.width, transform: `scaleX(${stretched.stretch})`, transformOrigin: "0 0" }
+        : undefined}
+      resize={stretched ? STRETCHED_MEASURE : undefined}
       shadows={sunShadows ? "percentage" : false}
       dpr={dpr}
       camera={CANVAS_CAMERA}
@@ -324,8 +340,10 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       <SceneContextRecoveryWatcher onContextLost={handleSceneContextLost} />
       <SceneFramePacer enabled={paceEnabled && !scenePaused} fps={paceFps} />
       <PausedClockRebase paused={scenePaused} />
+      <RangeFrameDriver />
+      <SceneryClock />
       <DynamicResolution
-        active={settings.dynamicResolution && isPlaying && gameplayInputEnabled}
+        active={settings.dynamicResolution && isPlaying && gameplayInputEnabled && !frozen}
         fpsCap={settings.fpsCap}
         onScaleChange={handleDynamicScaleChange}
       />
@@ -346,6 +364,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       <Targets
         store={targetStore}
         shadows={sunShadows}
+        castsInPlay={settings.shadows}
         reveal={presentation.targetReveal}
         color={settings.targetColor}
         loadCharacterAsset={deferredAssetsEnabled}
@@ -407,6 +426,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         keybinds={settings.keybinds}
         crouchMode={settings.crouchMode}
         characterMotion={settings.characterMotion}
+        missRing={settings.missRing}
         fov={settings.fov}
         weaponAlignment={settings.weaponAlignment}
         movement={settings.movement}
@@ -444,14 +464,14 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       <PerfProbe />
       <FrameMeterDriver
         paused={scenePaused}
-        fpsCap={paceFps}
+        fpsCap={playFps}
         renderScale={dpr / clampPixelRatio(baseDpr)}
         gpuTiming={!settings.showR3fPerf}
       />
       <SceneBootCompiler enabled={compileReady} onReady={onBootReady} />
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
     </Canvas>
-    <PlaygroundHud keybinds={settings.keybinds} />
+    <PlaygroundHud keybinds={settings.keybinds} loadout={settings.loadout} />
     {INTERNAL_CONTENT ? <LabHud /> : null}
     </>
   );
