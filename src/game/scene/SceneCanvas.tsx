@@ -37,12 +37,14 @@ import {
   type PracticeMapDefinition,
 } from "./practice-maps";
 import { CANVAS_CAMERA, CANVAS_GL } from "./scene-constants";
+import { KeptPlay } from "./runtime/kept-play";
 import { countProbeRender } from "./runtime/perf-probe";
 import { PerfProbe } from "./runtime/PerfProbe";
 import { perfProbe } from "./runtime/perf-probe";
 import {
   DynamicResolution,
   PausedClockRebase,
+  PictureSizeRedraw,
   SceneFramePacer,
 } from "./runtime/FrameRateControl";
 import { FrameMeterDriver } from "./runtime/FrameMeterDriver";
@@ -231,11 +233,13 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   // Outside the Canvas, so a rebuilt canvas keeps the targets' health. Not
   // subscribed here: a hit must not render the scene.
   const [targetStore] = useState(() => new TargetStore(practiceMap.targets));
+  const [kept] = useState(() => new KeptPlay());
   const targetVisualRegistryRef = useRef<Map<string, TargetVisualHandle>>(
     new Map(),
   );
   const runtimeRef = useRef<GameplayRuntimeHandle | null>(null);
   const recoveringContextRef = useRef(false);
+  const drawNowRef = useRef<(() => void) | null>(null);
   const [runtimeAssetsReady, setRuntimeAssetsReady] = useState(false);
   // Playground sections that are off: their targets are not drawn or updated
   // (the components below) and count as disabled for the gameplay runtime,
@@ -313,12 +317,13 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       runtimeRef.current?.releasePointerLock();
     },
     resetForMenu: () => {
+      kept.playing = null;
       targetStore.reset();
       runtimeRef.current?.resetForMenu();
     },
     takeInHand: (slot, gunId) => runtimeRef.current?.takeInHand(slot, gunId),
     getSlotInHand: () => runtimeRef.current?.getSlotInHand() ?? null,
-  }), [targetStore]);
+  }), [kept, targetStore]);
 
   return (
     <>
@@ -338,7 +343,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       frameloop={paceEnabled || scenePaused ? "never" : "always"}
     >
       <SceneContextRecoveryWatcher onContextLost={handleSceneContextLost} />
-      <SceneFramePacer enabled={paceEnabled && !scenePaused} fps={paceFps} />
+      <SceneFramePacer enabled={paceEnabled && !scenePaused} fps={paceFps} drawNowRef={drawNowRef} />
       <PausedClockRebase paused={scenePaused} />
       <RangeFrameDriver />
       <SceneryClock />
@@ -383,6 +388,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
             <PlaygroundStatic shadows={settings.shadows && worldTheme > 0.6} />
             <PlaygroundActivators runtimeRef={runtimeRef} />
             <PlaygroundBots
+              kept={kept}
               store={targetStore}
               shadows={settings.shadows && worldTheme > 0.6}
               reveal={presentation.targetReveal}
@@ -394,12 +400,14 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
               active={playgroundSections.bots}
             />
             <PlaygroundDrones
+              kept={kept}
               store={targetStore}
               reveal={presentation.targetReveal}
               visualRegistryRef={targetVisualRegistryRef}
               active={playgroundSections.drones}
             />
             <PlaygroundController
+              kept={kept}
               runtimeRef={runtimeRef}
               enabled={isPlaying && gameplayInputEnabled}
               phase={presentation.phase}
@@ -409,7 +417,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
               ? (
                 <>
                   <LabStatic keybinds={settings.keybinds} />
-                  <LabController runtimeRef={runtimeRef} enabled={isPlaying && gameplayInputEnabled} />
+                  <LabController kept={kept} runtimeRef={runtimeRef} enabled={isPlaying && gameplayInputEnabled} />
                 </>
               )
               : null}
@@ -418,6 +426,8 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         : null}
       <GameplayRuntime
         ref={runtimeRef}
+        kept={kept}
+        frozen={frozen}
         practiceMap={practiceMap}
         audioVolumes={audioVolumes}
         presentation={presentation}
@@ -470,6 +480,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       />
       <SceneBootCompiler enabled={compileReady} onReady={onBootReady} />
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
+      <PictureSizeRedraw drawNowRef={drawNowRef} />
     </Canvas>
     <PlaygroundHud keybinds={settings.keybinds} loadout={settings.loadout} />
     {INTERNAL_CONTENT ? <LabHud /> : null}

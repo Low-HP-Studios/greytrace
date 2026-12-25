@@ -224,7 +224,8 @@ export class PlayerMotion {
       this.posing = false;
       this.laid = false;
       this.handOver = null;
-      this.reset();
+      // The next body stands in its pose at once; the keys, and with them a crouch or a peek, are where they are.
+      this.fresh = true;
     };
   }
 

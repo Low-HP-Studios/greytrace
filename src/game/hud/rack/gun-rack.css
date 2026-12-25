@@ -219,6 +219,11 @@
   text-transform: uppercase;
 }
 
+/* These cells are the narrow ones: in a small window the longest name, Hornet, sets the size of all four. */
+.is-sidearm .gt-rack-name {
+  font-size: min(2 * var(--u), 29cqw);
+}
+
 .gt-rack-tag {
   position: absolute;
   right: 0;

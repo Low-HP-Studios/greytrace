@@ -12,7 +12,7 @@ import {
 import { readyPickedGun } from "./gun-readiness";
 import { addSightGlass, type SightGlass } from "./runtime/sight-glass";
 import { addSightMark } from "./runtime/sight-mark";
-import { requestStillStep } from "./runtime/range-frame";
+import { holdStillSteps, requestStillStep } from "./runtime/range-frame";
 import { makeViewModel, ownMaterials } from "./runtime/view-model";
 import { buildGunRig, findOptic, type GunRig, showSight } from "../weapons/gun-rig";
 import { createGunParts, type GunParts } from "../weapons/gun-parts";
@@ -226,8 +226,9 @@ export type LoadoutGuns = {
  * The models of the loadout's primary and sidearm, each with its chosen sight and finish.
  * While `playing`, a new gun counts as loaded only when it can be drawn without
  * stopping the picture.
+ * While the range is `standing`, the guns before stay in the picture until the new ones are there.
  */
-export function useLoadoutGuns(loadout: WeaponLoadout, playing: boolean): LoadoutGuns {
+export function useLoadoutGuns(loadout: WeaponLoadout, playing: boolean, standing: boolean): LoadoutGuns {
   const { primary, sidearm } = loadout;
   const [loaded, setLoaded] = useState<{
     primary: WeaponId;
@@ -291,6 +292,12 @@ export function useLoadoutGuns(loadout: WeaponLoadout, playing: boolean): Loadou
   }, [loaded, primary, sidearm, primaryFinish, sidearmFinish, gl, camera, scene]);
 
   const ready = loaded?.primary === primary && loaded.sidearm === sidearm;
+  const waits = standing && loaded !== null && !ready;
+  useLayoutEffect(() => {
+    holdStillSteps(waits);
+    return () => holdStillSteps(false);
+  }, [waits]);
+  if (waits) return { slotA: loaded.slotA, slotB: loaded.slotB, ready };
   return {
     slotA: loaded?.primary === primary ? loaded.slotA : null,
     slotB: loaded?.sidearm === sidearm ? loaded.slotB : null,
