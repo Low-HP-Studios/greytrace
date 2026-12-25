@@ -30,6 +30,7 @@ let wasFrozen = false;
 let stillAsked = false;
 let settleFrames = 0;
 let settlePlayer = false;
+let stillHeld = false;
 
 /** A new gun is brought into the hands, or a new body into its pose, in so many still steps of so long. */
 const SETTLE_FRAMES = 24;
@@ -52,6 +53,15 @@ export function settleStanding(player: boolean) {
   settlePlayer ||= player;
 }
 
+/**
+ * While on, the picture stays as it is and still steps wait: something they
+ * need is on its way (the model of a gun from an imported profile), and without
+ * it the player would be drawn with the new zoom and nothing in his hands.
+ */
+export function holdStillSteps(held: boolean) {
+  stillHeld = held;
+}
+
 /** The still step that is running: how long it is for the gun and the hands, and for the body and the camera. */
 export const stillStep = { hands: 0, player: 0 };
 
@@ -60,6 +70,11 @@ export function beginRangeFrame(rawDeltaS: number): Kind {
   holdGameTime(null);
   if (isGameFrozen()) {
     wasFrozen = true;
+    if (stillHeld) {
+      deltaS = stillStep.hands = stillStep.player = 0;
+      kind = "standing";
+      return kind;
+    }
     const settling = settleFrames > 0;
     kind = (settling || stillAsked) && !Number.isNaN(lastLiveMs) ? "still" : "standing";
     stillAsked = false;
