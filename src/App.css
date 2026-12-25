@@ -678,6 +678,13 @@ code {
 }
 
 /* Not zero: the browser would skip drawing it. */
+.crosshair-ahead {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  opacity: 0.01;
+}
+
 .hit-feedback-warmup .hit-marker,
 .hit-feedback-warmup .damage-numbers-container {
   opacity: 0.01;

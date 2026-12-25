@@ -459,7 +459,7 @@ export function GameRoot({
 
       {practiceLoading ? <PracticeLoadingOverlay mapLabel={selectedMap.label} /> : null}
 
-      {hudAhead && phase === "menu" ? <HitFeedbackAhead /> : null}
+      {hudAhead && phase === "menu" ? <HitFeedbackAhead crosshair={settings.crosshair} /> : null}
       {hudAhead || phase === "playing"
         ? (
           <GunRack

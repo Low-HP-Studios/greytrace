@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import type { CrosshairSettings } from "../types";
+import { Crosshair } from "./Crosshair";
 import { subscribeHits, type Hit } from "./hit-events";
 import type { HitMarkerKind } from "../scene/runtime/types";
 
@@ -179,11 +181,15 @@ function HitFeedbackWarmup() {
 }
 
 /** The same behind the menu, so nothing is left for the start of play. */
-export function HitFeedbackAhead() {
+export function HitFeedbackAhead({ crosshair }: { crosshair: CrosshairSettings }) {
   return (
     <div className="hit-feedback-ahead">
       <HitFeedbackWarmup />
       <KillPulse />
+      {/* The glow round its lines: 60 ms of the graphics card's time. */}
+      <div className="crosshair-ahead">
+        <Crosshair crosshair={crosshair} />
+      </div>
     </div>
   );
 }

@@ -153,7 +153,7 @@ const shadowsBuilt = new WeakSet<THREE.WebGLRenderer>();
 
 /**
  * Builds the shaders of all shadows. three has one material for them and changes it from object to object,
- * but looks for the right shader only between a character and a thing: which one it takes for a picture or a
+ * but looks for the right shader only between a character, a thing and a row of them (palms): which one it takes for a picture or a
  * side hangs on the order in which they are drawn, and that changes with every body and gun. So all of them
  * are built once, or one is missing in the first frame of play.
  */
@@ -175,13 +175,15 @@ export async function buildShadowShaders(
   const thing = new THREE.Mesh(geometry, material);
   const character = new THREE.SkinnedMesh(geometry, material);
   character.bind(skeleton);
-  character.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+  const many = new THREE.InstancedMesh(geometry, material, 1);
+  many.setMatrixAt(0, new THREE.Matrix4());
+  character.boundingSphere = many.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
   const stage = createUnseenStage(gl, scene, true);
   try {
     for (const map of [null, picture]) {
       for (const side of [THREE.BackSide, THREE.DoubleSide, THREE.FrontSide]) {
         Object.assign(material, { map, shadowSide: side });
-        for (const mesh of [thing, character]) {
+        for (const mesh of [thing, character, many]) {
           await pause();
           if (stopped()) return;
           mesh.position.copy(BEHIND_CAMERA);
@@ -194,6 +196,7 @@ export async function buildShadowShaders(
   } finally {
     stage.dispose();
     skeleton.dispose();
+    many.dispose();
     material.dispose();
     geometry.dispose();
   }

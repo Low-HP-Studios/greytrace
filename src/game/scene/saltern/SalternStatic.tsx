@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { createBlockMaterial, createBlockShadowMaterial } from "../block-material";
-import { compileForPlay } from "../runtime/compile-for-play";
+import { compileInPlayLights } from "../runtime/compile-for-play";
 import { sceneryTime } from "../scenery-time";
 import { buildSalternJoinery, buildSalternRoundWork, buildSalternWheel, WHEEL_AT } from "./saltern-dressing";
 import { createSalternSigns, SALTERN_SIGN_FONT } from "./saltern-signs";
@@ -45,7 +45,7 @@ export function SalternStatic({ shadows }: {
   }, [made]);
 
   useEffect(() => {
-    if (groupRef.current) void compileForPlay(gl, groupRef.current, camera, scene, shadows);
+    if (groupRef.current) void compileInPlayLights(gl, groupRef.current, camera, scene, shadows);
   }, [camera, gl, scene, shadows]);
 
   useEffect(() => {
