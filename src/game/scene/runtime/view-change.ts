@@ -17,7 +17,7 @@ import type { StanceSkeleton } from "./weapon-stance";
 
 /** The way takes at least this long, and longer from afar (seconds; for each metre and each radian). */
 const LEAST_SECONDS = 0.24;
-const SECONDS_PER_METRE = 0.75;
+const SECONDS_PER_METRE = 0.4;
 const SECONDS_PER_RADIAN = 0.22;
 
 /** An elbow goes round the line from shoulder to wrist at most this fast after a change (radians a second) ... */

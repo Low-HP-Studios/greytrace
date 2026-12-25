@@ -2052,6 +2052,8 @@ export const GameplayRuntime = forwardRef<
           THREE.MathUtils.smoothstep(controller.getAdsLerp(), 0, 0.4),
           playerMotion.enabled ? shoulderOutOfView(playerMotion.longGunOut) : 0,
         ),
+        presentation.phase === "playing" ? THREE.MathUtils.smoothstep(viewLerp, 0.7, 0.84) : 0,
+        playerMotion.eyeAhead(camera),
       );
     }
 
@@ -2456,14 +2458,12 @@ export const GameplayRuntime = forwardRef<
     }
     // Aiming puts the sights a few centimetres from the eye: pull the near
     // plane in so the rear sight and optic body are not clipped.
-    const cameraNear = (presentation.phase === "playing" &&
+    const cameraNear = presentation.phase === "playing" &&
         controller.getAdsLerp() > 0.02
       ? ADS_CAMERA_NEAR
       : firstPersonBodyMaskBlend > 0.5
       ? FIRST_PERSON_BODY_NEAR
-      : CANVAS_CAMERA.near) +
-      // On its way into the head the camera comes through the neck: nothing behind the eye is drawn.
-      (motionPosing ? playerMotion.eyeAhead(camera) * THREE.MathUtils.smoothstep(viewLerp, 0.78, 0.86) : 0);
+      : CANVAS_CAMERA.near;
     const perspective = camera as THREE.PerspectiveCamera;
     if (perspective.isPerspectiveCamera && perspective.near !== cameraNear) {
       perspective.near = cameraNear;

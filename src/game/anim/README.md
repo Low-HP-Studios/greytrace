@@ -71,6 +71,8 @@ head and torso turns out while `posing` is true and plays the steps `takeFootste
   takes it from one to the other in 0.24 s or more, seen from the player, and lets the elbows
   follow only as fast as an arm turns. With the sight up it stands exactly where the sight needs
   it. The arms are solved after it, so hands on the gun stay on it and a hand on an edge on that.
+- The camera comes into the head through the neck. What it has not passed yet sinks out of the
+  picture (`arrive` in `fp-body.ts`); gun and hands are ahead of the eye and stay whole.
 - With the setting on Classic nothing of this runs. Only the arms of `free-arms.ts` lie over the
   clips that hold a rifle which is not there (`scene/runtime/classic-arms.ts`).
 
