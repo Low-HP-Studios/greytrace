@@ -4,7 +4,7 @@ import { getDefaultSight, getSightChoices, type SightId } from "../../weapons/si
 import data from "./gun-pictures.json";
 
 /**
- * The still pictures of the rack: files made from the gun models by
+ * The still pictures of the rack and the menu: files made from the gun models by
  * `scripts/weapons/make-pictures.cjs`, which also writes gun-pictures.json. Run
  * it again when a gun, an optic or a finish has changed; the dev server says so.
  */
@@ -36,6 +36,15 @@ export type GunPictures = {
 const { guns, optics, version } = data as unknown as GunPictures & { version: string };
 const FOLDER = "/assets/weapons/pictures";
 const fileUrl = (name: string) => `${FOLDER}/${name}.webp?v=${version}`;
+
+/**
+ * Where a swatch looks, [up, along the barrel] in gun space (metres), when the
+ * middle of the receiver is no good: the Pike's is sunk in its stock, so it
+ * shows the front end, where receiver, barrel and stock meet.
+ */
+export const SWATCH_AIM: Partial<Record<WeaponId, readonly [number, number]>> = {
+  pike: [0.094, 0.136],
+};
 
 /** One image of a gun's picture, placed in parts of the whole (0 to 1). */
 export type PictureLayer = { url: string; left: number; top: number; width: number };

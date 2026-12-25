@@ -1,0 +1,140 @@
+/**
+ * The one live 3D view of the menu and everything that is ready to be shown in it. It is made when the Guns
+ * or the Character page is opened for the first time and goes, with all it holds on the graphics card, when
+ * play starts. The newest pick always wins.
+ */
+import { restStance } from "../../scene/runtime/weapon-stance";
+import type { WeaponId } from "../../weapons/catalog";
+import { describeClothCards, describeOutfitCards, SuitPictures } from "../suit-pictures";
+import { type BodyLook, createMenuBody, type MenuBody } from "./body-model";
+import { createMenuGun, type GunLook, type MenuGun } from "./gun-model";
+import { LiveView } from "./live-view";
+import { Shelf } from "./shelf";
+
+/** Guns kept ready: a gun is about 40 MB on the graphics card. */
+const MAX_GUNS = 5;
+const MAX_BODIES = 2;
+
+/** `shown`: it is there; `missing`: a file could not be loaded; `outdated`: something else was asked for meanwhile. */
+export type Shown = "shown" | "missing" | "outdated";
+
+/** How it makes its parts; tests put in their own. */
+export type InspectorParts = {
+  createView: () => LiveView;
+  createGun: typeof createMenuGun;
+  createBody: typeof createMenuBody;
+};
+
+const PARTS: InspectorParts = { createView: () => new LiveView(), createGun: createMenuGun, createBody: createMenuBody };
+
+export class Inspector {
+  readonly view: LiveView;
+  private readonly guns: Shelf<WeaponId, MenuGun>;
+  private readonly bodies: Shelf<string, MenuBody>;
+  private readonly pictures: SuitPictures;
+  /** Work that needs the renderer, besides what the shelves know of. */
+  private readonly working = new Set<Promise<unknown>>();
+  private asked = 0;
+  private closed = false;
+  private readonly isClosed = () => this.closed;
+
+  /** Throws where there is no WebGL. */
+  constructor(private readonly parts: InspectorParts = PARTS) {
+    this.view = parts.createView();
+    this.bodies = new Shelf(MAX_BODIES, (body) => this.view.current === body.subject);
+    this.guns = new Shelf(MAX_GUNS, (gun) =>
+      this.view.current === gun.subject || this.bodies.items().some(({ held }) => held === gun));
+    this.pictures = new SuitPictures(this.view, this.isClosed);
+  }
+
+  private getGun(look: GunLook) {
+    return this.guns.get(look.id, () => this.parts.createGun(look, this.view, this.isClosed));
+  }
+
+  private track<T>(work: Promise<T>): Promise<T> {
+    this.working.add(work);
+    const done = () => void this.working.delete(work);
+    work.then(done, done);
+    return work;
+  }
+
+  /** There is one model of a gun: whoever has it gives it back. */
+  private takeFromHands(gun: MenuGun, except?: MenuBody) {
+    for (const body of this.bodies.items()) {
+      if (body !== except && body.held === gun) body.hold(null);
+    }
+  }
+
+  /** The gun as it lies in the page. */
+  async showGun(look: GunLook): Promise<Shown> {
+    const mine = ++this.asked;
+    const outdated = () => this.closed || mine !== this.asked;
+    const gun = await this.getGun(look);
+    if (outdated()) return "outdated";
+    if (!gun) return "missing";
+    await this.track(gun.dress(look));
+    if (outdated()) return "outdated";
+    if (this.view.current !== gun.subject) {
+      this.takeFromHands(gun);
+      gun.layDown();
+      this.view.show(gun.subject);
+    }
+    return "shown";
+  }
+
+  workGun(id: WeaponId) {
+    const gun = this.guns.peek(id);
+    if (gun && this.view.current === gun.subject) gun.work();
+  }
+
+  /** The body in its clothes, with a gun in its hands or none. */
+  async showBody(look: BodyLook, held: GunLook | null): Promise<Shown> {
+    const mine = ++this.asked;
+    const outdated = () => this.closed || mine !== this.asked;
+    const [body, gun] = await Promise.all([
+      this.bodies.get(look.characterId, () => this.parts.createBody(look, this.view, this.isClosed)),
+      held && this.getGun(held),
+    ]);
+    if (outdated()) return "outdated";
+    if (!body) return "missing";
+    const seen = this.view.current === body.subject;
+    const dressed = this.track(body.wear(look));
+    // Someone who is not in the picture yet comes in dressed.
+    if (!seen) await dressed;
+    if (gun && held) await this.track(gun.dress(held));
+    if (outdated()) return "outdated";
+    const changed = body.held !== gun;
+    if (gun) this.takeFromHands(gun, body);
+    body.hold(gun);
+    const keepView = this.view.current?.key.startsWith("body|") ?? false;
+    this.view.show(body.subject, keepView);
+    // His views go by what he holds and how tall he is.
+    if (keepView && (changed || !seen)) this.view.lookAgain();
+    return "shown";
+  }
+
+  /** The cards of the Character page (image URLs); null: keep what is there. Ask once the body is shown: they use its shaders. */
+  getOutfitCards(look: BodyLook) {
+    return this.pictures.get(describeOutfitCards(look));
+  }
+
+  getClothCards(look: BodyLook) {
+    return this.pictures.get(describeClothCards(look));
+  }
+
+  /** Stops at once, and gives everything back as soon as nothing is being compiled any more. */
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    this.view.onView = null;
+    this.view.onLost = null;
+    this.view.attach(null);
+    this.view.clear();
+    // The hand code is shared with play.
+    restStance();
+    // A shader still waited for after its renderer has gone would throw.
+    await Promise.allSettled([...this.working]);
+    await Promise.all([this.pictures.dispose(), this.bodies.clear(), this.guns.clear()]);
+    this.view.dispose();
+  }
+}
