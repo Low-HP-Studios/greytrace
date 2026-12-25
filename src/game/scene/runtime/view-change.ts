@@ -30,8 +30,12 @@ const SECONDS_PER_RADIAN = 0.22;
 
 /** An elbow goes round the line from shoulder to wrist at most this fast after a change (radians a second) ... */
 const ELBOW_RATE = 10;
-/** ... and is let go when it is this near to where the arm wants it (radians). */
+/**
+ * ... and is let go when it has been this near to where the arm wants it for a while (radians, seconds). Once is
+ * not enough: with the hand close to the shoulder the wanted place sweeps past, and jumps on in the next frame.
+ */
 const ELBOW_THERE = 0.03;
+const ELBOW_CALM = 0.15;
 
 /** A way that leads this near past the shoulder goes round it, and one this far off is straight (metres). */
 const ROUND_NEAR = 0.16;
@@ -76,9 +80,9 @@ function goRound(a: THREE.Vector3, b: THREE.Vector3, share: number, out: THREE.V
     .multiplyScalar(THREE.MathUtils.lerp(from, to, share));
 }
 
-/** Which way an elbow is out from the line from shoulder to wrist (from the way he looks), and whether it still follows. */
-type Elbow = { bend: THREE.Vector3; follows: boolean; known: boolean };
-const createElbow = (): Elbow => ({ bend: new THREE.Vector3(), follows: false, known: false });
+/** Which way an elbow is out from the line from shoulder to wrist (from the way he looks), whether it still follows, and for how long it has been there. */
+type Elbow = { bend: THREE.Vector3; follows: boolean; known: boolean; calm: number };
+const createElbow = (): Elbow => ({ bend: new THREE.Vector3(), follows: false, known: false, calm: 0 });
 
 export class ViewChange {
   private gun: object | null = null;
@@ -184,7 +188,9 @@ export class ViewChange {
         const way = _round.crossVectors(_was, _bend).dot(_axis) < 0 ? -1 : 1;
         _bend.copy(_was).applyAxisAngle(_axis, way * most);
         solveArmIK(chain, _wrist, _hand, _bend, 1);
-      } else if (this.t >= 1 && angle < ELBOW_THERE) elbow.follows = false;
+      }
+      elbow.calm = this.t >= 1 && angle < ELBOW_THERE ? elbow.calm + dt : 0;
+      if (elbow.calm > ELBOW_CALM) elbow.follows = false;
     }
     elbow.bend.copy(_bend).applyQuaternion(_back.copy(_yaw).invert());
     elbow.known = true;

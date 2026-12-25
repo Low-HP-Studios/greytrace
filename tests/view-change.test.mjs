@@ -137,6 +137,31 @@ describe("the elbows after V", () => {
   });
 });
 
+describe("an elbow after V", () => {
+  test("is not let go because the wanted place sweeps past it once", () => {
+    const skeleton = createSkeleton();
+    const change = new ViewChange();
+    const group = new THREE.Object3D();
+    const player = new THREE.Vector3();
+    const goal = new THREE.Vector3(-0.25, 1.3, 0.25);
+    const quat = new THREE.Quaternion();
+    const elbow = new THREE.Vector3();
+    const was = new THREE.Vector3();
+    let most = 0;
+    for (let i = 0; i < 60; i += 1) {
+      // At rest until the change is over and just past it, then the wanted elbow is on the other side at once.
+      const pole = new THREE.Vector3(0, i < 28 ? -1 : 1, 0.2);
+      solveArmIK(skeleton.right, goal, quat, pole, 1);
+      change.step(group, GUN, i >= 10, player, 0, 0, 1 / 60);
+      change.keepElbows(skeleton, 0, 1 / 60);
+      elbow.setFromMatrixPosition(skeleton.right.fore.matrixWorld);
+      if (i > 0) most = Math.max(most, elbow.distanceTo(was) * 60);
+      was.copy(elbow);
+    }
+    assert.ok(most < 3.2, `the elbow at ${most} m/s`);
+  });
+});
+
 describe("the elbows of a gun put away soon after V", () => {
   test("they go on to where the empty arms hang no faster than an arm turns, and are then let go", () => {
     const skeleton = createSkeleton();
