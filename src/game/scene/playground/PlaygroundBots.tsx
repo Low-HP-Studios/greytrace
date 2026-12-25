@@ -269,6 +269,8 @@ const BotActor = memo(function BotActor({
     });
     return found as THREE.Bone | null;
   }, [character]);
+  /** What it walked in this frame's step, for the bullets in the air. */
+  const movedRef = useRef(new THREE.Vector3());
   const lodRef = useRef(createTargetAnimLod());
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const fadeRef = useRef<ClipCrossfade | null>(null);
@@ -421,7 +423,10 @@ const BotActor = memo(function BotActor({
       return;
     }
     const handle = resolveTargetVisualHandle(target.id, root, character);
-    if (handle) registry.set(target.id, handle);
+    if (handle) {
+      handle.moved = movedRef.current;
+      registry.set(target.id, handle);
+    }
     return () => {
       if (registry.get(target.id)?.root === root) registry.delete(target.id);
     };
@@ -485,6 +490,7 @@ const BotActor = memo(function BotActor({
         bots,
       );
     }
+    movedRef.current.set(sim.x - prevX, 0, sim.z - prevZ);
     const moved = sim.x !== prevX || sim.z !== prevZ || sim.yaw !== prevYaw;
     group.position.set(sim.x, 0, sim.z);
     group.rotation.y = sim.yaw;

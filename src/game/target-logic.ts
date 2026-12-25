@@ -57,6 +57,17 @@ export type TargetVisualHandle = {
    * nearer than maxDistance (the ray direction is unit length).
    */
   raycast?: (ray: THREE.Ray, maxDistance: number, out: TargetRaycastHit) => boolean;
+  /**
+   * Metres it went in this frame's step; its owner writes it every frame, zero
+   * when it was put somewhere else. A flying bullet needs it: the bodies it is
+   * tested against are still as last drawn (runtime/bullets.ts). Things that
+   * stand still have none.
+   */
+  moved?: THREE.Vector3;
+  /** Middle of a target without a standing body (drones), as last drawn. */
+  middle?: THREE.Vector3;
+  /** Written by the bullets: the last of their steps after which it stood there alive. */
+  aliveStep?: number;
 };
 
 export type TargetVisualRegistryRef = MutableRefObject<
@@ -197,12 +208,13 @@ function classifyFallbackZone(handle: TargetVisualHandle, pointWorld: THREE.Vect
 
 function raycastFallbackMeshes(
   handle: TargetVisualHandle,
+  ray: THREE.Ray,
   maxDistance: number,
   out: TargetRaycastHit,
 ): boolean {
   _fallbackRaycaster.near = 0;
   _fallbackRaycaster.far = maxDistance;
-  _fallbackRaycaster.ray.copy(_ray);
+  _fallbackRaycaster.ray.copy(ray);
   const intersections = _fallbackRaycaster.intersectObjects(handle.shootableMeshes, false);
   for (const intersection of intersections) {
     if (intersection.distance <= 0 || intersection.distance > maxDistance) continue;
@@ -220,6 +232,25 @@ function raycastFallbackMeshes(
     return true;
   }
   return false;
+}
+
+/** One target against a ray with a direction of length 1. Writes `out` only when it is hit within `maxDistance`. */
+export function raycastTarget(
+  handle: TargetVisualHandle,
+  ray: THREE.Ray,
+  maxDistance: number,
+  out: TargetRaycastHit,
+): boolean {
+  if (handle.raycast) return handle.raycast(ray, maxDistance, out);
+  if (!handle.hitboxes) return raycastFallbackMeshes(handle, ray, maxDistance, out);
+  if (!handle.hitboxes.raycast(ray, maxDistance, _rigHit)) return false;
+  out.id = handle.targetId;
+  out.zone = _rigHit.zone;
+  out.part = _rigHit.part;
+  out.distance = _rigHit.distance;
+  out.point.copy(_rigHit.point);
+  out.normal.copy(_rigHit.normal);
+  return true;
 }
 
 /**
@@ -242,33 +273,12 @@ export function raycastVisibleTargets(
   _ray.origin.copy(origin);
   _ray.direction.copy(direction).normalize();
 
-  let bestDistance = maxDistance;
   let found = false;
   for (const target of targets) {
     if (target.disabled) continue;
     const handle = visualRegistry.get(target.id);
     if (!handle || !handle.root.visible) continue;
-
-    if (handle.raycast) {
-      if (handle.raycast(_ray, bestDistance, out)) {
-        bestDistance = out.distance;
-        found = true;
-      }
-    } else if (handle.hitboxes) {
-      if (handle.hitboxes.raycast(_ray, bestDistance, _rigHit)) {
-        bestDistance = _rigHit.distance;
-        found = true;
-        out.id = handle.targetId;
-        out.zone = _rigHit.zone;
-        out.part = _rigHit.part;
-        out.distance = _rigHit.distance;
-        out.point.copy(_rigHit.point);
-        out.normal.copy(_rigHit.normal);
-      }
-    } else if (raycastFallbackMeshes(handle, bestDistance, out)) {
-      bestDistance = out.distance;
-      found = true;
-    }
+    if (raycastTarget(handle, _ray, found ? out.distance : maxDistance, out)) found = true;
   }
   return found ? out : null;
 }

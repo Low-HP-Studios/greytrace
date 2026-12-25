@@ -384,6 +384,9 @@ const TargetDummy = memo(function TargetDummy({
       }
     }
     if (!group) return;
+    const handle = visualRegistryRef?.current.get(target.id);
+    const fromX = group.position.x;
+    const fromZ = group.position.z;
     const strafe = motion?.strafe ?? 0;
     if (strafe > 0 && !target.disabled) {
       debugStrafeTimeRef.current += delta;
@@ -396,8 +399,13 @@ const TargetDummy = memo(function TargetDummy({
         baseY,
         z - Math.sin(target.facingYaw) * offset,
       );
+      if (handle) {
+        handle.moved ??= new THREE.Vector3();
+        handle.moved.set(group.position.x - fromX, 0, group.position.z - fromZ);
+      }
     } else {
       group.position.set(x, baseY, z);
+      if (handle) handle.moved = undefined;
     }
   }
 

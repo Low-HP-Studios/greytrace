@@ -268,7 +268,15 @@ function createDroneHandle(drone: Omit<DroneRuntime, "handle">): TargetVisualHan
     out.normal.subVectors(out.point, drone.shown).normalize();
     return true;
   };
-  return { targetId: drone.id, root, hitboxes: null, shootableMeshes: [], raycast };
+  return {
+    targetId: drone.id,
+    root,
+    hitboxes: null,
+    shootableMeshes: [],
+    raycast,
+    moved: new THREE.Vector3(),
+    middle: drone.shown,
+  };
 }
 
 export function PlaygroundDrones({
@@ -494,6 +502,7 @@ export function PlaygroundDrones({
       }
       stepDroneSim(sim, delta, DRONE_FIELD.flight);
       _position.set(sim.x, sim.y, sim.z);
+      drone.handle.moved?.subVectors(_position, drone.shown);
       _euler.set(sim.pitch, sim.yaw, sim.bank);
       _quat.setFromEuler(_euler);
       drone.drawnQuat.copy(_quat);
