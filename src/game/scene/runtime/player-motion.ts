@@ -515,9 +515,10 @@ export class PlayerMotion {
    * The player's eye: what the body stands under and the gun is held in front of in first
    * person. It is where the camera is, but after V that is still on its way from behind the
    * shoulder, and a body or a gun held on it would be thrown back and forth with it.
+   * (On Classic third person holds the raised gun on the camera, as it always did.)
    */
-  ownEye(camera: THREE.Camera): THREE.Camera {
-    if (!this.enabled) return camera;
+  ownEye(camera: THREE.Camera, firstPerson: boolean): THREE.Camera {
+    if (!this.enabled && !firstPerson) return camera;
     this.holder.position.copy(this.eyeSpot);
     this.holder.quaternion.copy(camera.quaternion);
     return this.holder;

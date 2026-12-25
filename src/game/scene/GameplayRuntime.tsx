@@ -2223,7 +2223,7 @@ export const GameplayRuntime = forwardRef<
       placeFirstPersonBody(
         fpBody,
         playerChar,
-        playerMotion.ownEye(camera),
+        playerMotion.ownEye(camera, firstPerson),
         controller.getPitch(),
         !weaponHandAttach ? 0 : motionPosing ? playerMotion.bodyUnderEye(controller.getAdsLerp()) : firstPersonBodyMaskBlend,
         mover.view.eyeSoft,
@@ -2355,7 +2355,7 @@ export const GameplayRuntime = forwardRef<
       weaponAlignment,
       firstPerson,
       gunAimT,
-      playerMotion.ownEye(camera),
+      playerMotion.ownEye(camera, firstPerson),
       forcedDisplaySlot,
       firstPerson,
       weaponHandAttach,
@@ -2389,7 +2389,7 @@ export const GameplayRuntime = forwardRef<
 
     if (motionPosing && firstPerson && characterWeaponRef.current) {
       playerMotion.parkour.carryGun(
-        characterWeaponRef.current, playerMotion.ownEye(camera), displayedGun?.rig.muzzle?.length() ?? 0.5, controller.getAdsLerp(),
+        characterWeaponRef.current, playerMotion.ownEye(camera, firstPerson), displayedGun?.rig.muzzle?.length() ?? 0.5, controller.getAdsLerp(),
       );
     }
 
@@ -2584,7 +2584,7 @@ export const GameplayRuntime = forwardRef<
         handReload,
         _gunHandTargets,
       );
-      const viewChange = motionPosing ? viewChangeRef.current : null;
+      const viewChange = motionPosing || !switchState.active ? viewChangeRef.current : null;
       if (!viewChange) viewChangeRef.current.forget();
       if (!firstPerson && displayedGun.stance === "heavy") {
         // The heavy's fore grip sits far forward: carried at the hip, the gun
