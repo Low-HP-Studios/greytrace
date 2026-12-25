@@ -71,6 +71,7 @@ import { SalternStatic } from "./saltern/SalternStatic";
 import { WorldGroup } from "./WorldGroup";
 import { HitEffectsWarmup } from "./HitEffectsWarmup";
 import { GunPreparation } from "./GunPreparation";
+import { RebuiltScenePreparation } from "./RebuiltScenePreparation";
 import { RangeLights } from "./RangeLights";
 import { SceneryClock } from "./scenery-time";
 import { BlobShadows } from "./BlobShadows";
@@ -269,6 +270,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   // the sea, palms and props would get new shaders in the first frame of every Play.
   const [rangeSeen, setRangeSeen] = useState(false);
   if (isPlaying && !rangeSeen) setRangeSeen(true);
+  const buildRange = useCallback(() => setRangeSeen(true), []);
   const isLobbyStage = presentation.phase === "menu" && !rangeSeen;
   // A map is built when it is picked in the menu, not at the click on Play.
   const renderedPracticeMap = booting ? RANGE_PRACTICE_MAP : practiceMap;
@@ -518,6 +520,13 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         gpuTiming={!settings.showR3fPerf}
       />
       <SceneBootCompiler enabled={compileReady} onReady={onBootReady} />
+      <RebuiltScenePreparation
+        booted={deferredAssetsEnabled}
+        inMenu={scenePaused}
+        shadows={settings.shadows}
+        look={settings.shadowQuality}
+        onStart={buildRange}
+      />
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
       <PictureSizeRedraw drawNowRef={drawNowRef} />
     </Canvas>

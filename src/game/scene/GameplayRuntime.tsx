@@ -3039,8 +3039,10 @@ export const GameplayRuntime = forwardRef<
 
   return (
     <>
+      {/* Off from the start, as in play: a canvas made behind the menu draws no frame that would do it, and lights are part of every shader. */}
       <pointLight
         ref={menuCharacterKeyLightRef}
+        visible={false}
         position={[0, 0, 0]}
         intensity={0}
         distance={9}
@@ -3049,6 +3051,7 @@ export const GameplayRuntime = forwardRef<
       />
       <pointLight
         ref={menuCharacterRimLightRef}
+        visible={false}
         position={[0, 0, 0]}
         intensity={0}
         distance={12}
