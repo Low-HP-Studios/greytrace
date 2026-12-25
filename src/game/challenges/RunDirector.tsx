@@ -9,7 +9,7 @@ import { shotLedger } from "../career/shot-ledger";
 import { gameNow } from "../game-clock";
 import { LOADOUT_SLOT, WEAPON_SLOT } from "../hud/rack/rack-places";
 import { getPlaygroundArea } from "../scene/playground/layout";
-import { setPlaygroundSection, showPlaygroundToast } from "../scene/playground/playground-store";
+import { dropPlaygroundToast, setPlaygroundSection, showPlaygroundToast } from "../scene/playground/playground-store";
 import type { KeptPlay } from "../scene/runtime/kept-play";
 import { useRangeFrame } from "../scene/runtime/range-frame";
 import type { GameplayRuntimeHandle } from "../scene/runtime/types";
@@ -107,6 +107,8 @@ export function RunDirector({ kept, runtimeRef, store, loadout }: {
       if (run.phase === course.phase && run.count === course.count) return;
       course.phase = run.phase;
       course.count = run.count;
+      // An old message is about what was before, and a card would stand on it.
+      if (run.phase === "countdown" || isRunCardUp()) dropPlaygroundToast();
       switch (run.phase) {
         case "idle":
           store.setCast(null, "all");
