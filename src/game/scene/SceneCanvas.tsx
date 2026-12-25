@@ -433,6 +433,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         ? (
           <PlaygroundController
             kept={kept}
+            map={practiceMap.id}
             runtimeRef={runtimeRef}
             enabled={isPlaying && gameplayInputEnabled}
             phase={presentation.phase}
@@ -451,7 +452,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         )
         : null}
       {practiceMap.world === "saltern" && salternBots
-        ? <SalternController kept={kept} bots={salternBots} phase={presentation.phase} />
+        ? <SalternController kept={kept} map={practiceMap.id} bots={salternBots} phase={presentation.phase} />
         : null}
       <GameplayRuntime
         ref={runtimeRef}

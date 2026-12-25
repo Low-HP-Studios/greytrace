@@ -17,6 +17,11 @@ export class KeptPlay {
   private readonly things = new Map<string, unknown>();
   private readonly results = new Map<string, { from: readonly unknown[]; result: unknown }>();
 
+  /** This map was being played when the caller was mounted: the canvas was rebuilt. With another map set, a new run starts. */
+  goesOnWith(map: MapId): boolean {
+    return this.playing === map;
+  }
+
   /** The thing of this name; made at the first call. */
   get<T>(name: string, make: () => T): T {
     if (!this.things.has(name)) this.things.set(name, make());
