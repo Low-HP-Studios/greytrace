@@ -338,8 +338,8 @@ function finish({ challenge: id, gun, seed }: RunState, course: Course, store: T
   const { shots, hits, heads, kills } = runTally;
   const score = scoreRun(kills + countHurt(store), hits, shots);
   const before = getRecord(career.get().data, id)?.guns[gun];
-  const notSaved = course.notSaved ?? whyNotCounted() ??
-    (shots === 0 ? "Not saved: you did not fire a shot." : null);
+  const reason = course.notSaved ?? whyNotCounted() ?? (shots === 0 ? "you did not fire a shot" : null);
+  const notSaved = reason && `Not saved: ${reason}.`;
   const result: RunResult = {
     score,
     kills,

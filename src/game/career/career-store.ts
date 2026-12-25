@@ -124,6 +124,15 @@ export class CareerStore {
     return problem !== "newer" && problem !== "full";
   }
 
+  /** The other tab has written: its numbers and what is new here. */
+  readAgain() {
+    const problem = this.load();
+    if (problem === "broken") this.saved = emptyCareer(this.today());
+    // What the newer version wrote is gone; the other two still hold.
+    const before = this.view.problem === "newer" ? null : this.view.problem;
+    this.show(withDelta(this.saved, this.delta), problem ?? before);
+  }
+
   /** The numbers as text for a file, with everything that is not saved yet; those of a newer version as they are. */
   exportText(): string {
     if (this.view.problem === "newer") {
@@ -219,5 +228,12 @@ function browserStorage(): TextStorage | null {
 }
 
 export const career = new CareerStore(browserStorage());
+
+if (typeof window !== "undefined") {
+  // Heard only by the tabs that did not write. Without a key everything was deleted.
+  window.addEventListener("storage", ({ key }) => {
+    if (key === CAREER_KEY || key === null) career.readAgain();
+  });
+}
 
 export const useCareer = () => useSyncExternalStore(career.subscribe, career.get);
