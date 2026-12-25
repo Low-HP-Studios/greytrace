@@ -6,8 +6,9 @@ function withPlayShadows<T>(gl: THREE.WebGLRenderer, shadows: boolean, work: () 
   const { shadowMap } = gl;
   const { enabled, type } = shadowMap;
   shadowMap.enabled = shadows;
-  // The type of `shadows="percentage"` on the canvas.
-  shadowMap.type = THREE.PCFShadowMap;
+  // The canvas's own: `shadows="percentage"`, or `shadows={false}`. The type is part of every
+  // shader, also of one without shadows.
+  shadowMap.type = shadows ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   try {
     return work();
   } finally {
