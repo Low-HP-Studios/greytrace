@@ -39,14 +39,21 @@ export class MenuSounds {
   /** Something of the range to listen to in the settings, at the range's level instead of that of the buttons. It ends the one before. */
   preview(level: number, start: (context: AudioContext, output: AudioNode) => void): void {
     this.run(({ context, master }) => {
-      const now = context.currentTime;
-      this.previewed?.gain.setValueAtTime(this.previewed.gain.value, now);
-      this.previewed?.gain.linearRampToValueAtTime(0, now + PREVIEW_FADE_S);
+      this.endPreview();
       const output = this.previewed = context.createGain();
       output.gain.value = level;
       output.connect(master);
       start(context, output);
     });
+  }
+
+  endPreview(): void {
+    if (!this.previewed || !this.out) return;
+    const { gain } = this.previewed;
+    const now = this.out.context.currentTime;
+    gain.setValueAtTime(gain.value, now);
+    gain.linearRampToValueAtTime(0, now + PREVIEW_FADE_S);
+    this.previewed = null;
   }
 
   private run(sound: (out: Out) => void): void {

@@ -172,5 +172,7 @@ test("a sound tried out in the settings goes past the volume of the buttons and 
   assert.equal(outputs[1].gain.value, 0.8);
   assert.equal(outputs[1].next.gain.value, 0.5, "straight into the master volume");
   assert.equal(outputs[0].gain.ramps.at(-1)[0], 0);
+  menu.endPreview();
+  assert.equal(outputs[1].gain.ramps.at(-1)[0], 0, "ends when he plays on or picks Off");
   menu.dispose();
 });

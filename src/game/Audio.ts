@@ -273,7 +273,7 @@ export class AudioManager {
   /** The settings page plays a kill sound, also while the range stands still. `kills` 3: in quick succession. */
   async previewKill(id: KillSoundId, head = false, kills = 1) {
     const turn = ++this.previewTurn;
-    if (id === 'off') return;
+    if (id === 'off') return this.menuSounds.endPreview();
     await this.prepareKillSound(id);
     // Another button was pressed while this one was loading.
     if (turn !== this.previewTurn) return;
@@ -359,6 +359,10 @@ export class AudioManager {
   setHeld(held: boolean) {
     this.held = held;
     this.hold?.set(held);
+    if (held) return;
+    // A kill tried out in the pause menu must not pass for one on the range.
+    this.previewTurn += 1;
+    this.menuSounds.endPreview();
   }
 
   /** Back to the menu: nothing of the range is heard any more. What was cut off by the pause must not go on there. */
