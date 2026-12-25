@@ -100,8 +100,8 @@ OUTFITS = {
             "gather": {"count": 7, "height": (0.0012, 0.0024)},
             "collar": "stand",
         },
-        "sleeve": {"tight": False, "cuff": 0.040, "turned": "panel", "loose": 0.005},
-        "legs": {"end": 0.268, "wide": 0.013, "straight": 0.45, "tucked": True, "shin_rows": 4},
+        "sleeve": {"tight": False, "cuff": 0.040, "turned": "panel", "loose": 0.002},
+        "legs": {"end": 0.268, "wide": 0.012, "straight": 0.42, "tucked": True, "puff": 0.008, "shin_rows": 4},
         "boots": {"top": 0.315, "laces": False, "shaft": 0.007},
         "hat": "hood",
         # brow: metres under the crown where the face opening starts; open, chin: half of it in turns; point: how far

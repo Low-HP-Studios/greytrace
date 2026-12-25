@@ -413,12 +413,12 @@ class Outfit:
         """Over the front: a flap with toggles, and two slanting pockets."""
         mesh, tube = self.clothes, cloth.tube
         rows = np.arange(1, cloth.sheet[1].shape[0], dtype=float)
-        turns = np.array([-0.0375, -0.036, -0.025, 0, 0.025, 0.036, 0.0375])
+        turns = np.array([-0.0375, -0.036, -0.025, 0.025, 0.036, 0.0375])
         row, turn = np.meshgrid(rows, turns, indexing="ij")
         # Over the lip of the cape too.
         line = float(cloth.row_at(np.array([ring(neck - self.spec["top"]["cape"][0][1])]), np.array([0.0]))[0])
         over = 0.0095 * np.exp(-(((row - line + 0.1) / 0.75) ** 2))
-        cloth.sew(mesh, cloth.ring_of(row, turn), turn, np.array([-0.001, 0.006, 0.0072, 0.0080, 0.0072, 0.006, -0.001]) + over * (np.abs(turn) < 0.037), ZONE["panel"])
+        cloth.sew(mesh, cloth.ring_of(row, turn), turn, np.array([-0.001, 0.006, 0.0078, 0.0078, 0.006, -0.001]) + over * (np.abs(turn) < 0.037), ZONE["panel"])
         for z in np.linspace(hem + 0.085, neck - 0.205, 3):
             u = ring(z)
             cloth.patch(mesh, (u - 0.8, u + 0.8), (-0.030, 0.030), 0.0125, ZONE["accent"], 1, 2, corner=0.006, dome=0.003)
@@ -647,7 +647,7 @@ class Outfit:
             cloth.band(mesh, list(zip(fold, (-0.001, 0.0042, 0.0066, 0.0072, 0.0060, 0.0030, -0.0005))), phis, ZONE[o["turned"]])
         if patch_edge is not None and "cape" in self.spec["top"]:
             cloth.sheet = (rows, points, base)
-            self.lip(cloth, patch_rows, phis, long=0.022)
+            self.lip(cloth, patch_rows, phis, long=0.022, deep=0.0075)  # thin: in a slide the eye is right over it
         weights = mesh.weights(body, base, only=("Shoulder", side + "Arm", side + "ForeArm", "Spine2"))
         weights[:cols] = sewn
         weights[tuck : tuck + 2 * cols] = np.vstack([sewn, sewn])
@@ -718,7 +718,7 @@ class Outfit:
             middle = (flat.max(0) + flat.min(0)) / 2
             below_hip, below_knee = hip[2] - z, knee[2] - z
             pad = 0.005 + (o["wide"] - 0.005) * float(ease(below_hip, 0.13, 0.30))
-            pad += 0.012 * float(ease(below_knee, 0.02, 0.14)) if tucked else 0.016 * float(ease(below_knee, 0.02, 0.30))
+            pad += o.get("puff", 0.012) * float(ease(below_knee, 0.02, 0.14)) if tucked else 0.016 * float(ease(below_knee, 0.02, 0.30))
             if shorts:
                 pad += o["flare"] * float(ease(below_hip, 0.13, 0.42))
             radius = outline(flat - middle, max(pad, LEAST_PAD))
