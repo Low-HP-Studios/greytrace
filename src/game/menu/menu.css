@@ -335,15 +335,6 @@ html {
   outline-offset: -4px;
 }
 
-.gt-nav-soon {
-  padding: 0.08rem 0.3rem;
-  background: rgba(235, 233, 228, 0.12);
-  color: rgba(235, 233, 228, 0.7);
-  font-family: var(--gt-font-ui);
-  font-size: 0.62rem;
-  font-weight: 600;
-}
-
 .gt-topbar-actions {
   display: flex;
   align-items: center;
@@ -637,60 +628,6 @@ html {
   text-transform: uppercase;
 }
 
-/* ── Shared page header (Playground, Career) ─────────────── */
-
-.gt-page-head {
-  display: flex;
-  align-items: flex-end;
-  gap: 2rem;
-  margin-bottom: clamp(1.25rem, 3.5vh, 2.5rem);
-}
-
-.gt-page-title {
-  margin: 0;
-  font-size: clamp(3.4rem, 10vh, 7.5rem);
-  font-weight: 900;
-}
-
-.gt-page-copy {
-  margin: 0 0 0.35rem;
-  max-width: 30rem;
-  color: rgba(235, 233, 228, 0.7);
-  font-size: 0.98rem;
-  line-height: 1.5;
-}
-
-/* ── Career placeholder ──────────────────────────────────── */
-
-.gt-career-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  max-width: 64rem;
-  border: 1px solid var(--gt-line);
-  background: rgba(14, 16, 18, 0.6);
-}
-
-.gt-career-cell {
-  display: grid;
-  gap: 1.2rem;
-  padding: 1.3rem 1.4rem 1.5rem;
-  border-right: 1px solid var(--gt-line);
-}
-
-.gt-career-cell:last-child {
-  border-right: 0;
-}
-
-.gt-career-label {
-  color: var(--gt-steel);
-  font-size: 0.85rem;
-}
-
-.gt-career-value {
-  font-size: 3.4rem;
-  color: rgba(235, 233, 228, 0.3);
-}
-
 /* ── Settings and pause ──────────────────────────────────── */
 
 .gt-settings-overlay {
@@ -741,6 +678,11 @@ html {
 
 .is-pause .gt-settings-title {
   color: var(--gt-chalk);
+}
+
+/* On a short window the rail scrolls; Resume keeps its size. */
+.gt-settings-rail > * {
+  flex: none;
 }
 
 .gt-settings-tabs {
@@ -814,6 +756,18 @@ html {
   display: grid;
   gap: 0.6rem;
   margin-top: auto;
+}
+
+/* Restart run and End run share one row, so the menu needs no more room than two buttons do. */
+.gt-settings-run {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.5rem;
+}
+
+.gt-settings-run .gt-btn {
+  padding: 0 0.4rem;
+  white-space: nowrap;
 }
 
 .gt-settings-main {
@@ -1148,10 +1102,6 @@ html {
     grid-template-columns: minmax(0, 1fr) 16rem;
   }
 
-  .gt-career-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .gt-settings-btn span {
     display: none;
   }
@@ -1165,6 +1115,19 @@ html {
 
   .gt-menu-backdrop {
     position: fixed;
+  }
+
+  .gt-topbar {
+    gap: 0.9rem;
+  }
+
+  .gt-nav-tab {
+    padding: 0 0.45rem;
+  }
+
+  .gt-nav-tab::after {
+    left: 0.45rem;
+    right: 0.45rem;
   }
 }
 
@@ -1193,6 +1156,24 @@ html {
 
   .gt-settings-head {
     padding-top: 1.4rem;
+  }
+}
+
+/* A browser window on a small laptop: all of the pause menu fits, also with a run up. */
+@media (max-height: 640px) {
+  .gt-settings-rail {
+    gap: 0.8rem;
+    padding-top: 1rem;
+    padding-bottom: 1rem;
+  }
+
+  .gt-settings-tab {
+    padding-top: 0.32rem;
+    padding-bottom: 0.38rem;
+  }
+
+  .gt-settings-rail-foot {
+    gap: 0.45rem;
   }
 }
 

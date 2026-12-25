@@ -7,6 +7,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import "./menu/menu.css";
+import { CareerPage } from "./career/CareerPage";
+import { type ChallengePick, ChallengesPage } from "./challenges/ChallengesPage";
 import { CharacterPage } from "./menu/CharacterPage";
 import { FullscreenPrompt } from "./menu/FullscreenPrompt";
 import { useFullscreen } from "./menu/fullscreen";
@@ -30,7 +32,13 @@ import {
 import { getLoadoutSight } from "./weapons/sight-choice";
 
 type ExperienceMenuOverlayProps = {
+  /** Kept outside: the menu is gone during play, and a run comes back to Challenges. */
+  tab: MenuTab;
+  onTabChange: (tab: MenuTab) => void;
   onEnterPractice: () => void;
+  challengePick: ChallengePick;
+  onChallengePick: (pick: ChallengePick) => void;
+  onStartChallenge: () => void;
   onOpenSettings: () => void;
   selectedCharacterId: string;
   onCharacterSelect: (characterId: string) => void;
@@ -43,13 +51,14 @@ type ExperienceMenuOverlayProps = {
   playOpensFullscreen: boolean;
 };
 
-type MenuTab = "play" | "guns" | "character" | "career";
+export type MenuTab = "play" | "challenges" | "guns" | "character" | "career";
 
-const NAV_ITEMS: ReadonlyArray<{ id: MenuTab; label: string; soon?: boolean }> = [
+const NAV_ITEMS: ReadonlyArray<{ id: MenuTab; label: string }> = [
   { id: "play", label: "Play" },
+  { id: "challenges", label: "Challenges" },
   { id: "guns", label: "Guns" },
   { id: "character", label: "Character" },
-  { id: "career", label: "Career", soon: true },
+  { id: "career", label: "Career" },
 ];
 
 const BUILD_VERSION = "0.3.0";
@@ -225,30 +234,13 @@ function HomePanel({
   );
 }
 
-function CareerPanel() {
-  return (
-    <section className="gt-career" aria-labelledby="gt-career-title">
-      <header className="gt-page-head">
-        <h1 id="gt-career-title" className="gt-display gt-page-title">Career</h1>
-        <p className="gt-page-copy">
-          Your results are not saved yet. Once they are, you will find your
-          accuracy, headshot rate and time to kill here.
-        </p>
-      </header>
-      <div className="gt-career-grid" aria-hidden="true">
-        {["Accuracy", "Headshot rate", "Time to kill", "Shots fired"].map((label) => (
-          <div key={label} className="gt-career-cell">
-            <span className="gt-career-label">{label}</span>
-            <span className="gt-display gt-career-value">--</span>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 export function ExperienceMenuOverlay({
+  tab: activeTab,
+  onTabChange: setActiveTab,
   onEnterPractice,
+  challengePick,
+  onChallengePick,
+  onStartChallenge,
   onOpenSettings,
   selectedCharacterId,
   onCharacterSelect,
@@ -260,7 +252,6 @@ export function ExperienceMenuOverlay({
   onLoadoutChange,
   playOpensFullscreen,
 }: ExperienceMenuOverlayProps) {
-  const [activeTab, setActiveTab] = useState<MenuTab>("play");
   const modes = useMemo(getListedMenuModes, []);
   const [selectedModeId, setSelectedModeId] = useState(
     () => getModeForMap(selectedMapId).id,
@@ -295,7 +286,7 @@ export function ExperienceMenuOverlay({
     if (focus) {
       tabRefs.current[tab]?.focus();
     }
-  }, []);
+  }, [setActiveTab]);
 
   const handleModeSelect = useCallback((mode: MenuMode) => {
     if (!isModePlayable(mode)) {
@@ -373,7 +364,6 @@ export function ExperienceMenuOverlay({
                 onClick={() => selectTab(item.id)}
               >
                 <span className="gt-display">{item.label}</span>
-                {item.soon ? <span className="gt-nav-soon">Soon</span> : null}
               </button>
             );
           })}
@@ -408,7 +398,7 @@ export function ExperienceMenuOverlay({
       <main
         key={activeTab}
         id="gt-menu-panel"
-        className="gt-stage"
+        className={`gt-stage${activeTab === "career" ? " gt-stage--scroll" : ""}`}
         role="tabpanel"
         aria-labelledby={`gt-tab-${activeTab}`}
       >
@@ -440,7 +430,16 @@ export function ExperienceMenuOverlay({
           />
         ) : null}
 
-        {activeTab === "career" ? <CareerPanel /> : null}
+        {activeTab === "challenges" ? (
+          <ChallengesPage
+            loadout={loadout}
+            pick={challengePick}
+            onPick={onChallengePick}
+            onStart={onStartChallenge}
+          />
+        ) : null}
+
+        {activeTab === "career" ? <CareerPage onShowChallenges={() => selectTab("challenges", true)} /> : null}
       </main>
 
       <footer className="gt-footer">

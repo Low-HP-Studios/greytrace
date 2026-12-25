@@ -15,6 +15,8 @@ import { Perf } from "r3f-perf";
 import * as THREE from "three";
 import type { AudioVolumeSettings } from "../Audio";
 import { markBootEvent } from "../boot-trace";
+import { CareerCounter } from "../career/CareerCounter";
+import { RunDirector } from "../challenges/RunDirector";
 import { Targets } from "../Targets";
 import type { TargetVisualHandle } from "../target-logic";
 import { TargetStore } from "../targets/target-store";
@@ -461,6 +463,8 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         // Contact shadow under the feet: the cheap shadow map loses them.
         contact={sunShadows ? (sunProfile.fullScene ? 0.5 : 0.85) : 0}
       />
+      <RunDirector kept={kept} runtimeRef={runtimeRef} store={targetStore} loadout={settings.loadout} />
+      <CareerCounter runtimeRef={runtimeRef} enabled={isPlaying && gameplayInputEnabled} />
       {presentation.phase === "playing"
         // Again when the shadows change: they are part of every shader.
         ? <HitEffectsWarmup key={sunShadows ? "shadows" : "plain"} />

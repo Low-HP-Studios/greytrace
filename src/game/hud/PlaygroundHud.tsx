@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { useRun } from "../challenges/run-store";
 import { gameNow } from "../game-clock";
 import { type PlaygroundAreaId, SECTION_LIGHT, VISIBLE_PLAYGROUND_AREAS } from "../scene/playground/layout";
 import {
@@ -42,6 +43,8 @@ function areaState(id: PlaygroundAreaId, sections: { range: boolean; bots: boole
 export function PlaygroundHud({ keybinds, loadout }: { keybinds: ControlBindings; loadout: WeaponLoadout }) {
   const hud = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud);
   const [, forceToastRefresh] = useState(0);
+  // A challenge has its own words and keys on the screen.
+  const inRun = useRun().phase !== "idle";
 
   // Hide the toast when it expires; behind the pause menu its time stands.
   const { toast, active } = hud;
@@ -61,7 +64,7 @@ export function PlaygroundHud({ keybinds, loadout }: { keybinds: ControlBindings
     <div className="pg-hud" aria-live="polite">
       {toastVisible ? <div key={toast.id} className="pg-hud__toast">{toast.text}</div> : null}
 
-      {hud.helpOpen
+      {inRun ? null : hud.helpOpen
         ? (
           <div className="pg-hud__help pg-hud__help--open">
             <div className="pg-hud__help-title">Help</div>

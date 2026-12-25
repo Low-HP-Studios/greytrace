@@ -26,6 +26,7 @@ import {
   registerProbeSource,
 } from "./runtime/behaviour-probe";
 import { type AudioVolumeSettings, sharedAudioManager } from "../Audio";
+import { isTriggerClosed, runKeys } from "../challenges/run-store";
 import {
   type PlayerControllerApi,
   type RunFacingPhase,
@@ -1012,6 +1013,7 @@ export const GameplayRuntime = forwardRef<
     (action: string) => {
       const weapon = weaponRef.current;
       if (action === "equipRifle" || action === "equipSniper" || action === "unarm") {
+        if (runKeys.current.otherGun()) return;
         switchGun((guns, nowMs) =>
           action === "unarm"
             ? guns.unarm(nowMs)
@@ -1027,6 +1029,7 @@ export const GameplayRuntime = forwardRef<
         return;
       }
       if (action === "reset") {
+        if (runKeys.current.again()) return;
         targetStore.reset();
       }
     },
@@ -1050,6 +1053,7 @@ export const GameplayRuntime = forwardRef<
   }, [loadout]);
 
   const handleTriggerChange = useCallback((firing: boolean) => {
+    if (firing && isTriggerClosed(gameNow())) return;
     rifleFireIntentRef.current = firing;
     if (firing) {
       weaponRef.current.pressTrigger(gameNow());
@@ -1235,8 +1239,23 @@ export const GameplayRuntime = forwardRef<
           : weapon.setActiveSlot(slot, nowMs));
       settleStanding(false);
     },
+    readyGuns: (slot) => {
+      gunfire.clear();
+      handleTriggerCancel();
+      switchGun((weapon, nowMs) => {
+        weapon.equipSlotWithWeapon("slotA", loadoutRef.current.primary, { infiniteReserveAmmo: true });
+        weapon.equipSlotWithWeapon("slotB", loadoutRef.current.sidearm, { infiniteReserveAmmo: true });
+        weapon.setActiveSlot(slot, nowMs);
+        return true;
+      });
+    },
+    isGunUp: (slot) => {
+      const { active, toSlot } = weaponRef.current.getSwitchState(gameNow());
+      return !active && toSlot === slot;
+    },
+    cancelTrigger: handleTriggerCancel,
     getSlotInHand: () => weaponRef.current.getSwitchState(gameNow()).toSlot,
-  }), [resetForMenu, switchGun]);
+  }), [gunfire, handleTriggerCancel, resetForMenu, switchGun]);
 
   usePlayerFrame((_, delta, live) => {
     const clampedDelta = live ? Math.min(delta, 1 / 20) : stillStep.hands;

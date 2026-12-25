@@ -1,10 +1,12 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { createRandom, hashSeed } from "../../../sim/random";
 import { loadGlbAsset } from "../../AssetLoader";
 import { DEFAULT_CHARACTER_ID, getCharacterById } from "../../characters";
+import { gameRandom } from "../../game-random";
 import { HPBar } from "../../Targets";
 import {
   resolveTargetVisualHandle,
@@ -13,7 +15,7 @@ import {
   type TargetVisualRegistryRef,
   useTargetCharacterAsset,
 } from "../../target-logic";
-import { type TargetStore, useTargets } from "../../targets/target-store";
+import { type CastPlay, type TargetStore, useTargetCast, useTargets } from "../../targets/target-store";
 import type { CharacterMotion, TargetColor, TargetState } from "../../types";
 import { type GunGrip, getBodyGrips } from "../../weapons/grips";
 import { type CharacterModelOverride, normalizeBoneName } from "../CharacterModel";
@@ -61,7 +63,9 @@ import { BOT_DIFFICULTIES, BOT_SPEEDS, getPlaygroundHud } from "./playground-sto
  * With the setting "Character motion: New" our own motion moves them instead of
  * the clips (runtime/target-motion.ts); only the death stays a clip.
  * While the bot arena section is off (`active` false) the bots and their guns
- * are hidden and not stepped; they stay mounted so turning on is instant.
+ * are hidden and not stepped; they stay mounted so turning on is instant. So
+ * are the bots a challenge leaves out (`TargetCast`); those it takes move by its
+ * pattern, seed and level, whatever the plates say.
  */
 
 const BOT_CLIPS = [
@@ -96,7 +100,7 @@ const DEATH_FADE_S = 0.08;
 const SPAWN_GAP_M = 5;
 const PATTERN_BY_ID = new Map(PLAYGROUND_BOTS.map((bot) => [bot.id, bot.pattern]));
 
-/** Every mounted bot's movement (spawn spacing, who uses which cover block). */
+/** The movement of every bot that is there (spawn spacing, who uses which cover block). */
 const bots: BotSim[] = [];
 
 function pickClip(crouch: boolean, speed: number, forward: number, right: number): BotClip {
@@ -238,9 +242,15 @@ const BotActor = memo(function BotActor({
   grip,
   motion,
   active,
+  inCast,
+  play,
 }: {
   kept: KeptPlay;
   active: boolean;
+  /** False: a challenge does without this one. */
+  inCast: boolean;
+  /** How the challenge wants it to move; null in free play. */
+  play: CastPlay | null;
   motion: CharacterMotion;
   target: TargetState;
   shadows: boolean;
@@ -304,20 +314,21 @@ const BotActor = memo(function BotActor({
     const lastHp = lastHpRef.current;
     lastHpRef.current = target.hp;
     if (target.hp < lastHp && target.hp > 0 && !target.disabled) {
-      notifyBotHit(sim, BOT_DIFFICULTIES[getPlaygroundHud().botDifficulty].tuning);
+      notifyBotHit(sim, BOT_DIFFICULTIES[play ? "normal" : getPlaygroundHud().botDifficulty].tuning);
     }
-  }, [sim, target.disabled, target.hp]);
+  }, [play, sim, target.disabled, target.hp]);
 
   useEffect(() => {
     if (character) attachTargetAnimLod(lodRef.current, character);
   }, [character]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!inCast) return;
     bots.push(sim);
     return () => {
       bots.splice(bots.indexOf(sim), 1);
     };
-  }, [sim]);
+  }, [inCast, sim]);
 
   useEffect(() => {
     if (!character || !asset.debugClips) return;
@@ -365,6 +376,30 @@ const BotActor = memo(function BotActor({
     ownMotion?.start(sim);
   }, [ownMotion, sim]);
 
+  /** In a challenge every life has random numbers of its own, so one bot's end does not shift the others. */
+  const lifeRef = useRef({ number: 0, random: gameRandom, justBegun: false });
+  const beginLife = useCallback((of: CastPlay | null, number: number) => {
+    const random = of ? createRandom(hashSeed(of.seed, gunIndex, number)) : gameRandom;
+    lifeRef.current.number = number;
+    lifeRef.current.random = random;
+    sim.basePattern = of?.pattern ?? PATTERN_BY_ID.get(target.id) ?? "adad";
+    // At its start the others that have no place yet still stand where they stood before.
+    const others = of && number === 0 ? bots.slice(0, bots.indexOf(sim)) : bots.filter((bot) => bot !== sim);
+    pickBotSpawn(BOT_ARENA.roam, others, SPAWN_GAP_M, _spawn, random);
+    resetBotSim(sim, _spawn.x, _spawn.z, random);
+    ownMotion?.start(sim);
+    forceTargetAnimStep(lodRef.current);
+  }, [gunIndex, ownMotion, sim, target.id]);
+
+  // A challenge begins or is over.
+  const playedRef = useRef<CastPlay | null>(null);
+  useLayoutEffect(() => {
+    if (playedRef.current === play) return;
+    playedRef.current = play;
+    beginLife(play, 0);
+    lifeRef.current.justBegun = true;
+  }, [beginLife, play]);
+
   // The motion changes hands: nothing of the other one is left. A fall goes on as it is.
   const movedItselfRef = useRef(false);
   useEffect(() => {
@@ -383,12 +418,18 @@ const BotActor = memo(function BotActor({
   useEffect(() => {
     const lod = lodRef.current;
     if (!ownMotion || !guns) return;
-    lod.posed = () => placeBotGun(guns, gunIndex, handBone, gunAttach, true, groupRef.current?.scale.x ?? 1, grip !== null, true);
+    // (Also called for a body that is not drawn.)
+    lod.posed = () => placeBotGun(guns, gunIndex, handBone, gunAttach, inCast, groupRef.current?.scale.x ?? 1, grip !== null, true);
     forceTargetAnimStep(lod);
     return () => {
       lod.posed = null;
     };
-  }, [grip, gunAttach, gunIndex, guns, handBone, ownMotion]);
+  }, [grip, gunAttach, gunIndex, guns, handBone, inCast, ownMotion]);
+
+  // All guns are one mesh, so the one of a bot that is not there is put away by itself.
+  useEffect(() => {
+    if (!inCast && guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1, false);
+  }, [gunAttach, gunIndex, guns, inCast]);
 
   // Death and respawn.
   useEffect(() => {
@@ -404,13 +445,12 @@ const BotActor = memo(function BotActor({
       deadRef.current = true;
     } else if (!target.disabled && wasDisabled) {
       fadeRef.current?.clear(0);
-      pickBotSpawn(BOT_ARENA.roam, bots.filter((bot) => bot !== sim), SPAWN_GAP_M, _spawn);
-      resetBotSim(sim, _spawn.x, _spawn.z);
-      ownMotion?.start(sim);
-      forceTargetAnimStep(lodRef.current);
+      const life = lifeRef.current;
+      if (!life.justBegun) beginLife(play, life.number + 1);
       deadRef.current = false;
     }
-  }, [ownMotion, sim, target.disabled]);
+    lifeRef.current.justBegun = false;
+  }, [beginLife, ownMotion, play, sim, target.disabled]);
 
   useEffect(() => {
     if (!character) return;
@@ -497,10 +537,11 @@ const BotActor = memo(function BotActor({
         delta,
         BOT_PAD[0],
         BOT_PAD[1],
-        BOT_SPEEDS[hud.botSpeed].scale,
+        BOT_SPEEDS[play ? "normal" : hud.botSpeed].scale,
         BOT_ARENA.roam,
-        BOT_DIFFICULTIES[hud.botDifficulty].tuning,
+        BOT_DIFFICULTIES[play ? "normal" : hud.botDifficulty].tuning,
         bots,
+        lifeRef.current.random,
       );
     }
     movedRef.current.set(sim.x - prevX, 0, sim.z - prevZ);
@@ -610,6 +651,7 @@ export function PlaygroundBots({
   active: boolean;
 }) {
   const targets = useTargets(store);
+  const cast = useTargetCast(store);
   const asset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride, BOT_CLIPS);
   const guns = useBotGuns(PLAYGROUND_BOTS.length, shadows);
   // The bots wear the player's body, so they hold the gun the way it does.
@@ -650,7 +692,9 @@ export function PlaygroundBots({
               handAttach={handAttach}
               grip={grip}
               motion={motion}
-              active={active}
+              active={active && (!cast || cast.ids.has(target.id))}
+              inCast={!cast || cast.ids.has(target.id)}
+              play={cast?.ids.has(target.id) ? cast.play : null}
             />
           )
           : null
