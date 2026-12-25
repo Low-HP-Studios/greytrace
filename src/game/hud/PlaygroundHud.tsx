@@ -22,6 +22,9 @@ const MOVES: readonly HelpMove[] = [
   { keys: ["sprint", "crouch"], text: "Slide" },
   { keys: ["jump"], text: "Climb over low cover, or sprint at it" },
   { keys: ["jump"], text: "Wall jump, as you touch a wall" },
+  { keys: ["moveLeft", "moveRight"], text: "Just after a jump: turn in the air" },
+  { keys: ["jump"], text: "As you come onto a top: thrown on" },
+  { keys: ["unarm"], text: "Empty hands: you run faster" },
   // The high blocks of the other areas are closed for it (`noClimb`).
   { keys: ["moveForward"], text: "Climb a high block: hold it in the air", onlyIn: "lab" },
 ];

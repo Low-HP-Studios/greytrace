@@ -190,6 +190,8 @@ export const MOVE = {
   /** How far over the place of the touch a kick lifts the feet. */
   liftPlain: 1.0,
   liftCrouch: 1.35,
+  /** Kicks off closed walls (`noClimb`) lift the feet at most this far over the last ground: the lowest wall that has to hold is 3 m. */
+  closedFeet: 2.9,
   /** A crouch pressed in the air this long ago still makes a high kick. */
   crouchMemoryS: 0.35,
   /** A or D turns the way out by this much (degrees). */

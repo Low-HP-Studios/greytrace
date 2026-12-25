@@ -126,7 +126,7 @@ function drawPlan(ctx: Ctx, { x, y, w, h }: Cell) {
   ctx.font = `800 56px ${FONT}`;
   ctx.fillText("MOVEMENT LAB", x + 24, y + 58);
   ctx.font = `600 36px ${FONT}`;
-  ctx.fillText("Follow the numbers. 16 is a run on time.", x + 540, y + 56, w - 564);
+  ctx.fillText("Follow the numbers. 16 is a run on time, 17 and 18 are new.", x + 540, y + 56, w - 564);
   const scale = Math.min((w - 40) / 160, (h - 88) / 70);
   const px = (worldX: number) => x + w / 2 + worldX * scale;
   const pz = (worldZ: number) => y + 80 + (worldZ - 11) * scale;

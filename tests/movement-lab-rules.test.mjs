@@ -216,7 +216,7 @@ test("falling toward something low, the feet are never pulled down to its top", 
 
 test("a fall that ends on a thin wall goes over it without losing speed", () => {
   let over = 0;
-  for (let away = 4.5; away < 5.6; away += 0.02) {
+  for (let away = 5; away < 7; away += 0.02) {
     const run = jumpOff(2.4, away, 0.8, 0.45);
     if (!findEvent(run, "overStarted")) continue;
     over += 1;
@@ -294,7 +294,8 @@ function playAtRandom(world, runs, place, { fastest = MOVE.slideTop, longestOnWa
     let onWall = 0;
     let fell = 0;
     for (let tick = 0; tick < 900; tick += 1) {
-      input.jumpPresses = input.crouchPresses = 0;
+      input.jumpPresses = input.crouchPresses = input.movePresses = 0;
+      const keysWere = [input.moveX, input.moveY];
       if (tick >= next) {
         next = tick + 4 + random() * 50;
         input.moveY = random() < 0.8 ? 1 : random() < 0.5 ? 0 : -1;
@@ -308,6 +309,9 @@ function playAtRandom(world, runs, place, { fastest = MOVE.slideTop, longestOnWa
         input.jumpAt = input.crouchAt = state.t;
         if (random() < 0.25) yaw += (random() - 0.5) * 3;
       }
+      if ((input.moveX && input.moveX !== keysWere[0]) || (input.moveY && input.moveY !== keysWere[1])) input.movePresses = 1;
+      // Now and then at the end of a way over: the throw.
+      if (state.mode === "over" && random() < 0.05) { input.jumpPresses = 1; input.jumpAt = state.t; }
       input.yaw = yaw += Math.sin(tick * 0.01 + run) * 0.01;
       const before = { x: state.x, y: state.y, z: state.z, mode: state.mode };
       state.events.count = 0;

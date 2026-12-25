@@ -593,7 +593,7 @@ const throwAt = (early: number | null): LabDrive => {
   };
 };
 const ledge = (id: string, label: string, rule: string, early: number | null, thrown: boolean) =>
-  add(id, label, rule, at(LEDGE.x, 42), 4, throwAt(early), (run) => {
+  add(id, label, rule, at(LEDGE.x, 40), 4, throwAt(early), (run) => {
     const jumped = findEvent(run, "jumped", (event) => event.boosted);
     const far = run.rows.some((row) => row.mode === "ground" && row.y > LEDGE.height - 0.05 && row.z < LEDGE.face - LEDGE.depth - LEDGE.gap + 0.4);
     return {

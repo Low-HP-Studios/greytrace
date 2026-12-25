@@ -167,7 +167,7 @@ test("numbers of the movement that is gone are left out, the rest of the save is
   const changed = { ...GONE, "move2.jog": 6, landDip: 12, "arc.magazine": 20 };
   const kept = { "move2.jog": 6, landDip: 12, "arc.magazine": 20 };
   for (const saved of [{ changed }, { changed, all: { ...book.everyNumber({}), ...changed } }]) assert.deepEqual(book.changesFor(saved), kept);
-  const stored = { active: "A", A: { name: "from then", values: changed, all: changed }, B: { name: "only old", values: GONE, all: GONE } };
+  const stored = { active: "A", A: { name: "from then", values: changed, all: { ...book.everyNumber({}), ...changed } }, B: { name: "only old", values: GONE, all: GONE } };
   const tuner = createTuner(book, memory({ [NEWEST]: JSON.stringify(stored) }));
   assert.deepEqual(tuner.get().slots, { A: { name: "from then", values: kept }, B: { name: "Today", values: {} } });
   near(MOVE.jog, 6, 1e-9, "jog");

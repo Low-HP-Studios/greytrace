@@ -46,7 +46,11 @@ function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
     const place = `${name} at ${state.x.toFixed(2)}, ${state.y.toFixed(2)}, ${state.z.toFixed(2)} (${state.mode}, ${state.t.toFixed(2)} s)`;
     (found.bad[kind] ??= []).push(place);
   };
+  let keysWere = [0, 0];
   const tick = () => {
+    // A key that was not down before is a fresh one: in the air it turns him.
+    input.movePresses = (input.moveX && input.moveX !== keysWere[0]) || (input.moveY && input.moveY !== keysWere[1]) ? 1 : 0;
+    keysWere = [input.moveX, input.moveY];
     const oldX = state.x;
     const oldZ = state.z;
     state.events.count = 0;
@@ -55,8 +59,8 @@ function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
     found.ticks += 1;
     found.top = Math.max(found.top, state.y);
     if (!Number.isFinite(state.x + state.y + state.z + state.vx + state.vy + state.vz)) say("not a number");
-    // The fastest slide, also for a player who set his speeds up by 40%.
-    const top = Math.max(MOVE.slideTop, MOVE.sprint * MOVE.handsFree * input.sprintScale + MOVE.boostOver) + 0.5;
+    // The fastest slide, also for a player who set his speeds up by 40%, while the edge of a top lets him out.
+    const top = Math.max(MOVE.slideTop, MOVE.sprint * MOVE.handsFree * input.sprintScale + MOVE.boostOver) + MOVE.edgePush;
     if (Math.hypot(state.x - oldX, state.z - oldZ) > top * DT) say("thrown");
     if (gapTo(playerBounds, state.x, state.z) > -MOVE.radius + 1e-6) say("out of the map");
     if (state.y < groundAt(world, state.x, state.z, 1000, 0) - 0.05 && state.y < groundAt(world, state.x, state.z, state.y, 0.6) - 0.05) say("under the floor");
@@ -202,7 +206,9 @@ function climber(world, tries, found) {
           if (turned > 0 && random() < 0.02) { aim = pick(random() < 0.6 ? goal : place); turned = 0; }
           const gap = gapTo(goal, state.x, state.z);
           if ((gap < jumpAt && random() < 0.2) || random() < 0.01) press();
-        } else if (random() < 0.03) press();
+        } else if (random() < (state.mode === "over" ? 0.08 : 0.03)) press();
+        // Lets go of W for a moment and taps a key: the turn in the air.
+        if (state.mode === "air" && random() < 0.06) { input.moveY = 0; input.moveX = random() < 0.5 ? 1 : -1; }
       }
       const wish = Math.atan2(-(aim.x - state.x), -(aim.z - state.z));
       const turn = Math.atan2(Math.sin(wish - input.yaw), Math.cos(wish - input.yaw));
@@ -228,6 +234,7 @@ function everyFace(world, tries, found) {
     const z = faceZ + nz * from + (nx ? slant * from : 0);
     const y = groundAt(world, x, z, 0, 0);
     if (gapTo(inner, x, z) > 0 || y === -Infinity || !isFree(world, x, z, y, MOVE.stand, -1)) continue;
+    if (world.circles.some((circle) => Math.hypot(x - circle.x, z - circle.z) < circle.radius + MOVE.radius)) continue;
     const yaw = Math.atan2(-(faceX - x), -(faceZ - z));
     const first = Math.floor(random() * 160);
     const again = first + 8 + Math.floor(random() * 60);
@@ -240,6 +247,7 @@ function everyFace(world, tries, found) {
       if (jumps && (at === first || at === again || at === third)) { input.jumpPresses = 1; input.jumpAt = state.t; }
       if (at === crouchAt) { input.crouch = true; input.crouchPresses = 1; input.crouchAt = state.t; }
       if (at === crouchAt + 60) input.crouch = false;
+      if (state.mode === "over" && random() < 0.08) { input.jumpPresses = 1; input.jumpAt = state.t; }
     }, found);
   }
 }

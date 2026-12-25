@@ -85,7 +85,7 @@ export type MoveEvent = {
   speed: number;
   /** landed, headHit: how hard (m/s). */
   impact: number;
-  /** jumped: share of the full height. overStarted: the rise. stepped: up is plus. */
+  /** jumped: share of the full height. overStarted: the rise. overEnded: the top over the last ground. stepped: up is plus. */
   height: number;
   /** overStarted: how long the rise takes (seconds). */
   duration: number;

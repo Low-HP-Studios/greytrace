@@ -282,6 +282,7 @@ export function endOver(world: MoveWorld, state: MoveState): boolean {
   const event = say(state, "overEnded");
   event.flag = over.onto;
   event.index = over.box;
+  event.height = height;
   event.late = over.pressAt === NEVER ? 0 : state.t - over.pressAt;
   over.box = -1;
   state.faceAt = NEVER;

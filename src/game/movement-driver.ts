@@ -5,6 +5,7 @@ import { MOVE } from "../sim/movement/tuning";
 import type { MoveWorld } from "../sim/movement/world";
 import { resolveLandingDip, sampleLandingDip } from "./movement";
 import type { MovementActionKind, MovementActionState, SlideState } from "./PlayerController";
+import { MovingRecoil } from "./weapons/moving-recoil";
 import { DEFAULT_MOVEMENT_SETTINGS, type ControlBindings, type MovementProfileSettings } from "./types";
 
 /** The view and the body lean into a slide and come out of it over this long. */
@@ -39,6 +40,8 @@ export class MovementDriver {
   readonly slide: SlideState = {
     active: false, phase: "none", progress: 0, headingYaw: 0,
   };
+  /** How much of a shot's kick his way over the ground takes away. */
+  readonly recoil = new MovingRecoil();
   /** The player fell out of the map in the last frame. */
   fellOut = false;
   private slideLeftAtMs = -Infinity;
@@ -101,6 +104,7 @@ export class MovementDriver {
     this.dipDepth = 0;
     this.actionKind = "none";
     this.fellOut = false;
+    this.recoil.reset();
     this.fillSlide(0);
   }
 
@@ -142,10 +146,23 @@ export class MovementDriver {
   /** The speed the keys ask for now, for whatever looks a moment ahead. `aimT`: 0 to 1, how far the gun is up. */
   wishSpeed(aimT: number): number {
     const { settings: s, view } = this;
-    if (view.sprinting) return MOVE.sprint * s.sprintScale;
+    if (view.sprinting) return MOVE.sprint * s.sprintScale * (s.freeHands ? MOVE.handsFree : 1);
     if (view.crouched) return MOVE.crouch * s.crouchScale;
-    const onFoot = view.tier === "walk" ? MOVE.walk * s.walkScale : MOVE.jog * s.jogScale;
-    return onFoot + (Math.min(onFoot, MOVE.jog * s.jogScale * s.aimShare) - onFoot) * aimT;
+    const jog = this.jogSpeed;
+    const onFoot = view.tier === "walk" ? MOVE.walk * s.walkScale : jog;
+    return onFoot + (Math.min(onFoot, jog * s.aimShare) - onFoot) * aimT;
+  }
+
+  private get jogSpeed(): number {
+    const { settings: s } = this;
+    return MOVE.jog * s.jogScale * (s.freeHands ? MOVE.handsFreeJog : 1);
+  }
+
+  /** After `advance`, once per frame. `speed`: as the game has it, 0 while he is held still. */
+  stepRecoil(speed: number, aimT: number, dt: number) {
+    const { view } = this;
+    const full = this.jogSpeed * MOVE.sideShare * (1 + (this.settings.aimShare - 1) * aimT);
+    this.recoil.step(speed, full, view.grounded, dt);
   }
 
   /** How far the eye is down from the last landing (m). */

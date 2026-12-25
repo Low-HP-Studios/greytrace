@@ -121,7 +121,8 @@ function lateBounces(tries, options) {
     for (let late = 0; late < 0.46; late += 0.05) {
       const result = kickOf(bounce({ ...plan, late }, options));
       tops.push(result ? result.top.toFixed(2) : "-");
-      if (!result) continue;
+      // Up there by climbing, not by the kick: a climb is as high without one.
+      if (!result || result.top <= result.kicked.y + 0.02) continue;
       gain = Math.max(gain, result.top - least);
       least = Math.min(least, result.top);
     }
