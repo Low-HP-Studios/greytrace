@@ -197,6 +197,12 @@ class Outfit:
             rings.add(origin + ahead * middle[1], X, ahead, outline(flat - middle, 0) + pad)
         self.hang(rings, *np.searchsorted(heights, (hem + 0.03, neck - 0.19)), o["drape"])
         tube = rings.tube(smooth=1.0)
+        # Cloth goes over the chest in one curve, without a crease at the fullest place.
+        rough, ends = tube.grid.copy(), [np.interp(z, heights, tube.rings) for z in (hem + 0.03, neck - 0.10)]
+        tube.smooth(3.0)
+        calm = ease(tube.rings, ends[0], ends[0] + 5) * (1 - ease(tube.rings, ends[1] - 6, ends[1]))
+        tube.grid = rough + (tube.grid - rough) * calm[:, None, None]
+        tube.refresh()
         self.close_shoulders(tube)
         girth, length = 1.02, tube.length
 
@@ -221,7 +227,7 @@ class Outfit:
 
         cols = 40
         phis = np.arange(cols) / cols
-        body_part = hem + np.array([0.028, 0.055, 0.085, 0.12, 0.16, 0.20, 0.245, 0.29, 0.335]) * (neck - 0.17 - hem) / 0.37
+        body_part = hem + np.array([0.028, 0.055, 0.085, 0.12, 0.16, 0.20, 0.235, 0.265, 0.295, 0.325, 0.35]) * (neck - 0.17 - hem) / 0.37
         edge = o.get("yoke", 0.125)
         shoulder = neck - np.array([0.170, edge, 0.09, 0.063, 0.043, 0.028, 0.016, 0.006])
         z_rows = np.concatenate([[low, (low + hem) / 2, hem - 0.003, hem + 0.009], body_part, shoulder])
