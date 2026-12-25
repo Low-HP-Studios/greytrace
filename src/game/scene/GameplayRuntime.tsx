@@ -279,6 +279,8 @@ const ADS_CAMERA_NEAR = 0.04;
 const FIRST_PERSON_BODY_NEAR = 0.05;
 /** So far on the way into the eye (0-1) all of his body behind it is out of the picture. */
 const BODY_SUNK_FROM = 0.84;
+/** ... and from here on the camera is past the guns on his back. On the way out the view is no longer his own by then. */
+const BACK_GONE_FROM = 0.75;
 
 // Per-weapon stances (runtime/weapon-stance.ts).
 /** How far the heavy may slide back at the hip before the stock meets the body. */
@@ -2851,7 +2853,8 @@ export const GameplayRuntime = forwardRef<
 
     const worldState = weapon.getWorldState();
     const displayedSlot = resolveDisplayedSlot(switchState, forcedDisplaySlot);
-    const showBackSlots = presentation.phase === "playing" && !firstPerson;
+    // On the way into the eye as long as the back they hang on is in the picture.
+    const showBackSlots = presentation.phase === "playing" && (!firstPerson || viewLerp < BACK_GONE_FROM);
     const backWeaponAttach = backWeaponAttachRef.current;
     const slingBone = characterBackBoneRef.current;
     let backWeaponAnchor = backWeaponAnchorRef.current;
