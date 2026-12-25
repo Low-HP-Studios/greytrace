@@ -197,8 +197,9 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
     const bone = findBone(model, name);
     if (bone) upperArmBones.push(bone);
   }
-  const addMasks = (geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton) => {
-    ensureWeightAttribute(geometry, skeleton, HEAD_HIDE_ATTRIBUTE, head ? [head] : []);
+  // A hood or a neck cloth reaches down to the shoulders and is taken away whole, or it would hang before the eye.
+  const addMasks = (geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton, onHead = false) => {
+    ensureWeightAttribute(geometry, skeleton, HEAD_HIDE_ATTRIBUTE, onHead ? skeleton.bones : head ? [head] : []);
     ensureWeightAttribute(geometry, skeleton, UPPER_ARM_ATTRIBUTE, upperArmBones);
   };
   const outfits = OutfitMeshes.addTo(model, addMasks);

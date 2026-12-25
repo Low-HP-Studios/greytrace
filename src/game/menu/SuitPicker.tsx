@@ -14,7 +14,11 @@ import { stepOnArrow } from "./step-on-arrow";
 import { getOutfitCards, getSheetStyle, getSuitPicture, getSuitSwatches } from "./suit-pictures";
 
 const BODIES = CHARACTER_REGISTRY.map(({ id, displayName }) => ({ id, name: displayName }));
-const HATS = [{ id: "on", name: "Hat on" }, { id: "off", name: "Hat off" }] as const;
+
+/** The switch for the hat: what an outfit has on its head may be a hood. */
+function hatOptions(name = "Hat") {
+  return [{ id: "on", name: `${name} on` }, { id: "off", name: `${name} off` }];
+}
 
 function describe({ outfit, pattern, color }: SuitChoice): string {
   const { name } = getOutfit(outfit);
@@ -27,7 +31,8 @@ function getColorStyle({ main, panel, accent }: SuitColors): CSSProperties {
   };
 }
 
-type Option = { id: string; name: string };
+/** `cardName`: a shorter name, where a card is too narrow for the whole one. */
+type Option = { id: string; name: string; cardName?: string };
 
 /** A few words to choose from, side by side. */
 function Chips<T extends Option>({ label, options, current, onPick }: {
@@ -92,12 +97,13 @@ function Swatches<T extends Option>({ kind, label, options, current, idle = fals
               aria-checked={picked}
               tabIndex={option.id === current ? 0 : -1}
               data-option={option.id}
+              aria-label={option.cardName && option.name}
               className={`gt-finish-swatch${picked ? " is-picked" : ""}`}
               onClick={() => onPick(option)}
               onPointerEnter={() => onLook(option)}
             >
               <span className="gt-finish-chip" style={getStyle(option)} aria-hidden="true" />
-              <span className="gt-finish-name">{option.name}</span>
+              <span className="gt-finish-name">{option.cardName ?? option.name}</span>
             </button>
           );
         })}
@@ -158,6 +164,7 @@ export function SuitPicker({
   // A cloth or a colour alone says nothing: with the T-shirt on, picking one puts on the fitted suit.
   const undressed = suit.outfit === "none";
   const dressed: SuitChoice = undressed ? { ...suit, outfit: "fitted" } : suit;
+  const worn = getOutfit(suit.outfit);
   const pick = (next: SuitChoice) => {
     setHovered(null);
     onSuitPick(next);
@@ -191,10 +198,10 @@ export function SuitPicker({
         <div className="gt-suit-options" onPointerLeave={() => setHovered(null)}>
           <div className="gt-suit-switches">
             <Chips label="Body" options={BODIES} current={characterId} onPick={({ id }) => onCharacterPick(id)} />
-            {getOutfit(suit.outfit).files ? (
+            {worn.files ? (
               <Chips
-                label="Hat"
-                options={HATS}
+                label={worn.hatName ?? "Hat"}
+                options={hatOptions(worn.hatName)}
                 current={suit.hat ? "on" : "off"}
                 onPick={({ id }) => pick({ ...suit, hat: id === "on" })}
               />
