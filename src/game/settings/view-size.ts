@@ -12,9 +12,10 @@ export const FOV_LIMITS = { min: 45, max: 120 } as const;
 
 /**
  * The slider, in degrees from side to side of a 16:9 picture, as players know
- * the number. Under 75 the gun hides too much of the range; over 110 a target
- * at 40 m is under half as tall as with the default, and what is near the edge
- * of the picture is drawn out to more than twice its width.
+ * the number. Under 75 one sees too little of the range beside the gun. At 110
+ * a target is already only 58% as tall as with the default, and what is at the
+ * edge of the picture is drawn 3 times as wide as in the middle (1.7 times
+ * with the default); both get worse quickly from there.
  */
 export const FOV_ACROSS = { min: 75, max: 110 } as const;
 
