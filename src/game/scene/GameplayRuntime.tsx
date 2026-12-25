@@ -277,6 +277,8 @@ const ADS_CAMERA_NEAR = 0.04;
 // First-person near plane: the solid body's chest and shoulders sit just
 // under and behind the camera.
 const FIRST_PERSON_BODY_NEAR = 0.05;
+/** So far on the way into the eye (0-1) all of his body behind it is out of the picture. */
+const BODY_SUNK_FROM = 0.84;
 
 // Per-weapon stances (runtime/weapon-stance.ts).
 /** How far the heavy may slide back at the hip before the stock meets the body. */
@@ -2061,7 +2063,7 @@ export const GameplayRuntime = forwardRef<
           THREE.MathUtils.smoothstep(controller.getAdsLerp(), 0, 0.4),
           playerMotion.enabled ? shoulderOutOfView(playerMotion.longGunOut) : 0,
         ),
-        presentation.phase === "playing" ? THREE.MathUtils.smoothstep(viewLerp, 0.7, 0.84) : 0,
+        presentation.phase === "playing" ? THREE.MathUtils.smoothstep(viewLerp, 0.7, BODY_SUNK_FROM) : 0,
         playerMotion.eyeAhead(camera),
       );
     }
@@ -2390,7 +2392,10 @@ export const GameplayRuntime = forwardRef<
       sightRaised,
       firstPerson ? controller.getHipGunScale() : 1,
     );
-    updateViewModelDepth(firstPerson && presentation.phase === "playing" && playerMotion.parkour.handShare === 0);
+    updateViewModelDepth(
+      // Only once his back is out of the picture after V, or gun and forearms would show through it.
+      firstPerson && viewLerp >= BODY_SUNK_FROM && presentation.phase === "playing" && playerMotion.parkour.handShare === 0,
+    );
     sightWindow.step(
       displayedGun,
       gunsRef.current,

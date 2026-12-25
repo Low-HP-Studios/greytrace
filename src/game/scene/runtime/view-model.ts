@@ -99,7 +99,7 @@ export function makeViewModel(root: THREE.Object3D) {
   });
 }
 
-/** `held`: a gun or arms before his own eyes, with nothing of them on a real edge. */
+/** `held`: a gun or arms before his own eyes, with nothing of them on a real edge and no body between. */
 export function updateViewModelDepth(held: boolean) {
   viewModelDepth.value = held ? IN_FRONT : 1;
 }
