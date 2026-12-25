@@ -7,6 +7,7 @@ import {
   type CSSProperties,
 } from "react";
 import { flushSync } from "react-dom";
+import { flushSync as flushSyncScene } from "@react-three/fiber";
 import { sharedAudioManager } from "./Audio";
 import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById } from "./characters";
@@ -270,13 +271,15 @@ export function GameRoot({
   }, [selectedMap, warmPracticeMapAssets]);
 
   const startPracticeSession = useCallback((map: PracticeMapDefinition) => {
-    flushSync(() => {
+    // The canvas has a React of its own. Without its flush all is as here only inside a click: after a wait the
+    // first frame would be drawn before the effects of play, with dummies still see-through, a shader each.
+    flushSyncScene(() => flushSync(() => {
       setChallengeMapId(map.id === selectedMapId ? null : map.id);
       setPracticeLoading(false);
       setLeavingMenu(false);
       setMenuSettingsOpen(false);
       beginPlay();
-    });
+    }));
     resumeSession();
   }, [selectedMapId]);
 
