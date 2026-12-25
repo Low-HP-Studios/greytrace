@@ -2538,7 +2538,9 @@ export const GameplayRuntime = forwardRef<
       ikWeaponGroup &&
       !restPoseOnly
     ) {
-      stanceBlend.right = THREE.MathUtils.damp(stanceBlend.right, 1, ARM_IK_BLEND_RATE, clampedDelta);
+      // Classic: out of empty arms the hands take their way to the gun from there.
+      const handOver = motionPosing ? null : classicArmsRef.current?.handOver(controller, firstPerson, clampedDelta) ?? null;
+      stanceBlend.right = handOver ?? THREE.MathUtils.damp(stanceBlend.right, 1, ARM_IK_BLEND_RATE, clampedDelta);
       const madeGrip = gripFingersRef.current?.get(displayedGun.id) ?? null;
       stanceBlend.left = stanceBlend.right *
         // In first person the left hand goes down with the gun: let go, it would hang in the view.
@@ -2712,7 +2714,8 @@ export const GameplayRuntime = forwardRef<
       const gripFingers = gripFingersRef.current;
       if (gripFingers && madeGrip) {
           gripFingers.apply(
-            madeGrip, stanceBlend.right, stanceBlend.left, onTrigger, handReload, displayedGun.parts.reload, clampedDelta,
+            madeGrip, handOver === null ? stanceBlend.right : 1, handOver === null || !firstPerson ? stanceBlend.left : 1,
+            onTrigger, handReload, displayedGun.parts.reload, clampedDelta,
             playerMotion.parkour.fingers,
           );
       } else gripFingers?.release();

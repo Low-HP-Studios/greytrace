@@ -16,6 +16,8 @@ const ON_SECONDS = 0.08;
 const OFF_SECONDS = 0.1;
 /** Half the time from one of these poses into the next. */
 const POSE_SECONDS = 0.055;
+/** A step down is no flight yet (seconds). */
+const AIR_SECONDS = 0.08;
 /** The clip of a landing runs on this long on the ground (seconds). */
 const LANDED_SECONDS = 0.45;
 /** Both feet this far apart along the way are at the end of a step (metres). */
@@ -35,6 +37,8 @@ export class ClassicArms {
   private airFor = 0;
   private landedFor = 1e9;
   private slideFor = 0;
+  /** This much of the arms was ours when a gun came into the hands. */
+  private handed = 0;
 
   constructor(model: THREE.Object3D, private readonly skeleton: StanceSkeleton) {
     for (const chain of [skeleton.left, skeleton.right]) {
@@ -51,19 +55,13 @@ export class ClassicArms {
 
   /** After the clips, with current matrices. Returns how much of the arms is ours (0-1), for the fingers. */
   update(controller: PlayerControllerApi, playing: boolean, dt: number): number {
-    const { left, right } = this.skeleton;
-    if (!left || !right) return 0;
-    const { on, crouch, target, shown } = this;
-    const sliding = controller.getSlideState().active;
-    const grounded = controller.isGrounded();
-    this.airFor = grounded ? 0 : this.airFor + dt;
-    this.landedFor = grounded ? this.landedFor + dt : 0;
-    this.slideFor = sliding ? this.slideFor + dt : 0;
-    const flying = this.airFor > 0.08;
+    const { on } = this;
+    this.handed = 0;
+    this.stepTimes(controller, dt);
     const { x, y } = controller.getMoveInput();
     const moving = controller.isMoving();
     const wants = playing && (
-      sliding || flying || this.landedFor < LANDED_SECONDS || controller.isCrouched() ||
+      this.slideFor > 0 || this.airFor > AIR_SECONDS || this.landedFor < LANDED_SECONDS || controller.isCrouched() ||
       Math.abs(controller.getLeanValue()) > 0.05 || (moving && (y <= 0 || x !== 0) && !controller.isSprinting())
     );
     const wasOff = on.value < 1e-3;
@@ -73,27 +71,73 @@ export class ClassicArms {
       for (const one of this.bones) restore(one);
       return 0;
     }
+    this.stepPose(controller, wasOff, dt);
+    const share = Math.min(1, Math.max(0, on.value));
+    this.lay(share, share);
+    return share;
+  }
 
-    if (sliding) slideArms(target, this.slideFor);
-    else if (flying) flyArms(target, controller.getVerticalVelocity() > 0 ? 1 : 0, 0, 0, 0);
+  /**
+   * In place of `update` while a gun is in the hands, before the arms are solved: the empty arms
+   * stay under the gun's hold until it has them, or the hands would drop to the clip's first.
+   * Returns how much of the hold there is by now (0-1), or null: nothing to hand over.
+   * From outside the left hand comes to the gun later, and goes by way of the clip.
+   */
+  handOver(controller: PlayerControllerApi, firstPerson: boolean, dt: number): number | null {
+    const { on } = this;
+    this.stepTimes(controller, dt);
+    if (on.value < 1e-3) return null;
+    if (this.handed === 0) {
+      this.handed = Math.min(1, on.value);
+      // Still on their way into a pose they would go on into it, and the hands turn back.
+      setEased(on, this.handed);
+    }
+    easeTowards(on, 0, OFF_SECONDS, dt);
+    if (on.value < 1e-3) {
+      setEased(on, 0);
+      for (const one of this.bones) restore(one);
+      return null;
+    }
+    this.stepPose(controller, false, dt);
+    this.lay(firstPerson ? this.handed : Math.min(this.handed, on.value), this.handed);
+    return 1 - on.value / this.handed;
+  }
+
+  private stepTimes(controller: PlayerControllerApi, dt: number): void {
+    const grounded = controller.isGrounded();
+    this.airFor = grounded ? 0 : this.airFor + dt;
+    this.landedFor = grounded ? this.landedFor + dt : 0;
+    this.slideFor = controller.getSlideState().active ? this.slideFor + dt : 0;
+  }
+
+  /** `fresh`: nothing was shown, so it starts in the pose. */
+  private stepPose(controller: PlayerControllerApi, fresh: boolean, dt: number): void {
+    const { crouch, target, shown } = this;
+    const { x, y } = controller.getMoveInput();
+    if (this.slideFor > 0) slideArms(target, this.slideFor);
+    else if (this.airFor > AIR_SECONDS) flyArms(target, controller.getVerticalVelocity() > 0 ? 1 : 0, 0, 0, 0);
     else {
       const down = easeTowards(crouch, controller.isCrouched() ? 1 : 0, POSE_SECONDS, dt);
-      if (moving) this.swing(controller, down, Math.abs(x), y < 0 ? -1 : 1);
+      if (controller.isMoving()) this.swing(controller, down, Math.abs(x), y < 0 ? -1 : 1);
       else hangArms(target, down, 0);
     }
-    const part = wasOff ? 1 : 1 - Math.exp(-dt * Math.LN2 / POSE_SECONDS);
+    const part = fresh ? 1 : 1 - Math.exp(-dt * Math.LN2 / POSE_SECONDS);
     for (let i = 0; i < 2; i += 1) for (const key of ARM_KEYS) shown[i][key] += (target.arms[i][key] - shown[i][key]) * part;
+  }
 
+  /** Puts the shown pose on the bones, over the clip's, by a share for each arm. */
+  private lay(leftShare: number, rightShare: number): void {
+    const { shown } = this;
+    const { left, right } = this.skeleton;
+    if (!left || !right) return;
     for (const one of this.bones) restore(one);
     left.upper.updateMatrixWorld(true);
     right.upper.updateMatrixWorld(true);
-    const share = Math.min(1, Math.max(0, on.value));
     if (getChestFrame(this.skeleton, _chest, _chestTurn)) {
-      poseFreeArm(left, shown[0], _chestTurn, share);
-      poseFreeArm(right, shown[1], _chestTurn, share);
+      poseFreeArm(left, shown[0], _chestTurn, leftShare);
+      poseFreeArm(right, shown[1], _chestTurn, rightShare);
     }
     for (const { bone, written } of this.bones) written.copy(bone.quaternion);
-    return share;
   }
 
   /** The clip has the legs: the arms go by how far its feet are apart. */

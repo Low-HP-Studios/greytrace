@@ -50,9 +50,9 @@ export const createParkourCue = (): ParkourCue => ({
 const DEG = Math.PI / 180;
 const { clamp, lerp } = THREE.MathUtils;
 
-/** Over an edge the chest goes ahead of the hips and down on the side of the planted hand. */
 /** The gun is heaved along: down and in to him at the push (metres). The barrel stays on the aim. */
 export const GUN_HEAVE = { down: 0.045, back: 0.03 };
+/** Over an edge the chest goes ahead of the hips and down on the side of the planted hand. */
 const TUCK = { hips: 20 * DEG, chest: 44 * DEG, side: 29 * DEG, reach: 14 * DEG };
 /** A lower body than this many metres is all of it. */
 const FULL_DROP = 0.7;
