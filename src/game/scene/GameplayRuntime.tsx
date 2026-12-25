@@ -2332,6 +2332,7 @@ export const GameplayRuntime = forwardRef<
         controller.getPitch(),
         !weaponHandAttach ? 0 : motionPosing ? playerMotion.bodyUnderEye(controller.getAdsLerp()) : firstPersonBodyMaskBlend,
         mover.view.eyeSoft,
+        !motionPosing,
       );
       updateFirstPersonHeadPivot(fpBody);
     }

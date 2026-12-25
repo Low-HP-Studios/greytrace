@@ -34,6 +34,10 @@ const HEAD_FROM_CAMERA = new THREE.Vector3(0, 0.085, -0.07);
 const LOOK_DOWN_BACK = 0.04;
 const LOOK_DOWN_START = 0.25; // rad below the horizon
 const LOOK_DOWN_FULL = 1.35;
+// The clips stand upright where our own motion bends forward: as much further
+// back again, from steeper down on, or the chest covers a pistol and the hands.
+const UPRIGHT_BACK = 0.14;
+const UPRIGHT_START = 0.7;
 // Vertical follow is limited so the feet stay on (or within a few
 // centimetres of) the ground the player stands on.
 export const MAX_SINK = 0.04;
@@ -526,6 +530,7 @@ function probeNearPlane(state: FirstPersonBodyDebug) {
  * the torso adjustments, before the arms are solved onto the gun.
  * `eyeSoft`: how far the camera is off while it glides over a step. The body
  * goes all of that way with it, or the arms could not reach the gun.
+ * `upright`: the clips pose the body, not our own motion.
  */
 export function placeFirstPersonBody(
   body: FirstPersonBody,
@@ -534,6 +539,7 @@ export function placeFirstPersonBody(
   pitch: number,
   blend: number,
   eyeSoft = 0,
+  upright = false,
 ): void {
   if (debugState) debugState.pitch = pitch;
   // The roll is set here every frame; the caller only sets the yaw.
@@ -544,7 +550,8 @@ export function placeFirstPersonBody(
   const head = body.head;
   if (!head || blend <= 0.001) return;
   const lookDown = THREE.MathUtils.smoothstep(-pitch, LOOK_DOWN_START, LOOK_DOWN_FULL);
-  const back = LOOK_DOWN_BACK * lookDown;
+  const back = LOOK_DOWN_BACK * lookDown +
+    (upright ? UPRIGHT_BACK * THREE.MathUtils.smoothstep(-pitch, UPRIGHT_START, LOOK_DOWN_FULL) : 0);
   measureHeadShift(head, playerChar, camera, back);
   // Sideways (a peek moves the camera half a metre out, the strafe clips sway
   // the torso): roll the whole body about the ground point between the feet,
