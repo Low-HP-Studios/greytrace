@@ -2708,6 +2708,15 @@ export const GameplayRuntime = forwardRef<
         }
       }
       if (
+        !firstPerson && motionPosing && displayedGun.stance !== "heavy" && !pistolHeld &&
+        playerMotion.parkour.clearShoulder(ikWeaponGroup, stanceSkeleton.right, _gunHandTargets.rightWrist)
+      ) {
+        ikWeaponGroup.updateMatrixWorld(true);
+        computeGunHandTargets(
+          stanceSkeleton, displayedGun, ikWeaponGroup, weaponHandAttach, characterModelScale, handReload, _gunHandTargets,
+        );
+      }
+      if (
         !firstPerson &&
         viewChange?.step(ikWeaponGroup, displayedGun, false, playerPosition, controller.getAimYaw(), controller.getAdsLerp(), clampedDelta, stanceSkeleton.right, _gunHandTargets.rightWrist)
       ) {

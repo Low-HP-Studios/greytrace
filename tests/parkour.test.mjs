@@ -332,4 +332,33 @@ describe("parkour body and hand", () => {
     }
     assert.ok(changes > 0, "nobody went from one wall to the other");
   });
+
+  test("from outside, a gun carried up a ledge takes the wrist round the shoulder, not through it", () => {
+    const { skeleton, pose } = createArms();
+    const at = new THREE.Vector3();
+    pose(at, 0);
+    const shoulder = new THREE.Vector3().setFromMatrixPosition(skeleton.right.upper.matrixWorld);
+    const parkour = new Parkour();
+    const gun = new THREE.Group();
+    const wrist = new THREE.Vector3();
+    parkour.step(new MovementSim(LAB_WORLD).advance(0, 0), at, 0, 0, 0, false, 1 / 60);
+    const run = (each) => {
+      for (let i = 0; i <= 40; i += 1) {
+        // From in front of the shoulder, past it at 1 cm, to under and behind it; the gun is held at the wrist.
+        gun.position.copy(shoulder).add(wrist.set(0.01, 0.05 - 0.004 * i, -0.09 + 0.0045 * i));
+        wrist.copy(gun.position);
+        each(parkour.clearShoulder(gun, skeleton.right, wrist), i);
+      }
+    };
+    parkour.cue.gunUp = parkour.cue.tuck = parkour.cue.climb = 0;
+    run((moved) => assert.equal(moved, false, "outside of a move the gun stays where it is"));
+    parkour.cue.tuck = 1;
+    let last = null;
+    run(() => {
+      const from = gun.position.clone().sub(shoulder);
+      assert.ok(from.length() > 0.09, `${from.length()} m from the joint`);
+      if (last) assert.ok(from.distanceTo(last) < 0.02 && from.angleTo(last) < 0.2);
+      last = from;
+    });
+  });
 });

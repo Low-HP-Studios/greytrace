@@ -108,6 +108,9 @@ const HAND_TO_ANGLE = 1.9;
 /** The gun on the camera: up beside the shoulder, and in one hand (metres, radians). */
 const GUN_CARRY = { tilt: 1.3, roll: 0.12, down: 0.05, clear: 0.04, nearest: 0.2, right: 0, dip: 0.015, aloneTilt: 0.1, aloneRoll: 0.12 };
 
+/** The wrist passes the shoulder this far ahead, if it is no further to its side or over it than this (metres). */
+const PAST_SHOULDER = { least: 0.11, near: 0.08, far: 0.2 };
+
 const { clamp, lerp } = THREE.MathUtils;
 
 const _shoulder = new THREE.Vector3();
@@ -454,6 +457,26 @@ export class Parkour {
     const { gunUp, tuck, climb } = this.cue;
     const low = smoothstep(lowered);
     return (1 - this.handShare) * (1 - gunUp * (1 - low)) * (1 - low * Math.min(1, Math.max(tuck, climb)));
+  }
+
+  /**
+   * From outside, in a climb the gun beside the shoulder would take the right wrist through the
+   * joint, and the arm would fold up and come out on the other side at once. This brings the gun
+   * so far ahead that the wrist passes in front of it. Returns whether it moved.
+   */
+  clearShoulder(gun: THREE.Object3D, arm: ArmChain | null, wrist: THREE.Vector3): boolean {
+    const { gunUp, tuck, climb } = this.cue;
+    const share = smoothstep(Math.max(gunUp, tuck, climb) * 2);
+    if (share === 0 || !arm) return false;
+    _d.subVectors(wrist, _shoulder.setFromMatrixPosition(arm.upper.matrixWorld));
+    _way.set(-this.sin, 0, -this.cos);
+    const ahead = _d.dot(_way);
+    const beside = Math.sqrt(Math.max(0, _d.lengthSq() - ahead * ahead));
+    const { least, near, far } = PAST_SHOULDER;
+    const move = share * (1 - smoothstep((beside - near) / (far - near))) * Math.max(0, least - ahead);
+    if (move === 0) return false;
+    gun.position.addScaledVector(_way, move);
+    return true;
   }
 
   /**
