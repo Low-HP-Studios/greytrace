@@ -123,7 +123,7 @@ export class Gunfire implements BulletHost {
     const head = hit.zone === "head";
     audio.playHit(head ? "head" : "body");
     showHit(killed ? "kill" : head ? "head" : "body", damage, hit.id);
-    if (killed) audio.playKill();
+    if (killed) audio.playKill(head);
   }
 
   onStop(bullet: Bullet, nowMs: number): void {

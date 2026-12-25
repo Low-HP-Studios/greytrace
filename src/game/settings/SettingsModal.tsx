@@ -318,6 +318,8 @@ export function SettingsModal({
             {menuTab === "audio"
               ? (
                 <AudioTab
+                  settings={settings}
+                  setSettings={setSettings}
                   audioVolumes={audioVolumes}
                   setAudioVolumes={setAudioVolumes}
                 />

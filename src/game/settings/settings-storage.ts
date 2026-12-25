@@ -1,4 +1,5 @@
 import { type AudioVolumeSettings, DEFAULT_AUDIO_VOLUMES } from "../Audio";
+import { DEFAULT_KILL_SOUND, readKillSound } from "../audio/kill-sounds";
 import {
   DEFAULT_PRACTICE_MAP_ID,
   DEFAULT_AIM_SENSITIVITY_SETTINGS,
@@ -178,6 +179,8 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   crouchMode: DEFAULT_CROUCH_MODE,
   characterMotion: DEFAULT_CHARACTER_MOTION,
   missRing: true,
+  killSound: DEFAULT_KILL_SOUND,
+  killRise: true,
   fov: DEFAULT_FOV,
   pictureShape: "screen",
   weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
@@ -503,6 +506,8 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         ? settings.characterMotion
         : defaults.settings.characterMotion,
       missRing: readBoolean(settings.missRing, defaults.settings.missRing),
+      killSound: readKillSound(settings.killSound),
+      killRise: readBoolean(settings.killRise, defaults.settings.killRise),
       sensitivity: {
         look: readClampedNumber(
           migratePercent(sensitivity.look),
@@ -805,6 +810,8 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         defaults.audioVolumes.footsteps,
       ),
       hit: readClampedNumber(audioVolumes.hit, 0, 1, defaults.audioVolumes.hit),
+      // Hits and kills had one volume before: an old save keeps it for both.
+      kill: readClampedNumber(audioVolumes.kill ?? audioVolumes.hit, 0, 1, defaults.audioVolumes.kill),
       ui: readClampedNumber(audioVolumes.ui, 0, 1, defaults.audioVolumes.ui),
     },
   };

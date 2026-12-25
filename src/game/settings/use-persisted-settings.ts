@@ -150,6 +150,10 @@ export function usePersistedSettings() {
     sharedAudioManager.setVolumes(audioVolumes);
   }, [audioVolumes]);
 
+  useEffect(() => {
+    sharedAudioManager.setKillSound(settings.killSound, settings.killRise);
+  }, [settings.killSound, settings.killRise]);
+
   return {
     settings,
     setSettings,
