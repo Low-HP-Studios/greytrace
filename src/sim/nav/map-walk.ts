@@ -89,8 +89,8 @@ const RUN_SPEED = 5.4;
 const DODGE_SPEED = 4.2;
 /** The feet go up and down no faster than this, m/s. */
 const RISE_SPEED = 3;
-/** Nothing makes one go faster, also not a player running into it. */
-const MOST_SPEED = 7.5;
+/** Nothing makes one go faster. A little more than the player's sprint, or he runs into one he is after. */
+const MOST_SPEED = 9.5;
 const ACCEL = 30;
 const TURN_RATE = 9;
 /** Cells of the field it looks ahead: 8 m. */

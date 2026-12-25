@@ -140,7 +140,6 @@ for (const [where, ...at] of [
     for (const level of ["easy", "hard"]) {
       const out = walkPast(playerAt(...at), 240, undefined, level);
       const say = `${where}, ${level}: ${JSON.stringify(out)}`;
-      if (process.env.SAY) console.log(say);
       assert.ok(out.nearest > 0.68, say);
       assert.ok(out.passed > 1, say);
       assert.ok(out.stuck < 3, say);
@@ -150,7 +149,7 @@ for (const [where, ...at] of [
 }
 
 test("bots make way for a player who runs at them", () => {
-  const PACE = 6.5;
+  const PACE = 8.6;
   let after = 0;
   const out = walkPast(playerAt(-20, 0, 0), 240, (player, crowd, frame) => {
     if (frame % 240 === 0) after = (after + 1) % crowd.length;
@@ -173,11 +172,10 @@ test("bots make way for a player who runs at them", () => {
     player.y = nav.y[nodeNear(nav, player.x, player.y, player.z)];
   });
   const say = JSON.stringify(out);
-  if (process.env.SAY) console.log("runs at them", say);
-  assert.ok(out.jump < 8.5 / 60, say);
+  assert.ok(out.jump < 9.6 / 60, say);
   assert.ok(out.stuck < 3, say);
   // A bot with its back to a wall has nowhere to go: he may run into that one.
-  assert.ok(out.close < 240 * 0.02, say);
+  assert.ok(out.close < 240 * 0.04, say);
 });
 
 test("a run on Saltern starts with the bots spread over the map, out of the player's sight, and they fall and come back apart", () => {
