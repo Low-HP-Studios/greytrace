@@ -219,6 +219,11 @@
   text-transform: uppercase;
 }
 
+/* These cells are the narrow ones: in a small window the longest name, Hornet, sets the size of all four. */
+.is-sidearm .gt-rack-name {
+  font-size: min(2 * var(--u), 29cqw);
+}
+
 .gt-rack-tag {
   position: absolute;
   right: 0;
@@ -576,6 +581,8 @@
 @media (max-aspect-ratio: 3/2) {
   .gt-rack {
     --u: clamp(12px, min(1.45vh, 1.16vw), 30px);
+    /* A row of long guns. In a low window it gives way, so the panel (with the headings 29 units) covers no gun. */
+    --row: clamp(4.8 * var(--u), (100vh - 2 * var(--edge) - 29 * var(--u)) / 3, 8.1 * var(--u));
   }
 
   .gt-rack-wall {
@@ -584,11 +591,20 @@
   }
 
   .is-primary .gt-rack-places {
-    grid-template-rows: repeat(3, calc(8.1 * var(--u)));
+    grid-template-rows: repeat(3, var(--row));
   }
 
   .is-sidearm .gt-rack-places {
-    grid-template-rows: repeat(2, calc(12.325 * var(--u)));
+    grid-template-rows: repeat(2, calc(1.5 * var(--row) + 0.175 * var(--u)));
+  }
+
+  /* The guns get smaller with the rows, a little faster: the names keep their size. */
+  .gt-rack-picture {
+    --metre: calc(14.9 * min(var(--u), 5.3cqw, (var(--row) - 2 * var(--u)) / 6.1));
+  }
+
+  .is-sidearm .gt-rack-picture {
+    --metre: calc(38 * min(var(--u), 9.5cqw, (var(--row) - 2 * var(--u)) / 6.1));
   }
 
   .gt-rack-panel {
@@ -603,5 +619,13 @@
 
   .gt-rack-finish {
     margin-top: 0;
+  }
+}
+
+/* Three sights side by side would be cut here. */
+@media (max-aspect-ratio: 3/2) and (max-width: 899px) {
+  .gt-rack-sight > div {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, 1fr);
   }
 }

@@ -73,6 +73,29 @@ export async function uploadTextures(
 }
 
 /**
+ * `gl.compileAsync` that also ends when the context is lost. three forgets its
+ * programs then and never settles, so a gun would wait for its finish for ever.
+ */
+export async function compileAhead(
+  gl: THREE.WebGLRenderer,
+  objects: THREE.Object3D,
+  camera: THREE.Camera,
+  scene: THREE.Scene,
+): Promise<void> {
+  const canvas = gl.domElement;
+  let onLost = () => {};
+  const lost = new Promise<void>((resolve) => {
+    onLost = resolve;
+  });
+  canvas.addEventListener("webglcontextlost", onLost);
+  try {
+    await Promise.race([gl.compileAsync(objects, camera, scene), lost]);
+  } finally {
+    canvas.removeEventListener("webglcontextlost", onLost);
+  }
+}
+
+/**
  * Starts the gun's shaders in the background and resolves when all of them can
  * be drawn with. A shader takes about 0.2 s, and drawing before that freezes the
  * game for the rest of it. Resolves at once when they are there already.
@@ -105,7 +128,7 @@ export async function compileGun(
   for (const objects of [gun.hand, gun.back, sides]) {
     const before = gl.info.programs?.length;
     // If this fails the shaders compile on their first draw instead.
-    compiling.push(gl.compileAsync(objects, camera, scene).catch(() => undefined));
+    compiling.push(compileAhead(gl, objects, camera, scene).catch(() => undefined));
     // Writing the text of a new shader takes a few ms too.
     if (gl.info.programs?.length !== before) await pause();
   }

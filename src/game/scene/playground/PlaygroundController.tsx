@@ -3,6 +3,7 @@ import { INTERNAL_CONTENT } from "../../internal";
 import { openGunRack } from "../../session";
 import type { ExperiencePhase } from "../../types";
 import { LAB_BOUNDS } from "../lab/lab-layout";
+import type { KeptPlay } from "../runtime/kept-play";
 import { useRangeFrame } from "../runtime/range-frame";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import {
@@ -43,11 +44,13 @@ function areaAt(x: number, z: number): PlaygroundAreaId {
 }
 
 export function PlaygroundController({
+  kept,
   runtimeRef,
   enabled,
   phase,
   spawnSection,
 }: {
+  kept: KeptPlay;
   runtimeRef: RefObject<GameplayRuntimeHandle | null>;
   /** Gameplay is live (playing, input enabled). */
   enabled: boolean;
@@ -58,7 +61,9 @@ export function PlaygroundController({
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
   /** Sections the player is in (with the exit margin), to act once on entering. */
-  const insideRef = useRef<Record<PlaygroundSectionId, boolean>>({ range: false, bots: false, drones: false });
+  const insideRef = useRef(kept.get<Record<PlaygroundSectionId, boolean>>("sections.inside", () => ({ range: false, bots: false, drones: false })));
+  /** Mounted in the middle of a run (the canvas was rebuilt): its sections stay as they are until another run starts. */
+  const goesOnRef = useRef(kept.playing ? `${phase} ${spawnSection}` : null);
 
   useEffect(() => {
     setPlaygroundActive(enabled);
@@ -68,12 +73,15 @@ export function PlaygroundController({
   // Each run starts with only the spawn's section on. Again at the start of
   // play: the menu pose may sit outside the spawn's area (which turns it off).
   useEffect(() => {
+    if (goesOnRef.current === `${phase} ${spawnSection}`) return;
+    goesOnRef.current = null;
     resetPlaygroundSections(spawnSection);
-    insideRef.current = { range: false, bots: false, drones: false };
-    if (spawnSection) insideRef.current[spawnSection] = true;
+    for (const id of PLAYGROUND_SECTION_IDS) insideRef.current[id] = id === spawnSection;
   }, [phase, spawnSection]);
 
-  useEffect(() => () => resetPlaygroundSections(null), []);
+  useEffect(() => () => {
+    if (!kept.playing) resetPlaygroundSections(null);
+  }, [kept]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;

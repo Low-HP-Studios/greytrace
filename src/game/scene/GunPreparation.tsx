@@ -11,7 +11,7 @@ import {
 } from "../weapons/catalog";
 import { DEFAULT_FINISH_ID } from "../weapons/finishes/catalog";
 import { getFinishDetailTexture } from "../weapons/finishes/detail-texture";
-import { compileGun, copyUnseenSights, uploadOnce, uploadTextures, whenIdle } from "./gun-readiness";
+import { compileAhead, compileGun, copyUnseenSights, uploadOnce, uploadTextures, whenIdle } from "./gun-readiness";
 import { type LoadedGun, loadGun } from "./WeaponModels";
 
 /** Smaller than a pixel: drawn, but not seen. */
@@ -90,7 +90,7 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
         await gun.finish.wear(
           finish,
           [gun.hand, gun.back],
-          (objects) => gl.compileAsync(objects, camera, scene),
+          (objects) => compileAhead(gl, objects, camera, scene),
         );
         if (cancelled) return;
         // Once more, now with the finish's own shader and texture.

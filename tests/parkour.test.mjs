@@ -233,6 +233,52 @@ describe("parkour body and hand", () => {
     assert.ok(most < 0.5, `${most} rad in one frame`);
   });
 
+  test("a hand that lets go of a gun beside the shoulder goes round the joint, not through it", () => {
+    const { skeleton, pose } = createArms();
+    const parkour = new Parkour();
+    const sim = new MovementSim(LAB_WORLD);
+    sim.reset(0, 0, 0, 0);
+    const view = sim.advance(1000, 0);
+    const gun = {};
+    const spot = new THREE.Vector3();
+    const goal = new THREE.Vector3();
+    const shoulder = new THREE.Vector3();
+    let near = Infinity;
+    for (let frame = 0; frame < 24; frame += 1) {
+      const armed = frame < 4;
+      parkour.step(view, new THREE.Vector3(), 0, 0, 0, false, 1 / 60);
+      pose({ x: 0, y: 0, z: 0 }, 0);
+      shoulder.setFromMatrixPosition(skeleton.right.upper.matrixWorld);
+      goal.copy(shoulder).add(armed ? new THREE.Vector3(-0.17, -0.03, -0.05) : new THREE.Vector3(0.24, 0.04, 0.05));
+      solveArmIK(skeleton.right, goal, new THREE.Quaternion(), new THREE.Vector3(0, -1, 0), 1, 0);
+      parkour.keepHands(skeleton, armed ? gun : null, null);
+      near = Math.min(near, spot.setFromMatrixPosition(skeleton.right.hand.matrixWorld).distanceTo(shoulder));
+      assert.equal(parkour.emptied, 0, "on the ground a camera that comes in sees the hands");
+    }
+    assert.ok(near > 0.12, `${near} m from the joint`);
+    assert.ok(spot.distanceTo(goal) < 5e-3);
+  });
+
+  test("hands that let go of a gun standing up at a wall stay out of the view of a camera that comes in, at once", () => {
+    const { skeleton, pose } = createArms();
+    const parkour = new Parkour();
+    const sim = new MovementSim(LAB_WORLD);
+    sim.reset(0, 0, 0, 0);
+    const still = sim.advance(1000, 0);
+    const climbs = { ...still, wall: { ...still.wall, climbing: true } };
+    const gun = {};
+    for (let frame = 0; frame < 50; frame += 1) {
+      const armed = frame < 24;
+      parkour.step(climbs, new THREE.Vector3(), 0, 0, 0, false, 1 / 60);
+      pose({ x: 0, y: 0, z: 0 }, 0);
+      solveArmIK(skeleton.right, new THREE.Vector3(0.2, armed ? 1.5 : 0.95, -0.2), new THREE.Quaternion(), new THREE.Vector3(0, -1, 0), 1, 0);
+      parkour.keepHands(skeleton, armed ? gun : null, null);
+      const { emptied } = parkour;
+      if (armed || frame > 41) assert.equal(emptied, 0, `frame ${frame}`);
+      else if (frame < 31) assert.ok(emptied > 0.99, `frame ${frame}: ${emptied}`);
+    }
+  });
+
   test("V in the middle of an empty hand's way to the gun does not throw the hand", () => {
     const spot = new THREE.Vector3();
     for (const own of [true, false]) {
@@ -298,6 +344,35 @@ describe("parkour body and hand", () => {
       assert.ok(Math.hypot(kick.x - wall.x, kick.z - wall.z) < 0.1);
     });
     assert.ok(kicks > 0);
+  });
+
+  test("a foot swung out far behind him takes longer to the wall, a near one goes as before", () => {
+    /** The share of the foot's hold on the wall, from the first frame it has one. */
+    const goes = (feet) => {
+      const shares = [];
+      const parkour = new Parkour();
+      const sim = new MovementSim(LAB_WORLD);
+      const { start, drive, maxS } = getLabStation("W1").tries[0];
+      sim.reset(start.x, start.y, start.z, 0);
+      sim.autopilot = new LabPilot(drive, maxS).fill;
+      let now = 1000;
+      sim.advance(now, 0);
+      for (let i = 0; i < maxS * 60 && shares.length < 6; i += 1) {
+        now += 1000 / 60;
+        const view = sim.advance(now, 0);
+        parkour.step(view, new THREE.Vector3(view.x, view.y, view.z), 0, 0, 0, false, 1 / 60, feet);
+        if (parkour.cue.wallFoot > 0) shares.push(parkour.cue.wallFoot);
+      }
+      return shares;
+    };
+    const foot = (z) => ({ x: 0, y: 0.3, z });
+    const plain = goes(null);
+    assert.equal(plain.length, 6);
+    assert.deepEqual(goes([foot(0.2), foot(0.2)]), plain);
+    const far = goes([foot(-1), foot(-1)]);
+    far.forEach((share, i) => assert.ok(share < plain[i], `frame ${i}`));
+    const fastest = (shares) => Math.max(...shares.map((share, i) => share - (shares[i - 1] ?? 0)));
+    assert.ok(fastest(far) < 0.8 * fastest(plain), `${fastest(far)} and ${fastest(plain)}`);
   });
 
   test("between two walls of a corner the foot lets go of one before it goes to the other", () => {

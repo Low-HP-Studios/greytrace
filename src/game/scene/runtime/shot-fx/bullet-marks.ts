@@ -10,7 +10,8 @@ import type { BulletSurface } from "./bullet-surface";
  * A mark lies exactly on the surface (no gap to see from the side). Only its
  * depth is pulled towards the camera, by a little more than the depth buffer
  * can tell apart at that distance, so it never flickers. It is cut off at the
- * edge of the face it is on, so nothing hangs over a corner. A mesh with raised
+ * edges of the face it is on, also at the sloped one of a ramp's side, so nothing
+ * hangs over a corner. A mesh with raised
  * parts on its face (the switch plates) says how high they stand in
  * `userData.bulletMarkLift`, in metres, and its marks are drawn over them.
  */
@@ -34,11 +35,13 @@ const vertexShader = /* glsl */ `
   attribute vec4 fxNormal; // xyz, shape seed
   attribute vec4 fxEdge;   // the face around the mark: min and max across, min and max up
   attribute vec4 fxMark;   // kind, radius, life, height of raised parts on the face
+  attribute vec4 fxSlope;  // a sloped edge: the way out of it across and up, how far it is
   uniform float uTime;
   varying vec2 vAt;
   varying float vFade;
   varying float vKind;
   varying float vSeed;
+  varying float vInside;
   void main() {
     float age = uTime - fxAt.w;
     if (age < 0.0 || age >= fxMark.z) {
@@ -51,6 +54,7 @@ const vertexShader = /* glsl */ `
     vec3 up = cross(n, across);
     vec2 at = clamp(position.xy * fxMark.y, fxEdge.xz, fxEdge.yw);
     vAt = at / fxMark.y;
+    vInside = fxSlope.z - dot(at, fxSlope.xy);
     vKind = fxMark.x;
     vSeed = fxNormal.w;
     vFade = 1.0 - smoothstep(fxMark.z - ${FADE_S.toFixed(1)}, fxMark.z, age);
@@ -71,6 +75,7 @@ const fragmentShader = /* glsl */ `
   varying float vFade;
   varying float vKind;
   varying float vSeed;
+  varying float vInside; // metres to the sloped edge
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + vSeed * 57.3) * 43758.5453); }
   float noise(vec2 p) {
@@ -81,6 +86,7 @@ const fragmentShader = /* glsl */ `
   }
 
   void main() {
+    if (vInside < 0.0) discard;
     vec2 p = vAt;
     float r = length(p);
     // Ragged outlines: the radius wanders around the circle.
@@ -138,7 +144,7 @@ const material = new THREE.ShaderMaterial({
   toneMapped: false,
 });
 
-const ring = new InstanceRing(fxQuad, MAX_MARKS, ["fxAt", "fxNormal", "fxEdge", "fxMark"]);
+const ring = new InstanceRing(fxQuad, MAX_MARKS, ["fxAt", "fxNormal", "fxEdge", "fxMark", "fxSlope"]);
 
 export const bulletMarks = { ring, material };
 
@@ -146,28 +152,95 @@ const _across = new THREE.Vector3();
 const _up = new THREE.Vector3();
 const _corner = new THREE.Vector3();
 const _edges = [0, 0, 0, 0];
+/** Which way is out of the sloped edge, across and up, and how far it is. */
+const _slope = [0, 0, NO_EDGE];
+/** The triangle that was hit and up to two beside it: across, up and off the face for each corner. */
+const _corners = new Float32Array(3 * 3 * 3);
+const TOUCH = 1e-3;
+
+function readTriangle(slot: number, a: number, b: number, c: number, point: THREE.Vector3, normal: THREE.Vector3, object: THREE.Mesh): void {
+  const position = object.geometry.getAttribute("position");
+  for (let i = 0; i < 3; i += 1) {
+    _corner.fromBufferAttribute(position, i === 0 ? a : i === 1 ? b : c).applyMatrix4(object.matrixWorld).sub(point);
+    const at = (slot * 3 + i) * 3;
+    _corners[at] = _corner.dot(_across);
+    _corners[at + 1] = _corner.dot(_up);
+    _corners[at + 2] = _corner.dot(normal);
+  }
+}
+
+/** Corner `corner` (0 to 8) is one of the triangle in `slot`. */
+function isCornerOf(corner: number, slot: number): boolean {
+  for (let i = slot * 3; i < slot * 3 + 3; i += 1) {
+    let gap = 0;
+    for (let k = 0; k < 3; k += 1) gap = Math.max(gap, Math.abs(_corners[corner * 3 + k] - _corners[i * 3 + k]));
+    if (gap < TOUCH) return true;
+  }
+  return false;
+}
+
+/** The triangle in `slot` goes on where the one that was hit ends, on the same face. */
+function goesOn(slot: number): boolean {
+  let shared = 0;
+  for (let i = slot * 3; i < slot * 3 + 3; i += 1) {
+    if (Math.abs(_corners[i * 3 + 2]) > TOUCH) return false;
+    if (isCornerOf(i, 0)) shared += 1;
+  }
+  return shared === 2;
+}
 
 /**
- * How far the face reaches from `point`, across and up. The faces a bullet
- * can meet are rectangles of two right-angled triangles, so the box around
- * the triangle that was hit is the whole face.
+ * How far the face reaches from `point`, across and up, and where its sloped
+ * edge is, if it has one. The faces a bullet can meet are one triangle or two:
+ * rectangles, and the upright sides of ramps.
  */
 function faceEdges(point: THREE.Vector3, normal: THREE.Vector3, face: THREE.Face, object: THREE.Mesh): void {
   if (Math.abs(normal.y) > 0.9) _across.set(1, 0, 0).addScaledVector(normal, -normal.x).normalize();
   else _across.set(0, 1, 0).cross(normal).normalize();
   _up.crossVectors(normal, _across);
-  const position = object.geometry.getAttribute("position");
+  readTriangle(0, face.a, face.b, face.c, point, normal, object);
+  let count = 1;
+  // The other half of the face is written next to this one.
+  if (!object.geometry.index) {
+    const { count: corners } = object.geometry.getAttribute("position");
+    for (const start of [face.a - 3, face.a + 3]) {
+      if (start < 0 || start + 2 >= corners) continue;
+      readTriangle(count, start, start + 1, start + 2, point, normal, object);
+      if (goesOn(count)) count += 1;
+    }
+  }
   _edges[0] = _edges[2] = Infinity;
   _edges[1] = _edges[3] = -Infinity;
-  for (let i = 0; i < 3; i += 1) {
-    const index = i === 0 ? face.a : i === 1 ? face.b : face.c;
-    _corner.fromBufferAttribute(position, index).applyMatrix4(object.matrixWorld).sub(point);
-    const across = _corner.dot(_across);
-    const up = _corner.dot(_up);
+  _slope[0] = _slope[1] = 0;
+  _slope[2] = NO_EDGE;
+  for (let i = 0; i < count * 3; i += 1) {
+    const across = _corners[i * 3];
+    const up = _corners[i * 3 + 1];
     _edges[0] = Math.min(_edges[0], across);
     _edges[1] = Math.max(_edges[1], across);
     _edges[2] = Math.min(_edges[2], up);
     _edges[3] = Math.max(_edges[3], up);
+    // The edge from this corner to the next: sloped, and nothing of the face behind it.
+    const slot = Math.floor(i / 3);
+    const next = slot * 3 + ((i + 1) % 3);
+    const wayAcross = _corners[next * 3] - across;
+    const wayUp = _corners[next * 3 + 1] - up;
+    if (Math.abs(wayAcross) < TOUCH || Math.abs(wayUp) < TOUCH) continue;
+    let inside = false;
+    for (let other = 0; other < count && !inside; other += 1) inside = other !== slot && isCornerOf(i, other) && isCornerOf(next, other);
+    // Of an indexed mesh only the one triangle is known: its diagonal may be the middle of a rectangle.
+    if (inside || object.geometry.index) continue;
+    const length = Math.hypot(wayAcross, wayUp);
+    const third = slot * 3 + ((i + 2) % 3);
+    let outAcross = wayUp / length;
+    let outUp = -wayAcross / length;
+    if ((_corners[third * 3] - across) * outAcross + (_corners[third * 3 + 1] - up) * outUp > 0) {
+      outAcross = -outAcross;
+      outUp = -outUp;
+    }
+    _slope[0] = outAcross;
+    _slope[1] = outUp;
+    _slope[2] = across * outAcross + up * outUp;
   }
 }
 
@@ -192,9 +265,14 @@ export function spawnBulletMark(
     array[i + 9] = _edges[1];
     array[i + 10] = _edges[2];
     array[i + 11] = _edges[3];
+    array[i + 16] = _slope[0];
+    array[i + 17] = _slope[1];
+    array[i + 18] = _slope[2];
   } else {
     array[i + 8] = array[i + 10] = -NO_EDGE;
     array[i + 9] = array[i + 11] = NO_EDGE;
+    array[i + 16] = array[i + 17] = 0;
+    array[i + 18] = NO_EDGE;
   }
   array[i + 12] = style.kind;
   array[i + 13] = style.radius * (0.85 + Math.random() * 0.3);

@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { ViewChange } = await loadModule("/src/game/scene/runtime/view-change.ts");
-const { createArmChain, solveArmIK } = await loadModule("/src/game/scene/runtime/arm-ik.ts");
+const { createArmChain, forearmTurn, solveArmIK, turnForearm } = await loadModule("/src/game/scene/runtime/arm-ik.ts");
 
 const GUN = {};
 /** Where the two views hold a gun, from the player's place and the way he looks. */
@@ -183,7 +183,7 @@ describe("the elbows of a gun put away soon after V", () => {
         change.keepElbows(skeleton, 0, 1 / 60);
       } else {
         change.putAway(null, 1 / 60);
-        change.keepFreeElbows(skeleton, 0, 1 / 60);
+        change.keepElbows(skeleton, 0, 1 / 60);
       }
       elbow.setFromMatrixPosition(skeleton.right.fore.matrixWorld);
       if (i > 0) most = Math.max(most, elbow.distanceTo(was) * 60);
@@ -191,6 +191,105 @@ describe("the elbows of a gun put away soon after V", () => {
       if (i > 70) assert.ok(elbow.distanceTo(wanted) < 1e-6, "still held at the end");
     }
     assert.ok(most < 3.2, `the elbow at ${most} m/s`);
+  });
+});
+
+describe("the arms when a gun is put away or drawn, without V", () => {
+  const goal = new THREE.Vector3(-0.25, 1.3, 0.25);
+  const quat = new THREE.Quaternion();
+
+  /** The gun's hold and the empty arm have the elbow on opposite sides and the forearm rolled by `roll` against each other. */
+  function swap(hz, roll, away, switching = () => false) {
+    const skeleton = createSkeleton();
+    const { right } = skeleton;
+    const change = new ViewChange();
+    const group = new THREE.Object3D();
+    const player = new THREE.Vector3();
+    const was = new THREE.Quaternion();
+    const fore = new THREE.Quaternion();
+    const wanted = new THREE.Quaternion();
+    const hand = new THREE.Vector3();
+    let most = 0;
+    let bare = 0;
+    for (let i = 0; i < hz * 1.2; i += 1) {
+      const armed = i / hz < 0.3 === away;
+      solveArmIK(right, goal, quat, new THREE.Vector3(0, armed ? 0.9 : -1, 0.2), 1);
+      if (!armed) turnForearm(right, roll);
+      right.fore.getWorldQuaternion(wanted);
+      if (i > 0) bare = Math.max(bare, wanted.angleTo(was));
+      if (armed) change.step(group, GUN, true, player, 0, 0, 1 / hz);
+      else change.putAway(null, 1 / hz);
+      change.keepElbows(skeleton, 0, 1 / hz, switching(i / hz));
+      right.fore.getWorldQuaternion(fore);
+      if (i > 0) most = Math.max(most, fore.angleTo(was));
+      was.copy(fore);
+      assert.ok(hand.setFromMatrixPosition(right.hand.matrixWorld).distanceTo(goal) < 2e-3, "the hand stays where it is");
+      assert.ok(right.hand.getWorldQuaternion(fore).angleTo(quat) < 1e-3, "and as it is");
+    }
+    return { most: most * hz, bare, off: was.angleTo(wanted) };
+  }
+
+  test("elbow and forearm go over to the new hold no faster than an arm turns, and get there", () => {
+    for (const hz of [60, 144]) {
+      for (const away of [true, false]) {
+        for (const roll of [0, 1.2, 3.1, -3.1]) {
+          const { most, bare, off } = swap(hz, roll, away);
+          assert.ok(bare > 1, "without it the forearm is thrown round");
+          assert.ok(most < 24, `${hz}, ${away ? "away" : "drawn"}, ${roll}: ${most} rad/s`);
+          assert.ok(off < 1e-3, `${hz}, ${away ? "away" : "drawn"}, ${roll}: ${off} rad off at the end`);
+        }
+      }
+    }
+  });
+
+  test("a forearm that has stood quite still sets off at once, however far it has to turn", () => {
+    for (const roll of [2.6, 3.1, -2.6]) {
+      const skeleton = createSkeleton();
+      const { right } = skeleton;
+      const change = new ViewChange();
+      const group = new THREE.Object3D();
+      const fore = new THREE.Quaternion();
+      const was = new THREE.Quaternion();
+      for (let i = 0; i < 40; i += 1) {
+        solveArmIK(right, goal, quat, new THREE.Vector3(0, -1, 0.2), 1);
+        if (i >= 10) turnForearm(right, roll);
+        change.step(group, GUN, true, new THREE.Vector3(), 0, 0, 1 / 60);
+        change.keepElbows(skeleton, 0, 1 / 60, true);
+        right.fore.getWorldQuaternion(fore);
+        const turned = fore.angleTo(was);
+        if (i === 10) assert.ok(Math.abs(turned - 10 / 60) < 1e-3, `${roll}: ${turned} rad in the first frame`);
+        was.copy(fore);
+      }
+    }
+  });
+
+  test("while a gun is on its way they follow too, and an arm that stays is left exactly alone", () => {
+    const skeleton = createSkeleton();
+    const { right } = skeleton;
+    const change = new ViewChange();
+    const group = new THREE.Object3D();
+    const player = new THREE.Vector3();
+    const fore = new THREE.Quaternion();
+    for (let i = 0; i < 30; i += 1) {
+      solveArmIK(right, goal, quat, new THREE.Vector3(0, -1, 0.2), 1);
+      right.fore.getWorldQuaternion(fore);
+      change.step(group, GUN, true, player, 0, 0, 1 / 60);
+      change.keepElbows(skeleton, 0, 1 / 60, true);
+      assert.ok(right.fore.getWorldQuaternion(new THREE.Quaternion()).equals(fore));
+    }
+    const elbow = new THREE.Vector3().setFromMatrixPosition(right.fore.matrixWorld);
+    solveArmIK(right, goal, quat, new THREE.Vector3(0, 1, 0.2), 1);
+    change.step(group, GUN, true, player, 0, 0, 1 / 60);
+    change.keepElbows(skeleton, 0, 1 / 60, true);
+    assert.ok(new THREE.Vector3().setFromMatrixPosition(right.fore.matrixWorld).distanceTo(elbow) < 0.05);
+  });
+
+  test("the forearm's roll is measured as it is turned", () => {
+    const { right } = createSkeleton();
+    solveArmIK(right, goal, quat, new THREE.Vector3(0, -1, 0.2), 1);
+    const before = forearmTurn(right);
+    turnForearm(right, 0.7);
+    assert.ok(Math.abs(forearmTurn(right) - before - 0.7) < 1e-6);
   });
 });
 
