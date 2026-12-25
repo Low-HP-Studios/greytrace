@@ -1,15 +1,17 @@
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 export function Toaster(props: ToasterProps) {
+  // Between the tabs and the buttons at the top of the menu, the settings and
+  // the pause menu; clicks go through it (App.css).
   return (
     <Sonner
-      position="bottom-left"
+      position="top-right"
       theme="dark"
       richColors
       closeButton
       visibleToasts={4}
       expand
-      offset={24}
+      offset={{ top: 14, right: "max(200px, 14vw)" }}
       toastOptions={{
         classNames: {
           toast: "app-toast",

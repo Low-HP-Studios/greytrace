@@ -199,6 +199,24 @@ export type PersistedSettings = {
   selectedMapId: MapId;
 };
 
+/**
+ * A profile the player pasted, or null when the text holds no settings: then
+ * nothing may change. Old profiles are the settings themselves, without a
+ * `settings` round them.
+ */
+export function readSettingsProfile(text: string): PersistedSettings | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const hasSettings = (value: unknown) =>
+    isRecord(value) && Object.keys(DEFAULT_GAME_SETTINGS).some((key) => key in value);
+  if (isRecord(parsed) && hasSettings(parsed.settings)) return parsePersistedSettings(parsed);
+  return hasSettings(parsed) ? parsePersistedSettings({ settings: parsed }) : null;
+}
+
 export function createDefaultPersistedSettings(): PersistedSettings {
   return {
     settings: {

@@ -72,6 +72,16 @@ body {
   box-shadow: 0 24px 54px rgba(0, 0, 0, 0.4);
 }
 
+/* A message never takes a click from what is under it; only its close button does. */
+[data-sonner-toaster],
+[data-sonner-toaster] [data-sonner-toast] {
+  pointer-events: none;
+}
+
+[data-sonner-toaster] [data-sonner-toast] [data-close-button] {
+  pointer-events: auto;
+}
+
 .app-toast-title {
   font-size: 14px;
   font-weight: 700;
@@ -1256,8 +1266,14 @@ code {
   background: rgba(255, 255, 255, 0.04);
 }
 
-.keybind-row.duplicate {
-  border-color: rgba(255, 80, 80, 0.3);
+.keybind-row {
+  cursor: pointer;
+}
+
+.keybind-conflict {
+  margin-top: 2px;
+  color: #ffbe8a;
+  font-size: 11px;
 }
 
 .keybind-label {

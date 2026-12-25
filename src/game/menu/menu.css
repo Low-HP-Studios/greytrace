@@ -1475,6 +1475,10 @@ html {
   background: rgba(14, 16, 18, 0.55);
 }
 
+.gt-settings-content .keybind-row.duplicate {
+  border-color: rgba(255, 110, 90, 0.75);
+}
+
 .gt-settings-content .keybind-row.capturing {
   border-color: var(--gt-tracer);
 }

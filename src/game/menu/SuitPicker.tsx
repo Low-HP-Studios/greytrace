@@ -233,7 +233,7 @@ export function SuitPicker({
           />
           <Swatches
             kind="color"
-            label="Colour"
+            label="Color"
             options={SUIT_COLORS}
             current={suit.color}
             idle={undressed}

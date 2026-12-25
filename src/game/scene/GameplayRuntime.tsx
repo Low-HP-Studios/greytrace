@@ -149,7 +149,7 @@ import { isShoulderedStance } from "../weapons/stances";
 import { SightWindow } from "./runtime/sight-glass";
 import { ViewChange } from "./runtime/view-change";
 import { setMuzzleFlashSight } from "./runtime/shot-fx/muzzle-flash";
-import { updateViewModelScale, viewModelScale } from "./runtime/view-model";
+import { updateViewModelDepth, updateViewModelScale, viewModelScale } from "./runtime/view-model";
 import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzzle-flash";
 import { shotVisuals } from "./runtime/shot-visuals";
 import { PEEK_MAX_PULL, shoulderOutOfView, tipShoulderToReach, turnShouldersInPeek } from "./runtime/peek-shoulders";
@@ -177,6 +177,7 @@ import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight, getSightView } from "../weapons/sight-choice";
 import {
   type FirstPersonBody,
+  HeadHide,
   createFirstPersonBody,
   disposeFirstPersonBody,
   placeFirstPersonBody,
@@ -493,6 +494,7 @@ export const GameplayRuntime = forwardRef<
   const reloadChoreoRef = useRef(new ReloadChoreographer());
   const drawnGunRef = useRef(new DrawnGun());
   const viewChangeRef = useRef(new ViewChange());
+  const headHideRef = useRef(new HeadHide());
   const inspectRef = useRef(new GunInspect());
   /** The weapon group's place without the inspect, and the muzzle of a shot that ends one. */
   const inspectRestRef = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), muzzle: new THREE.Vector3() });
@@ -2037,9 +2039,8 @@ export const GameplayRuntime = forwardRef<
     const firstPersonBodyMaskBlend = presentation.phase === "playing"
       ? THREE.MathUtils.smoothstep(viewLerp, 0.68, 0.9)
       : 0;
-    // Head fades earlier than body to prevent camera clipping through face geometry
     const headPartMaskBlend = presentation.phase === "playing"
-      ? THREE.MathUtils.smoothstep(viewLerp, 0.2, 0.5)
+      ? headHideRef.current.step(viewLerp, firstPerson, playerMotion.eyeAhead(camera))
       : 0;
     // In first person the arms are solved onto the camera-held gun
     // (weapon-stance.ts). Bodies without them (no stance rig) keep them hidden.
@@ -2389,6 +2390,7 @@ export const GameplayRuntime = forwardRef<
       sightRaised,
       firstPerson ? controller.getHipGunScale() : 1,
     );
+    updateViewModelDepth(firstPerson && presentation.phase === "playing" && playerMotion.parkour.handShare === 0);
     sightWindow.step(
       displayedGun,
       gunsRef.current,
@@ -2706,6 +2708,15 @@ export const GameplayRuntime = forwardRef<
           turnChestForReach(stanceSkeleton, _gunHandTargets);
           if (motionPosing) tipShoulderToReach(stanceSkeleton, _gunHandTargets);
         }
+      }
+      if (
+        !firstPerson && motionPosing && displayedGun.stance !== "heavy" && !pistolHeld &&
+        playerMotion.parkour.clearShoulder(ikWeaponGroup, stanceSkeleton.right, _gunHandTargets.rightWrist)
+      ) {
+        ikWeaponGroup.updateMatrixWorld(true);
+        computeGunHandTargets(
+          stanceSkeleton, displayedGun, ikWeaponGroup, weaponHandAttach, characterModelScale, handReload, _gunHandTargets,
+        );
       }
       if (
         !firstPerson &&

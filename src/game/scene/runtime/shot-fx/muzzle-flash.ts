@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { getWeapon, type WeaponClass, type WeaponId } from "../../../weapons/catalog";
 import { ADS_READY_T } from "../../../weapons/ads";
-import { viewModelScale } from "../view-model";
+import { VIEW_MODEL_DEPTH_VERTEX, viewModelDepth, viewModelScale } from "../view-model";
 import { fxAim, fxSeconds, fxTime } from "./instance-ring";
 
 /**
@@ -65,6 +65,7 @@ const GUN_STYLE: Partial<Record<WeaponId, Partial<FlashStyle>>> = {
 const uniforms = {
   uTime: fxTime,
   gtViewModelScale: viewModelScale,
+  gtViewModelDepth: viewModelDepth,
   /** x start (s), y duration (s), z shape seed, w strength. */
   uShot: { value: new THREE.Vector4(-1e6, 1, 0, 0) },
   /** x radius, y tongue, z rays, w jets. */
@@ -84,6 +85,7 @@ const vertexShader = /* glsl */ `
   attribute float tongue;
   uniform float uTime;
   uniform float gtViewModelScale;
+  uniform float gtViewModelDepth;
   uniform vec4 uShot;
   uniform vec4 uShape;
   uniform vec2 uAimed;
@@ -137,6 +139,7 @@ const vertexShader = /* glsl */ `
     }
     gl_Position = projectionMatrix * vec4(at, 1.0);
     gl_Position.xy *= gtViewModelScale;
+    ${VIEW_MODEL_DEPTH_VERTEX}
     vScreen = gl_Position.xy / gl_Position.w * vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0);
   }
 `;

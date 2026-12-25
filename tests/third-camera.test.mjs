@@ -1,0 +1,174 @@
+// The camera behind the shoulder, over runs of the real movement on the live maps.
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import * as THREE from "three";
+import { loadModule } from "../scripts/load-module.mjs";
+import { LIVE_WORLD } from "./live-maps-sweeps.mjs";
+
+const { ThirdCamera, createThirdView, cameraRoomFor } = await loadModule("/src/game/scene/runtime/third-camera.ts");
+const { play } = await loadModule("/src/sim/movement/lab-run.ts");
+const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
+const { isFree } = await loadModule("/src/sim/movement/world.ts");
+const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
+
+const DEG = Math.PI / 180;
+const volumesOf = (world) => world.boxes.filter(({ maxY }) => maxY < 50).map((b) => ({
+  center: [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2],
+  size: [b.maxX - b.minX, b.maxY - b.minY, b.maxZ - b.minZ],
+}));
+const VOLUMES = volumesOf(LIVE_WORLD);
+const lens = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
+const ROOM = cameraRoomFor(lens);
+const STANDING = 1.75;
+
+/** Metres between a point and the nearest block; negative inside. */
+const gapTo = (p, volumes = VOLUMES) => Math.min(...volumes.map(({ center, size }) => {
+  const d = center.map((c, i) => Math.abs([p.x, p.y, p.z][i] - c) - size[i] / 2);
+  return Math.hypot(...d.map((v) => Math.max(0, v))) + Math.min(0, Math.max(...d));
+}));
+
+/** One run of the player, with the camera behind him: the biggest step it makes of its own, and the least air round it. */
+function follow({ start, maxS, drive, pitch = () => 0 }, camera = new ThirdCamera(), world = LIVE_WORLD, volumes = VOLUMES) {
+  const keys = [];
+  const { rows } = play(world, { start: { y: 0, ...start }, maxS, drive: (state, t, memory) => {
+    const next = { yaw: start.yaw, ...drive(t, state, memory) };
+    keys.push(next);
+    return next;
+  } }, { hz: 60 });
+  const view = createThirdView();
+  const out = new THREE.Vector3();
+  const last = new THREE.Vector3();
+  const seen = { step: 0, gap: Infinity, at: null, places: [] };
+  let height = STANDING;
+  rows.forEach((row, i) => {
+    const key = keys[i];
+    const yaw = key.yaw * DEG;
+    const before = rows[i - 1] ?? row;
+    height = THREE.MathUtils.damp(height, row.mode === "slide" ? STANDING - 0.42 : row.crouched ? STANDING - 0.3 : STANDING, 12, 1 / 60);
+    const speed = key.shift && key.w ? 6.6 : 5;
+    const [side, ahead] = [(key.d ? 1 : 0) - (key.a ? 1 : 0), (key.w ? 1 : 0) - (key.s ? 1 : 0)];
+    const share = speed / (Math.hypot(side, ahead) || 1);
+    Object.assign(view, {
+      x: row.x, y: row.y, z: row.z, pivotY: row.y + height, yaw, pitch: pitch(row.t) * DEG, arm: 2.25, shoulder: 0.2, room: ROOM,
+      velocityX: (row.x - before.x) * 60, velocityZ: (row.z - before.z) * 60,
+      wishX: (side * Math.cos(yaw) - ahead * Math.sin(yaw)) * share, wishZ: (-side * Math.sin(yaw) - ahead * Math.cos(yaw)) * share,
+      fallSpeed: row.mode === "ground" || row.mode === "slide" ? 0 : row.vy,
+    });
+    camera.place(view, volumes, 1 / 60, out);
+    seen.gap = Math.min(seen.gap, gapTo(out, volumes));
+    if (i > 0) {
+      const turned = keys[i - 1].yaw === key.yaw ? 0 : 2.3 * Math.abs(key.yaw - keys[i - 1].yaw) * DEG;
+      const own = Math.hypot(out.x - last.x - (row.x - before.x), out.y - last.y - (row.y - before.y), out.z - last.z - (row.z - before.z)) - turned;
+      if (own > seen.step) {
+        seen.step = own;
+        seen.at = { t: row.t, x: row.x, z: row.z, y: row.y, yaw: key.yaw };
+      }
+    }
+    last.copy(out);
+    seen.places.push(out.clone().sub(new THREE.Vector3(row.x, row.y, row.z)).length());
+  });
+  seen.camera = last;
+  return seen;
+}
+
+const WALL_X = 33.5; // between the target range and the bot arena; he stands on its left
+const beside = (more) => ({ start: { x: WALL_X - MOVE.radius - 0.001, z: -20, yaw: 0 }, maxS: 2, ...more });
+
+describe("the camera behind the shoulder", () => {
+  test("beside a wall the picture never opens it, whichever way he looks", () => {
+    for (let yaw = -180; yaw < 180; yaw += 2) {
+      for (const pitch of [-20, 0, 20]) {
+        const { gap } = follow({ start: { ...beside().start, yaw }, maxS: 0.05, drive: () => ({}), pitch: () => pitch });
+        assert.ok(gap >= ROOM - 1e-3, `${yaw}, ${pitch}: ${gap}`);
+      }
+    }
+  });
+
+  test("turning beside a wall it moves in and out evenly", () => {
+    for (const speed of [30, 90, 180]) {
+      for (const side of [1, -1]) {
+        const { step, at } = follow(beside({ maxS: 400 / speed, drive: (t) => ({ yaw: (t < 0.2 ? t * t * 2.5 : t - 0.1) * speed * side }) }));
+        assert.ok(step < 0.25, `${speed * side} degrees a second: ${step} m in one frame, ${JSON.stringify(at)}`);
+      }
+    }
+  });
+
+  test("sprinting past a high cover and in behind it, it does not jump", () => {
+    const cover = VOLUMES.find(({ center, size }) => size[1] > 2 && size[0] > 2 && Math.abs(center[0] - 48) < 1);
+    assert.ok(cover, "a high cover");
+    const [x, , z] = cover.center;
+    const [w, , d] = cover.size;
+    for (const side of [1, -1]) {
+      for (let away = 0.5; away < 1; away += 0.1) {
+        const { step, gap } = follow({
+          start: { x: x + side * (w / 2 + away), z: z + d / 2 + 4, yaw: 0 }, maxS: 2.5,
+          drive: (_, state) => ({ w: true, shift: true, [side > 0 ? "a" : "d"]: state.z < z - d / 2 - 0.4 }),
+        });
+        assert.ok(step < 0.35, `${away * side}: ${step} m in one frame`);
+        assert.ok(gap >= ROOM - 1e-3, `${away * side}: ${gap}`);
+      }
+    }
+  });
+
+  test("ducked at the low walkway wall he is never hidden while he looks up", () => {
+    const wall = VOLUMES.find(({ center, size }) => size[0] > 100 && size[1] < 1.2 && center[2] > 5);
+    const top = wall.center[1] + wall.size[1] / 2;
+    const z = wall.center[2] - wall.size[2] / 2 - MOVE.radius - 0.001;
+    const seen = follow({ start: { x: 5, z, yaw: 0 }, maxS: 4, drive: () => ({ crouch: true }), pitch: (t) => Math.max(0, t - 1) * 16 });
+    assert.ok(seen.step < 0.2, `${seen.step} m in one frame`);
+    // The line from the lens to the head goes over the wall.
+    const head = STANDING - 0.3 - 0.15;
+    const back = seen.camera.z - z;
+    const edge = wall.size[2] + MOVE.radius;
+    if (back > edge) assert.ok(head + ((seen.camera.y - head) * edge) / back > top);
+  });
+
+  test("on the open range nothing moves it", () => {
+    const { places } = follow({ start: { x: 0, z: 0, yaw: 0 }, maxS: 1, drive: () => ({ w: true }) });
+    assert.ok(places.every((far) => Math.abs(far - Math.hypot(2.25, 0.2, STANDING)) < 1e-6));
+  });
+
+  test("under a low roof it stays between the floor and the roof, and in sight of him", () => {
+    const roof = { center: [0, 2.05, -5], size: [4, 1.5, 4] };
+    const camera = new ThirdCamera();
+    const view = createThirdView();
+    const out = new THREE.Vector3();
+    let last = null;
+    for (let z = 0; z > -11; z -= 0.1) {
+      Object.assign(view, { x: 0, y: 0, z, pivotY: 1.33, arm: 2.25, shoulder: 0.2, room: ROOM, velocityZ: -6, wishZ: -6 });
+      camera.place(view, [roof], 1 / 60, out);
+      const inside = Math.max(Math.abs(out.x) - 2, Math.abs(out.z + 5) - 2, Math.abs(out.y - 2.05) - 0.75);
+      assert.ok(inside > 0.1, `z ${z}: ${inside}`);
+      assert.ok(Math.abs(out.z - z) > 1.5, `z ${z}: only ${out.z - z} m behind him`);
+      if (last) assert.ok(out.distanceTo(last) < 0.25, `z ${z}: ${out.distanceTo(last)}`);
+      last = out.clone();
+    }
+  });
+
+  test("random runs: never in a block, and rarely a jump", () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    let jumps = 0;
+    let runs = 0;
+    while (runs < 150) {
+      const start = { x: 36 + 34 * random(), z: -36 + 45 * random(), yaw: random() * 360 };
+      if (!isFree(LIVE_WORLD, start.x, start.z, 0, MOVE.stand, -1)) continue;
+      runs += 1;
+      const parts = [];
+      let yaw = start.yaw;
+      for (let t = 0; t < 3; t += 0.5) {
+        const mouse = random() < 0.5 ? 0 : (random() - 0.5) * 160;
+        parts.push({ t, yaw, mouse, keys: { w: random() < 0.7, a: random() < 0.3, d: random() < 0.3, shift: random() < 0.6, jump: random() < 0.15 } });
+        yaw += mouse * 0.5;
+      }
+      const drive = (t) => {
+        const part = parts[Math.min(parts.length - 1, Math.floor(t / 0.5))];
+        return { ...part.keys, yaw: part.yaw + part.mouse * (t - part.t) };
+      };
+      const { step, gap } = follow({ start, maxS: 3, drive });
+      assert.ok(gap >= ROOM - 2e-3, `run ${runs}: ${gap}`);
+      if (step > 0.3) jumps += 1;
+    }
+    assert.ok(jumps <= 4, `${jumps} of ${runs} runs with a jump`);
+  });
+});
