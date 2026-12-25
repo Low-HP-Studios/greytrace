@@ -11,8 +11,7 @@
  */
 import * as THREE from "three";
 import { loadGlbAsset } from "../../src/game/AssetLoader";
-import type { GunPictures } from "../../src/game/hud/rack/gun-pictures";
-import { SWATCH_AIM } from "../../src/game/menu/gun-thumbnails";
+import { type GunPictures, SWATCH_AIM } from "../../src/game/hud/rack/gun-pictures";
 import { DAY_ENVIRONMENT } from "../../src/game/scene/day-environment";
 import { createSkyEnvironment } from "../../src/game/scene/sky-environment";
 import { WEAPON_IDS, type WeaponId } from "../../src/game/weapons/catalog";
