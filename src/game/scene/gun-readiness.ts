@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { cloneWithShader } from "../weapons/finishes/gun-finish";
+import { compileAhead } from "./runtime/compile-ahead";
 import { WINDOW_NAME } from "./runtime/sight-glass";
 import type { LoadedGun } from "./WeaponModels";
 
@@ -73,29 +74,6 @@ export async function uploadTextures(
 }
 
 /**
- * `gl.compileAsync` that also ends when the context is lost. three forgets its
- * programs then and never settles, so a gun would wait for its finish for ever.
- */
-export async function compileAhead(
-  gl: THREE.WebGLRenderer,
-  objects: THREE.Object3D,
-  camera: THREE.Camera,
-  scene: THREE.Scene,
-): Promise<void> {
-  const canvas = gl.domElement;
-  let onLost = () => {};
-  const lost = new Promise<void>((resolve) => {
-    onLost = resolve;
-  });
-  canvas.addEventListener("webglcontextlost", onLost);
-  try {
-    await Promise.race([gl.compileAsync(objects, camera, scene), lost]);
-  } finally {
-    canvas.removeEventListener("webglcontextlost", onLost);
-  }
-}
-
-/**
  * Starts the gun's shaders in the background and resolves when all of them can
  * be drawn with. A shader takes about 0.2 s, and drawing before that freezes the
  * game for the rest of it. Resolves at once when they are there already.
@@ -106,7 +84,7 @@ export async function compileGun(
   pause: Pause,
 ): Promise<void> {
   // Lenses are drawn in two passes, back and front, each with its own shader,
-  // but compileAsync waits only for the front one: a copy per side is waited for.
+  // but compileAhead waits only for the front one: a copy per side is waited for.
   const sides = new THREE.Group();
   const copies: THREE.Material[] = [];
   for (const root of [gun.hand, gun.back]) {

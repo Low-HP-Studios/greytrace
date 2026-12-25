@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { compileAhead } from "./compile-ahead";
 import { disposeSkeletons } from "./skeleton-share";
 
 /** Runs `work` with the renderer's shadows as they are in play. */
@@ -46,7 +47,7 @@ export function compileForPlay(
   camera: THREE.Camera,
   scene: THREE.Scene,
   shadows: boolean,
-): Promise<unknown> {
+): Promise<void> {
   const suns: { light: THREE.DirectionalLight; castShadow: boolean }[] = [];
   scene.traverseVisible((child) => {
     if (!(child instanceof THREE.DirectionalLight)) return;
@@ -55,7 +56,7 @@ export function compileForPlay(
   });
   try {
     // It reads all of this before it returns; after that it only waits.
-    return withPlayShadows(gl, shadows, () => withSolidMaterials(object, () => gl.compileAsync(object, camera, scene)));
+    return withPlayShadows(gl, shadows, () => withSolidMaterials(object, () => compileAhead(gl, object, camera, scene)));
   } finally {
     for (const { light, castShadow } of suns) light.castShadow = castShadow;
   }

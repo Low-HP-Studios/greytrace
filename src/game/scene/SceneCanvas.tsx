@@ -12,7 +12,6 @@ import {
 } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Perf } from "r3f-perf";
-import * as THREE from "three";
 import type { AudioVolumeSettings } from "../Audio";
 import { markBootEvent } from "../boot-trace";
 import { CareerCounter } from "../career/CareerCounter";
@@ -39,6 +38,7 @@ import {
   type PracticeMapDefinition,
 } from "./practice-maps";
 import { CANVAS_CAMERA, CANVAS_GL } from "./scene-constants";
+import { compileAhead } from "./runtime/compile-ahead";
 import { KeptPlay } from "./runtime/kept-play";
 import { countProbeRender } from "./runtime/perf-probe";
 import { PerfProbe } from "./runtime/PerfProbe";
@@ -155,17 +155,7 @@ function SceneBootCompiler({
 
       try {
         markBootEvent("boot:scene-compile-start");
-        const renderer = gl as THREE.WebGLRenderer & {
-          compileAsync?: (
-            scene: THREE.Scene,
-            camera: THREE.Camera,
-          ) => Promise<void>;
-        };
-        if (typeof renderer.compileAsync === "function") {
-          await renderer.compileAsync(scene, camera);
-        } else {
-          renderer.compile(scene, camera);
-        }
+        await compileAhead(gl, scene, camera);
         markBootEvent("boot:scene-compile-end");
       } catch (error) {
         console.warn("[Scene] Warm-up compile failed", error);

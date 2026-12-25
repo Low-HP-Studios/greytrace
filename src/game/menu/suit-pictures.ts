@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { loadGlbAsset } from "../AssetLoader";
 import { getCharacterById } from "../characters";
 import { loadCharacterClipSet } from "../scene/character-clip-set";
+import { compileAhead } from "../scene/runtime/compile-ahead";
 import { createFirstPersonBody, disposeFirstPersonBody, type FirstPersonBody } from "../scene/runtime/fp-body";
 import { shareCharacterSkeletons } from "../scene/runtime/skeleton-share";
 import { DEFAULT_SUIT, type OutfitId, OUTFITS, SUIT_PATTERNS } from "../suits/catalog";
@@ -139,7 +140,7 @@ async function createStage(characterId: string, view: LiveView, stopped: () => b
     ground.material.dispose();
     sun.dispose();
   };
-  await view.renderer.compileAsync(scene, camera).catch(() => undefined);
+  await compileAhead(view.renderer, scene, camera).catch(() => undefined);
   if (stopped()) {
     dispose();
     return null;

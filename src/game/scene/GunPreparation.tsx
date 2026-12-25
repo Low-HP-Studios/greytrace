@@ -12,7 +12,8 @@ import {
 import { getGunLook } from "../weapons/collections";
 import { DEFAULT_FINISH_ID, type FinishId } from "../weapons/finishes/catalog";
 import { getFinishDetailTexture } from "../weapons/finishes/detail-texture";
-import { compileAhead, compileGun, copyUnseenSights, uploadOnce, uploadTextures, whenIdle } from "./gun-readiness";
+import { compileGun, copyUnseenSights, uploadOnce, uploadTextures, whenIdle } from "./gun-readiness";
+import { compileAhead } from "./runtime/compile-ahead";
 import { type LoadedGun, loadGun } from "./WeaponModels";
 
 /** Smaller than a pixel: drawn, but not seen. */
