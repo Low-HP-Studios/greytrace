@@ -167,9 +167,15 @@
   display: flex;
   margin: 0;
   border-top: 1px solid var(--gt-line);
+}
+
+/* Close up the picture has the middle to itself; the list still says which gun it is. */
+.gt-inspect > .gt-inspect-head,
+.gt-inspect-facts {
   transition: opacity 200ms ease;
 }
 
+.gt-inspect.is-close > .gt-inspect-head,
 .gt-inspect.is-close .gt-inspect-facts {
   opacity: 0;
 }

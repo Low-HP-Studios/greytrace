@@ -58,8 +58,8 @@ const ARMS = /^(Left|Right)(Shoulder|Arm|ForeArm|Hand)/;
 const FINGERS = /Hand(Thumb|Index|Middle|Ring|Pinky)\d/;
 /** A little into the sway, so he does not begin on one leg. */
 const EASE_OFFSET = 0.2;
-/** The gun points down this far (radians), or it hides his face. */
-const LOWERED = { long: -0.3, sidearm: -0.2 };
+/** The gun points down this far (radians), or it hides his face. A sidearm is held out, or his forearm is in his clothes. */
+const LOWERED = { long: -0.3, sidearm: -0.12 };
 /** He faces the camera at this turn, and stands beside it by so much: with a gun it is seen from its side. */
 const FACES_CAMERA = -Math.PI / 2;
 const ASIDE = { empty: 0.45, armed: 0.95 };
@@ -149,7 +149,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
     handBone.getWorldPosition(anchor.position);
     handBone.getWorldQuaternion(anchor.quaternion);
     placement.chestQuaternion = getChestFrame(skeleton, chest.position, chest.quaternion) ? chest.quaternion : null;
-    placement.pistolPose = !long && computePistolPose(skeleton, null, 0, 0, scale, pistol.position, pistol.quaternion)
+    placement.pistolPose = !long && computePistolPose(skeleton, null, 1, 0, scale, pistol.position, pistol.quaternion)
       ? pistol
       : null;
     updateCharacterWeaponMesh(
@@ -169,18 +169,23 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   };
   stand(0, 0);
   root.updateMatrixWorld(true);
+  const handAt = handBone.getWorldPosition(new THREE.Vector3());
   const headAt = (model.getObjectByName("Head") ?? model).getWorldPosition(new THREE.Vector3());
 
   const views: Subject["views"] = {};
   const placeViews = () => {
+    const sidearm = held !== null && !isShoulderedStance(held.loaded.stance);
     const front = FACES_CAMERA + (held ? ASIDE.armed : ASIDE.empty);
     Object.assign(views, {
       front: { yaw: front, tilt: 0.04, zoom: 1 },
       back: { yaw: front + Math.PI, tilt: 0.04, zoom: 1 },
       head: { yaw: FACES_CAMERA + 0.4, tilt: 0.03, zoom: 3.9, focus: [0, headAt.y + 0.05, headAt.z] },
       hands: held
-        ? { yaw: FACES_CAMERA + 0.6, tilt: 0.14, zoom: 2.9, focus: [0, headAt.y - 0.3, 0.14] }
-        : { yaw: FACES_CAMERA + 0.35, tilt: 0.1, zoom: 2.4, focus: [0, headAt.y * 0.62, 0.02] },
+        ? sidearm
+          ? { yaw: FACES_CAMERA + 0.9, tilt: 0.1, zoom: 3.4, focus: [0, headAt.y - 0.16, 0.42] }
+          : { yaw: FACES_CAMERA + 0.6, tilt: 0.14, zoom: 2.9, focus: [0, headAt.y - 0.3, 0.14] }
+        // His right one, from its own side.
+        : { yaw: FACES_CAMERA + 1.05, tilt: 0.1, zoom: 5, focus: [handAt.x, handAt.y - 0.03, handAt.z] },
     });
   };
   placeViews();
@@ -206,7 +211,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
     subject: {
       key: `body|${look.characterId}`,
       root,
-      box: new THREE.Box3(new THREE.Vector3(-0.4, 0, -0.3), new THREE.Vector3(0.4, 1.74, 0.3)),
+      box: new THREE.Box3(new THREE.Vector3(-0.4, 0, -0.75), new THREE.Vector3(0.4, 1.74, 0.75)),
       width: 1.1,
       height: 1.92,
       tilt: [-0.12, 0.7],
@@ -229,7 +234,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       if (!gun) return;
       gunGroup.add(gun.takeUp());
       const long = isShoulderedStance(gun.loaded.stance);
-      input.pistol = long ? 0 : 1;
+      input.pistol = input.aim = long ? 0 : 1;
       input.aimPitch = long ? LOWERED.long : LOWERED.sidearm;
       motion.reset();
       // He holds it right in the first picture: the hand code eases a few small turns.
