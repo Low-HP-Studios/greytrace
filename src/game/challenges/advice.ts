@@ -8,8 +8,9 @@ import type { RunTally } from "./run-store";
  */
 
 const FEW_SHOTS = 15;
-/** Guns that work a bolt by hand cannot fire more. */
+/** Guns that work a bolt by hand cannot fire as many. */
 const SLOW_GUNS: readonly WeaponId[] = ["kestrel", "pike"];
+const FEW_SLOW_SHOTS = 6;
 const ENOUGH_MISSES = 15;
 const MOST = 0.6;
 const GOOD_SHARE = 0.6;
@@ -23,7 +24,7 @@ export function getAdvice(challenge: Challenge, gun: WeaponId, tally: Readonly<R
   const { target } = challenge;
 
   if (shots === 0) return "Shoot as soon as you are on the target. A run needs shots to count.";
-  if (shots < FEW_SHOTS && !SLOW_GUNS.includes(gun)) {
+  if (shots < (SLOW_GUNS.includes(gun) ? FEW_SLOW_SHOTS : FEW_SHOTS)) {
     return `Shoot sooner. You fired ${shots} ${shots === 1 ? "shot" : "shots"} in ${RUN_SECONDS} seconds.`;
   }
   if (near >= ENOUGH_MISSES) {

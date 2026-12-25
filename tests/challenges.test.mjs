@@ -198,6 +198,8 @@ describe("score and advice", () => {
       });
     assert.match(say("first-shot", "forge", { shots: 11, hits: 11 }), /^Shoot sooner\. You fired 11 shots in 45 seconds\.$/);
     assert.doesNotMatch(say("first-shot", "pike", { shots: 11, hits: 11, heads: 11, kills: 11 }), /sooner/);
+    assert.equal(say("first-shot", "kestrel", { shots: 1 }), "Shoot sooner. You fired 1 shot in 45 seconds.");
+    assert.equal(say("first-shot", "kestrel", { shots: 6, hits: 2 }), "Take a moment longer. 4 of 6 shots missed.");
     assert.equal(
       say("strafers", "forge", { shots: 90, hits: 40, near: 44, behind: 29 }),
       "29 of your 44 near misses went behind the bot. Aim a little further ahead of it.",
