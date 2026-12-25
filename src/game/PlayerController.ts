@@ -1234,8 +1234,12 @@ export function usePlayerController({
       Math.max(positionRef.current.y + CAMERA_MIN_Y_ABOVE_FEET, rawCamY),
       positionRef.current.z + orbitHorizontalDist * backZ + shoulder * rightZ,
     );
+    // Behind the shoulder too the view goes out only as far as the peek has room, or it stands behind the wall.
+    const { room } = motion.frame;
+    const leanOffsetX = motion.enabled
+      ? clamp(leanT * leanTravel, -room.left, room.right)
+      : leanT * leanTravel;
     if (Math.abs(leanT) > 0.001) {
-      const leanOffsetX = leanT * leanTravel;
       fppCameraPos.x += cosCurrentYaw * leanOffsetX;
       fppCameraPos.z += -sinCurrentYaw * leanOffsetX;
       tppCameraPos.x += cosCurrentYaw * leanOffsetX;
@@ -1276,7 +1280,6 @@ export function usePlayerController({
         positionRef.current.z,
       );
       if (Math.abs(leanT) > 0.001) {
-        const leanOffsetX = leanT * leanTravel;
         clipEye.x += cosCurrentYaw * leanOffsetX;
         clipEye.z += -sinCurrentYaw * leanOffsetX;
       }
@@ -1322,7 +1325,9 @@ export function usePlayerController({
       const lookAt = tempLookAtRef.current;
       lookAt.copy(camera.position).addScaledVector(aimDir, AIM_LOOK_DISTANCE);
       camera.lookAt(lookAt);
-      if (viewT > 0.95) camera.rotateZ(motion.enabled ? motion.roll : -leanT * LEAN_CAMERA_TILT);
+      // The head's tilt comes with the eye, not at once at the end of the way there.
+      const tilt = THREE.MathUtils.smoothstep(viewT, FPP_ENTER_VISUAL_THRESHOLD, 1);
+      if (tilt > 0) camera.rotateZ((motion.enabled ? motion.roll : -leanT * LEAN_CAMERA_TILT) * tilt);
       // A slight roll into the slide, first person only.
       if (slideCameraBlend > 0.001 && viewT > 0.5) {
         // Never through a magnified sight.
