@@ -137,6 +137,38 @@ describe("the elbows after V", () => {
   });
 });
 
+describe("the elbows of a gun put away soon after V", () => {
+  test("they go on to where the empty arms hang no faster than an arm turns, and are then let go", () => {
+    const skeleton = createSkeleton();
+    const change = new ViewChange();
+    const group = new THREE.Object3D();
+    const player = new THREE.Vector3();
+    const elbow = new THREE.Vector3();
+    const was = new THREE.Vector3();
+    const goal = new THREE.Vector3(-0.25, 1.3, 0.25);
+    const quat = new THREE.Quaternion();
+    let most = 0;
+    for (let i = 0; i < 90; i += 1) {
+      const armed = i < 24;
+      const pole = new THREE.Vector3(0, armed ? 0.9 : -1, 0.2);
+      solveArmIK(skeleton.right, goal, quat, pole, 1);
+      const wanted = new THREE.Vector3().setFromMatrixPosition(skeleton.right.fore.matrixWorld);
+      if (armed) {
+        change.step(group, GUN, i >= 18, player, 0, 0, 1 / 60);
+        change.keepElbows(skeleton, 0, 1 / 60);
+      } else {
+        change.putAway(null, 1 / 60);
+        change.keepFreeElbows(skeleton, 0, 1 / 60);
+      }
+      elbow.setFromMatrixPosition(skeleton.right.fore.matrixWorld);
+      if (i > 0) most = Math.max(most, elbow.distanceTo(was) * 60);
+      was.copy(elbow);
+      if (i > 70) assert.ok(elbow.distanceTo(wanted) < 1e-6, "still held at the end");
+    }
+    assert.ok(most < 3.2, `the elbow at ${most} m/s`);
+  });
+});
+
 describe("V with the wrist beside the shoulder", () => {
   /** The gun goes from one place beside or behind the right shoulder to the own view's hold ahead of it, or back. */
   function change(hz, beside, own, { arm = true } = {}) {
@@ -236,6 +268,29 @@ describe("the chest's turn after the arms, over V", () => {
     const rows = play(60, (at) => at < 0.3 || at >= 0.4);
     const most = Math.max(...rows.slice(1).map((row, i) => Math.abs(row.turned - rows[i].turned)));
     assert.ok(most < 0.07, `${most} rad in one frame`);
+  });
+
+  test("a gun put away soon after V leaves it behind to go out, one put away later does not", () => {
+    for (const goneAt of [0.35, 0.8]) {
+      const change = new ViewChange();
+      const chest = new THREE.Object3D();
+      const group = new THREE.Object3D();
+      const turned = [];
+      for (let i = 0; i < 72; i += 1) {
+        const at = i / 60;
+        chest.quaternion.identity();
+        if (at < goneAt) {
+          change.readChest(chest);
+          change.step(group, GUN, at < 0.3, new THREE.Vector3(), 0, 0, 1 / 60);
+          if (at < 0.3) chest.quaternion.setFromAxisAngle(UP, 0.6);
+          change.keepChest(chest);
+        } else change.putAway(chest, 1 / 60);
+        turned.push(2 * Math.acos(Math.min(1, chest.quaternion.w)));
+      }
+      const most = Math.max(...turned.slice(1).map((turn, i) => Math.abs(turn - turned[i])));
+      assert.ok(most < 0.07, `${most} rad in one frame`);
+      assert.equal(turned.at(-1), 0);
+    }
   });
 
   test("with no gun in the hands nothing is left of it", () => {

@@ -4,7 +4,7 @@ import { type ArmChain, solveArmIK } from "./arm-ik";
 import type { StanceSkeleton } from "./weapon-stance";
 
 /**
- * V with a gun in the hands, on the new motion. The gun hangs from the eye in first person
+ * V with a gun in the hands; on Classic too, but not during a switch there. The gun hangs from the eye in first person
  * and lies in the right hand from outside: two places, 20 to 60 cm apart in the middle of a
  * climb. When the view changes, the gun goes on from where it was drawn, seen from the
  * player, and what is left of the difference fades out while the new place moves on under
@@ -19,7 +19,7 @@ import type { StanceSkeleton } from "./weapon-stance";
  * other side at once, whatever the elbow does. So near it the hand goes round the shoulder.
  *
  * In first person the chest also turns by up to 45 degrees after the arms' reach, and nobody
- * else does that: from outside this turn has to go out (`keepChest`), or head and shoulders
+ * else does that. From outside this turn has to go out (`keepChest`), or head and shoulders
  * jump back in one frame.
  */
 
@@ -126,6 +126,37 @@ export class ViewChange {
       chest.updateMatrixWorld(true);
     }
     this.chestTurn.copy(_chest);
+  }
+
+  /**
+   * In place of `step` when the hands are empty: a gun put away soon after V leaves its turn of the
+   * chest behind, which goes out from there. Before the arms are placed.
+   */
+  putAway(chest: THREE.Object3D | null, dt: number): void {
+    if (this.gun) {
+      this.gun = null;
+      if (this.t < 1) {
+        this.t = 0;
+        this.seconds = LEAST_SECONDS;
+        this.chestFrom.copy(this.chestTurn);
+      }
+    }
+    if (this.t < 1) {
+      this.t = Math.min(1, this.t + dt / this.seconds);
+      this.readChest(chest);
+    }
+    if (this.t < 1) this.keepChest(chest);
+    else this.chestTurn.identity();
+  }
+
+  /** And after the arms are placed: elbows still on their way after V go on to where the empty arms want them. */
+  keepFreeElbows(skeleton: StanceSkeleton, yaw: number, dt: number): void {
+    const { left, right } = this.elbows;
+    left.known &&= left.follows;
+    right.known &&= right.follows;
+    _yaw.setFromAxisAngle(UP, yaw);
+    if (left.known) this.keepElbow(skeleton.left, left, dt);
+    if (right.known) this.keepElbow(skeleton.right, right, dt);
   }
 
   /** After the arms are solved, in every frame `step` was called in. */
