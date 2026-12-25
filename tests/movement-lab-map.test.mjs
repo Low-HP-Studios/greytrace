@@ -3,21 +3,22 @@ import { describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { LAB_STATIONS, LAB_WORLD, runStation } = await loadModule("/src/sim/movement/lab.ts");
+const { play } = await loadModule("/src/sim/movement/lab-run.ts");
 const { LAB_BLOCKS } = await loadModule("/src/sim/movement/lab-blocks.ts");
 const { CourseClock, LAB_COURSE } = await loadModule("/src/sim/movement/lab-course.ts");
-const { LabMeter } = await loadModule("/src/game/scene/lab/lab-meter.ts");
+const { LabMeter, newestMove, NO_READOUT } = await loadModule("/src/game/scene/lab/lab-meter.ts");
 const layout = await loadModule("/src/game/scene/lab/lab-layout.ts");
 const { createMoveWorld } = await loadModule("/src/sim/movement/world.ts");
 const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
 
 const inside = ({ minX, maxX, minZ, maxZ }, x, z) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
 
-describe("the movement lab on the map", () => {
+describe("the movement map", () => {
   test("a player runs on the very blocks of the Node lab", () => {
-    const world = createMoveWorld(PRACTICE_MAPS.lab);
+    const { playerBounds: bounds, ...map } = PRACTICE_MAPS.lab;
+    const world = createMoveWorld({ ...map, bounds });
     const key = (box) => [box.minX, box.maxX, box.minY, box.maxY, box.minZ, box.maxZ].map((n) => n.toFixed(4)).join() + !!box.noClimb;
-    const onMap = world.boxes.filter((box) => box.minZ >= 12).map(key).sort();
-    assert.deepEqual(onMap, LAB_WORLD.boxes.map(key).sort());
+    assert.deepEqual(world.boxes.map(key).sort(), LAB_WORLD.boxes.map(key).sort());
     for (const station of LAB_STATIONS) {
       const result = runStation(station, undefined, world);
       assert.ok(result.pass, `${station.id}: ${result.text}`);
@@ -38,7 +39,7 @@ describe("the movement lab on the map", () => {
     });
   });
 
-  test("signs, the way in and the start stand free of blocks", () => {
+  test("signs and the start stand free of blocks, and all of it is on the land", () => {
     const open = (x, z, room) => !LAB_BLOCKS.some((block) =>
       block.minY < 2.4 && x > block.minX - room && x < block.maxX + room && z > block.minZ - room && z < block.maxZ + room);
     for (const { position: [x, , z], width, yaw } of layout.LAB_BOARDS) {
@@ -47,7 +48,10 @@ describe("the movement lab on the map", () => {
       }
     }
     assert.ok(open(layout.LAB_SPAWN[0], layout.LAB_SPAWN[2], 2));
-    for (let z = 13; z <= 74; z += 0.5) assert.ok(open(19.5, z, 1), `the way in at z ${z}`);
+    const { land } = PRACTICE_MAPS.lab;
+    for (const { minX, maxX, minZ, maxZ } of [...LAB_BLOCKS, ...layout.LAB_MARKINGS]) {
+      assert.ok(minX >= land.minX && maxX <= land.maxX && minZ >= land.minZ && maxZ <= land.maxZ, `${minX}, ${minZ}`);
+    }
   });
 
   test("floor marks of one layer never lie in each other", () => {
@@ -72,6 +76,33 @@ describe("the movement lab on the map", () => {
         const at = ([px, pz]) => LAB_BLOCKS.some((block) => inside(block, px, pz) && y > block.minY && y < block.maxY);
         assert.ok(at(behind) && !at(before), `${text} at ${x}, ${y}, ${z}`);
       }
+    }
+  });
+});
+
+describe("the arches of the course", () => {
+  test("one stands at every gate, round the whole way through it", () => {
+    const { gates } = LAB_COURSE;
+    assert.equal(layout.LAB_ARCHES.length, gates.length);
+    assert.equal(layout.LAB_ARCH_BOXES.length, gates.length * 3);
+    gates.forEach((gate, i) => {
+      const { x, z, y, width } = layout.LAB_ARCHES[i];
+      assert.ok(z >= gate.minZ - 0.5 && z <= gate.maxZ + 0.5, gate.label);
+      assert.ok(x - width / 2 <= gate.minX + 0.21 && x + width / 2 >= gate.maxX - 0.21, gate.label);
+      assert.ok(y <= Math.max(0, gate.minY) + 0.11, gate.label);
+    });
+  });
+
+  test("nothing of an arch is in the way of a clean run or stands in a block", () => {
+    const course = LAB_STATIONS.find(({ id }) => id === "C1");
+    const { rows } = play(LAB_WORLD, course.tries[0]);
+    for (const { center: [x, y, z], size: [w, h, d] } of layout.LAB_ARCH_BOXES) {
+      const hit = rows.find((row) => Math.abs(row.x - x) < w / 2 + 0.3 && Math.abs(row.z - z) < d / 2 + 0.3 &&
+        row.y < y + h / 2 && row.y + 1.8 > y - h / 2);
+      assert.equal(hit, undefined, `at ${x}, ${y}, ${z}`);
+      const inBlock = LAB_BLOCKS.some((block) => block.minX < x + w / 2 - 0.01 && block.maxX > x - w / 2 + 0.01 &&
+        block.minZ < z + d / 2 - 0.01 && block.maxZ > z - d / 2 + 0.01 && block.minY < y + h / 2 - 0.01 && block.maxY > y - h / 2 + 0.01);
+      assert.ok(!inBlock, `in a block at ${x}, ${y}, ${z}`);
     }
   });
 });
@@ -116,7 +147,7 @@ describe("the clock of the course", () => {
   });
 });
 
-describe("the readout of the lab", () => {
+describe("the readout of the movement map", () => {
   const read = (meter, y, ...items) => meter.read({ y }, { items, count: items.length });
 
   test("a jump with a bounce", () => {
@@ -139,5 +170,13 @@ describe("the readout of the lab", () => {
     assert.deepEqual(read(meter, 0, { type: "slideEnded", x: 0, z: 9 }).slide, { metres: 9, pushed: true });
     read(meter, 0, { type: "slideStarted", x: 0, z: 0, pushed: false });
     assert.deepEqual(read(meter, 0, { type: "jumped", x: 3, y: 0, z: 4 }).slide, { metres: 5, pushed: false });
+  });
+
+  test("the newest move is told, and a jump off a wall is told as the bounce", () => {
+    const jump = { metres: 1.2, far: 5, bounces: 0 };
+    assert.equal(newestMove(NO_READOUT, NO_READOUT), null);
+    assert.equal(newestMove(NO_READOUT, { ...NO_READOUT, jump }), "jump");
+    assert.equal(newestMove(NO_READOUT, { ...NO_READOUT, jump: { ...jump, bounces: 1 } }), "bounce");
+    assert.equal(newestMove({ ...NO_READOUT, jump }, { ...NO_READOUT, jump, slide: { metres: 9, pushed: true } }), "slide");
   });
 });

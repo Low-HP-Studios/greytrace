@@ -15,10 +15,19 @@ export const BLOCK_COLORS: Record<BlockingVolumeMaterial, string> = {
   cover: MAP_COLORS.cover,
   wall: MAP_COLORS.wall,
   fixture: MAP_COLORS.frame,
+  timber: MAP_COLORS.timberWest,
+  salt: MAP_COLORS.salt,
 };
 
 /** Block surface per vertex (`surface` attribute). */
-export const GREYBOX_SURFACE = { concrete: 0, painted: 1 } as const;
+export const GREYBOX_SURFACE = { concrete: 0, painted: 1, timber: 2, salt: 3 } as const;
+const SURFACE_OF: Record<BlockingVolumeMaterial, number> = {
+  wall: GREYBOX_SURFACE.concrete,
+  cover: GREYBOX_SURFACE.painted,
+  fixture: GREYBOX_SURFACE.painted,
+  timber: GREYBOX_SURFACE.timber,
+  salt: GREYBOX_SURFACE.salt,
+};
 
 const TRIM_SIZE = 0.09;
 /** Walls at least this high get a painted cap along the top. */
@@ -30,7 +39,7 @@ const NO_EDGE = 1000;
 
 type FaceData = readonly [number, number, number, number];
 
-class TriangleSink {
+export class TriangleSink {
   positions: number[] = [];
   normals: number[] = [];
   uvs: number[] = [];
@@ -190,7 +199,7 @@ export function buildGreyboxGeometry(
   for (const volume of volumes) {
     const wall = volume.material === "wall";
     color.set(volume.color ?? BLOCK_COLORS[volume.material ?? "cover"]);
-    sink.surface = wall ? GREYBOX_SURFACE.concrete : GREYBOX_SURFACE.painted;
+    sink.surface = SURFACE_OF[volume.material ?? "cover"];
     const { center, size } = volume.shown ?? volume;
     sink.box(center, size, color);
     if (wall && !volume.trim && volume.size[1] >= CAP_MIN_WALL_HEIGHT) addCap(sink, volume);

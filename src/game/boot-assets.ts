@@ -106,8 +106,10 @@ export async function preloadPracticeMapAssets(
 ): Promise<void> {
   const requests: Array<Promise<unknown>> = [];
 
-  switch (practiceMap.environment.kind) {
-    case "range-procedural":
+  switch (practiceMap.world) {
+    case "range":
+    case "movement":
+    case "saltern":
       break;
   }
 

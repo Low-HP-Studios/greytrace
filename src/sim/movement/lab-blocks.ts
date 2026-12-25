@@ -77,7 +77,7 @@ export const LAB_RAMPS: readonly MoveRamp[] = [
   ...COURSE_RAMPS,
 ];
 
-/** The lab alone on an endless floor, for Node. In the game it is a part of the range. */
+/** The lab on an endless floor, for Node. In the game it stands on a beach (MOVEMENT_LAND in scene/beach/land.ts). */
 export const LAB_WORLD: MoveWorld = {
   boxes: LAB_BLOCKS,
   ramps: LAB_RAMPS,

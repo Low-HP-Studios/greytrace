@@ -11,6 +11,7 @@ import { MAP_COLORS } from "./map-palette";
  * concrete joints that divide every wall into whole panels, and a foot that
  * darkens and gathers sand where it meets the floor. Joints and edges are
  * never thinner than a pixel; they fade with distance instead of flickering.
+ * Boards and stacked salt (Saltern) are two more looks of the same shader.
  */
 
 /**
@@ -59,7 +60,9 @@ const SURFACE_FRAGMENT = /* glsl */ `
   float blockRoughness;
   vec2 blockBevel;
   {
-    float painted = step(0.5, vSurface);
+    float painted = step(0.5, vSurface) - step(1.5, vSurface);
+    float timber = step(1.5, vSurface) - step(2.5, vSurface);
+    float salt = step(2.5, vSurface);
     // Metres from the face's middle to its nearest edges, and one pixel.
     vec2 edge = vFace.zw - abs(vFace.xy);
     vec2 pixel = max(fwidth(vFace.xy), vec2(1e-4));
@@ -90,11 +93,34 @@ const SURFACE_FRAGMENT = /* glsl */ `
 
     // Painted panels: a groove round each face, a faint wear in the gloss.
     float groove = min(edge.x, edge.y) - 0.07;
-    float hasGroove = step(0.2, min(vFace.z, vFace.w));
+    float hasGroove = step(0.199, min(vFace.z, vFace.w)); // not 0.2: a face 0.4 m high would flicker on it
     float paint = 1.0 + (broad.g - 0.5) * 0.04
       - blockLine(abs(groove), 0.005, max(pixel.x, pixel.y)) * 0.4 * hasGroove;
 
+    // Boards: upright, 20 cm wide, each a little different, with a trim board round the face.
+    vec2 trim = step(vec2(0.13), edge) * step(0.3, min(vFace.z, vFace.w));
+    float inTrim = trim.x * trim.y;
+    float board = (vFace.x + vFace.z) / 0.2;
+    float boardId = floor(board) + floor(vFace.w * 13.0) * 3.0;
+    float boardTone = fract(sin(boardId * 12.99) * 4375.85) - 0.5;
+    float fibre = texture2D(uNoise, vec2(vMetreUv.x * 0.9 + boardId * 0.37, vMetreUv.y * 0.05)).a - 0.5;
+    float seam = blockLine((0.5 - abs(fract(board) - 0.5)) * 0.2, 0.006, pixel.x);
+    float toTrim = min(abs(edge.x - 0.13), abs(edge.y - 0.13));
+    float wood = 1.0 + (boardTone * 0.15 + fibre * 0.2 - seam * 0.45) * inTrim
+      - blockLine(toTrim, 0.006, max(pixel.x, pixel.y)) * 0.35 * step(0.3, min(vFace.z, vFace.w))
+      + (broad.r - 0.5) * 0.1 + grain.r * 0.05;
+
+    // Salt: cut blocks in courses, each half a block on from the one below, worn round and sparkling.
+    vec2 brick = vec2(0.62, 0.275);
+    vec2 course = (vFace.xy + vFace.zw) / brick;
+    course.x += 0.5 * mod(floor(course.y), 2.0);
+    vec2 toEdge = (0.5 - abs(fract(course) - 0.5)) * brick;
+    float brickTone = fract(sin(dot(floor(course), vec2(12.99, 78.23))) * 4375.85) - 0.5;
+    float bed = blockLine(min(toEdge.x, toEdge.y), 0.011, max(pixel.x, pixel.y));
+    float crystal = 1.0 + brickTone * 0.07 - bed * 0.24 + grain.r * 0.09 + (broad.a - 0.5) * 0.08;
+
     float shade = mix(concrete, paint, painted);
+    shade = mix(mix(shade, wood, timber), crystal, salt);
     shade *= 1.0 + 0.1 * max(abs(blockBevel.x), abs(blockBevel.y));
     // The foot: less light reaches it, and sand gathers against it.
     float foot = exp(-max(vHeight, 0.0) * 3.2);
@@ -102,7 +128,7 @@ const SURFACE_FRAGMENT = /* glsl */ `
     diffuseColor.rgb *= shade;
     float drift = 1.0 - smoothstep(0.0, 0.05 + 0.13 * broad.a, vHeight);
     diffuseColor.rgb = mix(diffuseColor.rgb, uSand * 0.86, drift * mix(0.55, 0.22, painted));
-    blockRoughness = mix(0.88, 0.4 + broad.b * 0.12, painted);
+    blockRoughness = mix(0.88, 0.4 + broad.b * 0.12, painted) - 0.18 * salt;
     blockRoughness = mix(blockRoughness, 0.95, drift * 0.8);
   }
 `;

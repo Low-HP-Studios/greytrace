@@ -221,7 +221,7 @@ function HomePanel({
 
         <PlayButton
           onClick={onEnter}
-          detail={`Enter ${mode.name.toLowerCase()}`}
+          detail={`Enter ${mode.isPlace ? mode.name : mode.name.toLowerCase()}`}
           disabled={!isModePlayable(mode)}
         />
       </div>

@@ -6,12 +6,15 @@
  * "In development" and cannot be picked. Mark a mode `internal` to list it
  * only on the dev server or with `?internal` in the URL.
  */
+import { INTERNAL_CONTENT, MOVEMENT_MAP_OPEN, SALTERN_OPEN } from "../internal";
 import type { MapId } from "../types";
 
 export type MenuMode = {
   id: string;
   /** Short display name, set large on the home screen. */
   name: string;
+  /** The name of a place keeps its capital in a sentence. */
+  isPlace?: boolean;
   /** One sentence on what the mode trains. */
   summary: string;
   /** What the player works on, shown as tags on the mode card. */
@@ -47,25 +50,27 @@ export const MENU_MODES: readonly MenuMode[] = [
   },
   {
     id: "movement-lab",
-    name: "Movement lab",
-    summary: "Stations that teach one move each, from the first sprint to the wall bounce, and a course against the clock.",
+    name: "Movement",
+    summary: "Eighteen stations that teach one move each, and a course against the clock.",
     focus: ["Slides", "Bounces", "Timed run"],
     mapId: "lab",
-    // For testing, not for the live site: dev server or ?internal only.
-    internal: true,
+    // Listed for everybody once the switch in internal.ts says so.
+    internal: !MOVEMENT_MAP_OPEN,
+  },
+  {
+    id: "saltern",
+    name: "Saltern",
+    isPlace: true,
+    summary: "An old salt works by the sea. Bots walk all of it: hold a lane, or hunt them.",
+    focus: ["Lanes", "Tracking", "Peeks"],
+    mapId: "saltern",
+    internal: !SALTERN_OPEN,
   },
 ];
 
-function showInternalModes(): boolean {
-  if (import.meta.env.DEV) return true;
-  if (typeof window === "undefined") return false;
-  return new URLSearchParams(window.location.search).has("internal");
-}
-
 /** The modes the menu lists: every mode, less `internal` ones on the live site. */
 export function getListedMenuModes(): readonly MenuMode[] {
-  const showInternal = showInternalModes();
-  return MENU_MODES.filter((mode) => showInternal || !mode.internal);
+  return MENU_MODES.filter((mode) => INTERNAL_CONTENT || !mode.internal);
 }
 
 export function isModePlayable(mode: MenuMode): mode is MenuMode & { mapId: MapId } {

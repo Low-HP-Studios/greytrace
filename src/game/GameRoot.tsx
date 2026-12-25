@@ -92,6 +92,7 @@ const INITIAL_PRACTICE_MAP_READY_STATE: Record<MapId, boolean> = {
   bots: true,
   drones: true,
   lab: true,
+  saltern: true,
 };
 
 function PracticeLoadingOverlay({ mapLabel }: { mapLabel: string }) {
