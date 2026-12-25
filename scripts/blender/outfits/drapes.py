@@ -117,6 +117,36 @@ def worn_so_far(outfit):
     return tree_of(points, faces)
 
 
+def cover(points, below, clear, deep=0.02, times=12):
+    """Lifts a grid wherever a tube under it, `below` = (points, faces), comes nearer than `clear` metres or
+    through it, also between the points of the grid."""
+    corners = below[0][below[1]]
+    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    if (normals * (corners.mean(1) - below[0].mean(0))).sum() < 0:
+        normals = -normals
+    size = np.linalg.norm(normals, axis=1)
+    corners, normals = corners[size > 1e-9], (normals / np.maximum(size, 1e-12)[:, None])[size > 1e-9]
+    shares = np.array([(1, 1, 1), (4, 1, 1), (1, 4, 1), (1, 1, 4), (1, 1, 0), (0, 1, 1), (1, 0, 1), (1, 0, 0), (0, 1, 0), (0, 0, 1)], float)
+    shares /= shares.sum(1, keepdims=True)
+    places = np.einsum("sc,fcd->fsd", shares, corners).reshape(-1, 3)
+    ways = np.repeat(normals, len(shares), 0)
+    flat, faces = points.reshape(-1, 3).copy(), grid_faces(*points.shape[:2])
+    for _ in range(times):
+        tree, lift = tree_of(flat, faces), np.zeros_like(flat)
+        for place, way in zip(places, ways):
+            hit, _, index, far = tree.ray_cast(Vector(place - way * deep), Vector(way), deep + clear)
+            if hit is None:
+                continue
+            for corner in faces[index]:
+                near = 1 / (1 + np.linalg.norm(flat[corner] - np.array(hit)) / 0.02)
+                if (deep + clear - far) * near > np.linalg.norm(lift[corner]):
+                    lift[corner] = way * (deep + clear - far) * near
+        if not lift.any():
+            break
+        flat += lift
+    return flat.reshape(points.shape)
+
+
 def settle(points, free, layers, steps=90):
     """Lets a grid [rows, cols, 3] settle. `free`: 0 to 1 per row or point; layers: (tree, metres to keep off it)."""
     points = points.copy()
@@ -271,9 +301,9 @@ def neck_cloth(outfit, rim, spec):
     edge(outfit, points, weights, np.r_[[(i, 0) for i in range(1, rows)], [(rows - 1, j) for j in range(1, cols)], [(i, cols - 1) for i in range(rows - 2, 0, -1)]], 0.013, 0.0022, ZONE["trim"], flip=True)
 
 
-def edge(outfit, points, weights, path, wide, thick, zone, flip=False, top=None):
+def edge(outfit, points, weights, path, wide, thick, zone, flip=False, top=None, lift=0.0):
     """A bound edge: a band folded over the rim of a sheet, along a path of its points (row, column). `top`: the row
-    where the two sides of an opening meet."""
+    where the two sides of an opening meet; `lift`: metres further off, where the sheet bulges between its points."""
     rows, cols = points.shape[:2]
     line = np.array([points[i, j] for i, j in path])
     held = np.array([weights[i, j] for i, j in path])
@@ -298,7 +328,7 @@ def edge(outfit, points, weights, path, wide, thick, zone, flip=False, top=None)
     normal /= np.linalg.norm(normal, axis=1, keepdims=True)
     outwards = ((line - centre) * normal).sum(1).mean() > 0
     normal = normal if outwards else -normal
-    section = ((wide, -0.0004), (wide * 0.85, thick), (-0.0005, thick), (-0.0005, -thick), (wide * 0.85, -thick))
+    section = ((wide, lift - 0.0004), (wide * 0.85, lift + thick), (-0.0005, thick), (-0.0005, -thick), (wide * 0.85, -thick))
     band = np.stack([line + into * a + normal * b for a, b in section], 1)
     outfit.hat.grid(band, zone, flip=flip)
     outfit.hat_holds.append(np.repeat(held, len(section), 0))
@@ -348,6 +378,9 @@ def hood(outfit, spec):
     start = np.linspace(spec["seam"], 1 - spec["seam"], cols)
     inside = neck + [0, 0, -0.062]
     rise = np.interp(np.abs(start - 0.5), [0, 0.12, 0.25, 0.38, 0.47], [0.24, 0.27, 0.30, -0.02, -0.34])
+    # On narrow shoulders it ends nearer to the neck, or it lies on the arm and the arm tears it.
+    narrow = max(1 - body.joints["LeftArm"][0] / 0.189, 0)
+    rise += 0.9 * narrow * np.exp(-(((np.abs(start - 0.5) - 0.25) / 0.10) ** 2))
     seam = np.array([landing(trunk, inside, a, b) for a, b in zip(start, rise)]) + flat_way(start) * 0.004 + UP * 0.004
     k = np.linspace(0, 1, low_rows + 1)[:-1, None, None]
     lower = seam * (1 - k) + upper[0] * k
@@ -366,6 +399,7 @@ def hood(outfit, spec):
     points += out * (puff[:, None, None] * around + gathers[..., None])
     for _ in range(4):
         push_out(points, np.broadcast_to(1.0, points.shape[:2]), layers)
+    points = cover(points, (trunk_points, outfit.trunk), 0.004)
 
     weights = body.weights_at(points.reshape(-1, 3), only=FOLLOWS).reshape(rows, cols, -1)
     lying = np.array([laid_top.hold(p)[2] for p in points[: low_rows + 1].reshape(-1, 3)]).reshape(low_rows + 1, cols, -1)
@@ -427,7 +461,7 @@ def hood(outfit, spec):
     first = int(np.argmax(closed)) if closed.any() else rows - 1
     path = [(i, 0) for i in range(first + 1)] + [(i, cols - 1) for i in range(first - 1, -1, -1)]
     edge(outfit, points, weights, path, 0.014, 0.0024, ZONE["trim"], top=first)
-    edge(outfit, points, weights, [(0, j) for j in range(cols)], 0.012, 0.0026, ZONE["trim"])
+    edge(outfit, points, weights, [(0, j) for j in range(cols)], 0.012, 0.0026, ZONE["trim"], lift=0.003)
     brim(outfit, points, weights, first, cols, spec["brim"])
 
     def height_of(s, p):

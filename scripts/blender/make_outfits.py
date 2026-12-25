@@ -303,7 +303,9 @@ class Outfit:
         if "cape" in o:
             self.lip(cloth, seam_row, phis)
             self.storm_flap(cloth, ring, hem, neck)
-        self.weights.append(mesh.weights(body, change=self.across_the_seat if loose else None, drop=("Head", "ForeArm", "Hand")))
+        self.grid_size = (count, cols)
+        change = self.calm_yoke if "cape" in o else self.across_the_seat if loose else None
+        self.weights.append(mesh.weights(body, change=change, drop=("Head", "ForeArm", "Hand")))
 
         fine = cloth.fine_folds(along, phis)
         hem_end = along[2]
@@ -491,12 +493,15 @@ class Outfit:
         normal = np.cross(ahead, X)
         normal = normal if normal[2] > 0 else -normal
         roll, shirt = kind == "roll", kind == "shirt"
+        widest = 0.13  # what lies further out belongs to the shoulders
+        if "cape" in self.spec["top"]:
+            widest = min(widest, 0.62 * body.joints["LeftArm"][0])
         rings = Rings()
         for h in np.linspace(-0.012, 0.046 if roll else 0.034, 8):
             origin = base + normal * h
             cut = body.cut(skin, origin, normal)
             flat = np.stack([cut @ X, (cut - origin) @ ahead], 1)
-            flat = flat[np.hypot(flat[:, 0], flat[:, 1]) < 0.13]
+            flat = flat[np.hypot(flat[:, 0], flat[:, 1]) < widest]
             middle = np.array([0, (flat[:, 1].max() + flat[:, 1].min()) / 2])
             rings.add(origin + ahead * middle[1], X, ahead, outline(flat - middle, 0.010 + 0.10 * max(h, 0)))
         cloth = Cloth(rings.tube(smooth=0.8))
@@ -616,9 +621,14 @@ class Outfit:
             level = (shoulder[2] - patch_edge) / math.cos(hang) + turned @ out * math.tan(hang)
             for i in range(1, patch_rows + 1):
                 x_rows[i] = lines[0] + (level - lines[0]) * i / patch_rows
-            last = len(lines) - 5  # the rows below share what is left
-            for i in range(patch_rows + 1, last + 1):
-                k = (i - patch_rows) / (last - patch_rows)
+            first, last = patch_rows, len(lines) - 5  # the rows below share what is left
+            if "cape" in self.spec["top"]:
+                # A row right under the edge of the cape's lip: a turned arm twists the faces, and between two
+                # rows the sleeve would come through the lip.
+                first, level = patch_rows + 1, level + 0.0095
+                x_rows[first] = level
+            for i in range(first + 1, last + 1):
+                k = (i - first) / (last - first)
                 x_rows[i] = level * (1 - k) + lines[last] * k
         rows = np.interp(x_rows, steps, tube.rings)
         along = tube.metres(rows)
@@ -674,6 +684,28 @@ class Outfit:
         out = weights.copy()
         out[:, legs[0]], out[:, legs[1]] = both * left, both * (1 - left)
         return out
+
+    def calm_yoke(self, points, weights):
+        """A cape lies on the shoulders: next to the neck it does not go along with the arm, and from there on it
+        goes over evenly. With the skin's own weights it creases when an arm comes forward: its seam with the
+        sleeve gets teeth, and its points come through the hood."""
+        weights = self.across_the_seat(points, weights)
+        rows, cols = self.grid_size
+        grid = weights[: rows * cols].reshape(rows, cols, -1)
+        places = points[: rows * cols].reshape(rows, cols, 3)
+        for side, _ in SIDES:
+            shoulder, down, _ = self.arm(side)
+            arm, blade = (self.body.bones.index(side + bone) for bone in ("Arm", "Shoulder"))
+            goes = ease((places - shoulder) @ down, -0.04, 0.05)
+            grid[..., blade] += grid[..., arm] * (1 - goes)
+            grid[..., arm] *= goes
+        upper = ease(np.arange(rows), 9, 13)[:, None, None]
+        for _ in range(16):
+            near = (np.roll(grid, 1, 1) + np.roll(grid, -1, 1)) / 2
+            near = near + (np.concatenate([grid[:1], grid[:-1]]) + np.concatenate([grid[1:], grid[-1:]])) / 2
+            grid += (near / 2 - grid) * 0.5 * upper
+        weights[: rows * cols] = grid.reshape(rows * cols, -1)
+        return weights
 
     # -- legs --
 
