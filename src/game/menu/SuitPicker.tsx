@@ -16,6 +16,13 @@ import { getOutfitCards, getSheetStyle, getSuitPicture, getSuitSwatches } from "
 const BODIES = CHARACTER_REGISTRY.map(({ id, displayName }) => ({ id, name: displayName }));
 const HATS = [{ id: "on", name: "Hat on" }, { id: "off", name: "Hat off" }] as const;
 
+/** The outfit's line for the loadout screen, without a hat that is off. */
+function getLine({ outfit, pattern, hat }: SuitChoice): string {
+  const { line, lineBare } = getOutfit(outfit);
+  if (outfit === "fitted") return getSuitPattern(pattern).description;
+  return hat ? line : lineBare ?? line;
+}
+
 function describe({ outfit, pattern, color }: SuitChoice): string {
   const { name } = getOutfit(outfit);
   return outfit === "none" ? name : `${name}, ${getSuitPattern(pattern).name}, ${getSuitColors(color).name}`;
@@ -189,7 +196,7 @@ export function SuitPicker({
           </div>
           <p className="gt-finish-text">
             <strong>{describe(shown)}</strong>
-            <span>{outfit === "fitted" ? getSuitPattern(pattern).description : getOutfit(outfit).line}</span>
+            <span>{getLine(shown)}</span>
           </p>
         </div>
 

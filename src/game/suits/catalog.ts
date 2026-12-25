@@ -24,6 +24,8 @@ export type Outfit = {
   name: string;
   /** One line for the loadout screen. */
   line: string;
+  /** The same with the hat off, for an outfit that has one. */
+  lineBare?: string;
   /** Its files in public/assets/models/character/outfits; null: no shape of its own, and no hat. */
   files: string | null;
   /** Metres the gun on the back hangs further out than on the bare back. */
@@ -35,8 +37,16 @@ export type Outfit = {
 export const OUTFITS: readonly Outfit[] = [
   { id: "none", name: "T-shirt", line: "T-shirt, shorts and bare feet.", files: null, backRoom: 0, coversTo: 0 },
   { id: "fitted", name: "Fitted suit", line: "Close cut, with padded knees and light shoes.", files: null, backRoom: 0, coversTo: 0 },
-  { id: "watch", name: "Watch", line: "Heavy jumper, turned-up trousers and a knitted cap.", files: "watch", backRoom: 0.03, coversTo: 0.055 },
-  { id: "marshal", name: "Marshal", line: "Range vest, work trousers, cap and ear defenders.", files: "marshal", backRoom: 0.03, coversTo: 0.055 },
+  {
+    id: "watch", name: "Watch",
+    line: "Heavy jumper, turned-up trousers and a knitted cap.", lineBare: "Heavy jumper and turned-up trousers.",
+    files: "watch", backRoom: 0.03, coversTo: 0.055,
+  },
+  {
+    id: "marshal", name: "Marshal",
+    line: "Range vest, work trousers, cap and ear defenders.", lineBare: "Range vest and work trousers.",
+    files: "marshal", backRoom: 0.03, coversTo: 0.055,
+  },
 ];
 
 export type SuitPattern = {
