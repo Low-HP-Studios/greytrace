@@ -13,7 +13,8 @@ import { normalizeBoneName } from "./scene/CharacterModel";
  * its length with its own radius and centre line, as limbs taper), and boxes
  * in the bone's own frame for the chest, stomach, pelvis, hands and feet.
  * Sizes come from vertex percentiles (head: 1st-99th extents, grown 3%; limb
- * radii: 85th; boxes: 4th-96th), measured against the drawn mesh with the dev
+ * radii: 85th; boxes: 4th-96th, the stomach a little longer so the trunk has no
+ * gap in any pose), measured against the drawn mesh with the dev
  * coverage check (`__hitboxDebug.coverage`, scene/hitbox-coverage.ts). The
  * fit is cached per geometry, so clones of one model share it.
  *
@@ -110,6 +111,12 @@ const HEAD_ELLIPSOID_GROW = 1.03;
 const HEAD_SLICES: ReadonlyArray<readonly [number, number]> = [[0, 0.5], [0.35, 1]];
 const CAPSULE_END_PERCENTILE = 0.005;
 const BOX_LOW_PERCENTILE = 0.04;
+/**
+ * How far the stomach box reaches into the chest and the pelvis, in metres:
+ * the boxes only touch in the bind pose, and a straight back pulls them apart.
+ * The stomach is the narrowest of the three, so the outline stays as it is.
+ */
+const TRUNK_OVERLAP = 0.05;
 const MIN_PART_VERTICES = 8;
 
 type ShapeFit =
@@ -521,6 +528,8 @@ function buildFit(meshes: THREE.SkinnedMesh[], skeleton: Skeleton): RigFit | nul
     principal = false,
     /** Only the vertices between these fractions of the part's length along `axis` (bind space). */
     slice: { axis: THREE.Vector3; from: number; to: number } | null = null,
+    /** Metres added at both ends of the box's axis closest to `along` (bind space). */
+    overlap: { along: THREE.Vector3; by: number } | null = null,
   ) => {
     const points = buckets.get(part);
     if (!bone || !points || points.length < MIN_PART_VERTICES * 3) return;
@@ -568,6 +577,14 @@ function buildFit(meshes: THREE.SkinnedMesh[], skeleton: Skeleton): RigFit | nul
     const highPercentile = 1 - lowPercentile;
     lo.set(percentile(sx, lowPercentile), percentile(sy, lowPercentile), percentile(sz, lowPercentile));
     hi.set(percentile(sx, highPercentile), percentile(sy, highPercentile), percentile(sz, highPercentile));
+    if (overlap) {
+      p.copy(overlap.along).transformDirection(boneBind.inverse).applyQuaternion(toAxes);
+      const [x, y, z] = [Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)];
+      const axis = x > y && x > z ? 0 : y > z ? 1 : 2;
+      const by = overlap.by * new THREE.Vector3().setFromMatrixColumn(boneBind.inverse, 0).length();
+      lo.setComponent(axis, lo.getComponent(axis) - by);
+      hi.setComponent(axis, hi.getComponent(axis) + by);
+    }
     shapes.push({
       part,
       kind,
@@ -590,7 +607,17 @@ function buildFit(meshes: THREE.SkinnedMesh[], skeleton: Skeleton): RigFit | nul
   }
   fitCapsule("neck", neck, neck, head, NECK_RADIUS_PERCENTILE);
   fitBox("chest", spine[spine.length - 1] ?? neck);
-  fitBox("stomach", stomachBones[stomachBones.length - 1]);
+  const hipsAt = bindOf(hips);
+  fitBox(
+    "stomach",
+    stomachBones[stomachBones.length - 1],
+    "box",
+    BOX_LOW_PERCENTILE,
+    1,
+    false,
+    null,
+    hipsAt && neckBind ? { along: new THREE.Vector3().subVectors(neckBind.pos, hipsAt.pos).normalize(), by: TRUNK_OVERLAP } : null,
+  );
   fitBox("pelvis", hips);
   for (const side of ["L", "R"] as const) {
     const upperArm = limbs[`upperArm${side}`];
