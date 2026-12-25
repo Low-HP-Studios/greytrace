@@ -8,7 +8,7 @@ import { flyArms, hangArms, slideArms, type SwingInput, swingArms } from "./free
 import { footDepth, type HumanBody, rollAnkle, softLegReach } from "./human-body";
 import { createHumanPose, type HumanPose } from "./human-pose";
 import { PoseBlend, type Slip } from "./pose-blend";
-import { slideLegs, slideTrunk, slideYawOf } from "./slide";
+import { slideHand, slideLegs, slideTrunk, slideYawOf } from "./slide";
 import { CROUCH, EASY, STAND, stanceFoot } from "./stances";
 import { TurnSteps } from "./turn-steps";
 import { moveLean, moveLook, PEEK_HEEL, upperBody } from "./upper-body";
@@ -40,6 +40,8 @@ export type HumanMotionInput = {
   aimYaw: number;
   /** The player's own body: less bounce, because the camera rides on its head. */
   firstPerson: boolean;
+  /** In a slide: how much the ground rises for each metre of the way, downhill less than 0. */
+  grade?: number;
   /** 0 a gun with a stock, 1 a pistol. Already eased. */
   pistol: number;
   /** 0..1, eased: 1 nothing in the hands. Its sprint is the run flat out. */
@@ -65,6 +67,26 @@ const JUMPED = 2;
 /** The hips and feet turn towards a new way of travel (half the time, seconds). */
 const TURN_SECONDS = 0.1;
 const SLIDE_TURN_SECONDS = 0.12;
+/** In a slide the body lies as it looks best from outside, or as his own eyes need it: half the time between the two (seconds). */
+const SLIDE_SEEN_SECONDS = 0.1;
+/** He sits down into it, then lies back and draws out the leg (seconds). */
+const SLIDE_LIE_FROM = 0.05;
+const SLIDE_LIE_SECONDS = 0.26;
+/** Up from there is a longer way: it takes this much more time. */
+const SLIDE_LEFT_SLOWER = 0.2;
+const SLIDE_LEFT_ARMS_SLOWER = 0.6;
+const WAS_LYING_SECONDS = 0.25;
+/**
+ * Jumping up from there the folded leg swings through under low hips: its foot keeps this far below
+ * them (share of the leg), this soon (seconds), or the knee is thrown round.
+ */
+const SWINGS_THROUGH = 0.42;
+const SWINGS_THROUGH_SECONDS = 0.05;
+/** The way of the ground under a slide is taken over about this time, and no steeper than this. */
+const SLIDE_GRADE_SECONDS = 0.035;
+const STEEPEST_GRADE = 0.45;
+/** The knee of the long leg in a slide comes up, and goes back to the step's own way (half the time, seconds). */
+const SLIDE_KNEE_SECONDS = 0.07;
 /** The game is at full speed after 0.13 s: the steps grow a little softer, and start no shorter than for this speed. */
 const STRIDE_SECONDS = 0.06;
 const FIRST_STRIDE_SPEED = 1.8;
@@ -260,6 +282,12 @@ export class HumanMotion {
   private readonly stride = createEased();
   private readonly walk = createEased();
   private readonly slideYaw = createEased();
+  /** 0-1: a slide is seen from outside; and its long leg has its knee on top. */
+  private readonly slideSeen = createEased();
+  private readonly slideKnee = createEased();
+  private readonly slideGrade = createEased();
+  /** How far he lay in the slide the last motion came out of (0-1). */
+  private wasLying = 0;
   /** How much of a run the body still has in the air (0-1). */
   private readonly airRun = createEased();
   private readonly blend = new PoseBlend();
@@ -305,6 +333,7 @@ export class HumanMotion {
     setEased(this.stride, 0);
     setEased(this.walk, 0);
     setEased(this.slideYaw, 0);
+    setEased(this.slideKnee, 0);
     setEased(this.pushSide, 0);
     setEased(this.pushFront, 0);
     setEased(this.bankSide, 0);
@@ -319,6 +348,7 @@ export class HumanMotion {
     for (const one of this.roll) one.set(0, 0);
     this.turn.reset();
     this.landing.reset();
+    this.wasLying = 0;
     this.blend.reset();
   }
 
@@ -353,6 +383,15 @@ export class HumanMotion {
       this.stand(input);
     }
     changed = (this.isSnapped(input) || changed) && !fresh;
+    this.wasLying *= Math.exp(-dt / WAS_LYING_SECONDS);
+    if (begins) {
+      // (A jump goes by a step on the ground for a frame.)
+      if (was === "slide") this.wasLying = this.lies;
+      const { slower } = this.blend;
+      slower.feet = 1 + SLIDE_LEFT_SLOWER * this.wasLying;
+      slower.trunk = 1 + SLIDE_LEFT_SLOWER * this.wasLying * input.empty;
+      slower.arms = 1 + SLIDE_LEFT_ARMS_SLOWER * this.wasLying * input.empty;
+    }
     this.measureSlip(input, changed, turned, dt);
     const planted = mode === "stand" ? null : mode === "move" ? this.legs.planted : NOT_PLANTED;
     moveLook(input, this.pose, -1);
@@ -377,6 +416,10 @@ export class HumanMotion {
       }
     }
     if (input.parkour) applyParkour(this.body, this.pose, input.parkour, input.pistol, input.firstPerson);
+    const { slideKnee } = this;
+    if (fresh) setEased(slideKnee, mode === "slide" ? this.lies : 0);
+    else easeTowards(slideKnee, mode === "slide" ? this.lies : 0, SLIDE_KNEE_SECONDS, dt);
+    this.body.leftKneeUp = slideKnee.value;
     this.keepKneesSoft();
     this.fresh = false;
     this.body.setPistol(input.pistol > 0.5);
@@ -468,11 +511,18 @@ export class HumanMotion {
   private keepKneesSoft(): void {
     const { body, pose } = this;
     body.placeTrunk(pose);
+    const rises = this.mode === "air" ? smoothstep(this.input!.verticalSpeed / JUMPED) : 0;
+    const least = SWINGS_THROUGH * this.wasLying * this.input!.empty * rises * smoothstep(this.airFor / SWINGS_THROUGH_SECONDS);
     for (let i = 0; i < 2; i += 1) {
       const leg = body.legs[i];
       const foot = pose.feet[i];
       const hip = body.hipJoint(leg, _hip);
       const reach = Math.hypot(foot.x - hip.x, foot.y - hip.y, foot.z - hip.z);
+      if (reach < least * leg.length) {
+        const beside = Math.hypot(foot.x - hip.x, foot.z - hip.z);
+        foot.y = hip.y - Math.sqrt((least * leg.length) ** 2 - beside * beside);
+        continue;
+      }
       const share = softLegReach(leg, reach) / reach;
       if (share >= 1) continue;
       foot.x = hip.x + (foot.x - hip.x) * share;
@@ -751,19 +801,36 @@ export class HumanMotion {
     return begins || way !== heading.way;
   }
 
+  /** How far he lies in the slide, as others see it (0-1). */
+  private get lies(): number {
+    return this.slideSeen.value * smoothstep((this.slideFor - SLIDE_LIE_FROM) / SLIDE_LIE_SECONDS);
+  }
+
   private slide(input: HumanMotionInput, speed: number, begins: boolean, dt: number): void {
     const { pose, body, slideYaw } = this;
     const yaw = speed > STOPPED_SPEED ? slideYawOf(-input.velocityRight, input.velocityForward) : slideYaw.value;
     if (begins) setEased(slideYaw, yaw);
     else easeTowards(slideYaw, yaw, SLIDE_TURN_SECONDS, dt);
     this.slideFor = begins ? 0 : this.slideFor + dt;
-    slideTrunk(body, slideYaw.value, this.slideFor, speed, Math.max(input.pistol, input.empty), pose);
-    pose.head.x = 0;
-    pose.head.z = HEAD_Z;
+    const outside = input.firstPerson ? 0 : 1;
+    const steep = clamp(input.grade ?? 0, -STEEPEST_GRADE, STEEPEST_GRADE);
+    if (begins) {
+      setEased(this.slideSeen, outside);
+      setEased(this.slideGrade, steep);
+    } else {
+      easeTowards(this.slideSeen, outside, SLIDE_SEEN_SECONDS, dt);
+      easeTowards(this.slideGrade, steep, SLIDE_GRADE_SECONDS, dt);
+    }
+    const seen = this.lies;
+    const laid = seen * input.empty;
+    const grade = this.slideGrade.value;
+    slideTrunk(body, slideYaw.value, this.slideFor, speed, Math.max(input.pistol, input.empty), laid, pose);
+    pose.head.z += HEAD_Z;
     upperBody(input, pose);
     body.placeTrunk(pose);
-    slideLegs(body, slideYaw.value, pose.feet);
-    slideArms(pose, this.slideFor);
+    slideLegs(body, slideYaw.value, seen, laid, grade, pose.feet);
+    slideArms(pose, this.slideFor, laid);
+    slideHand(body, slideYaw.value, laid, grade, pose);
   }
 
   // ── Moving ──

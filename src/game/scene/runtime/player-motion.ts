@@ -46,6 +46,10 @@ const LOW_EYE = 1;
 /** Falling, the eye is taken to be this many seconds further down, and at least so high over the feet (metres). */
 const FALL_AHEAD_SECONDS = 0.2;
 const LEAST_EYE = 0.3;
+/** The rise of the ground is not taken over less than this (metres). */
+const LEAST_WAY = 0.005;
+/** Steeper than this in one frame is a step, not a slope (metres of rise for each metre). */
+const STEP_GRADE = 0.6;
 
 /** A slide that ends over an obstacle or in the air: its tilt goes in this time, and its dip, which has to be out before the obstacle (seconds). */
 const SLIDE_LEFT_SECONDS = 0.2;
@@ -166,6 +170,8 @@ export class PlayerMotion {
   /** 1: the camera is on the motion's eye. */
   private readonly eyeShare = createEased();
   private readonly eye = { right: 0, height: 0 };
+  /** Where the player stood in the last frame. */
+  private readonly feet = new THREE.Vector3();
   private readonly slide = { phase: "none" as SlidePhase, from: 0, shown: 0 };
   /** How far the view is down in a slide, 0-1: as its tilt, but quicker out over an obstacle. */
   slideDip = 0;
@@ -312,6 +318,13 @@ export class PlayerMotion {
       : frame.verticalSpeed;
     input.grounded = frame.grounded;
     input.sliding = frame.sliding;
+    // How the ground rises on his way: a slide lies along it.
+    const { feet } = this;
+    const way = Math.hypot(frame.position.x - feet.x, frame.position.z - feet.z);
+    const rise = frame.position.y - feet.y;
+    if (this.fresh || !frame.grounded) input.grade = 0;
+    else if (way > LEAST_WAY && Math.abs(rise) < STEP_GRADE * way) input.grade = rise / way;
+    feet.copy(frame.position);
     input.crouch = easing.crouch;
     input.lean = easing.lean;
     input.sprint = easing.sprint;

@@ -72,6 +72,20 @@ describe("empty arms", () => {
     assert.ok(front.z > 0.2 && back.z < -0.2 && back.y < -0.2, `${front.z} ${back.z} ${back.y}`);
   });
 
+  test("laid back in a slide, as others see it, one hand goes back and down, the other ahead and outside its shoulder", () => {
+    const { left, right } = createArms();
+    const pose = createHumanPose();
+    arms.slideArms(pose, 0.4, 1);
+    // The chest lies back and is turned to the low hand, as in `slide.ts`.
+    const back = new THREE.Quaternion().setFromEuler(new THREE.Euler(-38 * DEG, -42 * DEG, 0, "YXZ"));
+    arms.poseFreeArm(left, pose.arms[0], back, 1);
+    arms.poseFreeArm(right, pose.arms[1], back, 1);
+    const out = at(left.hand).sub(at(left.upper));
+    const low = at(right.hand).sub(at(right.upper));
+    assert.ok(low.z < -0.2 && low.y < -0.3, `${low.toArray()}`);
+    assert.ok(out.z > 0.2 && out.x > 0.1 && out.y > low.y + 0.1, `${out.toArray()}`);
+  });
+
   test("a throw off a ledge swings both hands up and ahead, a little higher in first person so they are seen", () => {
     const { left, right } = createArms();
     const heights = [false, true].map((firstPerson) => {
