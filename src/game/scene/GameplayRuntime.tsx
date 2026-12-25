@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { updatePresentationCamera } from "./runtime/presentation-camera";
 import { countProbeRender } from "./runtime/perf-probe";
@@ -22,7 +22,6 @@ import {
   probeNumbers,
   probePosition,
   recordFrame,
-  recordShot,
   registerProbeReset,
   registerProbeSource,
 } from "./runtime/behaviour-probe";
@@ -32,16 +31,11 @@ import {
   type RunFacingPhase,
   usePlayerController,
 } from "../PlayerController";
-import {
-  raycastVisibleTargets,
-  type TargetRaycastHit,
-  type TargetVisualHandle,
-} from "../target-logic";
+import type { TargetVisualHandle } from "../target-logic";
 import { type TargetStore, useTargetBlockers } from "../targets/target-store";
 import {
   HITBOX_DEBUG_ENABLED,
   hitboxDebugApi,
-  logHitboxDebugShot,
   takeHitboxDebugShots,
 } from "./hitbox-debug";
 import {
@@ -80,20 +74,15 @@ import { DrawnGun } from "./runtime/drawn-gun";
 import { muzzleWithoutInspect } from "./runtime/inspect-shot";
 import { MAG } from "../weapons/reloads/plan";
 import {
-  BULLET_HIT_EPSILON,
   CANVAS_CAMERA,
   CHARACTER_YAW_OFFSET,
   type CharacterAnimState,
   RIFLE_RUN_START_MS,
   RIFLE_RUN_STOP_MS,
-  TRACER_CAMERA_START_OFFSET,
-  TRACER_DISTANCE,
-  TRACER_MUZZLE_FORWARD_OFFSET,
   Z_AXIS,
 } from "./scene-constants";
 import type { PracticeMapDefinition } from "./practice-maps";
 import {
-  HitMarkerKind,
   AimingState,
   GameplayRuntimeHandle,
 } from "./runtime/types";
@@ -156,11 +145,13 @@ import { GripFingers } from "./runtime/grip-fingers";
 import { isShoulderedStance } from "../weapons/stances";
 import { SightWindow } from "./runtime/sight-glass";
 import { setMuzzleFlashSight } from "./runtime/shot-fx/muzzle-flash";
-import { toViewModelPoint, updateViewModelScale, viewModelScale } from "./runtime/view-model";
+import { updateViewModelScale, viewModelScale } from "./runtime/view-model";
 import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzzle-flash";
 import { shotVisuals } from "./runtime/shot-visuals";
 import { PEEK_MAX_PULL, shoulderOutOfView, tipShoulderToReach, turnShouldersInPeek } from "./runtime/peek-shoulders";
 import { PlayerMotion } from "./runtime/player-motion";
+import { requestStillStep, settleStanding, stillStep, usePlayerFrame } from "./runtime/range-frame";
+import { acceptsGameInput, getSession } from "../session";
 import { registerShadowCaster } from "./runtime/shadow-casters";
 import {
   bendSpine,
@@ -169,9 +160,8 @@ import {
   restoreSpine,
   type SpineChain,
 } from "./runtime/spine-pose";
-import { notifyBulletHit, resolveShotDamage, raycastBulletWorld } from "./runtime/ballistics";
+import { Gunfire } from "./runtime/gunfire";
 import { footstepSurfaceAt } from "./beach/beach-layout";
-import { showHit } from "../hud/hit-events";
 import { publishSpread } from "../hud/spread-readout";
 import { publishLoadoutHud } from "../hud/loadout-hud-store";
 import { publishSlideWait } from "../hud/slide-wait";
@@ -257,6 +247,7 @@ type GameplayRuntimeProps = {
   keybinds: GameSettings["keybinds"];
   crouchMode: GameSettings["crouchMode"];
   characterMotion: GameSettings["characterMotion"];
+  missRing: boolean;
   fov: number;
   weaponAlignment: WeaponAlignmentOffset;
   movement: MovementProfileSettings;
@@ -385,8 +376,8 @@ function resolveHolsterHandPose(
 
 /** A shot from a sprint ends it; it goes on this long after the last one. */
 const SPRINT_AFTER_SHOT_MS = 300;
-/** A world surface closer than this to the aim point does not block the bullet (m). */
-const MUZZLE_BLOCK_MARGIN = 0.05;
+/** The clips' share of a still step (range-frame.ts). */
+const STILL_CLIP_STEP_S = 1e-5;
 /** Base fields for dev test shots (?hitboxes) fired when no real shot is in the frame. */
 const DEBUG_SHOT_TEMPLATE: WeaponShotEvent = {
   timestamp: 0,
@@ -413,6 +404,7 @@ export const GameplayRuntime = forwardRef<
   keybinds,
   crouchMode,
   characterMotion,
+  missRing,
   fov,
   weaponAlignment,
   movement,
@@ -458,7 +450,7 @@ export const GameplayRuntime = forwardRef<
   useEffect(
     () =>
       characterModel && characterOverride
-        ? playerMotion.attach(characterModel, characterOverride, releaseCharacterClips)
+        ? playerMotion.attach(characterModel, characterOverride, releaseCharacterClips, () => settleStanding(true))
         : undefined,
     [characterModel, characterOverride, playerMotion, releaseCharacterClips],
   );
@@ -479,6 +471,12 @@ export const GameplayRuntime = forwardRef<
   const guns = useLoadoutGuns(loadout, presentation.phase === "playing");
   const gunsRef = useRef(guns);
   gunsRef.current = guns;
+  // While the range stands: a rebuilt canvas, a gun from the tuning menu, moved alignment sliders.
+  useEffect(() => {
+    if (characterModel && characterReady) settleStanding(true);
+  }, [characterModel, characterReady]);
+  useEffect(() => settleStanding(false), [guns.slotA, guns.slotB, guns.ready]);
+  useEffect(requestStillStep, [weaponAlignment, suit]);
 
   const weaponRef = useRef<WeaponSystem>(new WeaponSystem());
   const gunPartsRef = useRef(new GunPartAnimator());
@@ -565,23 +563,18 @@ export const GameplayRuntime = forwardRef<
   const characterWeaponRef = useRef<THREE.Group>(null);
   const characterMuzzleRef = useRef<THREE.Mesh>(null);
 
-  const tempEndRef = useRef(new THREE.Vector3());
-  const tempAimPointRef = useRef(new THREE.Vector3());
-  const tempFireDirectionRef = useRef(new THREE.Vector3());
-  const tempTracerOriginRef = useRef(new THREE.Vector3());
-  const tempImpactNormalRef = useRef(new THREE.Vector3());
-  const tempImpactNormalMatrixRef = useRef(new THREE.Matrix3());
-  const raycasterRef = useRef(new THREE.Raycaster());
-  const cameraTargetHitRef = useRef<TargetRaycastHit>({
-    id: "",
-    zone: "body",
-    part: null,
-    point: new THREE.Vector3(),
-    normal: new THREE.Vector3(0, 1, 0),
-    distance: 0,
-  });
+  const tempMuzzleRef = useRef(new THREE.Vector3());
   const bulletHittableMeshesRef = useRef<THREE.Object3D[]>([]);
   const bulletHittableMeshesDirtyRef = useRef(true);
+  const targetStoreRef = useRef(targetStore);
+  targetStoreRef.current = targetStore;
+  const [gunfire] = useState(() => new Gunfire({
+    getMeshes: () => bulletHittableMeshesRef.current,
+    getStore: () => targetStoreRef.current,
+    getHandles: () => targetVisualRegistryRef.current,
+    getAudio: () => audioRef.current,
+  }));
+  gunfire.bullets.missRing = missRing;
   const lastSniperRechamberActiveRef = useRef<boolean | null>(null);
   /** The switch state of the last frame. */
   const lastSwitchRef = useRef<WeaponSwitchState>({
@@ -1108,16 +1101,14 @@ export const GameplayRuntime = forwardRef<
   controllerRef.current = controller;
 
   const resetForMenu = useCallback(() => {
-    audioRef.current.cancelReload();
-    audioRef.current.stopReloadCues();
-    audioRef.current.cancelSniperShelling();
-    audioRef.current.endGunRun(true);
+    audioRef.current.stopRange();
     weaponRef.current.reset();
     controllerRef.current?.setPose(
       spawnPositionVector,
       spawnYaw,
       spawnPitch,
     );
+    gunfire.clear();
     shotVisuals.clear(gameNow());
     lastActiveWeaponRef.current = "rifle";
     lastADSRef.current = false;
@@ -1179,6 +1170,7 @@ export const GameplayRuntime = forwardRef<
     weaponEquippedCallbackRef.current(true);
     setJumpPadActivatedAt(jumpPads.map(() => Number.NEGATIVE_INFINITY));
   }, [
+    gunfire,
     jumpPads,
     spawnPitch,
     spawnPositionVector,
@@ -1201,16 +1193,18 @@ export const GameplayRuntime = forwardRef<
     teleportPlayer: (position, yaw, pitch) => {
       controllerRef.current?.teleport(position, yaw, pitch);
     },
-    takeInHand: (slot, gunId) =>
+    takeInHand: (slot, gunId) => {
       switchGun((weapon, nowMs) =>
         gunId
           ? weapon.takeInHand(slot, gunId, nowMs, { infiniteReserveAmmo: true })
-          : weapon.setActiveSlot(slot, nowMs)),
+          : weapon.setActiveSlot(slot, nowMs));
+      settleStanding(false);
+    },
     getSlotInHand: () => weaponRef.current.getSwitchState(gameNow()).toSlot,
   }), [resetForMenu, switchGun]);
 
-  useFrame((_, delta) => {
-    const clampedDelta = Math.min(delta, 1 / 20);
+  usePlayerFrame((_, delta, live) => {
+    const clampedDelta = live ? Math.min(delta, 1 / 20) : stillStep.hands;
     const nowMs = gameNow();
     const weapon = weaponRef.current;
     const audio = audioRef.current;
@@ -1218,6 +1212,8 @@ export const GameplayRuntime = forwardRef<
     if (presentation.phase === "playing") {
       if (guns.slotA || !guns.ready) weapon.waitForModel("slotA", guns.slotA?.id ?? null, nowMs);
       if (guns.slotB || !guns.ready) weapon.waitForModel("slotB", guns.slotB?.id ?? null, nowMs);
+      // Taken in hand while the range stands: up at once, there is no time to draw it.
+      if (!live && stillStep.hands > 0 && guns.ready) weapon.finishSwitch(nowMs);
     }
     // The tuning menu.
     if (import.meta.env.DEV) targetStore.setFullHealth(TARGET_RULES.health);
@@ -1351,7 +1347,7 @@ export const GameplayRuntime = forwardRef<
       // After a drop the same slide goes on, and so does its sound.
       else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide(event.pushed);
     }
-    if (presentation.phase === "playing" && gameplayInputEnabled) publishSlideWait(mover.view.slideReady);
+    if (presentation.phase === "playing" && live && acceptsGameInput(getSession())) publishSlideWait(mover.view.slideReady);
     if (mover.fellOut) controller.teleport(spawnPositionVector, spawnYaw, spawnPitch);
     if (landed) {
       audio.playLanding();
@@ -2082,7 +2078,8 @@ export const GameplayRuntime = forwardRef<
           headBone.quaternion.copy(headBaseQuat);
         }
         if (spine) restoreSpine(spine);
-        updateCharacterAnimation(clampedDelta);
+        // A still step needs a hair of time: a mixer that stands writes no bones, and they still have the arms of the last frame.
+        updateCharacterAnimation(live ? clampedDelta : stillStep.player || STILL_CLIP_STEP_S);
       }
       // Undo last frame's IK safety-net arm stretch before anything reads the arms.
       if (stanceSkeletonRef.current) resetStanceArmStretch(stanceSkeletonRef.current);
@@ -2414,7 +2411,7 @@ export const GameplayRuntime = forwardRef<
       ? displayedGun.id
       : null;
     _inspectSituation.ready = !weapon.getFireState(nowMs).blocked;
-    _inspectSituation.busy = !gameplayInputEnabled || fireInputHeld || sprinting || !grounded ||
+    _inspectSituation.busy = (live && !acceptsGameInput(getSession())) || fireInputHeld || sprinting || !grounded ||
       controller.getAdsLerp() > 0 || slideState.active || movementAction.kind !== "none";
     const inspect = inspectRef.current.step(_inspectSituation, nowMs);
     const reloadFrame = reloadChoreoRef.current.update(
@@ -2772,6 +2769,7 @@ export const GameplayRuntime = forwardRef<
           weaponType: getWeapon(debugShot.weaponId).model,
           origin: debugShot.origin,
           direction: debugShot.direction,
+          firedAtMs: nowMs - (debugShot.agoMs ?? 0),
           pelletIndex: 0,
           kick: null,
         }
@@ -2782,166 +2780,17 @@ export const GameplayRuntime = forwardRef<
       }
       if (shot.kick) controller.addRecoil(shot.kick);
 
-      // What the crosshair is on decides the hit: the nearest target hitbox or
-      // world surface along the camera ray. The bullet then flies from the
-      // muzzle to that point; a world surface in between stops it. A target the
-      // crosshair is not on is never hit (no third-person parallax hits).
-      const cameraTargetHit = raycastVisibleTargets(
-        shot.origin,
-        shot.direction,
-        targetStore.getShootable(),
-        targetVisualRegistryRef.current,
-        Number.POSITIVE_INFINITY,
-        cameraTargetHitRef.current,
-      );
-      const cameraWorldHit = raycastBulletWorld(
-        bulletHittableMeshesRef.current,
-        shot.origin,
-        shot.direction,
-        raycasterRef.current,
-        tempImpactNormalRef.current,
-        tempImpactNormalMatrixRef.current,
-      );
-
-      const tracerOrigin = tempTracerOriginRef.current;
-      const muzzle = characterMuzzleRef.current;
-      const usedMuzzle = !debugShot && !!muzzle && !!playerChar?.visible;
-      if (usedMuzzle) {
-        if (inspectShot) tracerOrigin.copy(inspectRestRef.current.muzzle);
-        else muzzle.getWorldPosition(tracerOrigin);
-      } else {
-        tracerOrigin.copy(shot.origin);
+      // From here on it is a bullet: what the crosshair is on decides where it
+      // goes, and it lands when it gets there (runtime/bullets.ts).
+      let shotMuzzle: THREE.Vector3 | null = null;
+      if (!debugShot && characterMuzzleRef.current && playerChar?.visible) {
+        shotMuzzle = tempMuzzleRef.current;
+        if (inspectShot) shotMuzzle.copy(inspectRestRef.current.muzzle);
+        else characterMuzzleRef.current.getWorldPosition(shotMuzzle);
       }
-
-      const cameraTargetVisible = !!cameraTargetHit &&
-        (!cameraWorldHit ||
-          cameraTargetHit.distance <=
-            cameraWorldHit.distance + BULLET_HIT_EPSILON);
-
-      const aimPoint = tempAimPointRef.current;
-      if (cameraTargetHit && cameraTargetVisible) {
-        aimPoint.copy(cameraTargetHit.point);
-      } else if (cameraWorldHit) {
-        aimPoint.copy(cameraWorldHit.point);
-      } else {
-        aimPoint.copy(shot.origin).addScaledVector(
-          shot.direction,
-          TRACER_DISTANCE,
-        );
-      }
-
-      const fireDirection = tempFireDirectionRef.current;
-      fireDirection.copy(aimPoint).sub(tracerOrigin);
-      let fireDistance = fireDirection.length();
-      if (fireDistance > BULLET_HIT_EPSILON) {
-        fireDirection.multiplyScalar(1 / fireDistance);
-      } else {
-        fireDirection.copy(shot.direction);
-        fireDistance = TRACER_DISTANCE;
-      }
-
-      if (usedMuzzle) {
-        tracerOrigin.addScaledVector(
-          fireDirection,
-          TRACER_MUZZLE_FORWARD_OFFSET,
-        );
-        fireDirection.copy(aimPoint).sub(tracerOrigin);
-        fireDistance = fireDirection.length();
-        if (fireDistance > BULLET_HIT_EPSILON) {
-          fireDirection.multiplyScalar(1 / fireDistance);
-        } else {
-          fireDirection.copy(shot.direction);
-          fireDistance = TRACER_DISTANCE;
-        }
-      }
-
-      // World between the muzzle and the aim point (stopping just short of it,
-      // so the surface the crosshair is on does not count as a blocker).
-      const worldHit = raycastBulletWorld(
-        bulletHittableMeshesRef.current,
-        tracerOrigin,
-        fireDirection,
-        raycasterRef.current,
-        tempImpactNormalRef.current,
-        tempImpactNormalMatrixRef.current,
-        Math.max(0, fireDistance - MUZZLE_BLOCK_MARGIN),
-      );
-      const resolvedTargetHit = cameraTargetHit && cameraTargetVisible && !worldHit
-        ? cameraTargetHit
-        : null;
-      if (resolvedTargetHit) {
-        // Damage range: from the muzzle (the player), not the third-person camera.
-        resolvedTargetHit.distance = tracerOrigin.distanceTo(resolvedTargetHit.point);
-      }
-      const blockedWorldHit = worldHit ?? (resolvedTargetHit ? null : cameraWorldHit);
-      recordShot(shot, resolvedTargetHit, worldHit !== null, blockedWorldHit?.point ?? null, targetStore.getShootable());
-      if (HITBOX_DEBUG_ENABLED && !resolvedTargetHit) {
-        logHitboxDebugShot({
-          weaponId: shot.weaponId,
-          target: null,
-          zone: null,
-          part: null,
-          distance: null,
-          damage: 0,
-          hpBefore: null,
-          hpAfter: null,
-          killed: false,
-          blockedByWorld: !!worldHit || (!!cameraTargetHit && !cameraTargetVisible),
-        });
-      }
-
-      if (resolvedTargetHit) {
-        tempEndRef.current.copy(resolvedTargetHit.point);
-        const resolvedDamage = resolveShotDamage(shot, resolvedTargetHit);
-        const hitResult = targetStore.hit(resolvedTargetHit.id, resolvedDamage, nowMs);
-        const killed = hitResult?.killed ?? false;
-        const hitType: "head" | "body" | "leg" = resolvedTargetHit.zone;
-        if (HITBOX_DEBUG_ENABLED) {
-          logHitboxDebugShot({
-            weaponId: shot.weaponId,
-            target: resolvedTargetHit.id,
-            zone: resolvedTargetHit.zone,
-            part: resolvedTargetHit.part,
-            distance: resolvedTargetHit.distance,
-            damage: resolvedDamage,
-            hpBefore: hitResult?.hpBefore ?? null,
-            hpAfter: hitResult?.hpAfter ?? null,
-            killed,
-            blockedByWorld: false,
-          });
-        }
-
-        shotVisuals.hitTarget(shot.weaponId, resolvedTargetHit, hitResult?.kind === "drone", nowMs);
-        audio.playHit(hitType === "head" ? "head" : "body");
-        const markerKind: HitMarkerKind = killed
-          ? "kill"
-          : hitType === "head"
-          ? "head"
-          : "body";
-        showHit(markerKind, resolvedDamage, resolvedTargetHit.id);
-        if (killed) {
-          audio.playKill();
-        }
-      } else if (blockedWorldHit) {
-        tempEndRef.current.copy(blockedWorldHit.point);
-        shotVisuals.hitWorld(shot.weaponId, blockedWorldHit, nowMs);
-        notifyBulletHit(blockedWorldHit);
-      } else {
-        tempEndRef.current.copy(aimPoint);
-      }
-
-      if (
-        !usedMuzzle &&
-        tracerOrigin.distanceToSquared(tempEndRef.current) >
-          (TRACER_CAMERA_START_OFFSET + 0.04) ** 2
-      ) {
-        tracerOrigin.addScaledVector(fireDirection, TRACER_CAMERA_START_OFFSET);
-      }
-
-      // The tracer leaves the muzzle where the zoomed view draws it.
-      if (usedMuzzle) toViewModelPoint(tracerOrigin, camera);
-      shotVisuals.tracer(shot.weaponId, tracerOrigin, tempEndRef.current, nowMs);
+      gunfire.fire(shot, debugShot || firstPerson ? shot.origin : playerMotion.eyeSpot, shotMuzzle, camera);
     }
+    gunfire.step(nowMs);
 
     const worldState = weapon.getWorldState();
     const displayedSlot = resolveDisplayedSlot(switchState, forcedDisplaySlot);

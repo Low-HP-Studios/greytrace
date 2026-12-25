@@ -14,7 +14,7 @@ const { TUNING_TABS } = await loadModule("/src/game/tuning/tabs.ts");
 const { createTuner } = await loadModule("/src/game/tuning/tuner-store.ts");
 const { describeSave, numbersOf } = await loadModule("/src/game/tuning/saves.ts");
 
-const { getWeapon, resolveWeaponDamage, WEAPON_CATALOG, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
+const { getBulletSpeed, getWeapon, resolveWeaponDamage, WEAPON_CATALOG, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
 const { GUN_FAMILIES, hipRingAt, kickAt, pelletReach, recoilAt } = await loadModule("/src/game/weapons/gun-rules.ts");
 const { TARGET_RULES } = await loadModule("/src/game/target-health.ts");
 const { WeaponSystem } = await loadModule("/src/game/Weapon.ts");
@@ -494,11 +494,11 @@ test("a preset changes only its own values", () => {
 });
 
 test("a saved file names the gun and the number in the code", () => {
-  const slot = { name: "Your own", values: { "viper.damage": 16, "viper.up": 80, "viper.first": 100, "lancer.mode": 1, "aimShare.close": 60 } };
+  const slot = { name: "Your own", values: { "viper.damage": 16, "viper.up": 80, "viper.first": 100, "lancer.mode": 1, "aimShare.close": 60, "bulletSpeed.far": 1200 } };
   book.apply(slot.values);
   const { changed } = describeSave(book, slot, "", "2026-01-01T00:00:00Z");
   const of = (key) => changed.find((entry) => entry.key === key);
-  assert.equal(changed.length, 5);
+  assert.equal(changed.length, 6);
   assert.deepEqual(of("viper.damage"), {
     where: "Guns: Viper, Damage", gun: "viper", name: "Body", key: "viper.damage",
     value: 16, today: 17, unit: "", code: "src/game/weapons/gun-rules.ts: GUN_RULES.viper.damage",
@@ -507,6 +507,20 @@ test("a saved file names the gun and the number in the code", () => {
   assert.equal(of("viper.up").becomes, "recoil: [[0, 0, 0], [2, 0.48, 0], [4, 0.96, -0.12], [27, 4.32, -1.5]]");
   assert.equal(of("lancer.mode").means, "Click");
   assert.equal(of("aimShare.close").becomes, "aimShare: 0.6");
+  assert.equal(of("bulletSpeed.far").code, "src/game/weapons/gun-rules.ts: GUN_FAMILIES.far.bulletSpeed");
+  assert.equal(of("bulletSpeed.far").becomes, "bulletSpeed: 1200");
+});
+
+test("the bullet speed is one number for all guns of a family, and older slots leave it alone", () => {
+  for (const [family, id, other] of [["close", "viper", "arc"], ["middle", "arc", "pike"], ["far", "pike", "viper"]]) {
+    const value = byKey(`bulletSpeed.${family}`);
+    assert.deepEqual([value.min, value.max, value.unit], [150, 2000, "m/s"]);
+    const speeds = [getBulletSpeed(id), getBulletSpeed(other)];
+    book.apply({ [`bulletSpeed.${family}`]: 1000 });
+    assert.deepEqual([getBulletSpeed(id), getBulletSpeed(other)], [1000, speeds[1]]);
+    book.apply({ "viper.damage": 16 });
+    assert.deepEqual([getBulletSpeed(id), getBulletSpeed(other)], speeds);
+  }
 });
 
 test("only the dev server loads the menu", async () => {

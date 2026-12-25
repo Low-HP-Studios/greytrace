@@ -84,6 +84,13 @@ test("the stance sign is on unless it was switched off", () => {
   assert.equal(read({ stanceSign: false }), false);
 });
 
+test("the miss ring is on unless it was switched off", () => {
+  const read = (settings) => parsePersistedSettings({ settings }).settings.missRing;
+  assert.equal(read({}), true);
+  assert.equal(read({ missRing: "yes" }), true);
+  assert.equal(read({ missRing: false }), false);
+});
+
 test("the mark in the sights takes over what was chosen for the old dots", () => {
   const cases = [
     [{}, { color: "lime", size: 1 }],

@@ -41,17 +41,17 @@ export function PlaygroundHud({ keybinds }: { keybinds: ControlBindings }) {
   const hud = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud);
   const [, forceToastRefresh] = useState(0);
 
-  // Hide the toast when it expires.
-  const toast = hud.toast;
+  // Hide the toast when it expires; behind the pause menu its time stands.
+  const { toast, active } = hud;
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || !active) return;
     const remaining = toast.untilMs - gameNow();
     if (remaining <= 0) return;
     const timer = window.setTimeout(() => forceToastRefresh((value) => value + 1), remaining + 20);
     return () => window.clearTimeout(timer);
-  }, [toast]);
+  }, [active, toast]);
 
-  if (!hud.active) return null;
+  if (!active) return null;
   const toastVisible = toast !== null && toast.untilMs > gameNow();
 
   return (

@@ -3,8 +3,8 @@ import { sharedAudioManager } from "../../Audio";
 import { subscribeHits } from "../../hud/hit-events";
 import type { TargetRaycastHit } from "../../target-logic";
 import type { TargetState } from "../../types";
-import type { WeaponShotEvent } from "../../Weapon";
 import { resolveShotDamage } from "./ballistics";
+import type { Bullet, BulletShot } from "./bullets";
 import { resetTargetAnimLods, type TargetAnimLod } from "./target-anim-lod";
 
 /**
@@ -80,27 +80,27 @@ export function recordEvent(type: string, data: unknown) {
   if (BEHAVIOUR_PROBE_ENABLED) events.push({ type, data });
 }
 
-/** One bullet or pellet: how it left the gun and what it hit. Call before the damage is applied. */
-export function recordShot(
-  shot: WeaponShotEvent,
-  hit: TargetRaycastHit | null,
-  blockedByWorld: boolean,
-  end: THREE.Vector3 | null,
-  targets: readonly TargetState[],
-) {
+/** One bullet or pellet leaves the gun. `end` is where it is going to stop, unless a target comes first. */
+export function recordShot(shot: BulletShot, bullet: Readonly<Bullet>) {
   if (!BEHAVIOUR_PROBE_ENABLED) return;
   const { origin, direction, ...fields } = shot;
   recordEvent("shot", {
     ...fields,
+    bullet: `${bullet.shot}.${bullet.pellet}`,
     origin: origin.toArray(),
     direction: direction.toArray(),
-    blockedByWorld,
-    end: end?.toArray() ?? null,
+    blockedByWorld: bullet.blocked,
+    end: bullet.hasWorld ? bullet.world.point.toArray() : null,
   });
-  if (!hit) return;
-  const damage = resolveShotDamage(shot, hit);
+}
+
+/** A bullet hits a target. Call before the damage is applied. */
+export function recordHit(bullet: Readonly<Bullet>, hit: TargetRaycastHit, targets: readonly TargetState[]) {
+  if (!BEHAVIOUR_PROBE_ENABLED) return;
+  const damage = resolveShotDamage(bullet.weaponId, hit);
   const hpBefore = targets.find((target) => target.id === hit.id)?.hp ?? null;
   recordEvent("hit", {
+    bullet: `${bullet.shot}.${bullet.pellet}`,
     target: hit.id,
     zone: hit.zone,
     part: hit.part,
@@ -109,6 +109,15 @@ export function recordShot(
     damage,
     hpBefore,
     hpAfter: hpBefore === null ? null : Math.max(0, hpBefore - damage),
+  });
+}
+
+/** A bullet's flight ends without a target; `end` is null in the sky. */
+export function recordLanding(bullet: Readonly<Bullet>) {
+  if (!BEHAVIOUR_PROBE_ENABLED) return;
+  recordEvent("landing", {
+    bullet: `${bullet.shot}.${bullet.pellet}`,
+    end: bullet.hasWorld ? bullet.world.point.toArray() : null,
   });
 }
 

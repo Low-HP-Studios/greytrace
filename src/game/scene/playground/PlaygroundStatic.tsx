@@ -91,7 +91,13 @@ function drawFitted(
   ctx.fillText(text, x, y);
 }
 
-/** One or two lines under the title; a single line is set as large as it. */
+/** One, two or three lines under the title: text height, first baseline and the way to the next. */
+const SIGN_LINES = [
+  { size: 84, first: 206, step: 0 },
+  { size: 42, first: 166, step: 56 },
+  { size: 38, first: 154, step: 43 },
+];
+
 function drawSign(ctx: CanvasRenderingContext2D, sign: SignBoard, x: number, y: number) {
   ctx.fillStyle = MAP_COLORS.signFace;
   ctx.fillRect(x, y, SIGN_CELL_W, SIGN_CELL_H);
@@ -101,9 +107,9 @@ function drawSign(ctx: CanvasRenderingContext2D, sign: SignBoard, x: number, y: 
   ctx.textBaseline = "alphabetic";
   const maxWidth = SIGN_CELL_W - 48;
   drawFitted(ctx, sign.title, 800, 84, x + 24, y + 102, maxWidth);
-  const single = sign.lines.length === 1;
+  const { size, first, step } = SIGN_LINES[sign.lines.length - 1];
   sign.lines.forEach((line, index) => {
-    drawFitted(ctx, line, 700, single ? 84 : 42, x + 24, y + (single ? 206 : 166 + index * 56), maxWidth);
+    drawFitted(ctx, line, 700, size, x + 24, y + first + index * step, maxWidth);
   });
 }
 

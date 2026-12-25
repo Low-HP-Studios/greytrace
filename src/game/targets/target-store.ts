@@ -39,7 +39,8 @@ export class TargetStore {
   private sections: PlaygroundSections = { range: true, bots: true, drones: true };
   /** What a dummy, bot or large drone has at most: `TARGET_HEALTH`, or what the tuning menu says. */
   private fullHealth = TARGET_HEALTH;
-  private readonly respawns = new Set<ReturnType<typeof setTimeout>>();
+  /** Killed targets and the game time at which they are back. */
+  private respawns: { id: string; atMs: number }[] = [];
   private readonly listeners = new Set<() => void>();
 
   /** `spawned`: the targets as they are at full health; never changed. */
@@ -76,14 +77,19 @@ export class TargetStore {
     const hpAfter = Math.max(0, target.hp - damage);
     const killed = hpAfter <= 0;
     this.change(id, { hp: hpAfter, disabled: killed, hitUntil: nowMs + TARGET_FLASH_MS });
-    if (killed) {
-      const respawn = setTimeout(() => {
-        this.respawns.delete(respawn);
-        this.change(id, { hp: this.targets.find((entry) => entry.id === id)?.maxHp, disabled: false });
-      }, target.respawnMs ?? RESPAWN_DELAY_MS);
-      this.respawns.add(respawn);
-    }
+    if (killed) this.respawns.push({ id, atMs: nowMs + (target.respawnMs ?? RESPAWN_DELAY_MS) });
     return { hpBefore: target.hp, hpAfter, killed, kind: target.kind };
+  }
+
+  /** Once per frame of the range: brings back the targets whose time has come. */
+  step(nowMs: number) {
+    for (let i = 0; i < this.respawns.length; i += 1) {
+      const { id, atMs } = this.respawns[i];
+      if (nowMs < atMs) continue;
+      this.respawns.splice(i, 1);
+      i -= 1;
+      this.change(id, { hp: this.targets.find((entry) => entry.id === id)?.maxHp, disabled: false });
+    }
   }
 
   /** Every target back at full health. */
@@ -120,8 +126,7 @@ export class TargetStore {
   }
 
   cancelRespawns() {
-    for (const respawn of this.respawns) clearTimeout(respawn);
-    this.respawns.clear();
+    this.respawns = [];
   }
 
   private change(id: string, next: Partial<TargetState>) {

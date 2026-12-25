@@ -1,3 +1,4 @@
+import { BULLET_INSTANT_METRES } from "../scene/scene-constants";
 import { TARGET_RULES } from "../target-health";
 import { LOWER_MS } from "../weapons/ads";
 import { getWeapon, hitsToKill, WEAPON_IDS, type WeaponDefinition, type WeaponId } from "../weapons/catalog";
@@ -421,6 +422,7 @@ function gunGroups(id: WeaponId): TunedGroup[] {
             }),
           ]),
         AIM_SPEED_VALUES[family],
+        BULLET_SPEED_VALUES[family],
         zoom(0, {
           field: "zoom",
           name: gun.adsZoom.length > 1 ? "Zoom, first step" : "Zoom", hint: "How many times larger everything is down the sight.",
@@ -497,6 +499,24 @@ const AIM_SPEED_VALUES: Record<GunFamily, TunedValue> = {
   close: aimSpeedValue("close"),
   middle: aimSpeedValue("middle"),
   far: aimSpeedValue("far"),
+};
+
+const bulletSpeedValue = (family: GunFamily): TunedValue => ({
+  key: `bulletSpeed.${family}`,
+  name: `Bullet speed, all ${FAMILY_NAMES[family]} guns`,
+  hint: "How fast a bullet flies after its first 5 m, which take no time. Slower needs more lead on a runner.",
+  unit: "m/s", min: 150, max: 2000, step: 10,
+  live: () => `${Math.round((40 - BULLET_INSTANT_METRES) / families[family].bulletSpeed * 1000)} ms to 40 m`,
+  code: { at: `${RULES_FILE}: GUN_FAMILIES.${family}.bulletSpeed`, text: () => `bulletSpeed: ${families[family].bulletSpeed}` },
+  get: () => families[family].bulletSpeed,
+  set: (value) => {
+    families[family].bulletSpeed = value;
+  },
+});
+const BULLET_SPEED_VALUES: Record<GunFamily, TunedValue> = {
+  close: bulletSpeedValue("close"),
+  middle: bulletSpeedValue("middle"),
+  far: bulletSpeedValue("far"),
 };
 
 const groups = WEAPON_IDS.flatMap(gunGroups);
