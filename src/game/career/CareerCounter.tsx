@@ -1,7 +1,8 @@
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { gameNow } from "../game-clock";
+import { useRangeFrame } from "../scene/runtime/range-frame";
 import type { GameplayRuntimeHandle } from "../scene/runtime/types";
 import { getSession, subscribeSession } from "../session";
 import { career } from "./career-store";
@@ -14,7 +15,6 @@ import { shotLedger } from "./shot-ledger";
  * of a challenge saves by itself.
  */
 
-/** Out of the frame loop; the time counted is the game's own. */
 const LOOK_EVERY_MS = 10_000;
 const MOVED_METRES = 0.5;
 const TURNED_RADIANS = 2 * THREE.MathUtils.DEG2RAD;
@@ -36,6 +36,7 @@ export function CareerCounter({
   enabled: boolean;
 }) {
   const camera = useThree((state) => state.camera);
+  const lookRef = useRef<((nowMs: number) => void) | null>(null);
 
   useEffect(() => {
     let wasPlaying = isPlaying();
@@ -67,16 +68,15 @@ export function CareerCounter({
     const remember = () => {
       const position = runtimeRef.current?.getPlayerPosition();
       if (position) place.copy(position);
-      camera.getWorldQuaternion(view);
+      view.copy(camera.quaternion);
     };
     remember();
-    const look = () => {
-      const now = gameNow();
+    const look = (now: number) => {
       const position = runtimeRef.current?.getPlayerPosition();
       // Somebody who went away from the desk is not playing.
       const isBusy = shotsSinceLook > 0 ||
         (position && position.distanceTo(place) > MOVED_METRES) ||
-        camera.getWorldQuaternion(new THREE.Quaternion()).angleTo(view) > TURNED_RADIANS;
+        camera.quaternion.angleTo(view) > TURNED_RADIANS;
       if (isBusy && whyNotCounted() === null) {
         const seconds = (now - lookedAt) / 1000 + left;
         left = seconds % 1;
@@ -86,12 +86,16 @@ export function CareerCounter({
       shotsSinceLook = 0;
       remember();
     };
-    const timer = window.setInterval(look, LOOK_EVERY_MS);
+    lookRef.current = (now) => {
+      if (now - lookedAt >= LOOK_EVERY_MS) look(now);
+    };
     return () => {
-      window.clearInterval(timer);
-      look();
+      lookRef.current = null;
+      look(gameNow());
     };
   }, [camera, enabled, runtimeRef]);
+
+  useRangeFrame(() => lookRef.current?.(gameNow()));
 
   return null;
 }

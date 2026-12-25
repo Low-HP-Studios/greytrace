@@ -1,7 +1,6 @@
 import { type RefObject, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { RUN_SECONDS } from "../../challenges/challenges";
 import { isRunUp, runKeys } from "../../challenges/run-store";
 import { gameNow } from "../../game-clock";
 import { registerProbeSource } from "../runtime/behaviour-probe";
@@ -164,7 +163,7 @@ function plateLabel(plate: ActivatorPlate, hud: PlaygroundHudState): { title: st
   if (plate.kind === "botDifficulty") {
     return { title: "LEVEL", value: BOT_DIFFICULTIES[hud.botDifficulty].label, lit: false };
   }
-  if (plate.kind === "challenge") return { title: "CHALLENGE", value: `${RUN_SECONDS} s`, lit: false };
+  if (plate.kind === "challenge") return { title: "CHALLENGE", value: "Start", lit: false };
   const title = plate.section === "range" ? "TARGETS" : plate.section === "bots" ? "BOTS" : "DRONES";
   const on = hud.sections[plate.section];
   return { title, value: on ? "ON" : "OFF", lit: on };

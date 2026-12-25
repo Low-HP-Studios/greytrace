@@ -191,11 +191,11 @@ function RunKeys({ keybinds: { reset, reload } }: { keybinds: ControlBindings })
       {again ? <Key code={again} text="Again" /> : <span>Restart: Esc menu</span>}
       <Key code="KeyB" text="Other gun" />
       <Key code="KeyH" text="Free practice" />
-      <Key code="Escape" text="Menu" />
+      <Key code="Escape" print="Esc" text="Menu" />
     </div>
   );
 }
 
-function Key({ code, text }: { code: string; text: string }) {
-  return <span><kbd><KeyPrint code={code} /></kbd>{text}</span>;
+function Key({ code, print, text }: { code: string; print?: string; text: string }) {
+  return <span><kbd><KeyPrint code={code} print={print} /></kbd>{text}</span>;
 }
