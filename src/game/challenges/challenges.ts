@@ -49,7 +49,7 @@ export const CHALLENGES: readonly Challenge[] = [
     target: "target",
     rules: 1,
     cast: [],
-    seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    seeds: [99, 87, 135, 189, 63, 78, 70, 114, 94, 178, 161, 176],
   },
   {
     id: "strafers",
@@ -61,7 +61,7 @@ export const CHALLENGES: readonly Challenge[] = [
     rules: 1,
     cast: ["bot1", "bot2", "bot5"],
     pattern: "adad",
-    seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    seeds: [32, 33, 70, 82, 91, 138, 149, 157, 173, 1, 42, 9],
   },
   {
     id: "peekers",
@@ -73,7 +73,7 @@ export const CHALLENGES: readonly Challenge[] = [
     rules: 1,
     cast: ["bot1", "bot2", "bot5"],
     pattern: "peek",
-    seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    seeds: [1, 24, 90, 126, 150, 155, 163, 55, 45, 73, 82, 47],
   },
   {
     id: "drone-hunt",
@@ -84,7 +84,7 @@ export const CHALLENGES: readonly Challenge[] = [
     target: "drone",
     rules: 1,
     cast: ["drone3", "drone4", "drone5", "drone7"],
-    seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    seeds: [48, 41, 179, 79, 110, 174, 46, 18, 32, 198, 69, 199],
   },
 ];
 
