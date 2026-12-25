@@ -32,7 +32,7 @@ Checked on the Fab listings on 2026-12-09: both use the Fab Standard License and
 
 ## Outfits (`/public/assets/models/character/outfits/`)
 
-`outfits/*`: original shapes by Low HP Studios, made by `scripts/blender/make_outfits.py`, fitted to the bodies `gt_m_body_noedge` (NoEdge) and `gt_f_body_swat` (Patromes), Fab Standard License. The seat of the trousers is taken from the surface of those bodies. The normal pictures (`watch.webp`, `marshal.webp`) are drawn by the same script; nothing is copied from another model or picture.
+`outfits/*`: original shapes by Low HP Studios, made by `scripts/blender/make_outfits.py`, fitted to the bodies `gt_m_body_noedge` (NoEdge) and `gt_f_body_swat` (Patromes), Fab Standard License. The seat of the trousers is taken from the surface of those bodies. The normal pictures (`<name>.webp`) are drawn by the same script; nothing is copied from another model or picture.
 
 ## Guns and optics (`/public/assets/weapons/gt_*.glb`)
 

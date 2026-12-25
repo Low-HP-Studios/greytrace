@@ -44,7 +44,7 @@ export const OUTFITS: readonly Outfit[] = [
   { id: "watch", name: "Watch", line: "Heavy jumper, turned-up trousers and a knitted cap.", files: "watch", backRoom: 0.03, coversTo: 0.055 },
   { id: "marshal", name: "Marshal", line: "Range vest, work trousers, cap and ear defenders.", files: "marshal", backRoom: 0.03, coversTo: 0.055 },
   { id: "marram", name: "Marram", line: "Long sun shirt, shorts, gaiters and a cap with a neck cloth.", files: "marram", backRoom: 0.03, coversTo: 0.055, leggings: true },
-  { id: "squall", name: "Squall", line: "Hooded spray smock with a storm cape, and sea boots.", files: "squall", backRoom: 0.03, coversTo: 0.055, hatName: "Hood" },
+  { id: "squall", name: "Squall", line: "Hooded spray smock with a storm cape, and sea boots.", files: "squall", backRoom: 0.042, coversTo: 0.055, hatName: "Hood" },
 ];
 
 export type SuitPattern = {

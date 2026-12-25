@@ -404,9 +404,12 @@ class Mesh:
                 )
         return base
 
-    def weights(self, body, base=0, **where):
-        """Weights of all points from `base` on (Body.weights_at)."""
+    def weights(self, body, base=0, change=None, **where):
+        """Weights of all points from `base` on (Body.weights_at). `change(points, weights)`: before anything sewn
+        on takes its weights from them."""
         out = body.weights_at(np.array(self.feet[base:]), **where)
+        if change:
+            out = change(np.array(self.feet[base:]), out)
         for first, corners, shares in self.held:
             if first >= base:
                 out[first - base : first - base + len(corners)] = (out[corners - base] * shares[..., None]).sum(1)

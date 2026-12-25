@@ -231,7 +231,7 @@ def neck_cloth(outfit, rim, spec):
     head = HeadShape(body)
     trunk = outside_out(np.array(outfit.clothes.points[: outfit.trunk.max() + 1]), outfit.trunk)
     collar = outfit.collar_tree
-    cols, rows = 27, 13
+    cols, rows = 27, 12
     phis = np.linspace(spec["from"], 1 - spec["from"], cols)
     back = 1 - np.abs(phis - 0.5) / (0.5 - spec["from"])  # 1 in the middle of the back, 0 at the front edges
     inside = head.neck + [0, 0, -0.075]
@@ -410,9 +410,9 @@ def hood(outfit, spec):
     holds.append(np.array(held))
     rows_, held = [], []
     for v, off in ((-0.0135, 0.002), (-0.0125, 0.0112), (0.0125, 0.0112), (0.0135, 0.002)):
-        for turn in (0.474, 0.476, 0.524, 0.526):
+        for turn in (0.474, 0.476, 0.5, 0.524, 0.526):
             hit, normal, weight = laid.along_ray(np.array([0, 0.03, height + v]), flat_way(turn))
-            rows_.append(hit + normal * (off if turn in (0.476, 0.524) else 0.002))
+            rows_.append(hit + normal * (0.002 if turn in (0.474, 0.526) else off))
             held.append(weight)
     mesh.grid(np.array(rows_).reshape(4, -1, 3), ZONE["accent"])
     holds.append(np.array(held))

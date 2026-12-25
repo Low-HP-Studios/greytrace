@@ -303,7 +303,7 @@ class Outfit:
         if "cape" in o:
             self.lip(cloth, seam_row, phis)
             self.storm_flap(cloth, ring, hem, neck)
-        self.weights.append(mesh.weights(body, drop=("Head", "ForeArm", "Hand")))
+        self.weights.append(mesh.weights(body, change=self.across_the_seat if loose else None, drop=("Head", "ForeArm", "Hand")))
 
         fine = cloth.fine_folds(along, phis)
         hem_end = along[2]
@@ -380,9 +380,9 @@ class Outfit:
             middle = sign * 0.118
             cloth.patch(mesh, (ring(neck - 0.262), ring(neck - 0.166)), (middle - 0.043, middle + 0.043), 0.0055, ZONE["tone"], 2, 3, picture=pocket)
             cloth.patch(mesh, (ring(neck - 0.196), ring(neck - 0.160)), (middle - 0.047, middle + 0.047), 0.0088, ZONE["main"], 1, 3, corner=0.010, picture=pocket)
-        # Behind: the stripe hangs from the yoke, two pleats beside it.
+        # Behind: the stripe hangs from the yoke. It bends where the cloth under it does, at every 1/40 turn.
         yoke = float(cloth.row_at(np.array([ring(neck - 0.125)]), np.array([0.5]))[0])
-        strip(np.concatenate([rows[rows < yoke - 0.3], [yoke]]), 0.5 + np.array([-0.0375, -0.035, -0.012, 0.012, 0.035, 0.0375]), (-0.001, 0.0026, 0.0034, 0.0034, 0.0026, -0.001), "tone")
+        strip(np.concatenate([rows[rows < yoke - 0.3], [yoke]]), 0.5 + np.array([-0.0370, -0.0350, -0.025, 0, 0.025, 0.0350, 0.0370]), (-0.001, 0.0030, 0.0034, 0.0034, 0.0034, 0.0030, -0.001), "tone")
         turns = np.concatenate([[0.262], np.arange(11, 30) / 40, [0.738]])  # on the points of the trunk
         u = ring(neck - 0.125)
         section = [float(tube.ring_at(tube.metres(u) + d)) for d in (-0.0075, -0.0062, 0, 0.0062, 0.0075)]
@@ -413,12 +413,12 @@ class Outfit:
         """Over the front: a flap with toggles, and two slanting pockets."""
         mesh, tube = self.clothes, cloth.tube
         rows = np.arange(1, cloth.sheet[1].shape[0], dtype=float)
-        turns = np.array([-0.0375, -0.036, -0.018, 0.018, 0.036, 0.0375])
+        turns = np.array([-0.0375, -0.036, -0.025, 0, 0.025, 0.036, 0.0375])
         row, turn = np.meshgrid(rows, turns, indexing="ij")
         # Over the lip of the cape too.
         line = float(cloth.row_at(np.array([ring(neck - self.spec["top"]["cape"][0][1])]), np.array([0.0]))[0])
         over = 0.0095 * np.exp(-(((row - line + 0.1) / 0.75) ** 2))
-        cloth.sew(mesh, cloth.ring_of(row, turn), turn, np.array([-0.001, 0.006, 0.0075, 0.0075, 0.006, -0.001]) + over * (np.abs(turn) < 0.037), ZONE["panel"])
+        cloth.sew(mesh, cloth.ring_of(row, turn), turn, np.array([-0.001, 0.006, 0.0072, 0.0080, 0.0072, 0.006, -0.001]) + over * (np.abs(turn) < 0.037), ZONE["panel"])
         for z in np.linspace(hem + 0.085, neck - 0.205, 3):
             u = ring(z)
             cloth.patch(mesh, (u - 0.8, u + 0.8), (-0.030, 0.030), 0.0125, ZONE["accent"], 1, 2, corner=0.006, dome=0.003)
@@ -664,7 +664,27 @@ class Outfit:
 
             self.picture.paint("sleeve", height, girth, length)
 
+    def across_the_seat(self, points, weights):
+        """A long tail hangs over both halves of the seat: it goes over from one leg to the other, most of all
+        behind, or it is torn in two when only one knee comes up."""
+        legs = [self.body.bones.index(bone) for bone in ("LeftUpLeg", "RightUpLeg")]
+        both = weights[:, legs].sum(1)
+        wide = 0.035 + 0.075 * ease(points[:, 1], -0.02, 0.08)
+        left = ease(points[:, 0], -wide, wide)
+        out = weights.copy()
+        out[:, legs[0]], out[:, legs[1]] = both * left, both * (1 - left)
+        return out
+
     # -- legs --
+
+    def under_the_top(self, place):
+        """How deep the seat lies under a long loose top, 0 to 1: there it is taken in, so it never comes through."""
+        o = self.spec["top"]
+        if "hem_line" not in o:
+            return 0.0
+        turn = abs(math.atan2(place[0], -place[1] + 0.03)) / (2 * math.pi)
+        hem = self.body.joints["Hips"][2] + o["hem"] + float(np.interp(turn, *np.array(o["hem_line"]).T))
+        return float(ease(place[2], hem + 0.015, hem + 0.055))
 
     def seat(self):
         """The body's own shorts, a little further out: the one place a tube cannot do."""
@@ -674,7 +694,7 @@ class Outfit:
         faces = [f for f in skin.polygons if f.material_index == shorts and any(skin.vertices[v].co.z > low for v in f.vertices)]
         used = sorted({v for face in faces for v in face.vertices})
         place = {v: i for i, v in enumerate(used)}
-        base = mesh.add_points([skin.vertices[v].co + skin.vertices[v].normal * 0.0045 for v in used])
+        base = mesh.add_points([skin.vertices[v].co + skin.vertices[v].normal * (0.0045 - 0.030 * self.under_the_top(skin.vertices[v].co)) for v in used])
         for face in faces:
             mesh.face([base + place[v] for v in face.vertices], ZONE["panel"])
         self.weights.append(body.weights[used])
@@ -761,8 +781,8 @@ class Outfit:
             hem = [ring(end + d) for d in (0.030, 0.029, 0.001, 0.0)]
             cloth.band(mesh, list(zip(hem, (-0.0005, 0.0024, 0.0030, 0.0))), phis, ZONE["panel"])
             down = np.concatenate([rows[1:-2], [hem[1]]])
-            row, turn = np.meshgrid(down, 0.25 + np.array([-0.030, -0.028, 0.028, 0.030]), indexing="ij")
-            cloth.sew(mesh, row, turn, np.array([-0.001, 0.0022, 0.0022, -0.001]), ZONE["tone"])
+            row, turn = np.meshgrid(down, 0.25 + np.array([-0.030, -0.028, 0, 0.028, 0.030]), indexing="ij")
+            cloth.sew(mesh, row, turn, np.array([-0.001, 0.0030, 0.0034, 0.0030, -0.001]), ZONE["tone"])
         if o.get("knees"):
             cloth.patch(mesh, (ring(knee[2] + 0.078), ring(knee[2] - 0.090)), (-0.125, 0.125), 0.006, ZONE["trim"], 4, 4, corner=0.030, dome=0.003, picture=quilt)
         if o.get("pocket") and side == "Left":
