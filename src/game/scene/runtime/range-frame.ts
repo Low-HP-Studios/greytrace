@@ -55,9 +55,6 @@ export function settleStanding(player: boolean) {
 /** The still step that is running: how long it is for the gun and the hands, and for the body and the camera. */
 export const stillStep = { hands: 0, player: 0 };
 
-/** Whether this frame is one in which the range itself stands. */
-export const isStillStep = () => kind === "still";
-
 /** What the next frame is; `rawDeltaS` is what the renderer measured. Exported for the tests. */
 export function beginRangeFrame(rawDeltaS: number): Kind {
   holdGameTime(null);
@@ -90,7 +87,7 @@ export function beginRangeFrame(rawDeltaS: number): Kind {
   return kind;
 }
 
-/** Seconds of this frame, as every `useRangeFrame` gets them. */
+/** Seconds of this frame, as every `useRangeFrame` gets them. Exported for the tests. */
 export const rangeDelta = () => deltaS;
 
 export const endRangeFrame = () => holdGameTime(null);
