@@ -19,6 +19,11 @@ const HEAD_BELOW = 0.15;
 /** How far ahead in time a block is seen coming (seconds), and in how many looks. */
 const LOOK_AHEAD = 0.32;
 const LOOKS = 6;
+/**
+ * A quick turn of the mouse is soon over: no more of it than this is seen coming (radians), or the
+ * camera comes in for walls it never gets to. Slow turns are taken as they are.
+ */
+const MOST_TURN = THREE.MathUtils.degToRad(45);
 /** The speed on the ground gets to what the keys want in about this time (seconds). */
 const SPEED_CHANGE = 0.1;
 /** Back out: a share of the rest each second. */
@@ -215,7 +220,7 @@ export class ThirdCamera {
 
   /** Sets `_origin`, `_camera` and `_way` for the moment `ahead` seconds from now. */
   private aim(view: ThirdView, ahead: number, drop: number) {
-    const yaw = view.yaw + this.turnRate * ahead;
+    const yaw = view.yaw + MOST_TURN * Math.tanh((this.turnRate * ahead) / MOST_TURN);
     const pitch = view.pitch + this.pitchRate * ahead;
     // The speed goes over to what the keys want.
     const kept = ahead > 0 ? SPEED_CHANGE * (1 - Math.exp(-ahead / SPEED_CHANGE)) : 0;

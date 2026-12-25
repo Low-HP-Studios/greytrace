@@ -93,6 +93,38 @@ describe("the camera behind the shoulder", () => {
     }
   });
 
+  test("a flick of the mouse seldom brings it in for a wall the turn never gets to", () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const out = new THREE.Vector3();
+    let flicks = 0;
+    let tooNear = 0;
+    while (flicks < 600) {
+      const x = -85 + 170 * random();
+      const z = -50 + 60 * random();
+      const away = gapTo({ x, y: 1, z });
+      if (away < MOVE.radius || away > 3) continue;
+      flicks += 1;
+      const seconds = 0.1 + 0.25 * random();
+      const turn = (random() - 0.5) * 220 * DEG;
+      const from = random() * 360 * DEG;
+      const camera = new ThirdCamera();
+      let nearest = Infinity;
+      let needed = Infinity;
+      for (let t = -0.1; t < 0.8; t += 1 / 60) {
+        const yaw = from + turn * THREE.MathUtils.smoothstep(t, 0, seconds);
+        const view = Object.assign(createThirdView(), { x, z, pivotY: STANDING, yaw, arm: 2.25, shoulder: 0.2, room: ROOM });
+        camera.place(view, VOLUMES, 1 / 60, out);
+        nearest = Math.min(nearest, out.distanceTo(new THREE.Vector3(x, STANDING, z)));
+        // What this moment alone would need.
+        new ThirdCamera().place(view, VOLUMES, 1 / 60, out);
+        needed = Math.min(needed, out.distanceTo(new THREE.Vector3(x, STANDING, z)));
+      }
+      if (needed - nearest > 0.3) tooNear += 1;
+    }
+    assert.ok(tooNear <= 24, `${tooNear} of ${flicks}`);
+  });
+
   test("sprinting past a high cover and in behind it, it does not jump", () => {
     const cover = VOLUMES.find(({ center, size }) => size[1] > 2 && size[0] > 2 && Math.abs(center[0] - 48) < 1);
     assert.ok(cover, "a high cover");
