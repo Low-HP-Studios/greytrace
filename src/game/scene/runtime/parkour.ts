@@ -3,7 +3,7 @@ import type { MovementView } from "../../../sim/movement/movement-sim";
 import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
 import { createParkourCue, WALL_STEP } from "../../anim/parkour";
 import {
-  type ArmChain, PALM_CONTACT_ALONG_FINGERS, PALM_CONTACT_OFF_PALM, palmQuaternion, solveArmIK,
+  type ArmChain, PALM_CONTACT_ALONG_FINGERS, PALM_CONTACT_OFF_PALM, palmQuaternion, releaseArm, solveArmIK, stepArmTwist,
 } from "./arm-ik";
 import type { GunHandTargets, StanceSkeleton } from "./weapon-stance";
 
@@ -673,6 +673,11 @@ export class Parkour {
   placeFreeArms(skeleton: StanceSkeleton, targets: GunHandTargets, scale: number): void {
     const { left, right } = skeleton;
     if (!left || !right || !this.view) return;
+    // An arm that is where the body motion has it sets off from there, not from the turn its forearm had last.
+    if (!this.wasSolved || (this.handShare === 0 && this.kept.left.t >= 1 && this.held === null)) releaseArm(left);
+    else stepArmTwist(left, this.dt);
+    if (!this.wasSolved || (this.right.t === 0 && this.kept.right.t >= 1 && this.held === null)) releaseArm(right);
+    else stepArmTwist(right, this.dt);
     left.hand.matrixWorld.decompose(targets.leftWrist, targets.leftQuat, _way);
     right.hand.matrixWorld.decompose(targets.rightWrist, targets.rightQuat, _way);
     targets.hasLeft = true;
