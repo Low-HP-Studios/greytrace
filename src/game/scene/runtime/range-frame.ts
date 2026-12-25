@@ -115,6 +115,8 @@ export function RangeFrameDriver() {
 }
 
 type RangeFrameCallback = (state: RootState, delta: number, live: boolean) => void;
+/** Returns false when a part was not there yet: then it is asked again in the next frame. */
+type ActorFrameCallback = (state: RootState, delta: number, live: boolean) => boolean | void;
 
 /** `useFrame` for what moves on the range: not called while it stands. */
 export function useRangeFrame(callback: RangeFrameCallback) {
@@ -135,7 +137,7 @@ export function usePlayerFrame(callback: RangeFrameCallback) {
  * to move) is new, so that it does not stand there unposed. Then `live` is
  * false, and `delta` is for the pose only.
  */
-export function useActorFrame(callback: RangeFrameCallback, parts: readonly unknown[]) {
+export function useActorFrame(callback: ActorFrameCallback, parts: readonly unknown[]) {
   const posedRef = useRef(false);
   useLayoutEffect(() => {
     posedRef.current = false;
@@ -144,8 +146,8 @@ export function useActorFrame(callback: RangeFrameCallback, parts: readonly unkn
   }, parts);
   useFrame((state) => {
     if (kind === "standing" || (kind === "still" && posedRef.current)) return;
-    posedRef.current = true;
-    if (kind === "live") callback(state, deltaS, true);
-    else callback(state, FIRST_POSE_S, false);
+    const live = kind === "live";
+    posedRef.current = callback(state, live ? deltaS : FIRST_POSE_S, live) !== false;
+    if (!live && !posedRef.current) requestStillStep();
   });
 }

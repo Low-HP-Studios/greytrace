@@ -492,8 +492,9 @@ const BotActor = memo(function BotActor({
 
     if (!mixer) {
       if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1, false);
-      return;
+      return false;
     }
+    if (!live) forceTargetAnimStep(lodRef.current);
     if (ownMotion) {
       if (dead) {
         fadeRef.current?.update(delta);

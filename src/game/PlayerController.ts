@@ -1090,6 +1090,9 @@ export function usePlayerController({
     // Aiming in third person brings the eye to the sight together with the gun.
     if (adsRef.current && Math.abs(leanT) > 0.08) {
       chosenViewRef.current = 1;
+    } else if (!live && stillStep.player > 0) {
+      // Put on the range while it stands (a rebuilt canvas): no flight, he is there.
+      chosenViewRef.current = firstPersonRef.current ? 1 : 0;
     } else {
       chosenViewRef.current = THREE.MathUtils.damp(
         chosenViewRef.current,

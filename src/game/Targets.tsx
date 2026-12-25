@@ -330,7 +330,7 @@ const TargetDummy = memo(function TargetDummy({
   const debugActionRef = useRef<{ name: string; action: THREE.AnimationAction } | null>(null);
   const debugStrafeTimeRef = useRef(0);
 
-  useActorFrame((state, delta) => {
+  useActorFrame((state, delta, live) => {
     if (!active || reveal <= 0.01 || (target.disabled && !showDeathPose)) return;
     if (HITBOX_DEBUG_ENABLED) {
       // Dev hitbox checks need every frame posed, so skip the animation LOD.
@@ -340,7 +340,8 @@ const TargetDummy = memo(function TargetDummy({
     }
     const mixer = characterMixerRef.current;
     const root = groupRef.current;
-    if (!mixer || !root) return;
+    if (!mixer || !root) return false;
+    if (!live) forceTargetAnimStep(animLodRef.current);
     // eslint-disable-next-line no-restricted-syntax -- real time: only tells frames apart
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
     if (ownMotion) {
