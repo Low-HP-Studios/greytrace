@@ -13,6 +13,8 @@ export type MenuMode = {
   id: string;
   /** Short display name, set large on the home screen. */
   name: string;
+  /** The name of a place keeps its capital in a sentence. */
+  isPlace?: boolean;
   /** One sentence on what the mode trains. */
   summary: string;
   /** What the player works on, shown as tags on the mode card. */
@@ -58,6 +60,7 @@ export const MENU_MODES: readonly MenuMode[] = [
   {
     id: "saltern",
     name: "Saltern",
+    isPlace: true,
     summary: "An old salt works by the sea. Bots walk all of it: hold a lane, or hunt them.",
     focus: ["Lanes", "Tracking", "Peeks"],
     mapId: "saltern",

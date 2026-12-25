@@ -44,11 +44,12 @@ export const SALTERN_WORDS: readonly Word[] = [
       { text: String(side < 0 ? 1 : 4), at: [side * 25.4, 1.2, -10], looks: "north", height: 0.8 },
       { text: String(side < 0 ? 2 : 3), at: [side * 11.8, 1.2, -10], looks: "north", height: 0.8 },
       { text: "PUMPS", at: [side * 1.2, 4.2, 0.55], looks: side < 0 ? "west" : "east", height: 0.34 },
+      // Not on the side of the tunnel: the cover before it would cut the word in two.
+      { text: "BRINE", at: [side * 1.2, 1.62, -19], looks: side < 0 ? "west" : "east", height: 0.5 },
       { text: "TUNNEL", at: [0, 2.225, side * 5], looks: side < 0 ? "north" : "south", height: 0.2 },
     ];
   }),
   { text: "COURT", at: [0, 2.1, 25], looks: "north", height: 0.8 },
-  { text: "BRINE", at: [0, 1.62, -17.5], looks: "south", height: 0.42 },
 ];
 
 /** On the stores, beside where the teams start. */
