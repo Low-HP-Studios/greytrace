@@ -44,6 +44,7 @@ import { perfProbe } from "./runtime/perf-probe";
 import {
   DynamicResolution,
   PausedClockRebase,
+  PictureSizeRedraw,
   SceneFramePacer,
 } from "./runtime/FrameRateControl";
 import { FrameMeterDriver } from "./runtime/FrameMeterDriver";
@@ -238,6 +239,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   );
   const runtimeRef = useRef<GameplayRuntimeHandle | null>(null);
   const recoveringContextRef = useRef(false);
+  const drawNowRef = useRef<(() => void) | null>(null);
   const [runtimeAssetsReady, setRuntimeAssetsReady] = useState(false);
   // Playground sections that are off: their targets are not drawn or updated
   // (the components below) and count as disabled for the gameplay runtime,
@@ -341,7 +343,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       frameloop={paceEnabled || scenePaused ? "never" : "always"}
     >
       <SceneContextRecoveryWatcher onContextLost={handleSceneContextLost} />
-      <SceneFramePacer enabled={paceEnabled && !scenePaused} fps={paceFps} />
+      <SceneFramePacer enabled={paceEnabled && !scenePaused} fps={paceFps} drawNowRef={drawNowRef} />
       <PausedClockRebase paused={scenePaused} />
       <RangeFrameDriver />
       <SceneryClock />
@@ -477,6 +479,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       />
       <SceneBootCompiler enabled={compileReady} onReady={onBootReady} />
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
+      <PictureSizeRedraw drawNowRef={drawNowRef} />
     </Canvas>
     <PlaygroundHud keybinds={settings.keybinds} loadout={settings.loadout} />
     {INTERNAL_CONTENT ? <LabHud /> : null}
