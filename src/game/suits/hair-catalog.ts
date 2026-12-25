@@ -28,7 +28,7 @@ export const HAIR_STYLES: readonly HairStyle[] = [
   { id: "buzz", name: "Buzz", file: null, fade: [-20, -45] },
   { id: "crop", name: "Crop", file: "crop", fade: [12, -26] },
   { id: "swept", name: "Swept", file: "swept", fade: [12, -26] },
-  { id: "curls", name: "Curls", file: "curls", fade: [-6, -30] },
+  { id: "curls", name: "Curls", file: "curls", fade: [-26, -44] },
   { id: "bob", name: "Bob", file: "bob", fade: WHOLE },
   { id: "knot", name: "Knot", file: "knot", fade: WHOLE },
 ];

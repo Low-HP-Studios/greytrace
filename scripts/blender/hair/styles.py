@@ -286,13 +286,13 @@ def knot(head, rng):
     # The knot itself: strands wound over a ball.
     u = unit(np.cross(axis, [1, 0, 0]))
     v = np.cross(axis, u)
-    count, steps, ball = 42, 9, 0.0265 * head.scale
+    count, steps, ball = 42, 10, 0.0290 * head.scale
     s = np.linspace(0, 1, steps)[None]
     inner = (np.arange(count) % 2)[:, None]
-    down = np.radians(118 - np.where(inner, 104, 84) * s)
+    down = np.radians(118 - np.where(inner, 121, 98) * s)
     round_ = np.arange(count)[:, None] / count * 2 * np.pi + rng.normal(0, 0.05, (count, 1)) + rng.normal(2.0, 0.14, (count, 1)) * s
     d = (np.sin(down) * np.cos(round_))[..., None] * u + (np.sin(down) * np.sin(round_))[..., None] * v + (np.cos(down) * 0.8)[..., None] * axis
-    path = base + axis * 0.017 + d * (ball * (1 + rng.normal(0, 0.05, (count, 1)) + 0.03 * (1 - inner)))[..., None]
+    path = base + axis * 0.020 + d * (ball * (1 + rng.normal(0, 0.05, (count, 1)) + 0.03 * (1 - inner)))[..., None]
     width = 0.0165 * head.scale * rng.uniform(0.85, 1.15, count)
     locks.add(path, square(path, unit(d)), leaf(steps, width, root=0.8, power=5), 0.9)
     locks.band = (base + axis * 0.003, axis)
