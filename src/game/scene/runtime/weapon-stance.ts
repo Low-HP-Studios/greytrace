@@ -120,8 +120,8 @@ const CHARACTER_TO_CAMERA = new THREE.Quaternion().setFromAxisAngle(new THREE.Ve
 
 /**
  * Pistol held two-handed in front of the body, body metres. `aim` puts the
- * sights on the eye line, arms nearly straight; `ready` is a low ready in
- * front of the chest, muzzle down; `sprint` pulls it in and lower.
+ * sights on the eye line, arms nearly straight; `ready` holds it out before the
+ * chest; `sprint` draws it in close. The muzzle is on the aim in all of them.
  */
 const PISTOL_AIM = {
   /** Grip from the eye, along the aim: up, right ... */
@@ -136,63 +136,27 @@ const PISTOL_AIM = {
 /** Eye from the Head joint, character frame. */
 const EYE_FROM_HEAD = new THREE.Vector3(0, 0.07, 0.09);
 const PISTOL_READY = {
-  /**
-   * Grip from Spine2, character frame (+X left, +Y up, +Z forward): a low
-   * ready, arms most of the way out and the muzzle down along them, so the
-   * wrists stay straight.
-   */
-  offset: new THREE.Vector3(-0.02, -0.12, 0.36),
+  /** Grip from Spine2, in the frame of the aim (+X left, +Y up, +Z forward): high enough for straight wrists. */
+  offset: new THREE.Vector3(-0.02, 0, 0.36),
 };
-/** Sprinting: arms hanging most of the way down, muzzle low along them. */
 const PISTOL_SPRINT = {
-  offset: new THREE.Vector3(-0.04, -0.25, 0.25),
+  offset: new THREE.Vector3(-0.03, -0.05, 0.25),
 };
-/**
- * Ready and sprint carries point the muzzle along the strong arm (shoulder ->
- * grip), plus this trim, so the strong wrist is straight (the pistol clips'
- * base grip holds the metacarpals 15 degrees below the bore) ...
- */
-const CARRY_PITCH_TRIM = THREE.MathUtils.degToRad(15);
+/** How far both follow the look up and down: all the way down they would be in the belly. */
+const PISTOL_CARRY_LOOK = 0.55;
 /** Grip centre -> wrist along the forearm, roughly (metres). */
 const CARRY_WRIST_BEHIND_GRIP = 0.08;
-/** Share of the bent arm's forearm rise that lies in the gun's vertical plane (the elbow also goes out). */
-const CARRY_FOREARM_SHARE = 0.85;
-/** ... within these limits. */
-const CARRY_PITCH_MIN = THREE.MathUtils.degToRad(-70);
-const CARRY_PITCH_MAX = THREE.MathUtils.degToRad(-10);
 
 const _chestPos = new THREE.Vector3();
 const _chestQuat = new THREE.Quaternion();
 const _aimQuat = new THREE.Quaternion();
 const _pitchQuat = new THREE.Quaternion();
-const _readyPos = new THREE.Vector3();
-const _readyQuat = new THREE.Quaternion();
-const _sprintPos = new THREE.Vector3();
-const _sprintQuat = new THREE.Quaternion();
+const _carryQuat = new THREE.Quaternion();
 const _eye = new THREE.Vector3();
 const _v = new THREE.Vector3();
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 
-const _levelQuat = new THREE.Quaternion();
 const _lf = new THREE.Vector3();
-const _ll = new THREE.Vector3();
-const _lu = new THREE.Vector3();
-const _levelBasis = new THREE.Matrix4();
-
-/** The chest's character frame with its pitch taken out (forward level, sideways roll kept). */
-function levelChestFrame(chest: THREE.Quaternion, out: THREE.Quaternion) {
-  _lf.set(0, 0, 1).applyQuaternion(chest);
-  _lf.y = 0;
-  if (_lf.lengthSq() < 1e-8) return out.copy(chest);
-  _lf.normalize();
-  _ll.set(1, 0, 0).applyQuaternion(chest);
-  _ll.addScaledVector(_lf, -_ll.dot(_lf)).normalize();
-  _lu.crossVectors(_lf, _ll);
-  return out.setFromRotationMatrix(_levelBasis.makeBasis(_ll, _lu, _lf));
-}
-
-const _line = new THREE.Vector3();
-
 const _aimFrom = new THREE.Vector3();
 
 /** How far along `forward` from `start` the grip goes so the strong arm is PISTOL_AIM.extension straight. */
@@ -211,31 +175,6 @@ function aimReach(skeleton: StanceSkeleton, start: THREE.Vector3, forward: THREE
   const disc = b * b - c;
   const t = disc > 0 ? -b + Math.sqrt(disc) : fallback;
   return THREE.MathUtils.clamp(t, PISTOL_AIM.minForward * scale, PISTOL_AIM.maxForward * scale);
-}
-
-/**
- * Muzzle pitch for a carry with the grip at `grip`: along the strong forearm.
- * That is the shoulder -> wrist line, raised by the angle the bent arm's
- * forearm makes with it (the elbow hangs below the line).
- */
-function carryPitch(skeleton: StanceSkeleton, grip: THREE.Vector3, level: THREE.Quaternion, scale: number) {
-  const chain = skeleton.right;
-  if (!chain) return -0.6;
-  _line.setFromMatrixPosition(chain.upper.matrixWorld);
-  _line.subVectors(grip, _line);
-  _lf.set(0, 0, 1).applyQuaternion(level);
-  _lu.set(0, 1, 0).applyQuaternion(level);
-  const linePitch = Math.atan2(_line.dot(_lu), Math.max(_line.dot(_lf), 1e-3));
-  // Arm triangle: upper arm, forearm, and the shoulder -> wrist distance (the wrist sits behind the grip).
-  _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
-  _elbowPos.setFromMatrixPosition(chain.fore.matrixWorld);
-  _v.setFromMatrixPosition(chain.hand.matrixWorld);
-  const upper = _shoulder.distanceTo(_elbowPos);
-  const fore = _elbowPos.distanceTo(_v);
-  const reach = THREE.MathUtils.clamp(_line.length() - CARRY_WRIST_BEHIND_GRIP * scale, Math.abs(upper - fore) + 1e-3, upper + fore);
-  const raise = Math.acos(THREE.MathUtils.clamp((fore * fore + reach * reach - upper * upper) / (2 * fore * reach), -1, 1));
-  const pitch = linePitch + raise * CARRY_FOREARM_SHARE + CARRY_PITCH_TRIM;
-  return THREE.MathUtils.clamp(pitch, CARRY_PITCH_MIN, CARRY_PITCH_MAX);
 }
 
 /**
@@ -259,23 +198,15 @@ export function computePistolPose(
     _aimQuat.copy(_chestQuat).multiply(CHARACTER_TO_CAMERA);
   }
 
-  // Ready and sprint carries hang from the chest without its pitch (the clips
-  // and the aim follow tip it), keeping its turn and the lean's roll.
-  levelChestFrame(_chestQuat, _levelQuat);
-  _readyPos.copy(PISTOL_READY.offset).multiplyScalar(scale).applyQuaternion(_levelQuat).add(_chestPos);
-  _sprintPos.copy(PISTOL_SPRINT.offset).multiplyScalar(scale).applyQuaternion(_levelQuat).add(_chestPos);
-  const readyPitch = carryPitch(skeleton, _readyPos, _levelQuat, scale);
-  const sprintPitch = carryPitch(skeleton, _sprintPos, _levelQuat, scale);
-  _levelQuat.multiply(CHARACTER_TO_CAMERA);
-  _readyQuat.copy(_levelQuat)
-    .multiply(_pitchQuat.setFromAxisAngle(X_AXIS, readyPitch))
-    .multiply(CAMERA_TO_GROUP);
-  _sprintQuat.copy(_levelQuat)
-    .multiply(_pitchQuat.setFromAxisAngle(X_AXIS, sprintPitch))
-    .multiply(CAMERA_TO_GROUP);
-
-  outPosition.copy(_readyPos);
-  outQuaternion.copy(_readyQuat);
+  // Carried, it hangs from the chest and turns with the aim, less far up and down.
+  _lf.set(0, 0, -1).applyQuaternion(_aimQuat);
+  const pitch = Math.asin(THREE.MathUtils.clamp(_lf.y, -1, 1));
+  _carryQuat.copy(_aimQuat)
+    .multiply(_pitchQuat.setFromAxisAngle(X_AXIS, -pitch * (1 - PISTOL_CARRY_LOOK)))
+    .multiply(CHARACTER_TO_CAMERA);
+  outPosition.lerpVectors(PISTOL_READY.offset, PISTOL_SPRINT.offset, sprint * (1 - aim))
+    .multiplyScalar(scale).applyQuaternion(_carryQuat).add(_chestPos);
+  outQuaternion.copy(_aimQuat).multiply(CAMERA_TO_GROUP);
   if (aim > 0.001 && skeleton.head) {
     skeleton.head.getWorldPosition(_eye);
     _eye.add(_v.copy(EYE_FROM_HEAD).multiplyScalar(scale).applyQuaternion(_chestQuat));
@@ -283,11 +214,6 @@ export function computePistolPose(
     _eye.add(_v);
     _eye.addScaledVector(_lf.set(0, 0, -1).applyQuaternion(_aimQuat), aimReach(skeleton, _eye, _lf, scale));
     outPosition.lerp(_eye, aim);
-    outQuaternion.slerp(_pitchQuat.copy(_aimQuat).multiply(CAMERA_TO_GROUP), aim);
-  }
-  if (sprint > 0.001) {
-    outPosition.lerp(_sprintPos, sprint);
-    outQuaternion.slerp(_sprintQuat, sprint);
   }
   return true;
 }
@@ -418,6 +344,8 @@ function estimateForearm(chain: ArmChain, point: THREE.Vector3, behind: number, 
   return out.normalize();
 }
 const _forearmAxis = new THREE.Vector3();
+/** Share of the bent arm's forearm rise that lies in the vertical plane (the elbow also goes out). */
+const CARRY_FOREARM_SHARE = 0.85;
 
 /**
  * Support palm on the exposed left grip panel, heel against the strong hand's
@@ -1156,7 +1084,8 @@ export function fitGunToReach(
 
 // ── Third person: swing the gun about the grip into the support hand's reach ──
 
-const SWING_REACH = 0.96;
+/** Over the share the pull stops at, or a gun it has just brought within reach would still be turned off the aim. */
+const SWING_REACH = 0.985;
 const _swingAxis = new THREE.Vector3();
 const _toLeft = new THREE.Vector3();
 const _toShoulder = new THREE.Vector3();

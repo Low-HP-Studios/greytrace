@@ -11,7 +11,8 @@ import {
 } from "../scene/runtime/arm-ik";
 import { clipHandAttach, type HandAttachPose, type WeaponHandAttach } from "../scene/runtime/weapon-visuals";
 import type { GunGrip, HandGrip } from "../weapons/grips";
-import type { FootPose, HumanPose, Turn } from "./human-pose";
+import { poseFreeArm } from "./free-arms";
+import type { FootPose, GunPose, HumanPose, Turn } from "./human-pose";
 
 /**
  * Turns a HumanPose (plain numbers: where the head, hips and feet are and how
@@ -374,6 +375,9 @@ export class HumanBody {
     this.write(leg.toe, leg.foot);
   }
 
+  /** 0-1: how empty the hands are. The arms go from the gun to `pose.arms`. */
+  free = 0;
+
   /** The hold the gun needs: the pistols keep the base grip. */
   setPistol(pistol: boolean): void {
     if (this.pistol === pistol) return;
@@ -381,7 +385,7 @@ export class HumanBody {
     this.grasp = this.handAttach && clipHandAttach(this.handAttach, pistol ? "pistol" : "rifle");
   }
 
-  /** Both hands on the gun, the gun held from the right shoulder. */
+  /** Both hands on the gun, the gun held from the right shoulder; or free. */
   private applyArms(pose: HumanPose): void {
     const { gun } = pose;
     const { Spine2 } = this.spine;
@@ -398,11 +402,22 @@ export class HumanBody {
     for (let i = 0; i < this.held.length; i += 1) this.held[i].bone.quaternion.copy(this.held[i].hold);
     if (left) resetArmStretch(left);
     if (right) resetArmStretch(right);
-    if (!right || !left || !this.grasp) return;
+    const { free } = this;
+    if (!right || !left || (!this.grasp && free <= 0)) return;
 
     if (this.drawnNext) this.updateArmMatrices();
     else this.model.updateMatrixWorld(true);
     this.model.matrixWorld.decompose(_v, _modelQuat, _v2);
+    if (free < 1) this.holdGun(gun, left, right);
+    if (free <= 0) return;
+    _modelQuat.multiply(Spine2.turn);
+    poseFreeArm(left, pose.arms[0], _modelQuat, free);
+    poseFreeArm(right, pose.arms[1], _modelQuat, free);
+  }
+
+  private holdGun(gun: GunPose, left: ArmChain, right: ArmChain): void {
+    const { Spine2 } = this.spine;
+    if (!this.grasp) return;
     // Shoulder pocket -> grip, in the body frame.
     this.placeChestCentre();
     const { armScale, scale } = this;

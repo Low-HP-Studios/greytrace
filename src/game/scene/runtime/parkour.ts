@@ -43,6 +43,8 @@ const WALL_OUT = 0.06;
 const CLIMB_IN = 0.05;
 const GUN_UP_IN = 0.063;
 const GUN_UP_OUT = 0.075;
+/** ... and on the aim at once when he fires. */
+const GUN_DOWN_TO_FIRE = 0.025;
 /** A kicked wall is under the foot this long, unless the leg is out before (seconds, metres from the hip). */
 const PUSH_SECONDS = 0.13;
 const PUSH_REACH = 0.8;
@@ -77,6 +79,8 @@ const SHOULDER_OVER_TOP = 0.46;
 /** Back to the gun, and quicker when he aims or reloads (seconds). */
 const BACK_SECONDS = 0.17;
 const HURRY_BACK_SECONDS = 0.11;
+/** An empty hand goes back into the swing of a run, which may be all the way in front by then. */
+const FREE_BACK_SECONDS = 0.3;
 /** The hand that lets go goes on with the block for a moment (seconds). */
 const DRIFT_SECONDS = 0.03;
 /** A hand has at least this long for every metre of its way: at its fastest it does about 10 cm in 1/60 s. */
@@ -164,6 +168,8 @@ export class Parkour {
   private readonly wallFoot = createEased();
   private readonly away = createEased();
   private readonly gunUp = createEased();
+  /** How much of the gun is on the aim, as `gunBusy` asks (0-1). */
+  private readonly onAim = createEased();
   private view: MovementView | null = null;
   private touchUp = GUN_UP_TOUCH.long;
   private readonly at = new THREE.Vector3();
@@ -199,7 +205,7 @@ export class Parkour {
   }
 
   reset(): void {
-    for (const one of [this.tuck, this.drop, this.climb, this.wallFoot, this.away, this.gunUp]) setEased(one, 0);
+    for (const one of [this.tuck, this.drop, this.climb, this.wallFoot, this.away, this.gunUp, this.onAim]) setEased(one, 0);
     const { cue, hand } = this;
     cue.tuck = cue.drop = cue.climb = cue.wallFoot = cue.away = cue.gunUp = 0;
     hand.phase = "none";
@@ -235,7 +241,9 @@ export class Parkour {
     const pulls = over.active && over.rise < PULL_DONE ? this.edge.pull : 0;
     const touch = view.wall.touching || (view.wall.comingS >= 0 && view.wall.comingS < TOUCH_SECONDS) ? this.touchUp : 0;
     const up = Math.max(pulls, view.wall.climbing ? 1 : 0, this.facing(view.wall.nx, view.wall.nz) * touch) * (1 - gunBusy);
-    cue.gunUp = easeTowards(this.gunUp, up, up > this.gunUp.value ? GUN_UP_IN : GUN_UP_OUT, dt);
+    const seconds = up > this.gunUp.value ? GUN_UP_IN : lerp(GUN_UP_OUT, GUN_DOWN_TO_FIRE, gunBusy);
+    cue.gunUp = easeTowards(this.gunUp, up, seconds, dt);
+    easeTowards(this.onAim, gunBusy, gunBusy > this.onAim.value ? GUN_DOWN_TO_FIRE : GUN_UP_IN, dt);
     this.planHand(view, handBusy, dt);
     this.stepRight(dt);
     const moving = cue.tuck + cue.drop + cue.climb + cue.wallFoot + cue.away + cue.gunUp + this.hand.t + this.right.t;
@@ -381,15 +389,16 @@ export class Parkour {
     const up = this.cue.gunUp * (1 - aim);
     const alone = this.handShare * (1 - up) * (1 - aim);
     if (up + alone < 1e-3) return;
+    const dropped = alone * (1 - this.onAim.value);
     _way.set(0, 1, 0).applyQuaternion(view);
     gun.position.addScaledVector(_way, -GUN_CARRY.down * up - GUN_CARRY.dip * alone);
     _way.set(0, 0, 1).applyQuaternion(view);
     gun.position.addScaledVector(_way, this.backFromWall(gun, camera, length, up) * up);
-    _quat.setFromAxisAngle(_way, GUN_CARRY.roll * up - GUN_CARRY.aloneRoll * alone);
+    _quat.setFromAxisAngle(_way, GUN_CARRY.roll * up - GUN_CARRY.aloneRoll * dropped);
     gun.quaternion.premultiply(_quat);
     _way.set(1, 0, 0).applyQuaternion(view);
     gun.position.addScaledVector(_way, GUN_CARRY.right * up);
-    _quat.setFromAxisAngle(_way, GUN_CARRY.tilt * up - GUN_CARRY.aloneTilt * alone);
+    _quat.setFromAxisAngle(_way, GUN_CARRY.tilt * up - GUN_CARRY.aloneTilt * dropped);
     gun.quaternion.premultiply(_quat);
   }
 
@@ -530,7 +539,8 @@ export class Parkour {
       targets.leftQuat.copy(_quat);
     }
     if (hand.phase === "back" && hand.t === 1) {
-      hand.seconds = Math.max(hand.seconds, targets.leftWrist.distanceTo(_plant) * HAND_PACE * 1.2);
+      const least = this.armsFree ? FREE_BACK_SECONDS * hand.from : 0;
+      hand.seconds = Math.max(hand.seconds, least, targets.leftWrist.distanceTo(_plant) * HAND_PACE * 1.2);
     }
     const bow = hand.phase === "reach" ? Math.sin(Math.PI * gone) : 0;
     targets.leftWrist.lerp(_plant, share);
@@ -640,32 +650,35 @@ export class Parkour {
   // ── Empty hands ──
 
   /**
-   * With nothing in the hands there is no gun to solve the arms to: a runner's arms, the
-   * left one on the edge as above, both when he pulls himself up. `share`: how much of the
-   * arms is not still the pose from before the move (0-1).
+   * With nothing in the hands the body motion has the arms; this takes the left hand to the
+   * edge as above, and both when he pulls himself up. The arms' matrices have to be current.
    */
-  placeFreeArms(skeleton: StanceSkeleton, targets: GunHandTargets, scale: number, share: number): void {
+  placeFreeArms(skeleton: StanceSkeleton, targets: GunHandTargets, scale: number): void {
     const { left, right } = skeleton;
     if (!left || !right || !this.view) return;
-    this.freeArm(left, 1, targets.leftWrist, targets.leftQuat);
-    this.freeArm(right, -1, targets.rightWrist, targets.rightQuat);
+    left.hand.matrixWorld.decompose(targets.leftWrist, targets.leftQuat, _way);
+    right.hand.matrixWorld.decompose(targets.rightWrist, targets.rightQuat, _way);
     targets.hasLeft = true;
+    this.armsFree = true;
     this.placeLeftHand(skeleton, targets, scale);
     this.placeRightHand(right, targets, scale);
-    this.toWorldWay(0.5, -0.75, -0.45, _pole);
-    solveArmIK(left, targets.leftWrist, targets.leftQuat, _pole, share, 0);
-    this.toWorldWay(-0.5, -0.75, -0.45, _pole);
-    solveArmIK(right, targets.rightWrist, targets.rightQuat, _pole, share, 0);
+    if (this.handShare > 0) {
+      this.toWorldWay(0.5, -0.75, -0.45, _pole);
+      solveArmIK(left, targets.leftWrist, targets.leftQuat, _pole, 1, 1 - this.handShare);
+    }
+    if (this.right.t > 0) {
+      this.toWorldWay(-0.5, -0.75, -0.45, _pole);
+      solveArmIK(right, targets.rightWrist, targets.rightQuat, _pole, 1, 1 - smoothstep(this.right.t));
+    }
   }
 
   /**
    * After the arms are solved, to `held`: a gun, or null for the free arms above. When that
-   * changes in the middle of a move, both hands go there from where they were. (On the
-   * ground PlayerMotion's hand-over does that.) First person, they are seen from `eye`, and
+   * changes, both hands go there from where they were. First person, they are seen from `eye`, and
    * the shoulders turn to a gun at once; from outside they stay with the shoulders (null).
    */
   keepHands(skeleton: StanceSkeleton, held: object | null, eye: THREE.Vector3 | null): void {
-    const swapped = this.wasSolved && held !== this.held && this.active;
+    const swapped = this.wasSolved && held !== this.held;
     this.held = held;
     this.solved = true;
     // (On the edge the left one stays where it is, whatever the other holds.)
@@ -720,7 +733,6 @@ export class Parkour {
   private placeRightHand(chain: ArmChain, targets: GunHandTargets, scale: number): void {
     const { hand, right, edge } = this;
     const { rightWrist, rightQuat } = targets;
-    this.armsFree = true;
     _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
     const pulls = (hand.phase === "hold" || (hand.phase === "reach" && this.reaching)) && edge.pull > 0;
     if (right.phase === "none") {
@@ -730,7 +742,7 @@ export class Parkour {
       this.rightPull = edge.pull;
       this.toBody(rightWrist, _shoulder, right.left);
     } else if (right.phase !== "back" && !pulls) {
-      this.letGo(right, smoothstep(right.t) * this.rightPull, BACK_SECONDS);
+      this.letGo(right, smoothstep(right.t) * this.rightPull, FREE_BACK_SECONDS);
     }
     if (right.t === 0) return;
     const share = smoothstep(right.t);
@@ -751,16 +763,6 @@ export class Parkour {
     this.toBody(rightWrist, _shoulder, right.left);
     if (this.dt > 0) right.leftSpeed.subVectors(right.left, _way).divideScalar(this.dt);
     right.leftQuat.copy(this.unturned(rightQuat));
-  }
-
-  /** A loose fist in front of the ribs. */
-  private freeArm(chain: ArmChain, side: 1 | -1, wrist: THREE.Vector3, quat: THREE.Quaternion): void {
-    _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
-    this.toWorldWay(side * 0.04, -0.24, 0.27, wrist);
-    wrist.add(_shoulder);
-    this.toWorldWay(-side * 0.25, 0.35, 0.9, _d);
-    this.toWorldWay(-side, 0, -0.25, _n);
-    palmQuaternion(chain, _d.normalize(), _n.normalize(), quat);
   }
 
   // ── World and body frame ──
