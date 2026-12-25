@@ -202,7 +202,7 @@ export class ViewChange {
       }
       const roll = forearmTurn(chain);
       const off = wrapAngle(roll - elbow.roll);
-      if (Math.abs(off) < HALF_TURN) elbow.side = Math.sign(off);
+      if (Math.abs(off) < HALF_TURN) elbow.side = Math.sign(off) || elbow.side;
       if (Math.abs(off) > most) {
         elbow.roll = wrapAngle(elbow.roll + elbow.side * most);
         turnForearm(chain, wrapAngle(elbow.roll - roll));

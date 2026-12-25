@@ -242,6 +242,27 @@ describe("the arms when a gun is put away or drawn, without V", () => {
     }
   });
 
+  test("a forearm that has stood quite still sets off at once, however far it has to turn", () => {
+    for (const roll of [2.6, 3.1, -2.6]) {
+      const skeleton = createSkeleton();
+      const { right } = skeleton;
+      const change = new ViewChange();
+      const group = new THREE.Object3D();
+      const fore = new THREE.Quaternion();
+      const was = new THREE.Quaternion();
+      for (let i = 0; i < 40; i += 1) {
+        solveArmIK(right, goal, quat, new THREE.Vector3(0, -1, 0.2), 1);
+        if (i >= 10) turnForearm(right, roll);
+        change.step(group, GUN, true, new THREE.Vector3(), 0, 0, 1 / 60);
+        change.keepElbows(skeleton, 0, 1 / 60, true);
+        right.fore.getWorldQuaternion(fore);
+        const turned = fore.angleTo(was);
+        if (i === 10) assert.ok(Math.abs(turned - 10 / 60) < 1e-3, `${roll}: ${turned} rad in the first frame`);
+        was.copy(fore);
+      }
+    }
+  });
+
   test("while a gun is on its way they follow too, and an arm that stays is left exactly alone", () => {
     const skeleton = createSkeleton();
     const { right } = skeleton;
