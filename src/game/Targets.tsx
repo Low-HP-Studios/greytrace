@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { gameNow } from "./game-clock";
-import { type TargetStore, useTargets } from "./targets/target-store";
+import { type TargetStore, useTargetCast, useTargets } from "./targets/target-store";
 import type { CharacterMotion, TargetColor, TargetState } from "./types";
 import { type CharacterModelOverride } from "./scene/CharacterModel";
 import { useCharacterReadiness, useSkeletonRelease } from "./scene/use-character-readiness";
@@ -470,6 +470,7 @@ export function Targets({
   active = true,
 }: TargetsProps) {
   const targets = useTargets(store);
+  const cast = useTargetCast(store);
   useRangeFrame(() => store.step(gameNow()));
   const characterAsset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride);
   // For the bots too: they wear the same body and suit.
@@ -506,7 +507,7 @@ export function Targets({
           characterAsset={characterAsset}
           visualRegistryRef={visualRegistryRef}
           motion={motion}
-          active={active}
+          active={active && (!cast || cast.ids.has(target.id))}
         />
       ))}
     </group>
