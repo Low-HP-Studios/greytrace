@@ -58,8 +58,8 @@ Originally started as an FPS prototype, converted to TPS for visible character f
 2. TPS camera position calculated (orbit behind player + shoulder offset + ADS interpolation)
 3. Weapon system advances fire timer if trigger is held
 4. Shot direction from `camera.getWorldDirection()` (crosshair aim)
-5. Hitscan raycasts against target hit spheres and available world blockers, then applies HP damage
-6. Tracer origin computed from character weapon position toward hit point
+5. The shot becomes a bullet (`scene/runtime/bullets.ts`) that flies a straight line at the speed of its gun's family; it is tested against pose-following hitboxes and the map, and the damage counts when it lands
+6. The trail starts at the drawn muzzle and shows the bullet on its way
 7. Target state mutates (HP reduction, hit flash, disable at 0 HP, respawn timer)
 8. Audio manager plays gunshot/hit/footsteps
 9. Player character model position/rotation synced to controller state
@@ -85,7 +85,7 @@ Originally started as an FPS prototype, converted to TPS for visible character f
 
 - Custom 2D XZ circle-vs-AABB collision for player locomotion
 - Asymmetric gravity on Y axis (lighter rise, floaty peak, faster fall)
-- Hitscan uses lightweight authored blockers when available instead of mesh-derived collision
+- Bullets use lightweight authored blockers when available instead of mesh-derived collision
 
 ### Why this approach
 
