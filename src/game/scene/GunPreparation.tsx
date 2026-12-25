@@ -9,7 +9,8 @@ import {
   type WeaponId,
   type WeaponLoadout,
 } from "../weapons/catalog";
-import { DEFAULT_FINISH_ID } from "../weapons/finishes/catalog";
+import { getGunLook } from "../weapons/collections";
+import { DEFAULT_FINISH_ID, type FinishId } from "../weapons/finishes/catalog";
 import { getFinishDetailTexture } from "../weapons/finishes/detail-texture";
 import { compileAhead, compileGun, copyUnseenSights, uploadOnce, uploadTextures, whenIdle } from "./gun-readiness";
 import { type LoadedGun, loadGun } from "./WeaponModels";
@@ -54,12 +55,18 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
     let cancelled = false;
     const queue: THREE.Object3D[] = [];
     toDraw.current = queue;
-    const isCarried = (id: WeaponId) =>
-      id === loadoutRef.current.primary || id === loadoutRef.current.sidearm;
+    const isCarried = ({ id, look }: LoadedGun) =>
+      (id === loadoutRef.current.primary || id === loadoutRef.current.sidearm) &&
+      look === getGunLook(id, getLoadoutFinish(loadoutRef.current, id));
+    // Every gun as it is, and in its collection if he has given it one.
+    const wanted: [WeaponId, FinishId][] = PREPARATION_ORDER.flatMap((id) => {
+      const finish = getLoadoutFinish(loadoutRef.current, id);
+      return [[id, DEFAULT_FINISH_ID], ...(getGunLook(id, finish) ? [[id, finish]] : [])] as [WeaponId, FinishId][];
+    });
 
     /** The two in the loadout are in the picture already, with the sight they wear. */
     const drawOnce = (gun: LoadedGun) => {
-      if (!isCarried(gun.id)) queue.push(gun.hand, gun.back);
+      if (!isCarried(gun)) queue.push(gun.hand, gun.back);
       const unseen = copyUnseenSights(gun);
       if (unseen) queue.push(unseen);
     };
@@ -68,10 +75,10 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
       // Drawn in code, in about 30 ms: here it holds up nothing but the menu.
       uploadOnce(gl, getFinishDetailTexture());
       const guns: { gun: LoadedGun; compiled: Promise<void> | null }[] = [];
-      for (const id of PREPARATION_ORDER) {
+      for (const [id, look] of wanted) {
         await whenIdle();
         if (cancelled) return;
-        const gun = await loadGun(id);
+        const gun = await loadGun(id, look);
         if (cancelled) return;
         // Shaders take longest but run by themselves: all start before the first texture.
         if (gun) guns.push({ gun, compiled: playing ? compileGun({ gl, camera, scene }, gun, whenIdle) : null });
@@ -87,6 +94,7 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
         await whenIdle();
         if (cancelled) return;
         const finish = getLoadoutFinish(loadoutRef.current, gun.id);
+        if (gun.look !== getGunLook(gun.id, finish)) continue;
         await gun.finish.wear(
           finish,
           [gun.hand, gun.back],

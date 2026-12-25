@@ -1,5 +1,6 @@
 import { loadAudioBuffer } from './AssetLoader';
 import { GunSoundPlayer, type ReloadCue } from './audio/gun-sounds';
+import type { LookCue } from './weapons/collections';
 import {
   DEFAULT_KILL_SOUND, hasKillFiles, type KillSoundId, KillRun, KillSoundBank, KillVoice, playClassicKill,
 } from './audio/kill-sounds';
@@ -181,7 +182,7 @@ export class AudioManager {
   private gunSounds: GunSoundPlayer | null = null;
   /** Sand and shallow-water steps (beach), made with the context. */
   private surfaceSteps: SurfaceStepPlayer | null = null;
-  private wantedGunSounds: WeaponId[] = [];
+  private wantedGunSounds: (readonly [WeaponId, string | null])[] = [];
   private buffers: LoadedBuffers = {
     rifleShot: null,
     sniperShot: null,
@@ -598,15 +599,18 @@ export class AudioManager {
   /**
    * Loads the sound sets of these guns (the loadout) in the background. Safe
    * before the first user gesture: decoding works on a suspended context.
+   * `lookDirs`: for each gun the sounds of the collection it wears, or null.
    */
-  preloadGunSounds(ids: readonly WeaponId[]) {
-    this.wantedGunSounds = [...ids];
+  preloadGunSounds(ids: readonly WeaponId[], lookDirs: readonly (string | null)[] = []) {
+    this.wantedGunSounds = ids.map((id, index) => [id, lookDirs[index] ?? null] as const);
     this.ensureContext();
-    if (!this.gunSounds) {
-      return;
-    }
-    for (const id of ids) {
-      void this.gunSounds.preload(id);
+    this.loadWantedGunSounds();
+  }
+
+  private loadWantedGunSounds() {
+    for (const [id, dir] of this.wantedGunSounds) {
+      this.gunSounds?.setLook(id, dir);
+      void this.gunSounds?.preload(id);
     }
   }
 
@@ -666,7 +670,7 @@ export class AudioManager {
    * nothing when the gun's family has no file for the cue or its set is not
    * loaded yet (that starts the load).
    */
-  playReloadCue(id: WeaponId, cue: ReloadCue, gain = 1, rate = 1) {
+  playReloadCue(id: WeaponId, cue: ReloadCue | LookCue, gain = 1, rate = 1) {
     if (!this.context || !this.hold?.canPlay || !this.gunSounds) {
       return;
     }
@@ -1275,9 +1279,7 @@ export class AudioManager {
     this.whiteNoiseBuffer = createWhiteNoiseBuffer(this.context, 0.2);
     this.gunSounds = new GunSoundPlayer(this.context, this.gunGain);
     this.surfaceSteps = new SurfaceStepPlayer(this.context, this.footstepGain!);
-    for (const id of this.wantedGunSounds) {
-      void this.gunSounds.preload(id);
-    }
+    this.loadWantedGunSounds();
     return this.context;
   }
 

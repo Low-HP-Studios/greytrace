@@ -70,6 +70,7 @@ import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
 import { type ForcedPlan, isReload, ReloadChoreographer, standingParts, type StrokeInput } from "../weapons/reload-choreography";
 import { getPlan } from "../weapons/reloads";
+import { getGunLook } from "../weapons/collections";
 import { GunInspect, type InspectSituation } from "../weapons/inspect";
 import { DrawnGun } from "./runtime/drawn-gun";
 import { muzzleWithoutInspect } from "./runtime/inspect-shot";
@@ -174,7 +175,7 @@ import { StanceTracker } from "../hud/stance";
 import { TARGET_RULES } from "../target-health";
 import { ADS_READY_T } from "../weapons/ads";
 import type { SuitChoice } from "../suits/catalog";
-import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
+import { getLoadoutFinish, getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight, getSightView } from "../weapons/sight-choice";
 import {
   type FirstPersonBody,
@@ -522,6 +523,7 @@ export const GameplayRuntime = forwardRef<
       frame: choreographer.frame,
       weapon: weaponRef.current,
       getPlan,
+      look: () => choreographer.look,
       show: (forced: ForcedPlan | null) => {
         choreographer.forced = forced;
       },
@@ -819,6 +821,7 @@ export const GameplayRuntime = forwardRef<
             id: gun.id,
             inHand: gun.hand.visible,
             finish: gun.finish.probe(gun.hand),
+            look: gun.lookMotion?.probe() ?? null,
             ...Object.fromEntries(Object.entries(moving).map(([name, part]) =>
               [name, part ? probeLocal(part.node) : "none"]
             )),
@@ -982,9 +985,11 @@ export const GameplayRuntime = forwardRef<
   }, [kept]);
 
   // Each gun's own sounds: load the loadout's two sets in the background.
+  const primarySounds = getGunLook(loadout.primary, getLoadoutFinish(loadout, loadout.primary))?.sounds ?? null;
+  const sidearmSounds = getGunLook(loadout.sidearm, getLoadoutFinish(loadout, loadout.sidearm))?.sounds ?? null;
   useEffect(() => {
-    audioRef.current.preloadGunSounds([loadout.primary, loadout.sidearm]);
-  }, [loadout.primary, loadout.sidearm]);
+    audioRef.current.preloadGunSounds([loadout.primary, loadout.sidearm], [primarySounds, sidearmSounds]);
+  }, [loadout.primary, loadout.sidearm, primarySounds, sidearmSounds]);
 
   useEffect(() => {
     movementSettingsRef.current = movement;
@@ -2460,10 +2465,12 @@ export const GameplayRuntime = forwardRef<
         !switchState.active && weapon.getRaisedSlot() === stanceSlot
       ? displayedGun.id
       : null;
+    _inspectSituation.look = displayedGun?.look;
     _inspectSituation.ready = !weapon.getFireState(nowMs).blocked;
     _inspectSituation.busy = (live && !acceptsGameInput(getSession())) || fireInputHeld || sprinting || !grounded ||
       controller.getAdsLerp() > 0 || slideState.active || movementAction.kind !== "none";
     const inspect = inspectRef.current.step(_inspectSituation, nowMs);
+    reloadChoreoRef.current.look = displayedGun?.look ?? null;
     const reloadFrame = reloadChoreoRef.current.update(
       displayedGun &&
         weaponReload.weaponId === displayedGun.id &&
@@ -2571,6 +2578,13 @@ export const GameplayRuntime = forwardRef<
       displayedGun && stanceSlot ? standingParts(displayedGun.id, weapon.getNeed(stanceSlot)) : null,
       weapon.getBoltElapsedMs(nowMs),
     );
+    // The plates and the light of a collection.
+    if (displayedGun?.lookMotion) {
+      const { id, lookMotion } = displayedGun;
+      const { magAmmo } = postUpdateLoadout[stanceSlot ?? "slotA"];
+      lookMotion.step(nowMs, reloadFrame, Math.min(1, magAmmo / getWeapon(id).magazine), shots.length > 0, controller.getAdsLerp());
+      if (lookMotion.cue) audio.playReloadCue(id, lookMotion.cue);
+    }
 
     // A shot ends an inspect and leaves from where the muzzle would be without it.
     const inspectShot = shots.length > 0 && reloadFrame.active && reloadFrame.kind === "inspect" && !!characterMuzzleRef.current;
