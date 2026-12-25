@@ -62,5 +62,5 @@ export const BINDING_ROWS: BindingDefinition[] = [
   { key: "unarm", label: "Empty hands, second key", hint: "Does the same" },
   { key: "reload", label: "Reload", hint: "Starts by itself when the gun is empty" },
   { key: "inspect", label: "Inspect gun", hint: "Look at it from all sides; you can shoot at any time" },
-  { key: "reset", label: "Reset targets", hint: "All targets stand again with full health" },
+  { key: "reset", label: "Reset targets", hint: "All targets stand again with full health. In a challenge: start over" },
 ];
