@@ -6,6 +6,7 @@
  * "In development" and cannot be picked. Mark a mode `internal` to list it
  * only on the dev server or with `?internal` in the URL.
  */
+import { INTERNAL_CONTENT, MOVEMENT_MAP_OPEN } from "../internal";
 import type { MapId } from "../types";
 
 export type MenuMode = {
@@ -47,25 +48,18 @@ export const MENU_MODES: readonly MenuMode[] = [
   },
   {
     id: "movement-lab",
-    name: "Movement lab",
-    summary: "Stations that teach one move each, from the first sprint to the wall bounce, and a course against the clock.",
+    name: "Movement",
+    summary: "Eighteen stations that teach one move each, and a course against the clock.",
     focus: ["Slides", "Bounces", "Timed run"],
     mapId: "lab",
-    // For testing, not for the live site: dev server or ?internal only.
-    internal: true,
+    // Listed for everybody once the switch in internal.ts says so.
+    internal: !MOVEMENT_MAP_OPEN,
   },
 ];
 
-function showInternalModes(): boolean {
-  if (import.meta.env.DEV) return true;
-  if (typeof window === "undefined") return false;
-  return new URLSearchParams(window.location.search).has("internal");
-}
-
 /** The modes the menu lists: every mode, less `internal` ones on the live site. */
 export function getListedMenuModes(): readonly MenuMode[] {
-  const showInternal = showInternalModes();
-  return MENU_MODES.filter((mode) => showInternal || !mode.internal);
+  return MENU_MODES.filter((mode) => INTERNAL_CONTENT || !mode.internal);
 }
 
 export function isModePlayable(mode: MenuMode): mode is MenuMode & { mapId: MapId } {

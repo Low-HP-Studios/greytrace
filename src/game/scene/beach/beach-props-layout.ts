@@ -128,7 +128,7 @@ export function placeRocks(land: Land): RockPlacement[] {
 export function placeBuoys(land: Land): Array<[number, number]> {
   const buoys: Array<[number, number]> = [];
   for (const x of [land.maxX + 34, land.minX - 34]) {
-    for (let i = 0, z = land.minZ + 8; i < 10 && z < land.duneZ; i++, z += 16) buoys.push([x, z]);
+    for (let i = 0; i < 10; i++) buoys.push([x, land.minZ + 8 + i * 16]);
   }
   return buoys;
 }

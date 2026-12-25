@@ -246,8 +246,8 @@ test("toes that catch an edge on the way up do not cost the jump its speed", () 
   assert.ok(caught > 0);
 });
 
-test("a jump off a block of the range falls as it should", () => {
-  const map = PRACTICE_MAPS.range;
+test("a jump off a block of the movement map falls as it should", () => {
+  const map = PRACTICE_MAPS.lab;
   const world = createMoveWorld({ ...map, bounds: map.playerBounds ?? map.worldBounds });
   const yaw = (4.56 * 180) / Math.PI;
   for (let jump = 0.2; jump < 0.5; jump += 0.01) {
@@ -379,7 +379,7 @@ test("random play keeps the rules at both ends of every slider of the tuning men
 test("random play on the game's own range never breaks a rule", () => {
   const map = PRACTICE_MAPS.range;
   const world = createMoveWorld({ ...map, bounds: map.playerBounds ?? map.worldBounds });
-  assert.ok(playAtRandom(world, 400, (random) => ({ x: -45 + random() * 90, z: -70 + random() * 140 })) > 300);
+  assert.ok(playAtRandom(world, 400, (random) => ({ x: -45 + random() * 90, z: -70 + random() * 80 })) > 300);
 });
 
 // ---- 25 December: the turn in the air, the throw off a ledge, speed in turns ----

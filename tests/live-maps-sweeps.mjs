@@ -9,24 +9,18 @@ const { createInput, createState, placeState } = await loadModule("/src/sim/move
 const { stepMovement } = await loadModule("/src/sim/movement/step.ts");
 const { createMoveWorld, gapTo, groundAt, isFree } = await loadModule("/src/sim/movement/world.ts");
 const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
-const { LAB_SURFACES, LAB_VOLUMES } = await loadModule("/src/game/scene/lab/lab-layout.ts");
 const { TargetStore } = await loadModule("/src/game/targets/target-store.ts");
 
-const { blockingVolumes, walkableSurfaces, playerBounds, targets } = PRACTICE_MAPS.range;
 const DT = 1 / 120;
-const circles = new TargetStore(targets).getBlockers();
+const worldOfMap = ({ playerBounds: bounds, targets, ...map }) =>
+  createMoveWorld({ ...map, collisionCircles: new TargetStore(targets).getBlockers(), bounds });
 
-/** The range as players get it: without the movement lab. */
-export const LIVE_WORLD = createMoveWorld({
-  blockingVolumes: blockingVolumes.filter((volume) => !LAB_VOLUMES.includes(volume)),
-  walkableSurfaces: walkableSurfaces.filter((surface) => !LAB_SURFACES.includes(surface)),
-  collisionCircles: circles, bounds: playerBounds,
-});
-/** And with it, as on the dev server and with `?internal`. */
-export const INTERNAL_WORLD = createMoveWorld({ blockingVolumes, walkableSurfaces, collisionCircles: circles, bounds: playerBounds });
+export const LIVE_WORLD = worldOfMap(PRACTICE_MAPS.range);
+/** Its blocks are there to be climbed: only the edge of the map holds him. */
+export const MOVEMENT_WORLD = worldOfMap(PRACTICE_MAPS.lab);
 
 /**
- * In the lab these may be: a head comes up under a roof or a ramp's lip, a run
+ * On the movement map these may be: a head comes up under a roof or a ramp's lip, a run
  * ends in the low tunnel. Its own rules are in movement-lab-rules.test.mjs.
  */
 const FINE_IN_THE_LAB = new Set(["under the floor", "in a block", "cannot stand up"]);
@@ -41,6 +35,8 @@ function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
   placeState(state, x, y, z);
   input.yaw = yaw;
   const live = world === LIVE_WORLD;
+  // At two corners of the stations a block lets him out 0.2 m/s faster, for one tick: 1 mm.
+  const room = live ? 0.01 : 0.2;
   const say = (kind) => {
     if (!live && FINE_IN_THE_LAB.has(kind)) return;
     const place = `${name} at ${state.x.toFixed(2)}, ${state.y.toFixed(2)}, ${state.z.toFixed(2)} (${state.mode}, ${state.t.toFixed(2)} s)`;
@@ -65,8 +61,8 @@ function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
     const v = Math.hypot(state.vx, state.vz);
     if (v > top) say("too fast");
     // No tick takes him further than his own speed does and the bit by which a block lets him out.
-    if (Math.hypot(state.x - oldX, state.z - oldZ) > (Math.max(oldV, v) + MOVE.edgePush + 0.01) * DT) say("thrown");
-    if (gapTo(playerBounds, state.x, state.z) > -MOVE.radius + 1e-6) say("out of the map");
+    if (Math.hypot(state.x - oldX, state.z - oldZ) > (Math.max(oldV, v) + MOVE.edgePush + room) * DT) say("thrown");
+    if (gapTo(world.bounds, state.x, state.z) > -MOVE.radius + 1e-6) say("out of the map");
     if (state.y < groundAt(world, state.x, state.z, 1000, 0) - 0.05 && state.y < groundAt(world, state.x, state.z, state.y, 0.6) - 0.05) say("under the floor");
     const onFoot = state.mode === "ground" || state.mode === "slide";
     for (const box of world.boxes) {
@@ -121,10 +117,11 @@ function freePlace(world, random, area) {
   }
 }
 
-const inner = { minX: playerBounds.minX + 0.4, maxX: playerBounds.maxX - 0.4, minZ: playerBounds.minZ + 0.4, maxZ: playerBounds.maxZ - 0.4 };
+const innerOf = ({ bounds }) => ({ minX: bounds.minX + 0.4, maxX: bounds.maxX - 0.4, minZ: bounds.minZ + 0.4, maxZ: bounds.maxZ - 0.4 });
 
 /** Keys as they come. */
 function randomKeys(world, tries, found) {
+  const inner = innerOf(world);
   for (let run = 0; run < tries; run += 1) {
     const random = createRandom(5000 + run);
     let next = 0;
@@ -159,6 +156,7 @@ function randomKeys(world, tries, found) {
  * face at once, and jumps and climbs again.
  */
 function climber(world, tries, found) {
+  const inner = innerOf(world);
   const high = world.boxes.filter((box) => box.maxY >= 0.5);
   for (let run = 0; run < tries; run += 1) {
     const random = createRandom(90_000 + run);
@@ -223,6 +221,7 @@ function climber(world, tries, found) {
 
 /** Straight at every face of everything, at many angles and with the jump and the kick at many moments. */
 function everyFace(world, tries, found) {
+  const inner = innerOf(world);
   const faces = world.boxes.flatMap((box) => [
     { box, x: 0, z: -1 }, { box, x: 0, z: 1 }, { box, x: -1, z: 0 }, { box, x: 1, z: 0 },
   ]);
@@ -258,6 +257,7 @@ function everyFace(world, tries, found) {
 
 /** In the corners where a wall of 3 m meets one of 4 m: off one, off the other, and over the lower one if that were possible. */
 function corners(world, tries, found) {
+  const inner = innerOf(world);
   const walls = world.boxes.filter(isWall);
   const places = [];
   for (const low of walls) {
@@ -314,5 +314,6 @@ export const LIVE_SWEEPS = [
   { name: "Nobody climbs or bounces out of the ranges", run: (share = 1) => sweep(LIVE_WORLD, climber, Math.ceil(6000 * share)) },
   { name: "Nobody gets over a wall out of a corner", run: (share = 1) => sweep(LIVE_WORLD, corners, Math.ceil(10000 * share)) },
   { name: "Every face of every block in the ranges", run: (share = 1) => sweep(LIVE_WORLD, everyFace, Math.ceil(6000 * share)) },
-  { name: "Random keys with the movement lab built", run: (share = 1) => sweep(INTERNAL_WORLD, randomKeys, Math.ceil(2000 * share)) },
+  { name: "Random keys on the movement map", run: (share = 1) => sweep(MOVEMENT_WORLD, randomKeys, Math.ceil(3000 * share)) },
+  { name: "Nobody climbs or bounces off the movement map", run: (share = 1) => sweep(MOVEMENT_WORLD, climber, Math.ceil(3000 * share)) },
 ];

@@ -1,6 +1,6 @@
 @import './hud-base.css';
 
-/* The movement lab's readout and the clock of its course (LabHud.tsx). */
+/* The readout of the movement map and the clock of its course (LabHud.tsx). */
 .lab-hud {
   position: fixed;
   inset: 0;
@@ -58,6 +58,26 @@
 .lab-readout dd.lab-readout__note {
   color: var(--gt-steel-2);
   font-weight: 500;
+}
+
+.lab-readout__move {
+  grid-column: 2 / -1;
+}
+
+.lab-readout__move .lab-readout__note {
+  margin-left: 0.6em;
+  color: var(--gt-steel-2);
+  font-weight: 500;
+}
+
+.lab-goals {
+  display: flex;
+  gap: 0.6em;
+}
+
+.lab-goals .is-reached {
+  color: #7ef0b0;
+  font-weight: 700;
 }
 
 .lab-clock {

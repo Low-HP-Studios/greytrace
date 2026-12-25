@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
-import { LIVE_SWEEPS, LIVE_WORLD } from "./live-maps-sweeps.mjs";
+import { LIVE_SWEEPS, LIVE_WORLD, MOVEMENT_WORLD } from "./live-maps-sweeps.mjs";
 import { at, worldOf } from "./movement-lab-sweeps.mjs";
 
 const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
@@ -24,10 +24,11 @@ for (const { name, run } of LIVE_SWEEPS) {
 }
 
 test("every spawn is free ground, and he can run, slide and jump off it", () => {
-  for (const id of ["range", "bots", "drones"]) {
+  for (const id of ["range", "bots", "drones", "lab"]) {
+    const world = id === "lab" ? MOVEMENT_WORLD : LIVE_WORLD;
     const { position: [x, y, z] } = PRACTICE_MAPS[id].playerSpawn;
-    assert.ok(Math.abs(groundAt(LIVE_WORLD, x, z, y, 0.1) - y) < 1e-6 && isFree(LIVE_WORLD, x, z, y, MOVE.stand, -1), id);
-    const { rows, events } = play(LIVE_WORLD, {
+    assert.ok(Math.abs(groundAt(world, x, z, y, 0.1) - y) < 1e-6 && isFree(world, x, z, y, MOVE.stand, -1), id);
+    const { rows, events } = play(world, {
       start: { x, y, z, yaw: 0 }, maxS: 2.2, drive: (_, t) => ({ ...RUN, crouch: t > 1.2, jump: t > 1.6 && t < 1.7 }),
     });
     assert.ok(z - last(rows).z > 12, `${id}: ${z - last(rows).z} m`);
@@ -35,16 +36,16 @@ test("every spawn is free ground, and he can run, slide and jump off it", () => 
   }
 });
 
-test("out to sea he wades until the edge of the map, and gets back", () => {
-  const { bounds } = LIVE_WORLD;
+for (const [name, world] of [["range", LIVE_WORLD], ["movement map", MOVEMENT_WORLD]]) test(`out to sea he wades until the edge of the ${name}, and gets back`, () => {
+  const { bounds } = world;
   const middle = { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
   let wet = 0;
   for (let x = bounds.minX + 1; x < bounds.maxX; x += 7) {
     for (const z of [bounds.minZ + 0.6, bounds.maxZ - 0.6]) {
-      const y = groundAt(LIVE_WORLD, x, z, 0, 0);
-      if (y === -Infinity || !isFree(LIVE_WORLD, x, z, y, MOVE.stand, -1)) continue;
+      const y = groundAt(world, x, z, 0, 0);
+      if (y === -Infinity || !isFree(world, x, z, y, MOVE.stand, -1)) continue;
       const away = z < middle.z ? 0 : 180;
-      const { rows, events } = play(LIVE_WORLD, {
+      const { rows, events } = play(world, {
         start: { x, y, z, yaw: 0 }, maxS: 5, drive: (_, t) => ({ ...RUN, yaw: t < 2 ? away : away + 180, jump: Math.floor(t * 2) % 2 === 0 }),
       });
       assert.equal(findEvent({ rows, events }, "fellOut"), undefined, `${x}, ${z}`);

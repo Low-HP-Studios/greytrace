@@ -165,6 +165,7 @@ import {
   restoreSpine,
   type SpineChain,
 } from "./runtime/spine-pose";
+import { collectBulletHittables } from "./runtime/ballistics";
 import { Gunfire } from "./runtime/gunfire";
 import { footstepSurfaceAt } from "./beach/beach-layout";
 import { publishSpread } from "../hud/spread-readout";
@@ -2821,16 +2822,7 @@ export const GameplayRuntime = forwardRef<
     }
     const debugShots = takeHitboxDebugShots();
     if ((shots.length > 0 || debugShots) && bulletHittableMeshesDirtyRef.current) {
-      const meshes: THREE.Object3D[] = [];
-      scene.traverse((child) => {
-        if (
-          (child as THREE.Mesh).isMesh &&
-          child.userData?.bulletHittable === true
-        ) {
-          meshes.push(child);
-        }
-      });
-      bulletHittableMeshesRef.current = meshes;
+      bulletHittableMeshesRef.current = collectBulletHittables(scene);
       bulletHittableMeshesDirtyRef.current = false;
     }
 

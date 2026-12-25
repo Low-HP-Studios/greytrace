@@ -66,7 +66,9 @@ describe("what the map is built of", () => {
   });
 
   test("every block and ramp of the maps looks outward, and a ramp is made of what its block is", () => {
-    const { blockingVolumes, walkableSurfaces } = PRACTICE_MAPS.lab;
+    const maps = [PRACTICE_MAPS.range, PRACTICE_MAPS.lab];
+    const blockingVolumes = maps.flatMap((map) => map.blockingVolumes);
+    const walkableSurfaces = maps.flatMap((map) => map.walkableSurfaces);
     for (const volume of blockingVolumes) {
       const { size, center } = volume.shown ?? volume;
       // Without the cap of a high wall, which is a second box.

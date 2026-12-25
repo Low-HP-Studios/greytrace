@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo } from "react";
+import { useThree } from "@react-three/fiber";
+import * as THREE from "three";
 import { DaySky } from "./DaySky";
 import type { StressModeCount } from "../types";
 import type {
@@ -10,9 +12,10 @@ import type { EnvironmentQuality } from "../settings/graphics-presets";
 import {
   buildGreyboxGeometry,
   buildTrimGeometry,
+  type GreyboxPropBox,
 } from "./greybox-geometry";
 import { buildGroundShade } from "./ground-shade";
-import { SIGN_FACE_RAISE, SIGN_FRAMES } from "./playground/sign-frames";
+import { SIGN_FACE_RAISE } from "./playground/sign-frames";
 import type { PracticeMapDefinition } from "./practice-maps";
 import { createSandMaterial } from "./beach/beach-materials";
 import { type Land, RANGE_LAND } from "./beach/land";
@@ -38,11 +41,14 @@ function raisedRamps(surfaces: readonly WalkableSurface[] | undefined): Walkable
 }
 
 const NO_VOLUMES: readonly BlockingVolume[] = [];
+const NO_FRAMES: readonly GreyboxPropBox[] = [];
 
 export type MapEnvironmentProps = {
   /** The map's blocks, for their shade on the sand. */
   blockingVolumes?: readonly BlockingVolume[];
   walkableSurfaces?: readonly WalkableSurface[];
+  /** Sign frames and the like, also for their shade. */
+  frames?: readonly GreyboxPropBox[];
   /** The floor and terrain receive sun shadows. */
   shadows: boolean;
   /** Palms and props cast sun shadows (the full-scene shadow profile). */
@@ -64,6 +70,7 @@ export type MapEnvironmentProps = {
 export function MapEnvironment({
   blockingVolumes = NO_VOLUMES,
   walkableSurfaces,
+  frames = NO_FRAMES,
   shadows,
   propShadows = false,
   quality,
@@ -75,10 +82,15 @@ export function MapEnvironment({
   const shadowEnabled = shadows && clamp01(surfaceBlend) > 0.6;
 
   const groundShade = useMemo(
-    () => buildGroundShade(blockingVolumes, raisedRamps(walkableSurfaces), SIGN_FRAMES, land.shade),
-    [blockingVolumes, land, walkableSurfaces],
+    () => buildGroundShade(blockingVolumes, raisedRamps(walkableSurfaces), frames, land.shade),
+    [blockingVolumes, frames, land, walkableSurfaces],
   );
-  useEffect(() => () => groundShade.texture.dispose(), [groundShade]);
+  const gl = useThree((state) => state.gl);
+  useEffect(() => {
+    // To the graphics card while the map is built, not in the first frame of play.
+    gl.initTexture(groundShade.texture);
+    return () => groundShade.texture.dispose();
+  }, [gl, groundShade]);
   const sand = useMemo(() => createSandMaterial(quality), [quality]);
   const sandMaterial = sand.material;
   useEffect(() => () => sandMaterial.dispose(), [sandMaterial]);
@@ -155,10 +167,13 @@ export function MapCollisionGeometry({
   );
   const material = useMemo(() => createBlockMaterial(), []);
   const shadowMaterial = useMemo(() => createBlockShadowMaterial(), []);
+  // Kept while a map without trims is up, or its shader is built again.
+  const trimMaterial = useMemo(() => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), []);
   useEffect(() => () => geometry?.dispose(), [geometry]);
   useEffect(() => () => trimGeometry?.dispose(), [trimGeometry]);
   useEffect(() => () => material.dispose(), [material]);
   useEffect(() => () => shadowMaterial.dispose(), [shadowMaterial]);
+  useEffect(() => () => trimMaterial.dispose(), [trimMaterial]);
   return (
     <group>
       {geometry
@@ -173,13 +188,7 @@ export function MapCollisionGeometry({
           />
         )
         : null}
-      {trimGeometry
-        ? (
-          <mesh geometry={trimGeometry}>
-            <meshBasicMaterial vertexColors toneMapped={false} />
-          </mesh>
-        )
-        : null}
+      {trimGeometry ? <mesh geometry={trimGeometry} material={trimMaterial} /> : null}
     </group>
   );
 }
@@ -208,6 +217,7 @@ export function PracticeMapEnvironment({
       <MapEnvironment
         blockingVolumes={practiceMap.blockingVolumes}
         walkableSurfaces={practiceMap.walkableSurfaces}
+        frames={practiceMap.frames}
         shadows={shadows}
         propShadows={structureShadows}
         quality={quality}

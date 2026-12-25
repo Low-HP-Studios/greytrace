@@ -15,5 +15,11 @@ export type Land = WorldBounds & {
 };
 
 export const RANGE_LAND: Land = {
-  minX: -80, maxX: 80, minZ: -80, maxZ: 80, duneZ: 130, shade: { x: 0, z: 0, half: 84 },
+  // It ends behind the walkway's wall (z 9.5).
+  minX: -80, maxX: 80, minZ: -80, maxZ: 16, duneZ: 66, shade: { x: 0, z: 0, half: 84 },
+};
+
+/** Around the stations and the course of the movement map (sim/movement/lab-blocks.ts), open water ahead. */
+export const MOVEMENT_LAND: Land = {
+  minX: -80, maxX: 80, minZ: 4, maxZ: 80, duneZ: 130, shade: { x: 0, z: 42, half: 84 },
 };

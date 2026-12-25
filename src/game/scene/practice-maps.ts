@@ -1,26 +1,34 @@
 import type { BlockingVolume, JumpPad, WalkableSurface } from '../map-layout';
 import type { CollisionRect, MapId, TargetState, WorldBounds } from '../types';
 import { createDefaultTargets } from '../target-logic';
-import { INTERNAL_CONTENT } from '../internal';
+import { MOVEMENT_MAP_OPEN } from '../internal';
 import { getPlayerBounds, getShoreSurfaces } from './beach/beach-layout';
-import { type Land, RANGE_LAND } from './beach/land';
+import { type Land, MOVEMENT_LAND, RANGE_LAND } from './beach/land';
+import type { GreyboxPropBox } from './greybox-geometry';
+import { LAB_ARCH_BOXES, LAB_FRAMES, LAB_SPAWN, LAB_SURFACES, LAB_VOLUMES } from './lab/lab-layout';
 import {
   createPlaygroundTargets,
   getPlaygroundArea,
   type PlaygroundAreaId,
   PLAYGROUND_BLOCKING_VOLUMES,
-  PLAYGROUND_WALKABLE_SURFACES,
 } from './playground/layout';
+import { SIGN_FRAMES } from './playground/sign-frames';
 
 export type OccluderVolume = {
   center: [number, number, number];
   size: [number, number, number];
 };
 
-export type PracticeMapEnvironment = { kind: 'range-procedural' };
+/**
+ * A piece of land with all that is built on it. Several maps can start in one
+ * world: then only the spawn and the section that is on differ, and going from
+ * one to the other builds nothing.
+ */
+export type WorldId = 'range' | 'movement';
 
 export type PracticeMapDefinition = {
   id: MapId;
+  world: WorldId;
   label: string;
   description: string;
   supportsStressMode: boolean;
@@ -38,8 +46,9 @@ export type PracticeMapDefinition = {
   targets: readonly TargetState[];
   walkableSurfaces?: readonly WalkableSurface[];
   blockingVolumes?: readonly BlockingVolume[];
+  /** Thin things without collision (sign frames, arches), for their shade on the sand. */
+  frames: readonly GreyboxPropBox[];
   jumpPads?: readonly JumpPad[];
-  environment: PracticeMapEnvironment;
 };
 
 function areaSpawn(id: PlaygroundAreaId): PracticeMapDefinition['playerSpawn'] {
@@ -61,6 +70,7 @@ const RANGE_COLLIDERS: readonly CollisionRect[] = [];
 
 export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
   id: 'range',
+  world: 'range',
   label: 'Target range',
   description:
     'Static dummies, with the bot range and the drone range beside them.',
@@ -76,20 +86,38 @@ export const RANGE_PRACTICE_MAP: PracticeMapDefinition = {
   targets: [...createDefaultTargets(), ...createPlaygroundTargets()],
   walkableSurfaces: [
     floorOf(RANGE_LAND),
-    ...PLAYGROUND_WALKABLE_SURFACES,
-    // The wadeable beach shelf outside the range edge (beach/beach-layout.ts).
+    // The wadeable beach shelf outside the land's edge (beach/beach-layout.ts).
     ...getShoreSurfaces(RANGE_LAND),
   ],
   blockingVolumes: PLAYGROUND_BLOCKING_VOLUMES,
-  environment: { kind: 'range-procedural' },
+  frames: SIGN_FRAMES,
+};
+
+/** The stations and the course (scene/lab/) on a beach of their own. */
+const MOVEMENT_PRACTICE_MAP: PracticeMapDefinition = {
+  id: 'lab',
+  world: 'movement',
+  label: 'Movement',
+  description: 'A station for every move, and a course against the clock.',
+  supportsStressMode: false,
+  land: MOVEMENT_LAND,
+  worldBounds: MOVEMENT_LAND,
+  playerBounds: getPlayerBounds(MOVEMENT_LAND),
+  collisionRects: [],
+  occluderVolumes: [],
+  playerSpawn: { position: LAB_SPAWN, yaw: 0, pitch: -0.05 },
+  targets: [],
+  walkableSurfaces: [floorOf(MOVEMENT_LAND), ...LAB_SURFACES, ...getShoreSurfaces(MOVEMENT_LAND)],
+  blockingVolumes: LAB_VOLUMES,
+  frames: [...LAB_FRAMES, ...LAB_ARCH_BOXES],
 };
 
 // ── Playground areas ───────────────────────────────────────
-// The bot arena, drone field and movement lab are parts of the range map
+// The bot arena and the drone field are parts of the range map
 // (scene/playground/layout.ts); each also has its own map id that is the same
 // map with the spawn in that area, so the menu can launch straight into it.
 
-function playgroundAreaMap(id: Exclude<MapId, 'range'>): PracticeMapDefinition {
+function playgroundAreaMap(id: 'bots' | 'drones'): PracticeMapDefinition {
   const area = getPlaygroundArea(id);
   return {
     ...RANGE_PRACTICE_MAP,
@@ -104,12 +132,12 @@ export const PRACTICE_MAPS: Record<MapId, PracticeMapDefinition> = {
   range: RANGE_PRACTICE_MAP,
   bots: playgroundAreaMap('bots'),
   drones: playgroundAreaMap('drones'),
-  // Without internal content there is no lab: a saved 'lab' pick starts at
-  // the range spawn instead.
-  lab: INTERNAL_CONTENT ? playgroundAreaMap('lab') : { ...RANGE_PRACTICE_MAP, id: 'lab' },
+  // While the movement map is not open (internal.ts), a saved pick of it
+  // starts at the range spawn instead.
+  lab: MOVEMENT_MAP_OPEN ? MOVEMENT_PRACTICE_MAP : { ...RANGE_PRACTICE_MAP, id: 'lab' },
 };
 
-const LISTED_MAP_IDS: readonly MapId[] = INTERNAL_CONTENT
+const LISTED_MAP_IDS: readonly MapId[] = MOVEMENT_MAP_OPEN
   ? ['range', 'bots', 'drones', 'lab']
   : ['range', 'bots', 'drones'];
 
