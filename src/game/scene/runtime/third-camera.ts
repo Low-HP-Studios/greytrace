@@ -14,6 +14,8 @@ const MIN_ARM_SCALE = 0.55;
 const MIN_Y_ABOVE_FEET = 0.5;
 /** Free air round the camera, beyond the corners of the near plane (metres). */
 const SPARE = 0.02;
+/** Where he is nearer to a wall than that, the camera has this share of the way to it. */
+export const LEAST_AIR = 0.95;
 /** The head is this far under the point the camera looks past; it should stay in sight. */
 const HEAD_BELOW = 0.15;
 /** How far ahead in time a block is seen coming (seconds), and in how many looks. */
@@ -97,7 +99,7 @@ function freeShare(from: THREE.Vector3, way: THREE.Vector3, volumes: readonly Bl
     );
     if (apart <= 0) continue;
     // Never so big that the way would begin inside it.
-    const grown = Math.min(room, apart * 0.95);
+    const grown = Math.min(room, apart * LEAST_AIR);
     let enter = 0;
     let leave = free;
     for (let axis = 0; axis < 3 && enter <= leave; axis += 1) {

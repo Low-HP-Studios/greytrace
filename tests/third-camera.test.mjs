@@ -6,6 +6,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 import { LIVE_WORLD } from "./live-maps-sweeps.mjs";
 
 const { ThirdCamera, createThirdView, cameraRoomFor } = await loadModule("/src/game/scene/runtime/third-camera.ts");
+const { createPeekRoom, createPeekView, eyeRoomFor, findPeekRoom } = await loadModule("/src/game/scene/runtime/peek-room.ts");
 const { play } = await loadModule("/src/sim/movement/lab-run.ts");
 const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
 const { isFree } = await loadModule("/src/sim/movement/world.ts");
@@ -82,6 +83,30 @@ describe("the camera behind the shoulder", () => {
         assert.ok(gap >= ROOM - 1e-3, `${yaw}, ${pitch}: ${gap}`);
       }
     }
+  });
+
+  test("a peek toward a wall beside him never opens it, in the widest picture either", () => {
+    const wall = { center: [0.35 + 0.25, 1.5, 0], size: [0.5, 3, 30] };
+    const wide = new THREE.PerspectiveCamera(77.55, 21 / 9, 0.1, 100);
+    for (const camera of [lens, wide]) {
+      const peek = Object.assign(createPeekView(0.45), { nextHeight: STANDING, out: 0.45, eyeRoom: eyeRoomFor(camera, 1) });
+      peek.centre.set(0, STANDING, 0);
+      for (let yaw = -60; yaw <= 60; yaw += 2) {
+        const room = createPeekRoom(0.45);
+        findPeekRoom(Object.assign(peek, { yaw: yaw * DEG }), [wall], room);
+        const place = new THREE.Vector3();
+        new ThirdCamera().place(Object.assign(createThirdView(), {
+          pivotY: STANDING, yaw: yaw * DEG, arm: 2.25, shoulder: 0.2, side: room.right, room: cameraRoomFor(camera),
+        }), [wall], 1 / 60, place);
+        const up = camera.near * Math.tan((camera.fov * DEG) / 2);
+        for (const side of [-1, 1]) {
+          const corner = place.x - Math.sin(yaw * DEG) * camera.near + Math.cos(yaw * DEG) * side * up * camera.aspect;
+          assert.ok(corner < 0.35, `${camera.fov}, ${yaw}: ${corner - 0.35} m in the wall`);
+        }
+      }
+    }
+    // With the default picture the peek goes as far as ever.
+    assert.equal(eyeRoomFor(lens, 1), eyeRoomFor(lens));
   });
 
   test("turning beside a wall it moves in and out evenly", () => {

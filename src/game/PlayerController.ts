@@ -336,6 +336,8 @@ export function usePlayerController({
 }: UsePlayerControllerOptions): PlayerControllerApi {
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
+  const pictureWidth = useThree((state) => state.size.width);
+  const pictureHeight = useThree((state) => state.size.height);
   const moveWorld = useMemo(
     () => createMoveWorld({ blockingVolumes, walkableSurfaces, collisionRects, jumpPads, bounds: worldBounds, groundLevelY }),
     [blockingVolumes, walkableSurfaces, collisionRects, jumpPads, worldBounds, groundLevelY],
@@ -599,6 +601,8 @@ export function usePlayerController({
     fovRef.current = fov;
     requestStillStep();
   }, [fov]);
+  // A wider window needs more air round the camera too.
+  useEffect(requestStillStep, [pictureWidth, pictureHeight]);
 
   useEffect(() => {
     inputEnabledRef.current = inputEnabled;
@@ -1176,7 +1180,7 @@ export function usePlayerController({
       frame.firstPerson = showsFirstPerson(firstPersonRef.current, viewT);
       frame.eyeSoft = eyeSoft;
       frame.moves = view;
-      motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, delta);
+      motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, 1 - viewT, delta);
       motion.step(cameraEnabledRef.current, delta);
     }
 
@@ -1296,6 +1300,8 @@ export function usePlayerController({
         if (Math.abs(nextFov - perspectiveCamera.fov) > 0.01) {
           perspectiveCamera.fov = nextFov;
           perspectiveCamera.updateProjectionMatrix();
+          // While the range stands: once more, or a wider picture opens the wall beside the camera.
+          if (!live) requestStillStep();
         }
       }
 

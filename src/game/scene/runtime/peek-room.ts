@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { BlockingVolume } from "../../map-layout";
+import { LEAST_AIR } from "./third-camera";
 import { stepGroundPlanarVelocity } from "../../movement";
 
 /**
@@ -22,12 +23,17 @@ export type PeekRoom = {
 
 /**
  * The free space round the eye for what `camera` draws: with less, the near corners of the
- * picture get into a wall beside the player, and it opens (metres).
+ * picture get into a wall beside the player, and it opens (metres). `behind` 0-1: how far the
+ * camera is behind the shoulder; it hangs from the same place there, and cuts off more.
  */
-export function eyeRoomFor(camera: THREE.Camera): number {
+export function eyeRoomFor(camera: THREE.Camera, behind = 0): number {
   if (!(camera instanceof THREE.PerspectiveCamera)) return EYE_ROOM;
-  const up = NEAR * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-  return Math.max(EYE_ROOM, Math.hypot(VIEW_OFFSET + NEAR, up * camera.aspect, up) + SPARE);
+  const up = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+  const own = Math.max(EYE_ROOM, Math.hypot(VIEW_OFFSET + NEAR, NEAR * up * camera.aspect, NEAR * up) + SPARE);
+  if (behind <= 0) return own;
+  const corner = NEAR_BEHIND * Math.hypot(1, up * camera.aspect, up);
+  const there = corner > EYE_ROOM ? corner / LEAST_AIR : EYE_ROOM;
+  return own + (there - own) * Math.min(1, behind);
 }
 
 /** What the room is looked for from; one reused object. */
@@ -60,6 +66,8 @@ const EYE_ROOM = 0.14;
 const VIEW_OFFSET = 0.06;
 /** FIRST_PERSON_BODY_NEAR. It comes nearer while aiming, but the room must not jump when it goes back. */
 const NEAR = 0.05;
+/** `CANVAS_CAMERA.near`, for the camera behind the shoulder. */
+const NEAR_BEHIND = 0.1;
 /** The corner's distance is the same however the view turns, tilts or looks up: little more is needed. */
 const SPARE = 0.0005;
 /** The same over a cover's top and under an edge, looking level; up or down the picture dips this much further. */
