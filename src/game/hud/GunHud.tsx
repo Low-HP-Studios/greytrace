@@ -1,10 +1,11 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useState } from "react";
 import { gameNow } from "../game-clock";
 import { formatKeyCode } from "../settings-labels";
 import type { ControlBindings } from "../types";
 import type { WeaponSlotId } from "../Weapon";
-import { getWeapon, WEAPON_IDS, type WeaponId, type WeaponLoadout } from "../weapons/catalog";
-import { getDefaultSight, getLoadoutSight, getSightChoices, isOtherSight, type SightId } from "../weapons/sight-choice";
+import { getWeapon, type WeaponId, type WeaponLoadout } from "../weapons/catalog";
+import { getLoadoutSight } from "../weapons/sight-choice";
+import { markUrl } from "./gun-marks";
 import { KeyPrint } from "./KeyPrint";
 import { type GunWait, type HudGun, useLoadoutHud } from "./loadout-hud-store";
 import "./gun-hud.css";
@@ -14,24 +15,6 @@ const LOW_SHARE = 0.25;
 
 /** Where a row stands: big at the bottom, small in that same place (empty hands), or small above it. */
 type RowPlace = "held" | "resting" | "above";
-
-// Outlines made from our own models by scripts/weapons/make-marks.mjs.
-const markUrl = (gun: WeaponId, sight: SightId) =>
-  `/assets/weapons/marks/${isOtherSight(gun, sight) ? `${gun}.${sight}` : gun}.png`;
-let marks: HTMLImageElement[] = [];
-
-/** All marks are ready before a gun or a sight is picked: 30 KB together, decoded off the main thread. */
-function loadMarks() {
-  if (marks.length > 0) return;
-  marks = WEAPON_IDS.flatMap((gun) =>
-    [...new Set([getDefaultSight(gun), ...getSightChoices(gun)])].map((sight) => {
-      const image = new Image();
-      image.src = markUrl(gun, sight);
-      image.decode().catch(() => undefined);
-      return image;
-    })
-  );
-}
 
 /** The key and the name; an action without a key has no cap. */
 function RowHead({ keyCode, name }: { keyCode: string; name: string }) {
@@ -119,7 +102,6 @@ export const GunHud = memo(function GunHud({ keybinds, loadout }: {
   loadout: WeaponLoadout;
 }) {
   const { wanted, lastGun, slotA, slotB, wait } = useLoadoutHud();
-  useEffect(loadMarks, []);
 
   const placeOf = (slot: WeaponSlotId): RowPlace =>
     slot === wanted ? "held" : slot === lastGun ? "resting" : "above";

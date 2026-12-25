@@ -19,6 +19,7 @@ import { dispatchRun, getRun, useRun } from "./challenges/run-store";
 import { ExperienceMenuOverlay, type MenuTab } from "./ExperienceMenuOverlay";
 import { CombatHud } from "./hud/CombatHud";
 import { useCombatHudState } from "./hud/combat-hud-state";
+import { preloadGunMarks } from "./hud/gun-marks";
 import { HitFeedbackAhead } from "./hud/HitFeedback";
 import { RunHud } from "./hud/RunHud";
 import { GunRack } from "./hud/rack/GunRack";
@@ -190,6 +191,10 @@ export function GameRoot({
   useEffect(() => {
     if (deferredAssetsEnabled) void preloadRackPictures(settings.loadout);
   }, [deferredAssetsEnabled, settings.loadout]);
+
+  useEffect(() => {
+    if (deferredAssetsEnabled) preloadGunMarks();
+  }, [deferredAssetsEnabled]);
 
   // The rack and the marks of a hit are drawn once, unseen. Behind the menu it holds up nothing;
   // in the first frames of play the graphics card would do it before the range.
