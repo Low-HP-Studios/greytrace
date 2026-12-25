@@ -31,6 +31,8 @@ const SHUT_MS = 120;
 const REFILL_MS = 320;
 /** A reload that is cut: they snap shut. */
 const SNAP_MS = 90;
+/** Not stepped for longer than this: it was not in the hands. */
+const AWAY_MS = 500;
 /** A plate takes this share of the time the whole set needs. */
 const PLATE_SHARE = 0.7;
 
@@ -147,6 +149,9 @@ export class GunLookMotion {
    */
   step(nowMs: number, frame: ReloadFrame, rounds: number, shot: boolean, aim: number) {
     const passed = Math.max(0, nowMs - this.lastMs);
+    /** Another gun was in the hands for a while: this one is simply there. */
+    const back = passed > AWAY_MS;
+    if (back) this.opened = false;
     this.lastMs = nowMs;
     if (shot) this.lastShotMs = nowMs;
     this.cue = null;
@@ -181,8 +186,7 @@ export class GunLookMotion {
       }
     }
     const { uFull, uPulse, uLevel } = this.held;
-    // Another gun was in the hands for a while: it is simply there.
-    uFull.value += (full - uFull.value) * (passed > 500 ? 1 : 1 - Math.exp(-passed / FOLLOW_MS));
+    uFull.value += (full - uFull.value) * (back ? 1 : 1 - Math.exp(-passed / FOLLOW_MS));
     uPulse.value = Math.min(9, (nowMs - this.lastShotMs) / PULSE_MS);
     uLevel.value = 1 - (1 - AIMED) * aim;
     this.setOpen(open);
