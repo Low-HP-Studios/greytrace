@@ -112,6 +112,7 @@ import {
   createWeaponHandAttach,
   updateBackWeaponMesh,
   createBackWeaponAttach,
+  setBackRoom,
   createThighHolsterAttach,
   computeHolsterPose,
   type BackWeaponAttach,
@@ -2228,6 +2229,7 @@ export const GameplayRuntime = forwardRef<
       );
       updateFirstPersonHeadPivot(fpBody);
     }
+    if (backWeaponAttachRef.current) setBackRoom(backWeaponAttachRef.current, fpBody?.suit.backRoom ?? 0);
     playerMotion.keepFeetUp();
 
     const switchState = weapon.getSwitchState(nowMs);
