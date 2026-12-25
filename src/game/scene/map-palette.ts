@@ -11,6 +11,13 @@ export const MAP_COLORS = {
   cover: "#a3b8be",
   /** Fixtures: wall caps, pedestals, sign frames and posts, in dark painted metal. */
   frame: "#50565a",
+  /** Boards of the salt works: weathered on the west side, limewashed on the east side. */
+  timberWest: "#b3a793",
+  timberEast: "#e2ded0",
+  /** Stacked and heaped salt, and the crust round the pans. */
+  salt: "#f1f2ef",
+  /** Roofs, always above everything one shoots at. */
+  roof: "#7b888b",
   /** The floor everywhere, and what gathers at the foot of things. */
   sand: "#d3c9b8",
   /** Lines and zones painted on the sand. */

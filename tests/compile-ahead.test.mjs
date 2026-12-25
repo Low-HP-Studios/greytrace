@@ -2,30 +2,69 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { compileAhead } = await loadModule("/src/game/scene/gun-readiness.ts");
+const { compileAhead } = await loadModule("/src/game/scene/runtime/compile-ahead.ts");
 
-/** A canvas that counts who listens, and a renderer whose shaders are ready when `compiled` says so. */
-const renderer = (compiled) => {
+/** A canvas that counts who listens, and a renderer with one material per shader. */
+const renderer = (...shaders) => {
   const domElement = new EventTarget();
   let listeners = 0;
   const { addEventListener, removeEventListener } = domElement;
   domElement.addEventListener = (...args) => { listeners += 1; addEventListener.apply(domElement, args); };
   domElement.removeEventListener = (...args) => { listeners -= 1; removeEventListener.apply(domElement, args); };
-  return { gl: { domElement, compileAsync: () => compiled }, listeners: () => listeners };
+  // As three keeps them: what it knows of a material is empty once that was thrown away.
+  const known = new Map(shaders.map((currentProgram) => [{}, { currentProgram }]));
+  const properties = { get: (material) => known.get(material) ?? {} };
+  return {
+    gl: { domElement, properties, compile: () => new Set(known.keys()) },
+    throwAway: () => {
+      known.clear();
+      for (const shader of shaders) shader.program = undefined;
+    },
+    listeners: () => listeners,
+  };
 };
+const shader = (ready) => ({ program: {}, ready, isReady() { return this.ready; } });
+const some = () => new Promise((resolve) => setTimeout(resolve, 40));
 
 describe("compileAhead", () => {
-  test("ends when the shaders are ready", async () => {
-    const { gl, listeners } = renderer(Promise.resolve());
-    await compileAhead(gl);
+  test("ends when all shaders are ready, and not before", async () => {
+    const [quick, slow] = [shader(true), shader(false)];
+    const { gl, listeners } = renderer(quick, slow);
+    let ended = false;
+    const compiling = compileAhead(gl).then(() => { ended = true; });
+    await some();
+    assert.equal(ended, false);
+    slow.ready = true;
+    await compiling;
     assert.equal(listeners(), 0);
   });
 
-  test("ends when the context goes, though three then never does", async () => {
-    const { gl, listeners } = renderer(new Promise(() => {}));
+  test("ends when the materials are thrown away meanwhile", async () => {
+    const { gl, throwAway, listeners } = renderer(shader(false), shader(false));
+    const compiling = compileAhead(gl);
+    throwAway();
+    await compiling;
+    assert.equal(listeners(), 0);
+  });
+
+  test("a shader somebody else still draws with is waited for", async () => {
+    const shared = shader(false);
+    const { gl } = renderer(shared);
     let ended = false;
     const compiling = compileAhead(gl).then(() => { ended = true; });
-    await new Promise((resolve) => setImmediate(resolve));
+    // The material is gone, its shader is not.
+    gl.properties.get = () => ({});
+    await some();
+    assert.equal(ended, false);
+    shared.ready = true;
+    await compiling;
+  });
+
+  test("ends when the context goes, though its shaders are never ready then", async () => {
+    const { gl, listeners } = renderer(shader(false));
+    let ended = false;
+    const compiling = compileAhead(gl).then(() => { ended = true; });
+    await some();
     assert.equal(ended, false);
     gl.domElement.dispatchEvent(new Event("webglcontextlost"));
     await compiling;
@@ -33,7 +72,8 @@ describe("compileAhead", () => {
   });
 
   test("a failure reaches the caller, who draws without waiting", async () => {
-    const { gl, listeners } = renderer(Promise.reject(new Error("no")));
+    const { gl, listeners } = renderer();
+    gl.compile = () => { throw new Error("no"); };
     await assert.rejects(compileAhead(gl), /no/);
     assert.equal(listeners(), 0);
   });

@@ -1,83 +1,104 @@
 /**
- * Still pictures of the player's body in its clothes for the Loadout page: the
- * body from the front and from behind on one picture, a sheet with a card per
- * outfit and one with a close-up per cloth. Drawn by the gun pictures' renderer, in its queue and
- * in its light, with the same shader as in play (fp-body.ts).
+ * The small pictures of the Character page: a card with head and chest per outfit, a head per hair style
+ * and a close-up per cloth, each kind side by side on one image. The live view's own renderer draws them (`LiveView.stamp`),
+ * with a second body that stands still, in the same light and with the same shaders as the big one.
  */
 import * as THREE from "three";
 import { loadGlbAsset } from "../AssetLoader";
 import { getCharacterById } from "../characters";
 import { loadCharacterClipSet } from "../scene/character-clip-set";
+import { compileAhead } from "../scene/runtime/compile-ahead";
 import { createFirstPersonBody, disposeFirstPersonBody, type FirstPersonBody } from "../scene/runtime/fp-body";
 import { shareCharacterSkeletons } from "../scene/runtime/skeleton-share";
-import { type OutfitId, OUTFITS, SUIT_PATTERNS, type SuitChoice } from "../suits/catalog";
-import { createOwnCopies, getPicture, getPictureRenderer, lightPictureScene, toImageUrl } from "./gun-thumbnails";
+import { DEFAULT_SUIT, type OutfitId, OUTFITS, SUIT_PATTERNS } from "../suits/catalog";
+import { HAIR_STYLES, type HairId } from "../suits/hair-catalog";
+import { type BodyLook, createGround } from "./inspector/body-model";
+import type { LiveView } from "./inspector/live-view";
+import { createOwnCopies, lightPictureScene, nextFrame } from "./inspector/menu-scene";
 
-const WIDTH = 416;
-const HEIGHT = 480;
-/** Height of the picture on the body, metres. */
-const VIEW_HEIGHT = 1.94;
-/** Front and back view: where the body stands across the picture (metres), and how far it is turned. */
-const VIEWS = [
-  { across: -0.37, turn: THREE.MathUtils.degToRad(28) },
-  { across: 0.39, turn: THREE.MathUtils.degToRad(208) },
-] as const;
-/** Width and height of one picture on a sheet, CSS pixels. */
-const CARD = [140, 168] as const;
-const SWATCH = [140, 90] as const;
+/** One picture on a sheet, pixels. */
+const CARD = [280, 336] as const;
+const CLOTH = [280, 180] as const;
+const HAIR = [168, 168] as const;
 /** On a card: head and chest, metres. */
 const CARD_VIEW_HEIGHT = 0.83;
 const CARD_ABOVE_CHEST = 0.19;
-/** On a swatch: chest and sleeve, metres. */
-const SWATCH_VIEW_HEIGHT = 0.36;
+/** On a cloth: chest and sleeve, metres. */
+const CLOTH_VIEW_HEIGHT = 0.36;
+/** On a picture of hair: the whole head and some of the neck, metres. */
+const HAIR_VIEW_HEIGHT = 0.31;
+const HAIR_ABOVE_HEAD = 0.075;
+/** The body faces the camera at a quarter turn; a little beside it one sees its shape. */
+const TURN = -Math.PI / 2 + THREE.MathUtils.degToRad(28);
+/** Further round for hair: a knot is at the back. */
+const HAIR_TURN = -Math.PI / 2 + THREE.MathUtils.degToRad(55);
 const FOV = 16;
+/** Sheets kept at once, oldest use first. */
+const MAX_SHEETS = 12;
+
+type Sheet = {
+  /** Everything on the picture that can change. What the player looks like and is seen here belongs in it. */
+  key: string;
+  looks: readonly BodyLook[];
+  size: readonly [number, number];
+  turn: number;
+  aim: (stage: BodyStage) => void;
+};
+
+/** Head and chest in every outfit, in the cloth, color, hat and hair he has on. */
+export function describeOutfitCards({ characterId, suit }: BodyLook): Sheet {
+  return {
+    key: `outfits|${characterId}|${suit.pattern}|${suit.color}|${suit.hat}|${suit.hair}|${suit.hairColor}`,
+    looks: OUTFITS.map(({ id }) => ({ characterId, suit: { ...suit, outfit: id } })),
+    size: CARD,
+    turn: TURN,
+    aim: ({ camera, chest }) => aim(camera, 0, chest + CARD_ABOVE_CHEST, -0.03, CARD_VIEW_HEIGHT, CARD[0] / CARD[1]),
+  };
+}
+
+/** Close-ups of his outfit in every cloth, in his color. The head is not on them, so no hair is loaded. */
+export function describeClothCards({ characterId, suit }: BodyLook): Sheet {
+  return {
+    key: `cloths|${characterId}|${suit.outfit}|${suit.color}`,
+    looks: SUIT_PATTERNS.map(({ id }) => ({ characterId, suit: { ...suit, pattern: id, hat: false, hair: "none" as const } })),
+    size: CLOTH,
+    turn: TURN,
+    aim: ({ camera, chest }) => aim(camera, 0, chest - 0.02, 0.06, CLOTH_VIEW_HEIGHT, CLOTH[0] / CLOTH[1]),
+  };
+}
+
+/** His head with every style in his hair color, never with a hat. Over the T-shirt, so clothes change nothing here. */
+export function describeHairCards({ characterId, suit }: BodyLook): Sheet {
+  return {
+    key: `hair|${characterId}|${suit.hairColor}`,
+    looks: HAIR_STYLES.map(({ id }) => ({ characterId, suit: { ...DEFAULT_SUIT, hair: id, hairColor: suit.hairColor } })),
+    size: HAIR,
+    turn: HAIR_TURN,
+    aim: ({ camera, head }) => aim(camera, 0, head + HAIR_ABOVE_HEAD, 0, HAIR_VIEW_HEIGHT, HAIR[0] / HAIR[1]),
+  };
+}
 
 type BodyStage = {
   scene: THREE.Scene;
+  /** Turns the body. */
   holder: THREE.Group;
   body: FirstPersonBody;
-  /** Height of the chest joint. */
+  /** Heights of these joints. */
   chest: number;
+  head: number;
   camera: THREE.PerspectiveCamera;
   dispose: () => void;
 };
 
-/** The one body kept ready to draw. */
-let current: { characterId: string; stage: Promise<BodyStage | null> } | null = null;
-
-function dropStage() {
-  void current?.stage.then((stage) => stage?.dispose());
-  current = null;
-}
-
-/** Takes the shadow round the feet and lets it fade out before the picture's edge would cut it. */
-function createGround() {
-  const material = new THREE.ShadowMaterial({ opacity: 0.55 });
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vGround;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGround = position.xz;");
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vGround;")
-      .replace("#include <tonemapping_fragment>", "gl_FragColor.a *= smoothstep(0.55, 0.15, length(vGround));");
-  };
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2).rotateX(-Math.PI / 2), material);
-  ground.receiveShadow = true;
-  return ground;
-}
-
-async function createStage(
-  characterId: string,
-  renderer: THREE.WebGLRenderer,
-  skyLight: THREE.Texture | null,
-): Promise<BodyStage | null> {
+async function createStage(characterId: string, view: LiveView, stopped: () => boolean): Promise<BodyStage | null> {
   const { modelUrl, animationUrl } = getCharacterById(characterId);
   const [source, clips, { clone }] = await Promise.all([
     loadGlbAsset(modelUrl),
     animationUrl ? loadCharacterClipSet(animationUrl) : null,
     import("three/examples/jsm/utils/SkeletonUtils.js"),
   ]);
-  if (!source) return null;
+  await nextFrame();
+  if (!source || stopped()) return null;
   const model = clone(source) as THREE.Group;
   shareCharacterSkeletons(model);
   const own = createOwnCopies();
@@ -89,7 +110,7 @@ async function createStage(
   }
   model.traverse((object) => {
     object.frustumCulled = false;
-    object.castShadow = object.receiveShadow = (object as THREE.Mesh).isMesh;
+    object.castShadow = object.receiveShadow = (object as THREE.Mesh).isMesh === true;
   });
   const stand = clips?.get("idle");
   if (stand) {
@@ -99,138 +120,153 @@ async function createStage(
   }
 
   const scene = new THREE.Scene();
-  const sun = lightPictureScene(scene, skyLight);
+  const sun = lightPictureScene(scene, view.skyLight);
   sun.position.multiplyScalar(4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.normalBias = 0.01;
   Object.assign(sun.shadow.camera, { left: -1.2, right: 1.2, top: 2, bottom: -1.2, near: 0.1, far: 10 });
   const holder = new THREE.Group();
-  const ground = createGround();
+  const ground = createGround(1.2, 0.55);
   holder.add(model, ground);
   scene.add(holder);
-
-  renderer.shadowMap.enabled = true;
-  const camera = new THREE.PerspectiveCamera(FOV, WIDTH / HEIGHT, 1, 20);
-  await renderer.compileAsync(scene, camera);
-  return {
-    scene,
-    holder,
-    body,
-    chest: body.chest?.getWorldPosition(new THREE.Vector3()).y ?? 1.2,
-    camera,
-    dispose: () => {
-      disposeFirstPersonBody(body);
-      own.dispose();
-      body.meshes[0].skeleton.dispose();
-      ground.geometry.dispose();
-      ground.material.dispose();
-      sun.dispose();
-    },
+  scene.updateMatrixWorld(true);
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 20);
+  const dispose = () => {
+    disposeFirstPersonBody(body);
+    own.dispose();
+    body.meshes[0].skeleton.dispose();
+    ground.geometry.dispose();
+    ground.material.dispose();
+    sun.dispose();
   };
-}
-
-async function getStage(characterId: string) {
-  const { renderer, skyLight } = getPictureRenderer(dropStage);
-  if (current?.characterId !== characterId) {
-    dropStage();
-    current = { characterId, stage: createStage(characterId, renderer, skyLight) };
+  await compileAhead(view.renderer, scene, camera).catch(() => undefined);
+  if (stopped()) {
+    dispose();
+    return null;
   }
-  const asked = current;
-  const stage = await asked?.stage;
-  // The body's file is missing: the next picture tries again.
-  if (!stage && current === asked) current = null;
-  return stage ? { renderer, stage } : null;
+  const heightOf = (joint: THREE.Object3D | null | undefined, otherwise: number) =>
+    joint?.getWorldPosition(new THREE.Vector3()).y ?? otherwise;
+  return { scene, holder, body, chest: heightOf(body.chest, 1.2), head: heightOf(model.getObjectByName("Head"), 1.6), camera, dispose };
 }
 
 /** Looks along +X at a point, with `height` metres in the picture. */
-function aim(camera: THREE.PerspectiveCamera, at: THREE.Vector3, height: number, aspect: number) {
+function aim(camera: THREE.PerspectiveCamera, x: number, y: number, z: number, height: number, aspect: number) {
   camera.aspect = aspect;
   const distance = height / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-  camera.position.set(at.x - distance, at.y + distance * 0.05, at.z);
-  camera.lookAt(at);
+  camera.position.set(x - distance, y + distance * 0.05, z);
+  camera.lookAt(x, y, z);
   camera.near = distance - 1;
   camera.far = distance + 4;
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
 }
 
-function place(stage: BodyStage, across: number, turn: number) {
-  // The camera looks along +X, so the body faces it at a quarter turn to the left.
-  stage.holder.position.set(0, 0, across);
-  stage.holder.rotation.y = -Math.PI / 2 + turn;
-  stage.scene.updateMatrixWorld(true);
-}
-
-/** The body in a suit, from the front and from behind (image URL). */
-export function getSuitPicture(characterId: string, suit: SuitChoice): Promise<string | null> {
-  return getPicture(`suit|${characterId}|${suit.outfit}|${suit.pattern}|${suit.color}|${suit.hat}`, async (forget) => {
-    const ready = await getStage(characterId);
-    if (!ready) return null;
-    const { renderer, stage } = ready;
-    if (!await stage.body.suit.wear(suit)) forget();
-    renderer.setSize(WIDTH, HEIGHT, false);
-    renderer.setScissorTest(false);
-    renderer.setViewport(0, 0, WIDTH, HEIGHT);
-    renderer.clear();
-    renderer.autoClear = false;
-    aim(stage.camera, new THREE.Vector3(0, VIEW_HEIGHT * 0.455, 0), VIEW_HEIGHT, WIDTH / HEIGHT);
-    for (const { across, turn } of VIEWS) {
-      place(stage, across, turn);
-      renderer.clearDepth();
-      renderer.render(stage.scene, stage.camera);
-    }
-    renderer.autoClear = true;
-    return toImageUrl(renderer.domElement);
+function toImageUrl(canvas: HTMLCanvasElement): Promise<string | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        resolve(null);
+        return;
+      }
+      // Decoded first, or the cards are empty for a moment when they change.
+      const image = new Image();
+      image.src = URL.createObjectURL(blob);
+      image.decode().then(() => resolve(image.src), () => resolve(image.src));
+    }, "image/png");
   });
 }
 
-/** Small pictures of one body in several suits, side by side on one image: show one with `getSheetStyle`. */
-function drawSheet(
-  characterId: string,
-  suits: readonly SuitChoice[],
-  [width, height]: readonly [number, number],
-  aimAt: (stage: BodyStage) => void,
-): Promise<string | null> {
-  const key = suits.map(({ outfit, pattern, color, hat }) => `${outfit} ${pattern} ${color} ${hat}`).join();
-  return getPicture(`suit-sheet|${characterId}|${width}|${key}`, async (forget) => {
-    const ready = await getStage(characterId);
-    if (!ready) return null;
-    const { renderer, stage } = ready;
-    // First the files, which may take a while: `wear` waits for them, and the canvas is not touched before.
-    // One that is missing is asked for once, and shown as the fitted suit until the next try.
+export class SuitPictures {
+  private readonly sheets = new Map<string, Promise<string | null>>();
+  /** What was asked for last, by kind: older ones still waiting are not drawn. */
+  private readonly wanted = new Map<string, string>();
+  private current: { characterId: string; stage: Promise<BodyStage | null> } | null = null;
+  private turn: Promise<unknown> = Promise.resolve();
+
+  constructor(private readonly view: LiveView, private readonly stopped: () => boolean) {}
+
+  /** Image URL, or null: a file was missing, or another one was asked for meanwhile. */
+  get(sheet: Sheet): Promise<string | null> {
+    const kind = sheet.key.split("|", 1)[0];
+    this.wanted.set(kind, sheet.key);
+    let request = this.sheets.get(sheet.key);
+    if (request) {
+      this.sheets.delete(sheet.key);
+    } else {
+      const drawn = this.turn
+        .then(() => this.wanted.get(kind) === sheet.key ? this.draw(sheet) : null)
+        .catch((error: unknown) => {
+          console.warn(`[Menu] Could not draw the pictures ${sheet.key}`, error);
+          return null;
+        });
+      // Drawn again when it is asked for again.
+      void drawn.then((url) => {
+        if (url === null && this.sheets.get(sheet.key) === drawn) this.sheets.delete(sheet.key);
+      });
+      this.turn = drawn;
+      request = drawn;
+    }
+    this.sheets.set(sheet.key, request);
+    if (this.sheets.size > MAX_SHEETS) this.drop(this.sheets.keys().next().value!);
+    return request;
+  }
+
+  private drop(key: string) {
+    void this.sheets.get(key)?.then((url) => url && URL.revokeObjectURL(url));
+    this.sheets.delete(key);
+  }
+
+  private async draw({ key, looks, size: [width, height], turn, aim }: Sheet): Promise<string | null> {
+    const { view, stopped } = this;
+    const { characterId } = looks[0];
+    if (this.current?.characterId !== characterId) {
+      void this.current?.stage.then((stage) => stage?.dispose());
+      this.current = { characterId, stage: createStage(characterId, view, stopped) };
+    }
+    const stage = await this.current.stage;
+    if (!stage) {
+      this.current = null;
+      return null;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = width * looks.length;
+    canvas.height = height;
+    const flat = canvas.getContext("2d")!;
+    // What has no file is asked for once and shown as `wear` shows it until the next try: an outfit as the
+    // fitted suit, hair as the paint alone. The hair is tried first, by itself, or it would count against every outfit.
     const missing = new Set<OutfitId>();
-    for (const suit of suits) {
-      if (!missing.has(suit.outfit) && !await stage.body.suit.wear(suit)) missing.add(suit.outfit);
+    const bald = new Set<HairId>();
+    const tried = new Set<HairId>();
+    const { suit: clothes } = stage.body;
+    stage.holder.rotation.y = turn;
+    aim(stage);
+    for (const [index, look] of looks.entries()) {
+      let { suit } = look;
+      if (!tried.has(suit.hair)) {
+        tried.add(suit.hair);
+        if (!await clothes.wear({ ...suit, outfit: "none" }, view.renderer)) bald.add(suit.hair);
+      }
+      if (bald.has(suit.hair)) suit = { ...suit, hair: "buzz" };
+      if (missing.has(suit.outfit)) suit = { ...suit, outfit: "fitted" };
+      if (!await clothes.wear(suit, view.renderer)) missing.add(suit.outfit);
+      if (stopped()) return null;
+      view.stamp(stage.scene, stage.camera, flat, index * width, width, height);
+      // One a frame, so turning the big one stays smooth.
+      await nextFrame();
+      if (stopped()) return null;
     }
-    if (missing.size > 0) forget();
-    renderer.setSize(width * suits.length, height, false);
-    renderer.setScissorTest(false);
-    renderer.clear();
-    renderer.setScissorTest(true);
-    aimAt(stage);
-    place(stage, 0, VIEWS[0].turn);
-    for (const [index, suit] of suits.entries()) {
-      await stage.body.suit.wear(missing.has(suit.outfit) ? { ...suit, outfit: "fitted" } : suit);
-      renderer.setViewport(index * width, 0, width, height);
-      renderer.setScissor(index * width, 0, width, height);
-      renderer.render(stage.scene, stage.camera);
-    }
-    return toImageUrl(renderer.domElement);
-  });
-}
+    if (missing.size + bald.size > 0) this.sheets.delete(key);
+    return toImageUrl(canvas);
+  }
 
-/** Head and chest in every outfit, in the cloth, colour and hat of `suit`. */
-export function getOutfitCards(characterId: string, suit: SuitChoice): Promise<string | null> {
-  return drawSheet(characterId, OUTFITS.map(({ id }) => ({ ...suit, outfit: id })), CARD, ({ camera, chest }) =>
-    aim(camera, new THREE.Vector3(0, chest + CARD_ABOVE_CHEST, -0.03), CARD_VIEW_HEIGHT, CARD[0] / CARD[1]));
-}
-
-/** Close-ups of the outfit of `suit` in every cloth, in its colour. */
-export function getSuitSwatches(characterId: string, { outfit, color }: SuitChoice): Promise<string | null> {
-  const suits = SUIT_PATTERNS.map(({ id }) => ({ outfit, pattern: id, color, hat: false }));
-  return drawSheet(characterId, suits, SWATCH, ({ camera, chest }) =>
-    aim(camera, new THREE.Vector3(0, chest - 0.02, 0.06), SWATCH_VIEW_HEIGHT, SWATCH[0] / SWATCH[1]));
+  /** Resolves once nothing here needs the renderer any more. */
+  async dispose() {
+    for (const key of [...this.sheets.keys()]) this.drop(key);
+    await this.turn;
+    (await this.current?.stage)?.dispose();
+    this.current = null;
+  }
 }
 
 /** CSS background that shows the picture of one option in a box of any size; the sheet has them in the same order. */

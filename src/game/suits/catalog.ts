@@ -1,5 +1,5 @@
 /**
- * The player's free clothes. A suit is an outfit (what is worn), a cloth (its
+ * The player's free clothes and hair. A suit is an outfit (what is worn), a cloth (its
  * pattern), a colour and a hat. The fitted suit is painted over the body
  * (suit-shader.ts); the outfits after it have a shape of their own
  * (outfit-meshes.ts) in the same cloths and colours. Hitboxes, holds and
@@ -11,13 +11,23 @@
  * All designs are our own.
  */
 
+import { HAIR_COLORS, HAIR_STYLES, type HairColorId, type HairId } from "./hair-catalog";
+
 /** `none`: the T-shirt and shorts the body comes with. */
 export type OutfitId = "none" | "fitted" | "watch" | "marshal" | "marram" | "squall";
 export type SuitPatternId = "drill" | "pennant" | "soundings" | "dazzle";
 export type SuitColorId = "graphite" | "sailcloth" | "oilskin" | "bottle" | "celadon" | "dune";
 
 /** `hat` counts only for an outfit that has one. */
-export type SuitChoice = { outfit: OutfitId; pattern: SuitPatternId; color: SuitColorId; hat: boolean };
+export type SuitChoice = {
+  outfit: OutfitId;
+  pattern: SuitPatternId;
+  color: SuitColorId;
+  hat: boolean;
+  /** Not clothes, but it is put on with them: a hat presses it flat. */
+  hair: HairId;
+  hairColor: HairColorId;
+};
 
 export type Outfit = {
   id: OutfitId;
@@ -105,7 +115,9 @@ export const SUIT_COLORS: readonly SuitColors[] = [
   { id: "dune", name: "Dune", main: "#97866a", tone: "#5a4c3c", panel: "#43452f", trim: "#292a21", accent: "#d9772f", sole: "#c4b79a" },
 ];
 
-export const DEFAULT_SUIT: SuitChoice = { outfit: "none", pattern: "drill", color: "graphite", hat: true };
+export const DEFAULT_SUIT: SuitChoice = {
+  outfit: "none", pattern: "drill", color: "graphite", hat: true, hair: "crop", hairColor: "brown",
+};
 
 export function getOutfit(id: OutfitId): Outfit {
   return OUTFITS.find((outfit) => outfit.id === id) ?? OUTFITS[0];
@@ -122,7 +134,7 @@ export function getSuitColors(id: SuitColorId): SuitColors {
 /**
  * A saved choice; whatever it does not know becomes the default. Before there
  * were outfits a save held only a pattern and a colour: `none` was the T-shirt,
- * any other pattern the fitted suit.
+ * any other pattern the fitted suit. A save from before there was hair gets the default.
  */
 export function readSuit(value: unknown): SuitChoice {
   const saved = typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
@@ -132,5 +144,7 @@ export function readSuit(value: unknown): SuitChoice {
     pattern: pattern ?? DEFAULT_SUIT.pattern,
     color: SUIT_COLORS.find(({ id }) => id === saved.color)?.id ?? DEFAULT_SUIT.color,
     hat: typeof saved.hat === "boolean" ? saved.hat : DEFAULT_SUIT.hat,
+    hair: HAIR_STYLES.find(({ id }) => id === saved.hair)?.id ?? DEFAULT_SUIT.hair,
+    hairColor: HAIR_COLORS.find(({ id }) => id === saved.hairColor)?.id ?? DEFAULT_SUIT.hairColor,
   };
 }

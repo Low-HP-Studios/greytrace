@@ -1,4 +1,5 @@
-import { type CSSProperties, memo } from "react";
+import { memo } from "react";
+import { StillGun } from "../../menu/StillGun";
 import {
   getLoadoutFinish,
   getWeapon,
@@ -8,32 +9,8 @@ import {
 import type { FinishId } from "../../weapons/finishes/catalog";
 import { getLoadoutSight, type SightId } from "../../weapons/sight-choice";
 import { describeGun } from "./gun-facts";
-import { getPictureLayers, getPictureSize } from "./gun-pictures";
 import type { RackLookEvent } from "./rack-look";
 import { RACK_BAYS } from "./rack-places";
-
-const percent = (part: number) => `${(part * 100).toFixed(3)}%`;
-
-/** A gun at the scale of its bay, so a small gun looks small. */
-function GunPicture({ gun, finish, sight }: { gun: WeaponId; finish: FinishId; sight: SightId }) {
-  const { width, height } = getPictureSize(gun);
-  return (
-    <span
-      className="gt-rack-picture"
-      style={{ "--metres": width.toFixed(4), aspectRatio: `${width} / ${height}` } as CSSProperties}
-    >
-      {getPictureLayers(gun, finish, sight).map((layer) => (
-        <img
-          key={layer.url}
-          src={layer.url}
-          alt=""
-          draggable={false}
-          style={{ left: percent(layer.left), top: percent(layer.top), width: percent(layer.width) }}
-        />
-      ))}
-    </span>
-  );
-}
 
 type GunCellProps = {
   gun: WeaponId;
@@ -78,7 +55,7 @@ const GunCell = memo(function GunCell({
         stepLook({ type: "look", gun });
       }}
     >
-      <GunPicture gun={gun} finish={finish} sight={sight} />
+      <StillGun id={gun} finish={finish} sight={sight} className="gt-rack-picture" />
       <kbd>{keyName}</kbd>
       <span className="gt-rack-name">{name}</span>
       {tag ? <span className="gt-rack-tag">{tag}</span> : null}

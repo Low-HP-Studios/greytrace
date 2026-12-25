@@ -7,13 +7,21 @@ import {
   type CSSProperties,
 } from "react";
 import { flushSync } from "react-dom";
+import { flushSync as flushSyncScene } from "@react-three/fiber";
 import { sharedAudioManager } from "./Audio";
 import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById } from "./characters";
 import { gunRequest } from "./gun-request";
-import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
+import { getChallenge } from "./challenges/challenges";
+import type { ChallengePick } from "./challenges/ChallengesPage";
+import { startRun } from "./challenges/next-run";
+import { dispatchRun, getRun, useRun } from "./challenges/run-store";
+import { ExperienceMenuOverlay, type MenuTab } from "./ExperienceMenuOverlay";
 import { CombatHud } from "./hud/CombatHud";
 import { useCombatHudState } from "./hud/combat-hud-state";
+import { preloadGunMarks } from "./hud/gun-marks";
+import { HitFeedbackAhead } from "./hud/HitFeedback";
+import { RunHud } from "./hud/RunHud";
 import { GunRack } from "./hud/rack/GunRack";
 import { preloadRackPictures } from "./hud/rack/preload-pictures";
 import { WEAPON_SLOT } from "./hud/rack/rack-places";
@@ -33,13 +41,15 @@ import {
 import { requestFullscreen, useCanResumeWithEscape } from "./session-input";
 import { registerProbeSource } from "./scene/runtime/behaviour-probe";
 import { countProbeRender } from "./scene/runtime/perf-probe";
+import { whenIdle } from "./scene/gun-readiness";
+import { isReadyForPlay, whenReadyForPlay } from "./scene/play-readiness";
 import { Scene } from "./scene/SceneCanvas";
 import {
   type MapId,
   type ScenePresentation,
 } from "./types";
 import { getWeapon } from "./weapons/catalog";
-import { getPracticeMapById } from "./scene/practice-maps";
+import { getPracticeMapById, type PracticeMapDefinition } from "./scene/practice-maps";
 import { setSightLook } from "./scene/runtime/sight-look";
 import { SettingsModal } from "./settings/SettingsModal";
 import { usePersistedSettings } from "./settings/use-persisted-settings";
@@ -87,7 +97,11 @@ const INITIAL_PRACTICE_MAP_READY_STATE: Record<MapId, boolean> = {
   bots: true,
   drones: true,
   lab: true,
+  saltern: true,
 };
+
+/** Play waits this long at most for what he has just picked in the menu; then the range starts without it. */
+const PLAY_WAIT_MS = 3000;
 
 function PracticeLoadingOverlay({ mapLabel }: { mapLabel: string }) {
   return (
@@ -147,9 +161,13 @@ export function GameRoot({
     Record<MapId, boolean>
   >(INITIAL_PRACTICE_MAP_READY_STATE);
   const [practiceLoading, setPracticeLoading] = useState(false);
+  /** Play was clicked, and what he has just picked is not ready yet: the menu fades out meanwhile. */
+  const [leavingMenu, setLeavingMenu] = useState(false);
+  /** The area of a challenge started from the menu, until he is back there: the mode picked under Play stays his. */
+  const [challengeMapId, setChallengeMapId] = useState<MapId | null>(null);
   const selectedMap = useMemo(
-    () => getPracticeMapById(selectedMapId),
-    [selectedMapId],
+    () => getPracticeMapById(challengeMapId ?? selectedMapId),
+    [challengeMapId, selectedMapId],
   );
   const characterOverride = useMemo(() => {
     const def = getCharacterById(selectedCharacterId);
@@ -173,6 +191,22 @@ export function GameRoot({
   useEffect(() => {
     if (deferredAssetsEnabled) void preloadRackPictures(settings.loadout);
   }, [deferredAssetsEnabled, settings.loadout]);
+
+  useEffect(() => {
+    if (deferredAssetsEnabled) preloadGunMarks();
+  }, [deferredAssetsEnabled]);
+
+  // The rack and the marks of a hit are drawn once, unseen. Behind the menu it holds up nothing;
+  // in the first frames of play the graphics card would do it before the range.
+  const [hudAhead, setHudAhead] = useState(false);
+  useEffect(() => {
+    if (!deferredAssetsEnabled) return;
+    let wanted = true;
+    void whenIdle().then(() => wanted && setHudAhead(true));
+    return () => {
+      wanted = false;
+    };
+  }, [deferredAssetsEnabled]);
 
   useEffect(() => setSightLook(settings.sight), [settings.sight]);
 
@@ -241,21 +275,26 @@ export function GameRoot({
     void warmPracticeMapAssets(selectedMap);
   }, [selectedMap, warmPracticeMapAssets]);
 
-  const startPracticeSession = useCallback(() => {
-    flushSync(() => {
+  const startPracticeSession = useCallback((map: PracticeMapDefinition) => {
+    // The canvas has a React of its own. Without its flush all is as here only inside a click: after a wait the
+    // first frame would be drawn before the effects of play, with dummies still see-through, a shader each.
+    flushSyncScene(() => flushSync(() => {
+      setChallengeMapId(map.id === selectedMapId ? null : map.id);
       setPracticeLoading(false);
+      setLeavingMenu(false);
       setMenuSettingsOpen(false);
       beginPlay();
-    });
+    }));
     resumeSession();
-  }, []);
+  }, [selectedMapId]);
 
   // Everything the browser only grants on a click is asked for right here,
   // with no await in between: Escape and the mouse first, then fullscreen.
-  const handleEnterPractice = useCallback(() => {
-    const ready = practiceMapReady[selectedMap.id];
+  const enterPractice = useCallback((map: PracticeMapDefinition) => {
+    const mapReady = practiceMapReady[map.id];
+    const ready = mapReady && isReadyForPlay();
     if (ready) {
-      startPracticeSession();
+      startPracticeSession(map);
     } else {
       void requestMouse();
     }
@@ -268,20 +307,52 @@ export function GameRoot({
 
     const token = practiceEnterTokenRef.current + 1;
     practiceEnterTokenRef.current = token;
-    setPracticeLoading(true);
-    void warmPracticeMapAssets(selectedMap).finally(() => {
+    setPracticeLoading(!mapReady);
+    setLeavingMenu(mapReady);
+    void warmPracticeMapAssets(map).then(() => whenReadyForPlay(PLAY_WAIT_MS)).finally(() => {
       if (practiceEnterTokenRef.current !== token) {
         return;
       }
-      startPracticeSession();
+      startPracticeSession(map);
     });
   }, [
     practiceMapReady,
-    selectedMap,
     settings.windowMode,
     startPracticeSession,
     warmPracticeMapAssets,
   ]);
+  const handleEnterPractice = useCallback(() => enterPractice(selectedMap), [enterPractice, selectedMap]);
+
+  // The menu is gone during play: what it showed is kept here.
+  const [menuTab, setMenuTabShown] = useState<MenuTab>("play");
+  const [challengePick, setChallengePick] = useState<ChallengePick>({ challenge: "first-shot", place: "primary" });
+  const runUp = useRun().phase !== "idle";
+
+  const handleStartChallenge = useCallback(() => {
+    startRun(challengePick.challenge, settings.loadout[challengePick.place]);
+    enterPractice(getPracticeMapById(getChallenge(challengePick.challenge).area));
+  }, [challengePick, enterPractice, settings.loadout]);
+
+  // From the pause menu. The run under way was over with the pause; a card has to be told.
+  const handleRestartRun = useCallback(() => {
+    const { challenge, gun } = getRun();
+    if (challenge && gun) startRun(challenge, gun);
+    resumeSession();
+  }, []);
+  const handleEndRun = useCallback(() => {
+    dispatchRun({ type: "end" });
+    resumeSession();
+  }, []);
+
+  const handleQuitToMenu = useCallback(() => {
+    const { challenge } = getRun();
+    if (challenge) {
+      setChallengePick((pick) => ({ ...pick, challenge }));
+      setMenuTabShown("challenges");
+    }
+    setChallengeMapId(null);
+    quitToMenu();
+  }, []);
 
   useEffect(() => {
     const appShell = appShellRef.current;
@@ -368,7 +439,12 @@ export function GameRoot({
       {phase === "menu" && !booting
         ? (
           <ExperienceMenuOverlay
+            tab={menuTab}
+            onTabChange={setMenuTabShown}
             onEnterPractice={handleEnterPractice}
+            challengePick={challengePick}
+            onChallengePick={setChallengePick}
+            onStartChallenge={handleStartChallenge}
             onOpenSettings={handleOpenSettingsModal}
             selectedCharacterId={selectedCharacterId}
             onCharacterSelect={handleCharacterSelect}
@@ -384,10 +460,12 @@ export function GameRoot({
         : null}
 
       {phase === "playing" ? <div className="gt-enter-fade" aria-hidden="true" /> : null}
+      {leavingMenu ? <div className="gt-leave-fade" role="status" aria-label="Starting" /> : null}
 
       {practiceLoading ? <PracticeLoadingOverlay mapLabel={selectedMap.label} /> : null}
 
-      {phase === "playing"
+      {hudAhead && phase === "menu" ? <HitFeedbackAhead crosshair={settings.crosshair} /> : null}
+      {hudAhead || phase === "playing"
         ? (
           <GunRack
             open={overlay === "guns"}
@@ -420,12 +498,14 @@ export function GameRoot({
               resuming={resuming}
               resumeKey={resumeKey}
               onResume={resumeSession}
-              onReturnToLobby={quitToMenu}
+              onReturnToLobby={handleQuitToMenu}
+              run={showPauseMenu && runUp ? { onRestart: handleRestartRun, onEnd: handleEndRun } : null}
               onClose={handleCloseSettingsModal}
             />
           )
           : null}
       </CombatHud>
+      {phase === "playing" ? <RunHud keybinds={settings.keybinds} hidden={isGameplayPaused} /> : null}
       {overlay === "needsMouse" ? (
         <div
           className="click-to-continue-overlay"

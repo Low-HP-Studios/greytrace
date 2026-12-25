@@ -11,7 +11,8 @@ A hold with a fault (Grip.faults) is refused: nothing is written for that gun an
 --check solves again and compares with the committed poses; --stale only lists the guns whose model
 or description changed since. --keep is for a rebuild that left the held parts alone: it lays the
 committed poses on the new models and keeps them if they still fit, because solving again may end in
-another hold that is just as good. --views renders each hold from six sides: always look at them.
+another hold that is just as good. --look strake tests them on the models of a collection, which
+have no holds of their own (only with --keep, nothing is written). --views renders each hold from six sides: always look at them.
 
 Output: src/game/weapons/grips/<body>.json, and grips/made.json (what each was made from).
 """
@@ -49,7 +50,12 @@ GAME_HEIGHT = 1.65
 SAME_MM, SAME_DEGREES = 1.0, 3.0
 
 
+LOOK = [None]  # --look: the collection whose models are held instead of the normal ones
+
+
 def gun_file(gun):
+    if LOOK[0]:
+        return os.path.join(ASSETS, "weapons", LOOK[0], f"gt_wpn_{gun}_{LOOK[0]}.glb")
     return os.path.join(ASSETS, "weapons", f"gt_wpn_{gun}.glb")
 
 
@@ -254,8 +260,12 @@ def main():
     p.add_argument("--check", action="store_true")
     p.add_argument("--stale", action="store_true")
     p.add_argument("--keep", action="store_true")
+    p.add_argument("--look")
     p.add_argument("--part", help="internal: solve one gun on one body into this file")
     a = p.parse_args(script_args())
+    if a.look and not a.keep:
+        raise SystemExit("--look only tests the committed holds: add --keep")
+    LOOK[0], a.no_write = a.look, a.no_write or bool(a.look)
     work = [(gun, body) for gun in filter(None, a.gun.split(",")) for body in a.body.split(",")]
     if a.part:
         with open(a.part, "w") as f:

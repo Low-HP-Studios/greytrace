@@ -39,7 +39,7 @@
   cursor: default;
 }
 
-/* Drawn once, unseen, when play starts: the first B then costs nothing. */
+/* Drawn once, unseen, behind the menu: the first B then costs nothing. */
 .gt-rack.is-warming {
   visibility: visible;
   opacity: 0.01;
@@ -482,6 +482,15 @@
 .gt-rack .gt-rack-tile {
   height: calc(3.2 * var(--u));
   background-color: #3a4148;
+}
+
+/* A collection shows the whole gun, in the same row. */
+.gt-rack-tiles:has(.is-wide) {
+  grid-template-columns: repeat(9, 1fr);
+}
+
+.gt-rack-tile.is-wide {
+  grid-column: span 2;
 }
 
 .gt-rack .gt-rack-tile:hover:enabled {
