@@ -218,6 +218,27 @@ describe("V with the wrist beside the shoulder", () => {
     }
   });
 
+  test("it stays on its side when the new place moves past the point opposite the old one", () => {
+    for (const side of [-1, 1]) {
+      const skeleton = createSkeleton();
+      const view = new ViewChange();
+      const group = new THREE.Object3D();
+      const player = new THREE.Vector3();
+      const shoulder = new THREE.Vector3().setFromMatrixPosition(skeleton.right.upper.matrixWorld);
+      const was = new THREE.Vector3();
+      let most = 0;
+      for (let i = 0; i < 40; i += 1) {
+        const first = i < 10;
+        const past = side * THREE.MathUtils.clamp((i - 14) / 60, -0.06, 0.06);
+        group.position.copy(shoulder).add(first ? new THREE.Vector3(0, 0, 0.25) : new THREE.Vector3(past, 0, -0.2));
+        view.step(group, GUN, first, player, 0, 0, 1 / 60, skeleton.right, group.position.clone());
+        if (i > 0) most = Math.max(most, group.position.distanceTo(was));
+        was.copy(group.position);
+      }
+      assert.ok(most < 0.1, `${most} m in one frame`);
+    }
+  });
+
   test("a way that keeps clear of the shoulder stays as straight as it was", () => {
     const beside = new THREE.Vector3(-0.05, -0.32, 0.12);
     for (const own of [true, false]) {

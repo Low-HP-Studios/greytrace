@@ -89,9 +89,10 @@ export class ViewChange {
   /** From the new place to the one it was drawn at when the view changed. */
   private readonly way = new THREE.Vector3();
   private readonly wayTurn = new THREE.Quaternion();
-  /** Where the right wrist was from its shoulder in the last frame, and when the view changed. */
+  /** Where the right wrist was from its shoulder in the last frame, and when the view changed: in the old view and in the new. */
   private readonly reach = new THREE.Vector3();
   private readonly reachFrom = new THREE.Vector3();
+  private readonly reachTo = new THREE.Vector3();
   /** How much of its way goes round the shoulder (0-1). */
   private round = 0;
   private t = 1;
@@ -221,6 +222,7 @@ export class ViewChange {
       this.aimFrom = Math.min(aim, 0.99);
       this.chestFrom.copy(this.chestTurn);
       this.reachFrom.copy(this.reach);
+      this.reachTo.copy(_reach);
       this.round = arm && wrist ? 1 - smoothstep((nearest(this.reachFrom, _reach) - ROUND_NEAR) / (ROUND_FAR - ROUND_NEAR)) : 0;
     }
     this.gun = gun;
@@ -232,7 +234,10 @@ export class ViewChange {
       _place.addScaledVector(this.way, left);
       _turn.premultiply(_back.slerpQuaternions(NONE, this.wayTurn, left));
       if (this.round > 0 && arm && wrist) {
-        goRound(this.reachFrom, _reach, 1 - left, _round).add(_joint);
+        // The arc between the two places of that moment, and what is left of it goes on the place of
+        // now. An arc to the place of now would be thrown about: a climb can lead that one past the
+        // joint, where its direction turns round in a frame or two.
+        goRound(this.reachFrom, this.reachTo, 1 - left, _round).sub(this.reachTo).add(_reach).add(_joint);
         _wrist.copy(_grip).applyQuaternion(_turn).add(_place);
         _place.addScaledVector(_round.sub(_wrist), this.round);
       }
