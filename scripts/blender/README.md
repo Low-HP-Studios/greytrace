@@ -23,6 +23,7 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `make_review_guns.py` | guns (art-direction review) | Generates the review guns and optics procedurally (round 1: Forge and Wren in three styles; round 2: Anvil, Viper and Kestrel in shape variants) and the optics, bakes one texture set each, runs the `export_weapon_glb.py` check and renders stills. See "Review guns". |
 | `make_finish_data.py` | guns (finishes) | Makes what the weapon finishes need from the generated guns and optics: an edge distance map per model and `zones.json`, in `public/assets/weapons/finishes/`. The GLBs are not changed. Run it again after a gun or optic is rebuilt (`--gun arc,wren` for some of them). |
 | `make_anims.py` | animations | Builds the procedural animation set (40 clips: rifle, pistol upper-body, unarmed, crouch, movement actions) for one body and exports `gt_<m\|f>_anims_<body>.glb`: armature only, one glTF animation per clip. Optional EEVEE contact sheets. See "Animations". |
+| `make_outfits.py` | outfits | Makes the player's outfits (Watch, Marshal) for both bodies: clothes and hat in one GLB per body, and one normal picture per outfit. Terminal only. See "Outfits". |
 | `smoke_test.py` | — | Builds both MPFB bases, exports them, re-imports the GLBs and checks bones, materials, height, influences and budgets. |
 | `gt_blender.py` | — | Shared helpers; keep it next to the other scripts. |
 
@@ -97,6 +98,50 @@ the script. It refuses to run twice on one mesh; rebuild the body to change them
 ```bash
 blender gt_m_body.blend --background --python scripts/blender/add_base_clothes.py -- --object gt_m_body --sex m --save
 ```
+
+## Outfits
+
+`make_outfits.py` makes the player's two whole outfits, Watch (jumper, turned-up trousers,
+knitted cap) and Marshal (range jacket, work trousers, cap and ear defenders):
+`gt_<m|f>_outfit_<name>.glb`, with one skinned mesh `clothes` and one `hat`, and `<name>.webp`,
+the normal picture both bodies share. They go to `public/assets/models/character/outfits/`.
+
+```bash
+blender --background --factory-startup --python scripts/blender/make_outfits.py
+blender --background --factory-startup --python scripts/blender/make_outfits.py -- --body m --outfit watch
+blender --background --factory-startup --python scripts/blender/make_outfits.py -- --check   # same files again?
+```
+
+All of it takes about ten seconds. The bodies come from
+`D:/claude/greytrace-assets/blender/bodies/` (`--bodies` for another place) and are only read.
+**Run it again when a body mesh, its weights or its height change**, then `pnpm test outfits`,
+which holds the files to the limits below.
+
+What the outfits are (widths, lengths, pockets, colours of the parts) is data in
+`outfits/specs.py`. `outfits/wrap.py` lays a cloth round a body: rings of the body's outline plus
+some room, joined to a tube, with folds in it. Folds of about a centimetre and more are in the
+mesh, finer ones and the knit in the picture. Pockets, pads, straps and laces are sewn onto the
+faces of the cloth (`Cloth.sew`), so they neither sink in nor come off in any pose.
+
+Zones: the red vertex colour is the zone's number divided by 8. The game gives each its colour.
+
+| 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| main cloth, takes the pattern | panel | trim | accent | sole | second tone | rib | inside |
+
+Weights come from the nearest place on the body, with three rules:
+
+- A piece only listens to its own limb. A trouser leg that hears the other leg is torn out in a slide.
+- The first ring of a sleeve has the weights of the place on the trunk it is sewn to, or the
+  shoulder opens when the arm goes up. What is sewn on has the weights of the cloth under it.
+- Clothes never move with the head or a hand, and a hat moves with the head only.
+
+Limits: 12,000 triangles with the hat, 700 KB for a GLB, 80 KB for a picture, cloth at most 6 cm
+off the body, sleeves end above the elbow and nothing goes past it. First person must keep its
+outline, and the gun on the back has only 3 cm more room.
+
+The normal picture is for `flipY = false` and a `normalScale` of (1, 1). GLTFLoader turns the
+second number round for its own materials; a material made by hand must not.
 
 ## Animations
 

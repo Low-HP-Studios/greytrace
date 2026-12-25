@@ -1,7 +1,7 @@
 /**
- * Still pictures of the player's body in a suit for the Loadout page: the body
- * from the front and from behind on one picture, and a sheet of close-ups with
- * one swatch per pattern. Drawn by the gun pictures' renderer, in its queue and
+ * Still pictures of the player's body in its clothes for the Loadout page: the
+ * body from the front and from behind on one picture, a sheet with a card per
+ * outfit and one with a close-up per cloth. Drawn by the gun pictures' renderer, in its queue and
  * in its light, with the same shader as in play (fp-body.ts).
  */
 import * as THREE from "three";
@@ -10,7 +10,7 @@ import { getCharacterById } from "../characters";
 import { loadCharacterClipSet } from "../scene/character-clip-set";
 import { createFirstPersonBody, disposeFirstPersonBody, type FirstPersonBody } from "../scene/runtime/fp-body";
 import { shareCharacterSkeletons } from "../scene/runtime/skeleton-share";
-import { SUIT_PATTERNS, type SuitChoice, type SuitColorId, type SuitId } from "../suits/catalog";
+import { OUTFITS, SUIT_PATTERNS, type SuitChoice } from "../suits/catalog";
 import { createOwnCopies, getPicture, getPictureRenderer, lightPictureScene, toImageUrl } from "./gun-thumbnails";
 
 const WIDTH = 416;
@@ -22,9 +22,13 @@ const VIEWS = [
   { across: -0.37, turn: THREE.MathUtils.degToRad(28) },
   { across: 0.39, turn: THREE.MathUtils.degToRad(208) },
 ] as const;
-const SWATCH_WIDTH = 140;
-const SWATCH_HEIGHT = 90;
-/** Chest and sleeve, metres. */
+/** Width and height of one picture on a sheet, CSS pixels. */
+const CARD = [140, 168] as const;
+const SWATCH = [140, 90] as const;
+/** On a card: head and chest, metres. */
+const CARD_VIEW_HEIGHT = 0.83;
+const CARD_ABOVE_CHEST = 0.19;
+/** On a swatch: chest and sleeve, metres. */
 const SWATCH_VIEW_HEIGHT = 0.36;
 const FOV = 16;
 
@@ -157,11 +161,11 @@ function place(stage: BodyStage, across: number, turn: number) {
 
 /** The body in a suit, from the front and from behind (image URL). */
 export function getSuitPicture(characterId: string, suit: SuitChoice): Promise<string | null> {
-  return getPicture(`suit|${characterId}|${suit.pattern}|${suit.color}`, async () => {
+  return getPicture(`suit|${characterId}|${suit.outfit}|${suit.pattern}|${suit.color}|${suit.hat}`, async () => {
     const ready = await getStage(characterId);
     if (!ready) return null;
     const { renderer, stage } = ready;
-    stage.body.suit.wear(suit);
+    await stage.body.suit.wear(suit);
     renderer.setSize(WIDTH, HEIGHT, false);
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, WIDTH, HEIGHT);
@@ -178,34 +182,55 @@ export function getSuitPicture(characterId: string, suit: SuitChoice): Promise<s
   });
 }
 
-/** Close-ups of every pattern in one colour, on one image: show one with `getSuitSwatchStyle`. */
-export function getSuitSwatches(characterId: string, color: SuitColorId): Promise<string | null> {
-  return getPicture(`suit-swatches|${characterId}|${color}`, async () => {
+/** Small pictures of one body in several suits, side by side on one image: show one with `getSheetStyle`. */
+function drawSheet(
+  characterId: string,
+  suits: readonly SuitChoice[],
+  [width, height]: readonly [number, number],
+  aimAt: (stage: BodyStage) => void,
+): Promise<string | null> {
+  const key = suits.map(({ outfit, pattern, color, hat }) => `${outfit} ${pattern} ${color} ${hat}`).join();
+  return getPicture(`suit-sheet|${characterId}|${width}|${key}`, async () => {
     const ready = await getStage(characterId);
     if (!ready) return null;
     const { renderer, stage } = ready;
-    renderer.setSize(SWATCH_WIDTH * SUIT_PATTERNS.length, SWATCH_HEIGHT, false);
+    // First the files, which may take a while: `wear` waits for them, and the canvas is not touched before.
+    for (const suit of suits) await stage.body.suit.wear(suit);
+    renderer.setSize(width * suits.length, height, false);
     renderer.setScissorTest(false);
     renderer.clear();
     renderer.setScissorTest(true);
-    aim(stage.camera, new THREE.Vector3(0, stage.chest - 0.02, 0.06), SWATCH_VIEW_HEIGHT, SWATCH_WIDTH / SWATCH_HEIGHT);
+    aimAt(stage);
     place(stage, 0, VIEWS[0].turn);
-    SUIT_PATTERNS.forEach(({ id }, index) => {
-      stage.body.suit.wear({ pattern: id, color });
-      renderer.setViewport(index * SWATCH_WIDTH, 0, SWATCH_WIDTH, SWATCH_HEIGHT);
-      renderer.setScissor(index * SWATCH_WIDTH, 0, SWATCH_WIDTH, SWATCH_HEIGHT);
+    for (const [index, suit] of suits.entries()) {
+      await stage.body.suit.wear(suit);
+      renderer.setViewport(index * width, 0, width, height);
+      renderer.setScissor(index * width, 0, width, height);
       renderer.render(stage.scene, stage.camera);
-    });
+    }
     return toImageUrl(renderer.domElement);
   });
 }
 
-/** CSS background that shows one pattern of a swatch sheet in a box of any size. */
-export function getSuitSwatchStyle(sheet: string, pattern: SuitId) {
-  const index = SUIT_PATTERNS.findIndex(({ id }) => id === pattern);
+/** Head and chest in every outfit, in the cloth, colour and hat of `suit`. */
+export function getOutfitCards(characterId: string, suit: SuitChoice): Promise<string | null> {
+  return drawSheet(characterId, OUTFITS.map(({ id }) => ({ ...suit, outfit: id })), CARD, ({ camera, chest }) =>
+    aim(camera, new THREE.Vector3(0, chest + CARD_ABOVE_CHEST, -0.03), CARD_VIEW_HEIGHT, CARD[0] / CARD[1]));
+}
+
+/** Close-ups of the outfit of `suit` in every cloth, in its colour. */
+export function getSuitSwatches(characterId: string, { outfit, color }: SuitChoice): Promise<string | null> {
+  const suits = SUIT_PATTERNS.map(({ id }) => ({ outfit, pattern: id, color, hat: false }));
+  return drawSheet(characterId, suits, SWATCH, ({ camera, chest }) =>
+    aim(camera, new THREE.Vector3(0, chest - 0.02, 0.06), SWATCH_VIEW_HEIGHT, SWATCH[0] / SWATCH[1]));
+}
+
+/** CSS background that shows the picture of one option in a box of any size; the sheet has them in the same order. */
+export function getSheetStyle(sheet: string, options: readonly { id: string }[], id: string) {
+  const index = options.findIndex((option) => option.id === id);
   return {
     backgroundImage: `url("${sheet}")`,
-    backgroundSize: `${SUIT_PATTERNS.length * 100}% 100%`,
-    backgroundPosition: `${(index * 100) / (SUIT_PATTERNS.length - 1)}% 0`,
+    backgroundSize: `${options.length * 100}% 100%`,
+    backgroundPosition: `${(index * 100) / (options.length - 1)}% 0`,
   };
 }
