@@ -372,6 +372,8 @@ function resolveHolsterHandPose(
 
 /** A shot from a sprint ends it; it goes on this long after the last one. */
 const SPRINT_AFTER_SHOT_MS = 300;
+/** The clips' share of a still step (range-frame.ts). */
+const STILL_CLIP_STEP_S = 1e-5;
 /** Base fields for dev test shots (?hitboxes) fired when no real shot is in the frame. */
 const DEBUG_SHOT_TEMPLATE: WeaponShotEvent = {
   timestamp: 0,
@@ -2074,7 +2076,8 @@ export const GameplayRuntime = forwardRef<
           headBone.quaternion.copy(headBaseQuat);
         }
         if (spine) restoreSpine(spine);
-        updateCharacterAnimation(live ? clampedDelta : stillStep.player);
+        // A still step needs a hair of time: a mixer that stands writes no bones, and they still have the arms of the last frame.
+        updateCharacterAnimation(live ? clampedDelta : stillStep.player || STILL_CLIP_STEP_S);
       }
       // Undo last frame's IK safety-net arm stretch before anything reads the arms.
       if (stanceSkeletonRef.current) resetStanceArmStretch(stanceSkeletonRef.current);
