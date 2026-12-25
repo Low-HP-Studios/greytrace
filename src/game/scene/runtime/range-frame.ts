@@ -76,7 +76,10 @@ export function beginRangeFrame(rawDeltaS: number): Kind {
   }
   const nowMs = gameNow();
   holdGameTime(nowMs);
-  deltaS = wasFrozen ? Math.max(0, Math.min(rawDeltaS, (nowMs - lastLiveMs) / 1000)) : rawDeltaS;
+  // (After a quit from the pause menu the last live frame may be minutes ago.)
+  deltaS = wasFrozen && !Number.isNaN(lastLiveMs)
+    ? Math.min((nowMs - lastLiveMs) / 1000, Math.max(rawDeltaS, 1 / 20))
+    : rawDeltaS;
   lastLiveMs = nowMs;
   wasFrozen = false;
   stillAsked = false;
