@@ -160,6 +160,10 @@ export class OutfitMeshes {
     this.flat.needsUpdate = true;
     this.material = clothes?.material as THREE.MeshStandardMaterial ?? new THREE.MeshStandardMaterial({ metalness: 0 });
     this.material.name = "outfit";
+    // One can look up into a trouser leg or a sleeve: without its far side the sand shows through.
+    // The shadow is still made by the far side alone, as with every other cloth.
+    this.material.side = THREE.DoubleSide;
+    this.material.shadowSide = THREE.BackSide;
     const add = (name: string) => {
       const mesh = new THREE.SkinnedMesh(this.nothing, this.material);
       mesh.name = name;
