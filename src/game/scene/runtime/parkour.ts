@@ -230,8 +230,9 @@ export class Parkour {
   private held: object | null = null;
   private solved = false;
   private wasSolved = false;
-  /** Seconds since the hands were emptied. */
+  /** Seconds since the hands were emptied, and how far the gun stood up at a wall then (0-1). */
   private emptiedFor = 1;
+  private emptiedUp = 0;
   /** The hands were seen from the eye then, not from the shoulders. */
   private keptFromEye = false;
   private readonly kept = { left: createKeptHand(), right: createKeptHand() };
@@ -248,12 +249,13 @@ export class Parkour {
   }
 
   /**
-   * 0-1: hands just emptied go beside the head and down past it. A camera that still comes into the
-   * eye from behind has them close before it, and leaves them out by this much.
+   * 0-1: hands that let go of a gun standing up at a wall come down beside the head. A camera that
+   * still comes into the eye from behind has them close before it, and leaves them out by this much.
+   * Anywhere else they go down well ahead of it and are seen.
    */
   get emptied(): number {
     if (this.held !== null) return 0;
-    return (1 - smoothstep((this.emptiedFor - EMPTIED_SECONDS) / EMPTIED_FADE)) * (1 - Math.max(this.handShare, this.rightShare));
+    return this.emptiedUp * (1 - smoothstep((this.emptiedFor - EMPTIED_SECONDS) / EMPTIED_FADE)) * (1 - Math.max(this.handShare, this.rightShare));
   }
 
   /** What the left hand's fingers do, or null on the gun. */
@@ -805,7 +807,10 @@ export class Parkour {
     const swapped = this.wasSolved && held !== this.held;
     this.held = held;
     this.solved = true;
-    this.emptiedFor = swapped && held === null ? 0 : this.emptiedFor + this.dt;
+    if (swapped && held === null) {
+      this.emptiedFor = 0;
+      this.emptiedUp = smoothstep(this.cue.gunUp * 2.5 - 0.5);
+    } else this.emptiedFor += this.dt;
     // (On the edge the left one stays where it is, whatever the other holds.)
     this.keepHand(skeleton.left, this.kept.left, swapped && this.hand.phase !== "hold", eye);
     this.keepHand(skeleton.right, this.kept.right, swapped, eye);

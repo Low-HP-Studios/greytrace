@@ -253,10 +253,30 @@ describe("parkour body and hand", () => {
       solveArmIK(skeleton.right, goal, new THREE.Quaternion(), new THREE.Vector3(0, -1, 0), 1, 0);
       parkour.keepHands(skeleton, armed ? gun : null, null);
       near = Math.min(near, spot.setFromMatrixPosition(skeleton.right.hand.matrixWorld).distanceTo(shoulder));
-      assert.equal(parkour.emptied > 0, frame >= 4 && frame <= 20, `out of the view of a camera that comes in, frame ${frame}`);
+      assert.equal(parkour.emptied, 0, "on the ground a camera that comes in sees the hands");
     }
     assert.ok(near > 0.12, `${near} m from the joint`);
     assert.ok(spot.distanceTo(goal) < 5e-3);
+  });
+
+  test("hands that let go of a gun standing up at a wall stay out of the view of a camera that comes in, at once", () => {
+    const { skeleton, pose } = createArms();
+    const parkour = new Parkour();
+    const sim = new MovementSim(LAB_WORLD);
+    sim.reset(0, 0, 0, 0);
+    const still = sim.advance(1000, 0);
+    const climbs = { ...still, wall: { ...still.wall, climbing: true } };
+    const gun = {};
+    for (let frame = 0; frame < 50; frame += 1) {
+      const armed = frame < 24;
+      parkour.step(climbs, new THREE.Vector3(), 0, 0, 0, false, 1 / 60);
+      pose({ x: 0, y: 0, z: 0 }, 0);
+      solveArmIK(skeleton.right, new THREE.Vector3(0.2, armed ? 1.5 : 0.95, -0.2), new THREE.Quaternion(), new THREE.Vector3(0, -1, 0), 1, 0);
+      parkour.keepHands(skeleton, armed ? gun : null, null);
+      const { emptied } = parkour;
+      if (armed || frame > 41) assert.equal(emptied, 0, `frame ${frame}`);
+      else if (frame < 31) assert.ok(emptied > 0.99, `frame ${frame}: ${emptied}`);
+    }
   });
 
   test("V in the middle of an empty hand's way to the gun does not throw the hand", () => {

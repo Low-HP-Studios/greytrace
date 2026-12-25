@@ -181,6 +181,7 @@ import {
   createFirstPersonBody,
   disposeFirstPersonBody,
   placeFirstPersonBody,
+  leaveArmsOut,
   updateFirstPersonBodyMaterials,
   updateFirstPersonHeadPivot,
 } from "./runtime/fp-body";
@@ -2064,15 +2065,14 @@ export const GameplayRuntime = forwardRef<
         firstPersonBodyMaskBlend * Math.max(
           THREE.MathUtils.smoothstep(controller.getAdsLerp(), 0, 0.4),
           playerMotion.enabled ? shoulderOutOfView(playerMotion.longGunOut) : 0,
-          // At a wall the gun points up, and under the raised arm the open end of an outfit's sleeve would hang into the view.
-          // The arm itself is seen when it goes up to an edge.
+          // At a wall the gun points up, and under the raised arm the open end of a sleeve would hang into the view
+          // (every outfit with a shape of its own). The arm itself is seen when it goes up to an edge.
           playerMotion.enabled && fpBodyRef.current.suit.shaped
             ? playerMotion.parkour.cue.gunUp * (1 - THREE.MathUtils.smoothstep(playerMotion.parkour.handShare, 0, 0.3))
             : 0,
         ),
         presentation.phase === "playing" ? THREE.MathUtils.smoothstep(viewLerp, 0.7, BODY_SUNK_FROM) : 0,
         playerMotion.eyeAhead(camera),
-        playerMotion.enabled ? playerMotion.parkour.emptied : 0,
       );
     }
 
@@ -2800,6 +2800,7 @@ export const GameplayRuntime = forwardRef<
         else gripFingersRef.current?.release();
       }
     }
+    if (fpBodyRef.current) leaveArmsOut(fpBodyRef.current, playerMotion.enabled ? playerMotion.parkour.emptied : 0);
     if (motionPosing && firstPerson) updateViewModelArms(playerMotion.parkour.handShare, playerMotion.parkour.rightShare);
 
     if (shots.length > 0) {
