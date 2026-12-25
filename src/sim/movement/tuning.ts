@@ -90,6 +90,8 @@ export const MOVE = {
   boostWaitS: 1.9,
   /** ... and at least this long after a slide that came too early. */
   boostEarlyS: 1.5,
+  /** Run-up that is left after a slide without the push (or a slope behind it): the sprint builds up again. */
+  earlyKeeps: 0,
   /** Sliding on a landing needs this share of the jog and this hard a landing. */
   slideLandShare: 0.9,
   slideLandImpact: 4,

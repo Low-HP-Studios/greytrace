@@ -199,6 +199,7 @@ function rhythms(_, options) {
     const text = [true, false].map((jump) => {
       const run = play(worldOf(), { start: at(0, 62), maxS: 31.2, drive: rhythm(every, jump) }, options);
       const average = meanSpeed(run, 1.2);
+      if (!jump && every <= 1 && average > 0.95 * MOVE.sprint) bad += 1;
       if (every <= 1.4 ? average >= MOVE.sprint : average > 10.1 || (jump && average <= MOVE.sprint)) bad += 1;
       const pushes = run.events.filter(({ type, pushed, goesOn }) => type === "slideStarted" && pushed && !goesOn).length;
       return `${jump ? "with" : "without"} a jump ${average.toFixed(2)} m/s, ${pushes} pushes`;

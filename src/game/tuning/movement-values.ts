@@ -246,6 +246,10 @@ export const MOVEMENT_TAB: TuningTab = {
           name: "Wait after a slide too early", hint: "The next push is at least this far away. Lower: spamming costs less.",
           unit: "s", min: 0, max: 5, step: 0.1,
         }),
+        one("earlyKeeps", 100, {
+          name: "Sprint left after a slide too soon", hint: "0: it builds up again, so sliding all the time is slow. 100: it is back at once.",
+          ...PERCENT, min: 0, max: 100, ...since(100),
+        }),
         one("earlyS", 1, {
           name: "Glide", hint: "Time before the ground begins to brake. Higher: a longer slide.",
           unit: "s", min: 0, max: 1.5, step: 0.05,

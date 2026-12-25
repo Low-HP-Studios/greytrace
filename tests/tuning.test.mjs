@@ -183,7 +183,7 @@ const DECEMBER_24 = {
   "move2.gUp": 28, "move2.gPeak": 16, "move2.gDown": 48, "move2.jumpHeight": 1.113, landDip: 8.5, landDipTime: 70, crouchDown: 260, crouchUp: 320,
 };
 const NEW_ON_25 = {
-  "move2.runUpFrom": 80, "move2.shotKeeps": 0, "move2.diagonalShare": 94.643, "move2.handsFreeJog": 108, "move2.glide": 20, "move2.turnKeep": 0,
+  "move2.runUpFrom": 80, "move2.shotKeeps": 0, "move2.earlyKeeps": 100, "move2.diagonalShare": 94.643, "move2.handsFreeJog": 108, "move2.glide": 20, "move2.turnKeep": 0,
   recoilOnTheMove: 0, "move2.airBend": 6, "move2.airTurn": 0, "move2.ledgeBoost": 0, slideTilt: 3.2, "move2.softStep": 23,
 };
 
@@ -196,7 +196,7 @@ test("a save from before the quicker movement plays without what came with it", 
   book.apply(changes);
   near(MOVE.jumpV, 7.8, 0.002, "jump");
   near(MOVE.diagonalShare, (1 + MOVE.sideShare) / 2, 1e-4, "to the side");
-  assert.deepEqual([MOVE.airTurn, MOVE.ledgeBoost, MOVE.turnKeep, MOVE.shotKeeps, MOVE.glide], [0, 0, 0, 0, MOVE.slow]);
+  assert.deepEqual([MOVE.airTurn, MOVE.ledgeBoost, MOVE.turnKeep, MOVE.shotKeeps, MOVE.earlyKeeps, MOVE.glide], [0, 0, 0, 0, 1, MOVE.slow]);
   near(VIEW_TUNING.landDipPerMps, 0.011, 1e-9, "dip");
 });
 
