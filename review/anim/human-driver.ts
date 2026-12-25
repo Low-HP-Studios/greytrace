@@ -61,7 +61,8 @@ export class HumanDriver implements NewMotion {
     input.aimPitch = from.aimPitch;
     input.aimYaw = from.aimYaw;
     input.firstPerson = from.firstPerson;
-    input.pistol = from.pistol ? 1 : 0;
+    input.pistol = from.pistol && !from.command.empty ? 1 : 0;
+    input.empty = from.command.empty ? 1 : 0;
     input.crouch = easing.crouch;
     input.lean = easing.lean;
     input.sprint = easing.sprint;

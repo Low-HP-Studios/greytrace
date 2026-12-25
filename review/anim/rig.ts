@@ -23,6 +23,7 @@ import {
   swingGunToReach,
   turnChestForReach,
 } from "../../src/game/scene/runtime/weapon-stance";
+import { GripFingers } from "../../src/game/scene/runtime/grip-fingers";
 import {
   createWeaponHandAttach,
   type LoadoutGunModels,
@@ -91,6 +92,8 @@ export class LabRig {
   private readonly weapon = new WeaponSystem();
   private readonly skeleton: StanceSkeleton;
   private readonly fpBody: FirstPersonBody | null;
+  /** The fingers of empty hands. */
+  private readonly fingers: GripFingers;
   private readonly attach: WeaponHandAttach | null;
   private readonly hand: THREE.Object3D | null;
   private readonly motionPose: BonePose[] = [];
@@ -121,7 +124,7 @@ export class LabRig {
     this.camera = new THREE.PerspectiveCamera(DEFAULT_GAME_SETTINGS.fov, 16 / 9, FIRST_PERSON_NEAR, 200);
     this.input = {
       command: {
-        right: 0, forward: 0, tier: "still", crouched: false, lean: 0, aiming: false, jump: false, aimYaw: 0, ground: 0,
+        right: 0, forward: 0, tier: "still", crouched: false, lean: 0, aiming: false, jump: false, aimYaw: 0, empty: false, ground: 0,
       },
       speed: 0, velocityRight: 0, velocityForward: 0, crouchChangedS: 10, crouch: 0, lean: 0, aim: 0, aimPitch: 0,
       aimYaw: 0, grounded: true, verticalSpeed: 0, sliding: false, firstPerson, pistol: false,
@@ -136,6 +139,7 @@ export class LabRig {
     });
     this.skeleton = createStanceSkeleton(model);
     this.fpBody = firstPerson ? createFirstPersonBody(model) : null;
+    this.fingers = new GripFingers(model, null);
     this.attach = definition.weaponAttach ? createWeaponHandAttach(definition.weaponAttach) : null;
     this.hand = model.getObjectByName("RightHand") ?? null;
   }
@@ -303,6 +307,13 @@ export class LabRig {
 
   private placeGun(handDt: number): void {
     const { guns, skeleton, attach, hand, gunGroup, camera, placement, targets, firstPerson } = this;
+    const { empty, tier } = this.input.command;
+    gunGroup.visible = !empty;
+    if (empty) {
+      this.fingers.loose(0, tier === "sprint" ? 1 : 0, 1, handDt);
+      return;
+    }
+    this.fingers.release();
     const gun = guns.slotA;
     if (!gun || !attach || !hand) return;
     const scale = this.model.scale.x;
