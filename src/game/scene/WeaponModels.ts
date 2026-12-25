@@ -9,7 +9,7 @@ import {
   type WeaponId,
   type WeaponLoadout,
 } from "../weapons/catalog";
-import { readyPickedGun } from "./gun-readiness";
+import { compileAhead, readyPickedGun } from "./gun-readiness";
 import { addSightGlass, type SightGlass } from "./runtime/sight-glass";
 import { addSightMark } from "./runtime/sight-mark";
 import { holdStillSteps, requestStillStep } from "./runtime/range-frame";
@@ -285,7 +285,7 @@ export function useLoadoutGuns(loadout: WeaponLoadout, playing: boolean, standin
   // Before paint: a finish whose shader is ready is on in the gun's first frame.
   useLayoutEffect(() => {
     const wear = (gun: LoadedGun | null | undefined, finish: FinishId) => {
-      void gun?.finish.wear(finish, [gun.hand, gun.back], (objects) => gl.compileAsync(objects, camera, scene));
+      void gun?.finish.wear(finish, [gun.hand, gun.back], (objects) => compileAhead(gl, objects, camera, scene));
     };
     if (loaded?.primary === primary) wear(loaded.slotA, primaryFinish);
     if (loaded?.sidearm === sidearm) wear(loaded.slotB, sidearmFinish);
