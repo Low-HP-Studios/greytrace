@@ -1050,10 +1050,6 @@ export const GameplayRuntime = forwardRef<
     return weaponRef.current.isEquipped();
   }, []);
 
-  useEffect(() => {
-    playerMotion.armed = () => weaponRef.current.isArmed();
-  }, [playerMotion]);
-
   const handleGetActiveWeapon = useCallback(() => {
     return weaponRef.current.getActiveWeapon();
   }, []);
@@ -2266,6 +2262,7 @@ export const GameplayRuntime = forwardRef<
     const pistolHeld = stanceGun !== null && !isShoulderedStance(stanceGun.stance);
     stanceBlend.pistolHeld = pistolHeld;
     playerMotion.pistol = pistolHeld;
+    playerMotion.empty = stanceGun === null;
     playerMotion.gunBusy = Math.max(controller.getAdsLerp(), fireInputHeld ? 1 : 0);
     playerMotion.handBusy = adsActive || weaponReload.active || switchState.active;
     const runAnimActive = nextAnimState === "rifleRun" ||
@@ -2718,13 +2715,13 @@ export const GameplayRuntime = forwardRef<
       stanceBlend.left = 0;
       if (motionPosing && stanceSkeleton && !displayedGun) {
         const { parkour } = playerMotion;
-        const own = 1 - playerMotion.keptShare;
-        parkour.placeFreeArms(stanceSkeleton, _gunHandTargets, characterModelScale, own);
+        playerChar?.updateMatrixWorld(true);
+        parkour.placeFreeArms(stanceSkeleton, _gunHandTargets, characterModelScale);
         parkour.keepHands(stanceSkeleton, null, firstPerson ? camera.position : null);
-        // The arms are solved as they are for a gun: one drawn now has them at once.
-        stanceBlend.right = own;
-        stanceBlend.left = own;
-        gripFingersRef.current?.loose(parkour.handShare, own, clampedDelta);
+        // A gun drawn now has the arms at once: `keepHands` takes them there.
+        stanceBlend.right = 1;
+        stanceBlend.left = 1;
+        gripFingersRef.current?.loose(parkour.handShare, playerMotion.dash, 1 - playerMotion.keptShare, clampedDelta);
       } else gripFingersRef.current?.release();
     }
 

@@ -10,6 +10,8 @@ export type UpperInput = {
   aimPitch: number;
   /** 0 a gun with a stock, 1 a pistol; between the two while they change. */
   pistol: number;
+  /** 0 a gun, 1 nothing in the hands. */
+  empty: number;
 };
 
 const DEG = Math.PI / 180;
@@ -128,6 +130,13 @@ export function upperBody(input: UpperInput, pose: HumanPose): void {
     chest.front = chest.front * lerp(1, PISTOL_CHEST_FOLD, pistol) - aimPitch * PISTOL_CHEST_LOOK * pistol;
     // Tipped to the side and forward at once, the chest's front swings round: turned back.
     chest.yaw += 0.5 * chest.front * chest.side * pistol;
+  }
+  if (input.empty > 0) {
+    // Nothing to stand behind: the shoulders hang.
+    for (let i = 0; i < 2; i += 1) {
+      gun.shoulderForward[i] = lerp(gun.shoulderForward[i], 2 * DEG, input.empty);
+      gun.shoulderUp[i] = lerp(gun.shoulderUp[i], 0, input.empty);
+    }
   }
   gun.elbowLeft[0] = 0.35;
   gun.elbowLeft[1] = -0.93;

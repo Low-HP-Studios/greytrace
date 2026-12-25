@@ -1007,8 +1007,7 @@ export function usePlayerController({
     }
 
     // Our own motion turns the hips and feet itself: the body stands on the aim.
-    const motionKnows = (motion.armed() || motion.parkour.active) && cameraEnabledRef.current;
-    if (motion.canPose(motionKnows)) {
+    if (motion.canPose(cameraEnabledRef.current)) {
       targetBodyYawRef.current = yawRef.current;
       bodyYawRef.current = yawRef.current;
       headYawOffsetRef.current = 0;
@@ -1161,7 +1160,7 @@ export function usePlayerController({
       frame.eyeSoft = eyeSoft;
       frame.moves = view;
       motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, delta);
-      motion.step(motionKnows, delta);
+      motion.step(cameraEnabledRef.current, delta);
     }
 
     const armLenAdsTarget =
@@ -1300,9 +1299,7 @@ export function usePlayerController({
       const lookAt = tempLookAtRef.current;
       lookAt.copy(camera.position).addScaledVector(aimDir, AIM_LOOK_DISTANCE);
       camera.lookAt(lookAt);
-      if (Math.abs(leanT) > 0.001 && viewT > 0.95) {
-        camera.rotateZ(motion.enabled ? motion.roll : -leanT * LEAN_CAMERA_TILT);
-      }
+      if (viewT > 0.95) camera.rotateZ(motion.enabled ? motion.roll : -leanT * LEAN_CAMERA_TILT);
       // A slight roll into the slide, first person only.
       if (slideCameraBlend > 0.001 && viewT > 0.5) {
         // Never through a magnified sight.

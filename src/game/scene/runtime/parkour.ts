@@ -640,32 +640,34 @@ export class Parkour {
   // ── Empty hands ──
 
   /**
-   * With nothing in the hands there is no gun to solve the arms to: a runner's arms, the
-   * left one on the edge as above, both when he pulls himself up. `share`: how much of the
-   * arms is not still the pose from before the move (0-1).
+   * With nothing in the hands the body motion has the arms; this takes the left hand to the
+   * edge as above, and both when he pulls himself up. The arms' matrices have to be current.
    */
-  placeFreeArms(skeleton: StanceSkeleton, targets: GunHandTargets, scale: number, share: number): void {
+  placeFreeArms(skeleton: StanceSkeleton, targets: GunHandTargets, scale: number): void {
     const { left, right } = skeleton;
     if (!left || !right || !this.view) return;
-    this.freeArm(left, 1, targets.leftWrist, targets.leftQuat);
-    this.freeArm(right, -1, targets.rightWrist, targets.rightQuat);
+    left.hand.matrixWorld.decompose(targets.leftWrist, targets.leftQuat, _way);
+    right.hand.matrixWorld.decompose(targets.rightWrist, targets.rightQuat, _way);
     targets.hasLeft = true;
     this.placeLeftHand(skeleton, targets, scale);
     this.placeRightHand(right, targets, scale);
-    this.toWorldWay(0.5, -0.75, -0.45, _pole);
-    solveArmIK(left, targets.leftWrist, targets.leftQuat, _pole, share, 0);
-    this.toWorldWay(-0.5, -0.75, -0.45, _pole);
-    solveArmIK(right, targets.rightWrist, targets.rightQuat, _pole, share, 0);
+    if (this.handShare > 0) {
+      this.toWorldWay(0.5, -0.75, -0.45, _pole);
+      solveArmIK(left, targets.leftWrist, targets.leftQuat, _pole, 1, 1 - this.handShare);
+    }
+    if (this.right.t > 0) {
+      this.toWorldWay(-0.5, -0.75, -0.45, _pole);
+      solveArmIK(right, targets.rightWrist, targets.rightQuat, _pole, 1, 1 - smoothstep(this.right.t));
+    }
   }
 
   /**
    * After the arms are solved, to `held`: a gun, or null for the free arms above. When that
-   * changes in the middle of a move, both hands go there from where they were. (On the
-   * ground PlayerMotion's hand-over does that.) First person, they are seen from `eye`, and
+   * changes, both hands go there from where they were. First person, they are seen from `eye`, and
    * the shoulders turn to a gun at once; from outside they stay with the shoulders (null).
    */
   keepHands(skeleton: StanceSkeleton, held: object | null, eye: THREE.Vector3 | null): void {
-    const swapped = this.wasSolved && held !== this.held && this.active;
+    const swapped = this.wasSolved && held !== this.held;
     this.held = held;
     this.solved = true;
     // (On the edge the left one stays where it is, whatever the other holds.)
@@ -751,16 +753,6 @@ export class Parkour {
     this.toBody(rightWrist, _shoulder, right.left);
     if (this.dt > 0) right.leftSpeed.subVectors(right.left, _way).divideScalar(this.dt);
     right.leftQuat.copy(this.unturned(rightQuat));
-  }
-
-  /** A loose fist in front of the ribs. */
-  private freeArm(chain: ArmChain, side: 1 | -1, wrist: THREE.Vector3, quat: THREE.Quaternion): void {
-    _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
-    this.toWorldWay(side * 0.04, -0.24, 0.27, wrist);
-    wrist.add(_shoulder);
-    this.toWorldWay(-side * 0.25, 0.35, 0.9, _d);
-    this.toWorldWay(-side, 0, -0.25, _n);
-    palmQuaternion(chain, _d.normalize(), _n.normalize(), quat);
   }
 
   // ── World and body frame ──

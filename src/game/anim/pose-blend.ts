@@ -24,8 +24,11 @@ const STEP_LIFT = 0.06;
 /** Closer to its place than this a foot does not step (metres). */
 const NO_STEP = 0.025;
 
-/** Head x and z, hip height, four turns, the gun's roll and pocket, the shoulders. */
-const TRUNK_VALUES = 23;
+/** Head x and z, hip height, four turns, the gun's roll and pocket, the shoulders, two empty arms. */
+const TRUNK_VALUES = 33;
+const FIRST_ARM = 23;
+/** An arm in full swing goes on into the new motion no faster than this (rad/s). */
+const MOST_ARM_RATE = 5;
 const FIRST_TURN = 3;
 /** x, z, yaw; then y, pitch, toePitch, kneeYaw. */
 const FOOT_VALUES = 7;
@@ -52,6 +55,9 @@ function read(pose: HumanPose, out: Float64Array): void {
   out[n++] = gun.roll;
   for (let i = 0; i < 3; i += 1) out[n++] = gun.pocket[i];
   for (let i = 0; i < 2; i += 1) { out[n++] = gun.shoulderForward[i]; out[n++] = gun.shoulderUp[i]; }
+  for (const arm of pose.arms) {
+    out[n++] = arm.swing; out[n++] = arm.out; out[n++] = arm.turn; out[n++] = arm.bend; out[n++] = arm.palm;
+  }
   for (const foot of pose.feet) {
     out[n++] = foot.x; out[n++] = foot.z; out[n++] = foot.yaw;
     out[n++] = foot.y; out[n++] = foot.pitch; out[n++] = foot.toePitch; out[n++] = foot.kneeYaw;
@@ -69,6 +75,9 @@ function write(pose: HumanPose, from: Float64Array): void {
   gun.roll = from[n++];
   for (let i = 0; i < 3; i += 1) gun.pocket[i] = from[n++];
   for (let i = 0; i < 2; i += 1) { gun.shoulderForward[i] = from[n++]; gun.shoulderUp[i] = from[n++]; }
+  for (const arm of pose.arms) {
+    arm.swing = from[n++]; arm.out = from[n++]; arm.turn = from[n++]; arm.bend = from[n++]; arm.palm = from[n++];
+  }
   for (const foot of pose.feet) {
     foot.x = from[n++]; foot.z = from[n++]; foot.yaw = from[n++];
     foot.y = from[n++]; foot.pitch = from[n++]; foot.toePitch = from[n++]; foot.kneeYaw = from[n++];
@@ -183,6 +192,9 @@ export class PoseBlend {
         for (let i = 0; i < VALUES; i += 1) rate[i] -= (target[i] - before[i]) / dt;
         for (let i = FIRST_TURN; i < LAST_TURN; i += 1) {
           rate[i] = Math.max(-MOST_TURN_RATE, Math.min(MOST_TURN_RATE, rate[i]));
+        }
+        for (let i = FIRST_ARM; i < TRUNK_VALUES; i += 1) {
+          rate[i] = Math.max(-MOST_ARM_RATE, Math.min(MOST_ARM_RATE, rate[i]));
         }
       }
       if (this.live) this.fade(0, TRUNK_VALUES, TRUNK_SECONDS, dt);
