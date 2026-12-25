@@ -440,6 +440,11 @@ code {
   transform: translate(-50%, -50%);
 }
 
+.rechamber-ring.around-crosshair.is-aiming {
+  width: clamp(48px, 4.2vw, 84px);
+  height: clamp(48px, 4.2vw, 84px);
+}
+
 .rechamber-ring circle {
   fill: none;
   stroke-width: 2px;
