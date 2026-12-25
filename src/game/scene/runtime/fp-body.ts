@@ -259,6 +259,26 @@ export function disposeFirstPersonBody(body: FirstPersonBody): void {
   body.headHide.value = 0;
 }
 
+/** Behind the head by this much the camera sees all of it: the two ends of a fade (metres). */
+const HEAD_CLEAR = [0.35, 0.5] as const;
+
+/**
+ * How much of the head is hidden while V moves the camera. On the way in it goes early, or the
+ * camera would pass through the face. On the way out it is there as soon as the camera is behind it.
+ */
+export class HeadHide {
+  private last = 0;
+  private leaves = false;
+
+  /** `view`: 0 behind the shoulder to 1 in the eye; `ownEyes`: the picture is still the one for them; `eyeAhead`: the eye is this far ahead of the camera (metres). */
+  step(view: number, ownEyes: boolean, eyeAhead: number): number {
+    if (view !== this.last) this.leaves = view < this.last;
+    this.last = view;
+    const hidden = THREE.MathUtils.smoothstep(view, 0.2, 0.5);
+    return this.leaves && !ownEyes ? hidden * (1 - THREE.MathUtils.smoothstep(eyeAhead, HEAD_CLEAR[0], HEAD_CLEAR[1])) : hidden;
+  }
+}
+
 /**
  * Per-frame material state. `headHide` 0..1 collapses the head (colour pass
  * only); `armsVisible` false hides the arms (sniper scope overlay); `armFade`

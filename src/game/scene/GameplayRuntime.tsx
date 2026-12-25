@@ -177,6 +177,7 @@ import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight, getSightView } from "../weapons/sight-choice";
 import {
   type FirstPersonBody,
+  HeadHide,
   createFirstPersonBody,
   disposeFirstPersonBody,
   placeFirstPersonBody,
@@ -493,6 +494,7 @@ export const GameplayRuntime = forwardRef<
   const reloadChoreoRef = useRef(new ReloadChoreographer());
   const drawnGunRef = useRef(new DrawnGun());
   const viewChangeRef = useRef(new ViewChange());
+  const headHideRef = useRef(new HeadHide());
   const inspectRef = useRef(new GunInspect());
   /** The weapon group's place without the inspect, and the muzzle of a shot that ends one. */
   const inspectRestRef = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), muzzle: new THREE.Vector3() });
@@ -2038,9 +2040,8 @@ export const GameplayRuntime = forwardRef<
     const firstPersonBodyMaskBlend = presentation.phase === "playing"
       ? THREE.MathUtils.smoothstep(viewLerp, 0.68, 0.9)
       : 0;
-    // Head fades earlier than body to prevent camera clipping through face geometry
     const headPartMaskBlend = presentation.phase === "playing"
-      ? THREE.MathUtils.smoothstep(viewLerp, 0.2, 0.5)
+      ? headHideRef.current.step(viewLerp, firstPerson, playerMotion.eyeAhead(camera))
       : 0;
     // In first person the arms are solved onto the camera-held gun
     // (weapon-stance.ts). Bodies without them (no stance rig) keep them hidden.
