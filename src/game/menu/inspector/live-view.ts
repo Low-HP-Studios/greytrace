@@ -291,8 +291,8 @@ export class LiveView {
   }
 
   /**
-   * Draws a model once unseen, one mesh a frame. The driver finishes a shader at its first draw, and all of a
-   * body's at once would hold up a frame for 0.2 s.
+   * Draws a model once unseen, a frame for each mesh and one for its shadow. The driver finishes a shader at
+   * its first draw, and all of a body's at once would hold up a frame for 0.2 s.
    */
   async drawOnceUnseen(root: THREE.Object3D, pause: () => Promise<void>, stopped: () => boolean) {
     const { scene } = this;
@@ -300,16 +300,21 @@ export class LiveView {
     root.traverse((object) => (object as THREE.Mesh).isMesh && meshes.push(object as THREE.Mesh));
     const layers = meshes.map((mesh) => mesh.layers.mask);
     for (const one of meshes) {
-      await pause();
-      if (stopped()) return;
-      meshes.forEach((mesh, i) => (mesh.layers.mask = mesh === one ? layers[i] : 0));
-      this.turn.visible = false;
-      scene.add(root);
-      this.drawInCorner(scene, this.camera, 1, 1);
-      scene.remove(root);
-      this.turn.visible = true;
-      meshes.forEach((mesh, i) => (mesh.layers.mask = layers[i]));
-      this.draw();
+      const casts = one.castShadow;
+      for (const shadow of casts ? [false, true] : [false]) {
+        await pause();
+        if (stopped()) return;
+        meshes.forEach((mesh, i) => (mesh.layers.mask = mesh === one ? layers[i] : 0));
+        one.castShadow = shadow;
+        this.turn.visible = false;
+        scene.add(root);
+        this.drawInCorner(scene, this.camera, 1, 1);
+        scene.remove(root);
+        this.turn.visible = true;
+        meshes.forEach((mesh, i) => (mesh.layers.mask = layers[i]));
+        one.castShadow = casts;
+        this.draw();
+      }
     }
   }
 
