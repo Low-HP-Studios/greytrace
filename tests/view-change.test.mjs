@@ -136,3 +136,63 @@ describe("the elbows after V", () => {
     }
   });
 });
+
+describe("V with the wrist beside the shoulder", () => {
+  /** The gun goes from one place beside or behind the right shoulder to the own view's hold ahead of it, or back. */
+  function change(hz, beside, own, { arm = true } = {}) {
+    const skeleton = createSkeleton();
+    const view = new ViewChange();
+    const group = new THREE.Object3D();
+    const player = new THREE.Vector3();
+    const shoulder = new THREE.Vector3().setFromMatrixPosition(skeleton.right.upper.matrixWorld);
+    const ahead = shoulder.clone().add(new THREE.Vector3(0, -0.3, 0.3));
+    const elbow = new THREE.Vector3();
+    const was = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const pole = new THREE.Vector3(-0.3, -1, 0);
+    let nearest = Infinity;
+    let fastest = 0;
+    let handOff = 0;
+    for (let i = 0; i < hz * 0.8; i += 1) {
+      const first = i / hz > 0.2 === own;
+      group.position.copy(first ? ahead : shoulder).add(first ? player : beside);
+      const wanted = group.position.clone();
+      const moved = view.step(group, GUN, first, player, 0, 0, 1 / hz, arm ? skeleton.right : null, arm ? wanted : null);
+      if (!moved) assert.ok(group.position.distanceTo(wanted) < 1e-9);
+      solveArmIK(skeleton.right, group.position, quat, pole, 1);
+      view.keepElbows(skeleton, 0, 1 / hz);
+      handOff = Math.max(handOff, was.setFromMatrixPosition(skeleton.right.hand.matrixWorld).distanceTo(group.position));
+      nearest = Math.min(nearest, group.position.distanceTo(shoulder));
+      const last = elbow.clone();
+      elbow.setFromMatrixPosition(skeleton.right.fore.matrixWorld);
+      if (i > 0) fastest = Math.max(fastest, elbow.distanceTo(last) * hz);
+    }
+    return { nearest, fastest, handOff, end: group.position.clone(), wanted: own ? ahead : shoulder.clone().add(beside) };
+  }
+
+  test("the hand goes round the shoulder and not through it, and the elbow follows", () => {
+    const beside = new THREE.Vector3(-0.02, 0.045, -0.05);
+    for (const hz of [60, 144]) {
+      for (const own of [true, false]) {
+        const straight = change(hz, beside, own, { arm: false });
+        const round = change(hz, beside, own);
+        assert.ok(straight.nearest < 0.03, "the straight way leads through the joint");
+        assert.ok(round.nearest > 0.065, `${hz}: ${round.nearest} m from the shoulder`);
+        assert.ok(straight.fastest > 2 * round.fastest, `${hz}: elbow ${straight.fastest} and ${round.fastest} m/s`);
+        assert.ok(round.fastest < 3.2, `${hz}: elbow ${round.fastest} m/s`);
+        assert.ok(round.handOff < 3e-3, `${hz}: the hand is ${round.handOff} m off the gun`);
+        assert.ok(round.end.distanceTo(round.wanted) < 1e-9);
+      }
+    }
+  });
+
+  test("a way that keeps clear of the shoulder stays as straight as it was", () => {
+    const beside = new THREE.Vector3(-0.05, -0.32, 0.12);
+    for (const own of [true, false]) {
+      const straight = change(60, beside, own, { arm: false });
+      const round = change(60, beside, own);
+      assert.equal(round.nearest, straight.nearest);
+      assert.equal(round.fastest, straight.fastest);
+    }
+  });
+});

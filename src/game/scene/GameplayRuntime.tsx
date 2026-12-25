@@ -2690,7 +2690,7 @@ export const GameplayRuntime = forwardRef<
           undefined,
           playerMotion.parkour.reloadRoom,
         );
-        if (viewChange?.step(ikWeaponGroup, displayedGun, true, playerPosition, controller.getAimYaw(), controller.getAdsLerp(), clampedDelta)) {
+        if (viewChange?.step(ikWeaponGroup, displayedGun, true, playerPosition, controller.getAimYaw(), controller.getAdsLerp(), clampedDelta, stanceSkeleton.right, _gunHandTargets.rightWrist)) {
           ikWeaponGroup.updateMatrixWorld(true);
           computeGunHandTargets(
             stanceSkeleton, displayedGun, ikWeaponGroup, weaponHandAttach, characterModelScale, handReload, _gunHandTargets,
@@ -2705,7 +2705,7 @@ export const GameplayRuntime = forwardRef<
       }
       if (
         !firstPerson &&
-        viewChange?.step(ikWeaponGroup, displayedGun, false, playerPosition, controller.getAimYaw(), controller.getAdsLerp(), clampedDelta)
+        viewChange?.step(ikWeaponGroup, displayedGun, false, playerPosition, controller.getAimYaw(), controller.getAdsLerp(), clampedDelta, stanceSkeleton.right, _gunHandTargets.rightWrist)
       ) {
         ikWeaponGroup.updateMatrixWorld(true);
         computeGunHandTargets(

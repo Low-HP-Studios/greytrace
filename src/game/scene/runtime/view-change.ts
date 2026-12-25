@@ -13,6 +13,10 @@ import type { StanceSkeleton } from "./weapon-stance";
  * The two views also hold the elbows in different ways, and with the gun beside the shoulder
  * a small change of the hand throws an elbow half way round: `keepElbows` lets them follow
  * only as fast as an arm turns.
+ *
+ * Up beside the shoulder in a climb the wrist is a few centimetres from the shoulder joint,
+ * and the straight way from there leads through it: the arm would fold up and come out on the
+ * other side at once, whatever the elbow does. So near it the hand goes round the shoulder.
  */
 
 /** The way takes at least this long, and longer from afar (seconds; for each metre and each radian). */
@@ -24,6 +28,10 @@ const SECONDS_PER_RADIAN = 0.22;
 const ELBOW_RATE = 10;
 /** ... and is let go when it is this near to where the arm wants it (radians). */
 const ELBOW_THERE = 0.03;
+
+/** A way that leads this near past the shoulder goes round it, and one this far off is straight (metres). */
+const ROUND_NEAR = 0.16;
+const ROUND_FAR = 0.24;
 
 const UP = new THREE.Vector3(0, 1, 0);
 const NONE = new THREE.Quaternion();
@@ -39,6 +47,29 @@ const _axis = new THREE.Vector3();
 const _bend = new THREE.Vector3();
 const _was = new THREE.Vector3();
 const _round = new THREE.Vector3();
+const _reach = new THREE.Vector3();
+const _grip = new THREE.Vector3();
+const _joint = new THREE.Vector3();
+
+/** How near the straight way from `a` to `b` leads past the middle (metres). */
+function nearest(a: THREE.Vector3, b: THREE.Vector3): number {
+  _round.subVectors(b, a);
+  const length = _round.lengthSq();
+  const t = length > 1e-8 ? THREE.MathUtils.clamp(-a.dot(_round) / length, 0, 1) : 0;
+  return _round.multiplyScalar(t).add(a).length();
+}
+
+/** From `a` to `b` round the middle: the direction turns and the distance grows evenly. `out` must not be one of them. */
+function goRound(a: THREE.Vector3, b: THREE.Vector3, share: number, out: THREE.Vector3): THREE.Vector3 {
+  const from = a.length();
+  const to = b.length();
+  const angle = a.angleTo(b);
+  const sin = Math.sin(angle);
+  if (from < 1e-4 || to < 1e-4 || sin < 1e-3) return out.lerpVectors(a, b, share);
+  return out.copy(a).multiplyScalar(Math.sin((1 - share) * angle) / sin / from)
+    .addScaledVector(b, Math.sin(share * angle) / sin / to)
+    .multiplyScalar(THREE.MathUtils.lerp(from, to, share));
+}
 
 /** Which way an elbow is out from the line from shoulder to wrist (from the way he looks), and whether it still follows. */
 type Elbow = { bend: THREE.Vector3; follows: boolean; known: boolean };
@@ -53,6 +84,11 @@ export class ViewChange {
   /** From the new place to the one it was drawn at when the view changed. */
   private readonly way = new THREE.Vector3();
   private readonly wayTurn = new THREE.Quaternion();
+  /** Where the right wrist was from its shoulder in the last frame, and when the view changed. */
+  private readonly reach = new THREE.Vector3();
+  private readonly reachFrom = new THREE.Vector3();
+  /** How much of its way goes round the shoulder (0-1). */
+  private round = 0;
   private t = 1;
   private seconds = LEAST_SECONDS;
   private aimFrom = 0;
@@ -98,13 +134,24 @@ export class ViewChange {
   /**
    * Once per frame, when `held` (the gun's group) is where this view wants it and before the
    * hands go on it. `aim` 0-1: down the sights the gun is exactly where the sight needs it.
+   * `arm`: the right one, and `wrist` where it holds the gun there.
    * Returns whether it moved the gun.
    */
-  step(held: THREE.Object3D, gun: object, firstPerson: boolean, player: THREE.Vector3, yaw: number, aim: number, dt: number): boolean {
+  step(
+    held: THREE.Object3D, gun: object, firstPerson: boolean, player: THREE.Vector3, yaw: number, aim: number, dt: number,
+    arm: ArmChain | null = null, wrist: THREE.Vector3 | null = null,
+  ): boolean {
     _yaw.setFromAxisAngle(UP, yaw);
     _back.copy(_yaw).invert();
     _place.subVectors(held.position, player).applyQuaternion(_back);
     _turn.copy(_back).multiply(held.quaternion);
+    if (arm && wrist) {
+      _joint.setFromMatrixPosition(arm.upper.matrixWorld).sub(player).applyQuaternion(_back);
+      _wrist.subVectors(wrist, player).applyQuaternion(_back);
+      _reach.subVectors(_wrist, _joint);
+      // The wrist on the gun, as the gun lies.
+      _grip.subVectors(_wrist, _place).applyQuaternion(_hand.copy(_turn).invert());
+    }
     if (gun !== this.gun) this.t = 1;
     else if (firstPerson !== this.firstPerson) {
       this.way.subVectors(this.place, _place);
@@ -114,6 +161,8 @@ export class ViewChange {
         LEAST_SECONDS, this.way.length() * SECONDS_PER_METRE, this.wayTurn.angleTo(NONE) * SECONDS_PER_RADIAN,
       );
       this.aimFrom = Math.min(aim, 0.99);
+      this.reachFrom.copy(this.reach);
+      this.round = arm && wrist ? 1 - smoothstep((nearest(this.reachFrom, _reach) - ROUND_NEAR) / (ROUND_FAR - ROUND_NEAR)) : 0;
     }
     this.gun = gun;
     this.firstPerson = firstPerson;
@@ -123,11 +172,17 @@ export class ViewChange {
       const left = (1 - smoothstep(this.t)) * Math.min(1, (1 - aim) / (1 - this.aimFrom));
       _place.addScaledVector(this.way, left);
       _turn.premultiply(_back.slerpQuaternions(NONE, this.wayTurn, left));
+      if (this.round > 0 && arm && wrist) {
+        goRound(this.reachFrom, _reach, 1 - left, _round).add(_joint);
+        _wrist.copy(_grip).applyQuaternion(_turn).add(_place);
+        _place.addScaledVector(_round.sub(_wrist), this.round);
+      }
       held.position.copy(_place).applyQuaternion(_yaw).add(player);
       held.quaternion.copy(_yaw).multiply(_turn);
     }
     this.place.copy(_place);
     this.turn.copy(_turn);
+    if (arm && wrist) this.reach.copy(_grip).applyQuaternion(_turn).add(_place).sub(_joint);
     return moves;
   }
 }
