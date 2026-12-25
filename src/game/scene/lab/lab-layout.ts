@@ -44,7 +44,10 @@ export const LAB_VOLUMES: readonly BlockingVolume[] = LAB_BLOCKS.map((block) => 
   shown: shownPart(block),
 }));
 
-export const LAB_SURFACES: readonly WalkableRamp[] = LAB_RAMPS.map((ramp: MoveRamp) => ({ kind: "ramp", ...ramp }));
+/** Drawn as the blocks they lead up to: block and ramp are one thing. */
+export const LAB_SURFACES: readonly WalkableRamp[] = LAB_RAMPS.map((ramp: MoveRamp) => ({
+  kind: "ramp", ...ramp, look: "cover",
+}));
 
 // ---- the stations ----
 
