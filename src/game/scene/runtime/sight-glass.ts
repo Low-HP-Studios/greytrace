@@ -254,14 +254,15 @@ export type SightGlass = {
   lever: THREE.Object3D | null;
 };
 
-/** `root` is the rig's, in its own frame; `eye` the point to aim from, in the same. */
+/** `root` is the rig's, in its own frame, `optic` the one mounted on it; `eye` the point to aim from, in the rig's frame. */
 export function addSightGlass(
   root: THREE.Object3D,
+  optic: THREE.Object3D,
   eye: THREE.Vector3,
   weaponId: WeaponId,
   id: OpticId,
 ): SightGlass | null {
-  const plain = root.getObjectByName("sight_glass") as THREE.Mesh | undefined;
+  const plain = optic.getObjectByName("sight_glass") as THREE.Mesh | undefined;
   if (!plain?.isMesh || !plain.parent) return null;
   const { scope, zoomLights } = OPTICS[id];
   plain.geometry.computeBoundingBox();
@@ -295,7 +296,7 @@ export function addSightGlass(
     tangent: radius / distance,
     foot: (eye.y - (middle.y - radius)) / distance,
     zoomLights,
-    lever: root.getObjectByName("part_lever") ?? null,
+    lever: optic.getObjectByName("part_lever") ?? null,
   };
 }
 

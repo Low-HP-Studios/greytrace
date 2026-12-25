@@ -6,6 +6,7 @@ import {
   type WeaponLoadout,
 } from "../../weapons/catalog";
 import type { FinishId } from "../../weapons/finishes/catalog";
+import { getLoadoutSight, type SightId } from "../../weapons/sight-choice";
 import { describeGun } from "./gun-facts";
 import { getPictureLayers, getPictureSize } from "./gun-pictures";
 import { RACK_BAYS } from "./rack-places";
@@ -13,14 +14,14 @@ import { RACK_BAYS } from "./rack-places";
 const percent = (part: number) => `${(part * 100).toFixed(3)}%`;
 
 /** A gun at the scale of its bay, so a small gun looks small. */
-function GunPicture({ gun, finish }: { gun: WeaponId; finish: FinishId }) {
+function GunPicture({ gun, finish, sight }: { gun: WeaponId; finish: FinishId; sight: SightId }) {
   const { width, height } = getPictureSize(gun);
   return (
     <span
       className="gt-rack-picture"
       style={{ "--metres": width.toFixed(4), aspectRatio: `${width} / ${height}` } as CSSProperties}
     >
-      {getPictureLayers(gun, finish).map((layer) => (
+      {getPictureLayers(gun, finish, sight).map((layer) => (
         <img
           key={layer.url}
           src={layer.url}
@@ -36,6 +37,7 @@ function GunPicture({ gun, finish }: { gun: WeaponId; finish: FinishId }) {
 type GunCellProps = {
   gun: WeaponId;
   finish: FinishId;
+  sight: SightId;
   keyName: string;
   /** "Slot 1", "Slot 2" or "In hand"; empty for a gun he does not carry. */
   tag: string;
@@ -48,6 +50,7 @@ type GunCellProps = {
 const GunCell = memo(function GunCell({
   gun,
   finish,
+  sight,
   keyName,
   tag,
   inHand,
@@ -69,7 +72,7 @@ const GunCell = memo(function GunCell({
         onLook(gun);
       }}
     >
-      <GunPicture gun={gun} finish={finish} />
+      <GunPicture gun={gun} finish={finish} sight={sight} />
       <kbd>{keyName}</kbd>
       <span className="gt-rack-name">{name}</span>
       {tag ? <span className="gt-rack-tag">{tag}</span> : null}
@@ -109,6 +112,7 @@ export const RackWall = memo(function RackWall({
                 key={gun}
                 gun={gun}
                 finish={getLoadoutFinish(loadout, gun)}
+                sight={getLoadoutSight(loadout, gun)}
                 keyName={keyNames(code)}
                 tag={hand === gun ? "In hand" : loadout[id] === gun ? `Slot ${bay + 1}` : ""}
                 inHand={hand === gun}

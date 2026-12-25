@@ -1,9 +1,12 @@
+import type { ReactNode } from "react";
 import type { WeaponSlotId } from "../../Weapon";
 import { getLoadoutFinish, getWeapon, type WeaponId, type WeaponLoadout } from "../../weapons/catalog";
 import { type FinishId, getFinish, WEAPON_FINISHES } from "../../weapons/finishes/catalog";
+import { getLoadoutSight, getSightChoices, SIGHT_NAMES, type SightId } from "../../weapons/sight-choice";
 import { describeGun, getHitsPerBurst, getHitsToKill, getKick, getTestDistance, type Kick } from "./gun-facts";
 import { getSwatchBackground } from "./gun-pictures";
 import { LOADOUT_SLOTS, WEAPON_SLOT } from "./rack-places";
+import { SightIcon } from "./SightIcon";
 
 /** The distance lines of the target range, metres: the same boards stand there. */
 const RANGE_MARKS = [10, 20, 30, 50, 70];
@@ -89,16 +92,50 @@ function KickDrawing({ kick, compare }: { kick: Kick; compare: Kick | null }) {
   );
 }
 
-type RackPanelProps = {
+type SightRowProps = {
   gun: WeaponId;
   loadout: WeaponLoadout;
+  /** The cap of the key that takes the next one. */
+  sightKey: ReactNode;
+  onSight: (gun: WeaponId, sight: SightId) => void;
+};
+
+/** The sights that fit the gun, as one sees through them; nothing for a gun with only one. */
+function SightRow({ gun, loadout, sightKey, onSight }: SightRowProps) {
+  const choices = getSightChoices(gun);
+  if (choices.length === 0) return null;
+  const sight = getLoadoutSight(loadout, gun);
+  return (
+    <div className="gt-rack-sight">
+      <h3>Sight {sightKey}</h3>
+      <div role="radiogroup" aria-label={`${getWeapon(gun).name} sight`}>
+        {choices.map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            data-sight={id}
+            aria-checked={id === sight}
+            className={`gt-rack-choice${id === sight ? " is-on" : ""}`}
+            onClick={() => onSight(gun, id)}
+          >
+            <SightIcon sight={id} />
+            {SIGHT_NAMES[id]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+type RackPanelProps = SightRowProps & {
   /** Shows the carried gun of this slot. */
   onShowSlot: (slot: WeaponSlotId) => void;
   onFinish: (gun: WeaponId, finish: FinishId) => void;
 };
 
 /** What a gun is for, beside the wall. A gun he does not carry is set against the one he does. */
-export function RackPanel({ gun, loadout, onShowSlot, onFinish }: RackPanelProps) {
+export function RackPanel({ gun, loadout, sightKey, onShowSlot, onFinish, onSight }: RackPanelProps) {
   const { name, slot, job, magazine } = getWeapon(gun);
   const carried = loadout[slot];
   const yours = carried === gun ? null : carried;
@@ -179,6 +216,8 @@ export function RackPanel({ gun, loadout, onShowSlot, onFinish }: RackPanelProps
             />
           ))}
         </div>
+        {/* Below the finishes, so those keep their place whether there is a row or not. */}
+        <SightRow gun={gun} loadout={loadout} sightKey={sightKey} onSight={onSight} />
       </div>
     </aside>
   );

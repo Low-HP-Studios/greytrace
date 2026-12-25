@@ -25,6 +25,8 @@ export type GunRig = {
   mag: THREE.Vector3 | null;
   /** How far the gun reaches behind the grip (to the butt), metres. */
   stockBack: number;
+  /** Where the eye sits with each of its sights: the irons under null, the optics by their place in the list. */
+  eyes: Map<number | null, THREE.Vector3>;
   /** The mounted optic's meshes. */
   opticBody: THREE.Object3D[];
   /** Problems with the mount, shown in every review view. */
@@ -36,21 +38,44 @@ export type GunRig = {
 /** Eye relief used when the model has no sight empty: behind and above the mount. */
 const ESTIMATED_EYE_BACK = 0.14;
 const ESTIMATED_EYE_UP = 0.035;
-/** Iron-sight parts that fold away (here: hide) when an optic is mounted. */
-const FOLDING_SIGHT_PARTS = ["part_sight_rear", "part_sight_front"];
+/** Iron-sight parts that fold away (here: hide) when an optic is mounted, and the mark on them. */
+const FOLDING_SIGHT_PARTS = ["part_sight_rear", "part_sight_front", "sight-mark"];
 /** From the eye to the rear iron sight, for a rig built without saying which gun it is. */
 const DEFAULT_EYE_RELIEF = 0.077;
 
 /**
+ * Shows one of the optics a rig was built with, by its place in the list, or
+ * with null the iron sights. `root` is the rig's or a clone of it.
+ */
+export function showSight(root: THREE.Object3D, optic: number | null) {
+  root.traverse((object) => {
+    const place = object.userData.opticPlace as number | undefined;
+    if (place !== undefined) object.visible = place === optic;
+    else if (FOLDING_SIGHT_PARTS.includes(object.name)) object.visible = optic === null;
+  });
+}
+
+/** An optic that was mounted, by its place in the list. */
+export function findOptic(root: THREE.Object3D, place: number): THREE.Object3D | null {
+  const found: THREE.Object3D[] = [];
+  root.traverse((object) => {
+    if (object.userData.opticPlace === place) found.push(object);
+  });
+  return found[0] ?? null;
+}
+
+/**
  * Clones `gun`, mounts a clone of `optic` (if any) on socket_optic, hides the
  * folding iron sights under it, and works out the eye point, muzzle and
- * ejection port. The cached GLB scenes are left untouched.
+ * ejection port. The cached GLB scenes are left untouched. `spareOptics` are
+ * mounted as well, but hidden: `showSight` changes to them, or to the irons.
  */
 export function buildGunRig(
   gun: THREE.Group,
   optic: THREE.Group | null,
   /** From the eye to the rear iron sight (weapons/iron-sights.ts), metres. */
   eyeRelief = DEFAULT_EYE_RELIEF,
+  spareOptics: readonly THREE.Group[] = [],
 ): GunRig {
   const root = gun.clone(true);
   const notes: string[] = [];
@@ -60,11 +85,9 @@ export function buildGunRig(
   if (optic) {
     if (socket) {
       mountedOptic = optic.clone(true);
+      mountedOptic.userData.opticPlace = 0;
       socket.add(mountedOptic);
-      for (const name of FOLDING_SIGHT_PARTS) {
-        const part = root.getObjectByName(name);
-        if (part) part.visible = false;
-      }
+      showSight(root, 0);
     } else {
       notes.push("No socket_optic empty: optic not mounted");
     }
@@ -77,16 +100,35 @@ export function buildGunRig(
   const size = box.getSize(new THREE.Vector3());
   const radius = size.length() / 2;
 
+  // Only now: the place on the back goes by the gun as it ships.
+  const spares = mountedOptic
+    ? spareOptics.map((spare, index) => {
+      const mounted = spare.clone(true);
+      mounted.userData.opticPlace = index + 1;
+      mounted.visible = false;
+      socket!.add(mounted);
+      mounted.updateMatrixWorld(true);
+      return mounted;
+    })
+    : [];
+
+  const eyes: GunRig["eyes"] = new Map();
+  const rearSight = root.getObjectByName("sight_eye_iron");
+  if (rearSight) {
+    const behind = rearSight.getWorldPosition(new THREE.Vector3());
+    // The barrel points +Z, so "back along the sight line" is -Z.
+    behind.z -= eyeRelief;
+    eyes.set(null, behind);
+  }
+  [mountedOptic, ...spares].forEach((mounted, place) => {
+    const sightEye = mounted?.getObjectByName("sight_eye");
+    if (sightEye) eyes.set(place, sightEye.getWorldPosition(new THREE.Vector3()));
+  });
   const eye = new THREE.Vector3();
   let eyeNote: string | null = null;
-  const sightEye = mountedOptic?.getObjectByName("sight_eye");
-  const rearSight = root.getObjectByName("sight_eye_iron");
-  if (sightEye) {
-    sightEye.getWorldPosition(eye);
-  } else if (!mountedOptic && rearSight) {
-    rearSight.getWorldPosition(eye);
-    // The barrel points +Z, so "back along the sight line" is -Z.
-    eye.z -= eyeRelief;
+  const found = eyes.get(mountedOptic ? 0 : null);
+  if (found) {
+    eye.copy(found);
   } else {
     if (socket) {
       socket.getWorldPosition(eye);
@@ -116,6 +158,7 @@ export function buildGunRig(
     radius,
     length: size.z,
     eye,
+    eyes,
     muzzle: socketPosition("socket_muzzle"),
     eject: socketPosition("socket_eject"),
     handL: socketPosition("socket_hand_l"),

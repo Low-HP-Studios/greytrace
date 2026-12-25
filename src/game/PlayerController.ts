@@ -9,7 +9,7 @@ import type { WeaponKind } from './Weapon';
 import { stepRaise, stepZoom, zoomAt, zoomedFov } from './weapons/ads';
 import type { WeaponDefinition } from './weapons/catalog';
 import { GUN_FAMILIES } from './weapons/gun-rules';
-import { IRONS_ONLY } from './weapons/iron-sights';
+import { getSightView, type SightId } from './weapons/sight-choice';
 import { type RecoilKick, RecoilSpring } from './weapons/recoil-spring';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { requestStillStep, stillStep, usePlayerFrame } from './scene/runtime/range-frame';
@@ -64,6 +64,8 @@ type UsePlayerControllerOptions = {
   getActiveWeapon: () => WeaponKind;
   /** For its raise time, its speed while aiming and its zoom steps, which the mouse wheel cycles. */
   getActiveGun: () => WeaponDefinition | null;
+  /** The sight on that gun: with its irons a sniper is aimed like any other gun. */
+  getActiveSight: () => SightId;
   /** Reloading or switching: the aim drops until it is over. */
   getIsAimBlocked: () => boolean;
   /** Our own body motion ("Character motion: New"): the camera rides on its eye. */
@@ -326,6 +328,7 @@ export function usePlayerController({
   getWeaponEquipped,
   getActiveWeapon,
   getActiveGun,
+  getActiveSight,
   getIsAimBlocked,
   motion,
 }: UsePlayerControllerOptions): PlayerControllerApi {
@@ -417,6 +420,7 @@ export function usePlayerController({
   const weaponEquippedGetterRef = useRef(getWeaponEquipped);
   const activeWeaponGetterRef = useRef(getActiveWeapon);
   const activeGunGetterRef = useRef(getActiveGun);
+  const activeSightGetterRef = useRef(getActiveSight);
   const aimBlockedGetterRef = useRef(getIsAimBlocked);
   const sensitivityRef = useRef(sensitivity);
   const keybindsRef = useRef(keybinds);
@@ -565,7 +569,8 @@ export function usePlayerController({
   useEffect(() => {
     activeWeaponGetterRef.current = getActiveWeapon;
     activeGunGetterRef.current = getActiveGun;
-  }, [getActiveWeapon, getActiveGun]);
+    activeSightGetterRef.current = getActiveSight;
+  }, [getActiveWeapon, getActiveGun, getActiveSight]);
 
   useEffect(() => {
     aimBlockedGetterRef.current = getIsAimBlocked;
@@ -742,7 +747,8 @@ export function usePlayerController({
         !inputEnabledRef.current ||
         !gameplayInputEnabledRef.current
       ) return;
-      const zoomSteps = activeGunGetterRef.current()?.adsZoom.length ?? 0;
+      const gun = activeGunGetterRef.current();
+      const zoomSteps = gun ? getSightView(gun, activeSightGetterRef.current()).adsZoom.length : 0;
       if (!adsRef.current || zoomSteps <= 1) return;
       event.preventDefault();
       if (event.deltaY < 0) {
@@ -826,9 +832,11 @@ export function usePlayerController({
     );
 
     const activeGun = activeGunGetterRef.current();
+    const activeSight = activeSightGetterRef.current();
+    const sniperScope = activeWeapon === 'sniper' && activeSight !== 'irons';
     const lookSensitivity = resolveLookSensitivity(
       sensitivityRef.current,
-      activeWeapon,
+      sniperScope,
       adsLerpRef.current,
       adsZoomRef.current,
     );
@@ -1037,7 +1045,7 @@ export function usePlayerController({
       activeGun?.lowerMs,
     );
     const adsT = adsLerpRef.current;
-    const sniperADS = activeWeapon === 'sniper' && !IRONS_ONLY ? adsT : 0;
+    const sniperADS = sniperScope ? adsT : 0;
     const crouchTarget = crouchedRef.current ? 1 : 0;
     crouchLerpRef.current = THREE.MathUtils.damp(
       crouchLerpRef.current,
@@ -1176,11 +1184,11 @@ export function usePlayerController({
     }
 
     const armLenAdsTarget =
-      activeWeapon === 'sniper'
+      sniperScope
         ? CAMERA_ARM_LENGTH_SNIPER_ADS
         : CAMERA_ARM_LENGTH_ADS;
     const shoulderAdsTarget =
-      activeWeapon === 'sniper'
+      sniperScope
         ? SHOULDER_OFFSET_SNIPER_ADS
         : SHOULDER_OFFSET_ADS;
     const baseArmLen = THREE.MathUtils.lerp(
@@ -1283,7 +1291,7 @@ export function usePlayerController({
         camera.position.copy(tppCameraPos).lerp(clippedFpp, viewT);
       }
 
-      const zoomSteps = activeGun?.adsZoom ?? NO_ZOOM;
+      const zoomSteps = activeGun ? getSightView(activeGun, activeSight).adsZoom : NO_ZOOM;
       if (adsZoomIndexRef.current >= zoomSteps.length || !mouseAdsHeldRef.current) {
         adsZoomIndexRef.current = 0;
       }
@@ -1512,7 +1520,7 @@ function dampAngle(
  */
 function resolveLookSensitivity(
   sensitivity: AimSensitivitySettings,
-  activeWeapon: WeaponKind,
+  sniperScope: boolean,
   adsT: number,
   zoom: number,
 ) {
@@ -1520,7 +1528,7 @@ function resolveLookSensitivity(
   const adsMultiplier = THREE.MathUtils.lerp(
     1,
     clamp(
-      activeWeapon === 'sniper'
+      sniperScope
         ? sensitivity.sniperAds
         : sensitivity.rifleAds,
       0.01,

@@ -1,5 +1,6 @@
 import { type ReactNode, useMemo } from "react";
 import type { ControlBindings, CrosshairSettings, HudOverlayToggles } from "../types";
+import type { WeaponLoadout } from "../weapons/catalog";
 import type { CombatHudState } from "./combat-hud-state";
 import { Crosshair } from "./Crosshair";
 import { GunHud } from "./GunHud";
@@ -15,6 +16,7 @@ type CombatHudProps = {
   crosshair: CrosshairSettings;
   panels: HudOverlayToggles;
   keybinds: ControlBindings;
+  loadout: WeaponLoadout;
   /** In a range, also behind the pause menu. */
   visible: boolean;
   /** Markers, numbers and the crosshair are dropped while paused and start fresh. */
@@ -32,6 +34,7 @@ export function CombatHud({
   crosshair,
   panels,
   keybinds,
+  loadout,
   visible,
   paused,
   pickingGuns,
@@ -77,7 +80,7 @@ export function CombatHud({
         {visible && !paused && panels.stanceSign
           ? <StanceSign walkKey={keybinds.walkModifier} />
           : null}
-        {visible && (!paused || pickingGuns) ? <GunHud keybinds={gunKeys} /> : null}
+        {visible && (!paused || pickingGuns) ? <GunHud keybinds={gunKeys} loadout={loadout} /> : null}
       </div>
       {visible && !paused ? <KillPulse /> : null}
     </>

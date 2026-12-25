@@ -15,6 +15,7 @@ import {
   type WeaponLoadout,
   withLoadoutFinish,
 } from "./weapons/catalog";
+import { getLoadoutSight, withLoadoutSight } from "./weapons/sight-choice";
 import { damageAt, farDistance } from "./weapons/gun-rules";
 
 type LoadoutPanelProps = {
@@ -136,7 +137,9 @@ export function LoadoutPanel({
         <FinishPicker
           weapon={focusedId}
           finish={getLoadoutFinish(loadout, focusedId)}
+          sight={getLoadoutSight(loadout, focusedId)}
           onPick={(finish) => onLoadoutChange(withLoadoutFinish(loadout, focusedId, finish))}
+          onSightPick={(sight) => onLoadoutChange(withLoadoutSight(loadout, focusedId, sight))}
         />
         <SuitPicker
           characterId={selectedCharacterId}
@@ -156,7 +159,11 @@ export function LoadoutPanel({
                 key={slot}
                 className={`gt-loadout-preview${shown.slot === slot ? " is-shown" : ""}`}
               >
-                <GunPreview id={id} finish={getLoadoutFinish(loadout, id)} />
+                <GunPreview
+                  id={id}
+                  finish={getLoadoutFinish(loadout, id)}
+                  sight={getLoadoutSight(loadout, id)}
+                />
                 <span className="gt-loadout-preview-label">
                   <span>{slot === "primary" ? "Primary" : "Sidearm"}</span>
                   <strong>{getWeapon(id).name}</strong>

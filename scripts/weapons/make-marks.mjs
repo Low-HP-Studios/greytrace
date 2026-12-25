@@ -7,8 +7,9 @@
 // nothing else: no browser, no server, no Blender.
 //
 // Writes public/assets/weapons/marks/<gun>.png, one side view per gun with the
-// barrel to the right and the sight it ships with, and marks.json with a hash of
-// the models each one was drawn from. A mark is chalk with two strengths taken
+// barrel to the right and the sight it ships with, <gun>.<sight>.png for each
+// other sight it can wear (src/game/weapons/sight-choice.ts), and marks.json with
+// a hash of the models each one was drawn from. A mark is chalk with two strengths taken
 // from the finish zones: the parts a hand or a pouch touches are solid, the
 // metal between them is weaker. Every file has the shape of the HUD's box.
 import { createHash } from "node:crypto";
@@ -16,6 +17,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { Matrix4, Quaternion, Vector3 } from "three";
+import { closeLoader, loadModule } from "../load-module.mjs";
 
 /** The box in the HUD, 8.8 x 2.35 units (hud/gun-hud.css), at its largest size on screen. */
 const WIDTH = 352;
@@ -38,6 +40,17 @@ const FOLDING_SIGHTS = new Set(["part_sight_rear", "part_sight_front"]);
 const ASSETS = new URL("../../public/assets/weapons/", import.meta.url);
 const OUT = new URL("marks/", ASSETS);
 const assetName = (url) => url.split("/").pop();
+
+/** Every mark: its name and the models in it. */
+export async function listMarks(guns) {
+  const { getSightChoices, isOtherSight } = await loadModule("/src/game/weapons/sight-choice.ts");
+  const { opticUrl } = await loadModule("/src/game/weapons/optics.ts");
+  return Object.entries(guns).flatMap(([id, { model, optic }]) => [
+    { name: id, gun: id, model, optic },
+    ...getSightChoices(id).filter((sight) => isOtherSight(id, sight))
+      .map((sight) => ({ name: `${id}.${sight}`, gun: id, model, optic: sight === "irons" ? null : opticUrl(sight) })),
+  ]);
+}
 
 /** Hash of the model files a gun's mark is drawn from. */
 export async function hashMarkSources({ model, optic }) {
@@ -111,11 +124,15 @@ async function readModel(url, zones, mount = new Matrix4(), skip = new Set()) {
   return { triangles, places };
 }
 
-/** Alpha 0 to 1 per pixel: seen from the gun's left, the muzzle (+Z) to the right. */
-function draw(triangles) {
+/**
+ * Alpha 0 to 1 per pixel: seen from the gun's left, the muzzle (+Z) to the
+ * right. `room` is what has to fit besides: the same gun with its own sight, so
+ * another one does not make it larger or move it.
+ */
+function draw(triangles, room = [Infinity, -Infinity, Infinity, -Infinity]) {
   const w = WIDTH * SAMPLES;
   const h = HEIGHT * SAMPLES;
-  let [left, right, bottom, top] = [Infinity, -Infinity, Infinity, -Infinity];
+  let [left, right, bottom, top] = room;
   for (const { at } of triangles.flat()) {
     left = Math.min(left, at.z);
     right = Math.max(right, at.z);
@@ -169,7 +186,7 @@ function draw(triangles) {
       alpha[Math.floor(y / SAMPLES) * WIDTH + Math.floor(x / SAMPLES)] += value / SAMPLES ** 2;
     }
   }
-  return alpha;
+  return { alpha, room: [left, right, bottom, top] };
 }
 
 const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
@@ -216,22 +233,28 @@ async function main() {
   await mkdir(OUT, { recursive: true });
   const sources = {};
   let total = 0;
-  for (const [id, gun] of Object.entries(guns)) {
+  const rooms = {};
+  for (const { name, gun, model, optic } of await listMarks(guns)) {
     const { triangles, places } = await readModel(
-      gun.model, zones, undefined, gun.optic ? FOLDING_SIGHTS : undefined,
+      model, zones, undefined, optic ? FOLDING_SIGHTS : undefined,
     );
-    if (gun.optic) {
+    if (optic) {
       const mount = places.get("socket_optic");
-      if (!mount) throw new Error(`${id}: no socket_optic for its sight`);
-      triangles.push(...(await readModel(gun.optic, zones, mount)).triangles);
+      if (!mount) throw new Error(`${gun}: no socket_optic for its sight`);
+      triangles.push(...(await readModel(optic, zones, mount)).triangles);
     }
-    const png = encodePng(draw(triangles));
+    const { alpha, room } = draw(triangles, rooms[gun]);
+    rooms[gun] ??= room;
+    const png = encodePng(alpha);
     total += png.length;
-    await writeFile(new URL(`${id}.png`, OUT), png);
-    sources[id] = await hashMarkSources(gun);
+    await writeFile(new URL(`${name}.png`, OUT), png);
+    sources[name] = await hashMarkSources({ model, optic });
   }
   await writeFile(new URL("marks.json", OUT), `${JSON.stringify(sources, null, 2)}\n`);
   console.log(`${Object.keys(sources).length} marks, ${(total / 1024).toFixed(1)} KB`);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await main();
+  await closeLoader();
+}
