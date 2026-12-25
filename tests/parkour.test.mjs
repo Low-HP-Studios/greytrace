@@ -219,7 +219,7 @@ describe("parkour body and hand", () => {
       assert.equal(pushes, 1);
       assert.ok(most > 0.6 && last < 0.01, `${most} ${last}`);
     }
-    play("O4s", 60, (_, { cue }) => assert.equal(cue.thrown, 0));
+    play("O4", 60, (_, { cue }) => assert.equal(cue.thrown, 0));
   });
 
   test("low blocks are stepped over without a hand", () => {
