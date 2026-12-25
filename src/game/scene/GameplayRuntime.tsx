@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { updatePresentationCamera } from "./runtime/presentation-camera";
 import { countProbeRender } from "./runtime/perf-probe";
@@ -160,6 +160,8 @@ import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzz
 import { shotVisuals } from "./runtime/shot-visuals";
 import { PEEK_MAX_PULL, shoulderOutOfView, tipShoulderToReach, turnShouldersInPeek } from "./runtime/peek-shoulders";
 import { PlayerMotion } from "./runtime/player-motion";
+import { requestStillStep, settleStanding, stillStep, usePlayerFrame } from "./runtime/range-frame";
+import { acceptsGameInput, getSession } from "../session";
 import { registerShadowCaster } from "./runtime/shadow-casters";
 import {
   bendSpine,
@@ -454,7 +456,7 @@ export const GameplayRuntime = forwardRef<
   useEffect(
     () =>
       characterModel && characterOverride
-        ? playerMotion.attach(characterModel, characterOverride, releaseCharacterClips)
+        ? playerMotion.attach(characterModel, characterOverride, releaseCharacterClips, () => settleStanding(true))
         : undefined,
     [characterModel, characterOverride, playerMotion, releaseCharacterClips],
   );
@@ -475,6 +477,12 @@ export const GameplayRuntime = forwardRef<
   const guns = useLoadoutGuns(loadout, presentation.phase === "playing");
   const gunsRef = useRef(guns);
   gunsRef.current = guns;
+  // While the range stands: a rebuilt canvas, a gun from the tuning menu, moved alignment sliders.
+  useEffect(() => {
+    if (characterModel && characterReady) settleStanding(true);
+  }, [characterModel, characterReady]);
+  useEffect(() => settleStanding(false), [guns.slotA, guns.slotB, guns.ready]);
+  useEffect(requestStillStep, [weaponAlignment, suit]);
 
   const weaponRef = useRef<WeaponSystem>(new WeaponSystem());
   const gunPartsRef = useRef(new GunPartAnimator());
@@ -1106,10 +1114,7 @@ export const GameplayRuntime = forwardRef<
   controllerRef.current = controller;
 
   const resetForMenu = useCallback(() => {
-    audioRef.current.cancelReload();
-    audioRef.current.stopReloadCues();
-    audioRef.current.cancelSniperShelling();
-    audioRef.current.endGunRun(true);
+    audioRef.current.stopRange();
     weaponRef.current.reset();
     controllerRef.current?.setPose(
       spawnPositionVector,
@@ -1199,16 +1204,18 @@ export const GameplayRuntime = forwardRef<
     teleportPlayer: (position, yaw, pitch) => {
       controllerRef.current?.teleport(position, yaw, pitch);
     },
-    takeInHand: (slot, gunId) =>
+    takeInHand: (slot, gunId) => {
       switchGun((weapon, nowMs) =>
         gunId
           ? weapon.takeInHand(slot, gunId, nowMs, { infiniteReserveAmmo: true })
-          : weapon.setActiveSlot(slot, nowMs)),
+          : weapon.setActiveSlot(slot, nowMs));
+      settleStanding(false);
+    },
     getSlotInHand: () => weaponRef.current.getSwitchState(gameNow()).toSlot,
   }), [resetForMenu, switchGun]);
 
-  useFrame((_, delta) => {
-    const clampedDelta = Math.min(delta, 1 / 20);
+  usePlayerFrame((_, delta, live) => {
+    const clampedDelta = live ? Math.min(delta, 1 / 20) : stillStep.hands;
     const nowMs = gameNow();
     const weapon = weaponRef.current;
     const audio = audioRef.current;
@@ -1216,6 +1223,8 @@ export const GameplayRuntime = forwardRef<
     if (presentation.phase === "playing") {
       if (guns.slotA || !guns.ready) weapon.waitForModel("slotA", guns.slotA?.id ?? null, nowMs);
       if (guns.slotB || !guns.ready) weapon.waitForModel("slotB", guns.slotB?.id ?? null, nowMs);
+      // Taken in hand while the range stands: up at once, there is no time to draw it.
+      if (!live && stillStep.hands > 0 && guns.ready) weapon.finishSwitch(nowMs);
     }
     // The tuning menu.
     if (import.meta.env.DEV) targetStore.setFullHealth(TARGET_RULES.health);
@@ -1349,7 +1358,7 @@ export const GameplayRuntime = forwardRef<
       // After a drop the same slide goes on, and so does its sound.
       else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide(event.pushed);
     }
-    if (presentation.phase === "playing" && gameplayInputEnabled) publishSlideWait(mover.view.slideReady);
+    if (presentation.phase === "playing" && live && acceptsGameInput(getSession())) publishSlideWait(mover.view.slideReady);
     if (mover.fellOut) controller.teleport(spawnPositionVector, spawnYaw, spawnPitch);
     if (landed) {
       audio.playLanding();
@@ -2080,7 +2089,7 @@ export const GameplayRuntime = forwardRef<
           headBone.quaternion.copy(headBaseQuat);
         }
         if (spine) restoreSpine(spine);
-        updateCharacterAnimation(clampedDelta);
+        updateCharacterAnimation(live ? clampedDelta : stillStep.player);
       }
       // Undo last frame's IK safety-net arm stretch before anything reads the arms.
       if (stanceSkeletonRef.current) resetStanceArmStretch(stanceSkeletonRef.current);
@@ -2408,7 +2417,7 @@ export const GameplayRuntime = forwardRef<
       ? displayedGun.id
       : null;
     _inspectSituation.ready = !weapon.getFireState(nowMs).blocked;
-    _inspectSituation.busy = !gameplayInputEnabled || fireInputHeld || sprinting || !grounded ||
+    _inspectSituation.busy = (live && !acceptsGameInput(getSession())) || fireInputHeld || sprinting || !grounded ||
       controller.getAdsLerp() > 0 || slideState.active || movementAction.kind !== "none";
     const inspect = inspectRef.current.step(_inspectSituation, nowMs);
     const reloadFrame = reloadChoreoRef.current.update(

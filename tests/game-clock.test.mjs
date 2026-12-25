@@ -45,3 +45,31 @@ test("freezing twice or thawing a running clock changes nothing", () => {
   clock.setFrozen(false);
   assert.equal(clock.now(), 5000);
 });
+
+test("it stops at the last time it told, so nothing seen is taken back and nothing unseen counts", () => {
+  const { real, clock } = setup();
+  real.now += 16;
+  assert.equal(clock.now(), 5016);
+  real.now += 9;
+  clock.setFrozen(true);
+  assert.equal(clock.now(), 5016);
+  real.now += 600_000;
+  clock.setFrozen(false);
+  assert.equal(clock.now(), 5016);
+  real.now += 16;
+  assert.equal(clock.now(), 5032);
+});
+
+test("a held frame has one time, whether the clock runs or stands", () => {
+  const { real, clock } = setup();
+  clock.hold(clock.now());
+  real.now += 5;
+  assert.equal(clock.now(), 5000);
+  clock.hold(null);
+  assert.equal(clock.now(), 5005);
+  clock.setFrozen(true);
+  clock.hold(5000);
+  assert.equal(clock.now(), 5000);
+  clock.hold(null);
+  assert.equal(clock.now(), 5005);
+});

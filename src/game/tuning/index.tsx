@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { requestStillStep } from "../scene/runtime/range-frame";
 import { getSession, pauseSession, resumeSession, subscribeSession } from "../session";
 import { TUNING_TABS } from "./tabs";
 import { createTuner } from "./tuner-store";
@@ -33,6 +34,8 @@ function openMenu() {
 }
 
 tuner.subscribe(() => {
+  // The range stands behind the menu: a changed number is worked into the picture once.
+  requestStillStep();
   document.documentElement.toggleAttribute("data-tuning-open", tuner.get().open);
 });
 subscribeSession(() => {

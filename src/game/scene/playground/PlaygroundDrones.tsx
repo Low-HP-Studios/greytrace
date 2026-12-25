@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { sharedAudioManager } from "../../Audio";
@@ -8,6 +7,7 @@ import type { TargetRaycastHit, TargetVisualHandle, TargetVisualRegistryRef } fr
 import { type TargetStore, useTargets } from "../../targets/target-store";
 import { registerProbeReset, registerProbeSource } from "../runtime/behaviour-probe";
 import { createDroneSim, type DroneSim, respawnDroneSim, stepDroneSim } from "./drone-flight";
+import { useActorFrame } from "../runtime/range-frame";
 import { shotVisuals } from "../runtime/shot-visuals";
 import { DRONE_FIELD, type DroneSize, PLAYGROUND_DRONES } from "./layout";
 
@@ -475,7 +475,7 @@ export function PlaygroundDrones({
     }
   }, [drones, shards, targets]);
 
-  useFrame((_, delta) => {
+  useActorFrame((_, delta, live) => {
     if (!activeRef.current) return;
     const body = bodyRef.current;
     if (!body) return;
@@ -492,7 +492,7 @@ export function PlaygroundDrones({
         body.setMatrixAt(index, ZERO_MATRIX);
         continue;
       }
-      stepDroneSim(sim, delta, DRONE_FIELD.flight);
+      if (live) stepDroneSim(sim, delta, DRONE_FIELD.flight);
       _position.set(sim.x, sim.y, sim.z);
       _euler.set(sim.pitch, sim.yaw, sim.bank);
       _quat.setFromEuler(_euler);
@@ -535,7 +535,7 @@ export function PlaygroundDrones({
       }
       shardMesh.instanceMatrix.needsUpdate = true;
     }
-  });
+  }, [drones]);
 
   return (
     <group name="playground-drones" visible={active}>

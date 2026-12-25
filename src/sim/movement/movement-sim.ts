@@ -227,15 +227,14 @@ export class MovementSim {
     return this.held[button];
   }
 
-  /** Focus or the mouse was lost, or play stopped: every key is up, nothing waits. */
+  /** Focus or the mouse was lost, or play stopped: every key is up, nothing waits. A crouch that was switched on stays. */
   releaseButtons() {
     this.queued = 0;
     for (const button in this.held) this.held[button as MoveButton] = false;
-    this.state.wantCrouch = false;
     this.state.jumpAt = this.state.slideWantAt = NEVER;
   }
 
-  /** After a pause that did not stop the game clock: the time in between never was. */
+  /** After a time in which he stood although the clock ran (the gun rack): it never was. */
   restartClock(nowMs: number) {
     this.originMs += nowMs - this.lastMs;
     this.lastMs = nowMs;

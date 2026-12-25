@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -39,6 +39,7 @@ import {
   stepMotionLod,
   stepTargetAnimLod,
 } from "../runtime/target-anim-lod";
+import { useActorFrame } from "../runtime/range-frame";
 import { BotMotion } from "../runtime/target-motion";
 import {
   clipHandAttach,
@@ -459,7 +460,7 @@ const BotActor = memo(function BotActor({
     });
   }, [character, gunIndex, guns, handBone, ownMotion, sim, target.id]);
 
-  useFrame((state, delta) => {
+  useActorFrame((state, delta, live) => {
     const group = groupRef.current;
     const mixer = mixerRef.current;
     if (!active) return;
@@ -472,7 +473,7 @@ const BotActor = memo(function BotActor({
     const prevZ = sim.z;
     const prevYaw = sim.yaw;
     const dead = deadRef.current;
-    if (!dead) {
+    if (!dead && live) {
       const hud = getPlaygroundHud();
       stepBotSim(
         sim,
@@ -543,7 +544,7 @@ const BotActor = memo(function BotActor({
     // at the LOD rate).
     if (moved) lodRef.current.frozen = false;
     if (guns) placeBotGun(guns, gunIndex, handBone, gunAttach, true, group.scale.x, grip !== null);
-  });
+  }, [character, guns, ownMotion]);
 
   const scale = targetDummyGroupScale(reveal);
   return (
