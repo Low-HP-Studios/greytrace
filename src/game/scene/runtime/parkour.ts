@@ -727,7 +727,8 @@ export class Parkour {
       const part = 1 - (1 - smoothstep(kept.t)) / left;
       _plant.lerpVectors(_spot, _plant, part);
       _press.setFromAxisAngle(_n.set(0, 1, 0), this.yaw).multiply(kept.quat);
-      _quat.slerpQuaternions(_press, _quat, part);
+      // (Not `slerpQuaternions` into `_quat`: it writes the start over the end first.)
+      _quat.slerp(_press, 1 - part);
       if (part < 1) solveArmIK(chain, _plant, _quat, DOWN, 1, 1);
     } else kept.t = 1;
     this.toBody(_plant, _shoulder, kept.place);
