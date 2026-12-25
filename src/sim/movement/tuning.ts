@@ -10,26 +10,34 @@ export const MOVE = {
   jog: 5.6,
   sprint: 8.6,
   crouch: 2.7,
-  /** Sideways and backwards, as a share of straight ahead (5.0 and 4.5 where the jog is 5.6). */
+  /** Forward and to the side at once, sideways, and backwards, as a share of straight ahead. */
+  diagonalShare: 1,
   sideShare: 5.0 / 5.6,
   backShare: 4.5 / 5.6,
   /** Peeking: 1 is no slower, as the game has always been. */
   peekShare: 1,
-  /** Jog and sprint with nothing in the hands. */
-  handsFree: 1.08,
+  /** Sprint and jog with nothing in the hands. */
+  handsFree: 1.19,
+  handsFreeJog: 1.13,
   /** Speeding up, stopping, turning round, and slowing to a lower speed with the keys still down. */
-  accel: 42,
-  decel: 56,
-  reverse: 64,
+  accel: 60,
+  decel: 64,
+  reverse: 95,
   slow: 20,
+  /** Slowing down to the sprint with the sprint keys held, after something faster. As much as `slow`: the same rule. */
+  glide: 9,
+  /** Speed kept while the way on foot turns: 0 goes straight from one speed to the other, 1 round without a loss. */
+  turnKeep: 1,
 
   // ---- sprint ----
   /** The last speed comes in over this time, once at `runUpFrom` of the jog. */
-  runUpS: 0.6,
-  runUpFrom: 0.8,
+  runUpS: 0.32,
+  runUpFrom: 0.7,
   /** Shift or W may slip this long without a loss; then the run-up is gone in `runUpLossS`. */
   runUpGraceS: 0.25,
   runUpLossS: 0.15,
+  /** Run-up that is left after a shot or aiming, with the sprint keys still held. */
+  shotKeeps: 1,
   /** It counts as a sprint (carry, slide, over by itself) from this far between jog and sprint. */
   sprintOnShare: 0.467,
 
@@ -45,13 +53,26 @@ export const MOVE = {
 
   // ---- air ----
   airAccel: 6,
+  /** The same across the way one flies: side key and mouse bend it. */
+  airBend: 15,
+  /**
+   * A fresh direction key after leaving the ground turns the speed one has
+   * toward it: this share of the way round until `airTurnFullS`, fading to
+   * nothing at `airTurnS`, within `airTurnEaseS`. A quarter turn costs
+   * `airTurnCost` of the speed.
+   */
+  airTurn: 0.85,
+  airTurnFullS: 0.2,
+  airTurnS: 0.4,
+  airTurnEaseS: 0.05,
+  airTurnCost: 0.12,
   /** Air control never adds speed over the take-off speed, or this if that was less. */
   airFloor: 3.2,
-  jumpV: 7.8,
+  jumpV: 7.35,
   /** Gravity on the way up, near the top (slower than `peakV`) and on the way down. */
-  gUp: -28,
-  gPeak: -16,
-  gDown: -48,
+  gUp: -25,
+  gPeak: -13,
+  gDown: -34,
   peakV: 1.4,
   maxFall: 30,
   /** Tired legs: a jump right after a landing reaches this share of the height, all of it after `tiredS`. */
@@ -69,6 +90,8 @@ export const MOVE = {
   boostWaitS: 1.9,
   /** ... and at least this long after a slide that came too early. */
   boostEarlyS: 1.5,
+  /** Run-up that is left after a slide without the push (or a slope behind it): the sprint builds up again. */
+  earlyKeeps: 0,
   /** Sliding on a landing needs this share of the jog and this hard a landing. */
   slideLandShare: 0.9,
   slideLandImpact: 4,
@@ -97,7 +120,7 @@ export const MOVE = {
   /** Loss on flat ground for a slide faster than the sprint that did not earn it. */
   overDrag: 14,
   /** How fast the keys turn a slide (radians a second), and how hard S brakes it. */
-  steer: 1.1,
+  steer: 1.6,
   brake: 8,
 
   // ---- body, steps, edges ----
@@ -112,7 +135,7 @@ export const MOVE = {
   /** A body that already overlaps a block (just off its edge) is let out at this speed, never thrown. */
   edgePush: 2.5,
   /** The eye makes up for a step this fast (share a second), about 0.1 s in all. */
-  softStep: 23,
+  softStep: 30,
 
   // ---- over: step-up, vault, mantle ----
   /** Highest top a jump goes over or onto, over the feet at that moment. With crouch held `overCrouch`. */
@@ -129,6 +152,11 @@ export const MOVE = {
   /** The feet pass this far over a thin top. */
   overClear: 0.05,
   overAccel: 60,
+  /** Jump pressed this long before the end of a way over throws the player on, this much faster than his sprint. */
+  ledgeS: 0.15,
+  ledgeBoost: 3.9,
+  /** Only off something at least this high. */
+  ledgeFrom: 0.7,
   /** After landing from a jump right in front of a low thing the jump still carries on over it. */
   landGraceS: 0.15,
   /** The speed and way a face took away in the air stay good for this long. */
@@ -164,6 +192,8 @@ export const MOVE = {
   /** How far over the place of the touch a kick lifts the feet. */
   liftPlain: 1.0,
   liftCrouch: 1.35,
+  /** Kicks off closed walls (`noClimb`) lift the feet at most this far over the last ground: the lowest wall that has to hold is 3 m. */
+  closedFeet: 2.9,
   /** A crouch pressed in the air this long ago still makes a high kick. */
   crouchMemoryS: 0.35,
   /** A or D turns the way out by this much (degrees). */

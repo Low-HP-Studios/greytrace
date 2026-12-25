@@ -667,6 +667,9 @@ export function rayCapsule(origin: THREE.Vector3, dir: THREE.Vector3, a: THREE.V
     const baoa = _ba.dot(_oa);
     const rdoa = dir.dot(_oa);
     const oaoa = _oa.dot(_oa);
+    // Starts inside: a swinging arm can close over the place a bullet flies on from.
+    const along = Math.min(Math.max(baoa / baba, 0), 1);
+    if (oaoa - 2 * along * baoa + along * along * baba <= r * r) return 0;
     const qa = baba - bard * bard;
     if (qa > 1e-12) {
       const qb = baba * rdoa - baoa * bard;
@@ -876,7 +879,8 @@ export class HitboxRig {
   raycast(ray: THREE.Ray, maxDistance: number, out: HitboxHit, skipUpdate = false): boolean {
     if (!skipUpdate) {
       this.updateBounds();
-      if (raySphere(ray.origin, ray.direction, this.worldBoundsCenter, this.worldBoundsRadius) < 0) return false;
+      const reach = raySphere(ray.origin, ray.direction, this.worldBoundsCenter, this.worldBoundsRadius);
+      if (reach < 0 || reach > maxDistance) return false;
       this.update();
     }
     let bestT = maxDistance;

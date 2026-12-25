@@ -46,6 +46,7 @@ import {
   SceneFramePacer,
 } from "./runtime/FrameRateControl";
 import { FrameMeterDriver } from "./runtime/FrameMeterDriver";
+import { RangeFrameDriver } from "./runtime/range-frame";
 import { LabHud } from "../hud/LabHud";
 import { PlaygroundHud } from "../hud/PlaygroundHud";
 import { INTERNAL_CONTENT } from "../internal";
@@ -61,6 +62,7 @@ import { getPlaygroundHud, subscribePlaygroundHud } from "./playground/playgroun
 import { HitEffectsWarmup } from "./HitEffectsWarmup";
 import { GunPreparation } from "./GunPreparation";
 import { RangeLights } from "./RangeLights";
+import { SceneryClock } from "./scenery-time";
 import { BlobShadows } from "./BlobShadows";
 import { SUN_SHADOW_PROFILES } from "./runtime/sun-shadow";
 import { getEnvironmentQuality } from "../settings/graphics-presets";
@@ -69,6 +71,8 @@ export type { HitMarkerKind, AimingState };
 
 const LOBBY_STAGE_COLOR = "#000000";
 const MENU_FRAME_RATE = 30;
+/** Behind the pause menu only the sea moves, and a setting that is being changed has to be seen. */
+const STANDING_FRAME_RATE = 30;
 /** Lowest pixel ratio dynamic resolution may reach. */
 const MIN_PIXEL_RATIO = 0.35;
 const clampPixelRatio = (ratio: number) => Math.min(2, Math.max(MIN_PIXEL_RATIO, ratio));
@@ -93,6 +97,8 @@ type SceneProps = {
   deferredAssetsEnabled: boolean;
   presentation: ScenePresentation;
   gameplayInputEnabled: boolean;
+  /** The range stands still (session.ts). */
+  frozen: boolean;
   onWeaponEquippedChange: (equipped: boolean) => void;
   onActiveWeaponChange: (weapon: WeaponKind) => void;
   onSniperRechamberChange: (state: SniperRechamberState) => void;
@@ -211,6 +217,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   deferredAssetsEnabled,
   presentation,
   gameplayInputEnabled,
+  frozen,
   onWeaponEquippedChange,
   onActiveWeaponChange,
   onSniperRechamberChange,
@@ -239,7 +246,8 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   const compileReady = booting && runtimeAssetsReady;
   const isPlaying = presentation.phase === "playing";
   // The menu keeps its fixed cap; gameplay uses the setting.
-  const paceFps = isPlaying ? settings.fpsCap : MENU_FRAME_RATE;
+  const playFps = isPlaying ? settings.fpsCap : MENU_FRAME_RATE;
+  const paceFps = frozen && (playFps === 0 || playFps > STANDING_FRAME_RATE) ? STANDING_FRAME_RATE : playFps;
   const paceEnabled = paceFps > 0;
   // The menu draws its own backdrop over the scene, so no frames are drawn
   // under it (the canvas is hidden too, see App.css).
@@ -324,8 +332,10 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       <SceneContextRecoveryWatcher onContextLost={handleSceneContextLost} />
       <SceneFramePacer enabled={paceEnabled && !scenePaused} fps={paceFps} />
       <PausedClockRebase paused={scenePaused} />
+      <RangeFrameDriver />
+      <SceneryClock />
       <DynamicResolution
-        active={settings.dynamicResolution && isPlaying && gameplayInputEnabled}
+        active={settings.dynamicResolution && isPlaying && gameplayInputEnabled && !frozen}
         fpsCap={settings.fpsCap}
         onScaleChange={handleDynamicScaleChange}
       />
@@ -407,6 +417,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         keybinds={settings.keybinds}
         crouchMode={settings.crouchMode}
         characterMotion={settings.characterMotion}
+        missRing={settings.missRing}
         fov={settings.fov}
         weaponAlignment={settings.weaponAlignment}
         movement={settings.movement}
@@ -444,7 +455,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       <PerfProbe />
       <FrameMeterDriver
         paused={scenePaused}
-        fpsCap={paceFps}
+        fpsCap={playFps}
         renderScale={dpr / clampPixelRatio(baseDpr)}
         gpuTiming={!settings.showR3fPerf}
       />

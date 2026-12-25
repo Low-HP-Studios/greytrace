@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { setGameFrozen } from "./game-clock";
 import { canResumeWithEscape, isFullscreen } from "./session-input";
 import type { WeaponSlotId } from "./Weapon";
 import type { WeaponId } from "./weapons/catalog";
@@ -11,6 +12,9 @@ import type { WeaponId } from "./weapons/catalog";
  *
  * The mouse decides whether play runs: overlays stay open until the browser
  * grants it, and losing it, the window's focus or fullscreen pauses.
+ *
+ * It is also the only place that stops and starts the game clock: `dispatch`
+ * sets it from the new state (`isRangeFrozen`) before anyone hears of it.
  */
 
 /** `needsMouse`: the browser refused the mouse, so a click has to ask again. */
@@ -24,6 +28,8 @@ export type SessionState = Readonly<{
   hadMouse: boolean;
   /** The browser has not answered the last request for the mouse yet. */
   resuming: boolean;
+  /** The window is not in front: behind the gun rack, too, the range then waits. */
+  away: boolean;
 }>;
 
 export type SessionEvent =
@@ -34,14 +40,17 @@ export type SessionEvent =
   | "resumeRequested"
   | "mouseGranted"
   | "mouseRefused"
-  /** Also when the window lost its focus or left fullscreen. */
-  | "mouseLost";
+  /** Also when it left fullscreen. */
+  | "mouseLost"
+  | "windowLeft"
+  | "windowBack";
 
 export const MENU_SESSION: SessionState = {
   phase: "menu",
   overlay: "none",
   hadMouse: false,
   resuming: false,
+  away: false,
 };
 
 /** The pause menu or the gun rack is open. */
@@ -69,10 +78,14 @@ function resolveSession(state: SessionState, event: SessionEvent): SessionState 
       return isOverlayOpen(state) ? state : { ...state, overlay: "pause" };
     case "openGuns":
       return isOverlayOpen(state) ? state : { ...state, overlay: "guns" };
+    case "windowLeft":
+      return { ...state, overlay: isOverlayOpen(state) ? state.overlay : "pause", away: true };
+    case "windowBack":
+      return { ...state, away: false };
     case "resumeRequested":
       return { ...state, resuming: true };
     case "mouseGranted":
-      return { ...state, overlay: "none", hadMouse: true, resuming: false };
+      return { ...state, overlay: "none", hadMouse: true, resuming: false, away: false };
     case "mouseRefused":
       return {
         ...state,
@@ -91,12 +104,12 @@ export const acceptsGameInput = (session: SessionState) =>
   session.phase === "playing" && !isOverlayOpen(session);
 
 /**
- * The range should stand still. Not when the browser refused the very first
- * request: the view still has to settle then. Nothing stops the clock yet.
+ * The range stands still. Not behind the gun rack: a picked gun is drawn at
+ * once. And not when the browser refused the very first request: the view
+ * still has to settle then.
  */
-export const isRangeFrozen = (session: SessionState) =>
-  session.phase === "playing" &&
-  (isOverlayOpen(session) || (session.overlay === "needsMouse" && session.hadMouse));
+export const isRangeFrozen = ({ phase, overlay, hadMouse, away }: SessionState) =>
+  phase === "playing" && (away || overlay === "pause" || (overlay === "needsMouse" && hadMouse));
 
 /** What the session needs from the 3D scene. */
 export type SessionScene = {
@@ -119,6 +132,7 @@ function dispatch(event: SessionEvent): boolean {
   const next = reduceSession(state, event);
   if (next === state) return false;
   state = next;
+  setGameFrozen(isRangeFrozen(state));
   for (const listener of listeners) listener();
   return true;
 }
@@ -165,12 +179,12 @@ export function pauseSession() {
   coverRange("pause");
 }
 
-/** The gun rack (B): pauses like the pause menu, without the menu. */
+/** The gun rack (B): takes the controls like the pause menu, but the range runs on behind it. */
 export function openGunRack() {
   coverRange("openGuns");
 }
 
-function coverRange(event: "pause" | "openGuns" | "mouseLost") {
+function coverRange(event: "pause" | "openGuns" | "mouseLost" | "windowLeft") {
   if (dispatch(event)) scene?.releasePointerLock();
 }
 
@@ -220,15 +234,17 @@ export function attachSessionListeners(): () => void {
     coverRange("mouseLost");
   }, { signal });
 
-  const onFocusLost = () => {
+  document.addEventListener("fullscreenchange", () => {
+    if (isFullscreen()) return;
     coverRange("mouseLost");
     // Holding Esc left fullscreen: letting go of it must not start play.
     resumeOnRelease = false;
-  };
-  document.addEventListener("fullscreenchange", () => {
-    if (!isFullscreen()) onFocusLost();
   }, { signal });
-  window.addEventListener("blur", onFocusLost, { signal });
+  window.addEventListener("blur", () => {
+    coverRange("windowLeft");
+    resumeOnRelease = false;
+  }, { signal });
+  window.addEventListener("focus", () => dispatch("windowBack"), { signal });
 
   window.addEventListener("keydown", (event) => {
     if (event.code === "Escape") {

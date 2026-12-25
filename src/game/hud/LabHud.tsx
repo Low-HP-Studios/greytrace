@@ -14,6 +14,12 @@ const jumpNote = (jump: LabReadout["jump"]) => {
   return `high, ${jump.bounces} bounce${jump.bounces > 1 ? "s" : ""}`;
 };
 
+const ledgeNote = (ledge: LabReadout["ledge"]) => {
+  if (!ledge) return "";
+  if ("speed" in ledge) return "thrown on";
+  return `${Math.max(0.01, Math.abs(ledge.missedS)).toFixed(2)} s too ${ledge.missedS > 0 ? "early" : "late"}`;
+};
+
 function CourseClockView({ course }: { course: LabHudState["course"] }) {
   const timeRef = useRef<HTMLSpanElement>(null);
   const running = course.status === "running";
@@ -61,7 +67,7 @@ export function LabHud() {
   const { active, stop, readout, course } = useLabHud();
   const helpOpen = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud).helpOpen;
   if (!active) return null;
-  const { jump, bounce, slide } = readout;
+  const { jump, bounce, slide, turn, ledge } = readout;
   return (
     <div className="lab-hud">
       <CourseClockView course={course} />
@@ -84,6 +90,12 @@ export function LabHud() {
           <dt>Slide</dt>
           <dd>{slide ? metres(slide.metres) : "-"}</dd>
           <dd className="lab-readout__note">{slide ? (slide.pushed ? "with push" : "too soon, no push") : ""}</dd>
+          <dt>Air turn</dt>
+          <dd>{turn ? `${Math.round(turn.degrees)}°` : "-"}</dd>
+          <dd className="lab-readout__note">{turn ? `${turn.afterS.toFixed(2)} s after the jump` : ""}</dd>
+          <dt>Ledge</dt>
+          <dd>{ledge && "speed" in ledge ? `${ledge.speed.toFixed(1)} m/s` : "-"}</dd>
+          <dd className="lab-readout__note">{ledgeNote(ledge)}</dd>
         </dl>
       </div>
     </div>

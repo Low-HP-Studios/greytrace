@@ -1,9 +1,9 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { useFrame } from "@react-three/fiber";
 import { CourseClock, LAB_COURSE } from "../../../sim/movement/lab-course";
 import { sharedAudioManager } from "../../Audio";
 import { gameNow } from "../../game-clock";
 import { showPlaygroundToast } from "../playground/playground-store";
+import { useRangeFrame } from "../runtime/range-frame";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import { LAB_BOUNDS, stopAt } from "./lab-layout";
 import { LabMeter } from "./lab-meter";
@@ -49,7 +49,7 @@ export function LabController({
     };
   }, [runtimeRef]);
 
-  useFrame(() => {
+  useRangeFrame((_, delta) => {
     if (!enabled) return;
     const runtime = runtimeRef.current;
     const position = runtime?.getPlayerPosition();
@@ -58,9 +58,9 @@ export function LabController({
     const nowMs = gameNow();
     const frame = frameRef.current;
     if (frame.stopped) {
-      // The clock of the course stands behind the pause menu.
+      // Behind the gun rack the player stands while the range runs on: that time is not his.
       frame.stopped = false;
-      clock.skip(nowMs - frame.lastMs);
+      clock.skip(Math.max(0, nowMs - frame.lastMs - delta * 1000));
       if (clock.status === "running") setLabCourse({ startMs: clock.startMs });
     }
     frame.lastMs = nowMs;

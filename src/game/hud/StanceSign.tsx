@@ -76,6 +76,9 @@ export const StanceSign = memo(function StanceSign({ walkKey }: { walkKey: strin
   const walkOn = useWalkOn() && !low;
   const slideWait = useSlideWait();
   const word = low ? WORDS[stance] : walkOn ? WORDS.walk : null;
+  // Back from the pause menu nothing has changed: no word is said again.
+  const [known, setKnown] = useState(word);
+  if (known !== null && known !== word) setKnown(null);
   return (
     <div className="stance-sign" data-stance={stance} role="img" aria-label={WORDS[stance]}>
       {STANCES.map((id) => {
@@ -96,7 +99,7 @@ export const StanceSign = memo(function StanceSign({ walkKey }: { walkKey: strin
       {slideWait ? <SlideLine key={slideWait.startedAt} wait={slideWait} /> : null}
       <span className="stance-sign__note">
         {walkOn && walkKey !== "" ? <kbd><KeyPrint code={walkKey} /></kbd> : null}
-        {word ? <em key={word}>{word}</em> : null}
+        {word && word !== known ? <em key={word}>{word}</em> : null}
       </span>
     </div>
   );

@@ -34,6 +34,9 @@ export const TRACER_MUZZLE_FORWARD_OFFSET = 0.09;
 export const TARGET_FLASH_MS = 130;
 
 export const BULLET_HIT_EPSILON = 0.0001;
+/** The first metres from the muzzle take no time: a touching shot answers in its own frame. */
+export const BULLET_INSTANT_METRES = 5;
+export const MISS_RING_MS = 250;
 
 export const CANVAS_CAMERA = {
   fov: 45,

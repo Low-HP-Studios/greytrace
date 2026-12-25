@@ -115,12 +115,13 @@ export function HitboxDebugOverlay({
         ? { id: hit.id, zone: hit.zone, part: hit.part, distance: hit.distance, point: hit.point.toArray() }
         : null;
     };
-    debug.fire = (origin: Vec3Like, aimPoint: Vec3Like, weaponId: WeaponId) => {
+    debug.fire = (origin: Vec3Like, aimPoint: Vec3Like, weaponId: WeaponId, agoMs = 0) => {
       const from = toVector(origin);
       debug.queue.push({
         origin: from,
         direction: toVector(aimPoint).sub(from).normalize(),
         weaponId,
+        agoMs,
       });
     };
     debug.meshRay = (id: string, origin: Vec3Like, direction: Vec3Like) => {

@@ -72,6 +72,8 @@ export class LabPilot {
     input.jumpPresses = keys.jump && !this.keys.jump ? 1 : 0;
     input.crouchPresses = keys.crouch && !this.keys.crouch ? 1 : 0;
     input.jumpAt = input.crouchAt = now;
+    input.movePresses = 0;
+    for (const key of ["w", "a", "s", "d"] as const) if (keys[key] && !this.keys[key]) input.movePresses += 1;
     this.keys = keys;
     return true;
   };

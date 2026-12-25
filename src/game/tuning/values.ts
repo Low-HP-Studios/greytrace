@@ -32,6 +32,11 @@ export type TunedValue = {
   shown?: () => boolean;
   /** Whether it means nothing in a game with these numbers: a save's number is left out then. */
   saysNothing?: (numberOf: (key: string) => number) => boolean;
+  /**
+   * For a value that came later than the saves: one that has `beside` and not
+   * this was played with this number (in the menu's unit).
+   */
+  before?: { beside: string; was: number | ((numberOf: (key: string) => number) => number) };
   /** More about the value as it is now, for example "0 to jog in 0.13 s". */
   live?: () => string;
   /**
@@ -187,6 +192,11 @@ export class TuningBook {
       const value = this.byKey.get(key);
       // The game's own numbers need not lie on a step.
       if (value) wanted.set(key, value.options ? onStep(value, number) : keepInside(value, number));
+    }
+    for (const [key, { before }] of this.byKey) {
+      if (!before || wanted.has(key) || !wanted.has(before.beside)) continue;
+      const { was } = before;
+      wanted.set(key, typeof was === "number" ? was : was((other) => wanted.get(other) ?? this.todayOf(other)));
     }
     for (const [key, number] of numbersIn(changed)) {
       const value = this.byKey.get(key);

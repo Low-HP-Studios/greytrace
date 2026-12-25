@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -39,6 +39,7 @@ import {
   stepMotionLod,
   stepTargetAnimLod,
 } from "../runtime/target-anim-lod";
+import { useActorFrame } from "../runtime/range-frame";
 import { BotMotion } from "../runtime/target-motion";
 import {
   clipHandAttach,
@@ -269,6 +270,8 @@ const BotActor = memo(function BotActor({
     });
     return found as THREE.Bone | null;
   }, [character]);
+  /** What it walked in this frame's step, for the bullets in the air. */
+  const movedRef = useRef(new THREE.Vector3());
   const lodRef = useRef(createTargetAnimLod());
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const fadeRef = useRef<ClipCrossfade | null>(null);
@@ -421,7 +424,10 @@ const BotActor = memo(function BotActor({
       return;
     }
     const handle = resolveTargetVisualHandle(target.id, root, character);
-    if (handle) registry.set(target.id, handle);
+    if (handle) {
+      handle.moved = movedRef.current;
+      registry.set(target.id, handle);
+    }
     return () => {
       if (registry.get(target.id)?.root === root) registry.delete(target.id);
     };
@@ -459,7 +465,7 @@ const BotActor = memo(function BotActor({
     });
   }, [character, gunIndex, guns, handBone, ownMotion, sim, target.id]);
 
-  useFrame((state, delta) => {
+  useActorFrame((state, delta, live) => {
     const group = groupRef.current;
     const mixer = mixerRef.current;
     if (!active) return;
@@ -472,7 +478,7 @@ const BotActor = memo(function BotActor({
     const prevZ = sim.z;
     const prevYaw = sim.yaw;
     const dead = deadRef.current;
-    if (!dead) {
+    if (!dead && live) {
       const hud = getPlaygroundHud();
       stepBotSim(
         sim,
@@ -485,14 +491,16 @@ const BotActor = memo(function BotActor({
         bots,
       );
     }
+    movedRef.current.set(sim.x - prevX, 0, sim.z - prevZ);
     const moved = sim.x !== prevX || sim.z !== prevZ || sim.yaw !== prevYaw;
     group.position.set(sim.x, 0, sim.z);
     group.rotation.y = sim.yaw;
 
     if (!mixer) {
       if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1, false);
-      return;
+      return false;
     }
+    if (!live) forceTargetAnimStep(lodRef.current);
     if (ownMotion) {
       if (dead) {
         fadeRef.current?.update(delta);
@@ -543,7 +551,7 @@ const BotActor = memo(function BotActor({
     // at the LOD rate).
     if (moved) lodRef.current.frozen = false;
     if (guns) placeBotGun(guns, gunIndex, handBone, gunAttach, true, group.scale.x, grip !== null);
-  });
+  }, [character, guns, ownMotion]);
 
   const scale = targetDummyGroupScale(reveal);
   return (

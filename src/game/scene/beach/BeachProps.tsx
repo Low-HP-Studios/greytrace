@@ -1,9 +1,9 @@
 import { useEffect, useMemo } from "react";
-import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { EnvironmentQuality } from "../../settings/graphics-presets";
 import { MAP_COLORS } from "../map-palette";
+import { sceneryTime } from "../scenery-time";
 import { beachHeight, RANGE_HALF, WATER_LEVEL } from "./beach-layout";
 import {
   BUOY_PLACEMENTS,
@@ -141,11 +141,9 @@ function buildStaticProps(): THREE.BufferGeometry {
   return merged;
 }
 
-const buoyTime = { value: 0 };
-
 function addBob(material: THREE.MeshStandardMaterial) {
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uBobTime = buoyTime;
+    shader.uniforms.uBobTime = sceneryTime;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nuniform float uBobTime;")
       .replace(
@@ -221,11 +219,6 @@ export function BeachProps({
   }, [assets]);
   useEffect(() => () => rockMesh.dispose(), [rockMesh]);
   useEffect(() => () => buoyMesh.dispose(), [buoyMesh]);
-
-  useFrame((state) => {
-    // eslint-disable-next-line no-restricted-syntax -- real time: scenery keeps moving behind the pause menu
-    buoyTime.value = state.clock.elapsedTime;
-  });
 
   return (
     <group name="beach-props">

@@ -11,7 +11,8 @@ import {
 } from "../scene/runtime/arm-ik";
 import { clipHandAttach, type HandAttachPose, type WeaponHandAttach } from "../scene/runtime/weapon-visuals";
 import type { GunGrip, HandGrip } from "../weapons/grips";
-import type { FootPose, HumanPose, Turn } from "./human-pose";
+import { freeArmWay, poseFreeArm } from "./free-arms";
+import type { ArmPose, FootPose, GunPose, HumanPose, Turn } from "./human-pose";
 
 /**
  * Turns a HumanPose (plain numbers: where the head, hips and feet are and how
@@ -40,6 +41,8 @@ const HANDGUARD_UP = 0.045;
 const HANDGUARD_ROLL = THREE.MathUtils.degToRad(-15);
 const HANDGUARD_FINGERS_FORWARD = THREE.MathUtils.degToRad(38);
 
+/** From the wrist to the end of lightly closed fingers (metres on the 1.80 m body). */
+const EASY_HAND_LENGTH = 0.15;
 /** The leg bends no straighter than this share of its length: IK legs snap when they lock. */
 const MAX_LEG = 0.992;
 const SOFT_LEG = 0.973;
@@ -190,6 +193,8 @@ export class HumanBody {
   private readonly armPath: THREE.Object3D[] = [];
   private readonly hipMiddle = new THREE.Vector3();
   private readonly chestCentre = new THREE.Vector3();
+  /** From the chest bone to the shoulder joint, and the length of the upper arm and the forearm. */
+  private readonly armLengths: readonly { clavicle: THREE.Vector3; upper: number; fore: number }[];
   private readonly handAttach: WeaponHandAttach | null;
   private readonly armScale: number;
   private readonly held: { bone: THREE.Bone; hold: THREE.Quaternion }[] = [];
@@ -252,6 +257,11 @@ export class HumanBody {
     this.chestCentre.addVectors(shoulders[0], shoulders[1]).multiplyScalar(0.5).sub(this.spine.Spine2.at);
     const arm = this.joint("LeftForeArm").offset.length() + this.joint("LeftHand").offset.length();
     this.armScale = arm / 0.525;
+    this.armLengths = ["Left", "Right"].map((name) => ({
+      clavicle: this.joint(`${name}Arm`).at.clone().sub(this.spine.Spine2.at),
+      upper: this.joint(`${name}ForeArm`).offset.length(),
+      fore: this.joint(`${name}Hand`).offset.length(),
+    }));
   }
 
   private joint(name: string): Joint {
@@ -319,6 +329,15 @@ export class HumanBody {
     return out.copy(leg.upper.offset).applyQuaternion(this.spine.Hips.turn).add(this.hips);
   }
 
+  /** The fingers' ends of an empty arm in `arm`, 0 left (body frame, hanging shoulders), after `placeTrunk`. */
+  freeFingers(i: 0 | 1, arm: ArmPose, out: THREE.Vector3): THREE.Vector3 {
+    const { Spine2 } = this.spine;
+    const { clavicle, upper, fore } = this.armLengths[i];
+    freeArmWay(arm, i === 0 ? 1 : -1, _d, _n);
+    out.copy(clavicle).addScaledVector(_d, upper).addScaledVector(_n, fore + EASY_HAND_LENGTH * this.scale).applyQuaternion(Spine2.turn);
+    return out.add(this.placeSpine2(_chestCentre));
+  }
+
   /** Writes the whole pose to the bones. */
   apply(pose: HumanPose): void {
     this.placeTrunk(pose);
@@ -347,6 +366,8 @@ export class HumanBody {
 
   /** 0-1: the legs are drawn up ahead of the hips (parkour), so the knees need more than a yaw. */
   kneesUp = 0;
+  /** The same for the left leg alone: drawn out ahead of him in a slide. */
+  leftKneeUp = 0;
 
   private applyLeg(leg: Leg, foot: FootPose): void {
     const hip = this.hipJoint(leg, _v2);
@@ -356,7 +377,8 @@ export class HumanBody {
     const bend = kneeBend(leg, Math.min(reach, leg.length * MAX_LEG));
     _pole.set(Math.sin(foot.kneeYaw), 0, Math.cos(foot.kneeYaw));
     // A leg held out level or higher has its knee on top; ahead alone says nothing there.
-    if (this.kneesUp > 0) _pole.y += this.kneesUp * 2 * Math.max(0, _pole.dot(_axis)) ** 2;
+    const up = leg.side > 0 ? Math.max(this.kneesUp, this.leftKneeUp) : this.kneesUp;
+    if (up > 0) _pole.y += up * 2 * Math.max(0, _pole.dot(_axis)) ** 2;
     _pole.addScaledVector(_axis, -_pole.dot(_axis)).normalize();
     const lead = thighLead(leg, bend);
     _knee.copy(_axis).multiplyScalar(Math.cos(lead)).addScaledVector(_pole, Math.sin(lead));
@@ -374,6 +396,9 @@ export class HumanBody {
     this.write(leg.toe, leg.foot);
   }
 
+  /** 0-1: how empty the hands are. The arms go from the gun to `pose.arms`. */
+  free = 0;
+
   /** The hold the gun needs: the pistols keep the base grip. */
   setPistol(pistol: boolean): void {
     if (this.pistol === pistol) return;
@@ -381,7 +406,7 @@ export class HumanBody {
     this.grasp = this.handAttach && clipHandAttach(this.handAttach, pistol ? "pistol" : "rifle");
   }
 
-  /** Both hands on the gun, the gun held from the right shoulder. */
+  /** Both hands on the gun, the gun held from the right shoulder; or free. */
   private applyArms(pose: HumanPose): void {
     const { gun } = pose;
     const { Spine2 } = this.spine;
@@ -398,11 +423,22 @@ export class HumanBody {
     for (let i = 0; i < this.held.length; i += 1) this.held[i].bone.quaternion.copy(this.held[i].hold);
     if (left) resetArmStretch(left);
     if (right) resetArmStretch(right);
-    if (!right || !left || !this.grasp) return;
+    const { free } = this;
+    if (!right || !left || (!this.grasp && free <= 0)) return;
 
     if (this.drawnNext) this.updateArmMatrices();
     else this.model.updateMatrixWorld(true);
     this.model.matrixWorld.decompose(_v, _modelQuat, _v2);
+    if (free < 1) this.holdGun(gun, left, right);
+    if (free <= 0) return;
+    _modelQuat.multiply(Spine2.turn);
+    poseFreeArm(left, pose.arms[0], _modelQuat, free);
+    poseFreeArm(right, pose.arms[1], _modelQuat, free);
+  }
+
+  private holdGun(gun: GunPose, left: ArmChain, right: ArmChain): void {
+    const { Spine2 } = this.spine;
+    if (!this.grasp) return;
     // Shoulder pocket -> grip, in the body frame.
     this.placeChestCentre();
     const { armScale, scale } = this;
@@ -474,11 +510,14 @@ export class HumanBody {
   }
 
   private placeChestCentre(): void {
+    this.placeSpine2(_chestCentre).add(_v.copy(this.chestCentre).applyQuaternion(this.spine.Spine2.turn));
+  }
+
+  private placeSpine2(out: THREE.Vector3): THREE.Vector3 {
     const { Hips, Spine, Spine1, Spine2 } = this.spine;
-    _chestCentre.copy(this.hips)
+    return out.copy(this.hips)
       .add(_v.copy(Spine.offset).applyQuaternion(Hips.turn))
       .add(_v.copy(Spine1.offset).applyQuaternion(Spine.turn))
-      .add(_v.copy(Spine2.offset).applyQuaternion(Spine1.turn))
-      .add(_v.copy(this.chestCentre).applyQuaternion(Spine2.turn));
+      .add(_v.copy(Spine2.offset).applyQuaternion(Spine1.turn));
   }
 }

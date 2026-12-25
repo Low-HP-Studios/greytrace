@@ -328,6 +328,18 @@ export function NormalCrosshairSettings({ settings, setSettings }: NormalCrossha
               }))}
           />
         </MenuSection>
+
+        <MenuSection
+          title="Misses"
+          blurb="Bullets take a moment to arrive, so a runner needs some lead."
+        >
+          <SwitchRow
+            label="Miss ring"
+            hint="A thin ring stands for a moment where your bullet went past a target. Also while aiming."
+            checked={settings.missRing}
+            onChange={(checked) => setSettings((prev) => ({ ...prev, missRing: checked }))}
+          />
+        </MenuSection>
     </>
   );
 }

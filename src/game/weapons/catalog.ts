@@ -5,7 +5,7 @@
  */
 import { TARGET_RULES } from '../target-health';
 import { DEFAULT_FINISH_ID, type FinishId } from './finishes/catalog';
-import { damageAt, GUN_RULES, type GunRules } from './gun-rules';
+import { damageAt, GUN_FAMILIES, GUN_RULES, type GunRules } from './gun-rules';
 import { IRON_SIGHTS, IRONS_ONLY } from './iron-sights';
 
 export type WeaponId =
@@ -239,6 +239,11 @@ export function isWeaponId(value: unknown): value is WeaponId {
 
 export function getWeapon(id: WeaponId): WeaponDefinition {
   return WEAPON_CATALOG[id];
+}
+
+/** Metres a second, for a bullet fired now. */
+export function getBulletSpeed(id: WeaponId): number {
+  return GUN_FAMILIES[WEAPON_CATALOG[id].family].bulletSpeed;
 }
 
 /** Damage for one bullet (or pellet) at a distance and hit zone. */

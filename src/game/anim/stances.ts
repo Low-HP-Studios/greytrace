@@ -24,6 +24,14 @@ export const CROUCH = {
     { x: -0.15, z: -0.36, yaw: -16 * DEG, pitch: 50 * DEG },
   ],
 } as const;
+/** With empty hands he stands square, on straighter legs. */
+export const EASY = {
+  hipHeight: 0.98, hipYaw: -5 * DEG, chestYaw: -3 * DEG, hipLean: 1 * DEG, chestLean: 2.5 * DEG,
+  feet: [
+    { x: 0.125, z: 0.02, yaw: 10 * DEG, pitch: 0 },
+    { x: -0.125, z: -0.075, yaw: -15 * DEG, pitch: 0 },
+  ],
+} as const;
 /** ... lifted this much on its way (metres). */
 const STEP_LIFT = 0.035;
 
@@ -32,19 +40,21 @@ const { lerp } = THREE.MathUtils;
 
 /**
  * One foot of the standing body. `turn`: its place turned about the middle of the
- * player (radians, + left). `heel`: the heel is up at least this far (radians).
+ * player (radians, + left). `heel`: the heel is up at least this far (radians). `empty`
+ * 0-1: with nothing in the hands.
  */
 export function stanceFoot(
-  body: HumanBody, index: number, crouch: number, turn: number, heel: number, foot: FootPose,
+  body: HumanBody, index: number, crouch: number, turn: number, heel: number, foot: FootPose, empty = 0,
 ): void {
   const from = STAND.feet[index];
   const to = CROUCH.feet[index];
   const down = smoothstep(crouch);
   const sin = Math.sin(turn);
   const cos = Math.cos(turn);
-  const x = lerp(from.x, to.x, down);
-  const z = lerp(from.z, to.z, down);
-  const yaw = lerp(from.yaw, to.yaw, down);
+  const easy = EASY.feet[index];
+  const x = lerp(lerp(from.x, easy.x, empty), to.x, down);
+  const z = lerp(lerp(from.z, easy.z, empty), to.z, down);
+  const yaw = lerp(lerp(from.yaw, easy.yaw, empty), to.yaw, down);
   foot.yaw = yaw + turn;
   foot.kneeYaw = (yaw + turn) * 0.8;
   foot.pitch = Math.max(lerp(from.pitch, to.pitch, down), heel);

@@ -22,6 +22,7 @@ import {
   beginPlay,
   bindSessionScene,
   isPaused,
+  isRangeFrozen,
   quitToMenu,
   requestMouse,
   resumeSession,
@@ -347,6 +348,7 @@ export function GameRoot({
         deferredAssetsEnabled={deferredAssetsEnabled}
         presentation={presentation}
         gameplayInputEnabled={acceptsGameInput(session)}
+        frozen={isRangeFrozen(session)}
         onWeaponEquippedChange={combatHud.setWeaponEquipped}
         onActiveWeaponChange={combatHud.setActiveWeapon}
         onSniperRechamberChange={combatHud.handleSniperRechamberChange}

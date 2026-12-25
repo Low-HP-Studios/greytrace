@@ -22,6 +22,9 @@ const MOVES: readonly HelpMove[] = [
   { keys: ["sprint", "crouch"], text: "Slide" },
   { keys: ["jump"], text: "Climb over low cover, or sprint at it" },
   { keys: ["jump"], text: "Wall jump, as you touch a wall" },
+  { keys: ["moveLeft", "moveRight"], text: "Just after a jump: turn in the air" },
+  { keys: ["jump"], text: "As you come onto a top: thrown on" },
+  { keys: ["unarm"], text: "Empty hands: you run faster" },
   // The high blocks of the other areas are closed for it (`noClimb`).
   { keys: ["moveForward"], text: "Climb a high block: hold it in the air", onlyIn: "lab" },
 ];
@@ -38,17 +41,17 @@ export function PlaygroundHud({ keybinds }: { keybinds: ControlBindings }) {
   const hud = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud);
   const [, forceToastRefresh] = useState(0);
 
-  // Hide the toast when it expires.
-  const toast = hud.toast;
+  // Hide the toast when it expires; behind the pause menu its time stands.
+  const { toast, active } = hud;
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || !active) return;
     const remaining = toast.untilMs - gameNow();
     if (remaining <= 0) return;
     const timer = window.setTimeout(() => forceToastRefresh((value) => value + 1), remaining + 20);
     return () => window.clearTimeout(timer);
-  }, [toast]);
+  }, [active, toast]);
 
-  if (!hud.active) return null;
+  if (!active) return null;
   const toastVisible = toast !== null && toast.untilMs > gameNow();
 
   return (

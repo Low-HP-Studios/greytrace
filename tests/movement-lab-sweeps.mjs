@@ -121,7 +121,8 @@ function lateBounces(tries, options) {
     for (let late = 0; late < 0.46; late += 0.05) {
       const result = kickOf(bounce({ ...plan, late }, options));
       tops.push(result ? result.top.toFixed(2) : "-");
-      if (!result) continue;
+      // Up there by climbing, not by the kick: a climb is as high without one.
+      if (!result || result.top <= result.kicked.y + 0.02) continue;
       gain = Math.max(gain, result.top - least);
       least = Math.min(least, result.top);
     }
@@ -198,6 +199,7 @@ function rhythms(_, options) {
     const text = [true, false].map((jump) => {
       const run = play(worldOf(), { start: at(0, 62), maxS: 31.2, drive: rhythm(every, jump) }, options);
       const average = meanSpeed(run, 1.2);
+      if (!jump && every <= 1 && average > 0.95 * MOVE.sprint) bad += 1;
       if (every <= 1.4 ? average >= MOVE.sprint : average > 10.1 || (jump && average <= MOVE.sprint)) bad += 1;
       const pushes = run.events.filter(({ type, pushed, goesOn }) => type === "slideStarted" && pushed && !goesOn).length;
       return `${jump ? "with" : "without"} a jump ${average.toFixed(2)} m/s, ${pushes} pushes`;

@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { requestStillStep } from "../scene/runtime/range-frame";
 import { getSession, pauseSession, resumeSession, subscribeSession } from "../session";
 import { TUNING_TABS } from "./tabs";
 import { createTuner } from "./tuner-store";
@@ -17,6 +18,8 @@ import "./tuning.css";
  * `resumeSession` takes it back, with all their rules for focus, fullscreen and
  * refusals. Only the picture differs: while the tuning menu is open, a style
  * hides the pause menu (tuning.css), and any way out of the pause closes it.
+ * So the range stands too: a gun given from here goes into the hands, and a
+ * changed number into the picture, by a few still steps (range-frame.ts).
  */
 /** Under Esc, left of 1; shown as "~". */
 const OPEN_KEY = "Backquote";
@@ -33,6 +36,7 @@ function openMenu() {
 }
 
 tuner.subscribe(() => {
+  requestStillStep();
   document.documentElement.toggleAttribute("data-tuning-open", tuner.get().open);
 });
 subscribeSession(() => {

@@ -84,6 +84,8 @@ export type MovementView = {
   };
   /** The last kick: since when (seconds, large if never), the place on the face and the way out of it. */
   kick: { ageS: number; x: number; z: number; nx: number; nz: number };
+  /** Since the last throw off a ledge (seconds, large if never). */
+  thrownS: number;
   over: {
     active: boolean;
     /** 0 to 1 while the feet rise, 1 on the way on. */
@@ -118,6 +120,7 @@ const createView = (): MovementView => ({
     edge: { left: 0, right: 0, depth: 0 },
   },
   kick: { ageS: 1e9, x: 0, z: 0, nx: 0, nz: 0 },
+  thrownS: 1e9,
   over: {
     active: false, rise: 0, riseS: 0, height: 0, onto: false, yaw: 0, handX: 0, handY: 0, handZ: 0, nx: 0, nz: 0,
     edge: { left: 0, right: 0, depth: 0 }, floorY: 0,
@@ -155,7 +158,7 @@ function copyDrawn(to: Drawn, from: Drawn) {
   to.soft = from.soft;
 }
 
-type Press = { button: MoveButton; down: boolean; atMs: number };
+type Press = { button: MoveButton; down: boolean; atMs: number; fresh: boolean };
 
 /**
  * Runs the movement in ticks of 1/120 s behind frames of any length: keys come
@@ -181,7 +184,7 @@ export class MovementSim {
     forward: false, back: false, left: false, right: false, sprint: false, crouch: false, jump: false,
   };
   /** Waiting presses by time; the objects are used again. */
-  private readonly queue: Press[] = Array.from({ length: QUEUE }, () => ({ button: "jump", down: false, atMs: 0 }));
+  private readonly queue: Press[] = Array.from({ length: QUEUE }, () => ({ button: "jump", down: false, atMs: 0, fresh: true }));
   private queued = 0;
   /** Game time of the state's time 0. */
   private originMs = NaN;
@@ -202,8 +205,9 @@ export class MovementSim {
   /**
    * A key went down or up at this game time. A time that makes no sense (not a
    * number, or later than `nowMs`) means now. Repeats of a held key are ignored.
+   * `fresh`: just pressed, not one that is found to be down (after a pause): only a fresh key turns a jump.
    */
-  button(button: MoveButton, down: boolean, atMs: number, nowMs: number) {
+  button(button: MoveButton, down: boolean, atMs: number, nowMs: number, fresh = true) {
     let last = this.held[button];
     for (let i = 0; i < this.queued; i += 1) if (this.queue[i].button === button) last = this.queue[i].down;
     if (last === down) return;
@@ -219,6 +223,7 @@ export class MovementSim {
     this.queue[at] = press;
     press.button = button;
     press.down = down;
+    press.fresh = fresh;
     press.atMs = at > 0 ? Math.max(time, this.queue[at - 1].atMs) : time;
     this.queued += 1;
   }
@@ -227,15 +232,14 @@ export class MovementSim {
     return this.held[button];
   }
 
-  /** Focus or the mouse was lost, or play stopped: every key is up, nothing waits. */
+  /** Focus or the mouse was lost, or play stopped: every key is up, nothing waits. A crouch that was switched on stays. */
   releaseButtons() {
     this.queued = 0;
     for (const button in this.held) this.held[button as MoveButton] = false;
-    this.state.wantCrouch = false;
     this.state.jumpAt = this.state.slideWantAt = NEVER;
   }
 
-  /** After a pause that did not stop the game clock: the time in between never was. */
+  /** After a time in which he stood although the clock ran (the gun rack): it never was. */
   restartClock(nowMs: number) {
     this.originMs += nowMs - this.lastMs;
     this.lastMs = nowMs;
@@ -316,9 +320,9 @@ export class MovementSim {
 
   private readInput(endMs: number) {
     const { input, settings, held } = this;
-    input.jumpPresses = input.crouchPresses = 0;
+    input.jumpPresses = input.crouchPresses = input.movePresses = 0;
     while (this.queued > 0 && this.queue[0].atMs <= endMs + SNAP_MS) {
-      const { button, down, atMs } = this.take();
+      const { button, down, atMs, fresh } = this.take();
       if (!down || endMs - atMs > MOVE.pressTooOldS * 1000) continue;
       if (button === "jump") {
         input.jumpPresses += 1;
@@ -326,6 +330,8 @@ export class MovementSim {
       } else if (button === "crouch") {
         input.crouchPresses += 1;
         input.crouchAt = (atMs - this.originMs) / 1000;
+      } else if (fresh && button !== "sprint") {
+        input.movePresses += 1;
       }
     }
     input.moveX = (held.right ? 1 : 0) - (held.left ? 1 : 0);
@@ -407,6 +413,7 @@ export class MovementSim {
 
     this.fillWall();
     this.fillKick();
+    view.thrownS = Math.min(1e9, state.t - state.thrownAt);
     const { over } = state;
     view.over.active = mode === "over";
     view.over.rise = view.over.active ? Math.min(1, (state.t - over.at) / over.riseS) : 0;

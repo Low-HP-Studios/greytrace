@@ -96,7 +96,20 @@ const SPRINT: Gait = {
   thigh: 72 * DEG, thighAt: 0.64, knee: 120 * DEG, kneeAt: 0.48,
 };
 
-const COLUMNS = { WALK_FORWARD, WALK_SIDE, WALK_BACK, JOG_FORWARD, JOG_SIDE, JOG_BACK, CROUCH_FORWARD, CROUCH_SIDE, CROUCH_BACK, SPRINT };
+/**
+ * Flat out with nothing in the hands: leaning in from the ankles, knees high, on the
+ * balls of the feet, and off the ground for two thirds of the way.
+ */
+const DASH: Gait = {
+  ...SPRINT,
+  cadence: 250, speed: 10, duty: 0.165, ahead: -0.17, width: 0.02,
+  hipHeight: 0.965, bounce: 0.036, bounceLow: 0.085, pelvisYaw: 14 * DEG, pelvisDrop: 6 * DEG, chestYaw: 11 * DEG,
+  hipLean: 17 * DEG, chestLean: 25 * DEG, leanRock: 1.8 * DEG,
+  land: 12 * DEG, leave: 66 * DEG,
+  thigh: 84 * DEG, thighAt: 0.65, knee: 130 * DEG, kneeAt: 0.45, ankle: -12 * DEG, clear: 0.07,
+};
+
+const COLUMNS = { WALK_FORWARD, WALK_SIDE, WALK_BACK, JOG_FORWARD, JOG_SIDE, JOG_BACK, CROUCH_FORWARD, CROUCH_SIDE, CROUCH_BACK, SPRINT, DASH };
 
 export function copyGait(from: Gait, to: Gait): void {
   for (const key of GAIT_KEYS) to[key] = from[key];
@@ -108,10 +121,10 @@ function mixInto(out: Gait, other: Gait, share: number): void {
 
 /**
  * The gait for a direction. `sideways` is 0 straight, 1 fully to the side;
- * `way` -1 goes backwards; `walk`, `crouch` and `sprint` 0..1.
+ * `way` -1 goes backwards; `walk`, `crouch`, `sprint` and `dash` (a sprint with empty hands) 0..1.
  */
 export function mixGait(
-  out: Gait, way: 1 | -1, sideways: number, walk: number, crouch: number, sprint: number, scratch: Gait,
+  out: Gait, way: 1 | -1, sideways: number, walk: number, crouch: number, sprint: number, dash: number, scratch: Gait,
 ): Gait {
   copyGait(way > 0 ? COLUMNS.JOG_FORWARD : COLUMNS.JOG_BACK, out);
   if (way > 0) mixInto(out, COLUMNS.JOG_SIDE, sideways);
@@ -121,6 +134,7 @@ export function mixGait(
     mixInto(out, scratch, walk);
   }
   if (sprint > 0) mixInto(out, COLUMNS.SPRINT, sprint);
+  if (dash > 0) mixInto(out, COLUMNS.DASH, dash);
   if (crouch > 0) {
     copyGait(way > 0 ? COLUMNS.CROUCH_FORWARD : COLUMNS.CROUCH_BACK, scratch);
     if (way > 0) mixInto(scratch, COLUMNS.CROUCH_SIDE, sideways);

@@ -15,10 +15,13 @@ const {
   quitToMenu,
   reduceSession,
   resumeSession,
+  subscribeSession,
 } = await loadModule("/src/game/session.ts");
+const { gameNow, isGameFrozen } = await loadModule("/src/game/game-clock.ts");
+const { createRandom } = await loadModule("/src/sim/random.ts");
 
-const EVENTS = ["play", "quit", "pause", "openGuns", "resumeRequested", "mouseGranted", "mouseRefused", "mouseLost"];
-const playing = (overlay, more) => ({ phase: "playing", overlay, hadMouse: true, resuming: false, ...more });
+const EVENTS = ["play", "quit", "pause", "openGuns", "resumeRequested", "mouseGranted", "mouseRefused", "mouseLost", "windowLeft", "windowBack"];
+const playing = (overlay, more) => ({ phase: "playing", overlay, hadMouse: true, resuming: false, away: false, ...more });
 
 // The transition table: overlay after each event, from each overlay ("menu": back in the menu).
 const AFTER = {
@@ -26,6 +29,8 @@ const AFTER = {
   quit: { none: "menu", pause: "menu", guns: "menu", needsMouse: "menu" },
   pause: { none: "pause", pause: "pause", guns: "guns", needsMouse: "pause" },
   mouseLost: { none: "pause", pause: "pause", guns: "guns", needsMouse: "pause" },
+  windowLeft: { none: "pause", pause: "pause", guns: "guns", needsMouse: "pause" },
+  windowBack: { none: "none", pause: "pause", guns: "guns", needsMouse: "needsMouse" },
   openGuns: { none: "guns", pause: "pause", guns: "guns", needsMouse: "guns" },
   resumeRequested: { none: "none", pause: "pause", guns: "guns", needsMouse: "needsMouse" },
   mouseGranted: { none: "none", pause: "none", guns: "none", needsMouse: "none" },
@@ -41,9 +46,9 @@ for (const event of EVENTS) {
         assert.deepEqual(next, MENU_SESSION);
         continue;
       }
-      assert.deepEqual(next, playing(after, { resuming: event === "resumeRequested" }), `from ${overlay}`);
+      assert.deepEqual(next, playing(after, { resuming: event === "resumeRequested", away: event === "windowLeft" }), `from ${overlay}`);
       // The same object when nothing changed, so nobody renders for it.
-      if (after === overlay && event !== "resumeRequested") assert.equal(next, before);
+      if (after === overlay && event !== "resumeRequested" && event !== "windowLeft") assert.equal(next, before);
     }
   });
 }
@@ -67,9 +72,35 @@ test("session: the three meanings of paused", () => {
   assert.deepEqual(answers(MENU_SESSION), [true, false, false]);
   assert.deepEqual(answers(playing("none")), [false, true, false]);
   assert.deepEqual(answers(playing("pause")), [true, false, true]);
-  assert.deepEqual(answers(playing("guns")), [true, false, true]);
+  // The range runs on behind the gun rack, but not while the window is somewhere else.
+  assert.deepEqual(answers(playing("guns")), [true, false, false]);
+  assert.deepEqual(answers(playing("guns", { away: true })), [true, false, true]);
   assert.deepEqual(answers(playing("needsMouse")), [true, true, true]);
   assert.deepEqual(answers(playing("needsMouse", { hadMouse: false })), [true, true, false]);
+});
+
+test("session: whatever happens, the range stands exactly while something covers it", () => {
+  const random = createRandom(20261225);
+  for (let run = 0; run < 400; run += 1) {
+    let state = MENU_SESSION;
+    for (let i = 0; i < 60; i += 1) {
+      state = reduceSession(state, EVENTS[Math.floor(random() * EVENTS.length)]);
+      const { phase, overlay, hadMouse, away } = state;
+      const stands = isRangeFrozen(state);
+      if (phase === "menu") assert.ok(!stands && state === MENU_SESSION);
+      // Play itself never stands, the pause menu always does.
+      else if (overlay === "none") assert.ok(!stands && !away);
+      else if (overlay === "pause") assert.ok(stands);
+      else if (overlay === "guns") assert.equal(stands, away);
+      else assert.equal(stands, hadMouse || away);
+      // One click that gets the mouse always leads back to play.
+      if (phase === "playing") {
+        const back = reduceSession(reduceSession(state, "resumeRequested"), "mouseGranted");
+        assert.ok(back.overlay === "none" && !isRangeFrozen(back));
+      }
+      assert.equal(isRangeFrozen(reduceSession(state, "quit")), false);
+    }
+  }
 });
 
 // ---- The actions and listeners, on a page that only has events and a mouse.
@@ -199,7 +230,57 @@ describe("session listeners", () => {
     assert.equal(overlay(), "pause");
     resumeSession();
     await settle();
-    assert.deepEqual(getSession(), { phase: "playing", overlay: "pause", hadMouse: false, resuming: false });
+    assert.deepEqual(getSession(), { phase: "playing", overlay: "pause", hadMouse: false, resuming: false, away: false });
+  });
+
+  test("session: the game clock follows the state, whatever the browser sends", async () => {
+    const random = createRandom(7);
+    const send = [
+      () => key("keydown", "Escape"),
+      () => key("keyup", "Escape"),
+      () => key("keydown", "Enter"),
+      () => window.dispatchEvent(new Event("blur")),
+      () => window.dispatchEvent(new Event("focus")),
+      () => document.dispatchEvent(new Event("fullscreenchange")),
+      () => lockChange(null),
+      () => lockChange({}),
+      () => resumeSession(),
+      () => openGunRack(),
+      () => { grants = !grants; },
+      () => { quitToMenu(); beginPlay(); },
+      () => settle(),
+    ];
+    let stood = 0;
+    for (let i = 0; i < 1200; i += 1) {
+      await send[Math.floor(random() * send.length)]();
+      assert.equal(isGameFrozen(), isRangeFrozen(getSession()));
+      const before = gameNow();
+      if (isGameFrozen()) {
+        stood += 1;
+        assert.equal(gameNow(), before);
+      }
+    }
+    assert.ok(stood > 200);
+    quitToMenu();
+    assert.equal(isGameFrozen(), false);
+  });
+
+  test("session: the range hears of the pause with the clock already stopped", () => {
+    document.pointerLockElement = {};
+    const told = [];
+    const stop = subscribeSession(() => told.push([overlay(), isGameFrozen()]));
+    key("keydown", "Escape");
+    stop();
+    assert.deepEqual(told, [["pause", true]]);
+  });
+
+  test("session: behind the gun rack the range runs on, until the window loses the focus", () => {
+    openGunRack();
+    assert.equal(isGameFrozen(), false);
+    window.dispatchEvent(new Event("blur"));
+    assert.deepEqual([overlay(), isGameFrozen()], ["guns", true]);
+    window.dispatchEvent(new Event("focus"));
+    assert.deepEqual([overlay(), isGameFrozen()], ["guns", false]);
   });
 
   test("session: losing focus or fullscreen pauses", () => {

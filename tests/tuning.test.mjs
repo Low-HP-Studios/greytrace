@@ -14,7 +14,7 @@ const { TUNING_TABS } = await loadModule("/src/game/tuning/tabs.ts");
 const { createTuner } = await loadModule("/src/game/tuning/tuner-store.ts");
 const { describeSave, numbersOf } = await loadModule("/src/game/tuning/saves.ts");
 
-const { getWeapon, resolveWeaponDamage, WEAPON_CATALOG, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
+const { getBulletSpeed, getWeapon, resolveWeaponDamage, WEAPON_CATALOG, WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
 const { GUN_FAMILIES, hipRingAt, kickAt, pelletReach, recoilAt } = await loadModule("/src/game/weapons/gun-rules.ts");
 const { TARGET_RULES } = await loadModule("/src/game/target-health.ts");
 const { WeaponSystem } = await loadModule("/src/game/Weapon.ts");
@@ -167,7 +167,7 @@ test("numbers of the movement that is gone are left out, the rest of the save is
   const changed = { ...GONE, "move2.jog": 6, landDip: 12, "arc.magazine": 20 };
   const kept = { "move2.jog": 6, landDip: 12, "arc.magazine": 20 };
   for (const saved of [{ changed }, { changed, all: { ...book.everyNumber({}), ...changed } }]) assert.deepEqual(book.changesFor(saved), kept);
-  const stored = { active: "A", A: { name: "from then", values: changed, all: changed }, B: { name: "only old", values: GONE, all: GONE } };
+  const stored = { active: "A", A: { name: "from then", values: changed, all: { ...book.everyNumber({}), ...changed } }, B: { name: "only old", values: GONE, all: GONE } };
   const tuner = createTuner(book, memory({ [NEWEST]: JSON.stringify(stored) }));
   assert.deepEqual(tuner.get().slots, { A: { name: "from then", values: kept }, B: { name: "Today", values: {} } });
   near(MOVE.jog, 6, 1e-9, "jog");
@@ -175,6 +175,29 @@ test("numbers of the movement that is gone are left out, the rest of the save is
   tuner.load("only old", { changed: GONE, all: GONE });
   assert.deepEqual(tuner.get().slots.A, { name: "Today", values: {} });
   assert.deepEqual(numbers, before);
+});
+
+/** The movement of 24 December. A save from then has no number for what came on the 25th. */
+const DECEMBER_24 = {
+  "move2.runUpS": 0.6, "move2.handsFree": 108, "move2.accel": 42, "move2.decel": 56, "move2.reverse": 64, "move2.steer": 63.025,
+  "move2.gUp": 28, "move2.gPeak": 16, "move2.gDown": 48, "move2.jumpHeight": 1.113, landDip: 8.5, landDipTime: 70, crouchDown: 260, crouchUp: 320,
+};
+const NEW_ON_25 = {
+  "move2.runUpFrom": 80, "move2.shotKeeps": 0, "move2.earlyKeeps": 100, "move2.diagonalShare": 94.643, "move2.handsFreeJog": 108, "move2.glide": 20, "move2.turnKeep": 0,
+  recoilOnTheMove: 0, "move2.airBend": 6, "move2.airTurn": 0, "move2.ledgeBoost": 0, slideTilt: 3.2, "move2.softStep": 23,
+};
+
+test("a save from before the quicker movement plays without what came with it", () => {
+  const { "move2.airTurnS": _s, "move2.airTurnCost": _c, "move2.ledgeS": _l, ...all } = { ...book.everyNumber({}), ...DECEMBER_24 };
+  for (const key of Object.keys(NEW_ON_25)) delete all[key];
+  const changes = book.changesFor({ changed: {}, all });
+  for (const [key, was] of Object.entries({ ...DECEMBER_24, ...NEW_ON_25 })) near(changes[key], was, 1e-3, key);
+  assert.equal(Object.keys(changes).length, Object.keys({ ...DECEMBER_24, ...NEW_ON_25 }).length);
+  book.apply(changes);
+  near(MOVE.jumpV, 7.8, 0.002, "jump");
+  near(MOVE.diagonalShare, (1 + MOVE.sideShare) / 2, 1e-4, "to the side");
+  assert.deepEqual([MOVE.airTurn, MOVE.ledgeBoost, MOVE.turnKeep, MOVE.shotKeeps, MOVE.earlyKeeps, MOVE.glide], [0, 0, 0, 0, 1, MOVE.slow]);
+  near(VIEW_TUNING.landDipPerMps, 0.011, 1e-9, "dip");
 });
 
 // ── Saves made on other numbers of the game ──
@@ -471,11 +494,11 @@ test("a preset changes only its own values", () => {
 });
 
 test("a saved file names the gun and the number in the code", () => {
-  const slot = { name: "Your own", values: { "viper.damage": 16, "viper.up": 80, "viper.first": 100, "lancer.mode": 1, "aimShare.close": 60 } };
+  const slot = { name: "Your own", values: { "viper.damage": 16, "viper.up": 80, "viper.first": 100, "lancer.mode": 1, "aimShare.close": 60, "bulletSpeed.far": 1200 } };
   book.apply(slot.values);
   const { changed } = describeSave(book, slot, "", "2026-01-01T00:00:00Z");
   const of = (key) => changed.find((entry) => entry.key === key);
-  assert.equal(changed.length, 5);
+  assert.equal(changed.length, 6);
   assert.deepEqual(of("viper.damage"), {
     where: "Guns: Viper, Damage", gun: "viper", name: "Body", key: "viper.damage",
     value: 16, today: 17, unit: "", code: "src/game/weapons/gun-rules.ts: GUN_RULES.viper.damage",
@@ -484,6 +507,20 @@ test("a saved file names the gun and the number in the code", () => {
   assert.equal(of("viper.up").becomes, "recoil: [[0, 0, 0], [2, 0.48, 0], [4, 0.96, -0.12], [27, 4.32, -1.5]]");
   assert.equal(of("lancer.mode").means, "Click");
   assert.equal(of("aimShare.close").becomes, "aimShare: 0.6");
+  assert.equal(of("bulletSpeed.far").code, "src/game/weapons/gun-rules.ts: GUN_FAMILIES.far.bulletSpeed");
+  assert.equal(of("bulletSpeed.far").becomes, "bulletSpeed: 1200");
+});
+
+test("the bullet speed is one number for all guns of a family, and older slots leave it alone", () => {
+  for (const [family, id, other] of [["close", "viper", "arc"], ["middle", "arc", "pike"], ["far", "pike", "viper"]]) {
+    const value = byKey(`bulletSpeed.${family}`);
+    assert.deepEqual([value.min, value.max, value.unit], [150, 2000, "m/s"]);
+    const speeds = [getBulletSpeed(id), getBulletSpeed(other)];
+    book.apply({ [`bulletSpeed.${family}`]: 1000 });
+    assert.deepEqual([getBulletSpeed(id), getBulletSpeed(other)], [1000, speeds[1]]);
+    book.apply({ "viper.damage": 16 });
+    assert.deepEqual([getBulletSpeed(id), getBulletSpeed(other)], speeds);
+  }
 });
 
 test("only the dev server loads the menu", async () => {

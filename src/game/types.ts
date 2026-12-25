@@ -249,6 +249,8 @@ export type GameSettings = {
   keybinds: ControlBindings;
   crouchMode: CrouchMode;
   characterMotion: CharacterMotion;
+  /** A thin ring where a bullet went past a target it did not hit. */
+  missRing: boolean;
   fov: number;
   weaponAlignment: WeaponAlignmentOffset;
   crosshair: CrosshairSettings;

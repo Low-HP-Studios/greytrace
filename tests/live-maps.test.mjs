@@ -11,6 +11,8 @@ const { findEvent, last, play } = await loadModule("/src/sim/movement/lab-run.ts
 const { createMoveWorld, gapTo, groundAt, isFree } = await loadModule("/src/sim/movement/world.ts");
 const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
 
+const { BOT_ARENA_COVER } = await loadModule("/src/game/scene/playground/layout.ts");
+
 const RUN = { w: true, shift: true };
 const DEG = 180 / Math.PI;
 
@@ -52,6 +54,16 @@ test("out to sea he wades until the edge of the map, and gets back", () => {
     }
   }
   assert.ok(wet > 10, `${wet} places in the water`);
+});
+
+test("every closed wall is higher than kicks off closed walls lift the feet", () => {
+  // The covers between the bots are lower: they hold because one kick alone does not reach their tops.
+  const highestCover = Math.max(...BOT_ARENA_COVER.flatMap(({ volumes }) => volumes.map(({ center, size }) => center[1] + size[1] / 2)));
+  const walls = LIVE_WORLD.boxes.filter((box) => box.noClimb && box.maxY > highestCover + 1e-6);
+  assert.ok(walls.length > 3 && highestCover < MOVE.closedFeet, `${walls.length} walls, covers up to ${highestCover} m`);
+  for (const { minX, minZ, maxY } of walls) {
+    assert.ok(maxY >= MOVE.closedFeet + 0.1 - 1e-6, `the wall at ${minX}, ${minZ} is ${maxY} m high: MOVE.closedFeet lets feet up to ${MOVE.closedFeet} m`);
+  }
 });
 
 test("flown against floors that go up in steps, he lands on the next one", () => {

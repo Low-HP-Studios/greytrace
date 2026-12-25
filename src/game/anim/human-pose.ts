@@ -39,6 +39,19 @@ export type GunPose = {
   elbowRight: [number, number, number];
 };
 
+/** One arm of a body with empty hands, from the chest: joint angles, radians. */
+export type ArmPose = {
+  /** The upper arm, from hanging: forward +, back -; and out to the side. */
+  swing: number;
+  out: number;
+  /** The way the elbow bends, turned in towards the middle of the body. */
+  turn: number;
+  /** The elbow, 0 straight. */
+  bend: number;
+  /** The palm, from facing the body: + down or back. */
+  palm: number;
+};
+
 export type HumanPose = {
   /** The head joint goes here; its height follows from the hips and the spine. */
   head: { x: number; z: number };
@@ -49,8 +62,11 @@ export type HumanPose = {
   headTurn: Turn;
   feet: [FootPose, FootPose];
   gun: GunPose;
+  /** Left and right, for empty hands. */
+  arms: [ArmPose, ArmPose];
 };
 
+const arm = (): ArmPose => ({ swing: 0, out: 0, turn: 0, bend: 0.3, palm: 0 });
 const turn = (): Turn => ({ yaw: 0, side: 0, front: 0 });
 const foot = (): FootPose => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, toePitch: 0, kneeYaw: 0 });
 
@@ -66,5 +82,6 @@ export function createHumanPose(): HumanPose {
       pocket: [0, 0, 0], turn: turn(), roll: 0, shoulderForward: [0, 0], shoulderUp: [0, 0],
       elbowLeft: [0, 0, 0], elbowRight: [0, 0, 0],
     },
+    arms: [arm(), arm()],
   };
 }

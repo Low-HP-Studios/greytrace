@@ -58,6 +58,21 @@ test("the same keys give the same run at every frame rate", () => {
   for (const run of runs.slice(1)) assert.deepEqual(run, runs[0]);
 });
 
+test("the turn in the air and the throw off a ledge are the same at every frame rate", () => {
+  const ledge = worldOf([box(-9, 9, -3, 0, 2)]);
+  const lists = [
+    [worldOf(), at(0, 14), [...HOLD_RUN, ...tap("jump", 1203.7), { key: "forward", down: false, at: 1251.3 }, ...tap("right", 1263.9, 0, 600), ...tap("left", 1395.2, 0, 90)], "airTurned"],
+    [ledge, at(0, 9), [...HOLD_RUN, ...tap("jump", 800), ...tap("jump", 1255.5)], "jumped"],
+  ];
+  const frames = [(i) => i * TICK, (i) => (i * 1000) / 30, (i) => (i * 1000) / 60, (i) => (i * 1000) / 144, (i) => (i * 1000) / 240];
+  for (const [world, start, list, wanted] of lists) {
+    const runs = frames.map((frame) => drive(world, start, list, { frame, until: 2950 }).events
+      .map(({ type, t, x, y, z, speed, boosted, turned }) => [type, t, x, y, z, speed, boosted, turned]));
+    assert.ok(runs[0].some((event) => event[0] === wanted && (wanted === "airTurned" || event[6])), JSON.stringify(runs[0]));
+    for (const run of runs.slice(1)) assert.deepEqual(run, runs[0]);
+  }
+});
+
 const touch = drive(WALL, at(0, 10), [...HOLD_RUN, ...tap("jump", 970)]).events.find(({ type }) => type === "wallTouched").t * 1000;
 const kick = (time, held) =>
   drive(WALL, at(0, 10), [...HOLD_RUN, ...tap("jump", 970), ...tap("jump", time, held)]).events.find(({ type }) => type === "kicked");

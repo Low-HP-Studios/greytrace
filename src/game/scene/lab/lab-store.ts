@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { LabStop } from "./lab-layout";
-import type { LabReadout } from "./lab-meter";
+import { NO_READOUT, type LabReadout } from "./lab-meter";
 
 /**
  * What the movement lab's readout shows (hud/LabHud.tsx). LabController writes
@@ -23,7 +23,8 @@ export type LabHudState = {
   };
 };
 
-const BEST_KEY = "greytrace.movement-lab.v1";
+/** `v1` has the times of the slower movement up to 24 December 2026: another race, so they do not count on. */
+const BEST_KEY = "greytrace.movement-lab.v2";
 /** Best times of the course that the lab replaced. */
 const OLD_COURSE_KEY = "greytrace.course.v1";
 
@@ -40,7 +41,7 @@ function loadBestMs(): number | null {
 let state: LabHudState = {
   active: false,
   stop: null,
-  readout: { jump: null, bounce: null, slide: null },
+  readout: NO_READOUT,
   course: { status: "idle", startMs: 0, lastMs: 0, bestMs: loadBestMs(), newBest: false, gate: 0 },
 };
 const listeners = new Set<() => void>();

@@ -77,7 +77,7 @@ class TriangleSink {
     const w = a.distanceTo(b) / 2;
     const h = a.distanceTo(d) / 2;
     if (Math.abs(b.distanceTo(c) / 2 - h) > 1e-3) {
-      // The side of a ramp: no rectangle to place edges and joints on.
+      // No rectangle to place edges and joints on.
       this.triangle(a, b, c, color);
       this.triangle(a, c, d, color);
       return;
@@ -121,13 +121,25 @@ class TriangleSink {
     const top = corners.map(([x, z], i) => new THREE.Vector3(x, h[i], z));
     const bottom = corners.map(([x, z]) => new THREE.Vector3(x, 0, z));
     this.quad(top[0], top[3], top[2], top[1], color);
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4;
-      if (top[i].y < 1e-3 && top[j].y < 1e-3) continue;
-      if (top[i].y < 1e-3) this.triangle(bottom[i], bottom[j], top[j], color);
-      else if (top[j].y < 1e-3) this.triangle(bottom[i], bottom[j], top[i], color);
-      else this.quad(bottom[i], bottom[j], top[j], top[i], color);
-    }
+    // Seen from outside, the corners go round from right to left.
+    for (let right = 0; right < 4; right++) this.rampSide(bottom, top, (right + 1) % 4, right, color);
+  }
+
+  /** One upright side; a painted one has its edge and groove along the slope, as a block has along its top. */
+  private rampSide(bottom: readonly THREE.Vector3[], top: readonly THREE.Vector3[], left: number, right: number, color: THREE.Color) {
+    const highLeft = top[left].y;
+    const highRight = top[right].y;
+    if (highLeft < 1e-3 && highRight < 1e-3) return;
+    const half = bottom[left].distanceTo(bottom[right]) / 2;
+    // Half the height at each end: in between, the way to the nearest edge comes out right.
+    const facesOf = (side: number, high: number): readonly [FaceData, FaceData] =>
+      [[side * half, -high / 2, half, high / 2], [side * half, high / 2, half, high / 2]];
+    const [lowL, topL] = facesOf(-1, highLeft);
+    const [lowR, topR] = facesOf(1, highRight);
+    const painted = this.surface === GREYBOX_SURFACE.painted;
+    // Joints of concrete divide a rectangle: on a slope they stand where they fall.
+    if (highRight >= 1e-3) this.triangle(bottom[left], bottom[right], top[right], color, painted ? [lowL, lowR, topR] : undefined);
+    if (highLeft >= 1e-3) this.triangle(bottom[left], top[right], top[left], color, painted ? [lowL, topR, topL] : undefined);
   }
 
   build(): THREE.BufferGeometry {
@@ -184,8 +196,9 @@ export function buildGreyboxGeometry(
     if (wall && !volume.trim && volume.size[1] >= CAP_MIN_WALL_HEIGHT) addCap(sink, volume);
   }
   for (const ramp of ramps) {
-    color.set(ramp.color ?? MAP_COLORS.wall);
-    sink.surface = GREYBOX_SURFACE.concrete;
+    const material = ramp.look ?? "wall";
+    color.set(ramp.color ?? BLOCK_COLORS[material]);
+    sink.surface = material === "wall" ? GREYBOX_SURFACE.concrete : GREYBOX_SURFACE.painted;
     sink.ramp(ramp, color);
   }
   for (const prop of props) {

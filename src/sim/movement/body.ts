@@ -25,16 +25,27 @@ function pushOut(state: MoveState, rect: Rect, oldX: number, oldZ: number, dt: n
   const out = MOVE.edgePush * dt;
   const oldGap = gapTo(rect, oldX, oldZ);
   if (gap > 1e-6) {
-    const way = Math.min(MOVE.radius, oldGap + out) - gap;
+    let way = Math.min(MOVE.radius, oldGap + out) - gap;
     if (way <= 0) return false;
-    state.x += ((state.x - clamp(state.x, rect.minX, rect.maxX)) / gap) * way;
-    state.z += ((state.z - clamp(state.z, rect.minZ, rect.maxZ)) / gap) * way;
+    const nx = (state.x - clamp(state.x, rect.minX, rect.maxX)) / gap;
+    const nz = (state.z - clamp(state.z, rect.minZ, rect.maxZ)) / gap;
+    // Round a corner, how far out it was at the last side does not count at the next one: this
+    // never takes it further than its own move and the bit it is let out by.
+    const movedX = state.x - oldX;
+    const movedZ = state.z - oldZ;
+    const along = movedX * nx + movedZ * nz;
+    way = Math.min(way, Math.sqrt(along * along + out * (2 * length(movedX, movedZ) + out)) - along);
+    state.x += nx * way;
+    state.z += nz * way;
     return true;
   }
-  const left = state.x - rect.minX;
-  const right = rect.maxX - state.x;
-  const near = state.z - rect.minZ;
-  const back = rect.maxZ - state.z;
+  // Its middle was beside it: it goes back out over a side it came in by. At a corner another one may
+  // be nearer by now, and the body would be thrown round the corner.
+  const beside = oldGap >= 0;
+  const left = beside && oldX > rect.minX ? Infinity : state.x - rect.minX;
+  const right = beside && oldX < rect.maxX ? Infinity : rect.maxX - state.x;
+  const near = beside && oldZ > rect.minZ ? Infinity : state.z - rect.minZ;
+  const back = beside && oldZ < rect.maxZ ? Infinity : rect.maxZ - state.z;
   const least = Math.min(left, right, near, back);
   // Its middle was over it before: how deep that was counts from the side it leaves by now. The
   // nearest one may have been the side behind it, and the body would be thrown on over the top.
@@ -124,6 +135,7 @@ export function loseBlockedSpeed(state: MoveState, oldX: number, oldZ: number, d
     state.faceV = had;
     state.faceX = state.vx / had;
     state.faceZ = state.vz / had;
+    state.turnUntil = NEVER;
   }
   state.vx = vx;
   state.vz = vz;

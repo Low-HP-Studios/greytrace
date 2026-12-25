@@ -60,6 +60,14 @@ export function goOnSliding(state: MoveState) {
   event.flag = event.goesOn = true;
 }
 
+/**
+ * A slide that came too early, without the push or a slope behind it, takes the
+ * run-up with it: the sprint has to build again. Spamming slides is slower than running.
+ */
+export function payForSlide(state: MoveState) {
+  if (!state.slide.credit) state.run = Math.min(state.run, MOVE.earlyKeeps);
+}
+
 export const canGoOnSliding = (state: MoveState) =>
   state.slide.leftAt !== NEVER && state.t - state.slide.leftAt < MOVE.slideGoesOnS - SAME;
 
@@ -85,10 +93,12 @@ export function stepCrouch(world: MoveWorld, state: MoveState, intent: Intent) {
   if (state.mode === "slide") {
     if (!state.wantCrouch && since(state, slide.at) >= MOVE.slideMinS) {
       state.mode = "ground";
+      payForSlide(state);
       setCrouched(world, state, false);
       say(state, "slideEnded").flag = true;
     } else if (slide.v < MOVE.slideExitShare * state.jogV || since(state, slide.at) > MOVE.slideMaxS + 2 * SAME) {
       state.mode = "ground";
+      payForSlide(state);
       say(state, "slideEnded");
     }
   }
@@ -139,6 +149,7 @@ export function leaveGround(state: MoveState) {
   state.airSince = state.t;
   state.airCap = Math.max(speedOf(state), MOVE.airFloor);
   state.perch = -1;
+  state.turnUntil = NEVER;
 }
 
 /** A pressed jump from the ground, from a slide, or just after an edge. Says whether it came. */
@@ -157,6 +168,7 @@ export function stepJump(world: MoveWorld, state: MoveState): boolean {
   const speed = length(state.vx, state.vz);
   const rested = state.t - state.landedAt;
   const fresh = slid && slide.credit;
+  if (slid) payForSlide(state);
   let height = 1;
   if (!fresh && state.tired && rested < MOVE.tiredS) {
     height = lerp(MOVE.tiredHeight, 1, clamp(rested / MOVE.tiredS, 0, 1));

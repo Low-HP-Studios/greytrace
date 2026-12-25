@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { EASY_HAND, RUNNING_HAND } from "../../anim/free-arms";
 import type { WeaponId } from "../../weapons/catalog";
 import { type BodyGrips, GRIP_FINGERS, GRIP_JOINTS, type GunGrip, INDEX_JOINT } from "../../weapons/grips";
 import { isHandAway, type ReloadFrame } from "../../weapons/reload-choreography";
@@ -111,18 +112,21 @@ export class GripFingers {
     recordJitterFrame(gun, right, left, Right.map(({ bone }) => bone), Left.map(({ bone }) => bone), dt);
   }
 
-  /** Empty hands of the body motion, laid on by `weight`: loose fists, the left one flat on a block by `open`. */
-  loose(open: number, weight: number, dt: number): void {
-    const fist = this.get("arc");
-    if (!fist) return;
+  /** Empty hands, laid on by `weight`: at ease, lightly closed by `closed` in a run, the left one flat on a block by `open`. */
+  loose(open: number, closed: number, weight: number, dt: number): void {
+    if (this.hands.Right.length !== GRIP_JOINTS || this.hands.Left.length !== GRIP_JOINTS) return;
     const hold = this.fresh ? 1 : 1 - Math.exp(-dt / HOLD_SECONDS);
     this.fresh = false;
     const { Right, Left } = this.hands;
-    const flat = this.shaper.get("Left", "open");
+    const { shaper } = this;
+    const flat = shaper.get("Left", "open");
+    const left = shaper.get("Left", EASY_HAND);
+    const right = shaper.get("Right", EASY_HAND);
+    const leftRun = shaper.get("Left", RUNNING_HAND);
+    const rightRun = shaper.get("Right", RUNNING_HAND);
     for (let i = 0; i < GRIP_JOINTS; i += 1) {
-      const index = i - INDEX_JOINT;
-      Left[i].pose.slerp(_finger.copy(fist.left.fingers[i]).slerp(flat[i], open), hold);
-      Right[i].pose.slerp(index >= 0 && index < 3 ? fist.trigger[index] : fist.right.fingers[i], hold);
+      Left[i].pose.slerp(_finger.copy(left[i]).slerp(leftRun[i], closed).slerp(flat[i], open), hold);
+      Right[i].pose.slerp(_finger.copy(right[i]).slerp(rightRun[i], closed), hold);
       lay(Left[i], weight);
       lay(Right[i], weight);
     }

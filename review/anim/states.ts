@@ -63,6 +63,8 @@ export type LabCommand = {
   jump: boolean;
   /** Where the player looks, radians in the world, + left. */
   aimYaw: number;
+  /** Nothing in the hands. */
+  empty: boolean;
   /** Height of the ground under the player, metres: a drop is a ledge walked off. */
   ground: number;
 };
@@ -70,7 +72,7 @@ export type LabCommand = {
 export type LabState = {
   id: string;
   label: string;
-  group: "Stand" | "Jog" | "Crouch" | "Peek" | "Walk" | "Aim" | "Change" | "Turn" | "Air" | "Slide" | "Random";
+  group: "Stand" | "Jog" | "Crouch" | "Peek" | "Walk" | "Aim" | "Change" | "Turn" | "Air" | "Slide" | "Empty hands" | "Random";
   direction: MoveDirection | null;
   /**
    * null: one steady state that repeats with the motion's own cycle.
@@ -89,7 +91,7 @@ export type LabState = {
 };
 
 const STILL: LabCommand = {
-  right: 0, forward: 0, tier: "still", crouched: false, lean: 0, aiming: false, jump: false, aimYaw: 0, ground: 0,
+  right: 0, forward: 0, tier: "still", crouched: false, lean: 0, aiming: false, jump: false, aimYaw: 0, empty: false, ground: 0,
 };
 /** Scenes: the key goes down here ... */
 export const SCENE_PRESS_S = 0.2;
@@ -307,7 +309,7 @@ function randomScene(kind: RandomKind, seed: number | null): LabState {
   return script(id, RANDOM_LABELS[kind], "Random", keys, { seconds: RANDOM_SECONDS, newOnly: kind === "all" });
 }
 
-export const LAB_STATES: readonly LabState[] = [
+const ARMED_STATES: readonly LabState[] = [
   steady("idle", "Idle", "Stand", STILL, 0),
   steady("sprint", "Sprint", "Stand", moving("f", "sprint"), SPEEDS.sprint, "f"),
   ...MOVE_DIRECTIONS.map((direction) =>
@@ -408,6 +410,37 @@ export const LAB_STATES: readonly LabState[] = [
   ...(["stand", "crouch", "mixed", "all"] as const).map((kind) => randomScene(kind, null)),
 ];
 
+/** The same with empty hands: `free-sprint`. Its sprint is the run flat out, a little faster. */
+const EMPTY_SPRINT = 10;
+const FREE = "free-";
+function withoutGun(state: LabState, speed = state.id === "sprint" ? EMPTY_SPRINT : state.speed): LabState {
+  const at = new Map<LabCommand, LabCommand>();
+  return {
+    ...state,
+    id: `${FREE}${state.id}`, label: `${state.label}, empty hands`, group: "Empty hands", mirror: `${FREE}${state.mirror}`,
+    newOnly: true, speed,
+    command: (time) => {
+      const command = state.command(time);
+      const same = at.get(command) ?? { ...command, empty: true };
+      if (state.duration === null) at.set(command, same);
+      return same;
+    },
+  };
+}
+const FREE_STATES = [
+  "idle", "sprint", ...MOVE_DIRECTIONS.map((direction) => `jog-${direction}`), "walk-f", "walk-b", "crouch-idle", "crouch-f",
+  "crouch-r", "crouch-l", "crouch-b", "crouch-in-out", "peek-l", "peek-r", "go-f", "go-sprint", "walk-sprint", "jog-sprint-jog",
+  "turn-f-b", "turn-jog", "turn-90-l", "turn-180", "jump", "jump-jog", "jump-sprint", "drop-3", "slide-crouch", "slide-jog",
+  "slide-jump", "slide-cut-stop", "random-all",
+];
+
+export const LAB_STATES: readonly LabState[] = [
+  ...ARMED_STATES,
+  ...FREE_STATES.map((id) => withoutGun(ARMED_STATES.find((state) => state.id === id)!)),
+  // As fast as anything on the ground gets.
+  { ...withoutGun(ARMED_STATES.find((state) => state.id === "sprint")!, 15), id: "free-sprint-15", label: "Sprint at 15 m/s, empty hands", mirror: "free-sprint-15" },
+];
+
 /** The same object for the same id: rigs and recordings are kept by it. */
 const seededStates = new Map<string, LabState>();
 function seeded(id: string, make: () => LabState): LabState {
@@ -417,6 +450,7 @@ function seeded(id: string, make: () => LabState): LabState {
 }
 
 export function getLabState(id: string): LabState {
+  if (id.startsWith(FREE) && id.includes("@")) return seeded(id, () => withoutGun(getLabState(id.slice(FREE.length))));
   const [, kind, seed] = /^random-(\w+)@(\d+)$/.exec(id) ?? [];
   if (kind && kind in RANDOM_LABELS) return seeded(id, () => randomScene(kind as RandomKind, Number(seed)));
   const [, name, at] = /^([\w-]+)@([\d.]+)$/.exec(id) ?? [];

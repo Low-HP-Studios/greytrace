@@ -24,7 +24,7 @@ export class SurfaceStepPlayer {
 
   constructor(
     private readonly context: AudioContext,
-    private readonly destination: AudioNode,
+    public destination: AudioNode,
   ) {}
 
   preload(): Promise<void> {
