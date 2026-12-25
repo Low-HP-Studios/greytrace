@@ -87,13 +87,15 @@ const GunRow = memo(function GunRow({
   const { gun, rounds, magazine } = slot;
   if (!gun) return null;
   const low = rounds <= magazine * LOW_SHARE;
+  const mark = markUrl(gun, getLoadoutSight(loadout, gun));
   return (
     <div
       className={`gun-row is-${place}${wait ? " is-waiting" : ""}${low ? " is-low" : ""}`}
       data-gun={gun}
     >
       <RowHead keyCode={keyCode} name={getWeapon(gun).name} />
-      <img className="gun-row__mark" src={markUrl(gun, getLoadoutSight(loadout, gun))} alt="" decoding="sync" />
+      {/* A new element for a new mark: one that gets another picture shows the old one for a frame more. */}
+      <img key={mark} className="gun-row__mark" src={mark} alt="" decoding="sync" />
       {/* One cell per digit: the display face has no equal-width digits. */}
       <span className="gun-row__rounds">
         {Array.from(String(rounds), (digit, index) => <span key={index}>{digit}</span>)}
