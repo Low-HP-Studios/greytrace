@@ -167,7 +167,21 @@ export type BackWeaponPose = {
   /** Extra offset while another weapon is slung underneath. */
   stackOffset: THREE.Vector3;
 };
-export type BackWeaponAttach = Record<WeaponSlotId, BackWeaponPose>;
+export type BackWeaponAttach = Record<WeaponSlotId, BackWeaponPose & {
+  /** `position` on the bare back, and the way straight out from it. */
+  bare: THREE.Vector3;
+  outwards: THREE.Vector3;
+}>;
+
+/**
+ * Hangs both guns `metres` further out, over the clothes worn now
+ * (suits/player-suit.ts). A draw starts from this place and ends in it, so it
+ * is set before either is worked out.
+ */
+export function setBackRoom({ slotA, slotB }: BackWeaponAttach, metres: number): void {
+  slotA.position.copy(slotA.bare).addScaledVector(slotA.outwards, metres);
+  slotB.position.copy(slotB.bare).addScaledVector(slotB.outwards, metres);
+}
 
 // How each holstered gun is slung, in the character's own frame (metres; +X
 // its left, +Y up, +Z forward), relative to the Spine2 joint. The back
@@ -235,14 +249,16 @@ export function createBackWeaponAttach(
     const orientation = new THREE.Quaternion().setFromRotationMatrix(
       new THREE.Matrix4().makeBasis(barrel, top, side),
     ).premultiply(BACK_SLING_LEAN);
-    const position = sling.offset.clone().applyQuaternion(restInverse);
+    const bare = sling.offset.clone().applyQuaternion(restInverse);
     const stackOffset = new THREE.Vector3(
       0,
       0,
       slot === "slotB" ? -BACK_SLING_STACK_DEPTH : 0,
     ).applyQuaternion(restInverse);
     return {
-      position,
+      position: bare.clone(),
+      bare,
+      outwards: new THREE.Vector3(0, 0, -1).applyQuaternion(restInverse),
       quaternion: restInverse.clone().multiply(orientation),
       stackOffset,
     };

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { SUIT_COLORS, SUIT_PATTERNS, readSuit } = await loadModule("/src/game/suits/catalog.ts");
+const { OUTFITS, SUIT_COLORS, SUIT_PATTERNS, readSuit } = await loadModule("/src/game/suits/catalog.ts");
 const { TARGET_PALETTES } = await loadModule("/src/game/settings/target-colors.ts");
 const { parsePersistedSettings } = await loadModule("/src/game/settings/settings-storage.ts");
 
@@ -36,17 +36,41 @@ describe("suits", () => {
   });
 
   test("names and shader branches are not used twice", () => {
-    for (const list of [SUIT_COLORS, SUIT_PATTERNS]) {
+    for (const list of [OUTFITS, SUIT_COLORS, SUIT_PATTERNS]) {
       for (const key of ["id", "name"]) assert.equal(new Set(list.map((entry) => entry[key])).size, list.length);
     }
     assert.equal(new Set(SUIT_PATTERNS.map(({ shader }) => shader)).size, SUIT_PATTERNS.length);
   });
 
-  test("a save from before suits wears none, and a broken choice does no harm", () => {
-    const none = { pattern: "none", color: "graphite" };
-    assert.deepEqual(parsePersistedSettings({ settings: { fov: 60 } }).settings.suit, none);
-    assert.deepEqual(readSuit(7), none);
-    assert.deepEqual(readSuit({ pattern: "tartan", color: "bottle" }), { pattern: "none", color: "bottle" });
-    assert.deepEqual(readSuit({ pattern: "dazzle", color: "dune", extra: 1 }), { pattern: "dazzle", color: "dune" });
+  const plain = { outfit: "none", pattern: "drill", color: "graphite", hat: true };
+
+  test("a save from before there were outfits keeps its clothes", () => {
+    assert.deepEqual(parsePersistedSettings({ settings: { fov: 60 } }).settings.suit, plain);
+    assert.deepEqual(readSuit({ pattern: "none", color: "bottle" }), { ...plain, color: "bottle" });
+    assert.deepEqual(readSuit({ pattern: "dazzle", color: "dune", extra: 1 }), { outfit: "fitted", pattern: "dazzle", color: "dune", hat: true });
+  });
+
+  test("a broken choice does no harm", () => {
+    for (const rubbish of [undefined, null, 7, "watch", [], {}]) assert.deepEqual(readSuit(rubbish), plain);
+    // Without a known outfit the pattern decides, as in an old save.
+    assert.deepEqual(readSuit({ outfit: "tuxedo", pattern: "tartan", color: "bottle" }), { ...plain, color: "bottle" });
+    assert.equal(readSuit({ outfit: "tuxedo", pattern: "pennant" }).outfit, "fitted");
+    // With one it stays on, and only what is unknown goes back to the default.
+    assert.deepEqual(readSuit({ outfit: "watch", pattern: "none", color: "pink", hat: 0 }), { ...plain, outfit: "watch" });
+  });
+
+  test("a choice is read back as it was saved", () => {
+    for (const { id: outfit } of OUTFITS) {
+      const suit = { outfit, pattern: "soundings", color: "celadon", hat: false };
+      const saved = JSON.parse(JSON.stringify({ settings: { suit } }));
+      assert.deepEqual(parsePersistedSettings(saved).settings.suit, suit);
+    }
+  });
+
+  test("only an outfit with a shape of its own makes room on the back", () => {
+    for (const { files, backRoom, coversTo } of OUTFITS) {
+      assert.equal(backRoom > 0, files !== null);
+      assert.equal(coversTo > 0, files !== null);
+    }
   });
 });

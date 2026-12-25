@@ -51,13 +51,14 @@ export function paintCloth(
   suit: SuitUniforms,
   gloves: GloveUniforms | null,
 ): void {
+  const parts = suitPartsGlsl(suitProgramOf(suit.gtSuitPart.value));
   Object.assign(shader.uniforms, suit, gloves);
   shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", `#include <common>\nvarying vec3 vGtRest;\nvarying vec3 vGtRestNormal;${SUIT_VERTEX_PARS}`)
+    .replace("#include <common>", `#include <common>\n${parts}\nvarying vec3 vGtRest;\nvarying vec3 vGtRestNormal;${SUIT_VERTEX_PARS}`)
     .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>${SUIT_VERTEX_NORMAL}\nvGtRestNormal = objectNormal;`)
     .replace("#include <begin_vertex>", `#include <begin_vertex>${SUIT_VERTEX}\nvGtRest = transformed;`);
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", `#include <common>\n${PARS}\n${suitPartsGlsl(suitProgramOf(suit.gtSuitPart.value))}\n${SUIT_GLSL}\n${gloves ? GLOVE_GLSL : ""}`)
+    .replace("#include <common>", `#include <common>\n${parts}\n${PARS}\n${SUIT_GLSL}\n${gloves ? GLOVE_GLSL : ""}`)
     .replace("#include <map_fragment>", `#include <map_fragment>
 gtPaintOn = 0.0;
 gtPaintRough = 0.9;
@@ -66,9 +67,11 @@ gtPixel = max(max(length(dFdx(vGtRest)), length(dFdy(vGtRest))), 1e-6);
 diffuseColor.rgb = gtSuit(diffuseColor.rgb);
 ${gloves ? "diffuseColor.rgb = gtGlove(diffuseColor.rgb);" : ""}`)
     .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, gtPaintRough, gtPaintOn);")
-    // Cloth hides the skin's own relief.
+    // Cloth hides the skin's own relief; an outfit's folds are its own.
     .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+#ifndef GT_OUTFIT
 normal = normalize(mix(normal, nonPerturbedNormal, gtPaintOn));
+#endif
 // Between the toes the shoe's surface lies in folds: some of its triangles show their back.
 float gtFacing = gtSuitPattern >= 0 && gsIs(${SUIT_PARTS.shoes}) ? faceDirection : 1.0;
 normal = gtPaintNormal(-vViewPosition, normal * gtFacing, faceDirection * gtFacing);`);

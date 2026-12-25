@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import type { GloveUniforms } from "../scene/runtime/gloves";
 import { PLAIN_GLOVES } from "../scene/runtime/gloves";
-import { getSuitColors, getSuitPattern, type SuitChoice } from "./catalog";
+import { getOutfit, getSuitColors, getSuitPattern, type SuitChoice } from "./catalog";
+import type { OutfitMeshes } from "./outfit-meshes";
+import { restJoint } from "./rest-pose";
 import { COLLAR_SLOPE, SUIT_PARTS, type SuitUniforms } from "./suit-shader";
 
 /** By GLB material name; the head keeps its skin. */
@@ -12,24 +14,25 @@ const PART_OF_MATERIAL: Record<string, number> = {
   cloth_base_bottom: SUIT_PARTS.shorts,
   skin_legs: SUIT_PARTS.leggings,
   skin_feet: SUIT_PARTS.shoes,
+  outfit: SUIT_PARTS.outfit,
 };
 
 const SHIFT = "gtSuitShift";
 const NORMAL = "gtSuitNormal";
 
-function restJoint(skeleton: THREE.Skeleton, name: string): THREE.Vector3 {
-  const i = skeleton.bones.findIndex((bone) =>
-    bone.name.replace(/^mixamorig[:_]?/i, "").toLowerCase() === name
-  );
-  const at = new THREE.Vector3();
-  return i < 0 ? at : at.setFromMatrixPosition(skeleton.boneInverses[i].clone().invert());
-}
-
-/** The suit of one body: the values its materials share, changed in place. */
+/** The suit of one body: the values its materials share, changed in place, and the meshes of the outfits. */
 export class PlayerSuit {
   private readonly shared: Omit<SuitUniforms, "gtSuitPart">;
+  /** The latest pick: an older one that is still loading is dropped. */
+  private pick = 0;
+  /** Metres the gun on the back hangs further out over what is worn now (weapon-visuals.ts). */
+  backRoom = 0;
 
-  constructor(meshes: readonly THREE.SkinnedMesh[], private readonly gloves: GloveUniforms | null) {
+  constructor(
+    meshes: readonly THREE.SkinnedMesh[],
+    private readonly gloves: GloveUniforms | null,
+    private readonly outfits: OutfitMeshes,
+  ) {
     const { skeleton } = meshes[0];
     const arm = ["leftarm", "leftforearm", "lefthand"].map((name) => restJoint(skeleton, name));
     const leg = ["leftupleg", "leftleg", "leftfoot", "lefttoebase"].map((name) => restJoint(skeleton, name));
@@ -67,9 +70,30 @@ export class PlayerSuit {
     return { ...this.shared, gtSuitPart: { value: PART_OF_MATERIAL[material.name] ?? SUIT_PARTS.none } };
   }
 
-  /** Shows from the next frame on; nothing is compiled or loaded. */
-  wear({ pattern, color }: SuitChoice): void {
-    const { shader } = getSuitPattern(pattern);
+  /**
+   * The only way to change clothes. The T-shirt and the fitted suit show from
+   * the next frame on. An outfit is loaded first and until then the old clothes
+   * stay on, the colours too; if a file is missing the fitted suit takes its
+   * place. Nothing is ever compiled. `gl` gets the outfit's picture ahead of
+   * the change, so no frame has to wait for it.
+   */
+  async wear(suit: SuitChoice, gl?: THREE.WebGLRenderer): Promise<void> {
+    const pick = ++this.pick;
+    const outfit = getOutfit(suit.outfit);
+    const shape = outfit.files ? await this.outfits.load(outfit, gl) : null;
+    if (pick !== this.pick) return;
+    this.outfits.show(shape, suit.hat);
+    this.backRoom = shape ? outfit.backRoom : 0;
+    this.paint(suit);
+  }
+
+  dispose(): void {
+    this.pick += 1;
+    this.outfits.dispose();
+  }
+
+  private paint({ outfit, pattern, color }: SuitChoice): void {
+    const shader = outfit === "none" ? -1 : getSuitPattern(pattern).shader;
     this.shared.gtSuitPattern.value = shader;
     const colors = getSuitColors(color);
     [colors.main, colors.tone, colors.panel, colors.trim, colors.accent, colors.sole]
