@@ -11,9 +11,14 @@ import { sharedAudioManager } from "./Audio";
 import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById } from "./characters";
 import { gunRequest } from "./gun-request";
-import { ExperienceMenuOverlay } from "./ExperienceMenuOverlay";
+import { getChallenge } from "./challenges/challenges";
+import type { ChallengePick } from "./challenges/ChallengesPage";
+import { startRun } from "./challenges/next-run";
+import { dispatchRun, getRun, useRun } from "./challenges/run-store";
+import { ExperienceMenuOverlay, type MenuTab } from "./ExperienceMenuOverlay";
 import { CombatHud } from "./hud/CombatHud";
 import { useCombatHudState } from "./hud/combat-hud-state";
+import { RunHud } from "./hud/RunHud";
 import { GunRack } from "./hud/rack/GunRack";
 import { preloadRackPictures } from "./hud/rack/preload-pictures";
 import { WEAPON_SLOT } from "./hud/rack/rack-places";
@@ -39,7 +44,7 @@ import {
   type ScenePresentation,
 } from "./types";
 import { getWeapon } from "./weapons/catalog";
-import { getPracticeMapById } from "./scene/practice-maps";
+import { getPracticeMapById, type PracticeMapDefinition } from "./scene/practice-maps";
 import { setSightLook } from "./scene/runtime/sight-look";
 import { SettingsModal } from "./settings/SettingsModal";
 import { usePersistedSettings } from "./settings/use-persisted-settings";
@@ -241,21 +246,22 @@ export function GameRoot({
     void warmPracticeMapAssets(selectedMap);
   }, [selectedMap, warmPracticeMapAssets]);
 
-  const startPracticeSession = useCallback(() => {
+  const startPracticeSession = useCallback((map: PracticeMapDefinition) => {
     flushSync(() => {
+      setSelectedMapId(map.id);
       setPracticeLoading(false);
       setMenuSettingsOpen(false);
       beginPlay();
     });
     resumeSession();
-  }, []);
+  }, [setSelectedMapId]);
 
   // Everything the browser only grants on a click is asked for right here,
   // with no await in between: Escape and the mouse first, then fullscreen.
-  const handleEnterPractice = useCallback(() => {
-    const ready = practiceMapReady[selectedMap.id];
+  const enterPractice = useCallback((map: PracticeMapDefinition) => {
+    const ready = practiceMapReady[map.id];
     if (ready) {
-      startPracticeSession();
+      startPracticeSession(map);
     } else {
       void requestMouse();
     }
@@ -269,19 +275,49 @@ export function GameRoot({
     const token = practiceEnterTokenRef.current + 1;
     practiceEnterTokenRef.current = token;
     setPracticeLoading(true);
-    void warmPracticeMapAssets(selectedMap).finally(() => {
+    void warmPracticeMapAssets(map).finally(() => {
       if (practiceEnterTokenRef.current !== token) {
         return;
       }
-      startPracticeSession();
+      startPracticeSession(map);
     });
   }, [
     practiceMapReady,
-    selectedMap,
     settings.windowMode,
     startPracticeSession,
     warmPracticeMapAssets,
   ]);
+  const handleEnterPractice = useCallback(() => enterPractice(selectedMap), [enterPractice, selectedMap]);
+
+  // The menu is gone during play: what it showed is kept here.
+  const [menuTab, setMenuTabShown] = useState<MenuTab>("play");
+  const [challengePick, setChallengePick] = useState<ChallengePick>({ challenge: "first-shot", place: "primary" });
+  const runUp = useRun().phase !== "idle";
+
+  const handleStartChallenge = useCallback(() => {
+    startRun(challengePick.challenge, settings.loadout[challengePick.place]);
+    enterPractice(getPracticeMapById(getChallenge(challengePick.challenge).area));
+  }, [challengePick, enterPractice, settings.loadout]);
+
+  // From the pause menu. The run under way was over with the pause; a card has to be told.
+  const handleRestartRun = useCallback(() => {
+    const { challenge, gun } = getRun();
+    if (challenge && gun) startRun(challenge, gun);
+    resumeSession();
+  }, []);
+  const handleEndRun = useCallback(() => {
+    dispatchRun({ type: "end" });
+    resumeSession();
+  }, []);
+
+  const handleQuitToMenu = useCallback(() => {
+    const { challenge } = getRun();
+    if (challenge) {
+      setChallengePick((pick) => ({ ...pick, challenge }));
+      setMenuTabShown("challenges");
+    }
+    quitToMenu();
+  }, []);
 
   useEffect(() => {
     const appShell = appShellRef.current;
@@ -367,7 +403,12 @@ export function GameRoot({
       {phase === "menu" && !booting
         ? (
           <ExperienceMenuOverlay
+            tab={menuTab}
+            onTabChange={setMenuTabShown}
             onEnterPractice={handleEnterPractice}
+            challengePick={challengePick}
+            onChallengePick={setChallengePick}
+            onStartChallenge={handleStartChallenge}
             onOpenSettings={handleOpenSettingsModal}
             selectedCharacterId={selectedCharacterId}
             onCharacterSelect={handleCharacterSelect}
@@ -419,12 +460,14 @@ export function GameRoot({
               resuming={resuming}
               resumeKey={resumeKey}
               onResume={resumeSession}
-              onReturnToLobby={quitToMenu}
+              onReturnToLobby={handleQuitToMenu}
+              run={showPauseMenu && runUp ? { onRestart: handleRestartRun, onEnd: handleEndRun } : null}
               onClose={handleCloseSettingsModal}
             />
           )
           : null}
       </CombatHud>
+      {phase === "playing" ? <RunHud keybinds={settings.keybinds} hidden={isGameplayPaused} /> : null}
       {overlay === "needsMouse" ? (
         <div
           className="click-to-continue-overlay"

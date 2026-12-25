@@ -22,6 +22,8 @@ type SettingsModalProps = {
   resumeKey: string;
   onResume: () => void;
   onReturnToLobby: () => void;
+  /** Behind the pause menu a challenge waits; null: none. */
+  run: { onRestart: () => void; onEnd: () => void } | null;
   onClose: () => void;
 };
 
@@ -40,6 +42,7 @@ export function SettingsModal({
   resumeKey,
   onResume,
   onReturnToLobby,
+  run,
   onClose,
 }: SettingsModalProps) {
   const {
@@ -251,6 +254,14 @@ export function SettingsModal({
             {isPauseMenu ? (
               <>
                 <FullscreenButton />
+                {run
+                  ? (
+                    <>
+                      <button type="button" className="gt-btn" onClick={run.onRestart}>Restart run</button>
+                      <button type="button" className="gt-btn gt-btn--quiet" onClick={run.onEnd}>End run</button>
+                    </>
+                  )
+                  : null}
                 <button
                   type="button"
                   className="gt-btn gt-btn--quiet"

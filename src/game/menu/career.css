@@ -1,0 +1,425 @@
+/* The Career page (career/CareerPage.tsx). Uses the variables of menu.css. */
+
+.gt-stage--scroll {
+  overflow-y: auto;
+}
+
+.gt-cr {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(19rem, 1fr);
+  gap: 1.1rem clamp(1.2rem, 2.4vw, 2.6rem);
+  align-items: start;
+  max-width: 108rem;
+}
+
+.gt-cr-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-end;
+  gap: 1.6rem;
+}
+
+.gt-cr-head h1 {
+  margin: 0;
+  font-size: clamp(3rem, 8vh, 5.6rem);
+  font-weight: 900;
+}
+
+.gt-cr-head p {
+  margin: 0 0 0.25rem;
+  color: rgba(235, 233, 228, 0.7);
+  font-size: 0.98rem;
+  line-height: 1.4;
+}
+
+.gt-cr-head p strong {
+  color: var(--gt-chalk);
+  font-weight: 600;
+}
+
+.gt-cr-head .gt-cr-problem {
+  color: var(--gt-chalk);
+}
+
+.gt-cr-data {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.gt-cr-data .gt-btn {
+  flex: none;
+  min-height: 2.3rem;
+  padding: 0 0.9rem;
+  font-size: 0.85rem;
+}
+
+.gt-cr-question p {
+  margin: 0 0.5rem 0 0;
+  color: var(--gt-chalk);
+  text-align: right;
+}
+
+.gt-cr-col {
+  display: grid;
+  gap: 1.1rem;
+  min-width: 0;
+}
+
+/* ── The three kinds of targets ──────────────────────────── */
+
+.gt-cr-kinds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--gt-line);
+  background: rgba(14, 16, 18, 0.6);
+}
+
+.gt-cr-kind {
+  position: relative;
+  appearance: none;
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.9rem 1.2rem 1rem;
+  border: 0;
+  border-right: 1px solid var(--gt-line);
+  border-radius: 0;
+  background: transparent;
+  color: rgba(235, 233, 228, 0.62);
+  font-family: var(--gt-font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.gt-cr-kind:last-child {
+  border-right: 0;
+}
+
+.gt-cr-kind::after {
+  content: '';
+  position: absolute;
+  inset: auto -1px -1px;
+  height: 3px;
+  background: var(--gt-tracer);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 200ms var(--gt-ease);
+}
+
+.gt-cr-kind:hover {
+  color: var(--gt-chalk);
+}
+
+.gt-cr-kind.is-picked {
+  background: rgba(255, 91, 20, 0.08);
+  color: var(--gt-chalk);
+}
+
+.gt-cr-kind.is-picked::after {
+  transform: none;
+}
+
+.gt-cr-kind-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.gt-cr-kind-value {
+  font-size: clamp(3.2rem, 8.4vh, 5rem);
+  line-height: 0.84;
+}
+
+.gt-cr-kind-value small {
+  font-size: 0.5em;
+}
+
+.gt-cr-kind-note {
+  color: var(--gt-steel);
+  font-size: 0.8rem;
+}
+
+.gt-cr-kind-note b {
+  color: var(--gt-chalk);
+  font-weight: 600;
+}
+
+/* ── Boxes ───────────────────────────────────────────────── */
+
+.gt-cr-box {
+  min-width: 0;
+  padding: 0.95rem 1.2rem 1.05rem;
+  border: 1px solid var(--gt-line);
+  background: rgba(14, 16, 18, 0.6);
+}
+
+.gt-cr-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 0.7rem;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.gt-cr-title small {
+  color: var(--gt-steel);
+  font-family: var(--gt-font-ui);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.gt-cr-text {
+  margin: 0;
+  max-width: 34rem;
+  color: rgba(235, 233, 228, 0.7);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.gt-cr-days {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 11.5rem;
+  gap: 1.4rem;
+}
+
+.gt-cr-facts {
+  display: grid;
+  align-content: space-between;
+  gap: 0.5rem;
+  margin: 0;
+  padding-left: 1.3rem;
+  border-left: 1px solid var(--gt-line);
+}
+
+.gt-cr-facts dt {
+  color: var(--gt-steel);
+  font-size: 0.8rem;
+}
+
+.gt-cr-facts dd {
+  margin: 0;
+  font-size: 1.95rem;
+  line-height: 1.05;
+}
+
+.gt-cr-facts dd small {
+  color: rgba(235, 233, 228, 0.62);
+  font-family: var(--gt-font-ui);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ── Accuracy by day ─────────────────────────────────────── */
+
+.gt-cr-chart {
+  position: relative;
+  /* Room for the scale, the last number and the dates. */
+  padding: 0.6rem 3.4rem 1.6rem 2.6rem;
+}
+
+.gt-cr-chart svg {
+  display: block;
+  width: 100%;
+  height: clamp(6.6rem, 16vh, 10rem);
+  overflow: visible;
+}
+
+.gt-cr-chart text {
+  fill: var(--gt-steel);
+  font-family: var(--gt-font-ui);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.gt-cr-chart .gt-cr-chart-last {
+  fill: var(--gt-chalk);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.gt-cr-chart-rule {
+  stroke: rgba(235, 233, 228, 0.11);
+}
+
+.gt-cr-chart-line {
+  stroke: var(--gt-chalk);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.gt-cr-chart circle {
+  fill: var(--gt-chalk);
+  stroke: #121416;
+  stroke-width: 2;
+}
+
+.gt-cr-chart circle.is-few {
+  fill: #121416;
+  stroke: rgba(235, 233, 228, 0.5);
+  stroke-width: 1.5;
+}
+
+.gt-cr-chart circle.is-told {
+  stroke: var(--gt-tracer);
+  stroke-width: 2;
+}
+
+.gt-cr-chart-touch {
+  fill: transparent;
+}
+
+.gt-cr-chart-told {
+  position: absolute;
+  top: -0.6rem;
+  right: 0;
+  margin: 0;
+  padding: 0 0.3rem;
+  background: #121416;
+  color: var(--gt-chalk);
+  font-size: 0.82rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* ── Guns ────────────────────────────────────────────────── */
+
+.gt-cr-guns {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.gt-cr-guns th,
+.gt-cr-guns td {
+  padding: 0.34rem 0.6rem 0.34rem 0;
+  border-top: 1px solid var(--gt-line);
+  text-align: right;
+  font-weight: 500;
+}
+
+.gt-cr-guns th:last-child,
+.gt-cr-guns td:last-child {
+  padding-right: 0;
+}
+
+.gt-cr-guns thead th {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.gt-cr-guns thead button {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gt-steel);
+  font-family: var(--gt-font-ui);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.gt-cr-guns thead button:hover,
+.gt-cr-guns thead .is-sorted {
+  color: var(--gt-chalk);
+}
+
+.gt-cr-guns thead .is-sorted {
+  text-decoration: underline;
+  text-decoration-color: var(--gt-tracer);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.35em;
+}
+
+.gt-cr-guns th:first-child {
+  text-align: left;
+}
+
+.gt-cr-guns tbody th {
+  font-family: var(--gt-font-display);
+  font-size: 1.3rem;
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.gt-cr-guns tbody th img {
+  width: 4.6rem;
+  height: 1.4rem;
+  margin-right: 0.8rem;
+  vertical-align: middle;
+  object-fit: contain;
+  object-position: left;
+}
+
+.gt-cr-guns .is-few {
+  color: rgba(235, 233, 228, 0.45);
+}
+
+/* ── Best scores ─────────────────────────────────────────── */
+
+.gt-cr-runs {
+  display: grid;
+  margin-top: 1.2rem;
+}
+
+.gt-cr-run {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.15rem 1rem;
+  padding: 0.8rem 0 0.85rem;
+  border-top: 1px solid var(--gt-line);
+}
+
+.gt-cr-run:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.gt-cr-run-name {
+  font-size: 1.45rem;
+  line-height: 1;
+}
+
+.gt-cr-run-score {
+  grid-row: span 2;
+  font-size: 2.7rem;
+  line-height: 0.9;
+  text-align: right;
+}
+
+.gt-cr-run-note {
+  color: var(--gt-steel);
+  font-size: 0.8rem;
+}
+
+.gt-cr-run .gt-bars {
+  grid-column: 1 / -1;
+  margin-top: 0.45rem;
+}
+
+.gt-cr-go {
+  width: 100%;
+  margin-top: 0.4rem;
+}
+
+@media (max-width: 1100px) {
+  .gt-cr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gt-cr-head {
+    flex-wrap: wrap;
+    gap: 0.6rem 1.6rem;
+  }
+}

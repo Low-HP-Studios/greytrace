@@ -425,7 +425,8 @@ export type PlaygroundSectionId = "range" | "bots" | "drones";
 
 export const PLAYGROUND_SECTION_IDS: readonly PlaygroundSectionId[] = ["range", "bots", "drones"];
 
-export type ActivatorPlateKind = "toggle" | "botSpeed" | "botDifficulty";
+/** `challenge`: starts the timed challenge of its area (challenges/challenges.ts). */
+export type ActivatorPlateKind = "toggle" | "botSpeed" | "botDifficulty" | "challenge";
 
 export type ActivatorPlate = {
   id: string;
@@ -508,6 +509,9 @@ export const ACTIVATOR_PLATES: readonly ActivatorPlate[] = [
     kind: "toggle",
     ...besideShooter(DRONE_PAD, 0),
   },
+  { id: "rangeChallenge", section: "range", kind: "challenge", ...besideShooter(RANGE_SPAWN, 1) },
+  { id: "botChallenge", section: "bots", kind: "challenge", ...besideShooter(BOT_PAD, 3) },
+  { id: "droneChallenge", section: "drones", kind: "challenge", ...besideShooter(DRONE_PAD, 1) },
 ];
 
 /** The line the player stands on, from wall to wall. */

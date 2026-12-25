@@ -1,0 +1,25 @@
+.gt-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 2.1rem;
+}
+
+.gt-bars i {
+  flex: 0 1 1.05rem;
+  min-height: 2px;
+  background: rgba(235, 233, 228, 0.3);
+}
+
+.gt-bars i.is-best {
+  background: var(--gt-chalk);
+}
+
+.gt-bars i.is-now {
+  background: var(--gt-tracer);
+}
+
+.gt-bars i.is-none {
+  height: 2px;
+  background: rgba(235, 233, 228, 0.1);
+}

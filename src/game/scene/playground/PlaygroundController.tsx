@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef } from "react";
+import { dispatchRun, isRunCardUp, isRunUp } from "../../challenges/run-store";
 import { INTERNAL_CONTENT } from "../../internal";
 import { openGunRack } from "../../session";
 import type { ExperiencePhase } from "../../types";
@@ -97,14 +98,17 @@ export function PlaygroundController({
     const onKeyDown = (event: KeyboardEvent) => {
       if (!enabledRef.current || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
       if (event.code === "KeyH") {
-        togglePlaygroundHelp();
+        // From the card of a challenge it leads to free practice.
+        if (isRunCardUp()) dispatchRun({ type: "end" });
+        else if (!isRunUp()) togglePlaygroundHelp();
         return;
       }
       if (event.code === "KeyB") {
         openGunRack();
         return;
       }
-      if (event.code === "KeyN") {
+      // A challenge has its own level.
+      if (event.code === "KeyN" && !isRunUp()) {
         stepBotDifficulty();
       }
     };
@@ -120,7 +124,8 @@ export function PlaygroundController({
     setPlaygroundArea(areaAt(x, z));
 
     // Sections: on when the player walks into the area, so none is ever found
-    // empty; off once the player has left it.
+    // empty; off once the player has left it. Not during a challenge: it ends off its line.
+    if (isRunUp()) return;
     const sections = getPlaygroundHud().sections;
     for (const id of PLAYGROUND_SECTION_IDS) {
       const section = PLAYGROUND_SECTIONS[id];

@@ -1,6 +1,8 @@
 import { type RefObject, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { RUN_SECONDS } from "../../challenges/challenges";
+import { isRunUp, runKeys } from "../../challenges/run-store";
 import { gameNow } from "../../game-clock";
 import { registerProbeSource } from "../runtime/behaviour-probe";
 import type { BulletHitListener } from "../runtime/ballistics";
@@ -30,7 +32,8 @@ import { stepBotDifficulty, stepBotSpeed, togglePlaygroundSection } from "./sect
  * pedestals are map blocking volumes, layout.ts) with a lit target ring and
  * a label, plus each section's floor light strips. Shooting a toggle plate
  * turns its section on or off; the bot console's other two plates step the
- * bot speed and difficulty. A plate answers only a player standing in its own
+ * bot speed and difficulty, and one plate in every area starts its challenge.
+ * During a challenge no plate answers. Else a plate answers only a player standing in its own
  * area, so no section is ever switched on from another one. Lit from the
  * playground store on change only; the frame loop runs just for the short
  * flash after a switch.
@@ -161,6 +164,7 @@ function plateLabel(plate: ActivatorPlate, hud: PlaygroundHudState): { title: st
   if (plate.kind === "botDifficulty") {
     return { title: "LEVEL", value: BOT_DIFFICULTIES[hud.botDifficulty].label, lit: false };
   }
+  if (plate.kind === "challenge") return { title: "CHALLENGE", value: `${RUN_SECONDS} s`, lit: false };
   const title = plate.section === "range" ? "TARGETS" : plate.section === "bots" ? "BOTS" : "DRONES";
   const on = hud.sections[plate.section];
   return { title, value: on ? "ON" : "OFF", lit: on };
@@ -305,7 +309,7 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
         best = index;
       }
     }
-    if (best < 0) return;
+    if (best < 0 || isRunUp()) return;
     const plate = ACTIVATOR_PLATES[best];
     const player = runtimeRef.current?.getPlayerPosition();
     if (!player || !sectionContains(PLAYGROUND_SECTIONS[plate.section], player.x, player.z)) return;
@@ -314,7 +318,8 @@ export function PlaygroundActivators({ runtimeRef }: { runtimeRef: RefObject<Gam
     lastHitRef.current[best] = now;
     if (plate.kind === "toggle") togglePlaygroundSection(plate.section);
     else if (plate.kind === "botSpeed") stepBotSpeed();
-    else stepBotDifficulty();
+    else if (plate.kind === "botDifficulty") stepBotDifficulty();
+    else runKeys.current.plate(plate.section);
   }, [centers, runtimeRef]);
 
   const bodyUserData = useMemo(() => ({ bulletHittable: true, bulletSurface: "metal", bulletMarkLift: RAISED + 0.001, onBulletHit }), [onBulletHit]);

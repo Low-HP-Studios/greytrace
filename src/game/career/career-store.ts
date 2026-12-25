@@ -124,8 +124,12 @@ export class CareerStore {
     return problem !== "newer" && problem !== "full";
   }
 
-  /** The numbers as text for a file, with everything that is not saved yet. */
+  /** The numbers as text for a file, with everything that is not saved yet; those of a newer version as they are. */
   exportText(): string {
+    if (this.view.problem === "newer") {
+      const text = this.storage?.getItem(CAREER_KEY);
+      if (text) return text;
+    }
     return JSON.stringify(withDelta(this.saved, this.delta), null, 1);
   }
 
