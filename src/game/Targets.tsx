@@ -6,6 +6,7 @@ import { gameNow } from "./game-clock";
 import { type TargetStore, useTargets } from "./targets/target-store";
 import type { CharacterMotion, TargetColor, TargetState } from "./types";
 import { type CharacterModelOverride } from "./scene/CharacterModel";
+import { useCharacterReadiness, useSkeletonRelease } from "./scene/use-character-readiness";
 import { HitboxDebugOverlay } from "./scene/HitboxDebug";
 import { HITBOX_DEBUG_ENABLED, hitboxDebugMotion } from "./scene/hitbox-debug";
 import { useTargetHitFlash } from "./scene/target-look";
@@ -43,6 +44,8 @@ import {
 type TargetsProps = {
   store: TargetStore;
   shadows: boolean;
+  /** Characters cast shadows once play has started: their shaders are built for that. */
+  castsInPlay?: boolean;
   reveal: number;
   /** Clothing colour (settings). */
   color: TargetColor;
@@ -164,6 +167,7 @@ const TargetDummy = memo(function TargetDummy({
       : null),
     [characterAsset.model],
   );
+  useSkeletonRelease(characterInstance);
   useTargetHitFlash(characterInstance, characterAsset.look, target.hitUntil);
   // Perf: far and off-screen targets animate at a lower rate (target-anim-lod.ts).
   const camera = useThree((state) => state.camera);
@@ -454,6 +458,7 @@ function isDummyTarget(target: TargetState) {
 export function Targets({
   store,
   shadows,
+  castsInPlay = shadows,
   reveal,
   color,
   loadCharacterAsset = true,
@@ -466,6 +471,8 @@ export function Targets({
   const targets = useTargets(store);
   useRangeFrame(() => store.step(gameNow()));
   const characterAsset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride);
+  // For the bots too: they wear the same body and suit.
+  useCharacterReadiness(characterAsset.model, castsInPlay);
   const assetReady = characterAsset.ready;
 
   useEffect(() => {

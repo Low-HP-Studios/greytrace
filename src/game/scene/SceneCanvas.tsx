@@ -252,7 +252,11 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   // The menu draws its own backdrop over the scene, so no frames are drawn
   // under it (the canvas is hidden too, see App.css).
   const scenePaused = !booting && presentation.phase === "menu";
-  const isLobbyStage = presentation.phase === "menu";
+  // Once the range has been played it stays built behind the menu, where no frames are drawn:
+  // the sea, palms and props would get new shaders in the first frame of every Play.
+  const [rangeSeen, setRangeSeen] = useState(false);
+  if (isPlaying && !rangeSeen) setRangeSeen(true);
+  const isLobbyStage = presentation.phase === "menu" && !rangeSeen;
   const renderedPracticeMap = !booting && presentation.phase === "playing"
     ? practiceMap
     : RANGE_PRACTICE_MAP;
@@ -356,6 +360,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       <Targets
         store={targetStore}
         shadows={sunShadows}
+        castsInPlay={settings.shadows}
         reveal={presentation.targetReveal}
         color={settings.targetColor}
         loadCharacterAsset={deferredAssetsEnabled}

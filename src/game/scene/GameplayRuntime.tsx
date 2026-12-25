@@ -65,6 +65,7 @@ import {
   useCharacterModel,
 } from "./CharacterModel";
 import { ShotEffects } from "./ShotEffects";
+import { useCharacterReadiness, useSkeletonRelease } from "./use-character-readiness";
 import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
 import { type ForcedPlan, isReload, ReloadChoreographer, standingParts, type StrokeInput } from "../weapons/reload-choreography";
@@ -170,7 +171,6 @@ import { publishSlideWait } from "../hud/slide-wait";
 import { StanceTracker } from "../hud/stance";
 import { TARGET_RULES } from "../target-health";
 import { ADS_READY_T } from "../weapons/ads";
-import { compileForPlay } from "./runtime/compile-for-play";
 import type { SuitChoice } from "../suits/catalog";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight, getSightView } from "../weapons/sight-choice";
@@ -934,10 +934,9 @@ export const GameplayRuntime = forwardRef<
     };
   }, [characterModel]);
 
-  // Starts building the body's shaders side by side; the first frame would build them one after another.
-  useEffect(() => {
-    if (characterModel) compileForPlay(gl, characterModel, camera, scene, sunCasts);
-  }, [camera, characterModel, gl, scene, sunCasts]);
+  // After the effect above, which gives the body its shaders.
+  useCharacterReadiness(characterModel, sunCasts);
+  useSkeletonRelease(characterModel);
 
   // The body always has the shaders of every outfit, so a change compiles nothing.
   useEffect(() => {

@@ -11,30 +11,13 @@ import {
 } from "../weapons/catalog";
 import { DEFAULT_FINISH_ID } from "../weapons/finishes/catalog";
 import { getFinishDetailTexture } from "../weapons/finishes/detail-texture";
-import { compileGun, copyUnseenSights, uploadGunTextures, uploadOnce } from "./gun-readiness";
+import { compileGun, copyUnseenSights, uploadOnce, uploadTextures, whenIdle } from "./gun-readiness";
 import { type LoadedGun, loadGun } from "./WeaponModels";
 
 /** Smaller than a pixel: drawn, but not seen. */
 const WARMUP_SCALE = 0.0002;
-/**
- * A slice runs at the latest after this long: with an unlimited frame rate the
- * browser never has a moment to spare. The largest slice takes a few ms.
- */
-const IDLE_TIMEOUT_MS = 40;
-
 /** The primaries carry the optics, whose lens shaders take longest. */
 const PREPARATION_ORDER = [...PRIMARY_WEAPON_IDS, ...SIDEARM_WEAPON_IDS];
-
-/** Resolves when the browser has a moment to spare. */
-function whenIdle(): Promise<void> {
-  return new Promise((resolve) => {
-    if (typeof window.requestIdleCallback === "function") {
-      window.requestIdleCallback(() => resolve(), { timeout: IDLE_TIMEOUT_MS });
-    } else {
-      window.setTimeout(resolve, 16);
-    }
-  });
-}
 
 type GunPreparationProps = {
   /** The loading screen is gone. */
@@ -94,7 +77,7 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
         if (gun) guns.push({ gun, compiled: playing ? compileGun({ gl, camera, scene }, gun, whenIdle) : null });
       }
       for (const { gun, compiled } of guns) {
-        await uploadGunTextures(gl, gun, whenIdle);
+        await uploadTextures(gl, gun.hand, whenIdle);
         await compiled;
         if (cancelled) return;
         if (playing) drawOnce(gun);
