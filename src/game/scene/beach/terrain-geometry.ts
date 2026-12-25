@@ -2,7 +2,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { beachHeight, ISLETS } from "./beach-layout";
-import type { Land } from "./land";
+import { type Land, PAN_Y } from "./land";
+import { buildPanFloor } from "./pan-floor";
 
 /** Grid spacing of the beach terrain (metres; the shelf edges fall on it). */
 const CELL = 2;
@@ -86,7 +87,9 @@ export function buildBeachTerrain(land: Land): THREE.BufferGeometry {
 }
 
 /** The floor of the land (flat at y 0) with UVs in metres for the sand material. */
-export function buildFloorGeometry({ minX, maxX, minZ, maxZ }: Land): THREE.BufferGeometry {
+export function buildFloorGeometry(land: Land): THREE.BufferGeometry {
+  if (land.pans) return buildPanFloor(land, land.pans, PAN_Y);
+  const { minX, maxX, minZ, maxZ } = land;
   const geometry = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ, 1, 1);
   geometry.rotateX(-Math.PI / 2);
   geometry.translate((minX + maxX) / 2, 0, (minZ + maxZ) / 2);

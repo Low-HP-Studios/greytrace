@@ -3,8 +3,9 @@ import type { EnvironmentQuality } from "../../settings/graphics-presets";
 import type { GroundShade } from "../ground-shade";
 import { MAP_COLORS } from "../map-palette";
 import { WATER_LEVEL } from "./beach-layout";
-import { getNoiseTexture } from "./beach-shaders";
+import { createPansUniform, getNoiseTexture } from "./beach-shaders";
 import { getGrainTexture, GRAIN_TILE_M } from "./grain-texture";
+import { type Land, MAX_PANS } from "./land";
 
 /**
  * The sand of every map (floor, dunes, sea floor): a
@@ -48,6 +49,7 @@ const UV_VERTEX_PARS = /* glsl */ `
  * above the waterline and under water). The ground shade darkens it round the
  * blocks and carries their shadows where the shadow map does not reach; the map
  * gives its own with `setShade`, so all maps share one material and its shader.
+ * Round the salt pans (`setLand`) a white crust has dried on the ground.
  */
 export function createSandMaterial(quality: EnvironmentQuality) {
   const low = quality === "low";
@@ -56,12 +58,15 @@ export function createSandMaterial(quality: EnvironmentQuality) {
   const uShade: { value: THREE.Texture | null } = { value: null };
   /** Middle x and z of the shaded square, and its scale. */
   const uShadeAt = { value: new THREE.Vector3() };
+  const pans = createPansUniform();
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uNoise = { value: getNoiseTexture() };
     shader.uniforms.uGrain = { value: getGrainTexture() };
     shader.uniforms.uRipple = { value: ripple };
     shader.uniforms.uShade = uShade;
     shader.uniforms.uShadeAt = uShadeAt;
+    shader.uniforms.uPans = pans.uniform;
+    shader.uniforms.uSalt = { value: new THREE.Color(MAP_COLORS.salt) };
     shader.uniforms.uSandColor = { value: new THREE.Color(MAP_COLORS.sand) };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${UV_VERTEX_PARS}`)
@@ -81,6 +86,8 @@ export function createSandMaterial(quality: EnvironmentQuality) {
         uniform sampler2D uRipple;
         uniform sampler2D uShade;
         uniform vec3 uShadeAt;
+        uniform vec4 uPans[${MAX_PANS}];
+        uniform vec3 uSalt;
         uniform vec3 uSandColor;`,
       )
       .replace(
@@ -95,7 +102,16 @@ export function createSandMaterial(quality: EnvironmentQuality) {
         vec3 sand = uSandColor * (1.0 + grain.r * 0.1 + grain.g * 0.04);
         sand *= 0.955 + 0.06 * macro.r + 0.03 * patches.g;
         sand *= mix(vec3(1.0), vec3(1.015, 0.985, 0.945), macro.g * 0.7);
-        sand *= mix(1.0, 0.52, beachWet);
+        // Metres to the nearest salt pan: on the edge a closed white crust, further out only flakes of it.
+        float toPan = 100.0;
+        for (int i = 0; i < ${MAX_PANS}; i++) {
+          vec2 outside = max(max(uPans[i].xz - sp, sp - uPans[i].yw), 0.0);
+          toPan = min(toPan, length(outside));
+        }
+        float inPan = step(toPan, 0.0);
+        float crust = smoothstep(0.0, 0.22, 1.0 - toPan / 1.3 - patches.b * 0.55 - grain.g * 0.12) * step(toPan, 1.4);
+        sand = mix(sand, uSalt * (0.93 + grain.r * 0.06), crust * 0.85);
+        sand *= mix(1.0, mix(0.52, 0.8, inPan), beachWet);
         vec2 blockShade = texture2D(uShade, (sp - uShadeAt.xy) * uShadeAt.z + 0.5).rg;
         diffuseColor.rgb *= sand * blockShade.r;
         `,
@@ -142,5 +158,6 @@ export function createSandMaterial(quality: EnvironmentQuality) {
     uShade.value = texture;
     uShadeAt.value.set(...middle, scale);
   };
-  return { material, setShade };
+  const setLand = (land: Land) => pans.set(land);
+  return { material, setShade, setLand };
 }

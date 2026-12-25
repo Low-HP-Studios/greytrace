@@ -5,6 +5,7 @@ import {
   SHELF_DEPTH_Y,
   SHELF_WIDTH,
 } from "./beach-layout";
+import { type Land, MAX_PANS, PAN_Y } from "./land";
 
 /**
  * GLSL shared by the daylight sky (DaySky.tsx), its reflections
@@ -73,6 +74,7 @@ export const SEABED_GLSL = /* glsl */ `
   uniform vec4 uIslets[ISLET_COUNT];
   // The land of the map: min x, max x, min z, end of the dunes.
   uniform vec4 uLand;
+  uniform vec4 uPans[${MAX_PANS}];
 
   float shoreProfile(float d) {
     if (d <= ${SHELF_WIDTH.toFixed(1)}) return ${SHELF_DEPTH_Y.toFixed(3)} * max(d, 0.0) / ${SHELF_WIDTH.toFixed(1)};
@@ -90,12 +92,27 @@ export const SEABED_GLSL = /* glsl */ `
       float s2 = dot(q, q);
       h = max(h, islet.w - (islet.w + 4.0) * s2 * s2);
     }
+    for (int i = 0; i < ${MAX_PANS}; i++) {
+      vec4 pan = uPans[i];
+      if (p.x > pan.x && p.x < pan.y && p.y > pan.z && p.y < pan.w) h = ${PAN_Y.toFixed(3)};
+    }
     return h;
   }
 `;
 
 export function createIsletUniform() {
   return { value: ISLETS.map((islet) => new THREE.Vector4(islet.x, islet.z, islet.radius, islet.top)) };
+}
+
+/** The pans of a map (land.ts) for a shader; one that is not there lies far out. */
+export function createPansUniform() {
+  const value = Array.from({ length: MAX_PANS }, () => new THREE.Vector4());
+  const set = ({ pans = [] }: Land) => value.forEach((it, i) => {
+    const pan = pans[i];
+    if (pan) it.set(pan.minX, pan.maxX, pan.minZ, pan.maxZ);
+    else it.setScalar(1e4);
+  });
+  return { uniform: { value }, set };
 }
 
 // ── Noise texture ─────────────────────────────────────────────

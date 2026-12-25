@@ -95,7 +95,7 @@ function buildStaticProps(land: Land): THREE.BufferGeometry {
   }
 
   // Lifeguard tower on the dunes, looking out over the +Z sea.
-  const tx = 46;
+  const tx = Math.min(46, land.maxX - 10);
   const tz = land.maxZ + 32;
   const ty = beachHeight(land, tx, tz);
   for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
@@ -110,6 +110,7 @@ function buildStaticProps(land: Land): THREE.BufferGeometry {
 
   // Thatched sun shades.
   for (const [x, behind] of [[-30, 18], [-22, 24], [12, 16], [66, 12]]) {
+    if (x > land.maxX - 4) continue;
     const z = land.maxZ + behind;
     const y = beachHeight(land, x, z);
     addPart(parts, cylinder, place(x, y + 1.3, z, 0.07, 2.6, 0.07), WOOD);
@@ -122,12 +123,10 @@ function buildStaticProps(land: Land): THREE.BufferGeometry {
     const x = -72 + i * 18 + (random() - 0.5) * 8;
     const z = land.maxZ + 8 + random() * 44;
     const length = 1.6 + random() * 2.4;
-    addPart(
-      parts,
-      cylinder,
-      place(x, beachHeight(land, x, z) + 0.12, z, 0.14 + random() * 0.08, length, 0.14 + random() * 0.08, random() * Math.PI, 0, Math.PI / 2),
-      DRIFTWOOD,
+    const matrix = place(
+      x, beachHeight(land, x, z) + 0.12, z, 0.14 + random() * 0.08, length, 0.14 + random() * 0.08, random() * Math.PI, 0, Math.PI / 2,
     );
+    if (x > land.minX && x < land.maxX) addPart(parts, cylinder, matrix, DRIFTWOOD);
   }
 
   box.dispose();
