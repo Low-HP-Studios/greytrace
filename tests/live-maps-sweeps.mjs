@@ -53,15 +53,19 @@ function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
     keysWere = [input.moveX, input.moveY];
     const oldX = state.x;
     const oldZ = state.z;
+    const oldV = Math.hypot(state.vx, state.vz);
     state.events.count = 0;
     stepMovement(world, state, input, DT);
     input.jumpPresses = input.crouchPresses = 0;
     found.ticks += 1;
     found.top = Math.max(found.top, state.y);
     if (!Number.isFinite(state.x + state.y + state.z + state.vx + state.vy + state.vz)) say("not a number");
-    // The fastest slide, also for a player who set his speeds up by 40%, while the edge of a top lets him out.
-    const top = Math.max(MOVE.slideTop, MOVE.sprint * MOVE.handsFree * input.sprintScale + MOVE.boostOver) + MOVE.edgePush;
-    if (Math.hypot(state.x - oldX, state.z - oldZ) > top * DT) say("thrown");
+    // The fastest slide, also for a player who set his speeds up by 40%.
+    const top = Math.max(MOVE.slideTop, MOVE.sprint * MOVE.handsFree * input.sprintScale + MOVE.boostOver) + 0.5;
+    const v = Math.hypot(state.vx, state.vz);
+    if (v > top) say("too fast");
+    // No tick takes him further than his own speed does and the bit by which a block lets him out.
+    if (Math.hypot(state.x - oldX, state.z - oldZ) > (Math.max(oldV, v) + MOVE.edgePush + 0.01) * DT) say("thrown");
     if (gapTo(playerBounds, state.x, state.z) > -MOVE.radius + 1e-6) say("out of the map");
     if (state.y < groundAt(world, state.x, state.z, 1000, 0) - 0.05 && state.y < groundAt(world, state.x, state.z, state.y, 0.6) - 0.05) say("under the floor");
     const onFoot = state.mode === "ground" || state.mode === "slide";

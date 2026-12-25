@@ -275,6 +275,28 @@ test("nobody is thrown on over the middle of a thin top", () => {
   }
 });
 
+test("let out beside a low top, nobody is thrown round its corner", () => {
+  const world = worldOf([box(-1.7, 1.7, -0.6, 0, 1.1)]);
+  // Just under the edge, with the middle of the body still close to the block.
+  for (const [x, z] of [[1.714, -0.112], [1.666, 0.068], [1.72, 0.03], [1.6, 0.01]]) {
+    for (let way = 0; way < 360; way += 3) {
+      for (const speed of [6, 9, 12.5, 14.3]) {
+        const state = createState();
+        const input = createInput();
+        placeState(state, x, 1.088, z);
+        const turn = (way * Math.PI) / 180;
+        Object.assign(state, { mode: "air", vx: Math.cos(turn) * speed, vz: Math.sin(turn) * speed, vy: -4, jumped: true, airCap: speed });
+        for (let tick = 0; tick < 20; tick += 1) {
+          const before = { x: state.x, z: state.z, v: Math.hypot(state.vx, state.vz) };
+          stepMovement(world, state, input, 1 / 120);
+          const went = Math.hypot(state.x - before.x, state.z - before.z) * 120;
+          assert.ok(went <= before.v + MOVE.edgePush + 0.01, `from ${x}, ${z} to ${way} degrees at ${speed} m/s: ${went.toFixed(1)} m/s in tick ${tick}`);
+        }
+      }
+    }
+  }
+});
+
 /** Keys at random; what may never happen stops the test with the run and the tick. */
 function playAtRandom(world, runs, place, { fastest = MOVE.slideTop, longestOnWall = 1.6 } = {}) {
   let played = 0;
