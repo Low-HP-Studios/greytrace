@@ -129,7 +129,9 @@ const SALTERN_PRACTICE_MAP: PracticeMapDefinition = {
   occluderVolumes: [],
   playerSpawn: {
     position: [SALTERN_SPAWNS[0].x, SALTERN_SPAWNS[0].y, SALTERN_SPAWNS[0].z],
-    yaw: SALTERN_SPAWNS[0].yaw,
+    // Straight ahead (the yaw of the spawn) stands the wall that hides the teams from each other. This
+    // way he sees the plan with his place on it, and W takes him out to the pans.
+    yaw: -Math.PI / 6,
     pitch: -0.02,
   },
   // The range's rest meanwhile, all but its bots: they walk here.
