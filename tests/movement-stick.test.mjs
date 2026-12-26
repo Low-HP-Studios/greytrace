@@ -11,7 +11,9 @@ const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
 const { createMoveWorld } = await loadModule("/src/sim/movement/world.ts");
 const { FreshDirection } = await loadModule("/src/sim/input/fresh-direction.ts");
 const { PAD } = await loadModule("/src/game/input/pad/pad-numbers.ts");
-const { DEFAULT_CONTROL_BINDINGS: KEYS } = await loadModule("/src/game/types.ts");
+const { getActionKeys } = await loadModule("/src/game/settings/bindings.ts");
+const { DEFAULT_CONTROL_BINDINGS: keybinds, DEFAULT_SECOND_KEYS: secondKeys } = await loadModule("/src/game/types.ts");
+const KEYS = getActionKeys({ keybinds, secondKeys });
 
 const SAVED = JSON.parse(readFileSync(new URL("./settled/movement-keys.json", import.meta.url), "utf8"));
 const FLAT = createMoveWorld({
@@ -125,9 +127,9 @@ test("movement: the driver looks ahead with the pushed speed, and a held key out
   near(driver.wishSpeed(0), MOVE.jog, 1e-9, "keys");
   driver.sim.stick(0, 1, 0.5, true);
   near(driver.wishSpeed(0), MOVE.jog * 0.5, 1e-9, "half a push");
-  driver.key(KEYS.crouch, true, KEYS, START, START);
-  driver.press("crouch", true, { [KEYS.crouch]: true }, KEYS, START, START);
-  driver.press("crouch", false, { [KEYS.crouch]: true }, KEYS, START, START);
+  driver.key(keybinds.crouch, true, KEYS, { [keybinds.crouch]: true }, START, START);
+  driver.press("crouch", true, { [keybinds.crouch]: true }, KEYS, START, START);
+  driver.press("crouch", false, { [keybinds.crouch]: true }, KEYS, START, START);
   driver.advance(START + 20, 0);
   assert.equal(driver.sim.isHeld("crouch"), true);
   driver.press("crouch", false, {}, KEYS, START + 20, START + 20);

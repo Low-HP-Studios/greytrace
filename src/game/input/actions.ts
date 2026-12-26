@@ -31,7 +31,7 @@ export const HAND_ACTIONS: Record<HandAction, ActionInfo> = {
   sidearm: { name: "Sidearm", key: "equipSniper" },
   unarm: { name: "Empty hands", key: "unarm" },
   zoomOrView: { name: "Zoom, or camera" },
-  zoom: { name: "Zoom", mouse: "Wheel" },
+  zoom: { name: "Zoom", key: "zoom", mouse: "Wheel" },
   view: { name: "Camera", key: "toggleView" },
   inspect: { name: "Look at the gun", key: "inspect" },
   reset: { name: "Reset targets, run again", key: "reset" },

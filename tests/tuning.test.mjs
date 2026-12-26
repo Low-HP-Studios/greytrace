@@ -188,7 +188,10 @@ const NEW_ON_25 = {
 };
 
 test("a save from before the quicker movement plays without what came with it", () => {
-  const { "move2.airTurnS": _s, "move2.airTurnCost": _c, "move2.ledgeS": _l, ...all } = { ...book.everyNumber({}), ...DECEMBER_24 };
+  const {
+    "move2.airTurnS": _s, "move2.airTurnCost": _c, "move2.ledgeS": _l,
+    "move2.wheelTurn": _w, "move2.wheelTurnNext": _n, "move2.wheelTurnS": _t, "move2.wheelHoldS": _h, ...all
+  } = { ...book.everyNumber({}), ...DECEMBER_24 };
   for (const key of Object.keys(NEW_ON_25)) delete all[key];
   const changes = book.changesFor({ changed: {}, all });
   for (const [key, was] of Object.entries({ ...DECEMBER_24, ...NEW_ON_25 })) near(changes[key], was, 1e-3, key);

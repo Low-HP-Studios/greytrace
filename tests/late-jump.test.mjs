@@ -8,7 +8,9 @@ const { HumanBody } = await loadModule("/src/game/anim/human-body.ts");
 const { HumanMotion } = await loadModule("/src/game/anim/human-motion.ts");
 const { MovementDriver } = await loadModule("/src/game/movement-driver.ts");
 const { createMoveWorld } = await loadModule("/src/sim/movement/world.ts");
-const { DEFAULT_CONTROL_BINDINGS } = await loadModule("/src/game/types.ts");
+const { getActionKeys } = await loadModule("/src/game/settings/bindings.ts");
+const { DEFAULT_CONTROL_BINDINGS, DEFAULT_SECOND_KEYS } = await loadModule("/src/game/types.ts");
+const KEYS = getActionKeys({ keybinds: DEFAULT_CONTROL_BINDINGS, secondKeys: DEFAULT_SECOND_KEYS });
 
 const wide = { minX: -200, maxX: 200, minZ: -200, maxZ: 200 };
 /** A deck 2.4 m high that ends at z 0; he goes toward -z. */
@@ -29,7 +31,7 @@ function jumpOff({ hz, keys, late, empty, phase }) {
   driver.place(0, 2.4, 1.5, 0, false);
   driver.advance(now, 0);
   now += phase;
-  const key = (code) => driver.key(code, true, DEFAULT_CONTROL_BINDINGS, now, now);
+  const key = (code) => driver.key(code, true, KEYS, {}, now, now);
   keys.forEach(key);
   const rows = [];
   let left = null;

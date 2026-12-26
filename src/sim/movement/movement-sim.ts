@@ -19,7 +19,8 @@ const WALL_AHEAD_S = 0.15;
 /** Scripted runs are played as tuned, whatever the player has set. */
 const AS_TUNED = createInput();
 
-export type MoveButton = "forward" | "back" | "left" | "right" | "sprint" | "crouch" | "jump";
+/** `crouchToggle` switches between low and up on every press, `crouch` holds him low. */
+export type MoveButton = "forward" | "back" | "left" | "right" | "sprint" | "crouch" | "crouchToggle" | "jump";
 
 /** What holds for a whole frame. Set it before `advance`; it stays until it is changed. */
 export type MoveSettings = Pick<MoveInput,
@@ -156,7 +157,8 @@ function copyDrawn(to: Drawn, from: Drawn) {
   to.vz = from.vz;
 }
 
-type Press = { button: MoveButton; down: boolean; atMs: number; fresh: boolean };
+/** `tap`: down and up at once, whatever holds the button. */
+type Press = { button: MoveButton; down: boolean; atMs: number; fresh: boolean; tap: boolean };
 
 /**
  * Runs the movement in ticks of 1/120 s behind frames of any length: keys come
@@ -179,12 +181,12 @@ export class MovementSim {
   private readonly input = createInput();
   private readonly before = createDrawn();
   private readonly held: Record<MoveButton, boolean> = {
-    forward: false, back: false, left: false, right: false, sprint: false, crouch: false, jump: false,
+    forward: false, back: false, left: false, right: false, sprint: false, crouch: false, crouchToggle: false, jump: false,
   };
   /** A stick beside the keys: right and forward, length 1. `fresh` waits for the next tick. */
   private readonly stickWay = { x: 0, y: 0, push: 0, fresh: false };
   /** Waiting presses by time; the objects are used again. */
-  private readonly queue: Press[] = Array.from({ length: QUEUE }, () => ({ button: "jump", down: false, atMs: 0, fresh: true }));
+  private readonly queue: Press[] = Array.from({ length: QUEUE }, () => ({ button: "jump", down: false, atMs: 0, fresh: true, tap: false }));
   private queued = 0;
   /** Game time of the state's time 0. */
   private originMs = NaN;
@@ -209,8 +211,20 @@ export class MovementSim {
    */
   button(button: MoveButton, down: boolean, atMs: number, nowMs: number, fresh = true) {
     let last = this.held[button];
-    for (let i = 0; i < this.queued; i += 1) if (this.queue[i].button === button) last = this.queue[i].down;
+    for (let i = 0; i < this.queued; i += 1) if (this.queue[i].button === button && !this.queue[i].tap) last = this.queue[i].down;
     if (last === down) return;
+    this.wait(button, down, atMs, nowMs, fresh, false);
+  }
+
+  /**
+   * One notch of the wheel, or a second key while the first is held: a press of its own that is over at once.
+   * What is held stays held. A direction is asked for a moment (`MOVE.wheelHoldS`) and may turn a jump.
+   */
+  tap(button: MoveButton, atMs: number, nowMs: number) {
+    this.wait(button, true, atMs, nowMs, true, true);
+  }
+
+  private wait(button: MoveButton, down: boolean, atMs: number, nowMs: number, fresh: boolean, tap: boolean) {
     if (this.queued === QUEUE) this.take();
     const time = atMs <= nowMs ? atMs : nowMs;
     let at = this.queued;
@@ -224,6 +238,7 @@ export class MovementSim {
     press.button = button;
     press.down = down;
     press.fresh = fresh;
+    press.tap = tap;
     press.atMs = at > 0 ? Math.max(time, this.queue[at - 1].atMs) : time;
     this.queued += 1;
   }
@@ -266,7 +281,7 @@ export class MovementSim {
     this.queued = 0;
     for (const button in this.held) this.held[button as MoveButton] = false;
     this.stick(0, 0, 0, false);
-    this.state.jumpAt = this.state.slideWantAt = NEVER;
+    this.state.jumpAt = this.state.slideWantAt = this.state.wheelUntil = NEVER;
   }
 
   /** After a time in which he stood although the clock ran (the gun rack): it never was. */
@@ -274,7 +289,7 @@ export class MovementSim {
     this.originMs += nowMs - this.lastMs;
     this.lastMs = nowMs;
     this.queued = 0;
-    this.state.jumpAt = this.state.slideWantAt = NEVER;
+    this.state.jumpAt = this.state.slideWantAt = this.state.wheelUntil = NEVER;
   }
 
   /** Spawn or teleport: stands still there with everything fresh. `keepKeys`: held keys and crouch stay. */
@@ -344,22 +359,29 @@ export class MovementSim {
     this.queued -= 1;
     for (let i = 0; i < this.queued; i += 1) this.queue[i] = this.queue[i + 1];
     this.queue[this.queued] = press;
-    this.held[press.button] = press.down;
+    if (!press.tap) this.held[press.button] = press.down;
     return press;
   }
 
   private readInput(endMs: number) {
     const { input, settings, held } = this;
-    input.jumpPresses = input.crouchPresses = input.movePresses = 0;
+    input.jumpPresses = input.crouchPresses = input.togglePresses = input.movePresses = 0;
+    input.wheelNotches = input.wheelX = input.wheelY = 0;
     while (this.queued > 0 && this.queue[0].atMs <= endMs + SNAP_MS) {
-      const { button, down, atMs, fresh } = this.take();
+      const { button, down, atMs, fresh, tap } = this.take();
       if (!down || endMs - atMs > MOVE.pressTooOldS * 1000) continue;
       if (button === "jump") {
         input.jumpPresses += 1;
         input.jumpAt = (atMs - this.originMs) / 1000;
-      } else if (button === "crouch") {
-        input.crouchPresses += 1;
+      } else if (button === "crouch" || button === "crouchToggle") {
+        if (button === "crouch") input.crouchPresses += 1;
+        else input.togglePresses += 1;
         input.crouchAt = (atMs - this.originMs) / 1000;
+      } else if (tap) {
+        if (button === "sprint") continue;
+        input.wheelNotches += 1;
+        input.wheelX = button === "right" ? 1 : button === "left" ? -1 : 0;
+        input.wheelY = button === "forward" ? 1 : button === "back" ? -1 : 0;
       } else if (fresh && button !== "sprint") {
         input.movePresses += 1;
       }
@@ -377,6 +399,7 @@ export class MovementSim {
     stickWay.fresh = false;
     input.sprint = held.sprint;
     input.crouch = held.crouch;
+    input.toggleKey = held.crouchToggle;
     input.walk = settings.walk;
     input.peek = settings.peek;
     input.aim = settings.aim;

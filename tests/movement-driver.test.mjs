@@ -5,9 +5,13 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { MovementDriver } = await loadModule("/src/game/movement-driver.ts");
 const { hands } = await loadModule("/src/game/input/hands.ts");
 const { createMoveWorld } = await loadModule("/src/sim/movement/world.ts");
-const { DEFAULT_CONTROL_BINDINGS, DEFAULT_MOVEMENT_SETTINGS } = await loadModule("/src/game/types.ts");
+const { getActionKeys } = await loadModule("/src/game/settings/bindings.ts");
+const { DEFAULT_CONTROL_BINDINGS, DEFAULT_MOVEMENT_SETTINGS, DEFAULT_SECOND_KEYS } = await loadModule("/src/game/types.ts");
 
 const FRAME = 1000 / 60;
+const keysOf = (first = {}, second = {}) =>
+  getActionKeys({ keybinds: { ...DEFAULT_CONTROL_BINDINGS, ...first }, secondKeys: { ...DEFAULT_SECOND_KEYS, ...second } });
+const KEYS = keysOf();
 const wide = { minX: -200, maxX: 200, minZ: -200, maxZ: 200 };
 const floor = (y = 0) => createMoveWorld({ walkableSurfaces: [{ kind: "slab", ...wide, y }], bounds: wide });
 
@@ -15,11 +19,15 @@ const floor = (y = 0) => createMoveWorld({ walkableSurfaces: [{ kind: "slab", ..
 function play(world = floor(), y = 0) {
   const driver = new MovementDriver(world);
   let now = 50_000;
+  const held = {};
   driver.place(0, y, 0, 0, false);
   return {
     driver,
     now: () => now,
-    key: (code, down, bindings = DEFAULT_CONTROL_BINDINGS) => driver.key(code, down, bindings, now, now),
+    key: (code, down, keys = KEYS) => {
+      held[code] = down;
+      driver.key(code, down, keys, held, now, now);
+    },
     run(ms, each = () => {}) {
       for (const end = now + ms; now < end;) {
         now += FRAME;
@@ -57,8 +65,8 @@ describe("MovementDriver", () => {
 
   test("one key may do two things, and an action without a key does nothing", () => {
     const game = play();
-    game.key("KeyW", true, { ...DEFAULT_CONTROL_BINDINGS, sprint: "KeyW" });
-    game.key("", true, { ...DEFAULT_CONTROL_BINDINGS, moveLeft: "" });
+    game.key("KeyW", true, keysOf({ sprint: "KeyW" }));
+    game.key("", true, keysOf({ moveLeft: "" }));
     game.run(800);
     assert.ok(game.driver.view.sprinting);
     assert.equal(game.driver.view.x, 0);
@@ -68,7 +76,7 @@ describe("MovementDriver", () => {
     const game = play();
     const holdAll = () => {
       for (const code of ["KeyW", "ShiftLeft", "Space", DEFAULT_CONTROL_BINDINGS.crouch]) {
-        game.driver.hold(code, DEFAULT_CONTROL_BINDINGS, game.now());
+        game.driver.hold(code, KEYS, game.now());
       }
     };
     game.key("KeyW", true);

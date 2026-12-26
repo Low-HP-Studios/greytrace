@@ -169,7 +169,8 @@ export const LAB_STOPS: readonly LabStop[] = [
   },
   {
     number: 17, name: "TURN IN THE AIR", sign: [78.4, 33], zone: zone(71, 80, 12, 37),
-    lines: ["Straight on from number 14.", "Sprint, [jump] on the band, let go of", "[moveForward] and press [moveRight] at once."],
+    lines: ["After 14: sprint, [jump] on the band,", "let go of [moveForward], press [moveRight] at once.", "Forward on the wheel turns you more."],
+    padLines: ["Straight on from number 14.", "Sprint, [jump] on the band, then", "at once a new push: [moveRight]."],
     good: "you fly round the corner",
   },
   {

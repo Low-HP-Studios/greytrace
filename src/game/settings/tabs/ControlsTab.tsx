@@ -2,8 +2,9 @@ import type { Dispatch, SetStateAction } from "react";
 import { useDevice } from "../../input/hands";
 import { MenuSection } from "../../SettingsPanels";
 import { formatKeyCode } from "../../settings-labels";
-import { type CharacterMotion, GameSettings, ControlBindings } from "../../types";
-import { FIXED_KEYS } from "../key-conflicts";
+import type { CharacterMotion, GameSettings } from "../../types";
+import { type BindingCapture, type BindingKey, isWheel, type KeyMove, type KeyPlace, WHEEL_DOWN, WHEEL_UP } from "../bindings";
+import { FIXED_KEYS, type KeyConflict } from "../key-conflicts";
 import { BINDING_ROWS } from "../settings-constants";
 
 const CHARACTER_MOTIONS: readonly { value: CharacterMotion; label: string }[] = [
@@ -15,10 +16,18 @@ type ControlsTabProps = {
   settings: GameSettings;
   setSettings: Dispatch<SetStateAction<GameSettings>>;
   /** For an action whose key does something else too: what that is. */
-  keyConflicts: ReadonlyMap<keyof ControlBindings, readonly string[]>;
-  bindingCapture: keyof ControlBindings | null;
-  setBindingCapture: Dispatch<SetStateAction<keyof ControlBindings | null>>;
+  keyConflicts: ReadonlyMap<BindingKey, readonly KeyConflict[]>;
+  bindingCapture: BindingCapture | null;
+  setBindingCapture: Dispatch<SetStateAction<BindingCapture | null>>;
+  /** The key bound last was in use: where, and what is left there. */
+  keyMove: KeyMove | null;
+  onClearKey: (place: BindingCapture) => void;
 };
+
+const PLACES: readonly { place: KeyPlace; name: string }[] = [
+  { place: "first", name: "first key" },
+  { place: "second", name: "second key" },
+];
 
 export function ControlsTab({
   settings,
@@ -26,49 +35,17 @@ export function ControlsTab({
   keyConflicts,
   bindingCapture,
   setBindingCapture,
+  keyMove,
+  onClearKey,
 }: ControlsTabProps) {
+  const { keybinds, secondKeys } = settings;
+  const both = [...Object.values(keybinds), ...Object.values(secondKeys)];
   return (
     <div className="menu-sections">
       <MenuSection
         title="Movement"
-        blurb="How you crouch, and how bodies move."
+        blurb="How bodies move."
       >
-        <div className="field-row">
-          <div>
-            <div className="field-label">Crouch mode</div>
-            <div className="field-hint">
-              Hold: you crouch while the key is down. Toggle: one press down, one press up.
-            </div>
-          </div>
-          <div className="segmented-row compact">
-            <button
-              type="button"
-              className={`chip-btn ${
-                settings.crouchMode === "hold" ? "active" : ""
-              }`}
-              onClick={() =>
-                setSettings((prev) => ({
-                  ...prev,
-                  crouchMode: "hold",
-                }))}
-            >
-              Hold
-            </button>
-            <button
-              type="button"
-              className={`chip-btn ${
-                settings.crouchMode === "toggle" ? "active" : ""
-              }`}
-              onClick={() =>
-                setSettings((prev) => ({
-                  ...prev,
-                  crouchMode: "toggle",
-                }))}
-            >
-              Toggle
-            </button>
-          </div>
-        </div>
         <div className="field-row">
           <div>
             <div className="field-label">Character motion</div>
@@ -93,10 +70,10 @@ export function ControlsTab({
       <MenuSection
         title="Keys"
         blurb={useDevice() === "pad"
-          ? "The keys of the keyboard. Select a row, then press the new key there."
-          : "Click a row, then press the new key. Esc cancels."}
+          ? "The keys of the keyboard, two for everything. Select one, then press the new key there."
+          : "Two keys for everything, and both do the same. Click one, then press the new key, a side button of the mouse, or turn the wheel. Esc cancels, Delete clears it."}
       >
-        {Object.values(settings.keybinds).some((code) => code.startsWith("Control"))
+        {both.some((code) => code.startsWith("Control"))
           ? (
             <p className="warning-note">
               In a window, Ctrl with W closes the browser tab and the game cannot stop it.
@@ -111,16 +88,18 @@ export function ControlsTab({
           )
           : null}
         <div className="keybind-grid">
+          <div className="keybind-heads" aria-hidden="true">
+            <span>First key</span>
+            <span>Second key</span>
+          </div>
           {BINDING_ROWS.map((row) => {
-            const code = settings.keybinds[row.key];
-            const others = keyConflicts.get(row.key);
-            const capturing = bindingCapture === row.key;
+            const conflicts = keyConflicts.get(row.key);
+            const capturing = bindingCapture?.key === row.key ? bindingCapture.place : null;
+            const codes = { first: keybinds[row.key], second: secondKeys[row.key] };
             return (
               <div
                 key={row.key}
-                className={`keybind-row${capturing ? " capturing" : ""}${others ? " duplicate" : ""}`}
-                // The button's own clicks come up to here too.
-                onClick={() => setBindingCapture((prev) => (prev === row.key ? null : row.key))}
+                className={`keybind-row${capturing ? " capturing" : ""}${conflicts ? " duplicate" : ""}`}
               >
                 <div>
                   <div className="keybind-label">
@@ -129,16 +108,40 @@ export function ControlsTab({
                   <div className="keybind-hint">
                     {row.hint}
                   </div>
-                  {others
-                    ? <div className="keybind-conflict">{formatKeyCode(code)} is also: {others.join(", ")}</div>
+                  {conflicts?.map(({ code, others }) => (
+                    <div key={code} className="keybind-conflict">{formatKeyCode(code)} is also: {others.join(", ")}</div>
+                  ))}
+                  {row.held && Object.values(codes).some(isWheel)
+                    ? <div className="keybind-conflict">The wheel only taps. This needs a key you can hold.</div>
+                    : null}
+                  {keyMove?.key === row.key
+                    ? <div className="keybind-note" role="status">{tellMove(keyMove)}</div>
                     : null}
                 </div>
-                <button
-                  type="button"
-                  className={`keybind-btn ${capturing ? "active" : ""}`}
-                >
-                  {capturing ? "Press a key" : formatKeyCode(code)}
-                </button>
+                <div className="keybind-places">
+                  {PLACES.map(({ place, name }) => {
+                    const code = codes[place];
+                    // Beside the place that waits, the other one takes its key away.
+                    if (capturing && capturing !== place && codes[capturing] !== "") {
+                      return (
+                        <button key={place} type="button" className="keybind-btn" onClick={() => onClearKey(bindingCapture!)}>
+                          Clear
+                        </button>
+                      );
+                    }
+                    return (
+                      <button
+                        key={place}
+                        type="button"
+                        className={`keybind-btn${capturing === place ? " active" : ""}${code === "" ? " is-empty" : ""}`}
+                        aria-label={`${row.label}, ${name}: ${capturing === place ? "press a key" : formatKeyCode(code)}`}
+                        onClick={() => setBindingCapture(capturing === place ? null : { key: row.key, place })}
+                      >
+                        {capturing === place ? "Press a key" : formatKeyCode(code)}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             );
           })}
@@ -147,7 +150,7 @@ export function ControlsTab({
           <span className="keybind-hint">These stay as they are:</span>
           <span className="pill-chip">Left mouse button: fire</span>
           <span className="pill-chip">Right mouse button: aim</span>
-          <span className="pill-chip">Mouse wheel: 4x or 8x while you aim with the Kestrel</span>
+          <span className="pill-chip">{tellWheel(both, keybinds.zoom || secondKeys.zoom)}</span>
           {FIXED_KEYS.map((key) => (
             <span key={key.code} className="pill-chip">{formatKeyCode(key.code)}: {key.label.toLowerCase()}</span>
           ))}
@@ -155,4 +158,18 @@ export function ControlsTab({
       </MenuSection>
     </div>
   );
+}
+
+const nameOf = (key: BindingKey) => BINDING_ROWS.find((row) => row.key === key)?.label ?? "";
+
+const tellMove = ({ code, from, left }: KeyMove) =>
+  `${formatKeyCode(code)} was on ${nameOf(from)}, which has ${left === "" ? "no key" : formatKeyCode(left)} now.`;
+
+/** The player's own keys on the wheel come before the zoom. */
+function tellWheel(codes: readonly string[], zoomKey: string): string {
+  const up = codes.includes(WHEEL_UP);
+  const down = codes.includes(WHEEL_DOWN);
+  if (up && down) return zoomKey ? "Mouse wheel: your two keys, no zoom" : "Mouse wheel: your two keys. For the zoom, give Change zoom a key";
+  if (up || down) return `${up ? "Wheel down" : "Wheel up"}: next zoom while you aim with the Kestrel`;
+  return "Mouse wheel: 4x or 8x while you aim with the Kestrel";
 }

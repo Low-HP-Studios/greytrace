@@ -1,9 +1,9 @@
 import { PAD_OPEN, TOUCH_PLAY } from "../internal";
 import type {
-  ControlBindings,
   PixelRatioScale,
   StressModeCount,
 } from "../types";
+import type { BindingKey } from "./bindings";
 
 export type SettingsTabId =
   | "sensitivity"
@@ -15,8 +15,6 @@ export type SettingsTabId =
   | "controller"
   | "touch";
 
-export type BindingKey = keyof ControlBindings;
-
 export type MenuTabOption = {
   id: SettingsTabId;
   label: string;
@@ -27,6 +25,8 @@ export type BindingDefinition = {
   key: BindingKey;
   label: string;
   hint: string;
+  /** It lasts as long as the key is down: a notch of the wheel is over at once. */
+  held?: true;
 };
 
 export const STRESS_STEPS: StressModeCount[] = [0, 50, 100, 200];
@@ -50,22 +50,23 @@ if (PAD_OPEN) MENU_TABS.push({ id: "controller", label: "Controller", hint: "Sti
 if (TOUCH_PLAY) MENU_TABS.push({ id: "touch", label: "Touch and tilt", hint: "Buttons, thumb speed and tilt" });
 
 export const BINDING_ROWS: BindingDefinition[] = [
-  { key: "moveForward", label: "Move forward", hint: "Jog; with sprint you run" },
+  { key: "moveForward", label: "Move forward", hint: "Jog; with sprint you run. On the wheel: quick turns in the air" },
   { key: "moveBackward", label: "Move backward", hint: "A little slower than forward" },
   { key: "moveLeft", label: "Move left", hint: "Sideways to the left" },
   { key: "moveRight", label: "Move right", hint: "Sideways to the right" },
-  { key: "sprint", label: "Sprint", hint: "Hold to run; takes you over low cover" },
+  { key: "sprint", label: "Sprint", hint: "Hold to run; takes you over low cover", held: true },
   { key: "walkModifier", label: "Walk", hint: "Press to walk, again to jog" },
-  { key: "crouch", label: "Crouch", hint: "While you sprint: slide" },
+  { key: "crouch", label: "Crouch (hold)", hint: "Low while the key is down. While you sprint: slide", held: true },
+  { key: "crouchToggle", label: "Crouch (toggle)", hint: "One press down, one press up. While you sprint: slide" },
   { key: "jump", label: "Jump", hint: "Also over low cover and off walls" },
   { key: "toggleView", label: "Change view", hint: "First person or third person" },
-  { key: "peekLeft", label: "Peek left", hint: "Lean left" },
-  { key: "peekRight", label: "Peek right", hint: "Lean right" },
+  { key: "peekLeft", label: "Peek left", hint: "Lean left", held: true },
+  { key: "peekRight", label: "Peek right", hint: "Lean right", held: true },
   { key: "equipRifle", label: "Primary gun", hint: "Take it in your hands" },
   { key: "equipSniper", label: "Sidearm", hint: "Take it in your hands" },
-  { key: "unarmSlot", label: "Empty hands", hint: "Puts the guns away; you run faster" },
-  { key: "unarm", label: "Empty hands, second key", hint: "Does the same" },
+  { key: "unarm", label: "Empty hands", hint: "Puts the guns away; you run faster" },
   { key: "reload", label: "Reload", hint: "Starts by itself when the gun is empty" },
+  { key: "zoom", label: "Change zoom", hint: "While you aim with a scope that has two. The wheel does it too, unless it has other work" },
   { key: "inspect", label: "Inspect gun", hint: "Look at it from all sides; you can shoot at any time" },
   { key: "reset", label: "Reset targets", hint: "All targets stand again with full health. In a challenge: start over" },
 ];

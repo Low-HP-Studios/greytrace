@@ -42,7 +42,7 @@ test("pad settings: a save from before controllers gets the start values, and no
   const old = plain(freshSave());
   delete old.settings.pad;
   delete old.settings.touch;
-  old.settings.crouchMode = "toggle";
+  old.settings.secondKeys.jump = "WheelDown";
   old.settings.sensitivity.look = 0.71;
   const read = parsePersistedSettings({ ...SETTINGS_VERSIONS, padVersion: undefined, touchVersion: undefined, ...old });
   assert.deepEqual(plain(read.settings.pad), plain(DEFAULT_PAD_SETTINGS));

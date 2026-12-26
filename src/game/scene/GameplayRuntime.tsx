@@ -54,6 +54,7 @@ import type {
   TargetColor,
   WeaponAlignmentOffset,
 } from "../types";
+import type { ActionKeys } from "../settings/bindings";
 import { resolveLocalPlanarVector } from "../movement";
 import type { MovementActionKind } from "../PlayerController";
 import { type Felt, feel } from "../feel/feel";
@@ -262,8 +263,7 @@ type GameplayRuntimeProps = {
   presentation: ScenePresentation;
   gameplayInputEnabled: boolean;
   sensitivity: GameSettings["sensitivity"];
-  keybinds: GameSettings["keybinds"];
-  crouchMode: GameSettings["crouchMode"];
+  keys: ActionKeys;
   characterMotion: GameSettings["characterMotion"];
   missRing: boolean;
   fov: number;
@@ -428,8 +428,7 @@ export const GameplayRuntime = forwardRef<
   presentation,
   gameplayInputEnabled,
   sensitivity,
-  keybinds,
-  crouchMode,
+  keys,
   characterMotion,
   missRing,
   fov,
@@ -1169,8 +1168,7 @@ export const GameplayRuntime = forwardRef<
     spawnYaw,
     spawnPitch,
     sensitivity,
-    keybinds,
-    crouchMode,
+    keys,
     fov,
     inputEnabled: presentation.inputEnabled,
     gameplayInputEnabled,
@@ -1555,7 +1553,7 @@ export const GameplayRuntime = forwardRef<
 
     const crouchKeyStillHeld = controller.isCrouchKeyHeld();
     const suppressCrouchExit =
-      crouchExited && crouchKeyStillHeld && crouchMode === "hold";
+      crouchExited && crouchKeyStillHeld;
     if (!slideMotionActive && (crouchEntered || crouchExited) && !suppressCrouchExit) {
       const requestedState: Exclude<CrouchTransitionState, "idle"> =
         crouchEntered ? "enter" : "exit";

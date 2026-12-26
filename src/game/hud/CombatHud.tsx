@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo } from "react";
 import { isCardPhase, useRun } from "../challenges/run-store";
 import type { ControlBindings, CrosshairSettings, HudOverlayToggles } from "../types";
+import type { ActionKeys } from "../settings/bindings";
 import type { WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight, isScope } from "../weapons/sight-choice";
 import type { CombatHudState } from "./combat-hud-state";
@@ -17,7 +18,9 @@ type CombatHudProps = {
   state: CombatHudState;
   crosshair: CrosshairSettings;
   panels: HudOverlayToggles;
+  /** The first key of each action, for the caps, and all of them. */
   keybinds: ControlBindings;
+  keys: ActionKeys;
   loadout: WeaponLoadout;
   /** In a range, also behind the pause menu. */
   visible: boolean;
@@ -36,6 +39,7 @@ export function CombatHud({
   crosshair,
   panels,
   keybinds,
+  keys,
   loadout,
   visible,
   paused,
@@ -57,9 +61,9 @@ export function CombatHud({
   // Beside the open rack the caps show the keys that work there.
   const gunKeys = useMemo(() => {
     if (!pickingGuns) return keybinds;
-    const { primary, sidearm } = getSlotKeys(keybinds);
-    return { ...keybinds, equipRifle: primary, equipSniper: sidearm };
-  }, [keybinds, pickingGuns]);
+    const { primary, sidearm } = getSlotKeys(keys);
+    return { ...keybinds, equipRifle: primary[0], equipSniper: sidearm[0] };
+  }, [keybinds, keys, pickingGuns]);
 
   return (
     <>

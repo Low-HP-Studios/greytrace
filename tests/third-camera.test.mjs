@@ -9,7 +9,9 @@ const { ThirdCamera, createThirdView, cameraRoomFor } = await loadModule("/src/g
 const { createPeekRoom, createPeekView, eyeRoomFor, findPeekRoom } = await loadModule("/src/game/scene/runtime/peek-room.ts");
 const { play } = await loadModule("/src/sim/movement/lab-run.ts");
 const { MovementDriver } = await loadModule("/src/game/movement-driver.ts");
-const { DEFAULT_CONTROL_BINDINGS } = await loadModule("/src/game/types.ts");
+const { getActionKeys } = await loadModule("/src/game/settings/bindings.ts");
+const { DEFAULT_CONTROL_BINDINGS, DEFAULT_SECOND_KEYS } = await loadModule("/src/game/types.ts");
+const KEYS = getActionKeys({ keybinds: DEFAULT_CONTROL_BINDINGS, secondKeys: DEFAULT_SECOND_KEYS });
 const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
 const { isFree } = await loadModule("/src/sim/movement/world.ts");
 const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
@@ -82,7 +84,7 @@ function drop({ map, world, at: [x, y, z, yawDeg], keys, jumpAt, pitch = 0, hz, 
   let now = 50_000;
   driver.place(x, y, z, yaw, false);
   driver.advance(now, yaw);
-  const key = (code, down) => driver.key(code, down, DEFAULT_CONTROL_BINDINGS, now, now);
+  const key = (code, down) => driver.key(code, down, KEYS, {}, now, now);
   for (const code of keys) key(code, true);
   const camera = new ThirdCamera();
   const view = createThirdView();

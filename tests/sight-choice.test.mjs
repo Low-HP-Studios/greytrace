@@ -95,7 +95,7 @@ describe("the sight in the loadout", () => {
 describe("the sight in the rack", () => {
   test("its key is no other key of the rack, also when the player has a gun on it", () => {
     assert.ok(!GUN_BY_KEY.has(SIGHT_KEY) && SIGHT_KEY !== UNDO_KEY && SIGHT_KEY !== RACK_KEY);
-    assert.deepEqual(getSlotKeys({ equipRifle: SIGHT_KEY, equipSniper: "Digit2" }), { primary: "Digit1", sidearm: "Digit2" });
+    assert.deepEqual(getSlotKeys({ equipRifle: [SIGHT_KEY], equipSniper: ["Digit2"] }), { primary: ["Digit1"], sidearm: ["Digit2"] });
   });
 
   test("undo takes sights and guns back in turn", () => {

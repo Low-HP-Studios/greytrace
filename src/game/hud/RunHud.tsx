@@ -14,7 +14,7 @@ import { COUNT_BEAT_MS, COUNT_BEATS } from "../challenges/count";
 import { runKeys, type RunResult, type RunState, runTally, useRun } from "../challenges/run-store";
 import { ScoreBars } from "../challenges/ScoreBars";
 import { gameNow } from "../game-clock";
-import type { ControlBindings } from "../types";
+import type { ActionKeys } from "../settings/bindings";
 import { getWeapon } from "../weapons/catalog";
 import { KeyPrint } from "./KeyPrint";
 import { PadHints } from "./PadPrint";
@@ -51,8 +51,8 @@ function write(element: HTMLElement | null, text: string) {
   if (element && element.textContent !== text) element.textContent = text;
 }
 
-export function RunHud({ keybinds, hidden, onMenu }: {
-  keybinds: ControlBindings;
+export function RunHud({ keys, hidden, onMenu }: {
+  keys: ActionKeys;
   hidden: boolean;
   /** To the main menu. With the mouse the way there is the pause menu. */
   onMenu: () => void;
@@ -63,8 +63,8 @@ export function RunHud({ keybinds, hidden, onMenu }: {
     <div className="run-hud">
       {run.phase === "countdown" ? <RunCount key={run.count} run={run} /> : null}
       {run.phase === "running" || run.phase === "settling" ? <RunBar key={run.count} startedAt={run.startedAt ?? 0} /> : null}
-      {run.phase === "result" && run.result ? <ResultCard run={run} result={run.result} keybinds={keybinds} onMenu={onMenu} /> : null}
-      {run.phase === "stopped" ? <StoppedCard run={run} keybinds={keybinds} onMenu={onMenu} /> : null}
+      {run.phase === "result" && run.result ? <ResultCard run={run} result={run.result} keys={keys} onMenu={onMenu} /> : null}
+      {run.phase === "stopped" ? <StoppedCard run={run} keys={keys} onMenu={onMenu} /> : null}
     </div>
   );
 }
@@ -119,9 +119,9 @@ function describeHands({ device, help }: RunResult): string | null {
   return `${DEVICE_NAMES[device]}, ${strength}`;
 }
 
-type CardProps = { run: RunState; keybinds: ControlBindings; onMenu: () => void };
+type CardProps = { run: RunState; keys: ActionKeys; onMenu: () => void };
 
-function ResultCard({ run: { challenge: id, gun }, result, keybinds, onMenu }: CardProps & { result: RunResult }) {
+function ResultCard({ run: { challenge: id, gun }, result, keys, onMenu }: CardProps & { result: RunResult }) {
   if (!id || !gun) return null;
   const { score, kills, shots, hits, heads, bestBefore, last, advice, notSaved } = result;
   const best = Math.max(score, bestBefore ?? 0);
@@ -156,7 +156,7 @@ function ResultCard({ run: { challenge: id, gun }, result, keybinds, onMenu }: C
           </div>
         )}
       </div>
-      <CardWays keybinds={keybinds} onMenu={onMenu} />
+      <CardWays keys={keys} onMenu={onMenu} />
     </div>
   );
 }
@@ -184,7 +184,7 @@ function Fact({ name, value }: { name: string; value: string }) {
   return <div><span>{name}</span><b>{value}</b></div>;
 }
 
-function StoppedCard({ run: { challenge: id, gun }, keybinds, onMenu }: CardProps) {
+function StoppedCard({ run: { challenge: id, gun }, keys, onMenu }: CardProps) {
   if (!id || !gun) return null;
   return (
     <div className="run-result" role="status">
@@ -196,14 +196,14 @@ function StoppedCard({ run: { challenge: id, gun }, keybinds, onMenu }: CardProp
         <h2 className="gt-display">Run stopped</h2>
         <p>You left the line. Stay within a few steps of where you start.</p>
       </div>
-      <CardWays keybinds={keybinds} onMenu={onMenu} />
+      <CardWays keys={keys} onMenu={onMenu} />
     </div>
   );
 }
 
 /** Where one goes from the card: keys with the mouse, whose hand is on the gun, buttons for everybody else. */
-function CardWays({ keybinds, onMenu }: { keybinds: ControlBindings; onMenu: () => void }) {
-  return useDevice() === "mouse" ? <RunKeys keybinds={keybinds} /> : <CardButtons onMenu={onMenu} />;
+function CardWays({ keys, onMenu }: { keys: ActionKeys; onMenu: () => void }) {
+  return useDevice() === "mouse" ? <RunKeys keys={keys} /> : <CardButtons onMenu={onMenu} />;
 }
 
 /** The first press after the last shot was meant for the gun. */
@@ -241,9 +241,9 @@ function CardButtons({ onMenu }: { onMenu: () => void }) {
   );
 }
 
-function RunKeys({ keybinds: { reset, reload } }: { keybinds: ControlBindings }) {
+function RunKeys({ keys: { reset, reload } }: { keys: ActionKeys }) {
   // On the reload key it would only reload (PlayerController.ts), and B and H do the other things of this row.
-  const again = ["", reload, "KeyB", "KeyH"].includes(reset) ? null : reset;
+  const again = reset.find((code) => !reload.includes(code) && code !== "KeyB" && code !== "KeyH");
   return (
     <div className="run-keys">
       {again ? <Key code={again} text="Again" /> : <span>Restart: Esc menu</span>}

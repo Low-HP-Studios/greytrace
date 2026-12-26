@@ -38,6 +38,11 @@ const KEY_NAMES: Record<string, string> = {
   Period: ".",
   Slash: "/",
   CapsLock: "Caps",
+  WheelUp: "Wheel up",
+  WheelDown: "Wheel down",
+  MouseMiddle: "Mouse 3",
+  MouseBack: "Mouse 4",
+  MouseForward: "Mouse 5",
 };
 
 export function formatKeyCode(code: string) {
