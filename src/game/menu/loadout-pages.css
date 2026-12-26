@@ -616,7 +616,7 @@
 }
 
 /* All three columns at 640 px. Narrower still, the menu scrolls sideways. */
-@media (max-width: 730px) {
+@media (max-width: 740px) {
   .gt-pages {
     --left: 11.5rem;
     --right: 13rem;

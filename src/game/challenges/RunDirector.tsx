@@ -108,7 +108,8 @@ export function RunDirector({ kept, runtimeRef, store, loadout }: {
       course.phase = run.phase;
       course.count = run.count;
       // An old message is about what was before, and a card would stand on it.
-      if (run.phase === "countdown" || isRunCardUp()) dropPlaygroundToast();
+      // At Go one from the count would jump down just as the first target comes.
+      if (run.phase === "countdown" || run.phase === "running" || isRunCardUp()) dropPlaygroundToast();
       switch (run.phase) {
         case "idle":
           store.setCast(null, "all");

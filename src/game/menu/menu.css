@@ -1128,7 +1128,7 @@ html {
 }
 
 /* Down to 640 px all of the top bar is there, and the pages fit under it. */
-@media (max-width: 730px) {
+@media (max-width: 740px) {
   .gt-brand-build {
     display: none;
   }
@@ -1150,7 +1150,7 @@ html {
 }
 
 /* The Play button is in the first view of a window of 640x480 too. */
-@media (max-width: 730px) and (max-height: 610px) {
+@media (max-width: 740px) and (max-height: 610px) {
   .gt-home {
     gap: 1.2rem;
   }
