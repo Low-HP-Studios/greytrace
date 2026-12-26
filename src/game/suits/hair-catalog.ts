@@ -72,7 +72,7 @@ export const HAIR_HEADS: Record<"m" | "f", HairHead> = {
 };
 
 /** The hair a new player gets with each body, until he picks some himself. */
-export const FIRST_HAIR: Readonly<Record<"m" | "f", HairId>> = { m: "crop", f: "bob" };
+export const FIRST_HAIR: Readonly<Record<"m" | "f", HairId>> = { m: "crop", f: "layers" };
 
 export function getHairStyle(id: HairId): HairStyle {
   return HAIR_STYLES.find((style) => style.id === id) ?? HAIR_STYLES[0];

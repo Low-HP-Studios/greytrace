@@ -268,7 +268,7 @@ def layers(head, rng):
     locks = Locks()
     locks.over_ears = True
     size = head.scale
-    part, crown, opening = -0.24, 0.40, 51.0
+    part, crown, opening = -0.24, 0.40, 47.5
 
     def lerp(a, b, t):
         return a + (b - a) * t
@@ -293,7 +293,8 @@ def layers(head, rng):
         middles.append(at)
         at += rng.uniform(8, 15)
     middles = np.array(middles)
-    longer = rng.uniform(-0.009, 0.006, len(middles))
+    longer = rng.uniform(-0.009, 0.010, len(middles))
+    fuller = rng.uniform(-0.0045, 0.0045, len(middles))
     turned = rng.uniform(-0.006, 0.004, len(middles))
     waves = rng.uniform(0, 6.28, 4)
 
@@ -319,7 +320,7 @@ def layers(head, rng):
         end = -(0.113 + 0.005 * ease(turn, 60, 110)) * size + longer[strand] + rng.uniform(-0.004, 0.004, count)
         if layer == 2:
             # Layers: about half of the outer locks end higher.
-            up = rng.uniform(0.006, 0.034, count) + 0.026 * ease(turn, 74, 56)
+            up = rng.uniform(0.010, 0.046, count) + 0.026 * ease(turn, 74, 56)
             end = end + np.where(rng.random(count) < 0.55, up, 0) * size
         elif layer == 3:
             # Loose ones along the face, which break its edge: from the cheekbone to the jaw.
@@ -335,7 +336,7 @@ def layers(head, rng):
         goal = toward(np.radians(side * turn), np.radians(np.full(count, 2.0)))
         angle = np.arccos(np.clip((roots * goal).sum(1), -1, 1))[:, None]
         d = (np.sin((1 - over) * angle)[..., None] * roots[:, None] + np.sin(over * angle)[..., None] * goal[:, None]) / np.sin(angle)[..., None]
-        arch = np.sin(np.pi * over**0.8) * (0.02 + 0.20 * front)
+        arch = np.sin(np.pi * over**0.8) * (0.02 + (0.17 - 0.055 * side[:, None]) * front)
         d = unit(d + np.array([0, 0.25, 1.0]) * arch[..., None])
         way = np.arctan2(d[..., 0], -d[..., 1])
         height = height_of(d)
@@ -356,13 +357,13 @@ def layers(head, rng):
         fall = ease(z, 0, -0.085 * size)
         phase = 2.2 * np.sin(np.radians(side * turn) * 2 + waves[0])[:, None] + rng.normal(0, 0.45, (count, 1))
         wave = np.sin(z / (0.080 * size) * 2 * np.pi + phase) * ease(z, 0.02, -0.07)
-        gather = 0.55 * ease(z, -0.03 * size, end[:, None])
+        gather = (0.42 - 0.12 * front) * ease(z, -0.03 * size, end[:, None])
         to = np.degrees(way[:, -1:]) * 0 + (side * turn)[:, None]
-        to = to + (middles[strand][:, None] - to) * gather - side[:, None] * front * 11 * fall + 4.6 * wave
+        to = to + (middles[strand][:, None] - to) * gather - side[:, None] * front * 11 * fall + 6.0 * wave
         r = flat[:, -1:] + 0.002 * ease(z, 0, -0.03 * size) - (0.021 + 0.003 * front - turned[strand][:, None]) * ease(z, -0.030 * size, -0.122 * size)
-        r = r + 0.0036 * np.sin(z / (0.080 * size) * 2 * np.pi + phase + 1.3) * fall
+        r = r + fuller[strand][:, None] * fall + 0.0045 * np.sin(z / (0.080 * size) * 2 * np.pi + phase + 1.3) * fall
         # The last two centimetres turn in, each lock by its own amount.
-        r = r - ease(z, end[:, None] + 0.024, end[:, None]) * rng.uniform(-0.002, 0.012, (count, 1))
+        r = r - ease(z, end[:, None] + 0.024, end[:, None]) * rng.uniform(-0.004, 0.012, (count, 1))
         beside = np.stack([np.sin(np.radians(to)) * r, -np.cos(np.radians(to)) * r, z], -1)
         place = np.where((s > 0.52)[..., None], beside, place)
 
@@ -383,6 +384,10 @@ def layers(head, rng):
         out = unit(d * np.array([1, 1, 0.25]) * ease(-d[..., 2:], -0.3, 0.2) + d * (1 - ease(-d[..., 2:], -0.3, 0.2)))
         width = broad * size * rng.uniform(0.65, 1.25, count)
         face = square(path, out, rng.normal(0, 0.16, count))
+        # What would come nearer to the eyes and the mouth than this is left out.
+        side_way = np.degrees(width[:, None] / 2 / np.linalg.norm(path[..., :2], axis=2))
+        free = ~((turn_of(d) - side_way * 0.8 < 33) & (height_of(d) < 15) & (height_of(d) > -46)).any(1)
+        path, face, width = path[free], face[free], width[free]
         locks.add(head.middle + path, face, leaf(rows, width, root=0.70, power=2.7, end=0.04), 0.30 + 0.70 * min(layer, 2) / 2, arch=0.34, soft=0.38)
     return locks
 

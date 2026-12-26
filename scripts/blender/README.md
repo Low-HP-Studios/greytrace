@@ -26,7 +26,7 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `make_finish_data.py` | guns (finishes) | Makes what the weapon finishes need from the generated guns and optics: an edge distance map per model and `zones.json`, in `public/assets/weapons/finishes/`. The GLBs are not changed. Run it again after a gun or optic is rebuilt (`--gun arc,wren` for some of them). |
 | `make_anims.py` | animations | Builds the procedural animation set (40 clips: rifle, pistol upper-body, unarmed, crouch, movement actions) for one body and exports `gt_<m\|f>_anims_<body>.glb`: armature only, one glTF animation per clip. Optional EEVEE contact sheets. See "Animations". |
 | `make_outfits.py` | outfits | Makes the player's outfits (Watch, Marshal, Marram, Squall) for both bodies: clothes and hat in one GLB per body, and one normal picture per outfit. Terminal only. See "Outfits". |
-| `make_hair.py` | hair | Makes the player's hair (Crop, Swept, Curls, Bob, Knot) for both bodies, one GLB each. Terminal only. See "Hair". |
+| `make_hair.py` | hair | Makes the player's hair (Crop, Swept, Curls, Bob, Layers, Knot) for both bodies, one GLB each. Terminal only. See "Hair". |
 | `smoke_test.py` | — | Builds both MPFB bases, exports them, re-imports the GLBs and checks bones, materials, height, influences and budgets. |
 | `gt_blender.py` | — | Shared helpers; keep it next to the other scripts. |
 
@@ -228,8 +228,8 @@ second number round for its own materials; a material made by hand must not.
 
 ## Hair
 
-`make_hair.py` makes the player's five haircuts with locks, for both bodies:
-`gt_<m|f>_hair_<crop|swept|curls|bob|knot>.glb` in `public/assets/models/character/hair/`. Shaved
+`make_hair.py` makes the player's six haircuts with locks, for both bodies:
+`gt_<m|f>_hair_<crop|swept|curls|bob|layers|knot>.glb` in `public/assets/models/character/hair/`. Shaved
 and Buzz need no file: the scalp and its stubble are painted by `src/game/suits/hair-shader.ts`.
 
 ```bash
@@ -249,11 +249,18 @@ to be sorted.
 - `hair/head.py` measures the head from one point inside it, `middle`: the skull without its ears as
   a table by turn and height, and the hairline (`TURNS`, `LINE`). The painted scalp goes by the same
   hairline: `hair-catalog.ts` has the same numbers, and the test compares them.
-- `hair/styles.py` has the five styles: where locks start, which way they lie, how far off the head
+- `hair/styles.py` has the six styles: where locks start, which way they lie, how far off the head
   and how wide. `grow` takes one from its root along the way, `cut` ends it at a height. No lock may
   lie on the face; keep the roots along the hairline even (`edge`), or it looks like a wig.
+- Layers lies over the ears (`Locks.over_ears`): `Head.whole` is the head with them, and `free_ears`
+  leaves it alone. It is worked out as one shape: over the head from the part to the place where a lock
+  falls (`goal`), then down round the head (`girth` is how far out, `middles` are the strands the ends
+  gather in). Its lower edge is where neck, collar and a stock at the cheek still leave room; the
+  strands in front may come to 30 degrees beside the face, the other styles stay behind 50.
 - `hair/press.py` works out how flat each point has to lie under each hat, and checks with a ray
-  that none is outside after it. If a hat and hair disagree, the hair gives way.
+  that none is outside after it. If a hat and hair disagree, the hair gives way. With `over_ears` the
+  hair stays outside of the ears where the hat leaves room, and only what hangs behind them goes into
+  the skin under a neck cloth or a hood.
 
 At each point, besides its place and normal: `TEXCOORD_0` metres across (in units of 2 cm, moved by a
 random number) and along (10 cm); `COLOR_0` the layer (0 inner to 127 outer, 255 the tie of the knot), a random number of the
