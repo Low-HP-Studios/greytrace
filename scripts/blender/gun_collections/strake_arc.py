@@ -47,7 +47,7 @@ def along(path, width, x0, x1, lean):
         n = ((a[1] - b[1]) / d, (b[0] - a[0]) / d)                               # to the front of the magazine
         n = n if n[0] > 0 else (-n[0], -n[1])
         half = width / 2
-        rings.append([(x, u + n[0] * o, v + n[1] * o) for x, o in ((x0, half), (x1 - 1.0, half), (x1, half - 1.7), (x1 - lean, -half + 0.5), (x1 - lean - 0.5, -half), (x0, -half))])
+        rings.append([(x, u + n[0] * o, v + n[1] * o) for x, o in ((x0, half), (x1 - 1.4, half), (x1, half - 1.5), (x1 - lean, -half + 0.5), (x1 - lean - 0.5, -half), (x0, -half))])
     return skin(rings, ["plank_edge", "plank_edge", "plank", "plank_low", "liner", None], "plank_edge", "plank_edge")
 
 
