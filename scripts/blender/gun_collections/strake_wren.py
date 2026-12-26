@@ -14,8 +14,6 @@ LIMITS = {
     ],
     "part_bolt": 1.15,
     "part_mag": 0.85,
-    # The front of the bright collar lies in the end of the barrel and flickers a little, seen from in front only. 135 to 135.2 mends it with the next bake.
-    "same_place": 55,
 }
 
 
@@ -67,7 +65,7 @@ def build():
     # -- frame: one plate under the slide, and a bright collar round the end of the barrel.
     both_sides(B, plank([(69, 13.8, -1.6, 12.8, -9.4), (108, 13.8, -1.6, 12.8, -8.6), (127, 13.2, -1.6, 12.4, -6.4)], t=2.8, lip=0.8, foot=0.5, rake=(-0.6, -0.7)))
     both_sides(B, liner([(69, 13.8, -9.2, 12.6, -15.4), (112, 13.6, -8.4, 12.6, -15.0)], t=1.2, out=0, back=1.4, rake=(-0.4, -0.4)))
-    g.add(B, lathe("u", 0, 13, [(128, 6.9), (128.6, 7.2), (134.6, 7.2), (135, 6.8), (135, 4.5), (133, 4.5)], 20, "plank_edge"))
+    g.add(B, lathe("u", 0, 13, [(128, 6.9), (128.6, 7.2), (134.8, 7.2), (135.2, 6.8), (135.2, 4.5), (133, 4.5)], 20, "plank_edge"))
     # The floor of the magazine wears the same plate.
     both_sides("part_mag", plank([(-69.5, 14.2, -105.0, 13.4, -110.4), (-20.5, 14.2, -105.0, 13.4, -110.4)], t=1.6, lip=0.8, foot=0.4, rake=(0.15, -0.3)))
     return g

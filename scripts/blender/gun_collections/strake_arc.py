@@ -134,9 +134,9 @@ def build():
     for u in (-306, -268, -230):
         two(B, prism([(u, 14), (u + 3.6, 14), (u + 3.6, -72), (u, -72)], W - 0.4, 16.8, "liner", c0=0, c1=0.6))
     for u in (-88, -40, 8, 56, 100):
-        two(B, prism(rect(u, u + 3.4, -19.6, 13.4), W - 0.4, 16.6, "liner", c0=0, c1=0.6))
+        two(B, prism(rect(u, u + 3.4, -19.6, 13.4), W - 0.4, 16.4, "liner", c0=0, c1=0.6))
     # The port has a frame of its own.
-    frame = boolean(prism(rect(-189.5, -110.5, -9.2, 12.9, c=2.5), 11, 18.0, "gunmetal", c0=0, c1=1.2), [prism(rect(-182, -118, -6, 12, c=2), 0, 40, "inside")])
+    frame = boolean(prism(rect(-189.5, -110.5, -9.2, 12.9, c=2.5), 11, 18.0, "gunmetal", c0=0, c1=1.2), [prism(rect(-181.7, -118.3, -5.7, 11.7, c=2), 0, 40, "inside")])
     g.add(B, frame.mirror_x())
 
     # -- the lit line: in the groove under the sheer, from the magazine to the nose.
@@ -174,7 +174,7 @@ def build():
     # -- muzzle: the old box in three courses, each standing over the next. Same length and bore.
     octagon = lambda k: [(a * k, b * k) for a, b in ((13, 8), (13, -8), (8, -12.5), (-8, -12.5), (-13, -8), (-13, 8), (-8, 12.5), (8, 12.5))]
     bore = [lathe("u", 0, 0, [(356, 5.2), (400, 5.2)], 14, "cavity")]
-    g.add(B, boolean(loft([(345, octagon(0.80)), (395.2, octagon(0.80))], "core"), bore))
+    g.add(B, boolean(loft([(345, octagon(0.80)), (394.3, octagon(0.80))], "core"), bore))
     for a in (344.0, 362.0, 380.0):
         slots = [prism(slant(rect(a + 4.2, a + 9.4, -5.4, 5.4, c=1.2), -0.45, 0), 10.6, 20, "core")]
         g.add(B, boolean(loft([(a, octagon(0.86)), (a + 1.0, octagon(0.94)), (a + 13.0, octagon(1.065))], "gunmetal"), [*bore, *slots, slots[0].mirror_x()]))

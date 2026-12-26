@@ -30,12 +30,13 @@ RINGS = (566, 574)
 
 def shoulder(stations, rake=(0.0, 0.0), back=False, bright=False):
     """A plate that lies over the shoulder of an octagon, on the left: its upper half looks up at whoever holds the gun.
+    At the knee the lower half comes out from under it with a bright edge of its own.
     stations: (u, x and v of the top edge, x and v of the knee, x and v of the foot)."""
     def section(xt, vt, xm, vm, xb, vb):
         crease = vm * 0.3 + vb * 0.7
-        return [(xt - 2, vt), (xt, vt), (xt + 1.5, vt - 1.5), (xm, vm), (xm - 0.1, crease), (xm - 0.9, crease - 0.25), (xb, vb + 0.6), (xb - 0.6, vb), (xb - 1.6, vb), (xm - 2.2, vm - 0.9)]
+        return [(xt - 2, vt), (xt, vt), (xt + 1.5, vt - 1.5), (xm, vm), (xm - 0.9, vm - 0.45), (xm - 0.05, vm - 1.6), (xm - 0.1, crease), (xm - 0.9, crease - 0.25), (xb, vb + 0.6), (xb - 0.6, vb), (xb - 1.6, vb), (xm - 2.2, vm - 0.9)]
     inner = "core" if back else None
-    mats = ["plank_edge", "plank_edge", "plank", "plank", "liner", "plank_low", "liner", "liner", inner, inner]
+    mats = ["plank_edge", "plank_edge", "plank", "liner", "plank_edge", "plank", "liner", "plank_low", "liner", "liner", inner, inner]
     return skin(raked(stations, section, rake), [m and "plank_edge" for m in mats] if bright else mats, "plank_edge", "plank_edge")
 
 

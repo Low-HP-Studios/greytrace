@@ -104,13 +104,15 @@ def build():
     g.add(B, skin([[(x, u, v) for x, v in ridge] for u in (279, 569)], ["plank_edge", "plank_edge", "gunmetal", "plank_edge", "plank_edge", "liner"], "gunmetal"))
     walls = [(22.6, 18.0), (26.4, 13.6), (26.4, -11.0), (11.8, -26.0)]            # the dark wall behind the lower plates
     two(B, folded([(278, walls), (570, walls)], ["liner"] * 3, t=1.2, back="inside"))
-    # Shoulder: a fixed piece at each end, and a long one in the middle that opens.
-    top = [(11.8, 29.6), (13.4, 28.4), (22.4, 19.4), (21.6, 18.9), (27.6, 13.4)]
+    # Shoulder: a fixed piece at each end, and a long one in the middle that opens. Two courses with a bright edge between
+    # them: from the hip this is most of the gun, and as one face it looked plainer than all the others. The edges lie flat, or they fade into the plate (SHARP_DEG).
+    top = [(11.6, 28.7), (13.2, 28.6), (17.1, 24.7), (16.9, 23.3), (18.6, 23.2), (22.4, 19.4), (21.6, 18.9), (27.6, 13.4)]
+    two_rows = ["plank_edge", "plank", "liner", "plank_edge", "plank", "liner", "plank_low"]
     low = ["plank_edge", "plank", "liner", "plank_low"]
-    two(B, folded([(281, top), (326, top)], low, rake=(0, -0.5)))
-    two(B, folded([(518, top), (567, top)], low, rake=(-0.5, 0)))
+    two(B, folded([(281, top), (326, top)], two_rows, rake=(0, -0.5), back="core"))
+    two(B, folded([(518, top), (567, top)], two_rows, rake=(-0.5, 0), back="core"))
     for side in "lr":
-        s = folded([(327.6, top), (516.4, top)], low, rake=(-0.5, -0.5), back="core")
+        s = folded([(327.6, top), (516.4, top)], two_rows, rake=(-0.5, -0.5), back="core")
         g.add(f"skin_plate_2{side}", s if side == "l" else s.mirror_x())
         g.pivot(f"skin_plate_2{side}", 11.8 if side == "l" else -11.8, 422, 28.6)
     # Behind it a wall that is lit once it is open.
