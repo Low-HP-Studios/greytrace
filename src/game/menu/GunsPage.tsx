@@ -55,7 +55,7 @@ function getFacts(id: WeaponId) {
   const facts = [
     { name: "Best range", value: `${weapon.bestRange[0]} to ${weapon.bestRange[1]} m` },
     { name: "Hits to kill", value: head === null ? `${body} up close` : `${body} body, ${head} head` },
-    { name: weapon.pellets ? `Damage a pellet, ${weapon.pellets.length} pellets` : "Damage", value: damageText(weapon, 0) },
+    { name: weapon.pellets ? `Damage per pellet, ${weapon.pellets.length} pellets` : "Damage", value: damageText(weapon, 0) },
   ];
   if (Number.isFinite(far)) facts.push({ name: `Past ${far} m`, value: damageText(weapon, far + 1) });
   return [...facts, { name: "Rounds", value: `${weapon.magazine}` }];
