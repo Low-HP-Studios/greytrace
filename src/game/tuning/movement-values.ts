@@ -108,6 +108,7 @@ const BOOST_ROOM = MOVE.boostOver - MOVE.boost;
 const RISE_PER_M = MOVE.overRisePerM / MOVE.overRiseBase;
 const CLIMB_END = MOVE.climbTo / MOVE.climbFrom;
 const TURN_FULL = MOVE.airTurnFullS / MOVE.airTurnS;
+const WHEEL_FULL = MOVE.wheelTurnFullS / MOVE.wheelTurnS;
 const KICK_LATE_S = MOVE.kickEndS - MOVE.beatS;
 
 export const MOVEMENT_TAB: TuningTab = {
@@ -359,7 +360,27 @@ export const MOVEMENT_TAB: TuningTab = {
           },
         },
         one("airTurnCost", 100, {
-          name: "It costs", hint: "Speed lost for a quarter turn. It never adds any.", ...PERCENT, min: 0, max: 50,
+          name: "It costs", hint: "Speed lost for a quarter turn, by key or wheel. It never adds any.", ...PERCENT, min: 0, max: 50,
+        }),
+        one("wheelTurn", 100, {
+          name: "Wheel turns you", hint: "Forward on the wheel: how far the first notch of a jump turns you toward your keys. 0: not at all.",
+          ...PERCENT, min: 0, max: 100,
+        }),
+        one("wheelTurnNext", 100, {
+          name: "Every next notch", hint: "How strong it is, of the one before. Lower: many notches do less.",
+          ...PERCENT, min: 0, max: 100,
+        }),
+        {
+          key: "move2.wheelTurnS", name: "The wheel works for", hint: "After leaving the ground. In full for the first half, then less and less.",
+          unit: "ms", min: 100, max: 800, step: 20, code: inCode("wheelTurnS", "wheelTurnFullS"),
+          get: () => live.wheelTurnS * 1000,
+          set: (value) => {
+            live.wheelTurnS = value / 1000;
+            live.wheelTurnFullS = live.wheelTurnS * WHEEL_FULL;
+          },
+        },
+        one("wheelHoldS", 1000, {
+          name: "A notch holds forward for", hint: "On foot too: scroll on and you keep going.", unit: "ms", min: 10, max: 200, step: 5,
         }),
         one("airFloor", 1, {
           name: "Drift of a standing jump", hint: "The speed you can reach in the air after a jump from a stand.",
