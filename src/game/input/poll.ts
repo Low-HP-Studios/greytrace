@@ -130,7 +130,7 @@ export function attachHands(signal: AbortSignal, { pads, touches }: { pads: bool
       assist.reset();
     }
     ({ phase, overlay } = now);
-    if (isRangeFrozen(now)) feel.stop();
+    if (now.phase === "menu" || isRangeFrozen(now)) feel.stop();
     checkLoop();
   });
 
