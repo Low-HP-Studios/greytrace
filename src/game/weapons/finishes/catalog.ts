@@ -71,6 +71,8 @@ export type WeaponFinish = {
    * While aiming down the sights it still shows the factory steel.
    */
   paintedBarrels?: readonly WeaponId[];
+  /** Guns with a long scope, whose `optic` is painted differently: the tube is close to the eye and as large as the gun. */
+  scopes?: { guns: readonly WeaponId[]; optic: ZoneFinish };
 };
 
 /**
@@ -225,6 +227,11 @@ export const COLLECTION_FINISHES: readonly WeaponFinish[] = [
       optic: { pattern: "coat", base: "#1b6066", roughness: 0.36, metalness: 0.7, wear: 0.1 },
       // The tab on the zoom ring of the 8x scope: orange from the factory, and that means a target. Bone, as what a hand touches.
       accent: { pattern: "coat", base: "#b4af9f", roughness: 0.6, metalness: 0, wear: 0.1 },
+    },
+    // All in petrol the tube was the largest plain face of the whole collection. Dark like the core of the gun, with raked bands.
+    scopes: {
+      guns: ["pike", "kestrel"],
+      optic: { pattern: "bands", base: "#23292c", second: "#1b6066", line: "#b9c2c0", roughness: 0.4, metalness: 0.7, wear: 0.1 },
     },
   },
 ];
