@@ -273,6 +273,11 @@ def layers(head, rng):
     def lerp(a, b, t):
         return a + (b - a) * t
 
+    # Where the part begins, at the hairline.
+    ahead = np.linspace(-0.9, 0, 91)
+    on_part = np.stack([part + 0 * ahead, ahead, np.sqrt(1 - part**2 - ahead**2)], 1)
+    first = ahead[np.argmax(head.above_line(on_part) > 2.0)]
+
     # How far off the skin the outside of the hair is all round at the height of the ears, which are under it.
     round_ = np.radians(np.arange(-180, 181, 3))
     heights = np.radians([4, 0, -6, -12, -18, -24])
@@ -292,17 +297,17 @@ def layers(head, rng):
     turned = rng.uniform(-0.006, 0.004, len(middles))
     waves = rng.uniform(0, 6.28, 4)
 
-    for layer, (count, off, broad) in enumerate(((44, 0.004, 0.040), (74, 0.009, 0.026), (116, 0.0140, 0.0180))):
+    for layer, (count, off, broad) in enumerate(((42, 0.004, 0.040), (70, 0.009, 0.026), (108, 0.0140, 0.0180), (16, 0.0165, 0.0125))):
         side = np.where(np.arange(count) % 2, 1.0, -1.0)
         share = (np.arange(count) // 2 + rng.uniform(0.1, 0.9, count)) / (count / 2)
         # A few more in front, where one looks.
-        turn = lerp(opening, 180.0, share**1.15)
+        turn = lerp(opening, 180.0, share**1.15) if layer < 3 else lerp(opening - 4, 74, share)
 
         # Roots: along the part from the forehead to the crown, then round its end.
         t = (turn - opening) / (180 - opening)
-        y = np.interp(t, [0, 0.10, 0.72, 1], [-0.70, -0.60, crown, crown])
+        y = np.interp(t, [0, 0.10, 0.72, 1], [first, first + 0.10, crown, crown])
         q = np.interp(t, [0.72, 1], [0.0, 0.5 * np.pi])
-        gap = 0.018 + 0.022 * layer
+        gap = 0.014 + 0.014 * min(layer, 2)
         x = part + side * np.cos(q) * gap
         y = y + np.sin(q) * gap
         roots = unit(np.stack([x, y, np.sqrt(np.maximum(1 - x * x - y * y, 0.02))], 1))
@@ -314,9 +319,13 @@ def layers(head, rng):
         end = -(0.116 + 0.006 * ease(turn, 60, 110)) * size + longer[strand] + rng.uniform(-0.004, 0.004, count)
         if layer == 2:
             # Layers: about half of the outer locks end higher.
-            end = end + np.where(rng.random(count) < 0.55, rng.uniform(0.008, 0.036, count), 0)
-        elif layer == 0:
-            end = end + 0.004
+            up = rng.uniform(0.006, 0.034, count) + 0.026 * ease(turn, 74, 56)
+            end = end + np.where(rng.random(count) < 0.55, up, 0) * size
+        elif layer == 3:
+            # Loose ones along the face, which break its edge: from the cheekbone to the jaw.
+            end = -rng.uniform(0.050, 0.108, count) * size
+        else:
+            end = end + 0.004 * (layer == 0)
 
         steps = 60
         s = np.linspace(0, 1, steps)[None]
@@ -333,31 +342,33 @@ def layers(head, rng):
 
         def lie(d):
             """From the middle of the head to the lock where it lies on the head."""
-            from_part = ease(over, 0, 0.30)
+            from_part = 0.4 * (s > 0) + 0.6 * ease(over, 0, 0.30)
             top = ease(height_of(d), 5, 60)
-            return head.radius(d) + 0.0008 + (off * (0.75 + 0.35 * top) + 0.0025 * layer * top) * from_part
+            return head.radius(d) + 0.0008 + off * (0.75 + 0.30 * top) * from_part
 
         far = lie(d)
-        flat = np.interp(np.degrees(way), np.degrees(round_), girth) + off * 0.75
+        flat = np.interp(np.degrees(way), np.degrees(round_), girth) + off * 0.55
         far = far + (np.maximum(flat, far) - far) * ease(height, 34, 4)
         place = d * far[..., None]
 
         # Beside it: down from there, a little fuller at the cheeks, and in toward the neck at the end.
         z = lerp(place[:, -1:, 2], end[:, None], down)
         fall = ease(z, 0, -0.085 * size)
-        phase = 2.2 * np.sin(np.radians(side * turn) * 2 + waves[0])[:, None] + rng.normal(0, 0.35, (count, 1))
-        wave = np.sin(z / (0.088 * size) * 2 * np.pi + phase) * ease(z, 0.0, -0.05)
+        phase = 2.2 * np.sin(np.radians(side * turn) * 2 + waves[0])[:, None] + rng.normal(0, 0.45, (count, 1))
+        wave = np.sin(z / (0.080 * size) * 2 * np.pi + phase) * ease(z, 0.02, -0.07)
         gather = 0.55 * ease(z, -0.03 * size, end[:, None])
         to = np.degrees(way[:, -1:]) * 0 + (side * turn)[:, None]
-        to = to + (middles[strand][:, None] - to) * gather - side[:, None] * front * 9 * fall + 2.0 * wave
-        r = flat[:, -1:] + 0.0045 * ease(z, 0, -0.045 * size) - (0.013 + 0.006 * front - turned[strand][:, None]) * ease(z, -0.055 * size, -0.122 * size)
-        r = r + 0.0016 * np.sin(z / (0.07 * size) * 2 * np.pi + phase + 1.3) * fall
+        to = to + (middles[strand][:, None] - to) * gather - side[:, None] * front * 11 * fall + 4.6 * wave
+        r = flat[:, -1:] + 0.002 * ease(z, 0, -0.03 * size) - (0.021 + 0.003 * front - turned[strand][:, None]) * ease(z, -0.030 * size, -0.122 * size)
+        r = r + 0.0036 * np.sin(z / (0.080 * size) * 2 * np.pi + phase + 1.3) * fall
+        # The last two centimetres turn in, each lock by its own amount.
+        r = r - ease(z, end[:, None] + 0.024, end[:, None]) * rng.uniform(-0.002, 0.012, (count, 1))
         beside = np.stack([np.sin(np.radians(to)) * r, -np.cos(np.radians(to)) * r, z], -1)
         place = np.where((s > 0.52)[..., None], beside, place)
 
         # Even steps, a few more of them near the root and the end; never through the skin.
         long = np.concatenate([np.zeros((count, 1)), np.cumsum(np.linalg.norm(np.diff(place, axis=1), axis=2), 1)], 1)
-        rows = (11, 13, 14)[layer]
+        rows = (11, 13, 14, 14)[layer]
         path = np.zeros((count, rows, 3))
         for i in range(count):
             path[i] = np.stack([np.interp(np.linspace(0, long[i, -1], rows), long[i], place[i, :, axis]) for axis in range(3)], 1)
@@ -372,7 +383,7 @@ def layers(head, rng):
         out = unit(d * np.array([1, 1, 0.25]) * ease(-d[..., 2:], -0.3, 0.2) + d * (1 - ease(-d[..., 2:], -0.3, 0.2)))
         width = broad * size * rng.uniform(0.65, 1.25, count)
         face = square(path, out, rng.normal(0, 0.16, count))
-        locks.add(head.middle + path, face, leaf(rows, width, root=0.45, power=2.4), 0.30 + 0.70 * layer / 2, arch=0.34, soft=0.38)
+        locks.add(head.middle + path, face, leaf(rows, width, root=0.70, power=2.7, end=0.04), 0.30 + 0.70 * min(layer, 2) / 2, arch=0.34, soft=0.38)
     return locks
 
 
