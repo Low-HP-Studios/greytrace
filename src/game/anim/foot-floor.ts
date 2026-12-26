@@ -9,6 +9,8 @@ import { kneeBend, type Leg, thighLead } from "./human-body";
 
 /** A leg with its knee out by less than this is all but straight: where the knee is says little about its plane (metres). */
 const STRAIGHT_KNEE = 0.06;
+/** A foot put lower stretches its leg to this share of its length at most: a locked knee snaps. */
+const LONGEST_DOWN = 0.985;
 
 const _hip = new THREE.Vector3();
 const _knee = new THREE.Vector3();
@@ -40,19 +42,25 @@ export function lowestOfFoot(leg: Leg): number {
 
 /** `floorY`: in the world. */
 export function keepFootOverFloor(leg: Leg, floorY: number): void {
-  const { upper, lower, foot } = leg;
   const low = lowestOfFoot(leg);
-  if (low >= floorY) return;
+  if (low < floorY) raiseFoot(leg, floorY - low);
+}
+
+/** Puts the foot `by` metres higher on its own leg, or lower as far as the leg reaches. */
+export function raiseFoot(leg: Leg, by: number): void {
+  const { upper, lower, foot } = leg;
+  upper.bone.updateWorldMatrix(true, true);
+  foot.bone.matrixWorld.decompose(_ankle, _foot, _scale);
   _hip.setFromMatrixPosition(upper.bone.matrixWorld);
   _knee.setFromMatrixPosition(lower.bone.matrixWorld);
   _to.copy(_ankle);
-  _to.y += floorY - low;
+  _to.y += by;
   // The knee goes on out the way it is; on a straight leg the way the thigh faces.
   _was.copy(_ankle).sub(_hip).normalize();
   _out.copy(_knee).sub(_hip);
   _out.addScaledVector(_was, -_out.dot(_was));
   _now.copy(_to).sub(_hip);
-  const reach = Math.min(_now.length(), leg.length);
+  const reach = Math.min(_now.length(), by > 0 ? leg.length : Math.max(_ankle.distanceTo(_hip), leg.length * LONGEST_DOWN));
   _now.normalize();
   upper.bone.matrixWorld.decompose(_point, _sole, _scale);
   _pole.set(0, 0, 1).applyQuaternion(_sole.multiply(_turn.copy(upper.rest).invert()));

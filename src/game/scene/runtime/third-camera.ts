@@ -47,6 +47,8 @@ export type ThirdView = {
   x: number;
   y: number;
   z: number;
+  /** The camera stays over this: his feet, but in a jump the ground he left (world height). */
+  floorY: number;
   /** World height of the point the camera turns about. */
   pivotY: number;
   yaw: number;
@@ -68,7 +70,7 @@ export type ThirdView = {
 };
 
 export const createThirdView = (): ThirdView => ({
-  x: 0, y: 0, z: 0, pivotY: 0, yaw: 0, pitch: 0, arm: 0, shoulder: 0, side: 0,
+  x: 0, y: 0, z: 0, floorY: 0, pivotY: 0, yaw: 0, pitch: 0, arm: 0, shoulder: 0, side: 0,
   velocityX: 0, velocityZ: 0, wishX: 0, wishZ: 0, fallSpeed: 0, room: 0.16,
 });
 
@@ -241,7 +243,7 @@ export class ThirdCamera {
     _origin.set(x, pivotY, z);
     _camera.set(
       x + back * Math.sin(yaw) + view.shoulder * rightX,
-      Math.max(view.y + fallen + MIN_Y_ABOVE_FEET, pivotY - arm * Math.sin(pitch)),
+      Math.max(Math.min(view.floorY, view.y + fallen) + MIN_Y_ABOVE_FEET, pivotY - arm * Math.sin(pitch)),
       z + back * Math.cos(yaw) + view.shoulder * rightZ,
     );
     _way.subVectors(_camera, _origin);

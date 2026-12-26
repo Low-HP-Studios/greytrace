@@ -1099,6 +1099,7 @@ export function usePlayerController({
     const landingDip = mover.landingDip(nowMs);
     /** The eye glides over steps, the body does not. */
     const { eyeSoft } = view;
+    const { footing } = mover;
     const fppFeedbackDrop = slideFppDip + landingDip - eyeSoft;
     const peekLeftHeld =
       movementEnabled && isBindingDown(keys, bindings.peekLeft);
@@ -1193,6 +1194,7 @@ export function usePlayerController({
       frame.aimPitch = pitchRef.current;
       frame.firstPerson = showsFirstPerson(firstPersonRef.current, viewT);
       frame.eyeSoft = eyeSoft;
+      frame.bodySoft = footing.body;
       frame.moves = view;
       motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, 1 - viewT, delta);
       motion.step(cameraEnabledRef.current, delta);
@@ -1220,7 +1222,7 @@ export function usePlayerController({
     // Pivot = character shoulder area + height bias so head sits just below crosshair
     const pivotY =
       positionRef.current.y +
-      eyeSoft +
+      footing.camera +
       LOOK_AT_HEIGHT +
       crouchLookHeightOffset +
       CAMERA_HEIGHT_BIAS -
@@ -1273,7 +1275,8 @@ export function usePlayerController({
         behind.pivotY = pivotY;
         behind.yaw = currentYaw;
         behind.pitch = currentPitch;
-        behind.arm = armLen;
+        behind.arm = armLen + footing.back;
+        behind.floorY = positionRef.current.y + footing.floor;
         behind.shoulder = shoulder;
         behind.side = leanOffsetX;
         behind.velocityX = velocityRef.current.x;

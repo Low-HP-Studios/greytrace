@@ -2165,7 +2165,8 @@ export const GameplayRuntime = forwardRef<
       playerChar.position.set(
         playerPosition.x,
         playerPosition.y -
-          SLIDE_CHARACTER_DROP * proceduralSlideBlend,
+          SLIDE_CHARACTER_DROP * proceduralSlideBlend +
+          (motionPosing ? playerMotion.bodyRise : mover.footing.body * (1 - viewLerp)),
         playerPosition.z,
       );
       playerChar.rotation.y = controller.getBodyYaw() + CHARACTER_YAW_OFFSET;
@@ -2341,6 +2342,7 @@ export const GameplayRuntime = forwardRef<
       setBackRoom(backWeaponAttachRef.current, Math.max(weaponAttachFrame?.backRoom ?? 0, fpBody?.suit.backRoom ?? 0));
     }
     playerMotion.keepFeetUp();
+    playerMotion.stepFeet(mover.sim.world, clampedDelta);
 
     const switchState = weapon.getSwitchState(nowMs);
     // A pump still sounding stops as its gun leaves the hands.

@@ -1,0 +1,179 @@
+import type { MovementView } from "../sim/movement/movement-sim";
+import { MOVE } from "../sim/movement/tuning";
+import { groundAt, type MoveWorld } from "../sim/movement/world";
+
+/**
+ * How high the player stands for the view from outside. His feet take a step at
+ * once and a jump at full speed; a camera that did the same would shake on every
+ * stair, and in a jump it would show the same back as on the ground.
+ *
+ * Stairs are a ramp here: the height is the mean of the ground a little way before
+ * and behind him, so it depends on where he is and not on how fast he goes or how
+ * many frames are drawn. In the air the camera stays a bit behind him and goes back,
+ * so that the whole figure is seen.
+ *
+ * For the picture only: how he moves is not decided here.
+ */
+
+/** The ground is looked at this far before and behind him, less the further away (metres). */
+const REACH = 0.75;
+const LOOKS = 6;
+const LOOK = REACH / LOOKS;
+/** The place of a step's edge between two looks is halved this many times. */
+const HALVINGS = 6;
+/** The ground changes by no more than this for each metre on a slope; more is a step. */
+const STEEPEST = 0.6;
+/** Slower than this he has no way to go, the last one stays (m/s). */
+const LEAST_SPEED = 0.3;
+/** The way the ground is looked at turns with him in about this time (seconds). */
+const TURN_SECONDS = 0.08;
+/** What is left between two heights, as when he lands on a stair, goes in about this time (seconds). */
+const SETTLE_SECONDS = 0.09;
+
+/** The body goes with the ramp only as he walks: standing, both feet are on the ground (m/s). */
+const BODY_FROM = 0.3;
+const BODY_FULL = 1.2;
+const BODY_SECONDS = 0.1;
+/** Hips over the mean ground would leave the lower leg too short (metres). */
+const BODY_DOWN = 0.03;
+
+/** In the air the camera is at most this far under where it would be, and most of it by this height (metres). */
+const RISE_LESS = 0.24;
+const RISE_OVER = 0.4;
+/** On higher ground that goes in about this time (seconds). */
+const RISE_SECONDS = 0.16;
+/** ... and it hangs so much further back, on the line of the aim: what is under the crosshair stays there (metres). */
+const FURTHER_BACK = 1.15;
+/** Half the time it takes to go back, and to come in again (seconds). */
+const BACK_SECONDS = 0.11;
+const IN_SECONDS = 0.2;
+/** A drop off a curb is no jump (seconds). */
+const AIR_FROM_S = 0.05;
+
+/** How much of the ground up to `at` metres away counts, on one side: 0 to 0.5. */
+const counted = (at: number) => (at / REACH) * (1 - at / (2 * REACH));
+
+/** The mean height of the ground along (dx, dz) on one side of him, half of the whole. */
+function meanAhead(world: MoveWorld, x: number, z: number, y: number, dx: number, dz: number): number {
+  let sum = 0;
+  let height = y;
+  for (let i = 1; i <= LOOKS; i += 1) {
+    const from = (i - 1) * LOOK;
+    const to = i * LOOK;
+    let next = groundAt(world, x + dx * to, z + dz * to, height, MOVE.stepUp);
+    // Off an edge he does not walk down: the ground is taken to go on.
+    if (next < height - MOVE.dropDown) return sum + height * (0.5 - counted(from));
+    let edge = (from + to) / 2;
+    if (Math.abs(next - height) > STEEPEST * LOOK) {
+      let near = from;
+      let far = to;
+      for (let k = 0; k < HALVINGS; k += 1) {
+        edge = (near + far) / 2;
+        const there = groundAt(world, x + dx * edge, z + dz * edge, height, MOVE.stepUp);
+        if (Math.abs(there - height) < Math.abs(there - next)) near = edge;
+        else far = edge;
+      }
+      edge = (near + far) / 2;
+    }
+    sum += height * (counted(edge) - counted(from)) + next * (counted(to) - counted(edge));
+    height = next;
+  }
+  return sum;
+}
+
+export class Footing {
+  /** Add to the height of his feet: where the camera takes them to be, on the ground and in the air (metres). */
+  camera = 0;
+  /** The same for the drawn body, seen from outside: the ramp alone. */
+  body = 0;
+  /** The camera's arm is longer by this (metres). */
+  back = 0;
+  /** The camera's floor: add to the height of his feet (metres, at most 0). */
+  floor = 0;
+  private ramp = 0;
+  /** Left over from another height he had, added to the ramp. */
+  private rest = 0;
+  private bodyShare = 0;
+  /** How high he is over the last ground, 0 on it once he has settled. */
+  private high = 0;
+  private backSpeed = 0;
+  private groundY = 0;
+  private lastY = 0;
+  private wasGrounded = true;
+  private dirX = 0;
+  private dirZ = -1;
+  private fresh = true;
+
+  reset() {
+    this.fresh = true;
+  }
+
+  /** Once per frame, with the player where this frame shows him. */
+  step(world: MoveWorld, view: MovementView, dt: number) {
+    const { x, y, z, grounded } = view;
+    const { fresh } = this;
+    if (fresh) {
+      this.rest = this.ramp = this.high = this.back = this.backSpeed = this.bodyShare = 0;
+      this.wasGrounded = grounded;
+      this.lastY = this.groundY = y;
+    }
+    const speed = Math.hypot(view.vx, view.vz);
+    if (speed > LEAST_SPEED) this.turnTo(view.vx / speed, view.vz / speed, fresh ? 1 : 1 - Math.exp(-dt / TURN_SECONDS));
+
+    const { dirX, dirZ } = this;
+    let mean = 0;
+    if (grounded) {
+      // Between two ticks he is drawn halfway up a step: the ground there is one of its two heights.
+      const under = groundAt(world, x, z, y, MOVE.stepUp);
+      const ground = Math.abs(under - y) <= MOVE.dropDown ? under : y;
+      mean = meanAhead(world, x, z, ground, dirX, dirZ) + meanAhead(world, x, z, ground, -dirX, -dirZ) - y;
+    }
+    if (fresh) this.rest = 0;
+    // From the ground into the air or back he goes on from the height he was shown at.
+    else if (grounded !== this.wasGrounded) this.rest = this.ramp + this.rest - mean;
+    this.ramp = mean;
+    this.rest *= Math.exp(-dt / SETTLE_SECONDS);
+    const shown = this.ramp + this.rest;
+
+    if (grounded) {
+      // Up on something: he is as high over his ground as he was, and that goes.
+      if (!this.wasGrounded) this.high = Math.max(0, this.high + y - this.lastY);
+      this.high *= Math.exp(-dt / RISE_SECONDS);
+      this.groundY = y;
+    } else {
+      // On from what was left of the last jump.
+      if (this.wasGrounded) this.groundY = this.lastY - this.high;
+      this.high = Math.max(0, y - this.groundY);
+    }
+    this.camera = shown - RISE_LESS * (1 - Math.exp(-this.high / RISE_OVER));
+    this.floor = Math.min(0, shown) - this.high;
+
+    // A critically damped spring: it starts softly, however short the jump.
+    const away = !grounded && view.airS > AIR_FROM_S;
+    const rate = 1.678 / (away ? BACK_SECONDS : IN_SECONDS);
+    const off = this.back - (away ? FURTHER_BACK : 0);
+    const pull = this.backSpeed + rate * off;
+    const left = Math.exp(-rate * dt);
+    this.back = this.back - off + (off + pull * dt) * left;
+    this.backSpeed = (this.backSpeed - rate * pull * dt) * left;
+
+    const walks = Math.min(1, Math.max(0, (speed - BODY_FROM) / (BODY_FULL - BODY_FROM)));
+    this.bodyShare += (walks - this.bodyShare) * (fresh ? 1 : 1 - Math.exp(-dt / BODY_SECONDS));
+    // On flat ground nothing is taken off.
+    this.body = (shown - Math.min(BODY_DOWN, Math.abs(shown))) * this.bodyShare;
+    this.lastY = y;
+    this.wasGrounded = grounded;
+    this.fresh = false;
+  }
+
+  /** Forward and back are the same line. */
+  private turnTo(x: number, z: number, share: number) {
+    const same = this.dirX * x + this.dirZ * z < 0 ? -1 : 1;
+    const toX = this.dirX + (x * same - this.dirX) * share;
+    const toZ = this.dirZ + (z * same - this.dirZ) * share;
+    const length = Math.hypot(toX, toZ);
+    if (length < 1e-3) return;
+    this.dirX = toX / length;
+    this.dirZ = toZ / length;
+  }
+}
