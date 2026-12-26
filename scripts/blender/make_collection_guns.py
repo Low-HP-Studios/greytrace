@@ -1,7 +1,7 @@
 """The guns of our own collections, as GLBs for the game: the shapes of gun_collections/ in the bake of make_review_guns.py.
 
   blender --background --factory-startup --python scripts/blender/make_collection_guns.py -- --collection strake --gun forge
-    --gun LIST      guns, comma separated (default: every gun of the collection)
+    --gun LIST      guns, comma separated (default: every gun that has a file in gun_collections/)
     --size PX       texture size (default 1024)
     --samples N     samples of the bake (default 48)
     --fast          512 px, 6 samples: a quick look
@@ -12,7 +12,6 @@ Afterwards run check_collection.py: it decides whether the gun may be used. See 
 """
 
 import argparse
-import importlib
 import os
 import sys
 
@@ -25,10 +24,7 @@ import bpy  # noqa: E402
 import export_weapon_glb as ew  # noqa: E402
 import gun_collections.shapes as shapes  # noqa: E402,F401  adds its roles before any material is made
 import make_review_guns as rg  # noqa: E402
-
-GUNS = {"strake": ["forge", "wren"]}
-# New parts that stay where they are during the bake: what lies under them is shaded by them.
-rg.BAKED_IN_PLACE |= {f"skin_plate_{k}{side}" for k in "123" for side in "lr"} | {"skin_light", "skin_light_in", "skin_light_slide"}
+from gun_collections import gun_file, guns_of, shared  # noqa: E402
 
 
 def light_material(color):
@@ -41,7 +37,6 @@ def light_material(color):
     bsdf.inputs["Emission Color"].default_value = (*rg.srgb(color), 1)
     bsdf.inputs["Emission Strength"].default_value = 1.0
     return mat
-
 
 
 def mark_glow(obj, solid):
@@ -58,14 +53,16 @@ def mark_glow(obj, solid):
 
 
 def make(collection, gun, a):
-    look = importlib.import_module(f"gun_collections.{collection}")
+    look = shared(collection)
     rg.reset_scene()
     colours = look.colours()
     materials = [rg.make_src_material(f"src_{r}", colours.get(r, colours["small"])) for r in rg.ROLES]
-    g = getattr(look, gun)()
+    g = gun_file(collection, gun).build()
     g.name = f"gt_wpn_{gun}"
     solids = {name: s.copy() for name, s in g.parts.items() if name.startswith("skin_light")}
     tris = {name: s.tris() for name, s in g.parts.items()}
+    # New parts stay where they are during the bake: what lies under them is shaded by them.
+    rg.BAKED_IN_PLACE |= {name for name in g.parts if name.startswith("skin_")}
     baked, names = rg.assemble(g, materials)
     rg.bake_textures(baked, f"gt_wpn_{gun}_{collection}", a.size, a.samples, False, os.path.join(a.textures or f"D:/claude/greytrace-assets/blender/review/{collection}", gun))
     root = bpy.data.objects.new(g.name, None)
@@ -110,7 +107,7 @@ def main():
     a = p.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if a.fast:
         a.size, a.samples = 512, 6
-    bad = [gun for gun in (a.gun.split(",") if a.gun else GUNS[a.collection]) if not make(a.collection, gun, a)]
+    bad = [gun for gun in (a.gun.split(",") if a.gun else guns_of(a.collection)) if not make(a.collection, gun, a)]
     sys.exit(1 if bad else 0)
 
 

@@ -20,27 +20,18 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
 from grips.glb import Glb  # noqa: E402
+from gun_collections import gun_file, guns_of  # noqa: E402
 
 WEAPONS = os.path.join(os.path.dirname(os.path.dirname(HERE)), "public", "assets", "weapons")
 SAME_MM = 0.01
 PORT_MM = 0.05
-# What may stand out over the normal gun, in mm of the GLB (x to the left, y up, z forward), by a stretch along the barrel.
-# out: at each side (plates: how far from the middle a side may stand in any case); up, down: over and under the normal outline of that stretch. A part that is not named keeps its box.
-LIMITS = {
-    "forge": {"origin": (18, -92), "stretches": [
-        {"name": "stock", "u": (-260, -8), "out": 2.1, "up": 0.05, "down": 0.05},
-        {"name": "receiver", "u": (4, 222), "out": 0.0, "up": 0.05, "down": 0.05, "plates": 23.0},
-        {"name": "fore-end", "u": (244, 556), "out": 0.0, "up": 0.05, "down": 0.05},
-        {"name": "muzzle", "u": (568, 648), "out": 1.0, "up": 1.0, "down": 1.0},
-    ], "part_mag": 0.3},
-    "wren": {"origin": (-30, -62), "stretches": [
-        {"name": "frame front", "u": (66, 126), "out": 0.0, "up": 0.05, "down": 0.05, "plates": 14.6},
-        {"name": "grip and slide", "u": (-70, 60), "out": 0.0, "up": 0.05, "down": 0.05, "plates": 14.6},
-    ], "part_bolt": 1.15, "part_mag": 0.85},
-}
-# The knob of a charging handle runs through this box: u, v and x in mm, with 1.5 mm of air round it.
-FREE = {"forge": [{"name": "charging knob", "u": (112, 212), "v": (5.4, 19.6), "x": (21.4, 37)},
-                  {"name": "ejection port", "u": (97, 165), "v": (-4.5, 14.5), "x": (-40, -21)}]}
+# A part that a gun does not name may not be larger than the normal one by more than this.
+PART_MM = 0.05
+# LIMITS of a gun (in gun_collections/<collection>_<gun>.py): what may stand out over the normal gun, in mm of the GLB (x to the left,
+# y up, z forward). `origin` is the grip in the space the gun is written in, `stretches` go along the barrel. out: at each side (plates:
+# how far from the middle a side may stand in any case); up, down: over and under the normal outline of that stretch. `part_...`: how
+# much larger the box of a moving part may be.
+# FREE: boxes no plate may reach into, u, v and x in mm: the way of a knob with 1.5 mm of air, a port, a cylinder that swings out.
 
 
 def loaded(path):
@@ -84,7 +75,8 @@ def check(collection, gun):
     print(f"[check] {gun}: {len(apart)} nodes, the farthest from its old place is {worst}, {apart[worst]:.4f} mm")
     faults += [f"{k} moved {d:.3f} mm" for k, d in apart.items() if d > SAME_MM]
 
-    rules = LIMITS[gun]
+    own = gun_file(collection, gun)
+    rules = own.LIMITS
     move = np.array([0, -rules["origin"][1], -rules["origin"][0]])               # the GLB's zero is the grip
     fixed = lambda parts: np.concatenate([t for k, t in parts.items() if not k.startswith(("part_mag", "part_charge"))])
     a, b = fixed(old), fixed(new)
@@ -97,12 +89,13 @@ def check(collection, gun):
         for name, value in (("out", out), ("up", up), ("down", down)):
             if value > s[name] + PORT_MM:
                 faults.append(f"{s['name']} {value:.2f} mm {name}, {s[name]} allowed")
-    for name in [k for k in rules if k.startswith("part_")]:
+    for name in [k for k in old if k.startswith("part_") and k in new]:
         grow = max((new[name].reshape(-1, 3).max(0) - old[name].reshape(-1, 3).max(0)).max(), (old[name].reshape(-1, 3).min(0) - new[name].reshape(-1, 3).min(0)).max())
-        print(f"[check] {gun} {name}: {grow:+.2f} mm over its old box")
-        faults += [f"{name} {grow:.2f} mm over its box"] if grow > rules[name] else []
+        if name in rules or grow > PART_MM:
+            print(f"[check] {gun} {name}: {grow:+.2f} mm over its old box")
+        faults += [f"{name} {grow:.2f} mm over its box"] if grow > rules.get(name, PART_MM) else []
     added = np.concatenate([t for k, t in new.items() if k.startswith("skin_")] + [new["body"]])
-    for box in FREE.get(gun, []):
+    for box in getattr(own, "FREE", []):
         lo = np.array([box["x"][0], box["v"][0], box["u"][0]]) + move
         hi = np.array([box["x"][1], box["v"][1], box["u"][1]]) + move
         near = added[(added.min(1) <= hi).all(1) & (added.max(1) >= lo).all(1)]
@@ -126,10 +119,10 @@ def holds(collection, guns):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--collection", default="strake")
-    p.add_argument("--gun", default=",".join(LIMITS))
+    p.add_argument("--gun", help="default: every gun that has a file in gun_collections/")
     p.add_argument("--no-holds", action="store_true")
     a = p.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    guns = a.gun.split(",")
+    guns = a.gun.split(",") if a.gun else guns_of(a.collection)
     faults = [f"{gun}: {f}" for gun in guns for f in check(a.collection, gun)]
     faults += [] if a.no_holds else holds(a.collection, guns)
     print("[check]", "WRONG:\n  " + "\n  ".join(faults) if faults else "all right")
