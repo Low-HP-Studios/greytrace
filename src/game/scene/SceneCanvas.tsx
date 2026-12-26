@@ -77,6 +77,7 @@ import { SceneryClock } from "./scenery-time";
 import { BlobShadows } from "./BlobShadows";
 import { SUN_SHADOW_PROFILES } from "./runtime/sun-shadow";
 import { getEnvironmentQuality } from "../settings/graphics-presets";
+import { useKeys } from "../settings/use-keys";
 import { useWindowSize } from "../settings/use-window-size";
 import { clampPixelRatio, getBasePixelRatio, getStretchedPicture } from "../settings/view-size";
 
@@ -228,6 +229,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   characterOverride,
 }: SceneProps, ref) {
   countProbeRender("sceneRenders");
+  const { actionKeys, shownKeys } = useKeys(settings);
   const [canvasEpoch, setCanvasEpoch] = useState(0);
   // Outside the Canvas, so a rebuilt canvas keeps the targets' health. Not
   // subscribed here: a hit must not render the scene.
@@ -425,7 +427,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       {movementBuilt
         ? (
           <WorldGroup name="movement-world" shown={renderedPracticeMap.world === "movement"}>
-            <LabStatic keybinds={settings.keybinds} shadows={settings.shadows} />
+            <LabStatic keybinds={shownKeys} shadows={settings.shadows} />
           </WorldGroup>
         )
         : null}
@@ -464,8 +466,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         presentation={presentation}
         gameplayInputEnabled={gameplayInputEnabled}
         sensitivity={settings.sensitivity}
-        keybinds={settings.keybinds}
-        crouchMode={settings.crouchMode}
+        keys={actionKeys}
         characterMotion={settings.characterMotion}
         missRing={settings.missRing}
         fov={settings.fov}
@@ -522,7 +523,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
       <PictureSizeRedraw drawNowRef={drawNowRef} />
     </Canvas>
-    <PlaygroundHud keybinds={settings.keybinds} loadout={settings.loadout} world={practiceMap.world} />
+    <PlaygroundHud keys={actionKeys} keybinds={shownKeys} loadout={settings.loadout} world={practiceMap.world} />
     {practiceMap.world === "movement" ? <LabHud full={INTERNAL_CONTENT} /> : null}
     </>
   );

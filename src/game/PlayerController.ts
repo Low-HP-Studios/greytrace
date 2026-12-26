@@ -8,8 +8,9 @@ import { gameNow, isGameFrozen } from './game-clock';
 import type { HandAction } from './input/actions';
 import { assist, type AssistInput, type AssistOut } from './input/aim-assist';
 import { getLookShare, getTiltRaise, getTiltShare, handSettings } from './input/hand-settings';
-import { type Device, hands } from './input/hands';
-import { MovementDriver } from './movement-driver';
+import { hands } from './input/hands';
+import { WheelNotches } from './input/wheel-notches';
+import { isAnyDown, MovementDriver } from './movement-driver';
 import type { WeaponKind } from './Weapon';
 import { hipGunScale, stepRaise, stepZoom, zoomAt, zoomedFov } from './weapons/ads';
 import type { WeaponDefinition } from './weapons/catalog';
@@ -23,12 +24,11 @@ import { requestStillStep, stillStep, usePlayerFrame } from './scene/runtime/ran
 import { cameraRoomFor, createThirdView, ThirdCamera } from './scene/runtime/third-camera';
 import { acceptsGameInput, getSession, isHeldByHands, openGunRack, pauseSession } from './session';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
+import { type ActionKeys, isKeyInUse, MOUSE_KEYS, WHEEL_DOWN, WHEEL_UP } from './settings/bindings';
 import {
   type AimSensitivitySettings,
   type CollisionCircle,
   type CollisionRect,
-  type ControlBindings,
-  type CrouchMode,
   DEFAULT_FIRST_PERSON,
   MAX_ADS_MULTIPLIER,
   type MovementTier,
@@ -57,6 +57,8 @@ const GUN_ACTIONS: Partial<Record<HandAction, PlayerAction>> = {
   unarm: 'unarm',
   otherGun: 'otherGun',
 };
+/** What a key asks of the gun and the range. */
+const KEY_ACTIONS = ['unarm', 'reload', 'inspect', 'reset', 'equipRifle', 'equipSniper'] as const;
 
 type UsePlayerControllerOptions = {
   /** Holds the player: a rebuilt canvas finds him where he was. */
@@ -72,8 +74,7 @@ type UsePlayerControllerOptions = {
   spawnYaw: number;
   spawnPitch: number;
   sensitivity: AimSensitivitySettings;
-  keybinds: ControlBindings;
-  crouchMode: CrouchMode;
+  keys: ActionKeys;
   fov: number;
   inputEnabled: boolean;
   gameplayInputEnabled: boolean;
@@ -341,8 +342,7 @@ export function usePlayerController({
   spawnYaw,
   spawnPitch,
   sensitivity,
-  keybinds,
-  crouchMode,
+  keys: actionKeys,
   fov,
   inputEnabled,
   gameplayInputEnabled,
@@ -466,8 +466,7 @@ export function usePlayerController({
   const activeSightGetterRef = useRef(getActiveSight);
   const aimBlockedGetterRef = useRef(getIsAimBlocked);
   const sensitivityRef = useRef(sensitivity);
-  const keybindsRef = useRef(keybinds);
-  const crouchModeSettingRef = useRef(crouchMode);
+  const actionKeysRef = useRef(actionKeys);
   const fovRef = useRef(fov);
   const inputEnabledRef = useRef(inputEnabled);
   const gameplayInputEnabledRef = useRef(gameplayInputEnabled);
@@ -497,6 +496,17 @@ export function usePlayerController({
     syncTriggerHeld(false);
     triggerCancelCallbackRef.current();
   }, [syncTriggerHeld]);
+
+  /** How many zooms the raised sight has; 0 while nobody aims. */
+  const getZoomSteps = useCallback(() => {
+    const gun = activeGunGetterRef.current();
+    return gun && adsRef.current ? getSightView(gun, activeSightGetterRef.current()).adsZoom.length : 0;
+  }, []);
+  /** One key or button goes through all of them and starts over. */
+  const nextZoom = useCallback(() => {
+    const steps = getZoomSteps();
+    if (steps > 1) adsZoomIndexRef.current = (adsZoomIndexRef.current + 1) % steps;
+  }, [getZoomSteps]);
 
   /** Lets go of every key and button: the player loses the controls. */
   const releaseInput = useCallback(() => {
@@ -632,13 +642,12 @@ export function usePlayerController({
   }, [sensitivity]);
 
   useEffect(() => {
-    keybindsRef.current = keybinds;
-  }, [keybinds]);
-
-  useEffect(() => {
-    crouchModeSettingRef.current = crouchMode;
-    if (crouchMode === 'hold') mover.sim.releaseButtons();
-  }, [crouchMode, mover]);
+    actionKeysRef.current = actionKeys;
+    // Nobody could stand him up again who had just taken his key away.
+    if (actionKeys.crouchToggle.length === 0) mover.sim.state.staysLow = false;
+  }, [actionKeys, mover]);
+  // A rebuilt canvas has not seen which keys are down.
+  useEffect(() => mover.sim.releaseButtons(), [mover]);
 
   useEffect(() => {
     // Behind the pause menu there is no time to ease in.
@@ -673,6 +682,20 @@ export function usePlayerController({
 
   useEffect(() => {
     const element = gl.domElement;
+    const wheel = new WheelNotches();
+
+    /** What a fresh press does besides moving him: of a key, a mouse button or the wheel. */
+    const pressAction = (code: string) => {
+      const keys = actionKeysRef.current;
+      for (const action of KEY_ACTIONS) {
+        if (!keys[action].includes(code)) continue;
+        if (action === 'reset' && keys.reload.includes(code)) continue;
+        actionCallbackRef.current(action);
+      }
+      if (keys.toggleView.includes(code)) firstPersonRef.current = !firstPersonRef.current;
+      if (keys.zoom.includes(code)) nextZoom();
+      if (keys.walkModifier.includes(code) && isInHands()) walkToggledRef.current = !walkToggledRef.current;
+    };
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (!inputEnabledRef.current) {
@@ -694,52 +717,19 @@ export function usePlayerController({
         event.preventDefault();
       }
 
-      // Some media and macro keys have no code. An action without a key is "", so they would match it.
-      if (event.code === '') return;
-
-      const bindings = keybindsRef.current;
-
-      keyStateRef.current[event.code] = true;
+      const { code, repeat } = event;
+      const keys = actionKeysRef.current;
+      keyStateRef.current[code] = true;
       if (isInHands()) {
-        if (event.repeat) mover.hold(event.code, bindings, gameNow());
-        else mover.key(event.code, true, bindings, gameTimeOf(event), gameNow());
+        if (repeat) mover.hold(code, keys, gameNow());
+        else mover.key(code, true, keys, keyStateRef.current, gameTimeOf(event), gameNow());
       }
+      if (!repeat) pressAction(code);
+    };
 
-      if (
-        (event.code === bindings.unarmSlot || event.code === bindings.unarm) &&
-        !event.repeat
-      ) {
-        actionCallbackRef.current('unarm');
-      }
-      if (event.code === bindings.reload && !event.repeat) {
-        actionCallbackRef.current('reload');
-      }
-      if (event.code === bindings.inspect && !event.repeat) {
-        actionCallbackRef.current('inspect');
-      }
-      if (
-        event.code === bindings.reset &&
-        !event.repeat &&
-        event.code !== bindings.reload
-      ) {
-        actionCallbackRef.current('reset');
-      }
-      if (event.code === bindings.equipRifle && !event.repeat) {
-        actionCallbackRef.current('equipRifle');
-      }
-      if (event.code === bindings.equipSniper && !event.repeat) {
-        actionCallbackRef.current('equipSniper');
-      }
-      if (event.code === bindings.toggleView && !event.repeat) {
-        firstPersonRef.current = !firstPersonRef.current;
-      }
-      if (
-        event.code === bindings.walkModifier &&
-        !event.repeat &&
-        isInHands()
-      ) {
-        walkToggledRef.current = !walkToggledRef.current;
-      }
+    const letGoOf = (code: string, event: Event) => {
+      keyStateRef.current[code] = false;
+      mover.key(code, false, actionKeysRef.current, keyStateRef.current, gameTimeOf(event), gameNow());
     };
 
     const onKeyUp = (event: KeyboardEvent) => {
@@ -747,8 +737,7 @@ export function usePlayerController({
       if (event.key === 'Alt' && isInHands()) {
         event.preventDefault();
       }
-      keyStateRef.current[event.code] = false;
-      mover.key(event.code, false, keybindsRef.current, gameTimeOf(event), gameNow());
+      letGoOf(event.code, event);
     };
 
     const onMouseDown = (event: MouseEvent) => {
@@ -758,6 +747,15 @@ export function usePlayerController({
       if (event.button === 2) {
         mouseAdsHeldRef.current = pointerLockedRef.current;
         return;
+      }
+
+      const key = MOUSE_KEYS[event.button];
+      if (key && isInHands()) {
+        // The middle one would scroll the page by itself.
+        event.preventDefault();
+        keyStateRef.current[key] = true;
+        mover.key(key, true, actionKeysRef.current, keyStateRef.current, gameTimeOf(event), gameNow());
+        pressAction(key);
       }
 
       if (event.button !== 0) {
@@ -783,6 +781,13 @@ export function usePlayerController({
         return;
       }
 
+      const key = MOUSE_KEYS[event.button];
+      if (key) {
+        // Else the browser goes back a page, out of the game.
+        if (getSession().phase === 'playing') event.preventDefault();
+        letGoOf(key, event);
+      }
+
       if (event.button !== 0) {
         return;
       }
@@ -795,23 +800,39 @@ export function usePlayerController({
       event.preventDefault();
     };
 
+    const isBound = (code: string) => isKeyInUse(actionKeysRef.current, code);
+
     const onWheel = (event: WheelEvent) => {
       if (
         !pointerLockedRef.current ||
         !inputEnabledRef.current ||
         !gameplayInputEnabledRef.current
       ) return;
-      const gun = activeGunGetterRef.current();
-      const zoomSteps = gun ? getSightView(gun, activeSightGetterRef.current()).adsZoom.length : 0;
-      if (!adsRef.current || zoomSteps <= 1) return;
+      // With Ctrl down, a crouch key for many, the browser would zoom the page.
       event.preventDefault();
-      if (event.deltaY < 0) {
-        // Scroll up → zoom in
-        adsZoomIndexRef.current = Math.min(zoomSteps - 1, adsZoomIndexRef.current + 1);
-      } else if (event.deltaY > 0) {
-        // Scroll down → zoom out
-        adsZoomIndexRef.current = Math.max(0, adsZoomIndexRef.current - 1);
+      const notches = wheel.step(event, event.timeStamp);
+      if (notches === 0) return;
+      const code = notches < 0 ? WHEEL_UP : WHEEL_DOWN;
+      if (isBound(code)) {
+        // What the player has put there comes first, also while he aims.
+        const atMs = gameTimeOf(event);
+        for (let i = 0; i < Math.abs(notches); i += 1) mover.tap(code, actionKeysRef.current, atMs, gameNow());
+        pressAction(code);
+        return;
       }
+      // One way alone goes through all of them: with the other one bound there would be no way back.
+      if (isBound(notches < 0 ? WHEEL_DOWN : WHEEL_UP)) {
+        nextZoom();
+        return;
+      }
+      // Scroll up → zoom in, scroll down → zoom out
+      const steps = getZoomSteps();
+      if (steps > 1) adsZoomIndexRef.current = THREE.MathUtils.clamp(adsZoomIndexRef.current - notches, 0, steps - 1);
+    };
+    // The same for the page behind the gun rack: Ctrl may still be held from play.
+    const keepPageSize = (event: WheelEvent) => {
+      const { phase, overlay } = getSession();
+      if (event.ctrlKey && phase === 'playing' && overlay !== 'pause') event.preventDefault();
     };
 
     const onMouseMove = (event: MouseEvent) => {
@@ -834,7 +855,7 @@ export function usePlayerController({
         userGestureCallbackRef.current();
         // Keys that went down after Play, before the mouse was taken. Only the last one repeats.
         for (const code in keyStateRef.current) {
-          if (keyStateRef.current[code]) mover.hold(code, keybindsRef.current, gameNow());
+          if (keyStateRef.current[code]) mover.hold(code, actionKeysRef.current, gameNow());
         }
       } else {
         releaseInput();
@@ -848,6 +869,7 @@ export function usePlayerController({
     window.addEventListener('mousemove', onMouseMove);
     element.addEventListener('contextmenu', onContextMenu);
     element.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('wheel', keepPageSize, { passive: false });
     document.addEventListener('pointerlockchange', onPointerLockChange);
 
     return () => {
@@ -858,16 +880,17 @@ export function usePlayerController({
       window.removeEventListener('mousemove', onMouseMove);
       element.removeEventListener('contextmenu', onContextMenu);
       element.removeEventListener('wheel', onWheel);
+      window.removeEventListener('wheel', keepPageSize);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
     };
-  }, [firstPersonRef, gl.domElement, isInHands, mover, releaseInput, requestLock, syncTriggerHeld, walkToggledRef]);
+  }, [firstPersonRef, getZoomSteps, gl.domElement, isInHands, mover, nextZoom, releaseInput, requestLock, syncTriggerHeld, walkToggledRef]);
 
   // Controller and fingers: a press acts at once, inside the reading, like a key.
   useEffect(() => hands.onAction((action, down, atMs) => {
     const button = MOVE_ACTIONS[action];
     if (down && !(acceptsGameInput(getSession()) && isInHands())) return;
     if (button) {
-      mover.press(button, down, keyStateRef.current, keybindsRef.current, atMs, gameNow());
+      mover.press(button, down, keyStateRef.current, actionKeysRef.current, atMs, gameNow());
       return;
     }
     if (action === 'fire') {
@@ -882,14 +905,10 @@ export function usePlayerController({
       actionCallbackRef.current(gunAction);
       return;
     }
-    const gun = activeGunGetterRef.current();
-    const zoomSteps = gun ? getSightView(gun, activeSightGetterRef.current()).adsZoom.length : 0;
-    const zooms = adsRef.current && zoomSteps > 1;
     switch (action) {
       case 'zoomOrView':
       case 'zoom':
-        // One button goes through all of them and starts over.
-        if (zooms) adsZoomIndexRef.current = (adsZoomIndexRef.current + 1) % zoomSteps;
+        if (getZoomSteps() > 1) nextZoom();
         else if (action === 'zoomOrView') firstPersonRef.current = !firstPersonRef.current;
         break;
       case 'view':
@@ -908,7 +927,7 @@ export function usePlayerController({
         pressBotLevel();
         break;
     }
-  }), [firstPersonRef, isInHands, mover, syncTriggerHeld]);
+  }), [firstPersonRef, getZoomSteps, isInHands, mover, nextZoom, syncTriggerHeld]);
 
   usePlayerFrame((_, rawDelta, live) => {
     const delta = live ? Math.min(rawDelta, 1 / 20) : stillStep.player;
@@ -1018,14 +1037,14 @@ export function usePlayerController({
     yawRef.current = targetYawRef.current;
     pitchRef.current = targetPitchRef.current;
 
-    const bindings = keybindsRef.current;
+    const bindings = actionKeysRef.current;
     const keyboardForward = movementEnabled
-      ? (isBindingDown(keys, bindings.moveForward) ? 1 : 0) +
-        (isBindingDown(keys, bindings.moveBackward) ? -1 : 0)
+      ? (isAnyDown(bindings.moveForward, keys) ? 1 : 0) +
+        (isAnyDown(bindings.moveBackward, keys) ? -1 : 0)
       : 0;
     const keyboardStrafe = movementEnabled
-      ? (isBindingDown(keys, bindings.moveRight) ? 1 : 0) +
-        (isBindingDown(keys, bindings.moveLeft) ? -1 : 0)
+      ? (isAnyDown(bindings.moveRight, keys) ? 1 : 0) +
+        (isAnyDown(bindings.moveLeft, keys) ? -1 : 0)
       : 0;
     const forward = THREE.MathUtils.clamp(
       keyboardForward,
@@ -1043,8 +1062,8 @@ export function usePlayerController({
     }
     const stickWalks = live && movementEnabled && asked.push > 0;
     if (stickWalks) {
-      const keyHeld = isBindingDown(keys, bindings.moveForward) || isBindingDown(keys, bindings.moveBackward) ||
-        isBindingDown(keys, bindings.moveLeft) || isBindingDown(keys, bindings.moveRight);
+      const keyHeld = isAnyDown(bindings.moveForward, keys) || isAnyDown(bindings.moveBackward, keys) ||
+        isAnyDown(bindings.moveLeft, keys) || isAnyDown(bindings.moveRight, keys);
       if (!keyHeld) moveInputRef.current.set(asked.moveX, asked.moveY);
     }
     const hasMoveInput = moveInputRef.current.lengthSq() > 0.001;
@@ -1055,11 +1074,12 @@ export function usePlayerController({
     sim.world.circles = collisionCircles;
     settings.aim = adsRef.current;
     settings.aimShare = activeGun ? GUN_FAMILIES[activeGun.family].aimShare : 1;
-    const peekLeftHeld = movementEnabled && (isBindingDown(keys, bindings.peekLeft) || hands.held('peekLeft'));
-    const peekRightHeld = movementEnabled && (isBindingDown(keys, bindings.peekRight) || hands.held('peekRight'));
+    const peekLeftHeld = movementEnabled && (isAnyDown(bindings.peekLeft, keys) || hands.held('peekLeft'));
+    const peekRightHeld = movementEnabled && (isAnyDown(bindings.peekRight, keys) || hands.held('peekRight'));
     settings.peek = peekLeftHeld !== peekRightHeld;
     settings.walk = walkToggledRef.current;
-    settings.crouchToggle = isCrouchToggled(hands.device, crouchModeSettingRef.current);
+    // The layer of the fingers makes a tap last by itself, and the keys have a key for each.
+    mover.tapCrouch(hands.device === 'pad' && handSettings.pad.crouch === 'tap', bindings.crouchToggle.length > 0);
     settings.freeHands = !weaponEquipped;
     // Behind the gun rack. While the range itself stands he keeps the speed he had.
     if (live) standsRef.current = cameraEnabledRef.current && !gameplayInputEnabled;
@@ -1643,12 +1663,6 @@ export function usePlayerController({
   };
 }
 
-/** Each device has its own setting; the layer of the fingers makes a tap last by itself. */
-function isCrouchToggled(device: Device, keyboard: CrouchMode) {
-  if (device === 'touch') return false;
-  return device === 'pad' ? handSettings.pad.crouch === 'tap' : keyboard === 'toggle';
-}
-
 function createAssistFrame(): { input: AssistInput; out: AssistOut } {
   return {
     input: {
@@ -1658,10 +1672,6 @@ function createAssistFrame(): { input: AssistInput; out: AssistOut } {
     },
     out: { yaw: 0, pitch: 0, ownYaw: 0, ownPitch: 0 },
   };
-}
-
-function isBindingDown(keys: KeyState, bindingCode: string) {
-  return Boolean(bindingCode && keys[bindingCode]);
 }
 
 function normalizeAngle(angleRadians: number) {

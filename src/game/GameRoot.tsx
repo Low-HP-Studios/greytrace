@@ -59,6 +59,7 @@ import { getPracticeMapById, type PracticeMapDefinition } from "./scene/practice
 import { setSightLook } from "./scene/runtime/sight-look";
 import { SettingsModal } from "./settings/SettingsModal";
 import { usePersistedSettings } from "./settings/use-persisted-settings";
+import { useKeys } from "./settings/use-keys";
 import { useSettingsModalState } from "./settings/use-settings-modal-state";
 import { useWindowSize } from "./settings/use-window-size";
 import { getStretchedPicture } from "./settings/view-size";
@@ -156,6 +157,7 @@ export function GameRoot({
     handleLoadoutChange,
     handleSuitChange,
   } = saved;
+  const { actionKeys, shownKeys } = useKeys(settings);
   const appShellRef = useRef<HTMLDivElement | null>(null);
   const settingsModal = useSettingsModalState();
   const { setMenuTab } = settingsModal;
@@ -493,7 +495,7 @@ export function GameRoot({
           <GunRack
             open={overlay === "guns"}
             loadout={settings.loadout}
-            keybinds={settings.keybinds}
+            keys={actionKeys}
             onLoadoutChange={handleLoadoutChange}
             onClose={resumeSession}
           />
@@ -504,7 +506,8 @@ export function GameRoot({
         state={combatHud}
         crosshair={settings.crosshair}
         panels={hudPanels}
-        keybinds={settings.keybinds}
+        keybinds={shownKeys}
+        keys={actionKeys}
         loadout={settings.loadout}
         visible={phase === "playing"}
         paused={isGameplayPaused}
@@ -529,7 +532,7 @@ export function GameRoot({
           : null}
       </CombatHud>
       {phase === "playing" ? <TouchSlot paused={isGameplayPaused} /> : null}
-      {phase === "playing" ? <RunHud keybinds={settings.keybinds} hidden={isGameplayPaused} /> : null}
+      {phase === "playing" ? <RunHud keys={actionKeys} hidden={isGameplayPaused} /> : null}
       {overlay === "needsMouse" ? (
         <div
           className="click-to-continue-overlay"

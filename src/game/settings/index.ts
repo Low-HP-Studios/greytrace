@@ -11,7 +11,6 @@ export {
 
 export {
   type SettingsTabId,
-  type BindingKey,
   type MenuTabOption,
   type BindingDefinition,
   STRESS_STEPS,

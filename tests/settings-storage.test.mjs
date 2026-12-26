@@ -17,7 +17,7 @@ const parse = (settings) => parsePersistedSettings({ settings }).settings;
 test("a save from before the newer settings keeps its values and gets their defaults", () => {
   const settings = parse({ fov: 70, crouchMode: "toggle", loadout: { primary: "breach", sidearm: "anvil" } });
   assert.equal(settings.fov, 70);
-  assert.equal(settings.crouchMode, "toggle");
+  assert.deepEqual([settings.keybinds.crouch, settings.keybinds.crouchToggle], ["", "KeyC"]);
   assert.deepEqual(settings.loadout, { primary: "breach", sidearm: "anvil", finishes: {}, sights: {} });
   assert.equal(settings.characterMotion, "new");
   assert.equal(settings.targetColor, "red");
@@ -26,15 +26,15 @@ test("a save from before the newer settings keeps its values and gets their defa
 
 test("a save from before the new movement keeps its keys, crouch mode and speeds", () => {
   const settings = parse({
-    crouchMode: "toggle",
+    crouchMode: "hold",
     keybinds: { sprint: "KeyV", crouch: "KeyC", jump: "KeyJ" },
     movement: {
       rifleWalkSpeedScale: 0.3, rifleJogSpeedScale: 1.2, rifleRunSpeedScale: 1.25, crouchSpeedScale: 0.6,
       rifleRunForwardThreshold: 0.5, rifleRunLateralThreshold: 0.2,
     },
   });
-  assert.equal(settings.crouchMode, "toggle");
-  assert.deepEqual([settings.keybinds.sprint, settings.keybinds.crouch, settings.keybinds.jump], ["KeyV", "KeyC", "KeyJ"]);
+  const { sprint, crouch, crouchToggle, jump } = settings.keybinds;
+  assert.deepEqual([sprint, crouch, crouchToggle, jump], ["KeyV", "KeyC", "", "KeyJ"]);
   // The last two of the old save did nothing any more and are gone.
   assert.deepEqual(settings.movement, {
     rifleWalkSpeedScale: 0.3, rifleJogSpeedScale: 1.2, rifleRunSpeedScale: 1.25, crouchSpeedScale: 0.6,
@@ -122,14 +122,17 @@ test("an old profile's reset key makes room for reload", () => {
 });
 
 test("3 empties the hands in old saves too, unless the player uses it for something else", () => {
-  const old = (keybinds) => parse({ keybinds }).keybinds;
-  assert.deepEqual([old({ unarm: "KeyX" }).unarmSlot, old({ unarm: "KeyX" }).unarm], ["Digit3", "KeyX"]);
-  assert.deepEqual([old({ unarm: "KeyF" }).unarmSlot, old({ unarm: "KeyF" }).unarm], ["Digit3", "KeyF"]);
-  const taken = old({ unarm: "KeyX", jump: "Digit3" });
-  assert.deepEqual([taken.unarmSlot, taken.unarm, taken.jump], ["", "KeyX", "Digit3"]);
-  assert.equal(old(taken).unarmSlot, "");
-  assert.equal(old({ unarmSlot: "KeyL" }).unarmSlot, "KeyL");
-  assert.equal(old(undefined).unarmSlot, "Digit3");
+  const unarm = (keybinds) => {
+    const read = parse({ keybinds });
+    return [read.keybinds.unarm, read.secondKeys.unarm];
+  };
+  assert.deepEqual(unarm({ unarm: "KeyX" }), ["Digit3", "KeyX"]);
+  assert.deepEqual(unarm({ unarm: "KeyL" }), ["Digit3", "KeyL"]);
+  assert.deepEqual(unarm({ unarm: "KeyX", jump: "Digit3" }), ["", "KeyX"]);
+  assert.deepEqual(unarm({ unarmSlot: "KeyL" }), ["KeyL", "KeyX"]);
+  assert.deepEqual(unarm({ unarmSlot: "", unarm: "KeyX" }), ["", "KeyX"]);
+  assert.deepEqual(unarm({ unarmSlot: "KeyX", unarm: "KeyX" }), ["KeyX", ""], "one key once");
+  assert.deepEqual(unarm(undefined), ["Digit3", "KeyX"]);
 });
 
 test("inspect gets the first free key of F, Y, U and I in old saves, once", () => {

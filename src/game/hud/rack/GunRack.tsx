@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } f
 import { flushSync } from "react-dom";
 import { gameNow } from "../../game-clock";
 import { getSlotInHand, takeInHand } from "../../session";
-import type { ControlBindings } from "../../types";
+import type { ActionKeys } from "../../settings/bindings";
 import type { WeaponSlotId } from "../../Weapon";
 import {
   getWeapon,
@@ -52,7 +52,7 @@ const history = new PickHistory();
 type GunRackProps = {
   open: boolean;
   loadout: WeaponLoadout;
-  keybinds: ControlBindings;
+  keys: ActionKeys;
   onLoadoutChange: (next: WeaponLoadout) => void;
   onClose: () => void;
 };
@@ -60,7 +60,7 @@ type GunRackProps = {
 export const GunRack = memo(function GunRack({
   open,
   loadout,
-  keybinds,
+  keys,
   onLoadoutChange,
   onClose,
 }: GunRackProps) {
@@ -70,7 +70,7 @@ export const GunRack = memo(function GunRack({
   const [hand, setHand] = useState<WeaponSlotId | null>(null);
   const [look, stepLook] = useReducer(stepRackLook, RACK_LOOK_START);
   const keyNames = useKeyNames();
-  const slotKeys = useMemo(() => getSlotKeys(keybinds), [keybinds]);
+  const slotKeys = useMemo(() => getSlotKeys(keys), [keys]);
   const undo = history.last(loadout);
 
   // Before paint, so the marks are right in the first frame.
@@ -188,7 +188,7 @@ export const GunRack = memo(function GunRack({
   const [guard] = useState(() => new WalkingGuard((code) => walkKeys.current.includes(code)));
   const actions = useRef({ open, pick, take, undo, undoPick, nextSight, moveFocus, slotKeys, onClose });
   useEffect(() => {
-    walkKeys.current = getWalkKeys(keybinds);
+    walkKeys.current = getWalkKeys(keys);
     actions.current = { open, pick, take, undo, undoPick, nextSight, moveFocus, slotKeys, onClose };
   });
 
@@ -228,8 +228,8 @@ export const GunRack = memo(function GunRack({
           stepLook({ type: "key" });
           now.nextSight();
         }
-      } else if (code === now.slotKeys.primary || code === now.slotKeys.sidearm) {
-        now.take(code === now.slotKeys.primary ? "slotA" : "slotB");
+      } else if (now.slotKeys.primary.includes(code) || now.slotKeys.sidearm.includes(code)) {
+        now.take(now.slotKeys.primary.includes(code) ? "slotA" : "slotB");
       } else {
         const gun = GUN_BY_KEY.get(code);
         if (!gun) return;
@@ -268,7 +268,7 @@ export const GunRack = memo(function GunRack({
         <header>
           <h1>Gun rack</h1>
           <p>
-            <span>{keyCap(slotKeys.primary)} {keyCap(slotKeys.sidearm)} Take in hand</span>
+            <span>{keyCap(slotKeys.primary[0])} {keyCap(slotKeys.sidearm[0])} Take in hand</span>
             {undo ? <span>{keyCap(UNDO_KEY)} Undo</span> : null}
             <span>{keyCap(RACK_KEY)} Back to the range</span>
           </p>

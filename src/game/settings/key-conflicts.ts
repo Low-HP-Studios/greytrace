@@ -1,5 +1,5 @@
-import type { ControlBindings } from "../types";
-import { BINDING_ROWS, type BindingKey } from "./settings-constants";
+import type { ActionKeys, BindingKey } from "./bindings";
+import { BINDING_ROWS } from "./settings-constants";
 
 /** Keys the game listens to that cannot be changed (PlaygroundController, use-persisted-settings). */
 export const FIXED_KEYS: readonly { code: string; label: string }[] = [
@@ -9,22 +9,20 @@ export const FIXED_KEYS: readonly { code: string; label: string }[] = [
   { code: "KeyP", label: "Stats bar" },
 ];
 
-/** Both empty the hands, so one key for the two is no conflict. */
-const SAME: readonly BindingKey[] = ["unarm", "unarmSlot"];
+export type KeyConflict = { code: string; others: readonly string[] };
 
-/** For every action whose key does something else too: what that is. */
-export function findKeyConflicts(keybinds: ControlBindings): Map<BindingKey, string[]> {
-  const conflicts = new Map<BindingKey, string[]>();
+/** For every action with a key that does something else too: which key, and what else. */
+export function findKeyConflicts(keys: ActionKeys): Map<BindingKey, KeyConflict[]> {
+  const conflicts = new Map<BindingKey, KeyConflict[]>();
   for (const { key } of BINDING_ROWS) {
-    const code = keybinds[key];
-    if (code === "") continue;
-    const others = [
-      ...BINDING_ROWS.filter((row) =>
-        row.key !== key && keybinds[row.key] === code && !(SAME.includes(key) && SAME.includes(row.key))
-      ),
-      ...FIXED_KEYS.filter((fixed) => fixed.code === code),
-    ].map(({ label }) => label);
-    if (others.length > 0) conflicts.set(key, others);
+    const found = keys[key].map((code) => ({
+      code,
+      others: [
+        ...BINDING_ROWS.filter((row) => row.key !== key && keys[row.key].includes(code)),
+        ...FIXED_KEYS.filter((fixed) => fixed.code === code),
+      ].map(({ label }) => label),
+    })).filter(({ others }) => others.length > 0);
+    if (found.length > 0) conflicts.set(key, found);
   }
   return conflicts;
 }

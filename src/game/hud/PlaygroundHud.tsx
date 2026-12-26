@@ -9,9 +9,11 @@ import {
   subscribePlaygroundHud,
 } from "../scene/playground/playground-store";
 import type { WorldId } from "../scene/practice-maps";
+import { type ActionKeys, type BindingKey, isKeyInUse, isWheel, WHEEL_DOWN, WHEEL_UP } from "../settings/bindings";
 import type { ControlBindings } from "../types";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight, getSightView } from "../weapons/sight-choice";
+import { formatKeyCode } from "../settings-labels";
 import { KeyPrint } from "./KeyPrint";
 import "./playground-hud.css";
 
@@ -21,7 +23,7 @@ import "./playground-hud.css";
  * range which areas are on and the bot settings. Reads the playground store.
  */
 
-type HelpMove = { keys: readonly (keyof ControlBindings)[]; text: string; onlyIn?: WorldId };
+type HelpMove = { keys: readonly BindingKey[]; text: string; onlyIn?: WorldId };
 const MOVES: readonly HelpMove[] = [
   { keys: ["sprint", "crouch"], text: "Slide" },
   { keys: ["jump"], text: "Go over low cover, or just sprint at it" },
@@ -43,7 +45,13 @@ const NOTES: Record<WorldId, string> = {
   saltern: "Bots walk the whole map and do not shoot back. In the north the pans, in the middle the pumps with the tunnel under them, in the south the sheds and the court.",
 };
 
-export function PlaygroundHud({ keybinds, loadout, world }: { keybinds: ControlBindings; loadout: WeaponLoadout; world: WorldId }) {
+export function PlaygroundHud({ keys, keybinds, loadout, world }: {
+  keys: ActionKeys;
+  /** The one key of each action that is shown. */
+  keybinds: ControlBindings;
+  loadout: WeaponLoadout;
+  world: WorldId;
+}) {
   const hud = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud);
   const [, forceToastRefresh] = useState(0);
   // A challenge has its own words and keys on the screen.
@@ -63,6 +71,10 @@ export function PlaygroundHud({ keybinds, loadout, world }: { keybinds: ControlB
   if (!active) return null;
   const zooms = getSightView(getWeapon(loadout.primary), getLoadoutSight(loadout, loadout.primary)).adsZoom;
   const onRange = world === "range";
+  const forwardWheel = keys.moveForward.find(isWheel);
+  const zoomKey = keybinds.zoom;
+  // With one way of it free the wheel still goes through the zooms.
+  const wheelTaken = [WHEEL_UP, WHEEL_DOWN].every((code) => isKeyInUse(keys, code));
   const toastVisible = toast !== null && toast.untilMs > gameNow();
 
   return (
@@ -93,13 +105,22 @@ export function PlaygroundHud({ keybinds, loadout, world }: { keybinds: ControlB
                 </div>
               );
             })}
-            {MOVES.filter(({ keys, onlyIn }) => keys.every((key) => keybinds[key] !== "") && (!onlyIn || onlyIn === world))
-              .map(({ keys, text }) => (
+            {MOVES.filter(({ keys: names, onlyIn }) => names.every((key) => keybinds[key] !== "") && (!onlyIn || onlyIn === world))
+              .map(({ keys: names, text }) => (
                 <div key={text} className="pg-hud__row">
-                  {keys.map((key) => <span key={key} className="pg-hud__key"><KeyPrint code={keybinds[key]} /></span>)}
+                  {names.map((key) => <span key={key} className="pg-hud__key"><KeyPrint code={keybinds[key]} /></span>)}
                   {text}
                 </div>
               ))}
+            {forwardWheel
+              ? (
+                <div className="pg-hud__row">
+                  <span className="pg-hud__key"><KeyPrint code={forwardWheel} /></span>
+                  In a jump, {formatKeyCode(keybinds.moveLeft)} or {formatKeyCode(keybinds.moveRight)}, no{" "}
+                  {formatKeyCode(keybinds.moveForward)}: quick turn
+                </div>
+              )
+              : null}
             <div className="pg-hud__row">
               <span className="pg-hud__key">B</span>
               Guns
@@ -112,10 +133,10 @@ export function PlaygroundHud({ keybinds, loadout, world }: { keybinds: ControlB
                   Inspect gun
                 </div>
               )}
-            {zooms.length > 1
+            {zooms.length > 1 && (zoomKey || !wheelTaken)
               ? (
                 <div className="pg-hud__row">
-                  <span className="pg-hud__key">Wheel</span>
+                  <span className="pg-hud__key">{zoomKey ? <KeyPrint code={zoomKey} /> : "Wheel"}</span>
                   While you aim: {zooms.map((zoom) => `${zoom}x`).join(" or ")}
                 </div>
               )

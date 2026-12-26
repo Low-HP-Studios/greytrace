@@ -1318,11 +1318,23 @@ code {
   background: rgba(255, 255, 255, 0.04);
 }
 
-.keybind-row {
-  cursor: pointer;
+.keybind-heads,
+.keybind-places {
+  display: grid;
+  grid-template-columns: repeat(2, 128px);
+  gap: 8px;
 }
 
-.keybind-conflict {
+.keybind-heads {
+  justify-content: end;
+  padding-right: 17px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 11px;
+  text-align: center;
+}
+
+.keybind-conflict,
+.keybind-note {
   margin-top: 2px;
   color: #ffbe8a;
   font-size: 11px;
@@ -1341,18 +1353,21 @@ code {
 
 .keybind-btn {
   pointer-events: auto;
-  min-width: 132px;
   min-height: 42px;
   text-align: center;
   border-radius: 0;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: transparent;
   color: rgba(255, 255, 255, 0.8);
-  padding: 10px 14px;
+  padding: 10px 6px;
   cursor: pointer;
   font-family: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, monospace;
   font-size: 12px;
   transition: all 0.15s ease;
+}
+
+.keybind-btn.is-empty {
+  color: rgba(255, 255, 255, 0.4);
 }
 
 .keybind-btn:hover {
@@ -1406,9 +1421,9 @@ code {
     justify-content: flex-start;
   }
 
-  .keybind-btn {
-    width: 100%;
-    min-width: 0;
+  .keybind-heads,
+  .keybind-places {
+    grid-template-columns: 1fr 1fr;
   }
 }
 
