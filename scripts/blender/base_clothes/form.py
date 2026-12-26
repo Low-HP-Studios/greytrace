@@ -5,9 +5,11 @@ relief out and puts one low, wide, soft shape in its place, as under a sports to
 so the T-shirt, the fitted suit, the four outfits, the bots and the dummies all get it.
 """
 
+import bmesh
 import numpy as np
 from mathutils import Vector
 
+from add_base_clothes import BOTTOM, TOP, Weights, bisect, offset_amount
 from outfits.wrap import ease, tree_of
 
 from .cut import straight_down
@@ -18,11 +20,92 @@ TURN_STEP = 3.0
 HALF, LOW, HIGH = 84.0, -0.085, 0.185
 # The soft shape: how far it stands out, over how many degrees, its height over the Spine2 joint, and how far
 # it runs out below and above.
-OUT, WIDE, PEAK, FALL, RISE = 0.012, 76.0, 0.050, 0.115, 0.150
+OUT, WIDE, PEAK, FALL, RISE = 0.027, 68.0, 0.056, 0.088, 0.140
 
 
 # The small of the back is filled up by this share of what a cloth from the shoulder blades to the seat bridges.
-BACK_FILLED = 0.55
+BACK_FILLED = 0.35
+
+
+def uncover(obj, old, new):
+    """The body's own skin again, further up the arms and thighs than the old clothes left it: their faces there go
+    back in by what add_base_clothes.py pushed them out, are skin again, and grow together with the rest of it.
+
+    old, new: the Cuts of both hems, with the presets they came from.
+    """
+    (old_cuts, preset), (new_cuts, _) = old, new
+    mesh = bmesh.new()
+    mesh.from_mesh(obj.data)
+    names = [m.name for m in obj.data.materials]
+    weights = Weights(obj, mesh)
+    for side in ("Left", "Right"):
+        for kind, cloth, skin, share, label in (
+            ("sleeve", "cloth_base_top", "skin_arms", weights.arm_w, TOP),
+            ("leg", "cloth_base_bottom", "skin_legs", weights.leg_w, BOTTOM),
+        ):
+            at, along = getattr(old_cuts, kind)[side]
+            start = (getattr(new_cuts, kind)[side][0] - at).dot(along)
+            cloth, skin = names.index(cloth), names.index(skin)
+
+            def limb():
+                return [f for f in mesh.faces if f.material_index == cloth and all(share(v, side) > 0.5 for v in f.verts)]
+
+            bisect(mesh, [f for f in limb() if abs((f.calc_center_median() - at).dot(along) - start) < 0.08], at + along * start, along)
+            faces = limb()
+            hem = [f for f in faces if all(abs((v.co - at).dot(along)) < 0.002 for v in f.verts)]
+            pairs = {}
+            for face in hem:
+                for edge in face.edges:
+                    on = [any(f.material_index != cloth for f in v.link_faces) for v in edge.verts]
+                    if on[0] != on[1]:
+                        pairs[edge.verts[on[0]]] = edge.verts[on[1]]
+            points = {v for f in faces for v in f.verts if not any(g.material_index != cloth for g in v.link_faces)}
+            for v in points:
+                far = (v.co - at).dot(along)
+                out = v.co - at - along * far
+                by = offset_amount(v, label, old_cuts, weights, preset) * float(ease(far, start - 0.03, start - 0.002))
+                v.co -= out.normalized() * by
+            for face in faces:
+                if (face.calc_center_median() - at).dot(along) > start:
+                    face.material_index = skin
+            bmesh.ops.delete(mesh, geom=hem, context="FACES_ONLY")
+            bmesh.ops.weld_verts(mesh, targetmap=pairs)
+    bmesh.ops.delete(mesh, geom=[e for e in mesh.edges if not e.link_faces], context="EDGES")
+    bmesh.ops.delete(mesh, geom=[v for v in mesh.verts if not v.link_faces], context="VERTS")
+    mesh.to_mesh(obj.data)
+    mesh.free()
+    obj.data.update()
+
+
+# How much flatter the cap of the shoulder is, over the bone: at places along the upper arm (0 the joint, 1 the elbow).
+SHOULDER = ((-0.45, 0), (-0.10, 0.28), (0.05, 0.38), (0.20, 0.32), (0.36, 0))
+# How much thinner the calf is: from the knee (0) to the ankle (1). It came thicker than the male body's.
+CALF = ((0.02, 0), (0.22, 0.12), (0.40, 0.13), (0.62, 0.08), (0.85, 0))
+
+
+def soften(body):
+    """Softer shoulders under the clothes and slimmer calves. Metres each point moves."""
+    out = np.zeros_like(body.points)
+    for side in ("Left", "Right"):
+        for first, last, limb, table, over in (
+            ("Arm", "ForeArm", ("Arm", "Shoulder", "Spine2"), SHOULDER, True),
+            ("Leg", "Foot", ("Leg", "Foot"), CALF, False),
+        ):
+            at, end = body.joints[side + first], body.joints[side + last]
+            along = (end - at) / np.linalg.norm(end - at)
+            t = (body.points - at) @ along / np.linalg.norm(end - at)
+            off = body.points - at - np.outer((body.points - at) @ along, along)
+            own = np.linalg.norm(off, axis=1) < 0.13
+            if over:  # only what stands over the bone comes down
+                up = np.array([0, 0, 1.0]) - along * along[2]
+                up /= np.linalg.norm(up)
+                off = np.outer(np.maximum(off @ up, 0), up)
+                own &= (body.points[:, 0] * np.sign(at[0]) > 0.02) & (body.share("Head", "Neck") < 0.3)
+            else:
+                own &= body.share(side + "Leg", side + "Foot", side + "UpLeg") > 0.5
+            places, shares = np.array(table).T
+            out -= off * (np.interp(t, places, shares) * own)[:, None]
+    return out
 
 
 def around(tree, middle, turns, zs):

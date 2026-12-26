@@ -42,9 +42,9 @@ import gt_blender as gt  # noqa: E402
 from add_base_clothes import PRESETS, Cuts  # noqa: E402
 from base_clothes.cut import ACROSS, DOWN_LEG, HALF, NECK, Shirt, Shorts  # noqa: E402
 from base_clothes.drape import drape, push_out  # noqa: E402
-from base_clothes.form import calm_chest, iron, straighten_back  # noqa: E402
+from base_clothes.form import calm_chest, iron, soften, straighten_back, uncover  # noqa: E402
 from base_clothes.sheet import K, Mender, Picture, normals_of, unit  # noqa: E402
-from base_clothes.specs import ARMS_DOWN, BODIES, COLORS, JERSEY, SHIRT, SHORTS, TWILL  # noqa: E402
+from base_clothes.specs import ARMS_DOWN, BODIES, COLORS, JERSEY, SHIRT, SHORTS, TWILL, UNCOVERED  # noqa: E402
 from export_body_lods import DEFAULT_TRIS  # noqa: E402
 from make_lod1 import make_lod1  # noqa: E402
 from outfits.wrap import Body, ease, strongest, tree_of  # noqa: E402
@@ -69,6 +69,8 @@ BOXES = {
     "sleeveLeft": (668, 0, 1024, 206),
     "sleeveRight": (668, 210, 1024, 416),
 }
+# Share of a thigh's pull that the cloth over the seat does not follow.
+HANGS = 0.5
 # The light on the inside of a hem.
 INSIDE = 0.45
 # A place where the picture is flat: a corner of a leg's box that no cloth uses.
@@ -212,7 +214,8 @@ class Dress:
     def __init__(self, sex, obj, rig, log):
         self.sex, self.log = sex, log
         self.spec, self.shorts_spec = SHIRT[sex], SHORTS[sex]
-        self.cuts = Cuts(rig, PRESETS[sex])
+        self.preset = preset_of(sex)
+        self.cuts = Cuts(rig, self.preset)
         self.rest = Body(obj, rig)
         self.form, self.moves = hang_arms(self.rest, ARMS_DOWN)
         smooth = copy.copy(self.rest)
@@ -292,7 +295,11 @@ class Dress:
         both = weights[:, legs].sum(1)
         wide = ahead + (behind - ahead) * ease(points[:, 1], -0.02, 0.08)
         left = ease(points[:, 0], -wide, wide)
+        # Behind it hangs from the hips: a thigh that is drawn up would pull it round under the seat like a bag.
+        hips = both * HANGS * ease(points[:, 1], 0.02, 0.10)
+        both = both - hips
         out = weights.copy()
+        out[:, self.form.bones.index("Hips")] += hips
         out[:, legs[0]], out[:, legs[1]] = both * left, both * (1 - left)
         return out
 
@@ -453,7 +460,7 @@ class Dress:
             ring, inner = ids[0, :-1], ids[1, :-1]
             last, at = self.hem(ring, inner, low, normals, weights, base, BOTTOM, True, 0.0028, 0.022, 0.004)
             hip, knee = body.joints[side + "UpLeg"], body.joints[side + "Leg"]
-            self.close(last, at, hip, knee, PRESETS[self.sex]["leg_t"] + 0.012, ["skin_legs"], (side + "UpLeg", side + "Leg"), BOTTOM, True)
+            self.close(last, at, hip, knee, self.preset["leg_t"] + 0.012, ["skin_legs"], (side + "UpLeg", side + "Leg"), BOTTOM, True)
 
     def squares(self, piece, base, kind):
         for name, ids in piece.net.patches.items():
@@ -507,7 +514,7 @@ class Dress:
             ids = getattr(piece, "sleeve" + side)
             last, at = self.hem(ids[-1, :-1], ids[-2, :-1], low, normals, weights, base, TOP, False, 0.0022, 0.016)
             shoulder, elbow = body.joints[side + "Arm"], body.joints[side + "ForeArm"]
-            self.close(last, at, shoulder, elbow, PRESETS[self.sex]["sleeve_t"] + 0.03, ["skin_arms"], (side + "Arm", side + "ForeArm"), TOP, False)
+            self.close(last, at, shoulder, elbow, self.preset["sleeve_t"] + 0.03, ["skin_arms"], (side + "Arm", side + "ForeArm"), TOP, False)
         self.neckband(piece, low, normals, weights, base)
 
     def neckband(self, piece, low, normals, weights, base):
@@ -666,6 +673,11 @@ def change_clothes(obj, clothes):
     bpy.ops.object.join()
 
 
+def preset_of(sex):
+    """Where the skin of a body ends under its clothes."""
+    return {**PRESETS[sex], **UNCOVERED} if sex == "f" else PRESETS[sex]
+
+
 def make(sex, blends, out):
     def log(text):
         gt.log(TAG, text)
@@ -677,13 +689,14 @@ def make(sex, blends, out):
     os.makedirs(f"{blends}/forms", exist_ok=True)
     export_glb.export([obj], rig, f"{blends}/forms/{name}.glb", textures=False)
     if sex == "f":
+        uncover(obj, (Cuts(rig, PRESETS[sex]), PRESETS[sex]), (Cuts(rig, preset_of(sex)), None))
         body = Body(obj, rig)
         trunk = body.faces_where((body.share(*ARM_BONES) < 0.5) & (body.share("Head") < 0.3))
-        moved = calm_chest(body, trunk) + straighten_back(body, trunk)
+        moved = calm_chest(body, trunk) + straighten_back(body, trunk) + soften(body)
         for vertex, by in zip(obj.data.vertices, moved):
             vertex.co += Vector(by)
         obj.data.update()
-        log(f"the chest and the small of the back move by up to {np.linalg.norm(moved, axis=1).max() * 100:.1f} cm")
+        log(f"the chest, the small of the back, shoulders and calves move by up to {np.linalg.norm(moved, axis=1).max() * 100:.1f} cm")
     bpy.ops.wm.save_as_mainfile(filepath=f"{blends}/{file.replace('_slim', '_form')}.blend", check_existing=False)
 
     dress = Dress(sex, obj, rig, log)

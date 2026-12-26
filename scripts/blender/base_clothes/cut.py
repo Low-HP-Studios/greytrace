@@ -83,9 +83,10 @@ class Shirt:
         above = self.armpit + np.array([0.025, 0.05])  # the shoulder blades and the chest lie here
         radii = np.array([self.ring(z, self.trunk_faces) for z in (*heights, *above)])
         room = spec["room"] + spec["wide"] * (1 - ease(heights, self.hem, self.armpit))
-        # In front and behind it falls straight; at the sides it is cut in a little at the waist.
+        # It falls straight from what stands out furthest, and is cut in at the waist by the shares of `waisted`.
         straight = straight_down(radii)[: len(heights)]
-        waist = np.abs(np.sin(TURN)) ** 3 * spec["waisted"]
+        sides, fore, aft = spec["waisted"]
+        waist = sides * np.sin(TURN) ** 2 + np.where(np.cos(TURN) > 0, fore, aft) * np.cos(TURN) ** 2
         radii = straight + (radii[: len(heights)] - straight) * waist + room[:, None]
         self.radii, self.heights = radii, heights
         rows = []
