@@ -12,7 +12,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 # Blender file and mesh of each body.
-BODIES = {"m": ("gt_m_body.blend", "gt_m_body"), "f": ("gt_f_body_swat.blend", "gt_f_body")}
+BODIES = {"m": ("gt_m_body_slim.blend", "gt_m_body"), "f": ("gt_f_body_swat_slim.blend", "gt_f_body")}
 # Her head is that much smaller.
 SCALE = {"m": 1.0, "f": 0.94}
 

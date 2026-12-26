@@ -468,7 +468,7 @@ class Outfit:
             soft = 0.012
             ends = along - soft * np.log1p(np.exp((along - 0.008) / soft))
             tube.grid += down * ((ends - along) * over)[..., None]
-            under = 0.008 * ease(along, -0.08, -0.01) + 0.010 * ease(along, -0.025, 0.008)
+            under = 0.007 * ease(along, -0.08, -0.01)
             tube.grid -= out * (over * under)[..., None]
         tube.refresh()
 
