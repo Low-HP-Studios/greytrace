@@ -228,6 +228,8 @@ code {
   inset: 0;
   z-index: 10050;
   display: flex;
+  flex-direction: column;
+  gap: 22px;
   align-items: center;
   justify-content: center;
   pointer-events: auto;
@@ -243,6 +245,24 @@ code {
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.94);
   text-shadow: 0 2px 20px rgba(0, 0, 0, 0.85);
+}
+
+/* A browser that refuses the mouse leaves no other way out. */
+.click-to-continue-menu {
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 4px;
+  background: rgba(18, 20, 22, 0.85);
+  color: rgba(255, 255, 255, 0.86);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.click-to-continue-menu:hover,
+.click-to-continue-menu:focus-visible {
+  border-color: rgba(255, 255, 255, 0.75);
+  color: #fff;
 }
 
 .ui-overlay {

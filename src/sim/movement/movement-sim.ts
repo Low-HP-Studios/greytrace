@@ -3,6 +3,7 @@ import {
   createInput, createState, heightOf, NEVER, placeState, pushReady, speedOf, type EventList, type MoveInput, type MoveMode,
   type MoveState,
 } from "./state";
+import { isLedgeOpen } from "./over";
 import { stepMovement } from "./step";
 import { MOVE } from "./tuning";
 import { canStand, faceAhead, groundAt, length, lerp, type MoveWorld } from "./world";
@@ -183,6 +184,8 @@ export class MovementSim {
   private readonly held: Record<MoveButton, boolean> = {
     forward: false, back: false, left: false, right: false, sprint: false, crouch: false, jump: false,
   };
+  /** A stick beside the keys: right and forward, length 1. `fresh` waits for the next tick. */
+  private readonly stickWay = { x: 0, y: 0, push: 0, fresh: false };
   /** Waiting presses by time; the objects are used again. */
   private readonly queue: Press[] = Array.from({ length: QUEUE }, () => ({ button: "jump", down: false, atMs: 0, fresh: true }));
   private queued = 0;
@@ -228,6 +231,35 @@ export class MovementSim {
     this.queued += 1;
   }
 
+  /**
+   * Where a stick stands, once per frame: right and forward with length 1, and
+   * the push from 0 to 1. Any direction key held counts instead of it. `fresh`:
+   * it is a new direction, like a key just pressed, and may turn a jump.
+   */
+  stick(x: number, y: number, push: number, fresh: boolean) {
+    const { stickWay } = this;
+    stickWay.x = x;
+    stickWay.y = y;
+    stickWay.push = push;
+    // A frame without a tick must not swallow it.
+    stickWay.fresh = push > 0 && (fresh || stickWay.fresh);
+  }
+
+  /** How much of the jog is asked for now: 1 with keys, at rest too. */
+  get pushed(): number {
+    return this.usesStick ? this.stickWay.push : 1;
+  }
+
+  private get usesStick(): boolean {
+    const { held } = this;
+    return this.stickWay.push > 0 && !held.forward && !held.back && !held.left && !held.right;
+  }
+
+  /** A jump now throws him off the ledge he is going over. */
+  get throwOpen(): boolean {
+    return isLedgeOpen(this.state);
+  }
+
   isHeld(button: MoveButton): boolean {
     return this.held[button];
   }
@@ -236,6 +268,7 @@ export class MovementSim {
   releaseButtons() {
     this.queued = 0;
     for (const button in this.held) this.held[button as MoveButton] = false;
+    this.stick(0, 0, 0, false);
     this.state.jumpAt = this.state.slideWantAt = NEVER;
   }
 
@@ -336,6 +369,15 @@ export class MovementSim {
     }
     input.moveX = (held.right ? 1 : 0) - (held.left ? 1 : 0);
     input.moveY = (held.forward ? 1 : 0) - (held.back ? 1 : 0);
+    input.push = 1;
+    const { stickWay } = this;
+    if (this.usesStick) {
+      input.moveX = stickWay.x;
+      input.moveY = stickWay.y;
+      input.push = stickWay.push;
+      if (stickWay.fresh) input.movePresses += 1;
+    }
+    stickWay.fresh = false;
     input.sprint = held.sprint;
     input.crouch = held.crouch;
     input.walk = settings.walk;

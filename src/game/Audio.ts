@@ -345,6 +345,11 @@ export class AudioManager {
     return request;
   }
 
+  /** The browser lets the page make sounds, and the range is not held. */
+  get isAwake(): boolean {
+    return this.context?.state === 'running';
+  }
+
   ensureStarted() {
     const context = this.ensureContext();
     if (!context) {

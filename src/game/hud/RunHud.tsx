@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { getRecord } from "../career/career-data";
 import { count, percent } from "../career/career-numbers";
-import { career } from "../career/career-store";
+import { careerOf } from "../career/career-store";
+import { hands } from "../input/hands";
 import { secondsPerKill } from "../challenges/advice";
 import { getChallenge, RUN_MS, RUN_SECONDS } from "../challenges/challenges";
 import { COUNT_BEAT_MS, COUNT_BEATS } from "../challenges/count";
@@ -65,7 +66,7 @@ function RunCount({ run: { challenge: id, gun, countAt } }: { run: RunState }) {
   });
   if (!id || !gun) return null;
   const { name, task } = getChallenge(id);
-  const best = getRecord(career.get().data, id)?.guns[gun]?.best.score;
+  const best = getRecord(careerOf(hands.device).get().data, id, hands.device)?.guns[gun]?.best.score;
   return (
     <div className="run-count" role="status">
       <h2 className="gt-display">{name}</h2>

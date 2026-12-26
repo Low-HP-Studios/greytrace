@@ -4,11 +4,13 @@ import { menuTitle } from "../settings-labels";
 import { findKeyConflicts } from "./key-conflicts";
 import { MENU_TABS, type BindingKey } from "./settings-constants";
 import { AudioTab } from "./tabs/AudioTab";
+import { ControllerTab } from "./tabs/ControllerTab";
 import { ControlsTab } from "./tabs/ControlsTab";
 import { CrosshairTab } from "./tabs/CrosshairTab";
 import { GraphicsTab } from "./tabs/GraphicsTab";
 import { ImportsTab } from "./tabs/ImportsTab";
 import { SensitivityTab } from "./tabs/SensitivityTab";
+import { TouchTab } from "./tabs/TouchTab";
 import type { PersistedSettingsState } from "./use-persisted-settings";
 import type { SettingsModalState } from "./use-settings-modal-state";
 
@@ -383,6 +385,9 @@ export function SettingsModal({
                 />
               )
               : null}
+
+            {menuTab === "controller" ? <ControllerTab settings={settings} setSettings={setSettings} /> : null}
+            {menuTab === "touch" ? <TouchTab settings={settings} setSettings={setSettings} /> : null}
           </section>
         </div>
       </div>

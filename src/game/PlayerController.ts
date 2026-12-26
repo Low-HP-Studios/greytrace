@@ -2,8 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { BlockingVolume, JumpPad, WalkableSurface } from './map-layout';
+import type { MoveButton } from '../sim/movement/movement-sim';
 import { createMoveWorld } from '../sim/movement/world';
 import { gameNow, isGameFrozen } from './game-clock';
+import type { HandAction } from './input/actions';
+import { assist, type AssistInput, type AssistOut } from './input/aim-assist';
+import { getLookShare, getTiltRaise, getTiltShare, handSettings } from './input/hand-settings';
+import { type Device, hands } from './input/hands';
 import { MovementDriver } from './movement-driver';
 import type { WeaponKind } from './Weapon';
 import { hipGunScale, stepRaise, stepZoom, zoomAt, zoomedFov } from './weapons/ads';
@@ -12,10 +17,11 @@ import { GUN_FAMILIES } from './weapons/gun-rules';
 import { getSightView, type SightId } from './weapons/sight-choice';
 import { type RecoilKick, RecoilSpring } from './weapons/recoil-spring';
 import { type KeptPlay, useKeptRef } from './scene/runtime/kept-play';
+import { pressBotLevel, pressHelp } from './scene/playground/play-actions';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { requestStillStep, stillStep, usePlayerFrame } from './scene/runtime/range-frame';
 import { cameraRoomFor, createThirdView, ThirdCamera } from './scene/runtime/third-camera';
-import { acceptsGameInput, getSession } from './session';
+import { acceptsGameInput, getSession, isHeldByHands, openGunRack, pauseSession } from './session';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
 import {
   type AimSensitivitySettings,
@@ -36,7 +42,21 @@ type PlayerAction =
   | 'reload'
   | 'reset'
   | 'equipRifle'
-  | 'equipSniper';
+  | 'equipSniper'
+  /** The one not in the hands. */
+  | 'otherGun';
+
+/** Actions of the hands that move the body, and those the gun answers, as with their keys. */
+const MOVE_ACTIONS: Partial<Record<HandAction, MoveButton>> = { jump: 'jump', crouch: 'crouch', sprint: 'sprint' };
+const GUN_ACTIONS: Partial<Record<HandAction, PlayerAction>> = {
+  reload: 'reload',
+  inspect: 'inspect',
+  reset: 'reset',
+  primary: 'equipRifle',
+  sidearm: 'equipSniper',
+  unarm: 'unarm',
+  otherGun: 'otherGun',
+};
 
 type UsePlayerControllerOptions = {
   /** Holds the player: a rebuilt canvas finds him where he was. */
@@ -425,6 +445,9 @@ export function usePlayerController({
   // Recoil the gun added to the aim that has not been recovered or pulled down yet.
   // Smooth shot kick, visual punch and recovery (recoil-spring.ts).
   const recoilSpringRef = useRef(kept.get('player.recoil', () => new RecoilSpring()));
+  const assistFrameRef = useRef(createAssistFrame());
+  /** Game time. */
+  const lastShotMsRef = useRef(Number.NEGATIVE_INFINITY);
   const tempLookAtRef = useRef(new THREE.Vector3());
   const tempAimDirRef = useRef(new THREE.Vector3());
   const tempFirstPersonCameraPosRef = useRef(new THREE.Vector3());
@@ -445,6 +468,8 @@ export function usePlayerController({
   const sensitivityRef = useRef(sensitivity);
   const keybindsRef = useRef(keybinds);
   const crouchModeSettingRef = useRef(crouchMode);
+  /** Whose setting (hold or toggle) counts: a crouch stays with the device it was made with. */
+  const crouchByRef = useKeptRef<Device>(kept, 'player.crouchBy', 'mouse');
   const fovRef = useRef(fov);
   const inputEnabledRef = useRef(inputEnabled);
   const gameplayInputEnabledRef = useRef(gameplayInputEnabled);
@@ -456,6 +481,9 @@ export function usePlayerController({
     const { x, y, z } = positionRef.current;
     mover.place(x, y, z, yawRef.current, false);
   }, [kept, mover, moveWorld, positionRef, yawRef]);
+  /** Somebody has the game: the mouse is captured, or a controller or a finger plays. */
+  const isInHands = useCallback(() => pointerLockedRef.current || isHeldByHands(getSession()), []);
+
   const syncTriggerHeld = useCallback((nextHeld: boolean) => {
     if (triggerHeldRef.current === nextHeld) {
       return;
@@ -475,6 +503,7 @@ export function usePlayerController({
   /** Lets go of every key and button: the player loses the controls. */
   const releaseInput = useCallback(() => {
     keyStateRef.current = {};
+    hands.letGo(gameNow());
     mover.sim.releaseButtons();
     sprintPressedRef.current = false;
     walkPressedRef.current = false;
@@ -535,6 +564,7 @@ export function usePlayerController({
       sim: mover.sim,
       teleport: (x: number, y: number, z: number, yawDeg = 0) => {
         motion.reset();
+        assist.reset();
         thirdCameraRef.current.reset();
         const yaw = THREE.MathUtils.degToRad(yawDeg);
         positionRef.current.set(x, y, z);
@@ -659,7 +689,7 @@ export function usePlayerController({
       // out of play. Alt+F4 still closes the window. In a window no page can
       // stop Ctrl+W, which is why no default binding uses Ctrl.
       if (
-        pointerLockedRef.current &&
+        isInHands() &&
         (event.ctrlKey || event.altKey) &&
         event.code !== 'F4'
       ) {
@@ -672,9 +702,10 @@ export function usePlayerController({
       const bindings = keybindsRef.current;
 
       keyStateRef.current[event.code] = true;
-      if (pointerLockedRef.current) {
+      if (isInHands()) {
         if (event.repeat) mover.hold(event.code, bindings, gameNow());
         else mover.key(event.code, true, bindings, gameTimeOf(event), gameNow());
+        if (event.code === bindings.crouch && !event.repeat) crouchByRef.current = 'mouse';
       }
 
       if (
@@ -708,7 +739,7 @@ export function usePlayerController({
       if (
         event.code === bindings.walkModifier &&
         !event.repeat &&
-        pointerLockedRef.current
+        isInHands()
       ) {
         walkToggledRef.current = !walkToggledRef.current;
       }
@@ -716,7 +747,7 @@ export function usePlayerController({
 
     const onKeyUp = (event: KeyboardEvent) => {
       // Releasing Alt on its own moves focus to the browser's menu.
-      if (event.key === 'Alt' && pointerLockedRef.current) {
+      if (event.key === 'Alt' && isInHands()) {
         event.preventDefault();
       }
       keyStateRef.current[event.code] = false;
@@ -743,6 +774,7 @@ export function usePlayerController({
         return;
       }
 
+      hands.triggerBy = 'mouse';
       mouseTriggerHeldRef.current = true;
       syncTriggerHeld(true);
     };
@@ -759,7 +791,7 @@ export function usePlayerController({
       }
 
       mouseTriggerHeldRef.current = false;
-      syncTriggerHeld(false);
+      syncTriggerHeld(hands.held('fire'));
     };
 
     const onContextMenu = (event: Event) => {
@@ -831,7 +863,56 @@ export function usePlayerController({
       element.removeEventListener('wheel', onWheel);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
     };
-  }, [firstPersonRef, gl.domElement, mover, releaseInput, requestLock, syncTriggerHeld, walkToggledRef]);
+  }, [crouchByRef, firstPersonRef, gl.domElement, isInHands, mover, releaseInput, requestLock, syncTriggerHeld, walkToggledRef]);
+
+  // Controller and fingers: a press acts at once, inside the reading, like a key.
+  useEffect(() => hands.onAction((action, down, atMs) => {
+    const button = MOVE_ACTIONS[action];
+    if (down && !(acceptsGameInput(getSession()) && isInHands())) return;
+    if (button) {
+      if (down && button === 'crouch') crouchByRef.current = hands.device;
+      mover.press(button, down, keyStateRef.current, keybindsRef.current, atMs, gameNow());
+      return;
+    }
+    if (action === 'fire') {
+      if (down) userGestureCallbackRef.current();
+      syncTriggerHeld(down || mouseTriggerHeldRef.current);
+      return;
+    }
+    // The sight and the peeks are read in every frame.
+    if (!down) return;
+    const gunAction = GUN_ACTIONS[action];
+    if (gunAction) {
+      actionCallbackRef.current(gunAction);
+      return;
+    }
+    const gun = activeGunGetterRef.current();
+    const zoomSteps = gun ? getSightView(gun, activeSightGetterRef.current()).adsZoom.length : 0;
+    const zooms = adsRef.current && zoomSteps > 1;
+    switch (action) {
+      case 'zoomOrView':
+      case 'zoom':
+        // One button goes through all of them and starts over.
+        if (zooms) adsZoomIndexRef.current = (adsZoomIndexRef.current + 1) % zoomSteps;
+        else if (action === 'zoomOrView') firstPersonRef.current = !firstPersonRef.current;
+        break;
+      case 'view':
+        firstPersonRef.current = !firstPersonRef.current;
+        break;
+      case 'guns':
+        openGunRack();
+        break;
+      case 'pause':
+        pauseSession();
+        break;
+      case 'help':
+        pressHelp();
+        break;
+      case 'botLevel':
+        pressBotLevel();
+        break;
+    }
+  }), [crouchByRef, firstPersonRef, isInHands, mover, syncTriggerHeld]);
 
   usePlayerFrame((_, rawDelta, live) => {
     const delta = live ? Math.min(rawDelta, 1 / 20) : stillStep.player;
@@ -839,21 +920,23 @@ export function usePlayerController({
     const keys = keyStateRef.current;
     // From the session itself: after a pause the clock may be a frame ahead of React.
     const gameplayInputEnabled = acceptsGameInput(getSession());
-    const movementEnabled = gameplayInputEnabled && pointerLockedRef.current;
+    const inHands = isInHands();
+    const movementEnabled = gameplayInputEnabled && inHands;
     const mouseLookEnabled = movementEnabled;
     const weaponEquipped = weaponEquippedGetterRef.current();
     const activeWeapon = activeWeaponGetterRef.current();
 
     // A held aim button comes back by itself once the gun is free again.
-    adsRef.current = pointerLockedRef.current &&
-      mouseAdsHeldRef.current &&
+    const aimHeld = mouseAdsHeldRef.current || hands.held('aim');
+    adsRef.current = inHands &&
+      aimHeld &&
       weaponEquipped &&
       !aimBlockedGetterRef.current();
 
     syncTriggerHeld(
       gameplayInputEnabled &&
-        pointerLockedRef.current &&
-        mouseTriggerHeldRef.current,
+        inHands &&
+        (mouseTriggerHeldRef.current || hands.held('fire')),
     );
 
     const activeGun = activeGunGetterRef.current();
@@ -878,6 +961,51 @@ export function usePlayerController({
       // Pulling against the kick pays the recoil off, so recovery never overshoots.
       recoilSpringRef.current.look(pitchDelta, yawDelta);
       mouse.set(0, 0);
+      hands.turnedBy.mouse += Math.abs(yawDelta) + Math.abs(pitchDelta);
+    }
+    const { frame: asked } = hands;
+    if (live && mouseLookEnabled && (hands.turns || (asked.push > 0 && hands.device !== 'mouse'))) {
+      const device = hands.device === 'touch' ? 'touch' : 'pad';
+      const raise = adsLerpRef.current;
+      const sightZoom = sightZoomRef.current;
+      // The shares are those with the sight all the way up; like the mouse, the turn also slows by the zoom on screen.
+      const stick = (THREE.MathUtils.lerp(1, getLookShare('pad', sightZoom), raise) / adsZoomRef.current) * delta;
+      const thumb = THREE.MathUtils.lerp(1, getLookShare('touch', sightZoom), raise) / adsZoomRef.current;
+      const tilt = (THREE.MathUtils.lerp(1, getTiltShare(sightZoom), raise) / adsZoomRef.current) * getTiltRaise(raise) * delta;
+      const { input, out } = assistFrameRef.current;
+      const stickYaw = asked.turnYaw * stick;
+      const stickPitch = asked.turnPitch * stick;
+      const thumbYaw = asked.dragYaw * thumb;
+      const thumbPitch = asked.dragPitch * thumb;
+      input.dt = delta;
+      input.nowMs = nowMs;
+      input.device = device;
+      input.eye.copy(camera.position);
+      input.velocityX = velocityRef.current.x;
+      input.velocityY = verticalVelocityRef.current;
+      input.velocityZ = velocityRef.current.y;
+      input.yaw = yawRef.current + recoilYawRef.current;
+      input.pitch = pitchRef.current + recoilPitchRef.current;
+      input.handYaw = stickYaw + thumbYaw;
+      input.handPitch = stickPitch + thumbPitch;
+      input.tiltYaw = asked.tiltYaw * tilt;
+      input.tiltPitch = asked.tiltPitch * tilt;
+      input.push = asked.push;
+      input.zoom = adsZoomRef.current;
+      input.sightZoom = sightZoom;
+      input.raise = raise;
+      input.raising = adsRef.current && raise < 1;
+      input.gun = activeGun;
+      input.sight = activeSight;
+      input.lastShotMs = lastShotMsRef.current;
+      assist.step(input, out);
+      targetYawRef.current += out.yaw;
+      targetPitchRef.current = THREE.MathUtils.clamp(targetPitchRef.current + out.pitch, MIN_PITCH, MAX_PITCH);
+      // Only what the hand did itself pays recoil off, never a push of the assist.
+      recoilSpringRef.current.look(out.ownPitch, out.ownYaw);
+      hands.turnedBy.pad += Math.abs(stickYaw) + Math.abs(stickPitch);
+      hands.turnedBy.touch += Math.abs(thumbYaw) + Math.abs(thumbPitch) +
+        Math.abs(input.tiltYaw) + Math.abs(input.tiltPitch);
     }
     // Each shot's kick eases into the aim over a few frames; after the spray
     // the aim eases back (critically damped, the same at any frame rate).
@@ -917,6 +1045,12 @@ export function usePlayerController({
     if (moveInputRef.current.lengthSq() > 1) {
       moveInputRef.current.normalize();
     }
+    const stickWalks = live && movementEnabled && asked.push > 0;
+    if (stickWalks) {
+      const keyHeld = isBindingDown(keys, bindings.moveForward) || isBindingDown(keys, bindings.moveBackward) ||
+        isBindingDown(keys, bindings.moveLeft) || isBindingDown(keys, bindings.moveRight);
+      if (!keyHeld) moveInputRef.current.set(asked.moveX, asked.moveY);
+    }
     const hasMoveInput = moveInputRef.current.lengthSq() > 0.001;
     const localX = moveInputRef.current.x;
     const localZ = moveInputRef.current.y;
@@ -925,14 +1059,21 @@ export function usePlayerController({
     sim.world.circles = collisionCircles;
     settings.aim = adsRef.current;
     settings.aimShare = activeGun ? GUN_FAMILIES[activeGun.family].aimShare : 1;
-    settings.peek = movementEnabled &&
-      isBindingDown(keys, bindings.peekLeft) !== isBindingDown(keys, bindings.peekRight);
+    const peekLeftHeld = movementEnabled && (isBindingDown(keys, bindings.peekLeft) || hands.held('peekLeft'));
+    const peekRightHeld = movementEnabled && (isBindingDown(keys, bindings.peekRight) || hands.held('peekRight'));
+    settings.peek = peekLeftHeld !== peekRightHeld;
     settings.walk = walkToggledRef.current;
-    settings.crouchToggle = crouchModeSettingRef.current === 'toggle';
+    // Down by a tap on the controller, a knock on the mouse must not get him up.
+    if (live && !sim.state.wantCrouch) crouchByRef.current = hands.device;
+    settings.crouchToggle = isCrouchToggled(crouchByRef.current, crouchModeSettingRef.current);
     settings.freeHands = !weaponEquipped;
     // Behind the gun rack. While the range itself stands he keeps the speed he had.
     if (live) standsRef.current = cameraEnabledRef.current && !gameplayInputEnabled;
     const stands = standsRef.current;
+    if (live) {
+      if (stickWalks) sim.stick(asked.moveX, asked.moveY, asked.push, asked.fresh);
+      else sim.stick(0, 0, 0, false);
+    }
     if (stands) mover.stand(nowMs);
     else mover.advance(nowMs, yawRef.current);
     const { view } = mover;
@@ -1100,10 +1241,6 @@ export function usePlayerController({
     /** The eye glides over steps, the body does not. */
     const { eyeSoft } = view;
     const fppFeedbackDrop = slideFppDip + landingDip - eyeSoft;
-    const peekLeftHeld =
-      movementEnabled && isBindingDown(keys, bindings.peekLeft);
-    const peekRightHeld =
-      movementEnabled && isBindingDown(keys, bindings.peekRight);
     leanTargetRef.current =
       !sprinting && !sliding && peekLeftHeld && !peekRightHeld
         ? -1
@@ -1293,7 +1430,7 @@ export function usePlayerController({
       }
 
       const zoomSteps = activeGun ? getSightView(activeGun, activeSight).adsZoom : NO_ZOOM;
-      if (adsZoomIndexRef.current >= zoomSteps.length || !mouseAdsHeldRef.current) {
+      if (adsZoomIndexRef.current >= zoomSteps.length || !aimHeld) {
         adsZoomIndexRef.current = 0;
       }
 
@@ -1359,6 +1496,22 @@ export function usePlayerController({
     movingRef.current = speed > 0.15;
     sprintingRef.current =
       sliding || (sprinting && movingRef.current);
+
+    if (live) {
+      const { seen } = hands;
+      seen.raise = adsLerpRef.current;
+      seen.aims = adsRef.current;
+      seen.zoom = adsZoomRef.current;
+      seen.zoomSteps = activeGun ? getSightView(activeGun, activeSight).adsZoom.length : 1;
+      seen.onGround = view.grounded;
+      seen.sliding = sliding;
+      seen.slideReadyIn = view.slideReady.remainingMs;
+      seen.wall = view.wall.touching;
+      seen.canClimb = view.wall.canClimb;
+      seen.throwOpen = sim.throwOpen;
+      // Last: everything in this frame has read them.
+      hands.endFrame();
+    }
   });
 
   return {
@@ -1367,6 +1520,7 @@ export function usePlayerController({
       // pulls down against it), eased in over a few frames, plus a small
       // visual punch; see recoil-spring.ts.
       recoilSpringRef.current.addKick(kick, gameNow(), mover.recoil.scale);
+      lastShotMsRef.current = gameNow();
     },
     alignBodyToAim: (durationMs = SHOOT_ALIGN_WINDOW_MS) => {
       shootAlignUntilRef.current = Math.max(
@@ -1425,6 +1579,7 @@ export function usePlayerController({
     releasePointerLock: releasePointerCapture,
     setPose: (position, yawRadians, pitchRadians = spawnPitch) => {
       motion.reset();
+      assist.reset();
       thirdCameraRef.current.reset();
       positionRef.current.copy(position);
       velocityRef.current.set(0, 0);
@@ -1492,6 +1647,23 @@ export function usePlayerController({
       planarSpeedRef.current = 0;
       mover.place(position.x, position.y, position.z, yawRadians, true);
     },
+  };
+}
+
+/** Each device has its own setting; the layer of the fingers makes a tap last by itself. */
+function isCrouchToggled(device: Device, keyboard: CrouchMode) {
+  if (device === 'touch') return false;
+  return device === 'pad' ? handSettings.pad.crouch === 'tap' : keyboard === 'toggle';
+}
+
+function createAssistFrame(): { input: AssistInput; out: AssistOut } {
+  return {
+    input: {
+      dt: 0, nowMs: 0, device: 'pad', eye: new THREE.Vector3(), velocityX: 0, velocityY: 0, velocityZ: 0, yaw: 0, pitch: 0,
+      handYaw: 0, handPitch: 0, tiltYaw: 0, tiltPitch: 0, push: 0, zoom: 1, sightZoom: 1, raise: 0, raising: false,
+      gun: null, sight: 'irons', lastShotMs: Number.NEGATIVE_INFINITY,
+    },
+    out: { yaw: 0, pitch: 0, ownYaw: 0, ownPitch: 0 },
   };
 }
 

@@ -27,6 +27,8 @@ import {
 } from "../types";
 import { PIXEL_RATIO_OPTIONS, STRESS_STEPS } from "./settings-constants";
 import { isStatsBarMode } from "./stats-bar-mode";
+import { DEFAULT_PAD_SETTINGS, readPadSettings } from "../input/pad/pad-settings";
+import { DEFAULT_TOUCH_SETTINGS, readTouchSettings } from "./touch/touch-settings";
 import {
   DEFAULT_GRAPHICS_PRESET,
   GRAPHICS_PRESETS,
@@ -75,6 +77,9 @@ export const SETTINGS_VERSIONS = {
   crosshairVersion: 1,
   /** 1: one colour and one size for the marks in all sights, instead of a red dot and a sniper dot over the picture. */
   sightVersion: 1,
+  /** 1: the first settings of a controller, and of play by touch. */
+  padVersion: 1,
+  touchVersion: 1,
 } as const;
 
 /** The old default walk key becomes Z, or the next free key if Z is taken. */
@@ -192,6 +197,8 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   loadout: { ...DEFAULT_WEAPON_LOADOUT },
   suit: DEFAULT_SUIT,
   windowMode: "fullscreen",
+  pad: DEFAULT_PAD_SETTINGS,
+  touch: DEFAULT_TOUCH_SETTINGS,
 };
 
 export type PersistedSettings = {
@@ -232,6 +239,8 @@ export function createDefaultPersistedSettings(): PersistedSettings {
       sight: { ...DEFAULT_SIGHT_SETTINGS },
       movement: { ...DEFAULT_MOVEMENT_SETTINGS },
       loadout: { ...DEFAULT_WEAPON_LOADOUT },
+      pad: readPadSettings(undefined),
+      touch: readTouchSettings(undefined),
     },
     hudPanels: { ...DEFAULT_HUD_OVERLAY_TOGGLES },
     stressCount: 0,
@@ -783,6 +792,9 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
       // Saves from before suits have none: the body looks as it did.
       suit: readSuit(settings.suit),
       windowMode: readWindowMode(settings.windowMode, defaults.settings.windowMode),
+      // Saves from before controllers and touch have neither: all start values.
+      pad: readPadSettings(settings.pad),
+      touch: readTouchSettings(settings.touch),
     },
     hudPanels: readHudOverlayToggles(value.hudPanels, defaults.hudPanels),
     stressCount: readStressModeCount(value.stressCount, defaults.stressCount),

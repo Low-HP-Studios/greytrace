@@ -13,6 +13,8 @@ export type MoveInput = {
   /** -1 to 1 each, not normalised: right and forward. */
   moveX: number;
   moveY: number;
+  /** How far a stick is pushed: this much of the jog, 0 to 1. Keys push fully. Nothing else goes by it. */
+  push: number;
   /** Where the player looks (radians, 0 is -Z, as in the game). */
   yaw: number;
   sprint: boolean;
@@ -44,7 +46,7 @@ export type MoveInput = {
 };
 
 export const createInput = (): MoveInput => ({
-  moveX: 0, moveY: 0, yaw: 0, sprint: false, crouch: false,
+  moveX: 0, moveY: 0, push: 1, yaw: 0, sprint: false, crouch: false,
   jumpPresses: 0, crouchPresses: 0, jumpAt: NEVER, crouchAt: NEVER, movePresses: 0,
   walk: false, peek: false, aim: false, fire: false, aimShare: 0.6, freeHands: false, crouchToggle: false,
   walkScale: 1, jogScale: 1, sprintScale: 1, crouchScale: 1,
