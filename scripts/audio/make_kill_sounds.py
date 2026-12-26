@@ -1,4 +1,4 @@
-"""Make the kill sounds: Mallet, Glass, Steel, String, Drop and Pop.
+"""Make the kill sounds: Mallet, Glass, Steel, String, Drop, Pop and Squash.
 
 Everything is worked out here from sines, one plucked-string loop and a little
 noise. No recordings and no samples, so the files are project-owned.
@@ -10,7 +10,11 @@ first, a fifth or an octave higher: the lift is what makes it feel like a
 reward. A head kill is the same sound with one more note on top. The thump
 lies on a note of the same chord.
 
-All six are set to the same loudness, and stay under the same peak. The game
+Squash belongs to a gun collection (Strake) and is not tuned: a tomato. The
+skin gives, the inside is crushed, a few drops land. A head kill is a bigger
+one, fuller below and brighter above, with more drops.
+
+All seven are set to the same loudness, and stay under the same peak. The game
 plays the files as they are (level 1 into the kill bus, src/game/audio/kill-sounds.ts).
 
 Writes (48 kHz, mono, 16-bit FLAC) into <out_dir>:
@@ -113,6 +117,44 @@ class Take:
         t = np.arange(n) / SR
         self.add(level * swell(t, 0.0015) * y / (np.max(np.abs(y)) + 1e-9), at)
 
+    def squelch(self, at: float, way: list[tuple[float, float]], sharp: float, level: float, decay: float, attack: float = 0.004, rough: float = 0.6) -> None:
+        """Wet flesh giving way: noise through one narrow filter that wanders along `way` (seconds, Hz).
+
+        `rough` (0 to 1) breaks the noise up into small slips, some 90 a second, as wet things do not slide evenly.
+        """
+        n = min(len(self.x) - seconds(at), seconds(decay * 7))
+        t = np.arange(n) / SR
+        hz = np.exp(np.interp(t, [p[0] for p in way], [np.log(p[1]) for p in way]))
+        noise = self.rng.standard_normal(n)
+        slips = sosfiltfilt(butter(2, 90, btype="lowpass", fs=SR, output="sos"), self.rng.standard_normal(n))
+        slips = np.clip(slips / (np.std(slips) + 1e-9) * 0.6 + 0.5, 0, 1.8)
+        noise *= 1 - rough + rough * slips
+        band = np.zeros(n)
+        low = mid = 0.0
+        for i, turn in enumerate(2 * np.sin(np.pi * hz / SR)):
+            low += turn * mid
+            mid += turn * (noise[i] - low - mid / sharp)
+            band[i] = mid
+        loud = np.sqrt(np.mean(band[: seconds(0.05)] ** 2)) + 1e-9
+        self.add(level * swell(t, attack) * np.exp(-t / decay) * band / loud, at)
+
+    def bubbles(self, at: float, span: float, count: int, low: float, high: float, level: float) -> None:
+        """Small bubbles that burst one after the other, most of them early: each a short tone running up."""
+        for i in range(count):
+            when = at + span * ((i + self.rng.uniform(0, 1)) / count) ** 1.6
+            hz = np.exp(self.rng.uniform(np.log(low), np.log(high)))
+            loud = level * self.rng.uniform(0.45, 1) * (1 - 0.6 * (when - at) / span)
+            self.sweep(when, hz, hz * self.rng.uniform(1.35, 1.9), 0.010, loud, self.rng.uniform(0.005, 0.011), 0.0015)
+
+    def drops(self, at: float, span: float, count: int, level: float) -> None:
+        """What flew off lands: a tick of something wet, each a little fainter."""
+        for i in range(count):
+            when = at + span * (i + self.rng.uniform(0.1, 0.9)) / count
+            loud = level * self.rng.uniform(0.6, 1) * (1 - 0.55 * i / count)
+            hz = self.rng.uniform(850, 1900)
+            self.sweep(when, hz, hz * 1.5, 0.006, loud, 0.006, 0.001)
+            self.noise(when, 1800, 5200, loud * 0.30, 0.0035)
+
     def saturate(self, drive: float) -> None:
         """Bends the peaks over softly; also gives the low thump overtones that a small speaker can play."""
         self.x = np.tanh(self.x * drive) / drive
@@ -132,7 +174,7 @@ def swell(t: np.ndarray, attack: float) -> np.ndarray:
     return np.where(t < attack, 0.5 - 0.5 * np.cos(np.pi * np.minimum(t / attack, 1)), 1.0)
 
 
-# ---- The six sounds. `take.near` makes the takes differ a little. ----
+# ---- The sounds. `take.near` makes the takes differ a little. ----
 
 def mallet(take: Take, head: bool) -> None:
     """A soft mallet on a wooden bar: two notes, a fifth apart."""
@@ -241,6 +283,31 @@ def pop(take: Take, head: bool) -> None:
     take.room(0.22, 0.05, 3600)
 
 
+def squash(take: Take, head: bool) -> None:
+    """A ripe tomato: the skin bursts, the inside is crushed, a few drops land. For the Strake collection."""
+    more = 1.15 if head else 1.0
+    take.sweep(0.0, take.near(240, 0.05), take.near(98, 0.04), 0.014, 0.50 * more, 0.036 * more, 0.003)
+    # The skin: a short dull snap, not a click.
+    take.noise(0.0, 900, 3200, 0.34, 0.006)
+    take.sweep(0.001, take.near(350, 0.06), take.near(800, 0.06), 0.008, 0.50, 0.012, 0.0015)
+    # The inside, a moment later: pressed open and shut again, in a voice of its own well under the crack of a gun.
+    turn = take.near(0.055, 0.1)
+    take.squelch(0.014, [(0, take.near(430, 0.08)), (turn, take.near(1250, 0.08)), (0.18, take.near(480, 0.08))], 4.5, 0.40, 0.062, 0.016)
+    take.squelch(0.012, [(0, 270), (0.07, take.near(460, 0.08)), (0.2, 250)], 3.0, 0.22 * more, 0.055, 0.010)
+    take.bubbles(0.016, 0.14, 14, 420, 1500, 0.24)
+    take.drops(0.14, 0.15, 4, 0.20)
+    if head:
+        # A second, wetter burst right behind the first, with the top open.
+        later = take.near(0.052, 0.06)
+        take.sweep(later, take.near(210, 0.05), 84, 0.016, 0.40, 0.045, 0.004)
+        take.noise(later, 1900, 7000, 0.24, 0.015, 0.0015)
+        take.squelch(later, [(0, 760), (0.045, take.near(2050, 0.06)), (0.17, 760)], 4.0, 0.42, 0.055, 0.008)
+        take.bubbles(later + 0.01, 0.15, 12, 700, 2200, 0.22)
+        take.drops(0.20, 0.17, 6, 0.22)
+    take.saturate(1.2)
+    take.room(0.15, 0.05, 3800)
+
+
 SOUNDS: dict[str, tuple[Callable[[Take, bool], None], float]] = {
     # name: (how it is made, length in seconds)
     "mallet": (mallet, 0.46),
@@ -249,6 +316,7 @@ SOUNDS: dict[str, tuple[Callable[[Take, bool], None], float]] = {
     "string": (string, 0.42),
     "drop": (drop, 0.46),
     "pop": (pop, 0.34),
+    "squash": (squash, 0.40),
 }
 
 
