@@ -8,8 +8,9 @@ import { whyNotCounted } from "../career/counting";
 import { shotLedger } from "../career/shot-ledger";
 import { feel } from "../feel/feel";
 import { gameNow } from "../game-clock";
-import { handSettings } from "../input/hand-settings";
-import { type Device, DEVICES, hands } from "../input/hands";
+import { handSettings, onHandSettings } from "../input/hand-settings";
+import { type Device, DEVICES, hands, type OtherDevice } from "../input/hands";
+import { type AssistStrength, strongerAssist } from "../input/pad/pad-settings";
 import { LOADOUT_SLOT, WEAPON_SLOT } from "../hud/rack/rack-places";
 import { getPlaygroundArea } from "../scene/playground/layout";
 import { dropPlaygroundToast, setPlaygroundSection, showPlaygroundToast } from "../scene/playground/playground-store";
@@ -74,6 +75,8 @@ type Course = {
   notSaved: string | null;
   /** Who fired first: the run is his. */
   device: Device | null;
+  /** The strongest aim assist since Go: another tab can change it in the middle. */
+  help: Record<OtherDevice, AssistStrength>;
   // First shot only.
   order: FirstShotOrder | null;
   standing: string;
@@ -90,6 +93,7 @@ const newCourse = (): Course => ({
   outsideSince: null,
   notSaved: null,
   device: null,
+  help: { pad: "off", touch: "off" },
   order: null,
   standing: "",
   fellAt: null,
@@ -135,6 +139,8 @@ export function RunDirector({ kept, runtimeRef, store, loadout }: {
           break;
         case "running":
           hands.clearTurned();
+          course.help.pad = handSettings.pad.assist;
+          course.help.touch = handSettings.touch.assist;
           letTargetsIn(run, course, store);
           break;
         case "settling":
@@ -150,6 +156,11 @@ export function RunDirector({ kept, runtimeRef, store, loadout }: {
     onRunChange();
     return subscribeRun(onRunChange);
   }, [course, runtimeRef, store]);
+
+  useEffect(() => onHandSettings(() => {
+    course.help.pad = strongerAssist(course.help.pad, handSettings.pad.assist);
+    course.help.touch = strongerAssist(course.help.touch, handSettings.touch.assist);
+  }), [course]);
 
   // A pause, a lost mouse, a left window and the gun rack end the run under way; what
   // comes back is a new count. The menu ends it for good.
@@ -364,8 +375,7 @@ function finish({ challenge: id, gun, seed }: RunState, course: Course, store: T
   const reason = course.notSaved ?? whyNotCounted() ?? (shots === 0 ? "you did not fire a shot" : null) ??
     (hasSecondTurned(device) ? TWO_DEVICES : null);
   const notSaved = reason && `Not saved: ${reason}.`;
-  // Settings can only change behind a pause, and that ends a run.
-  const help = device === "mouse" ? null : handSettings[device].assist;
+  const help = device === "mouse" ? null : course.help[device];
   const result: RunResult = {
     score,
     kills,

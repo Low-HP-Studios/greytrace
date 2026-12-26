@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const {
-  DEFAULT_PAD_SETTINGS, getPadLayout, PAD_ACTIONS, PAD_LAYOUTS, PAD_LIMITS, readPadSettings,
+  ASSIST_STRENGTHS, DEFAULT_PAD_SETTINGS, getPadLayout, PAD_ACTIONS, PAD_LAYOUTS, PAD_LIMITS, readPadSettings,
+  strongerAssist,
 } = await loadModule("/src/game/input/pad/pad-settings.ts");
 const { PAD_BUTTONS } = await loadModule("/src/game/input/pad/pad-state.ts");
 const { HAND_ACTIONS } = await loadModule("/src/game/input/actions.ts");
@@ -17,6 +18,14 @@ const { brandOf } = await loadModule("/src/game/input/pad/brand.ts");
 /** The start values as a save gives them back. */
 const freshSave = () => parsePersistedSettings({ ...SETTINGS_VERSIONS, ...createDefaultPersistedSettings() });
 const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test("pad settings: the stronger of two aim assists", () => {
+  for (const [i, one] of ASSIST_STRENGTHS.entries()) {
+    for (const [j, other] of ASSIST_STRENGTHS.entries()) {
+      assert.equal(strongerAssist(one, other), ASSIST_STRENGTHS[Math.max(i, j)]);
+    }
+  }
+});
 
 test("pad settings: every layout gives every action a button of its own, and none the pause button", () => {
   for (const layout of Object.values(PAD_LAYOUTS)) {

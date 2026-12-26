@@ -9,6 +9,8 @@ export type PadLayout = Record<PadAction, PadButton>;
 
 export type AssistStrength = "off" | "light" | "standard" | "strong";
 export const ASSIST_STRENGTHS: readonly AssistStrength[] = ["off", "light", "standard", "strong"];
+export const strongerAssist = (one: AssistStrength, other: AssistStrength): AssistStrength =>
+  ASSIST_STRENGTHS.indexOf(other) > ASSIST_STRENGTHS.indexOf(one) ? other : one;
 
 export type PadSettings = {
   /** Button pictures; "auto" goes by the controller's name. */
