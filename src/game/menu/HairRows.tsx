@@ -1,4 +1,5 @@
 import { type CSSProperties, type FocusEvent, useEffect, useRef } from "react";
+import { hands } from "../input/hands";
 import type { SuitChoice } from "../suits/catalog";
 import { HAIR_COLORS, HAIR_STYLES, type HairColor, type HairStyle } from "../suits/hair-catalog";
 import { Tiles } from "./Choices";
@@ -41,7 +42,8 @@ export function HairRows({ suit, hiddenBy, getStyle, onLook, onPick, onHair }: {
       onPointerEnter={() => change({ mouse: true })}
       onPointerLeave={() => change({ mouse: false })}
       // Not after a click, which leaves the focus here when the mouse has gone.
-      onFocus={(event: FocusEvent<HTMLElement>) => event.target.matches(":focus-visible") && change({ keys: true })}
+      onFocus={(event: FocusEvent<HTMLElement>) =>
+        (hands.device === "pad" || event.target.matches(":focus-visible")) && change({ keys: true })}
       onKeyDown={() => change({ keys: true })}
       onBlur={(event) => event.currentTarget.contains(event.relatedTarget) || change({ keys: false })}
     >

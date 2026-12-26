@@ -10,6 +10,8 @@ import {
 import { flushSync } from "react-dom";
 import { flushSync as flushSyncScene } from "@react-three/fiber";
 import { sharedAudioManager } from "./Audio";
+import { padFocus } from "./input/focus/focus-move";
+import { useFocusLayer } from "./input/focus/use-focus-layer";
 import { setHandSettings } from "./input/hand-settings";
 import { type Device, hands } from "./input/hands";
 import { whoAsks } from "./input/who-asks";
@@ -24,6 +26,7 @@ import { dispatchRun, getRun, useRun } from "./challenges/run-store";
 import { ExperienceMenuOverlay, type MenuTab } from "./ExperienceMenuOverlay";
 import { CombatHud } from "./hud/CombatHud";
 import { useCombatHudState } from "./hud/combat-hud-state";
+import { ContinueOverlay } from "./hud/ContinueOverlay";
 import { preloadGunMarks } from "./hud/gun-marks";
 import { HitFeedbackAhead } from "./hud/HitFeedback";
 import { RunHud } from "./hud/RunHud";
@@ -228,6 +231,13 @@ export function GameRoot({
     show();
     return hands.onDevice(show);
   }, []);
+
+  // The controller goes from button to button with the sound of the mouse.
+  useEffect(() => {
+    padFocus.onMove = () => sharedAudioManager.playUiHover();
+  }, []);
+  // The menu fades out and cannot be clicked any more.
+  useFocusLayer({ id: "leaving", level: 4, root: () => null, start: "" }, leavingMenu);
 
   const showPauseMenu = overlay === "pause";
   const showSettingsModal = menuSettingsOpen || showPauseMenu;
@@ -529,33 +539,8 @@ export function GameRoot({
           : null}
       </CombatHud>
       {phase === "playing" ? <TouchSlot paused={isGameplayPaused} /> : null}
-      {phase === "playing" ? <RunHud keybinds={settings.keybinds} hidden={isGameplayPaused} /> : null}
-      {overlay === "needsMouse" ? (
-        <div
-          className="click-to-continue-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Click or press Enter to continue"
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            resumeSession();
-          }}
-        >
-          <p className="click-to-continue-label">Click or press Enter to continue</p>
-          <button
-            type="button"
-            className="click-to-continue-menu"
-            onClick={(event) => {
-              // Not the click that takes the mouse.
-              event.stopPropagation();
-              handleQuitToMenu();
-            }}
-          >
-            Back to menu
-          </button>
-        </div>
-      ) : null}
+      {phase === "playing" ? <RunHud keybinds={settings.keybinds} hidden={isGameplayPaused} onMenu={handleQuitToMenu} /> : null}
+      {overlay === "needsMouse" ? <ContinueOverlay onContinue={resumeSession} onMenu={handleQuitToMenu} /> : null}
     </div>
   );
 }

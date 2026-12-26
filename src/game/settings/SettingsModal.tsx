@@ -1,4 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { type PadHint, PadHints, PadPicturePrint } from "../hud/PadPrint";
+import { padFocus } from "../input/focus/focus-move";
+import { useFocusLayer } from "../input/focus/use-focus-layer";
+import { hands, useDevice } from "../input/hands";
 import { FullscreenButton } from "../menu/FullscreenButton";
 import { menuTitle } from "../settings-labels";
 import { findKeyConflicts } from "./key-conflicts";
@@ -28,6 +33,17 @@ type SettingsModalProps = {
   run: { onRestart: () => void; onEnd: () => void } | null;
   onClose: () => void;
 };
+
+const getHints = (isPauseMenu: boolean, capturing: boolean): PadHint[] =>
+  capturing
+    ? [{ pictures: ["east"], text: "Cancel" }]
+    : [
+      { pictures: ["south"], text: "Select" },
+      { pictures: ["dpad"], text: "Move, change" },
+      { pictures: ["l1", "r1"], text: "Pages" },
+      { pictures: ["rightStick"], text: "Scroll" },
+      { pictures: ["east"], text: isPauseMenu ? "Resume" : "Close" },
+    ];
 
 /**
  * The settings window and the pause menu. Mounted only while open, so a key
@@ -74,6 +90,8 @@ export function SettingsModal({
   useEffect(() => {
     const focusModal = () => {
       window.focus();
+      // The controller stands on a control already.
+      if (hands.device === "pad") return;
       modalRef.current?.focus({ preventScroll: true });
     };
 
@@ -134,6 +152,30 @@ export function SettingsModal({
     window.addEventListener("keydown", onCaptureKey, true);
     return () => window.removeEventListener("keydown", onCaptureKey, true);
   }, [bindingCapture, setSettings]);
+
+  const byPad = useDevice() === "pad";
+  const leave = isPauseMenu ? onResume : onClose;
+  const stepTab = (by: number) => {
+    const index = MENU_TABS.findIndex((tab) => tab.id === menuTab);
+    flushSync(() => setMenuTab(MENU_TABS[(index + by + MENU_TABS.length) % MENU_TABS.length].id));
+    padFocus.goTo(".gt-settings-content");
+  };
+  useFocusLayer({
+    id: "settings",
+    level: 3,
+    root: () => modalRef.current,
+    start: isPauseMenu ? ".gt-play--compact" : ".gt-settings-content",
+    scroll: ".gt-settings-content",
+    buttons: { east: leave, menu: leave, l1: () => stepTab(-1), r1: () => stepTab(1) },
+  }, true);
+  // A row waits for a key of the keyboard: a controller can only give up.
+  useFocusLayer({
+    id: "key-capture",
+    level: 4,
+    root: () => null,
+    start: "",
+    buttons: { east: () => setBindingCapture(null) },
+  }, bindingCapture !== null);
 
   const keyConflicts = useMemo(() => findKeyConflicts(settings.keybinds), [settings.keybinds]);
 
@@ -213,7 +255,7 @@ export function SettingsModal({
             >
               <span className="gt-play-label">Resume</span>
               <span className="gt-play-detail">
-                {resuming ? "One moment" : resumeKey}
+                {resuming ? "One moment" : byPad ? <PadPicturePrint picture="menu" /> : resumeKey}
               </span>
             </button>
           ) : null}
@@ -309,7 +351,9 @@ export function SettingsModal({
                 ? onResume
                 : onClose}
             >
-              <span className="gt-key">{isPauseMenu ? resumeKey : "Esc"}</span>
+              {byPad
+                ? <PadPicturePrint picture="east" />
+                : <span className="gt-key">{isPauseMenu ? resumeKey : "Esc"}</span>}
               <span>{isPauseMenu ? "Resume" : "Close"}</span>
             </button>
           </header>
@@ -389,6 +433,7 @@ export function SettingsModal({
             {menuTab === "controller" ? <ControllerTab settings={settings} setSettings={setSettings} /> : null}
             {menuTab === "touch" ? <TouchTab settings={settings} setSettings={setSettings} /> : null}
           </section>
+          <PadHints hints={getHints(isPauseMenu, bindingCapture !== null)} />
         </div>
       </div>
     </div>

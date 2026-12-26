@@ -267,3 +267,29 @@
     visibility: hidden;
   }
 }
+
+/* With a controller or a finger the same ways are buttons. */
+.run-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  border-top: 1px solid var(--gt-line);
+  background: var(--gt-line);
+  pointer-events: auto;
+}
+
+.run-buttons button {
+  min-height: 3.4em;
+  padding: 0 0.6em;
+  border: 0;
+  border-radius: 0;
+  background: #1c1f22;
+  color: var(--gt-chalk);
+  font: inherit;
+  font-size: 1.12em;
+  font-weight: 700;
+}
+
+.run-buttons button:active {
+  background: #2a2e32;
+}

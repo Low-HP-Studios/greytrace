@@ -1,10 +1,15 @@
-import { formatKeyCode } from "../settings-labels";
 import type { ControlBindings } from "../types";
-import { HAND_ACTIONS, type HandAction } from "./actions";
+import { keyWord } from "./action-word";
+import type { HandAction } from "./actions";
+import { useDevice } from "./hands";
+import { padName } from "./pad/pad-names";
+import { usePadPicture, usePadPictures } from "./use-pad-look";
 
-/** What is drawn for an action: so far always the key or the word for the mouse, whatever is in use. */
+/** The word for what does it on the device in use: a key, a button of the controller, nothing on a phone. */
 export function useActionPicture(action: HandAction, keybinds: ControlBindings): string {
-  const { key, fixedKey, mouse } = HAND_ACTIONS[action];
-  const code = key ? keybinds[key] : fixedKey;
-  return code ? formatKeyCode(code) : mouse ?? "";
+  const device = useDevice();
+  const picture = usePadPicture(action);
+  const set = usePadPictures();
+  if (picture) return padName(picture, set);
+  return device === "touch" ? "" : keyWord(action, keybinds);
 }

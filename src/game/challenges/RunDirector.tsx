@@ -8,6 +8,7 @@ import { whyNotCounted } from "../career/counting";
 import { shotLedger } from "../career/shot-ledger";
 import { feel } from "../feel/feel";
 import { gameNow } from "../game-clock";
+import { getActionWord } from "../input/action-word";
 import { handSettings, onHandSettings } from "../input/hand-settings";
 import { type Device, DEVICES, hands, type OtherDevice } from "../input/hands";
 import { type AssistStrength, strongerAssist } from "../input/pad/pad-settings";
@@ -207,7 +208,8 @@ export function RunDirector({ kept, runtimeRef, store, loadout }: {
     },
     otherGun: () => {
       if (!isRunOn()) return false;
-      showPlaygroundToast("One gun per run. B to change it.");
+      const rack = getActionWord("guns");
+      showPlaygroundToast(`One gun per run.${rack && ` ${rack} to change it.`}`);
       return true;
     },
     plate: (area) => {
