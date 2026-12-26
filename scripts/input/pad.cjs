@@ -399,7 +399,7 @@ const scenes = {
           check("the strongest aim assist of the run is named", result.help === "strong", result.help);
           check("with the mouse beside it: not saved", result.notSaved === "Not saved: two devices." && board.last.length === saved, String(result.notSaved));
         } else {
-          check("saved on the controller's board", result.notSaved === null && board?.last.length === saved + 1 && board.rules === 1001, JSON.stringify(board?.rules));
+          check("saved on the controller's board", result.notSaved === null && board?.last.length === saved + 1 && board.rules === 1002, JSON.stringify(board?.rules));
           check("with the strength of the aim assist", Object.values(board?.guns ?? {})[0]?.best.help === "standard" && result.device === "pad");
         }
         check("the mouse's board is untouched", !(await store("greytrace.career.v1"))?.runs?.["first-shot"]);
@@ -437,6 +437,10 @@ const scenes = {
       await wait(700);
       const jog = await state();
       check("a thumb walks", jog.speed > 5.4, `${jog.speed.toFixed(2)} m/s`);
+      // Past a dummy the aim assist would slow it.
+      await game.inModule("/input/hand-settings.ts", ({ handSettings, setHandSettings }) => {
+        setHandSettings({ ...handSettings, touch: { ...handSettings.touch, assist: "off" } });
+      });
       await inHands("hands.stick(0, 0, 0, false); hands.drag(0.2, 0.05)");
       await wait(400);
       const turned = await state();

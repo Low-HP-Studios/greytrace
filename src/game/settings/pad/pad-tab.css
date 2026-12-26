@@ -1,0 +1,81 @@
+/* The Controller tab (settings/tabs/ControllerTab.tsx), on top of the shared settings styles in menu.css. */
+
+.pad-sticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2.5rem;
+  padding-bottom: 0.4rem;
+}
+
+.pad-sticks figure {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.pad-sticks svg {
+  display: block;
+  width: 8.5rem;
+  height: 8.5rem;
+}
+
+.pad-sticks figcaption {
+  color: rgba(235, 233, 228, 0.7);
+  font-size: 0.85rem;
+}
+
+.pad-stick-rim {
+  fill: rgba(235, 233, 228, 0.04);
+  stroke: rgba(235, 233, 228, 0.3);
+  stroke-width: 0.02;
+}
+
+.pad-stick-dead {
+  fill: rgba(235, 233, 228, 0.08);
+  stroke: rgba(235, 233, 228, 0.45);
+  stroke-width: 0.014;
+}
+
+.pad-stick-dot {
+  fill: rgba(235, 233, 228, 0.75);
+}
+
+.pad-stick-dot.is-out {
+  fill: var(--gt-tracer);
+}
+
+/* Two rows side by side where there is room, so the whole list is seen at once. */
+.gt-settings-content .pad-buttons {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 0.5rem;
+}
+
+.gt-settings-content .pad-buttons .keybind-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 0.55rem 0.6rem 0.55rem 1rem;
+}
+
+.gt-settings-content .pad-buttons .keybind-btn {
+  width: 9.5rem;
+  min-width: 0;
+  padding: 0.5rem 0.4rem;
+}
+
+.pad-said {
+  margin: 0;
+  min-height: 1.45em;
+}
+
+.pad-reset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.pad-reset p {
+  margin: 0 0.4rem 0 0;
+}

@@ -1,39 +1,57 @@
+import { AIM_HELP } from "../../sim/aim/aim-help";
+import { handSettings } from "../input/hand-settings";
 import { PAD } from "../input/pad/pad-numbers";
+import { DEFAULT_PAD_SETTINGS } from "../input/pad/pad-settings";
 import { TOUCH_GROUPS, TOUCH_SOURCES } from "./touch-values";
 import type { TunedValue, TuningTab } from "./values";
 
 /** The Hands tab: how a controller answers. What the player sets himself is in the settings, not here. */
 
-type Live = { -readonly [K in keyof typeof PAD]: number };
-const live: Live = PAD;
+type About = Omit<TunedValue, "key" | "get" | "set" | "code">;
 
-/** One number of `PAD`, shown `scale` times as large. */
-const pad = (field: keyof Live, scale: number, about: Omit<TunedValue, "key" | "get" | "set" | "code">): TunedValue => ({
-  ...about,
-  key: `pad.${field}`,
-  code: {
-    at: `src/game/input/pad/pad-numbers.ts: PAD.${field}`,
-    text: () => `${field}: ${Number(live[field].toFixed(4))}`,
-  },
-  get: () => live[field] * scale,
-  set: (value) => {
-    live[field] = value / scale;
-  },
-});
+/** Makes the values of one list of numbers: a field of it, shown `scale` times as large. */
+const valuesOf = <K extends string>(live: Record<K, number>, prefix: string, place: string) =>
+  (field: K, scale: number, about: About): TunedValue => ({
+    ...about,
+    key: `${prefix}.${field}`,
+    code: {
+      at: `${place}.${field}`,
+      text: () => `${field}: ${Number(live[field].toFixed(4))}`,
+    },
+    get: () => live[field] * scale,
+    set: (value) => {
+      live[field] = value / scale;
+    },
+  });
+
+const pad = valuesOf<keyof typeof PAD>(PAD, "pad", "src/game/input/pad/pad-numbers.ts: PAD");
+const aim = valuesOf<keyof typeof AIM_HELP>(AIM_HELP, "aim", "src/sim/aim/aim-help.ts: AIM_HELP");
 
 const PERCENT = { unit: "%", step: 1 } as const;
 const DEGREES = { unit: "°", step: 1 } as const;
 const MILLISECONDS = { unit: "ms", step: 1 } as const;
 
+/** What he plays with that is not a start value: the Controller tab holds it, and here it can be read off for the code. */
+function tellOwnSettings(): string {
+  const { pad } = handSettings;
+  const own = (Object.keys(DEFAULT_PAD_SETTINGS) as (keyof typeof DEFAULT_PAD_SETTINGS)[])
+    .filter((key) => typeof pad[key] !== "object" && pad[key] !== DEFAULT_PAD_SETTINGS[key])
+    .map((key) => `${key}: ${JSON.stringify(pad[key])}, not ${JSON.stringify(DEFAULT_PAD_SETTINGS[key])}`);
+  return own.length === 0
+    ? "all of the Controller tab as it starts"
+    : `${own.join("; ")} (start values: DEFAULT_PAD_SETTINGS in src/game/input/pad/pad-settings.ts)`;
+}
+
 export const HANDS_TAB: TuningTab = {
   id: "hands",
   name: "Hands",
-  sources: [PAD, ...TOUCH_SOURCES],
+  sources: [PAD, AIM_HELP, ...TOUCH_SOURCES],
   presets: [],
   groups: [
     {
       id: "pad-look",
       name: "Controller: looking",
+      live: tellOwnSettings,
       values: [
         pad("lookOuter", 100, { ...PERCENT, name: "Full turn before the rim", hint: "The last bit of the right stick that already counts as full.", min: 0, max: 20 }),
         pad("curveFine", 1, { name: "Curve: Fine", hint: "Higher: slower near the middle of the stick.", unit: "", step: 0.05, min: 1, max: 4 }),
@@ -93,6 +111,45 @@ export const HANDS_TAB: TuningTab = {
         pad("modelTurn", 1, { name: "3D view: turn", hint: "How fast the right stick turns the gun or the body.", unit: "°/s", step: 5, min: 20, max: 600 }),
         pad("modelZoom", 1, { name: "3D view: zoom", hint: "How fast the triggers zoom.", unit: "/s", step: 0.1, min: 0.2, max: 6 }),
         pad("scrollSpeed", 1, { name: "Scrolling", hint: "How fast the right stick moves a long page.", unit: "px/s", step: 10, min: 100, max: 4000 }),
+      ],
+    },
+    {
+      id: "aim-strength",
+      name: "Aim assist: controller and touch",
+      values: [
+        aim("light", 100, { ...PERCENT, name: "Light", hint: "What the word stands for, of everything below.", min: 0, max: 100 }),
+        aim("standard", 100, { ...PERCENT, name: "Standard", hint: "The start value on a controller.", min: 0, max: 100 }),
+        aim("strong", 100, { ...PERCENT, name: "Strong", hint: "All of it.", min: 0, max: 100 }),
+        aim("slow", 100, { ...PERCENT, name: "Slows by", hint: "So much of your turn is taken off right on a target.", min: 0, max: 95 }),
+        aim("follow", 100, { ...PERCENT, name: "Follows by", hint: "So much of the target's way is added, while you turn yourself.", min: 0, max: 100 }),
+        aim("bend", 100, { ...PERCENT, name: "Leads onto him by", hint: "Only while the sight comes up and you already turn toward him.", min: 0, max: 100 }),
+      ],
+    },
+    {
+      id: "aim-where",
+      name: "Aim assist: where",
+      values: [
+        aim("edge", 1, { ...DEGREES, step: 0.1, name: "Begins beside the body", hint: "So far outside of him, as you see it on screen.", min: 0.1, max: 5 }),
+        aim("bendEdge", 1, { ...DEGREES, step: 0.1, name: "Leads from", hint: "The same while the sight comes up.", min: 0.5, max: 8 }),
+        aim("nearTo", 1, { name: "Close targets get less", hint: "Nearer than this. They are large already.", unit: "m", step: 0.5, min: 1, max: 40 }),
+        aim("nearLeast", 100, { ...PERCENT, name: "Left right before you", hint: "Of all the help, at no distance.", min: 0, max: 100 }),
+        aim("goneAt", 1, { name: "Gone at", hint: "This many times the gun's best distance. It fades from there on.", unit: "x", step: 0.05, min: 1.1, max: 4 }),
+        aim("droneSlow", 100, { ...PERCENT, name: "Slows on drones", hint: "They are small and quick: slowed, you lose them.", min: 0, max: 100 }),
+        aim("scoped", 100, { ...PERCENT, name: "Slows in a scope", hint: "Of what it does without, from 3x on.", min: 0, max: 100 }),
+        aim("scopedFollow", 100, { ...PERCENT, name: "Follows in a scope", hint: "Of what it does without, from 3x on.", min: 0, max: 100 }),
+        aim("scopeUp", 100, { ...PERCENT, name: "Scope counts from", hint: "How far it is up by then.", min: 0, max: 95 }),
+      ],
+    },
+    {
+      id: "aim-when",
+      name: "Aim assist: when",
+      values: [
+        aim("lateS", 1000, { ...MILLISECONDS, step: 5, name: "Follows late by", hint: "A person needs time to see a turn. Lower feels sticky.", min: 10, max: 400 }),
+        aim("comeS", 1000, { ...MILLISECONDS, step: 5, name: "Comes on over", hint: "When somebody steps into sight.", min: 10, max: 600 }),
+        aim("kickS", 1000, { ...MILLISECONDS, step: 5, name: "Leaves the pull down alone", hint: "So long after a shot a pull against the recoil is not slowed.", min: 0, max: 600 }),
+        aim("gapS", 1000, { ...MILLISECONDS, step: 1, name: "Makes up for gaps", hint: "A thumb on the glass is not heard of in every frame. Up to this it counts.", min: 1, max: 100 }),
+        aim("passFrom", 1, { name: "Sweeps: slows less from", hint: "A quick turn goes past a target and does not stick to it.", unit: "°/s", step: 5, min: 10, max: 230 }),
+        aim("passTo", 1, { name: "Sweeps: not at all from", hint: "Faster than this it never slows.", unit: "°/s", step: 5, min: 235, max: 900 }),
       ],
     },
     ...TOUCH_GROUPS,
