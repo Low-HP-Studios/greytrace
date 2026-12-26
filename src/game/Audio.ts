@@ -2,7 +2,8 @@ import { loadAudioBuffer } from './AssetLoader';
 import { GunSoundPlayer, type ReloadCue } from './audio/gun-sounds';
 import type { LookCue } from './weapons/collections';
 import {
-  chooseKillSound, DEFAULT_KILL_SOUND, type KillSoundId, KillSoundBank, KillSpacing, KillVoice, playClassicKill, type SkinKillSoundId,
+  chooseKillSound, DEFAULT_KILL_SOUND, type KillSoundId, KillSoundBank, KillSpacing, KillVoice, playClassicKill, readKillSound,
+  type SkinKillSoundId,
 } from './audio/kill-sounds';
 import { MenuSounds } from './audio/menu-sounds';
 import { RangeHold } from './audio/range-hold';
@@ -287,11 +288,13 @@ export class AudioManager {
   async previewKill(id: KillSoundId | SkinKillSoundId, head = false) {
     const turn = ++this.previewTurn;
     if (id === 'off') return this.menuSounds.endPreview();
-    await this.loadKillSound(id);
+    // Where a file of a skin's sound is missing, the chosen one is heard, as on the range.
+    const chosen = readKillSound(id) === id ? id : this.killSound;
+    if (!await this.loadKillSound(id)) await this.loadKillSound(chosen);
     // Another button was pressed while this one was loading.
     if (turn !== this.previewTurn) return;
     this.menuSounds.preview(this.volumes.kill, (context, output) => {
-      const buffer = this.killSounds.pick(id, head);
+      const buffer = this.killSounds.pick(id, head, chosen);
       if (buffer) new KillVoice().play(context, output, buffer, context.currentTime);
       else playClassicKill(context, output, context.currentTime);
     });
@@ -1096,8 +1099,7 @@ export class AudioManager {
     }
 
     const now = this.context.currentTime;
-    const buffer = this.killSounds.pick(chooseKillSound(this.killSound, skin, this.skinsOwnKill), head)
-      ?? this.killSounds.pick(this.killSound, head);
+    const buffer = this.killSounds.pick(chooseKillSound(this.killSound, skin, this.skinsOwnKill), head, this.killSound);
     if (!buffer) {
       playClassicKill(this.context, this.killGain, now);
       return;

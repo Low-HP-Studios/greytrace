@@ -156,6 +156,11 @@ describe("the voice", () => {
       }
       assert.equal(await bank.load(context, "glass"), false);
       assert.match(bank.pick("glass", true), /glass_\d/);
+      // Without its own head files a skin's head kill is the chosen sound's, never the skin's plain kill.
+      assert.match(bank.pick("glass", true, "mallet"), /mallet_head_\d/);
+      assert.match(bank.pick("glass", false, "mallet"), /glass_\d/);
+      assert.match(bank.pick("squash", true, "mallet"), /mallet_head_\d/);
+      assert.equal(bank.pick("squash", true, "classic"), null, "Classic is made in the browser");
     } finally {
       globalThis.fetch = known;
     }

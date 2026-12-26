@@ -89,9 +89,12 @@ export class KillSoundBank {
     return request;
   }
 
-  /** Another take than the last one, so that kills in a row do not sound like a machine. */
-  pick(id: AnyKillSoundId, head: boolean): AudioBuffer | null {
-    const takes = this.takes.get(keyOf(id, head)) ?? this.takes.get(keyOf(id, false));
+  /**
+   * Another take than the last one, so that kills in a row do not sound like a machine.
+   * `chosen` stands in where the sound of a skin has no file; its plain kill never does for a head kill, which is another thing.
+   */
+  pick(id: AnyKillSoundId, head: boolean, chosen: AnyKillSoundId = id): AudioBuffer | null {
+    const takes = this.takes.get(keyOf(id, head)) ?? this.takes.get(keyOf(chosen, head)) ?? this.takes.get(keyOf(chosen, false));
     if (!takes) return null;
     const { buffers } = takes;
     if (buffers.length > 1) takes.last = (takes.last + 1 + Math.floor(Math.random() * (buffers.length - 1))) % buffers.length;
