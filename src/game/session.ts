@@ -200,6 +200,13 @@ export function resumeWith(device: Device) {
   if (state.phase !== "playing") return;
   window.focus();
   if (device !== "mouse") {
+    // Play may have waited for the map, and he has gone somewhere else meanwhile.
+    if (!isInFront(device)) {
+      coverRange("windowLeft");
+      return;
+    }
+    // His press says it, whether or not the browser has.
+    if (state.away) dispatch("windowBack");
     dispatch(device === "pad" ? "padResumed" : "touchResumed");
     return;
   }
@@ -208,6 +215,10 @@ export function resumeWith(device: Device) {
     dispatch(locked && document.pointerLockElement !== null ? "mouseGranted" : "mouseRefused");
   });
 }
+
+/** A finger needs no focus, a controller is only read with it. */
+const isInFront = (device: Device) =>
+  document.visibilityState !== "hidden" && (device === "touch" || document.hasFocus());
 
 export function pauseSession() {
   coverRange("pause");
@@ -286,13 +297,15 @@ export function attachSessionListeners(): () => void {
     resumeOnRelease = false;
   }, { signal });
   window.addEventListener("focus", () => dispatch("windowBack"), { signal });
-  // A phone hides the page without a blur. For the others the focus decides whether he is back.
+  // A phone hides the page without a blur, and then no focus follows. For the mouse blur and focus say it all.
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") {
+    const isHidden = document.visibilityState === "hidden";
+    if (isHidden) hands.letGo(gameNow());
+    if (state.by === "mouse") return;
+    if (isHidden) {
       coverRange("windowLeft");
-      hands.letGo(gameNow());
       resumeOnRelease = false;
-    } else if (state.by === "touch") {
+    } else if (isInFront(state.by)) {
       dispatch("windowBack");
     }
   }, { signal });

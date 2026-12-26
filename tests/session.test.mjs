@@ -170,7 +170,10 @@ describe("session listeners", () => {
   beforeEach(() => {
     for (const name of ["document", "window", "Element"]) saved[name] = globalThis[name];
     globalThis.Element = class {};
-    globalThis.document = Object.assign(new EventTarget(), { pointerLockElement: null, fullscreenElement: null });
+    globalThis.document = Object.assign(new EventTarget(), {
+      pointerLockElement: null, fullscreenElement: null, visibilityState: "visible", focused: true,
+      hasFocus: () => document.focused,
+    });
     globalThis.window = Object.assign(new EventTarget(), { focus() {} });
     calls = [];
     grants = true;
@@ -296,6 +299,7 @@ describe("session listeners", () => {
       () => loseHands(),
       () => { document.visibilityState = "hidden"; document.dispatchEvent(new Event("visibilitychange")); },
       () => { document.visibilityState = "visible"; document.dispatchEvent(new Event("visibilitychange")); },
+      () => { document.focused = !document.focused; },
       () => settle(),
     ];
     let stood = 0;
@@ -377,20 +381,71 @@ describe("session listeners", () => {
     assert.equal(overlay(), "pause");
   });
 
-  test("session: a hidden page pauses and lets go; only a finger is back without a focus", () => {
-    const show = (visibilityState) => {
-      document.visibilityState = visibilityState;
-      document.dispatchEvent(new Event("visibilitychange"));
-    };
+  const show = (visibilityState) => {
+    document.visibilityState = visibilityState;
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+
+  test("session: a hidden page pauses and lets go; a phone tells of no blur and no focus, and he is back all the same", () => {
     for (const by of ["pad", "touch"]) {
-      window.dispatchEvent(new Event("focus"));
+      for (const next of ["pad", "touch"]) {
+        resumeWith(by);
+        hands.press(by, "fire", 0);
+        show("hidden");
+        assert.deepEqual([overlay(), getSession().away, hands.held("fire")], ["pause", true, false]);
+        show("visible");
+        assert.equal(getSession().away, false);
+        resumeWith(next);
+        assert.deepEqual(getSession(), playing("none", { by: next }));
+      }
+    }
+    openGunRack();
+    show("hidden");
+    assert.equal(isGameFrozen(), true);
+    show("visible");
+    assert.equal(isGameFrozen(), false, "behind the rack the range goes on by itself");
+  });
+
+  test("session: a visible page without the focus: a controller waits for it, a finger does not", () => {
+    for (const by of ["pad", "touch"]) {
       resumeWith(by);
-      hands.press(by, "fire", 0);
       show("hidden");
-      assert.deepEqual([overlay(), getSession().away, hands.held("fire")], ["pause", true, false]);
+      document.focused = false;
       show("visible");
       assert.equal(getSession().away, by === "pad");
+      resumeWith(by);
+      assert.equal(overlay(), by === "pad" ? "pause" : "none");
+      document.focused = true;
+      resumeWith(by);
+      assert.equal(overlay(), "none", "a press is enough, whatever the browser forgot to tell");
     }
+  });
+
+  test("session: he left while Play waited for the map: it begins with the pause", () => {
+    document.focused = false;
+    resumeWith("pad");
+    assert.deepEqual([overlay(), getSession().away, isGameFrozen()], ["pause", true, true]);
+    document.focused = true;
+    window.dispatchEvent(new Event("focus"));
+    resumeWith("pad");
+    assert.deepEqual(getSession(), playing("none", { by: "pad" }));
+  });
+
+  test("session: for the mouse only blur and focus count, as they always did", async () => {
+    resumeSession();
+    await settle();
+    const before = getSession();
+    show("hidden");
+    assert.equal(getSession(), before);
+    show("visible");
+    openGunRack();
+    show("hidden");
+    assert.equal(isGameFrozen(), false);
+    window.dispatchEvent(new Event("blur"));
+    show("visible");
+    assert.equal(getSession().away, true, "the focus has not come yet");
+    window.dispatchEvent(new Event("focus"));
+    assert.equal(getSession().away, false);
   });
 
   test("session: back to the menu frees the mouse and resets the range", () => {
