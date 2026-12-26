@@ -22,11 +22,40 @@ sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 
 import bpy  # noqa: E402
+import numpy as np  # noqa: E402
 
+import bake_atlas as ba  # noqa: E402
 import export_weapon_glb as ew  # noqa: E402
 import gun_collections.shapes as shapes  # noqa: E402,F401  adds its roles before any material is made
 import make_review_guns as rg  # noqa: E402
 from gun_collections import gun_file, guns_of, shared  # noqa: E402
+
+
+# How much finer than the finished textures the bake is. A long gun has one pixel for every 2 mm, and a bright edge
+# is narrower than that: baked at that size, an edge that lies between two pixels gets none and stays black.
+FINER = 4
+
+
+def bake_finer(obj, name, size, samples, folder):
+    """`bake_textures` of the normal guns in FINER times the size, each picture shrunk before it is saved. The samples are shared out, so it takes about as long."""
+    save, pad = rg.save_image, ba.PAD
+
+    def shrink_and_save(img, *rest, **kw):
+        pixels = np.empty(len(img.pixels), dtype=np.float32)
+        img.pixels.foreach_get(pixels)
+        colour = img.colorspace_settings.name == "sRGB"
+        pixels = pixels.reshape(size, FINER, size, FINER, 4)
+        small = (pixels ** 2.2).mean(axis=(1, 3)) ** (1 / 2.2) if colour else pixels.mean(axis=(1, 3))
+        img.scale(size, size)
+        img.pixels.foreach_set(small.astype(np.float32).ravel())
+        img.update()
+        return save(img, *rest, **kw)
+
+    rg.save_image, ba.PAD = shrink_and_save, pad * FINER
+    try:
+        rg.bake_textures(obj, name, size * FINER, max(2, round(samples / FINER ** 2)), False, folder)
+    finally:
+        rg.save_image, ba.PAD = save, pad
 
 
 def light_material(color):
@@ -66,7 +95,7 @@ def make(collection, gun, a):
     # New parts stay where they are during the bake: what lies under them is shaded by them.
     rg.BAKED_IN_PLACE |= {name for name in g.parts if name.startswith("skin_")}
     baked, names = rg.assemble(g, materials)
-    rg.bake_textures(baked, f"gt_wpn_{gun}_{collection}", a.size, a.samples, False, os.path.join(a.textures or f"D:/claude/greytrace-assets/blender/review/{collection}", gun))
+    bake_finer(baked, f"gt_wpn_{gun}_{collection}", a.size, a.samples, os.path.join(a.textures or f"D:/claude/greytrace-assets/blender/review/{collection}", gun))
     root = bpy.data.objects.new(g.name, None)
     bpy.context.scene.collection.objects.link(root)
     meshes = rg.split_parts(baked, names, g, root)
