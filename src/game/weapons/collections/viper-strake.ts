@@ -8,6 +8,7 @@ export const look: GunLook = {
   line: "New plates, sounds and reload. Shoots exactly like the normal gun.",
   model: "/assets/weapons/strake/gt_wpn_viper_strake.glb",
   sounds: "/assets/audio/weapons/viper-strake/",
+  killSound: "squash",
   light: { from: -0.022, to: 0.216 },
   plates: [{ node: "skin_plate_3", turnDeg: 7, out: 0.002, up: -0.007, takes: 1 }],
   openMs: 110,

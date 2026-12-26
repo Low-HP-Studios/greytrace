@@ -10,6 +10,7 @@ export const look: GunLook = {
   line: "New plates and sounds, and rings of light that show the rounds. Shoots exactly like the normal gun.",
   model: "/assets/weapons/strake/gt_wpn_hush_strake.glb",
   sounds: "/assets/audio/weapons/hush-strake/",
+  killSound: "squash",
   light: { from: -0.0422, to: 0.3618, steps: 10, level: 0.6 },
   fillsWithSlide: true,
   plates: [],

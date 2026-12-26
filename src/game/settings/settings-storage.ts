@@ -181,7 +181,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   characterMotion: DEFAULT_CHARACTER_MOTION,
   missRing: true,
   killSound: DEFAULT_KILL_SOUND,
-  killRise: true,
+  skinKillSounds: true,
   fov: DEFAULT_FOV,
   pictureShape: "screen",
   weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
@@ -508,7 +508,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         : defaults.settings.characterMotion,
       missRing: readBoolean(settings.missRing, defaults.settings.missRing),
       killSound: readKillSound(settings.killSound),
-      killRise: readBoolean(settings.killRise, defaults.settings.killRise),
+      skinKillSounds: readBoolean(settings.skinKillSounds, defaults.settings.skinKillSounds),
       sensitivity: {
         look: readClampedNumber(
           migratePercent(sensitivity.look),

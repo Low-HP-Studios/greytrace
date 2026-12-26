@@ -20,42 +20,42 @@ export const KILL_SOUNDS = [
 export type KillSoundId = (typeof KILL_SOUNDS)[number]['id'];
 export const DEFAULT_KILL_SOUND: KillSoundId = 'mallet';
 
+/** What only a gun collection plays (`GunLook.killSound`). Not a choice of its own. */
+export type SkinKillSoundId = 'squash';
+type AnyKillSoundId = KillSoundId | SkinKillSoundId;
+
+/** What a kill is heard as: the skin of the gun that fired comes first, but never before "Off". */
+export function chooseKillSound(chosen: KillSoundId, skin: SkinKillSoundId | null, skinsOwn: boolean): AnyKillSoundId {
+  return skin && skinsOwn && chosen !== 'off' ? skin : chosen;
+}
+
 export function readKillSound(value: unknown): KillSoundId {
   return KILL_SOUNDS.find(({ id }) => id === value)?.id ?? DEFAULT_KILL_SOUND;
 }
 
 /** The ones with files; the others are worked out in the browser or silent. */
-export const hasKillFiles = (id: KillSoundId) => id !== 'classic' && id !== 'off';
+export const hasKillFiles = (id: AnyKillSoundId) => id !== 'classic' && id !== 'off';
 
 const KILL_SOUND_ROOT = '/assets/audio/kills/';
 export const KILL_TAKES = { body: 3, head: 2 } as const;
 
-export function killSoundUrls(id: KillSoundId, head: boolean): string[] {
+export function killSoundUrls(id: AnyKillSoundId, head: boolean): string[] {
   if (!hasKillFiles(id)) return [];
   return Array.from({ length: head ? KILL_TAKES.head : KILL_TAKES.body }, (_, index) =>
     `${KILL_SOUND_ROOT}${id}${head ? '_head' : ''}_${index + 1}.flac`);
 }
 
-/** Kills this close together belong to one run (ms). */
-export const RUN_GAP_MS = 3000;
-/** Half tones over the first kill of a run. The last one stays: a rise, not a tune. */
-export const RUN_STEPS = [0, 2, 4, 7] as const;
 /** Two kills of one shot are heard one after the other, or they would be one sound twice as loud (ms). */
 export const KILL_SPACING_MS = 70;
 /** Later than this a sound no longer belongs to its kill: of more than three at once, three are heard (ms). */
 const MOST_LATE_MS = 2 * KILL_SPACING_MS;
 
-/** When a kill is heard and how high. Times are those of the game clock, so a pause does not end a run. */
-export class KillRun {
-  /** Half tone step of the last `next`. */
-  step = 0;
-  private lastKillMs = -Infinity;
+/** When a kill is heard. Times are those of the game clock. */
+export class KillSpacing {
   private lastStartMs = -Infinity;
 
   /** Milliseconds until this kill is heard: 0, unless others fell just before. Null: not at all. */
   next(nowMs: number): number | null {
-    this.step = nowMs - this.lastKillMs <= RUN_GAP_MS ? Math.min(this.step + 1, RUN_STEPS.length - 1) : 0;
-    this.lastKillMs = nowMs;
     const start = Math.max(nowMs, this.lastStartMs + KILL_SPACING_MS);
     if (start - nowMs > MOST_LATE_MS) return null;
     this.lastStartMs = start;
@@ -63,8 +63,6 @@ export class KillRun {
   }
 
   reset(): void {
-    this.step = 0;
-    this.lastKillMs = -Infinity;
     this.lastStartMs = -Infinity;
   }
 }
@@ -77,7 +75,7 @@ export class KillSoundBank {
   private readonly takes = new Map<string, Takes>();
 
   /** Loads and decodes all takes of a sound; false when one is missing. */
-  load(context: BaseAudioContext, id: KillSoundId): Promise<boolean> {
+  load(context: BaseAudioContext, id: AnyKillSoundId): Promise<boolean> {
     if (!hasKillFiles(id)) return Promise.resolve(true);
     const known = this.loading.get(id);
     if (known) return known;
@@ -92,7 +90,7 @@ export class KillSoundBank {
   }
 
   /** Another take than the last one, so that kills in a row do not sound like a machine. */
-  pick(id: KillSoundId, head: boolean): AudioBuffer | null {
+  pick(id: AnyKillSoundId, head: boolean): AudioBuffer | null {
     const takes = this.takes.get(keyOf(id, head)) ?? this.takes.get(keyOf(id, false));
     if (!takes) return null;
     const { buffers } = takes;
@@ -101,17 +99,17 @@ export class KillSoundBank {
   }
 }
 
-const keyOf = (id: KillSoundId, head: boolean) => (head ? `${id}+` : id);
+const keyOf = (id: AnyKillSoundId, head: boolean) => (head ? `${id}+` : id);
 
 /** The one before fades out over this as the next one starts (seconds). */
 const TAKEOVER_S = 0.06;
 
-/** Plays kill sounds one at a time: the newest takes over, so a run of kills is no louder than one. */
+/** Plays kill sounds one at a time: the newest takes over, so quick kills are no louder than one. */
 export class KillVoice {
   private source: AudioBufferSourceNode | null = null;
   private gain: GainNode | null = null;
 
-  play(context: BaseAudioContext, destination: AudioNode, buffer: AudioBuffer, at: number, step: number): void {
+  play(context: BaseAudioContext, destination: AudioNode, buffer: AudioBuffer, at: number): void {
     if (this.source && this.gain) {
       this.gain.gain.setValueAtTime(1, at);
       this.gain.gain.linearRampToValueAtTime(0, at + TAKEOVER_S);
@@ -119,7 +117,6 @@ export class KillVoice {
     }
     const source = context.createBufferSource();
     source.buffer = buffer;
-    source.playbackRate.value = 2 ** (RUN_STEPS[step] / 12);
     const gain = context.createGain();
     source.connect(gain).connect(destination);
     source.start(at);

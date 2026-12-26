@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { AudioManager } from "../../Audio";
+import type { SkinKillSoundId } from "../../audio/kill-sounds";
 import { shotLedger } from "../../career/shot-ledger";
 import { showHit } from "../../hud/hit-events";
 import type { TargetRaycastHit, TargetVisualHandle } from "../../target-logic";
@@ -25,6 +26,8 @@ export type GunfireGame = {
   getStore: () => TargetStore;
   getHandles: () => Map<string, TargetVisualHandle>;
   getAudio: () => AudioManager;
+  /** The kill sound of the look this gun wears, or null. */
+  getSkinKill: (id: Bullet["weaponId"]) => SkinKillSoundId | null;
 };
 
 const _drawnMuzzle = new THREE.Vector3();
@@ -135,7 +138,8 @@ export class Gunfire implements BulletHost {
     const head = hit.zone === "head";
     audio.playHit(head ? "head" : "body");
     showHit(killed ? "kill" : head ? "head" : "body", damage, hit.id);
-    if (killed) audio.playKill(head);
+    // The gun that fired it decides, also when another one is in the hands by now.
+    if (killed) audio.playKill(head, this.game.getSkinKill(weaponId));
   }
 
   onStop(bullet: Bullet, nowMs: number): void {

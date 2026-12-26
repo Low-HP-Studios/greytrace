@@ -2,7 +2,7 @@ import { loadAudioBuffer } from './AssetLoader';
 import { GunSoundPlayer, type ReloadCue } from './audio/gun-sounds';
 import type { LookCue } from './weapons/collections';
 import {
-  DEFAULT_KILL_SOUND, hasKillFiles, type KillSoundId, KillRun, KillSoundBank, KillVoice, playClassicKill,
+  chooseKillSound, DEFAULT_KILL_SOUND, type KillSoundId, KillSoundBank, KillSpacing, KillVoice, playClassicKill, type SkinKillSoundId,
 } from './audio/kill-sounds';
 import { MenuSounds } from './audio/menu-sounds';
 import { RangeHold } from './audio/range-hold';
@@ -78,8 +78,6 @@ const FOOTSTEP_MAX_SECONDS = 0.32;
 const RIFLE_SHOT_FADE_TAIL_SECONDS = 0.12;
 const SNIPER_SHOT_FADE_TAIL_SECONDS = 0.18;
 const HIT_SOUND_GAIN_SCALE = 0.25;
-/** Between the quick kills of the settings page (seconds). */
-const PREVIEW_KILL_GAP_S = 0.45;
 const FOOTSTEP_BUFFER_KEYS: readonly FootstepBufferKey[] = [
   'footstepLeft',
   'footstepRight',
@@ -168,9 +166,12 @@ export class AudioManager {
   private hitGain: GainNode | null = null;
   private killGain: GainNode | null = null;
   private killSound: KillSoundId = DEFAULT_KILL_SOUND;
-  private killRises = true;
+  /** Skins use their own kill sound. */
+  private skinsOwnKill = true;
+  /** Of the skins the carried guns wear. */
+  private skinKills: readonly SkinKillSoundId[] = [];
   private readonly killSounds = new KillSoundBank();
-  private readonly killRun = new KillRun();
+  private readonly killSpacing = new KillSpacing();
   private readonly killVoice = new KillVoice();
   private previewTurn = 0;
   private uiGain: GainNode | null = null;
@@ -257,37 +258,42 @@ export class AudioManager {
     ]);
   }
 
-  /** Loads the chosen kill sound, or the one given, before it is needed. */
-  async prepareKillSound(id = this.killSound): Promise<boolean> {
+  /** Loads the chosen kill sound and those of the skins carried before they are needed. */
+  async prepareKillSound(): Promise<boolean> {
+    const loaded = await Promise.all([this.killSound, ...(this.skinsOwnKill ? this.skinKills : [])].map((id) => this.loadKillSound(id)));
+    return loaded.every(Boolean);
+  }
+
+  private async loadKillSound(id: KillSoundId | SkinKillSoundId): Promise<boolean> {
     const context = this.ensureContext();
     return context !== null && this.killSounds.load(context, id);
   }
 
-  /** `rises`: kills in quick succession go up a little. */
-  setKillSound(id: KillSoundId, rises: boolean) {
-    this.killRises = rises;
+  /** `skinsOwn`: a gun in a skin with a kill sound of its own plays that one. */
+  setKillSound(id: KillSoundId, skinsOwn: boolean) {
     this.killSound = id;
+    this.skinsOwnKill = skinsOwn;
     // Before the first click nothing is loaded yet; `prepare` does it then.
     if (this.context) void this.prepareKillSound();
   }
 
-  /** The settings page plays a kill sound, also while the range stands still. `kills` 3: in quick succession. */
-  async previewKill(id: KillSoundId, head = false, kills = 1) {
+  /** The kill sounds of the skins the carried guns wear, loaded in the background. */
+  preloadSkinKills(ids: readonly SkinKillSoundId[]) {
+    this.skinKills = ids;
+    if (ids.length > 0) void this.prepareKillSound();
+  }
+
+  /** The settings page plays a kill sound, also while the range stands still. */
+  async previewKill(id: KillSoundId | SkinKillSoundId, head = false) {
     const turn = ++this.previewTurn;
     if (id === 'off') return this.menuSounds.endPreview();
-    await this.prepareKillSound(id);
+    await this.loadKillSound(id);
     // Another button was pressed while this one was loading.
     if (turn !== this.previewTurn) return;
-    const run = new KillRun();
-    const voice = new KillVoice();
     this.menuSounds.preview(this.volumes.kill, (context, output) => {
-      for (let i = 0; i < kills; i += 1) {
-        const at = context.currentTime + i * PREVIEW_KILL_GAP_S;
-        run.next(i * PREVIEW_KILL_GAP_S * 1000);
-        const buffer = this.killSounds.pick(id, head);
-        if (buffer) voice.play(context, output, buffer, at, this.killRises ? run.step : 0);
-        else playClassicKill(context, output, at);
-      }
+      const buffer = this.killSounds.pick(id, head);
+      if (buffer) new KillVoice().play(context, output, buffer, context.currentTime);
+      else playClassicKill(context, output, context.currentTime);
     });
   }
 
@@ -371,7 +377,7 @@ export class AudioManager {
     this.cancelReload();
     this.cancelSniperShelling();
     this.gunSounds?.stopAll();
-    this.killRun.reset();
+    this.killSpacing.reset();
     // The short sounds are not kept anywhere: they end with the bus they play on.
     if (!this.context || !this.masterGain) return;
     this.footstepGain?.disconnect();
@@ -1083,21 +1089,22 @@ export class AudioManager {
     osc.stop(now + 0.07);
   }
 
-  /** In the frame the target dies, for bots, dummies and drones alike. */
-  playKill(head = false) {
+  /** In the frame the target dies, for bots, dummies and drones alike. `skin`: the kill sound of the gun that fired, if it has one. */
+  playKill(head = false, skin: SkinKillSoundId | null = null) {
     if (!this.context || !this.hold?.canPlay || !this.killGain || this.killSound === 'off') {
       return;
     }
 
     const now = this.context.currentTime;
-    const buffer = hasKillFiles(this.killSound) ? this.killSounds.pick(this.killSound, head) : null;
+    const buffer = this.killSounds.pick(chooseKillSound(this.killSound, skin, this.skinsOwnKill), head)
+      ?? this.killSounds.pick(this.killSound, head);
     if (!buffer) {
       playClassicKill(this.context, this.killGain, now);
       return;
     }
-    const delayMs = this.killRun.next(gameNow());
+    const delayMs = this.killSpacing.next(gameNow());
     if (delayMs === null) return;
-    this.killVoice.play(this.context, this.killGain, buffer, now + delayMs / 1000, this.killRises ? this.killRun.step : 0);
+    this.killVoice.play(this.context, this.killGain, buffer, now + delayMs / 1000);
   }
 
   /**
