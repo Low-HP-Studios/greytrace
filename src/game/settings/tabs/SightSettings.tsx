@@ -62,7 +62,7 @@ export function SightSettings({ settings, setSettings }: SightSettingsProps) {
   return (
     <MenuSection
       title="Mark in the sights"
-      blurb="The bright mark on iron sights, the dot, the ring and the mark in every scope."
+      blurb="The bright mark on iron sights, the dot sight, the holo sight and the mark in every scope."
     >
       <div className="field-row">
         <div>
@@ -85,7 +85,7 @@ export function SightSettings({ settings, setSettings }: SightSettingsProps) {
       </div>
       <RangeField
         label="Size"
-        hint="Iron sights, the dot and the ring grow to 1.5 at most"
+        hint="Iron sights, the dot sight and the holo sight grow to 1.5 at most"
         value={settings.sight.size}
         {...SIGHT_SIZE_RANGE}
         onChange={(size) => change({ size })}
