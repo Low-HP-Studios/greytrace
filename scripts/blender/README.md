@@ -16,6 +16,7 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `rename_bones.py` | 3 | Renames an armature's bones to the Mixamo-compatible names the game uses (`Hips`, `Spine`, `LeftArm`, ...). Vertex groups on skinned meshes follow automatically. |
 | `skin_groups.py` | body only | Splits the body into `skin_head`, `skin_torso`, `skin_arms`, `skin_hands`, `skin_legs`, `skin_feet` by bone weights. The six materials share one texture set. |
 | `add_base_clothes.py` | body only | Adds the always-on base clothes inside the body mesh: cuts hem lines, turns the skin inside them into a T-shirt (`cloth_base_top`) and knee-length shorts (`cloth_base_bottom`), pushed off the body and closed at the hems. Run after `skin_groups.py`, before `make_lod1.py`. |
+| `slim_arms.py` | body only | Gives a finished, dressed body slimmer arms, even from the shoulder to the wrist, writes `<name>_slim.blend` and exports the body and its far meshes. The game's bodies are these. Terminal only. See "Slim arms". |
 | `make_lod1.py` | 8 | Duplicates a piece as `<name>_LOD1` and decimates it to 30% of its LOD0 budget. |
 | `export_glb.py` | 9 | Checks a body or clothing piece against the specs (naming, bones, transforms, weights, triangles, textures, height) and exports `<name>.glb`, an optional `<name>_lod1.glb` (material names only: the game reuses LOD0's textured materials by name), and `<name>.report.json`. |
 | `export_body_lods.py` | 9 | Exports only the far meshes of a finished body (`<name>_lod1.glb` at 4,275 triangles, `<name>_lod2.glb` at 2,000) with `make_lod1.py` and `export_glb.py`, without saving the `.blend` or rebuilding the full GLB. The game shows them on targets and bots that are small on screen (`src/game/scene/runtime/character-mesh-lod.ts`). Terminal only. |
@@ -100,6 +101,27 @@ the script. It refuses to run twice on one mesh; rebuild the body to change them
 blender gt_m_body.blend --background --python scripts/blender/add_base_clothes.py -- --object gt_m_body --sex m --save
 ```
 
+### Slim arms
+
+The two bodies came with the arms and shoulders of a bodybuilder, and the owner did not want that (26 December
+2026). `slim_arms.py` takes shoulder cap, biceps, triceps and the thick of the forearm in. **The game's bodies
+come from its files, `gt_m_body_slim.blend` and `gt_f_body_swat_slim.blend`**; the ones without `_slim` are
+only what it starts from, and it never saves over them.
+
+```bash
+blender --background --factory-startup --python scripts/blender/slim_arms.py
+```
+
+`ARMS` in the script says how far the skin may be from the bone, in four directions and at ten places of the
+arm; `CAP` is how much the shoulder's cap goes in on top. Points only move, so bones, weights, pictures and
+the order of the points stay, and nothing moves from the glove's cuff to the fingertips. Girth in cm, before
+and after: upper arm under the sleeve 33.5 to 26.5 (female 30.2 to 24.0), elbow 26.8 to 24.0 (24.4 to 21.8), thick
+of the forearm 29.0 to 24.7 (24.7 to 21.6), wrist as it was.
+
+Run after it, in this order: `make_outfits.py`, `make_hair.py` (the neck cloths and hoods lie on the
+shoulders, and hair makes room for them), `make_grips.py -- --keep` (the hands are the same, so the holds
+stay), then `pnpm test`.
+
 ## Outfits
 
 `make_outfits.py` makes the player's four whole outfits, Watch (jumper, turned-up trousers,
@@ -116,7 +138,7 @@ blender --background --factory-startup --python scripts/blender/make_outfits.py 
 
 All of it takes about ten seconds. The bodies come from
 `D:/claude/greytrace-assets/blender/bodies/` (`--bodies` for another place) and are only read.
-**Run it again when a body mesh, its weights or its height change**, then `pnpm test outfits`,
+**Run it again when a body mesh, its weights or its height change**, then `make_hair.py` and `pnpm test outfits`,
 which holds the files to the limits below.
 
 What the outfits are (widths, lengths, pockets, colours of the parts) is data in
