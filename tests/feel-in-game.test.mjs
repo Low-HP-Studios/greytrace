@@ -5,6 +5,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 import { makePad, makePads } from "./made-pad.mjs";
 
 const { attachFeel, feel, feltPad, tryOut } = await loadModule("/src/game/feel/feel.ts");
+const { ps5Code } = await loadModule("/src/game/feel/outlets.ts");
 const { FEEL } = await loadModule("/src/game/feel/feel-data.ts");
 const { attachHands, padReader, pollHands } = await loadModule("/src/game/input/poll.ts");
 const { DEFAULT_PAD_SETTINGS } = await loadModule("/src/game/input/pad/pad-settings.ts");
@@ -218,6 +219,22 @@ describe("the feel in the game", () => {
     assert.equal(feltPad.get().ps5, "on");
     await feltPad.forget();
     assert.deepEqual([feltPad.get().ps5, hid.allowed.length, hid.device.opened], ["off", 0, false]);
+  });
+
+  test("when its code does not load he is told, and can try again", async () => {
+    pads.pads = [makePad({ id: PS5 })];
+    padReader.disconnect(0);
+    const loading = mock.method(ps5Code, "load", () => Promise.reject(new TypeError("Failed to fetch dynamically imported module")));
+    // The silent way first: this one was allowed before.
+    hid.allowed = [hid.device];
+    say("gamepadconnected", 0);
+    await settle();
+    assert.equal(feltPad.get().ps5, "load");
+    await feltPad.connect(true);
+    assert.equal(feltPad.get().ps5, "load");
+    loading.mock.restore();
+    await feltPad.connect(true);
+    assert.equal(feltPad.get().ps5, "on");
   });
 
   test("the trigger pushes back only while a pull would fire at something", async () => {

@@ -61,8 +61,7 @@ export class FeltPad {
     const { outlet, problem } = await connectPs5(ask, (why) => {
       this.outlet = this.player.ps5 = null;
       this.set({ ps5: why });
-    });
-    this.isConnecting = false;
+    }).finally(() => { this.isConnecting = false; });
     if (!outlet) {
       // Without a question "none" only says that nothing was allowed before.
       if (ask || problem !== "none") this.set({ ps5: problem });

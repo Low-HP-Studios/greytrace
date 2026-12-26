@@ -133,9 +133,14 @@ export type Ps5Problem =
   /** Connected by Bluetooth: the first message would freeze its sticks for the browser. */
   | "bluetooth"
   /** It would not open: another program holds it, or it is not what it says. */
-  | "busy";
+  | "busy"
+  /** The code for it did not arrive: no connection, or the page is older than the newest release. */
+  | "load";
 
 export type Ps5Connection = { outlet: Ps5Outlet; problem: null } | { outlet: null; problem: Ps5Problem };
+
+/** Loaded only when somebody has such a controller. */
+export const ps5Code = { load: () => import("./ps5-outlet") };
 
 const failed = (problem: Ps5Problem): Ps5Connection => ({ outlet: null, problem });
 
@@ -155,8 +160,9 @@ export async function connectPs5(ask: boolean, onLost: (why: "lost" | "busy") =>
   }
   const found = devices.filter(({ vendorId, productId }) => vendorId === SONY && PS5_PRODUCTS.includes(productId));
   if (found.length === 0) return failed("none");
-  // Only now: nobody else has to load this.
-  const { Ps5Outlet } = await import("./ps5-outlet");
+  const code = await ps5Code.load().catch(() => null);
+  if (!code) return failed("load");
+  const { Ps5Outlet } = code;
   const byCable = found.find(Ps5Outlet.isByCable);
   if (!byCable) return failed(found.some(Ps5Outlet.isByBluetooth) ? "bluetooth" : "busy");
   const outlet = await Ps5Outlet.open(byCable, hid, onLost);

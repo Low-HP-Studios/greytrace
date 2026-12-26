@@ -184,6 +184,7 @@ const PS5_WORDS: Record<TrialState["ps5"], string> = {
   click: "Click this button with the mouse",
   bluetooth: "It is connected by Bluetooth. This works by cable for now: plug it in",
   busy: "It could not be opened. Another program may hold it: close Steam and try again",
+  load: "Could not load. Check your connection and try again, or reload the page",
 };
 
 type HeldKind = "gun" | "off" | "wall" | "push" | "beat";

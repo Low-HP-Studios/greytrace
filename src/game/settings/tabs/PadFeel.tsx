@@ -18,6 +18,7 @@ const PS5_WORDS: Record<Ps5Way, string> = {
   click: "Click this button with the mouse.",
   bluetooth: "It is connected by Bluetooth. Works by cable for now.",
   busy: "It does not answer. Another program may be using it: close Steam and connect again.",
+  load: "Could not load. Check your connection and try again, or reload the page.",
 };
 
 const FELT: readonly (readonly [keyof PadSettings["felt"], string])[] = [
