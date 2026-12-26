@@ -3,6 +3,9 @@ import type * as THREE from "three";
 /** What three keeps of a shader; its types leave `isReady` out. */
 type Program = THREE.WebGLProgram & { isReady(): boolean };
 
+/** With a shader's first use three reads its log and its inputs, 3 ms each: a lot of them ends after this long. */
+const SLICE_MS = 3;
+
 /** How often the graphics card is asked whether it is done. */
 const ASK_EVERY_MS = 10;
 
@@ -43,5 +46,26 @@ export async function compileAhead(
     }
   } finally {
     canvas.removeEventListener("webglcontextlost", onLost);
+  }
+}
+
+/**
+ * Does the first use of all built shaders ahead of the first draw, a few at a time, each lot after a `pause`:
+ * else the first frame does it for the whole map. `stopped`: no longer wanted.
+ */
+export async function readAhead(
+  gl: THREE.WebGLRenderer,
+  pause: () => Promise<void>,
+  stopped: () => boolean,
+): Promise<void> {
+  let sliceEnds = 0;
+  for (const program of [...gl.info.programs ?? []] as Program[]) {
+    if (performance.now() >= sliceEnds) { // eslint-disable-line no-restricted-properties -- real time: what a slice costs
+      await pause();
+      if (stopped()) return;
+      sliceEnds = performance.now() + SLICE_MS; // eslint-disable-line no-restricted-properties -- real time: as above
+    }
+    // `program` is gone once the last material with this shader is; one still being built would be waited for.
+    if (program.program && program.isReady()) program.getUniforms();
   }
 }

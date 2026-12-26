@@ -1060,6 +1060,15 @@ export const GameplayRuntime = forwardRef<
     [switchGun, targetStore],
   );
 
+  /** In the menu nothing steps: the first picture of the HUD has to find the new guns and full magazines there. */
+  const showGunsAhead = useCallback(() => {
+    const weapon = weaponRef.current;
+    const nowMs = gameNow();
+    publishLoadoutHud(
+      weapon.getLoadoutState(), weapon.getSwitchState(nowMs), weapon.getReloadState(nowMs), "stand", false, nowMs,
+    );
+  }, []);
+
   useEffect(() => {
     loadoutRef.current = loadout;
     const weapon = weaponRef.current;
@@ -1074,7 +1083,8 @@ export const GameplayRuntime = forwardRef<
     if (loadoutState.slotB.weaponId !== loadout.sidearm) {
       weapon.equipSlotWithWeapon("slotB", loadout.sidearm, { infiniteReserveAmmo: true });
     }
-  }, [loadout]);
+    if (getSession().phase === "menu") showGunsAhead();
+  }, [loadout, showGunsAhead]);
 
   const handleTriggerChange = useCallback((firing: boolean) => {
     if (firing && isTriggerClosed(gameNow())) return;
@@ -1176,6 +1186,13 @@ export const GameplayRuntime = forwardRef<
     lastReloadWeaponKindRef.current = null;
     reloadChoreoRef.current.reset();
     inspectRef.current.stop();
+    // No hold or carry of the last run is eased out in the first frames of the next.
+    viewChangeRef.current.forget();
+    Object.assign(stanceBlendRef.current, {
+      aim: 0, sprint: 0, fpSprint: 0, twist: 0, ready: 0, aimFollow: 1,
+      lastShotMs: Number.NEGATIVE_INFINITY, pistolHeld: false,
+    });
+    playerMotion.pistol = playerMotion.empty = false;
     reloadLookRef.current = 0;
     bulletHittableMeshesRef.current = [];
     bulletHittableMeshesDirtyRef.current = true;
@@ -1224,6 +1241,7 @@ export const GameplayRuntime = forwardRef<
       infiniteReserveAmmo: true,
     });
     weaponRef.current.setActiveSlot("slotA");
+    showGunsAhead();
     lastWeaponEquippedRef.current = true;
     weaponEquippedCallbackRef.current(true);
     setJumpPadActivatedAt(jumpPads.map(() => Number.NEGATIVE_INFINITY));
@@ -1233,9 +1251,12 @@ export const GameplayRuntime = forwardRef<
     lastReloadActiveRef,
     lastReloadWeaponKindRef,
     lastSniperRechamberActiveRef,
+    playerMotion,
+    showGunsAhead,
     spawnPitch,
     spawnPositionVector,
     spawnYaw,
+    stanceBlendRef,
     wasCrouchedRef,
   ]);
 
@@ -2312,10 +2333,13 @@ export const GameplayRuntime = forwardRef<
         controller.getPitch(),
         !weaponHandAttach ? 0 : motionPosing ? playerMotion.bodyUnderEye(controller.getAdsLerp()) : firstPersonBodyMaskBlend,
         mover.view.eyeSoft,
+        !motionPosing,
       );
       updateFirstPersonHeadPivot(fpBody);
     }
-    if (backWeaponAttachRef.current) setBackRoom(backWeaponAttachRef.current, fpBody?.suit.backRoom ?? 0);
+    if (backWeaponAttachRef.current) {
+      setBackRoom(backWeaponAttachRef.current, Math.max(weaponAttachFrame?.backRoom ?? 0, fpBody?.suit.backRoom ?? 0));
+    }
     playerMotion.keepFeetUp();
 
     const switchState = weapon.getSwitchState(nowMs);
