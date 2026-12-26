@@ -268,12 +268,12 @@ class Dress:
 
     # -- the edges --
 
-    def hem(self, ring, inner, low, normals, weights, base, kind, inside_out, thick, deep):
+    def hem(self, ring, inner, low, normals, weights, base, kind, inside_out, thick, deep, lean=0.0015):
         """The turned edge: its thickness, and the cloth folded up inside. Gives the ids and places of the last ring."""
         way = low[inner] - low[ring]
         up, out = unit(way), normals[ring]
         share = np.minimum(deep / np.linalg.norm(way, axis=1), 1)[:, None]
-        rows = [low[ring] - out * thick - up * 0.0004, low[ring] + way * share - unit(out * (1 - share) + normals[inner] * share) * (thick + 0.0015)]
+        rows = [low[ring] - out * thick - up * 0.0004, low[ring] + way * share - unit(out * (1 - share) + normals[inner] * share) * (thick + lean)]
         first = np.asarray(ring) + base
         # What is folded up inside moves with the cloth in front of it, or it comes through in a stride.
         held = [weights[ring], weights[ring] * (1 - share) + weights[inner] * share]
@@ -307,6 +307,8 @@ class Dress:
         least = 0.003 + 0.010 * ease(piece.end + 0.20 - fine[: len(piece.net.points), 2], 0, 0.18)
         low, normals, squares = self.coarse(piece, fine, faces, grids, 300, [(body.tree, least)])
         self.shorts_tree = tree_of(low, np.concatenate([squares[:, [0, 1, 2]], squares[:, [0, 2, 3]]]))
+        # The shirt was given its room over them as they fell. What it covers steps back now, or it cuts through in a stride.
+        low = low - normals * (0.012 * ease(low[:, 2], self.shirt.hem - 0.004, self.shirt.hem + 0.018))[:, None]
         arms = body.share(*ARM_BONES)
         weights = self.weights(low, body.faces_where(arms < 0.5), drop=("Head", "Arm", "Hand", "Shoulder", "Foot", "Toe"))
         legs = {side: body.bones.index(side + "UpLeg") for side, _ in SIDES}
@@ -363,7 +365,7 @@ class Dress:
         weights = strongest(self.even_out(weights, squares, 8))
         base = self.pieces.add(low, weights)
         self.squares(piece, base, TOP)
-        self.hem(piece.hem_ring, np.concatenate([piece.front[1, :-1], piece.back[1, :-1]]), low, normals, weights, base, TOP, True, 0.0024, 0.024)
+        self.hem(piece.hem_ring, np.concatenate([piece.front[1, :-1], piece.back[1, :-1]]), low, normals, weights, base, TOP, True, 0.0024, 0.024, 0.005)
         for side, _ in SIDES:
             ids = getattr(piece, "sleeve" + side)
             last, at = self.hem(ids[-1, :-1], ids[-2, :-1], low, normals, weights, base, TOP, False, 0.0022, 0.016)
