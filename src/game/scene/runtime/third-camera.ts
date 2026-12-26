@@ -347,10 +347,12 @@ export class ThirdCamera {
     this.aim(view, ahead, 0);
     this.roof = 0;
     const lowest = view.y + LOWEST_PIVOT;
+    // Looking down the camera is higher than the point it turns about: a roof lowers both for that, but not far.
+    const higher = Math.min(ROOF_BEHIND, Math.max(0, _camera.y - _origin.y));
     for (const { center, size } of this.near) {
       const under = center[1] - size[1] / 2;
-      if (under < lowest || under > _origin.y + view.room) continue;
-      const drop = _origin.y + view.room - Math.max(lowest, under - 0.01);
+      if (under < lowest || under > _origin.y + higher + view.room) continue;
+      const drop = Math.min(_origin.y - lowest, _origin.y + higher + view.room + 0.01 - under);
       const over = (at: THREE.Vector3) =>
         axisGap(at.x, center[0], size[0]) < view.room && axisGap(at.z, center[2], size[2]) < view.room;
       // Coming out from under it the camera is still there.

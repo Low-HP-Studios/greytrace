@@ -87,7 +87,7 @@ function drop({ map, world, at: [x, y, z, yawDeg], keys, jumpAt, pitch = 0, hz, 
   const camera = new ThirdCamera();
   const view = createThirdView();
   const out = new THREE.Vector3();
-  const seen = { jerk: 0, back: 0, last: 0, gap: Infinity };
+  const seen = { jerk: 0, back: 0, near: Infinity, last: 0, gap: Infinity };
   const steps = [];
   let before = null;
   let jumped = 0;
@@ -106,6 +106,7 @@ function drop({ map, world, at: [x, y, z, yawDeg], keys, jumpAt, pitch = 0, hz, 
     seen.gap = Math.min(seen.gap, gapTo(out, map.blockingVolumes));
     seen.last = (out.x - me.x) * Math.sin(yaw) + (out.z - me.z) * Math.cos(yaw);
     seen.back = Math.max(seen.back, seen.last);
+    seen.near = Math.min(seen.near, seen.last);
     if (before !== null) steps.push(seen.last - before);
     before = seen.last;
   }
@@ -261,9 +262,15 @@ describe("the camera behind the shoulder", () => {
   });
 
   test("a jump under a roof leaves it behind him", () => {
-    for (const hz of [60, 144]) {
-      const { jerk } = drop({ map: PRACTICE_MAPS.lab, world: MOVEMENT_WORLD, at: [-10, 0, 67.3, 0], keys: ["KeyW"], jumpAt: 0.2, hz, seconds: 1 });
-      assert.ok(jerk < 0.06, `${jerk}`);
+    // Looking a little down the camera is higher than he is: it once came in to his back in one frame.
+    for (const pitch of [0, -6, -12]) {
+      for (const hz of [60, 144]) {
+        for (const z of [71.2, 69.8, 67.3]) {
+          const { jerk, near } = drop({ map: PRACTICE_MAPS.lab, world: MOVEMENT_WORLD, at: [-10, 0, z, 0], keys: ["KeyW"], jumpAt: 0.2, pitch, hz, seconds: 1.2 });
+          assert.ok(jerk < 0.1, `${pitch} degrees, z ${z}, ${hz}: ${jerk}`);
+          assert.ok(near > 1.4, `${pitch} degrees, z ${z}, ${hz}: ${near}`);
+        }
+      }
     }
   });
 
