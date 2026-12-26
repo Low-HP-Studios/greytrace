@@ -93,6 +93,9 @@ class Head:
                 table[i, j] = (np.array(hit) - self.middle) @ d[i, j]
         table = np.where(np.isnan(table), np.nanmedian(table), table)
 
+        # With its ears on, for hair that lies over them.
+        self.whole = table
+
         # The ears off: what stands out of its surroundings on the way round.
         def window(values, pick, reach):
             return pick(np.stack([np.roll(values, k, 1) for k in range(-reach, reach + 1)]), 0)
