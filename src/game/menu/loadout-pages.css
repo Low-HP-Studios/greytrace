@@ -419,7 +419,7 @@
   aspect-ratio: 1;
 }
 
-/* Seven heads and eight colors in the narrow column. */
+/* Eight heads and eight colors in the narrow column. */
 .gt-hair-rows {
   display: flex;
   flex-direction: column;

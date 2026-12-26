@@ -1,0 +1,181 @@
+/* The buttons of a controller (hud/PadPrint.tsx), in the color of the text beside them. */
+
+.pad-print {
+  flex: none;
+  height: 1.5em;
+  overflow: visible;
+  vertical-align: -0.4em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: square;
+}
+
+.pad-print .ground {
+  fill: rgba(14, 16, 18, 0.62);
+}
+
+.pad-print .full {
+  fill: currentColor;
+}
+
+.pad-print .faint {
+  opacity: 0.6;
+}
+
+.pad-print text {
+  fill: currentColor;
+  stroke: none;
+  font-family: var(--gt-font-ui);
+  font-stretch: 88%;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.pad-print .on-full text {
+  fill: #0e1012;
+}
+
+.pad-hints {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35em 1.4em;
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  font-size: 13px;
+  font-stretch: 88%;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.pad-hints span {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  white-space: nowrap;
+}
+
+/*
+ * Where the controller stands: the same frame on every control of every page.
+ * With the mouse the pages keep what they had.
+ */
+.app-shell[data-device="pad"]
+  :is(.gt-menu, .gt-settings, .gt-rack, .run-result)
+  :where(button, a, input, [role="group"]):focus {
+  z-index: 1;
+  outline: 2px solid var(--gt-tracer);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px #0b0d0f;
+}
+
+/* The Play button has a cut corner, which would cut the frame, too: it shows its own color as the frame. */
+.app-shell[data-device="pad"] .gt-play:focus {
+  outline: 0;
+  box-shadow: none;
+}
+
+.app-shell[data-device="pad"] .gt-play:focus::before {
+  inset: 4px;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 1rem), calc(100% - 1rem) 100%, 0 100%);
+  transform: none;
+}
+
+/* Controls that stand edge to edge, and where a page ends right beside them. */
+.app-shell[data-device="pad"] :is(.gt-nav-tab, .gt-mode-option, .gt-settings-tab, .run-buttons button):focus {
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 4px #0b0d0f;
+}
+
+/* The tabs of the menu begin above the window. */
+.app-shell[data-device="pad"] .gt-nav-tab:focus {
+  outline-offset: -0.5rem;
+  box-shadow: none;
+}
+
+/* The picture of the crosshair stays at the top while the rows go under it. */
+.app-shell[data-device="pad"] .gt-settings-content {
+  scroll-padding: 1.5rem 0;
+}
+
+.app-shell[data-device="pad"] .gt-settings-content:has(.crosshair-preview-sticky) {
+  scroll-padding-top: 16.5rem;
+}
+
+/* A slider, a switch or a button of the controller is a whole row: the frame goes round its name, too. Of two keys in a row it has to show which. */
+.app-shell[data-device="pad"] .gt-settings :is(input, .keybind-btn:not(.keybind-places *)):focus {
+  outline: 0;
+  box-shadow: none;
+}
+
+.app-shell[data-device="pad"] .gt-settings
+  :is(.range-field:has(input[type="range"]:focus), .switch-row:has(input:focus), .keybind-row:not(:has(.keybind-places)):has(.keybind-btn:focus)) {
+  outline: 2px solid var(--gt-tracer);
+  outline-offset: 2px;
+}
+
+.app-shell[data-device="pad"] .gt-settings .switch-shell input:focus + .switch-track,
+.app-shell[data-device="pad"] .gt-settings .range-field input[type="range"]:focus {
+  outline: 0;
+}
+
+/* Each hint line in its place. */
+.gt-footer .pad-hints {
+  /* As high as the line it stands in for, or the whole page would move. */
+  margin: -0.4em 0 -0.4em auto;
+}
+
+.gt-settings-main > .pad-hints {
+  padding: 0.7rem var(--gt-pad-x) 0.8rem 1.5rem;
+  border-top: 1px solid var(--gt-line);
+  background: rgba(14, 16, 18, 0.6);
+}
+
+.click-to-continue-overlay .pad-hints {
+  gap: 0.35em 2em;
+  font-size: 1rem;
+}
+
+.run-result > .pad-hints {
+  position: absolute;
+  top: calc(100% + 0.6em);
+  right: 0;
+  padding: 0.35em 0.8em;
+  background: var(--gt-hud-ground);
+  font-size: 1em;
+}
+
+.gt-inspect-bar .pad-hints {
+  flex-wrap: nowrap;
+  gap: 0.7em;
+  color: rgba(235, 233, 228, 0.78);
+}
+
+/* The button beside it needs the room. */
+.gt-view.is-act:has(.pad-print) {
+  margin-left: 0.4rem;
+  padding: 0 0.6rem;
+}
+
+.gt-view .pad-print {
+  margin-right: 0.45em;
+}
+
+/* A shoulder button is wider than a key cap, and KESTREL would run into its gun. */
+.gun-row__head > .pad-print {
+  margin: 0 -0.25em 0 -0.12em;
+}
+
+/* What the browser gives only to a mouse or a key, like the choice of a file. */
+.app-shell[data-device="pad"] [data-needs-mouse] {
+  opacity: 0.45;
+}
+
+.app-shell[data-device="pad"] [data-needs-mouse]::after {
+  content: "(needs a mouse)";
+}
+
+/* The rows of the help stand close. */
+.pg-hud .pad-print {
+  font-size: 0.88em;
+}

@@ -54,9 +54,12 @@ import type {
   TargetColor,
   WeaponAlignmentOffset,
 } from "../types";
+import type { ActionKeys } from "../settings/bindings";
 import { resolveLocalPlanarVector } from "../movement";
 import type { MovementActionKind } from "../PlayerController";
+import { type Felt, feel } from "../feel/feel";
 import { gameNow } from "../game-clock";
+import { assistWorld } from "../input/aim-assist";
 import type { GtMovementActionClip } from "./character-clip-set";
 
 import {
@@ -260,8 +263,7 @@ type GameplayRuntimeProps = {
   presentation: ScenePresentation;
   gameplayInputEnabled: boolean;
   sensitivity: GameSettings["sensitivity"];
-  keybinds: GameSettings["keybinds"];
-  crouchMode: GameSettings["crouchMode"];
+  keys: ActionKeys;
   characterMotion: GameSettings["characterMotion"];
   missRing: boolean;
   fov: number;
@@ -426,8 +428,7 @@ export const GameplayRuntime = forwardRef<
   presentation,
   gameplayInputEnabled,
   sensitivity,
-  keybinds,
-  crouchMode,
+  keys,
   characterMotion,
   missRing,
   fov,
@@ -579,6 +580,7 @@ export const GameplayRuntime = forwardRef<
   const unarmedWalkStateRef = useRef<UnarmedWalkVisualState>("idle");
   const unarmedWalkStateUntilRef = useRef(0);
   const stanceTrackerRef = useRef(new StanceTracker());
+  const feltRef = useRef<Felt>({ gun: null, blockedBy: "noWeapon", firing: false, raise: 0 });
   const lastCharacterAnimStateRef = useRef<CharacterAnimState>("idle");
 
   const playerCharacterRef = useRef<THREE.Group>(null);
@@ -605,6 +607,8 @@ export const GameplayRuntime = forwardRef<
     getAudio: () => audioRef.current,
     getSkinKill: (id) => getGunLook(id, getLoadoutFinish(loadout, id))?.killSound ?? null,
   };
+  // The aim assist of a controller looks at the same range.
+  assistWorld.current = gunfire.game;
   gunfire.bullets.missRing = missRing;
   gunfire.bullets.onlyInSight = practiceMap.world === "saltern";
   const lastSniperRechamberActiveRef = useKeptRef<boolean | null>(kept, "weapon.lastBolt", null);
@@ -1048,12 +1052,16 @@ export const GameplayRuntime = forwardRef<
   const handleAction = useCallback(
     (action: string) => {
       const weapon = weaponRef.current;
-      if (action === "equipRifle" || action === "equipSniper" || action === "unarm") {
+      if (action === "equipRifle" || action === "equipSniper" || action === "unarm" || action === "otherGun") {
         if (runKeys.current.otherGun()) return;
-        switchGun((guns, nowMs) =>
-          action === "unarm"
-            ? guns.unarm(nowMs)
-            : guns.setActiveSlot(action === "equipRifle" ? "slotA" : "slotB", nowMs));
+        switchGun((guns, nowMs) => {
+          if (action === "unarm") return guns.unarm(nowMs);
+          if (action !== "otherGun") return guns.setActiveSlot(action === "equipRifle" ? "slotA" : "slotB", nowMs);
+          // With empty hands, or on the way there, the last one.
+          const { toSlot } = guns.getSwitchState(nowMs);
+          const slot = toSlot === null ? guns.getLoadoutState().activeSlot : toSlot === "slotA" ? "slotB" : "slotA";
+          return guns.setActiveSlot(slot, nowMs);
+        });
         return;
       }
       if (action === "reload") {
@@ -1160,8 +1168,7 @@ export const GameplayRuntime = forwardRef<
     spawnYaw,
     spawnPitch,
     sensitivity,
-    keybinds,
-    crouchMode,
+    keys,
     fov,
     inputEnabled: presentation.inputEnabled,
     gameplayInputEnabled,
@@ -1459,6 +1466,7 @@ export const GameplayRuntime = forwardRef<
       else if (event.type === "padLaunched") jumpPadLaunchIndex = event.index;
       // After a drop the same slide goes on, and so does its sound.
       else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide(event.pushed);
+      feel.moved(event);
     }
     if (presentation.phase === "playing" && live && acceptsGameInput(getSession())) publishSlideWait(mover.view.slideReady);
     if (mover.fellOut) controller.teleport(spawnPositionVector, spawnYaw, spawnPitch);
@@ -1545,7 +1553,7 @@ export const GameplayRuntime = forwardRef<
 
     const crouchKeyStillHeld = controller.isCrouchKeyHeld();
     const suppressCrouchExit =
-      crouchExited && crouchKeyStillHeld && crouchMode === "hold";
+      crouchExited && crouchKeyStillHeld;
     if (!slideMotionActive && (crouchEntered || crouchExited) && !suppressCrouchExit) {
       const requestedState: Exclude<CrouchTransitionState, "idle"> =
         crouchEntered ? "enter" : "exit";
@@ -2565,9 +2573,10 @@ export const GameplayRuntime = forwardRef<
     );
     reloadFrame.aimed = firstPerson ? controller.getAdsLerp() : 0;
     reloadLookRef.current = reloadFrame.active ? reloadFrame.weight : 0;
-    for (const { cue, gain, rate } of reloadFrame.cues) {
+    for (const key of reloadFrame.cues) {
       if (reloadFrame.weaponId) {
-        audio.playReloadCue(reloadFrame.weaponId, cue, gain, rate);
+        audio.playReloadCue(reloadFrame.weaponId, key.cue, key.gain, key.rate);
+        feel.cue(key);
       }
     }
     const reloadPoseBasis = firstPerson
@@ -2631,6 +2640,7 @@ export const GameplayRuntime = forwardRef<
     const dryFires = weapon.getDryFireEvents();
     for (let i = 0; i < dryFires.length; i += 1) {
       audio.playDryFire(dryFires[i].weaponId);
+      feel.dryFire(dryFires[i].weaponId);
     }
     const postUpdateLoadout = weapon.getLoadoutState();
     const postUpdateReload = weapon.getReloadState(nowMs);
@@ -2950,6 +2960,7 @@ export const GameplayRuntime = forwardRef<
         : shots[shotIdx];
       if (shot.pelletIndex === 0 && !debugShot) {
         audio.playGunShot(shot.weaponId, shot.weaponType, !shot.lastRound);
+        feel.shot(shot.weaponId, shot.lastRound);
         shotVisuals.fire(shot.weaponId, nowMs);
       }
       if (shot.kick) controller.addRecoil(shot.kick);
@@ -2966,6 +2977,14 @@ export const GameplayRuntime = forwardRef<
     }
     gunfire.holdTrails(displayedGun && playerChar?.visible ? characterMuzzleRef.current : null, camera, nowMs);
     gunfire.step(nowMs);
+    if (live) {
+      const { current: felt } = feltRef;
+      felt.gun = displayedGun?.id ?? null;
+      felt.blockedBy = preUpdateFireState.reason;
+      felt.firing = fireInputHeld;
+      felt.raise = controller.getAdsLerp();
+      feel.step(nowMs, felt);
+    }
 
     const worldState = weapon.getWorldState();
     const displayedSlot = resolveDisplayedSlot(switchState, forcedDisplaySlot);

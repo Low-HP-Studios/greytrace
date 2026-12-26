@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { HAIR_HEADS, HAIR_STYLES, HAIRLINE_TURNS } = await loadModule("/src/game/suits/hair-catalog.ts");
+const { FIRST_HAIR, HAIR_HEADS, HAIR_STYLES, HAIRLINE_TURNS } = await loadModule("/src/game/suits/hair-catalog.ts");
 const { OUTFITS } = await loadModule("/src/game/suits/catalog.ts");
 
 const CHARACTER = new URL("../public/assets/models/character/", import.meta.url);
@@ -13,12 +13,21 @@ const STYLES = HAIR_STYLES.flatMap(({ file }) => file ?? []);
 const FILES = Object.keys(HAIR_HEADS).flatMap((body) => STYLES.map((style) => ({ body, style, name: `gt_${body}_hair_${style}.glb` })));
 const PRESS_STEP = 0.00025;
 
+test("the hair a new player gets with each body is one there is", () => {
+  assert.deepEqual(Object.keys(FIRST_HAIR), Object.keys(HAIR_HEADS));
+  for (const hair of Object.values(FIRST_HAIR)) assert.ok(HAIR_STYLES.some(({ id }) => id === hair), hair);
+});
+
+/** Degrees to each side of straight ahead that stay free of hair from the brows down to the jaw; `layers` comes forward beside the cheeks. */
+const FREE = { layers: 30 };
+
 /** Metres from the middle of the head to the farthest point, and from its height down to the lowest one. */
 const MOST = {
   crop: { far: 0.131, low: 0.003 },
   swept: { far: 0.132, low: 0.015 },
   curls: { far: 0.131, low: 0.074 },
   bob: { far: 0.145, low: 0.127 },
+  layers: { far: 0.155, low: 0.131 },
   knot: { far: 0.155, low: 0.065 },
 };
 
@@ -147,7 +156,7 @@ describe("hair", () => {
         const turn = Math.abs(Math.atan2(x, z)) * DEGREES;
         const height = Math.asin(y / away) * DEGREES;
         // Straight under the head is the neck: tips that turn in end inside of it.
-        assert.ok(turn > 50 || height > 14 || height < -45, `a lock hangs into the face: ${turn.toFixed(0)} degrees to the side, ${height.toFixed(0)} up`);
+        assert.ok(turn > (FREE[style] ?? 50) || height > 14 || height < -45, `a lock hangs into the face: ${turn.toFixed(0)} degrees to the side, ${height.toFixed(0)} up`);
         reach.forEach((hat, k) => {
           if (away - under[i * 4 + k] * PRESS_STEP > hat(x / away, y / away, z / away)) outside[k] += 1;
         });

@@ -13,6 +13,8 @@ export type MoveInput = {
   /** -1 to 1 each, not normalised: right and forward. */
   moveX: number;
   moveY: number;
+  /** How far a stick is pushed: this much of the jog, 0 to 1. Keys push fully. Nothing else goes by it. */
+  push: number;
   /** Where the player looks (radians, 0 is -Z, as in the game). */
   yaw: number;
   sprint: boolean;
@@ -24,8 +26,15 @@ export type MoveInput = {
   /** The real time of the last of them (seconds on the clock of the state). */
   jumpAt: number;
   crouchAt: number;
+  /** The key that switches between low and up: its presses, and the key itself. */
+  togglePresses: number;
+  toggleKey: boolean;
   /** Direction keys (W, A, S, D) that went down in this tick. Fresh ones turn a jump. */
   movePresses: number;
+  /** Notches of the wheel in this tick that stand for a direction, and which: -1, 0 or 1 each. */
+  wheelNotches: number;
+  wheelX: number;
+  wheelY: number;
   walk: boolean;
   peek: boolean;
   aim: boolean;
@@ -34,7 +43,7 @@ export type MoveInput = {
   aimShare: number;
   /** Nothing in the hands. */
   freeHands: boolean;
-  /** Crouch is a toggle, not a hold. */
+  /** `crouch` switches too, as the button of a controller may. */
   crouchToggle: boolean;
   /** Saved speed settings against today's (1 is as tuned). */
   walkScale: number;
@@ -44,8 +53,9 @@ export type MoveInput = {
 };
 
 export const createInput = (): MoveInput => ({
-  moveX: 0, moveY: 0, yaw: 0, sprint: false, crouch: false,
-  jumpPresses: 0, crouchPresses: 0, jumpAt: NEVER, crouchAt: NEVER, movePresses: 0,
+  moveX: 0, moveY: 0, push: 1, yaw: 0, sprint: false, crouch: false,
+  jumpPresses: 0, crouchPresses: 0, jumpAt: NEVER, crouchAt: NEVER, togglePresses: 0, toggleKey: false, movePresses: 0,
+  wheelNotches: 0, wheelX: 0, wheelY: 0,
   walk: false, peek: false, aim: false, fire: false, aimShare: 0.6, freeHands: false, crouchToggle: false,
   walkScale: 1, jogScale: 1, sprintScale: 1, crouchScale: 1,
 });
@@ -149,6 +159,8 @@ export type MoveState = {
   crouched: boolean;
   /** The key when held, or what the toggle says. */
   wantCrouch: boolean;
+  /** The toggle key has put him down; the hold key may be used beside it. */
+  staysLow: boolean;
   /** 0 to 1: how much of the last speed is there. */
   run: number;
   runLostS: number;
@@ -180,6 +192,12 @@ export type MoveState = {
   turnUntil: number;
   turnVx: number;
   turnVz: number;
+  /** A notch of the wheel is a direction key held until then. */
+  wheelUntil: number;
+  wheelX: number;
+  wheelY: number;
+  /** Notches that have turned him since he left the ground. */
+  wheelTurns: number;
   /** The last speed before anything was in the way. */
   freeVx: number;
   freeVz: number;
@@ -244,11 +262,12 @@ export type MoveState = {
 export function createState(): MoveState {
   return {
     t: 0, tick: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, mode: "ground",
-    crouched: false, wantCrouch: false, run: 0, runLostS: 9, sprinting: false, peeking: false, walking: false,
+    crouched: false, wantCrouch: false, staysLow: false, run: 0, runLostS: 9, sprinting: false, peeking: false, walking: false,
     jogV: MOVE.jog, sprintV: MOVE.sprint,
     jumpAt: NEVER, crouchAt: NEVER, slideWantAt: NEVER,
     groundedAt: NEVER, landedAt: NEVER, airSince: NEVER, lastGroundY: 0, jumped: false, landedFromJump: false,
-    tired: true, airCap: 0, thrownAt: NEVER, turnUntil: NEVER, turnVx: 0, turnVz: 0, freeVx: 0, freeVz: 0, faceAt: NEVER, faceV: 0, faceX: 0, faceZ: 0, perch: -1,
+    tired: true, airCap: 0, thrownAt: NEVER, turnUntil: NEVER, turnVx: 0, turnVz: 0,
+    wheelUntil: NEVER, wheelX: 0, wheelY: 0, wheelTurns: 0, freeVx: 0, freeVz: 0, faceAt: NEVER, faceV: 0, faceX: 0, faceZ: 0, perch: -1,
     slide: { at: NEVER, v: 0, dx: 0, dz: -1, pushed: false, credit: false, gained: 0, leftAt: NEVER },
     readyAt: NEVER, waitFrom: NEVER,
     wall: {
@@ -277,7 +296,7 @@ export function placeState(state: MoveState, x: number, y: number, z: number, ke
   state.z = z;
   state.vx = state.vy = state.vz = 0;
   state.mode = "ground";
-  if (!keepKeys) state.wantCrouch = state.crouched = false;
+  if (!keepKeys) state.wantCrouch = state.staysLow = state.crouched = false;
   state.run = 0;
   state.runLostS = 9;
   state.sprinting = false;
@@ -288,7 +307,8 @@ export function placeState(state: MoveState, x: number, y: number, z: number, ke
   state.jumped = state.landedFromJump = false;
   state.tired = true;
   state.airCap = 0;
-  state.thrownAt = state.turnUntil = NEVER;
+  state.thrownAt = state.turnUntil = state.wheelUntil = NEVER;
+  state.wheelTurns = 0;
   state.freeVx = state.freeVz = 0;
   state.perch = -1;
   state.slide.at = state.slide.leftAt = NEVER;

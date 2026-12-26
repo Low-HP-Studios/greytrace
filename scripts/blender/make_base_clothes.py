@@ -6,16 +6,20 @@
 It opens the bodies slim_arms.py made and never saves over them. The old clothes of add_base_clothes.py,
 the body's own skin pushed out a little, are only the form now; nobody sees them any more:
 
-  1. the form: the female chest becomes one low, soft shape (base_clothes/form.py). It is saved as
+  1. the form: the female chest becomes one low, soft shape, her waist, shoulders and calves get a clearer and
+     softer line, and her skin goes on under shorter hems (base_clothes/form.py). It is saved as
      `<name>_form.blend`, and make_outfits.py lays the outfits round it too. `forms/<mesh>.glb`, the
      body as it came, is what scripts/characters/measure-hitboxes.mjs measures: neither loose cloth nor
-     the calm chest changes what can be hit
+     the changed form alter what can be hit
   2. the cut: panels, sleeves and halves as nets of squares round that form (base_clothes/cut.py)
   3. the drape: a fine net falls on the form in Blender's cloth simulation (base_clothes/drape.py), with
      the arms lower than in the rest pose, because that is how they hang in play
   4. the coarse net takes its places from it; folds, seams and weave go into one normal picture
   5. hems, neckband and what closes the openings are added, all of it is lifted back into the rest pose,
      and it takes the place of the old clothes in the body's mesh
+  6. how little light gets between the legs, under the arms and into the openings goes into the points'
+     colour, which the bodies' shader multiplies by: the game's sky light knows no shade of its own, and
+     lit the cloth between the legs from the sand as if nothing stood round it
 
 Numbers are in base_clothes/specs.py. About five minutes for both bodies, nearly all of it step 3.
 See README.md, "Base clothes".
@@ -37,11 +41,11 @@ from mathutils import Vector  # noqa: E402
 import export_glb  # noqa: E402
 import gt_blender as gt  # noqa: E402
 from add_base_clothes import PRESETS, Cuts  # noqa: E402
-from base_clothes.cut import ACROSS, HALF, NECK, Shirt, Shorts  # noqa: E402
+from base_clothes.cut import ACROSS, DOWN_LEG, HALF, NECK, Shirt, Shorts  # noqa: E402
 from base_clothes.drape import drape, push_out  # noqa: E402
-from base_clothes.form import calm_chest, iron, straighten_back  # noqa: E402
+from base_clothes.form import calm_chest, iron, soften, straighten_back, uncover  # noqa: E402
 from base_clothes.sheet import K, Mender, Picture, normals_of, unit  # noqa: E402
-from base_clothes.specs import ARMS_DOWN, BODIES, COLORS, JERSEY, SHIRT, SHORTS, TWILL  # noqa: E402
+from base_clothes.specs import ARMS_DOWN, BODIES, COLORS, JERSEY, SHIRT, SHORTS, TWILL, UNCOVERED  # noqa: E402
 from export_body_lods import DEFAULT_TRIS  # noqa: E402
 from make_lod1 import make_lod1  # noqa: E402
 from outfits.wrap import Body, ease, strongest, tree_of  # noqa: E402
@@ -66,6 +70,10 @@ BOXES = {
     "sleeveLeft": (668, 0, 1024, 206),
     "sleeveRight": (668, 210, 1024, 416),
 }
+# Share of a thigh's pull that the cloth over the seat does not follow.
+HANGS = 0.5
+# The light on the inside of a hem.
+INSIDE = 0.45
 # A place where the picture is flat: a corner of a leg's box that no cloth uses.
 PLAIN = (322 / SIZE, 408 / SIZE)
 
@@ -118,6 +126,27 @@ def noise(shape, seed, coarse, stretch=(1, 1)):
     return out / (np.abs(out).max() + 1e-9)
 
 
+# Soft folds across the lower back, where a loose shirt sags from the sides: three places each, in metres from the
+# middle and up from the hem, then how deep and how wide.
+BACK_FOLDS = (
+    ((-0.170, 0.255), (-0.060, 0.170), (0.060, 0.150), 0.0050, 0.017),
+    ((0.175, 0.310), (0.085, 0.232), (-0.025, 0.208), 0.0044, 0.016),
+    ((0.165, 0.165), (0.080, 0.108), (-0.040, 0.096), 0.0034, 0.015),
+)
+
+
+def sag(s, w):
+    """Relief of those folds. w: from the middle of the back. Steeper above than below, as cloth that lies on itself."""
+    out = np.zeros_like(s)
+    for *places, deep, wide in BACK_FOLDS:
+        x, y = np.array(places).T
+        line = np.polyfit(x, y, 2)
+        share = np.clip((w - x[0]) / (x[2] - x[0]), 0, 1)
+        over = (s - np.polyval(line, w)) / np.sqrt(1 + np.polyval(np.polyder(line), w) ** 2)
+        out += deep * np.sin(np.pi * share) * np.exp(-((over / np.where(over > 0, wide * 0.75, wide * 1.35)) ** 2))
+    return out
+
+
 def relief(part, seed):
     """height(along, across, size) in metres: seams, stitches, and the small wrinkles and threads of cotton."""
 
@@ -132,6 +161,8 @@ def relief(part, seed):
             over = np.abs(w - wide / 2) > wide * NECK / ACROSS
             h = h + over * (0.0008 * groove(long - s, 0.0018) + stitches(long - s - 0.007, w) * (part == "back"))
             h = h + ~over * stitches(long - s - 0.005, w)
+            if part == "back":
+                h = h + sag(s, w - wide / 2)
         elif part.startswith("sleeve"):
             for up in (0.0175, 0.0235):
                 h = h + stitches((long - s) - up, w)
@@ -151,10 +182,12 @@ class Pieces:
     """Points, weights, squares, and the picture's place and material of each square."""
 
     def __init__(self):
-        self.points, self.weights, self.faces, self.uv, self.kind = [], [], [], [], []
+        self.points, self.weights, self.faces, self.uv, self.kind, self.light = [], [], [], [], [], []
         self.count = 0
 
-    def add(self, points, weights):
+    def add(self, points, weights, light=1.0):
+        """light: how much of it reaches the points, a number or one per point."""
+        self.light.append(np.broadcast_to(light, len(points)))
         self.points.append(np.asarray(points, float))
         self.weights.append(np.asarray(weights, float))
         self.count += len(points)
@@ -182,7 +215,8 @@ class Dress:
     def __init__(self, sex, obj, rig, log):
         self.sex, self.log = sex, log
         self.spec, self.shorts_spec = SHIRT[sex], SHORTS[sex]
-        self.cuts = Cuts(rig, PRESETS[sex])
+        self.preset = preset_of(sex)
+        self.cuts = Cuts(rig, self.preset)
         self.rest = Body(obj, rig)
         self.form, self.moves = hang_arms(self.rest, ARMS_DOWN)
         smooth = copy.copy(self.rest)
@@ -262,23 +296,88 @@ class Dress:
         both = weights[:, legs].sum(1)
         wide = ahead + (behind - ahead) * ease(points[:, 1], -0.02, 0.08)
         left = ease(points[:, 0], -wide, wide)
+        # Behind it hangs from the hips: a thigh that is drawn up would pull it round under the seat like a bag.
+        hips = both * HANGS * ease(points[:, 1], 0.02, 0.10)
+        both = both - hips
         out = weights.copy()
+        out[:, self.form.bones.index("Hips")] += hips
         out[:, legs[0]], out[:, legs[1]] = both * left, both * (1 - left)
         return out
+
+    @staticmethod
+    def triangles(squares):
+        return np.concatenate([squares[:, [0, 1, 2]], squares[:, [0, 2, 3]]])
+
+    def both_ways(self, low, squares):
+        """The cloth as trees, its squares cut along the one and the other diagonal: which one the exporter takes is its own choice."""
+        return [tree_of(low, self.triangles(np.roll(squares, k, 1))) for k in (0, 1)]
+
+    @staticmethod
+    def depth(tree, point):
+        """How far a point lies behind the cloth, below 0 in front of it, and the cloth's normal there."""
+        hit, normal, _, distance = tree.find_nearest(Vector(point))
+        return (distance if (hit - Vector(point)).dot(normal) > 0 else -distance), normal
+
+    # -- light --
+
+    def light(self, low, squares, normals, floor, power=1.0):
+        """The share of the light round about that reaches each point, from what stands within 30 cm of it, never under `floor`."""
+        trees = [self.form.tree, tree_of(low, self.triangles(squares))]
+        n = 96
+        k = np.arange(n) + 0.5
+        high, turn = np.sqrt(1 - k / n), np.pi * (1 + 5**0.5) * k
+        flat = np.sqrt(k / n)
+        rays = np.stack([flat * np.cos(turn), flat * np.sin(turn), high], 1)
+        out = np.ones(len(low))
+        for i, (point, normal) in enumerate(zip(low, normals)):
+            side = unit(np.cross(normal, [0.3, 0.2, 0.9]))
+            start, shut = Vector(point + normal * 0.006), 0.0
+            for ray in rays @ np.array([side, np.cross(normal, side), normal]):
+                hits = [hit[3] for hit in (tree.ray_cast(start, Vector(ray), 0.30) for tree in trees) if hit[0] is not None]
+                if hits:
+                    shut += 1 - (min(hits) / 0.30) ** 2
+            out[i] = 1 - shut / n
+        out = Mender(len(low), squares).soften(out[:, None], 2)[:, 0]
+        return floor + (1 - floor) * out**power
 
     # -- the edges --
 
     def hem(self, ring, inner, low, normals, weights, base, kind, inside_out, thick, deep, lean=0.0015):
         """The turned edge: its thickness, and the cloth folded up inside. Gives the ids and places of the last ring."""
         way = low[inner] - low[ring]
+        # Evened out along the ring: in a sharp fold each point's own way in would lead through the cloth beside it.
+        calm = normals.copy()
+        for _ in range(3):
+            for ids in (np.asarray(ring), np.asarray(inner)):
+                calm[ids] = unit(np.roll(calm[ids], 1, 0) + 2 * calm[ids] + np.roll(calm[ids], -1, 0))
+        normals = calm
         up, out = unit(way), normals[ring]
         share = np.minimum(deep / np.linalg.norm(way, axis=1), 1)[:, None]
         rows = [low[ring] - out * thick - up * 0.0004, low[ring] + way * share - unit(out * (1 - share) + normals[inner] * share) * (thick + lean)]
+        # In a deep fold the edge folded up inside would still show through the cloth before it: there it goes further in.
+        steps = [(a, b) for a in (0, 0.25, 0.5, 0.75, 1) for b in (0, 0.25, 0.5, 0.75)]
+        for turn in range(20):
+            worst = 0
+            for a, b in steps:
+                at = (rows[0] * (1 - a) + rows[1] * a) * (1 - b) + np.roll(rows[0] * (1 - a) + rows[1] * a, -1, 0) * b
+                for i, point in enumerate(at):
+                    depth, normal = min((self.depth(tree, point) for tree in self.front), key=lambda found: found[0])
+                    least = thick * 0.75 + a * (lean + thick * 0.25 - 0.0008)
+                    if depth < least:
+                        by = np.array(normal) * (least + 0.0002 - depth)
+                        for row, much in ((rows[0], 1 - a), (rows[1], a)):
+                            row[i] -= by * much * (1 - b)
+                            row[(i + 1) % len(ring)] -= by * much * b
+                        worst = max(worst, least - depth)
+            if not worst:
+                break
+        self.log(f"  a hem of {len(ring)} points: {turn} rounds until its inside lay behind it, {worst * 1000:.1f} mm left")
         first = np.asarray(ring) + base
+        near = self.lit[ring]
         # What is folded up inside moves with the cloth in front of it, or it comes through in a stride.
         held = [weights[ring], weights[ring] * (1 - share) + weights[inner] * share]
         for points, own in zip(rows, held):
-            second = self.pieces.add(points, own) + np.arange(len(ring))
+            second = self.pieces.add(points, own, near * (1.0 if first[0] == ring[0] + base else INSIDE)) + np.arange(len(ring))
             self.pieces.ring(first, second, kind, inside_out)
             first = second
         return first, rows[-1]
@@ -297,16 +396,47 @@ class Dress:
             reach = hits[3] if hits[0] is not None else 0.03
             places.append(centre + off * (reach - 0.004))
         limb = body.faces_where(body.share(*only) > 0.5)
-        ring = self.pieces.add(places, self.weights(np.array(places), limb)) + np.arange(len(points))
+        ring = self.pieces.add(places, self.weights(np.array(places), limb), INSIDE) + np.arange(len(points))
         self.pieces.ring(ids, ring, kind, inside_out)
 
     # -- shorts --
 
+    def straighten_inside(self, fine, grids):
+        """The inner sides of the legs, pressed together above and pushed apart below as they fell, as one straight line each."""
+        for side, sign in SIDES:
+            leg = grids["half" + side][: DOWN_LEG * K + 1]
+            x = fine[leg, 0] * sign
+            nearest = x[:, 2 * HALF * K :].min(1)
+            down = np.linspace(1, 0, len(leg))
+            by = (0.005 + 0.012 * down - nearest) * ease(down, 0, 0.25)
+            column = np.arange(leg.shape[1])
+            inner = 1 - ease(column, 0, 4 * K) + ease(column, (2 * HALF - 4) * K, 2 * HALF * K)
+            moved = np.outer(by, inner) * sign
+            ids, first = np.unique(leg, return_index=True)
+            fine[ids, 0] += moved.ravel()[first]
+        # Right under the crotch the cloth lay in crumples, whose sides the light picked out: smooth down from the line between the legs.
+        line = grids["halfLeft"][DOWN_LEG * K, 2 * HALF * K :]
+        t = np.linspace(0, 1, len(line))[:, None]
+        fine[line] = fine[line[0]] * (1 - t) + fine[line[-1]] * t + np.sin(np.pi * t) * [0, 0, 0.006]
+        rows = 3 * K
+        for side, _ in SIDES:
+            leg = grids["half" + side][(DOWN_LEG - 3) * K : DOWN_LEG * K + 1]
+            t = np.linspace(0, 1, rows + 1)[:, None, None]
+            smooth = fine[leg[0]] * (1 - t) + fine[leg[-1]] * t
+            column = np.arange(leg.shape[1])
+            inner = (1 - ease(column, 0, 2 * K) + ease(column, (2 * HALF - 2) * K, 2 * HALF * K))[None, :, None]
+            places = fine[leg] * (1 - inner) + smooth * inner
+            fine[leg.ravel()] = places.reshape(-1, 3)
+
     def lay_shorts(self, fine, faces, grids):
         piece, body = self.shorts, self.form
+        self.straighten_inside(fine, grids)
         least = 0.003 + 0.010 * ease(piece.end + 0.20 - fine[: len(piece.net.points), 2], 0, 0.18)
+        for side, _ in SIDES:  # less between the knees, or they push a bend into the inner line of the legs
+            inside = getattr(piece, "half" + side)[:DOWN_LEG, 2 * HALF : -1]
+            least[inside] = np.minimum(least[inside], 0.006)
         low, normals, squares = self.coarse(piece, fine, faces, grids, 300, [(body.tree, least)])
-        self.shorts_tree = tree_of(low, np.concatenate([squares[:, [0, 1, 2]], squares[:, [0, 2, 3]]]))
+        self.shorts_tree = tree_of(low, self.triangles(squares))
         # The shirt was given its room over them as they fell. What it covers steps back now, or it cuts through in a stride.
         low = low - normals * (0.012 * ease(low[:, 2], self.shirt.hem - 0.004, self.shirt.hem + 0.018))[:, None]
         arms = body.share(*ARM_BONES)
@@ -323,14 +453,15 @@ class Dress:
             weights[own, legs[side]] += moved
             weights[own, other] -= moved
         weights = strongest(self.even_out(weights, squares, 5))
-        base = self.pieces.add(low, weights)
+        self.front, self.lit = self.both_ways(low, squares), self.light(low, squares, normals, 0.15, 1.5)
+        base = self.pieces.add(low, weights, self.lit)
         self.squares(piece, base, BOTTOM)
         for side, _ in SIDES:
             ids = getattr(piece, "half" + side)
             ring, inner = ids[0, :-1], ids[1, :-1]
-            last, at = self.hem(ring, inner, low, normals, weights, base, BOTTOM, True, 0.0028, 0.022)
+            last, at = self.hem(ring, inner, low, normals, weights, base, BOTTOM, True, 0.0028, 0.022, 0.004)
             hip, knee = body.joints[side + "UpLeg"], body.joints[side + "Leg"]
-            self.close(last, at, hip, knee, PRESETS[self.sex]["leg_t"] + 0.012, ["skin_legs"], (side + "UpLeg", side + "Leg"), BOTTOM, True)
+            self.close(last, at, hip, knee, self.preset["leg_t"] + 0.012, ["skin_legs"], (side + "UpLeg", side + "Leg"), BOTTOM, True)
 
     def squares(self, piece, base, kind):
         for name, ids in piece.net.patches.items():
@@ -343,13 +474,25 @@ class Dress:
 
     # -- shirt --
 
+    def calm_openings(self, fine, grids):
+        """A sleeve's opening was held round while the cloth above it fell on the arm, and stood off like a lip: it comes nearer."""
+        tree = self.form.tree
+        for side, _ in SIDES:
+            for k, row in enumerate(grids["sleeve" + side][-2 * K :], 1):
+                share = float(ease(k / (2 * K), 0, 1))
+                for i in np.unique(row):
+                    hit, _, _, distance = tree.find_nearest(Vector(fine[i]))
+                    if distance > 0.005:
+                        fine[i] += (np.array(hit) - fine[i]) / distance * (distance - 0.005) * 0.45 * share
+
     def lay_shirt(self, fine, faces, grids):
         piece, body = self.shirt, self.form
+        self.calm_openings(fine, grids)
         off = np.full(len(piece.net.points), 0.004)
         for side, _ in SIDES:
             rows = getattr(piece, "sleeve" + side)
             for k, ids in enumerate(rows[1:], 1):
-                off[ids] = 0.004 + 0.005 * k / (len(rows) - 1)
+                off[ids] = 0.004 + 0.004 * k / (len(rows) - 1)
         height = fine[: len(off), 2] - piece.hem
         over = (0.003 + 0.005 * (1 - ease(height, 0.01, 0.05))) * (height < 0.075)
         low, normals, squares = self.coarse(piece, fine, faces, grids, 100, [(body.tree, off), (self.shorts_tree, over)])
@@ -363,14 +506,16 @@ class Dress:
             weights[own] = self.weights(low[own], body.faces_where(body.share(side + "Arm", side + "Shoulder") > 0.5), drop=no)
         weights = self.across(low, weights, 0.045, 0.11)
         weights = strongest(self.even_out(weights, squares, 8))
-        base = self.pieces.add(low, weights)
+        self.front = self.both_ways(low, squares)
+        self.lit = self.light(low, squares, normals, 0.62)
+        base = self.pieces.add(low, weights, self.lit)
         self.squares(piece, base, TOP)
         self.hem(piece.hem_ring, np.concatenate([piece.front[1, :-1], piece.back[1, :-1]]), low, normals, weights, base, TOP, True, 0.0024, 0.024, 0.005)
         for side, _ in SIDES:
             ids = getattr(piece, "sleeve" + side)
             last, at = self.hem(ids[-1, :-1], ids[-2, :-1], low, normals, weights, base, TOP, False, 0.0022, 0.016)
             shoulder, elbow = body.joints[side + "Arm"], body.joints[side + "ForeArm"]
-            self.close(last, at, shoulder, elbow, PRESETS[self.sex]["sleeve_t"] + 0.03, ["skin_arms"], (side + "Arm", side + "ForeArm"), TOP, False)
+            self.close(last, at, shoulder, elbow, self.preset["sleeve_t"] + 0.03, ["skin_arms"], (side + "Arm", side + "ForeArm"), TOP, False)
         self.neckband(piece, low, normals, weights, base)
 
     def neckband(self, piece, low, normals, weights, base):
@@ -428,7 +573,7 @@ class Dress:
 
     # -- out --
 
-    def build(self, materials):
+    def build(self, materials, shade):
         """The clothes as one mesh in the rest pose."""
         pieces, body = self.pieces, self.form
         points, weights = np.vstack(pieces.points), strongest(np.vstack(pieces.weights))
@@ -437,6 +582,9 @@ class Dress:
         mesh = bpy.data.meshes.new("base_clothes")
         mesh.from_pydata(rest.tolist(), [], pieces.faces)
         mesh.update()
+        light = np.concatenate(pieces.light)[[i for corners in pieces.faces for i in corners]]
+        color = mesh.color_attributes.new(shade, "BYTE_COLOR", "CORNER")
+        color.data.foreach_set("color", np.stack([light, light, light, np.ones(len(light))], 1).astype(np.float32).ravel())
         uv = mesh.uv_layers.new(name="UVMap")
         uv.data.foreach_set("uv", np.array([p for corners in pieces.uv for p in corners], np.float32).ravel())
         for material in materials.values():
@@ -526,6 +674,11 @@ def change_clothes(obj, clothes):
     bpy.ops.object.join()
 
 
+def preset_of(sex):
+    """Where the skin of a body ends under its clothes."""
+    return {**PRESETS[sex], **UNCOVERED} if sex == "f" else PRESETS[sex]
+
+
 def make(sex, blends, out):
     def log(text):
         gt.log(TAG, text)
@@ -537,18 +690,19 @@ def make(sex, blends, out):
     os.makedirs(f"{blends}/forms", exist_ok=True)
     export_glb.export([obj], rig, f"{blends}/forms/{name}.glb", textures=False)
     if sex == "f":
+        uncover(obj, (Cuts(rig, PRESETS[sex]), PRESETS[sex]), (Cuts(rig, preset_of(sex)), None))
         body = Body(obj, rig)
         trunk = body.faces_where((body.share(*ARM_BONES) < 0.5) & (body.share("Head") < 0.3))
-        moved = calm_chest(body, trunk) + straighten_back(body, trunk)
+        moved = calm_chest(body, trunk) + straighten_back(body, trunk) + soften(body)
         for vertex, by in zip(obj.data.vertices, moved):
             vertex.co += Vector(by)
         obj.data.update()
-        log(f"the chest and the small of the back move by up to {np.linalg.norm(moved, axis=1).max() * 100:.1f} cm")
+        log(f"the chest, the small of the back, shoulders and calves move by up to {np.linalg.norm(moved, axis=1).max() * 100:.1f} cm")
     bpy.ops.wm.save_as_mainfile(filepath=f"{blends}/{file.replace('_slim', '_form')}.blend", check_existing=False)
 
     dress = Dress(sex, obj, rig, log)
     picture = save_picture(dress.picture, f"{blends}/textures/{game}_clothes_normal.webp")
-    clothes = dress.build({kind: cloth_material(kind, COLORS[kind], picture) for kind in (TOP, BOTTOM)})
+    clothes = dress.build({kind: cloth_material(kind, COLORS[kind], picture) for kind in (TOP, BOTTOM)}, obj.data.color_attributes.active_color_name)
     change_clothes(obj, clothes)
     make_lod1(obj, replace=True)
     bpy.ops.outliner.orphans_purge(do_recursive=True)

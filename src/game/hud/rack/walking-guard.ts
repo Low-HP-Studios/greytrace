@@ -1,11 +1,11 @@
-import type { ControlBindings } from "../../types";
+import type { ActionKeys } from "../../settings/bindings";
 
 /** Letters do nothing for this long after the rack opened. */
 const DEAF_MS = 200;
 
 /** The keys that walk. */
-export const getWalkKeys = ({ moveForward, moveBackward, moveLeft, moveRight }: ControlBindings) =>
-  [moveForward, moveBackward, moveLeft, moveRight];
+export const getWalkKeys = ({ moveForward, moveBackward, moveLeft, moveRight }: ActionKeys) =>
+  [...moveForward, ...moveBackward, ...moveLeft, ...moveRight];
 
 /**
  * W, A, S and D pick guns in the rack, so a player who opened it by mistake

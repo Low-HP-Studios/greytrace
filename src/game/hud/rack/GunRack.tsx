@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } f
 import { flushSync } from "react-dom";
 import { gameNow } from "../../game-clock";
 import { getSlotInHand, takeInHand } from "../../session";
-import type { ControlBindings } from "../../types";
+import type { ActionKeys } from "../../settings/bindings";
 import type { WeaponSlotId } from "../../Weapon";
 import {
   getWeapon,
@@ -29,7 +29,10 @@ import {
 import { getShownGun, RACK_LOOK_START, stepRackLook } from "./rack-look";
 import { RackPanel } from "./RackPanel";
 import { RackWall } from "./RackWall";
-import { findNeighbour, isArrow } from "./find-neighbour";
+import { ARROW_OF, findNeighbour, isArrow } from "../../input/focus/find-neighbour";
+import { useFocusLayer } from "../../input/focus/use-focus-layer";
+import { useDevice } from "../../input/hands";
+import { PadPicturePrint } from "../PadPrint";
 import { getWalkKeys, WalkingGuard } from "./walking-guard";
 import "./gun-rack.css";
 
@@ -37,7 +40,8 @@ import "./gun-rack.css";
  * The gun rack (B): all 13 guns on a wall over the range, each at the place of
  * its key. A pick goes into the hand at once and is saved; the rack stays open
  * until B, Esc or a click beside it. V changes the sight of the gun looked at,
- * U takes the last pick or sight back.
+ * U takes the last pick or sight back. With a controller the header and the
+ * panel show its buttons, and the wall no keys.
  *
  * It stays in the page, only hidden, and is drawn once unseen behind the menu:
  * the first B then costs one frame, and the start of play none.
@@ -52,7 +56,7 @@ const history = new PickHistory();
 type GunRackProps = {
   open: boolean;
   loadout: WeaponLoadout;
-  keybinds: ControlBindings;
+  keys: ActionKeys;
   onLoadoutChange: (next: WeaponLoadout) => void;
   onClose: () => void;
 };
@@ -60,7 +64,7 @@ type GunRackProps = {
 export const GunRack = memo(function GunRack({
   open,
   loadout,
-  keybinds,
+  keys,
   onLoadoutChange,
   onClose,
 }: GunRackProps) {
@@ -69,8 +73,9 @@ export const GunRack = memo(function GunRack({
   /** The slot in the hands, or on its way there. */
   const [hand, setHand] = useState<WeaponSlotId | null>(null);
   const [look, stepLook] = useReducer(stepRackLook, RACK_LOOK_START);
+  const byPad = useDevice() === "pad";
   const keyNames = useKeyNames();
-  const slotKeys = useMemo(() => getSlotKeys(keybinds), [keybinds]);
+  const slotKeys = useMemo(() => getSlotKeys(keys), [keys]);
   const undo = history.last(loadout);
 
   // Before paint, so the marks are right in the first frame.
@@ -184,11 +189,37 @@ export const GunRack = memo(function GunRack({
     there?.focus({ preventScroll: true });
   }, [hand, loadout, look.slot]);
 
+  const undoLast = () => {
+    if (!undo) return;
+    stepLook({ type: "key" });
+    undoPick(undo);
+  };
+  const stepSight = () => {
+    stepLook({ type: "key" });
+    nextSight();
+  };
+  useFocusLayer({
+    id: "rack",
+    level: 2,
+    root: () => rootRef.current,
+    start: `[data-gun="${loadout[LOADOUT_SLOT[hand ?? "slotA"]]}"]`,
+    move: (direction) => moveFocus(ARROW_OF[direction]),
+    buttons: {
+      west: undoLast,
+      north: stepSight,
+      l1: () => take("slotA"),
+      r1: () => take("slotB"),
+      view: onClose,
+      east: onClose,
+      menu: onClose,
+    },
+  }, open);
+
   const walkKeys = useRef<string[]>([]);
   const [guard] = useState(() => new WalkingGuard((code) => walkKeys.current.includes(code)));
   const actions = useRef({ open, pick, take, undo, undoPick, nextSight, moveFocus, slotKeys, onClose });
   useEffect(() => {
-    walkKeys.current = getWalkKeys(keybinds);
+    walkKeys.current = getWalkKeys(keys);
     actions.current = { open, pick, take, undo, undoPick, nextSight, moveFocus, slotKeys, onClose };
   });
 
@@ -228,8 +259,8 @@ export const GunRack = memo(function GunRack({
           stepLook({ type: "key" });
           now.nextSight();
         }
-      } else if (code === now.slotKeys.primary || code === now.slotKeys.sidearm) {
-        now.take(code === now.slotKeys.primary ? "slotA" : "slotB");
+      } else if (now.slotKeys.primary.includes(code) || now.slotKeys.sidearm.includes(code)) {
+        now.take(now.slotKeys.primary.includes(code) ? "slotA" : "slotB");
       } else {
         const gun = GUN_BY_KEY.get(code);
         if (!gun) return;
@@ -267,17 +298,28 @@ export const GunRack = memo(function GunRack({
       <section className="gt-rack-wall">
         <header>
           <h1>Gun rack</h1>
-          <p>
-            <span>{keyCap(slotKeys.primary)} {keyCap(slotKeys.sidearm)} Take in hand</span>
-            {undo ? <span>{keyCap(UNDO_KEY)} Undo</span> : null}
-            <span>{keyCap(RACK_KEY)} Back to the range</span>
-          </p>
+          {byPad
+            ? (
+              <p>
+                <span><PadPicturePrint picture="south" /> Take</span>
+                <span><PadPicturePrint picture="l1" /> <PadPicturePrint picture="r1" /> Long gun, sidearm</span>
+                {undo ? <span><PadPicturePrint picture="west" /> Undo</span> : null}
+                <span><PadPicturePrint picture="east" /> Back to the range</span>
+              </p>
+            )
+            : (
+              <p>
+                <span>{keyCap(slotKeys.primary[0])} {keyCap(slotKeys.sidearm[0])} Take in hand</span>
+                {undo ? <span>{keyCap(UNDO_KEY)} Undo</span> : null}
+                <span>{keyCap(RACK_KEY)} Back to the range</span>
+              </p>
+            )}
         </header>
         <RackWall
           loadout={loadout}
           hand={getGunInHand(loadout, hand)}
           look={look.gun}
-          keyNames={keyNames}
+          keyNames={byPad ? null : keyNames}
           stepLook={stepLook}
           onPick={pick}
         />
@@ -285,7 +327,7 @@ export const GunRack = memo(function GunRack({
       <RackPanel
         gun={shownGun}
         loadout={loadout}
-        sightKey={keyCap(SIGHT_KEY)}
+        sightKey={byPad ? <PadPicturePrint picture="north" /> : keyCap(SIGHT_KEY)}
         onShowSlot={(slot) => stepLook({ type: "showSlot", slot })}
         onFinish={chooseFinish}
         onSight={chooseSight}

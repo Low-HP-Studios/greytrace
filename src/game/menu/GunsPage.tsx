@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { PadPicturePrint } from "../hud/PadPrint";
 import { describeGun, getHitsToKill } from "../hud/rack/gun-facts";
 import { getSwatchBackground } from "../hud/rack/gun-pictures";
 import { RACK_BAYS } from "../hud/rack/rack-places";
 import { SightIcon } from "../hud/rack/SightIcon";
+import { useDevice } from "../input/hands";
 import {
   getLoadoutFinish,
   getWeapon,
@@ -70,6 +72,7 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
   onLoadoutChange: (next: WeaponLoadout) => void;
 }) {
   const page = useRef<HTMLDivElement>(null);
+  const byPad = useDevice() === "pad";
   const inspector = useInspector();
   const [status, setStatus] = useState<StageStatus>("shown");
   /** A finish or sight the mouse is on. */
@@ -148,7 +151,12 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
         views={VIEWS}
         getRoom={() => ({ ...ROOM, left: widthOf(".gt-pages-left") + ROOM_SIDE, right: widthOf(".gt-pages-right") + ROOM_SIDE })}
         fallback={<StillGun id={id} finish={shownFinish} sight={shownSight} className={`gt-still is-large is-${slot}`} />}
-        extra={<button type="button" className="gt-view is-act" onClick={() => inspector?.workGun(id)}>Work the action</button>}
+        extra={
+          <button type="button" className="gt-view is-act" onClick={() => inspector?.workGun(id)}>
+            {byPad ? <PadPicturePrint picture="north" /> : null}
+            Work the action
+          </button>
+        }
       >
         <header className="gt-inspect-head" aria-live="polite">
           <p>{describeGun(id)}</p>

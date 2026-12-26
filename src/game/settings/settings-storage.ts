@@ -3,19 +3,19 @@ import { DEFAULT_KILL_SOUND, readKillSound } from "../audio/kill-sounds";
 import {
   DEFAULT_PRACTICE_MAP_ID,
   DEFAULT_AIM_SENSITIVITY_SETTINGS,
-  DEFAULT_CROUCH_MODE,
   DEFAULT_CHARACTER_MOTION,
   DEFAULT_CONTROL_BINDINGS,
   DEFAULT_CROSSHAIR_SETTINGS,
   DEFAULT_HUD_OVERLAY_TOGGLES,
   DEFAULT_WEAPON_ALIGNMENT,
   DEFAULT_MOVEMENT_SETTINGS,
+  DEFAULT_SECOND_KEYS,
   DEFAULT_SIGHT_SETTINGS,
   DEFAULT_TARGET_COLOR,
   MAX_ADS_MULTIPLIER,
   PRACTICE_MAP_IDS,
   SIGHT_SIZE_RANGE,
-  type CrouchMode,
+  type ControlBindings,
   type FpsCap,
   type MapId,
   type WindowMode,
@@ -27,6 +27,8 @@ import {
 } from "../types";
 import { PIXEL_RATIO_OPTIONS, STRESS_STEPS } from "./settings-constants";
 import { isStatsBarMode } from "./stats-bar-mode";
+import { DEFAULT_PAD_SETTINGS, readPadSettings } from "../input/pad/pad-settings";
+import { DEFAULT_TOUCH_SETTINGS, readTouchSettings } from "./touch/touch-settings";
 import {
   DEFAULT_GRAPHICS_PRESET,
   GRAPHICS_PRESETS,
@@ -67,14 +69,18 @@ export const SETTINGS_VERSIONS = {
   /**
    * 2: walk moved off Left Ctrl, where walking forward (Ctrl+W) closed the browser tab.
    * 3: inspect has a key.
+   * 4: two places for every key, crouch on hold and on toggle are two actions, and the two for empty hands are one.
    */
-  keybindsVersion: 3,
+  keybindsVersion: 4,
   /** 1: the ADS multipliers count on top of the zoom (weapons/ads.ts). */
   aimVersion: 1,
   /** 1: the dynamic crosshair shows the gun's real spread, and is on. */
   crosshairVersion: 1,
   /** 1: one colour and one size for the marks in all sights, instead of a red dot and a sniper dot over the picture. */
   sightVersion: 1,
+  /** 1: the first settings of a controller, and of play by touch. */
+  padVersion: 1,
+  touchVersion: 1,
 } as const;
 
 /** The old default walk key becomes Z, or the next free key if Z is taken. */
@@ -92,14 +98,14 @@ function migrateWalkBinding(
 
 /**
  * Saves from before 3 meant empty hands: 3, unless the player has put
- * something else on it. Then this action has no key (""), and X still does it.
+ * something else on it. Then this place has no key (""), and X still does it.
  */
 function readUnarmSlotBinding(keybinds: Record<string, unknown>): string {
   const { unarmSlot } = keybinds;
   if (typeof unarmSlot === "string") {
     return unarmSlot;
   }
-  const { unarmSlot: key } = DEFAULT_CONTROL_BINDINGS;
+  const { unarm: key } = DEFAULT_CONTROL_BINDINGS;
   return Object.values(keybinds).includes(key) ? "" : key;
 }
 
@@ -121,6 +127,47 @@ function migrateInspectBinding(
   }
   const taken = [...Object.values(keybinds), walk];
   return ["KeyF", "KeyY", "KeyU", "KeyI"].find((code) => !taken.includes(code)) ?? "";
+}
+
+const BINDING_KEYS = Object.keys(DEFAULT_CONTROL_BINDINGS) as (keyof ControlBindings)[];
+
+/** What is saved stands, also "" for a key the player took away. */
+const readPlaces = (saved: Record<string, unknown>, fallback: ControlBindings): ControlBindings => {
+  const keys = { ...fallback };
+  for (const key of BINDING_KEYS) {
+    const code = saved[key];
+    if (typeof code === "string") keys[key] = code;
+  }
+  return keys;
+};
+
+/** Both places of every action. A save without second keys is an old one, whatever version it names. */
+function readKeys(settings: Record<string, unknown>, version: unknown): Pick<GameSettings, "keybinds" | "secondKeys"> {
+  const saved = isRecord(settings.keybinds) ? settings.keybinds : {};
+  if (isRecord(settings.secondKeys)) {
+    return {
+      keybinds: readPlaces(saved, DEFAULT_CONTROL_BINDINGS),
+      secondKeys: readPlaces(settings.secondKeys, DEFAULT_SECOND_KEYS),
+    };
+  }
+  // An old save never meant "" but for the two actions that could have no key.
+  const written = Object.fromEntries(Object.entries(saved).filter(([, code]) => code !== ""));
+  const keybinds = readPlaces(written, DEFAULT_CONTROL_BINDINGS);
+  const secondKeys = { ...DEFAULT_SECOND_KEYS };
+  keybinds.walkModifier = migrateWalkBinding(keybinds.walkModifier, saved, version);
+  keybinds.inspect = migrateInspectBinding(saved, keybinds.walkModifier, version);
+  keybinds.peekLeft = readString(saved.peekLeft, readString(saved.shoulderLeft, keybinds.peekLeft));
+  keybinds.peekRight = readString(saved.peekRight, readString(saved.shoulderRight, keybinds.peekRight));
+  // v1 used KeyR for reset and had no reload binding; migrate reset off R.
+  if (!readString(saved.reload, "") && keybinds.reset === "KeyR") keybinds.reset = DEFAULT_CONTROL_BINDINGS.reset;
+  secondKeys.unarm = readString(saved.unarm, DEFAULT_SECOND_KEYS.unarm);
+  keybinds.unarm = readUnarmSlotBinding(saved);
+  if (keybinds.unarm === secondKeys.unarm) secondKeys.unarm = "";
+  if (settings.crouchMode === "toggle") {
+    keybinds.crouchToggle = keybinds.crouch;
+    keybinds.crouch = "";
+  }
+  return { keybinds, secondKeys };
 }
 
 /** Before aimVersion 1: default multiplier and ADS field of view per setting. */
@@ -168,8 +215,6 @@ function cloneDefaultCrosshairSettings() {
   };
 }
 
-const CROUCH_MODES: CrouchMode[] = ["hold", "toggle"];
-
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
   ...GRAPHICS_PRESETS[DEFAULT_GRAPHICS_PRESET],
   graphicsPreset: DEFAULT_GRAPHICS_PRESET,
@@ -177,7 +222,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   showR3fPerf: false,
   sensitivity: { ...DEFAULT_AIM_SENSITIVITY_SETTINGS },
   keybinds: { ...DEFAULT_CONTROL_BINDINGS },
-  crouchMode: DEFAULT_CROUCH_MODE,
+  secondKeys: { ...DEFAULT_SECOND_KEYS },
   characterMotion: DEFAULT_CHARACTER_MOTION,
   missRing: true,
   killSound: DEFAULT_KILL_SOUND,
@@ -192,6 +237,8 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   loadout: { ...DEFAULT_WEAPON_LOADOUT },
   suit: DEFAULT_SUIT,
   windowMode: "fullscreen",
+  pad: DEFAULT_PAD_SETTINGS,
+  touch: DEFAULT_TOUCH_SETTINGS,
 };
 
 export type PersistedSettings = {
@@ -227,11 +274,14 @@ export function createDefaultPersistedSettings(): PersistedSettings {
       ...DEFAULT_GAME_SETTINGS,
       sensitivity: { ...DEFAULT_AIM_SENSITIVITY_SETTINGS },
       keybinds: { ...DEFAULT_CONTROL_BINDINGS },
+      secondKeys: { ...DEFAULT_SECOND_KEYS },
       weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
       crosshair: cloneDefaultCrosshairSettings(),
       sight: { ...DEFAULT_SIGHT_SETTINGS },
       movement: { ...DEFAULT_MOVEMENT_SETTINGS },
       loadout: { ...DEFAULT_WEAPON_LOADOUT },
+      pad: readPadSettings(undefined),
+      touch: readTouchSettings(undefined),
     },
     hudPanels: { ...DEFAULT_HUD_OVERLAY_TOGGLES },
     stressCount: 0,
@@ -413,15 +463,6 @@ function readSight(settings: Record<string, unknown>, version: unknown): SightSe
   };
 }
 
-function readCrouchMode(
-  value: unknown,
-  fallback: CrouchMode,
-): CrouchMode {
-  return CROUCH_MODES.includes(value as CrouchMode)
-    ? (value as CrouchMode)
-    : fallback;
-}
-
 const FPS_CAP_VALUES: FpsCap[] = [0, 30, 60, 120, 144, 240];
 
 function readFpsCap(value: unknown, fallback: FpsCap): FpsCap {
@@ -444,7 +485,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   const sensitivity = isRecord(settings.sensitivity)
     ? settings.sensitivity
     : {};
-  const keybinds = isRecord(settings.keybinds) ? settings.keybinds : {};
   const weaponAlignment = isRecord(settings.weaponAlignment)
     ? settings.weaponAlignment
     : {};
@@ -457,27 +497,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   const movement = isRecord(settings.movement) ? settings.movement : {};
   const loadout = isRecord(settings.loadout) ? settings.loadout : {};
   const audioVolumes = isRecord(value.audioVolumes) ? value.audioVolumes : {};
-  const hasExplicitReloadBinding = typeof keybinds.reload === "string" &&
-    keybinds.reload.length > 0;
-  const walkBinding = migrateWalkBinding(
-    readString(keybinds.walkModifier, defaults.settings.keybinds.walkModifier),
-    keybinds,
-    value.keybindsVersion,
-  );
-  const parsedReloadBinding = readString(
-    keybinds.reload,
-    defaults.settings.keybinds.reload,
-  );
-  const parsedResetBinding = readString(
-    keybinds.reset,
-    defaults.settings.keybinds.reset,
-  );
-  // v1 used KeyR for reset and had no reload binding; migrate reset off R.
-  const migratedResetBinding = !hasExplicitReloadBinding &&
-      parsedResetBinding === "KeyR"
-    ? defaults.settings.keybinds.reset
-    : parsedResetBinding;
-
   return {
     settings: {
       ...readGraphicsSettings(settings, defaults.settings),
@@ -496,10 +515,6 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
       targetColor: readTargetColor(
         settings.targetColor,
         defaults.settings.targetColor,
-      ),
-      crouchMode: readCrouchMode(
-        settings.crouchMode,
-        defaults.settings.crouchMode,
       ),
       // Saves from before this setting get the default, the new motion.
       characterMotion: settings.characterMotion === "classic" ||
@@ -545,59 +560,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
           defaults.settings.sensitivity.vertical,
         ),
       },
-      keybinds: {
-        moveForward: readString(
-          keybinds.moveForward,
-          defaults.settings.keybinds.moveForward,
-        ),
-        moveBackward: readString(
-          keybinds.moveBackward,
-          defaults.settings.keybinds.moveBackward,
-        ),
-        moveLeft: readString(
-          keybinds.moveLeft,
-          defaults.settings.keybinds.moveLeft,
-        ),
-        moveRight: readString(
-          keybinds.moveRight,
-          defaults.settings.keybinds.moveRight,
-        ),
-        sprint: readString(keybinds.sprint, defaults.settings.keybinds.sprint),
-        walkModifier: walkBinding,
-        crouch: readString(keybinds.crouch, defaults.settings.keybinds.crouch),
-        jump: readString(keybinds.jump, defaults.settings.keybinds.jump),
-        unarmSlot: readUnarmSlotBinding(keybinds),
-        unarm: readString(keybinds.unarm, defaults.settings.keybinds.unarm),
-        reload: parsedReloadBinding,
-        inspect: migrateInspectBinding(keybinds, walkBinding, value.keybindsVersion),
-        reset: migratedResetBinding,
-        equipRifle: readString(
-          keybinds.equipRifle,
-          defaults.settings.keybinds.equipRifle,
-        ),
-        equipSniper: readString(
-          keybinds.equipSniper,
-          defaults.settings.keybinds.equipSniper,
-        ),
-        toggleView: readString(
-          keybinds.toggleView,
-          defaults.settings.keybinds.toggleView,
-        ),
-        peekLeft: readString(
-          keybinds.peekLeft,
-          readString(
-            keybinds.shoulderLeft,
-            defaults.settings.keybinds.peekLeft,
-          ),
-        ),
-        peekRight: readString(
-          keybinds.peekRight,
-          readString(
-            keybinds.shoulderRight,
-            defaults.settings.keybinds.peekRight,
-          ),
-        ),
-      },
+      ...readKeys(settings, value.keybindsVersion),
       weaponAlignment: {
         posX: readClampedNumber(
           weaponAlignment.posX,
@@ -783,6 +746,9 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
       // Saves from before suits have none: the body looks as it did.
       suit: readSuit(settings.suit),
       windowMode: readWindowMode(settings.windowMode, defaults.settings.windowMode),
+      // Saves from before controllers and touch have neither: all start values.
+      pad: readPadSettings(settings.pad),
+      touch: readTouchSettings(settings.touch),
     },
     hudPanels: readHudOverlayToggles(value.hudPanels, defaults.hudPanels),
     stressCount: readStressModeCount(value.stressCount, defaults.stressCount),
@@ -816,6 +782,15 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
       ui: readClampedNumber(audioVolumes.ui, 0, 1, defaults.audioVolumes.ui),
     },
   };
+}
+
+/** Nobody has saved anything in this browser yet. */
+export function isNewPlayer(): boolean {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem(SETTINGS_STORAGE_KEY) === null;
+  } catch {
+    return false;
+  }
 }
 
 export function loadPersistedSettings(): PersistedSettings {

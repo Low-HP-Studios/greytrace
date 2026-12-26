@@ -66,6 +66,8 @@ export type TargetVisualHandle = {
   moved?: THREE.Vector3;
   /** Middle of a target without a standing body (drones), as last drawn. */
   middle?: THREE.Vector3;
+  /** Half the width and height of such a target from the side (metres), for the aim assist. */
+  halfSize?: Readonly<{ width: number; height: number }>;
   /** Written by the bullets: the first of their steps that found it alive; undefined while it is not. */
   aliveFrom?: number;
 };

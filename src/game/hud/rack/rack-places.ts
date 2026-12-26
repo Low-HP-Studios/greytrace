@@ -1,4 +1,4 @@
-import type { ControlBindings } from "../../types";
+import { type ActionKeys, isMouseKey } from "../../settings/bindings";
 import type { WeaponSlotId } from "../../Weapon";
 import type { WeaponId, WeaponLoadout } from "../../weapons/catalog";
 
@@ -68,16 +68,16 @@ export const getGunInHand = (loadout: WeaponLoadout, slot: WeaponSlotId | null) 
   slot && loadout[LOADOUT_SLOT[slot]];
 
 /**
- * The player's own keys for the two carried guns. One the rack uses itself (a
- * gun's letter, B, U or V) cannot do both: there 1 or 2 takes over, whichever the
- * other gun leaves free.
+ * The player's own keys for the two carried guns, the first one is shown. One the
+ * rack uses itself (a gun's letter, B, U or V) cannot do both, and the mouse has its
+ * own work there: with no key left 1 or 2 takes over, whichever the other gun leaves free.
  */
-export function getSlotKeys({ equipRifle, equipSniper }: ControlBindings): Record<LoadoutSlot, string> {
+export function getSlotKeys({ equipRifle, equipSniper }: Pick<ActionKeys, "equipRifle" | "equipSniper">): Record<LoadoutSlot, readonly string[]> {
   const isFree = (code: string) =>
-    code !== "" && code !== RACK_KEY && code !== UNDO_KEY && code !== SIGHT_KEY && !GUN_BY_KEY.has(code);
-  const primary = isFree(equipRifle) ? equipRifle : equipSniper === "Digit1" ? "Digit2" : "Digit1";
-  const sidearm = isFree(equipSniper) && equipSniper !== primary
-    ? equipSniper
-    : primary === "Digit2" ? "Digit1" : "Digit2";
+    !isMouseKey(code) && code !== RACK_KEY && code !== UNDO_KEY && code !== SIGHT_KEY && !GUN_BY_KEY.has(code);
+  const rifle = equipRifle.filter(isFree);
+  const primary = rifle.length > 0 ? rifle : [equipSniper.includes("Digit1") ? "Digit2" : "Digit1"];
+  const sniper = equipSniper.filter((code) => isFree(code) && !primary.includes(code));
+  const sidearm = sniper.length > 0 ? sniper : [primary.includes("Digit2") ? "Digit1" : "Digit2"];
   return { primary, sidearm };
 }

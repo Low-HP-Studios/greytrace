@@ -6,7 +6,8 @@ const { MovementDriver } = await loadModule("/src/game/movement-driver.ts");
 const { getSlideWait, publishSlideWait, subscribeSlideWait } = await loadModule("/src/game/hud/slide-wait.ts");
 const { createMoveWorld } = await loadModule("/src/sim/movement/world.ts");
 const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
-const { DEFAULT_CONTROL_BINDINGS } = await loadModule("/src/game/types.ts");
+const { getActionKeys } = await loadModule("/src/game/settings/bindings.ts");
+const { DEFAULT_CONTROL_BINDINGS, DEFAULT_SECOND_KEYS } = await loadModule("/src/game/types.ts");
 
 const FRAME = 1000 / 60;
 
@@ -16,7 +17,8 @@ test("the slide's line gets one write at its start and end, and one more when it
   let now = 9000;
   let writes = 0;
   const stop = subscribeSlideWait(() => { writes += 1; });
-  const key = (code, down) => driver.key(code, down, DEFAULT_CONTROL_BINDINGS, now, now);
+  const keys = getActionKeys({ keybinds: DEFAULT_CONTROL_BINDINGS, secondKeys: DEFAULT_SECOND_KEYS });
+  const key = (code, down) => driver.key(code, down, keys, {}, now, now);
   const run = (ms) => {
     for (const end = now + ms; now < end;) publishSlideWait(driver.advance((now += FRAME), 0).slideReady);
   };

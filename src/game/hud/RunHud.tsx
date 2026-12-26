@@ -1,16 +1,23 @@
 import { useEffect, useRef } from "react";
 import { getRecord } from "../career/career-data";
 import { count, percent } from "../career/career-numbers";
-import { career } from "../career/career-store";
+import { careerOf } from "../career/career-store";
+import { isTriggerClosed } from "../challenges/run-store";
+import { useFocusLayer } from "../input/focus/use-focus-layer";
+import { ASSIST_NAMES, DEVICE_NAMES } from "../input/device-words";
+import { hands, useDevice } from "../input/hands";
+import { openGunRack, pauseSession } from "../session";
+import { pressHelp } from "../scene/playground/play-actions";
 import { secondsPerKill } from "../challenges/advice";
 import { getChallenge, RUN_MS, RUN_SECONDS } from "../challenges/challenges";
 import { COUNT_BEAT_MS, COUNT_BEATS } from "../challenges/count";
-import { type RunResult, type RunState, runTally, useRun } from "../challenges/run-store";
+import { runKeys, type RunResult, type RunState, runTally, useRun } from "../challenges/run-store";
 import { ScoreBars } from "../challenges/ScoreBars";
 import { gameNow } from "../game-clock";
-import type { ControlBindings } from "../types";
+import type { ActionKeys } from "../settings/bindings";
 import { getWeapon } from "../weapons/catalog";
 import { KeyPrint } from "./KeyPrint";
+import { PadHints } from "./PadPrint";
 import "./run-hud.css";
 
 /**
@@ -44,15 +51,20 @@ function write(element: HTMLElement | null, text: string) {
   if (element && element.textContent !== text) element.textContent = text;
 }
 
-export function RunHud({ keybinds, hidden }: { keybinds: ControlBindings; hidden: boolean }) {
+export function RunHud({ keys, hidden, onMenu }: {
+  keys: ActionKeys;
+  hidden: boolean;
+  /** To the main menu. With the mouse the way there is the pause menu. */
+  onMenu: () => void;
+}) {
   const run = useRun();
   if (hidden || run.phase === "idle" || run.covered) return null;
   return (
     <div className="run-hud">
       {run.phase === "countdown" ? <RunCount key={run.count} run={run} /> : null}
       {run.phase === "running" || run.phase === "settling" ? <RunBar key={run.count} startedAt={run.startedAt ?? 0} /> : null}
-      {run.phase === "result" && run.result ? <ResultCard run={run} result={run.result} keybinds={keybinds} /> : null}
-      {run.phase === "stopped" ? <StoppedCard run={run} keybinds={keybinds} /> : null}
+      {run.phase === "result" && run.result ? <ResultCard run={run} result={run.result} keys={keys} onMenu={onMenu} /> : null}
+      {run.phase === "stopped" ? <StoppedCard run={run} keys={keys} onMenu={onMenu} /> : null}
     </div>
   );
 }
@@ -65,7 +77,7 @@ function RunCount({ run: { challenge: id, gun, countAt } }: { run: RunState }) {
   });
   if (!id || !gun) return null;
   const { name, task } = getChallenge(id);
-  const best = getRecord(career.get().data, id)?.guns[gun]?.best.score;
+  const best = getRecord(careerOf(hands.device).get().data, id, hands.device)?.guns[gun]?.best.score;
   return (
     <div className="run-count" role="status">
       <h2 className="gt-display">{name}</h2>
@@ -100,19 +112,25 @@ function RunBar({ startedAt }: { startedAt: number }) {
   );
 }
 
-function ResultCard({ run: { challenge: id, gun }, result, keybinds }: {
-  run: RunState;
-  result: RunResult;
-  keybinds: ControlBindings;
-}) {
+/** What the score was made with: a controller's runs have a board of their own, and the help belongs to them. */
+function describeHands({ device, help }: RunResult): string | null {
+  if (device === "mouse") return null;
+  const strength = help && help !== "off" ? `aim assist ${ASSIST_NAMES[help]}` : "no aim assist";
+  return `${DEVICE_NAMES[device]}, ${strength}`;
+}
+
+type CardProps = { run: RunState; keys: ActionKeys; onMenu: () => void };
+
+function ResultCard({ run: { challenge: id, gun }, result, keys, onMenu }: CardProps & { result: RunResult }) {
   if (!id || !gun) return null;
   const { score, kills, shots, hits, heads, bestBefore, last, advice, notSaved } = result;
   const best = Math.max(score, bestBefore ?? 0);
+  const by = describeHands(result);
   return (
     <div className="run-result" role="status">
       <header>
         <span>{getChallenge(id).name}, {getWeapon(gun).name}</span>
-        <span>{RUN_SECONDS} seconds</span>
+        <span>{by ? `${by}, ` : ""}{RUN_SECONDS} seconds</span>
       </header>
       <div className="run-result-score">
         <b>{count(score)}</b>
@@ -138,7 +156,7 @@ function ResultCard({ run: { challenge: id, gun }, result, keybinds }: {
           </div>
         )}
       </div>
-      <RunKeys keybinds={keybinds} />
+      <CardWays keys={keys} onMenu={onMenu} />
     </div>
   );
 }
@@ -166,7 +184,7 @@ function Fact({ name, value }: { name: string; value: string }) {
   return <div><span>{name}</span><b>{value}</b></div>;
 }
 
-function StoppedCard({ run: { challenge: id, gun }, keybinds }: { run: RunState; keybinds: ControlBindings }) {
+function StoppedCard({ run: { challenge: id, gun }, keys, onMenu }: CardProps) {
   if (!id || !gun) return null;
   return (
     <div className="run-result" role="status">
@@ -178,14 +196,54 @@ function StoppedCard({ run: { challenge: id, gun }, keybinds }: { run: RunState;
         <h2 className="gt-display">Run stopped</h2>
         <p>You left the line. Stay within a few steps of where you start.</p>
       </div>
-      <RunKeys keybinds={keybinds} />
+      <CardWays keys={keys} onMenu={onMenu} />
     </div>
   );
 }
 
-function RunKeys({ keybinds: { reset, reload } }: { keybinds: ControlBindings }) {
+/** Where one goes from the card: keys with the mouse, whose hand is on the gun, buttons for everybody else. */
+function CardWays({ keys, onMenu }: { keys: ActionKeys; onMenu: () => void }) {
+  return useDevice() === "mouse" ? <RunKeys keys={keys} /> : <CardButtons onMenu={onMenu} />;
+}
+
+/** The first press after the last shot was meant for the gun. */
+const whenOpen = (go: () => void) => () => {
+  if (!isTriggerClosed(gameNow())) go();
+};
+
+function CardButtons({ onMenu }: { onMenu: () => void }) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const practice = whenOpen(pressHelp);
+  const otherGun = whenOpen(openGunRack);
+  useFocusLayer({
+    id: "card",
+    level: 1,
+    root: () => rowRef.current,
+    start: "button",
+    buttons: { east: practice, view: otherGun, menu: pauseSession },
+  }, true);
+  return (
+    <>
+      <div ref={rowRef} className="run-buttons">
+        <button type="button" onClick={whenOpen(() => runKeys.current.again())}>Again</button>
+        <button type="button" onClick={otherGun}>Other gun</button>
+        <button type="button" onClick={practice}>Free practice</button>
+        <button type="button" onClick={whenOpen(onMenu)}>Main menu</button>
+      </div>
+      <PadHints
+        hints={[
+          { pictures: ["dpad"], text: "Choose" },
+          { pictures: ["south"], text: "Select" },
+          { pictures: ["east"], text: "Free practice" },
+        ]}
+      />
+    </>
+  );
+}
+
+function RunKeys({ keys: { reset, reload } }: { keys: ActionKeys }) {
   // On the reload key it would only reload (PlayerController.ts), and B and H do the other things of this row.
-  const again = ["", reload, "KeyB", "KeyH"].includes(reset) ? null : reset;
+  const again = reset.find((code) => !reload.includes(code) && code !== "KeyB" && code !== "KeyH");
   return (
     <div className="run-keys">
       {again ? <Key code={again} text="Again" /> : <span>Restart: Esc menu</span>}

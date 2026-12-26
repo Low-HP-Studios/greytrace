@@ -26,7 +26,7 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `make_finish_data.py` | guns (finishes) | Makes what the weapon finishes need from the generated guns and optics: an edge distance map per model and `zones.json`, in `public/assets/weapons/finishes/`. The GLBs are not changed. Run it again after a gun or optic is rebuilt (`--gun arc,wren` for some of them). |
 | `make_anims.py` | animations | Builds the procedural animation set (40 clips: rifle, pistol upper-body, unarmed, crouch, movement actions) for one body and exports `gt_<m\|f>_anims_<body>.glb`: armature only, one glTF animation per clip. Optional EEVEE contact sheets. See "Animations". |
 | `make_outfits.py` | outfits | Makes the player's outfits (Watch, Marshal, Marram, Squall) for both bodies: clothes and hat in one GLB per body, and one normal picture per outfit. Terminal only. See "Outfits". |
-| `make_hair.py` | hair | Makes the player's hair (Crop, Swept, Curls, Bob, Knot) for both bodies, one GLB each. Terminal only. See "Hair". |
+| `make_hair.py` | hair | Makes the player's hair (Crop, Swept, Curls, Bob, Layers, Knot) for both bodies, one GLB each. Terminal only. See "Hair". |
 | `smoke_test.py` | — | Builds both MPFB bases, exports them, re-imports the GLBs and checks bones, materials, height, influences and budgets. |
 | `gt_blender.py` | — | Shared helpers; keep it next to the other scripts. |
 
@@ -136,13 +136,24 @@ blender --background --factory-startup --python scripts/blender/make_base_clothe
 ```
 
 1. The form (`base_clothes/form.py`): the `_slim` body. On the women's body `calm_chest` first gives the chest one
-   soft, covered front, and `straighten_back` fills up the small of the back. It is saved as `<name>_form.blend`;
-   the outfits are laid round it, so they have the same modest front.
+   soft, covered front, `straighten_back` fills up the small of the back a little, `soften` lowers the caps of the
+   shoulders (`SHOULDER`), takes in the waist (`WAIST`) and makes the calves slimmer (`CALF`), and `uncover` turns the
+   old clothes back into skin where her sleeves and shorts end higher (`UNCOVERED` in `specs.py`). No bone, hand or
+   height moves. It is saved as `<name>_form.blend`; the outfits are laid round it, so they have the same shape.
 2. The cut (`cut.py`): how the shirt hangs from shoulders, blades and chest to a straight hem, and tubes for the
-   legs, with the arms 27 degrees lower than at rest, so that the armpits have the folds of hanging arms.
+   legs, with the arms 27 degrees lower than at rest, so that the armpits have the folds of hanging arms. She has a
+   cut of her own, or she looks like a young man (the owner, 26 December 2026): the seam on the shoulder, short close
+   sleeves, a waist, shorter shorts. `waisted` is the share of the way the shirt goes in with the body under the
+   chest: at the sides, in front, behind. Her hem needs its ease (`wide`), or it kinks in the middle of the back.
 3. The drape (`drape.py`): a fine sheet falls in Blender's cloth simulation and gets its folds.
-4. The light mesh (4,736 triangles for both pieces): the folds, seams, stitches and the ribbed neckband go into
-   one 1024 px normal picture (WebP), hems and openings get a turned-in edge, and the weights come from the form.
+4. The light mesh (4,824 triangles for both pieces): the folds, seams, stitches and the ribbed neckband go into
+   one 1024 px normal picture (WebP), hems and openings get a turned-in edge, and the weights come from the form;
+   the shirt over the seat goes half with the hips instead of the raised thigh (`HANGS`), or it bags in a crouch.
+   Three soft folds across the lower back (`BACK_FOLDS`) are only in that picture.
+5. The light (`light`): the game's sky light knows no shade, and lit the cloth between the legs from the sand as a
+   pale patch. How little reaches a point is worked out here and stands in the points' colour (`COLOR_0`), which the
+   bodies' shader multiplies by anyway; skin is white there. `export_glb.py` writes only that one colour. Look at the
+   front of the shorts on the Character page after a change, also with a gun in the hand.
 
 All measures are in `base_clothes/specs.py` (room at chest and waist, sleeve length, flare, colors, frames). The
 result is the same bytes every time. `cloth_base_top` and `cloth_base_bottom` are the names the game goes by.
@@ -171,7 +182,7 @@ blender --background --factory-startup --python scripts/blender/make_outfits.py 
 
 All of it takes about ten seconds. The bodies come from
 `D:/claude/greytrace-assets/blender/bodies/` (`--bodies` for another place) and are only read: the
-`_form` files of `make_base_clothes.py`.
+`_form` files of `make_base_clothes.py`. Hers are cut closer than his: `CUT_FOR_HER` in `outfits/specs.py`.
 **Run it again when a body mesh, its weights or its height change**, then `make_hair.py` and `pnpm test outfits`,
 which holds the files to the limits below.
 
@@ -217,8 +228,8 @@ second number round for its own materials; a material made by hand must not.
 
 ## Hair
 
-`make_hair.py` makes the player's five haircuts with locks, for both bodies:
-`gt_<m|f>_hair_<crop|swept|curls|bob|knot>.glb` in `public/assets/models/character/hair/`. Shaved
+`make_hair.py` makes the player's six haircuts with locks, for both bodies:
+`gt_<m|f>_hair_<crop|swept|curls|bob|layers|knot>.glb` in `public/assets/models/character/hair/`. Shaved
 and Buzz need no file: the scalp and its stubble are painted by `src/game/suits/hair-shader.ts`.
 
 ```bash
@@ -238,11 +249,18 @@ to be sorted.
 - `hair/head.py` measures the head from one point inside it, `middle`: the skull without its ears as
   a table by turn and height, and the hairline (`TURNS`, `LINE`). The painted scalp goes by the same
   hairline: `hair-catalog.ts` has the same numbers, and the test compares them.
-- `hair/styles.py` has the five styles: where locks start, which way they lie, how far off the head
+- `hair/styles.py` has the six styles: where locks start, which way they lie, how far off the head
   and how wide. `grow` takes one from its root along the way, `cut` ends it at a height. No lock may
   lie on the face; keep the roots along the hairline even (`edge`), or it looks like a wig.
+- Layers lies over the ears (`Locks.over_ears`): `Head.whole` is the head with them, and `free_ears`
+  leaves it alone. It is worked out as one shape: over the head from the part to the place where a lock
+  falls (`goal`), then down round the head (`girth` is how far out, `middles` are the strands the ends
+  gather in). Its lower edge is where neck, collar and a stock at the cheek still leave room; the
+  strands in front may come to 30 degrees beside the face, the other styles stay behind 50.
 - `hair/press.py` works out how flat each point has to lie under each hat, and checks with a ray
-  that none is outside after it. If a hat and hair disagree, the hair gives way.
+  that none is outside after it. If a hat and hair disagree, the hair gives way. With `over_ears` the
+  hair stays outside of the ears where the hat leaves room, and only what hangs behind them goes into
+  the skin under a neck cloth or a hood.
 
 At each point, besides its place and normal: `TEXCOORD_0` metres across (in units of 2 cm, moved by a
 random number) and along (10 cm); `COLOR_0` the layer (0 inner to 127 outer, 255 the tie of the knot), a random number of the

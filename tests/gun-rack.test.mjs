@@ -163,12 +163,15 @@ test("undo goes back pick by pick, and forgets picks the menu has replaced", () 
 
 test("keys 1 and 2 follow the player's own, unless the rack needs them", () => {
   const keys = (equipRifle, equipSniper) => getSlotKeys({ equipRifle, equipSniper });
-  assert.deepEqual(keys("Digit1", "Digit2"), { primary: "Digit1", sidearm: "Digit2" });
-  assert.deepEqual(keys("Digit8", "KeyM"), { primary: "Digit8", sidearm: "KeyM" });
-  assert.deepEqual(keys("KeyQ", ""), { primary: "Digit1", sidearm: "Digit2" });
+  assert.deepEqual(keys(["Digit1"], ["Digit2"]), { primary: ["Digit1"], sidearm: ["Digit2"] });
+  assert.deepEqual(keys(["Digit8"], ["KeyM"]), { primary: ["Digit8"], sidearm: ["KeyM"] });
+  assert.deepEqual(keys(["KeyQ"], []), { primary: ["Digit1"], sidearm: ["Digit2"] });
+  // Both places of a gun count, but no wheel and no mouse button: they have their own work there.
+  assert.deepEqual(keys(["Digit1", "Digit8"], ["WheelUp", "Digit2"]), { primary: ["Digit1", "Digit8"], sidearm: ["Digit2"] });
+  assert.deepEqual(keys(["MouseBack", "KeyQ"], ["Digit1"]), { primary: ["Digit2"], sidearm: ["Digit1"] });
   // The key that takes over is never the other gun's own.
-  assert.deepEqual(keys("Digit2", "KeyQ"), { primary: "Digit2", sidearm: "Digit1" });
-  assert.deepEqual(keys("KeyQ", "Digit1"), { primary: "Digit2", sidearm: "Digit1" });
+  assert.deepEqual(keys(["Digit2"], ["KeyQ"]), { primary: ["Digit2"], sidearm: ["Digit1"] });
+  assert.deepEqual(keys(["KeyQ"], ["Digit1"]), { primary: ["Digit2"], sidearm: ["Digit1"] });
 });
 
 /** The gun V means after these events, with the Kestrel (once taken) and the Wren carried. */

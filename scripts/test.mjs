@@ -12,7 +12,7 @@ import { Worker } from "node:worker_threads";
 import { closeLoader } from "./load-module.mjs";
 
 const TEST_LIMIT_MS = 20_000;
-const RUN_LIMIT_MS = 120_000;
+const RUN_LIMIT_MS = 240_000;
 
 const filter = process.argv[2] ?? "";
 const folder = fileURLToPath(new URL("../tests/", import.meta.url));

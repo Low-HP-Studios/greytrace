@@ -4,7 +4,9 @@ import { loadModule } from "../scripts/load-module.mjs";
 
 const { MovementDriver } = await loadModule("/src/game/movement-driver.ts");
 const { createMoveWorld } = await loadModule("/src/sim/movement/world.ts");
-const { DEFAULT_CONTROL_BINDINGS } = await loadModule("/src/game/types.ts");
+const { getActionKeys } = await loadModule("/src/game/settings/bindings.ts");
+const { DEFAULT_CONTROL_BINDINGS, DEFAULT_SECOND_KEYS } = await loadModule("/src/game/types.ts");
+const KEYS = getActionKeys({ keybinds: DEFAULT_CONTROL_BINDINGS, secondKeys: DEFAULT_SECOND_KEYS });
 
 const wide = { minX: -200, maxX: 200, minZ: -200, maxZ: 200 };
 /** Twelve steps up to a deck, 20 cm high and 35 cm deep, from z 0 on. Each reaches in under the deck. */
@@ -28,7 +30,7 @@ function play({ hz, steps = stairs, z = -3, yaw = UP, y = 0, keys = ["KeyW"] }) 
   let now = 50_000;
   driver.place(0, y, z, yaw, false);
   driver.advance(now, yaw);
-  const key = (code, down) => driver.key(code, down, DEFAULT_CONTROL_BINDINGS, now, now);
+  const key = (code, down) => driver.key(code, down, KEYS, {}, now, now);
   for (const code of keys) key(code, true);
   return {
     driver,
@@ -168,7 +170,7 @@ describe("the camera's footing from outside", () => {
     driver.place(-2.4, 0, 1.9, -Math.PI / 2, false);
     let now = 50_000;
     driver.advance(now, -Math.PI / 2);
-    driver.key("KeyW", true, DEFAULT_CONTROL_BINDINGS, now, now);
+    driver.key("KeyW", true, KEYS, {}, now, now);
     for (let i = 0; i < 60; i += 1) {
       driver.advance((now += 1000 / 60), -Math.PI / 2);
       assert.ok(Math.abs(driver.footing.eye) < 1e-6, `${driver.footing.eye}`);

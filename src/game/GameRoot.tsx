@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -9,6 +10,12 @@ import {
 import { flushSync } from "react-dom";
 import { flushSync as flushSyncScene } from "@react-three/fiber";
 import { sharedAudioManager } from "./Audio";
+import { padFocus } from "./input/focus/focus-move";
+import { useFocusLayer } from "./input/focus/use-focus-layer";
+import { setHandSettings } from "./input/hand-settings";
+import { type Device, hands } from "./input/hands";
+import { whoAsks } from "./input/who-asks";
+import { TouchSlot } from "./phone/TouchSlot";
 import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById } from "./characters";
 import { gunRequest } from "./gun-request";
@@ -19,6 +26,7 @@ import { dispatchRun, getRun, useRun } from "./challenges/run-store";
 import { ExperienceMenuOverlay, type MenuTab } from "./ExperienceMenuOverlay";
 import { CombatHud } from "./hud/CombatHud";
 import { useCombatHudState } from "./hud/combat-hud-state";
+import { ContinueOverlay } from "./hud/ContinueOverlay";
 import { preloadGunMarks } from "./hud/gun-marks";
 import { HitFeedbackAhead } from "./hud/HitFeedback";
 import { RunHud } from "./hud/RunHud";
@@ -35,6 +43,7 @@ import {
   quitToMenu,
   requestMouse,
   resumeSession,
+  resumeWith,
   takeInHand,
   useSession,
 } from "./session";
@@ -53,6 +62,7 @@ import { getPracticeMapById, type PracticeMapDefinition } from "./scene/practice
 import { setSightLook } from "./scene/runtime/sight-look";
 import { SettingsModal } from "./settings/SettingsModal";
 import { usePersistedSettings } from "./settings/use-persisted-settings";
+import { useKeys } from "./settings/use-keys";
 import { useSettingsModalState } from "./settings/use-settings-modal-state";
 import { useWindowSize } from "./settings/use-window-size";
 import { getStretchedPicture } from "./settings/view-size";
@@ -150,6 +160,7 @@ export function GameRoot({
     handleLoadoutChange,
     handleSuitChange,
   } = saved;
+  const { actionKeys, shownKeys } = useKeys(settings);
   const appShellRef = useRef<HTMLDivElement | null>(null);
   const settingsModal = useSettingsModalState();
   const { setMenuTab } = settingsModal;
@@ -212,6 +223,23 @@ export function GameRoot({
   }, [deferredAssetsEnabled]);
 
   useEffect(() => setSightLook(settings.sight), [settings.sight]);
+  useEffect(() => setHandSettings(settings), [settings]);
+
+  // The device in use, for the style sheets; written past React, because it can change in play.
+  useLayoutEffect(() => {
+    const show = () => {
+      if (appShellRef.current) appShellRef.current.dataset.device = hands.device;
+    };
+    show();
+    return hands.onDevice(show);
+  }, []);
+
+  // The controller goes from button to button with the sound of the mouse.
+  useEffect(() => {
+    padFocus.onMove = () => sharedAudioManager.playUiHover();
+  }, []);
+  // The menu fades out and cannot be clicked any more.
+  useFocusLayer({ id: "leaving", level: 4, root: () => null, start: "" }, leavingMenu);
 
   const showPauseMenu = overlay === "pause";
   const showSettingsModal = menuSettingsOpen || showPauseMenu;
@@ -242,7 +270,7 @@ export function GameRoot({
   }, []);
 
   const handleOpenSettingsModal = useCallback(() => {
-    setMenuTab("sensitivity");
+    setMenuTab(hands.device === "pad" ? "controller" : "sensitivity");
     setMenuSettingsOpen(true);
   }, [setMenuTab]);
 
@@ -278,7 +306,7 @@ export function GameRoot({
     void warmPracticeMapAssets(selectedMap);
   }, [selectedMap, warmPracticeMapAssets]);
 
-  const startPracticeSession = useCallback((map: PracticeMapDefinition) => {
+  const startPracticeSession = useCallback((map: PracticeMapDefinition, by: Device) => {
     // The canvas has a React of its own. Without its flush all is as here only inside a click: after a wait the
     // first frame would be drawn before the effects of play, with dummies still see-through, a shader each.
     flushSyncScene(() => flushSync(() => {
@@ -288,7 +316,7 @@ export function GameRoot({
       setMenuSettingsOpen(false);
       beginPlay();
     }));
-    resumeSession();
+    resumeWith(by);
   }, []);
 
   // Everything the browser only grants on a click is asked for right here,
@@ -296,12 +324,17 @@ export function GameRoot({
   const enterPractice = useCallback((map: PracticeMapDefinition) => {
     const mapReady = practiceMapReady[map.id];
     const ready = mapReady && isReadyForPlay();
+    // After a wait nobody could tell any more.
+    const by = whoAsks();
+    // His own numbers come first in the pause menu.
+    if (by === "pad") setMenuTab("controller");
     if (ready) {
-      startPracticeSession(map);
-    } else {
+      startPracticeSession(map, by);
+    } else if (by === "mouse") {
       void requestMouse();
     }
-    if (settings.windowMode === "fullscreen") {
+    // The browser may not take a press on a controller for a click; then it stays a window.
+    if (settings.windowMode === "fullscreen" && (by !== "pad" || navigator.userActivation?.isActive)) {
       requestFullscreen();
     }
     if (ready) {
@@ -316,10 +349,11 @@ export function GameRoot({
       if (practiceEnterTokenRef.current !== token) {
         return;
       }
-      startPracticeSession(map);
+      startPracticeSession(map, by);
     });
   }, [
     practiceMapReady,
+    setMenuTab,
     settings.windowMode,
     startPracticeSession,
     warmPracticeMapAssets,
@@ -474,7 +508,7 @@ export function GameRoot({
           <GunRack
             open={overlay === "guns"}
             loadout={settings.loadout}
-            keybinds={settings.keybinds}
+            keys={actionKeys}
             onLoadoutChange={handleLoadoutChange}
             onClose={resumeSession}
           />
@@ -485,7 +519,8 @@ export function GameRoot({
         state={combatHud}
         crosshair={settings.crosshair}
         panels={hudPanels}
-        keybinds={settings.keybinds}
+        keybinds={shownKeys}
+        keys={actionKeys}
         loadout={settings.loadout}
         visible={phase === "playing"}
         paused={isGameplayPaused}
@@ -509,22 +544,9 @@ export function GameRoot({
           )
           : null}
       </CombatHud>
-      {phase === "playing" ? <RunHud keybinds={settings.keybinds} hidden={isGameplayPaused} /> : null}
-      {overlay === "needsMouse" ? (
-        <div
-          className="click-to-continue-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Click or press Enter to continue"
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            resumeSession();
-          }}
-        >
-          <p className="click-to-continue-label">Click or press Enter to continue</p>
-        </div>
-      ) : null}
+      {phase === "playing" ? <TouchSlot paused={isGameplayPaused} /> : null}
+      {phase === "playing" ? <RunHud keys={actionKeys} hidden={isGameplayPaused} onMenu={handleQuitToMenu} /> : null}
+      {overlay === "needsMouse" ? <ContinueOverlay onContinue={resumeSession} onMenu={handleQuitToMenu} /> : null}
     </div>
   );
 }

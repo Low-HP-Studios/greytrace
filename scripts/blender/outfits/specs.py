@@ -110,6 +110,15 @@ OUTFITS = {
     },
 }
 
+# Her own cut of the same tops, put over the numbers above on the female body: closer, and taken in at the waist.
+# With the men's numbers a top hung from the chest like a tent, and she read as a boy in his father's jacket.
+CUT_FOR_HER = {
+    "watch": {"pad": 0.012, "blouse": 0.007, "blouse_back": 0.002, "drape": 0.0},
+    "marshal": {"pad": 0.011, "blouse": 0.003, "blouse_back": 0.001, "drape": 0.0},
+    "marram": {"pad": 0.012, "flare": 0.002, "drape": 0.08},
+    "squall": {"pad": 0.014, "flare": 0.003, "drape": 0.10},
+}
+
 # Creases as they are pulled in cloth, the same on both sides:
 # part of the way from hem to neck, turns, angle, width, length, height.
 TRUNK_CREASES = (
