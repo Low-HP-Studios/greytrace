@@ -1,7 +1,7 @@
 """The Kestrel in Strake: a folded wing. A plate bent over the shoulder of the octagon, two more under it, each ending further back;
 the silencer is three sleeves pushed into each other, the stock stays an open frame."""
 
-from make_review_guns import boolean, lathe, loft, prism, rect, slant, stadium
+from make_review_guns import band, boolean, lathe, loft, prism, rect, slant, stadium
 
 from gun_collections.lapped import lapped, lapped_beam
 from gun_collections.shapes import backlight, channel, ease, liner, normal_gun, plank, raked, rivet, skin
@@ -22,7 +22,10 @@ FREE = [
     {"name": "bolt handle", "u": (-80, 4.8), "v": (-43, 8), "x": (-62, -17.2)},
     {"name": "bolt over the stock", "u": (-96, -10), "v": (-10.9, 30), "x": (-30, 4.2)},
 ]
-# The port is not in the list: its lid (skin_plate_1r) lies over it and is open by the time the bolt is back.
+# The port is not in the list: its lid (skin_plate_1r) lies over it and has slid back over the plate behind it by the time the bolt is back.
+
+# Two bright rings on the barrel, each in a groove of its own: the barrel is as thick as they are.
+RINGS = (566, 574)
 
 
 def shoulder(stations, rake=(0.0, 0.0), back=False, bright=False):
@@ -48,7 +51,7 @@ def build():
         if role == "small" and (u0 > 209 or u1 - u0 < 6.5):                     # the barrel's nut and the pins under the plates
             return None
         if role == "barrel":
-            return piece.set_mat("gunmetal")
+            return boolean(piece.set_mat("gunmetal"), [band(0, u - 0.8, u + 5.4, 12.4, 20, 24, "core") for u in RINGS])
         if role == "lower" and u1 > 300:                                         # the nose gives the third plate room, so that it keeps its outline
             return boolean(piece, [prism(rect(208, 340, -34.8, -10), *x, "liner") for x in ((14.2, 30), (-30, -14.2))])
         if role == "lower" and u1 < -5:                                          # the whole stock: made new
@@ -75,7 +78,7 @@ def build():
     g.add(B, shoulder(A([17, 58.8]), rake=(0.35, 0)))
     g.add(B, shoulder(A([6, 94.6]), rake=(0.35, 0)).mirror_x())
     g.add("skin_plate_1r", shoulder(A([95.8, 171.4]), back=True).mirror_x(), *[rivet(19.2, u, 6.4).mirror_x() for u in (103, 164)])
-    g.pivot("skin_plate_1r", -10.2, 133.6, 17.0)
+    g.pivot("skin_plate_1r", -10.2, 133.6, 17.0)                                 # it slides: nothing may rise into the picture of the iron sights
     w2 = lambda u: ease(u, 208, 240, 19.4, 18.9)
     second = lambda us: [(u, w2(u), ease(u, 300, 440, -6.9, -5.6), w2(u) - 2.0, ease(u, 208, 236, -20.0, -16.6) if u < 300 else ease(u, 300, 440, -16.6, -13.0)) for u in us]
     U2 = [6, 100, 208, 222, 240, 300, 370, 440]
@@ -92,17 +95,16 @@ def build():
     s = backlight([(62, 17.3, 3.4), (170, 17.3, 3.4)], low=5.6, high=5.2)
     g.add("skin_light_in", s)
 
-    # -- fore-end: a dark octagon inside, a light spine on top with holes, and a collar that ends it.
+    # -- fore-end: a dark octagon inside, thinner where the barrel is thick, a light spine on top with holes, and a collar that ends it.
     octagon = lambda d: [(8 - d * 0.4, 18 - d), (19 - d, 7 - d * 0.4), (19 - d, -9 + d * 0.4), (8 - d * 0.4, -20 + d), (-8 + d * 0.4, -20 + d), (-19 + d, -9 + d * 0.4), (-19 + d, 7 - d * 0.4), (-8 + d * 0.4, 18 - d)]
     windows = [prism(stadium(u, -11, 30, 7), -30, 30, "core") for u in (482, 522)]
-    g.add(B, boolean(loft([(209, octagon(3.0)), (550, octagon(3.0))], "liner"), windows))
+    g.add(B, boolean(loft([(209, octagon(3.5)), (246, octagon(3.5)), (247, octagon(3.0)), (550, octagon(3.0))], "liner"), windows))
     spine = [(7.2, 14), (7.2, 16.8), (6.0, 18), (-6.0, 18), (-7.2, 16.8), (-7.2, 14)]
-    deck = skin([[(x, u, v) for x, v in spine] for u in (215.5, 552)], ["plank_edge", "plank_edge", "gunmetal", "plank_edge", "plank_edge", None], "plank_edge", "plank_edge")
-    g.add(B, deck)
-    for u in range(236, 512, 36):                                                # dark beds in the spine
-        g.add(B, prism([(u, 17.7), (u + 24, 17.7), (u + 22.5, 18.0), (u + 1.5, 18.0)], -3.4, 3.4, "core"))
+    deck = skin([[(x, u, v) for x, v in spine] for u in (215.5, 552)], ["plank_edge", "plank_edge", "gunmetal", "plank_edge", "plank_edge", "core"], "plank_edge", "plank_edge")
+    beds = [prism([(u + 1.2, 16.6), (u + 22.8, 16.6), (u + 24, 30), (u, 30)], -3.4, 3.4, "core") for u in range(236, 512, 36)]
+    g.add(B, boolean(deck, beds))
     g.add(B, loft([(546, octagon(0.8)), (547.2, octagon(0.0)), (556, octagon(0.0)), (558.6, octagon(2.2))], "gunmetal"))
-    for u in (566, 574):
+    for u in RINGS:
         g.add(B, lathe("u", 0, 0, [(u, 12.0), (u + 0.6, 13.3), (u + 4, 13.3), (u + 4.6, 12.0)], 20, "plank_edge"))
 
     # -- the silencer: three sleeves, each a little narrower and coming out of the one before.

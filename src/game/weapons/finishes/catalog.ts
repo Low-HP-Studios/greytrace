@@ -223,6 +223,8 @@ export const COLLECTION_FINISHES: readonly WeaponFinish[] = [
     description: "Another shape, with sounds of its own. Shoots exactly like the normal gun.",
     zones: {
       optic: { pattern: "coat", base: "#1b6066", roughness: 0.36, metalness: 0.7, wear: 0.1 },
+      // The tab on the zoom ring of the 8x scope: orange from the factory, and that means a target. Bone, as what a hand touches.
+      accent: { pattern: "coat", base: "#b4af9f", roughness: 0.6, metalness: 0, wear: 0.1 },
     },
   },
 ];
