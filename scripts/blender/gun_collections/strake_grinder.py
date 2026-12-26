@@ -3,7 +3,7 @@ barrel lying in it. The two on its shoulders open with the top cover."""
 
 import math
 
-from make_review_guns import boolean, lathe, loft, prism, rect, slant
+from make_review_guns import band, boolean, lathe, loft, prism, rect, slant
 
 from gun_collections.lapped import folded, lapped, lapped_beam
 from gun_collections.shapes import P, Solid, channel, normal_gun, rivet, skin
@@ -29,6 +29,9 @@ FREE = [
     {"name": "ejection port", "u": (108, 172), "v": (-23, -5), "x": (-60, -24.2)},
 ]
 
+# Two bright rings on the barrel, each in a groove of its own: the barrel is as thick as they are.
+RINGS = (622, 632)
+
 
 def build():
     def change(part, role, box, piece):
@@ -36,7 +39,7 @@ def build():
         if part == "part_mag" and v0 > -115 and x0 > 38:                         # the hub of the drum
             return piece.set_mat("core")
         if part == "part_mag" and role == "mag":                                  # a bed in its right side for a second ring of blades
-            return boolean(piece, [lathe("x", 140, -98, [(-19, 24.0), (-16.0, 24.0), (-16.0, 45.0), (-19, 45.0), (-19, 24.0)], 40, "core", caps=False)])
+            return boolean(piece, [lathe("x", 140, -98, [(-19, 24.0), (-15.7, 24.0), (-15.7, 45.0), (-19, 45.0), (-19, 24.0)], 40, "core", caps=False)])
         if part == "part_cover" and role == "knob" and abs(x0) > 20:              # its ribs: the plates lie there
             return None
         if part != "body":
@@ -46,7 +49,7 @@ def build():
         if role == "small" and v1 - v0 < 6.5 and u1 - u0 < 6.5 and x1 > 24:       # pins under the plates
             return None
         if role == "barrel":
-            return piece.set_mat("gunmetal")
+            return boolean(piece.set_mat("gunmetal"), [band(0, u - 1, u + 6.6, 15.2, 25, 20, "core") for u in RINGS])
         return piece
 
     g = normal_gun("grinder", change)
@@ -67,8 +70,8 @@ def build():
     two(B, left)
     g.add(B, row(176, 212.5, 26.6, 38.4, 25.0, 15.6, (-0.1, 0.32)))
     for a, b in ((-18, 58), (214.5, 261)):                                       # between them, on the right, the way of the charging knob
-        two(B, row(a, b, 26.8, 11.4, 25.2, -6.0, (0, 0)))
-    g.add(B, row(59.2, 213.3, 26.8, 11.4, 25.2, -6.0, (0, 0)))
+        two(B, row(a, b, 26.8, 11.4, 25.2, -6.6, (0, 0)))
+    g.add(B, row(59.2, 213.3, 26.8, 11.4, 25.2, -6.6, (0, 0)))
     belly = [(-18, 26.6, -23.4, 25.0, -39.4), (30, 26.6, -23.4, 25.0, -42.0), (46, 26.6, -23.4, 25.0, -43.4), (246, 26.6, -23.4, 25.0, -43.4), (262, 26.6, -23.4, 25.0, -34.6)]
     deep = belly[2][1:]
     two(B, lapped(belly[:3] + [(92, *deep)], t=2.6, lip=1.4, step=1.0, rake=(0, -0.3)))
@@ -99,7 +102,7 @@ def build():
         g.add(B, ring(u, u + 6, 2.8, "gunmetal"))
     ridge = [(4.4, 24.5), (4.4, 27.6), (3.2, 28.8), (-3.2, 28.8), (-4.4, 27.6), (-4.4, 24.5)]                 # a ridge over the frames: from the hip it is the light in the gap
     g.add(B, skin([[(x, u, v) for x, v in ridge] for u in (279, 569)], ["plank_edge", "plank_edge", "gunmetal", "plank_edge", "plank_edge", "liner"], "gunmetal"))
-    walls = [(22.6, 18.0), (26.6, 13.4), (26.6, -11.4), (12.0, -26.4)]            # the dark wall behind the lower plates
+    walls = [(22.6, 18.0), (26.4, 13.6), (26.4, -11.0), (11.8, -26.0)]            # the dark wall behind the lower plates
     two(B, folded([(278, walls), (570, walls)], ["liner"] * 3, t=1.2, back="inside"))
     # Shoulder: a fixed piece at each end, and a long one in the middle that opens.
     top = [(11.8, 29.6), (13.4, 28.4), (22.4, 19.4), (21.6, 18.9), (27.6, 13.4)]
@@ -129,11 +132,11 @@ def build():
     g.add(B, prism([(281, -30), (558, -30), (552, -26.6), (281, -26.6)], -11.6, 11.6, "grip", c=1.4))      # the keel the hand lies on
 
     # -- barrel and muzzle: three bells in each other. Same length, same bore.
-    for u in (622, 632):
+    for u in RINGS:
         g.add(B, lathe("u", 0, 0, [(u, 15.0), (u + 0.6, 16.2), (u + 5, 16.2), (u + 5.6, 15.0)], 20, "plank_edge"))
-    prof = [(676, 14.0), (678, 16.0), (682, 16.0), (683, 12.0), (690, 12.0), (690.6, 13.4), (705, 15.6), (706, 14.6), (706, 13.8), (708, 13.8), (708.6, 15.4), (722, 17.6), (723, 16.6), (723, 15.8), (725, 15.8), (725.6, 17.6),
+    prof = [(679, 14.0), (680.2, 16.6), (682.2, 16.6), (683, 15.6), (683, 12.0), (690, 12.0), (690.6, 13.4), (705, 15.6), (706, 14.6), (706, 13.8), (708, 13.8), (708.6, 15.4), (722, 17.6), (723, 16.6), (723, 15.8), (725, 15.8), (725.6, 17.6),
             (737, 20.2), (740, 19.4), (740, 9.5), (704, 6.5), (704, 0)]
-    mats = ["plank_edge", "plank_edge", "core", "core", "plank_edge", "plank", "plank_edge", "core", "core", "plank_edge", "plank", "plank_edge", "core", "core", "plank_edge", "plank", "plank_edge", "plank_edge", "cavity", "cavity"]
+    mats = ["plank_edge", "plank_edge", "plank_edge", "core", "core", "plank_edge", "plank", "plank_edge", "core", "core", "plank_edge", "plank", "plank_edge", "core", "core", "plank_edge", "plank", "plank_edge", "plank_edge", "cavity", "cavity"]
     g.add(B, lathe("u", 0, 0, prof, 24, "plank", mats=mats))
 
     # -- stock: two heavy beams on a dark core with frames, inside the old outline: it lies against the ribs.
@@ -149,14 +152,19 @@ def build():
     for u, v in ((-34, 25), (-50, 25), (-34, -21), (-50, -21)):
         two(B, rivet(13.0 if v > 0 else 12.8, u, v, r=2.0, h=0.8))
 
-    # -- the drum: a turned plate on its face, cut into five blades.
-    face = lathe("x", 140, -98, [(39.0, 18.5), (41.2, 18.5), (42.0, 19.6), (42.0, 44.6), (41.0, 46.4), (39.0, 46.4)], 40, "plank", mats=["plank_edge", "plank_edge", "plank", "plank_edge", "plank_edge"], caps=False)
-    back = lathe("x", 140, -98, [(-15.8, 25.6), (-17.0, 25.6), (-17.8, 26.6), (-17.8, 42.4), (-17.0, 43.4), (-15.8, 43.4)], 40, "plank", mats=["plank_edge", "plank_edge", "plank", "plank_edge", "plank_edge"], caps=False)
+    # -- the drum: five blades between two bright rings, over a dark disc. Every colour is a piece of its own: a line between two
+    # colours inside one curved face is drawn by the texture and comes out frayed.
+    turned = lambda prof, mats: lathe("x", 140, -98, prof, 40, "plank", mats=mats, caps=False)
+    g.add("part_mag", turned([(40.5, 18.4), (40.5, 46.0)], ["core"]),
+          turned([(39.6, 18.6), (41.6, 18.6), (42.0, 19.0), (42.0, 20.4), (40.4, 20.4)], ["plank_edge"] * 3 + ["core"]),
+          turned([(40.4, 44.0), (41.4, 44.0), (41.4, 45.4), (40.6, 46.6), (39.6, 46.6)], ["core"] + ["plank_edge"] * 3))
+    face = turned([(39.6, 21.2), (42.0, 21.2), (42.0, 43.2), (39.6, 43.2)], ["liner", "plank", "liner"])
+    back = turned([(-15.4, 25.6), (-17.0, 25.6), (-17.8, 26.6), (-17.8, 42.4), (-17.0, 43.4), (-15.4, 43.4)], ["plank_edge", "plank_edge", "plank", "plank_edge", "plank_edge"])
     blades, others = [], []
     for k in range(5):
         a = 2 * math.pi * k / 5 + 0.5
         spot = lambda r, da: (140 + r * math.cos(a + da), -98 + r * math.sin(a + da))
-        blades.append(prism([spot(15, 0.0), spot(15, 0.12), spot(50, 0.62), spot(50, 0.56)], 40.0, 46, "core"))
-        others.append(prism([spot(22, 0.0), spot(22, 0.09), spot(50, 0.62), spot(50, 0.56)], -22, -16.4, "core"))
+        blades.append(prism([spot(15, 0.0), spot(15, 0.12), spot(50, 0.62), spot(50, 0.56)], 40.1, 46, "core"))
+        others.append(prism([spot(22, 0.0), spot(22, 0.09), spot(50, 0.62), spot(50, 0.56)], -22, -15.6, "core"))
     g.add("part_mag", boolean(face, blades), boolean(back, others))
     return g
