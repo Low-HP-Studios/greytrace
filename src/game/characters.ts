@@ -14,6 +14,8 @@ export type CharacterWeaponAttach = {
   heavyHip?: [number, number];
   /** Metres a gun slung on the back hangs further out over the T-shirt, which falls straight. An outfit with a shape has its own `backRoom`. */
   backRoom?: number;
+  /** Metres added to an outfit's own `backRoom` on this body. */
+  outfitBackRoom?: number;
 };
 
 export type CharacterDefinition = {
@@ -69,6 +71,7 @@ export const CHARACTER_REGISTRY: CharacterDefinition[] = [
       up: [0.0783, -0.4491, 0.8901],
       grip: [-0.024, 0.0839, 0.0197],
       backRoom: 0.055,
+      outfitBackRoom: 0.022,
     },
   },
 ];

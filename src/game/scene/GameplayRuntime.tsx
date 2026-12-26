@@ -2338,7 +2338,8 @@ export const GameplayRuntime = forwardRef<
       updateFirstPersonHeadPivot(fpBody);
     }
     if (backWeaponAttachRef.current) {
-      setBackRoom(backWeaponAttachRef.current, (fpBody?.suit.shaped ? fpBody.suit.backRoom : weaponAttachFrame?.backRoom) ?? 0);
+      const suit = fpBody?.suit;
+      setBackRoom(backWeaponAttachRef.current, suit?.shaped ? suit.backRoom + (weaponAttachFrame?.outfitBackRoom ?? 0) : weaponAttachFrame?.backRoom ?? 0);
     }
     playerMotion.keepFeetUp();
 
