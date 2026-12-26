@@ -165,6 +165,8 @@ export class ThirdCamera {
   private furtherSpeed = 0;
   private lastYaw = 0;
   private lastPitch = 0;
+  /** Where the camera was in the last frame. */
+  private readonly last = new THREE.Vector3();
   private turnRate = 0;
   private pitchRate = 0;
   private fresh = true;
@@ -232,7 +234,6 @@ export class ThirdCamera {
       this.drop = ease(this.drop, drop, roofNow, FASTEST_DOWN, EASE_OUT * 2, dt);
     }
     this.stepFurther(view, dt);
-    this.fresh = false;
 
     this.aim(view, 0, this.drop);
     const whole = _way.length();
@@ -244,6 +245,8 @@ export class ThirdCamera {
     if (this.further > 0) {
       out.addScaledVector(_beyond, Math.min(this.further / FURTHER, freeShare(out, _beyond, this.near, view.room)));
     }
+    this.last.copy(out);
+    this.fresh = false;
   }
 
   private findNear(view: ThirdView, volumes: readonly BlockingVolume[]) {
@@ -357,11 +360,21 @@ export class ThirdCamera {
       const over = (at: THREE.Vector3) =>
         axisGap(at.x, center[0], size[0]) < view.room && axisGap(at.z, center[2], size[2]) < view.room;
       // Coming out from under it the camera is still there, and he may stand up from a slide just then.
-      if (over(_origin) || (drop < Math.max(ROOF_BEHIND, this.drop + ROOF_MORE) && over(_camera))) this.roof = Math.max(this.roof, drop);
+      if (over(_origin) || (drop < this.mostBehind(view, under, over(this.last)) && over(_camera))) this.roof = Math.max(this.roof, drop);
     }
     if (this.roof > 0) this.aim(view, ahead, this.roof);
     this.whole = _way.length();
     this.need = this.whole * (1 - this.clearShare(view.room));
+  }
+
+  /**
+   * How far a block that is over the camera's place, but not over him, may take the camera down (metres). When he
+   * falls past its edge the camera comes from above, in front of it: that is no roof, unless it is down for it already.
+   */
+  private mostBehind(view: ThirdView, under: number, wasOver: boolean): number {
+    const isUnder = this.fresh || (this.last.y < under - view.room + 0.02 && (wasOver || view.landsS === 0));
+    const more = this.drop + ROOF_MORE;
+    return isUnder ? Math.max(ROOF_BEHIND, more) : Math.min(this.drop * 2, more);
   }
 
   /** The share of `_way` with nothing in it. */

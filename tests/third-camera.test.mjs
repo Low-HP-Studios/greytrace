@@ -87,7 +87,9 @@ function drop({ map, world, at: [x, y, z, yawDeg], keys, jumpAt, pitch = 0, hz, 
   const camera = new ThirdCamera();
   const view = createThirdView();
   const out = new THREE.Vector3();
-  const seen = { jerk: 0, back: 0, near: Infinity, last: 0, gap: Infinity };
+  const seen = { jerk: 0, back: 0, near: Infinity, last: 0, gap: Infinity, ownFall: 0 };
+  let feet = y;
+  let height = null;
   const steps = [];
   let before = null;
   let jumped = 0;
@@ -104,6 +106,10 @@ function drop({ map, world, at: [x, y, z, yawDeg], keys, jumpAt, pitch = 0, hz, 
       away: footing.away, fall: footing.fall, landsS: footing.landsS,
     }), map.blockingVolumes, 1 / hz, out);
     seen.gap = Math.min(seen.gap, gapTo(out, map.blockingVolumes));
+    // How much further down it goes in one frame of his fall than he does.
+    if (height !== null && me.y < feet && !me.grounded) seen.ownFall = Math.max(seen.ownFall, height - out.y - (feet - me.y));
+    feet = me.y;
+    height = out.y;
     seen.last = (out.x - me.x) * Math.sin(yaw) + (out.z - me.z) * Math.cos(yaw);
     seen.back = Math.max(seen.back, seen.last);
     seen.near = Math.min(seen.near, seen.last);
@@ -247,6 +253,24 @@ describe("the camera behind the shoulder", () => {
         const { jerk, gap } = drop({ ...place, hz });
         assert.ok(jerk < 0.09, `${name}, ${hz} frames a second: ${(jerk * 100).toFixed(1)} cm`);
         assert.ok(gap >= ROOM - 0.02, `${name}, ${hz}: ${gap}`);
+      }
+    }
+  });
+
+  test("off the deck over the tunnel it falls with him: the tunnel's ceiling is no roof for what comes from above", () => {
+    const places = [
+      ["north", [0, 2.4, -3, 0]], ["south", [0, 2.4, 3, 180]], ["on a slant", [-3, 2.4, -2, -30]], ["on the other slant", [3, 2.4, -2, 30]],
+    ];
+    for (const [name, at] of places) {
+      for (const keys of [["KeyW"], ["ShiftLeft", "KeyW"]]) {
+        for (const pitch of [-12, 0, 12]) {
+          for (const hz of [60, 144, 200]) {
+            const { ownFall, gap } = drop({ map: PRACTICE_MAPS.saltern, world: SALTERN_WORLD, at, keys, jumpAt: Infinity, pitch, hz });
+            const place = `${name}, ${keys}, ${pitch} degrees, ${hz} frames a second`;
+            assert.ok(ownFall < 0.02, `${place}: ${(ownFall * 100).toFixed(1)} cm further down than he fell`);
+            assert.ok(gap >= ROOM - 0.02, `${place}: ${gap}`);
+          }
+        }
       }
     }
   });
