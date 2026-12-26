@@ -70,6 +70,38 @@ describe("hitboxes of the trunk", () => {
     });
   }
 
+  test("loose clothes make nobody easier to hit: the shapes are the ones measured under them", async () => {
+    const saved = JSON.parse(readFileSync(new URL("../src/game/hitbox-fits.json", import.meta.url), "utf8"));
+    const point = new THREE.Vector3();
+    for (const [name, file] of Object.entries(BODIES)) {
+      const body = await loadBody(file);
+      body.updateMatrixWorld(true);
+      const { shapes } = HitboxRig.fromObject(body);
+      const fits = saved[name === "male" ? "gt_m_body" : "gt_f_body"];
+      assert.deepEqual(shapes.map(({ part }) => part), fits.map(({ part }) => part));
+      const meshes = [];
+      const bones = {};
+      body.traverse((node) => {
+        if (node.isSkinnedMesh) meshes.push(node);
+        if (node.isBone) bones[normalizeBoneName(node.name)] = node;
+      });
+      for (const { part, boneName, half, center } of fits.filter(({ part }) => ["chest", "stomach", "pelvis"].includes(part))) {
+        const shape = shapes.find((other) => other.part === part);
+        for (const [i, axis] of ["x", "y", "z"].entries()) assert.ok(Math.abs(shape.half[axis] - half[i]) < 1e-4, `${name} ${part}`);
+        // Front and back of what is drawn at the height of the box.
+        const bone = bones[normalizeBoneName(boneName)] ?? bones[boneName];
+        let [front, back] = [-Infinity, Infinity];
+        for (const mesh of meshes) for (let v = 0; v < mesh.geometry.attributes.position.count; v++) {
+          bone.worldToLocal(mesh.localToWorld(mesh.getVertexPosition(v, point)));
+          if (Math.abs(point.y - center[1]) > half[1] || Math.abs(point.x - center[0]) > half[0]) continue;
+          front = Math.max(front, point.z);
+          back = Math.min(back, point.z);
+        }
+        assert.ok(center[2] + half[2] < front + 0.01 && center[2] - half[2] > back - 0.01, `${name} ${part} stands out of the clothes`);
+      }
+    }
+  });
+
   test("the longer stomach box stays inside the outline of the chest and the pelvis", async () => {
     for (const file of Object.values(BODIES)) {
       const body = await loadBody(file);

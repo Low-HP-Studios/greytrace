@@ -2351,7 +2351,8 @@ export const GameplayRuntime = forwardRef<
       updateFirstPersonHeadPivot(fpBody);
     }
     if (backWeaponAttachRef.current) {
-      setBackRoom(backWeaponAttachRef.current, Math.max(weaponAttachFrame?.backRoom ?? 0, fpBody?.suit.backRoom ?? 0));
+      const suit = fpBody?.suit;
+      setBackRoom(backWeaponAttachRef.current, suit?.shaped ? suit.backRoom + (weaponAttachFrame?.outfitBackRoom ?? 0) : weaponAttachFrame?.backRoom ?? 0);
     }
     playerMotion.keepFeetUp();
     playerMotion.stepFeet(mover.sim.world, clampedDelta);
