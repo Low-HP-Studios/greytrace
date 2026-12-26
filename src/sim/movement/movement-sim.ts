@@ -34,8 +34,6 @@ export type MovementView = {
   x: number;
   y: number;
   z: number;
-  /** Add to the height of the eye: it glides over steps. */
-  eyeSoft: number;
   vx: number;
   vy: number;
   vz: number;
@@ -110,7 +108,7 @@ export type MovementView = {
 };
 
 const createView = (): MovementView => ({
-  x: 0, y: 0, z: 0, eyeSoft: 0, vx: 0, vy: 0, vz: 0, speed: 0, drawnVx: 0, drawnVz: 0, yaw: 0,
+  x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, speed: 0, drawnVx: 0, drawnVz: 0, yaw: 0,
   mode: "ground", stance: "stand", tier: "jog", grounded: true, crouched: false, heldLow: false,
   bodyHeight: MOVE.stand, runUp: 0, sprinting: false, airS: 0,
   slide: { active: false, pushed: false, ageS: 0, speed: 0, yaw: 0 },
@@ -145,8 +143,8 @@ function readEdge(world: MoveWorld, box: number, nx: number, nz: number, x: numb
 }
 
 /** The parts of the state that are blended for the picture. */
-type Drawn = { x: number; y: number; z: number; vx: number; vy: number; vz: number; soft: number };
-const createDrawn = (): Drawn => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, soft: 0 });
+type Drawn = { x: number; y: number; z: number; vx: number; vy: number; vz: number };
+const createDrawn = (): Drawn => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 });
 
 function copyDrawn(to: Drawn, from: Drawn) {
   to.x = from.x;
@@ -155,7 +153,6 @@ function copyDrawn(to: Drawn, from: Drawn) {
   to.vx = from.vx;
   to.vy = from.vy;
   to.vz = from.vz;
-  to.soft = from.soft;
 }
 
 type Press = { button: MoveButton; down: boolean; atMs: number; fresh: boolean };
@@ -379,7 +376,6 @@ export class MovementSim {
     view.x = x;
     view.y = lerp(before.y, state.y, share);
     view.z = z;
-    view.eyeSoft = lerp(before.soft, state.soft, share);
     view.vx = lerp(before.vx, state.vx, share);
     view.vy = lerp(before.vy, state.vy, share);
     view.vz = lerp(before.vz, state.vz, share);

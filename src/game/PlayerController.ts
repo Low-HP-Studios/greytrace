@@ -1097,9 +1097,9 @@ export function usePlayerController({
     const slideTppDip = SLIDE_CAMERA_DIP_TPP * slideCameraBlend;
     // Landing: a short dip that eases back up.
     const landingDip = mover.landingDip(nowMs);
-    /** The eye glides over steps, the body does not. */
-    const { eyeSoft } = view;
+    /** Stairs are a ramp for the eye; the feet take them step by step. */
     const { footing } = mover;
+    const { eye: eyeSoft } = footing;
     const fppFeedbackDrop = slideFppDip + landingDip - eyeSoft;
     const peekLeftHeld =
       movementEnabled && isBindingDown(keys, bindings.peekLeft);

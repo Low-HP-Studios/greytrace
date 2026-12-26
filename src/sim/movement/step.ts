@@ -233,5 +233,4 @@ export function stepMovement(world: MoveWorld, state: MoveState, input: MoveInpu
     if (state.mode === "ground" || state.mode === "slide") followGround(world, state, input, oldX, oldZ, dt);
     else flyOn(world, state, input, oldX, oldZ, dt);
   }
-  state.soft *= Math.max(0, 1 - MOVE.softStep * dt);
 }

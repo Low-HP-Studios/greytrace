@@ -243,7 +243,7 @@ describe("the camera behind the shoulder", () => {
       "steps of the movement map": { ...lab, at: [15, 2, 18.6, 180], keys: ["ShiftLeft", "KeyW"], jumpAt: 0.3 },
     };
     for (const [name, place] of Object.entries(places)) {
-      for (const hz of [60, 144]) {
+      for (const hz of [60, 144, 200]) {
         const { jerk, gap } = drop({ ...place, hz });
         assert.ok(jerk < 0.09, `${name}, ${hz} frames a second: ${(jerk * 100).toFixed(1)} cm`);
         assert.ok(gap >= ROOM - 0.02, `${name}, ${hz}: ${gap}`);
@@ -253,7 +253,7 @@ describe("the camera behind the shoulder", () => {
 
   test("a jump on open ground takes it back softly, and it comes home again", () => {
     const open = { map: PRACTICE_MAPS.lab, world: MOVEMENT_WORLD, at: [0, 0, 5, 0], keys: [], jumpAt: 0.1 };
-    for (const hz of [60, 144]) {
+    for (const hz of [60, 144, 200]) {
       const { back, jerk, last } = drop({ ...open, hz, seconds: 3 });
       assert.ok(back > 3.35 && back <= 3.5, `${back}`);
       assert.ok(jerk < 0.03, `${jerk}`);
@@ -264,7 +264,7 @@ describe("the camera behind the shoulder", () => {
   test("a jump under a roof leaves it behind him", () => {
     // Looking a little down the camera is higher than he is: it once came in to his back in one frame.
     for (const pitch of [0, -6, -12]) {
-      for (const hz of [60, 144]) {
+      for (const hz of [60, 144, 200]) {
         for (const z of [71.2, 69.8, 67.3]) {
           const { jerk, near } = drop({ map: PRACTICE_MAPS.lab, world: MOVEMENT_WORLD, at: [-10, 0, z, 0], keys: ["KeyW"], jumpAt: 0.2, pitch, hz, seconds: 1.2 });
           assert.ok(jerk < 0.1, `${pitch} degrees, z ${z}, ${hz}: ${jerk}`);
@@ -276,7 +276,7 @@ describe("the camera behind the shoulder", () => {
 
   test("standing up in front of a low roof he slid under does not bring it in to his back", () => {
     const roof = { center: [0, 1.45, 0], size: [3, 0.3, 4] };
-    for (const hz of [60, 144]) {
+    for (const hz of [60, 144, 200]) {
       const camera = new ThirdCamera();
       const view = createThirdView();
       const out = new THREE.Vector3();

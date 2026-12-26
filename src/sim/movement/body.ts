@@ -205,9 +205,8 @@ export function followGround(
     return;
   }
   const change = ground - state.y;
-  // Steeper than any ramp: a step. The feet are there at once, the eye glides after them.
+  // Steeper than any ramp: a step.
   if (Math.abs(change) > 0.03 + length(state.x - oldX, state.z - oldZ) * 0.6) {
-    state.soft = clamp(state.soft - change, -MOVE.dropDown, MOVE.dropDown);
     state.y = ground;
     say(state, "stepped").height = change;
   }
