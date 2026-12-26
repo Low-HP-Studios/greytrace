@@ -20,7 +20,7 @@ Downloaded on 2026-12-12 from Poly Haven (1K JPG maps, `https://dl.polyhaven.org
 
 ## Kill sounds (`/public/assets/audio/kills/`)
 
-`mallet`, `glass`, `steel`, `string`, `drop` and `pop` (`<sound>_1..3.flac`, `<sound>_head_1..2.flac`) are original, worked out by `scripts/audio/make_kill_sounds.py` from sines, a plucked-string loop and noise. No recordings, no samples, not modelled on the sound of another game. "Classic" and the fallback are made in the browser (`src/game/audio/kill-sounds.ts`). Project-owned.
+`mallet`, `glass`, `steel`, `string`, `drop`, `pop` and `squash` (`<sound>_1..3.flac`, `<sound>_head_1..2.flac`) are original, worked out by `scripts/audio/make_kill_sounds.py` from sines, a plucked-string loop and noise. No recordings, no samples, not modelled on the sound of another game. "Classic" and the fallback are made in the browser (`src/game/audio/kill-sounds.ts`). Project-owned.
 
 ## Characters (`/public/assets/models/character/base/`)
 

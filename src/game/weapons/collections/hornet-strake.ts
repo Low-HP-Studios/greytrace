@@ -6,6 +6,7 @@ export const look: GunLook = {
   line: "New plates and sounds, gills that beat with every shot, and a light that shows the rounds. Shoots exactly like the normal gun.",
   model: "/assets/weapons/strake/gt_wpn_hornet_strake.glb",
   sounds: "/assets/audio/weapons/hornet-strake/",
+  killSound: "squash",
   // From the rear of the slide.
   light: { from: 0.045, to: 0.166 },
   fillsWithSlide: true,

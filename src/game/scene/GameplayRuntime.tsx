@@ -603,6 +603,7 @@ export const GameplayRuntime = forwardRef<
     getStore: () => targetStoreRef.current,
     getHandles: () => targetVisualRegistryRef.current,
     getAudio: () => audioRef.current,
+    getSkinKill: (id) => getGunLook(id, getLoadoutFinish(loadout, id))?.killSound ?? null,
   };
   gunfire.bullets.missRing = missRing;
   gunfire.bullets.onlyInSight = practiceMap.world === "saltern";
@@ -1009,11 +1010,18 @@ export const GameplayRuntime = forwardRef<
   }, [kept]);
 
   // Each gun's own sounds: load the loadout's two sets in the background.
-  const primarySounds = getGunLook(loadout.primary, getLoadoutFinish(loadout, loadout.primary))?.sounds ?? null;
-  const sidearmSounds = getGunLook(loadout.sidearm, getLoadoutFinish(loadout, loadout.sidearm))?.sounds ?? null;
+  const primaryLook = getGunLook(loadout.primary, getLoadoutFinish(loadout, loadout.primary));
+  const sidearmLook = getGunLook(loadout.sidearm, getLoadoutFinish(loadout, loadout.sidearm));
+  const primarySounds = primaryLook?.sounds ?? null;
+  const sidearmSounds = sidearmLook?.sounds ?? null;
   useEffect(() => {
     audioRef.current.preloadGunSounds([loadout.primary, loadout.sidearm], [primarySounds, sidearmSounds]);
   }, [loadout.primary, loadout.sidearm, primarySounds, sidearmSounds]);
+  const primaryKill = primaryLook?.killSound ?? null;
+  const sidearmKill = sidearmLook?.killSound ?? null;
+  useEffect(() => {
+    audioRef.current.preloadSkinKills([primaryKill, sidearmKill].filter((id) => id !== null));
+  }, [primaryKill, sidearmKill]);
 
   useEffect(() => {
     movementSettingsRef.current = movement;

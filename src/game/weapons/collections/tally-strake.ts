@@ -14,6 +14,7 @@ export const look: GunLook = {
   line: "New plates, sounds and reload. Shoots exactly like the normal gun.",
   model: "/assets/weapons/strake/gt_wpn_tally_strake.glb",
   sounds: "/assets/audio/weapons/tally-strake/",
+  killSound: "squash",
   // Eight rounds, eight marks: one goes out with every shot.
   light: { from: -0.036, to: 0.406, steps: 8 },
   // Like a hand of cards, from the lowest up. A little longer than on the Forge, so that each is seen by itself.

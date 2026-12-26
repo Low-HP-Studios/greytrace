@@ -6,6 +6,7 @@ export const look: GunLook = {
   line: "New plates, sounds and reload, and three lights that flash with the burst. Shoots exactly like the normal gun.",
   model: "/assets/weapons/strake/gt_wpn_lancer_strake.glb",
   sounds: "/assets/audio/weapons/lancer-strake/",
+  killSound: "squash",
   light: { from: -0.032, to: 0.178, steps: 3, stepPerShot: true },
   plates: [0, 1, 2].map((i) => ({ node: `skin_plate_${i + 1}`, turnDeg: 5.4, out: 0.0016, after: i * 0.33, takes: 0.33 })),
   openMs: 270,
