@@ -1,5 +1,5 @@
 {
-  "version": "26614bfc",
+  "version": "56126058",
   "guns": {
     "wren": {
       "width": 552,
@@ -27,11 +27,11 @@
     },
     "anvil": {
       "width": 633,
-      "height": 417,
+      "height": 401,
       "scale": 2600,
       "mount": [
         143.4,
-        40.6
+        24.2
       ],
       "optic": null,
       "irons": true,
@@ -211,7 +211,7 @@
     "public/assets/weapons/finishes/gt_fin_opt_8x.webp": "b4ef859238",
     "public/assets/weapons/finishes/gt_fin_opt_dot.webp": "c17f29a331",
     "public/assets/weapons/finishes/gt_fin_opt_holo.webp": "0425962625",
-    "public/assets/weapons/finishes/gt_fin_wpn_anvil.webp": "b87fa20cc1",
+    "public/assets/weapons/finishes/gt_fin_wpn_anvil.webp": "3081d0f475",
     "public/assets/weapons/finishes/gt_fin_wpn_arc.webp": "adc65fcd1d",
     "public/assets/weapons/finishes/gt_fin_wpn_breach.webp": "53f6f37f5c",
     "public/assets/weapons/finishes/gt_fin_wpn_forge.webp": "fced4e7062",
@@ -224,13 +224,13 @@
     "public/assets/weapons/finishes/gt_fin_wpn_tally.webp": "a31ad644dd",
     "public/assets/weapons/finishes/gt_fin_wpn_viper.webp": "17e695a457",
     "public/assets/weapons/finishes/gt_fin_wpn_wren.webp": "3f5f0990c4",
-    "public/assets/weapons/finishes/zones.json": "1611347c28",
+    "public/assets/weapons/finishes/zones.json": "59ccab4ef2",
     "public/assets/weapons/gt_opt_2x.glb": "12901faf21",
     "public/assets/weapons/gt_opt_3x.glb": "32fd3ddbc8",
     "public/assets/weapons/gt_opt_8x.glb": "51cd4e2b09",
     "public/assets/weapons/gt_opt_dot.glb": "4ffa8fe54a",
     "public/assets/weapons/gt_opt_holo.glb": "4f3ad8883d",
-    "public/assets/weapons/gt_wpn_anvil.glb": "295b64eea5",
+    "public/assets/weapons/gt_wpn_anvil.glb": "52f2a06180",
     "public/assets/weapons/gt_wpn_arc.glb": "076c9e43a9",
     "public/assets/weapons/gt_wpn_breach.glb": "c7bfb90a4b",
     "public/assets/weapons/gt_wpn_forge.glb": "297a90dd5a",
@@ -243,7 +243,7 @@
     "public/assets/weapons/gt_wpn_tally.glb": "c1fbcac2cc",
     "public/assets/weapons/gt_wpn_viper.glb": "a4e242cee2",
     "public/assets/weapons/gt_wpn_wren.glb": "8f45578c91",
-    "public/assets/weapons/strake/gt_wpn_anvil_strake.glb": "f8943feaa2",
+    "public/assets/weapons/strake/gt_wpn_anvil_strake.glb": "8cce4e9be9",
     "public/assets/weapons/strake/gt_wpn_arc_strake.glb": "374e87827e",
     "public/assets/weapons/strake/gt_wpn_breach_strake.glb": "bdafa86514",
     "public/assets/weapons/strake/gt_wpn_forge_strake.glb": "c19f828f83",
