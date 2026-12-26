@@ -437,6 +437,10 @@ const scenes = {
       await wait(700);
       const jog = await state();
       check("a thumb walks", jog.speed > 5.4, `${jog.speed.toFixed(2)} m/s`);
+      // Past a dummy the aim assist would slow it.
+      await game.inModule("/input/hand-settings.ts", ({ handSettings, setHandSettings }) => {
+        setHandSettings({ ...handSettings, touch: { ...handSettings.touch, assist: "off" } });
+      });
       await inHands("hands.stick(0, 0, 0, false); hands.drag(0.2, 0.05)");
       await wait(400);
       const turned = await state();
