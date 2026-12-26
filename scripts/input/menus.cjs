@@ -7,7 +7,7 @@
  *   node <repo>/scripts/input/menus.cjs walk --size 1366x650 --out shots
  *
  * Scenes:
- *   walk     all pages, a question, every tab of the settings, the gun rack and the pause
+ *   walk     all pages, a question, every tab of the settings, the gun rack and the pause, also with a challenge up
  *   card     the card of a challenge: too early, a held trigger, Again, Other gun, Free practice, Main menu
  *
  * Options: --size WxH, --base URL, --chrome PATH, --out PATH (folder for pictures of the start of each page)
@@ -152,6 +152,20 @@ const scenes = {
       await wait(300);
       const { session, mouseAsked } = await game.state();
       check("back on the range", session.phase === "playing" && !session.pauseMenuOpen);
+      await game.inModule("/challenges/next-run.ts", ({ startRun }) => startRun("strafers", "forge"));
+      await until(() => document.querySelector(".run-bar"), null, 15_000);
+      await wait(300);
+      await tap("menu");
+      await wait(400);
+      await walk("pause in a run");
+      const onButton = () => page.evaluate(() => document.activeElement?.innerText ?? "");
+      for (let i = 0; i < 15 && await onButton() !== "Restart run"; i += 1) await tap("down");
+      await tap("right");
+      check("End run is right of Restart run", await onButton() === "End run", await onButton());
+      await tap("south");
+      await wait(300);
+      const ended = await game.inModule(RUNS, ({ getRun }) => getRun().phase);
+      check("and it ends the run", ended === "idle", ended);
       check("nobody asked for the mouse", mouseAsked === 0);
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
