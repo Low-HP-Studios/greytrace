@@ -326,7 +326,7 @@ def layers(head, rng):
             # Loose ones along the face, which break its edge: from the cheekbone to the jaw.
             end = -rng.uniform(0.050, 0.108, count) * size
         else:
-            end = end + 0.004 * (layer == 0)
+            end = end + (0.004 if layer == 0 else 0)
 
         steps = 60
         s = np.linspace(0, 1, steps)[None]
@@ -341,13 +341,9 @@ def layers(head, rng):
         way = np.arctan2(d[..., 0], -d[..., 1])
         height = height_of(d)
 
-        def lie(d):
-            """From the middle of the head to the lock where it lies on the head."""
-            from_part = 0.4 * (s > 0) + 0.6 * ease(over, 0, 0.30)
-            top = ease(height_of(d), 5, 60)
-            return head.radius(d) + 0.0008 + off * (0.75 + 0.30 * top) * from_part
-
-        far = lie(d)
+        # From the middle of the head to the lock: on the skin, then out to the round of the ears.
+        from_part = 0.4 * (s > 0) + 0.6 * ease(over, 0, 0.30)
+        far = head.radius(d) + 0.0008 + off * (0.75 + 0.30 * ease(height, 5, 60)) * from_part
         flat = np.interp(np.degrees(way), np.degrees(round_), girth) + off * 0.55
         far = far + (np.maximum(flat, far) - far) * ease(height, 34, 4)
         place = d * far[..., None]
@@ -358,7 +354,7 @@ def layers(head, rng):
         phase = 2.2 * np.sin(np.radians(side * turn) * 2 + waves[0])[:, None] + rng.normal(0, 0.45, (count, 1))
         wave = np.sin(z / (0.080 * size) * 2 * np.pi + phase) * ease(z, 0.02, -0.07)
         gather = (0.42 - 0.12 * front) * ease(z, -0.03 * size, end[:, None])
-        to = np.degrees(way[:, -1:]) * 0 + (side * turn)[:, None]
+        to = (side * turn)[:, None]
         to = to + (middles[strand][:, None] - to) * gather - side[:, None] * front * 11 * fall + 6.0 * wave
         r = flat[:, -1:] + 0.002 * ease(z, 0, -0.03 * size) - (0.021 + 0.003 * front - turned[strand][:, None]) * ease(z, -0.030 * size, -0.122 * size)
         r = r + fuller[strand][:, None] * fall + 0.0045 * np.sin(z / (0.080 * size) * 2 * np.pi + phase + 1.3) * fall
@@ -367,7 +363,7 @@ def layers(head, rng):
         beside = np.stack([np.sin(np.radians(to)) * r, -np.cos(np.radians(to)) * r, z], -1)
         place = np.where((s > 0.52)[..., None], beside, place)
 
-        # Even steps, a few more of them near the root and the end; never through the skin.
+        # Even steps; never through the skin.
         long = np.concatenate([np.zeros((count, 1)), np.cumsum(np.linalg.norm(np.diff(place, axis=1), axis=2), 1)], 1)
         rows = (11, 13, 14, 14)[layer]
         path = np.zeros((count, rows, 3))
