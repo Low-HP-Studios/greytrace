@@ -32,13 +32,14 @@ const FURTHEST = 2.4;
 const STEPS = 32;
 /** It gets there with about this lag (seconds). */
 const TURN_SECONDS = 0.055;
-/** ... and starts and ends this gently: with the hands still on the gun the elbow would jump aside (seconds). */
+/** ... and starts this gently after V: with the hands still on the gun the elbow would jump aside (seconds). */
 const COMES_IN = 0.24;
 
 /**
- * Seen from outside, the hands of a reload come so close to the chest that an elbow
- * hanging down would lie inside the ribs. This turns the elbow round the line from
- * the shoulder to the hand until the arm is clear of them: neither hand nor gun move.
+ * Seen from outside, the hands on a gun are so close to the chest that an elbow hanging
+ * down lies inside the ribs, with a pistol or in a reload the whole upper arm. This turns
+ * the elbow round the line from the shoulder to the hand until the arm is clear of them:
+ * neither hand nor gun move.
  */
 export class RibRoom {
   /** Half the width, the back and the front of each band. */
@@ -48,7 +49,7 @@ export class RibRoom {
   /** The turn of each elbow as it is now and how fast it changes: right, left. */
   private readonly turn = new Float32Array(2);
   private readonly speed = new Float32Array(2);
-  /** How much of the turn is asked for, 0 to 1. */
+  /** How much of the turn is asked for, 0 to 1: all of it soon after `reset`. */
   private readonly share = new Float32Array(2);
   private readonly inverse = new THREE.Quaternion();
   private readonly shoulder = new THREE.Vector3();
@@ -71,18 +72,10 @@ export class RibRoom {
     this.share.fill(0);
   }
 
-  /**
-   * Turns `pole` (where the elbow points, world) for this frame. `wanted` is false
-   * when nothing has to be kept clear: the elbow then goes back to its own place.
-   */
-  apply(chain: ArmChain, wrist: THREE.Vector3, hand: THREE.Quaternion, chest: THREE.Matrix4, chestQuat: THREE.Quaternion, wanted: boolean, dt: number, pole: THREE.Vector3): void {
+  /** Turns `pole` (where the elbow points, world) for this frame. */
+  apply(chain: ArmChain, wrist: THREE.Vector3, hand: THREE.Quaternion, chest: THREE.Matrix4, chestQuat: THREE.Quaternion, dt: number, pole: THREE.Vector3): void {
     const i = chain.side === "Right" ? 0 : 1;
-    this.share[i] = THREE.MathUtils.clamp(this.share[i] + (wanted ? dt : -dt) / COMES_IN, 0, 1);
-    const share = THREE.MathUtils.smoothstep(this.share[i], 0, 1);
-    if (!wanted && share === 0 && Math.abs(this.turn[i]) < 1e-3) {
-      this.turn[i] = this.speed[i] = 0;
-      return;
-    }
+    this.share[i] = Math.min(1, this.share[i] + dt / COMES_IN);
     // Everything in the frame of the chest, in the metres of the bind pose.
     const e = chest.elements;
     const scale = Math.hypot(e[0], e[1], e[2]) || 1;
@@ -111,7 +104,7 @@ export class RibRoom {
     down.normalize();
     out.crossVectors(toHand, down);
 
-    const want = share > 0 ? share * this.look(far) : 0;
+    const want = this.look(far) * THREE.MathUtils.smoothstep(this.share[i], 0, 1);
     this.turn[i] = smoothDamp(this.turn[i], want, this.speed, i, TURN_SECONDS, dt);
     const turn = this.turn[i];
     pole.copy(down).multiplyScalar(Math.cos(turn)).addScaledVector(out, Math.sin(turn)).applyQuaternion(chestQuat);

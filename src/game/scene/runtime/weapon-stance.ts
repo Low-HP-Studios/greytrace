@@ -1373,8 +1373,8 @@ function solveComfortable(
 /**
  * Solves both arms onto the targets. `keepElbow` keeps the clip's elbows (the
  * third-person rifle clips already bend them right); otherwise the stance's
- * pole hints, in the chest's character frame, set them. With `ribs` the elbows
- * keep clear of the trunk while `reloading` (third person).
+ * pole hints, in the chest's character frame, set them. With `ribs` (third
+ * person) the elbows keep clear of the trunk.
  */
 export function applyStanceArmIK(
   skeleton: StanceSkeleton,
@@ -1385,7 +1385,6 @@ export function applyStanceArmIK(
   keepElbow: number,
   minOut = -1,
   ribs: RibRoom | null = null,
-  reloading = false,
 ) {
   if (!getChestFrame(skeleton, _chestPos, _chestQuat)) _chestQuat.identity();
   const profile = STANCE_PROFILES[stance];
@@ -1394,7 +1393,7 @@ export function applyStanceArmIK(
     if (rightWeight > 1e-4) {
       _pole.fromArray(profile.elbowRight).applyQuaternion(_chestQuat);
       comfortPole(skeleton.right, targets.rightQuat, _pole, minOut, _pole);
-      if (ribs && skeleton.chest) ribs.apply(skeleton.right, targets.rightWrist, targets.rightQuat, skeleton.chest.matrixWorld, _chestQuat, reloading, _stanceDt, _pole);
+      if (ribs && skeleton.chest) ribs.apply(skeleton.right, targets.rightWrist, targets.rightQuat, skeleton.chest.matrixWorld, _chestQuat, _stanceDt, _pole);
       solveComfortable(
         skeleton.right,
         targets.rightWrist,
@@ -1415,7 +1414,7 @@ export function applyStanceArmIK(
     if (targets.hasLeft && leftWeight > 1e-4) {
       _pole.fromArray(profile.elbowLeft).applyQuaternion(_chestQuat);
       comfortPole(skeleton.left, targets.leftQuat, _pole, minOut, _pole);
-      if (ribs && skeleton.chest) ribs.apply(skeleton.left, targets.leftWrist, targets.leftQuat, skeleton.chest.matrixWorld, _chestQuat, reloading, _stanceDt, _pole);
+      if (ribs && skeleton.chest) ribs.apply(skeleton.left, targets.leftWrist, targets.leftQuat, skeleton.chest.matrixWorld, _chestQuat, _stanceDt, _pole);
       solveComfortable(
         skeleton.left,
         targets.leftWrist,

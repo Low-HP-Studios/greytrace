@@ -46,11 +46,11 @@ const inside = (p) => Math.hypot(p.x / HALF, p.z / DEEP) < 1;
 const DOWN = new THREE.Vector3(-0.2, -1, -0.3).normalize();
 
 /** `seconds` of frames with the elbow pointing down; the pole at the end. */
-function settle(room, hand, wanted, seconds = 1, hz = 60, each) {
+function settle(room, hand, seconds = 1, hz = 60, each) {
   const pole = new THREE.Vector3();
   const palm = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), hand.clone().sub(elbow(hand, new THREE.Vector3(1, -1, 0))).normalize());
   for (let i = 0; i < seconds * hz; i += 1) {
-    room.apply(arm(), hand, palm, CHEST, STILL, wanted, 1 / hz, pole.copy(DOWN));
+    room.apply(arm(), hand, palm, CHEST, STILL, 1 / hz, pole.copy(DOWN));
     each?.(pole);
   }
   return pole;
@@ -62,17 +62,17 @@ describe("room for the elbows at the ribs", () => {
 
   test("an elbow inside the trunk comes out of it, to its own side", () => {
     assert.ok(inside(elbow(hand, DOWN)));
-    const at = elbow(hand, settle(new RibRoom(trunk()), hand, true));
+    const at = elbow(hand, settle(new RibRoom(trunk()), hand));
     assert.ok(!inside(at) && at.x > 0.1, at.toArray().map((x) => x.toFixed(3)).join());
   });
 
   test("an arm that is clear is left alone", () => {
     const out = new THREE.Vector3(0.45, 0.1, 0.25);
-    const pole = settle(new RibRoom(trunk()), out, true);
+    const pole = settle(new RibRoom(trunk()), out);
     assert.ok(elbow(out, pole).distanceTo(elbow(out, DOWN)) < 0.02);
   });
 
-  test("it goes softly there and back, and a still step moves nothing", () => {
+  test("it goes there softly, and a still step moves nothing", () => {
     const room = new RibRoom(trunk());
     let last = elbow(hand, DOWN);
     let step = 0;
@@ -80,18 +80,20 @@ describe("room for the elbows at the ribs", () => {
       const at = elbow(hand, pole);
       const now = at.distanceTo(last);
       assert.ok(now < 0.03, `${now}`);
-      // No jump off the mark in the first frame of a reload either.
+      // No jump off the mark in the first frame after V either.
       assert.ok(Math.abs(now - step) < 0.008, `${step} to ${now}`);
       step = now;
       last = at;
     };
-    settle(room, hand, true, 1, 60, each);
+    settle(room, hand, 1, 60, each);
     const there = last.clone();
-    room.apply(arm(), hand, STILL, CHEST, STILL, true, 0, last.copy(DOWN));
+    room.apply(arm(), hand, STILL, CHEST, STILL, 0, last.copy(DOWN));
     assert.ok(elbow(hand, last).distanceTo(there) < 1e-6);
-    last = there;
+    // His own eyes see the elbows where they hang: `reset` starts from there again.
+    room.reset();
+    last = elbow(hand, DOWN);
     step = 0;
-    settle(room, hand, false, 1, 60, each);
-    assert.ok(last.distanceTo(elbow(hand, DOWN)) < 1e-3);
+    settle(room, hand, 1, 60, each);
+    assert.ok(last.distanceTo(there) < 1e-3);
   });
 });
