@@ -1,0 +1,41 @@
+{
+  "name": "Strake",
+  "description": "Made from the gun's own shots and tones of our own (scripts/audio/make_collection_sounds.py).",
+  "sources": [
+    "Freesound 385812 by morganpurkis (CC0)",
+    "Freesound 417689 by SuperPhat (CC0)",
+    "Freesound 734096 by modusmogulus (CC0)",
+    "Freesound 740896 by areniporgen (CC0)"
+  ],
+  "extras": {
+    "casings": [
+      "../viper/casing_1.wav",
+      "../viper/casing_2.wav",
+      "../viper/casing_3.wav",
+      "../viper/casing_4.wav",
+      "../viper/casing_5.wav",
+      "../viper/casing_6.wav"
+    ],
+    "casingCascade": "../viper/casing_cascade.wav",
+    "casingDelayMs": [
+      300,
+      420
+    ],
+    "hissShort": "../viper/hiss_short.wav",
+    "hissLong": "../viper/hiss_long.wav",
+    "hissMinShots": 8,
+    "hissLongShots": 20,
+    "sources": [
+      "Freesound 210102 by GrayJoy (CC0)",
+      "Freesound 318964 by GryffDavid (CC0)",
+      "Freesound 337236 by Anthousai (CC0)",
+      "Freesound 398077 by SukritSen (CC0)",
+      "Freesound 457294 by brunoboselli (CC0)",
+      "Freesound 490309 by Nox_Sound (CC0)",
+      "Freesound 581083 by magnuswaker (CC0)",
+      "Freesound 675575 by craigsmith (CC0)",
+      "Freesound 834236 by barryshamir (CC0)",
+      "Freesound 862443 by bassimat (CC0)"
+    ]
+  }
+}

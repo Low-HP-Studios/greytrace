@@ -83,3 +83,19 @@ class Glb:
         for root in self.json["scenes"][0]["nodes"]:
             walk(root, np.eye(4))
         return parts, places
+
+    def faces(self):
+        """For the same triangles in the same order, all parts after each other: their places in the texture (n, 3, 2) and their materials."""
+        uv, materials = {}, {}
+
+        def walk(index):
+            node = self.nodes[index]
+            for prim in self.json["meshes"][node["mesh"]]["primitives"] if "mesh" in node else []:
+                corners = self.accessor(prim["indices"]).astype(int).reshape(-1, 3)
+                uv.setdefault(node.get("name"), []).append(self.accessor(prim["attributes"]["TEXCOORD_0"])[corners])
+                materials.setdefault(node.get("name"), []).append(np.full(len(corners), prim.get("material", 0)))
+            for child in node.get("children", []):
+                walk(child)
+        for root in self.json["scenes"][0]["nodes"]:
+            walk(root)
+        return [np.concatenate([a for part in kept.values() for a in part]) for kept in (uv, materials)]

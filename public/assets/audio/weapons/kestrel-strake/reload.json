@@ -1,0 +1,27 @@
+{
+  "family": "boltAction",
+  "rate": 0.97,
+  "gain": 1,
+  "cues": {
+    "magSlap": {
+      "files": [
+        "../reload/rifle/magSlap_1.wav"
+      ],
+      "gain": 1
+    },
+    "platesOpen": {
+      "files": [
+        "../reload/strake/platesOpen_1.wav",
+        "../reload/strake/platesOpen_2.wav"
+      ],
+      "gain": 1
+    },
+    "platesClose": {
+      "files": [
+        "../reload/strake/platesClose_1.wav",
+        "../reload/strake/platesClose_2.wav"
+      ],
+      "gain": 1
+    }
+  }
+}
