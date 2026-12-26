@@ -66,6 +66,17 @@ export const MOVE = {
   airTurnS: 0.4,
   airTurnEaseS: 0.05,
   airTurnCost: 0.12,
+  /**
+   * The wheel as a direction key: every notch is a short press of its own, held for
+   * `wheelHoldS`. In the air each one turns the speed by `wheelTurn` of the way round,
+   * the next of the same jump by `wheelTurnNext` of the one before. In full until
+   * `wheelTurnFullS`, fading to nothing at `wheelTurnS`. It costs what the key's turn costs.
+   */
+  wheelTurn: 0.75,
+  wheelTurnNext: 0.9,
+  wheelTurnFullS: 0.3,
+  wheelTurnS: 0.6,
+  wheelHoldS: 0.05,
   /** Air control never adds speed over the take-off speed, or this if that was less. */
   airFloor: 3.2,
   jumpV: 7.35,

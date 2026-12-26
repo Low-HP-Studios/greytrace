@@ -1,7 +1,7 @@
 import { TICK_HZ } from "../tick";
 import { leaveGround, startSlide, type Intent } from "./slide";
 import {
-  canJump, NEVER, SAME, say, setCrouched, speedOf, within, type MoveInput, type MoveState, type OverCause,
+  canJump, NEVER, SAME, say, setCrouched, speedOf, within, type MoveState, type OverCause,
 } from "./state";
 import { MOVE } from "./tuning";
 import { heightOfJump, speedToRise } from "./wall";
@@ -103,7 +103,7 @@ function startOver(
 
 /** On foot: thin low things in any run, higher ones in a sprint or right after a jump. */
 function tryFromFoot(
-  world: MoveWorld, state: MoveState, input: MoveInput, hit: FaceHit, dx: number, dz: number, justLanded: boolean,
+  world: MoveWorld, state: MoveState, intent: Intent, hit: FaceHit, dx: number, dz: number, justLanded: boolean,
 ) {
   const box = world.boxes[hit.box];
   const speed = speedOf(state);
@@ -120,7 +120,7 @@ function tryFromFoot(
   const degrees = (Math.acos(Math.min(1, hit.cos)) * 180) / Math.PI;
   const inset = (MOVE.autoInset * (degrees - MOVE.autoAngle)) / (MOVE.autoAngleFar - MOVE.autoAngle);
   if (degrees > MOVE.autoAngle && (degrees > MOVE.autoAngleFar || hit.inset < inset)) return;
-  if (state.mode === "ground" && state.sprinting && !input.crouch && !box.noAutoOver) {
+  if (state.mode === "ground" && state.sprinting && !intent.crouchKey && !box.noAutoOver) {
     startOver(world, state, hit, speed, dx, dz, "byItself");
   } else if (justLanded) {
     startOver(world, state, hit, speed, dx, dz, "justLanded");
@@ -129,7 +129,7 @@ function tryFromFoot(
 
 /** Off the ground. Says whether this one is not in the way (yet), so that the next may matter. */
 function tryFromAir(
-  world: MoveWorld, state: MoveState, input: MoveInput, hit: FaceHit, v: number, dx: number, dz: number, dt: number,
+  world: MoveWorld, state: MoveState, intent: Intent, hit: FaceHit, v: number, dx: number, dz: number, dt: number,
 ): boolean {
   const box = world.boxes[hit.box];
   const height = box.maxY - state.y;
@@ -152,7 +152,7 @@ function tryFromAir(
   // Feet still over the top: he falls on until this tick would take them under it. Never pulled down.
   if (height < 0 && flightHeight(state, dt) >= box.maxY) return true;
   // Crouch held means "do not climb", and first of all the bounce.
-  if (input.crouch && (height > MOVE.overCrouch ||
+  if (intent.crouchKey && (height > MOVE.overCrouch ||
     (state.mode === "wall" && state.t - state.wall.at < MOVE.kickFullS - SAME))) return false;
   if ((hit.edge - 0.1) / pace <= Math.max(0.1, riseTime(height)) && (height <= 1 || hit.gap <= MOVE.overReach)) {
     startOver(world, state, hit, v, dx, dz, "jump");
@@ -161,7 +161,7 @@ function tryFromAir(
 }
 
 /** Starts one when the body is about to run or fly into something it can get over. */
-export function tryOver(world: MoveWorld, state: MoveState, input: MoveInput, intent: Intent, dt: number) {
+export function tryOver(world: MoveWorld, state: MoveState, intent: Intent, dt: number) {
   const { mode, wall } = state;
   const onFoot = mode === "ground" || mode === "slide";
   const justLanded = onFoot && state.landedFromJump && within(state, state.landedAt, MOVE.landGraceS);
@@ -196,11 +196,11 @@ export function tryOver(world: MoveWorld, state: MoveState, input: MoveInput, in
     const box = world.boxes[hit.box];
     if (box.noClimb && box.maxY - state.lastGroundY > MOVE.autoHigh) return;
     if (onFoot) {
-      tryFromFoot(world, state, input, hit, dx, dz, justLanded);
+      tryFromFoot(world, state, intent, hit, dx, dz, justLanded);
       return;
     }
     // Stairs in a jump: this step is cleared, the one behind it may not be.
-    if (!tryFromAir(world, state, input, hit, v, dx, dz, dt)) return;
+    if (!tryFromAir(world, state, intent, hit, v, dx, dz, dt)) return;
     after = hit.edge + 0.02;
   }
 }

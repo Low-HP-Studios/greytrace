@@ -579,6 +579,44 @@ add("A3", "D held from the ground", "Only a fresh key turns", at(AIR_TURN.x - 1.
   return { d: true, jump: t < memory.air + 0.05 };
 }, (run) => ({ pass: !findEvent(run, "airTurned"), text: findEvent(run, "airTurned") ? "turned" : "no turn" }));
 
+/** Open floor, for a turn without walls. */
+const OPEN = { x: -50, line: 54 };
+/** Lets go of W, holds D, turns the mouse by `mouse` degrees in 0.35 s and scrolls 25 notches a second for 0.5 s from `late` on. */
+const scrollAt = (mouse: number, late: number): LabDrive => (state, t, memory) => {
+  if (state.z < OPEN.line) memory.air ??= t;
+  if (memory.air === undefined) return RUN;
+  const since = t - memory.air;
+  const notch = Math.floor((since - late) / 0.04);
+  const turns = since < late + 0.5 && notch >= 0 && notch !== memory.notch;
+  if (turns) memory.notch = notch;
+  return { shift: true, d: true, wheel: turns, yaw: -mouse * between01((since - 0.03) / 0.35), jump: since < 0.05 };
+};
+const between01 = (value: number) => Math.min(1, Math.max(0, value));
+/** How far round he flies just before he lands, and how fast. */
+const wayAtLanding = (run: LabRun) => {
+  const jumped = findEvent(run, "jumped");
+  const landed = jumped && findEvent(run, "landed", (event) => event.t > jumped.t);
+  if (!jumped || !landed) return null;
+  const b = rowAt(run, landed.t - 0.02);
+  const a = rowAt(run, landed.t - 0.05);
+  const degrees = (Math.atan2(b.x - a.x, a.z - b.z) * 180) / Math.PI;
+  const most = run.rows.reduce((top, row) => (row.t >= jumped.t ? Math.max(top, row.v) : top), 0);
+  return { degrees: degrees < -90 ? degrees + 360 : degrees, speed: b.v, before: jumped.speed, most };
+};
+const scroll = (id: string, label: string, rule: string, mouse: number, late: number, least: number, most: number) =>
+  add(id, label, rule, at(OPEN.x, OPEN.line + 10), 2.6, scrollAt(mouse, late), (run) => {
+    const way = wayAtLanding(run);
+    return way
+      ? {
+        pass: between(way.degrees, least, most) && way.speed > way.before * 0.65 && way.most <= way.before + 1e-6,
+        text: `turned ${fixed(way.degrees, 0)} degrees, ${fixed(way.speed, 1)} of ${fixed(way.before, 1)} m/s, never faster than ${fixed(way.most, 1)}`,
+      }
+      : { pass: false, text: "no jump" };
+  });
+scroll("A4", "the wheel in a jump, mouse 120 degrees", "Hold D, scroll, turn the mouse: you follow it", 120, 0.05, 145, 175);
+scroll("A5", "the wheel in a jump, mouse 180 degrees", "Right round in one jump, for some speed", 180, 0.05, 180, 230);
+scroll("A6", "the wheel only from 0.42 s on", "Late notches turn less", 120, 0.42, 125, 155);
+
 // ---- L: thrown on from a ledge ----
 
 /** Jumps at the ledge, holds W, and presses Space again `early` seconds before he stands on it. */
