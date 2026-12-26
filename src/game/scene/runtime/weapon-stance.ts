@@ -22,6 +22,7 @@ import {
 import { type BodyGrips, getBodyGrips, type GunGrip, type HandGrip } from "../../weapons/grips";
 import { recordArmIk } from "./ik-debug";
 import { ikCorrections } from "./ik-corrections";
+import type { RibRoom } from "./rib-room";
 import { smoothDamp } from "./smooth";
 import { stanceHandAttach, type WeaponHandAttach } from "./weapon-visuals";
 
@@ -913,6 +914,9 @@ const _reloadOffset = new THREE.Vector3();
 const GROUP_X = new THREE.Vector3(1, 0, 0);
 const GROUP_Y = new THREE.Vector3(0, 1, 0);
 const GROUP_Z = new THREE.Vector3(0, 0, 1);
+/** A reload seen from outside: a long gun this much further to the right and forward (metres). */
+const HELD_OUT_RIGHT = 0.01;
+const HELD_OUT_FORWARD = 0.09;
 /**
  * Turns and moves the weapon group (grip at its origin; barrel +X, top +Y,
  * the gun's right +Z) from its stance pose into the reload pose. `basis` is
@@ -920,6 +924,8 @@ const GROUP_Z = new THREE.Vector3(0, 0, 1);
  * chest's character frame (+X the body's left, +Z forward). Run before the
  * arms are solved, so both hands follow. `share`: how much of it, for a gun in
  * a kept pose (PlayerMotion.keptShare), whose hand is already in the reload pose.
+ * `heldOut`: a long gun seen from outside is held a little away from the body, or
+ * the ribs leave no room for the elbows (rib-room.ts).
  */
 export function applyReloadGunPose(
   weaponGroup: THREE.Object3D,
@@ -928,6 +934,7 @@ export function applyReloadGunPose(
   firstPerson: boolean,
   scale: number,
   share = 1,
+  heldOut = false,
 ) {
   if (!reload.active) return;
   const { yaw, pitch, roll, right, up, back } = firstPerson ? reload.view : reload.body;
@@ -937,7 +944,10 @@ export function applyReloadGunPose(
     .multiply(_reloadQuat.setFromAxisAngle(GROUP_X, roll * share));
   // The camera looks along its -Z with +X to the right, the chest along +Z with +X to the left.
   if (firstPerson) _reloadOffset.set(right, up, back);
-  else _reloadOffset.set(-right, up, -back).multiplyScalar(scale);
+  else {
+    const out = heldOut ? reload.weight : 0;
+    _reloadOffset.set(-right - HELD_OUT_RIGHT * out, up, HELD_OUT_FORWARD * out - back).multiplyScalar(scale);
+  }
   weaponGroup.position.add(_reloadOffset.multiplyScalar(share).applyQuaternion(basis));
 }
 
@@ -1361,7 +1371,8 @@ function solveComfortable(
 /**
  * Solves both arms onto the targets. `keepElbow` keeps the clip's elbows (the
  * third-person rifle clips already bend them right); otherwise the stance's
- * pole hints, in the chest's character frame, set them.
+ * pole hints, in the chest's character frame, set them. With `ribs` the elbows
+ * keep clear of the trunk while `reloading` (third person).
  */
 export function applyStanceArmIK(
   skeleton: StanceSkeleton,
@@ -1371,6 +1382,8 @@ export function applyStanceArmIK(
   leftWeight: number,
   keepElbow: number,
   minOut = -1,
+  ribs: RibRoom | null = null,
+  reloading = false,
 ) {
   if (!getChestFrame(skeleton, _chestPos, _chestQuat)) _chestQuat.identity();
   const profile = STANCE_PROFILES[stance];
@@ -1379,6 +1392,7 @@ export function applyStanceArmIK(
     if (rightWeight > 1e-4) {
       _pole.fromArray(profile.elbowRight).applyQuaternion(_chestQuat);
       comfortPole(skeleton.right, targets.rightQuat, _pole, minOut, _pole);
+      if (ribs && skeleton.chest) ribs.apply(skeleton.right, targets.rightWrist, targets.rightQuat, skeleton.chest.matrixWorld, _chestQuat, reloading, _stanceDt, _pole);
       solveComfortable(
         skeleton.right,
         targets.rightWrist,
@@ -1399,6 +1413,7 @@ export function applyStanceArmIK(
     if (targets.hasLeft && leftWeight > 1e-4) {
       _pole.fromArray(profile.elbowLeft).applyQuaternion(_chestQuat);
       comfortPole(skeleton.left, targets.leftQuat, _pole, minOut, _pole);
+      if (ribs && skeleton.chest) ribs.apply(skeleton.left, targets.leftWrist, targets.leftQuat, skeleton.chest.matrixWorld, _chestQuat, reloading, _stanceDt, _pole);
       solveComfortable(
         skeleton.left,
         targets.leftWrist,

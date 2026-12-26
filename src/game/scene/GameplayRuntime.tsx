@@ -144,6 +144,7 @@ import {
   SHOULDERED_ELBOW_OUT,
   type StanceSkeleton,
 } from "./runtime/weapon-stance";
+import { RibRoom } from "./runtime/rib-room";
 import { IK_DEBUG_ENABLED, setIkDebugContext, setIkDebugTransient } from "./runtime/ik-debug";
 import { beginIkCorrections } from "./runtime/ik-corrections";
 import { ClassicArms } from "./runtime/classic-arms";
@@ -634,6 +635,7 @@ export const GameplayRuntime = forwardRef<
   const backWeaponAttachRef = useRef<BackWeaponAttach | null>(null);
   const thighHolsterAttachRef = useRef<BackWeaponPose | null>(null);
   const stanceSkeletonRef = useRef<StanceSkeleton | null>(null);
+  const ribRoomRef = useRef<RibRoom | null>(null);
   const gripFingersRef = useRef<GripFingers | null>(null);
   const classicArmsRef = useRef<ClassicArms | null>(null);
   // Smoothed stance blends: pistol aim and sprint, the pistol's chest
@@ -868,6 +870,7 @@ export const GameplayRuntime = forwardRef<
       backWeaponAttachRef.current = null;
       thighHolsterAttachRef.current = null;
       stanceSkeletonRef.current = null;
+      ribRoomRef.current = null;
       return;
     }
 
@@ -923,6 +926,7 @@ export const GameplayRuntime = forwardRef<
       ? createStanceSkeleton(characterModel, characterId)
       : null;
     stanceSkeletonRef.current = stanceSkeleton;
+    ribRoomRef.current = stanceSkeleton && new RibRoom(characterModel);
     gripFingersRef.current = stanceSkeleton && new GripFingers(characterModel, stanceSkeleton.grips);
     classicArmsRef.current = stanceSkeleton && new ClassicArms(characterModel, stanceSkeleton);
     thighHolsterAttachRef.current = stanceSkeleton?.thigh
@@ -2571,6 +2575,7 @@ export const GameplayRuntime = forwardRef<
           (motionPosing && firstPerson ? 1 - RELOAD_GIVES_AT_WALL * playerMotion.parkour.cue.gunUp : 1) *
           // While he aims nothing but a reload moves the sights.
           (isReload(reloadFrame) ? 1 : 1 - controller.getAdsLerp()),
+        !firstPerson && !pistolHeld && isReload(reloadFrame),
       );
     }
     // Aiming puts the sights a few centimetres from the eye: pull the near
@@ -2841,6 +2846,7 @@ export const GameplayRuntime = forwardRef<
         );
       }
       if (!firstPerson) restChestTurn();
+      else ribRoomRef.current?.reset();
       viewChange?.keepChest(stanceSkeleton.chest);
       if (motionPosing) {
         const { parkour } = playerMotion;
@@ -2860,6 +2866,8 @@ export const GameplayRuntime = forwardRef<
         stanceBlend.left,
         keepClipElbows,
         madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance) ? SHOULDERED_ELBOW_OUT : undefined,
+        firstPerson ? null : ribRoomRef.current,
+        reloadFrame.active && reloadFrame.kind !== "stroke",
       );
       if (motionPosing) playerMotion.parkour.keepHands(stanceSkeleton, displayedGun, firstPerson ? playerMotion.eyeSpot : null);
       viewChange?.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta, switchState.active);
