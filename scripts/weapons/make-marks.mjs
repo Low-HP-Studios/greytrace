@@ -40,8 +40,9 @@ const METAL = 0.6;
 const STEP_M = 0.006;
 const STEP_LINE = 0.3;
 
-/** gun-rig.ts folds these away under a mounted optic. */
-const FOLDING_SIGHTS = new Set(["part_sight_rear", "part_sight_front"]);
+/** gun-rig.ts hides these under a mounted optic, and this without one. */
+const IRONS = new Set(["part_sight_rear", "part_sight_front"]);
+const OPTIC_MOUNT = new Set(["part_optic_mount"]);
 
 const ASSETS = new URL("../../public/assets/weapons/", import.meta.url);
 const OUT = new URL("marks/", ASSETS);
@@ -53,6 +54,7 @@ export async function listMarks(guns) {
   const { getMarkName, listOutlines } = await loadModule("/src/game/hud/gun-marks.ts");
   const { getGunLook } = await loadModule("/src/game/weapons/collections/index.ts");
   const { opticUrl } = await loadModule("/src/game/weapons/optics.ts");
+  const { getOpticPlace } = await loadModule("/src/game/weapons/optic-places.ts");
   return Object.entries(guns).flatMap(([id, { model }]) => listOutlines(id).map(({ sight, finish }) => {
     const look = getGunLook(id, finish);
     return {
@@ -62,18 +64,21 @@ export async function listMarks(guns) {
       list: look ? `${id}-${finish}` : "marks",
       model: look?.model ?? model,
       optic: sight === "irons" ? null : opticUrl(sight),
+      /** How far along the rail from the socket it sits, metres. */
+      forward: sight === "irons" ? 0 : getOpticPlace(id, sight)?.forward ?? 0,
       // Its zones are written down for the normal gun only.
       zonesFrom: look && model,
     };
   }));
 }
 
-/** Hash of the model files a gun's mark is drawn from. */
-export async function hashMarkSources({ model, optic }) {
+/** Hash of what a gun's mark is drawn from: the model files, and where the optic sits. */
+export async function hashMarkSources({ model, optic, forward }) {
   const hash = createHash("sha256");
   for (const url of optic ? [model, optic] : [model]) {
     hash.update(await readFile(assetFile(url)));
   }
+  if (forward) hash.update(`${forward}`);
   return hash.digest("hex").slice(0, 16);
 }
 
@@ -301,16 +306,17 @@ async function main() {
   let count = 0;
   let total = 0;
   const rooms = {};
-  for (const { name, gun, list, model, optic, zonesFrom } of await listMarks(guns)) {
+  for (const { name, gun, list, model, optic, forward, zonesFrom } of await listMarks(guns)) {
     if (only && !only.includes(gun)) continue;
     const borrow = zonesFrom && borrowZone((await readModel(zonesFrom, zones)).triangles);
     const { triangles, places } = await readModel(
-      model, zones, undefined, optic ? FOLDING_SIGHTS : undefined, borrow,
+      model, zones, undefined, optic ? IRONS : OPTIC_MOUNT, borrow,
     );
     if (optic) {
       const mount = places.get("socket_optic");
       if (!mount) throw new Error(`${gun}: no socket_optic for its sight`);
-      triangles.push(...(await readModel(optic, zones, mount)).triangles);
+      const place = mount.clone().multiply(new Matrix4().makeTranslation(0, 0, forward));
+      triangles.push(...(await readModel(optic, zones, place)).triangles);
     }
     const { alpha, room } = draw(triangles, rooms[gun]);
     rooms[gun] ??= room;
@@ -319,7 +325,7 @@ async function main() {
     const png = encodePng(alpha);
     total += png.length;
     await writeFile(new URL(`${name}.png`, OUT), png);
-    (lists[list] ??= {})[name] = await hashMarkSources({ model, optic });
+    (lists[list] ??= {})[name] = await hashMarkSources({ model, optic, forward });
     count += 1;
   }
   for (const [list, hashes] of Object.entries(lists)) {
