@@ -97,7 +97,8 @@ def build(head, locks, rng):
     if locks.band:
         band(shape, *locks.band, head.scale)
     shape.done()
-    free_ears(head, shape.point)
+    if not locks.over_ears:
+        free_ears(head, shape.point)
     a, b, c = (shape.point[shape.faces[:, i]] for i in range(3))
     shape.faces = shape.faces[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-9]
     return shape
