@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { hands } from "../input/hands";
+import { leaveStanding, lookByMouse, standOn } from "./pad-look";
 import { stepOnArrow } from "./step-on-arrow";
 
 /** `cardName`: a shorter name, where a tile is too narrow for the whole one. */
@@ -20,7 +20,7 @@ function getGroupProps<T extends Option>({ name, options, current, onPick, onLoo
     role: "radiogroup",
     "aria-label": name,
     onPointerLeave: () => onLook?.(null),
-    onBlur: () => hands.device === "pad" && onLook?.(null),
+    onBlur: leaveStanding,
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) =>
       stepOnArrow(event, options, current, (option) => {
         onLook?.(null);
@@ -43,9 +43,12 @@ function getOptionProps<T extends Option>(option: T, { current, onPick, onLook }
       onLook?.(null);
       onPick(option);
     },
-    onPointerEnter: () => onLook?.(option),
+    onPointerEnter: () => {
+      lookByMouse();
+      onLook?.(option);
+    },
     // The arrow keys pick at once; a controller only looks until it presses.
-    onFocus: () => hands.device === "pad" && onLook?.(option),
+    onFocus: () => standOn({ show: () => onLook?.(option), end: () => onLook?.(null) }),
   };
 }
 

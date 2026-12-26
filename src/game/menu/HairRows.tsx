@@ -28,16 +28,30 @@ export function HairRows({ suit, hiddenBy, getStyle, onLook, onPick, onHair }: {
 }) {
   const on = useRef({ mouse: false, keys: false });
   const timer = useRef(0);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const rows = useRef<HTMLDivElement>(null);
   const change = (part: Partial<{ mouse: boolean; keys: boolean }>) => {
     Object.assign(on.current, part);
     window.clearTimeout(timer.current);
     if (on.current.mouse || on.current.keys) timer.current = window.setTimeout(() => onHair(true), DWELL_MS);
     else onHair(false);
   };
+  const latest = useRef(change);
+  useEffect(() => {
+    latest.current = change;
+  });
+  useEffect(() => {
+    // Whoever takes the mouse leaves the focus of the controller behind. A key says so by itself.
+    const stop = hands.onDevice(() =>
+      latest.current({ keys: hands.device === "pad" && rows.current !== null && rows.current.contains(document.activeElement) }));
+    return () => {
+      stop();
+      window.clearTimeout(timer.current);
+    };
+  }, []);
   const bald = suit.hair === "none";
   return (
     <div
+      ref={rows}
       className="gt-hair-rows"
       onPointerEnter={() => change({ mouse: true })}
       onPointerLeave={() => change({ mouse: false })}
