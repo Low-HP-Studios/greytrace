@@ -114,6 +114,7 @@
   outline-offset: 2px;
 }
 
+.app-shell[data-device="pad"] .gt-settings .switch-shell input:focus + .switch-track,
 .app-shell[data-device="pad"] .gt-settings .range-field input[type="range"]:focus {
   outline: 0;
 }

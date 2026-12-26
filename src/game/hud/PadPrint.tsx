@@ -45,12 +45,14 @@ const Trigger = ({ right = false, word }: { right?: boolean; word: string }) => 
   </>
 );
 
-/** Without a word: trigger and bumper of one side above each other, this one full. */
-const Shoulder = ({ right = false, upper }: { right?: boolean; upper: boolean }) => (
-  <g transform={right ? "matrix(-1 0 0 1 27 0)" : undefined}>
-    <path className={upper ? "full" : "faint"} d="M5 12.5c0-6 3-10 9-10h5.5a2 2 0 0 1 2 2v8z" />
-    <path className={upper ? "faint" : "full"} d="M4 21.5v-2.2C4 17.4 5.2 16.5 7 16.5h14a2 2 0 0 1 2 2v3z" />
-  </g>
+/** Without a word: the triggers and bumpers of both sides as they lie, this one full. */
+const Shoulder = ({ on }: { on: "l1" | "r1" | "l2" | "r2" }) => (
+  <>
+    <path className={on === "l2" ? "full" : "faint"} d="M3 11.5C3 5.5 5.5 2 10.5 2H13v9.5z" />
+    <path className={on === "l1" ? "full" : "faint"} d="M1.5 22v-3c0-2.5 1.5-4 4-4H13v7z" />
+    <path className={on === "r2" ? "full" : "faint"} d="M27 11.5C27 5.5 24.5 2 19.5 2H17v9.5z" />
+    <path className={on === "r1" ? "full" : "faint"} d="M28.5 22v-3c0-2.5-1.5-4-4-4H17v7z" />
+  </>
 );
 
 const ARMS = { up: "M9 3h6v6l-3 3-3-3z", right: "M21 9v6h-6l-3-3 3-3z", down: "M15 21H9v-6l3-3 3 3z", left: "M3 15V9h6l3 3-3 3z" };
@@ -122,10 +124,10 @@ const DRAWINGS: Record<PadPictures, Record<PadPicture, Drawing>> = {
     east: [24, <Dots on="east" />],
     west: [24, <Dots on="west" />],
     north: [24, <Dots on="north" />],
-    l1: [27, <Shoulder upper={false} />],
-    r1: [27, <Shoulder upper={false} right />],
-    l2: [27, <Shoulder upper />],
-    r2: [27, <Shoulder upper right />],
+    l1: [30, <Shoulder on="l1" />],
+    r1: [30, <Shoulder on="r1" />],
+    l2: [30, <Shoulder on="l2" />],
+    r2: [30, <Shoulder on="r2" />],
     view: [24, VIEW],
     menu: [24, MENU],
   },
