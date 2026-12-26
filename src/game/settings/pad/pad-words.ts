@@ -10,7 +10,7 @@ export function controllerName(id: string): string {
 
 type Words = Readonly<Record<PadButton, string>>;
 
-const CROSS = { up: "Cross pad up", down: "Cross pad down", left: "Cross pad left", right: "Cross pad right" };
+const CROSS = { up: "D-pad up", down: "D-pad down", left: "D-pad left", right: "D-pad right" };
 const STICKS = { l3: "Press left stick", r3: "Press right stick" };
 
 const WORDS: Readonly<Record<PadPictures, Words>> = {

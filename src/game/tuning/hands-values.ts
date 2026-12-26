@@ -1,5 +1,7 @@
 import { AIM_HELP } from "../../sim/aim/aim-help";
+import { handSettings } from "../input/hand-settings";
 import { PAD } from "../input/pad/pad-numbers";
+import { DEFAULT_PAD_SETTINGS } from "../input/pad/pad-settings";
 import { TOUCH_GROUPS, TOUCH_SOURCES } from "./touch-values";
 import type { TunedValue, TuningTab } from "./values";
 
@@ -29,6 +31,17 @@ const PERCENT = { unit: "%", step: 1 } as const;
 const DEGREES = { unit: "°", step: 1 } as const;
 const MILLISECONDS = { unit: "ms", step: 1 } as const;
 
+/** What he plays with that is not a start value: the Controller tab holds it, and here it can be read off for the code. */
+function tellOwnSettings(): string {
+  const { pad } = handSettings;
+  const own = (Object.keys(DEFAULT_PAD_SETTINGS) as (keyof typeof DEFAULT_PAD_SETTINGS)[])
+    .filter((key) => typeof pad[key] !== "object" && pad[key] !== DEFAULT_PAD_SETTINGS[key])
+    .map((key) => `${key}: ${JSON.stringify(pad[key])}, not ${JSON.stringify(DEFAULT_PAD_SETTINGS[key])}`);
+  return own.length === 0
+    ? "all of the Controller tab as it starts"
+    : `${own.join("; ")} (start values: DEFAULT_PAD_SETTINGS in src/game/input/pad/pad-settings.ts)`;
+}
+
 export const HANDS_TAB: TuningTab = {
   id: "hands",
   name: "Hands",
@@ -38,6 +51,7 @@ export const HANDS_TAB: TuningTab = {
     {
       id: "pad-look",
       name: "Controller: looking",
+      live: tellOwnSettings,
       values: [
         pad("lookOuter", 100, { ...PERCENT, name: "Full turn before the rim", hint: "The last bit of the right stick that already counts as full.", min: 0, max: 20 }),
         pad("curveFine", 1, { name: "Curve: Fine", hint: "Higher: slower near the middle of the stick.", unit: "", step: 0.05, min: 1, max: 4 }),
