@@ -120,7 +120,7 @@ export function dayTallyOf(days: CareerData["days"], day: string): DayTally {
  * Raise a number when aim assist changes so much that the scores before it are
  * not fair any more. The mouse has none, so its scores never notice.
  */
-const DEVICE_RULES: Record<OtherDevice, number> = { pad: 1, touch: 1 };
+const DEVICE_RULES: Record<OtherDevice, number> = { pad: 2, touch: 2 };
 
 export function rulesFor(id: ChallengeId, device: Device): number {
   const { rules } = getChallenge(id);

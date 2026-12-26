@@ -71,7 +71,7 @@ test("careers: a score with aim assist stands under rules of its own, with the s
   store.addRun(run(700, { help: "off" }));
   const { data } = new CareerStore(storage, noon, CAREER_PLACES.pad).get();
   const record = getRecord(data, "strafers", "pad");
-  assert.equal(record.rules, getChallenge("strafers").rules * 1000 + 1);
+  assert.equal(record.rules, getChallenge("strafers").rules * 1000 + 2);
   assert.deepEqual([countRuns(record), record.guns.forge.best.help], [2, "standard"]);
   // Put into the wrong place, it is no score there.
   assert.equal(getRecord(data, "strafers"), null);
