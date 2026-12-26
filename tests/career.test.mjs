@@ -5,7 +5,7 @@ import { loadModule } from "../scripts/load-module.mjs";
 const { CAREER_BROKEN_KEY, CAREER_KEY, bestOf, countRuns, dayOf, emptyCareer, getRecord, readCareer, shiftDay } =
   await loadModule("/src/game/career/career-data.ts");
 const { CareerStore } = await loadModule("/src/game/career/career-store.ts");
-const { dayChart, favouriteKind, gunRows, kindNumbers, playTime, usualScore, weekTrend } =
+const { askToReplace, dayChart, favouriteKind, gunRows, kindNumbers, playTime, usualScore, weekTrend } =
   await loadModule("/src/game/career/career-numbers.ts");
 const { getChallenge } = await loadModule("/src/game/challenges/challenges.ts");
 
@@ -64,6 +64,29 @@ describe("career numbers in the browser", () => {
     }
     assert.deepEqual(storage.read().guns.forge.moving.slice(0, 2), [10, 5]);
     assert.deepEqual(storage.read().guns.pike.moving.slice(0, 2), [5, 5]);
+  });
+
+  test("what the other tab wrote or deleted is on the page and in a file, with the shots not saved yet", () => {
+    const storage = createStorage();
+    const one = new CareerStore(storage, noon);
+    const two = new CareerStore(storage, noon);
+    let told = 0;
+    two.subscribe(() => (told += 1));
+    one.addShot("forge", "moving", HIT);
+    one.save();
+    two.addShot("forge", "moving", MISS);
+    two.readAgain();
+    assert.equal(told, 1);
+    assert.equal(two.get().problem, null);
+    assert.deepEqual(two.get().data.guns.forge.moving.slice(0, 2), [2, 1]);
+    assert.deepEqual(JSON.parse(two.exportText()).guns.forge.moving.slice(0, 2), [2, 1]);
+    assert.equal(storage.read().guns.forge.moving[0], 1, "reading writes nothing");
+    two.save();
+    two.readAgain();
+    assert.equal(storage.read().guns.forge.moving[0], 2, "no shot twice");
+    one.startOver();
+    two.readAgain();
+    assert.deepEqual(two.get().data.guns, {});
   });
 
   test("no room: the numbers wait and come with a later save", () => {
@@ -291,6 +314,13 @@ describe("what the page may say", () => {
     assert.equal(usualScore({ last: [900, 10, 20, 30, 40] }), 30);
     assert.equal(usualScore({ last: [900, 900, 900, 10, 20, 31, 40] }), 31);
     assert.equal(usualScore({ last: [10, 20, 31, 40] }), 26);
+  });
+
+  test("the question before a file is loaded is a sentence for any time played", () => {
+    const asked = (seconds) => askToReplace({ ...emptyCareer(TODAY), seconds });
+    assert.equal(asked(0), "Replace your numbers here with those in the file?");
+    assert.equal(asked(30), "Replace your numbers here with those in the file, from under a minute of play?");
+    assert.equal(asked(7500), "Replace your numbers here with those in the file, from 2 h 5 min of play?");
   });
 
   test("small words", () => {

@@ -24,6 +24,12 @@
   white-space: nowrap;
 }
 
+/* Over the panel of the count (17% from the top, run-hud.css); under it the message would stand at the crosshair. */
+.pg-hud__toast--count {
+  top: auto;
+  bottom: calc(83% + 8px);
+}
+
 /* At the top: the areas' signs stand on the ground and end up in the lower corner. */
 .pg-hud__help {
   position: absolute;

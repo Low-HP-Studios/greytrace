@@ -16,10 +16,10 @@ export function setCountingBlock(isTuned: () => boolean) {
   tuned = isTuned;
 }
 
-/** A sentence for the result card; null: they count. */
+/** The reason, for "Not saved: ..." on the result card and for the Career page; null: they count. */
 export function whyNotCounted(): string | null {
-  if (tuned()) return "Not saved: the tuning menu has changed numbers.";
-  if (TARGET_RULES.health !== NORMAL_HEALTH) return "Not saved: the targets have another health.";
-  if (HITBOX_DEBUG_ENABLED) return "Not saved: the hitboxes are shown.";
+  if (tuned()) return "the tuning menu has changed numbers";
+  if (TARGET_RULES.health !== NORMAL_HEALTH) return "the targets have different health";
+  if (HITBOX_DEBUG_ENABLED) return "the hitboxes are shown";
   return null;
 }
