@@ -1,3 +1,4 @@
+import type { SkinKillSoundId } from "../../audio/kill-sounds";
 import type { WeaponId } from "../catalog";
 import { COLLECTION_FINISHES, type FinishId, WEAPON_FINISHES, type WeaponFinish } from "../finishes/catalog";
 import type { Plan, PlanNeed } from "../reloads/plan";
@@ -87,6 +88,8 @@ export type GunLook = {
   model: string;
   /** Folder of its sounds; null: the gun's own. */
   sounds: string | null;
+  /** What its kills sound like, in place of the kill sound the player chose; without it that one is heard. */
+  killSound?: SkinKillSoundId;
   light: LookLight;
   /** After an empty magazine the line fills when the slide runs home, not when the magazine is in. */
   fillsWithSlide?: boolean;

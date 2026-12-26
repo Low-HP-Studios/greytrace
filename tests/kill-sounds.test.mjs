@@ -4,10 +4,11 @@ import { beforeEach, describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const {
-  DEFAULT_KILL_SOUND, KILL_SOUNDS, KILL_SPACING_MS, KillRun, KillSoundBank, KillVoice, RUN_GAP_MS, RUN_STEPS, killSoundUrls,
+  DEFAULT_KILL_SOUND, KILL_SOUNDS, KILL_SPACING_MS, KillSoundBank, KillSpacing, KillVoice, chooseKillSound, killSoundUrls,
   readKillSound,
 } = await loadModule("/src/game/audio/kill-sounds.ts");
 const { parsePersistedSettings, readSettingsProfile } = await loadModule("/src/game/settings/settings-storage.ts");
+const { COLLECTIONS } = await loadModule("/src/game/weapons/collections/index.ts");
 const { MenuSounds } = await loadModule("/src/game/audio/menu-sounds.ts");
 
 /** An audio context that writes down when each sound starts, stops and fades. */
@@ -31,7 +32,6 @@ function fakeContext() {
     }),
     createBufferSource() {
       const sound = {
-        playbackRate: { value: 1 },
         connect(gain) { this.gain = gain; return gain; },
         start(at) { this.at = at; sounds.push(this); },
         stop(at) { this.until = at; },
@@ -46,11 +46,28 @@ describe("which kill sound", () => {
   test("old saves, unknown names and odd values get the default, a known name stays", () => {
     const read = (settings) => parsePersistedSettings({ settings }).settings;
     assert.equal(read({ fov: 60 }).killSound, DEFAULT_KILL_SOUND);
-    assert.equal(read({ fov: 60 }).killRise, true);
+    assert.equal(read({ fov: 60 }).skinKillSounds, true);
     for (const odd of ["trumpet", "", 3, null, {}]) assert.equal(readKillSound(odd), DEFAULT_KILL_SOUND);
     for (const { id } of KILL_SOUNDS) assert.equal(read({ killSound: id }).killSound, id);
-    assert.equal(read({ killRise: false }).killRise, false);
+    assert.equal(read({ skinKillSounds: false }).skinKillSounds, false);
     assert.equal(readSettingsProfile(JSON.stringify({ settings: { killSound: "off" } })).settings.killSound, "off");
+  });
+
+  test("a save with the setting for rising kills loads as if it had none", () => {
+    for (const killRise of [true, false]) {
+      const { settings } = parsePersistedSettings({ settings: { killSound: "steel", killRise } });
+      assert.deepEqual([settings.killSound, settings.skinKillSounds, "killRise" in settings], ["steel", true, false]);
+    }
+  });
+
+  test("a skin with a sound of its own is heard over the chosen one, unless that is off or the skins may not", () => {
+    for (const { id } of KILL_SOUNDS) {
+      assert.equal(chooseKillSound(id, "squash", true), id === "off" ? "off" : "squash");
+      assert.equal(chooseKillSound(id, "squash", false), id);
+      assert.equal(chooseKillSound(id, null, true), id);
+    }
+    assert.equal(readKillSound("squash"), DEFAULT_KILL_SOUND, "not a choice of its own");
+    assert.ok(Object.values(COLLECTIONS.strake).every((look) => look.killSound === "squash"));
   });
 
   test("an old save keeps its volume for hits and kills on both", () => {
@@ -61,7 +78,8 @@ describe("which kill sound", () => {
   });
 
   test("every sound with files has all of them, small ones, and there is no file too many", () => {
-    const wanted = KILL_SOUNDS.flatMap(({ id }) => [...killSoundUrls(id, false), ...killSoundUrls(id, true)]);
+    const skins = new Set(Object.values(COLLECTIONS).flatMap((looks) => Object.values(looks).map((look) => look.killSound ?? "off")));
+    const wanted = [...KILL_SOUNDS.map(({ id }) => id).filter((id) => id !== "off"), ...skins].flatMap((id) => [...killSoundUrls(id, false), ...killSoundUrls(id, true)]);
     for (const url of wanted) {
       assert.ok(existsSync(`public${url}`), url);
       assert.ok(statSync(`public${url}`).size < 20_000, `${url} is large`);
@@ -72,40 +90,24 @@ describe("which kill sound", () => {
 });
 
 describe("kills in a row", () => {
-  let run;
-  beforeEach(() => { run = new KillRun(); });
+  let spacing;
+  beforeEach(() => { spacing = new KillSpacing(); });
 
-  test("each quick kill is a step higher, the top step stays, and a wait ends it", () => {
-    const steps = [];
-    for (let i = 0; i < 7; i += 1) {
-      assert.equal(run.next(i * 900), 0, "never late");
-      steps.push(run.step);
-    }
-    assert.deepEqual(steps, [0, 1, 2, 3, 3, 3, 3]);
-    run.next(6 * 900 + RUN_GAP_MS);
-    assert.equal(run.step, RUN_STEPS.length - 1, "just in time");
-    run.next(6 * 900 + 2 * RUN_GAP_MS + 1);
-    assert.equal(run.step, 0, "too late");
-  });
-
-  test("the steps lie on a scale without half tones next to each other, within a fifth", () => {
-    assert.equal(RUN_STEPS[0], 0);
-    for (let i = 1; i < RUN_STEPS.length; i += 1) assert.ok(RUN_STEPS[i] - RUN_STEPS[i - 1] >= 2);
-    assert.ok(RUN_STEPS.at(-1) <= 7);
+  test("kills with a little time between them are heard at once", () => {
+    for (let i = 0; i < 7; i += 1) assert.equal(spacing.next(i * 100), 0);
   });
 
   test("two of one shot are heard one after the other, and of a crowd only three", () => {
-    assert.deepEqual([0, 0, 0, 0, 0].map((at) => run.next(at)), [0, KILL_SPACING_MS, 2 * KILL_SPACING_MS, null, null]);
+    assert.deepEqual([0, 0, 0, 0, 0].map((at) => spacing.next(at)), [0, KILL_SPACING_MS, 2 * KILL_SPACING_MS, null, null]);
     // Soon after that a kill is heard at once again.
-    assert.equal(run.next(300), 0);
+    assert.equal(spacing.next(300), 0);
   });
 
-  test("the way back to the menu ends the run", () => {
-    run.next(1000);
-    run.next(1100);
-    run.reset();
-    assert.equal(run.next(1120), 0);
-    assert.equal(run.step, 0);
+  test("the way back to the menu starts over", () => {
+    spacing.next(1000);
+    spacing.next(1100);
+    spacing.reset();
+    assert.equal(spacing.next(1120), 0);
   });
 });
 
@@ -113,7 +115,7 @@ describe("the voice", () => {
   test("the newest kill takes over, so a run is no louder than one", () => {
     const { context, sounds } = fakeContext();
     const voice = new KillVoice();
-    for (let i = 0; i < 3; i += 1) voice.play(context, {}, {}, 10 + i * 0.1, i);
+    for (let i = 0; i < 3; i += 1) voice.play(context, {}, {}, 10 + i * 0.1);
     assert.deepEqual(sounds.map(({ at }) => at), [10, 10.1, 10.2]);
     for (let i = 0; i < 2; i += 1) {
       assert.deepEqual(sounds[i].gain.gain.ramps[0], [1, sounds[i + 1].at]);
@@ -121,15 +123,15 @@ describe("the voice", () => {
       assert.ok(sounds[i].until < sounds[i + 1].at + 0.1);
     }
     assert.equal(sounds[2].until, undefined, "the last one rings out");
-    assert.ok(Math.abs(sounds[2].playbackRate.value - 2 ** (RUN_STEPS[2] / 12)) < 1e-9);
+    assert.ok(sounds.every((sound) => sound.playbackRate === undefined), "all at the same pitch");
   });
 
   test("a sound that has ended is let go, and the next one leaves it alone", () => {
     const { context, sounds } = fakeContext();
     const voice = new KillVoice();
-    voice.play(context, {}, {}, 10, 0);
+    voice.play(context, {}, {}, 10);
     sounds[0].onended();
-    voice.play(context, {}, {}, 12, 0);
+    voice.play(context, {}, {}, 12);
     assert.equal(sounds[0].until, undefined);
   });
 
@@ -154,6 +156,11 @@ describe("the voice", () => {
       }
       assert.equal(await bank.load(context, "glass"), false);
       assert.match(bank.pick("glass", true), /glass_\d/);
+      // Without its own head files a skin's head kill is the chosen sound's, never the skin's plain kill.
+      assert.match(bank.pick("glass", true, "mallet"), /mallet_head_\d/);
+      assert.match(bank.pick("glass", false, "mallet"), /glass_\d/);
+      assert.match(bank.pick("squash", true, "mallet"), /mallet_head_\d/);
+      assert.equal(bank.pick("squash", true, "classic"), null, "Classic is made in the browser");
     } finally {
       globalThis.fetch = known;
     }
@@ -165,7 +172,7 @@ test("a sound tried out in the settings goes past the volume of the buttons and 
   const menu = new MenuSounds(() => context);
   menu.setVolumes(0.5, 0);
   const outputs = [];
-  const start = (ctx, output) => { outputs.push(output); new KillVoice().play(ctx, output, {}, ctx.currentTime, 0); };
+  const start = (ctx, output) => { outputs.push(output); new KillVoice().play(ctx, output, {}, ctx.currentTime); };
   menu.preview(0.8, start);
   menu.preview(0.8, start);
   assert.equal(sounds.length, 2);

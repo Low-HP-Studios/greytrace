@@ -15,10 +15,14 @@ const KB = 1024;
 const SLEEVE_ENDS = 0.02;
 /** A neck cloth and a hood lie on the shoulders, so they also follow what is under them. */
 const REACHES_SHOULDERS = { marram: 0.072, squall: 0.064 };
-/** Metres from the body. The ear defenders stand off the head, and a loose hem hangs free between the legs. */
+/**
+ * Metres from the dressed body the game has. The outfits are laid round the form under its clothes, where the script
+ * itself keeps the limits; here the T-shirt and the shorts are in between, so a little more is allowed. The ear
+ * defenders stand off the head, and between the legs the loose shorts hang lower than any trousers.
+ */
 const mostOff = (mesh, outfit, height, hips) => {
   if (mesh === "hat") return REACHES_SHOULDERS[outfit] ?? (outfit === "marshal" ? 0.075 : 0.032);
-  return outfit in REACHES_SHOULDERS && height < hips - 0.05 ? 0.082 : 0.062;
+  return height < hips - 0.05 ? 0.1 : 0.07;
 };
 /** Zones the suit shader knows, see scripts/blender/README.md. */
 const LAST_ZONE = 7;

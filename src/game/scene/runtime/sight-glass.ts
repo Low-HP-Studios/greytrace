@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { getWeapon, type WeaponId } from "../../weapons/catalog";
 import { OPTICS, zoomStepShare, type OpticId, type Reticle } from "../../weapons/optics";
+import { getSightView } from "../../weapons/sight-choice";
 import type { FirstPersonBody } from "./fp-body";
 import { sightLook } from "./sight-look";
 import { viewModelScale } from "./view-model";
@@ -243,6 +244,7 @@ function drawMesh(geometry: THREE.BufferGeometry, material: THREE.Material, orde
 /** The glass of one gun's optic. */
 export type SightGlass = {
   weaponId: WeaponId;
+  optic: OpticId;
   scope: boolean;
   /** The glass of the model, for the hip and for others to see. */
   plain: THREE.Mesh;
@@ -292,6 +294,7 @@ export function addSightGlass(
   const distance = Math.max(0.01, middle.z - eye.z);
   return {
     weaponId,
+    optic: id,
     scope,
     plain,
     window,
@@ -355,7 +358,7 @@ export class SightWindow {
     const { uniforms } = glass.window.material;
     uniforms.uGlassPixels.value = 0.5 * picture.value.y * this.onScreen(glass.tangent);
     if (!glass.zoomLights) return;
-    const share = zoomStepShare(sightZoom, getWeapon(glass.weaponId).adsZoom);
+    const share = zoomStepShare(sightZoom, getSightView(getWeapon(glass.weaponId), glass.optic).adsZoom);
     uniforms.uLights.value = share > 0.5 ? 2 : 1;
     if (glass.lever) glass.lever.rotation.z = LEVER_LEAN * (2 * share - 1);
   }
@@ -373,7 +376,8 @@ export class SightWindow {
   /** What an angle from the sight line measures on the screen with the sight all the way up. */
   private onScreen(tangent: number): number {
     if (!this.glass) return 0;
-    return tangent / Math.tan(THREE.MathUtils.degToRad(getWeapon(this.glass.weaponId).adsGunFov / 2));
+    const { adsGunFov } = getSightView(getWeapon(this.glass.weaponId), this.glass.optic);
+    return tangent / Math.tan(THREE.MathUtils.degToRad(adsGunFov / 2));
   }
 
   /** Cuts `gun`, and makes the one before it whole again if that was another. */

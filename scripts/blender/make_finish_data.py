@@ -65,6 +65,8 @@ ROLE_ZONE = {
 PART_ZONE = {
     "part_mag": {"barrel": "mag", "action": "mag"},
     "part_cylinder": {"shell": "action", "barrel": "action"},
+    # Under every optic the same dark steel: the rack has one picture of it.
+    "part_optic_mount": {"rail": "factory", "action": "factory"},
 }
 # Posts that carry a sight are part of the sight picture and keep the factory colour too.
 # Boxes in the generator's own (x, u, v) mm: half width, rear, front, bottom, top.

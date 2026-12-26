@@ -528,8 +528,8 @@ function probeNearPlane(state: FirstPersonBodyDebug) {
  * camera-held gun half a metre out; the shoulders must come along); vertical
  * follow is limited so the feet stay on the ground. Call after the mixer and
  * the torso adjustments, before the arms are solved onto the gun.
- * `eyeSoft`: how far the camera is off while it glides over a step. The body
- * goes all of that way with it, or the arms could not reach the gun.
+ * `eyeSoft`: how far the body goes with the eye over stairs, where the eye has a
+ * ramp (`Footing.eye`): all of it, or the arms could not reach the gun.
  * `upright`: the clips pose the body, not our own motion.
  */
 export function placeFirstPersonBody(

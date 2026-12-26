@@ -39,6 +39,8 @@ const ON_BELT: FingerBends = {
 const BELT = "part_belt";
 /** The last rounds of the belt: laid into the tray, or lifted out of it. */
 const END = "part_belt_end";
+/** An optic rides on the rear end of the cover: the hand lifts and shuts it further ahead. */
+const AHEAD_OF_THE_OPTIC: Vec3 = [0, 0, 0.04];
 const LIFTED: Vec3 = [0, 0, -105];
 const HANGING: Vec3 = [0, 0, -150];
 
@@ -141,8 +143,8 @@ function inspect({ ms }: PlanNeed): Plan {
 export const grinder: GunReload = {
   stations: {
     // Finger tips under the cover's left edge, the palm up: from the fore grip it is one short way.
-    lift: { node: "part_cover", at: [0.032, 0.135, 0.05], palm: { fingers: [-0.75, 0.2, 0.6], palm: [-0.2, 0.9, -0.2] }, fingers: LIFTING },
-    slam: { node: "part_cover", at: [0.006, 0.165, 0.06], palm: { fingers: [-0.75, 0.1, 0.65], palm: [0, -1, 0.1] }, fingers: "flat" },
+    lift: { node: "part_cover", at: [0.032, 0.135, 0.05], palm: { fingers: [-0.75, 0.2, 0.6], palm: [-0.2, 0.9, -0.2] }, fingers: LIFTING, withOptic: AHEAD_OF_THE_OPTIC },
+    slam: { node: "part_cover", at: [0.006, 0.165, 0.06], palm: { fingers: [-0.75, 0.1, 0.65], palm: [0, -1, 0.1] }, fingers: "flat", withOptic: AHEAD_OF_THE_OPTIC },
     // Not called "mag": the gun would be held where the arm reaches it at its lowest in every pose.
     box: { node: MAG, at: [0.044, -0.01, 0.112], turns: true, palm: { fingers: [-0.25, -0.35, 0.9], palm: [-0.93, 0.3, -0.15] }, fingers: ROUND_BOX },
     tray: { node: END, at: [0.032, 0.138, 0.092], palm: { fingers: [-0.3, 0.45, 0.85], palm: [-0.95, -0.1, -0.2] }, fingers: ON_BELT },

@@ -15,7 +15,9 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `build_fab_body.py` | 1–9 (Fab) | Runs clean_rig → prep_base → bake_atlas → skin_groups → add_base_clothes (with `--clothes m\|f`) → make_lod1 → export_glb for a Fab body in one command. |
 | `rename_bones.py` | 3 | Renames an armature's bones to the Mixamo-compatible names the game uses (`Hips`, `Spine`, `LeftArm`, ...). Vertex groups on skinned meshes follow automatically. |
 | `skin_groups.py` | body only | Splits the body into `skin_head`, `skin_torso`, `skin_arms`, `skin_hands`, `skin_legs`, `skin_feet` by bone weights. The six materials share one texture set. |
-| `add_base_clothes.py` | body only | Adds the always-on base clothes inside the body mesh: cuts hem lines, turns the skin inside them into a T-shirt (`cloth_base_top`) and knee-length shorts (`cloth_base_bottom`), pushed off the body and closed at the hems. Run after `skin_groups.py`, before `make_lod1.py`. |
+| `add_base_clothes.py` | body only | Step one of the base clothes, run by `build_fab_body.py`: cuts hem lines and turns the skin inside them into `cloth_base_top` and `cloth_base_bottom`. What it makes is only the form now; the clothes the game shows are `make_base_clothes.py`'s. |
+| `slim_arms.py` | body only | Gives a finished body slimmer arms, even from the shoulder to the wrist, and writes `<name>_slim.blend`. Exports nothing. Terminal only. See "Slim arms". |
+| `make_base_clothes.py` | body only | Makes the T-shirt and shorts of the two bodies (cut, hung in Blender's cloth simulation, laid into a light mesh with one normal picture) and exports the game's bodies with their far meshes. Terminal only. See "T-shirt and shorts". |
 | `make_lod1.py` | 8 | Duplicates a piece as `<name>_LOD1` and decimates it to 30% of its LOD0 budget. |
 | `export_glb.py` | 9 | Checks a body or clothing piece against the specs (naming, bones, transforms, weights, triangles, textures, height) and exports `<name>.glb`, an optional `<name>_lod1.glb` (material names only: the game reuses LOD0's textured materials by name), and `<name>.report.json`. |
 | `export_body_lods.py` | 9 | Exports only the far meshes of a finished body (`<name>_lod1.glb` at 4,275 triangles, `<name>_lod2.glb` at 2,000) with `make_lod1.py` and `export_glb.py`, without saving the `.blend` or rebuilding the full GLB. The game shows them on targets and bots that are small on screen (`src/game/scene/runtime/character-mesh-lod.ts`). Terminal only. |
@@ -81,16 +83,17 @@ Notes:
 - Gear meshes (helmet, vest, belt ...) can go through `clean_rig.py --keep` into
   clothing pieces the same way.
 
-### Base clothes
+### Base clothes (the form)
 
-A body is never shown naked: `--clothes m|f` runs `add_base_clothes.py`, which makes a
+What this makes is no longer what the game shows: `make_base_clothes.py` takes it as the form to hang real
+clothes on. A body is never shown naked: `--clothes m|f` runs `add_base_clothes.py`, which makes a
 dark crew-neck T-shirt and knee-length shorts out of the body's own surface, in the
 same mesh. The skin under the clothes is removed, so nothing can poke through in any
 pose, and the cloth keeps the body's weights. The exported GLB then has the materials
 `skin_head`, `skin_arms`, `skin_hands`, `skin_legs`, `skin_feet` (no `skin_torso`: it
 is fully covered), `cloth_base_top` and `cloth_base_bottom`: three texture sources.
 The cloth materials are flat colours plus one shared 128 px tiling knit normal map
-(`KHR_texture_transform`). Proper clothing pieces will later go over or replace this.
+(`KHR_texture_transform`).
 
 Cut positions (collar, sleeve and leg length, shirt hem), how far the cloth stands
 off the skin, smoothing and colours are per-sex numbers in `PRESETS` at the top of
@@ -99,6 +102,58 @@ the script. It refuses to run twice on one mesh; rebuild the body to change them
 ```bash
 blender gt_m_body.blend --background --python scripts/blender/add_base_clothes.py -- --object gt_m_body --sex m --save
 ```
+
+### Slim arms
+
+The two bodies came with the arms and shoulders of a bodybuilder, and the owner did not want that (26 December
+2026). `slim_arms.py` takes shoulder cap, biceps, triceps and the thick of the forearm in. **The game's bodies
+come from its files, `gt_m_body_slim.blend` and `gt_f_body_swat_slim.blend`**; the ones without `_slim` are
+only what it starts from, and it never saves over them.
+
+```bash
+blender --background --factory-startup --python scripts/blender/slim_arms.py
+```
+
+`ARMS` in the script says how far the skin may be from the bone, in four directions and at ten places of the
+arm; `CAP` is how much the shoulder's cap goes in on top. Points only move, so bones, weights, pictures and
+the order of the points stay, and nothing moves from the glove's cuff to the fingertips. Girth in cm, before
+and after: upper arm under the sleeve 33.5 to 26.5 (female 30.2 to 24.0), elbow 26.8 to 24.0 (24.4 to 21.8), thick
+of the forearm 29.0 to 24.7 (24.7 to 21.6), wrist as it was.
+
+Run after it, in this order: `make_base_clothes.py`, `node scripts/characters/measure-hitboxes.mjs`,
+`make_outfits.py`, `make_hair.py` (the neck cloths and hoods lie on the shoulders, and hair makes room for
+them), `make_grips.py -- --keep` (the hands are the same, so the holds stay), then `pnpm test`.
+
+### T-shirt and shorts
+
+The first clothes were the body's own skin pushed outward, and looked like it: "a layer above the character"
+(the owner, 26 December 2026). `make_base_clothes.py` makes real ones and puts them in the body's mesh in place
+of the old, with the same two materials, so there is no draw call more.
+
+```bash
+blender --background --factory-startup --python scripts/blender/make_base_clothes.py
+blender --background --factory-startup --python scripts/blender/make_base_clothes.py -- --body f
+```
+
+1. The form (`base_clothes/form.py`): the `_slim` body. On the women's body `calm_chest` first gives the chest one
+   soft, covered front, and `straighten_back` fills up the small of the back. It is saved as `<name>_form.blend`;
+   the outfits are laid round it, so they have the same modest front.
+2. The cut (`cut.py`): how the shirt hangs from shoulders, blades and chest to a straight hem, and tubes for the
+   legs, with the arms 27 degrees lower than at rest, so that the armpits have the folds of hanging arms.
+3. The drape (`drape.py`): a fine sheet falls in Blender's cloth simulation and gets its folds.
+4. The light mesh (4,736 triangles for both pieces): the folds, seams, stitches and the ribbed neckband go into
+   one 1024 px normal picture (WebP), hems and openings get a turned-in edge, and the weights come from the form.
+
+All measures are in `base_clothes/specs.py` (room at chest and waist, sleeve length, flare, colors, frames). The
+result is the same bytes every time. `cloth_base_top` and `cloth_base_bottom` are the names the game goes by.
+
+**What can be hit does not grow with loose clothes.** The hitboxes of the two bodies are fixed numbers in
+`src/game/hitbox-fits.json`, measured by `node scripts/characters/measure-hitboxes.mjs` on `forms/<mesh>.glb`, the
+form before the chest is calmed. Run it only when a body itself changes, not for clothes.
+
+After it: `make_outfits.py` (when the form changed), then `pnpm test`. In the game look at both bodies from behind
+with a gun on the back (`backRoom` in `src/game/characters.ts` is the room over this T-shirt, `outfitBackRoom` what
+her outfits need on top of their own), in a slide, and looking down in first person.
 
 ## Outfits
 
@@ -115,8 +170,9 @@ blender --background --factory-startup --python scripts/blender/make_outfits.py 
 ```
 
 All of it takes about ten seconds. The bodies come from
-`D:/claude/greytrace-assets/blender/bodies/` (`--bodies` for another place) and are only read.
-**Run it again when a body mesh, its weights or its height change**, then `pnpm test outfits`,
+`D:/claude/greytrace-assets/blender/bodies/` (`--bodies` for another place) and are only read: the
+`_form` files of `make_base_clothes.py`.
+**Run it again when a body mesh, its weights or its height change**, then `make_hair.py` and `pnpm test outfits`,
 which holds the files to the limits below.
 
 What the outfits are (widths, lengths, pockets, colours of the parts) is data in
@@ -455,7 +511,7 @@ Parts (each is its own object with its origin on the pivot or travel start):
 - For the reloads and the inspect: `part_mag_rounds` (the rounds seen in the top of a magazine, on `part_mag`),
   `part_round` (the live round on the face of the bolt, on `part_bolt`; on the Breach a shell on `part_pump`),
   `part_mag_catch`, `part_slide_catch` (Wren, Hornet), `part_charge` (the Forge's knob), `part_sight_rear_leaf`
-  (the Lancer's folding brackets), `part_belt` and `part_belt_end` (Grinder: from the box, and in the tray),
+  (the Lancer's folding window), `part_belt` and `part_belt_end` (Grinder: from the box, and in the tray),
   and on the Anvil `part_yoke`, `part_ejector`, `part_round_1` to `6`, `part_case_1` to `6`, `part_loader` with
   `part_loader_rounds`. `Gun.child` hangs a part on another, `Gun.copy` uses a mesh again.
 - A part only a reload shows (`hidden=True`: `part_round`, `part_case_*`, `part_loader`) is exported at scale 0.0001, so
@@ -465,10 +521,16 @@ Parts (each is its own object with its origin on the pivot or travel start):
   every finish. The parts that move are baked apart from each other (`bake_offsets`), or wells, bolts and rounds would
   be black where they touch at rest.
 - Iron sights: `part_sight_rear` and `part_sight_front`, feet and towers included, hidden under
-  an optic. The Breach has only the front one. The Wren and the Hornet carry theirs on the slide
-  (`part_bolt`), the Anvil on its frame (`body`). All of them are drawn by `IronSight` in mm from
+  an optic. The Breach has only the front one. The Wren and the Hornet carry theirs on the slide: both
+  parts are children of `part_bolt` (`IronSight.on_slide`). The Lancer's Window is one thin frame with one ball in
+  it, made to read like a holo sight; keep everything else out of it. The Anvil's posts have round tops (`round_top`) and end beside the lower half of the bright mark: the owner found taller and thicker ones too much. All of them are drawn by `IronSight` in mm from
   the line the bullet takes; pistols 1.285 times larger, because the game draws them through a wider
   view. The bright mark on the front post is not in the model: `src/game/weapons/iron-sights.ts` has it.
+- Every gun can wear the dot and the ring. `part_optic_mount` is what carries them on a gun without a rail: on the
+  Wren and the Hornet a plate on one leg from the right side of the frame (`slide_bridge`), so the sight stands still
+  while the slide runs back 0.2 mm under it, on the Anvil a plate on the top strap. The game shows it only with
+  an optic on. Where an optic sits along the rail, and how far the eye is behind it, is in
+  `src/game/weapons/optic-places.ts`. `tests/iron-sights.test.mjs` checks the window and the slide.
 
 Sight empties:
 
@@ -589,7 +651,7 @@ until then the dev server says that pictures are out of date. Lanes that work si
   The Anvil's cylinder keeps the rounds that stay in it, and so does its line. Nothing has to be said for that.
 
 All 13 guns are made. Triangles: Forge 11,375, Arc 8,624, Tally 10,988, Viper 9,518, Hush 9,972, Breach 9,745, Grinder 14,882, Pike 8,626,
-Kestrel 10,124, Wren 5,862, Hornet 5,866, Lancer 6,796, Anvil 7,914. The Grinder, the Hush and the Anvil have almost no room left.
+Kestrel 10,124, Wren 6,240, Hornet 6,244, Lancer 7,184, Anvil 7,990. The Grinder, the Hush and the Anvil have almost no room left.
 An optic on a Strake gun is the normal one, painted by the finish; `scopes` in `finishes/catalog.ts` gives the Pike and the Kestrel
 a dark scope with raked bands, because a plain petrol tube was the largest and plainest face of the whole set.
 What to look up for a gun of the same kind:

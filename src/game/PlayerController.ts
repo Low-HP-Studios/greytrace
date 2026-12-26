@@ -9,7 +9,7 @@ import type { WeaponKind } from './Weapon';
 import { hipGunScale, stepRaise, stepZoom, zoomAt, zoomedFov } from './weapons/ads';
 import type { WeaponDefinition } from './weapons/catalog';
 import { GUN_FAMILIES } from './weapons/gun-rules';
-import { getSightView, type SightId } from './weapons/sight-choice';
+import { getSightView, isScope, type SightId } from './weapons/sight-choice';
 import { type RecoilKick, RecoilSpring } from './weapons/recoil-spring';
 import { type KeptPlay, useKeptRef } from './scene/runtime/kept-play';
 import type { PlayerMotion } from './scene/runtime/player-motion';
@@ -68,7 +68,7 @@ type UsePlayerControllerOptions = {
   getActiveWeapon: () => WeaponKind;
   /** For its raise time, its speed while aiming and its zoom steps, which the mouse wheel cycles. */
   getActiveGun: () => WeaponDefinition | null;
-  /** The sight on that gun: with its irons a sniper is aimed like any other gun. */
+  /** The sight on that gun: a sniper without its scope is aimed like any other gun. */
   getActiveSight: () => SightId;
   /** Reloading or switching: the aim drops until it is over. */
   getIsAimBlocked: () => boolean;
@@ -858,7 +858,7 @@ export function usePlayerController({
 
     const activeGun = activeGunGetterRef.current();
     const activeSight = activeSightGetterRef.current();
-    const sniperScope = activeWeapon === 'sniper' && activeSight !== 'irons';
+    const sniperScope = activeWeapon === 'sniper' && isScope(activeSight);
     const lookSensitivity = resolveLookSensitivity(
       sensitivityRef.current,
       sniperScope,
@@ -1097,8 +1097,9 @@ export function usePlayerController({
     const slideTppDip = SLIDE_CAMERA_DIP_TPP * slideCameraBlend;
     // Landing: a short dip that eases back up.
     const landingDip = mover.landingDip(nowMs);
-    /** The eye glides over steps, the body does not. */
-    const { eyeSoft } = view;
+    /** Stairs are a ramp for the eye; the feet take them step by step. */
+    const { footing } = mover;
+    const { eye: eyeSoft } = footing;
     const fppFeedbackDrop = slideFppDip + landingDip - eyeSoft;
     const peekLeftHeld =
       movementEnabled && isBindingDown(keys, bindings.peekLeft);
@@ -1193,6 +1194,7 @@ export function usePlayerController({
       frame.aimPitch = pitchRef.current;
       frame.firstPerson = showsFirstPerson(firstPersonRef.current, viewT);
       frame.eyeSoft = eyeSoft;
+      frame.bodySoft = footing.body;
       frame.moves = view;
       motion.findRoom(eyeHeight - fppFeedbackDrop, blockingVolumesRef.current, camera, 1 - viewT, delta);
       motion.step(cameraEnabledRef.current, delta);
@@ -1220,7 +1222,7 @@ export function usePlayerController({
     // Pivot = character shoulder area + height bias so head sits just below crosshair
     const pivotY =
       positionRef.current.y +
-      eyeSoft +
+      footing.camera +
       LOOK_AT_HEIGHT +
       crouchLookHeightOffset +
       CAMERA_HEIGHT_BIAS -
@@ -1274,6 +1276,10 @@ export function usePlayerController({
         behind.yaw = currentYaw;
         behind.pitch = currentPitch;
         behind.arm = armLen;
+        behind.away = footing.away;
+        behind.fall = footing.fall;
+        behind.landsS = footing.landsS;
+        behind.floorY = positionRef.current.y + footing.floor;
         behind.shoulder = shoulder;
         behind.side = leanOffsetX;
         behind.velocityX = velocityRef.current.x;
@@ -1282,7 +1288,6 @@ export function usePlayerController({
         const free = !sliding && !goingOver && groundedRef.current;
         behind.wishX = free ? desired.x : velocityRef.current.x;
         behind.wishZ = free ? desired.y : velocityRef.current.y;
-        behind.fallSpeed = groundedRef.current ? 0 : verticalVelocityRef.current;
         behind.room = cameraRoomFor(camera);
         const behindPlace = thirdPlaceRef.current;
         thirdCameraRef.current.place(behind, volumes, delta, behindPlace);

@@ -3,6 +3,7 @@ import { MovementSim } from "../sim/movement/movement-sim";
 import type { EventList } from "../sim/movement/state";
 import { MOVE } from "../sim/movement/tuning";
 import type { MoveWorld } from "../sim/movement/world";
+import { Footing } from "./footing";
 import { resolveLandingDip, sampleLandingDip } from "./movement";
 import type { MovementActionKind, MovementActionState, SlideState } from "./PlayerController";
 import { MovingRecoil } from "./weapons/moving-recoil";
@@ -17,6 +18,8 @@ const LAND_ACTION_S = 0.3;
 /** The landing clip is for landings this hard, by someone who then stands (m/s). */
 const LAND_ACTION_MIN_IMPACT = 7;
 const LAND_ACTION_MAX_SPEED = 2.5;
+/** Behind the gun rack nobody calls: that time does not count for the view (seconds). */
+const MOST_STEP_S = 0.05;
 
 const BUTTONS: readonly (readonly [MoveButton, keyof ControlBindings])[] = [
   ["forward", "moveForward"],
@@ -42,8 +45,11 @@ export class MovementDriver {
   };
   /** How much of a shot's kick his way over the ground takes away. */
   readonly recoil = new MovingRecoil();
+  /** How high he stands for the view, his own and from outside. */
+  readonly footing = new Footing();
   /** The player fell out of the map in the last frame. */
   fellOut = false;
+  private lastMs = NaN;
   private slideLeftAtMs = -Infinity;
   private dipDepth = 0;
   private landedAtMs = -Infinity;
@@ -105,6 +111,7 @@ export class MovementDriver {
     this.actionKind = "none";
     this.fellOut = false;
     this.recoil.reset();
+    this.footing.reset();
     this.fillSlide(0);
   }
 
@@ -139,6 +146,8 @@ export class MovementDriver {
         this.fellOut = true;
       }
     }
+    this.footing.step(this.sim.world, view, Number.isNaN(this.lastMs) ? 0 : Math.min(MOST_STEP_S, (nowMs - this.lastMs) / 1000));
+    this.lastMs = nowMs;
     if (wasSliding && !view.slide.active) this.slideLeftAtMs = nowMs;
     this.fillSlide(nowMs);
     return view;

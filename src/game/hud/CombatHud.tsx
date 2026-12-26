@@ -2,7 +2,7 @@ import { type ReactNode, useMemo } from "react";
 import { isCardPhase, useRun } from "../challenges/run-store";
 import type { ControlBindings, CrosshairSettings, HudOverlayToggles } from "../types";
 import type { WeaponLoadout } from "../weapons/catalog";
-import { getLoadoutSight } from "../weapons/sight-choice";
+import { getLoadoutSight, isScope } from "../weapons/sight-choice";
 import type { CombatHudState } from "./combat-hud-state";
 import { Crosshair } from "./Crosshair";
 import { GunHud } from "./GunHud";
@@ -48,11 +48,11 @@ export function CombatHud({
   const cardUp = isCardPhase(useRun().phase);
   const scopeVisible = isAimingDownSight && aimingState.scoped;
   const activeBoltCycle = activeWeapon === "sniper" ? boltCycle : null;
-  // In a scope the glass shows the bolt. Over iron sights nothing else does, so
+  // In a scope the glass shows the bolt. Over every other sight nothing else does, so
   // there the ring stays while the crosshair fades, wide enough to leave the target clear.
-  const overIrons = isAimingDownSight && getLoadoutSight(loadout, loadout.primary) === "irons";
+  const overSight = isAimingDownSight && !isScope(getLoadoutSight(loadout, loadout.primary));
   const boltRing = activeBoltCycle && !scopeVisible
-    ? <RechamberRing className={`around-crosshair${overIrons ? " is-aiming" : ""}`} cycle={activeBoltCycle} />
+    ? <RechamberRing className={`around-crosshair${overSight ? " is-aiming" : ""}`} cycle={activeBoltCycle} />
     : null;
   // Beside the open rack the caps show the keys that work there.
   const gunKeys = useMemo(() => {
@@ -72,11 +72,11 @@ export function CombatHud({
             ? (
               <div className="spread-readout" ref={setSpreadElement}>
                 <Crosshair crosshair={crosshair} />
-                {overIrons ? null : boltRing}
+                {overSight ? null : boltRing}
               </div>
             )
             : null}
-          {visible && !paused && overIrons ? boltRing : null}
+          {visible && !paused && overSight ? boltRing : null}
           {/* The number of the last hit would stand on the card. */}
           {visible && !paused && !cardUp
             ? (

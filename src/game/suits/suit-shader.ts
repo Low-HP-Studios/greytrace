@@ -32,12 +32,14 @@ export function suitProgramOf(part: number): number {
 
 /**
  * `gsIs(part)`: false for the compiler already where the program does not hold
- * the part. `GT_OUTFIT` is set in the program of the clothes with a shape.
+ * the part. `GT_OUTFIT` is set in the program of the clothes with a shape, `GT_FOLDS` where
+ * the normal picture holds folds of cloth and not the relief of skin.
  */
 export function suitPartsGlsl(program: number): string {
   const bits = PROGRAMS[program].reduce((sum, part) => sum | (1 << part), 0);
   const outfit = PROGRAMS[program].includes(SUIT_PARTS.outfit) ? "#define GT_OUTFIT\n" : "";
-  return `${outfit}#define gsIs(part) (((${bits} >> part) & 1) == 1 && gtSuitPart == part)`;
+  const folds = PROGRAMS[program].some((part) => part === SUIT_PARTS.outfit || part === SUIT_PARTS.jersey) ? "#define GT_FOLDS\n" : "";
+  return `${outfit}${folds}#define gsIs(part) (((${bits} >> part) & 1) == 1 && gtSuitPart == part)`;
 }
 
 /** The collar is lower in front: its edge is level in y + this times z. */

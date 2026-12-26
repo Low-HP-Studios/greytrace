@@ -10,7 +10,7 @@ ZONES = ("main", "panel", "trim", "accent", "sole", "tone", "rib", "inside")
 ZONE = {name: number for number, name in enumerate(ZONES)}
 
 # Blender file and mesh of each body.
-BODIES = {"m": ("gt_m_body.blend", "gt_m_body"), "f": ("gt_f_body_swat.blend", "gt_f_body")}
+BODIES = {"m": ("gt_m_body_form.blend", "gt_m_body"), "f": ("gt_f_body_swat_form.blend", "gt_f_body")}
 
 # First person keeps its outline only if the sleeve ends this far above the elbow (metres on the arm).
 SLEEVE_END = {"watch": 0.028, "marshal": 0.030, "marram": 0.030, "squall": 0.030}

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { FALL_STEP_S } from "../../footing";
 import type { BlockingVolume } from "../../map-layout";
 
 /**
@@ -6,7 +7,8 @@ import type { BlockingVolume } from "../../map-layout";
  * of the blocks of the map. It is moved in along its line to the player, never
  * sideways, so he keeps his place in the picture. The way he goes and turns in
  * the next moment is looked at too: the camera starts in before a block is
- * between it and him, and goes back out slowly.
+ * between it and him, and goes back out slowly. In a jump it hangs further back,
+ * as far as there is room behind him until he is down again.
  */
 
 const ARM_PITCH_SHORTEN = 0.3;
@@ -20,7 +22,7 @@ export const LEAST_AIR = 0.95;
 const HEAD_BELOW = 0.15;
 /** How far ahead in time a block is seen coming (seconds), and in how many looks. */
 const LOOK_AHEAD = 0.32;
-const LOOKS = 6;
+const LOOKS = 12;
 /**
  * A quick turn of the mouse is soon over: no more of it than this is seen coming (radians), or the
  * camera comes in for walls it never gets to. Slow turns are taken as they are.
@@ -32,6 +34,8 @@ const SPEED_CHANGE = 0.1;
 const EASE_OUT = 4;
 /** Fastest way in before a block is really there, as when a key turns him round (metres a second). */
 const FASTEST_IN = 13;
+/** Fastest way down under a roof: about as fast as a jump lifts him, so it only stays where it is. */
+const FASTEST_DOWN = 7.5;
 /** Less than this is no block coming in, only the slope of a wall (metres). */
 const EDGE = 0.08;
 /** Less than half the width of the player, who slips round corners (metres). */
@@ -39,14 +43,37 @@ const BODY = 0.2;
 const WALK_STEPS = 3;
 /** A roof lowers the camera at most to this height over the feet. */
 const LOWEST_PIVOT = 0.6;
-/** For a roof only the camera is under it goes down no more than this. */
+/** For a roof only the camera is under it goes down no more than this, or a little further than it is (metres). */
 const ROOF_BEHIND = 0.35;
+const ROOF_MORE = 0.15;
+
+/** In the air it hangs so much further back, on the line of the aim: what is under the crosshair stays there (metres). */
+const FURTHER = 1.25;
+/** Half the time it takes to go there, and to come in again (seconds). */
+const FURTHER_SECONDS = 0.14;
+const HOME_SECONDS = 0.2;
+/** So soon before he is down it goes no further back: it would only have to turn round (seconds). */
+const TOO_LATE = 0.25;
+/** The room for that is looked at up to so long after he is down, in looks this far apart (seconds). */
+const AFTER_LANDING = 0.3;
+const FURTHER_LOOK = 0.03;
+/** ... with more air the further ahead that is, for what lies between two looks and how he really goes: all of it at this time (metres, seconds). */
+const LOOK_SPARE = 0.1;
+const LOOK_SPARE_BY = 0.3;
+/** For something in the way it comes in so quickly that it is there in time, but never quicker than for one this near (seconds). */
+const LEAST_AHEAD = 0.1;
+/** The spring has done nearly all of its way after this, divided by its rate. */
+const THERE_BY = 4;
+
+const NO_FALL = new Float32Array(1);
 
 export type ThirdView = {
   /** The player's feet. */
   x: number;
   y: number;
   z: number;
+  /** The camera stays over this: his feet, but in a jump the ground he left (world height). */
+  floorY: number;
   /** World height of the point the camera turns about. */
   pivotY: number;
   yaw: number;
@@ -61,15 +88,18 @@ export type ThirdView = {
   velocityZ: number;
   wishX: number;
   wishZ: number;
-  /** 0 on the ground. */
-  fallSpeed: number;
+  /** He is in the air on his own: see FURTHER. */
+  away: boolean;
+  /** How much higher his feet are after each FALL_STEP_S, and when he is down again (footing.ts). */
+  fall: Float32Array;
+  landsS: number;
   /** Kept free round the camera, see `cameraRoomFor`. */
   room: number;
 };
 
 export const createThirdView = (): ThirdView => ({
-  x: 0, y: 0, z: 0, pivotY: 0, yaw: 0, pitch: 0, arm: 0, shoulder: 0, side: 0,
-  velocityX: 0, velocityZ: 0, wishX: 0, wishZ: 0, fallSpeed: 0, room: 0.16,
+  x: 0, y: 0, z: 0, floorY: 0, pivotY: 0, yaw: 0, pitch: 0, arm: 0, shoulder: 0, side: 0,
+  velocityX: 0, velocityZ: 0, wishX: 0, wishZ: 0, away: false, fall: NO_FALL, landsS: 0, room: 0.16,
 });
 
 /** From the camera's place to the far corners of what it cuts off, or a wall beside it opens (metres). */
@@ -85,6 +115,8 @@ const _step = new THREE.Vector3();
 const _head = new THREE.Vector3();
 const _camera = new THREE.Vector3();
 const _way = new THREE.Vector3();
+/** From there on to where it hangs with all of FURTHER. */
+const _beyond = new THREE.Vector3();
 
 const axisGap = (at: number, center: number, size: number) => Math.abs(at - center) - size / 2;
 
@@ -121,13 +153,16 @@ function freeShare(from: THREE.Vector3, way: THREE.Vector3, volumes: readonly Bl
 }
 
 /** Goes to `wanted`, but is never under `least`. */
-const ease = (was: number, wanted: number, least: number, out: number, dt: number) =>
-  Math.max(least, wanted > was ? Math.min(wanted, was + FASTEST_IN * dt) : THREE.MathUtils.damp(was, wanted, out, dt));
+const ease = (was: number, wanted: number, least: number, fastest: number, out: number, dt: number) =>
+  Math.max(least, wanted > was ? Math.min(wanted, was + fastest * dt) : THREE.MathUtils.damp(was, wanted, out, dt));
 
 export class ThirdCamera {
   /** How far the camera is moved in, and down (metres). */
   private pull = 0;
   private drop = 0;
+  /** How much further back it hangs in the air, and how fast that changes. */
+  private further = 0;
+  private furtherSpeed = 0;
   private lastYaw = 0;
   private lastPitch = 0;
   private turnRate = 0;
@@ -193,9 +228,10 @@ export class ThirdCamera {
       this.pull = pull;
       this.drop = drop;
     } else {
-      this.pull = ease(this.pull, pull, needNow, EASE_OUT, dt);
-      this.drop = ease(this.drop, drop, roofNow, EASE_OUT * 2, dt);
+      this.pull = ease(this.pull, pull, needNow, FASTEST_IN, EASE_OUT, dt);
+      this.drop = ease(this.drop, drop, roofNow, FASTEST_DOWN, EASE_OUT * 2, dt);
     }
+    this.stepFurther(view, dt);
     this.fresh = false;
 
     this.aim(view, 0, this.drop);
@@ -205,11 +241,14 @@ export class ThirdCamera {
     const length = Math.min(Math.max(0, whole - this.pull), free);
     out.copy(_origin);
     if (whole > 1e-4) out.addScaledVector(_way, length / whole);
+    if (this.further > 0) {
+      out.addScaledVector(_beyond, Math.min(this.further / FURTHER, freeShare(out, _beyond, this.near, view.room)));
+    }
   }
 
   private findNear(view: ThirdView, volumes: readonly BlockingVolume[]) {
-    const reach = view.arm + view.shoulder + Math.abs(view.side) + 1 +
-      LOOK_AHEAD * Math.max(Math.hypot(view.velocityX, view.velocityZ), Math.hypot(view.wishX, view.wishZ));
+    const reach = view.arm + FURTHER + view.shoulder + Math.abs(view.side) + 1 +
+      Math.max(LOOK_AHEAD, view.away ? view.landsS + AFTER_LANDING : 0) * Math.max(Math.hypot(view.velocityX, view.velocityZ), Math.hypot(view.wishX, view.wishZ));
     this.near.length = 0;
     this.walls.length = 0;
     for (const volume of volumes) {
@@ -220,13 +259,49 @@ export class ThirdCamera {
     }
   }
 
-  /** Sets `_origin`, `_camera` and `_way` for the moment `ahead` seconds from now. */
+  /** Goes further back in the air, softly, and only as far as nothing is in the way there before he has landed. */
+  private stepFurther(view: ThirdView, dt: number) {
+    if (this.fresh) this.further = this.furtherSpeed = 0;
+    if (!view.away && this.further < 1e-3) {
+      this.further = this.furtherSpeed = 0;
+      return;
+    }
+    let room = FURTHER;
+    let soon = Infinity;
+    if (this.near.length > 0) {
+      const until = view.landsS + AFTER_LANDING;
+      for (let ahead = 0; ahead <= until && room > 0; ahead += FURTHER_LOOK) {
+        const there = this.roomFurther(view, ahead);
+        room = Math.min(room, there);
+        if (there < this.further) soon = Math.min(soon, Math.max(ahead, LEAST_AHEAD));
+      }
+    }
+    // A critically damped spring: it starts softly, however short the jump.
+    const rate = Math.max(1.678 / (view.away && room > this.further ? FURTHER_SECONDS : HOME_SECONDS), THERE_BY / soon);
+    const was = this.further;
+    const most = view.landsS < TOO_LATE ? Math.min(room, was) : room;
+    const off = was - (view.away ? most : 0);
+    const pull = this.furtherSpeed + rate * off;
+    const left = Math.exp(-rate * dt);
+    this.further = was - off + (off + pull * dt) * left;
+    this.furtherSpeed = (this.furtherSpeed - rate * pull * dt) * left;
+    if (this.further < 0) this.further = this.furtherSpeed = 0;
+  }
+
+  /** How much further back it could hang in that moment (metres). */
+  private roomFurther(view: ThirdView, ahead: number): number {
+    this.aim(view, ahead, this.drop);
+    if (this.clearShare(view.room) < 1) return 0;
+    return FURTHER * freeShare(_camera, _beyond, this.near, view.room + LOOK_SPARE * Math.min(1, ahead / LOOK_SPARE_BY));
+  }
+
+  /** Sets `_origin`, `_camera`, `_way` and `_beyond` for the moment `ahead` seconds from now. */
   private aim(view: ThirdView, ahead: number, drop: number) {
     const yaw = view.yaw + MOST_TURN * Math.tanh((this.turnRate * ahead) / MOST_TURN);
     const pitch = view.pitch + this.pitchRate * ahead;
     // The speed goes over to what the keys want.
     const kept = ahead > 0 ? SPEED_CHANGE * (1 - Math.exp(-ahead / SPEED_CHANGE)) : 0;
-    const airborne = view.fallSpeed !== 0;
+    const airborne = view.landsS > 0;
     const wishShare = airborne ? 0 : ahead - kept;
     const speedShare = airborne ? ahead : kept;
     const rightX = Math.cos(yaw);
@@ -234,17 +309,27 @@ export class ThirdCamera {
     this.walk(view, view.velocityX * speedShare + view.wishX * wishShare, view.velocityZ * speedShare + view.wishZ * wishShare);
     const x = _feet.x + rightX * view.side;
     const z = _feet.z + rightZ * view.side;
-    const fallen = view.fallSpeed * ahead;
+    const { fall } = view;
+    const at = Math.min(fall.length - 1, ahead / FALL_STEP_S);
+    const before = fall[Math.floor(at)];
+    const fallen = before + (fall[Math.ceil(at)] - before) * (at % 1);
     const arm = view.arm * Math.max(MIN_ARM_SCALE, 1 - Math.abs(pitch) * ARM_PITCH_SHORTEN);
     const back = arm * Math.cos(pitch);
     const pivotY = view.pivotY + fallen - drop;
+    const lowest = Math.min(view.floorY, view.y + fallen) + MIN_Y_ABOVE_FEET;
     _origin.set(x, pivotY, z);
     _camera.set(
       x + back * Math.sin(yaw) + view.shoulder * rightX,
-      Math.max(view.y + fallen + MIN_Y_ABOVE_FEET, pivotY - arm * Math.sin(pitch)),
+      Math.max(lowest, pivotY - arm * Math.sin(pitch)),
       z + back * Math.cos(yaw) + view.shoulder * rightZ,
     );
     _way.subVectors(_camera, _origin);
+    const more = FURTHER * Math.cos(pitch);
+    _beyond.set(
+      more * Math.sin(yaw),
+      Math.max(lowest, pivotY - (arm + FURTHER) * Math.sin(pitch)) - _camera.y,
+      more * Math.cos(yaw),
+    );
   }
 
   /** Where he gets to: a wall stops him, one direction at a time, so he slides along it. */
@@ -263,25 +348,30 @@ export class ThirdCamera {
     this.aim(view, ahead, 0);
     this.roof = 0;
     const lowest = view.y + LOWEST_PIVOT;
+    // Looking down the camera is higher than the point it turns about: a roof lowers both for that, but not far.
+    const higher = Math.min(ROOF_BEHIND, Math.max(0, _camera.y - _origin.y));
     for (const { center, size } of this.near) {
       const under = center[1] - size[1] / 2;
-      if (under < lowest || under > _origin.y + view.room) continue;
-      const drop = _origin.y + view.room - Math.max(lowest, under - 0.01);
+      if (under < lowest || under > _origin.y + higher + view.room) continue;
+      const drop = Math.min(_origin.y - lowest, _origin.y + higher + view.room + 0.01 - under);
       const over = (at: THREE.Vector3) =>
         axisGap(at.x, center[0], size[0]) < view.room && axisGap(at.z, center[2], size[2]) < view.room;
-      // Coming out from under it the camera is still there.
-      if (over(_origin) || (drop < ROOF_BEHIND && over(_camera))) this.roof = Math.max(this.roof, drop);
+      // Coming out from under it the camera is still there, and he may stand up from a slide just then.
+      if (over(_origin) || (drop < Math.max(ROOF_BEHIND, this.drop + ROOF_MORE) && over(_camera))) this.roof = Math.max(this.roof, drop);
     }
     if (this.roof > 0) this.aim(view, ahead, this.roof);
     this.whole = _way.length();
-    let free = freeShare(_origin, _way, this.near, view.room);
+    this.need = this.whole * (1 - this.clearShare(view.room));
+  }
+
+  /** The share of `_way` with nothing in it. */
+  private clearShare(room: number): number {
+    const free = freeShare(_origin, _way, this.near, room);
+    if (free <= 0) return 0;
     // A low wall can hide him while the line over his head is still free.
-    if (free > 0) {
-      _head.copy(_origin);
-      _head.y -= HEAD_BELOW;
-      _way.subVectors(_camera, _head);
-      free = Math.min(free, freeShare(_head, _way, this.near, 0.02));
-    }
-    this.need = this.whole * (1 - free);
+    _head.copy(_origin);
+    _head.y -= HEAD_BELOW;
+    _way.subVectors(_camera, _head);
+    return Math.min(free, freeShare(_head, _way, this.near, 0.02));
   }
 }

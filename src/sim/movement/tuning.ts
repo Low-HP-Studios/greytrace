@@ -134,7 +134,7 @@ export const MOVE = {
   topMin: 1.1,
   /** A body that already overlaps a block (just off its edge) is let out at this speed, never thrown. */
   edgePush: 2.5,
-  /** The eye makes up for a step this fast (share a second), about 0.1 s in all. */
+  /** For the view: what the ramp over the stairs leaves of a step or a landing goes this fast (`src/game/footing.ts`). */
   softStep: 30,
 
   // ---- over: step-up, vault, mantle ----

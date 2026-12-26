@@ -13,6 +13,7 @@ export const look: GunLook = {
   line: "New plates, sounds and reload. Shoots exactly like the normal gun.",
   model: "/assets/weapons/strake/gt_wpn_forge_strake.glb",
   sounds: "/assets/audio/weapons/forge-strake/",
+  killSound: "squash",
   light: { from: -0.012, to: 0.512 },
   plates: [
     { node: "skin_plate_3", turnDeg: 7, out: 0.003, after: 0 },

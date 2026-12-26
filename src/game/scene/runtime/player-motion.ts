@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
-import { keepFootOverFloor, lowestOfFoot } from "../../anim/foot-floor";
+import { keepFootOverFloor, lowestOfFoot, pointFoot, raiseFoot } from "../../anim/foot-floor";
 import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
 import { GUN_HEAVE } from "../../anim/parkour";
@@ -14,6 +14,8 @@ import { CHARACTER_YAW_OFFSET } from "../scene-constants";
 import { MAX_SINK } from "./fp-body";
 import { firstFrameTurns, KeptPose } from "./kept-pose";
 import type { MovementView } from "../../../sim/movement/movement-sim";
+import type { MoveWorld } from "../../../sim/movement/world";
+import { walkOnto } from "../../footing";
 import type { SlidePhase } from "../../PlayerController";
 import { Parkour } from "./parkour";
 import { clearPeekRoom, createPeekRoom, createPeekView, eyeRoomFor, findPeekRoom, type PeekRoom } from "./peek-room";
@@ -80,6 +82,12 @@ const LEAST_STEP_SECONDS = 0.13;
 /** The landing's own sound covers the feet for this long. */
 const AFTER_LANDING_SECONDS = 0.2;
 
+/** A foot is over a step this long before it gets there, and up on it in half this time again (seconds). */
+const TOE_AHEAD_SECONDS = 0.05;
+const FOOT_STEP_SECONDS = 0.025;
+
+const _ankle = new THREE.Vector3();
+const _toe = new THREE.Vector3();
 const _toEye = new THREE.Vector3();
 const _forward = new THREE.Vector3();
 const wrapAngle = (angle: number) => angle - Math.PI * 2 * Math.round(angle / (Math.PI * 2));
@@ -107,8 +115,10 @@ export type PlayerMotionFrame = {
   /** The peek the keys ask for, -1 to 1. */
   lean: number;
   readonly room: PeekRoom;
-  /** Added to the eye, which glides over a step the feet took at once (metres). */
+  /** Added to the eye, which goes over stairs as over a ramp (`Footing.eye`, metres). */
   eyeSoft: number;
+  /** The same for the drawn body seen from outside: it goes over stairs as over a ramp (`Footing.body`, metres). */
+  bodySoft: number;
   aimYaw: number;
   aimPitch: number;
   firstPerson: boolean;
@@ -118,7 +128,7 @@ export type PlayerMotionFrame = {
 
 const createFrame = (): PlayerMotionFrame => ({
   position: new THREE.Vector3(), velocity: new THREE.Vector2(), wish: new THREE.Vector2(), verticalSpeed: 0, grounded: true, sliding: false,
-  crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL), eyeSoft: 0,
+  crouched: false, sprinting: false, aiming: false, lean: 0, room: createPeekRoom(PEEK_TRAVEL), eyeSoft: 0, bodySoft: 0,
   aimYaw: 0, aimPitch: 0, firstPerson: true, moves: null,
 });
 
@@ -187,6 +197,9 @@ export class PlayerMotion {
   private readonly ownDepth: [number, number] = [0, 0];
   /** The same for the pose left behind at the hand-over, as the body stood then. */
   private readonly leftDepth: [number, number] = [0, 0];
+  /** The height of the ground each foot goes by (in the world), and whether that is of the last frame. */
+  private readonly footGround: [number, number] = [0, 0];
+  private feetStand = false;
   private sinceStep = 0;
   private sinceAir = 0;
 
@@ -233,6 +246,7 @@ export class PlayerMotion {
   reset(): void {
     this.fresh = true;
     this.keysFresh = true;
+    this.feetStand = false;
   }
 
   /** Whether the motion can pose the body; `playing`: outside play the clips do. */
@@ -322,6 +336,7 @@ export class PlayerMotion {
       // The clips may have stood another way: what is left of them keeps its place.
       if (this.handOver === 0) player.left.turn(root.rotation.y - yaw);
       root.position.copy(frame.position);
+      root.position.y += this.bodyRise;
       root.rotation.set(0, yaw, 0);
       root.updateMatrixWorld(true);
     }
@@ -391,6 +406,51 @@ export class PlayerMotion {
       const own = Math.max(0, ownDepth[i] - placed);
       keepFootOverFloor(legs[i], floor - leftDepth[i] * left - own * (1 - left));
     }
+  }
+
+  /** How far the drawn body is over the player's feet (metres): on stairs, and only as others see it. */
+  get bodyRise(): number {
+    return this.frame.bodySoft * (1 - this.ownView.value);
+  }
+
+  /**
+   * The hips go up a ramp where the feet have stairs: puts each foot on the step under it.
+   * `rise`: how far the body is over the player's feet for that (metres). In the end of the
+   * frame's work on the legs, before the picture.
+   */
+  stepFeet(world: MoveWorld, rise: number, dt: number): void {
+    const { player, frame, posing, footGround } = this;
+    if (!player || !posing) {
+      this.feetStand = false;
+      return;
+    }
+    const { position, velocity } = frame;
+    const at = position.y + rise;
+    const { legs } = player.body;
+    const stands = frame.grounded && !frame.sliding;
+    for (let i = 0; i < 2; i += 1) {
+      let ground = at;
+      if (stands) {
+        // The toes are over the next step before the ankle is.
+        const { foot, toe } = legs[i];
+        _ankle.setFromMatrixPosition(foot.bone.matrixWorld);
+        _toe.setFromMatrixPosition(toe.bone.matrixWorld);
+        ground = Math.max(
+          walkOnto(world, _ankle.x, _ankle.z, position.y),
+          walkOnto(world, _toe.x + velocity.x * TOE_AHEAD_SECONDS, _toe.z + velocity.y * TOE_AHEAD_SECONDS, position.y),
+        );
+      }
+      const from = this.feetStand ? footGround[i] : at;
+      footGround[i] = ground + (from - ground) * 0.5 ** (dt / FOOT_STEP_SECONDS);
+      const by = footGround[i] - at;
+      if (Math.abs(by) <= 1e-4) continue;
+      const { matrixWorld } = legs[i].foot.bone;
+      const wanted = matrixWorld.elements[13] + by;
+      raiseFoot(legs[i], by);
+      // Under his own eyes the hips stay on the ramp when he stands: where the leg ends too high, on the toes.
+      if (by < 0) pointFoot(legs[i], (matrixWorld.elements[13] - wanted) * this.ownView.value);
+    }
+    this.feetStand = true;
   }
 
   /** How much of the last pose before a hand-over to or from the clips is still on the bones (0-1). */

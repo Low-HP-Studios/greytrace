@@ -12,8 +12,10 @@ export type CharacterWeaponAttach = {
   grip: [number, number, number];
   /** From outside, the heavy at the hip: out to the side and up (metres), so its stock passes this body's ribs. */
   heavyHip?: [number, number];
-  /** Metres a gun slung on this body's bare back hangs further out. An outfit's own `backRoom` counts instead where it is more. */
+  /** Metres a gun slung on the back hangs further out over the T-shirt, which falls straight. An outfit with a shape has its own `backRoom`. */
   backRoom?: number;
+  /** Metres added to an outfit's own `backRoom` on this body. */
+  outfitBackRoom?: number;
 };
 
 export type CharacterDefinition = {
@@ -52,6 +54,7 @@ export const CHARACTER_REGISTRY: CharacterDefinition[] = [
       up: [-0.0635, -0.4586, 0.8863],
       grip: [-0.0265, 0.0838, 0.0167],
       heavyHip: [0.035, 0.03],
+      backRoom: 0.045,
     },
   },
   {
@@ -67,7 +70,8 @@ export const CHARACTER_REGISTRY: CharacterDefinition[] = [
       barrel: [0.0684, 0.8931, 0.4446],
       up: [0.0783, -0.4491, 0.8901],
       grip: [-0.024, 0.0839, 0.0197],
-      backRoom: 0.02,
+      backRoom: 0.055,
+      outfitBackRoom: 0.022,
     },
   },
 ];

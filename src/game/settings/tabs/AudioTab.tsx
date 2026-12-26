@@ -1,13 +1,12 @@
 import type { Dispatch, SetStateAction } from "react";
 import { type AudioVolumeSettings, sharedAudioManager } from "../../Audio";
-import { KILL_SOUNDS } from "../../audio/kill-sounds";
+import { KILL_SOUNDS, type KillSoundId, type SkinKillSoundId } from "../../audio/kill-sounds";
 import { MenuSection, SwitchRow, VolumeSlider } from "../../SettingsPanels";
 import type { GameSettings } from "../../types";
 
 const KILL_PREVIEWS = [
-  { label: "Kill", head: false, kills: 1 },
-  { label: "Head kill", head: true, kills: 1 },
-  { label: "Four quick kills", head: false, kills: 4 },
+  { label: "Kill", head: false },
+  { label: "Head kill", head: true },
 ];
 
 type AudioTabProps = {
@@ -115,40 +114,45 @@ export function AudioTab({
             ))}
           </div>
         </div>
-        {own
-          ? (
-            <div className="field-row">
-              <div>
-                <div className="field-label">Listen</div>
-                <div className="field-hint">A head kill has one more note.</div>
-              </div>
-              <div className="segmented-row compact">
-                {KILL_PREVIEWS.map(({ label, head, kills }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    className="chip-btn"
-                    data-own-sound=""
-                    onClick={() => void sharedAudioManager.previewKill(killSound, head, kills)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )
-          : null}
-        {own
+        {own ? <KillPreviews label="Listen" hint="A head kill has one more note." sound={killSound} /> : null}
+        {killSound !== "off"
           ? (
             <SwitchRow
-              label="Rise with quick kills"
-              hint="Each kill within 3 seconds of the last one sounds a step higher, up to three steps."
-              checked={settings.killRise}
-              onChange={(checked) => setSettings((prev) => ({ ...prev, killRise: checked }))}
+              label="Skins use their own kill sound"
+              hint="Guns wearing Strake shoot through a tomato, for a head kill through one with a hard shell. All other guns play the sound above."
+              checked={settings.skinKillSounds}
+              onChange={(checked) => setSettings((prev) => ({ ...prev, skinKillSounds: checked }))}
             />
           )
           : null}
+        {killSound !== "off" && settings.skinKillSounds
+          ? <KillPreviews label="Strake" hint="What a gun wearing Strake plays." sound="squash" />
+          : null}
       </MenuSection>
+    </div>
+  );
+}
+
+function KillPreviews({ label, hint, sound }: { label: string; hint: string; sound: KillSoundId | SkinKillSoundId }) {
+  return (
+    <div className="field-row">
+      <div>
+        <div className="field-label">{label}</div>
+        <div className="field-hint">{hint}</div>
+      </div>
+      <div className="segmented-row compact">
+        {KILL_PREVIEWS.map((preview) => (
+          <button
+            key={preview.label}
+            type="button"
+            className="chip-btn"
+            data-own-sound=""
+            onClick={() => void sharedAudioManager.previewKill(sound, preview.head)}
+          >
+            {preview.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

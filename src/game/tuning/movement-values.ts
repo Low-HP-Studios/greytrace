@@ -491,7 +491,7 @@ export const MOVEMENT_TAB: TuningTab = {
           },
         },
         one("softStep", 1, {
-          name: "Steps and low tops", hint: "How fast the eye follows the feet up. Higher: more direct. Lower: softer.",
+          name: "Steps and low tops", hint: "How fast the view settles after a landing on a stair or a high curb. Higher: more direct. Lower: softer.",
           unit: "per s", min: 10, max: 60, step: 1, ...since(23),
         }),
       ],

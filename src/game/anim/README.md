@@ -215,5 +215,5 @@ Chrome on the owner's PC. No objects are made per frame. With the arms and all, 
 | `pose-blend.ts` | Carries the body from one motion to the next; `slower` stretches the way out of a low slide |
 | `relaxed-stand.ts` | At ease with empty hands (range dummies) |
 | `stance-easing.ts`, `ease.ts` | Easing of the keys; springs |
-| `foot-floor.ts` | Lifts a foot out of the floor after another pose was laid over this one |
+| `foot-floor.ts` | Lifts a foot out of the floor after another pose was laid over this one; `raiseFoot` puts a foot on the step it is over |
 | `human-pose.ts`, `human-body.ts` | The pose as numbers; putting it on the bones |
