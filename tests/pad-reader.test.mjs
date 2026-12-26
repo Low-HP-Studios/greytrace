@@ -1,6 +1,6 @@
 // A made-up controller goes through the whole way: reading, buttons, play, the session.
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, test } from "node:test";
+import { afterEach, beforeEach, describe, mock, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 import { makePad, makePads } from "./made-pad.mjs";
 
@@ -276,6 +276,8 @@ describe("a controller with the page", () => {
   };
 
   beforeEach(() => {
+    // The clock stands, so that no pause here takes time from the game's clock, which all files share.
+    mock.method(performance, "now", () => 50_000);
     for (const key of ["window", "document", "Element", "requestAnimationFrame"]) saved[key] = globalThis[key];
     saved.navigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
     pad = makePad();
@@ -307,6 +309,7 @@ describe("a controller with the page", () => {
     for (const key of ["window", "document", "Element", "requestAnimationFrame"]) globalThis[key] = saved[key];
     if (saved.navigator) Object.defineProperty(globalThis, "navigator", saved.navigator);
     else delete globalThis.navigator;
+    mock.restoreAll();
   });
 
   /** Connected, with play begun by the bottom button. */
