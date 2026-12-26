@@ -6,6 +6,7 @@ const {
   SETTINGS_STORAGE_KEY,
   SETTINGS_VERSIONS,
   createDefaultPersistedSettings,
+  isNewPlayer,
   loadPersistedSettings,
   parsePersistedSettings,
   savePersistedSettings,
@@ -173,6 +174,14 @@ describe("in the browser's storage", () => {
     assert.deepEqual(loadPersistedSettings(), saved);
     savePersistedSettings(loadPersistedSettings());
     assert.deepEqual(loadPersistedSettings(), saved);
+  });
+
+  test("a player is new only until something is saved, also something broken", () => {
+    assert.equal(isNewPlayer(), true);
+    savePersistedSettings(createDefaultPersistedSettings());
+    assert.equal(isNewPlayer(), false);
+    stored.set(SETTINGS_STORAGE_KEY, "{nope");
+    assert.equal(isNewPlayer(), false);
   });
 
   test("a broken save gives the defaults", () => {

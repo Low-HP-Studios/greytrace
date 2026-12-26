@@ -70,6 +70,9 @@ export const HAIR_HEADS: Record<"m" | "f", HairHead> = {
   f: { middle: [0, 1.5813, -0.02608], line: [44, 43.5, 39, 27, 4, -10, -5, 4, 6, 0, -20, -37, -44] },
 };
 
+/** The hair a new player gets with each body, until he picks some himself. */
+export const FIRST_HAIR: Readonly<Record<"m" | "f", HairId>> = { m: "crop", f: "bob" };
+
 export function getHairStyle(id: HairId): HairStyle {
   return HAIR_STYLES.find((style) => style.id === id) ?? HAIR_STYLES[0];
 }

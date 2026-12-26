@@ -9,8 +9,10 @@ import type {
   StressModeCount,
 } from "../types";
 import type { SuitChoice } from "../suits/catalog";
+import { FIRST_HAIR } from "../suits/hair-catalog";
 import type { WeaponLoadout } from "../weapons/catalog";
 import {
+  isNewPlayer,
   loadPersistedSettings,
   type PersistedSettings,
   readSettingsProfile,
@@ -29,6 +31,9 @@ const TYPING = "textarea, select, input:not([type='range'], [type='checkbox'], [
  * taken over here too, or the next change here would undo it.
  */
 export function usePersistedSettings() {
+  /** On the first visit, until hair is picked: each body then comes with its own (`FIRST_HAIR`). A saved choice is never touched. */
+  const [firstVisit] = useState(isNewPlayer);
+  const hairIsPicked = useRef(!firstVisit);
   const persistedSettings = useMemo(loadPersistedSettings, []);
   const [settings, setSettings] = useState<GameSettings>(
     persistedSettings.settings,
@@ -50,7 +55,11 @@ export function usePersistedSettings() {
   );
 
   const handleCharacterSelect = useCallback((characterId: string) => {
-    setSelectedCharacterId(normalizePlayableCharacterId(characterId));
+    const id = normalizePlayableCharacterId(characterId);
+    setSelectedCharacterId(id);
+    if (hairIsPicked.current) return;
+    const hair = FIRST_HAIR[id.startsWith("f-") ? "f" : "m"];
+    setSettings((prev) => (prev.suit.hair === hair ? prev : { ...prev, suit: { ...prev.suit, hair } }));
   }, []);
 
   const handleLoadoutChange = useCallback((next: WeaponLoadout) => {
@@ -58,7 +67,10 @@ export function usePersistedSettings() {
   }, []);
 
   const handleSuitChange = useCallback((next: SuitChoice) => {
-    setSettings((prev) => ({ ...prev, suit: next }));
+    setSettings((prev) => {
+      if (next.hair !== prev.suit.hair) hairIsPicked.current = true;
+      return { ...prev, suit: next };
+    });
   }, []);
 
   const profile = useMemo<PersistedSettings>(
@@ -86,6 +98,7 @@ export function usePersistedSettings() {
   );
 
   const takeProfile = useCallback((next: PersistedSettings) => {
+    hairIsPicked.current = true;
     setSettings(next.settings);
     setHudPanels(next.hudPanels);
     setStressCount(next.stressCount);

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { HAIR_HEADS, HAIR_STYLES, HAIRLINE_TURNS } = await loadModule("/src/game/suits/hair-catalog.ts");
+const { FIRST_HAIR, HAIR_HEADS, HAIR_STYLES, HAIRLINE_TURNS } = await loadModule("/src/game/suits/hair-catalog.ts");
 const { OUTFITS } = await loadModule("/src/game/suits/catalog.ts");
 
 const CHARACTER = new URL("../public/assets/models/character/", import.meta.url);
@@ -12,6 +12,11 @@ const FOLDER = new URL("hair/", CHARACTER);
 const STYLES = HAIR_STYLES.flatMap(({ file }) => file ?? []);
 const FILES = Object.keys(HAIR_HEADS).flatMap((body) => STYLES.map((style) => ({ body, style, name: `gt_${body}_hair_${style}.glb` })));
 const PRESS_STEP = 0.00025;
+
+test("the hair a new player gets with each body is one there is", () => {
+  assert.deepEqual(Object.keys(FIRST_HAIR), Object.keys(HAIR_HEADS));
+  for (const hair of Object.values(FIRST_HAIR)) assert.ok(HAIR_STYLES.some(({ id }) => id === hair), hair);
+});
 
 /** Metres from the middle of the head to the farthest point, and from its height down to the lowest one. */
 const MOST = {
