@@ -137,6 +137,10 @@ export class Footing {
   private eyeRest = 0;
   /** His feet have come down on the ground: between two ticks they are drawn over it for a moment. */
   private landed = true;
+  /** How far they were drawn over it in the last frame. */
+  private lastOver = Infinity;
+  /** How fast he came down (m/s). */
+  private landedAt = 0;
   /** The eye may be lifted this far. */
   private room = REACH;
   private lastX = 0;
@@ -168,6 +172,8 @@ export class Footing {
       this.rest = this.ramp = this.high = this.back = this.backSpeed = this.bodyShare = this.airFor = 0;
       this.eyeRest = this.eyeRamp = 0;
       this.fromOver = false;
+      this.lastOver = Infinity;
+      this.landedAt = 0;
       this.landed = this.wasGrounded = grounded;
       this.lastY = this.groundY = y;
       this.lastX = x;
@@ -182,18 +188,23 @@ export class Footing {
     let eyeMean = 0;
     /** On the ground now and in the last frame: what the eye does beyond a ramp is a jolt. */
     let walked = this.landed;
-    if (!grounded) this.landed = false;
-    else {
+    if (!grounded) {
+      this.landed = false;
+      this.lastOver = Infinity;
+      this.landedAt = Math.abs(view.vy);
+    } else {
       // Between two ticks he is drawn halfway up a step: the ground there is one of its two heights.
       const under = groundAt(world, x, z, y, MOVE.stepUp);
       const ground = Math.abs(under - y) <= MOVE.stepUp + 0.01 ? under : y;
       mean = meanAhead(world, x, z, ground, dirX, dirZ) + meanAhead(world, x, z, ground, -dirX, -dirZ) - y;
-      if (Math.abs(y - ground) < 1e-4) this.landed = true;
-      else if (!this.landed && y >= this.lastY && !fresh) {
-        // Up the next step before he was down on this one.
+      const over = y - ground;
+      if (Math.abs(over) < 1e-4) this.landed = true;
+      else if (!this.landed && (over < 0 || over > this.lastOver)) {
+        // On to the next step, up or down, before he was drawn on this one.
         this.landed = walked = true;
       }
-      eyeMean = this.landed ? mean : mean + y - ground;
+      this.lastOver = over;
+      eyeMean = this.landed ? mean : mean + over;
     }
     if (!fresh) {
       const most = Math.hypot(x - this.lastX, z - this.lastZ) * STEEPEST_RAMP + dt * TURN_RISE;
@@ -206,12 +217,14 @@ export class Footing {
           this.rest -= rise;
           this.eyeRest -= rise;
         }
-      } else if (this.landed) {
+      } else if (grounded) {
         // Down off a high curb, or round the corner of a block, the ground is another one at once: no ramp led there.
         const jolt = rise + mean - this.ramp;
         const eyeJolt = rise + eyeMean - this.eyeRamp;
+        // While he still comes down, his own fall is none.
+        const falls = walked ? 0 : this.landedAt * dt;
         if (Math.abs(jolt) > most) this.rest -= jolt;
-        if (walked && Math.abs(eyeJolt) > most) this.eyeRest -= eyeJolt;
+        if (eyeJolt > most || -eyeJolt > most + falls) this.eyeRest -= eyeJolt;
       }
     }
     this.ramp = mean;

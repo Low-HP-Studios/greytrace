@@ -114,6 +114,35 @@ describe("the camera's footing from outside", () => {
     }
   });
 
+  test("jumping down the stairs the eye comes down once and does not jump back up", () => {
+    // He often lands just before a step's edge and is over the next one before he is drawn on this one.
+    for (const hz of [144, 200]) {
+      for (const keys of [["KeyW"], ["KeyW", "ShiftLeft"]]) {
+        for (let from = 5.5; from > 4.8; from -= 0.01) {
+          const game = play({ hz, keys, z: from, y: 2.4, yaw: 0 });
+          game.run(150);
+          game.key("Space", true);
+          let last = null;
+          let fell = 0;
+          game.run(1100, (view, footing, dt) => {
+            const now = { eye: view.y + footing.eye, seen: view.y + footing.camera };
+            if (!view.grounded) fell = Math.abs(view.vy);
+            else if (last !== null) {
+              const place = `${hz} ${keys.length}, from ${from.toFixed(2)}, z ${view.z.toFixed(2)}`;
+              for (const what of ["eye", "seen"]) {
+                const by = now[what] - last[what];
+                assert.ok(by < 0.005, `${what} up ${(by * 100).toFixed(1)} cm: ${place}`);
+                assert.ok(-by < (fell + 0.7 * view.speed + 1.3) * dt, `${what} down ${(-by * 100).toFixed(1)} cm: ${place}`);
+              }
+            }
+            last = now;
+          });
+          assert.ok(fell > 5, "he did jump");
+        }
+      }
+    }
+  });
+
   /** One block 2 m wide from z 0 on. */
   const step = (height) => [{ min: { x: -2, y: 0, z: 0 }, max: { x: 2, y: height, z: 6 } }];
 
