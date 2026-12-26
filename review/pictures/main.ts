@@ -156,7 +156,8 @@ class View {
   }
 }
 
-async function drawAll(save: Save): Promise<GunPictures> {
+/** `only`: nothing but the pictures of these guns in the collections; null: everything. */
+async function drawAll(save: Save, only: WeaponId[] | null = null): Promise<GunPictures> {
   const { renderer, sky } = createRenderer();
   const manifest = await fetch("/assets/weapons/weapons.json").then((response) => response.json()) as
     Record<WeaponId, ManifestEntry>;
@@ -204,7 +205,7 @@ async function drawAll(save: Save): Promise<GunPictures> {
 
   const pictures: GunPictures = { guns: {}, optics: {} } as GunPictures;
 
-  for (const id of WEAPON_IDS) {
+  for (const id of only ?? WEAPON_IDS) {
     const { model, optic } = manifest[id];
     const { rig, sources } = await load(model, null);
     const scene = lightScene(rig.root, sky);
@@ -224,6 +225,22 @@ async function drawAll(save: Save): Promise<GunPictures> {
       optic: optic && opticName(optic),
       irons: irons.length > 0,
     };
+
+    for (const { id: collection } of COLLECTION_FINISHES) {
+      const look = getGunLook(id, collection);
+      const model = look && await loadGlbAsset(look.model);
+      if (!model) continue;
+      const other = buildGunRig(model, null);
+      const lit = new GunLookMotion(look, other.root, new THREE.Group());
+      lit.show();
+      const pose = lightScene(other.root, sky);
+      for (const mesh of meshesUnder(other.root).filter(isFoldingSight)) mesh.visible = false;
+      newPaper(view.width, view.height);
+      // As large and in the same place as the normal gun: the sights are laid on both.
+      draw(pose, view);
+      await savePaper(`${id}.${collection}`);
+    }
+    if (only) continue;
 
     const receiver = finish.getReceiverBox();
     const aim = receiver.getCenter(new THREE.Vector3());
@@ -250,20 +267,6 @@ async function drawAll(save: Save): Promise<GunPictures> {
       draw(scene, view);
       await savePaper(`${id}.${name}`);
     }
-    for (const { id: collection } of COLLECTION_FINISHES) {
-      const look = getGunLook(id, collection);
-      const model = look && await loadGlbAsset(look.model);
-      if (!model) continue;
-      const other = buildGunRig(model, null);
-      const lit = new GunLookMotion(look, other.root, new THREE.Group());
-      lit.show();
-      const pose = lightScene(other.root, sky);
-      for (const mesh of meshesUnder(other.root).filter(isFoldingSight)) mesh.visible = false;
-      newPaper(view.width, view.height);
-      // As large and in the same place as the normal gun: the sights are laid on both.
-      draw(pose, view);
-      await savePaper(`${id}.${collection}`);
-    }
     if (irons.length > 0) {
       for (const mesh of irons) mesh.visible = true;
       for (const mesh of rest) mesh.visible = false;
@@ -273,6 +276,7 @@ async function drawAll(save: Save): Promise<GunPictures> {
     }
   }
 
+  if (only) return pictures;
   // The optics are drawn on the Arc's mount: that part is the same on every gun.
   const opticUrls = new Set(Object.values(manifest).flatMap(({ optic }) => (optic ? [optic] : [])));
   for (const url of opticUrls) {
@@ -301,7 +305,7 @@ async function drawAll(save: Save): Promise<GunPictures> {
 
 declare global {
   interface Window {
-    __drawGunPictures?: (save: Save) => Promise<GunPictures>;
+    __drawGunPictures?: (save: Save, only?: WeaponId[] | null) => Promise<GunPictures>;
   }
 }
 

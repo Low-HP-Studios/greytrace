@@ -1,6 +1,6 @@
 // Draws the small gun marks of the HUD from the game's own gun models.
 //
-//   node scripts/weapons/make-marks.mjs
+//   node scripts/weapons/make-marks.mjs [--gun arc,viper]
 //
 // Run it after a gun or optic GLB, weapons.json or finishes/zones.json changed;
 // tests/gun-marks.test.mjs fails when a model is newer than its mark. It needs
@@ -10,9 +10,14 @@
 // barrel to the right and the sight it ships with, <gun>.<sight>.png for each
 // other sight it can wear (src/game/weapons/sight-choice.ts), the same again as
 // <gun>-<finish> for a collection it has a look in (src/game/weapons/collections/;
-// names: src/game/hud/gun-marks.ts), and marks.json with a hash of the models each one was drawn from. A mark is chalk with two strengths taken
-// from the finish zones: the parts a hand or a pouch touches are solid, the
-// metal between them is weaker. Every file has the shape of the HUD's box.
+// names: src/game/hud/gun-marks.ts). marks.json has a hash of the models each
+// one was drawn from, <gun>-<finish>.json the same for a collection, so guns that
+// are made side by side do not meet in one file. A mark is chalk with two
+// strengths taken from the finish zones: the parts a hand or a pouch touches are
+// solid, the metal between them is weaker. Every file has the shape of the HUD's box.
+//
+// --gun draws only the marks of the collections of these guns: enough while the
+// normal guns stay as they are.
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -53,6 +58,8 @@ export async function listMarks(guns) {
     return {
       name: getMarkName(id, sight, finish),
       gun: id,
+      /** The file its hash is in. */
+      list: look ? `${id}-${finish}` : "marks",
       model: look?.model ?? model,
       optic: sight === "irons" ? null : opticUrl(sight),
       // Its zones are written down for the normal gun only.
@@ -284,14 +291,18 @@ function encodePng(alpha) {
 }
 
 async function main() {
+  const at = process.argv.indexOf("--gun");
+  const only = at > 0 ? process.argv[at + 1].split(",") : null;
   const readJson = async (name) => JSON.parse(await readFile(new URL(name, ASSETS), "utf8"));
   const guns = await readJson("weapons.json");
   const zones = await readJson("finishes/zones.json");
   await mkdir(OUT, { recursive: true });
-  const sources = {};
+  const lists = {};
+  let count = 0;
   let total = 0;
   const rooms = {};
-  for (const { name, gun, model, optic, zonesFrom } of await listMarks(guns)) {
+  for (const { name, gun, list, model, optic, zonesFrom } of await listMarks(guns)) {
+    if (only && !only.includes(gun)) continue;
     const borrow = zonesFrom && borrowZone((await readModel(zonesFrom, zones)).triangles);
     const { triangles, places } = await readModel(
       model, zones, undefined, optic ? FOLDING_SIGHTS : undefined, borrow,
@@ -303,13 +314,18 @@ async function main() {
     }
     const { alpha, room } = draw(triangles, rooms[gun]);
     rooms[gun] ??= room;
+    // The normal gun was drawn only to know how much room it takes.
+    if (only && list === "marks") continue;
     const png = encodePng(alpha);
     total += png.length;
     await writeFile(new URL(`${name}.png`, OUT), png);
-    sources[name] = await hashMarkSources({ model, optic });
+    (lists[list] ??= {})[name] = await hashMarkSources({ model, optic });
+    count += 1;
   }
-  await writeFile(new URL("marks.json", OUT), `${JSON.stringify(sources, null, 2)}\n`);
-  console.log(`${Object.keys(sources).length} marks, ${(total / 1024).toFixed(1)} KB`);
+  for (const [list, hashes] of Object.entries(lists)) {
+    await writeFile(new URL(`${list}.json`, OUT), `${JSON.stringify(hashes, null, 2)}\n`);
+  }
+  console.log(`${count} marks, ${(total / 1024).toFixed(1)} KB`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

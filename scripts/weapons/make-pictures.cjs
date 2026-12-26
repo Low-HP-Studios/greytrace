@@ -5,10 +5,12 @@
  * but puppeteer-core, which is not a dependency of this repo: run it from a
  * folder that has it installed.
  *
- *   node <repo>/scripts/weapons/make-pictures.cjs [--chrome PATH]
+ *   node <repo>/scripts/weapons/make-pictures.cjs [--gun arc,viper] [--chrome PATH]
  *
- * All pictures are made again each time; that takes about ten seconds. The
- * drawing itself is in review/pictures/main.ts.
+ * All pictures are made again each time; that takes about ten seconds. With
+ * --gun only the pictures of these guns in the collections are written, and
+ * gun-pictures.json stays as it is: for guns that are made side by side. Run it
+ * once without when they are together. The drawing itself is in review/pictures/main.ts.
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -23,9 +25,15 @@ const DATA_FILE = path.join(ROOT, "src/game/hud/rack/gun-pictures.json");
 const importOwn = (name) =>
   import(pathToFileURL(require.resolve(name, { paths: [ROOT] })).href);
 
+/** What stands behind `--name`, or undefined. */
+const readOption = (name) => {
+  const at = process.argv.indexOf(`--${name}`);
+  return at > 0 ? process.argv[at + 1] : undefined;
+};
+
 async function main() {
-  const chromeAt = process.argv.indexOf("--chrome");
-  const executablePath = (chromeAt > 0 ? process.argv[chromeAt + 1] : process.env.CHROME_PATH) ??
+  const only = readOption("gun")?.split(",") ?? null;
+  const executablePath = readOption("chrome") ?? process.env.CHROME_PATH ??
     "C:/Program Files/Google/Chrome/Application/chrome.exe";
   // From the folder it is run in, not from this repo.
   const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd()] }));
@@ -61,8 +69,13 @@ async function main() {
     });
     await page.goto(new URL("review/pictures/", server.resolvedUrls.local[0]).href);
     await page.waitForFunction(() => window.__drawGunPictures);
-    const pictures = await page.evaluate(() => window.__drawGunPictures(window.__savePicture));
+    const pictures = await page.evaluate((guns) => window.__drawGunPictures(window.__savePicture, guns), only);
 
+    if (only) {
+      for (const [name, picture] of files) fs.writeFileSync(path.join(FOLDER, name), picture);
+      console.log([...files.keys()].join(", ") || "None of these guns has a look in a collection yet.");
+      return;
+    }
     // Only now: a run that failed leaves the old pictures alone.
     fs.rmSync(FOLDER, { recursive: true, force: true });
     fs.mkdirSync(FOLDER, { recursive: true });

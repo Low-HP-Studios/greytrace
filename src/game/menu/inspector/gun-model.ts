@@ -147,6 +147,7 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
       frame.active = true;
       frame.weaponId = id;
       animator.update(parts, now, [], false, frame);
+      lookMotion?.followParts();
     },
   };
 

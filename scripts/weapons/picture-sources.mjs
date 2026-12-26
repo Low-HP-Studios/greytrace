@@ -6,11 +6,12 @@ import path from "node:path";
 
 const DATA_FILE = "src/game/hud/rack/gun-pictures.json";
 const WEAPONS = "public/assets/weapons";
+/** A file for each gun of a collection, `<gun>-<collection>.ts`: where its light is. */
+const LOOKS = "src/game/weapons/collections";
 const CODE = [
   `${WEAPONS}/weapons.json`,
   "review/pictures/main.ts",
   "src/game/weapons/finishes/catalog.ts",
-  "src/game/weapons/collections/index.ts",
   "src/game/weapons/finishes/finish-shader.ts",
   "src/game/weapons/finishes/detail-texture.ts",
   "src/game/weapons/finishes/zones.ts",
@@ -30,6 +31,7 @@ export async function readPictureSources(root) {
     ...await list(WEAPONS, /\.glb$/),
     // Every collection has a folder of models.
     ...await list(`${WEAPONS}/strake`, /\.glb$/),
+    ...await list(LOOKS, /^\w+-\w+\.ts$/),
     ...await list(`${WEAPONS}/finishes`, /\.(json|webp)$/),
   ].sort();
   const hashes = await Promise.all(files.map(async (file) =>
