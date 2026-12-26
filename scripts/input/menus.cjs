@@ -124,7 +124,9 @@ const scenes = {
       await tap("menu");
       await wait(300);
       const tabs = await page.evaluate(() => [...document.querySelectorAll(".gt-settings-tab-label")].map((one) => one.innerText.toLowerCase()));
-      for (const name of tabs) {
+      for (let i = 0; i < tabs.length; i += 1) {
+        // A controller's own tab comes first.
+        const name = await page.evaluate(() => document.querySelector(".gt-settings-tab.is-active .gt-settings-tab-label").innerText.toLowerCase());
         await walk(`settings ${name}`);
         if (name === "crosshair" && await click("sights")) {
           await wait(300);

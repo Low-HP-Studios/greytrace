@@ -268,7 +268,7 @@ export function GameRoot({
   }, []);
 
   const handleOpenSettingsModal = useCallback(() => {
-    setMenuTab("sensitivity");
+    setMenuTab(hands.device === "pad" ? "controller" : "sensitivity");
     setMenuSettingsOpen(true);
   }, [setMenuTab]);
 
@@ -324,6 +324,8 @@ export function GameRoot({
     const ready = mapReady && isReadyForPlay();
     // After a wait nobody could tell any more.
     const by = whoAsks();
+    // His own numbers come first in the pause menu.
+    if (by === "pad") setMenuTab("controller");
     if (ready) {
       startPracticeSession(map, by);
     } else if (by === "mouse") {
@@ -349,6 +351,7 @@ export function GameRoot({
     });
   }, [
     practiceMapReady,
+    setMenuTab,
     settings.windowMode,
     startPracticeSession,
     warmPracticeMapAssets,

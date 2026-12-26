@@ -1225,6 +1225,13 @@ html {
   }
 }
 
+/* With a seventh tab the pause menu of a challenge no longer fits with a line under each name. */
+@media (max-height: 719px) {
+  .gt-settings-tabs:has(> :nth-child(7)) .gt-settings-tab-hint {
+    display: none;
+  }
+}
+
 /* Thin graphite scrollbars inside the menu and settings. */
 .gt-menu *,
 .gt-settings * {
