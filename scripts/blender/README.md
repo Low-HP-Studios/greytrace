@@ -15,8 +15,9 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `build_fab_body.py` | 1–9 (Fab) | Runs clean_rig → prep_base → bake_atlas → skin_groups → add_base_clothes (with `--clothes m\|f`) → make_lod1 → export_glb for a Fab body in one command. |
 | `rename_bones.py` | 3 | Renames an armature's bones to the Mixamo-compatible names the game uses (`Hips`, `Spine`, `LeftArm`, ...). Vertex groups on skinned meshes follow automatically. |
 | `skin_groups.py` | body only | Splits the body into `skin_head`, `skin_torso`, `skin_arms`, `skin_hands`, `skin_legs`, `skin_feet` by bone weights. The six materials share one texture set. |
-| `add_base_clothes.py` | body only | Adds the always-on base clothes inside the body mesh: cuts hem lines, turns the skin inside them into a T-shirt (`cloth_base_top`) and knee-length shorts (`cloth_base_bottom`), pushed off the body and closed at the hems. Run after `skin_groups.py`, before `make_lod1.py`. |
-| `slim_arms.py` | body only | Gives a finished, dressed body slimmer arms, even from the shoulder to the wrist, writes `<name>_slim.blend` and exports the body and its far meshes. The game's bodies are these. Terminal only. See "Slim arms". |
+| `add_base_clothes.py` | body only | Step one of the base clothes, run by `build_fab_body.py`: cuts hem lines and turns the skin inside them into `cloth_base_top` and `cloth_base_bottom`. What it makes is only the form now; the clothes the game shows are `make_base_clothes.py`'s. |
+| `slim_arms.py` | body only | Gives a finished body slimmer arms, even from the shoulder to the wrist, and writes `<name>_slim.blend`. Exports nothing. Terminal only. See "Slim arms". |
+| `make_base_clothes.py` | body only | Makes the T-shirt and shorts of the two bodies (cut, hung in Blender's cloth simulation, laid into a light mesh with one normal picture) and exports the game's bodies with their far meshes. Terminal only. See "T-shirt and shorts". |
 | `make_lod1.py` | 8 | Duplicates a piece as `<name>_LOD1` and decimates it to 30% of its LOD0 budget. |
 | `export_glb.py` | 9 | Checks a body or clothing piece against the specs (naming, bones, transforms, weights, triangles, textures, height) and exports `<name>.glb`, an optional `<name>_lod1.glb` (material names only: the game reuses LOD0's textured materials by name), and `<name>.report.json`. |
 | `export_body_lods.py` | 9 | Exports only the far meshes of a finished body (`<name>_lod1.glb` at 4,275 triangles, `<name>_lod2.glb` at 2,000) with `make_lod1.py` and `export_glb.py`, without saving the `.blend` or rebuilding the full GLB. The game shows them on targets and bots that are small on screen (`src/game/scene/runtime/character-mesh-lod.ts`). Terminal only. |
@@ -82,16 +83,17 @@ Notes:
 - Gear meshes (helmet, vest, belt ...) can go through `clean_rig.py --keep` into
   clothing pieces the same way.
 
-### Base clothes
+### Base clothes (the form)
 
-A body is never shown naked: `--clothes m|f` runs `add_base_clothes.py`, which makes a
+What this makes is no longer what the game shows: `make_base_clothes.py` takes it as the form to hang real
+clothes on. A body is never shown naked: `--clothes m|f` runs `add_base_clothes.py`, which makes a
 dark crew-neck T-shirt and knee-length shorts out of the body's own surface, in the
 same mesh. The skin under the clothes is removed, so nothing can poke through in any
 pose, and the cloth keeps the body's weights. The exported GLB then has the materials
 `skin_head`, `skin_arms`, `skin_hands`, `skin_legs`, `skin_feet` (no `skin_torso`: it
 is fully covered), `cloth_base_top` and `cloth_base_bottom`: three texture sources.
 The cloth materials are flat colours plus one shared 128 px tiling knit normal map
-(`KHR_texture_transform`). Proper clothing pieces will later go over or replace this.
+(`KHR_texture_transform`).
 
 Cut positions (collar, sleeve and leg length, shirt hem), how far the cloth stands
 off the skin, smoothing and colours are per-sex numbers in `PRESETS` at the top of
@@ -118,9 +120,40 @@ the order of the points stay, and nothing moves from the glove's cuff to the fin
 and after: upper arm under the sleeve 33.5 to 26.5 (female 30.2 to 24.0), elbow 26.8 to 24.0 (24.4 to 21.8), thick
 of the forearm 29.0 to 24.7 (24.7 to 21.6), wrist as it was.
 
-Run after it, in this order: `make_outfits.py`, `make_hair.py` (the neck cloths and hoods lie on the
-shoulders, and hair makes room for them), `make_grips.py -- --keep` (the hands are the same, so the holds
-stay), then `pnpm test`.
+Run after it, in this order: `make_base_clothes.py`, `node scripts/characters/measure-hitboxes.mjs`,
+`make_outfits.py`, `make_hair.py` (the neck cloths and hoods lie on the shoulders, and hair makes room for
+them), `make_grips.py -- --keep` (the hands are the same, so the holds stay), then `pnpm test`.
+
+### T-shirt and shorts
+
+The first clothes were the body's own skin pushed outward, and looked like it: "a layer above the character"
+(the owner, 26 December 2026). `make_base_clothes.py` makes real ones and puts them in the body's mesh in place
+of the old, with the same two materials, so there is no draw call more.
+
+```bash
+blender --background --factory-startup --python scripts/blender/make_base_clothes.py
+blender --background --factory-startup --python scripts/blender/make_base_clothes.py -- --body f
+```
+
+1. The form (`base_clothes/form.py`): the `_slim` body. On the women's body `calm_chest` first gives the chest one
+   soft, covered front, and `straighten_back` fills up the small of the back. It is saved as `<name>_form.blend`;
+   the outfits are laid round it, so they have the same modest front.
+2. The cut (`cut.py`): how the shirt hangs from shoulders, blades and chest to a straight hem, and tubes for the
+   legs, with the arms 27 degrees lower than at rest, so that the armpits have the folds of hanging arms.
+3. The drape (`drape.py`): a fine sheet falls in Blender's cloth simulation and gets its folds.
+4. The light mesh (4,736 triangles for both pieces): the folds, seams, stitches and the ribbed neckband go into
+   one 1024 px normal picture (WebP), hems and openings get a turned-in edge, and the weights come from the form.
+
+All measures are in `base_clothes/specs.py` (room at chest and waist, sleeve length, flare, colors, frames). The
+result is the same bytes every time. `cloth_base_top` and `cloth_base_bottom` are the names the game goes by.
+
+**What can be hit does not grow with loose clothes.** The hitboxes of the two bodies are fixed numbers in
+`src/game/hitbox-fits.json`, measured by `node scripts/characters/measure-hitboxes.mjs` on `forms/<mesh>.glb`, the
+form before the chest is calmed. Run it only when a body itself changes, not for clothes.
+
+After it: `make_outfits.py` (when the form changed), then `pnpm test`. In the game look at both bodies from behind
+with a gun on the back (`backRoom` in `src/game/characters.ts` is the room over this T-shirt, `outfitBackRoom` what
+her outfits need on top of their own), in a slide, and looking down in first person.
 
 ## Outfits
 
@@ -137,7 +170,8 @@ blender --background --factory-startup --python scripts/blender/make_outfits.py 
 ```
 
 All of it takes about ten seconds. The bodies come from
-`D:/claude/greytrace-assets/blender/bodies/` (`--bodies` for another place) and are only read.
+`D:/claude/greytrace-assets/blender/bodies/` (`--bodies` for another place) and are only read: the
+`_form` files of `make_base_clothes.py`.
 **Run it again when a body mesh, its weights or its height change**, then `make_hair.py` and `pnpm test outfits`,
 which holds the files to the limits below.
 
