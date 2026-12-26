@@ -10,7 +10,8 @@ const {
 const { getAdvice } = await loadModule("/src/game/challenges/advice.ts");
 const { PLAYGROUND_BOTS, PLAYGROUND_DRONES, RANGE_DUMMIES } = await loadModule("/src/game/scene/playground/layout.ts");
 const { WEAPON_IDS } = await loadModule("/src/game/weapons/catalog.ts");
-const { createRandom } = await loadModule("/src/sim/random.ts");
+const { createRandom, hashSeed } = await loadModule("/src/sim/random.ts");
+const { RANGE_BOTS } = await loadModule("/src/game/scene/playground/bot-arena.ts");
 
 const RESULT = { score: 1, kills: 1, shots: 1, hits: 1, heads: 1, bestBefore: null, usualBefore: null, last: [1], advice: "", notSaved: null };
 const START = { type: "start", challenge: "strafers", gun: "forge", seed: 4 };
@@ -161,6 +162,23 @@ describe("targets of the challenges", () => {
       const off = new Map(rankSeeds(challenge).map((entry) => [entry.seed, entry.off]));
       for (const seed of challenge.seeds) assert.ok(off.get(seed) < 0.02, `${challenge.id} ${seed}: ${off.get(seed)}`);
     }
+  });
+
+  test("the same seed is the same run, whatever the bots did before it", () => {
+    const eye = { x: 0, y: 1.6, z: 0 };
+    for (const { id, cast, pattern, seeds } of CHALLENGES.filter(({ area }) => area === "bots")) {
+      const run = (dir) => {
+        const play = { seed: seeds[0], pattern };
+        const targets = PLAYGROUND_BOTS.filter((bot) => cast.includes(bot.id));
+        RANGE_BOTS.crowd = targets.map((bot) => Object.assign(RANGE_BOTS.make({ id: bot.id, position: [dir, 0, 0], facingYaw: 0 }), { dir }));
+        const lives = targets.map((bot, i) => ({ id: bot.id, number: 0, random: createRandom(hashSeed(play.seed, i, 0)), play }));
+        RANGE_BOTS.crowd.forEach((bot, i) => RANGE_BOTS.respawn(bot, eye, lives[i]));
+        for (let frame = 0; frame < 600; frame += 1) RANGE_BOTS.crowd.forEach((bot, i) => RANGE_BOTS.step(bot, 1 / 60, eye, lives[i]));
+        return RANGE_BOTS.crowd.map(({ x, z }) => [x, z]);
+      };
+      assert.deepEqual(run(1), run(-1), id);
+    }
+    RANGE_BOTS.crowd = [];
   });
 
   test("the seeds come in turn", () => {

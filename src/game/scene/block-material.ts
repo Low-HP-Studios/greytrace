@@ -98,7 +98,8 @@ const SURFACE_FRAGMENT = /* glsl */ `
       - blockLine(abs(groove), 0.005, max(pixel.x, pixel.y)) * 0.4 * hasGroove;
 
     // Boards: upright, 20 cm wide, each a little different, with a trim board round the face.
-    vec2 trim = step(vec2(0.13), edge) * step(0.3, min(vFace.z, vFace.w));
+    float hasTrim = step(0.299, min(vFace.z, vFace.w)); // not 0.3: the ends of the sluice gates are 0.6 m wide
+    vec2 trim = step(vec2(0.13), edge) * hasTrim;
     float inTrim = trim.x * trim.y;
     float board = (vFace.x + vFace.z) / 0.2;
     float boardId = floor(board) + floor(vFace.w * 13.0) * 3.0;
@@ -107,7 +108,7 @@ const SURFACE_FRAGMENT = /* glsl */ `
     float seam = blockLine((0.5 - abs(fract(board) - 0.5)) * 0.2, 0.006, pixel.x);
     float toTrim = min(abs(edge.x - 0.13), abs(edge.y - 0.13));
     float wood = 1.0 + (boardTone * 0.15 + fibre * 0.2 - seam * 0.45) * inTrim
-      - blockLine(toTrim, 0.006, max(pixel.x, pixel.y)) * 0.35 * step(0.3, min(vFace.z, vFace.w))
+      - blockLine(toTrim, 0.006, max(pixel.x, pixel.y)) * 0.35 * hasTrim
       + (broad.r - 0.5) * 0.1 + grain.r * 0.05;
 
     // Salt: cut blocks in courses, each half a block on from the one below, worn round and sparkling.

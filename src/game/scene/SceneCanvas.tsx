@@ -413,6 +413,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         visualRegistryRef={targetVisualRegistryRef}
         motion={settings.characterMotion}
         active={playgroundSections.bots}
+        runtimeRef={runtimeRef}
       />
       {salternBots
         ? (

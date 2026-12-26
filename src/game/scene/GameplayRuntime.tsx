@@ -604,6 +604,7 @@ export const GameplayRuntime = forwardRef<
     getAudio: () => audioRef.current,
   };
   gunfire.bullets.missRing = missRing;
+  gunfire.bullets.onlyInSight = practiceMap.world === "saltern";
   const lastSniperRechamberActiveRef = useKeptRef<boolean | null>(kept, "weapon.lastBolt", null);
   /** The switch state of the last frame. */
   const lastSwitchRef = useKeptRef<WeaponSwitchState>(kept, "weapon.lastSwitch", {

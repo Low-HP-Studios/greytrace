@@ -55,6 +55,8 @@ const RING_WAIT_MS = 150;
 /** Of a standing body, the heights between which the side distance is measured: hips to face, roughly. */
 const BODY_LOW = 0.35;
 const BODY_HIGH = 1.45;
+/** Head and chest, also of one who crouches. */
+const SEEN_AT = [1.55, 1];
 
 type FlightPath = {
   /** Start of the line and its direction (length 1). */
@@ -204,6 +206,12 @@ export class BulletPool {
   private lastMs = 0;
   /** The setting "Miss ring". */
   missRing = true;
+  /**
+   * A shot into a wall is at nobody who stands hidden behind it (`passBeyond`). For a map
+   * whose walls hide bots the player knows nothing of. On the ranges they hide behind cover
+   * right before him, and a shot into it is one at them.
+   */
+  onlyInSight = false;
   /** Dev (`window.__hitboxDebug.instant`): shots land in their own frame, as before bullets flew. */
   instant = false;
 
@@ -530,10 +538,31 @@ export class BulletPool {
     const targets = this.host.getTargets();
     for (let i = 0; i < targets.length; i += 1) {
       const handle = this.handleOf(targets[i]);
-      if (handle) this.watchMiss(bullet, handle, bullet.stop, bullet.stop + PASS_BEYOND, 1, 1);
+      if (!handle) continue;
+      const { passId, passSide, passAhead, passUp } = bullet;
+      this.watchMiss(bullet, handle, bullet.stop, bullet.stop + PASS_BEYOND, 1, 1);
+      if (!this.onlyInSight || bullet.passId === passId || this.isInSight(bullet, handle)) continue;
+      bullet.passId = passId;
+      bullet.passSide = passSide;
+      bullet.passAhead = passAhead;
+      bullet.passUp = passUp;
     }
     bullet.missAt = missAt;
     bullet.missSide = missSide;
+  }
+
+  /** Whether the player sees the head or the chest of this body. */
+  private isInSight(bullet: Bullet, { middle, root }: TargetVisualHandle): boolean {
+    for (let i = 0; i < SEEN_AT.length; i += 1) {
+      if (middle) _place.copy(middle);
+      else {
+        _place.setFromMatrixPosition(root.matrixWorld);
+        _place.y += SEEN_AT[i];
+      }
+      const metres = _line.subVectors(_place, bullet.from).length();
+      if (!this.host.castWorld(bullet.from, _line.multiplyScalar(1 / Math.max(metres, 1e-6)), metres)) return true;
+    }
+    return false;
   }
 
   /** Notes where the piece goes past a target's middle, if it does and near enough. */
