@@ -274,6 +274,24 @@ describe("the camera behind the shoulder", () => {
     }
   });
 
+  test("standing up in front of a low roof he slid under does not bring it in to his back", () => {
+    const roof = { center: [0, 1.45, 0], size: [3, 0.3, 4] };
+    for (const hz of [60, 144]) {
+      const camera = new ThirdCamera();
+      const view = createThirdView();
+      const out = new THREE.Vector3();
+      for (let i = 0; i < hz * 0.9; i += 1) {
+        const z = 4 - (10 * i) / hz;
+        // Up again once he is out from under it.
+        const up = THREE.MathUtils.smoothstep(-2.2 - z, 0, 1.5);
+        Object.assign(view, { z, pivotY: 1.05 + (STANDING - 1.05) * up, arm: 2.25, shoulder: 0.2, velocityZ: -10, wishZ: -10, room: ROOM });
+        camera.place(view, [roof], 1 / hz, out);
+        assert.ok(out.z - z > 1.9, `${hz}: ${out.z - z} behind him at ${z}`);
+        assert.ok(gapTo(out, [roof]) > ROOM - 0.02, `${hz}: ${gapTo(out, [roof])}`);
+      }
+    }
+  });
+
   test("under a low roof it stays between the floor and the roof, and in sight of him", () => {
     const roof = { center: [0, 2.05, -5], size: [4, 1.5, 4] };
     const camera = new ThirdCamera();

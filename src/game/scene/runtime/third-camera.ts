@@ -43,8 +43,9 @@ const BODY = 0.2;
 const WALK_STEPS = 3;
 /** A roof lowers the camera at most to this height over the feet. */
 const LOWEST_PIVOT = 0.6;
-/** For a roof only the camera is under it goes down no more than this. */
+/** For a roof only the camera is under it goes down no more than this, or a little further than it is (metres). */
 const ROOF_BEHIND = 0.35;
+const ROOF_MORE = 0.15;
 
 /** In the air it hangs so much further back, on the line of the aim: what is under the crosshair stays there (metres). */
 const FURTHER = 1.25;
@@ -355,8 +356,8 @@ export class ThirdCamera {
       const drop = Math.min(_origin.y - lowest, _origin.y + higher + view.room + 0.01 - under);
       const over = (at: THREE.Vector3) =>
         axisGap(at.x, center[0], size[0]) < view.room && axisGap(at.z, center[2], size[2]) < view.room;
-      // Coming out from under it the camera is still there.
-      if (over(_origin) || (drop < ROOF_BEHIND && over(_camera))) this.roof = Math.max(this.roof, drop);
+      // Coming out from under it the camera is still there, and he may stand up from a slide just then.
+      if (over(_origin) || (drop < Math.max(ROOF_BEHIND, this.drop + ROOF_MORE) && over(_camera))) this.roof = Math.max(this.roof, drop);
     }
     if (this.roof > 0) this.aim(view, ahead, this.roof);
     this.whole = _way.length();
