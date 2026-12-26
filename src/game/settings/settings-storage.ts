@@ -818,6 +818,15 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   };
 }
 
+/** Nobody has saved anything in this browser yet. */
+export function isNewPlayer(): boolean {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem(SETTINGS_STORAGE_KEY) === null;
+  } catch {
+    return false;
+  }
+}
+
 export function loadPersistedSettings(): PersistedSettings {
   const fallback = createDefaultPersistedSettings();
   if (typeof window === "undefined") {
