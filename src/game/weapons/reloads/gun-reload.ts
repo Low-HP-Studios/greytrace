@@ -57,6 +57,8 @@ export type StationSpec = {
   turns?: boolean;
   /** Further off by this (metres, the gun's frame) while the player aims in first person: here the hand would fill his view. */
   aimed?: Vec3;
+  /** Further off by this (metres, the gun's frame) while the gun wears an optic, which stands where the hand would be. */
+  withOptic?: Vec3;
 } & (
   | {
     /** The palm's contact point in the gun's frame, every part at rest. */

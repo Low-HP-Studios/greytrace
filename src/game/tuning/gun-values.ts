@@ -441,7 +441,7 @@ function gunGroups(id: WeaponId): TunedGroup[] {
         ...(irons
           ? [{
             key: key("ironZoom"),
-            name: "Zoom, iron sights", hint: "For this gun without its optic.",
+            name: "Zoom, iron sights", hint: "On a gun with a scope also for the dot and the ring.",
             unit: "x", min: 1, max: 12, step: 0.05,
             code: {
               at: `src/game/weapons/iron-sights.ts: IRON_SIGHTS, ${id}, view.adsZoom`,
