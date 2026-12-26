@@ -14,6 +14,8 @@ LIMITS = {
     ],
     "part_bolt": 1.15,
     "part_mag": 0.85,
+    # The front of the bright collar lies in the end of the barrel and flickers a little, seen from in front only. 135 to 135.2 mends it with the next bake.
+    "same_place": 55,
 }
 
 

@@ -552,6 +552,10 @@ until then the dev server says that pictures are out of date. Lanes that work si
   prints them, with the `origin` that `LIMITS` needs. The limits themselves are in mm of the GLB: `u` there counts from the grip.
 - `build()` calls `normal_gun(gun, change)`; `change(part, role, box, piece)` gives back the piece, another one, or None.
   Make shapes inside `change` or after `normal_gun`: before the gun is begun its origin is not set, and they land somewhere else.
+- Two faces in one place flicker: cut a pocket or leave a gap, do not lay a dark face into a light one. `check_collection.py` finds
+  such faces where they are seen and differ in color, and any plate that rises over the gun on its way open: over the irons it
+  would stand in the picture. It reads that way from the look file, so run it again after that file is written.
+- On a curved face a line between two colors comes out frayed. Make every color a ring of its own with a step between them.
 - Cut only closed bodies with `boolean`: an open one (`channel`, `liner`) leaves the cutter standing.
 - `LIMITS`: up to 3 mm at the sides, nothing above the rail or in front of the sights. A part with a name (`part_...`)
   may be no larger than the normal one unless the limits name it; a pistol's slide 1.1 mm a side at most (1.15 in the check).
