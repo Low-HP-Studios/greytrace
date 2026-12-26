@@ -18,8 +18,8 @@ export const look: GunLook = {
   light: { from: -0.036, to: 0.406, steps: 8 },
   // Like a hand of cards, from the lowest up. A little longer than on the Forge, so that each is seen by itself.
   plates: [
-    { node: "skin_plate_4", turnDeg: 8.5, out: 0.003, after: 0, takes: 0.4 },
-    { node: "skin_plate_3", turnDeg: 5.4, out: 0.002, after: 0.3, takes: 0.4 },
+    { node: "skin_plate_4", turnDeg: 7.2, out: 0.002, after: 0, takes: 0.4 },
+    { node: "skin_plate_3", turnDeg: 4.6, out: 0.0015, after: 0.3, takes: 0.4 },
     { node: "skin_plate_2", turnDeg: 1.7, out: 0.001, after: 0.6, takes: 0.4 },
   ],
   openMs: 240,

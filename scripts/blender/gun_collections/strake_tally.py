@@ -88,8 +88,8 @@ def build():
     # -- the sheer: a plate on each upper corner of the receiver, beside the rail. The player looks down on it from the hip.
     sheer = lambda u, k=0.0: (u, [(10.9, 25.0), (10.9, 27.3 - k), (12.3, 27.3 - k), (17.3 - k, 22.0), (18.3 - k, 21.0), (17.6 - k, 19.9), (15.4, 19.9)])
     rings = [[(x, u, v) for x, v in q] for u, q in (sheer(-4), sheer(60), sheer(140), sheer(205), sheer(210.5, 0.9))]
-    # Its rim beside the rail and its rear end are dull: they stand under the eye of somebody who aims.
-    two(B, skin(rings, ["liner", "liner", "plank", "plank_edge", "plank_low", "liner", "core"], "liner", "plank_edge"))
+    # Its rim beside the rail and its rear end are dull, and its slope does not shine: they stand under the eye of somebody who aims.
+    two(B, skin(rings, ["liner", "liner", "plank_dull", "plank_edge", "plank_low", "liner", "core"], "liner", "plank_edge"))
 
     # -- a short plate behind the charging handle and the port, then three that open: each starts further forward than the one above it.
     ends = (0.42, 0.0)
@@ -99,7 +99,7 @@ def build():
     fan = (
         (2, [(-1, 19.2, -1.4, 16.8, -13.6), (60, 19.2, -1.4, 16.8, -13.6), (140, 19.2, -1.4, 16.8, -13.6), (207, 19.2, -1.4, 16.8, -13.6)], 0.0, (10, -8), (8, 18)),
         (3, [(62, 18.8, -16.2, 16.3, -31.6), (110, 18.8, -16.2, 16.3, -31.6), (207, 18.8, -16.2, 16.3, -31.6)], 0.0, (72, -24), (78, 88)),
-        (4, [(118, 18.3, -34.2, 15.7, -57.2), (150, 18.3, -34.2, 15.7, -57.2), (205, 18.3, -34.2, 15.7, -57.2)], -0.44, (72, -30), (136, 146)),
+        (4, [(118, 18.3, -34.2, 15.7, -57.2), (150, 18.3, -34.2, 15.7, -57.2), (202, 18.3, -34.2, 15.7, -57.2)], -0.44, (72, -30), (136, 146)),
     )
     for k, st, front, pin, rivets in fan:
         for side in "lr":
