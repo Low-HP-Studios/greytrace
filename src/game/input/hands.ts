@@ -158,14 +158,19 @@ export class Hands {
       frame.tiltYaw !== 0 || frame.tiltPitch !== 0;
   }
 
-  /** Everything up, but for `kept`, and nothing waits. No shot and no jump comes of it. */
-  letGo(atMs: number, kept: readonly HandAction[] = []) {
+  /**
+   * Everything up, but for `kept`, and nothing waits. No shot and no jump comes of it. `sticksStay`: the range
+   * runs on, and he goes on walking and turning as with keys still held.
+   */
+  letGo(atMs: number, kept: readonly HandAction[] = [], sticksStay = false) {
     this.letGoes += 1;
     this.lastKept = kept;
     const { frame } = this;
-    frame.moveX = frame.moveY = frame.push = 0;
-    frame.fresh = false;
-    frame.turnYaw = frame.turnPitch = frame.dragYaw = frame.dragPitch = frame.tiltYaw = frame.tiltPitch = 0;
+    if (!sticksStay) {
+      frame.moveX = frame.moveY = frame.push = 0;
+      frame.fresh = false;
+      frame.turnYaw = frame.turnPitch = frame.dragYaw = frame.dragPitch = frame.tiltYaw = frame.tiltPitch = 0;
+    }
     if (this.heldCount === 0) return;
     for (const action of ALL_ACTIONS) {
       if (this.holders[action] === 0 || kept.includes(action)) continue;

@@ -1,10 +1,8 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { ComponentType, Dispatch, SetStateAction } from "react";
 import type { GameSettings } from "../../types";
 
 /** Buttons on the glass, thumb speed and tilt (`settings.touch`). So far only the place for them. */
-export function TouchTab(_: {
+export const TouchTab: ComponentType<{
   settings: GameSettings;
   setSettings: Dispatch<SetStateAction<GameSettings>>;
-}) {
-  return null;
-}
+}> = () => null;

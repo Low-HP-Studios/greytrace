@@ -3,6 +3,7 @@ import {
   createInput, createState, heightOf, NEVER, placeState, pushReady, speedOf, type EventList, type MoveInput, type MoveMode,
   type MoveState,
 } from "./state";
+import { isLedgeOpen } from "./over";
 import { stepMovement } from "./step";
 import { MOVE } from "./tuning";
 import { canStand, faceAhead, groundAt, length, lerp, type MoveWorld } from "./world";
@@ -252,6 +253,11 @@ export class MovementSim {
   private get usesStick(): boolean {
     const { held } = this;
     return this.stickWay.push > 0 && !held.forward && !held.back && !held.left && !held.right;
+  }
+
+  /** A jump now throws him off the ledge he is going over. */
+  get throwOpen(): boolean {
+    return isLedgeOpen(this.state);
   }
 
   isHeld(button: MoveButton): boolean {

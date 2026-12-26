@@ -1,8 +1,7 @@
 import { useEffect, useRef } from "react";
-import { dispatchRun, isRunCardUp, isRunUp } from "../../challenges/run-store";
 import { openGunRack } from "../../session";
-import { getPlaygroundHud, setPlaygroundActive, setPlaygroundSection, togglePlaygroundHelp } from "./playground-store";
-import { stepBotDifficulty } from "./sections";
+import { pressBotLevel, pressHelp, setPlayHasBots } from "./play-actions";
+import { getPlaygroundHud, setPlaygroundActive, setPlaygroundSection } from "./playground-store";
 
 /**
  * The keys of play that are the same on every map: H help, B gun rack, and N for
@@ -13,8 +12,10 @@ export function PlayKeys({ enabled, bots }: {
   enabled: boolean;
   bots: boolean;
 }) {
-  const liveRef = useRef({ enabled, bots });
-  liveRef.current = { enabled, bots };
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+
+  useEffect(() => setPlayHasBots(bots), [bots]);
 
   useEffect(() => {
     setPlaygroundActive(enabled);
@@ -33,21 +34,16 @@ export function PlayKeys({ enabled, bots }: {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!liveRef.current.enabled || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (!enabledRef.current || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
       if (event.code === "KeyH") {
-        // From the card of a challenge it leads to free practice.
-        if (isRunCardUp()) dispatchRun({ type: "end" });
-        else if (!isRunUp()) togglePlaygroundHelp();
+        pressHelp();
         return;
       }
       if (event.code === "KeyB") {
         openGunRack();
         return;
       }
-      // A challenge has its own level.
-      if (event.code === "KeyN" && liveRef.current.bots && !isRunUp()) {
-        stepBotDifficulty();
-      }
+      if (event.code === "KeyN") pressBotLevel();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { AudioManager } from "../../Audio";
 import { shotLedger } from "../../career/shot-ledger";
+import { feel } from "../../feel/feel";
 import { showHit } from "../../hud/hit-events";
 import type { TargetRaycastHit, TargetVisualHandle } from "../../target-logic";
 import type { TargetStore } from "../../targets/target-store";
@@ -136,6 +137,8 @@ export class Gunfire implements BulletHost {
     audio.playHit(head ? "head" : "body");
     showHit(killed ? "kill" : head ? "head" : "body", damage, hit.id);
     if (killed) audio.playKill(head);
+    if (killed) feel.kill(head);
+    else feel.hit(head);
   }
 
   onStop(bullet: Bullet, nowMs: number): void {

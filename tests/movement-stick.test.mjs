@@ -134,3 +134,31 @@ test("movement: the driver looks ahead with the pushed speed, and a held key out
   driver.advance(START + 40, 0);
   assert.equal(driver.sim.isHeld("crouch"), false);
 });
+
+test("movement: the sign for the throw off a ledge comes when a press throws, and never at a low block", async () => {
+  const { at, box, worldOf } = await import("./movement-lab-sweeps.mjs");
+  const { findEvent, play: playLab } = await loadModule("/src/sim/movement/lab-run.ts");
+  const { isLedgeOpen } = await loadModule("/src/sim/movement/over.ts");
+  /** Runs at the block and up; the second press comes so long after the sign. */
+  const run = (block, afterS) => {
+    let openAt;
+    let up;
+    const result = playLab(worldOf([block]), {
+      start: at(0, 9),
+      maxS: 4,
+      drive: (state, t) => {
+        if (state.z < 2.4) up ??= t;
+        if (isLedgeOpen(state)) openAt ??= t;
+        const again = openAt !== undefined && t >= openAt + afterS && t < openAt + afterS + 0.05;
+        return { w: true, shift: true, jump: (up !== undefined && t < up + 0.05) || again };
+      },
+    });
+    return { openAt, thrown: Boolean(findEvent(result, "jumped", (event) => event.boosted)) };
+  };
+  for (const block of [box(-3, 3, -3, 0, 2), box(-3, 3, -6, 0, 1.2), box(-3, 3, -0.6, 0, 1.2)]) {
+    const { openAt, thrown } = run(block, 0);
+    assert.ok(openAt > 0 && thrown, JSON.stringify([block, openAt, thrown]));
+    assert.ok(run(block, 0.05).thrown, "still open a moment later");
+  }
+  assert.equal(run(box(-3, 3, -3, 0, 0.5), 0).openAt, undefined);
+});

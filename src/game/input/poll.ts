@@ -1,0 +1,177 @@
+import { toast } from "sonner";
+import { getRun, isRunCardUp, subscribeRun } from "../challenges/run-store";
+import { feel } from "../feel/feel";
+import { gameNow } from "../game-clock";
+import { PAD_OPEN, TOUCH_PLAY } from "../internal";
+import { getSession, isRangeFrozen, loseHands, subscribeSession } from "../session";
+import { assist } from "./aim-assist";
+import { type DoubleInput, watchDevices } from "./double-input";
+import { handSettings, onHandSettings } from "./hand-settings";
+import { GO_KEEPS, hands } from "./hands";
+import { PadButtons } from "./pad/pad-buttons";
+import { publishPadInfo } from "./pad/pad-info";
+import { padMenus } from "./pad/pad-menus";
+import { PadPlay } from "./pad/pad-play";
+import { PadReader } from "./pad/pad-reader";
+import type { PadButton } from "./pad/pad-state";
+import { stepSoundStart, wakeSound } from "./sound-start";
+
+/**
+ * The one place where controllers and fingers are read: before every frame of
+ * the range (`range-frame.ts`), and in a loop of its own where there are no
+ * such frames or too few. Twice in one picture does no harm: a press is a
+ * change against the last reading.
+ */
+
+/** The fingers and the tilt of a phone. Its events come by themselves; this brings them into the frame. */
+export type TouchLayer = { step: (nowMs: number) => void };
+let touchLayer: TouchLayer | null = null;
+export function setTouchLayer(layer: TouchLayer | null) {
+  touchLayer = layer;
+}
+
+export const padReader = new PadReader(() => navigator.getGamepads?.() ?? []);
+const buttons = new PadButtons();
+const padPlay = new PadPlay(hands);
+let double: DoubleInput | null = null;
+let seenLetGo = hands.letGoes;
+let wasOpen = "none";
+let readsAt = 0;
+
+export function pollHands() {
+  // eslint-disable-next-line no-restricted-properties -- real time: hands go on while the range stands
+  const nowMs = performance.now();
+  if (padReader.connected) pollPad(nowMs);
+  touchLayer?.step(nowMs);
+  stepSoundStart(nowMs);
+}
+
+const isKept = (button: PadButton) => {
+  const action = padPlay.actionOf(button);
+  return action !== null && hands.lastKept.includes(action);
+};
+
+/** Somebody has let go of everything: what is really held has to be let go, too, before it counts. */
+function followLetGo() {
+  if (seenLetGo === hands.letGoes) return;
+  seenLetGo = hands.letGoes;
+  buttons.arm(isKept);
+  padPlay.stop();
+}
+
+function pollPad(nowMs: number) {
+  if (!document.hasFocus() || document.visibilityState !== "visible") {
+    padReader.gap();
+    return;
+  }
+  const reading = padReader.read(nowMs);
+  const { pad } = padReader;
+  if (reading === "none" || !pad) return;
+  readsAt = nowMs;
+  const { state } = pad;
+  const { current: menus } = padMenus;
+  const open = menus.open();
+  if (reading === "new" || open !== wasOpen) hands.letGo(gameNow());
+  wasOpen = open;
+  padPlay.walk(state);
+  followLetGo();
+  if (reading === "new") {
+    buttons.take(state);
+    publishPadInfo(padReader);
+  }
+  if (padReader.acted) hands.used("pad");
+  isMenuOpen = open !== "none";
+  buttons.step(state, onButton);
+  if (open !== "all" && seenLetGo === hands.letGoes) padPlay.sticks(state, nowMs, gameNow());
+  if (isMenuOpen) menus.step(state, nowMs);
+}
+
+let isMenuOpen = false;
+/** One function for all readings: play makes nothing new per frame. */
+function onButton(button: PadButton, down: boolean) {
+  if (down) {
+    wakeSound();
+    if (double && !double.padPressed(button, readsAt)) return;
+  }
+  if (!isMenuOpen) padPlay.button(button, down, readsAt, gameNow());
+  else if (down) padMenus.current.press(button, readsAt);
+}
+
+// ── A loop of its own ───────────────────────────────────────
+
+let loop: number | null = null;
+
+/** Behind the menu there are no frames, behind the pause few, and with a low limit a press would come late. */
+const needsLoop = () =>
+  padReader.connected && (getSession().phase === "menu" || isRangeFrozen(getSession()) ||
+    (handSettings.fpsCap > 0 && handSettings.fpsCap < 60));
+
+function runLoop() {
+  loop = needsLoop() ? requestAnimationFrame(runLoop) : null;
+  pollHands();
+}
+
+function checkLoop() {
+  if (loop === null && needsLoop()) loop = requestAnimationFrame(runLoop);
+}
+
+// ── What starts and ends the reading ────────────────────────
+
+/** Listens until `signal` says no more; the game does it once and for good. */
+export function attachHands(signal: AbortSignal, { pads, touches }: { pads: boolean; touches: boolean }) {
+  // Before anybody else hears of a key or a click.
+  double = watchDevices(() => (padReader.connected ? padReader.sticksOutAt : null), touches, signal);
+
+  let { phase, overlay } = getSession();
+  const removeSession = subscribeSession(() => {
+    const now = getSession();
+    if (now.phase !== phase || now.overlay !== overlay) {
+      hands.letGo(gameNow());
+      assist.reset();
+    }
+    ({ phase, overlay } = now);
+    if (isRangeFrozen(now)) feel.stop();
+    checkLoop();
+  });
+
+  let run = getRun().phase;
+  const removeRun = subscribeRun(() => {
+    const before = run;
+    run = getRun().phase;
+    if (run === before) return;
+    // At Go the sight stays up, as with the mouse, and so does the way he goes. The trigger does not.
+    if (run === "running") hands.letGo(gameNow(), GO_KEEPS, true);
+    else if (isRunCardUp() || before === "result" || before === "stopped") hands.letGo(gameNow(), [], true);
+  });
+  const removeSettings = onHandSettings(checkLoop);
+  signal.addEventListener("abort", () => {
+    removeSession();
+    removeRun();
+    removeSettings();
+  });
+  window.addEventListener("pagehide", () => feel.stop(), { signal });
+  if (!pads) return;
+
+  window.addEventListener("gamepadconnected", ({ gamepad }) => {
+    padReader.connect(gamepad);
+    publishPadInfo(padReader);
+    wakeSound();
+    checkLoop();
+  }, { signal });
+  window.addEventListener("gamepaddisconnected", ({ gamepad }) => {
+    const wasHis = padReader.disconnect(gamepad.index);
+    publishPadInfo(padReader);
+    if (!wasHis) return;
+    hands.letGo(gameNow());
+    feel.stop();
+    if (loseHands()) toast("Controller disconnected. The game is paused.");
+  }, { signal });
+  // One that was in use before a reload.
+  padReader.findConnected();
+  publishPadInfo(padReader);
+  checkLoop();
+}
+
+if (typeof window !== "undefined" && typeof document !== "undefined" && (PAD_OPEN || TOUCH_PLAY)) {
+  attachHands(new AbortController().signal, { pads: PAD_OPEN, touches: TOUCH_PLAY });
+}
