@@ -24,7 +24,7 @@ SIDES = (("Left", 1), ("Right", -1))
 # Squares across a panel, up its closed part, up the armhole, half of the neck, and down a sleeve.
 ACROSS, UP_BODY, UP_ARM, NECK, DOWN_SLEEVE = 24, 13, 8, 5, 7
 # Squares of the shorts: a half panel, between the legs, down to the crotch, down a leg.
-HALF, INNER, UP_SEAT, DOWN_LEG = 9, 4, 5, 8
+HALF, INNER, UP_SEAT, DOWN_LEG = 9, 6, 5, 8
 
 
 def plane_cut(body, faces, origin, normal, axes):
@@ -316,8 +316,10 @@ class Shorts:
                 w = float(ease(n / DOWN_LEG, 0, 0.55))
                 slid = start * [1, 1, 0] + [0, 0, zs[n]]
                 place = slid * (1 - w) + ring * w
-                gap = 0.004
-                place[:, 0] = np.maximum(place[:, 0] * sign, gap) * sign
+                # Off the other leg: near the middle it turns away in a curve, not with a bend.
+                gap, curve = 0.004, 0.026 * float(ease(n / DOWN_LEG, 0.2, 0.9))
+                past = place[:, 0] * sign - gap
+                place[:, 0] = (gap + (past + np.sqrt(past**2 + curve**2)) / 2) * sign
                 rows.append([net.add(p) for p in place])
             rows = np.array(rows)
             rows = np.concatenate([rows, rows[:, :1]], 1)

@@ -1240,7 +1240,7 @@ def export(outfit, path):
         obj.hide_set(False)
         obj.select_set(True)
     bpy.context.view_layer.objects.active = rig
-    bpy.ops.export_scene.gltf(**gltf_kwargs(path), export_vertex_color="ACTIVE")
+    bpy.ops.export_scene.gltf(**gltf_kwargs(path))
     pack_zones(path)
 
 

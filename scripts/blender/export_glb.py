@@ -227,6 +227,7 @@ def gltf_kwargs(filepath, textures=True):
         "export_texcoords": True,
         "export_normals": True,
         "export_tangents": False,
+        "export_vertex_color": "ACTIVE",
         "export_materials": "EXPORT",
         "export_image_format": "AUTO",
         "export_skins": True,
