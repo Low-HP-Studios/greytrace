@@ -9,6 +9,8 @@
  * - `<gun>.irons.webp`: its folding iron sights, which the optic replaces.
  * - `opt_<optic>.<finish>.webp`: an optic, to be laid on the gun's mount point.
  * - `<gun>.swatches.webp`: a close-up of the receiver in every finish, in one row.
+ *
+ * `__viewGun` draws no picture for the game: the normal gun beside its model in the collection.
  */
 import * as THREE from "three";
 import { loadGlbAsset } from "../../src/game/AssetLoader";
@@ -303,10 +305,59 @@ async function drawAll(save: Save, only: WeaponId[] | null = null): Promise<GunP
   return pictures;
 }
 
+/** Where the views look from: left of the gun, above it, along the barrel, in lengths of the gun. */
+const VIEWS: readonly (readonly [text: string, from: readonly [number, number, number]])[] = [
+  ["left", [2.6, 0.15, 0]],
+  ["right", [-2.6, 0.15, 0]],
+  ["from the shoulder", [0.75, 0.9, -1.9]],
+  ["left, from the front", [1.5, 0.35, 2]],
+  ["right, from below", [-1.7, -1, 1.2]],
+  ["top", [0.01, 2.6, 0]],
+];
+const VIEW_WIDTH = 1000;
+const VIEW_HEIGHT = 400;
+
+/** One row for each view: the normal gun, then its model in the collection. */
+async function viewGun(id: WeaponId, collection = "strake"): Promise<string> {
+  const { renderer, sky } = createRenderer();
+  renderer.setSize(VIEW_WIDTH, VIEW_HEIGHT, false);
+  renderer.setClearColor(0x59636f, 1);
+  const paper = Object.assign(document.createElement("canvas"), { width: VIEW_WIDTH * 2, height: VIEW_HEIGHT * VIEWS.length });
+  const pen = paper.getContext("2d")!;
+  pen.font = "bold 24px sans-serif";
+  pen.fillStyle = "#ffffff";
+  const urls = [`/assets/weapons/gt_wpn_${id}.glb`, `/assets/weapons/${collection}/gt_wpn_${id}_${collection}.glb`];
+  for (const [column, url] of urls.entries()) {
+    const model = await loadGlbAsset(url);
+    if (!model) throw new Error(`Could not load ${url}`);
+    const { root } = buildGunRig(model, null);
+    const scene = lightScene(root, sky);
+    scene.environmentIntensity = DAY_ENVIRONMENT.lighting.environmentIntensity;
+    root.parent!.rotation.set(0, 0, 0);
+    // As the player has it: full, and nothing open.
+    root.traverse((object) => { if (object.name === "skin_light_in") object.visible = false; });
+    scene.updateMatrixWorld(true);
+    const box = boundsOf(meshesUnder(root).filter(isShown));
+    const middle = box.getCenter(new THREE.Vector3());
+    const length = box.max.z - box.min.z;
+    const camera = new THREE.PerspectiveCamera(16, VIEW_WIDTH / VIEW_HEIGHT, 0.01, 20);
+    for (const [row, [text, [left, up, along]]] of VIEWS.entries()) {
+      camera.position.set(left, up, along).multiplyScalar(length * 0.62).add(middle);
+      camera.lookAt(middle);
+      renderer.render(scene, camera);
+      pen.drawImage(renderer.domElement, column * VIEW_WIDTH, row * VIEW_HEIGHT);
+      pen.fillText(`${column === 0 ? id : collection}: ${text}`, column * VIEW_WIDTH + 14, row * VIEW_HEIGHT + 32);
+    }
+  }
+  return paper.toDataURL("image/png");
+}
+
 declare global {
   interface Window {
+    __viewGun?: (id: WeaponId) => Promise<string>;
     __drawGunPictures?: (save: Save, only?: WeaponId[] | null) => Promise<GunPictures>;
   }
 }
 
 window.__drawGunPictures = drawAll;
+window.__viewGun = viewGun;

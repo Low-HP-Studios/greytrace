@@ -11,6 +11,11 @@
  * --gun only the pictures of these guns in the collections are written, and
  * gun-pictures.json stays as it is: for guns that are made side by side. Run it
  * once without when they are together. The drawing itself is in review/pictures/main.ts.
+ *
+ *   node <repo>/scripts/weapons/make-pictures.cjs --views <folder> --gun arc
+ *
+ * writes no picture of the game but <folder>/arc.png: the normal gun beside its model in the
+ * collection from all sides, for looking at the plates. The look's file need not exist yet.
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -63,6 +68,18 @@ async function main() {
     page.on("console", (message) => {
       if (message.type() === "error") console.error(`page: ${message.text()}`);
     });
+    const views = readOption("views");
+    if (views) {
+      fs.mkdirSync(views, { recursive: true });
+      await page.goto(new URL("review/pictures/", server.resolvedUrls.local[0]).href);
+      await page.waitForFunction(() => window.__viewGun);
+      for (const gun of only) {
+        const url = await page.evaluate((id) => window.__viewGun(id), gun);
+        fs.writeFileSync(path.join(views, `${gun}.png`), Buffer.from(url.slice(url.indexOf(",") + 1), "base64"));
+        console.log(path.join(views, `${gun}.png`));
+      }
+      return;
+    }
     const files = new Map();
     await page.exposeFunction("__savePicture", (name, base64) => {
       files.set(name, Buffer.from(base64, "base64"));

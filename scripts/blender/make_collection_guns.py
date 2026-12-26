@@ -5,6 +5,8 @@
     --size PX       texture size (default 1024)
     --samples N     samples of the bake (default 48)
     --fast          512 px, 6 samples: a quick look
+    --pieces        bakes nothing: lists what the normal gun is made of, as `change(part, role, box, piece)` gets it.
+                    Needs --gun, for any gun: this is where a new one begins
     --out DIR       default public/assets/weapons/<collection>/
     --textures DIR  where the baked pictures go (default D:/claude/greytrace-assets/blender/review/<collection>)
 
@@ -95,6 +97,19 @@ def make(collection, gun, a):
     return ok
 
 
+def list_pieces(gun):
+    def show(part, role, box, piece):
+        print(f"{part:18}{role:12}" + "".join(f"{v:8.1f}" for v in box) + f"{piece.tris():7d}")
+        return piece
+
+    print(f"{gun}\n{'part':18}{'role':12}" + "".join(f"{k:>8}" for k in ("x0", "x1", "u0", "u1", "v0", "v1")) + "   tris")
+    g = shapes.normal_gun(gun, show)
+    print("origin (u, v):", tuple(rg.ORIGIN), " triangles:", sum(s.tris() for s in g.parts.values()))
+    mm = lambda p: tuple(round(c, 1) for c in (p.x * 1000, -p.y * 1000 + rg.ORIGIN[0], p.z * 1000 + rg.ORIGIN[1]))
+    for name, place in {**g.sockets, **g.pivots, **{k: p for k, (p, _) in g.hinges.items()}}.items():
+        print(f"{name:24} x, u, v = {mm(place)}" + (f"  moves with {g.parents[name]}" if name in g.parents else ""))
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--collection", default="strake")
@@ -102,9 +117,14 @@ def main():
     p.add_argument("--size", type=int, default=1024)
     p.add_argument("--samples", type=int, default=48)
     p.add_argument("--fast", action="store_true")
+    p.add_argument("--pieces", action="store_true")
     p.add_argument("--out")
     p.add_argument("--textures")
     a = p.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    if a.pieces:
+        for gun in a.gun.split(","):
+            list_pieces(gun)
+        return
     if a.fast:
         a.size, a.samples = 512, 6
     bad = [gun for gun in (a.gun.split(",") if a.gun else guns_of(a.collection)) if not make(a.collection, gun, a)]
