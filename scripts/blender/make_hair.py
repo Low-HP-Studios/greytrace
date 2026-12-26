@@ -200,8 +200,9 @@ def make(bodies, styles, blends):
             "turns": TURNS, "line": LINE[body], "hats": list(HATS),
         }
         for style in styles:
-            shape = build(head, STYLES[style](head, np.random.default_rng(7)), np.random.default_rng(3))
-            pressed, outside = zip(*(hat.press(shape.point) for hat in hats))
+            locks = STYLES[style](head, np.random.default_rng(7))
+            shape = build(head, locks, np.random.default_rng(3))
+            pressed, outside = zip(*(hat.press(shape.point, locks.over_ears) for hat in hats))
             content = glb(shape, np.stack(pressed, 1), extras)
             log("HAIR", f"{body} {style}: {len(shape.faces)} triangles, {len(shape.point)} points, {len(content) // 1024} KB, outside a hat: {outside}")
             assert len(shape.faces) <= MOST_TRIANGLES and len(shape.point) <= MOST_POINTS, "too many"

@@ -316,7 +316,7 @@ def layers(head, rng):
 
         front = ease(turn, 92, opening)[:, None]
         strand = np.argmin(abs((side * turn)[:, None] - middles[None]), 1)
-        end = -(0.116 + 0.006 * ease(turn, 60, 110)) * size + longer[strand] + rng.uniform(-0.004, 0.004, count)
+        end = -(0.113 + 0.005 * ease(turn, 60, 110)) * size + longer[strand] + rng.uniform(-0.004, 0.004, count)
         if layer == 2:
             # Layers: about half of the outer locks end higher.
             up = rng.uniform(0.006, 0.034, count) + 0.026 * ease(turn, 74, 56)

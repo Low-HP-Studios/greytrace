@@ -44,8 +44,8 @@ class Hat:
         hits = [self.tree.ray_cast(middle, Vector(v)) for v in d]
         return np.array([hit[3] if hit[0] else np.inf for hit in hits])
 
-    def press(self, points):
-        """Steps of `STEP` toward the middle for each point, and how many are still outside after them."""
+    def press(self, points, over_ears=False):
+        """Steps of `STEP` toward the middle for each point, and how many are still outside after them. `over_ears`: hair that hides the ears goes on doing so."""
         head = self.head
         away = points - head.middle
         far = np.linalg.norm(away, axis=1)
@@ -53,8 +53,15 @@ class Hat:
         skin = head.radius(d)
         to = np.minimum(far, np.maximum(look_up(self.room, d), skin + 0.0004))
         if self.name in HANG_DOWN:
-            low = ease(height_of(d), -4, -16) * (turn_of(d) > 75)
+            behind = ease(turn_of(d), 92, 106) if over_ears else turn_of(d) > 75
+            low = ease(height_of(d), -4, -16) * behind
             to = np.minimum(to, to * (1 - low) + (skin - 0.004) * low)
+        if over_ears:
+            # The table is coarse for the edge of an ear, so its neighbors count too.
+            near = [np.roll(head.whole, (i, j), (0, 1)) for i in (-1, 0, 1) for j in (-1, 0, 1)]
+            ear = look_up(np.max(near, axis=0), d)
+            on_ear = (ear > skin + 0.003) & (abs(height_of(d) + 12) < 28) & (abs(turn_of(d) - 90) < 22)
+            to = np.where(on_ear, np.maximum(to, np.minimum(far, ear + 0.003)), to)
         # The table is coarse. Where the hat itself is nearer, a millimetre inside of it.
         hat = self.reach(d)
         to = np.where(to > hat - 2 * LEAST, np.minimum(to, hat - 0.001), to)
