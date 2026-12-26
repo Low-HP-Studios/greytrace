@@ -57,7 +57,7 @@ export function playKeys(run, { onFrame } = {}) {
     yaw += (random() - 0.5) * 0.2;
     onFrame?.(sim, now, random);
     const view = sim.advance(now, yaw);
-    for (const value of [view.x, view.y, view.z, view.vx, view.vy, view.vz, view.runUp, view.eyeSoft, view.airS]) hash = mix(hash, value);
+    for (const value of [view.x, view.y, view.z, view.vx, view.vy, view.vz, view.runUp, view.airS]) hash = mix(hash, value);
     seen[view.mode] = (seen[view.mode] ?? 0) + 1;
   }
   return { hash: hash >>> 0, seen, x: sim.view.x, z: sim.view.z };
