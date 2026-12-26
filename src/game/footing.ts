@@ -61,7 +61,7 @@ function meanAhead(world: MoveWorld, x: number, z: number, y: number, dx: number
   for (let i = 1; i <= LOOKS; i += 1) {
     const from = (i - 1) * LOOK;
     const to = i * LOOK;
-    let next = groundAt(world, x + dx * to, z + dz * to, height, MOVE.stepUp);
+    const next = groundAt(world, x + dx * to, z + dz * to, height, MOVE.stepUp);
     // Off an edge he does not walk down: the ground is taken to go on.
     if (next < height - MOVE.dropDown) return sum + height * (0.5 - counted(from));
     let edge = (from + to) / 2;
