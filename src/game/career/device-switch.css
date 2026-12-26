@@ -1,0 +1,34 @@
+/* Whose numbers the Career and Challenges pages show (DeviceSwitch.tsx). Uses the variables of menu.css. */
+
+.gt-devices {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--gt-line);
+  background: rgba(14, 16, 18, 0.6);
+}
+
+.gt-devices button {
+  appearance: none;
+  height: 2.1rem;
+  padding: 0 0.95rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: rgba(235, 233, 228, 0.62);
+  font-family: var(--gt-font-ui);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.gt-devices button:hover {
+  color: var(--gt-chalk);
+}
+
+.gt-devices button[aria-checked='true'] {
+  border-bottom-color: var(--gt-tracer);
+  background: rgba(255, 91, 20, 0.08);
+  color: var(--gt-chalk);
+}

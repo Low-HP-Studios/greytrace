@@ -1,4 +1,6 @@
 import type { KillSoundId } from './audio/kill-sounds';
+import type { PadSettings } from './input/pad/pad-settings';
+import type { TouchSettings } from './settings/touch/touch-settings';
 import type { SuitChoice } from './suits/catalog';
 import type { WeaponLoadout } from './weapons/catalog';
 export type PixelRatioScale = 0.5 | 0.75 | 1;
@@ -272,6 +274,9 @@ export type GameSettings = {
   suit: SuitChoice;
   fpsCap: FpsCap;
   windowMode: WindowMode;
+  /** For a controller only, and for the fingers only: neither changes anything for the mouse. */
+  pad: PadSettings;
+  touch: TouchSettings;
 };
 
 export type MovementTier = 'walk' | 'jog' | 'run';

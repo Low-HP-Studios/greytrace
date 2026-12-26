@@ -1,3 +1,4 @@
+import { PAD_OPEN, TOUCH_PLAY } from "../internal";
 import type {
   ControlBindings,
   PixelRatioScale,
@@ -10,7 +11,9 @@ export type SettingsTabId =
   | "controls"
   | "graphics"
   | "crosshair"
-  | "imports";
+  | "imports"
+  | "controller"
+  | "touch";
 
 export type BindingKey = keyof ControlBindings;
 
@@ -43,6 +46,8 @@ export const MENU_TABS: MenuTabOption[] = [
   { id: "crosshair", label: "Crosshair", hint: "Crosshair and sights" },
   { id: "imports", label: "Imports", hint: "Copy or load your settings" },
 ];
+if (PAD_OPEN) MENU_TABS.push({ id: "controller", label: "Controller", hint: "Sticks, buttons and vibration" });
+if (TOUCH_PLAY) MENU_TABS.push({ id: "touch", label: "Touch and tilt", hint: "Buttons, thumb speed and tilt" });
 
 export const BINDING_ROWS: BindingDefinition[] = [
   { key: "moveForward", label: "Move forward", hint: "Jog; with sprint you run" },

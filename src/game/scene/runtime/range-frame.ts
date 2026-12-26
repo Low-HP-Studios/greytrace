@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { addAfterEffect, type RootState, useFrame } from "@react-three/fiber";
 import { gameNow, holdGameTime, isGameFrozen } from "../../game-clock";
+import { pollHands } from "../../input/poll";
 
 /**
  * The frames of the range. Everything on it that moves steps in
@@ -113,6 +114,8 @@ const DRIVER_PRIORITY = -5000;
 /** One per canvas, anywhere in it. */
 export function RangeFrameDriver() {
   useFrame((_, delta) => {
+    // What controller and fingers do counts in this very frame.
+    pollHands();
     beginRangeFrame(delta);
   }, DRIVER_PRIORITY);
   useEffect(() => {

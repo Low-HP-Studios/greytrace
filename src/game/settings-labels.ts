@@ -12,6 +12,10 @@ export function menuTitle(tab: SettingsTabId) {
       return "Graphics";
     case "crosshair":
       return "Crosshair";
+    case "controller":
+      return "Controller";
+    case "touch":
+      return "Touch and tilt";
     case "imports":
       return "Imports";
     default:

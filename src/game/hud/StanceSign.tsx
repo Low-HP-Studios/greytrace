@@ -1,6 +1,7 @@
 import { memo, useState } from "react";
 import { gameNow } from "../game-clock";
 import { KeyPrint } from "./KeyPrint";
+import { useDevice } from "../input/hands";
 import { useStance, useWalkOn } from "./loadout-hud-store";
 import { type SlideWait, useSlideWait } from "./slide-wait";
 import type { Stance } from "./stance";
@@ -71,6 +72,8 @@ function SlideLine({ wait: { startedAt, durationMs } }: { wait: SlideWait }) {
  * the feet is the wait for the next pushed slide.
  */
 export const StanceSign = memo(function StanceSign({ walkKey }: { walkKey: string }) {
+  // A stick walks as slowly as it is pushed.
+  const hasKeys = useDevice() === "mouse";
   const stance = useStance();
   const low = stance === "crouch" || stance === "slide";
   const walkOn = useWalkOn() && !low;
@@ -98,7 +101,7 @@ export const StanceSign = memo(function StanceSign({ walkKey }: { walkKey: strin
       })}
       {slideWait ? <SlideLine key={slideWait.startedAt} wait={slideWait} /> : null}
       <span className="stance-sign__note">
-        {walkOn && walkKey !== "" ? <kbd><KeyPrint code={walkKey} /></kbd> : null}
+        {walkOn && hasKeys && walkKey !== "" ? <kbd><KeyPrint code={walkKey} /></kbd> : null}
         {word && word !== known ? <em key={word}>{word}</em> : null}
       </span>
     </div>

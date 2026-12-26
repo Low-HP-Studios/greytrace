@@ -63,6 +63,8 @@ export type LabStop = {
   name: string;
   /** What to do. A name in square brackets is the player's own key for that action. */
   lines: readonly string[];
+  /** The same for a controller, where other words are needed. */
+  padLines?: readonly string[];
   good: string;
   /** Middle of the sign. */
   sign: readonly [x: number, z: number];
@@ -86,6 +88,8 @@ export const LAB_STOPS: readonly LabStop[] = [
   {
     number: 1, name: "JUMP", sign: [-51, 57], zone: zone(-52.3, -45.7, 42.5),
     lines: ["Hold [sprint] and [moveForward].", "[jump] at the line.", "Then: [crouch], and at once [jump]."],
+    // The stick that walks also sprints: it is pushed and pressed.
+    padLines: ["Push [moveForward], then press it.", "[jump] at the line.", "Then: [crouch], and at once [jump]."],
     good: "5.5 m, and 7.5 m from a slide",
   },
   {

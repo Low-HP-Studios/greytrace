@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import { useDevice } from "../../input/hands";
 import { MenuSection } from "../../SettingsPanels";
 import { formatKeyCode } from "../../settings-labels";
 import { type CharacterMotion, GameSettings, ControlBindings } from "../../types";
@@ -91,7 +92,9 @@ export function ControlsTab({
       </MenuSection>
       <MenuSection
         title="Keys"
-        blurb="Click a row, then press the new key. Esc cancels."
+        blurb={useDevice() === "pad"
+          ? "The keys of the keyboard. Select a row, then press the new key there."
+          : "Click a row, then press the new key. Esc cancels."}
       >
         {Object.values(settings.keybinds).some((code) => code.startsWith("Control"))
           ? (

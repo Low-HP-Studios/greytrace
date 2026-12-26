@@ -18,6 +18,14 @@
   min-height: 0;
 }
 
+.gt-ch-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.6rem 1.5rem;
+}
+
 .gt-ch-main h1 {
   margin: 0;
   font-size: clamp(3rem, 8vh, 5.6rem);

@@ -79,6 +79,10 @@
   color: var(--gt-chalk);
 }
 
+.gt-cr-since .gt-devices {
+  margin-bottom: 0.45rem;
+}
+
 .gt-cr-data {
   display: flex;
   align-items: center;

@@ -13,5 +13,6 @@ const HIT_MS = {
 
 /** Starts a sound so early that its hit is heard at `ms` of the plan as it was written. */
 export function hit(b: PlanBuilder, ms: number, cue: keyof typeof HIT_MS, { gain = 1, rate = 1 }: { gain?: number; rate?: number } = {}) {
-  return b.cue(Math.max(0, b.at(ms) - b.share(HIT_MS[cue] / rate)), cue, { gain, rate });
+  const start = Math.max(0, b.at(ms) - b.share(HIT_MS[cue] / rate));
+  return b.cue(start, cue, { gain, rate, leadMs: (b.at(ms) - start) * b.ms });
 }

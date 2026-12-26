@@ -81,7 +81,7 @@ function wantedSpeed(state: MoveState, input: MoveInput): number {
   if (state.crouched) {
     speed = MOVE.crouch * input.crouchScale;
   } else {
-    speed = state.walking ? MOVE.walk * input.walkScale : state.jogV;
+    speed = state.walking ? MOVE.walk * input.walkScale : intent.run ? state.jogV : state.jogV * input.push;
     if (intent.run) speed += (state.sprintV - state.jogV) * (1 - (1 - state.run) ** 2);
     if (input.aim) speed = Math.min(speed, state.jogV * input.aimShare);
   }

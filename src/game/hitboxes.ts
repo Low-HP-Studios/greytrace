@@ -91,6 +91,20 @@ export type HitboxHit = {
   normal: THREE.Vector3;
 };
 
+/** What one aims at on a body, upright in the world: a box from the chest to the hips, and a round head. */
+export type BodyOutline = {
+  /** Middle of the box, and half its width as seen from the asker's side and half its height. */
+  x: number;
+  y: number;
+  z: number;
+  halfWidth: number;
+  halfHeight: number;
+  headX: number;
+  headY: number;
+  headZ: number;
+  headRadius: number;
+};
+
 export function createHitboxHit(): HitboxHit {
   return {
     part: "chest",
@@ -823,6 +837,7 @@ export class HitboxRig {
   readonly worldBoundsCenter = new THREE.Vector3();
   worldBoundsRadius = 0;
   private readonly partByBone = new Map<THREE.Object3D, HitboxPart>();
+  private readonly outlineShapes: readonly HitboxShape[];
 
   private constructor(mesh: THREE.SkinnedMesh, fit: RigFit, bonesByName: Map<string, THREE.Bone>) {
     this.mesh = mesh;
@@ -870,6 +885,7 @@ export class HitboxRig {
         worldToBox: new THREE.Matrix4(),
       });
     }
+    this.outlineShapes = this.shapes.filter(({ part }) => part === "head" || part === "chest" || part === "pelvis");
   }
 
   /**
@@ -944,6 +960,57 @@ export class HitboxRig {
         shape.worldToBox.multiplyMatrices(shape.boneWorld, shape.localMatrix).invert();
       }
     }
+  }
+
+  /**
+   * The outline of the body as last drawn, for the aim assist: reads the bones and
+   * changes nothing. `sideX`, `sideZ`: to the side of who looks, length 1. False
+   * when a part is missing.
+   */
+  getOutline(sideX: number, sideZ: number, out: BodyOutline): boolean {
+    this.updatePre();
+    let heads = 0;
+    let trunk = 0;
+    let low = Infinity;
+    let high = -Infinity;
+    let headLow = Infinity;
+    let headHigh = -Infinity;
+    let headWide = 0;
+    out.x = out.z = out.headX = out.headZ = out.halfWidth = 0;
+    for (const { part, bone, localMatrix, half } of this.outlineShapes) {
+      this.boneToWorld(bone, _m);
+      const e = _m.multiply(localMatrix).elements;
+      if (part === "head") {
+        // The axes of an ellipsoid already have their lengths.
+        const up = Math.hypot(e[1], e[5], e[9]);
+        headLow = Math.min(headLow, e[13] - up);
+        headHigh = Math.max(headHigh, e[13] + up);
+        headWide = Math.max(headWide, Math.hypot(e[0] * sideX + e[2] * sideZ, e[4] * sideX + e[6] * sideZ, e[8] * sideX + e[10] * sideZ));
+        out.headX += e[12];
+        out.headZ += e[14];
+        heads += 1;
+        continue;
+      }
+      const up = Math.abs(e[1]) * half.x + Math.abs(e[5]) * half.y + Math.abs(e[9]) * half.z;
+      low = Math.min(low, e[13] - up);
+      high = Math.max(high, e[13] + up);
+      out.x += e[12];
+      out.z += e[14];
+      trunk += 1;
+      if (part !== "chest") continue;
+      out.halfWidth = Math.abs(e[0] * sideX + e[2] * sideZ) * half.x +
+        Math.abs(e[4] * sideX + e[6] * sideZ) * half.y + Math.abs(e[8] * sideX + e[10] * sideZ) * half.z;
+    }
+    if (heads === 0 || trunk < 2) return false;
+    out.x /= trunk;
+    out.z /= trunk;
+    out.y = (low + high) / 2;
+    out.halfHeight = (high - low) / 2;
+    out.headX /= heads;
+    out.headZ /= heads;
+    out.headY = (headLow + headHigh) / 2;
+    out.headRadius = ((headHigh - headLow) / 2 + headWide) / 2;
+    return true;
   }
 
   /**

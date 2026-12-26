@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { AudioManager } from "../../Audio";
 import type { SkinKillSoundId } from "../../audio/kill-sounds";
 import { shotLedger } from "../../career/shot-ledger";
+import { feel } from "../../feel/feel";
 import { showHit } from "../../hud/hit-events";
 import type { TargetRaycastHit, TargetVisualHandle } from "../../target-logic";
 import type { TargetStore } from "../../targets/target-store";
@@ -140,6 +141,8 @@ export class Gunfire implements BulletHost {
     showHit(killed ? "kill" : head ? "head" : "body", damage, hit.id);
     // The gun that fired it decides, also when another one is in the hands by now.
     if (killed) audio.playKill(head, this.game.getSkinKill(weaponId));
+    if (killed) feel.kill(head);
+    else feel.hit(head);
   }
 
   onStop(bullet: Bullet, nowMs: number): void {
