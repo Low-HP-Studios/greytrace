@@ -38,17 +38,18 @@ const BODY_SECONDS = 0.1;
 const BODY_DOWN = 0.03;
 
 /** In the air the camera is at most this far under where it would be, and most of it by this height (metres). */
-const RISE_LESS = 0.24;
+const RISE_LESS = 0.17;
 const RISE_OVER = 0.4;
 /** On higher ground that goes in about this time (seconds). */
 const RISE_SECONDS = 0.16;
 /** ... and it hangs so much further back, on the line of the aim: what is under the crosshair stays there (metres). */
-const FURTHER_BACK = 1.15;
+const FURTHER_BACK = 1.25;
 /** Half the time it takes to go back, and to come in again (seconds). */
-const BACK_SECONDS = 0.11;
+const BACK_SECONDS = 0.14;
 const IN_SECONDS = 0.2;
-/** A drop off a curb is no jump (seconds). */
+/** A drop off a curb is no jump, and neither is the way down from a block he went over: that block is right behind him (seconds). */
 const AIR_FROM_S = 0.05;
+const AIR_FROM_OVER_S = 0.35;
 
 /** How much of the ground up to `at` metres away counts, on one side: 0 to 0.5. */
 const counted = (at: number) => (at / REACH) * (1 - at / (2 * REACH));
@@ -97,6 +98,9 @@ export class Footing {
   /** How high he is over the last ground, 0 on it once he has settled. */
   private high = 0;
   private backSpeed = 0;
+  /** Seconds in the air on his own, and whether that began over a block. */
+  private airFor = 0;
+  private fromOver = false;
   private groundY = 0;
   private lastY = 0;
   private wasGrounded = true;
@@ -113,7 +117,8 @@ export class Footing {
     const { x, y, z, grounded } = view;
     const { fresh } = this;
     if (fresh) {
-      this.rest = this.ramp = this.high = this.back = this.backSpeed = this.bodyShare = 0;
+      this.rest = this.ramp = this.high = this.back = this.backSpeed = this.bodyShare = this.airFor = 0;
+      this.fromOver = false;
       this.wasGrounded = grounded;
       this.lastY = this.groundY = y;
     }
@@ -149,7 +154,11 @@ export class Footing {
     this.floor = Math.min(0, shown) - this.high;
 
     // A critically damped spring: it starts softly, however short the jump.
-    const away = !grounded && view.airS > AIR_FROM_S;
+    const { mode } = view;
+    if (mode === "over") this.fromOver = true;
+    else if (grounded || mode === "wall" || view.thrownS < dt + AIR_FROM_S) this.fromOver = false;
+    this.airFor = grounded || mode === "over" ? 0 : this.airFor + dt;
+    const away = this.airFor > (this.fromOver ? AIR_FROM_OVER_S : AIR_FROM_S);
     const rate = 1.678 / (away ? BACK_SECONDS : IN_SECONDS);
     const off = this.back - (away ? FURTHER_BACK : 0);
     const pull = this.backSpeed + rate * off;
