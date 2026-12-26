@@ -66,7 +66,7 @@ export function PadFeel({ settings, setSettings }: PadTabProps) {
             label="Vibration" hint="How strong the motors run. 0 is off." min={0} max={100} step={5} suffix="%"
             value={Math.round(pad.vibration * 100)} onChange={(value) => change({ vibration: value / 100 })}
           />
-          <Row label="What you feel" hint="Each one on or off. A hit is less than a kill, so it is easy to miss under the shots.">
+          <Row label="What you feel" hint="Each one on or off. Hits are off at first: under the shots you hardly notice them.">
             {FELT.map(([key, name]) => (
               <Chip key={key} isOn={pad.felt[key]} onClick={() => change({ felt: { ...pad.felt, [key]: !pad.felt[key] } })}>{name}</Chip>
             ))}
@@ -104,7 +104,7 @@ function Ps5Row({ info: { ps5, motors } }: { info: FeltPadInfo }) {
       <div>
         <div className="field-label">PS5 controller</div>
         <div className="field-hint">
-          The browser asks once. Needed for the push back of the triggers{motors ? "" : " and for vibration"}.
+          The browser asks you first. Needed for the push back of the triggers{motors ? "" : " and for vibration"}.
         </div>
         <div className="field-hint" role="status">{PS5_WORDS[ps5]}</div>
       </div>
