@@ -455,7 +455,7 @@ Parts (each is its own object with its origin on the pivot or travel start):
 - For the reloads and the inspect: `part_mag_rounds` (the rounds seen in the top of a magazine, on `part_mag`),
   `part_round` (the live round on the face of the bolt, on `part_bolt`; on the Breach a shell on `part_pump`),
   `part_mag_catch`, `part_slide_catch` (Wren, Hornet), `part_charge` (the Forge's knob), `part_sight_rear_leaf`
-  (the Lancer's folding brackets), `part_belt` and `part_belt_end` (Grinder: from the box, and in the tray),
+  (the Lancer's folding window), `part_belt` and `part_belt_end` (Grinder: from the box, and in the tray),
   and on the Anvil `part_yoke`, `part_ejector`, `part_round_1` to `6`, `part_case_1` to `6`, `part_loader` with
   `part_loader_rounds`. `Gun.child` hangs a part on another, `Gun.copy` uses a mesh again.
 - A part only a reload shows (`hidden=True`: `part_round`, `part_case_*`, `part_loader`) is exported at scale 0.0001, so
@@ -465,10 +465,16 @@ Parts (each is its own object with its origin on the pivot or travel start):
   every finish. The parts that move are baked apart from each other (`bake_offsets`), or wells, bolts and rounds would
   be black where they touch at rest.
 - Iron sights: `part_sight_rear` and `part_sight_front`, feet and towers included, hidden under
-  an optic. The Breach has only the front one. The Wren and the Hornet carry theirs on the slide
-  (`part_bolt`), the Anvil on its frame (`body`). All of them are drawn by `IronSight` in mm from
+  an optic. The Breach has only the front one. The Wren and the Hornet carry theirs on the slide: both
+  parts are children of `part_bolt` (`IronSight.on_slide`). The Lancer's Window is one thin frame with one ball in
+  it, made to read like a ring sight; keep everything else out of it. The Anvil's posts have round tops (`round_top`). All of them are drawn by `IronSight` in mm from
   the line the bullet takes; pistols 1.285 times larger, because the game draws them through a wider
   view. The bright mark on the front post is not in the model: `src/game/weapons/iron-sights.ts` has it.
+- Every gun can wear the dot and the ring. `part_optic_mount` is what carries them on a gun without a rail: on the
+  Wren and the Hornet a plate on one leg from the right side of the frame (`slide_bridge`), so the sight stands still
+  while the slide runs back 0.2 mm under it, on the Anvil a plate on the top strap. The game shows it only with
+  an optic on. Where an optic sits along the rail, and how far the eye is behind it, is in
+  `src/game/weapons/optic-places.ts`. `tests/iron-sights.test.mjs` checks the window and the slide.
 
 Sight empties:
 
@@ -589,7 +595,7 @@ until then the dev server says that pictures are out of date. Lanes that work si
   The Anvil's cylinder keeps the rounds that stay in it, and so does its line. Nothing has to be said for that.
 
 All 13 guns are made. Triangles: Forge 11,375, Arc 8,624, Tally 10,988, Viper 9,518, Hush 9,972, Breach 9,745, Grinder 14,882, Pike 8,626,
-Kestrel 10,124, Wren 5,862, Hornet 5,866, Lancer 6,796, Anvil 7,914. The Grinder, the Hush and the Anvil have almost no room left.
+Kestrel 10,124, Wren 6,240, Hornet 6,244, Lancer 7,184, Anvil 7,990. The Grinder, the Hush and the Anvil have almost no room left.
 An optic on a Strake gun is the normal one, painted by the finish; `scopes` in `finishes/catalog.ts` gives the Pike and the Kestrel
 a dark scope with raked bands, because a plain petrol tube was the largest and plainest face of the whole set.
 What to look up for a gun of the same kind:
