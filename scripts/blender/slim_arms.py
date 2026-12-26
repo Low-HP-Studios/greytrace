@@ -2,12 +2,12 @@
 
 The bodies come with the arms of a bodybuilder. This step takes the shoulder cap, biceps, triceps and
 the thick of the forearm in. It opens the body that build_fab_body.py made, never saves over it, and
-writes `<name>_slim.blend` next to it: that file is the body of the game from here on.
+writes `<name>_slim.blend` next to it. make_base_clothes.py dresses that body and makes the game's files.
 
   blender --background --factory-startup --python scripts/blender/slim_arms.py
-  blender --background --factory-startup --python scripts/blender/slim_arms.py -- --body m --out D:/tmp/slim
+  blender --background --factory-startup --python scripts/blender/slim_arms.py -- --body m
 
-Options: --body m,f   --blends DIR   --out DIR (default: the game's own folder).
+Options: --body m,f   --blends DIR
 
 How: rays go out from the bones of the arm, all round and every centimetre, and measure the skin. Where
 they say more than `ARMS` allows, the points of the mesh there move in toward the bone. Cloth moves as
@@ -28,17 +28,14 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import export_glb  # noqa: E402
 import gt_blender as gt  # noqa: E402
 from add_base_clothes import PRESETS, SLEEVE_FLARE, ramp  # noqa: E402
-from export_body_lods import DEFAULT_TRIS  # noqa: E402
 from make_lod1 import make_lod1  # noqa: E402
 
 TAG = "slim_arms"
 BLENDS = "D:/claude/greytrace-assets/blender/bodies"
-GAME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../public/assets/models/character/base")
-# The file of the body as built, its mesh, and its name in the game.
-BODIES = {"m": ("gt_m_body", "gt_m_body", "gt_m_body_noedge"), "f": ("gt_f_body_swat", "gt_f_body", "gt_f_body_swat")}
+# The file of the body as built, and its mesh.
+BODIES = {"m": ("gt_m_body", "gt_m_body"), "f": ("gt_f_body_swat", "gt_f_body")}
 
 # How far the skin may be from the bone, in centimetres: toward the front, the back, the outside (up in
 # the rest pose) and the inside. The first number is the place: 0 shoulder, 1 elbow, 2 wrist.
@@ -222,8 +219,8 @@ def shift(obj, rig, side, sex):
     return vectors
 
 
-def slim(body, blends, out):
-    file, name, game = BODIES[body]
+def slim(body, blends):
+    file, name = BODIES[body]
     bpy.ops.wm.open_mainfile(filepath=f"{blends}/{file}.blend", load_ui=False)
     obj = bpy.data.objects[name]
     rig = gt.armature_of(obj)
@@ -234,26 +231,14 @@ def slim(body, blends, out):
     make_lod1(obj, replace=True)
     bpy.ops.wm.save_as_mainfile(filepath=f"{blends}/{file}_slim.blend", check_existing=False, copy=False)
 
-    os.makedirs(out, exist_ok=True)
-    report = export_glb.Report()
-    for level, tris in enumerate([None, *DEFAULT_TRIS.split(",")]):
-        mesh = obj if tris is None else make_lod1(obj, int(tris), replace=True)
-        export_glb.check_weights(mesh, rig, True, report)
-        if report.errors:
-            raise SystemExit(f"[{TAG}] {mesh.name} is not usable.")
-        path = os.path.join(out, game + (f"_lod{level}" if level else "") + ".glb")
-        export_glb.export([mesh], rig, path, textures=tris is None)
-        gt.log(TAG, f"{path}: {gt.triangle_count(mesh)} triangles, {os.path.getsize(path) / 1024:.0f} KB")
-
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--body", default=",".join(BODIES))
     parser.add_argument("--blends", default=BLENDS)
-    parser.add_argument("--out", default=GAME)
     a = parser.parse_args(gt.script_args())
     for body in a.body.split(","):
-        slim(body, a.blends, os.path.abspath(a.out))
+        slim(body, a.blends)
 
 
 if __name__ == "__main__":
