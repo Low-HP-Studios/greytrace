@@ -314,6 +314,36 @@ describe("the camera behind the shoulder", () => {
     }
   });
 
+  test("backing up so that it comes under a low roof before he does, it does not jump along the ground either", () => {
+    const saltern = { map: PRACTICE_MAPS.saltern, world: SALTERN_WORLD, keys: ["KeyS"], jumpAt: Infinity, seconds: 2 };
+    const places = {
+      "past the table": { ...saltern, at: [-1.988, 0, 19.042, 163.9] },
+      "along the table": { ...saltern, at: [0.646, 0, 18.541, 121.3] },
+      "beside the tunnel, looking up": { ...saltern, at: [2.598, 0, 7.132, -24.1], pitch: 4 },
+    };
+    for (const [name, place] of Object.entries(places)) {
+      for (const hz of [60, 144, 240]) {
+        const { jerk, gap } = drop({ ...place, hz });
+        assert.ok(jerk < 0.08, `${name}, ${hz} frames a second: ${(jerk * 100).toFixed(1)} cm in one frame`);
+        assert.ok(gap >= ROOM - 0.02, `${name}, ${hz} frames a second: ${gap}`);
+      }
+    }
+  });
+
+  test("backing up to a table it looks over, it goes in to him first and down past the edge then", () => {
+    const saltern = { map: PRACTICE_MAPS.saltern, world: SALTERN_WORLD, keys: ["KeyS"], jumpAt: Infinity, seconds: 1.2 };
+    for (const [at, pitch] of [[[2.42, 0, 18.2, 178], -20], [[0, 0, 12, 0], -8], [[-3, 0, 12, 15], -14]]) {
+      for (const hz of [60, 144, 240]) {
+        const { jerk, bump, gap } = drop({ ...saltern, at, pitch, hz });
+        const where = `${at}, ${-pitch} degrees down, ${hz} frames a second`;
+        // Going in at its fastest it makes 22 cm in a frame of 60: that start is no jump to him. It was 57 to 77 cm.
+        assert.ok(jerk < 0.25, `${where}: ${(jerk * 100).toFixed(1)} cm in one frame`);
+        assert.ok(bump < 0.1, `${where}: ${(bump * 100).toFixed(1)} cm of its height in one frame`);
+        assert.ok(gap >= ROOM - 0.02, `${where}: ${gap}`);
+      }
+    }
+  });
+
   test("a jump on open ground takes it back softly, and it comes home again", () => {
     const open = { map: PRACTICE_MAPS.lab, world: MOVEMENT_WORLD, at: [0, 0, 5, 0], keys: [], jumpAt: 0.1 };
     for (const hz of [60, 144, 200]) {
