@@ -109,7 +109,8 @@ async function start({ base, chrome, mouse = false, query = "behaviour&movedebug
     }, { ...SETTINGS, ...storage });
     await page.goto(`${base}/?${query}`, { waitUntil: "load" });
     const until = (condition, arg, timeout = 20_000) => page.waitForFunction(condition, { timeout, polling: 50 }, arg);
-    await until(() => document.querySelector(".gt-play") && !document.querySelector(".loading-screen"), null, 90_000);
+    // A press in the very moment the loading page goes can have started play already.
+    await until(() => document.querySelector(".gt-play, .app-shell.phase-playing") && !document.querySelector(".loading-screen"), null, 90_000);
     const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
     const pad = {
       set: (name, value = 1) => page.evaluate((n, v) => window.__pad.set(n, v), name, value),
@@ -644,7 +645,8 @@ const scenes = {
     });
     const { pad, state, wait, page } = game;
     try {
-      check("nothing starts under the loading screen", (await page.evaluate(() => window.__whileLoading)) === 0 && (await state()).menu);
+      const early = await page.evaluate(() => window.__whileLoading);
+      check("nothing starts under the loading screen", early === 0, `${early}, ${(await state()).menu ? "menu" : "play, by the press as it went"}`);
       if ((await state()).menu) await game.play();
       const lane = () => page.evaluate(() => window.__moveDebug.teleport(0, 0, 0));
       await lane();
