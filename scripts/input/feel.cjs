@@ -9,7 +9,8 @@
  *
  * Scenes:
  *   range     shots, reloads, a kill, a landing and a slide, each at its moment
- *   stops     a spray through everything that must end it
+ *   stops     a spray through everything that must end it, on an Xbox and on a PS5 controller
+ *   broken    what must not leave a PS5 controller running or stuck: a frame loop that dies, code that does not load
  *   ps5       connect a PS5 controller, try it, its trigger in play, forget it
  *   run       a challenge: the count, Go, and nothing on its card
  *   settings  the part of the Controller tab for each kind of controller, with pictures
@@ -95,6 +96,87 @@ const button = ({ page }, name) => page.evaluate((text) => {
   return true;
 }, name);
 const words = ({ page }) => page.evaluate(() => document.querySelector(".gt-settings").innerText);
+
+const usePs5 = ({ page }) => page.evaluate((id) => { window.__pad.id = id; window.__motors = null; }, PS5);
+const isAllOff = ({ data }) => (data[0] & 0x0f) === 0x0f && data[2] === 0 && data[3] === 0 && data[10] === 5 && data[21] === 5;
+const sayPs5 = ({ data }) => `${data[2]}/${data[3]}${data[0] & 4 ? ` ${TRIGGER[data[10]]}` : ""}`;
+
+/** One kind of controller through every way out of play. */
+async function stopsOn(kind, options, check) {
+  const game = await start({ ...options, early, storage: withGun("viper") });
+  const { pad, state, wait, page } = game;
+  /** What was sent since the last look. */
+  const messages = async () => kind.messages(await take(game));
+  try {
+    if (kind.name === "PS5") {
+      await usePs5(game);
+      await game.inModule("/game/feel/feel.ts", ({ feltPad }) => feltPad.connect(true));
+    }
+    await game.play();
+    // Into the sky: a bullet that waits through a pause and then kills is felt, and rightly so.
+    await pad.stick("right", 0, 1);
+    await wait(700);
+    await pad.rest();
+    const resume = () => pad.tap("south");
+    const focus = (has) => page.evaluate((value) => {
+      document.hasFocus = () => value;
+      window.dispatchEvent(new Event(value ? "focus" : "blur"));
+    }, has);
+    const show = (visibility) => page.evaluate((value) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => value });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, visibility);
+    const unplug = async () => {
+      await pad.disconnect();
+      // A PS5 controller goes both ways at once, and is known again without a question.
+      await page.evaluate(() => {
+        window.__hid.device.opened = false;
+        window.__hid.dispatchEvent(Object.assign(new Event("disconnect"), { device: window.__hid.device }));
+      });
+    };
+    const ways = [
+      ["the pause", () => pad.tap("menu"), resume],
+      ["another window", () => focus(false), async () => { await focus(true); await wait(200); await resume(); }],
+      ["a hidden page", () => show("hidden"), async () => { await show("visible"); await focus(true); await wait(200); await resume(); }],
+      ["the plug", unplug, async () => { await pad.connect(); await wait(200); await resume(); }],
+      ["the mouse", async () => { await page.mouse.move(300, 300); await page.mouse.move(460, 360, { steps: 12 }); }, () => pad.tap("l1")],
+      ["the main menu", () => game.inModule("/game/session.ts", ({ quitToMenu }) => quitToMenu()), async () => { await wait(300); await pad.tap("south"); await wait(1200); }],
+    ];
+    for (const [name, leave, back] of ways) {
+      await pad.set("r2", 0);
+      await pad.tap("west");
+      await reloaded(game);
+      await wait(200);
+      await take(game);
+      await pad.set("r2");
+      await wait(260);
+      const before = await messages();
+      await leave();
+      await wait(150);
+      const during = await messages();
+      await wait(700);
+      const after = await messages();
+      check(`${kind.name}, ${name}: still at once and for good`, before.some(kind.runs) && kind.runs(before.at(-1)) && kind.isOff(during.at(-1)) && after.length === 0,
+        `${before.length} messages before, then ${during.map(kind.say)}, then ${after.length}`);
+      await pad.rest();
+      await back();
+      await wait(500);
+      const { playing, device } = await state();
+      const late = await messages();
+      // Beside the mouse the range ran on, and with it the reload of the empty gun.
+      check(`${kind.name}, ${name}: and back in play`, playing && device === "pad" && (name === "the mouse" || !late.some(kind.runs)), late.map(kind.say).join());
+    }
+    await pad.set("r2");
+    await wait(200);
+    await take(game);
+    await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+    const last = (await messages()).at(-1);
+    check(`${kind.name}, a closed page: still in the same moment`, last !== undefined && kind.isOff(last));
+    check(`${kind.name}: no errors`, game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+  } finally {
+    await game.close();
+  }
+}
 
 const scenes = {
   async range(options, check) {
@@ -196,59 +278,62 @@ const scenes = {
 
   /** With the Viper: its steady run is on at whatever moment somebody leaves. */
   async stops(options, check) {
+    const xbox = {
+      name: "Xbox", messages: ({ felt }) => felt, runs: ({ strong }) => strong > 0, isOff: ({ kind }) => kind === "reset",
+      say: ({ kind, strong }) => `${kind} ${strong.toFixed(2)}`,
+    };
+    // Its messages have no end of their own.
+    const ps5 = {
+      name: "PS5", messages: ({ sent }) => sent, runs: ({ data }) => data[2] > 0 || data[3] > 0, isOff: isAllOff, say: sayPs5,
+    };
+    for (const kind of [xbox, ps5]) await stopsOn(kind, options, check);
+  },
+
+  async broken(options, check, shoot) {
     const game = await start({ ...options, early, storage: withGun("viper") });
-    const { pad, state, wait, page } = game;
+    const { pad, wait, page } = game;
     try {
+      let isOnline = false;
+      await page.setRequestInterception(true);
+      page.on("request", (request) => {
+        if (!isOnline && request.url().includes("ps5-outlet")) void request.abort("internetdisconnected");
+        else void request.continue();
+      });
+      await usePs5(game);
+      await pad.connect();
+      await wait(200);
+      await openTab(game);
+      await button(game, "Connect PS5 controller");
+      await wait(400);
+      check("code that does not load is said in words", /Could not load/.test(await words(game)));
+      await shoot(game, "ps5-not-loaded");
+      isOnline = true;
+      check("the button can be used again", await button(game, "Connect PS5 controller"));
+      await wait(400);
+      check("and this time it connects", /Connected by cable/.test(await words(game)));
+      await page.keyboard.press("Escape");
+      await wait(300);
+      await page.evaluate(() => { document.activeElement?.blur?.(); });
       await game.play();
-      await wait(200);
-      const resume = () => pad.tap("south");
-      const focus = (has) => page.evaluate((value) => {
-        document.hasFocus = () => value;
-        window.dispatchEvent(new Event(value ? "focus" : "blur"));
-      }, has);
-      const show = (visibility) => page.evaluate((value) => {
-        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => value });
-        document.dispatchEvent(new Event("visibilitychange"));
-      }, visibility);
-      const ways = [
-        ["the pause", () => pad.tap("menu"), resume],
-        ["another window", () => focus(false), async () => { await focus(true); await wait(200); await resume(); }],
-        ["a hidden page", () => show("hidden"), async () => { await show("visible"); await focus(true); await wait(200); await resume(); }],
-        ["the plug", () => pad.disconnect(), async () => { await pad.connect(); await wait(200); await resume(); }],
-        ["the mouse", async () => { await page.mouse.move(300, 300); await page.mouse.move(460, 360, { steps: 12 }); }, () => pad.tap("l1")],
-        ["the main menu", () => game.inModule("/game/session.ts", ({ quitToMenu }) => quitToMenu()), async () => { await wait(300); await pad.tap("south"); await wait(1200); }],
-      ];
-      for (const [name, leave, back] of ways) {
-        await pad.set("r2", 0);
-        await pad.tap("west");
-        await reloaded(game);
-        await wait(200);
-        await take(game);
-        await pad.set("r2");
-        await wait(260);
-        const before = (await take(game)).felt;
-        await leave();
-        await wait(150);
-        const during = (await take(game)).felt;
-        await wait(700);
-        const after = (await take(game)).felt;
-        check(`${name}: still at once and for good`, before.at(-1)?.strong > 0 && during.at(-1)?.kind === "reset" && after.length === 0,
-          `${before.length} messages before, then ${during.map(({ kind, strong }) => `${kind} ${strong.toFixed(2)}`)}, then ${after.length}`);
-        await pad.rest();
-        await back();
-        await wait(500);
-        const { playing, device } = await state();
-        const late = (await take(game)).felt;
-        // Beside the mouse the range ran on, and with it the reload of the empty gun.
-        check(`${name}: and back in play`, playing && device === "pad" && (name === "the mouse" || late.length === 0), JSON.stringify(late));
-      }
-      await pad.set("r2");
-      await wait(200);
+
       await take(game);
-      await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
-      const [last] = (await take(game)).felt;
-      check("a closed page: still in the same moment", last?.kind === "reset");
-      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+      await pad.set("r2");
+      await wait(300);
+      const before = (await take(game)).sent.at(-1);
+      check("the Viper runs", before.data[2] > 0 && before.data[3] > 0, sayPs5(before));
+      const diedAt = await page.evaluate(() => {
+        window.__moveDebug.motion.step = () => { throw new Error("made up: a frame that fails"); };
+        return performance.now();
+      });
+      await wait(1500);
+      const { sent } = await take(game);
+      check("a frame loop that dies takes the motors and the trigger with it", sent.length > 0 && isAllOff(sent.at(-1)) && sent.at(-1).at - diedAt < 400,
+        sent.map((one) => `${(one.at - diedAt).toFixed(0)} ms ${sayPs5(one)}`).join("; "));
+      await pad.set("r2", 0);
+      await wait(500);
+      check("and nothing comes after it", (await take(game)).sent.length === 0);
+      const strange = game.errors.filter((text) => !/made up: a frame that fails|ERR_INTERNET_DISCONNECTED/.test(text));
+      check("no other errors", strange.length === 0, strange.slice(0, 3).join(" | "));
     } finally {
       await game.close();
     }
@@ -266,9 +351,8 @@ const scenes = {
       now = told.at(-1) ?? now;
       return { now, told, sent };
     };
-    const isAllOff = ({ data }) => (data[0] & 0x0f) === 0x0f && data[2] === 0 && data[3] === 0 && data[10] === 5 && data[21] === 5;
     try {
-      await page.evaluate((id) => { window.__pad.id = id; window.__motors = null; }, PS5);
+      await usePs5(game);
       await pad.connect();
       await wait(200);
       check("nothing is sent and nobody is asked before he wants it", (await take(game)).sent.length === 0 && await page.evaluate(() => window.__hid.asked) === 0);
@@ -365,7 +449,7 @@ const scenes = {
       return false;
     };
     try {
-      await page.evaluate((id) => { window.__pad.id = id; window.__motors = null; }, PS5);
+      await usePs5(game);
       await game.inModule("/game/feel/feel.ts", ({ feltPad }) => { window.__feltPad = feltPad; });
       await pad.connect();
       await wait(200);
