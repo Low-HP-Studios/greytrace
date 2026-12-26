@@ -78,14 +78,22 @@ def uncover(obj, old, new):
 
 
 # How much flatter the cap of the shoulder is, over the bone: at places along the upper arm (0 the joint, 1 the elbow).
-SHOULDER = ((-0.45, 0), (-0.10, 0.28), (0.05, 0.38), (0.20, 0.32), (0.36, 0))
+SHOULDER = ((-0.45, 0), (-0.10, 0.34), (0.05, 0.47), (0.20, 0.40), (0.36, 0))
 # How much thinner the calf is: from the knee (0) to the ankle (1). It came thicker than the male body's.
 CALF = ((0.02, 0), (0.22, 0.12), (0.40, 0.13), (0.62, 0.08), (0.85, 0))
 
 
+# How much narrower the waist is: from the hips' joint (0) to the Spine2 joint (1).
+WAIST = ((0.10, 0), (0.45, 0.075), (0.65, 0.085), (0.95, 0.045), (1.30, 0))
+
+
 def soften(body):
-    """Softer shoulders under the clothes and slimmer calves. Metres each point moves."""
+    """Softer shoulders and a clearer waist under the clothes, and slimmer calves. Metres each point moves."""
     out = np.zeros_like(body.points)
+    low, high = body.joints["Hips"][2], body.joints["Spine2"][2]
+    places, shares = np.array(WAIST).T
+    trunk = 1 - np.clip(body.share("Arm", "Hand") * 2, 0, 1)
+    out[:, 0] = -body.points[:, 0] * np.interp((body.points[:, 2] - low) / (high - low), places, shares) * trunk
     for side in ("Left", "Right"):
         for first, last, limb, table, over in (
             ("Arm", "ForeArm", ("Arm", "Shoulder", "Spine2"), SHOULDER, True),

@@ -14,23 +14,23 @@ SHIRT = {
     "m": {
         "hem": 0.072,        # under the hips' joint
         "armhole": 0.115,    # its lowest place under the shoulder joint
-        "room": 0.010,       # between the cloth and the body's outline at the chest
-        "wide": 0.003,       # more of it at the hem
+        "room": 0.007,       # between the cloth and the body's outline at the chest
+        "wide": 0.002,       # more of it at the hem
         # Share of the way it goes in with the body under the chest: at the sides, in front, behind.
-        "waisted": (0.60, 0.25, 0.20),
+        "waisted": (0.90, 0.35, 0.30),
         "lies": 0.006,       # on the shoulders
         "shoulder": 0.010,   # the sleeve is set in this far past the joint
         "scoop": 0.008,      # the armhole is cut in between
         "band": 0.017,       # height of the neckband
-        "sleeve": 0.61,      # its end, as a share of the upper arm
-        "sleeve_room": 0.013,
+        "sleeve": 0.60,      # its end, as a share of the upper arm
+        "sleeve_room": 0.009,
         "skin_from": 0.54,
     },
     "f": {
         "hem": 0.060,
         "armhole": 0.100,
         "room": 0.006,
-        "wide": 0.002,
+        "wide": 0.006,
         "waisted": (1.15, 0.65, 0.50),
         "lies": 0.003,
         "shoulder": 0.000,
