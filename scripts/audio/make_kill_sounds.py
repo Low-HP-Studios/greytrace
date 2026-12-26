@@ -48,7 +48,7 @@ LOUDNESS = -25.0
 HEAD_MORE = 1.0
 PEAK_LIMIT = 10 ** (-8.5 / 20)
 # Which tomato Strake plays: "A" tight and dry, "B" heavier, with more body, "C" juicier.
-SQUASH = "B"
+SQUASH = "C"
 
 
 def seconds(t: float) -> int:
