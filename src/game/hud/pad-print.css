@@ -102,14 +102,14 @@
   scroll-padding-top: 16.5rem;
 }
 
-/* A slider, a switch or a key is a whole row: the frame goes round its name, too. */
-.app-shell[data-device="pad"] .gt-settings :is(input, .keybind-btn):focus {
+/* A slider, a switch or a button of the controller is a whole row: the frame goes round its name, too. Of two keys in a row it has to show which. */
+.app-shell[data-device="pad"] .gt-settings :is(input, .keybind-btn:not(.keybind-places *)):focus {
   outline: 0;
   box-shadow: none;
 }
 
 .app-shell[data-device="pad"] .gt-settings
-  :is(.range-field:has(input[type="range"]:focus), .switch-row:has(input:focus), .keybind-row:has(.keybind-btn:focus)) {
+  :is(.range-field:has(input[type="range"]:focus), .switch-row:has(input:focus), .keybind-row:not(:has(.keybind-places)):has(.keybind-btn:focus)) {
   outline: 2px solid var(--gt-tracer);
   outline-offset: 2px;
 }
