@@ -6,7 +6,7 @@ Authoring space as in make_review_guns.py: millimetres, x sideways (+x is the gu
 import make_review_guns as rg
 from make_review_guns import MI, ROLES, Gun, P, Solid, boolean, rect  # noqa: F401
 
-NEW_ROLES = ["plank", "plank_low", "plank_edge", "gunmetal", "liner", "core", "deck", "light", "glow"]
+NEW_ROLES = ["plank", "plank_low", "plank_edge", "gunmetal", "liner", "core", "deck", "light", "glow", "plank_dull"]
 for role in NEW_ROLES:
     if role not in MI:
         ROLES.append(role)
@@ -93,10 +93,10 @@ def plank(stations, t=2.8, lip=1.1, low=0.36, rake=(0.0, 0.0), mat="plank", edge
 
 def liner(stations, t=1.6, out=1.5, back=2.4, rake=(0.0, 0.0), grow=(0.0, 0.0)):
     """The dark layer under a plank: it looks out `out` mm above the bright edge, so the edge has a step.
-    grow: how much further it reaches at the rear and the front."""
+    grow: how much further it reaches at the rear and the front. Without it, it ends 0.2 mm inside the plank: two ends in one plane flicker."""
     st = [list(q) for q in stations]
-    st[0][0] -= grow[0]
-    st[-1][0] += grow[1]
+    st[0][0] -= grow[0] or -0.2
+    st[-1][0] += grow[1] or -0.2
 
     def section(xt, vt, xb, vb):
         a, b = xt - back, xb - back

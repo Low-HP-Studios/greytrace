@@ -8,7 +8,7 @@ const SIDE = held(-16, 11, 56, -0.05, 0.012, -0.03);
 const SIDE_LOW = held(-22, 8, 58, -0.052, 0.004, -0.03);
 const ALONG = held(-8, 20, 40, -0.03, 0.03, -0.035);
 
-export const forgeStrake: GunLook = {
+export const look: GunLook = {
   finish: "strake",
   line: "New plates, sounds and reload. Shoots exactly like the normal gun.",
   model: "/assets/weapons/strake/gt_wpn_forge_strake.glb",
