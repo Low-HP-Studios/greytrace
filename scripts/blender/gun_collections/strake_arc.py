@@ -62,7 +62,8 @@ def build():
             side = prism(rect(-331, 240, -90, 40), W, 40, "core")
             roof = prism(rect(-340, 240, 20.5, 40), -40, 40, "liner")
             nose = prism(rect(213, 240, -40, 40), -40, 40, "core")
-            return boolean(piece, [side, side.mirror_x(), roof, nose])
+            under = prism(rect(121.05, 240, -90, -26.5), -40, 40, "core")       # or it lies in one plane with the palm and flickers
+            return boolean(piece, [side, side.mirror_x(), roof, nose, under])
         if role == "upper" and v1 > 40:                                        # the rail's bridge stays dark: it is under the sights
             for f in piece.bm.faces:
                 f.material_index = MI["deck"]
@@ -166,7 +167,7 @@ def build():
     g.add(B, loft([(222.8, sec(12.6, 10.2, -20, 4)), (229, sec(11.6, 8.6, -14, 4))], "liner"))
     prof, mats = [(226, 10.4)], []
     for a, n in ((229, 21), (252, 17)):
-        prof += [(a, 10.4), (a + 0.4, 10.9), (a + n, 11.8), (a + n + 0.9, 11.1), (a + n + 0.9, 10.4)]
+        prof += [(a, 10.4), (a + 0.4, 11.3), (a + n, 11.8), (a + n + 0.9, 11.2), (a + n + 0.9, 10.4)]
         mats += ["core", "plank", "plank", "plank_edge", "plank_edge"]
     g.add(B, lathe("u", 0, 0, prof, 18, "plank", mats=mats[:len(prof) - 1] + ["core"], caps=False))
 
@@ -182,5 +183,5 @@ def build():
 
     # -- magazine: two plates run down each side along its bend, the front one over the rear one.
     way = [(-160.5, -66), (-159, -92), (-154.5, -121), (-148.6, -147.5)]
-    g.add("part_mag", *(p for s in (along([(u + 6.4, v) for u, v in way], 13.6, 9.0, 10.6, 0.3), along([(u - 7.4, v + 1.4) for u, v in way], 13.6, 9.0, 10.2, 0.6)) for p in (s, s.mirror_x())))
+    g.add("part_mag", *(p for s in (along([(u + 6.4, v) for u, v in way], 13.6, 9.0, 10.6, 0.3), along([(u - 7.4, v + 1.4) for u, v in way], 13.6, 9.0, 10.25, 0.35)) for p in (s, s.mirror_x())))
     return g

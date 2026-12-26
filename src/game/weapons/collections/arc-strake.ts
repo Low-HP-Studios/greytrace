@@ -17,7 +17,7 @@ export const look: GunLook = {
   light: { from: -0.13, to: 0.176 },
   // From the magazine forward: two scales over it lift like gills, then the long plate drops from the lit line.
   plates: [
-    { node: "skin_plate_5", turnDeg: 0, swingDeg: 24, out: 0.001, after: 0, takes: 0.6 },
+    { node: "skin_plate_5", turnDeg: 0, swingDeg: 26, out: 0.0015, up: -0.005, after: 0, takes: 0.6 },
     { node: "skin_plate_4", turnDeg: 0, swingDeg: 14, out: 0.001, after: 0.15, takes: 0.6 },
     { node: "skin_plate_2", turnDeg: 3.1, out: 0.0025, after: 0.25 },
   ],
