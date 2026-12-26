@@ -1,0 +1,29 @@
+{
+  "name": "Strake",
+  "description": "Made from the gun's own shots and tones of our own (scripts/audio/make_collection_sounds.py).",
+  "sources": [
+    "Freesound 385812 by morganpurkis (CC0)",
+    "Freesound 541818 by Nox_Sound (CC0)",
+    "Freesound 683175 by Shark_Anthony (CC0)",
+    "Freesound 683186 by Shark_Anthony (CC0)",
+    "Freesound 734096 by modusmogulus (CC0)"
+  ],
+  "extras": {
+    "casings": [],
+    "hissShort": "../anvil/hiss_short.wav",
+    "hissMinShots": 4,
+    "hissLongShots": 6,
+    "cylinder": [
+      "../anvil/cyl_1.wav",
+      "../anvil/cyl_2.wav",
+      "../anvil/cyl_3.wav"
+    ],
+    "sources": [
+      "Freesound 398077 by SukritSen (CC0)",
+      "Freesound 402790 by acidsnowflake (CC0)",
+      "Freesound 581083 by magnuswaker (CC0)",
+      "Freesound 795318 by Guy_Personface (CC0)",
+      "Freesound 862443 by bassimat (CC0)"
+    ]
+  }
+}
