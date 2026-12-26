@@ -201,11 +201,12 @@
   height: var(--high);
 }
 
-/* A gun as a picture (StillGun.tsx), no higher than its place. */
+/* A gun as a picture (StillGun.tsx), with its sight no higher than its place. */
 .gt-ch-still {
   position: relative;
   display: block;
-  width: min(100%, var(--ratio) * var(--high));
+  width: min(100%, var(--ratio) * var(--high) / (1 + var(--over)));
+  translate: 0 calc(var(--over) * 50%);
 }
 
 .gt-ch-still img {
