@@ -1,4 +1,6 @@
 import { CHALLENGE_IDS, type ChallengeId, getChallenge } from "../challenges/challenges";
+import type { Device, OtherDevice } from "../input/hands";
+import { ASSIST_STRENGTHS, type AssistStrength } from "../input/pad/pad-settings";
 import { WEAPON_IDS, type WeaponId } from "../weapons/catalog";
 
 /**
@@ -42,11 +44,13 @@ export type RunScore = {
   /** Date of the run, ms since 1970. */
   at: number;
   seed: number;
+  /** The aim assist it was played with. Never there for the mouse, which has none. */
+  help?: AssistStrength;
 };
 /** `last`: scores, the newest at the end. */
 export type GunRuns = { count: number; best: RunScore; last: number[] };
 export type ChallengeRecord = {
-  /** `Challenge.rules` when these were played. */
+  /** `rulesFor` the challenge and the device when these were played. */
   rules: number;
   guns: Partial<Record<WeaponId, GunRuns>>;
   /** With any gun, the newest at the end. */
@@ -112,10 +116,21 @@ export function dayTallyOf(days: CareerData["days"], day: string): DayTally {
   return days[day] ??= newDay();
 }
 
+/**
+ * Raise a number when aim assist changes so much that the scores before it are
+ * not fair any more. The mouse has none, so its scores never notice.
+ */
+const DEVICE_RULES: Record<OtherDevice, number> = { pad: 1, touch: 1 };
+
+export function rulesFor(id: ChallengeId, device: Device): number {
+  const { rules } = getChallenge(id);
+  return device === "mouse" ? rules : rules * 1000 + DEVICE_RULES[device];
+}
+
 /** The scores of a challenge as it is played today; those under older rules do not count any more. */
-export function getRecord(data: CareerData, id: ChallengeId): ChallengeRecord | null {
+export function getRecord(data: CareerData, id: ChallengeId, device: Device = "mouse"): ChallengeRecord | null {
   const record = data.runs[id];
-  return record && record.rules === getChallenge(id).rules ? record : null;
+  return record && record.rules === rulesFor(id, device) ? record : null;
 }
 
 /** All finished runs of a challenge. */
@@ -135,9 +150,9 @@ export function bestOf(record: ChallengeRecord | null): { gun: WeaponId; run: Ru
   return best;
 }
 
-function addRun(data: CareerData, { challenge, gun, day, ...run }: FinishedRun) {
-  const record = data.runs[challenge] = getRecord(data, challenge) ??
-    { rules: getChallenge(challenge).rules, guns: {}, last: [] };
+function addRun(data: CareerData, { challenge, gun, day, ...run }: FinishedRun, device: Device) {
+  const record = data.runs[challenge] = getRecord(data, challenge, device) ??
+    { rules: rulesFor(challenge, device), guns: {}, last: [] };
   const runs = record.guns[gun] ??= { count: 0, best: run, last: [] };
   runs.count += 1;
   if (run.score > runs.best.score) runs.best = run;
@@ -147,7 +162,7 @@ function addRun(data: CareerData, { challenge, gun, day, ...run }: FinishedRun) 
 }
 
 /** `data` with everything of `delta` in it; both stay as they are. */
-export function withDelta(data: CareerData, delta: CareerDelta): CareerData {
+export function withDelta(data: CareerData, delta: CareerDelta, device: Device = "mouse"): CareerData {
   const next = structuredClone(data);
   next.seconds += delta.seconds;
   for (const gun of WEAPON_IDS) {
@@ -166,7 +181,7 @@ export function withDelta(data: CareerData, delta: CareerDelta): CareerData {
       tally[kind][1] += added[kind][1];
     }
   }
-  for (const run of delta.runs) addRun(next, run);
+  for (const run of delta.runs) addRun(next, run, device);
   dropOldDays(next);
   return next;
 }
@@ -226,6 +241,8 @@ function readScore(value: unknown): RunScore | null {
   const { score, kills, shots, hits, heads, at, seed } = fields;
   if (![score, kills, shots, hits, heads, at, seed].every(isCount)) return null;
   const run = { score, kills, shots, hits, heads, at, seed } as RunScore;
+  const help = ASSIST_STRENGTHS.find((word) => word === fields.help);
+  if (help) run.help = help;
   return run.hits <= run.shots && run.heads <= run.hits ? run : null;
 }
 

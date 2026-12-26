@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react";
+import type { Device } from "../input/hands";
+import type { AssistStrength } from "../input/pad/pad-settings";
 import type { WeaponId } from "../weapons/catalog";
 import type { ChallengeId } from "./challenges";
 
@@ -32,6 +34,9 @@ export type RunResult = {
   advice: string;
   /** Why it does not count; null: saved. */
   notSaved: string | null;
+  /** Whose run it was, and with which aim assist; null for the mouse. */
+  device: Device;
+  help: AssistStrength | null;
 };
 
 export type RunState = Readonly<{

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { type Device, DEVICES } from "../input/hands";
 import type { WeaponId } from "../weapons/catalog";
 import {
   CAREER_BROKEN_KEY,
@@ -26,6 +27,22 @@ import {
  * hears of a save or a finished run (`subscribe`). Saves never come from the
  * frame loop, see CareerCounter.tsx.
  */
+
+/** Whose numbers they are and where they lie. Each device has its own: nobody aims the same with all of them. */
+export type CareerPlace = Readonly<{ device: Device; key: string; brokenKey: string; fileName: string }>;
+
+export const CAREER_PLACES: Readonly<Record<Device, CareerPlace>> = {
+  // Everything from before there were others is the mouse's.
+  mouse: { device: "mouse", key: CAREER_KEY, brokenKey: CAREER_BROKEN_KEY, fileName: "greytrace-career" },
+  pad: {
+    device: "pad", key: "greytrace.career.controller.v1", brokenKey: "greytrace.career.controller.broken",
+    fileName: "greytrace-career-controller",
+  },
+  touch: {
+    device: "touch", key: "greytrace.career.touch.v1", brokenKey: "greytrace.career.touch.broken",
+    fileName: "greytrace-career-touch",
+  },
+};
 
 /** What the page has to say about the storage. */
 export type CareerProblem =
@@ -57,7 +74,11 @@ export class CareerStore {
   private day: string;
   private readonly listeners = new Set<() => void>();
 
-  constructor(private readonly storage: TextStorage | null, private readonly now: () => Date = () => new Date()) {
+  constructor(
+    private readonly storage: TextStorage | null,
+    private readonly now: () => Date = () => new Date(),
+    private readonly place: CareerPlace = CAREER_PLACES.mouse,
+  ) {
     this.day = this.today();
     this.saved = emptyCareer(this.day);
     const problem = this.load();
@@ -107,11 +128,11 @@ export class CareerStore {
     // The other tab may have written since.
     let problem = this.load();
     if (problem === "broken") this.saved = emptyCareer(this.today());
-    const data = withDelta(this.saved, this.delta);
+    const data = withDelta(this.saved, this.delta, this.place.device);
     if (problem !== "newer") {
       try {
         if (!this.storage) throw new Error("no storage");
-        this.storage.setItem(CAREER_KEY, JSON.stringify(data));
+        this.storage.setItem(this.place.key, JSON.stringify(data));
         this.saved = data;
         this.delta = emptyDelta();
         problem ??= this.view.problem === "broken" ? "broken" : null;
@@ -130,21 +151,21 @@ export class CareerStore {
     if (problem === "broken") this.saved = emptyCareer(this.today());
     // What the newer version wrote is gone; the other two still hold.
     const before = this.view.problem === "newer" ? null : this.view.problem;
-    this.show(withDelta(this.saved, this.delta), problem ?? before);
+    this.show(withDelta(this.saved, this.delta, this.place.device), problem ?? before);
   }
 
   /** The numbers as text for a file, with everything that is not saved yet; those of a newer version as they are. */
   exportText(): string {
     if (this.view.problem === "newer") {
-      const text = this.storage?.getItem(CAREER_KEY);
+      const text = this.storage?.getItem(this.place.key);
       if (text) return text;
     }
-    return JSON.stringify(withDelta(this.saved, this.delta), null, 1);
+    return JSON.stringify(withDelta(this.saved, this.delta, this.place.device), null, 1);
   }
 
   /** `greytrace-career-2026-12-25.json` */
   exportName(): string {
-    return `greytrace-career-${this.today()}.json`;
+    return `${this.place.fileName}-${this.today()}.json`;
   }
 
   /** What is in a file, before it takes the place of anything; null when it is no career. */
@@ -157,7 +178,7 @@ export class CareerStore {
   replaceWith(data: CareerData): boolean {
     try {
       if (!this.storage) throw new Error("no storage");
-      this.storage.setItem(CAREER_KEY, JSON.stringify(data));
+      this.storage.setItem(this.place.key, JSON.stringify(data));
     } catch {
       this.show(this.view.data, "full");
       return false;
@@ -170,8 +191,8 @@ export class CareerStore {
 
   startOver() {
     try {
-      this.storage?.removeItem(CAREER_KEY);
-      this.storage?.removeItem(CAREER_BROKEN_KEY);
+      this.storage?.removeItem(this.place.key);
+      this.storage?.removeItem(this.place.brokenKey);
     } catch {
       // No storage at all: there is nothing to delete either.
     }
@@ -188,7 +209,7 @@ export class CareerStore {
   private load(): CareerProblem | null {
     let text: string | null;
     try {
-      text = this.storage?.getItem(CAREER_KEY) ?? null;
+      text = this.storage?.getItem(this.place.key) ?? null;
     } catch {
       return "full";
     }
@@ -204,8 +225,8 @@ export class CareerStore {
     }
     if (reading.state === "newer") return "newer";
     try {
-      this.storage?.setItem(CAREER_BROKEN_KEY, text);
-      this.storage?.removeItem(CAREER_KEY);
+      this.storage?.setItem(this.place.brokenKey, text);
+      this.storage?.removeItem(this.place.key);
     } catch {
       // No room for a second copy: it stays where it is until the next save.
     }
@@ -227,13 +248,40 @@ function browserStorage(): TextStorage | null {
   }
 }
 
+/** The mouse's. */
 export const career = new CareerStore(browserStorage());
+
+const careers: Partial<Record<Device, CareerStore>> = { mouse: career };
+
+/** The numbers of a device; those of the others are read when they are first asked for. */
+export const careerOf = (device: Device): CareerStore =>
+  careers[device] ??= new CareerStore(browserStorage(), undefined, CAREER_PLACES[device]);
+
+/** Writes what is new in all of them. */
+export function saveCareers() {
+  for (const device of DEVICES) careers[device]?.save();
+}
+
+/** This browser has numbers of that device. */
+export function hasCareer(device: Device): boolean {
+  if (careers[device]) return true;
+  try {
+    return browserStorage()?.getItem(CAREER_PLACES[device].key) != null;
+  } catch {
+    return false;
+  }
+}
 
 if (typeof window !== "undefined") {
   // Heard only by the tabs that did not write. Without a key everything was deleted.
   window.addEventListener("storage", ({ key }) => {
-    if (key === CAREER_KEY || key === null) career.readAgain();
+    for (const device of DEVICES) {
+      if (key === CAREER_PLACES[device].key || key === null) careers[device]?.readAgain();
+    }
   });
 }
 
-export const useCareer = () => useSyncExternalStore(career.subscribe, career.get);
+export function useCareer(device: Device = "mouse") {
+  const store = careerOf(device);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
