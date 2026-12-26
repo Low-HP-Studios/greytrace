@@ -87,10 +87,8 @@ describe("suits", () => {
     }
   });
 
-  test("the room on a bare back stays under that of every outfit, which was fitted to both bodies", () => {
-    const least = Math.min(...OUTFITS.filter(({ files }) => files).map(({ backRoom }) => backRoom));
-    const bare = CHARACTER_REGISTRY.map(({ weaponAttach }) => weaponAttach.backRoom ?? 0);
-    assert.deepEqual(bare, [0, 0.02], "his back needs none, hers 2 cm: less, and a magazine is inside it");
-    for (const room of bare) assert.ok(room < least);
+  test("a gun on the back hangs clear of the loose T-shirt, and of her outfits a little further out", () => {
+    const room = CHARACTER_REGISTRY.map(({ weaponAttach }) => [weaponAttach.backRoom, weaponAttach.outfitBackRoom ?? 0]);
+    assert.deepEqual(room, [[0.045, 0], [0.055, 0.022]], "with less a gun is inside the cloth");
   });
 });
