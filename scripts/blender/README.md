@@ -534,7 +534,7 @@ It is only a look: gun numbers, times, holds, sockets, the origins of parts and 
 <blender> scripts/blender/make_collection_guns.py -- --fast --gun arc         # 4 s: a rough bake, after every change of the shape
 node <repo>/scripts/weapons/make-pictures.cjs --views <folder> --gun arc      # 2 s: beside the normal gun from six sides; needs no look yet
 <blender> scripts/blender/check_collection.py -- --gun arc                    # 13 s: places, limits, free boxes, holds of both bodies
-<blender> scripts/blender/make_collection_guns.py -- --gun arc                # 6 s: the full bake, once the shape is finished; then the check again
+<blender> scripts/blender/make_collection_guns.py -- --gun arc                # 20 s: the full bake, once the shape is finished; then the check again
 python scripts/audio/make_collection_sounds.py --gun arc --listen <folder>    # 3 s: needs numpy, scipy, soundfile
 # now write src/game/weapons/collections/arc-strake.ts, last of all
 node scripts/weapons/make-marks.mjs --gun arc
@@ -567,6 +567,14 @@ until then the dev server says that pictures are out of date. Lanes that work si
   are open. `channel` and `backlight` make them: the first texture number is 1 on the line and 0 where its glow ends, the
   second tells the inner light from the line. Each has its own small emissive material.
 - Every node called `skin_...` is baked in place, so a plate shows the shadow of what lies behind it.
+- The bake is made four times finer than the texture and then shrunk (`FINER`). A long gun has only about one pixel for 2 mm,
+  and before this, bright edges narrower than that came out black here and there, most of them on the Grinder.
+- Colors that meet at less than 36 degrees share a piece of the texture and run into each other a little; above that the line is sharp.
+- `liner` ends 0.2 mm inside its plank by itself. Any other piece that ends in the plane of its neighbor flickers: move one of them by 0.2 mm.
+- Beside a sight use the role `plank_dull`: a bright edge there shines into the picture of somebody who aims.
+- `lapped.py` (`lapped`, `lapped_beam`, `folded`) makes the plates of the long guns, with a real step between the light and the dark half.
+- A broad face with no edge in it looks plain from the hip, however good it looks from the side. On the Grinder and the Kestrel a second
+  course fixed it (`two_rows`, `shoulder`).
 
 **What the look can do** (types and their comments in `collections/index.ts`)
 - `light`: `from` and `to` in metres along the barrel from the node's origin; the line is as long as the magazine is full.
@@ -580,10 +588,16 @@ until then the dev server says that pictures are out of date. Lanes that work si
 - The Breach loads shell by shell and nothing leaves the gun: timed plates never open there, each shell lights its step.
   The Anvil's cylinder keeps the rounds that stay in it, and so does its line. Nothing has to be said for that.
 
-| Gun | Data it needs |
+All 13 guns are made. Triangles: Forge 11,375, Arc 8,624, Tally 10,988, Viper 9,518, Hush 9,972, Breach 9,745, Grinder 14,882, Pike 8,626,
+Kestrel 10,124, Wren 5,862, Hornet 5,866, Lancer 6,796, Anvil 7,914. The Grinder, the Hush and the Anvil have almost no room left.
+An optic on a Strake gun is the normal one, painted by the finish; `scopes` in `finishes/catalog.ts` gives the Pike and the Kestrel
+a dark scope with raked bands, because a plain petrol tube was the largest and plainest face of the whole set.
+What to look up for a gun of the same kind:
+
+| Gun | Data it uses |
 |---|---|
 | Hush | `level: 0.6`; rings: several `skin_light` nodes along the suppressor, or `steps` (30 rounds: 2, 3, 5, 6) |
-| Tally | three plates with `after` 0, 0.33, 0.66 and `takes: 0.33`, perhaps `openMs` |
+| Tally | three plates with `after` 0, 0.3, 0.6, `takes: 0.4` and `openMs: 240`; `steps: 8`, one mark for each round |
 | Lancer | `steps: 3, stepPerShot: true` |
 | Pike, Kestrel | `follows: { part: "part_bolt", over: <metres> }`, with `up`, `out` or `swingDeg`; Kestrel `steps: 2` |
 | Breach | `steps: 5`, `plates: []` or only ones that follow `part_pump` |
@@ -596,7 +610,7 @@ shorter ring and push, or they are too loud 90 ms after the shot: tones higher, 
 The Breach needs a lower, longer ring and more push. The Arc needs a higher and quieter ring. The Hush is the hardest: its lowest band
 comes out too weak with little `push` and too long with much of it. The Anvil needs a `push` between 0.36 and 0.9.
 
-**What went wrong on the first two guns**
+**What went wrong so far**
 - Petrol that looked right in Blender was nearly black on the range. Judge colours in the game, never in the bake.
 - Plates that only move outward cannot be seen from behind the gun. A turn of a few degrees, each plate a little more, can.
 - What lies behind an open plate is seen: it needs a liner, a light, or both.
