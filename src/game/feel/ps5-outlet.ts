@@ -6,6 +6,13 @@ import { BLUETOOTH, CABLE, type Ps5State, writeReport } from "./ps5-report";
 
 /** After so many failed messages in a row it is left alone until it is connected anew. */
 const MOST_FAILURES = 3;
+/**
+ * A message has no end of its own. If nobody calls `step` for so long while
+ * something is on, the frames of the range have died, and all goes off.
+ */
+const SILENCE_MS = 250;
+/** One look counts at most this much: a single long frame is no silence. */
+const LOOK_MS = 50;
 
 const takes = ({ collections }: HidDevice, id: number) =>
   collections.some(({ outputReports }) => outputReports?.some(({ reportId }) => reportId === id));
@@ -31,6 +38,10 @@ export class Ps5Outlet implements Outlet {
   private isStopped = true;
   private onTheWay = 0;
   private failures = 0;
+  /** The watch runs in frames of its own, only while something may be on. */
+  private isWatched = false;
+  private lookedAtMs = 0;
+  private silentMs = 0;
 
   private constructor(readonly device: HidDevice, private readonly detach: () => void, private readonly gaveUp: () => void) {}
 
@@ -58,6 +69,7 @@ export class Ps5Outlet implements Outlet {
   }
 
   step(level: Level, fire: TriggerFeel, _nowMs: number, side: FireSide = "right"): boolean {
+    this.silentMs = 0;
     if (this.broken) return true;
     if (this.onTheWay > 0) return false;
     // As the bytes will say it, so that a change nobody can feel sends nothing.
@@ -67,6 +79,7 @@ export class Ps5Outlet implements Outlet {
     const turns = !this.isKnown || changesSide || !sameTrigger(fire, this.fire);
     if (!turns && strong === this.strong && weak === this.weak) return true;
     this.isStopped = false;
+    this.watch();
     // An unchanged trigger is left out: told again, its beat would start anew.
     this.side = side;
     this.send(strong, weak, fire, turns, changesSide);
@@ -85,6 +98,29 @@ export class Ps5Outlet implements Outlet {
     this.broken = true;
     await this.device.close().catch(() => {});
   }
+
+  private watch(): void {
+    if (this.isWatched) return;
+    this.isWatched = true;
+    // eslint-disable-next-line no-restricted-properties -- real time: it looks after a game that may stand
+    this.lookedAtMs = performance.now();
+    requestAnimationFrame(this.look);
+  }
+
+  private readonly look = () => {
+    this.isWatched = !this.broken && !this.isStopped;
+    if (!this.isWatched) return;
+    // eslint-disable-next-line no-restricted-properties -- real time: as above
+    const nowMs = performance.now();
+    this.silentMs += Math.min(LOOK_MS, nowMs - this.lookedAtMs);
+    this.lookedAtMs = nowMs;
+    if (this.silentMs > SILENCE_MS) {
+      this.isWatched = false;
+      void this.allOff();
+      return;
+    }
+    requestAnimationFrame(this.look);
+  };
 
   /** Does not wait for a message that is still on its way. */
   private allOff(): Promise<void> {

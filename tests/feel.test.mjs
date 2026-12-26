@@ -1,12 +1,12 @@
 // What the hands feel: the guns' strengths, the mixer, the trigger's states and the ways out.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { CUE_TOUCH, FEEL, gunTrigger, LOOSE, moveFeel, shotFeel } = await loadModule("/src/game/feel/feel-data.ts");
 const { FeelPlayer } = await loadModule("/src/game/feel/feel-player.ts");
 const { Mixer } = await loadModule("/src/game/feel/mixer.ts");
-const { connectPs5, isPs5Pad, PadOutlet } = await loadModule("/src/game/feel/outlets.ts");
+const { connectPs5, isPs5Pad, PadOutlet, ps5Code } = await loadModule("/src/game/feel/outlets.ts");
 const { TriggerState } = await loadModule("/src/game/feel/trigger-state.ts");
 const { GUN_RULES } = await loadModule("/src/game/weapons/gun-rules.ts");
 const { RELOAD_CUES } = await loadModule("/src/game/weapons/reloads/plan.ts");
@@ -54,6 +54,29 @@ test("the 13 guns feel as the study worked them out", () => {
     assert.equal(feel.run, run, id);
     // The kill comes through every spray.
     assert.ok(FEEL.kill.weak > feel.weak);
+  }
+});
+
+test("a burst feels the same tapped as held: its run goes on without the finger", () => {
+  for (const id of ["lancer", "arc"]) {
+    const gun = GUN_RULES[id];
+    const { count, intervalMs } = gun.burst;
+    const play = (letGoMs) => {
+      const out = made();
+      const player = new FeelPlayer(ALL_ON);
+      player.pad = out;
+      player.hold(gun);
+      for (let now = 0; now < 600; now += 5) {
+        if (now % intervalMs === 0 && now < count * intervalMs) player.shot(gun, now);
+        if (now === letGoMs) player.letGo();
+        player.step(now, false);
+      }
+      return out.list;
+    };
+    const held = play(-1);
+    assert.deepEqual(play(5), held, id);
+    // Full, then the share of a run, then still: never still between two shots.
+    assert.deepEqual(held.map(({ strong }) => strong > 0), [true, true, false], id);
   }
 });
 
@@ -473,6 +496,29 @@ async function withHid(hid, run) {
   }
 }
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+/** The browser's frames for this test, by hand: `run(ms, every)` lets them come. */
+function madeFrames(t) {
+  let now = 1000;
+  let waiting = [];
+  const clock = mock.method(performance, "now", () => now);
+  const before = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = (callback) => waiting.push(callback);
+  t.after(() => {
+    globalThis.requestAnimationFrame = before;
+    clock.mock.restore();
+  });
+  return {
+    get waiting() { return waiting.length; },
+    run(ms, every = 10) {
+      for (let gone = 0; gone < ms; gone += every) {
+        now += every;
+        const due = waiting;
+        waiting = [];
+        for (const frame of due) frame();
+      }
+    },
+  };
+}
 const ALL_OFF = (report) => report[1] === 0x0f && report[3] === 0 && report[4] === 0 && report[11] === 5 && report[22] === 5;
 
 test("a PS5 controller is taken by cable only, and every refusal has its reason", async () => {
@@ -486,9 +532,14 @@ test("a PS5 controller is taken by cable only, and every refusal has its reason"
   assert.equal(bluetooth.device.opened, false);
   const refused = { ...madeHid().hid, requestDevice: async () => { throw new DOMException("no", "SecurityError"); } };
   assert.equal(await problemOf(refused), "click");
+  const loading = mock.method(ps5Code, "load", () => Promise.reject(new TypeError("Failed to fetch dynamically imported module")));
+  assert.equal(await problemOf(madeHid().hid), "load");
+  loading.mock.restore();
+  assert.equal(await problemOf(madeHid().hid), null);
 });
 
-test("its messages: all off first, only changes, one on its way, a stop at once", async () => {
+test("its messages: all off first, only changes, one on its way, a stop at once", async (t) => {
+  madeFrames(t);
   const { device, hid, sent, unplug } = madeHid();
   let losses = 0;
   const { outlet } = await withHid(hid, () => connectPs5(true, () => { losses += 1; }));
@@ -536,7 +587,56 @@ test("its messages: all off first, only changes, one on its way, a stop at once"
   assert.equal(sent.length, 6);
 });
 
-test("messages that fail: tried again, a stop too, and after three in a row left alone", async () => {
+test("when nobody calls any more, all goes off by itself, and comes back with the next call", async (t) => {
+  const frames = madeFrames(t);
+  const { device, hid, sent } = madeHid();
+  const { outlet } = await withHid(hid, () => connectPs5(true, () => {}));
+  await settle();
+  const wall = gunTrigger(GUN_RULES.viper).wall;
+  const level = { strong: 0.3, weak: 0.4, trigger: 0 };
+  assert.equal(frames.waiting, 0);
+  // As long as somebody calls, an unchanged level goes on, at 30 frames a second and through one long frame too.
+  outlet.step(level, wall, 0);
+  for (let i = 0; i < 60; i += 1) {
+    await settle();
+    outlet.step(level, wall, 0);
+    frames.run(33, 33);
+  }
+  frames.run(2000, 2000);
+  assert.equal(sent.length, 2);
+  outlet.step(level, wall, 0);
+  frames.run(240);
+  assert.equal(sent.length, 2);
+
+  // A message still on its way does not hold it up.
+  device.answer = () => new Promise(() => {});
+  level.weak = 0.5;
+  outlet.step(level, wall, 0);
+  frames.run(300);
+  assert.equal(sent.length, 4);
+  assert.ok(ALL_OFF(sent[3]));
+  frames.run(2000);
+  assert.deepEqual([sent.length, frames.waiting], [4, 0]);
+
+  const again = madeHid();
+  const other = await withHid(again.hid, () => connectPs5(true, () => {}));
+  await settle();
+  other.outlet.step(level, wall, 0);
+  await settle();
+  frames.run(300);
+  await settle();
+  other.outlet.step(level, wall, 0);
+  assert.deepEqual(again.sent.map((report) => [report[4] > 0, report[11]]), [[false, 5], [true, 0x25], [false, 5], [true, 0x25]]);
+  // A stop, a close or a plug that is pulled ends the watch with the next frame.
+  await settle();
+  assert.equal(frames.waiting, 1);
+  other.outlet.stop();
+  frames.run(10);
+  assert.equal(frames.waiting, 0);
+});
+
+test("messages that fail: tried again, a stop too, and after three in a row left alone", async (t) => {
+  madeFrames(t);
   const { device, hid, sent } = madeHid();
   const told = [];
   const { outlet } = await withHid(hid, () => connectPs5(true, (why) => { told.push(why); }));
@@ -566,7 +666,8 @@ test("messages that fail: tried again, a stop too, and after three in a row left
   assert.equal(sent.length, 3);
 });
 
-test("where the browser has the motors, the other way leaves them alone, and closing leaves it loose", async () => {
+test("where the browser has the motors, the other way leaves them alone, and closing leaves it loose", async (t) => {
+  madeFrames(t);
   const { device, hid, sent } = madeHid();
   const { outlet } = await withHid(hid, () => connectPs5(true, () => {}));
   await settle();

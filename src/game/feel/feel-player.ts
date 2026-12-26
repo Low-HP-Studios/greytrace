@@ -70,10 +70,10 @@ export class FeelPlayer {
     }
   }
 
-  /** The fire trigger is up. */
+  /** The fire trigger is up. A burst goes on by itself, and so does what is felt of it. */
   letGo(): void {
     this.trigger.letGo();
-    this.mixer.endRun(this.lastShotAtMs + FEEL.shot.runOverMs);
+    if (!this.shotGun?.burst) this.mixer.endRun(this.lastShotAtMs + FEEL.shot.runOverMs);
   }
 
   dryFire(nowMs: number): void {
