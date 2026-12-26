@@ -90,7 +90,8 @@ const openTab = async ({ page, wait }) => {
   await wait(200);
 };
 const button = ({ page }, name) => page.evaluate((text) => {
-  const found = [...document.querySelectorAll(".gt-settings button")].find((one) => one.innerText.trim().toLowerCase() === text.toLowerCase());
+  // The last one: "Light" is a strength of the aim assist, too.
+  const found = [...document.querySelectorAll(".gt-settings button")].findLast((one) => one.innerText.trim().toLowerCase() === text.toLowerCase());
   if (!found || found.disabled) return false;
   found.click();
   return true;

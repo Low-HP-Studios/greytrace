@@ -14,6 +14,7 @@ import {
   listControls,
   type Place,
   placeOf,
+  rowOf,
   scrollerOf,
   stepSideways,
   usesLeftRight,
@@ -238,6 +239,7 @@ export class PadFocus implements PadMenus {
       from.getBoundingClientRect(),
       direction,
       (control) => scroller !== null && scroller.contains(control),
+      { row: rowOf(from), rowOf },
     );
     if (!next) return;
     this.stand(top, next);

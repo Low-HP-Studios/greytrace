@@ -1,4 +1,5 @@
 import { AIM_HELP } from "../../sim/aim/aim-help";
+import { FEEL_GROUPS, FEEL_SOURCES } from "../feel/feel-values";
 import { handSettings } from "../input/hand-settings";
 import { PAD } from "../input/pad/pad-numbers";
 import { DEFAULT_PAD_SETTINGS } from "../input/pad/pad-settings";
@@ -45,7 +46,7 @@ function tellOwnSettings(): string {
 export const HANDS_TAB: TuningTab = {
   id: "hands",
   name: "Hands",
-  sources: [PAD, AIM_HELP, ...TOUCH_SOURCES],
+  sources: [PAD, AIM_HELP, ...FEEL_SOURCES, ...TOUCH_SOURCES],
   presets: [],
   groups: [
     {
@@ -152,6 +153,7 @@ export const HANDS_TAB: TuningTab = {
         aim("passTo", 1, { name: "Sweeps: not at all from", hint: "Faster than this it never slows.", unit: "°/s", step: 5, min: 235, max: 900 }),
       ],
     },
+    ...FEEL_GROUPS,
     ...TOUCH_GROUPS,
   ],
 };

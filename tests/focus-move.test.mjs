@@ -283,6 +283,24 @@ test("next control: by the edges, in the same scrolled part first, the same row 
   assert.equal(next(wide, "up", [small, far]), undefined);
 });
 
+test("next control in the settings: up and down go from line to line, and pass no button at the end of one", () => {
+  const box = (name, left, top, width, height, row) => ({ name, row, getBoundingClientRect: () => ({ left, top, right: left + width, bottom: top + height }) });
+  const line = (left = 0, width = 800) => ({ left, right: left + width, top: 0, bottom: 0 });
+  const slider = box("slider", 0, 0, 500, 40, line());
+  const measure = box("measure", 700, 80, 100, 30, line());
+  const chips = [box("one", 400, 150, 60, 30, line()), box("two", 560, 150, 60, 30, line())];
+  const list = [box("left", 200, 220, 150, 40, line(0, 390)), box("right", 600, 220, 150, 40, line(410, 390))];
+  const all = [slider, measure, ...chips, ...list];
+  const next = (from, direction) =>
+    findNext(all.filter((one) => one !== from), from.getBoundingClientRect(), direction, undefined, { row: from.row, rowOf: ({ row }) => row })?.name;
+  const [one, two] = chips;
+  assert.deepEqual(["down", "up"].map((way) => next(measure, way)), ["two", "slider"]);
+  assert.deepEqual(["down", "up"].map((way) => next(one, way)), ["left", "measure"]);
+  assert.equal(next(two, "down"), "right");
+  assert.equal(next(slider, "down"), "measure");
+  assert.equal(next(one, "right"), "two");
+});
+
 test("pictures: the button that does it, with own buttons, swapped sticks and sprint by push", () => {
   const own = { ...DEFAULT_PAD_SETTINGS, layout: "own", buttons: { ...DEFAULT_PAD_SETTINGS.buttons, jump: "r3" } };
   assert.equal(getPadPicture("jump", DEFAULT_PAD_SETTINGS), "south");

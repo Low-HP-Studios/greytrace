@@ -5,7 +5,8 @@ import { loadModule } from "../scripts/load-module.mjs";
 
 const { giveButton } = await loadModule("/src/game/settings/pad/own-buttons.ts");
 const { RestMeasure } = await loadModule("/src/game/settings/pad/measure-rest.ts");
-const { buttonWord, controllerName } = await loadModule("/src/game/settings/pad/pad-words.ts");
+const { controllerName } = await loadModule("/src/game/settings/pad/pad-words.ts");
+const { padName } = await loadModule("/src/game/input/pad/pad-names.ts");
 const { catchButton } = await loadModule("/src/game/settings/pad/catch-button.ts");
 const { padMenus } = await loadModule("/src/game/input/pad/pad-menus.ts");
 const {
@@ -100,7 +101,7 @@ describe("Controller tab", () => {
 
   test("every button has a word of its own with all three pictures", () => {
     for (const pictures of ["letters", "shapes", "dots"]) {
-      const words = PAD_BUTTONS.map((button) => buttonWord(button, pictures));
+      const words = PAD_BUTTONS.map((button) => padName(button, pictures));
       assert.ok(words.every(Boolean));
       assert.equal(new Set(words).size, PAD_BUTTONS.length);
     }

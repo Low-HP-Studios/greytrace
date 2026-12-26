@@ -4,7 +4,8 @@ import { count, percent } from "../career/career-numbers";
 import { careerOf } from "../career/career-store";
 import { isTriggerClosed } from "../challenges/run-store";
 import { useFocusLayer } from "../input/focus/use-focus-layer";
-import { type Device, hands, useDevice } from "../input/hands";
+import { ASSIST_NAMES, DEVICE_NAMES } from "../input/device-words";
+import { hands, useDevice } from "../input/hands";
 import { openGunRack, pauseSession } from "../session";
 import { pressHelp } from "../scene/playground/play-actions";
 import { secondsPerKill } from "../challenges/advice";
@@ -111,13 +112,11 @@ function RunBar({ startedAt }: { startedAt: number }) {
   );
 }
 
-const DEVICE_WORDS: Record<Exclude<Device, "mouse">, string> = { pad: "Controller", touch: "Touch" };
-
 /** What the score was made with: a controller's runs have a board of their own, and the help belongs to them. */
 function describeHands({ device, help }: RunResult): string | null {
   if (device === "mouse") return null;
-  const strength = help && help !== "off" ? `aim assist ${help[0].toUpperCase()}${help.slice(1)}` : "no aim assist";
-  return `${DEVICE_WORDS[device]}, ${strength}`;
+  const strength = help && help !== "off" ? `aim assist ${ASSIST_NAMES[help]}` : "no aim assist";
+  return `${DEVICE_NAMES[device]}, ${strength}`;
 }
 
 type CardProps = { run: RunState; keybinds: ControlBindings; onMenu: () => void };

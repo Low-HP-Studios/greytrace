@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { PadPrint } from "../../hud/PadPrint";
 import { HAND_ACTIONS } from "../../input/actions";
+import { useDevice } from "../../input/hands";
 import type { PadPictures } from "../../input/pad/brand";
+import { padName } from "../../input/pad/pad-names";
 import { getPadLayout, PAD_ACTIONS, type PadAction, type PadSettings, PAUSE_BUTTON } from "../../input/pad/pad-settings";
 import type { PadButton } from "../../input/pad/pad-state";
 import { catchButton } from "./catch-button";
 import { giveButton } from "./own-buttons";
-import { buttonWord } from "./pad-words";
 
 /** So long a row waits for a button. */
 const GIVE_UP_MS = 5000;
@@ -21,7 +23,8 @@ export function ButtonList({ pad, pictures, onChange }: {
   const [said, setSaid] = useState("");
   const rowRef = useRef<HTMLDivElement>(null);
   const layout = getPadLayout(pad);
-  const word = (button: PadButton) => buttonWord(button, pictures);
+  const byPad = useDevice() === "pad";
+  const word = (button: PadButton) => padName(button, pictures);
   const nameOf = (action: PadAction) => HAND_ACTIONS[action].name;
 
   const latest = useRef<{ take: (action: PadAction, button: PadButton) => void }>({ take: () => undefined });
@@ -89,7 +92,7 @@ export function ButtonList({ pad, pictures, onChange }: {
                 aria-label={isWaiting ? `Press the button for ${nameOf(action)}` : `${nameOf(action)}: ${word(layout[action])}`}
                 className={`keybind-btn ${isWaiting ? "active" : ""}`}
               >
-                {isWaiting ? "Press a button" : word(layout[action])}
+                {isWaiting ? "Press a button" : <PadPrint picture={layout[action]} set={pictures} />}
               </button>
             </div>
           );
@@ -97,7 +100,7 @@ export function ButtonList({ pad, pictures, onChange }: {
       </div>
       <p className="field-hint pad-said" role="status">
         {said || (waiting
-          ? `Press the button for ${nameOf(waiting)}. Esc or a click gives up.`
+          ? `Press the button for ${nameOf(waiting)}. ${byPad ? "Wait a moment to leave it as it is." : "Esc or a click gives up."}`
           : `${word(PAUSE_BUTTON)} always pauses. Two buttons trade places when you pick one that is taken.`)}
       </p>
     </>

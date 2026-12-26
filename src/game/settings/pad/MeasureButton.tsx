@@ -58,7 +58,8 @@ export function MeasureButton({ onMeasured }: {
         <div className="field-label">Measure</div>
         <div className="field-hint" role="status">{isRunning ? "Let go of both sticks." : said}</div>
       </div>
-      <button type="button" className="btn" disabled={isRunning} onClick={() => setIsRunning(true)}>
+      {/* Never `disabled`: the controller stands on it, and would be sent to the top of the page. */}
+      <button type="button" className="btn" aria-busy={isRunning} onClick={() => setIsRunning(true)}>
         {isRunning ? "Looking" : "Measure"}
       </button>
     </div>

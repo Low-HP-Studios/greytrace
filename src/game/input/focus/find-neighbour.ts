@@ -66,24 +66,38 @@ export function wayTo(from: Box, to: Box, direction: Direction): number | null {
   return Math.max(0, along) + aside * ASIDE + middle * MIDDLE + (aside > 0 ? OTHER_ROW : 0);
 }
 
+/** Among the controls of one line: so little that no line is ever passed over for it. */
+const IN_LINE = 0.001;
+const NO_ROWS = { row: null, rowOf: () => null };
+
+const asWideAs = (box: Box, row: Box | null): Box =>
+  row ? { left: Math.min(box.left, row.left), right: Math.max(box.right, row.right), top: box.top, bottom: box.bottom } : box;
+
 /**
  * The next control on a page with controls of all sizes: a wide slider and the small switch under it are
  * neighbours, though their middles are far apart. `isNear`: the control lies in the same scrolled part. Up and
- * down go through that first; the rest of the page comes after its last one.
+ * down go through that first; the rest of the page comes after its last one. `rowOf`: the line of the page a
+ * control belongs to. Up and down go from line to line, or a button at the far end of one would be passed over.
  */
 export function findNext<T extends HTMLElement>(
   controls: readonly T[],
   from: Box,
   direction: Direction,
   isNear: (control: T) => boolean = () => false,
+  { row, rowOf }: { row: Box | null; rowOf: (control: T) => Box | null } = NO_ROWS,
 ): T | null {
   let best: T | null = null;
   let bestWay = Number.POSITIVE_INFINITY;
   let bestNear = false;
   const upDown = direction === "up" || direction === "down";
+  const fromLine = upDown ? asWideAs(from, row) : from;
   for (const control of controls) {
-    const way = wayTo(from, control.getBoundingClientRect(), direction);
-    if (way === null) continue;
+    const box = control.getBoundingClientRect();
+    const toRow = upDown ? rowOf(control) : null;
+    const line = wayTo(fromLine, asWideAs(box, toRow), direction);
+    if (line === null) continue;
+    // On the line itself the one right above or below.
+    const way = line + (toRow || row ? Math.abs(from.left + from.right - box.left - box.right) * IN_LINE : 0);
     const near = upDown && isNear(control);
     if (near === bestNear ? way < bestWay : near) {
       best = control;

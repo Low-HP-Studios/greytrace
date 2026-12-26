@@ -112,7 +112,8 @@ function Ps5Row({ info: { ps5, motors } }: { info: FeltPadInfo }) {
       {ps5 === "on"
         ? <button type="button" className="btn" onClick={() => void feltPad.forget()}>Forget</button>
         : (
-          <button type="button" className="btn" disabled={ps5 === "browser" || ps5 === "asking"} onClick={() => void feltPad.connect(true)}>
+          // While it asks a second press does nothing; `disabled` would send the controller to the top of the page.
+          <button type="button" className="btn" disabled={ps5 === "browser"} aria-busy={ps5 === "asking"} onClick={() => void feltPad.connect(true)}>
             Connect PS5 controller
           </button>
         )}

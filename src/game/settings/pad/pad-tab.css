@@ -63,6 +63,11 @@
   padding: 0.5rem 0.4rem;
 }
 
+/* While a row waits none of the menu's buttons does what the line at the foot says. */
+.gt-settings-main:has(.pad-buttons .capturing) > .pad-hints {
+  visibility: hidden;
+}
+
 .pad-said {
   margin: 0;
   min-height: 1.45em;

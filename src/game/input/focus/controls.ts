@@ -54,6 +54,10 @@ export function stepSideways(element: HTMLElement, by: -1 | 1, times: number) {
   element.dispatchEvent(new KeyboardEvent("keydown", { key: by > 0 ? "ArrowRight" : "ArrowLeft", bubbles: true, cancelable: true }));
 }
 
+/** The line of the settings a control stands in: its name on the left, the control itself often far to the right. */
+export const rowOf = (element: Element): DOMRect | null =>
+  element.closest(".range-field, .switch-row, .keybind-row, .field-row")?.getBoundingClientRect() ?? null;
+
 /** Into view with its name beside it, not only the slider or switch itself. */
 export function bringIntoView(element: HTMLElement) {
   (element.closest(".range-field, .switch-row, .keybind-row") ?? element).scrollIntoView({ block: "nearest", inline: "nearest" });
