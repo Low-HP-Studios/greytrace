@@ -12,7 +12,10 @@
  *   held     a held trigger through pause, rack, unplugging, lost focus, a hidden page and Go fires nothing
  *   run      a challenge to its card with the controller; then one with a mouse beside it: not saved
  *   touch    what a layer for fingers can ask of the game, by calls
- *   rest     a controller that lies there and drifts beside a mouse player
+ *   rest     a controller that lies there and drifts, or is worn, beside a mouse player
+ *   twice    the browser lists the controller twice, the copy a little late; then a second one with a loose stick
+ *   phone    a hidden page without a blur, and a window that is left while Play still waits
+ *   mixed    keys and mouse beside the controller: sprint, crouch, and the loading screen
  *
  * Options:
  *   --base URL     dev server (or GAME_BASE; default http://localhost:1420)
@@ -38,20 +41,36 @@ function inPage(mouse) {
     rest: () => { values.fill(0); axes.fill(0); },
     connect: () => { pad.connected = true; say("gamepadconnected"); },
     disconnect: () => { say("gamepaddisconnected"); pad.connected = false; },
+    /** Another one: the same hands so many ms later (null: hands of its own, all at rest but for `otherAxes`). */
+    connectOther: (late) => { otherLate = late; other = true; say("gamepadconnected", 1); },
+    disconnectOther: () => { say("gamepaddisconnected", 1); other = false; },
+    otherAxes: [0, 0, 0, 0],
   };
+  let other = false;
+  let otherLate = null;
+  const past = [];
+  const remember = () => { past.push({ at: performance.now(), values: [...values], axes: [...axes] }); };
+  for (const name of ["set", "stick", "rest"]) {
+    const change = pad[name];
+    pad[name] = (...how) => { change(...how); remember(); };
+  }
+  const NOTHING = { values: values.map(() => 0), axes: [0, 0, 0, 0] };
+  const otherShows = () => (otherLate === null
+    ? { values: NOTHING.values, axes: pad.otherAxes }
+    : past.findLast(({ at }) => at <= performance.now() - otherLate) ?? NOTHING);
   // New objects at every reading, as in Chrome.
-  const read = () => ({
-    index: 0, id: pad.id, mapping: pad.mapping, connected: true, timestamp: 0, axes: [...axes],
-    buttons: values.map((value) => ({ value, pressed: value > 0.1, touched: value > 0 })),
+  const read = (index = 0, shows = index === 0 ? { values, axes } : otherShows()) => ({
+    index, id: pad.id, mapping: pad.mapping, connected: true, timestamp: 0, axes: [...shows.axes],
+    buttons: shows.values.map((value) => ({ value, pressed: value > 0.1, touched: value > 0 })),
     vibrationActuator: { effects: ["dual-rumble"], playEffect: async () => { pad.rumble += 1; return "complete"; }, reset: async () => "complete" },
   });
   // `new GamepadEvent` takes no object of our own.
-  const say = (type) => {
+  const say = (type, index) => {
     const event = new Event(type);
-    Object.defineProperty(event, "gamepad", { value: read() });
+    Object.defineProperty(event, "gamepad", { value: read(index) });
     window.dispatchEvent(event);
   };
-  navigator.getGamepads = () => { pad.asked += 1; return pad.connected ? [read(), null, null, null] : [null, null, null, null]; };
+  navigator.getGamepads = () => { pad.asked += 1; return [pad.connected ? read(0) : null, other ? read(1) : null, null, null]; };
   window.__pad = pad;
 
   let owner = null;
@@ -70,7 +89,7 @@ const SETTINGS = {
   "greytrace.fullscreen-prompt.v1": JSON.stringify("dismissed"),
 };
 
-async function start({ base, chrome, mouse = false, query = "behaviour&movedebug", storage = {}, width = 1280, height = 720 }) {
+async function start({ base, chrome, mouse = false, query = "behaviour&movedebug", storage = {}, width = 1280, height = 720, early = null }) {
   const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd(), __dirname] }));
   const browser = await puppeteer.launch({
     executablePath: chrome, headless: true, defaultViewport: { width, height },
@@ -82,6 +101,7 @@ async function start({ base, chrome, mouse = false, query = "behaviour&movedebug
     page.on("pageerror", (error) => errors.push(String(error)));
     page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
     await page.evaluateOnNewDocument(inPage, mouse);
+    if (early) await page.evaluateOnNewDocument(early);
     await page.evaluateOnNewDocument((entries) => {
       if (sessionStorage.getItem("scene")) return;
       sessionStorage.setItem("scene", "1");
@@ -119,7 +139,12 @@ async function start({ base, chrome, mouse = false, query = "behaviour&movedebug
       await until(() => !document.querySelector(".gt-enter-fade") || getComputedStyle(document.querySelector(".gt-enter-fade")).opacity === "0", null, 5000).catch(() => undefined);
       await wait(700);
     };
-    return { browser, page, errors, until, wait, pad, state, play, close: () => browser.close() };
+    /** Runs `use(module, arg)` in the page with a module of the game. */
+    const inModule = (address, use, arg = null) => page.evaluate(async (end, source, value) => {
+      const loaded = performance.getEntriesByType("resource").map(({ name }) => name).find((name) => name.split("?")[0].endsWith(end));
+      return new Function("module", "value", `return (${source})(module, value)`)(await import(loaded), value);
+    }, address, use.toString(), arg);
+    return { browser, page, errors, until, wait, pad, state, play, inModule, close: () => browser.close() };
   } catch (error) {
     await browser.close();
     throw error;
@@ -151,6 +176,19 @@ const aimAt = (game, id, ms = 6000) => game.page.evaluate(async (target, timeout
   window.__pad.stick("right", 0, 0);
   return false;
 }, id, ms);
+
+const show = (page, how) => page.evaluate((visibility) => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+  document.dispatchEvent(new Event("visibilitychange"));
+}, how);
+
+const tapFinger = async (page, find) => {
+  const { x, y } = await page.evaluate((source) => {
+    const box = new Function(`return (${source})()`)().getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  }, find.toString());
+  await page.touchscreen.tap(x, y);
+};
 
 const scenes = {
   async alone(options, check, shoot) {
@@ -285,12 +323,8 @@ const scenes = {
         () => page.evaluate(() => { document.hasFocus = () => false; window.dispatchEvent(new Event("blur")); }),
         async () => { await page.evaluate(() => { document.hasFocus = () => true; window.dispatchEvent(new Event("focus")); }); await wait(200); await resume(); },
       );
-      const show = (how) => page.evaluate((visibility) => {
-        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
-        document.dispatchEvent(new Event("visibilitychange"));
-      }, how);
-      await quiet("hidden page", () => show("hidden"), async () => {
-        await show("visible");
+      await quiet("hidden page", () => show(page, "hidden"), async () => {
+        await show(page, "visible");
         await page.evaluate(() => window.dispatchEvent(new Event("focus")));
         await wait(200);
         await resume();
@@ -346,10 +380,12 @@ const scenes = {
         for (let i = 0; i < 12; i += 1) await shootStanding();
         if (beside) {
           // The mouse is not captured, so it cannot turn; its share is put in by hand, as a second device's would.
-          await page.evaluate(async () => {
-            const address = performance.getEntriesByType("resource").map(({ name }) => name).find((name) => /input\/hands\.ts/.test(name));
-            const { hands } = await import(address);
-            hands.turnedBy.mouse += 0.2;
+          await game.inModule("/input/hands.ts", ({ hands }) => { hands.turnedBy.mouse += 0.2; });
+          // As from another tab, for a moment only.
+          await game.inModule("/input/hand-settings.ts", ({ handSettings, setHandSettings }) => {
+            const before = { ...handSettings };
+            setHandSettings({ ...before, pad: { ...before.pad, assist: "strong" } });
+            setHandSettings(before);
           });
         }
         check("it comes to its card", await waitFor("result", 60_000));
@@ -360,6 +396,7 @@ const scenes = {
         if (shoot && !beside) await shoot(game, "run-card");
         const board = (await store("greytrace.career.controller.v1"))?.runs?.["first-shot"];
         if (beside) {
+          check("the strongest aim assist of the run is named", result.help === "strong", result.help);
           check("with the mouse beside it: not saved", result.notSaved === "Not saved: two devices." && board.last.length === saved, String(result.notSaved));
         } else {
           check("saved on the controller's board", result.notSaved === null && board?.last.length === saved + 1 && board.rules === 1001, JSON.stringify(board?.rules));
@@ -447,10 +484,222 @@ const scenes = {
       check("20 s of drift: nobody walks or turns", before.x === after.x && before.z === after.z && before.yaw === after.yaw && before.pitch === after.pitch,
         JSON.stringify([before, after].map(({ x, z, yaw, pitch }) => [x, z, yaw, pitch])));
       check("the mouse stays the device in use", after.device === "mouse");
+      // Past the dead zone, but nobody holds it.
+      await page.evaluate(() => { clearInterval(window.__drift); window.__pad.stick("left", 0, 0); window.__pad.stick("right", 0.12, 0); });
+      await wait(6000);
+      const worn = await state();
+      check("a worn stick beside the mouse turns nothing", worn.yaw === after.yaw, `${worn.yaw - after.yaw}`);
+      await pad.tap("l1");
+      await wait(1300);
+      const knocked = await state();
+      await wait(3000);
+      const left = await state();
+      check("nor after a knock on the controller", left.yaw === knocked.yaw, `${left.yaw - knocked.yaw}`);
+      await pad.stick("right", 0.6, 0);
+      await wait(300);
+      check("a real push does turn", Math.abs((await state()).yaw - left.yaw) > 0.05);
+      await pad.rest();
+      // Hidden without a blur, as before there were controllers: play goes on.
+      await show(page, "hidden");
+      await wait(200);
+      check("a page hidden without a blur does not stop the mouse", (await state()).playing);
+      await show(page, "visible");
       await pad.disconnect();
       await wait(300);
       const gone = await state();
       check("pulled out, the mouse player plays on", gone.playing && !/disconnected/.test(gone.text));
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async twice(options, check) {
+    const game = await start(options);
+    const { pad, state, wait, page } = game;
+    try {
+      await game.play();
+      await game.inModule("/input/hands.ts", ({ hands }) => {
+        window.__presses = {};
+        hands.onAction((action, down) => { if (down) window.__presses[action] = (window.__presses[action] ?? 0) + 1; });
+      });
+      const PRESSES = 8;
+      for (const late of [8, 20, 60, 0]) {
+        await page.evaluate((ms) => { window.__moveDebug.teleport(0, 0, 0); window.__presses = {}; window.__pad.connectOther(ms); }, late);
+        await wait(600);
+        await pad.stick("left", 0, 1);
+        await wait(200);
+        await pad.tap("l3");
+        await wait(700);
+        const { speed } = await state();
+        await pad.stick("left", 0, 0);
+        for (const button of ["r2", "south"]) {
+          // With and without a rest between them.
+          for (let i = 0; i < PRESSES; i += 1) { await pad.tap(button); await wait(i % 2 ? 60 : 650); }
+        }
+        const { fire = 0, jump = 0 } = await page.evaluate(() => window.__presses);
+        check(`a copy ${late} ms late takes nothing`, fire === PRESSES && jump === PRESSES && speed > 8.4,
+          `fire ${fire}, jump ${jump} of ${PRESSES}, sprint ${speed.toFixed(2)} m/s`);
+        await page.evaluate(() => window.__pad.disconnectOther());
+        await wait(200);
+        if (!(await state()).playing) await pad.tap("south");
+        await wait(300);
+      }
+      await page.evaluate(() => {
+        window.__moveDebug.teleport(0, 0, 0);
+        window.__pad.connectOther(null);
+        window.__wobble = setInterval(() => { window.__pad.otherAxes = [0, -(0.15 + 0.1 * Math.sin(performance.now() / 90)), 0, 0]; }, 5);
+      });
+      await wait(1500);
+      await pad.stick("left", 0, 1);
+      await wait(500);
+      const least = await page.evaluate(async () => {
+        let speed = Infinity;
+        for (const end = performance.now() + 2500; performance.now() < end;) {
+          speed = Math.min(speed, window.__moveDebug.state().speed);
+          await new Promise((resolve) => { requestAnimationFrame(resolve); });
+        }
+        return speed;
+      });
+      check("a second one with a loose stick does not stop the run", least > 5.4, `${least.toFixed(2)} m/s at least`);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async phone(options, check) {
+    const game = await start({ ...options, query: "behaviour&movedebug&phone&touch", width: 1180, height: 820 });
+    const { pad, state, wait, page, until } = game;
+    const session = () => game.inModule("/game/session.ts", ({ getSession }) => ({ ...getSession() }));
+    const resume = () => [...document.querySelectorAll("button")].find((button) => /^resume/i.test(button.innerText));
+    try {
+      await game.play();
+      for (const way of ["the bottom button", "a finger", "the rack"]) {
+        if (way === "the rack") {
+          await pad.tap("view");
+          await wait(200);
+        }
+        await show(page, "hidden");
+        await wait(200);
+        const hidden = await session();
+        check(`${way}: a hidden page stops the range`, hidden.away && hidden.overlay !== "none");
+        await show(page, "visible");
+        await wait(200);
+        if (way === "the rack") {
+          const { overlay, away } = await session();
+          check("behind the rack it goes on by itself", overlay === "guns" && !away, `${overlay} ${away}`);
+        }
+        if (way === "a finger") await tapFinger(page, resume);
+        else await pad.tap(way === "the rack" ? "view" : "south");
+        await wait(300);
+        const back = await session();
+        check(`${way} goes on`, back.overlay === "none", `${back.overlay}, away ${back.away}, by ${back.by}`);
+      }
+      // Play has to wait, and the window is left meanwhile.
+      await pad.tap("menu");
+      await wait(200);
+      await game.inModule("/game/session.ts", ({ quitToMenu }) => quitToMenu());
+      await wait(500);
+      await game.inModule("/scene/play-readiness.ts", ({ holdPlay }) => { window.__letGo = holdPlay(); });
+      await pad.tap("south");
+      await page.evaluate(() => { document.hasFocus = () => false; window.dispatchEvent(new Event("blur")); window.__letGo(); });
+      await until(() => document.querySelector(".app-shell.phase-playing"));
+      await wait(300);
+      const left = await session();
+      check("left while Play waited: it starts paused", left.overlay === "pause", left.overlay);
+      await page.evaluate(() => { document.hasFocus = () => true; window.dispatchEvent(new Event("focus")); });
+      await wait(200);
+      await pad.tap("south");
+      check("and one press goes on", (await state()).playing);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async mixed(options, check) {
+    const game = await start({
+      ...options,
+      // A thumb that cannot wait.
+      early: () => {
+        window.__whileLoading = 0;
+        let n = 0;
+        setInterval(() => {
+          if (!document.querySelector(".loading-screen") || !document.querySelector(".gt-play")) {
+            if (n > 0) window.__pad.set("south", 0);
+            n = 0;
+            return;
+          }
+          if (!window.__pad.connected) window.__pad.connect();
+          n += 1;
+          window.__pad.set("south", n % 2);
+          if (document.querySelector(".app-shell.phase-playing")) window.__whileLoading += 1;
+        }, 60);
+      },
+    });
+    const { pad, state, wait, page } = game;
+    try {
+      check("nothing starts under the loading screen", (await page.evaluate(() => window.__whileLoading)) === 0 && (await state()).menu);
+      if ((await state()).menu) await game.play();
+      const lane = () => page.evaluate(() => window.__moveDebug.teleport(0, 0, 0));
+      await lane();
+      await pad.set("north");
+      await wait(1500);
+      await pad.set("north", 0);
+      await wait(300);
+      await pad.stick("left", 0, 1);
+      await pad.set("l2");
+      await wait(300);
+      await pad.tap("l3");
+      await wait(700);
+      const empty = await state();
+      check("aiming at nothing with empty hands leaves the sprint", empty.gun === null && empty.speed > 9.5, `${empty.speed.toFixed(2)} m/s`);
+      await pad.set("l2", 0);
+      await lane();
+      await page.keyboard.press("ShiftLeft", { delay: 60 });
+      await wait(400);
+      const shifted = await state();
+      check("Shift tapped beside it does not end the sprint", shifted.speed > 9.5, `${shifted.speed.toFixed(2)} m/s`);
+      await pad.tap("l3");
+      await wait(500);
+      check("the next press of the stick does", (await state()).speed < 6.5, `${(await state()).speed.toFixed(2)} m/s`);
+      await pad.rest();
+      await pad.tap("north");
+      await wait(1300);
+      await lane();
+      await pad.set("l2");
+      await pad.stick("left", 0, 1);
+      await wait(400);
+      await pad.tap("l3");
+      await wait(500);
+      const aiming = await state();
+      check("with the sight up there is no sprint", aiming.aim.ads && aiming.speed < 5.6, `${aiming.speed.toFixed(2)} m/s`);
+      await pad.rest();
+      await wait(500);
+
+      const crouched = () => page.evaluate(() => window.__moveDebug.sim.view.crouched);
+      await pad.tap("east");
+      await wait(400);
+      check("one tap crouches", await crouched());
+      await page.mouse.move(300, 300);
+      await page.mouse.move(420, 340, { steps: 8 });
+      await page.keyboard.press("KeyL");
+      await wait(400);
+      check("a knock on the mouse and a key leave him down", await crouched() && (await state()).device === "mouse");
+      await page.keyboard.down("KeyC");
+      await wait(250);
+      const held = await crouched();
+      await page.keyboard.up("KeyC");
+      await wait(300);
+      check("the key for crouch takes it over: down while held, then up", held && !await crouched());
+      await pad.tap("east");
+      await wait(300);
+      const low = await crouched();
+      await page.mouse.move(300, 300, { steps: 8 });
+      await page.keyboard.press("Space", { delay: 60 });
+      await wait(900);
+      check("a jump gets him up", low && !await crouched());
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();
