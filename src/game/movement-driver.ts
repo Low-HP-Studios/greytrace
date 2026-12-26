@@ -83,6 +83,19 @@ export class MovementDriver {
     }
   }
 
+  /**
+   * A button of a controller or a finger went down or up. A key that is still down keeps
+   * its action: letting go of the other device does not end it.
+   */
+  press(button: MoveButton, down: boolean, keys: Readonly<Record<string, boolean>>, bindings: ControlBindings, atMs: number, nowMs: number) {
+    if (!down) {
+      for (const [other, action] of BUTTONS) {
+        if (other === button && bindings[action] !== "" && keys[bindings[action]]) return;
+      }
+    }
+    this.sim.button(button, down, atMs, nowMs);
+  }
+
   /** The saved speeds against their defaults, and whether the gun fires (it ends a sprint). */
   setFromGame(saved: MovementProfileSettings, fire: boolean) {
     const { settings } = this.sim;
@@ -150,7 +163,8 @@ export class MovementDriver {
     if (view.sprinting) return MOVE.sprint * s.sprintScale * (s.freeHands ? MOVE.handsFree : 1);
     if (view.crouched) return MOVE.crouch * s.crouchScale;
     const jog = this.jogSpeed;
-    const onFoot = view.tier === "walk" ? MOVE.walk * s.walkScale : jog;
+    const pushed = jog * this.sim.pushed;
+    const onFoot = view.tier === "walk" ? MOVE.walk * s.walkScale : pushed;
     return onFoot + (Math.min(onFoot, jog * s.aimShare) - onFoot) * aimT;
   }
 
