@@ -27,7 +27,7 @@ const FIT_EVERY_GUN: readonly OpticId[] = ["dot", "holo"];
 export const SIGHT_NAMES: Record<SightId, string> = {
   irons: "Iron sights",
   dot: "Dot sight",
-  holo: "Ring sight",
+  holo: "Holo sight",
   "2x": "2x scope",
   "3x": "3x scope",
   "8x": "4x and 8x scope",
