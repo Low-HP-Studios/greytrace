@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
-import { setGameFrozen } from "./game-clock";
+import { gameNow, setGameFrozen } from "./game-clock";
+import { type Device, hands } from "./input/hands";
+import { whoAsks } from "./input/who-asks";
 import { canResumeWithEscape, isFullscreen } from "./session-input";
 import type { WeaponSlotId } from "./Weapon";
 import type { WeaponId } from "./weapons/catalog";
@@ -10,8 +12,10 @@ import type { WeaponId } from "./weapons/catalog";
  * and then give or ask for the mouse, so the pointerlockchange that follows
  * already finds the new state. What the browser allows is in session-input.ts.
  *
- * The mouse decides whether play runs: overlays stay open until the browser
- * grants it, and losing it, the window's focus or fullscreen pauses.
+ * With mouse and keyboard the mouse decides whether play runs: overlays stay
+ * open until the browser grants it, and losing it, the window's focus or
+ * fullscreen pauses. A controller or a finger holds the game without it: `by`
+ * says who does.
  *
  * It is also the only place that stops and starts the game clock: `dispatch`
  * sets it from the new state (`isRangeFrozen`) before anyone hears of it.
@@ -30,6 +34,8 @@ export type SessionState = Readonly<{
   resuming: boolean;
   /** The window is not in front: behind the gun rack, too, the range then waits. */
   away: boolean;
+  /** Who keeps play running. */
+  by: Device;
 }>;
 
 export type SessionEvent =
@@ -40,8 +46,11 @@ export type SessionEvent =
   | "resumeRequested"
   | "mouseGranted"
   | "mouseRefused"
-  /** Also when it left fullscreen. */
   | "mouseLost"
+  | "padResumed"
+  | "touchResumed"
+  /** The controller that held the game is gone. */
+  | "handsLost"
   | "windowLeft"
   | "windowBack";
 
@@ -51,6 +60,7 @@ export const MENU_SESSION: SessionState = {
   hadMouse: false,
   resuming: false,
   away: false,
+  by: "mouse",
 };
 
 /** The pause menu or the gun rack is open. */
@@ -73,8 +83,13 @@ function resolveSession(state: SessionState, event: SessionEvent): SessionState 
       return state;
     case "quit":
       return MENU_SESSION;
-    case "pause":
     case "mouseLost":
+      if (isHeldByHands(state)) return state;
+      return isOverlayOpen(state) ? state : { ...state, overlay: "pause" };
+    case "handsLost":
+      if (state.by === "mouse") return state;
+      return isOverlayOpen(state) ? state : { ...state, overlay: "pause" };
+    case "pause":
       return isOverlayOpen(state) ? state : { ...state, overlay: "pause" };
     case "openGuns":
       return isOverlayOpen(state) ? state : { ...state, overlay: "guns" };
@@ -85,8 +100,14 @@ function resolveSession(state: SessionState, event: SessionEvent): SessionState 
     case "resumeRequested":
       return { ...state, resuming: true };
     case "mouseGranted":
-      return { ...state, overlay: "none", hadMouse: true, resuming: false, away: false };
+      return { ...state, overlay: "none", hadMouse: true, resuming: false, away: false, by: "mouse" };
+    case "padResumed":
+    case "touchResumed":
+      if (state.away) return state;
+      // `hadMouse`: play was open once.
+      return { ...state, overlay: "none", hadMouse: true, resuming: false, by: event === "padResumed" ? "pad" : "touch" };
     case "mouseRefused":
+      if (isHeldByHands(state)) return { ...state, resuming: false };
       return {
         ...state,
         overlay: state.overlay === "pause" ? "pause" : "needsMouse",
@@ -102,6 +123,10 @@ export const isPaused = (session: SessionState) =>
 /** Still true for `needsMouse`: there a click on the canvas asks for the mouse. */
 export const acceptsGameInput = (session: SessionState) =>
   session.phase === "playing" && !isOverlayOpen(session);
+
+/** Play runs without the mouse: a controller or a finger has the game. */
+export const isHeldByHands = ({ phase, overlay, by }: SessionState) =>
+  phase === "playing" && overlay === "none" && by !== "mouse";
 
 /**
  * The range stands still. Not behind the gun rack: a picked gun is drawn at
@@ -160,15 +185,24 @@ export function requestMouse(): Promise<boolean> {
   return scene?.requestPointerLock() ?? Promise.resolve(false);
 }
 
-/** Menu to playing. Follow it with `resumeSession()` in the same click. */
+/** Menu to playing. Follow it with `resumeWith` in the same click. */
 export function beginPlay() {
   dispatch("play");
 }
 
-/** Closes the open overlay once the browser grants the mouse. */
+/** Closes the open overlay for the device that made this click or key press. No argument, so it can be a click handler. */
 export function resumeSession() {
+  resumeWith(whoAsks());
+}
+
+/** The mouse has to be granted by the browser first; the others need nobody's yes. */
+export function resumeWith(device: Device) {
   if (state.phase !== "playing") return;
   window.focus();
+  if (device !== "mouse") {
+    dispatch(device === "pad" ? "padResumed" : "touchResumed");
+    return;
+  }
   dispatch("resumeRequested");
   void requestMouse().then((locked) => {
     dispatch(locked && document.pointerLockElement !== null ? "mouseGranted" : "mouseRefused");
@@ -184,8 +218,15 @@ export function openGunRack() {
   coverRange("openGuns");
 }
 
-function coverRange(event: "pause" | "openGuns" | "mouseLost" | "windowLeft") {
-  if (dispatch(event)) scene?.releasePointerLock();
+/** The controller that played is gone. With the mouse nothing happens. */
+export function loseHands(): boolean {
+  return coverRange("handsLost");
+}
+
+function coverRange(event: "pause" | "openGuns" | "mouseLost" | "windowLeft" | "handsLost"): boolean {
+  const covered = dispatch(event);
+  if (covered) scene?.releasePointerLock();
+  return covered;
 }
 
 /** For the gun rack: play does not hear the gun keys while it is open. */
@@ -236,7 +277,7 @@ export function attachSessionListeners(): () => void {
 
   document.addEventListener("fullscreenchange", () => {
     if (isFullscreen()) return;
-    coverRange("mouseLost");
+    pauseSession();
     // Holding Esc left fullscreen: letting go of it must not start play.
     resumeOnRelease = false;
   }, { signal });
@@ -245,6 +286,16 @@ export function attachSessionListeners(): () => void {
     resumeOnRelease = false;
   }, { signal });
   window.addEventListener("focus", () => dispatch("windowBack"), { signal });
+  // A phone hides the page without a blur. For the others the focus decides whether he is back.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      coverRange("windowLeft");
+      hands.letGo(gameNow());
+      resumeOnRelease = false;
+    } else if (state.by === "touch") {
+      dispatch("windowBack");
+    }
+  }, { signal });
 
   window.addEventListener("keydown", (event) => {
     if (event.code === "Escape") {
@@ -265,6 +316,7 @@ export function attachSessionListeners(): () => void {
       !event.repeat &&
       document.pointerLockElement === null &&
       state.overlay !== "guns" &&
+      !isHeldByHands(state) &&
       !(event.target instanceof Element && event.target.closest(ENTER_CONTROLS))
     ) {
       event.preventDefault();

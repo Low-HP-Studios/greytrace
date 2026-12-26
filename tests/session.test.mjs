@@ -9,19 +9,24 @@ const {
   beginPlay,
   bindSessionScene,
   getSession,
+  isHeldByHands,
   isPaused,
   isRangeFrozen,
+  loseHands,
   openGunRack,
   quitToMenu,
   reduceSession,
   resumeSession,
+  resumeWith,
   subscribeSession,
 } = await loadModule("/src/game/session.ts");
+const { askedBy, isByFinger } = await loadModule("/src/game/input/who-asks.ts");
+const { hands } = await loadModule("/src/game/input/hands.ts");
 const { gameNow, isGameFrozen } = await loadModule("/src/game/game-clock.ts");
 const { createRandom } = await loadModule("/src/sim/random.ts");
 
-const EVENTS = ["play", "quit", "pause", "openGuns", "resumeRequested", "mouseGranted", "mouseRefused", "mouseLost", "windowLeft", "windowBack"];
-const playing = (overlay, more) => ({ phase: "playing", overlay, hadMouse: true, resuming: false, away: false, ...more });
+const EVENTS = ["play", "quit", "pause", "openGuns", "resumeRequested", "mouseGranted", "mouseRefused", "mouseLost", "windowLeft", "windowBack", "padResumed", "touchResumed", "handsLost"];
+const playing = (overlay, more) => ({ phase: "playing", overlay, hadMouse: true, resuming: false, away: false, by: "mouse", ...more });
 
 // The transition table: overlay after each event, from each overlay ("menu": back in the menu).
 const AFTER = {
@@ -35,23 +40,56 @@ const AFTER = {
   resumeRequested: { none: "none", pause: "pause", guns: "guns", needsMouse: "needsMouse" },
   mouseGranted: { none: "none", pause: "none", guns: "none", needsMouse: "none" },
   mouseRefused: { none: "needsMouse", pause: "pause", guns: "needsMouse", needsMouse: "needsMouse" },
+  padResumed: { none: "none", pause: "none", guns: "none", needsMouse: "none" },
+  touchResumed: { none: "none", pause: "none", guns: "none", needsMouse: "none" },
+  handsLost: { none: "none", pause: "pause", guns: "guns", needsMouse: "needsMouse" },
 };
+/** The same while a controller or a finger holds the game, where it differs. */
+const AFTER_WITH_HANDS = {
+  ...AFTER,
+  mouseLost: { ...AFTER.mouseLost, none: "none" },
+  mouseRefused: { ...AFTER.mouseRefused, none: "none" },
+  handsLost: AFTER.pause,
+};
+const HOLDER = { mouseGranted: "mouse", padResumed: "pad", touchResumed: "touch" };
 
 for (const event of EVENTS) {
-  test(`session: ${event} during play`, () => {
-    for (const [overlay, after] of Object.entries(AFTER[event])) {
-      const before = playing(overlay);
-      const next = reduceSession(before, event);
-      if (after === "menu") {
-        assert.deepEqual(next, MENU_SESSION);
-        continue;
+  for (const by of ["mouse", "pad", "touch"]) {
+    test(`session: ${event} during play with ${by}`, () => {
+      for (const [overlay, after] of Object.entries((by === "mouse" ? AFTER : AFTER_WITH_HANDS)[event])) {
+        const before = playing(overlay, { by });
+        const next = reduceSession(before, event);
+        if (after === "menu") {
+          assert.deepEqual(next, MENU_SESSION);
+          continue;
+        }
+        const holder = HOLDER[event] ?? by;
+        assert.deepEqual(
+          next,
+          playing(after, { resuming: event === "resumeRequested", away: event === "windowLeft", by: holder }),
+          `from ${overlay}`,
+        );
+        // The same object when nothing changed, so nobody renders for it.
+        if (after === overlay && holder === by && event !== "resumeRequested" && event !== "windowLeft") assert.equal(next, before);
       }
-      assert.deepEqual(next, playing(after, { resuming: event === "resumeRequested", away: event === "windowLeft" }), `from ${overlay}`);
-      // The same object when nothing changed, so nobody renders for it.
-      if (after === overlay && event !== "resumeRequested" && event !== "windowLeft") assert.equal(next, before);
-    }
-  });
+    });
+  }
 }
+
+test("session: nobody comes back to play while the window is somewhere else", () => {
+  for (const event of ["padResumed", "touchResumed"]) {
+    for (const overlay of ["pause", "guns"]) {
+      const away = playing(overlay, { away: true, by: "pad" });
+      assert.equal(reduceSession(away, event), away);
+    }
+  }
+});
+
+test("session: who holds the game", () => {
+  assert.deepEqual(["mouse", "pad", "touch"].map((by) => isHeldByHands(playing("none", { by }))), [false, true, true]);
+  for (const overlay of ["pause", "guns", "needsMouse"]) assert.equal(isHeldByHands(playing(overlay, { by: "pad" })), false);
+  assert.equal(isHeldByHands({ ...MENU_SESSION, by: "pad" }), false);
+});
 
 test("session: only Play does something in the menu, and it starts clean", () => {
   for (const event of EVENTS) {
@@ -97,6 +135,11 @@ test("session: whatever happens, the range stands exactly while something covers
       if (phase === "playing") {
         const back = reduceSession(reduceSession(state, "resumeRequested"), "mouseGranted");
         assert.ok(back.overlay === "none" && !isRangeFrozen(back));
+        // So does one press of a controller or a finger, once the window is in front.
+        for (const event of ["padResumed", "touchResumed"]) {
+          const held = reduceSession(reduceSession(state, "windowBack"), event);
+          assert.ok(isHeldByHands(held) && !isRangeFrozen(held));
+        }
       }
       assert.equal(isRangeFrozen(reduceSession(state, "quit")), false);
     }
@@ -230,7 +273,7 @@ describe("session listeners", () => {
     assert.equal(overlay(), "pause");
     resumeSession();
     await settle();
-    assert.deepEqual(getSession(), { phase: "playing", overlay: "pause", hadMouse: false, resuming: false, away: false });
+    assert.deepEqual(getSession(), { phase: "playing", overlay: "pause", hadMouse: false, resuming: false, away: false, by: "mouse" });
   });
 
   test("session: the game clock follows the state, whatever the browser sends", async () => {
@@ -248,6 +291,11 @@ describe("session listeners", () => {
       () => openGunRack(),
       () => { grants = !grants; },
       () => { quitToMenu(); beginPlay(); },
+      () => resumeWith("pad"),
+      () => resumeWith("touch"),
+      () => loseHands(),
+      () => { document.visibilityState = "hidden"; document.dispatchEvent(new Event("visibilitychange")); },
+      () => { document.visibilityState = "visible"; document.dispatchEvent(new Event("visibilitychange")); },
       () => settle(),
     ];
     let stood = 0;
@@ -292,6 +340,59 @@ describe("session listeners", () => {
     assert.equal(overlay(), "pause");
   });
 
+  test("session: a controller plays without asking for the mouse, and Enter does not take the game from it", async () => {
+    askedBy("pad", () => resumeSession());
+    assert.deepEqual(getSession(), playing("none", { by: "pad" }));
+    await tap("Enter");
+    lockChange(null);
+    assert.deepEqual(getSession(), playing("none", { by: "pad" }));
+    key("keydown", "Escape");
+    assert.equal(overlay(), "pause");
+    askedBy("pad", () => resumeSession());
+    assert.equal(overlay(), "none");
+    document.dispatchEvent(new Event("fullscreenchange"));
+    assert.equal(overlay(), "pause", "leaving fullscreen pauses here too");
+    assert.equal(calls.some((call) => call.startsWith("request")), false);
+    // The mouse takes over with a click of its own.
+    resumeSession();
+    await settle();
+    assert.deepEqual(getSession(), playing("none"));
+  });
+
+  test("session: a refused mouse does not stop the controller that plays", async () => {
+    resumeWith("pad");
+    grants = false;
+    resumeWith("mouse");
+    await settle();
+    assert.deepEqual(getSession(), playing("none", { by: "pad" }));
+  });
+
+  test("session: a lost controller pauses only the one who plays with it", () => {
+    document.pointerLockElement = {};
+    lockChange({});
+    assert.equal(loseHands(), false);
+    assert.equal(overlay(), "none");
+    resumeWith("pad");
+    assert.equal(loseHands(), true);
+    assert.equal(overlay(), "pause");
+  });
+
+  test("session: a hidden page pauses and lets go; only a finger is back without a focus", () => {
+    const show = (visibilityState) => {
+      document.visibilityState = visibilityState;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    for (const by of ["pad", "touch"]) {
+      window.dispatchEvent(new Event("focus"));
+      resumeWith(by);
+      hands.press(by, "fire", 0);
+      show("hidden");
+      assert.deepEqual([overlay(), getSession().away, hands.held("fire")], ["pause", true, false]);
+      show("visible");
+      assert.equal(getSession().away, by === "pad");
+    }
+  });
+
   test("session: back to the menu frees the mouse and resets the range", () => {
     document.pointerLockElement = {};
     quitToMenu();
@@ -306,4 +407,21 @@ describe("session listeners", () => {
     await settle();
     assert.equal(getSession(), MENU_SESSION);
   });
+});
+
+test("who asks: a mark holds for the call and no longer, and a finger is told by its event", async () => {
+  const { whoAsks } = await loadModule("/src/game/input/who-asks.ts");
+  const had = globalThis.window;
+  globalThis.window = { event: undefined };
+  assert.equal(whoAsks(), "mouse");
+  assert.equal(askedBy("pad", () => whoAsks()), "pad");
+  assert.throws(() => askedBy("pad", () => { throw new Error("no"); }));
+  assert.equal(whoAsks(), "mouse");
+  globalThis.window = had;
+  assert.equal(isByFinger({ type: "click", pointerType: "touch", detail: 1 }), true);
+  assert.equal(isByFinger({ type: "click", pointerType: "mouse", detail: 1 }), false);
+  assert.equal(isByFinger({ type: "touchend" }), true);
+  // Enter on a button.
+  assert.equal(isByFinger({ type: "click", pointerType: "", detail: 0 }), false);
+  assert.equal(isByFinger(undefined), false);
 });
