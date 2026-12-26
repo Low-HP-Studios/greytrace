@@ -12,7 +12,10 @@ import type { WorldId } from "../scene/practice-maps";
 import type { ControlBindings } from "../types";
 import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight, getSightView } from "../weapons/sight-choice";
+import { useDevice } from "../input/hands";
+import type { PicturedAction } from "../input/pad/pad-names";
 import { KeyPrint } from "./KeyPrint";
+import { ActionPrint } from "./PadPrint";
 import "./playground-hud.css";
 
 /**
@@ -21,18 +24,23 @@ import "./playground-hud.css";
  * range which areas are on and the bot settings. Reads the playground store.
  */
 
-type HelpMove = { keys: readonly (keyof ControlBindings)[]; text: string; onlyIn?: WorldId };
+type MoveKey = "sprint" | "crouch" | "jump" | "moveLeft" | "moveRight" | "moveForward" | "unarm";
+/** `padText`: the same for a controller, where it is done in another way. */
+type HelpMove = { keys: readonly MoveKey[]; text: string; padText?: string; onlyIn?: WorldId };
 const MOVES: readonly HelpMove[] = [
   { keys: ["sprint", "crouch"], text: "Slide" },
   { keys: ["jump"], text: "Go over low cover, or just sprint at it" },
   { keys: ["jump"], text: "Jump off a wall, just as you touch it" },
   { keys: ["moveLeft", "moveRight"], text: "Right after a jump: turn in the air" },
   { keys: ["jump"], text: "As you get onto a block: jump on" },
-  { keys: ["unarm"], text: "Empty hands: you run faster" },
+  { keys: ["unarm"], text: "Empty hands: you run faster", padText: "Hold for empty hands: you run faster" },
   { keys: ["moveForward"], text: "Hold in the air at an end of the pump deck: climb it", onlyIn: "saltern" },
   // The high blocks of the range are closed for it (`noClimb`).
   { keys: ["moveForward"], text: "Hold in the air at a high block: climb it", onlyIn: "movement" },
 ];
+
+/** A stick walks in every direction. */
+const actionOf = (key: MoveKey): PicturedAction => key.startsWith("move") ? "move" : key as PicturedAction;
 
 /** Same colours as the plates in the world: lit while the area is on. */
 const DOT_OFF = "#5b636d";
@@ -46,6 +54,7 @@ const NOTES: Record<WorldId, string> = {
 export function PlaygroundHud({ keybinds, loadout, world }: { keybinds: ControlBindings; loadout: WeaponLoadout; world: WorldId }) {
   const hud = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud);
   const [, forceToastRefresh] = useState(0);
+  const byPad = useDevice() === "pad";
   // A challenge has its own words and keys on the screen.
   const runPhase = useRun().phase;
   const inRun = runPhase !== "idle";
@@ -93,29 +102,34 @@ export function PlaygroundHud({ keybinds, loadout, world }: { keybinds: ControlB
                 </div>
               );
             })}
-            {MOVES.filter(({ keys, onlyIn }) => keys.every((key) => keybinds[key] !== "") && (!onlyIn || onlyIn === world))
-              .map(({ keys, text }) => (
-                <div key={text} className="pg-hud__row">
-                  {keys.map((key) => <span key={key} className="pg-hud__key"><KeyPrint code={keybinds[key]} /></span>)}
-                  {text}
-                </div>
-              ))}
+            {MOVES.filter(({ keys, onlyIn }) =>
+              (byPad || keys.every((key) => keybinds[key] !== "")) && (!onlyIn || onlyIn === world)
+            ).map(({ keys, text, padText }) => (
+              <div key={text} className="pg-hud__row">
+                {keys.filter((key) => !byPad || key !== "moveRight").map((key) => (
+                  <ActionPrint key={key} action={actionOf(key)}>
+                    <span className="pg-hud__key"><KeyPrint code={keybinds[key]} /></span>
+                  </ActionPrint>
+                ))}
+                {(byPad && padText) || text}
+              </div>
+            ))}
             <div className="pg-hud__row">
-              <span className="pg-hud__key">B</span>
+              <ActionPrint action="guns"><span className="pg-hud__key">B</span></ActionPrint>
               Guns
             </div>
-            {keybinds.inspect === ""
+            {keybinds.inspect === "" && !byPad
               ? null
               : (
                 <div className="pg-hud__row">
-                  <span className="pg-hud__key"><KeyPrint code={keybinds.inspect} /></span>
+                  <ActionPrint action="inspect"><span className="pg-hud__key"><KeyPrint code={keybinds.inspect} /></span></ActionPrint>
                   Inspect gun
                 </div>
               )}
             {zooms.length > 1
               ? (
                 <div className="pg-hud__row">
-                  <span className="pg-hud__key">Wheel</span>
+                  <ActionPrint action="zoom"><span className="pg-hud__key">Wheel</span></ActionPrint>
                   While you aim: {zooms.map((zoom) => `${zoom}x`).join(" or ")}
                 </div>
               )
@@ -123,7 +137,7 @@ export function PlaygroundHud({ keybinds, loadout, world }: { keybinds: ControlB
             {world !== "movement"
               ? (
                 <div className="pg-hud__row">
-                  <span className="pg-hud__key">N</span>
+                  <ActionPrint action="botLevel"><span className="pg-hud__key">N</span></ActionPrint>
                   Bot level: {BOT_DIFFICULTIES[hud.botDifficulty].label}
                 </div>
               )
@@ -136,7 +150,7 @@ export function PlaygroundHud({ keybinds, loadout, world }: { keybinds: ControlB
               )
               : null}
             <div className="pg-hud__row">
-              <span className="pg-hud__key">H</span>
+              <ActionPrint action="help"><span className="pg-hud__key">H</span></ActionPrint>
               Hide
             </div>
           </div>
@@ -144,11 +158,11 @@ export function PlaygroundHud({ keybinds, loadout, world }: { keybinds: ControlB
         : (
           <div className="pg-hud__help pg-hud__help--closed">
             <div className="pg-hud__row">
-              <span className="pg-hud__key">B</span>
+              <ActionPrint action="guns"><span className="pg-hud__key">B</span></ActionPrint>
               Guns
             </div>
             <div className="pg-hud__row">
-              <span className="pg-hud__key">H</span>
+              <ActionPrint action="help"><span className="pg-hud__key">H</span></ActionPrint>
               Help
             </div>
           </div>

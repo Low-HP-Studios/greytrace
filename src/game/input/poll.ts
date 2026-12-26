@@ -169,7 +169,10 @@ export function attachHands(signal: AbortSignal, { pads, touches }: { pads: bool
     if (!wasHis) return;
     hands.letGo(gameNow());
     feel.stop();
+    // The time played so far is still counted for the controller, so this comes first.
     if (loseHands()) toast("Controller disconnected. The game is paused.");
+    // Without one its pictures say nothing, and the window that opens takes the focus for the keys.
+    if (!padReader.pad && hands.device === "pad") hands.used(TOUCH_PLAY ? "touch" : "mouse");
   }, { signal });
   // One that was in use before a reload.
   padReader.findConnected();

@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import { useDevice } from "../../input/hands";
 import { MenuSection } from "../../SettingsPanels";
 
 type ImportsTabProps = {
@@ -20,7 +21,9 @@ export function ImportsTab({
     <div className="menu-sections">
       <MenuSection
         title="Settings profile"
-        blurb="All your settings as text. Copy it to keep it or share it, or paste one below and import it."
+        blurb={useDevice() === "pad"
+          ? "All your settings as text. Copy it to keep it or share it. Pasting needs a keyboard."
+          : "All your settings as text. Copy it to keep it or share it, or paste one below and import it."}
       >
         <div className="settings-json-actions">
           <button

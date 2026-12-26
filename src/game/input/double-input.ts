@@ -1,6 +1,7 @@
 import { toast } from "sonner";
 import { hands } from "./hands";
 import type { PadButton } from "./pad/pad-state";
+import { whoAsks } from "./who-asks";
 
 /**
  * Steam and Windows can turn a controller into keys and a mouse as well, and
@@ -94,6 +95,8 @@ export function watchDevices(getSticksOutAt: () => number | null, touches: boole
   const options = { capture: true, signal } as const;
 
   window.addEventListener("keydown", (event) => {
+    // An arrow that the controller sends to a chart of the menu.
+    if (!event.isTrusted && whoAsks() === "pad") return;
     if (getSticksOutAt() !== null && event.isTrusted) {
       const nowMs = now();
       if (!event.repeat && TWICE_KEYS.includes(event.code) && double.isSecond(nowMs)) return drop(event);

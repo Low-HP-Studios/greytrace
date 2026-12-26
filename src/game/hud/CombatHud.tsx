@@ -89,7 +89,7 @@ export function CombatHud({
         {visible && !paused && panels.stanceSign
           ? <StanceSign walkKey={keybinds.walkModifier} />
           : null}
-        {visible && (!paused || pickingGuns) ? <GunHud keybinds={gunKeys} loadout={loadout} /> : null}
+        {visible && (!paused || pickingGuns) ? <GunHud keybinds={gunKeys} loadout={loadout} pickingGuns={pickingGuns} /> : null}
       </div>
       {visible && !paused ? <KillPulse /> : null}
     </>
