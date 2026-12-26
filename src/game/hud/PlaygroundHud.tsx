@@ -47,7 +47,8 @@ export function PlaygroundHud({ keybinds, loadout, world }: { keybinds: ControlB
   const hud = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud);
   const [, forceToastRefresh] = useState(0);
   // A challenge has its own words and keys on the screen.
-  const inRun = useRun().phase !== "idle";
+  const runPhase = useRun().phase;
+  const inRun = runPhase !== "idle";
 
   // Hide the toast when it expires; behind the pause menu its time stands.
   const { toast, active } = hud;
@@ -66,7 +67,13 @@ export function PlaygroundHud({ keybinds, loadout, world }: { keybinds: ControlB
 
   return (
     <div className="pg-hud" aria-live="polite">
-      {toastVisible ? <div key={toast.id} className="pg-hud__toast">{toast.text}</div> : null}
+      {toastVisible
+        ? (
+          <div key={toast.id} className={`pg-hud__toast${runPhase === "countdown" ? " pg-hud__toast--count" : ""}`}>
+            {toast.text}
+          </div>
+        )
+        : null}
 
       {inRun ? null : hud.helpOpen
         ? (

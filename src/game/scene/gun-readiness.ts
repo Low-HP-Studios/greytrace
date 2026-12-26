@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { cloneWithShader } from "../weapons/finishes/gun-finish";
-import { compileAhead } from "./runtime/compile-ahead";
+import { compileAhead, readAhead } from "./runtime/compile-ahead";
 import { compileInPlayLights, drawForPlay } from "./runtime/compile-for-play";
 import { WINDOW_NAME } from "./runtime/sight-glass";
 import type { LoadedGun } from "./WeaponModels";
@@ -178,4 +178,6 @@ export async function readyGunForPlay(
     if (stopped()) return;
     await drawForPlay(gl, root, scene, shadows, pause, stopped);
   }
+  // The glass of a sight, which is not drawn here.
+  if (!stopped()) await readAhead(gl, pause, stopped);
 }

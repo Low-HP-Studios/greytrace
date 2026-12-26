@@ -14,6 +14,8 @@ export function TunerMark({ tuner }: { tuner: Tuner }) {
   const same = sameNumbers(slots.A.values, slots.B.values);
   let text = changes === 0 ? "As today" : `Tuned: ${changes} ${changes === 1 ? "value" : "values"}`;
   if (same) text = tuned ? `${text}, A and B are the same` : "A and B are the same";
+  // In a blind test it must not tell which slot this is.
+  const career = blind ? "Changed numbers do not count in Career" : changes > 0 ? "Not counted in Career" : null;
 
   return (
     // The key starts the short flash again with every swap.
@@ -26,6 +28,7 @@ export function TunerMark({ tuner }: { tuner: Tuner }) {
             <span>{text}</span>
           </>
         )}
+      {career ? <span className="gt-tune-mark-keys">{career}</span> : null}
       <span className="gt-tune-mark-keys"><kbd>Tab</kbd> swap <kbd>~</kbd> menu</span>
     </div>
   );

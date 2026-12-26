@@ -2,7 +2,7 @@ import type * as THREE from "three";
 import type { RandomSource } from "../../../sim/contracts";
 import type { CastPlay } from "../../targets/target-store";
 import type { TargetState } from "../../types";
-import { type BotSim, createBotSim, notifyBotHit, pickBotSpawn, resetBotSim, stepBotSim } from "./bot-brain";
+import { type BotSim, createBotSim, notifyBotHit, pickBotSpawn, resetBotSim, resetBotSimForRun, stepBotSim } from "./bot-brain";
 import { BOT_ARENA, BOT_PAD, PLAYGROUND_BOTS } from "./layout";
 import { BOT_DIFFICULTIES, BOT_SPEEDS, getPlaygroundHud } from "./playground-store";
 
@@ -43,6 +43,8 @@ export type BotArena<Body extends BotBody = BotBody> = {
   /** Every mounted bot. */
   crowd: Body[];
   make(target: TargetState): Body;
+  /** Where the player is, his feet and the height of his eye, told once per frame: only maps where bots meet him ask for it. */
+  meet?(feet: THREE.Vector3, eyeY: number, delta: number): void;
   /** One frame; `eye` is the player's. */
   step(bot: Body, delta: number, eye: THREE.Vector3, life: BotLife): void;
   /** Hit, and still standing. */
@@ -83,6 +85,7 @@ export const RANGE_BOTS: BotArena<BotSim> = {
       ? this.crowd.slice(0, this.crowd.indexOf(bot))
       : this.crowd.filter((other) => other !== bot);
     pickBotSpawn(BOT_ARENA.roam, others, SPAWN_GAP_M, _spawn, random);
-    resetBotSim(bot, _spawn.x, _spawn.z, random);
+    if (play) resetBotSimForRun(bot, _spawn.x, _spawn.z, random);
+    else resetBotSim(bot, _spawn.x, _spawn.z, random);
   },
 };

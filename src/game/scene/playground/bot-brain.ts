@@ -182,6 +182,15 @@ export function resetBotSim(sim: BotSim, x: number, z: number, random: RandomSou
   startPattern(sim, pattern, rand(random, 0.15, 0.5), random);
 }
 
+/**
+ * A life in a challenge: also the side it strafes to first comes from the life's own random numbers,
+ * or a run would depend on where the bot was going before it. In free play it just goes on.
+ */
+export function resetBotSimForRun(sim: BotSim, x: number, z: number, random: RandomSource) {
+  resetBotSim(sim, x, z, random);
+  if (sim.pattern === "adad") sim.dir = random() < 0.5 ? -1 : 1;
+}
+
 /** A random open spot in `roam`, at least `minGap` from the given points if it can find one. */
 export function pickBotSpawn(
   roam: Rect,

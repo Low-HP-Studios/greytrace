@@ -186,12 +186,29 @@ export function distancesTo(nav: NavGrid, goal: number): NavField {
   return field;
 }
 
-/** Whether a walker gets straight from one place to another, up and down steps too. */
+/**
+ * Whether a walker gets straight from one place to another, up and down steps too.
+ * Every cell on the line is asked, also one it only clips: a way that is a few
+ * millimetres too near to a corner would end there.
+ */
 export function isStraight(nav: NavGrid, x: number, y: number, z: number, toX: number, toZ: number): boolean {
-  const steps = Math.ceil(Math.hypot(toX - x, toZ - z) / (NAV_CELL * 0.5));
+  const { minX, minZ } = nav;
+  const dx = toX - x;
+  const dz = toZ - z;
+  let column = Math.floor((x - minX) / NAV_CELL);
+  let row = Math.floor((z - minZ) / NAV_CELL);
+  const toColumn = Math.floor((toX - minX) / NAV_CELL);
+  const toRow = Math.floor((toZ - minZ) / NAV_CELL);
+  const right = dx > 0 ? 1 : 0;
+  const down = dz > 0 ? 1 : 0;
   let height = y;
-  for (let i = 1; i <= steps; i += 1) {
-    const node = nodeIn(nav, x + ((toX - x) * i) / steps, height, z + ((toZ - z) * i) / steps, NAV_STEP);
+  for (let left = Math.abs(toColumn - column) + Math.abs(toRow - row); left > 0; left -= 1) {
+    /** How much of the way it is to the next column and the next row. */
+    const across = column === toColumn ? Infinity : ((column + right) * NAV_CELL + minX - x) / dx;
+    const along = row === toRow ? Infinity : ((row + down) * NAV_CELL + minZ - z) / dz;
+    if (across < along) column += right * 2 - 1;
+    else row += down * 2 - 1;
+    const node = nodeIn(nav, minX + (column + 0.5) * NAV_CELL, height, minZ + (row + 0.5) * NAV_CELL, NAV_STEP);
     if (node < 0) return false;
     height = nav.y[node];
   }

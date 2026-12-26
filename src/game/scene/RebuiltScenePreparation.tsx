@@ -1,7 +1,9 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import { whenIdle } from "./gun-readiness";
+import { HitEffects } from "./HitEffectsWarmup";
 import { holdPlay } from "./play-readiness";
+import { readAhead } from "./runtime/compile-ahead";
 import { compileInPlayLights } from "./runtime/compile-for-play";
 
 /** New parts of the map come in over some frames: it is looked at again this many times at most. */
@@ -52,6 +54,7 @@ export function RebuiltScenePreparation({ booted, inMenu, shadows, look, onStart
         if (now === count) break;
         count = now;
       }
+      await readAhead(gl, whenIdle, () => left);
       if (!left) builtRef.current = wanted;
     })().catch((error: unknown) => console.warn("[Scene] Getting ready for play failed", error)).finally(letGo);
     return () => {
@@ -60,5 +63,6 @@ export function RebuiltScenePreparation({ booted, inMenu, shadows, look, onStart
     };
   }, [booted, camera, gl, inMenu, onStart, scene, shadows, wanted]);
 
-  return null;
+  // Not drawn, only built with the rest: on the range they are there once play has started.
+  return inMenu ? <group visible={false}><HitEffects /></group> : null;
 }

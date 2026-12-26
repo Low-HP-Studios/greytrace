@@ -404,6 +404,11 @@ html {
   animation: gt-fade 200ms ease both;
 }
 
+/* A window too low for it scrolls the page, and no button is lost under the footer. */
+.gt-menu--play .gt-stage {
+  overflow-y: auto;
+}
+
 .gt-footer {
   display: flex;
   align-items: center;
@@ -1119,6 +1124,58 @@ html {
   .gt-nav-tab::after {
     left: 0.45rem;
     right: 0.45rem;
+  }
+}
+
+/* Down to 640 px all of the top bar is there, and the pages fit under it. */
+@media (max-width: 740px) {
+  .gt-brand-build {
+    display: none;
+  }
+
+  .gt-nav-tab {
+    padding: 0 0.35rem;
+  }
+
+  .gt-nav-tab::after {
+    left: 0.35rem;
+    right: 0.35rem;
+  }
+
+  .gt-settings-btn {
+    justify-content: center;
+    width: 2.6rem;
+    padding: 0;
+  }
+}
+
+/* The Play button is in the first view of a window of 640x480 too. */
+@media (max-width: 740px) and (max-height: 610px) {
+  .gt-home {
+    gap: 1.2rem;
+  }
+
+  .gt-home-kicker {
+    display: none;
+  }
+
+  .gt-home-title {
+    max-width: none;
+    font-size: 2.6rem;
+  }
+
+  .gt-home-lede {
+    margin-top: 0.5rem;
+    font-size: 0.95rem;
+    line-height: 1.4;
+  }
+
+  .gt-mode-select {
+    margin: 0.7rem 0;
+  }
+
+  .gt-mode-option {
+    padding: 0.45rem 0.7rem 0.55rem;
   }
 }
 

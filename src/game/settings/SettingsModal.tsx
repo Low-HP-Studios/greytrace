@@ -82,6 +82,19 @@ export function SettingsModal({
     };
   }, []);
 
+  // From the menu Esc closes it wherever the focus is (inside, onKeyDown is
+  // first). As the pause menu Esc and Enter belong to session.ts.
+  useEffect(() => {
+    if (isPauseMenu) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isPauseMenu, onClose]);
+
   // Still open after a request for the mouse: the browser refused it, and
   // asking had moved the focus to the range.
   useEffect(() => {

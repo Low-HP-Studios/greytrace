@@ -40,6 +40,8 @@ type ExperienceMenuOverlayProps = {
   onChallengePick: (pick: ChallengePick) => void;
   onStartChallenge: () => void;
   onOpenSettings: () => void;
+  /** The settings window covers it: no key or Tab reaches the menu. */
+  behindSettings: boolean;
   selectedCharacterId: string;
   onCharacterSelect: (characterId: string) => void;
   suit: SuitChoice;
@@ -242,6 +244,7 @@ export function ExperienceMenuOverlay({
   onChallengePick,
   onStartChallenge,
   onOpenSettings,
+  behindSettings,
   selectedCharacterId,
   onCharacterSelect,
   suit,
@@ -257,7 +260,15 @@ export function ExperienceMenuOverlay({
     () => getModeForMap(selectedMapId).id,
   );
   const tabRefs = useRef<Partial<Record<MenuTab, HTMLButtonElement | null>>>({});
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
   const fullscreen = useFullscreen();
+
+  // The keyboard goes on where it was before the settings window.
+  useEffect(() => {
+    if (!behindSettings) return;
+    const button = settingsButtonRef.current;
+    return () => button?.focus({ preventScroll: true });
+  }, [behindSettings]);
 
   /** Which of the two carried guns the Guns page shows. */
   const [gunSlot, setGunSlot] = useState<GunSlot>("primary");
@@ -296,15 +307,11 @@ export function ExperienceMenuOverlay({
     onMapSelect(mode.mapId);
   }, [onMapSelect]);
 
-  // Escape steps back to the Play tab. The settings modal handles its own
-  // Escape and stops it first, so this only runs when no modal is open.
+  // Escape steps back to the Play tab. The settings window has its own Escape.
   useEffect(() => {
+    if (behindSettings) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code !== "Escape" || event.defaultPrevented) {
-        return;
-      }
-      const target = event.target as HTMLElement | null;
-      if (target?.closest(".gt-settings")) {
         return;
       }
       // Always handled: Safari leaves fullscreen on an Escape the page ignores.
@@ -315,7 +322,7 @@ export function ExperienceMenuOverlay({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeTab, selectTab]);
+  }, [activeTab, behindSettings, selectTab]);
 
   const handleNavKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     const index = NAV_ITEMS.findIndex((item) => item.id === activeTab);
@@ -331,7 +338,7 @@ export function ExperienceMenuOverlay({
   };
 
   return (
-    <div className={`gt-menu gt-menu--${activeTab}`}>
+    <div className={`gt-menu gt-menu--${activeTab}`} inert={behindSettings}>
       <div className="gt-menu-backdrop" aria-hidden="true" />
 
       <header className="gt-topbar">
@@ -386,7 +393,7 @@ export function ExperienceMenuOverlay({
               </button>
             )
             : null}
-          <button type="button" className="gt-settings-btn" onClick={onOpenSettings}>
+          <button ref={settingsButtonRef} type="button" className="gt-settings-btn" onClick={onOpenSettings}>
             <SettingsIcon />
             <span>Settings</span>
           </button>

@@ -23,7 +23,7 @@ const FADE_S = 1.6;
 const NO_EDGE = 1e3;
 
 type MarkStyle = { kind: number; radius: number; life: number };
-const STYLES: Record<BulletSurface, MarkStyle> = {
+const STYLES: Record<Exclude<BulletSurface, "water">, MarkStyle> = {
   concrete: { kind: 0, radius: 0.085, life: 8 },
   // Loose sand slides back in.
   sand: { kind: 1, radius: 0.11, life: 5 },
@@ -245,7 +245,7 @@ function faceEdges(point: THREE.Vector3, normal: THREE.Vector3, face: THREE.Face
 }
 
 export function spawnBulletMark(
-  surface: BulletSurface,
+  surface: Exclude<BulletSurface, "water">,
   point: THREE.Vector3,
   normal: THREE.Vector3,
   face: THREE.Face | null | undefined,

@@ -55,12 +55,12 @@ export const OUTFITS: readonly Outfit[] = [
   { id: "fitted", name: "Fitted suit", cardName: "Fitted", line: "Close cut, with padded knees and light shoes.", files: null, backRoom: 0, coversTo: 0 },
   {
     id: "watch", name: "Watch",
-    line: "Heavy jumper, turned-up trousers and a knitted cap.", lineBare: "Heavy jumper and turned-up trousers.",
+    line: "Heavy sweater, cuffed pants and a knit cap.", lineBare: "Heavy sweater and cuffed pants.",
     files: "watch", backRoom: 0.03, coversTo: 0.055,
   },
   {
     id: "marshal", name: "Marshal",
-    line: "Range vest, work trousers, cap and ear defenders.", lineBare: "Range vest and work trousers.",
+    line: "Range vest, work pants, cap and ear muffs.", lineBare: "Range vest and work pants.",
     files: "marshal", backRoom: 0.03, coversTo: 0.055,
   },
   {

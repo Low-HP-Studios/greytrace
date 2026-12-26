@@ -61,7 +61,7 @@ export const CHALLENGES: readonly Challenge[] = [
     rules: 1,
     cast: ["bot1", "bot2", "bot5"],
     pattern: "adad",
-    seeds: [32, 33, 70, 82, 91, 138, 149, 157, 173, 1, 42, 9],
+    seeds: [8, 53, 99, 107, 136, 165, 188, 200, 65, 25, 19, 193],
   },
   {
     id: "peekers",

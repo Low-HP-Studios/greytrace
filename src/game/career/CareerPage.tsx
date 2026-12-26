@@ -6,6 +6,7 @@ import { stepOnArrow } from "../menu/step-on-arrow";
 import { getWeapon } from "../weapons/catalog";
 import { bestOf, type CareerData, countRuns, dayOf, getRecord, type Kind } from "./career-data";
 import {
+  askToReplace,
   count,
   dayChart,
   daysPlayed,
@@ -22,6 +23,7 @@ import {
   weekTrend,
 } from "./career-numbers";
 import { career, type CareerProblem, useCareer } from "./career-store";
+import { whyNotCounted } from "./counting";
 import { DayChart } from "./DayChart";
 import "../menu/career.css";
 
@@ -79,7 +81,7 @@ export function CareerPage({ onShowChallenges }: { onShowChallenges: () => void 
               : (
                 <p className="gt-cr-text">
                   {data.since === today
-                    ? "Your line starts on your second day. Play whatever you like: every shot at a target counts by itself."
+                    ? `Your line starts on your second day.${whyNotCounted() ? "" : " Play whatever you like: every shot at a target counts by itself."}`
                     : "There is a line here once two of the last 14 days have at least 10 shots at these targets."}
                 </p>
               )}
@@ -141,12 +143,14 @@ function CareerHead({ data, today, problem }: { data: CareerData; today: string;
   };
 
   const days = daysPlayed(data);
+  // It changes only during play, so not while this page is open.
+  const notCounted = whyNotCounted();
   return (
     <header className="gt-cr-head">
       <h1 id="gt-career-title" className="gt-display">Career</h1>
       <div className="gt-cr-since">
         {data.seconds === 0
-          ? <p>Every shot at a target counts from now on.</p>
+          ? notCounted ? null : <p>Every shot at a target counts from now on.</p>
           : data.since === today
           ? <p><strong>{playTime(data.seconds)}</strong> on the range, since today.</p>
           : (
@@ -155,6 +159,7 @@ function CareerHead({ data, today, problem }: { data: CareerData; today: string;
               <strong>{count(days)} {days === 1 ? "day" : "days"}</strong> since {longDay(data.since, today)}.
             </p>
           )}
+        {notCounted ? <p className="gt-cr-problem">Nothing counts right now: {notCounted}.</p> : null}
         {problem ? <p className="gt-cr-problem" role="status">{PROBLEMS[problem]}</p> : null}
       </div>
       {asked
@@ -163,7 +168,7 @@ function CareerHead({ data, today, problem }: { data: CareerData; today: string;
             <p>
               {asked === "startOver"
                 ? "Delete all numbers and best scores? This cannot be undone."
-                : `Put the ${playTime(asked.seconds)} in this file in place of your numbers here?`}
+                : askToReplace(asked)}
             </p>
             <button type="button" className="gt-btn gt-btn--quiet" onClick={() => answer(true)}>
               {asked === "startOver" ? "Delete" : "Replace"}

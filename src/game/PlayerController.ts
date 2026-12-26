@@ -1117,8 +1117,7 @@ export function usePlayerController({
       delta,
     );
     const leanT = leanLerpRef.current;
-    // Outside play (menu, the camera flights in and out) the view stays third
-    // person; a first-person start then eases from behind the shoulder into the head.
+    // Only V moves it: a start of play begins in the chosen view (`setPose`).
     // Aiming in third person brings the eye to the sight together with the gun, in a peek too.
     if (!live && stillStep.player > 0) {
       // Put on the range while it stands (a rebuilt canvas): no flight, he is there.
@@ -1126,7 +1125,7 @@ export function usePlayerController({
     } else {
       chosenViewRef.current = THREE.MathUtils.damp(
         chosenViewRef.current,
-        cameraEnabledRef.current && firstPersonRef.current ? 1 : 0,
+        firstPersonRef.current ? 1 : 0,
         VIEW_MODE_TRANSITION_SPEED,
         delta,
       );
@@ -1450,8 +1449,8 @@ export function usePlayerController({
       crouchLerpRef.current = 0;
       crouchCameraLerpRef.current = 0;
       firstPersonRef.current = DEFAULT_FIRST_PERSON;
-      viewModeLerpRef.current = 0;
-      chosenViewRef.current = 0;
+      chosenViewRef.current = firstPersonRef.current ? 1 : 0;
+      viewModeLerpRef.current = chosenViewRef.current;
       headYawOffsetRef.current = 0;
       leanTargetRef.current = 0;
       leanLerpRef.current = 0;

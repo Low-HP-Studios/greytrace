@@ -184,5 +184,11 @@ export function playTime(seconds: number): string {
   return hours === 0 ? `${minutes} min` : `${count(hours)} h ${minutes % 60} min`;
 }
 
+/** Before the numbers of a file take the place of those that are here. */
+export function askToReplace({ seconds }: CareerData): string {
+  const played = seconds === 0 ? "" : seconds < 60 ? ", from under a minute of play" : `, from ${playTime(seconds)} of play`;
+  return `Replace your numbers here with those in the file${played}?`;
+}
+
 /** Days with anything on them. */
 export const daysPlayed = (data: CareerData) => Object.keys(data.days).length;

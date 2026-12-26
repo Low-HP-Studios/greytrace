@@ -28,6 +28,14 @@ describe("KeptPlay", () => {
     assert.equal(mount(new KeptPlay(), "yaw", 0).current, 0, "another scene starts anew");
   });
 
+  test("what mounts in the middle of play goes on only on the map that is played", () => {
+    const kept = new KeptPlay();
+    assert.equal(kept.goesOnWith("range"), false, "in the menu nothing goes on");
+    kept.playing = "saltern";
+    assert.equal(kept.goesOnWith("saltern"), true, "a rebuilt canvas");
+    assert.equal(kept.goesOnWith("range"), false, "another map starts anew");
+  });
+
   test("a thing is made once, also when it is null or false", () => {
     const kept = new KeptPlay();
     let made = 0;

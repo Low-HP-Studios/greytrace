@@ -13,6 +13,7 @@ import { DAY_ENVIRONMENT } from "../../scene/day-environment";
 import { viewModelArms, viewModelDepth, viewModelScale } from "../../scene/runtime/view-model";
 import { createSkyEnvironment } from "../../scene/sky-environment";
 import { lightPictureScene } from "./menu-scene";
+import { findLookup, letGoOfLookup } from "./shared-lookup";
 import { type ViewLimits, ViewPoint, type ViewPose } from "./view-point";
 
 const FOV = 18;
@@ -72,6 +73,8 @@ export class LiveView {
   private readonly turn = new THREE.Group();
   private readonly shift = new THREE.Group();
   private readonly view = new ViewPoint();
+  /** Shared with the game's renderer; known from the first model that is drawn. */
+  private lookup: THREE.Texture | null = null;
   private subject: Subject | null = null;
   private room: Room = { left: 0, right: 0, top: 0, bottom: 0 };
   private width = 1;
@@ -300,7 +303,12 @@ export class LiveView {
     camera.near = Math.max(0.02, distance - 2.2);
     camera.far = distance + 3;
     camera.updateProjectionMatrix();
-    renderer.render(this.scene, camera);
+    this.render(this.scene, camera);
+  }
+
+  private render(scene: THREE.Scene, camera: THREE.Camera) {
+    this.renderer.render(scene, camera);
+    this.lookup ??= findLookup(this.renderer, scene);
   }
 
   /**
@@ -320,7 +328,7 @@ export class LiveView {
     renderer.setViewport(0, 0, width / ratio, height / ratio);
     renderer.setScissor(0, 0, width / ratio, height / ratio);
     renderer.setScissorTest(true);
-    renderer.render(scene, camera);
+    this.render(scene, camera);
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, this.width, this.height);
   }
@@ -407,6 +415,7 @@ export class LiveView {
     this.clear();
     this.sky.dispose();
     this.sun.dispose();
+    if (this.lookup) letGoOfLookup(this.renderer, this.lookup);
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }

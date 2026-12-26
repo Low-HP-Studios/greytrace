@@ -163,11 +163,14 @@ export function GameRoot({
   const [practiceLoading, setPracticeLoading] = useState(false);
   /** Play was clicked, and what he has just picked is not ready yet: the menu fades out meanwhile. */
   const [leavingMenu, setLeavingMenu] = useState(false);
-  /** The area of a challenge started from the menu, until he is back there: the mode picked under Play stays his. */
-  const [challengeMapId, setChallengeMapId] = useState<MapId | null>(null);
+  /**
+   * The map under way, from the click on Play until he is back in the menu. The one picked under Play can be
+   * another: that of a challenge, or a profile imported in the pause menu, whose map waits for the menu.
+   */
+  const [playedMapId, setPlayedMapId] = useState<MapId | null>(null);
   const selectedMap = useMemo(
-    () => getPracticeMapById(challengeMapId ?? selectedMapId),
-    [challengeMapId, selectedMapId],
+    () => getPracticeMapById(playedMapId ?? selectedMapId),
+    [playedMapId, selectedMapId],
   );
   const characterOverride = useMemo(() => {
     const def = getCharacterById(selectedCharacterId);
@@ -279,14 +282,14 @@ export function GameRoot({
     // The canvas has a React of its own. Without its flush all is as here only inside a click: after a wait the
     // first frame would be drawn before the effects of play, with dummies still see-through, a shader each.
     flushSyncScene(() => flushSync(() => {
-      setChallengeMapId(map.id === selectedMapId ? null : map.id);
+      setPlayedMapId(map.id);
       setPracticeLoading(false);
       setLeavingMenu(false);
       setMenuSettingsOpen(false);
       beginPlay();
     }));
     resumeSession();
-  }, [selectedMapId]);
+  }, []);
 
   // Everything the browser only grants on a click is asked for right here,
   // with no await in between: Escape and the mouse first, then fullscreen.
@@ -350,7 +353,7 @@ export function GameRoot({
       setChallengePick((pick) => ({ ...pick, challenge }));
       setMenuTabShown("challenges");
     }
-    setChallengeMapId(null);
+    setPlayedMapId(null);
     quitToMenu();
   }, []);
 
@@ -446,6 +449,7 @@ export function GameRoot({
             onChallengePick={setChallengePick}
             onStartChallenge={handleStartChallenge}
             onOpenSettings={handleOpenSettingsModal}
+            behindSettings={menuSettingsOpen}
             selectedCharacterId={selectedCharacterId}
             onCharacterSelect={handleCharacterSelect}
             suit={settings.suit}

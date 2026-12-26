@@ -156,7 +156,7 @@ export class Gunfire implements BulletHost {
     recordLanding(bullet);
     shotLedger.stop(bullet, bullet.passId === "" ? null : this.getTarget(bullet.passId));
     if (!bullet.hasWorld) return;
-    shotVisuals.hitWorld(bullet.weaponId, bullet.world, nowMs);
+    shotVisuals.hitWorld(bullet.weaponId, bullet.world, bullet.way, nowMs);
     notifyBulletHit(bullet.world);
   }
 

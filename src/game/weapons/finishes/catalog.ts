@@ -179,7 +179,7 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
   {
     id: "boathouse",
     name: "Boathouse",
-    description: "Bottle green enamel with gold coachlines, varnished mahogany and brass.",
+    description: "Bottle green enamel with gold pinstripes, varnished mahogany and brass.",
     paintedBarrels: PAINTED_BARRELS,
     zones: {
       shell: { pattern: "coat", base: "#12362b", line: "#c9a65a", roughness: 0.26, metalness: 0, wear: 0.4, coachline: 1 },

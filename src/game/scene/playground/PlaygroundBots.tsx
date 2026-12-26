@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -43,8 +43,9 @@ import {
   stepTargetAnimLod,
 } from "../runtime/target-anim-lod";
 import type { KeptPlay } from "../runtime/kept-play";
-import { useActorFrame } from "../runtime/range-frame";
+import { useActorFrame, useRangeFrame } from "../runtime/range-frame";
 import { BotMotion } from "../runtime/target-motion";
+import type { GameplayRuntimeHandle } from "../runtime/types";
 import {
   clipHandAttach,
   createWeaponHandAttach,
@@ -96,7 +97,7 @@ const CLIP_SPEED: Partial<Record<BotClip, number>> = {
 
 const CROSSFADE_S = 0.14;
 const DEATH_FADE_S = 0.08;
-/** The most bots of any map: they share one buffer of guns. */
+/** The most bots of any map: they share one buffer of guns, of which only as many are drawn as the map has bots. */
 const MOST_BOTS = 8;
 
 function pickClip(crouch: boolean, speed: number, forward: number, right: number): BotClip {
@@ -631,6 +632,7 @@ export function PlaygroundBots({
   visualRegistryRef,
   motion,
   active,
+  runtimeRef,
 }: {
   kept: KeptPlay;
   /** How they move on the map that is played. */
@@ -647,11 +649,22 @@ export function PlaygroundBots({
   motion: CharacterMotion;
   /** The bot arena section is on. */
   active: boolean;
+  /** Where the player is. */
+  runtimeRef: RefObject<GameplayRuntimeHandle | null>;
 }) {
   const targets = useTargets(store);
   const cast = useTargetCast(store);
   const asset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride, BOT_CLIPS);
   const guns = useBotGuns(MOST_BOTS, shadows);
+  const botCount = useMemo(() => targets.filter(({ kind }) => kind === "bot").length, [targets]);
+  useLayoutEffect(() => {
+    if (guns) guns.count = Math.min(botCount, MOST_BOTS);
+  }, [botCount, guns]);
+  useRangeFrame(({ camera }, delta) => {
+    if (!active || !arena.meet) return;
+    const feet = runtimeRef.current?.getPlayerPosition();
+    if (feet) arena.meet(feet, camera.position.y, delta);
+  });
   // The bots wear the player's body, so they hold the gun the way it does.
   const attachFrame = characterOverride?.weaponAttach ?? getCharacterById(DEFAULT_CHARACTER_ID).weaponAttach;
   const handAttach = useMemo(() => (attachFrame ? createWeaponHandAttach(attachFrame) : null), [attachFrame]);

@@ -85,9 +85,14 @@ export class PlayerSuit {
    * there, once both are on.
    */
   async wear(suit: SuitChoice, gl?: THREE.WebGLRenderer): Promise<boolean> {
+    const { clothes, hair } = this.wearApart(suit, gl);
+    return (await clothes) && hair;
+  }
+
+  /** `wear` for someone who does not want to wait for both. */
+  wearApart(suit: SuitChoice, gl?: THREE.WebGLRenderer): { clothes: Promise<boolean>; hair: Promise<boolean> } {
     const pick = ++this.pick;
-    const [clothes, hair] = await Promise.all([this.wearClothes(suit, pick, gl), this.wearHair(suit, pick)]);
-    return clothes && hair;
+    return { clothes: this.wearClothes(suit, pick, gl), hair: this.wearHair(suit, pick) };
   }
 
   private async wearClothes(suit: SuitChoice, pick: number, gl?: THREE.WebGLRenderer): Promise<boolean> {

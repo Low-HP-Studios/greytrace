@@ -184,8 +184,8 @@ function StoppedCard({ run: { challenge: id, gun }, keybinds }: { run: RunState;
 }
 
 function RunKeys({ keybinds: { reset, reload } }: { keybinds: ControlBindings }) {
-  // On the reload key it would only reload (PlayerController.ts).
-  const again = reset !== "" && reset !== reload ? reset : null;
+  // On the reload key it would only reload (PlayerController.ts), and B and H do the other things of this row.
+  const again = ["", reload, "KeyB", "KeyH"].includes(reset) ? null : reset;
   return (
     <div className="run-keys">
       {again ? <Key code={again} text="Again" /> : <span>Restart: Esc menu</span>}

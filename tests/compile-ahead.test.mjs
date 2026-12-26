@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { compileAhead } = await loadModule("/src/game/scene/runtime/compile-ahead.ts");
+const { compileAhead, readAhead } = await loadModule("/src/game/scene/runtime/compile-ahead.ts");
 
 /** A canvas that counts who listens, and a renderer with one material per shader. */
 const renderer = (...shaders) => {
@@ -76,5 +76,23 @@ describe("compileAhead", () => {
     gl.compile = () => { throw new Error("no"); };
     await assert.rejects(compileAhead(gl), /no/);
     assert.equal(listeners(), 0);
+  });
+});
+
+describe("readAhead", () => {
+  const used = (ready, program = {}) => ({ program, reads: 0, isReady: () => ready, getUniforms() { this.reads += 1; } });
+
+  test("uses every built shader once, and leaves out what is gone or still being built", async () => {
+    const programs = [used(true), used(true, null), used(false), used(true)];
+    let pauses = 0;
+    await readAhead({ info: { programs } }, async () => { pauses += 1; }, () => false);
+    assert.deepEqual(programs.map(({ reads }) => reads), [1, 0, 0, 1]);
+    assert.ok(pauses >= 1, "it never starts in the middle of a frame");
+  });
+
+  test("stops when it is no longer wanted", async () => {
+    const programs = [used(true)];
+    await readAhead({ info: { programs } }, async () => {}, () => true);
+    assert.equal(programs[0].reads, 0);
   });
 });

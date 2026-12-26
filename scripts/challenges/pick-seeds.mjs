@@ -69,7 +69,7 @@ function bots({ cast, pattern }, seed) {
   for (const random of randoms) {
     const at = brain.pickBotSpawn(BOT_ARENA.roam, sims, 5, { x: 0, z: 0 }, random);
     const sim = brain.createBotSim(pattern, at.x, at.z, 0, createRandom(0));
-    brain.resetBotSim(sim, at.x, at.z, random);
+    brain.resetBotSimForRun(sim, at.x, at.z, random);
     sims.push(sim);
   }
   let work = 0;
@@ -84,7 +84,7 @@ function bots({ cast, pattern }, seed) {
         randoms[i] = createRandom(hashSeed(seed, indexes[i], lives[i]));
         const others = sims.filter((other) => other !== sim);
         const at = brain.pickBotSpawn(BOT_ARENA.roam, others, 5, { x: 0, z: 0 }, randoms[i]);
-        brain.resetBotSim(sim, at.x, at.z, randoms[i]);
+        brain.resetBotSimForRun(sim, at.x, at.z, randoms[i]);
         return false;
       }
       brain.stepBotSim(sim, 1 / FPS, ...BOT_PAD, 1, BOT_ARENA.roam, BOT_DIFFICULTIES.normal.tuning, sims, randoms[i]);

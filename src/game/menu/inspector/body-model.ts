@@ -46,8 +46,8 @@ export type BodyLook = { characterId: string; suit: SuitChoice };
 
 export type MenuBody = {
   subject: Subject;
-  /** Resolves to whether every file was there. The old look stays until the new one can be drawn. */
-  wear: (look: BodyLook) => Promise<boolean>;
+  /** Resolves once the clothes are on. The old look stays until the new one can be drawn; hair that takes long comes by itself. */
+  wear: (look: BodyLook) => Promise<void>;
   /** Puts a gun in his hands. */
   hold: (gun: MenuGun | null) => void;
   readonly held: MenuGun | null;
@@ -64,6 +64,9 @@ const ASIDE = { empty: 0.45, armed: 0.95 };
 const REACH = { long: { pull: 0.3, share: 0.98 }, heavy: { pull: 0.25, share: undefined }, swing: THREE.MathUtils.degToRad(50) };
 /** Long enough for the smoothing of the hand code to arrive in one step (seconds). */
 const SETTLE_S = 10;
+
+/** Hair whose file is slow keeps nobody waiting longer than this after the clothes: until it comes the head is painted. */
+const HAIR_WAIT_MS = 250;
 
 /** Takes the shadow round the feet and lets it fade out before its edge would cut it. */
 export function createGround(size: number, opacity: number) {
@@ -185,6 +188,12 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   };
   placeViews();
 
+  const wear = async ({ suit }: BodyLook) => {
+    const { clothes: dressed, hair } = clothes.suit.wearApart(suit, view.renderer);
+    await dressed;
+    await Promise.race([hair, new Promise((resolve) => window.setTimeout(resolve, HAIR_WAIT_MS))]);
+  };
+
   const free = () => {
     disposeFirstPersonBody(clothes);
     own.dispose();
@@ -195,7 +204,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
   await uploadTextures(view.renderer, root, nextFrame, stopped);
   // If this fails the shaders are built at the first draw instead.
   if (!stopped()) await compileAhead(view.renderer, root, view.camera, view.scene).catch(() => undefined);
-  if (!stopped()) await clothes.suit.wear(look.suit, view.renderer);
+  if (!stopped()) await wear(look);
   if (!stopped()) await view.drawOnceUnseen(root, nextFrame, stopped);
   if (stopped()) {
     free();
@@ -216,7 +225,7 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       views,
       step: stand,
     },
-    wear: ({ suit }) => clothes.suit.wear(suit, view.renderer),
+    wear,
     get held() {
       return held;
     },

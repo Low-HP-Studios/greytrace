@@ -39,7 +39,8 @@ const vertexShader = /* glsl */ `
     float t = age / fxFlight.w;
     float slowed = exp(-fxBody.w * age);
     vec3 at = fxAt.xyz + fxFlight.xyz * (1.0 - slowed) / fxBody.w;
-    at.y = max(0.01, at.y - 0.5 * fxBody.z * age * age);
+    // Nothing falls through the sand; the drops of the pans' water start below it.
+    at.y = max(fxAt.y < -0.02 ? fxAt.y : 0.01, at.y - 0.5 * fxBody.z * age * age);
     vec4 view = modelViewMatrix * vec4(at, 1.0);
     float size = mix(fxBody.x, fxBody.y, sqrt(t));
     float longer = fxShape.y;
@@ -190,6 +191,12 @@ const SURFACE_SPRAYS: Record<BulletSurface, readonly Spray[]> = {
     spray(PUFF, 2, "#a88a5c", { opacity: 0.7, size: [0.05, 0.17], length: 1, speed: 1.3, cone: 0.35, lift: 0.6, fall: 1.6, drag: 3, life: 0.42, glow: 0 }),
     spray(PUFF, 3, "#f1e4c8", { opacity: 0.7, size: [0.05, 0.27], length: 1, speed: 1.9, cone: 0.35, lift: 0.7, fall: 1, drag: 3, life: 0.6, glow: 0 }),
     spray(BIT, 7, "#8f7248", { opacity: 1, size: [0.01, 0.007], length: 1.2, speed: 2.8, cone: 0.45, lift: 0.8, fall: 9, drag: 1, life: 0.5, glow: 0 }),
+  ],
+  water: [
+    // A narrow white column, a low ring of spray, and drops that fall back.
+    spray(PUFF, 5, "#f8fdfd", { opacity: 0.95, size: [0.04, 0.16], length: 1, speed: 3.2, cone: 0.12, lift: 0.8, fall: 8, drag: 2, life: 0.5, glow: 0 }),
+    spray(PUFF, 3, "#e4f1f1", { opacity: 0.8, size: [0.05, 0.17], length: 1, speed: 0.9, cone: 0.9, lift: 0.1, fall: 2, drag: 3, life: 0.4, glow: 0 }),
+    spray(BIT, 10, "#ffffff", { opacity: 1, size: [0.016, 0.009], length: 1.3, speed: 3.2, cone: 0.4, lift: 0.8, fall: 9, drag: 0.8, life: 0.55, glow: 0 }),
   ],
   concrete: [
     spray(PUFF, 3, "#e4e2dc", { opacity: 0.72, size: [0.05, 0.24], length: 1, speed: 1.3, cone: 0.55, lift: 0.1, fall: 0.5, drag: 3.4, life: 0.6, glow: 0 }),
