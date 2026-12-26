@@ -147,8 +147,23 @@
 
 .gt-inspect-bar .pad-hints {
   flex-wrap: nowrap;
-  gap: 1.1em;
+  gap: 0.7em;
   color: rgba(235, 233, 228, 0.78);
+}
+
+/* The button beside it needs the room. */
+.gt-view.is-act:has(.pad-print) {
+  margin-left: 0.4rem;
+  padding: 0 0.6rem;
+}
+
+.gt-view .pad-print {
+  margin-right: 0.45em;
+}
+
+/* A shoulder button is wider than a key cap, and KESTREL would run into its gun. */
+.gun-row__head > .pad-print {
+  margin: 0 -0.25em 0 -0.12em;
 }
 
 /* What the browser gives only to a mouse or a key, like the choice of a file. */
@@ -157,7 +172,7 @@
 }
 
 .app-shell[data-device="pad"] [data-needs-mouse]::after {
-  content: ": needs a mouse";
+  content: "(needs a mouse)";
 }
 
 /* The rows of the help stand close. */

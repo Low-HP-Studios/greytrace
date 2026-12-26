@@ -206,7 +206,7 @@ function CareerHead({ device, devices, onDevice, data, today, problem }: {
         : (
           <div className="gt-cr-data">
             <button type="button" className="gt-btn gt-btn--quiet" onClick={saveToFile}>Save to file</button>
-            <button type="button" className="gt-btn gt-btn--quiet" onClick={() => fileRef.current?.click()}>
+            <button type="button" className="gt-btn gt-btn--quiet" data-needs-mouse onClick={() => fileRef.current?.click()}>
               Load file
             </button>
             <button type="button" className="gt-btn gt-btn--quiet" onClick={() => setAsked("startOver")}>
