@@ -34,8 +34,10 @@ const SPEED_CHANGE = 0.1;
 const EASE_OUT = 4;
 /** Fastest way in before a block is really there, as when a key turns him round (metres a second). */
 const FASTEST_IN = 13;
-/** Fastest way down under a roof: about as fast as a jump lifts him, so it only stays where it is. */
+/** Fastest way down under a roof he is under too: about as fast as a jump lifts him, so it only stays where it is. */
 const FASTEST_DOWN = 7.5;
+/** ... under one that is over the camera alone, as the deck he has just fallen off (metres a second, his own way down included). */
+const SLOW_DOWN = 2;
 /** Less than this is no block coming in, only the slope of a wall (metres). */
 const EDGE = 0.08;
 /** Less than half the width of the player, who slips round corners (metres). */
@@ -152,9 +154,9 @@ function freeShare(from: THREE.Vector3, way: THREE.Vector3, volumes: readonly Bl
   return free;
 }
 
-/** Goes to `wanted`, but is never under `least`. */
-const ease = (was: number, wanted: number, least: number, fastest: number, out: number, dt: number) =>
-  Math.max(least, wanted > was ? Math.min(wanted, was + fastest * dt) : THREE.MathUtils.damp(was, wanted, out, dt));
+/** Goes to `wanted`, up by no more than `most`, but is never under `least`. */
+const ease = (was: number, wanted: number, least: number, most: number, out: number, dt: number) =>
+  Math.max(least, wanted > was ? Math.min(wanted, was + most) : THREE.MathUtils.damp(was, wanted, out, dt));
 
 export class ThirdCamera {
   /** How far the camera is moved in, and down (metres). */
@@ -165,8 +167,7 @@ export class ThirdCamera {
   private furtherSpeed = 0;
   private lastYaw = 0;
   private lastPitch = 0;
-  /** Where the camera was in the last frame. */
-  private readonly last = new THREE.Vector3();
+  private lastPivotY = 0;
   private turnRate = 0;
   private pitchRate = 0;
   private fresh = true;
@@ -177,6 +178,8 @@ export class ThirdCamera {
   private whole = 0;
   private need = 0;
   private roof = 0;
+  /** The part of `roof` for what is over him, not only over the camera. */
+  private overHim = 0;
 
   /** Starts anew: another place, or a view from the eye. */
   reset() {
@@ -199,15 +202,17 @@ export class ThirdCamera {
     this.look(view, 0);
     const needNow = this.need;
     const roofNow = this.roof;
+    const overHimNow = this.overHim;
     let pull = needNow;
     let drop = roofNow;
+    let ownDrop = overHimNow;
     if (this.near.length > 0 && !this.fresh) {
       let before = needNow;
       let earlier = 0;
       for (let i = 1; i <= LOOKS; i += 1) {
         const ahead = (LOOK_AHEAD * i) / LOOKS;
         this.look(view, ahead);
-        const { need, roof } = this;
+        const { need, roof, overHim } = this;
         let from = ahead;
         // Just when the block comes in, or the camera would go in by steps.
         if (need > before + EDGE || roof > 0) {
@@ -222,6 +227,7 @@ export class ThirdCamera {
         const share = 1 - THREE.MathUtils.smoothstep(from, 0, LOOK_AHEAD);
         pull = Math.max(pull, need * share);
         drop = Math.max(drop, roof * share);
+        ownDrop = Math.max(ownDrop, overHim * share);
         before = need;
         earlier = ahead;
       }
@@ -230,10 +236,17 @@ export class ThirdCamera {
       this.pull = pull;
       this.drop = drop;
     } else {
-      this.pull = ease(this.pull, pull, needNow, FASTEST_IN, EASE_OUT, dt);
-      this.drop = ease(this.drop, drop, roofNow, FASTEST_DOWN, EASE_OUT * 2, dt);
+      this.pull = ease(this.pull, pull, needNow, FASTEST_IN * dt, EASE_OUT, dt);
+      // A roof over the camera alone may come at once, when he lands or falls past its edge. The line to him is cut
+      // short there until the camera is down, so nothing opens: only what is over him has to be cleared in time.
+      const least = Math.max(overHimNow, Math.min(ownDrop, this.drop + FASTEST_DOWN * dt));
+      // His own way up and down counts: while he gets up it may stay where it is, while he falls it goes no lower.
+      const most = Math.max(0, SLOW_DOWN * dt + view.pivotY - this.lastPivotY);
+      this.drop = ease(this.drop, drop, least, most, EASE_OUT * 2, dt);
     }
+    this.lastPivotY = view.pivotY;
     this.stepFurther(view, dt);
+    this.fresh = false;
 
     this.aim(view, 0, this.drop);
     const whole = _way.length();
@@ -245,8 +258,6 @@ export class ThirdCamera {
     if (this.further > 0) {
       out.addScaledVector(_beyond, Math.min(this.further / FURTHER, freeShare(out, _beyond, this.near, view.room)));
     }
-    this.last.copy(out);
-    this.fresh = false;
   }
 
   private findNear(view: ThirdView, volumes: readonly BlockingVolume[]) {
@@ -349,7 +360,7 @@ export class ThirdCamera {
 
   private look(view: ThirdView, ahead: number) {
     this.aim(view, ahead, 0);
-    this.roof = 0;
+    this.roof = this.overHim = 0;
     const lowest = view.y + LOWEST_PIVOT;
     // Looking down the camera is higher than the point it turns about: a roof lowers both for that, but not far.
     const higher = Math.min(ROOF_BEHIND, Math.max(0, _camera.y - _origin.y));
@@ -360,21 +371,12 @@ export class ThirdCamera {
       const over = (at: THREE.Vector3) =>
         axisGap(at.x, center[0], size[0]) < view.room && axisGap(at.z, center[2], size[2]) < view.room;
       // Coming out from under it the camera is still there, and he may stand up from a slide just then.
-      if (over(_origin) || (drop < this.mostBehind(view, under, over(this.last)) && over(_camera))) this.roof = Math.max(this.roof, drop);
+      if (over(_origin)) this.overHim = Math.max(this.overHim, drop);
+      if (over(_origin) || (drop < Math.max(ROOF_BEHIND, this.drop + ROOF_MORE) && over(_camera))) this.roof = Math.max(this.roof, drop);
     }
     if (this.roof > 0) this.aim(view, ahead, this.roof);
     this.whole = _way.length();
     this.need = this.whole * (1 - this.clearShare(view.room));
-  }
-
-  /**
-   * How far a block that is over the camera's place, but not over him, may take the camera down (metres). When he
-   * falls past its edge the camera comes from above, in front of it: that is no roof, unless it is down for it already.
-   */
-  private mostBehind(view: ThirdView, under: number, wasOver: boolean): number {
-    const isUnder = this.fresh || (this.last.y < under - view.room + 0.02 && (wasOver || view.landsS === 0));
-    const more = this.drop + ROOF_MORE;
-    return isUnder ? Math.max(ROOF_BEHIND, more) : Math.min(this.drop * 2, more);
   }
 
   /** The share of `_way` with nothing in it. */
