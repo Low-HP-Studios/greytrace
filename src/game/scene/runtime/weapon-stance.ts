@@ -604,6 +604,7 @@ function resolveStation(
   const state = point.node && thingOf(reload, point.node.name);
   const matrix = state ? trackMatrix(point.node!, gun, state, _stationMatrix) : (point.node ?? gun.rig.root).matrixWorld;
   _contactAt.applyMatrix4(matrix);
+  if (point.withOptic && gun.sight !== "irons") _contactAt.addScaledVector(_arc.copy(point.withOptic).applyQuaternion(_rootQuat), scale);
   if (point.aimed && reload.aimed > 0) {
     _contactAt.addScaledVector(_arc.copy(point.aimed).applyQuaternion(_rootQuat), reload.aimed * scale);
   }
@@ -993,6 +994,7 @@ function stationWristAtRest(gun: LoadedGun, name: HandStation, scale: number, ou
   const point = stations[name];
   if (!point) return false;
   _contactAt.copy(point.rest);
+  if (point.withOptic && gun.sight !== "irons") _contactAt.add(point.withOptic);
   if (name === "mag" || name === "spare") _contactAt.y -= magDropM;
   palmFrame(point.palm);
   wristFromContact(_contactAt.applyMatrix4(gun.rig.root.matrixWorld), _d, _n, scale, out);

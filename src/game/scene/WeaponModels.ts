@@ -19,7 +19,8 @@ import { buildGunRig, findOptic, type GunRig, showSight } from "../weapons/gun-r
 import { createGunParts, type GunParts } from "../weapons/gun-parts";
 import { IRON_SIGHTS } from "../weapons/iron-sights";
 import { opticUrl } from "../weapons/optics";
-import { getLoadoutSight, getOpticsOf, type SightId } from "../weapons/sight-choice";
+import { getOpticPlace } from "../weapons/optic-places";
+import { getDefaultSight, getLoadoutSight, getOpticsOf, type SightId } from "../weapons/sight-choice";
 import { getGunLook, getModelKey, type GunLook } from "../weapons/collections";
 import { DEFAULT_FINISH_ID, type FinishId } from "../weapons/finishes/catalog";
 import { GunFinish, loadModelFinishData } from "../weapons/finishes/gun-finish";
@@ -122,8 +123,12 @@ async function createLoadedGun(id: WeaponId, look: GunLook | null): Promise<Load
   }
 
   const optics = loaded.filter((optic) => optic !== null);
-  const [main = null, ...spares] = optics.map(({ scene }) => scene);
-  const rig = buildGunRig(gun, main, IRON_SIGHTS[id].eyeRelief, spares);
+  const worn = optics.findIndex((optic) => optic.id === getDefaultSight(id));
+  const rig = buildGunRig(
+    gun,
+    optics.map((optic) => ({ scene: optic.scene, at: getOpticPlace(id, optic.id) })),
+    { worn: worn < 0 ? null : worn, eyeRelief: IRON_SIGHTS[id].eyeRelief },
+  );
   const finish = new GunFinish(id, rig, [{ scene: gun, data: gunFinishData }, ...optics]);
   for (const note of rig.notes) console.warn(`[Weapons] ${id}: ${note}`);
   if (rig.eyeNote) console.warn(`[Weapons] ${id}: ${rig.eyeNote}`);
@@ -164,7 +169,8 @@ async function createLoadedGun(id: WeaponId, look: GunLook | null): Promise<Load
     sights.set(optic.id, { place, eye: toWeaponGroupFrame(eye), glass });
   });
   sights.set("irons", { place: null, eye: toWeaponGroupFrame(rig.eyes.get(null) ?? rig.eye), glass: null });
-  const [[sight, { eye, glass }]] = sights;
+  const sight = sights.has(getDefaultSight(id)) ? getDefaultSight(id) : "irons";
+  const { eye, glass } = sights.get(sight)!;
 
   const muzzle = rig.muzzle ??
     new THREE.Vector3(rig.center.x, rig.center.y, rig.center.z + rig.length / 2);
@@ -188,7 +194,7 @@ async function createLoadedGun(id: WeaponId, look: GunLook | null): Promise<Load
     look,
     lookMotion,
   };
-  if (optics.length > 0) showSights(loadedGun);
+  showSights(loadedGun);
   return loadedGun;
 }
 

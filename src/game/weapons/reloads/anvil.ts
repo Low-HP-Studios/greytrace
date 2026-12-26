@@ -41,6 +41,8 @@ const FLAT: FingerBends = {
   Thumb: [16, 0, 0, 8, 8], Index: [2, 12, 16, 8], Middle: [0, 14, 18, 8], Ring: [-3, 18, 22, 10], Pinky: [-7, 24, 26, 12],
 };
 const UNDER_LEFT: PalmStyle = { fingers: [-0.4, 0.35, 0.85], palm: [-0.6, 0.75, -0.1] };
+/** A little lower, or the thumb lies on the optic's foot. */
+const UNDER_THE_OPTIC: Vec3 = [0.003, -0.01, 0];
 const ON_THE_LEFT: PalmStyle = { fingers: [-0.5, 0.6, 0.6], palm: [-1, 0.1, -0.1] };
 const FROM_BELOW: PalmStyle = { fingers: [-0.5, 0.5, 0.7], palm: [-0.6, 0.7, -0.1] };
 /**
@@ -196,8 +198,8 @@ export const anvil: GunReload = {
     // Behind the new rounds, wherever they are.
     loader: { node: LOADER, at: besideLoader([0.046, -0.048, -0.056]), palm: FROM_BELOW, fingers: PINCH },
     // The flat hand on the outer side of the open cylinder, and where that is when it is shut.
-    open: { at: [0.05, 0.064, 0.056], palm: ON_THE_LEFT, fingers: FLAT },
-    shut: { at: [0.026, 0.072, 0.056], palm: ON_THE_LEFT, fingers: FLAT },
+    open: { at: [0.05, 0.064, 0.056], palm: ON_THE_LEFT, fingers: FLAT, withOptic: UNDER_THE_OPTIC },
+    shut: { at: [0.026, 0.072, 0.056], palm: ON_THE_LEFT, fingers: FLAT, withOptic: UNDER_THE_OPTIC },
   },
   empty,
   tactical,

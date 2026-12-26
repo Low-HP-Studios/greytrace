@@ -146,9 +146,9 @@ export const lancer: GunReload = {
     knob: { node: "part_bolt", at: KNOB_HOLD, palm: KNOB_PALM, fingers: ON_KNOB },
     // Where the pull ended, fixed to the gun, so that the knob goes home without the hand.
     letGo: { at: [KNOB_HOLD[0] + 0.02, KNOB_HOLD[1], KNOB_HOLD[2] - HAND_TRAVEL_M - 0.01], palm: KNOB_PALM, fingers: OFF_KNOB },
-    // The tip of the first finger behind the leaf of the rear sight, then on top of it.
-    leaf: { at: [0.078, 0.107, -0.047], palm: LEAF_PALM, fingers: ONE_FINGER },
-    leafDown: { at: [0.078, 0.096, 0.006], palm: LEAF_PALM, fingers: ONE_FINGER },
+    // The tip of the first finger behind the leaf of the rear sight, then on top of it. An optic has a button there, on its left side.
+    leaf: { at: [0.078, 0.107, -0.047], palm: LEAF_PALM, fingers: ONE_FINGER, withOptic: [0.022, -0.012, 0.008] },
+    leafDown: { at: [0.078, 0.096, 0.006], palm: LEAF_PALM, fingers: ONE_FINGER, withOptic: [0.017, -0.008, -0.022] },
   },
   empty,
   tactical,

@@ -9,7 +9,7 @@ import type { WeaponKind } from './Weapon';
 import { hipGunScale, stepRaise, stepZoom, zoomAt, zoomedFov } from './weapons/ads';
 import type { WeaponDefinition } from './weapons/catalog';
 import { GUN_FAMILIES } from './weapons/gun-rules';
-import { getSightView, type SightId } from './weapons/sight-choice';
+import { getSightView, isScope, type SightId } from './weapons/sight-choice';
 import { type RecoilKick, RecoilSpring } from './weapons/recoil-spring';
 import { type KeptPlay, useKeptRef } from './scene/runtime/kept-play';
 import type { PlayerMotion } from './scene/runtime/player-motion';
@@ -68,7 +68,7 @@ type UsePlayerControllerOptions = {
   getActiveWeapon: () => WeaponKind;
   /** For its raise time, its speed while aiming and its zoom steps, which the mouse wheel cycles. */
   getActiveGun: () => WeaponDefinition | null;
-  /** The sight on that gun: with its irons a sniper is aimed like any other gun. */
+  /** The sight on that gun: a sniper without its scope is aimed like any other gun. */
   getActiveSight: () => SightId;
   /** Reloading or switching: the aim drops until it is over. */
   getIsAimBlocked: () => boolean;
@@ -858,7 +858,7 @@ export function usePlayerController({
 
     const activeGun = activeGunGetterRef.current();
     const activeSight = activeSightGetterRef.current();
-    const sniperScope = activeWeapon === 'sniper' && activeSight !== 'irons';
+    const sniperScope = activeWeapon === 'sniper' && isScope(activeSight);
     const lookSensitivity = resolveLookSensitivity(
       sensitivityRef.current,
       sniperScope,
