@@ -69,9 +69,15 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
   const rig = buildGunRig(gun, main, IRON_SIGHTS[id].eyeRelief, spares);
   const own = createOwnCopies();
   own.adopt(rig.root);
+  /** The finish finds the parts of the rig by their buffers: it gets the scenes with the same ones. */
+  const withOwn = (scene: THREE.Object3D) => {
+    const copy = scene.clone();
+    own.adopt(copy);
+    return copy;
+  };
   const finish = new GunFinish(id, rig, [
-    { scene: gun, data: own.data(data) },
-    ...optics.map((optic) => ({ scene: optic.scene, data: own.data(optic.data) })),
+    { scene: withOwn(gun), data: own.data(data) },
+    ...optics.map((optic) => ({ scene: withOwn(optic.scene), data: own.data(optic.data) })),
   ]);
   rig.root.traverse((object) => {
     object.castShadow = object.receiveShadow = (object as THREE.Mesh).isMesh === true;

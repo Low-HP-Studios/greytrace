@@ -147,6 +147,10 @@ export function showPlaygroundToast(text: string, durationMs = 1800) {
   set({ toast: { id: toastCounter, text, untilMs: gameNow() + durationMs } });
 }
 
+export function dropPlaygroundToast() {
+  if (state.toast) set({ toast: null });
+}
+
 export function setPlaygroundSection(id: PlaygroundSectionId, on: boolean) {
   if (state.sections[id] !== on) set({ sections: { ...state.sections, [id]: on } });
 }

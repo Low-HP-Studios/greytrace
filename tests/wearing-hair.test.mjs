@@ -132,12 +132,13 @@ describe("putting hair on", () => {
     // Hair comes late: the clothes are on, and the head has the paint, not bare skin.
     const hairComes = held(hair);
     let whole = null;
-    const first = body.suit.wear(suitOf("swept", { outfit: "marram", hairColor: "lime" })).then((all) => { whole = all; });
+    const { clothes, hair: locks } = body.suit.wearApart(suitOf("swept", { outfit: "marram", hairColor: "lime" }));
+    const first = locks.then((all) => { whole = all; });
     assert.equal(uniforms().gtScalpOn.value, 1);
-    await soon();
+    assert.equal(await clothes, true, "the menu shows the body from here on");
     assert.ok(dressed());
     assert.equal(mesh().geometry, nothing);
-    assert.equal(whole, null, "it says it is done only when both are on");
+    assert.equal(whole, null);
     hairComes();
     await first;
     assert.equal(whole, true);
@@ -146,8 +147,10 @@ describe("putting hair on", () => {
 
     // The clothes come late: the new hair is on, still under the old hat.
     const clothesCome = held(outfits);
-    const second = body.suit.wear(suitOf("bob", { outfit: "squall" }));
+    let done = false;
+    const second = body.suit.wear(suitOf("bob", { outfit: "squall" })).then(() => { done = true; });
     await soon();
+    assert.equal(done, false, "`wear` is done only when both are on");
     const bob = mesh().geometry;
     assert.ok(bob !== under && bob !== nothing);
     // And a newer pick is not undone by them.

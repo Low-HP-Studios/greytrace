@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
+const { CHARACTER_REGISTRY } = await loadModule("/src/game/characters.ts");
 const { OUTFITS, SUIT_COLORS, SUIT_PATTERNS, readSuit } = await loadModule("/src/game/suits/catalog.ts");
 const { HAIR_COLORS, HAIR_STYLES } = await loadModule("/src/game/suits/hair-catalog.ts");
 const { TARGET_PALETTES } = await loadModule("/src/game/settings/target-colors.ts");
@@ -84,5 +85,12 @@ describe("suits", () => {
       assert.equal(backRoom > 0, files !== null);
       assert.equal(coversTo > 0, files !== null);
     }
+  });
+
+  test("the room on a bare back stays under that of every outfit, which was fitted to both bodies", () => {
+    const least = Math.min(...OUTFITS.filter(({ files }) => files).map(({ backRoom }) => backRoom));
+    const bare = CHARACTER_REGISTRY.map(({ weaponAttach }) => weaponAttach.backRoom ?? 0);
+    assert.deepEqual(bare, [0, 0.02], "his back needs none, hers 2 cm: less, and a magazine is inside it");
+    for (const room of bare) assert.ok(room < least);
   });
 });

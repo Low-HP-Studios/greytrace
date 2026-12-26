@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { isRunUp } from "../../challenges/run-store";
-import type { ExperiencePhase } from "../../types";
+import type { ExperiencePhase, MapId } from "../../types";
 import type { KeptPlay } from "../runtime/kept-play";
 import { useRangeFrame } from "../runtime/range-frame";
 import type { GameplayRuntimeHandle } from "../runtime/types";
@@ -39,12 +39,14 @@ function areaAt(x: number, z: number): PlaygroundAreaId {
 
 export function PlaygroundController({
   kept,
+  map,
   runtimeRef,
   enabled,
   phase,
   spawnSection,
 }: {
   kept: KeptPlay;
+  map: MapId;
   runtimeRef: RefObject<GameplayRuntimeHandle | null>;
   /** Gameplay is live (playing, input enabled). */
   enabled: boolean;
@@ -57,7 +59,7 @@ export function PlaygroundController({
   /** Sections the player is in (with the exit margin), to act once on entering. */
   const insideRef = useRef(kept.get<Record<PlaygroundSectionId, boolean>>("sections.inside", () => ({ range: false, bots: false, drones: false })));
   /** Mounted in the middle of a run (the canvas was rebuilt): its sections stay as they are until another run starts. */
-  const goesOnRef = useRef(kept.playing ? `${phase} ${spawnSection}` : null);
+  const goesOnRef = useRef(kept.goesOnWith(map) ? `${phase} ${spawnSection}` : null);
 
   // Each run starts with only the spawn's section on. Again at the start of
   // play: the menu pose may sit outside the spawn's area (which turns it off).

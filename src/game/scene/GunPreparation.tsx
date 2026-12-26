@@ -30,10 +30,10 @@ const WARMUP_SCALE = 0.0002;
 const PREPARATION_ORDER = [...PRIMARY_WEAPON_IDS, ...SIDEARM_WEAPON_IDS];
 
 /**
- * The first drawing of the HUD (`hudAhead` in GameRoot.tsx) keeps the graphics card busy for a moment. A texture
- * sent to it meanwhile waits in its queue, and the menu with it.
+ * The first drawing of the HUD (`hudAhead` in GameRoot.tsx), and that of the range on a new canvas, keep the
+ * graphics card busy for a moment. A texture sent to it meanwhile waits in its queue, and the menu or play with it.
  */
-const AFTER_HUD_MS = 400;
+const AFTER_FIRST_DRAWING_MS = 400;
 
 type GunPreparationProps = {
   /** The loading screen is gone. */
@@ -95,7 +95,6 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
     const isReady = (gun: LoadedGun) => isDrawnForPlay(gl, gun.hand, shadows) && isDrawnForPlay(gl, gun.back, shadows);
 
     const prepareBehindMenu = async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, AFTER_HUD_MS));
       for (const [id, look] of wanted) {
         await whenIdle();
         if (cancelled) return;
@@ -141,11 +140,12 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
 
     // Drawn in code, in about 30 ms: in the menu it holds up nothing else.
     uploadOnce(gl, getFinishDetailTexture());
-    void (playing ? prepareInPlay() : prepareBehindMenu());
+    const starting = window.setTimeout(() => void (playing ? prepareInPlay() : prepareBehindMenu()), AFTER_FIRST_DRAWING_MS);
 
     const group = groupRef.current;
     return () => {
       cancelled = true;
+      window.clearTimeout(starting);
       queue.length = 0;
       drawing.current = null;
       group?.clear();

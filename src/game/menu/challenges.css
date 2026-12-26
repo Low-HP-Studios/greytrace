@@ -118,6 +118,7 @@
 /* ── The picked one ──────────────────────────────────────── */
 
 .gt-ch-panel {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   align-self: stretch;
@@ -131,7 +132,8 @@
 
 .gt-ch-panel h2 {
   margin: 0.3rem 0 0;
-  font-size: clamp(3rem, 9vh, 5.6rem);
+  /* The longest name is 4.68em wide: 21.3cqi keeps each of them on one line. */
+  font-size: min(clamp(3rem, 9vh, 5.6rem), 21.3cqi);
   font-weight: 900;
 }
 

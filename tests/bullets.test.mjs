@@ -408,6 +408,24 @@ test("whom a missed bullet went past is told with the ring on and off, also behi
   }
 });
 
+test("where only who is in sight counts, a shot at a wall is at nobody hidden behind it, one into the sand before him still is", () => {
+  const passed = (wall, onlyInSight) => {
+    const range = createRange({ walls: [wall] });
+    range.add("bot", { at: v3(0.5, 1.6, -30) });
+    range.pool.onlyInSight = onlyInSight;
+    let id = null;
+    range.pool.host.onStop = (bullet) => { id = bullet.passId; };
+    run(range, 3);
+    range.frame(16, () => range.shoot(EYE, v3(0, -0.02, -1)));
+    run(range, 30);
+    return id;
+  };
+  const lowBlock = new THREE.Box3(v3(-50, -1, -21), v3(50, 1.3, -20));
+  assert.equal(passed(wallAt(-20), false), "bot", "on the ranges cover counts");
+  assert.equal(passed(wallAt(-20), true), "");
+  assert.equal(passed(lowBlock, true), "bot", "he looks over it at him");
+});
+
 test("a spray beside a bot moves the ring at most every 150 ms", () => {
   const range = createRange({ walls: [wallAt(-60)] });
   range.add("bot", beside(0.5));

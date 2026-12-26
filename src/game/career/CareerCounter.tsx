@@ -36,11 +36,16 @@ export function CareerCounter({
   enabled: boolean;
 }) {
   const camera = useThree((state) => state.camera);
-  const lookRef = useRef<((nowMs: number) => void) | null>(null);
+  /** Adds the time since the last look: when it is due, or in any case (`last`). */
+  const lookRef = useRef<((nowMs: number, last?: boolean) => void) | null>(null);
 
   useEffect(() => {
     let wasPlaying = isPlaying();
-    const save = () => void career.save();
+    const save = () => {
+      // The seconds since the last look belong in this save: the Career page is only a click away.
+      lookRef.current?.(gameNow(), true);
+      career.save();
+    };
     const removeSession = subscribeSession(() => {
       const playing = isPlaying();
       if (wasPlaying && !playing) save();
@@ -86,8 +91,8 @@ export function CareerCounter({
       shotsSinceLook = 0;
       remember();
     };
-    lookRef.current = (now) => {
-      if (now - lookedAt >= LOOK_EVERY_MS) look(now);
+    lookRef.current = (now, last = false) => {
+      if (last || now - lookedAt >= LOOK_EVERY_MS) look(now);
     };
     return () => {
       lookRef.current = null;
