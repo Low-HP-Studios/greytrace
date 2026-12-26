@@ -58,6 +58,15 @@ export class Mixer implements Level {
     this.to[RUN] = Math.min(this.to[RUN], atMs);
   }
 
+  /** What has not begun yet does not come any more. */
+  dropAhead(nowMs: number): void {
+    for (let i = 0; i < PLACES; i += 1) {
+      if (this.from[i] <= nowMs) continue;
+      this.to[i] = -Infinity;
+      this.owed[i] = 0;
+    }
+  }
+
   /** Works out the level now. */
   look(nowMs: number): void {
     this.lookedAtMs = nowMs;
@@ -83,6 +92,7 @@ export class Mixer implements Level {
   clear(): void {
     this.to.fill(-Infinity);
     this.owed.fill(0);
+    this.lookedAtMs = -Infinity;
     this.strong = this.weak = this.trigger = 0;
   }
 

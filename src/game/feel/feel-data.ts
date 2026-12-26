@@ -62,6 +62,12 @@ export const FEEL = {
   /** 3, 2, 1 and Go of a challenge. */
   count: { strong: 0, weak: 0.3, ms: 20 },
   go: { strong: 0, weak: 0.6, ms: 60 },
+  /**
+   * "Try it" in the settings: the pressure point alone, then one shot, three in a
+   * row and a kill, with this much between them. `gapMs`: the gun's own time
+   * between shots, but no less and no more than this.
+   */
+  tryOut: { wallMs: 2500, pauseMs: 700, tailMs: 400, gapMs: { least: 60, most: 350 } },
   /** Below this a motor only hums, so it stands still. */
   leastStrength: 0.05,
   /** The right trigger of a PS5 controller. Zones 0 to 9 of its way, strengths 1 to 8, 0 is loose. */

@@ -101,6 +101,11 @@ export class PadReader {
     return this.current === null ? null : this.pads.get(this.current) ?? null;
   }
 
+  /** Its place in the browser's list. */
+  get index(): number | null {
+    return this.current;
+  }
+
   /** Connected, but its buttons are in an order nobody told us. */
   get unknownPad(): string | null {
     if (this.current !== null) return null;

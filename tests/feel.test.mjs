@@ -255,7 +255,7 @@ test("what is switched off is not felt", () => {
     player.shot(GUN_RULES.viper, now);
     player.dryFire(now);
     player.hit(now);
-    player.kill(true, 0, now);
+    player.kill(true, now);
     player.cue("magIn", 1, now);
     player.moved({ type: "padLaunched" }, now);
     player.step(now, true);
@@ -273,9 +273,60 @@ test("what is switched off is not felt", () => {
 test("kills of one shot follow each other, three at most", () => {
   const player = new FeelPlayer({ ...ALL_ON, triggers: "off" });
   const out = player.ps5 = made();
-  for (let i = 0; i < 5; i += 1) player.kill(false, i, 0);
+  for (let i = 0; i < 5; i += 1) player.kill(false, 0);
   for (let now = 0; now < 500; now += 5) player.step(now, false);
   assert.deepEqual(out.list.map(({ weak, at }) => [weak, at]), [[1, 0], [0, 45], [1, 70], [0, 115], [1, 140], [0, 185]]);
+  // One of another bullet a moment later waits for the first, as it does in the sound; a later one does not.
+  out.list.length = 0;
+  player.kill(false, 1000);
+  for (let now = 1000; now < 1300; now += 5) {
+    if (now === 1050 || now === 1200) player.kill(true, now);
+    player.step(now, false);
+  }
+  assert.deepEqual(out.list.filter(({ weak }) => weak > 0).map(({ at }) => at), [1000, 1070, 1200]);
+});
+
+test("a touch that lies ahead comes at its time, and not at all once the gun is put away", () => {
+  const player = new FeelPlayer({ ...ALL_ON, triggers: "off" });
+  const out = player.ps5 = made();
+  player.cue("magIn", 1, 230);
+  for (let now = 0; now < 400; now += 10) player.step(now, false);
+  assert.deepEqual(out.list.map(({ at }) => at), [0, 230, 260]);
+  out.list.length = 0;
+  player.shot(GUN_RULES.breach, 1000);
+  player.cue("magIn", 1, 1300);
+  player.step(1010, false);
+  player.dropAhead(1015);
+  for (let now = 1020; now < 1500; now += 10) player.step(now, false);
+  assert.deepEqual(out.list.map(({ at }) => at), [1010, 1110]);
+});
+
+test("the reload's sounds that start before their touch say by how much, the others by nothing", async () => {
+  const { PlanBuilder } = await loadModule("/src/game/weapons/reloads/plan.ts");
+  const { hit } = await loadModule("/src/game/weapons/reloads/touch.ts");
+  const plan = new PlanBuilder("empty", 1000, 2000);
+  plan.cue(0.5, "boltBack");
+  hit(plan, 1000, "slideRelease");
+  hit(plan, 1000, "slideRelease", { rate: 2 });
+  hit(plan, 100, "slideRelease");
+  const cues = plan.plan.cues.map(({ t, leadMs }) => [Number(t.toFixed(4)), Number(leadMs.toFixed(4))]);
+  // Written for 2000 ms and played in 1000: the touch at half of it is 500 ms in.
+  assert.deepEqual(cues, [[0.5, 0], [0.27, 230], [0.385, 115], [0, 50]]);
+});
+
+test("with fire on the left trigger the left one pushes back, on a button neither does", () => {
+  const player = new FeelPlayer(ALL_ON);
+  const sides = [];
+  player.ps5 = { ...made(), step: (level, fire, nowMs, side) => { sides.push([side, fire.kind, level.trigger]); return true; } };
+  player.hold(GUN_RULES.anvil);
+  player.fireSide = "left";
+  player.shot(GUN_RULES.anvil, 0);
+  player.step(0, true);
+  player.fireSide = null;
+  player.step(1, true);
+  assert.deepEqual(sides.map(([side, kind]) => [side, kind]), [["left", "beat"], ["right", "off"]]);
+  assert.ok(sides[0][2] > 0);
+  assert.equal(sides[1][2], 0);
 });
 
 test("the body's moves: only a hard landing, a slide once, a kick by its quality", () => {
@@ -317,7 +368,7 @@ test("after stop everything is still and loose, whatever happened before", () =>
     if (what < 0.05) player.hold(random() < 0.2 ? null : gun);
     else if (what < 0.4) player.shot(gun, now, random() < 0.1);
     else if (what < 0.5) player.letGo();
-    else if (what < 0.6) player.kill(random() < 0.5, Math.floor(random() * 4), now);
+    else if (what < 0.6) player.kill(random() < 0.5, now);
     else if (what < 0.65) player.cue("magIn", 1, now + 100);
     else if (what < 0.7) {
       player.stop();
@@ -372,6 +423,17 @@ test("the browser's own way: renewed in time, a buzz in the trigger, reset to st
   assert.equal(calls.length, 0);
   plain.step({ strong: 1, weak: 0, trigger: 1 }, LOOSE, 0);
   assert.deepEqual([calls[0][0], calls[0][1].rightTrigger], ["dual-rumble", 0]);
+
+  calls.length = 0;
+  const left = new PadOutlet(actuator);
+  const buzz = { strong: 0, weak: 0, trigger: 0.4 };
+  left.step(buzz, LOOSE, 0, "left");
+  left.step(buzz, LOOSE, 1, "left");
+  left.step(buzz, LOOSE, 2, "right");
+  left.stop();
+  left.stop();
+  assert.deepEqual(calls.map(([kind, effect]) => [kind, effect?.leftTrigger, effect?.rightTrigger]),
+    [["trigger-rumble", 0.4, 0], ["trigger-rumble", 0, 0.4], ["reset", undefined, undefined]]);
 });
 
 /** A made-up PS5 controller behind a made-up `navigator.hid`. */
@@ -442,8 +504,8 @@ test("its messages: all off first, only changes, one on its way, a stop at once"
   assert.equal(outlet.step(level, { ...wall }, 1), true);
   assert.equal(sent.length, 2);
   level.strong = 0.5;
-  let arrive;
-  device.answer = () => new Promise((resolve) => { arrive = resolve; });
+  const arrive = [];
+  device.answer = () => new Promise((resolve) => { arrive.push(resolve); });
   outlet.step(level, wall, 2);
   // The trigger stays as it is, so its bit is not set.
   assert.equal(sent[2][1], 0x03);
@@ -455,17 +517,29 @@ test("its messages: all off first, only changes, one on its way, a stop at once"
   assert.ok(ALL_OFF(sent[3]));
   outlet.stop();
   assert.equal(sent.length, 4);
-  arrive();
+  for (const one of arrive) one();
+  await settle();
+
+  // The other trigger fires from here on: this one lets go, that one gets it.
+  level.strong = 0;
+  device.answer = () => Promise.resolve();
+  outlet.step(level, wall, 4, "left");
+  await settle();
+  assert.deepEqual([sent[4][1] & 0x0c, sent[4][11], sent[4][22]], [0x0c, 5, 0x25]);
+  outlet.step(level, LOOSE, 5, "left");
+  await settle();
+  assert.deepEqual([sent[5][1] & 0x0c, sent[5][22]], [0x08, 5]);
 
   unplug();
   assert.equal(losses, 1);
   outlet.step(level, wall, 9);
-  assert.equal(sent.length, 4);
+  assert.equal(sent.length, 6);
 });
 
 test("messages that fail: tried again, a stop too, and after three in a row left alone", async () => {
   const { device, hid, sent } = madeHid();
-  const { outlet } = await withHid(hid, () => connectPs5(true, () => {}));
+  const told = [];
+  const { outlet } = await withHid(hid, () => connectPs5(true, (why) => { told.push(why); }));
   await settle();
   const fail = () => Promise.reject(new Error("NetworkError"));
   device.answer = fail;
@@ -485,6 +559,9 @@ test("messages that fail: tried again, a stop too, and after three in a row left
   await settle();
   assert.equal(sent.length, 3);
   assert.equal(outlet.broken, true);
+  // Said once, and free for another try.
+  assert.deepEqual(told, ["busy"]);
+  assert.equal(device.opened, false);
   outlet.step({ strong: 1, weak: 1, trigger: 0 }, LOOSE, 0);
   assert.equal(sent.length, 3);
 });

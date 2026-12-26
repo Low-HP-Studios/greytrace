@@ -1,7 +1,7 @@
 /** A PS5 controller by cable, through WebHID: its triggers, and its motors where the browser has no way to them. */
 import { LOOSE, sameTrigger, type TriggerFeel } from "./feel-data";
 import type { Level } from "./mixer";
-import type { Hid, HidDevice, Outlet } from "./outlets";
+import type { FireSide, Hid, HidDevice, Outlet } from "./outlets";
 import { BLUETOOTH, CABLE, type Ps5State, writeReport } from "./ps5-report";
 
 /** After so many failed messages in a row it is left alone until it is connected anew. */
@@ -24,19 +24,21 @@ export class Ps5Outlet implements Outlet {
   /** What the controller was told last; `isKnown` is false when that is uncertain. */
   private strong = 0;
   private weak = 0;
-  private right: TriggerFeel = LOOSE;
+  /** The trigger that fires; the other one is always loose. */
+  private fire: TriggerFeel = LOOSE;
+  private side: FireSide = "right";
   private isKnown = false;
   private isStopped = true;
   private onTheWay = 0;
   private failures = 0;
 
-  private constructor(readonly device: HidDevice, private readonly detach: () => void) {}
+  private constructor(readonly device: HidDevice, private readonly detach: () => void, private readonly gaveUp: () => void) {}
 
   /** The full message of a Bluetooth connection has a number of its own. */
   static readonly isByBluetooth = (device: HidDevice) => takes(device, BLUETOOTH.id);
   static readonly isByCable = (device: HidDevice) => takes(device, CABLE.id) && !takes(device, BLUETOOTH.id);
 
-  static async open(device: HidDevice, hid: Hid, onLost: () => void): Promise<Ps5Outlet | null> {
+  static async open(device: HidDevice, hid: Hid, onLost: (why: "lost" | "busy") => void): Promise<Ps5Outlet | null> {
     try {
       if (!device.opened) await device.open();
     } catch {
@@ -46,26 +48,28 @@ export class Ps5Outlet implements Outlet {
       if (event.device !== device) return;
       outlet.broken = true;
       outlet.detach();
-      onLost();
+      onLost("lost");
     };
-    const outlet = new Ps5Outlet(device, () => hid.removeEventListener("disconnect", lost));
+    const outlet = new Ps5Outlet(device, () => hid.removeEventListener("disconnect", lost), () => onLost("busy"));
     hid.addEventListener("disconnect", lost);
     // An older page may have left something running.
     outlet.allOff();
     return outlet;
   }
 
-  step(level: Level, right: TriggerFeel): boolean {
+  step(level: Level, fire: TriggerFeel, _nowMs: number, side: FireSide = "right"): boolean {
     if (this.broken) return true;
     if (this.onTheWay > 0) return false;
     // As the bytes will say it, so that a change nobody can feel sends nothing.
     const strong = this.motors ? Math.round(level.strong * 255) : 0;
     const weak = this.motors ? Math.round(level.weak * 255) : 0;
-    const turns = !this.isKnown || !sameTrigger(right, this.right);
+    const changesSide = side !== this.side;
+    const turns = !this.isKnown || changesSide || !sameTrigger(fire, this.fire);
     if (!turns && strong === this.strong && weak === this.weak) return true;
     this.isStopped = false;
     // An unchanged trigger is left out: told again, its beat would start anew.
-    this.send(strong, weak, right, turns, false);
+    this.side = side;
+    this.send(strong, weak, fire, turns, changesSide);
     return true;
   }
 
@@ -88,19 +92,22 @@ export class Ps5Outlet implements Outlet {
     return this.send(0, 0, LOOSE, true, true);
   }
 
-  private send(strong: number, weak: number, right: TriggerFeel, turnsRight: boolean, turnsLeft: boolean): Promise<void> {
+  /** `turns`: the trigger that fires is told anew; `turnsBoth`: the other one too. */
+  private send(strong: number, weak: number, fire: TriggerFeel, turns: boolean, turnsBoth: boolean): Promise<void> {
     const { message, report } = this;
     message.strong = strong / 255;
     message.weak = weak / 255;
     // A stop is for everything, whoever started it.
-    message.motors = this.motors || turnsLeft;
+    message.motors = this.motors || this.isStopped;
     message.newMotors = this.newMotors;
-    message.right = turnsRight ? right : null;
-    message.left = turnsLeft ? LOOSE : null;
+    const other = turnsBoth ? LOOSE : null;
+    const own = turns ? fire : null;
+    message.right = this.side === "right" ? own : other;
+    message.left = this.side === "left" ? own : other;
     writeReport(report, CABLE, message);
     this.strong = strong;
     this.weak = weak;
-    this.right = right;
+    this.fire = fire;
     this.isKnown = true;
     this.onTheWay += 1;
     this.sends += 1;
@@ -117,8 +124,16 @@ export class Ps5Outlet implements Outlet {
     this.onTheWay -= 1;
     this.failures += 1;
     this.isKnown = false;
-    if (this.failures >= MOST_FAILURES) this.broken = true;
+    if (this.failures >= MOST_FAILURES) this.giveUp();
     // Nobody looks again after a stop, and a motor must not run on.
     else if (this.isStopped) void this.allOff();
   };
+
+  private giveUp(): void {
+    if (this.broken) return;
+    this.broken = true;
+    this.detach();
+    this.gaveUp();
+    this.device.close().catch(() => {});
+  }
 }

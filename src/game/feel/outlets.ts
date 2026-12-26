@@ -3,12 +3,15 @@ import type { TriggerFeel } from "./feel-data";
 import type { Level } from "./mixer";
 import type { Ps5Outlet } from "./ps5-outlet";
 
+/** Which trigger fires. */
+export type FireSide = "right" | "left";
+
 export type Outlet = {
   /**
    * Once per frame, with what should be felt now; sends only what is new.
    * False: a message is still on its way, look again in the next frame.
    */
-  step(level: Level, right: TriggerFeel, nowMs: number): boolean;
+  step(level: Level, fire: TriggerFeel, nowMs: number, side: FireSide): boolean;
   /** All off and loose, now and not in the next frame. */
   stop(): void;
 };
@@ -28,6 +31,7 @@ export class PadOutlet implements Outlet {
   /** One object, changed for each message: the browser reads it at once. */
   private readonly effect: Required<GamepadEffectParameters>;
   private endsAtMs = 0;
+  private side: FireSide = "right";
 
   constructor(private readonly actuator: Actuator) {
     this.kind = hasTriggerMotors(actuator) ? "trigger-rumble" : "dual-rumble";
@@ -37,13 +41,13 @@ export class PadOutlet implements Outlet {
     };
   }
 
-  step(level: Level, _right: TriggerFeel, nowMs: number): boolean {
+  step(level: Level, _fire: TriggerFeel, nowMs: number, side: FireSide = "right"): boolean {
     const { effect } = this;
     const trigger = this.kind === "trigger-rumble" ? level.trigger : 0;
     const quiet = level.strong === 0 && level.weak === 0 && trigger === 0;
     if (
-      level.strong === effect.strongMagnitude && level.weak === effect.weakMagnitude && trigger === effect.rightTrigger &&
-      (quiet || this.endsAtMs - nowMs >= RENEW_MS)
+      level.strong === effect.strongMagnitude && level.weak === effect.weakMagnitude && trigger === this.buzz &&
+      (quiet || side === this.side) && (quiet || this.endsAtMs - nowMs >= RENEW_MS)
     ) return true;
     if (quiet) {
       this.stop();
@@ -51,7 +55,9 @@ export class PadOutlet implements Outlet {
     }
     effect.strongMagnitude = level.strong;
     effect.weakMagnitude = level.weak;
-    effect.rightTrigger = trigger;
+    this.side = side;
+    effect.rightTrigger = side === "right" ? trigger : 0;
+    effect.leftTrigger = side === "left" ? trigger : 0;
     this.endsAtMs = nowMs + EFFECT_MS;
     this.sends += 1;
     // The promise ends with the effect, so it says nothing about the way. A newer effect simply takes its place.
@@ -61,10 +67,15 @@ export class PadOutlet implements Outlet {
 
   stop(): void {
     const { effect } = this;
-    if (effect.strongMagnitude === 0 && effect.weakMagnitude === 0 && effect.rightTrigger === 0) return;
-    effect.strongMagnitude = effect.weakMagnitude = effect.rightTrigger = 0;
+    if (effect.strongMagnitude === 0 && effect.weakMagnitude === 0 && this.buzz === 0) return;
+    effect.strongMagnitude = effect.weakMagnitude = effect.rightTrigger = effect.leftTrigger = 0;
     this.sends += 1;
     this.actuator.reset().catch(nothing);
+  }
+
+  /** Of the trigger that fires. */
+  private get buzz(): number {
+    return this.side === "right" ? this.effect.rightTrigger : this.effect.leftTrigger;
   }
 }
 
@@ -130,9 +141,10 @@ const failed = (problem: Ps5Problem): Ps5Connection => ({ outlet: null, problem 
 
 /**
  * Takes a PS5 controller for its triggers. `ask` opens the browser's window and
- * needs a click; without it only one that was allowed before is taken.
+ * needs a click; without it only one that was allowed before is taken. `onLost`:
+ * it was pulled out, or it does not answer any more ("busy").
  */
-export async function connectPs5(ask: boolean, onLost: () => void): Promise<Ps5Connection> {
+export async function connectPs5(ask: boolean, onLost: (why: "lost" | "busy") => void): Promise<Ps5Connection> {
   const hid = getHid();
   if (!hid) return failed("browser");
   let devices: HidDevice[];

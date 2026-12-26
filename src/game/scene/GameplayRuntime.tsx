@@ -1455,20 +1455,16 @@ export const GameplayRuntime = forwardRef<
       if (event.type === "landed") landed = true;
       else if (event.type === "padLaunched") jumpPadLaunchIndex = event.index;
       // After a drop the same slide goes on, and so does its sound.
-      else if (event.type === "slideStarted" && !event.goesOn) {
-        audio.playSlide(event.pushed);
-        feel.moved("slideStarted");
-      }
+      else if (event.type === "slideStarted" && !event.goesOn) audio.playSlide(event.pushed);
+      feel.moved(event);
     }
     if (presentation.phase === "playing" && live && acceptsGameInput(getSession())) publishSlideWait(mover.view.slideReady);
     if (mover.fellOut) controller.teleport(spawnPositionVector, spawnYaw, spawnPitch);
     if (landed) {
       audio.playLanding();
-      feel.moved("landed");
     } else if (!grounded) {
       if (jumpPadLaunchIndex !== -1) {
         audio.playJumpPadLaunch();
-        feel.moved("padLaunched");
         setJumpPadActivatedAt((previous) => {
           const next = previous.length === jumpPads.length
             ? [...previous]
@@ -2561,10 +2557,10 @@ export const GameplayRuntime = forwardRef<
     );
     reloadFrame.aimed = firstPerson ? controller.getAdsLerp() : 0;
     reloadLookRef.current = reloadFrame.active ? reloadFrame.weight : 0;
-    for (const { cue, gain, rate } of reloadFrame.cues) {
+    for (const key of reloadFrame.cues) {
       if (reloadFrame.weaponId) {
-        audio.playReloadCue(reloadFrame.weaponId, cue, gain, rate);
-        feel.cue(reloadFrame.weaponId, cue);
+        audio.playReloadCue(reloadFrame.weaponId, key.cue, key.gain, key.rate);
+        feel.cue(key);
       }
     }
     const reloadPoseBasis = firstPerson

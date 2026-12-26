@@ -1,6 +1,6 @@
-import { type Buzz, CUE_TOUCH, FEEL, type FeltGun, type FeltMove, LOOSE, moveFeel, shotFeel } from "./feel-data";
+import { type Buzz, CUE_TOUCH, FEEL, type FeltGun, type FeltMove, LOOSE, moveFeel, type ShotFeel, shotFeel } from "./feel-data";
 import { Mixer } from "./mixer";
-import type { Outlet } from "./outlets";
+import type { FireSide, Outlet } from "./outlets";
 import type { ReloadCue } from "../weapons/reloads/plan";
 import { type PushBack, TriggerState } from "./trigger-state";
 
@@ -23,10 +23,16 @@ export class FeelPlayer {
   pad: Outlet | null = null;
   /** A PS5 controller through its own way. It gets the motors only while `pad` is null. */
   ps5: (Outlet & { motors: boolean }) | null = null;
+  /** The trigger that fires; null: a button does, and no trigger does anything. */
+  fireSide: FireSide | null = "right";
   private readonly mixer = new Mixer();
   private readonly trigger = new TriggerState();
   private readonly buzz: Buzz = { strong: 0, weak: 0, ms: 0 };
   private lastShotAtMs = -Infinity;
+  private lastKillAtMs = -Infinity;
+  /** Worked out once for the gun that fired last. */
+  private shotGun: FeltGun | null = null;
+  private shotOf: ShotFeel | null = null;
 
   constructor(public settings: FeelSettings) {}
 
@@ -37,6 +43,7 @@ export class FeelPlayer {
 
   /** Numbers of the feel or of the gun were changed; `stop` does it too. */
   refresh(): void {
+    this.shotGun = null;
     this.trigger.refresh();
   }
 
@@ -46,7 +53,11 @@ export class FeelPlayer {
     this.lastShotAtMs = nowMs;
     if (!this.settings.felt.shots) return;
     const { shot } = FEEL;
-    const { strong, weak, ms, run, gapMs } = shotFeel(gun);
+    if (gun !== this.shotGun || !this.shotOf) {
+      this.shotGun = gun;
+      this.shotOf = shotFeel(gun);
+    }
+    const { strong, weak, ms, run, gapMs } = this.shotOf;
     const trigger = strong * shot.triggerShare;
     if (!run) {
       this.mixer.add(nowMs, ms, strong, weak, trigger);
@@ -73,13 +84,22 @@ export class FeelPlayer {
     if (this.settings.felt.hits) this.add(FEEL.hit, nowMs);
   }
 
-  /** `inShot`: how many this shot has killed before. */
-  kill(head: boolean, inShot: number, nowMs: number): void {
-    if (!this.settings.felt.kills || inShot >= FEEL.kills.most) return;
-    this.add(head ? FEEL.headKill : FEEL.kill, nowMs + inShot * FEEL.kills.apartMs);
+  /** Several at once are felt one after the other, and only so many, by the rule of their sound (`KillRun`). */
+  kill(head: boolean, nowMs: number): void {
+    const { apartMs, most } = FEEL.kills;
+    if (!this.settings.felt.kills) return;
+    const atMs = Math.max(nowMs, this.lastKillAtMs + apartMs);
+    if (atMs - nowMs > (most - 1) * apartMs) return;
+    this.lastKillAtMs = atMs;
+    this.add(head ? FEEL.headKill : FEEL.kill, atMs);
   }
 
-  /** A touch of a reload. `atMs` is when it is heard, which can lie a little ahead. */
+  /** The gun is put away: what a reload had still ahead does not come. */
+  dropAhead(nowMs: number): void {
+    this.mixer.dropAhead(nowMs);
+  }
+
+  /** A touch of a reload. `atMs` can lie a little ahead: some sounds start before it. */
   cue(cue: ReloadCue, gain: number, atMs: number): void {
     const touch = this.settings.felt.reload ? CUE_TOUCH[cue] : null;
     if (touch) this.add(FEEL.reload[touch], atMs, gain);
@@ -96,20 +116,23 @@ export class FeelPlayer {
 
   /** Once per live frame, last. `ready`: the gun in the hands could fire now. */
   step(nowMs: number, ready: boolean): void {
-    const { mixer, trigger, settings } = this;
+    const { mixer, trigger, settings, fireSide } = this;
     mixer.strength = settings.vibration;
     trigger.pushBack = settings.triggers;
     mixer.look(nowMs);
-    const right = trigger.look(nowMs, ready);
+    const fire = trigger.look(nowMs, ready);
+    if (!fireSide) mixer.trigger = 0;
     if (this.ps5) this.ps5.motors = !this.pad;
-    const ps5Took = this.ps5?.step(mixer, right, nowMs) ?? true;
-    const padTook = this.pad?.step(mixer, LOOSE, nowMs) ?? true;
+    const ps5Took = this.ps5?.step(mixer, fireSide ? fire : LOOSE, nowMs, fireSide ?? "right") ?? true;
+    const padTook = this.pad?.step(mixer, LOOSE, nowMs, fireSide ?? "right") ?? true;
     // The browser's way has the motors if there is one, and then the other one may take its time.
     if (this.pad ? padTook : ps5Took) mixer.sent(nowMs);
   }
 
   /** Everything still and loose, at once. The gun's pressure point comes back with the next `step`. */
   stop(): void {
+    this.lastShotAtMs = this.lastKillAtMs = -Infinity;
+    this.shotGun = null;
     this.mixer.clear();
     this.trigger.stop();
     this.pad?.stop();

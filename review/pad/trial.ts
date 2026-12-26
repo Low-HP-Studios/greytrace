@@ -2,7 +2,7 @@ import { PerspectiveCamera } from "three";
 import { sharedAudioManager as audio } from "../../src/game/Audio";
 import type { FeltMove, TriggerFeel } from "../../src/game/feel/feel-data";
 import { FeelPlayer } from "../../src/game/feel/feel-player";
-import { actuatorOf, connectPs5, getHid, type HidReport, isPs5Pad, PadOutlet, type Ps5Problem } from "../../src/game/feel/outlets";
+import { actuatorOf, connectPs5, type FireSide, getHid, type HidReport, isPs5Pad, PadOutlet, type Ps5Problem } from "../../src/game/feel/outlets";
 import type { Ps5Outlet } from "../../src/game/feel/ps5-outlet";
 import { gameNow } from "../../src/game/game-clock";
 import { WeaponSystem } from "../../src/game/Weapon";
@@ -160,7 +160,7 @@ export class Trial {
   }
 
   kill(head: boolean, count = 1): void {
-    for (let i = 0; i < count; i += 1) this.player.kill(head, i, gameNow());
+    for (let i = 0; i < count; i += 1) this.player.kill(head, gameNow());
     if (this.state.sound) audio.playKill(head);
   }
 
@@ -184,9 +184,9 @@ export class Trial {
   async connect(ask: boolean): Promise<void> {
     if (this.ps5 || this.state.ps5 === "asking" || !getHid()) return;
     if (ask) this.set({ ps5: "asking" });
-    const { outlet, problem } = await connectPs5(ask, () => {
+    const { outlet, problem } = await connectPs5(ask, (why) => {
       this.ps5 = null;
-      this.set({ ps5: "lost" });
+      this.set({ ps5: why });
     });
     if (!outlet) {
       // Without a question "none" only says that nothing was allowed before.
@@ -327,8 +327,8 @@ export class Trial {
     }
     const reloading = weapon.getReloadState(nowMs);
     const touches = this.reload.update(reloading.active ? reloading : null, weapon.getCompletedReloadSerial(), nowMs).cues;
-    for (const { cue, gain, rate } of touches) {
-      player.cue(cue, gain, nowMs);
+    for (const { cue, gain, rate, leadMs } of touches) {
+      player.cue(cue, gain, nowMs + leadMs);
       if (state.sound) audio.playReloadCue(state.gun, cue, gain, rate);
     }
     const { blocked, reason } = weapon.getFireState(nowMs);
@@ -350,10 +350,10 @@ export class Trial {
   /** The real one, with the push held by hand in place of the gun's. */
   private readonly ps5Outlet = {
     motors: true,
-    step: (level: Parameters<Ps5Outlet["step"]>[0], right: TriggerFeel) => {
+    step: (level: Parameters<Ps5Outlet["step"]>[0], right: TriggerFeel, nowMs: number, side: FireSide) => {
       if (!this.ps5) return true;
       this.ps5.motors = this.ps5Outlet.motors;
-      return this.ps5.step(level, this.state.held ?? right);
+      return this.ps5.step(level, this.state.held ?? right, nowMs, side);
     },
     stop: () => this.ps5?.stop(),
   };
