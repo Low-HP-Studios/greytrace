@@ -75,9 +75,14 @@ describe("room for the elbows at the ribs", () => {
   test("it goes softly there and back, and a still step moves nothing", () => {
     const room = new RibRoom(trunk());
     let last = elbow(hand, DOWN);
+    let step = 0;
     const each = (pole) => {
       const at = elbow(hand, pole);
-      assert.ok(at.distanceTo(last) < 0.045, `${at.distanceTo(last)}`);
+      const now = at.distanceTo(last);
+      assert.ok(now < 0.03, `${now}`);
+      // No jump off the mark in the first frame of a reload either.
+      assert.ok(Math.abs(now - step) < 0.008, `${step} to ${now}`);
+      step = now;
       last = at;
     };
     settle(room, hand, true, 1, 60, each);
@@ -85,6 +90,7 @@ describe("room for the elbows at the ribs", () => {
     room.apply(arm(), hand, STILL, CHEST, STILL, true, 0, last.copy(DOWN));
     assert.ok(elbow(hand, last).distanceTo(there) < 1e-6);
     last = there;
+    step = 0;
     settle(room, hand, false, 1, 60, each);
     assert.ok(last.distanceTo(elbow(hand, DOWN)) < 1e-3);
   });

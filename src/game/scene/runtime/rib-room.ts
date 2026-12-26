@@ -32,6 +32,8 @@ const FURTHEST = 2.4;
 const STEPS = 32;
 /** It gets there with about this lag (seconds). */
 const TURN_SECONDS = 0.055;
+/** ... and starts and ends this gently: with the hands still on the gun the elbow would jump aside (seconds). */
+const COMES_IN = 0.24;
 
 /**
  * Seen from outside, the hands of a reload come so close to the chest that an elbow
@@ -46,6 +48,8 @@ export class RibRoom {
   /** The turn of each elbow as it is now and how fast it changes: right, left. */
   private readonly turn = new Float32Array(2);
   private readonly speed = new Float32Array(2);
+  /** How much of the turn is asked for, 0 to 1. */
+  private readonly share = new Float32Array(2);
   private readonly inverse = new THREE.Quaternion();
   private readonly shoulder = new THREE.Vector3();
   private readonly toHand = new THREE.Vector3();
@@ -64,6 +68,7 @@ export class RibRoom {
   reset(): void {
     this.turn.fill(0);
     this.speed.fill(0);
+    this.share.fill(0);
   }
 
   /**
@@ -72,7 +77,9 @@ export class RibRoom {
    */
   apply(chain: ArmChain, wrist: THREE.Vector3, hand: THREE.Quaternion, chest: THREE.Matrix4, chestQuat: THREE.Quaternion, wanted: boolean, dt: number, pole: THREE.Vector3): void {
     const i = chain.side === "Right" ? 0 : 1;
-    if (!wanted && Math.abs(this.turn[i]) < 1e-3) {
+    this.share[i] = THREE.MathUtils.clamp(this.share[i] + (wanted ? dt : -dt) / COMES_IN, 0, 1);
+    const share = THREE.MathUtils.smoothstep(this.share[i], 0, 1);
+    if (!wanted && share === 0 && Math.abs(this.turn[i]) < 1e-3) {
       this.turn[i] = this.speed[i] = 0;
       return;
     }
@@ -104,7 +111,7 @@ export class RibRoom {
     down.normalize();
     out.crossVectors(toHand, down);
 
-    const want = wanted ? this.look(far) : 0;
+    const want = share > 0 ? share * this.look(far) : 0;
     this.turn[i] = smoothDamp(this.turn[i], want, this.speed, i, TURN_SECONDS, dt);
     const turn = this.turn[i];
     pole.copy(down).multiplyScalar(Math.cos(turn)).addScaledVector(out, Math.sin(turn)).applyQuaternion(chestQuat);
