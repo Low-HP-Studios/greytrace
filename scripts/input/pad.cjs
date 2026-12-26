@@ -11,6 +11,7 @@
  *   alone    from the first page into play and through every move and button, controller only
  *   held     a held trigger through pause, rack, unplugging, lost focus, a hidden page and Go fires nothing
  *   run      a challenge to its card with the controller; then one with a mouse beside it: not saved
+ *   touch    what a layer for fingers can ask of the game, by calls
  *   rest     a controller that lies there and drifts beside a mouse player
  *
  * Options:
@@ -18,7 +19,7 @@
  *   --out PATH     folder for pictures
  *   --chrome PATH  Chrome's program file (or CHROME_PATH)
  *
- * `inPage`, `start` and `scenes` can be used by other scripts.
+ * `inPage`, `start`, `aimAt` and `scenes` can be used by other scripts.
  */
 const path = require("node:path");
 
@@ -323,9 +324,10 @@ const scenes = {
       return false;
     };
     const shootStanding = async () => {
-      const id = await page.evaluate(() => Object.entries(window.__behaviour.sample().values.targets.all)
-        .find(([name, [hp, gone]]) => /^t\d/.test(name) && hp > 0 && !gone)?.[0]);
+      const id = await page.evaluate(() => Object.entries(window.__behaviour.sample().values.dummies)
+        .find(([, dummy]) => dummy?.visible)?.[0]);
       if (id && await aimAt(game, id, 3000)) await pad.tap("r2", 60);
+      await wait(150);
     };
     try {
       await game.play();
@@ -341,7 +343,7 @@ const scenes = {
         check("a trigger held through Go fires nothing, the sight stays up", go.ammo[0] === ammo[0] && go.aim.ads === true, `${ammo[0]} to ${go.ammo[0]}`);
         await pad.set("r2", 0);
         await wait(100);
-        for (let i = 0; i < 6; i += 1) await shootStanding();
+        for (let i = 0; i < 12; i += 1) await shootStanding();
         if (beside) {
           // The mouse is not captured, so it cannot turn; its share is put in by hand, as a second device's would.
           await page.evaluate(async () => {
@@ -354,6 +356,7 @@ const scenes = {
         await pad.set("r2");
         await wait(900);
         const { result } = await run();
+        check("targets fell", result.kills > 0, `${result.kills} kills, score ${result.score}`);
         if (shoot && !beside) await shoot(game, "run-card");
         const board = (await store("greytrace.career.controller.v1"))?.runs?.["first-shot"];
         if (beside) {
@@ -366,6 +369,57 @@ const scenes = {
         await pad.rest();
         await wait(200);
       }
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async touch(options, check) {
+    const game = await start({ ...options, query: "behaviour&movedebug&phone&touch", width: 1180, height: 820 });
+    const { state, wait, until, page } = game;
+    const inHands = (body) => page.evaluate(async (source) => {
+      const address = performance.getEntriesByType("resource").map(({ name }) => name).find((name) => /input\/hands\.ts/.test(name));
+      const { hands } = await import(address);
+      new Function("hands", source)(hands);
+    }, body);
+    try {
+      const tap = async (selector) => {
+        const { x, y } = await page.evaluate((name) => {
+          const box = document.querySelector(name).getBoundingClientRect();
+          return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        }, selector);
+        await page.touchscreen.tap(x, y);
+      };
+      await tap(".gt-play");
+      await until(() => document.querySelector(".app-shell.playing.phase-playing"));
+      await wait(1500);
+      const at = await state();
+      check("a finger on Play starts it", at.playing && at.device === "touch");
+      await inHands("hands.stick(0, 1, 1, false)");
+      await wait(700);
+      const jog = await state();
+      check("a thumb walks", jog.speed > 5.4, `${jog.speed.toFixed(2)} m/s`);
+      await inHands("hands.stick(0, 0, 0, false); hands.drag(0.2, 0.05)");
+      await wait(400);
+      const turned = await state();
+      check("a drag turns once, by its own way", Math.abs(turned.aim.yaw - at.aim.yaw - 0.2) < 1e-3 && Math.abs(turned.aim.pitch - at.aim.pitch - 0.05) < 1e-3,
+        `${(turned.aim.yaw - at.aim.yaw).toFixed(4)} and ${(turned.aim.pitch - at.aim.pitch).toFixed(4)}`);
+      await inHands('hands.press("touch", "aim", 0); hands.tilt(0.3, 0)');
+      await wait(500);
+      const aiming = await state();
+      check("aim raises the sight and the tilt turns", aiming.aim.ads && aiming.aim.yaw > turned.aim.yaw + 0.02, `${(aiming.aim.yaw - turned.aim.yaw).toFixed(3)}`);
+      await inHands('hands.tilt(0, 0); hands.press("touch", "fire", 0)');
+      await wait(200);
+      check("a finger fires", (await state()).ammo[0] < at.ammo[0]);
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await wait(200);
+      const hidden = await state();
+      check("a hidden page pauses and lets go", hidden.session.pauseMenuOpen && !(await page.evaluate(() => window.__behaviour.sample().values.player.weapon.triggerHeld)));
+      check("the mouse was never asked for", hidden.mouseAsked === 0, `${hidden.mouseAsked}`);
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();
@@ -434,7 +488,7 @@ async function main() {
   if (failed > 0) process.exitCode = 1;
 }
 
-module.exports = { inPage, start, scenes };
+module.exports = { inPage, start, aimAt, scenes };
 if (require.main === module) {
   main().catch((error) => {
     console.error(error);
