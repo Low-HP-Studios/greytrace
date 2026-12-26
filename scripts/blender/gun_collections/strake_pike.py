@@ -84,7 +84,7 @@ def build():
     two(B, liner(low([-5, *U[1:], *F, 484]), rake=(0.3, tip), out=0.9, back=2.2, grow=(0, 5)), True)
     for u in (190, 203):
         two(B, rivet(x2(u) - 1.6, u, foot2(u) + 3.0))
-    line = [(u, x2(u) - 1.2, top2(u) + 0.4) for u in (14, *U[1:], *F, 484)]
+    line = [(u, max(x2(u) - 1.2, 17.3) if u < 207 else x2(u) - 1.2, top2(u) + 0.4) for u in (14, *U[1:], 206, *F, 484)]      # its glow stays outside the round receiver
     s = channel(line)
     g.add(L, s, boolean(s.mirror_x(), port))
     s = backlight([(29, 16.3, 5.0), (170, 16.3, 5.0)], low=4.5, high=6.5)      # behind the left one: seen only when it is open
