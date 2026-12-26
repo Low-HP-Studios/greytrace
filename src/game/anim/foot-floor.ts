@@ -11,6 +11,8 @@ import { kneeBend, type Leg, thighLead } from "./human-body";
 const STRAIGHT_KNEE = 0.06;
 /** A foot put lower stretches its leg to this share of its length at most: a locked knee snaps. */
 const LONGEST_DOWN = 0.985;
+/** On tiptoe the line from the ankle to the toe joint is at most this steep (sine). */
+const STEEPEST_FOOT = 0.92;
 
 const _hip = new THREE.Vector3();
 const _knee = new THREE.Vector3();
@@ -80,6 +82,25 @@ export function raiseFoot(leg: Leg, by: number): void {
   foot.bone.parent!.matrixWorld.decompose(_point, _parent, _scale);
   foot.bone.quaternion.copy(_parent.invert()).multiply(_foot);
   foot.bone.updateWorldMatrix(false, true);
+}
+
+/** Puts the toe joint `by` metres lower with the foot's own turn: on tiptoe, the toes as flat as they were. */
+export function pointFoot(leg: Leg, by: number): void {
+  if (by < 1e-3) return;
+  const { foot, toe } = leg;
+  toe.bone.matrixWorld.decompose(_to, _sole, _scale);
+  _ankle.setFromMatrixPosition(foot.bone.matrixWorld);
+  _was.copy(_to).sub(_ankle);
+  const length = _was.length();
+  const flat = Math.hypot(_was.x, _was.z);
+  if (flat < 1e-3) return;
+  const down = Math.max(-length * STEEPEST_FOOT, Math.min(_was.y, _was.y - by));
+  const share = Math.sqrt(length * length - down * down) / flat;
+  _now.set(_was.x * share, down, _was.z * share).normalize();
+  turnBone(foot.bone, _was.normalize(), _now);
+  foot.bone.matrixWorld.decompose(_point, _parent, _scale);
+  toe.bone.quaternion.copy(_parent.invert()).multiply(_sole);
+  toe.bone.updateWorldMatrix(false, true);
 }
 
 /** Turns a bone in the world by what takes `from` to `to` (both of length 1). Its parent's matrix is up to date. */

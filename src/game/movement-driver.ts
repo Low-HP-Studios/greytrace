@@ -45,7 +45,7 @@ export class MovementDriver {
   };
   /** How much of a shot's kick his way over the ground takes away. */
   readonly recoil = new MovingRecoil();
-  /** How high he stands for the view from outside. */
+  /** How high he stands for the view, his own and from outside. */
   readonly footing = new Footing();
   /** The player fell out of the map in the last frame. */
   fellOut = false;

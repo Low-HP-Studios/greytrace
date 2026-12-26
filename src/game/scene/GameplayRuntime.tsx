@@ -2165,12 +2165,14 @@ export const GameplayRuntime = forwardRef<
     }
 
     const playerChar = playerCharacterRef.current;
+    // How far the body is over the feet on stairs, before it is hung from the eye.
+    const bodyRise = motionPosing ? playerMotion.bodyRise : mover.footing.body * (1 - viewLerp);
     if (playerChar) {
       playerChar.position.set(
         playerPosition.x,
         playerPosition.y -
           SLIDE_CHARACTER_DROP * proceduralSlideBlend +
-          (motionPosing ? playerMotion.bodyRise : mover.footing.body * (1 - viewLerp)),
+          bodyRise,
         playerPosition.z,
       );
       playerChar.rotation.y = controller.getBodyYaw() + CHARACTER_YAW_OFFSET;
@@ -2330,14 +2332,15 @@ export const GameplayRuntime = forwardRef<
     // camera (runtime/fp-body.ts); otherwise the hand-held weapon sinks out of
     // view whenever the torso leans.
     const fpBody = fpBodyRef.current;
+    const underEye = !weaponHandAttach ? 0 : motionPosing ? playerMotion.bodyUnderEye(controller.getAdsLerp()) : firstPersonBodyMaskBlend;
     if (fpBody && playerChar) {
       placeFirstPersonBody(
         fpBody,
         playerChar,
         playerMotion.ownEye(camera, firstPerson),
         controller.getPitch(),
-        !weaponHandAttach ? 0 : motionPosing ? playerMotion.bodyUnderEye(controller.getAdsLerp()) : firstPersonBodyMaskBlend,
-        mover.view.eyeSoft,
+        underEye,
+        mover.footing.eye - bodyRise,
         !motionPosing,
       );
       updateFirstPersonHeadPivot(fpBody);
@@ -2346,7 +2349,7 @@ export const GameplayRuntime = forwardRef<
       setBackRoom(backWeaponAttachRef.current, Math.max(weaponAttachFrame?.backRoom ?? 0, fpBody?.suit.backRoom ?? 0));
     }
     playerMotion.keepFeetUp();
-    playerMotion.stepFeet(mover.sim.world, clampedDelta);
+    playerMotion.stepFeet(mover.sim.world, bodyRise + (mover.footing.eye - bodyRise) * underEye, clampedDelta);
 
     const switchState = weapon.getSwitchState(nowMs);
     // A pump still sounding stops as its gun leaves the hands.

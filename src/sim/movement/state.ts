@@ -237,8 +237,6 @@ export type MoveState = {
   };
 
   padAt: number;
-  /** The eye's feet over the real ones after a step (minus after a step up). */
-  soft: number;
   fellOut: boolean;
   events: EventList;
 };
@@ -263,7 +261,7 @@ export function createState(): MoveState {
       box: -1, at: NEVER, riseS: 0, y0: 0, vy0: 0, top: 0, dx: 0, dz: -1, v: 0, riseV: 0, exitV: 0,
       onto: false, low: false, gone: 0, toEdge: 0, far: 0, pressAt: NEVER, handX: 0, handZ: 0, handY: 0, nx: 0, nz: 0,
     },
-    padAt: NEVER, soft: 0, fellOut: false,
+    padAt: NEVER, fellOut: false,
     events: { items: Array.from({ length: EVENTS_KEPT }, createEvent), count: 0 },
   };
 }
@@ -301,7 +299,6 @@ export function placeState(state: MoveState, x: number, y: number, z: number, ke
   state.usedCount = 0;
   state.ignoreUntil = NEVER;
   state.over.box = -1;
-  state.soft = 0;
   state.fellOut = false;
 }
 
