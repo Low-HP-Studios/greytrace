@@ -1,6 +1,6 @@
 import type { RandomSource } from "../contracts";
 import type { MoveWorld } from "../movement/world";
-import { buildNavGrid, distancesTo, glideHeight, headingFor, type Heading, isStraight, type NavField, type NavGrid, NAV_STEP, nodeIn, nodeNear } from "./nav-grid";
+import { buildNavGrid, distancesTo, glideHeight, headingFor, type Heading, isStraight, NAV_CELL, type NavField, type NavGrid, NAV_STEP, nodeIn, nodeNear } from "./nav-grid";
 
 /**
  * Bots that walk a whole map: from one named place to another down the fields of
@@ -70,7 +70,8 @@ export type WalkMind = {
   /** The side it goes round the player on (0: he is not in its way), and how long it keeps to it. */
   round: number;
   roundS: number;
-  /** How long it has got nowhere. */
+  /** The nearest it has been to its goal, metres on foot, and how long it has got no nearer. */
+  left: number;
   held: number;
 };
 
@@ -123,16 +124,19 @@ const PLAYER_AHEAD_M = 6;
 const KEEP_SIDE_S = 0.4;
 /** A body is this high: over a head and under a floor there is nobody in the way. */
 const BODY_HEIGHT = 1.8;
-/** Held up for this long it goes somewhere else. */
+/** Not a cell nearer to its goal for this long, also one that steps to and fro: it goes somewhere else. */
 const GIVE_UP_S = 1.2;
 const MAX_STEP_S = 1 / 30;
+/** Along a wall it goes from this speed on, m/s: less than what one short frame adds. */
+const SLIDE_MIN = 0.02;
 
 const between = (random: RandomSource, from: number, to: number) => from + random() * (to - from);
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const yawTo = (dx: number, dz: number) => Math.atan2(-dx, -dz);
 
 export const createWalkMind = (): WalkMind => ({
-  goal: 0, wait: 0, lookYaw: 0, look: 0, toX: 0, toZ: 0, plan: 0, sees: false, ask: 0, react: -1, dodges: 0, dodge: 0, side: 1, round: 0, roundS: 0, held: 0,
+  goal: 0, wait: 0, lookYaw: 0, look: 0, toX: 0, toZ: 0, plan: 0, sees: false, ask: 0, react: -1, dodges: 0, dodge: 0, side: 1, round: 0, roundS: 0,
+  left: Infinity, held: 0,
 });
 
 /** Whether nothing stands between two points. */
@@ -180,6 +184,7 @@ function chooseGoal(arena: WalkArena, walker: Walker, crowd: readonly Walker[], 
   }
   mind.goal = goal;
   mind.plan = 0;
+  mind.left = Infinity;
   mind.held = 0;
 }
 
@@ -455,6 +460,10 @@ function stepOnce(
       } else {
         mind.toX = heading.x;
         mind.toZ = heading.z;
+        if (heading.left < mind.left - NAV_CELL / 2) {
+          mind.left = heading.left;
+          mind.held = 0;
+        }
       }
     }
     if (mind.wait <= 0) {
@@ -482,12 +491,12 @@ function stepOnce(
   const wasX = walker.x;
   const wasZ = walker.z;
   const { vx, vz } = walker;
-  const pace = Math.hypot(vx, vz);
-  // Straight on; else along the wall; else to the middle of its own cell, where every way is open.
+  // Straight on; else along the wall with the speed it has that way, not a share of it, which would
+  // be lost again in every frame; else to the middle of its own cell, where every way is open.
   if (
     !tryStep(arena, walker, player, wasX + vx * dt, wasZ + vz * dt) &&
-    !(Math.abs(vx) > 0.3 && tryStep(arena, walker, player, wasX + Math.sign(vx) * pace * 0.7 * dt, wasZ)) &&
-    !(Math.abs(vz) > 0.3 && tryStep(arena, walker, player, wasX, wasZ + Math.sign(vz) * pace * 0.7 * dt))
+    !(Math.abs(vx) > SLIDE_MIN && tryStep(arena, walker, player, wasX + vx * dt, wasZ)) &&
+    !(Math.abs(vz) > SLIDE_MIN && tryStep(arena, walker, player, wasX, wasZ + vz * dt))
   ) {
     const node = nodeNear(nav, wasX, walker.y, wasZ);
     const share = Math.min(1, dt * 6);
@@ -504,7 +513,7 @@ function stepOnce(
   walker.vx = (walker.x - wasX) / dt;
   walker.vz = (walker.z - wasZ) / dt;
   walker.speed = Math.hypot(walker.vx, walker.vz);
-  mind.held = walker.faceMove && mind.wait <= 0 && walker.speed < 1 ? mind.held + dt : 0;
+  mind.held = walker.faceMove && mind.wait <= 0 ? mind.held + dt : 0;
   if (mind.held > GIVE_UP_S) chooseGoal(arena, walker, crowd, random);
 
   const yaw = walker.faceMove && walker.speed > 1

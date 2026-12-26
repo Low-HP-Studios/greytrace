@@ -83,6 +83,47 @@ for (const [level, fps] of [["easy", 144], ["normal", 60], ["hard", 30]]) {
   });
 }
 
+// A fast screen draws many small steps: a bot that a corner stops must not rock there, at any speed or level.
+for (const level of ["easy", "normal", "hard"]) {
+  test(`nobody rocks on one spot at 144, 200 or 240 frames a second, ${level}`, () => {
+    for (const fps of [144, 200, 240]) {
+      for (const seed of [3, 8, 21]) {
+        const random = createRandom(seed);
+        const crowd = makeCrowd(8, random);
+        const from = crowd.map(({ x, z }) => ({ x, z, since: 0 }));
+        for (let frame = 0; frame < 300 * fps; frame += 1) {
+          crowd.forEach((walker, i) => {
+            stepWalker(arena, walker, 1 / fps, playerAt(-38, 0, 0), WALK_TUNING[level], crowd, random);
+            if (walker.mind.wait > 0 || Math.hypot(walker.x - from[i].x, walker.z - from[i].z) > 1) from[i] = { x: walker.x, z: walker.z, since: frame };
+            assert.ok(frame - from[i].since < 3 * fps, `seed ${seed}, ${fps}: bot ${i} is held at ${walker.x.toFixed(2)}, ${walker.y.toFixed(2)}, ${walker.z.toFixed(2)}`);
+          });
+        }
+      }
+    }
+  });
+}
+
+test("a way that counts as straight touches no closed cell, not even at a corner", () => {
+  const random = createRandom(4);
+  let straight = 0;
+  for (let i = 0; i < 20000; i += 1) {
+    const node = Math.floor(random() * nav.count);
+    const x = nav.x[node] + (random() - 0.5) * 0.49;
+    const z = nav.z[node] + (random() - 0.5) * 0.49;
+    const toX = x + (random() - 0.5) * 12;
+    const toZ = z + (random() - 0.5) * 12;
+    if (!isStraight(nav, x, nav.y[node], z, toX, toZ)) continue;
+    straight += 1;
+    let height = nav.y[node];
+    for (let step = 1; step <= 3000; step += 1) {
+      const at = nodeIn(nav, x + ((toX - x) * step) / 3000, height, z + ((toZ - z) * step) / 3000, 0.32);
+      assert.ok(at >= 0, `${x}, ${z} to ${toX}, ${toZ}`);
+      height = nav.y[at];
+    }
+  }
+  assert.ok(straight > 2000, `${straight}`);
+});
+
 test("the same random numbers give the same walk", () => {
   const run = () => {
     const random = createRandom(5);
@@ -147,6 +188,22 @@ for (const [where, ...at] of [
     }
   });
 }
+
+test("a player who steps from side to side in the tunnel does not hold a bot beside him", () => {
+  for (const level of ["normal", "hard"]) {
+    const from = [];
+    let longest = 0;
+    walkPast(playerAt(0, 0, 0), 900, (player, crowd, frame) => {
+      player.x = 0.72 * Math.sin(frame / 15);
+      player.vx = 2.88 * Math.cos(frame / 15);
+      crowd.forEach(({ x, z, mind }, i) => {
+        if (!from[i] || mind.wait > 0 || Math.hypot(x - from[i].x, z - from[i].z) > 1.5) from[i] = { x, z, since: frame };
+        longest = Math.max(longest, (frame - from[i].since) / 60);
+      });
+    }, level);
+    assert.ok(longest < 5, `${level}: ${longest} s`);
+  }
+});
 
 test("bots make way for a player who runs at them", () => {
   const PACE = 8.6;
