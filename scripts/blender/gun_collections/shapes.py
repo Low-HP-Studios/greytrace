@@ -6,7 +6,7 @@ Authoring space as in make_review_guns.py: millimetres, x sideways (+x is the gu
 import make_review_guns as rg
 from make_review_guns import MI, ROLES, Gun, P, Solid, boolean, rect  # noqa: F401
 
-NEW_ROLES = ["plank", "plank_low", "plank_edge", "gunmetal", "liner", "core", "deck", "light", "glow"]
+NEW_ROLES = ["plank", "plank_low", "plank_edge", "gunmetal", "liner", "core", "deck", "light", "glow", "plank_dull"]
 for role in NEW_ROLES:
     if role not in MI:
         ROLES.append(role)

@@ -16,6 +16,7 @@ def colours():
     hull = metal("#206c71", rough=0.33, wear="#7fa39c", wear_amt=0.14, metallic=0.72, bevel=0.5, grain=0.004)
     edge = metal("#d3d8d4", rough=0.26, wear="#f2f5f2", wear_amt=0.2, metallic=1.0, bevel=0.25, grain=0.0)
     low = metal("#0f3b40", rough=0.46, wear="#5f827f", wear_amt=0.1, metallic=0.6, bevel=0.5, grain=0.004)
+    dull = metal("#154a4f", rough=0.8, wear="#4f7774", wear_amt=0.08, metallic=0.35, bevel=0.5, grain=0.004)   # for a plate beside a sight: from behind the others shine
     steel = metal("#30353a", rough=0.46, wear="#7e858a", wear_amt=0.45)
     gunmetal = metal("#737c82", rough=0.36, wear="#b4bbbe", wear_amt=0.1, metallic=0.9, bevel=0.5, grain=0.003)
     core = metal("#101214", rough=0.62, wear="#33383c", wear_amt=0.25, metallic=0.5)
@@ -27,7 +28,7 @@ def colours():
         roles[role] = soft
     for role in ("grip", "frame", "mag", "mag_base"):
         roles[role] = bone
-    roles.update(accent=edge, upper=gunmetal, lower=gunmetal, slide=gunmetal, gunmetal=gunmetal, plank=hull, plank_low=low, plank_edge=edge, core=core, liner=metal("#3b4145", rough=0.38, wear="#8a9297", wear_amt=0.35, bevel=0.4),
+    roles.update(accent=edge, upper=gunmetal, lower=gunmetal, slide=gunmetal, gunmetal=gunmetal, plank=hull, plank_low=low, plank_dull=dull, plank_edge=edge, core=core, liner=metal("#3b4145", rough=0.38, wear="#8a9297", wear_amt=0.35, bevel=0.4),
                  barrel=metal("#1b1d20", rough=0.42, wear="#777d82", wear_amt=0.4), muzzle=steel, small=metal("#24282b", rough=0.4),
                  grip_tex=with_(soft, pattern="stipple", pitch=1.7, depth=0.45, wear_amt=0.2),
                  light=poly(LIGHT, rough=0.4, wear_amt=0, grain=0), glow=poly(LIGHT, rough=0.4, wear_amt=0, grain=0))
