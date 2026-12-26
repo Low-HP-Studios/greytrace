@@ -96,7 +96,8 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
 
   const animator = new GunPartAnimator();
   const frame = createReloadFrame();
-  const opens = OPENS.includes(id);
+  // So is a gun whose plates go with its top cover: its bolt alone would not show them.
+  const opens = OPENS.includes(id) || collection?.plates.some(({ follows }) => follows?.part === "part_cover") === true;
   const plan = getPlan(id, opens ? "inspect" : "action", { ms: WORK_RELOAD_MS, rounds: opens ? 6 : 1, open: false });
   const workMs = Math.max(WORK_LEAST_MS, plan.ms * WORK_SLOWER);
   /** null: at rest; NaN: from the next frame on. */
@@ -147,6 +148,7 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
       frame.active = true;
       frame.weaponId = id;
       animator.update(parts, now, [], false, frame);
+      lookMotion?.followParts();
     },
   };
 
@@ -189,7 +191,7 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
       rest();
       workFrom = NaN;
       demoing = lookMotion !== null;
-      // The cylinder swings out on the left.
+      // The cylinder swings out on the left, and there the belt lies.
       if (opens) view.look("left");
     },
     layDown: () => {

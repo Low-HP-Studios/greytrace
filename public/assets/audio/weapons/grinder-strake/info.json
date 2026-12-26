@@ -1,0 +1,50 @@
+{
+  "name": "Strake",
+  "description": "Made from the gun's own shots and tones of our own (scripts/audio/make_collection_sounds.py).",
+  "sources": [
+    "Freesound 165809 by sidohzen (CC0)",
+    "Freesound 417688 by SuperPhat (CC0)",
+    "Freesound 486053 by craigsmith (CC0)",
+    "Freesound 541164 by Resaural (CC0)",
+    "Freesound 734096 by modusmogulus (CC0)",
+    "Freesound 881369 by serøutōnin--deprivəd (CC0)"
+  ],
+  "extras": {
+    "casings": [
+      "../grinder/casing_1.wav",
+      "../grinder/casing_2.wav",
+      "../grinder/casing_3.wav",
+      "../grinder/casing_4.wav",
+      "../grinder/casing_5.wav",
+      "../grinder/casing_6.wav"
+    ],
+    "casingCascade": "../grinder/casing_cascade.wav",
+    "casingDelayMs": [
+      380,
+      520
+    ],
+    "hissShort": "../grinder/hiss_short.wav",
+    "hissLong": "../grinder/hiss_long.wav",
+    "hissMinShots": 15,
+    "hissLongShots": 40,
+    "links": [
+      "../grinder/link_1.wav",
+      "../grinder/link_2.wav",
+      "../grinder/link_3.wav",
+      "../grinder/link_4.wav"
+    ],
+    "sources": [
+      "Freesound 210102 by GrayJoy (CC0)",
+      "Freesound 318964 by GryffDavid (CC0)",
+      "Freesound 337236 by Anthousai (CC0)",
+      "Freesound 398077 by SukritSen (CC0)",
+      "Freesound 457294 by brunoboselli (CC0)",
+      "Freesound 490309 by Nox_Sound (CC0)",
+      "Freesound 581083 by magnuswaker (CC0)",
+      "Freesound 675575 by craigsmith (CC0)",
+      "Freesound 834236 by barryshamir (CC0)",
+      "Freesound 862443 by bassimat (CC0)",
+      "Freesound 881369 by serøutōnin--deprivəd (CC0)"
+    ]
+  }
+}

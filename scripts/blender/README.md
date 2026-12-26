@@ -511,26 +511,118 @@ blender --background --python scripts/blender/make_review_guns.py -- --final
 ### Collections
 
 A gun of our own collection (`src/game/weapons/collections/`) is the normal gun with another outside. Its script runs the
-normal builder, changes or drops single pieces of it and adds its own (`gun_collections/strake.py`, one function per gun;
-`gun_collections/shapes.py` has the plates, liners and lit lines).
+normal builder, changes or drops single pieces of it and adds its own. `gun_collections/shapes.py` has the plates, liners
+and lit lines, `gun_collections/strake.py` the colours and `pair` (a piece and its mirror), and every gun has a file.
+It is only a look: gun numbers, times, holds, sockets, the origins of parts and the sights stay those of the normal gun.
+
+**The files of one gun.** All are found by their names. No list names the guns, so several can be made side by side.
+
+| What | File |
+|---|---|
+| shape and check limits | `scripts/blender/gun_collections/strake_<gun>.py`: `LIMITS`, `FREE` (if needed), `build()` |
+| model | `public/assets/weapons/strake/gt_wpn_<gun>_strake.glb` |
+| sound numbers | `scripts/audio/collection_sounds/strake_<gun>.py`: `SPEC` |
+| sounds | `public/assets/audio/weapons/<gun>-strake/` |
+| look in the game | `src/game/weapons/collections/<gun>-strake.ts`: `look`. The tile in the menus appears with this file |
+| rack picture | `public/assets/weapons/pictures/<gun>.strake.webp` |
+| HUD mark | `public/assets/weapons/marks/<gun>-strake.png` and `.json` |
+
+**Steps.** `<blender>` is `blender --background --factory-startup --python`; times are for one gun on the owner's PC.
 
 ```bash
-blender --background --python scripts/blender/make_collection_guns.py -- --gun forge     # bake; --fast for a quick look
-blender --background --python scripts/blender/check_collection.py -- --gun forge          # then always this
+<blender> scripts/blender/make_collection_guns.py -- --pieces --gun arc       # 1 s: every piece of the normal gun with its box, sockets, origins
+<blender> scripts/blender/make_collection_guns.py -- --fast --gun arc         # 4 s: a rough bake, after every change of the shape
+node <repo>/scripts/weapons/make-pictures.cjs --views <folder> --gun arc      # 2 s: beside the normal gun from six sides; needs no look yet
+<blender> scripts/blender/check_collection.py -- --gun arc                    # 13 s: places, limits, free boxes, holds of both bodies
+<blender> scripts/blender/make_collection_guns.py -- --gun arc                # 20 s: the full bake, once the shape is finished; then the check again
+python scripts/audio/make_collection_sounds.py --gun arc --listen <folder>    # 3 s: needs numpy, scipy, soundfile
+# now write src/game/weapons/collections/arc-strake.ts, last of all
+node scripts/weapons/make-marks.mjs --gun arc
+node <repo>/scripts/weapons/make-pictures.cjs --gun arc                       # 2 s
+pnpm typecheck && pnpm test collections && pnpm test gun-marks
 ```
 
-- Writes `public/assets/weapons/<collection>/gt_wpn_<gun>_<collection>.glb`, textures of 1024 px, about 1.1 to 1.5 MB.
-- The check compares it with the normal gun: every node at the same place, how far each stretch may stand out (`LIMITS`),
-  what must stay free for moving parts (`FREE`), and `make_grips.py --keep --look <collection>`, which has to keep the
-  approved holds of both bodies. If it complains, change the plates, never the hold, a socket or a part.
-- Nothing new stands above the rail or in front of the sights, and a pistol's slide grows by 1.1 mm a side at most.
-- Nodes the game knows: `skin_plate_<n>l` and `r` open in a reload (origin on the gun's middle plane, at the rear end),
-  `skin_light` and `skin_light_slide` are the lit line, `skin_light_in` the light behind the plates. A light has its own
-  small emissive material; the first texture number is 1 on the line and 0 where its glow ends, the second tells the inner
-  light from the line.
-- Make shapes inside `change` or after `normal_gun`: before the gun is begun its origin is not set, and they land somewhere
-  else. Cut only closed bodies with `boolean`: an open one leaves the cutter standing.
-- Afterwards run `scripts/weapons/make-pictures.cjs`, and for the sounds `scripts/audio/make_collection_sounds.py`.
+`make-pictures.cjs` runs in a folder that has `puppeteer-core`. After that look at the gun in the game: hip, sights up,
+a reload with and without rounds left, a cut reload, an inspect, both bodies, and from behind the shoulder.
+Once all guns are together, run `make-pictures.cjs` without `--gun`: only that writes `gun-pictures.json`, and
+until then the dev server says that pictures are out of date. Lanes that work side by side do not commit that file.
+
+**Shape**
+- Numbers are millimetres: `x` to the left, `u` along the barrel, `v` up, in the space of the normal gun's builder. `--pieces`
+  prints them, with the `origin` that `LIMITS` needs. The limits themselves are in mm of the GLB: `u` there counts from the grip.
+- `build()` calls `normal_gun(gun, change)`; `change(part, role, box, piece)` gives back the piece, another one, or None.
+  Make shapes inside `change` or after `normal_gun`: before the gun is begun its origin is not set, and they land somewhere else.
+- Two faces in one place flicker: cut a pocket or leave a gap, do not lay a dark face into a light one. `check_collection.py` finds
+  such faces where they are seen and differ in color, and any plate that rises over the gun on its way open: over the irons it
+  would stand in the picture. It reads that way from the look file, so run it again after that file is written.
+- On a curved face a line between two colors comes out frayed. Make every color a ring of its own with a step between them.
+- Cut only closed bodies with `boolean`: an open one (`channel`, `liner`) leaves the cutter standing.
+- `LIMITS`: up to 3 mm at the sides, nothing above the rail or in front of the sights. A part with a name (`part_...`)
+  may be no larger than the normal one unless the limits name it; a pistol's slide 1.1 mm a side at most (1.15 in the check).
+- Triangles: 8,000 a sidearm, 10,000 an SMG or shotgun, 12,000 a rifle, 15,000 a sniper or the heavy. Over it nothing is written.
+- `skin_plate_<n>l` and `r` are plates that open, one side is enough where the other has no room. Set the origin with
+  `g.pivot(name, x, u, v)`: at the rear end on the middle plane for `turnDeg`, at the upper edge for `swingDeg`.
+  `g.child(name, part, x, u, v)` hangs a node on a moving part instead.
+- `skin_light...` are the lit line (any number of nodes), `skin_light_in` the light behind the plates, shown only while they
+  are open. `channel` and `backlight` make them: the first texture number is 1 on the line and 0 where its glow ends, the
+  second tells the inner light from the line. Each has its own small emissive material.
+- Every node called `skin_...` is baked in place, so a plate shows the shadow of what lies behind it.
+- The bake is made four times finer than the texture and then shrunk (`FINER`). A long gun has only about one pixel for 2 mm,
+  and before this, bright edges narrower than that came out black here and there, most of them on the Grinder.
+- Colors that meet at less than 36 degrees share a piece of the texture and run into each other a little; above that the line is sharp.
+- `liner` ends 0.2 mm inside its plank by itself. Any other piece that ends in the plane of its neighbor flickers: move one of them by 0.2 mm.
+- Beside a sight use the role `plank_dull`: a bright edge there shines into the picture of somebody who aims.
+- `lapped.py` (`lapped`, `lapped_beam`, `folded`) makes the plates of the long guns, with a real step between the light and the dark half.
+- A broad face with no edge in it looks plain from the hip, however good it looks from the side. On the Grinder and the Kestrel a second
+  course fixed it (`two_rows`, `shoulder`).
+
+**What the look can do** (types and their comments in `collections/index.ts`)
+- `light`: `from` and `to` in metres along the barrel from the node's origin; the line is as long as the magazine is full.
+  `round` lays it round the barrel (shares of a turn, clockwise from the top as the player sees it) and `gap` leaves out the
+  share at the bottom that the gun hides. `steps` cuts it, `level` dims it, `stepPerShot` flashes one step for each shot of a burst. The magazine must be a multiple of `steps`.
+- `plates` open when the magazine, belt box or cylinder has left and are shut 120 ms after the rounds count. No hand reaches
+  another place on the gun before that (the tightest is the Pike, 125 ms). `after` and `takes` open them one by one, `openMs` slower.
+- `follows` binds a plate to a part instead: no time, no sound, also in a shot and an inspect. `over` is metres for a part that
+  slides and degrees for one that turns. Use it for a plate that has to move otherwise than its part; one that moves exactly
+  with it is simply a piece of that part (`g.add("part_cover", ...)`, and name the part in `LIMITS`).
+- The Breach loads shell by shell and nothing leaves the gun: timed plates never open there, each shell lights its step.
+  The Anvil's cylinder keeps the rounds that stay in it, and so does its line. Nothing has to be said for that.
+
+All 13 guns are made. Triangles: Forge 11,375, Arc 8,624, Tally 10,988, Viper 9,518, Hush 9,972, Breach 9,745, Grinder 14,882, Pike 8,626,
+Kestrel 10,124, Wren 5,862, Hornet 5,866, Lancer 6,796, Anvil 7,914. The Grinder, the Hush and the Anvil have almost no room left.
+An optic on a Strake gun is the normal one, painted by the finish; `scopes` in `finishes/catalog.ts` gives the Pike and the Kestrel
+a dark scope with raked bands, because a plain petrol tube was the largest and plainest face of the whole set.
+What to look up for a gun of the same kind:
+
+| Gun | Data it uses |
+|---|---|
+| Hush | `level: 0.6`; rings: several `skin_light` nodes along the suppressor, or `steps` (30 rounds: 2, 3, 5, 6) |
+| Tally | three plates with `after` 0, 0.3, 0.6, `takes: 0.4` and `openMs: 240`; `steps: 8`, one mark for each round |
+| Lancer | `steps: 3, stepPerShot: true` |
+| Pike, Kestrel | `follows: { part: "part_bolt", over: <metres> }`, with `up`, `out` or `swingDeg`; Kestrel `steps: 2` |
+| Breach | `steps: 5`, `plates: []` or only ones that follow `part_pump` |
+| Anvil | `round: true, steps: 6`, three on each side of the frame (`from: 0.12, to: 0.88, gap: 0.328`, the same numbers as in `_ring`); the origin of its `skin_light` on the middle of the ring |
+| Grinder | the plate as a piece of `part_cover`, or `follows: { part: "part_cover", over: <degrees> }` |
+
+**Sound.** The script stops when a take is more than 0.5 dB louder than the normal gun or more than 6 dB away in a band.
+The Forge's `SPEC` fits the Tally, Lancer, Pike and Kestrel as it is. Quick, short guns (Viper, Hornet, Hush, Grinder) need a
+shorter ring and push, or they are too loud 90 ms after the shot: tones higher, their ms to a third or less, `body` about 10 ms, `sub` under 10 ms.
+The Breach needs a lower, longer ring and more push. The Arc needs a higher and quieter ring. The Hush is the hardest: its lowest band
+comes out too weak with little `push` and too long with much of it. The Anvil needs a `push` between 0.36 and 0.9.
+
+**What went wrong so far**
+- Petrol that looked right in Blender was nearly black on the range. Judge colours in the game, never in the bake.
+- Plates that only move outward cannot be seen from behind the gun. A turn of a few degrees, each plate a little more, can.
+- What lies behind an open plate is seen: it needs a liner, a light, or both.
+- A plate runs through a port or a knob's way unless `pair(g, ports)` cuts it and `FREE` guards it. Use the box of the port from `--pieces`,
+  and check the bolt all the way back.
+- A light for each round has to be seen from the hip, all of them. The Anvil's first ring went all the way round: its frame hid one light
+  and half of two more, so the fourth shot changed nothing. Take a picture after each shot, on both bodies.
+- The line under `look` names only what this gun has: not every gun has plates that open.
+- A bake is not the same to the last bit each time (a few pixels by one step). Bake only the gun you changed.
+- Sounds, marks and pictures are written with LF; git shows them as changed although nothing is.
+
+If the check complains, change the plates, never the hold, a socket, a part or a limit.
 
 ## Grip poses
 

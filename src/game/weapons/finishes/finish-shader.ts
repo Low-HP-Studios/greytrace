@@ -61,14 +61,15 @@ type FinishValues = {
   barrelClears: number;
 };
 
-/** By finish, and by gun as well where its barrel is a special case. */
+/** By finish, and by gun as well where its barrel or its scope is a special case. */
 const finishValues = new Map<string, FinishValues>();
 
 function getFinishValues(id: FinishId, gun: WeaponId): FinishValues {
   const finish = getFinish(id);
   const paintedBarrel = finish.paintedBarrels?.includes(gun) ?? false;
   const barrelClears = paintedBarrel || BARRELS_UNDER_SIGHTS.includes(gun);
-  const key = barrelClears ? `${id}|${gun}` : id;
+  const scope = finish.scopes?.guns.includes(gun) ? finish.scopes.optic : null;
+  const key = barrelClears || scope ? `${id}|${gun}` : id;
   const known = finishValues.get(key);
   if (known) return known;
   const values: FinishValues = {
@@ -81,7 +82,9 @@ function getFinishValues(id: FinishId, gun: WeaponId): FinishValues {
   };
   const color = new THREE.Color();
   FINISH_ZONES.forEach((name, index) => {
-    const zone = finish.zones[name === "barrel" && paintedBarrel ? "shell" : name];
+    const zone = name === "optic" && scope
+      ? scope
+      : finish.zones[name === "barrel" && paintedBarrel ? "shell" : name];
     if (!zone) return;
     const at = index * 4;
     const put = (target: Float32Array, hex: string, w: number) => {

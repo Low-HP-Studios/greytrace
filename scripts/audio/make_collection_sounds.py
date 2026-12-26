@@ -12,12 +12,24 @@ Writes (48 kHz, 16-bit, mono) into public/assets/audio/weapons/:
 Casings, hiss and the reload cues stay the normal gun's files, named with "../<gun>/...".
 
 Usage (venv with numpy, scipy, soundfile):
-    python scripts/audio/make_collection_sounds.py [--gun forge,wren] [--listen <dir>]
---listen writes, for each gun, one file with a spray of the normal gun and then of the collection.
+    python scripts/audio/make_collection_sounds.py [--gun forge,wren] [--listen <dir>] [--out <dir>]
+--gun: default every gun that has a file in collection_sounds/. --listen writes, for each gun, one file
+with a spray of the normal gun and then of the collection. --out: somewhere else, to try things.
+
+A gun's own numbers are in collection_sounds/<collection>_<gun>.py as SPEC; no list names the guns:
+    modes   the ring of the plates: (Hz, ms, level) each; low and long for a heavy gun
+    body    how much of the gun's own low part stays, and for how many ms
+    sub     the push under it: from Hz, to Hz, ms; push: its level
+    ticks   when the plates settle, ms
+    action  where the gun's own bolt or slide is heard after the shot, ms from and to
+    plates  whether plates open in its reload (the two plate sounds)
+    gap, shots   only for --listen: ms between two shots, and how many
 """
 from __future__ import annotations
 
 import argparse
+import glob
+import importlib
 import json
 import os
 import sys
@@ -33,17 +45,14 @@ from make_review_sounds import (CEIL, SR, add, band_db, bp, click, db, decay, fa
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "public", "assets", "audio", "weapons")
 COLLECTION = "strake"
-# modes: the ring of the plates (Hz, ms, level). body: how much of the gun's own low part stays, and for how long.
-# sub: the push (from Hz, to Hz, ms), and its level. ticks: when the plates settle, ms. action: where the
-# gun's own bolt or slide is heard after the shot, ms. gap and shots: only for --listen.
-GUNS = {
-    "forge": dict(modes=[(152, 32, 0.6), (228, 32, 0.8), (371, 27, 0.8), (640, 18, 0.6), (1085, 12, 0.5), (1730, 8, 0.4)],
-                  body=(0.95, 25), sub=(135, 52, 25), push=0.46, ticks=(17, 25, 31), action=(105, 150), plates=True, gap=125, shots=8),
-    "wren": dict(modes=[(262, 26, 0.6), (395, 24, 0.8), (655, 16, 0.7), (1120, 11, 0.6), (1890, 8, 0.45)],
-                 body=(0.95, 26), sub=(175, 78, 18), push=0.36, ticks=(12, 18), action=(60, 95), plates=False, gap=155, shots=6),
-}
+SPECS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "collection_sounds")
 MOST_LOUDER_DB = 0.5
 MOST_BAND_DB = 6.0
+
+
+def guns():
+    start = os.path.join(SPECS, f"{COLLECTION}_")
+    return sorted(path[len(start):-len(".py")] for path in glob.glob(f"{start}*.py"))
 
 
 def read(path):
@@ -109,22 +118,23 @@ def write(path, x):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--gun", default=",".join(GUNS))
+    ap.add_argument("--gun")
     ap.add_argument("--listen")
+    ap.add_argument("--out", default=ROOT)
     args = ap.parse_args()
     faults = []
 
     rng = np.random.default_rng(3)
-    shared = os.path.join(ROOT, "reload", COLLECTION)
+    shared = os.path.join(args.out, "reload", COLLECTION)
     os.makedirs(shared, exist_ok=True)
     for take, pitch in enumerate((1.0, 1.04), 1):
         # Peaks like the other reload cues: soft handling -24, a stroke that seats -20 dBFS.
         write(os.path.join(shared, f"platesOpen_{take}.wav"), norm(plates([f * pitch for f in (760, 640, 560)], 34, 0.6, rng), 10 ** (-23 / 20)))
         write(os.path.join(shared, f"platesClose_{take}.wav"), norm(plates([f * pitch for f in (560, 700, 880)], 38, 1.0, rng), 10 ** (-20 / 20)))
 
-    for gun in args.gun.split(","):
-        spec, rng = GUNS[gun], np.random.default_rng(7)
-        own, out = os.path.join(ROOT, gun), os.path.join(ROOT, f"{gun}-{COLLECTION}")
+    for gun in args.gun.split(",") if args.gun else guns():
+        spec, rng = importlib.import_module(f"collection_sounds.{COLLECTION}_{gun}").SPEC, np.random.default_rng(7)
+        own, out = os.path.join(ROOT, gun), os.path.join(args.out, f"{gun}-{COLLECTION}")
         os.makedirs(out, exist_ok=True)
         pairs = []
         for take in (1, 2, 3):
