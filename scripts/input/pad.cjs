@@ -675,6 +675,21 @@ const scenes = {
       await wait(500);
       const aiming = await state();
       check("with the sight up there is no sprint", aiming.aim.ads && aiming.speed < 5.6, `${aiming.speed.toFixed(2)} m/s`);
+      await pad.set("l2", 0);
+      await lane();
+      await wait(300);
+      await pad.tap("l3");
+      await wait(600);
+      const fast = await state();
+      await pad.set("l2");
+      await wait(500);
+      const raised = await state();
+      await pad.set("l2", 0);
+      await wait(500);
+      const after = await state();
+      check("the sight ends a sprint, and it does not come back by itself",
+        fast.speed > 8.4 && raised.aim.ads && raised.speed < 5.6 && after.speed < 5.7,
+        `${[fast, raised, after].map(({ speed }) => speed.toFixed(2))} m/s`);
       await pad.rest();
       await wait(500);
 
