@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { MovementDriver } = await loadModule("/src/game/movement-driver.ts");
+const { hands } = await loadModule("/src/game/input/hands.ts");
 const { createMoveWorld } = await loadModule("/src/sim/movement/world.ts");
 const { DEFAULT_CONTROL_BINDINGS, DEFAULT_MOVEMENT_SETTINGS } = await loadModule("/src/game/types.ts");
 
@@ -37,6 +38,22 @@ const slideNow = (game) => {
 };
 
 describe("MovementDriver", () => {
+  test("movement driver: a key that comes up does not end what a controller still holds", () => {
+    const game = play();
+    game.driver.press("sprint", true, {}, DEFAULT_CONTROL_BINDINGS, game.now(), game.now());
+    hands.press("pad", "sprint", 0);
+    const tapShift = () => {
+      game.key("ShiftLeft", true);
+      game.run(50);
+      game.key("ShiftLeft", false);
+      game.run(50);
+      return game.driver.sim.isHeld("sprint");
+    };
+    assert.equal(tapShift(), true);
+    hands.letGo(0);
+    assert.equal(tapShift(), false);
+  });
+
 
   test("one key may do two things, and an action without a key does nothing", () => {
     const game = play();

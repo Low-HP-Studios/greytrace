@@ -13,6 +13,7 @@ const { getPadInfo } = await loadModule("/src/game/input/pad/pad-info.ts");
 const { handSettings, setHandSettings } = await loadModule("/src/game/input/hand-settings.ts");
 const { Hands, hands } = await loadModule("/src/game/input/hands.ts");
 const { attachHands, padReader, pollHands, setTouchLayer } = await loadModule("/src/game/input/poll.ts");
+const { PAD } = await loadModule("/src/game/input/pad/pad-numbers.ts");
 const { DoubleInput } = await loadModule("/src/game/input/double-input.ts");
 const { beginPlay, getSession, openGunRack, pauseSession, quitToMenu, resumeWith } = await loadModule("/src/game/session.ts");
 const { dispatchRun } = await loadModule("/src/game/challenges/run-store.ts");
@@ -79,17 +80,119 @@ test("pad reader: of two the last one used counts, and they never add up", () =>
   const reader = new PadReader(list.getGamepads);
   reader.connect(first);
   reader.connect(second);
-  first.stick("left", 0.5, 0);
+  // It lies on its stick: nobody did that.
+  first.stick("left", 0.9, 0);
   reader.read(0);
   assert.equal(reader.pad.id, first.id);
   second.stick("left", 0, 1);
-  assert.equal(reader.read(1), "new");
+  assert.equal(reader.read(1), "same");
+  assert.equal(reader.read(1 + PAD.takeWaitMs), "new");
   assert.deepEqual([reader.pad.id, reader.pad.state.leftX, reader.pad.state.leftY], [second.id, 0, 1]);
   assert.equal(reader.disconnect(0), false);
   list.pads = [second];
   reader.connect(first);
   assert.equal(reader.disconnect(2), true);
   assert.equal(reader.pad.id, first.id);
+});
+
+/** Two controllers read every 4 ms until `endMs`; `hands(nowMs)` moves them. Gives how often the game changed hands. */
+function readBoth(reader, endMs, hands) {
+  let changes = 0;
+  let { id } = reader.pad;
+  for (let nowMs = 0; nowMs < endMs; nowMs += 4) {
+    hands(nowMs);
+    reader.read(nowMs);
+    if (reader.pad.id !== id) changes += 1;
+    ({ id } = reader.pad);
+  }
+  return changes;
+}
+
+test("pad reader: one controller that is listed twice stays one, however late the copy is", () => {
+  // Buttons and stick of somebody who plays: [from, to, button or push].
+  const deeds = [];
+  for (let i = 0; i < 40; i += 1) deeds.push([1000 + i * 370, 1090 + i * 370, i % 3 === 0 ? "south" : "r2"]);
+  deeds.push([1200, 4000, 1], [5200, 5500, 0.9], [9000, 9900, 0.7], [16_500, 16_600, "south"], [19_000, 19_500, 1]);
+  const show = (pad, nowMs) => {
+    pad.rest();
+    for (const [from, to, what] of deeds) {
+      if (nowMs < from || nowMs >= to) continue;
+      if (typeof what === "string") pad.set(what);
+      else pad.stick("left", 0, what);
+    }
+  };
+  // The copy may also be seen first now and then.
+  for (const lateness of [() => 0, () => 8, () => 20, () => 60, (i) => (i % 5 === 0 ? -12 : 12)]) {
+    for (const realFirst of [true, false]) {
+      const real = makePad({ index: realFirst ? 0 : 1, id: "real" });
+      const copy = makePad({ index: realFirst ? 1 : 0, id: "copy" });
+      const reader = new PadReader(makePads(real, copy).getGamepads);
+      reader.connect(real);
+      reader.connect(copy);
+      let acts = 0;
+      const changes = readBoth(reader, 21_000, (nowMs) => {
+        if (reader.acted) acts += 1;
+        show(real, nowMs);
+        show(copy, nowMs - lateness(Math.floor(nowMs / 1500)));
+      });
+      assert.deepEqual([changes, reader.pad.id], [0, "real"], `${lateness} ${realFirst}`);
+      assert.ok(acts >= 43, `${acts}`);
+    }
+  }
+});
+
+test("pad reader: a loose stick takes nothing, neither from one that plays nor from one that rests", () => {
+  const his = makePad({ id: "his" });
+  const loose = makePad({ index: 1, id: "loose" });
+  const reader = new PadReader(makePads(his, loose).getGamepads);
+  reader.connect(his);
+  reader.connect(loose);
+  const changes = readBoth(reader, 10_000, (nowMs) => {
+    loose.stick("right", 0.15 + 0.1 * Math.sin(nowMs / 60), 0);
+    his.stick("left", 0, nowMs % 3000 < 1500 ? 1 : 0);
+  });
+  assert.equal(changes, 0);
+  // And when it was the first one there, one press is enough to leave it for good.
+  reader.disconnect(0);
+  assert.equal(reader.pad.id, "loose");
+  reader.connect(his);
+  const taken = readBoth(reader, 5000, (nowMs) => {
+    loose.stick("right", 0.15 + 0.1 * Math.sin(nowMs / 60), 0);
+    his.rest();
+    if (nowMs > 1000 && nowMs < 1200) his.set("south");
+  });
+  assert.deepEqual([taken, reader.pad.id], [1, "his"]);
+});
+
+test("pad reader: another one takes over after a rest, not in the middle of what he does", () => {
+  const first = makePad({ id: "first" });
+  const second = makePad({ index: 1, id: "second" });
+  const reader = new PadReader(makePads(first, second).getGamepads);
+  reader.connect(first);
+  reader.connect(second);
+  let tookAt = null;
+  readBoth(reader, 4000, (nowMs) => {
+    first.stick("left", 0, nowMs > 100 && nowMs < 2000 ? 1 : 0);
+    second.set("south", nowMs % 200 < 100 ? 1 : 0);
+    if (tookAt === null && reader.pad.id === "second") tookAt = nowMs;
+  });
+  const earliest = 2000 + PAD.takeRestMs + PAD.takeWaitMs;
+  assert.ok(tookAt >= earliest && tookAt < earliest + 250, `${tookAt}`);
+});
+
+test("pad reader: how long ago he really held it, for a worn stick beside a mouse", () => {
+  const pad = makePad();
+  const reader = new PadReader(makePads(pad).getGamepads);
+  reader.connect(pad);
+  reader.read(0);
+  pad.stick("right", 0.12, 0);
+  for (let nowMs = 1; nowMs < 50; nowMs += 1) reader.read(nowMs);
+  assert.equal(reader.inHandAt, Number.NEGATIVE_INFINITY);
+  pad.set("l1");
+  reader.read(50);
+  pad.set("l1", 0);
+  reader.read(60);
+  assert.equal(reader.inHandAt, 50);
 });
 
 test("pad reader: a controller in an order nobody knows is named and never read", () => {
@@ -181,6 +284,9 @@ test("pad play: one press sprints until the stick, the sight or a second press e
   assert.equal(store.held("sprint"), false);
   press();
   pad.set("l2");
+  step();
+  assert.equal(store.held("sprint"), true, "with nothing in his hands, or in a reload, he aims at nothing");
+  store.seen.aims = true;
   step();
   assert.equal(store.held("sprint"), false);
   pad.set("l2", 0);
@@ -288,7 +394,12 @@ describe("a controller with the page", () => {
     const play = { closest: () => null, click: () => { clicks += 1; beginPlay(); resumeWith("pad"); } };
     globalThis.document = Object.assign(new EventTarget(), {
       pointerLockElement: null, fullscreenElement: null, visibilityState: "visible", focused: true,
-      hasFocus: () => document.focused, querySelector: () => (getSession().phase === "menu" ? play : null),
+      loading: false,
+      hasFocus: () => document.focused,
+      querySelector: (what) => {
+        if (what === ".loading-screen") return document.loading ? {} : null;
+        return getSession().phase === "menu" ? play : null;
+      },
     });
     globalThis.Element = Element;
     globalThis.requestAnimationFrame = (callback) => frames.push(callback);
@@ -343,6 +454,63 @@ describe("a controller with the page", () => {
     openGunRack();
     press("view");
     assert.ok(playing());
+  });
+
+  test("pad: under the loading screen nothing can be pressed", () => {
+    event("gamepadconnected", pad);
+    pollHands();
+    document.loading = true;
+    press("south");
+    pad.set("south");
+    pollHands();
+    document.loading = false;
+    pollHands();
+    assert.equal(clicks, 0);
+    pad.set("south", 0);
+    pollHands();
+    press("south");
+    assert.ok(playing());
+  });
+
+  test("pad: pulled out while another one lies on its button: the game stays paused until a real press", () => {
+    play();
+    const other = makePad({ index: 1 });
+    list.pads = [pad, other];
+    event("gamepadconnected", other);
+    pollHands();
+    other.set("south");
+    list.pads = [other];
+    event("gamepaddisconnected", pad);
+    for (let i = 0; i < 5; i += 1) pollHands();
+    assert.equal(getSession().overlay, "pause");
+    other.set("south", 0);
+    pollHands();
+    other.set("south");
+    pollHands();
+    assert.ok(playing());
+  });
+
+  test("pad: while the mouse plays, a worn stick turns nothing; one that is used does", () => {
+    event("gamepadconnected", pad);
+    beginPlay();
+    document.pointerLockElement = {};
+    let nowMs = 50_000;
+    performance.now.mock.mockImplementation(() => nowMs);
+    const turns = (x, ms) => {
+      pad.stick("right", x, 0);
+      nowMs += ms;
+      pollHands();
+      return hands.frame.turnYaw !== 0;
+    };
+    assert.equal(turns(0.12, 0), false);
+    assert.equal(turns(0.12, 5000), false);
+    assert.equal(turns(0.6, 16), true);
+    assert.equal(turns(0.12, 500), true, "a small turn right after it is his, too");
+    assert.equal(turns(0.12, 600), false);
+    // The controller holds the game: there is nobody else.
+    pauseSession();
+    resumeWith("pad");
+    assert.equal(turns(0.12, 5000), true);
   });
 
   test("pad: the press that starts play does not jump, and a trigger held through a pause does not fire", () => {

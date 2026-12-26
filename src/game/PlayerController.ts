@@ -468,6 +468,8 @@ export function usePlayerController({
   const sensitivityRef = useRef(sensitivity);
   const keybindsRef = useRef(keybinds);
   const crouchModeSettingRef = useRef(crouchMode);
+  /** Whose setting (hold or toggle) counts: a crouch stays with the device it was made with. */
+  const crouchByRef = useKeptRef<Device>(kept, 'player.crouchBy', 'mouse');
   const fovRef = useRef(fov);
   const inputEnabledRef = useRef(inputEnabled);
   const gameplayInputEnabledRef = useRef(gameplayInputEnabled);
@@ -703,6 +705,7 @@ export function usePlayerController({
       if (isInHands()) {
         if (event.repeat) mover.hold(event.code, bindings, gameNow());
         else mover.key(event.code, true, bindings, gameTimeOf(event), gameNow());
+        if (event.code === bindings.crouch && !event.repeat) crouchByRef.current = 'mouse';
       }
 
       if (
@@ -860,13 +863,14 @@ export function usePlayerController({
       element.removeEventListener('wheel', onWheel);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
     };
-  }, [firstPersonRef, gl.domElement, isInHands, mover, releaseInput, requestLock, syncTriggerHeld, walkToggledRef]);
+  }, [crouchByRef, firstPersonRef, gl.domElement, isInHands, mover, releaseInput, requestLock, syncTriggerHeld, walkToggledRef]);
 
   // Controller and fingers: a press acts at once, inside the reading, like a key.
   useEffect(() => hands.onAction((action, down, atMs) => {
     const button = MOVE_ACTIONS[action];
     if (down && !(acceptsGameInput(getSession()) && isInHands())) return;
     if (button) {
+      if (down && button === 'crouch') crouchByRef.current = hands.device;
       mover.press(button, down, keyStateRef.current, keybindsRef.current, atMs, gameNow());
       return;
     }
@@ -908,7 +912,7 @@ export function usePlayerController({
         pressBotLevel();
         break;
     }
-  }), [firstPersonRef, isInHands, mover, syncTriggerHeld]);
+  }), [crouchByRef, firstPersonRef, isInHands, mover, syncTriggerHeld]);
 
   usePlayerFrame((_, rawDelta, live) => {
     const delta = live ? Math.min(rawDelta, 1 / 20) : stillStep.player;
@@ -1059,7 +1063,9 @@ export function usePlayerController({
     const peekRightHeld = movementEnabled && (isBindingDown(keys, bindings.peekRight) || hands.held('peekRight'));
     settings.peek = peekLeftHeld !== peekRightHeld;
     settings.walk = walkToggledRef.current;
-    settings.crouchToggle = isCrouchToggled(hands.device, crouchModeSettingRef.current);
+    // Down by a tap on the controller, a knock on the mouse must not get him up.
+    if (live && !sim.state.wantCrouch) crouchByRef.current = hands.device;
+    settings.crouchToggle = isCrouchToggled(crouchByRef.current, crouchModeSettingRef.current);
     settings.freeHands = !weaponEquipped;
     // Behind the gun rack. While the range itself stands he keeps the speed he had.
     if (live) standsRef.current = cameraEnabledRef.current && !gameplayInputEnabled;
@@ -1494,6 +1500,7 @@ export function usePlayerController({
     if (live) {
       const { seen } = hands;
       seen.raise = adsLerpRef.current;
+      seen.aims = adsRef.current;
       seen.zoom = adsZoomRef.current;
       seen.zoomSteps = activeGun ? getSightView(activeGun, activeSight).adsZoom.length : 1;
       seen.onGround = view.grounded;

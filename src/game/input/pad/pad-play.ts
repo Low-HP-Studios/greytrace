@@ -74,7 +74,9 @@ export class PadPlay {
     const { swapSticks, deadLeft, deadRight, turn, upDown, invert, feel, sprint } = handSettings.pad;
 
     const fresh = this.fresh.step(way.x, way.y, way.push > 0, nowMs);
-    const sprints = this.sprint.step(way.x, way.y, way.push, hands.held("aim"), sprint === "push", nowMs);
+    // With empty hands and in a reload a held sight aims at nothing, and he sprints on, as with the mouse.
+    const aims = hands.held("aim") && hands.seen.aims;
+    const sprints = this.sprint.step(way.x, way.y, way.push, aims, sprint === "push", nowMs);
     if (sprints) {
       holdInSprint(way, PAD);
       hands.press("pad", "sprint", atMs);

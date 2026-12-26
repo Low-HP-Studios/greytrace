@@ -3,6 +3,7 @@ import { MovementSim } from "../sim/movement/movement-sim";
 import type { EventList } from "../sim/movement/state";
 import { MOVE } from "../sim/movement/tuning";
 import type { MoveWorld } from "../sim/movement/world";
+import { hands } from "./input/hands";
 import { resolveLandingDip, sampleLandingDip } from "./movement";
 import type { MovementActionKind, MovementActionState, SlideState } from "./PlayerController";
 import { MovingRecoil } from "./weapons/moving-recoil";
@@ -27,6 +28,9 @@ const BUTTONS: readonly (readonly [MoveButton, keyof ControlBindings])[] = [
   ["crouch", "crouch"],
   ["jump", "jump"],
 ];
+
+const isHeldByHand = (button: MoveButton) =>
+  (button === "sprint" || button === "crouch" || button === "jump") && hands.held(button);
 
 /**
  * Joins MovementSim (src/sim/movement), which moves the player, to
@@ -62,12 +66,16 @@ export class MovementDriver {
     return this.sim.events;
   }
 
-  /** A key as it went down or up, at the time the browser saw it. One key may do several things. */
+  /**
+   * A key as it went down or up, at the time the browser saw it. One key may do several things.
+   * What a controller or a finger still holds does not end with the key.
+   */
   key(code: string, down: boolean, bindings: ControlBindings, atMs: number, nowMs: number) {
     // An action without a key is "", like a key without a code.
     if (code === "") return;
     for (const [button, action] of BUTTONS) {
-      if (bindings[action] === code) this.sim.button(button, down, atMs, nowMs);
+      if (bindings[action] !== code || (!down && isHeldByHand(button))) continue;
+      this.sim.button(button, down, atMs, nowMs);
     }
   }
 

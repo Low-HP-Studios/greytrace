@@ -37,6 +37,8 @@ export type HandsSeen = {
   raise: number;
   zoom: number;
   zoomSteps: number;
+  /** He aims: the button is held, a gun is in the hands and free for it. */
+  aims: boolean;
   onGround: boolean;
   sliding: boolean;
   /** Until a slide gets its push again (ms), 0 when it is ready. */
@@ -62,8 +64,8 @@ export class Hands {
     turnYaw: 0, turnPitch: 0, dragYaw: 0, dragPitch: 0, tiltYaw: 0, tiltPitch: 0,
   };
   readonly seen: HandsSeen = {
-    raise: 0, zoom: 1, zoomSteps: 1, onGround: true, sliding: false, slideReadyIn: 0, wall: false, canClimb: false,
-    throwOpen: false,
+    raise: 0, zoom: 1, zoomSteps: 1, aims: false, onGround: true, sliding: false, slideReadyIn: 0, wall: false,
+    canClimb: false, throwOpen: false,
   };
   /** Who pulled the trigger last: a shot belongs to him. */
   triggerBy: Device = "mouse";
