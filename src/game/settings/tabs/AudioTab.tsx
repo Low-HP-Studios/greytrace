@@ -119,14 +119,14 @@ export function AudioTab({
           ? (
             <SwitchRow
               label="Skins use their own kill sound"
-              hint="Guns wearing Strake squash a tomato. All other guns play the sound above."
+              hint="Guns wearing Strake squash a tomato, and a head kill breaks a helmet. All other guns play the sound above."
               checked={settings.skinKillSounds}
               onChange={(checked) => setSettings((prev) => ({ ...prev, skinKillSounds: checked }))}
             />
           )
           : null}
         {killSound !== "off" && settings.skinKillSounds
-          ? <KillPreviews label="Strake" hint="A head kill is a bigger one." sound="squash" />
+          ? <KillPreviews label="Strake" hint="What a gun wearing Strake plays." sound="squash" />
           : null}
       </MenuSection>
     </div>

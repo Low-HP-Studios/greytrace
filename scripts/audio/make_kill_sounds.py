@@ -10,9 +10,10 @@ first, a fifth or an octave higher: the lift is what makes it feel like a
 reward. A head kill is the same sound with one more note on top. The thump
 lies on a note of the same chord.
 
-Squash belongs to a gun collection (Strake) and is not tuned: a tomato. The
-skin gives, the inside is crushed, a few drops land. A head kill is a bigger
-one, fuller below and brighter above, with more drops.
+Squash belongs to a gun collection (Strake) and is not tuned. A kill is a
+tomato: the skin gives, the inside is crushed, a few drops land. A head kill is
+something else, a helmet that breaks: the hard shell is struck, cracks run
+through it, it gives way and a few pieces land.
 
 All seven are set to the same loudness, and stay under the same peak. The game
 plays the files as they are (level 1 into the kill bus, src/game/audio/kill-sounds.ts).
@@ -145,6 +146,26 @@ class Take:
             hz = np.exp(self.rng.uniform(np.log(low), np.log(high)))
             loud = level * self.rng.uniform(0.45, 1) * (1 - 0.6 * (when - at) / span)
             self.sweep(when, hz, hz * self.rng.uniform(1.35, 1.9), 0.010, loud, self.rng.uniform(0.005, 0.011), 0.0015)
+
+    def shell(self, at: float, hz: float, level: float, decay: float) -> None:
+        """A hard hollow shell, struck. Its tones do not fit each other and die at once, the high ones first: a knock, not a bell."""
+        for ratio, share in ((1.0, 1.0), (1.73, 0.75), (2.61, 0.55), (3.94, 0.34), (5.6, 0.20)):
+            self.ring(at, hz * self.near(ratio, 0.03), level * share, decay / ratio**0.75, 0.0008, 0.03)
+
+    def crack(self, at: float, level: float) -> None:
+        """One small crack: far too short to have a pitch, but each a little higher or lower."""
+        middle = np.exp(self.rng.uniform(np.log(1500), np.log(4600)))
+        self.noise(at, middle * 0.6, middle * 1.6, level, self.rng.uniform(0.0007, 0.0018), 0.0002)
+
+    def piece(self, at: float, hz: float, level: float) -> None:
+        """A broken-off piece lands, jumps and lands again, each time sooner and fainter."""
+        gap = self.rng.uniform(0.036, 0.052)
+        for _ in range(3):
+            self.crack(at, level * 0.5)
+            self.shell(at, hz * self.rng.uniform(0.94, 1.06), level, 0.0085)
+            at += gap
+            gap *= 0.62
+            level *= 0.48
 
     def drops(self, at: float, span: float, count: int, level: float) -> None:
         """What flew off lands: a tick of something wet, each a little fainter."""
@@ -284,28 +305,46 @@ def pop(take: Take, head: bool) -> None:
 
 
 def squash(take: Take, head: bool) -> None:
-    """A ripe tomato: the skin bursts, the inside is crushed, a few drops land. For the Strake collection."""
-    more = 1.15 if head else 1.0
-    take.sweep(0.0, take.near(240, 0.05), take.near(98, 0.04), 0.014, 0.50 * more, 0.036 * more, 0.003)
+    """For the Strake collection. A ripe tomato: the skin bursts, the inside is crushed, a few drops land."""
+    if head:
+        helmet(take)
+        return
+    take.sweep(0.0, take.near(240, 0.05), take.near(98, 0.04), 0.014, 0.50, 0.036, 0.003)
     # The skin: a short dull snap, not a click.
     take.noise(0.0, 900, 3200, 0.34, 0.006)
     take.sweep(0.001, take.near(350, 0.06), take.near(800, 0.06), 0.008, 0.50, 0.012, 0.0015)
     # The inside, a moment later: pressed open and shut again, in a voice of its own well under the crack of a gun.
     turn = take.near(0.055, 0.1)
     take.squelch(0.014, [(0, take.near(430, 0.08)), (turn, take.near(1250, 0.08)), (0.18, take.near(480, 0.08))], 4.5, 0.40, 0.062, 0.016)
-    take.squelch(0.012, [(0, 270), (0.07, take.near(460, 0.08)), (0.2, 250)], 3.0, 0.22 * more, 0.055, 0.010)
+    take.squelch(0.012, [(0, 270), (0.07, take.near(460, 0.08)), (0.2, 250)], 3.0, 0.22, 0.055, 0.010)
     take.bubbles(0.016, 0.14, 14, 420, 1500, 0.24)
     take.drops(0.14, 0.15, 4, 0.20)
-    if head:
-        # A second, wetter burst right behind the first, with the top open.
-        later = take.near(0.052, 0.06)
-        take.sweep(later, take.near(210, 0.05), 84, 0.016, 0.40, 0.045, 0.004)
-        take.noise(later, 1900, 7000, 0.24, 0.015, 0.0015)
-        take.squelch(later, [(0, 760), (0.045, take.near(2050, 0.06)), (0.17, 760)], 4.0, 0.42, 0.055, 0.008)
-        take.bubbles(later + 0.01, 0.15, 12, 700, 2200, 0.22)
-        take.drops(0.20, 0.17, 6, 0.22)
     take.saturate(1.2)
     take.room(0.15, 0.05, 3800)
+
+
+def helmet(take: Take) -> None:
+    """A helmet that breaks: a hard knock, cracks that run through the shell, the break, and the pieces landing."""
+    low = take.near(520, 0.05)
+    take.sweep(0.0, take.near(290, 0.05), take.near(125, 0.05), 0.010, 0.36, 0.022, 0.002)
+    take.noise(0.0, 1200, 6500, 0.55, 0.0025, 0.0003)
+    take.shell(0.0, low, 0.46, 0.017)
+    # The cracks come faster and louder until it gives.
+    gives = take.near(0.044, 0.07)
+    for i in range(6):
+        take.crack(gives * (0.30 + 0.70 * (i / 6) ** 0.7), 0.24 + 0.07 * i)
+    take.noise(gives, 1100, 8000, 0.80, 0.0080, 0.0003)
+    take.sweep(gives, take.near(230, 0.05), take.near(92, 0.05), 0.012, 0.42, 0.026, 0.002)
+    # Two halves now, and neither sounds like the whole.
+    take.shell(gives, low * 0.79, 0.46, 0.021)
+    take.shell(gives + 0.006, low * 1.27, 0.42, 0.018)
+    # The broken edges grind past each other.
+    for i in range(22):
+        take.crack(gives + 0.006 + 0.085 * ((i + take.rng.uniform(0, 1)) / 22) ** 1.4, 0.60 * (1 - 0.8 * i / 22) * take.rng.uniform(0.5, 1))
+    for i, hz in enumerate(take.rng.permutation([980, 1320, 1750, 2300, 2900])):
+        take.piece(0.145 + 0.050 * (i + take.rng.uniform(-0.25, 0.25)), hz, 0.27 * (1 - 0.11 * i))
+    take.saturate(1.1)
+    take.room(0.14, 0.05, 4200)
 
 
 SOUNDS: dict[str, tuple[Callable[[Take, bool], None], float]] = {
@@ -318,6 +357,8 @@ SOUNDS: dict[str, tuple[Callable[[Take, bool], None], float]] = {
     "pop": (pop, 0.34),
     "squash": (squash, 0.40),
 }
+# How much longer a head kill is: one more note, or the time the pieces need to land.
+HEAD_LONGER = {"squash": 0.10}
 
 
 def k_weighted(x: np.ndarray) -> np.ndarray:
@@ -357,7 +398,7 @@ def finish(x: np.ndarray, target: float) -> np.ndarray:
 def make(name: str, head: bool, variant: int) -> np.ndarray:
     build, length = SOUNDS[name]
     seed = 4000 + 100 * list(SOUNDS).index(name)
-    take = Take(seed + (50 if head else 0) + variant, length + (0.05 if head else 0), seed)
+    take = Take(seed + (50 if head else 0) + variant, length + (HEAD_LONGER.get(name, 0.05) if head else 0), seed)
     build(take, head)
     return finish(take.x, LOUDNESS + (HEAD_MORE if head else 0))
 
