@@ -69,30 +69,56 @@ describe("the camera's footing from outside", () => {
   test("on flat ground it adds nothing at all", () => {
     const game = play({ hz: 144, steps: [], keys: ["KeyW", "ShiftLeft"] });
     game.run(1500, (_, footing) => {
-      assert.ok(Math.abs(footing.camera) < 1e-9 && Math.abs(footing.body) < 1e-9 && footing.back === 0 && Math.abs(footing.floor) < 1e-9);
+      assert.ok(Math.abs(footing.camera) < 1e-9 && Math.abs(footing.body) < 1e-9 && !footing.away && footing.landsS === 0 && Math.abs(footing.floor) < 1e-9);
     });
   });
 
-  test("in a jump the camera goes back softly and comes home again", () => {
+  test("in a jump the camera stays a little behind him and comes home again", () => {
     for (const hz of [60, 144]) {
       const game = play({ hz, steps: [], keys: ["Space"] });
-      let back = 0;
       let low = 0;
-      let last = null;
-      let quickest = 0;
+      let away = 0;
       game.run(80);
       game.key("Space", false);
       game.run(620, (_, footing, dt) => {
-        if (last !== null) quickest = Math.max(quickest, Math.abs(footing.back - last) / dt);
-        last = footing.back;
-        back = Math.max(back, last);
         low = Math.min(low, footing.camera);
+        if (footing.away) away += dt;
       });
-      assert.ok(back > 1.1 && back <= 1.25, `${back}`);
       assert.ok(low < -0.12 && low >= -0.17, `${low}`);
-      assert.ok(quickest < 6, `${quickest}`);
+      assert.ok(away > 0.4, `${away}`);
       game.run(1500);
-      assert.ok(Math.abs(game.driver.footing.back) < 0.01 && Math.abs(game.driver.footing.camera) < 0.001);
+      assert.ok(!game.driver.footing.away && Math.abs(game.driver.footing.camera) < 0.001);
+    }
+  });
+
+  test("in the air it knows when he is down again, and how high he is until then", () => {
+    for (const hz of [60, 144]) {
+      const game = play({ hz, steps: [], keys: ["Space"] });
+      const seen = [];
+      let at = 0;
+      game.run(1200, (view, footing, dt) => {
+        at += dt;
+        seen.push({ at, y: view.y, grounded: view.grounded, landsS: footing.landsS, fall: Float32Array.from(footing.fall) });
+      });
+      const from = seen.findIndex(({ grounded }) => !grounded);
+      const down = seen.find(({ grounded }, i) => i > from && grounded);
+      const early = seen[from + 2];
+      assert.ok(Math.abs(early.at + early.landsS - down.at) < 0.08, `${early.at + early.landsS} s, really ${down.at}`);
+      for (const { at: when, y } of seen.slice(from + 2).filter(({ at: when }) => when < down.at)) {
+        const i = Math.round((when - early.at) / 0.05);
+        if (Math.abs(when - early.at - i * 0.05) < 0.002) assert.ok(Math.abs(early.y + early.fall[i] - y) < 0.15, `${when}: ${early.y + early.fall[i]}, really ${y}`);
+      }
+    }
+  });
+
+  test("getting up on a step it is not thrown up", () => {
+    // Half a metre: he goes over it, and is on top before his middle is.
+    for (const hz of [60, 144]) {
+      const game = play({ hz, steps: [{ min: { x: -2, y: 0, z: 0 }, max: { x: 2, y: 0.5, z: 12 } }], keys: ["KeyW", "ShiftLeft"] });
+      let most = -Infinity;
+      game.run(1200, (_, footing) => { most = Math.max(most, footing.camera); });
+      assert.ok(game.driver.view.y > 0.4, "he is on it");
+      assert.ok(most < 0.05, `${most}`);
     }
   });
 
@@ -101,7 +127,7 @@ describe("the camera's footing from outside", () => {
     game.run(300);
     game.driver.place(5, 0, 5, 0, false);
     game.run(20);
-    const { camera, body, back } = game.driver.footing;
-    assert.ok(Math.abs(camera) + Math.abs(body) + Math.abs(back) < 1e-6);
+    const { camera, body, away } = game.driver.footing;
+    assert.ok(Math.abs(camera) + Math.abs(body) < 1e-6 && !away);
   });
 });

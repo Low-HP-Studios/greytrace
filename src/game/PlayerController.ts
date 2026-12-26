@@ -1275,7 +1275,10 @@ export function usePlayerController({
         behind.pivotY = pivotY;
         behind.yaw = currentYaw;
         behind.pitch = currentPitch;
-        behind.arm = armLen + footing.back;
+        behind.arm = armLen;
+        behind.away = footing.away;
+        behind.fall = footing.fall;
+        behind.landsS = footing.landsS;
         behind.floorY = positionRef.current.y + footing.floor;
         behind.shoulder = shoulder;
         behind.side = leanOffsetX;
@@ -1285,7 +1288,6 @@ export function usePlayerController({
         const free = !sliding && !goingOver && groundedRef.current;
         behind.wishX = free ? desired.x : velocityRef.current.x;
         behind.wishZ = free ? desired.y : velocityRef.current.y;
-        behind.fallSpeed = groundedRef.current ? 0 : verticalVelocityRef.current;
         behind.room = cameraRoomFor(camera);
         const behindPlace = thirdPlaceRef.current;
         thirdCameraRef.current.place(behind, volumes, delta, behindPlace);
