@@ -67,9 +67,9 @@ gtPixel = max(max(length(dFdx(vGtRest)), length(dFdy(vGtRest))), 1e-6);
 diffuseColor.rgb = gtSuit(diffuseColor.rgb);
 ${gloves ? "diffuseColor.rgb = gtGlove(diffuseColor.rgb);" : ""}`)
     .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, gtPaintRough, gtPaintOn);")
-    // Cloth hides the skin's own relief; an outfit's folds are its own.
+    // Cloth hides the skin's own relief; the folds of a shirt, of shorts and of an outfit are the cloth's.
     .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-#ifndef GT_OUTFIT
+#ifndef GT_FOLDS
 normal = normalize(mix(normal, nonPerturbedNormal, gtPaintOn));
 #endif
 // Between the toes the shoe's surface lies in folds: some of its triangles show their back.

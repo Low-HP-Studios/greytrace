@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import savedFits from "./hitbox-fits.json";
 import { normalizeBoneName } from "./scene/CharacterModel";
 
 /**
@@ -17,6 +18,11 @@ import { normalizeBoneName } from "./scene/CharacterModel";
  * gap in any pose), measured against the drawn mesh with the dev
  * coverage check (`__hitboxDebug.coverage`, scene/hitbox-coverage.ts). The
  * fit is cached per geometry, so clones of one model share it.
+ *
+ * The game's own two bodies wear loose clothes, and what can be hit must not
+ * grow with cloth. Their shapes are therefore measured once on the bodies
+ * under the clothes (`scripts/characters/measure-hitboxes.mjs`) and kept in
+ * `hitbox-fits.json`; any other humanoid is measured as it comes.
  *
  * Each shape rides on one bone. `update()` reads the bones' world matrices
  * (as last rendered, so the hitboxes match what the player saw) and moves the
@@ -356,7 +362,28 @@ function principalAxes(xyz: number[]): THREE.Quaternion {
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
 }
 
-function buildFit(meshes: THREE.SkinnedMesh[], skeleton: Skeleton): RigFit | null {
+/** One shape of `hitbox-fits.json`: numbers in the bone's local space. */
+type SavedShape = { part: string; kind: string; boneName: string; radius?: number } & Partial<Record<"a" | "b" | "center" | "rotation" | "half", number[]>>;
+
+/** The shapes measured on this body without its clothes, or null for a body we have none of. */
+function savedShapes(meshes: THREE.SkinnedMesh[]): ShapeFit[] | null {
+  const fits: Record<string, SavedShape[]> = savedFits;
+  const name = Object.keys(fits).find((key) => meshes.some((mesh) => mesh.name.startsWith(key) || mesh.parent?.name.startsWith(key)));
+  if (!name) return null;
+  const vector = (values: number[] = []) => new THREE.Vector3().fromArray(values);
+  return fits[name].map((shape) => (shape.kind === "capsule"
+    ? { part: shape.part as HitboxPart, kind: "capsule", boneName: shape.boneName, a: vector(shape.a), b: vector(shape.b), radius: shape.radius ?? 0 }
+    : {
+      part: shape.part as HitboxPart,
+      kind: shape.kind as "box" | "ellipsoid",
+      boneName: shape.boneName,
+      center: vector(shape.center),
+      rotation: new THREE.Quaternion().fromArray(shape.rotation ?? [0, 0, 0, 1]),
+      half: vector(shape.half),
+    }));
+}
+
+function buildFit(meshes: THREE.SkinnedMesh[], skeleton: Skeleton, saved: ShapeFit[] | null): RigFit | null {
   const { hips, neck, head, spine, limbs } = skeleton;
   // Which bucket (part) each bone's vertices belong to.
   const bucketOfBone = new Map<THREE.Object3D, BucketKey>();
@@ -646,7 +673,28 @@ function buildFit(meshes: THREE.SkinnedMesh[], skeleton: Skeleton): RigFit | nul
   const boundsRadius = box.getSize(new THREE.Vector3()).length() * 0.5;
   const boneParts: Array<[string, HitboxPart]> = [];
   for (const [bone, part] of bucketOfBone) boneParts.push([bone.name, part]);
-  return { shapes, boundsBone: hips.name, boundsCenter, boundsRadius, boneParts };
+  return { shapes: saved ?? shapes, boundsBone: hips.name, boundsCenter, boundsRadius, boneParts };
+}
+
+/** The shapes of `hitbox-fits.json`, measured on a body without its clothes. For the script that writes the file. */
+export function measureHitboxes(root: THREE.Object3D): SavedShape[] {
+  const meshes: THREE.SkinnedMesh[] = [];
+  root.traverse((child) => {
+    if ((child as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(child as THREE.SkinnedMesh);
+  });
+  const skeleton = meshes.length > 0 ? resolveSkeleton(meshes[0].skeleton.bones) : null;
+  const fit = skeleton && buildFit(meshes, skeleton, null);
+  const short = (values: number[]) => values.map((value) => Number(value.toFixed(5)));
+  return (fit?.shapes ?? []).map((shape) => (shape.kind === "capsule"
+    ? { part: shape.part, kind: shape.kind, boneName: shape.boneName, a: short(shape.a.toArray()), b: short(shape.b.toArray()), radius: short([shape.radius])[0] }
+    : {
+      part: shape.part,
+      kind: shape.kind,
+      boneName: shape.boneName,
+      center: short(shape.center.toArray()),
+      rotation: short(shape.rotation.toArray()),
+      half: short(shape.half.toArray()),
+    }));
 }
 
 // ── Runtime ──────────────────────────────────────────────────
@@ -841,7 +889,7 @@ export class HitboxRig {
     const key = sameSkeleton[0].geometry;
     let fit = fitCache.get(key);
     if (fit === undefined) {
-      fit = buildFit(sameSkeleton, skeleton);
+      fit = buildFit(sameSkeleton, skeleton, savedShapes(sameSkeleton));
       fitCache.set(key, fit);
     }
     if (!fit) return null;
