@@ -15,7 +15,7 @@ const { Hands, hands } = await loadModule("/src/game/input/hands.ts");
 const { attachHands, padReader, pollHands, setTouchLayer } = await loadModule("/src/game/input/poll.ts");
 const { PAD } = await loadModule("/src/game/input/pad/pad-numbers.ts");
 const { DoubleInput } = await loadModule("/src/game/input/double-input.ts");
-const { beginPlay, getSession, openGunRack, pauseSession, quitToMenu, resumeWith } = await loadModule("/src/game/session.ts");
+const { beginPlay, getSession, openGunRack, pauseSession, quitToMenu, resumeWith, subscribeSession } = await loadModule("/src/game/session.ts");
 const { dispatchRun } = await loadModule("/src/game/challenges/run-store.ts");
 
 const near = (actual, expected, within = 1e-9) =>
@@ -483,11 +483,24 @@ describe("a controller with the page", () => {
     event("gamepaddisconnected", pad);
     for (let i = 0; i < 5; i += 1) pollHands();
     assert.equal(getSession().overlay, "pause");
+    assert.equal(hands.device, "pad");
     other.set("south", 0);
     pollHands();
     other.set("south");
     pollHands();
     assert.ok(playing());
+  });
+
+  test("pad: the only one pulled out: paused, and the page is one for mouse and keys", () => {
+    play();
+    list.pads = [];
+    let at = null;
+    const stopHearing = subscribeSession(() => { at = hands.device; });
+    event("gamepaddisconnected", pad);
+    stopHearing();
+    assert.equal(getSession().overlay, "pause");
+    assert.equal(at, "pad", "what is counted at the pause is still the controller's");
+    assert.equal(hands.device, "mouse");
   });
 
   test("pad: while the mouse plays, a worn stick turns nothing; one that is used does", () => {
