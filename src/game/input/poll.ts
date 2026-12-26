@@ -13,7 +13,8 @@ import { publishPadInfo } from "./pad/pad-info";
 import { padMenus } from "./pad/pad-menus";
 import { PadPlay } from "./pad/pad-play";
 import { PadReader } from "./pad/pad-reader";
-import type { PadButton } from "./pad/pad-state";
+import { PAD } from "./pad/pad-numbers";
+import { type PadButton, restSticks } from "./pad/pad-state";
 import { stepSoundStart, wakeSound } from "./sound-start";
 
 /**
@@ -73,6 +74,8 @@ function pollPad(nowMs: number) {
   const open = menus.open();
   if (reading === "new" || open !== wasOpen) hands.letGo(gameNow());
   wasOpen = open;
+  // Beside the mouse a worn stick on the desk must not turn his view.
+  if (open === "none" && getSession().by === "mouse" && nowMs - padReader.inHandAt > PAD.besideMouseMs) restSticks(state);
   padPlay.walk(state);
   followLetGo();
   if (reading === "new") {
@@ -83,10 +86,12 @@ function pollPad(nowMs: number) {
   isMenuOpen = open !== "none";
   buttons.step(state, onButton);
   if (open !== "all" && seenLetGo === hands.letGoes) padPlay.sticks(state, nowMs, gameNow());
-  if (isMenuOpen) menus.step(state, nowMs);
+  if (isMenuOpen && !isLoading()) menus.step(state, nowMs);
 }
 
 let isMenuOpen = false;
+/** What lies under the loading screen cannot be clicked either. */
+const isLoading = () => document.querySelector(".loading-screen") !== null;
 /** One function for all readings: play makes nothing new per frame. */
 function onButton(button: PadButton, down: boolean) {
   if (down) {
@@ -94,7 +99,7 @@ function onButton(button: PadButton, down: boolean) {
     if (double && !double.padPressed(button, readsAt)) return;
   }
   if (!isMenuOpen) padPlay.button(button, down, readsAt, gameNow());
-  else if (down) padMenus.current.press(button, readsAt);
+  else if (down && !isLoading()) padMenus.current.press(button, readsAt);
 }
 
 // ── A loop of its own ───────────────────────────────────────

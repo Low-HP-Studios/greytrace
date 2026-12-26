@@ -70,6 +70,17 @@ export const HANDS_TAB: TuningTab = {
       ],
     },
     {
+      id: "pad-beside",
+      name: "Controller: beside another one or the mouse",
+      values: [
+        pad("takeStick", 100, { ...PERCENT, name: "Take over: stick", hint: "A second controller takes the game with a stick pushed this far, or a button.", min: 20, max: 100 }),
+        pad("keepStick", 100, { ...PERCENT, name: "Keep: stick", hint: "With a stick this far out yours keeps the game. Below the one above.", min: 10, max: 90 }),
+        pad("takeRestMs", 1, { ...MILLISECONDS, name: "Take over: rest", hint: "Yours has to rest so long before another one can take the game.", min: 0, max: 3000 }),
+        pad("takeWaitMs", 1, { ...MILLISECONDS, name: "Take over: wait", hint: "So long yours can still answer. It keeps out a copy that is faster now and then.", min: 0, max: 500 }),
+        pad("besideMouseMs", 1, { ...MILLISECONDS, name: "Beside the mouse", hint: "So long after real use the sticks still count while the mouse plays.", min: 100, max: 5000 }),
+      ],
+    },
+    {
       id: "pad-menus",
       name: "Controller: menus",
       values: [

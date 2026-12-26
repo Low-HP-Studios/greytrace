@@ -4,8 +4,8 @@ import { clearPadState, createPadState, PAD_BUTTON_INDEX, type PadState, readPad
 
 /**
  * Reads the connected controllers. The browser is asked only while one is
- * connected. Several are never added up: the one that did something last is
- * the player's.
+ * connected. Several are never added up: one is the player's, and another
+ * takes over only while that one rests (`PAD.takeStick` and the numbers below it).
  */
 
 /** So far past its dead zone a stick was moved on purpose. */
@@ -20,22 +20,34 @@ class TrackedPad {
   readonly state = createPadState();
   /** Nothing was read since it came, or since the page was in front again. */
   isNew = true;
+  /** In the last reading a button went down or a stick left the middle. */
+  acted = false;
+  /** In the last reading, enough to take the game from one that rests; enough not to lose it. */
+  claims = false;
+  keeps = false;
+  /** Somebody holds it: a button is down, or a stick is out further than one that drifts. */
+  inHand = false;
+  private hasActed = false;
   private readonly down = this.state.values.map(() => false);
   private readonly out = [false, false];
+  private readonly far = [false, false];
 
   constructor(readonly id: string, readonly standard: boolean) {}
 
-  /** True when a button went down or a stick left the middle. */
-  read(gamepad: Gamepad): boolean {
-    const { state, down, out } = this;
+  read(gamepad: Gamepad) {
+    const { state, down, out, far } = this;
     readPad(gamepad, state);
     let acted = false;
+    let isDown = false;
     for (let i = 0; i < down.length; i += 1) {
       const value = state.values[i];
       const is = down[i] ? value > releasedFrom(i) : value >= pressedFrom(i);
       if (is && !down[i]) acted = true;
+      isDown ||= is;
       down[i] = is;
     }
+    let claims = acted;
+    this.keeps = this.inHand = isDown;
     const { deadLeft, deadRight } = handSettings.pad;
     for (let side = 0; side < 2; side += 1) {
       const way = side === 0 ? Math.hypot(state.leftX, state.leftY) : Math.hypot(state.rightX, state.rightY);
@@ -43,11 +55,19 @@ class TrackedPad {
       const is = way > dead + (out[side] ? 0 : MOVED_PAST);
       if (is && !out[side]) acted = true;
       out[side] = is;
+      if (way > dead + MOVED_PAST) this.inHand = true;
+      if (way > PAD.keepStick) this.keeps = true;
+      const isFar = way > (far[side] ? PAD.keepStick : PAD.takeStick);
+      if (isFar && !far[side]) claims = true;
+      far[side] = isFar;
     }
-    if (!this.isNew) return acted;
     // What is held already was not done now.
+    this.acted = acted && !this.isNew;
+    this.claims = claims && !this.isNew;
     this.isNew = false;
-    return false;
+    this.hasActed ||= this.acted;
+    // One that only lies there, on a button perhaps, keeps nobody out.
+    this.keeps &&= this.hasActed;
   }
 
   get sticksOut() {
@@ -58,10 +78,16 @@ class TrackedPad {
 export class PadReader {
   private readonly pads = new Map<number, TrackedPad>();
   private current: number | null = null;
+  /** When the player's own last kept the game to itself, and who has asked for it since. */
+  private keptAt = Number.NEGATIVE_INFINITY;
+  private claimBy: number | null = null;
+  private claimAt = 0;
   /** The player's controller did something in the last reading. */
   acted = false;
   /** When a stick of it was last out of the middle (ms, the time given to `read`). */
   sticksOutAt = Number.NEGATIVE_INFINITY;
+  /** When somebody last held it, and did not only leave it to drift. */
+  inHandAt = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly getPads: () => readonly (Gamepad | null)[]) {}
 
@@ -89,14 +115,25 @@ export class PadReader {
     if (pad.standard) this.current ??= index;
   }
 
-  /** True when it was the player's. */
+  /** True when it was the player's. Another one is then his, but what is held on it counts for nothing. */
   disconnect(index: number): boolean {
     this.pads.delete(index);
+    if (this.claimBy === index) this.claimBy = null;
     if (this.current !== index) return false;
-    this.current = null;
-    this.sticksOutAt = Number.NEGATIVE_INFINITY;
-    for (const [other, pad] of this.pads) if (pad.standard && this.current === null) this.current = other;
+    this.setCurrent(null, Number.NEGATIVE_INFINITY);
+    this.sticksOutAt = this.inHandAt = Number.NEGATIVE_INFINITY;
+    for (const [other, pad] of this.pads) {
+      if (!pad.standard || this.current !== null) continue;
+      pad.isNew = true;
+      this.current = other;
+    }
     return true;
+  }
+
+  private setCurrent(index: number | null, keptAt: number) {
+    this.current = index;
+    this.keptAt = keptAt;
+    this.claimBy = null;
   }
 
   /** Ones that were there before the page, after a reload. */
@@ -106,6 +143,7 @@ export class PadReader {
 
   /** The page was not in front: what is held when it comes back is old. */
   gap() {
+    this.claimBy = null;
     for (const pad of this.pads.values()) {
       pad.isNew = true;
       clearPadState(pad.state);
@@ -121,27 +159,38 @@ export class PadReader {
     this.acted = false;
     if (this.pads.size === 0) return "none";
     let reading: "none" | "same" | "new" = "none";
-    let next = this.current;
+    let claim: number | null = null;
     const gamepads = this.getPads();
     for (let i = 0; i < gamepads.length; i += 1) {
       const gamepad = gamepads[i];
       const pad = gamepad && this.pads.get(gamepad.index);
       if (!gamepad || !pad?.standard) continue;
       const { isNew } = pad;
-      const acted = pad.read(gamepad);
+      pad.read(gamepad);
       if (gamepad.index === this.current) {
         reading = isNew ? "new" : "same";
-        this.acted = acted;
-      } else if (acted) {
-        next = gamepad.index;
+        this.acted = pad.acted;
+        if (pad.keeps) this.keptAt = nowMs;
+      } else if (pad.claims) {
+        claim = gamepad.index;
       }
     }
-    if (next !== this.current && !this.acted) {
-      this.current = next;
-      this.acted = true;
-      reading = "new";
+    if (nowMs - this.keptAt < PAD.takeRestMs) {
+      this.claimBy = null;
+    } else {
+      if (claim !== null && this.claimBy === null) {
+        this.claimBy = claim;
+        this.claimAt = nowMs;
+      }
+      if (this.claimBy !== null && nowMs - this.claimAt >= PAD.takeWaitMs) {
+        this.setCurrent(this.claimBy, nowMs);
+        this.acted = true;
+        reading = "new";
+      }
     }
-    if (this.current !== null && this.pads.get(this.current)?.sticksOut) this.sticksOutAt = nowMs;
+    const current = this.current === null ? undefined : this.pads.get(this.current);
+    if (current?.sticksOut) this.sticksOutAt = nowMs;
+    if (current?.inHand) this.inHandAt = nowMs;
     return reading;
   }
 }

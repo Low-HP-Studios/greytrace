@@ -38,5 +38,9 @@ export function readPad(gamepad: Gamepad, out: PadState): PadState {
 
 export function clearPadState(out: PadState) {
   out.values.fill(0);
+  restSticks(out);
+}
+
+export function restSticks(out: PadState) {
   out.leftX = out.leftY = out.rightX = out.rightY = 0;
 }

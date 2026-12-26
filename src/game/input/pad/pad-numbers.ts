@@ -39,6 +39,18 @@ export const PAD = {
   /** Holding the button for the other gun this long empties the hands (ms). */
   unarmHoldMs: 300,
 
+  /**
+   * With two connected: the other one is his after a button or a stick pushed past `takeStick`, once his own has
+   * rested for `takeRestMs` (no button, no stick past `keepStick`) and still does `takeWaitMs` later. Steam and
+   * its like list one controller twice, and the copy does everything again a little later.
+   */
+  takeStick: 0.6,
+  keepStick: 0.4,
+  takeRestMs: 500,
+  takeWaitMs: 100,
+  /** While the mouse holds the game the sticks count for so long after he really used the controller. */
+  besideMouseMs: 1000,
+
   /** The left stick as an arrow in menus. */
   menuOn: 0.6,
   menuOff: 0.4,
