@@ -6,10 +6,11 @@
 It opens the bodies slim_arms.py made and never saves over them. The old clothes of add_base_clothes.py,
 the body's own skin pushed out a little, are only the form now; nobody sees them any more:
 
-  1. the form: the female chest becomes one low, soft shape (base_clothes/form.py). It is saved as
+  1. the form: the female chest becomes one low, soft shape, her waist, shoulders and calves get a clearer and
+     softer line, and her skin goes on under shorter hems (base_clothes/form.py). It is saved as
      `<name>_form.blend`, and make_outfits.py lays the outfits round it too. `forms/<mesh>.glb`, the
      body as it came, is what scripts/characters/measure-hitboxes.mjs measures: neither loose cloth nor
-     the calm chest changes what can be hit
+     the changed form alter what can be hit
   2. the cut: panels, sleeves and halves as nets of squares round that form (base_clothes/cut.py)
   3. the drape: a fine net falls on the form in Blender's cloth simulation (base_clothes/drape.py), with
      the arms lower than in the rest pose, because that is how they hang in play

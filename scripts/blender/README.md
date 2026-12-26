@@ -136,13 +136,19 @@ blender --background --factory-startup --python scripts/blender/make_base_clothe
 ```
 
 1. The form (`base_clothes/form.py`): the `_slim` body. On the women's body `calm_chest` first gives the chest one
-   soft, covered front, and `straighten_back` fills up the small of the back. It is saved as `<name>_form.blend`;
-   the outfits are laid round it, so they have the same modest front.
+   soft, covered front, `straighten_back` fills up the small of the back a little, `soften` lowers the caps of the
+   shoulders (`SHOULDER`), takes in the waist (`WAIST`) and makes the calves slimmer (`CALF`), and `uncover` turns the
+   old clothes back into skin where her sleeves and shorts end higher (`UNCOVERED` in `specs.py`). No bone, hand or
+   height moves. It is saved as `<name>_form.blend`; the outfits are laid round it, so they have the same shape.
 2. The cut (`cut.py`): how the shirt hangs from shoulders, blades and chest to a straight hem, and tubes for the
-   legs, with the arms 27 degrees lower than at rest, so that the armpits have the folds of hanging arms.
+   legs, with the arms 27 degrees lower than at rest, so that the armpits have the folds of hanging arms. She has a
+   cut of her own, or she looks like a young man (the owner, 26 December 2026): the seam on the shoulder, short close
+   sleeves, a waist, shorter shorts. `waisted` is the share of the way the shirt goes in with the body under the
+   chest: at the sides, in front, behind. Her hem needs its ease (`wide`), or it kinks in the middle of the back.
 3. The drape (`drape.py`): a fine sheet falls in Blender's cloth simulation and gets its folds.
 4. The light mesh (4,824 triangles for both pieces): the folds, seams, stitches and the ribbed neckband go into
-   one 1024 px normal picture (WebP), hems and openings get a turned-in edge, and the weights come from the form.
+   one 1024 px normal picture (WebP), hems and openings get a turned-in edge, and the weights come from the form;
+   the shirt over the seat goes half with the hips instead of the raised thigh (`HANGS`), or it bags in a crouch.
    Three soft folds across the lower back (`BACK_FOLDS`) are only in that picture.
 5. The light (`light`): the game's sky light knows no shade, and lit the cloth between the legs from the sand as a
    pale patch. How little reaches a point is worked out here and stands in the points' colour (`COLOR_0`), which the
@@ -176,7 +182,7 @@ blender --background --factory-startup --python scripts/blender/make_outfits.py 
 
 All of it takes about ten seconds. The bodies come from
 `D:/claude/greytrace-assets/blender/bodies/` (`--bodies` for another place) and are only read: the
-`_form` files of `make_base_clothes.py`.
+`_form` files of `make_base_clothes.py`. Hers are cut closer than his: `CUT_FOR_HER` in `outfits/specs.py`.
 **Run it again when a body mesh, its weights or its height change**, then `make_hair.py` and `pnpm test outfits`,
 which holds the files to the limits below.
 
