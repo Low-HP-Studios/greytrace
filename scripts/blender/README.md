@@ -467,7 +467,7 @@ Parts (each is its own object with its origin on the pivot or travel start):
 - Iron sights: `part_sight_rear` and `part_sight_front`, feet and towers included, hidden under
   an optic. The Breach has only the front one. The Wren and the Hornet carry theirs on the slide: both
   parts are children of `part_bolt` (`IronSight.on_slide`). The Lancer's Window is one thin frame with one ball in
-  it, made to read like a ring sight; keep everything else out of it. The Anvil's posts have round tops (`round_top`). All of them are drawn by `IronSight` in mm from
+  it, made to read like a holo sight; keep everything else out of it. The Anvil's posts have round tops (`round_top`) and end beside the lower half of the bright mark: the owner found taller and thicker ones too much. All of them are drawn by `IronSight` in mm from
   the line the bullet takes; pistols 1.285 times larger, because the game draws them through a wider
   view. The bright mark on the front post is not in the model: `src/game/weapons/iron-sights.ts` has it.
 - Every gun can wear the dot and the ring. `part_optic_mount` is what carries them on a gun without a rail: on the

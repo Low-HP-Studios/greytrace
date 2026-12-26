@@ -692,11 +692,12 @@ def round_top(low, edge, top, r, n=6):
 
 
 def fang_sights(g, rail_top, u):
-    """Anvil, the Fangs: two posts with round tops and a wide V between them, and a tall slim blade."""
+    """Anvil, the Fangs: two short slim posts with round tops and a wide V between them, and a tall slim blade."""
     s = IronSight(g, rail_top + 11 * PISTOL_SIGHTS, 11, scale=PISTOL_SIGHTS)
-    # Clockwise from the inner edge over the top to the outer one; the V itself is the old one.
-    tip = round_top((0.5, -9.4), (8.2, 3.4), 3.4, 1.3)
-    s.sec([(-6.2, -11.4), (6.2, -11.4), *reversed(tip), (0.5, -9.4), (-0.5, -9.4), *((-x, y) for x, y in tip)], 15.2, 19.2, c=0.42)
+    # Clockwise from the inner edge over the top to the outer one. The posts reach to 1.3 mm under the hit line, beside the
+    # lower half of the bright mark: higher and thicker ones (3.4 and a round of 1.3) stood too much in the picture.
+    tip = round_top((0.5, -9.4), (8.2, 3.4), -1.3, 0.78)
+    s.sec([(-3.9, -11.4), (3.9, -11.4), *reversed(tip), (0.5, -9.4), (-0.5, -9.4), *((-x, y) for x, y in tip)], 15.2, 19.2, c=0.3)
     s.at("front").post(u - ORIGIN[0], 0.95, 0.45, -0.5, -4.2, up=-0.3, t=9, length=5)
     s.eye(17)
     s.mark(u - ORIGIN[0] - 5)
@@ -2623,7 +2624,7 @@ def build_dot(o):
 
 
 def build_holo(o):
-    """Ring sight: a wider window with cut corners, wings beside it and a longer body."""
+    """Holo sight: a wider window with cut corners, wings beside it and a longer body."""
     cv = 21.0
     glass = clipped(14.2, -9.6, 11, 4)
     g = optic("gt_opt_holo", cv, 0.6, 92, glass, True)
