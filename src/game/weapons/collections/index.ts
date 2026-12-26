@@ -56,6 +56,8 @@ export type LookLight = {
    * its node, clockwise as the player sees it, 0 at the top.
    */
   round?: boolean;
+  /** A round line stays out of this share of a turn, half of it on each side of the lowest point: there the gun hides it. */
+  gap?: number;
   /**
    * It is cut into this many equal steps with a dark gap between them. Each step stands for as many
    * rounds: with one it is on or off, with more it dims as they go. So the magazine has to be a

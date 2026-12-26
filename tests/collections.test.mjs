@@ -55,9 +55,15 @@ test("a look is found by the name of its file, and by nothing else", () => {
     assert.ok(WEAPON_IDS.includes(id), id);
     assert.equal(look.finish, finish, id);
     assert.equal(look.model, `/assets/weapons/${finish}/gt_wpn_${id}_${finish}.glb`);
-    const { from, to, round, steps, stepPerShot } = look.light;
+    const { from, to, round, gap = 0, steps, stepPerShot } = look.light;
     assert.ok(from < to, id);
     if (round) assert.ok(from >= 0 && to <= 1, id);
+    if (gap) {
+      assert.ok(round && from < 0.5 - gap / 2 && to > 0.5 + gap / 2, id);
+      // No step is cut in two by it.
+      const before = (steps * (0.5 - gap / 2 - from)) / (to - gap - from);
+      assert.ok(Math.abs(before - Math.round(before)) < 1e-6, `${id}: ${before} steps before the gap`);
+    }
     // Every step stands for as many rounds.
     if (steps) assert.equal(getWeapon(id).magazine % steps, 0, id);
     if (stepPerShot) assert.equal(GUN_RULES[id].burst.count, steps, id);

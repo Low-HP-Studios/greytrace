@@ -47,7 +47,7 @@ const BURST_MS = 130;
 /** A plate takes this share of the time the whole set needs, if its look does not say. */
 const PLATE_SHARE = 0.7;
 
-type LightUniforms = Record<"uFull" | "uPulse" | "uFrom" | "uTo" | "uLevel" | "uOpen" | "uRound" | "uSteps" | "uBeat", { value: number }>;
+type LightUniforms = Record<"uFull" | "uPulse" | "uFrom" | "uTo" | "uLevel" | "uOpen" | "uRound" | "uGap" | "uSteps" | "uBeat", { value: number }>;
 
 /**
  * When the magazine starts to move or the cylinder to open, when the rounds count and when the slide
@@ -107,9 +107,10 @@ function lightUp(root: THREE.Object3D, uniforms: LightUniforms, held: boolean) {
         .replace("#include <common>", `#include <common>
 varying vec2 gtLight;
 varying vec3 gtPlace;
-uniform float uFull, uPulse, uFrom, uTo, uLevel, uOpen, uRound, uSteps, uBeat;`)
+uniform float uFull, uPulse, uFrom, uTo, uLevel, uOpen, uRound, uGap, uSteps, uBeat;`)
         .replace("#include <emissivemap_fragment>", `
-float gtAt = ((uRound > 0.5 ? fract(atan(-gtPlace.x, gtPlace.y) / 6.2831853) : gtPlace.z) - uFrom) / (uTo - uFrom);
+float gtTurn = fract(atan(-gtPlace.x, gtPlace.y) / 6.2831853);
+float gtAt = ((uRound > 0.5 ? gtTurn - uGap * step(0.5, gtTurn) : gtPlace.z) - uFrom) / (uTo - uGap - uFrom);
 float gtLit = 1.0 - smoothstep(uFull - 0.02, uFull + 0.02, gtAt);
 float gtRun = exp(-pow((gtAt - uPulse) * 9.0, 2.0));
 if (uSteps > 0.5) {
@@ -126,9 +127,9 @@ totalEmissiveRadiance *= mix(gtLine, uOpen, step(0.5, gtLight.y)) * gtFall * uLe
   });
 }
 
-const newUniforms = ({ from, to, round, steps, stepPerShot, level }: Required<GunLook["light"]>): LightUniforms => ({
+const newUniforms = ({ from, to, round, gap, steps, stepPerShot, level }: Required<GunLook["light"]>): LightUniforms => ({
   uFull: { value: 1 }, uPulse: { value: 9 }, uFrom: { value: from }, uTo: { value: to }, uLevel: { value: level }, uOpen: { value: 0 },
-  uRound: { value: round ? 1 : 0 }, uSteps: { value: steps }, uBeat: { value: stepPerShot ? 0 : -1 },
+  uRound: { value: round ? 1 : 0 }, uGap: { value: gap }, uSteps: { value: steps }, uBeat: { value: stepPerShot ? 0 : -1 },
 });
 
 type Plate = Required<Pick<LookPlate, "out" | "up" | "forward" | "after" | "takes">> & {
@@ -172,7 +173,7 @@ export class GunLookMotion {
 
   /** After the held gun has its view-model materials and the back one its own. */
   constructor(readonly look: GunLook, hand: THREE.Object3D, back: THREE.Object3D) {
-    this.light = { round: false, steps: 0, stepPerShot: false, level: 1, ...look.light };
+    this.light = { round: false, gap: 0, steps: 0, stepPerShot: false, level: 1, ...look.light };
     this.held = newUniforms(this.light);
     this.slung = newUniforms(this.light);
     this.slung.uLevel.value = ON_THE_BACK * this.light.level;

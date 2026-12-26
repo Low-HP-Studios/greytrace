@@ -566,8 +566,8 @@ until then the dev server says that pictures are out of date. Lanes that work si
 
 **What the look can do** (types and their comments in `collections/index.ts`)
 - `light`: `from` and `to` in metres along the barrel from the node's origin; the line is as long as the magazine is full.
-  `round` lays it round the barrel (shares of a turn, clockwise from the top as the player sees it), `steps` cuts it, `level` dims it,
-  `stepPerShot` flashes one step for each shot of a burst. The magazine must be a multiple of `steps`.
+  `round` lays it round the barrel (shares of a turn, clockwise from the top as the player sees it) and `gap` leaves out the
+  share at the bottom that the gun hides. `steps` cuts it, `level` dims it, `stepPerShot` flashes one step for each shot of a burst. The magazine must be a multiple of `steps`.
 - `plates` open when the magazine, belt box or cylinder has left and are shut 120 ms after the rounds count. No hand reaches
   another place on the gun before that (the tightest is the Pike, 125 ms). `after` and `takes` open them one by one, `openMs` slower.
 - `follows` binds a plate to a part instead: no time, no sound, also in a shot and an inspect. `over` is metres for a part that
@@ -583,7 +583,7 @@ until then the dev server says that pictures are out of date. Lanes that work si
 | Lancer | `steps: 3, stepPerShot: true` |
 | Pike, Kestrel | `follows: { part: "part_bolt", over: <metres> }`, with `up`, `out` or `swingDeg`; Kestrel `steps: 2` |
 | Breach | `steps: 5`, `plates: []` or only ones that follow `part_pump` |
-| Anvil | `round: true, from: 0, to: 1, steps: 6`; the origin of its `skin_light` on the middle of the ring |
+| Anvil | `round: true, steps: 6`, three on each side of the frame (`from: 0.12, to: 0.88, gap: 0.328`, the same numbers as in `_ring`); the origin of its `skin_light` on the middle of the ring |
 | Grinder | the plate as a piece of `part_cover`, or `follows: { part: "part_cover", over: <degrees> }` |
 
 **Sound.** The script stops when a take is more than 0.5 dB louder than the normal gun or more than 6 dB away in a band.
@@ -598,6 +598,8 @@ comes out too weak with little `push` and too long with much of it. The Anvil ne
 - What lies behind an open plate is seen: it needs a liner, a light, or both.
 - A plate runs through a port or a knob's way unless `pair(g, ports)` cuts it and `FREE` guards it. Use the box of the port from `--pieces`,
   and check the bolt all the way back.
+- A light for each round has to be seen from the hip, all of them. The Anvil's first ring went all the way round: its frame hid one light
+  and half of two more, so the fourth shot changed nothing. Take a picture after each shot, on both bodies.
 - The line under `look` names only what this gun has: not every gun has plates that open.
 - A bake is not the same to the last bit each time (a few pixels by one step). Bake only the gun you changed.
 - Sounds, marks and pictures are written with LF; git shows them as changed although nothing is.

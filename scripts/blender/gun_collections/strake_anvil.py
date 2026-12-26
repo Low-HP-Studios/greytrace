@@ -6,7 +6,7 @@ import math
 import make_review_guns as rg
 from make_review_guns import MI, P, Solid, boolean, lathe, loft, prism, rect
 
-from gun_collections.shapes import backlight, liner, normal_gun, plank
+from gun_collections.shapes import backlight, liner, normal_gun, plank, skin
 from gun_collections.strake import pair
 
 # See check_collection.py.
@@ -49,12 +49,16 @@ def _bone_cylinder(solid):
     return solid
 
 
-def _ring(r0, r1, u, mat, segs=30):
-    """A flat ring that looks back at the player."""
+def _ring(r0, r1, u, mat, a, b, lights=3, air=0.13, segs=2):
+    """Lights on a flat ring that look back at the player: as many on each side of the frame, from `a` to `b` of a turn from the
+    top, with `air` of its length free at each end of a light. As `light` in the look: from, to and gap."""
     s = Solid()
-    at = lambda r, i: P(r * math.sin(2 * math.pi * i / segs), u, r * math.cos(2 * math.pi * i / segs))
-    for i in range(segs):
-        s.face([at(r0, i), at(r1, i), at(r1, i + 1), at(r0, i + 1)], mat)
+    at = lambda r, t: P(r * math.sin(2 * math.pi * t), u, r * math.cos(2 * math.pi * t))
+    for start in (a, 1 - b):
+        for k in range(lights):
+            turns = [start + (b - a) * (k + air + (1 - 2 * air) * i / segs) / lights for i in range(segs + 1)]
+            for t0, t1 in zip(turns, turns[1:]):
+                s.face([at(r0, t0), at(r1, t0), at(r1, t1), at(r0, t1)], mat)
     return s.finish()
 
 
@@ -99,8 +103,8 @@ def build():
             g.add(name, s if side == "l" else s.mirror_x())
         g.pivot(node, 0, 64, -5)
 
-    # -- the ring of lights, on the barrel's own line.
-    g.add("skin_light", _ring(16.0, 18.5, -4.85, "light"))
+    # -- the ring of lights, on the barrel's own line: only where the frame does not hide it from the hip.
+    g.add("skin_light", _ring(16.0, 18.5, -4.85, "light", 0.12, 0.336))
     g.pivot("skin_light", 0, -4.85, 0)
 
     # -- frame: two short plates a side behind the shield.
@@ -114,6 +118,10 @@ def build():
         spot = lambda d, o: (ua + du * d + ou * o, va + dv * d + ov * o)
         g.add(B, prism([spot(1.2, -1.5), spot(1.2, 1.7), spot(n, 0.7), spot(n, -1.5)], -7.6, 7.6, "plank"))
         g.add(B, prism([spot(0, -1.5), spot(0, 1.7), spot(1.3, 2.0), spot(1.3, -1.5)], -7.8, 7.8, "plank_edge"))
+    # Over and under the window of the cylinder: a thin inlaid plate, flush, because the cylinder swings out between them.
+    for top, u0, u1 in ((28.5, -15.5, 55.2), (-25.4, 1.0, 43.6)):
+        inlay = [(8.5, top), (9.12, top - 0.1), (9.12, top - 1.0), (9.12, top - 3.1), (8.5, top - 3.2)]
+        both_sides(B, skin([[(x, u, v) for x, v in inlay] for u in (u0, u1)], ["plank_edge", "plank_edge", "plank", "liner", None], "plank_edge"))
     # Its top strap: two plates let in flush.
     for a, b in ((-8.4, 22.6), (23.4, 54.4)):
         g.add(B, prism([(a + 1.4, 29.4), (a + 1.4, 30.9), (b, 30.6), (b, 29.4)], -5.0, 5.0, "plank"))
