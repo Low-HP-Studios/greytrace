@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useDisplayHz } from "./display-rate";
 import { DynamicResolutionController } from "./dynamic-resolution";
@@ -14,19 +14,33 @@ const PACER_SLACK_MS = 2;
 export function SceneFramePacer({
   enabled,
   fps,
+  drawNowRef,
 }: {
   enabled: boolean;
   fps: number;
+  /** Holds the way to draw a frame out of turn (`PictureSizeRedraw`), while the pacer runs. */
+  drawNowRef: RefObject<(() => void) | null>;
 }) {
   const advance = useThree((state) => state.advance);
   const clock = useThree((state) => state.clock);
 
-  useEffect(() => {
+  // It ends in the commit itself: a frame drawn after that would show the menu's settings, no sun shadow for one,
+  // and three would build every shader of the range again for it.
+  useLayoutEffect(() => {
     if (!enabled || fps <= 0) return;
     const intervalMs = 1000 / fps;
     let rafId = 0;
     let nextTime = 0;
     let lastAdvance = 0;
+    const draw = (time: number) => {
+      // With frameloop="never", r3f sets clock.elapsedTime to the value
+      // given here (seconds) and passes the difference as useFrame's delta,
+      // so continue the clock's own timeline instead of passing rAF time.
+      const deltaS = lastAdvance === 0 ? intervalMs / 1000 : Math.max(0, time - lastAdvance) / 1000;
+      lastAdvance = Math.max(lastAdvance, time);
+      advance(clock.elapsedTime + deltaS);
+    };
+    drawNowRef.current = () => draw(performance.now());
     const loop = (time: number) => {
       if (nextTime === 0 || time - nextTime > intervalMs * 2) {
         // First frame, or we fell far behind: resync instead of bursting.
@@ -34,24 +48,40 @@ export function SceneFramePacer({
       }
       if (time >= nextTime - PACER_SLACK_MS) {
         nextTime += intervalMs;
-        // With frameloop="never", r3f sets clock.elapsedTime to the value
-        // given here (seconds) and passes the difference as useFrame's delta,
-        // so continue the clock's own timeline instead of passing rAF time.
-        const deltaS = lastAdvance === 0 ? intervalMs / 1000 : (time - lastAdvance) / 1000;
-        lastAdvance = time;
-        advance(clock.elapsedTime + deltaS);
+        draw(time);
       }
       rafId = window.requestAnimationFrame(loop);
     };
     rafId = window.requestAnimationFrame(loop);
     return () => {
       window.cancelAnimationFrame(rafId);
+      drawNowRef.current = null;
       // r3f left clock.oldTime in seconds; frameloop="always" reads it as a
       // performance.now() time (ms). Re-base it so the next delta is a frame.
       clock.oldTime = performance.now();
     };
-  }, [advance, clock, enabled, fps]);
+  }, [advance, clock, drawNowRef, enabled, fps]);
 
+  return null;
+}
+
+/**
+ * A new size empties the canvas. The pacer's next frame can be some display
+ * frames away (30 a second behind the pause menu), and until then there would
+ * be no picture at all, so one is drawn at once. Last in the canvas: what else
+ * goes by the size has heard of it by then.
+ */
+export function PictureSizeRedraw({ drawNowRef }: { drawNowRef: RefObject<(() => void) | null> }) {
+  const size = useThree((state) => state.size);
+  const pixelRatio = useThree((state) => state.viewport.dpr);
+  const drawnRef = useRef("");
+  useEffect(() => {
+    const picture = `${size.width} ${size.height} ${pixelRatio}`;
+    const first = drawnRef.current === "";
+    if (picture === drawnRef.current) return;
+    drawnRef.current = picture;
+    if (!first) drawNowRef.current?.();
+  }, [drawNowRef, pixelRatio, size]);
   return null;
 }
 

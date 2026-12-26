@@ -1,4 +1,5 @@
 import { type AudioVolumeSettings, DEFAULT_AUDIO_VOLUMES } from "../Audio";
+import { DEFAULT_KILL_SOUND, readKillSound } from "../audio/kill-sounds";
 import {
   DEFAULT_PRACTICE_MAP_ID,
   DEFAULT_AIM_SENSITIVITY_SETTINGS,
@@ -44,7 +45,8 @@ import {
   type WeaponFinishes,
   type WeaponId,
 } from "../weapons/catalog";
-import { DEFAULT_FINISH_ID, isFinishId } from "../weapons/finishes/catalog";
+import { canWearFinish } from "../weapons/collections";
+import { DEFAULT_FINISH_ID } from "../weapons/finishes/catalog";
 import { isOtherSight, type WeaponSights } from "../weapons/sight-choice";
 import { DEFAULT_SUIT, readSuit } from "../suits/catalog";
 import {
@@ -178,6 +180,8 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   crouchMode: DEFAULT_CROUCH_MODE,
   characterMotion: DEFAULT_CHARACTER_MOTION,
   missRing: true,
+  killSound: DEFAULT_KILL_SOUND,
+  killRise: true,
   fov: DEFAULT_FOV,
   pictureShape: "screen",
   weaponAlignment: { ...DEFAULT_WEAPON_ALIGNMENT },
@@ -503,6 +507,8 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         ? settings.characterMotion
         : defaults.settings.characterMotion,
       missRing: readBoolean(settings.missRing, defaults.settings.missRing),
+      killSound: readKillSound(settings.killSound),
+      killRise: readBoolean(settings.killRise, defaults.settings.killRise),
       sensitivity: {
         look: readClampedNumber(
           migratePercent(sensitivity.look),
@@ -805,6 +811,8 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         defaults.audioVolumes.footsteps,
       ),
       hit: readClampedNumber(audioVolumes.hit, 0, 1, defaults.audioVolumes.hit),
+      // Hits and kills had one volume before: an old save keeps it for both.
+      kill: readClampedNumber(audioVolumes.kill ?? audioVolumes.hit, 0, 1, defaults.audioVolumes.kill),
       ui: readClampedNumber(audioVolumes.ui, 0, 1, defaults.audioVolumes.ui),
     },
   };
@@ -852,12 +860,12 @@ export function savePersistedSettings(settings: PersistedSettings) {
   }
 }
 
-/** Keeps every known gun and finish; an unknown one falls back to the factory look. */
+/** Keeps every known gun and every finish it can wear; another one falls back to the factory look. */
 function readFinishes(value: unknown): WeaponFinishes {
   const finishes: WeaponFinishes = {};
   if (!isRecord(value)) return finishes;
   for (const [weapon, finish] of Object.entries(value)) {
-    if (isWeaponId(weapon) && isFinishId(finish) && finish !== DEFAULT_FINISH_ID) {
+    if (isWeaponId(weapon) && canWearFinish(weapon, finish) && finish !== DEFAULT_FINISH_ID) {
       finishes[weapon] = finish;
     }
   }

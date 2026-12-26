@@ -1,6 +1,4 @@
-import { INTERNAL_CONTENT } from "../../internal";
 import type { GreyboxPropBox } from "../greybox-geometry";
-import { LAB_BOARDS } from "../lab/lab-layout";
 import { MAP_COLORS } from "../map-palette";
 import { type DistanceBoard, PLAYGROUND_SIGNS, RANGE_DISTANCE_BOARDS, SIGN_DEPTH, type SignBoard } from "./layout";
 
@@ -41,11 +39,14 @@ function posts(sign: SignBoard): GreyboxPropBox[] {
   });
 }
 
-const SIGNS: readonly SignBoard[] = INTERNAL_CONTENT ? [...PLAYGROUND_SIGNS, ...LAB_BOARDS] : PLAYGROUND_SIGNS;
+/** Frames of signs (boards on the ground are map blocks): they stop bullets, not the player. */
+export const framesOf = (signs: readonly SignBoard[]): readonly GreyboxPropBox[] => [
+  ...signs.filter((sign) => sign.mount !== "ground").map((sign) => backPlate(sign, signBottom(sign))),
+  ...signs.filter((sign) => sign.mount === "posts").flatMap(posts),
+];
 
-/** Frames of the signs (boards on the ground are map blocks) and the distance boards: they stop bullets, not the player. */
+/** Those of the range, and its distance boards. */
 export const SIGN_FRAMES: readonly GreyboxPropBox[] = [
-  ...SIGNS.filter((sign) => sign.mount !== "ground").map((sign) => backPlate(sign, signBottom(sign))),
-  ...SIGNS.filter((sign) => sign.mount === "posts").flatMap(posts),
+  ...framesOf(PLAYGROUND_SIGNS),
   ...RANGE_DISTANCE_BOARDS.map((board) => backPlate(board, NUMBER_BOARD_BASE)),
 ];

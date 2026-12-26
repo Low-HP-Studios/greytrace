@@ -1,5 +1,6 @@
 import type { WeaponId } from "./catalog";
 import type { PlanInput } from "./reload-choreography";
+import type { GunLook } from "./collections";
 import { GUN_RELOADS } from "./reloads";
 
 /** What the player is doing in this frame. */
@@ -10,6 +11,8 @@ export type InspectSituation = {
   ready: boolean;
   /** Something that goes before a look at the gun: trigger, aim, sprint, jump, slide, climb, a menu. */
   busy: boolean;
+  /** The collection of the gun in his hands; it may have a look at the gun of its own. */
+  look?: GunLook | null;
 };
 
 /**
@@ -38,7 +41,7 @@ export class GunInspect {
   }
 
   /** Once a frame. What is to be shown, or null. */
-  step({ weaponId, ready, busy }: InspectSituation, nowMs: number): PlanInput | null {
+  step({ weaponId, ready, busy, look }: InspectSituation, nowMs: number): PlanInput | null {
     const { input, asked } = this;
     this.asked = false;
     if (!weaponId || !ready || busy) {
@@ -51,7 +54,7 @@ export class GunInspect {
       if (!asked) return null;
       input.weaponId = weaponId;
       input.serial -= 1;
-      input.wholeMs = GUN_RELOADS[weaponId].inspectMs;
+      input.wholeMs = look?.inspect?.ms ?? GUN_RELOADS[weaponId].inspectMs;
       this.startedAtMs = nowMs;
     }
     input.progress = (nowMs - this.startedAtMs) / input.wholeMs;

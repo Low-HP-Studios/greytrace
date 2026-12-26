@@ -296,6 +296,13 @@ export function beginStanceFrame(dt: number) {
   }
 }
 
+/** Forgets the adjustments: the next hands to be placed are somebody else's (the menu's body). */
+export function restStance(): void {
+  for (const channel of _adjustChannels) {
+    Object.assign(channel, adjustChannel());
+  }
+}
+
 // ── Pistol: the support hand (make_anims.py lh_on_pistol) ──
 
 /** Grip centre -> support palm contact: towards the gun's left, along the bore, down (metres). */

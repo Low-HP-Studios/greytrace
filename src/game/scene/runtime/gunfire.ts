@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { AudioManager } from "../../Audio";
+import { shotLedger } from "../../career/shot-ledger";
 import { showHit } from "../../hud/hit-events";
 import type { TargetRaycastHit, TargetVisualHandle } from "../../target-logic";
 import type { TargetStore } from "../../targets/target-store";
@@ -42,7 +43,8 @@ export class Gunfire implements BulletHost {
   private readonly normal = new THREE.Vector3();
   private readonly normalMatrix = new THREE.Matrix3();
 
-  constructor(private readonly game: GunfireGame) {}
+  /** Whoever has the range now: a rebuilt canvas puts its own here. */
+  game!: GunfireGame;
 
   /**
    * One bullet or pellet leaves the gun. `muzzle` is null for a body without a
@@ -52,6 +54,7 @@ export class Gunfire implements BulletHost {
     if (HITBOX_DEBUG_ENABLED) this.bullets.instant = hitboxDebugApi().instant === true;
     const bullet = this.bullets.launch(shot, getBulletSpeed(shot.weaponId), eye, muzzle);
     recordShot(shot, bullet);
+    shotLedger.fired(bullet);
 
     _drawnMuzzle.copy(bullet.muzzle);
     if (bullet.blocked) {
@@ -87,6 +90,7 @@ export class Gunfire implements BulletHost {
 
   clear(): void {
     this.bullets.clear();
+    shotLedger.clear();
   }
 
   readonly castWorld = (origin: THREE.Vector3, direction: THREE.Vector3, maxDistance: number) =>
@@ -96,14 +100,23 @@ export class Gunfire implements BulletHost {
 
   readonly getHandle = (id: string) => this.game.getHandles().get(id);
 
+  private getTarget(id: string) {
+    const targets = this.getTargets();
+    for (let i = 0; i < targets.length; i += 1) if (targets[i].id === id) return targets[i];
+    return null;
+  }
+
   onTarget(bullet: Bullet, hit: TargetRaycastHit, metres: number, nowMs: number): void {
     const { weaponId } = bullet;
     const audio = this.game.getAudio();
     const damage = resolveShotDamage(weaponId, hit);
     shotVisuals.endTrail(bullet.trail, bullet.firedAtMs, metres);
     recordHit(bullet, hit, this.getTargets());
+    const target = this.getTarget(hit.id);
     const result = this.game.getStore().hit(hit.id, damage, nowMs);
     const killed = result?.killed ?? false;
+    if (target && result) shotLedger.hit(bullet, target, hit.zone === "head", hit.distance, result);
+    else shotLedger.stop(bullet, null);
     if (HITBOX_DEBUG_ENABLED) {
       logHitboxDebugShot({
         weaponId,
@@ -122,7 +135,7 @@ export class Gunfire implements BulletHost {
     const head = hit.zone === "head";
     audio.playHit(head ? "head" : "body");
     showHit(killed ? "kill" : head ? "head" : "body", damage, hit.id);
-    if (killed) audio.playKill();
+    if (killed) audio.playKill(head);
   }
 
   onStop(bullet: Bullet, nowMs: number): void {
@@ -141,8 +154,9 @@ export class Gunfire implements BulletHost {
       });
     }
     recordLanding(bullet);
+    shotLedger.stop(bullet, bullet.passId === "" ? null : this.getTarget(bullet.passId));
     if (!bullet.hasWorld) return;
-    shotVisuals.hitWorld(bullet.weaponId, bullet.world, nowMs);
+    shotVisuals.hitWorld(bullet.weaponId, bullet.world, bullet.way, nowMs);
     notifyBulletHit(bullet.world);
   }
 

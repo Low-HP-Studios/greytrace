@@ -1,0 +1,256 @@
+/**
+ * The player's body of the menu's 3D view: his clothes, our own motion, and nothing or a carried gun in
+ * his hands, held by the same code as in play. Holds and motion are the game's; only the stance is chosen here.
+ */
+import * as THREE from "three";
+import { HumanBody } from "../../anim/human-body";
+import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
+import { loadGlbAsset } from "../../AssetLoader";
+import { getCharacterById } from "../../characters";
+import { loadCharacterClipSet } from "../../scene/character-clip-set";
+import { uploadTextures } from "../../scene/gun-readiness";
+import { compileAhead } from "../../scene/runtime/compile-ahead";
+import { createFirstPersonBody, disposeFirstPersonBody } from "../../scene/runtime/fp-body";
+import { GripFingers } from "../../scene/runtime/grip-fingers";
+import { firstFrameTurns } from "../../scene/runtime/kept-pose";
+import { shareCharacterSkeletons } from "../../scene/runtime/skeleton-share";
+import {
+  applyStanceArmIK,
+  beginStanceFrame,
+  computeGunHandTargets,
+  computePistolPose,
+  createGunHandTargets,
+  createStanceSkeleton,
+  fitGunToReach,
+  getChestFrame,
+  resetStanceArmStretch,
+  SHOULDERED_ELBOW_OUT,
+  swingGunToReach,
+} from "../../scene/runtime/weapon-stance";
+import {
+  createWeaponHandAttach,
+  type LoadoutGunModels,
+  updateCharacterWeaponMesh,
+  type WeaponStancePlacement,
+} from "../../scene/runtime/weapon-visuals";
+import { DEFAULT_GAME_SETTINGS } from "../../settings/settings-storage";
+import type { SuitChoice } from "../../suits/catalog";
+import { WeaponSystem } from "../../Weapon";
+import { isShoulderedStance } from "../../weapons/stances";
+import type { MenuGun } from "./gun-model";
+import type { LiveView, Subject } from "./live-view";
+import { createOwnCopies, nextFrame } from "./menu-scene";
+
+/** How the player looks: all that the big view and the small cards go by. */
+export type BodyLook = { characterId: string; suit: SuitChoice };
+
+export type MenuBody = {
+  subject: Subject;
+  /** Resolves once the clothes are on. The old look stays until the new one can be drawn; hair that takes long comes by itself. */
+  wear: (look: BodyLook) => Promise<void>;
+  /** Puts a gun in his hands. */
+  hold: (gun: MenuGun | null) => void;
+  readonly held: MenuGun | null;
+  dispose: () => void;
+};
+
+const FINGERS = /Hand(Thumb|Index|Middle|Ring|Pinky)\d/;
+/** The gun points down this far (radians), or it hides his face. A sidearm is held out, or his forearm is in his clothes. */
+const LOWERED = { long: -0.3, sidearm: -0.12 };
+/** He faces the camera at this turn, and stands beside it by so much: with a gun it is seen from its side. */
+const FACES_CAMERA = -Math.PI / 2;
+const ASIDE = { empty: 0.45, armed: 0.95 };
+/** As in GameplayRuntime's third person: how far and how much a gun gives way to reach the hands. */
+const REACH = { long: { pull: 0.3, share: 0.98 }, heavy: { pull: 0.25, share: undefined }, swing: THREE.MathUtils.degToRad(50) };
+/** Long enough for the smoothing of the hand code to arrive in one step (seconds). */
+const SETTLE_S = 10;
+
+/** Hair whose file is slow keeps nobody waiting longer than this after the clothes: until it comes the head is painted. */
+const HAIR_WAIT_MS = 250;
+
+/** Takes the shadow round the feet and lets it fade out before its edge would cut it. */
+export function createGround(size: number, opacity: number) {
+  const material = new THREE.ShadowMaterial({ opacity });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vGround;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvGround = position.xz / ${(size / 2).toFixed(3)};`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vGround;")
+      .replace("#include <tonemapping_fragment>", "gl_FragColor.a *= smoothstep(0.92, 0.25, length(vGround));");
+  };
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), material);
+  ground.receiveShadow = true;
+  return ground;
+}
+
+/** Null: a file is missing, or nobody wants it any more. */
+export async function createMenuBody(look: BodyLook, view: LiveView, stopped: () => boolean): Promise<MenuBody | null> {
+  const definition = getCharacterById(look.characterId);
+  const [source, clips, { clone }] = await Promise.all([
+    loadGlbAsset(definition.modelUrl),
+    definition.animationUrl ? loadCharacterClipSet(definition.animationUrl) : null,
+    import("three/examples/jsm/utils/SkeletonUtils.js"),
+  ]);
+  if (!source || !definition.weaponAttach || stopped()) return null;
+  const model = clone(source) as THREE.Group;
+  shareCharacterSkeletons(model);
+  const own = createOwnCopies();
+  own.adopt(model);
+  const clothes = createFirstPersonBody(model);
+  const handBone = model.getObjectByName("RightHand");
+  if (!clothes || !handBone) {
+    own.dispose();
+    return null;
+  }
+  model.traverse((object) => {
+    object.frustumCulled = false;
+    object.castShadow = object.receiveShadow = (object as THREE.Mesh).isMesh === true;
+  });
+  const root = new THREE.Group();
+  const ground = createGround(2.4, 0.6);
+  const gunGroup = new THREE.Group();
+  root.add(model, ground, gunGroup);
+
+  const attach = createWeaponHandAttach(definition.weaponAttach);
+  const motion = new HumanMotion(new HumanBody(model, attach, firstFrameTurns(clips?.get("rifleIdle"), FINGERS)));
+  const input: HumanMotionInput = {
+    velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false, crouch: 0, lean: 0,
+    sprint: 0, aim: 0, aimPitch: 0, aimYaw: Math.PI, firstPerson: 0, pistol: 0, empty: 1,
+  };
+  const skeleton = createStanceSkeleton(model, look.characterId);
+  const fingers = new GripFingers(model, skeleton.grips);
+  const targets = createGunHandTargets();
+  const weapon = new WeaponSystem();
+  const guns: LoadoutGunModels = { slotA: null, slotB: null };
+  const anchor = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+  const chest = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+  const pistol = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+  const placement: WeaponStancePlacement = {
+    pistolPose: null, chestQuaternion: null, holster: null, firstPersonSprint: 0, step: new THREE.Vector3(),
+  };
+  const forward = new THREE.Vector3();
+  let held: MenuGun | null = null;
+
+  /** One step of him, standing unturned in the world. `handDt`: seconds for the smoothing of the hand code. */
+  const stand = (dt: number, now: number, handDt = dt) => {
+    resetStanceArmStretch(skeleton);
+    motion.update(input, dt);
+    if (!held) {
+      fingers.loose(0, 0, 1, handDt);
+      return;
+    }
+    const gun = held.loaded;
+    const scale = model.scale.x;
+    const long = isShoulderedStance(gun.stance);
+    model.updateMatrixWorld(true);
+    handBone.getWorldPosition(anchor.position);
+    handBone.getWorldQuaternion(anchor.quaternion);
+    placement.chestQuaternion = getChestFrame(skeleton, chest.position, chest.quaternion) ? chest.quaternion : null;
+    placement.pistolPose = !long && computePistolPose(skeleton, null, 1, 0, scale, pistol.position, pistol.quaternion)
+      ? pistol
+      : null;
+    updateCharacterWeaponMesh(
+      gunGroup, guns, null, weapon.getSwitchState(now), anchor, DEFAULT_GAME_SETTINGS.weaponAlignment,
+      false, 0, view.camera, "slotA", false, attach, scale, placement,
+    );
+    beginStanceFrame(handDt);
+    gunGroup.updateMatrixWorld(true);
+    computeGunHandTargets(skeleton, gun, gunGroup, attach, scale, null, targets);
+    forward.set(1, 0, 0).applyQuaternion(gunGroup.quaternion);
+    const { pull, share } = gun.stance === "heavy" ? REACH.heavy : REACH.long;
+    fitGunToReach(skeleton, gun, gunGroup, attach, scale, null, forward, 1, targets, pull, share);
+    if (long) swingGunToReach(skeleton, gun, gunGroup, attach, scale, null, targets, REACH.swing);
+    applyStanceArmIK(skeleton, gun.stance, targets, 1, 1, 0, long ? SHOULDERED_ELBOW_OUT : undefined);
+    const grip = fingers.get(gun.id);
+    if (grip) fingers.apply(grip, 1, 1, false, null, gun.parts.reload, handDt);
+  };
+  stand(0, 0);
+  root.updateMatrixWorld(true);
+  const handAt = handBone.getWorldPosition(new THREE.Vector3());
+  const headAt = (model.getObjectByName("Head") ?? model).getWorldPosition(new THREE.Vector3());
+
+  const views: Subject["views"] = {};
+  const placeViews = () => {
+    const sidearm = held !== null && !isShoulderedStance(held.loaded.stance);
+    const front = FACES_CAMERA + (held ? ASIDE.armed : ASIDE.empty);
+    Object.assign(views, {
+      front: { yaw: front, tilt: 0.04, zoom: 1 },
+      back: { yaw: front + Math.PI, tilt: 0.04, zoom: 1 },
+      head: { yaw: FACES_CAMERA + 0.4, tilt: 0.03, zoom: 3.9, focus: [0, headAt.y + 0.05, headAt.z] },
+      hands: held
+        ? sidearm
+          ? { yaw: FACES_CAMERA + 0.9, tilt: 0.1, zoom: 3.4, focus: [0, headAt.y - 0.16, 0.42] }
+          : { yaw: FACES_CAMERA + 0.6, tilt: 0.14, zoom: 2.9, focus: [0, headAt.y - 0.3, 0.14] }
+        // His right one, from its own side.
+        : { yaw: FACES_CAMERA + 1.05, tilt: 0.1, zoom: 5, focus: [handAt.x, handAt.y - 0.03, handAt.z] },
+    });
+  };
+  placeViews();
+
+  const wear = async ({ suit }: BodyLook) => {
+    const { clothes: dressed, hair } = clothes.suit.wearApart(suit, view.renderer);
+    await dressed;
+    await Promise.race([hair, new Promise((resolve) => window.setTimeout(resolve, HAIR_WAIT_MS))]);
+  };
+
+  const free = () => {
+    disposeFirstPersonBody(clothes);
+    own.dispose();
+    clothes.meshes[0].skeleton.dispose();
+    ground.geometry.dispose();
+    ground.material.dispose();
+  };
+  await uploadTextures(view.renderer, root, nextFrame, stopped);
+  // If this fails the shaders are built at the first draw instead.
+  if (!stopped()) await compileAhead(view.renderer, root, view.camera, view.scene).catch(() => undefined);
+  if (!stopped()) await wear(look);
+  if (!stopped()) await view.drawOnceUnseen(root, nextFrame, stopped);
+  if (stopped()) {
+    free();
+    return null;
+  }
+
+  return {
+    subject: {
+      key: `body|${look.characterId}`,
+      root,
+      box: new THREE.Box3(new THREE.Vector3(-0.4, 0, -0.75), new THREE.Vector3(0.4, 1.74, 0.75)),
+      width: 1.1,
+      height: 1.92,
+      tilt: [-0.12, 0.7],
+      maxZoom: 6,
+      sway: 0,
+      start: "front",
+      views,
+      step: stand,
+    },
+    wear,
+    get held() {
+      return held;
+    },
+    hold: (gun) => {
+      if (held === gun) return;
+      gunGroup.clear();
+      held = gun;
+      guns.slotA = gun?.loaded ?? null;
+      placeViews();
+      input.empty = gun ? 0 : 1;
+      input.pistol = input.aim = input.aimPitch = 0;
+      motion.reset();
+      fingers.release();
+      if (!gun) return;
+      gunGroup.add(gun.takeUp());
+      const long = isShoulderedStance(gun.loaded.stance);
+      input.pistol = input.aim = long ? 0 : 1;
+      input.aimPitch = long ? LOWERED.long : LOWERED.sidearm;
+      // He holds it right in the first picture: the hand code eases a few small turns.
+      const { parent } = root;
+      parent?.remove(root);
+      stand(0, 0, SETTLE_S);
+      stand(0, 0, SETTLE_S);
+      parent?.add(root);
+    },
+    dispose: free,
+  };
+}

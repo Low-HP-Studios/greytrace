@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { HairMesh } from "../../suits/hair-mesh";
+import { HAIR_MATERIAL, paintHair, paintScalp } from "../../suits/hair-shader";
 import { OutfitMeshes } from "../../suits/outfit-meshes";
 import { PlayerSuit } from "../../suits/player-suit";
 import { clothProgramKey, paintCloth } from "./cloth-paint";
@@ -32,6 +34,10 @@ const HEAD_FROM_CAMERA = new THREE.Vector3(0, 0.085, -0.07);
 const LOOK_DOWN_BACK = 0.04;
 const LOOK_DOWN_START = 0.25; // rad below the horizon
 const LOOK_DOWN_FULL = 1.35;
+// The clips stand upright where our own motion bends forward: as much further
+// back again, from steeper down on, or the chest covers a pistol and the hands.
+const UPRIGHT_BACK = 0.14;
+const UPRIGHT_START = 0.7;
 // Vertical follow is limited so the feet stay on (or within a few
 // centimetres of) the ground the player stands on.
 export const MAX_SINK = 0.04;
@@ -65,6 +71,8 @@ const ARM_PUSH = 2.5;
 // yet (nearer than the eye, over ARRIVE_SOFT metres) sinks out of the picture the same way:
 // whole, in the colour pass only. Hands and gun are ahead of the eye and stay.
 const ARRIVE_SOFT = 0.12;
+/** Over the last of its way (metres) arms that were left out of the picture come back. */
+const ARRIVE_LAST = 0.02;
 const UPPER_ARM_BONES = ["leftshoulder", "leftarm", "rightshoulder", "rightarm"];
 
 const HEAD_HIDE_ATTRIBUTE = "gtHeadHide";
@@ -93,8 +101,8 @@ export type FirstPersonBody = {
    * of the camera out of the view (colour pass only). Used while aiming.
    */
   armFade: { value: number };
-  /** After V into first person: x how far this goes (0-1), y how far the eye is ahead of the camera (metres). */
-  arrive: { value: THREE.Vector2 };
+  /** After V into first person: x how far this goes (0-1), y how far the eye is ahead of the camera, z how far both arms go along whole, however far ahead they are (0-1). */
+  arrive: { value: THREE.Vector3 };
   /** The range suit and the colours of the gloves (suits/). */
   suit: PlayerSuit;
   /** Material state before the patch, restored by disposeFirstPersonBody. */
@@ -147,6 +155,8 @@ function ensureWeightAttribute(
 
 function patchMaterial(material: THREE.Material, body: FirstPersonBody, gloves: GloveUniforms | null): void {
   const suit = body.suit.uniformsFor(material);
+  const hair = body.suit.hair?.uniforms;
+  const paint = !hair ? "" : material.name === HAIR_MATERIAL ? "hair" : material.name === "skin_head" ? "scalp" : "";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.gtHeadHideAmount = body.headHide;
     shader.uniforms.gtHeadPivot = body.headPivot;
@@ -165,7 +175,7 @@ attribute float ${ARM_SIDE_ATTRIBUTE};
 uniform float gtHeadHideAmount;
 uniform vec3 gtHeadPivot;
 uniform float gtArmFade;
-uniform vec2 gtArrive;
+uniform vec3 gtArrive;
 uniform float gtViewModelScale;
 uniform vec2 gtViewModelArms;
 uniform float gtViewModelDepth;`,
@@ -188,14 +198,20 @@ if (gtArmFade > 0.0) {
 }
 if (gtArrive.x > 0.0) {
   float gtDepth = max(-mvPosition.z, 0.05);
-  mvPosition.y -= gtArrive.x * (1.0 - smoothstep(gtArrive.y, gtArrive.y + ${ARRIVE_SOFT.toFixed(3)}, gtDepth)) * ${ARM_PUSH.toFixed(2)} * gtDepth;
+  float gtSink = 1.0 - smoothstep(gtArrive.y, gtArrive.y + ${ARRIVE_SOFT.toFixed(3)}, gtDepth);
+  // One amount for a whole arm: it moves down in the picture as it is, and no finger is drawn out.
+  gtSink = max(gtSink, gtArrive.z * abs(${ARM_SIDE_ATTRIBUTE}));
+  mvPosition.y -= gtArrive.x * gtSink * ${ARM_PUSH.toFixed(2)} * gtDepth;
   gl_Position = projectionMatrix * mvPosition;
 }
 ${bodyViewModelVertex(gloves !== null, ARM_SIDE_ATTRIBUTE)}`,
       );
-    paintCloth(shader, suit, gloves);
+    if (hair && paint === "hair") paintHair(shader, hair);
+    else paintCloth(shader, suit, gloves);
+    if (hair && paint === "scalp") paintScalp(shader, hair);
   };
-  material.customProgramCacheKey = () => `${BODY_PROGRAM_KEY}-${clothProgramKey(suit, gloves)}`;
+  material.customProgramCacheKey = () =>
+    `${BODY_PROGRAM_KEY}-${paint === "hair" ? paint : `${clothProgramKey(suit, gloves)}${paint && `-${paint}`}`}`;
   material.needsUpdate = true;
 }
 
@@ -223,6 +239,7 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
   };
   const outfits = OutfitMeshes.addTo(model, addMasks);
   if (!outfits) return null;
+  const hair = HairMesh.addTo(model, addMasks);
   const meshes: THREE.SkinnedMesh[] = [];
   model.traverse((child) => {
     if ((child as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(child as THREE.SkinnedMesh);
@@ -240,8 +257,8 @@ export function createFirstPersonBody(model: THREE.Object3D): FirstPersonBody | 
     headHide: { value: 0 },
     headPivot: { value: new THREE.Vector3() },
     armFade: { value: 0 },
-    arrive: { value: new THREE.Vector2() },
-    suit: new PlayerSuit(meshes, gloves, outfits),
+    arrive: { value: new THREE.Vector3() },
+    suit: new PlayerSuit(meshes, gloves, outfits, hair),
     restore: [],
   };
   const seen = new Set<THREE.Material>();
@@ -315,10 +332,19 @@ export function updateFirstPersonBodyMaterials(
 ): void {
   body.headHide.value = THREE.MathUtils.clamp(headHide, 0, 1);
   body.armFade.value = THREE.MathUtils.clamp(armFade, 0, 1);
-  body.arrive.value.set(eyeAhead > 0 ? arriving : 0, eyeAhead);
+  body.arrive.value.x = eyeAhead > 0 ? arriving : 0;
+  body.arrive.value.y = eyeAhead;
   for (let i = 0; i < body.armMaterials.length; i++) {
     body.armMaterials[i].visible = armsVisible;
   }
+}
+
+/**
+ * While the camera comes into the eye both arms sink out of the picture too, by this share (0-1). After
+ * the hands are placed: the frame in which they let go of the gun counts already.
+ */
+export function leaveArmsOut(body: FirstPersonBody, share: number): void {
+  body.arrive.value.z = share * Math.min(1, body.arrive.value.y / ARRIVE_LAST);
 }
 
 const _head = new THREE.Vector3();
@@ -504,6 +530,7 @@ function probeNearPlane(state: FirstPersonBodyDebug) {
  * the torso adjustments, before the arms are solved onto the gun.
  * `eyeSoft`: how far the camera is off while it glides over a step. The body
  * goes all of that way with it, or the arms could not reach the gun.
+ * `upright`: the clips pose the body, not our own motion.
  */
 export function placeFirstPersonBody(
   body: FirstPersonBody,
@@ -512,6 +539,7 @@ export function placeFirstPersonBody(
   pitch: number,
   blend: number,
   eyeSoft = 0,
+  upright = false,
 ): void {
   if (debugState) debugState.pitch = pitch;
   // The roll is set here every frame; the caller only sets the yaw.
@@ -522,7 +550,8 @@ export function placeFirstPersonBody(
   const head = body.head;
   if (!head || blend <= 0.001) return;
   const lookDown = THREE.MathUtils.smoothstep(-pitch, LOOK_DOWN_START, LOOK_DOWN_FULL);
-  const back = LOOK_DOWN_BACK * lookDown;
+  const back = LOOK_DOWN_BACK * lookDown +
+    (upright ? UPRIGHT_BACK * THREE.MathUtils.smoothstep(-pitch, UPRIGHT_START, LOOK_DOWN_FULL) : 0);
   measureHeadShift(head, playerChar, camera, back);
   // Sideways (a peek moves the camera half a metre out, the strafe clips sway
   // the torso): roll the whole body about the ground point between the feet,

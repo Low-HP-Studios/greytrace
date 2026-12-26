@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { sharedAudioManager, type AudioVolumeSettings } from "../Audio";
 import { normalizePlayableCharacterId } from "../characters";
@@ -12,15 +12,21 @@ import type { SuitChoice } from "../suits/catalog";
 import type { WeaponLoadout } from "../weapons/catalog";
 import {
   loadPersistedSettings,
+  type PersistedSettings,
   readSettingsProfile,
   savePersistedSettings,
+  SETTINGS_STORAGE_KEY,
   SETTINGS_VERSIONS,
 } from "./settings-storage";
 import { nextStatsBarMode } from "./stats-bar-mode";
 
+/** Where P is a letter, or picks an entry of a list. */
+const TYPING = "textarea, select, input:not([type='range'], [type='checkbox'], [type='radio'])";
+
 /**
  * Everything the browser remembers between visits: loaded once, saved on every
- * change, and copied or imported as one JSON profile.
+ * change, and copied or imported as one JSON profile. What another tab saves is
+ * taken over here too, or the next change here would undo it.
  */
 export function usePersistedSettings() {
   const persistedSettings = useMemo(loadPersistedSettings, []);
@@ -55,21 +61,15 @@ export function usePersistedSettings() {
     setSettings((prev) => ({ ...prev, suit: next }));
   }, []);
 
-  const settingsProfileJson = useMemo(
-    () =>
-      JSON.stringify(
-        {
-          ...SETTINGS_VERSIONS,
-          settings,
-          hudPanels,
-          stressCount,
-          audioVolumes,
-          selectedCharacterId,
-          selectedMapId,
-        },
-        null,
-        2,
-      ),
+  const profile = useMemo<PersistedSettings>(
+    () => ({
+      settings,
+      hudPanels,
+      stressCount,
+      audioVolumes,
+      selectedCharacterId,
+      selectedMapId,
+    }),
     [
       settings,
       hudPanels,
@@ -79,6 +79,20 @@ export function usePersistedSettings() {
       selectedMapId,
     ],
   );
+
+  const settingsProfileJson = useMemo(
+    () => JSON.stringify({ ...SETTINGS_VERSIONS, ...profile }, null, 2),
+    [profile],
+  );
+
+  const takeProfile = useCallback((next: PersistedSettings) => {
+    setSettings(next.settings);
+    setHudPanels(next.hudPanels);
+    setStressCount(next.stressCount);
+    setAudioVolumes(next.audioVolumes);
+    setSelectedCharacterId(next.selectedCharacterId);
+    setSelectedMapId(next.selectedMapId);
+  }, []);
 
   const handleCopySettingsProfile = useCallback(async () => {
     try {
@@ -103,18 +117,16 @@ export function usePersistedSettings() {
       });
       return;
     }
-    setSettings(next.settings);
-    setHudPanels(next.hudPanels);
-    setStressCount(next.stressCount);
-    setAudioVolumes(next.audioVolumes);
-    setSelectedCharacterId(next.selectedCharacterId);
-    setSelectedMapId(next.selectedMapId);
+    takeProfile(next);
     toast.success("Settings profile imported.");
-  }, []);
+  }, [takeProfile]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code !== "KeyP" || event.repeat) {
+        return;
+      }
+      if (event.target instanceof Element && event.target.matches(TYPING)) {
         return;
       }
 
@@ -128,27 +140,31 @@ export function usePersistedSettings() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  /** What another tab saved last. It is not saved again from here: two tabs would answer each other for ever. */
+  const fromOtherTabRef = useRef<PersistedSettings | null>(null);
   useEffect(() => {
-    savePersistedSettings({
-      settings,
-      hudPanels,
-      stressCount,
-      audioVolumes,
-      selectedCharacterId,
-      selectedMapId,
-    });
-  }, [
-    settings,
-    hudPanels,
-    stressCount,
-    audioVolumes,
-    selectedCharacterId,
-    selectedMapId,
-  ]);
+    // The browser tells only the tabs that did not write.
+    const onStorage = ({ key, newValue }: StorageEvent) => {
+      const next = key === SETTINGS_STORAGE_KEY && newValue ? readSettingsProfile(newValue) : null;
+      if (!next) return;
+      fromOtherTabRef.current = next;
+      takeProfile(next);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [takeProfile]);
+
+  useEffect(() => {
+    if (!isSameProfile(profile, fromOtherTabRef.current)) savePersistedSettings(profile);
+  }, [profile]);
 
   useEffect(() => {
     sharedAudioManager.setVolumes(audioVolumes);
   }, [audioVolumes]);
+
+  useEffect(() => {
+    sharedAudioManager.setKillSound(settings.killSound, settings.killRise);
+  }, [settings.killSound, settings.killRise]);
 
   return {
     settings,
@@ -168,6 +184,11 @@ export function usePersistedSettings() {
     handleCopySettingsProfile,
     importSettingsProfile,
   };
+}
+
+function isSameProfile(profile: PersistedSettings, other: PersistedSettings | null): boolean {
+  return other !== null &&
+    (Object.keys(profile) as (keyof PersistedSettings)[]).every((key) => profile[key] === other[key]);
 }
 
 export type PersistedSettingsState = ReturnType<typeof usePersistedSettings>;

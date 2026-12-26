@@ -9,9 +9,19 @@ import {
   type WeaponId,
   type WeaponLoadout,
 } from "../weapons/catalog";
-import { DEFAULT_FINISH_ID } from "../weapons/finishes/catalog";
+import { getGunLook } from "../weapons/collections";
+import { DEFAULT_FINISH_ID, type FinishId } from "../weapons/finishes/catalog";
 import { getFinishDetailTexture } from "../weapons/finishes/detail-texture";
-import { compileGun, copyUnseenSights, uploadOnce, uploadTextures, whenIdle } from "./gun-readiness";
+import {
+  compileForStage,
+  compileGun,
+  copyUnseenSights,
+  readyGunForPlay,
+  uploadOnce,
+  uploadTextures,
+  whenIdle,
+} from "./gun-readiness";
+import { isDrawnForPlay } from "./runtime/compile-for-play";
 import { type LoadedGun, loadGun } from "./WeaponModels";
 
 /** Smaller than a pixel: drawn, but not seen. */
@@ -19,22 +29,27 @@ const WARMUP_SCALE = 0.0002;
 /** The primaries carry the optics, whose lens shaders take longest. */
 const PREPARATION_ORDER = [...PRIMARY_WEAPON_IDS, ...SIDEARM_WEAPON_IDS];
 
+/**
+ * The first drawing of the HUD (`hudAhead` in GameRoot.tsx), and that of the range on a new canvas, keep the
+ * graphics card busy for a moment. A texture sent to it meanwhile waits in its queue, and the menu or play with it.
+ */
+const AFTER_FIRST_DRAWING_MS = 400;
+
 type GunPreparationProps = {
   /** The loading screen is gone. */
   enabled: boolean;
-  /** Shaders are built for the lights of play, so those steps wait for it. */
   playing: boolean;
-  /** Part of every shader too: a change builds them again. */
+  /** Whether the sun casts in play. Part of every shader: a change builds them again. */
   shadows: boolean;
   loadout: WeaponLoadout;
 };
 
 /**
- * Gets every gun ready before it can be picked in the rack, in small slices:
- * the models and their textures as soon as the game has loaded, then, in the
- * range, the shaders and one draw too small to see. Without it the first pick
+ * Gets every gun ready before it can be picked, in small slices: its model, its
+ * textures, its shaders and one draw that nobody sees. Without it the first pick
  * of a gun stops the picture for up to 0.2 s. The same goes for the sights a
- * gun does not wear.
+ * gun does not wear. It begins behind the menu, as soon as the game has loaded,
+ * where a slice disturbs nobody; what is left when play starts is done there.
  */
 export function GunPreparation({ enabled, playing, shadows, loadout }: GunPreparationProps) {
   const gl = useThree((state) => state.gl);
@@ -54,54 +69,83 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
     let cancelled = false;
     const queue: THREE.Object3D[] = [];
     toDraw.current = queue;
-    const isCarried = (id: WeaponId) =>
-      id === loadoutRef.current.primary || id === loadoutRef.current.sidearm;
+    const isCarried = ({ id, look }: LoadedGun) =>
+      (id === loadoutRef.current.primary || id === loadoutRef.current.sidearm) &&
+      look === getGunLook(id, getLoadoutFinish(loadoutRef.current, id));
+    // Every gun as it is, and in its collection if he has given it one.
+    const wanted: [WeaponId, FinishId][] = PREPARATION_ORDER.flatMap((id) => {
+      const finish = getLoadoutFinish(loadoutRef.current, id);
+      return [[id, DEFAULT_FINISH_ID], ...(getGunLook(id, finish) ? [[id, finish]] : [])] as [WeaponId, FinishId][];
+    });
 
     /** The two in the loadout are in the picture already, with the sight they wear. */
     const drawOnce = (gun: LoadedGun) => {
-      if (!isCarried(gun.id)) queue.push(gun.hand, gun.back);
+      if (!isCarried(gun)) queue.push(gun.hand, gun.back);
       const unseen = copyUnseenSights(gun);
       if (unseen) queue.push(unseen);
     };
 
-    void (async () => {
-      // Drawn in code, in about 30 ms: here it holds up nothing but the menu.
-      uploadOnce(gl, getFinishDetailTexture());
-      const guns: { gun: LoadedGun; compiled: Promise<void> | null }[] = [];
-      for (const id of PREPARATION_ORDER) {
+    const stage = { gl, camera, scene, shadows };
+    /** In what he gave it, which the job of the pick may have done already (use-play-preparation.ts). */
+    const dress = (gun: LoadedGun) => {
+      const finish = getLoadoutFinish(loadoutRef.current, gun.id);
+      if (gun.look !== getGunLook(gun.id, finish)) return null;
+      return gun.finish.wear(finish, [gun.hand, gun.back], (objects) => compileForStage(stage, objects));
+    };
+    const isReady = (gun: LoadedGun) => isDrawnForPlay(gl, gun.hand, shadows) && isDrawnForPlay(gl, gun.back, shadows);
+
+    const prepareBehindMenu = async () => {
+      for (const [id, look] of wanted) {
         await whenIdle();
         if (cancelled) return;
-        const gun = await loadGun(id);
+        const gun = await loadGun(id, look);
+        if (cancelled) return;
+        if (!gun) continue;
+        await dress(gun);
+        if (cancelled) return;
+        await readyGunForPlay(stage, gun, whenIdle, () => cancelled);
+        if (cancelled) return;
+      }
+      markBootEvent("guns:prepared");
+    };
+
+    const prepareInPlay = async () => {
+      const guns: { gun: LoadedGun; compiled: Promise<void> }[] = [];
+      for (const [id, look] of wanted) {
+        await whenIdle();
+        if (cancelled) return;
+        const gun = await loadGun(id, look);
         if (cancelled) return;
         // Shaders take longest but run by themselves: all start before the first texture.
-        if (gun) guns.push({ gun, compiled: playing ? compileGun({ gl, camera, scene }, gun, whenIdle) : null });
+        if (gun && !isReady(gun)) guns.push({ gun, compiled: compileGun(stage, gun, whenIdle) });
       }
       for (const { gun, compiled } of guns) {
         await uploadTextures(gl, gun.hand, whenIdle);
         await compiled;
         if (cancelled) return;
-        if (playing) drawOnce(gun);
+        drawOnce(gun);
       }
-      if (!playing) return;
       for (const { gun } of guns) {
         await whenIdle();
         if (cancelled) return;
-        const finish = getLoadoutFinish(loadoutRef.current, gun.id);
-        await gun.finish.wear(
-          finish,
-          [gun.hand, gun.back],
-          (objects) => gl.compileAsync(objects, camera, scene),
-        );
+        const dressed = dress(gun);
+        if (!dressed) continue;
+        await dressed;
         if (cancelled) return;
         // Once more, now with the finish's own shader and texture.
-        if (finish !== DEFAULT_FINISH_ID) drawOnce(gun);
+        if (getLoadoutFinish(loadoutRef.current, gun.id) !== DEFAULT_FINISH_ID) drawOnce(gun);
       }
       markBootEvent("guns:prepared");
-    })();
+    };
+
+    // Drawn in code, in about 30 ms: in the menu it holds up nothing else.
+    uploadOnce(gl, getFinishDetailTexture());
+    const starting = window.setTimeout(() => void (playing ? prepareInPlay() : prepareBehindMenu()), AFTER_FIRST_DRAWING_MS);
 
     const group = groupRef.current;
     return () => {
       cancelled = true;
+      window.clearTimeout(starting);
       queue.length = 0;
       drawing.current = null;
       group?.clear();

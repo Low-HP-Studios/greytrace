@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, mock, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { beginRangeFrame, endRangeFrame, rangeDelta, requestStillStep, settleStanding, stillStep } =
+const { beginRangeFrame, endRangeFrame, holdStillSteps, rangeDelta, requestStillStep, settleStanding, stillStep } =
   await loadModule("/src/game/scene/runtime/range-frame.ts");
 const { gameNow, setGameFrozen } = await loadModule("/src/game/game-clock.ts");
 
@@ -45,6 +45,22 @@ describe("range frames", () => {
     assert.equal(first.at, last + 5);
     assert.ok(Math.abs(first.delta - 0.005) < 1e-9);
     assert.equal(frame().delta, 0.016);
+  });
+
+  test("still steps wait while something is on its way, and play does not", () => {
+    setGameFrozen(true);
+    holdStillSteps(true);
+    requestStillStep();
+    settleStanding(false);
+    for (let i = 0; i < 3; i += 1) assert.equal(frame(33).kind, "standing");
+    assert.equal(stillStep.hands, 0);
+    holdStillSteps(false);
+    for (let i = 0; i < 24; i += 1) assert.equal(frame(33).kind, "still", "none of them is lost");
+    assert.equal(frame(33).kind, "standing");
+    holdStillSteps(true);
+    setGameFrozen(false);
+    assert.equal(frame(5).kind, "live");
+    holdStillSteps(false);
   });
 
   test("several pauses, also without a live frame in between, add nothing", () => {

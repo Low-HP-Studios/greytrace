@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { RandomSource } from "../../../sim/contracts";
+import { createRandom, hashSeed } from "../../../sim/random";
 import { sharedAudioManager } from "../../Audio";
 import { gameNow } from "../../game-clock";
+import { gameRandom } from "../../game-random";
 import type { TargetRaycastHit, TargetVisualHandle, TargetVisualRegistryRef } from "../../target-logic";
-import { type TargetStore, useTargets } from "../../targets/target-store";
+import { type CastPlay, type TargetStore, useTargetCast, useTargets } from "../../targets/target-store";
 import { registerProbeReset, registerProbeSource } from "../runtime/behaviour-probe";
 import { createDroneSim, type DroneSim, respawnDroneSim, stepDroneSim } from "./drone-flight";
+import type { KeptPlay } from "../runtime/kept-play";
 import { useActorFrame } from "../runtime/range-frame";
 import { shotVisuals } from "../runtime/shot-visuals";
 import { DRONE_FIELD, type DroneSize, PLAYGROUND_DRONES } from "./layout";
@@ -19,7 +23,7 @@ import { DRONE_FIELD, type DroneSize, PLAYGROUND_DRONES } from "./layout";
  * drone is a target-list entry whose hitbox follows the drawn body (hull
  * ellipsoid, two arm boxes and four rotor discs, tested in the drone's own
  * frame by the registry handle's raycast), so shots and kills use the normal
- * path.
+ * path. A challenge (`TargetCast`) leaves some out and gives the others a seed.
  */
 
 const SIZE_SCALE: Record<DroneSize, number> = { large: 1, small: 0.62 };
@@ -131,6 +135,11 @@ type DroneRuntime = {
   alive: boolean;
   hitAt: number;
   lastHp: number;
+  /** False: a challenge does without this one. */
+  inCast: boolean;
+  /** Times it came back since the challenge began, or since loading. */
+  lives: number;
+  random: RandomSource;
   /** Position drawn last frame (what the player aimed at). */
   shown: THREE.Vector3;
   /** Orientation drawn last frame. */
@@ -279,12 +288,22 @@ function createDroneHandle(drone: Omit<DroneRuntime, "handle">): TargetVisualHan
   };
 }
 
+/** A new spot and way for a drone that comes back. */
+function beginDroneLife(drone: DroneRuntime, index: number, play: CastPlay | null) {
+  drone.random = play ? createRandom(hashSeed(play.seed, index, drone.lives)) : gameRandom;
+  drone.hitAt = Number.NEGATIVE_INFINITY;
+  respawnDroneSim(drone.sim, DRONE_FIELD.flight, drone.random);
+  drone.shown.set(drone.sim.x, drone.sim.y, drone.sim.z);
+}
+
 export function PlaygroundDrones({
+  kept,
   store,
   reveal,
   visualRegistryRef,
   active,
 }: {
+  kept: KeptPlay;
   store: TargetStore;
   reveal: number;
   visualRegistryRef?: TargetVisualRegistryRef;
@@ -292,7 +311,8 @@ export function PlaygroundDrones({
   active: boolean;
 }) {
   const targets = useTargets(store);
-  const drones = useMemo<DroneRuntime[]>(() =>
+  const cast = useTargetCast(store);
+  const drones = useMemo<DroneRuntime[]>(() => kept.get("drones", () =>
     PLAYGROUND_DRONES.map((spec) => {
       const base = {
         id: spec.id,
@@ -301,6 +321,9 @@ export function PlaygroundDrones({
         alive: true,
         hitAt: Number.NEGATIVE_INFINITY,
         lastHp: spec.hp,
+        inCast: true,
+        lives: 0,
+        random: gameRandom,
         shown: new THREE.Vector3(),
         shownQuat: new THREE.Quaternion(),
         drawnQuat: new THREE.Quaternion(),
@@ -309,12 +332,12 @@ export function PlaygroundDrones({
       const runtime = base as DroneRuntime;
       runtime.handle = createDroneHandle(base);
       return runtime;
-    }), []);
+    })), [kept]);
   const shards = useMemo<Shard[]>(
-    () => Array.from({ length: drones.length * SHARDS_PER_DRONE }, () => ({
+    () => kept.get("drones.shards", () => Array.from({ length: drones.length * SHARDS_PER_DRONE }, () => ({
       life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, spin: 0,
-    })),
-    [drones.length],
+    }))),
+    [drones.length, kept],
   );
   const hitGlow = useMemo(() => {
     const attribute = new THREE.InstancedBufferAttribute(new Float32Array(drones.length), 1);
@@ -440,6 +463,22 @@ export function PlaygroundDrones({
     }
   }, [shards]);
 
+  // A challenge begins or is over. In a challenge every life has random numbers of
+  // its own, so one drone's end does not shift the others.
+  const playedRef = useRef<CastPlay | null>(null);
+  useEffect(() => {
+    const play = cast?.play ?? null;
+    const isNew = playedRef.current !== play;
+    playedRef.current = play;
+    drones.forEach((drone, index) => {
+      drone.inCast = !cast || cast.ids.has(drone.id);
+      if (!drone.inCast) drone.handle.root.visible = false;
+      if (!isNew) return;
+      drone.lives = 0;
+      beginDroneLife(drone, index, play);
+    });
+  }, [cast, drones]);
+
   // Hits, kills and respawns arrive through the shared target list.
   useEffect(() => {
     const now = gameNow();
@@ -473,9 +512,8 @@ export function PlaygroundDrones({
         shotVisuals.breakDrone(drone.shown, drone.scale, now);
       } else if (!target.disabled && !drone.alive) {
         drone.alive = true;
-        drone.hitAt = Number.NEGATIVE_INFINITY;
-        respawnDroneSim(drone.sim, DRONE_FIELD.flight);
-        drone.shown.set(drone.sim.x, drone.sim.y, drone.sim.z);
+        drone.lives += 1;
+        beginDroneLife(drone, index, playedRef.current);
       } else if (target.hp < drone.lastHp) {
         drone.hitAt = now;
       }
@@ -495,12 +533,12 @@ export function PlaygroundDrones({
       // The hit test uses the pose drawn last frame (what the player saw).
       drone.shown.set(sim.x, sim.y, sim.z);
       drone.shownQuat.copy(drone.drawnQuat);
-      drone.handle.root.visible = visible && drone.alive;
-      if (!drone.alive || !visible) {
+      drone.handle.root.visible = visible && drone.alive && drone.inCast;
+      if (!drone.handle.root.visible) {
         body.setMatrixAt(index, ZERO_MATRIX);
         continue;
       }
-      if (live) stepDroneSim(sim, delta, DRONE_FIELD.flight);
+      if (live) stepDroneSim(sim, delta, DRONE_FIELD.flight, drone.random);
       _position.set(sim.x, sim.y, sim.z);
       drone.handle.moved?.subVectors(_position, drone.shown);
       _euler.set(sim.pitch, sim.yaw, sim.bank);

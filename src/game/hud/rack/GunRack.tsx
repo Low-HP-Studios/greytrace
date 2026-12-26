@@ -39,12 +39,13 @@ import "./gun-rack.css";
  * until B, Esc or a click beside it. V changes the sight of the gun looked at,
  * U takes the last pick or sight back.
  *
- * It stays in the page while the player is in the range, only hidden, and is
- * drawn once unseen when play starts: the first B then costs one frame.
+ * It stays in the page, only hidden, and is drawn once unseen behind the menu:
+ * the first B then costs one frame, and the start of play none.
  */
 
-/** Frames of the unseen first drawing. */
+/** The unseen first drawing: this many frames, and long enough for the browser to have painted it. */
 const WARMUP_FRAMES = 3;
+const WARMUP_MS = 250;
 
 const history = new PickHistory();
 
@@ -91,9 +92,11 @@ export const GunRack = memo(function GunRack({
       if (cancelled) return;
       setWarming(true);
       let left = WARMUP_FRAMES;
-      const step = () => {
+      let from: number | null = null;
+      const step = (nowMs: number) => {
+        from ??= nowMs;
         left -= 1;
-        if (left <= 0) setWarming(false);
+        if (left <= 0 && nowMs - from >= WARMUP_MS) setWarming(false);
         else frame = requestAnimationFrame(step);
       };
       frame = requestAnimationFrame(step);

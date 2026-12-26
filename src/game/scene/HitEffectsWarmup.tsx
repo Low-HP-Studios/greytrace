@@ -10,6 +10,20 @@ const WARMUP_FRAMES = 4;
 /** Smaller than a pixel: drawn, but not seen. */
 const WARMUP_SCALE = 0.0002;
 
+/** What only appears with a shot or a hit. RebuiltScenePreparation builds its shaders behind the menu. */
+export function HitEffects() {
+  const [sight] = useState(createSightWarmup);
+  return (
+    <>
+      <HPBar hp={1} maxHp={2} />
+      {/* The gun that carries the flash may still be hidden (a scope, a holster). */}
+      <mesh geometry={muzzleFlashGeometry} material={muzzleFlashMaterial} dispose={null} />
+      {/* The first look through a sight. */}
+      {sight.map((object) => <primitive key={object.uuid} object={object} dispose={null} />)}
+    </>
+  );
+}
+
 /**
  * Draws what only appears with a shot or a hit once, while the range fades in:
  * the first draw of a material builds its shader, which froze the game at the
@@ -21,7 +35,6 @@ export function HitEffectsWarmup() {
   const groupRef = useRef<THREE.Group>(null);
   const framesRef = useRef(0);
   const [done, setDone] = useState(false);
-  const [sight] = useState(createSightWarmup);
 
   useFrame(({ camera }) => {
     const group = groupRef.current;
@@ -34,11 +47,7 @@ export function HitEffectsWarmup() {
   if (done) return null;
   return (
     <group ref={groupRef} scale={WARMUP_SCALE}>
-      <HPBar hp={1} maxHp={2} />
-      {/* The gun that carries the flash may still be hidden (a scope, a holster). */}
-      <mesh geometry={muzzleFlashGeometry} material={muzzleFlashMaterial} dispose={null} />
-      {/* The first look through a sight. */}
-      {sight.map((object) => <primitive key={object.uuid} object={object} dispose={null} />)}
+      <HitEffects />
     </group>
   );
 }

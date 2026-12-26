@@ -12,9 +12,10 @@ import {
 } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Perf } from "r3f-perf";
-import * as THREE from "three";
 import type { AudioVolumeSettings } from "../Audio";
 import { markBootEvent } from "../boot-trace";
+import { CareerCounter } from "../career/CareerCounter";
+import { RunDirector } from "../challenges/RunDirector";
 import { Targets } from "../Targets";
 import type { TargetVisualHandle } from "../target-logic";
 import { TargetStore } from "../targets/target-store";
@@ -37,12 +38,15 @@ import {
   type PracticeMapDefinition,
 } from "./practice-maps";
 import { CANVAS_CAMERA, CANVAS_GL } from "./scene-constants";
+import { compileAhead } from "./runtime/compile-ahead";
+import { KeptPlay } from "./runtime/kept-play";
 import { countProbeRender } from "./runtime/perf-probe";
 import { PerfProbe } from "./runtime/PerfProbe";
 import { perfProbe } from "./runtime/perf-probe";
 import {
   DynamicResolution,
   PausedClockRebase,
+  PictureSizeRedraw,
   SceneFramePacer,
 } from "./runtime/FrameRateControl";
 import { FrameMeterDriver } from "./runtime/FrameMeterDriver";
@@ -52,15 +56,22 @@ import { PlaygroundHud } from "../hud/PlaygroundHud";
 import { INTERNAL_CONTENT } from "../internal";
 import { LabController } from "./lab/LabController";
 import { LabStatic } from "./lab/LabStatic";
+import { RANGE_BOTS } from "./playground/bot-arena";
 import { PlaygroundBots } from "./playground/PlaygroundBots";
 import { PlaygroundController } from "./playground/PlaygroundController";
+import { PlayKeys } from "./playground/PlayKeys";
 import { PlaygroundDrones } from "./playground/PlaygroundDrones";
 import { PlaygroundStatic } from "./playground/PlaygroundStatic";
 import { PlaygroundActivators } from "./playground/PlaygroundActivators";
 import { spawnSectionFor } from "./playground/layout";
 import { getPlaygroundHud, subscribePlaygroundHud } from "./playground/playground-store";
+import { createSalternBots, type SalternBots } from "./saltern/saltern-bots";
+import { SalternController } from "./saltern/SalternController";
+import { SalternStatic } from "./saltern/SalternStatic";
+import { WorldGroup } from "./WorldGroup";
 import { HitEffectsWarmup } from "./HitEffectsWarmup";
 import { GunPreparation } from "./GunPreparation";
+import { RebuiltScenePreparation } from "./RebuiltScenePreparation";
 import { RangeLights } from "./RangeLights";
 import { SceneryClock } from "./scenery-time";
 import { BlobShadows } from "./BlobShadows";
@@ -145,17 +156,7 @@ function SceneBootCompiler({
 
       try {
         markBootEvent("boot:scene-compile-start");
-        const renderer = gl as THREE.WebGLRenderer & {
-          compileAsync?: (
-            scene: THREE.Scene,
-            camera: THREE.Camera,
-          ) => Promise<void>;
-        };
-        if (typeof renderer.compileAsync === "function") {
-          await renderer.compileAsync(scene, camera);
-        } else {
-          renderer.compile(scene, camera);
-        }
+        await compileAhead(gl, scene, camera);
         markBootEvent("boot:scene-compile-end");
       } catch (error) {
         console.warn("[Scene] Warm-up compile failed", error);
@@ -231,11 +232,13 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   // Outside the Canvas, so a rebuilt canvas keeps the targets' health. Not
   // subscribed here: a hit must not render the scene.
   const [targetStore] = useState(() => new TargetStore(practiceMap.targets));
+  const [kept] = useState(() => new KeptPlay());
   const targetVisualRegistryRef = useRef<Map<string, TargetVisualHandle>>(
     new Map(),
   );
   const runtimeRef = useRef<GameplayRuntimeHandle | null>(null);
   const recoveringContextRef = useRef(false);
+  const drawNowRef = useRef<(() => void) | null>(null);
   const [runtimeAssetsReady, setRuntimeAssetsReady] = useState(false);
   // Playground sections that are off: their targets are not drawn or updated
   // (the components below) and count as disabled for the gameplay runtime,
@@ -253,14 +256,21 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   // The menu draws its own backdrop over the scene, so no frames are drawn
   // under it (the canvas is hidden too, see App.css).
   const scenePaused = !booting && presentation.phase === "menu";
-  // Once the range has been played it stays built behind the menu, where no frames are drawn:
+  // Once a map has been played the beach stays built behind the menu, where no frames are drawn:
   // the sea, palms and props would get new shaders in the first frame of every Play.
   const [rangeSeen, setRangeSeen] = useState(false);
   if (isPlaying && !rangeSeen) setRangeSeen(true);
+  const buildRange = useCallback(() => setRangeSeen(true), []);
   const isLobbyStage = presentation.phase === "menu" && !rangeSeen;
-  const renderedPracticeMap = !booting && presentation.phase === "playing"
-    ? practiceMap
-    : RANGE_PRACTICE_MAP;
+  // A map is built when it is picked in the menu, not at the click on Play.
+  const renderedPracticeMap = booting ? RANGE_PRACTICE_MAP : practiceMap;
+  // The range is always built, its dummies and shaders are loaded behind the loading screen;
+  // the movement map from the first time it is picked.
+  const [movementBuilt, setMovementBuilt] = useState(false);
+  if (practiceMap.world === "movement" && !movementBuilt) setMovementBuilt(true);
+  // The salt works likewise, with the ways of its bots. The bots themselves are those of the range.
+  const [salternBots, setSalternBots] = useState<SalternBots | null>(null);
+  if (practiceMap.world === "saltern" && !salternBots) setSalternBots(createSalternBots());
   const showSkyBackdrop = !isLobbyStage;
 
   const [dynamicScale, setDynamicScale] = useState(1);
@@ -288,7 +298,9 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   const stageFloorColor = isLobbyStage ? LOBBY_STAGE_COLOR : undefined;
 
   useEffect(() => {
-    targetStore.load(practiceMap.targets);
+    // On another map the range's targets only rest, with all sections off: taking them out would
+    // cost their models and shaders, and a long way back.
+    targetStore.load((practiceMap.world === "movement" ? RANGE_PRACTICE_MAP : practiceMap).targets);
     return () => targetStore.cancelRespawns();
   }, [practiceMap, targetStore]);
 
@@ -313,12 +325,13 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       runtimeRef.current?.releasePointerLock();
     },
     resetForMenu: () => {
+      kept.playing = null;
       targetStore.reset();
       runtimeRef.current?.resetForMenu();
     },
     takeInHand: (slot, gunId) => runtimeRef.current?.takeInHand(slot, gunId),
     getSlotInHand: () => runtimeRef.current?.getSlotInHand() ?? null,
-  }), [targetStore]);
+  }), [kept, targetStore]);
 
   return (
     <>
@@ -338,7 +351,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       frameloop={paceEnabled || scenePaused ? "never" : "always"}
     >
       <SceneContextRecoveryWatcher onContextLost={handleSceneContextLost} />
-      <SceneFramePacer enabled={paceEnabled && !scenePaused} fps={paceFps} />
+      <SceneFramePacer enabled={paceEnabled && !scenePaused} fps={paceFps} drawNowRef={drawNowRef} />
       <PausedClockRebase paused={scenePaused} />
       <RangeFrameDriver />
       <SceneryClock />
@@ -361,63 +374,91 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         surfaceBlend={rangeThemeBlend}
         stageFloorColor={stageFloorColor}
       />
-      <Targets
+      <StressBoxes
+        count={practiceMap.supportsStressMode ? stressCount : 0}
+        shadows={settings.shadows}
+      />
+      <WorldGroup name="range-world" shown={renderedPracticeMap.world === "range"}>
+        <Targets
+          store={targetStore}
+          shadows={sunShadows}
+          castsInPlay={settings.shadows}
+          reveal={presentation.targetReveal}
+          color={settings.targetColor}
+          loadCharacterAsset={deferredAssetsEnabled}
+          characterOverride={characterOverride}
+          visualRegistryRef={targetVisualRegistryRef}
+          motion={settings.characterMotion}
+          active={playgroundSections.range}
+        />
+        <PlaygroundStatic shadows={settings.shadows && worldTheme > 0.6} />
+        <PlaygroundActivators runtimeRef={runtimeRef} />
+        <PlaygroundDrones
+          kept={kept}
+          store={targetStore}
+          reveal={presentation.targetReveal}
+          visualRegistryRef={targetVisualRegistryRef}
+          active={playgroundSections.drones}
+        />
+      </WorldGroup>
+      <PlaygroundBots
+        kept={kept}
+        arena={practiceMap.world === "saltern" && salternBots ? salternBots : RANGE_BOTS}
         store={targetStore}
-        shadows={sunShadows}
-        castsInPlay={settings.shadows}
+        shadows={settings.shadows && worldTheme > 0.6}
         reveal={presentation.targetReveal}
         color={settings.targetColor}
         loadCharacterAsset={deferredAssetsEnabled}
         characterOverride={characterOverride}
         visualRegistryRef={targetVisualRegistryRef}
         motion={settings.characterMotion}
-        active={playgroundSections.range}
+        active={playgroundSections.bots}
+        runtimeRef={runtimeRef}
       />
-      <StressBoxes
-        count={practiceMap.supportsStressMode ? stressCount : 0}
-        shadows={settings.shadows}
-      />
-      {renderedPracticeMap.environment.kind === "range-procedural"
+      {salternBots
         ? (
-          <>
-            <PlaygroundStatic shadows={settings.shadows && worldTheme > 0.6} />
-            <PlaygroundActivators runtimeRef={runtimeRef} />
-            <PlaygroundBots
-              store={targetStore}
-              shadows={settings.shadows && worldTheme > 0.6}
-              reveal={presentation.targetReveal}
-              color={settings.targetColor}
-              loadCharacterAsset={deferredAssetsEnabled}
-              characterOverride={characterOverride}
-              visualRegistryRef={targetVisualRegistryRef}
-              motion={settings.characterMotion}
-              active={playgroundSections.bots}
-            />
-            <PlaygroundDrones
-              store={targetStore}
-              reveal={presentation.targetReveal}
-              visualRegistryRef={targetVisualRegistryRef}
-              active={playgroundSections.drones}
-            />
-            <PlaygroundController
-              runtimeRef={runtimeRef}
-              enabled={isPlaying && gameplayInputEnabled}
-              phase={presentation.phase}
-              spawnSection={spawnSectionFor(practiceMap.id)}
-            />
-            {INTERNAL_CONTENT
-              ? (
-                <>
-                  <LabStatic keybinds={settings.keybinds} />
-                  <LabController runtimeRef={runtimeRef} enabled={isPlaying && gameplayInputEnabled} />
-                </>
-              )
-              : null}
-          </>
+          <WorldGroup name="saltern-world" shown={renderedPracticeMap.world === "saltern"}>
+            <SalternStatic shadows={settings.shadows} />
+          </WorldGroup>
         )
+        : null}
+      {movementBuilt
+        ? (
+          <WorldGroup name="movement-world" shown={renderedPracticeMap.world === "movement"}>
+            <LabStatic keybinds={settings.keybinds} shadows={settings.shadows} />
+          </WorldGroup>
+        )
+        : null}
+      <PlayKeys enabled={isPlaying && gameplayInputEnabled} bots={practiceMap.world !== "movement"} />
+      {practiceMap.world === "range"
+        ? (
+          <PlaygroundController
+            kept={kept}
+            map={practiceMap.id}
+            runtimeRef={runtimeRef}
+            enabled={isPlaying && gameplayInputEnabled}
+            phase={presentation.phase}
+            spawnSection={spawnSectionFor(practiceMap.id)}
+          />
+        )
+        : null}
+      {practiceMap.world === "movement"
+        ? (
+          <LabController
+            kept={kept}
+            runtimeRef={runtimeRef}
+            enabled={isPlaying && gameplayInputEnabled}
+            phase={presentation.phase}
+          />
+        )
+        : null}
+      {practiceMap.world === "saltern" && salternBots
+        ? <SalternController kept={kept} map={practiceMap.id} bots={salternBots} phase={presentation.phase} />
         : null}
       <GameplayRuntime
         ref={runtimeRef}
+        kept={kept}
+        frozen={frozen}
         practiceMap={practiceMap}
         audioVolumes={audioVolumes}
         presentation={presentation}
@@ -451,6 +492,8 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         // Contact shadow under the feet: the cheap shadow map loses them.
         contact={sunShadows ? (sunProfile.fullScene ? 0.5 : 0.85) : 0}
       />
+      <RunDirector kept={kept} runtimeRef={runtimeRef} store={targetStore} loadout={settings.loadout} />
+      <CareerCounter runtimeRef={runtimeRef} enabled={isPlaying && gameplayInputEnabled} />
       {presentation.phase === "playing"
         // Again when the shadows change: they are part of every shader.
         ? <HitEffectsWarmup key={sunShadows ? "shadows" : "plain"} />
@@ -458,7 +501,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       <GunPreparation
         enabled={deferredAssetsEnabled}
         playing={isPlaying}
-        shadows={sunShadows}
+        shadows={settings.shadows}
         loadout={settings.loadout}
       />
       <PerfProbe />
@@ -469,10 +512,18 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         gpuTiming={!settings.showR3fPerf}
       />
       <SceneBootCompiler enabled={compileReady} onReady={onBootReady} />
+      <RebuiltScenePreparation
+        booted={deferredAssetsEnabled}
+        inMenu={scenePaused}
+        shadows={settings.shadows}
+        look={settings.shadowQuality}
+        onStart={buildRange}
+      />
       {settings.showR3fPerf ? <Perf position="top-left" minimal /> : null}
+      <PictureSizeRedraw drawNowRef={drawNowRef} />
     </Canvas>
-    <PlaygroundHud keybinds={settings.keybinds} loadout={settings.loadout} />
-    {INTERNAL_CONTENT ? <LabHud /> : null}
+    <PlaygroundHud keybinds={settings.keybinds} loadout={settings.loadout} world={practiceMap.world} />
+    {practiceMap.world === "movement" ? <LabHud full={INTERNAL_CONTENT} /> : null}
     </>
   );
 }));

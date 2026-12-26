@@ -22,6 +22,8 @@ type SettingsModalProps = {
   resumeKey: string;
   onResume: () => void;
   onReturnToLobby: () => void;
+  /** Behind the pause menu a challenge waits; null: none. */
+  run: { onRestart: () => void; onEnd: () => void } | null;
   onClose: () => void;
 };
 
@@ -40,6 +42,7 @@ export function SettingsModal({
   resumeKey,
   onResume,
   onReturnToLobby,
+  run,
   onClose,
 }: SettingsModalProps) {
   const {
@@ -78,6 +81,19 @@ export function SettingsModal({
       window.cancelAnimationFrame(frameId);
     };
   }, []);
+
+  // From the menu Esc closes it wherever the focus is (inside, onKeyDown is
+  // first). As the pause menu Esc and Enter belong to session.ts.
+  useEffect(() => {
+    if (isPauseMenu) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isPauseMenu, onClose]);
 
   // Still open after a request for the mouse: the browser refused it, and
   // asking had moved the focus to the range.
@@ -251,6 +267,14 @@ export function SettingsModal({
             {isPauseMenu ? (
               <>
                 <FullscreenButton />
+                {run
+                  ? (
+                    <div className="gt-settings-run">
+                      <button type="button" className="gt-btn" onClick={run.onRestart}>Restart run</button>
+                      <button type="button" className="gt-btn gt-btn--quiet" onClick={run.onEnd}>End run</button>
+                    </div>
+                  )
+                  : null}
                 <button
                   type="button"
                   className="gt-btn gt-btn--quiet"
@@ -318,6 +342,8 @@ export function SettingsModal({
             {menuTab === "audio"
               ? (
                 <AudioTab
+                  settings={settings}
+                  setSettings={setSettings}
                   audioVolumes={audioVolumes}
                   setAudioVolumes={setAudioVolumes}
                 />

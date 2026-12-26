@@ -17,7 +17,8 @@ export type FinishId =
   | "saltglaze"
   | "weld-bloom"
   | "boathouse"
-  | "windrow";
+  | "windrow"
+  | "strake";
 
 /** How a zone's colours are laid out (the numbers are the shader's branches). */
 export const FINISH_PATTERNS = {
@@ -178,7 +179,7 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
   {
     id: "boathouse",
     name: "Boathouse",
-    description: "Bottle green enamel with gold coachlines, varnished mahogany and brass.",
+    description: "Bottle green enamel with gold pinstripes, varnished mahogany and brass.",
     paintedBarrels: PAINTED_BARRELS,
     zones: {
       shell: { pattern: "coat", base: "#12362b", line: "#c9a65a", roughness: 0.26, metalness: 0, wear: 0.4, coachline: 1 },
@@ -211,13 +212,24 @@ export const WEAPON_FINISHES: readonly WeaponFinish[] = [
   },
 ];
 
+/**
+ * Finishes that give a gun another shape (weapons/collections/). Not in WEAPON_FINISHES: that list is
+ * also the order of the swatch sheets. Here they only paint the optic, which is the normal one.
+ */
+export const COLLECTION_FINISHES: readonly WeaponFinish[] = [
+  {
+    id: "strake",
+    name: "Strake",
+    description: "Another shape, with sounds of its own. Shoots exactly like the normal gun.",
+    zones: {
+      optic: { pattern: "coat", base: "#1b6066", roughness: 0.36, metalness: 0.7, wear: 0.1 },
+    },
+  },
+];
+
 export const DEFAULT_FINISH_ID: FinishId = "factory";
 
-const FINISH_BY_ID = new Map(WEAPON_FINISHES.map((finish) => [finish.id, finish]));
-
-export function isFinishId(value: unknown): value is FinishId {
-  return typeof value === "string" && FINISH_BY_ID.has(value as FinishId);
-}
+const FINISH_BY_ID = new Map([...WEAPON_FINISHES, ...COLLECTION_FINISHES].map((finish) => [finish.id, finish]));
 
 export function getFinish(id: FinishId): WeaponFinish {
   return FINISH_BY_ID.get(id) ?? WEAPON_FINISHES[0];

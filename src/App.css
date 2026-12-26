@@ -82,6 +82,24 @@ body {
   pointer-events: auto;
 }
 
+/* In a narrow window a message stays in the strip at the top, between the title and Resume:
+   the page scrolls under that strip, and its buttons would be under the message. */
+@media (max-width: 1100px) {
+  [data-sonner-toaster][data-y-position='top'] {
+    --offset-top: 5px !important;
+    --offset-right: 160px !important;
+  }
+
+  [data-sonner-toaster] [data-sonner-toast].app-toast {
+    padding: 5px 14px;
+  }
+
+  [data-sonner-toast].app-toast :is(.app-toast-title, .app-toast-description) {
+    font-size: 12px;
+    line-height: 1.25;
+  }
+}
+
 .app-toast-title {
   font-size: 14px;
   font-weight: 700;
@@ -652,7 +670,21 @@ code {
   height: clamp(20px, 1.55vw, 32px);
 }
 
+.hit-feedback-ahead {
+  position: absolute;
+  inset: 0;
+  z-index: 41;
+  pointer-events: none;
+}
+
 /* Not zero: the browser would skip drawing it. */
+.crosshair-ahead {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  opacity: 0.01;
+}
+
 .hit-feedback-warmup .hit-marker,
 .hit-feedback-warmup .damage-numbers-container {
   opacity: 0.01;

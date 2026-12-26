@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { GloveUniforms } from "../scene/runtime/gloves";
 import { PLAIN_GLOVES } from "../scene/runtime/gloves";
 import { getOutfit, getSuitColors, getSuitPattern, type SuitChoice } from "./catalog";
+import { HairMesh } from "./hair-mesh";
 import type { OutfitMeshes } from "./outfit-meshes";
 import { restJoint } from "./rest-pose";
 import { COLLAR_SLOPE, SUIT_PARTS, type SuitUniforms } from "./suit-shader";
@@ -20,18 +21,21 @@ const PART_OF_MATERIAL: Record<string, number> = {
 const SHIFT = "gtSuitShift";
 const NORMAL = "gtSuitNormal";
 
-/** The suit of one body: the values its materials share, changed in place, and the meshes of the outfits. */
+/** The suit of one body: the values its materials share, changed in place, the meshes of the outfits, and the hair. */
 export class PlayerSuit {
   private readonly shared: Omit<SuitUniforms, "gtSuitPart">;
   /** The latest pick: an older one that is still loading is dropped. */
   private pick = 0;
   /** Metres the gun on the back hangs further out over what is worn now (weapon-visuals.ts). */
   backRoom = 0;
+  /** What is worn has a shape of its own over the body, not only paint. */
+  shaped = false;
 
   constructor(
     meshes: readonly THREE.SkinnedMesh[],
     private readonly gloves: GloveUniforms | null,
     private readonly outfits: OutfitMeshes,
+    readonly hair: HairMesh | null = null,
   ) {
     const { skeleton } = meshes[0];
     const arm = ["leftarm", "leftforearm", "lefthand"].map((name) => restJoint(skeleton, name));
@@ -71,27 +75,54 @@ export class PlayerSuit {
   }
 
   /**
-   * The only way to change clothes. The T-shirt and the fitted suit show from
+   * The only way to change clothes and hair. The T-shirt and the fitted suit show from
    * the next frame on. An outfit is loaded first and until then the old clothes
    * stay on, the colours too; if a file is missing the fitted suit takes its
-   * place, and the next pick tries again. Nothing is ever compiled. `gl` gets the outfit's picture ahead of
-   * the change, so no frame has to wait for it. Resolves to whether every file was there.
+   * place, and the next pick tries again. The same goes for the hair, by itself:
+   * neither waits for the file of the other. Without its file hair is only the paint
+   * on the scalp. Nothing is ever compiled. `gl` gets the outfit's picture ahead of
+   * the change, so no frame has to wait for it. Resolves to whether every file was
+   * there, once both are on.
    */
   async wear(suit: SuitChoice, gl?: THREE.WebGLRenderer): Promise<boolean> {
+    const { clothes, hair } = this.wearApart(suit, gl);
+    return (await clothes) && hair;
+  }
+
+  /** `wear` for someone who does not want to wait for both. */
+  wearApart(suit: SuitChoice, gl?: THREE.WebGLRenderer): { clothes: Promise<boolean>; hair: Promise<boolean> } {
     const pick = ++this.pick;
+    return { clothes: this.wearClothes(suit, pick, gl), hair: this.wearHair(suit, pick) };
+  }
+
+  private async wearClothes(suit: SuitChoice, pick: number, gl?: THREE.WebGLRenderer): Promise<boolean> {
     const outfit = getOutfit(suit.outfit);
     const shape = outfit.files ? await this.outfits.load(outfit, gl) : null;
-    const whole = shape !== null || !outfit.files;
-    if (pick !== this.pick) return whole;
-    this.outfits.show(shape, suit.hat);
-    this.backRoom = shape ? outfit.backRoom : 0;
-    this.paint(suit);
-    return whole;
+    if (pick === this.pick) {
+      this.outfits.show(shape, suit.hat);
+      // Only a hat that is really there presses the hair flat.
+      this.hair?.wearHat(shape && suit.hat ? outfit.files : null);
+      this.backRoom = shape ? outfit.backRoom : 0;
+      this.shaped = shape !== null;
+      this.paint(suit);
+    }
+    return shape !== null || !outfit.files;
+  }
+
+  private async wearHair({ hair, hairColor }: SuitChoice, pick: number): Promise<boolean> {
+    const { hair: mesh } = this;
+    if (!mesh) return true;
+    // A body that has just come is not bald while its first locks load.
+    if (!mesh.started) mesh.show(null, hair, hairColor);
+    const locks = await mesh.load(hair);
+    if (pick === this.pick) mesh.show(locks, hair, hairColor);
+    return locks !== null || !HairMesh.needsFile(hair);
   }
 
   dispose(): void {
     this.pick += 1;
     this.outfits.dispose();
+    this.hair?.dispose();
   }
 
   private paint({ outfit, pattern, color }: SuitChoice): void {

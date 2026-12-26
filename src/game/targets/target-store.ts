@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { BotPattern } from "../scene/playground/layout";
 import type { PlaygroundSections } from "../scene/playground/playground-store";
 import { TARGET_FLASH_MS } from "../scene/scene-constants";
 import { TARGET_HEALTH } from "../target-health";
@@ -12,6 +13,23 @@ export type TargetHitResult = {
   killed: boolean;
   kind: TargetState["kind"];
 };
+
+/**
+ * Who is on the range during a challenge: the others are not drawn, not stepped,
+ * not hit and block nobody. Null in free play: everybody.
+ */
+export type TargetCast = Readonly<{
+  ids: ReadonlySet<string>;
+  /** In place of the targets' own time; null: a fallen one stays down. */
+  respawnMs: number | null;
+  /**
+   * How bots and drones go about it: each life takes its random numbers from the
+   * seed, so a run is about as hard as the last one with it. The same object for
+   * the whole run: a new one starts them anew.
+   */
+  play: CastPlay | null;
+}>;
+export type CastPlay = Readonly<{ seed: number; pattern?: BotPattern }>;
 
 /** The section a target belongs to (range dummies, bots, drones) is off. */
 function isSectionOff(target: TargetState, sections: PlaygroundSections) {
@@ -37,6 +55,7 @@ export class TargetStore {
   private shootable: readonly TargetState[];
   private blockers: readonly CollisionCircle[] = [];
   private sections: PlaygroundSections = { range: true, bots: true, drones: true };
+  private cast: TargetCast | null = null;
   /** What a dummy, bot or large drone has at most: `TARGET_HEALTH`, or what the tuning menu says. */
   private fullHealth = TARGET_HEALTH;
   /** Killed targets and the game time at which they are back. */
@@ -57,6 +76,8 @@ export class TargetStore {
   /** Where standing dummies block the player. Bots and drones move, so they do not. */
   readonly getBlockers = () => this.blockers;
 
+  readonly getCast = () => this.cast;
+
   readonly subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => {
@@ -70,6 +91,20 @@ export class TargetStore {
     this.update();
   }
 
+  /** Changes who is there. Those in `fresh` stand at full health, or "all" of them. */
+  setCast(cast: TargetCast | null, fresh: readonly string[] | "all") {
+    this.cast = cast;
+    const isFresh = (id: string) => fresh === "all" || fresh.includes(id);
+    this.respawns = this.respawns.filter(({ id }) => !isFresh(id));
+    // Always a new list: a cast can change with nobody fresh, and React has to hear of it.
+    this.targets = this.targets.map((target) =>
+      isFresh(target.id) && (target.disabled || target.hp !== target.maxHp)
+        ? { ...target, hp: target.maxHp, disabled: false }
+        : target
+    );
+    this.update();
+  }
+
   /** Damages a live target; null when there is none. A killed one comes back later. */
   hit(id: string, damage: number, nowMs: number): TargetHitResult | null {
     const target = this.shootable.find((entry) => entry.id === id);
@@ -77,7 +112,8 @@ export class TargetStore {
     const hpAfter = Math.max(0, target.hp - damage);
     const killed = hpAfter <= 0;
     this.change(id, { hp: hpAfter, disabled: killed, hitUntil: nowMs + TARGET_FLASH_MS });
-    if (killed) this.respawns.push({ id, atMs: nowMs + (target.respawnMs ?? RESPAWN_DELAY_MS) });
+    const respawnMs = this.cast ? this.cast.respawnMs : target.respawnMs ?? RESPAWN_DELAY_MS;
+    if (killed && respawnMs !== null) this.respawns.push({ id, atMs: nowMs + respawnMs });
     return { hpBefore: target.hp, hpAfter, killed, kind: target.kind };
   }
 
@@ -92,7 +128,7 @@ export class TargetStore {
     }
   }
 
-  /** Every target back at full health. */
+  /** Every target back at full health; the cast stays. */
   reset() {
     this.load(this.spawned);
   }
@@ -134,13 +170,16 @@ export class TargetStore {
     this.update();
   }
 
-  /** Works out what depends on the targets and sections, then tells React. */
+  /** Works out what depends on the targets, the sections and the cast, then tells React. */
   private update() {
     const { range, bots, drones } = this.sections;
-    this.shootable = range && bots && drones
+    const { cast } = this;
+    this.shootable = range && bots && drones && !cast
       ? this.targets
       : this.targets.map((target) =>
-        !target.disabled && isSectionOff(target, this.sections) ? { ...target, disabled: true } : target
+        !target.disabled && (isSectionOff(target, this.sections) || (cast && !cast.ids.has(target.id)))
+          ? { ...target, disabled: true }
+          : target
       );
     const blockers = this.shootable
       .filter((target) => !target.disabled && !target.kind)
@@ -158,6 +197,10 @@ export class TargetStore {
 
 export function useTargets(store: TargetStore) {
   return useSyncExternalStore(store.subscribe, store.getAll);
+}
+
+export function useTargetCast(store: TargetStore) {
+  return useSyncExternalStore(store.subscribe, store.getCast);
 }
 
 export function useTargetBlockers(store: TargetStore) {

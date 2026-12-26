@@ -37,7 +37,7 @@ export const PIXEL_RATIO_OPTIONS: Array<{ value: PixelRatioScale; label: string 
 
 export const MENU_TABS: MenuTabOption[] = [
   { id: "sensitivity", label: "Sensitivity", hint: "Mouse speed and aiming" },
-  { id: "audio", label: "Audio", hint: "Volume of each sound" },
+  { id: "audio", label: "Audio", hint: "Volumes and the kill sound" },
   { id: "controls", label: "Controls", hint: "Keys and movement" },
   { id: "graphics", label: "Graphics", hint: "Picture and speed" },
   { id: "crosshair", label: "Crosshair", hint: "Crosshair and sights" },
@@ -62,5 +62,5 @@ export const BINDING_ROWS: BindingDefinition[] = [
   { key: "unarm", label: "Empty hands, second key", hint: "Does the same" },
   { key: "reload", label: "Reload", hint: "Starts by itself when the gun is empty" },
   { key: "inspect", label: "Inspect gun", hint: "Look at it from all sides; you can shoot at any time" },
-  { key: "reset", label: "Reset targets", hint: "All targets stand again with full health" },
+  { key: "reset", label: "Reset targets", hint: "All targets stand again with full health. In a challenge: start over" },
 ];

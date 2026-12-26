@@ -7,6 +7,17 @@ export function resolveShotDamage(weaponId: WeaponId, targetHit: TargetRaycastHi
   return resolveWeaponDamage(weaponId, targetHit.zone, targetHit.distance);
 }
 
+/** Marks the group of a world (WorldGroup.tsx). */
+export const WORLD_USER_DATA = { isWorld: true };
+
+/** Every mesh that stops bullets, without those of worlds that are not the one played. */
+export function collectBulletHittables(object: THREE.Object3D, meshes: THREE.Object3D[] = []): THREE.Object3D[] {
+  if (object.userData.isWorld === true && !object.visible) return meshes;
+  if ((object as THREE.Mesh).isMesh && object.userData.bulletHittable === true) meshes.push(object);
+  for (const child of object.children) collectBulletHittables(child, meshes);
+  return meshes;
+}
+
 export function raycastBulletWorld(
   hittables: THREE.Object3D[],
   origin: THREE.Vector3,

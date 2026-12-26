@@ -167,15 +167,6 @@ html {
   font-size: 2.6rem;
 }
 
-.gt-tag {
-  display: inline-block;
-  padding: 0.2rem 0.5rem;
-  border: 1px solid var(--gt-line);
-  color: rgba(235, 233, 228, 0.7);
-  font-size: 0.78rem;
-  font-weight: 500;
-}
-
 .gt-key {
   display: inline-block;
   min-width: 2.2rem;
@@ -335,15 +326,6 @@ html {
   outline-offset: -4px;
 }
 
-.gt-nav-soon {
-  padding: 0.08rem 0.3rem;
-  background: rgba(235, 233, 228, 0.12);
-  color: rgba(235, 233, 228, 0.7);
-  font-family: var(--gt-font-ui);
-  font-size: 0.62rem;
-  font-weight: 600;
-}
-
 .gt-topbar-actions {
   display: flex;
   align-items: center;
@@ -420,6 +402,11 @@ html {
   min-height: 0;
   padding: clamp(1.25rem, 3.5vh, 3rem) var(--gt-pad-x) clamp(1rem, 2.5vh, 2rem);
   animation: gt-fade 200ms ease both;
+}
+
+/* A window too low for it scrolls the page, and no button is lost under the footer. */
+.gt-menu--play .gt-stage {
+  overflow-y: auto;
 }
 
 .gt-footer {
@@ -595,7 +582,25 @@ html {
 }
 
 .gt-kit-preview {
-  height: clamp(5.5rem, 15vh, 9.5rem);
+  --high: clamp(5.5rem, 15vh, 9.5rem);
+  display: grid;
+  place-items: center;
+  height: var(--high);
+}
+
+/* A gun as a picture (StillGun.tsx), no higher than its place on the card. */
+.gt-kit-gun {
+  position: relative;
+  display: block;
+  width: min(80%, var(--ratio) * var(--high));
+}
+
+.is-sidearm .gt-kit-gun {
+  width: min(40%, var(--ratio) * var(--high));
+}
+
+.gt-kit-gun img {
+  position: absolute;
 }
 
 .gt-kit-text {
@@ -617,501 +622,6 @@ html {
   font-weight: 800;
   line-height: 1;
   text-transform: uppercase;
-}
-
-/* A gun picture (menu/GunPreview.tsx). */
-.gt-gun-preview {
-  position: relative;
-  display: grid;
-  /* A fixed cell: the picture shrinks to the box, however wide the box is. */
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  place-items: center;
-  min-height: 0;
-}
-
-.gt-gun-preview img {
-  display: block;
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-  user-select: none;
-  transition: opacity 160ms ease;
-}
-
-.gt-gun-preview.is-loading img {
-  opacity: 0.35;
-}
-
-/* ── Shared page header (Playground, Career) ─────────────── */
-
-.gt-page-head {
-  display: flex;
-  align-items: flex-end;
-  gap: 2rem;
-  margin-bottom: clamp(1.25rem, 3.5vh, 2.5rem);
-}
-
-.gt-page-title {
-  margin: 0;
-  font-size: clamp(3.4rem, 10vh, 7.5rem);
-  font-weight: 900;
-}
-
-.gt-page-copy {
-  margin: 0 0 0.35rem;
-  max-width: 30rem;
-  color: rgba(235, 233, 228, 0.7);
-  font-size: 0.98rem;
-  line-height: 1.5;
-}
-
-/* ── Career placeholder ──────────────────────────────────── */
-
-.gt-career-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  max-width: 64rem;
-  border: 1px solid var(--gt-line);
-  background: rgba(14, 16, 18, 0.6);
-}
-
-.gt-career-cell {
-  display: grid;
-  gap: 1.2rem;
-  padding: 1.3rem 1.4rem 1.5rem;
-  border-right: 1px solid var(--gt-line);
-}
-
-.gt-career-cell:last-child {
-  border-right: 0;
-}
-
-.gt-career-label {
-  color: var(--gt-steel);
-  font-size: 0.85rem;
-}
-
-.gt-career-value {
-  font-size: 3.4rem;
-  color: rgba(235, 233, 228, 0.3);
-}
-
-/* ── Loadout ─────────────────────────────────────────────── */
-
-.gt-loadout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(22rem, 30vw, 34rem);
-  gap: clamp(1.5rem, 3vw, 4rem);
-  height: 100%;
-  min-height: 0;
-}
-
-.gt-loadout-lists {
-  display: flex;
-  flex-direction: column;
-  gap: clamp(1rem, 2.6vh, 2rem);
-  min-height: 0;
-  max-width: 54rem;
-  overflow-y: auto;
-  padding: 3px;
-  margin: -3px;
-}
-
-.gt-slot-head {
-  display: flex;
-  align-items: baseline;
-  gap: 1rem;
-  margin-bottom: 0.6rem;
-}
-
-.gt-slot-title {
-  margin: 0;
-  font-family: var(--gt-font-display);
-  font-size: 1.9rem;
-  font-weight: 800;
-  line-height: 1;
-  text-transform: uppercase;
-}
-
-.gt-slot-equipped {
-  color: var(--gt-steel);
-  font-size: 0.85rem;
-}
-
-.gt-gun-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-  gap: 0.5rem;
-}
-
-.gt-gun-card {
-  position: relative;
-  appearance: none;
-  display: grid;
-  gap: 0.3rem;
-  padding: 0.7rem 0.85rem 0.8rem;
-  border: 1px solid var(--gt-line);
-  border-radius: 0;
-  background: rgba(21, 24, 27, 0.88);
-  color: var(--gt-chalk);
-  text-align: left;
-  cursor: pointer;
-  overflow: hidden;
-  isolation: isolate;
-  transition: border-color 140ms ease;
-}
-
-/* Hover sweep behind the card content. */
-.gt-gun-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: rgba(235, 233, 228, 0.08);
-  transform: translateX(-101%);
-  transition: transform 260ms var(--gt-ease);
-}
-
-.gt-gun-card:hover::before,
-.gt-gun-card.is-shown::before {
-  transform: translateX(0);
-}
-
-.gt-gun-card:hover,
-.gt-gun-card.is-shown {
-  border-color: var(--gt-line-strong);
-}
-
-.gt-gun-card.is-equipped {
-  border-color: var(--gt-tracer);
-  background: rgba(40, 22, 14, 0.9);
-}
-
-.gt-gun-card:focus-visible {
-  outline-offset: 2px;
-}
-
-.gt-gun-class {
-  color: var(--gt-steel);
-  font-size: 0.72rem;
-  font-weight: 500;
-}
-
-.gt-gun-card.is-equipped .gt-gun-class {
-  color: var(--gt-tracer);
-}
-
-.gt-gun-name {
-  font-size: 1.85rem;
-}
-
-.gt-gun-range {
-  color: rgba(235, 233, 228, 0.7);
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Finish: the gun on a small stage, and a close-up of it per finish. */
-.gt-finish {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  gap: 0.5rem;
-}
-
-.gt-finish-stage {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 0.7rem;
-  min-height: 0;
-  padding: 0.6rem 0.85rem 0.8rem;
-  border: 1px solid var(--gt-line);
-  background: linear-gradient(180deg, rgba(58, 65, 71, 0.55), rgba(21, 24, 27, 0.88) 78%);
-}
-
-.gt-finish-stage .gt-gun-preview {
-  height: clamp(6rem, 15vh, 11rem);
-}
-
-.gt-finish-text {
-  display: grid;
-  gap: 0.15rem;
-  min-height: 3.6rem;
-  margin: 0;
-  color: rgba(235, 233, 228, 0.75);
-  font-size: 0.82rem;
-  line-height: 1.35;
-}
-
-.gt-finish-text strong {
-  color: var(--gt-chalk);
-  font-size: 0.95rem;
-  font-weight: 600;
-}
-
-.gt-finish-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.5rem;
-  align-content: start;
-}
-
-.gt-finish-swatch {
-  appearance: none;
-  display: grid;
-  gap: 0.35rem;
-  padding: 0.3rem 0.3rem 0.45rem;
-  border: 1px solid var(--gt-line);
-  border-radius: 0;
-  background: rgba(21, 24, 27, 0.88);
-  color: rgba(235, 233, 228, 0.8);
-  font-family: var(--gt-font-ui);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 140ms ease, color 140ms ease;
-}
-
-.gt-finish-swatch:hover {
-  border-color: var(--gt-line-strong);
-  color: var(--gt-chalk);
-}
-
-.gt-finish-swatch.is-picked {
-  border-color: var(--gt-tracer);
-  background: rgba(40, 22, 14, 0.9);
-  color: var(--gt-chalk);
-}
-
-.gt-finish-swatch:focus-visible {
-  outline-offset: 2px;
-}
-
-.gt-finish-chip {
-  display: block;
-  aspect-ratio: 14 / 9;
-  background-color: var(--gt-graphite-700);
-}
-
-.gt-finish-name {
-  overflow: hidden;
-  padding: 0 0.2rem;
-  font-size: 0.8rem;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.gt-chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.gt-chip {
-  appearance: none;
-  min-height: 2.5rem;
-  padding: 0 1rem;
-  border: 1px solid var(--gt-line);
-  border-radius: 0;
-  background: rgba(21, 24, 27, 0.88);
-  color: rgba(235, 233, 228, 0.75);
-  font-family: var(--gt-font-ui);
-  font-size: 0.9rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color 140ms ease, color 140ms ease;
-}
-
-.gt-chip:hover {
-  border-color: var(--gt-line-strong);
-  color: var(--gt-chalk);
-}
-
-.gt-chip.is-active {
-  border-color: var(--gt-tracer);
-  color: var(--gt-chalk);
-}
-
-/* Character: the body in its suit, front and back, beside what there is to choose. */
-.gt-suit {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  gap: 0.5rem;
-}
-
-.gt-suit-picture {
-  position: relative;
-  min-height: clamp(17rem, 42vh, 27rem);
-}
-
-.gt-suit-picture img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  transition: opacity 120ms ease;
-}
-
-.gt-suit-picture.is-loading img {
-  opacity: 0.55;
-}
-
-.gt-suit-options {
-  align-content: start;
-  display: grid;
-}
-
-/* The body and the hat: two choices in one row. */
-.gt-suit-switches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.5rem;
-}
-
-.gt-suit-label {
-  margin: 1rem 0 0.4rem;
-  color: var(--gt-steel);
-  font-size: 0.85rem;
-  font-weight: 500;
-}
-
-.gt-suit-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-
-.gt-suit-grid.is-color {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-/* One row, so the whole part still fits a screen 720 high. */
-.gt-suit-grid.is-outfit {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-
-.gt-suit-grid.is-outfit .gt-finish-chip {
-  aspect-ratio: 5 / 6;
-}
-
-.gt-suit-grid.is-outfit .gt-finish-name {
-  padding: 0;
-}
-
-.gt-suit-grid.is-color .gt-finish-chip {
-  aspect-ratio: 14 / 5;
-}
-
-/* Detail panel */
-.gt-gun-detail {
-  display: flex;
-  flex-direction: column;
-  align-self: start;
-  max-height: 100%;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 1.4rem 1.6rem 1.5rem;
-  border: 1px solid var(--gt-line);
-  border-top: 3px solid var(--gt-tracer);
-  background: rgba(14, 16, 18, 0.92);
-}
-
-.gt-gun-detail-class {
-  margin: 0;
-  color: var(--gt-steel);
-  font-size: 0.85rem;
-}
-
-.gt-gun-detail-name {
-  margin: 0.4rem 0 0;
-  font-size: clamp(3.6rem, 10vh, 7rem);
-  font-weight: 900;
-  animation: gt-rise 260ms var(--gt-ease) both;
-}
-
-.gt-gun-detail-job {
-  margin: 0.6rem 0 0;
-  color: rgba(235, 233, 228, 0.75);
-  font-size: 0.95rem;
-}
-
-.gt-fact-row {
-  display: grid;
-  grid-template-columns: repeat(3, auto);
-  margin-top: clamp(1rem, 2.4vh, 1.5rem);
-  border-top: 1px solid var(--gt-line);
-  border-bottom: 1px solid var(--gt-line);
-}
-
-.gt-fact {
-  display: grid;
-  gap: 0.2rem;
-  padding: 0.65rem 0.8rem 0.7rem 0;
-}
-
-.gt-fact + .gt-fact {
-  padding-left: 0.8rem;
-  border-left: 1px solid var(--gt-line);
-}
-
-.gt-fact span {
-  color: var(--gt-steel);
-  font-size: 0.75rem;
-}
-
-.gt-fact strong {
-  font-size: 0.98rem;
-  font-weight: 600;
-}
-
-.gt-damage-table {
-  width: 100%;
-  margin-top: clamp(0.8rem, 2vh, 1.3rem);
-  border-collapse: collapse;
-  font-size: 0.88rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.gt-damage-table caption {
-  padding-bottom: 0.4rem;
-  color: var(--gt-steel);
-  font-size: 0.78rem;
-  text-align: left;
-}
-
-.gt-damage-table th,
-.gt-damage-table td {
-  padding: 0.35rem 0;
-  border-bottom: 1px solid var(--gt-line);
-  text-align: right;
-  font-weight: 500;
-}
-
-.gt-damage-table thead th {
-  color: var(--gt-steel);
-  font-size: 0.75rem;
-}
-
-.gt-damage-table th:first-child {
-  text-align: left;
-}
-
-.gt-damage-table tbody th {
-  color: rgba(235, 233, 228, 0.75);
-}
-
-.gt-gun-detail-foot {
-  padding-top: 1.1rem;
-  font-size: 0.85rem;
-}
-
-.gt-equipped-flag {
-  color: var(--gt-tracer);
-  font-weight: 600;
-}
-
-.gt-equip-hint {
-  color: var(--gt-steel);
 }
 
 /* ── Settings and pause ──────────────────────────────────── */
@@ -1164,6 +674,11 @@ html {
 
 .is-pause .gt-settings-title {
   color: var(--gt-chalk);
+}
+
+/* On a short window the rail scrolls; Resume keeps its size. */
+.gt-settings-rail > * {
+  flex: none;
 }
 
 .gt-settings-tabs {
@@ -1237,6 +752,18 @@ html {
   display: grid;
   gap: 0.6rem;
   margin-top: auto;
+}
+
+/* Restart run and End run share one row, so the menu needs no more room than two buttons do. */
+.gt-settings-run {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.5rem;
+}
+
+.gt-settings-run .gt-btn {
+  padding: 0 0.4rem;
+  white-space: nowrap;
 }
 
 .gt-settings-main {
@@ -1538,7 +1065,6 @@ html {
   to { opacity: 1; transform: none; }
 }
 
-
 @media (prefers-reduced-motion: reduce) {
   .gt-menu *,
   .gt-menu *::before,
@@ -1568,39 +1094,88 @@ html {
 }
 
 @media (max-width: 1100px) {
-  .gt-suit-grid.is-outfit {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .gt-home {
     grid-template-columns: minmax(0, 1fr) 16rem;
   }
 
-  .gt-loadout {
-    grid-template-columns: minmax(0, 1fr) 20rem;
+  .gt-settings-btn span {
+    display: none;
+  }
+}
+
+/* Narrower than its own top bar and pages it scrolls sideways, or the right side is out of reach. */
+@media (max-width: 760px) {
+  .gt-menu {
+    overflow: auto hidden;
   }
 
-  .gt-finish {
-    grid-template-columns: minmax(0, 1fr);
+  .gt-menu-backdrop {
+    position: fixed;
   }
 
-  /* The stage has the full width now: the words go beside a larger gun. */
-  .gt-finish-stage:not(.gt-suit-stage) {
-    grid-template: minmax(0, 1fr) / minmax(0, 3fr) minmax(0, 2fr);
-    align-items: center;
+  .gt-topbar {
+    gap: 0.9rem;
+  }
+
+  .gt-nav-tab {
+    padding: 0 0.45rem;
+  }
+
+  .gt-nav-tab::after {
+    left: 0.45rem;
+    right: 0.45rem;
+  }
+}
+
+/* Down to 640 px all of the top bar is there, and the pages fit under it. */
+@media (max-width: 740px) {
+  .gt-brand-build {
+    display: none;
+  }
+
+  .gt-nav-tab {
+    padding: 0 0.35rem;
+  }
+
+  .gt-nav-tab::after {
+    left: 0.35rem;
+    right: 0.35rem;
+  }
+
+  .gt-settings-btn {
+    justify-content: center;
+    width: 2.6rem;
+    padding: 0;
+  }
+}
+
+/* The Play button is in the first view of a window of 640x480 too. */
+@media (max-width: 740px) and (max-height: 610px) {
+  .gt-home {
     gap: 1.2rem;
   }
 
-  .gt-finish-stage .gt-gun-preview {
-    height: clamp(8rem, 20vh, 13rem);
-  }
-
-  .gt-career-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .gt-settings-btn span {
+  .gt-home-kicker {
     display: none;
+  }
+
+  .gt-home-title {
+    max-width: none;
+    font-size: 2.6rem;
+  }
+
+  .gt-home-lede {
+    margin-top: 0.5rem;
+    font-size: 0.95rem;
+    line-height: 1.4;
+  }
+
+  .gt-mode-select {
+    margin: 0.7rem 0;
+  }
+
+  .gt-mode-option {
+    padding: 0.45rem 0.7rem 0.55rem;
   }
 }
 
@@ -1615,22 +1190,6 @@ html {
 
   .gt-mode-select {
     margin: 1.1rem 0;
-  }
-
-  .gt-loadout-previews .gt-gun-preview {
-    height: 4.6rem;
-  }
-
-  .gt-gun-detail-name {
-    font-size: 3.2rem;
-  }
-
-  .gt-gun-card {
-    padding: 0.5rem 0.75rem 0.6rem;
-  }
-
-  .gt-gun-name {
-    font-size: 1.6rem;
   }
 
   .gt-settings-rail {
@@ -1648,54 +1207,29 @@ html {
   }
 }
 
+/* A browser window on a small laptop: all of the pause menu fits, also with a run up. */
+@media (max-height: 640px) {
+  .gt-settings-rail {
+    gap: 0.8rem;
+    padding-top: 1rem;
+    padding-bottom: 1rem;
+  }
+
+  .gt-settings-tab {
+    padding-top: 0.32rem;
+    padding-bottom: 0.38rem;
+  }
+
+  .gt-settings-rail-foot {
+    gap: 0.45rem;
+  }
+}
+
 /* Thin graphite scrollbars inside the menu and settings. */
 .gt-menu *,
 .gt-settings * {
   scrollbar-width: thin;
   scrollbar-color: rgba(235, 233, 228, 0.25) transparent;
-}
-
-/* ── Loadout previews ────────────────────────────────────── */
-
-.gt-loadout-previews {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
-  margin-bottom: 1.1rem;
-}
-
-.gt-loadout-preview {
-  display: grid;
-  gap: 0.3rem;
-  padding: 0.5rem 0.7rem 0.6rem;
-  border: 1px solid var(--gt-line);
-  background: rgba(235, 233, 228, 0.02);
-  transition: border-color 140ms ease;
-}
-
-.gt-loadout-preview.is-shown {
-  border-color: rgba(255, 91, 20, 0.6);
-}
-
-.gt-loadout-preview .gt-gun-preview {
-  height: clamp(4.6rem, 11vh, 7.5rem);
-}
-
-.gt-loadout-preview-label {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font-size: 0.72rem;
-  color: var(--gt-steel);
-}
-
-.gt-loadout-preview-label strong {
-  color: var(--gt-chalk);
-  font-family: var(--gt-font-display);
-  font-size: 1.15rem;
-  font-weight: 800;
-  text-transform: uppercase;
 }
 
 /* ── Fullscreen prompt ───────────────────────────────────── */
@@ -1778,6 +1312,15 @@ html {
   pointer-events: none;
   background: var(--gt-graphite-950);
   animation: gt-enter-fade 360ms ease-out both;
+}
+
+/* Over the menu while the last pick is made ready: the range then comes out of the same dark. */
+.gt-leave-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  background: var(--gt-graphite-950);
+  animation: gt-fade 140ms ease-in both;
 }
 
 @keyframes gt-enter-fade {

@@ -10,7 +10,6 @@ import {
 } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { updatePresentationCamera } from "./runtime/presentation-camera";
 import { countProbeRender } from "./runtime/perf-probe";
 import {
   BEHAVIOUR_PROBE_ENABLED,
@@ -26,6 +25,7 @@ import {
   registerProbeSource,
 } from "./runtime/behaviour-probe";
 import { type AudioVolumeSettings, sharedAudioManager } from "../Audio";
+import { isTriggerClosed, runKeys } from "../challenges/run-store";
 import {
   type PlayerControllerApi,
   type RunFacingPhase,
@@ -42,6 +42,7 @@ import {
   type SniperRechamberState,
   type WeaponKind,
   type WeaponSlotId,
+  type WeaponSlotState,
   type WeaponShotEvent,
   WeaponSystem,
   type WeaponSwitchState,
@@ -66,10 +67,12 @@ import {
 } from "./CharacterModel";
 import { ShotEffects } from "./ShotEffects";
 import { useCharacterReadiness, useSkeletonRelease } from "./use-character-readiness";
+import { usePlayPreparation } from "./use-play-preparation";
 import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
 import { type ForcedPlan, isReload, ReloadChoreographer, standingParts, type StrokeInput } from "../weapons/reload-choreography";
 import { getPlan } from "../weapons/reloads";
+import { getGunLook } from "../weapons/collections";
 import { GunInspect, type InspectSituation } from "../weapons/inspect";
 import { DrawnGun } from "./runtime/drawn-gun";
 import { muzzleWithoutInspect } from "./runtime/inspect-shot";
@@ -154,6 +157,7 @@ import { muzzleFlashGeometry, muzzleFlashMaterial } from "./runtime/shot-fx/muzz
 import { shotVisuals } from "./runtime/shot-visuals";
 import { PEEK_MAX_PULL, shoulderOutOfView, tipShoulderToReach, turnShouldersInPeek } from "./runtime/peek-shoulders";
 import { PlayerMotion } from "./runtime/player-motion";
+import { type KeptPlay, useKeptRef } from "./runtime/kept-play";
 import { requestStillStep, settleStanding, stillStep, usePlayerFrame } from "./runtime/range-frame";
 import { acceptsGameInput, getSession } from "../session";
 import { registerShadowCaster } from "./runtime/shadow-casters";
@@ -164,6 +168,7 @@ import {
   restoreSpine,
   type SpineChain,
 } from "./runtime/spine-pose";
+import { collectBulletHittables } from "./runtime/ballistics";
 import { Gunfire } from "./runtime/gunfire";
 import { footstepSurfaceAt } from "./beach/beach-layout";
 import { publishSpread } from "../hud/spread-readout";
@@ -173,7 +178,7 @@ import { StanceTracker } from "../hud/stance";
 import { TARGET_RULES } from "../target-health";
 import { ADS_READY_T } from "../weapons/ads";
 import type { SuitChoice } from "../suits/catalog";
-import { getWeapon, type WeaponLoadout } from "../weapons/catalog";
+import { getLoadoutFinish, getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight, getSightView } from "../weapons/sight-choice";
 import {
   type FirstPersonBody,
@@ -181,6 +186,7 @@ import {
   createFirstPersonBody,
   disposeFirstPersonBody,
   placeFirstPersonBody,
+  leaveArmsOut,
   updateFirstPersonBodyMaterials,
   updateFirstPersonHeadPivot,
 } from "./runtime/fp-body";
@@ -244,6 +250,10 @@ export type {
 } from "./runtime/types";
 
 type GameplayRuntimeProps = {
+  /** What outlives a rebuilt canvas. */
+  kept: KeptPlay;
+  /** The range stands still (session.ts). */
+  frozen: boolean;
   practiceMap: PracticeMapDefinition;
   audioVolumes: AudioVolumeSettings;
   presentation: ScenePresentation;
@@ -279,6 +289,8 @@ const ADS_CAMERA_NEAR = 0.04;
 const FIRST_PERSON_BODY_NEAR = 0.05;
 /** So far on the way into the eye (0-1) all of his body behind it is out of the picture. */
 const BODY_SUNK_FROM = 0.84;
+/** ... and from here on the camera is past the guns on his back. On the way out the view is no longer his own by then. */
+const BACK_GONE_FROM = 0.75;
 
 // Per-weapon stances (runtime/weapon-stance.ts).
 /** How far the heavy may slide back at the hip before the stock meets the body. */
@@ -346,6 +358,9 @@ function turnTorso(axis: THREE.Vector3, angle: number) {
 /** Easing (1/s) of the ready pose and the aim follow on the torso. */
 const TORSO_BLEND_RATE = 14;
 
+/** How full a gun's magazine is, 0 to 1. */
+const fullness = ({ magAmmo, maxMagAmmo }: WeaponSlotState) => Math.min(1, magAmmo / Math.max(1, maxMagAmmo));
+
 /** Pistol-stance guns ride the thigh holster when the body has one; the rest sling on the back. */
 function holstersOnThigh(gun: LoadedGun | null, thighAttach: BackWeaponPose | null): boolean {
   return gun !== null && thighAttach !== null && !isShoulderedStance(gun.stance);
@@ -403,6 +418,8 @@ export const GameplayRuntime = forwardRef<
   GameplayRuntimeHandle,
   GameplayRuntimeProps
 >(function GameplayRuntime({
+  kept,
+  frozen,
   practiceMap,
   audioVolumes,
   presentation,
@@ -445,6 +462,7 @@ export const GameplayRuntime = forwardRef<
   const {
     model: characterModel,
     ready: characterReady,
+    current: characterIsPicked,
     setAnimState: setCharacterAnim,
     updateAnimation: updateCharacterAnimation,
     releaseClips: releaseCharacterClips,
@@ -452,12 +470,14 @@ export const GameplayRuntime = forwardRef<
   } = useCharacterModel(characterOverride);
   const restPoseOnly = characterModel?.userData.restPoseOnly === true;
   // "Character motion: New" (runtime/player-motion.ts); the controller steps it.
-  const [playerMotion] = useState(() => new PlayerMotion());
+  /** The canvas was rebuilt in the middle of a run: everything is there but the bodies and the guns. */
+  const rejoinsRef = useRef(kept.playing !== null);
+  const [playerMotion] = useState(() => kept.get("player.motion", () => new PlayerMotion()));
   playerMotion.enabled = characterMotion === "new";
   useEffect(
     () =>
       characterModel && characterOverride
-        ? playerMotion.attach(characterModel, characterOverride, releaseCharacterClips, () => settleStanding(true))
+        ? playerMotion.attach(characterModel, characterOverride, releaseCharacterClips, () => settleStanding(!rejoinsRef.current))
         : undefined,
     [characterModel, characterOverride, playerMotion, releaseCharacterClips],
   );
@@ -475,17 +495,17 @@ export const GameplayRuntime = forwardRef<
   const characterId = characterOverride?.id;
   const characterModelScale = characterModel?.scale.x ?? 1;
   // This gun's own model for the primary (slot A) and sidearm (slot B).
-  const guns = useLoadoutGuns(loadout, presentation.phase === "playing");
+  const guns = useLoadoutGuns(loadout, presentation.phase === "playing", frozen, sunCasts);
   const gunsRef = useRef(guns);
   gunsRef.current = guns;
   // While the range stands: a rebuilt canvas, a gun from the tuning menu, moved alignment sliders.
   useEffect(() => {
-    if (characterModel && characterReady) settleStanding(true);
+    if (characterModel && characterReady) settleStanding(!rejoinsRef.current);
   }, [characterModel, characterReady]);
   useEffect(() => settleStanding(false), [guns.slotA, guns.slotB, guns.ready]);
   useEffect(requestStillStep, [weaponAlignment]);
 
-  const weaponRef = useRef<WeaponSystem>(new WeaponSystem());
+  const weaponRef = useRef(kept.get("weapon", () => new WeaponSystem()));
   const gunPartsRef = useRef(new GunPartAnimator());
   useEffect(() => {
     const gunParts = gunPartsRef.current;
@@ -493,11 +513,11 @@ export const GameplayRuntime = forwardRef<
     return () => gunParts.reset();
   }, []);
   // Per-gun reload timeline: gun pose, left hand, parts and sound cues.
-  const reloadChoreoRef = useRef(new ReloadChoreographer());
+  const reloadChoreoRef = useRef(kept.get("weapon.reload", () => new ReloadChoreographer()));
   const drawnGunRef = useRef(new DrawnGun());
   const viewChangeRef = useRef(new ViewChange());
   const headHideRef = useRef(new HeadHide());
-  const inspectRef = useRef(new GunInspect());
+  const inspectRef = useRef(kept.get("weapon.inspect", () => new GunInspect()));
   /** The weapon group's place without the inspect, and the muzzle of a shot that ends one. */
   const inspectRestRef = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), muzzle: new THREE.Vector3() });
   const strokeInputRef = useRef<StrokeInput>({ weaponId: "kestrel", elapsedMs: 0, ms: 1 });
@@ -510,6 +530,7 @@ export const GameplayRuntime = forwardRef<
       frame: choreographer.frame,
       weapon: weaponRef.current,
       getPlan,
+      look: () => choreographer.look,
       show: (forced: ForcedPlan | null) => {
         choreographer.forced = forced;
       },
@@ -546,7 +567,7 @@ export const GameplayRuntime = forwardRef<
   const crouchTransitionDurationRef = useRef(0);
   const crouchTransitionUseRifleRef = useRef(false);
   const crouchTransitionPoseFromRef = useRef(0);
-  const wasCrouchedRef = useRef(false);
+  const wasCrouchedRef = useKeptRef(kept, "player.wasCrouched", false);
   const movementSettingsRef = useRef<MovementProfileSettings>(movement);
   const locomotionVisualInputRef = useRef(new THREE.Vector2());
   const locomotionLocalVelocityRef = useRef(new THREE.Vector2());
@@ -559,8 +580,6 @@ export const GameplayRuntime = forwardRef<
   const stanceTrackerRef = useRef(new StanceTracker());
   const lastCharacterAnimStateRef = useRef<CharacterAnimState>("idle");
 
-  const menuCharacterKeyLightRef = useRef<THREE.PointLight>(null);
-  const menuCharacterRimLightRef = useRef<THREE.PointLight>(null);
   const playerCharacterRef = useRef<THREE.Group>(null);
   // Sun-shadow flags and a blob shadow for the player's body (SunLight, BlobShadows).
   useEffect(() => {
@@ -577,24 +596,26 @@ export const GameplayRuntime = forwardRef<
   const bulletHittableMeshesDirtyRef = useRef(true);
   const targetStoreRef = useRef(targetStore);
   targetStoreRef.current = targetStore;
-  const [gunfire] = useState(() => new Gunfire({
+  const [gunfire] = useState(() => kept.get("gunfire", () => new Gunfire()));
+  gunfire.game = {
     getMeshes: () => bulletHittableMeshesRef.current,
     getStore: () => targetStoreRef.current,
     getHandles: () => targetVisualRegistryRef.current,
     getAudio: () => audioRef.current,
-  }));
+  };
   gunfire.bullets.missRing = missRing;
-  const lastSniperRechamberActiveRef = useRef<boolean | null>(null);
+  gunfire.bullets.onlyInSight = practiceMap.world === "saltern";
+  const lastSniperRechamberActiveRef = useKeptRef<boolean | null>(kept, "weapon.lastBolt", null);
   /** The switch state of the last frame. */
-  const lastSwitchRef = useRef<WeaponSwitchState>({
+  const lastSwitchRef = useKeptRef<WeaponSwitchState>(kept, "weapon.lastSwitch", {
     active: false,
     shownSlot: null,
     toSlot: null,
     lowered: 0,
     remainingMs: 0,
   });
-  const lastReloadActiveRef = useRef<boolean | null>(null);
-  const lastReloadWeaponKindRef = useRef<WeaponKind | null>(null);
+  const lastReloadActiveRef = useKeptRef<boolean | null>(kept, "weapon.lastReload", null);
+  const lastReloadWeaponKindRef = useKeptRef<WeaponKind | null>(kept, "weapon.lastReloadKind", null);
   const characterWeaponAttachBoneRef = useRef<THREE.Bone | null>(null);
   const characterHeadBoneRef = useRef<THREE.Bone | null>(null);
   const spineRef = useRef<SpineChain | null>(null);
@@ -617,7 +638,7 @@ export const GameplayRuntime = forwardRef<
   const classicArmsRef = useRef<ClassicArms | null>(null);
   // Smoothed stance blends: pistol aim and sprint, the pistol's chest
   // twist correction, and the arm IK weights.
-  const stanceBlendRef = useRef({
+  const stanceBlendRef = useKeptRef(kept, "player.stanceBlend", {
     aim: 0,
     sprint: 0,
     /** First person sprint carry (eased into weapon-visuals.ts' camera-held gun). */
@@ -806,6 +827,7 @@ export const GameplayRuntime = forwardRef<
             id: gun.id,
             inHand: gun.hand.visible,
             finish: gun.finish.probe(gun.hand),
+            look: gun.lookMotion?.probe() ?? null,
             ...Object.fromEntries(Object.entries(moving).map(([name, part]) =>
               [name, part ? probeLocal(part.node) : "none"]
             )),
@@ -939,14 +961,28 @@ export const GameplayRuntime = forwardRef<
     };
   }, [characterModel]);
 
-  // After the effect above, which gives the body its shaders.
-  useCharacterReadiness(characterModel, sunCasts);
+  // After the effect above, which gives the body its shaders. Behind the menu usePlayPreparation does it.
+  const inMenu = presentation.phase === "menu";
+  useCharacterReadiness(inMenu ? null : characterModel, sunCasts);
   useSkeletonRelease(characterModel);
 
   // The body always has the shaders of every outfit, so a change compiles nothing.
+  const wornRef = useRef<Promise<unknown> | null>(null);
   useEffect(() => {
-    void fpBodyRef.current?.suit.wear(suit, gl).then(requestStillStep);
+    wornRef.current = fpBodyRef.current?.suit.wear(suit, gl).then(requestStillStep) ?? null;
   }, [characterModel, gl, suit]);
+
+  // After the effect above, which gives the body its clothes.
+  usePlayPreparation({
+    inMenu,
+    guns,
+    loadout,
+    model: characterModel,
+    modelReady: characterIsPicked,
+    suit,
+    worn: wornRef,
+    shadows: sunCasts,
+  });
 
   useEffect(() => {
     audioRef.current.setVolumes(audioVolumes);
@@ -959,17 +995,21 @@ export const GameplayRuntime = forwardRef<
   useEffect(() => {
     const audio = audioRef.current;
     return () => {
+      // They wait with the range and go on with it.
+      if (kept.playing) return;
       audio.cancelReload();
       audio.stopReloadCues();
       audio.cancelSniperShelling();
       audio.endGunRun(true);
     };
-  }, []);
+  }, [kept]);
 
   // Each gun's own sounds: load the loadout's two sets in the background.
+  const primarySounds = getGunLook(loadout.primary, getLoadoutFinish(loadout, loadout.primary))?.sounds ?? null;
+  const sidearmSounds = getGunLook(loadout.sidearm, getLoadoutFinish(loadout, loadout.sidearm))?.sounds ?? null;
   useEffect(() => {
-    audioRef.current.preloadGunSounds([loadout.primary, loadout.sidearm]);
-  }, [loadout.primary, loadout.sidearm]);
+    audioRef.current.preloadGunSounds([loadout.primary, loadout.sidearm], [primarySounds, sidearmSounds]);
+  }, [loadout.primary, loadout.sidearm, primarySounds, sidearmSounds]);
 
   useEffect(() => {
     movementSettingsRef.current = movement;
@@ -997,6 +1037,7 @@ export const GameplayRuntime = forwardRef<
     (action: string) => {
       const weapon = weaponRef.current;
       if (action === "equipRifle" || action === "equipSniper" || action === "unarm") {
+        if (runKeys.current.otherGun()) return;
         switchGun((guns, nowMs) =>
           action === "unarm"
             ? guns.unarm(nowMs)
@@ -1012,11 +1053,21 @@ export const GameplayRuntime = forwardRef<
         return;
       }
       if (action === "reset") {
+        if (runKeys.current.again()) return;
         targetStore.reset();
       }
     },
     [switchGun, targetStore],
   );
+
+  /** In the menu nothing steps: the first picture of the HUD has to find the new guns and full magazines there. */
+  const showGunsAhead = useCallback(() => {
+    const weapon = weaponRef.current;
+    const nowMs = gameNow();
+    publishLoadoutHud(
+      weapon.getLoadoutState(), weapon.getSwitchState(nowMs), weapon.getReloadState(nowMs), "stand", false, nowMs,
+    );
+  }, []);
 
   useEffect(() => {
     loadoutRef.current = loadout;
@@ -1032,9 +1083,11 @@ export const GameplayRuntime = forwardRef<
     if (loadoutState.slotB.weaponId !== loadout.sidearm) {
       weapon.equipSlotWithWeapon("slotB", loadout.sidearm, { infiniteReserveAmmo: true });
     }
-  }, [loadout]);
+    if (getSession().phase === "menu") showGunsAhead();
+  }, [loadout, showGunsAhead]);
 
   const handleTriggerChange = useCallback((firing: boolean) => {
+    if (firing && isTriggerClosed(gameNow())) return;
     rifleFireIntentRef.current = firing;
     if (firing) {
       weaponRef.current.pressTrigger(gameNow());
@@ -1083,6 +1136,7 @@ export const GameplayRuntime = forwardRef<
   const targetBlockers = useTargetBlockers(targetStore);
 
   const controller = usePlayerController({
+    kept,
     collisionRects: practiceMap.collisionRects,
     collisionCircles: targetBlockers,
     blockingVolumes: practiceMap.blockingVolumes,
@@ -1132,6 +1186,13 @@ export const GameplayRuntime = forwardRef<
     lastReloadWeaponKindRef.current = null;
     reloadChoreoRef.current.reset();
     inspectRef.current.stop();
+    // No hold or carry of the last run is eased out in the first frames of the next.
+    viewChangeRef.current.forget();
+    Object.assign(stanceBlendRef.current, {
+      aim: 0, sprint: 0, fpSprint: 0, twist: 0, ready: 0, aimFollow: 1,
+      lastShotMs: Number.NEGATIVE_INFINITY, pistolHeld: false,
+    });
+    playerMotion.pistol = playerMotion.empty = false;
     reloadLookRef.current = 0;
     bulletHittableMeshesRef.current = [];
     bulletHittableMeshesDirtyRef.current = true;
@@ -1180,20 +1241,29 @@ export const GameplayRuntime = forwardRef<
       infiniteReserveAmmo: true,
     });
     weaponRef.current.setActiveSlot("slotA");
+    showGunsAhead();
     lastWeaponEquippedRef.current = true;
     weaponEquippedCallbackRef.current(true);
     setJumpPadActivatedAt(jumpPads.map(() => Number.NEGATIVE_INFINITY));
   }, [
     gunfire,
     jumpPads,
+    lastReloadActiveRef,
+    lastReloadWeaponKindRef,
+    lastSniperRechamberActiveRef,
+    playerMotion,
+    showGunsAhead,
     spawnPitch,
     spawnPositionVector,
     spawnYaw,
+    stanceBlendRef,
+    wasCrouchedRef,
   ]);
 
   useEffect(() => {
-    resetForMenu();
-  }, [practiceMap.id, resetForMenu]);
+    if (kept.playing === practiceMap.id) stepsBeforeSometimesRef.current = createSometimesStepWindow();
+    else resetForMenu();
+  }, [kept, practiceMap.id, resetForMenu]);
 
   useImperativeHandle(ref, () => ({
     requestPointerLock: () =>
@@ -1214,8 +1284,23 @@ export const GameplayRuntime = forwardRef<
           : weapon.setActiveSlot(slot, nowMs));
       settleStanding(false);
     },
+    readyGuns: (slot) => {
+      gunfire.clear();
+      handleTriggerCancel();
+      switchGun((weapon, nowMs) => {
+        weapon.equipSlotWithWeapon("slotA", loadoutRef.current.primary, { infiniteReserveAmmo: true });
+        weapon.equipSlotWithWeapon("slotB", loadoutRef.current.sidearm, { infiniteReserveAmmo: true });
+        weapon.setActiveSlot(slot, nowMs);
+        return true;
+      });
+    },
+    isGunUp: (slot) => {
+      const { active, toSlot } = weaponRef.current.getSwitchState(gameNow());
+      return !active && toSlot === slot;
+    },
+    cancelTrigger: handleTriggerCancel,
     getSlotInHand: () => weaponRef.current.getSwitchState(gameNow()).toSlot,
-  }), [resetForMenu, switchGun]);
+  }), [gunfire, handleTriggerCancel, resetForMenu, switchGun]);
 
   usePlayerFrame((_, delta, live) => {
     const clampedDelta = live ? Math.min(delta, 1 / 20) : stillStep.hands;
@@ -1223,7 +1308,9 @@ export const GameplayRuntime = forwardRef<
     const weapon = weaponRef.current;
     const audio = audioRef.current;
     // A gun is not up before its model is there. One that failed to load is not waited for.
-    if (presentation.phase === "playing") {
+    kept.playing = getSession().phase === "playing" ? practiceMap.id : null;
+    if (rejoinsRef.current && live && guns.ready) rejoinsRef.current = false;
+    if (presentation.phase === "playing" && !rejoinsRef.current) {
       if (guns.slotA || !guns.ready) weapon.waitForModel("slotA", guns.slotA?.id ?? null, nowMs);
       if (guns.slotB || !guns.ready) weapon.waitForModel("slotB", guns.slotB?.id ?? null, nowMs);
       // Taken in hand while the range stands: up at once, there is no time to draw it.
@@ -2062,6 +2149,11 @@ export const GameplayRuntime = forwardRef<
         firstPersonBodyMaskBlend * Math.max(
           THREE.MathUtils.smoothstep(controller.getAdsLerp(), 0, 0.4),
           playerMotion.enabled ? shoulderOutOfView(playerMotion.longGunOut) : 0,
+          // At a wall the gun points up, and under the raised arm the open end of a sleeve would hang into the view
+          // (every outfit with a shape of its own). The arm itself is seen when it goes up to an edge.
+          playerMotion.enabled && fpBodyRef.current.suit.shaped
+            ? playerMotion.parkour.cue.gunUp * (1 - THREE.MathUtils.smoothstep(playerMotion.parkour.handShare, 0, 0.3))
+            : 0,
         ),
         presentation.phase === "playing" ? THREE.MathUtils.smoothstep(viewLerp, 0.7, BODY_SUNK_FROM) : 0,
         playerMotion.eyeAhead(camera),
@@ -2094,7 +2186,8 @@ export const GameplayRuntime = forwardRef<
         }
         if (spine) restoreSpine(spine);
         // A still step needs a hair of time: a mixer that stands writes no bones, and they still have the arms of the last frame.
-        updateCharacterAnimation(live ? clampedDelta : stillStep.player || STILL_CLIP_STEP_S);
+        // In a rebuilt canvas the clips start anew: they take the time the hands get.
+        updateCharacterAnimation(live ? clampedDelta : stillStep.player || (rejoinsRef.current ? stillStep.hands : 0) || STILL_CLIP_STEP_S);
       }
       // Undo last frame's IK safety-net arm stretch before anything reads the arms.
       if (stanceSkeletonRef.current) resetStanceArmStretch(stanceSkeletonRef.current);
@@ -2240,10 +2333,13 @@ export const GameplayRuntime = forwardRef<
         controller.getPitch(),
         !weaponHandAttach ? 0 : motionPosing ? playerMotion.bodyUnderEye(controller.getAdsLerp()) : firstPersonBodyMaskBlend,
         mover.view.eyeSoft,
+        !motionPosing,
       );
       updateFirstPersonHeadPivot(fpBody);
     }
-    if (backWeaponAttachRef.current) setBackRoom(backWeaponAttachRef.current, fpBody?.suit.backRoom ?? 0);
+    if (backWeaponAttachRef.current) {
+      setBackRoom(backWeaponAttachRef.current, Math.max(weaponAttachFrame?.backRoom ?? 0, fpBody?.suit.backRoom ?? 0));
+    }
     playerMotion.keepFeetUp();
 
     const switchState = weapon.getSwitchState(nowMs);
@@ -2431,10 +2527,12 @@ export const GameplayRuntime = forwardRef<
         !switchState.active && weapon.getRaisedSlot() === stanceSlot
       ? displayedGun.id
       : null;
+    _inspectSituation.look = displayedGun?.look;
     _inspectSituation.ready = !weapon.getFireState(nowMs).blocked;
     _inspectSituation.busy = (live && !acceptsGameInput(getSession())) || fireInputHeld || sprinting || !grounded ||
       controller.getAdsLerp() > 0 || slideState.active || movementAction.kind !== "none";
     const inspect = inspectRef.current.step(_inspectSituation, nowMs);
+    reloadChoreoRef.current.look = displayedGun?.look ?? null;
     const reloadFrame = reloadChoreoRef.current.update(
       displayedGun &&
         weaponReload.weaponId === displayedGun.id &&
@@ -2542,6 +2640,14 @@ export const GameplayRuntime = forwardRef<
       displayedGun && stanceSlot ? standingParts(displayedGun.id, weapon.getNeed(stanceSlot)) : null,
       weapon.getBoltElapsedMs(nowMs),
     );
+    // The plates and the light of a collection.
+    if (displayedGun?.lookMotion) {
+      const { id, lookMotion } = displayedGun;
+      lookMotion.step(nowMs, reloadFrame, fullness(postUpdateLoadout[stanceSlot ?? "slotA"]), shots.length > 0, controller.getAdsLerp());
+      if (lookMotion.cue) audio.playReloadCue(id, lookMotion.cue);
+    }
+    gunsRef.current.slotA?.lookMotion?.sling(fullness(postUpdateLoadout.slotA));
+    gunsRef.current.slotB?.lookMotion?.sling(fullness(postUpdateLoadout.slotB));
 
     // A shot ends an inspect and leaves from where the muzzle would be without it.
     const inspectShot = shots.length > 0 && reloadFrame.active && reloadFrame.kind === "inspect" && !!characterMuzzleRef.current;
@@ -2754,7 +2860,7 @@ export const GameplayRuntime = forwardRef<
         madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance) ? SHOULDERED_ELBOW_OUT : undefined,
       );
       if (motionPosing) playerMotion.parkour.keepHands(stanceSkeleton, displayedGun, firstPerson ? playerMotion.eyeSpot : null);
-      viewChange?.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta);
+      viewChange?.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta, switchState.active);
       // The gun's made finger poses; the right index on the trigger while it is in use.
       const onTrigger = !handReload && !switchState.active && stanceBlend.sprint < 0.5 &&
         (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);
@@ -2777,7 +2883,7 @@ export const GameplayRuntime = forwardRef<
         viewChangeRef.current.putAway(stanceSkeleton.chest, clampedDelta);
         parkour.placeFreeArms(stanceSkeleton, _gunHandTargets, characterModelScale);
         parkour.keepHands(stanceSkeleton, null, firstPerson ? playerMotion.eyeSpot : null);
-        viewChangeRef.current.keepFreeElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta);
+        viewChangeRef.current.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta);
         // A gun drawn now has the arms at once: `keepHands` takes them there.
         stanceBlend.right = 1;
         stanceBlend.left = 1;
@@ -2792,6 +2898,7 @@ export const GameplayRuntime = forwardRef<
         else gripFingersRef.current?.release();
       }
     }
+    if (fpBodyRef.current) leaveArmsOut(fpBodyRef.current, playerMotion.enabled ? playerMotion.parkour.emptied : 0);
     if (motionPosing && firstPerson) updateViewModelArms(playerMotion.parkour.handShare, playerMotion.parkour.rightShare);
 
     if (shots.length > 0) {
@@ -2800,16 +2907,7 @@ export const GameplayRuntime = forwardRef<
     }
     const debugShots = takeHitboxDebugShots();
     if ((shots.length > 0 || debugShots) && bulletHittableMeshesDirtyRef.current) {
-      const meshes: THREE.Object3D[] = [];
-      scene.traverse((child) => {
-        if (
-          (child as THREE.Mesh).isMesh &&
-          child.userData?.bulletHittable === true
-        ) {
-          meshes.push(child);
-        }
-      });
-      bulletHittableMeshesRef.current = meshes;
+      bulletHittableMeshesRef.current = collectBulletHittables(scene);
       bulletHittableMeshesDirtyRef.current = false;
     }
 
@@ -2850,7 +2948,8 @@ export const GameplayRuntime = forwardRef<
 
     const worldState = weapon.getWorldState();
     const displayedSlot = resolveDisplayedSlot(switchState, forcedDisplaySlot);
-    const showBackSlots = presentation.phase === "playing" && !firstPerson;
+    // On the way into the eye as long as the back they hang on is in the picture.
+    const showBackSlots = presentation.phase === "playing" && (!firstPerson || viewLerp < BACK_GONE_FROM);
     const backWeaponAttach = backWeaponAttachRef.current;
     const slingBone = characterBackBoneRef.current;
     let backWeaponAnchor = backWeaponAnchorRef.current;
@@ -2918,17 +3017,6 @@ export const GameplayRuntime = forwardRef<
 
     shotVisuals.update(nowMs, gunAimT);
 
-    updatePresentationCamera({
-      camera,
-      presentation,
-      playerPosition: controller.getPosition(),
-      aimYaw: controller.getAimYaw(),
-      nowMs,
-      delta: clampedDelta,
-      keyLight: menuCharacterKeyLightRef.current,
-      rimLight: menuCharacterRimLightRef.current,
-    });
-
     const equipped = weapon.isEquipped();
     if (lastWeaponEquippedRef.current !== equipped) {
       lastWeaponEquippedRef.current = equipped;
@@ -2967,22 +3055,6 @@ export const GameplayRuntime = forwardRef<
 
   return (
     <>
-      <pointLight
-        ref={menuCharacterKeyLightRef}
-        position={[0, 0, 0]}
-        intensity={0}
-        distance={9}
-        decay={1.55}
-        color="#ffe7c8"
-      />
-      <pointLight
-        ref={menuCharacterRimLightRef}
-        position={[0, 0, 0]}
-        intensity={0}
-        distance={12}
-        decay={2}
-        color="#8eb5ff"
-      />
       {jumpPads.map((pad, index) => (
         <JumpPadFx
           key={`jump-pad-${index}-${pad.minX.toFixed(2)}-${pad.minZ.toFixed(2)}`}

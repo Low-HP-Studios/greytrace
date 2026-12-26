@@ -9,17 +9,19 @@ import {
   type WeaponId,
   type WeaponLoadout,
 } from "../weapons/catalog";
-import { readyPickedGun } from "./gun-readiness";
+import { compileForStage, readyPickedGun } from "./gun-readiness";
+import { GunLookMotion } from "./runtime/gun-look";
 import { addSightGlass, type SightGlass } from "./runtime/sight-glass";
 import { addSightMark } from "./runtime/sight-mark";
-import { requestStillStep } from "./runtime/range-frame";
+import { holdStillSteps, requestStillStep } from "./runtime/range-frame";
 import { makeViewModel, ownMaterials } from "./runtime/view-model";
 import { buildGunRig, findOptic, type GunRig, showSight } from "../weapons/gun-rig";
 import { createGunParts, type GunParts } from "../weapons/gun-parts";
 import { IRON_SIGHTS } from "../weapons/iron-sights";
 import { opticUrl } from "../weapons/optics";
 import { getLoadoutSight, getOpticsOf, type SightId } from "../weapons/sight-choice";
-import type { FinishId } from "../weapons/finishes/catalog";
+import { getGunLook, getModelKey, type GunLook } from "../weapons/collections";
+import { DEFAULT_FINISH_ID, type FinishId } from "../weapons/finishes/catalog";
 import { GunFinish, loadModelFinishData } from "../weapons/finishes/gun-finish";
 import {
   getWeaponStance,
@@ -80,6 +82,9 @@ export type LoadedGun = {
   glass: SightGlass | null;
   /** The finish on both instances (weapons/finishes/). */
   finish: GunFinish;
+  /** The collection it is a model of, with its plates and its light (weapons/collections/); null: the normal gun. */
+  look: GunLook | null;
+  lookMotion: GunLookMotion | null;
 };
 
 let manifestRequest: Promise<Partial<Record<WeaponId, WeaponModelEntry>>> | null = null;
@@ -98,12 +103,13 @@ function toWeaponGroupFrame(point: THREE.Vector3): THREE.Vector3 {
   return point.clone().applyEuler(GUN_TO_WEAPON_GROUP);
 }
 
-async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
-  const manifest = await loadWeaponModelManifest();
-  const modelUrl = manifest[id]?.model ?? `/assets/weapons/gt_wpn_${id}.glb`;
+async function createLoadedGun(id: WeaponId, look: GunLook | null): Promise<LoadedGun | null> {
+  const manifest = look ? {} : await loadWeaponModelManifest();
+  const modelUrl = look?.model ?? manifest[id]?.model ?? `/assets/weapons/gt_wpn_${id}.glb`;
   const [gun, gunFinishData, ...loaded] = await Promise.all([
     loadGlbAsset(modelUrl),
-    loadModelFinishData(modelUrl),
+    // A finish of the normal gun does not fit the shape of a collection: only the optic is painted.
+    look ? null : loadModelFinishData(modelUrl),
     ...getOpticsOf(id).map(async (optic) => {
       const [scene, data] = await Promise.all([loadGlbAsset(opticUrl(optic)), loadModelFinishData(opticUrl(optic))]);
       if (!scene) console.warn(`[Weapons] Could not load the ${id} optic (${opticUrl(optic)})`);
@@ -146,6 +152,7 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
   ownMaterials(backRoot);
   // The held gun keeps its size on screen while the sights zoom the world in.
   makeViewModel(rig.root);
+  const lookMotion = look && new GunLookMotion(look, rig.root, backRoot);
   addSightMark(rig.root, id);
   const sights = new Map<SightId, GunSight>();
   optics.forEach((optic, place) => {
@@ -178,6 +185,8 @@ async function createLoadedGun(id: WeaponId): Promise<LoadedGun | null> {
     eject: rig.eject ? toWeaponGroupFrame(rig.eject) : null,
     glass,
     finish,
+    look,
+    lookMotion,
   };
   if (optics.length > 0) showSights(loadedGun);
   return loadedGun;
@@ -205,13 +214,19 @@ export function wearSight(gun: LoadedGun, wanted: SightId) {
 
 const gunRequests = new Map<string, Promise<LoadedGun | null>>();
 
-/** Loads a gun (model + optics) and builds its rig once; later calls share it. */
-export function loadGun(id: WeaponId): Promise<LoadedGun | null> {
-  return gunRequests.get(id) ?? keepIfLoaded(gunRequests, id, createLoadedGun(id).catch((error: unknown) => {
-    console.warn(`[Weapons] Building the ${id} model failed`, error);
+/**
+ * Loads a gun (model + optics) and builds its rig once; later calls share it. A finish that is a
+ * collection has a model of its own, every other one is paint on the normal gun.
+ */
+export function loadGun(id: WeaponId, finish: FinishId = DEFAULT_FINISH_ID): Promise<LoadedGun | null> {
+  const look = getGunLook(id, finish);
+  const key = getModelKey(id, finish);
+  return gunRequests.get(key) ?? keepIfLoaded(gunRequests, key, createLoadedGun(id, look).catch((error: unknown) => {
+    console.warn(`[Weapons] Building the ${key} model failed`, error);
     return null;
   }));
 }
+
 
 export type LoadoutGuns = {
   /** Primary (weapon slot A). */
@@ -226,22 +241,36 @@ export type LoadoutGuns = {
  * The models of the loadout's primary and sidearm, each with its chosen sight and finish.
  * While `playing`, a new gun counts as loaded only when it can be drawn without
  * stopping the picture.
+ * `shadows`: whether the sun casts in play. While the range is `standing`, the guns before stay in the picture until the new ones are there.
  */
-export function useLoadoutGuns(loadout: WeaponLoadout, playing: boolean): LoadoutGuns {
+export function useLoadoutGuns(
+  loadout: WeaponLoadout,
+  playing: boolean,
+  standing: boolean,
+  shadows: boolean,
+): LoadoutGuns {
   const { primary, sidearm } = loadout;
+  const primaryFinish = getLoadoutFinish(loadout, primary);
+  const sidearmFinish = getLoadoutFinish(loadout, sidearm);
+  // The finish only as far as it is another model: other paint must not load anything.
+  const primaryLook = getGunLook(primary, primaryFinish)?.finish ?? DEFAULT_FINISH_ID;
+  const sidearmLook = getGunLook(sidearm, sidearmFinish)?.finish ?? DEFAULT_FINISH_ID;
+  const primaryKey = getModelKey(primary, primaryLook);
+  const sidearmKey = getModelKey(sidearm, sidearmLook);
+  /** What the two guns were loaded for, by getModelKey. */
   const [loaded, setLoaded] = useState<{
-    primary: WeaponId;
-    sidearm: WeaponId;
+    primary: string;
+    sidearm: string;
     slotA: LoadedGun | null;
     slotB: LoadedGun | null;
   } | null>(null);
   const gl = useThree((state) => state.gl);
   const camera = useThree((state) => state.camera);
   const scene = useThree((state) => state.scene);
-  const stageRef = useRef({ gl, camera, scene, playing });
+  const stageRef = useRef({ gl, camera, scene, shadows, playing });
   useEffect(() => {
-    stageRef.current = { gl, camera, scene, playing };
-  }, [gl, camera, scene, playing]);
+    stageRef.current = { gl, camera, scene, shadows, playing };
+  }, [gl, camera, scene, shadows, playing]);
 
   /** The guns on screen need no check; empty until the first two have loaded. */
   const shownRef = useRef<(LoadedGun | null)[]>([]);
@@ -251,8 +280,9 @@ export function useLoadoutGuns(loadout: WeaponLoadout, playing: boolean): Loadou
 
   useEffect(() => {
     let disposed = false;
-    const load = async (id: WeaponId) => {
-      const gun = await loadGun(id);
+    const load = async (id: WeaponId, look: FinishId) => {
+      // A collection whose file is missing: the normal gun.
+      const gun = await loadGun(id, look) ?? (look === DEFAULT_FINISH_ID ? null : await loadGun(id));
       const { current: stage } = stageRef;
       const { current: shown } = shownRef;
       // The first two belong to the loading screen, which compiles the whole scene.
@@ -261,39 +291,45 @@ export function useLoadoutGuns(loadout: WeaponLoadout, playing: boolean): Loadou
       }
       return gun;
     };
-    void Promise.all([load(primary), load(sidearm)]).then(([slotA, slotB]) => {
-      if (!disposed) setLoaded({ primary, sidearm, slotA, slotB });
+    void Promise.all([load(primary, primaryLook), load(sidearm, sidearmLook)]).then(([slotA, slotB]) => {
+      if (!disposed) setLoaded({ primary: getModelKey(primary, primaryLook), sidearm: getModelKey(sidearm, sidearmLook), slotA, slotB });
     });
     return () => {
       disposed = true;
     };
-  }, [primary, sidearm]);
+  }, [primary, sidearm, primaryLook, sidearmLook]);
 
   const primarySight = getLoadoutSight(loadout, primary);
   const sidearmSight = getLoadoutSight(loadout, sidearm);
   // Before paint, like the finish.
   useLayoutEffect(() => {
-    if (loaded?.primary === primary && loaded.slotA) wearSight(loaded.slotA, primarySight);
-    if (loaded?.sidearm === sidearm && loaded.slotB) wearSight(loaded.slotB, sidearmSight);
+    if (loaded?.slotA?.id === primary) wearSight(loaded.slotA, primarySight);
+    if (loaded?.slotB?.id === sidearm) wearSight(loaded.slotB, sidearmSight);
     // For a sight that comes with an imported profile while the range stands.
     requestStillStep();
   }, [loaded, primary, sidearm, primarySight, sidearmSight]);
 
-  const primaryFinish = getLoadoutFinish(loadout, primary);
-  const sidearmFinish = getLoadoutFinish(loadout, sidearm);
   // Before paint: a finish whose shader is ready is on in the gun's first frame.
   useLayoutEffect(() => {
     const wear = (gun: LoadedGun | null | undefined, finish: FinishId) => {
-      void gun?.finish.wear(finish, [gun.hand, gun.back], (objects) => gl.compileAsync(objects, camera, scene));
+      void gun?.finish.wear(finish, [gun.hand, gun.back], (objects) => compileForStage({ gl, camera, scene, shadows }, objects));
     };
-    if (loaded?.primary === primary) wear(loaded.slotA, primaryFinish);
-    if (loaded?.sidearm === sidearm) wear(loaded.slotB, sidearmFinish);
-  }, [loaded, primary, sidearm, primaryFinish, sidearmFinish, gl, camera, scene]);
+    // Not on the gun that waits for its new model.
+    if (loaded?.primary === primaryKey) wear(loaded.slotA, primaryFinish);
+    if (loaded?.sidearm === sidearmKey) wear(loaded.slotB, sidearmFinish);
+  }, [loaded, primaryKey, sidearmKey, primaryFinish, sidearmFinish, gl, camera, scene, shadows]);
 
-  const ready = loaded?.primary === primary && loaded.sidearm === sidearm;
+  const ready = loaded?.primary === primaryKey && loaded.sidearm === sidearmKey;
+  const waits = standing && loaded !== null && !ready;
+  useLayoutEffect(() => {
+    holdStillSteps(waits);
+    return () => holdStillSteps(false);
+  }, [waits]);
+  if (waits) return { slotA: loaded.slotA, slotB: loaded.slotB, ready };
+  // The same gun waits for its other model as it is.
   return {
-    slotA: loaded?.primary === primary ? loaded.slotA : null,
-    slotB: loaded?.sidearm === sidearm ? loaded.slotB : null,
+    slotA: loaded?.slotA?.id === primary ? loaded.slotA : null,
+    slotB: loaded?.slotB?.id === sidearm ? loaded.slotB : null,
     ready,
   };
 }

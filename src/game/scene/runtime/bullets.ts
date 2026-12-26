@@ -46,6 +46,8 @@ const MUZZLE_BLOCK_MARGIN = 0.05;
 
 /** A bullet that passes a target nearer than this and hits nobody shows where it went. */
 const MISS_SIDE = 1;
+/** Metres behind the sand or cover it hit in which a bullet's line is still followed. */
+const PASS_BEYOND = 80;
 /** The ring stands this far before the target, towards the player. */
 const RING_BEFORE = 0.6;
 /** A spray moves the ring at most this often, or it flickers. */
@@ -53,6 +55,8 @@ const RING_WAIT_MS = 150;
 /** Of a standing body, the heights between which the side distance is measured: hips to face, roughly. */
 const BODY_LOW = 0.35;
 const BODY_HIGH = 1.45;
+/** Head and chest, also of one who crouches. */
+const SEEN_AT = [1.55, 1];
 
 type FlightPath = {
   /** Start of the line and its direction (length 1). */
@@ -97,6 +101,15 @@ export type Bullet = FlightPath & {
   /** Where on the line it went past a target and how far beside it; negative: nothing new to show. */
   missAt: number;
   missSide: number;
+  /**
+   * Of the living target its first pellet went past nearest, within a metre, also
+   * behind what stopped it (career/shot-ledger.ts): who, how far beside it, and of
+   * that how far ahead along the target's way and above its body. "": nobody.
+   */
+  passId: string;
+  passSide: number;
+  passAhead: number;
+  passUp: number;
 };
 
 export type BulletShot = {
@@ -167,6 +180,10 @@ function createBullet(): Bullet {
     trailStart: 0,
     missAt: -1,
     missSide: 0,
+    passId: "",
+    passSide: MISS_SIDE,
+    passAhead: 0,
+    passUp: 0,
   };
 }
 
@@ -189,6 +206,12 @@ export class BulletPool {
   private lastMs = 0;
   /** The setting "Miss ring". */
   missRing = true;
+  /**
+   * A shot into a wall is at nobody who stands hidden behind it (`passBeyond`). For a map
+   * whose walls hide bots the player knows nothing of. On the ranges they hide behind cover
+   * right before him, and a shot into it is one at them.
+   */
+  onlyInSight = false;
   /** Dev (`window.__hitboxDebug.instant`): shots land in their own frame, as before bullets flew. */
   instant = false;
 
@@ -231,6 +254,8 @@ export class BulletPool {
     bullet.trail = -1;
     bullet.missAt = -1;
     bullet.missSide = MISS_SIDE;
+    bullet.passId = "";
+    bullet.passSide = MISS_SIDE;
     bullet.hasStanding = false;
 
     const { from, way } = bullet;
@@ -415,7 +440,10 @@ export class BulletPool {
     }
 
     const lands = end >= bullet.stop;
-    if (lands) this.host.onStop(bullet, nowMs);
+    if (lands) {
+      if (bullet.pellet === 0 && bullet.passId === "") this.passBeyond(bullet);
+      this.host.onStop(bullet, nowMs);
+    }
     if (bullet.missAt >= 0 && !this.passer && (lands || !this.willHit(bullet, nowMs))) this.passer = bullet;
     return !lands;
   }
@@ -434,7 +462,7 @@ export class BulletPool {
       copyHit(bullet.standing, _hit);
     }
     const targets = this.host.getTargets();
-    const watchesMiss = this.missRing && bullet.pellet === 0;
+    const watchesMiss = bullet.pellet === 0;
     let hitTarget: TargetVisualHandle | null = null;
     for (let i = 0; i < targets.length; i += 1) {
       const handle = this.handleOf(targets[i]);
@@ -504,6 +532,39 @@ export class BulletPool {
     return false;
   }
 
+  /** Sand or cover stopped it: whom its line would have gone past behind that. The miss ring stays out of it. */
+  private passBeyond(bullet: Bullet) {
+    const { missAt, missSide } = bullet;
+    const targets = this.host.getTargets();
+    for (let i = 0; i < targets.length; i += 1) {
+      const handle = this.handleOf(targets[i]);
+      if (!handle) continue;
+      const { passId, passSide, passAhead, passUp } = bullet;
+      this.watchMiss(bullet, handle, bullet.stop, bullet.stop + PASS_BEYOND, 1, 1);
+      if (!this.onlyInSight || bullet.passId === passId || this.isInSight(bullet, handle)) continue;
+      bullet.passId = passId;
+      bullet.passSide = passSide;
+      bullet.passAhead = passAhead;
+      bullet.passUp = passUp;
+    }
+    bullet.missAt = missAt;
+    bullet.missSide = missSide;
+  }
+
+  /** Whether the player sees the head or the chest of this body. */
+  private isInSight(bullet: Bullet, { middle, root }: TargetVisualHandle): boolean {
+    for (let i = 0; i < SEEN_AT.length; i += 1) {
+      if (middle) _place.copy(middle);
+      else {
+        _place.setFromMatrixPosition(root.matrixWorld);
+        _place.y += SEEN_AT[i];
+      }
+      const metres = _line.subVectors(_place, bullet.from).length();
+      if (!this.host.castWorld(bullet.from, _line.multiplyScalar(1 / Math.max(metres, 1e-6)), metres)) return true;
+    }
+    return false;
+  }
+
   /** Notes where the piece goes past a target's middle, if it does and near enough. */
   private watchMiss(
     bullet: Bullet,
@@ -537,7 +598,16 @@ export class BulletPool {
       _place.y += THREE.MathUtils.clamp(_to.y - _place.y, -half, half);
     }
     const side = _to.distanceTo(_place);
-    if (side >= bullet.missSide) return;
+    if (side < bullet.passSide) {
+      bullet.passId = handle.targetId;
+      bullet.passSide = side;
+      bullet.passUp = _to.y - _place.y;
+      const pace = moved ? Math.hypot(moved.x, moved.z) : 0;
+      bullet.passAhead = moved && pace > 1e-5
+        ? ((_to.x - _place.x) * moved.x + (_to.z - _place.z) * moved.z) / pace
+        : 0;
+    }
+    if (!this.missRing || side >= bullet.missSide) return;
     bullet.missAt = s;
     bullet.missSide = side;
   }

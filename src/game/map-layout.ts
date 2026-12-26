@@ -34,7 +34,7 @@ export type WalkableRamp = {
 export type WalkableSurface = WalkableSlab | WalkableRamp;
 
 /** What a block is: it sets its look (scene/map-palette.ts), not its collision. */
-export type BlockingVolumeMaterial = "wall" | "fixture" | "cover";
+export type BlockingVolumeMaterial = "wall" | "fixture" | "cover" | "timber" | "salt";
 
 export type JumpPad = {
   minX: number;

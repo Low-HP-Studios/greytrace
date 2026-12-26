@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { gameNow } from "./game-clock";
-import { type TargetStore, useTargets } from "./targets/target-store";
+import { type TargetStore, useTargetCast, useTargets } from "./targets/target-store";
 import type { CharacterMotion, TargetColor, TargetState } from "./types";
 import { type CharacterModelOverride } from "./scene/CharacterModel";
 import { useCharacterReadiness, useSkeletonRelease } from "./scene/use-character-readiness";
@@ -160,7 +160,8 @@ const TargetDummy = memo(function TargetDummy({
   const deathActionRef = useRef<THREE.AnimationAction | null>(null);
   const groupRef = useRef<THREE.Group>(null);
   const previousDisabledRef = useRef(target.disabled);
-  const [showDeathPose, setShowDeathPose] = useState(false);
+  // Dead already when it mounts: the canvas was rebuilt while it lay there.
+  const [showDeathPose, setShowDeathPose] = useState(target.disabled);
   const characterInstance = useMemo(
     () => (characterAsset.model
       ? (SkeletonUtils.clone(characterAsset.model) as THREE.Group)
@@ -337,9 +338,10 @@ const TargetDummy = memo(function TargetDummy({
   useActorFrame((state, delta, live) => {
     if (!active || reveal <= 0.01 || (target.disabled && !showDeathPose)) return;
     if (HITBOX_DEBUG_ENABLED) {
+      if (!characterMixerRef.current) return false;
       // Dev hitbox checks need every frame posed, so skip the animation LOD.
       applyDebugMotion(delta);
-      characterMixerRef.current?.update(delta);
+      characterMixerRef.current.update(delta);
       return;
     }
     const mixer = characterMixerRef.current;
@@ -469,6 +471,7 @@ export function Targets({
   active = true,
 }: TargetsProps) {
   const targets = useTargets(store);
+  const cast = useTargetCast(store);
   useRangeFrame(() => store.step(gameNow()));
   const characterAsset = useTargetCharacterAsset(loadCharacterAsset, color, characterOverride);
   // For the bots too: they wear the same body and suit.
@@ -505,7 +508,7 @@ export function Targets({
           characterAsset={characterAsset}
           visualRegistryRef={visualRegistryRef}
           motion={motion}
-          active={active}
+          active={active && (!cast || cast.ids.has(target.id))}
         />
       ))}
     </group>
