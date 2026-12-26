@@ -141,8 +141,13 @@ blender --background --factory-startup --python scripts/blender/make_base_clothe
 2. The cut (`cut.py`): how the shirt hangs from shoulders, blades and chest to a straight hem, and tubes for the
    legs, with the arms 27 degrees lower than at rest, so that the armpits have the folds of hanging arms.
 3. The drape (`drape.py`): a fine sheet falls in Blender's cloth simulation and gets its folds.
-4. The light mesh (4,736 triangles for both pieces): the folds, seams, stitches and the ribbed neckband go into
+4. The light mesh (4,824 triangles for both pieces): the folds, seams, stitches and the ribbed neckband go into
    one 1024 px normal picture (WebP), hems and openings get a turned-in edge, and the weights come from the form.
+   Three soft folds across the lower back (`BACK_FOLDS`) are only in that picture.
+5. The light (`light`): the game's sky light knows no shade, and lit the cloth between the legs from the sand as a
+   pale patch. How little reaches a point is worked out here and stands in the points' colour (`COLOR_0`), which the
+   bodies' shader multiplies by anyway; skin is white there. `export_glb.py` writes only that one colour. Look at the
+   front of the shorts on the Character page after a change, also with a gun in the hand.
 
 All measures are in `base_clothes/specs.py` (room at chest and waist, sleeve length, flare, colors, frames). The
 result is the same bytes every time. `cloth_base_top` and `cloth_base_bottom` are the names the game goes by.
