@@ -11,6 +11,7 @@
  *   range     shots, reloads, a kill, a landing and a slide, each at its moment
  *   stops     a spray through everything that must end it
  *   ps5       connect a PS5 controller, try it, its trigger in play, forget it
+ *   run       a challenge: the count, Go, and nothing on its card
  *   settings  the part of the Controller tab for each kind of controller, with pictures
  *   beside    a mouse player with a controller on the desk: not one message
  *
@@ -349,6 +350,42 @@ const scenes = {
       await wait(200);
       await pad.set("r2", 0);
       check("pulled out: nothing more is sent", (await take(game)).sent.length === 0);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async run(options, check) {
+    const game = await start({ ...options, early, storage: withGun("forge") });
+    const { pad, wait, page } = game;
+    const run = () => game.inModule("/challenges/run-store.ts", ({ getRun }) => getRun().phase);
+    const waitFor = async (phase, ms) => {
+      for (const end = Date.now() + ms; Date.now() < end; await wait(30)) if (await run() === phase) return true;
+      return false;
+    };
+    try {
+      await page.evaluate((id) => { window.__pad.id = id; window.__motors = null; }, PS5);
+      await game.inModule("/game/feel/feel.ts", ({ feltPad }) => { window.__feltPad = feltPad; });
+      await pad.connect();
+      await wait(200);
+      await page.evaluate(() => window.__feltPad.connect(true));
+      await game.play();
+      await take(game);
+      await game.inModule("/challenges/next-run.ts", ({ startRun }) => startRun("first-shot", "forge"));
+      check("it comes to Go", await waitFor("running", 9000));
+      await wait(250);
+      const { sent } = await take(game);
+      const beats = sent.filter(({ data }, index) => data[2] > 0 && !(sent[index - 1]?.data[2] > 0));
+      const gaps = beats.slice(1).map(({ at }, index) => at - beats[index].at);
+      check("three beats and Go are felt", beats.length === 4 && gaps.every((gap) => Math.abs(gap - 800) < 60), `${gaps.map((gap) => gap.toFixed(0))} ms apart, ${beats.map(({ data }) => data[2])}`);
+      const triggers = sent.filter(({ data }) => data[0] & 4).map(({ at, data }) => [TRIGGER[data[10]], at]);
+      check("the trigger is loose until Go, then has its pressure point",
+        triggers.map(([kind]) => kind).join() === "loose,wall" && Math.abs(triggers[1][1] - beats[3].at) < 40, JSON.stringify(triggers));
+      check("it comes to its card", await waitFor("result", 60_000));
+      await wait(300);
+      const { sent: end } = await take(game);
+      check("on the card the trigger is loose and the motors are still", TRIGGER[end.findLast(({ data }) => data[0] & 4).data[10]] === "loose" && end.at(-1).data[2] === 0 && end.at(-1).data[3] === 0);
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();
