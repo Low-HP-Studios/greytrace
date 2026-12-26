@@ -15,11 +15,11 @@ function hasFlag(name: string): boolean {
 export const INTERNAL_CONTENT = import.meta.env.DEV || hasFlag("internal");
 
 /**
- * THE SWITCH for the movement map: `true` puts it in everybody's menu. Until
- * then it is there on the dev server and with `?internal`, and with `?movement`
- * just as everybody would get it, with the small readout.
+ * THE SWITCH for the movement map: `true`, since 26 December 2026, puts it in
+ * everybody's menu, with the small readout. With `false` it is there only on
+ * the dev server, with `?internal` and with `?movement`.
  */
-const MOVEMENT_MAP_FOR_EVERYBODY: boolean = false;
+const MOVEMENT_MAP_FOR_EVERYBODY: boolean = true;
 
 export const MOVEMENT_MAP_OPEN = MOVEMENT_MAP_FOR_EVERYBODY || INTERNAL_CONTENT || hasFlag("movement");
 
