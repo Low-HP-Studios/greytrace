@@ -446,9 +446,10 @@ const scenes = {
         await tap("reload");
         await reloaded(page);
       };
-      const resume = () => tapPage("Resume");
+      // Browsers make no click of a second finger, so with the first one still down the game is told directly.
+      const resume = () => game.inModule("/game/session.ts", ({ resumeWith }) => { resumeWith("touch"); });
       await quiet("pause", () => tap("pause"), resume);
-      await quiet("rack", async () => { await tap("more"); await tap("guns"); await wait(300); }, () => tapPage(".gt-rack-done"));
+      await quiet("rack", async () => { await tap("more"); await tap("guns"); await wait(300); }, resume);
       await quiet("touchcancel", () => glass.cancel(), async () => undefined, { lifted: true });
       await quiet("hidden page", () => show("hidden"), async () => { await show("visible"); await wait(200); await resume(); });
       await quiet("upright", async () => {
