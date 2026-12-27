@@ -35,11 +35,11 @@ const SALTERN_FOR_EVERYBODY: boolean = false;
 export const SALTERN_OPEN = SALTERN_FOR_EVERYBODY || INTERNAL_CONTENT || hasFlag("saltern");
 
 /**
- * THE SWITCH for controllers: `true` lets everybody play with one. Until then
- * they work on the dev server and with `?pad`; closed, no controller is read
- * and the Controller tab is not there.
+ * THE SWITCH for controllers: `true`, since 27 December 2026, lets everybody
+ * play with one. With `false` they work only on the dev server and with
+ * `?pad`: no controller is read and the Controller tab is not there.
  */
-const PAD_FOR_EVERYBODY: boolean = false;
+const PAD_FOR_EVERYBODY: boolean = true;
 
 export const PAD_OPEN = PAD_FOR_EVERYBODY || import.meta.env.DEV || hasFlag("pad");
 
