@@ -296,8 +296,10 @@
 
 /* On a phone: the bar leaves the buttons right of it free, and the count ends above the crosshair. */
 @media (max-height: 500px) {
+  /* Its right end stays 8 points left of More (input/touch/layouts.ts), which is 41 mm from the edge. */
   .app-shell[data-device='touch'] .run-bar {
     top: 6px;
+    left: min(50%, calc(100% - max(20px, env(safe-area-inset-right, 0px)) - 374px));
     font-size: 10.5px;
   }
 

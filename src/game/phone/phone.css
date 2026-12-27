@@ -477,3 +477,63 @@ html[data-phone] .gt-settings {
   padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   background: var(--gt-graphite-950);
 }
+
+@media (max-height: 599px) {
+  /* Resume and the way out are always in view; the sections between them slide. */
+  html[data-phone] .gt-settings-rail {
+    gap: 0.5rem;
+    padding: 0.6rem 0.9rem 0.6rem 0.75rem;
+    overflow: hidden;
+  }
+
+  html[data-phone] .gt-settings-kicker {
+    margin: 0 0 0.3rem;
+    line-height: 1;
+    font-size: 0.75rem;
+  }
+
+  html[data-phone] .gt-settings-title {
+    font-size: 1.9rem;
+  }
+
+  html[data-phone] .gt-settings-rail .gt-play {
+    min-height: 3.1rem;
+    padding-block: 0.3rem;
+  }
+
+  html[data-phone] .gt-settings-rail .gt-play-label {
+    font-size: 2rem;
+  }
+
+  html[data-phone] .gt-settings-tabs {
+    flex: 1 1 0;
+    align-content: start;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: none;
+  }
+
+  html[data-phone] .gt-settings-tab {
+    align-content: center;
+    min-height: 2.75rem;
+    padding-block: 0;
+  }
+
+  html[data-phone] .gt-settings-rail-foot {
+    gap: 0.4rem;
+    margin: 0;
+  }
+
+  html[data-phone] :is(.gt-settings-rail-foot .gt-btn, .gt-settings-close) {
+    min-height: 2.75rem;
+  }
+
+  html[data-phone] .gt-settings-head {
+    padding: 0.6rem 0.75rem;
+  }
+
+  html[data-phone] .gt-settings-section-title {
+    font-size: 1.9rem;
+  }
+}

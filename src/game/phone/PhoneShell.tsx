@@ -6,6 +6,7 @@ import { isFullscreen, isFullscreenSupported, requestFullscreen } from "../sessi
 import type { WindowMode } from "../types";
 import { answerBack, BackSteps } from "./back-steps";
 import { canLockLandscape, isUpright, lockLandscape, onTurn, useIsUpright } from "./landscape";
+import { attachSecondFinger } from "./second-finger";
 import { createScreenLight } from "./wake-lock";
 import "./phone.css";
 
@@ -57,6 +58,7 @@ export function PhonePlay({ windowMode, onMenu }: {
   useEffect(() => {
     const removed = new AbortController();
     const { signal } = removed;
+    attachSecondFinger(signal);
     const steps = new BackSteps(window.history, () => {
       const session = getSession();
       const answer = answerBack(session);

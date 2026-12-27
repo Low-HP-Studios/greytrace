@@ -1,4 +1,5 @@
 import { getSession, isHeldByHands, resumeWith } from "../../session";
+import { isMouseHeld } from "../../session-input";
 import { askedBy } from "../who-asks";
 import type { PadButton, PadState } from "./pad-state";
 
@@ -16,7 +17,7 @@ export type PadMenus = {
 export function isInPlay(): boolean {
   const session = getSession();
   return session.phase === "playing" && session.overlay === "none" &&
-    (isHeldByHands(session) || document.pointerLockElement !== null);
+    (isHeldByHands(session) || isMouseHeld());
 }
 
 /** Just enough to play: start, go on, close. The menus have more than this. */

@@ -17,6 +17,7 @@ import { useFocusLayer } from "./input/focus/use-focus-layer";
 import { setHandSettings } from "./input/hand-settings";
 import { type Device, hands } from "./input/hands";
 import { whoAsks } from "./input/who-asks";
+import { REPORT_OPEN } from "./internal";
 import { isPhone } from "./phone/phone-profile";
 import { TouchSlot } from "./phone/TouchSlot";
 import { preloadPracticeMapAssets } from "./boot-assets";
@@ -113,6 +114,9 @@ const INITIAL_PRACTICE_MAP_READY_STATE: Record<MapId, boolean> = {
   saltern: true,
 };
 
+/** The numbers of the device he plays with. */
+const OWN_TABS = { mouse: "sensitivity", pad: "controller", touch: "touch" } as const;
+
 /** Play waits this long at most for what he has just picked in the menu; then the range starts without it. */
 const PLAY_WAIT_MS = 3000;
 
@@ -139,6 +143,8 @@ function PracticeLoadingOverlay({ mapLabel }: { mapLabel: string }) {
 }
 
 const PhonePlay = isPhone ? lazy(() => import("./phone/PhoneShell").then((shell) => ({ default: shell.PhonePlay }))) : null;
+
+const Report = REPORT_OPEN ? lazy(() => import("./phone/Report")) : null;
 
 type GameRootProps = {
   booting: boolean;
@@ -275,7 +281,7 @@ export function GameRoot({
   }, []);
 
   const handleOpenSettingsModal = useCallback(() => {
-    setMenuTab(hands.device === "pad" ? "controller" : "sensitivity");
+    setMenuTab(OWN_TABS[hands.device]);
     setMenuSettingsOpen(true);
   }, [setMenuTab]);
 
@@ -332,7 +338,7 @@ export function GameRoot({
     // After a wait nobody could tell any more.
     const by = whoAsks();
     // His own numbers come first in the pause menu.
-    if (by === "pad") setMenuTab("controller");
+    if (by !== "mouse") setMenuTab(OWN_TABS[by]);
     if (ready) {
       startPracticeSession(map, by);
     } else if (by === "mouse") {
@@ -556,6 +562,7 @@ export function GameRoot({
           </Suspense>
         )
         : null}
+      {Report ? <Suspense fallback={null}><Report paused={showPauseMenu} settings={settings} /></Suspense> : null}
       {phase === "playing" ? <TouchSlot paused={isGameplayPaused} loadout={settings.loadout} /> : null}
       {phase === "playing" ? <RunHud keys={actionKeys} hidden={isGameplayPaused} onMenu={handleQuitToMenu} /> : null}
       {overlay === "needsMouse" ? <ContinueOverlay onContinue={resumeSession} onMenu={handleQuitToMenu} /> : null}

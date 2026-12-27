@@ -48,8 +48,13 @@ export function isFullscreenSupported(): boolean {
     typeof document.documentElement.requestFullscreen === "function";
 }
 
+// On an iPhone neither of the two exists: undefined, not null.
 export function isFullscreen(): boolean {
-  return typeof document !== "undefined" && document.fullscreenElement !== null;
+  return typeof document !== "undefined" && Boolean(document.fullscreenElement);
+}
+
+export function isMouseHeld(): boolean {
+  return typeof document !== "undefined" && Boolean(document.pointerLockElement);
 }
 
 // Escape only: locking other keys could capture Alt+Tab.
@@ -154,7 +159,7 @@ export function requestPointerCapture(element: HTMLElement): Promise<boolean> {
   captureWanted = true;
   lockEscapeKey();
   let attempt: Promise<boolean>;
-  if (document.pointerLockElement === null) {
+  if (!isMouseHeld()) {
     attempt = lockPointer(element);
   } else if (releasedByGame) {
     attempt = waitForUnlock().then(() => captureWanted && lockPointer(element));
@@ -185,7 +190,7 @@ export function requestPointerCapture(element: HTMLElement): Promise<boolean> {
 /** Give the mouse back. Doing this ourselves is what makes the next resume instant. */
 export function releasePointerCapture(): void {
   captureWanted = false;
-  if (document.pointerLockElement === null) return;
+  if (!isMouseHeld()) return;
   releasedByGame = true;
   document.exitPointerLock();
 }
@@ -209,7 +214,7 @@ export function useCanResumeWithEscape(): boolean {
 
 if (typeof document !== "undefined") {
   document.addEventListener("pointerlockchange", () => {
-    if (document.pointerLockElement !== null) {
+    if (isMouseHeld()) {
       releasedByGame = false;
       focusLost = false;
     } else if (!releasedByGame) {

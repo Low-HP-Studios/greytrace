@@ -291,7 +291,8 @@ export function createDefaultPersistedSettings(): PersistedSettings {
       pad: readPadSettings(undefined),
       touch: readTouchSettings(undefined),
     },
-    hudPanels: { ...DEFAULT_HUD_OVERLAY_TOGGLES },
+    // The small screen of a phone has room for one number.
+    hudPanels: { ...DEFAULT_HUD_OVERLAY_TOGGLES, ...(isPhone ? { statsBar: "fps" as const } : {}) },
     stressCount: 0,
     audioVolumes: { ...DEFAULT_AUDIO_VOLUMES },
     selectedCharacterId: DEFAULT_CHARACTER_ID,

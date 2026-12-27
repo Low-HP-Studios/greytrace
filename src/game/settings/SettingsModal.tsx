@@ -8,6 +8,7 @@ import { FullscreenButton } from "../menu/FullscreenButton";
 import { menuTitle } from "../settings-labels";
 import { findKeyConflicts } from "./key-conflicts";
 import { type BindingCapture, bindKey, getActionKeys, type KeyMove, MOUSE_KEYS, WHEEL_DOWN, WHEEL_UP } from "./bindings";
+import { isPhone } from "../phone/phone-profile";
 import { MENU_TABS } from "./settings-constants";
 import { AudioTab } from "./tabs/AudioTab";
 import { ControllerTab } from "./tabs/ControllerTab";
@@ -344,7 +345,8 @@ export function SettingsModal({
           <div className="gt-settings-rail-foot">
             {isPauseMenu ? (
               <>
-                <FullscreenButton />
+                {/* On a phone Play and Resume see to it. */}
+                {isPhone ? null : <FullscreenButton />}
                 {run
                   ? (
                     <div className="gt-settings-run">

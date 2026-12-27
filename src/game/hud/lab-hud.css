@@ -149,3 +149,32 @@
 .app-shell.aiming .lab-readout {
   opacity: 0;
 }
+
+/* By finger, on a low screen: one line at the top, right of the frame rate and left of More; the clock takes its place. */
+@media (max-height: 500px) {
+  .app-shell[data-device='touch'] :is(.lab-readout, .lab-clock) {
+    top: 6px;
+    right: auto;
+    left: calc(max(20px, env(safe-area-inset-left, 0px)) + 96px);
+    margin: 0;
+    transform: none;
+  }
+
+  .app-shell[data-device='touch'] .lab-readout {
+    width: auto;
+    font-size: 12px;
+  }
+
+  .app-shell[data-device='touch'] .lab-clock {
+    gap: 10px;
+    padding: 6px 10px;
+  }
+
+  .app-shell[data-device='touch'] .lab-clock__time {
+    font-size: 24px;
+  }
+
+  .app-shell[data-device='touch'] :is(.lab-goals, .lab-hud:has(.lab-clock) .lab-readout) {
+    display: none;
+  }
+}

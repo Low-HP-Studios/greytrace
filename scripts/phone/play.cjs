@@ -13,8 +13,13 @@
  *   held     a held trigger through pause, rack, Go, card, touchcancel, a hidden page, turning
  *            the phone upright and an end that never comes: no shot afterwards
  *
+ *   ledge    on the movement map: a run at the block, the way up it and the jump off its edge
+ *
  * Options:
  *   --size WxH     844x390 (default), 844x331, 932x430, 1180x820, ...
+ *   --as KIND      android (default) or iphone: no capture of the mouse, no fullscreen, no turning, no vibration
+ *   --cpu N        the processor so many times slower (default 1)
+ *   --scale N      pixels for a point (default 1; a phone has about 3)
  *   --base URL     dev server (or GAME_BASE; default http://localhost:1420)
  *   --out PATH     folder for pictures
  *   --chrome PATH  Chrome's program file (or CHROME_PATH)
@@ -24,14 +29,27 @@
 const path = require("node:path");
 const { inPage } = require("../input/pad.cjs");
 
-const USER_AGENT = "Mozilla/5.0 (Linux; Android 16; Phone) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Mobile Safari/537.36";
+const USER_AGENTS = {
+  android: "Mozilla/5.0 (Linux; Android 16; Phone) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Mobile Safari/537.36",
+  iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.3 Mobile/15E148 Safari/604.1",
+};
+/** What the page does not find on an iPhone. */
+function asOnIphone() {
+  const gone = (place, ...names) => { for (const name of names) delete place[name]; };
+  gone(Element.prototype, "requestPointerLock", "requestFullscreen", "webkitRequestFullscreen", "webkitRequestFullScreen");
+  gone(Document.prototype, "exitPointerLock", "pointerLockElement", "fullscreenEnabled", "fullscreenElement", "exitFullscreen",
+    "webkitFullscreenEnabled", "webkitFullscreenElement", "webkitExitFullscreen", "webkitIsFullScreen");
+  gone(Navigator.prototype, "vibrate", "userAgentData", "keyboard");
+  gone(ScreenOrientation.prototype, "lock", "unlock");
+  Object.defineProperty(navigator, "audioSession", { configurable: true, value: { type: "auto" } });
+}
 const PER_MM = 6.04;
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-async function start({ base, chrome, width, height, query = "touch&behaviour&movedebug", storage = {} }) {
+async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, query = "touch&report&behaviour&movedebug", storage = {} }) {
   const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd(), __dirname] }));
   const isTablet = height > 600;
-  const viewport = { width, height, deviceScaleFactor: 1, isMobile: true, hasTouch: true, isLandscape: true };
+  const viewport = { width, height, deviceScaleFactor: scale, isMobile: true, hasTouch: true, isLandscape: true };
   const browser = await puppeteer.launch({
     executablePath: chrome, headless: true, defaultViewport: viewport,
     args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio", `--window-size=${width},${height}`],
@@ -39,11 +57,13 @@ async function start({ base, chrome, width, height, query = "touch&behaviour&mov
   try {
     const page = await browser.newPage();
     const cdp = await page.createCDPSession();
-    await page.setUserAgent(USER_AGENT);
+    await page.setUserAgent(USER_AGENTS[as]);
     const errors = [];
     page.on("pageerror", (error) => errors.push(String(error)));
     page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
     await page.evaluateOnNewDocument(inPage, false);
+    if (as === "iphone") await page.evaluateOnNewDocument(asOnIphone);
+    if (cpu > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpu });
     // Drawing as quickly as this computer can is no help here.
     await page.evaluateOnNewDocument((entries) => {
       if (sessionStorage.getItem("scene")) return;
@@ -52,7 +72,7 @@ async function start({ base, chrome, width, height, query = "touch&behaviour&mov
     }, { "greytrace.settings.v2": JSON.stringify({ settings: { fpsCap: 60 } }), ...storage });
     // The camera of a phone and the bar at its lower edge.
     await cdp.send("Emulation.setSafeAreaInsetsOverride", {
-      insets: isTablet ? { top: 24, bottom: 20, left: 0, right: 0 } : { top: 0, bottom: 21, left: 47, right: 47 },
+      insets: isTablet ? { top: 24, bottom: 20, left: 0, right: 0 } : as === "iphone" ? { top: 0, bottom: 21, left: 59, right: 59 } : { top: 0, bottom: 0, left: 38, right: 0 },
     });
     await page.goto(`${base}/?${query}`, { waitUntil: "load" });
     const until = (condition, arg, timeout = 20_000) => page.waitForFunction(condition, { timeout, polling: 50 }, arg);
@@ -332,6 +352,16 @@ const scenes = {
       await wait(300);
       check("pause", (await state()).session.pauseMenuOpen);
       await shoot(game, "pause");
+      await tapPage("Audio");
+      await wait(150);
+      await shoot(game, "audio");
+      await tapPage("Report");
+      await wait(200);
+      const report = await page.evaluate(() => document.querySelector(".gt-report textarea").value);
+      check("the report has numbers", /^minute 1.*a second/m.test(report));
+      console.log(report.replace(/^/gm, "       "));
+      await shoot(game, "report");
+      await tapPage("Close");
       await tapPage("Resume");
       await wait(400);
       const back = await state();
@@ -351,6 +381,55 @@ const scenes = {
       await until(() => document.querySelector(".gt-play"));
       check("the menu", true);
       check("the mouse was never asked for", (await state()).mouseAsked === 0, `${(await state()).mouseAsked}`);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async ledge(options, check, shoot) {
+    const game = await start(options);
+    const { page, glass, tap, tapPage, press, state, until, width, height } = game;
+    try {
+      await tapPage("Movement");
+      await tapPage(".gt-play");
+      await game.playing();
+      await shoot(game, "start");
+      const seen = (what) => page.waitForFunction((name) => window.__hands.seen[name], { polling: "raf", timeout: 5000 }, what);
+      await page.evaluate(async () => {
+        const end = "/game/input/hands.ts";
+        const loaded = performance.getEntriesByType("resource").map(({ name }) => name).find((name) => name.split("?")[0].endsWith(end));
+        window.__hands = (await import(loaded)).hands;
+      });
+      const [sx, sy] = [width * 0.2, height * 0.68];
+      let best = null;
+      for (let tries = 0; tries < 5 && !best; tries += 1) {
+        await page.evaluate(() => window.__moveDebug.teleport(-48.4, 0, 42));
+        await wait(400);
+        await glass.down(1, sx, sy);
+        await glass.slide(1, sx, sy - 17 * PER_MM);
+        // The stick held ahead: he climbs instead of kicking off.
+        await page.waitForFunction(() => window.__moveDebug.state().z < 33.6, { polling: "raf", timeout: 6000 });
+        await tap("jump", 60);
+        const isOpen = await seen("throwOpen").then(() => true, () => false);
+        if (!isOpen) { await glass.up(1); await tap("stick"); continue; }
+        await press(2, "jump");
+        const speeds = [];
+        for (let i = 0; i < 12; i += 1) { speeds.push((await state()).speed); if (i === 3) await shoot(game, "thrown"); await wait(30); }
+        await glass.up(2);
+        await wait(900);
+        const now = await state();
+        await glass.up(1);
+        if (Math.max(...speeds) > 9 && now.z < 25) best = { speed: Math.max(...speeds), z: now.z };
+        await glass.tapAt(sx, sy);
+      }
+      check("thrown off the edge, over the gap", best !== null, best ? `${best.speed.toFixed(2)} m/s, to z ${best.z.toFixed(1)}` : "never");
+      await wait(500);
+      await tap("pause");
+      await wait(300);
+      await shoot(game, "pause");
+      await tapPage("Back to menu");
+      await until(() => document.querySelector(".gt-play"));
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();
@@ -459,10 +538,10 @@ const scenes = {
         await tap("reload");
         await reloaded(page);
       };
-      // Browsers make no click of a second finger, so with the first one still down the game is told directly.
-      const resume = () => game.inModule("/game/session.ts", ({ resumeWith }) => { resumeWith("touch"); });
+      // The finger on the trigger still lies there: the browser makes no click of this one (phone/second-finger.ts).
+      const resume = () => tapPage("Resume");
       await quiet("pause", () => tap("pause"), resume);
-      await quiet("rack", async () => { await tap("more"); await tap("guns"); await wait(300); }, resume);
+      await quiet("rack", async () => { await tap("more"); await tap("guns"); await wait(300); }, () => tapPage(".gt-rack-done"));
       await quiet("touchcancel", () => glass.cancel(), async () => undefined, { lifted: true });
       await quiet("hidden page", () => show("hidden"), async () => { await show("visible"); await wait(200); await resume(); });
       await quiet("upright", async () => {
@@ -541,19 +620,20 @@ async function main() {
   const [width, height] = option("size", "844x390").split("x").map(Number);
   const options = {
     width, height,
+    as: option("as", "android"), cpu: Number(option("cpu", 1)), scale: Number(option("scale", 1)),
     base: option("base", process.env.GAME_BASE ?? "http://localhost:1420"),
     chrome: option("chrome", process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe"),
   };
   const out = option("out", null);
   let failed = 0;
   for (const name of args.length > 0 ? args : Object.keys(scenes)) {
-    console.log(`\n${name}, ${width}x${height}`);
+    console.log(`\n${name}, ${width}x${height}, ${options.as}`);
     const check = (what, isGood, note = "") => {
       if (!isGood) failed += 1;
       console.log(`${isGood ? "  ok  " : "  BAD "} ${what}${note ? ` (${note})` : ""}`);
     };
     const shoot = async ({ page }, shot) => {
-      if (out) await page.screenshot({ path: path.join(out, `${name}-${width}x${height}-${shot}.jpg`), type: "jpeg", quality: 88 });
+      if (out) await page.screenshot({ path: path.join(out, `${name}-${options.as}-${width}x${height}-${shot}.jpg`), type: "jpeg", quality: 88 });
     };
     try {
       await scenes[name](options, check, shoot);
