@@ -5,6 +5,8 @@ import { getSwatchBackground } from "../hud/rack/gun-pictures";
 import { RACK_BAYS } from "../hud/rack/rack-places";
 import { SightIcon } from "../hud/rack/SightIcon";
 import { useDevice } from "../input/hands";
+import { isPhone } from "../phone/phone-profile";
+import { loadGun } from "../scene/WeaponModels";
 import {
   getLoadoutFinish,
   getWeapon,
@@ -124,6 +126,8 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
                     tabIndex={carried ? 0 : -1}
                     data-option={gun}
                     className={`gt-gun-row${carried ? " is-carried" : ""}${gun === id ? " is-shown" : ""}`}
+                    // As in the gun rack: on a phone it loads from the touch on.
+                    onPointerDown={isPhone ? () => void loadGun(gun, getLoadoutFinish(loadout, gun)) : undefined}
                     onClick={() => pick(gun)}
                   >
                     <span className="gt-gun-row-text">
