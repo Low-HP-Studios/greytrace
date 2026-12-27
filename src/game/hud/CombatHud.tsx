@@ -1,8 +1,9 @@
 import { type ReactNode, useMemo } from "react";
 import { isCardPhase, useRun } from "../challenges/run-store";
 import type { ControlBindings, CrosshairSettings, HudOverlayToggles } from "../types";
+import type { ActionKeys } from "../settings/bindings";
 import type { WeaponLoadout } from "../weapons/catalog";
-import { getLoadoutSight } from "../weapons/sight-choice";
+import { getLoadoutSight, isScope } from "../weapons/sight-choice";
 import type { CombatHudState } from "./combat-hud-state";
 import { Crosshair } from "./Crosshair";
 import { GunHud } from "./GunHud";
@@ -17,7 +18,9 @@ type CombatHudProps = {
   state: CombatHudState;
   crosshair: CrosshairSettings;
   panels: HudOverlayToggles;
+  /** The first key of each action, for the caps, and all of them. */
   keybinds: ControlBindings;
+  keys: ActionKeys;
   loadout: WeaponLoadout;
   /** In a range, also behind the pause menu. */
   visible: boolean;
@@ -36,6 +39,7 @@ export function CombatHud({
   crosshair,
   panels,
   keybinds,
+  keys,
   loadout,
   visible,
   paused,
@@ -48,18 +52,18 @@ export function CombatHud({
   const cardUp = isCardPhase(useRun().phase);
   const scopeVisible = isAimingDownSight && aimingState.scoped;
   const activeBoltCycle = activeWeapon === "sniper" ? boltCycle : null;
-  // In a scope the glass shows the bolt. Over iron sights nothing else does, so
+  // In a scope the glass shows the bolt. Over every other sight nothing else does, so
   // there the ring stays while the crosshair fades, wide enough to leave the target clear.
-  const overIrons = isAimingDownSight && getLoadoutSight(loadout, loadout.primary) === "irons";
+  const overSight = isAimingDownSight && !isScope(getLoadoutSight(loadout, loadout.primary));
   const boltRing = activeBoltCycle && !scopeVisible
-    ? <RechamberRing className={`around-crosshair${overIrons ? " is-aiming" : ""}`} cycle={activeBoltCycle} />
+    ? <RechamberRing className={`around-crosshair${overSight ? " is-aiming" : ""}`} cycle={activeBoltCycle} />
     : null;
   // Beside the open rack the caps show the keys that work there.
   const gunKeys = useMemo(() => {
     if (!pickingGuns) return keybinds;
-    const { primary, sidearm } = getSlotKeys(keybinds);
-    return { ...keybinds, equipRifle: primary, equipSniper: sidearm };
-  }, [keybinds, pickingGuns]);
+    const { primary, sidearm } = getSlotKeys(keys);
+    return { ...keybinds, equipRifle: primary[0], equipSniper: sidearm[0] };
+  }, [keybinds, keys, pickingGuns]);
 
   return (
     <>
@@ -72,11 +76,11 @@ export function CombatHud({
             ? (
               <div className="spread-readout" ref={setSpreadElement}>
                 <Crosshair crosshair={crosshair} />
-                {overIrons ? null : boltRing}
+                {overSight ? null : boltRing}
               </div>
             )
             : null}
-          {visible && !paused && overIrons ? boltRing : null}
+          {visible && !paused && overSight ? boltRing : null}
           {/* The number of the last hit would stand on the card. */}
           {visible && !paused && !cardUp
             ? (
@@ -89,7 +93,7 @@ export function CombatHud({
         {visible && !paused && panels.stanceSign
           ? <StanceSign walkKey={keybinds.walkModifier} />
           : null}
-        {visible && (!paused || pickingGuns) ? <GunHud keybinds={gunKeys} loadout={loadout} /> : null}
+        {visible && (!paused || pickingGuns) ? <GunHud keybinds={gunKeys} loadout={loadout} pickingGuns={pickingGuns} /> : null}
       </div>
       {visible && !paused ? <KillPulse /> : null}
     </>

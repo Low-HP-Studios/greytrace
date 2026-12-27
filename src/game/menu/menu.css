@@ -588,15 +588,17 @@ html {
   height: var(--high);
 }
 
-/* A gun as a picture (StillGun.tsx), no higher than its place on the card. */
+/* A gun as a picture (StillGun.tsx), with its sight no higher than its place on the card. */
 .gt-kit-gun {
+  --tall: calc(var(--ratio) * var(--high) / (1 + var(--over)));
   position: relative;
   display: block;
-  width: min(80%, var(--ratio) * var(--high));
+  width: min(80%, var(--tall));
+  translate: 0 calc(var(--over) * 50%);
 }
 
 .is-sidearm .gt-kit-gun {
-  width: min(40%, var(--ratio) * var(--high));
+  width: min(40%, var(--tall));
 }
 
 .gt-kit-gun img {
@@ -1222,6 +1224,13 @@ html {
 
   .gt-settings-rail-foot {
     gap: 0.45rem;
+  }
+}
+
+/* With a seventh tab the pause menu of a challenge no longer fits with a line under each name. */
+@media (max-height: 719px) {
+  .gt-settings-tabs:has(> :nth-child(7)) .gt-settings-tab-hint {
+    display: none;
   }
 }
 

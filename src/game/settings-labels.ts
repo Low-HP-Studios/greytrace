@@ -12,6 +12,10 @@ export function menuTitle(tab: SettingsTabId) {
       return "Graphics";
     case "crosshair":
       return "Crosshair";
+    case "controller":
+      return "Controller";
+    case "touch":
+      return "Touch and tilt";
     case "imports":
       return "Imports";
     default:
@@ -34,6 +38,11 @@ const KEY_NAMES: Record<string, string> = {
   Period: ".",
   Slash: "/",
   CapsLock: "Caps",
+  WheelUp: "Wheel up",
+  WheelDown: "Wheel down",
+  MouseMiddle: "Mouse 3",
+  MouseBack: "Mouse 4",
+  MouseForward: "Mouse 5",
 };
 
 export function formatKeyCode(code: string) {

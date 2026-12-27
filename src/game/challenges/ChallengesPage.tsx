@@ -1,6 +1,9 @@
 import { bestOf, getRecord } from "../career/career-data";
 import { count, usualScore } from "../career/career-numbers";
 import { useCareer } from "../career/career-store";
+import { DeviceSwitch } from "../career/DeviceSwitch";
+import { useShownDevice } from "../career/shown-device";
+import { assistNote } from "../input/device-words";
 import { StillGun } from "../menu/StillGun";
 import { getModeForMap } from "../menu/menu-modes";
 import { stepOnArrow } from "../menu/step-on-arrow";
@@ -22,16 +25,20 @@ export function ChallengesPage({ loadout, pick, onPick, onStart }: {
   onPick: (pick: ChallengePick) => void;
   onStart: () => void;
 }) {
-  const { data } = useCareer();
+  const { device, devices, setDevice } = useShownDevice();
+  const { data } = useCareer(device);
   const challenge = getChallenge(pick.challenge);
-  const record = getRecord(data, challenge.id);
+  const record = getRecord(data, challenge.id, device);
   const runs = record?.guns[loadout[pick.place]];
   const usual = usualScore(runs);
 
   return (
     <section className="gt-ch" aria-labelledby="gt-ch-title">
       <div className="gt-ch-main">
-        <h1 id="gt-ch-title" className="gt-display">Challenges</h1>
+        <div className="gt-ch-head">
+          <h1 id="gt-ch-title" className="gt-display">Challenges</h1>
+          <DeviceSwitch device={device} devices={devices} onPick={setDevice} />
+        </div>
         <p>
           {RUN_SECONDS} seconds each. Your score is your kills times your accuracy, so a missed shot costs you.
         </p>
@@ -43,7 +50,7 @@ export function ChallengesPage({ loadout, pick, onPick, onStart }: {
             stepOnArrow(event, CHALLENGES, challenge.id, ({ id }) => onPick({ ...pick, challenge: id }))}
         >
           {CHALLENGES.map(({ id, name, what }) => {
-            const best = bestOf(getRecord(data, id));
+            const best = bestOf(getRecord(data, id, device));
             const picked = id === challenge.id;
             return (
               <button
@@ -116,7 +123,7 @@ export function ChallengesPage({ loadout, pick, onPick, onStart }: {
             {runs
               ? (
                 <>
-                  Best <b>{count(runs.best.score)}</b>
+                  Best <b>{count(runs.best.score)}</b>{assistNote(runs.best.help)}
                   <br />
                   {usual === null ? `${runs.count} ${runs.count === 1 ? "run" : "runs"}` : <>Usual <b>{count(usual)}</b></>}
                 </>

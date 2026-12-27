@@ -15,7 +15,9 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `build_fab_body.py` | 1–9 (Fab) | Runs clean_rig → prep_base → bake_atlas → skin_groups → add_base_clothes (with `--clothes m\|f`) → make_lod1 → export_glb for a Fab body in one command. |
 | `rename_bones.py` | 3 | Renames an armature's bones to the Mixamo-compatible names the game uses (`Hips`, `Spine`, `LeftArm`, ...). Vertex groups on skinned meshes follow automatically. |
 | `skin_groups.py` | body only | Splits the body into `skin_head`, `skin_torso`, `skin_arms`, `skin_hands`, `skin_legs`, `skin_feet` by bone weights. The six materials share one texture set. |
-| `add_base_clothes.py` | body only | Adds the always-on base clothes inside the body mesh: cuts hem lines, turns the skin inside them into a T-shirt (`cloth_base_top`) and knee-length shorts (`cloth_base_bottom`), pushed off the body and closed at the hems. Run after `skin_groups.py`, before `make_lod1.py`. |
+| `add_base_clothes.py` | body only | Step one of the base clothes, run by `build_fab_body.py`: cuts hem lines and turns the skin inside them into `cloth_base_top` and `cloth_base_bottom`. What it makes is only the form now; the clothes the game shows are `make_base_clothes.py`'s. |
+| `slim_arms.py` | body only | Gives a finished body slimmer arms, even from the shoulder to the wrist, and writes `<name>_slim.blend`. Exports nothing. Terminal only. See "Slim arms". |
+| `make_base_clothes.py` | body only | Makes the T-shirt and shorts of the two bodies (cut, hung in Blender's cloth simulation, laid into a light mesh with one normal picture) and exports the game's bodies with their far meshes. Terminal only. See "T-shirt and shorts". |
 | `make_lod1.py` | 8 | Duplicates a piece as `<name>_LOD1` and decimates it to 30% of its LOD0 budget. |
 | `export_glb.py` | 9 | Checks a body or clothing piece against the specs (naming, bones, transforms, weights, triangles, textures, height) and exports `<name>.glb`, an optional `<name>_lod1.glb` (material names only: the game reuses LOD0's textured materials by name), and `<name>.report.json`. |
 | `export_body_lods.py` | 9 | Exports only the far meshes of a finished body (`<name>_lod1.glb` at 4,275 triangles, `<name>_lod2.glb` at 2,000) with `make_lod1.py` and `export_glb.py`, without saving the `.blend` or rebuilding the full GLB. The game shows them on targets and bots that are small on screen (`src/game/scene/runtime/character-mesh-lod.ts`). Terminal only. |
@@ -24,7 +26,7 @@ Tested with Blender 4.5 LTS and MPFB 2 (extensions.blender.org, build 20261010).
 | `make_finish_data.py` | guns (finishes) | Makes what the weapon finishes need from the generated guns and optics: an edge distance map per model and `zones.json`, in `public/assets/weapons/finishes/`. The GLBs are not changed. Run it again after a gun or optic is rebuilt (`--gun arc,wren` for some of them). |
 | `make_anims.py` | animations | Builds the procedural animation set (40 clips: rifle, pistol upper-body, unarmed, crouch, movement actions) for one body and exports `gt_<m\|f>_anims_<body>.glb`: armature only, one glTF animation per clip. Optional EEVEE contact sheets. See "Animations". |
 | `make_outfits.py` | outfits | Makes the player's outfits (Watch, Marshal, Marram, Squall) for both bodies: clothes and hat in one GLB per body, and one normal picture per outfit. Terminal only. See "Outfits". |
-| `make_hair.py` | hair | Makes the player's hair (Crop, Swept, Curls, Bob, Knot) for both bodies, one GLB each. Terminal only. See "Hair". |
+| `make_hair.py` | hair | Makes the player's hair (Crop, Swept, Curls, Bob, Layers, Knot) for both bodies, one GLB each. Terminal only. See "Hair". |
 | `smoke_test.py` | — | Builds both MPFB bases, exports them, re-imports the GLBs and checks bones, materials, height, influences and budgets. |
 | `gt_blender.py` | — | Shared helpers; keep it next to the other scripts. |
 
@@ -81,16 +83,17 @@ Notes:
 - Gear meshes (helmet, vest, belt ...) can go through `clean_rig.py --keep` into
   clothing pieces the same way.
 
-### Base clothes
+### Base clothes (the form)
 
-A body is never shown naked: `--clothes m|f` runs `add_base_clothes.py`, which makes a
+What this makes is no longer what the game shows: `make_base_clothes.py` takes it as the form to hang real
+clothes on. A body is never shown naked: `--clothes m|f` runs `add_base_clothes.py`, which makes a
 dark crew-neck T-shirt and knee-length shorts out of the body's own surface, in the
 same mesh. The skin under the clothes is removed, so nothing can poke through in any
 pose, and the cloth keeps the body's weights. The exported GLB then has the materials
 `skin_head`, `skin_arms`, `skin_hands`, `skin_legs`, `skin_feet` (no `skin_torso`: it
 is fully covered), `cloth_base_top` and `cloth_base_bottom`: three texture sources.
 The cloth materials are flat colours plus one shared 128 px tiling knit normal map
-(`KHR_texture_transform`). Proper clothing pieces will later go over or replace this.
+(`KHR_texture_transform`).
 
 Cut positions (collar, sleeve and leg length, shirt hem), how far the cloth stands
 off the skin, smoothing and colours are per-sex numbers in `PRESETS` at the top of
@@ -99,6 +102,69 @@ the script. It refuses to run twice on one mesh; rebuild the body to change them
 ```bash
 blender gt_m_body.blend --background --python scripts/blender/add_base_clothes.py -- --object gt_m_body --sex m --save
 ```
+
+### Slim arms
+
+The two bodies came with the arms and shoulders of a bodybuilder, and the owner did not want that (26 December
+2026). `slim_arms.py` takes shoulder cap, biceps, triceps and the thick of the forearm in. **The game's bodies
+come from its files, `gt_m_body_slim.blend` and `gt_f_body_swat_slim.blend`**; the ones without `_slim` are
+only what it starts from, and it never saves over them.
+
+```bash
+blender --background --factory-startup --python scripts/blender/slim_arms.py
+```
+
+`ARMS` in the script says how far the skin may be from the bone, in four directions and at ten places of the
+arm; `CAP` is how much the shoulder's cap goes in on top. Points only move, so bones, weights, pictures and
+the order of the points stay, and nothing moves from the glove's cuff to the fingertips. Girth in cm, before
+and after: upper arm under the sleeve 33.5 to 26.5 (female 30.2 to 24.0), elbow 26.8 to 24.0 (24.4 to 21.8), thick
+of the forearm 29.0 to 24.7 (24.7 to 21.6), wrist as it was.
+
+Run after it, in this order: `make_base_clothes.py`, `node scripts/characters/measure-hitboxes.mjs`,
+`make_outfits.py`, `make_hair.py` (the neck cloths and hoods lie on the shoulders, and hair makes room for
+them), `make_grips.py -- --keep` (the hands are the same, so the holds stay), then `pnpm test`.
+
+### T-shirt and shorts
+
+The first clothes were the body's own skin pushed outward, and looked like it: "a layer above the character"
+(the owner, 26 December 2026). `make_base_clothes.py` makes real ones and puts them in the body's mesh in place
+of the old, with the same two materials, so there is no draw call more.
+
+```bash
+blender --background --factory-startup --python scripts/blender/make_base_clothes.py
+blender --background --factory-startup --python scripts/blender/make_base_clothes.py -- --body f
+```
+
+1. The form (`base_clothes/form.py`): the `_slim` body. On the women's body `calm_chest` first gives the chest one
+   soft, covered front, `straighten_back` fills up the small of the back a little, `soften` lowers the caps of the
+   shoulders (`SHOULDER`), takes in the waist (`WAIST`) and makes the calves slimmer (`CALF`), and `uncover` turns the
+   old clothes back into skin where her sleeves and shorts end higher (`UNCOVERED` in `specs.py`). No bone, hand or
+   height moves. It is saved as `<name>_form.blend`; the outfits are laid round it, so they have the same shape.
+2. The cut (`cut.py`): how the shirt hangs from shoulders, blades and chest to a straight hem, and tubes for the
+   legs, with the arms 27 degrees lower than at rest, so that the armpits have the folds of hanging arms. She has a
+   cut of her own, or she looks like a young man (the owner, 26 December 2026): the seam on the shoulder, short close
+   sleeves, a waist, shorter shorts. `waisted` is the share of the way the shirt goes in with the body under the
+   chest: at the sides, in front, behind. Her hem needs its ease (`wide`), or it kinks in the middle of the back.
+3. The drape (`drape.py`): a fine sheet falls in Blender's cloth simulation and gets its folds.
+4. The light mesh (4,824 triangles for both pieces): the folds, seams, stitches and the ribbed neckband go into
+   one 1024 px normal picture (WebP), hems and openings get a turned-in edge, and the weights come from the form;
+   the shirt over the seat goes half with the hips instead of the raised thigh (`HANGS`), or it bags in a crouch.
+   Three soft folds across the lower back (`BACK_FOLDS`) are only in that picture.
+5. The light (`light`): the game's sky light knows no shade, and lit the cloth between the legs from the sand as a
+   pale patch. How little reaches a point is worked out here and stands in the points' colour (`COLOR_0`), which the
+   bodies' shader multiplies by anyway; skin is white there. `export_glb.py` writes only that one colour. Look at the
+   front of the shorts on the Character page after a change, also with a gun in the hand.
+
+All measures are in `base_clothes/specs.py` (room at chest and waist, sleeve length, flare, colors, frames). The
+result is the same bytes every time. `cloth_base_top` and `cloth_base_bottom` are the names the game goes by.
+
+**What can be hit does not grow with loose clothes.** The hitboxes of the two bodies are fixed numbers in
+`src/game/hitbox-fits.json`, measured by `node scripts/characters/measure-hitboxes.mjs` on `forms/<mesh>.glb`, the
+form before the chest is calmed. Run it only when a body itself changes, not for clothes.
+
+After it: `make_outfits.py` (when the form changed), then `pnpm test`. In the game look at both bodies from behind
+with a gun on the back (`backRoom` in `src/game/characters.ts` is the room over this T-shirt, `outfitBackRoom` what
+her outfits need on top of their own), in a slide, and looking down in first person.
 
 ## Outfits
 
@@ -115,8 +181,9 @@ blender --background --factory-startup --python scripts/blender/make_outfits.py 
 ```
 
 All of it takes about ten seconds. The bodies come from
-`D:/claude/greytrace-assets/blender/bodies/` (`--bodies` for another place) and are only read.
-**Run it again when a body mesh, its weights or its height change**, then `pnpm test outfits`,
+`D:/claude/greytrace-assets/blender/bodies/` (`--bodies` for another place) and are only read: the
+`_form` files of `make_base_clothes.py`. Hers are cut closer than his: `CUT_FOR_HER` in `outfits/specs.py`.
+**Run it again when a body mesh, its weights or its height change**, then `make_hair.py` and `pnpm test outfits`,
 which holds the files to the limits below.
 
 What the outfits are (widths, lengths, pockets, colours of the parts) is data in
@@ -161,8 +228,8 @@ second number round for its own materials; a material made by hand must not.
 
 ## Hair
 
-`make_hair.py` makes the player's five haircuts with locks, for both bodies:
-`gt_<m|f>_hair_<crop|swept|curls|bob|knot>.glb` in `public/assets/models/character/hair/`. Shaved
+`make_hair.py` makes the player's six haircuts with locks, for both bodies:
+`gt_<m|f>_hair_<crop|swept|curls|bob|layers|knot>.glb` in `public/assets/models/character/hair/`. Shaved
 and Buzz need no file: the scalp and its stubble are painted by `src/game/suits/hair-shader.ts`.
 
 ```bash
@@ -182,11 +249,18 @@ to be sorted.
 - `hair/head.py` measures the head from one point inside it, `middle`: the skull without its ears as
   a table by turn and height, and the hairline (`TURNS`, `LINE`). The painted scalp goes by the same
   hairline: `hair-catalog.ts` has the same numbers, and the test compares them.
-- `hair/styles.py` has the five styles: where locks start, which way they lie, how far off the head
+- `hair/styles.py` has the six styles: where locks start, which way they lie, how far off the head
   and how wide. `grow` takes one from its root along the way, `cut` ends it at a height. No lock may
   lie on the face; keep the roots along the hairline even (`edge`), or it looks like a wig.
+- Layers lies over the ears (`Locks.over_ears`): `Head.whole` is the head with them, and `free_ears`
+  leaves it alone. It is worked out as one shape: over the head from the part to the place where a lock
+  falls (`goal`), then down round the head (`girth` is how far out, `middles` are the strands the ends
+  gather in). Its lower edge is where neck, collar and a stock at the cheek still leave room; the
+  strands in front may come to 30 degrees beside the face, the other styles stay behind 50.
 - `hair/press.py` works out how flat each point has to lie under each hat, and checks with a ray
-  that none is outside after it. If a hat and hair disagree, the hair gives way.
+  that none is outside after it. If a hat and hair disagree, the hair gives way. With `over_ears` the
+  hair stays outside of the ears where the hat leaves room, and only what hangs behind them goes into
+  the skin under a neck cloth or a hood.
 
 At each point, besides its place and normal: `TEXCOORD_0` metres across (in units of 2 cm, moved by a
 random number) and along (10 cm); `COLOR_0` the layer (0 inner to 127 outer, 255 the tie of the knot), a random number of the
@@ -455,7 +529,7 @@ Parts (each is its own object with its origin on the pivot or travel start):
 - For the reloads and the inspect: `part_mag_rounds` (the rounds seen in the top of a magazine, on `part_mag`),
   `part_round` (the live round on the face of the bolt, on `part_bolt`; on the Breach a shell on `part_pump`),
   `part_mag_catch`, `part_slide_catch` (Wren, Hornet), `part_charge` (the Forge's knob), `part_sight_rear_leaf`
-  (the Lancer's folding brackets), `part_belt` and `part_belt_end` (Grinder: from the box, and in the tray),
+  (the Lancer's folding window), `part_belt` and `part_belt_end` (Grinder: from the box, and in the tray),
   and on the Anvil `part_yoke`, `part_ejector`, `part_round_1` to `6`, `part_case_1` to `6`, `part_loader` with
   `part_loader_rounds`. `Gun.child` hangs a part on another, `Gun.copy` uses a mesh again.
 - A part only a reload shows (`hidden=True`: `part_round`, `part_case_*`, `part_loader`) is exported at scale 0.0001, so
@@ -465,10 +539,16 @@ Parts (each is its own object with its origin on the pivot or travel start):
   every finish. The parts that move are baked apart from each other (`bake_offsets`), or wells, bolts and rounds would
   be black where they touch at rest.
 - Iron sights: `part_sight_rear` and `part_sight_front`, feet and towers included, hidden under
-  an optic. The Breach has only the front one. The Wren and the Hornet carry theirs on the slide
-  (`part_bolt`), the Anvil on its frame (`body`). All of them are drawn by `IronSight` in mm from
+  an optic. The Breach has only the front one. The Wren and the Hornet carry theirs on the slide: both
+  parts are children of `part_bolt` (`IronSight.on_slide`). The Lancer's Window is one thin frame with one ball in
+  it, made to read like a holo sight; keep everything else out of it. The Anvil's posts have round tops (`round_top`) and end beside the lower half of the bright mark: the owner found taller and thicker ones too much. All of them are drawn by `IronSight` in mm from
   the line the bullet takes; pistols 1.285 times larger, because the game draws them through a wider
   view. The bright mark on the front post is not in the model: `src/game/weapons/iron-sights.ts` has it.
+- Every gun can wear the dot and the ring. `part_optic_mount` is what carries them on a gun without a rail: on the
+  Wren and the Hornet a plate on one leg from the right side of the frame (`slide_bridge`), so the sight stands still
+  while the slide runs back 0.2 mm under it, on the Anvil a plate on the top strap. The game shows it only with
+  an optic on. Where an optic sits along the rail, and how far the eye is behind it, is in
+  `src/game/weapons/optic-places.ts`. `tests/iron-sights.test.mjs` checks the window and the slide.
 
 Sight empties:
 
@@ -511,26 +591,118 @@ blender --background --python scripts/blender/make_review_guns.py -- --final
 ### Collections
 
 A gun of our own collection (`src/game/weapons/collections/`) is the normal gun with another outside. Its script runs the
-normal builder, changes or drops single pieces of it and adds its own (`gun_collections/strake.py`, one function per gun;
-`gun_collections/shapes.py` has the plates, liners and lit lines).
+normal builder, changes or drops single pieces of it and adds its own. `gun_collections/shapes.py` has the plates, liners
+and lit lines, `gun_collections/strake.py` the colours and `pair` (a piece and its mirror), and every gun has a file.
+It is only a look: gun numbers, times, holds, sockets, the origins of parts and the sights stay those of the normal gun.
+
+**The files of one gun.** All are found by their names. No list names the guns, so several can be made side by side.
+
+| What | File |
+|---|---|
+| shape and check limits | `scripts/blender/gun_collections/strake_<gun>.py`: `LIMITS`, `FREE` (if needed), `build()` |
+| model | `public/assets/weapons/strake/gt_wpn_<gun>_strake.glb` |
+| sound numbers | `scripts/audio/collection_sounds/strake_<gun>.py`: `SPEC` |
+| sounds | `public/assets/audio/weapons/<gun>-strake/` |
+| look in the game | `src/game/weapons/collections/<gun>-strake.ts`: `look`. The tile in the menus appears with this file |
+| rack picture | `public/assets/weapons/pictures/<gun>.strake.webp` |
+| HUD mark | `public/assets/weapons/marks/<gun>-strake.png` and `.json` |
+
+**Steps.** `<blender>` is `blender --background --factory-startup --python`; times are for one gun on the owner's PC.
 
 ```bash
-blender --background --python scripts/blender/make_collection_guns.py -- --gun forge     # bake; --fast for a quick look
-blender --background --python scripts/blender/check_collection.py -- --gun forge          # then always this
+<blender> scripts/blender/make_collection_guns.py -- --pieces --gun arc       # 1 s: every piece of the normal gun with its box, sockets, origins
+<blender> scripts/blender/make_collection_guns.py -- --fast --gun arc         # 4 s: a rough bake, after every change of the shape
+node <repo>/scripts/weapons/make-pictures.cjs --views <folder> --gun arc      # 2 s: beside the normal gun from six sides; needs no look yet
+<blender> scripts/blender/check_collection.py -- --gun arc                    # 13 s: places, limits, free boxes, holds of both bodies
+<blender> scripts/blender/make_collection_guns.py -- --gun arc                # 20 s: the full bake, once the shape is finished; then the check again
+python scripts/audio/make_collection_sounds.py --gun arc --listen <folder>    # 3 s: needs numpy, scipy, soundfile
+# now write src/game/weapons/collections/arc-strake.ts, last of all
+node scripts/weapons/make-marks.mjs --gun arc
+node <repo>/scripts/weapons/make-pictures.cjs --gun arc                       # 2 s
+pnpm typecheck && pnpm test collections && pnpm test gun-marks
 ```
 
-- Writes `public/assets/weapons/<collection>/gt_wpn_<gun>_<collection>.glb`, textures of 1024 px, about 1.1 to 1.5 MB.
-- The check compares it with the normal gun: every node at the same place, how far each stretch may stand out (`LIMITS`),
-  what must stay free for moving parts (`FREE`), and `make_grips.py --keep --look <collection>`, which has to keep the
-  approved holds of both bodies. If it complains, change the plates, never the hold, a socket or a part.
-- Nothing new stands above the rail or in front of the sights, and a pistol's slide grows by 1.1 mm a side at most.
-- Nodes the game knows: `skin_plate_<n>l` and `r` open in a reload (origin on the gun's middle plane, at the rear end),
-  `skin_light` and `skin_light_slide` are the lit line, `skin_light_in` the light behind the plates. A light has its own
-  small emissive material; the first texture number is 1 on the line and 0 where its glow ends, the second tells the inner
-  light from the line.
-- Make shapes inside `change` or after `normal_gun`: before the gun is begun its origin is not set, and they land somewhere
-  else. Cut only closed bodies with `boolean`: an open one leaves the cutter standing.
-- Afterwards run `scripts/weapons/make-pictures.cjs`, and for the sounds `scripts/audio/make_collection_sounds.py`.
+`make-pictures.cjs` runs in a folder that has `puppeteer-core`. After that look at the gun in the game: hip, sights up,
+a reload with and without rounds left, a cut reload, an inspect, both bodies, and from behind the shoulder.
+Once all guns are together, run `make-pictures.cjs` without `--gun`: only that writes `gun-pictures.json`, and
+until then the dev server says that pictures are out of date. Lanes that work side by side do not commit that file.
+
+**Shape**
+- Numbers are millimetres: `x` to the left, `u` along the barrel, `v` up, in the space of the normal gun's builder. `--pieces`
+  prints them, with the `origin` that `LIMITS` needs. The limits themselves are in mm of the GLB: `u` there counts from the grip.
+- `build()` calls `normal_gun(gun, change)`; `change(part, role, box, piece)` gives back the piece, another one, or None.
+  Make shapes inside `change` or after `normal_gun`: before the gun is begun its origin is not set, and they land somewhere else.
+- Two faces in one place flicker: cut a pocket or leave a gap, do not lay a dark face into a light one. `check_collection.py` finds
+  such faces where they are seen and differ in color, and any plate that rises over the gun on its way open: over the irons it
+  would stand in the picture. It reads that way from the look file, so run it again after that file is written.
+- On a curved face a line between two colors comes out frayed. Make every color a ring of its own with a step between them.
+- Cut only closed bodies with `boolean`: an open one (`channel`, `liner`) leaves the cutter standing.
+- `LIMITS`: up to 3 mm at the sides, nothing above the rail or in front of the sights. A part with a name (`part_...`)
+  may be no larger than the normal one unless the limits name it; a pistol's slide 1.1 mm a side at most (1.15 in the check).
+- Triangles: 8,000 a sidearm, 10,000 an SMG or shotgun, 12,000 a rifle, 15,000 a sniper or the heavy. Over it nothing is written.
+- `skin_plate_<n>l` and `r` are plates that open, one side is enough where the other has no room. Set the origin with
+  `g.pivot(name, x, u, v)`: at the rear end on the middle plane for `turnDeg`, at the upper edge for `swingDeg`.
+  `g.child(name, part, x, u, v)` hangs a node on a moving part instead.
+- `skin_light...` are the lit line (any number of nodes), `skin_light_in` the light behind the plates, shown only while they
+  are open. `channel` and `backlight` make them: the first texture number is 1 on the line and 0 where its glow ends, the
+  second tells the inner light from the line. Each has its own small emissive material.
+- Every node called `skin_...` is baked in place, so a plate shows the shadow of what lies behind it.
+- The bake is made four times finer than the texture and then shrunk (`FINER`). A long gun has only about one pixel for 2 mm,
+  and before this, bright edges narrower than that came out black here and there, most of them on the Grinder.
+- Colors that meet at less than 36 degrees share a piece of the texture and run into each other a little; above that the line is sharp.
+- `liner` ends 0.2 mm inside its plank by itself. Any other piece that ends in the plane of its neighbor flickers: move one of them by 0.2 mm.
+- Beside a sight use the role `plank_dull`: a bright edge there shines into the picture of somebody who aims.
+- `lapped.py` (`lapped`, `lapped_beam`, `folded`) makes the plates of the long guns, with a real step between the light and the dark half.
+- A broad face with no edge in it looks plain from the hip, however good it looks from the side. On the Grinder and the Kestrel a second
+  course fixed it (`two_rows`, `shoulder`).
+
+**What the look can do** (types and their comments in `collections/index.ts`)
+- `light`: `from` and `to` in metres along the barrel from the node's origin; the line is as long as the magazine is full.
+  `round` lays it round the barrel (shares of a turn, clockwise from the top as the player sees it) and `gap` leaves out the
+  share at the bottom that the gun hides. `steps` cuts it, `level` dims it, `stepPerShot` flashes one step for each shot of a burst. The magazine must be a multiple of `steps`.
+- `plates` open when the magazine, belt box or cylinder has left and are shut 120 ms after the rounds count. No hand reaches
+  another place on the gun before that (the tightest is the Pike, 125 ms). `after` and `takes` open them one by one, `openMs` slower.
+- `follows` binds a plate to a part instead: no time, no sound, also in a shot and an inspect. `over` is metres for a part that
+  slides and degrees for one that turns. Use it for a plate that has to move otherwise than its part; one that moves exactly
+  with it is simply a piece of that part (`g.add("part_cover", ...)`, and name the part in `LIMITS`).
+- The Breach loads shell by shell and nothing leaves the gun: timed plates never open there, each shell lights its step.
+  The Anvil's cylinder keeps the rounds that stay in it, and so does its line. Nothing has to be said for that.
+
+All 13 guns are made. Triangles: Forge 11,375, Arc 8,624, Tally 10,988, Viper 9,518, Hush 9,972, Breach 9,745, Grinder 14,882, Pike 8,626,
+Kestrel 10,124, Wren 6,240, Hornet 6,244, Lancer 7,184, Anvil 7,990. The Grinder, the Hush and the Anvil have almost no room left.
+An optic on a Strake gun is the normal one, painted by the finish; `scopes` in `finishes/catalog.ts` gives the Pike and the Kestrel
+a dark scope with raked bands, because a plain petrol tube was the largest and plainest face of the whole set.
+What to look up for a gun of the same kind:
+
+| Gun | Data it uses |
+|---|---|
+| Hush | `level: 0.6`; rings: several `skin_light` nodes along the suppressor, or `steps` (30 rounds: 2, 3, 5, 6) |
+| Tally | three plates with `after` 0, 0.3, 0.6, `takes: 0.4` and `openMs: 240`; `steps: 8`, one mark for each round |
+| Lancer | `steps: 3, stepPerShot: true` |
+| Pike, Kestrel | `follows: { part: "part_bolt", over: <metres> }`, with `up`, `out` or `swingDeg`; Kestrel `steps: 2` |
+| Breach | `steps: 5`, `plates: []` or only ones that follow `part_pump` |
+| Anvil | `round: true, steps: 6`, three on each side of the frame (`from: 0.12, to: 0.88, gap: 0.328`, the same numbers as in `_ring`); the origin of its `skin_light` on the middle of the ring |
+| Grinder | the plate as a piece of `part_cover`, or `follows: { part: "part_cover", over: <degrees> }` |
+
+**Sound.** The script stops when a take is more than 0.5 dB louder than the normal gun or more than 6 dB away in a band.
+The Forge's `SPEC` fits the Tally, Lancer, Pike and Kestrel as it is. Quick, short guns (Viper, Hornet, Hush, Grinder) need a
+shorter ring and push, or they are too loud 90 ms after the shot: tones higher, their ms to a third or less, `body` about 10 ms, `sub` under 10 ms.
+The Breach needs a lower, longer ring and more push. The Arc needs a higher and quieter ring. The Hush is the hardest: its lowest band
+comes out too weak with little `push` and too long with much of it. The Anvil needs a `push` between 0.36 and 0.9.
+
+**What went wrong so far**
+- Petrol that looked right in Blender was nearly black on the range. Judge colours in the game, never in the bake.
+- Plates that only move outward cannot be seen from behind the gun. A turn of a few degrees, each plate a little more, can.
+- What lies behind an open plate is seen: it needs a liner, a light, or both.
+- A plate runs through a port or a knob's way unless `pair(g, ports)` cuts it and `FREE` guards it. Use the box of the port from `--pieces`,
+  and check the bolt all the way back.
+- A light for each round has to be seen from the hip, all of them. The Anvil's first ring went all the way round: its frame hid one light
+  and half of two more, so the fourth shot changed nothing. Take a picture after each shot, on both bodies.
+- The line under `look` names only what this gun has: not every gun has plates that open.
+- A bake is not the same to the last bit each time (a few pixels by one step). Bake only the gun you changed.
+- Sounds, marks and pictures are written with LF; git shows them as changed although nothing is.
+
+If the check complains, change the plates, never the hold, a socket, a part or a limit.
 
 ## Grip poses
 

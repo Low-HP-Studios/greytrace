@@ -64,6 +64,8 @@ const STOPPED_SPEED = 0.05;
 /** Off the ground for less than this is a step down, unless the player is going up this fast (seconds, m/s). */
 const AIR_AFTER = 0.05;
 const JUMPED = 2;
+/** Thrown up in the air harder than this, as by a jump just after an edge, he does something else than before (m/s²). */
+const THROWN_UP = 90;
 /** The hips and feet turn towards a new way of travel (half the time, seconds). */
 const TURN_SECONDS = 0.1;
 const SLIDE_TURN_SECONDS = 0.12;
@@ -277,6 +279,7 @@ export class HumanMotion {
   private lastForward = 0;
   /** Speed down in the last frame off the ground. */
   private fall = 0;
+  private lastRise = 0;
   private readonly last = { crouch: 0, lean: 0, sprint: 0, aim: 0 };
   private readonly facing = createEased();
   private readonly stride = createEased();
@@ -421,6 +424,7 @@ export class HumanMotion {
     else easeTowards(slideKnee, mode === "slide" ? this.lies : 0, SLIDE_KNEE_SECONDS, dt);
     this.body.leftKneeUp = slideKnee.value;
     this.keepKneesSoft();
+    this.lastRise = input.verticalSpeed;
     this.fresh = false;
     this.body.setPistol(input.pistol > 0.5);
     this.body.free = input.empty;
@@ -781,6 +785,7 @@ export class HumanMotion {
     this.steer(input, speed, this.fresh || (begins && was !== "move"), dt);
     if (begins || this.fresh) air.begin(this.leadingFoot(was), input.verticalSpeed);
     air.update(input.verticalSpeed);
+    const thrownUp = !begins && input.verticalSpeed - this.lastRise > THROWN_UP * dt;
     this.fall = Math.max(0, -input.verticalSpeed);
     // A wall takes all of the speed in one frame, the body does not stop its run as fast.
     if (begins || this.fresh) setEased(this.airRun, Air.running(speed));
@@ -798,7 +803,7 @@ export class HumanMotion {
     body.placeTrunk(pose);
     air.legs(body, input.crouch, input.empty, heading.legYaw, heading.way, running, pose.feet);
     // Turning the view in the air can swing the travel behind the body.
-    return begins || way !== heading.way;
+    return begins || thrownUp || way !== heading.way;
   }
 
   /** How far he lies in the slide, as others see it (0-1). */

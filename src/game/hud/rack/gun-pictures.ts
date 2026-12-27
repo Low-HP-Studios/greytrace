@@ -1,6 +1,7 @@
 import type { WeaponId } from "../../weapons/catalog";
 import { getFinishChoices, getGunLook } from "../../weapons/collections";
 import { DEFAULT_FINISH_ID, type FinishId, WEAPON_FINISHES } from "../../weapons/finishes/catalog";
+import { getOpticPlace } from "../../weapons/optic-places";
 import { getDefaultSight, getSightChoices, type SightId } from "../../weapons/sight-choice";
 import data from "./gun-pictures.json";
 
@@ -25,8 +26,10 @@ type GunPicture = Picture & {
   mount: Point | null;
   /** The optic it ships with; the picture of an optic is a layer of its own. */
   optic: string | null;
-  /** Its iron sights fold: they are a layer of their own, for a gun without an optic. */
+  /** Its iron sights are a layer of their own, for a gun without an optic. */
   irons: boolean;
+  /** So is what carries an optic on it. */
+  carrier: boolean;
 };
 
 export type GunPictures = {
@@ -63,17 +66,19 @@ export function getPictureLayers(id: WeaponId, finish: FinishId, sight = getDefa
   const optic = sight === "irons" ? undefined : optics[sight];
   if (optic && gun.mount) {
     const size = gun.scale / optic.scale;
+    const forward = sight === "irons" ? 0 : getOpticPlace(id, sight)?.forward ?? 0;
     layers.push({
       url: fileUrl(`opt_${sight}.${finish}`),
-      left: (gun.mount[0] - optic.mount[0] * size) / gun.width,
+      left: (gun.mount[0] + forward * gun.scale - optic.mount[0] * size) / gun.width,
       top: (gun.mount[1] - optic.mount[1] * size) / gun.height,
       width: (optic.width * size) / gun.width,
     });
   } else if (gun.irons) {
     layers.push({ url: fileUrl(`${id}.irons`), left: 0, top: 0, width: 1 });
   }
-  // Last: the gun covers the foot of what is mounted on it.
+  // The gun covers the foot of what is mounted on it, and a bridge over its slide goes past its side.
   layers.push({ url: fileUrl(`${id}.${finish}`), left: 0, top: 0, width: 1 });
+  if (optic && gun.carrier) layers.push({ url: fileUrl(`${id}.mount`), left: 0, top: 0, width: 1 });
   return layers;
 }
 

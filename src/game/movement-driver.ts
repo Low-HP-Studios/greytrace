@@ -3,10 +3,13 @@ import { MovementSim } from "../sim/movement/movement-sim";
 import type { EventList } from "../sim/movement/state";
 import { MOVE } from "../sim/movement/tuning";
 import type { MoveWorld } from "../sim/movement/world";
+import { Footing } from "./footing";
+import { hands } from "./input/hands";
 import { resolveLandingDip, sampleLandingDip } from "./movement";
 import type { MovementActionKind, MovementActionState, SlideState } from "./PlayerController";
 import { MovingRecoil } from "./weapons/moving-recoil";
-import { DEFAULT_MOVEMENT_SETTINGS, type ControlBindings, type MovementProfileSettings } from "./types";
+import type { ActionKeys, BindingKey } from "./settings/bindings";
+import { DEFAULT_MOVEMENT_SETTINGS, type MovementProfileSettings } from "./types";
 
 /** The view and the body lean into a slide and come out of it over this long. */
 const SLIDE_ENTRY_S = 0.12;
@@ -17,16 +20,31 @@ const LAND_ACTION_S = 0.3;
 /** The landing clip is for landings this hard, by someone who then stands (m/s). */
 const LAND_ACTION_MIN_IMPACT = 7;
 const LAND_ACTION_MAX_SPEED = 2.5;
+/** Behind the gun rack nobody calls: that time does not count for the view (seconds). */
+const MOST_STEP_S = 0.05;
 
-const BUTTONS: readonly (readonly [MoveButton, keyof ControlBindings])[] = [
+const BUTTONS: readonly (readonly [MoveButton, BindingKey])[] = [
   ["forward", "moveForward"],
   ["back", "moveBackward"],
   ["left", "moveLeft"],
   ["right", "moveRight"],
   ["sprint", "sprint"],
   ["crouch", "crouch"],
+  ["crouchToggle", "crouchToggle"],
   ["jump", "jump"],
 ];
+/** What counts is the press: with one key held, the other one is a press too. */
+const PRESSED: readonly MoveButton[] = ["jump", "crouchToggle"];
+
+type HeldKeys = Readonly<Record<string, boolean>>;
+/** One of the keys of an action is down. `but`: not counting this one. */
+export function isAnyDown(codes: readonly string[], held: HeldKeys, but = ""): boolean {
+  for (let i = 0; i < codes.length; i += 1) if (codes[i] !== but && held[codes[i]]) return true;
+  return false;
+}
+
+const isHeldByHand = (button: MoveButton) =>
+  (button === "sprint" || button === "crouch" || button === "jump") && hands.held(button);
 
 /**
  * Joins MovementSim (src/sim/movement), which moves the player, to
@@ -42,8 +60,11 @@ export class MovementDriver {
   };
   /** How much of a shot's kick his way over the ground takes away. */
   readonly recoil = new MovingRecoil();
+  /** How high he stands for the view, his own and from outside. */
+  readonly footing = new Footing();
   /** The player fell out of the map in the last frame. */
   fellOut = false;
+  private lastMs = NaN;
   private slideLeftAtMs = -Infinity;
   private dipDepth = 0;
   private landedAtMs = -Infinity;
@@ -62,25 +83,54 @@ export class MovementDriver {
     return this.sim.events;
   }
 
-  /** A key as it went down or up, at the time the browser saw it. One key may do several things. */
-  key(code: string, down: boolean, bindings: ControlBindings, atMs: number, nowMs: number) {
-    // An action without a key is "", like a key without a code.
-    if (code === "") return;
+  /**
+   * A key as it went down or up, at the time the browser saw it. One key may do several
+   * things, and two keys the same: that is held while either is down (`held`).
+   * What a controller or a finger still holds does not end with the key.
+   */
+  key(code: string, down: boolean, keys: ActionKeys, held: HeldKeys, atMs: number, nowMs: number) {
     for (const [button, action] of BUTTONS) {
-      if (bindings[action] === code) this.sim.button(button, down, atMs, nowMs);
+      if (!keys[action].includes(code) || (!down && isHeldByHand(button))) continue;
+      if (!isAnyDown(keys[action], held, code)) this.sim.button(button, down, atMs, nowMs);
+      else if (down && PRESSED.includes(button)) this.sim.tap(button, atMs, nowMs);
     }
+  }
+
+  /** A notch of the wheel: a press that is over at once. */
+  tap(code: string, keys: ActionKeys, atMs: number, nowMs: number) {
+    for (const [button, action] of BUTTONS) if (keys[action].includes(code)) this.sim.tap(button, atMs, nowMs);
   }
 
   /**
    * A key that has been down for a while: it repeats, or the mouse came after it.
    * It moves the player again after a pause, but is no fresh press of jump or crouch.
    */
-  hold(code: string, bindings: ControlBindings, nowMs: number) {
-    if (code === "") return;
+  hold(code: string, keys: ActionKeys, nowMs: number) {
     for (const [button, action] of BUTTONS) {
-      if (button === "jump" || button === "crouch") continue;
-      if (bindings[action] === code) this.sim.button(button, true, nowMs, nowMs, false);
+      if (button === "crouch" || PRESSED.includes(button)) continue;
+      if (keys[action].includes(code)) this.sim.button(button, true, nowMs, nowMs, false);
     }
+  }
+
+  /**
+   * A button of a controller or a finger went down or up. A key that is still down keeps
+   * its action: letting go of the other device does not end it.
+   */
+  press(button: MoveButton, down: boolean, held: HeldKeys, keys: ActionKeys, atMs: number, nowMs: number) {
+    if (!down) {
+      for (const [other, action] of BUTTONS) if (other === button && isAnyDown(keys[action], held)) return;
+    }
+    this.sim.button(button, down, atMs, nowMs);
+  }
+
+  /**
+   * The crouch button of a controller may switch instead of hold. Whoever switches with a key
+   * too stays down when he goes back to the keys; with a key to hold, that key says it again.
+   */
+  tapCrouch(on: boolean, keysSwitch: boolean) {
+    const { settings, state } = this.sim;
+    if (settings.crouchToggle && !on && keysSwitch) state.staysLow = state.wantCrouch;
+    settings.crouchToggle = on;
   }
 
   /** The saved speeds against their defaults, and whether the gun fires (it ends a sprint). */
@@ -105,6 +155,7 @@ export class MovementDriver {
     this.actionKind = "none";
     this.fellOut = false;
     this.recoil.reset();
+    this.footing.reset();
     this.fillSlide(0);
   }
 
@@ -139,6 +190,8 @@ export class MovementDriver {
         this.fellOut = true;
       }
     }
+    this.footing.step(this.sim.world, view, Number.isNaN(this.lastMs) ? 0 : Math.min(MOST_STEP_S, (nowMs - this.lastMs) / 1000));
+    this.lastMs = nowMs;
     if (wasSliding && !view.slide.active) this.slideLeftAtMs = nowMs;
     this.fillSlide(nowMs);
     return view;
@@ -150,7 +203,8 @@ export class MovementDriver {
     if (view.sprinting) return MOVE.sprint * s.sprintScale * (s.freeHands ? MOVE.handsFree : 1);
     if (view.crouched) return MOVE.crouch * s.crouchScale;
     const jog = this.jogSpeed;
-    const onFoot = view.tier === "walk" ? MOVE.walk * s.walkScale : jog;
+    const pushed = jog * this.sim.pushed;
+    const onFoot = view.tier === "walk" ? MOVE.walk * s.walkScale : pushed;
     return onFoot + (Math.min(onFoot, jog * s.aimShare) - onFoot) * aimT;
   }
 

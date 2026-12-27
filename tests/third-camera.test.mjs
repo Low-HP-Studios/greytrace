@@ -3,11 +3,15 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
-import { LIVE_WORLD } from "./live-maps-sweeps.mjs";
+import { LIVE_WORLD, MOVEMENT_WORLD, SALTERN_WORLD } from "./live-maps-sweeps.mjs";
 
 const { ThirdCamera, createThirdView, cameraRoomFor } = await loadModule("/src/game/scene/runtime/third-camera.ts");
 const { createPeekRoom, createPeekView, eyeRoomFor, findPeekRoom } = await loadModule("/src/game/scene/runtime/peek-room.ts");
 const { play } = await loadModule("/src/sim/movement/lab-run.ts");
+const { MovementDriver } = await loadModule("/src/game/movement-driver.ts");
+const { getActionKeys } = await loadModule("/src/game/settings/bindings.ts");
+const { DEFAULT_CONTROL_BINDINGS, DEFAULT_SECOND_KEYS } = await loadModule("/src/game/types.ts");
+const KEYS = getActionKeys({ keybinds: DEFAULT_CONTROL_BINDINGS, secondKeys: DEFAULT_SECOND_KEYS });
 const { PRACTICE_MAPS } = await loadModule("/src/game/scene/practice-maps.ts");
 const { isFree } = await loadModule("/src/sim/movement/world.ts");
 const { MOVE } = await loadModule("/src/sim/movement/tuning.ts");
@@ -53,7 +57,8 @@ function follow({ start, maxS, drive, pitch = () => 0 }, camera = new ThirdCamer
       x: row.x, y: row.y, z: row.z, pivotY: row.y + height, yaw, pitch: pitch(row.t) * DEG, arm: 2.25, shoulder: 0.2, room: ROOM,
       velocityX: (row.x - before.x) * 60, velocityZ: (row.z - before.z) * 60,
       wishX: (side * Math.cos(yaw) - ahead * Math.sin(yaw)) * share, wishZ: (-side * Math.sin(yaw) - ahead * Math.cos(yaw)) * share,
-      fallSpeed: row.mode === "ground" || row.mode === "slide" ? 0 : row.vy,
+      // No way down is worked out here: a flat bit of air is enough for the lookahead.
+      landsS: row.mode === "ground" || row.mode === "slide" ? 0 : 0.3,
     });
     camera.place(view, volumes, 1 / 60, out);
     seen.gap = Math.min(seen.gap, gapTo(out, volumes));
@@ -69,6 +74,58 @@ function follow({ start, maxS, drive, pitch = () => 0 }, camera = new ThirdCamer
     seen.places.push(out.clone().sub(new THREE.Vector3(row.x, row.y, row.z)).length());
   });
   seen.camera = last;
+  return seen;
+}
+
+/** A jump or drop with the game's own driver, and what the camera does in every frame of it. */
+function drop({ map, world, at: [x, y, z, yawDeg], keys, jumpAt, pitch = 0, hz, seconds = 1.6 }) {
+  const driver = new MovementDriver(world);
+  const yaw = yawDeg * DEG;
+  let now = 50_000;
+  driver.place(x, y, z, yaw, false);
+  driver.advance(now, yaw);
+  const key = (code, down) => driver.key(code, down, KEYS, {}, now, now);
+  for (const code of keys) key(code, true);
+  const camera = new ThirdCamera();
+  const view = createThirdView();
+  const out = new THREE.Vector3();
+  const seen = { jerk: 0, back: 0, near: Infinity, last: 0, gap: Infinity, ownFall: 0, bump: 0 };
+  let feet = y;
+  let height = null;
+  const steps = [];
+  const heights = [];
+  let before = null;
+  let jumped = 0;
+  for (let i = 0; i < seconds * hz; i += 1) {
+    if (jumped === 0 && i / hz >= jumpAt) jumped = i, key("Space", true);
+    if (jumped > 0 && i - jumped === Math.round(hz * 0.12)) key("Space", false);
+    now += 1000 / hz;
+    const me = driver.advance(now, yaw);
+    const { footing } = driver;
+    camera.place(Object.assign(view, {
+      x: me.x, y: me.y, z: me.z, pivotY: me.y + footing.camera + STANDING, floorY: me.y + footing.floor,
+      yaw, pitch: pitch * DEG, arm: 2.25, shoulder: 0.2, room: ROOM,
+      velocityX: me.vx, velocityZ: me.vz, wishX: me.vx, wishZ: me.vz,
+      away: footing.away, fall: footing.fall, landsS: footing.landsS,
+    }), map.blockingVolumes, 1 / hz, out);
+    seen.gap = Math.min(seen.gap, gapTo(out, map.blockingVolumes));
+    // How much further down it goes in one frame of his fall than he does.
+    if (height !== null && me.y < feet && !me.grounded) seen.ownFall = Math.max(seen.ownFall, height - out.y - (feet - me.y));
+    feet = me.y;
+    height = out.y;
+    heights.push(height - view.pivotY);
+    seen.last = (out.x - me.x) * Math.sin(yaw) + (out.z - me.z) * Math.cos(yaw);
+    seen.back = Math.max(seen.back, seen.last);
+    seen.near = Math.min(seen.near, seen.last);
+    if (before !== null) steps.push(seen.last - before);
+    before = seen.last;
+  }
+  // One frame that is unlike the one before it and the one after it.
+  const oddOne = (list) => list.reduce((most, step, i) => (i === 0 || i === list.length - 1 ? most
+    : Math.max(most, Math.min(Math.abs(step - list[i - 1]), Math.abs(step - list[i + 1])))), 0);
+  seen.jerk = oddOne(steps);
+  // The same for its height over the point it turns about.
+  seen.bump = oddOne(heights.slice(1).map((at, i) => at - heights[i]));
   return seen;
 }
 
@@ -183,6 +240,151 @@ describe("the camera behind the shoulder", () => {
   test("on the open range nothing moves it", () => {
     const { places } = follow({ start: { x: 0, z: 0, yaw: 0 }, maxS: 1, drive: () => ({ w: true }) });
     assert.ok(places.every((far) => Math.abs(far - Math.hypot(2.25, 0.2, STANDING)) < 1e-6));
+  });
+
+  test("a jump or drop off a block that is then behind him: no frame of its own", () => {
+    const saltern = { map: PRACTICE_MAPS.saltern, world: SALTERN_WORLD };
+    const lab = { map: PRACTICE_MAPS.lab, world: MOVEMENT_WORLD };
+    const places = {
+      "the pump deck": { ...saltern, at: [-5, 2.4, 2.9, 180], keys: ["KeyW"], jumpAt: 0.08 },
+      "the pump deck, no jump": { ...saltern, at: [-5, 2.4, 3.3, 180], keys: ["KeyW"], jumpAt: Infinity },
+      "the pump deck, sprinting": { ...saltern, at: [-5, 2.4, 1, 180], keys: ["ShiftLeft", "KeyW"], jumpAt: 0.35 },
+      "the court table": { ...saltern, at: [0, 1.3, 15.9, 0], keys: ["KeyW"], jumpAt: 0.08 },
+      "the court table, no jump": { ...saltern, at: [0, 1.3, 15.6, 0], keys: ["KeyW"], jumpAt: Infinity },
+      "a deck of the movement map": { ...lab, at: [51.5, 2.4, 46, 0], keys: ["KeyW"], jumpAt: Infinity },
+      "steps of the movement map": { ...lab, at: [15, 2, 18.6, 180], keys: ["ShiftLeft", "KeyW"], jumpAt: 0.3 },
+    };
+    for (const [name, place] of Object.entries(places)) {
+      for (const hz of [60, 144, 200]) {
+        const { jerk, gap } = drop({ ...place, hz });
+        assert.ok(jerk < 0.09, `${name}, ${hz} frames a second: ${(jerk * 100).toFixed(1)} cm`);
+        assert.ok(gap >= ROOM - 0.02, `${name}, ${hz}: ${gap}`);
+      }
+    }
+  });
+
+  test("off the deck over the tunnel it falls with him: the tunnel's ceiling is no roof for what comes from above", () => {
+    const places = [
+      ["north", [0, 2.4, -3, 0]], ["south", [0, 2.4, 3, 180]], ["on a slant", [-3, 2.4, -2, -30]], ["on the other slant", [3, 2.4, -2, 30]],
+    ];
+    for (const [name, at] of places) {
+      for (const keys of [["KeyW"], ["ShiftLeft", "KeyW"]]) {
+        for (const pitch of [-12, 0, 12]) {
+          for (const hz of [60, 144, 200]) {
+            const { ownFall, gap } = drop({ map: PRACTICE_MAPS.saltern, world: SALTERN_WORLD, at, keys, jumpAt: Infinity, pitch, hz });
+            const place = `${name}, ${keys}, ${pitch} degrees, ${hz} frames a second`;
+            assert.ok(ownFall < 0.02, `${place}: ${(ownFall * 100).toFixed(1)} cm further down than he fell`);
+            assert.ok(gap >= ROOM - 0.02, `${place}: ${gap}`);
+          }
+        }
+      }
+    }
+  });
+
+  test("walking backward or sideways under the deck while he looks down, it goes lower evenly", () => {
+    const saltern = { map: PRACTICE_MAPS.saltern, world: SALTERN_WORLD, jumpAt: Infinity };
+    const lab = { map: PRACTICE_MAPS.lab, world: MOVEMENT_WORLD, jumpAt: Infinity };
+    const places = {
+      "back into the north mouth": { ...saltern, at: [0, 0, -7.5, 0], keys: ["KeyS"] },
+      "back into the north mouth on a slant": { ...saltern, at: [-2, 0, -7.5, 10], keys: ["KeyS"] },
+      "back into the south mouth": { ...saltern, at: [1, 0, 7.5, 170], keys: ["KeyS"] },
+      "to the right into the north mouth": { ...saltern, at: [-1, 0, -7.5, -30], keys: ["KeyD"] },
+      "to the left into the north mouth": { ...saltern, at: [0, 0, -7.5, 30], keys: ["KeyA"] },
+      "back under the low roof": { ...lab, at: [-10, 0, 62.5, 0], keys: ["KeyS"] },
+    };
+    for (const [name, place] of Object.entries(places)) {
+      for (const pitch of [-8, -15, -22]) {
+        for (const hz of [60, 144, 240]) {
+          const { bump, gap } = drop({ ...place, pitch, hz });
+          const where = `${name}, ${-pitch} degrees down, ${hz} frames a second`;
+          assert.ok(bump < 0.04, `${where}: ${(bump * 100).toFixed(1)} cm in one frame`);
+          assert.ok(gap >= ROOM - 0.02, `${where}: ${gap}`);
+        }
+      }
+    }
+  });
+
+  test("looking down in the fall off the deck, it does not drop when he lands either", () => {
+    const places = [[0, 2.4, -3, 0], [0, 2.4, 3, 180], [-3, 2.4, -2, -30], [3, 2.4, -2, 30]];
+    for (const at of places) {
+      for (const pitch of [-8, -15, -22]) {
+        for (const hz of [60, 144, 240]) {
+          const { bump } = drop({ map: PRACTICE_MAPS.saltern, world: SALTERN_WORLD, at, keys: ["KeyW"], jumpAt: Infinity, pitch, hz });
+          assert.ok(bump < 0.04, `${at}, ${-pitch} degrees down, ${hz} frames a second: ${(bump * 100).toFixed(1)} cm in one frame`);
+        }
+      }
+    }
+  });
+
+  test("backing up so that it comes under a low roof before he does, it does not jump along the ground either", () => {
+    const saltern = { map: PRACTICE_MAPS.saltern, world: SALTERN_WORLD, keys: ["KeyS"], jumpAt: Infinity, seconds: 2 };
+    const places = {
+      "past the table": { ...saltern, at: [-1.988, 0, 19.042, 163.9] },
+      "along the table": { ...saltern, at: [0.646, 0, 18.541, 121.3] },
+      "beside the tunnel, looking up": { ...saltern, at: [2.598, 0, 7.132, -24.1], pitch: 4 },
+    };
+    for (const [name, place] of Object.entries(places)) {
+      for (const hz of [60, 144, 240]) {
+        const { jerk, gap } = drop({ ...place, hz });
+        assert.ok(jerk < 0.08, `${name}, ${hz} frames a second: ${(jerk * 100).toFixed(1)} cm in one frame`);
+        assert.ok(gap >= ROOM - 0.02, `${name}, ${hz} frames a second: ${gap}`);
+      }
+    }
+  });
+
+  test("backing up to a table it looks over, it goes in to him first and down past the edge then", () => {
+    const saltern = { map: PRACTICE_MAPS.saltern, world: SALTERN_WORLD, keys: ["KeyS"], jumpAt: Infinity, seconds: 1.2 };
+    for (const [at, pitch] of [[[2.42, 0, 18.2, 178], -20], [[0, 0, 12, 0], -8], [[-3, 0, 12, 15], -14]]) {
+      for (const hz of [60, 144, 240]) {
+        const { jerk, bump, gap } = drop({ ...saltern, at, pitch, hz });
+        const where = `${at}, ${-pitch} degrees down, ${hz} frames a second`;
+        // Going in at its fastest it makes 22 cm in a frame of 60: that start is no jump to him. It was 57 to 77 cm.
+        assert.ok(jerk < 0.25, `${where}: ${(jerk * 100).toFixed(1)} cm in one frame`);
+        assert.ok(bump < 0.1, `${where}: ${(bump * 100).toFixed(1)} cm of its height in one frame`);
+        assert.ok(gap >= ROOM - 0.02, `${where}: ${gap}`);
+      }
+    }
+  });
+
+  test("a jump on open ground takes it back softly, and it comes home again", () => {
+    const open = { map: PRACTICE_MAPS.lab, world: MOVEMENT_WORLD, at: [0, 0, 5, 0], keys: [], jumpAt: 0.1 };
+    for (const hz of [60, 144, 200]) {
+      const { back, jerk, last } = drop({ ...open, hz, seconds: 3 });
+      assert.ok(back > 3.35 && back <= 3.5, `${back}`);
+      assert.ok(jerk < 0.03, `${jerk}`);
+      assert.ok(Math.abs(last - 2.25) < 0.005, `${last}`);
+    }
+  });
+
+  test("a jump under a roof leaves it behind him", () => {
+    // Looking a little down the camera is higher than he is: it once came in to his back in one frame.
+    for (const pitch of [0, -6, -12]) {
+      for (const hz of [60, 144, 200]) {
+        for (const z of [71.2, 69.8, 67.3]) {
+          const { jerk, near } = drop({ map: PRACTICE_MAPS.lab, world: MOVEMENT_WORLD, at: [-10, 0, z, 0], keys: ["KeyW"], jumpAt: 0.2, pitch, hz, seconds: 1.2 });
+          assert.ok(jerk < 0.1, `${pitch} degrees, z ${z}, ${hz}: ${jerk}`);
+          assert.ok(near > 1.4, `${pitch} degrees, z ${z}, ${hz}: ${near}`);
+        }
+      }
+    }
+  });
+
+  test("standing up in front of a low roof he slid under does not bring it in to his back", () => {
+    const roof = { center: [0, 1.45, 0], size: [3, 0.3, 4] };
+    for (const hz of [60, 144, 200]) {
+      const camera = new ThirdCamera();
+      const view = createThirdView();
+      const out = new THREE.Vector3();
+      for (let i = 0; i < hz * 0.9; i += 1) {
+        const z = 4 - (10 * i) / hz;
+        // Up again once he is out from under it.
+        const up = THREE.MathUtils.smoothstep(-2.2 - z, 0, 1.5);
+        Object.assign(view, { z, pivotY: 1.05 + (STANDING - 1.05) * up, arm: 2.25, shoulder: 0.2, velocityZ: -10, wishZ: -10, room: ROOM });
+        camera.place(view, [roof], 1 / hz, out);
+        assert.ok(out.z - z > 1.9, `${hz}: ${out.z - z} behind him at ${z}`);
+        assert.ok(gapTo(out, [roof]) > ROOM - 0.02, `${hz}: ${gapTo(out, [roof])}`);
+      }
+    }
   });
 
   test("under a low roof it stays between the floor and the roof, and in sight of him", () => {

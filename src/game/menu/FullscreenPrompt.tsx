@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { useDevice } from "../input/hands";
 
 /**
  * A small card on the menu offering fullscreen. Not modal: the menu works
@@ -15,6 +16,7 @@ export function FullscreenPrompt({
   onDismiss: (forever: boolean) => void;
 }) {
   const [neverAgain, setNeverAgain] = useState(false);
+  const hasKeys = useDevice() === "mouse";
   const titleId = useId();
   const checkboxId = useId();
 
@@ -24,8 +26,10 @@ export function FullscreenPrompt({
       <p className="gt-fs-prompt-copy">
         {playOpensFullscreen
           ? "Play opens it anyway; you can turn that off in Settings, Graphics."
-          : "In fullscreen, a tap on Esc pauses and resumes the game."}
-        {" "}Leave it with the button in the top bar, or hold Esc.
+          : hasKeys
+          ? "In fullscreen, a tap on Esc pauses and resumes the game."
+          : "The game then fills the whole screen."}
+        {" "}Leave it with the button in the top bar{hasKeys ? ", or hold Esc." : "."}
       </p>
       <div className="gt-fs-prompt-actions">
         <button

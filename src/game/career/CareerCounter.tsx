@@ -2,10 +2,11 @@ import { type RefObject, useEffect, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { gameNow } from "../game-clock";
+import { hands } from "../input/hands";
 import { useRangeFrame } from "../scene/runtime/range-frame";
 import type { GameplayRuntimeHandle } from "../scene/runtime/types";
 import { getSession, subscribeSession } from "../session";
-import { career } from "./career-store";
+import { careerOf, saveCareers } from "./career-store";
 import { whyNotCounted } from "./counting";
 import { shotLedger } from "./shot-ledger";
 
@@ -24,7 +25,7 @@ let shotsSinceLook = 0;
 shotLedger.listen((shot) => {
   shotsSinceLook += 1;
   // At nobody: trying a gun out on a wall says nothing about the aim.
-  if (shot.kind && whyNotCounted() === null) career.addShot(shot.weaponId, shot.kind, shot);
+  if (shot.kind && whyNotCounted() === null) careerOf(shot.device).addShot(shot.weaponId, shot.kind, shot);
 });
 
 export function CareerCounter({
@@ -44,7 +45,7 @@ export function CareerCounter({
     const save = () => {
       // The seconds since the last look belong in this save: the Career page is only a click away.
       lookRef.current?.(gameNow(), true);
-      career.save();
+      saveCareers();
     };
     const removeSession = subscribeSession(() => {
       const playing = isPlaying();
@@ -85,7 +86,7 @@ export function CareerCounter({
       if (isBusy && whyNotCounted() === null) {
         const seconds = (now - lookedAt) / 1000 + left;
         left = seconds % 1;
-        career.addSeconds(Math.floor(seconds));
+        careerOf(hands.device).addSeconds(Math.floor(seconds));
       }
       lookedAt = now;
       shotsSinceLook = 0;

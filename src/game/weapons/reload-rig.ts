@@ -26,6 +26,8 @@ export type Station = {
   fingers: FingerShape;
   /** Added while the player aims in first person, in the gun's frame. */
   aimed: THREE.Vector3 | null;
+  /** Added while the gun wears an optic, in the gun's frame. */
+  withOptic: THREE.Vector3 | null;
 };
 
 export type GunReloadRig = {
@@ -140,6 +142,7 @@ function place(root: THREE.Object3D, spec: StationSpec): Station | null {
     palm: spec.palm,
     fingers: spec.fingers ?? "open",
     aimed: spec.aimed ? new THREE.Vector3(...spec.aimed) : null,
+    withOptic: spec.withOptic ? new THREE.Vector3(...spec.withOptic) : null,
   };
 }
 

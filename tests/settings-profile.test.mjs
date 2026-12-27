@@ -5,7 +5,8 @@ import { loadModule } from "../scripts/load-module.mjs";
 
 const { createDefaultPersistedSettings, readSettingsProfile } = await loadModule("/src/game/settings/settings-storage.ts");
 const { FIXED_KEYS, findKeyConflicts } = await loadModule("/src/game/settings/key-conflicts.ts");
-const { DEFAULT_CONTROL_BINDINGS } = await loadModule("/src/game/types.ts");
+const { getActionKeys } = await loadModule("/src/game/settings/bindings.ts");
+const { DEFAULT_CONTROL_BINDINGS, DEFAULT_SECOND_KEYS } = await loadModule("/src/game/types.ts");
 
 describe("a pasted settings profile", () => {
   test("text without settings is refused, so nothing is lost", () => {
@@ -16,20 +17,23 @@ describe("a pasted settings profile", () => {
 
   test("a whole profile comes back as it was", () => {
     const profile = createDefaultPersistedSettings();
-    profile.settings.crouchMode = "toggle";
+    profile.settings.secondKeys.jump = "WheelDown";
+    profile.settings.keybinds.reload = "";
     profile.settings.targetColor = "purple";
     const { settings } = readSettingsProfile(JSON.stringify(profile));
-    assert.equal(settings.crouchMode, "toggle");
+    assert.deepEqual([settings.secondKeys.jump, settings.keybinds.reload], ["WheelDown", ""]);
     assert.equal(settings.targetColor, "purple");
   });
 
   test("an old one, the settings without anything round them, still works", () => {
-    assert.equal(readSettingsProfile('  {"crouchMode":"toggle"}\n').settings.crouchMode, "toggle");
+    assert.equal(readSettingsProfile('  {"fov":70,"crouchMode":"toggle"}\n').settings.keybinds.crouchToggle, "KeyC");
   });
 });
 
 describe("keys that do two things", () => {
-  const withKeys = (keys) => findKeyConflicts({ ...DEFAULT_CONTROL_BINDINGS, ...keys });
+  const withKeys = (keys, second = {}) => findKeyConflicts(getActionKeys({
+    keybinds: { ...DEFAULT_CONTROL_BINDINGS, ...keys }, secondKeys: { ...DEFAULT_SECOND_KEYS, ...second },
+  }));
 
   test("none as the game comes", () => {
     assert.equal(withKeys({}).size, 0);
@@ -39,19 +43,25 @@ describe("keys that do two things", () => {
   test("two actions on one key name each other", () => {
     const conflicts = withKeys({ peekLeft: DEFAULT_CONTROL_BINDINGS.peekRight });
     assert.deepEqual([...conflicts.keys()].sort(), ["peekLeft", "peekRight"]);
-    assert.deepEqual(conflicts.get("peekLeft"), ["Peek right"]);
-    assert.deepEqual(conflicts.get("peekRight"), ["Peek left"]);
+    assert.deepEqual(conflicts.get("peekLeft"), [{ code: "KeyE", others: ["Peek right"] }]);
+    assert.deepEqual(conflicts.get("peekRight"), [{ code: "KeyE", others: ["Peek left"] }]);
+  });
+
+  test("the second keys count like the first, against each other too", () => {
+    assert.deepEqual(withKeys({}, { jump: "KeyC" }).get("crouch"), [{ code: "KeyC", others: ["Jump"] }]);
+    const wheel = withKeys({ zoom: "KeyB" }, { jump: "WheelUp", moveForward: "WheelUp" });
+    assert.deepEqual(wheel.get("jump"), [{ code: "WheelUp", others: ["Move forward"] }]);
+    assert.deepEqual([...wheel.keys()].sort(), ["jump", "moveForward", "zoom"]);
   });
 
   test("the keys that cannot be changed count too", () => {
-    assert.deepEqual(withKeys({ reload: "KeyB" }).get("reload"), ["Guns"]);
-    assert.deepEqual(withKeys({ inspect: "KeyH" }).get("inspect"), ["Help"]);
-    assert.deepEqual(withKeys({ jump: "KeyN" }).get("jump"), ["Bot level"]);
-    assert.deepEqual(withKeys({ crouch: "KeyP" }).get("crouch"), ["Stats bar"]);
+    assert.deepEqual(withKeys({ reload: "KeyB" }).get("reload")[0].others, ["Guns"]);
+    assert.deepEqual(withKeys({ inspect: "KeyH" }).get("inspect")[0].others, ["Help"]);
+    assert.deepEqual(withKeys({ jump: "KeyN" }).get("jump")[0].others, ["Bot level"]);
+    assert.deepEqual(withKeys({ crouch: "KeyP" }).get("crouch")[0].others, ["Stats bar"]);
   });
 
-  test("no key, or both keys for empty hands on one, is no conflict", () => {
-    assert.equal(withKeys({ inspect: "", unarmSlot: "" }).size, 0);
-    assert.equal(withKeys({ unarmSlot: DEFAULT_CONTROL_BINDINGS.unarm }).size, 0);
+  test("no key is no conflict", () => {
+    assert.equal(withKeys({ inspect: "", unarm: "" }, { unarm: "" }).size, 0);
   });
 });

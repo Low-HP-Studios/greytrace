@@ -526,6 +526,12 @@
   gap: calc(0.35 * var(--u));
 }
 
+/* Four (a gun with a scope) are two rows of two, or their names would be cut. */
+.gt-rack-sight > div:has(> :nth-child(4)) {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .gt-rack .gt-rack-choice {
   display: flex;
   align-items: center;
@@ -635,6 +641,13 @@
 @media (max-aspect-ratio: 3/2) and (max-width: 899px) {
   .gt-rack-sight > div {
     grid-auto-flow: row;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-aspect-ratio: 3/2) and (max-width: 719px) {
+  .gt-rack .gt-rack-choice {
+    gap: calc(0.3 * var(--u));
+    padding: 0 calc(0.3 * var(--u));
   }
 }

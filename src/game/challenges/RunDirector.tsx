@@ -3,10 +3,15 @@ import * as THREE from "three";
 import { sharedAudioManager } from "../Audio";
 import { getRecord } from "../career/career-data";
 import { usualScore } from "../career/career-numbers";
-import { career } from "../career/career-store";
+import { careerOf } from "../career/career-store";
 import { whyNotCounted } from "../career/counting";
 import { shotLedger } from "../career/shot-ledger";
+import { feel } from "../feel/feel";
 import { gameNow } from "../game-clock";
+import { getActionWord } from "../input/action-word";
+import { handSettings, onHandSettings } from "../input/hand-settings";
+import { type Device, DEVICES, hands, type OtherDevice } from "../input/hands";
+import { type AssistStrength, strongerAssist } from "../input/pad/pad-settings";
 import { LOADOUT_SLOT, WEAPON_SLOT } from "../hud/rack/rack-places";
 import { getPlaygroundArea } from "../scene/playground/layout";
 import { dropPlaygroundToast, setPlaygroundSection, showPlaygroundToast } from "../scene/playground/playground-store";
@@ -52,6 +57,9 @@ const SETTLE_MS = 300;
 const STRIP = { side: 4, ahead: 1, behind: 4 } as const;
 const OUTSIDE_MS = 2000;
 const LAST_SHOWN = 10;
+/** A second device may turn the view by so much in all: somebody knocked against the mouse. */
+const OTHERS_TURN = 5 * THREE.MathUtils.DEG2RAD;
+const TWO_DEVICES = "two devices";
 
 /** An empty range. */
 const NOBODY: TargetCast = { ids: new Set(), respawnMs: null, play: null };
@@ -66,6 +74,10 @@ type Course = {
   outsideSince: number | null;
   /** Something in this run makes it worthless as a score. */
   notSaved: string | null;
+  /** Who fired first: the run is his. */
+  device: Device | null;
+  /** The strongest aim assist since Go: another tab can change it in the middle. */
+  help: Record<OtherDevice, AssistStrength>;
   // First shot only.
   order: FirstShotOrder | null;
   standing: string;
@@ -81,6 +93,8 @@ const newCourse = (): Course => ({
   beat: -1,
   outsideSince: null,
   notSaved: null,
+  device: null,
+  help: { pad: "off", touch: "off" },
   order: null,
   standing: "",
   fellAt: null,
@@ -119,11 +133,15 @@ export function RunDirector({ kept, runtimeRef, store, loadout }: {
           course.beat = -1;
           course.outsideSince = null;
           course.notSaved = null;
+          course.device = null;
           clearRunTally();
           store.setCast(NOBODY, "all");
           runtimeRef.current?.cancelTrigger();
           break;
         case "running":
+          hands.clearTurned();
+          course.help.pad = handSettings.pad.assist;
+          course.help.touch = handSettings.touch.assist;
           letTargetsIn(run, course, store);
           break;
         case "settling":
@@ -139,6 +157,11 @@ export function RunDirector({ kept, runtimeRef, store, loadout }: {
     onRunChange();
     return subscribeRun(onRunChange);
   }, [course, runtimeRef, store]);
+
+  useEffect(() => onHandSettings(() => {
+    course.help.pad = strongerAssist(course.help.pad, handSettings.pad.assist);
+    course.help.touch = strongerAssist(course.help.touch, handSettings.touch.assist);
+  }), [course]);
 
   // A pause, a lost mouse, a left window and the gun rack end the run under way; what
   // comes back is a new count. The menu ends it for good.
@@ -171,7 +194,8 @@ export function RunDirector({ kept, runtimeRef, store, loadout }: {
     if (startedAt === null || (phase !== "running" && phase !== "settling")) return;
     const at = shot.firedAtMs - startedAt;
     if (at < 0 || at >= RUN_MS) return;
-    course.notSaved ??= whyNotCounted();
+    course.device ??= shot.device;
+    course.notSaved ??= whyNotCounted() ?? (shot.device === course.device ? null : TWO_DEVICES);
     addToTally(shot);
   }), [course]);
 
@@ -184,7 +208,8 @@ export function RunDirector({ kept, runtimeRef, store, loadout }: {
     },
     otherGun: () => {
       if (!isRunOn()) return false;
-      showPlaygroundToast("One gun per run. B to change it.");
+      const rack = getActionWord("guns");
+      showPlaygroundToast(`One gun per run.${rack && ` ${rack} to change it.`}`);
       return true;
     },
     plate: (area) => {
@@ -216,12 +241,14 @@ export function RunDirector({ kept, runtimeRef, store, loadout }: {
         const beat = Math.floor((nowMs - run.countAt) / COUNT_BEAT_MS);
         if (beat >= COUNT_BEATS) {
           sharedAudioManager.playPlaygroundCue("checkpoint");
+          feel.go();
           dispatchRun({ type: "go", nowMs });
           return;
         }
         if (beat !== course.beat) {
           course.beat = beat;
           sharedAudioManager.playPlaygroundCue("option");
+          feel.count(COUNT_BEATS - beat);
         }
         watchLine(run, course, runtime, nowMs);
         return;
@@ -336,13 +363,21 @@ function countHurt(store: TargetStore): number {
   return hurt;
 }
 
+/** Since Go. */
+const hasSecondTurned = (device: Device) =>
+  DEVICES.some((other) => other !== device && hands.turnedBy[other] > OTHERS_TURN);
+
 function finish({ challenge: id, gun, seed }: RunState, course: Course, store: TargetStore, nowMs: number) {
   if (!id || !gun) return;
   const { shots, hits, heads, kills } = runTally;
   const score = scoreRun(kills + countHurt(store), hits, shots);
-  const before = getRecord(career.get().data, id)?.guns[gun];
-  const reason = course.notSaved ?? whyNotCounted() ?? (shots === 0 ? "you did not fire a shot" : null);
+  const device = course.device ?? hands.device;
+  const career = careerOf(device);
+  const before = getRecord(career.get().data, id, device)?.guns[gun];
+  const reason = course.notSaved ?? whyNotCounted() ?? (shots === 0 ? "you did not fire a shot" : null) ??
+    (hasSecondTurned(device) ? TWO_DEVICES : null);
   const notSaved = reason && `Not saved: ${reason}.`;
+  const help = device === "mouse" ? null : course.help[device];
   const result: RunResult = {
     score,
     kills,
@@ -354,9 +389,11 @@ function finish({ challenge: id, gun, seed }: RunState, course: Course, store: T
     last: [...(before?.last ?? []), score].slice(-LAST_SHOWN),
     advice: getAdvice(getChallenge(id), gun, runTally),
     notSaved,
+    device,
+    help,
   };
   dispatchRun({ type: "finish", nowMs, result });
   if (notSaved) return;
   // Writing takes a few milliseconds, which this frame does not have.
-  setTimeout(() => career.addRun({ challenge: id, gun, score, kills, shots, hits, heads, seed }));
+  setTimeout(() => career.addRun({ challenge: id, gun, score, kills, shots, hits, heads, seed, ...(help && { help }) }));
 }

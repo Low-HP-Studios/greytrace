@@ -66,6 +66,17 @@ export const MOVE = {
   airTurnS: 0.4,
   airTurnEaseS: 0.05,
   airTurnCost: 0.12,
+  /**
+   * The wheel as a direction key: every notch is a short press of its own, held for
+   * `wheelHoldS`. In the air each one turns the speed by `wheelTurn` of the way round,
+   * the next of the same jump by `wheelTurnNext` of the one before. In full until
+   * `wheelTurnFullS`, fading to nothing at `wheelTurnS`. It costs what the key's turn costs.
+   */
+  wheelTurn: 0.75,
+  wheelTurnNext: 0.9,
+  wheelTurnFullS: 0.3,
+  wheelTurnS: 0.6,
+  wheelHoldS: 0.05,
   /** Air control never adds speed over the take-off speed, or this if that was less. */
   airFloor: 3.2,
   jumpV: 7.35,
@@ -134,7 +145,7 @@ export const MOVE = {
   topMin: 1.1,
   /** A body that already overlaps a block (just off its edge) is let out at this speed, never thrown. */
   edgePush: 2.5,
-  /** The eye makes up for a step this fast (share a second), about 0.1 s in all. */
+  /** For the view: what the ramp over the stairs leaves of a step or a landing goes this fast (`src/game/footing.ts`). */
   softStep: 30,
 
   // ---- over: step-up, vault, mantle ----

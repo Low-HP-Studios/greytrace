@@ -1,3 +1,4 @@
+import { type Device, hands } from "../input/hands";
 import type { Bullet } from "../scene/runtime/bullets";
 import type { TargetState } from "../types";
 import { getWeapon, hitsToKill, type WeaponId } from "../weapons/catalog";
@@ -21,6 +22,8 @@ const OPEN = 64;
 export type ShotResult = {
   shot: number;
   weaponId: WeaponId;
+  /** Who pulled the trigger. */
+  device: Device;
   firedAtMs: number;
   hit: boolean;
   /** A pellet or bullet hit a head. */
@@ -51,6 +54,7 @@ const kindOf = (target: TargetState): Kind =>
 const createOpenShot = (): OpenShot => ({
   shot: -1,
   weaponId: "arc",
+  device: "mouse",
   firedAtMs: 0,
   hit: false,
   head: false,
@@ -147,6 +151,7 @@ export class ShotLedger {
     if (entry.shot === bullet.shot) return entry;
     entry.shot = bullet.shot;
     entry.weaponId = bullet.weaponId;
+    entry.device = hands.triggerBy;
     entry.firedAtMs = bullet.firedAtMs;
     entry.hit = entry.head = false;
     entry.kills = entry.cleanKills = entry.cleanHits = entry.cleanBest = 0;

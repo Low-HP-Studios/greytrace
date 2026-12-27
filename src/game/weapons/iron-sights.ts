@@ -43,11 +43,7 @@ export const IRON_SIGHTS: Readonly<Record<WeaponId, IronSight>> = {
   wren: { name: "Cup", eyeRelief: AT_ARMS_LENGTH, marks: [bar(-1.9, 1.9, -4.6, 0)] },
   hornet: { name: "Feelers", eyeRelief: AT_ARMS_LENGTH, marks: [bar(-4, 4, -3.2, 0)] },
   anvil: { name: "Fangs", eyeRelief: AT_ARMS_LENGTH, marks: [bar(-1.4, 1.4, -14, 0)] },
-  lancer: {
-    name: "Brackets",
-    eyeRelief: AT_ARMS_LENGTH,
-    marks: [bar(-1.2, 1.2, -9, 0), bar(3.4, 5.4, -15, -7), bar(-5.4, -3.4, -15, -7)],
-  },
+  lancer: { name: "Window", eyeRelief: AT_ARMS_LENGTH, marks: [bead(3)] },
   viper: { name: "Crescent", eyeRelief: AT_THE_STOCK, view: { adsZoom: [1.25], adsGunFov: 58 }, marks: [bead(2.1)] },
   hush: { name: "Halo", eyeRelief: AT_THE_STOCK, marks: [bead(1.95)] },
   breach: { name: "Bead on a rib", eyeRelief: 0.753, marks: [bead(2.5)] },

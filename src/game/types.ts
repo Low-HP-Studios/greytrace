@@ -1,4 +1,6 @@
 import type { KillSoundId } from './audio/kill-sounds';
+import type { PadSettings } from './input/pad/pad-settings';
+import type { TouchSettings } from './settings/touch/touch-settings';
 import type { SuitChoice } from './suits/catalog';
 import type { WeaponLoadout } from './weapons/catalog';
 export type PixelRatioScale = 0.5 | 0.75 | 1;
@@ -49,11 +51,12 @@ export type ControlBindings = {
   sprint: string;
   /** Pressed once to walk, again to jog. */
   walkModifier: string;
+  /** Low while it is held ... */
   crouch: string;
+  /** ... and low or up on every press. Both can be used side by side. */
+  crouchToggle: string;
   jump: string;
-  /** Empty hands, on the number after the guns ... */
-  unarmSlot: string;
-  /** ... and on a key of its own. */
+  /** Empty hands. */
   unarm: string;
   reload: string;
   /** A look at the gun in the hands. */
@@ -62,6 +65,8 @@ export type ControlBindings = {
   equipRifle: string;
   equipSniper: string;
   toggleView: string;
+  /** The next zoom of a sight with several: for players with something else on the wheel. */
+  zoom: string;
   peekLeft: string;
   peekRight: string;
 };
@@ -78,17 +83,40 @@ export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
   // No default uses Ctrl or Alt: with W, Ctrl closes the browser tab.
   walkModifier: 'KeyZ',
   crouch: 'KeyC',
+  crouchToggle: '',
   jump: 'Space',
-  unarmSlot: 'Digit3',
-  unarm: 'KeyX',
+  unarm: 'Digit3',
   reload: 'KeyR',
   inspect: 'KeyF',
   reset: 'KeyT',
   equipRifle: 'Digit1',
   equipSniper: 'Digit2',
   toggleView: 'KeyV',
+  zoom: '',
   peekLeft: 'KeyQ',
   peekRight: 'KeyE',
+};
+
+export const DEFAULT_SECOND_KEYS: ControlBindings = {
+  moveForward: '',
+  moveBackward: '',
+  moveLeft: '',
+  moveRight: '',
+  sprint: '',
+  walkModifier: '',
+  crouch: '',
+  crouchToggle: '',
+  jump: '',
+  unarm: 'KeyX',
+  reload: '',
+  inspect: '',
+  reset: '',
+  equipRifle: '',
+  equipSniper: '',
+  toggleView: '',
+  zoom: '',
+  peekLeft: '',
+  peekRight: '',
 };
 
 /** The performance numbers in the top right corner. */
@@ -221,8 +249,6 @@ export const DEFAULT_MOVEMENT_SETTINGS: MovementProfileSettings = {
   crouchSpeedScale: 0.52,
 };
 
-export type CrouchMode = 'hold' | 'toggle';
-export const DEFAULT_CROUCH_MODE: CrouchMode = 'hold';
 
 /**
  * How bodies move: our own motion made by code (src/game/anim), with its peek
@@ -251,14 +277,15 @@ export type GameSettings = {
   showR3fPerf: boolean;
   sensitivity: AimSensitivitySettings;
   keybinds: ControlBindings;
-  crouchMode: CrouchMode;
+  /** A second key for every action (`settings/bindings.ts`). */
+  secondKeys: ControlBindings;
   characterMotion: CharacterMotion;
   /** A thin ring where a bullet went past a target it did not hit. */
   missRing: boolean;
   /** What a kill sounds like (audio/kill-sounds.ts). */
   killSound: KillSoundId;
-  /** Kills in quick succession go up a little. */
-  killRise: boolean;
+  /** A gun in a skin with a kill sound of its own plays that one (weapons/collections/). */
+  skinKillSounds: boolean;
   /** Up and down, in degrees; the settings show it from side to side (settings/view-size.ts). */
   fov: number;
   pictureShape: PictureShape;
@@ -272,6 +299,9 @@ export type GameSettings = {
   suit: SuitChoice;
   fpsCap: FpsCap;
   windowMode: WindowMode;
+  /** For a controller only, and for the fingers only: neither changes anything for the mouse. */
+  pad: PadSettings;
+  touch: TouchSettings;
 };
 
 export type MovementTier = 'walk' | 'jog' | 'run';

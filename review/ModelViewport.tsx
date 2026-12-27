@@ -248,7 +248,7 @@ export function ModelViewport({
   const gunScene = gun.status === "ready" ? gun.scene : null;
   const opticScene = optic.status === "ready" ? optic.scene : null;
   const rig = useMemo(
-    () => (gunScene ? buildGunRig(gunScene, opticScene, weaponId ? IRON_SIGHTS[weaponId].eyeRelief : undefined) : null),
+    () => (gunScene ? buildGunRig(gunScene, opticScene ? [{ scene: opticScene }] : [], { eyeRelief: weaponId ? IRON_SIGHTS[weaponId].eyeRelief : undefined }) : null),
     [gunScene, opticScene, weaponId],
   );
   // Wheel zoom needs a non-passive listener to keep the page from scrolling.

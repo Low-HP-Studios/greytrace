@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import savedFits from "./hitbox-fits.json";
 import { normalizeBoneName } from "./scene/CharacterModel";
 
 /**
@@ -17,6 +18,11 @@ import { normalizeBoneName } from "./scene/CharacterModel";
  * gap in any pose), measured against the drawn mesh with the dev
  * coverage check (`__hitboxDebug.coverage`, scene/hitbox-coverage.ts). The
  * fit is cached per geometry, so clones of one model share it.
+ *
+ * The game's own two bodies wear loose clothes, and what can be hit must not
+ * grow with cloth. Their shapes are therefore measured once on the bodies
+ * under the clothes (`scripts/characters/measure-hitboxes.mjs`) and kept in
+ * `hitbox-fits.json`; any other humanoid is measured as it comes.
  *
  * Each shape rides on one bone. `update()` reads the bones' world matrices
  * (as last rendered, so the hitboxes match what the player saw) and moves the
@@ -83,6 +89,20 @@ export type HitboxHit = {
   distance: number;
   point: THREE.Vector3;
   normal: THREE.Vector3;
+};
+
+/** What one aims at on a body, upright in the world: a box from the chest to the hips, and a round head. */
+export type BodyOutline = {
+  /** Middle of the box, and half its width as seen from the asker's side and half its height. */
+  x: number;
+  y: number;
+  z: number;
+  halfWidth: number;
+  halfHeight: number;
+  headX: number;
+  headY: number;
+  headZ: number;
+  headRadius: number;
 };
 
 export function createHitboxHit(): HitboxHit {
@@ -356,7 +376,28 @@ function principalAxes(xyz: number[]): THREE.Quaternion {
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
 }
 
-function buildFit(meshes: THREE.SkinnedMesh[], skeleton: Skeleton): RigFit | null {
+/** One shape of `hitbox-fits.json`: numbers in the bone's local space. */
+type SavedShape = { part: string; kind: string; boneName: string; radius?: number } & Partial<Record<"a" | "b" | "center" | "rotation" | "half", number[]>>;
+
+/** The shapes measured on this body without its clothes, or null for a body we have none of. */
+function savedShapes(meshes: THREE.SkinnedMesh[]): ShapeFit[] | null {
+  const fits: Record<string, SavedShape[]> = savedFits;
+  const name = Object.keys(fits).find((key) => meshes.some((mesh) => mesh.name.startsWith(key) || mesh.parent?.name.startsWith(key)));
+  if (!name) return null;
+  const vector = (values: number[] = []) => new THREE.Vector3().fromArray(values);
+  return fits[name].map((shape) => (shape.kind === "capsule"
+    ? { part: shape.part as HitboxPart, kind: "capsule", boneName: shape.boneName, a: vector(shape.a), b: vector(shape.b), radius: shape.radius ?? 0 }
+    : {
+      part: shape.part as HitboxPart,
+      kind: shape.kind as "box" | "ellipsoid",
+      boneName: shape.boneName,
+      center: vector(shape.center),
+      rotation: new THREE.Quaternion().fromArray(shape.rotation ?? [0, 0, 0, 1]),
+      half: vector(shape.half),
+    }));
+}
+
+function buildFit(meshes: THREE.SkinnedMesh[], skeleton: Skeleton, saved: ShapeFit[] | null): RigFit | null {
   const { hips, neck, head, spine, limbs } = skeleton;
   // Which bucket (part) each bone's vertices belong to.
   const bucketOfBone = new Map<THREE.Object3D, BucketKey>();
@@ -646,7 +687,28 @@ function buildFit(meshes: THREE.SkinnedMesh[], skeleton: Skeleton): RigFit | nul
   const boundsRadius = box.getSize(new THREE.Vector3()).length() * 0.5;
   const boneParts: Array<[string, HitboxPart]> = [];
   for (const [bone, part] of bucketOfBone) boneParts.push([bone.name, part]);
-  return { shapes, boundsBone: hips.name, boundsCenter, boundsRadius, boneParts };
+  return { shapes: saved ?? shapes, boundsBone: hips.name, boundsCenter, boundsRadius, boneParts };
+}
+
+/** The shapes of `hitbox-fits.json`, measured on a body without its clothes. For the script that writes the file. */
+export function measureHitboxes(root: THREE.Object3D): SavedShape[] {
+  const meshes: THREE.SkinnedMesh[] = [];
+  root.traverse((child) => {
+    if ((child as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(child as THREE.SkinnedMesh);
+  });
+  const skeleton = meshes.length > 0 ? resolveSkeleton(meshes[0].skeleton.bones) : null;
+  const fit = skeleton && buildFit(meshes, skeleton, null);
+  const short = (values: number[]) => values.map((value) => Number(value.toFixed(5)));
+  return (fit?.shapes ?? []).map((shape) => (shape.kind === "capsule"
+    ? { part: shape.part, kind: shape.kind, boneName: shape.boneName, a: short(shape.a.toArray()), b: short(shape.b.toArray()), radius: short([shape.radius])[0] }
+    : {
+      part: shape.part,
+      kind: shape.kind,
+      boneName: shape.boneName,
+      center: short(shape.center.toArray()),
+      rotation: short(shape.rotation.toArray()),
+      half: short(shape.half.toArray()),
+    }));
 }
 
 // ── Runtime ──────────────────────────────────────────────────
@@ -775,6 +837,7 @@ export class HitboxRig {
   readonly worldBoundsCenter = new THREE.Vector3();
   worldBoundsRadius = 0;
   private readonly partByBone = new Map<THREE.Object3D, HitboxPart>();
+  private readonly outlineShapes: readonly HitboxShape[];
 
   private constructor(mesh: THREE.SkinnedMesh, fit: RigFit, bonesByName: Map<string, THREE.Bone>) {
     this.mesh = mesh;
@@ -822,6 +885,7 @@ export class HitboxRig {
         worldToBox: new THREE.Matrix4(),
       });
     }
+    this.outlineShapes = this.shapes.filter(({ part }) => part === "head" || part === "chest" || part === "pelvis");
   }
 
   /**
@@ -841,7 +905,7 @@ export class HitboxRig {
     const key = sameSkeleton[0].geometry;
     let fit = fitCache.get(key);
     if (fit === undefined) {
-      fit = buildFit(sameSkeleton, skeleton);
+      fit = buildFit(sameSkeleton, skeleton, savedShapes(sameSkeleton));
       fitCache.set(key, fit);
     }
     if (!fit) return null;
@@ -896,6 +960,57 @@ export class HitboxRig {
         shape.worldToBox.multiplyMatrices(shape.boneWorld, shape.localMatrix).invert();
       }
     }
+  }
+
+  /**
+   * The outline of the body as last drawn, for the aim assist: reads the bones and
+   * changes nothing. `sideX`, `sideZ`: to the side of who looks, length 1. False
+   * when a part is missing.
+   */
+  getOutline(sideX: number, sideZ: number, out: BodyOutline): boolean {
+    this.updatePre();
+    let heads = 0;
+    let trunk = 0;
+    let low = Infinity;
+    let high = -Infinity;
+    let headLow = Infinity;
+    let headHigh = -Infinity;
+    let headWide = 0;
+    out.x = out.z = out.headX = out.headZ = out.halfWidth = 0;
+    for (const { part, bone, localMatrix, half } of this.outlineShapes) {
+      this.boneToWorld(bone, _m);
+      const e = _m.multiply(localMatrix).elements;
+      if (part === "head") {
+        // The axes of an ellipsoid already have their lengths.
+        const up = Math.hypot(e[1], e[5], e[9]);
+        headLow = Math.min(headLow, e[13] - up);
+        headHigh = Math.max(headHigh, e[13] + up);
+        headWide = Math.max(headWide, Math.hypot(e[0] * sideX + e[2] * sideZ, e[4] * sideX + e[6] * sideZ, e[8] * sideX + e[10] * sideZ));
+        out.headX += e[12];
+        out.headZ += e[14];
+        heads += 1;
+        continue;
+      }
+      const up = Math.abs(e[1]) * half.x + Math.abs(e[5]) * half.y + Math.abs(e[9]) * half.z;
+      low = Math.min(low, e[13] - up);
+      high = Math.max(high, e[13] + up);
+      out.x += e[12];
+      out.z += e[14];
+      trunk += 1;
+      if (part !== "chest") continue;
+      out.halfWidth = Math.abs(e[0] * sideX + e[2] * sideZ) * half.x +
+        Math.abs(e[4] * sideX + e[6] * sideZ) * half.y + Math.abs(e[8] * sideX + e[10] * sideZ) * half.z;
+    }
+    if (heads === 0 || trunk < 2) return false;
+    out.x /= trunk;
+    out.z /= trunk;
+    out.y = (low + high) / 2;
+    out.halfHeight = (high - low) / 2;
+    out.headX /= heads;
+    out.headZ /= heads;
+    out.headY = (headLow + headHigh) / 2;
+    out.headRadius = ((headHigh - headLow) / 2 + headWide) / 2;
+    return true;
   }
 
   /**

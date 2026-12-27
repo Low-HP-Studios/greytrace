@@ -6,9 +6,12 @@
  * - `<gun>.<finish>.webp`: the gun side-on and level, barrel to the right,
  *   without its optic.
  * - `<gun>.<collection>.webp`: the same view of its model in a collection.
- * - `<gun>.irons.webp`: its folding iron sights, which the optic replaces.
+ * - `<gun>.irons.webp`: its iron sights, which an optic replaces.
+ * - `<gun>.mount.webp`: what carries an optic on a gun without a rail for one.
  * - `opt_<optic>.<finish>.webp`: an optic, to be laid on the gun's mount point.
  * - `<gun>.swatches.webp`: a close-up of the receiver in every finish, in one row.
+ *
+ * `__viewGun` draws no picture for the game: the normal gun beside its model in the collection.
  */
 import * as THREE from "three";
 import { loadGlbAsset } from "../../src/game/AssetLoader";
@@ -58,6 +61,8 @@ const isFoldingSight = (object: THREE.Object3D) => {
   }
   return false;
 };
+
+const MOUNT_PART = "part_optic_mount";
 
 const isShown = (mesh: THREE.Mesh) => {
   let visible = mesh.visible;
@@ -156,7 +161,8 @@ class View {
   }
 }
 
-async function drawAll(save: Save): Promise<GunPictures> {
+/** `only`: nothing but the pictures of these guns in the collections; null: everything. */
+async function drawAll(save: Save, only: WeaponId[] | null = null): Promise<GunPictures> {
   const { renderer, sky } = createRenderer();
   const manifest = await fetch("/assets/weapons/weapons.json").then((response) => response.json()) as
     Record<WeaponId, ManifestEntry>;
@@ -188,7 +194,7 @@ async function drawAll(save: Save): Promise<GunPictures> {
   const load = async (gunUrl: string, opticUrl: string | null) => {
     const [gun, optic] = await Promise.all([loadGlbAsset(gunUrl), opticUrl ? loadGlbAsset(opticUrl) : null]);
     if (!gun || (opticUrl && !optic)) throw new Error(`Could not load ${gun ? opticUrl : gunUrl}`);
-    const rig = buildGunRig(gun, optic);
+    const rig = buildGunRig(gun, optic ? [{ scene: optic }] : []);
     const sources: FinishSource[] = [{ scene: gun, data: await loadModelFinishData(gunUrl) }];
     if (optic && opticUrl) sources.push({ scene: optic, data: await loadModelFinishData(opticUrl) });
     return { rig, sources };
@@ -204,11 +210,17 @@ async function drawAll(save: Save): Promise<GunPictures> {
 
   const pictures: GunPictures = { guns: {}, optics: {} } as GunPictures;
 
-  for (const id of WEAPON_IDS) {
+  for (const id of only ?? WEAPON_IDS) {
     const { model, optic } = manifest[id];
     const { rig, sources } = await load(model, null);
+    // Some ride on the slide, which is not in their picture.
+    for (const name of ["part_sight_rear", "part_sight_front"]) {
+      const sight = rig.root.getObjectByName(name);
+      if (sight) rig.root.attach(sight);
+    }
     const scene = lightScene(rig.root, sky);
     const shown = meshesUnder(rig.root).filter(isShown);
+    const carrier = rig.root.getObjectByName(MOUNT_PART);
     const irons = shown.filter(isFoldingSight);
     const rest = shown.filter((mesh) => !irons.includes(mesh));
     const box = boundsOf(shown);
@@ -223,7 +235,24 @@ async function drawAll(save: Save): Promise<GunPictures> {
       mount: mount ? view.pixel(mount) : null,
       optic: optic && opticName(optic),
       irons: irons.length > 0,
+      carrier: carrier !== undefined,
     };
+
+    for (const { id: collection } of COLLECTION_FINISHES) {
+      const look = getGunLook(id, collection);
+      const model = look && await loadGlbAsset(look.model);
+      if (!model) continue;
+      const other = buildGunRig(model);
+      const lit = new GunLookMotion(look, other.root, new THREE.Group());
+      lit.show();
+      const pose = lightScene(other.root, sky);
+      for (const mesh of meshesUnder(other.root).filter(isFoldingSight)) mesh.visible = false;
+      newPaper(view.width, view.height);
+      // As large and in the same place as the normal gun: the sights are laid on both.
+      draw(pose, view);
+      await savePaper(`${id}.${collection}`);
+    }
+    if (only) continue;
 
     const receiver = finish.getReceiverBox();
     const aim = receiver.getCenter(new THREE.Vector3());
@@ -250,20 +279,6 @@ async function drawAll(save: Save): Promise<GunPictures> {
       draw(scene, view);
       await savePaper(`${id}.${name}`);
     }
-    for (const { id: collection } of COLLECTION_FINISHES) {
-      const look = getGunLook(id, collection);
-      const model = look && await loadGlbAsset(look.model);
-      if (!model) continue;
-      const other = buildGunRig(model, null);
-      const lit = new GunLookMotion(look, other.root, new THREE.Group());
-      lit.show();
-      const pose = lightScene(other.root, sky);
-      for (const mesh of meshesUnder(other.root).filter(isFoldingSight)) mesh.visible = false;
-      newPaper(view.width, view.height);
-      // As large and in the same place as the normal gun: the sights are laid on both.
-      draw(pose, view);
-      await savePaper(`${id}.${collection}`);
-    }
     if (irons.length > 0) {
       for (const mesh of irons) mesh.visible = true;
       for (const mesh of rest) mesh.visible = false;
@@ -271,8 +286,16 @@ async function drawAll(save: Save): Promise<GunPictures> {
       draw(scene, view);
       await savePaper(`${id}.irons`);
     }
+    if (carrier) {
+      for (const mesh of [...irons, ...rest]) mesh.visible = false;
+      carrier.visible = true;
+      newPaper(view.width, view.height);
+      draw(scene, view);
+      await savePaper(`${id}.mount`);
+    }
   }
 
+  if (only) return pictures;
   // The optics are drawn on the Arc's mount: that part is the same on every gun.
   const opticUrls = new Set(Object.values(manifest).flatMap(({ optic }) => (optic ? [optic] : [])));
   for (const url of opticUrls) {
@@ -299,10 +322,59 @@ async function drawAll(save: Save): Promise<GunPictures> {
   return pictures;
 }
 
+/** Where the views look from: left of the gun, above it, along the barrel, in lengths of the gun. */
+const VIEWS: readonly (readonly [text: string, from: readonly [number, number, number]])[] = [
+  ["left", [2.6, 0.15, 0]],
+  ["right", [-2.6, 0.15, 0]],
+  ["from the shoulder", [0.75, 0.9, -1.9]],
+  ["left, from the front", [1.5, 0.35, 2]],
+  ["right, from below", [-1.7, -1, 1.2]],
+  ["top", [0.01, 2.6, 0]],
+];
+const VIEW_WIDTH = 1000;
+const VIEW_HEIGHT = 400;
+
+/** One row for each view: the normal gun, then its model in the collection. */
+async function viewGun(id: WeaponId, collection = "strake"): Promise<string> {
+  const { renderer, sky } = createRenderer();
+  renderer.setSize(VIEW_WIDTH, VIEW_HEIGHT, false);
+  renderer.setClearColor(0x59636f, 1);
+  const paper = Object.assign(document.createElement("canvas"), { width: VIEW_WIDTH * 2, height: VIEW_HEIGHT * VIEWS.length });
+  const pen = paper.getContext("2d")!;
+  pen.font = "bold 24px sans-serif";
+  pen.fillStyle = "#ffffff";
+  const urls = [`/assets/weapons/gt_wpn_${id}.glb`, `/assets/weapons/${collection}/gt_wpn_${id}_${collection}.glb`];
+  for (const [column, url] of urls.entries()) {
+    const model = await loadGlbAsset(url);
+    if (!model) throw new Error(`Could not load ${url}`);
+    const { root } = buildGunRig(model);
+    const scene = lightScene(root, sky);
+    scene.environmentIntensity = DAY_ENVIRONMENT.lighting.environmentIntensity;
+    root.parent!.rotation.set(0, 0, 0);
+    // As the player has it: full, and nothing open.
+    root.traverse((object) => { if (object.name === "skin_light_in") object.visible = false; });
+    scene.updateMatrixWorld(true);
+    const box = boundsOf(meshesUnder(root).filter(isShown));
+    const middle = box.getCenter(new THREE.Vector3());
+    const length = box.max.z - box.min.z;
+    const camera = new THREE.PerspectiveCamera(16, VIEW_WIDTH / VIEW_HEIGHT, 0.01, 20);
+    for (const [row, [text, [left, up, along]]] of VIEWS.entries()) {
+      camera.position.set(left, up, along).multiplyScalar(length * 0.62).add(middle);
+      camera.lookAt(middle);
+      renderer.render(scene, camera);
+      pen.drawImage(renderer.domElement, column * VIEW_WIDTH, row * VIEW_HEIGHT);
+      pen.fillText(`${column === 0 ? id : collection}: ${text}`, column * VIEW_WIDTH + 14, row * VIEW_HEIGHT + 32);
+    }
+  }
+  return paper.toDataURL("image/png");
+}
+
 declare global {
   interface Window {
-    __drawGunPictures?: (save: Save) => Promise<GunPictures>;
+    __viewGun?: (id: WeaponId) => Promise<string>;
+    __drawGunPictures?: (save: Save, only?: WeaponId[] | null) => Promise<GunPictures>;
   }
 }
 
 window.__drawGunPictures = drawAll;
+window.__viewGun = viewGun;

@@ -21,6 +21,10 @@ export type LabKeys = {
   aim?: boolean;
   fire?: boolean;
   peek?: boolean;
+  /** A notch of the wheel in this tick, with W on the wheel. */
+  wheel?: boolean;
+  /** The key that switches the crouch. */
+  toggle?: boolean;
   yaw?: number;
   /** Puts the player this far back on an endless lane, with all his speed. */
   shiftZ?: number;
@@ -71,6 +75,10 @@ export class LabPilot {
     input.peek = keys.peek ?? false;
     input.jumpPresses = keys.jump && !this.keys.jump ? 1 : 0;
     input.crouchPresses = keys.crouch && !this.keys.crouch ? 1 : 0;
+    input.togglePresses = keys.toggle && !this.keys.toggle ? 1 : 0;
+    input.toggleKey = keys.toggle ?? false;
+    input.wheelNotches = input.wheelY = keys.wheel ? 1 : 0;
+    input.wheelX = 0;
     input.jumpAt = input.crouchAt = now;
     input.movePresses = 0;
     for (const key of ["w", "a", "s", "d"] as const) if (keys[key] && !this.keys[key]) input.movePresses += 1;

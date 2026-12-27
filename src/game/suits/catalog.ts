@@ -52,7 +52,7 @@ export type Outfit = {
 
 export const OUTFITS: readonly Outfit[] = [
   { id: "none", name: "T-shirt", line: "T-shirt, shorts and bare feet.", files: null, backRoom: 0, coversTo: 0 },
-  { id: "fitted", name: "Fitted suit", cardName: "Fitted", line: "Close cut, with padded knees and light shoes.", files: null, backRoom: 0, coversTo: 0 },
+  { id: "fitted", name: "Fitted suit", cardName: "Fitted", line: "A zipped top and shorts over a close layer, with padded knees and light shoes.", files: null, backRoom: 0, coversTo: 0 },
   {
     id: "watch", name: "Watch",
     line: "Heavy sweater, cuffed pants and a knit cap.", lineBare: "Heavy sweater and cuffed pants.",

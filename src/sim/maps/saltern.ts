@@ -20,7 +20,7 @@ import { createMoveWorld, type MoveWorld, type Rect } from "../movement/world";
  */
 
 /** A server and a player with different numbers do not play together: count it up with every change below. */
-export const SALTERN_VERSION = 1;
+export const SALTERN_VERSION = 2;
 
 export type SalternKind =
   /** Salt stores, 4 m: nobody gets on or over. */
@@ -69,16 +69,19 @@ const block = (kind: SalternKind, minX: number, maxX: number, minZ: number, maxZ
 const mirrorRect = <T extends Rect>(rect: T): T => ({ ...rect, minX: -rect.maxX, maxX: -rect.minX });
 const mirror = (it: SalternBlock): SalternBlock => ({ ...mirrorRect(it), ...(it.shown ? { shown: mirrorRect(it.shown) } : {}) });
 
+const STEPS_UNDER = 0.5;
+
 /**
  * Steps in place of a ramp: solid from every side, and a sprint, a slide and a bot
  * take them like flat ground. Each one reaches in under all higher ones, because a
- * top less than 1.1 m deep cannot be stood on.
+ * top less than 1.1 m deep cannot be stood on. The last ones reach in under what they
+ * lead to for the same reason: without that the player hopped over the top step.
  */
 function stepsUp(minX: number, maxX: number, minZ: number, maxZ: number, top: number, count: number): SalternBlock[] {
   return Array.from({ length: count }, (_, i) => {
     const from = minX + ((maxX - minX) * i) / count;
     const to = minX + ((maxX - minX) * (i + 1)) / count;
-    return { ...block("step", from, maxX, minZ, maxZ, 0, (top * (i + 1)) / count), shown: { minX: from, maxX: to, minZ, maxZ } };
+    return { ...block("step", from, maxX + STEPS_UNDER, minZ, maxZ, 0, (top * (i + 1)) / count), shown: { minX: from, maxX: to, minZ, maxZ } };
   });
 }
 

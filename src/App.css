@@ -228,6 +228,8 @@ code {
   inset: 0;
   z-index: 10050;
   display: flex;
+  flex-direction: column;
+  gap: 22px;
   align-items: center;
   justify-content: center;
   pointer-events: auto;
@@ -243,6 +245,24 @@ code {
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.94);
   text-shadow: 0 2px 20px rgba(0, 0, 0, 0.85);
+}
+
+/* A browser that refuses the mouse leaves no other way out. */
+.click-to-continue-menu {
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 4px;
+  background: rgba(18, 20, 22, 0.85);
+  color: rgba(255, 255, 255, 0.86);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.click-to-continue-menu:hover,
+.click-to-continue-menu:focus-visible {
+  border-color: rgba(255, 255, 255, 0.75);
+  color: #fff;
 }
 
 .ui-overlay {
@@ -1298,11 +1318,23 @@ code {
   background: rgba(255, 255, 255, 0.04);
 }
 
-.keybind-row {
-  cursor: pointer;
+.keybind-heads,
+.keybind-places {
+  display: grid;
+  grid-template-columns: repeat(2, 128px);
+  gap: 8px;
 }
 
-.keybind-conflict {
+.keybind-heads {
+  justify-content: end;
+  padding-right: 17px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 11px;
+  text-align: center;
+}
+
+.keybind-conflict,
+.keybind-note {
   margin-top: 2px;
   color: #ffbe8a;
   font-size: 11px;
@@ -1321,18 +1353,21 @@ code {
 
 .keybind-btn {
   pointer-events: auto;
-  min-width: 132px;
   min-height: 42px;
   text-align: center;
   border-radius: 0;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: transparent;
   color: rgba(255, 255, 255, 0.8);
-  padding: 10px 14px;
+  padding: 10px 6px;
   cursor: pointer;
   font-family: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, monospace;
   font-size: 12px;
   transition: all 0.15s ease;
+}
+
+.keybind-btn.is-empty {
+  color: rgba(255, 255, 255, 0.4);
 }
 
 .keybind-btn:hover {
@@ -1386,9 +1421,9 @@ code {
     justify-content: flex-start;
   }
 
-  .keybind-btn {
-    width: 100%;
-    min-width: 0;
+  .keybind-heads,
+  .keybind-places {
+    grid-template-columns: 1fr 1fr;
   }
 }
 

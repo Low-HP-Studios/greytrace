@@ -58,7 +58,7 @@
   place-items: center;
   min-width: calc(1.25 * var(--gt-u));
   height: calc(1.25 * var(--gt-u));
-  max-width: calc(3.4 * var(--gt-u));
+  max-width: calc(5.1 * var(--gt-u));
   padding: 0 0.25em;
   overflow: hidden;
   background: var(--gt-chalk);

@@ -16,7 +16,8 @@ type GunCellProps = {
   gun: WeaponId;
   finish: FinishId;
   sight: SightId;
-  keyName: string;
+  /** null: no keys are shown, he has a controller. */
+  keyName: string | null;
   /** "Slot 1", "Slot 2" or "In hand"; empty for a gun he does not carry. */
   tag: string;
   inHand: boolean;
@@ -42,7 +43,7 @@ const GunCell = memo(function GunCell({
       type="button"
       data-gun={gun}
       className={`gt-rack-gun${looked ? " is-looked" : ""}${inHand ? " is-in-hand" : ""}`}
-      aria-label={`${name}, ${describeGun(gun)}${tag ? `, ${tag}` : ""}, key ${keyName}`}
+      aria-label={`${name}, ${describeGun(gun)}${tag ? `, ${tag}` : ""}${keyName === null ? "" : `, key ${keyName}`}`}
       // The enter comes too when the rack opens under a resting mouse: only a
       // move takes the look (rack-look.ts).
       onPointerEnter={() => stepLook({ type: "mouseEnter" })}
@@ -56,7 +57,7 @@ const GunCell = memo(function GunCell({
       }}
     >
       <StillGun id={gun} finish={finish} sight={sight} className="gt-rack-picture" />
-      <kbd>{keyName}</kbd>
+      {keyName === null ? null : <kbd>{keyName}</kbd>}
       <span className="gt-rack-name">{name}</span>
       {tag ? <span className="gt-rack-tag">{tag}</span> : null}
     </button>
@@ -68,7 +69,7 @@ type RackWallProps = {
   /** The gun in the hands, or on its way there. */
   hand: WeaponId | null;
   look: WeaponId | null;
-  keyNames: (code: string) => string;
+  keyNames: ((code: string) => string) | null;
   stepLook: (event: RackLookEvent) => void;
   onPick: (gun: WeaponId) => void;
 };
@@ -96,7 +97,7 @@ export const RackWall = memo(function RackWall({
                 gun={gun}
                 finish={getLoadoutFinish(loadout, gun)}
                 sight={getLoadoutSight(loadout, gun)}
-                keyName={keyNames(code)}
+                keyName={keyNames && keyNames(code)}
                 tag={hand === gun ? "In hand" : loadout[id] === gun ? `Slot ${bay + 1}` : ""}
                 inHand={hand === gun}
                 looked={look === gun}
