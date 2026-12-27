@@ -70,6 +70,7 @@ import {
 } from "./CharacterModel";
 import { ShotEffects } from "./ShotEffects";
 import { useCharacterReadiness, useSkeletonRelease } from "./use-character-readiness";
+import { holdPlay } from "./play-readiness";
 import { usePlayPreparation } from "./use-play-preparation";
 import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
@@ -163,6 +164,7 @@ import { PEEK_MAX_PULL, shoulderOutOfView, tipShoulderToReach, turnShouldersInPe
 import { PlayerMotion } from "./runtime/player-motion";
 import { type KeptPlay, useKeptRef } from "./runtime/kept-play";
 import { requestStillStep, settleStanding, stillStep, usePlayerFrame } from "./runtime/range-frame";
+import { isPhone } from "../phone/phone-profile";
 import { acceptsGameInput, getSession } from "../session";
 import { registerShadowCaster } from "./runtime/shadow-casters";
 import {
@@ -258,6 +260,8 @@ type GameplayRuntimeProps = {
   kept: KeptPlay;
   /** The range stands still (session.ts). */
   frozen: boolean;
+  /** The loading screen is gone. */
+  booted: boolean;
   practiceMap: PracticeMapDefinition;
   audioVolumes: AudioVolumeSettings;
   presentation: ScenePresentation;
@@ -423,6 +427,7 @@ export const GameplayRuntime = forwardRef<
 >(function GameplayRuntime({
   kept,
   frozen,
+  booted,
   practiceMap,
   audioVolumes,
   presentation,
@@ -1013,14 +1018,21 @@ export const GameplayRuntime = forwardRef<
     };
   }, [kept]);
 
-  // Each gun's own sounds: load the loadout's two sets in the background.
+  // Each gun's own sounds: load the loadout's two sets in the background. On a phone the menu comes before
+  // them, 2 seconds earlier for it, and play waits instead.
+  const soundsLoad = booted || !isPhone;
   const primaryLook = getGunLook(loadout.primary, getLoadoutFinish(loadout, loadout.primary));
   const sidearmLook = getGunLook(loadout.sidearm, getLoadoutFinish(loadout, loadout.sidearm));
   const primarySounds = primaryLook?.sounds ?? null;
   const sidearmSounds = sidearmLook?.sounds ?? null;
   useEffect(() => {
-    audioRef.current.preloadGunSounds([loadout.primary, loadout.sidearm], [primarySounds, sidearmSounds]);
-  }, [loadout.primary, loadout.sidearm, primarySounds, sidearmSounds]);
+    if (!soundsLoad) return;
+    const loaded = audioRef.current.preloadGunSounds([loadout.primary, loadout.sidearm], [primarySounds, sidearmSounds]);
+    if (!isPhone) return;
+    const letGo = holdPlay();
+    void loaded.finally(letGo);
+    return letGo;
+  }, [loadout.primary, loadout.sidearm, primarySounds, sidearmSounds, soundsLoad]);
   const primaryKill = primaryLook?.killSound ?? null;
   const sidearmKill = sidearmLook?.killSound ?? null;
   useEffect(() => {

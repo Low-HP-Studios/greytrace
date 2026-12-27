@@ -476,6 +476,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
         ref={runtimeRef}
         kept={kept}
         frozen={frozen}
+        booted={deferredAssetsEnabled}
         practiceMap={practiceMap}
         audioVolumes={audioVolumes}
         presentation={presentation}
