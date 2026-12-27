@@ -313,4 +313,35 @@
   .app-shell[data-device='touch'] .run-count p {
     font-size: 13px;
   }
+
+  /* The card stands whole above the bar at the phone's lower edge. */
+  .app-shell[data-device='touch'] .run-result {
+    top: calc((100% - env(safe-area-inset-bottom, 0px)) / 2);
+    transform: translate(-50%, -50%);
+  }
+
+  .app-shell[data-device='touch'] .run-result header {
+    padding-top: 0.8em;
+  }
+
+  .app-shell[data-device='touch'] .run-result-score {
+    padding-bottom: 0.9em;
+  }
+
+  .app-shell[data-device='touch'] .run-result-score > b {
+    font-size: 5.4em;
+  }
+
+  .app-shell[data-device='touch'] .run-next {
+    min-height: 0;
+    padding-block: 0.8em;
+  }
+
+  .app-shell[data-device='touch'] .run-next .gt-bars {
+    height: 2em;
+  }
+
+  .app-shell[data-device='touch'] .run-buttons button {
+    min-height: 44px;
+  }
 }

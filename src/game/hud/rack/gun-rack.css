@@ -675,6 +675,21 @@
     width: calc(100vw - 2 * max(var(--edge), env(safe-area-inset-left, 0px)) - 33.6 * var(--u));
   }
 
+  /* The cells are narrow here: the longest names, Kestrel and Hornet, set the size. */
+  .app-shell[data-device='touch'] .gt-rack-name {
+    font-size: calc(1.7 * var(--u));
+  }
+
+  .app-shell[data-device='touch'] .is-sidearm .gt-rack-name {
+    font-size: min(2 * var(--u), 26cqw);
+  }
+
+  .app-shell[data-device='touch'] .gt-rack-tag {
+    padding-inline: 4px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
   .app-shell[data-device='touch'] .gt-rack-wall header {
     position: sticky;
     top: 0;
