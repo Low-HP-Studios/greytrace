@@ -18,7 +18,8 @@ const DEG = 180 / Math.PI;
 
 for (const { name, run } of LIVE_SWEEPS) {
   test(name, () => {
-    const { pass, lines } = run(0.08);
+    // The wheel is on top of the same keys: fewer of them do.
+    const { pass, lines } = run(name.includes("wheel") ? 0.03 : 0.08);
     assert.ok(pass, lines.join("\n"));
   });
 }

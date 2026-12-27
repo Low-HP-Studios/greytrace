@@ -8,24 +8,54 @@ import { stepWall } from "./wall";
 
 const intent: Intent = {
   mx: 0, my: 0, wx: 0, wz: 0, any: false, forward: false, run: false, crouchPressed: false,
+  crouchKey: false, notches: 0,
 };
 
-/** Presses with their real time, and what crouch on hold or toggle makes of them. */
+/**
+ * Presses with their real time, and what the crouch keys make of them. The key to hold and
+ * the one that switches work side by side: the switch keeps him down, and the hold key takes
+ * over from it, so letting that go always stands him up. Switched while held, he stays down.
+ */
 function readPresses(state: MoveState, input: MoveInput): boolean {
   const jumped = input.jumpPresses > 0;
   if (jumped) state.jumpAt = Math.min(state.t, input.jumpAt);
-  if (input.crouchPresses > 0) state.crouchAt = Math.min(state.t, input.crouchAt);
-  if (!input.crouchToggle) state.wantCrouch = input.crouch;
-  else if (input.crouchPresses % 2 === 1) state.wantCrouch = !state.wantCrouch;
-  intent.crouchPressed = input.crouchPresses > 0 && (state.wantCrouch || !input.crouchToggle);
+  if (input.crouchPresses + input.togglePresses > 0) state.crouchAt = Math.min(state.t, input.crouchAt);
+  if (input.crouchToggle) {
+    state.staysLow = false;
+    if ((input.crouchPresses + input.togglePresses) % 2 === 1) state.wantCrouch = !state.wantCrouch;
+  } else {
+    if (input.crouchPresses > 0) state.staysLow = false;
+    if (input.togglePresses % 2 === 1) state.staysLow = !state.staysLow;
+    state.wantCrouch = input.crouch || state.staysLow;
+  }
+  intent.crouchPressed = (input.crouchPresses > 0 && (state.wantCrouch || !input.crouchToggle)) ||
+    (input.togglePresses > 0 && state.wantCrouch);
+  intent.crouchKey = input.crouch || input.toggleKey;
   // A press always lives for the tick it arrives in, however late.
   return jumped || within(state, state.jumpAt, MOVE.bufferS);
 }
 
+/** A notch of the wheel counts as its direction key for a moment. While that key is held it is nothing new. */
+function readWheel(state: MoveState, input: MoveInput) {
+  const { wheelX, wheelY } = input;
+  const isHeld = (wheelX !== 0 && Math.sign(input.moveX) === wheelX) || (wheelY !== 0 && Math.sign(input.moveY) === wheelY);
+  intent.notches = isHeld ? 0 : input.wheelNotches;
+  if (intent.notches === 0) return;
+  state.wheelUntil = state.t + MOVE.wheelHoldS;
+  state.wheelX = wheelX;
+  state.wheelY = wheelY;
+}
+
 function readKeys(state: MoveState, input: MoveInput) {
-  const size = Math.max(1, length(input.moveX, input.moveY));
-  const mx = input.moveX / size;
-  const my = input.moveY / size;
+  readWheel(state, input);
+  let { moveX, moveY } = input;
+  if (state.t <= state.wheelUntil + SAME) {
+    moveX = clamp(moveX + state.wheelX, -1, 1);
+    moveY = clamp(moveY + state.wheelY, -1, 1);
+  }
+  const size = Math.max(1, length(moveX, moveY));
+  const mx = moveX / size;
+  const my = moveY / size;
   const sin = Math.sin(input.yaw);
   const cos = Math.cos(input.yaw);
   let wx = mx * cos - my * sin;
@@ -81,7 +111,7 @@ function wantedSpeed(state: MoveState, input: MoveInput): number {
   if (state.crouched) {
     speed = MOVE.crouch * input.crouchScale;
   } else {
-    speed = state.walking ? MOVE.walk * input.walkScale : state.jogV;
+    speed = state.walking ? MOVE.walk * input.walkScale : intent.run ? state.jogV : state.jogV * input.push;
     if (intent.run) speed += (state.sprintV - state.jogV) * (1 - (1 - state.run) ** 2);
     if (input.aim) speed = Math.min(speed, state.jogV * input.aimShare);
   }
@@ -127,16 +157,32 @@ function stepOnFoot(state: MoveState, input: MoveInput, dt: number) {
   state.vz *= lerp(1, whole / has, keep);
 }
 
-/** A fresh direction key soon after leaving the ground: the speed he has turns toward it, and never grows. */
+/** What is left of a turn so long after leaving the ground: all of it until `fullS`, nothing from `endS` on. */
+const leftOfTurn = (state: MoveState, fullS: number, endS: number) =>
+  1 - clamp((since(state, state.airSince) - fullS) / Math.max(1e-6, endS - fullS), 0, 1);
+
+/** A fresh direction key soon after leaving the ground, or notches of the wheel: the speed he has turns toward it. */
 function turnInAir(state: MoveState, input: MoveInput) {
-  if (input.movePresses === 0 || !intent.any || MOVE.airTurn <= 0) return;
-  const fading = (since(state, state.airSince) - MOVE.airTurnFullS) / Math.max(1e-6, MOVE.airTurnS - MOVE.airTurnFullS);
-  const strength = MOVE.airTurn * (1 - clamp(fading, 0, 1));
-  const speed = speedOf(state);
+  if (!intent.any) return;
+  if (input.movePresses > 0) {
+    turnToward(state, MOVE.airTurn * leftOfTurn(state, MOVE.airTurnFullS, MOVE.airTurnS), state.vx, state.vz);
+  }
+  for (let i = 0; i < intent.notches; i += 1) {
+    const strength = MOVE.wheelTurn * MOVE.wheelTurnNext ** state.wheelTurns *
+      leftOfTurn(state, MOVE.wheelTurnFullS, MOVE.wheelTurnS);
+    // The next one comes before the last is through: it goes on from where that one ends.
+    const turns = state.t <= state.turnUntil + SAME;
+    if (turnToward(state, strength, turns ? state.turnVx : state.vx, turns ? state.turnVz : state.vz)) state.wheelTurns += 1;
+  }
+}
+
+/** Turns the speed (vx, vz) by a share of the way round toward the keys. It never grows. */
+function turnToward(state: MoveState, strength: number, vx: number, vz: number): boolean {
+  const speed = length(vx, vz);
   const wish = length(intent.wx, intent.wz);
-  if (strength <= 0 || speed < 1 || wish < 0.5) return;
-  const fromX = state.vx / speed;
-  const fromZ = state.vz / speed;
+  if (strength <= 0 || speed < 1 || wish < 0.5) return false;
+  const fromX = vx / speed;
+  const fromZ = vz / speed;
   const cos = (fromX * intent.wx + fromZ * intent.wz) / wish;
   const x = lerp(fromX, intent.wx / wish, strength);
   const z = lerp(fromZ, intent.wz / wish, strength);
@@ -161,6 +207,7 @@ function turnInAir(state: MoveState, input: MoveInput) {
   event.turned = next > 0
     ? (Math.acos(clamp((fromX * state.turnVx + fromZ * state.turnVz) / next, -1, 1)) * 180) / Math.PI
     : 0;
+  return true;
 }
 
 function steerInAir(state: MoveState, input: MoveInput, dt: number) {
@@ -208,7 +255,7 @@ export function stepMovement(world: MoveWorld, state: MoveState, input: MoveInpu
   stepCrouch(world, state, intent);
   if (buffered && stepJump(world, state)) clearToggle(state, input);
   stepWall(world, state, input, intent, buffered && state.jumpAt !== NEVER);
-  tryOver(world, state, input, intent, dt);
+  tryOver(world, state, intent, dt);
 
   const oldX = state.x;
   const oldZ = state.z;
@@ -233,5 +280,4 @@ export function stepMovement(world: MoveWorld, state: MoveState, input: MoveInpu
     if (state.mode === "ground" || state.mode === "slide") followGround(world, state, input, oldX, oldZ, dt);
     else flyOn(world, state, input, oldX, oldZ, dt);
   }
-  state.soft *= Math.max(0, 1 - MOVE.softStep * dt);
 }

@@ -10,7 +10,7 @@ ZONES = ("main", "panel", "trim", "accent", "sole", "tone", "rib", "inside")
 ZONE = {name: number for number, name in enumerate(ZONES)}
 
 # Blender file and mesh of each body.
-BODIES = {"m": ("gt_m_body.blend", "gt_m_body"), "f": ("gt_f_body_swat.blend", "gt_f_body")}
+BODIES = {"m": ("gt_m_body_form.blend", "gt_m_body"), "f": ("gt_f_body_swat_form.blend", "gt_f_body")}
 
 # First person keeps its outline only if the sleeve ends this far above the elbow (metres on the arm).
 SLEEVE_END = {"watch": 0.028, "marshal": 0.030, "marram": 0.030, "squall": 0.030}
@@ -108,6 +108,15 @@ OUTFITS = {
         # the crown stands out behind; seam: half of the gap in front, in turns; brim: metres.
         "hood": {"brow": 0.058, "open": 0.158, "chin": 0.105, "point": 0.026, "seam": 0.045, "brim": 0.026},
     },
+}
+
+# Her own cut of the same tops, put over the numbers above on the female body: closer, and taken in at the waist.
+# With the men's numbers a top hung from the chest like a tent, and she read as a boy in his father's jacket.
+CUT_FOR_HER = {
+    "watch": {"pad": 0.012, "blouse": 0.007, "blouse_back": 0.002, "drape": 0.0},
+    "marshal": {"pad": 0.011, "blouse": 0.003, "blouse_back": 0.001, "drape": 0.0},
+    "marram": {"pad": 0.012, "flare": 0.002, "drape": 0.08},
+    "squall": {"pad": 0.014, "flare": 0.003, "drape": 0.10},
 }
 
 # Creases as they are pulled in cloth, the same on both sides:

@@ -142,6 +142,8 @@ function waitForUnlock(): Promise<void> {
  * inside Chrome's delay after an Escape exit is retried once when it ends.
  */
 export function requestPointerCapture(element: HTMLElement): Promise<boolean> {
+  // Phones have no such thing.
+  if (typeof element.requestPointerLock !== "function") return Promise.resolve(false);
   captureWanted = true;
   lockEscapeKey();
   let attempt: Promise<boolean>;

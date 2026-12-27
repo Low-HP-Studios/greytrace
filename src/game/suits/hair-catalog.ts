@@ -8,7 +8,7 @@
  * or blue; tests/suits.test.mjs checks it.
  */
 
-export type HairId = "none" | "buzz" | "crop" | "swept" | "curls" | "bob" | "knot";
+export type HairId = "none" | "buzz" | "crop" | "swept" | "curls" | "bob" | "layers" | "knot";
 export type HairColorId = "black" | "brown" | "chestnut" | "copper" | "blond" | "silver" | "teal" | "lime";
 
 export type HairStyle = {
@@ -30,6 +30,7 @@ export const HAIR_STYLES: readonly HairStyle[] = [
   { id: "swept", name: "Swept", file: "swept", fade: [12, -26] },
   { id: "curls", name: "Curls", file: "curls", fade: [-26, -44] },
   { id: "bob", name: "Bob", file: "bob", fade: WHOLE },
+  { id: "layers", name: "Layers", file: "layers", fade: WHOLE },
   { id: "knot", name: "Knot", file: "knot", fade: WHOLE },
 ];
 
@@ -69,6 +70,9 @@ export const HAIR_HEADS: Record<"m" | "f", HairHead> = {
   m: { middle: [0, 1.695, -0.02013], line: [34, 35, 35.5, 32, 5, -12, -6, 4, 6, 0, -20, -36, -42] },
   f: { middle: [0, 1.5813, -0.02608], line: [44, 43.5, 39, 27, 4, -10, -5, 4, 6, 0, -20, -37, -44] },
 };
+
+/** The hair a new player gets with each body, until he picks some himself. */
+export const FIRST_HAIR: Readonly<Record<"m" | "f", HairId>> = { m: "crop", f: "layers" };
 
 export function getHairStyle(id: HairId): HairStyle {
   return HAIR_STYLES.find((style) => style.id === id) ?? HAIR_STYLES[0];

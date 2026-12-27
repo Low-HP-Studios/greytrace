@@ -1,16 +1,35 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { type PadHint, PadHints, PadPicturePrint } from "../hud/PadPrint";
+import { padFocus } from "../input/focus/focus-move";
+import { useFocusLayer } from "../input/focus/use-focus-layer";
+import { hands, useDevice } from "../input/hands";
 import { FullscreenButton } from "../menu/FullscreenButton";
 import { menuTitle } from "../settings-labels";
 import { findKeyConflicts } from "./key-conflicts";
-import { MENU_TABS, type BindingKey } from "./settings-constants";
+import { type BindingCapture, bindKey, getActionKeys, type KeyMove, MOUSE_KEYS, WHEEL_DOWN, WHEEL_UP } from "./bindings";
+import { MENU_TABS } from "./settings-constants";
 import { AudioTab } from "./tabs/AudioTab";
+import { ControllerTab } from "./tabs/ControllerTab";
 import { ControlsTab } from "./tabs/ControlsTab";
 import { CrosshairTab } from "./tabs/CrosshairTab";
 import { GraphicsTab } from "./tabs/GraphicsTab";
 import { ImportsTab } from "./tabs/ImportsTab";
 import { SensitivityTab } from "./tabs/SensitivityTab";
+import { TouchTab } from "./tabs/TouchTab";
 import type { PersistedSettingsState } from "./use-persisted-settings";
 import type { SettingsModalState } from "./use-settings-modal-state";
+
+/** One turn of the wheel is several notches: the rest of it must not scroll the list away. */
+function swallowRestOfWheel() {
+  const stop = new AbortController();
+  let timer = window.setTimeout(() => stop.abort(), 250);
+  window.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => stop.abort(), 250);
+  }, { capture: true, passive: false, signal: stop.signal });
+}
 
 type SettingsModalProps = {
   state: SettingsModalState;
@@ -26,6 +45,17 @@ type SettingsModalProps = {
   run: { onRestart: () => void; onEnd: () => void } | null;
   onClose: () => void;
 };
+
+const getHints = (isPauseMenu: boolean, capturing: boolean): PadHint[] =>
+  capturing
+    ? [{ pictures: ["east"], text: "Cancel" }]
+    : [
+      { pictures: ["south"], text: "Select" },
+      { pictures: ["dpad"], text: "Move, change" },
+      { pictures: ["l1", "r1"], text: "Pages" },
+      { pictures: ["rightStick"], text: "Scroll" },
+      { pictures: ["east"], text: isPauseMenu ? "Resume" : "Close" },
+    ];
 
 /**
  * The settings window and the pause menu. Mounted only while open, so a key
@@ -64,7 +94,10 @@ export function SettingsModal({
     handleCopySettingsProfile,
     importSettingsProfile,
   } = saved;
-  const [bindingCapture, setBindingCapture] = useState<BindingKey | null>(null);
+  const { keybinds, secondKeys } = settings;
+  const [bindingCapture, setBindingCapture] = useState<BindingCapture | null>(null);
+  /** What a key that was in use has done to the action it came from. */
+  const [keyMove, setKeyMove] = useState<KeyMove | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLElement | null>(null);
   const wasResumingRef = useRef(false);
@@ -72,6 +105,8 @@ export function SettingsModal({
   useEffect(() => {
     const focusModal = () => {
       window.focus();
+      // The controller stands on a control already.
+      if (hands.device === "pad") return;
       modalRef.current?.focus({ preventScroll: true });
     };
 
@@ -109,31 +144,73 @@ export function SettingsModal({
       return;
     }
 
-    const onCaptureKey = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation?.();
-
-      if (event.code === "Escape") {
-        setBindingCapture(null);
-        return;
-      }
-
-      setSettings((prev) => ({
-        ...prev,
-        keybinds: {
-          ...prev.keybinds,
-          [bindingCapture]: event.code,
-        },
-      }));
+    const take = (code: string) => {
+      const { keys, moved } = bindKey({ keybinds, secondKeys }, bindingCapture, code);
+      setSettings((prev) => ({ ...prev, ...keys }));
+      setKeyMove(moved);
       setBindingCapture(null);
     };
+    const stop = (event: Event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    const listening = new AbortController();
+    const options = { capture: true, passive: false, signal: listening.signal } as const;
+    window.addEventListener("keydown", (event) => {
+      stop(event);
+      // Enter still held from opening this place, and keys without a name.
+      if (event.repeat || event.code === "") return;
+      if (event.code === "Escape") setBindingCapture(null);
+      else take(event.code === "Delete" ? "" : event.code);
+    }, options);
+    window.addEventListener("mousedown", (event) => {
+      if (!(event.button in MOUSE_KEYS)) return;
+      stop(event);
+      // Its way up would take the browser back a page.
+      window.addEventListener("mouseup", stop, { capture: true, once: true });
+      take(MOUSE_KEYS[event.button]);
+    }, options);
+    window.addEventListener("wheel", (event) => {
+      stop(event);
+      const turn = event.deltaY || event.deltaX;
+      if (turn === 0) return;
+      swallowRestOfWheel();
+      take(turn < 0 ? WHEEL_UP : WHEEL_DOWN);
+    }, options);
+    return () => listening.abort();
+  }, [bindingCapture, keybinds, secondKeys, setSettings]);
 
-    window.addEventListener("keydown", onCaptureKey, true);
-    return () => window.removeEventListener("keydown", onCaptureKey, true);
-  }, [bindingCapture, setSettings]);
+  const clearKey = (place: BindingCapture) => {
+    setSettings((prev) => ({ ...prev, ...bindKey(prev, place, "").keys }));
+    setKeyMove(null);
+    setBindingCapture(null);
+  };
 
-  const keyConflicts = useMemo(() => findKeyConflicts(settings.keybinds), [settings.keybinds]);
+  const byPad = useDevice() === "pad";
+  const leave = isPauseMenu ? onResume : onClose;
+  const stepTab = (by: number) => {
+    const index = MENU_TABS.findIndex((tab) => tab.id === menuTab);
+    flushSync(() => setMenuTab(MENU_TABS[(index + by + MENU_TABS.length) % MENU_TABS.length].id));
+    padFocus.goTo(".gt-settings-content");
+  };
+  useFocusLayer({
+    id: "settings",
+    level: 3,
+    root: () => modalRef.current,
+    start: isPauseMenu ? ".gt-play--compact" : ".gt-settings-content",
+    scroll: ".gt-settings-content",
+    buttons: { east: leave, menu: leave, l1: () => stepTab(-1), r1: () => stepTab(1) },
+  }, true);
+  // A row waits for a key of the keyboard: a controller can only give up.
+  useFocusLayer({
+    id: "key-capture",
+    level: 4,
+    root: () => null,
+    start: "",
+    buttons: { east: () => setBindingCapture(null) },
+  }, bindingCapture !== null);
+
+  const keyConflicts = useMemo(() => findKeyConflicts(getActionKeys({ keybinds, secondKeys })), [keybinds, secondKeys]);
 
   // Every tab opens at its top, not where the one before was left.
   useLayoutEffect(() => {
@@ -211,7 +288,7 @@ export function SettingsModal({
             >
               <span className="gt-play-label">Resume</span>
               <span className="gt-play-detail">
-                {resuming ? "One moment" : resumeKey}
+                {resuming ? "One moment" : byPad ? <PadPicturePrint picture="menu" /> : resumeKey}
               </span>
             </button>
           ) : null}
@@ -307,7 +384,9 @@ export function SettingsModal({
                 ? onResume
                 : onClose}
             >
-              <span className="gt-key">{isPauseMenu ? resumeKey : "Esc"}</span>
+              {byPad
+                ? <PadPicturePrint picture="east" />
+                : <span className="gt-key">{isPauseMenu ? resumeKey : "Esc"}</span>}
               <span>{isPauseMenu ? "Resume" : "Close"}</span>
             </button>
           </header>
@@ -358,6 +437,8 @@ export function SettingsModal({
                   keyConflicts={keyConflicts}
                   bindingCapture={bindingCapture}
                   setBindingCapture={setBindingCapture}
+                  keyMove={keyMove}
+                  onClearKey={clearKey}
                 />
               )
               : null}
@@ -383,7 +464,11 @@ export function SettingsModal({
                 />
               )
               : null}
+
+            {menuTab === "controller" ? <ControllerTab settings={settings} setSettings={setSettings} /> : null}
+            {menuTab === "touch" ? <TouchTab settings={settings} setSettings={setSettings} /> : null}
           </section>
+          <PadHints hints={getHints(isPauseMenu, bindingCapture !== null)} />
         </div>
       </div>
     </div>

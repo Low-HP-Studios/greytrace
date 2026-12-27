@@ -1,4 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { PadHints } from "../../hud/PadPrint";
+import { padModel } from "../../input/focus/pad-model";
+import { useDevice } from "../../input/hands";
 import type { Inspector } from "./inspector";
 import type { Room } from "./live-view";
 import type { StageStatus } from "./stage-status";
@@ -55,6 +58,18 @@ export function InspectorStage({ inspector, status, label, views, getRoom, fallb
     };
   }, [inspector]);
 
+  // The right stick turns what stands here.
+  const front = views[0].id;
+  useEffect(() => {
+    if (!inspector) return;
+    const model = { view: inspector.view, front: () => inspector.view.look(front) };
+    padModel.current = model;
+    return () => {
+      if (padModel.current === model) padModel.current = null;
+    };
+  }, [front, inspector]);
+
+  const byPad = useDevice() === "pad";
   const hidden = status !== "shown";
   return (
     <section className={`gt-inspect${close && !hidden ? " is-close" : ""}`} aria-label={label}>
@@ -98,7 +113,17 @@ export function InspectorStage({ inspector, status, label, views, getRoom, fallb
             {extra}
           </div>
         )}
-        <p>{inspector === null ? "The 3D view could not start." : "Drag to turn, scroll to zoom"}</p>
+        {inspector !== null && byPad
+          ? (
+            <PadHints
+              hints={[
+                { pictures: ["rightStick"], text: "Turn" },
+                { pictures: ["l2", "r2"], text: "Zoom" },
+                { pictures: ["r3"], text: views[0].name },
+              ]}
+            />
+          )
+          : <p>{inspector === null ? "The 3D view could not start." : "Drag to turn, scroll to zoom"}</p>}
       </div>
     </section>
   );

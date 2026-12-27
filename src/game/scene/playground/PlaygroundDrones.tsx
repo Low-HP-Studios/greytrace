@@ -40,6 +40,8 @@ const ROTOR_Y1 = 0.14;
 const ROTOR_AT = [[0.46, 0.46], [-0.46, 0.46], [0.46, -0.46], [-0.46, -0.46]] as const;
 /** Broad phase: a sphere round every hit shape. */
 const BOUND_RADIUS = 0.98;
+/** What one sees of it from the side, a little tilted, at scale 1. */
+const HALF_SIZE = { width: 0.71, height: 0.34 };
 /**
  * Drones are seen against a bright sky, mostly from below: a deep saturated
  * hull and dark arms and rotors keep the outline clear against both blue and
@@ -285,6 +287,7 @@ function createDroneHandle(drone: Omit<DroneRuntime, "handle">): TargetVisualHan
     raycast,
     moved: new THREE.Vector3(),
     middle: drone.shown,
+    halfSize: { width: HALF_SIZE.width * drone.scale, height: HALF_SIZE.height * drone.scale },
   };
 }
 

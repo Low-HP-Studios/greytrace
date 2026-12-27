@@ -1,4 +1,5 @@
 import { type CSSProperties, type FocusEvent, useEffect, useRef } from "react";
+import { hands } from "../input/hands";
 import type { SuitChoice } from "../suits/catalog";
 import { HAIR_COLORS, HAIR_STYLES, type HairColor, type HairStyle } from "../suits/hair-catalog";
 import { Tiles } from "./Choices";
@@ -27,21 +28,36 @@ export function HairRows({ suit, hiddenBy, getStyle, onLook, onPick, onHair }: {
 }) {
   const on = useRef({ mouse: false, keys: false });
   const timer = useRef(0);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const rows = useRef<HTMLDivElement>(null);
   const change = (part: Partial<{ mouse: boolean; keys: boolean }>) => {
     Object.assign(on.current, part);
     window.clearTimeout(timer.current);
     if (on.current.mouse || on.current.keys) timer.current = window.setTimeout(() => onHair(true), DWELL_MS);
     else onHair(false);
   };
+  const latest = useRef(change);
+  useEffect(() => {
+    latest.current = change;
+  });
+  useEffect(() => {
+    // Whoever takes the mouse leaves the focus of the controller behind. A key says so by itself.
+    const stop = hands.onDevice(() =>
+      latest.current({ keys: hands.device === "pad" && rows.current !== null && rows.current.contains(document.activeElement) }));
+    return () => {
+      stop();
+      window.clearTimeout(timer.current);
+    };
+  }, []);
   const bald = suit.hair === "none";
   return (
     <div
+      ref={rows}
       className="gt-hair-rows"
       onPointerEnter={() => change({ mouse: true })}
       onPointerLeave={() => change({ mouse: false })}
       // Not after a click, which leaves the focus here when the mouse has gone.
-      onFocus={(event: FocusEvent<HTMLElement>) => event.target.matches(":focus-visible") && change({ keys: true })}
+      onFocus={(event: FocusEvent<HTMLElement>) =>
+        (hands.device === "pad" || event.target.matches(":focus-visible")) && change({ keys: true })}
       onKeyDown={() => change({ keys: true })}
       onBlur={(event) => event.currentTarget.contains(event.relatedTarget) || change({ keys: false })}
     >

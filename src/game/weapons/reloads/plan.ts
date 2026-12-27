@@ -163,6 +163,8 @@ export type CueKey = {
   /** Loudness and speed against the gun's own sound: 1 is as it is. */
   gain: number;
   rate: number;
+  /** Real milliseconds from here to the touch: a sound whose hit comes late starts early (`touch.ts`). For the vibration. */
+  leadMs: number;
 };
 
 export type Plan = {
@@ -278,8 +280,8 @@ export class PlanBuilder {
     return this;
   }
 
-  cue(t: number, cue: ReloadCue, { gain = 1, rate = 1 }: { gain?: number; rate?: number } = {}) {
-    this.plan.cues.push({ t, cue, gain, rate });
+  cue(t: number, cue: ReloadCue, { gain = 1, rate = 1, leadMs = 0 }: { gain?: number; rate?: number; leadMs?: number } = {}) {
+    this.plan.cues.push({ t, cue, gain, rate, leadMs });
     return this;
   }
 

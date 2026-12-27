@@ -18,6 +18,14 @@
   min-height: 0;
 }
 
+.gt-ch-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.6rem 1.5rem;
+}
+
 .gt-ch-main h1 {
   margin: 0;
   font-size: clamp(3rem, 8vh, 5.6rem);
@@ -201,11 +209,12 @@
   height: var(--high);
 }
 
-/* A gun as a picture (StillGun.tsx), no higher than its place. */
+/* A gun as a picture (StillGun.tsx), with its sight no higher than its place. */
 .gt-ch-still {
   position: relative;
   display: block;
-  width: min(100%, var(--ratio) * var(--high));
+  width: min(100%, var(--ratio) * var(--high) / (1 + var(--over)));
+  translate: 0 calc(var(--over) * 50%);
 }
 
 .gt-ch-still img {

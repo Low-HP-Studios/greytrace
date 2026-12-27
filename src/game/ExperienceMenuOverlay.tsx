@@ -7,6 +7,11 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import "./menu/menu.css";
+import { type PadHint, PadHints } from "./hud/PadPrint";
+import { padFocus } from "./input/focus/focus-move";
+import { padModel } from "./input/focus/pad-model";
+import { useFocusLayer } from "./input/focus/use-focus-layer";
+import { useDevice } from "./input/hands";
 import { CareerPage } from "./career/CareerPage";
 import { type ChallengePick, ChallengesPage } from "./challenges/ChallengesPage";
 import { CharacterPage } from "./menu/CharacterPage";
@@ -64,6 +69,36 @@ const NAV_ITEMS: ReadonlyArray<{ id: MenuTab; label: string }> = [
 ];
 
 const BUILD_VERSION = "0.3.0";
+
+/** Where a controller begins on each page. */
+const STARTS: Record<MenuTab, string> = {
+  play: ".gt-home .gt-play",
+  challenges: '.gt-ch [role="radio"][aria-checked="true"]',
+  guns: ".gt-gun-row.is-shown",
+  character: '.gt-pages-left [aria-checked="true"]',
+  career: '.gt-cr-kinds [role="radio"]',
+};
+
+const TABS_HINT: PadHint = { pictures: ["l1", "r1"], text: "Pages" };
+const getHints = (tab: MenuTab): PadHint[] => [
+  { pictures: ["south"], text: "Select" },
+  ...(tab === "play" ? [] : [{ pictures: ["east"], text: "Back" }] satisfies PadHint[]),
+  ...(tab === "career" ? [{ pictures: ["rightStick"], text: "Scroll" }] satisfies PadHint[] : []),
+  TABS_HINT,
+  { pictures: ["menu"], text: "Settings" },
+];
+
+/** The line at the foot: with a controller its buttons stand where the build number is. */
+function Footer({ tab }: { tab: MenuTab }) {
+  return (
+    <footer className="gt-footer">
+      <span>Low HP Studios</span>
+      {useDevice() === "pad"
+        ? <PadHints hints={getHints(tab)} />
+        : <span className="gt-footer-build">Beta build {BUILD_VERSION}</span>}
+    </footer>
+  );
+}
 
 function SettingsIcon() {
   return (
@@ -299,6 +334,30 @@ export function ExperienceMenuOverlay({
     }
   }, [setActiveTab]);
 
+  const menuRef = useRef<HTMLDivElement>(null);
+  const stepTab = (by: number) => {
+    const index = NAV_ITEMS.findIndex((item) => item.id === activeTab);
+    selectTab(NAV_ITEMS[(index + by + NAV_ITEMS.length) % NAV_ITEMS.length].id);
+  };
+  useFocusLayer({
+    id: `page-${activeTab}`,
+    level: 0,
+    root: () => menuRef.current,
+    start: STARTS[activeTab],
+    scroll: activeTab === "career" ? ".gt-stage" : undefined,
+    model: () => padModel.current?.view ?? null,
+    buttons: {
+      l1: () => stepTab(-1),
+      r1: () => stepTab(1),
+      east: () => selectTab("play"),
+      menu: onOpenSettings,
+      r3: () => padModel.current?.front(),
+      // "Work the action", on the page that has it.
+      north: () => menuRef.current?.querySelector<HTMLElement>(".gt-view.is-act")?.click(),
+    },
+  }, true);
+  useEffect(() => () => padFocus.forgetPages(), []);
+
   const handleModeSelect = useCallback((mode: MenuMode) => {
     if (!isModePlayable(mode)) {
       return;
@@ -338,7 +397,7 @@ export function ExperienceMenuOverlay({
   };
 
   return (
-    <div className={`gt-menu gt-menu--${activeTab}`} inert={behindSettings}>
+    <div ref={menuRef} className={`gt-menu gt-menu--${activeTab}`} inert={behindSettings}>
       <div className="gt-menu-backdrop" aria-hidden="true" />
 
       <header className="gt-topbar">
@@ -418,6 +477,8 @@ export function ExperienceMenuOverlay({
             onEnter={onEnterPractice}
             onShowGun={(slot) => {
               setGunSlot(slot);
+              // To this gun, not to where he was on that page.
+              padFocus.forgetPages("page-guns");
               selectTab("guns", true);
             }}
           />
@@ -449,10 +510,7 @@ export function ExperienceMenuOverlay({
         {activeTab === "career" ? <CareerPage onShowChallenges={() => selectTab("challenges", true)} /> : null}
       </main>
 
-      <footer className="gt-footer">
-        <span>Low HP Studios</span>
-        <span className="gt-footer-build">Beta build {BUILD_VERSION}</span>
-      </footer>
+      <Footer tab={activeTab} />
 
       {fullscreen.promptVisible && activeTab === "play"
         ? (

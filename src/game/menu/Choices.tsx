@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { leaveStanding, lookByMouse, standOn } from "./pad-look";
 import { stepOnArrow } from "./step-on-arrow";
 
 /** `cardName`: a shorter name, where a tile is too narrow for the whole one. */
@@ -9,7 +10,7 @@ type ChoiceProps<T extends Option> = {
   options: readonly T[];
   current: string;
   onPick: (option: T) => void;
-  /** The one the mouse is on, null when it leaves: to show it without choosing it. */
+  /** The one the mouse or the controller is on, null when it leaves: to show it without choosing it. */
   onLook?: (option: T | null) => void;
 };
 
@@ -19,6 +20,7 @@ function getGroupProps<T extends Option>({ name, options, current, onPick, onLoo
     role: "radiogroup",
     "aria-label": name,
     onPointerLeave: () => onLook?.(null),
+    onBlur: leaveStanding,
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) =>
       stepOnArrow(event, options, current, (option) => {
         onLook?.(null);
@@ -41,7 +43,12 @@ function getOptionProps<T extends Option>(option: T, { current, onPick, onLook }
       onLook?.(null);
       onPick(option);
     },
-    onPointerEnter: () => onLook?.(option),
+    onPointerEnter: () => {
+      lookByMouse();
+      onLook?.(option);
+    },
+    // The arrow keys pick at once; a controller only looks until it presses.
+    onFocus: () => standOn({ show: () => onLook?.(option), end: () => onLook?.(null) }),
   };
 }
 

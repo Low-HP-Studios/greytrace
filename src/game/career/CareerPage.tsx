@@ -2,6 +2,8 @@ import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from "rea
 import { toast } from "sonner";
 import { CHALLENGES } from "../challenges/challenges";
 import { ScoreBars } from "../challenges/ScoreBars";
+import { ASSIST_NAMES, assistNote, DEVICE_NAMES } from "../input/device-words";
+import type { Device } from "../input/hands";
 import { stepOnArrow } from "../menu/step-on-arrow";
 import { getWeapon } from "../weapons/catalog";
 import { bestOf, type CareerData, countRuns, dayOf, getRecord, type Kind } from "./career-data";
@@ -22,9 +24,11 @@ import {
   tenths,
   weekTrend,
 } from "./career-numbers";
-import { career, type CareerProblem, useCareer } from "./career-store";
+import { careerOf, type CareerProblem, useCareer } from "./career-store";
 import { whyNotCounted } from "./counting";
 import { DayChart } from "./DayChart";
+import { DeviceSwitch } from "./DeviceSwitch";
+import { useAssistOf, useShownDevice } from "./shown-device";
 import "../menu/career.css";
 
 /** What the player's own shots add up to. No points, no levels: only what he can check himself. */
@@ -45,8 +49,11 @@ const NONE = "--";
 const orNone = (value: number | null, show: (value: number) => string) => value === null ? NONE : show(value);
 
 export function CareerPage({ onShowChallenges }: { onShowChallenges: () => void }) {
-  const { data, problem } = useCareer();
-  const [kind, setKind] = useState<Kind>(() => favouriteKind(data));
+  const { device, devices, setDevice } = useShownDevice();
+  const { data, problem } = useCareer(device);
+  const [kinds, setKinds] = useState<Partial<Record<Device, Kind>>>({});
+  const kind = kinds[device] ?? favouriteKind(data);
+  const setKind = (next: Kind) => setKinds({ ...kinds, [device]: next });
   const [today] = useState(() => dayOf(new Date()));
   const kindName = KIND_NAMES.find(({ id }) => id === kind)?.name ?? "";
   const chart = useMemo(() => dayChart(data, kind, today), [data, kind, today]);
@@ -54,7 +61,7 @@ export function CareerPage({ onShowChallenges }: { onShowChallenges: () => void 
 
   return (
     <section className="gt-cr" aria-labelledby="gt-career-title">
-      <CareerHead data={data} today={today} problem={problem} />
+      <CareerHead device={device} devices={devices} onDevice={setDevice} data={data} today={today} problem={problem} />
 
       <div className="gt-cr-col">
         <div
@@ -104,12 +111,23 @@ export function CareerPage({ onShowChallenges }: { onShowChallenges: () => void 
         <GunTable key={kind} data={data} kind={kind} kindName={kindName} />
       </div>
 
-      <BestScores data={data} today={today} onShowChallenges={onShowChallenges} />
+      <BestScores device={device} data={data} today={today} onShowChallenges={onShowChallenges} />
     </section>
   );
 }
 
-function CareerHead({ data, today, problem }: { data: CareerData; today: string; problem: CareerProblem | null }) {
+function CareerHead({ device, devices, onDevice, data, today, problem }: {
+  device: Device;
+  devices: readonly Device[];
+  onDevice: (device: Device) => void;
+  data: CareerData;
+  today: string;
+  problem: CareerProblem | null;
+}) {
+  const career = careerOf(device);
+  const assist = useAssistOf(device);
+  /** With others beside it, it has to be told whose. */
+  const whose = devices.length > 1 ? `${DEVICE_NAMES[device].toLowerCase()} ` : "";
   const fileRef = useRef<HTMLInputElement>(null);
   const [asked, setAsked] = useState<"startOver" | CareerData | null>(null);
 
@@ -149,6 +167,14 @@ function CareerHead({ data, today, problem }: { data: CareerData; today: string;
     <header className="gt-cr-head">
       <h1 id="gt-career-title" className="gt-display">Career</h1>
       <div className="gt-cr-since">
+        <DeviceSwitch
+          device={device}
+          devices={devices}
+          onPick={(next) => {
+            setAsked(null);
+            onDevice(next);
+          }}
+        />
         {data.seconds === 0
           ? notCounted ? null : <p>Every shot at a target counts from now on.</p>
           : data.since === today
@@ -159,6 +185,7 @@ function CareerHead({ data, today, problem }: { data: CareerData; today: string;
               <strong>{count(days)} {days === 1 ? "day" : "days"}</strong> since {longDay(data.since, today)}.
             </p>
           )}
+        {assist ? <p>{assist === "off" ? "Without aim assist." : `With aim assist ${ASSIST_NAMES[assist]}.`}</p> : null}
         {notCounted ? <p className="gt-cr-problem">Nothing counts right now: {notCounted}.</p> : null}
         {problem ? <p className="gt-cr-problem" role="status">{PROBLEMS[problem]}</p> : null}
       </div>
@@ -167,8 +194,8 @@ function CareerHead({ data, today, problem }: { data: CareerData; today: string;
           <div className="gt-cr-data gt-cr-question" role="alertdialog" aria-label="Are you sure?">
             <p>
               {asked === "startOver"
-                ? "Delete all numbers and best scores? This cannot be undone."
-                : askToReplace(asked)}
+                ? `Delete all ${whose}numbers and best scores? This cannot be undone.`
+                : askToReplace(asked, whose)}
             </p>
             <button type="button" className="gt-btn gt-btn--quiet" onClick={() => answer(true)}>
               {asked === "startOver" ? "Delete" : "Replace"}
@@ -179,7 +206,7 @@ function CareerHead({ data, today, problem }: { data: CareerData; today: string;
         : (
           <div className="gt-cr-data">
             <button type="button" className="gt-btn gt-btn--quiet" onClick={saveToFile}>Save to file</button>
-            <button type="button" className="gt-btn gt-btn--quiet" onClick={() => fileRef.current?.click()}>
+            <button type="button" className="gt-btn gt-btn--quiet" data-needs-mouse onClick={() => fileRef.current?.click()}>
               Load file
             </button>
             <button type="button" className="gt-btn gt-btn--quiet" onClick={() => setAsked("startOver")}>
@@ -337,12 +364,13 @@ function GunTable({ data, kind, kindName }: { data: CareerData; kind: Kind; kind
   );
 }
 
-function BestScores({ data, today, onShowChallenges }: {
+function BestScores({ device, data, today, onShowChallenges }: {
+  device: Device;
   data: CareerData;
   today: string;
   onShowChallenges: () => void;
 }) {
-  const records = CHALLENGES.map((challenge) => ({ challenge, record: getRecord(data, challenge.id) }));
+  const records = CHALLENGES.map((challenge) => ({ challenge, record: getRecord(data, challenge.id, device) }));
   return (
     <aside className="gt-cr-box">
       <h2 className="gt-display gt-cr-title">
@@ -360,7 +388,7 @@ function BestScores({ data, today, onShowChallenges }: {
               <span className="gt-display gt-cr-run-score">{best ? count(best.run.score) : NONE}</span>
               <span className="gt-cr-run-note">
                 {best
-                  ? `${getWeapon(best.gun).name}, ${day === today ? "today" : shortDay(day)}. ${count(runs)} ${runs === 1 ? "run" : "runs"}`
+                  ? `${getWeapon(best.gun).name}${assistNote(best.run.help)}, ${day === today ? "today" : shortDay(day)}. ${count(runs)} ${runs === 1 ? "run" : "runs"}`
                   : "No runs yet"}
               </span>
               {best && record

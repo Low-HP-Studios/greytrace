@@ -8,7 +8,9 @@ const { MOVING_RECOIL } = await loadModule("/src/game/weapons/moving-recoil.ts")
 const { RecoilSpring } = await loadModule("/src/game/weapons/recoil-spring.ts");
 const { GUN_RULES, shotKick } = await loadModule("/src/game/weapons/gun-rules.ts");
 const { createMoveWorld } = await loadModule("/src/sim/movement/world.ts");
-const { DEFAULT_CONTROL_BINDINGS: KEYS } = await loadModule("/src/game/types.ts");
+const { getActionKeys } = await loadModule("/src/game/settings/bindings.ts");
+const { DEFAULT_CONTROL_BINDINGS: keybinds, DEFAULT_SECOND_KEYS: secondKeys } = await loadModule("/src/game/types.ts");
+const KEYS = getActionKeys({ keybinds, secondKeys });
 
 const wide = { minX: -200, maxX: 200, minZ: -200, maxZ: 200 };
 const LESS = MOVING_RECOIL.less;
@@ -23,7 +25,7 @@ function start({ fps = 60, wallZ } = {}) {
   driver.place(0, 0, 0, 0, false);
   return {
     driver,
-    key: (action, down) => driver.key(KEYS[action], down, KEYS, now, now),
+    key: (action, down) => driver.key(keybinds[action], down, KEYS, {}, now, now),
     run(ms, { aimT = 0, each = () => {} } = {}) {
       for (const end = now + ms - 1e-6; now < end;) {
         now += 1000 / fps;

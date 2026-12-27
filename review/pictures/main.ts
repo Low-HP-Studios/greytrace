@@ -6,7 +6,8 @@
  * - `<gun>.<finish>.webp`: the gun side-on and level, barrel to the right,
  *   without its optic.
  * - `<gun>.<collection>.webp`: the same view of its model in a collection.
- * - `<gun>.irons.webp`: its folding iron sights, which the optic replaces.
+ * - `<gun>.irons.webp`: its iron sights, which an optic replaces.
+ * - `<gun>.mount.webp`: what carries an optic on a gun without a rail for one.
  * - `opt_<optic>.<finish>.webp`: an optic, to be laid on the gun's mount point.
  * - `<gun>.swatches.webp`: a close-up of the receiver in every finish, in one row.
  *
@@ -60,6 +61,8 @@ const isFoldingSight = (object: THREE.Object3D) => {
   }
   return false;
 };
+
+const MOUNT_PART = "part_optic_mount";
 
 const isShown = (mesh: THREE.Mesh) => {
   let visible = mesh.visible;
@@ -191,7 +194,7 @@ async function drawAll(save: Save, only: WeaponId[] | null = null): Promise<GunP
   const load = async (gunUrl: string, opticUrl: string | null) => {
     const [gun, optic] = await Promise.all([loadGlbAsset(gunUrl), opticUrl ? loadGlbAsset(opticUrl) : null]);
     if (!gun || (opticUrl && !optic)) throw new Error(`Could not load ${gun ? opticUrl : gunUrl}`);
-    const rig = buildGunRig(gun, optic);
+    const rig = buildGunRig(gun, optic ? [{ scene: optic }] : []);
     const sources: FinishSource[] = [{ scene: gun, data: await loadModelFinishData(gunUrl) }];
     if (optic && opticUrl) sources.push({ scene: optic, data: await loadModelFinishData(opticUrl) });
     return { rig, sources };
@@ -210,8 +213,14 @@ async function drawAll(save: Save, only: WeaponId[] | null = null): Promise<GunP
   for (const id of only ?? WEAPON_IDS) {
     const { model, optic } = manifest[id];
     const { rig, sources } = await load(model, null);
+    // Some ride on the slide, which is not in their picture.
+    for (const name of ["part_sight_rear", "part_sight_front"]) {
+      const sight = rig.root.getObjectByName(name);
+      if (sight) rig.root.attach(sight);
+    }
     const scene = lightScene(rig.root, sky);
     const shown = meshesUnder(rig.root).filter(isShown);
+    const carrier = rig.root.getObjectByName(MOUNT_PART);
     const irons = shown.filter(isFoldingSight);
     const rest = shown.filter((mesh) => !irons.includes(mesh));
     const box = boundsOf(shown);
@@ -226,13 +235,14 @@ async function drawAll(save: Save, only: WeaponId[] | null = null): Promise<GunP
       mount: mount ? view.pixel(mount) : null,
       optic: optic && opticName(optic),
       irons: irons.length > 0,
+      carrier: carrier !== undefined,
     };
 
     for (const { id: collection } of COLLECTION_FINISHES) {
       const look = getGunLook(id, collection);
       const model = look && await loadGlbAsset(look.model);
       if (!model) continue;
-      const other = buildGunRig(model, null);
+      const other = buildGunRig(model);
       const lit = new GunLookMotion(look, other.root, new THREE.Group());
       lit.show();
       const pose = lightScene(other.root, sky);
@@ -275,6 +285,13 @@ async function drawAll(save: Save, only: WeaponId[] | null = null): Promise<GunP
       newPaper(view.width, view.height);
       draw(scene, view);
       await savePaper(`${id}.irons`);
+    }
+    if (carrier) {
+      for (const mesh of [...irons, ...rest]) mesh.visible = false;
+      carrier.visible = true;
+      newPaper(view.width, view.height);
+      draw(scene, view);
+      await savePaper(`${id}.mount`);
     }
   }
 
@@ -330,7 +347,7 @@ async function viewGun(id: WeaponId, collection = "strake"): Promise<string> {
   for (const [column, url] of urls.entries()) {
     const model = await loadGlbAsset(url);
     if (!model) throw new Error(`Could not load ${url}`);
-    const { root } = buildGunRig(model, null);
+    const { root } = buildGunRig(model);
     const scene = lightScene(root, sky);
     scene.environmentIntensity = DAY_ENVIRONMENT.lighting.environmentIntensity;
     root.parent!.rotation.set(0, 0, 0);

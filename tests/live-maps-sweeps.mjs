@@ -69,6 +69,26 @@ function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
     (found.bad[kind] ??= []).push(place);
   };
   let keysWere = [0, 0];
+  // Trains of notches, forward to turn in the air or as the jump, and the crouch that is switched.
+  const wheel = found.wheel && createRandom(found.runs);
+  let train = { until: 0, every: 1, jumps: false, x: 0, y: 1 };
+  let ticked = 0;
+  const scroll = () => {
+    if (ticked >= train.until) {
+      const pause = wheel() < 0.4;
+      const side = wheel();
+      train = {
+        until: ticked + 10 + wheel() * 80, every: pause ? Infinity : 1 + Math.floor(wheel() * 8), jumps: wheel() < 0.3,
+        x: side < 0.1 ? -1 : side < 0.2 ? 1 : 0, y: side < 0.2 ? 0 : side < 0.3 ? -1 : 1,
+      };
+      input.togglePresses = wheel() < 0.1 ? 1 : 0;
+      input.crouchAt = state.t;
+    }
+    if (ticked % train.every !== 0) return;
+    if (train.jumps) { input.jumpPresses += 1; input.jumpAt = state.t; return; }
+    input.wheelNotches = wheel() < 0.1 ? 3 : 1;
+    [input.wheelX, input.wheelY] = [train.x, train.y];
+  };
   const tick = () => {
     // A key that was not down before is a fresh one: in the air it turns him.
     input.movePresses = (input.moveX && input.moveX !== keysWere[0]) || (input.moveY && input.moveY !== keysWere[1]) ? 1 : 0;
@@ -78,7 +98,8 @@ function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
     const oldV = Math.hypot(state.vx, state.vz);
     state.events.count = 0;
     stepMovement(world, state, input, DT);
-    input.jumpPresses = input.crouchPresses = 0;
+    input.jumpPresses = input.crouchPresses = input.togglePresses = input.wheelNotches = 0;
+    ticked += 1;
     found.ticks += 1;
     found.top = Math.max(found.top, state.y);
     if (!Number.isFinite(state.x + state.y + state.z + state.vx + state.vy + state.vz)) say("not a number");
@@ -118,8 +139,10 @@ function playRun(world, name, { x, y, z, yaw = 0 }, ticks, keys, found) {
   };
   for (let at = 0; at < ticks; at += 1) {
     keys(state, input, at);
+    if (wheel) scroll();
     tick();
   }
+  state.staysLow = false;
   // Then the keys go up, and he must be able to walk away.
   input.moveX = input.moveY = 0;
   input.sprint = input.crouch = input.aim = input.crouchToggle = false;
@@ -335,8 +358,8 @@ function corners(world, tries, found) {
   }
 }
 
-function sweep(world, play, tries) {
-  const found = { bad: {}, runs: 0, ticks: 0, top: 0, stood: 0, events: {} };
+function sweep(world, play, tries, wheel = false) {
+  const found = { wheel, bad: {}, runs: 0, ticks: 0, top: 0, stood: 0, events: {} };
   play(world, tries, found);
   const lines = Object.entries(found.bad).map(([kind, places]) => `${kind}: ${places.length} times, first ${places.slice(0, 3).join("; ")}`);
   const count = (type) => found.events[type] ?? 0;
@@ -355,4 +378,11 @@ export const LIVE_SWEEPS = [
   { name: "Random keys on Saltern", run: (share = 1) => sweep(SALTERN_WORLD, randomKeys, Math.ceil(3000 * share)) },
   { name: "Nobody climbs or bounces over the walls of Saltern", run: (share = 1) => sweep(SALTERN_WORLD, climber, Math.ceil(6000 * share)) },
   { name: "Every face of every block on Saltern", run: (share = 1) => sweep(SALTERN_WORLD, everyFace, Math.ceil(6000 * share)) },
+  ...[["the ranges", LIVE_WORLD], ["the movement map", MOVEMENT_WORLD], ["Saltern", SALTERN_WORLD]].flatMap(([name, world]) => [
+    { name: `Random keys and the wheel, ${name}`, run: (share = 1) => sweep(world, randomKeys, Math.ceil(3000 * share), true) },
+    { name: `Nobody gets out with the wheel, ${name}`, run: (share = 1) => sweep(world, climber, Math.ceil(4000 * share), true) },
+    ...(world === MOVEMENT_WORLD
+      ? []
+      : [{ name: `Every face with the wheel, ${name}`, run: (share = 1) => sweep(world, everyFace, Math.ceil(4000 * share), true) }]),
+  ]),
 ];

@@ -1,12 +1,38 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import type * as THREE from "three";
+import { isGameFrozen, onGameFreeze } from "../../game-clock";
+import { getPadPictures } from "../../input/action-word";
+import { handSettings, onHandSettings } from "../../input/hand-settings";
+import { hands } from "../../input/hands";
+import { getPadPicture, padShortName, type PicturedAction } from "../../input/pad/pad-names";
+import { getSession, subscribeSession } from "../../session";
+import { formatKeyCode } from "../../settings-labels";
 import type { ControlBindings } from "../../types";
 import { FloorMarkings, SignFrames } from "../playground/MapDressing";
 import { compileInPlayLights } from "../runtime/compile-for-play";
-import { LAB_FRAMES, LAB_MARKINGS } from "./lab-layout";
-import { createLabSigns, LAB_SIGN_FONT } from "./lab-signs";
+import { LAB_FRAMES, LAB_MARKINGS, type SignKey } from "./lab-layout";
+import { createLabSigns, LAB_SIGN_FONT, type SignWords } from "./lab-signs";
 import { LabArches } from "./LabArches";
+
+const SIGN_KEYS: readonly SignKey[] = [
+  "moveForward", "moveLeft", "moveRight", "sprint", "crouch", "jump", "peekLeft", "peekRight",
+];
+const WALK_WAYS: Partial<Record<SignKey, string>> = { moveForward: "", moveLeft: " left", moveRight: " right" };
+
+/** The keys, or while the controller is in use its buttons. */
+function getSignWords(keybinds: ControlBindings): SignWords {
+  const byPad = hands.device === "pad";
+  return {
+    byPad,
+    of: (key) => {
+      if (!byPad) return formatKeyCode(keybinds[key]);
+      const way = WALK_WAYS[key];
+      const action = way === undefined ? key as PicturedAction : "move";
+      return padShortName(getPadPicture(action, handSettings.pad), getPadPictures()) + (way ?? "");
+    },
+  };
+}
 
 /**
  * What stands and lies on the movement map without collision: floor paint, the
@@ -30,12 +56,22 @@ export function LabStatic({ keybinds, shadows }: {
   }, [camera, gl, scene, shadows]);
   useEffect(() => {
     if (!signs) return;
-    const show = () => {
-      signs.paint(keybinds);
+    let painted = "";
+    const textOf = ({ byPad, of }: SignWords) => [byPad, ...SIGN_KEYS.map(of)].join();
+    const show = (words = getSignWords(keybinds)) => {
+      painted = textOf(words);
+      signs.paint(words);
       signs.texture.needsUpdate = true;
       gl.initTexture(signs.texture);
     };
     show();
+    // Another device or other buttons. In play it would cost a long frame, so it waits for the next pause.
+    const follow = () => {
+      if (getSession().phase === "playing" && !isGameFrozen()) return;
+      const words = getSignWords(keybinds);
+      if (textOf(words) !== painted) show(words);
+    };
+    const stopFollowing = [hands.onDevice(follow), onHandSettings(follow), onGameFreeze(follow), subscribeSession(follow)];
     // The first painting uses a fallback font if the game's own has not loaded yet.
     let cancelled = false;
     void document.fonts.load(LAB_SIGN_FONT).then(() => {
@@ -43,6 +79,7 @@ export function LabStatic({ keybinds, shadows }: {
     }, () => undefined);
     return () => {
       cancelled = true;
+      for (const stop of stopFollowing) stop();
     };
   }, [gl, keybinds, signs]);
   useEffect(() => () => {

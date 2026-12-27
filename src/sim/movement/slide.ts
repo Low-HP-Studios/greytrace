@@ -18,6 +18,10 @@ export type Intent = {
   run: boolean;
   /** Crouch was pressed (on toggle: switched on). */
   crouchPressed: boolean;
+  /** Either crouch key is down: over things and off walls only that counts. */
+  crouchKey: boolean;
+  /** Notches of the wheel that are a fresh direction key. */
+  notches: number;
 };
 
 export function startSlide(state: MoveState, fromLanding: boolean) {
@@ -150,6 +154,7 @@ export function leaveGround(state: MoveState) {
   state.airCap = Math.max(speedOf(state), MOVE.airFloor);
   state.perch = -1;
   state.turnUntil = NEVER;
+  state.wheelTurns = 0;
 }
 
 /** A pressed jump from the ground, from a slide, or just after an edge. Says whether it came. */
@@ -193,4 +198,8 @@ export function stepJump(world: MoveWorld, state: MoveState): boolean {
 /** Spends a crouch on toggle: a jump or a kick stands up again. A held key says itself what it wants. */
 export function clearToggle(state: MoveState, input: MoveInput) {
   if (input.crouchToggle) state.wantCrouch = false;
+  else if (state.staysLow) {
+    state.staysLow = false;
+    state.wantCrouch = input.crouch;
+  }
 }

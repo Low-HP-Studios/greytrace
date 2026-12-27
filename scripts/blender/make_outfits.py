@@ -26,7 +26,7 @@ from mathutils import Vector  # noqa: E402
 from export_glb import gltf_kwargs  # noqa: E402
 from gt_blender import log, script_args  # noqa: E402
 from outfits.drapes import grid_tree, hood, neck_cloth  # noqa: E402
-from outfits.specs import BODIES, OUTFITS, SLEEVE_END, TRUNK_CREASES, ZONE, ZONES  # noqa: E402
+from outfits.specs import BODIES, CUT_FOR_HER, OUTFITS, SLEEVE_END, TRUNK_CREASES, ZONE, ZONES  # noqa: E402
 from outfits.wrap import LEAST_PAD, TURN, Body, Cloth, Mesh, Rings, ease, outline, strongest, tree_of  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -144,9 +144,11 @@ def paint_pads(picture):
 class Outfit:
     """`clothes` and `hat` grow part by part; each part adds the weights of its own points."""
 
-    def __init__(self, name, body, picture):
+    def __init__(self, name, body, picture, hers=False):
         self.name, self.body, self.picture = name, body, picture
         self.spec = OUTFITS[name]
+        if hers:
+            self.spec = {**self.spec, "top": {**self.spec["top"], **CUT_FOR_HER[name]}}
         self.clothes, self.hat = Mesh(PLAIN), Mesh(PLAIN)
         self.weights = []
         # Of the hat: what is not said here follows the head alone.
@@ -468,7 +470,7 @@ class Outfit:
             soft = 0.012
             ends = along - soft * np.log1p(np.exp((along - 0.008) / soft))
             tube.grid += down * ((ends - along) * over)[..., None]
-            under = 0.008 * ease(along, -0.08, -0.01) + 0.010 * ease(along, -0.025, 0.008)
+            under = 0.007 * ease(along, -0.08, -0.01)
             tube.grid -= out * (over * under)[..., None]
         tube.refresh()
 
@@ -1240,7 +1242,7 @@ def export(outfit, path):
         obj.hide_set(False)
         obj.select_set(True)
     bpy.context.view_layer.objects.active = rig
-    bpy.ops.export_scene.gltf(**gltf_kwargs(path), export_vertex_color="ACTIVE")
+    bpy.ops.export_scene.gltf(**gltf_kwargs(path))
     pack_zones(path)
 
 
@@ -1257,7 +1259,7 @@ def make(bodies, outfits, out, blends):
             rig = next(m.object for m in obj.modifiers if m.type == "ARMATURE")
             picture = Picture()
             path = os.path.join(out, f"gt_{body}_outfit_{outfit}.glb")
-            export(Outfit(outfit, Body(obj, rig), picture), path)
+            export(Outfit(outfit, Body(obj, rig), picture, body == "f"), path)
             written.append(path)
             if body == "m":  # one picture for both: with its own the female looks no different
                 written.append(os.path.join(out, f"{outfit}.webp"))
