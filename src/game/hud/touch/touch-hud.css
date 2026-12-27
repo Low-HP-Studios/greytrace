@@ -1,0 +1,312 @@
+@import '../hud-base.css';
+
+/*
+ * The buttons of play by touch (TouchHud.tsx). Places and sizes come from
+ * input/touch/layouts.ts in millimetres; here is only how they look. No CSS
+ * filter or blur: the first one can hold up a frame.
+ */
+.touch-hud {
+  position: fixed;
+  inset: 0;
+  /* Over the crosshair and the messages of the range, under the rack, the pause and the card. */
+  z-index: 20;
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  font-stretch: 88%;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-hud.is-paused {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* The fingers belong to the glass, whatever is drawn on it. */
+.touch-hud * {
+  pointer-events: none;
+}
+
+.touch-safe {
+  position: absolute;
+  inset: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+}
+
+:is(.touch-button, .touch-stick, .touch-plate) {
+  position: absolute;
+}
+
+:is(.touch-button, .touch-stick) {
+  opacity: var(--touch-opacity);
+}
+
+/* ── Grounds and icons ───────────────────────────────────── */
+
+.touch-ground {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.touch-ground path {
+  vector-effect: non-scaling-stroke;
+}
+
+.touch-ground .edge {
+  fill: none;
+  stroke: rgba(14, 16, 18, 0.6);
+  stroke-width: 4;
+}
+
+.touch-ground .face {
+  fill: rgba(14, 16, 18, 0.5);
+  stroke: var(--gt-chalk);
+  stroke-width: 1.5;
+}
+
+.touch-icon {
+  position: absolute;
+  inset: 19%;
+  width: 62%;
+  height: 62%;
+  overflow: visible;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.touch-icon .full {
+  fill: currentcolor;
+  stroke: none;
+}
+
+:is(.touch-button[data-down], .touch-hud[data-more] [data-place='more']) {
+  color: #0e1012;
+  opacity: 1;
+}
+
+:is(.touch-button[data-down], .touch-hud[data-more] [data-place='more']) .face {
+  fill: rgba(235, 233, 228, 0.9);
+}
+
+.touch-hud:not([data-sprint]) .in-sprint,
+.touch-hud[data-sprint] .on-foot {
+  display: none;
+}
+
+/* ── Only at times ───────────────────────────────────────── */
+
+.touch-hud:not([data-more]) .in-more,
+.touch-hud:not([data-zooms]) .in-zoom {
+  visibility: hidden;
+}
+
+/* A sheet over the sky, not a part of the picture. */
+.touch-button.in-more {
+  opacity: 1;
+}
+
+.in-more .face {
+  fill: rgba(14, 16, 18, 0.86);
+}
+
+.in-more .touch-icon {
+  inset: 10% 22% 34%;
+  width: 56%;
+  height: 56%;
+}
+
+.touch-word {
+  position: absolute;
+  inset: auto 0 9%;
+  font-size: 12px;
+  line-height: 1;
+  text-align: center;
+}
+
+.touch-zoom {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 800 19px / 1 var(--gt-font-display);
+}
+
+/* ── Stick ───────────────────────────────────────────────── */
+
+/* Over the peek buttons: the sign for the sprint can stand on them. */
+.touch-stick {
+  z-index: 1;
+}
+
+.touch-stick .face {
+  fill: rgba(14, 16, 18, 0.24);
+}
+
+.touch-hud:not([data-stick], [data-lock]) .touch-stick {
+  opacity: calc(0.75 * var(--touch-opacity));
+}
+
+.touch-nub {
+  position: absolute;
+  inset: 30%;
+}
+
+.touch-stick .touch-nub .face {
+  fill: rgba(235, 233, 228, 0.55);
+  stroke: #0e1012;
+}
+
+.touch-hud[data-stick] .touch-nub .face {
+  fill: rgba(235, 233, 228, 0.85);
+}
+
+/* Slide up onto it and lift the thumb: the sprint stays on. */
+.touch-runner {
+  position: absolute;
+  bottom: calc(100% + 13px);
+  left: 50%;
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  opacity: 0;
+}
+
+:is(.touch-hud[data-stick], .touch-hud[data-lock]) .touch-runner {
+  opacity: 1;
+}
+
+.touch-runner .touch-icon {
+  inset: 12%;
+  width: 76%;
+  height: 76%;
+}
+
+.touch-stick .touch-runner .face {
+  fill: rgba(14, 16, 18, 0.8);
+}
+
+/* Read at a glance, whatever the buttons have. */
+.touch-hud[data-lock] .touch-stick {
+  opacity: 1;
+}
+
+.touch-hud[data-lock] .touch-runner {
+  color: #0e1012;
+}
+
+.touch-hud[data-lock] .touch-runner .face {
+  fill: var(--gt-chalk);
+}
+
+/* ── Guns ────────────────────────────────────────────────── */
+
+.touch-plate {
+  background: var(--gt-hud-ground);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+  color: #c9ccca;
+}
+
+.touch-plate.is-held {
+  color: var(--gt-chalk);
+}
+
+.touch-plate[data-down] {
+  background: rgba(70, 74, 78, 0.92);
+}
+
+.touch-plate > * {
+  position: absolute;
+}
+
+.touch-plate__name {
+  top: 14%;
+  left: 7px;
+  font: 800 14px / 1 var(--gt-font-display);
+  text-transform: uppercase;
+}
+
+/* The files have exactly this shape (scripts/weapons/make-marks.mjs). */
+.touch-plate img {
+  bottom: 14%;
+  left: 7px;
+  height: 32%;
+  aspect-ratio: 8.8 / 2.35;
+  object-fit: contain;
+  object-position: left;
+}
+
+.touch-plate:not(.is-held) img {
+  height: 26%;
+  opacity: 0.8;
+}
+
+.touch-plate__rounds {
+  right: 11px;
+  bottom: 15%;
+  font: 800 18px / 0.76 var(--gt-font-display);
+}
+
+.is-held > .touch-plate__rounds {
+  right: 32px;
+  bottom: 21%;
+  font-size: 34px;
+}
+
+.touch-plate__magazine {
+  right: 11px;
+  bottom: 21%;
+  color: var(--gt-steel-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.touch-plate.is-low .touch-plate__rounds {
+  color: var(--gt-alert);
+}
+
+.touch-plate.is-waiting .touch-plate__rounds {
+  color: var(--gt-steel-2);
+}
+
+/* ── What takes a while ──────────────────────────────────── */
+
+.touch-line {
+  position: absolute;
+  inset: auto 34% 8% 12%;
+  height: 3px;
+  background: rgba(235, 233, 228, 0.28);
+}
+
+.touch-plate .touch-line {
+  inset: auto 0 0;
+}
+
+.touch-line > i {
+  display: block;
+  height: 100%;
+  background: var(--gt-chalk);
+  transform-origin: 0 0;
+  animation: touch-line linear both;
+}
+
+.touch-button[data-down] .touch-line {
+  background: rgba(14, 16, 18, 0.25);
+}
+
+.touch-button[data-down] .touch-line > i {
+  background: #0e1012;
+}
+
+@keyframes touch-line {
+  from {
+    transform: scaleX(0);
+  }
+}

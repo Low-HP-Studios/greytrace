@@ -544,7 +544,7 @@ export function GameRoot({
           )
           : null}
       </CombatHud>
-      {phase === "playing" ? <TouchSlot paused={isGameplayPaused} /> : null}
+      {phase === "playing" ? <TouchSlot paused={isGameplayPaused} loadout={settings.loadout} /> : null}
       {phase === "playing" ? <RunHud keys={actionKeys} hidden={isGameplayPaused} onMenu={handleQuitToMenu} /> : null}
       {overlay === "needsMouse" ? <ContinueOverlay onContinue={resumeSession} onMenu={handleQuitToMenu} /> : null}
     </div>
