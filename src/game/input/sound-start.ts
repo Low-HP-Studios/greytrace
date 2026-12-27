@@ -26,7 +26,7 @@ export function stepSoundStart(nowMs: number) {
     playsSince ??= nowMs;
     if (!isTold && nowMs - playsSince >= WAIT_MS && !sharedAudioManager.isAwake) {
       isTold = true;
-      toast("Click once for sound", { id: MESSAGE, duration: Number.POSITIVE_INFINITY });
+      toast(getSession().by === "touch" ? "Tap for sound" : "Click once for sound", { id: MESSAGE, duration: Number.POSITIVE_INFINITY });
     }
   }
   if (isTold && (playsSince === null || sharedAudioManager.isAwake)) {

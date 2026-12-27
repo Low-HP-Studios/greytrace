@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react";
+import { lockLandscape } from "./phone/landscape";
+import { isPhone } from "./phone/phone-profile";
 
 /**
  * The browser side of a play session: pointer lock, the Escape key and
@@ -71,6 +73,11 @@ export function requestFullscreen(): void {
   if (!isFullscreenSupported() || isFullscreen()) return;
   const root = document.documentElement;
   const plain: FullscreenOptions = { navigationUI: "hide" };
+  if (isPhone) {
+    // One try, because a second one is no longer inside the tap. It turns the picture only in fullscreen.
+    root.requestFullscreen(plain).then(lockLandscape, () => {});
+    return;
+  }
   if (getKeyboardLock()) {
     lockEscapeKey();
     // Refused (no gesture, iframe policy): stay windowed.

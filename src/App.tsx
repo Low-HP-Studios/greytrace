@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { Toaster } from "./components/ui/sonner";
 import { runPreloadManifest } from "./game/AssetLoader";
@@ -6,7 +6,12 @@ import { sharedAudioManager } from "./game/Audio";
 import { createDeferredBootPreloadManifest } from "./game/boot-assets";
 import { markBootEvent } from "./game/boot-trace";
 import { GameRoot } from "./game/GameRoot";
+import { isPhone } from "./game/phone/phone-profile";
 import { LoadingScreen } from "./screens/LoadingScreen";
+
+// Its pages (phone.css) and what belongs to them are never loaded on a PC.
+const TurnPhone = isPhone ? lazy(() => import("./game/phone/PhoneShell").then((shell) => ({ default: shell.TurnPhone }))) : null;
+if (isPhone) document.documentElement.dataset.phone = "";
 
 type IdleDeadlineLike = {
   didTimeout: boolean;
@@ -143,6 +148,7 @@ function App() {
           onComplete={handleOverlayComplete}
         />
       ) : null}
+      {TurnPhone ? <Suspense fallback={null}><TurnPhone /></Suspense> : null}
       <Toaster />
     </>
   );

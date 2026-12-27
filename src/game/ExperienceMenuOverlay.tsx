@@ -27,6 +27,8 @@ import {
   type MenuMode,
 } from "./menu/menu-modes";
 import { StillGun } from "./menu/StillGun";
+import { ClosedPlay } from "./phone/closed-play";
+import { useIsPlayClosed } from "./phone/play-closed";
 import type { MapId } from "./types";
 import {
   getLoadoutFinish,
@@ -240,6 +242,7 @@ function HomePanel({
   onEnter: () => void;
   onShowGun: (slot: GunSlot) => void;
 }) {
+  const isClosed = useIsPlayClosed();
   return (
     <section className="gt-home" aria-labelledby="gt-home-title">
       <div className="gt-home-main">
@@ -253,14 +256,16 @@ function HomePanel({
           modes={modes}
           selectedId={mode.id}
           onSelect={onSelectMode}
-          onEnter={onEnter}
+          onEnter={isClosed ? () => {} : onEnter}
         />
 
-        <PlayButton
-          onClick={onEnter}
-          detail={`Enter ${mode.isPlace ? mode.name : mode.name.toLowerCase()}`}
-          disabled={!isModePlayable(mode)}
-        />
+        {isClosed ? <ClosedPlay /> : (
+          <PlayButton
+            onClick={onEnter}
+            detail={`Enter ${mode.isPlace ? mode.name : mode.name.toLowerCase()}`}
+            disabled={!isModePlayable(mode)}
+          />
+        )}
       </div>
 
       <div className="gt-home-kit" aria-label="Loadout">

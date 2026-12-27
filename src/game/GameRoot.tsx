@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -15,6 +17,7 @@ import { useFocusLayer } from "./input/focus/use-focus-layer";
 import { setHandSettings } from "./input/hand-settings";
 import { type Device, hands } from "./input/hands";
 import { whoAsks } from "./input/who-asks";
+import { isPhone } from "./phone/phone-profile";
 import { TouchSlot } from "./phone/TouchSlot";
 import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById } from "./characters";
@@ -134,6 +137,8 @@ function PracticeLoadingOverlay({ mapLabel }: { mapLabel: string }) {
     </div>
   );
 }
+
+const PhonePlay = isPhone ? lazy(() => import("./phone/PhoneShell").then((shell) => ({ default: shell.PhonePlay }))) : null;
 
 type GameRootProps = {
   booting: boolean;
@@ -544,6 +549,17 @@ export function GameRoot({
           )
           : null}
       </CombatHud>
+      {PhonePlay
+        ? (
+          <Suspense fallback={null}>
+            <PhonePlay
+              windowMode={settings.windowMode}
+              playWhenSilent={settings.touch.playWhenSilent}
+              onMenu={handleQuitToMenu}
+            />
+          </Suspense>
+        )
+        : null}
       {phase === "playing" ? <TouchSlot paused={isGameplayPaused} /> : null}
       {phase === "playing" ? <RunHud keys={actionKeys} hidden={isGameplayPaused} onMenu={handleQuitToMenu} /> : null}
       {overlay === "needsMouse" ? <ContinueOverlay onContinue={resumeSession} onMenu={handleQuitToMenu} /> : null}
