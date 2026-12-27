@@ -6,7 +6,8 @@ import type { WeaponLoadout } from './weapons/catalog';
 export type PixelRatioScale = 0.5 | 0.75 | 1;
 export type StressModeCount = 0 | 50 | 100 | 200;
 export type FpsCap = 0 | 30 | 60 | 120 | 144 | 240; // 0 = uncapped
-export type GraphicsPreset = "low" | "medium" | "high" | "custom";
+/** "phone" is there only on a phone or tablet (settings/graphics-presets.ts). */
+export type GraphicsPreset = "phone" | "low" | "medium" | "high" | "custom";
 /** Upper limit for the device pixel ratio (HiDPI screens). */
 export type MaxPixelRatio = 1 | 1.5 | 2;
 export type ShadowQuality = "low" | "high";

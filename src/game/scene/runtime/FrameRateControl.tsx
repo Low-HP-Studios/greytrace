@@ -1,5 +1,7 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
+import { isPhone } from "../../phone/phone-profile";
+import { PHONE_FPS } from "../../settings/graphics-presets";
 import { useDisplayHz } from "./display-rate";
 import { DynamicResolutionController } from "./dynamic-resolution";
 
@@ -106,17 +108,20 @@ export function PausedClockRebase({ paused }: { paused: boolean }) {
  * ratio is base × scale). Inactive: reports 1.
  */
 export function DynamicResolution({
+  playing,
   active,
   fpsCap,
   onScaleChange,
 }: {
+  /** From Play to the menu: a new target starts with it. */
+  playing: boolean;
   active: boolean;
   fpsCap: number;
   onScaleChange: (scale: number) => void;
 }) {
   const controllerRef = useRef<DynamicResolutionController | null>(null);
   if (controllerRef.current === null) {
-    controllerRef.current = new DynamicResolutionController();
+    controllerRef.current = new DynamicResolutionController(isPhone);
   }
   const onScaleChangeRef = useRef(onScaleChange);
   useEffect(() => {
@@ -124,9 +129,11 @@ export function DynamicResolution({
   }, [onScaleChange]);
 
   const displayHz = useDisplayHz();
+  // Never the screen of a phone, which changes its rate while a finger moves.
+  const [cap, hz] = isPhone ? [PHONE_FPS, PHONE_FPS] : [fpsCap, displayHz];
   useEffect(() => {
-    controllerRef.current?.setTarget(fpsCap, displayHz);
-  }, [displayHz, fpsCap]);
+    controllerRef.current?.setTarget(cap, hz);
+  }, [cap, hz, playing]);
 
   useEffect(() => {
     const controller = controllerRef.current;

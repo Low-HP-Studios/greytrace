@@ -54,6 +54,8 @@ import { RangeFrameDriver } from "./runtime/range-frame";
 import { LabHud } from "../hud/LabHud";
 import { PlaygroundHud } from "../hud/PlaygroundHud";
 import { INTERNAL_CONTENT } from "../internal";
+import { isPhone } from "../phone/phone-profile";
+import { useCalmSize } from "../phone/use-calm-size";
 import { LabController } from "./lab/LabController";
 import { LabStatic } from "./lab/LabStatic";
 import { RANGE_BOTS } from "./playground/bot-arena";
@@ -87,8 +89,8 @@ const LOBBY_STAGE_COLOR = "#000000";
 const MENU_FRAME_RATE = 30;
 /** Behind the pause menu only the sea moves, and a setting that is being changed has to be seen. */
 const STANDING_FRAME_RATE = 30;
-/** A stretched canvas measures itself as it is laid out, not as wide as it is shown, and at once. */
-const STRETCHED_MEASURE = { offsetSize: true, debounce: 0 };
+/** A canvas that is shown larger or smaller measures itself as it is laid out, and at once. */
+const SCALED_MEASURE = { offsetSize: true, debounce: 0 };
 
 function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
@@ -280,11 +282,25 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
     setDynamicScale(scale);
     perfProbe.renderScale = scale;
   }, []);
-  const windowSize = useWindowSize();
-  const baseDpr = getBasePixelRatio(settings, windowSize.pixelRatio);
+  const windowNow = useWindowSize();
+  /** Of the canvas; on a phone it follows the window only once that is quiet. */
+  const windowSize = useCalmSize(windowNow);
   // Drawn narrower and shown over the whole window. The browser does the stretching: the
   // renderer, the camera and all that reads the canvas's size know only the narrow picture.
   const stretched = getStretchedPicture(settings.pictureShape, windowSize);
+  const baseDpr = getBasePixelRatio(settings, stretched ? { ...windowSize, width: stretched.width } : windowSize);
+  const canvasStyle = useMemo(() => {
+    if (!isPhone) {
+      return stretched
+        ? { width: stretched.width, transform: `scaleX(${stretched.stretch})`, transformOrigin: "0 0" }
+        : undefined;
+    }
+    const width = stretched?.width ?? windowSize.width;
+    const { height } = windowSize;
+    // Until the canvas has its new size, the last picture fills the window, with its middle under the crosshair.
+    const scale = `scale(${windowNow.width / (width || 1)}, ${windowNow.height / (height || 1)})`;
+    return { width, height, transform: scale, transformOrigin: "0 0" };
+  }, [stretched, windowNow, windowSize]);
   const dpr = clampPixelRatio(baseDpr * dynamicScale);
   const canvasGl = useMemo(
     () => ({ ...CANVAS_GL, antialias: settings.antialias }),
@@ -342,10 +358,8 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       key={`${canvasEpoch}-${settings.antialias ? "aa" : "noaa"}`}
       className="game-canvas"
       tabIndex={-1}
-      style={stretched
-        ? { width: stretched.width, transform: `scaleX(${stretched.stretch})`, transformOrigin: "0 0" }
-        : undefined}
-      resize={stretched ? STRETCHED_MEASURE : undefined}
+      style={canvasStyle}
+      resize={canvasStyle ? SCALED_MEASURE : undefined}
       shadows={sunShadows ? "percentage" : false}
       dpr={dpr}
       camera={CANVAS_CAMERA}
@@ -358,6 +372,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       <RangeFrameDriver />
       <SceneryClock />
       <DynamicResolution
+        playing={isPlaying}
         active={settings.dynamicResolution && isPlaying && gameplayInputEnabled && !frozen}
         fpsCap={settings.fpsCap}
         onScaleChange={handleDynamicScaleChange}
