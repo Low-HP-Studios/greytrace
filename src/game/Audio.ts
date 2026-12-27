@@ -359,6 +359,16 @@ export class AudioManager {
     return this.context?.state === 'running';
   }
 
+  /** Seconds the clock of the sounds has run. One that stands while the context "runs" is not heard. */
+  get clockS(): number {
+    return this.context?.currentTime ?? 0;
+  }
+
+  /** From a tap, when the clock stands although the context says it runs. */
+  startAgain() {
+    this.hold?.startAgain();
+  }
+
   ensureStarted() {
     const context = this.ensureContext();
     if (!context) {

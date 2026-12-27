@@ -73,7 +73,9 @@ export const GunRack = memo(function GunRack({
   /** The slot in the hands, or on its way there. */
   const [hand, setHand] = useState<WeaponSlotId | null>(null);
   const [look, stepLook] = useReducer(stepRackLook, RACK_LOOK_START);
-  const byPad = useDevice() === "pad";
+  const device = useDevice();
+  const byPad = device === "pad";
+  const byTouch = device === "touch";
   const keyNames = useKeyNames();
   const slotKeys = useMemo(() => getSlotKeys(keys), [keys]);
   const undo = history.last(loadout);
@@ -307,7 +309,12 @@ export const GunRack = memo(function GunRack({
                 <span><PadPicturePrint picture="east" /> Back to the range</span>
               </p>
             )
-            : (
+            : byTouch ? (
+              <p>
+                {undo ? <button type="button" className="gt-rack-tap" data-solid onClick={undoLast}>Undo</button> : null}
+                <button type="button" className="gt-rack-tap gt-rack-done" data-solid onClick={onClose}>Back to the range</button>
+              </p>
+            ) : (
               <p>
                 <span>{keyCap(slotKeys.primary[0])} {keyCap(slotKeys.sidearm[0])} Take in hand</span>
                 {undo ? <span>{keyCap(UNDO_KEY)} Undo</span> : null}
@@ -319,7 +326,7 @@ export const GunRack = memo(function GunRack({
           loadout={loadout}
           hand={getGunInHand(loadout, hand)}
           look={look.gun}
-          keyNames={byPad ? null : keyNames}
+          keyNames={byPad || byTouch ? null : keyNames}
           stepLook={stepLook}
           onPick={pick}
         />
@@ -327,7 +334,7 @@ export const GunRack = memo(function GunRack({
       <RackPanel
         gun={shownGun}
         loadout={loadout}
-        sightKey={byPad ? <PadPicturePrint picture="north" /> : keyCap(SIGHT_KEY)}
+        sightKey={byPad ? <PadPicturePrint picture="north" /> : byTouch ? null : keyCap(SIGHT_KEY)}
         onShowSlot={(slot) => stepLook({ type: "showSlot", slot })}
         onFinish={chooseFinish}
         onSight={chooseSight}

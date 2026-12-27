@@ -1,0 +1,299 @@
+import { type Finger, Fingers } from "../../../sim/input/touch/fingers";
+import { TappedCrouch, WallKick } from "../../../sim/input/touch/helpers";
+import { type GlassArea, type Placed, placeAt, placeSpot } from "../../../sim/input/touch/layout";
+import { LOOK_RANK, type LookRank, ThumbLook } from "../../../sim/input/touch/thumb-look";
+import { ThumbStick } from "../../../sim/input/touch/thumb-stick";
+import { type PressKind, TouchPress } from "../../../sim/input/touch/touch-press";
+import type { TouchButton, TouchLayout, TouchPlace } from "../../settings/touch/touch-settings";
+import { HAND_ACTIONS, type HandAction } from "../actions";
+import { handSettings } from "../hand-settings";
+import type { Hands } from "../hands";
+import { getTouchLayout, MORE_BUTTONS, MORE_PLACES } from "./layouts";
+import { TOUCH } from "./touch-numbers";
+
+/** Also on the glass: the plates of the two guns. */
+export type GlassPlace = TouchPlace | "longGun" | "shortGun";
+/** What a finger does. "look" turns the view, "stick" walks. */
+type Job = GlassPlace | "look";
+
+const RADIANS = Math.PI / 180;
+const OTHER_PEEK: Partial<Record<HandAction, HandAction>> = { peekLeft: "peekRight", peekRight: "peekLeft" };
+
+/**
+ * In play: from the fingers on the glass to what the hands ask for. It knows
+ * no page and no elements: touch-layer.ts brings the events, with the time of
+ * each, and calls `step` once before every frame.
+ */
+export class TouchPlay {
+  readonly stick = new ThumbStick(TOUCH);
+  /** What can be hit now, in points. */
+  placed: Placed<GlassPlace>[] = [];
+  /** The sheet under "More". */
+  moreOpen = false;
+  private readonly fingers = new Fingers<Job>(TOUCH.mostFingers);
+  private readonly look = new ThumbLook(TOUCH);
+  private readonly presses = new Map<HandAction, TouchPress>();
+  private readonly kick = new WallKick();
+  private readonly tapped = new TappedCrouch();
+  private readonly plates: Placed<GlassPlace>[] = [];
+  private layout: TouchLayout = {};
+  private area: GlassArea = { left: 0, top: 0, right: 0, bottom: 0 };
+  private crouchUpAt: number | null = null;
+  private sprinted = false;
+  private seenLetGo: number;
+  private open = false;
+
+  /** `getHeldPlate`: the plate of the gun in the hands; null with empty ones. */
+  constructor(private readonly hands: Hands, private readonly getHeldPlate: () => "longGun" | "shortGun" | null) {
+    this.seenLetGo = hands.letGoes;
+  }
+
+  /** Points for a millimetre of the layout, with the size he has set. */
+  get perMm(): number {
+    return TOUCH.perMm * handSettings.touch.size;
+  }
+
+  /** The glass between the edges, the settings or the plates are new. */
+  lay(area: GlassArea, plates: readonly Placed<GlassPlace>[] = this.plates) {
+    const { touch } = handSettings;
+    this.area = area;
+    this.layout = getTouchLayout(touch);
+    if (plates !== this.plates) this.plates.splice(0, this.plates.length, ...plates);
+    const buttons = Object.entries({ ...this.layout, ...MORE_BUTTONS }) as [TouchPlace, TouchButton][];
+    this.placed = [
+      ...buttons.map(([place, spot]) => placeSpot<GlassPlace>(place, spot, area, this.perMm, touch.mirror)),
+      ...this.plates,
+    ];
+  }
+
+  // ── Events ────────────────────────────────────────────────
+
+  /** `nowMs`: the event's own time. `atMs`: the same on the clock of the game. */
+  down(id: number, x: number, y: number, nowMs: number, atMs: number) {
+    if (!this.open) return;
+    const finger = this.fingers.down(id, x, y, nowMs);
+    if (!finger) return;
+    const wasMore = this.moreOpen;
+    const place = placeAt(this.placed, x, y, TOUCH.leastButton * TOUCH.perMm, this.isOpen)?.place ?? null;
+    // Any finger beside the sheet closes it, and does its own work, too.
+    if (wasMore) this.moreOpen = false;
+    if (place === null) this.beside(finger, nowMs);
+    else if (place === "more") {
+      finger.job = "more";
+      this.moreOpen = !wasMore;
+    } else {
+      finger.job = place;
+      this.press(this.actionOf(place), nowMs, atMs);
+    }
+  }
+
+  move(id: number, x: number, y: number, nowMs: number) {
+    const finger = this.fingers.find(id);
+    if (!finger) return;
+    const rank = this.rankOf(finger.job);
+    if (finger.job === "stick") {
+      this.stick.move(x, y, nowMs);
+    } else if (rank !== null) {
+      this.setSpeed();
+      this.look.move(finger, x, y, rank, nowMs);
+    }
+    finger.x = x;
+    finger.y = y;
+    finger.atMs = nowMs;
+  }
+
+  up(id: number, nowMs: number, atMs: number) {
+    const finger = this.fingers.up(id);
+    if (!finger) return;
+    this.look.up(id);
+    const { job } = finger;
+    if (job === "stick") this.stick.up();
+    if (job === null || job === "look") return;
+    const action = this.actionOf(job);
+    if (!action || !HAND_ACTIONS[action].held) return;
+    this.pressOf(action).lift(this.kindOf(job), nowMs, TOUCH.tapMs);
+    this.tell(action, atMs);
+  }
+
+  /** The fingers that really touch, by the browser: all others were lifted and nobody said so. */
+  keep(isThere: (id: number) => boolean, nowMs: number, atMs: number) {
+    const { list } = this.fingers;
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      if (!isThere(list[i].id)) this.up(list[i].id, nowMs, atMs);
+    }
+  }
+
+  // ── Before every frame ────────────────────────────────────
+
+  /** `open`: play runs and a finger has it. */
+  sync(open: boolean, atMs: number) {
+    const { hands } = this;
+    if (hands.letGoes !== this.seenLetGo) {
+      this.seenLetGo = hands.letGoes;
+      // Only at Go something stays: the way he walks, the view and the sight.
+      if (open && this.open && hands.lastKept.includes("aim")) this.keepAtGo();
+      else this.stop(atMs);
+    }
+    if (!open && this.open) this.stop(atMs);
+    this.open = open;
+  }
+
+  step(nowMs: number, atMs: number) {
+    if (!this.open) return;
+    const { hands, stick, look } = this;
+    const { seen } = hands;
+    stick.perMm = this.perMm;
+    stick.step(nowMs, seen.aims);
+    if (stick.sprints) hands.press("touch", "sprint", atMs);
+    else hands.release("touch", "sprint", atMs);
+    hands.stick(stick.way.x, stick.way.y, stick.way.push, stick.fresh);
+
+    if (look.yaw !== 0 || look.pitch !== 0) hands.drag(look.yaw, look.pitch);
+    look.clear();
+
+    const ahead = stick.way.push > 0 && stick.way.y > 0.3;
+    const { holdJumpKicks } = handSettings.touch;
+    if (this.kick.step(holdJumpKicks && this.fingers.has("jump") && hands.held("jump"), seen.wall, seen.canClimb && ahead)) {
+      hands.release("touch", "jump", atMs);
+      hands.press("touch", "jump", atMs);
+    }
+
+    const crouch = this.pressOf("crouch");
+    const isUsed = this.crouchUpAt !== null && nowMs >= this.crouchUpAt;
+    if (this.tapped.step(crouch.latched, seen.sliding, seen.onGround, ahead, stick.sprints) || isUsed) this.unlatch("crouch", atMs);
+    if (isUsed || !crouch.latched) this.crouchUpAt = null;
+    if (stick.sprints && !this.sprinted) {
+      this.unlatch("peekLeft", atMs);
+      this.unlatch("peekRight", atMs);
+    }
+    this.sprinted = stick.sprints;
+  }
+
+  /** For the picture: held or staying. */
+  isDown(place: GlassPlace): boolean {
+    return this.kindOf(place) === "hold" ? this.fingers.has(place) : this.presses.get(place as HandAction)?.down === true;
+  }
+
+  get zooms(): boolean {
+    const { seen } = this.hands;
+    return seen.aims && seen.zoomSteps > 1;
+  }
+
+  /** The end of everything the fingers do. Those still there do nothing until they were lifted. */
+  private stop(atMs: number) {
+    const { hands } = this;
+    this.fingers.dropAll();
+    this.stick.stop();
+    this.look.stop();
+    for (const [action, press] of this.presses) {
+      press.clear();
+      hands.release("touch", action, atMs);
+    }
+    hands.release("touch", "sprint", atMs);
+    hands.stick(0, 0, 0, false);
+    this.crouchUpAt = null;
+    this.sprinted = false;
+    this.moreOpen = false;
+  }
+
+  // ── Inside ────────────────────────────────────────────────
+
+  /** No button under it: the stick on its side, the view everywhere else. */
+  private beside(finger: Finger<Job>, nowMs: number) {
+    const { mirror } = handSettings.touch;
+    const share = (finger.x - this.area.left) / (this.area.right - this.area.left);
+    if ((mirror ? 1 - share : share) >= TOUCH.stickShare) {
+      finger.job = "look";
+    } else if (!this.fingers.has("stick")) {
+      finger.job = "stick";
+      this.stick.perMm = this.perMm;
+      this.stick.down(finger.x, finger.y, nowMs);
+    }
+  }
+
+  private readonly isOpen = (place: GlassPlace): boolean => {
+    if (place === "stick") return false;
+    if (place === "zoom") return this.zooms;
+    return this.moreOpen || !MORE_PLACES.includes(place as TouchPlace);
+  };
+
+  private actionOf(place: GlassPlace): HandAction | null {
+    if (place === "stick" || place === "more") return null;
+    if (place === "fireLeft") return "fire";
+    if (place === "longGun" || place === "shortGun") {
+      if (this.getHeldPlate() === place) return "reload";
+      return place === "longGun" ? "primary" : "sidearm";
+    }
+    return place;
+  }
+
+  private buttonOf(place: GlassPlace): TouchButton | undefined {
+    return place === "longGun" || place === "shortGun" ? undefined : this.layout[place];
+  }
+
+  /** What only happens on the press cannot stay down. */
+  private kindOf(place: GlassPlace): PressKind {
+    const latches = place === "aim" || place === "crouch" || place === "peekLeft" || place === "peekRight";
+    return latches ? this.buttonOf(place)?.press ?? "hold" : "hold";
+  }
+
+  private rankOf(job: Job | null): LookRank | null {
+    if (job === null || job === "stick") return null;
+    if (job === "look") return LOOK_RANK.free;
+    const button = this.buttonOf(job);
+    if (!button?.look) return null;
+    return (button.fromX === "left") !== handSettings.touch.mirror ? LOOK_RANK.left : LOOK_RANK.button;
+  }
+
+  private pressOf(action: HandAction): TouchPress {
+    let press = this.presses.get(action);
+    if (!press) this.presses.set(action, press = new TouchPress());
+    return press;
+  }
+
+  private press(action: HandAction | null, nowMs: number, atMs: number) {
+    if (!action) return;
+    if (!HAND_ACTIONS[action].held) {
+      this.hands.press("touch", action, atMs);
+      this.hands.release("touch", action, atMs);
+      return;
+    }
+    this.pressOf(action).press(nowMs);
+    const other = OTHER_PEEK[action];
+    if (other) this.unlatch(other, atMs);
+    if (action === "jump" && this.pressOf("crouch").latched) this.crouchUpAt = nowMs + TOUCH.crouchAfterJumpMs;
+    this.tell(action, atMs);
+  }
+
+  private unlatch(action: HandAction, atMs: number) {
+    const press = this.presses.get(action);
+    if (!press?.latched) return;
+    press.stop();
+    this.tell(action, atMs);
+  }
+
+  private tell(action: HandAction, atMs: number) {
+    if (this.pressOf(action).down) this.hands.press("touch", action, atMs);
+    else this.hands.release("touch", action, atMs);
+  }
+
+  private setSpeed() {
+    const { thumb, thumbBy, invert, swipeBoost } = handSettings.touch;
+    const { look } = this;
+    look.turn = thumb * thumbBy.hip * RADIANS;
+    look.turnUp = invert ? -look.turn : look.turn;
+    look.boosts = swipeBoost && this.hands.seen.raise === 0;
+    look.perMm = TOUCH.perMm;
+  }
+
+  /** The trigger and all the rest has to be let go once; a finger on it only turns the view. */
+  private keepAtGo() {
+    for (const [action, press] of this.presses) if (action !== "aim") press.clear();
+    for (const finger of this.fingers.list) {
+      const { job } = finger;
+      if (job === "stick" || job === "look" || job === "aim") continue;
+      finger.job = this.rankOf(job) === null ? null : "look";
+    }
+    this.crouchUpAt = null;
+  }
+}

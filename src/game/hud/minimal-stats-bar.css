@@ -115,3 +115,27 @@
     right: 10px;
   }
 }
+
+/* The buttons of a finger are on the right: small and in two columns, upper left, over the left fire button. */
+.app-shell[data-device='touch'] .stats-bar {
+  top: max(4px, env(safe-area-inset-top, 0px));
+  right: auto;
+  left: max(20px, env(safe-area-inset-left, 0px));
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 0.7rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.7rem;
+}
+
+.app-shell[data-device='touch'] .stats-bar--full {
+  padding-bottom: 0.7rem;
+}
+
+.app-shell[data-device='touch'] .stats-bar__digits {
+  font-size: 1.1rem;
+}
+
+.app-shell[data-device='touch'] .stats-bar__graph {
+  height: 0.5rem;
+}

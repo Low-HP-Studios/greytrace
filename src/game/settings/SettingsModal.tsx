@@ -186,7 +186,8 @@ export function SettingsModal({
     setBindingCapture(null);
   };
 
-  const byPad = useDevice() === "pad";
+  const device = useDevice();
+  const byPad = device === "pad";
   const leave = isPauseMenu ? onResume : onClose;
   const stepTab = (by: number) => {
     const index = MENU_TABS.findIndex((tab) => tab.id === menuTab);
@@ -288,7 +289,7 @@ export function SettingsModal({
             >
               <span className="gt-play-label">Resume</span>
               <span className="gt-play-detail">
-                {resuming ? "One moment" : byPad ? <PadPicturePrint picture="menu" /> : resumeKey}
+                {resuming ? "One moment" : byPad ? <PadPicturePrint picture="menu" /> : device === "touch" ? null : resumeKey}
               </span>
             </button>
           ) : null}
@@ -386,7 +387,7 @@ export function SettingsModal({
             >
               {byPad
                 ? <PadPicturePrint picture="east" />
-                : <span className="gt-key">{isPauseMenu ? resumeKey : "Esc"}</span>}
+                : device === "touch" ? null : <span className="gt-key">{isPauseMenu ? resumeKey : "Esc"}</span>}
               <span>{isPauseMenu ? "Resume" : "Close"}</span>
             </button>
           </header>

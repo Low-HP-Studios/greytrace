@@ -651,3 +651,64 @@
     padding: 0 calc(0.3 * var(--u));
   }
 }
+
+/* By finger, on a low screen: wall and panel scroll, each by itself. A page made for phones comes later. */
+@media (min-aspect-ratio: 3/2) and (max-height: 700px) {
+  .app-shell[data-device='touch'] :is(.gt-rack-wall, .gt-rack-panel) {
+    --edge: 10px;
+    top: 0;
+    max-height: 100%;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    padding-bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
+    touch-action: pan-y;
+    scrollbar-width: none;
+  }
+
+  .app-shell[data-device='touch'] .gt-rack-panel {
+    left: auto;
+    right: max(var(--edge), env(safe-area-inset-right, 0px));
+  }
+
+  .app-shell[data-device='touch'] .gt-rack-wall {
+    left: max(var(--edge), env(safe-area-inset-left, 0px));
+    width: calc(100vw - 2 * max(var(--edge), env(safe-area-inset-left, 0px)) - 33.6 * var(--u));
+  }
+
+  /* The cells are narrow here: the longest names, Kestrel and Hornet, set the size. */
+  .app-shell[data-device='touch'] .gt-rack-name {
+    font-size: calc(1.7 * var(--u));
+  }
+
+  .app-shell[data-device='touch'] .is-sidearm .gt-rack-name {
+    font-size: min(2 * var(--u), 26cqw);
+  }
+
+  .app-shell[data-device='touch'] .gt-rack-tag {
+    padding-inline: 4px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .app-shell[data-device='touch'] .gt-rack-wall header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    align-items: center;
+    padding: 6px 0;
+    background: var(--gt-graphite-950);
+  }
+}
+
+.gt-rack .gt-rack-tap {
+  min-height: 44px;
+  margin-left: 8px;
+  padding: 0 14px;
+  background: rgba(235, 233, 228, 0.14);
+  font-weight: 700;
+}
+
+.gt-rack .gt-rack-done {
+  background: var(--gt-chalk);
+  color: var(--gt-graphite-950);
+}

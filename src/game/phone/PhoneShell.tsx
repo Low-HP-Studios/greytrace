@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import { gameNow } from "../game-clock";
 import { hands } from "../input/hands";
-import { wakeSound } from "../input/sound-start";
 import { getSession, pauseSession, resumeWith, type SessionState, subscribeSession } from "../session";
 import { isFullscreen, isFullscreenSupported, requestFullscreen } from "../session-input";
 import type { WindowMode } from "../types";
@@ -45,10 +44,9 @@ export function TurnPhone() {
 
 const isRunning = ({ phase, overlay }: SessionState) => phase === "playing" && overlay === "none";
 
-/** From Play to the menu: back, a turned phone, the light of the screen, fullscreen after a pause, the silent switch. */
-export function PhonePlay({ windowMode, playWhenSilent, onMenu }: {
+/** From Play to the menu: back, a turned phone, the light of the screen, fullscreen after a pause. The sound is started by input/sound-start.ts. */
+export function PhonePlay({ windowMode, onMenu }: {
   windowMode: WindowMode;
-  playWhenSilent: boolean;
   onMenu: () => void;
 }) {
   const wanted = useRef({ windowMode, onMenu });
@@ -71,13 +69,6 @@ export function PhonePlay({ windowMode, playWhenSilent, onMenu }: {
     window.addEventListener("pointerup", () => {
       if (isRunning(getSession())) steps.fill();
     }, { capture: true, passive: true, signal });
-
-    // Browsers let a page make sounds from a lifted finger on, not from its landing. A call or a locked phone
-    // takes the sound away again.
-    const wake = ({ target }: Event) => {
-      if (isRunning(getSession()) || (target instanceof Element && target.closest(".gt-play"))) wakeSound();
-    };
-    for (const type of ["touchend", "click"] as const) window.addEventListener(type, wake, { capture: true, passive: true, signal });
 
     const light = createScreenLight();
     const pauseUpright = () => {
@@ -112,12 +103,6 @@ export function PhonePlay({ windowMode, playWhenSilent, onMenu }: {
       light.want(false);
     };
   }, []);
-
-  useEffect(() => {
-    // An iPhone: only so are the sounds of a page heard while its switch is on silent.
-    const { audioSession } = navigator as Navigator & { audioSession?: { type: string } };
-    if (audioSession) audioSession.type = playWhenSilent ? "playback" : "auto";
-  }, [playWhenSilent]);
 
   return null;
 }

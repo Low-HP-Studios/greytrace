@@ -1,0 +1,241 @@
+// Which finger does what on the glass, and that nothing of it is left when it ends (src/game/input/touch/touch-play.ts).
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { loadModule } from "../scripts/load-module.mjs";
+import { makeGlass, MM, PHONE } from "./made-glass.mjs";
+
+const { READY_LAYOUTS } = await loadModule("/src/game/input/touch/layouts.ts");
+const { TOUCH } = await loadModule("/src/game/input/touch/touch-numbers.ts");
+const { placeSpot } = await loadModule("/src/sim/input/touch/layout.ts");
+const { handSettings, setHandSettings } = await loadModule("/src/game/input/hand-settings.ts");
+const { GO_KEEPS } = await loadModule("/src/game/input/hands.ts");
+
+const nothingHeld = ({ hands }) =>
+  ["fire", "aim", "jump", "crouch", "sprint", "peekLeft", "peekRight"].every((action) => !hands.held(action)) &&
+  hands.frame.push === 0;
+
+test("fingers: a tap between two frames fires, and says so once", () => {
+  const made = makeGlass();
+  made.press(1, "fire");
+  made.up(1);
+  assert.deepEqual(made.heard, ["fire down", "fire up"]);
+});
+
+test("fingers: one that slides off its button keeps it until it lifts", () => {
+  const made = makeGlass();
+  made.press(1, "fire");
+  made.move(1, 300, 100);
+  made.pass(400);
+  assert.ok(made.hands.held("fire"));
+  made.up(1);
+  assert.ok(!made.hands.held("fire"));
+});
+
+test("fingers: two fire buttons are one trigger", () => {
+  const made = makeGlass();
+  made.press(1, "fire");
+  made.press(2, "fireLeft");
+  made.up(1);
+  assert.ok(made.hands.held("fire"));
+  made.up(2);
+  assert.deepEqual(made.heard, ["fire down", "fire up"]);
+});
+
+test("fingers: an end that nobody told ends with the next event", () => {
+  const made = makeGlass();
+  made.press(1, "fire");
+  made.down(2, 150, 270);
+  made.down(3, 500, 150);
+  made.keep(2, 3);
+  assert.ok(!made.hands.held("fire"));
+  made.keep();
+  made.pass(300);
+  assert.ok(nothingHeld(made));
+});
+
+test("fingers: five count, the sixth is nothing", () => {
+  const made = makeGlass();
+  for (let id = 1; id <= 5; id += 1) made.down(id, 420 + id * 10, 120);
+  made.press(6, "fire");
+  assert.ok(!made.hands.held("fire"));
+  made.up(6);
+  made.up(1);
+  made.press(7, "fire");
+  assert.ok(made.hands.held("fire"));
+});
+
+test("fingers: letting go ends everything, and what still touches counts only after it was lifted", () => {
+  for (const kept of [[], ["reload"]]) {
+    const made = makeGlass();
+    made.down(1, 150, 270);
+    made.move(1, 150, 270 - 16 * MM);
+    made.press(2, "fire");
+    made.press(3, "aim");
+    made.pass(400);
+    assert.ok(made.hands.held("sprint") || made.hands.held("aim"));
+    made.hands.letGo(1, kept);
+    made.pass(100);
+    assert.ok(nothingHeld(made));
+    // The fingers go on as if nothing was: no walk, no shot, no turn.
+    made.heard.length = 0;
+    made.turned.fill(0);
+    made.move(1, 150, 150);
+    made.move(2, 500, 100);
+    made.pass(300);
+    for (const id of [1, 2, 3]) made.up(id);
+    made.pass(100);
+    assert.deepEqual([made.heard, made.turned], [[], [0, 0]]);
+    made.press(2, "fire");
+    assert.ok(made.hands.held("fire"));
+  }
+});
+
+test("fingers: a pause that nobody told the hands of ends everything, too", () => {
+  const made = makeGlass();
+  made.press(1, "fire");
+  made.down(2, 150, 270);
+  made.move(2, 150, 200);
+  made.pass(50);
+  made.setOpen(false);
+  assert.ok(nothingHeld(made));
+  made.press(3, "jump");
+  made.setOpen(true);
+  made.pass(50);
+  assert.ok(nothingHeld(made));
+});
+
+test("fingers: at Go the way, the view and the sight stay; a held trigger does not fire but still turns", () => {
+  const made = makeGlass();
+  made.down(1, 150, 270);
+  made.move(1, 150, 270 - 8 * MM);
+  made.press(2, "fire");
+  made.move(2, made.at("fire")[0] - 30, 200);
+  made.press(3, "aim");
+  made.pass(100);
+  made.hands.letGo(made.ms, GO_KEEPS, true);
+  made.heard.length = 0;
+  made.pass(100);
+  assert.ok(made.hands.frame.push === 1 && made.hands.held("aim") && !made.hands.held("fire"));
+  made.turned.fill(0);
+  made.move(2, made.at("fire")[0] - 50, 200);
+  made.pass(20);
+  assert.ok(made.turned[0] > 0.1);
+  made.up(2);
+  assert.deepEqual(made.heard, []);
+  made.press(2, "fire");
+  assert.deepEqual(made.heard, ["fire down"]);
+  made.pass(100);
+  // The sight was held, not tapped: it goes down with the finger.
+  made.up(3);
+  assert.ok(!made.hands.held("aim"));
+});
+
+test("fingers: a short touch of the sight stays, the next one ends it, a long one holds", () => {
+  const made = makeGlass();
+  made.press(1, "aim");
+  made.pass(100);
+  made.up(1);
+  made.pass(500);
+  assert.ok(made.hands.held("aim"));
+  made.press(1, "aim");
+  assert.ok(!made.hands.held("aim"));
+  made.pass(50);
+  made.up(1);
+  assert.ok(!made.hands.held("aim"));
+  made.press(1, "aim");
+  made.pass(TOUCH.tapMs + 20);
+  made.up(1);
+  assert.ok(!made.hands.held("aim"));
+});
+
+test("fingers: one peek ends the other, and a sprint ends both", () => {
+  const made = makeGlass();
+  const tap = (place) => { made.press(1, place); made.pass(60); made.up(1); made.pass(60); };
+  tap("peekLeft");
+  assert.ok(made.hands.held("peekLeft"));
+  tap("peekRight");
+  assert.ok(!made.hands.held("peekLeft") && made.hands.held("peekRight"));
+  made.down(2, 150, 270);
+  made.move(2, 150, 270 - 13 * MM);
+  made.pass(60);
+  assert.ok(made.hands.held("sprint") && !made.hands.held("peekRight"));
+});
+
+test("fingers: the plates take the other gun or reload the one in the hands, also when it changes under the finger", () => {
+  const made = makeGlass();
+  made.press(1, "shortGun");
+  made.setPlate("shortGun");
+  made.pass(80);
+  made.up(1);
+  made.press(1, "shortGun");
+  made.up(1);
+  made.press(1, "longGun");
+  made.up(1);
+  assert.deepEqual(made.heard.filter((word) => word.endsWith("down")), ["sidearm down", "reload down", "primary down"]);
+  assert.equal(made.heard.length, 6);
+});
+
+test("fingers: what is under More can be hit only while it is open, and any finger closes it", () => {
+  const made = makeGlass();
+  made.press(1, "view");
+  made.up(1);
+  assert.deepEqual(made.heard, []);
+  const tap = (place) => { made.press(1, place); made.up(1); };
+  tap("more");
+  assert.ok(made.glass.moreOpen);
+  tap("view");
+  assert.deepEqual([made.heard.splice(0), made.glass.moreOpen], [["view down", "view up"], false]);
+  tap("more");
+  made.press(1, "fire");
+  assert.deepEqual([made.heard, made.glass.moreOpen], [["fire down"], false]);
+});
+
+test("fingers: the zoom is there only while a sight with more than one is up", () => {
+  const made = makeGlass();
+  made.press(1, "zoom");
+  made.up(1);
+  made.hands.seen.aims = true;
+  made.hands.seen.zoomSteps = 2;
+  made.press(1, "zoom");
+  made.up(1);
+  assert.deepEqual(made.heard, ["zoom down", "zoom up"]);
+});
+
+test("layouts: no two buttons touch, all are on the glass, on every phone, and nothing small is hard to hit", () => {
+  const glasses = {
+    "844x390": PHONE,
+    "844x331": { left: 47, top: 0, right: 797, bottom: 310 },
+    "932x430": { left: 59, top: 0, right: 873, bottom: 409 },
+    "1180x820": { left: 20, top: 24, right: 1160, bottom: 800 },
+  };
+  for (const [name, layout] of Object.entries(READY_LAYOUTS)) {
+    for (const [size, area] of Object.entries(glasses)) {
+      for (const mirror of [false, true]) {
+        const placed = Object.entries(layout).map(([place, spot]) => placeSpot(place, spot, area, MM, mirror));
+        for (const [i, a] of placed.entries()) {
+          const text = `${name} ${size} ${a.place}`;
+          assert.ok(a.x - a.halfW >= area.left - 1e-6 && a.x + a.halfW <= area.right + 1e-6 && a.y - a.halfH >= area.top - 1e-6 && a.y + a.halfH <= area.bottom + 1e-6, text);
+          for (const b of placed.slice(i + 1)) {
+            const apart = Math.max(Math.abs(a.x - b.x) - a.halfW - b.halfW, Math.abs(a.y - b.y) - a.halfH - b.halfH);
+            assert.ok(apart > 0, `${text} and ${b.place}: ${apart.toFixed(1)}`);
+          }
+        }
+      }
+    }
+  }
+});
+
+test("layouts: mirrored, stick and fire change sides, and so does the half of the glass that walks", () => {
+  const { touch } = handSettings;
+  setHandSettings({ ...handSettings, touch: { ...touch, mirror: true } });
+  try {
+    const made = makeGlass();
+    assert.ok(made.at("fire")[0] < 422 && made.at("stick")[0] > 422);
+    made.down(1, 690, 270);
+    made.move(1, 690, 270 - 8 * MM);
+    made.pass(200);
+    assert.ok(made.sim.view.vz < -5);
+  } finally {
+    setHandSettings({ ...handSettings, touch });
+  }
+});

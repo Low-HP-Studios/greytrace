@@ -4,7 +4,8 @@ import { PadHints } from "./PadPrint";
 
 /** The browser did not give the mouse, or took it back: one more click, or a button of the controller, which needs none. */
 export function ContinueOverlay({ onContinue, onMenu }: { onContinue: () => void; onMenu: () => void }) {
-  const byPad = useDevice() === "pad";
+  const device = useDevice();
+  const byPad = device === "pad";
   useFocusLayer({
     id: "continue",
     level: 4,
@@ -12,7 +13,7 @@ export function ContinueOverlay({ onContinue, onMenu }: { onContinue: () => void
     start: "",
     buttons: { south: onContinue, menu: onContinue, east: onMenu },
   }, true);
-  const label = byPad ? "Paused" : "Click or press Enter to continue";
+  const label = byPad ? "Paused" : device === "touch" ? "Tap to continue" : "Click or press Enter to continue";
   return (
     <div
       className="click-to-continue-overlay"

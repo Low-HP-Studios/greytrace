@@ -1,0 +1,568 @@
+/**
+ * Plays the game with made-up fingers in a phone's screen, without a visible
+ * browser. A stand-in for the mouse capture says no and counts how often it
+ * was asked. Needs a running dev server and puppeteer-core, which is not a
+ * dependency of this repo: run it from a folder that has it installed.
+ *
+ *   node <repo>/scripts/phone/play.cjs                          all scenes on 844x390
+ *   node <repo>/scripts/phone/play.cjs alone --size 932x430 --out shots
+ *
+ * Scenes:
+ *   alone    from an empty browser into play and through every button, with fingers only
+ *   run      a challenge to its card, and each of its four buttons
+ *   held     a held trigger through pause, rack, Go, card, touchcancel, a hidden page, turning
+ *            the phone upright and an end that never comes: no shot afterwards
+ *
+ * Options:
+ *   --size WxH     844x390 (default), 844x331, 932x430, 1180x820, ...
+ *   --base URL     dev server (or GAME_BASE; default http://localhost:1420)
+ *   --out PATH     folder for pictures
+ *   --chrome PATH  Chrome's program file (or CHROME_PATH)
+ *
+ * It shows that the rules hold. How it feels under real thumbs it cannot say.
+ */
+const path = require("node:path");
+const { inPage } = require("../input/pad.cjs");
+
+const USER_AGENT = "Mozilla/5.0 (Linux; Android 16; Phone) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Mobile Safari/537.36";
+const PER_MM = 6.04;
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+async function start({ base, chrome, width, height, query = "touch&behaviour&movedebug", storage = {} }) {
+  const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd(), __dirname] }));
+  const isTablet = height > 600;
+  const viewport = { width, height, deviceScaleFactor: 1, isMobile: true, hasTouch: true, isLandscape: true };
+  const browser = await puppeteer.launch({
+    executablePath: chrome, headless: true, defaultViewport: viewport,
+    args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio", `--window-size=${width},${height}`],
+  });
+  try {
+    const page = await browser.newPage();
+    const cdp = await page.createCDPSession();
+    await page.setUserAgent(USER_AGENT);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
+    await page.evaluateOnNewDocument(inPage, false);
+    // Drawing as quickly as this computer can is no help here.
+    await page.evaluateOnNewDocument((entries) => {
+      if (sessionStorage.getItem("scene")) return;
+      sessionStorage.setItem("scene", "1");
+      for (const [key, text] of Object.entries(entries)) localStorage.setItem(key, text);
+    }, { "greytrace.settings.v2": JSON.stringify({ settings: { fpsCap: 60 } }), ...storage });
+    // The camera of a phone and the bar at its lower edge.
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", {
+      insets: isTablet ? { top: 24, bottom: 20, left: 0, right: 0 } : { top: 0, bottom: 21, left: 47, right: 47 },
+    });
+    await page.goto(`${base}/?${query}`, { waitUntil: "load" });
+    const until = (condition, arg, timeout = 20_000) => page.waitForFunction(condition, { timeout, polling: 50 }, arg);
+    await until(() => document.querySelector(".gt-play, .app-shell.phase-playing") && !document.querySelector(".loading-screen"), null, 90_000);
+
+    // ── Fingers ───────────────────────────────────────────
+    const there = new Map();
+    const points = () => [...there].map(([id, [x, y]]) => ({ id, x, y }));
+    const send = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const glass = {
+      down: async (id, x, y) => { there.set(id, [x, y]); await send("touchStart", points()); },
+      move: async (id, x, y) => { there.set(id, [x, y]); await send("touchMove", points()); },
+      /** In steps, as a finger does it. */
+      slide: async (id, x, y, ms = 120) => {
+        const [fromX, fromY] = there.get(id);
+        const steps = Math.max(2, Math.round(ms / 16));
+        for (let i = 1; i <= steps; i += 1) {
+          await glass.move(id, fromX + ((x - fromX) * i) / steps, fromY + ((y - fromY) * i) / steps);
+          await wait(12);
+        }
+      },
+      up: async (id) => {
+        const [x, y] = there.get(id);
+        there.delete(id);
+        await send("touchEnd", [{ id, x, y }]);
+      },
+      cancel: async () => { there.clear(); await send("touchCancel", []); },
+      tapAt: async (x, y, ms = 70) => { await glass.down(9, x, y); await wait(ms); await glass.up(9); await wait(80); },
+    };
+    /** The middle of a button, as it is drawn. */
+    const spot = (place) => page.evaluate((name) => {
+      const box = document.querySelector(`.touch-hud [data-place="${name}"], .touch-hud .touch-${name}`).getBoundingClientRect();
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    }, place);
+    const press = async (id, place) => { await glass.down(id, ...await spot(place)); };
+    const tap = async (place, ms) => { await glass.tapAt(...await spot(place), ms); };
+    /** A button of the pages, by its words or a selector. Fails when a finger could not reach it. */
+    const tapPage = async (find) => {
+      const at = await page.evaluate((what) => {
+        const all = [...document.querySelectorAll(what.startsWith(".") ? what : "button, [role=tab]")];
+        const element = all.find((one) => (what.startsWith(".") || one.innerText.trim().toLowerCase().startsWith(what.toLowerCase())) && one.getClientRects().length > 0);
+        if (!element) return null;
+        element.scrollIntoView({ block: "nearest", inline: "nearest" });
+        const box = element.getBoundingClientRect();
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        const hit = document.elementFromPoint(x, y);
+        return { x, y, free: element === hit || element.contains(hit) };
+      }, find);
+      if (!at) throw new Error(`No button "${find}" on the page`);
+      if (!at.free) throw new Error(`"${find}" is covered`);
+      await glass.tapAt(at.x, at.y);
+    };
+
+    const state = () => page.evaluate(() => {
+      const { values } = window.__behaviour.sample();
+      const shell = document.querySelector(".app-shell");
+      const { weapon, aim } = values.player;
+      const hud = document.querySelector(".touch-hud");
+      return {
+        ...window.__moveDebug.state(), session: values.session.all, device: shell.dataset.device, view: aim,
+        gun: weapon.weaponRaised ? weapon.id : null, ammo: weapon.ammo, reloading: weapon.reload.active,
+        playing: shell.classList.contains("playing"), aiming: shell.classList.contains("aiming"),
+        marks: hud ? [...hud.attributes].map(({ name }) => name).filter((name) => name.startsWith("data-")) : [],
+        mouseAsked: window.__pad.mouseAsked, text: document.body.innerText,
+      };
+    });
+    const playing = async () => {
+      await until(() => document.querySelector(".app-shell.playing.phase-playing") && document.querySelector(".touch-hud [data-place=fire]"));
+      await wait(900);
+    };
+    const inModule = (address, use, arg = null) => page.evaluate(async (end, source, value) => {
+      const loaded = performance.getEntriesByType("resource").map(({ name }) => name).find((name) => name.split("?")[0].endsWith(end));
+      return new Function("module", "value", `return (${source})(module, value)`)(await import(loaded), value);
+    }, address, use.toString(), arg);
+    return {
+      browser, page, cdp, errors, until, glass, spot, press, tap, tapPage, state, playing, inModule, width, height, viewport,
+      close: () => browser.close(),
+    };
+  } catch (error) {
+    await browser.close();
+    throw error;
+  }
+}
+
+/** The right thumb brings the crosshair onto a dummy's head; true when it is there. */
+async function aimAt({ page, glass, width, height }, id, ms = 6000) {
+  let [x, y] = [width * 0.62, height * 0.45];
+  await glass.down(5, x, y);
+  await glass.move(5, x + 1, y);
+  x += 1;
+  try {
+    for (const end = Date.now() + ms; Date.now() < end;) {
+      const left = await page.evaluate((target) => {
+        const turn = (value) => Math.atan2(Math.sin(value), Math.cos(value));
+        const { values } = window.__behaviour.sample();
+        const head = values.dummies[target].head;
+        const [hx, hy, hz] = head.length === 12 ? head.slice(9) : head;
+        const { player: { camera: { position: eye }, aim } } = values;
+        const away = Math.hypot(hx - eye[0], hz - eye[2]);
+        const [yaw, pitch] = [turn(Math.atan2(-(hx - eye[0]), -(hz - eye[2])) - aim.yaw), Math.atan2(hy + 0.05 - eye[1], away) - aim.pitch];
+        return { yaw, pitch, there: Math.hypot(yaw, pitch) < 0.05 / away };
+      }, id);
+      if (left.there) return true;
+      const most = (value) => Math.max(-14, Math.min(14, (value * 180) / Math.PI / 0.35));
+      const [right, down] = [-most(left.yaw), -most(left.pitch)];
+      if (x + right > width - 70 || x + right < width * 0.45 || y + down < 60 || y + down > height - 60) {
+        await glass.up(5);
+        [x, y] = [width * 0.62, height * 0.45];
+        await glass.down(5, x, y);
+        await glass.move(5, x + 1, y);
+        x += 1;
+        continue;
+      }
+      x += right;
+      y += down;
+      await glass.move(5, x, y);
+      await wait(25);
+    }
+    return false;
+  } finally {
+    await glass.up(5);
+  }
+}
+
+const reloaded = (page) => page.waitForFunction(() => !window.__behaviour.sample().values.player.weapon.reload.active, { timeout: 9000 });
+
+const scenes = {
+  async alone(options, check, shoot) {
+    const game = await start(options);
+    const { page, glass, spot, press, tap, tapPage, state, until, width, height } = game;
+    try {
+      await tapPage(".gt-play");
+      await game.playing();
+      const first = await state();
+      check("Play by a finger", first.playing && first.device === "touch");
+      await shoot(game, "play");
+
+      // The stick stands where the thumb lands. Between the rows of dummies.
+      await page.evaluate(() => window.__moveDebug.teleport(3, 0, 4));
+      await wait(300);
+      const [sx, sy] = [width * 0.2, height * 0.66];
+      const up = (mm) => sy - mm * PER_MM;
+      await glass.down(1, sx, sy);
+      await glass.slide(1, sx, up(3));
+      await wait(800);
+      const slow = await state();
+      await glass.slide(1, sx, up(8));
+      await wait(600);
+      const jog = await state();
+      check("the further, the faster, up to the jog", slow.speed > 0.8 && slow.speed < 4.5 && jog.speed > 5.4 && jog.speed < 5.8, `${slow.speed.toFixed(2)} and ${jog.speed.toFixed(2)} m/s`);
+      await glass.slide(1, sx, up(16.5));
+      await wait(700);
+      const sprint = await state();
+      check("past the rim he sprints", sprint.speed > 8.3, `${sprint.speed.toFixed(2)} m/s`);
+      check("the lock shows", sprint.marks.includes("data-lock"));
+      await shoot(game, "sprint");
+      await glass.up(1);
+      await wait(300);
+      const locked = await state();
+      check("lifted there he runs on", locked.speed > 8.3 && locked.marks.includes("data-lock"), `${locked.speed.toFixed(2)} m/s`);
+      await tap("crouch");
+      await wait(80);
+      const slide = await state();
+      check("a tap slides", slide.mode === "slide" || slide.slidePhase !== "none", `${slide.mode} ${slide.slidePhase}`);
+      await shoot(game, "slide");
+      await until(() => window.__moveDebug.state().mode !== "slide", null, 4000);
+      await wait(700);
+      const after = await state();
+      check("after it he runs on by himself", after.speed > 8 && !after.crouched, `${after.speed.toFixed(2)} m/s`);
+      await glass.tapAt(sx, sy);
+      await wait(500);
+      check("a tap on the stick stops him", (await state()).speed < 0.2, `${(await state()).speed.toFixed(2)} m/s`);
+
+      await press(2, "jump");
+      await wait(120);
+      const [jx, jy] = await spot("jump");
+      const was = await state();
+      await glass.slide(2, jx - 60, jy, 150);
+      const inAir = await state();
+      check("jump, and its finger turns the view", (!was.grounded || was.mode === "air") && inAir.view.yaw - was.view.yaw > 0.15, `${(((inAir.view.yaw - was.view.yaw) * 180) / Math.PI).toFixed(1)} degrees`);
+      await glass.up(2);
+      await wait(800);
+
+      await page.evaluate(() => window.__moveDebug.teleport(0, 0, -4));
+      await wait(300);
+      await tap("aim");
+      await wait(450);
+      check("a tap on the sight leaves it up", (await state()).aiming);
+      let kills = 0;
+      for (const id of ["t1", "t2", "t3"]) {
+        for (let tries = 0; tries < 8; tries += 1) {
+          if (!await aimAt(game, id)) break;
+          await tap("fire", 60);
+          await wait(260);
+          if (await page.evaluate((target) => !(window.__behaviour.sample().values.targets.all[target][0] > 0), id)) {
+            kills += 1;
+            break;
+          }
+        }
+      }
+      check("three dummies fall", kills === 3, `${kills}`);
+      await press(2, "fire");
+      await wait(200);
+      await shoot(game, "aim");
+      const [fx, fy] = await spot("fire");
+      const before = await state();
+      await glass.slide(2, fx + 45, fy, 150);
+      const turned = await state();
+      await glass.up(2);
+      check("the finger that fires turns the view", before.view.yaw - turned.view.yaw > 0.03, `${(((before.view.yaw - turned.view.yaw) * 180) / Math.PI).toFixed(1)} degrees`);
+      await tap("aim");
+      await wait(400);
+      check("a second tap lowers it", !(await state()).aiming);
+      await reloaded(page);
+      await press(2, "aim");
+      await wait(500);
+      const holds = (await state()).aiming;
+      await glass.up(2);
+      await wait(400);
+      check("held it is up only so long", holds && !(await state()).aiming);
+
+      await tap("fire", 60);
+      await wait(600);
+      await tap("reload");
+      check("the reload button", (await state()).reloading);
+      await reloaded(page);
+      const { gun } = await state();
+      await tap("shortGun");
+      await wait(1300);
+      const second = await state();
+      check("the plate of the other gun takes it", second.gun !== gun && second.gun !== null, `${gun}, ${second.gun}`);
+      await shoot(game, "sidearm");
+      await press(2, "fireLeft");
+      await wait(120);
+      await glass.up(2);
+      await wait(150);
+      const shot = await state();
+      check("the left fire button fires", shot.ammo[1] < second.ammo[1], `${second.ammo[1]} to ${shot.ammo[1]}`);
+      await tap("shortGun");
+      check("a tap on the gun in the hands reloads", (await state()).reloading);
+      await reloaded(page);
+      await tap("longGun");
+      await wait(1300);
+      check("and back", (await state()).gun === gun);
+
+      await tap("peekRight");
+      await wait(350);
+      await shoot(game, "peek");
+      const leans = () => page.evaluate(() => document.querySelector("[data-place=peekRight]").hasAttribute("data-down"));
+      const peeks = await leans();
+      await tap("peekLeft");
+      check("a tapped peek stays until the other", peeks && !await leans());
+      await tap("peekLeft");
+      await tap("crouch");
+      await wait(300);
+      check("a tapped crouch stays", (await state()).crouched);
+      await tap("crouch");
+      await wait(300);
+      check("until the next tap", !(await state()).crouched);
+
+      await tap("more");
+      await wait(80);
+      await shoot(game, "more");
+      const view = (await state()).firstPerson;
+      await tap("view");
+      await wait(300);
+      check("the camera, under More", (await state()).firstPerson !== view);
+      await shoot(game, "third");
+      await tap("more");
+      await tap("view");
+      await tap("more");
+      await tap("inspect");
+      check("More closes by itself", !(await state()).marks.includes("data-more"));
+      await wait(400);
+
+      await tap("pause");
+      await wait(300);
+      check("pause", (await state()).session.pauseMenuOpen);
+      await shoot(game, "pause");
+      await tapPage("Resume");
+      await wait(400);
+      const back = await state();
+      check("resume", back.playing && !back.session.pauseMenuOpen);
+      await tap("more");
+      await tap("guns");
+      await wait(500);
+      check("the rack", (await state()).session.gunPickerOpen);
+      await shoot(game, "rack");
+      await tapPage(".gt-rack-done");
+      await wait(400);
+      const played = await state();
+      check("and out of it", played.playing && !played.session.gunPickerOpen);
+      await tap("pause");
+      await wait(300);
+      await tapPage("Back to menu");
+      await until(() => document.querySelector(".gt-play"));
+      check("the menu", true);
+      check("the mouse was never asked for", (await state()).mouseAsked === 0, `${(await state()).mouseAsked}`);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async run(options, check, shoot) {
+    const game = await start(options);
+    const { page, tapPage, state, until, tap } = game;
+    const phase = () => game.inModule("/challenges/run-store.ts", ({ getRun }) => getRun().phase);
+    const toCard = async () => {
+      await until(() => document.querySelector(".run-bar"), null, 12_000);
+      // 45 seconds of the range in one step would be another range: it is played out.
+      await until(() => document.querySelector(".run-result, .run-stopped"), null, 60_000);
+      await wait(700);
+    };
+    const canPlay = async (name) => {
+      await wait(500);
+      const now = await state();
+      check(name, now.playing && now.device === "touch" && !now.session.gunPickerOpen);
+    };
+    try {
+      await tapPage("Challenges");
+      await wait(400);
+      await shoot(game, "challenges");
+      await tapPage(".gt-play");
+      await game.playing();
+      await shoot(game, "count");
+      await until(() => document.querySelector(".run-bar"), null, 12_000);
+      await wait(1500);
+      await tap("fire", 200);
+      await shoot(game, "run");
+      await toCard();
+      await shoot(game, "card");
+      check("the card", await phase() === "result" || await phase() === "stopped", await phase());
+      await tapPage("Again");
+      await canPlay("Again");
+      check("a new count or run", ["countdown", "running"].includes(await phase()), await phase());
+      const stop = async () => {
+        await tap("pause");
+        await wait(300);
+        await tapPage("End run");
+        await until(() => document.querySelector(".run-stopped, .run-result"), null, 5000).catch(() => undefined);
+        await wait(300);
+      };
+      await toCard();
+      await tapPage("Other gun");
+      await wait(500);
+      check("Other gun opens the rack", (await state()).session.gunPickerOpen);
+      await tapPage(".gt-rack-done");
+      await wait(400);
+      if (await phase() === "result" || await phase() === "stopped") await tapPage("Free practice");
+      else await stop();
+      await canPlay("Free practice");
+      check("no challenge is up", await phase() === "idle", await phase());
+      await tap("pause");
+      await wait(300);
+      await tapPage("Back to menu");
+      await until(() => document.querySelector(".gt-play"));
+      await wait(400);
+      await tapPage("Challenges");
+      await wait(300);
+      await tapPage(".gt-play");
+      await game.playing();
+      await toCard();
+      await tapPage("Main menu");
+      await until(() => document.querySelector(".gt-play"), null, 5000);
+      check("Main menu", (await state()).session.inMenu !== false && await phase() === "idle", await phase());
+      check("the mouse was never asked for", (await state()).mouseAsked === 0);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async held(options, check) {
+    const game = await start(options);
+    const { page, cdp, glass, press, tap, tapPage, state, until, viewport } = game;
+    try {
+      await tapPage(".gt-play");
+      await game.playing();
+      const show = (how) => page.evaluate((visibility) => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, how);
+      /** `cover` happens with the trigger held; `lifted`: the finger is gone by then. */
+      const quiet = async (name, cover, back, { lifted = false } = {}) => {
+        await press(2, "fire");
+        // The Arc's burst of four is over by then: one that has begun ends after a pause, with the mouse, too.
+        await wait(350);
+        const fired = (await state()).ammo[0];
+        await cover();
+        await wait(250);
+        const covered = (await state()).ammo[0];
+        await back();
+        await wait(700);
+        const after = await state();
+        check(`${name}: play goes on and nothing fires`, after.playing && after.ammo[0] === covered && covered <= fired, `${covered} to ${after.ammo[0]}`);
+        if (!lifted) await glass.up(2);
+        await wait(80);
+        await press(2, "fire");
+        await wait(200);
+        const again = (await state()).ammo[0];
+        check(`${name}: a new touch fires`, again < covered, `${covered} to ${again}`);
+        await glass.up(2);
+        await tap("reload");
+        await reloaded(page);
+      };
+      // Browsers make no click of a second finger, so with the first one still down the game is told directly.
+      const resume = () => game.inModule("/game/session.ts", ({ resumeWith }) => { resumeWith("touch"); });
+      await quiet("pause", () => tap("pause"), resume);
+      await quiet("rack", async () => { await tap("more"); await tap("guns"); await wait(300); }, resume);
+      await quiet("touchcancel", () => glass.cancel(), async () => undefined, { lifted: true });
+      await quiet("hidden page", () => show("hidden"), async () => { await show("visible"); await wait(200); await resume(); });
+      await quiet("upright", async () => {
+        await page.setViewport({ ...viewport, width: viewport.height, height: viewport.width, isLandscape: false });
+        await wait(300);
+        check("turned upright it pauses", (await state()).session.pauseMenuOpen);
+      }, async () => { await page.setViewport(viewport); await wait(400); await resume(); });
+
+      // An end that never comes: the page is not told, and the next event has the truth.
+      await page.evaluate(() => {
+        window.__deaf = false;
+        for (const type of ["touchend", "touchcancel"]) window.addEventListener(type, (event) => { if (window.__deaf) event.stopImmediatePropagation(); }, { capture: true });
+      });
+      await press(2, "fire");
+      await wait(150);
+      await page.evaluate(() => { window.__deaf = true; });
+      await glass.up(2);
+      await page.evaluate(() => { window.__deaf = false; });
+      await wait(150);
+      const lost = (await state()).ammo[0];
+      await glass.down(4, game.width * 0.6, game.height * 0.4);
+      await wait(60);
+      const seen = (await state()).ammo[0];
+      await wait(500);
+      const still = (await state()).ammo[0];
+      check("an end that never came ends with the next touch", still === seen, `${lost}, ${seen}, ${still}`);
+      await glass.up(4);
+      await tap("reload");
+      await reloaded(page);
+
+      // Go and the card.
+      await tap("pause");
+      await wait(300);
+      await tapPage("Back to menu");
+      await until(() => document.querySelector(".gt-play"));
+      await wait(500);
+      await tapPage("Challenges");
+      await wait(300);
+      await tapPage(".gt-play");
+      await until(() => document.querySelector(".run-count"), null, 12_000);
+      await wait(300);
+      await press(2, "fire");
+      await until(() => document.querySelector(".run-bar"), null, 12_000);
+      const go = (await state()).ammo[0];
+      await wait(900);
+      check("a trigger held at Go fires nothing", (await state()).ammo[0] === go, `${go}`);
+      await glass.up(2);
+      await wait(60);
+      await press(2, "fire");
+      await wait(250);
+      check("a new touch does", (await state()).ammo[0] < go);
+      await glass.up(2);
+      await wait(40_000);
+      await press(2, "fire");
+      await until(() => document.querySelector(".run-result, .run-stopped"), null, 20_000);
+      const card = (await state()).ammo[0];
+      await wait(700);
+      check("nothing fires behind the card", (await state()).ammo[0] === card, `${card}`);
+      await glass.up(2);
+      await tapPage("Free practice");
+      await wait(700);
+      check("nor after it", (await state()).ammo[0] >= card);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+};
+
+async function main() {
+  const args = process.argv.slice(2);
+  const option = (name, fallback) => {
+    const at = args.indexOf(`--${name}`);
+    return at < 0 ? fallback : args.splice(at, 2)[1];
+  };
+  const [width, height] = option("size", "844x390").split("x").map(Number);
+  const options = {
+    width, height,
+    base: option("base", process.env.GAME_BASE ?? "http://localhost:1420"),
+    chrome: option("chrome", process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe"),
+  };
+  const out = option("out", null);
+  let failed = 0;
+  for (const name of args.length > 0 ? args : Object.keys(scenes)) {
+    console.log(`\n${name}, ${width}x${height}`);
+    const check = (what, isGood, note = "") => {
+      if (!isGood) failed += 1;
+      console.log(`${isGood ? "  ok  " : "  BAD "} ${what}${note ? ` (${note})` : ""}`);
+    };
+    const shoot = async ({ page }, shot) => {
+      if (out) await page.screenshot({ path: path.join(out, `${name}-${width}x${height}-${shot}.jpg`), type: "jpeg", quality: 88 });
+    };
+    try {
+      await scenes[name](options, check, shoot);
+    } catch (error) {
+      check("it ran to the end", false, String(error.stack ?? error).split("\n").slice(0, 4).join(" "));
+    }
+  }
+  if (failed > 0) process.exitCode = 1;
+}
+
+module.exports = { start, aimAt, scenes };
+if (require.main === module) void main();

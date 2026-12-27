@@ -552,15 +552,11 @@ export function GameRoot({
       {PhonePlay
         ? (
           <Suspense fallback={null}>
-            <PhonePlay
-              windowMode={settings.windowMode}
-              playWhenSilent={settings.touch.playWhenSilent}
-              onMenu={handleQuitToMenu}
-            />
+            <PhonePlay windowMode={settings.windowMode} onMenu={handleQuitToMenu} />
           </Suspense>
         )
         : null}
-      {phase === "playing" ? <TouchSlot paused={isGameplayPaused} /> : null}
+      {phase === "playing" ? <TouchSlot paused={isGameplayPaused} loadout={settings.loadout} /> : null}
       {phase === "playing" ? <RunHud keys={actionKeys} hidden={isGameplayPaused} onMenu={handleQuitToMenu} /> : null}
       {overlay === "needsMouse" ? <ContinueOverlay onContinue={resumeSession} onMenu={handleQuitToMenu} /> : null}
     </div>
