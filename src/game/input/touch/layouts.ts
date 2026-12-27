@@ -44,7 +44,7 @@ export const READY_LAYOUTS: Record<"two" | "three" | "four", TouchLayout> = {
     fire: at("right", 15, "bottom", 23, 10.3, LOOKS),
     aim: at("right", 6, "bottom", 35, 10.3, SIGHT),
     zoom: at("right", 16, "bottom", 35, 6.6, TAPS),
-    jump: at("right", 5, "bottom", 10, 10.6, LOOKS),
+    jump: at("right", 5.3, "bottom", 10, 10.6, LOOKS),
     crouch: at("right", 18, "bottom", 7, 9.6, MIXED),
     reload: at("right", 30, "bottom", 6, 7.3, TAPS),
   },
