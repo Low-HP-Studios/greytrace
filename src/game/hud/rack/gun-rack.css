@@ -653,34 +653,36 @@
 }
 
 /* By finger, on a low screen: wall and panel scroll, each by itself. A page made for phones comes later. */
-.app-shell[data-device='touch'] :is(.gt-rack-wall, .gt-rack-panel) {
-  --edge: 10px;
-  top: 0;
-  max-height: 100%;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
-  padding-bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
-  touch-action: pan-y;
-  scrollbar-width: none;
-}
+@media (min-aspect-ratio: 3/2) and (max-height: 700px) {
+  .app-shell[data-device='touch'] :is(.gt-rack-wall, .gt-rack-panel) {
+    --edge: 10px;
+    top: 0;
+    max-height: 100%;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    padding-bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
+    touch-action: pan-y;
+    scrollbar-width: none;
+  }
 
-.app-shell[data-device='touch'] .gt-rack-panel {
-  left: auto;
-  right: max(var(--edge), env(safe-area-inset-right, 0px));
-}
+  .app-shell[data-device='touch'] .gt-rack-panel {
+    left: auto;
+    right: max(var(--edge), env(safe-area-inset-right, 0px));
+  }
 
-.app-shell[data-device='touch'] .gt-rack-wall {
-  left: max(var(--edge), env(safe-area-inset-left, 0px));
-  width: calc(100vw - 2 * max(var(--edge), env(safe-area-inset-left, 0px)) - 33.6 * var(--u));
-}
+  .app-shell[data-device='touch'] .gt-rack-wall {
+    left: max(var(--edge), env(safe-area-inset-left, 0px));
+    width: calc(100vw - 2 * max(var(--edge), env(safe-area-inset-left, 0px)) - 33.6 * var(--u));
+  }
 
-.app-shell[data-device='touch'] .gt-rack-wall header {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  align-items: center;
-  padding: 6px 0;
-  background: var(--gt-graphite-950);
+  .app-shell[data-device='touch'] .gt-rack-wall header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    align-items: center;
+    padding: 6px 0;
+    background: var(--gt-graphite-950);
+  }
 }
 
 .gt-rack .gt-rack-tap {

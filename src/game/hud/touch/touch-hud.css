@@ -20,7 +20,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.touch-hud.is-paused {
+.touch-hud.is-covered {
   visibility: hidden;
   pointer-events: none;
 }

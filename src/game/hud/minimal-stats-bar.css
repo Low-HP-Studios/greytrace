@@ -118,7 +118,7 @@
 
 /* The buttons of a finger are on the right: small and in two columns, upper left, over the left fire button. */
 .app-shell[data-device='touch'] .stats-bar {
-  top: 4px;
+  top: max(4px, env(safe-area-inset-top, 0px));
   right: auto;
   left: max(20px, env(safe-area-inset-left, 0px));
   display: grid;

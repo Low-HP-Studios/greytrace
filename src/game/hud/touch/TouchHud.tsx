@@ -1,5 +1,6 @@
 import { type CSSProperties, memo, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Placed } from "../../../sim/input/touch/layout";
+import { isCardPhase, useRun } from "../../challenges/run-store";
 import { gameNow } from "../../game-clock";
 import { MORE_PLACES } from "../../input/touch/layouts";
 import { attachGlass, getGlass, subscribeGlass } from "../../input/touch/touch-layer";
@@ -109,6 +110,8 @@ export default function TouchHud({ paused, loadout }: { paused: boolean; loadout
   const zoom = useRef<HTMLElement>(null);
   const { placed, opacity } = useSyncExternalStore(subscribeGlass, getGlass);
   const { wanted, slotA, slotB, wait } = useLoadoutHud();
+  // The card of a challenge has buttons of its own.
+  const covered = isCardPhase(useRun().phase) || paused;
 
   useLayoutEffect(() => {
     if (!root.current || !safe.current || !ring.current || !nub.current || !zoom.current) return;
@@ -125,7 +128,7 @@ export default function TouchHud({ paused, loadout }: { paused: boolean; loadout
   return (
     <div
       ref={root}
-      className={`touch-hud${paused ? " is-paused" : ""}`}
+      className={`touch-hud${covered ? " is-covered" : ""}`}
       style={{ "--touch-opacity": opacity } as CSSProperties}
       aria-hidden="true"
     >

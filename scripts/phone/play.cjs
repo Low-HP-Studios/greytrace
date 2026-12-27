@@ -406,7 +406,19 @@ const scenes = {
       else await stop();
       await canPlay("Free practice");
       check("no challenge is up", await phase() === "idle", await phase());
-      await game.inModule("/challenges/run-store.ts", ({ getRun }) => getRun().phase);
+      await tap("pause");
+      await wait(300);
+      await tapPage("Back to menu");
+      await until(() => document.querySelector(".gt-play"));
+      await wait(400);
+      await tapPage("Challenges");
+      await wait(300);
+      await tapPage(".gt-play");
+      await game.playing();
+      await toCard();
+      await tapPage("Main menu");
+      await until(() => document.querySelector(".gt-play"), null, 5000);
+      check("Main menu", (await state()).session.inMenu !== false && await phase() === "idle", await phase());
       check("the mouse was never asked for", (await state()).mouseAsked === 0);
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
@@ -427,7 +439,8 @@ const scenes = {
       /** `cover` happens with the trigger held; `lifted`: the finger is gone by then. */
       const quiet = async (name, cover, back, { lifted = false } = {}) => {
         await press(2, "fire");
-        await wait(200);
+        // The Arc's burst of four is over by then: one that has begun ends after a pause, with the mouse, too.
+        await wait(350);
         const fired = (await state()).ammo[0];
         await cover();
         await wait(250);
