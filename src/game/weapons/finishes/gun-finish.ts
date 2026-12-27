@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { phoneFile } from "../../phone/phone-files";
 import type { GunRig } from "../gun-rig";
 import type { WeaponId } from "../catalog";
 import { DEFAULT_FINISH_ID, type FinishId, GUN_BANDS } from "./catalog";
@@ -72,7 +73,7 @@ export function loadModelFinishData(modelUrl: string): Promise<ModelFinishData |
       zonesRequest ??= fetch(`${FINISH_DIR}/zones.json`).then((response) => response.json());
       const [all, edge] = await Promise.all([
         zonesRequest,
-        loadEdgeMap(`${FINISH_DIR}/${model.replace(/^gt_/, "gt_fin_")}.webp`),
+        loadEdgeMap(phoneFile(`${FINISH_DIR}/${model.replace(/^gt_/, "gt_fin_")}.webp`)),
       ]);
       const zones = all[model];
       return zones ? { ...zones, edge } : null;
