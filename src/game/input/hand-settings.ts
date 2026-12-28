@@ -54,5 +54,8 @@ export function getTiltShare(sightZoom: number): number {
   return pickSpeed(tiltBy, sightZoom) / tiltBy.hip;
 }
 
+/** A frame that hung longer than this (s) must not turn the view on by the speed of one reading. */
+export const LONGEST_TILT_S = 0.1;
+
 /** With "While aiming" the tilt comes in with the sight, so that nothing jumps. */
 export const getTiltRaise = (raise: number): number => (handSettings.touch.tilt === "aiming" ? raise : 1);

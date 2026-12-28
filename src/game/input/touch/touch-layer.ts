@@ -6,6 +6,7 @@ import { getSession, isHeldByHands } from "../../session";
 import { handSettings, onHandSettings } from "../hand-settings";
 import { hands } from "../hands";
 import { setTouchLayer } from "../poll";
+import { TiltReader } from "./tilt-reader";
 import { TOUCH } from "./touch-numbers";
 import { type GlassPlace, TouchPlay } from "./touch-play";
 
@@ -22,6 +23,7 @@ const getHeldPlate = () => {
   return wanted === null ? null : wanted === "slotA" ? "longGun" : "shortGun";
 };
 export const touchPlay = new TouchPlay(hands, getHeldPlate);
+const tilt = new TiltReader(hands);
 
 /** What React draws: it changes with the size of the glass, the settings and the gun in the hands. */
 export type Glass = Readonly<{ placed: readonly Placed<GlassPlace>[]; opacity: number }>;
@@ -193,8 +195,10 @@ export function attachGlass({ root, safe, ring, nub, zoom }: GlassParts): () => 
   setTouchLayer({
     step(nowMs) {
       const atMs = gameNow();
-      touchPlay.sync(isOpen(), atMs);
+      const open = isOpen();
+      touchPlay.sync(open, atMs);
       touchPlay.step(nowMs, atMs);
+      tilt.step(nowMs, open, touchPlay.touched);
       paint();
     },
   });
@@ -205,6 +209,7 @@ export function attachGlass({ root, safe, ring, nub, zoom }: GlassParts): () => 
     removeGuns();
     removeSettings();
     setTouchLayer(null);
+    tilt.stop();
     touchPlay.sync(false, gameNow());
     paint();
   };

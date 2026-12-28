@@ -15,6 +15,9 @@
  *   ledge    on the movement map: a run at the block, the way up it and the jump off its edge
  *   bar      a phone's browser with its bars, only 257 points high: Play is reached, and play has the whole glass
  *   flip     a pinch in the menu does not zoom; turned to its other side in play, the phone has its buttons beside the camera
+ *   first    the page before the first play, asked once: by Play and by the start of a challenge, and a phone that says no
+ *   tilt     made-up readings of the phone's sensor: off, with the sight up, always, in both landscape ways, turned
+ *            round in play, in the pause, and when they stop
  *   pages    every page and every tab of the settings: what is cut, too small or under the camera
  *   built    only when named: the finished build (--dist, default dist of this repo) over https, as
  *            on the site: without ?touch, with it, and phone-check.html
@@ -58,7 +61,26 @@ const HIS_BROWSER = { width: 879, height: 257, insets: { left: 0, top: 0, right:
 const HIS_GLASS = { width: 933, height: 420, insets: { left: 54, top: 0, right: 0, bottom: 0 } };
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {} }) {
+/** A sensor that turns the phone as `window.__phone` says, and its question. The page finds them before its first line. */
+function madeSensor() {
+  const phone = window.__phone = { left: 0, up: 0, lean: 0, on: true, answer: "granted", asked: 0, askedInTap: true };
+  DeviceMotionEvent.requestPermission = () => {
+    phone.asked += 1;
+    phone.askedInTap &&= Boolean(window.event && window.event.type === "click");
+    return Promise.resolve(phone.answer);
+  };
+  setInterval(() => {
+    if (!phone.on) return;
+    // The glass turned on the holder: from his right and up to the phone's own sides. Upright glass.
+    const turned = (screen.orientation.angle * Math.PI) / 180;
+    const [sin, cos] = [Math.sin(turned), Math.cos(turned)];
+    window.dispatchEvent(new DeviceMotionEvent("devicemotion", {
+      interval: 16, rotationRate: { alpha: phone.up * cos + phone.left * sin, beta: phone.left * cos - phone.up * sin, gamma: phone.lean },
+    }));
+  }, 1000 / 60);
+}
+
+async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {}, touch = {}, sensor = false, early = null }) {
   const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd(), __dirname] }));
   const isTablet = height > 600;
   const usual = isTablet ? { top: 24, bottom: 20, left: 0, right: 0 } : as === "iphone" ? { top: 0, bottom: 21, left: 59, right: 59 } : { top: 0, bottom: 0, left: 54, right: 0 };
@@ -77,13 +99,16 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
     page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
     await page.evaluateOnNewDocument(inPage, false);
     if (as === "iphone") await page.evaluateOnNewDocument(asOnIphone);
+    if (sensor) await page.evaluateOnNewDocument(madeSensor);
+    if (early) await page.evaluateOnNewDocument(early);
     if (cpu > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpu });
     // Drawing as quickly as this computer can is no help here.
     await page.evaluateOnNewDocument((entries) => {
       if (sessionStorage.getItem("scene")) return;
       sessionStorage.setItem("scene", "1");
       for (const [key, text] of Object.entries(entries)) localStorage.setItem(key, text);
-    }, { "greytrace.settings.v2": JSON.stringify({ settings: { fpsCap: 60 } }), ...storage });
+      // The page before the first play was answered long ago, but for the scene that looks at it.
+    }, { "greytrace.settings.v2": JSON.stringify({ settings: { fpsCap: 60, touch: { asked: true, ...touch } } }), ...storage });
     /** The glass as it is now; the camera of the phone and the bar at its lower edge are the safe edges. */
     const setGlass = async (next = {}) => {
       const now = { width, height, insets: edges, angle, ...next };
@@ -725,6 +750,233 @@ const scenes = {
       await wait(700);
       const back = await buttons();
       check("and back", Math.abs(back.from - before.from) < 1 && Math.abs(back.to - before.to) < 1, `${back.from.toFixed(0)} to ${back.to.toFixed(0)}`);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async first(options, check, shoot) {
+    const game = await start({ ...options, sensor: true, touch: { asked: false } });
+    const { page, tapPage, until, state } = game;
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("greytrace.settings.v2")).settings.touch);
+    const isWhole = () => page.evaluate(() => [...document.querySelectorAll(".gt-first button")].every((button) => {
+      const { left, top, right, bottom, height } = button.getBoundingClientRect();
+      return left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight && height >= 43.5 && button.scrollWidth <= button.clientWidth + 1;
+    }));
+    try {
+      await tapPage(".gt-play");
+      await until(() => document.querySelector(".gt-first"));
+      await wait(300);
+      await shoot(game, "page");
+      check("the page comes before the first play, all of it on the glass", await isWhole());
+      check("each picture of a phone stays in its card", await page.evaluate(() => [...document.querySelectorAll(".gt-first-glass")].every((glass) => {
+        const [inner, outer] = [glass.getBoundingClientRect(), glass.parentElement.getBoundingClientRect()];
+        return inner.right < outer.right && inner.bottom < outer.bottom && inner.width > 40;
+      })));
+      check("nobody was asked for the sensor", await page.evaluate(() => window.__phone.asked) === 0);
+      await page.evaluate(() => { window.__phone.answer = "denied"; });
+      await tapPage("Always");
+      await wait(300);
+      await shoot(game, "refused");
+      const no = await saved();
+      check("a phone that says no: back to Off, with a sentence", no.tilt === "off" && await page.evaluate(() => document.querySelector(".gt-first [role=alert]")?.innerText.startsWith("Your browser said no")));
+      await page.evaluate(() => { window.__phone.answer = "granted"; });
+      await tapPage("While aiming");
+      await tapPage("Three fingers");
+      await wait(300);
+      await shoot(game, "picked");
+      const yes = await saved();
+      check("his choice is saved", yes.tilt === "aiming" && yes.layout === "three" && !yes.asked, JSON.stringify([yes.tilt, yes.layout]));
+      check("asked in the tap itself", await page.evaluate(() => window.__phone.asked === 2 && window.__phone.askedInTap));
+      await tapPage(".gt-first .gt-play");
+      await game.playing();
+      await shoot(game, "play");
+      check("then he plays", (await state()).playing && (await saved()).asked);
+      await game.tap("pause");
+      await wait(300);
+      await tapPage("Back to menu");
+      await until(() => document.querySelector(".gt-play"));
+      await wait(400);
+      await tapPage(".gt-play");
+      await game.playing();
+      check("asked once", !await page.evaluate(() => document.querySelector(".gt-first")));
+
+      // A page loaded anew has to ask the phone again; and a challenge has the page before it, too.
+      await page.evaluate(() => {
+        const all = JSON.parse(localStorage.getItem("greytrace.settings.v2"));
+        all.settings.touch.asked = false;
+        all.settings.touch.layout = "two";
+        localStorage.setItem("greytrace.settings.v2", JSON.stringify(all));
+      });
+      await page.goto(`${options.base}/?touch&behaviour&movedebug&again`, { waitUntil: "load" });
+      await until(() => document.querySelector(".gt-play") && !document.querySelector(".loading-screen"), null, 90_000);
+      await wait(600);
+      await tapPage("Challenges");
+      await wait(300);
+      await tapPage(".gt-play");
+      await until(() => document.querySelector(".gt-first"));
+      await tapPage(".gt-first .gt-play");
+      await game.playing();
+      check("the challenge runs", await game.inModule("/challenges/run-store.ts", ({ getRun }) => ["countdown", "running"].includes(getRun().phase)));
+      check("Play asked the phone again, in its tap", await page.evaluate(() => window.__phone.asked === 1 && window.__phone.askedInTap));
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async tilt(options, check, shoot) {
+    const game = await start({ ...options, sensor: true });
+    const { page, glass, tap, tapPage, state, setGlass, width, height } = game;
+    const DEGREES = 180 / Math.PI;
+    const turnPhone = (turn) => page.evaluate((next) => { Object.assign(window.__phone, { left: 0, up: 0, lean: 0 }, next); }, turn);
+    /** Turns the phone for so long; how far the view went, in degrees. */
+    const went = async (turn, ms = 500) => page.evaluate(async (next, span) => {
+      const at = () => { const { yaw, pitch } = window.__moveDebug.state(); return [yaw, pitch, performance.now()]; };
+      const from = at();
+      Object.assign(window.__phone, { left: 0, up: 0, lean: 0 }, next);
+      await new Promise((resolve) => { setTimeout(resolve, span); });
+      const to = at();
+      Object.assign(window.__phone, { left: 0, up: 0, lean: 0 });
+      await new Promise((resolve) => { setTimeout(resolve, 150); });
+      const end = at();
+      const deg = 180 / Math.PI;
+      return { yaw: (end[0] - from[0]) * deg, pitch: (end[1] - from[1]) * deg, rate: ((to[0] - from[0]) * deg * 1000) / (to[2] - from[2]) };
+    }, turn, ms);
+    const setTilt = (part) => game.inModule("/input/hand-settings.ts", ({ handSettings, setHandSettings }, next) => {
+      setHandSettings({ ...handSettings, touch: { ...handSettings.touch, ...next } });
+    }, part);
+    const say = ({ yaw, pitch }) => `${yaw.toFixed(1)} and ${pitch.toFixed(1)} degrees`;
+    const still = ({ yaw, pitch }) => Math.abs(yaw) < 1e-6 && Math.abs(pitch) < 1e-6;
+    try {
+      await tapPage(".gt-play");
+      await game.playing();
+      check("off: turning the phone does nothing", still(await went({ left: 40, up: 30 })));
+
+      // Switched on in the pause, as he would do it.
+      await tap("pause");
+      await wait(300);
+      await tapPage("Touch");
+      await tapPage("While aiming");
+      await wait(300);
+      await shoot(game, "tab");
+      await tapPage("Resume");
+      await wait(500);
+      const hip = await went({ left: 40 });
+      check("while aiming: nothing from the hip", still(hip), say(hip));
+      await tap("aim");
+      await wait(500);
+      const zoom = await page.evaluate(() => window.__behaviour.sample().values.player.camera.fov ?? null);
+      const aimed = await went({ left: 20 });
+      check("with the sight up to the left is to the left", aimed.yaw > 10 && Math.abs(aimed.pitch) < 0.5, `${say(aimed)}, fov ${zoom}`);
+      await shoot(game, "aimed");
+      const upward = await went({ up: 20 });
+      check("and up is up", upward.pitch > 10 && Math.abs(upward.yaw) < 0.5, say(upward));
+      await went({ up: -20 });
+      // The sight comes up while the phone turns: no jump.
+      await tap("aim");
+      await wait(400);
+      await turnPhone({ left: 30 });
+      const [ax, ay] = await game.spot("aim");
+      await glass.down(9, ax, ay);
+      const most = await page.evaluate(async () => {
+        let [last, lastMs, worst] = [window.__moveDebug.state().yaw, performance.now(), 0];
+        for (const end = performance.now() + 500; performance.now() < end;) {
+          await new Promise((resolve) => { requestAnimationFrame(resolve); });
+          const [now, ms] = [window.__moveDebug.state().yaw, performance.now()];
+          worst = Math.max(worst, Math.abs(now - last) / Math.max(12, ms - lastMs));
+          [last, lastMs] = [now, ms];
+        }
+        return worst * 1000 * (180 / Math.PI);
+      });
+      await glass.up(9);
+      await turnPhone({});
+      check("it comes in with the sight, never faster than it will be", most < 100, `at most ${most.toFixed(0)} degrees a second`);
+      await wait(400);
+
+      await setTilt({ tilt: "always" });
+      await page.evaluate(() => window.__moveDebug.teleport(0, 0, -4));
+      if ((await state()).aiming) await tap("aim");
+      await wait(500);
+      const always = await went({ left: 20 }, 1000);
+      check("always: 3 degrees for one from the hip", Math.abs(always.rate - 60) < 6, `${always.rate.toFixed(1)} degrees a second for 20`);
+      const lean = await went({ lean: 20 }, 1000);
+      check("like a steering wheel half of it", Math.abs(lean.rate - 30) < 4, `${lean.rate.toFixed(1)}`);
+
+      // On top of the thumb: both together are both added up.
+      await turnPhone({});
+      const swipe = async () => {
+        const from = await state();
+        await glass.down(5, width * 0.7, height * 0.4);
+        await glass.slide(5, width * 0.7 - 60, height * 0.4, 400);
+        await glass.up(5);
+        return { yaw: ((await state()).view.yaw - from.view.yaw) * DEGREES };
+      };
+      const alone = await swipe();
+      await page.evaluate(() => { window.__from = performance.now(); window.__phone.left = 15; });
+      const both = await swipe();
+      const span = await page.evaluate(() => { const ms = performance.now() - window.__from; window.__phone.left = 0; return ms / 1000; });
+      check("thumb and tilt add up", both.yaw > alone.yaw + 45 * span * 0.75 && both.yaw < alone.yaw + 45 * span * 1.15, `${alone.yaw.toFixed(1)}, with the tilt ${both.yaw.toFixed(1)} in ${span.toFixed(2)} s`);
+
+      // The pause, with the phone turning on; and the way out of it.
+      await turnPhone({ left: 30, up: 10 });
+      await tap("pause");
+      await wait(200);
+      const paused = await state();
+      await wait(900);
+      const later = await state();
+      check("in the pause the view stands", paused.view.yaw === later.view.yaw && paused.view.pitch === later.view.pitch);
+      await turnPhone({});
+      await wait(100);
+      await tapPage("Resume");
+      await wait(300);
+      const after = await state();
+      check("and nothing jumps after it", Math.abs(after.view.yaw - later.view.yaw) * DEGREES < 0.05, `${((after.view.yaw - later.view.yaw) * DEGREES).toFixed(3)} degrees`);
+
+      // Turned round while he plays: half a turn in half a second, and the picture follows.
+      const before = await state();
+      await turnPhone({ lean: 360 });
+      await wait(500);
+      await turnPhone({});
+      await setGlass({ angle: 270 });
+      await wait(700);
+      const turned = await state();
+      check("turned to its other side the view does not spin", Math.abs(turned.view.yaw - before.view.yaw) * DEGREES < 110, `${((turned.view.yaw - before.view.yaw) * DEGREES).toFixed(0)} degrees`);
+      const other = await went({ left: 20 }, 1000);
+      check("the other way round left is left", Math.abs(other.rate - 60) < 6 && Math.abs(other.pitch) < 0.5, say(other));
+      const otherUp = await went({ up: 15 });
+      check("and up is up", otherUp.pitch > 10 && Math.abs(otherUp.yaw) < 0.5, say(otherUp));
+      await shoot(game, "turned");
+      await setGlass();
+      await wait(600);
+
+      // Readings that stop while it turns: a lost permission, or a phone that saves its battery.
+      await turnPhone({ left: 40 });
+      await wait(200);
+      await page.evaluate(() => { window.__phone.on = false; });
+      await wait(150);
+      const lost = await state();
+      await wait(600);
+      const lostLater = await state();
+      check("no more readings: the view stands", lost.view.yaw === lostLater.view.yaw);
+      await page.evaluate(() => { Object.assign(window.__phone, { on: true, left: 0 }); });
+      const show = (how) => page.evaluate((visibility) => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, how);
+      await turnPhone({ left: 40 });
+      await wait(100);
+      await show("hidden");
+      await wait(500);
+      const hidden = await state();
+      await show("visible");
+      await wait(500);
+      const seen = await state();
+      check("a hidden page pauses, and the view stands", !seen.playing && seen.view.yaw === hidden.view.yaw);
+      await turnPhone({});
+      await tapPage("Resume");
+      await wait(400);
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();
