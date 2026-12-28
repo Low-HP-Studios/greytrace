@@ -3,34 +3,15 @@ import { FEEL_GROUPS, FEEL_SOURCES } from "../feel/feel-values";
 import { handSettings } from "../input/hand-settings";
 import { PAD } from "../input/pad/pad-numbers";
 import { DEFAULT_PAD_SETTINGS } from "../input/pad/pad-settings";
+import { DEGREES, MILLISECONDS, PERCENT, valuesOf } from "./hand-value";
 import { TOUCH_GROUPS, TOUCH_SOURCES } from "./touch-values";
-import type { TunedValue, TuningTab } from "./values";
+import type { TuningTab } from "./values";
 
-/** The Hands tab: how a controller answers. What the player sets himself is in the settings, not here. */
-
-type About = Omit<TunedValue, "key" | "get" | "set" | "code">;
-
-/** Makes the values of one list of numbers: a field of it, shown `scale` times as large. */
-const valuesOf = <K extends string>(live: Record<K, number>, prefix: string, place: string) =>
-  (field: K, scale: number, about: About): TunedValue => ({
-    ...about,
-    key: `${prefix}.${field}`,
-    code: {
-      at: `${place}.${field}`,
-      text: () => `${field}: ${Number(live[field].toFixed(4))}`,
-    },
-    get: () => live[field] * scale,
-    set: (value) => {
-      live[field] = value / scale;
-    },
-  });
+/** The Hands tab: how a controller and the glass answer. What the player sets himself is in the settings, not here. */
 
 const pad = valuesOf<keyof typeof PAD>(PAD, "pad", "src/game/input/pad/pad-numbers.ts: PAD");
 const aim = valuesOf<keyof typeof AIM_HELP>(AIM_HELP, "aim", "src/sim/aim/aim-help.ts: AIM_HELP");
 
-const PERCENT = { unit: "%", step: 1 } as const;
-const DEGREES = { unit: "°", step: 1 } as const;
-const MILLISECONDS = { unit: "ms", step: 1 } as const;
 
 /** What he plays with that is not a start value: the Controller tab holds it, and here it can be read off for the code. */
 function tellOwnSettings(): string {
@@ -119,7 +100,7 @@ export const HANDS_TAB: TuningTab = {
       name: "Aim assist: controller and touch",
       values: [
         aim("light", 100, { ...PERCENT, name: "Light", hint: "What the word stands for, of everything below.", min: 0, max: 100 }),
-        aim("standard", 100, { ...PERCENT, name: "Standard", hint: "The start value on a controller.", min: 0, max: 100 }),
+        aim("standard", 100, { ...PERCENT, name: "Standard", hint: "The start value on a controller and on the glass.", min: 0, max: 100 }),
         aim("strong", 100, { ...PERCENT, name: "Strong", hint: "All of it.", min: 0, max: 100 }),
         aim("slow", 100, { ...PERCENT, name: "Slows by", hint: "So much of your turn is taken off right on a target.", min: 0, max: 95 }),
         aim("follow", 100, { ...PERCENT, name: "Follows by", hint: "So much of the target's way is added, while you turn yourself.", min: 0, max: 100 }),

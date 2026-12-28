@@ -7,7 +7,7 @@ import { createMoveWorld } from '../sim/movement/world';
 import { gameNow, isGameFrozen } from './game-clock';
 import type { HandAction } from './input/actions';
 import { assist, type AssistInput, type AssistOut } from './input/aim-assist';
-import { getLookShare, getTiltRaise, getTiltShare, handSettings } from './input/hand-settings';
+import { getLookShare, getTiltRaise, getTiltShare, handSettings, LONGEST_TILT_S } from './input/hand-settings';
 import { type Device, hands } from './input/hands';
 import { WheelNotches } from './input/wheel-notches';
 import { isAnyDown, MovementDriver } from './movement-driver';
@@ -991,7 +991,8 @@ export function usePlayerController({
       // The shares are those with the sight all the way up; like the mouse, the turn also slows by the zoom on screen.
       const stick = (THREE.MathUtils.lerp(1, getLookShare('pad', sightZoom), raise) / adsZoomRef.current) * delta;
       const thumb = THREE.MathUtils.lerp(1, getLookShare('touch', sightZoom), raise) / adsZoomRef.current;
-      const tilt = (THREE.MathUtils.lerp(1, getTiltShare(sightZoom), raise) / adsZoomRef.current) * getTiltRaise(raise) * delta;
+      const tilt = (THREE.MathUtils.lerp(1, getTiltShare(sightZoom), raise) / adsZoomRef.current) * getTiltRaise(raise) *
+        Math.min(delta, LONGEST_TILT_S);
       const { input, out } = assistFrameRef.current;
       const stickYaw = asked.turnYaw * stick;
       const stickPitch = asked.turnPitch * stick;

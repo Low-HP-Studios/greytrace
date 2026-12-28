@@ -54,4 +54,19 @@ export const TOUCH = {
   tapMs: 250,
   /** A tapped crouch goes up so long after the jump that uses it (ms): slide jump and high kick still see it. */
   crouchAfterJumpMs: 20,
+
+  // ---- tilt (sim/input/touch/tilt.ts), degrees and degrees a second ----
+  /** So much of a turn like a steering wheel counts as a turn to the side. */
+  tiltRoll: 0.5,
+  /** Slower than this counts less and less. */
+  tiltBand: 0.5,
+  tiltOldMs: 60,
+  /** At rest: for so long, at most so quick, and so even. A hand is never that still. */
+  tiltRestMs: 1500,
+  tiltRestMost: 1,
+  tiltRestShake: 0.4,
+  /** Rolled so far at once he turns the phone to its other side: no aiming until it was slower than the second for so long. */
+  tiltTurnFrom: 80,
+  tiltTurnCalm: 40,
+  tiltTurnMs: 300,
 };
