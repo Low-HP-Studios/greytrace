@@ -35,6 +35,14 @@
   inset: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
 }
 
+/* Never seen: its size tells touch-layer.ts that the phone was turned to its other side. */
+.touch-edge {
+  position: absolute;
+  width: env(safe-area-inset-left, 0);
+  height: 1px;
+  visibility: hidden;
+}
+
 :is(.touch-button, .touch-stick, .touch-plate) {
   position: absolute;
 }

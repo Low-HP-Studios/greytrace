@@ -132,7 +132,7 @@ export default function TouchHud({ paused, loadout }: { paused: boolean; loadout
       style={{ "--touch-opacity": opacity } as CSSProperties}
       aria-hidden="true"
     >
-      <div ref={safe} className="touch-safe" />
+      <div ref={safe} className="touch-safe"><i className="touch-edge" /></div>
       <span ref={ring} className="touch-stick" style={stick ? boxOf(stick) : undefined}>
         <Ground path={ROUND} />
         <span className="touch-runner">

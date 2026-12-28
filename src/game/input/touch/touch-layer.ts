@@ -64,7 +64,7 @@ const NUB_WAY = 0.7;
 export type GlassParts = {
   /** All of the glass; it carries `data-` words for what is on. */
   root: HTMLElement;
-  /** As large as the part of the screen without camera and home bar. */
+  /** As large as the part of the screen without camera and home bar; the element in it is as wide as its left edge. */
   safe: HTMLElement;
   ring: HTMLElement;
   nub: HTMLElement;
@@ -97,6 +97,8 @@ export function attachGlass({ root, safe, ring, nub, zoom }: GlassParts): () => 
   lay();
   const sizes = new ResizeObserver(lay);
   sizes.observe(safe);
+  // Turned to its other side the phone has a safe area of the same size in another place.
+  if (safe.firstElementChild) sizes.observe(safe.firstElementChild);
   let held = getHeldPlate();
   const removeGuns = subscribeLoadoutHud(() => {
     if (held === (held = getHeldPlate())) return;

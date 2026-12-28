@@ -26,7 +26,8 @@ html[data-phone] body {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
-  touch-action: manipulation;
+  /* No pinch: a menu zoomed in stays so in play, with the buttons off the glass. */
+  touch-action: pan-x pan-y;
 }
 
 /* iPhones zoom into a field with smaller letters. */

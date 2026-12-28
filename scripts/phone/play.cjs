@@ -14,6 +14,7 @@
  *            the phone upright and an end that never comes: no shot afterwards
  *   ledge    on the movement map: a run at the block, the way up it and the jump off its edge
  *   bar      a phone's browser with its bars, only 257 points high: Play is reached, and play has the whole glass
+ *   flip     a pinch in the menu does not zoom; turned to its other side in play, the phone has its buttons beside the camera
  *   pages    every page and every tab of the settings: what is cut, too small or under the camera
  *   built    only when named: the finished build (--dist, default dist of this repo) over https, as
  *            on the site: without ?touch, with it, and phone-check.html
@@ -681,6 +682,49 @@ const scenes = {
       await wait(300);
       await tapPage("Back to menu");
       await until(() => document.querySelector(".gt-play"));
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async flip(options, check, shoot) {
+    const game = await start({ ...options, ...HIS_GLASS });
+    const { page, tapPage, glass, setGlass } = game;
+    const { width } = HIS_GLASS;
+    const edge = 54;
+    const buttons = () => page.evaluate(() => {
+      const all = [...document.querySelectorAll(".touch-button:not(.in-zoom), .touch-stick, .touch-plate")].map((one) => one.getBoundingClientRect());
+      return { from: Math.min(...all.map(({ left }) => left)), to: Math.max(...all.map(({ right }) => right)), count: all.length };
+    });
+    try {
+      await wait(500);
+      await glass.down(1, 420, 200);
+      await glass.down(2, 480, 200);
+      for (let i = 1; i <= 12; i += 1) {
+        await glass.move(1, 420 - i * 12, 200);
+        await glass.move(2, 480 + i * 12, 200);
+        await wait(12);
+      }
+      await glass.up(1);
+      await glass.up(2);
+      await wait(400);
+      const zoomed = await page.evaluate(() => visualViewport.scale);
+      check("a pinch does not zoom the menu", zoomed === 1, String(zoomed));
+      await tapPage(".gt-play");
+      await game.playing();
+      await wait(800);
+      const before = await buttons();
+      check("the buttons stand beside the camera", before.count > 8 && before.from >= edge - 0.5 && before.to <= width, `${before.from.toFixed(0)} to ${before.to.toFixed(0)}`);
+      await setGlass({ ...HIS_GLASS, angle: 270 });
+      await wait(700);
+      const after = await buttons();
+      check("and also when it is on the other side", after.to <= width - edge + 0.5 && after.from < before.from - 20, `${after.from.toFixed(0)} to ${after.to.toFixed(0)}`);
+      await shoot(game, "turned");
+      await setGlass(HIS_GLASS);
+      await wait(700);
+      const back = await buttons();
+      check("and back", Math.abs(back.from - before.from) < 1 && Math.abs(back.to - before.to) < 1, `${back.from.toFixed(0)} to ${back.to.toFixed(0)}`);
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();

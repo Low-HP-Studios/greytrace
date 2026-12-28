@@ -122,11 +122,15 @@ export function GraphicsTab({
     <div className="menu-sections">
       <MenuSection
         title="Display"
-        blurb="In fullscreen, Esc pauses and resumes. Hold Esc to leave fullscreen."
+        blurb={isPhone
+          ? "Leaving fullscreen pauses the game."
+          : "In fullscreen, Esc pauses and resumes. Hold Esc to leave fullscreen."}
       >
         <SwitchRow
           label="Play in fullscreen"
-          hint="Play opens fullscreen. In a window the browser takes Esc, and resuming needs Enter or a click."
+          hint={isPhone
+            ? "Play and Resume take the whole screen, if the browser allows it."
+            : "Play opens fullscreen. In a window the browser takes Esc, and resuming needs Enter or a click."}
           checked={settings.windowMode === "fullscreen"}
           onChange={(checked) =>
             setSettings((prev) => ({
