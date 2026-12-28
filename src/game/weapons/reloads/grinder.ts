@@ -1,6 +1,6 @@
 import type { FingerBends } from "./finger-shapes";
 import type { GunReload } from "./gun-reload";
-import { backToGrip } from "./pieces";
+import { PALM_TO_GUN } from "./pieces";
 import { held, MAG, NO_POSE, type Plan, PlanBuilder, type PlanNeed, type Vec3 } from "./plan";
 
 /**
@@ -63,6 +63,11 @@ const SHUT = held(20, 2, 8, -0.03, -0.04, -0.03);
 /** Out to the gun's right on the way between the grip and the handle. */
 const ROUND_THE_STOCK: Vec3 = [-0.045, 0.01, -0.02];
 
+/** Out to the gun's left on the way from the cover down under the barrel. */
+const ROUND_THE_GUN: Vec3 = [0.06, 0, 0];
+/** From the shut cover to the fore grip: off to the left, the palm always to the gun, then under it. */
+const fromCoverToGrip = (b: PlanBuilder, from: number, to: number) => b.left(from, to, "grip", ROUND_THE_GUN, "palmToGun");
+
 /** Cover, box, belt, cover: from `from` ms of the plan on to its end. */
 function serve(b: PlanBuilder, from: number, belted: boolean): Plan {
   const at = (ms: number) => b.at(from + (ms * (WRITTEN_FOR_MS - 20 - from)) / 3420);
@@ -93,7 +98,7 @@ function serve(b: PlanBuilder, from: number, belted: boolean): Plan {
   // The gun dips, the cover falls, and the flat hand hits it home.
   b.left(at(2390), at(2610), "slam")
     .cue(at(2682), "coverClose", { gain: 1.1 }).worked(at(2690)).push(at(2685), held(1, -3.5, 0, 0, -0.018, 0.004), 40, 260);
-  return backToGrip(b, at(2790), at(3130)).done(at(3390));
+  return fromCoverToGrip(b, at(2790), at(3130)).done(at(3390));
 }
 
 /** The handle, back and forward once: done at 530, the right hand back at 760. */
@@ -121,7 +126,7 @@ function empty({ ms }: PlanNeed): Plan {
 /** What is left of a reload that was stopped before the cover was shut: the handle alone. */
 function action(): Plan {
   const b = pullHandle(new PlanBuilder("action", ACTION_MS, ACTION_MS));
-  return carriedByHand(backToGrip(b, b.at(600), b.at(830)).view(b.at(980), NO_POSE).done(b.at(980)));
+  return carriedByHand(b.left(b.at(600), b.at(830), "grip").view(b.at(980), NO_POSE).done(b.at(980)));
 }
 
 function tactical({ ms }: PlanNeed): Plan {
@@ -137,7 +142,7 @@ function inspect({ ms }: PlanNeed): Plan {
     .cue(b.at(530), "coverOpen", { gain: 0.8 })
     .left(b.at(660), b.at(1200), "finger").left(b.at(1350), b.at(2200), "fingerDown").cue(b.at(1450), "beltLay", { gain: 0.4, rate: 0.9 })
     .left(b.at(2430), b.at(2850), "slam").cue(b.at(2990), "coverClose", { gain: 0.95 }).push(b.at(2990), held(1, -3, 0, 0, -0.014, 0.003), 40, 260);
-  return backToGrip(b, b.at(3120), b.at(3600)).done(b.at(3900));
+  return fromCoverToGrip(b, b.at(3120), b.at(3600)).done(b.at(3900));
 }
 
 export const grinder: GunReload = {
@@ -145,6 +150,7 @@ export const grinder: GunReload = {
     // Finger tips under the cover's left edge, the palm up: from the fore grip it is one short way.
     lift: { node: "part_cover", at: [0.032, 0.135, 0.05], palm: { fingers: [-0.75, 0.2, 0.6], palm: [-0.2, 0.9, -0.2] }, fingers: LIFTING, withOptic: AHEAD_OF_THE_OPTIC },
     slam: { node: "part_cover", at: [0.006, 0.165, 0.06], palm: { fingers: [-0.75, 0.1, 0.65], palm: [0, -1, 0.1] }, fingers: "flat", withOptic: AHEAD_OF_THE_OPTIC },
+    palmToGun: PALM_TO_GUN,
     // Not called "mag": the gun would be held where the arm reaches it at its lowest in every pose.
     box: { node: MAG, at: [0.044, -0.01, 0.112], turns: true, palm: { fingers: [-0.25, -0.35, 0.9], palm: [-0.93, 0.3, -0.15] }, fingers: ROUND_BOX },
     tray: { node: END, at: [0.032, 0.138, 0.092], palm: { fingers: [-0.3, 0.45, 0.85], palm: [-0.95, -0.1, -0.2] }, fingers: ON_BELT },
