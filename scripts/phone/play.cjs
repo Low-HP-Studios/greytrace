@@ -774,7 +774,7 @@ const scenes = {
 
       const game = await start({ ...options, base, query: "touch&report" });
       const { page, glass, tap, tapPage, press, until, width, height } = game;
-      const ammo = () => page.evaluate(() => document.querySelector(".gun-hud").innerText);
+      const ammo = () => page.evaluate(() => [...document.querySelectorAll(".touch-plate__rounds")].map((plate) => plate.textContent).join(" "));
       try {
         check("the page is safe (https)", await page.evaluate(() => isSecureContext));
         await wait(1500);
