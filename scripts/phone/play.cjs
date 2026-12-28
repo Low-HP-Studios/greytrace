@@ -13,13 +13,13 @@
  *   held     a held trigger through pause, rack, Go, card, touchcancel, a hidden page, turning
  *            the phone upright and an end that never comes: no shot afterwards
  *   ledge    on the movement map: a run at the block, the way up it and the jump off its edge
- *   bar      a phone's browser with its bars, only 257 points high: Play is reached, and play has the whole glass
+ *   bar      a phone's browser with its bars, 257 points high (an iPhone's 331): Play is reached, and play has the whole glass
  *   flip     a pinch in the menu does not zoom; turned to its other side in play, the phone has its buttons beside the camera
  *   first    the page before the first play, asked once: by Play and by the start of a challenge, and a phone that says no
  *   tilt     made-up readings of the phone's sensor: off, with the sight up, always, in both landscape ways, turned
  *            round in play, in the pause, and when they stop
  *   pages    every page and every tab of the settings, the rack and the pause: what is cut, too small, under the
- *            camera, and every word about a key or a mouse
+ *            camera, and every word about a key or a mouse (phones only: a tablet has the pages of a PC)
  *   rack     the gun rack and the pause with fingers only: slide, hold, take, undo, sight, finish, settings, back
  *   built    only when named: the finished build (--dist, default dist of this repo) over https, as
  *            on the site: without ?touch, with it, and phone-check.html
@@ -28,6 +28,7 @@
  *   --size WxH     844x390 (default), 844x331, 932x430, 1180x820, ...
  *   --insets L,T,R,B   the safe edges in points (default: as such a device has them)
  *   --angle 270    held the other way round: the camera is on the right
+ *   --touch A=B,...    his settings for touch, as layout=four,tilt=always (default: two thumbs, no tilt)
  *   --as KIND      android (default) or iphone: no capture of the mouse, no fullscreen, no turning, no vibration
  *   --cpu N        the processor so many times slower (default 1)
  *   --scale N      pixels for a point (default 1; a phone has about 3)
@@ -61,6 +62,8 @@ const FIRST_STEP = 2.75;
 /** The owner's phone, a Nothing Phone (4a) Pro: the browser with its bars, and the whole glass in play. */
 const HIS_BROWSER = { width: 879, height: 257, insets: { left: 0, top: 0, right: 0, bottom: 15 } };
 const HIS_GLASS = { width: 933, height: 420, insets: { left: 54, top: 0, right: 0, bottom: 0 } };
+/** An iPhone on its side with the bar of Safari. */
+const LOW_IPHONE = { width: 844, height: 331, insets: { left: 59, top: 0, right: 59, bottom: 21 } };
 /** Out of the gun rack: a phone's own, and the large one of a tablet. */
 const RACK_DONE = ".gt-pr-head .gt-btn--accent, .gt-rack-done";
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -675,41 +678,47 @@ const scenes = {
   },
 
   async bar(options, check, shoot) {
-    const game = await start({ ...options, ...HIS_BROWSER });
+    // An iPhone has no whole glass: he plays under Safari's bar.
+    const isIphone = options.as === "iphone";
+    const low = isIphone ? LOW_IPHONE : HIS_BROWSER;
+    const whole = isIphone ? LOW_IPHONE : HIS_GLASS;
+    const game = await start({ ...options, ...low });
     const { page, tapPage, tap, state, setGlass, until } = game;
     try {
       await wait(500);
       await shoot(game, "menu");
       const play = await page.evaluate(() => document.querySelector(".gt-play").getBoundingClientRect().toJSON());
-      check("Play stands whole on the low glass", play.bottom <= HIS_BROWSER.height - HIS_BROWSER.insets.bottom + 0.5 && play.height >= 44, `${play.top.toFixed(0)} to ${play.bottom.toFixed(0)}`);
+      check("Play stands whole on the low glass", play.bottom <= low.height - low.insets.bottom + 0.5 && play.height >= 44, `${play.top.toFixed(0)} to ${play.bottom.toFixed(0)}`);
       await tapPage("Challenges");
       await wait(500);
       await shoot(game, "challenges");
       const go = await page.evaluate(() => document.querySelector(".gt-play").getBoundingClientRect().toJSON());
-      check("and so does the start of a challenge", go.bottom <= HIS_BROWSER.height - HIS_BROWSER.insets.bottom + 0.5 && go.height >= 44, `${go.top.toFixed(0)} to ${go.bottom.toFixed(0)}`);
+      check("and so does the start of a challenge", go.bottom <= low.height - low.insets.bottom + 0.5 && go.height >= 44, `${go.top.toFixed(0)} to ${go.bottom.toFixed(0)}`);
       await tapPage("Play");
       await wait(300);
       await tapPage(".gt-play");
-      await until(() => document.fullscreenElement, null, 5000);
-      check("Play asks for the whole glass", true);
+      if (!isIphone) {
+        await until(() => document.fullscreenElement, null, 5000);
+        check("Play asks for the whole glass", true);
+      }
       await wait(120);
-      await setGlass(HIS_GLASS);
+      await setGlass(whole);
       await game.playing();
       await wait(600);
       await shoot(game, "play");
       const canvas = await page.evaluate(() => { const { width, height } = document.querySelector(".game-canvas canvas"); return [width, height]; });
-      check("the picture has the new shape", Math.abs(canvas[0] / canvas[1] - 933 / 420) < 0.02, canvas.join(" x "));
+      check("the picture has the new shape", Math.abs(canvas[0] / canvas[1] - whole.width / whole.height) < 0.02, canvas.join(" x "));
       await tap("pause");
       await wait(300);
-      await page.evaluate(() => document.exitFullscreen());
-      await setGlass(HIS_BROWSER);
+      if (!isIphone) await page.evaluate(() => document.exitFullscreen());
+      await setGlass(low);
       await wait(600);
       await shoot(game, "pause");
       await tapPage("Resume");
-      await until(() => document.fullscreenElement, null, 5000);
-      await setGlass(HIS_GLASS);
+      if (!isIphone) await until(() => document.fullscreenElement, null, 5000);
+      await setGlass(whole);
       await wait(600);
-      check("Resume does it again", (await state()).playing);
+      check(isIphone ? "Resume" : "Resume does it again", (await state()).playing);
       await tap("pause");
       await wait(300);
       await tapPage("Back to menu");
@@ -764,7 +773,7 @@ const scenes = {
   },
 
   async first(options, check, shoot) {
-    const game = await start({ ...options, sensor: true, touch: { asked: false } });
+    const game = await start({ ...options, sensor: true, touch: { ...options.touch, asked: false } });
     const { page, tapPage, until, state } = game;
     const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("greytrace.settings.v2")).settings.touch);
     const isWhole = () => page.evaluate(() => [...document.querySelectorAll(".gt-first button")].every((button) => {
@@ -1365,6 +1374,7 @@ async function main() {
     width, height,
     insets: option("insets", null)?.split(",").map(Number).reduce((all, edge, at) => ({ ...all, [["left", "top", "right", "bottom"][at]]: edge }), {}) ?? null,
     angle: Number(option("angle", 90)),
+    touch: Object.fromEntries((option("touch", null)?.split(",") ?? []).map((part) => part.split("="))),
     as: option("as", "android"), cpu: Number(option("cpu", 1)), scale: Number(option("scale", 1)),
     dist: option("dist", path.join(__dirname, "../../dist")),
     base: option("base", process.env.GAME_BASE ?? "http://localhost:1420"),
