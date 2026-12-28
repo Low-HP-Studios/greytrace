@@ -98,6 +98,13 @@
   touch-action: pan-x;
 }
 
+/* A finger's room round the small cross of a message. */
+html[data-phone] [data-sonner-toaster] [data-close-button]::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+
 .gt-pr-row.is-sidearm {
   grid-auto-columns: calc((100% - 1.5rem) / 4);
 }
