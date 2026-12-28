@@ -110,7 +110,7 @@ function getFacts({ graphicsPreset, touch, fov }: GameSettings): string[] {
     `Window: ${window.innerWidth} x ${window.innerHeight} of ${screen.width} x ${screen.height}, ${window.devicePixelRatio} pixels a point, ` +
       `safe edges ${edges}, ${isFullscreen() ? "fullscreen" : "no fullscreen"}, turned ${screen.orientation?.angle ?? "?"}`,
     `Picture: ${canvas?.width ?? 0} x ${canvas?.height ?? 0}, ${graphicsPreset}, view ${fov}`,
-    `Play: ${hands.device}, layout ${touch.layout}, thumb ${touch.thumb}, buttons ${touch.size}, assist ${handSettings.touch.assist}`,
+    `Play: ${hands.device}, layout ${touch.layout}, thumb ${touch.thumb}, buttons ${touch.size}, assist ${touch.assist}, tilt ${touch.tilt} ${touch.tiltRatio}`,
     `Sound: ${sharedAudioManager.isAwake ? "on" : "asleep"} (it rests in the pause)`,
     `Errors: ${trouble.errors}${trouble.last ? ` (last: ${trouble.last})` : ""}, picture lost ${trouble.lost} times`,
   ];

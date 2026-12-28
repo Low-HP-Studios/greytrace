@@ -202,6 +202,8 @@ async function open({ port, chrome, query = "phone&touch" }) {
       { timeout: 200_000, polling: 50 }),
     play: async () => {
       await tap(".gt-play");
+      // The page before the first play by touch.
+      if (await page.$(".gt-first")) await tap(".gt-first .gt-play");
       await page.waitForFunction(() => document.querySelector(".app-shell.phase-playing"), { timeout: 60_000, polling: 100 });
     },
     leave: async () => {
