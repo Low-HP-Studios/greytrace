@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { addAfterEffect, addEffect } from "@react-three/fiber";
 import { sharedAudioManager } from "../Audio";
 import { hands } from "../input/hands";
-import { handSettings } from "../input/hand-settings";
 import { perfReadout } from "../hud/perf-metrics-store";
 import { getSession } from "../session";
 import { isFullscreen } from "../session-input";
