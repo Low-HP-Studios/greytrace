@@ -672,7 +672,16 @@
 
   .app-shell[data-device='touch'] .gt-rack-wall {
     left: max(var(--edge), env(safe-area-inset-left, 0px));
-    width: calc(100vw - 2 * max(var(--edge), env(safe-area-inset-left, 0px)) - 33.6 * var(--u));
+    /* The camera of a phone is on one side only. */
+    width: calc(100vw - max(var(--edge), env(safe-area-inset-left, 0px)) - max(var(--edge), env(safe-area-inset-right, 0px)) - 33.6 * var(--u));
+  }
+
+  .app-shell[data-device='touch'] :is(.gt-rack-tile, .gt-rack-choice, .gt-rack-tab) {
+    height: 44px;
+  }
+
+  .app-shell[data-device='touch'] .gt-rack-tab {
+    min-width: 44px;
   }
 
   /* The cells are narrow here: the longest names, Kestrel and Hornet, set the size. */
@@ -697,6 +706,16 @@
     align-items: center;
     padding: 6px 0;
     background: var(--gt-graphite-950);
+  }
+
+  /* Undo stands beside it, too, in 340 points. */
+  .app-shell[data-device='touch'] .gt-rack-wall :is(h1, .gt-rack-tap) {
+    white-space: nowrap;
+  }
+
+  .app-shell[data-device='touch'] .gt-rack-wall h1 {
+    padding-left: 6px;
+    font-size: min(2.6 * var(--u), 26px);
   }
 }
 

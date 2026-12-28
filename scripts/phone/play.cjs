@@ -13,11 +13,15 @@
  *   held     a held trigger through pause, rack, Go, card, touchcancel, a hidden page, turning
  *            the phone upright and an end that never comes: no shot afterwards
  *   ledge    on the movement map: a run at the block, the way up it and the jump off its edge
+ *   bar      a phone's browser with its bars, only 257 points high: Play is reached, and play has the whole glass
+ *   pages    every page and every tab of the settings: what is cut, too small or under the camera
  *   built    only when named: the finished build (--dist, default dist of this repo) over https, as
  *            on the site: without ?touch, with it, and phone-check.html
  *
  * Options:
  *   --size WxH     844x390 (default), 844x331, 932x430, 1180x820, ...
+ *   --insets L,T,R,B   the safe edges in points (default: as such a device has them)
+ *   --angle 270    held the other way round: the camera is on the right
  *   --as KIND      android (default) or iphone: no capture of the mouse, no fullscreen, no turning, no vibration
  *   --cpu N        the processor so many times slower (default 1)
  *   --scale N      pixels for a point (default 1; a phone has about 3)
@@ -46,11 +50,18 @@ function asOnIphone() {
   Object.defineProperty(navigator, "audioSession", { configurable: true, value: { type: "auto" } });
 }
 const PER_MM = 6.04;
+/** The first step after a landing on the owner's phone is up to so many points long (his-phone.txt). No tap may become a swipe by it. */
+const FIRST_STEP = 2.75;
+/** The owner's phone, a Nothing Phone (4a) Pro: the browser with its bars, and the whole glass in play. */
+const HIS_BROWSER = { width: 879, height: 257, insets: { left: 0, top: 0, right: 0, bottom: 15 } };
+const HIS_GLASS = { width: 933, height: 420, insets: { left: 54, top: 0, right: 0, bottom: 0 } };
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, query = "touch&report&behaviour&movedebug", storage = {} }) {
+async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {} }) {
   const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd(), __dirname] }));
   const isTablet = height > 600;
+  const usual = isTablet ? { top: 24, bottom: 20, left: 0, right: 0 } : as === "iphone" ? { top: 0, bottom: 21, left: 59, right: 59 } : { top: 0, bottom: 0, left: 54, right: 0 };
+  const edges = insets ?? usual;
   const viewport = { width, height, deviceScaleFactor: scale, isMobile: true, hasTouch: true, isLandscape: true };
   const browser = await puppeteer.launch({
     executablePath: chrome, headless: true, defaultViewport: viewport,
@@ -72,10 +83,21 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
       sessionStorage.setItem("scene", "1");
       for (const [key, text] of Object.entries(entries)) localStorage.setItem(key, text);
     }, { "greytrace.settings.v2": JSON.stringify({ settings: { fpsCap: 60 } }), ...storage });
-    // The camera of a phone and the bar at its lower edge.
-    await cdp.send("Emulation.setSafeAreaInsetsOverride", {
-      insets: isTablet ? { top: 24, bottom: 20, left: 0, right: 0 } : as === "iphone" ? { top: 0, bottom: 21, left: 59, right: 59 } : { top: 0, bottom: 0, left: 38, right: 0 },
-    });
+    /** The glass as it is now; the camera of the phone and the bar at its lower edge are the safe edges. */
+    const setGlass = async (next = {}) => {
+      const now = { width, height, insets: edges, angle, ...next };
+      const isUpright = now.height > now.width;
+      const { left, right, ...others } = now.insets;
+      const turned = now.angle === 270 ? { left: right, right: left, ...others } : now.insets;
+      await cdp.send("Emulation.setDeviceMetricsOverride", {
+        width: now.width, height: now.height, deviceScaleFactor: scale, mobile: true, screenWidth: now.width, screenHeight: now.height,
+        screenOrientation: isUpright
+          ? { type: "portraitPrimary", angle: 0 }
+          : { type: now.angle === 270 ? "landscapeSecondary" : "landscapePrimary", angle: now.angle },
+      });
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: isUpright ? { top: left, bottom: right, left: 0, right: 0 } : turned });
+    };
+    await setGlass();
     await page.goto(`${base}/?${query}`, { waitUntil: "load" });
     const until = (condition, arg, timeout = 20_000) => page.waitForFunction(condition, { timeout, polling: 50 }, arg);
     await until(() => document.querySelector(".gt-play, .gt-closed-line, .app-shell.phase-playing") && !document.querySelector(".loading-screen"), null, 90_000);
@@ -102,7 +124,14 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
         await send("touchEnd", [{ id, x, y }]);
       },
       cancel: async () => { there.clear(); await send("touchCancel", []); },
-      tapAt: async (x, y, ms = 70) => { await glass.down(9, x, y); await wait(ms); await glass.up(9); await wait(80); },
+      tapAt: async (x, y, ms = 70) => {
+        await glass.down(9, x, y);
+        await wait(ms / 2);
+        await glass.move(9, x + FIRST_STEP * 0.8, y - FIRST_STEP * 0.6);
+        await wait(ms / 2);
+        await glass.up(9);
+        await wait(80);
+      },
     };
     /** The middle of a button, as it is drawn. */
     const spot = (place) => page.evaluate((name) => {
@@ -150,7 +179,7 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
       return new Function("module", "value", `return (${source})(module, value)`)(await import(loaded), value);
     }, address, use.toString(), arg);
     return {
-      browser, page, cdp, errors, until, glass, spot, press, tap, tapPage, state, playing, inModule, width, height, viewport,
+      browser, page, cdp, errors, until, glass, spot, press, tap, tapPage, state, playing, inModule, setGlass, width, height,
       close: () => browser.close(),
     };
   } catch (error) {
@@ -509,7 +538,7 @@ const scenes = {
 
   async held(options, check) {
     const game = await start(options);
-    const { page, cdp, glass, press, tap, tapPage, state, until, viewport } = game;
+    const { page, glass, press, tap, tapPage, state, until, setGlass } = game;
     try {
       await tapPage(".gt-play");
       await game.playing();
@@ -547,10 +576,10 @@ const scenes = {
       await quiet("touchcancel", () => glass.cancel(), async () => undefined, { lifted: true });
       await quiet("hidden page", () => show("hidden"), async () => { await show("visible"); await wait(200); await resume(); });
       await quiet("upright", async () => {
-        await page.setViewport({ ...viewport, width: viewport.height, height: viewport.width, isLandscape: false });
+        await setGlass({ width: game.height, height: game.width });
         await wait(300);
         check("turned upright it pauses", (await state()).session.pauseMenuOpen);
-      }, async () => { await page.setViewport(viewport); await wait(400); await resume(); });
+      }, async () => { await setGlass(); await wait(400); await resume(); });
 
       // An end that never comes: the page is not told, and the next event has the truth.
       await page.evaluate(() => {
@@ -606,6 +635,117 @@ const scenes = {
       await tapPage("Free practice");
       await wait(700);
       check("nor after it", (await state()).ammo[0] >= card);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async bar(options, check, shoot) {
+    const game = await start({ ...options, ...HIS_BROWSER });
+    const { page, tapPage, tap, state, setGlass, until } = game;
+    try {
+      await wait(500);
+      await shoot(game, "menu");
+      const play = await page.evaluate(() => document.querySelector(".gt-play").getBoundingClientRect().toJSON());
+      check("Play stands whole on the low glass", play.bottom <= HIS_BROWSER.height - HIS_BROWSER.insets.bottom + 0.5 && play.height >= 44, `${play.top.toFixed(0)} to ${play.bottom.toFixed(0)}`);
+      await tapPage("Challenges");
+      await wait(500);
+      await shoot(game, "challenges");
+      const go = await page.evaluate(() => document.querySelector(".gt-play").getBoundingClientRect().toJSON());
+      check("and so does the start of a challenge", go.bottom <= HIS_BROWSER.height - HIS_BROWSER.insets.bottom + 0.5 && go.height >= 44, `${go.top.toFixed(0)} to ${go.bottom.toFixed(0)}`);
+      await tapPage("Play");
+      await wait(300);
+      await tapPage(".gt-play");
+      await until(() => document.fullscreenElement, null, 5000);
+      check("Play asks for the whole glass", true);
+      await wait(120);
+      await setGlass(HIS_GLASS);
+      await game.playing();
+      await wait(600);
+      await shoot(game, "play");
+      const canvas = await page.evaluate(() => { const { width, height } = document.querySelector(".game-canvas canvas"); return [width, height]; });
+      check("the picture has the new shape", Math.abs(canvas[0] / canvas[1] - 933 / 420) < 0.02, canvas.join(" x "));
+      await tap("pause");
+      await wait(300);
+      await page.evaluate(() => document.exitFullscreen());
+      await setGlass(HIS_BROWSER);
+      await wait(600);
+      await shoot(game, "pause");
+      await tapPage("Resume");
+      await until(() => document.fullscreenElement, null, 5000);
+      await setGlass(HIS_GLASS);
+      await wait(600);
+      check("Resume does it again", (await state()).playing);
+      await tap("pause");
+      await wait(300);
+      await tapPage("Back to menu");
+      await until(() => document.querySelector(".gt-play"));
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async pages(options, check, shoot) {
+    const game = await start(options);
+    const { page, tapPage } = game;
+    const look = async (name) => {
+      await shoot(game, name);
+      const wrong = await page.evaluate(({ left, top, right, bottom }) => {
+        const found = [];
+        const say = (element) => `${(element.innerText || element.getAttribute("aria-label") || element.className || "").toString().trim().replace(/\s+/g, " ").slice(0, 28)}`;
+        const isSeen = (element, box) => {
+          const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+          const hit = document.elementFromPoint(x, y);
+          return hit && (element === hit || element.contains(hit));
+        };
+        for (const element of document.querySelectorAll("button, [role=tab], [role=radio], input, select, a")) {
+          const box = element.getBoundingClientRect();
+          if (box.width === 0 || element.closest("[inert]") || !isSeen(element, box)) continue;
+          const area = element.matches("input") ? element.closest("label, .field, .gt-field, .menu-field")?.getBoundingClientRect() ?? box : box;
+          if (Math.max(box.height, area.height) < 43.5 || Math.max(box.width, area.width) < 43.5) found.push(`small ${Math.round(box.width)}x${Math.round(box.height)}: ${say(element)}`);
+          if (box.left < left - 0.5 || box.right > innerWidth - right + 0.5 && box.left > innerWidth / 2 && box.right > innerWidth + 1 || box.bottom > innerHeight - bottom + 0.5) found.push(`at the edge ${Math.round(box.left)},${Math.round(box.top)} to ${Math.round(box.right)},${Math.round(box.bottom)}: ${say(element)}`);
+        }
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const cut = new Set();
+        while (walker.nextNode()) {
+          const element = walker.currentNode.parentElement;
+          if (!walker.currentNode.data.trim() || !element.getClientRects().length || element.closest("[inert], script, style, .sr-only")) continue;
+          const style = getComputedStyle(element);
+          if (style.visibility === "hidden") continue;
+          if (style.textOverflow === "ellipsis" && element.scrollWidth > element.clientWidth + 1) cut.add(`cut: ${say(element)}`);
+          if (parseFloat(style.fontSize) < 11.9 && isSeen(element, element.getBoundingClientRect())) cut.add(`${style.fontSize}: ${say(element)}`);
+        }
+        return [...found, ...cut];
+      }, options.insets ?? { left: 0, top: 0, right: 0, bottom: 0 });
+      check(name, wrong.length === 0, wrong.slice(0, 14).join(" | "));
+    };
+    try {
+      for (const name of ["Play", "Challenges", "Guns", "Character", "Career"]) {
+        await tapPage(name);
+        await wait(name === "Guns" || name === "Character" ? 3500 : 700);
+        await look(name.toLowerCase());
+      }
+      await tapPage(".gt-settings-btn");
+      await wait(500);
+      const tabs = await page.evaluate(() => [...document.querySelectorAll(".gt-settings-tab")].map((tab) => tab.innerText.trim().split("\n")[0]));
+      for (const name of tabs) {
+        await tapPage(name);
+        await wait(350);
+        await look(`settings-${name.toLowerCase().replace(/\W+/g, "-")}`);
+      }
+      await tapPage(".gt-settings-close");
+      await tapPage("Play");
+      await tapPage(".gt-play");
+      await game.playing();
+      await game.tap("more");
+      await game.tap("guns");
+      await wait(900);
+      await look("rack");
+      await tapPage("Kestrel");
+      await wait(900);
+      await look("rack-kestrel");
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();
@@ -672,11 +812,10 @@ const scenes = {
         await wait(200);
         console.log(await page.evaluate(() => document.querySelector(".gt-report textarea").value.replace(/^/gm, "       ")));
         await tapPage("Close");
-        const size = game.viewport;
-        await page.setViewport({ ...size, width: size.height, height: size.width, isLandscape: false });
+        await game.setGlass({ width: height, height: width });
         await wait(500);
         await shoot(game, "upright");
-        await page.setViewport(size);
+        await game.setGlass();
         await wait(500);
         await tapPage("Resume");
         await wait(500);
@@ -712,6 +851,8 @@ async function main() {
   const [width, height] = option("size", "844x390").split("x").map(Number);
   const options = {
     width, height,
+    insets: option("insets", null)?.split(",").map(Number).reduce((all, edge, at) => ({ ...all, [["left", "top", "right", "bottom"][at]]: edge }), {}) ?? null,
+    angle: Number(option("angle", 90)),
     as: option("as", "android"), cpu: Number(option("cpu", 1)), scale: Number(option("scale", 1)),
     dist: option("dist", path.join(__dirname, "../../dist")),
     base: option("base", process.env.GAME_BASE ?? "http://localhost:1420"),
@@ -721,13 +862,17 @@ async function main() {
   if (out) fs.mkdirSync(out, { recursive: true });
   let failed = 0;
   for (const name of args.length > 0 ? args : Object.keys(scenes).filter((name) => name !== "built")) {
-    console.log(`\n${name}, ${width}x${height}, ${options.as}`);
+    console.log(`\n${name}, ${width}x${height}, ${options.as}${options.angle === 90 ? "" : ", turned round"}`);
     const check = (what, isGood, note = "") => {
       if (!isGood) failed += 1;
       console.log(`${isGood ? "  ok  " : "  BAD "} ${what}${note ? ` (${note})` : ""}`);
     };
-    const shoot = async ({ page }, shot) => {
-      if (out) await page.screenshot({ path: path.join(out, `${name}-${options.as}-${width}x${height}-${shot}.jpg`), type: "jpeg", quality: 88 });
+    const shoot = async ({ cdp }, shot) => {
+      if (!out) return;
+      // Not the page's own way: that puts the glass back to its size at the start.
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 88 });
+      const file = `${name}-${options.as}-${width}x${height}${options.angle === 90 ? "" : "-turned"}-${shot}.jpg`;
+      fs.writeFileSync(path.join(out, file), Buffer.from(data, "base64"));
     };
     try {
       await scenes[name](options, check, shoot);

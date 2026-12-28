@@ -437,6 +437,73 @@ html[data-phone] .gt-play::before {
   }
 }
 
+/* A browser with all its bars: 257 points on the owner's phone. Play itself then takes the whole glass. */
+@media (max-height: 300px) {
+  html[data-phone] .gt-topbar {
+    height: calc(2.9rem + var(--safe-top));
+  }
+
+  html[data-phone] .gt-stage {
+    padding-top: 0.5rem;
+  }
+
+  /* The picked mode already says its name. */
+  html[data-phone] :is(.gt-home-title, .gt-mode-option-focus) {
+    display: none;
+  }
+
+  html[data-phone] .gt-home {
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      'modes modes'
+      'lede play'
+      'guns play';
+  }
+
+  html[data-phone] .gt-mode-select {
+    margin-bottom: 0.4rem;
+  }
+
+  html[data-phone] .gt-mode-option {
+    flex-basis: 8.5rem;
+    align-content: center;
+    min-height: 2.75rem;
+    padding-block: 0.25rem;
+  }
+
+  html[data-phone] .gt-home-lede {
+    margin: 0 0 0.35rem;
+  }
+
+  html[data-phone] .gt-home-kit {
+    align-self: end;
+  }
+
+  html[data-phone] .gt-ch-panel {
+    gap: 0.3rem;
+  }
+
+  html[data-phone] .gt-ch-meta {
+    display: none;
+  }
+
+  html[data-phone] .gt-ch-panel h2 {
+    font-size: 1.7rem;
+  }
+
+  html[data-phone] .gt-ch-picture {
+    --high: 1.4rem;
+  }
+
+  html[data-phone] .gt-ch-panel .gt-play {
+    height: 3.4rem;
+  }
+
+  html[data-phone] .gt-ch-list {
+    gap: 0.4rem;
+  }
+}
+
 /* ── Cannot be played by touch yet ───────────────────────── */
 
 .gt-closed {
@@ -536,4 +603,67 @@ html[data-phone] .gt-settings {
   html[data-phone] .gt-settings-section-title {
     font-size: 1.9rem;
   }
+}
+
+/* ── Places to tap ───────────────────────────────────────── */
+
+html[data-phone] :is(.gt-view, .gt-choice, .gt-btn--quiet),
+html[data-phone] .gt-settings-content :is(.chip-btn, .crosshair-sub-tab, .btn) {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+html[data-phone] .gt-gun-row {
+  height: 2.75rem;
+}
+
+html[data-phone] .gt-tile {
+  font-size: 0.75rem;
+}
+
+html[data-phone] .gt-gun-row small {
+  font-size: 0.75rem;
+}
+
+/* The names of the finishes fit then. */
+html[data-phone] .gt-tiles.is-finish {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Three heads and four colors in a row: a thumb is wider than a mouse. */
+html[data-phone] .gt-tiles.is-hair {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+html[data-phone] .is-hair .gt-tile {
+  font-size: 0.75rem;
+}
+
+html[data-phone] .gt-tiles.is-hair-color {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+html[data-phone] .is-hair-color .gt-tile i {
+  aspect-ratio: auto;
+  height: 2.4rem;
+}
+
+html[data-phone] .gt-settings-content :is(.range-step-btn, .range-number-shell) {
+  min-width: 2.75rem;
+  height: 2.75rem;
+}
+
+/* The line stays thin; the finger gets the height of a button. */
+html[data-phone] .gt-settings-content .range-field input[type='range'] {
+  height: 2.75rem;
+  background-position: center;
+  background-size: 100% 4px;
+  background-repeat: no-repeat;
+}
+
+html[data-phone] .gt-settings-content .range-field input[type='range']::-webkit-slider-thumb {
+  width: 1.3rem;
+  height: 1.7rem;
 }
