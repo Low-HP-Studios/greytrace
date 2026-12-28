@@ -80,7 +80,7 @@ function madeSensor() {
   }, 1000 / 60);
 }
 
-async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {}, touch = {}, sensor = false }) {
+async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {}, touch = {}, sensor = false, early = null }) {
   const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd(), __dirname] }));
   const isTablet = height > 600;
   const usual = isTablet ? { top: 24, bottom: 20, left: 0, right: 0 } : as === "iphone" ? { top: 0, bottom: 21, left: 59, right: 59 } : { top: 0, bottom: 0, left: 54, right: 0 };
@@ -100,6 +100,7 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
     await page.evaluateOnNewDocument(inPage, false);
     if (as === "iphone") await page.evaluateOnNewDocument(asOnIphone);
     if (sensor) await page.evaluateOnNewDocument(madeSensor);
+    if (early) await page.evaluateOnNewDocument(early);
     if (cpu > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpu });
     // Drawing as quickly as this computer can is no help here.
     await page.evaluateOnNewDocument((entries) => {
