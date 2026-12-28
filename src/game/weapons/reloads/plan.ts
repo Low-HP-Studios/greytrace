@@ -70,10 +70,15 @@ export type HandMove = {
   station: HandStation;
   /** How far the way bends out in its middle, in the gun's frame. Null: out to the gun's left on the way to and from a pouch. */
   bend: Vec3 | null;
+  /**
+   * A station whose palm the hand turns by on its way, without going there. Needed where the palm looks the
+   * other way at the end: half a turn has two ways round, and only one of them is one an arm can make.
+   */
+  turnBy: HandStation | null;
 };
 
 /** Where a hand is now: `blend` of the way from one station to the next. */
-export type HandState = { from: HandStation; to: HandStation; blend: number; bend: Vec3 | null };
+export type HandState = { from: HandStation; to: HandStation; blend: number; bend: Vec3 | null; turnBy: HandStation | null };
 
 // ── The gun ──
 
@@ -269,14 +274,14 @@ export class PlanBuilder {
   }
 
   /** The left hand goes to `station` between `from` and `to`, and stays there. */
-  left(from: number, to: number, station: HandStation, bend: Vec3 | null = null) {
-    this.plan.left.push({ from, to, station, bend });
+  left(from: number, to: number, station: HandStation, bend: Vec3 | null = null, turnBy: HandStation | null = null) {
+    this.plan.left.push({ from, to, station, bend, turnBy });
     return this;
   }
 
   /** The right hand lets go of the grip; the left one carries the gun until it is back ("grip"). */
   right(from: number, to: number, station: HandStation, bend: Vec3 | null = null) {
-    this.plan.right.push({ from, to, station, bend });
+    this.plan.right.push({ from, to, station, bend, turnBy: null });
     return this;
   }
 
@@ -364,7 +369,7 @@ export class PlanBuilder {
       if (station !== GRIP && !isPouch(station) && !plan.reach.includes(station)) plan.reach.push(station);
     }
     // Both hands stay on the gun for a while in the pose: it may not leave the fore grip's reach.
-    const hand: HandState = { from: GRIP, to: GRIP, blend: 0, bend: null };
+    const hand: HandState = { from: GRIP, to: GRIP, blend: 0, bend: null, turnBy: null };
     const onGrip = plan.view.some(({ t, w }) => {
       evalHand(plan.left, t, hand);
       return w === 1 && hand.from === GRIP && hand.to === GRIP;
@@ -494,6 +499,7 @@ export function evalHand(moves: readonly HandMove[], t: number, out: HandState) 
   let current: HandStation = GRIP;
   out.blend = 0;
   out.bend = null;
+  out.turnBy = null;
   for (const move of moves) {
     if (t >= move.to) {
       current = move.station;
@@ -504,6 +510,7 @@ export function evalHand(moves: readonly HandMove[], t: number, out: HandState) 
       out.to = move.station;
       out.blend = reach(shareOf(t, move.from, move.to));
       out.bend = move.bend;
+      out.turnBy = move.turnBy;
       return;
     }
     break;
