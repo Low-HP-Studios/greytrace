@@ -98,7 +98,7 @@ export function AudioTab({
       </MenuSection>
       <MenuSection
         title="Kill sound"
-        blurb="Plays when a target goes down. Click one to hear it."
+        blurb={`Plays when a target goes down. ${isPhone ? "Tap" : "Click"} one to hear it.`}
       >
         <div className="field-row">
           <div>

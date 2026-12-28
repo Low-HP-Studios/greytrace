@@ -15,7 +15,9 @@
  *   ledge    on the movement map: a run at the block, the way up it and the jump off its edge
  *   bar      a phone's browser with its bars, only 257 points high: Play is reached, and play has the whole glass
  *   flip     a pinch in the menu does not zoom; turned to its other side in play, the phone has its buttons beside the camera
- *   pages    every page and every tab of the settings: what is cut, too small or under the camera
+ *   pages    every page and every tab of the settings, the rack and the pause: what is cut, too small, under the
+ *            camera, and every word about a key or a mouse
+ *   rack     the gun rack and the pause with fingers only: slide, hold, take, undo, sight, finish, settings, back
  *   built    only when named: the finished build (--dist, default dist of this repo) over https, as
  *            on the site: without ?touch, with it, and phone-check.html
  *
@@ -739,6 +741,15 @@ const scenes = {
       const wrong = await page.evaluate(({ left, top, right, bottom }) => {
         const found = [];
         const say = (element) => `${(element.innerText || element.getAttribute("aria-label") || element.className || "").toString().trim().replace(/\s+/g, " ").slice(0, 28)}`;
+        /** Cut below or beside, but the page, the column or the row slides on. */
+        const slidesOn = (element) => {
+          for (let one = element.parentElement; one; one = one.parentElement) {
+            const { overflowX, overflowY } = getComputedStyle(one);
+            if (/auto|scroll/.test(overflowY) && one.scrollTop + one.clientHeight < one.scrollHeight - 2) return true;
+            if (/auto|scroll/.test(overflowX) && one.scrollLeft > 2) return true;
+          }
+          return false;
+        };
         const isSeen = (element, box) => {
           const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
           const hit = document.elementFromPoint(x, y);
@@ -747,18 +758,22 @@ const scenes = {
         for (const element of document.querySelectorAll("button, [role=tab], [role=radio], input, select, a")) {
           const box = element.getBoundingClientRect();
           if (box.width === 0 || element.closest("[inert]") || !isSeen(element, box)) continue;
+          // A switch is as large as its row.
           const area = element.matches("input") ? element.closest("label, .field, .gt-field, .menu-field")?.getBoundingClientRect() ?? box : box;
           if (Math.max(box.height, area.height) < 43.5 || Math.max(box.width, area.width) < 43.5) found.push(`small ${Math.round(box.width)}x${Math.round(box.height)}: ${say(element)}`);
-          if (box.left < left - 0.5 || box.right > innerWidth - right + 0.5 && box.left > innerWidth / 2 && box.right > innerWidth + 1 || box.bottom > innerHeight - bottom + 0.5) found.push(`at the edge ${Math.round(box.left)},${Math.round(box.top)} to ${Math.round(box.right)},${Math.round(box.bottom)}: ${say(element)}`);
+          if (box.left < left - 0.5 && !slidesOn(element) || box.right > innerWidth - right + 0.5 && box.left > innerWidth / 2 && box.right > innerWidth + 1 || box.bottom > innerHeight - bottom + 0.5 && !slidesOn(element)) found.push(`at the edge ${Math.round(box.left)},${Math.round(box.top)} to ${Math.round(box.right)},${Math.round(box.bottom)}: ${say(element)}`);
         }
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         const cut = new Set();
         while (walker.nextNode()) {
           const element = walker.currentNode.parentElement;
-          if (!walker.currentNode.data.trim() || !element.getClientRects().length || element.closest("[inert], script, style, .sr-only")) continue;
+          if (!walker.currentNode.data.trim() || !element.getClientRects().length || element.closest("[inert], textarea, script, style, .sr-only")) continue;
           const style = getComputedStyle(element);
           if (style.visibility === "hidden") continue;
           if (style.textOverflow === "ellipsis" && element.scrollWidth > element.clientWidth + 1) cut.add(`cut: ${say(element)}`);
+          // Nobody has a key or a mouse here. "Press" is a button of a controller on its own page.
+          const word = isSeen(element, element.getBoundingClientRect()) && /\b(esc|enter|click|mouse|keyboard|keys?|wheel|scroll to|laptops?|task manager|gpus)\b/i.exec(walker.currentNode.data);
+          if (word) cut.add(`says "${word[0]}": ${say(element)}`);
           if (parseFloat(style.fontSize) < 11.9 && isSeen(element, element.getBoundingClientRect())) cut.add(`${style.fontSize}: ${say(element)}`);
         }
         return [...found, ...cut];
@@ -788,8 +803,27 @@ const scenes = {
       await wait(900);
       await look("rack");
       await tapPage("Kestrel");
-      await wait(900);
+      await wait(1500);
       await look("rack-kestrel");
+      await tapPage("Back to play");
+      await wait(400);
+      await game.tap("pause");
+      await wait(500);
+      await look("pause");
+      await tapPage("All settings");
+      await wait(400);
+      await look("pause-settings");
+      await tapPage("Close");
+      await tapPage("Back to menu");
+      await game.until(() => document.querySelector(".gt-play"));
+      await tapPage("Challenges");
+      await wait(300);
+      await tapPage(".gt-play");
+      await game.playing();
+      await wait(1200);
+      await game.tap("pause");
+      await wait(500);
+      await look("pause-run");
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();

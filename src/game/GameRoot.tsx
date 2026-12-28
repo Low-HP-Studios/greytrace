@@ -19,6 +19,7 @@ import { type Device, hands } from "./input/hands";
 import { whoAsks } from "./input/who-asks";
 import { REPORT_OPEN } from "./internal";
 import { isPhone } from "./phone/phone-profile";
+import { useLowGlass } from "./phone/low-glass";
 import { TouchSlot } from "./phone/TouchSlot";
 import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById } from "./characters";
@@ -142,6 +143,9 @@ function PracticeLoadingOverlay({ mapLabel }: { mapLabel: string }) {
   );
 }
 
+const phonePages = () => import("./phone/pages");
+const PhoneRack = isPhone ? lazy(() => phonePages().then((pages) => ({ default: pages.PhoneRack }))) : null;
+const PhonePause = isPhone ? lazy(() => phonePages().then((pages) => ({ default: pages.PhonePause }))) : null;
 const PhonePlay = isPhone ? lazy(() => import("./phone/PhoneShell").then((shell) => ({ default: shell.PhonePlay }))) : null;
 
 const Report = REPORT_OPEN ? lazy(() => import("./phone/Report")) : null;
@@ -254,6 +258,7 @@ export function GameRoot({
 
   const showPauseMenu = overlay === "pause";
   const showSettingsModal = menuSettingsOpen || showPauseMenu;
+  const isLowGlass = useLowGlass();
   const resumeKey = escapeResumes ? "Esc" : "Enter";
 
   // Dev (the tuning menu).
@@ -516,13 +521,26 @@ export function GameRoot({
       {hudAhead && phase === "menu" ? <HitFeedbackAhead crosshair={settings.crosshair} /> : null}
       {hudAhead || phase === "playing"
         ? (
-          <GunRack
-            open={overlay === "guns"}
-            loadout={settings.loadout}
-            keys={actionKeys}
-            onLoadoutChange={handleLoadoutChange}
-            onClose={resumeSession}
-          />
+          PhoneRack && isLowGlass
+            ? (
+              <Suspense fallback={null}>
+                <PhoneRack
+                  open={overlay === "guns"}
+                  loadout={settings.loadout}
+                  onLoadoutChange={handleLoadoutChange}
+                  onClose={resumeSession}
+                />
+              </Suspense>
+            )
+            : (
+              <GunRack
+                open={overlay === "guns"}
+                loadout={settings.loadout}
+                keys={actionKeys}
+                onLoadoutChange={handleLoadoutChange}
+                onClose={resumeSession}
+              />
+            )
         )
         : null}
 
@@ -538,7 +556,21 @@ export function GameRoot({
         pickingGuns={overlay === "guns"}
         isAimingDownSight={isAimingDownSight}
       >
-        {showSettingsModal
+        {PhonePause && isLowGlass && showPauseMenu
+          ? (
+            <Suspense fallback={null}>
+              <PhonePause
+                state={settingsModal}
+                saved={saved}
+                mapLabel={selectedMap.label}
+                resuming={resuming}
+                onResume={resumeSession}
+                onReturnToLobby={handleQuitToMenu}
+                run={runUp ? { onRestart: handleRestartRun, onEnd: handleEndRun } : null}
+              />
+            </Suspense>
+          )
+          : showSettingsModal
           ? (
             <SettingsModal
               state={settingsModal}
