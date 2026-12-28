@@ -49,6 +49,18 @@ export const MENU_TABS: MenuTabOption[] = [
 if (PAD_OPEN) MENU_TABS.push({ id: "controller", label: "Controller", hint: "Sticks, buttons and vibration" });
 if (TOUCH_PLAY) MENU_TABS.unshift({ id: "touch", label: "Touch", hint: "Thumb speed and buttons" });
 
+/**
+ * On a phone: what one changes there comes first. Mouse speed is on the list only while a mouse plays, and
+ * Controls, which has no keys then, says what is left on it.
+ */
+const PHONE_TABS: readonly SettingsTabId[] = ["touch", "audio", "graphics", "crosshair", "imports", "controls", "controller"];
+
+export function getPhoneTabs(hasKeys: boolean): MenuTabOption[] {
+  const ids: readonly SettingsTabId[] = hasKeys ? [...PHONE_TABS, "sensitivity"] : PHONE_TABS;
+  return ids.flatMap((id) => MENU_TABS.filter((tab) => tab.id === id))
+    .map((tab) => (tab.id === "controls" && !hasKeys ? { ...tab, label: "Movement" } : tab));
+}
+
 export const BINDING_ROWS: BindingDefinition[] = [
   { key: "moveForward", label: "Move forward", hint: "Jog; with sprint you run. On the wheel: quick turns in the air" },
   { key: "moveBackward", label: "Move backward", hint: "A little slower than forward" },

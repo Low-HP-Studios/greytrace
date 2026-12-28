@@ -174,6 +174,11 @@ export class TouchPlay {
     return this.kindOf(place) === "hold" ? this.fingers.has(place) : this.presses.get(place as HandAction)?.down === true;
   }
 
+  /** A finger is on the glass. */
+  get touched(): boolean {
+    return this.fingers.list.length > 0;
+  }
+
   get zooms(): boolean {
     const { seen } = this.hands;
     return seen.aims && seen.zoomSteps > 1;

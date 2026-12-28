@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { PadHints } from "../../hud/PadPrint";
 import { padModel } from "../../input/focus/pad-model";
 import { useDevice } from "../../input/hands";
+import { isPhone } from "../../phone/phone-profile";
 import type { Inspector } from "./inspector";
 import type { Room } from "./live-view";
 import type { StageStatus } from "./stage-status";
@@ -123,7 +124,7 @@ export function InspectorStage({ inspector, status, label, views, getRoom, fallb
               ]}
             />
           )
-          : <p>{inspector === null ? "The 3D view could not start." : "Drag to turn, scroll to zoom"}</p>}
+          : <p>{inspector === null ? "The 3D view could not start." : isPhone ? "Drag to turn, two fingers to zoom" : "Drag to turn, scroll to zoom"}</p>}
       </div>
     </section>
   );

@@ -13,9 +13,16 @@
  *   held     a held trigger through pause, rack, Go, card, touchcancel, a hidden page, turning
  *            the phone upright and an end that never comes: no shot afterwards
  *   ledge    on the movement map: a run at the block, the way up it and the jump off its edge
- *   bar      a phone's browser with its bars, only 257 points high: Play is reached, and play has the whole glass
+ *   bar      a phone's browser with its bars, 257 points high (an iPhone's 331): Play is reached, and play has the whole glass
  *   flip     a pinch in the menu does not zoom; turned to its other side in play, the phone has its buttons beside the camera
- *   pages    every page and every tab of the settings: what is cut, too small or under the camera
+ *   first    the page before the first play, asked once: by Play and by the start of a challenge, and a phone that says no
+ *   tilt     made-up readings of the phone's sensor: off, with the sight up, always, in both landscape ways, turned
+ *            round in play, in the pause, and when they stop
+ *   pages    every page and every tab of the settings, the rack and the pause: what is cut, too small, under the
+ *            camera, and every word about a key or a mouse (phones only: a tablet has the pages of a PC)
+ *   rack     the gun rack and the pause with fingers only: slide, hold, take, undo, sight, finish, settings, back
+ *   sliders  a finger on a slider that slides the list, in the pause and in the settings: the number stays. A
+ *            finger along the line and a tap set it
  *   built    only when named: the finished build (--dist, default dist of this repo) over https, as
  *            on the site: without ?touch, with it, and phone-check.html
  *
@@ -23,6 +30,7 @@
  *   --size WxH     844x390 (default), 844x331, 932x430, 1180x820, ...
  *   --insets L,T,R,B   the safe edges in points (default: as such a device has them)
  *   --angle 270    held the other way round: the camera is on the right
+ *   --touch A=B,...    his settings for touch, as layout=four,tilt=always (default: two thumbs, no tilt)
  *   --as KIND      android (default) or iphone: no capture of the mouse, no fullscreen, no turning, no vibration
  *   --cpu N        the processor so many times slower (default 1)
  *   --scale N      pixels for a point (default 1; a phone has about 3)
@@ -56,9 +64,32 @@ const FIRST_STEP = 2.75;
 /** The owner's phone, a Nothing Phone (4a) Pro: the browser with its bars, and the whole glass in play. */
 const HIS_BROWSER = { width: 879, height: 257, insets: { left: 0, top: 0, right: 0, bottom: 15 } };
 const HIS_GLASS = { width: 933, height: 420, insets: { left: 54, top: 0, right: 0, bottom: 0 } };
+/** An iPhone on its side with the bar of Safari. */
+const LOW_IPHONE = { width: 844, height: 331, insets: { left: 59, top: 0, right: 59, bottom: 21 } };
+/** Out of the gun rack: a phone's own, and the large one of a tablet. */
+const RACK_DONE = ".gt-pr-head .gt-btn--accent, .gt-rack-done";
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {} }) {
+/** A sensor that turns the phone as `window.__phone` says, and its question. The page finds them before its first line. */
+function madeSensor() {
+  const phone = window.__phone = { left: 0, up: 0, lean: 0, on: true, answer: "granted", asked: 0, askedInTap: true };
+  DeviceMotionEvent.requestPermission = () => {
+    phone.asked += 1;
+    phone.askedInTap &&= Boolean(window.event && window.event.type === "click");
+    return Promise.resolve(phone.answer);
+  };
+  setInterval(() => {
+    if (!phone.on) return;
+    // The glass turned on the holder: from his right and up to the phone's own sides. Upright glass.
+    const turned = (screen.orientation.angle * Math.PI) / 180;
+    const [sin, cos] = [Math.sin(turned), Math.cos(turned)];
+    window.dispatchEvent(new DeviceMotionEvent("devicemotion", {
+      interval: 16, rotationRate: { alpha: phone.up * cos + phone.left * sin, beta: phone.left * cos - phone.up * sin, gamma: phone.lean },
+    }));
+  }, 1000 / 60);
+}
+
+async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {}, touch = {}, sensor = false, early = null }) {
   const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd(), __dirname] }));
   const isTablet = height > 600;
   const usual = isTablet ? { top: 24, bottom: 20, left: 0, right: 0 } : as === "iphone" ? { top: 0, bottom: 21, left: 59, right: 59 } : { top: 0, bottom: 0, left: 54, right: 0 };
@@ -77,13 +108,16 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
     page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
     await page.evaluateOnNewDocument(inPage, false);
     if (as === "iphone") await page.evaluateOnNewDocument(asOnIphone);
+    if (sensor) await page.evaluateOnNewDocument(madeSensor);
+    if (early) await page.evaluateOnNewDocument(early);
     if (cpu > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpu });
     // Drawing as quickly as this computer can is no help here.
     await page.evaluateOnNewDocument((entries) => {
       if (sessionStorage.getItem("scene")) return;
       sessionStorage.setItem("scene", "1");
       for (const [key, text] of Object.entries(entries)) localStorage.setItem(key, text);
-    }, { "greytrace.settings.v2": JSON.stringify({ settings: { fpsCap: 60 } }), ...storage });
+      // The page before the first play was answered long ago, but for the scene that looks at it.
+    }, { "greytrace.settings.v2": JSON.stringify({ settings: { fpsCap: 60, touch: { asked: true, ...touch } } }), ...storage });
     /** The glass as it is now; the camera of the phone and the bar at its lower edge are the safe edges. */
     const setGlass = async (next = {}) => {
       const now = { width, height, insets: edges, angle, ...next };
@@ -384,9 +418,12 @@ const scenes = {
       await wait(300);
       check("pause", (await state()).session.pauseMenuOpen);
       await shoot(game, "pause");
+      const own = await page.evaluate(() => Boolean(document.querySelector(".gt-pp")));
+      if (own) await tapPage("All settings");
       await tapPage("Audio");
       await wait(150);
       await shoot(game, "audio");
+      if (own) await tapPage("Close");
       await tapPage("Report");
       await wait(200);
       const report = await page.evaluate(() => document.querySelector(".gt-report textarea").value);
@@ -403,7 +440,7 @@ const scenes = {
       await wait(500);
       check("the rack", (await state()).session.gunPickerOpen);
       await shoot(game, "rack");
-      await tapPage(".gt-rack-done");
+      await tapPage(RACK_DONE);
       await wait(400);
       const played = await state();
       check("and out of it", played.playing && !played.session.gunPickerOpen);
@@ -511,7 +548,7 @@ const scenes = {
       await tapPage("Other gun");
       await wait(500);
       check("Other gun opens the rack", (await state()).session.gunPickerOpen);
-      await tapPage(".gt-rack-done");
+      await tapPage(RACK_DONE);
       await wait(400);
       if (await phase() === "result" || await phase() === "stopped") await tapPage("Free practice");
       else await stop();
@@ -573,7 +610,7 @@ const scenes = {
       // The finger on the trigger still lies there: the browser makes no click of this one (phone/second-finger.ts).
       const resume = () => tapPage("Resume");
       await quiet("pause", () => tap("pause"), resume);
-      await quiet("rack", async () => { await tap("more"); await tap("guns"); await wait(300); }, () => tapPage(".gt-rack-done"));
+      await quiet("rack", async () => { await tap("more"); await tap("guns"); await wait(300); }, () => tapPage(RACK_DONE));
       await quiet("touchcancel", () => glass.cancel(), async () => undefined, { lifted: true });
       await quiet("hidden page", () => show("hidden"), async () => { await show("visible"); await wait(200); await resume(); });
       await quiet("upright", async () => {
@@ -643,41 +680,47 @@ const scenes = {
   },
 
   async bar(options, check, shoot) {
-    const game = await start({ ...options, ...HIS_BROWSER });
+    // An iPhone has no whole glass: he plays under Safari's bar.
+    const isIphone = options.as === "iphone";
+    const low = isIphone ? LOW_IPHONE : HIS_BROWSER;
+    const whole = isIphone ? LOW_IPHONE : HIS_GLASS;
+    const game = await start({ ...options, ...low });
     const { page, tapPage, tap, state, setGlass, until } = game;
     try {
       await wait(500);
       await shoot(game, "menu");
       const play = await page.evaluate(() => document.querySelector(".gt-play").getBoundingClientRect().toJSON());
-      check("Play stands whole on the low glass", play.bottom <= HIS_BROWSER.height - HIS_BROWSER.insets.bottom + 0.5 && play.height >= 44, `${play.top.toFixed(0)} to ${play.bottom.toFixed(0)}`);
+      check("Play stands whole on the low glass", play.bottom <= low.height - low.insets.bottom + 0.5 && play.height >= 44, `${play.top.toFixed(0)} to ${play.bottom.toFixed(0)}`);
       await tapPage("Challenges");
       await wait(500);
       await shoot(game, "challenges");
       const go = await page.evaluate(() => document.querySelector(".gt-play").getBoundingClientRect().toJSON());
-      check("and so does the start of a challenge", go.bottom <= HIS_BROWSER.height - HIS_BROWSER.insets.bottom + 0.5 && go.height >= 44, `${go.top.toFixed(0)} to ${go.bottom.toFixed(0)}`);
+      check("and so does the start of a challenge", go.bottom <= low.height - low.insets.bottom + 0.5 && go.height >= 44, `${go.top.toFixed(0)} to ${go.bottom.toFixed(0)}`);
       await tapPage("Play");
       await wait(300);
       await tapPage(".gt-play");
-      await until(() => document.fullscreenElement, null, 5000);
-      check("Play asks for the whole glass", true);
+      if (!isIphone) {
+        await until(() => document.fullscreenElement, null, 5000);
+        check("Play asks for the whole glass", true);
+      }
       await wait(120);
-      await setGlass(HIS_GLASS);
+      await setGlass(whole);
       await game.playing();
       await wait(600);
       await shoot(game, "play");
       const canvas = await page.evaluate(() => { const { width, height } = document.querySelector(".game-canvas canvas"); return [width, height]; });
-      check("the picture has the new shape", Math.abs(canvas[0] / canvas[1] - 933 / 420) < 0.02, canvas.join(" x "));
+      check("the picture has the new shape", Math.abs(canvas[0] / canvas[1] - whole.width / whole.height) < 0.02, canvas.join(" x "));
       await tap("pause");
       await wait(300);
-      await page.evaluate(() => document.exitFullscreen());
-      await setGlass(HIS_BROWSER);
+      if (!isIphone) await page.evaluate(() => document.exitFullscreen());
+      await setGlass(low);
       await wait(600);
       await shoot(game, "pause");
       await tapPage("Resume");
-      await until(() => document.fullscreenElement, null, 5000);
-      await setGlass(HIS_GLASS);
+      if (!isIphone) await until(() => document.fullscreenElement, null, 5000);
+      await setGlass(whole);
       await wait(600);
-      check("Resume does it again", (await state()).playing);
+      check(isIphone ? "Resume" : "Resume does it again", (await state()).playing);
       await tap("pause");
       await wait(300);
       await tapPage("Back to menu");
@@ -731,6 +774,241 @@ const scenes = {
     }
   },
 
+  async first(options, check, shoot) {
+    const game = await start({ ...options, sensor: true, touch: { ...options.touch, asked: false } });
+    const { page, tapPage, until, state } = game;
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("greytrace.settings.v2")).settings.touch);
+    const isWhole = () => page.evaluate(() => [...document.querySelectorAll(".gt-first button")].every((button) => {
+      const { left, top, right, bottom, height } = button.getBoundingClientRect();
+      return left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight && height >= 43.5 && button.scrollWidth <= button.clientWidth + 1;
+    }));
+    try {
+      await tapPage(".gt-play");
+      await until(() => document.querySelector(".gt-first"));
+      await wait(300);
+      await shoot(game, "page");
+      check("the page comes before the first play, all of it on the glass", await isWhole());
+      check("each picture of a phone stays in its card", await page.evaluate(() => [...document.querySelectorAll(".gt-first-glass")].every((glass) => {
+        const [inner, outer] = [glass.getBoundingClientRect(), glass.parentElement.getBoundingClientRect()];
+        return inner.right < outer.right && inner.bottom < outer.bottom && inner.width > 40;
+      })));
+      check("nobody was asked for the sensor", await page.evaluate(() => window.__phone.asked) === 0);
+      await page.evaluate(() => { window.__phone.answer = "denied"; });
+      await tapPage("Always");
+      await wait(300);
+      await shoot(game, "refused");
+      const no = await saved();
+      check("a phone that says no: back to Off, with a sentence", no.tilt === "off" && await page.evaluate(() => document.querySelector(".gt-first [role=alert]")?.innerText.startsWith("Your browser said no")));
+      await page.evaluate(() => { window.__phone.answer = "granted"; });
+      await tapPage("While aiming");
+      await tapPage("Three fingers");
+      await wait(300);
+      await shoot(game, "picked");
+      const yes = await saved();
+      check("his choice is saved", yes.tilt === "aiming" && yes.layout === "three" && !yes.asked, JSON.stringify([yes.tilt, yes.layout]));
+      check("asked in the tap itself", await page.evaluate(() => window.__phone.asked === 2 && window.__phone.askedInTap));
+      await tapPage(".gt-first .gt-play");
+      await game.playing();
+      await shoot(game, "play");
+      check("then he plays", (await state()).playing && (await saved()).asked);
+      await game.tap("pause");
+      await wait(300);
+      await tapPage("Back to menu");
+      await until(() => document.querySelector(".gt-play"));
+      await wait(400);
+      await tapPage(".gt-play");
+      await game.playing();
+      check("asked once", !await page.evaluate(() => document.querySelector(".gt-first")));
+
+      // A page loaded anew has to ask the phone again; and a challenge has the page before it, too.
+      await page.evaluate(() => {
+        const all = JSON.parse(localStorage.getItem("greytrace.settings.v2"));
+        all.settings.touch.asked = false;
+        all.settings.touch.layout = "two";
+        localStorage.setItem("greytrace.settings.v2", JSON.stringify(all));
+      });
+      await page.goto(`${options.base}/?touch&behaviour&movedebug&again`, { waitUntil: "load" });
+      await until(() => document.querySelector(".gt-play") && !document.querySelector(".loading-screen"), null, 90_000);
+      await wait(600);
+      await tapPage("Challenges");
+      await wait(300);
+      await tapPage(".gt-play");
+      await until(() => document.querySelector(".gt-first"));
+      await tapPage(".gt-first .gt-play");
+      await game.playing();
+      check("the challenge runs", await game.inModule("/challenges/run-store.ts", ({ getRun }) => ["countdown", "running"].includes(getRun().phase)));
+      check("Play asked the phone again, in its tap", await page.evaluate(() => window.__phone.asked === 1 && window.__phone.askedInTap));
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async tilt(options, check, shoot) {
+    const game = await start({ ...options, sensor: true });
+    const { page, glass, tap, tapPage, state, setGlass, width, height } = game;
+    const DEGREES = 180 / Math.PI;
+    const turnPhone = (turn) => page.evaluate((next) => { Object.assign(window.__phone, { left: 0, up: 0, lean: 0 }, next); }, turn);
+    /** Turns the phone for so long; how far the view went, in degrees. */
+    const went = async (turn, ms = 500) => page.evaluate(async (next, span) => {
+      const at = () => { const { yaw, pitch } = window.__moveDebug.state(); return [yaw, pitch, performance.now()]; };
+      const from = at();
+      Object.assign(window.__phone, { left: 0, up: 0, lean: 0 }, next);
+      await new Promise((resolve) => { setTimeout(resolve, span); });
+      const to = at();
+      Object.assign(window.__phone, { left: 0, up: 0, lean: 0 });
+      await new Promise((resolve) => { setTimeout(resolve, 150); });
+      const end = at();
+      const deg = 180 / Math.PI;
+      return { yaw: (end[0] - from[0]) * deg, pitch: (end[1] - from[1]) * deg, rate: ((to[0] - from[0]) * deg * 1000) / (to[2] - from[2]) };
+    }, turn, ms);
+    const setTilt = (part) => game.inModule("/input/hand-settings.ts", ({ handSettings, setHandSettings }, next) => {
+      setHandSettings({ ...handSettings, touch: { ...handSettings.touch, ...next } });
+    }, part);
+    const say = ({ yaw, pitch }) => `${yaw.toFixed(1)} and ${pitch.toFixed(1)} degrees`;
+    const still = ({ yaw, pitch }) => Math.abs(yaw) < 1e-6 && Math.abs(pitch) < 1e-6;
+    try {
+      await tapPage(".gt-play");
+      await game.playing();
+      check("off: turning the phone does nothing", still(await went({ left: 40, up: 30 })));
+
+      // Switched on in the pause, as he would do it.
+      await tap("pause");
+      await wait(300);
+      const own = await page.evaluate(() => Boolean(document.querySelector(".gt-pp")));
+      if (!own) await tapPage("Touch");
+      await tapPage("While aiming");
+      await wait(300);
+      await shoot(game, "pause");
+      if (own) {
+        await tapPage("All settings");
+        await wait(300);
+        check("the settings know it, too", await page.evaluate(() => [...document.querySelectorAll(".chip-btn.active")].some((one) => one.innerText === "While aiming")));
+        await shoot(game, "tab");
+        await tapPage("Close");
+      }
+      await tapPage("Resume");
+      await wait(500);
+      const hip = await went({ left: 40 });
+      check("while aiming: nothing from the hip", still(hip), say(hip));
+      await tap("aim");
+      await wait(500);
+      const zoom = await page.evaluate(() => window.__behaviour.sample().values.player.camera.fov ?? null);
+      const aimed = await went({ left: 20 });
+      check("with the sight up to the left is to the left", aimed.yaw > 10 && Math.abs(aimed.pitch) < 0.5, `${say(aimed)}, fov ${zoom}`);
+      await shoot(game, "aimed");
+      const upward = await went({ up: 20 });
+      check("and up is up", upward.pitch > 10 && Math.abs(upward.yaw) < 0.5, say(upward));
+      await went({ up: -20 });
+      // The sight comes up while the phone turns: no jump.
+      await tap("aim");
+      await wait(400);
+      await turnPhone({ left: 30 });
+      const [ax, ay] = await game.spot("aim");
+      await glass.down(9, ax, ay);
+      const most = await page.evaluate(async () => {
+        let [last, lastMs, worst] = [window.__moveDebug.state().yaw, performance.now(), 0];
+        for (const end = performance.now() + 500; performance.now() < end;) {
+          await new Promise((resolve) => { requestAnimationFrame(resolve); });
+          const [now, ms] = [window.__moveDebug.state().yaw, performance.now()];
+          worst = Math.max(worst, Math.abs(now - last) / Math.max(12, ms - lastMs));
+          [last, lastMs] = [now, ms];
+        }
+        return worst * 1000 * (180 / Math.PI);
+      });
+      await glass.up(9);
+      await turnPhone({});
+      check("it comes in with the sight, never faster than it will be", most < 100, `at most ${most.toFixed(0)} degrees a second`);
+      await wait(400);
+
+      await setTilt({ tilt: "always" });
+      await page.evaluate(() => window.__moveDebug.teleport(0, 0, -4));
+      if ((await state()).aiming) await tap("aim");
+      await wait(500);
+      const always = await went({ left: 20 }, 1000);
+      check("always: 3 degrees for one from the hip", Math.abs(always.rate - 60) < 6, `${always.rate.toFixed(1)} degrees a second for 20`);
+      const lean = await went({ lean: 20 }, 1000);
+      check("like a steering wheel half of it", Math.abs(lean.rate - 30) < 4, `${lean.rate.toFixed(1)}`);
+
+      // On top of the thumb: both together are both added up.
+      await turnPhone({});
+      const swipe = async () => {
+        const from = await state();
+        await glass.down(5, width * 0.7, height * 0.4);
+        await glass.slide(5, width * 0.7 - 60, height * 0.4, 400);
+        await glass.up(5);
+        return { yaw: ((await state()).view.yaw - from.view.yaw) * DEGREES };
+      };
+      const alone = await swipe();
+      await page.evaluate(() => { window.__from = performance.now(); window.__phone.left = 15; });
+      const both = await swipe();
+      const span = await page.evaluate(() => { const ms = performance.now() - window.__from; window.__phone.left = 0; return ms / 1000; });
+      check("thumb and tilt add up", both.yaw > alone.yaw + 45 * span * 0.75 && both.yaw < alone.yaw + 45 * span * 1.15, `${alone.yaw.toFixed(1)}, with the tilt ${both.yaw.toFixed(1)} in ${span.toFixed(2)} s`);
+
+      // The pause, with the phone turning on; and the way out of it.
+      await turnPhone({ left: 30, up: 10 });
+      await tap("pause");
+      await wait(200);
+      const paused = await state();
+      await wait(900);
+      const later = await state();
+      check("in the pause the view stands", paused.view.yaw === later.view.yaw && paused.view.pitch === later.view.pitch);
+      await turnPhone({});
+      await wait(100);
+      await tapPage("Resume");
+      await wait(300);
+      const after = await state();
+      check("and nothing jumps after it", Math.abs(after.view.yaw - later.view.yaw) * DEGREES < 0.05, `${((after.view.yaw - later.view.yaw) * DEGREES).toFixed(3)} degrees`);
+
+      // Turned round while he plays: half a turn in half a second, and the picture follows.
+      const before = await state();
+      await turnPhone({ lean: 360 });
+      await wait(500);
+      await turnPhone({});
+      await setGlass({ angle: 270 });
+      await wait(700);
+      const turned = await state();
+      check("turned to its other side the view does not spin", Math.abs(turned.view.yaw - before.view.yaw) * DEGREES < 110, `${((turned.view.yaw - before.view.yaw) * DEGREES).toFixed(0)} degrees`);
+      const other = await went({ left: 20 }, 1000);
+      check("the other way round left is left", Math.abs(other.rate - 60) < 6 && Math.abs(other.pitch) < 0.5, say(other));
+      const otherUp = await went({ up: 15 });
+      check("and up is up", otherUp.pitch > 10 && Math.abs(otherUp.yaw) < 0.5, say(otherUp));
+      await shoot(game, "turned");
+      await setGlass();
+      await wait(600);
+
+      // Readings that stop while it turns: a lost permission, or a phone that saves its battery.
+      await turnPhone({ left: 40 });
+      await wait(200);
+      await page.evaluate(() => { window.__phone.on = false; });
+      await wait(150);
+      const lost = await state();
+      await wait(600);
+      const lostLater = await state();
+      check("no more readings: the view stands", lost.view.yaw === lostLater.view.yaw);
+      await page.evaluate(() => { Object.assign(window.__phone, { on: true, left: 0 }); });
+      const show = (how) => page.evaluate((visibility) => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, how);
+      await turnPhone({ left: 40 });
+      await wait(100);
+      await show("hidden");
+      await wait(500);
+      const hidden = await state();
+      await show("visible");
+      await wait(500);
+      const seen = await state();
+      check("a hidden page pauses, and the view stands", !seen.playing && seen.view.yaw === hidden.view.yaw);
+      await turnPhone({});
+      await tapPage("Resume");
+      await wait(400);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
   async pages(options, check, shoot) {
     const game = await start(options);
     const { page, tapPage } = game;
@@ -739,26 +1017,39 @@ const scenes = {
       const wrong = await page.evaluate(({ left, top, right, bottom }) => {
         const found = [];
         const say = (element) => `${(element.innerText || element.getAttribute("aria-label") || element.className || "").toString().trim().replace(/\s+/g, " ").slice(0, 28)}`;
+        /** Cut below or beside, but the page, the column or the row slides on. */
+        const slidesOn = (element) => {
+          for (let one = element.parentElement; one; one = one.parentElement) {
+            const { overflowX, overflowY } = getComputedStyle(one);
+            if (/auto|scroll/.test(overflowY) && one.scrollTop + one.clientHeight < one.scrollHeight - 2) return true;
+            if (/auto|scroll/.test(overflowX) && one.scrollLeft > 2) return true;
+          }
+          return false;
+        };
         const isSeen = (element, box) => {
           const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
           const hit = document.elementFromPoint(x, y);
-          return hit && (element === hit || element.contains(hit));
+          return hit && (element === hit || element.contains(hit) || hit === element.closest(".finger-slider"));
         };
         for (const element of document.querySelectorAll("button, [role=tab], [role=radio], input, select, a")) {
           const box = element.getBoundingClientRect();
           if (box.width === 0 || element.closest("[inert]") || !isSeen(element, box)) continue;
+          // A switch is as large as its row.
           const area = element.matches("input") ? element.closest("label, .field, .gt-field, .menu-field")?.getBoundingClientRect() ?? box : box;
           if (Math.max(box.height, area.height) < 43.5 || Math.max(box.width, area.width) < 43.5) found.push(`small ${Math.round(box.width)}x${Math.round(box.height)}: ${say(element)}`);
-          if (box.left < left - 0.5 || box.right > innerWidth - right + 0.5 && box.left > innerWidth / 2 && box.right > innerWidth + 1 || box.bottom > innerHeight - bottom + 0.5) found.push(`at the edge ${Math.round(box.left)},${Math.round(box.top)} to ${Math.round(box.right)},${Math.round(box.bottom)}: ${say(element)}`);
+          if (box.left < left - 0.5 && !slidesOn(element) || box.right > innerWidth - right + 0.5 && box.left > innerWidth / 2 && box.right > innerWidth + 1 || box.bottom > innerHeight - bottom + 0.5 && !slidesOn(element)) found.push(`at the edge ${Math.round(box.left)},${Math.round(box.top)} to ${Math.round(box.right)},${Math.round(box.bottom)}: ${say(element)}`);
         }
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         const cut = new Set();
         while (walker.nextNode()) {
           const element = walker.currentNode.parentElement;
-          if (!walker.currentNode.data.trim() || !element.getClientRects().length || element.closest("[inert], script, style, .sr-only")) continue;
+          if (!walker.currentNode.data.trim() || !element.getClientRects().length || element.closest("[inert], textarea, script, style, .sr-only")) continue;
           const style = getComputedStyle(element);
           if (style.visibility === "hidden") continue;
           if (style.textOverflow === "ellipsis" && element.scrollWidth > element.clientWidth + 1) cut.add(`cut: ${say(element)}`);
+          // Nobody has a key or a mouse here. "Press" is a button of a controller on its own page.
+          const word = isSeen(element, element.getBoundingClientRect()) && /\b(esc|enter|click|mouse|keyboard|keys?|wheel|scroll to|laptops?|task manager|gpus)\b/i.exec(walker.currentNode.data);
+          if (word) cut.add(`says "${word[0]}": ${say(element)}`);
           if (parseFloat(style.fontSize) < 11.9 && isSeen(element, element.getBoundingClientRect())) cut.add(`${style.fontSize}: ${say(element)}`);
         }
         return [...found, ...cut];
@@ -788,8 +1079,385 @@ const scenes = {
       await wait(900);
       await look("rack");
       await tapPage("Kestrel");
-      await wait(900);
+      await wait(1500);
       await look("rack-kestrel");
+      await tapPage("Back to play");
+      await wait(400);
+      await game.tap("pause");
+      await wait(500);
+      await look("pause");
+      await tapPage("All settings");
+      await wait(400);
+      await look("pause-settings");
+      await tapPage("Close");
+      await tapPage("Back to menu");
+      await game.until(() => document.querySelector(".gt-play"));
+      await tapPage("Challenges");
+      await wait(300);
+      await tapPage(".gt-play");
+      await game.playing();
+      await wait(1200);
+      await game.tap("pause");
+      await wait(500);
+      await look("pause-run");
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async rack(options, check, shoot) {
+    const game = await start(options);
+    const { page, cdp, glass, tap, tapPage, state, until } = game;
+    const rack = () => page.evaluate(() => {
+      const row = document.querySelector(".gt-pr-row");
+      const button = (gun) => {
+        const box = document.querySelector(`[data-gun="${gun}"]`).getBoundingClientRect();
+        return [box.x + box.width / 2, box.y + box.height / 2];
+      };
+      const all = [...document.querySelectorAll(".gt-pr-gun")];
+      const [from, to] = [row.getBoundingClientRect().left, row.getBoundingClientRect().right];
+      return {
+        slid: row.scrollLeft,
+        hand: all.find((one) => /in hand/i.test(one.innerText))?.dataset.gun,
+        shown: document.querySelector(".gt-pr-panel").dataset.shownGun,
+        sight: document.querySelector(".gt-pr-sight.is-on")?.dataset.sight,
+        finish: document.querySelector(".gt-pr-tile.is-on")?.getAttribute("aria-label"),
+        // Whole on the glass, for the finger.
+        seen: Object.fromEntries([...row.children].map(({ dataset: { gun } }) => [gun, button(gun)]).filter(([gun]) => {
+          const box = document.querySelector(`[data-gun="${gun}"]`).getBoundingClientRect();
+          return box.left >= from - 1 && box.right <= to + 1;
+        })),
+      };
+    });
+    const plate = () => page.evaluate(() => {
+      const held = document.querySelector(".touch-plate.is-held");
+      const word = held?.querySelector(".touch-plate__loads");
+      return { text: held?.innerText ?? "", loads: Boolean(word) && getComputedStyle(word).visibility === "visible" };
+    });
+    const openRack = async () => {
+      await tap("more");
+      await tap("guns");
+      await wait(500);
+    };
+    const inHand = (gun, ms = 6000) => page.waitForFunction((id) => {
+      const { weapon } = window.__behaviour.sample().values.player;
+      return weapon.weaponRaised && weapon.id === id;
+    }, { timeout: ms, polling: 50 }, gun).then(() => true, () => false);
+    try {
+      await tapPage("Guns");
+      await wait(3500);
+      await shoot(game, "guns-before-pinch");
+      const [x, y] = [game.width * 0.47, game.height * 0.5];
+      await glass.down(1, x - 20, y);
+      await glass.down(2, x + 20, y);
+      for (let i = 1; i <= 10; i += 1) {
+        await glass.move(1, x - 20 - i * 5, y);
+        await glass.move(2, x + 20 + i * 5, y);
+        await wait(16);
+      }
+      await glass.up(1);
+      await glass.up(2);
+      await wait(500);
+      await shoot(game, "guns-after-pinch");
+      check("a pinch on the gun leaves the page as large as it was", await page.evaluate(() => window.visualViewport.scale === 1));
+      await tapPage("Play");
+      await tapPage(".gt-play");
+      await game.playing();
+
+      await openRack();
+      const first = await rack();
+      check("the rack, with the gun in the hand on it", (await state()).session.gunPickerOpen && first.hand in first.seen, first.hand);
+      const [fx, fy] = first.seen[first.hand];
+      await glass.down(1, fx, fy);
+      await glass.slide(1, fx + 220, fy, 200);
+      await glass.up(1);
+      await wait(700);
+      const slid = await rack();
+      check("a finger slides the row and takes nothing", slid.slid < first.slid - 60 && slid.hand === first.hand, `${Math.round(first.slid)} to ${Math.round(slid.slid)}`);
+      const [other, third] = Object.keys(slid.seen).filter((gun) => gun !== first.hand);
+      await glass.down(1, ...slid.seen[other]);
+      await wait(550);
+      const held = await rack();
+      await glass.up(1);
+      await wait(200);
+      const after = await rack();
+      check("held it only shows the gun", held.shown === other && after.shown === other && after.hand === first.hand, `${other} shown, ${after.hand} in hand`);
+      await shoot(game, "hold");
+      await tapPage(".gt-pr-take");
+      await wait(300);
+      check("and its button takes it", (await rack()).hand === other);
+      await tapPage("Undo");
+      await wait(300);
+      check("undo", (await rack()).hand === first.hand);
+      await glass.tapAt(...slid.seen[third]);
+      await wait(300);
+      check("a tap takes a gun", (await rack()).hand === third, third);
+      await tapPage('.gt-pr-sight:not(.is-on)');
+      await tapPage('.gt-pr-tile:not(.is-on)');
+      await wait(300);
+      const dressed = await rack();
+      check("sight and finish", dressed.sight && dressed.finish !== "Factory", `${dressed.sight}, ${dressed.finish}`);
+      await shoot(game, "dressed");
+      await tapPage(RACK_DONE);
+      check("back to play with it", await inHand(third) && !(await state()).session.gunPickerOpen);
+      await shoot(game, "in-hand");
+
+      // ── A slow line, and files that do not come ─────────
+      const slowly = (request) => setTimeout(() => cdp.send("Fetch.continueRequest", { requestId: request.requestId }).catch(() => undefined), 2500);
+      const [slow, without, gone] = ["pike", "breach", "kestrel"].map((gun) => (gun === third ? "tally" : gun));
+      cdp.on("Fetch.requestPaused", slowly);
+      await cdp.send("Fetch.enable", { patterns: [{ urlPattern: `*wpn_${slow}*.glb*` }] });
+      const take = async (gun) => {
+        await openRack();
+        await tapPage(`[data-gun="${gun}"]`.replace("[", ".gt-pr-gun["));
+        await tapPage(RACK_DONE);
+        await wait(500);
+      };
+      await take(slow);
+      check("on a slow line its plate says so", (await plate()).loads, (await plate()).text.replace(/\s+/g, " "));
+      await shoot(game, "loading");
+      check("then the gun is there", await inHand(slow) && !(await plate()).loads);
+      await cdp.send("Fetch.disable");
+      cdp.off("Fetch.requestPaused", slowly);
+      await cdp.send("Network.enable");
+      await cdp.send("Network.setBlockedURLs", { urls: [`*/assets/phone/*wpn_${without}*`] });
+      await take(without);
+      check("without the phone's file it is the PC's", await inHand(without), without);
+      check("and no word about it", !(await state()).text.includes("did not load"));
+      await cdp.send("Network.setBlockedURLs", { urls: [`*wpn_${gone}*`] });
+      await take(gone);
+      await wait(300);
+      check("without both he is told", (await state()).text.includes("did not load") && (await plate()).loads);
+      await shoot(game, "missing");
+      await cdp.send("Network.setBlockedURLs", { urls: [] });
+      check("and the gun comes as soon as the line is back", await inHand(gone, 9000), gone);
+
+      // ── The pause ───────────────────────────────────────
+      await tap("pause");
+      await wait(400);
+      const speed = () => page.evaluate(() => JSON.parse(localStorage.getItem("greytrace.settings.v2")).settings.touch?.thumb);
+      const was = await speed();
+      await page.evaluate(() => document.querySelector(".gt-pp-quick button:last-of-type").dataset.test = "");
+      await tapPage(".gt-pp-quick [data-test]");
+      await wait(400);
+      check("a tap on + turns further", (await speed()) > (was ?? 0), `${was} to ${await speed()}`);
+      await tapPage("All settings");
+      await wait(300);
+      const goBack = () => page.evaluate(() => history.back());
+      await goBack();
+      await wait(500);
+      const paused = await state();
+      check("Android's back closes the settings and leaves the pause", paused.session.pauseMenuOpen && paused.text.includes("All settings") && !(await page.evaluate(() => document.querySelector(".gt-settings-tab"))));
+      await tapPage("Gun rack");
+      await wait(400);
+      check("the rack from the pause", (await state()).session.gunPickerOpen);
+      await goBack();
+      await wait(500);
+      const back = await state();
+      check("back again plays on", back.playing && !back.session.gunPickerOpen && !back.session.pauseMenuOpen);
+      await tap("pause");
+      await wait(300);
+      await tapPage("Resume");
+      await wait(400);
+      check("resume", (await state()).playing);
+      check("the mouse was never asked for", (await state()).mouseAsked === 0);
+      const errors = game.errors.filter((error) => !/ERR_BLOCKED_BY_CLIENT|Failed to load resource/.test(error));
+      check("no errors", errors.length === 0, errors.slice(0, 3).join(" | "));
+
+      await tap("pause");
+      await wait(300);
+      await tapPage("Back to menu");
+      await until(() => document.querySelector(".gt-play"));
+      check("the menu", true);
+    } finally {
+      await game.close();
+    }
+  },
+
+  async sliders(options, check, shoot) {
+    const game = await start({ ...options, sensor: true, touch: { ...options.touch, tilt: "always" } });
+    const { page, glass, tap, tapPage, height } = game;
+    /** Brings a slider onto the glass and watches its number from now on. */
+    const watch = (name) => page.evaluate((label) => {
+      const field = [...document.querySelectorAll(".range-field")].find((one) => one.querySelector(".field-label").textContent === label);
+      let list = field.parentElement;
+      while (!/auto|scroll/.test(getComputedStyle(list).overflowY)) list = list.parentElement;
+      list.scrollTop = 0;
+      field.scrollIntoView({ block: "nearest" });
+      const [line, number] = [field.querySelector("input[type=range]"), field.querySelector(".range-value")];
+      window.__slider?.watcher.disconnect();
+      const seen = [number.textContent.trim()];
+      const watcher = new MutationObserver(() => seen.push(number.textContent.trim()));
+      watcher.observe(number, { subtree: true, childList: true, characterData: true });
+      window.__slider = { list, number, seen, watcher };
+      const box = line.getBoundingClientRect();
+      // As wide as the knob is (phone.css).
+      const size = 20.8;
+      return {
+        x: box.x, y: box.y + box.height / 2, width: box.width, from: list.scrollTop, room: list.scrollHeight - list.clientHeight - list.scrollTop,
+        // Where the knob stands for a share of the line.
+        at: [0, 0.25, 0.5, 0.8, 1].map((share) => box.x + size / 2 + share * (box.width - size)),
+        ...Object.fromEntries([["now", line.value], ["min", line.min], ["max", line.max]].map(([key, text]) => [key, Number(text) * (line.max === "1" ? 100 : 1)])),
+      };
+    }, name);
+    const seen = () => page.evaluate(() => {
+      const { list, number, seen: numbers } = window.__slider;
+      return { now: parseFloat(number.textContent), numbers: [...new Set(numbers)], slid: list.scrollTop };
+    });
+    const saved = () => page.evaluate(() => {
+      const { settings, audioVolumes } = JSON.parse(localStorage.getItem("greytrace.settings.v2"));
+      return JSON.stringify([settings.touch, settings.fov, audioVolumes]);
+    });
+    /** A finger down at (x, y), through each of `way`, and off again. */
+    const swipe = async (x, y, way, ms) => {
+      await glass.down(1, x, y);
+      for (const [right, down] of way) await glass.slide(1, x + right, y + down, ms / way.length);
+      await glass.up(1);
+      await wait(350);
+    };
+    const UP = -Math.min(150, height * 0.4);
+    const WAYS = {
+      "straight up": [[[0, UP]], 160],
+      "slanted": [[[UP * 0.45, UP]], 200],
+      "slanted to the right": [[[-UP * 0.45, UP]], 200],
+      "slow": [[[6, UP]], 700],
+      // A thumb turns about its root: a little sideways first, then up.
+      "in an arc": [[[-12, -5], [-26, UP * 0.5], [-20, UP]], 260],
+      "down": [[[4, -UP * 0.6]], 200],
+      "in a wide arc": [[[-24, -6], [-30, UP * 0.5], [-26, UP]], 260],
+    };
+    const slideOver = async (place, names) => {
+      for (const name of names) {
+        const wrong = [];
+        let moved = 0;
+        const before = await saved();
+        for (const [kind, [way, ms]] of Object.entries(WAYS)) {
+          for (const share of [2, 3]) {
+            const line = await watch(name);
+            await swipe(line.at[share], line.y, way, ms);
+            const { now, numbers, slid } = await seen();
+            // So far sideways it may set the number for a moment, and then puts it back.
+            if (kind === "in a wide arc" ? now !== line.now : numbers.length > 1) wrong.push(`${kind}: ${numbers.join(" to ")}`);
+            if (Math.abs(slid - line.from) > 3) moved += 1;
+          }
+        }
+        check(`${place}, ${name}: fourteen swipes over it leave the number`, wrong.length === 0 && (await saved()) === before, `the list slid in ${moved}; ${wrong.join(" | ") || (await seen()).numbers[0]}`);
+      }
+    };
+    const setIt = async (place, name) => {
+      // A list still on its way takes the first tap for its stop.
+      await wait(1200);
+      const line = await watch(name);
+      const near = (value, share) => Math.abs(value - (line.min + (line.max - line.min) * share)) < (line.max - line.min) * 0.035;
+      await page.evaluate(() => {
+        const log = window.__taps = [];
+        for (const type of ["pointerdown", "pointerup", "pointercancel", "click"]) {
+          window.addEventListener(type, ({ timeStamp }) => log.push(`${type} ${Math.round(timeStamp)}`), { capture: true, once: true });
+        }
+      });
+      await glass.tapAt((line.at[1] + line.at[2]) / 2, line.y);
+      await wait(200);
+      const tapped = (await seen()).now;
+      const log = await page.evaluate(() => window.__taps.join(", "));
+      await glass.down(1, line.at[1], line.y);
+      await glass.slide(1, line.at[2], line.y + 6, 250);
+      const half = (await seen()).now;
+      await glass.slide(1, line.at[3], line.y - 30, 250);
+      const far = (await seen()).now;
+      await glass.slide(1, line.at[4] + 60, line.y - 20, 200);
+      const most = (await seen()).now;
+      await glass.up(1);
+      await wait(300);
+      const end = await seen();
+      check(`${place}, ${name}: a tap and a finger along the line set it`, near(tapped, 0.375) && near(half, 0.5) && near(far, 0.8) && most === line.max && end.now === line.max && Math.abs(end.slid - line.from) < 2, `${line.now}: ${[tapped, half, far, most, end.now].join(", ")}${near(tapped, 0.375) ? "" : `; ${log}`}`);
+    };
+    try {
+      await tapPage(".gt-play");
+      await game.playing();
+      await tap("pause");
+      await game.until(() => document.querySelector(".gt-pp .range-field, .gt-settings-tab"));
+      await wait(500);
+      const isLow = height < 600;
+      if (isLow) {
+        await shoot(game, "pause");
+        await slideOver("pause", ["Tilt speed", "Thumb speed", "Button size", "Volume"]);
+        const line = await watch("Tilt speed");
+        await glass.down(1, line.at[2], line.y);
+        await glass.slide(1, line.at[3], line.y, 200);
+        await shoot(game, "along");
+        const on = (await seen()).now;
+        await glass.cancel();
+        await wait(200);
+        const { now } = await seen();
+        check("a finger the phone takes away leaves the old number", on !== line.now && now === line.now, `${line.now}, ${on}, ${now}`);
+        await glass.down(1, line.at[3], line.y);
+        await wait(700);
+        await glass.up(1);
+        await wait(200);
+        check("a finger that only rests on it, too", (await seen()).now === line.now);
+        await setIt("pause", "Tilt speed");
+        await setIt("pause", "Volume");
+        check("and it is saved", JSON.parse(await saved())[0].tiltRatio === 10, await saved());
+        await shoot(game, "set");
+        await tapPage("All settings");
+        await wait(400);
+      } else {
+        await tapPage("Touch");
+        await wait(300);
+      }
+      await slideOver("settings", ["Thumb speed", "Size"]);
+      await setIt("settings", "Size");
+      // A list on its way is stopped with a finger: that is no tap on what lies there. How far it runs is never the same.
+      const kept = await saved();
+      let stops = 0;
+      for (let i = 0; i < 6 && stops < 2; i += 1) {
+        const line = await watch("Thumb speed");
+        // The page of a tablet has no list to slide.
+        if (line.room < 40) break;
+        await glass.down(1, line.at[3], line.y);
+        await glass.slide(1, line.at[3], line.y + UP, 60 + i * 12);
+        await glass.up(1);
+        const stop = await page.evaluate(async () => {
+          const { list } = window.__slider;
+          const box = list.getBoundingClientRect();
+          for (let [at, still] = [list.scrollTop, 0]; still < 6; still = list.scrollTop === at ? still + 1 : 0) {
+            at = list.scrollTop;
+            await new Promise(requestAnimationFrame);
+            const lines = [...document.querySelectorAll(".range-field input[type=range]")].map((one) => one.getBoundingClientRect());
+            const there = lines.find(({ top, bottom }) => top > box.top + 10 && bottom < box.bottom - 10);
+            if (there && list.scrollTop - at > 3) return { x: there.x + there.width * 0.8, y: there.y + there.height / 2 };
+          }
+          return null;
+        });
+        if (stop) {
+          stops += 1;
+          await glass.tapAt(stop.x, stop.y, 40);
+        }
+        // Until the list stands: a tap before that would only stop it.
+        await wait(1200);
+      }
+      if (stops > 0) check("a finger that stops the list sets nothing", (await saved()) === kept, `stopped ${stops} times`);
+      else console.log("       no list was stopped on its way");
+      await tapPage("Audio");
+      await wait(300);
+      const [first] = await page.evaluate(() => [...document.querySelectorAll(".range-field .field-label")].map((one) => one.textContent));
+      await slideOver("sound", [first]);
+      await setIt("sound", first);
+      await shoot(game, "sound");
+      // What a controller and a keyboard do with it.
+      const pressed = await watch(first);
+      await page.evaluate(() => {
+        const slider = document.querySelector(".range-field input[type=range]");
+        slider.focus();
+        slider.click();
+      });
+      await wait(100);
+      const clicked = (await seen()).now;
+      await page.keyboard.press("ArrowLeft");
+      await wait(100);
+      const stepped = (await seen()).now;
+      check("a press without a place leaves it, an arrow key steps it", clicked === pressed.now && stepped === pressed.now - 1, `${pressed.now}, ${clicked}, ${stepped}`);
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();
@@ -897,6 +1565,7 @@ async function main() {
     width, height,
     insets: option("insets", null)?.split(",").map(Number).reduce((all, edge, at) => ({ ...all, [["left", "top", "right", "bottom"][at]]: edge }), {}) ?? null,
     angle: Number(option("angle", 90)),
+    touch: Object.fromEntries((option("touch", null)?.split(",") ?? []).map((part) => part.split("="))),
     as: option("as", "android"), cpu: Number(option("cpu", 1)), scale: Number(option("scale", 1)),
     dist: option("dist", path.join(__dirname, "../../dist")),
     base: option("base", process.env.GAME_BASE ?? "http://localhost:1420"),

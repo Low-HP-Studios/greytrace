@@ -1,21 +1,10 @@
-import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { gameNow } from "../../game-clock";
-import { getSlotInHand, takeInHand } from "../../session";
 import type { ActionKeys } from "../../settings/bindings";
-import type { WeaponSlotId } from "../../Weapon";
-import {
-  getWeapon,
-  type WeaponId,
-  type WeaponLoadout,
-  withLoadoutFinish,
-} from "../../weapons/catalog";
-import type { FinishId } from "../../weapons/finishes/catalog";
-import { getLoadoutSight, getNextSight, type SightId, withLoadoutSight } from "../../weapons/sight-choice";
+import type { WeaponLoadout } from "../../weapons/catalog";
 import { KeyPrint } from "../KeyPrint";
 import { useKeyNames } from "./key-names";
-import { isSightPick, type Pick, PickHistory } from "./pick-history";
-import { preloadFinishPictures, preloadRackPictures } from "./preload-pictures";
 import {
   getGunInHand,
   getSlotKeys,
@@ -24,15 +13,14 @@ import {
   RACK_KEY,
   SIGHT_KEY,
   UNDO_KEY,
-  WEAPON_SLOT,
 } from "./rack-places";
-import { getShownGun, RACK_LOOK_START, stepRackLook } from "./rack-look";
 import { RackPanel } from "./RackPanel";
 import { RackWall } from "./RackWall";
 import { ARROW_OF, findNeighbour, isArrow } from "../../input/focus/find-neighbour";
 import { useFocusLayer } from "../../input/focus/use-focus-layer";
 import { useDevice } from "../../input/hands";
 import { PadPicturePrint } from "../PadPrint";
+import { useRackAhead, useRackPicks } from "./use-rack-picks";
 import { getWalkKeys, WalkingGuard } from "./walking-guard";
 import "./gun-rack.css";
 
@@ -46,12 +34,6 @@ import "./gun-rack.css";
  * It stays in the page, only hidden, and is drawn once unseen behind the menu:
  * the first B then costs one frame, and the start of play none.
  */
-
-/** The unseen first drawing: this many frames, and long enough for the browser to have painted it. */
-const WARMUP_FRAMES = 3;
-const WARMUP_MS = 250;
-
-const history = new PickHistory();
 
 type GunRackProps = {
   open: boolean;
@@ -69,109 +51,14 @@ export const GunRack = memo(function GunRack({
   onClose,
 }: GunRackProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const [warming, setWarming] = useState(false);
-  /** The slot in the hands, or on its way there. */
-  const [hand, setHand] = useState<WeaponSlotId | null>(null);
-  const [look, stepLook] = useReducer(stepRackLook, RACK_LOOK_START);
+  const warming = useRackAhead(open, loadout);
+  const { hand, look, stepLook, undo, take, pick, undoPick, undoLast, chooseFinish, chooseSight, shownGun, nextSight } =
+    useRackPicks(open, loadout, onLoadoutChange);
   const device = useDevice();
   const byPad = device === "pad";
   const byTouch = device === "touch";
   const keyNames = useKeyNames();
   const slotKeys = useMemo(() => getSlotKeys(keys), [keys]);
-  const undo = history.last(loadout);
-
-  // Before paint, so the marks are right in the first frame.
-  const [wasOpen, setWasOpen] = useState(open);
-  if (wasOpen !== open) {
-    setWasOpen(open);
-    if (open) {
-      const inHand = getSlotInHand();
-      setHand(inHand);
-      stepLook({ type: "open", slot: inHand ?? "slotA" });
-    }
-  }
-
-  const firstLoadout = useRef(loadout);
-  useEffect(() => {
-    let frame = 0;
-    let cancelled = false;
-    void preloadRackPictures(firstLoadout.current).then(() => {
-      if (cancelled) return;
-      setWarming(true);
-      let left = WARMUP_FRAMES;
-      let from: number | null = null;
-      const step = (nowMs: number) => {
-        from ??= nowMs;
-        left -= 1;
-        if (left <= 0 && nowMs - from >= WARMUP_MS) setWarming(false);
-        else frame = requestAnimationFrame(step);
-      };
-      frame = requestAnimationFrame(step);
-    });
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(frame);
-    };
-  }, []);
-
-  // The carried guns can change their finish: the other pictures of these two.
-  const { primary, sidearm } = loadout;
-  useEffect(() => {
-    if (!open) return;
-    const timer = window.setTimeout(() => {
-      preloadFinishPictures(primary);
-      preloadFinishPictures(sidearm);
-    }, 100);
-    return () => window.clearTimeout(timer);
-  }, [open, primary, sidearm]);
-
-  const take = useCallback((slot: WeaponSlotId, gun?: WeaponId) => {
-    takeInHand(slot, gun);
-    setHand(slot);
-    stepLook({ type: "showSlot", slot });
-  }, []);
-
-  const pick = useCallback((gun: WeaponId) => {
-    const slot = getWeapon(gun).slot;
-    const carried = loadout[slot];
-    const weaponSlot = WEAPON_SLOT[slot];
-    if (carried === gun) {
-      take(weaponSlot);
-      return;
-    }
-    history.add({ slot: weaponSlot, from: carried, to: gun, hand: getSlotInHand() });
-    take(weaponSlot, gun);
-    onLoadoutChange({ ...loadout, [slot]: gun });
-  }, [loadout, onLoadoutChange, take]);
-
-  const undoPick = useCallback((last: Pick) => {
-    history.drop();
-    if (isSightPick(last)) {
-      onLoadoutChange(withLoadoutSight(loadout, last.gun, last.from));
-      return;
-    }
-    const { slot, from, hand: before } = last;
-    take(slot, from);
-    if (before && before !== slot) take(before);
-    onLoadoutChange({ ...loadout, [LOADOUT_SLOT[slot]]: from });
-  }, [loadout, onLoadoutChange, take]);
-
-  const chooseFinish = useCallback((gun: WeaponId, finish: FinishId) => {
-    onLoadoutChange(withLoadoutFinish(loadout, gun, finish));
-  }, [loadout, onLoadoutChange]);
-
-  const chooseSight = useCallback((gun: WeaponId, sight: SightId) => {
-    const from = getLoadoutSight(loadout, gun);
-    if (sight === from) return;
-    history.add({ gun, from, to: sight });
-    onLoadoutChange(withLoadoutSight(loadout, gun, sight));
-  }, [loadout, onLoadoutChange]);
-
-  const shownGun = getShownGun(look, loadout);
-  const nextSight = useCallback(() => {
-    const next = getNextSight(shownGun, getLoadoutSight(loadout, shownGun));
-    if (next) chooseSight(shownGun, next);
-  }, [chooseSight, loadout, shownGun]);
 
   /** Moves the focus to the next gun or tile in the direction of an arrow key. */
   const moveFocus = useCallback((code: string) => {
@@ -189,13 +76,8 @@ export const GunRack = memo(function GunRack({
     // The carried gun may have no row of sights.
     const there = next.isConnected || !from ? next : findNeighbour(root.querySelectorAll("button"), from, code);
     there?.focus({ preventScroll: true });
-  }, [hand, loadout, look.slot]);
+  }, [hand, loadout, look.slot, stepLook]);
 
-  const undoLast = () => {
-    if (!undo) return;
-    stepLook({ type: "key" });
-    undoPick(undo);
-  };
   const stepSight = () => {
     stepLook({ type: "key" });
     nextSight();
@@ -277,7 +159,7 @@ export const GunRack = memo(function GunRack({
     });
     window.addEventListener("blur", () => guard.forget(), { signal });
     return () => listening.abort();
-  }, [guard]);
+  }, [guard, stepLook]);
 
   const keyCap = (code: string) => <kbd><KeyPrint code={code} print={keyNames(code)} /></kbd>;
 

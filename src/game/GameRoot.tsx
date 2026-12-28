@@ -10,15 +10,18 @@ import {
   type CSSProperties,
 } from "react";
 import { flushSync } from "react-dom";
+import { toast } from "sonner";
 import { flushSync as flushSyncScene } from "@react-three/fiber";
 import { sharedAudioManager } from "./Audio";
 import { padFocus } from "./input/focus/focus-move";
 import { useFocusLayer } from "./input/focus/use-focus-layer";
 import { setHandSettings } from "./input/hand-settings";
 import { type Device, hands } from "./input/hands";
+import { askTiltForPlay, TILT_TROUBLE } from "./input/touch/tilt-permission";
 import { whoAsks } from "./input/who-asks";
-import { REPORT_OPEN } from "./internal";
+import { REPORT_OPEN, TOUCH_PLAY } from "./internal";
 import { isPhone } from "./phone/phone-profile";
+import { useLowGlass } from "./phone/low-glass";
 import { TouchSlot } from "./phone/TouchSlot";
 import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById } from "./characters";
@@ -65,6 +68,7 @@ import { getWeapon } from "./weapons/catalog";
 import { getPracticeMapById, type PracticeMapDefinition } from "./scene/practice-maps";
 import { setSightLook } from "./scene/runtime/sight-look";
 import { SettingsModal } from "./settings/SettingsModal";
+import type { TouchSettings } from "./settings/touch/touch-settings";
 import { usePersistedSettings } from "./settings/use-persisted-settings";
 import { useKeys } from "./settings/use-keys";
 import { useSettingsModalState } from "./settings/use-settings-modal-state";
@@ -142,9 +146,14 @@ function PracticeLoadingOverlay({ mapLabel }: { mapLabel: string }) {
   );
 }
 
+const phonePages = () => import("./phone/pages");
+const PhoneRack = isPhone ? lazy(() => phonePages().then((pages) => ({ default: pages.PhoneRack }))) : null;
+const PhonePause = isPhone ? lazy(() => phonePages().then((pages) => ({ default: pages.PhonePause }))) : null;
 const PhonePlay = isPhone ? lazy(() => import("./phone/PhoneShell").then((shell) => ({ default: shell.PhonePlay }))) : null;
 
 const Report = REPORT_OPEN ? lazy(() => import("./phone/Report")) : null;
+
+type FirstPlayPage = typeof import("./phone/FirstPlay").default;
 
 type GameRootProps = {
   booting: boolean;
@@ -161,6 +170,7 @@ export function GameRoot({
   const saved = usePersistedSettings();
   const {
     settings,
+    setSettings,
     hudPanels,
     stressCount,
     audioVolumes,
@@ -185,6 +195,8 @@ export function GameRoot({
   const [practiceLoading, setPracticeLoading] = useState(false);
   /** Play was clicked, and what he has just picked is not ready yet: the menu fades out meanwhile. */
   const [leavingMenu, setLeavingMenu] = useState(false);
+  /** The page before his first play by touch, and what he then wanted to play. */
+  const [firstPlay, setFirstPlay] = useState<"map" | "challenge" | null>(null);
   /**
    * The map under way, from the click on Play until he is back in the menu. The one picked under Play can be
    * another: that of a challenge, or a profile imported in the pause menu, whose map waits for the menu.
@@ -254,6 +266,7 @@ export function GameRoot({
 
   const showPauseMenu = overlay === "pause";
   const showSettingsModal = menuSettingsOpen || showPauseMenu;
+  const isLowGlass = useLowGlass();
   const resumeKey = escapeResumes ? "Esc" : "Enter";
 
   // Dev (the tuning menu).
@@ -333,10 +346,16 @@ export function GameRoot({
   // Everything the browser only grants on a click is asked for right here,
   // with no await in between: Escape and the mouse first, then fullscreen.
   const enterPractice = useCallback((map: PracticeMapDefinition) => {
-    const mapReady = practiceMapReady[map.id];
-    const ready = mapReady && isReadyForPlay();
     // After a wait nobody could tell any more.
     const by = whoAsks();
+    if (by === "touch") {
+      askTiltForPlay(() => {
+        setSettings((prev) => ({ ...prev, touch: { ...prev.touch, tilt: "off" } }));
+        toast(TILT_TROUBLE.refused);
+      });
+    }
+    const mapReady = practiceMapReady[map.id];
+    const ready = mapReady && isReadyForPlay();
     // His own numbers come first in the pause menu.
     if (by !== "mouse") setMenuTab(OWN_TABS[by]);
     if (ready) {
@@ -365,6 +384,7 @@ export function GameRoot({
   }, [
     practiceMapReady,
     setMenuTab,
+    setSettings,
     settings.windowMode,
     startPracticeSession,
     warmPracticeMapAssets,
@@ -380,6 +400,27 @@ export function GameRoot({
     startRun(challengePick.challenge, settings.loadout[challengePick.place]);
     enterPractice(getPracticeMapById(getChallenge(challengePick.challenge).area));
   }, [challengePick, enterPractice, settings.loadout]);
+
+  // The first time a finger plays, one page comes before it. Should it not have come through, he plays without.
+  const isAsked = settings.touch.asked;
+  const [FirstPlay, setFirstPlayPage] = useState<FirstPlayPage | null>(null);
+  useEffect(() => {
+    if (!TOUCH_PLAY || isAsked) return;
+    import("./phone/FirstPlay").then((page) => setFirstPlayPage(() => page.default)).catch(() => undefined);
+  }, [isAsked]);
+  const askFirst = (what: "map" | "challenge", play: () => void) => {
+    if (FirstPlay && !isAsked && whoAsks() === "touch") setFirstPlay(what);
+    else play();
+  };
+  const handleTouchChange = useCallback((part: Partial<TouchSettings>) => {
+    setSettings((prev) => ({ ...prev, touch: { ...prev.touch, ...part } }));
+  }, [setSettings]);
+  const handleFirstPlay = () => {
+    handleTouchChange({ asked: true });
+    setFirstPlay(null);
+    if (firstPlay === "challenge") handleStartChallenge();
+    else handleEnterPractice();
+  };
 
   // From the pause menu. The run under way was over with the pause; a card has to be told.
   const handleRestartRun = useCallback(() => {
@@ -489,12 +530,12 @@ export function GameRoot({
           <ExperienceMenuOverlay
             tab={menuTab}
             onTabChange={setMenuTabShown}
-            onEnterPractice={handleEnterPractice}
+            onEnterPractice={() => askFirst("map", handleEnterPractice)}
             challengePick={challengePick}
             onChallengePick={setChallengePick}
-            onStartChallenge={handleStartChallenge}
+            onStartChallenge={() => askFirst("challenge", handleStartChallenge)}
             onOpenSettings={handleOpenSettingsModal}
-            behindSettings={menuSettingsOpen}
+            behindSettings={menuSettingsOpen || firstPlay !== null}
             selectedCharacterId={selectedCharacterId}
             onCharacterSelect={handleCharacterSelect}
             suit={settings.suit}
@@ -508,6 +549,9 @@ export function GameRoot({
         )
         : null}
 
+      {FirstPlay && firstPlay !== null
+        ? <FirstPlay touch={settings.touch} onChange={handleTouchChange} onPlay={handleFirstPlay} />
+        : null}
       {phase === "playing" ? <div className="gt-enter-fade" aria-hidden="true" /> : null}
       {leavingMenu ? <div className="gt-leave-fade" role="status" aria-label="Starting" /> : null}
 
@@ -516,13 +560,26 @@ export function GameRoot({
       {hudAhead && phase === "menu" ? <HitFeedbackAhead crosshair={settings.crosshair} /> : null}
       {hudAhead || phase === "playing"
         ? (
-          <GunRack
-            open={overlay === "guns"}
-            loadout={settings.loadout}
-            keys={actionKeys}
-            onLoadoutChange={handleLoadoutChange}
-            onClose={resumeSession}
-          />
+          PhoneRack && isLowGlass
+            ? (
+              <Suspense fallback={null}>
+                <PhoneRack
+                  open={overlay === "guns"}
+                  loadout={settings.loadout}
+                  onLoadoutChange={handleLoadoutChange}
+                  onClose={resumeSession}
+                />
+              </Suspense>
+            )
+            : (
+              <GunRack
+                open={overlay === "guns"}
+                loadout={settings.loadout}
+                keys={actionKeys}
+                onLoadoutChange={handleLoadoutChange}
+                onClose={resumeSession}
+              />
+            )
         )
         : null}
 
@@ -538,7 +595,21 @@ export function GameRoot({
         pickingGuns={overlay === "guns"}
         isAimingDownSight={isAimingDownSight}
       >
-        {showSettingsModal
+        {PhonePause && isLowGlass && showPauseMenu
+          ? (
+            <Suspense fallback={null}>
+              <PhonePause
+                state={settingsModal}
+                saved={saved}
+                mapLabel={selectedMap.label}
+                resuming={resuming}
+                onResume={resumeSession}
+                onReturnToLobby={handleQuitToMenu}
+                run={runUp ? { onRestart: handleRestartRun, onEnd: handleEndRun } : null}
+              />
+            </Suspense>
+          )
+          : showSettingsModal
           ? (
             <SettingsModal
               state={settingsModal}

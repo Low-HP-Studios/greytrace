@@ -397,15 +397,136 @@ html[data-phone] .gt-play::before {
     margin-top: auto;
   }
 
-  /* The 3D view gets the room: the numbers of a gun would lie across it. */
+  /* A place in the list tells it shorter when it is low. */
+  html[data-phone] .gt-ch-row-what.is-short {
+    display: none;
+  }
+
+  /* ── Guns and Character ──────────────────────────────────── */
+
   html[data-phone] .gt-pages {
-    --left: 11rem;
-    --right: 12.5rem;
+    --left: clamp(9.5rem, 20vw, 11rem);
+    --right: clamp(10.5rem, 22vw, 12.5rem);
+    --middle-left: calc(var(--gt-pad-x) + var(--left) + 1rem);
+    --middle-right: calc(var(--gt-pad-x) + var(--right) + 1rem);
     min-width: 0;
   }
 
-  html[data-phone] :is(.gt-inspect-facts, .gt-inspect-head .is-line) {
+  html[data-phone] :is(.gt-pages-left, .gt-pages-right) {
+    padding-block: 0 0.5rem;
+    overscroll-behavior-y: contain;
+    scrollbar-width: none;
+  }
+
+  /* A third of the soft edge of a big page. */
+  html[data-phone] :is(.gt-stage--scroll, .gt-pages-left, .gt-pages-right) {
+    mask-image: linear-gradient(to top, transparent, #000 calc(var(--gt-more, 0px) / 3));
+  }
+
+  html[data-phone] .gt-inspect-head .is-line {
     display: none;
+  }
+
+  html[data-phone] .gt-inspect > .gt-inspect-head {
+    top: 0;
+  }
+
+  html[data-phone] .gt-inspect > .gt-inspect-head h1 {
+    margin: 0.15rem 0 0;
+    font-size: 2.6rem;
+  }
+
+  html[data-phone] .gt-inspect-bar {
+    bottom: 0.1rem;
+    justify-content: center;
+  }
+
+  html[data-phone] .gt-inspect-bar p {
+    display: none;
+  }
+
+  html[data-phone] .gt-view-row {
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+  }
+
+  html[data-phone] .gt-view {
+    padding: 0 0.6rem;
+    font-size: 0.8rem;
+  }
+
+  /* The numbers of the gun, over it for as long as he wants them. */
+  html[data-phone] .gt-inspect-facts {
+    display: grid;
+    bottom: 3.4rem;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4rem 1rem;
+    padding: 0.6rem 0.8rem;
+    border: 1px solid var(--gt-line);
+    background: rgba(14, 16, 18, 0.9);
+  }
+
+  html[data-phone] .gt-inspect-facts :is(div, div + div) {
+    padding: 0;
+  }
+
+  html[data-phone] .gt-inspect-facts dt {
+    font-size: 0.75rem;
+    white-space: normal;
+  }
+
+  html[data-phone] .gt-inspect-facts dd {
+    margin: 0;
+    font-size: 0.85rem;
+    white-space: normal;
+  }
+
+  html[data-phone] .gt-gun-row .gt-display {
+    font-size: 1.2rem;
+  }
+
+  html[data-phone] .gt-gun-row {
+    padding: 0 0.4rem 0 0.6rem;
+  }
+
+  /* The whole head is in the picture, however low the window is. */
+  html[data-phone] .is-outfit .gt-tile i {
+    max-height: none;
+  }
+
+  /* ── Career ──────────────────────────────────────────────── */
+
+  html[data-phone] .gt-cr {
+    gap: 0.7rem;
+  }
+
+  html[data-phone] .gt-cr-head {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+  }
+
+  html[data-phone] .gt-cr-head:has(.gt-cr-question) {
+    flex-wrap: wrap;
+  }
+
+  html[data-phone] .gt-cr-head h1 {
+    font-size: 2.2rem;
+  }
+
+  html[data-phone] .gt-cr-head p {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.3;
+  }
+
+  html[data-phone] .gt-cr-data .gt-btn {
+    padding: 0 0.7rem;
+    font-size: 0.8rem;
+  }
+
+  html[data-phone] .gt-cr-kind {
+    padding: 0.5rem 0.9rem 0.6rem;
   }
 }
 
@@ -420,9 +541,11 @@ html[data-phone] .gt-play::before {
   }
 
   html[data-phone] .gt-ch-row-what {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: none;
+  }
+
+  html[data-phone] .gt-ch-row-what.is-short {
+    display: block;
   }
 
   html[data-phone] .gt-home-lede {
@@ -503,6 +626,35 @@ html[data-phone] .gt-play::before {
   html[data-phone] .gt-ch-list {
     gap: 0.4rem;
   }
+
+  html[data-phone] .gt-inspect > .gt-inspect-head {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: baseline;
+    gap: 0.6rem;
+  }
+
+  html[data-phone] .gt-inspect > .gt-inspect-head h1 {
+    margin: 0;
+    font-size: 1.7rem;
+  }
+
+  html[data-phone] .gt-cr-kind {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0 0.6rem;
+    min-height: 3.4rem;
+    padding: 0.3rem 0.9rem;
+  }
+
+  html[data-phone] .gt-cr-kind-value {
+    grid-area: 1 / 2 / 3 / 3;
+    font-size: 1.7rem;
+  }
+
+  html[data-phone] .gt-inspect > .gt-inspect-head p {
+    font-size: 0.8rem;
+  }
 }
 
 /* ── Cannot be played by touch yet ───────────────────────── */
@@ -547,69 +699,186 @@ html[data-phone] .gt-settings {
 }
 
 @media (max-height: 599px) {
-  /* Resume and the way out are always in view; the sections between them slide. */
-  html[data-phone] .gt-settings-rail {
-    gap: 0.5rem;
-    padding: 0.6rem 0.9rem 0.6rem 0.75rem;
+  /* One row: the sections slide sideways, and Close stands beside them. All the rest is for the settings. */
+  html[data-phone] .gt-settings {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 0.5rem;
+    padding: max(0.4rem, var(--safe-top)) max(0.75rem, var(--safe-right)) 0 max(0.75rem, var(--safe-left));
+  }
+
+  html[data-phone] :is(.gt-settings-rail, .gt-settings-main, .gt-settings-head) {
+    display: contents;
+  }
+
+  html[data-phone] :is(.gt-settings-rail-foot, .gt-settings-section-title) {
+    display: none;
+  }
+
+  /* Still the name of the window for a screen reader. */
+  html[data-phone] .gt-settings-rail-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
     overflow: hidden;
-  }
-
-  html[data-phone] .gt-settings-kicker {
-    margin: 0 0 0.3rem;
-    line-height: 1;
-    font-size: 0.75rem;
-  }
-
-  html[data-phone] .gt-settings-title {
-    font-size: 1.9rem;
-  }
-
-  html[data-phone] .gt-settings-rail .gt-play {
-    min-height: 3.1rem;
-    padding-block: 0.3rem;
-  }
-
-  html[data-phone] .gt-settings-rail .gt-play-label {
-    font-size: 2rem;
+    clip-path: inset(50%);
   }
 
   html[data-phone] .gt-settings-tabs {
-    flex: 1 1 0;
-    align-content: start;
-    min-height: 0;
-    overflow-y: auto;
+    display: flex;
+    grid-area: 1 / 1;
+    gap: 0;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    touch-action: pan-x;
+  }
+
+  html[data-phone] .gt-settings-tab {
+    flex: none;
+    align-content: center;
+    height: 2.75rem;
+    padding: 0 0.8rem;
+    background: none;
+  }
+
+  html[data-phone] .gt-settings-tab::before {
+    top: auto;
+    right: 0.8rem;
+    bottom: 0;
+    left: 0.8rem;
+    width: auto;
+    height: 3px;
+    transform: scaleX(0);
+  }
+
+  html[data-phone] .gt-settings-tab.is-active::before {
+    transform: none;
+  }
+
+  html[data-phone] .gt-settings-tab-hint {
+    display: none;
+  }
+
+  html[data-phone] .gt-settings-close {
+    grid-area: 1 / 2;
+    height: 2.75rem;
+    padding: 0 0.9rem;
+  }
+
+  html[data-phone] .gt-settings-content {
+    padding: 0 0 max(0.75rem, var(--safe-bottom));
     overscroll-behavior-y: contain;
     scrollbar-width: none;
   }
 
-  html[data-phone] .gt-settings-tab {
-    align-content: center;
-    min-height: 2.75rem;
-    padding-block: 0;
+  html[data-phone] .gt-settings-main > .gt-settings-content {
+    grid-area: 2 / 1 / 3 / 3;
+    margin-top: 0.4rem;
+    border-top: 1px solid var(--gt-line);
   }
 
-  html[data-phone] .gt-settings-rail-foot {
-    gap: 0.4rem;
-    margin: 0;
+  html[data-phone] .gt-settings-content :is(.menu-sections, .crosshair-preview-sticky, .crosshair-sub-tabs) {
+    max-width: none;
+    padding-right: 0;
   }
 
-  html[data-phone] :is(.gt-settings-rail-foot .gt-btn, .gt-settings-close) {
-    min-height: 2.75rem;
+  html[data-phone] .gt-settings-content .menu-sections {
+    gap: 0;
   }
 
-  html[data-phone] .gt-settings-head {
-    padding: 0.6rem 0.75rem;
+  /* What it looks like stays in view above the sliders, in a quarter of the page. */
+  html[data-phone] .gt-settings-content .crosshair-preview-sticky {
+    top: 0;
+    margin: 0 0 0.5rem;
+    padding: 0.4rem 0 0;
   }
 
-  html[data-phone] .gt-settings-section-title {
-    font-size: 1.9rem;
+  html[data-phone] .gt-settings-content :is(.crosshair-preview-stage, .sight-preview) {
+    height: clamp(3.5rem, 24vh, 6rem);
+    min-height: 0;
+  }
+
+  html[data-phone] .gt-settings-content .sight-preview :is(div, svg) {
+    min-height: 0;
+    max-height: 100%;
+  }
+
+  html[data-phone] .gt-settings-content .crosshair-preview-panel .settings-chip-wrap {
+    display: none;
+  }
+
+  html[data-phone] .gt-settings-content .menu-section {
+    padding: 0.9rem 0 0.4rem;
+    border: 0;
+    background: none;
+  }
+
+  html[data-phone] .gt-settings-content .menu-section-header {
+    margin-bottom: 0.2rem;
+  }
+
+  html[data-phone] .gt-settings-content .menu-section-header p {
+    margin: 0.15rem 0 0;
+    font-size: 0.8rem;
+    line-height: 1.3;
+  }
+
+  html[data-phone] .gt-settings-content .menu-section-body {
+    gap: 0;
+  }
+
+  /* A setting is one line: its words at the left, what one moves at the right. */
+  html[data-phone] .gt-settings-content :is(.range-field, .field-row, .switch-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.3rem 1rem;
+    min-height: 3.25rem;
+    padding: 0.25rem 0;
+  }
+
+  html[data-phone] .gt-settings-content .range-field {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  }
+
+  html[data-phone] .gt-settings-content :is(.range-field, .field-row, .switch-row) + :is(.range-field, .field-row, .switch-row) {
+    border-top: 1px solid var(--gt-line);
+  }
+
+  html[data-phone] .gt-settings-content .field-hint {
+    line-height: 1.3;
+  }
+
+  html[data-phone] .gt-settings-content .range-value {
+    min-width: 3.4rem;
+  }
+
+  /* The value is at the left of it; typing one would open the keyboard over the page. */
+  html[data-phone] .gt-settings-content .range-number-shell {
+    display: none;
+  }
+
+  html[data-phone] .gt-settings-content .range-control-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+
+  html[data-phone] .gt-settings-content .segmented-row.compact {
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+
+  html[data-phone] .gt-settings-content .chip-btn {
+    padding-inline: 0.7rem;
   }
 }
 
 /* ── Places to tap ───────────────────────────────────────── */
 
 html[data-phone] :is(.gt-view, .gt-choice, .gt-btn--quiet),
-html[data-phone] .gt-settings-content :is(.chip-btn, .crosshair-sub-tab, .btn) {
+html[data-phone] .gt-settings-content :is(.chip-btn, .color-chip, .crosshair-sub-tab, .btn) {
   min-width: 2.75rem;
   min-height: 2.75rem;
 }
@@ -641,19 +910,33 @@ html[data-phone] .is-hair .gt-tile {
   font-size: 0.75rem;
 }
 
-html[data-phone] .gt-tiles.is-hair-color {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.4rem;
+html[data-phone] .gt-tiles:is(.is-hair-color, .is-color) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
 }
 
-html[data-phone] .is-hair-color .gt-tile i {
+html[data-phone] :is(.is-hair-color, .is-color) .gt-tile i {
   aspect-ratio: auto;
   height: 2.4rem;
+}
+
+/* The heads of the table are what one taps to sort it. */
+html[data-phone] .gt-cr-guns thead button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+html[data-phone] .gt-cr-guns thead th:first-child button {
+  text-align: left;
 }
 
 html[data-phone] .gt-settings-content :is(.range-step-btn, .range-number-shell) {
   min-width: 2.75rem;
   height: 2.75rem;
+}
+
+html[data-phone] .gt-settings-content .range-number-input {
+  min-height: 2.6rem;
 }
 
 /* The line stays thin; the finger gets the height of a button. */
@@ -664,6 +947,19 @@ html[data-phone] .gt-settings-content .range-field input[type='range'] {
   background-repeat: no-repeat;
 }
 
+/* The finger is on a cover (SliderLine.tsx), which knows a tap and a way along the line from a slide of the list. */
+.finger-slider {
+  display: grid;
+  min-width: 0;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+
+.finger-slider input {
+  pointer-events: none;
+}
+
+/* A new width belongs into SliderLine.tsx, too. */
 html[data-phone] .gt-settings-content .range-field input[type='range']::-webkit-slider-thumb {
   width: 1.3rem;
   height: 1.7rem;

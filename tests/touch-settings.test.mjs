@@ -30,6 +30,20 @@ describe("touch settings", () => {
     }
   });
 
+  test("tilt and the speeds of each sight come back as they were saved, and a broken one is the start value", () => {
+    const his = {
+      tilt: "always", tiltRatio: 4.5, tiltInvert: true, tiltBy: { hip: 1, low: 0.8, x2: 1.2, x3: 1, x4: 0.6, x8: 0.5 },
+      thumb: 0.42, thumbBy: { hip: 1, low: 0.9, x2: 1, x3: 1.4, x4: 1, x8: 0.7 }, assist: "light", swipeBoost: true, asked: true,
+    };
+    const read = plain(readTouchSettings(his));
+    for (const [key, value] of Object.entries(his)) assert.deepEqual(read[key], value, key);
+    assert.deepEqual(plain(readTouchSettings(read)), read);
+    const broken = readTouchSettings({ tilt: "sideways", tiltRatio: "3", tiltBy: { low: -4, x8: 99, x2: null }, thumbBy: 5, asked: "yes" });
+    assert.deepEqual([broken.tilt, broken.tiltRatio, broken.asked], ["off", 3, false]);
+    assert.deepEqual(plain(broken.tiltBy), { hip: 1, low: 0.1, x2: 1, x3: 1, x4: 1, x8: 3 });
+    assert.deepEqual(plain(broken.thumbBy), plain(DEFAULT_TOUCH_SETTINGS.thumbBy));
+  });
+
   test("a button saved outside of the glass can still be hit", () => {
     const own1 = plain(READY_LAYOUTS.two);
     own1.reload.x = 9999;

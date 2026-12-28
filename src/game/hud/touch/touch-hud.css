@@ -284,6 +284,25 @@
   color: var(--gt-steel-2);
 }
 
+/* In place of the rounds, after a moment: a gun that is there needs a few frames, too. */
+.touch-plate__loads {
+  right: 11px;
+  bottom: 21%;
+  font: 800 16px / 1 var(--gt-font-display);
+  text-transform: uppercase;
+  animation: touch-loads 0.01s 0.2s both;
+}
+
+.touch-plate.is-loading :is(.touch-plate__rounds, .touch-plate__magazine) {
+  animation: touch-loads 0.01s 0.2s both reverse;
+}
+
+@keyframes touch-loads {
+  from {
+    visibility: hidden;
+  }
+}
+
 /* ── What takes a while ──────────────────────────────────── */
 
 .touch-line {
