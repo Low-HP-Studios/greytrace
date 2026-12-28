@@ -302,6 +302,7 @@ async function main() {
   const root = getOption("dist", path.join(__dirname, "../../dist"));
   const port = Number(getOption("port", 1581));
   const out = getOption("out", null);
+  if (out) fs.mkdirSync(out, { recursive: true });
   if (!fs.existsSync(path.join(root, "index.html"))) throw new Error(`No build in ${root}: run pnpm build`);
   const server = await serve(root, port);
   let isBroken = false;
@@ -329,7 +330,8 @@ async function main() {
   process.exitCode = isBroken ? 1 : 0;
 }
 
-main().then(() => process.exit(), (error) => {
+module.exports = { serve };
+if (require.main === module) main().then(() => process.exit(), (error) => {
   console.error(error);
   process.exit(1);
 });

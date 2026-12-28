@@ -12,8 +12,9 @@
  *   run      a challenge to its card, and each of its four buttons
  *   held     a held trigger through pause, rack, Go, card, touchcancel, a hidden page, turning
  *            the phone upright and an end that never comes: no shot afterwards
- *
  *   ledge    on the movement map: a run at the block, the way up it and the jump off its edge
+ *   built    only when named: the finished build (--dist, default dist of this repo) over https, as
+ *            on the site: without ?touch, with it, and phone-check.html
  *
  * Options:
  *   --size WxH     844x390 (default), 844x331, 932x430, 1180x820, ...
@@ -26,6 +27,7 @@
  *
  * It shows that the rules hold. How it feels under real thumbs it cannot say.
  */
+const fs = require("node:fs");
 const path = require("node:path");
 const { inPage } = require("../input/pad.cjs");
 
@@ -52,7 +54,7 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
   const viewport = { width, height, deviceScaleFactor: scale, isMobile: true, hasTouch: true, isLandscape: true };
   const browser = await puppeteer.launch({
     executablePath: chrome, headless: true, defaultViewport: viewport,
-    args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio", `--window-size=${width},${height}`],
+    args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio", "--ignore-certificate-errors", `--window-size=${width},${height}`],
   });
   try {
     const page = await browser.newPage();
@@ -76,7 +78,7 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
     });
     await page.goto(`${base}/?${query}`, { waitUntil: "load" });
     const until = (condition, arg, timeout = 20_000) => page.waitForFunction(condition, { timeout, polling: 50 }, arg);
-    await until(() => document.querySelector(".gt-play, .app-shell.phase-playing") && !document.querySelector(".loading-screen"), null, 90_000);
+    await until(() => document.querySelector(".gt-play, .gt-closed-line, .app-shell.phase-playing") && !document.querySelector(".loading-screen"), null, 90_000);
 
     // ── Fingers ───────────────────────────────────────────
     const there = new Map();
@@ -609,6 +611,96 @@ const scenes = {
       await game.close();
     }
   },
+
+  /** A build has nothing to ask but the page itself. */
+  async built(options, check, shoot) {
+    const { serve } = require("./limits.cjs");
+    const server = await serve(options.dist, 1582);
+    const base = "https://localhost:1582";
+    const quietPage = (game) => check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    try {
+      const closed = await start({ ...options, base, query: "" });
+      try {
+        await wait(1500);
+        await shoot(closed, "closed");
+        const page = await closed.page.evaluate(() => ({
+          text: document.body.innerText, plays: Boolean([...document.querySelectorAll(".gt-play")].find((one) => !one.disabled)),
+        }));
+        check("without ?touch a phone reads that it needs a mouse", page.text.includes("needs a mouse and keyboard for now") && !page.plays);
+        quietPage(closed);
+      } finally {
+        await closed.close();
+      }
+
+      const game = await start({ ...options, base, query: "touch&report" });
+      const { page, glass, tap, tapPage, press, until, width, height } = game;
+      const ammo = () => page.evaluate(() => document.querySelector(".gun-hud").innerText);
+      try {
+        check("the page is safe (https)", await page.evaluate(() => isSecureContext));
+        await wait(1500);
+        await shoot(game, "menu");
+        for (const name of ["Challenges", "Guns", "Character", "Career"]) {
+          await tapPage(name);
+          await wait(1800);
+          await shoot(game, name.toLowerCase());
+        }
+        await tapPage("Play");
+        await wait(300);
+        await tapPage("Movement");
+        await wait(1500);
+        await tapPage(".gt-play");
+        await game.playing();
+        await shoot(game, "movement");
+        await glass.down(1, width * 0.2, height * 0.68);
+        await glass.slide(1, width * 0.2, height * 0.68 - 17 * PER_MM);
+        await wait(700);
+        await glass.up(1);
+        await wait(300);
+        check("he sprints on", await page.evaluate(() => document.querySelector(".touch-hud").hasAttribute("data-lock")));
+        await tap("jump");
+        await wait(300);
+        await shoot(game, "movement-run");
+        const before = await ammo();
+        await press(2, "fire");
+        await wait(500);
+        await glass.up(2);
+        check("fire fires", await ammo() !== before);
+        await wait(3000);
+        await tap("pause");
+        await wait(400);
+        await tapPage("Report");
+        await wait(200);
+        console.log(await page.evaluate(() => document.querySelector(".gt-report textarea").value.replace(/^/gm, "       ")));
+        await tapPage("Close");
+        const size = game.viewport;
+        await page.setViewport({ ...size, width: size.height, height: size.width, isLandscape: false });
+        await wait(500);
+        await shoot(game, "upright");
+        await page.setViewport(size);
+        await wait(500);
+        await tapPage("Resume");
+        await wait(500);
+        check("play goes on", await page.evaluate(() => Boolean(document.querySelector(".app-shell.playing"))));
+        await tap("pause");
+        await wait(300);
+        await tapPage("Back to menu");
+        await until(() => document.querySelector(".gt-play"));
+        quietPage(game);
+
+        game.errors.length = 0;
+        await page.goto(`${base}/phone-check.html`, { waitUntil: "load" });
+        await wait(1000);
+        await shoot(game, "phone-check");
+        check("the test page opens", await page.evaluate(() => document.querySelectorAll("button").length > 0));
+        quietPage(game);
+      } finally {
+        await game.close();
+      }
+    } finally {
+      server.close();
+      server.closeAllConnections?.();
+    }
+  },
 };
 
 async function main() {
@@ -621,12 +713,14 @@ async function main() {
   const options = {
     width, height,
     as: option("as", "android"), cpu: Number(option("cpu", 1)), scale: Number(option("scale", 1)),
+    dist: option("dist", path.join(__dirname, "../../dist")),
     base: option("base", process.env.GAME_BASE ?? "http://localhost:1420"),
     chrome: option("chrome", process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe"),
   };
   const out = option("out", null);
+  if (out) fs.mkdirSync(out, { recursive: true });
   let failed = 0;
-  for (const name of args.length > 0 ? args : Object.keys(scenes)) {
+  for (const name of args.length > 0 ? args : Object.keys(scenes).filter((name) => name !== "built")) {
     console.log(`\n${name}, ${width}x${height}, ${options.as}`);
     const check = (what, isGood, note = "") => {
       if (!isGood) failed += 1;
@@ -641,7 +735,7 @@ async function main() {
       check("it ran to the end", false, String(error.stack ?? error).split("\n").slice(0, 4).join(" "));
     }
   }
-  if (failed > 0) process.exitCode = 1;
+  process.exit(failed > 0 ? 1 : 0);
 }
 
 module.exports = { start, aimAt, scenes };
