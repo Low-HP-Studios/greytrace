@@ -55,7 +55,7 @@ export function TouchTab({ settings: { touch }, setSettings }: {
         {tilts
           ? (
             <RangeField
-              label="Tilt speed" hint="At 3, the view turns 3 degrees for each degree you turn the phone. A zoom slows it."
+              label="Tilt speed" hint="At 3 the view turns 3 times as far as the phone."
               min={TOUCH_LIMITS.tiltRatio[0]} max={TOUCH_LIMITS.tiltRatio[1]} step={0.1}
               value={touch.tiltRatio} onChange={(tiltRatio) => set({ tiltRatio })}
             />

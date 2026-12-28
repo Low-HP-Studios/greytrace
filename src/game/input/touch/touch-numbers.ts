@@ -66,7 +66,7 @@ export const TOUCH = {
   tiltRestMost: 1,
   tiltRestShake: 0.4,
   /** Rolled so far at once he turns the phone to its other side: no aiming until it was slower than the second for so long. */
-  tiltTurnFrom: 80,
+  tiltTurnFrom: 60,
   tiltTurnCalm: 40,
   tiltTurnMs: 300,
 };
