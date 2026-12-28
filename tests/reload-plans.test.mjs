@@ -33,7 +33,7 @@ function* all() {
 const pose = () => ({ ...NO_POSE });
 /** Where a hand is at `t`. */
 function handAt(moves, t) {
-  const out = { from: GRIP, to: GRIP, blend: 0, bend: null };
+  const out = { from: GRIP, to: GRIP, blend: 0, bend: null, turnBy: null };
   evalHand(moves, t, out);
   return out;
 }
@@ -80,6 +80,11 @@ test("the hands only go to stations the gun has", () => {
     for (const station of Object.keys(own.stations)) assert.ok(!isPouch(station), `${name}: "${station}" is a pouch on the body`);
     const used = [...plan.left, ...plan.right].map(({ station }) => station);
     for (const { keys } of plan.things) for (const key of keys) if (key.mode === "hand") used.push(key.station);
+    for (const { turnBy } of [...plan.left, ...plan.right]) {
+      if (turnBy === null) continue;
+      assert.ok(own.stations[turnBy], `${name}: no station "${turnBy}" to turn by`);
+      assert.ok(!plan.reach.includes(turnBy), `${name}: the gun is not held for "${turnBy}", no hand goes there`);
+    }
     for (const station of used) assert.ok(known.has(station) || isPouch(station), `${name}: no station "${station}"`);
   }
 });
