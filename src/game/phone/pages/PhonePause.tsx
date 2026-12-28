@@ -9,6 +9,7 @@ import { openGunRack, resumeSession } from "../../session";
 import { ChipField } from "../../settings/pad/ChipField";
 import { SettingsModal } from "../../settings/SettingsModal";
 import { DEFAULT_TOUCH_SETTINGS, TOUCH_LIMITS, type TouchSettings } from "../../settings/touch/touch-settings";
+import { TILTS, useTiltChoice } from "../../settings/touch/use-tilt-choice";
 import { RangeField } from "../../SettingsPanels";
 import { closeOnBack } from "../close-on-back";
 import "./phone-pages.css";
@@ -31,6 +32,7 @@ export function PhonePause(props: PhonePauseProps) {
   const device = useDevice();
   const setTouch = (part: Partial<TouchSettings>) =>
     setSettings((prev) => ({ ...prev, touch: { ...prev.touch, ...part } }));
+  const tilt = useTiltChoice(touch.tilt, setTouch);
 
   useFocusLayer({
     id: "phone-pause",
@@ -107,6 +109,15 @@ export function PhonePause(props: PhonePauseProps) {
                 value={percent(touch.thumb / DEFAULT_TOUCH_SETTINGS.thumb)}
                 onChange={(value) => setTouch({ thumb: (value / 100) * DEFAULT_TOUCH_SETTINGS.thumb })}
               />
+              <ChipField label="Tilt to aim" hint={tilt.hint} value={touch.tilt} options={TILTS} onPick={tilt.pick} />
+              {touch.tilt === "off"
+                ? null
+                : (
+                  <RangeField
+                    label="Tilt speed" min={TOUCH_LIMITS.tiltRatio[0]} max={TOUCH_LIMITS.tiltRatio[1]} step={0.1}
+                    value={touch.tiltRatio} onChange={(tiltRatio) => setTouch({ tiltRatio })}
+                  />
+                )}
               <ChipField
                 label="Aim assist" hint="Slows and follows your aim near a target." value={touch.assist} options={ASSISTS}
                 onPick={(assist) => setTouch({ assist })}
