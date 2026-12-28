@@ -57,6 +57,9 @@ const ROOM = { top: 5.5, bottom: 11.7 };
 const LOW_ROOM = { top: 4, bottom: 3.9 };
 const LOWEST_ROOM = { top: 2.2, bottom: 3.7 };
 const LOWEST_WINDOW = 300;
+/** A phone narrower than this has the buttons under the gun in two rows. */
+const NARROW_ROOM = { top: 4, bottom: 7.2 };
+const NARROW_WINDOW = 700;
 /** Between the gun and the columns beside it, pixels. */
 const ROOM_SIDE = 24;
 
@@ -90,7 +93,11 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
   const inspector = useInspector();
   const isLowGlass = useLowGlass();
   const [showsNumbers, setShowsNumbers] = useState(false);
-  const heightRoom = () => (!isLowGlass ? ROOM : window.innerHeight > LOWEST_WINDOW ? LOW_ROOM : LOWEST_ROOM);
+  const heightRoom = () => {
+    if (!isLowGlass) return ROOM;
+    if (window.innerWidth <= NARROW_WINDOW) return NARROW_ROOM;
+    return window.innerHeight > LOWEST_WINDOW ? LOW_ROOM : LOWEST_ROOM;
+  };
   const [status, setStatus] = useState<StageStatus>("shown");
   /** A finish or sight the mouse is on. */
   const [look, setLook] = useState<{ finish?: FinishId; sight?: SightId }>({});

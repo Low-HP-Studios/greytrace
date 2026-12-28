@@ -358,6 +358,26 @@ html[data-phone] .gt-pp-ways .gt-play-label {
   font-size: 0.85rem;
 }
 
+/* From an iPhone of 844 points down a gun's plate is so narrow that its tag would lie on its name. */
+@media (max-width: 860px) {
+  .gt-pr-tag {
+    top: 0;
+    bottom: auto;
+  }
+}
+
+/* An iPhone SE: the texts beside the switches need the room of the buttons. */
+@media (max-width: 720px) {
+  .gt-pr {
+    grid-template-columns: minmax(0, 1fr) 15rem;
+  }
+
+  .gt-pp {
+    grid-template-columns: 13.5rem minmax(0, 1fr);
+    gap: 1rem;
+  }
+}
+
 @media (max-height: 300px) {
   .gt-pp-where {
     display: none;

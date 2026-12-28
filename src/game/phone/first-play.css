@@ -170,6 +170,17 @@
   font-size: clamp(2.6rem, 14vh, 4rem);
 }
 
+/* A small phone: 8 points between all places to tap. */
+@media (max-width: 843px) {
+  .gt-first-choices {
+    gap: 0.5rem;
+  }
+
+  .gt-first-choices button {
+    margin-right: 0;
+  }
+}
+
 /* With the bars of a browser: the picture stands beside its name. */
 @media (max-height: 340px) {
   .gt-first-hold {
