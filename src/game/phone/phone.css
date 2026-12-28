@@ -947,6 +947,19 @@ html[data-phone] .gt-settings-content .range-field input[type='range'] {
   background-repeat: no-repeat;
 }
 
+/* The finger is on a cover (SliderLine.tsx), which knows a tap and a way along the line from a slide of the list. */
+.finger-slider {
+  display: grid;
+  min-width: 0;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+
+.finger-slider input {
+  pointer-events: none;
+}
+
+/* A new width belongs into SliderLine.tsx, too. */
 html[data-phone] .gt-settings-content .range-field input[type='range']::-webkit-slider-thumb {
   width: 1.3rem;
   height: 1.7rem;

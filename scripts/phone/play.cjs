@@ -21,6 +21,8 @@
  *   pages    every page and every tab of the settings, the rack and the pause: what is cut, too small, under the
  *            camera, and every word about a key or a mouse (phones only: a tablet has the pages of a PC)
  *   rack     the gun rack and the pause with fingers only: slide, hold, take, undo, sight, finish, settings, back
+ *   sliders  a finger on a slider that slides the list, in the pause and in the settings: the number stays. A
+ *            finger along the line and a tap set it
  *   built    only when named: the finished build (--dist, default dist of this repo) over https, as
  *            on the site: without ?touch, with it, and phone-check.html
  *
@@ -1027,7 +1029,7 @@ const scenes = {
         const isSeen = (element, box) => {
           const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
           const hit = document.elementFromPoint(x, y);
-          return hit && (element === hit || element.contains(hit));
+          return hit && (element === hit || element.contains(hit) || hit === element.closest(".finger-slider"));
         };
         for (const element of document.querySelectorAll("button, [role=tab], [role=radio], input, select, a")) {
           const box = element.getBoundingClientRect();
@@ -1268,6 +1270,195 @@ const scenes = {
       await tapPage("Back to menu");
       await until(() => document.querySelector(".gt-play"));
       check("the menu", true);
+    } finally {
+      await game.close();
+    }
+  },
+
+  async sliders(options, check, shoot) {
+    const game = await start({ ...options, sensor: true, touch: { ...options.touch, tilt: "always" } });
+    const { page, glass, tap, tapPage, height } = game;
+    /** Brings a slider onto the glass and watches its number from now on. */
+    const watch = (name) => page.evaluate((label) => {
+      const field = [...document.querySelectorAll(".range-field")].find((one) => one.querySelector(".field-label").textContent === label);
+      let list = field.parentElement;
+      while (!/auto|scroll/.test(getComputedStyle(list).overflowY)) list = list.parentElement;
+      list.scrollTop = 0;
+      field.scrollIntoView({ block: "nearest" });
+      const [line, number] = [field.querySelector("input[type=range]"), field.querySelector(".range-value")];
+      window.__slider?.watcher.disconnect();
+      const seen = [number.textContent.trim()];
+      const watcher = new MutationObserver(() => seen.push(number.textContent.trim()));
+      watcher.observe(number, { subtree: true, childList: true, characterData: true });
+      window.__slider = { list, number, seen, watcher };
+      const box = line.getBoundingClientRect();
+      // As wide as the knob is (phone.css).
+      const size = 20.8;
+      return {
+        x: box.x, y: box.y + box.height / 2, width: box.width, from: list.scrollTop, room: list.scrollHeight - list.clientHeight - list.scrollTop,
+        // Where the knob stands for a share of the line.
+        at: [0, 0.25, 0.5, 0.8, 1].map((share) => box.x + size / 2 + share * (box.width - size)),
+        ...Object.fromEntries([["now", line.value], ["min", line.min], ["max", line.max]].map(([key, text]) => [key, Number(text) * (line.max === "1" ? 100 : 1)])),
+      };
+    }, name);
+    const seen = () => page.evaluate(() => {
+      const { list, number, seen: numbers } = window.__slider;
+      return { now: parseFloat(number.textContent), numbers: [...new Set(numbers)], slid: list.scrollTop };
+    });
+    const saved = () => page.evaluate(() => {
+      const { settings, audioVolumes } = JSON.parse(localStorage.getItem("greytrace.settings.v2"));
+      return JSON.stringify([settings.touch, settings.fov, audioVolumes]);
+    });
+    /** A finger down at (x, y), through each of `way`, and off again. */
+    const swipe = async (x, y, way, ms) => {
+      await glass.down(1, x, y);
+      for (const [right, down] of way) await glass.slide(1, x + right, y + down, ms / way.length);
+      await glass.up(1);
+      await wait(350);
+    };
+    const UP = -Math.min(150, height * 0.4);
+    const WAYS = {
+      "straight up": [[[0, UP]], 160],
+      "slanted": [[[UP * 0.45, UP]], 200],
+      "slanted to the right": [[[-UP * 0.45, UP]], 200],
+      "slow": [[[6, UP]], 700],
+      // A thumb turns about its root: a little sideways first, then up.
+      "in an arc": [[[-12, -5], [-26, UP * 0.5], [-20, UP]], 260],
+      "down": [[[4, -UP * 0.6]], 200],
+      "in a wide arc": [[[-24, -6], [-30, UP * 0.5], [-26, UP]], 260],
+    };
+    const slideOver = async (place, names) => {
+      for (const name of names) {
+        const wrong = [];
+        let moved = 0;
+        const before = await saved();
+        for (const [kind, [way, ms]] of Object.entries(WAYS)) {
+          for (const share of [2, 3]) {
+            const line = await watch(name);
+            await swipe(line.at[share], line.y, way, ms);
+            const { now, numbers, slid } = await seen();
+            // So far sideways it may set the number for a moment, and then puts it back.
+            if (kind === "in a wide arc" ? now !== line.now : numbers.length > 1) wrong.push(`${kind}: ${numbers.join(" to ")}`);
+            if (Math.abs(slid - line.from) > 3) moved += 1;
+          }
+        }
+        check(`${place}, ${name}: fourteen swipes over it leave the number`, wrong.length === 0 && (await saved()) === before, `the list slid in ${moved}; ${wrong.join(" | ") || (await seen()).numbers[0]}`);
+      }
+    };
+    const setIt = async (place, name) => {
+      // A list still on its way takes the first tap for its stop.
+      await wait(1200);
+      const line = await watch(name);
+      const near = (value, share) => Math.abs(value - (line.min + (line.max - line.min) * share)) < (line.max - line.min) * 0.035;
+      await page.evaluate(() => {
+        const log = window.__taps = [];
+        for (const type of ["pointerdown", "pointerup", "pointercancel", "click"]) {
+          window.addEventListener(type, ({ timeStamp }) => log.push(`${type} ${Math.round(timeStamp)}`), { capture: true, once: true });
+        }
+      });
+      await glass.tapAt((line.at[1] + line.at[2]) / 2, line.y);
+      await wait(200);
+      const tapped = (await seen()).now;
+      const log = await page.evaluate(() => window.__taps.join(", "));
+      await glass.down(1, line.at[1], line.y);
+      await glass.slide(1, line.at[2], line.y + 6, 250);
+      const half = (await seen()).now;
+      await glass.slide(1, line.at[3], line.y - 30, 250);
+      const far = (await seen()).now;
+      await glass.slide(1, line.at[4] + 60, line.y - 20, 200);
+      const most = (await seen()).now;
+      await glass.up(1);
+      await wait(300);
+      const end = await seen();
+      check(`${place}, ${name}: a tap and a finger along the line set it`, near(tapped, 0.375) && near(half, 0.5) && near(far, 0.8) && most === line.max && end.now === line.max && Math.abs(end.slid - line.from) < 2, `${line.now}: ${[tapped, half, far, most, end.now].join(", ")}${near(tapped, 0.375) ? "" : `; ${log}`}`);
+    };
+    try {
+      await tapPage(".gt-play");
+      await game.playing();
+      await tap("pause");
+      await game.until(() => document.querySelector(".gt-pp .range-field, .gt-settings-tab"));
+      await wait(500);
+      const isLow = height < 600;
+      if (isLow) {
+        await shoot(game, "pause");
+        await slideOver("pause", ["Tilt speed", "Thumb speed", "Button size", "Volume"]);
+        const line = await watch("Tilt speed");
+        await glass.down(1, line.at[2], line.y);
+        await glass.slide(1, line.at[3], line.y, 200);
+        await shoot(game, "along");
+        const on = (await seen()).now;
+        await glass.cancel();
+        await wait(200);
+        const { now } = await seen();
+        check("a finger the phone takes away leaves the old number", on !== line.now && now === line.now, `${line.now}, ${on}, ${now}`);
+        await glass.down(1, line.at[3], line.y);
+        await wait(700);
+        await glass.up(1);
+        await wait(200);
+        check("a finger that only rests on it, too", (await seen()).now === line.now);
+        await setIt("pause", "Tilt speed");
+        await setIt("pause", "Volume");
+        check("and it is saved", JSON.parse(await saved())[0].tiltRatio === 10, await saved());
+        await shoot(game, "set");
+        await tapPage("All settings");
+        await wait(400);
+      } else {
+        await tapPage("Touch");
+        await wait(300);
+      }
+      await slideOver("settings", ["Thumb speed", "Size"]);
+      await setIt("settings", "Size");
+      // A list on its way is stopped with a finger: that is no tap on what lies there. How far it runs is never the same.
+      const kept = await saved();
+      let stops = 0;
+      for (let i = 0; i < 6 && stops < 2; i += 1) {
+        const line = await watch("Thumb speed");
+        // The page of a tablet has no list to slide.
+        if (line.room < 40) break;
+        await glass.down(1, line.at[3], line.y);
+        await glass.slide(1, line.at[3], line.y + UP, 60 + i * 12);
+        await glass.up(1);
+        const stop = await page.evaluate(async () => {
+          const { list } = window.__slider;
+          const box = list.getBoundingClientRect();
+          for (let [at, still] = [list.scrollTop, 0]; still < 6; still = list.scrollTop === at ? still + 1 : 0) {
+            at = list.scrollTop;
+            await new Promise(requestAnimationFrame);
+            const lines = [...document.querySelectorAll(".range-field input[type=range]")].map((one) => one.getBoundingClientRect());
+            const there = lines.find(({ top, bottom }) => top > box.top + 10 && bottom < box.bottom - 10);
+            if (there && list.scrollTop - at > 3) return { x: there.x + there.width * 0.8, y: there.y + there.height / 2 };
+          }
+          return null;
+        });
+        if (stop) {
+          stops += 1;
+          await glass.tapAt(stop.x, stop.y, 40);
+        }
+        // Until the list stands: a tap before that would only stop it.
+        await wait(1200);
+      }
+      if (stops > 0) check("a finger that stops the list sets nothing", (await saved()) === kept, `stopped ${stops} times`);
+      else console.log("       no list was stopped on its way");
+      await tapPage("Audio");
+      await wait(300);
+      const [first] = await page.evaluate(() => [...document.querySelectorAll(".range-field .field-label")].map((one) => one.textContent));
+      await slideOver("sound", [first]);
+      await setIt("sound", first);
+      await shoot(game, "sound");
+      // What a controller and a keyboard do with it.
+      const pressed = await watch(first);
+      await page.evaluate(() => {
+        const slider = document.querySelector(".range-field input[type=range]");
+        slider.focus();
+        slider.click();
+      });
+      await wait(100);
+      const clicked = (await seen()).now;
+      await page.keyboard.press("ArrowLeft");
+      await wait(100);
+      const stepped = (await seen()).now;
+      check("a press without a place leaves it, an arrow key steps it", clicked === pressed.now && stepped === pressed.now - 1, `${pressed.now}, ${clicked}, ${stepped}`);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();
     }
