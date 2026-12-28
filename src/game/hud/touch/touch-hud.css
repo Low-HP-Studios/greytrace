@@ -148,7 +148,7 @@
 
 /* ── Stick ───────────────────────────────────────────────── */
 
-/* Over the peek buttons: the sign for the sprint can stand on them. */
+/* Over the peek buttons: it can stand on them while a thumb has it. */
 .touch-stick {
   z-index: 1;
 }
@@ -175,14 +175,14 @@
   fill: rgba(235, 233, 228, 0.85);
 }
 
-/* Slide up onto it and lift the thumb: the sprint stays on. */
+/* The thumb is far enough up: lifted now, the sprint stays on. touch-layer.ts puts it beside the ring, on no button. */
 .touch-runner {
   position: absolute;
-  bottom: calc(100% + 13px);
+  top: 50%;
   left: 50%;
   width: 26px;
   height: 26px;
-  margin-left: -13px;
+  margin: -13px;
   opacity: 0;
 }
 

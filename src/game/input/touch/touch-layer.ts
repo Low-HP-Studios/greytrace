@@ -1,11 +1,13 @@
-import type { GlassArea, Placed } from "../../../sim/input/touch/layout";
+import { type GlassArea, type Placed, placeSign, type SignPlace } from "../../../sim/input/touch/layout";
 import { isRunCardUp } from "../../challenges/run-store";
 import { gameNow } from "../../game-clock";
 import { getLoadoutHud, subscribeLoadoutHud } from "../../hud/loadout-hud-store";
 import { getSession, isHeldByHands } from "../../session";
+import type { TouchPlace } from "../../settings/touch/touch-settings";
 import { handSettings, onHandSettings } from "../hand-settings";
 import { hands } from "../hands";
 import { setTouchLayer } from "../poll";
+import { MORE_PLACES } from "./layouts";
 import { TiltReader } from "./tilt-reader";
 import { TOUCH } from "./touch-numbers";
 import { type GlassPlace, TouchPlay } from "./touch-play";
@@ -59,6 +61,11 @@ function placePlates(area: GlassArea, perMm: number, mirror: boolean): Placed<Gl
   ];
 }
 
+/** The small sign for the sprint: half its size, as in touch-hud.css, and how far off the ring it stands (points). */
+const SPRINT_SIGN = { half: 13, gap: 13 };
+/** What it keeps off. The sheet under "More" is on the other side. */
+const isInItsWay = (place: GlassPlace) => place !== "stick" && !MORE_PLACES.includes(place as TouchPlace);
+
 /** The nub goes so far on its way to the rim, so the thumb leaves the sign above it free. */
 const NUB_WAY = 0.7;
 
@@ -70,6 +77,8 @@ export type GlassParts = {
   safe: HTMLElement;
   ring: HTMLElement;
   nub: HTMLElement;
+  /** The small sign for the sprint, in the middle of the ring until it is moved. */
+  sign: HTMLElement;
   zoom: HTMLElement;
 };
 
@@ -79,7 +88,7 @@ const isOpen = () => {
 };
 
 /** Listens and paints until the returned function is called. */
-export function attachGlass({ root, safe, ring, nub, zoom }: GlassParts): () => void {
+export function attachGlass({ root, safe, ring, nub, sign, zoom }: GlassParts): () => void {
   const attached = new AbortController();
   const { signal } = attached;
 
@@ -90,12 +99,15 @@ export function attachGlass({ root, safe, ring, nub, zoom }: GlassParts): () => 
     const area: GlassArea = {
       left: Math.max(left, TOUCH.sideEdge), right: Math.min(right, innerWidth - TOUCH.sideEdge), top, bottom,
     };
+    whole = area;
     touchPlay.lay(area, placePlates(area, touchPlay.perMm, handSettings.touch.mirror));
     glass = { placed: touchPlay.placed, opacity: handSettings.touch.opacity };
     for (const listener of listeners) listener();
     written.clear();
   }
   const written = new Map<string, string | boolean>();
+  let whole: GlassArea = { left: 0, top: 0, right: 0, bottom: 0 };
+  const signAt: SignPlace = { way: 0, x: 0, y: 0 };
   lay();
   const sizes = new ResizeObserver(lay);
   sizes.observe(safe);
@@ -177,7 +189,14 @@ export function attachGlass({ root, safe, ring, nub, zoom }: GlassParts): () => 
       const x = stick.held ? stick.middleX - atRest.x : 0;
       const y = stick.held ? stick.middleY - atRest.y : 0;
       const ringAt = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-      if (isNew("ring", ringAt)) ring.style.transform = ringAt;
+      if (isNew("ring", ringAt)) {
+        ring.style.transform = ringAt;
+        const middle = { x: atRest.x + x, y: atRest.y + y, half: atRest.halfW };
+        if (!stick.held) signAt.way = 0;
+        placeSign(signAt, middle, SPRINT_SIGN, touchPlay.placed, isInItsWay, whole, handSettings.touch.mirror);
+        const signIs = `translate(${(signAt.x - middle.x).toFixed(1)}px, ${(signAt.y - middle.y).toFixed(1)}px)`;
+        if (isNew("sign", signIs)) sign.style.transform = signIs;
+      }
       const out = Math.hypot(stick.outX, stick.outUp);
       const most = atRest.halfW * NUB_WAY;
       const share = stick.held && out > 0 ? Math.min(1, most / out) : 0;

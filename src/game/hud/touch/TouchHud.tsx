@@ -110,6 +110,7 @@ export default function TouchHud({ paused, loadout }: { paused: boolean; loadout
   const safe = useRef<HTMLDivElement>(null);
   const ring = useRef<HTMLSpanElement>(null);
   const nub = useRef<HTMLSpanElement>(null);
+  const sign = useRef<HTMLSpanElement>(null);
   const zoom = useRef<HTMLElement>(null);
   const { placed, opacity } = useSyncExternalStore(subscribeGlass, getGlass);
   const { wanted, slotA, slotB, wait } = useLoadoutHud();
@@ -117,9 +118,9 @@ export default function TouchHud({ paused, loadout }: { paused: boolean; loadout
   const covered = isCardPhase(useRun().phase) || paused;
 
   useLayoutEffect(() => {
-    if (!root.current || !safe.current || !ring.current || !nub.current || !zoom.current) return;
+    if (!root.current || !safe.current || !ring.current || !nub.current || !sign.current || !zoom.current) return;
     return attachGlass({
-      root: root.current, safe: safe.current, ring: ring.current, nub: nub.current, zoom: zoom.current,
+      root: root.current, safe: safe.current, ring: ring.current, nub: nub.current, sign: sign.current, zoom: zoom.current,
     });
   }, []);
 
@@ -138,7 +139,7 @@ export default function TouchHud({ paused, loadout }: { paused: boolean; loadout
       <div ref={safe} className="touch-safe"><i className="touch-edge" /></div>
       <span ref={ring} className="touch-stick" style={stick ? boxOf(stick) : undefined}>
         <Ground path={ROUND} />
-        <span className="touch-runner">
+        <span ref={sign} className="touch-runner">
           <Ground path={SQUARE} />
           <svg className="touch-icon" viewBox="0 0 56 56"><Runner /></svg>
         </span>

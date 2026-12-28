@@ -60,13 +60,19 @@ export const READY_LAYOUTS: Record<"two" | "three" | "four", TouchLayout> = {
   },
 };
 
-/** Under "More", for as long as it is open. */
-export const MORE_BUTTONS: TouchLayout = {
-  guns: at("right", 44.4, "top", 14.6, 10.2, TAPS),
-  view: at("right", 33.4, "top", 14.6, 10.2, TAPS),
-  inspect: at("right", 22.4, "top", 14.6, 10.2, TAPS),
-};
+/** Under "More", for as long as it is open. `x`: the button nearest to the edge. */
+const moreFrom = (x: number): TouchLayout => ({
+  guns: at("right", x + 22, "top", 14.6, 10.2, TAPS),
+  view: at("right", x + 11, "top", 14.6, 10.2, TAPS),
+  inspect: at("right", x, "top", 14.6, 10.2, TAPS),
+});
+const MORE_BUTTONS = moreFrom(22.4);
+/** Beside the sight, which is up there. */
+const MORE_BUTTONS_OF_FOUR = moreFrom(29.8);
 export const MORE_PLACES = Object.keys(MORE_BUTTONS) as readonly TouchPlace[];
+
+export const getMoreButtons = ({ layout }: Pick<TouchSettings, "layout">): TouchLayout =>
+  layout === "four" ? MORE_BUTTONS_OF_FOUR : MORE_BUTTONS;
 
 export function getTouchLayout({ layout, own }: TouchSettings): TouchLayout {
   if (layout === "two" || layout === "three" || layout === "four") return READY_LAYOUTS[layout];
