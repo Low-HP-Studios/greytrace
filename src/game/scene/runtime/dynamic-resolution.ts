@@ -11,6 +11,10 @@
  * - a drop that does not make frames faster means the GPU was not the limit
  *   (CPU bound): the drop is undone and drops pause for a while, so the
  *   picture does not get blurry for nothing.
+ *
+ * On a phone a browser in low battery mode draws 30 times a second whatever the
+ * size of the picture: when a drop did not help and the frames are as long as
+ * that, 30 is the target until `setTarget` is called again.
  */
 
 export const DYNAMIC_RESOLUTION_MIN_SCALE = 0.5;
@@ -29,6 +33,9 @@ const CPU_BOUND_PAUSE_MAX_S = 120;
 const HITCH_S = 0.25;
 /** Never chase more than this many fps by lowering the resolution. */
 const MAX_TARGET_FPS = 144;
+/** Frames this long (ms) are those of a browser that gives only 30 a second. */
+const HALF_RATE_MS = { from: 32, to: 35 };
+const HALF_RATE_FPS = 30;
 
 export class DynamicResolutionController {
   scale = 1;
@@ -47,6 +54,9 @@ export class DynamicResolutionController {
   /** Average frame time (ms) of the window before the last drop; 0: none pending. */
   private beforeDropMs = 0;
   private targetFps = 60;
+
+  /** `phone`: the browser itself may halve the frame rate. */
+  constructor(private readonly phone = false) {}
 
   /** Target frame rate: the fps cap (0 = none), limited by the display. */
   setTarget(fpsCap: number, displayHz: number) {
@@ -102,6 +112,9 @@ export class DynamicResolutionController {
       const gained = (this.beforeDropMs - averageMs) / this.beforeDropMs;
       this.beforeDropMs = 0;
       if (gained < MIN_GAIN && averageMs > budgetMs * OVER_BUDGET) {
+        if (this.phone && averageMs >= HALF_RATE_MS.from && averageMs <= HALF_RATE_MS.to) {
+          this.targetFps = HALF_RATE_FPS;
+        }
         // Not GPU bound: undo the drop and leave the resolution alone for a
         // while (longer each time it happens again).
         this.pauseDrops = this.cpuBoundPause;

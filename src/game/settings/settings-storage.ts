@@ -25,14 +25,17 @@ import {
   type SightSettings,
   type StressModeCount,
 } from "../types";
+import { isPhone } from "../phone/phone-profile";
 import { PIXEL_RATIO_OPTIONS, STRESS_STEPS } from "./settings-constants";
 import { isStatsBarMode } from "./stats-bar-mode";
 import { DEFAULT_PAD_SETTINGS, readPadSettings } from "../input/pad/pad-settings";
 import { DEFAULT_TOUCH_SETTINGS, readTouchSettings } from "./touch/touch-settings";
 import {
   DEFAULT_GRAPHICS_PRESET,
-  GRAPHICS_PRESETS,
+  getPreset,
+  listPresets,
   matchGraphicsPreset,
+  PHONE_FPS,
   type GraphicsPresetValues,
 } from "./graphics-presets";
 import { CROSSHAIR_COLOR_HEX } from "./crosshair-colors";
@@ -82,6 +85,11 @@ export const SETTINGS_VERSIONS = {
   padVersion: 1,
   touchVersion: 1,
 } as const;
+
+/** Saved on a phone only. Without it a save there is from before the phone's own preset, or a profile from a PC. */
+const PHONE_VERSION = isPhone ? { phoneVersion: 1 } : {};
+/** What is written beside the settings, here and in a copied profile. */
+export const SAVED_VERSIONS = { ...SETTINGS_VERSIONS, ...PHONE_VERSION };
 
 /** The old default walk key becomes Z, or the next free key if Z is taken. */
 function migrateWalkBinding(
@@ -216,7 +224,7 @@ function cloneDefaultCrosshairSettings() {
 }
 
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
-  ...GRAPHICS_PRESETS[DEFAULT_GRAPHICS_PRESET],
+  ...getPreset(DEFAULT_GRAPHICS_PRESET),
   graphicsPreset: DEFAULT_GRAPHICS_PRESET,
   dynamicResolution: true,
   showR3fPerf: false,
@@ -283,7 +291,8 @@ export function createDefaultPersistedSettings(): PersistedSettings {
       pad: readPadSettings(undefined),
       touch: readTouchSettings(undefined),
     },
-    hudPanels: { ...DEFAULT_HUD_OVERLAY_TOGGLES },
+    // The small screen of a phone has room for one number.
+    hudPanels: { ...DEFAULT_HUD_OVERLAY_TOGGLES, ...(isPhone ? { statsBar: "fps" as const } : {}) },
     stressCount: 0,
     audioVolumes: { ...DEFAULT_AUDIO_VOLUMES },
     selectedCharacterId: DEFAULT_CHARACTER_ID,
@@ -373,20 +382,22 @@ const MAX_PIXEL_RATIO_VALUES = [1, 1.5, 2] as const;
  * A save on a named preset gets that preset's current values: any hand change
  * is saved as "custom", so the name stands for exactly the preset, and an
  * update to a preset (Medium gaining cheap shadows) reaches existing players.
+ *
+ * On a phone only what was picked on a phone counts (`phoneVersion`). A phone's
+ * profile on a PC keeps its values, as "custom": the PC has no such preset.
  */
-function readGraphicsSettings(
+export function readGraphicsSettings(
   settings: Record<string, unknown>,
   defaults: GameSettings,
+  phoneVersion?: unknown,
+  phone: boolean = isPhone,
 ): GraphicsPresetValues & Pick<GameSettings, "graphicsPreset"> {
-  const savedPreset = settings.graphicsPreset;
-  if (
-    savedPreset === "low" || savedPreset === "medium" || savedPreset === "high"
-  ) {
-    return { ...GRAPHICS_PRESETS[savedPreset], graphicsPreset: savedPreset };
-  }
+  if (phone && phoneVersion !== 1) return { ...getPreset("phone", true), graphicsPreset: "phone" };
+  const savedPreset = listPresets(phone).find((name) => name === settings.graphicsPreset);
+  if (savedPreset) return { ...getPreset(savedPreset, phone), graphicsPreset: savedPreset };
   const legacy = typeof settings.graphicsPreset !== "string";
   const base: GraphicsPresetValues = legacy
-    ? { ...GRAPHICS_PRESETS[DEFAULT_GRAPHICS_PRESET] }
+    ? { ...getPreset(DEFAULT_GRAPHICS_PRESET) }
     : {
       pixelRatioScale: defaults.pixelRatioScale,
       maxPixelRatio: defaults.maxPixelRatio,
@@ -415,9 +426,9 @@ function readGraphicsSettings(
         (settings.shadowQuality === "low" || settings.shadowQuality === "high")
       ? settings.shadowQuality
       : base.shadowQuality,
-    fpsCap: legacy ? base.fpsCap : readFpsCap(settings.fpsCap, base.fpsCap),
+    fpsCap: phone ? PHONE_FPS : legacy ? base.fpsCap : readFpsCap(settings.fpsCap, base.fpsCap),
   };
-  return { ...values, graphicsPreset: matchGraphicsPreset(values) };
+  return { ...values, graphicsPreset: matchGraphicsPreset(values, phone) };
 }
 
 function readStressModeCount(
@@ -499,7 +510,7 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
   const audioVolumes = isRecord(value.audioVolumes) ? value.audioVolumes : {};
   return {
     settings: {
-      ...readGraphicsSettings(settings, defaults.settings),
+      ...readGraphicsSettings(settings, defaults.settings, value.phoneVersion),
       dynamicResolution: readBoolean(
         settings.dynamicResolution,
         defaults.settings.dynamicResolution,
@@ -828,7 +839,7 @@ export function savePersistedSettings(settings: PersistedSettings) {
   try {
     window.localStorage.setItem(
       SETTINGS_STORAGE_KEY,
-      JSON.stringify({ ...SETTINGS_VERSIONS, ...settings }),
+      JSON.stringify({ ...SAVED_VERSIONS, ...settings }),
     );
   } catch {
     // Ignore storage write failures (private mode/quota) and keep game usable.

@@ -51,3 +51,6 @@ export const PAD_OPEN = PAD_FOR_EVERYBODY || import.meta.env.DEV || hasFlag("pad
 const TOUCH_FOR_EVERYBODY: boolean = false;
 
 export const TOUCH_PLAY = ((TOUCH_FOR_EVERYBODY || import.meta.env.DEV) && isPhone) || hasFlag("touch");
+
+/** With `?touch&report` the pause has a text to copy: how the game runs on this phone (phone/Report.tsx). */
+export const REPORT_OPEN = TOUCH_PLAY && hasFlag("report");

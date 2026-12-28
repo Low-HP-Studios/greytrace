@@ -47,7 +47,7 @@ export const MENU_TABS: MenuTabOption[] = [
   { id: "imports", label: "Imports", hint: "Copy or load your settings" },
 ];
 if (PAD_OPEN) MENU_TABS.push({ id: "controller", label: "Controller", hint: "Sticks, buttons and vibration" });
-if (TOUCH_PLAY) MENU_TABS.push({ id: "touch", label: "Touch and tilt", hint: "Buttons, thumb speed and tilt" });
+if (TOUCH_PLAY) MENU_TABS.unshift({ id: "touch", label: "Touch", hint: "Thumb speed and buttons" });
 
 export const BINDING_ROWS: BindingDefinition[] = [
   { key: "moveForward", label: "Move forward", hint: "Jog; with sprint you run. On the wheel: quick turns in the air" },

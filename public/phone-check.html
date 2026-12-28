@@ -127,7 +127,7 @@
 <script>
 "use strict";
 (() => {
-  const VERSION = 1;
+  const VERSION = 2;
   const byId = (id) => document.getElementById(id);
   const root = document.documentElement;
   const [app, main, glass, nextButton, backButton] = ["app", "main", "glass", "next", "back"].map(byId);
@@ -310,21 +310,29 @@
       const CARD = 85.6;
       let mm = S.mm || guessMm();
       const line = el("i", { style: "left:0;top:12px;height:4px" }), end = el("i", { style: "top:0;width:4px;height:34px" });
-      const slide = el("input", { type: "range", min: 4.4, max: 8.4, step: 0.01, "aria-label": "Length of the line", oninput: () => set(+slide.value) });
-      const text = el("b");
+      const slide = el("input", { type: "range", min: MM[0], step: 0.01, "aria-label": "Length of the line", oninput: () => set(+slide.value) });
+      const text = el("p", { class: "small" });
       function set(v, touched = true) {
-        mm = Math.min(+slide.max, Math.max(4.4, v)); slide.value = mm;
+        mm = Math.min(MM[1], Math.max(MM[0], v)); slide.value = mm;
         line.style.width = `${CARD * mm}px`; end.style.left = `${CARD * mm - 4}px`;
-        text.textContent = `1 mm = ${num(mm, 2)} points`;
-        if (touched) { S.mm = mm; S.card = true; found("card", `1 mm is ${num(mm, 3)} points, set with a card`); }
+        const fits = isMm(mm), usual = num(guessMm(), 2);
+        text.className = fits ? "small" : "bad";
+        text.textContent = fits
+          ? `1 mm = ${num(mm, 2)} points. Nothing is read from the card.`
+          : "This is the end of the line: no phone fits here. Please measure again, or tap Skip for the usual size.";
+        if (!touched) return;
+        S.mm = mm; S.card = true;
+        found("card", fits ? `1 mm is ${num(mm, 3)} points, set with a card` : `NOT MEASURED: the line stood at its end (${num(mm, 2)}); the later steps use the usual ${usual} points for 1 mm`);
+        // An end is no answer: the button goes on saying Skip.
+        if (!fits) markNext(false);
       }
       main.append(el("div", { class: "stack" },
         el("div", { class: "ruler" }, el("i", { style: "left:0;top:0;width:4px;height:34px" }), line, end),
         el("h1", {}, "True size"),
-        el("p", {}, "Take any bank card. Lay its long lower edge on the orange line, one corner at the left end. Then move the right end until it is exactly as long as the card."),
+        el("p", {}, "Lay a real bank card on the orange line, its long edge along it, one corner at the left end. Move the right end until both are equally long. No card? Tap Skip."),
         el("div", { class: "row", style: "flex-wrap:nowrap" }, el("button", { onclick: () => set(mm - 0.02) }, "Shorter"), slide, el("button", { onclick: () => set(mm + 0.02) }, "Longer")),
-        el("p", { class: "small" }, "All bank cards have the same size. Nothing is read from it. ", text)));
-      slide.max = Math.min(8.4, Math.floor((main.clientWidth / CARD) * 100) / 100);
+        text));
+      slide.max = MM[1];
       set(mm, S.card);
     } },
 
@@ -534,8 +542,11 @@
       b: { fireL: ["l", 7, "t", 12, 11.3], peekL: ["l", 18, "t", 10, 7.3], peekR: ["l", 26, "t", 10, 7.3], fire: ["r", 19, "b", 20, 9.6], sight: ["r", 18, "t", 12, 10.9], jump: ["r", 6, "t", 17, 10.9], crouch: ["r", 6, "b", 11, 9.9], reload: ["r", 18, "b", 6, 7.3] } },
   };
   const WORDS = { fire: "Fire", fireL: "Fire", jump: "Jump", sight: "Sight", crouch: "Crouch", reload: "Reload", peekL: "Peek L", peekR: "Peek R", more: "More", pause: "Pause", gun1: "Gun 1", gun2: "Gun 2" };
-  const guessMm = () => (iPhone ? 6.04 : apple ? 5.2 : 6.3);
-  const pointsPerMm = () => S.mm || guessMm();
+  /** Points for 1 mm: no phone or tablet lies outside. The usual one is what the game takes for a phone (TOUCH.perMm). */
+  const MM = [4.9, 7.2];
+  const isMm = (v) => v > MM[0] + 0.03 && v < MM[1] - 0.03;
+  const guessMm = () => (apple && !iPhone ? 5.2 : 6.04);
+  const pointsPerMm = () => (S.card && isMm(S.mm) ? S.mm : guessMm());
 
   /** Puts a layout into `box` and gives the places of its buttons in points. */
   function drawLayout(box, id, scale = 1) {

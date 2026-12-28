@@ -1,3 +1,4 @@
+import { isPhone } from "../phone/phone-profile";
 import type {
   FpsCap,
   GameSettings,
@@ -17,10 +18,24 @@ export type GraphicsPresetValues = {
   fpsCap: FpsCap;
 };
 
-export const GRAPHICS_PRESETS: Record<
-  Exclude<GraphicsPreset, "custom">,
-  GraphicsPresetValues
-> = {
+export type NamedPreset = Exclude<GraphicsPreset, "custom">;
+
+/**
+ * 60 at most on a phone, whatever its screen can do: browsers there change between 60 and 120 pictures a second
+ * while a finger moves.
+ */
+export const PHONE_FPS = 60;
+
+const PRESETS: Record<NamedPreset, GraphicsPresetValues> = {
+  // The look of Low, but drawn with up to 1.5 pixels a point: a phone's screen has 3, and is held close.
+  phone: {
+    pixelRatioScale: 0.75,
+    maxPixelRatio: 2,
+    antialias: false,
+    shadows: false,
+    shadowQuality: "low",
+    fpsCap: PHONE_FPS,
+  },
   low: {
     pixelRatioScale: 0.75,
     maxPixelRatio: 1,
@@ -48,12 +63,20 @@ export const GRAPHICS_PRESETS: Record<
   },
 };
 
-export const DEFAULT_GRAPHICS_PRESET: Exclude<GraphicsPreset, "custom"> = "medium";
+const PHONE_NAMES: readonly NamedPreset[] = ["phone", "low", "medium", "high"];
+/** The presets this device has. "Phone" is none on a PC, where the same values are "Custom", as they always were. */
+export const listPresets = (phone: boolean): readonly NamedPreset[] => (phone ? PHONE_NAMES : PHONE_NAMES.slice(1));
+
+export const getPreset = (name: NamedPreset, phone: boolean = isPhone): GraphicsPresetValues =>
+  phone ? { ...PRESETS[name], fpsCap: PHONE_FPS } : PRESETS[name];
+
+export const DEFAULT_GRAPHICS_PRESET: NamedPreset = isPhone ? "phone" : "medium";
 
 export const GRAPHICS_PRESET_OPTIONS: Array<{
   value: GraphicsPreset;
   label: string;
 }> = [
+  ...(isPhone ? [{ value: "phone", label: "Phone" } as const] : []),
   { value: "low", label: "Low" },
   { value: "medium", label: "Medium" },
   { value: "high", label: "High" },
@@ -78,15 +101,16 @@ export const MAX_PIXEL_RATIO_OPTIONS: Array<{
 ];
 
 const PRESET_KEYS = Object.keys(
-  GRAPHICS_PRESETS.low,
+  PRESETS.low,
 ) as Array<keyof GraphicsPresetValues>;
 
 /** The preset the settings match exactly, or "custom". */
 export function matchGraphicsPreset(
   settings: Pick<GameSettings, keyof GraphicsPresetValues>,
+  phone: boolean = isPhone,
 ): GraphicsPreset {
-  for (const name of ["low", "medium", "high"] as const) {
-    const preset = GRAPHICS_PRESETS[name];
+  for (const name of listPresets(phone)) {
+    const preset = getPreset(name, phone);
     if (PRESET_KEYS.every((key) => settings[key] === preset[key])) {
       return name;
     }
@@ -102,7 +126,7 @@ export function applyGraphicsPreset(
   if (preset === "custom") {
     return { ...settings, graphicsPreset: "custom" };
   }
-  return { ...settings, ...GRAPHICS_PRESETS[preset], graphicsPreset: preset };
+  return { ...settings, ...getPreset(preset), graphicsPreset: preset };
 }
 
 /** Changes graphics settings by hand and re-labels the preset to match. */

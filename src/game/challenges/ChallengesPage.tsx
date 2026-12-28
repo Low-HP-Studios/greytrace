@@ -7,6 +7,8 @@ import { assistNote } from "../input/device-words";
 import { StillGun } from "../menu/StillGun";
 import { getModeForMap } from "../menu/menu-modes";
 import { stepOnArrow } from "../menu/step-on-arrow";
+import { ClosedPlay } from "../phone/closed-play";
+import { useIsPlayClosed } from "../phone/play-closed";
 import { getLoadoutFinish, getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight } from "../weapons/sight-choice";
 import { type ChallengeId, CHALLENGES, getChallenge, RUN_SECONDS } from "./challenges";
@@ -31,6 +33,7 @@ export function ChallengesPage({ loadout, pick, onPick, onStart }: {
   const record = getRecord(data, challenge.id, device);
   const runs = record?.guns[loadout[pick.place]];
   const usual = usualScore(runs);
+  const isClosed = useIsPlayClosed();
 
   return (
     <section className="gt-ch" aria-labelledby="gt-ch-title">
@@ -62,7 +65,7 @@ export function ChallengesPage({ loadout, pick, onPick, onStart }: {
                 data-option={id}
                 className={`gt-ch-row${picked ? " is-picked" : ""}`}
                 onClick={() => onPick({ ...pick, challenge: id })}
-                onDoubleClick={onStart}
+                onDoubleClick={isClosed ? undefined : onStart}
               >
                 <span className="gt-display gt-ch-row-name">{name}</span>
                 <span className="gt-ch-row-what">{what}</span>
@@ -131,10 +134,12 @@ export function ChallengesPage({ loadout, pick, onPick, onStart }: {
               : "Your last 10 runs show here"}
           </p>
         </div>
-        <button type="button" className="gt-play gt-play--compact" onClick={onStart}>
-          <span className="gt-play-label">Start</span>
-          <span className="gt-play-detail">{runs ? `Beat ${count(runs.best.score)}` : "First run with this gun"}</span>
-        </button>
+        {isClosed ? <ClosedPlay /> : (
+          <button type="button" className="gt-play gt-play--compact" onClick={onStart}>
+            <span className="gt-play-label">Start</span>
+            <span className="gt-play-detail">{runs ? `Beat ${count(runs.best.score)}` : "First run with this gun"}</span>
+          </button>
+        )}
       </div>
     </section>
   );

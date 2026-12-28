@@ -5,6 +5,8 @@ import { getSwatchBackground } from "../hud/rack/gun-pictures";
 import { RACK_BAYS } from "../hud/rack/rack-places";
 import { SightIcon } from "../hud/rack/SightIcon";
 import { useDevice } from "../input/hands";
+import { isPhone } from "../phone/phone-profile";
+import { loadGun } from "../scene/WeaponModels";
 import {
   getLoadoutFinish,
   getWeapon,
@@ -43,6 +45,10 @@ const VIEWS = [
 ];
 /** Free above and below the gun for its name and its numbers, rem. */
 const ROOM = { top: 5.5, bottom: 11.7 };
+/** On a phone the numbers are gone (phone.css). */
+const LOW_ROOM = { top: 4.2, bottom: 5.4 };
+const LOW_WINDOW = 600;
+const getHeightRoom = () => (isPhone && window.innerHeight < LOW_WINDOW ? LOW_ROOM : ROOM);
 /** Between the gun and the columns beside it, pixels. */
 const ROOM_SIDE = 24;
 
@@ -124,6 +130,8 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
                     tabIndex={carried ? 0 : -1}
                     data-option={gun}
                     className={`gt-gun-row${carried ? " is-carried" : ""}${gun === id ? " is-shown" : ""}`}
+                    // As in the gun rack: on a phone it loads from the touch on.
+                    onPointerDown={isPhone ? () => void loadGun(gun, getLoadoutFinish(loadout, gun)) : undefined}
                     onClick={() => pick(gun)}
                   >
                     <span className="gt-gun-row-text">
@@ -149,7 +157,7 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
         status={inspector === null ? "missing" : status}
         label={`${weapon.name} in 3D`}
         views={VIEWS}
-        getRoom={() => ({ ...ROOM, left: widthOf(".gt-pages-left") + ROOM_SIDE, right: widthOf(".gt-pages-right") + ROOM_SIDE })}
+        getRoom={() => ({ ...getHeightRoom(), left: widthOf(".gt-pages-left") + ROOM_SIDE, right: widthOf(".gt-pages-right") + ROOM_SIDE })}
         fallback={<StillGun id={id} finish={shownFinish} sight={shownSight} className={`gt-still is-large is-${slot}`} />}
         extra={
           <button type="button" className="gt-view is-act" onClick={() => inspector?.workGun(id)}>

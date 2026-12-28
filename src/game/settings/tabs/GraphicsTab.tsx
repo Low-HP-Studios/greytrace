@@ -2,6 +2,7 @@ import { useRef, type Dispatch, type ReactNode, type SetStateAction } from "reac
 import { MenuSection, RangeField, SwitchRow } from "../../SettingsPanels";
 import { GameSettings, HudOverlayToggles, PictureShape } from "../../types";
 import { namedRefreshHz, useDisplayHz } from "../../scene/runtime/display-rate";
+import { isPhone } from "../../phone/phone-profile";
 import { PIXEL_RATIO_OPTIONS } from "../settings-constants";
 import {
   applyGraphicsPreset,
@@ -121,11 +122,15 @@ export function GraphicsTab({
     <div className="menu-sections">
       <MenuSection
         title="Display"
-        blurb="In fullscreen, Esc pauses and resumes. Hold Esc to leave fullscreen."
+        blurb={isPhone
+          ? "Leaving fullscreen pauses the game."
+          : "In fullscreen, Esc pauses and resumes. Hold Esc to leave fullscreen."}
       >
         <SwitchRow
           label="Play in fullscreen"
-          hint="Play opens fullscreen. In a window the browser takes Esc, and resuming needs Enter or a click."
+          hint={isPhone
+            ? "Play and Resume take the whole screen, if the browser allows it."
+            : "Play opens fullscreen. In a window the browser takes Esc, and resuming needs Enter or a click."}
           checked={settings.windowMode === "fullscreen"}
           onChange={(checked) =>
             setSettings((prev) => ({
@@ -164,7 +169,9 @@ export function GraphicsTab({
       </MenuSection>
       <MenuSection
         title="Quality preset"
-        blurb="Low suits older laptops; High suits strong desktop GPUs. Changing an option under Render quality switches to Custom."
+        blurb={isPhone
+          ? "Phone suits most phones. Changing an option under Render quality switches to Custom."
+          : "Low suits older laptops; High suits strong desktop GPUs. Changing an option under Render quality switches to Custom."}
       >
         <ChoiceRow
           label="Preset"
@@ -246,14 +253,14 @@ export function GraphicsTab({
               )
             )}
         />
-        <ChoiceRow
+        {isPhone ? null : <ChoiceRow
           label="FPS cap"
           hint="The most pictures the game draws per second. Monitor rate: one for every refresh of your screen, the most a browser can show. A lower number keeps the PC cooler and quieter."
           value={settings.fpsCap}
           options={fpsCapOptions}
           onChange={(fpsCap) =>
             setSettings((prev) => withGraphicsChange(prev, { fpsCap }))}
-        />
+        />}
       </MenuSection>
       <MenuSection
         title="Performance display"

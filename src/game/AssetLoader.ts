@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { beginAssetLoad, trackAssetLoad } from "./load-progress";
+import { phoneFile } from "./phone/phone-files";
 
 export type GltfResult = {
   scene: THREE.Group;
@@ -45,7 +46,7 @@ export function keepIfLoaded<T>(cache: Map<string, Promise<T | null>>, key: stri
 }
 
 export function loadGlbAsset(url: string): Promise<THREE.Group | null> {
-  const cacheKey = encodeURI(url);
+  const cacheKey = encodeURI(phoneFile(url));
   const cached = glbCache.get(cacheKey);
   if (cached) {
     return cached;
@@ -72,7 +73,7 @@ export function loadGlbAsset(url: string): Promise<THREE.Group | null> {
 }
 
 export function loadGlbWithAnimations(url: string): Promise<GltfResult | null> {
-  const cacheKey = encodeURI(url);
+  const cacheKey = encodeURI(phoneFile(url));
   const cached = gltfFullCache.get(cacheKey);
   if (cached) return cached;
 

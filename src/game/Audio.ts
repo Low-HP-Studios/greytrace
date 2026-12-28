@@ -359,6 +359,16 @@ export class AudioManager {
     return this.context?.state === 'running';
   }
 
+  /** Seconds the clock of the sounds has run. One that stands while the context "runs" is not heard. */
+  get clockS(): number {
+    return this.context?.currentTime ?? 0;
+  }
+
+  /** From a tap, when the clock stands although the context says it runs. */
+  startAgain() {
+    this.hold?.startAgain();
+  }
+
   ensureStarted() {
     const context = this.ensureContext();
     if (!context) {
@@ -615,17 +625,17 @@ export class AudioManager {
    * before the first user gesture: decoding works on a suspended context.
    * `lookDirs`: for each gun the sounds of the collection it wears, or null.
    */
-  preloadGunSounds(ids: readonly WeaponId[], lookDirs: readonly (string | null)[] = []) {
+  async preloadGunSounds(ids: readonly WeaponId[], lookDirs: readonly (string | null)[] = []): Promise<void> {
     this.wantedGunSounds = ids.map((id, index) => [id, lookDirs[index] ?? null] as const);
     this.ensureContext();
-    this.loadWantedGunSounds();
+    await this.loadWantedGunSounds();
   }
 
-  private loadWantedGunSounds() {
-    for (const [id, dir] of this.wantedGunSounds) {
+  private async loadWantedGunSounds(): Promise<void> {
+    await Promise.all(this.wantedGunSounds.map(([id, dir]) => {
       this.gunSounds?.setLook(id, dir);
-      void this.gunSounds?.preload(id);
-    }
+      return this.gunSounds?.preload(id);
+    }));
   }
 
   /** True once this gun's own sound set (with its bolt, pump, ...) is ready. */
@@ -1293,7 +1303,7 @@ export class AudioManager {
     this.whiteNoiseBuffer = createWhiteNoiseBuffer(this.context, 0.2);
     this.gunSounds = new GunSoundPlayer(this.context, this.gunGain);
     this.surfaceSteps = new SurfaceStepPlayer(this.context, this.footstepGain!);
-    this.loadWantedGunSounds();
+    void this.loadWantedGunSounds();
     return this.context;
   }
 

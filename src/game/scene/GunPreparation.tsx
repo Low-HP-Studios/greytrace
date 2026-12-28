@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { markBootEvent } from "../boot-trace";
+import { isPhone } from "../phone/phone-profile";
 import {
   getLoadoutFinish,
   PRIMARY_WEAPON_IDS,
@@ -50,6 +51,9 @@ type GunPreparationProps = {
  * of a gun stops the picture for up to 0.2 s. The same goes for the sights a
  * gun does not wear. It begins behind the menu, as soon as the game has loaded,
  * where a slice disturbs nobody; what is left when play starts is done there.
+ *
+ * On a phone these are only the two he carries: all of them would fill its memory and cost 24 MB. Another gun
+ * starts to load when the finger comes down on it (RackWall.tsx, GunsPage.tsx).
  */
 export function GunPreparation({ enabled, playing, shadows, loadout }: GunPreparationProps) {
   const gl = useThree((state) => state.gl);
@@ -64,6 +68,9 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
     loadoutRef.current = loadout;
   }, [loadout]);
 
+  const carried = isPhone
+    ? [loadout.primary, loadout.sidearm].map((id) => `${id} ${getLoadoutFinish(loadout, id)}`).join(" ")
+    : "all";
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
@@ -75,6 +82,10 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
     // Every gun as it is, and in its collection if he has given it one.
     const wanted: [WeaponId, FinishId][] = PREPARATION_ORDER.flatMap((id) => {
       const finish = getLoadoutFinish(loadoutRef.current, id);
+      if (isPhone) {
+        const { primary, sidearm } = loadoutRef.current;
+        return id === primary || id === sidearm ? [[id, finish]] : [];
+      }
       return [[id, DEFAULT_FINISH_ID], ...(getGunLook(id, finish) ? [[id, finish]] : [])] as [WeaponId, FinishId][];
     });
 
@@ -150,7 +161,7 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
       drawing.current = null;
       group?.clear();
     };
-  }, [camera, enabled, gl, playing, scene, shadows]);
+  }, [camera, carried, enabled, gl, playing, scene, shadows]);
 
   useFrame(() => {
     const group = groupRef.current;
