@@ -1019,18 +1019,20 @@ export const GameplayRuntime = forwardRef<
   }, [kept]);
 
   // Each gun's own sounds: load the loadout's two sets in the background. On a phone the menu comes before
-  // them, 2 seconds earlier for it, and play waits instead.
-  const soundsLoad = booted || !isPhone;
+  // them, 2 seconds earlier for it, and play waits instead. There a gun picked later comes before its sounds, too.
+  const soundsLoad = !isPhone || (booted && guns.ready);
   const primaryLook = getGunLook(loadout.primary, getLoadoutFinish(loadout, loadout.primary));
   const sidearmLook = getGunLook(loadout.sidearm, getLoadoutFinish(loadout, loadout.sidearm));
   const primarySounds = primaryLook?.sounds ?? null;
   const sidearmSounds = sidearmLook?.sounds ?? null;
   useEffect(() => {
-    if (!soundsLoad) return;
-    const loaded = audioRef.current.preloadGunSounds([loadout.primary, loadout.sidearm], [primarySounds, sidearmSounds]);
-    if (!isPhone) return;
+    const load = () => audioRef.current.preloadGunSounds([loadout.primary, loadout.sidearm], [primarySounds, sidearmSounds]);
+    if (!isPhone) {
+      void load();
+      return;
+    }
     const letGo = holdPlay();
-    void loaded.finally(letGo);
+    if (soundsLoad) void load().finally(letGo);
     return letGo;
   }, [loadout.primary, loadout.sidearm, primarySounds, sidearmSounds, soundsLoad]);
   const primaryKill = primaryLook?.killSound ?? null;

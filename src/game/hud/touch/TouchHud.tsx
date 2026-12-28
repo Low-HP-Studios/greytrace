@@ -83,9 +83,11 @@ function Plate({ button, slot, held, wait, loadout }: {
   const { gun, rounds, magazine } = slot;
   if (!gun) return null;
   const mark = markUrl(gun, getLoadoutSight(loadout, gun), getLoadoutFinish(loadout, gun));
+  // Without a start the gun is still down: its model is on the way.
+  const loads = held && wait?.startedAt === null;
   return (
     <span
-      className={`touch-plate${held ? " is-held" : ""}${wait ? " is-waiting" : ""}${rounds <= magazine * LOW_SHARE ? " is-low" : ""}`}
+      className={`touch-plate${held ? " is-held" : ""}${wait ? " is-waiting" : ""}${loads ? " is-loading" : ""}${rounds <= magazine * LOW_SHARE ? " is-low" : ""}`}
       data-place={button.place}
       style={boxOf(button)}
     >
@@ -93,6 +95,7 @@ function Plate({ button, slot, held, wait, loadout }: {
       <img key={mark} src={mark} alt="" decoding="sync" />
       <b className="touch-plate__rounds">{rounds}</b>
       {held ? <span className="touch-plate__magazine">{magazine}</span> : null}
+      {loads ? <b className="touch-plate__loads">Loading</b> : null}
       {wait ? <Line key={wait.startedAt} wait={wait} /> : null}
     </span>
   );

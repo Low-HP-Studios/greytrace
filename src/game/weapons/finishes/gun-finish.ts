@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { phoneFile } from "../../phone/phone-files";
+import { loadForPhone } from "../../phone/load-for-phone";
 import type { GunRig } from "../gun-rig";
 import type { WeaponId } from "../catalog";
 import { DEFAULT_FINISH_ID, type FinishId, GUN_BANDS } from "./catalog";
@@ -73,10 +73,10 @@ export function loadModelFinishData(modelUrl: string): Promise<ModelFinishData |
       zonesRequest ??= fetch(`${FINISH_DIR}/zones.json`).then((response) => response.json());
       const [all, edge] = await Promise.all([
         zonesRequest,
-        loadEdgeMap(phoneFile(`${FINISH_DIR}/${model.replace(/^gt_/, "gt_fin_")}.webp`)),
+        loadForPhone(`${FINISH_DIR}/${model.replace(/^gt_/, "gt_fin_")}.webp`, loadEdgeMap),
       ]);
       const zones = all[model];
-      return zones ? { ...zones, edge } : null;
+      return zones && edge ? { ...zones, edge } : null;
     })().catch((error: unknown) => {
       console.warn(`[Finishes] No finish data for ${model}`, error);
       return null;

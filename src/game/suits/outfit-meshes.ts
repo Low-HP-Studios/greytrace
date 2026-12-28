@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { keepIfLoaded, loadGlbAsset } from "../AssetLoader";
 import { trackAssetLoad } from "../load-progress";
-import { phoneFile } from "../phone/phone-files";
+import { loadForPhone } from "../phone/load-for-phone";
 import { shareGeometry } from "../weapons/finishes/gun-finish";
 import type { Outfit } from "./catalog";
 import { plainBoneName, restJoint } from "./rest-pose";
@@ -42,7 +42,9 @@ function loadPicture(files: string): Promise<ImageBitmap | null> {
   if (known) return known;
   const loader = new THREE.ImageBitmapLoader();
   loader.setOptions({ imageOrientation: "none", premultiplyAlpha: "none", colorSpaceConversion: "none" });
-  return keepIfLoaded(pictures, files, trackAssetLoad(loader.loadAsync(phoneFile(`${DIR}/${files}.webp`)).catch(() => null)));
+  return keepIfLoaded(pictures, files, trackAssetLoad(
+    loadForPhone(`${DIR}/${files}.webp`, (file) => loader.loadAsync(file)).catch(() => null),
+  ));
 }
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
