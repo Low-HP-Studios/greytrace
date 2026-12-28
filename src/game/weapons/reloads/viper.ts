@@ -1,6 +1,6 @@
 import type { FingerBends } from "./finger-shapes";
 import type { GunReload } from "./gun-reload";
-import { backToGrip, throwOut, tipped } from "./pieces";
+import { backToGrip, PALM_TO_GUN, throwOut, tipped } from "./pieces";
 import { held, MAG, NO_POSE, type Plan, PlanBuilder, type PlanNeed, SPARE, type Vec3 } from "./plan";
 
 /**
@@ -145,6 +145,7 @@ function tactical({ ms }: PlanNeed): Plan {
 
 export const viper: GunReload = {
   stations: {
+    palmToGun: PALM_TO_GUN,
     mag: { node: MAG, at: [0.016, -0.055, 0.101], turns: true, palm: FROM_THE_LEFT, fingers: ROUND_MAG },
     spare: { node: SPARE, at: [0.016, -0.055, 0.101], turns: true, palm: FROM_THE_LEFT, fingers: ROUND_MAG },
     pair: { node: MAG, at: [0.016, -0.055, 0.121], turns: true, palm: FROM_THE_LEFT, fingers: ROUND_BOTH },
@@ -190,6 +191,6 @@ function inspect({ ms }: PlanNeed): Plan {
     // The heel of the hand knocks the last bit in.
     .left(b.at(1240), b.at(1450), "under").left(b.at(1475), b.at(1528), "floor")
     .push(b.at(1540), held(1, 4, 0, 0, 0.014, 0), 35, 190)
-    .left(b.at(1660), b.at(2050), "hip").left(b.at(2880), b.at(3290), "grip");
+    .left(b.at(1660), b.at(2050), "hip").left(b.at(2880), b.at(3290), "grip", null, "palmToGun");
   return b.done(b.at(3370));
 }

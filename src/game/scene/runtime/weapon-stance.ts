@@ -477,6 +477,7 @@ function handPose(): HandPose {
 const _hold = { Left: handPose(), Right: handPose() };
 const _fromPose = handPose();
 const _toPose = handPose();
+const _byPose = handPose();
 const _contactAt = new THREE.Vector3();
 const _bodyPos = new THREE.Vector3();
 const _bodyQuat = new THREE.Quaternion();
@@ -615,6 +616,9 @@ function resolveStation(
 const _nodeTurn = new THREE.Quaternion();
 const _turnMatrix = new THREE.Matrix4();
 
+const _turnTo = new THREE.Quaternion();
+const _turnFrom = new THREE.Quaternion();
+
 /** One hand between two stations, swung out on the way between the gun and the body. */
 function moveHand(
   skeleton: StanceSkeleton,
@@ -638,7 +642,12 @@ function moveHand(
     resolveStation(skeleton, chain, gun, GRIP, reload, scale, _toPose);
   }
   wrist.lerpVectors(_fromPose.wrist, _toPose.wrist, b);
-  quat.slerpQuaternions(_fromPose.quat, _toPose.quat, b);
+  if (hand.turnBy && b > 0 && b < 1 && resolveStation(skeleton, chain, gun, hand.turnBy, reload, scale, _byPose)) {
+    // One even turn with that palm in its middle: a curve through three turns, with no stop at the second.
+    _turnTo.slerpQuaternions(_fromPose.quat, _byPose.quat, b);
+    _turnFrom.slerpQuaternions(_byPose.quat, _toPose.quat, b);
+    quat.slerpQuaternions(_turnTo, _turnFrom, b);
+  } else quat.slerpQuaternions(_fromPose.quat, _toPose.quat, b);
   if (b > 0 && b < 1) {
     const middle = Math.sin(Math.PI * b);
     if (hand.bend) {
