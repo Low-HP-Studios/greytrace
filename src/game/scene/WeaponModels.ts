@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { keepIfLoaded, loadGlbAsset } from "../AssetLoader";
+import { isPhone } from "../phone/phone-profile";
 import type { WeaponKind } from "../Weapon";
 import {
   getLoadoutFinish,
@@ -218,6 +219,9 @@ export function wearSight(gun: LoadedGun, wanted: SightId) {
   showSights(gun);
 }
 
+/** A phone asks for a gun that did not come again after this long (real time). */
+const TRY_AGAIN_MS = 4000;
+
 const gunRequests = new Map<string, Promise<LoadedGun | null>>();
 
 /**
@@ -286,6 +290,7 @@ export function useLoadoutGuns(
 
   useEffect(() => {
     let disposed = false;
+    let again = 0;
     const load = async (id: WeaponId, look: FinishId) => {
       // A collection whose file is missing: the normal gun.
       const gun = await loadGun(id, look) ?? (look === DEFAULT_FINISH_ID ? null : await loadGun(id));
@@ -297,11 +302,19 @@ export function useLoadoutGuns(
       }
       return gun;
     };
-    void Promise.all([load(primary, primaryLook), load(sidearm, sidearmLook)]).then(([slotA, slotB]) => {
-      if (!disposed) setLoaded({ primary: getModelKey(primary, primaryLook), sidearm: getModelKey(sidearm, sidearmLook), slotA, slotB });
-    });
+    const loadBoth = async () => {
+      const [slotA, slotB] = await Promise.all([load(primary, primaryLook), load(sidearm, sidearmLook)]);
+      if (disposed) return;
+      // On a phone the line can be gone for a while: in play the gun stays down ("Loading" on its plate) until it is there.
+      const misses = isPhone && !(slotA && slotB);
+      if (misses) again = window.setTimeout(loadBoth, TRY_AGAIN_MS);
+      if (misses && stageRef.current.playing && shownRef.current.length > 0) return;
+      setLoaded({ primary: getModelKey(primary, primaryLook), sidearm: getModelKey(sidearm, sidearmLook), slotA, slotB });
+    };
+    void loadBoth();
     return () => {
       disposed = true;
+      window.clearTimeout(again);
     };
   }, [primary, sidearm, primaryLook, sidearmLook]);
 

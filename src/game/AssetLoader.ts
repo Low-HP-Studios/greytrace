@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { beginAssetLoad, trackAssetLoad } from "./load-progress";
+import { loadForPhone } from "./phone/load-for-phone";
 import { phoneFile } from "./phone/phone-files";
 
 export type GltfResult = {
@@ -59,10 +60,10 @@ export function loadGlbAsset(url: string): Promise<THREE.Group | null> {
         import("three/examples/jsm/loaders/GLTFLoader.js"),
       ]);
       const loader = new GLTFLoader();
-      const gltf = await new Promise<{ scene: THREE.Group }>((resolve, reject) => {
-        loader.load(cacheKey, resolve, (event) => tracker.progress(event.loaded, event.total), reject);
-      });
-      return gltf.scene;
+      const gltf = await loadForPhone(url, (file) => new Promise<{ scene: THREE.Group }>((resolve, reject) => {
+        loader.load(encodeURI(file), resolve, (event) => tracker.progress(event.loaded, event.total), reject);
+      }));
+      return gltf && gltf.scene;
     } catch {
       return null;
     }
@@ -82,12 +83,12 @@ export function loadGlbWithAnimations(url: string): Promise<GltfResult | null> {
     try {
       const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
       const loader = new GLTFLoader();
-      const gltf = await new Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>(
+      const gltf = await loadForPhone(url, (file) => new Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>(
         (resolve, reject) => {
-          loader.load(cacheKey, resolve, (event) => tracker.progress(event.loaded, event.total), reject);
+          loader.load(encodeURI(file), resolve, (event) => tracker.progress(event.loaded, event.total), reject);
         },
-      );
-      return { scene: gltf.scene, animations: gltf.animations };
+      ));
+      return gltf && { scene: gltf.scene, animations: gltf.animations };
     } catch {
       return null;
     }

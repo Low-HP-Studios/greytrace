@@ -125,7 +125,7 @@
   grid-template-columns: auto auto;
   gap: 0 0.7rem;
   padding: 0.25rem 0.5rem;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
 }
 
 .app-shell[data-device='touch'] .stats-bar--full {

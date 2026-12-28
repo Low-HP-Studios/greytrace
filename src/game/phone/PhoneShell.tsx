@@ -5,6 +5,7 @@ import { getSession, pauseSession, resumeWith, type SessionState, subscribeSessi
 import { isFullscreen, isFullscreenSupported, requestFullscreen } from "../session-input";
 import type { WindowMode } from "../types";
 import { answerBack, BackSteps } from "./back-steps";
+import { closeByBack } from "./close-on-back";
 import { canLockLandscape, isUpright, lockLandscape, onTurn, useIsUpright } from "./landscape";
 import { attachSecondFinger } from "./second-finger";
 import { createScreenLight } from "./wake-lock";
@@ -60,6 +61,7 @@ export function PhonePlay({ windowMode, onMenu }: {
     const { signal } = removed;
     attachSecondFinger(signal);
     const steps = new BackSteps(window.history, () => {
+      if (closeByBack()) return;
       const session = getSession();
       const answer = answerBack(session);
       if (answer === "pause") pauseSession();
@@ -67,9 +69,9 @@ export function PhonePlay({ windowMode, onMenu }: {
       if (answer === "menu") wanted.current.onMenu();
     });
     window.addEventListener("popstate", (event) => steps.popped(event.state), { signal });
-    // The next touch puts back what a back has taken.
+    // The next touch puts back what a back has taken: also in the pause, where one closes the settings first.
     window.addEventListener("pointerup", () => {
-      if (isRunning(getSession())) steps.fill();
+      if (getSession().phase === "playing") steps.fill();
     }, { capture: true, passive: true, signal });
 
     const light = createScreenLight();

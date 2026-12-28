@@ -19,6 +19,17 @@
   right: calc(7rem + env(safe-area-inset-right, 0px));
 }
 
+/* On a phone the settings are a page over the pause, and the button would lie on it. */
+html[data-phone] .app-shell:has(.gt-pp, .gt-pr) .gt-report-open {
+  right: max(0.75rem, env(safe-area-inset-right, 0px));
+}
+
+@media (max-height: 599px) {
+  html[data-phone] .app-shell:has(.gt-settings) .gt-report-open {
+    display: none;
+  }
+}
+
 .gt-report {
   position: fixed;
   z-index: 10001;
