@@ -16,9 +16,10 @@ const SIGHT: Rest = { look: true, press: "mixed" };
 
 /**
  * The eye button. It is pressed and then slid, to both sides: so it stands far enough from the edge for a thumb to
- * go right as well. On a glass lower than `lowBelow` (millimetres; a browser with its bars) there is no room up there.
+ * go right as well. On a glass lower than `LOW_BELOW` (millimetres; a browser with its bars) there is no room up there.
  */
-const EYE = { size: 8.6, lowBelow: 53 };
+const EYE_SIZE = 8.6;
+const LOW_BELOW = { two: 50, three: 50, four: 53 };
 const LOW_EYES: Record<"two" | "three" | "four", TouchButton> = {
   two: at("right", 22.25, "bottom", 37.9, 6.4),
   three: at("right", 22.5, "bottom", 37.9, 6.2),
@@ -45,7 +46,7 @@ export const READY_LAYOUTS: Record<"two" | "three" | "four", TouchLayout> = {
     fire: at("right", 14, "bottom", 22, 12.6, LOOKS),
     aim: at("right", 6, "bottom", 37, 9.6, SIGHT),
     zoom: at("right", 15.5, "bottom", 37, 6.6, TAPS),
-    lookAround: at("right", 20, "bottom", 45.2, EYE.size),
+    lookAround: at("right", 20, "bottom", 45.2, EYE_SIZE),
     jump: at("right", 5, "bottom", 10, 9.9, LOOKS),
     crouch: at("right", 18, "bottom", 6, 8.9, MIXED),
     reload: at("right", 29, "bottom", 6, 7.3, TAPS),
@@ -56,7 +57,7 @@ export const READY_LAYOUTS: Record<"two" | "three" | "four", TouchLayout> = {
     fire: at("right", 15, "bottom", 23, 10.3, LOOKS),
     aim: at("right", 6, "bottom", 35, 10.3, SIGHT),
     zoom: at("right", 16, "bottom", 35, 6.6, TAPS),
-    lookAround: at("right", 20, "bottom", 45.2, EYE.size),
+    lookAround: at("right", 20, "bottom", 45.2, EYE_SIZE),
     jump: at("right", 5.3, "bottom", 10, 10.6, LOOKS),
     crouch: at("right", 18, "bottom", 7, 9.6, MIXED),
     reload: at("right", 30, "bottom", 6, 7.3, TAPS),
@@ -92,7 +93,7 @@ export const getMoreButtons = ({ layout }: Pick<TouchSettings, "layout">): Touch
 export function getTouchLayout({ layout, own }: TouchSettings, high = Number.POSITIVE_INFINITY): TouchLayout {
   if (layout === "two" || layout === "three" || layout === "four") {
     const ready = READY_LAYOUTS[layout];
-    return high < EYE.lowBelow ? { ...ready, lookAround: LOW_EYES[layout] } : ready;
+    return high < LOW_BELOW[layout] ? { ...ready, lookAround: LOW_EYES[layout] } : ready;
   }
   return own[layout] ?? READY_LAYOUTS.two;
 }
