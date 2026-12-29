@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { DotLottieReact, setWasmUrl } from "@lottiefiles/dotlottie-react";
 import dotLottieWasmUrl from "@lottiefiles/dotlottie-web/dotlottie-player.wasm?url";
 import { getAssetLoadSnapshot } from "../game/load-progress";
+import { getFileProgress } from "../game/phone/files";
 
 // Serve the Lottie WASM runtime from our own build (the default is cdn.jsdelivr.net).
 setWasmUrl(dotLottieWasmUrl);
@@ -24,6 +25,12 @@ const FADE_OUT_MS = 500;
 const POLL_MS = 100;
 /** Asset downloads fill the bar to here; the last step is the shader compile. */
 const ASSET_SHARE = 0.92;
+
+/** What is loaded of what the first picture needs and, on a phone, of all files of the game. */
+function getLoadedShare(): number {
+  const { there, total } = getFileProgress();
+  return Math.min(getAssetLoadSnapshot().ratio, total > 0 ? there / total : 1);
+}
 
 export function LoadingScreen({
   canDismiss,
@@ -48,12 +55,12 @@ export function LoadingScreen({
   // Real progress: requests AssetLoader has started and how far each got.
   useEffect(() => {
     if (canDismiss) {
-      setPercent(100);
+      // On a slow line the rest comes behind the menu: then it is not all there, and says so.
+      if (getFileProgress().left === 0) setPercent(100);
       return;
     }
     const update = () => {
-      const { ratio } = getAssetLoadSnapshot();
-      const next = Math.floor(ratio * ASSET_SHARE * 100);
+      const next = Math.floor(getLoadedShare() * ASSET_SHARE * 100);
       // New requests start while others finish; never let the number go back.
       setPercent((previous) => Math.max(previous, Math.min(99, next)));
     };

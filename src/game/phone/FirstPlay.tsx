@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useFocusLayer } from "../input/focus/use-focus-layer";
 import type { TouchSettings } from "../settings/touch/touch-settings";
 import { TILTS, useTiltChoice } from "../settings/touch/use-tilt-choice";
+import { closeOnBack } from "./close-on-back";
 import "./first-play.css";
 
 /** Where the fingers lie on the glass, in shares of it. */
@@ -12,16 +13,19 @@ const HOLDS = [
 ] as const;
 
 /** Before the very first play by touch, asked once (`settings.touch.asked`). All of it can be changed in the settings. */
-export default function FirstPlay({ touch, onChange, onPlay }: {
+export default function FirstPlay({ touch, onChange, onPlay, onBack }: {
   touch: TouchSettings;
   onChange: (part: Partial<TouchSettings>) => void;
   /** Runs inside the tap: the browser only then gives fullscreen. */
   onPlay: () => void;
+  /** The phone's own back: to the menu, and it is asked again at the next Play. */
+  onBack: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const tilt = useTiltChoice(touch.tilt, onChange);
   useFocusLayer({ id: "first-play", level: 3, root: () => root.current, start: ".gt-play" }, true);
   useEffect(() => root.current?.focus(), []);
+  useEffect(() => closeOnBack(onBack), [onBack]);
   return (
     <div ref={root} className="gt-first" role="dialog" aria-modal="true" aria-labelledby="gt-first-title" tabIndex={-1}>
       <header>

@@ -2,6 +2,7 @@ import { useThree } from "@react-three/fiber";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import type * as THREE from "three";
 import type { SuitChoice } from "../suits/catalog";
+import { afterPicture } from "../phone/picture-first";
 import { getLoadoutFinish, type WeaponLoadout } from "../weapons/catalog";
 import { compileForStage, readyGunForPlay, whenIdle } from "./gun-readiness";
 import { holdPlay } from "./play-readiness";
@@ -48,6 +49,8 @@ export function usePlayPreparation({ inMenu, guns, loadout, model, modelReady, s
     const stage = { gl, camera, scene, shadows };
     const stopped = () => left;
     void (async () => {
+      await afterPicture();
+      if (left) return;
       if (shadows) await buildShadowShaders(gl, scene, whenIdle, stopped);
       await Promise.all([slotA, slotB].map(async (gun) => {
         if (!gun) return;

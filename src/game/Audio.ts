@@ -185,6 +185,8 @@ export class AudioManager {
   /** Sand and shallow-water steps (beach), made with the context. */
   private surfaceSteps: SurfaceStepPlayer | null = null;
   private wantedGunSounds: (readonly [WeaponId, string | null])[] = [];
+  /** The sounds of the collection a gun in the picture wears. */
+  private readonly gunLooks = new Map<WeaponId, string | null>();
   private buffers: LoadedBuffers = {
     rifleShot: null,
     sniperShot: null,
@@ -278,10 +280,10 @@ export class AudioManager {
     if (this.context) void this.prepareKillSound();
   }
 
-  /** The kill sounds of the skins the carried guns wear, loaded in the background. */
-  preloadSkinKills(ids: readonly SkinKillSoundId[]) {
+  /** The kill sounds of the skins the carried guns wear. */
+  async preloadSkinKills(ids: readonly SkinKillSoundId[]): Promise<void> {
     this.skinKills = ids;
-    if (ids.length > 0) void this.prepareKillSound();
+    if (ids.length > 0) await this.prepareKillSound();
   }
 
   /** The settings page plays a kill sound, also while the range stands still. */
@@ -624,6 +626,7 @@ export class AudioManager {
    * Loads the sound sets of these guns (the loadout) in the background. Safe
    * before the first user gesture: decoding works on a suspended context.
    * `lookDirs`: for each gun the sounds of the collection it wears, or null.
+   * They are heard once `setGunLook` says that the gun is in the picture with it.
    */
   async preloadGunSounds(ids: readonly WeaponId[], lookDirs: readonly (string | null)[] = []): Promise<void> {
     this.wantedGunSounds = ids.map((id, index) => [id, lookDirs[index] ?? null] as const);
@@ -632,10 +635,24 @@ export class AudioManager {
   }
 
   private async loadWantedGunSounds(): Promise<void> {
-    await Promise.all(this.wantedGunSounds.map(([id, dir]) => {
-      this.gunSounds?.setLook(id, dir);
-      return this.gunSounds?.preload(id);
-    }));
+    await Promise.all(this.wantedGunSounds.map(([id, dir]) => this.gunSounds?.preload(id, dir)));
+  }
+
+  /** One gun with the sounds of its collection, and what its kills sound like. */
+  async loadGunSounds(id: WeaponId, dir: string | null, kill: SkinKillSoundId | null): Promise<void> {
+    this.ensureContext();
+    await Promise.all([this.gunSounds?.preload(id, dir), kill && this.skinsOwnKill ? this.loadKillSound(kill) : null]);
+  }
+
+  /** What the gun in the picture wears: so sound and shape change together. */
+  setGunLook(id: WeaponId, dir: string | null) {
+    this.gunLooks.set(id, dir);
+    this.gunSounds?.setLook(id, dir);
+  }
+
+  /** Another gun comes up, or play starts: until then a gun keeps the sound it began with. */
+  letGunSoundsGo() {
+    this.gunSounds?.letGo();
   }
 
   /** True once this gun's own sound set (with its bolt, pump, ...) is ready. */
@@ -1302,6 +1319,7 @@ export class AudioManager {
     this.applyVolumeSettings();
     this.whiteNoiseBuffer = createWhiteNoiseBuffer(this.context, 0.2);
     this.gunSounds = new GunSoundPlayer(this.context, this.gunGain);
+    for (const [id, dir] of this.gunLooks) this.gunSounds.setLook(id, dir);
     this.surfaceSteps = new SurfaceStepPlayer(this.context, this.footstepGain!);
     void this.loadWantedGunSounds();
     return this.context;

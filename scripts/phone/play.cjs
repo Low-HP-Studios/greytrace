@@ -24,6 +24,11 @@
  *   rack     the gun rack and the pause with fingers only: slide, hold, take, undo, sight, finish, settings, back
  *   sliders  a finger on a slider that slides the list, in the pause and in the settings: the number stays. A
  *            finger along the line and a tap set it
+ *   back     Android's back, also twice at once: over the settings of the pause, and on the page before the first play
+ *   lost     only when named: the finished build with one of its files blocked at a time (--dist, over https). The page
+ *            never goes blank, it says what to do, and what is there still works
+ *   slow     only when named: the finished build on a slow line (10 megabits) and a processor 4 times slower: each tap in
+ *            the menu shows in time, and no gun is heard with another one's sound. The numbers: loads.cjs
  *   built    only when named: the finished build (--dist, default dist of this repo) over https, as
  *            on the site: without ?touch, with it, and phone-check.html
  *
@@ -34,6 +39,7 @@
  *   --touch A=B,...    his settings for touch, as layout=four,tilt=always (default: two thumbs, no tilt)
  *   --as KIND      android (default) or iphone: no capture of the mouse, no fullscreen, no turning, no vibration
  *   --letters      without the files of the letters, as before they have come: the wide ones of the phone stand in
+ *   --files WORDS  for `lost`: only the files with this in their name
  *   --cpu N        the processor so many times slower (default 1)
  *   --scale N      pixels for a point (default 1; a phone has about 3)
  *   --base URL     dev server (or GAME_BASE; default http://localhost:1420)
@@ -98,7 +104,7 @@ function madeSensor() {
   }, 1000 / 60);
 }
 
-async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {}, touch = {}, sensor = false, early = null, letters = false }) {
+async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {}, touch = {}, sensor = false, early = null, letters = false, line = null, blocked = [], waits = true, trust = null }) {
   const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd(), __dirname] }));
   const isTablet = height > 600;
   const usual = isTablet ? { top: 24, bottom: 20, left: 0, right: 0 } : SMALL_EDGES[width] ? SMALL_EDGES[width] : as === "iphone" ? { top: 0, bottom: 21, left: 59, right: 59 } : { top: 0, bottom: 0, left: 54, right: 0 };
@@ -106,7 +112,7 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
   const viewport = { width, height, deviceScaleFactor: scale, isMobile: true, hasTouch: true, isLandscape: true };
   const browser = await puppeteer.launch({
     executablePath: chrome, headless: true, defaultViewport: viewport,
-    args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio", "--ignore-certificate-errors", `--window-size=${width},${height}`],
+    args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio", trust ? `--ignore-certificate-errors-spki-list=${trust}` : "--ignore-certificate-errors", `--window-size=${width},${height}`],
   });
   try {
     const page = await browser.newPage();
@@ -120,9 +126,14 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
     if (sensor) await page.evaluateOnNewDocument(madeSensor);
     if (early) await page.evaluateOnNewDocument(early);
     if (cpu > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpu });
-    if (letters) {
-      await cdp.send("Network.enable");
-      await cdp.send("Network.setBlockedURLs", { urls: ["*.woff2*", "*.woff*"] });
+    const closed = [...blocked, ...(letters ? ["*.woff2*", "*.woff*"] : [])];
+    if (closed.length > 0 || line) await cdp.send("Network.enable");
+    if (closed.length > 0) await cdp.send("Network.setBlockedURLs", { urls: closed });
+    /** `line`: megabits a second down, and the way there and back in ms. */
+    if (line) {
+      await cdp.send("Network.emulateNetworkConditions", {
+        offline: false, latency: line.latency, downloadThroughput: line.mbit * 125_000, uploadThroughput: line.mbit * 25_000,
+      });
     }
     // Drawing as quickly as this computer can is no help here.
     await page.evaluateOnNewDocument((entries) => {
@@ -146,9 +157,10 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
       await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: isUpright ? { top: left, bottom: right, left: 0, right: 0 } : turned });
     };
     await setGlass();
-    await page.goto(`${base}/?${query}`, { waitUntil: "load" });
+    await page.goto(`${base}/?${query}`, { waitUntil: waits ? "load" : "domcontentloaded", timeout: 90_000 });
     const until = (condition, arg, timeout = 20_000) => page.waitForFunction(condition, { timeout, polling: 50 }, arg);
-    await until(() => document.querySelector(".gt-play, .gt-closed-line, .app-shell.phase-playing") && !document.querySelector(".loading-screen"), null, 90_000);
+    const atMenu = () => until(() => document.querySelector(".gt-play, .gt-closed-line, .app-shell.phase-playing") && !document.querySelector(".loading-screen"), null, 120_000);
+    if (waits) await atMenu();
 
     // ── Fingers ───────────────────────────────────────────
     const there = new Map();
@@ -227,7 +239,7 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
       return new Function("module", "value", `return (${source})(module, value)`)(await import(loaded), value);
     }, address, use.toString(), arg);
     return {
-      browser, page, cdp, errors, until, glass, spot, press, tap, tapPage, state, playing, inModule, setGlass, width, height, edges: angle === 270 ? { ...edges, left: edges.right, right: edges.left } : edges,
+      browser, page, cdp, errors, until, atMenu, glass, spot, press, tap, tapPage, state, playing, inModule, setGlass, width, height, edges: angle === 270 ? { ...edges, left: edges.right, right: edges.left } : edges,
       close: () => browser.close(),
     };
   } catch (error) {
@@ -918,6 +930,67 @@ const scenes = {
     }
   },
 
+  async back(options, check, shoot) {
+    const game = await start({ ...options, touch: { ...options.touch, asked: false } });
+    const { page, tapPage, until } = game;
+    /** So many swipes, `apart` ms from one to the next. */
+    const swipe = (times = 1, apart = 60) => page.evaluate(async (count, ms) => {
+      for (let at = 0; at < count; at += 1) {
+        if (at > 0) await new Promise((resolve) => { setTimeout(resolve, ms); });
+        history.back();
+      }
+    }, times, apart);
+    const seen = () => page.evaluate(() => ({
+      site: location.host, play: Boolean(document.querySelector(".phase-playing")), pause: Boolean(document.querySelector(".gt-pp")),
+      settings: Boolean(document.querySelector(".gt-settings")), first: Boolean(document.querySelector(".gt-first")),
+    }));
+    try {
+      const { site } = await seen();
+      await tapPage(".gt-play");
+      await until(() => document.querySelector(".gt-first"));
+      await wait(300);
+      await swipe();
+      await wait(500);
+      const closed = await seen();
+      check("on the page before the first play: back to the menu", closed.site === site && !closed.first && !closed.play);
+      await shoot(game, "menu");
+      check("nothing of ours is left in the history", await page.evaluate(() => !history.state?.greytraceStep));
+      await tapPage(".gt-play");
+      await until(() => document.querySelector(".gt-first"));
+      await tapPage(".gt-first .gt-play");
+      await game.playing();
+      check("asked again, and he plays", (await seen()).play);
+
+      for (const [times, apart] of [[2, 30], [2, 250], [3, 100]]) {
+        await swipe();
+        await wait(900);
+        check("one back pauses", (await seen()).pause);
+        await tapPage("All settings");
+        await wait(300);
+        const before = await seen();
+        await swipe(times, apart);
+        await wait(500);
+        const after = await seen();
+        check(`${times} at once over the settings, ${apart} ms apart: the run goes on`, before.settings && !after.settings && after.play && after.pause && after.site === site, JSON.stringify(after));
+        if (times === 2 && apart === 30) await shoot(game, "pause");
+        await tapPage("Resume");
+        await wait(500);
+      }
+      await swipe(2);
+      await wait(500);
+      check("two at once in play: he stands in the pause", (await seen()).pause);
+      await wait(400);
+      await swipe();
+      await until(() => !document.querySelector(".phase-playing"));
+      await wait(500);
+      const end = await seen();
+      check("one more, later: the menu", end.site === site && !end.play);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
   async tilt(options, check, shoot) {
     const game = await start({ ...options, sensor: true });
     const { page, glass, tap, tapPage, state, setGlass, width, height } = game;
@@ -1346,7 +1419,12 @@ const scenes = {
       const [slow, without, gone] = ["pike", "breach", "kestrel"].map((gun) => (gun === third ? "tally" : gun));
       cdp.on("Fetch.requestPaused", slowly);
       await cdp.send("Fetch.enable", { patterns: [{ urlPattern: `*wpn_${slow}*.glb*` }] });
+      /** Takes a gun whose files are not on the phone's disk yet. */
       const take = async (gun) => {
+        await page.evaluate(async (name) => {
+          const disk = await caches.open("greytrace-files");
+          for (const { url } of await disk.keys()) if (url.includes(`wpn_${name}`)) await disk.delete(url);
+        }, gun);
         await openRack();
         await tapPage(`[data-gun="${gun}"]`.replace("[", ".gt-pr-gun["));
         await tapPage(RACK_DONE);
@@ -1603,6 +1681,88 @@ const scenes = {
   },
 
   /** A build has nothing to ask but the page itself. */
+  async lost(options, check, shoot) {
+    const { serve } = require("./limits.cjs");
+    const server = await serve(options.dist, 15613);
+    const files = fs.readdirSync(path.join(options.dist, "assets")).filter((file) => /\.(js|css)$/.test(file)).sort();
+    /** Not on a phone, or not asked for here. */
+    const others = /^(ps5-outlet|Report)-/;
+    const only = new RegExp(options.files ?? ".");
+    const notice = (page) => page.evaluate(() => document.querySelector("[data-part-notice]")?.innerText.replace(/\s+/g, " ") ?? null);
+    try {
+      for (const file of files.filter((one) => !others.test(one) && only.test(one))) {
+        const name = file.replace(/-[^-]{8}\.(\w+)$/, ".$1");
+        const game = await start({ ...options, base: "https://localhost:15613", query: "touch", blocked: [`*${file}*`], waits: false, touch: { ...options.touch, asked: !name.startsWith("FirstPlay") } });
+        const { page, tap, tapPage, until } = game;
+        const isThere = (selector) => page.evaluate((one) => Boolean(document.querySelector(one)), selector);
+        try {
+          // The menu, or the sentence instead of it.
+          const comes = await until(() => (document.querySelector(".gt-play") && !document.querySelector(".loading-screen")) || (document.querySelector("[data-part-notice]") && !document.querySelector(".loading-screen")), null, 40_000).then(() => true, () => false);
+          await wait(1800);
+          const said = await notice(page);
+          await shoot(game, name);
+          if (!await isThere(".gt-play")) {
+            check(`${name}: no game, and it says so`, comes && said?.startsWith("The game did not load.") && said.endsWith("Reload"), said ?? "nothing");
+            continue;
+          }
+          if (said) await tapPage("Not now");
+          await tapPage(".gt-play");
+          await until(() => document.querySelector(".phase-playing"), null, 20_000);
+          await wait(2500);
+          const inPlay = await notice(page);
+          if (inPlay) {
+            await shoot(game, `${name}-play`);
+            check(`${name}: menu there, in play it says so`, /^The buttons did not load\..*Reload$/.test(inPlay), inPlay);
+            continue;
+          }
+          await tap("more");
+          await wait(200);
+          await tap("guns");
+          await wait(700);
+          const hasRack = await page.evaluate(() => Boolean(document.querySelector("[data-gun]")));
+          await tapPage(RACK_DONE);
+          await wait(900);
+          await tap("pause");
+          await wait(500);
+          await shoot(game, `${name}-pause`);
+          await tapPage("Resume");
+          await wait(500);
+          check(`${name}: he plays, has the rack and comes out of the pause`, hasRack && await isThere(".app-shell.playing.phase-playing"), said ?? "it said nothing, nothing was missing");
+        } catch (error) {
+          await shoot(game, `${name}-stuck`);
+          check(`${name}: it goes on`, false, String(error.message ?? error).split("\n")[0]);
+        } finally {
+          await game.close();
+        }
+      }
+    } finally {
+      server.close();
+      server.closeAllConnections?.();
+    }
+  },
+
+  async slow(options, check) {
+    const { serve } = require("./limits.cjs");
+    const { parts } = require("./loads.cjs");
+    const server = await serve(options.dist, 15614);
+    const slow = { ...options, cpu: 4, line: 10, site: "https://localhost:15614", trust: server.trust };
+    /** What a tap may take here (ms). The goal is 150 on a phone; other work on this PC counts in too. */
+    const MOST_MS = 300;
+    try {
+      await parts.taps(slow, (what, value) => {
+        const ms = Number(/^(\d+) ms/.exec(value)?.[1]);
+        check(what, what.startsWith("map") ? ms < 1000 : ms <= MOST_MS, value);
+      });
+      await parts.sounds(slow, (what, value) => {
+        if (what.includes("Strake")) check(what, /shots: \w+-strake$/.test(value), value);
+        else check(what, what !== "errors", value);
+      });
+    } finally {
+      server.close();
+      server.closeAllConnections?.();
+    }
+  },
+
   async built(options, check, shoot) {
     const { serve } = require("./limits.cjs");
     const server = await serve(options.dist, 1582);
@@ -1707,6 +1867,7 @@ async function main() {
     angle: Number(option("angle", 90)),
     touch: Object.fromEntries((option("touch", null)?.split(",") ?? []).map((part) => part.split("="))),
     as: option("as", "android"), cpu: Number(option("cpu", 1)), scale: Number(option("scale", 1)),
+    files: option("files", null),
     dist: option("dist", path.join(__dirname, "../../dist")),
     base: option("base", process.env.GAME_BASE ?? "http://localhost:1420"),
     chrome: option("chrome", process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe"),
@@ -1714,7 +1875,7 @@ async function main() {
   const out = option("out", null);
   if (out) fs.mkdirSync(out, { recursive: true });
   let failed = 0;
-  for (const name of args.length > 0 ? args : Object.keys(scenes).filter((name) => name !== "built")) {
+  for (const name of args.length > 0 ? args : Object.keys(scenes).filter((name) => !["built", "lost", "slow"].includes(name))) {
     console.log(`\n${name}, ${width}x${height}, ${options.as}${options.angle === 90 ? "" : ", turned round"}`);
     const check = (what, isGood, note = "") => {
       if (!isGood) failed += 1;

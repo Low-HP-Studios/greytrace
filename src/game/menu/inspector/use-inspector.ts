@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { isPhone } from "../../phone/phone-profile";
 import { Inspector } from "./inspector";
+import type { StageStatus } from "./stage-status";
 
 /** After the driver has taken the canvas away this often it is not asked for again. */
 const MAX_LOSSES = 3;
@@ -39,6 +41,9 @@ export function holdInspector(): () => void {
     losses = 0;
   };
 }
+
+/** What a page shows before its first model: on a phone the still picture, while the 3D view is being made. */
+export const getFirstStatus = (): StageStatus => (isPhone && !current ? "late" : "shown");
 
 /** The menu's 3D view for a page that shows it. undefined: not yet; null: there is no WebGL here. */
 export function useInspector(): Inspector | null | undefined {

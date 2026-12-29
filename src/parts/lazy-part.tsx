@@ -1,6 +1,7 @@
 import { type ComponentType, lazy, Suspense } from "react";
 import { loadPart, type PartName } from "./load-part";
 
+// eslint-disable-next-line react-refresh/only-export-components -- one empty line of a component, not worth a file
 const Nothing = () => null;
 
 /**
