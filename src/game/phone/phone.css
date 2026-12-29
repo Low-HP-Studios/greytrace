@@ -84,6 +84,8 @@ html[data-phone] .app-shell.phase-playing {
 /* ── The frame of the menu ───────────────────────────────── */
 
 html[data-phone] .gt-menu {
+  /* Never wider than the glass, also while a wider font stands in for one that has not come. */
+  grid-template-columns: minmax(0, 1fr);
   padding: 0 max(0.75rem, var(--safe-right)) max(0.5rem, var(--safe-bottom)) max(0.75rem, var(--safe-left));
   overflow: hidden;
 }
@@ -875,6 +877,23 @@ html[data-phone] .gt-settings {
   }
 }
 
+/* All seven sections at once, from an iPhone of 844 points down. */
+@media (max-width: 860px) and (max-height: 599px) {
+  html[data-phone] .gt-settings-tabs {
+    gap: 0.5rem;
+  }
+
+  html[data-phone] .gt-settings-tab {
+    min-width: 2.75rem;
+    padding: 0 0.25rem;
+  }
+
+  html[data-phone] .gt-settings-tab::before {
+    right: 0.25rem;
+    left: 0.25rem;
+  }
+}
+
 /* ── Places to tap ───────────────────────────────────────── */
 
 html[data-phone] :is(.gt-view, .gt-choice, .gt-btn--quiet),
@@ -963,4 +982,86 @@ html[data-phone] .gt-settings-content .range-field input[type='range'] {
 html[data-phone] .gt-settings-content .range-field input[type='range']::-webkit-slider-thumb {
   width: 1.3rem;
   height: 1.7rem;
+}
+
+/*
+ * ── A small phone: narrower than 844 points ────────────────
+ * iPhone mini and SE, and Androids of 740 and 800. Everything one taps stands 8 points apart here, also the tabs and
+ * what touches on a wider glass. Looked at down to 667 x 331; phone-pages.css and first-play.css have their own.
+ */
+@media (max-width: 843px) and (max-height: 599px) {
+  /* The words stay where they were: the room between them is only no longer a part of the tab. */
+  html[data-phone] .gt-nav {
+    gap: 0.5rem;
+  }
+
+  html[data-phone] .gt-nav-tab {
+    padding: 0 0.45rem;
+  }
+
+  html[data-phone] .gt-nav-tab::after {
+    right: 0.45rem;
+    left: 0.45rem;
+  }
+
+  html[data-phone] :is(.gt-gun-list, .gt-tiles, .gt-tiles.is-hair, .gt-choices, .gt-view-row > div) {
+    gap: 0.5rem;
+  }
+
+  html[data-phone] :is(.gt-view, .gt-view.is-act) {
+    margin-left: 0;
+    padding: 0 0.3rem;
+  }
+
+  /* Narrower letters, or a name ends in dots. */
+  html[data-phone] .gt-tile span {
+    padding: 0;
+    font-stretch: 75%;
+    letter-spacing: -0.01em;
+  }
+
+  html[data-phone] .gt-cr-kinds {
+    gap: 0.5rem;
+    border: 0;
+    background: none;
+  }
+
+  html[data-phone] .gt-cr-kind {
+    border: 1px solid var(--gt-line);
+  }
+
+  html[data-phone] .gt-cr-kind:not(.is-picked) {
+    background: rgba(14, 16, 18, 0.6);
+  }
+
+  html[data-phone] .gt-settings-content .color-chip-row {
+    gap: 0.5rem;
+  }
+}
+
+@media (max-width: 760px) and (max-height: 599px) {
+  html[data-phone] .gt-home-lede {
+    font-size: 0.8rem;
+  }
+}
+
+/* An iPhone SE. The buttons under the gun take two rows; NARROW_ROOM in GunsPage.tsx knows it. */
+@media (max-width: 700px) and (max-height: 599px) {
+  html[data-phone] .gt-view-row {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  html[data-phone] .gt-view-row > div {
+    flex: 1 0 100%;
+    justify-content: center;
+  }
+
+  html[data-phone] .gt-inspect-facts {
+    bottom: 6.7rem;
+  }
+
+  html[data-phone] .gt-settings-tab-label {
+    font-size: 1.2rem;
+  }
 }

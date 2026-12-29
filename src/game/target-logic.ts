@@ -7,13 +7,14 @@ import {
   TARGET_CHARACTER_MODEL_URL,
 } from "./boot-assets";
 import { getFarModelUrls } from "./characters";
+import { isPhone } from "./phone/phone-profile";
 import { TARGET_HEALTH, type TargetColor, type TargetState } from "./types";
 import {
   type CharacterModelOverride,
   normalizeBoneName,
 } from "./scene/CharacterModel";
 import { type GtClipName, loadCharacterClipSet } from "./scene/character-clip-set";
-import { createTargetLook, type TargetLook } from "./scene/target-look";
+import { createJoinedTargetLook, createTargetLook, type TargetLook } from "./scene/target-look";
 import { RANGE_DUMMIES } from "./scene/playground/layout";
 import { PRACTICE_TARGET_HEIGHT } from "./scene/scene-constants";
 import { HITBOX_DEBUG_ENABLED } from "./scene/hitbox-debug";
@@ -378,7 +379,7 @@ export function useTargetCharacterAsset(
         // The clone shares its materials with the cached GLB (and so with the
         // player body), so targets get their own. Far meshes only swap geometry,
         // so they wear the same suit.
-        look = createTargetLook(preparedModel);
+        look = isPhone ? createJoinedTargetLook(preparedModel) : createTargetLook(preparedModel);
 
         const modelBoneNames = new Set<string>();
         preparedModel.traverse((child) => {

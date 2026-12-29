@@ -21,10 +21,10 @@ export type GraphicsPresetValues = {
 export type NamedPreset = Exclude<GraphicsPreset, "custom">;
 
 /**
- * 60 at most on a phone, whatever its screen can do: browsers there change between 60 and 120 pictures a second
- * while a finger moves.
+ * As many as the screen shows. That is the most: a phone starts near 60 and only goes up while it keeps up
+ * (scene/runtime/phone-pace.ts), so nobody has to look for this, and a weak phone stays there.
  */
-export const PHONE_FPS = 60;
+export const DEFAULT_PHONE_FPS: FpsCap = 0;
 
 const PRESETS: Record<NamedPreset, GraphicsPresetValues> = {
   // The look of Low, but drawn with up to 1.5 pixels a point: a phone's screen has 3, and is held close.
@@ -34,7 +34,7 @@ const PRESETS: Record<NamedPreset, GraphicsPresetValues> = {
     antialias: false,
     shadows: false,
     shadowQuality: "low",
-    fpsCap: PHONE_FPS,
+    fpsCap: DEFAULT_PHONE_FPS,
   },
   low: {
     pixelRatioScale: 0.75,
@@ -67,8 +67,9 @@ const PHONE_NAMES: readonly NamedPreset[] = ["phone", "low", "medium", "high"];
 /** The presets this device has. "Phone" is none on a PC, where the same values are "Custom", as they always were. */
 export const listPresets = (phone: boolean): readonly NamedPreset[] => (phone ? PHONE_NAMES : PHONE_NAMES.slice(1));
 
+/** On a phone the frame rate is a setting of its own: no preset names or changes it. */
 export const getPreset = (name: NamedPreset, phone: boolean = isPhone): GraphicsPresetValues =>
-  phone ? { ...PRESETS[name], fpsCap: PHONE_FPS } : PRESETS[name];
+  phone ? { ...PRESETS[name], fpsCap: DEFAULT_PHONE_FPS } : PRESETS[name];
 
 export const DEFAULT_GRAPHICS_PRESET: NamedPreset = isPhone ? "phone" : "medium";
 
@@ -91,6 +92,13 @@ export const FPS_CAP_OPTIONS: Array<{ value: FpsCap; label: string }> = [
   { value: 0, label: "Monitor rate" },
 ];
 
+export const PHONE_FPS_OPTIONS: Array<{ value: FpsCap; label: string }> = [
+  { value: 60, label: "60" },
+  { value: 90, label: "90" },
+  { value: 120, label: "120" },
+  { value: 0, label: "Screen rate" },
+];
+
 export const MAX_PIXEL_RATIO_OPTIONS: Array<{
   value: MaxPixelRatio;
   label: string;
@@ -111,7 +119,7 @@ export function matchGraphicsPreset(
 ): GraphicsPreset {
   for (const name of listPresets(phone)) {
     const preset = getPreset(name, phone);
-    if (PRESET_KEYS.every((key) => settings[key] === preset[key])) {
+    if (PRESET_KEYS.every((key) => (phone && key === "fpsCap") || settings[key] === preset[key])) {
       return name;
     }
   }
@@ -126,7 +134,8 @@ export function applyGraphicsPreset(
   if (preset === "custom") {
     return { ...settings, graphicsPreset: "custom" };
   }
-  return { ...settings, ...getPreset(preset), graphicsPreset: preset };
+  const { fpsCap, ...values } = getPreset(preset);
+  return { ...settings, ...values, fpsCap: isPhone ? settings.fpsCap : fpsCap, graphicsPreset: preset };
 }
 
 /** Changes graphics settings by hand and re-labels the preset to match. */

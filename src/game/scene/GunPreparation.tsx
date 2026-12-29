@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { sharedAudioManager } from "../Audio";
 import { markBootEvent } from "../boot-trace";
 import { isPhone } from "../phone/phone-profile";
 import {
@@ -52,8 +53,8 @@ type GunPreparationProps = {
  * gun does not wear. It begins behind the menu, as soon as the game has loaded,
  * where a slice disturbs nobody; what is left when play starts is done there.
  *
- * On a phone these are only the two he carries: all of them would fill its memory and cost 24 MB. Another gun
- * starts to load when the finger comes down on it (RackWall.tsx, GunsPage.tsx).
+ * On a phone these are only the two he carries: all of them would fill its memory. The files of the others wait on
+ * its disk (phone/files.ts), and one is unpacked when the finger comes down on it (PhoneRack.tsx, GunsPage.tsx).
  */
 export function GunPreparation({ enabled, playing, shadows, loadout }: GunPreparationProps) {
   const gl = useThree((state) => state.gl);
@@ -105,6 +106,28 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
     };
     const isReady = (gun: LoadedGun) => isDrawnForPlay(gl, gun.hand, shadows) && isDrawnForPlay(gl, gun.back, shadows);
 
+    /** So that a gun picked in play waits for nothing. A phone unpacks a gun's sounds when he picks it. */
+    const loadSounds = async () => {
+      if (isPhone) return;
+      for (const [id, finish] of wanted) {
+        await whenIdle();
+        if (cancelled) return;
+        const look = getGunLook(id, finish);
+        await sharedAudioManager.loadGunSounds(id, look?.sounds ?? null, look?.killSound ?? null);
+      }
+    };
+
+    /** On a phone paint is picked for one of the two in the hands: the first one shows at once. */
+    const readyFinishes = async () => {
+      if (!isPhone) return;
+      for (const [id, look] of wanted) {
+        await whenIdle();
+        if (cancelled) return;
+        const gun = await loadGun(id, look);
+        if (gun && !cancelled) await gun.finish.prepare([gun.hand, gun.back], (objects) => compileForStage(stage, objects));
+      }
+    };
+
     const prepareBehindMenu = async () => {
       for (const [id, look] of wanted) {
         await whenIdle();
@@ -118,6 +141,8 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
         if (cancelled) return;
       }
       markBootEvent("guns:prepared");
+      await readyFinishes();
+      await loadSounds();
     };
 
     const prepareInPlay = async () => {
@@ -147,6 +172,8 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
         if (getLoadoutFinish(loadoutRef.current, gun.id) !== DEFAULT_FINISH_ID) drawOnce(gun);
       }
       markBootEvent("guns:prepared");
+      await readyFinishes();
+      await loadSounds();
     };
 
     // Drawn in code, in about 30 ms: in the menu it holds up nothing else.

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { getPreset, GRAPHICS_PRESET_OPTIONS, DEFAULT_GRAPHICS_PRESET, listPresets, matchGraphicsPreset, PHONE_FPS } =
+const { getPreset, GRAPHICS_PRESET_OPTIONS, DEFAULT_GRAPHICS_PRESET, listPresets, matchGraphicsPreset, DEFAULT_PHONE_FPS } =
   await loadModule("/src/game/settings/graphics-presets.ts");
 const { DEFAULT_GAME_SETTINGS, readGraphicsSettings, SAVED_VERSIONS, SETTINGS_VERSIONS, parsePersistedSettings } =
   await loadModule("/src/game/settings/settings-storage.ts");
@@ -26,10 +26,10 @@ test("a phone's profile on a PC keeps its values, as Custom", () => {
   for (const [key, value] of Object.entries(getPreset("phone", true))) assert.equal(settings[key], value, key);
 });
 
-test("on a phone no preset draws more than 60 pictures a second, and only what was picked there counts", () => {
+test("on a phone only what was picked there counts", () => {
   const onPhone = (saved, version) => readGraphicsSettings(saved, DEFAULT_GAME_SETTINGS, version, true);
   for (const name of listPresets(true)) {
-    assert.equal(getPreset(name, true).fpsCap, PHONE_FPS);
+    assert.equal(getPreset(name, true).fpsCap, DEFAULT_PHONE_FPS);
     assert.equal(matchGraphicsPreset(getPreset(name, true), true), name);
     assert.equal(onPhone({ graphicsPreset: name }, 1).graphicsPreset, name);
     // Saved before the phone had one, or a profile from a PC.
@@ -37,7 +37,25 @@ test("on a phone no preset draws more than 60 pictures a second, and only what w
   }
   assert.equal(onPhone({}).graphicsPreset, "phone");
   const custom = onPhone({ ...getPreset("medium", true), graphicsPreset: "custom", shadows: false, fpsCap: 240 }, 1);
-  assert.deepEqual([custom.graphicsPreset, custom.shadows, custom.fpsCap], ["custom", false, 60]);
+  assert.deepEqual([custom.graphicsPreset, custom.shadows, custom.fpsCap], ["custom", false, 0]);
+});
+
+test("the frame rate of a phone is a pick of its own, and 60 from before there was one is none", () => {
+  const onPhone = (saved, version) => readGraphicsSettings(saved, DEFAULT_GAME_SETTINGS, version, true);
+  for (const name of listPresets(true)) {
+    const values = getPreset(name, true);
+    assert.equal(onPhone({ ...values, graphicsPreset: name, fpsCap: 60 }, 1).fpsCap, 0, "every save from before held 60");
+    for (const fpsCap of [60, 90, 120, 0]) {
+      const read = onPhone({ ...values, graphicsPreset: name, fpsCap }, 2);
+      assert.deepEqual([read.fpsCap, read.graphicsPreset], [fpsCap, name]);
+      assert.equal(matchGraphicsPreset({ ...values, fpsCap }, true), name, "it is no part of a preset");
+    }
+    // Not offered on a phone, or no number at all.
+    for (const fpsCap of [240, 144, "120", null]) assert.equal(onPhone({ ...values, graphicsPreset: name, fpsCap }, 2).fpsCap, 0);
+  }
+  assert.equal(onPhone({ ...getPreset("medium", true), graphicsPreset: "custom", shadows: false, fpsCap: 90 }, 2).fpsCap, 90);
+  // A profile from a PC says nothing about this phone.
+  assert.equal(onPhone({ graphicsPreset: "custom", fpsCap: 60 }).fpsCap, 0);
 });
 
 test("a phone draws at most so many pixels, whatever the preset", () => {

@@ -4,9 +4,9 @@ import { test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 import { makeGlass, MM, PHONE } from "./made-glass.mjs";
 
-const { READY_LAYOUTS } = await loadModule("/src/game/input/touch/layouts.ts");
+const { getMoreButtons, getTouchLayout, READY_LAYOUTS } = await loadModule("/src/game/input/touch/layouts.ts");
 const { TOUCH } = await loadModule("/src/game/input/touch/touch-numbers.ts");
-const { placeSpot } = await loadModule("/src/sim/input/touch/layout.ts");
+const { placeAt, placeSign, placeSpot } = await loadModule("/src/sim/input/touch/layout.ts");
 const { handSettings, setHandSettings } = await loadModule("/src/game/input/hand-settings.ts");
 const { GO_KEEPS } = await loadModule("/src/game/input/hands.ts");
 
@@ -161,18 +161,87 @@ test("fingers: one peek ends the other, and a sprint ends both", () => {
   assert.ok(made.hands.held("sprint") && !made.hands.held("peekRight"));
 });
 
-test("fingers: the plates take the other gun or reload the one in the hands, also when it changes under the finger", () => {
+/** Lands on a button, moves a little and lifts. What it asked for. */
+function tapOn(made, place, { ms = 80, slip = 0 } = {}) {
+  made.heard.length = 0;
+  made.press(1, place);
+  const [x, y] = made.at(place);
+  made.move(1, x + slip, y);
+  made.pass(ms);
+  made.up(1);
+  return made.heard.filter((word) => word.endsWith("down"));
+}
+
+test("plates: a tap takes the gun that is not in the hands, and puts the other one away", () => {
+  const made = makeGlass();
+  assert.deepEqual(tapOn(made, "shortGun"), ["sidearm down"]);
+  made.setPlate("shortGun");
+  made.pass(TOUCH.awayAfterTakeMs);
+  assert.deepEqual(tapOn(made, "shortGun"), ["unarm down"]);
+  made.setPlate(null);
+  // At once: nothing to wait for with empty hands, and either gun comes.
+  assert.deepEqual(tapOn(made, "shortGun"), ["sidearm down"]);
+  assert.deepEqual(tapOn(made, "longGun"), ["primary down"]);
+});
+
+test("plates: a gun that comes into the hands under the finger stays there, and so it does after a hasty second tap", () => {
   const made = makeGlass();
   made.press(1, "shortGun");
   made.setPlate("shortGun");
   made.pass(80);
   made.up(1);
-  made.press(1, "shortGun");
-  made.up(1);
+  made.pass(100);
+  assert.deepEqual(tapOn(made, "shortGun"), []);
+  made.pass(TOUCH.awayAfterTakeMs);
+  assert.deepEqual(tapOn(made, "shortGun"), ["unarm down"]);
+});
+
+test("plates: in a fight no finger puts the gun away, nor one that rests or slides there", () => {
+  const made = makeGlass();
+  made.press(2, "fire");
+  assert.deepEqual(tapOn(made, "longGun"), []);
+  made.up(2);
+  assert.deepEqual(tapOn(made, "longGun"), []);
+  made.pass(TOUCH.awayAfterShotMs);
+  made.press(2, "aim");
+  made.pass(50);
+  made.up(2);
+  assert.deepEqual(tapOn(made, "longGun"), []);
+  made.press(2, "aim");
+  made.up(2);
+  assert.deepEqual(tapOn(made, "longGun", { ms: TOUCH.tapMs + 30 }), []);
+  assert.deepEqual(tapOn(made, "longGun", { slip: 20 }), []);
+  // The first step after a landing on his phone is 2.75 points long.
+  assert.deepEqual(tapOn(made, "longGun", { slip: 2.75 }), ["unarm down"]);
+  // Shooting begins while the finger is on the plate.
   made.press(1, "longGun");
+  made.press(2, "fire");
+  made.heard.length = 0;
   made.up(1);
-  assert.deepEqual(made.heard.filter((word) => word.endsWith("down")), ["sidearm down", "reload down", "primary down"]);
-  assert.equal(made.heard.length, 6);
+  assert.deepEqual(made.heard, []);
+});
+
+test("buttons are circles for the finger as for the eye, small ones count for more, and the nearer wins", () => {
+  const button = (place, x, y, half, round = true) => ({ place, x, y, halfW: half, halfH: half, round });
+  const all = () => true;
+  const big = button("big", 100, 100, 40);
+  const hit = (x, y, placed = [big]) => placeAt(placed, x, y, 56, all)?.place ?? null;
+  assert.equal(hit(139, 100), "big");
+  // In the corner of the square round it.
+  assert.equal(hit(131, 131), null);
+  assert.equal(hit(127, 127), "big");
+  const small = [button("small", 100, 100, 20)];
+  assert.equal(hit(127, 100, small), "small");
+  assert.equal(hit(120, 120, small), null);
+  const two = [button("left", 100, 100, 20), button("right", 148, 100, 20)];
+  assert.deepEqual([hit(122, 100, two), hit(126, 100, two)], ["left", "right"]);
+  // A small one laid onto a large one: its own circle is its own, whichever comes first in the list.
+  const onTop = button("onTop", 110, 100, 12);
+  for (const list of [[big, onTop], [onTop, big]]) {
+    assert.deepEqual([hit(110, 100, list), hit(120, 100, list), hit(124, 100, list), hit(80, 100, list)], ["onTop", "onTop", "big", "big"]);
+  }
+  // A plate keeps its corners.
+  assert.equal(hit(139, 139, [{ ...big, round: false }]), "big");
 });
 
 test("fingers: what is under More can be hit only while it is open, and any finger closes it", () => {
@@ -201,21 +270,82 @@ test("fingers: the zoom is there only while a sight with more than one is up", (
   assert.deepEqual(made.heard, ["zoom down", "zoom up"]);
 });
 
+/** iPhone mini with and without the bar of Safari, two Androids, an iPhone SE: without the safe edges. */
+const SMALL_PHONES = {
+  "812x375": { left: 50, top: 0, right: 762, bottom: 354 },
+  "812x325": { left: 50, top: 0, right: 762, bottom: 304 },
+  "800x360": { left: 34, top: 0, right: 780, bottom: 360 },
+  "740x360": { left: 20, top: 0, right: 720, bottom: 360 },
+  "667x375": { left: 20, top: 0, right: 647, bottom: 375 },
+  "667x331": { left: 20, top: 0, right: 647, bottom: 331 },
+};
+const apartOf = (a, b) => Math.max(Math.abs(a.x - b.x) - a.halfW - b.halfW, Math.abs(a.y - b.y) - a.halfH - b.halfH);
+
+test("the sheet under More lies on no other button, on every phone", () => {
+  const glasses = { "844x331": { left: 47, top: 0, right: 797, bottom: 310 }, "933x420": { left: 54, top: 0, right: 913, bottom: 420 }, ...SMALL_PHONES };
+  for (const [name, layout] of Object.entries(READY_LAYOUTS)) {
+    for (const [size, area] of Object.entries(glasses)) {
+      for (const mirror of [false, true]) {
+        const place = (buttons) => Object.entries(buttons).map(([at, spot]) => placeSpot(at, spot, area, MM, mirror));
+        for (const sheet of place(getMoreButtons({ layout: name }))) {
+          // The zoom and the eye go for as long as the sheet is there (TouchPlay.zooms, canLookAround).
+          for (const button of place(layout).filter(({ place: at }) => at !== "zoom" && at !== "lookAround")) {
+            assert.ok(apartOf(sheet, button) > 0, `${name} ${size} ${sheet.place} and ${button.place}: ${apartOf(sheet, button).toFixed(1)}`);
+          }
+        }
+      }
+    }
+  }
+});
+
+test("the sign for the sprint covers no button, wherever the stick stands", () => {
+  const glasses = { "844x331": { left: 47, top: 0, right: 797, bottom: 310 }, "933x420": { left: 54, top: 0, right: 913, bottom: 420 }, "1180x820": { left: 20, top: 24, right: 1160, bottom: 800 }, ...SMALL_PHONES };
+  const sign = { half: 13, gap: 13 };
+  for (const [name, layout] of Object.entries(READY_LAYOUTS)) {
+    for (const [size, area] of Object.entries(glasses)) {
+      for (const mirror of [false, true]) {
+        const placed = Object.entries(layout).map(([place, spot]) => placeSpot(place, spot, area, MM, mirror));
+        const rest = placed.find(({ place }) => place === "stick");
+        const out = { way: 0, x: 0, y: 0 };
+        const look = (x, y) => {
+          const isFree = placeSign(out, { x, y, half: rest.halfW }, sign, placed, (place) => place !== "stick", area, mirror);
+          const text = `${name} ${size}${mirror ? " mirrored" : ""} at ${x.toFixed(0)},${y.toFixed(0)}`;
+          assert.ok(isFree, text);
+          for (const button of placed) {
+            if (button.place !== "stick") assert.ok(apartOf({ ...out, halfW: 13, halfH: 13 }, button) > 0, `${text} on ${button.place}`);
+          }
+        };
+        look(rest.x, rest.y);
+        assert.equal(out.way, name === "two" ? 90 : 0, `${name} ${size}: up, or beside the ring where the peek buttons are over it`);
+        // Its middle is where the thumb lands: everywhere on its share of the glass that is no button.
+        const wide = (area.right - area.left) * 0.42;
+        for (let across = 1; across < wide; across += 9) {
+          for (let y = area.top + 1; y < area.bottom; y += 9) look(mirror ? area.right - across : area.left + across, y);
+        }
+      }
+    }
+  }
+});
+
 test("layouts: no two buttons touch, all are on the glass, on every phone, and nothing small is hard to hit", () => {
   const glasses = {
     "844x390": PHONE,
     "844x331": { left: 47, top: 0, right: 797, bottom: 310 },
     "932x430": { left: 59, top: 0, right: 873, bottom: 409 },
     "1180x820": { left: 20, top: 24, right: 1160, bottom: 800 },
+    ...SMALL_PHONES,
   };
-  for (const [name, layout] of Object.entries(READY_LAYOUTS)) {
+  for (const name of Object.keys(READY_LAYOUTS)) {
     for (const [size, area] of Object.entries(glasses)) {
+      const layout = getTouchLayout({ ...handSettings.touch, layout: name }, (area.bottom - area.top) / MM);
       for (const mirror of [false, true]) {
         const placed = Object.entries(layout).map(([place, spot]) => placeSpot(place, spot, area, MM, mirror));
         for (const [i, a] of placed.entries()) {
           const text = `${name} ${size} ${a.place}`;
           assert.ok(a.x - a.halfW >= area.left - 1e-6 && a.x + a.halfW <= area.right + 1e-6 && a.y - a.halfH >= area.top - 1e-6 && a.y + a.halfH <= area.bottom + 1e-6, text);
           for (const b of placed.slice(i + 1)) {
+            // One is there only with the sight up, the other only without it.
+            if ([a.place, b.place].sort().join() === "lookAround,zoom") continue;
             const apart = Math.max(Math.abs(a.x - b.x) - a.halfW - b.halfW, Math.abs(a.y - b.y) - a.halfH - b.halfH);
             assert.ok(apart > 0, `${text} and ${b.place}: ${apart.toFixed(1)}`);
           }

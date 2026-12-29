@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { addAfterEffect, addEffect, useThree } from "@react-three/fiber";
+import { isPhone } from "../../phone/phone-profile";
 import { getPerfMeterMode, perfReadout } from "../../hud/perf-metrics-store";
 import { useDisplayHz, watchDisplayRate } from "./display-rate";
 import { FrameMeter } from "./frame-meter";
+import { phonePace } from "./phone-pace";
 import { GpuFrameTimer } from "./gpu-frame-timer";
 
 type FrameMeterDriverProps = {
@@ -56,6 +58,8 @@ export function FrameMeterDriver({ paused, fpsCap, renderScale, gpuTiming }: Fra
       }
       if (!running) meter.restart();
       running = true;
+      // The screen's rate goes up and down there, and the game's with it.
+      if (isPhone) meter.targetFps = phonePace.fps;
       workStartMs = performance.now();
       if (mode === "full" && gpuTiming && !gpu) {
         gpu = new GpuFrameTimer(gl);

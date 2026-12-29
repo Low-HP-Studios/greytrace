@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -76,10 +77,15 @@ import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
 import { type ForcedPlan, isReload, ReloadChoreographer, standingParts, type StrokeInput } from "../weapons/reload-choreography";
 import { getPlan } from "../weapons/reloads";
-import { getGunLook } from "../weapons/collections";
+import { getGunLook, type GunLook } from "../weapons/collections";
 import { GunInspect, type InspectSituation } from "../weapons/inspect";
 import { DrawnGun } from "./runtime/drawn-gun";
 import { muzzleWithoutInspect } from "./runtime/inspect-shot";
+import { placeRunGun } from "./runtime/run-gun";
+import { RunWall } from "./runtime/run-wall";
+import type { BlockingVolume } from "../map-layout";
+import type { GunPlace } from "../anim/run-carry";
+import { isScope } from "../weapons/sight-choice";
 import { MAG } from "../weapons/reloads/plan";
 import {
   CANVAS_CAMERA,
@@ -343,6 +349,10 @@ const _stancePlacement: WeaponStancePlacement = {
   firstPersonSprint: 0,
   step: new THREE.Vector3(),
 };
+/** A scope stands so far over the line one looks along (metres). */
+const SCOPE_ABOVE_ITS_LINE = 0.025;
+const NO_VOLUMES: readonly BlockingVolume[] = [];
+const _runPlace: GunPlace = { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, roll: 0 };
 const _pistolPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _chestFramePos = new THREE.Vector3();
 const _chestFrameQuat = new THREE.Quaternion();
@@ -420,6 +430,10 @@ const DEBUG_SHOT_TEMPLATE: WeaponShotEvent = {
   kick: null,
   lastRound: false,
 };
+
+/** What a gun is heard with, for a pick in play. */
+const loadGunSounds = (id: LoadedGun["id"], look: GunLook | null) =>
+  sharedAudioManager.loadGunSounds(id, look?.sounds ?? null, look?.killSound ?? null);
 
 export const GameplayRuntime = forwardRef<
   GameplayRuntimeHandle,
@@ -502,7 +516,7 @@ export const GameplayRuntime = forwardRef<
   const characterId = characterOverride?.id;
   const characterModelScale = characterModel?.scale.x ?? 1;
   // This gun's own model for the primary (slot A) and sidearm (slot B).
-  const guns = useLoadoutGuns(loadout, presentation.phase === "playing", frozen, sunCasts);
+  const guns = useLoadoutGuns(loadout, presentation.phase === "playing", frozen, sunCasts, loadGunSounds);
   const gunsRef = useRef(guns);
   gunsRef.current = guns;
   // While the range stands: a rebuilt canvas, a gun from the tuning menu, moved alignment sliders.
@@ -527,6 +541,9 @@ export const GameplayRuntime = forwardRef<
   const inspectRef = useRef(kept.get("weapon.inspect", () => new GunInspect()));
   /** The weapon group's place without the inspect, and the muzzle of a shot that ends one. */
   const inspectRestRef = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), muzzle: new THREE.Vector3() });
+  /** The same without the run, and for a shot out of one. */
+  const runRestRef = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), muzzle: new THREE.Vector3() });
+  const runWallRef = useRef(new RunWall());
   const strokeInputRef = useRef<StrokeInput>({ weaponId: "kestrel", elapsedMs: 0, ms: 1 });
   useEffect(() => {
     if (!IK_DEBUG_ENABLED) return;
@@ -1018,28 +1035,31 @@ export const GameplayRuntime = forwardRef<
     };
   }, [kept]);
 
-  // Each gun's own sounds: load the loadout's two sets in the background. On a phone the menu comes before
-  // them, 2 seconds earlier for it, and play waits instead. There a gun picked later comes before its sounds, too.
+  // Each gun's own sounds: the loadout's two sets, and the kill sounds of their skins. Play waits for them, so the
+  // first shot is never heard with another sound; a gun picked in play waits in useLoadoutGuns. On a phone the menu
+  // comes before them, 2 seconds earlier for it.
   const soundsLoad = !isPhone || (booted && guns.ready);
   const primaryLook = getGunLook(loadout.primary, getLoadoutFinish(loadout, loadout.primary));
   const sidearmLook = getGunLook(loadout.sidearm, getLoadoutFinish(loadout, loadout.sidearm));
   const primarySounds = primaryLook?.sounds ?? null;
   const sidearmSounds = sidearmLook?.sounds ?? null;
-  useEffect(() => {
-    const load = () => audioRef.current.preloadGunSounds([loadout.primary, loadout.sidearm], [primarySounds, sidearmSounds]);
-    if (!isPhone) {
-      void load();
-      return;
-    }
-    const letGo = holdPlay();
-    if (soundsLoad) void load().finally(letGo);
-    return letGo;
-  }, [loadout.primary, loadout.sidearm, primarySounds, sidearmSounds, soundsLoad]);
   const primaryKill = primaryLook?.killSound ?? null;
   const sidearmKill = sidearmLook?.killSound ?? null;
   useEffect(() => {
-    audioRef.current.preloadSkinKills([primaryKill, sidearmKill].filter((id) => id !== null));
-  }, [primaryKill, sidearmKill]);
+    const { current: audio } = audioRef;
+    const letGo = holdPlay();
+    if (soundsLoad) {
+      void Promise.all([
+        audio.preloadGunSounds([loadout.primary, loadout.sidearm], [primarySounds, sidearmSounds]),
+        audio.preloadSkinKills([primaryKill, sidearmKill].filter((id) => id !== null)),
+      ]).finally(letGo);
+    }
+    return letGo;
+  }, [loadout.primary, loadout.sidearm, primarySounds, sidearmSounds, primaryKill, sidearmKill, soundsLoad]);
+  // A gun is heard as it is seen: not before its new model is in the picture.
+  useLayoutEffect(() => {
+    for (const gun of [guns.slotA, guns.slotB]) if (gun) audioRef.current.setGunLook(gun.id, gun.look?.sounds ?? null);
+  }, [guns.slotA, guns.slotB]);
 
   useEffect(() => {
     movementSettingsRef.current = movement;
@@ -1061,6 +1081,7 @@ export const GameplayRuntime = forwardRef<
     audioRef.current.stopReloadCues();
     audioRef.current.cancelSniperShelling();
     audioRef.current.endGunRun(boltOpen);
+    audioRef.current.letGunSoundsGo();
   }, []);
 
   const handleAction = useCallback(
@@ -1203,6 +1224,7 @@ export const GameplayRuntime = forwardRef<
 
   const resetForMenu = useCallback(() => {
     audioRef.current.stopRange();
+    audioRef.current.letGunSoundsGo();
     weaponRef.current.reset();
     controllerRef.current?.setPose(
       spawnPositionVector,
@@ -2648,6 +2670,7 @@ export const GameplayRuntime = forwardRef<
         (camera as THREE.PerspectiveCamera).fov,
         viewHeight,
         clampedDelta,
+        controller.getLookAway(),
       );
     }
     // Dry fire: one click per trigger press on an empty magazine or mid-reload.
@@ -2692,8 +2715,36 @@ export const GameplayRuntime = forwardRef<
     gunsRef.current.slotA?.lookMotion?.sling(fullness(postUpdateLoadout.slotA));
     gunsRef.current.slotB?.lookMotion?.sling(fullness(postUpdateLoadout.slotB));
 
-    // A shot ends an inspect and leaves from where the muzzle would be without it.
+    // In a run the gun is off the aim and goes with the steps; a shot brings its barrel back in this frame.
+    const { run } = playerMotion;
+    const carried = motionPosing && !run.off && displayedGun !== null && characterWeaponRef.current !== null && !restPoseOnly;
+    if (carried) {
+      const held = characterWeaponRef.current!;
+      const kind = pistolHeld ? "pistol" : displayedGun.stance === "heavy" ? "heavy" : "long";
+      if (shots.length > 0) run.shoot(kind, firstPerson);
+      runRestRef.current.position.copy(held.position);
+      runRestRef.current.quaternion.copy(held.quaternion);
+      const sight = displayedGun.eye.y + (isScope(displayedGun.sight) ? SCOPE_ABOVE_ITS_LINE : 0);
+      run.placeOf(kind, firstPerson, _runPlace, sight);
+      const share = 1 - controller.getAdsLerp();
+      placeRunGun(held, _runPlace, firstPerson ? 1 : characterModelScale, share);
+      if (firstPerson) runWallRef.current.reset();
+      else {
+        const { position, velocity } = playerMotion.frame;
+        const volumes = practiceMap.blockingVolumes ?? NO_VOLUMES;
+        const back = runWallRef.current.step(held, displayedGun.muzzle, _runPlace.yaw, controller.getYaw(), position, velocity, volumes, clampedDelta);
+        if (back > 0) {
+          held.position.copy(runRestRef.current.position);
+          held.quaternion.copy(runRestRef.current.quaternion);
+          _runPlace.yaw -= back;
+          placeRunGun(held, _runPlace, characterModelScale, share);
+        }
+      }
+    } else runWallRef.current.reset();
+    // A shot ends an inspect and leaves from where the muzzle would be without it, and so does one out of a run.
     const inspectShot = shots.length > 0 && reloadFrame.active && reloadFrame.kind === "inspect" && !!characterMuzzleRef.current;
+    const cleanShot = inspectShot ? inspectRestRef.current
+      : carried && shots.length > 0 && characterMuzzleRef.current ? runRestRef.current : null;
     if (shots.length > 0) inspectRef.current.stop();
 
     // ── Arms onto the gun: right palm on the grip, left on socket_hand_l ──
@@ -2720,12 +2771,12 @@ export const GameplayRuntime = forwardRef<
       const drawn = !firstPerson && !motionPosing && switchState.active && playerChar !== null;
       const pulledIn = displayedGun.stance === "heavy";
       if (drawn && pulledIn) drawnGunRef.current.keep(displayedGun, ikWeaponGroup, playerChar.position);
-      if (inspectShot) {
+      if (cleanShot) {
         const longGun = isShoulderedStance(displayedGun.stance);
         const heavy = displayedGun.stance === "heavy";
         muzzleWithoutInspect(
           stanceSkeleton, displayedGun, ikWeaponGroup, weaponHandAttach, characterModelScale,
-          inspectRestRef.current,
+          cleanShot,
           firstPerson ? camera.quaternion : null,
           firstPerson
             ? { share: 1 - controller.getAdsLerp(), maxPull: playerMotion.enabled ? PEEK_MAX_PULL : Infinity, maxSwing: 0 }
@@ -2737,7 +2788,7 @@ export const GameplayRuntime = forwardRef<
             },
           characterMuzzleRef.current!,
           _gunHandTargets,
-          inspectRestRef.current.muzzle,
+          cleanShot.muzzle,
         );
       }
       ikWeaponGroup.updateMatrixWorld(true);
@@ -2903,6 +2954,7 @@ export const GameplayRuntime = forwardRef<
         keepClipElbows,
         madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance) ? SHOULDERED_ELBOW_OUT : undefined,
         firstPerson ? null : ribRoomRef.current,
+        carried ? run : null,
       );
       if (motionPosing) playerMotion.parkour.keepHands(stanceSkeleton, displayedGun, firstPerson ? playerMotion.eyeSpot : null);
       viewChange?.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta, switchState.active);
@@ -2984,7 +3036,7 @@ export const GameplayRuntime = forwardRef<
       let shotMuzzle: THREE.Vector3 | null = null;
       if (!debugShot && characterMuzzleRef.current && playerChar?.visible) {
         shotMuzzle = tempMuzzleRef.current;
-        if (inspectShot) shotMuzzle.copy(inspectRestRef.current.muzzle);
+        if (cleanShot) shotMuzzle.copy(cleanShot.muzzle);
         else characterMuzzleRef.current.getWorldPosition(shotMuzzle);
       }
       gunfire.fire(shot, debugShot || firstPerson ? shot.origin : playerMotion.eyeSpot, shotMuzzle, camera);
@@ -3070,6 +3122,8 @@ export const GameplayRuntime = forwardRef<
     );
 
     shotVisuals.update(nowMs, gunAimT);
+    // Everything above goes by the camera of the aim.
+    controller.turnView();
 
     const equipped = weapon.isEquipped();
     if (lastWeaponEquippedRef.current !== equipped) {

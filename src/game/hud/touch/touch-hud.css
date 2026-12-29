@@ -61,7 +61,7 @@
   overflow: visible;
 }
 
-.touch-ground path {
+.touch-ground circle {
   vector-effect: non-scaling-stroke;
 }
 
@@ -111,12 +111,14 @@
 /* ── Only at times ───────────────────────────────────────── */
 
 .touch-hud:not([data-more]) .in-more,
-.touch-hud:not([data-zooms]) .in-zoom {
+.touch-hud:not([data-zooms]) .in-zoom,
+.touch-hud:not([data-around]) [data-place='lookAround'] {
   visibility: hidden;
 }
 
-/* A sheet over the sky, not a part of the picture. */
+/* A sheet over the picture, and over his other buttons if it has to be. */
 .touch-button.in-more {
+  z-index: 2;
   opacity: 1;
 }
 
@@ -125,14 +127,14 @@
 }
 
 .in-more .touch-icon {
-  inset: 10% 22% 34%;
-  width: 56%;
-  height: 56%;
+  inset: 12% 25% 38%;
+  width: 50%;
+  height: 50%;
 }
 
 .touch-word {
   position: absolute;
-  inset: auto 0 9%;
+  inset: auto 0 18%;
   font-size: 12px;
   line-height: 1;
   text-align: center;
@@ -148,7 +150,7 @@
 
 /* ── Stick ───────────────────────────────────────────────── */
 
-/* Over the peek buttons: the sign for the sprint can stand on them. */
+/* Over the peek buttons: it can stand on them while a thumb has it. */
 .touch-stick {
   z-index: 1;
 }
@@ -175,14 +177,14 @@
   fill: rgba(235, 233, 228, 0.85);
 }
 
-/* Slide up onto it and lift the thumb: the sprint stays on. */
+/* The thumb is far enough up: lifted now, the sprint stays on. touch-layer.ts puts it beside the ring, on no button. */
 .touch-runner {
   position: absolute;
-  bottom: calc(100% + 13px);
+  top: 50%;
   left: 50%;
   width: 26px;
   height: 26px;
-  margin-left: -13px;
+  margin: -13px;
   opacity: 0;
 }
 
@@ -215,18 +217,23 @@
 
 /* ── Guns ────────────────────────────────────────────────── */
 
+/* Its letters go by its height, which he can change (46 points at first). */
 .touch-plate {
-  background: var(--gt-hud-ground);
+  container-type: size;
+  opacity: var(--touch-opacity);
+  background: rgba(14, 16, 18, 0.5);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
   color: #c9ccca;
 }
 
+/* The gun in the hands: the only plate with a light bar. With empty hands none has it. */
 .touch-plate.is-held {
+  background: linear-gradient(var(--gt-chalk) 0 4px, rgba(14, 16, 18, 0.86) 4px);
   color: var(--gt-chalk);
 }
 
 .touch-plate[data-down] {
-  background: rgba(70, 74, 78, 0.92);
+  background-color: rgba(70, 74, 78, 0.92);
 }
 
 .touch-plate > * {
@@ -236,7 +243,7 @@
 .touch-plate__name {
   top: 14%;
   left: 7px;
-  font: 800 14px / 1 var(--gt-font-display);
+  font: 800 max(12px, 30.5cqh) / 1 var(--gt-font-display);
   text-transform: uppercase;
 }
 
@@ -255,23 +262,31 @@
   opacity: 0.8;
 }
 
+.touch-plate__away {
+  top: 15%;
+  right: 11px;
+  font-size: max(12px, 26cqh);
+  font-weight: 600;
+  line-height: 1;
+}
+
 .touch-plate__rounds {
   right: 11px;
   bottom: 15%;
-  font: 800 18px / 0.76 var(--gt-font-display);
+  font: 800 max(12px, 39cqh) / 0.76 var(--gt-font-display);
 }
 
 .is-held > .touch-plate__rounds {
-  right: 32px;
+  right: calc(11px + 46cqh);
   bottom: 21%;
-  font-size: 34px;
+  font-size: 74cqh;
 }
 
 .touch-plate__magazine {
   right: 11px;
   bottom: 21%;
   color: var(--gt-steel-2);
-  font-size: 12px;
+  font-size: max(12px, 26cqh);
   font-weight: 600;
   line-height: 1;
 }
@@ -288,7 +303,7 @@
 .touch-plate__loads {
   right: 11px;
   bottom: 21%;
-  font: 800 16px / 1 var(--gt-font-display);
+  font: 800 max(12px, 35cqh) / 1 var(--gt-font-display);
   text-transform: uppercase;
   animation: touch-loads 0.01s 0.2s both;
 }
@@ -307,7 +322,7 @@
 
 .touch-line {
   position: absolute;
-  inset: auto 34% 8% 12%;
+  inset: auto 30% 12%;
   height: 3px;
   background: rgba(235, 233, 228, 0.28);
 }

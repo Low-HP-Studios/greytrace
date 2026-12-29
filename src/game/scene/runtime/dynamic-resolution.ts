@@ -39,6 +39,8 @@ const HALF_RATE_FPS = 30;
 
 export class DynamicResolutionController {
   scale = 1;
+  /** It does not go below this one. */
+  leastScale = DYNAMIC_RESOLUTION_MIN_SCALE;
   private windowTime = 0;
   private windowFrames = 0;
   private overWindows = 0;
@@ -63,6 +65,17 @@ export class DynamicResolutionController {
     const display = displayHz > 0 ? displayHz : 60;
     const target = fpsCap > 0 ? Math.min(fpsCap, display) : display;
     this.targetFps = Math.min(MAX_TARGET_FPS, Math.max(30, target));
+  }
+
+  /** Is there a smaller picture to try, and did the last one help? */
+  canHelp(leastScale: number) {
+    return this.pauseDrops <= 0 && this.scale > leastScale + 1e-3;
+  }
+
+  /** Back to a scale from before, for a new target. */
+  putBack(scale: number) {
+    this.reset();
+    this.scale = scale;
   }
 
   reset() {
@@ -134,7 +147,7 @@ export class DynamicResolutionController {
         this.overWindows >= DROP_AFTER_WINDOWS &&
         this.cooldown <= 0 &&
         this.pauseDrops <= 0 &&
-        this.scale > DYNAMIC_RESOLUTION_MIN_SCALE + 1e-3
+        this.scale > this.leastScale + 1e-3
       ) {
         this.overWindows = 0;
         if (this.raisePending) {
@@ -172,7 +185,7 @@ export class DynamicResolutionController {
   private setScale(next: number) {
     const clamped = Math.min(
       1,
-      Math.max(DYNAMIC_RESOLUTION_MIN_SCALE, Math.round(next * 100) / 100),
+      Math.max(this.leastScale, Math.round(next * 100) / 100),
     );
     if (clamped === this.scale) return false;
     this.scale = clamped;

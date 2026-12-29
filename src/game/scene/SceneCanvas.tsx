@@ -4,6 +4,7 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -50,6 +51,7 @@ import {
   SceneFramePacer,
 } from "./runtime/FrameRateControl";
 import { FrameMeterDriver } from "./runtime/FrameMeterDriver";
+import { phonePace } from "./runtime/phone-pace";
 import { RangeFrameDriver } from "./runtime/range-frame";
 import { LabHud } from "../hud/LabHud";
 import { PlaygroundHud } from "../hud/PlaygroundHud";
@@ -256,7 +258,12 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
   // The menu keeps its fixed cap; gameplay uses the setting.
   const playFps = isPlaying ? settings.fpsCap : MENU_FRAME_RATE;
   const paceFps = frozen && (playFps === 0 || playFps > STANDING_FRAME_RATE) ? STANDING_FRAME_RATE : playFps;
-  const paceEnabled = paceFps > 0;
+  // In play a phone's pictures go with the refreshes of its screen (runtime/phone-pace.ts).
+  const pace = isPhone && isPlaying && !frozen ? phonePace : null;
+  useLayoutEffect(() => {
+    if (isPhone) phonePace.setGoal(settings.fpsCap);
+  }, [settings.fpsCap]);
+  const paceEnabled = paceFps > 0 || pace !== null;
   // The menu draws its own backdrop over the scene, so no frames are drawn
   // under it (the canvas is hidden too, see App.css).
   const scenePaused = !booting && presentation.phase === "menu";
@@ -367,7 +374,7 @@ export const Scene = memo(forwardRef<SceneHandle, SceneProps>(function Scene({
       frameloop={paceEnabled || scenePaused ? "never" : "always"}
     >
       <SceneContextRecoveryWatcher onContextLost={handleSceneContextLost} />
-      <SceneFramePacer enabled={paceEnabled && !scenePaused} fps={paceFps} drawNowRef={drawNowRef} />
+      <SceneFramePacer enabled={paceEnabled && !scenePaused} fps={paceFps} pace={pace} drawNowRef={drawNowRef} />
       <PausedClockRebase paused={scenePaused} />
       <RangeFrameDriver />
       <SceneryClock />

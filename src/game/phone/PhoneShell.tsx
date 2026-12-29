@@ -5,7 +5,7 @@ import { getSession, pauseSession, resumeWith, type SessionState, subscribeSessi
 import { isFullscreen, isFullscreenSupported, requestFullscreen } from "../session-input";
 import type { WindowMode } from "../types";
 import { answerBack, BackSteps } from "./back-steps";
-import { closeByBack } from "./close-on-back";
+import { closeByBack, hasWindows, watchWindows } from "./close-on-back";
 import { canLockLandscape, isUpright, lockLandscape, onTurn, useIsUpright } from "./landscape";
 import { attachSecondFinger } from "./second-finger";
 import { createScreenLight } from "./wake-lock";
@@ -60,10 +60,18 @@ export function PhonePlay({ windowMode, onMenu }: {
     const removed = new AbortController();
     const { signal } = removed;
     attachSecondFinger(signal);
-    const steps = new BackSteps(window.history, () => {
-      if (closeByBack()) return;
+    let lastBack = -Infinity;
+    const steps: BackSteps = new BackSteps(window.history, () => {
       const session = getSession();
-      const answer = answerBack(session);
+      // eslint-disable-next-line no-restricted-properties -- real time: between two swipes, also in the pause
+      const now = performance.now();
+      const since = now - lastBack;
+      if (closeByBack()) {
+        lastBack = now;
+        return;
+      }
+      const answer = answerBack(session, since);
+      if (answer !== "none") lastBack = now;
       if (answer === "pause") pauseSession();
       if (answer === "resume") resumeWith(session.by);
       if (answer === "menu") wanted.current.onMenu();
@@ -71,8 +79,16 @@ export function PhonePlay({ windowMode, onMenu }: {
     window.addEventListener("popstate", (event) => steps.popped(event.state), { signal });
     // The next touch puts back what a back has taken: also in the pause, where one closes the settings first.
     window.addEventListener("pointerup", () => {
-      if (getSession().phase === "playing") steps.fill();
+      if (getSession().phase === "playing" || hasWindows()) steps.fill();
     }, { capture: true, passive: true, signal });
+
+    watchWindows({
+      opened: () => steps.fill(),
+      // Over the menu only a window has steps: the next back leaves the site again.
+      lastClosed: () => {
+        if (getSession().phase === "menu") steps.clear();
+      },
+    });
 
     const light = createScreenLight();
     const pauseUpright = () => {
@@ -102,6 +118,7 @@ export function PhonePlay({ windowMode, onMenu }: {
     document.addEventListener("visibilitychange", () => light.want(isRunning(getSession())), { signal });
     return () => {
       removed.abort();
+      watchWindows(null);
       stopFollowing();
       stopTurning();
       light.want(false);

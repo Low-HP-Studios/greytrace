@@ -35,7 +35,8 @@ import {
   getPreset,
   listPresets,
   matchGraphicsPreset,
-  PHONE_FPS,
+  DEFAULT_PHONE_FPS,
+  PHONE_FPS_OPTIONS,
   type GraphicsPresetValues,
 } from "./graphics-presets";
 import { CROSSHAIR_COLOR_HEX } from "./crosshair-colors";
@@ -86,8 +87,11 @@ export const SETTINGS_VERSIONS = {
   touchVersion: 1,
 } as const;
 
-/** Saved on a phone only. Without it a save there is from before the phone's own preset, or a profile from a PC. */
-const PHONE_VERSION = isPhone ? { phoneVersion: 1 } : {};
+/**
+ * Saved on a phone only. Without it a save there is from before the phone's own preset, or a profile from a PC.
+ * 2: the frame rate is a choice. Before that every phone had 60, which nobody had picked.
+ */
+const PHONE_VERSION = isPhone ? { phoneVersion: 2 } : {};
 /** What is written beside the settings, here and in a copied profile. */
 export const SAVED_VERSIONS = { ...SETTINGS_VERSIONS, ...PHONE_VERSION };
 
@@ -392,9 +396,14 @@ export function readGraphicsSettings(
   phoneVersion?: unknown,
   phone: boolean = isPhone,
 ): GraphicsPresetValues & Pick<GameSettings, "graphicsPreset"> {
-  if (phone && phoneVersion !== 1) return { ...getPreset("phone", true), graphicsPreset: "phone" };
+  const version = typeof phoneVersion === "number" ? phoneVersion : 0;
+  if (phone && version < 1) return { ...getPreset("phone", true), graphicsPreset: "phone" };
+  const phoneFps = version >= 2 ? PHONE_FPS_OPTIONS.find(({ value }) => value === settings.fpsCap)?.value : undefined;
   const savedPreset = listPresets(phone).find((name) => name === settings.graphicsPreset);
-  if (savedPreset) return { ...getPreset(savedPreset, phone), graphicsPreset: savedPreset };
+  if (savedPreset) {
+    const preset = getPreset(savedPreset, phone);
+    return { ...preset, fpsCap: phone ? phoneFps ?? preset.fpsCap : preset.fpsCap, graphicsPreset: savedPreset };
+  }
   const legacy = typeof settings.graphicsPreset !== "string";
   const base: GraphicsPresetValues = legacy
     ? { ...getPreset(DEFAULT_GRAPHICS_PRESET) }
@@ -426,7 +435,7 @@ export function readGraphicsSettings(
         (settings.shadowQuality === "low" || settings.shadowQuality === "high")
       ? settings.shadowQuality
       : base.shadowQuality,
-    fpsCap: phone ? PHONE_FPS : legacy ? base.fpsCap : readFpsCap(settings.fpsCap, base.fpsCap),
+    fpsCap: phone ? phoneFps ?? DEFAULT_PHONE_FPS : legacy ? base.fpsCap : readFpsCap(settings.fpsCap, base.fpsCap),
   };
   return { ...values, graphicsPreset: matchGraphicsPreset(values, phone) };
 }

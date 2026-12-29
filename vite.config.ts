@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { phoneFilesPlugin } from "./scripts/phone/file-list-plugin.mjs";
 import { findStalePictures } from "./scripts/weapons/picture-sources.mjs";
 import { tuningSavesPlugin } from "./scripts/tuning/saves-plugin";
 
@@ -161,7 +162,7 @@ function rackPicturesPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), reviewPlugin(), rackPicturesPlugin(), tuningSavesPlugin()],
+  plugins: [react(), phoneFilesPlugin(), reviewPlugin(), rackPicturesPlugin(), tuningSavesPlugin()],
   base: "/",
   server: {
     port: 1420,

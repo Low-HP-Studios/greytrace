@@ -4,6 +4,7 @@ import { GameSettings, HudOverlayToggles, PictureShape } from "../../types";
 import { namedRefreshHz, useDisplayHz } from "../../scene/runtime/display-rate";
 import { useHasKeys } from "../../phone/has-keys";
 import { isPhone } from "../../phone/phone-profile";
+import { PhoneFrameRate } from "../../phone/PhoneFrameRate";
 import { isFullscreenSupported } from "../../session-input";
 import { PIXEL_RATIO_OPTIONS } from "../settings-constants";
 import {
@@ -181,12 +182,13 @@ export function GraphicsTab({
       >
         <ChoiceRow
           label="Preset"
-          hint="Sets render scale, pixel ratio, antialiasing, shadows and the FPS cap"
+          hint={`Sets render scale, pixel ratio, antialiasing${isPhone ? " and shadows" : ", shadows and the FPS cap"}`}
           value={settings.graphicsPreset}
           options={GRAPHICS_PRESET_OPTIONS}
           onChange={(preset) =>
             setSettings((prev) => applyGraphicsPreset(prev, preset))}
         />
+        {isPhone ? <PhoneFrameRate settings={settings} setSettings={setSettings} /> : null}
         <SwitchRow
           label="Dynamic resolution"
           hint="Lowers the render scale while the frame rate drops, and raises it again when there is headroom."

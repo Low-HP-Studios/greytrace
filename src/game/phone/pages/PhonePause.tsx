@@ -8,10 +8,12 @@ import { REPORT_OPEN } from "../../internal";
 import { openGunRack, resumeSession } from "../../session";
 import { ChipField } from "../../settings/pad/ChipField";
 import { SettingsModal } from "../../settings/SettingsModal";
-import { DEFAULT_TOUCH_SETTINGS, TOUCH_LIMITS, type TouchSettings } from "../../settings/touch/touch-settings";
+import { BUTTON_HINT, DEFAULT_TOUCH_SETTINGS, TOUCH_LIMITS, type TouchSettings } from "../../settings/touch/touch-settings";
 import { TILTS, useTiltChoice } from "../../settings/touch/use-tilt-choice";
 import { RangeField } from "../../SettingsPanels";
 import { closeOnBack } from "../close-on-back";
+import { PhoneFrameRate } from "../PhoneFrameRate";
+import { openLayoutEditor } from "../editor/layout-editor-store";
 import "./phone-pages.css";
 
 /**
@@ -26,10 +28,12 @@ type PhonePauseProps = Omit<ComponentProps<typeof SettingsModal>, "isPauseMenu" 
 
 export function PhonePause(props: PhonePauseProps) {
   const { state, saved, mapLabel, onResume, onReturnToLobby, run } = props;
-  const { settings: { touch, pad }, setSettings, audioVolumes, setAudioVolumes } = saved;
+  const { settings: { touch, pad, windowMode }, setSettings, audioVolumes, setAudioVolumes } = saved;
   const [allSettings, setAllSettings] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const device = useDevice();
+  // As he paused: a finger after a key would else move the button away from under itself.
+  const [hasEditor] = useState(device === "touch");
   const setTouch = (part: Partial<TouchSettings>) =>
     setSettings((prev) => ({ ...prev, touch: { ...prev.touch, ...part } }));
   const tilt = useTiltChoice(touch.tilt, setTouch);
@@ -88,7 +92,9 @@ export function PhonePause(props: PhonePauseProps) {
             </>
           )
           : null}
-        <button type="button" className="gt-btn gt-btn--quiet is-wide" onClick={onReturnToLobby}>Back to menu</button>
+        {hasEditor ? <button type="button" className="gt-btn" onClick={() => openLayoutEditor(windowMode)}>Edit buttons</button> : null}
+        <button type="button" className={`gt-btn gt-btn--quiet${hasEditor ? "" : " is-wide"}`} onClick={onReturnToLobby}>Back to menu</button>
+        {hasEditor && !run ? <p className="gt-pp-hint">{BUTTON_HINT}</p> : null}
       </div>
 
       <section className={`gt-pp-quick gt-settings-content${REPORT_OPEN ? " has-report" : ""}`} aria-label="Quick settings">
@@ -132,6 +138,7 @@ export function PhonePause(props: PhonePauseProps) {
               />
             </>
           )}
+        <PhoneFrameRate settings={saved.settings} setSettings={setSettings} />
         <RangeField
           label="Volume" min={0} max={100} step={5} suffix="%"
           value={percent(audioVolumes.master)} onChange={(value) => setAudioVolumes((prev) => ({ ...prev, master: value / 100 }))}

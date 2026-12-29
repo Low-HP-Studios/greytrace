@@ -4,6 +4,7 @@ import { keepFootOverFloor, lowestOfFoot, pointFoot, raiseFoot } from "../../ani
 import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
 import { GUN_HEAVE } from "../../anim/parkour";
+import { RUN, RunCarry, type RunFrame } from "../../anim/run-carry";
 import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
 import { PEEK_TRAVEL } from "../../anim/upper-body";
 import type { CharacterDefinition } from "../../characters";
@@ -157,6 +158,10 @@ export class PlayerMotion {
   readonly easing = new StanceEasing();
   /** Over cover, up ledges and off walls. */
   readonly parkour = new Parkour();
+  /** The gun in a run, off the aim and with the steps. */
+  readonly run = new RunCarry();
+  private readonly runFrame: RunFrame = { sprinting: false, hands: false, aiming: false, busy: 0, running: false, speed: 0, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
+  private readonly runTrunk = { share: 0, chest: 0, sway: 0, faces: 0, shoulders: 0 };
   /** He aims or fires, and his left hand has a magazine or another gun to see to (GameplayRuntime says so). */
   gunBusy = 0;
   handBusy = false;
@@ -273,6 +278,7 @@ export class PlayerMotion {
     const was = this.posing;
     this.posing = this.canPose(playing);
     const { posing, fresh } = this;
+    if (fresh || !posing) this.run.reset();
     if (!player) return;
     if (posing !== was && !fresh) {
       player.left.keep();
@@ -370,8 +376,10 @@ export class PlayerMotion {
     input.pistol = this.pistolShare.value;
     input.empty = this.emptyShare.value;
     input.parkour = frame.moves ? this.parkour.cue : null;
+    input.run = this.stepRun(motion, dt);
     resetStanceArmStretch(player.arms);
     motion.update(input, dt);
+    this.run.follow(motion.mode === "move" ? motion.phase : null, motion.cycleSeconds(), dt);
     if (this.handOver !== null) {
       const { legs } = player.body;
       const at = root?.position.y ?? 0;
@@ -383,6 +391,31 @@ export class PlayerMotion {
     easeTowards(side, motion.beat.side, GUN_STEP_SECONDS, dt);
     this.sinceStep += dt;
     this.sinceAir = motion.mode === "air" ? 0 : this.sinceAir + dt;
+  }
+
+  /** What the run does to the gun, and the part of it that is the trunk's; null when there is none. */
+  private stepRun(motion: HumanMotion, dt: number): HumanMotionInput["run"] {
+    const { run, runFrame, runTrunk, frame, keys } = this;
+    const { cue, handShare } = this.parkour;
+    runFrame.sprinting = keys.sprint > 0;
+    runFrame.hands = this.empty || this.handBusy || handShare > 0 || cue.tuck + cue.climb + cue.wallFoot + cue.gunUp + cue.thrown > 0.02;
+    runFrame.aiming = keys.aim > 0;
+    runFrame.busy = this.gunBusy;
+    runFrame.running = motion.mode === "move" && frame.grounded && keys.crouch === 0;
+    runFrame.speed = Math.hypot(frame.velocity.x, frame.velocity.y);
+    runFrame.verticalSpeed = frame.grounded ? 0 : frame.verticalSpeed;
+    runFrame.turnRate = this.turnRate;
+    runFrame.aimPitch = frame.aimPitch;
+    run.step(runFrame, dt);
+    if (run.off) return null;
+    // Before his own eyes the shoulders do less, or the gun is out of the left hand's reach in every other step.
+    const seen = 1 - 0.5 * this.ownViewShare;
+    runTrunk.share = run.share;
+    runTrunk.chest = RUN.chest * seen;
+    runTrunk.sway = RUN.sway * seen;
+    runTrunk.faces = RUN.faces;
+    runTrunk.shoulders = RUN.shoulders * seen;
+    return runTrunk;
   }
 
   /**
@@ -569,7 +602,8 @@ export class PlayerMotion {
     }
     const { step, side } = this.gunBeat;
     const size = 1 + GUN_STEP.sprint * this.easing.sprint;
-    out.set(-GUN_STEP.side * side.value, -GUN_STEP.up * step.value, -GUN_STEP.back * step.value).multiplyScalar(size);
+    // In a run off the aim the gun has a swing of its own.
+    out.set(-GUN_STEP.side * side.value, -GUN_STEP.up * step.value, -GUN_STEP.back * step.value).multiplyScalar(size * (1 - this.run.share));
     const { thrown } = this.parkour.cue;
     out.y -= GUN_HEAVE.down * thrown;
     out.z -= GUN_HEAVE.back * thrown;

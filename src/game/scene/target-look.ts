@@ -5,6 +5,7 @@ import { gameNow } from "../game-clock";
 import { TARGET_PALETTES } from "../settings/target-colors";
 import type { TargetColor } from "../types";
 import { cloneCharacterMaterials } from "./CharacterModel";
+import { createJoinedMaterial, joinBody, type PartLook } from "./runtime/joined-body";
 import { TARGET_FLASH_MS } from "./scene-constants";
 
 /**
@@ -85,6 +86,58 @@ export function createTargetLook(model: THREE.Object3D): TargetLook {
     dispose() {
       for (const material of materials) material.dispose();
       for (const twin of flash.values()) twin.dispose();
+    },
+  };
+}
+
+/**
+ * The same as one mesh with one material, for a phone (runtime/joined-body.ts).
+ * A body that is not made like ours keeps its parts.
+ */
+export function createJoinedTargetLook(model: THREE.Object3D): TargetLook {
+  const parts: THREE.MeshStandardMaterial[] = [];
+  model.traverse((child) => {
+    const mesh = child as THREE.SkinnedMesh;
+    if (mesh.isSkinnedMesh && mesh.material instanceof THREE.MeshStandardMaterial) parts.push(mesh.material);
+  });
+  const skin = parts.find(({ name, map, normalMap, roughnessMap, metalnessMap, aoMap }) =>
+    !SUIT_PARTS[name] && map && normalMap && roughnessMap && metalnessMap && aoMap);
+  const cloth = parts.find(({ name, normalMap }) => name.startsWith("cloth_") && normalMap)?.normalMap;
+  // One set of pictures for the skin, one for the cloth.
+  const isOurs = skin && cloth && parts.every(({ name, normalMap, map }) =>
+    normalMap === (name.startsWith("cloth_") ? cloth : skin.normalMap) && (SUIT_PARTS[name] || map === skin.map));
+  if (!isOurs) return createTargetLook(model);
+
+  const looks = parts.map(({ name, color }): PartLook => {
+    const part = SUIT_PARTS[name];
+    const isCloth = name.startsWith("cloth_");
+    return {
+      color: part === "shoes" ? new THREE.Color(SHOE_COLOR) : color.clone(),
+      isSkin: !part, isCloth, roughness: FABRIC_ROUGHNESS, relief: part && !isCloth ? COVERED_SKIN_RELIEF : 1,
+    };
+  });
+  const base = createJoinedMaterial(skin, cloth, looks);
+  if (!joinBody(model, base)) {
+    base.dispose();
+    return createTargetLook(model);
+  }
+  const twin = createJoinedMaterial(skin, cloth, looks);
+  return {
+    flash: new Map([[base, twin]]),
+    setFlash(level) {
+      twin.emissiveIntensity = FLASH_GLOW * level;
+    },
+    setColor(color) {
+      const palette = TARGET_PALETTES[color];
+      twin.emissive.set(palette.flash);
+      parts.forEach(({ name }, index) => {
+        const part = SUIT_PARTS[name];
+        if (part && part !== "shoes") looks[index].color.set(palette[part]);
+      });
+    },
+    dispose() {
+      base.dispose();
+      twin.dispose();
     },
   };
 }
