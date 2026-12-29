@@ -93,6 +93,7 @@ export function PhonePause(props: PhonePauseProps) {
           : null}
         {hasEditor ? <button type="button" className="gt-btn" onClick={() => openLayoutEditor(windowMode)}>Edit buttons</button> : null}
         <button type="button" className={`gt-btn gt-btn--quiet${hasEditor ? "" : " is-wide"}`} onClick={onReturnToLobby}>Back to menu</button>
+        {hasEditor && !run ? <p className="gt-pp-hint">{BUTTON_HINT}</p> : null}
       </div>
 
       <section className={`gt-pp-quick gt-settings-content${REPORT_OPEN ? " has-report" : ""}`} aria-label="Quick settings">
@@ -140,7 +141,6 @@ export function PhonePause(props: PhonePauseProps) {
           label="Volume" min={0} max={100} step={5} suffix="%"
           value={percent(audioVolumes.master)} onChange={(value) => setAudioVolumes((prev) => ({ ...prev, master: value / 100 }))}
         />
-        {device === "touch" ? <p className="gt-pp-pad">{BUTTON_HINT}</p> : null}
       </section>
     </div>
   );
