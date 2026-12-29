@@ -149,6 +149,7 @@ export class GunFinish {
   private receiver: readonly [number, number] = [-Infinity, Infinity];
   private current: FinishId = DEFAULT_FINISH_ID;
   private dressing: Promise<void> | null = null;
+  private changes: Promise<{ mesh: THREE.Mesh; material: THREE.Material }[]> | null = null;
 
   /**
    * Call right after buildGunRig, before the rig is moved or cloned: the
@@ -247,7 +248,24 @@ export class GunFinish {
     return this.dressing;
   }
 
+  /** Builds the shader before the first finish is picked, so that it shows at once. Nothing changes in the picture. */
+  async prepare(
+    roots: readonly THREE.Object3D[],
+    compile: CompileAhead,
+    getDetail: () => THREE.Texture = getFinishDetailTexture,
+  ): Promise<void> {
+    if (this.changes || this.edges.size === 0) return;
+    this.uniforms.uFinDetail.value = getDetail();
+    this.changes = this.build(roots, compile);
+    await this.changes;
+  }
+
   private async dress(roots: readonly THREE.Object3D[], compile: CompileAhead) {
+    this.changes ??= this.build(roots, compile);
+    for (const { mesh, material } of await this.changes) mesh.material = material;
+  }
+
+  private async build(roots: readonly THREE.Object3D[], compile: CompileAhead) {
     const dressed = new Map<THREE.Material, THREE.Material>();
     const changes: { mesh: THREE.Mesh; material: THREE.Material }[] = [];
     const standIns = new THREE.Group();
@@ -269,7 +287,7 @@ export class GunFinish {
     }
     // If this fails the shader compiles on its first draw instead.
     await compile(standIns).catch(() => undefined);
-    for (const { mesh, material } of changes) mesh.material = material;
+    return changes;
   }
 
   private createMaterial(source: THREE.Material, edge: THREE.Texture): THREE.Material {

@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { keepIfLoaded, loadGlbAsset } from "../AssetLoader";
 import { readJson } from "../phone/files";
 import { isPhone } from "../phone/phone-profile";
+import { afterPicture } from "../phone/picture-first";
 import type { WeaponKind } from "../Weapon";
 import {
   getLoadoutFinish,
@@ -298,6 +299,7 @@ export function useLoadoutGuns(
     const load = async (id: WeaponId, look: FinishId) => {
       // Behind the menu play waits for them instead (GameplayRuntime.tsx).
       const sounds = stageRef.current.playing ? stageRef.current.loadSounds(id, getGunLook(id, look)).catch(() => undefined) : null;
+      if (!stageRef.current.playing) await afterPicture();
       // A collection whose file is missing: the normal gun.
       const gun = await loadGun(id, look) ?? (look === DEFAULT_FINISH_ID ? null : await loadGun(id));
       const { current: stage } = stageRef;
