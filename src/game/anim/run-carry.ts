@@ -54,7 +54,7 @@ const place = (right: number, up: number, ahead: number, yaw: number, pitch: num
  */
 const BOTH_HANDS: RunWayNumbers = {
   long: {
-    own: { place: place(-0.02, -0.014, -0.005, 27, 8, 14), swing: place(0.025, 0.017, 0.01, 3.2, 2.4, 5) },
+    own: { place: place(-0.023, -0.018, -0.045, 27, 8, 14), swing: place(0.025, 0.017, 0.01, 3.2, 2.4, 5) },
     seen: { place: place(-0.03, -0.12, 0.03, 46, 16, 14), swing: place(0.045, 0.024, 0.02, 8, 5, 8) },
   },
   pistol: {
@@ -86,12 +86,15 @@ export const RUN = {
   /** It lags behind a jump and a landing (metres for each m/s), and a turn of the view (degrees for each radian a second). */
   heave: 0.006,
   drag: 0.8,
+  /** Seen from outside, a look up or down moves the gun by this much less: he carries it before his chest. */
+  level: 0.6,
   /** Way B is not built yet: null plays as today. */
   ways: { a: BOTH_HANDS, b: null } as { a: RunWayNumbers; b: RunWayNumbers | null },
 };
 
-/** Half the time back onto the aim when he fires or aims, and when the hands have other work (seconds). */
-const ON_AIM_SECONDS = 0.025;
+/** Half the time back onto the aim when he fires, when he only aims, and when the hands have other work (seconds). */
+const FIRE_SECONDS = 0.025;
+const AIM_SECONDS = 0.045;
 const HANDS_OFF_SECONDS = 0.06;
 /** In the frame of a shot the barrel is no further off the aim than this (degrees). */
 export const SHOT_ANGLE = 4;
@@ -114,6 +117,7 @@ const LOWEST_AT = 0.09;
 const NEARLY = 1e-5;
 
 const TAU = Math.PI * 2;
+const DEG = Math.PI / 180;
 const clamp = (value: number, most: number) => Math.max(-most, Math.min(most, value));
 const wrap = (turns: number) => turns - Math.round(turns);
 
@@ -139,15 +143,17 @@ export type RunFrame = {
   /** He sprints with a gun that has nothing else to do; `hands`: it has (a reload, a switch, an edge). */
   sprinting: boolean;
   hands: boolean;
-  /** He aims or fires (0-1). */
+  /** He aims; and how far the gun is up for it already, or 1 while he fires. */
+  aiming: boolean;
   busy: number;
   /** On his feet and not down in a crouch or a slide. */
   running: boolean;
   /** Over the ground, and up (m/s). */
   speed: number;
   verticalSpeed: number;
-  /** Of the view (radians a second, + left). */
+  /** Of the view (radians a second, + left), and where it looks (radians, + up). */
   turnRate: number;
+  aimPitch: number;
 };
 
 export class RunCarry {
@@ -164,11 +170,12 @@ export class RunCarry {
   private stepsAt = 0;
   private late = 0;
   private walks = false;
+  private aimPitch = 0;
   private way: RunWayNumbers | null = null;
 
   /** 0-1: how much of the run the trunk takes on. */
   get share(): number {
-    return Math.min(1, Math.max(0, this.moved.value));
+    return Math.min(1, Math.max(0, this.moved.value * RUN.amount));
   }
 
   /** Nothing of it is on the gun: it is exactly where it is today. */
@@ -195,19 +202,23 @@ export class RunCarry {
     if (chosen) this.way = chosen;
     if (!this.way) return;
     const { moved, turned, canted, life } = this;
-    const carries = chosen !== null && frame.sprinting && !frame.hands && frame.busy === 0;
-    const to = carries ? RUN.amount : 0;
-    if (frame.busy > 0 || frame.hands) {
-      const seconds = frame.busy > 0 ? ON_AIM_SECONDS : HANDS_OFF_SECONDS;
-      for (const one of [moved, turned, canted]) easeTowards(one, 0, seconds, dt);
+    const free = chosen !== null && !frame.hands && !frame.aiming && frame.busy === 0;
+    const carries = free && frame.sprinting;
+    const back = frame.hands && frame.busy < 1 ? HANDS_OFF_SECONDS : AIM_SECONDS + (FIRE_SECONDS - AIM_SECONDS) * frame.busy;
+    const to = carries ? 1 : 0;
+    this.aimPitch = frame.aimPitch / DEG;
+    if (chosen !== null && !free) {
+      easeTowards(moved, 0, back, dt);
+      easeTowards(turned, 0, back, dt);
+      easeTowards(canted, 0, back, dt);
     } else {
       settle(moved, to, RUN.pace, RUN.settles, dt);
       settle(turned, to, RUN.pace * TURN_LATER, RUN.settles, dt);
       settle(canted, to, RUN.pace * ROLL_SOONER, RUN.settles, dt);
     }
-    const lives = chosen !== null && frame.running && !frame.hands && frame.busy === 0;
+    const lives = free && frame.running;
     const pace = Math.min(1, frame.speed / FULL_SPEED);
-    easeTowards(life, lives ? (carries ? 1 : RUN.jog) * pace * RUN.amount : 0, frame.busy > 0 ? ON_AIM_SECONDS : LIFE_SECONDS, dt);
+    easeTowards(life, lives ? (carries ? 1 : RUN.jog) * pace : 0, free ? LIFE_SECONDS : back, dt);
     settle(this.heave, clamp(-frame.verticalSpeed * RUN.heave, MOST_HEAVE), HEAVE_PACE, HEAVE_SETTLES, dt);
     settle(this.drag, clamp(-frame.turnRate * RUN.drag, MOST_DRAG), HEAVE_PACE, HEAVE_SETTLES, dt);
     const left = Math.abs(moved.value) + Math.abs(turned.value) + Math.abs(canted.value) + life.value;
@@ -248,9 +259,10 @@ export class RunCarry {
     if (!way) return out;
     const kind = pistol ? way.pistol : way.long;
     const { place: to, swing } = firstPerson ? kind.own : kind.seen;
-    const life = this.life.value;
-    const moved = this.moved.value;
-    const turned = this.turned.value;
+    // The one slider for all of it counts here, so it shows at once also while the range stands.
+    const life = this.life.value * RUN.amount;
+    const moved = this.moved.value * RUN.amount;
+    const turned = this.turned.value * RUN.amount;
     // The shoulders go to the left as the left foot lands. The gun swings after them, the barrel after the gun.
     const at = phase - RUN.lag;
     const side = -Math.cos(TAU * at);
@@ -263,7 +275,8 @@ export class RunCarry {
     // Only a gun that is off the aim already turns with the steps.
     out.yaw = to.yaw * turned - (swing.yaw * lateSide * life + this.drag.value) * turned;
     out.pitch = to.pitch * turned - swing.pitch * lateDrop * life * turned;
-    out.roll = to.roll * this.canted.value - swing.roll * lateSide * life;
+    if (!firstPerson) out.pitch -= this.aimPitch * RUN.level * Math.min(1, turned);
+    out.roll = to.roll * this.canted.value * RUN.amount - swing.roll * lateSide * life;
     return out;
   }
 
@@ -271,7 +284,7 @@ export class RunCarry {
   elbowOut(side: "left" | "right"): number {
     if (!this.way) return 0;
     const beat = Math.cos(TAU * (this.phase - RUN.lag - RUN.barrelLag));
-    return (side === "left" ? -1 : 1) * beat * this.way.elbows * (Math.PI / 180) * this.life.value;
+    return (side === "left" ? -1 : 1) * beat * this.way.elbows * DEG * this.life.value * RUN.amount;
   }
 }
 

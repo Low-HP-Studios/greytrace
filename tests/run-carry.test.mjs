@@ -1,0 +1,240 @@
+// How a gun is carried in a run: the rules, without a body or a picture.
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import * as THREE from "three";
+import { loadModule } from "../scripts/load-module.mjs";
+
+const { RUN, RUN_WAYS, RunCarry, SHOT_ANGLE, dropOf, getRunWay, readRunWay } = await loadModule("/src/game/anim/run-carry.ts");
+const { placeRunGun } = await loadModule("/src/game/scene/runtime/run-gun.ts");
+const { createSway, settle } = await loadModule("/src/game/anim/sway.ts");
+
+const FIELDS = ["right", "up", "ahead", "yaw", "pitch", "roll"];
+/** Two steps of a sprint (seconds). */
+const CYCLE = 0.52;
+const JOG = { sprinting: false, hands: false, aiming: false, busy: 0, running: true, speed: 5.6, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
+const SPRINT = { ...JOG, sprinting: true, speed: 8.6 };
+const placeOf = (carry, pistol = false, own = true) => ({ ...carry.placeOf(pistol, own, {}) });
+const angleOf = ({ yaw, pitch }) => Math.hypot(yaw, pitch);
+const wrap = (turns) => turns - Math.floor(turns);
+
+/** A run of `seconds`; `at(t)` gives the frame, `each` sees every one of them. */
+function run(seconds, at, { hz = 60, carry = new RunCarry(), from = 0, each } = {}) {
+  const dt = 1 / hz;
+  for (let i = 1; i <= Math.round(seconds * hz); i++) {
+    const frame = at(from + i * dt);
+    carry.step(frame, dt);
+    carry.follow(frame.running ? wrap((from + i * dt) / CYCLE) : null, CYCLE, dt);
+    if (frame.shoots) carry.shoot(false, true);
+    each?.(carry, from + i * dt, frame);
+  }
+  return carry;
+}
+
+describe("a gun in a run", () => {
+  const before = structuredClone(RUN);
+  /** Number by number: the tuning menu holds on to the objects. */
+  const reset = (live = RUN, from = before) => {
+    for (const [key, value] of Object.entries(from)) {
+      if (value !== null && typeof value === "object") reset(live[key], value);
+      else live[key] = value;
+    }
+  };
+  beforeEach(() => {
+    reset();
+    RUN.way = 1;
+  });
+  afterEach(() => reset());
+
+  test("nobody gets another run than today's by himself", () => {
+    assert.equal(before.way, 0);
+    assert.deepEqual(["", "?run=0", "?run=x", "?other=a"].map(readRunWay), [0, 0, 0, 0]);
+    assert.deepEqual(["?run=a", "?movedebug&run=b"].map((search) => RUN_WAYS[readRunWay(search)]), ["a", "b"]);
+    RUN.way = 0;
+    assert.equal(getRunWay(), null);
+    const carry = run(1, () => SPRINT);
+    assert.ok(carry.off && carry.numbers === null && carry.share === 0 && carry.elbowOut("left") === 0);
+    for (const field of FIELDS) assert.equal(placeOf(carry)[field], 0);
+  });
+
+  test("the same at 60, 144 and 200 frames a second", () => {
+    for (const seconds of [0.15, 0.3, 0.5, 1, 1.7]) {
+      const [slow, ...fast] = [60, 144, 200].map((hz) => placeOf(run(seconds, () => SPRINT, { hz })));
+      // A frame of 1/144 s does not end at every time asked for: the steps are up to 3.5 ms further.
+      for (const one of fast) {
+        for (const field of FIELDS) {
+          const within = ["yaw", "pitch", "roll"].includes(field) ? 1 : 0.0025;
+          assert.ok(Math.abs(one[field] - slow[field]) < within, `${field} after ${seconds} s: ${one[field]}, ${slow[field]}`);
+        }
+      }
+    }
+  });
+
+  test("it goes with the steps: each cycle the same, left and right not", () => {
+    const seen = [];
+    run(6 * CYCLE, () => SPRINT, { hz: 100 / CYCLE, each: (carry) => seen.push(placeOf(carry)) });
+    const last = seen.slice(500, 600);
+    for (const [i, one] of seen.slice(400, 500).entries()) {
+      for (const field of FIELDS) assert.ok(Math.abs(one[field] - last[i][field]) < 0.02, field);
+    }
+    const spread = (field) => Math.max(...last.map((one) => one[field])) - Math.min(...last.map((one) => one[field]));
+    assert.ok(spread("right") > 0.03 && spread("up") > 0.02 && spread("roll") > 5, "it lives");
+    // Up and down twice, to the sides once.
+    const highest = last.filter((one, i) => one.up > last[(i + 99) % 100].up && one.up >= last[(i + 1) % 100].up);
+    const right = last.filter((one, i) => one.right > last[(i + 99) % 100].right && one.right >= last[(i + 1) % 100].right);
+    assert.deepEqual([highest.length, right.length], [2, 1]);
+    // It is lowest after a foot has landed, and its barrel swings after the gun.
+    const at = (field, pick) => last.findIndex((one) => one[field] === pick(...last.map((every) => every[field]))) / 100;
+    const lowest = wrap(at("up", Math.min) * 2 + 0.02) / 2;
+    assert.ok(lowest > 0.02 && lowest < 0.25, `lowest at ${lowest}`);
+  });
+
+  test("it drops at a foot faster than it comes up", () => {
+    const heights = Array.from({ length: 1000 }, (_, i) => -dropOf(i / 2000));
+    const down = heights.filter((one, i) => one < heights[(i + 999) % 1000]).length;
+    assert.ok(down > 250 && down < 450, `${down} of 1000 on the way down`);
+  });
+
+  test("the muzzle stays left of the middle, below the crosshair, and near", () => {
+    for (const pistol of [true, false]) {
+      for (const own of [true, false]) {
+        run(3, (t) => ({ ...SPRINT, turnRate: 4 * Math.sin(3 * t) }), { each: (carry, t) => {
+          const one = placeOf(carry, pistol, own);
+          assert.ok(Math.hypot(one.right, one.up, one.ahead) < 0.22, "near its place");
+          assert.ok(Math.abs(one.yaw) < 70 && Math.abs(one.pitch) < 40 && Math.abs(one.roll) < 35, JSON.stringify(one));
+          if (t > 0.8) assert.ok(one.yaw > 8, `muzzle at ${one.yaw}`);
+        } });
+      }
+    }
+  });
+
+  test("in a jog the barrel stays on the aim, and the gun still lives", () => {
+    let most = 0;
+    run(2, () => JOG, { each: (carry) => {
+      const one = placeOf(carry);
+      assert.equal(angleOf(one), 0);
+      most = Math.max(most, Math.abs(one.right));
+    } });
+    assert.ok(most > 0.004 && most < 0.02, `${most} m to the side`);
+  });
+
+  test("a start and a stop swing past their place, a little", () => {
+    let furthest = 0;
+    for (const field of FIELDS) RUN.ways.a.long.own.swing[field] = 0;
+    const { yaw } = RUN.ways.a.long.own.place;
+    const carry = run(1.5, () => SPRINT, { each: (one) => { furthest = Math.max(furthest, placeOf(one).yaw); } });
+    assert.ok(furthest > yaw * 1.02 && furthest < yaw * 1.2, `${furthest} of ${yaw}`);
+    let least = 0;
+    run(1.5, () => ({ ...JOG, running: false, speed: 0 }), { carry, each: (one) => { least = Math.min(least, placeOf(one).yaw); } });
+    assert.ok(least < 0 && least > -yaw * 0.2, `${least}`);
+    assert.ok(angleOf(placeOf(carry)) < 0.05, "and is back on the aim");
+  });
+
+  test("a shot out of a run: the barrel is there in its frame, all of the gun in 70 ms, and it stays", () => {
+    for (const hz of [30, 60, 144, 200]) {
+      for (let start = 1; start < 1.6; start += 0.07) {
+        const carry = run(start, () => SPRINT, { hz });
+        assert.ok(angleOf(placeOf(carry)) > 15, "it is off the aim before");
+        run(1 / hz, () => ({ ...SPRINT, busy: 1, shoots: true }), { hz, carry, from: start });
+        assert.ok(angleOf(placeOf(carry)) <= SHOT_ANGLE + 1e-9, `${angleOf(placeOf(carry))} degrees at ${hz}`);
+        run(0.07, () => ({ ...JOG, busy: 1 }), { hz, carry, from: start });
+        run(0.28, () => ({ ...JOG, busy: 1 }), { hz, carry, from: start + 0.07, each: (one) => {
+          const { right, up, ahead, roll, ...turn } = placeOf(one);
+          assert.ok(angleOf(turn) < 1 && Math.abs(roll) < 4 && Math.hypot(right, up, ahead) < 0.012, JSON.stringify(placeOf(one)));
+        } });
+        assert.ok(Math.hypot(...FIELDS.map((field) => placeOf(carry)[field])) < 1e-3);
+      }
+    }
+  });
+
+  test("whatever he does, no frame is a jump", () => {
+    let seed = 7;
+    const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const kinds = [
+      () => SPRINT, () => SPRINT, () => JOG,
+      () => ({ ...JOG, running: false, speed: 0 }),
+      () => ({ ...SPRINT, hands: true }),
+      () => ({ ...JOG, aiming: true }),
+      () => ({ ...SPRINT, running: false, verticalSpeed: 7 - 14 * chance() }),
+      () => ({ ...SPRINT, turnRate: 12 * (chance() - 0.5) }),
+    ];
+    const carry = new RunCarry();
+    let last = null;
+    let kind = SPRINT;
+    let until = 0;
+    run(120, (t) => {
+      if (t > until) {
+        kind = kinds[Math.floor(chance() * kinds.length)]();
+        until = t + 0.03 + chance() * 0.5;
+      }
+      return kind;
+    }, { carry, each: () => {
+      const now = placeOf(carry);
+      if (last) {
+        assert.ok(Math.hypot(now.right - last.right, now.up - last.up, now.ahead - last.ahead) < 0.025, "place");
+        assert.ok(Math.hypot(now.yaw - last.yaw, now.pitch - last.pitch, now.roll - last.roll) < 11, `turn ${JSON.stringify([last, now])}`);
+      }
+      last = now;
+    } });
+  });
+
+  test("steps that begin anew somewhere else do not throw the gun", () => {
+    const carry = run(1.3, () => SPRINT);
+    let last = placeOf(carry);
+    for (let i = 0; i < 30; i++) {
+      carry.step(SPRINT, 1 / 60);
+      carry.follow(wrap(0.5 + 1.3 / CYCLE + i / 60 / CYCLE), CYCLE, 1 / 60);
+      const now = placeOf(carry);
+      if (i === 0) carry.follow(null, CYCLE, 0);
+      assert.ok(Math.abs(now.right - last.right) < 0.014, `${now.right - last.right}`);
+      last = now;
+    }
+  });
+
+  test("while the range stands nothing moves, but a new number shows", () => {
+    const carry = run(1.3, () => SPRINT);
+    const before = placeOf(carry);
+    for (let i = 0; i < 50; i++) {
+      carry.step(SPRINT, 0);
+      carry.follow(wrap(1.3 / CYCLE), CYCLE, 0);
+    }
+    for (const field of FIELDS) assert.ok(Math.abs(placeOf(carry)[field] - before[field]) < 1e-9, field);
+    RUN.amount = 0;
+    for (const field of FIELDS) assert.ok(Math.abs(placeOf(carry)[field]) < 0.01, field);
+  });
+
+  test("the switch back to today lets it out softly, down to nothing at all", () => {
+    const carry = run(1.3, () => SPRINT);
+    RUN.way = 0;
+    let last = placeOf(carry);
+    run(2.5, () => SPRINT, { carry, from: 1.3, each: () => {
+      const now = placeOf(carry);
+      assert.ok(Math.abs(now.yaw - last.yaw) < 5);
+      last = now;
+    } });
+    assert.ok(carry.off);
+    for (const field of FIELDS) assert.equal(placeOf(carry)[field], 0);
+  });
+
+  test("the spring is worked out exactly", () => {
+    const [one, many] = [createSway(1), createSway(1)];
+    settle(one, 0, 2.3, 0.6, 0.2);
+    for (let i = 0; i < 50; i++) settle(many, 0, 2.3, 0.6, 0.004);
+    assert.ok(Math.abs(one.value - many.value) < 1e-9 && Math.abs(one.speed - many.speed) < 1e-9);
+  });
+
+  test("a place is seen as it is written: right, up, ahead, muzzle left and up, canted left", () => {
+    // The gun on an aim along -Z: barrel +X, top +Y, its right +Z.
+    const gun = new THREE.Object3D();
+    gun.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)));
+    const rest = gun.quaternion.clone();
+    placeRunGun(gun, { right: 0.1, up: 0.2, ahead: 0.3, yaw: 30, pitch: 0, roll: 0 }, 1, 1);
+    assert.ok(gun.position.distanceTo(new THREE.Vector3(0.1, 0.2, -0.3)) < 1e-9);
+    assert.ok(Math.abs(new THREE.Vector3(1, 0, 0).applyQuaternion(gun.quaternion).x + 0.5) < 1e-9, "to the left");
+    gun.quaternion.copy(rest);
+    placeRunGun(gun, { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 30, roll: 0 }, 1, 1);
+    assert.ok(Math.abs(new THREE.Vector3(1, 0, 0).applyQuaternion(gun.quaternion).y - 0.5) < 1e-9, "up");
+    gun.quaternion.copy(rest);
+    placeRunGun(gun, { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, roll: 30 }, 1, 1);
+    assert.ok(Math.abs(new THREE.Vector3(0, 1, 0).applyQuaternion(gun.quaternion).x + 0.5) < 1e-9, "its top to the left");
+  });
+});

@@ -160,7 +160,7 @@ export class PlayerMotion {
   readonly parkour = new Parkour();
   /** The gun in a run, off the aim and with the steps. */
   readonly run = new RunCarry();
-  private readonly runFrame: RunFrame = { sprinting: false, hands: false, busy: 0, running: false, speed: 0, verticalSpeed: 0, turnRate: 0 };
+  private readonly runFrame: RunFrame = { sprinting: false, hands: false, aiming: false, busy: 0, running: false, speed: 0, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
   private readonly runTrunk = { share: 0, chest: 0, sway: 0, faces: 0, shoulders: 0 };
   /** He aims or fires, and his left hand has a magazine or another gun to see to (GameplayRuntime says so). */
   gunBusy = 0;
@@ -399,16 +399,24 @@ export class PlayerMotion {
     const { cue, handShare } = this.parkour;
     runFrame.sprinting = keys.sprint > 0 && !this.empty;
     runFrame.hands = this.empty || this.handBusy || handShare > 0 || cue.tuck + cue.climb + cue.wallFoot + cue.gunUp + cue.thrown > 0.02;
-    runFrame.busy = keys.aim > 0 ? 1 : this.gunBusy;
+    runFrame.aiming = keys.aim > 0;
+    runFrame.busy = this.gunBusy;
     runFrame.running = motion.mode === "move" && frame.grounded && keys.crouch === 0;
     runFrame.speed = Math.hypot(frame.velocity.x, frame.velocity.y);
     runFrame.verticalSpeed = frame.grounded ? 0 : frame.verticalSpeed;
     runFrame.turnRate = this.turnRate;
+    runFrame.aimPitch = frame.aimPitch;
     run.step(runFrame, dt);
     const { numbers } = run;
     if (!numbers) return null;
-    const { chest, sway, faces, shoulders } = numbers;
-    return Object.assign(runTrunk, { share: run.share, chest, sway, faces, shoulders });
+    // Before his own eyes the shoulders do less, or the gun is out of the left hand's reach in every other step.
+    const seen = 1 - 0.5 * this.ownViewShare;
+    runTrunk.share = run.share;
+    runTrunk.chest = numbers.chest * seen;
+    runTrunk.sway = numbers.sway * seen;
+    runTrunk.faces = numbers.faces;
+    runTrunk.shoulders = numbers.shoulders * seen;
+    return runTrunk;
   }
 
   /**
