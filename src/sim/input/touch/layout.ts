@@ -121,16 +121,24 @@ function farFrom<P>({ x, y, halfW, halfH, round }: Placed<P>, atX: number, atY: 
   return outX > grows(halfW) || outY > grows(halfH) ? null : Math.max(outX, outY);
 }
 
+/** Whether a smaller button has its middle on a larger one. */
+const liesOn = <P>(small: Placed<P>, large: Placed<P>) =>
+  small.halfW < large.halfW && (farFrom(large, small.x, small.y, 0) ?? 1) < 0;
+
 /**
  * The button under a finger, or null. A round one counts as the circle that is drawn, a small one for `least`
- * points across; where two of these fields overlap, the one drawn nearer wins.
+ * points across; where two of these fields overlap, the one drawn nearer wins. A small one that somebody put
+ * onto a larger one has all of its own circle, or it could never be hit.
  */
 export function placeAt<P>(placed: readonly Placed<P>[], x: number, y: number, least: number, isOpen: (place: P) => boolean): Placed<P> | null {
   let found: Placed<P> | null = null;
   let nearest = Number.POSITIVE_INFINITY;
   for (const button of placed) {
     const out = farFrom(button, x, y, least);
-    if (out === null || out >= nearest || !isOpen(button.place)) continue;
+    if (out === null || !isOpen(button.place)) continue;
+    const lies = found !== null && out < 0 && nearest < 0;
+    if (lies && liesOn(found!, button)) continue;
+    if (out >= nearest && !(lies && liesOn(button, found!))) continue;
     nearest = out;
     found = button;
   }

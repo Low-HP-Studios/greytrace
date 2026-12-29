@@ -235,6 +235,11 @@ test("buttons are circles for the finger as for the eye, small ones count for mo
   assert.equal(hit(120, 120, small), null);
   const two = [button("left", 100, 100, 20), button("right", 148, 100, 20)];
   assert.deepEqual([hit(122, 100, two), hit(126, 100, two)], ["left", "right"]);
+  // A small one laid onto a large one: its own circle is its own, whichever comes first in the list.
+  const onTop = button("onTop", 110, 100, 12);
+  for (const list of [[big, onTop], [onTop, big]]) {
+    assert.deepEqual([hit(110, 100, list), hit(120, 100, list), hit(124, 100, list), hit(80, 100, list)], ["onTop", "onTop", "big", "big"]);
+  }
   // A plate keeps its corners.
   assert.equal(hit(139, 139, [{ ...big, round: false }]), "big");
 });
