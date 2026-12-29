@@ -1007,7 +1007,7 @@ export function usePlayerController({
         aimPitch: pitchRef.current,
         minPitch: MIN_PITCH,
         maxPitch: MAX_PITCH,
-        own: chosenViewRef.current,
+        own: firstPersonRef.current,
       });
     }
     // While he looks round nothing turns the aim but the gun's own kick.

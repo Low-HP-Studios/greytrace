@@ -34,8 +34,8 @@ export type LookAroundInput = {
   aimPitch: number;
   minPitch: number;
   maxPitch: number;
-  /** 0 from outside, 1 before his own eyes. */
-  own: number;
+  /** Before his own eyes, not from outside. */
+  own: boolean;
 };
 
 const DEG = Math.PI / 180;
@@ -119,7 +119,7 @@ export class LookAround {
 
   private keepWithin({ aimPitch, minPitch, maxPitch, own }: Readonly<LookAroundInput>) {
     let lowest = minPitch;
-    if (own > 0) {
+    if (own) {
       const { ownSide, ownDown, ownDownAside, ownUpLess, ownAsideAt } = LOOK_AROUND;
       this.yaw = clamp(this.yaw, -ownSide * DEG, ownSide * DEG);
       const aside = soft(clamp(Math.abs(this.yaw) / (ownAsideAt * DEG), 0, 1));

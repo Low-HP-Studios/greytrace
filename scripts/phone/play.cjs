@@ -1087,7 +1087,7 @@ const scenes = {
   },
 
   async look(options, check, shoot) {
-    const game = await start({ ...options, sensor: true, touch: { tilt: "always", ...options.touch } });
+    const game = await start({ ...options, sensor: true, touch: { ...options.touch, tilt: "always" } });
     const { page, glass, press, tap, tapPage, spot, state, until, setGlass, width, height } = game;
     const deg = 180 / Math.PI;
     const turn = (value) => Math.atan2(Math.sin(value), Math.cos(value));

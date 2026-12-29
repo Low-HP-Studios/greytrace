@@ -21,7 +21,7 @@ const DEG = Math.PI / 180;
 const MIN = -1.5;
 const MAX = 0.85;
 const asked = (more) => ({
-  dt: 1 / 60, held: true, free: true, turnYaw: 0, turnPitch: 0, aimPitch: 0, minPitch: MIN, maxPitch: MAX, own: 0, ...more,
+  dt: 1 / 60, held: true, free: true, turnYaw: 0, turnPitch: 0, aimPitch: 0, minPitch: MIN, maxPitch: MAX, own: false, ...more,
 });
 const closeTo = (a, b, by = 1e-9) => assert.ok(Math.abs(a - b) <= by, `${a} and ${b}`);
 
@@ -85,7 +85,7 @@ describe("looking round, the rule", () => {
   test("whatever the hands do, no view is outside what is allowed; before his own eyes it is less", () => {
     let seed = 11;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (const own of [0, 1]) {
+    for (const own of [false, true]) {
       const look = new LookAround();
       let aimPitch = 0;
       for (let i = 0; i < 20_000; i += 1) {
@@ -262,7 +262,7 @@ function lookRound({ volumes, x, z, y = 0, yaw, own = 0, hz = 60, speed = 240, p
     const held = t > 0.3 && t < 1.9;
     x += vx * dt;
     z += vz * dt;
-    turned.look.step(asked({ dt, held, own, aimPitch, turnYaw: held ? speed * DEG * dt : 0, turnPitch: held ? pitchTo * DEG * dt : 0 }));
+    turned.look.step(asked({ dt, held, own: own === 1, aimPitch, turnYaw: held ? speed * DEG * dt : 0, turnPitch: held ? pitchTo * DEG * dt : 0 }));
     Object.assign(view, { x, y, z, floorY: y, pivotY: y + STANDING, yaw, pitch: aimPitch, arm: 2.25, shoulder: 0.2, side: 0, room: ROOM, velocityX: vx, velocityZ: vz, wishX: vx, wishZ: vz });
     view.yaw = yaw + turned.look.yaw;
     view.pitch = aimPitch + turned.look.pitch;
