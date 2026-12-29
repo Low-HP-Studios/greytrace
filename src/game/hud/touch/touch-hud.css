@@ -115,8 +115,9 @@
   visibility: hidden;
 }
 
-/* A sheet over the sky, not a part of the picture. */
+/* A sheet over the picture, and over his other buttons if it has to be. */
 .touch-button.in-more {
+  z-index: 2;
   opacity: 1;
 }
 
@@ -215,7 +216,10 @@
 
 /* ── Guns ────────────────────────────────────────────────── */
 
+/* Its letters go by its height, which he can change (46 points at first). */
 .touch-plate {
+  container-type: size;
+  opacity: var(--touch-opacity);
   background: rgba(14, 16, 18, 0.5);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
   color: #c9ccca;
@@ -238,7 +242,7 @@
 .touch-plate__name {
   top: 14%;
   left: 7px;
-  font: 800 14px / 1 var(--gt-font-display);
+  font: 800 max(12px, 30.5cqh) / 1 var(--gt-font-display);
   text-transform: uppercase;
 }
 
@@ -260,7 +264,7 @@
 .touch-plate__away {
   top: 15%;
   right: 11px;
-  font-size: 12px;
+  font-size: max(12px, 26cqh);
   font-weight: 600;
   line-height: 1;
 }
@@ -268,20 +272,20 @@
 .touch-plate__rounds {
   right: 11px;
   bottom: 15%;
-  font: 800 18px / 0.76 var(--gt-font-display);
+  font: 800 max(12px, 39cqh) / 0.76 var(--gt-font-display);
 }
 
 .is-held > .touch-plate__rounds {
-  right: 32px;
+  right: calc(11px + 46cqh);
   bottom: 21%;
-  font-size: 34px;
+  font-size: 74cqh;
 }
 
 .touch-plate__magazine {
   right: 11px;
   bottom: 21%;
   color: var(--gt-steel-2);
-  font-size: 12px;
+  font-size: max(12px, 26cqh);
   font-weight: 600;
   line-height: 1;
 }
@@ -298,7 +302,7 @@
 .touch-plate__loads {
   right: 11px;
   bottom: 21%;
-  font: 800 16px / 1 var(--gt-font-display);
+  font: 800 max(12px, 35cqh) / 1 var(--gt-font-display);
   text-transform: uppercase;
   animation: touch-loads 0.01s 0.2s both;
 }

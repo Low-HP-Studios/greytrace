@@ -4,19 +4,20 @@ import { type GlassArea, type Placed, placeAt, placeSpot } from "../../../sim/in
 import { LOOK_RANK, type LookRank, ThumbLook } from "../../../sim/input/touch/thumb-look";
 import { ThumbStick } from "../../../sim/input/touch/thumb-stick";
 import { type PressKind, TouchPress } from "../../../sim/input/touch/touch-press";
-import type { TouchButton, TouchLayout, TouchPlace } from "../../settings/touch/touch-settings";
+import { LATCHING_PLACES, type TouchButton, type TouchLayout, type TouchPlace } from "../../settings/touch/touch-settings";
 import { HAND_ACTIONS, type HandAction } from "../actions";
 import { handSettings } from "../hand-settings";
 import type { Hands } from "../hands";
-import { getMoreButtons, getTouchLayout, MORE_PLACES } from "./layouts";
+import { getMoreButtons, getTouchLayout, READY_LAYOUTS } from "./layouts";
 import { TOUCH } from "./touch-numbers";
 
 /** Also on the glass: the plates of the two guns. */
-export type GlassPlace = TouchPlace | "longGun" | "shortGun";
+export type GlassPlace = Exclude<TouchPlace, "plates"> | "longGun" | "shortGun";
 /** What a finger does. "look" turns the view, "stick" walks. */
 type Job = GlassPlace | "look";
 
 const RADIANS = Math.PI / 180;
+const STICK_SIZE = READY_LAYOUTS.two.stick?.size ?? 20;
 const OTHER_PEEK: Partial<Record<HandAction, HandAction>> = { peekLeft: "peekRight", peekRight: "peekLeft" };
 
 /**
@@ -28,8 +29,9 @@ export class TouchPlay {
   readonly stick = new ThumbStick(TOUCH);
   /** What can be hit now, in points. */
   placed: Placed<GlassPlace>[] = [];
-  /** The sheet under "More". */
+  /** The sheet under "More", and what is on it. */
   moreOpen = false;
+  sheet: Placed<GlassPlace>[] = [];
   private readonly fingers = new Fingers<Job>(TOUCH.mostFingers);
   private readonly look = new ThumbLook(TOUCH);
   private readonly presses = new Map<HandAction, TouchPress>();
@@ -63,11 +65,10 @@ export class TouchPlay {
     this.area = area;
     this.layout = getTouchLayout(touch);
     if (plates !== this.plates) this.plates.splice(0, this.plates.length, ...plates);
-    const buttons = Object.entries({ ...this.layout, ...getMoreButtons(touch) }) as [TouchPlace, TouchButton][];
-    this.placed = [
-      ...buttons.map(([place, spot]) => placeSpot<GlassPlace>(place, spot, area, this.perMm, touch.mirror)),
-      ...this.plates,
-    ];
+    const place = (buttons: TouchLayout) => (Object.entries(buttons) as [TouchPlace, TouchButton][]).flatMap(([name, spot]) =>
+      (name === "plates" ? [] : [placeSpot<GlassPlace>(name, spot, area, this.perMm, touch.mirror)]));
+    this.sheet = place(getMoreButtons(touch));
+    this.placed = [...place(this.layout), ...this.sheet, ...this.plates];
   }
 
   // ── Events ────────────────────────────────────────────────
@@ -78,7 +79,9 @@ export class TouchPlay {
     const finger = this.fingers.down(id, x, y, nowMs);
     if (!finger) return;
     const wasMore = this.moreOpen;
-    const place = placeAt(this.placed, x, y, TOUCH.leastButton * TOUCH.perMm, this.isOpen)?.place ?? null;
+    const least = TOUCH.leastButton * TOUCH.perMm;
+    // In a layout of his own the open sheet can lie on other buttons: then it is on top.
+    const place = ((wasMore && placeAt(this.sheet, x, y, 0, this.isOpen)) || placeAt(this.placed, x, y, least, this.isOpen))?.place ?? null;
     // Any finger beside the sheet closes it, and does its own work, too.
     if (wasMore) this.moreOpen = false;
     if (place === null) this.beside(finger, nowMs);
@@ -154,7 +157,7 @@ export class TouchPlay {
     if (!this.open) return;
     const { hands, stick, look } = this;
     const { seen } = hands;
-    stick.perMm = this.perMm;
+    stick.perMm = this.stickMm;
     stick.step(nowMs, seen.aims);
     if (stick.sprints) hands.press("touch", "sprint", atMs);
     else hands.release("touch", "sprint", atMs);
@@ -219,13 +222,16 @@ export class TouchPlay {
 
   /** No button under it: the stick on its side, the view everywhere else. */
   private beside(finger: Finger<Job>, nowMs: number) {
-    const { mirror } = handSettings.touch;
-    const share = (finger.x - this.area.left) / (this.area.right - this.area.left);
-    if ((mirror ? 1 - share : share) >= TOUCH.stickShare) {
+    const shareOf = (x: number) => (x - this.area.left) / (this.area.right - this.area.left);
+    // He walks on the side where he has put the stick.
+    const stick = this.placed.find(({ place }) => place === "stick");
+    const isRight = stick !== undefined && shareOf(stick.x) > 0.5;
+    const share = shareOf(finger.x);
+    if ((isRight ? 1 - share : share) >= TOUCH.stickShare) {
       finger.job = "look";
     } else if (!this.fingers.has("stick")) {
       finger.job = "stick";
-      this.stick.perMm = this.perMm;
+      this.stick.perMm = this.stickMm;
       this.stick.down(finger.x, finger.y, nowMs);
     }
   }
@@ -233,8 +239,17 @@ export class TouchPlay {
   private readonly isOpen = (place: GlassPlace): boolean => {
     if (place === "stick") return false;
     if (place === "zoom") return this.zooms;
-    return this.moreOpen || !MORE_PLACES.includes(place as TouchPlace);
+    return this.moreOpen || !this.isInSheet(place);
   };
+
+  isInSheet(place: GlassPlace): boolean {
+    return this.sheet.some((button) => button.place === place);
+  }
+
+  /** A larger ring wants longer ways of the thumb. */
+  private get stickMm(): number {
+    return (this.perMm * (this.layout.stick?.size ?? STICK_SIZE)) / STICK_SIZE;
+  }
 
   private actionOf(place: GlassPlace): HandAction | null {
     if (place === "stick" || place === "more" || place === "longGun" || place === "shortGun") return null;
@@ -264,8 +279,7 @@ export class TouchPlay {
 
   /** What only happens on the press cannot stay down. */
   private kindOf(place: GlassPlace): PressKind {
-    const latches = place === "aim" || place === "crouch" || place === "peekLeft" || place === "peekRight";
-    return latches ? this.buttonOf(place)?.press ?? "hold" : "hold";
+    return LATCHING_PLACES.includes(place as TouchPlace) ? this.buttonOf(place)?.press ?? "hold" : "hold";
   }
 
   private rankOf(job: Job | null): LookRank | null {

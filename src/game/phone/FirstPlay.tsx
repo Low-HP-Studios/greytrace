@@ -26,7 +26,7 @@ export default function FirstPlay({ touch, onChange, onPlay }: {
     <div ref={root} className="gt-first" role="dialog" aria-modal="true" aria-labelledby="gt-first-title" tabIndex={-1}>
       <header>
         <h1 id="gt-first-title" className="gt-display">How do you hold your phone?</h1>
-        <p>Asked once. You can change it in the settings.</p>
+        <p>Asked once. In the settings you can change it, and move every button.</p>
       </header>
       <div className="gt-first-holds" role="group" aria-label="Fingers">
         {HOLDS.map(({ value, name, what, fingers }) => (

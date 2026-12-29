@@ -84,6 +84,25 @@ const ICONS: Partial<Record<GlassPlace, ReactNode>> = {
       <path strokeWidth="4.4" d="M35 19h13v11H35zM48 22l5-3v11l-5-3M36 40l6 6 6-6" />
     </>
   ),
+  // An open hand.
+  unarm: (
+    <path strokeWidth="5.4" d="M17 33V15M25 30V8M33 30V9M41 32V15M17 32 9 26M17 31q0 19 13 19 11 0 11-18" />
+  ),
+  otherGun: (
+    <>
+      <path className="full" d="M8 22h34v8H25l-3 11h-8l2-11H8z" />
+      <path strokeWidth="4.4" d="M12 13h30l-6-7M44 49H16l6 6" />
+    </>
+  ),
+  // A target that stands up again.
+  reset: (
+    <>
+      <circle className="full" cx="28" cy="29" r="6" />
+      <path strokeWidth="4.8" d="M45 20A19 19 0 1 0 47 32M46 8v13H33" />
+    </>
+  ),
+  // Steps up.
+  botLevel: <path className="full" d="M7 36h10v14H7zM23 24h10v26H23zM39 10h10v40H39z" />,
   inspect: (
     <>
       <path className="full" d="M8 22h34v8H25l-3 11h-8l2-11H8z" />

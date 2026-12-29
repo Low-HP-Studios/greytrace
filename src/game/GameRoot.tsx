@@ -21,6 +21,7 @@ import { askTiltForPlay, TILT_TROUBLE } from "./input/touch/tilt-permission";
 import { whoAsks } from "./input/who-asks";
 import { REPORT_OPEN, TOUCH_PLAY } from "./internal";
 import { isPhone } from "./phone/phone-profile";
+import { setLayoutEditor, useLayoutEditor } from "./phone/editor/layout-editor-store";
 import { useLowGlass } from "./phone/low-glass";
 import { TouchSlot } from "./phone/TouchSlot";
 import { preloadPracticeMapAssets } from "./boot-assets";
@@ -47,6 +48,7 @@ import {
   bindSessionScene,
   isPaused,
   isRangeFrozen,
+  pauseSession,
   quitToMenu,
   requestMouse,
   resumeSession,
@@ -150,6 +152,8 @@ const phonePages = () => import("./phone/pages");
 const PhoneRack = isPhone ? lazy(() => phonePages().then((pages) => ({ default: pages.PhoneRack }))) : null;
 const PhonePause = isPhone ? lazy(() => phonePages().then((pages) => ({ default: pages.PhonePause }))) : null;
 const PhonePlay = isPhone ? lazy(() => import("./phone/PhoneShell").then((shell) => ({ default: shell.PhonePlay }))) : null;
+
+const LayoutEditor = TOUCH_PLAY ? lazy(() => import("./phone/editor/LayoutEditor")) : null;
 
 const Report = REPORT_OPEN ? lazy(() => import("./phone/Report")) : null;
 
@@ -422,6 +426,25 @@ export function GameRoot({
     else handleEnterPractice();
   };
 
+  // The editor of the button layouts, over the pause or the settings of the menu. "Try it" plays with the layout,
+  // and whatever pauses that leads back to it.
+  const editorState = useLayoutEditor();
+  const isEditing = editorState === "open" && (phase === "menu" || showPauseMenu);
+  const isTrying = editorState === "trying" && phase === "playing";
+  const wasPaused = useRef(showPauseMenu);
+  useEffect(() => {
+    const hasPaused = showPauseMenu && !wasPaused.current;
+    wasPaused.current = showPauseMenu;
+    if (editorState === "trying" && hasPaused) setLayoutEditor("open");
+    // A key of a tablet's keyboard has resumed under it.
+    if (editorState === "open" && phase === "playing" && overlay === "none") setLayoutEditor("closed");
+  }, [editorState, overlay, phase, showPauseMenu]);
+  const handleTryLayout = () => {
+    setLayoutEditor("trying");
+    if (phase === "playing") resumeSession();
+    else handleEnterPractice();
+  };
+
   // From the pause menu. The run under way was over with the pause; a card has to be told.
   const handleRestartRun = useCallback(() => {
     const { challenge, gun } = getRun();
@@ -440,6 +463,7 @@ export function GameRoot({
       setMenuTabShown("challenges");
     }
     setPlayedMapId(null);
+    setLayoutEditor("closed");
     quitToMenu();
   }, []);
 
@@ -504,7 +528,7 @@ export function GameRoot({
       style={stretch ? { "--picture-stretch": stretch } as CSSProperties : undefined}
       className={`app-shell ${
         isGameplayPaused ? "paused" : "playing"
-      } phase-${phase}${isAimingDownSight ? " aiming" : ""}`}
+      } phase-${phase}${isAimingDownSight ? " aiming" : ""}${isEditing ? " is-editing" : ""}`}
     >
       <Scene
         ref={bindSessionScene}
@@ -636,6 +660,23 @@ export function GameRoot({
       {Report ? <Suspense fallback={null}><Report paused={showPauseMenu} settings={settings} /></Suspense> : null}
       {phase === "playing" ? <TouchSlot paused={isGameplayPaused} loadout={settings.loadout} /> : null}
       {phase === "playing" ? <RunHud keys={actionKeys} hidden={isGameplayPaused} onMenu={handleQuitToMenu} /> : null}
+      {isTrying && overlay === "none"
+        ? <button type="button" className="gt-le-back" onClick={pauseSession}>Back to editing</button>
+        : null}
+      {LayoutEditor && isEditing
+        ? (
+          <Suspense fallback={null}>
+            <LayoutEditor
+              touch={settings.touch}
+              loadout={settings.loadout}
+              hasRange={phase === "playing"}
+              onSave={handleTouchChange}
+              onTry={handleTryLayout}
+              onClose={() => setLayoutEditor("closed")}
+            />
+          </Suspense>
+        )
+        : null}
       {overlay === "needsMouse" ? <ContinueOverlay onContinue={resumeSession} onMenu={handleQuitToMenu} /> : null}
     </div>
   );

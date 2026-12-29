@@ -21,6 +21,10 @@
  *   pages    every page and every tab of the settings, the rack and the pause: what is cut, too small, under the
  *            camera, and every word about a key or a mouse (phones only: a tablet has the pages of a PC)
  *   layouts  two, three and four fingers: no button lies on another one, nor the sheet under More or the sign for the sprint
+ *   round    a finger counts inside the circle of a button and not in the corner beside it
+ *   plates   a tap takes the other gun, a tap on the one in the hands puts it away, and not in a fight
+ *   editor   the player's own layout: from the pause and from the settings of the menu, move, size, opacity, add,
+ *            remove, undo, reset, try it, and what of it is there after loading again. How long a drag takes to show
  *   rack     the gun rack and the pause with fingers only: slide, hold, take, undo, sight, finish, settings, back
  *   sliders  a finger on a slider that slides the list, in the pause and in the settings: the number stays. A
  *            finger along the line and a tap set it
@@ -752,6 +756,260 @@ const scenes = {
       } finally {
         await game.close();
       }
+    }
+  },
+
+  async round(options, check, shoot) {
+    const game = await start(options);
+    const { page, glass, state } = game;
+    try {
+      await game.tapPage(".gt-play");
+      await game.playing();
+      await shoot(game, "play");
+      const box = await page.evaluate(() => {
+        const { x, y, width, height } = document.querySelector(".touch-hud [data-place=fire]").getBoundingClientRect();
+        return { x: x + width / 2, y: y + height / 2, half: width / 2, isRound: Math.abs(width - height) < 0.5 };
+      });
+      check("fire is as wide as high", box.isRound);
+      const fired = async (dx, dy) => {
+        const { ammo } = await state();
+        await glass.tapAt(box.x + dx * box.half, box.y + dy * box.half, 60);
+        await wait(250);
+        return (await state()).ammo !== ammo;
+      };
+      check("at its rim it fires", await fired(-0.9, 0) && await fired(0, -0.9));
+      check("in the corner of its box it does not", !await fired(-0.88, -0.88));
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async plates(options, check, shoot) {
+    const game = await start(options);
+    const { glass, press, tap, state } = game;
+    const settled = async () => {
+      await wait(900);
+      return (await state()).gun;
+    };
+    try {
+      await game.tapPage(".gt-play");
+      await game.playing();
+      const first = (await state()).gun;
+      await tap("longGun");
+      check("a tap on the gun in the hands puts it away", await settled() === null, first);
+      await shoot(game, "empty");
+      await tap("longGun");
+      check("the next one takes it again", await settled() === first);
+      await tap("shortGun");
+      const second = await settled();
+      check("a tap on the other one takes that", second !== null && second !== first, second);
+      await tap("longGun");
+      check("and back", await settled() === first);
+      await press(1, "fire");
+      await wait(150);
+      await tap("longGun");
+      await glass.up(1);
+      check("not while he fires", await settled() === first);
+      await tap("longGun");
+      await wait(60);
+      await tap("longGun");
+      check("two quick taps: away and back", await settled() === first);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async editor(options, check, shoot) {
+    const game = await start(options);
+    const { page, glass, tapPage, until } = game;
+    const boxOf = (place) => page.evaluate((name) => {
+      const { x, y, width, height } = document.querySelector(`[data-edit="${name}"]`).getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2, width, height };
+    }, place);
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("greytrace.settings.v2")).settings.touch);
+    /** Everything one taps on the panel is large enough, on the glass and not covered. */
+    const look = async (what) => {
+      await wait(250);
+      const { panel, small, out } = await page.evaluate(() => {
+        const { x, y, right, bottom, width, height } = document.querySelector(".gt-le-panel").getBoundingClientRect();
+        const all = [...document.querySelectorAll(".gt-le-panel :is(button, input)")].filter((one) => !one.closest(".gt-le-adds"));
+        const nameOf = (one) => one.innerText || one.ariaLabel || one.type;
+        return {
+          panel: `${Math.round(width)}x${Math.round(height)}`,
+          small: all.filter((one) => { const box = one.getBoundingClientRect(); return box.height < 43.5 || box.width < 43.5; }).map(nameOf),
+          out: x < -0.5 || y < -0.5 || right > innerWidth + 0.5 || bottom > innerHeight + 0.5 || [...document.querySelectorAll(".gt-le-panel :is(header, .gt-le-row)")].some((row) => row.scrollWidth > row.clientWidth + 1),
+        };
+      });
+      check(`${what}: all of the panel on the glass, nothing under 44 points`, small.length === 0 && !out, `${panel}${small.length ? `, small: ${small}` : ""}${out ? ", over the edge" : ""}`);
+      await shoot(game, what);
+    };
+    const gone = () => until(() => !document.querySelector(".gt-le"));
+    try {
+      await tapPage(".gt-play");
+      await game.playing();
+      await game.tap("pause");
+      await wait(400);
+      await shoot(game, "0-pause");
+      await tapPage("Edit buttons");
+      await until(() => document.querySelector("[data-edit=fire]"));
+      await wait(400);
+      const drawn = await page.evaluate(() => [...document.querySelectorAll("[data-edit]")].map(({ dataset }) => dataset.edit));
+      check("every button of the layout is there, and the guns", ["stick", "fire", "aim", "jump", "more", "pause", "plates"].every((place) => drawn.includes(place)), `${drawn.length}`);
+      await look("1-all");
+
+      // One finger moves it, in the same frame.
+      const jump = await boxOf("jump");
+      await page.evaluate(() => {
+        window.__edit = { late: [], changes: 0 };
+        const item = document.querySelector("[data-edit=jump]");
+        document.querySelector(".gt-le-stage").addEventListener("pointermove", (event) => {
+          const box = item.getBoundingClientRect();
+          window.__edit.late.push([event.clientX - box.x, event.clientY - box.y]);
+        });
+        new MutationObserver((list) => { window.__edit.changes += list.filter(({ type }) => type === "childList").length; })
+          .observe(document.querySelector(".gt-le"), { childList: true, subtree: true });
+      });
+      await glass.down(1, jump.x, jump.y);
+      await wait(60);
+      const changes = await page.evaluate(() => window.__edit.changes);
+      await glass.slide(1, jump.x - 130, jump.y - 90, 500);
+      const held = await boxOf("jump");
+      check("a dragged button is under the finger", Math.hypot(held.x - (jump.x - 130), held.y - (jump.y - 90)) < 9.5, `${Math.hypot(held.x - (jump.x - 130), held.y - (jump.y - 90)).toFixed(1)} points`);
+      const { off, drawnAnew } = await page.evaluate((before) => {
+        const { late, changes: now } = window.__edit;
+        const [x, y] = late.at(-1);
+        // The listener here is called after the editor's: what it reads is what the next frame shows.
+        return { off: Math.max(...late.slice(4).map(([a, b]) => Math.hypot(a - x, b - y))), drawnAnew: now - before };
+      }, changes);
+      check("in the same frame, and the page is not drawn anew", off < 12 && drawnAnew === 0, `at most ${off.toFixed(1)} points apart, ${drawnAnew} changes`);
+      await shoot(game, "2-drag");
+      await glass.up(1);
+      await wait(120);
+      const put = await boxOf("jump");
+      check("it stays where he lets go", Math.hypot(put.x - held.x, put.y - held.y) < 0.6, `${Math.hypot(put.x - held.x, put.y - held.y).toFixed(2)} points`);
+      await look("3-one");
+
+      // Two fingers beside it, where neither the panel nor a button is.
+      const [px, py] = await page.evaluate(() => {
+        const isFree = (x, y) => document.elementFromPoint(x, y)?.classList.contains("gt-le-stage");
+        for (let y = innerHeight - 30; y > 20; y -= 10) {
+          for (let x = 60; x < innerWidth - 180; x += 10) if ([0, 30, 60, 90].every((more) => isFree(x + more, y))) return [x, y];
+        }
+        return [innerWidth / 2, 10];
+      });
+      await glass.down(1, px, py);
+      await glass.down(2, px + 60, py);
+      await glass.slide(2, px + 90, py, 200);
+      await glass.up(2);
+      await glass.up(1);
+      await wait(120);
+      const wide = await boxOf("jump");
+      check("two fingers make it larger", Math.abs(wide.width / put.width - 1.5) < 0.12, `${(wide.width / put.width).toFixed(2)} times`);
+
+      const slider = async (label, share) => {
+        const box = await page.evaluate((name) => {
+          const { x, y, width, height } = document.querySelector(`.gt-le-line[aria-label="${name}"] input`).getBoundingClientRect();
+          return { x, y: y + height / 2, width };
+        }, label);
+        await glass.tapAt(box.x + box.width * share, box.y);
+        await wait(150);
+      };
+      await slider("Visible", 0.2);
+      const seen = await page.evaluate(() => Number(getComputedStyle(document.querySelector("[data-edit=jump] .touch-button")).opacity));
+      check("a slider fades it", seen < 0.5, `${seen}`);
+      await wait(400);
+      const own = await saved();
+      check("it is a copy of his own, saved", own.layout === "own1" && own.own.own1.jump.size > 10 && own.ownAbout.own1.from === "two", `${own.layout}, ${JSON.stringify(own.own?.own1?.jump)}`);
+
+      // A pair on each other.
+      const [jumpNow, fire] = [await boxOf("jump"), await boxOf("fire")];
+      await glass.down(1, jumpNow.x, jumpNow.y);
+      await glass.slide(1, fire.x + 6, fire.y - 5, 250);
+      await glass.up(1);
+      await wait(200);
+      check("it says when two lie on each other", await page.evaluate(() => /lie on each other/.test(document.querySelector(".gt-le-panel").innerText)));
+      await look("4-covered");
+      await tapPage("Undo");
+      check("undo brings it back", Math.hypot((await boxOf("jump")).x - jumpNow.x, (await boxOf("jump")).y - jumpNow.y) < 1);
+
+      await tapPage(".gt-le-chip.is-back");
+      await tapPage("Add");
+      await look("5-add");
+      await tapPage("Empty hands");
+      await wait(200);
+      check("an added one is there and picked", await page.evaluate(() => document.querySelector("[data-edit=unarm]")?.classList.contains("is-on") ?? false));
+      await look("6-added");
+      await tapPage("Remove");
+      check("and gone again", await page.evaluate(() => !document.querySelector("[data-edit=unarm]")));
+      await tapPage("Undo");
+      await tapPage(".gt-le-chip.is-back").catch(() => {});
+      await tapPage("Layouts");
+      await look("7-layouts");
+      await tapPage(".gt-le-name");
+      await page.keyboard.type("Claw");
+      await page.keyboard.press("Enter");
+      await wait(500);
+      check("it has a name", (await saved()).ownAbout.own1.name === "Claw");
+      await tapPage(".gt-le-chip.is-back");
+
+      // Playing with it.
+      await tapPage("Try it");
+      await gone();
+      await game.playing();
+      const inPlay = await page.evaluate(() => {
+        const { x, y, width, height } = document.querySelector(".touch-hud [data-place=jump]").getBoundingClientRect();
+        return [x + width / 2, y + height / 2, Boolean(document.querySelector(".touch-hud [data-place=unarm]"))];
+      });
+      check("play has it at once, in the same places", Math.hypot(inPlay[0] - jumpNow.x, inPlay[1] - jumpNow.y) < 1 && inPlay[2]);
+      await shoot(game, "8-try");
+      await game.tap("jump");
+      check("and it works", await until(() => !window.__moveDebug.state().grounded, null, 1500).then(() => true, () => false));
+      await tapPage("Back to editing");
+      await until(() => document.querySelector("[data-edit=fire]"));
+      await wait(300);
+      await tapPage("Undo");
+      await wait(400);
+      check("the steps back are still there", (await saved()).ownAbout.own1.name === "");
+      await tapPage("Reset");
+      await wait(200);
+      const reset = await boxOf("jump");
+      check("reset: as it was at first", Math.hypot(reset.x - jump.x, reset.y - jump.y) < 0.6 && Math.abs(reset.width - jump.width) < 0.6);
+      await tapPage("Undo");
+      await tapPage("Done");
+      await gone();
+      check("Done leads back to the pause", await page.evaluate(() => Boolean(document.querySelector(".gt-pp"))));
+      await tapPage("Resume");
+      await wait(500);
+      check("play goes on", (await game.state()).playing);
+
+      // From the menu, after loading again.
+      await page.reload();
+      await until(() => document.querySelector(".gt-play") && !document.querySelector(".loading-screen"), null, 90_000);
+      await wait(800);
+      await tapPage(".gt-settings-open, .gt-gear, [aria-label=Settings]").catch(() => tapPage("Settings"));
+      await wait(500);
+      await tapPage("Touch");
+      await wait(300);
+      await shoot(game, "9-settings");
+      await tapPage("Edit buttons");
+      await until(() => document.querySelector("[data-edit=fire]"));
+      await wait(500);
+      const again = await boxOf("jump");
+      check("it is there after loading again", Math.hypot(again.x - jumpNow.x, again.y - jumpNow.y) < 1);
+      await shoot(game, "10-menu");
+      await tapPage("Try it");
+      await game.playing();
+      await tapPage("Back to editing");
+      await until(() => document.querySelector("[data-edit=fire]"));
+      check("Try it plays from the menu, too, and comes back", true);
+      await tapPage("Done");
+      await gone();
+      check("no mouse was asked for", (await game.state()).mouseAsked === 0);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
     }
   },
 

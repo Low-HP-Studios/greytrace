@@ -1,17 +1,18 @@
-/** A window over the pause: Android's back closes it first (PhoneShell.tsx). */
-let close: (() => void) | null = null;
+/** Windows over the pause, the newest last: Android's back closes that one first (PhoneShell.tsx). */
+const windows: (() => void)[] = [];
 
 /** For as long as the window is there; call what comes back when it goes. */
 export function closeOnBack(run: () => void) {
-  close = run;
+  windows.push(run);
   return () => {
-    if (close === run) close = null;
+    const at = windows.lastIndexOf(run);
+    if (at >= 0) windows.splice(at, 1);
   };
 }
 
 /** A back came. True when a window was there to be closed. */
 export function closeByBack(): boolean {
-  const run = close;
+  const run = windows[windows.length - 1];
   run?.();
-  return run !== null;
+  return run !== undefined;
 }

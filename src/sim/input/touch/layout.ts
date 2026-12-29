@@ -28,6 +28,40 @@ export function placeSpot<P>(place: P, spot: Spot, area: GlassArea, perMm: numbe
   };
 }
 
+/** The other way round: what to keep of a button that lies at x, y, in points. Millimetres of the nearest edges, whole tenths. */
+export function spotAt(x: number, y: number, area: GlassArea, perMm: number, mirror: boolean): Omit<Spot, "size"> {
+  const mm = (points: number) => Math.round((points / perMm) * 10) / 10;
+  const isLeft = x - area.left < area.right - x;
+  const isTop = y - area.top < area.bottom - y;
+  return {
+    fromX: isLeft !== mirror ? "left" : "right",
+    x: mm(isLeft ? x - area.left : area.right - x),
+    fromY: isTop ? "top" : "bottom",
+    y: mm(isTop ? y - area.top : area.bottom - y),
+  };
+}
+
+/** Points looked at along each side of a button. */
+const LOOKS = 16;
+
+/** How much of the smaller one of two buttons lies under the other, 0 to 1. */
+export function coveredShare<P>(a: Placed<P>, b: Placed<P>): number {
+  if (Math.abs(a.x - b.x) >= a.halfW + b.halfW || Math.abs(a.y - b.y) >= a.halfH + b.halfH) return 0;
+  const [small, large] = a.halfW * a.halfH <= b.halfW * b.halfH ? [a, b] : [b, a];
+  let all = 0;
+  let covered = 0;
+  for (let i = 0; i < LOOKS; i += 1) {
+    for (let j = 0; j < LOOKS; j += 1) {
+      const x = small.x + ((2 * i + 1) / LOOKS - 1) * small.halfW;
+      const y = small.y + ((2 * j + 1) / LOOKS - 1) * small.halfH;
+      if (farFrom(small, x, y, 0) === null) continue;
+      all += 1;
+      if (farFrom(large, x, y, 0) !== null) covered += 1;
+    }
+  }
+  return covered / all;
+}
+
 /** Round the ring in degrees, 0 is up, on to the right: up as long as nothing is there, then the side away from the hand. */
 const WAYS = [0, 90, 45, 135, -45, -90, -135, 180];
 

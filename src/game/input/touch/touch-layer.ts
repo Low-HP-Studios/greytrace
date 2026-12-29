@@ -3,11 +3,10 @@ import { isRunCardUp } from "../../challenges/run-store";
 import { gameNow } from "../../game-clock";
 import { getLoadoutHud, subscribeLoadoutHud } from "../../hud/loadout-hud-store";
 import { getSession, isHeldByHands } from "../../session";
-import type { TouchPlace } from "../../settings/touch/touch-settings";
 import { handSettings, onHandSettings } from "../hand-settings";
 import { hands } from "../hands";
 import { setTouchLayer } from "../poll";
-import { MORE_PLACES } from "./layouts";
+import { getSeenShare, placePlates, splitPlates } from "./layouts";
 import { TiltReader } from "./tilt-reader";
 import { TOUCH } from "./touch-numbers";
 import { type GlassPlace, TouchPlay } from "./touch-play";
@@ -28,8 +27,8 @@ export const touchPlay = new TouchPlay(hands, getHeldPlate);
 const tilt = new TiltReader(hands);
 
 /** What React draws: it changes with the size of the glass, the settings and the gun in the hands. */
-export type Glass = Readonly<{ placed: readonly Placed<GlassPlace>[]; opacity: number }>;
-let glass: Glass = { placed: [], opacity: 1 };
+export type GlassButton = Placed<GlassPlace> & Readonly<{ seen: number; inSheet: boolean }>;
+let glass: readonly GlassButton[] = [];
 const listeners = new Set<() => void>();
 export const getGlass = () => glass;
 export function subscribeGlass(listener: () => void) {
@@ -39,33 +38,20 @@ export function subscribeGlass(listener: () => void) {
   };
 }
 
-/** The plates of the guns, millimetres: the one of the last gun in the hands is wide. They keep their sides. */
-const PLATE = { wide: 21.5, small: 14, high: 7.6, gap: 1, bottom: 0.2 };
-/** What stands left and right of them on the lower edge. */
-const PLATES_FROM = { left: 25, right: 32.7 };
+/** With empty hands nothing moves: the next tap in the same place takes the gun again. */
+const isShortWide = () => getLoadoutHud().lastGun === "slotB";
 
-function placePlates(area: GlassArea, perMm: number, mirror: boolean): Placed<GlassPlace>[] {
-  // With empty hands nothing moves: the next tap in the same place takes the gun again.
-  const isShort = getLoadoutHud().lastGun === "slotB";
-  const long = (isShort ? PLATE.small : PLATE.wide) * perMm;
-  const short = (isShort ? PLATE.wide : PLATE.small) * perMm;
-  const gap = PLATE.gap * perMm;
-  const { left, right } = PLATES_FROM;
-  const from = area.left + (mirror ? right : left) * perMm;
-  const to = area.right - (mirror ? left : right) * perMm;
-  const start = (from + to - long - gap - short) / 2;
-  const halfH = (PLATE.high * perMm) / 2;
-  const y = area.bottom - PLATE.bottom * perMm - halfH;
-  return [
-    { place: "longGun", x: start + long / 2, y, halfW: long / 2, halfH, round: false },
-    { place: "shortGun", x: start + long + gap + short / 2, y, halfW: short / 2, halfH, round: false },
-  ];
+/** The glass a finger can reach: without camera and home bar, and off the sides where the phone has gestures. */
+export function measureGlass(safe: HTMLElement): GlassArea | null {
+  const { left, right, top, bottom } = safe.getBoundingClientRect();
+  if (right - left <= 0) return null;
+  return { left: Math.max(left, TOUCH.sideEdge), right: Math.min(right, window.innerWidth - TOUCH.sideEdge), top, bottom };
 }
 
 /** The small sign for the sprint: half its size, as in touch-hud.css, and how far off the ring it stands (points). */
 const SPRINT_SIGN = { half: 13, gap: 13 };
 /** What it keeps off. The sheet under "More" is on the other side. */
-const isInItsWay = (place: GlassPlace) => place !== "stick" && !MORE_PLACES.includes(place as TouchPlace);
+const isInItsWay = (place: GlassPlace) => place !== "stick" && !touchPlay.isInSheet(place);
 
 /** The nub goes so far on its way to the rim, so the thumb leaves the sign above it free. */
 const NUB_WAY = 0.7;
@@ -94,15 +80,16 @@ export function attachGlass({ root, safe, ring, nub, sign, zoom }: GlassParts): 
   const { signal } = attached;
 
   function lay() {
-    const { left, right, top, bottom } = safe.getBoundingClientRect();
-    if (right - left <= 0) return;
-    const { innerWidth } = window;
-    const area: GlassArea = {
-      left: Math.max(left, TOUCH.sideEdge), right: Math.min(right, innerWidth - TOUCH.sideEdge), top, bottom,
-    };
+    const area = measureGlass(safe);
+    if (!area) return;
+    const { touch } = handSettings;
     whole = area;
-    touchPlay.lay(area, placePlates(area, touchPlay.perMm, handSettings.touch.mirror));
-    glass = { placed: touchPlay.placed, opacity: handSettings.touch.opacity };
+    touchPlay.lay(area, splitPlates(placePlates(area, touchPlay.perMm, touch), isShortWide()));
+    glass = touchPlay.placed.map((button) => {
+      const { place } = button;
+      const seen = getSeenShare(touch, place === "longGun" || place === "shortGun" ? "plates" : place);
+      return { ...button, seen, inSheet: touchPlay.isInSheet(place) };
+    });
     for (const listener of listeners) listener();
     written.clear();
   }
@@ -114,9 +101,9 @@ export function attachGlass({ root, safe, ring, nub, sign, zoom }: GlassParts): 
   sizes.observe(safe);
   // Turned to its other side the phone has a safe area of the same size in another place.
   if (safe.firstElementChild) sizes.observe(safe.firstElementChild);
-  let held = getHeldPlate();
+  let wide = isShortWide();
   const removeGuns = subscribeLoadoutHud(() => {
-    if (held === (held = getHeldPlate())) return;
+    if (wide === (wide = isShortWide())) return;
     lay();
   });
   const removeSettings = onHandSettings(lay);
