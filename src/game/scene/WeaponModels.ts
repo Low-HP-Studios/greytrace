@@ -156,6 +156,8 @@ async function createLoadedGun(id: WeaponId, look: GunLook | null): Promise<Load
   // The loaded model's own materials are on the bots' guns too, and the glass
   // of a sight must never cut those (runtime/sight-glass.ts).
   ownMaterials(backRoot);
+  // On a phone the ten parts of a gun on the thigh are not drawn while they are out of the picture.
+  if (isPhone) backRoot.traverse((child) => { child.frustumCulled = true; });
   // The held gun keeps its size on screen while the sights zoom the world in.
   makeViewModel(rig.root);
   const lookMotion = look && new GunLookMotion(look, rig.root, backRoot);
