@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { Toaster } from "./components/ui/sonner";
 import { runPreloadManifest } from "./game/AssetLoader";
@@ -6,11 +6,16 @@ import { sharedAudioManager } from "./game/Audio";
 import { createDeferredBootPreloadManifest } from "./game/boot-assets";
 import { markBootEvent } from "./game/boot-trace";
 import { GameRoot } from "./game/GameRoot";
+import { fetchEverything } from "./game/phone/files";
 import { isPhone } from "./game/phone/phone-profile";
+import { loadPersistedSettings } from "./game/settings/settings-storage";
+import { useSession } from "./game/session";
+import { lazyPart } from "./parts/lazy-part";
+import { PartNotice } from "./parts/PartNotice";
 import { LoadingScreen } from "./screens/LoadingScreen";
 
 // Its pages (phone.css) and what belongs to them are never loaded on a PC.
-const TurnPhone = isPhone ? lazy(() => import("./game/phone/PhoneShell").then((shell) => ({ default: shell.TurnPhone }))) : null;
+const TurnPhone = isPhone ? lazyPart("phone", () => import("./game/phone/PhoneShell"), (shell) => shell.TurnPhone) : null;
 if (isPhone) document.documentElement.dataset.phone = "";
 
 type IdleDeadlineLike = {
@@ -55,13 +60,16 @@ function App() {
   const [loadingOverlayVisible, setLoadingOverlayVisible] = useState(true);
   const [sceneMounted, setSceneMounted] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  /** On a phone: everything he can click is there, or it took too long and comes behind the menu. */
+  const [filesReady, setFilesReady] = useState(!isPhone);
   const mainPhaseStartedRef = useRef(false);
   const deferredWarmupStartedRef = useRef(false);
   const deferredManifest = useMemo(
     () => createDeferredBootPreloadManifest(sharedAudioManager),
     [],
   );
-  const canDismiss = sceneReady;
+  const playing = useSession().phase === "playing";
+  const canDismiss = sceneReady && filesReady;
 
   const handleMainPhaseStart = useCallback(() => {
     if (mainPhaseStartedRef.current) {
@@ -71,6 +79,9 @@ function App() {
     mainPhaseStartedRef.current = true;
     markBootEvent("boot:scene-mount-start");
     setSceneMounted(true);
+    if (!isPhone) return;
+    const { settings: { loadout, suit, killSound }, selectedCharacterId } = loadPersistedSettings();
+    void fetchEverything({ loadout, suit, killSound, characterId: selectedCharacterId }).finally(() => setFilesReady(true));
   }, []);
 
   const handleSceneReady = useCallback(() => {
@@ -148,7 +159,8 @@ function App() {
           onComplete={handleOverlayComplete}
         />
       ) : null}
-      {TurnPhone ? <Suspense fallback={null}><TurnPhone /></Suspense> : null}
+      {TurnPhone ? <TurnPhone /> : null}
+      <PartNotice playing={playing} />
       <Toaster />
     </>
   );

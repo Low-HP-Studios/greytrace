@@ -10,6 +10,7 @@ import {
   type SuitChoice,
   type SuitColors,
 } from "../suits/catalog";
+import { isPhone } from "../phone/phone-profile";
 import { HAIR_STYLES } from "../suits/hair-catalog";
 import { getLoadoutFinish, getWeapon, type WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight } from "../weapons/sight-choice";
@@ -18,7 +19,7 @@ import { HairRows } from "./HairRows";
 import type { Inspector } from "./inspector/inspector";
 import { InspectorStage } from "./inspector/InspectorStage";
 import { followShown, type StageStatus } from "./inspector/stage-status";
-import { useInspector } from "./inspector/use-inspector";
+import { getFirstStatus, useInspector } from "./inspector/use-inspector";
 import { getSheetStyle } from "./suit-pictures";
 import "./loadout-pages.css";
 
@@ -64,7 +65,7 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
 }) {
   const page = useRef<HTMLDivElement>(null);
   const inspector = useInspector();
-  const [status, setStatus] = useState<StageStatus>("shown");
+  const [status, setStatus] = useState<StageStatus>(getFirstStatus);
   /** The clothes or hair the mouse is on. */
   const [look, setLook] = useState<SuitChoice | null>(null);
   /** For looking only: never saved, and play starts as ever. */
@@ -110,11 +111,17 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
     const keep = (set: (sheet: Sheet) => void) => (url: string | null) => {
       if (!over && url) set({ characterId, url });
     };
-    void inspector.getOutfitCards({ characterId, suit }).then(keep(setCards));
-    void inspector
-      .getClothCards({ characterId, suit: suit.outfit === "none" ? { ...suit, outfit: "fitted" } : suit })
-      .then(keep(setCloths));
-    void inspector.getHairCards({ characterId, suit }).then(keep(setHeads));
+    const drawn = [
+      inspector.getOutfitCards({ characterId, suit }).then(keep(setCards)),
+      inspector.getClothCards({ characterId, suit: suit.outfit === "none" ? { ...suit, outfit: "fitted" } : suit }).then(keep(setCloths)),
+      inspector.getHairCards({ characterId, suit }).then(keep(setHeads)),
+    ];
+    // On a phone everything is unpacked only when he may tap it next: the other body after all pictures of this one.
+    if (isPhone) {
+      void Promise.all(drawn).then(() => {
+        if (!over) void inspector.prepare([], BODIES.filter(({ id }) => id !== characterId).map(({ id }) => ({ characterId: id, suit })));
+      });
+    }
     return () => {
       over = true;
     };

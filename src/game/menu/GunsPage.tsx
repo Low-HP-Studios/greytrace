@@ -25,7 +25,7 @@ import { Choices, Tiles } from "./Choices";
 import { listGuns } from "./gun-list";
 import { InspectorStage } from "./inspector/InspectorStage";
 import { followShown, type StageStatus } from "./inspector/stage-status";
-import { useInspector } from "./inspector/use-inspector";
+import { getFirstStatus, useInspector } from "./inspector/use-inspector";
 import { stepOnArrow } from "./step-on-arrow";
 import { StillGun } from "./StillGun";
 import "./loadout-pages.css";
@@ -98,7 +98,7 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
     if (window.innerWidth <= NARROW_WINDOW) return NARROW_ROOM;
     return window.innerHeight > LOWEST_WINDOW ? LOW_ROOM : LOWEST_ROOM;
   };
-  const [status, setStatus] = useState<StageStatus>("shown");
+  const [status, setStatus] = useState<StageStatus>(getFirstStatus);
   /** A finish or sight the mouse is on. */
   const [look, setLook] = useState<{ finish?: FinishId; sight?: SightId }>({});
   /** Counts the picks: a file that was missing is asked for again. */
@@ -115,6 +115,16 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
     if (!inspector) return;
     return followShown(inspector.showGun({ id, finish: shownFinish, sight: shownSight }), setStatus);
   }, [inspector, id, shownFinish, shownSight, picks]);
+
+  // On a phone one gun at a time is unpacked: next the one he sees in its collection, and those beside it in the list.
+  useEffect(() => {
+    if (!isPhone || !inspector || status !== "shown") return;
+    const all = SLOTS.flatMap(({ guns }) => guns.map((gun) => gun.id));
+    const at = all.indexOf(id);
+    const worn = (gun: WeaponId, itsFinish = getLoadoutFinish(loadout, gun)) => ({ id: gun, finish: itsFinish, sight: getLoadoutSight(loadout, gun) });
+    const collections = getFinishChoices(id).filter((choice) => isCollection(choice.id)).map((choice) => worn(id, choice.id));
+    void inspector.prepare([...collections, ...[all[at + 1], all[at - 1]].filter(Boolean).map((gun) => worn(gun))]);
+  }, [inspector, id, loadout, status, shownFinish, shownSight]);
 
   const pick = (next: WeaponId) => {
     setLook({});

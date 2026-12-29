@@ -321,7 +321,7 @@ html[data-phone] [data-sonner-toaster] [data-close-button]::before {
   padding: 0 0.4rem;
 }
 
-.gt-pp-ways > :is(.is-wide, .gt-play, .gt-pp-where) {
+.gt-pp-ways > :is(.is-wide, .gt-play, .gt-pp-where, .gt-pp-hint) {
   grid-column: 1 / -1;
 }
 
@@ -329,6 +329,13 @@ html[data-phone] [data-sonner-toaster] [data-close-button]::before {
   align-self: end;
   color: #c4c9cd;
   font-size: 0.85rem;
+}
+
+.gt-pp-ways > .gt-pp-hint {
+  padding-top: 0.2rem;
+  color: #c4c9cd;
+  font-size: 0.85rem;
+  line-height: 1.35;
 }
 
 html[data-phone] .gt-pp-ways .gt-play {
@@ -379,7 +386,7 @@ html[data-phone] .gt-pp-ways .gt-play-label {
 }
 
 @media (max-height: 300px) {
-  .gt-pp-where {
+  :is(.gt-pp-where, .gt-pp-hint) {
     display: none;
   }
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
-const { answerBack, BackSteps } = await loadModule("/src/game/phone/back-steps.ts");
+const { answerBack, BackSteps, SAME_BACK_MS, STEPS } = await loadModule("/src/game/phone/back-steps.ts");
 const { ScreenLight } = await loadModule("/src/game/phone/wake-lock.ts");
 const { MENU_SESSION } = await loadModule("/src/game/session.ts");
 
@@ -50,9 +50,9 @@ test("the first back pauses, the second leads to the menu, and the page never le
   browser.listen((state) => steps.popped(state));
   steps.fill();
   steps.fill();
-  assert.equal(browser.at, 2, "two steps, however often he taps");
-  assert.equal(browser.back(), 1);
-  assert.equal(browser.back(), 0);
+  assert.equal(browser.at, STEPS, "no more steps, however often he taps");
+  assert.equal(browser.back(), STEPS - 1);
+  assert.equal(browser.back(), STEPS - 2);
   assert.equal(backs, 2);
   // In the menu again: nothing of ours is left.
   steps.clear();
@@ -60,7 +60,39 @@ test("the first back pauses, the second leads to the menu, and the page never le
   assert.equal(browser.back(), null);
   // The next Play.
   steps.fill();
-  assert.deepEqual([browser.at, browser.length], [2, 3]);
+  assert.deepEqual([browser.at, browser.length], [STEPS, STEPS + 1]);
+});
+
+test("two swipes at once in the pause do not end the run", () => {
+  assert.equal(answerBack(playing("pause"), 80), "none");
+  assert.equal(answerBack(playing("pause"), SAME_BACK_MS), "menu");
+  // They may still pause or close the rack.
+  assert.equal(answerBack(playing("none"), 80), "pause");
+  assert.equal(answerBack(playing("guns"), 80), "resume");
+  // Settings over the pause and four swipes: he is still on the page.
+  const browser = makeBrowser();
+  const steps = new BackSteps(browser, () => {});
+  browser.listen((state) => steps.popped(state));
+  steps.fill();
+  for (let swipe = 0; swipe < 4; swipe += 1) assert.notEqual(browser.back(), null);
+});
+
+test("a window over the menu has steps for as long as it is there, and Play goes on with them", () => {
+  const browser = makeBrowser();
+  let isOpen = true;
+  const steps = new BackSteps(browser, () => {
+    isOpen = false;
+    steps.clear();
+  });
+  browser.listen((state) => steps.popped(state));
+  steps.fill();
+  browser.back();
+  assert.equal(isOpen, false);
+  browser.arrive();
+  assert.equal(browser.at, 0, "the next back leaves the site");
+  steps.fill();
+  steps.fill();
+  assert.equal(browser.at, STEPS);
 });
 
 test("a touch after a back puts the step back", () => {
@@ -71,9 +103,9 @@ test("a touch after a back puts the step back", () => {
   for (let round = 0; round < 5; round += 1) {
     browser.back();
     steps.fill();
-    assert.equal(browser.at, 2);
+    assert.equal(browser.at, STEPS);
   }
-  assert.equal(browser.length, 3, "the history does not grow");
+  assert.equal(browser.length, STEPS + 1, "the history does not grow");
 });
 
 test("back to the menu by a button takes the steps away without an answer, also when Play follows at once", () => {
@@ -84,9 +116,9 @@ test("back to the menu by a button takes the steps away without an answer, also 
   steps.fill();
   steps.clear();
   steps.fill();
-  assert.equal(browser.at, 2, "the browser is still on its way");
+  assert.equal(browser.at, STEPS, "the browser is still on its way");
   browser.arrive();
-  assert.equal(browser.at, 2);
+  assert.equal(browser.at, STEPS);
   assert.equal(backs, 0);
   steps.clear();
   browser.arrive();
@@ -94,14 +126,14 @@ test("back to the menu by a button takes the steps away without an answer, also 
 });
 
 test("after a reload the steps of before still count", () => {
-  const browser = makeBrowser({ greytraceStep: 2 });
+  const browser = makeBrowser({ greytraceStep: STEPS });
   const steps = new BackSteps(browser, () => {});
   steps.fill();
   assert.equal(browser.length, 1);
   for (const strange of [undefined, "2", { greytraceStep: "x" }, { greytraceStep: -1 }]) {
     const other = makeBrowser(strange);
     new BackSteps(other, () => {}).fill();
-    assert.equal(other.at, 2);
+    assert.equal(other.at, STEPS);
   }
 });
 

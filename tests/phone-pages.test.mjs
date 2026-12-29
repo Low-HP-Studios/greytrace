@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { loadForPhone } = await loadModule("/src/game/phone/load-for-phone.ts");
-const { closeByBack, closeOnBack } = await loadModule("/src/game/phone/close-on-back.ts");
+const { closeByBack, closeOnBack, hasWindows, watchWindows } = await loadModule("/src/game/phone/close-on-back.ts");
 const { getPhoneTabs } = await loadModule("/src/game/settings/settings-constants.ts");
 const { LAB_STOPS, LAB_TOUCH_WORDS } = await loadModule("/src/game/scene/lab/lab-layout.ts");
 
@@ -70,6 +70,30 @@ test("a back closes the window over the pause, once and only while it is there",
   first();
   assert.equal(closeByBack(), true);
   second();
+});
+
+test("windows over each other close from the top, and the last one says that it went", async () => {
+  const told = [];
+  watchWindows({ opened: () => told.push("opened"), lastClosed: () => told.push("closed") });
+  const settle = () => new Promise((resolve) => { setImmediate(resolve); });
+  const order = [];
+  const settings = closeOnBack(() => order.push("settings"));
+  let editor = closeOnBack(() => order.push("editor"));
+  closeByBack();
+  editor();
+  await settle();
+  assert.deepEqual([told.splice(0), order, hasWindows()], [["opened", "opened"], ["editor"], true]);
+  // An effect that runs anew is no end.
+  editor = closeOnBack(() => {});
+  editor();
+  settings();
+  const anew = closeOnBack(() => {});
+  await settle();
+  assert.ok(!told.includes("closed"));
+  anew();
+  await settle();
+  assert.deepEqual([told.at(-1), told.filter((what) => what === "closed").length, hasWindows()], ["closed", 1, false]);
+  watchWindows(null);
 });
 
 test("the tabs of a phone: mouse speed is there only with a mouse", () => {

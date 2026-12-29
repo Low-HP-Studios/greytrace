@@ -5,7 +5,7 @@
  */
 
 /** `app` is the game itself, `buttons` those on the glass of a phone: without them nobody can play. */
-export type PartName = "app" | "phone" | "pages" | "firstPlay" | "report" | "buttons" | "models";
+export type PartName = "app" | "phone" | "pages" | "firstPlay" | "editor" | "report" | "buttons" | "models";
 
 /** So long after the first try comes the second one. */
 const AGAIN_AFTER_MS = 1200;
@@ -36,10 +36,19 @@ export function readImport(load: () => Promise<unknown>, from: string): string |
   return name ? new URL(name, from).href : null;
 }
 
+/** Whether these styles came. For a file that did not, some browsers have a sheet all the same, one that nobody may read. */
+function hasStyles({ sheet }: HTMLLinkElement): boolean {
+  try {
+    return sheet !== null && sheet.cssRules !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** The styles that did not come, once more: the bundler's own loader asks for each only once. */
 function loadStylesAgain(): Promise<unknown> {
   if (typeof document === "undefined") return Promise.resolve();
-  const missing = [...document.querySelectorAll<HTMLLinkElement>("head link[rel=stylesheet]")].filter(({ sheet }) => !sheet);
+  const missing = [...document.querySelectorAll<HTMLLinkElement>("head link[rel=stylesheet]")].filter((link) => !hasStyles(link));
   return Promise.all(missing.map((old) => new Promise<void>((resolve, reject) => {
     const link = document.createElement("link");
     link.rel = "stylesheet";
@@ -74,7 +83,8 @@ async function loadAgain<T>(name: PartName, load: () => Promise<T>): Promise<T> 
 export function loadPart<T>(name: PartName, load: () => Promise<T>, againAfterMs = AGAIN_AFTER_MS): Promise<T> {
   const running = under.get(name);
   if (running) return running as Promise<T>;
-  const request = load().catch(async () => {
+  // One that is known to be lost may lack only its styles, and the bundler does not ask for those again by itself.
+  const request = (lost.has(name) ? loadAgain(name, load) : load()).catch(async () => {
     await new Promise((resolve) => { setTimeout(resolve, againAfterMs); });
     return loadAgain(name, load);
   });

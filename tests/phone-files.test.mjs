@@ -16,6 +16,7 @@ const NAMES = Object.keys(SET);
 const MAKE_THEM = "run: python scripts/phone/make-phone-set.py";
 const GUNS = [...PRIMARY_WEAPON_IDS, ...SIDEARM_WEAPON_IDS];
 
+const small = (name) => `phone/${name.replace(/\.(wav|ogg)$/, ".flac")}`;
 const read = (name) => readFileSync(new URL(name, ASSETS));
 
 /** The described part of a GLB and its data. */
@@ -45,9 +46,30 @@ function sizeOf(webp) {
 
 test("every source is as it was when its phone file was made", () => {
   const stale = NAMES.filter((name) =>
-    !existsSync(new URL(name, ASSETS)) || !existsSync(new URL(`phone/${name}`, ASSETS)) ||
+    !existsSync(new URL(name, ASSETS)) || !existsSync(new URL(small(name), ASSETS)) ||
     createHash("sha256").update(read(name)).digest("hex").slice(0, 10) !== SET[name]);
   assert.deepEqual(stale, [], MAKE_THEM);
+});
+
+test("every sound is packed, and the packed one is as long", () => {
+  const sounds = readdirSync(new URL("audio/", ASSETS), { recursive: true }).map((name) => `audio/${name.replaceAll("\\", "/")}`)
+    .filter((name) => /\.(wav|ogg)$/.test(name));
+  assert.ok(sounds.length > 250);
+  assert.deepEqual(sounds.filter((name) => !(name in SET)), [], MAKE_THEM);
+  for (const name of sounds) {
+    const packed = read(small(name));
+    assert.equal(packed.toString("latin1", 0, 4), "fLaC", name);
+    // Rate and number of samples, out of the first block of the file.
+    const rate = packed.readUIntBE(18, 3) >> 4;
+    const samples = (packed.readUInt8(21) & 15) * 2 ** 32 + packed.readUInt32BE(22);
+    const full = read(name);
+    if (!name.endsWith(".wav")) continue;
+    let at = 12;
+    while (full.toString("latin1", at, at + 4) !== "data") at += 8 + full.readUInt32LE(at + 4) + full.readUInt32LE(at + 4) % 2;
+    const at16 = full.toString("latin1", 12, 16) === "fmt " ? 20 : full.indexOf("fmt ") + 8;
+    assert.equal(rate, full.readUInt32LE(at16 + 4), name);
+    assert.equal(samples, Math.floor(full.readUInt32LE(at + 4) / full.readUInt16LE(at16 + 12)), name);
+  }
 });
 
 test("whatever a phone loads that holds pictures is on the list", () => {
@@ -110,7 +132,7 @@ test("a phone model is the full one but for its pictures", () => {
 
 test("only a phone asks for them", () => {
   for (const name of NAMES) {
-    assert.equal(phoneFile(`/assets/${name}`, true), `/assets/phone/${name}`);
+    assert.equal(phoneFile(`/assets/${name}`, true), `/assets/${small(name)}`);
     assert.equal(phoneFile(`/assets/${name}`, false), `/assets/${name}`);
     // No phone here either.
     assert.equal(phoneFile(`/assets/${name}`), `/assets/${name}`);

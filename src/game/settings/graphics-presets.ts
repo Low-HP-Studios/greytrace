@@ -22,7 +22,7 @@ export type NamedPreset = Exclude<GraphicsPreset, "custom">;
 
 /**
  * As many as the screen shows. That is the most: a phone starts near 60 and only goes up while it keeps up
- * (scene/runtime/phone-pace.ts), so nobody has to look for this, and a weak phone stays where it was.
+ * (scene/runtime/phone-pace.ts), so nobody has to look for this, and a weak phone stays there.
  */
 export const DEFAULT_PHONE_FPS: FpsCap = 0;
 

@@ -151,9 +151,11 @@ export function DynamicResolution({
   }, [fpsCap, displayHz, playing]);
   useEffect(() => {
     if (!isPhone || !active) return;
-    phonePace.sharpness = controllerRef.current;
+    const own = controllerRef.current;
+    phonePace.sharpness = own;
     return () => {
-      phonePace.sharpness = null;
+      // A rebuilt canvas may have put its own there already.
+      if (phonePace.sharpness === own) phonePace.sharpness = null;
     };
   }, [active]);
 

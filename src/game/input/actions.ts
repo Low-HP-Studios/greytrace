@@ -4,7 +4,7 @@ import type { ControlBindings } from "../types";
 export type HandAction =
   | "fire" | "aim" | "jump" | "crouch" | "sprint" | "peekLeft" | "peekRight"
   | "reload" | "otherGun" | "primary" | "sidearm" | "unarm" | "zoomOrView"
-  | "zoom" | "view" | "inspect" | "reset" | "guns" | "pause" | "help" | "botLevel";
+  | "zoom" | "view" | "inspect" | "reset" | "guns" | "pause" | "help" | "botLevel" | "lookAround";
 
 export type ActionInfo = {
   /** In the button list of the settings. */
@@ -39,4 +39,6 @@ export const HAND_ACTIONS: Record<HandAction, ActionInfo> = {
   pause: { name: "Pause", fixedKey: "Escape" },
   help: { name: "Help", fixedKey: "KeyH" },
   botLevel: { name: "Bot level", fixedKey: "KeyN" },
+  // Only on the glass so far: no key and no button of a controller has it.
+  lookAround: { name: "Look around", held: true },
 };
