@@ -996,7 +996,7 @@ export function usePlayerController({
     const { frame: asked } = hands;
     const { look } = turnedRef.current;
     const wantsLook = hands.held('lookAround');
-    if (wantsLook || look.active) {
+    if (look.needs(wantsLook)) {
       look.step({
         dt: live ? delta : 0,
         held: wantsLook && movementEnabled,

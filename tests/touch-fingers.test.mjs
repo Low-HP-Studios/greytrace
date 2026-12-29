@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 import { makeGlass, MM, PHONE } from "./made-glass.mjs";
 
-const { getMoreButtons, READY_LAYOUTS } = await loadModule("/src/game/input/touch/layouts.ts");
+const { getMoreButtons, getTouchLayout, READY_LAYOUTS } = await loadModule("/src/game/input/touch/layouts.ts");
 const { TOUCH } = await loadModule("/src/game/input/touch/touch-numbers.ts");
 const { placeSign, placeSpot } = await loadModule("/src/sim/input/touch/layout.ts");
 const { handSettings, setHandSettings } = await loadModule("/src/game/input/hand-settings.ts");
@@ -266,8 +266,9 @@ test("layouts: no two buttons touch, all are on the glass, on every phone, and n
     "1180x820": { left: 20, top: 24, right: 1160, bottom: 800 },
     ...SMALL_PHONES,
   };
-  for (const [name, layout] of Object.entries(READY_LAYOUTS)) {
+  for (const name of Object.keys(READY_LAYOUTS)) {
     for (const [size, area] of Object.entries(glasses)) {
+      const layout = getTouchLayout({ ...handSettings.touch, layout: name }, (area.bottom - area.top) / MM);
       for (const mirror of [false, true]) {
         const placed = Object.entries(layout).map(([place, spot]) => placeSpot(place, spot, area, MM, mirror));
         for (const [i, a] of placed.entries()) {

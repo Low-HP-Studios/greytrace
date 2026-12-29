@@ -13,7 +13,8 @@ import { cameraRoomFor, freeShare, ThirdCamera, type ThirdView } from "./third-c
 
 /**
  * Where his own eye goes, in metres. A head turned by 90 degrees sees its own shoulder from close by: it comes up
- * over it and a little out, away from the neck (`up` and `aside`, all of it from `upAt` degrees on). Looking further down than the aim it goes ahead of the chest.
+ * over it and a little out, away from the neck (`up` and `aside`, all of it from `upAt` degrees on). Looking further
+ * down than the aim it goes ahead of the chest.
  */
 export const OWN_EYE = { up: 0.09, aside: 0.07, upAt: 70, ahead: 0.2, aheadFrom: 10, aheadAt: 45 };
 /** Over the last part of the way back it goes over to the place of the aim's own camera. */

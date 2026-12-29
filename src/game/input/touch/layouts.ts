@@ -18,7 +18,7 @@ const SIGHT: Rest = { look: true, press: "mixed" };
  * The eye button. It is pressed and then slid, to both sides: so it stands far enough from the edge for a thumb to
  * go right as well. On a glass lower than `lowBelow` (millimetres; a browser with its bars) there is no room up there.
  */
-const EYE = { size: 8.6, lowBelow: 50 };
+const EYE = { size: 8.6, lowBelow: 53 };
 const LOW_EYES: Record<"two" | "three" | "four", TouchButton> = {
   two: at("right", 22.25, "bottom", 37.9, 6.4),
   three: at("right", 22.5, "bottom", 37.9, 6.2),

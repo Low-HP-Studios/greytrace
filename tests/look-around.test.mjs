@@ -68,8 +68,9 @@ describe("looking round, the rule", () => {
     for (let i = 0; i < Math.ceil(LOOK_AROUND.quickBackS * 60) + 1; i += 1) look.step(asked({ free: false, turnYaw: 1 }));
     assert.ok(!look.active);
     look.step(asked({ turnYaw: 1 }));
-    assert.ok(!look.active);
+    assert.ok(!look.active && look.needs(false));
     look.step(asked({ held: false }));
+    assert.ok(!look.needs(false));
     look.step(asked({ turnYaw: 1 }));
     assert.ok(look.held && look.yaw === 1);
   });
@@ -205,9 +206,11 @@ describe("looking round, the eye button", () => {
       "932x430": { left: 59, top: 0, right: 873, bottom: 409 }, "812x375": { left: 50, top: 0, right: 762, bottom: 354 },
       "740x360": { left: 20, top: 0, right: 720, bottom: 360 }, "667x331": { left: 20, top: 0, right: 647, bottom: 331 },
     };
-    const wide = { "844x": 844, "933x": 933, "879x": 879, "932x": 932, "812x": 812, "740x": 740, "667x": 667 };
+    const wide = { "844x": 844, "933x": 933, "879x": 879, "932x": 932, "812x": 812, "740x": 740, "667x": 667, "700x": 700 };
     for (const layout of ["two", "three", "four"]) {
-      for (const [size, area] of Object.entries(glasses)) {
+      // Every height in between, too: a browser's bar can be of any size.
+      const heights = Array.from({ length: 60 }, (_, i) => [`700x${242 + i * 4}`, { left: 20, top: 0, right: 680, bottom: 242 + i * 4 }]);
+      for (const [size, area] of [...Object.entries(glasses), ...heights]) {
         const buttons = Object.entries(getTouchLayout({ ...handSettings.touch, layout }, (area.bottom - area.top) / MM));
         const placed = buttons.map(([place, spot]) => placeSpot(place, spot, area, MM, false));
         const eye = placed.find(({ place }) => place === "lookAround");

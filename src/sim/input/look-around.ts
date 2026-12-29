@@ -77,6 +77,11 @@ export class LookAround {
     return this.phase === "none" ? 0 : Math.hypot(this.yaw, this.pitch);
   }
 
+  /** Something has to be done: call `step`. Without a hand on it and with the view on the aim nothing has. */
+  needs(held: boolean): boolean {
+    return held || this.spent || this.phase !== "none";
+  }
+
   step(input: Readonly<LookAroundInput>) {
     if (!input.held) this.spent = false;
     if (this.phase === "held" && (!input.held || !input.free)) {

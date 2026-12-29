@@ -49,7 +49,7 @@ export const TOUCH = {
   boostMost: 1.8,
   boostSmoothMs: 30,
   /** The eye button: so many times as far as the thumb turns the aim, to the side and up and down. */
-  aroundTimes: 2.2,
+  aroundTimes: 2.5,
   aroundUpTimes: 1.3,
 
   // ---- buttons ----
