@@ -20,6 +20,7 @@ import { type Device, hands } from "./input/hands";
 import { askTiltForPlay, TILT_TROUBLE } from "./input/touch/tilt-permission";
 import { whoAsks } from "./input/who-asks";
 import { REPORT_OPEN, TOUCH_PLAY } from "./internal";
+import { phoneFiles } from "./phone/files";
 import { isPhone } from "./phone/phone-profile";
 import { useLowGlass } from "./phone/low-glass";
 import { TouchSlot } from "./phone/TouchSlot";
@@ -224,13 +225,19 @@ export function GameRoot({
 
   useEffect(() => phase === "playing" ? attachSessionListeners() : undefined, [phase]);
 
+  // The rest of a phone's files comes slower while he plays.
+  useEffect(() => {
+    phoneFiles?.setPlaying(phase === "playing");
+    if (phase === "menu") phoneFiles?.tryAgain();
+  }, [phase]);
+
   // In the menu already, so the rack is complete at the first B.
   useEffect(() => {
     if (deferredAssetsEnabled) void preloadRackPictures(settings.loadout);
   }, [deferredAssetsEnabled, settings.loadout]);
 
   useEffect(() => {
-    if (deferredAssetsEnabled) preloadGunMarks();
+    if (deferredAssetsEnabled && !isPhone) preloadGunMarks();
   }, [deferredAssetsEnabled]);
 
   // The rack and the marks of a hit are drawn once, unseen. Behind the menu it holds up nothing;

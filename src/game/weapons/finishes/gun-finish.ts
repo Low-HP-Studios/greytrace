@@ -1,5 +1,7 @@
 import * as THREE from "three";
+import { readBitmap, readJson } from "../../phone/files";
 import { loadForPhone } from "../../phone/load-for-phone";
+import { isPhone } from "../../phone/phone-profile";
 import type { GunRig } from "../gun-rig";
 import type { WeaponId } from "../catalog";
 import { DEFAULT_FINISH_ID, type FinishId, GUN_BANDS } from "./catalog";
@@ -49,13 +51,15 @@ export type FinishSource = { scene: THREE.Object3D; data: ModelFinishData | null
 /** Compiles the materials under `objects` for the scene they will be drawn in. */
 export type CompileAhead = (objects: THREE.Object3D) => Promise<unknown>;
 
-let zonesRequest: Promise<Record<string, ModelZones>> | null = null;
+let zonesRequest: Promise<Record<string, ModelZones> | null> | null = null;
 const dataRequests = new Map<string, Promise<ModelFinishData | null>>();
 
-async function loadEdgeMap(url: string): Promise<THREE.Texture> {
+async function loadEdgeMap(url: string): Promise<THREE.Texture | null> {
   const loader = new THREE.ImageBitmapLoader();
-  loader.setOptions({ imageOrientation: "none", premultiplyAlpha: "none", colorSpaceConversion: "none" });
-  const image = await loader.loadAsync(url);
+  const options = { imageOrientation: "none", premultiplyAlpha: "none", colorSpaceConversion: "none" } as const;
+  loader.setOptions(options);
+  const image = await (isPhone ? readBitmap(url, options) : loader.loadAsync(url));
+  if (!image) return null;
   const texture = new THREE.Texture(image);
   texture.format = THREE.RedFormat;
   texture.flipY = false;
@@ -70,12 +74,15 @@ export function loadModelFinishData(modelUrl: string): Promise<ModelFinishData |
   let request = dataRequests.get(model);
   if (!request) {
     request = (async () => {
-      zonesRequest ??= fetch(`${FINISH_DIR}/zones.json`).then((response) => response.json());
+      zonesRequest ??= readJson<Record<string, ModelZones>>(`${FINISH_DIR}/zones.json`);
       const [all, edge] = await Promise.all([
         zonesRequest,
         loadForPhone(`${FINISH_DIR}/${model.replace(/^gt_/, "gt_fin_")}.webp`, loadEdgeMap),
       ]);
-      const zones = all[model];
+      // On a phone a line that was gone for a moment is no reason to be without finishes for good.
+      if (!all) zonesRequest = null;
+      if (isPhone && !(all && edge)) dataRequests.delete(model);
+      const zones = all?.[model];
       return zones && edge ? { ...zones, edge } : null;
     })().catch((error: unknown) => {
       console.warn(`[Finishes] No finish data for ${model}`, error);

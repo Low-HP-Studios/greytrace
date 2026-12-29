@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { keepIfLoaded, loadGlbAsset } from "../AssetLoader";
+import { readJson } from "../phone/files";
 import { isPhone } from "../phone/phone-profile";
 import type { WeaponKind } from "../Weapon";
 import {
@@ -92,12 +93,10 @@ export type LoadedGun = {
 let manifestRequest: Promise<Partial<Record<WeaponId, WeaponModelEntry>>> | null = null;
 
 function loadWeaponModelManifest() {
-  manifestRequest ??= fetch(WEAPON_MODEL_MANIFEST_URL)
-    .then((response) => (response.ok ? response.json() : {}))
-    .catch((error: unknown) => {
-      console.warn("[Weapons] Could not read the weapon model manifest", error);
-      return {};
-    }) as Promise<Partial<Record<WeaponId, WeaponModelEntry>>>;
+  manifestRequest ??= readJson<Partial<Record<WeaponId, WeaponModelEntry>>>(WEAPON_MODEL_MANIFEST_URL).then((manifest) => {
+    if (!manifest) console.warn("[Weapons] Could not read the weapon model manifest");
+    return manifest ?? {};
+  });
   return manifestRequest;
 }
 

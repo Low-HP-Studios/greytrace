@@ -77,7 +77,9 @@ function watch() {
             if (now - from < forMs) requestAnimationFrame(step);
             else {
               const end = frames.at(-1);
-              const changed = frames.find(({ pixels }) => distance(pixels, end.pixels) < distance(pixels, before.pixels));
+              // The first big step from one frame to the next: he sways a little all the time.
+              const steps = frames.map(({ pixels }, at) => distance(pixels, (frames[at - 1] ?? before).pixels));
+              const changed = frames[steps.findIndex((step) => step >= Math.max(...steps) * 0.5)];
               const still = frames.find((frame) => frame.still);
               resolve({
                 live: changed ? Math.round(changed.at) : null, still: still ? Math.round(still.at) : null,
@@ -184,7 +186,7 @@ const parts = {
   },
 
   async taps(options, say) {
-    const game = await start({ ...options, line: null, base: options.site, query: "touch", early: watch, storage: settingsWith({}) });
+    const game = await start({ ...options, line: null, base: options.site, query: "touch&saltern", early: watch, storage: settingsWith({}) });
     const { page, tapPage } = game;
     const net = await follow(game);
     const VIEW = ".gt-inspect-view canvas";
@@ -214,9 +216,9 @@ const parts = {
       await wait(6000);
       for (const outfit of ["Watch", "Marshal", "Marram", "Squall", "Watch"]) await time(`outfit ${outfit}`, named(outfit), 4000);
       for (const hair of ["Bob", "Knot", "Layers"]) await time(`hair ${hair}`, named(hair), 3000);
-      await time("body Base F", () => tapPage("Base F"), 5000);
+      await time("body Female", () => tapPage("Female"), 5000);
       await wait(4000);
-      await time("body Base M", () => tapPage("Base M"), 4000);
+      await time("body Male", () => tapPage("Male"), 4000);
       await tapPage("Play");
       await wait(800);
       for (const map of ["Saltern", "Movement"]) {

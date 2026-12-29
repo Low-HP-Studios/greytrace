@@ -1,4 +1,5 @@
 import { loadAudioBuffer } from "../AssetLoader";
+import { readJson } from "../phone/files";
 import type { LookCue } from "../weapons/collections";
 import { getWeapon, type WeaponDefinition, type WeaponId } from "../weapons/catalog";
 
@@ -133,21 +134,14 @@ const loaded = (buffers: Array<AudioBuffer | null>) =>
 let manifestRequest: Promise<Record<string, ManifestEntry>> | null = null;
 
 function loadManifest(): Promise<Record<string, ManifestEntry>> {
-  manifestRequest ??= fetch(WEAPON_MANIFEST_URL)
-    .then((response) => (response.ok ? response.json() : {}))
-    .catch((error: unknown) => {
-      console.warn("[Audio] Could not read the weapon manifest", error);
-      return {};
-    }) as Promise<Record<string, ManifestEntry>>;
+  manifestRequest ??= readJson<Record<string, ManifestEntry>>(WEAPON_MANIFEST_URL).then((manifest) => {
+    if (!manifest) console.warn("[Audio] Could not read the weapon manifest");
+    return manifest ?? {};
+  });
   return manifestRequest;
 }
 
 type CueSpec = { files: string[]; gain: number; base: string };
-
-const readJson = (url: string) =>
-  fetch(url)
-    .then((response) => (response.ok ? response.json() : null))
-    .catch(() => null) as Promise<Record<string, unknown> | null>;
 
 /** Resolves `file` (may contain "../") against the folder path `base`. */
 const resolvePath = (base: string, file: string) =>
@@ -164,11 +158,11 @@ function readCueSpecs(raw: unknown, base: string, into: Map<string, CueSpec>) {
 
 /** Loads a gun's reload cues and dry fire from `<dir>reload.json` and its family. */
 async function loadReloadSet(context: BaseAudioContext, dir: string): Promise<ReloadSoundSet | null> {
-  const gun = await readJson(`${dir}reload.json`);
+  const gun = await readJson<Record<string, unknown>>(`${dir}reload.json`);
   if (!gun) return null;
   const family = stringOrNull(gun.family);
   const familyDir = family ? `${RELOAD_FAMILY_ROOT}${family}/` : null;
-  const familyInfo = familyDir ? await readJson(`${familyDir}reload.json`) : null;
+  const familyInfo = familyDir ? await readJson<Record<string, unknown>>(`${familyDir}reload.json`) : null;
 
   const specs = new Map<string, CueSpec>();
   if (familyDir && familyInfo) readCueSpecs(familyInfo.cues, familyDir, specs);
@@ -209,9 +203,7 @@ async function loadGunSoundSet(
   const manifest = lookDir ? {} : await loadManifest();
   const rawDir = lookDir ?? stringOrNull(manifest[id]?.sound?.dir) ?? `/assets/audio/weapons/${id}/`;
   const dir = rawDir.endsWith("/") ? rawDir : `${rawDir}/`;
-  const info = await (fetch(`${dir}info.json`)
-    .then((response) => (response.ok ? response.json() : null))
-    .catch(() => null) as Promise<Record<string, unknown> | null>);
+  const info = await readJson<Record<string, unknown>>(`${dir}info.json`);
   const extras = info?.extras && typeof info.extras === "object"
     ? (info.extras as Record<string, unknown>)
     : null;

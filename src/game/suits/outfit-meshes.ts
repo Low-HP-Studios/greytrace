@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { keepIfLoaded, loadGlbAsset } from "../AssetLoader";
 import { trackAssetLoad } from "../load-progress";
+import { readBitmap } from "../phone/files";
 import { loadForPhone } from "../phone/load-for-phone";
+import { isPhone } from "../phone/phone-profile";
 import { shareGeometry } from "../weapons/finishes/gun-finish";
 import type { Outfit } from "./catalog";
 import { plainBoneName, restJoint } from "./rest-pose";
@@ -41,9 +43,10 @@ function loadPicture(files: string): Promise<ImageBitmap | null> {
   const known = pictures.get(files);
   if (known) return known;
   const loader = new THREE.ImageBitmapLoader();
-  loader.setOptions({ imageOrientation: "none", premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  const options = { imageOrientation: "none", premultiplyAlpha: "none", colorSpaceConversion: "none" } as const;
+  loader.setOptions(options);
   return keepIfLoaded(pictures, files, trackAssetLoad(
-    loadForPhone(`${DIR}/${files}.webp`, (file) => loader.loadAsync(file)).catch(() => null),
+    loadForPhone(`${DIR}/${files}.webp`, (file) => isPhone ? readBitmap(file, options) : loader.loadAsync(file)).catch(() => null),
   ));
 }
 

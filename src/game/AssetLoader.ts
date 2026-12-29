@@ -1,7 +1,9 @@
 import * as THREE from "three";
-import { beginAssetLoad, trackAssetLoad } from "./load-progress";
+import { type AssetLoadHandle, beginAssetLoad, trackAssetLoad } from "./load-progress";
+import { readFile } from "./phone/files";
 import { loadForPhone } from "./phone/load-for-phone";
 import { phoneFile } from "./phone/phone-files";
+import { isPhone } from "./phone/phone-profile";
 
 export type GltfResult = {
   scene: THREE.Group;
@@ -46,6 +48,18 @@ export function keepIfLoaded<T>(cache: Map<string, Promise<T | null>>, key: stri
   return request;
 }
 
+async function readGlb(file: string, tracker: AssetLoadHandle): Promise<GltfResult | null> {
+  const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+  const loader = new GLTFLoader();
+  if (!isPhone) {
+    return new Promise((resolve, reject) => {
+      loader.load(encodeURI(file), resolve, (event) => tracker.progress(event.loaded, event.total), reject);
+    });
+  }
+  const bytes = await readFile(file, tracker.progress);
+  return bytes && loader.parseAsync(bytes, "");
+}
+
 export function loadGlbAsset(url: string): Promise<THREE.Group | null> {
   const cacheKey = encodeURI(phoneFile(url));
   const cached = glbCache.get(cacheKey);
@@ -56,13 +70,7 @@ export function loadGlbAsset(url: string): Promise<THREE.Group | null> {
   const tracker = beginAssetLoad();
   const request = (async () => {
     try {
-      const [{ GLTFLoader }] = await Promise.all([
-        import("three/examples/jsm/loaders/GLTFLoader.js"),
-      ]);
-      const loader = new GLTFLoader();
-      const gltf = await loadForPhone(url, (file) => new Promise<{ scene: THREE.Group }>((resolve, reject) => {
-        loader.load(encodeURI(file), resolve, (event) => tracker.progress(event.loaded, event.total), reject);
-      }));
+      const gltf = await loadForPhone(url, (file) => readGlb(file, tracker));
       return gltf && gltf.scene;
     } catch {
       return null;
@@ -81,13 +89,7 @@ export function loadGlbWithAnimations(url: string): Promise<GltfResult | null> {
   const tracker = beginAssetLoad();
   const request = (async () => {
     try {
-      const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
-      const loader = new GLTFLoader();
-      const gltf = await loadForPhone(url, (file) => new Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>(
-        (resolve, reject) => {
-          loader.load(encodeURI(file), resolve, (event) => tracker.progress(event.loaded, event.total), reject);
-        },
-      ));
+      const gltf = await loadForPhone(url, (file) => readGlb(file, tracker));
       return gltf && { scene: gltf.scene, animations: gltf.animations };
     } catch {
       return null;
@@ -96,18 +98,6 @@ export function loadGlbWithAnimations(url: string): Promise<GltfResult | null> {
 
   request.then(tracker.done, tracker.done);
   return keepIfLoaded(gltfFullCache, cacheKey, request);
-}
-
-export async function fetchBinaryAsset(url: string): Promise<ArrayBuffer | null> {
-  try {
-    const response = await fetch(url);
-    if (!response.ok) {
-      return null;
-    }
-    return await response.arrayBuffer();
-  } catch {
-    return null;
-  }
 }
 
 export function loadAudioBuffer(
@@ -121,7 +111,7 @@ export function loadAudioBuffer(
   }
 
   const request = (async () => {
-    const bytes = await fetchBinaryAsset(url);
+    const bytes = await readFile(phoneFile(url));
     if (!bytes) {
       return null;
     }
@@ -136,6 +126,8 @@ export function loadAudioBuffer(
   })();
 
   trackAssetLoad(request);
+  // The line of a phone can be gone for a moment: the next one who wants the sound asks again.
+  if (isPhone) return keepIfLoaded(audioBufferCache, cacheKey, request);
   audioBufferCache.set(cacheKey, request);
   return request;
 }
