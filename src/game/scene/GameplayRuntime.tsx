@@ -2732,7 +2732,7 @@ export const GameplayRuntime = forwardRef<
       else {
         const { position, velocity } = playerMotion.frame;
         const volumes = practiceMap.blockingVolumes ?? NO_VOLUMES;
-        const back = runWallRef.current.step(held, displayedGun.muzzle, _runPlace.yaw, position, velocity, volumes, clampedDelta);
+        const back = runWallRef.current.step(held, displayedGun.muzzle, _runPlace.yaw, controller.getYaw(), position, velocity, volumes, clampedDelta);
         if (back > 0) {
           held.position.copy(runRestRef.current.position);
           held.quaternion.copy(runRestRef.current.quaternion);
