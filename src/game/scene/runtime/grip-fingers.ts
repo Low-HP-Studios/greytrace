@@ -24,6 +24,10 @@ const TRIGGER_SECONDS = 0.022;
 const LEAVING = 0.12;
 const ARRIVING = 0.72;
 
+/** A left hand that leaves the gun for a run is open from the first share of its way on, and closes from the second. */
+const LETS_GO = 0.06;
+const RUNS = 0.6;
+
 type Finger = {
   bone: THREE.Bone;
   /** What the clip or the body motion has here, and what was last written over it. */
@@ -66,7 +70,8 @@ export class GripFingers {
   /**
    * One frame with `grip` in the hands. The weights are the arms' own; `trigger`:
    * the index finger is on it; `reload`: a hand may be away on its own work, at the stations of `rig`;
-   * `planted`: the left hand is on a block, flat ("open") or hooked over its edge ("hook").
+   * `planted`: the left hand is on a block, flat ("open") or hooked over its edge ("hook");
+   * `leftFree` 0-1: it is off the gun and runs, open on the way and lightly closed there.
    */
   apply(
     grip: GunGrip,
@@ -77,6 +82,7 @@ export class GripFingers {
     rig: GunReloadRig,
     dt: number,
     planted: "open" | "hook" | null = null,
+    leftFree = 0,
   ): void {
     const hold = this.fresh ? 1 : 1 - Math.exp(-dt / HOLD_SECONDS);
     const pull = this.fresh ? 1 : 1 - Math.exp(-dt / TRIGGER_SECONDS);
@@ -84,6 +90,8 @@ export class GripFingers {
     const { Right, Left } = this.hands;
     const left = planted === "open"
       ? this.shaper.get("Left", "open")
+      : leftFree > LETS_GO && !planted
+      ? this.shaper.get("Left", leftFree > RUNS ? RUNNING_HAND : "open")
       : (reload && !planted && this.shapeAway("Left", reload.left, reload, rig)) || grip.left.fingers;
     const right = reload && this.shapeAway("Right", reload.right, reload, rig);
     for (let i = 0; i < GRIP_JOINTS; i += 1) {

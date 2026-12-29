@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { RUN } from './anim/run-carry';
 import type { BlockingVolume, JumpPad, WalkableSurface } from './map-layout';
 import type { MoveButton } from '../sim/movement/movement-sim';
 import { createMoveWorld } from '../sim/movement/world';
@@ -572,6 +573,7 @@ export function usePlayerController({
         firstPerson: firstPersonRef.current,
       }),
       sim: mover.sim,
+      run: RUN,
       teleport: (x: number, y: number, z: number, yawDeg = 0) => {
         motion.reset();
         assist.reset();

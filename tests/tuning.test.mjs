@@ -123,7 +123,7 @@ test("the movement plays the tuned numbers", () => {
 });
 
 test("one tab for the movement, one for the guns", () => {
-  assert.deepEqual(TUNING_TABS.map(({ name }) => name), ["Movement", "Guns", "Hands"]);
+  assert.deepEqual(TUNING_TABS.map(({ name }) => name), ["Movement", "Guns", "Hands", "Run"]);
   const groups = TUNING_TABS.flatMap(({ groups }) => groups.filter(({ gun }) => !gun).map(({ id }) => id));
   assert.equal(new Set(groups).size, groups.length, "folds go by the group's id");
 });

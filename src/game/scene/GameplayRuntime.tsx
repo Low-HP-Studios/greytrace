@@ -79,6 +79,9 @@ import { getGunLook } from "../weapons/collections";
 import { GunInspect, type InspectSituation } from "../weapons/inspect";
 import { DrawnGun } from "./runtime/drawn-gun";
 import { muzzleWithoutInspect } from "./runtime/inspect-shot";
+import { keepLeftArm, keepShoulder, letLeftArmRun, placeRunGun } from "./runtime/run-gun";
+import type { GunPlace } from "../anim/run-carry";
+import { isScope } from "../weapons/sight-choice";
 import { MAG } from "../weapons/reloads/plan";
 import {
   CANVAS_CAMERA,
@@ -139,6 +142,7 @@ import {
   createStanceSkeleton,
   fitGunToReach,
   resetStanceArmStretch,
+  solveLeftOnEdge,
   swingGunToReach,
   restChestTurn,
   turnChestForReach,
@@ -339,6 +343,10 @@ const _stancePlacement: WeaponStancePlacement = {
   firstPersonSprint: 0,
   step: new THREE.Vector3(),
 };
+/** A scope stands so far over the line one looks along (metres). */
+const SCOPE_ABOVE_ITS_LINE = 0.025;
+const _runPlace: GunPlace = { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, roll: 0 };
+const _leftHandScale = new THREE.Vector3();
 const _pistolPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _chestFramePos = new THREE.Vector3();
 const _chestFrameQuat = new THREE.Quaternion();
@@ -522,6 +530,8 @@ export const GameplayRuntime = forwardRef<
   const inspectRef = useRef(kept.get("weapon.inspect", () => new GunInspect()));
   /** The weapon group's place without the inspect, and the muzzle of a shot that ends one. */
   const inspectRestRef = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), muzzle: new THREE.Vector3() });
+  /** The same without the run, and for a shot out of one. */
+  const runRestRef = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), muzzle: new THREE.Vector3() });
   const strokeInputRef = useRef<StrokeInput>({ weaponId: "kestrel", elapsedMs: 0, ms: 1 });
   useEffect(() => {
     if (!IK_DEBUG_ENABLED) return;
@@ -2406,6 +2416,7 @@ export const GameplayRuntime = forwardRef<
     const firing = fireInputHeld || nowMs - stanceBlend.lastShotMs < GUN_STAYS_DOWN_MS;
     playerMotion.gunBusy = Math.max(controller.getAdsLerp(), firing ? 1 : 0);
     playerMotion.handBusy = adsActive || weaponReload.active || switchState.active;
+    playerMotion.switching = switchState.active && !weaponReload.active && !adsActive;
     const runAnimActive = nextAnimState === "rifleRun" ||
       nextAnimState === "rifleRunStart" ||
       nextAnimState === "rifleRunStop";
@@ -2678,8 +2689,23 @@ export const GameplayRuntime = forwardRef<
     gunsRef.current.slotA?.lookMotion?.sling(fullness(postUpdateLoadout.slotA));
     gunsRef.current.slotB?.lookMotion?.sling(fullness(postUpdateLoadout.slotB));
 
-    // A shot ends an inspect and leaves from where the muzzle would be without it.
+    // In a run the gun is off the aim and goes with the steps; a shot brings its barrel back in this frame.
+    const { run } = playerMotion;
+    const carried = motionPosing && !run.off && displayedGun !== null && characterWeaponRef.current !== null && !restPoseOnly;
+    if (carried) {
+      const held = characterWeaponRef.current!;
+      const kind = pistolHeld ? "pistol" : displayedGun.stance === "heavy" ? "heavy" : "long";
+      if (shots.length > 0) run.shoot(kind, firstPerson);
+      runRestRef.current.position.copy(held.position);
+      runRestRef.current.quaternion.copy(held.quaternion);
+      const sight = displayedGun.eye.y + (isScope(displayedGun.sight) ? SCOPE_ABOVE_ITS_LINE : 0);
+      run.placeOf(kind, firstPerson, _runPlace, sight);
+      placeRunGun(held, _runPlace, firstPerson ? 1 : characterModelScale, 1 - controller.getAdsLerp());
+    }
+    // A shot ends an inspect and leaves from where the muzzle would be without it, and so does one out of a run.
     const inspectShot = shots.length > 0 && reloadFrame.active && reloadFrame.kind === "inspect" && !!characterMuzzleRef.current;
+    const cleanShot = inspectShot ? inspectRestRef.current
+      : carried && shots.length > 0 && characterMuzzleRef.current ? runRestRef.current : null;
     if (shots.length > 0) inspectRef.current.stop();
 
     // ── Arms onto the gun: right palm on the grip, left on socket_hand_l ──
@@ -2706,12 +2732,13 @@ export const GameplayRuntime = forwardRef<
       const drawn = !firstPerson && !motionPosing && switchState.active && playerChar !== null;
       const pulledIn = displayedGun.stance === "heavy";
       if (drawn && pulledIn) drawnGunRef.current.keep(displayedGun, ikWeaponGroup, playerChar.position);
-      if (inspectShot) {
+      _gunHandTargets.leftHold = 1;
+      if (cleanShot) {
         const longGun = isShoulderedStance(displayedGun.stance);
         const heavy = displayedGun.stance === "heavy";
         muzzleWithoutInspect(
           stanceSkeleton, displayedGun, ikWeaponGroup, weaponHandAttach, characterModelScale,
-          inspectRestRef.current,
+          cleanShot,
           firstPerson ? camera.quaternion : null,
           firstPerson
             ? { share: 1 - controller.getAdsLerp(), maxPull: playerMotion.enabled ? PEEK_MAX_PULL : Infinity, maxSwing: 0 }
@@ -2723,10 +2750,14 @@ export const GameplayRuntime = forwardRef<
             },
           characterMuzzleRef.current!,
           _gunHandTargets,
-          inspectRestRef.current.muzzle,
+          cleanShot.muzzle,
         );
       }
       ikWeaponGroup.updateMatrixWorld(true);
+      // In a run in one hand the left arm swings beside him.
+      const freeLeft = carried ? playerMotion.freeLeft : null;
+      const leftFree = freeLeft ? run.leftFree : 0;
+      _gunHandTargets.leftHold = 1 - leftFree;
       computeGunHandTargets(
         stanceSkeleton,
         displayedGun,
@@ -2872,7 +2903,8 @@ export const GameplayRuntime = forwardRef<
       viewChange?.keepChest(stanceSkeleton.chest);
       if (motionPosing) {
         const { parkour } = playerMotion;
-        parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
+        // (Out of a run in one hand it goes there from where it swings, below.)
+        if (!freeLeft) parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
         // Off a gun that is put away, but not off the edge.
         stanceBlend.left = Math.max(stanceBlend.left, stanceBlend.right * parkour.handShare);
       }
@@ -2880,16 +2912,31 @@ export const GameplayRuntime = forwardRef<
       const keepClipElbows = !madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance)
         ? displayedGun.stance === "heavy" ? 0.3 : 1
         : 0;
+      if (freeLeft) keepShoulder(stanceSkeleton.left);
       applyStanceArmIK(
         stanceSkeleton,
         displayedGun.stance,
         _gunHandTargets,
         stanceBlend.right,
-        stanceBlend.left,
+        leftFree < 1 ? stanceBlend.left : 0,
         keepClipElbows,
         madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance) ? SHOULDERED_ELBOW_OUT : undefined,
         firstPerson ? null : ribRoomRef.current,
+        carried ? run : null,
       );
+      if (freeLeft) {
+        letLeftArmRun(stanceSkeleton, freeLeft, leftFree);
+        const { left } = stanceSkeleton;
+        if (left) {
+          left.hand.matrixWorld.decompose(_gunHandTargets.leftWrist, _gunHandTargets.leftQuat, _leftHandScale);
+          _gunHandTargets.hasLeft = true;
+          playerMotion.parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
+          const { handShare } = playerMotion.parkour;
+          solveLeftOnEdge(stanceSkeleton, displayedGun.stance, _gunHandTargets, handShare, leftFree);
+          // While the edge has it, nobody sees which way round it would go home.
+          if (handShare === 1) keepLeftArm();
+        }
+      } else keepLeftArm();
       if (motionPosing) playerMotion.parkour.keepHands(stanceSkeleton, displayedGun, firstPerson ? playerMotion.eyeSpot : null);
       viewChange?.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta, switchState.active);
       // The gun's made finger poses; the right index on the trigger while it is in use.
@@ -2901,7 +2948,7 @@ export const GameplayRuntime = forwardRef<
           gripFingers.apply(
             madeGrip, handOver === null ? stanceBlend.right : 1, handOver === null || !firstPerson ? stanceBlend.left : 1,
             onTrigger, handReload, displayedGun.parts.reload, clampedDelta,
-            playerMotion.parkour.fingers,
+            playerMotion.parkour.fingers, leftFree,
           );
       } else gripFingers?.release();
       gripFingers?.record(displayedGun.rig.root, stanceSkeleton.right?.hand ?? null, stanceSkeleton.left?.hand ?? null, clampedDelta);
@@ -2970,7 +3017,7 @@ export const GameplayRuntime = forwardRef<
       let shotMuzzle: THREE.Vector3 | null = null;
       if (!debugShot && characterMuzzleRef.current && playerChar?.visible) {
         shotMuzzle = tempMuzzleRef.current;
-        if (inspectShot) shotMuzzle.copy(inspectRestRef.current.muzzle);
+        if (cleanShot) shotMuzzle.copy(cleanShot.muzzle);
         else characterMuzzleRef.current.getWorldPosition(shotMuzzle);
       }
       gunfire.fire(shot, debugShot || firstPerson ? shot.origin : playerMotion.eyeSpot, shotMuzzle, camera);

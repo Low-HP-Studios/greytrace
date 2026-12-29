@@ -23,6 +23,7 @@ import { type BodyGrips, getBodyGrips, type GunGrip, type HandGrip } from "../..
 import { recordArmIk } from "./ik-debug";
 import { ikCorrections } from "./ik-corrections";
 import type { RibRoom } from "./rib-room";
+import type { RunCarry } from "../../anim/run-carry";
 import { smoothDamp } from "./smooth";
 import { stanceHandAttach, type WeaponHandAttach } from "./weapon-visuals";
 
@@ -394,6 +395,8 @@ export type GunHandTargets = {
   leftWrist: THREE.Vector3;
   leftQuat: THREE.Quaternion;
   hasLeft: boolean;
+  /** 1, or less while the left hand is off the gun in a run: the gun and the chest need less to be within its reach. */
+  leftHold: number;
   /**
    * Pistol grip: after solving, a wrist bent past a comfortable range is
    * eased by turning the hand a little on the gun, about these points (the
@@ -412,6 +415,7 @@ export function createGunHandTargets(): GunHandTargets {
     leftWrist: new THREE.Vector3(),
     leftQuat: new THREE.Quaternion(),
     hasLeft: false,
+    leftHold: 1,
     rightPivot: new THREE.Vector3(),
     leftPivot: new THREE.Vector3(),
     rightComfort: false,
@@ -1029,6 +1033,7 @@ function reachPull(
   amount: number,
   maxPull: number,
   reachShare: number,
+  leftHold = 1,
 ) {
   let pulled = 0;
   for (let pass = 0; pass < 2; pass += 1) {
@@ -1039,7 +1044,7 @@ function reachPull(
     }
     if (skeleton.left && leftWrist) {
       _slidWrist.copy(leftWrist).addScaledVector(forward, -pulled);
-      pull = Math.max(pull, overreach(skeleton.left, _slidWrist, forward, reachShare));
+      pull = Math.max(pull, overreach(skeleton.left, _slidWrist, forward, reachShare) * leftHold);
     }
     pulled += Math.min(pull * amount, maxPull - pulled);
   }
@@ -1077,7 +1082,7 @@ export function fitGunToReach(
   // In a reload the hands may be anywhere; the last computeGunHandTargets left their own holds in _hold.
   const right = reloading ? _hold.Right.wrist : targets.rightWrist;
   const carryWrist = reloading ? _hold.Left.wrist : targets.hasLeft ? targets.leftWrist : null;
-  let pull = reachPull(skeleton, right, carryWrist, forward, amount, maxPull, reachShare);
+  let pull = reachPull(skeleton, right, carryWrist, forward, amount, maxPull, reachShare, targets.leftHold);
   if (reloading) {
     if (reload.release === 0) {
       let hold = 0;
@@ -1138,6 +1143,7 @@ export function swingGunToReach(
 ) {
   const left = skeleton.left;
   if (!left || !targets.hasLeft || (reload?.active ?? false)) return;
+  maxAngle *= targets.leftHold;
   let swung = 0;
   for (let pass = 0; pass < 8 && swung < maxAngle; pass += 1) {
     const reach = armLength(left);
@@ -1186,7 +1192,7 @@ export function turnChestForReach(skeleton: StanceSkeleton, targets: GunHandTarg
   const { chest, left, right } = skeleton;
   if (!chest || !left || !right) return;
   let turned = 0;
-  if (targets.hasLeft && reachExcess(left, targets.leftWrist) > 0) {
+  if (targets.hasLeft && targets.leftHold > 0 && reachExcess(left, targets.leftWrist) > 0) {
     for (let pass = 0; pass < 6; pass += 1) {
       const excess = reachExcess(left, targets.leftWrist);
       if (excess <= 0) break;
@@ -1212,6 +1218,7 @@ export function turnChestForReach(skeleton: StanceSkeleton, targets: GunHandTarg
       turned += best * step;
     }
     rotateChest(chest, -turned);
+    turned *= targets.leftHold;
   }
   if (turned !== 0) _chestTurn.sign = Math.sign(turned);
   // Smoothed over time (the search above runs from the clip's chest every frame).
@@ -1274,6 +1281,13 @@ function comfortPole(chain: ArmChain, handQuat: THREE.Quaternion, hint: THREE.Ve
   const side = out.dot(_chestSide);
   if (side < minOut) out.addScaledVector(_chestSide, minOut - side).normalize();
   return out;
+}
+
+/** Turns an elbow round the line from its shoulder to the wrist (radians, + to the body's left for one that hangs down). */
+function turnElbowOut(chain: ArmChain, wrist: THREE.Vector3, angle: number, pole: THREE.Vector3): void {
+  if (angle === 0) return;
+  _toWrist.subVectors(wrist, _shoulder.setFromMatrixPosition(chain.upper.matrixWorld)).normalize();
+  pole.applyAxisAngle(_toWrist, angle);
 }
 
 /**
@@ -1383,7 +1397,7 @@ function solveComfortable(
  * Solves both arms onto the targets. `keepElbow` keeps the clip's elbows (the
  * third-person rifle clips already bend them right); otherwise the stance's
  * pole hints, in the chest's character frame, set them. With `ribs` (third
- * person) the elbows keep clear of the trunk.
+ * person) the elbows keep clear of the trunk; with `run` they work with the steps.
  */
 export function applyStanceArmIK(
   skeleton: StanceSkeleton,
@@ -1394,6 +1408,7 @@ export function applyStanceArmIK(
   keepElbow: number,
   minOut = -1,
   ribs: RibRoom | null = null,
+  run: RunCarry | null = null,
 ) {
   if (!getChestFrame(skeleton, _chestPos, _chestQuat)) _chestQuat.identity();
   const profile = STANCE_PROFILES[stance];
@@ -1402,6 +1417,7 @@ export function applyStanceArmIK(
     if (rightWeight > 1e-4) {
       _pole.fromArray(profile.elbowRight).applyQuaternion(_chestQuat);
       comfortPole(skeleton.right, targets.rightQuat, _pole, minOut, _pole);
+      if (run) turnElbowOut(skeleton.right, targets.rightWrist, -run.elbowOut("right"), _pole);
       if (ribs && skeleton.chest) ribs.apply(skeleton.right, targets.rightWrist, targets.rightQuat, skeleton.chest.matrixWorld, _chestQuat, _stanceDt, _pole);
       solveComfortable(
         skeleton.right,
@@ -1423,6 +1439,7 @@ export function applyStanceArmIK(
     if (targets.hasLeft && leftWeight > 1e-4) {
       _pole.fromArray(profile.elbowLeft).applyQuaternion(_chestQuat);
       comfortPole(skeleton.left, targets.leftQuat, _pole, minOut, _pole);
+      if (run) turnElbowOut(skeleton.left, targets.leftWrist, run.elbowOut("left"), _pole);
       if (ribs && skeleton.chest) ribs.apply(skeleton.left, targets.leftWrist, targets.leftQuat, skeleton.chest.matrixWorld, _chestQuat, _stanceDt, _pole);
       solveComfortable(
         skeleton.left,
@@ -1439,6 +1456,18 @@ export function applyStanceArmIK(
       releaseArm(skeleton.left);
     }
   }
+}
+
+/**
+ * The left hand on its way to an edge or back, laid over an arm that runs beside him (`free` 0-1: how
+ * much it does) and is not on the gun. With less of that the elbow goes where a gun wants it.
+ */
+export function solveLeftOnEdge(skeleton: StanceSkeleton, stance: WeaponStance, targets: GunHandTargets, onEdge: number, free: number): void {
+  const { left } = skeleton;
+  if (!left || onEdge <= 0) return;
+  _pole.fromArray(STANCE_PROFILES[stance].elbowLeft).applyQuaternion(_chestQuat);
+  comfortPole(left, targets.leftQuat, _pole, -1, _pole);
+  solveArmIK(left, targets.leftWrist, targets.leftQuat, _pole, 1, free * (1 - onEdge));
 }
 
 /** Undoes the IK safety net's arm stretch when the arms are not solved this frame. */
