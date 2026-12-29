@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { type ArmChain, palmQuaternion, turnArm } from "../scene/runtime/arm-ik";
-import type { HandTurn } from "../scene/runtime/hand-turn";
 import type { FingerBends } from "../weapons/reloads/finger-shapes";
 import type { ArmPose, HumanPose } from "./human-pose";
 import { smoothstep } from "./ease";
@@ -164,17 +163,23 @@ const _hand = new THREE.Quaternion();
  * Turns one arm to `pose`. `chest`: the world rotation of the chest's own frame
  * (+X left, +Y up, +Z forward). `share`: how much of it, over what is on the bones.
  * The matrices down to the hand have to be current; the arm's are when this returns.
- * `joints`: see `turnArm`.
  */
-export function poseFreeArm(chain: ArmChain, pose: ArmPose, chest: THREE.Quaternion, share: number, joints: readonly HandTurn[] | null = null): void {
+export function poseFreeArm(chain: ArmChain, pose: ArmPose, chest: THREE.Quaternion, share: number): void {
+  if (freeArmAt(chain, pose, chest, _upper, _fore, _hand)) turnArm(chain, _upper, _fore, _hinge, _hand, share);
+}
+
+/** Where `poseFreeArm` puts an arm, in the world: the way of its two bones and the hand's turn. False on a rig without fingers. */
+export function freeArmAt(
+  chain: ArmChain, pose: ArmPose, chest: THREE.Quaternion, upper: THREE.Vector3, fore: THREE.Vector3, hand: THREE.Quaternion,
+): boolean {
   const { sign } = chain;
-  freeArmWay(pose, sign, _upper, _fore);
-  _palm.copy(_hinge).multiplyScalar(sign).applyAxisAngle(_fore, sign * pose.palm);
-  _upper.applyQuaternion(chest);
-  _fore.applyQuaternion(chest);
+  freeArmWay(pose, sign, upper, fore);
+  _palm.copy(_hinge).multiplyScalar(sign).applyAxisAngle(fore, sign * pose.palm);
+  upper.applyQuaternion(chest);
+  fore.applyQuaternion(chest);
   _hinge.applyQuaternion(chest);
   _palm.applyQuaternion(chest);
-  if (palmQuaternion(chain, _fore, _palm, _hand)) turnArm(chain, _upper, _fore, _hinge, _hand, share, joints);
+  return palmQuaternion(chain, fore, _palm, hand);
 }
 
 /** The way of the upper arm and the forearm in the chest's frame, each of length 1. `sign`: 1 left, -1 right. */

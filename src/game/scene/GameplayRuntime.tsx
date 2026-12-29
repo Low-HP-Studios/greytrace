@@ -79,7 +79,7 @@ import { getGunLook } from "../weapons/collections";
 import { GunInspect, type InspectSituation } from "../weapons/inspect";
 import { DrawnGun } from "./runtime/drawn-gun";
 import { muzzleWithoutInspect } from "./runtime/inspect-shot";
-import { keepLeftArm, keepShoulder, letLeftArmRun, placeRunGun } from "./runtime/run-gun";
+import { keepLeftHand, letLeftHandRun, placeRunGun } from "./runtime/run-gun";
 import type { GunPlace } from "../anim/run-carry";
 import { isScope } from "../weapons/sight-choice";
 import { MAG } from "../weapons/reloads/plan";
@@ -142,7 +142,6 @@ import {
   createStanceSkeleton,
   fitGunToReach,
   resetStanceArmStretch,
-  solveLeftOnEdge,
   swingGunToReach,
   restChestTurn,
   turnChestForReach,
@@ -346,7 +345,7 @@ const _stancePlacement: WeaponStancePlacement = {
 /** A scope stands so far over the line one looks along (metres). */
 const SCOPE_ABOVE_ITS_LINE = 0.025;
 const _runPlace: GunPlace = { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, roll: 0 };
-const _leftHandScale = new THREE.Vector3();
+const _runElbow = new THREE.Vector3();
 const _pistolPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _chestFramePos = new THREE.Vector3();
 const _chestFrameQuat = new THREE.Quaternion();
@@ -2903,42 +2902,32 @@ export const GameplayRuntime = forwardRef<
       viewChange?.keepChest(stanceSkeleton.chest);
       if (motionPosing) {
         const { parkour } = playerMotion;
-        // (Out of a run in one hand it goes there from where it swings, below.)
-        if (!freeLeft) parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
+        // To an edge it goes from where it is: on the gun, or swinging.
+        if (freeLeft) letLeftHandRun(stanceSkeleton, freeLeft, leftFree, _gunHandTargets, _runElbow);
+        parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
         // Off a gun that is put away, but not off the edge.
         stanceBlend.left = Math.max(stanceBlend.left, stanceBlend.right * parkour.handShare);
+        if (!freeLeft || parkour.handShare === 1) keepLeftHand();
       }
       // Third person, the rifle clips bend the elbows for their own hold; a made one sets them.
       const keepClipElbows = !madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance)
         ? displayedGun.stance === "heavy" ? 0.3 : 1
         : 0;
-      if (freeLeft) keepShoulder(stanceSkeleton.left);
       applyStanceArmIK(
         stanceSkeleton,
         displayedGun.stance,
         _gunHandTargets,
         stanceBlend.right,
-        leftFree < 1 ? stanceBlend.left : 0,
+        leftFree > 0 ? 1 - (1 - stanceBlend.left) * (1 - leftFree) : stanceBlend.left,
         keepClipElbows,
         madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance) ? SHOULDERED_ELBOW_OUT : undefined,
         firstPerson ? null : ribRoomRef.current,
         carried ? run : null,
+        _runElbow,
+        leftFree * (1 - playerMotion.parkour.handShare),
       );
-      if (freeLeft) {
-        letLeftArmRun(stanceSkeleton, freeLeft, leftFree);
-        const { left } = stanceSkeleton;
-        if (left) {
-          left.hand.matrixWorld.decompose(_gunHandTargets.leftWrist, _gunHandTargets.leftQuat, _leftHandScale);
-          _gunHandTargets.hasLeft = true;
-          playerMotion.parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
-          const { handShare } = playerMotion.parkour;
-          solveLeftOnEdge(stanceSkeleton, displayedGun.stance, _gunHandTargets, handShare, leftFree);
-          // While the edge has it, nobody sees which way round it would go home.
-          if (handShare === 1) keepLeftArm();
-        }
-      } else keepLeftArm();
       if (motionPosing) playerMotion.parkour.keepHands(stanceSkeleton, displayedGun, firstPerson ? playerMotion.eyeSpot : null);
-      viewChange?.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta, switchState.active);
+      viewChange?.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta, switchState.active, leftFree > 0);
       // The gun's made finger poses; the right index on the trigger while it is in use.
       const onTrigger = !handReload && !switchState.active && stanceBlend.sprint < 0.5 &&
         (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);

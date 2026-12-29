@@ -1398,6 +1398,7 @@ function solveComfortable(
  * third-person rifle clips already bend them right); otherwise the stance's
  * pole hints, in the chest's character frame, set them. With `ribs` (third
  * person) the elbows keep clear of the trunk; with `run` they work with the steps.
+ * `runElbow`: which way the left one bends in a run beside him, by `runShare` 0-1.
  */
 export function applyStanceArmIK(
   skeleton: StanceSkeleton,
@@ -1409,6 +1410,8 @@ export function applyStanceArmIK(
   minOut = -1,
   ribs: RibRoom | null = null,
   run: RunCarry | null = null,
+  runElbow: THREE.Vector3 | null = null,
+  runShare = 0,
 ) {
   if (!getChestFrame(skeleton, _chestPos, _chestQuat)) _chestQuat.identity();
   const profile = STANCE_PROFILES[stance];
@@ -1441,6 +1444,7 @@ export function applyStanceArmIK(
       comfortPole(skeleton.left, targets.leftQuat, _pole, minOut, _pole);
       if (run) turnElbowOut(skeleton.left, targets.leftWrist, run.elbowOut("left"), _pole);
       if (ribs && skeleton.chest) ribs.apply(skeleton.left, targets.leftWrist, targets.leftQuat, skeleton.chest.matrixWorld, _chestQuat, _stanceDt, _pole);
+      if (runElbow && runShare > 0) _pole.normalize().lerp(runElbow, runShare);
       solveComfortable(
         skeleton.left,
         targets.leftWrist,
@@ -1456,18 +1460,6 @@ export function applyStanceArmIK(
       releaseArm(skeleton.left);
     }
   }
-}
-
-/**
- * The left hand on its way to an edge or back, laid over an arm that runs beside him (`free` 0-1: how
- * much it does) and is not on the gun. With less of that the elbow goes where a gun wants it.
- */
-export function solveLeftOnEdge(skeleton: StanceSkeleton, stance: WeaponStance, targets: GunHandTargets, onEdge: number, free: number): void {
-  const { left } = skeleton;
-  if (!left || onEdge <= 0) return;
-  _pole.fromArray(STANCE_PROFILES[stance].elbowLeft).applyQuaternion(_chestQuat);
-  comfortPole(left, targets.leftQuat, _pole, -1, _pole);
-  solveArmIK(left, targets.leftWrist, targets.leftQuat, _pole, 1, free * (1 - onEdge));
 }
 
 /** Undoes the IK safety net's arm stretch when the arms are not solved this frame. */

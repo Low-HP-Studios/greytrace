@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { normalizeBoneName } from "../CharacterModel";
-import type { HandTurn } from "./hand-turn";
 import { ikCorrections } from "./ik-corrections";
 import { smoothDamp } from "./smooth";
 
@@ -575,7 +574,6 @@ export function solveArmIK(
  * `handQuat`, laid over the pose on the bones by `share`. As with `solveArmIK`, half of
  * the hand's twist rolls the forearm, but always the short way round: a free hand stays far
  * from the wrap, and the turn a hold on a gun has got to (`chain.twist`) would wring the arm.
- * `joints`: the turns of its three joints, when a share between 0 and 1 stays for some frames.
  */
 export function turnArm(
   chain: ArmChain,
@@ -584,7 +582,6 @@ export function turnArm(
   hinge: THREE.Vector3,
   handQuat: THREE.Quaternion,
   share: number,
-  joints: readonly HandTurn[] | null = null,
 ): void {
   const { upper, fore, hand } = chain;
   if (!(share > 1e-4)) return;
@@ -597,18 +594,9 @@ export function turnArm(
   if (upper.parent) upper.parent.matrixWorld.decompose(_tmpPos, _parentQuat, _tmpScale);
   else _parentQuat.identity();
   const w = Math.min(1, share);
-  _parentQuat.invert().multiply(_upperQuat);
-  _upperQuat.invert().multiply(_foreQuat);
-  _foreQuat.invert().multiply(handQuat);
-  if (joints) {
-    joints[0].turn(upper.quaternion, _parentQuat, w);
-    joints[1].turn(fore.quaternion, _upperQuat, w);
-    joints[2].turn(hand.quaternion, _foreQuat, w);
-  } else {
-    upper.quaternion.slerp(_parentQuat, w);
-    fore.quaternion.slerp(_upperQuat, w);
-    hand.quaternion.slerp(_foreQuat, w);
-  }
+  upper.quaternion.slerp(_parentQuat.invert().multiply(_upperQuat), w);
+  fore.quaternion.slerp(_upperQuat.invert().multiply(_foreQuat), w);
+  hand.quaternion.slerp(_foreQuat.invert().multiply(handQuat), w);
   upper.updateMatrixWorld(true);
 }
 
