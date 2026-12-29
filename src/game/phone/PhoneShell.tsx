@@ -5,7 +5,7 @@ import { getSession, pauseSession, resumeWith, type SessionState, subscribeSessi
 import { isFullscreen, isFullscreenSupported, requestFullscreen } from "../session-input";
 import type { WindowMode } from "../types";
 import { answerBack, BackSteps } from "./back-steps";
-import { closeByBack, onWindowOpen } from "./close-on-back";
+import { closeByBack, hasWindows, watchWindows } from "./close-on-back";
 import { canLockLandscape, isUpright, lockLandscape, onTurn, useIsUpright } from "./landscape";
 import { attachSecondFinger } from "./second-finger";
 import { createScreenLight } from "./wake-lock";
@@ -68,8 +68,6 @@ export function PhonePlay({ windowMode, onMenu }: {
       const since = now - lastBack;
       if (closeByBack()) {
         lastBack = now;
-        // Over the menu only a window has steps: the next back leaves the site again.
-        if (session.phase === "menu") steps.clear();
         return;
       }
       const answer = answerBack(session, since);
@@ -81,10 +79,16 @@ export function PhonePlay({ windowMode, onMenu }: {
     window.addEventListener("popstate", (event) => steps.popped(event.state), { signal });
     // The next touch puts back what a back has taken: also in the pause, where one closes the settings first.
     window.addEventListener("pointerup", () => {
-      if (getSession().phase === "playing") steps.fill();
+      if (getSession().phase === "playing" || hasWindows()) steps.fill();
     }, { capture: true, passive: true, signal });
 
-    onWindowOpen(() => steps.fill());
+    watchWindows({
+      opened: () => steps.fill(),
+      // Over the menu only a window has steps: the next back leaves the site again.
+      lastClosed: () => {
+        if (getSession().phase === "menu") steps.clear();
+      },
+    });
 
     const light = createScreenLight();
     const pauseUpright = () => {
@@ -114,7 +118,7 @@ export function PhonePlay({ windowMode, onMenu }: {
     document.addEventListener("visibilitychange", () => light.want(isRunning(getSession())), { signal });
     return () => {
       removed.abort();
-      onWindowOpen(null);
+      watchWindows(null);
       stopFollowing();
       stopTurning();
       light.want(false);

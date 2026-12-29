@@ -13,3 +13,6 @@ export function phoneFile(url: string, phone: boolean = isPhone): string {
   const name = url.slice(ASSETS.length);
   return Object.prototype.hasOwnProperty.call(madeFiles, name) ? `${ASSETS}phone/${name.replace(/\.(wav|ogg)$/, ".flac")}` : url;
 }
+
+/** The range behind the editor of the buttons, where there is none behind it (editor/LayoutEditor.tsx). */
+export const EDITOR_RANGE = "/assets/phone/editor-range.webp";

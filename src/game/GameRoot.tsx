@@ -20,6 +20,7 @@ import { whoAsks } from "./input/who-asks";
 import { REPORT_OPEN, TOUCH_PLAY } from "./internal";
 import { phoneFiles } from "./phone/files";
 import { isPhone } from "./phone/phone-profile";
+import { setLayoutEditor, useLayoutEditor } from "./phone/editor/layout-editor-store";
 import { useLowGlass } from "./phone/low-glass";
 import { TouchSlot } from "./phone/TouchSlot";
 import { lazyPart } from "../parts/lazy-part";
@@ -49,6 +50,7 @@ import {
   bindSessionScene,
   isPaused,
   isRangeFrozen,
+  pauseSession,
   quitToMenu,
   requestMouse,
   resumeSession,
@@ -153,6 +155,14 @@ const PhoneRack = isPhone ? lazyPart("pages", phonePages, (pages) => pages.Phone
 const PhonePause = isPhone ? lazyPart("pages", phonePages, (pages) => pages.PhonePause) : null;
 const PhonePlay = isPhone ? lazyPart("phone", () => import("./phone/PhoneShell"), (shell) => shell.PhonePlay) : null;
 
+/** Without its page the pause has to come back. */
+function NoEditor() {
+  useEffect(() => setLayoutEditor("closed"), []);
+  return null;
+}
+const loadEditor = () => import("./phone/editor/LayoutEditor");
+const LayoutEditor = TOUCH_PLAY ? lazyPart("editor", loadEditor, (page) => page.default, NoEditor) : null;
+
 const Report = REPORT_OPEN ? lazyPart("report", () => import("./phone/Report"), (page) => page.default) : null;
 
 type FirstPlayPage = typeof import("./phone/FirstPlay").default;
@@ -239,6 +249,12 @@ export function GameRoot({
 
   useEffect(() => {
     if (deferredAssetsEnabled && !isPhone) preloadGunMarks();
+  }, [deferredAssetsEnabled]);
+
+  // The editor of the buttons opens at once, too.
+  useEffect(() => {
+    if (!deferredAssetsEnabled || !isPhone || !TOUCH_PLAY) return;
+    void whenIdle().then(() => loadPart("editor", loadEditor)).catch(() => undefined);
   }, [deferredAssetsEnabled]);
 
   // The rack and the marks of a hit are drawn once, unseen. Behind the menu it holds up nothing;
@@ -433,6 +449,25 @@ export function GameRoot({
     else handleEnterPractice();
   };
 
+  // The editor of the button layouts, over the pause or the settings of the menu. "Try it" plays with the layout,
+  // and whatever pauses that leads back to it.
+  const editorState = useLayoutEditor();
+  const isEditing = editorState === "open" && (phase === "menu" || showPauseMenu);
+  const isTrying = editorState === "trying" && phase === "playing";
+  const wasPaused = useRef(showPauseMenu);
+  useEffect(() => {
+    const hasPaused = showPauseMenu && !wasPaused.current;
+    wasPaused.current = showPauseMenu;
+    if (editorState === "trying" && hasPaused) setLayoutEditor("open");
+    // A key of a tablet's keyboard has resumed under it.
+    if (editorState === "open" && phase === "playing" && overlay === "none") setLayoutEditor("closed");
+  }, [editorState, overlay, phase, showPauseMenu]);
+  const handleTryLayout = () => {
+    setLayoutEditor("trying");
+    if (phase === "playing") resumeSession();
+    else handleEnterPractice();
+  };
+
   // From the pause menu. The run under way was over with the pause; a card has to be told.
   const handleRestartRun = useCallback(() => {
     const { challenge, gun } = getRun();
@@ -451,6 +486,7 @@ export function GameRoot({
       setMenuTabShown("challenges");
     }
     setPlayedMapId(null);
+    setLayoutEditor("closed");
     quitToMenu();
   }, []);
 
@@ -515,7 +551,7 @@ export function GameRoot({
       style={stretch ? { "--picture-stretch": stretch } as CSSProperties : undefined}
       className={`app-shell ${
         isGameplayPaused ? "paused" : "playing"
-      } phase-${phase}${isAimingDownSight ? " aiming" : ""}`}
+      } phase-${phase}${isAimingDownSight ? " aiming" : ""}${isEditing ? " is-editing" : ""}`}
     >
       <Scene
         ref={bindSessionScene}
@@ -637,6 +673,21 @@ export function GameRoot({
       {Report ? <Report paused={showPauseMenu} settings={settings} /> : null}
       {phase === "playing" ? <TouchSlot paused={isGameplayPaused} loadout={settings.loadout} /> : null}
       {phase === "playing" ? <RunHud keys={actionKeys} hidden={isGameplayPaused} onMenu={handleQuitToMenu} /> : null}
+      {isTrying && overlay === "none"
+        ? <button type="button" className="gt-le-back" onClick={pauseSession}>Back to editing</button>
+        : null}
+      {LayoutEditor && isEditing
+        ? (
+          <LayoutEditor
+            touch={settings.touch}
+            loadout={settings.loadout}
+            hasRange={phase === "playing"}
+            onSave={handleTouchChange}
+            onTry={handleTryLayout}
+            onClose={() => setLayoutEditor("closed")}
+          />
+        )
+        : null}
       {overlay === "needsMouse" ? <ContinueOverlay onContinue={resumeSession} onMenu={handleQuitToMenu} /> : null}
     </div>
   );

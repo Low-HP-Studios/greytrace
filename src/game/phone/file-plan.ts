@@ -8,7 +8,7 @@ import {
 } from "../weapons/catalog";
 import { getFinishChoices, getGunLook } from "../weapons/collections";
 import type { FileList, Wanted } from "./file-store";
-import { phoneFile } from "./phone-files";
+import { EDITOR_RANGE, phoneFile } from "./phone-files";
 
 const ASSETS = "/assets/";
 const MODELS = `${ASSETS}models/character/`;
@@ -70,6 +70,7 @@ export function planFiles(files: FileList, { loadout, characterId, suit, killSou
 
   addPictures(getRackPictureUrls((gun) => getLoadoutFinish(loadout, gun)));
   addPictures(guns.flatMap((gun) => listOutlines(gun).map(({ sight, finish }) => markUrl(gun, sight, finish))));
+  addPictures([EDITOR_RANGE]);
   addFolder(`${ASSETS}weapons/gt_opt_`);
   addFolder(`${ASSETS}weapons/finishes/gt_fin_opt_`);
   for (const gun of guns) {

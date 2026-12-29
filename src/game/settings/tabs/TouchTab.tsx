@@ -1,19 +1,17 @@
 import { type Dispatch, type SetStateAction, useState } from "react";
 import { ASSIST_NAMES } from "../../input/device-words";
 import { ASSIST_STRENGTHS } from "../../input/pad/pad-settings";
+import { openLayoutEditor } from "../../phone/editor/layout-editor-store";
 import { MenuSection, RangeField, SwitchRow } from "../../SettingsPanels";
 import type { GameSettings } from "../../types";
 import { ChipField } from "../pad/ChipField";
-import { DEFAULT_TOUCH_SETTINGS, type SightSpeeds, TOUCH_LIMITS, type TouchSettings } from "../touch/touch-settings";
+import {
+  DEFAULT_TOUCH_SETTINGS, getLayoutName, OWN_NAMES, READY_NAMES, type SightSpeeds, TOUCH_LIMITS, type TouchSettings,
+} from "../touch/touch-settings";
 import { TILTS, useTiltChoice } from "../touch/use-tilt-choice";
 
 const { thumb: START_THUMB } = DEFAULT_TOUCH_SETTINGS;
 const ASSISTS = ASSIST_STRENGTHS.map((value) => ({ value, label: ASSIST_NAMES[value] }));
-const FINGERS = [
-  { value: "two", label: "Two thumbs" },
-  { value: "three", label: "Three" },
-  { value: "four", label: "Four" },
-] as const;
 
 /** The hip has the speeds themselves. */
 type Sight = Exclude<keyof SightSpeeds, "hip">;
@@ -30,7 +28,7 @@ const [LEAST_SPEED, MOST_SPEED] = TOUCH_LIMITS.sightSpeed;
 const SPEED = { min: percent(LEAST_SPEED), max: percent(MOST_SPEED), step: 5, suffix: "%" };
 
 /** Thumb, tilt, aim assist and the buttons on the glass (`settings.touch`). */
-export function TouchTab({ settings: { touch }, setSettings }: {
+export function TouchTab({ settings: { touch, windowMode }, setSettings }: {
   settings: GameSettings;
   setSettings: Dispatch<SetStateAction<GameSettings>>;
 }) {
@@ -42,6 +40,9 @@ export function TouchTab({ settings: { touch }, setSettings }: {
   const [sight, setSight] = useState<Sight>("low");
   const setSpeed = (list: "thumbBy" | "tiltBy", value: number) =>
     change((now) => ({ [list]: { ...now[list], [sight]: value / 100 } }));
+
+  const layouts = [...READY_NAMES, ...OWN_NAMES.filter((name) => touch.own[name])]
+    .map((value) => ({ value, label: getLayoutName(touch, value) }));
 
   return (
     <div className="menu-sections">
@@ -77,9 +78,18 @@ export function TouchTab({ settings: { touch }, setSettings }: {
 
       <MenuSection title="Buttons">
         <ChipField
-          label="Fingers" hint="Three and four put buttons at the top, for your first fingers"
-          value={touch.layout as (typeof FINGERS)[number]["value"]} options={FINGERS} onPick={(layout) => set({ layout })}
+          label="Layout" hint="Three and four fingers have buttons at the top, too. Your own ones follow."
+          value={touch.layout} options={layouts} onPick={(layout) => set({ layout })}
         />
+        <div className="field-row">
+          <div>
+            <div className="field-label">Your own layout</div>
+            <div className="field-hint">Move, size, fade, add and remove every button. A copied settings profile holds your layouts, too.</div>
+          </div>
+          <div className="segmented-row compact">
+            <button type="button" className="chip-btn" onClick={() => openLayoutEditor(windowMode)}>Edit buttons</button>
+          </div>
+        </div>
         <RangeField
           label="Size" hint="All buttons at once." min={percent(TOUCH_LIMITS.size[0])} max={percent(TOUCH_LIMITS.size[1])} step={5} suffix="%"
           value={percent(touch.size)} onChange={(value) => set({ size: value / 100 })}

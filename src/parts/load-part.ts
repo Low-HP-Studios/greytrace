@@ -5,7 +5,7 @@
  */
 
 /** `app` is the game itself, `buttons` those on the glass of a phone: without them nobody can play. */
-export type PartName = "app" | "phone" | "pages" | "firstPlay" | "report" | "buttons" | "models";
+export type PartName = "app" | "phone" | "pages" | "firstPlay" | "editor" | "report" | "buttons" | "models";
 
 /** So long after the first try comes the second one. */
 const AGAIN_AFTER_MS = 1200;
