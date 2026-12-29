@@ -479,11 +479,11 @@ describe("the left arm between the gun and its run", () => {
           keepLeftHand();
           for (let i = 0; i <= hz; i++) {
             const t = i / hz;
-            // He leaves the run for the block, is down over it with the gun up, and comes up behind it.
+            // He leaves the run for the block, is down over it with the gun level, so over his shoulders, and comes up behind it.
             const over = smoothstep(t / 0.25) * (1 - smoothstep((t - 0.55) / 0.25));
             const share = t < 0.15 ? smoothstep(t / 0.15) : t < 0.55 ? 1 + (most - 1) * smoothstep((t - 0.2) / 0.2) : most * (1 - smoothstep((t - 0.55) / 0.3));
             body.chest.quaternion.setFromAxisAngle(lean, 1.2 * over);
-            onGun(body, targets, [HELD[0] - 0.1 * over, HELD[1] + 0.35 * over, HELD[2] - 0.2 * over], over);
+            onGun(body, targets, [HELD[0], HELD[1] + 0.5 * over, HELD[2] - 0.3 * over], over);
             const { steps } = arm(targets, swung(start + t * 1.8), share);
             const rate = 60 / hz;
             const said = `${hz} fps, from ${start.toFixed(1)}, ${most}, ${t.toFixed(3)} s: ${JSON.stringify(steps)}`;
