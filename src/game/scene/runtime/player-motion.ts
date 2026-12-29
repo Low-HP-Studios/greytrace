@@ -161,11 +161,13 @@ export class PlayerMotion {
   readonly parkour = new Parkour();
   /** The gun in a run, off the aim and with the steps. */
   readonly run = new RunCarry();
-  private readonly runFrame: RunFrame = { sprinting: false, hands: false, leftBusy: false, aiming: false, busy: 0, running: false, speed: 0, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
+  private readonly runFrame: RunFrame = { sprinting: false, hands: false, leftBusy: false, rightBusy: false, aiming: false, busy: 0, running: false, speed: 0, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
   private readonly runTrunk = { share: 0, chest: 0, sway: 0, faces: 0, shoulders: 0, arm: 0, armSwing: 1, armOut: 0 };
   /** He aims or fires, and his left hand has a magazine or another gun to see to (GameplayRuntime says so). */
   gunBusy = 0;
   handBusy = false;
+  /** Of that, only because another gun is taken. */
+  switching = false;
   private readonly keys: StanceKeys = { crouch: 0, lean: 0, sprint: 0, aim: 0 };
   private readonly input: HumanMotionInput = {
     velocityRight: 0, velocityForward: 0, verticalSpeed: 0, grounded: true, sliding: false, crouch: 0, lean: 0,
@@ -398,11 +400,12 @@ export class PlayerMotion {
   private stepRun(motion: HumanMotion, dt: number): HumanMotionInput["run"] {
     const { run, runFrame, runTrunk, frame, keys } = this;
     const { cue, hand, handShare } = this.parkour;
-    runFrame.sprinting = keys.sprint > 0 && !this.empty;
+    runFrame.sprinting = keys.sprint > 0;
     // In one hand the gun goes back into its carry while the left is still on its way from an edge.
     const oneHand = getRunWay()?.oneHand ?? false;
     const onEdge = handShare > 0 && !(oneHand && hand.phase === "back");
     runFrame.leftBusy = onEdge;
+    runFrame.rightBusy = this.empty || this.switching;
     runFrame.hands = this.empty || this.handBusy || onEdge || cue.tuck + cue.climb + cue.wallFoot + cue.gunUp + cue.thrown > 0.02;
     runFrame.aiming = keys.aim > 0;
     runFrame.busy = this.gunBusy;
@@ -422,9 +425,12 @@ export class PlayerMotion {
     runTrunk.faces = run.trunk("faces");
     runTrunk.shoulders = run.trunk("shoulders") * seen;
     runTrunk.arm = numbers.oneHand ? this.easing.sprint : 0;
-    runTrunk.armSwing = numbers.armSwing;
+    // With a pistol the chest is higher in his own picture: the hand swings less, or it comes up to the horizon.
+    // Without a gun it is the run of empty hands.
+    const armed = 1 - this.emptyShare.value;
+    runTrunk.armSwing = 1 + (numbers.armSwing * (1 - 0.2 * this.pistolShare.value * this.ownViewShare) - 1) * armed;
     // His own eyes have the gun further to the side, and see the hand only near the middle.
-    runTrunk.armOut = numbers.armOut * seen;
+    runTrunk.armOut = numbers.armOut * seen * armed;
     return runTrunk;
   }
 

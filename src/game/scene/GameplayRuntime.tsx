@@ -2414,6 +2414,7 @@ export const GameplayRuntime = forwardRef<
     const firing = fireInputHeld || nowMs - stanceBlend.lastShotMs < GUN_STAYS_DOWN_MS;
     playerMotion.gunBusy = Math.max(controller.getAdsLerp(), firing ? 1 : 0);
     playerMotion.handBusy = adsActive || weaponReload.active || switchState.active;
+    playerMotion.switching = switchState.active && !weaponReload.active && !adsActive;
     const runAnimActive = nextAnimState === "rifleRun" ||
       nextAnimState === "rifleRunStart" ||
       nextAnimState === "rifleRunStop";

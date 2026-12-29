@@ -93,7 +93,7 @@ const ONE_HAND: RunWayNumbers = {
     seen: { place: place(0.042, 0.02, -0.005, 19, 44, 0), swing: place(0.02, 0.024, 0.02, 4, 5, 5) },
   },
   heavy: {
-    own: { place: place(0.055, 0.1, 0.05, 11, -9, 12), swing: place(0.018, 0.022, 0.014, 3, 3.6, 5) },
+    own: { place: place(0.055, 0.075, -0.09, 0, -9, 11), swing: place(0.018, 0.022, 0.014, 3, 3.6, 5) },
     seen: { place: place(0.05, -0.01, -0.01, 21, -18, -6), swing: place(0.026, 0.032, 0.026, 5, 6, 6) },
   },
   pistol: {
@@ -144,8 +144,8 @@ const HANDS_OFF_SECONDS = 0.06;
 export const SHOT_ANGLE = 4;
 /** The left hand off the gun and into the run, and back: half the time (seconds). No faster, or the hand jumps. */
 const LEFT_OFF_SECONDS = 0.085;
-const LEFT_BACK_SECONDS = 0.075;
-const LEFT_HURRIES_SECONDS = 0.055;
+const LEFT_BACK_SECONDS = 0.1;
+const LEFT_HURRIES_SECONDS = 0.08;
 /** Of the amount: from this share on the left hand really lets go. */
 const LETS_GO_FROM = 0.25;
 /** From one way over to the other while he runs (seconds). */
@@ -198,6 +198,8 @@ export type RunFrame = {
   hands: boolean;
   /** Only the left one has: a run in one hand goes on, but it is wanted elsewhere. */
   leftBusy: boolean;
+  /** Only the right one has: it takes another gun, or holds none. The left one runs on. */
+  rightBusy: boolean;
   /** He aims; and how far the gun is up for it already, or 1 while he fires. */
   aiming: boolean;
   busy: number;
@@ -295,7 +297,7 @@ export class RunCarry {
       settle(turned, to, RUN.pace * TURN_LATER, RUN.settles, dt);
       settle(canted, to, RUN.pace * ROLL_SOONER, RUN.settles, dt);
     }
-    const lets = carries && this.way.oneHand && !frame.leftBusy;
+    const lets = this.way.oneHand && !frame.leftBusy && (carries || (frame.rightBusy && frame.sprinting && !frame.aiming && frame.busy === 0));
     easeTowards(this.leftOff, lets ? 1 : 0, lets ? LEFT_OFF_SECONDS : free && !frame.leftBusy ? LEFT_BACK_SECONDS : LEFT_HURRIES_SECONDS, dt);
     const lives = free && frame.running;
     const pace = Math.min(1, frame.speed / FULL_SPEED);
