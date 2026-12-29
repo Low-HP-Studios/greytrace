@@ -109,6 +109,7 @@ const easing = new StanceEasing();
 | `aimYaw` | radians in the world, + left | Any range; it may wrap |
 | `firstPerson` | 0..1, eased | The player's own body: less bounce, a smaller landing dip, and the slide as his own eyes need it; without it a slide has the long leg, and with empty hands he lies back |
 | `pistol` | 0..1, eased | 1 a gun held in the pistol stance, between the two while the guns change |
+| `run` | object or null | A run with a gun off the aim (`run-carry.ts`): more turn and reach in the shoulders; only the player passes it |
 | `empty` | 0..1, eased | 1 nothing in the hands: square stance, free arms, and `sprint` is the run flat out (`DASH`) |
 
 **Easing.** Feed the four eased values from `StanceEasing`: `step(keys, dt)` with targets

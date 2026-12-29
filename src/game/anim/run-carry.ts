@@ -58,7 +58,7 @@ const BOTH_HANDS: RunWayNumbers = {
     seen: { place: place(-0.03, -0.12, 0.03, 46, 16, 14), swing: place(0.045, 0.024, 0.02, 8, 5, 8) },
   },
   pistol: {
-    own: { place: place(-0.012, -0.02, -0.03, 24, 9, 10), swing: place(0.022, 0.017, 0.01, 3.5, 3, 6) },
+    own: { place: place(-0.012, -0.002, 0, 24, 4, 10), swing: place(0.022, 0.017, 0.01, 3.5, 3, 6) },
     seen: { place: place(0.01, 0.045, -0.01, 30, 24, 8), swing: place(0.05, 0.025, 0.02, 8, 5, 8) },
   },
   chest: 20,

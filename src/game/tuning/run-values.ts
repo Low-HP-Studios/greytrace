@@ -86,7 +86,7 @@ export const RUN_TAB: TuningTab = {
       id: "run-way",
       name: "Run with a gun",
       values: [
-        all("way", 1, { name: "Way", hint: "Changes at once, also in the middle of a run.", unit: "", step: 1, min: 0, max: RUN.ways.b ? 2 : 1, options: RUN.ways.b ? ["Today", "Both hands", "One hand"] : ["Today", "Both hands"] }),
+        all("way", 1, { name: "Way", hint: "Shows as soon as you play on. Tab swaps two of them in play.", unit: "", step: 1, min: 0, max: RUN.ways.b ? 2 : 1, options: RUN.ways.b ? ["Today", "Both hands", "One hand"] : ["Today", "Both hands"] }),
         all("amount", 100, { ...PERCENT, name: "How much of it", hint: "Of everything on this page. 0 holds the gun as today.", min: 0, max: 150 }),
         all("jog", 100, { ...PERCENT, name: "In a jog", hint: "This much of the swing. The barrel stays on the aim.", min: 0, max: 100 }),
       ],
