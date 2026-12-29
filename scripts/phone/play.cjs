@@ -839,7 +839,8 @@ const scenes = {
         return {
           panel: `${Math.round(width)}x${Math.round(height)}`,
           small: all.filter((one) => { const box = one.getBoundingClientRect(); return box.height < 43.5 || box.width < 43.5; }).map(nameOf),
-          out: x < -0.5 || y < -0.5 || right > innerWidth + 0.5 || bottom > innerHeight + 0.5 || [...document.querySelectorAll(".gt-le-panel :is(header, .gt-le-row)")].some((row) => row.scrollWidth > row.clientWidth + 1),
+          out: x < -0.5 || y < -0.5 || right > innerWidth + 0.5 || bottom > innerHeight + 0.5 || [...document.querySelectorAll(".gt-le-panel :is(header, .gt-le-row)")].some((row) => row.lastElementChild.getBoundingClientRect().right > right - 6)
+            || [...document.querySelectorAll(".gt-le-head > span")].some((name) => name.scrollWidth > name.clientWidth + 1),
         };
       });
       check(`${what}: all of the panel on the glass, nothing under 44 points`, small.length === 0 && !out, `${panel}${small.length ? `, small: ${small}` : ""}${out ? ", over the edge" : ""}`);

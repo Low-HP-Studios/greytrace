@@ -154,8 +154,16 @@ export default function LayoutEditor({ touch, loadout, hasRange, onSave, onTry, 
   }, [edit]);
 
   const putPanel = useCallback((at: Corner) => {
+    const { current: box } = panel;
+    if (!box) return;
+    // It is there at once, and glides only from then on.
+    if (!panelAt.current) box.style.transition = "none";
+    box.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+    if (!panelAt.current) {
+      void box.offsetWidth;
+      box.style.transition = "";
+    }
     panelAt.current = at;
-    if (panel.current) panel.current.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
   }, []);
   /** Out of the way of the button in his hand, or of the one he has picked. */
   const keepPanelOff = useCallback((held: Placed<TouchPlace> | null) => {
