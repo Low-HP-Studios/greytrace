@@ -1419,7 +1419,12 @@ const scenes = {
       const [slow, without, gone] = ["pike", "breach", "kestrel"].map((gun) => (gun === third ? "tally" : gun));
       cdp.on("Fetch.requestPaused", slowly);
       await cdp.send("Fetch.enable", { patterns: [{ urlPattern: `*wpn_${slow}*.glb*` }] });
+      /** Takes a gun whose files are not on the phone's disk yet. */
       const take = async (gun) => {
+        await page.evaluate(async (name) => {
+          const disk = await caches.open("greytrace-files");
+          for (const { url } of await disk.keys()) if (url.includes(`wpn_${name}`)) await disk.delete(url);
+        }, gun);
         await openRack();
         await tapPage(`[data-gun="${gun}"]`.replace("[", ".gt-pr-gun["));
         await tapPage(RACK_DONE);
