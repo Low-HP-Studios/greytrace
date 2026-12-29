@@ -27,7 +27,7 @@ export type GunPlace = {
 /** What one kind of gun does in one view: its place in a run, and how far the steps take it from there to each side. */
 export type RunHold = { place: GunPlace; swing: GunPlace };
 
-/** What a gun is carried like. */
+/** What a gun is carried like: the heavy one is held at the hip and gets out of its way when he looks down. */
 export type RunKind = "long" | "heavy" | "pistol";
 
 const place = (right: number, up: number, ahead: number, yaw: number, pitch: number, roll: number): GunPlace =>
@@ -97,6 +97,16 @@ const ROLL_SOONER = 1.25;
 const TURN_LATER = 0.88;
 /** The way down at a foot is lowest this much after it has landed (share of the cycle), as the hips are. */
 const LOWEST_AT = 0.09;
+
+/**
+ * From outside, looking down: the heavy one comes up from the hip, or its stock goes into it and over the pistol
+ * at the thigh. For each degree under this one, softly from there on (metres, degrees).
+ */
+const HEAVY_FROM = 4;
+const HEAVY_SOFT = 6;
+const HEAVY_UP = 0.004;
+const HEAVY_BACK = 0.002;
+const HEAVY_DIPS = 0.3;
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -239,6 +249,13 @@ export class RunCarry {
     out.pitch = to.pitch * turned - swing.pitch * lateDrop * life * turned;
     if (!firstPerson) out.pitch -= this.aimPitch * RUN.level * Math.min(1, turned);
     out.roll = to.roll * this.canted.value * RUN.amount - swing.roll * lateSide * life;
+    if (kind === "heavy" && !firstPerson) {
+      const under = Math.max(0, -this.aimPitch - HEAVY_FROM);
+      const down = (under * under) / (under + HEAVY_SOFT);
+      out.up += HEAVY_UP * down * Math.min(1, moved);
+      out.ahead -= HEAVY_BACK * down * Math.min(1, moved);
+      out.pitch -= HEAVY_DIPS * down * Math.min(1, turned);
+    }
     return out;
   }
 

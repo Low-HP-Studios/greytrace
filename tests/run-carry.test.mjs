@@ -223,6 +223,21 @@ describe("a gun in a run", () => {
     for (const field of FIELDS) assert.ok(Math.abs(placeOf(carry)[field]) < 0.01, field);
   });
 
+  test("from outside the heavy one gets out of the way of his hip in a look down, and nothing else changes", () => {
+    const at = (kind, own, degrees) => placeOf(run(1.3, () => ({ ...SPRINT, aimPitch: (degrees * Math.PI) / 180 })), kind, own);
+    for (const degrees of [80, 20, 0, -2, -4]) assert.deepEqual(at("heavy", false, degrees), at("long", false, degrees), `${degrees}`);
+    for (const degrees of [0, -45, -85]) assert.deepEqual(at("heavy", true, degrees), at("long", true, degrees), `${degrees}`);
+    let last = at("heavy", false, -4);
+    for (let degrees = -5; degrees >= -88; degrees--) {
+      const [now, long] = [at("heavy", false, degrees), at("long", false, degrees)];
+      assert.ok(now.up >= long.up && now.ahead <= long.ahead && now.pitch <= long.pitch);
+      assert.ok(now.up - last.up >= 0 && now.up - last.up < 0.005, `${degrees}`);
+      last = now;
+    }
+    const [down, long] = [at("heavy", false, -46), at("long", false, -46)];
+    assert.ok(down.up - long.up > 0.12 && long.pitch - down.pitch > 8);
+  });
+
   test("the spring is worked out exactly", () => {
     const [one, many] = [createSway(1), createSway(1)];
     settle(one, 0, 2.3, 0.6, 0.2);
