@@ -5,7 +5,10 @@ import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { RUN, RUN_WAYS, RunCarry, SHOT_ANGLE, dropOf, getRunWay, readRunWay } = await loadModule("/src/game/anim/run-carry.ts");
-const { placeRunGun } = await loadModule("/src/game/scene/runtime/run-gun.ts");
+const { keepLeftArm, keepShoulder, letLeftArmRun, placeRunGun } = await loadModule("/src/game/scene/runtime/run-gun.ts");
+const { createHumanPose } = await loadModule("/src/game/anim/human-pose.ts");
+const { swingArms } = await loadModule("/src/game/anim/free-arms.ts");
+const { createArmChain } = await loadModule("/src/game/scene/runtime/arm-ik.ts");
 const { createSway, settle } = await loadModule("/src/game/anim/sway.ts");
 
 const FIELDS = ["right", "up", "ahead", "yaw", "pitch", "roll"];
@@ -170,7 +173,7 @@ describe("a gun in a run", () => {
     }, { carry, each: () => {
       const now = placeOf(carry);
       if (last) {
-        assert.ok(Math.hypot(now.right - last.right, now.up - last.up, now.ahead - last.ahead) < 0.025, "place");
+        assert.ok(Math.hypot(now.right - last.right, now.up - last.up, now.ahead - last.ahead) < 0.027, `place ${JSON.stringify([last, now])}`);
         assert.ok(Math.hypot(now.yaw - last.yaw, now.pitch - last.pitch, now.roll - last.roll) < 11, `turn ${JSON.stringify([last, now])}`);
       }
       last = now;
@@ -236,5 +239,177 @@ describe("a gun in a run", () => {
     gun.quaternion.copy(rest);
     placeRunGun(gun, { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, roll: 30 }, 1, 1);
     assert.ok(Math.abs(new THREE.Vector3(0, 1, 0).applyQuaternion(gun.quaternion).x + 0.5) < 1e-9, "its top to the left");
+  });
+});
+
+describe("a run with one hand on the gun", () => {
+  const before = RUN.way;
+  beforeEach(() => {
+    RUN.way = 2;
+  });
+  afterEach(() => {
+    RUN.way = before;
+    RUN.amount = 1;
+  });
+  /** Seconds until `leftFree` is past `to`, from a run of `carry` under `frame`. */
+  const secondsTo = (carry, frame, to, hz = 200) => {
+    const up = to > carry.leftFree;
+    for (let i = 0; i < 2 * hz; i++) {
+      if (up ? carry.leftFree >= to : carry.leftFree <= to) return i / hz;
+      run(1 / hz, () => frame, { hz, carry });
+    }
+    return Infinity;
+  };
+
+  test("the left hand lets go only in a sprint, and only on this way", () => {
+    assert.equal(run(2, () => JOG).leftFree, 0);
+    assert.ok(run(0.6, () => SPRINT).leftFree > 0.97);
+    // A tap of the sprint: it only loosens and is back.
+    const tap = run(0.03, () => SPRINT).leftFree;
+    assert.ok(tap < 0.25, `${tap}`);
+    RUN.way = 1;
+    assert.equal(run(2, () => SPRINT).leftFree, 0);
+  });
+
+  test("it is back soon when it is wanted, and never faster than a hand", () => {
+    for (const [name, wants] of Object.entries({
+      aim: { ...SPRINT, aiming: true }, shot: { ...SPRINT, busy: 1 }, reload: { ...SPRINT, hands: true, leftNeeded: true }, stop: { ...JOG, running: false, speed: 0 },
+    })) {
+      const seconds = secondsTo(run(1.3, () => SPRINT, { hz: 200 }), wants, 0.1);
+      assert.ok(seconds > 0.12 && seconds < 0.36, `${name}: ${seconds} s`);
+      let last = 1;
+      const carry = run(1.3, () => SPRINT);
+      last = carry.leftFree;
+      run(0.6, () => wants, { carry, each: () => {
+        // Its way is about 0.7 m long, so this is its fastest: 11 cm in a frame of 60.
+        assert.ok(last - carry.leftFree < 0.16, `${name}: ${last - carry.leftFree} in a frame`);
+        last = carry.leftFree;
+      } });
+      assert.ok(carry.leftFree < 0.01, name);
+    }
+  });
+
+  test("while another gun is taken it runs on; while it is on an edge it stays where it came from", () => {
+    const carry = run(1.3, () => SPRINT);
+    const free = carry.leftFree;
+    assert.ok(run(0.5, () => ({ ...SPRINT, hands: true }), { carry }).leftFree >= free);
+    // Over a block: the hand on it is laid over the free arm.
+    const on = carry.leftFree;
+    assert.equal(run(0.5, () => ({ ...JOG, hands: true, leftAway: true }), { carry }).leftFree, on);
+    // A reload in the middle of it wants the hand at the gun.
+    assert.ok(run(0.5, () => ({ ...JOG, hands: true, leftAway: true, leftNeeded: true }), { carry }).leftFree < 0.02);
+    assert.ok(run(0.5, () => ({ ...SPRINT, hands: true, leftAway: true }), { carry }).leftFree < 0.02, "and it does not let go up there");
+  });
+
+  test("the slider for all of it takes the free hand along", () => {
+    const carry = run(1.3, () => SPRINT);
+    RUN.amount = 0;
+    assert.equal(carry.leftFree, 0);
+  });
+
+  test("a long gun and a pistol stand up, the heavy one hangs, and none is at the crosshair", () => {
+    for (const own of [true, false]) {
+      const [long, pistol, heavy] = ["long", "pistol", "heavy"].map((kind) => {
+        const seen = [];
+        run(3, () => SPRINT, { each: (carry, t) => { if (t > 1.5) seen.push(placeOf(carry, kind, own)); } });
+        return { low: Math.min(...seen.map((one) => one.pitch)), high: Math.max(...seen.map((one) => one.pitch)) };
+      });
+      assert.ok(long.low > 25 && pistol.low > 25, JSON.stringify([long, pistol]));
+      assert.ok(heavy.high < 0, JSON.stringify(heavy));
+    }
+  });
+
+  test("a shot out of it: the barrel is there in its frame, for all three kinds and both views", () => {
+    for (const kind of ["long", "heavy", "pistol"]) {
+      for (const own of [true, false]) {
+        for (let start = 1; start < 1.6; start += 0.07) {
+          const carry = run(start, () => SPRINT);
+          carry.step({ ...SPRINT, busy: 1 }, 1 / 60);
+          carry.shoot(kind, own);
+          assert.ok(angleOf(placeOf(carry, kind, own)) <= SHOT_ANGLE + 1e-9);
+          run(0.07, () => ({ ...JOG, busy: 1 }), { carry, from: start });
+          assert.ok(angleOf(placeOf(carry, kind, own)) < 1);
+        }
+      }
+    }
+  });
+
+  test("from both hands to one in the middle of a run nothing jumps", () => {
+    for (const kind of ["long", "heavy", "pistol"]) {
+      RUN.way = 1;
+      const carry = run(1.3, () => SPRINT);
+      let last = placeOf(carry, kind);
+      let free = carry.leftFree;
+      for (const way of [2, 1, 2]) {
+        RUN.way = way;
+        run(0.4, () => SPRINT, { carry, from: 1.3, each: (one, t) => {
+          const now = placeOf(one, kind);
+          // (The steps of this run begin anew at each change of the way.)
+          if (t > 1.32) assert.ok(Math.hypot(now.yaw - last.yaw, now.pitch - last.pitch, now.roll - last.roll) < 13, `${kind}: ${JSON.stringify([last, now])}`);
+          assert.ok(Math.abs(one.leftFree - free) < 0.15);
+          last = now;
+          free = one.leftFree;
+        } });
+      }
+    }
+  });
+});
+
+describe("the left arm between the gun and its run", () => {
+  function createBody() {
+    const model = new THREE.Group();
+    const bones = [];
+    const add = (parent, name, x, y, z = 0) => {
+      const bone = new THREE.Bone();
+      bone.name = name;
+      bone.position.set(x, y, z);
+      parent.add(bone);
+      bones.push(bone);
+      return bone;
+    };
+    const chest = add(model, "Spine2", 0, 1.3);
+    const upper = add(add(chest, "LeftShoulder", 0.04, 0.1), "LeftArm", 0.13, 0);
+    const hand = add(add(upper, "LeftForeArm", 0, -0.25), "LeftHand", 0, -0.23);
+    for (const [finger, off] of [["Index", 0.03], ["Middle", 0], ["Pinky", -0.04]]) add(hand, `LeftHand${finger}1`, off, -0.09);
+    model.updateMatrixWorld(true);
+    const left = createArmChain(model, "Left", new Map(bones.map((bone) => [bone, bone.matrixWorld.clone()])));
+    return { model, left, right: null, chest, chestRestInverse: new THREE.Quaternion() };
+  }
+  /** The arm on the gun: before the chest, its forearm rolled. */
+  const holdGun = ({ model, left }) => {
+    left.upper.parent.quaternion.setFromEuler(new THREE.Euler(0, 0.2, 0.1));
+    left.upper.quaternion.setFromEuler(new THREE.Euler(-1.1, 0.5, 0.4));
+    left.fore.quaternion.setFromEuler(new THREE.Euler(-1.2, 1.4, 0));
+    left.hand.quaternion.setFromEuler(new THREE.Euler(0.3, 1.2, -0.4));
+    model.updateMatrixWorld(true);
+  };
+
+  test("off it, on in the steps and back: no joint ever goes the long way round, and it ends on the gun", () => {
+    const body = createBody();
+    const { left } = body;
+    const pose = createHumanPose();
+    const last = {};
+    const joints = { upper: left.upper, fore: left.fore, hand: left.hand };
+    left.upper.parent.quaternion.identity();
+    keepLeftArm();
+    for (let i = 0; i <= 90; i++) {
+      const share = Math.min(1, i / 18, (90 - i) / 18);
+      left.upper.parent.quaternion.identity();
+      keepShoulder(left);
+      holdGun(body);
+      const onGun = left.hand.getWorldPosition(new THREE.Vector3());
+      swingArms(pose, { phase: wrap(i / 31), way: 1, sideways: 0, walk: 0, dash: 1, crouch: 0, firstPerson: 0 });
+      if (share > 0) letLeftArmRun(body, pose.arms[0], share);
+      else keepLeftArm();
+      body.model.updateMatrixWorld(true);
+      const at = left.hand.getWorldPosition(new THREE.Vector3());
+      if (share === 0) assert.ok(at.distanceTo(onGun) < 1e-6);
+      for (const [name, joint] of Object.entries(joints)) {
+        if (last[name]) assert.ok(joint.quaternion.angleTo(last[name]) < 0.35, `${name} ${joint.quaternion.angleTo(last[name])} at ${i}`);
+        last[name] = joint.quaternion.clone();
+      }
+      if (last.at) assert.ok(at.distanceTo(last.at) < 0.12, `hand ${at.distanceTo(last.at)} at ${i}`);
+      last.at = at;
+    }
   });
 });

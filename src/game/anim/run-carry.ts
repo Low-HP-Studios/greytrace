@@ -66,11 +66,11 @@ const BOTH_HANDS: RunWayNumbers = {
   oneHand: false,
   heavy: null,
   long: {
-    own: { place: place(-0.023, -0.018, -0.045, 27, 8, 14), swing: place(0.025, 0.017, 0.01, 3.2, 2.4, 5) },
+    own: { place: place(-0.023, -0.028, -0.045, 28, 7, 14), swing: place(0.025, 0.017, 0.01, 3.2, 2.4, 5) },
     seen: { place: place(-0.03, -0.12, 0.03, 46, 16, 14), swing: place(0.045, 0.024, 0.02, 8, 5, 8) },
   },
   pistol: {
-    own: { place: place(-0.012, -0.002, 0, 24, 4, 10), swing: place(0.022, 0.017, 0.01, 3.5, 3, 6) },
+    own: { place: place(-0.012, -0.014, 0, 24, 4, 10), swing: place(0.022, 0.017, 0.01, 3.5, 3, 6) },
     seen: { place: place(0.01, 0.045, -0.01, 30, 24, 8), swing: place(0.05, 0.025, 0.02, 8, 5, 8) },
   },
   chest: 20,
