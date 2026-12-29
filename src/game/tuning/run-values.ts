@@ -21,7 +21,7 @@ const PERCENT = { unit: "%", step: 1 } as const;
 const DEGREES = { unit: "°", step: 0.5 } as const;
 const CENTIMETRES = { unit: "cm", step: 0.1 } as const;
 
-type OfAll = "way" | "amount" | "jog" | "lag" | "barrelLag" | "push" | "pace" | "settles" | "heave" | "drag" | "level";
+type OfAll = "way" | "amount" | "jog" | "lag" | "barrelLag" | "push" | "pace" | "settles" | "heave" | "drag" | "level" | "sightDrop";
 const all = (field: OfAll, scale: number, about: About) => valueOf<OfAll>(RUN, field, `run.${field}`, "RUN", scale, about);
 
 const AXES: readonly { field: keyof GunPlace; name: string; metres: boolean; swing: string }[] = [
@@ -103,6 +103,7 @@ export const RUN_TAB: TuningTab = {
         all("heave", 1000, { name: "Late in a jump", hint: "How far it stays behind for each m/s up or down.", unit: "mm", step: 0.5, min: 0, max: 15 }),
         all("drag", 1, { name: "Late in a turn", hint: "How far the barrel stays behind the mouse.", unit: "", step: 0.1, min: 0, max: 3 }),
         all("level", 100, { ...PERCENT, name: "Level in a look up or down", hint: "From outside: he keeps the gun before his chest.", min: 0, max: 100 }),
+        all("sightDrop", 100, { ...PERCENT, name: "Lower with a high sight", hint: "First person: keeps scopes out of the middle.", min: 0, max: 150 }),
       ],
     },
     ...groupsOf("a", "Both hands", RUN.ways.a, "RUN.ways.a"),

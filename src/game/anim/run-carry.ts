@@ -58,7 +58,7 @@ const BOTH_HANDS: RunWayNumbers = {
     seen: { place: place(-0.03, -0.12, 0.03, 46, 16, 14), swing: place(0.045, 0.024, 0.02, 8, 5, 8) },
   },
   pistol: {
-    own: { place: place(-0.005, 0, -0.03, 22, 13, 10), swing: place(0.022, 0.017, 0.01, 3.5, 3, 6) },
+    own: { place: place(-0.012, -0.02, -0.03, 24, 9, 10), swing: place(0.022, 0.017, 0.01, 3.5, 3, 6) },
     seen: { place: place(0.01, 0.045, -0.01, 30, 24, 8), swing: place(0.05, 0.025, 0.02, 8, 5, 8) },
   },
   chest: 20,
@@ -88,6 +88,10 @@ export const RUN = {
   drag: 0.8,
   /** Seen from outside, a look up or down moves the gun by this much less: he carries it before his chest. */
   level: 0.6,
+  /** Before his own eyes a gun is held lower by this share of what its sight is higher than these (metres over the grip). */
+  sightDrop: 0.8,
+  lowSight: 0.125,
+  lowSightPistol: 0.1,
   /** Way B is not built yet: null plays as today. */
   ways: { a: BOTH_HANDS, b: null } as { a: RunWayNumbers; b: RunWayNumbers | null },
 };
@@ -107,6 +111,7 @@ const PHASE_SECONDS = 0.09;
 /** The most a jump, a landing and a turn of the view do (metres, degrees), and how fast that settles (swings a second, 0-1). */
 const MOST_HEAVE = 0.035;
 const MOST_DRAG = 5;
+const MOST_SIGHT_DROP = 0.035;
 const HEAVE_PACE = 3;
 const HEAVE_SETTLES = 0.45;
 /** The parts of the gun's way set off one after the other: it is canted first, and the barrel comes last. */
@@ -252,8 +257,11 @@ export class RunCarry {
     this.turned.speed = 0;
   }
 
-  /** Where the gun is from its place of today. */
-  placeOf(pistol: boolean, firstPerson: boolean, out: GunPlace): GunPlace {
+  /**
+   * Where the gun is from its place of today. `sight`: how high its sight stands over its grip (metres);
+   * before his own eyes a gun with a high one is held lower, or it covers the middle.
+   */
+  placeOf(pistol: boolean, firstPerson: boolean, out: GunPlace, sight = 0): GunPlace {
     out.right = out.up = out.ahead = out.yaw = out.pitch = out.roll = 0;
     const { way, phase } = this;
     if (!way) return out;
@@ -271,6 +279,10 @@ export class RunCarry {
     const lateDrop = dropOf(at - LOWEST_AT - RUN.barrelLag / 2);
     out.right = to.right * moved + swing.right * side * life;
     out.up = to.up * moved - swing.up * drop * life + this.heave.value * Math.min(1, moved);
+    if (firstPerson) {
+      const high = Math.max(0, sight - (pistol ? RUN.lowSightPistol : RUN.lowSight));
+      out.up -= Math.min(MOST_SIGHT_DROP, high * RUN.sightDrop) * moved;
+    }
     out.ahead = to.ahead * moved - swing.ahead * drop * life;
     // Only a gun that is off the aim already turns with the steps.
     out.yaw = to.yaw * turned - (swing.yaw * lateSide * life + this.drag.value) * turned;

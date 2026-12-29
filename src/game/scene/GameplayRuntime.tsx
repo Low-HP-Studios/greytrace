@@ -81,6 +81,7 @@ import { DrawnGun } from "./runtime/drawn-gun";
 import { muzzleWithoutInspect } from "./runtime/inspect-shot";
 import { placeRunGun } from "./runtime/run-gun";
 import type { GunPlace } from "../anim/run-carry";
+import { isScope } from "../weapons/sight-choice";
 import { MAG } from "../weapons/reloads/plan";
 import {
   CANVAS_CAMERA,
@@ -341,6 +342,8 @@ const _stancePlacement: WeaponStancePlacement = {
   firstPersonSprint: 0,
   step: new THREE.Vector3(),
 };
+/** A scope stands so far over the line one looks along (metres). */
+const SCOPE_ABOVE_ITS_LINE = 0.025;
 const _runPlace: GunPlace = { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, roll: 0 };
 const _pistolPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _chestFramePos = new THREE.Vector3();
@@ -2691,7 +2694,9 @@ export const GameplayRuntime = forwardRef<
       if (shots.length > 0) run.shoot(pistolHeld, firstPerson);
       runRestRef.current.position.copy(held.position);
       runRestRef.current.quaternion.copy(held.quaternion);
-      placeRunGun(held, run.placeOf(pistolHeld, firstPerson, _runPlace), firstPerson ? 1 : characterModelScale, 1 - controller.getAdsLerp());
+      const sight = displayedGun.eye.y + (isScope(displayedGun.sight) ? SCOPE_ABOVE_ITS_LINE : 0);
+      run.placeOf(pistolHeld, firstPerson, _runPlace, sight);
+      placeRunGun(held, _runPlace, firstPerson ? 1 : characterModelScale, 1 - controller.getAdsLerp());
     }
     // A shot ends an inspect and leaves from where the muzzle would be without it, and so does one out of a run.
     const inspectShot = shots.length > 0 && reloadFrame.active && reloadFrame.kind === "inspect" && !!characterMuzzleRef.current;
