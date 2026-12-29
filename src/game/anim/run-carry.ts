@@ -1,4 +1,4 @@
-import { createEased, easeTowards, setEased } from "./ease";
+import { createEased, easeTowards, setEased, smoothstep } from "./ease";
 import { createSway, settle, setSway } from "./sway";
 
 /**
@@ -31,10 +31,17 @@ export type GunPlace = {
 /** What one kind of gun does in one view: its place in a run, and how far the steps take it from there to each side. */
 export type RunHold = { place: GunPlace; swing: GunPlace };
 
+/** What a gun is carried like: the heavy one hangs lower and later than the other long guns. */
+export type RunKind = "long" | "heavy" | "pistol";
+export type RunHolds = { own: RunHold; seen: RunHold };
+
 export type RunWayNumbers = {
-  /** Before his own eyes, and seen from outside. */
-  long: { own: RunHold; seen: RunHold };
-  pistol: { own: RunHold; seen: RunHold };
+  /** The left hand lets go of the gun and runs, and the right one has it alone. */
+  oneHand: boolean;
+  /** Before his own eyes, and seen from outside. `heavy` null: as the other long guns. */
+  long: RunHolds;
+  heavy: RunHolds | null;
+  pistol: RunHolds;
   /** The chest turns against the hips, and tips over the foot that stands (degrees to each side). */
   chest: number;
   sway: number;
@@ -44,6 +51,9 @@ export type RunWayNumbers = {
   shoulders: number;
   /** The elbows go out and in with the steps (degrees to each side). */
   elbows: number;
+  /** In one hand, the arm that runs: how far it swings (1 as with empty hands), and how far its hand stays out from the middle (degrees). */
+  armSwing: number;
+  armOut: number;
 };
 
 const place = (right: number, up: number, ahead: number, yaw: number, pitch: number, roll: number): GunPlace =>
@@ -53,6 +63,8 @@ const place = (right: number, up: number, ahead: number, yaw: number, pitch: num
  * Way A: both hands on the gun, which lies across the body, muzzle to the left and a little up.
  */
 const BOTH_HANDS: RunWayNumbers = {
+  oneHand: false,
+  heavy: null,
   long: {
     own: { place: place(-0.023, -0.018, -0.045, 27, 8, 14), swing: place(0.025, 0.017, 0.01, 3.2, 2.4, 5) },
     seen: { place: place(-0.03, -0.12, 0.03, 46, 16, 14), swing: place(0.045, 0.024, 0.02, 8, 5, 8) },
@@ -66,6 +78,35 @@ const BOTH_HANDS: RunWayNumbers = {
   faces: -6,
   shoulders: 9,
   elbows: 14,
+  armSwing: 1,
+  armOut: 0,
+};
+
+/**
+ * Way B: the right hand has the gun alone, turned up and pulled in, its stock at the shoulder; the
+ * left arm runs. The heavy one hangs from the arm with its muzzle down, a pistol is up beside the chest.
+ */
+const ONE_HAND: RunWayNumbers = {
+  oneHand: true,
+  long: {
+    own: { place: place(0.045, 0.012, 0.01, -6, 38, 20), swing: place(0.014, 0.016, 0.01, 2.6, 3, 4) },
+    seen: { place: place(0.042, 0.02, -0.005, 19, 44, 0), swing: place(0.02, 0.024, 0.02, 4, 5, 5) },
+  },
+  heavy: {
+    own: { place: place(0.055, 0.1, 0.05, 11, -9, 12), swing: place(0.018, 0.022, 0.014, 3, 3.6, 5) },
+    seen: { place: place(0.05, -0.01, -0.01, 21, -18, -6), swing: place(0.026, 0.032, 0.026, 5, 6, 6) },
+  },
+  pistol: {
+    own: { place: place(0.05, 0.0, -0.05, 8, 48, -8), swing: place(0.02, 0.02, 0.012, 4, 5, 5) },
+    seen: { place: place(0.09, 0.095, 0.03, 18, 44, 0), swing: place(0.025, 0.025, 0.02, 5, 6, 6) },
+  },
+  chest: 19,
+  sway: 4,
+  faces: -4,
+  shoulders: 9,
+  elbows: 8,
+  armSwing: 0.86,
+  armOut: 28,
 };
 
 export const RUN = {
@@ -92,8 +133,7 @@ export const RUN = {
   sightDrop: 0.8,
   lowSight: 0.125,
   lowSightPistol: 0.1,
-  /** Way B is not built yet: null plays as today. */
-  ways: { a: BOTH_HANDS, b: null } as { a: RunWayNumbers; b: RunWayNumbers | null },
+  ways: { a: BOTH_HANDS, b: ONE_HAND },
 };
 
 /** Half the time back onto the aim when he fires, when he only aims, and when the hands have other work (seconds). */
@@ -102,6 +142,14 @@ const AIM_SECONDS = 0.045;
 const HANDS_OFF_SECONDS = 0.06;
 /** In the frame of a shot the barrel is no further off the aim than this (degrees). */
 export const SHOT_ANGLE = 4;
+/** The left hand off the gun and into the run, and back: half the time (seconds). No faster, or the hand jumps. */
+const LEFT_OFF_SECONDS = 0.085;
+const LEFT_BACK_SECONDS = 0.075;
+const LEFT_HURRIES_SECONDS = 0.055;
+/** Of the amount: from this share on the left hand really lets go. */
+const LETS_GO_FROM = 0.25;
+/** From one way over to the other while he runs (seconds). */
+const WAY_SECONDS = 0.12;
 /** The swing comes and goes with the steps (half the time, seconds). */
 const LIFE_SECONDS = 0.09;
 /** At this speed it is all there (m/s). */
@@ -148,6 +196,8 @@ export type RunFrame = {
   /** He sprints with a gun that has nothing else to do; `hands`: it has (a reload, a switch, an edge). */
   sprinting: boolean;
   hands: boolean;
+  /** Only the left one has: a run in one hand goes on, but it is wanted elsewhere. */
+  leftBusy: boolean;
   /** He aims; and how far the gun is up for it already, or 1 while he fires. */
   aiming: boolean;
   busy: number;
@@ -177,6 +227,10 @@ export class RunCarry {
   private walks = false;
   private aimPitch = 0;
   private way: RunWayNumbers | null = null;
+  /** The way before it, as long as some of it is left (`over` 0 to 1). */
+  private before: RunWayNumbers | null = null;
+  private readonly over = createEased();
+  private readonly leftOff = createEased();
 
   /** 0-1: how much of the run the trunk takes on. */
   get share(): number {
@@ -193,19 +247,39 @@ export class RunCarry {
     return this.way;
   }
 
+  /** 0-1: how far the left hand is off the gun and in its run. */
+  get leftFree(): number {
+    if (!this.way) return 0;
+    const free = this.leftOff.value * smoothstep(RUN.amount / LETS_GO_FROM);
+    return free < NEARLY ? 0 : free > 1 - 1e-3 ? 1 : free;
+  }
+
+  /** What the chest and shoulders do, in degrees. */
+  trunk(field: "chest" | "sway" | "faces" | "shoulders"): number {
+    const { way, before } = this;
+    if (!way) return 0;
+    return before ? before[field] + (way[field] - before[field]) * this.over.value : way[field];
+  }
+
   reset(): void {
     for (const one of [this.moved, this.turned, this.canted, this.heave, this.drag]) setSway(one, 0);
     setEased(this.life, 0);
+    setEased(this.leftOff, 0);
     this.late = 0;
     this.walks = false;
-    this.way = null;
+    this.way = this.before = null;
   }
 
   /** Before the body's pose. */
   step(frame: RunFrame, dt: number): void {
     const chosen = getRunWay();
-    if (chosen) this.way = chosen;
+    if (chosen && chosen !== this.way) {
+      this.before = this.way;
+      this.way = chosen;
+      setEased(this.over, 0);
+    }
     if (!this.way) return;
+    if (this.before && easeTowards(this.over, 1, WAY_SECONDS, dt) > 1 - 1e-4) this.before = null;
     const { moved, turned, canted, life } = this;
     const free = chosen !== null && !frame.hands && !frame.aiming && frame.busy === 0;
     const carries = free && frame.sprinting;
@@ -221,12 +295,14 @@ export class RunCarry {
       settle(turned, to, RUN.pace * TURN_LATER, RUN.settles, dt);
       settle(canted, to, RUN.pace * ROLL_SOONER, RUN.settles, dt);
     }
+    const lets = carries && this.way.oneHand && !frame.leftBusy;
+    easeTowards(this.leftOff, lets ? 1 : 0, lets ? LEFT_OFF_SECONDS : free && !frame.leftBusy ? LEFT_BACK_SECONDS : LEFT_HURRIES_SECONDS, dt);
     const lives = free && frame.running;
     const pace = Math.min(1, frame.speed / FULL_SPEED);
     easeTowards(life, lives ? (carries ? 1 : RUN.jog) * pace : 0, free ? LIFE_SECONDS : back, dt);
     settle(this.heave, clamp(-frame.verticalSpeed * RUN.heave, MOST_HEAVE), HEAVE_PACE, HEAVE_SETTLES, dt);
     settle(this.drag, clamp(-frame.turnRate * RUN.drag, MOST_DRAG), HEAVE_PACE, HEAVE_SETTLES, dt);
-    const left = Math.abs(moved.value) + Math.abs(turned.value) + Math.abs(canted.value) + life.value;
+    const left = Math.abs(moved.value) + Math.abs(turned.value) + Math.abs(canted.value) + life.value + this.leftOff.value;
     if (chosen === null && left < NEARLY) this.reset();
   }
 
@@ -248,9 +324,9 @@ export class RunCarry {
   }
 
   /** A shot leaves in this frame, or he looks down the sights: the barrel is on the aim, whatever it did. */
-  shoot(pistol: boolean, firstPerson: boolean): void {
+  shoot(kind: RunKind, firstPerson: boolean): void {
     if (this.off) return;
-    this.placeOf(pistol, firstPerson, _now);
+    this.placeOf(kind, firstPerson, _now);
     const angle = Math.hypot(_now.yaw, _now.pitch);
     if (angle <= SHOT_ANGLE) return;
     this.turned.value *= SHOT_ANGLE / angle;
@@ -261,12 +337,20 @@ export class RunCarry {
    * Where the gun is from its place of today. `sight`: how high its sight stands over its grip (metres);
    * before his own eyes a gun with a high one is held lower, or it covers the middle.
    */
-  placeOf(pistol: boolean, firstPerson: boolean, out: GunPlace, sight = 0): GunPlace {
-    out.right = out.up = out.ahead = out.yaw = out.pitch = out.roll = 0;
-    const { way, phase } = this;
-    if (!way) return out;
-    const kind = pistol ? way.pistol : way.long;
-    const { place: to, swing } = firstPerson ? kind.own : kind.seen;
+  placeOf(kind: RunKind, firstPerson: boolean, out: GunPlace, sight = 0): GunPlace {
+    const { way, before } = this;
+    if (!way) return Object.assign(out, NOWHERE);
+    this.placeIn(way, kind, firstPerson, out, sight);
+    if (!before) return out;
+    this.placeIn(before, kind, firstPerson, _before, sight);
+    for (const field of FIELDS) out[field] = _before[field] + (out[field] - _before[field]) * this.over.value;
+    return out;
+  }
+
+  private placeIn(way: RunWayNumbers, kind: RunKind, firstPerson: boolean, out: GunPlace, sight: number): void {
+    const { phase } = this;
+    const holds = way[kind] ?? way.long;
+    const { place: to, swing } = firstPerson ? holds.own : holds.seen;
     // The one slider for all of it counts here, so it shows at once also while the range stands.
     const life = this.life.value * RUN.amount;
     const moved = this.moved.value * RUN.amount;
@@ -280,7 +364,7 @@ export class RunCarry {
     out.right = to.right * moved + swing.right * side * life;
     out.up = to.up * moved - swing.up * drop * life + this.heave.value * Math.min(1, moved);
     if (firstPerson) {
-      const high = Math.max(0, sight - (pistol ? RUN.lowSightPistol : RUN.lowSight));
+      const high = Math.max(0, sight - (kind === "pistol" ? RUN.lowSightPistol : RUN.lowSight));
       out.up -= Math.min(MOST_SIGHT_DROP, high * RUN.sightDrop) * moved;
     }
     out.ahead = to.ahead * moved - swing.ahead * drop * life;
@@ -289,7 +373,6 @@ export class RunCarry {
     out.pitch = to.pitch * turned - swing.pitch * lateDrop * life * turned;
     if (!firstPerson) out.pitch -= this.aimPitch * RUN.level * Math.min(1, turned);
     out.roll = to.roll * this.canted.value * RUN.amount - swing.roll * lateSide * life;
-    return out;
   }
 
   /** How far each elbow is turned out (radians), left and right. */
@@ -301,5 +384,8 @@ export class RunCarry {
 }
 
 const _now = place(0, 0, 0, 0, 0, 0);
+const _before = place(0, 0, 0, 0, 0, 0);
+const NOWHERE: Readonly<GunPlace> = place(0, 0, 0, 0, 0, 0);
+const FIELDS = ["right", "up", "ahead", "yaw", "pitch", "roll"] as const;
 
 if (typeof window !== "undefined" && window.location) RUN.way = readRunWay(window.location.search);

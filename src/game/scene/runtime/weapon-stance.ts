@@ -395,6 +395,8 @@ export type GunHandTargets = {
   leftWrist: THREE.Vector3;
   leftQuat: THREE.Quaternion;
   hasLeft: boolean;
+  /** 1, or less while the left hand is off the gun in a run: the gun and the chest need less to be within its reach. */
+  leftHold: number;
   /**
    * Pistol grip: after solving, a wrist bent past a comfortable range is
    * eased by turning the hand a little on the gun, about these points (the
@@ -413,6 +415,7 @@ export function createGunHandTargets(): GunHandTargets {
     leftWrist: new THREE.Vector3(),
     leftQuat: new THREE.Quaternion(),
     hasLeft: false,
+    leftHold: 1,
     rightPivot: new THREE.Vector3(),
     leftPivot: new THREE.Vector3(),
     rightComfort: false,
@@ -1030,6 +1033,7 @@ function reachPull(
   amount: number,
   maxPull: number,
   reachShare: number,
+  leftHold = 1,
 ) {
   let pulled = 0;
   for (let pass = 0; pass < 2; pass += 1) {
@@ -1040,7 +1044,7 @@ function reachPull(
     }
     if (skeleton.left && leftWrist) {
       _slidWrist.copy(leftWrist).addScaledVector(forward, -pulled);
-      pull = Math.max(pull, overreach(skeleton.left, _slidWrist, forward, reachShare));
+      pull = Math.max(pull, overreach(skeleton.left, _slidWrist, forward, reachShare) * leftHold);
     }
     pulled += Math.min(pull * amount, maxPull - pulled);
   }
@@ -1078,7 +1082,7 @@ export function fitGunToReach(
   // In a reload the hands may be anywhere; the last computeGunHandTargets left their own holds in _hold.
   const right = reloading ? _hold.Right.wrist : targets.rightWrist;
   const carryWrist = reloading ? _hold.Left.wrist : targets.hasLeft ? targets.leftWrist : null;
-  let pull = reachPull(skeleton, right, carryWrist, forward, amount, maxPull, reachShare);
+  let pull = reachPull(skeleton, right, carryWrist, forward, amount, maxPull, reachShare, targets.leftHold);
   if (reloading) {
     if (reload.release === 0) {
       let hold = 0;
@@ -1139,6 +1143,7 @@ export function swingGunToReach(
 ) {
   const left = skeleton.left;
   if (!left || !targets.hasLeft || (reload?.active ?? false)) return;
+  maxAngle *= targets.leftHold;
   let swung = 0;
   for (let pass = 0; pass < 8 && swung < maxAngle; pass += 1) {
     const reach = armLength(left);
@@ -1187,7 +1192,7 @@ export function turnChestForReach(skeleton: StanceSkeleton, targets: GunHandTarg
   const { chest, left, right } = skeleton;
   if (!chest || !left || !right) return;
   let turned = 0;
-  if (targets.hasLeft && reachExcess(left, targets.leftWrist) > 0) {
+  if (targets.hasLeft && targets.leftHold > 0 && reachExcess(left, targets.leftWrist) > 0) {
     for (let pass = 0; pass < 6; pass += 1) {
       const excess = reachExcess(left, targets.leftWrist);
       if (excess <= 0) break;
@@ -1213,6 +1218,7 @@ export function turnChestForReach(skeleton: StanceSkeleton, targets: GunHandTarg
       turned += best * step;
     }
     rotateChest(chest, -turned);
+    turned *= targets.leftHold;
   }
   if (turned !== 0) _chestTurn.sign = Math.sign(turned);
   // Smoothed over time (the search above runs from the clip's chest every frame).

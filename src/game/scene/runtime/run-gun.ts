@@ -1,5 +1,9 @@
 import * as THREE from "three";
+import { poseFreeArm } from "../../anim/free-arms";
+import type { ArmPose } from "../../anim/human-pose";
 import type { GunPlace } from "../../anim/run-carry";
+import type { ArmChain } from "./arm-ik";
+import { getChestFrame, type StanceSkeleton } from "./weapon-stance";
 
 const BARREL = new THREE.Vector3(1, 0, 0);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -7,6 +11,8 @@ const RIGHT = new THREE.Vector3(0, 0, 1);
 const DEG = Math.PI / 180;
 const _turn = new THREE.Quaternion();
 const _offset = new THREE.Vector3();
+const _chest = new THREE.Quaternion();
+const _shoulder = new THREE.Quaternion();
 
 /**
  * Takes the weapon group (grip at its origin, barrel +X, top +Y, the gun's right +Z) from where
@@ -20,4 +26,27 @@ export function placeRunGun(gun: THREE.Object3D, place: GunPlace, scale: number,
     .multiply(_turn.setFromAxisAngle(UP, place.yaw * DEG * share))
     .multiply(_turn.setFromAxisAngle(RIGHT, place.pitch * DEG * share))
     .multiply(_turn.setFromAxisAngle(BARREL, -place.roll * DEG * share));
+}
+
+/** Before the arms are solved: the left shoulder as the body has it, which the reach for the gun turns. */
+export function keepShoulder(left: ArmChain | null): void {
+  if (left?.upper.parent) _shoulder.copy(left.upper.parent.quaternion);
+}
+
+/**
+ * After it: the left arm leaves the gun and runs beside him, by `share` 0-1. All its joints turn at
+ * once, as an arm does, so on the way the hand goes round in front of him and not through the gun.
+ */
+export function letLeftArmRun(skeleton: StanceSkeleton, arm: ArmPose, share: number): void {
+  const { left } = skeleton;
+  if (!left || !getChestFrame(skeleton, _offset, _chest)) return;
+  left.upper.parent?.quaternion.slerp(_shoulder, share);
+  if (left.stretch !== 1) {
+    // What the arm was drawn out for the gun goes with it.
+    const length = 1 + (left.stretch - 1) * (1 - share);
+    left.fore.position.setLength(left.foreOffset * length);
+    left.hand.position.setLength(left.handOffset * length);
+  }
+  (left.upper.parent ?? left.upper).updateMatrixWorld(true);
+  poseFreeArm(left, arm, _chest, share);
 }

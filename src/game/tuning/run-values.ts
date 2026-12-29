@@ -55,7 +55,7 @@ function holdGroup(way: string, wayName: string, id: string, name: string, { pla
 
 /** All numbers of one way. */
 function groupsOf(way: "a" | "b", name: string, numbers: RunWayNumbers, path: string): TunedGroup[] {
-  const body = (field: "chest" | "sway" | "faces" | "shoulders" | "elbows", about: Pick<About, "name" | "hint" | "min" | "max">) =>
+  const body = (field: "chest" | "sway" | "faces" | "shoulders" | "elbows" | "armOut", about: Pick<About, "name" | "hint" | "min" | "max">) =>
     valueOf<typeof field>(numbers, field, `run.${way}.${field}`, path, 1, { ...DEGREES, ...about });
   return [
     {
@@ -67,10 +67,18 @@ function groupsOf(way: "a" | "b", name: string, numbers: RunWayNumbers, path: st
         body("faces", { name: "Chest faces", hint: "Its middle: + to the left of the way he runs.", min: -30, max: 30 }),
         body("shoulders", { name: "Shoulders reach", hint: "Each goes forward and back.", min: 0, max: 20 }),
         body("elbows", { name: "Elbows work", hint: "Out and in with the steps.", min: 0, max: 40 }),
+        ...(numbers.oneHand ? [
+          valueOf<"armSwing">(numbers, "armSwing", `run.${way}.armSwing`, path, 100, { ...PERCENT, name: "Free arm swings", hint: "Of the swing with empty hands.", min: 30, max: 130 }),
+          body("armOut", { name: "Free hand stays out", hint: "Away from the gun when it comes up in front.", min: -10, max: 40 }),
+        ] : []),
       ],
     },
     holdGroup(way, name, "long.own", "long guns, first person", numbers.long.own, `${path}.long.own`),
     holdGroup(way, name, "long.seen", "long guns, from outside", numbers.long.seen, `${path}.long.seen`),
+    ...(numbers.heavy ? [
+      holdGroup(way, name, "heavy.own", "Grinder, first person", numbers.heavy.own, `${path}.heavy.own`),
+      holdGroup(way, name, "heavy.seen", "Grinder, from outside", numbers.heavy.seen, `${path}.heavy.seen`),
+    ] : []),
     holdGroup(way, name, "pistol.own", "pistols, first person", numbers.pistol.own, `${path}.pistol.own`),
     holdGroup(way, name, "pistol.seen", "pistols, from outside", numbers.pistol.seen, `${path}.pistol.seen`),
   ];
@@ -86,7 +94,7 @@ export const RUN_TAB: TuningTab = {
       id: "run-way",
       name: "Run with a gun",
       values: [
-        all("way", 1, { name: "Way", hint: "Shows as soon as you play on. Tab swaps two of them in play.", unit: "", step: 1, min: 0, max: RUN.ways.b ? 2 : 1, options: RUN.ways.b ? ["Today", "Both hands", "One hand"] : ["Today", "Both hands"] }),
+        all("way", 1, { name: "Way", hint: "Shows as soon as you play on. Tab swaps two of them in play.", unit: "", step: 1, min: 0, max: 2, options: ["Today", "Both hands", "One hand"] }),
         all("amount", 100, { ...PERCENT, name: "How much of it", hint: "Of everything on this page. 0 holds the gun as today.", min: 0, max: 150 }),
         all("jog", 100, { ...PERCENT, name: "In a jog", hint: "This much of the swing. The barrel stays on the aim.", min: 0, max: 100 }),
       ],
@@ -107,6 +115,6 @@ export const RUN_TAB: TuningTab = {
       ],
     },
     ...groupsOf("a", "Both hands", RUN.ways.a, "RUN.ways.a"),
-    ...(RUN.ways.b ? groupsOf("b", "One hand", RUN.ways.b, "RUN.ways.b") : []),
+    ...groupsOf("b", "One hand", RUN.ways.b, "RUN.ways.b"),
   ],
 };

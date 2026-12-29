@@ -79,7 +79,7 @@ import { getGunLook } from "../weapons/collections";
 import { GunInspect, type InspectSituation } from "../weapons/inspect";
 import { DrawnGun } from "./runtime/drawn-gun";
 import { muzzleWithoutInspect } from "./runtime/inspect-shot";
-import { placeRunGun } from "./runtime/run-gun";
+import { keepShoulder, letLeftArmRun, placeRunGun } from "./runtime/run-gun";
 import type { GunPlace } from "../anim/run-carry";
 import { isScope } from "../weapons/sight-choice";
 import { MAG } from "../weapons/reloads/plan";
@@ -2691,11 +2691,12 @@ export const GameplayRuntime = forwardRef<
     const carried = motionPosing && !run.off && displayedGun !== null && characterWeaponRef.current !== null && !restPoseOnly;
     if (carried) {
       const held = characterWeaponRef.current!;
-      if (shots.length > 0) run.shoot(pistolHeld, firstPerson);
+      const kind = pistolHeld ? "pistol" : displayedGun.stance === "heavy" ? "heavy" : "long";
+      if (shots.length > 0) run.shoot(kind, firstPerson);
       runRestRef.current.position.copy(held.position);
       runRestRef.current.quaternion.copy(held.quaternion);
       const sight = displayedGun.eye.y + (isScope(displayedGun.sight) ? SCOPE_ABOVE_ITS_LINE : 0);
-      run.placeOf(pistolHeld, firstPerson, _runPlace, sight);
+      run.placeOf(kind, firstPerson, _runPlace, sight);
       placeRunGun(held, _runPlace, firstPerson ? 1 : characterModelScale, 1 - controller.getAdsLerp());
     }
     // A shot ends an inspect and leaves from where the muzzle would be without it, and so does one out of a run.
@@ -2728,6 +2729,7 @@ export const GameplayRuntime = forwardRef<
       const drawn = !firstPerson && !motionPosing && switchState.active && playerChar !== null;
       const pulledIn = displayedGun.stance === "heavy";
       if (drawn && pulledIn) drawnGunRef.current.keep(displayedGun, ikWeaponGroup, playerChar.position);
+      _gunHandTargets.leftHold = 1;
       if (cleanShot) {
         const longGun = isShoulderedStance(displayedGun.stance);
         const heavy = displayedGun.stance === "heavy";
@@ -2749,6 +2751,10 @@ export const GameplayRuntime = forwardRef<
         );
       }
       ikWeaponGroup.updateMatrixWorld(true);
+      // In a run in one hand the left arm swings beside him.
+      const freeLeft = carried ? playerMotion.freeLeft : null;
+      const leftFree = freeLeft ? run.leftFree : 0;
+      _gunHandTargets.leftHold = 1 - leftFree;
       computeGunHandTargets(
         stanceSkeleton,
         displayedGun,
@@ -2902,17 +2908,19 @@ export const GameplayRuntime = forwardRef<
       const keepClipElbows = !madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance)
         ? displayedGun.stance === "heavy" ? 0.3 : 1
         : 0;
+      if (freeLeft) keepShoulder(stanceSkeleton.left);
       applyStanceArmIK(
         stanceSkeleton,
         displayedGun.stance,
         _gunHandTargets,
         stanceBlend.right,
-        stanceBlend.left,
+        leftFree < 1 ? stanceBlend.left : 0,
         keepClipElbows,
         madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance) ? SHOULDERED_ELBOW_OUT : undefined,
         firstPerson ? null : ribRoomRef.current,
         carried ? run : null,
       );
+      if (freeLeft) letLeftArmRun(stanceSkeleton, freeLeft, leftFree);
       if (motionPosing) playerMotion.parkour.keepHands(stanceSkeleton, displayedGun, firstPerson ? playerMotion.eyeSpot : null);
       viewChange?.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta, switchState.active);
       // The gun's made finger poses; the right index on the trigger while it is in use.
@@ -2924,7 +2932,7 @@ export const GameplayRuntime = forwardRef<
           gripFingers.apply(
             madeGrip, handOver === null ? stanceBlend.right : 1, handOver === null || !firstPerson ? stanceBlend.left : 1,
             onTrigger, handReload, displayedGun.parts.reload, clampedDelta,
-            playerMotion.parkour.fingers,
+            playerMotion.parkour.fingers, leftFree,
           );
       } else gripFingers?.release();
       gripFingers?.record(displayedGun.rig.root, stanceSkeleton.right?.hand ?? null, stanceSkeleton.left?.hand ?? null, clampedDelta);

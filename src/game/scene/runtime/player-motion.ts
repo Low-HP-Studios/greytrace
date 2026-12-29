@@ -3,8 +3,9 @@ import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease"
 import { keepFootOverFloor, lowestOfFoot, pointFoot, raiseFoot } from "../../anim/foot-floor";
 import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
+import type { ArmPose } from "../../anim/human-pose";
 import { GUN_HEAVE } from "../../anim/parkour";
-import { RunCarry, type RunFrame } from "../../anim/run-carry";
+import { getRunWay, RunCarry, type RunFrame } from "../../anim/run-carry";
 import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
 import { PEEK_TRAVEL } from "../../anim/upper-body";
 import type { CharacterDefinition } from "../../characters";
@@ -160,8 +161,8 @@ export class PlayerMotion {
   readonly parkour = new Parkour();
   /** The gun in a run, off the aim and with the steps. */
   readonly run = new RunCarry();
-  private readonly runFrame: RunFrame = { sprinting: false, hands: false, aiming: false, busy: 0, running: false, speed: 0, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
-  private readonly runTrunk = { share: 0, chest: 0, sway: 0, faces: 0, shoulders: 0 };
+  private readonly runFrame: RunFrame = { sprinting: false, hands: false, leftBusy: false, aiming: false, busy: 0, running: false, speed: 0, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
+  private readonly runTrunk = { share: 0, chest: 0, sway: 0, faces: 0, shoulders: 0, arm: 0, armSwing: 1, armOut: 0 };
   /** He aims or fires, and his left hand has a magazine or another gun to see to (GameplayRuntime says so). */
   gunBusy = 0;
   handBusy = false;
@@ -396,9 +397,13 @@ export class PlayerMotion {
   /** What the run does to the gun, and the part of it that is the trunk's; null when there is none. */
   private stepRun(motion: HumanMotion, dt: number): HumanMotionInput["run"] {
     const { run, runFrame, runTrunk, frame, keys } = this;
-    const { cue, handShare } = this.parkour;
+    const { cue, hand, handShare } = this.parkour;
     runFrame.sprinting = keys.sprint > 0 && !this.empty;
-    runFrame.hands = this.empty || this.handBusy || handShare > 0 || cue.tuck + cue.climb + cue.wallFoot + cue.gunUp + cue.thrown > 0.02;
+    // In one hand the gun goes back into its carry while the left is still on its way from an edge.
+    const oneHand = getRunWay()?.oneHand ?? false;
+    const onEdge = handShare > 0 && !(oneHand && hand.phase === "back");
+    runFrame.leftBusy = onEdge;
+    runFrame.hands = this.empty || this.handBusy || onEdge || cue.tuck + cue.climb + cue.wallFoot + cue.gunUp + cue.thrown > 0.02;
     runFrame.aiming = keys.aim > 0;
     runFrame.busy = this.gunBusy;
     runFrame.running = motion.mode === "move" && frame.grounded && keys.crouch === 0;
@@ -412,10 +417,14 @@ export class PlayerMotion {
     // Before his own eyes the shoulders do less, or the gun is out of the left hand's reach in every other step.
     const seen = 1 - 0.5 * this.ownViewShare;
     runTrunk.share = run.share;
-    runTrunk.chest = numbers.chest * seen;
-    runTrunk.sway = numbers.sway * seen;
-    runTrunk.faces = numbers.faces;
-    runTrunk.shoulders = numbers.shoulders * seen;
+    runTrunk.chest = run.trunk("chest") * seen;
+    runTrunk.sway = run.trunk("sway") * seen;
+    runTrunk.faces = run.trunk("faces");
+    runTrunk.shoulders = run.trunk("shoulders") * seen;
+    runTrunk.arm = numbers.oneHand ? this.easing.sprint : 0;
+    runTrunk.armSwing = numbers.armSwing;
+    // His own eyes have the gun further to the side, and see the hand only near the middle.
+    runTrunk.armOut = numbers.armOut * seen;
     return runTrunk;
   }
 
@@ -531,6 +540,11 @@ export class PlayerMotion {
   /** How far the body is out to the right with a long gun, 0 to 1; 0 with a pistol, and while the clips have the body. */
   get longGunOut(): number {
     return Math.max(0, this.easing.lean) * this.eyeShare.value * (1 - Math.max(this.pistolShare.value, this.emptyShare.value));
+  }
+
+  /** Where the left arm is while it runs beside a gun in the right hand. */
+  get freeLeft(): ArmPose | null {
+    return this.posing && this.run.leftFree > 0 ? this.player?.motion.pose.arms[0] ?? null : null;
   }
 
   /** 0-1: how fast the empty hands swing, for their fingers and the look of the run. */

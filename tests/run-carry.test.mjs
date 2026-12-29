@@ -11,9 +11,9 @@ const { createSway, settle } = await loadModule("/src/game/anim/sway.ts");
 const FIELDS = ["right", "up", "ahead", "yaw", "pitch", "roll"];
 /** Two steps of a sprint (seconds). */
 const CYCLE = 0.52;
-const JOG = { sprinting: false, hands: false, aiming: false, busy: 0, running: true, speed: 5.6, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
+const JOG = { sprinting: false, hands: false, leftBusy: false, aiming: false, busy: 0, running: true, speed: 5.6, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
 const SPRINT = { ...JOG, sprinting: true, speed: 8.6 };
-const placeOf = (carry, pistol = false, own = true) => ({ ...carry.placeOf(pistol, own, {}) });
+const placeOf = (carry, kind = "long", own = true) => ({ ...carry.placeOf(kind, own, {}) });
 const angleOf = ({ yaw, pitch }) => Math.hypot(yaw, pitch);
 const wrap = (turns) => turns - Math.floor(turns);
 
@@ -24,7 +24,7 @@ function run(seconds, at, { hz = 60, carry = new RunCarry(), from = 0, each } = 
     const frame = at(from + i * dt);
     carry.step(frame, dt);
     carry.follow(frame.running ? wrap((from + i * dt) / CYCLE) : null, CYCLE, dt);
-    if (frame.shoots) carry.shoot(false, true);
+    if (frame.shoots) carry.shoot("long", true);
     each?.(carry, from + i * dt, frame);
   }
   return carry;
@@ -95,10 +95,10 @@ describe("a gun in a run", () => {
   });
 
   test("the muzzle stays left of the middle, below the crosshair, and near", () => {
-    for (const pistol of [true, false]) {
+    for (const kind of ["pistol", "long"]) {
       for (const own of [true, false]) {
         run(3, (t) => ({ ...SPRINT, turnRate: 4 * Math.sin(3 * t) }), { each: (carry, t) => {
-          const one = placeOf(carry, pistol, own);
+          const one = placeOf(carry, kind, own);
           assert.ok(Math.hypot(one.right, one.up, one.ahead) < 0.22, "near its place");
           assert.ok(Math.abs(one.yaw) < 70 && Math.abs(one.pitch) < 40 && Math.abs(one.roll) < 35, JSON.stringify(one));
           if (t > 0.8) assert.ok(one.yaw > 8, `muzzle at ${one.yaw}`);
