@@ -23,6 +23,7 @@ import { type BodyGrips, getBodyGrips, type GunGrip, type HandGrip } from "../..
 import { recordArmIk } from "./ik-debug";
 import { ikCorrections } from "./ik-corrections";
 import type { RibRoom } from "./rib-room";
+import type { RunCarry } from "../../anim/run-carry";
 import { smoothDamp } from "./smooth";
 import { stanceHandAttach, type WeaponHandAttach } from "./weapon-visuals";
 
@@ -1276,6 +1277,13 @@ function comfortPole(chain: ArmChain, handQuat: THREE.Quaternion, hint: THREE.Ve
   return out;
 }
 
+/** Turns an elbow round the line from its shoulder to the wrist (radians, + to the body's left for one that hangs down). */
+function turnElbowOut(chain: ArmChain, wrist: THREE.Vector3, angle: number, pole: THREE.Vector3): void {
+  if (angle === 0) return;
+  _toWrist.subVectors(wrist, _shoulder.setFromMatrixPosition(chain.upper.matrixWorld)).normalize();
+  pole.applyAxisAngle(_toWrist, angle);
+}
+
 /**
  * Comfortable wrist range: per stance (stances.ts wristFlexLimit,
  * wristDeviationLimit). The ease is held with COMFORT_BAND of play, so a wrist
@@ -1383,7 +1391,7 @@ function solveComfortable(
  * Solves both arms onto the targets. `keepElbow` keeps the clip's elbows (the
  * third-person rifle clips already bend them right); otherwise the stance's
  * pole hints, in the chest's character frame, set them. With `ribs` (third
- * person) the elbows keep clear of the trunk.
+ * person) the elbows keep clear of the trunk; with `run` they work with the steps.
  */
 export function applyStanceArmIK(
   skeleton: StanceSkeleton,
@@ -1394,6 +1402,7 @@ export function applyStanceArmIK(
   keepElbow: number,
   minOut = -1,
   ribs: RibRoom | null = null,
+  run: RunCarry | null = null,
 ) {
   if (!getChestFrame(skeleton, _chestPos, _chestQuat)) _chestQuat.identity();
   const profile = STANCE_PROFILES[stance];
@@ -1402,6 +1411,7 @@ export function applyStanceArmIK(
     if (rightWeight > 1e-4) {
       _pole.fromArray(profile.elbowRight).applyQuaternion(_chestQuat);
       comfortPole(skeleton.right, targets.rightQuat, _pole, minOut, _pole);
+      if (run) turnElbowOut(skeleton.right, targets.rightWrist, -run.elbowOut("right"), _pole);
       if (ribs && skeleton.chest) ribs.apply(skeleton.right, targets.rightWrist, targets.rightQuat, skeleton.chest.matrixWorld, _chestQuat, _stanceDt, _pole);
       solveComfortable(
         skeleton.right,
@@ -1423,6 +1433,7 @@ export function applyStanceArmIK(
     if (targets.hasLeft && leftWeight > 1e-4) {
       _pole.fromArray(profile.elbowLeft).applyQuaternion(_chestQuat);
       comfortPole(skeleton.left, targets.leftQuat, _pole, minOut, _pole);
+      if (run) turnElbowOut(skeleton.left, targets.leftWrist, run.elbowOut("left"), _pole);
       if (ribs && skeleton.chest) ribs.apply(skeleton.left, targets.leftWrist, targets.leftQuat, skeleton.chest.matrixWorld, _chestQuat, _stanceDt, _pole);
       solveComfortable(
         skeleton.left,

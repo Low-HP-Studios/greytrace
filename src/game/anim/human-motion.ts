@@ -48,7 +48,12 @@ export type HumanMotionInput = {
   empty: number;
   /** Over cover, up a ledge, off a wall; its shares are eased by who fills it in. */
   parkour?: ParkourCue | null;
+  /** A run with a gun that is off the aim (run-carry.ts): the shoulders run with the legs. */
+  run?: RunTrunk | null;
 };
+
+/** `share` 0-1, eased; the rest in degrees, as in `RunWayNumbers`. */
+export type RunTrunk = { share: number; chest: number; sway: number; faces: number; shoulders: number };
 
 export type HumanMode = "stand" | "move" | "air" | "slide";
 
@@ -873,6 +878,7 @@ export class HumanMotion {
     heading.chestYaw = lerp(
       lerp(CHEST_YAW + facing * CHEST_FOLLOW, facing * EMPTY_CHEST_FOLLOW, empty), PISTOL_CHEST_YAW, input.pistol,
     );
+    if (input.run) heading.chestYaw = lerp(heading.chestYaw, input.run.faces * DEG + facing * EMPTY_CHEST_FOLLOW, input.run.share);
     const twist = heading.hipYaw - heading.chestYaw;
     const over = Math.sign(twist) * lack(Math.abs(twist) - MAX_TWIST, TWIST_EASE);
     const fromHips = lerp(TWIST_FROM_HIPS, 1, input.pistol);
@@ -893,6 +899,11 @@ export class HumanMotion {
     gait.chestFold *= lerp(1, EMPTY_WALK_FOLD, empty * walk * (1 - input.crouch));
     gait.chestYaw *= lerp(1, PISTOL_CHEST_ROCK, input.pistol);
     gait.chestYaw *= 1 - 0.5 * input.aim;
+    if (input.run) {
+      const { share, chest, sway } = input.run;
+      gait.chestYaw = lerp(gait.chestYaw, chest * DEG, share);
+      gait.chestSway = lerp(gait.chestSway, sway * DEG, share);
+    }
   }
 
   private readonly trunk = (phase: number, pose: HumanPose): void => this.trunkOf(this.gait, phase, pose);
@@ -952,5 +963,10 @@ export class HumanMotion {
     pose.gun.shoulderUp[0] -= (3 * step + 1.5 * side) * DEG * calm;
     pose.gun.shoulderUp[1] -= (3 * step - 1.5 * side) * DEG * calm;
     pose.headTurn.front += 1.2 * DEG * step * calm;
+    if (input.run) {
+      const reach = input.run.shoulders * DEG * input.run.share * Math.cos(TAU * (this.phase - 0.045)) * heading.way;
+      pose.gun.shoulderForward[0] -= reach;
+      pose.gun.shoulderForward[1] += reach;
+    }
   }
 }
