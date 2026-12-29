@@ -5,10 +5,12 @@ import * as THREE from "three";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { RUN, RUN_WAYS, RunCarry, SHOT_ANGLE, dropOf, getRunWay, readRunWay } = await loadModule("/src/game/anim/run-carry.ts");
-const { keepLeftArm, keepShoulder, letLeftArmRun, placeRunGun } = await loadModule("/src/game/scene/runtime/run-gun.ts");
+const { keepLeftHand, letLeftHandRun, placeRunGun } = await loadModule("/src/game/scene/runtime/run-gun.ts");
 const { createHumanPose } = await loadModule("/src/game/anim/human-pose.ts");
-const { swingArms } = await loadModule("/src/game/anim/free-arms.ts");
-const { createArmChain } = await loadModule("/src/game/scene/runtime/arm-ik.ts");
+const { poseFreeArm, swingArms } = await loadModule("/src/game/anim/free-arms.ts");
+const { smoothstep } = await loadModule("/src/game/anim/ease.ts");
+const { createArmChain, palmQuaternion, solveArmIK, wrapAngle } = await loadModule("/src/game/scene/runtime/arm-ik.ts");
+const { createGunHandTargets } = await loadModule("/src/game/scene/runtime/weapon-stance.ts");
 const { createSway, settle } = await loadModule("/src/game/anim/sway.ts");
 
 const FIELDS = ["right", "up", "ahead", "yaw", "pitch", "roll"];
@@ -375,41 +377,120 @@ describe("the left arm between the gun and its run", () => {
     const left = createArmChain(model, "Left", new Map(bones.map((bone) => [bone, bone.matrixWorld.clone()])));
     return { model, left, right: null, chest, chestRestInverse: new THREE.Quaternion() };
   }
-  /** The arm on the gun: before the chest, its forearm rolled. */
-  const holdGun = ({ model, left }) => {
-    left.upper.parent.quaternion.setFromEuler(new THREE.Euler(0, 0.2, 0.1));
-    left.upper.quaternion.setFromEuler(new THREE.Euler(-1.1, 0.5, 0.4));
-    left.fore.quaternion.setFromEuler(new THREE.Euler(-1.2, 1.4, 0));
-    left.hand.quaternion.setFromEuler(new THREE.Euler(0.3, 1.2, -0.4));
-    model.updateMatrixWorld(true);
+  const { PI } = Math;
+  /** A hand on a fore grip that far from the shoulder (chest: left, up, ahead); `up` 0-1: the gun stands up at a wall. */
+  const onGun = ({ left, chest }, targets, [x, y, z], up = 0) => {
+    chest.updateMatrixWorld(true);
+    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (-up * PI) / 2).premultiply(chest.quaternion);
+    const way = (a, b, c) => new THREE.Vector3(a, b, c).normalize().applyQuaternion(turn);
+    palmQuaternion(left, way(-0.6, 0.35, 0.7), way(-0.1, 1, 0.1), targets.leftQuat);
+    targets.leftWrist.set(x, y, z).applyQuaternion(chest.quaternion).add(left.upper.getWorldPosition(new THREE.Vector3()));
+    targets.hasLeft = true;
   };
-
-  test("off it, on in the steps and back: no joint ever goes the long way round, and it ends on the gun", () => {
-    const body = createBody();
-    const { left } = body;
+  /** One frame: the hand on its way by `share`, and the arm solved onto it. What moved since the last one, in metres and radians. */
+  const createArm = (body) => {
+    const { model, left } = body;
+    const elbow = new THREE.Vector3();
+    const spot = (bone) => bone.getWorldPosition(new THREE.Vector3());
+    let last = null;
+    return (targets, pose, share) => {
+      if (share > 0) letLeftHandRun(body, pose, share, targets, elbow);
+      else keepLeftHand();
+      const pole = new THREE.Vector3(0.45, -1, -0.2).normalize().applyQuaternion(body.chest.quaternion);
+      if (share > 0) pole.lerp(elbow, share);
+      const short = solveArmIK(left, targets.leftWrist, targets.leftQuat, pole, 1, 0);
+      model.updateMatrixWorld(true);
+      const now = { hand: spot(left.hand), elbow: spot(left.fore), fore: left.fore.getWorldQuaternion(new THREE.Quaternion()) };
+      const axis = now.hand.clone().sub(now.elbow).normalize();
+      const turned = last && now.fore.clone().multiply(last.fore.clone().invert());
+      const steps = last && {
+        hand: now.hand.distanceTo(last.hand),
+        elbow: now.elbow.distanceTo(last.elbow),
+        roll: Math.abs(wrapAngle(2 * Math.atan2(axis.dot(turned), turned.w))),
+      };
+      last = now;
+      return { ...now, short, steps };
+    };
+  };
+  const swung = (phase, firstPerson = 0) => {
     const pose = createHumanPose();
-    const last = {};
-    const joints = { upper: left.upper, fore: left.fore, hand: left.hand };
-    left.upper.parent.quaternion.identity();
-    keepLeftArm();
+    swingArms(pose, { phase: wrap(phase), way: 1, sideways: 0, walk: 0, dash: 1, crouch: 0, firstPerson });
+    return pose.arms[0];
+  };
+  const HELD = [-0.1, -0.12, 0.38];
+
+  test("off it, on in the steps and back: nothing jumps, and it ends on the gun", () => {
+    const body = createBody();
+    const targets = createGunHandTargets();
+    const arm = createArm(body);
+    keepLeftHand();
     for (let i = 0; i <= 90; i++) {
-      const share = Math.min(1, i / 18, (90 - i) / 18);
-      left.upper.parent.quaternion.identity();
-      keepShoulder(left);
-      holdGun(body);
-      const onGun = left.hand.getWorldPosition(new THREE.Vector3());
-      swingArms(pose, { phase: wrap(i / 31), way: 1, sideways: 0, walk: 0, dash: 1, crouch: 0, firstPerson: 0 });
-      if (share > 0) letLeftArmRun(body, pose.arms[0], share);
-      else keepLeftArm();
-      body.model.updateMatrixWorld(true);
-      const at = left.hand.getWorldPosition(new THREE.Vector3());
-      if (share === 0) assert.ok(at.distanceTo(onGun) < 1e-6);
-      for (const [name, joint] of Object.entries(joints)) {
-        if (last[name]) assert.ok(joint.quaternion.angleTo(last[name]) < 0.35, `${name} ${joint.quaternion.angleTo(last[name])} at ${i}`);
-        last[name] = joint.quaternion.clone();
+      const share = smoothstep(Math.min(1, i / 18, (90 - i) / 18));
+      onGun(body, targets, HELD);
+      const held = targets.leftWrist.clone();
+      const { hand, steps } = arm(targets, swung(i / 31), share);
+      if (share === 0) assert.ok(hand.distanceTo(held) < 1e-3);
+      if (steps) assert.ok(steps.hand < 0.12 && steps.elbow < 0.12 && steps.roll < 0.4, `${i}: ${JSON.stringify(steps)}`);
+    }
+  });
+
+  test("all in its run it is the free arm, bone by bone", () => {
+    const [one, other] = [createBody(), createBody()];
+    const arm = createArm(one);
+    for (const own of [0, 1]) {
+      for (let phase = 0; phase < 1; phase += 0.05) {
+        const pose = swung(phase, own);
+        const { hand, elbow } = arm(createGunHandTargets(), pose, 1);
+        poseFreeArm(other.left, pose, new THREE.Quaternion(), 1);
+        assert.ok(hand.distanceTo(other.left.hand.getWorldPosition(new THREE.Vector3())) < 1e-3);
+        assert.ok(elbow.distanceTo(other.left.fore.getWorldPosition(new THREE.Vector3())) < 0.02);
       }
-      if (last.at) assert.ok(at.distanceTo(last.at) < 0.12, `hand ${at.distanceTo(last.at)} at ${i}`);
-      last.at = at;
+    }
+  });
+
+  test("wherever the gun is, the way never leads through the shoulder, over it or behind him", () => {
+    const body = createBody();
+    const targets = createGunHandTargets();
+    const elbow = new THREE.Vector3();
+    const shoulder = body.left.upper.getWorldPosition(new THREE.Vector3());
+    for (const held of [HELD, [-0.25, 0.1, 0.35], [0, 0.25, 0.3], [-0.2, -0.3, 0.2], [-0.05, 0.3, 0.1]]) {
+      for (let phase = 0; phase < 1; phase += 0.05) {
+        for (let share = 0.05; share < 1; share += 0.05) {
+          keepLeftHand();
+          onGun(body, targets, held, held[1] > 0 ? 1 : 0);
+          const from = targets.leftWrist.clone().sub(shoulder);
+          letLeftHandRun(body, swung(phase), share, targets, elbow);
+          const at = targets.leftWrist.clone().sub(shoulder);
+          assert.ok(at.length() > 0.12, `${held} ${phase} ${share}: ${at.length()}`);
+          assert.ok(at.y < Math.max(0, from.y) + 0.12, `${held} ${phase} ${share}: ${at.y} up`);
+        }
+      }
+    }
+  });
+
+  test("off a block again: the trunk comes up and the gun down while the hand goes back, and neither arm nor forearm is thrown round", () => {
+    for (const hz of [60, 144, 200]) {
+      for (let start = 0; start < 1; start += 0.1) {
+        for (const most of [0.3, 0.6, 1]) {
+          const body = createBody();
+          const targets = createGunHandTargets();
+          const arm = createArm(body);
+          const lean = new THREE.Vector3(1, 0, 0);
+          keepLeftHand();
+          for (let i = 0; i <= hz; i++) {
+            const t = i / hz;
+            // He leaves the run for the block, is down over it with the gun level, so over his shoulders, and comes up behind it.
+            const over = smoothstep(t / 0.25) * (1 - smoothstep((t - 0.55) / 0.25));
+            const share = t < 0.15 ? smoothstep(t / 0.15) : t < 0.55 ? 1 + (most - 1) * smoothstep((t - 0.2) / 0.2) : most * (1 - smoothstep((t - 0.55) / 0.3));
+            body.chest.quaternion.setFromAxisAngle(lean, 1.2 * over);
+            onGun(body, targets, [HELD[0], HELD[1] + 0.5 * over, HELD[2] - 0.3 * over], over);
+            const { steps } = arm(targets, swung(start + t * 1.8), share);
+            const rate = 60 / hz;
+            const said = `${hz} fps, from ${start.toFixed(1)}, ${most}, ${t.toFixed(3)} s: ${JSON.stringify(steps)}`;
+            if (steps) assert.ok(steps.hand < 0.2 * rate && steps.elbow < 0.2 * rate && steps.roll < 0.6 * rate, said);
+          }
+        }
+      }
     }
   });
 });
