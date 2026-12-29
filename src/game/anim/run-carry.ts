@@ -90,7 +90,7 @@ const ONE_HAND: RunWayNumbers = {
   oneHand: true,
   long: {
     own: { place: place(0.045, 0.012, 0.01, -6, 38, 20), swing: place(0.014, 0.016, 0.01, 2.6, 3, 4) },
-    seen: { place: place(0.042, 0.02, -0.005, 19, 44, 0), swing: place(0.02, 0.024, 0.02, 4, 5, 5) },
+    seen: { place: place(0.052, -0.045, -0.02, 48, 31, 3), swing: place(0.02, 0.024, 0.02, 4, 5, 5) },
   },
   heavy: {
     own: { place: place(0.055, 0.075, -0.09, 0, -9, 11), swing: place(0.018, 0.022, 0.014, 3, 3.6, 5) },
