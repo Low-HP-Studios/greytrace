@@ -138,17 +138,40 @@
   gap: 0.5rem;
 }
 
-/* The handle of the panel. */
 .gt-le-panel h2 {
   flex: 1;
-  overflow: hidden;
   min-width: 0;
+}
+
+/* The handle of the panel: a drag moves it, a tap folds it. */
+.gt-le-head {
+  appearance: none;
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  width: 100%;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
   font-size: 1.35rem;
-  line-height: 2.75rem;
+  touch-action: none;
+}
+
+.gt-le-head > span {
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  cursor: grab;
-  touch-action: none;
+}
+
+.gt-le-head > svg {
+  flex: none;
+  width: 0.9rem;
+}
+
+.gt-le-head[aria-expanded='false'] > svg {
+  transform: scaleY(-1);
 }
 
 .gt-le-panel > p {
@@ -199,6 +222,9 @@
 .gt-le-chip.is-back svg {
   width: 1.3rem;
   vertical-align: middle;
+}
+
+.gt-le-panel header svg {
   fill: none;
   stroke: currentcolor;
   stroke-width: 2.4;
@@ -250,7 +276,7 @@
 }
 
 .gt-le-group .gt-le-chip {
-  padding: 0 0.5rem;
+  padding: 0 0.4rem;
 }
 
 .gt-le-name {

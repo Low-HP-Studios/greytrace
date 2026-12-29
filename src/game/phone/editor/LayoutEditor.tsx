@@ -1,7 +1,8 @@
 import { type CSSProperties, type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import type { GlassArea, Placed } from "../../../sim/input/touch/layout";
-import { boxOf, ButtonFace, Ground } from "../../hud/touch/ButtonFace";
+import { boxOf } from "../../hud/touch/box-of";
+import { ButtonFace, Ground } from "../../hud/touch/ButtonFace";
 import { GunPlate } from "../../hud/touch/GunPlate";
 import { useLoadoutHud } from "../../hud/loadout-hud-store";
 import { useFocusLayer } from "../../input/focus/use-focus-layer";
@@ -13,7 +14,7 @@ import { type EditView, getPlaceName, LayoutEdit, type LayoutParts, partsOf } fr
 import type { TouchPlace, TouchSettings } from "../../settings/touch/touch-settings";
 import type { WeaponLoadout } from "../../weapons/catalog";
 import { closeOnBack } from "../close-on-back";
-import { EditHand, type InHand } from "./edit-hand";
+import { EditHand, type InHand, SLIP } from "./edit-hand";
 import { EditorPanel } from "./EditorPanel";
 import { type Corner, isClear, keepOnGlass, placePanel } from "./panel-place";
 import "../../hud/touch/touch-hud.css";
@@ -101,6 +102,10 @@ export default function LayoutEditor({ touch, loadout, hasRange, onSave, onTry, 
   const panel = useRef<HTMLElement>(null);
   const panelAt = useRef<Corner | null>(null);
 
+  const [isFolded, setIsFolded] = useState(false);
+  /** The finger on the head has moved the panel: its click does not fold it. */
+  const hasMoved = useRef(false);
+
   // ── Saving ──────────────────────────────────────────────
   const saved = useRef(view.parts);
   const latest = useRef(onSave);
@@ -164,7 +169,14 @@ export default function LayoutEditor({ touch, loadout, hasRange, onSave, onTry, 
   }, [edit, putPanel]);
   useLayoutEffect(() => {
     keepPanelOff(view.placed.find(({ place }) => place === view.selected) ?? null);
-  }, [keepPanelOff, view]);
+  }, [isFolded, keepPanelOff, view]);
+  // What he has just picked wants its sliders.
+  const picked = `${view.page} ${view.selected ?? ""}`;
+  const [shownFor, setShownFor] = useState(picked);
+  if (shownFor !== picked) {
+    setShownFor(picked);
+    setIsFolded(false);
+  }
 
   const grabPanel = (event: PointerEvent<HTMLElement>) => {
     const { pointerId, clientX, clientY } = event;
@@ -172,13 +184,16 @@ export default function LayoutEditor({ touch, loadout, hasRange, onSave, onTry, 
     const from = panelAt.current;
     const box = panel.current;
     if (!from || !box) return;
-    event.preventDefault();
     head.setPointerCapture(pointerId);
     box.dataset.held = "";
+    hasMoved.current = false;
     const size = { width: box.offsetWidth, height: box.offsetHeight };
     const over = new AbortController();
     head.addEventListener("pointermove", (move) => {
-      if (move.pointerId === pointerId) putPanel(keepOnGlass({ x: from.x + move.clientX - clientX, y: from.y + move.clientY - clientY }, size, edit.glass));
+      if (move.pointerId !== pointerId) return;
+      const [wayX, wayY] = [move.clientX - clientX, move.clientY - clientY];
+      hasMoved.current ||= Math.hypot(wayX, wayY) > SLIP;
+      if (hasMoved.current) putPanel(keepOnGlass({ x: from.x + wayX, y: from.y + wayY }, size, edit.glass));
     }, { signal: over.signal });
     const end = () => {
       delete box.dataset.held;
@@ -255,7 +270,10 @@ export default function LayoutEditor({ touch, loadout, hasRange, onSave, onTry, 
         <i ref={lineY} className="gt-le-guide" hidden />
         {placed.map((button) => <Item key={button.place} button={button} view={view} loadout={loadout} />)}
       </div>
-      <EditorPanel edit={edit} view={view} box={panel} onGrab={grabPanel} onTry={tryIt} onDone={close} />
+      <EditorPanel
+        edit={edit} view={view} box={panel} isFolded={isFolded} onFold={() => { if (!hasMoved.current) setIsFolded((now) => !now); }}
+        onGrab={grabPanel} onTry={tryIt} onDone={close}
+      />
     </div>
   );
 }

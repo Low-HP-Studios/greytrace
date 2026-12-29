@@ -59,7 +59,7 @@ function OneButton({ edit, view, place }: { edit: LayoutEdit; view: EditView; pl
         {canTurnView(place)
           ? (
             <button type="button" className="gt-le-chip is-switch" aria-pressed={button.look} onClick={() => edit.setButton(place, { look: !button.look })}>
-              Turns the view
+              Turns view
             </button>
           )
           : null}
@@ -158,11 +158,13 @@ function Layouts({ edit, view: { parts, isFull } }: { edit: LayoutEdit; view: Ed
 
 const TITLES = { add: "Add a button", layouts: "Layouts" } as const;
 
-export function EditorPanel({ edit, view, box, onGrab, onTry, onDone }: {
+export function EditorPanel({ edit, view, box, isFolded, onFold, onGrab, onTry, onDone }: {
   edit: LayoutEdit;
   view: EditView;
   box: Ref<HTMLElement>;
-  /** A finger on the head moves the panel. */
+  /** Only its head is there: so one reaches the buttons under it. A tap on the head does it, a drag moves the panel. */
+  isFolded: boolean;
+  onFold: () => void;
   onGrab: (event: PointerEvent<HTMLElement>) => void;
   onTry: () => void;
   onDone: () => void;
@@ -184,15 +186,18 @@ export function EditorPanel({ edit, view, box, onGrab, onTry, onDone }: {
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6" /></svg>
           </button>
         )}
-        <h2 className="gt-display" onPointerDown={onGrab}>
-          {page !== "buttons" ? TITLES[page] : selected ? getPlaceName(selected) : getLayoutName(parts, parts.layout)}
+        <h2>
+          <button type="button" className="gt-le-head gt-display" aria-expanded={!isFolded} onPointerDown={onGrab} onClick={onFold}>
+            <span>{page !== "buttons" ? TITLES[page] : selected ? getPlaceName(selected) : getLayoutName(parts, parts.layout)}</span>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 7.5 6 6 6-6" /></svg>
+          </button>
         </h2>
         <button type="button" className="gt-le-chip" disabled={!view.canUndo} onClick={() => edit.undo()}>Undo</button>
         <button type="button" className="gt-le-chip" onClick={onTry}>Try it</button>
         <button type="button" className="gt-le-chip is-accent" onClick={onDone}>Done</button>
       </header>
-      {body}
-      {pair
+      {isFolded ? null : body}
+      {isFolded ? null : pair
         ? <p className="is-warning" role="status">{getPlaceName(pair[0])} and {getPlaceName(pair[1])} lie on each other. The nearer one gets your finger.</p>
         : isOverview ? <p>Drag a button to move it. Two fingers change its size.</p> : null}
     </section>

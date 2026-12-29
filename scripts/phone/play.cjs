@@ -772,10 +772,10 @@ const scenes = {
       });
       check("fire is as wide as high", box.isRound);
       const fired = async (dx, dy) => {
-        const { ammo } = await state();
+        const ammo = String((await state()).ammo);
         await glass.tapAt(box.x + dx * box.half, box.y + dy * box.half, 60);
         await wait(250);
-        return (await state()).ammo !== ammo;
+        return String((await state()).ammo) !== ammo;
       };
       check("at its rim it fires", await fired(-0.9, 0) && await fired(0, -0.9));
       check("in the corner of its box it does not", !await fired(-0.88, -0.88));
@@ -931,9 +931,28 @@ const scenes = {
       await wait(200);
       check("it says when two lie on each other", await page.evaluate(() => /lie on each other/.test(document.querySelector(".gt-le-panel").innerText)));
       await look("4-covered");
+      const high = () => page.evaluate(() => document.querySelector(".gt-le-panel").offsetHeight);
+      const before = await high();
+      await tapPage(".gt-le-head");
+      const folded = await high();
+      await shoot(game, "4-folded");
+      await tapPage(".gt-le-head");
+      check("a tap on its head folds the panel, and the next one opens it", folded < 66 && await high() === before, `${folded} and ${before} points`);
+      const [hx, hy] = await page.evaluate(() => { const { x, y } = document.querySelector(".gt-le-head").getBoundingClientRect(); return [x + 20, y + 20]; });
+      await glass.down(1, hx, hy);
+      await glass.slide(1, hx + 40, hy + 15, 150);
+      await glass.up(1);
+      await wait(200);
+      const moved = await page.evaluate(() => document.querySelector(".gt-le-head").getBoundingClientRect().x + 20) - hx;
+      check("a drag on it moves the panel and does not fold it", Math.abs(moved - 40) < 1 && await high() === before, `${moved.toFixed(0)} points`);
       await tapPage("Undo");
       check("undo brings it back", Math.hypot((await boxOf("jump")).x - jumpNow.x, (await boxOf("jump")).y - jumpNow.y) < 1);
 
+      const crouch = await boxOf("crouch");
+      await glass.tapAt(crouch.x, crouch.y);
+      await look("4-crouch");
+      await tapPage("Mixed");
+      await tapPage("Undo");
       await tapPage(".gt-le-chip.is-back");
       await tapPage("Add");
       await look("5-add");

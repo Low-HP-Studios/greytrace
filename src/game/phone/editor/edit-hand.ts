@@ -10,7 +10,7 @@ import { getSizeLimits, type TouchPlace } from "../../settings/touch/touch-setti
 export type InHand = Readonly<{ place: TouchPlace; x: number; y: number; scale: number; lineX: number | null; lineY: number | null }>;
 
 /** Points. A tap rolls a little; the first step on the owner's phone is up to 2.75 long. */
-const SLIP = 4;
+export const SLIP = 4;
 /** Nearer than this it lies down on the line of another button. Less than a millimetre, so it never seems to stick. */
 const SNAP = 4;
 /** What is smaller can still be taken with a finger. */
