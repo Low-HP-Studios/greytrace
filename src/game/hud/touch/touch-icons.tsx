@@ -103,6 +103,14 @@ const ICONS: Partial<Record<GlassPlace, ReactNode>> = {
   ),
   // Steps up.
   botLevel: <path className="full" d="M7 36h10v14H7zM23 24h10v26H23zM39 10h10v40H39z" />,
+  // An eye, and the two ways round.
+  lookAround: (
+    <>
+      <path strokeWidth="4.4" d="M4 26q24-27 48 0-24 27-48 0z" />
+      <circle className="full" cx="28" cy="26" r="7.4" />
+      <path strokeWidth="4.4" d="M16 45l-7 4 7 5M40 45l7 4-7 5" />
+    </>
+  ),
   inspect: (
     <>
       <path className="full" d="M8 22h34v8H25l-3 11h-8l2-11H8z" />

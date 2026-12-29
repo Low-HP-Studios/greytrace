@@ -2658,6 +2658,7 @@ export const GameplayRuntime = forwardRef<
         (camera as THREE.PerspectiveCamera).fov,
         viewHeight,
         clampedDelta,
+        controller.getLookAway(),
       );
     }
     // Dry fire: one click per trigger press on an empty magazine or mid-reload.
@@ -3080,6 +3081,8 @@ export const GameplayRuntime = forwardRef<
     );
 
     shotVisuals.update(nowMs, gunAimT);
+    // Everything above goes by the camera of the aim.
+    controller.turnView();
 
     const equipped = weapon.isEquipped();
     if (lastWeaponEquippedRef.current !== equipped) {

@@ -18,6 +18,9 @@
  *   first    the page before the first play, asked once: by Play and by the start of a challenge, and a phone that says no
  *   tilt     made-up readings of the phone's sensor: off, with the sight up, always, in both landscape ways, turned
  *            round in play, in the pause, and when they stop
+ *   look     the eye button, in first person and from outside: he runs on and shoots where he aims while the view goes
+ *            round, and comes back exactly; the sight, the other camera, reload, jump, slide, pause, rack, a lost
+ *            finger, turning the phone, the tilt and a challenge
  *   pages    every page and every tab of the settings, the rack and the pause: what is cut, too small, under the
  *            camera, and every word about a key or a mouse (phones only: a tablet has the pages of a PC)
  *   layouts  two, three and four fingers: no button lies on another one, nor the sheet under More or the sign for the sprint
@@ -28,7 +31,8 @@
  *   rack     the gun rack and the pause with fingers only: slide, hold, take, undo, sight, finish, settings, back
  *   sliders  a finger on a slider that slides the list, in the pause and in the settings: the number stays. A
  *            finger along the line and a tap set it
- *   back     Android's back, also twice at once: over the settings of the pause, and on the page before the first play
+ *   back     Android's back, also twice at once: over the settings of the pause, over those of the menu with the editor
+ *            on them, and on the page before the first play
  *   lost     only when named: the finished build with one of its files blocked at a time (--dist, over https). The page
  *            never goes blank, it says what to do, and what is there still works
  *   slow     only when named: the finished build on a slow line (10 megabits) and a processor 4 times slower: each tap in
@@ -720,12 +724,22 @@ const scenes = {
           .filter((one) => one.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
           .map((one) => ({ name: one.dataset.place ?? one.className, box: one.getBoundingClientRect() }));
         const wrong = [];
+        const isRound = (name) => name !== "longGun" && name !== "shortGun";
+        /** Points of glass between two pictures; below 0 they lie on each other. Buttons are circles, the plates are not. */
+        const apart = (one, other) => {
+          const [a, b] = [one.box, other.box];
+          const [x, y] = [Math.abs(a.x + a.width / 2 - b.x - b.width / 2), Math.abs(a.y + a.height / 2 - b.y - b.height / 2)];
+          if (isRound(one.name) && isRound(other.name)) return Math.hypot(x, y) - (a.width + b.width) / 2;
+          if (!isRound(one.name) && !isRound(other.name)) return Math.max(x - (a.width + b.width) / 2, y - (a.height + b.height) / 2);
+          const [circle, plate] = isRound(one.name) ? [a, b] : [b, a];
+          return Math.hypot(Math.max(0, x - plate.width / 2), Math.max(0, y - plate.height / 2)) - circle.width / 2;
+        };
         all.forEach(({ name, box: a }, at) => {
           if (a.left < left - 0.5 || a.top < top - 0.5 || a.right > innerWidth - right + 0.5 || a.bottom > innerHeight - bottom + 0.5) wrong.push(`${name} at the edge`);
           for (const { name: other, box: b } of all.slice(at + 1)) {
             // The ring goes where the thumb lands.
             if (name === "touch-stick" && document.querySelector(".touch-hud").hasAttribute("data-stick")) continue;
-            if (Math.max(a.left, b.left) < Math.min(a.right, b.right) - 0.5 && Math.max(a.top, b.top) < Math.min(a.bottom, b.bottom) - 0.5) wrong.push(`${name} on ${other}`);
+            if (apart({ name, box: a }, { name: other, box: b }) < -0.5) wrong.push(`${name} on ${other}`);
           }
         });
         return { names: all.map(({ name }) => name), wrong };
@@ -739,7 +753,7 @@ const scenes = {
       try {
         await tapPage(".gt-play");
         await game.playing();
-        await verdict("the buttons", ["stick", "fire", "aim", "pause", "longGun", "shortGun"].map((name) => (name === "stick" ? "touch-stick" : name)), "play");
+        await verdict("the buttons", ["stick", "fire", "aim", "lookAround", "pause", "longGun", "shortGun"].map((name) => (name === "stick" ? "touch-stick" : name)), "play");
         await tap("aim");
         await wait(500);
         await verdict("with the sight up", ["aim"], "aim");
@@ -869,7 +883,7 @@ const scenes = {
       await until(() => document.querySelector("[data-edit=fire]"));
       await wait(400);
       const drawn = await page.evaluate(() => [...document.querySelectorAll("[data-edit]")].map(({ dataset }) => dataset.edit));
-      check("every button of the layout is there, and the guns", ["stick", "fire", "aim", "jump", "more", "pause", "plates"].every((place) => drawn.includes(place)), `${drawn.length}`);
+      check("every button of the layout is there, and the guns", ["stick", "fire", "aim", "jump", "lookAround", "more", "pause", "plates"].every((place) => drawn.includes(place)), `${drawn.length}`);
       await look("1-all");
 
       // One finger moves it, in the same frame.
@@ -961,6 +975,16 @@ const scenes = {
       await tapPage("Undo");
       check("undo brings it back", Math.hypot((await boxOf("jump")).x - jumpNow.x, (await boxOf("jump")).y - jumpNow.y) < 1);
 
+      // The eye button, moved like any other.
+      const eye = await boxOf("lookAround");
+      await glass.down(1, eye.x, eye.y);
+      await glass.slide(1, eye.x - 60, eye.y + 8, 250);
+      await glass.up(1);
+      await wait(400);
+      const eyeNow = await boxOf("lookAround");
+      check("the eye button moves, too, and is saved", Math.hypot(eyeNow.x - eye.x + 60, eyeNow.y - eye.y - 8) < 9.5 && (await saved()).own.own1.lookAround.press === "hold", `${(eyeNow.x - eye.x).toFixed(0)}, ${(eyeNow.y - eye.y).toFixed(0)}`);
+      await look("4-eye");
+
       const crouch = await boxOf("crouch");
       await glass.tapAt(crouch.x, crouch.y);
       await look("4-crouch");
@@ -998,6 +1022,12 @@ const scenes = {
       await shoot(game, "8-try");
       await game.tap("jump");
       check("and it works", await until(() => !window.__moveDebug.state().grounded, null, 1500).then(() => true, () => false));
+      const [ex, ey] = await game.spot("lookAround");
+      await glass.down(1, ex, ey);
+      await glass.slide(1, ex - 60, ey, 200);
+      const { lookYaw } = await game.state();
+      await glass.up(1);
+      check("the eye looks round where he has put it", Math.hypot(ex - eyeNow.x, ey - eyeNow.y) < 1 && lookYaw > 0.5, `${((lookYaw * 180) / Math.PI).toFixed(0)} degrees`);
       await tapPage("Back to editing");
       await until(() => document.querySelector("[data-edit=fire]"));
       await wait(300);
@@ -1029,7 +1059,8 @@ const scenes = {
       await until(() => document.querySelector("[data-edit=fire]"));
       await wait(500);
       const again = await boxOf("jump");
-      check("it is there after loading again", Math.hypot(again.x - jumpNow.x, again.y - jumpNow.y) < 1);
+      const eyeAgain = await boxOf("lookAround");
+      check("it is there after loading again", Math.hypot(again.x - jumpNow.x, again.y - jumpNow.y) < 1 && Math.hypot(eyeAgain.x - eyeNow.x, eyeAgain.y - eyeNow.y) < 1);
       await shoot(game, "10-menu");
       await tapPage("Try it");
       await game.playing();
@@ -1234,7 +1265,33 @@ const scenes = {
       const closed = await seen();
       check("on the page before the first play: back to the menu", closed.site === site && !closed.first && !closed.play);
       await shoot(game, "menu");
-      check("nothing of ours is left in the history", await page.evaluate(() => !history.state?.greytraceStep));
+      const isClean = () => page.evaluate(() => !history.state?.greytraceStep);
+      check("nothing of ours is left in the history", await isClean());
+
+      // The settings of the menu, and the editor over them.
+      const openSettings = async () => {
+        await tapPage(".gt-settings-open, .gt-gear, [aria-label=Settings]").catch(() => tapPage("Settings"));
+        await wait(300);
+      };
+      const editor = () => page.evaluate(() => Boolean(document.querySelector(".gt-le")));
+      await openSettings();
+      await tapPage("Touch");
+      await wait(200);
+      await tapPage("Edit buttons");
+      await until(() => document.querySelector("[data-edit=fire]"));
+      await wait(200);
+      await swipe();
+      await wait(400);
+      const under = await seen();
+      check("over the settings of the menu a back closes the editor", !await editor() && under.settings && under.site === site);
+      await swipe();
+      await wait(500);
+      const menu = await seen();
+      check("the next one closes the settings, and the site is still there", !menu.settings && menu.site === site && !menu.play && await isClean());
+      await openSettings();
+      await tapPage("Close");
+      await wait(500);
+      check("closed by its button, nothing is left in the history either", !(await seen()).settings && await isClean());
       await tapPage(".gt-play");
       await until(() => document.querySelector(".gt-first"));
       await tapPage(".gt-first .gt-play");
@@ -1430,6 +1487,237 @@ const scenes = {
       await turnPhone({});
       await tapPage("Resume");
       await wait(400);
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async look(options, check, shoot) {
+    const game = await start({ ...options, sensor: true, touch: { ...options.touch, tilt: "always" } });
+    const { page, glass, press, tap, tapPage, spot, state, until, setGlass, width, height } = game;
+    const deg = 180 / Math.PI;
+    const turn = (value) => Math.atan2(Math.sin(value), Math.cos(value));
+    const same = (a, b) => a.yaw === b.yaw && a.pitch === b.pitch;
+    const say = ({ lookYaw, lookPitch }) => `${(lookYaw * deg).toFixed(0)} and ${(lookPitch * deg).toFixed(0)} degrees`;
+    const [ex, ey] = await (async () => { await tapPage(".gt-play"); await game.playing(); return spot("lookAround"); })();
+    /** The eye goes down and slides so many points; the finger stays there. */
+    const look = async (dx, dy = 0, ms = 250) => { await glass.down(3, ex, ey); await glass.slide(3, ex + dx, ey + dy, ms); await wait(80); };
+    const back = async () => { await glass.up(3); await wait(330); };
+    const place = async () => { await page.evaluate(() => window.__moveDebug.teleport(3, 0, 6)); await wait(250); };
+    // A made-up press: its button stands on the sheet under More, which takes the eye away.
+    const otherCamera = () => game.inModule("/input/hands.ts", ({ hands }) => {
+      hands.press("touch", "view", performance.now());
+      hands.release("touch", "view", performance.now());
+    });
+    const marks = () => page.evaluate(() => ({
+      crosshair: document.querySelector(".spread-readout").style.getPropertyValue("--ch-shown"),
+      hits: getComputedStyle(document.querySelector(".center-stack .hit-marker")).visibility,
+    }));
+    try {
+      for (const own of [true, false]) {
+        const from = own ? "first person" : "from outside";
+        const shot = own ? "own" : "outside";
+        if (!own) { await tap("more"); await tap("view"); await wait(700); }
+        await place();
+        // He jogs ahead, and the thumb slides far to the left: the view goes as far as it may.
+        const before = await state();
+        await glass.down(1, width * 0.2, height * 0.66);
+        await glass.slide(1, width * 0.2, height * 0.66 - 8 * PER_MM);
+        await wait(500);
+        const jog = await state();
+        await look(-190, 12, 400);
+        const there = await state();
+        await shoot(game, `${shot}-left`);
+        check(`${from}: the view goes round, the aim stays`, same(before, there) && (own ? Math.abs(there.lookYaw * deg - 100) < 0.5 : there.lookYaw * deg > 120), say(there));
+        check(`${from}: he runs on where he ran`, Math.abs(there.speed - jog.speed) < 0.1 && Math.abs(there.x - jog.x) < 0.02 && there.z < jog.z - 1, `${there.speed.toFixed(2)} m/s`);
+        const hidden = await marks();
+        check(`${from}: no crosshair and no hit marks in the middle`, hidden.crosshair === "0" && hidden.hits === "hidden", `${hidden.crosshair}, ${hidden.hits}`);
+        // A shot meanwhile.
+        await page.evaluate(() => { window.__behaviour.sample(); });
+        await press(2, "fire");
+        await wait(60);
+        await glass.up(2);
+        await wait(120);
+        const { off, count } = await page.evaluate((aim) => {
+          const shots = window.__behaviour.sample().events.filter(({ type }) => type === "shot").map(({ data }) => data.direction);
+          const ahead = [-Math.sin(aim.yaw) * Math.cos(aim.pitch), Math.sin(aim.pitch), -Math.cos(aim.yaw) * Math.cos(aim.pitch)];
+          return { count: shots.length, off: Math.max(...shots.map((way) => Math.acos(Math.min(1, way[0] * ahead[0] + way[1] * ahead[1] + way[2] * ahead[2])))) };
+        }, before);
+        check(`${from}: shots go where the gun points`, count > 0 && off * deg < 8, `${count} shots, at most ${(off * deg).toFixed(1)} degrees off`);
+        check(`${from}: a shot does not end the look`, Math.abs((await state()).lookYaw) > 1.5);
+        // The kick has gone back by then.
+        await wait(1500);
+        // The way back, frame by frame.
+        const held = await state();
+        const way = page.evaluate(async () => {
+          const rows = [];
+          for (const end = performance.now() + 900; performance.now() < end;) {
+            await new Promise((resolve) => { requestAnimationFrame(resolve); });
+            const { t, yaw, pitch, lookYaw, lookPitch } = window.__moveDebug.state();
+            rows.push({ t, yaw, pitch, lookYaw, lookPitch });
+          }
+          return rows;
+        });
+        await wait(150);
+        await glass.up(3);
+        const rows = await way;
+        const first = rows.findIndex((row, i) => i > 0 && row.lookYaw !== rows[0].lookYaw);
+        const last = rows.findIndex(({ lookYaw, lookPitch }) => lookYaw === 0 && lookPitch === 0);
+        const falls = rows.slice(first, last + 1).every((row, i, all) => i === 0 || (Math.abs(row.lookYaw) <= Math.abs(all[i - 1].lookYaw) + 1e-9 && row.lookYaw * all[0].lookYaw >= 0));
+        const took = rows[last]?.t - rows[first - 1]?.t;
+        check(`${from}: let go, it is back on the aim in about 0.2 s, never past it`, last > 0 && falls && took > 150 && took < 270, `${took?.toFixed(0)} ms`);
+        check(`${from}: and the aim is what it was`, rows.every((row) => Math.hypot(row.yaw - held.yaw, row.pitch - held.pitch) < 1e-9));
+        check(`${from}: the crosshair is there again`, (await marks()).crosshair === "1");
+        await glass.up(1);
+        await glass.tapAt(width * 0.2, height * 0.66);
+        await wait(300);
+
+        // To the right and down, up, and behind him.
+        await place();
+        await look(90, 40);
+        await shoot(game, `${shot}-right-down`);
+        await back();
+        await look(0, 165, 350);
+        const down = await state();
+        await shoot(game, `${shot}-down`);
+        check(`${from}: down as far as the body allows`, down.lookPitch * deg < -60, say(down));
+        await back();
+        await look(own ? -190 : -240, 0, 400);
+        await shoot(game, `${shot}-behind`);
+        await back();
+
+        // What he does goes on meanwhile.
+        await tap("fire", 60);
+        await wait(400);
+        await look(-90);
+        await tap("reload");
+        await wait(500);
+        await shoot(game, `${shot}-reload`);
+        const loads = await state();
+        check(`${from}: a reload goes on`, loads.reloading && loads.lookYaw > 1);
+        await back();
+        await reloaded(page);
+        await look(-90);
+        await press(2, "jump");
+        await wait(150);
+        await shoot(game, `${shot}-jump`);
+        const jumps = await state();
+        check(`${from}: a jump goes on`, jumps.y > 0.2 && jumps.lookYaw > 1, `${jumps.y.toFixed(2)} m`);
+        await glass.up(2);
+        await wait(900);
+        await back();
+        await place();
+        await glass.down(1, width * 0.2, height * 0.66);
+        await glass.slide(1, width * 0.2, height * 0.66 - 16.5 * PER_MM);
+        await wait(700);
+        await look(-90, 0, 120);
+        await tap("crouch");
+        await wait(120);
+        await shoot(game, `${shot}-slide`);
+        const slides = await state();
+        check(`${from}: a slide goes on`, slides.mode === "slide" && slides.lookYaw > 0.7, `${slides.mode}, ${say(slides)}`);
+        await back();
+        await glass.up(1);
+        await glass.tapAt(width * 0.2, height * 0.66);
+        await wait(900);
+        if ((await state()).crouched) await tap("crouch");
+        await reloaded(page);
+
+        // The sight ends it at once, and its finger does nothing more until it was lifted.
+        await place();
+        await look(-90);
+        await press(2, "aim");
+        await wait(350);
+        const aims = await state();
+        check(`${from}: the sight ends it`, aims.aiming && aims.lookYaw === 0 && !await page.evaluate(() => document.querySelector(".touch-hud").hasAttribute("data-around")));
+        const was = await state();
+        await glass.slide(3, ex - 40, ey, 100);
+        await wait(100);
+        check(`${from}: its finger turns nothing then`, same(was, await state()));
+        await glass.up(3);
+        await glass.up(2);
+        await wait(400);
+        if ((await state()).aiming) await tap("aim");
+        await wait(300);
+
+        // The tilt does not move the aim meanwhile, and does not bring it later.
+        const flat = await state();
+        await look(-90);
+        await page.evaluate(() => { window.__phone.left = 40; });
+        await wait(300);
+        await page.evaluate(() => { window.__phone.left = 0; });
+        await wait(120);
+        await back();
+        check(`${from}: the tilt rests while he looks round`, same(flat, await state()));
+        await page.evaluate(() => { window.__phone.left = 40; });
+        await wait(300);
+        await page.evaluate(() => { window.__phone.left = 0; });
+        await wait(100);
+        check(`${from}: and aims again afterwards`, Math.abs(turn((await state()).yaw - flat.yaw)) * deg > 10);
+
+        // All that covers or cuts it.
+        const gone = async (name, cover, leave) => {
+          await wait(200);
+          const at = await state();
+          await look(-90);
+          await cover();
+          await wait(250);
+          await leave();
+          await wait(700);
+          const now = await state();
+          check(`${from}, ${name}: the view is on the aim again`, now.playing && now.lookYaw === 0 && now.lookPitch === 0 && same(at, now), say(now));
+          await glass.slide(3, ex - 130, ey, 100).catch(() => undefined);
+          await wait(80);
+          check(`${from}, ${name}: the finger that still lies there does nothing`, same(at, await state()) && (await state()).lookYaw === 0);
+          await glass.up(3).catch(() => undefined);
+        };
+        await gone("pause", async () => {
+          const at = await state();
+          await tap("pause");
+          await wait(150);
+          await shoot(game, `${shot}-pause`);
+          const stands = await state();
+          await wait(200);
+          check(`${from}: in the pause the picture stands`, stands.lookYaw === (await state()).lookYaw && stands.lookYaw > at.lookYaw * 0.5, say(stands));
+        }, () => tapPage("Resume"));
+        await gone("rack", async () => { await tap("more"); await tap("guns"); await wait(300); }, () => tapPage(RACK_DONE));
+        await gone("upright", () => setGlass({ width: height, height: width }), async () => { await setGlass(); await wait(400); await tapPage("Resume"); });
+        await look(-90);
+        await glass.cancel();
+        await wait(350);
+        check(`${from}: a lost finger ends it`, (await state()).lookYaw === 0);
+        // The camera changes under the eye: back, and the next touch looks round in the other one.
+        await look(-90);
+        await otherCamera();
+        await wait(700);
+        const other = await state();
+        check(`${from}: the other camera ends it`, other.lookYaw === 0 && other.firstPerson !== own);
+        await glass.up(3);
+        await otherCamera();
+        await wait(700);
+      }
+
+      await tap("pause");
+      await wait(300);
+      await tapPage("Back to menu");
+      await until(() => document.querySelector(".gt-play"));
+      await wait(300);
+      await tapPage("Challenges");
+      await wait(300);
+      await tapPage(".gt-play");
+      await game.playing();
+      const at = await state();
+      await look(-90);
+      check("in the count of a challenge he may look round", (await state()).lookYaw > 1);
+      await until(() => document.querySelector(".run-bar"), null, 12_000);
+      await wait(300);
+      const goes = await state();
+      check("at Go he looks on, and the aim is the one he was placed with", goes.lookYaw > 1 && same(at, goes), say(goes));
+      await shoot(game, "challenge");
+      await back();
+      check("back on it", (await state()).lookYaw === 0 && same(at, await state()));
+      check("the mouse was never asked for", (await state()).mouseAsked === 0);
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();

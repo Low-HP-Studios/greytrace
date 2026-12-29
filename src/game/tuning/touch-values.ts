@@ -35,6 +35,8 @@ export const TOUCH_GROUPS: readonly TunedGroup[] = [
       touch("boostFrom", 1, { name: "Quick swipes: from", hint: "Only with the switch in the settings.", unit: "mm/s", step: 5, min: 10, max: 195 }),
       touch("boostFull", 1, { name: "Quick swipes: full", hint: "From this speed on they turn the most.", unit: "mm/s", step: 5, min: 200, max: 900 }),
       touch("boostMost", 1, { name: "Quick swipes: most", hint: "So many times as far.", unit: "x", step: 0.05, min: 1, max: 4 }),
+      touch("aroundTimes", 1, { name: "Eye button: sideways", hint: "So many times as far as the thumb turns the aim.", unit: "x", step: 0.05, min: 0.5, max: 5 }),
+      touch("aroundUpTimes", 1, { name: "Eye button: up and down", hint: "The same for up and down.", unit: "x", step: 0.05, min: 0.5, max: 5 }),
     ],
   },
   {

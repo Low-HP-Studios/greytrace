@@ -233,6 +233,44 @@ describe("changing a layout", () => {
     assert.ok(edit.view.covered.some((pair) => pair.includes("fire") && pair.includes("reload")));
   });
 
+  test("the eye button is moved, faded, taken off and put back like any other, and saved", () => {
+    for (const layout of ["two", "three", "four"]) {
+      const edit = start({ layout });
+      assert.equal(edits.canTurnView("lookAround"), false, "its finger turns the view as it is");
+      edit.put("lookAround", 500, 150, 10);
+      edit.setButton("lookAround", { opacity: 0.5 });
+      near(at(edit, "lookAround").x, 500, 0.4);
+      const read = readTouchSettings(JSON.parse(JSON.stringify({ ...DEFAULT_TOUCH_SETTINGS, ...edit.view.parts })));
+      assert.deepEqual(read.own.own1.lookAround, { ...READY_LAYOUTS[layout].lookAround, ...edit.layout.lookAround, size: 10, opacity: 0.5, press: "hold" });
+      const play = new TouchPlay(new Hands(), () => null);
+      const before = handSettings.touch;
+      handSettings.touch = read;
+      play.lay(PHONE, []);
+      handSettings.touch = before;
+      near(play.placed.find(({ place }) => place === "lookAround").x, 500, 0.4);
+      assert.ok(play.placed.find(({ place }) => place === "lookAround").round);
+      edit.remove("lookAround");
+      assert.equal(edit.layout.lookAround, undefined);
+      edit.add("lookAround");
+      const { size, ...spot } = READY_LAYOUTS[layout].lookAround;
+      assert.deepEqual({ ...edit.layout.lookAround, size }, { ...spot, size }, layout);
+    }
+  });
+
+  test("on a low glass a copy has the eye where it was seen, and it may lie on the zoom", () => {
+    const low = { left: 0, top: 0, right: 879, bottom: 242 };
+    for (const layout of ["two", "three", "four"]) {
+      const edit = start({ layout }, low);
+      const { x, y } = at(edit, "lookAround");
+      assert.notDeepEqual(edit.layout.lookAround, READY_LAYOUTS[layout].lookAround);
+      edit.setButton("fire", { opacity: 0.8 });
+      assert.deepEqual([at(edit, "lookAround").x, at(edit, "lookAround").y], [x, y]);
+      const zoom = at(edit, "zoom");
+      edit.put("lookAround", zoom.x, zoom.y);
+      assert.ok(!edit.view.covered.some((pair) => pair.includes("lookAround") && pair.includes("zoom")));
+    }
+  });
+
   test("names, deleting, and an empty place", () => {
     const edit = start();
     edit.pick("own2");

@@ -19,6 +19,7 @@ import { askTiltForPlay, TILT_TROUBLE } from "./input/touch/tilt-permission";
 import { whoAsks } from "./input/who-asks";
 import { REPORT_OPEN, TOUCH_PLAY } from "./internal";
 import { phoneFiles } from "./phone/files";
+import { closeOnBack } from "./phone/close-on-back";
 import { isPhone } from "./phone/phone-profile";
 import { setLayoutEditor, useLayoutEditor } from "./phone/editor/layout-editor-store";
 import { useLowGlass } from "./phone/low-glass";
@@ -318,6 +319,12 @@ export function GameRoot({
   const handleCloseSettingsModal = useCallback(() => {
     setMenuSettingsOpen(false);
   }, []);
+
+  // Android's back closes it (PhoneShell.tsx); on a PC nobody asks.
+  useEffect(
+    () => (menuSettingsOpen && phase === "menu" ? closeOnBack(handleCloseSettingsModal) : undefined),
+    [handleCloseSettingsModal, menuSettingsOpen, phase],
+  );
 
   const handleOpenSettingsModal = useCallback(() => {
     setMenuTab(OWN_TABS[hands.device]);

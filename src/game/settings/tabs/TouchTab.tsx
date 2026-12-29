@@ -6,7 +6,7 @@ import { MenuSection, RangeField, SwitchRow } from "../../SettingsPanels";
 import type { GameSettings } from "../../types";
 import { ChipField } from "../pad/ChipField";
 import {
-  DEFAULT_TOUCH_SETTINGS, getLayoutName, OWN_NAMES, READY_NAMES, type SightSpeeds, TOUCH_LIMITS, type TouchSettings,
+  BUTTON_HINT, DEFAULT_TOUCH_SETTINGS, getLayoutName, OWN_NAMES, READY_NAMES, type SightSpeeds, TOUCH_LIMITS, type TouchSettings,
 } from "../touch/touch-settings";
 import { TILTS, useTiltChoice } from "../touch/use-tilt-choice";
 
@@ -76,7 +76,7 @@ export function TouchTab({ settings: { touch, windowMode }, setSettings }: {
           : null}
       </MenuSection>
 
-      <MenuSection title="Buttons">
+      <MenuSection title="Buttons" blurb={BUTTON_HINT}>
         <ChipField
           label="Layout" hint="Three and four fingers have buttons at the top, too. Your own ones follow."
           value={touch.layout} options={layouts} onPick={(layout) => set({ layout })}

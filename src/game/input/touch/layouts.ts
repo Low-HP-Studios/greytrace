@@ -17,6 +17,18 @@ const TAPS: Rest = { press: "tap" };
 const MIXED: Rest = { press: "mixed" };
 const SIGHT: Rest = { look: true, press: "mixed" };
 
+/**
+ * The eye button. It is pressed and then slid, to both sides: so it stands far enough from the edge for a thumb to
+ * go right as well. On a glass lower than `LOW_BELOW` (millimetres; a browser with its bars) there is no room up there.
+ */
+const EYE_SIZE = 8.6;
+const LOW_BELOW = { two: 50, three: 50, four: 53 };
+const LOW_EYES: Record<ReadyLayout, TouchButton> = {
+  two: at("right", 22.25, "bottom", 37.9, 6.4),
+  three: at("right", 22.5, "bottom", 37.9, 6.2),
+  four: at("right", 30.5, "bottom", 21, 8.4),
+};
+
 const EVERYWHERE: TouchLayout = {
   stick: at("left", 15, "bottom", 17, 20),
   more: at("right", 37, "top", 4.6, 6.6, TAPS),
@@ -37,6 +49,7 @@ export const READY_LAYOUTS: Record<ReadyLayout, TouchLayout> = {
     fire: at("right", 14, "bottom", 22, 12.6, LOOKS),
     aim: at("right", 6, "bottom", 37, 9.6, SIGHT),
     zoom: at("right", 15.5, "bottom", 37, 6.6, TAPS),
+    lookAround: at("right", 20, "bottom", 45.2, EYE_SIZE),
     jump: at("right", 5, "bottom", 10, 9.9, LOOKS),
     crouch: at("right", 18, "bottom", 6, 8.9, MIXED),
     reload: at("right", 29, "bottom", 6, 7.3, TAPS),
@@ -47,6 +60,7 @@ export const READY_LAYOUTS: Record<ReadyLayout, TouchLayout> = {
     fire: at("right", 15, "bottom", 23, 10.3, LOOKS),
     aim: at("right", 6, "bottom", 35, 10.3, SIGHT),
     zoom: at("right", 16, "bottom", 35, 6.6, TAPS),
+    lookAround: at("right", 20, "bottom", 45.2, EYE_SIZE),
     jump: at("right", 5.3, "bottom", 10, 10.6, LOOKS),
     crouch: at("right", 18, "bottom", 7, 9.6, MIXED),
     reload: at("right", 30, "bottom", 6, 7.3, TAPS),
@@ -56,6 +70,7 @@ export const READY_LAYOUTS: Record<ReadyLayout, TouchLayout> = {
     ...TOP_LEFT,
     aim: at("right", 18, "top", 12, 10.9, SIGHT),
     zoom: at("right", 28, "top", 13.5, 6.6, TAPS),
+    lookAround: at("right", 19, "top", 22.1, 8.4),
     jump: at("right", 6, "top", 17, 10.9, LOOKS),
     crouch: at("right", 6, "bottom", 11, 9.9, MIXED),
     fire: at("right", 19, "bottom", 20, 9.6, LOOKS),
@@ -92,8 +107,11 @@ export function getMoreButtons(touch: Pick<TouchSettings, "layout" | "own">): To
 
 const isReady = (layout: TouchSettings["layout"]): layout is ReadyLayout => layout in READY_LAYOUTS;
 
-export function getTouchLayout({ layout, own }: Pick<TouchSettings, "layout" | "own">): TouchLayout {
-  return isReady(layout) ? READY_LAYOUTS[layout] : own[layout] ?? READY_LAYOUTS.two;
+/** `high`: the height of the glass in millimetres of the layout; on a low one the eye stands elsewhere. */
+export function getTouchLayout({ layout, own }: Pick<TouchSettings, "layout" | "own">, high = Number.POSITIVE_INFINITY): TouchLayout {
+  if (!isReady(layout)) return own[layout] ?? getTouchLayout({ layout: "two", own }, high);
+  const ready = READY_LAYOUTS[layout];
+  return high < LOW_BELOW[layout] ? { ...ready, lookAround: LOW_EYES[layout] } : ready;
 }
 
 /** How clearly a button is seen, 0 to 1. */

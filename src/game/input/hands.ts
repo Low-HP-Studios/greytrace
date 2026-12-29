@@ -29,6 +29,9 @@ export type HandFrame = {
   /** The tilt of a phone: radians a second from the hip. Aim assist never touches it. */
   tiltYaw: number;
   tiltPitch: number;
+  /** Looking round while the aim stays: radians since the last live frame. They count only while "lookAround" is held. */
+  aroundYaw: number;
+  aroundPitch: number;
 };
 
 /** What the player does, for helpers and pictures of the other devices: as it was in the last live frame. */
@@ -51,7 +54,7 @@ export type HandsSeen = {
 };
 
 /** What a held trigger or sight may do at the moment a run says Go: with the mouse a held aim goes on too. */
-export const GO_KEEPS: readonly HandAction[] = ["aim"];
+export const GO_KEEPS: readonly HandAction[] = ["aim", "lookAround"];
 
 type ActionListener = (action: HandAction, down: boolean, atMs: number) => void;
 
@@ -61,7 +64,7 @@ const ALL_ACTIONS = Object.keys(HAND_ACTIONS) as HandAction[];
 export class Hands {
   readonly frame: HandFrame = {
     moveX: 0, moveY: 0, push: 0, fresh: false,
-    turnYaw: 0, turnPitch: 0, dragYaw: 0, dragPitch: 0, tiltYaw: 0, tiltPitch: 0,
+    turnYaw: 0, turnPitch: 0, dragYaw: 0, dragPitch: 0, tiltYaw: 0, tiltPitch: 0, aroundYaw: 0, aroundPitch: 0,
   };
   readonly seen: HandsSeen = {
     raise: 0, zoom: 1, zoomSteps: 1, aims: false, onGround: true, sliding: false, slideReadyIn: 0, wall: false,
@@ -153,7 +156,13 @@ export class Hands {
     this.frame.tiltPitch = pitch;
   }
 
-  /** Something turns the view in this frame. */
+  /** Turns the view while "lookAround" is held, never the aim. Adds up until the next live frame. */
+  around(yaw: number, pitch: number) {
+    this.frame.aroundYaw += yaw;
+    this.frame.aroundPitch += pitch;
+  }
+
+  /** Something turns the aim in this frame. */
   get turns(): boolean {
     const { frame } = this;
     return frame.turnYaw !== 0 || frame.turnPitch !== 0 || frame.dragYaw !== 0 || frame.dragPitch !== 0 ||
@@ -172,6 +181,7 @@ export class Hands {
       frame.moveX = frame.moveY = frame.push = 0;
       frame.fresh = false;
       frame.turnYaw = frame.turnPitch = frame.dragYaw = frame.dragPitch = frame.tiltYaw = frame.tiltPitch = 0;
+      frame.aroundYaw = frame.aroundPitch = 0;
     }
     if (this.heldCount === 0) return;
     for (const action of ALL_ACTIONS) {
@@ -185,6 +195,7 @@ export class Hands {
   endFrame() {
     this.frame.fresh = false;
     this.frame.dragYaw = this.frame.dragPitch = 0;
+    this.frame.aroundYaw = this.frame.aroundPitch = 0;
   }
 
   /** At Go: from here on it is asked who turned the view. */

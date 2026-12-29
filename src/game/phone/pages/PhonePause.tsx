@@ -8,7 +8,7 @@ import { REPORT_OPEN } from "../../internal";
 import { openGunRack, resumeSession } from "../../session";
 import { ChipField } from "../../settings/pad/ChipField";
 import { SettingsModal } from "../../settings/SettingsModal";
-import { DEFAULT_TOUCH_SETTINGS, TOUCH_LIMITS, type TouchSettings } from "../../settings/touch/touch-settings";
+import { BUTTON_HINT, DEFAULT_TOUCH_SETTINGS, TOUCH_LIMITS, type TouchSettings } from "../../settings/touch/touch-settings";
 import { TILTS, useTiltChoice } from "../../settings/touch/use-tilt-choice";
 import { RangeField } from "../../SettingsPanels";
 import { closeOnBack } from "../close-on-back";
@@ -134,6 +134,7 @@ export function PhonePause(props: PhonePauseProps) {
                 label="Buttons visible" min={percent(TOUCH_LIMITS.opacity[0])} max={percent(TOUCH_LIMITS.opacity[1])} step={5} suffix="%"
                 value={percent(touch.opacity)} onChange={(value) => setTouch({ opacity: value / 100 })}
               />
+              <p className="gt-pp-pad">{BUTTON_HINT}</p>
             </>
           )}
         <RangeField

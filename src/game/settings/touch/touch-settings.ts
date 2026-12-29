@@ -80,6 +80,9 @@ export const TOUCH_LIMITS = {
 export const getSizeLimits = (place: TouchPlace): readonly [number, number] =>
   place === "stick" ? TOUCH_LIMITS.stickSize : place === "plates" ? TOUCH_LIMITS.platesSize : TOUCH_LIMITS.buttonSize;
 
+/** What the pictures on the buttons do not say. */
+export const BUTTON_HINT = "Hold the eye and slide to look around. Tap the gun in your hands to put it away.";
+
 /** Letters of a layout's name. */
 export const LONGEST_LAYOUT_NAME = 14;
 

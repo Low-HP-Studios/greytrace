@@ -27,8 +27,8 @@ export const getPlaceName = (place: TouchPlace): string =>
 
 /** The stick sprints, the plates take the guns, a finger has zoom and camera apart, and the help speaks of keys. */
 const NOT_ON_GLASS: readonly TouchPlace[] = ["sprint", "primary", "sidearm", "zoomOrView", "help"];
-/** A finger on these cannot turn the view: they lead away from play, or are no button. */
-const NEVER_TURN: readonly TouchPlace[] = ["stick", "plates", "more", "pause", "guns"];
+/** A finger on these cannot turn the aim: they lead away from play, are no button, or turn the view alone. */
+const NEVER_TURN: readonly TouchPlace[] = ["stick", "plates", "more", "pause", "guns", "lookAround"];
 
 /** Every place but those: a new one in the list of places is here by itself. */
 export const getMissing = (layout: TouchLayout): TouchPlace[] =>
@@ -82,7 +82,11 @@ export class LayoutEdit {
   }
 
   get layout(): TouchLayout {
-    return getTouchLayout(this.view.parts);
+    return this.layoutOf(this.view.parts);
+  }
+
+  private layoutOf(parts: Pick<LayoutParts, "layout" | "own" | "size">): TouchLayout {
+    return getTouchLayout(parts, (this.area.bottom - this.area.top) / (TOUCH.perMm * parts.size));
   }
 
   lay(area: GlassArea) {
@@ -135,7 +139,7 @@ export class LayoutEdit {
   }
 
   add(place: TouchPlace) {
-    const ready = READY_LAYOUTS.two[place];
+    const ready = this.layoutOf({ ...this.view.parts, layout: this.from })[place] ?? READY_LAYOUTS.two[place];
     const action = place in HAND_ACTIONS ? HAND_ACTIONS[place as keyof typeof HAND_ACTIONS] : null;
     const button: TouchButton = ready ??
       { fromX: "right", x: 0, fromY: "top", y: 0, size: 8, opacity: 1, look: false, press: action?.held ? "hold" : "tap" };
@@ -185,7 +189,7 @@ export class LayoutEdit {
     const { parts } = this.view;
     const { size, opacity } = DEFAULT_TOUCH_SETTINGS;
     const { layout, own } = parts;
-    this.change({ ...parts, size, opacity, own: isOwnLayout(layout) ? { ...own, [layout]: READY_LAYOUTS[this.from] } : own });
+    this.change({ ...parts, size, opacity, own: isOwnLayout(layout) ? { ...own, [layout]: this.layoutOf({ layout: this.from, own, size }) } : own });
     this.show({ selected: null });
   }
 
@@ -272,7 +276,7 @@ export class LayoutEdit {
 
   private placeAll(parts: LayoutParts): Placed<TouchPlace>[] {
     const { area, perMm } = this;
-    const buttons = (Object.entries(getTouchLayout(parts)) as [TouchPlace, TouchButton][]).filter(([place]) => place !== "plates");
+    const buttons = (Object.entries(this.layoutOf(parts)) as [TouchPlace, TouchButton][]).filter(([place]) => place !== "plates");
     return [
       placePlates(area, perMm, parts),
       ...buttons.map(([place, spot]) => placeSpot(place, spot, area, perMm, parts.mirror)),
@@ -280,10 +284,15 @@ export class LayoutEdit {
   }
 }
 
+/** The zoom is there only with the sight up, the eye only without it. */
+const areNeverBoth = (a: TouchPlace, b: TouchPlace) => (a === "zoom" && b === "lookAround") || (a === "lookAround" && b === "zoom");
+
 function findCovered(placed: readonly Placed<TouchPlace>[]) {
   const found: [TouchPlace, TouchPlace][] = [];
   placed.forEach((one, at) => {
-    for (const other of placed.slice(at + 1)) if (coveredShare(one, other) >= COVERED_FROM) found.push([one.place, other.place]);
+    for (const other of placed.slice(at + 1)) {
+      if (coveredShare(one, other) >= COVERED_FROM && !areNeverBoth(one.place, other.place)) found.push([one.place, other.place]);
+    }
   });
   return found;
 }
