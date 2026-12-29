@@ -8,7 +8,7 @@ import type { TouchButton, TouchLayout, TouchPlace } from "../../settings/touch/
 import { HAND_ACTIONS, type HandAction } from "../actions";
 import { handSettings } from "../hand-settings";
 import type { Hands } from "../hands";
-import { getTouchLayout, MORE_BUTTONS, MORE_PLACES } from "./layouts";
+import { getMoreButtons, getTouchLayout, MORE_PLACES } from "./layouts";
 import { TOUCH } from "./touch-numbers";
 
 /** Also on the glass: the plates of the two guns. */
@@ -59,7 +59,7 @@ export class TouchPlay {
     this.area = area;
     this.layout = getTouchLayout(touch);
     if (plates !== this.plates) this.plates.splice(0, this.plates.length, ...plates);
-    const buttons = Object.entries({ ...this.layout, ...MORE_BUTTONS }) as [TouchPlace, TouchButton][];
+    const buttons = Object.entries({ ...this.layout, ...getMoreButtons(touch) }) as [TouchPlace, TouchButton][];
     this.placed = [
       ...buttons.map(([place, spot]) => placeSpot<GlassPlace>(place, spot, area, this.perMm, touch.mirror)),
       ...this.plates,
@@ -181,7 +181,8 @@ export class TouchPlay {
 
   get zooms(): boolean {
     const { seen } = this.hands;
-    return seen.aims && seen.zoomSteps > 1;
+    // The sheet under "More" takes its place: on a low glass they would lie on each other.
+    return seen.aims && seen.zoomSteps > 1 && !this.moreOpen;
   }
 
   /** The end of everything the fingers do. Those still there do nothing until they were lifted. */

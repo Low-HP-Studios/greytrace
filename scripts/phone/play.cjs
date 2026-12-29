@@ -20,6 +20,7 @@
  *            round in play, in the pause, and when they stop
  *   pages    every page and every tab of the settings, the rack and the pause: what is cut, too small, under the
  *            camera, and every word about a key or a mouse (phones only: a tablet has the pages of a PC)
+ *   layouts  two, three and four fingers: no button lies on another one, nor the sheet under More or the sign for the sprint
  *   rack     the gun rack and the pause with fingers only: slide, hold, take, undo, sight, finish, settings, back
  *   sliders  a finger on a slider that slides the list, in the pause and in the settings: the number stays. A
  *            finger along the line and a tap set it
@@ -32,6 +33,7 @@
  *   --angle 270    held the other way round: the camera is on the right
  *   --touch A=B,...    his settings for touch, as layout=four,tilt=always (default: two thumbs, no tilt)
  *   --as KIND      android (default) or iphone: no capture of the mouse, no fullscreen, no turning, no vibration
+ *   --letters      without the files of the letters, as before they have come: the wide ones of the phone stand in
  *   --cpu N        the processor so many times slower (default 1)
  *   --scale N      pixels for a point (default 1; a phone has about 3)
  *   --base URL     dev server (or GAME_BASE; default http://localhost:1420)
@@ -66,6 +68,13 @@ const HIS_BROWSER = { width: 879, height: 257, insets: { left: 0, top: 0, right:
 const HIS_GLASS = { width: 933, height: 420, insets: { left: 54, top: 0, right: 0, bottom: 0 } };
 /** An iPhone on its side with the bar of Safari. */
 const LOW_IPHONE = { width: 844, height: 331, insets: { left: 59, top: 0, right: 59, bottom: 21 } };
+/** Small phones by their width: iPhone mini, a common Android, an old one, iPhone SE. */
+const SMALL_EDGES = {
+  812: { left: 50, top: 0, right: 50, bottom: 21 },
+  800: { left: 34, top: 0, right: 0, bottom: 0 },
+  740: { left: 0, top: 0, right: 0, bottom: 0 },
+  667: { left: 0, top: 0, right: 0, bottom: 0 },
+};
 /** Out of the gun rack: a phone's own, and the large one of a tablet. */
 const RACK_DONE = ".gt-pr-head .gt-btn--accent, .gt-rack-done";
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -89,10 +98,10 @@ function madeSensor() {
   }, 1000 / 60);
 }
 
-async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {}, touch = {}, sensor = false, early = null }) {
+async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {}, touch = {}, sensor = false, early = null, letters = false }) {
   const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd(), __dirname] }));
   const isTablet = height > 600;
-  const usual = isTablet ? { top: 24, bottom: 20, left: 0, right: 0 } : as === "iphone" ? { top: 0, bottom: 21, left: 59, right: 59 } : { top: 0, bottom: 0, left: 54, right: 0 };
+  const usual = isTablet ? { top: 24, bottom: 20, left: 0, right: 0 } : SMALL_EDGES[width] ? SMALL_EDGES[width] : as === "iphone" ? { top: 0, bottom: 21, left: 59, right: 59 } : { top: 0, bottom: 0, left: 54, right: 0 };
   const edges = insets ?? usual;
   const viewport = { width, height, deviceScaleFactor: scale, isMobile: true, hasTouch: true, isLandscape: true };
   const browser = await puppeteer.launch({
@@ -111,6 +120,10 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
     if (sensor) await page.evaluateOnNewDocument(madeSensor);
     if (early) await page.evaluateOnNewDocument(early);
     if (cpu > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpu });
+    if (letters) {
+      await cdp.send("Network.enable");
+      await cdp.send("Network.setBlockedURLs", { urls: ["*.woff2*", "*.woff*"] });
+    }
     // Drawing as quickly as this computer can is no help here.
     await page.evaluateOnNewDocument((entries) => {
       if (sessionStorage.getItem("scene")) return;
@@ -214,7 +227,7 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
       return new Function("module", "value", `return (${source})(module, value)`)(await import(loaded), value);
     }, address, use.toString(), arg);
     return {
-      browser, page, cdp, errors, until, glass, spot, press, tap, tapPage, state, playing, inModule, setGlass, width, height,
+      browser, page, cdp, errors, until, glass, spot, press, tap, tapPage, state, playing, inModule, setGlass, width, height, edges: angle === 270 ? { ...edges, left: edges.right, right: edges.left } : edges,
       close: () => browser.close(),
     };
   } catch (error) {
@@ -679,6 +692,67 @@ const scenes = {
     }
   },
 
+  async layouts(options, check, shoot) {
+    for (const layout of ["two", "three", "four"]) {
+      const game = await start({ ...options, touch: { ...options.touch, layout } });
+      const { page, glass, tap, tapPage, spot, edges, width, height } = game;
+      /** What stands on the glass, and which two of it lie on each other. */
+      const look = () => page.evaluate(({ left, top, right, bottom }) => {
+        const all = [...document.querySelectorAll(".touch-button, .touch-plate, .touch-stick, .touch-runner")]
+          .filter((one) => one.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+          .map((one) => ({ name: one.dataset.place ?? one.className, box: one.getBoundingClientRect() }));
+        const wrong = [];
+        all.forEach(({ name, box: a }, at) => {
+          if (a.left < left - 0.5 || a.top < top - 0.5 || a.right > innerWidth - right + 0.5 || a.bottom > innerHeight - bottom + 0.5) wrong.push(`${name} at the edge`);
+          for (const { name: other, box: b } of all.slice(at + 1)) {
+            // The ring goes where the thumb lands.
+            if (name === "touch-stick" && document.querySelector(".touch-hud").hasAttribute("data-stick")) continue;
+            if (Math.max(a.left, b.left) < Math.min(a.right, b.right) - 0.5 && Math.max(a.top, b.top) < Math.min(a.bottom, b.bottom) - 0.5) wrong.push(`${name} on ${other}`);
+          }
+        });
+        return { names: all.map(({ name }) => name), wrong };
+      }, edges);
+      const verdict = async (what, needs, shot) => {
+        const { names, wrong } = await look();
+        await shoot(game, `${layout}-${shot}`);
+        const missing = needs.filter((name) => !names.includes(name));
+        check(`${layout}: ${what}`, wrong.length === 0 && missing.length === 0, [...wrong, ...missing.map((name) => `no ${name}`)].join(", "));
+      };
+      try {
+        await tapPage(".gt-play");
+        await game.playing();
+        await verdict("the buttons", ["stick", "fire", "aim", "pause", "longGun", "shortGun"].map((name) => (name === "stick" ? "touch-stick" : name)), "play");
+        await tap("aim");
+        await wait(500);
+        await verdict("with the sight up", ["aim"], "aim");
+        await tap("more");
+        await wait(100);
+        await verdict("the sheet under More", ["guns", "view", "inspect"], "more");
+        await tap("more");
+        await tap("aim");
+        await wait(300);
+        await page.evaluate(() => window.__moveDebug.teleport(3, 0, 4));
+        // From the middle of the ring at rest, and from places where a thumb lands higher and lower.
+        const [x, y] = await spot("stick");
+        for (const [name, dx, dy] of [["rest", 0, 0], ["high", 24, -34], ["low", 40, 20]]) {
+          await glass.down(1, x + dx, Math.min(height - 24, y + dy));
+          await glass.slide(1, x + dx, Math.max(8, y + dy - 16.5 * PER_MM), 150);
+          await wait(250);
+          await verdict(`the sign for the sprint, thumb ${name}`, ["touch-runner"], `sprint-${name}`);
+          await glass.up(1);
+          await wait(200);
+          await verdict(`and while it runs on, ${name}`, ["touch-runner"], `locked-${name}`);
+          await glass.tapAt(x, y);
+          await page.evaluate(() => window.__moveDebug.teleport(3, 0, 4));
+          await wait(200);
+        }
+        check(`${layout}: no errors`, game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+      } finally {
+        await game.close();
+      }
+    }
+  },
+
   async bar(options, check, shoot) {
     // An iPhone has no whole glass: he plays under Safari's bar.
     const isIphone = options.as === "iphone";
@@ -1010,57 +1084,117 @@ const scenes = {
   },
 
   async pages(options, check, shoot) {
-    const game = await start(options);
+    const game = await start({ ...options, touch: { ...options.touch, asked: false } });
     const { page, tapPage } = game;
     const look = async (name) => {
       await shoot(game, name);
-      const wrong = await page.evaluate(({ left, top, right, bottom }) => {
-        const found = [];
+      const wrong = await page.evaluate(({ left, top, right, bottom }, letters) => {
+        const found = new Set();
         const say = (element) => `${(element.innerText || element.getAttribute("aria-label") || element.className || "").toString().trim().replace(/\s+/g, " ").slice(0, 28)}`;
-        /** Cut below or beside, but the page, the column or the row slides on. */
-        const slidesOn = (element) => {
-          for (let one = element.parentElement; one; one = one.parentElement) {
-            const { overflowX, overflowY } = getComputedStyle(one);
-            if (/auto|scroll/.test(overflowY) && one.scrollTop + one.clientHeight < one.scrollHeight - 2) return true;
-            if (/auto|scroll/.test(overflowX) && one.scrollLeft > 2) return true;
-          }
-          return false;
+        const slides = (element, axis) => {
+          const [overflow, room] = axis === "x"
+            ? [getComputedStyle(element).overflowX, element.scrollWidth - element.clientWidth]
+            : [getComputedStyle(element).overflowY, element.scrollHeight - element.clientHeight];
+          return /auto|scroll/.test(overflow) && room > 1;
         };
-        const isSeen = (element, box) => {
-          const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-          const hit = document.elementFromPoint(x, y);
+        const over = (element) => {
+          const all = [];
+          for (let one = element.parentElement; one; one = one.parentElement) all.push(one);
+          return all;
+        };
+        /** Beside or below the glass, but a page, a column or a row brings it there. */
+        const slidesOn = (element, axis) => over(element).some((one) => slides(one, axis));
+        /** What is left of it inside of all that cuts it. */
+        const seenPart = (element) => {
+          const { left: x0, top: y0, right: x1, bottom: y1 } = element.getBoundingClientRect();
+          const part = { left: Math.max(0, x0), top: Math.max(0, y0), right: Math.min(innerWidth, x1), bottom: Math.min(innerHeight, y1) };
+          for (const one of over(element)) {
+            const { overflowX, overflowY } = getComputedStyle(one);
+            const box = one.getBoundingClientRect();
+            if (overflowX !== "visible") [part.left, part.right] = [Math.max(part.left, box.left), Math.min(part.right, box.right)];
+            if (overflowY !== "visible") [part.top, part.bottom] = [Math.max(part.top, box.top), Math.min(part.bottom, box.bottom)];
+          }
+          return part;
+        };
+        const isSeen = (element) => {
+          const { left: x0, top: y0, right: x1, bottom: y1 } = seenPart(element);
+          if (x1 - x0 < 2 || y1 - y0 < 2) return false;
+          const hit = document.elementFromPoint((x0 + x1) / 2, (y0 + y1) / 2);
           return hit && (element === hit || element.contains(hit) || hit === element.closest(".finger-slider"));
         };
-        for (const element of document.querySelectorAll("button, [role=tab], [role=radio], input, select, a")) {
+        const places = [];
+        for (const element of document.querySelectorAll("button, [role=tab], [role=radio], input, select, textarea, a[href]")) {
           const box = element.getBoundingClientRect();
-          if (box.width === 0 || element.closest("[inert]") || !isSeen(element, box)) continue;
+          if (box.width === 0 || element.closest("[inert]") || !element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+          // Beside the glass without a way to it. What lies behind a window is not meant.
+          const isOut = (box.left < left - 0.5 || box.right > innerWidth - right + 0.5) && !slidesOn(element, "x") ||
+            (box.top < top - 0.5 || box.bottom > innerHeight - bottom + 0.5) && !slidesOn(element, "y");
+          const behind = document.querySelector(".gt-pp, .gt-settings, .gt-first, .gt-pr.is-open");
+          if (isOut && (!behind || behind.contains(element))) {
+            found.add(`off the glass ${Math.round(box.left)},${Math.round(box.top)} to ${Math.round(box.right)},${Math.round(box.bottom)}: ${say(element)}`);
+          }
+          if (!isSeen(element)) continue;
           // A switch is as large as its row.
           const area = element.matches("input") ? element.closest("label, .field, .gt-field, .menu-field")?.getBoundingClientRect() ?? box : box;
-          if (Math.max(box.height, area.height) < 43.5 || Math.max(box.width, area.width) < 43.5) found.push(`small ${Math.round(box.width)}x${Math.round(box.height)}: ${say(element)}`);
-          if (box.left < left - 0.5 && !slidesOn(element) || box.right > innerWidth - right + 0.5 && box.left > innerWidth / 2 && box.right > innerWidth + 1 || box.bottom > innerHeight - bottom + 0.5 && !slidesOn(element)) found.push(`at the edge ${Math.round(box.left)},${Math.round(box.top)} to ${Math.round(box.right)},${Math.round(box.bottom)}: ${say(element)}`);
+          if (Math.max(box.height, area.height) < 43.5 || Math.max(box.width, area.width) < 43.5) found.add(`small ${Math.round(box.width)}x${Math.round(box.height)}: ${say(element)}`);
+          if (!element.closest(".finger-slider")) places.push([element, seenPart(element), box]);
         }
+        places.forEach(([one, a, wholeA], at) => {
+          for (const [other, b, wholeB] of places.slice(at + 1)) {
+            if (one.contains(other) || other.contains(one)) continue;
+            const [x, y] = [Math.max(a.left, b.left) - Math.min(a.right, b.right), Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom)];
+            // Wider ones have tabs and rows of choices that touch.
+            if (Math.max(x, y) >= (innerWidth < 844 ? 7.5 : -1.5)) continue;
+            // One of a list that slides under another part of the page is no neighbour of it.
+            const [wx, wy] = [Math.max(wholeA.left, wholeB.left) - Math.min(wholeA.right, wholeB.right), Math.max(wholeA.top, wholeB.top) - Math.min(wholeA.bottom, wholeB.bottom)];
+            found.add(`${Math.max(x, y) < -0.5 || Math.max(wx, wy) < -0.5 ? "OVER" : `${Math.round(Math.max(x, y))} apart`}: ${say(one)} / ${say(other)}`);
+          }
+        });
+        const strip = document.querySelector(".gt-settings-tabs");
+        if (strip && !letters && slides(strip, "x")) found.add("the sections of the settings do not all stand on the glass");
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-        const cut = new Set();
         while (walker.nextNode()) {
           const element = walker.currentNode.parentElement;
           if (!walker.currentNode.data.trim() || !element.getClientRects().length || element.closest("[inert], textarea, script, style, .sr-only")) continue;
           const style = getComputedStyle(element);
-          if (style.visibility === "hidden") continue;
-          if (style.textOverflow === "ellipsis" && element.scrollWidth > element.clientWidth + 1) cut.add(`cut: ${say(element)}`);
+          if (style.visibility === "hidden" || !isSeen(element)) continue;
+          if (style.textOverflow === "ellipsis" && element.scrollWidth > element.clientWidth + 1) found.add(`cut: ${say(element)}`);
+          if (style.webkitLineClamp !== "none" && element.scrollHeight > element.clientHeight + 1) found.add(`cut: ${say(element)}`);
+          if (letters) continue;
+          const range = document.createRange();
+          range.selectNodeContents(walker.currentNode);
+          const words = range.getBoundingClientRect();
+          // A word that runs out of its button or its page.
+          const holder = element.closest("button, a, [role=dialog], .gt-menu") ?? element;
+          const box = holder.getBoundingClientRect();
+          if ((words.right > Math.min(box.right, innerWidth) + 1 || words.left < Math.max(box.left, 0) - 1) && !slidesOn(element, "x")) found.add(`runs out: ${say(element)}`);
           // Nobody has a key or a mouse here. "Press" is a button of a controller on its own page.
-          const word = isSeen(element, element.getBoundingClientRect()) && /\b(esc|enter|click|mouse|keyboard|keys?|wheel|scroll to|laptops?|task manager|gpus)\b/i.exec(walker.currentNode.data);
-          if (word) cut.add(`says "${word[0]}": ${say(element)}`);
-          if (parseFloat(style.fontSize) < 11.9 && isSeen(element, element.getBoundingClientRect())) cut.add(`${style.fontSize}: ${say(element)}`);
+          const word = /\b(esc|enter|click|mouse|keyboard|keys?|wheel|scroll to|laptops?|task manager|gpus)\b/i.exec(walker.currentNode.data);
+          if (word) found.add(`says "${word[0]}": ${say(element)}`);
+          if (parseFloat(style.fontSize) < 11.9) found.add(`${style.fontSize}: ${say(element)}`);
         }
-        return [...found, ...cut];
-      }, options.insets ?? { left: 0, top: 0, right: 0, bottom: 0 });
-      check(name, wrong.length === 0, wrong.slice(0, 14).join(" | "));
+        return [...found];
+      }, game.edges, options.letters);
+      check(name, wrong.length === 0, wrong.slice(0, 20).join(" | "));
     };
     try {
       for (const name of ["Play", "Challenges", "Guns", "Character", "Career"]) {
         await tapPage(name);
         await wait(name === "Guns" || name === "Character" ? 3500 : 700);
         await look(name.toLowerCase());
+        if (name === "Play") {
+          // The text of every mode, in its two lines on a low glass.
+          for (const mode of await page.evaluate(() => [...document.querySelectorAll(".gt-mode-option-name")].map((one) => one.innerText)).then((all) => all.slice(1))) {
+            await tapPage(mode);
+            await wait(250);
+            await look(`play-${mode.toLowerCase().replace(/\W+/g, "-")}`);
+          }
+          await tapPage("Target range");
+        }
+        if (name !== "Guns") continue;
+        await tapPage("Numbers");
+        await wait(200);
+        await look("guns-numbers");
       }
       await tapPage(".gt-settings-btn");
       await wait(500);
@@ -1073,6 +1207,10 @@ const scenes = {
       await tapPage(".gt-settings-close");
       await tapPage("Play");
       await tapPage(".gt-play");
+      await game.until(() => document.querySelector(".gt-first"));
+      await wait(300);
+      await look("first");
+      await tapPage(".gt-first .gt-play");
       await game.playing();
       await game.tap("more");
       await game.tap("guns");
@@ -1561,8 +1699,10 @@ async function main() {
     return at < 0 ? fallback : args.splice(at, 2)[1];
   };
   const [width, height] = option("size", "844x390").split("x").map(Number);
+  const letters = args.includes("--letters");
+  if (letters) args.splice(args.indexOf("--letters"), 1);
   const options = {
-    width, height,
+    width, height, letters,
     insets: option("insets", null)?.split(",").map(Number).reduce((all, edge, at) => ({ ...all, [["left", "top", "right", "bottom"][at]]: edge }), {}) ?? null,
     angle: Number(option("angle", 90)),
     touch: Object.fromEntries((option("touch", null)?.split(",") ?? []).map((part) => part.split("="))),

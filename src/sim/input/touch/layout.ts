@@ -27,6 +27,53 @@ export function placeSpot<P>(place: P, spot: Spot, area: GlassArea, perMm: numbe
   };
 }
 
+/** Round the ring in degrees, 0 is up, on to the right: up as long as nothing is there, then the side away from the hand. */
+const WAYS = [0, 90, 45, 135, -45, -90, -135, 180];
+
+export type SignPlace = { way: number; x: number; y: number };
+
+/**
+ * Where a small sign stands beside the ring of the stick without lying on a button: `out` is the point of the glass
+ * written to. It stays on its side as long as that is free. False when no side is; it then stands in the ring's foot.
+ */
+export function placeSign<P>(
+  out: SignPlace,
+  ring: Readonly<{ x: number; y: number; half: number }>,
+  sign: Readonly<{ half: number; gap: number }>,
+  placed: readonly Placed<P>[],
+  isThere: (place: P) => boolean,
+  area: GlassArea,
+  mirror: boolean,
+): boolean {
+  const { half, gap } = sign;
+  const tries = (way: number, off: number) => {
+    const angle = ((mirror ? -way : way) * Math.PI) / 180;
+    const [right, up] = [Math.sin(angle), Math.cos(angle)];
+    const far = ring.half + off + half * (Math.abs(right) + Math.abs(up));
+    // Off the edge it moves in, as long as it does not come over the ring.
+    const x = clamp(ring.x + right * far, area.left + half, area.right - half);
+    const y = clamp(ring.y - up * far, area.top + half, area.bottom - half);
+    if (Math.max(Math.abs(x - ring.x), Math.abs(y - ring.y)) < ring.half + half && Math.hypot(x - ring.x, y - ring.y) < far - 1) return false;
+    for (const button of placed) {
+      if (!isThere(button.place)) continue;
+      if (Math.abs(x - button.x) < half + button.halfW + 1 && Math.abs(y - button.y) < half + button.halfH + 1) return false;
+    }
+    out.way = way;
+    out.x = x;
+    out.y = y;
+    return true;
+  };
+  if (tries(out.way, gap)) return true;
+  // Between buttons there may be room only further out.
+  for (let off = gap; off <= gap * 5; off += gap) {
+    for (const way of WAYS) if (tries(way, off)) return true;
+  }
+  out.way = 0;
+  out.x = ring.x;
+  out.y = ring.y + ring.half - half;
+  return false;
+}
+
 /**
  * The button under a finger, or null. A small one counts for `least` points
  * across; where two of these fields overlap, the one drawn nearer wins.

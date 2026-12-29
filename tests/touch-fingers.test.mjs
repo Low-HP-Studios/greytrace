@@ -4,9 +4,9 @@ import { test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 import { makeGlass, MM, PHONE } from "./made-glass.mjs";
 
-const { READY_LAYOUTS } = await loadModule("/src/game/input/touch/layouts.ts");
+const { getMoreButtons, READY_LAYOUTS } = await loadModule("/src/game/input/touch/layouts.ts");
 const { TOUCH } = await loadModule("/src/game/input/touch/touch-numbers.ts");
-const { placeSpot } = await loadModule("/src/sim/input/touch/layout.ts");
+const { placeSign, placeSpot } = await loadModule("/src/sim/input/touch/layout.ts");
 const { handSettings, setHandSettings } = await loadModule("/src/game/input/hand-settings.ts");
 const { GO_KEEPS } = await loadModule("/src/game/input/hands.ts");
 
@@ -201,12 +201,70 @@ test("fingers: the zoom is there only while a sight with more than one is up", (
   assert.deepEqual(made.heard, ["zoom down", "zoom up"]);
 });
 
+/** iPhone mini with and without the bar of Safari, two Androids, an iPhone SE: without the safe edges. */
+const SMALL_PHONES = {
+  "812x375": { left: 50, top: 0, right: 762, bottom: 354 },
+  "812x325": { left: 50, top: 0, right: 762, bottom: 304 },
+  "800x360": { left: 34, top: 0, right: 780, bottom: 360 },
+  "740x360": { left: 20, top: 0, right: 720, bottom: 360 },
+  "667x375": { left: 20, top: 0, right: 647, bottom: 375 },
+  "667x331": { left: 20, top: 0, right: 647, bottom: 331 },
+};
+const apartOf = (a, b) => Math.max(Math.abs(a.x - b.x) - a.halfW - b.halfW, Math.abs(a.y - b.y) - a.halfH - b.halfH);
+
+test("the sheet under More lies on no other button, on every phone", () => {
+  const glasses = { "844x331": { left: 47, top: 0, right: 797, bottom: 310 }, "933x420": { left: 54, top: 0, right: 913, bottom: 420 }, ...SMALL_PHONES };
+  for (const [name, layout] of Object.entries(READY_LAYOUTS)) {
+    for (const [size, area] of Object.entries(glasses)) {
+      for (const mirror of [false, true]) {
+        const place = (buttons) => Object.entries(buttons).map(([at, spot]) => placeSpot(at, spot, area, MM, mirror));
+        for (const sheet of place(getMoreButtons({ layout: name }))) {
+          // The zoom goes for as long as the sheet is there (TouchPlay.zooms).
+          for (const button of place(layout).filter(({ place: at }) => at !== "zoom")) {
+            assert.ok(apartOf(sheet, button) > 0, `${name} ${size} ${sheet.place} and ${button.place}: ${apartOf(sheet, button).toFixed(1)}`);
+          }
+        }
+      }
+    }
+  }
+});
+
+test("the sign for the sprint covers no button, wherever the stick stands", () => {
+  const glasses = { "844x331": { left: 47, top: 0, right: 797, bottom: 310 }, "933x420": { left: 54, top: 0, right: 913, bottom: 420 }, "1180x820": { left: 20, top: 24, right: 1160, bottom: 800 }, ...SMALL_PHONES };
+  const sign = { half: 13, gap: 13 };
+  for (const [name, layout] of Object.entries(READY_LAYOUTS)) {
+    for (const [size, area] of Object.entries(glasses)) {
+      for (const mirror of [false, true]) {
+        const placed = Object.entries(layout).map(([place, spot]) => placeSpot(place, spot, area, MM, mirror));
+        const rest = placed.find(({ place }) => place === "stick");
+        const out = { way: 0, x: 0, y: 0 };
+        const look = (x, y) => {
+          const isFree = placeSign(out, { x, y, half: rest.halfW }, sign, placed, (place) => place !== "stick", area, mirror);
+          const text = `${name} ${size}${mirror ? " mirrored" : ""} at ${x.toFixed(0)},${y.toFixed(0)}`;
+          assert.ok(isFree, text);
+          for (const button of placed) {
+            if (button.place !== "stick") assert.ok(apartOf({ ...out, halfW: 13, halfH: 13 }, button) > 0, `${text} on ${button.place}`);
+          }
+        };
+        look(rest.x, rest.y);
+        assert.equal(out.way, name === "two" ? 90 : 0, `${name} ${size}: up, or beside the ring where the peek buttons are over it`);
+        // Its middle is where the thumb lands: everywhere on its share of the glass that is no button.
+        const wide = (area.right - area.left) * 0.42;
+        for (let across = 1; across < wide; across += 9) {
+          for (let y = area.top + 1; y < area.bottom; y += 9) look(mirror ? area.right - across : area.left + across, y);
+        }
+      }
+    }
+  }
+});
+
 test("layouts: no two buttons touch, all are on the glass, on every phone, and nothing small is hard to hit", () => {
   const glasses = {
     "844x390": PHONE,
     "844x331": { left: 47, top: 0, right: 797, bottom: 310 },
     "932x430": { left: 59, top: 0, right: 873, bottom: 409 },
     "1180x820": { left: 20, top: 24, right: 1160, bottom: 800 },
+    ...SMALL_PHONES,
   };
   for (const [name, layout] of Object.entries(READY_LAYOUTS)) {
     for (const [size, area] of Object.entries(glasses)) {
