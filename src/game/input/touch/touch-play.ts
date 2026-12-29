@@ -44,6 +44,7 @@ export class TouchPlay {
   private area: GlassArea = { left: 0, top: 0, right: 0, bottom: 0 };
   private crouchUpAt: number | null = null;
   private sprinted = false;
+  private reloaded = false;
   private seenLetGo: number;
   private open = false;
   /** The finger on the gun in the hands; lifted soon and in the same place it puts the gun away. */
@@ -182,6 +183,10 @@ export class TouchPlay {
       hands.release("touch", "jump", atMs);
       hands.press("touch", "jump", atMs);
     }
+
+    // A tapped sight ends with the reload that takes it down; a finger still on the button keeps it, as a held mouse button does.
+    if (seen.reloads && !this.reloaded) this.unlatch("aim", atMs);
+    this.reloaded = seen.reloads;
 
     const crouch = this.pressOf("crouch");
     const isUsed = this.crouchUpAt !== null && nowMs >= this.crouchUpAt;

@@ -95,6 +95,7 @@ type UsePlayerControllerOptions = {
   getActiveSight: () => SightId;
   /** Reloading or switching: the aim drops until it is over. */
   getIsAimBlocked: () => boolean;
+  getIsReloading: () => boolean;
   /** Our own body motion ("Character motion: New"): the camera rides on its eye. */
   motion: PlayerMotion;
 };
@@ -362,6 +363,7 @@ export function usePlayerController({
   getActiveGun,
   getActiveSight,
   getIsAimBlocked,
+  getIsReloading,
   motion,
 }: UsePlayerControllerOptions): PlayerControllerApi {
   const camera = useThree((state) => state.camera);
@@ -473,6 +475,7 @@ export function usePlayerController({
   const activeGunGetterRef = useRef(getActiveGun);
   const activeSightGetterRef = useRef(getActiveSight);
   const aimBlockedGetterRef = useRef(getIsAimBlocked);
+  const reloadingGetterRef = useRef(getIsReloading);
   const sensitivityRef = useRef(sensitivity);
   const actionKeysRef = useRef(actionKeys);
   /** Whose button it was: a crouch keeps the rule of the device it was made with. */
@@ -649,7 +652,8 @@ export function usePlayerController({
 
   useEffect(() => {
     aimBlockedGetterRef.current = getIsAimBlocked;
-  }, [getIsAimBlocked]);
+    reloadingGetterRef.current = getIsReloading;
+  }, [getIsAimBlocked, getIsReloading]);
 
   useEffect(() => {
     sensitivityRef.current = sensitivity;
@@ -1568,6 +1572,7 @@ export function usePlayerController({
       const { seen } = hands;
       seen.raise = adsLerpRef.current;
       seen.aims = adsRef.current;
+      seen.reloads = reloadingGetterRef.current();
       seen.zoom = adsZoomRef.current;
       seen.zoomSteps = activeGun ? getSightView(activeGun, activeSight).adsZoom.length : 1;
       seen.onGround = view.grounded;

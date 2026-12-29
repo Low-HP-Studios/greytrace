@@ -221,6 +221,47 @@ test("plates: in a fight no finger puts the gun away, nor one that rests or slid
   assert.deepEqual(made.heard, []);
 });
 
+test("fingers: a reload ends a tapped sight, a held one and one tapped during the reload stay", () => {
+  const made = makeGlass();
+  const { seen } = made.hands;
+  const reload = (reloads) => {
+    seen.reloads = reloads;
+    made.pass(30);
+  };
+  const tap = () => {
+    made.press(1, "aim");
+    made.pass(60);
+    made.up(1);
+  };
+  tap();
+  made.pass(400);
+  assert.ok(made.hands.held("aim"));
+  reload(true);
+  assert.ok(!made.hands.held("aim"));
+  reload(false);
+  made.pass(400);
+  assert.ok(!made.hands.held("aim"));
+  // The next tap brings it up again.
+  tap();
+  assert.ok(made.hands.held("aim"));
+  reload(true);
+  // Asked for during the reload: it comes up after it.
+  tap();
+  made.pass(400);
+  reload(false);
+  assert.ok(made.hands.held("aim"));
+  tap();
+  assert.ok(!made.hands.held("aim"));
+  made.press(1, "aim");
+  made.pass(TOUCH.tapMs + 200);
+  reload(true);
+  made.pass(400);
+  reload(false);
+  assert.ok(made.hands.held("aim"));
+  made.up(1);
+  assert.ok(!made.hands.held("aim"));
+});
+
 test("buttons are circles for the finger as for the eye, small ones count for more, and the nearer wins", () => {
   const button = (place, x, y, half, round = true) => ({ place, x, y, halfW: half, halfH: half, round });
   const all = () => true;

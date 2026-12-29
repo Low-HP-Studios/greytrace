@@ -1188,6 +1188,8 @@ export const GameplayRuntime = forwardRef<
       weapon.getSwitchState(nowMs).active;
   }, [handleGetActiveGun]);
 
+  const handleGetIsReloading = useCallback(() => weaponRef.current.isReloading(gameNow()), []);
+
   const targetBlockers = useTargetBlockers(targetStore);
 
   const controller = usePlayerController({
@@ -1217,6 +1219,7 @@ export const GameplayRuntime = forwardRef<
     getActiveGun: handleGetActiveGun,
     getActiveSight: handleGetActiveSight,
     getIsAimBlocked: handleGetIsAimBlocked,
+    getIsReloading: handleGetIsReloading,
     motion: playerMotion,
   });
 
