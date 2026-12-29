@@ -411,16 +411,32 @@ const scenes = {
       const turned = await state();
       await glass.up(2);
       check("the finger that fires turns the view", before.view.yaw - turned.view.yaw > 0.03, `${(((before.view.yaw - turned.view.yaw) * 180) / Math.PI).toFixed(1)} degrees`);
+      // The magazine may have run out meanwhile, and a reload ends a tapped sight.
+      await reloaded(page);
+      if (!(await state()).aiming) {
+        await tap("aim");
+        await wait(500);
+      }
+      const isUp = (await state()).aiming;
       await tap("aim");
       await wait(400);
-      check("a second tap lowers it", !(await state()).aiming);
-      await reloaded(page);
+      check("a second tap lowers it", isUp && !(await state()).aiming);
       await press(2, "aim");
       await wait(500);
       const holds = (await state()).aiming;
       await glass.up(2);
       await wait(400);
       check("held it is up only so long", holds && !(await state()).aiming);
+      await tap("aim");
+      await wait(400);
+      await tap("fire");
+      await wait(400);
+      const wasUp = (await state()).aiming;
+      await tap("reload");
+      await wait(300);
+      await reloaded(page);
+      await wait(600);
+      check("after a reload a tapped sight stays down", wasUp && !(await state()).aiming);
 
       await tap("fire", 60);
       await wait(600);
