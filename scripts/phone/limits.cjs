@@ -21,6 +21,7 @@
  * the unpacked pictures and models in memory longer, and a hot phone is slower.
  */
 const { execFileSync } = require("node:child_process");
+const { createHash, X509Certificate } = require("node:crypto");
 const fs = require("node:fs");
 const http2 = require("node:http2");
 const os = require("node:os");
@@ -42,7 +43,7 @@ const TYPES = {
   ".wasm": "application/wasm", ".glb": "model/gltf-binary", ".wav": "audio/wav", ".flac": "audio/flac", ".ogg": "audio/ogg",
   ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2",
 };
-/** What Vercel sends compressed. */
+/** What the host sends compressed. */
 const PACKED = new Set([".js", ".css", ".json", ".html", ".svg", ".wasm"]);
 const MOST_RESTS = 40;
 
@@ -77,20 +78,26 @@ function serve(root, port) {
       body,
       head: {
         "content-type": TYPES[kind] ?? "application/octet-stream", "content-length": body.length,
+        etag: `"${createHash("sha256").update(plain).digest("hex").slice(0, 32)}"`,
         "cache-control": "public, max-age=0, must-revalidate", ...(packed ? { "content-encoding": "br" } : {}),
       },
     };
   };
-  const server = http2.createSecureServer({ ...makeKey(), allowHTTP1: true }, (request, response) => {
+  const made = makeKey();
+  const server = http2.createSecureServer({ ...made, allowHTTP1: true }, (request, response) => {
     const asked = decodeURIComponent(request.url.split("?")[0]);
     const name = asked === "/" ? "/index.html" : asked;
     if (!ready.has(name)) ready.set(name, load(name));
-    const found = ready.get(name);
-    response.writeHead(found ? 200 : 404, found?.head);
-    response.end(found?.body);
+    // Like the real site: a file it does not have is answered with the page itself.
+    const found = ready.get(name) ?? ready.get("/index.html") ?? load("/index.html");
+    const known = request.headers["if-none-match"] === found.head.etag;
+    response.writeHead(known ? 304 : 200, known ? { etag: found.head.etag, "cache-control": found.head["cache-control"] } : found.head);
+    response.end(known ? undefined : found.body);
   });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
+    // With this Chrome trusts the key. Merely told to ignore errors it keeps no file of the site.
+    server.trust = createHash("sha256").update(new X509Certificate(made.cert).publicKey.export({ type: "spki", format: "der" })).digest("base64");
     server.listen(port, "127.0.0.1", () => resolve(server));
   });
 }

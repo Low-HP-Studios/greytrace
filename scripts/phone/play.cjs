@@ -98,7 +98,7 @@ function madeSensor() {
   }, 1000 / 60);
 }
 
-async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {}, touch = {}, sensor = false, early = null, letters = false }) {
+async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {}, touch = {}, sensor = false, early = null, letters = false, line = null, blocked = [], waits = true, trust = null }) {
   const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd(), __dirname] }));
   const isTablet = height > 600;
   const usual = isTablet ? { top: 24, bottom: 20, left: 0, right: 0 } : SMALL_EDGES[width] ? SMALL_EDGES[width] : as === "iphone" ? { top: 0, bottom: 21, left: 59, right: 59 } : { top: 0, bottom: 0, left: 54, right: 0 };
@@ -106,7 +106,7 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
   const viewport = { width, height, deviceScaleFactor: scale, isMobile: true, hasTouch: true, isLandscape: true };
   const browser = await puppeteer.launch({
     executablePath: chrome, headless: true, defaultViewport: viewport,
-    args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio", "--ignore-certificate-errors", `--window-size=${width},${height}`],
+    args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio", trust ? `--ignore-certificate-errors-spki-list=${trust}` : "--ignore-certificate-errors", `--window-size=${width},${height}`],
   });
   try {
     const page = await browser.newPage();
@@ -120,9 +120,14 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
     if (sensor) await page.evaluateOnNewDocument(madeSensor);
     if (early) await page.evaluateOnNewDocument(early);
     if (cpu > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpu });
-    if (letters) {
-      await cdp.send("Network.enable");
-      await cdp.send("Network.setBlockedURLs", { urls: ["*.woff2*", "*.woff*"] });
+    const closed = [...blocked, ...(letters ? ["*.woff2*", "*.woff*"] : [])];
+    if (closed.length > 0 || line) await cdp.send("Network.enable");
+    if (closed.length > 0) await cdp.send("Network.setBlockedURLs", { urls: closed });
+    /** `line`: megabits a second down, and the way there and back in ms. */
+    if (line) {
+      await cdp.send("Network.emulateNetworkConditions", {
+        offline: false, latency: line.latency, downloadThroughput: line.mbit * 125_000, uploadThroughput: line.mbit * 25_000,
+      });
     }
     // Drawing as quickly as this computer can is no help here.
     await page.evaluateOnNewDocument((entries) => {
@@ -146,9 +151,10 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
       await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: isUpright ? { top: left, bottom: right, left: 0, right: 0 } : turned });
     };
     await setGlass();
-    await page.goto(`${base}/?${query}`, { waitUntil: "load" });
+    await page.goto(`${base}/?${query}`, { waitUntil: waits ? "load" : "domcontentloaded", timeout: 90_000 });
     const until = (condition, arg, timeout = 20_000) => page.waitForFunction(condition, { timeout, polling: 50 }, arg);
-    await until(() => document.querySelector(".gt-play, .gt-closed-line, .app-shell.phase-playing") && !document.querySelector(".loading-screen"), null, 90_000);
+    const atMenu = () => until(() => document.querySelector(".gt-play, .gt-closed-line, .app-shell.phase-playing") && !document.querySelector(".loading-screen"), null, 120_000);
+    if (waits) await atMenu();
 
     // ── Fingers ───────────────────────────────────────────
     const there = new Map();
@@ -227,7 +233,7 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
       return new Function("module", "value", `return (${source})(module, value)`)(await import(loaded), value);
     }, address, use.toString(), arg);
     return {
-      browser, page, cdp, errors, until, glass, spot, press, tap, tapPage, state, playing, inModule, setGlass, width, height, edges: angle === 270 ? { ...edges, left: edges.right, right: edges.left } : edges,
+      browser, page, cdp, errors, until, atMenu, glass, spot, press, tap, tapPage, state, playing, inModule, setGlass, width, height, edges: angle === 270 ? { ...edges, left: edges.right, right: edges.left } : edges,
       close: () => browser.close(),
     };
   } catch (error) {
