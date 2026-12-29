@@ -81,6 +81,11 @@ import { getGunLook, type GunLook } from "../weapons/collections";
 import { GunInspect, type InspectSituation } from "../weapons/inspect";
 import { DrawnGun } from "./runtime/drawn-gun";
 import { muzzleWithoutInspect } from "./runtime/inspect-shot";
+import { placeRunGun } from "./runtime/run-gun";
+import { RunWall } from "./runtime/run-wall";
+import type { BlockingVolume } from "../map-layout";
+import type { GunPlace } from "../anim/run-carry";
+import { isScope } from "../weapons/sight-choice";
 import { MAG } from "../weapons/reloads/plan";
 import {
   CANVAS_CAMERA,
@@ -344,6 +349,10 @@ const _stancePlacement: WeaponStancePlacement = {
   firstPersonSprint: 0,
   step: new THREE.Vector3(),
 };
+/** A scope stands so far over the line one looks along (metres). */
+const SCOPE_ABOVE_ITS_LINE = 0.025;
+const NO_VOLUMES: readonly BlockingVolume[] = [];
+const _runPlace: GunPlace = { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, roll: 0 };
 const _pistolPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _chestFramePos = new THREE.Vector3();
 const _chestFrameQuat = new THREE.Quaternion();
@@ -532,6 +541,9 @@ export const GameplayRuntime = forwardRef<
   const inspectRef = useRef(kept.get("weapon.inspect", () => new GunInspect()));
   /** The weapon group's place without the inspect, and the muzzle of a shot that ends one. */
   const inspectRestRef = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), muzzle: new THREE.Vector3() });
+  /** The same without the run, and for a shot out of one. */
+  const runRestRef = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), muzzle: new THREE.Vector3() });
+  const runWallRef = useRef(new RunWall());
   const strokeInputRef = useRef<StrokeInput>({ weaponId: "kestrel", elapsedMs: 0, ms: 1 });
   useEffect(() => {
     if (!IK_DEBUG_ENABLED) return;
@@ -2703,8 +2715,36 @@ export const GameplayRuntime = forwardRef<
     gunsRef.current.slotA?.lookMotion?.sling(fullness(postUpdateLoadout.slotA));
     gunsRef.current.slotB?.lookMotion?.sling(fullness(postUpdateLoadout.slotB));
 
-    // A shot ends an inspect and leaves from where the muzzle would be without it.
+    // In a run the gun is off the aim and goes with the steps; a shot brings its barrel back in this frame.
+    const { run } = playerMotion;
+    const carried = motionPosing && !run.off && displayedGun !== null && characterWeaponRef.current !== null && !restPoseOnly;
+    if (carried) {
+      const held = characterWeaponRef.current!;
+      const kind = pistolHeld ? "pistol" : displayedGun.stance === "heavy" ? "heavy" : "long";
+      if (shots.length > 0) run.shoot(kind, firstPerson);
+      runRestRef.current.position.copy(held.position);
+      runRestRef.current.quaternion.copy(held.quaternion);
+      const sight = displayedGun.eye.y + (isScope(displayedGun.sight) ? SCOPE_ABOVE_ITS_LINE : 0);
+      run.placeOf(kind, firstPerson, _runPlace, sight);
+      const share = 1 - controller.getAdsLerp();
+      placeRunGun(held, _runPlace, firstPerson ? 1 : characterModelScale, share);
+      if (firstPerson) runWallRef.current.reset();
+      else {
+        const { position, velocity } = playerMotion.frame;
+        const volumes = practiceMap.blockingVolumes ?? NO_VOLUMES;
+        const back = runWallRef.current.step(held, displayedGun.muzzle, _runPlace.yaw, position, velocity, volumes, clampedDelta);
+        if (back > 0) {
+          held.position.copy(runRestRef.current.position);
+          held.quaternion.copy(runRestRef.current.quaternion);
+          _runPlace.yaw -= back;
+          placeRunGun(held, _runPlace, characterModelScale, share);
+        }
+      }
+    } else runWallRef.current.reset();
+    // A shot ends an inspect and leaves from where the muzzle would be without it, and so does one out of a run.
     const inspectShot = shots.length > 0 && reloadFrame.active && reloadFrame.kind === "inspect" && !!characterMuzzleRef.current;
+    const cleanShot = inspectShot ? inspectRestRef.current
+      : carried && shots.length > 0 && characterMuzzleRef.current ? runRestRef.current : null;
     if (shots.length > 0) inspectRef.current.stop();
 
     // ── Arms onto the gun: right palm on the grip, left on socket_hand_l ──
@@ -2731,12 +2771,12 @@ export const GameplayRuntime = forwardRef<
       const drawn = !firstPerson && !motionPosing && switchState.active && playerChar !== null;
       const pulledIn = displayedGun.stance === "heavy";
       if (drawn && pulledIn) drawnGunRef.current.keep(displayedGun, ikWeaponGroup, playerChar.position);
-      if (inspectShot) {
+      if (cleanShot) {
         const longGun = isShoulderedStance(displayedGun.stance);
         const heavy = displayedGun.stance === "heavy";
         muzzleWithoutInspect(
           stanceSkeleton, displayedGun, ikWeaponGroup, weaponHandAttach, characterModelScale,
-          inspectRestRef.current,
+          cleanShot,
           firstPerson ? camera.quaternion : null,
           firstPerson
             ? { share: 1 - controller.getAdsLerp(), maxPull: playerMotion.enabled ? PEEK_MAX_PULL : Infinity, maxSwing: 0 }
@@ -2748,7 +2788,7 @@ export const GameplayRuntime = forwardRef<
             },
           characterMuzzleRef.current!,
           _gunHandTargets,
-          inspectRestRef.current.muzzle,
+          cleanShot.muzzle,
         );
       }
       ikWeaponGroup.updateMatrixWorld(true);
@@ -2914,6 +2954,7 @@ export const GameplayRuntime = forwardRef<
         keepClipElbows,
         madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance) ? SHOULDERED_ELBOW_OUT : undefined,
         firstPerson ? null : ribRoomRef.current,
+        carried ? run : null,
       );
       if (motionPosing) playerMotion.parkour.keepHands(stanceSkeleton, displayedGun, firstPerson ? playerMotion.eyeSpot : null);
       viewChange?.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta, switchState.active);
@@ -2995,7 +3036,7 @@ export const GameplayRuntime = forwardRef<
       let shotMuzzle: THREE.Vector3 | null = null;
       if (!debugShot && characterMuzzleRef.current && playerChar?.visible) {
         shotMuzzle = tempMuzzleRef.current;
-        if (inspectShot) shotMuzzle.copy(inspectRestRef.current.muzzle);
+        if (cleanShot) shotMuzzle.copy(cleanShot.muzzle);
         else characterMuzzleRef.current.getWorldPosition(shotMuzzle);
       }
       gunfire.fire(shot, debugShot || firstPerson ? shot.origin : playerMotion.eyeSpot, shotMuzzle, camera);
