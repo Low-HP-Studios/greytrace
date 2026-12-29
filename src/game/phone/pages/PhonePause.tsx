@@ -12,6 +12,7 @@ import { DEFAULT_TOUCH_SETTINGS, TOUCH_LIMITS, type TouchSettings } from "../../
 import { TILTS, useTiltChoice } from "../../settings/touch/use-tilt-choice";
 import { RangeField } from "../../SettingsPanels";
 import { closeOnBack } from "../close-on-back";
+import { PhoneFrameRate } from "../PhoneFrameRate";
 import "./phone-pages.css";
 
 /**
@@ -132,6 +133,7 @@ export function PhonePause(props: PhonePauseProps) {
               />
             </>
           )}
+        <PhoneFrameRate settings={saved.settings} setSettings={setSettings} />
         <RangeField
           label="Volume" min={0} max={100} step={5} suffix="%"
           value={percent(audioVolumes.master)} onChange={(value) => setAudioVolumes((prev) => ({ ...prev, master: value / 100 }))}

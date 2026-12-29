@@ -1,9 +1,9 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { isPhone } from "../../phone/phone-profile";
-import { PHONE_FPS } from "../../settings/graphics-presets";
-import { useDisplayHz } from "./display-rate";
-import { DynamicResolutionController } from "./dynamic-resolution";
+import { getDisplayHz, useDisplayHz } from "./display-rate";
+import { DYNAMIC_RESOLUTION_MIN_SCALE, DynamicResolutionController } from "./dynamic-resolution";
+import { LEAST_FAST_SCALE, type PhonePace, phonePace, START_FPS } from "./phone-pace";
 
 /** Lets a frame start this early (ms) so a cap equal to the refresh rate never skips frames. */
 const PACER_SLACK_MS = 2;
@@ -16,10 +16,13 @@ const PACER_SLACK_MS = 2;
 export function SceneFramePacer({
   enabled,
   fps,
+  pace = null,
   drawNowRef,
 }: {
   enabled: boolean;
   fps: number;
+  /** A phone in play: it says at which refreshes of the screen a picture is drawn, and `fps` counts for nothing. */
+  pace?: PhonePace | null;
   /** Holds the way to draw a frame out of turn (`PictureSizeRedraw`), while the pacer runs. */
   drawNowRef: RefObject<(() => void) | null>;
 }) {
@@ -29,8 +32,10 @@ export function SceneFramePacer({
   // It ends in the commit itself: a frame drawn after that would show the menu's settings, no sun shadow for one,
   // and three would build every shader of the range again for it.
   useLayoutEffect(() => {
-    if (!enabled || fps <= 0) return;
-    const intervalMs = 1000 / fps;
+    if (!enabled || (fps <= 0 && !pace)) return;
+    pace?.restart(getDisplayHz());
+    // `fps` can be 0 there: no limit.
+    const intervalMs = 1000 / (pace ? pace.fps : fps);
     let rafId = 0;
     let nextTime = 0;
     let lastAdvance = 0;
@@ -43,6 +48,14 @@ export function SceneFramePacer({
       advance(clock.elapsedTime + deltaS);
     };
     drawNowRef.current = () => draw(performance.now());
+    const paced = (time: number) => {
+      if (pace?.frame(time)) {
+        const from = performance.now();
+        draw(time);
+        pace.drawn(performance.now() - from);
+      }
+      rafId = window.requestAnimationFrame(paced);
+    };
     const loop = (time: number) => {
       if (nextTime === 0 || time - nextTime > intervalMs * 2) {
         // First frame, or we fell far behind: resync instead of bursting.
@@ -54,7 +67,7 @@ export function SceneFramePacer({
       }
       rafId = window.requestAnimationFrame(loop);
     };
-    rafId = window.requestAnimationFrame(loop);
+    rafId = window.requestAnimationFrame(pace ? paced : loop);
     return () => {
       window.cancelAnimationFrame(rafId);
       drawNowRef.current = null;
@@ -62,7 +75,7 @@ export function SceneFramePacer({
       // performance.now() time (ms). Re-base it so the next delta is a frame.
       clock.oldTime = performance.now();
     };
-  }, [advance, clock, drawNowRef, enabled, fps]);
+  }, [advance, clock, drawNowRef, enabled, fps, pace]);
 
   return null;
 }
@@ -129,17 +142,27 @@ export function DynamicResolution({
   }, [onScaleChange]);
 
   const displayHz = useDisplayHz();
-  // Never the screen of a phone, which changes its rate while a finger moves.
-  const [cap, hz] = isPhone ? [PHONE_FPS, PHONE_FPS] : [fpsCap, displayHz];
+  /** On a phone the target is the pace's, which goes with the screen's rate (phone-pace.ts). */
+  const paceTargetRef = useRef(0);
+  const reportedRef = useRef(1);
   useEffect(() => {
-    controllerRef.current?.setTarget(cap, hz);
-  }, [cap, hz, playing]);
+    if (isPhone) paceTargetRef.current = 0;
+    else controllerRef.current?.setTarget(fpsCap, displayHz);
+  }, [fpsCap, displayHz, playing]);
+  useEffect(() => {
+    if (!isPhone || !active) return;
+    phonePace.sharpness = controllerRef.current;
+    return () => {
+      phonePace.sharpness = null;
+    };
+  }, [active]);
 
   useEffect(() => {
     const controller = controllerRef.current;
     if (!controller || active) return;
     if (controller.scale !== 1) {
       controller.reset();
+      reportedRef.current = 1;
       onScaleChangeRef.current(1);
     } else {
       controller.reset();
@@ -149,6 +172,19 @@ export function DynamicResolution({
   useFrame((_, delta) => {
     const controller = controllerRef.current;
     if (!active || !controller || document.hidden) return;
+    if (isPhone) {
+      const target = phonePace.targetFps;
+      if (Math.abs(target - paceTargetRef.current) > target * 0.03) {
+        paceTargetRef.current = target;
+        controller.setTarget(target, target);
+        controller.leastScale = target > START_FPS ? LEAST_FAST_SCALE : DYNAMIC_RESOLUTION_MIN_SCALE;
+      }
+      if (!phonePace.isResting) controller.update(delta);
+      if (controller.scale === reportedRef.current) return;
+      reportedRef.current = controller.scale;
+      onScaleChangeRef.current(controller.scale);
+      return;
+    }
     if (controller.update(delta)) {
       onScaleChangeRef.current(controller.scale);
     }

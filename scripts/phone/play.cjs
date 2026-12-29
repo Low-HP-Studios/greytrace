@@ -24,6 +24,8 @@
  *   rack     the gun rack and the pause with fingers only: slide, hold, take, undo, sight, finish, settings, back
  *   sliders  a finger on a slider that slides the list, in the pause and in the settings: the number stays. A
  *            finger along the line and a tap set it
+ *   rate     how many pictures a second on made-up screens that change their rate: all equally long, the same speed of
+ *            the game, the setting in the pause and in the Graphics tab, and an old save
  *   built    only when named: the finished build (--dist, default dist of this repo) over https, as
  *            on the site: without ?touch, with it, and phone-check.html
  *
@@ -98,6 +100,33 @@ function madeSensor() {
   }, 1000 / 60);
 }
 
+/** A screen of our own: the callbacks of the browser come `window.__screen.hz` times a second, whatever the real one does. */
+function madeScreen() {
+  const screen = window.__screen = { hz: 60, log: null };
+  let waiting = new Map();
+  let id = 0;
+  let next = performance.now();
+  window.requestAnimationFrame = (run) => { id += 1; waiting.set(id, run); return id; };
+  window.cancelAnimationFrame = (gone) => { waiting.delete(gone); };
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => {
+    const now = performance.now();
+    if (now >= next) {
+      const at = next;
+      const long = 1000 / screen.hz;
+      const due = waiting;
+      waiting = new Map();
+      const drawn = window.__r3f?.().gl.info.render.frame;
+      for (const run of due.values()) run(at);
+      if (screen.log) screen.log.push({ at, drew: window.__r3f?.().gl.info.render.frame !== drawn });
+      // A callback that took too long costs whole refreshes.
+      do next += long; while (next < performance.now());
+    }
+    port2.postMessage(0);
+  };
+  port2.postMessage(0);
+}
+
 async function start({ base, chrome, width, height, as = "android", cpu = 1, scale = 1, insets = null, angle = 90, query = "touch&report&behaviour&movedebug", storage = {}, touch = {}, sensor = false, early = null, letters = false }) {
   const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd(), __dirname] }));
   const isTablet = height > 600;
@@ -130,7 +159,7 @@ async function start({ base, chrome, width, height, as = "android", cpu = 1, sca
       sessionStorage.setItem("scene", "1");
       for (const [key, text] of Object.entries(entries)) localStorage.setItem(key, text);
       // The page before the first play was answered long ago, but for the scene that looks at it.
-    }, { "greytrace.settings.v2": JSON.stringify({ settings: { fpsCap: 60, touch: { asked: true, ...touch } } }), ...storage });
+    }, { "greytrace.settings.v2": JSON.stringify({ phoneVersion: 2, settings: { fpsCap: 60, touch: { asked: true, ...touch } } }), ...storage });
     /** The glass as it is now; the camera of the phone and the bar at its lower edge are the safe edges. */
     const setGlass = async (next = {}) => {
       const now = { width, height, insets: edges, angle, ...next };
@@ -1603,6 +1632,130 @@ const scenes = {
   },
 
   /** A build has nothing to ask but the page itself. */
+  async rate(options, check, shoot) {
+    // As it was saved before there was a choice: 60, which nobody had picked.
+    const storage = { "greytrace.settings.v2": JSON.stringify({ phoneVersion: 1, settings: { graphicsPreset: "phone", fpsCap: 60, touch: { asked: true, ...options.touch } } }) };
+    const game = await start({ ...options, storage, early: madeScreen, query: "touch&behaviour&movedebug&perfprobe" });
+    const { page, glass, tap, tapPage, until, width, height } = game;
+    const setHz = (hz) => page.evaluate((value) => { window.__screen.hz = value; }, hz);
+    /** Pictures for so many ms: how many a second, and the share of them that stood as long as the one before. */
+    const watch = async (ms) => {
+      await page.evaluate(() => { window.__screen.log = []; });
+      await wait(ms);
+      return page.evaluate(() => {
+        const at = window.__screen.log.filter(({ drew }) => drew).map((one) => one.at);
+        window.__screen.log = null;
+        const long = at.slice(1).map((time, i) => time - at[i]);
+        const same = long.slice(1).filter((time, i) => Math.abs(time - long[i]) < 1).length;
+        const refresh = 1000 / window.__screen.hz;
+        const whole = long.every((time) => Math.abs(time / refresh - Math.round(time / refresh)) < 0.1);
+        return { fps: (1000 * long.length) / (at.at(-1) - at[0]), even: same / (long.length - 1), whole };
+      });
+    };
+    const isAbout = ({ fps, even }, wanted, share = 0.93) => Math.abs(fps - wanted) < wanted * 0.05 && even > share;
+    const tell = ({ fps, even }) => `${fps.toFixed(1)} a second, ${(even * 100).toFixed(1)}% as long as the one before`;
+    const picked = () => page.evaluate(() => [...document.querySelectorAll('.field-row[aria-label="Frame rate"] .chip-btn')]
+      .map((one) => `${one.innerText.trim()}${one.classList.contains("active") ? "*" : ""}`).join(" "));
+    const saved = () => page.evaluate(() => {
+      const { phoneVersion, settings } = JSON.parse(localStorage.getItem("greytrace.settings.v2"));
+      return `${phoneVersion} ${settings.fpsCap} ${settings.graphicsPreset}`;
+    });
+    try {
+      await tapPage("Drone range");
+      await wait(600);
+      await tapPage(".gt-play");
+      await game.playing();
+      const first = await watch(1500);
+      check("a screen of 60: 60 pictures", isAbout(first, 60), tell(first));
+
+      const [sx, sy] = [width * 0.2, height * 0.68];
+      /** Metres a second at a steady jog. */
+      const jog = async () => {
+        await page.evaluate(() => window.__moveDebug.teleport(-56, 0, 0));
+        await wait(300);
+        await glass.down(1, sx, sy);
+        await glass.slide(1, sx, sy - 9 * PER_MM);
+        await wait(500);
+        const at = () => page.evaluate(() => {
+          const { x, z } = window.__moveDebug.state();
+          return { x, z, ms: performance.now() };
+        });
+        const from = await at();
+        await wait(1200);
+        const to = await at();
+        const speed = Math.hypot(to.x - from.x, to.z - from.z) / ((to.ms - from.ms) / 1000);
+        await glass.up(1);
+        return speed;
+      };
+      const slowScreen = await jog();
+      await setHz(144);
+      await wait(7000);
+      const quick = await watch(3000);
+      // Which of the two it is hangs on this computer and what else it does.
+      check("a screen of 144: more than 60, in whole parts of its rate", quick.fps > 68 && quick.even > 0.85 && quick.whole, tell(quick));
+      const quickScreen = await jog();
+      check("the game is not faster for it", slowScreen > 5 && Math.abs(quickScreen / slowScreen - 1) < 0.04, `${slowScreen.toFixed(2)} and ${quickScreen.toFixed(2)} m/s`);
+      await setHz(60);
+      await wait(500);
+      const again = await watch(1500);
+      check("back at 60: 60", isAbout(again, 60), tell(again));
+
+      await tap("pause");
+      await wait(400);
+      const standing = await watch(1200);
+      check("behind the pause 30 at most", standing.fps < 33, tell(standing));
+      check("the old save has the screen's rate", (await picked()) === "60 90 120 Screen rate*", await picked());
+      await page.evaluate(() => document.querySelector('.field-row[aria-label="Frame rate"]').scrollIntoView({ block: "center" }));
+      await wait(200);
+      await shoot(game, "pause");
+      const hint = () => page.evaluate(() => document.querySelector('.field-row[aria-label="Frame rate"] .field-hint').textContent);
+      check("the pause says what the screen has shown", (await hint()).includes("144"), await hint());
+      const chip = async (label) => {
+        const [x, y] = await page.evaluate((text) => {
+          const one = [...document.querySelectorAll('.field-row[aria-label="Frame rate"] .chip-btn')].find((button) => button.innerText.trim() === text);
+          one.scrollIntoView({ block: "center" });
+          const box = one.getBoundingClientRect();
+          return [box.x + box.width / 2, box.y + box.height / 2];
+        }, label);
+        await wait(150);
+        await glass.tapAt(x, y);
+        await wait(250);
+      };
+      await chip("60");
+      check("60 is taken and saved", (await picked()) === "60* 90 120 Screen rate" && (await saved()) === "2 60 phone", `${await picked()}, ${await saved()}`);
+      check("and what it means on this screen", (await hint()).includes("72"), await hint());
+      await setHz(120);
+      await tapPage("Resume");
+      await game.playing();
+      await wait(5000);
+      const capped = await watch(2000);
+      check("60 on a screen of 120: every second refresh", isAbout(capped, 60), tell(capped));
+
+      await tap("pause");
+      await wait(400);
+      await tapPage("All settings");
+      await wait(300);
+      await tapPage("Graphics");
+      await wait(300);
+      check("the Graphics tab has the same", (await picked()) === "60* 90 120 Screen rate", await picked());
+      await chip("120");
+      await page.evaluate(() => document.querySelector('.field-row[aria-label="Frame rate"]').scrollIntoView({ block: "center" }));
+      await shoot(game, "graphics");
+      await tapPage("Medium");
+      await wait(2000);
+      check("another preset leaves the frame rate alone", (await saved()) === "2 120 medium", await saved());
+      await tapPage("Phone");
+      await wait(2000);
+      check("and back", (await saved()) === "2 120 phone", await saved());
+      await page.reload({ waitUntil: "load" });
+      await until(() => document.querySelector(".gt-play") && !document.querySelector(".loading-screen"), null, 90_000);
+      check("it is still there after loading", (await saved()) === "2 120 phone", await saved());
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
   async built(options, check, shoot) {
     const { serve } = require("./limits.cjs");
     const server = await serve(options.dist, 1582);
