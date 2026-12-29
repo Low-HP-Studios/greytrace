@@ -1,6 +1,4 @@
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -24,6 +22,9 @@ import { phoneFiles } from "./phone/files";
 import { isPhone } from "./phone/phone-profile";
 import { useLowGlass } from "./phone/low-glass";
 import { TouchSlot } from "./phone/TouchSlot";
+import { lazyPart } from "../parts/lazy-part";
+import { loadPart } from "../parts/load-part";
+import { useLostParts } from "../parts/use-lost-parts";
 import { preloadPracticeMapAssets } from "./boot-assets";
 import { getCharacterById } from "./characters";
 import { gunRequest } from "./gun-request";
@@ -148,11 +149,11 @@ function PracticeLoadingOverlay({ mapLabel }: { mapLabel: string }) {
 }
 
 const phonePages = () => import("./phone/pages");
-const PhoneRack = isPhone ? lazy(() => phonePages().then((pages) => ({ default: pages.PhoneRack }))) : null;
-const PhonePause = isPhone ? lazy(() => phonePages().then((pages) => ({ default: pages.PhonePause }))) : null;
-const PhonePlay = isPhone ? lazy(() => import("./phone/PhoneShell").then((shell) => ({ default: shell.PhonePlay }))) : null;
+const PhoneRack = isPhone ? lazyPart("pages", phonePages, (pages) => pages.PhoneRack) : null;
+const PhonePause = isPhone ? lazyPart("pages", phonePages, (pages) => pages.PhonePause) : null;
+const PhonePlay = isPhone ? lazyPart("phone", () => import("./phone/PhoneShell"), (shell) => shell.PhonePlay) : null;
 
-const Report = REPORT_OPEN ? lazy(() => import("./phone/Report")) : null;
+const Report = REPORT_OPEN ? lazyPart("report", () => import("./phone/Report"), (page) => page.default) : null;
 
 type FirstPlayPage = typeof import("./phone/FirstPlay").default;
 
@@ -274,6 +275,8 @@ export function GameRoot({
   const showPauseMenu = overlay === "pause";
   const showSettingsModal = menuSettingsOpen || showPauseMenu;
   const isLowGlass = useLowGlass();
+  // Without the file of a phone's pages those of a PC stand in: a pause must have a way out.
+  const hasPhonePages = !useLostParts().includes("pages") && isLowGlass;
   const resumeKey = escapeResumes ? "Esc" : "Enter";
 
   // Dev (the tuning menu).
@@ -413,7 +416,7 @@ export function GameRoot({
   const [FirstPlay, setFirstPlayPage] = useState<FirstPlayPage | null>(null);
   useEffect(() => {
     if (!TOUCH_PLAY || isAsked) return;
-    import("./phone/FirstPlay").then((page) => setFirstPlayPage(() => page.default)).catch(() => undefined);
+    loadPart("firstPlay", () => import("./phone/FirstPlay")).then((page) => setFirstPlayPage(() => page.default)).catch(() => undefined);
   }, [isAsked]);
   const askFirst = (what: "map" | "challenge", play: () => void) => {
     if (FirstPlay && !isAsked && whoAsks() === "touch") setFirstPlay(what);
@@ -422,6 +425,7 @@ export function GameRoot({
   const handleTouchChange = useCallback((part: Partial<TouchSettings>) => {
     setSettings((prev) => ({ ...prev, touch: { ...prev.touch, ...part } }));
   }, [setSettings]);
+  const handleFirstPlayBack = useCallback(() => setFirstPlay(null), []);
   const handleFirstPlay = () => {
     handleTouchChange({ asked: true });
     setFirstPlay(null);
@@ -557,7 +561,7 @@ export function GameRoot({
         : null}
 
       {FirstPlay && firstPlay !== null
-        ? <FirstPlay touch={settings.touch} onChange={handleTouchChange} onPlay={handleFirstPlay} />
+        ? <FirstPlay touch={settings.touch} onChange={handleTouchChange} onPlay={handleFirstPlay} onBack={handleFirstPlayBack} />
         : null}
       {phase === "playing" ? <div className="gt-enter-fade" aria-hidden="true" /> : null}
       {leavingMenu ? <div className="gt-leave-fade" role="status" aria-label="Starting" /> : null}
@@ -567,16 +571,14 @@ export function GameRoot({
       {hudAhead && phase === "menu" ? <HitFeedbackAhead crosshair={settings.crosshair} /> : null}
       {hudAhead || phase === "playing"
         ? (
-          PhoneRack && isLowGlass
+          PhoneRack && hasPhonePages
             ? (
-              <Suspense fallback={null}>
-                <PhoneRack
-                  open={overlay === "guns"}
-                  loadout={settings.loadout}
-                  onLoadoutChange={handleLoadoutChange}
-                  onClose={resumeSession}
-                />
-              </Suspense>
+              <PhoneRack
+                open={overlay === "guns"}
+                loadout={settings.loadout}
+                onLoadoutChange={handleLoadoutChange}
+                onClose={resumeSession}
+              />
             )
             : (
               <GunRack
@@ -602,19 +604,17 @@ export function GameRoot({
         pickingGuns={overlay === "guns"}
         isAimingDownSight={isAimingDownSight}
       >
-        {PhonePause && isLowGlass && showPauseMenu
+        {PhonePause && hasPhonePages && showPauseMenu
           ? (
-            <Suspense fallback={null}>
-              <PhonePause
-                state={settingsModal}
-                saved={saved}
-                mapLabel={selectedMap.label}
-                resuming={resuming}
-                onResume={resumeSession}
-                onReturnToLobby={handleQuitToMenu}
-                run={runUp ? { onRestart: handleRestartRun, onEnd: handleEndRun } : null}
-              />
-            </Suspense>
+            <PhonePause
+              state={settingsModal}
+              saved={saved}
+              mapLabel={selectedMap.label}
+              resuming={resuming}
+              onResume={resumeSession}
+              onReturnToLobby={handleQuitToMenu}
+              run={runUp ? { onRestart: handleRestartRun, onEnd: handleEndRun } : null}
+            />
           )
           : showSettingsModal
           ? (
@@ -633,14 +633,8 @@ export function GameRoot({
           )
           : null}
       </CombatHud>
-      {PhonePlay
-        ? (
-          <Suspense fallback={null}>
-            <PhonePlay windowMode={settings.windowMode} onMenu={handleQuitToMenu} />
-          </Suspense>
-        )
-        : null}
-      {Report ? <Suspense fallback={null}><Report paused={showPauseMenu} settings={settings} /></Suspense> : null}
+      {PhonePlay ? <PhonePlay windowMode={settings.windowMode} onMenu={handleQuitToMenu} /> : null}
+      {Report ? <Report paused={showPauseMenu} settings={settings} /> : null}
       {phase === "playing" ? <TouchSlot paused={isGameplayPaused} loadout={settings.loadout} /> : null}
       {phase === "playing" ? <RunHud keys={actionKeys} hidden={isGameplayPaused} onMenu={handleQuitToMenu} /> : null}
       {overlay === "needsMouse" ? <ContinueOverlay onContinue={resumeSession} onMenu={handleQuitToMenu} /> : null}

@@ -1,5 +1,5 @@
-import { type CSSProperties, useState, useSyncExternalStore } from "react";
-import { getLostParts, subscribeLostParts } from "./load-part";
+import { type CSSProperties, useState } from "react";
+import { useLostParts } from "./use-lost-parts";
 
 // Written here and not in a stylesheet: that may be the file which is missing.
 const BUTTON: CSSProperties = {
@@ -16,7 +16,7 @@ const CARD: CSSProperties = {
 
 /** Says that a part of the game did not come, and what to do. `playing`: he is in the middle of it, so only what he cannot play without is said. */
 export function PartNotice({ playing = false }: { playing?: boolean }) {
-  const lost = useSyncExternalStore(subscribeLostParts, getLostParts);
+  const lost = useLostParts();
   const [closed, setClosed] = useState<readonly string[]>([]);
   const isStuck = lost.includes("app") || (playing && lost.includes("buttons"));
   const isNew = lost.some((name) => !closed.includes(name));

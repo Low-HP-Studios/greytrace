@@ -3,20 +3,23 @@ import type { SessionState } from "../session";
 /**
  * Going back by accident: the swipe from the edge of the screen and Android's
  * back. Without this one of them ends the game and leaves the site. While he
- * plays, the page keeps two steps of its own in the browser's history: the
+ * plays, the page keeps a few steps of its own in the browser's history: the
  * first back pauses, the second leads to the menu. Steps are added only in a
- * tap: browsers skip those a page adds by itself.
+ * tap: browsers skip those a page adds by itself. There are more than two for
+ * a hand that swipes twice at once.
  */
 
-const STEPS = 2;
+export const STEPS = 4;
+/** A back this soon after the one before belongs to it: it never ends the run (ms). */
+export const SAME_BACK_MS = 700;
 const KEY = "greytraceStep";
 
 export type BackAnswer = "pause" | "resume" | "menu" | "none";
 
-/** What a back means right now. */
-export function answerBack({ phase, overlay, by }: SessionState): BackAnswer {
+/** What a back means right now, `sinceMs` after the last one that did something. */
+export function answerBack({ phase, overlay, by }: SessionState, sinceMs = Infinity): BackAnswer {
   if (phase === "menu") return "none";
-  if (overlay === "pause") return "menu";
+  if (overlay === "pause") return sinceMs < SAME_BACK_MS ? "none" : "menu";
   // The mouse has to be asked for in a click, which this is not.
   if (overlay === "guns") return by === "mouse" ? "none" : "resume";
   return "pause";

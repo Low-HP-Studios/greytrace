@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { loadPart } from "../parts/load-part";
 import { type AssetLoadHandle, beginAssetLoad, trackAssetLoad } from "./load-progress";
 import { readFile } from "./phone/files";
 import { loadForPhone } from "./phone/load-for-phone";
@@ -49,7 +50,7 @@ export function keepIfLoaded<T>(cache: Map<string, Promise<T | null>>, key: stri
 }
 
 async function readGlb(file: string, tracker: AssetLoadHandle): Promise<GltfResult | null> {
-  const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+  const { GLTFLoader } = await loadPart("models", () => import("three/examples/jsm/loaders/GLTFLoader.js"));
   const loader = new GLTFLoader();
   if (!isPhone) {
     return new Promise((resolve, reject) => {
