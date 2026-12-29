@@ -66,7 +66,7 @@ export function turnShouldersInPeek(skeleton: StanceSkeleton, out: number, reloa
  */
 export function tipShoulderToReach({ chest, left }: StanceSkeleton, targets: GunHandTargets): void {
   if (!chest?.parent || !left || !targets.hasLeft) return;
-  let most = TIP_MAX * targets.leftHold;
+  let most = TIP_MAX;
   for (let pass = 0; pass < 3; pass += 1) {
     _shoulder.setFromMatrixPosition(left.upper.matrixWorld);
     _elbow.setFromMatrixPosition(left.fore.matrixWorld);

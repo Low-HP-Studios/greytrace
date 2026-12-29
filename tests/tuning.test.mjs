@@ -241,6 +241,14 @@ test("his own values are today's: nothing is changed, and nothing goes in twice"
   near(recoilAt(getWeapon("arc"), 26)[0], 4.8 * 1.65, 1e-9, "arc");
 });
 
+test("a save from before the new run plays the old one; one from the choice between two ways plays the run that was kept", () => {
+  const all = book.everyNumber({});
+  const { "run.amount": amount, ...older } = all;
+  assert.equal(amount, 100);
+  assert.deepEqual(book.changesFor({ changed: {}, all: older }), { "run.amount": 0 });
+  assert.deepEqual(book.changesFor({ changed: { "run.way": 1 }, all: { ...all, "run.way": 1, "run.b.chest": 19 } }), {});
+});
+
 test("a save from before his numbers gives the game from before", () => {
   const viper = Object.fromEntries(Object.entries(firstHis).filter(([key]) => key.startsWith("viper.") && key !== "viper.ring"));
   const tuner = createTuner(book, null);

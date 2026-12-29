@@ -165,21 +165,14 @@ const _hand = new THREE.Quaternion();
  * The matrices down to the hand have to be current; the arm's are when this returns.
  */
 export function poseFreeArm(chain: ArmChain, pose: ArmPose, chest: THREE.Quaternion, share: number): void {
-  if (freeArmAt(chain, pose, chest, _upper, _fore, _hand)) turnArm(chain, _upper, _fore, _hinge, _hand, share);
-}
-
-/** Where `poseFreeArm` puts an arm, in the world: the way of its two bones and the hand's turn. False on a rig without fingers. */
-export function freeArmAt(
-  chain: ArmChain, pose: ArmPose, chest: THREE.Quaternion, upper: THREE.Vector3, fore: THREE.Vector3, hand: THREE.Quaternion,
-): boolean {
   const { sign } = chain;
-  freeArmWay(pose, sign, upper, fore);
-  _palm.copy(_hinge).multiplyScalar(sign).applyAxisAngle(fore, sign * pose.palm);
-  upper.applyQuaternion(chest);
-  fore.applyQuaternion(chest);
+  freeArmWay(pose, sign, _upper, _fore);
+  _palm.copy(_hinge).multiplyScalar(sign).applyAxisAngle(_fore, sign * pose.palm);
+  _upper.applyQuaternion(chest);
+  _fore.applyQuaternion(chest);
   _hinge.applyQuaternion(chest);
   _palm.applyQuaternion(chest);
-  return palmQuaternion(chain, fore, _palm, hand);
+  if (palmQuaternion(chain, _fore, _palm, _hand)) turnArm(chain, _upper, _fore, _hinge, _hand, share);
 }
 
 /** The way of the upper arm and the forearm in the chest's frame, each of length 1. `sign`: 1 left, -1 right. */

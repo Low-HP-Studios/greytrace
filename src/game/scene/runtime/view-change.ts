@@ -173,13 +173,12 @@ export class ViewChange {
   /**
    * After the arms are solved or placed, in every frame `step` or `putAway` was called in. `switching`:
    * a gun is on its way down or up, and the hand let go of it may pass close to the shoulder.
-   * `leftRuns`: the left one is off the gun in a run, and goes from there to an edge or the gun.
    */
-  keepElbows(skeleton: StanceSkeleton, yaw: number, dt: number, switching = false, leftRuns = false): void {
+  keepElbows(skeleton: StanceSkeleton, yaw: number, dt: number, switching = false): void {
     _yaw.setFromAxisAngle(UP, yaw);
     const sets = this.t < 1 || this.swapped || switching;
     this.swapped = false;
-    this.keepElbow(skeleton.left, this.elbows.left, sets || leftRuns, dt);
+    this.keepElbow(skeleton.left, this.elbows.left, sets, dt);
     this.keepElbow(skeleton.right, this.elbows.right, sets, dt);
   }
 
