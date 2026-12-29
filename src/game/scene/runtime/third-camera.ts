@@ -216,6 +216,13 @@ export class ThirdCamera {
     this.furtherSpeed += (other.furtherSpeed - this.furtherSpeed) * share;
   }
 
+  /** After `place`: a place near it comes in on the line to him, until no block is in between. */
+  bringIn(view: ThirdView, at: THREE.Vector3) {
+    _origin.set(view.x, view.pivotY - this.drop, view.z);
+    _way.subVectors(at, _origin);
+    at.copy(_origin).addScaledVector(_way, freeShare(_origin, _way, this.near, view.room));
+  }
+
   place(view: ThirdView, volumes: readonly BlockingVolume[], dt: number, out: THREE.Vector3) {
     if (this.fresh) {
       this.turnRate = 0;

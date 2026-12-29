@@ -13,7 +13,9 @@ export const LOOK_AROUND = {
   ownSide: 100,
   /** ... and looks no further down than this straight ahead, and with the head turned all the way (degrees under the horizon). */
   ownDown: 75,
-  ownDownAside: 35,
+  ownDownAside: 50,
+  /** With the aim over the horizon his arms are up before the eye: for each degree of it he looks so many less down. */
+  ownUpLess: 2,
   /** With the head turned at least this far the second one holds (degrees). */
   ownAsideAt: 60,
 };
@@ -113,12 +115,12 @@ export class LookAround {
   private keepWithin({ aimPitch, minPitch, maxPitch, own }: Readonly<LookAroundInput>) {
     let lowest = minPitch;
     if (own > 0) {
-      const { ownSide, ownDown, ownDownAside, ownAsideAt } = LOOK_AROUND;
+      const { ownSide, ownDown, ownDownAside, ownUpLess, ownAsideAt } = LOOK_AROUND;
       this.yaw = clamp(this.yaw, -ownSide * DEG, ownSide * DEG);
       const aside = soft(clamp(Math.abs(this.yaw) / (ownAsideAt * DEG), 0, 1));
       // Straight ahead he may see what he aims at; from there on the head comes up as it turns.
       const ahead = Math.min(-ownDown * DEG, aimPitch);
-      lowest = Math.max(minPitch, ahead + (-ownDownAside * DEG - ahead) * aside);
+      lowest = Math.max(minPitch, ahead + (-ownDownAside * DEG - ahead) * aside, -ownDown * DEG + aimPitch * ownUpLess);
     }
     this.pitch = clamp(aimPitch + this.pitch, lowest, maxPitch) - aimPitch;
   }

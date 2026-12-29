@@ -11,17 +11,19 @@ import { cameraRoomFor, freeShare, ThirdCamera, type ThirdView } from "./third-c
  * the aim cannot hear of it, and with nobody looking round nothing runs here.
  */
 
-/** From the neck, about which the head turns, to the eye: so far ahead (metres). */
-const NECK_TO_EYE = 0.09;
+/**
+ * Where his own eye goes, in metres. A head turned by 90 degrees sees its own shoulder from close by: it comes up
+ * over it and a little out, away from the neck (`up` and `aside`, all of it from `upAt` degrees on). Looking further down than the aim it goes ahead of the chest.
+ */
+export const OWN_EYE = { up: 0.09, aside: 0.07, upAt: 70, ahead: 0.2, aheadFrom: 10, aheadAt: 45 };
 /** Over the last part of the way back it goes over to the place of the aim's own camera. */
-const HOME_FROM = 0.35;
+const HOME_FROM = 0.2;
 
-const _aim = new THREE.Vector3();
-const _look = new THREE.Vector3();
 const _way = new THREE.Vector3();
 const _spot = new THREE.Vector3();
 const _aimTurn = new THREE.Quaternion();
 const _lookTurn = new THREE.Quaternion();
+const DEG = Math.PI / 180;
 const _euler = new THREE.Euler(0, 0, 0, "YXZ");
 
 const turnTo = (out: THREE.Quaternion, yaw: number, pitch: number) => out.setFromEuler(_euler.set(pitch, yaw, 0));
@@ -31,6 +33,7 @@ export class TurnedView {
   /** The camera behind the shoulder, for the way he looks. */
   private readonly behind = new ThirdCamera();
   private goesOn = false;
+  private lastShare = 1;
   private readonly at = new THREE.Vector3();
   private yaw = 0;
   private pitch = 0;
@@ -57,8 +60,9 @@ export class TurnedView {
     }
     if (!this.goesOn) this.behind.goOnFrom(aimCamera);
     this.goesOn = true;
-    const home = 1 - look.share;
-    if (home > 0) this.behind.comeTo(aimCamera, home);
+    // On the way back it is off the aim's camera by as much less as the view is.
+    if (look.share < this.lastShare) this.behind.comeTo(aimCamera, 1 - look.share / this.lastShare);
+    this.lastShare = look.share;
     // A peek has moved the body, not the line he looks along.
     view.x += Math.cos(yaw) * view.side;
     view.z -= Math.sin(yaw) * view.side;
@@ -66,16 +70,22 @@ export class TurnedView {
     view.yaw = yaw + look.yaw;
     view.pitch = pitch + look.pitch;
     this.behind.place(view, volumes, dt, _spot);
-    if (look.share < HOME_FROM) _spot.lerp(aimPlace, 1 - look.share / HOME_FROM);
+    if (look.share < HOME_FROM) {
+      _spot.lerp(aimPlace, 1 - look.share / HOME_FROM);
+      this.behind.bringIn(view, _spot);
+    }
     at.lerpVectors(_spot, at, share);
   }
 
-  /** In first person the eye goes round the neck with the head, as far as there is room. */
+  /** As far as there is room. */
   private placeEye(eye: THREE.Vector3, camera: THREE.Camera, volumes: readonly BlockingVolume[]) {
     const { yaw, pitch, look, at } = this;
-    _aim.set(0, 0, -NECK_TO_EYE).applyQuaternion(turnTo(_aimTurn, yaw, pitch));
-    _look.set(0, 0, -NECK_TO_EYE).applyQuaternion(turnTo(_lookTurn, yaw + look.yaw, pitch + look.pitch));
-    _way.subVectors(_look, _aim);
+    const { up, aside, upAt, ahead, aheadFrom, aheadAt } = OWN_EYE;
+    const down = (angle: number) => THREE.MathUtils.smoothstep(-angle, aheadFrom * DEG, aheadAt * DEG);
+    const turned = THREE.MathUtils.smoothstep(Math.abs(look.yaw), 0, upAt * DEG);
+    const out = ahead * Math.max(0, down(pitch + look.pitch) - down(pitch)) + aside * turned;
+    const seen = yaw + look.yaw;
+    _way.set(-Math.sin(seen) * out, up * turned, -Math.cos(seen) * out);
     at.copy(eye).addScaledVector(_way, freeShare(eye, _way, volumes, cameraRoomFor(camera)));
   }
 
