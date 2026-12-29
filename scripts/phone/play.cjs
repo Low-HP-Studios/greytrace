@@ -27,6 +27,8 @@
  *   back     Android's back, also twice at once: over the settings of the pause, and on the page before the first play
  *   lost     only when named: the finished build with one of its files blocked at a time (--dist, over https). The page
  *            never goes blank, it says what to do, and what is there still works
+ *   slow     only when named: the finished build on a slow line (10 megabits) and a processor 4 times slower: each tap in
+ *            the menu shows in time, and no gun is heard with another one's sound. The numbers: loads.cjs
  *   built    only when named: the finished build (--dist, default dist of this repo) over https, as
  *            on the site: without ?touch, with it, and phone-check.html
  *
@@ -1734,6 +1736,28 @@ const scenes = {
     }
   },
 
+  async slow(options, check) {
+    const { serve } = require("./limits.cjs");
+    const { parts } = require("./loads.cjs");
+    const server = await serve(options.dist, 15614);
+    const slow = { ...options, cpu: 4, line: 10, site: "https://localhost:15614", trust: server.trust };
+    /** What a tap may take here (ms). The goal is 150 on a phone; other work on this PC counts in too. */
+    const MOST_MS = 300;
+    try {
+      await parts.taps(slow, (what, value) => {
+        const ms = Number(/^(\d+) ms/.exec(value)?.[1]);
+        check(what, what.startsWith("map") ? ms < 1000 : ms <= MOST_MS, value);
+      });
+      await parts.sounds(slow, (what, value) => {
+        if (what.includes("Strake")) check(what, /shots: \w+-strake$/.test(value), value);
+        else check(what, what !== "errors", value);
+      });
+    } finally {
+      server.close();
+      server.closeAllConnections?.();
+    }
+  },
+
   async built(options, check, shoot) {
     const { serve } = require("./limits.cjs");
     const server = await serve(options.dist, 1582);
@@ -1846,7 +1870,7 @@ async function main() {
   const out = option("out", null);
   if (out) fs.mkdirSync(out, { recursive: true });
   let failed = 0;
-  for (const name of args.length > 0 ? args : Object.keys(scenes).filter((name) => name !== "built" && name !== "lost")) {
+  for (const name of args.length > 0 ? args : Object.keys(scenes).filter((name) => !["built", "lost", "slow"].includes(name))) {
     console.log(`\n${name}, ${width}x${height}, ${options.as}${options.angle === 90 ? "" : ", turned round"}`);
     const check = (what, isGood, note = "") => {
       if (!isGood) failed += 1;

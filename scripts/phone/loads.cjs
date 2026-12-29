@@ -342,5 +342,5 @@ async function main() {
   process.exit(0);
 }
 
-module.exports = { watch };
+module.exports = { parts, watch };
 if (require.main === module) void main();

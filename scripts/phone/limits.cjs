@@ -29,8 +29,9 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 
 const LIMITS = {
-  "MB until the menu": 8,
-  "MB in all": 12,
+  // Everything he can click is fetched on the first visit, during the loading screen as far as that goes in 20 s.
+  "MB until the menu": 30,
+  "MB in all": 30,
   "textures in play, MB": 60,
   "textures, Character page, MB": 120,
   "textures, Guns page, MB": 120,
@@ -183,7 +184,10 @@ async function open({ port, chrome, query = "phone&touch" }) {
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.evaluateOnNewDocument(inPage);
   const cdp = await page.createCDPSession();
-  await cdp.send("Network.enable");
+  // Without this Chrome keeps every file that came for its developer tools, in the memory of the page.
+  const kept = { maxTotalBufferSize: 1, maxResourceBufferSize: 1 };
+  await cdp.send("Network.enable", kept);
+  await page._client?.().send("Network.enable", kept);
   const names = new Map();
   const files = [];
   cdp.on("Network.responseReceived", ({ requestId, response }) => names.set(requestId, new URL(response.url).pathname));
