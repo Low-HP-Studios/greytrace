@@ -100,6 +100,9 @@ export function loadGlbWithAnimations(url: string): Promise<GltfResult | null> {
   return keepIfLoaded(gltfFullCache, cacheKey, request);
 }
 
+/** A PC takes these packed too, the same samples in a third of the bytes: it loads those of all guns. Not on the dev server, where they are made. */
+const PACKED_GUN_SOUNDS = import.meta.env.DEV ? /^$/ : /^\/assets\/audio\/weapons\//;
+
 export function loadAudioBuffer(
   context: BaseAudioContext,
   url: string,
@@ -111,7 +114,7 @@ export function loadAudioBuffer(
   }
 
   const request = (async () => {
-    const bytes = await readFile(phoneFile(url));
+    const bytes = await readFile(phoneFile(url, isPhone || PACKED_GUN_SOUNDS.test(url)));
     if (!bytes) {
       return null;
     }

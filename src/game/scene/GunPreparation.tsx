@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { sharedAudioManager } from "../Audio";
 import { markBootEvent } from "../boot-trace";
 import { isPhone } from "../phone/phone-profile";
 import {
@@ -105,6 +106,17 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
     };
     const isReady = (gun: LoadedGun) => isDrawnForPlay(gl, gun.hand, shadows) && isDrawnForPlay(gl, gun.back, shadows);
 
+    /** So that a gun picked in play waits for nothing. A phone unpacks a gun's sounds when he picks it. */
+    const loadSounds = async () => {
+      if (isPhone) return;
+      for (const [id, finish] of wanted) {
+        await whenIdle();
+        if (cancelled) return;
+        const look = getGunLook(id, finish);
+        await sharedAudioManager.loadGunSounds(id, look?.sounds ?? null, look?.killSound ?? null);
+      }
+    };
+
     const prepareBehindMenu = async () => {
       for (const [id, look] of wanted) {
         await whenIdle();
@@ -118,6 +130,7 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
         if (cancelled) return;
       }
       markBootEvent("guns:prepared");
+      await loadSounds();
     };
 
     const prepareInPlay = async () => {
@@ -147,6 +160,7 @@ export function GunPreparation({ enabled, playing, shadows, loadout }: GunPrepar
         if (getLoadoutFinish(loadoutRef.current, gun.id) !== DEFAULT_FINISH_ID) drawOnce(gun);
       }
       markBootEvent("guns:prepared");
+      await loadSounds();
     };
 
     // Drawn in code, in about 30 ms: in the menu it holds up nothing else.

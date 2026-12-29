@@ -17,7 +17,7 @@
  *   --lines 10,30  megabits a second for `visit` (default 10,30,100)
  *   --line N       megabits a second for `sounds` (default 10)
  *   --cpu N        how many times slower (default 4)
- *   --port N       default 1583
+ *   --port N       default 15611
  *   --size WxH     default 933x420
  *   --json         one line of JSON at the end
  *   --chrome PATH  Chrome's program file (or CHROME_PATH)
@@ -321,7 +321,7 @@ async function main() {
   const wantsJson = args.includes("--json");
   if (wantsJson) args.splice(args.indexOf("--json"), 1);
   const [width, height] = option("size", "933x420").split("x").map(Number);
-  const port = Number(option("port", 1583));
+  const port = Number(option("port", 15611));
   const options = {
     width, height, cpu: Number(option("cpu", 4)), site: `https://localhost:${port}`,
     lines: option("lines", "10,30,100").split(",").map(Number), line: Number(option("line", 10)),

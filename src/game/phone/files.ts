@@ -77,6 +77,7 @@ export async function fetchEverything(choice: Parameters<typeof import("./file-p
   const [{ planFiles }, list] = await Promise.all([import("./file-plan"), loadList()]).catch(() => [{ planFiles: () => [] }, {}] as const);
   phoneFiles.fetchAhead(planFiles(list, choice));
   window.addEventListener("online", () => phoneFiles?.tryAgain());
+  // eslint-disable-next-line no-restricted-properties -- real time: how long the page is open
   await phoneFiles.whenAllThere(Math.max(0, WAIT_FOR_ALL_MS - performance.now()));
 }
 
