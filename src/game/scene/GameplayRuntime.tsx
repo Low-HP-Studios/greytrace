@@ -79,7 +79,7 @@ import { getGunLook } from "../weapons/collections";
 import { GunInspect, type InspectSituation } from "../weapons/inspect";
 import { DrawnGun } from "./runtime/drawn-gun";
 import { muzzleWithoutInspect } from "./runtime/inspect-shot";
-import { keepShoulder, letLeftArmRun, placeRunGun } from "./runtime/run-gun";
+import { keepLeftArm, keepShoulder, letLeftArmRun, placeRunGun } from "./runtime/run-gun";
 import type { GunPlace } from "../anim/run-carry";
 import { isScope } from "../weapons/sight-choice";
 import { MAG } from "../weapons/reloads/plan";
@@ -142,6 +142,7 @@ import {
   createStanceSkeleton,
   fitGunToReach,
   resetStanceArmStretch,
+  solveLeftOnEdge,
   swingGunToReach,
   restChestTurn,
   turnChestForReach,
@@ -345,6 +346,7 @@ const _stancePlacement: WeaponStancePlacement = {
 /** A scope stands so far over the line one looks along (metres). */
 const SCOPE_ABOVE_ITS_LINE = 0.025;
 const _runPlace: GunPlace = { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, roll: 0 };
+const _leftHandScale = new THREE.Vector3();
 const _pistolPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _chestFramePos = new THREE.Vector3();
 const _chestFrameQuat = new THREE.Quaternion();
@@ -2901,7 +2903,8 @@ export const GameplayRuntime = forwardRef<
       viewChange?.keepChest(stanceSkeleton.chest);
       if (motionPosing) {
         const { parkour } = playerMotion;
-        parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
+        // (Out of a run in one hand it goes there from where it swings, below.)
+        if (!freeLeft) parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
         // Off a gun that is put away, but not off the edge.
         stanceBlend.left = Math.max(stanceBlend.left, stanceBlend.right * parkour.handShare);
       }
@@ -2921,7 +2924,19 @@ export const GameplayRuntime = forwardRef<
         firstPerson ? null : ribRoomRef.current,
         carried ? run : null,
       );
-      if (freeLeft) letLeftArmRun(stanceSkeleton, freeLeft, leftFree);
+      if (freeLeft) {
+        letLeftArmRun(stanceSkeleton, freeLeft, leftFree);
+        const { left } = stanceSkeleton;
+        if (left) {
+          left.hand.matrixWorld.decompose(_gunHandTargets.leftWrist, _gunHandTargets.leftQuat, _leftHandScale);
+          _gunHandTargets.hasLeft = true;
+          playerMotion.parkour.placeLeftHand(stanceSkeleton, _gunHandTargets, characterModelScale);
+          const { handShare } = playerMotion.parkour;
+          solveLeftOnEdge(stanceSkeleton, displayedGun.stance, _gunHandTargets, handShare, leftFree);
+          // While the edge has it, nobody sees which way round it would go home.
+          if (handShare === 1) keepLeftArm();
+        }
+      } else keepLeftArm();
       if (motionPosing) playerMotion.parkour.keepHands(stanceSkeleton, displayedGun, firstPerson ? playerMotion.eyeSpot : null);
       viewChange?.keepElbows(stanceSkeleton, controller.getAimYaw(), clampedDelta, switchState.active);
       // The gun's made finger poses; the right index on the trigger while it is in use.

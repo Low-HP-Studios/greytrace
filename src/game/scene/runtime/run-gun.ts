@@ -3,6 +3,7 @@ import { poseFreeArm } from "../../anim/free-arms";
 import type { ArmPose } from "../../anim/human-pose";
 import type { GunPlace } from "../../anim/run-carry";
 import type { ArmChain } from "./arm-ik";
+import { HandTurn } from "./hand-turn";
 import { getChestFrame, type StanceSkeleton } from "./weapon-stance";
 
 const BARREL = new THREE.Vector3(1, 0, 0);
@@ -13,6 +14,8 @@ const _turn = new THREE.Quaternion();
 const _offset = new THREE.Vector3();
 const _chest = new THREE.Quaternion();
 const _shoulder = new THREE.Quaternion();
+/** The left arm's joints between the gun, or an edge, and its run: each stays on the side it set off on. */
+const joints = [new HandTurn(), new HandTurn(), new HandTurn()];
 
 /**
  * Takes the weapon group (grip at its origin, barrel +X, top +Y, the gun's right +Z) from where
@@ -33,12 +36,19 @@ export function keepShoulder(left: ArmChain | null): void {
   if (left?.upper.parent) _shoulder.copy(left.upper.parent.quaternion);
 }
 
+/** The left arm is all on the gun, or all in its run: its next way between them is a new one. */
+export function keepLeftArm(): void {
+  for (const joint of joints) joint.begin();
+}
+
 /**
  * After it: the left arm leaves the gun and runs beside him, by `share` 0-1. All its joints turn at
  * once, as an arm does, so on the way the hand goes round in front of him and not through the gun.
+ * In a frame without it call `keepLeftArm`.
  */
 export function letLeftArmRun(skeleton: StanceSkeleton, arm: ArmPose, share: number): void {
   const { left } = skeleton;
+  if (share === 1) keepLeftArm();
   if (!left || !getChestFrame(skeleton, _offset, _chest)) return;
   left.upper.parent?.quaternion.slerp(_shoulder, share);
   if (left.stretch !== 1) {
@@ -48,5 +58,5 @@ export function letLeftArmRun(skeleton: StanceSkeleton, arm: ArmPose, share: num
     left.hand.position.setLength(left.handOffset * length);
   }
   (left.upper.parent ?? left.upper).updateMatrixWorld(true);
-  poseFreeArm(left, arm, _chest, share);
+  poseFreeArm(left, arm, _chest, share, share < 1 ? joints : null);
 }

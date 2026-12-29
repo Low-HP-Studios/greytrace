@@ -1458,6 +1458,18 @@ export function applyStanceArmIK(
   }
 }
 
+/**
+ * The left hand on its way to an edge or back, laid over an arm that runs beside him (`free` 0-1: how
+ * much it does) and is not on the gun. With less of that the elbow goes where a gun wants it.
+ */
+export function solveLeftOnEdge(skeleton: StanceSkeleton, stance: WeaponStance, targets: GunHandTargets, onEdge: number, free: number): void {
+  const { left } = skeleton;
+  if (!left || onEdge <= 0) return;
+  _pole.fromArray(STANCE_PROFILES[stance].elbowLeft).applyQuaternion(_chestQuat);
+  comfortPole(left, targets.leftQuat, _pole, -1, _pole);
+  solveArmIK(left, targets.leftWrist, targets.leftQuat, _pole, 1, free * (1 - onEdge));
+}
+
 /** Undoes the IK safety net's arm stretch when the arms are not solved this frame. */
 export function resetStanceArmStretch(skeleton: StanceSkeleton) {
   if (skeleton.right) resetArmStretch(skeleton.right);

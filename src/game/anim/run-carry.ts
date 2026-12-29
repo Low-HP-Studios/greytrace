@@ -196,10 +196,10 @@ export type RunFrame = {
   /** He sprints with a gun that has nothing else to do; `hands`: it has (a reload, a switch, an edge). */
   sprinting: boolean;
   hands: boolean;
-  /** Only the left one has: a run in one hand goes on, but it is wanted elsewhere. */
-  leftBusy: boolean;
-  /** Only the right one has: it takes another gun, or holds none. The left one runs on. */
-  rightBusy: boolean;
+  /** The left one is needed at the gun: a reload, an inspect. Not for another gun, nor on an edge, where it goes to from its run. */
+  leftNeeded: boolean;
+  /** It is on an edge, or on its way there or back. */
+  leftAway: boolean;
   /** He aims; and how far the gun is up for it already, or 1 while he fires. */
   aiming: boolean;
   busy: number;
@@ -297,8 +297,10 @@ export class RunCarry {
       settle(turned, to, RUN.pace * TURN_LATER, RUN.settles, dt);
       settle(canted, to, RUN.pace * ROLL_SOONER, RUN.settles, dt);
     }
-    const lets = this.way.oneHand && !frame.leftBusy && (carries || (frame.rightBusy && frame.sprinting && !frame.aiming && frame.busy === 0));
-    easeTowards(this.leftOff, lets ? 1 : 0, lets ? LEFT_OFF_SECONDS : free && !frame.leftBusy ? LEFT_BACK_SECONDS : LEFT_HURRIES_SECONDS, dt);
+    const wanted = frame.leftNeeded || frame.aiming || frame.busy > 0;
+    const lets = chosen !== null && this.way.oneHand && frame.sprinting && !wanted;
+    // From an edge it goes back to where it came from first: two ways at once would throw the elbow round.
+    easeTowards(this.leftOff, frame.leftAway && !wanted ? this.leftOff.value : lets ? 1 : 0, lets ? LEFT_OFF_SECONDS : free ? LEFT_BACK_SECONDS : LEFT_HURRIES_SECONDS, dt);
     const lives = free && frame.running;
     const pace = Math.min(1, frame.speed / FULL_SPEED);
     easeTowards(life, lives ? (carries ? 1 : RUN.jog) * pace : 0, free ? LIFE_SECONDS : back, dt);

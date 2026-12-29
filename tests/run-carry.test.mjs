@@ -11,7 +11,7 @@ const { createSway, settle } = await loadModule("/src/game/anim/sway.ts");
 const FIELDS = ["right", "up", "ahead", "yaw", "pitch", "roll"];
 /** Two steps of a sprint (seconds). */
 const CYCLE = 0.52;
-const JOG = { sprinting: false, hands: false, leftBusy: false, rightBusy: false, aiming: false, busy: 0, running: true, speed: 5.6, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
+const JOG = { sprinting: false, hands: false, leftNeeded: false, leftAway: false, aiming: false, busy: 0, running: true, speed: 5.6, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
 const SPRINT = { ...JOG, sprinting: true, speed: 8.6 };
 const placeOf = (carry, kind = "long", own = true) => ({ ...carry.placeOf(kind, own, {}) });
 const angleOf = ({ yaw, pitch }) => Math.hypot(yaw, pitch);

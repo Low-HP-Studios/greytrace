@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { type ArmChain, palmQuaternion, turnArm } from "../scene/runtime/arm-ik";
+import type { HandTurn } from "../scene/runtime/hand-turn";
 import type { FingerBends } from "../weapons/reloads/finger-shapes";
 import type { ArmPose, HumanPose } from "./human-pose";
 import { smoothstep } from "./ease";
@@ -163,8 +164,9 @@ const _hand = new THREE.Quaternion();
  * Turns one arm to `pose`. `chest`: the world rotation of the chest's own frame
  * (+X left, +Y up, +Z forward). `share`: how much of it, over what is on the bones.
  * The matrices down to the hand have to be current; the arm's are when this returns.
+ * `joints`: see `turnArm`.
  */
-export function poseFreeArm(chain: ArmChain, pose: ArmPose, chest: THREE.Quaternion, share: number): void {
+export function poseFreeArm(chain: ArmChain, pose: ArmPose, chest: THREE.Quaternion, share: number, joints: readonly HandTurn[] | null = null): void {
   const { sign } = chain;
   freeArmWay(pose, sign, _upper, _fore);
   _palm.copy(_hinge).multiplyScalar(sign).applyAxisAngle(_fore, sign * pose.palm);
@@ -172,7 +174,7 @@ export function poseFreeArm(chain: ArmChain, pose: ArmPose, chest: THREE.Quatern
   _fore.applyQuaternion(chest);
   _hinge.applyQuaternion(chest);
   _palm.applyQuaternion(chest);
-  if (palmQuaternion(chain, _fore, _palm, _hand)) turnArm(chain, _upper, _fore, _hinge, _hand, share);
+  if (palmQuaternion(chain, _fore, _palm, _hand)) turnArm(chain, _upper, _fore, _hinge, _hand, share, joints);
 }
 
 /** The way of the upper arm and the forearm in the chest's frame, each of length 1. `sign`: 1 left, -1 right. */

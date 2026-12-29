@@ -161,7 +161,7 @@ export class PlayerMotion {
   readonly parkour = new Parkour();
   /** The gun in a run, off the aim and with the steps. */
   readonly run = new RunCarry();
-  private readonly runFrame: RunFrame = { sprinting: false, hands: false, leftBusy: false, rightBusy: false, aiming: false, busy: 0, running: false, speed: 0, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
+  private readonly runFrame: RunFrame = { sprinting: false, hands: false, leftNeeded: false, leftAway: false, aiming: false, busy: 0, running: false, speed: 0, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
   private readonly runTrunk = { share: 0, chest: 0, sway: 0, faces: 0, shoulders: 0, arm: 0, armSwing: 1, armOut: 0 };
   /** He aims or fires, and his left hand has a magazine or another gun to see to (GameplayRuntime says so). */
   gunBusy = 0;
@@ -404,8 +404,8 @@ export class PlayerMotion {
     // In one hand the gun goes back into its carry while the left is still on its way from an edge.
     const oneHand = getRunWay()?.oneHand ?? false;
     const onEdge = handShare > 0 && !(oneHand && hand.phase === "back");
-    runFrame.leftBusy = onEdge;
-    runFrame.rightBusy = this.empty || this.switching;
+    runFrame.leftNeeded = this.handBusy && !this.switching;
+    runFrame.leftAway = handShare > 0;
     runFrame.hands = this.empty || this.handBusy || onEdge || cue.tuck + cue.climb + cue.wallFoot + cue.gunUp + cue.thrown > 0.02;
     runFrame.aiming = keys.aim > 0;
     runFrame.busy = this.gunBusy;
