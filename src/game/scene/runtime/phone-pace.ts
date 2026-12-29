@@ -27,6 +27,13 @@ const GAP_MS = 250;
 const HELD_MS = 3000;
 /** ... and the script leaves this much of the shorter time free. The browser needs its part too. */
 const SCRIPT_SHARE = 0.75;
+/**
+ * On the way back to a rate that was held before, or from under 55 to about 60, the script only has to fit: such a
+ * rate can be even with a script of 85%, and a few slow seconds must not cost it for good. The trial and the waits
+ * keep a phone that really cannot do it from going to and fro.
+ */
+const BACK_SHARE = 0.95;
+const BACK_FROM_FPS = 55;
 /** A step up has to be even within this time. */
 const TRIAL_MS = 2500;
 const PROVEN_MS = 60_000;
@@ -87,6 +94,10 @@ export class PhonePace {
   private triedMs = 0;
   private provenMs = 0;
   private trialScale = 1;
+  /** The most pictures a second that were even for some seconds. */
+  private heldFps = 0;
+  /** The sharpness of the last rate over `BACK_FROM_FPS` that was; 0: none yet. */
+  private heldScale = 0;
   /** Falls that may have been the screen's doing: what to go back to if it was. */
   private doubtedLimit = 0;
   private doubts = 0;
@@ -298,7 +309,11 @@ export class PhonePace {
       if (onTrial && this.triedMs > TRIAL_MS) this.trialFrom = 0;
       else if (this.trialFrom === 0 && fps * SAME >= this.trialFps) this.provenMs += passed;
       if (this.provenMs > PROVEN_MS) this.fails = 0;
-      if (this.heldMs >= HELD_MS && this.trialFrom === 0) this.tryMore();
+      if (this.heldMs >= HELD_MS && this.trialFrom === 0) {
+        if (fps > this.heldFps) this.heldFps = fps;
+        if (fps >= BACK_FROM_FPS) this.heldScale = this.sharpness?.scale ?? 1;
+        this.tryMore();
+      }
       return;
     }
     this.heldMs = 0;
@@ -318,14 +333,16 @@ export class PhonePace {
     if (this.every === 1 || this.waitMs > 0) return;
     const next = this.hz / (this.every - 1);
     if (next > this.most * SAME) return;
-    if (this.usualWork() > (1000 / next) * SCRIPT_SHARE) return;
+    const isWayBack = this.fps < BACK_FROM_FPS || next <= this.heldFps * SAME;
+    if (this.usualWork() > (1000 / next) * (isWayBack ? BACK_SHARE : SCRIPT_SHARE)) return;
     const scale = this.sharpness?.scale ?? 1;
-    // Fewer pixels than wanted already: there is nothing to spare.
-    if (scale < 1) return;
+    // Fewer pixels than wanted already: there is nothing to spare, unless the rate was held with no more than these.
+    if (scale < (isWayBack && this.heldScale > 0 ? this.heldScale : 1)) return;
     this.trialFrom = this.limit;
     this.trialScale = scale;
     this.trialFps = next;
     this.triedMs = this.provenMs = 0;
+    if (isWayBack && this.heldScale > 0 && this.heldScale < scale) this.sharpness?.putBack(this.heldScale);
     this.step(next);
   }
 

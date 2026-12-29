@@ -17,9 +17,9 @@ function noise(seed) {
 
 /**
  * A phone: `hz(s)` is its screen, `script` and `graphics(scale)` the ms for a picture. `jitter` ms are in the times the
- * page hears of. Gives every drawn picture as { at, long, fps } in seconds and ms.
+ * page hears of. `known` is the screen's rate as the menu has read it. Gives every drawn picture as { at, long, fps } in seconds and ms.
  */
-function makePhone({ hz, script = () => 2, graphics = () => 2, jitter = 0.3, dynamic = false, pace = new PhonePace() }) {
+function makePhone({ hz, script = () => 2, graphics = () => 2, jitter = 0.3, dynamic = false, pace = new PhonePace(), known = 0 }) {
   const random = noise(7);
   let ms = 1000;
   let graphicsFree = 0;
@@ -27,7 +27,7 @@ function makePhone({ hz, script = () => 2, graphics = () => 2, jitter = 0.3, dyn
   let target = 0;
   const sharp = new DynamicResolutionController(true);
   if (dynamic) pace.sharpness = sharp;
-  pace.restart();
+  pace.restart(known);
   const pictures = [];
   const run = (seconds) => {
     const from = pictures.length;
@@ -153,6 +153,65 @@ describe("the pace of a phone", () => {
     assert.ok(isAll(warm, 60, 0.98), `${rate(warm)}`);
     phone.run(90);
     assert.ok(isAll(phone.run(30), 120, 0.98));
+  });
+
+  // 121 and not 120: a third of 120 is just the least there may be, so that there the noise decides about the fall.
+  test("after some slow seconds the rate from before comes back", () => {
+    for (const [hz, usual, before, least] of [[121, 13, 60.5, 121 / 3], [121, 14, 60.5, 121 / 3], [90, 9, 90, 45], [90, 9.2, 90, 45], [144, 12, 72, 48]]) {
+      // `slowFrom`: also so early that no rate has been held yet.
+      for (const slowFrom of [1, 20]) {
+        const phone = makePhone({ hz: () => hz, known: hz, script: (s) => (s > slowFrom && s < slowFrom + 6 ? 18.5 : usual) });
+        const says = `${usual} ms on ${hz}, slow from ${slowFrom} s`;
+        if (slowFrom > 10) assert.ok(isAll(phone.run(slowFrom).slice(-600), before, 0.97), says);
+        else phone.run(slowFrom);
+        const slow = phone.run(6);
+        assert.equal(Math.round(slow.at(-1).fps), Math.round(least), says);
+        phone.run(30);
+        const after = phone.run(120);
+        assert.ok(isAll(after, before, 0.97), `${says}: ${rate(after)} after it`);
+        assert.equal(changes(after), 0, says);
+      }
+    }
+  });
+
+  test("a fast rate it had comes back too, with the script it had then", () => {
+    // Cold it gets 120; then the script takes a little more than a first try would allow.
+    const phone = makePhone({ hz: () => 120, known: 120, script: (s) => (s < 15 ? 5 : s > 30 && s < 36 ? 10 : 6.6) });
+    phone.run(29);
+    assert.ok(isAll(phone.run(1), 120, 0.97));
+    assert.equal(Math.round(phone.run(6).at(-1).fps), 60);
+    phone.run(30);
+    assert.ok(isAll(phone.run(60), 120, 0.97));
+  });
+
+  test("graphics that were slow for a while do not keep it at 40 either", () => {
+    // 60 needs about 0.6 of the size, 40 about 0.8.
+    const phone = makePhone({ hz: () => 121, known: 121, dynamic: true, script: () => 4, graphics: (scale, s) => (5 + 30 * scale * scale) * (s > 60 && s < 80 ? 1.5 : 1) });
+    phone.run(40);
+    assert.ok(rate(phone.run(20)) > 57);
+    phone.run(10);
+    assert.ok(rate(phone.run(10)) < 45);
+    phone.run(60);
+    const after = phone.run(120);
+    assert.ok(rate(after) > 57, `${rate(after)}`);
+  });
+
+  test("after a fall another pick brings the rate back at once, without the wait", () => {
+    const phone = makePhone({ hz: () => 121, known: 121, script: (s) => (s > 20 && s < 26 ? 18.5 : 13) });
+    phone.run(27);
+    assert.ok(phone.pace.fps < 45);
+    phone.pace.setGoal(60);
+    phone.run(5);
+    assert.ok(isAll(phone.run(10), 60.5, 0.97));
+  });
+
+  test("a phone that only just misses 60 does not swing between 40 and 60", () => {
+    for (const make of [{ script: () => 15 , graphics: () => 24 }, { script: () => 17 }, { dynamic: true, graphics: (scale) => 14 + 12 * scale * scale }]) {
+      const phone = makePhone({ hz: () => 121, known: 121, ...make });
+      phone.run(60);
+      const all = phone.run(600);
+      assert.ok(changes(all) <= 10, `${changes(all)} changes in 10 minutes`);
+    }
   });
 
   test("dynamic resolution goes first, then the pace, and neither swings", () => {
