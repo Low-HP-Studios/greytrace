@@ -32,7 +32,7 @@ export function PhonePause(props: PhonePauseProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const device = useDevice();
   // As he paused: a finger after a key would else move the button away from under itself.
-  const [hasEditor] = useState(device !== "pad");
+  const [hasEditor] = useState(device === "touch");
   const setTouch = (part: Partial<TouchSettings>) =>
     setSettings((prev) => ({ ...prev, touch: { ...prev.touch, ...part } }));
   const tilt = useTiltChoice(touch.tilt, setTouch);
