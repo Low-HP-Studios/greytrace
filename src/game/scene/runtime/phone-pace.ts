@@ -31,9 +31,12 @@ const SCRIPT_SHARE = 0.75;
 const TRIAL_MS = 2500;
 const PROVEN_MS = 60_000;
 const WAITS_MS = [20_000, 60_000, 180_000];
-/** Up to here pictures may be missing now and then; above it every missing one is seen. */
+/**
+ * What counts as held. Above `START_FPS` one picture in ten may come late. Below it the step down is far (60 to 40),
+ * and is only taken when not even three quarters of the pictures come.
+ */
 const SHARE_MISSED = 0.1;
-const SHARE_REACHED = 0.85;
+const SHARE_REACHED = 0.75;
 /** How far dynamic resolution goes before the pace gives way. */
 export const LEAST_FAST_SCALE = 0.8;
 const LEAST_SCALE = 0.5;
