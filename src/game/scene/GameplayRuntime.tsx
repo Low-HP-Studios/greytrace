@@ -80,6 +80,8 @@ import { GunInspect, type InspectSituation } from "../weapons/inspect";
 import { DrawnGun } from "./runtime/drawn-gun";
 import { muzzleWithoutInspect } from "./runtime/inspect-shot";
 import { placeRunGun } from "./runtime/run-gun";
+import { RunWall } from "./runtime/run-wall";
+import type { BlockingVolume } from "../map-layout";
 import type { GunPlace } from "../anim/run-carry";
 import { isScope } from "../weapons/sight-choice";
 import { MAG } from "../weapons/reloads/plan";
@@ -344,6 +346,7 @@ const _stancePlacement: WeaponStancePlacement = {
 };
 /** A scope stands so far over the line one looks along (metres). */
 const SCOPE_ABOVE_ITS_LINE = 0.025;
+const NO_VOLUMES: readonly BlockingVolume[] = [];
 const _runPlace: GunPlace = { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, roll: 0 };
 const _pistolPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _chestFramePos = new THREE.Vector3();
@@ -530,6 +533,7 @@ export const GameplayRuntime = forwardRef<
   const inspectRestRef = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), muzzle: new THREE.Vector3() });
   /** The same without the run, and for a shot out of one. */
   const runRestRef = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), muzzle: new THREE.Vector3() });
+  const runWallRef = useRef(new RunWall());
   const strokeInputRef = useRef<StrokeInput>({ weaponId: "kestrel", elapsedMs: 0, ms: 1 });
   useEffect(() => {
     if (!IK_DEBUG_ENABLED) return;
@@ -2697,8 +2701,21 @@ export const GameplayRuntime = forwardRef<
       runRestRef.current.quaternion.copy(held.quaternion);
       const sight = displayedGun.eye.y + (isScope(displayedGun.sight) ? SCOPE_ABOVE_ITS_LINE : 0);
       run.placeOf(kind, firstPerson, _runPlace, sight);
-      placeRunGun(held, _runPlace, firstPerson ? 1 : characterModelScale, 1 - controller.getAdsLerp());
-    }
+      const share = 1 - controller.getAdsLerp();
+      placeRunGun(held, _runPlace, firstPerson ? 1 : characterModelScale, share);
+      if (firstPerson) runWallRef.current.reset();
+      else {
+        const { position, velocity } = playerMotion.frame;
+        const volumes = practiceMap.blockingVolumes ?? NO_VOLUMES;
+        const back = runWallRef.current.step(held, displayedGun.muzzle, _runPlace.yaw, position, velocity, volumes, clampedDelta);
+        if (back > 0) {
+          held.position.copy(runRestRef.current.position);
+          held.quaternion.copy(runRestRef.current.quaternion);
+          _runPlace.yaw -= back;
+          placeRunGun(held, _runPlace, characterModelScale, share);
+        }
+      }
+    } else runWallRef.current.reset();
     // A shot ends an inspect and leaves from where the muzzle would be without it, and so does one out of a run.
     const inspectShot = shots.length > 0 && reloadFrame.active && reloadFrame.kind === "inspect" && !!characterMuzzleRef.current;
     const cleanShot = inspectShot ? inspectRestRef.current
