@@ -52,8 +52,8 @@ export type HumanMotionInput = {
   run?: RunTrunk | null;
 };
 
-/** `share` and `arm` (the left one swings free, as in a run with empty hands) 0-1, eased; the rest in degrees, as in `RunWayNumbers`. */
-export type RunTrunk = { share: number; chest: number; sway: number; faces: number; shoulders: number; arm: number; armSwing: number; armOut: number };
+/** `share` 0-1, eased; the rest in degrees, as in `RUN`. */
+export type RunTrunk = { share: number; chest: number; sway: number; faces: number; shoulders: number };
 
 export type HumanMode = "stand" | "move" | "air" | "slide";
 
@@ -942,16 +942,10 @@ export class HumanMotion {
     swing.way = heading.way;
     swing.sideways = Math.min(1, Math.abs(this.facing.value) / (Math.PI / 2));
     swing.walk = this.walk.value;
-    swing.dash = Math.max(this.dash, input.run?.arm ?? 0);
+    swing.dash = this.dash;
     swing.crouch = input.crouch;
     swing.firstPerson = input.firstPerson;
     swingArms(pose, swing);
-    if (input.run && input.run.arm > 0) {
-      const { arm, armSwing, armOut } = input.run;
-      const left = pose.arms[0];
-      left.swing *= lerp(1, armSwing, arm);
-      left.turn -= armOut * DEG * arm;
-    }
     // The gun lags the chest a little.
     const step = Math.cos(2 * TAU * (this.phase - gait.bounceLow - 0.06));
     const side = Math.cos(TAU * (this.phase - 0.08));
