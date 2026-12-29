@@ -37,25 +37,28 @@ export const phoneFiles = isPhone
   })
   : null;
 
-/** Null: it cannot be had. `onProgress`: only while it comes over the line. */
-export async function readFile(url: string, onProgress?: (loaded: number, total: number) => void): Promise<ArrayBuffer | null> {
-  if (phoneFiles) return phoneFiles.read(url, onProgress);
-  try {
+/** For a PC. A file that broke off on its way is asked for once more: a gun would keep a wrong sound for it. */
+async function fetchBytes(url: string): Promise<ArrayBuffer | null> {
+  const load = async () => {
     const response = await fetch(url);
     return response.ok ? await response.arrayBuffer() : null;
+  };
+  try {
+    return await load().catch(() => wait(300).then(load));
   } catch {
     return null;
   }
 }
 
+/** Null: it cannot be had. `onProgress`: only while it comes over the line. */
+export async function readFile(url: string, onProgress?: (loaded: number, total: number) => void): Promise<ArrayBuffer | null> {
+  return phoneFiles ? phoneFiles.read(url, onProgress) : fetchBytes(url);
+}
+
 /** Null: it cannot be had, or is no JSON. */
 export async function readJson<T>(url: string): Promise<T | null> {
   try {
-    if (!phoneFiles) {
-      const response = await fetch(url);
-      return response.ok ? await response.json() as T : null;
-    }
-    const bytes = await phoneFiles.read(url);
+    const bytes = await readFile(url);
     return bytes && JSON.parse(new TextDecoder().decode(bytes)) as T;
   } catch {
     return null;
