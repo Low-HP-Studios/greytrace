@@ -901,9 +901,11 @@ const scenes = {
       await glass.down(1, jump.x, jump.y);
       await wait(60);
       const changes = await page.evaluate(() => window.__edit.changes);
-      await glass.slide(1, jump.x - 130, jump.y - 90, 500);
+      // With four fingers it is at the top, beside the eye.
+      const [toX, toY] = jump.y > options.height / 2 ? [jump.x - 130, jump.y - 90] : [jump.x - 230, jump.y + 60];
+      await glass.slide(1, toX, toY, 500);
       const held = await boxOf("jump");
-      check("a dragged button is under the finger", Math.hypot(held.x - (jump.x - 130), held.y - (jump.y - 90)) < 9.5, `${Math.hypot(held.x - (jump.x - 130), held.y - (jump.y - 90)).toFixed(1)} points`);
+      check("a dragged button is under the finger", Math.hypot(held.x - toX, held.y - toY) < 9.5, `${Math.hypot(held.x - toX, held.y - toY).toFixed(1)} points`);
       const { off, drawnAnew } = await page.evaluate((before) => {
         const { late, changes: now } = window.__edit;
         const [x, y] = late.at(-1);
@@ -948,7 +950,7 @@ const scenes = {
       check("a slider fades it", seen < 0.5, `${seen}`);
       await wait(400);
       const own = await saved();
-      check("it is a copy of his own, saved", own.layout === "own1" && own.own.own1.jump.size > 10 && own.ownAbout.own1.from === "two", `${own.layout}, ${JSON.stringify(own.own?.own1?.jump)}`);
+      check("it is a copy of his own, saved", own.layout === "own1" && own.own.own1.jump.size > 10 && own.ownAbout.own1.from === (options.touch.layout ?? "two"), `${own.layout}, ${JSON.stringify(own.own?.own1?.jump)}`);
 
       // A pair on each other.
       const [jumpNow, fire] = [await boxOf("jump"), await boxOf("fire")];
@@ -1504,7 +1506,8 @@ const scenes = {
     /** The eye goes down and slides so many points; the finger stays there. */
     const look = async (dx, dy = 0, ms = 250) => { await glass.down(3, ex, ey); await glass.slide(3, ex + dx, ey + dy, ms); await wait(80); };
     const back = async () => { await glass.up(3); await wait(330); };
-    const place = async () => { await page.evaluate(() => window.__moveDebug.teleport(3, 0, 6)); await wait(250); };
+    // Not behind the plate that starts a challenge: some of his shots would hit it.
+    const place = async () => { await page.evaluate(() => window.__moveDebug.teleport(0, 0, 6)); await wait(250); };
     // A made-up press: its button stands on the sheet under More, which takes the eye away.
     const otherCamera = () => game.inModule("/input/hands.ts", ({ hands }) => {
       hands.press("touch", "view", performance.now());

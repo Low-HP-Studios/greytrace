@@ -40,7 +40,8 @@ function Line({ label, unit, ...line }: {
   );
 }
 
-function OneButton({ edit, view, place }: { edit: LayoutEdit; view: EditView; place: TouchPlace }) {
+/** `quiet`: a warning stands under it, and a low glass has no room for both. */
+function OneButton({ edit, view, place, quiet }: { edit: LayoutEdit; view: EditView; place: TouchPlace; quiet: boolean }) {
   const { parts } = view;
   const button = edit.buttonOf(place);
   if (!button) return null;
@@ -79,7 +80,7 @@ function OneButton({ edit, view, place }: { edit: LayoutEdit; view: EditView; pl
           : null}
         {canRemove(place) ? <button type="button" className="gt-le-chip is-last" onClick={() => edit.remove(place)}>Remove</button> : null}
       </div>
-      {LATCHING_PLACES.includes(place)
+      {quiet ? null : LATCHING_PLACES.includes(place)
         ? <p>{PRESS_HINTS[button.press]}</p>
         : canTurnView(place) || canRemove(place) ? null : <p>{place === "plates" ? "Both guns move together." : "This one always stays."}</p>}
     </>
@@ -176,7 +177,7 @@ export function EditorPanel({ edit, view, box, isFolded, onFold, onGrab, onTry, 
   let body: ReactNode;
   if (page === "add") body = <AddButtons edit={edit} />;
   else if (page === "layouts") body = <Layouts edit={edit} view={view} />;
-  else if (selected) body = <OneButton edit={edit} view={view} place={selected} />;
+  else if (selected) body = <OneButton edit={edit} view={view} place={selected} quiet={pair !== undefined} />;
   else body = <AllButtons edit={edit} view={view} />;
   return (
     <section ref={box} className="gt-le-panel" onPointerDownCapture={() => edit.settle()}>

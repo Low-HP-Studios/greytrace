@@ -134,13 +134,13 @@ export function PhonePause(props: PhonePauseProps) {
                 label="Buttons visible" min={percent(TOUCH_LIMITS.opacity[0])} max={percent(TOUCH_LIMITS.opacity[1])} step={5} suffix="%"
                 value={percent(touch.opacity)} onChange={(value) => setTouch({ opacity: value / 100 })}
               />
-              <p className="gt-pp-pad">{BUTTON_HINT}</p>
             </>
           )}
         <RangeField
           label="Volume" min={0} max={100} step={5} suffix="%"
           value={percent(audioVolumes.master)} onChange={(value) => setAudioVolumes((prev) => ({ ...prev, master: value / 100 }))}
         />
+        {device === "touch" ? <p className="gt-pp-pad">{BUTTON_HINT}</p> : null}
       </section>
     </div>
   );
