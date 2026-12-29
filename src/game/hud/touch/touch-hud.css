@@ -111,7 +111,8 @@
 /* ── Only at times ───────────────────────────────────────── */
 
 .touch-hud:not([data-more]) .in-more,
-.touch-hud:not([data-zooms]) .in-zoom {
+.touch-hud:not([data-zooms]) .in-zoom,
+.touch-hud:not([data-around]) [data-place='lookAround'] {
   visibility: hidden;
 }
 

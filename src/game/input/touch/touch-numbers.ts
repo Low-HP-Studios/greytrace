@@ -48,6 +48,9 @@ export const TOUCH = {
   boostFull: 350,
   boostMost: 1.8,
   boostSmoothMs: 30,
+  /** The eye button: so many times as far as the thumb turns the aim, to the side and up and down. */
+  aroundTimes: 2.2,
+  aroundUpTimes: 1.3,
 
   // ---- buttons ----
   /** Shorter is a tap (ms): sight, crouch and peek then stay by themselves. */

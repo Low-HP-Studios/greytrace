@@ -177,6 +177,7 @@ export function attachGlass({ root, safe, ring, nub, sign, zoom }: GlassParts): 
     flag("lock", stick.locked || stick.wouldLock);
     flag("more", touchPlay.moreOpen);
     flag("zooms", touchPlay.zooms);
+    flag("around", touchPlay.canLookAround);
     let atRest = null;
     for (const button of touchPlay.placed) {
       const { place } = button;

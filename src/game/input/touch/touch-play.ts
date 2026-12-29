@@ -32,6 +32,8 @@ export class TouchPlay {
   moreOpen = false;
   private readonly fingers = new Fingers<Job>(TOUCH.mostFingers);
   private readonly look = new ThumbLook(TOUCH);
+  /** The same for the finger on the eye button: it turns the view and leaves the aim. */
+  private readonly around = new ThumbLook(TOUCH);
   private readonly presses = new Map<HandAction, TouchPress>();
   private readonly kick = new WallKick();
   private readonly tapped = new TappedCrouch();
@@ -57,7 +59,7 @@ export class TouchPlay {
   lay(area: GlassArea, plates: readonly Placed<GlassPlace>[] = this.plates) {
     const { touch } = handSettings;
     this.area = area;
-    this.layout = getTouchLayout(touch);
+    this.layout = getTouchLayout(touch, (area.bottom - area.top) / this.perMm);
     if (plates !== this.plates) this.plates.splice(0, this.plates.length, ...plates);
     const buttons = Object.entries({ ...this.layout, ...getMoreButtons(touch) }) as [TouchPlace, TouchButton][];
     this.placed = [
@@ -93,6 +95,9 @@ export class TouchPlay {
     const rank = this.rankOf(finger.job);
     if (finger.job === "stick") {
       this.stick.move(x, y, nowMs);
+    } else if (finger.job === "lookAround") {
+      this.setSpeed();
+      this.around.move(finger, x, y, LOOK_RANK.free, nowMs);
     } else if (rank !== null) {
       this.setSpeed();
       this.look.move(finger, x, y, rank, nowMs);
@@ -106,6 +111,7 @@ export class TouchPlay {
     const finger = this.fingers.up(id);
     if (!finger) return;
     this.look.up(id);
+    this.around.up(id);
     const { job } = finger;
     if (job === "stick") this.stick.up();
     if (job === null || job === "look") return;
@@ -140,7 +146,7 @@ export class TouchPlay {
 
   step(nowMs: number, atMs: number) {
     if (!this.open) return;
-    const { hands, stick, look } = this;
+    const { hands, stick, look, around } = this;
     const { seen } = hands;
     stick.perMm = this.perMm;
     stick.step(nowMs, seen.aims);
@@ -150,6 +156,10 @@ export class TouchPlay {
 
     if (look.yaw !== 0 || look.pitch !== 0) hands.drag(look.yaw, look.pitch);
     look.clear();
+    // With the sight up there is nothing to look round for. The finger still there turns nothing until it was lifted.
+    if (seen.aims && this.fingers.has("lookAround")) this.endLookAround(atMs);
+    if (around.yaw !== 0 || around.pitch !== 0) hands.around(around.yaw, around.pitch);
+    around.clear();
 
     const ahead = stick.way.push > 0 && stick.way.y > 0.3;
     const { holdJumpKicks } = handSettings.touch;
@@ -185,12 +195,18 @@ export class TouchPlay {
     return seen.aims && seen.zoomSteps > 1 && !this.moreOpen;
   }
 
+  /** The eye button is there: like the zoom it makes room for the sheet, and with the sight up its place is free glass. */
+  get canLookAround(): boolean {
+    return !this.hands.seen.aims && !this.moreOpen;
+  }
+
   /** The end of everything the fingers do. Those still there do nothing until they were lifted. */
   private stop(atMs: number) {
     const { hands } = this;
     this.fingers.dropAll();
     this.stick.stop();
     this.look.stop();
+    this.around.stop();
     for (const [action, press] of this.presses) {
       press.clear();
       hands.release("touch", action, atMs);
@@ -220,6 +236,7 @@ export class TouchPlay {
   private readonly isOpen = (place: GlassPlace): boolean => {
     if (place === "stick") return false;
     if (place === "zoom") return this.zooms;
+    if (place === "lookAround") return this.canLookAround;
     return this.moreOpen || !MORE_PLACES.includes(place as TouchPlace);
   };
 
@@ -244,7 +261,7 @@ export class TouchPlay {
   }
 
   private rankOf(job: Job | null): LookRank | null {
-    if (job === null || job === "stick") return null;
+    if (job === null || job === "stick" || job === "lookAround") return null;
     if (job === "look") return LOOK_RANK.free;
     const button = this.buttonOf(job);
     if (!button?.look) return null;
@@ -278,6 +295,13 @@ export class TouchPlay {
     this.tell(action, atMs);
   }
 
+  private endLookAround(atMs: number) {
+    for (const finger of this.fingers.list) if (finger.job === "lookAround") finger.job = null;
+    this.pressOf("lookAround").clear();
+    this.around.stop();
+    this.tell("lookAround", atMs);
+  }
+
   private tell(action: HandAction, atMs: number) {
     if (this.pressOf(action).down) this.hands.press("touch", action, atMs);
     else this.hands.release("touch", action, atMs);
@@ -285,19 +309,21 @@ export class TouchPlay {
 
   private setSpeed() {
     const { thumb, thumbBy, invert, swipeBoost } = handSettings.touch;
-    const { look } = this;
+    const { look, around } = this;
     look.turn = thumb * thumbBy.hip * RADIANS;
     look.turnUp = invert ? -look.turn : look.turn;
+    around.turn = look.turn * TOUCH.aroundTimes;
+    around.turnUp = look.turnUp * TOUCH.aroundUpTimes;
     look.boosts = swipeBoost && this.hands.seen.raise === 0;
     look.perMm = TOUCH.perMm;
   }
 
   /** The trigger and all the rest has to be let go once; a finger on it only turns the view. */
   private keepAtGo() {
-    for (const [action, press] of this.presses) if (action !== "aim") press.clear();
+    for (const [action, press] of this.presses) if (action !== "aim" && action !== "lookAround") press.clear();
     for (const finger of this.fingers.list) {
       const { job } = finger;
-      if (job === "stick" || job === "look" || job === "aim") continue;
+      if (job === "stick" || job === "look" || job === "aim" || job === "lookAround") continue;
       finger.job = this.rankOf(job) === null ? null : "look";
     }
     this.crouchUpAt = null;
