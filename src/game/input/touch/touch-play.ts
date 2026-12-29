@@ -42,6 +42,10 @@ export class TouchPlay {
   private sprinted = false;
   private seenLetGo: number;
   private open = false;
+  /** The finger on the gun in the hands; lifted soon and in the same place it puts the gun away. */
+  private onHeldGun: { id: number; ms: number } | null = null;
+  private shotMs = Number.NEGATIVE_INFINITY;
+  private takenMs = Number.NEGATIVE_INFINITY;
 
   /** `getHeldPlate`: the plate of the gun in the hands; null with empty ones. */
   constructor(private readonly hands: Hands, private readonly getHeldPlate: () => "longGun" | "shortGun" | null) {
@@ -83,7 +87,8 @@ export class TouchPlay {
       this.moreOpen = !wasMore;
     } else {
       finger.job = place;
-      this.press(this.actionOf(place), nowMs, atMs);
+      if (place === "longGun" || place === "shortGun") this.touchGun(place, id, nowMs, atMs);
+      else this.press(this.actionOf(place), nowMs, atMs);
     }
   }
 
@@ -109,8 +114,15 @@ export class TouchPlay {
     const { job } = finger;
     if (job === "stick") this.stick.up();
     if (job === null || job === "look") return;
+    if (this.onHeldGun?.id === id) {
+      const isTap = nowMs - this.onHeldGun.ms < TOUCH.tapMs &&
+        Math.hypot(finger.x - finger.fromX, finger.y - finger.fromY) < TOUCH.awaySlip * TOUCH.perMm;
+      if (isTap && !this.fights(nowMs)) this.press("unarm", nowMs, atMs);
+      this.onHeldGun = null;
+    }
     const action = this.actionOf(job);
     if (!action || !HAND_ACTIONS[action].held) return;
+    if (action === "fire") this.shotMs = nowMs;
     this.pressOf(action).lift(this.kindOf(job), nowMs, TOUCH.tapMs);
     this.tell(action, atMs);
   }
@@ -198,6 +210,7 @@ export class TouchPlay {
     hands.release("touch", "sprint", atMs);
     hands.stick(0, 0, 0, false);
     this.crouchUpAt = null;
+    this.onHeldGun = null;
     this.sprinted = false;
     this.moreOpen = false;
   }
@@ -224,13 +237,25 @@ export class TouchPlay {
   };
 
   private actionOf(place: GlassPlace): HandAction | null {
-    if (place === "stick" || place === "more") return null;
-    if (place === "fireLeft") return "fire";
-    if (place === "longGun" || place === "shortGun") {
-      if (this.getHeldPlate() === place) return "reload";
-      return place === "longGun" ? "primary" : "sidearm";
+    if (place === "stick" || place === "more" || place === "longGun" || place === "shortGun") return null;
+    return place === "fireLeft" ? "fire" : place;
+  }
+
+  /** The gun that is not in the hands is taken at once; the one in the hands is put away when the finger lifts. */
+  private touchGun(plate: "longGun" | "shortGun", id: number, nowMs: number, atMs: number) {
+    if (this.getHeldPlate() !== plate) {
+      this.takenMs = nowMs;
+      this.press(plate === "longGun" ? "primary" : "sidearm", nowMs, atMs);
+    } else if (!this.fights(nowMs)) {
+      this.onHeldGun = { id, ms: nowMs };
     }
-    return place;
+  }
+
+  /** A finger that comes to the gun in the hands now is there by accident, or taps a second time out of haste. */
+  private fights(nowMs: number): boolean {
+    const { hands } = this;
+    return hands.held("fire") || hands.held("aim") || hands.seen.raise > 0 ||
+      nowMs - this.shotMs < TOUCH.awayAfterShotMs || nowMs - this.takenMs < TOUCH.awayAfterTakeMs;
   }
 
   private buttonOf(place: GlassPlace): TouchButton | undefined {

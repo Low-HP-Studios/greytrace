@@ -6,6 +6,7 @@ import { MORE_PLACES } from "../../input/touch/layouts";
 import { attachGlass, getGlass, subscribeGlass } from "../../input/touch/touch-layer";
 import type { GlassPlace } from "../../input/touch/touch-play";
 import type { TouchPlace } from "../../settings/touch/touch-settings";
+import type { WeaponSlotId } from "../../Weapon";
 import { getLoadoutFinish, getWeapon, type WeaponLoadout } from "../../weapons/catalog";
 import { getLoadoutSight } from "../../weapons/sight-choice";
 import { markUrl } from "../gun-marks";
@@ -18,16 +19,11 @@ import "./touch-hud.css";
 const LOW_SHARE = 0.25;
 const WORDS: Partial<Record<GlassPlace, string>> = { guns: "Guns", view: "Camera", inspect: "Look" };
 
-/** In shares of the field: a square with one corner cut off. */
-const SQUARE = "M0 0H100V73L73 100H0Z";
-/** Eight sides, a flat one on top. */
-const ROUND = "M30.9 3.8 69.1 3.8 96.2 30.9 96.2 69.1 69.1 96.2 30.9 96.2 3.8 69.1 3.8 30.9Z";
-
-/** The ground of a button: see-through, with a light line and a dark one round it, for sand and for sky. */
-const Ground = ({ path }: { path: string }) => (
-  <svg className="touch-ground" viewBox="0 0 100 100" preserveAspectRatio="none">
-    <path className="edge" d={path} />
-    <path className="face" d={path} />
+/** The ground of a button, as round as the place where a finger counts: see-through, with a light line and a dark one round it, for sand and for sky. */
+const Ground = () => (
+  <svg className="touch-ground" viewBox="0 0 100 100">
+    <circle className="edge" cx="50" cy="50" r="50" />
+    <circle className="face" cx="50" cy="50" r="50" />
   </svg>
 );
 
@@ -64,7 +60,7 @@ const Button = memo(function Button({ button }: { button: Placed<GlassPlace> }) 
       data-place={place}
       style={boxOf(button)}
     >
-      <Ground path={SQUARE} />
+      <Ground />
       <TouchIcon place={place} />
       {word ? <b className="touch-word">{word}</b> : null}
       {place === "crouch" ? <SlideLine /> : null}
@@ -72,11 +68,12 @@ const Button = memo(function Button({ button }: { button: Placed<GlassPlace> }) 
   );
 });
 
-/** A carried gun. The one in the hands is wide: a tap on it reloads, on the other takes that one. */
-function Plate({ button, slot, held, wait, loadout }: {
+/** A carried gun. A tap takes it, or puts it away when it is in the hands. `last`: with empty hands, the gun that was in them. */
+function Plate({ button, slot, held, last, wait, loadout }: {
   button: Placed<GlassPlace>;
   slot: HudGun;
   held: boolean;
+  last: boolean;
   wait: GunWait | null;
   loadout: WeaponLoadout;
 }) {
@@ -87,7 +84,7 @@ function Plate({ button, slot, held, wait, loadout }: {
   const loads = held && wait?.startedAt === null;
   return (
     <span
-      className={`touch-plate${held ? " is-held" : ""}${wait ? " is-waiting" : ""}${loads ? " is-loading" : ""}${rounds <= magazine * LOW_SHARE ? " is-low" : ""}`}
+      className={`touch-plate${held ? " is-held" : ""}${last ? " is-last" : ""}${wait ? " is-waiting" : ""}${loads ? " is-loading" : ""}${rounds <= magazine * LOW_SHARE ? " is-low" : ""}`}
       data-place={button.place}
       style={boxOf(button)}
     >
@@ -96,6 +93,7 @@ function Plate({ button, slot, held, wait, loadout }: {
       <b className="touch-plate__rounds">{rounds}</b>
       {held ? <span className="touch-plate__magazine">{magazine}</span> : null}
       {loads ? <b className="touch-plate__loads">Loading</b> : null}
+      {last ? <b className="touch-plate__away">Put away</b> : null}
       {wait ? <Line key={wait.startedAt} wait={wait} /> : null}
     </span>
   );
@@ -113,7 +111,7 @@ export default function TouchHud({ paused, loadout }: { paused: boolean; loadout
   const sign = useRef<HTMLSpanElement>(null);
   const zoom = useRef<HTMLElement>(null);
   const { placed, opacity } = useSyncExternalStore(subscribeGlass, getGlass);
-  const { wanted, slotA, slotB, wait } = useLoadoutHud();
+  const { wanted, lastGun, slotA, slotB, wait } = useLoadoutHud();
   // The card of a challenge has buttons of its own.
   const covered = isCardPhase(useRun().phase) || paused;
 
@@ -125,6 +123,8 @@ export default function TouchHud({ paused, loadout }: { paused: boolean; loadout
   }, []);
 
   const spotOf = (place: GlassPlace) => placed.find((button) => button.place === place);
+  const stateOf = (slot: WeaponSlotId) =>
+    ({ held: wanted === slot, last: wanted === null && lastGun === slot, wait: wanted === slot ? wait : null });
   const stick = spotOf("stick");
   const zoomSpot = spotOf("zoom");
   const long = spotOf("longGun");
@@ -138,22 +138,22 @@ export default function TouchHud({ paused, loadout }: { paused: boolean; loadout
     >
       <div ref={safe} className="touch-safe"><i className="touch-edge" /></div>
       <span ref={ring} className="touch-stick" style={stick ? boxOf(stick) : undefined}>
-        <Ground path={ROUND} />
+        <Ground />
         <span ref={sign} className="touch-runner">
-          <Ground path={SQUARE} />
+          <Ground />
           <svg className="touch-icon" viewBox="0 0 56 56"><Runner /></svg>
         </span>
-        <span ref={nub} className="touch-nub"><Ground path={ROUND} /></span>
+        <span ref={nub} className="touch-nub"><Ground /></span>
       </span>
       {placed.map((button) => (
         ["stick", "zoom", "longGun", "shortGun"].includes(button.place) ? null : <Button key={button.place} button={button} />
       ))}
       <span className="touch-button in-zoom" data-place="zoom" style={zoomSpot ? boxOf(zoomSpot) : undefined}>
-        <Ground path={SQUARE} />
+        <Ground />
         <b ref={zoom} className="touch-zoom" />
       </span>
-      {long ? <Plate button={long} slot={slotA} held={wanted === "slotA"} wait={wanted === "slotA" ? wait : null} loadout={loadout} /> : null}
-      {short ? <Plate button={short} slot={slotB} held={wanted === "slotB"} wait={wanted === "slotB" ? wait : null} loadout={loadout} /> : null}
+      {long ? <Plate button={long} slot={slotA} {...stateOf("slotA")} loadout={loadout} /> : null}
+      {short ? <Plate button={short} slot={slotB} {...stateOf("slotB")} loadout={loadout} /> : null}
     </div>
   );
 }

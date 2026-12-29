@@ -6,8 +6,8 @@ export type Spot = Readonly<{ fromX: "left" | "right"; x: number; fromY: "top" |
 /** Points of the page; y goes down. */
 export type GlassArea = Readonly<{ left: number; top: number; right: number; bottom: number }>;
 
-/** A button as it is drawn, in points: its middle, and half its width and height. */
-export type Placed<P> = Readonly<{ place: P; x: number; y: number; halfW: number; halfH: number }>;
+/** As it is drawn, in points: its middle, and half its width and height. Buttons are round, the plates of the guns are not. */
+export type Placed<P> = Readonly<{ place: P; x: number; y: number; halfW: number; halfH: number; round: boolean }>;
 
 const clamp = (value: number, least: number, most: number) => Math.max(least, Math.min(most, value));
 
@@ -24,6 +24,7 @@ export function placeSpot<P>(place: P, spot: Spot, area: GlassArea, perMm: numbe
     y: clamp(y, area.top + half, area.bottom - half),
     halfW: half,
     halfH: half,
+    round: true,
   };
 }
 
@@ -74,19 +75,28 @@ export function placeSign<P>(
   return false;
 }
 
+/** How far a point is from the edge of a button; below 0 inside of it. Null: too far for a finger to mean it. */
+function farFrom<P>({ x, y, halfW, halfH, round }: Placed<P>, atX: number, atY: number, least: number): number | null {
+  const grows = (half: number) => Math.max(0, least / 2 - half);
+  if (round) {
+    const out = Math.hypot(atX - x, atY - y) - halfW;
+    return out > grows(halfW) ? null : out;
+  }
+  const outX = Math.abs(atX - x) - halfW;
+  const outY = Math.abs(atY - y) - halfH;
+  return outX > grows(halfW) || outY > grows(halfH) ? null : Math.max(outX, outY);
+}
+
 /**
- * The button under a finger, or null. A small one counts for `least` points
- * across; where two of these fields overlap, the one drawn nearer wins.
+ * The button under a finger, or null. A round one counts as the circle that is drawn, a small one for `least`
+ * points across; where two of these fields overlap, the one drawn nearer wins.
  */
 export function placeAt<P>(placed: readonly Placed<P>[], x: number, y: number, least: number, isOpen: (place: P) => boolean): Placed<P> | null {
   let found: Placed<P> | null = null;
   let nearest = Number.POSITIVE_INFINITY;
   for (const button of placed) {
-    const outX = Math.abs(x - button.x) - button.halfW;
-    const outY = Math.abs(y - button.y) - button.halfH;
-    if (outX > Math.max(0, least / 2 - button.halfW) || outY > Math.max(0, least / 2 - button.halfH)) continue;
-    const out = Math.max(outX, outY);
-    if (out >= nearest || !isOpen(button.place)) continue;
+    const out = farFrom(button, x, y, least);
+    if (out === null || out >= nearest || !isOpen(button.place)) continue;
     nearest = out;
     found = button;
   }

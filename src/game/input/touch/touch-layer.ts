@@ -39,13 +39,14 @@ export function subscribeGlass(listener: () => void) {
   };
 }
 
-/** The plates of the guns, millimetres: the one of the gun in the hands is wide. They keep their sides. */
+/** The plates of the guns, millimetres: the one of the last gun in the hands is wide. They keep their sides. */
 const PLATE = { wide: 21.5, small: 14, high: 7.6, gap: 1, bottom: 0.2 };
 /** What stands left and right of them on the lower edge. */
 const PLATES_FROM = { left: 25, right: 32.7 };
 
 function placePlates(area: GlassArea, perMm: number, mirror: boolean): Placed<GlassPlace>[] {
-  const isShort = getHeldPlate() === "shortGun";
+  // With empty hands nothing moves: the next tap in the same place takes the gun again.
+  const isShort = getLoadoutHud().lastGun === "slotB";
   const long = (isShort ? PLATE.small : PLATE.wide) * perMm;
   const short = (isShort ? PLATE.wide : PLATE.small) * perMm;
   const gap = PLATE.gap * perMm;
@@ -56,8 +57,8 @@ function placePlates(area: GlassArea, perMm: number, mirror: boolean): Placed<Gl
   const halfH = (PLATE.high * perMm) / 2;
   const y = area.bottom - PLATE.bottom * perMm - halfH;
   return [
-    { place: "longGun", x: start + long / 2, y, halfW: long / 2, halfH },
-    { place: "shortGun", x: start + long + gap + short / 2, y, halfW: short / 2, halfH },
+    { place: "longGun", x: start + long / 2, y, halfW: long / 2, halfH, round: false },
+    { place: "shortGun", x: start + long + gap + short / 2, y, halfW: short / 2, halfH, round: false },
   ];
 }
 

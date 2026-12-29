@@ -23,8 +23,8 @@ export function makeGlass({ fps = 60, blocks = [], area = PHONE, yaw = 0 } = {})
   let heldPlate = "longGun";
   const glass = new TouchPlay(hands, () => heldPlate);
   glass.lay(area, [
-    { place: "longGun", x: 350, y: 345, halfW: 65, halfH: 23 },
-    { place: "shortGun", x: 465, y: 345, halfW: 42, halfH: 23 },
+    { place: "longGun", x: 350, y: 345, halfW: 65, halfH: 23, round: false },
+    { place: "shortGun", x: 465, y: 345, halfW: 42, halfH: 23, round: false },
   ]);
   const sim = new MovementSim(worldOf(blocks));
   sim.reset(0, 0, 0, yaw);

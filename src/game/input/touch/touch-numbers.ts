@@ -52,6 +52,13 @@ export const TOUCH = {
   // ---- buttons ----
   /** Shorter is a tap (ms): sight, crouch and peek then stay by themselves. */
   tapMs: 250,
+  /**
+   * A tap on the gun in the hands puts it away. Not in a fight: so long (ms) after the last shot and after that gun
+   * was taken, and with the sight up, it does nothing. Nor when the finger goes further than this (mm).
+   */
+  awayAfterShotMs: 300,
+  awayAfterTakeMs: 400,
+  awaySlip: 2,
   /** A tapped crouch goes up so long after the jump that uses it (ms): slide jump and high kick still see it. */
   crouchAfterJumpMs: 20,
 

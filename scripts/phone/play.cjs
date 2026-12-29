@@ -390,12 +390,14 @@ const scenes = {
       await wait(150);
       const shot = await state();
       check("the left fire button fires", shot.ammo[1] < second.ammo[1], `${second.ammo[1]} to ${shot.ammo[1]}`);
+      await wait(300);
       await tap("shortGun");
-      check("a tap on the gun in the hands reloads", (await state()).reloading);
-      await reloaded(page);
+      await wait(900);
+      check("a tap on the gun in the hands puts it away", (await state()).gun === null, `${(await state()).gun}`);
+      await shoot(game, "empty");
       await tap("longGun");
       await wait(1300);
-      check("and back", (await state()).gun === gun);
+      check("and one on the other takes it", (await state()).gun === gun);
 
       await tap("peekRight");
       await wait(350);
