@@ -28,6 +28,8 @@ export class PadPlay {
   private readonly sprint = new SprintLatch(PAD);
   /** Since when the button for the other gun is held; null: not, or it has emptied the hands already. */
   private otherGunSince: number | null = null;
+  /** The same for the bot level, whose button held long enough is the help. */
+  private botLevelSince: number | null = null;
   private readonly jobs = new Map<PadButton, PadAction>();
   private jobsOf: PadSettings | null = null;
 
@@ -63,6 +65,17 @@ export class PadPlay {
       if (down) this.sprint.press(this.way.x, this.way.y, this.way.push);
       return;
     }
+    // A tap must not step the level of somebody who wants the help, so it counts as it is let go.
+    if (action === "botLevel") {
+      if (down) {
+        this.botLevelSince = nowMs;
+      } else if (this.botLevelSince !== null) {
+        const isHeld = nowMs - this.botLevelSince >= PAD.helpHoldMs;
+        this.botLevelSince = null;
+        this.tap(isHeld ? "help" : "botLevel", atMs);
+      }
+      return;
+    }
     if (action === "otherGun") this.otherGunSince = down ? nowMs : null;
     if (down) this.hands.press("pad", action, atMs);
     else this.hands.release("pad", action, atMs);
@@ -96,8 +109,11 @@ export class PadPlay {
 
     if (this.otherGunSince !== null && nowMs - this.otherGunSince >= PAD.unarmHoldMs) {
       this.otherGunSince = null;
-      hands.press("pad", "unarm", atMs);
-      hands.release("pad", "unarm", atMs);
+      this.tap("unarm", atMs);
+    }
+    if (this.botLevelSince !== null && nowMs - this.botLevelSince >= PAD.helpHoldMs) {
+      this.botLevelSince = null;
+      this.tap("help", atMs);
     }
   }
 
@@ -105,6 +121,12 @@ export class PadPlay {
   stop() {
     this.sprint.stop();
     this.otherGunSince = null;
+    this.botLevelSince = null;
     this.fresh.take(this.way.x, this.way.y, this.way.push > 0);
+  }
+
+  private tap(action: HandAction, atMs: number) {
+    this.hands.press("pad", action, atMs);
+    this.hands.release("pad", action, atMs);
   }
 }

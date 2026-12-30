@@ -74,17 +74,25 @@ export function MeleeUse({ look, keys }: { look: MeleeLook | null; keys: Control
   } else if (device === "pad") {
     rows.push(
       { id: "unarm", caps: <ActionPrint action="unarm">{null}</ActionPrint>, text: look ? "Hold: guns away, knife out" : "Hold: guns away" },
-      { id: "fire", caps: <ActionPrint action="fire">{null}</ActionPrint>, text: strikes },
+      {
+        id: "fire",
+        caps: <><ActionPrint action="fire">{null}</ActionPrint><ActionPrint action="melee">{null}</ActionPrint></>,
+        text: strikes,
+      },
       { id: "jump", caps: <ActionPrint action="jump">{null}</ActionPrint>, text: flies },
     );
     if (look) rows.push({ id: "inspect", caps: <ActionPrint action="inspect">{null}</ActionPrint>, text: "Look at it" });
   } else {
     rows.push(
       { id: "unarm", caps: null, text: "Tap the gun in your hand to put it away" },
-      { id: "fire", caps: null, text: `Fire: ${strikes.toLowerCase()}` },
+      { id: "fire", caps: null, text: `Fire, or the button with the fist: ${strikes.toLowerCase()}` },
       { id: "jump", caps: null, text: flies },
     );
   }
+  // Beside a gun: what does it on the device he holds.
+  let withGun: ReactNode = "the button with the fist";
+  if (byKeys) withGun = keys.melee ? <Cap code={keys.melee} /> : null;
+  else if (device === "pad") withGun = <ActionPrint action="melee">{null}</ActionPrint>;
   return (
     <section className="gt-melee-use">
       <h2>How to use {look ? "it" : "them"}</h2>
@@ -97,8 +105,8 @@ export function MeleeUse({ look, keys }: { look: MeleeLook | null; keys: Control
         ))}
       </ul>
       <p className="gt-pages-line">
-        {byKeys && keys.melee
-          ? <>With a gun in your hand, <Cap code={keys.melee} /> is a punch with your left{look ? ", and the knife stays away" : ""}.</>
+        {withGun
+          ? <>With a gun in your hand, {withGun} is a punch with your left{look ? ", and the knife stays away" : ""}.</>
           : look ? "The knife is only a look: your fists hit exactly the same." : null}
       </p>
     </section>

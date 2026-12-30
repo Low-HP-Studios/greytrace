@@ -9,6 +9,8 @@ export type HandAction =
 export type ActionInfo = {
   /** In the button list of the settings. */
   name: string;
+  /** The same in the list of a controller, where holding the button does something else as well. */
+  padName?: string;
   /** The key that does the same: one of the player's own, one that is fixed, or a word for the mouse. */
   key?: keyof ControlBindings;
   fixedKey?: string;
@@ -38,9 +40,9 @@ export const HAND_ACTIONS: Record<HandAction, ActionInfo> = {
   guns: { name: "Gun rack", fixedKey: "KeyB" },
   pause: { name: "Pause", fixedKey: "Escape" },
   help: { name: "Help", fixedKey: "KeyH" },
-  botLevel: { name: "Bot level", fixedKey: "KeyN" },
+  botLevel: { name: "Bot level", padName: "Bot level (hold: help)", fixedKey: "KeyN" },
   // Only on the glass so far: no key and no button of a controller has it.
   lookAround: { name: "Look around", held: true },
-  // No button of a controller and none on the glass has it yet; with empty hands Fire does the same.
+  // With empty hands Fire does the same.
   melee: { name: "Melee", key: "melee" },
 };

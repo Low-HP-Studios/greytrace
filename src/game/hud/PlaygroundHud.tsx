@@ -64,8 +64,7 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
   const [, forceToastRefresh] = useState(0);
   const device = useDevice();
   const byPad = device === "pad";
-  // No button of its own there: with empty hands Fire punches.
-  const byFire = device !== "mouse";
+  const byTouch = device === "touch";
   // A challenge has its own words and keys on the screen.
   const runPhase = useRun().phase;
   const inRun = runPhase !== "idle";
@@ -142,14 +141,15 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
               <ActionPrint action="guns"><span className="pg-hud__key">B</span></ActionPrint>
               Guns
             </div>
-            {keybinds.melee === "" && !byFire
+            {keybinds.melee === "" && device === "mouse"
               ? null
               : (
                 <div className="pg-hud__row">
-                  <ActionPrint action="fire">
+                  <ActionPrint action="melee">
                     <span className="pg-hud__key"><KeyPrint code={keybinds.melee} /></span>
                   </ActionPrint>
-                  {byFire ? "With empty hands: punch, harder in a jump" : "Punch, harder in a jump"}
+                  {byTouch ? "The button with the fist: punch" : "Punch"}, harder in a jump
+                  {device === "mouse" ? null : ". With empty hands Fire does it too"}
                 </div>
               )}
             {keybinds.inspect === "" && !byPad
@@ -187,7 +187,7 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
               : null}
             <div className="pg-hud__row">
               <ActionPrint action="help"><span className="pg-hud__key">H</span></ActionPrint>
-              Hide
+              {byPad ? "Hold: hide" : "Hide"}
             </div>
           </div>
         )
@@ -200,7 +200,7 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
             </div>
             <div className="pg-hud__row">
               <ActionPrint action="help"><span className="pg-hud__key">H</span></ActionPrint>
-              Help
+              {byPad ? "Hold: help" : "Help"}
             </div>
           </div>
         )}
