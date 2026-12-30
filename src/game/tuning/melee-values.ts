@@ -1,3 +1,4 @@
+import { FLINCH } from "../melee/flinch-data";
 import { MELEE, type MeleeKind, type MeleeRow } from "../melee/melee-data";
 import type { TunedValue, TuningTab } from "./values";
 
@@ -46,7 +47,7 @@ function rowValues(kind: MeleeKind): TunedValue[] {
 export const MELEE_TAB: TuningTab = {
   id: "melee",
   name: "Melee",
-  sources: [MELEE, MELEE.punch, MELEE.flying],
+  sources: [MELEE, MELEE.punch, MELEE.flying, FLINCH],
   presets: [],
   groups: [
     { id: "melee-punch", name: "Punch", values: rowValues("punch") },
@@ -64,6 +65,17 @@ export const MELEE_TAB: TuningTab = {
         valueOf<"fist" | "forgives" | "viewPush">(MELEE, "viewPush", "melee.viewPush", "MELEE", 1, {
           name: "View nods at a hit", hint: "A short push of the picture. Your aim stays where it is. 0 is none.", unit: "°", min: 0, max: 2, step: 0.1,
         }),
+        {
+          key: "melee.flinch", name: "Flinch", hint: "How far a dummy or a bot gives way when your fist lands. 0 is not at all.",
+          unit: "%", min: 0, max: 200, step: 5,
+          code: { at: "src/game/melee/flinch-data.ts: FLINCH.amount", text: () => `amount: ${Number(FLINCH.amount.toFixed(4))}` },
+          // A save with a punch in it and without this is from before anybody flinched.
+          before: { beside: "melee.fist", was: 0 },
+          get: () => FLINCH.amount * 100,
+          set: (value) => {
+            FLINCH.amount = value / 100;
+          },
+        },
       ],
     },
   ],
