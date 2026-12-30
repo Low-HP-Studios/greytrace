@@ -147,6 +147,8 @@ const _fore = new THREE.Vector3();
 const _fist = new THREE.Quaternion();
 const _parent = new THREE.Quaternion();
 const _shift = new THREE.Vector3();
+const _before = [0, 1, 2, 3].map(() => new THREE.Quaternion());
+const _now = new THREE.Quaternion();
 
 export class PunchHand {
   /** 0-1, left and right: this hand is where the punch has it, not where it was; and how far its fist is closed. */
@@ -306,6 +308,10 @@ export class PunchHand {
     arm.out = since < 0 ? smoothstep(Math.max(drawn * 0.5, out * 1.2)) * share : (1 - home) * share;
     this.closed[i] = Math.max(since < 0 ? smoothstep((drawn + out * 2) / 1.2) : 1 - smoothstep((home - 0.45) / 0.55), 0) * share;
 
+    // The solve wants an arm a little bent and its collarbone its own way: over the first and the last bit it comes in joint by joint.
+    const solved = smoothstep(4 * (since < 0 ? drawn * 0.5 + out : 1 - home)) * smoothstep(4 * share);
+    if (solved < 1) bonesOf(chain, (bone, n) => _before[n].copy(bone.quaternion));
+
     this.bringShoulder(chain, i, _at, lerp(MOST_SHOULDER[view.kind].seen, MOST_SHOULDER[view.kind].own, own) * scale, OWN_SHOULDER_DOWN[view.kind] * own * arm.out, own);
 
     // Its own count of the wrist's turns: the hold on the gun keeps the one it had.
@@ -327,6 +333,10 @@ export class PunchHand {
       solveArmIK(chain, _at, _homeQuat, _pole, 1, 1 - weight);
     }
     chain.twist = twist;
+    if (solved < 1) {
+      bonesOf(chain, (bone, n) => bone.quaternion.slerpQuaternions(_before[n], _now.copy(bone.quaternion), solved));
+      chain.upper.parent?.updateMatrixWorld(true);
+    }
     this.moved[i] ??= chain;
   }
 

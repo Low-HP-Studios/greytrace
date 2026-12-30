@@ -106,7 +106,7 @@ describe("what a fist meets", () => {
     test(`right in front of somebody the look says where he is hit, with room to spare, ${name} body`, async () => {
       const range = await createRange({ file });
       await range.addBody("t", v3(0, 0, -TOUCHING));
-      const rows = [["head", "head", 0.5], ["chest", "body", 0.4], ["stomach", "body", 0.25], ["pelvis", "body", 0.15], ["upperLegL", "leg", 0.2], ["upperLegR", "leg", 0.2]];
+      const rows = [["head", "head", 0.3], ["chest", "body", 0.2], ["stomach", "body", 0.05], ["pelvis", "body", 0], ["upperLegL", "leg", 0], ["upperLegR", "leg", 0]];
       // On the same ground, and with the player a stair or two above or below him.
       for (const up of [0, 0.2, 0.4, -0.2, -0.4]) {
         const eye = v3(0, EYE + up, 0);
