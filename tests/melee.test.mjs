@@ -1,0 +1,164 @@
+// The rules of a hit with the hand: the same at every frame rate, nothing lost and nothing twice.
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { loadModule } from "../scripts/load-module.mjs";
+
+const { Melee } = await loadModule("/src/game/melee/melee.ts");
+const { MELEE, EARLY_PRESS_MS, LET_GO_MS } = await loadModule("/src/game/melee/melee-data.ts");
+const RATES = [30, 60, 144, 200];
+const EMPTY = { armed: false, free: true, inAir: false };
+const GUN = { ...EMPTY, armed: true };
+const AIR = { ...EMPTY, inAir: true };
+
+/**
+ * Plays `keys` ([ms, what to do]) at a frame rate, each at its own time before the frame that finds it, and
+ * notes what comes of it. `at(ms)` says what the player has and does; `meets(ms)` whether the fist meets somebody.
+ */
+function play(rate, keys, { until = 3000, at = () => EMPTY, meets = () => false } = {}) {
+  const melee = new Melee();
+  const out = { melee, punches: [], phases: [] };
+  const waiting = [...keys];
+  const step = 1000 / rate;
+  // Not on a round number, so that no key lies on a frame.
+  for (let now = 3.7; now < until; now += step) {
+    while (waiting.length > 0 && waiting[0][0] <= now) {
+      const [ms, act] = waiting.shift();
+      act(melee, ms);
+    }
+    let landedAt = null;
+    melee.step(at(now), now, (ms, last) => {
+      const met = meets(ms);
+      if (met || last) landedAt = ms;
+      return met;
+    });
+    const { view } = melee;
+    if (melee.started) {
+      out.punches.push({ at: melee.startedAt, seen: now, hand: view.hand, kind: view.kind, lands: null, hits: false });
+    }
+    const punch = out.punches.at(-1);
+    if (melee.landed) {
+      assert.equal(punch.lands, null, "a punch lands once");
+      punch.lands = landedAt - melee.startedAt;
+      punch.hits = meets(landedAt);
+      assert.ok(now - landedAt < step + 10, "told in the frame it happens in");
+    }
+    out.phases.push({ now, active: view.active, phase: view.phase, share: view.share });
+  }
+  return out;
+}
+const press = (melee, ms) => melee.press(ms);
+const down = (melee, ms) => { melee.press(ms); melee.hold(true); };
+const up = (melee) => melee.hold(false);
+const near = (value, wanted, within = 0.01) => assert.ok(Math.abs(value - wanted) <= within, `${value}, not ${wanted}`);
+
+describe("a hit with the hand", () => {
+  for (const rate of RATES) {
+    test(`one press: out, there, and back at its times, ${rate} frames a second`, () => {
+      const { punches, phases } = play(rate, [[500, press]], { meets: () => true });
+      assert.equal(punches.length, 1);
+      near(punches[0].at, 500);
+      near(punches[0].lands, MELEE.punch.landMs);
+      const shown = phases.filter(({ active }) => active);
+      assert.ok(shown.every(({ share }) => share === 1));
+      assert.ok(shown.every(({ phase }, i) => i === 0 || phase > shown[i - 1].phase));
+      near(shown.at(-1).now, 500 + MELEE.punch.wholeMs, 1000 / rate);
+    });
+
+    test(`held with empty hands: left, right, left, at the even pace, ${rate} frames a second`, () => {
+      const { punches } = play(rate, [[500, down], [500 + MELEE.punch.nextMs * 3 + 40, up]]);
+      assert.deepEqual(punches.map(({ hand }) => hand), ["left", "right", "left", "right"]);
+      punches.forEach(({ at }, i) => near(at, 500 + i * MELEE.punch.nextMs));
+    });
+
+    test(`with a gun it is always the left hand, and a held trigger is the gun's, ${rate} frames a second`, () => {
+      const { punches } = play(rate, [[500, down], [1200, press], [1800, press]], { at: () => GUN });
+      assert.deepEqual(punches.map(({ hand }) => hand), ["left", "left", "left"]);
+      assert.deepEqual(punches.map(({ at }) => at), [500, 1200, 1800]);
+    });
+
+    test(`an early press waits, one that is too early does not, ${rate} frames a second`, () => {
+      const frame = 1000 / rate;
+      const next = 500 + MELEE.punch.nextMs;
+      const waits = play(rate, [[500, press], [next - EARLY_PRESS_MS + 5, press]]);
+      assert.equal(waits.punches.length, 2);
+      near(waits.punches[1].at, next);
+      const gone = play(rate, [[500, press], [next - EARLY_PRESS_MS - frame - 5, press]]);
+      assert.equal(gone.punches.length, 1);
+    });
+
+    test(`a flying hit: the right fist, its own times, one in each jump, ${rate} frames a second`, () => {
+      const jumps = (ms) => ({ ...EMPTY, inAir: (ms > 400 && ms < 1500) || (ms > 1700 && ms < 2600) });
+      const { punches } = play(rate, [[500, press], [900, press], [1240, press], [1320, press], [1900, press]], { at: jumps, meets: () => true });
+      assert.deepEqual(punches.map(({ kind, hand }) => [kind, hand]), [["flying", "right"], ["flying", "right"]]);
+      near(punches[1].at, 1900);
+      for (const { lands } of punches) near(lands, MELEE.flying.landMs);
+    });
+
+    test(`a flying hit still lands just after his feet are down, and not later, ${rate} frames a second`, () => {
+      const lands = (downMs) => play(rate, [[500, press]], { at: (ms) => (ms < downMs ? AIR : EMPTY), meets: () => true }).punches[0].lands;
+      near(lands(500 + MELEE.flying.landMs - 60), MELEE.flying.landMs);
+      assert.equal(lands(500 + MELEE.flying.landMs - 101 - 1000 / rate), null);
+    });
+
+    test(`the fist meets somebody who comes into it while it is out, and nobody after that, ${rate} frames a second`, () => {
+      const { landMs, openMs } = MELEE.punch;
+      const hits = (from) => play(rate, [[500, press]], { meets: (ms) => ms >= 500 + from }).punches[0];
+      const late = hits(landMs + 15);
+      assert.ok(late.hits);
+      near(late.lands, landMs + 20);
+      const never = hits(landMs + openMs + 1);
+      assert.ok(!never.hits);
+      near(never.lands, landMs + openMs);
+    });
+  }
+
+  test("a hand that is not free: the press waits a moment, and a punch under way ends", () => {
+    const busyUntil = (end) => (ms) => ({ ...EMPTY, free: ms > end });
+    assert.equal(play(60, [[500, press]], { at: busyUntil(600) }).punches.length, 1);
+    assert.ok(play(60, [[500, press]], { at: busyUntil(600) }).punches[0].at > 600, "it starts when the hand is free");
+    assert.equal(play(60, [[500, press]], { at: busyUntil(700) }).punches.length, 0);
+    const cut = play(60, [[500, press]], { at: (ms) => ({ ...EMPTY, free: ms < 560 }), meets: () => true });
+    assert.equal(cut.punches[0].lands, null);
+    assert.ok(!cut.phases.some(({ now, active }) => active && now > 560 + LET_GO_MS + 34));
+  });
+
+  test("dropped: it never lands, nothing waits, and a held button starts nothing", () => {
+    const { punches } = play(60, [[500, down], [600, (melee, ms) => melee.drop(ms)]], { meets: () => true });
+    assert.equal(punches.length, 1);
+    assert.equal(punches[0].lands, null);
+  });
+
+  test("a held button does not go on in the same jump, and does on the ground", () => {
+    const { punches } = play(60, [[500, down]], { at: (ms) => ({ ...EMPTY, inAir: ms > 400 && ms < 2000 }), until: 2300 });
+    assert.deepEqual(punches.map(({ kind }) => kind), ["flying", "punch"]);
+    assert.ok(punches[1].at >= 2000);
+  });
+
+  test("the gun waits for the hand only while a punch has it", () => {
+    const melee = new Melee();
+    const look = () => true;
+    melee.press(1000);
+    melee.step(GUN, 1000, look);
+    assert.ok(melee.holdsGunFire(1000 + MELEE.punch.fireMs - 1));
+    assert.ok(!melee.holdsGunFire(1000 + MELEE.punch.fireMs));
+    melee.drop(1010);
+    assert.ok(!melee.holdsGunFire(1020));
+  });
+
+  test("after a rest the left hand begins again, and after a flying hit too", () => {
+    const { punches } = play(60, [[500, press], [2000, press]]);
+    assert.deepEqual(punches.map(({ hand }) => hand), ["left", "left"]);
+    const flown = play(60, [[500, press], [1300, press]], { at: (ms) => (ms < 900 ? AIR : EMPTY) });
+    assert.deepEqual(flown.punches.map(({ hand }) => hand), ["right", "left"]);
+  });
+
+  test("the numbers are read at each use", () => {
+    const { landMs } = MELEE.punch;
+    MELEE.punch.landMs = 200;
+    try {
+      near(play(60, [[500, press]], { meets: () => true }).punches[0].lands, 200);
+    } finally {
+      MELEE.punch.landMs = landMs;
+    }
+  });
+});
