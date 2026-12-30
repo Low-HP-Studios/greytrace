@@ -160,4 +160,4 @@ Greytrace is becoming a web-based aim and movement trainer (mouse and keyboard, 
 - Assets live in `public/assets/`. Record any third-party asset's source and license in `public/assets/ATTRIBUTION.md`; do not add assets without a known license.
 - Do not copy other games' maps, characters, weapon models, sounds, or HUDs. Sensitivity conversion values from other games are fine.
 - After an edit the dev server serves a file with `?t=...`, so a test that imports `/src/...` itself gets a second copy of the module; import the address found in `performance.getEntriesByType("resource")`.
-- Vite dev server runs on port `1420`. Web build only; desktop packaging was retired on 2026-09-27. 
+- Vite dev server runs on port `1420`. Web build only; desktop packaging was retired on 2026-09-27. 
