@@ -400,6 +400,11 @@ export function gunAside(beat: PunchBeat, view: MeleeView, kind: RunKind, own: n
 }
 const PLACE = ["right", "up", "ahead", "yaw", "pitch", "roll"] as const;
 
+/** 0-1: the left hand is off the gun, which then need not stay within its reach. 0 before it can fire again. */
+export function gunIsFree(beat: PunchBeat, view: MeleeView): number {
+  return smoothstep(beat.aside * 1.6) * view.share;
+}
+
 /** 0-1: how far the view nods now. Only a blow that struck something is felt. */
 export function viewNod(beat: PunchBeat, view: MeleeView): number {
   if (beat.since < 0 || view.strike.kind === "none") return 0;

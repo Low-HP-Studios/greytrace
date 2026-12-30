@@ -183,7 +183,7 @@ import {
 import { MELEE } from "../melee/melee-data";
 import { collectBulletHittables } from "./runtime/ballistics";
 import { Gunfire } from "./runtime/gunfire";
-import { gunAside, PunchHand, viewNod } from "./runtime/punch-hand";
+import { gunAside, gunIsFree, PunchHand, viewNod } from "./runtime/punch-hand";
 import { isReallyInAir, type PunchLook, Punches } from "./runtime/punches";
 import { footstepSurfaceAt } from "./beach/beach-layout";
 import { publishSpread } from "../hud/spread-readout";
@@ -2858,7 +2858,8 @@ export const GameplayRuntime = forwardRef<
       setIkDebugTransient(switchState.active || reloadFrame.active);
       setIkDebugContext(firstPerson, controller.getAdsLerp(), leanValue, displayedGun.id);
       beginIkCorrections();
-      beginStanceFrame(clampedDelta);
+      const leftHolds = punches.view.active && punches.view.armed ? 1 - gunIsFree(playerMotion.punch.beat, punches.view) : 1;
+      beginStanceFrame(clampedDelta, leftHolds);
       const drawn = !firstPerson && !motionPosing && switchState.active && playerChar !== null;
       const pulledIn = displayedGun.stance === "heavy";
       if (drawn && pulledIn) drawnGunRef.current.keep(displayedGun, ikWeaponGroup, playerChar.position);
@@ -3002,7 +3003,7 @@ export const GameplayRuntime = forwardRef<
         // (A pistol of the new motion hangs from the chest: that stays as posed.)
         if ((!handReload || !isReload(handReload)) && !(motionPosing && pistolHeld)) {
           turnChestForReach(stanceSkeleton, _gunHandTargets);
-          if (motionPosing) tipShoulderToReach(stanceSkeleton, _gunHandTargets);
+          if (motionPosing) tipShoulderToReach(stanceSkeleton, _gunHandTargets, leftHolds);
         }
       }
       if (

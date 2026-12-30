@@ -307,6 +307,8 @@ type LegPlace = { along: number; up: number; pitch: number };
 const STRIKING: readonly [LegPlace, LegPlace] = [{ along: 0.2, up: 0.5, pitch: 24 * DEG }, { along: -0.6, up: 0.3, pitch: 78 * DEG }];
 const TRAILING: readonly [LegPlace, LegPlace] = [{ along: -0.44, up: 0.2, pitch: 64 * DEG }, { along: 0.12, up: 0.4, pitch: 26 * DEG }];
 
+const LEAST_UNDER_HIPS = 0.34;
+
 function placeLeg(body: HumanBody, i: number, cue: PunchCue, foot: FootPose): void {
   const [from, to] = i === cue.knee ? STRIKING : TRAILING;
   const { legs: share, over } = cue;
@@ -315,7 +317,8 @@ function placeLeg(body: HumanBody, i: number, cue: PunchCue, foot: FootPose): vo
   // The foot swings through under the hips, not in a straight line.
   const swing = Math.sin(Math.PI * over);
   const x = body.hips.x + leg.side * 0.075;
-  const y = lerp(from.up, to.up, over) - 0.1 * swing + leg.ankleHeight;
+  // After a high drop the hips sink to the height of the feet: a foot beside them would turn the knee over.
+  const y = Math.min(lerp(from.up, to.up, over) - 0.1 * swing + leg.ankleHeight, body.hips.y - LEAST_UNDER_HIPS);
   const z = body.hips.z + lerp(from.along, to.along, over);
   foot.x = lerp(foot.x, x, share);
   foot.y = lerp(foot.y, y, share);
