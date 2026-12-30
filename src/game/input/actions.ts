@@ -41,6 +41,6 @@ export const HAND_ACTIONS: Record<HandAction, ActionInfo> = {
   botLevel: { name: "Bot level", fixedKey: "KeyN" },
   // Only on the glass so far: no key and no button of a controller has it.
   lookAround: { name: "Look around", held: true },
-  // No button of a controller and none on the glass has it yet; with empty hands Fire does the same.
+  // The glass has a button for it; with empty hands Fire does the same.
   melee: { name: "Melee", key: "melee" },
 };
