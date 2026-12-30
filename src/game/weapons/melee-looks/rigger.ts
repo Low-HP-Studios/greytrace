@@ -4,7 +4,7 @@ const REST: Record<MeleeHold, MeleeRest> = {
   // Low on the right, the blade up beside the crosshair and its left flat to the eye.
   fist: { at: [0.125, -0.13, -0.33], blade: [-0.35, 0.93, 0], spine: [0.67, 0.25, 0.7] },
   // The blade out to the left, under the crosshair.
-  reverse: { at: [0.135, -0.07, -0.34], blade: [-0.93, -0.36, -0.05], spine: [0.32, -0.72, 0.6] },
+  reverse: { at: [0.135, -0.07, -0.34], blade: [-0.93, -0.36, -0.05], spine: [0.26, -0.75, 0.6] },
   // The palm to the left, higher than the fist, or most of the circle the knife draws is under the picture. More of its flat
   // to the eye bends the wrist so far that the blade goes through the forearm.
   axle: { at: [0.1, -0.035, -0.4], blade: [0.16, 0.99, -0.03], spine: [0.38, -0.04, 0.93] },
