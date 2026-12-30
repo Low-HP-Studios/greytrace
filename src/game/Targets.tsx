@@ -20,6 +20,7 @@ import {
   stepTargetAnimLod,
 } from "./scene/runtime/target-anim-lod";
 import { useActorFrame, useRangeFrame } from "./scene/runtime/range-frame";
+import { FlinchBones, TargetFlinch } from "./scene/runtime/target-flinch";
 import { DummyMotion } from "./scene/runtime/target-motion";
 import {
   findProbeBone,
@@ -177,12 +178,17 @@ const TargetDummy = memo(function TargetDummy({
     if (characterInstance) attachTargetAnimLod(animLodRef.current, characterInstance);
   }, [characterInstance]);
 
+  const [flinch] = useState(() => new TargetFlinch());
   /** Our own motion (runtime/target-motion.ts), or null: the idle clip. The hitbox checks play clips too. */
   const ownMotion = useMemo(
     () => (motion === "new" && !HITBOX_DEBUG_ENABLED && characterInstance && characterAsset.idleClip
-      ? new DummyMotion(characterInstance, characterAsset.idleClip, motionOffset(target.id), animLodRef.current)
+      ? new DummyMotion(characterInstance, characterAsset.idleClip, motionOffset(target.id), animLodRef.current, flinch)
       : null),
-    [characterAsset.idleClip, characterInstance, motion, target.id],
+    [characterAsset.idleClip, characterInstance, flinch, motion, target.id],
+  );
+  const flinchBones = useMemo(
+    () => (characterInstance && !ownMotion ? new FlinchBones(characterInstance, flinch) : null),
+    [characterInstance, flinch, ownMotion],
   );
 
   useEffect(() => {
@@ -296,6 +302,7 @@ const TargetDummy = memo(function TargetDummy({
 
     const handle = resolveTargetVisualHandle(target.id, root, characterInstance);
     if (handle) {
+      handle.flinch = flinch;
       registry.set(target.id, handle);
     } else {
       registry.delete(target.id);
@@ -307,7 +314,7 @@ const TargetDummy = memo(function TargetDummy({
         registry.delete(target.id);
       }
     };
-  }, [characterInstance, target.id, visualRegistryRef]);
+  }, [characterInstance, flinch, target.id, visualRegistryRef]);
 
   // Dev (?behaviour): what this dummy shows, in full for a near and a far one.
   useEffect(() => registerProbeLod(target.id, animLodRef.current), [target.id]);
@@ -347,7 +354,7 @@ const TargetDummy = memo(function TargetDummy({
     const mixer = characterMixerRef.current;
     const root = groupRef.current;
     if (!mixer || !root) return false;
-    if (!live) forceTargetAnimStep(animLodRef.current);
+    if (!live || flinch.on) forceTargetAnimStep(animLodRef.current);
     // eslint-disable-next-line no-restricted-syntax -- real time: only tells frames apart
     beginTargetAnimLodFrame(camera, state.clock.elapsedTime);
     if (ownMotion) {
@@ -366,8 +373,8 @@ const TargetDummy = memo(function TargetDummy({
       delta,
       target.disabled || reveal < 0.999,
     );
-    if (step > 0) mixer.update(step);
-  }, [characterInstance, ownMotion]);
+    if (step > 0) flinchBones?.step(mixer, step, gameNow());
+  }, [characterInstance, flinchBones, ownMotion]);
 
   /** Dev only (?hitboxes): plays a moving clip and strafes the target. */
   function applyDebugMotion(delta: number) {
