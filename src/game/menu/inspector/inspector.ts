@@ -9,15 +9,21 @@ import { whenIdle } from "../../scene/gun-readiness";
 import { restStance } from "../../scene/runtime/weapon-stance";
 import type { WeaponId } from "../../weapons/catalog";
 import { getModelKey } from "../../weapons/collections";
+import type { MeleeLookId } from "../../weapons/melee-looks";
 import { describeClothCards, describeHairCards, describeOutfitCards, SuitPictures } from "../suit-pictures";
 import { type BodyLook, createMenuBody, type MenuBody } from "./body-model";
 import { createMenuGun, type GunLook, type MenuGun } from "./gun-model";
+import { createMenuKnife, type MenuKnife } from "./knife-model";
 import { LiveView } from "./live-view";
 import { Shelf } from "./shelf";
 
 /** Guns kept ready: a gun is about 40 MB on the graphics card, a quarter of that on a phone. */
 const MAX_GUNS = isPhone ? 8 : 5;
 const MAX_BODIES = 2;
+const MAX_KNIVES = 2;
+
+/** What a body can have in his hands: a gun, a knife in the right one, or his fists held up. */
+export type InHand = GunLook | MeleeLookId | "fists" | null;
 
 /** `shown`: it is there; `missing`: a file could not be loaded; `outdated`: something else was asked for meanwhile. */
 export type Shown = "shown" | "missing" | "outdated";
@@ -26,15 +32,17 @@ export type Shown = "shown" | "missing" | "outdated";
 export type InspectorParts = {
   createView: () => LiveView;
   createGun: typeof createMenuGun;
+  createKnife?: typeof createMenuKnife;
   createBody: typeof createMenuBody;
 };
 
-const PARTS: InspectorParts = { createView: () => new LiveView(), createGun: createMenuGun, createBody: createMenuBody };
+const PARTS: InspectorParts = { createView: () => new LiveView(), createGun: createMenuGun, createKnife: createMenuKnife, createBody: createMenuBody };
 
 export class Inspector {
   readonly view: LiveView;
   /** By model: a collection is a gun of its own here. */
   private readonly guns: Shelf<string, MenuGun>;
+  private readonly knives: Shelf<MeleeLookId, MenuKnife>;
   private readonly bodies: Shelf<string, MenuBody>;
   private readonly pictures: SuitPictures;
   /** Work that needs the renderer, besides what the shelves know of. */
@@ -47,14 +55,26 @@ export class Inspector {
   constructor(private readonly parts: InspectorParts = PARTS) {
     this.view = parts.createView();
     setHasPicture(true);
-    this.bodies = new Shelf(MAX_BODIES, (body) => this.view.current === body.subject);
+    this.bodies = new Shelf(MAX_BODIES, (body) => this.isOf(body));
     this.guns = new Shelf(MAX_GUNS, (gun) =>
       this.view.current === gun.subject || this.bodies.items().some(({ held }) => held === gun));
+    this.knives = new Shelf(MAX_KNIVES, (knife) =>
+      this.view.current === knife.subject || this.bodies.items().some(({ held }) => held === knife));
     this.pictures = new SuitPictures(this.view, this.isClosed);
   }
 
   private getGun(look: GunLook) {
     return this.guns.get(getModelKey(look.id, look.finish), () => this.parts.createGun(look, this.view, this.isClosed));
+  }
+
+  private getKnife(id: MeleeLookId) {
+    return this.knives.get(id, async () => await this.parts.createKnife?.(id, this.view, this.isClosed) ?? null);
+  }
+
+  /** He is in the picture, whole or with his fists up. */
+  private isOf(body: MenuBody) {
+    const { current } = this.view;
+    return current !== null && (current === body.subject || current === body.fists);
   }
 
   private track<T>(work: Promise<T>): Promise<T> {
@@ -65,9 +85,9 @@ export class Inspector {
   }
 
   /** There is one model of a gun: whoever has it gives it back. */
-  private takeFromHands(gun: MenuGun, except?: MenuBody) {
+  private takeFromHands(thing: MenuGun | MenuKnife, except?: MenuBody) {
     for (const body of this.bodies.items()) {
-      if (body !== except && body.held === gun) body.hold(null);
+      if (body !== except && body.held === thing) body.hold(null);
     }
   }
 
@@ -92,11 +112,33 @@ export class Inspector {
     return "shown";
   }
 
+  /** A knife as it lies in the page. */
+  showKnife(id: MeleeLookId): Promise<Shown> {
+    return showFirst(this.layKnife(id));
+  }
+
+  private async layKnife(id: MeleeLookId): Promise<Shown> {
+    const mine = ++this.asked;
+    const knife = await this.getKnife(id);
+    if (this.closed || mine !== this.asked) return "outdated";
+    if (!knife) return "missing";
+    if (this.view.current !== knife.subject) {
+      this.takeFromHands(knife);
+      knife.layDown();
+      this.view.show(knife.subject);
+    }
+    return "shown";
+  }
+
+  workKnife(id: MeleeLookId) {
+    this.knives.items().find(({ look, subject }) => look.id === id && subject === this.view.current)?.work();
+  }
+
   /**
    * Gets ready what he may tap next, one after the other in the browser's spare moments: paint for the gun he
    * looks at, other guns, another body. Whatever he really asks for ends it.
    */
-  async prepare(guns: readonly GunLook[], bodies: readonly BodyLook[] = []): Promise<void> {
+  async prepare(guns: readonly GunLook[], bodies: readonly BodyLook[] = [], knives: readonly MeleeLookId[] = []): Promise<void> {
     const mine = this.asked;
     const outdated = () => this.closed || mine !== this.asked;
     const shown = this.guns.items().find(({ subject }) => subject === this.view.current);
@@ -107,12 +149,17 @@ export class Inspector {
       if (outdated()) return;
       await this.getGun(look);
     }
+    for (const id of knives) {
+      await whenIdle();
+      if (outdated()) return;
+      await this.getKnife(id);
+    }
     for (const look of bodies) {
       await whenIdle();
       if (outdated()) return;
       const body = await this.bodies.get(look.characterId, () => this.parts.createBody(look, this.view, this.isClosed));
       // He may have been made in other clothes.
-      if (body && !outdated() && body.subject !== this.view.current) await this.track(body.wear(look));
+      if (body && !outdated() && !this.isOf(body)) await this.track(body.wear(look));
     }
   }
 
@@ -121,29 +168,36 @@ export class Inspector {
     if (gun?.loaded.id === id) gun.work();
   }
 
-  /** The body in its clothes, with a gun in its hands or none. */
-  showBody(look: BodyLook, held: GunLook | null): Promise<Shown> {
+  /** The body in its clothes, with a gun, a knife or nothing in its hands; with "fists" it is seen from near by. */
+  showBody(look: BodyLook, held: InHand): Promise<Shown> {
     return showFirst(this.standBody(look, held));
   }
 
-  private async standBody(look: BodyLook, held: GunLook | null): Promise<Shown> {
+  private async standBody(look: BodyLook, held: InHand): Promise<Shown> {
     const mine = ++this.asked;
     const outdated = () => this.closed || mine !== this.asked;
-    const [body, gun] = await Promise.all([
+    const wanted = typeof held === "string" ? null : held;
+    const [body, gun, knife] = await Promise.all([
       this.bodies.get(look.characterId, () => this.parts.createBody(look, this.view, this.isClosed)),
-      held && this.getGun(held),
+      wanted && this.getGun(wanted),
+      typeof held === "string" && held !== "fists" ? this.getKnife(held) : null,
     ]);
     if (outdated()) return "outdated";
     if (!body) return "missing";
-    const seen = this.view.current === body.subject;
+    const seen = this.isOf(body);
     const dressed = this.track(body.wear(look));
     // Someone who is not in the picture yet comes in dressed.
     if (!seen) await dressed;
-    if (gun && held) await this.track(gun.dress(held));
+    if (gun && wanted) await this.track(gun.dress(wanted));
     if (outdated()) return "outdated";
-    const changed = body.held !== gun;
-    if (gun) this.takeFromHands(gun, body);
-    body.hold(gun);
+    const thing = held === "fists" ? held : gun ?? knife;
+    const changed = body.held !== thing;
+    if (thing && thing !== "fists") this.takeFromHands(thing, body);
+    body.hold(thing);
+    if (thing === "fists") {
+      this.view.show(body.fists);
+      return "shown";
+    }
     const keepView = this.view.current?.key.startsWith("body|") ?? false;
     this.view.show(body.subject, keepView);
     // His views go by what he holds and how tall he is.
@@ -177,7 +231,7 @@ export class Inspector {
     restStance();
     // A shader still waited for after its renderer has gone would throw.
     await Promise.allSettled([...this.working]);
-    await Promise.all([this.pictures.dispose(), this.bodies.clear(), this.guns.clear()]);
+    await Promise.all([this.pictures.dispose(), this.bodies.clear(), this.guns.clear(), this.knives.clear()]);
     this.view.dispose();
   }
 }

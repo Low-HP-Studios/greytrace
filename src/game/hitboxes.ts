@@ -934,6 +934,14 @@ export class HitboxRig {
     this.worldBoundsRadius = this.boundsRadius * matrixScale(_m);
   }
 
+  /** The sphere outside which `raycast` meets nothing, in the world. */
+  getWorldBounds(out: THREE.Sphere): THREE.Sphere {
+    this.updateBounds();
+    out.center.copy(this.worldBoundsCenter);
+    out.radius = this.worldBoundsRadius;
+    return out;
+  }
+
   /**
    * A sphere around the whole character in its posed state, in the skinned
    * meshes' local space (what three.js culls with). It follows the hips, and

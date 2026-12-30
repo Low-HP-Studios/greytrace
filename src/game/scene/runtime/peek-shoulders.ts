@@ -64,9 +64,9 @@ export function turnShouldersInPeek(skeleton: StanceSkeleton, out: number, reloa
  * vertical by then (`turnChestForReach`); out in a peek a long fore grip can
  * still be too far down. The left shoulder tips towards it for the rest.
  */
-export function tipShoulderToReach({ chest, left }: StanceSkeleton, targets: GunHandTargets): void {
+export function tipShoulderToReach({ chest, left }: StanceSkeleton, targets: GunHandTargets, share = 1): void {
   if (!chest?.parent || !left || !targets.hasLeft) return;
-  let most = TIP_MAX;
+  let most = TIP_MAX * share;
   for (let pass = 0; pass < 3; pass += 1) {
     _shoulder.setFromMatrixPosition(left.upper.matrixWorld);
     _elbow.setFromMatrixPosition(left.fore.matrixWorld);

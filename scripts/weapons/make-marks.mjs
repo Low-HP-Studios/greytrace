@@ -39,6 +39,10 @@ const METAL = 0.6;
 /** Where one part stands this far in front of another (m), a line parts them. */
 const STEP_M = 0.006;
 const STEP_LINE = 0.3;
+/** On a knife: that distance, where the front of the collar is ahead of the middle of the grip, and how far it leans. */
+const KNIFE_STEP_M = 0.0005;
+const KNIFE_GRIP_ENDS_M = 0.0503;
+const KNIFE_COLLAR_LEANS = 0.35;
 
 /** gun-rig.ts hides these under a mounted optic, and this without one. */
 const IRONS = new Set(["part_sight_rear", "part_sight_front"]);
@@ -196,9 +200,10 @@ async function readModel(url, zones, mount = new Matrix4(), skip = new Set(), bo
 /**
  * Alpha 0 to 1 per pixel: seen from the gun's left, the muzzle (+Z) to the
  * right. `room` is what has to fit besides: the same gun with its own sight, so
- * another one does not make it larger or move it.
+ * another one does not make it larger or move it. `step`: how far one part has to stand in front of another
+ * for the line that parts them, metres.
  */
-function draw(triangles, room = [Infinity, -Infinity, Infinity, -Infinity]) {
+function draw(triangles, room = [Infinity, -Infinity, Infinity, -Infinity], step = STEP_M) {
   const w = WIDTH * SAMPLES;
   const h = HEIGHT * SAMPLES;
   let [left, right, bottom, top] = room;
@@ -249,7 +254,7 @@ function draw(triangles, room = [Infinity, -Infinity, Infinity, -Infinity]) {
       for (let d = 1; d <= SAMPLES && value === tone[pixel]; d += 1) {
         for (const other of [x >= d ? pixel - d : pixel, x + d < w ? pixel + d : pixel,
           y >= d ? pixel - d * w : pixel, y + d < h ? pixel + d * w : pixel]) {
-          if (depth[other] < depth[pixel] - STEP_M) value = Math.min(value, STEP_LINE);
+          if (depth[other] < depth[pixel] - step) value = Math.min(value, STEP_LINE);
         }
       }
       alpha[Math.floor(y / SAMPLES) * WIDTH + Math.floor(x / SAMPLES)] += value / SAMPLES ** 2;
@@ -293,6 +298,12 @@ function encodePng(alpha) {
     pngChunk("IDAT", deflateSync(rows, { level: 9 })),
     pngChunk("IEND", Buffer.alloc(0)),
   ]);
+}
+
+/** The same for a knife, which is far thinner and has no zones: what the hand is on is solid (make-melee-pictures.cjs). */
+export async function drawKnifeMark(model) {
+  const { triangles } = await readModel(model, {}, undefined, undefined, ({ y, z }) => (z + y * KNIFE_COLLAR_LEANS < KNIFE_GRIP_ENDS_M ? 6 : 0));
+  return encodePng(draw(triangles, undefined, KNIFE_STEP_M).alpha);
 }
 
 async function main() {

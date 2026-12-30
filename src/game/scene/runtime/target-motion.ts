@@ -5,8 +5,10 @@ import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
 import { RelaxedStand } from "../../anim/relaxed-stand";
 import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
 import { type GunGrip, gripTurns } from "../../weapons/grips";
+import { gameNow } from "../../game-clock";
 import { firstFrameTurns, KeptPose } from "./kept-pose";
 import type { TargetAnimLod } from "./target-anim-lod";
+import { FlinchPose, type TargetFlinch } from "./target-flinch";
 import type { WeaponHandAttach } from "./weapon-visuals";
 
 /**
@@ -48,7 +50,8 @@ class TargetMotion {
   private seconds: number | null = null;
   private laid = false;
 
-  constructor(body: HumanBody, protected readonly lod: TargetAnimLod) {
+  constructor(body: HumanBody, protected readonly lod: TargetAnimLod, protected readonly flinch: TargetFlinch) {
+    body.bender = new FlinchPose(body, flinch);
     this.hit = new KeptPose(body.bones);
     this.clip = new KeptPose(body.bones);
   }
@@ -56,12 +59,14 @@ class TargetMotion {
   reset(): void {
     this.seconds = null;
     this.laid = false;
+    this.flinch.clear();
   }
 
   /** Hit: from here on the death clip moves the bones. */
   fall(): void {
     this.lod.pose = null;
     this.hit.keep();
+    this.flinch.clear();
     this.seconds = 0;
     this.laid = false;
   }
@@ -98,9 +103,9 @@ export class BotMotion extends TargetMotion {
   private dt = 0;
 
   /** `rifle`: a clip of this body with a rifle in the hands, for its fingers, unless its gun has a `made` hold. */
-  constructor(model: THREE.Object3D, attach: WeaponHandAttach, rifle: THREE.AnimationClip, made: GunGrip | null, lod: TargetAnimLod) {
+  constructor(model: THREE.Object3D, attach: WeaponHandAttach, rifle: THREE.AnimationClip, made: GunGrip | null, lod: TargetAnimLod, flinch: TargetFlinch) {
     const body = new HumanBody(model, attach, made ? gripTurns(made) : firstFrameTurns(rifle, FINGERS), true, made);
-    super(body, lod);
+    super(body, lod, flinch);
     this.motion = new HumanMotion(body);
   }
 
@@ -134,6 +139,7 @@ export class BotMotion extends TargetMotion {
     input.sprint = easing.sprint;
     input.aim = easing.aim;
     this.dt = dt;
+    if (this.flinch.on) this.flinch.take(gameNow());
     lod.pose = this.pose;
   }
 
@@ -155,14 +161,15 @@ export class DummyMotion extends TargetMotion {
   private dt = 0;
 
   /** `idle`: a clip of this body with empty hands, for how its arms hang. */
-  constructor(model: THREE.Object3D, idle: THREE.AnimationClip, offset: number, lod: TargetAnimLod) {
+  constructor(model: THREE.Object3D, idle: THREE.AnimationClip, offset: number, lod: TargetAnimLod, flinch: TargetFlinch) {
     const body = new HumanBody(model, null, firstFrameTurns(idle, ARMS), true);
-    super(body, lod);
+    super(body, lod, flinch);
     this.stand = new RelaxedStand(body, offset);
   }
 
   step(dt: number): void {
     this.dt = dt;
+    if (this.flinch.on) this.flinch.take(gameNow());
     this.lod.pose = this.pose;
   }
 

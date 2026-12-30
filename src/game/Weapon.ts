@@ -246,6 +246,10 @@ export class WeaponSystem {
   private reloadSerial = 0;
   private completedReloadSerial = 0;
   private autoReloadAtMs = 0;
+  /** The left hand is off the gun until then, at a punch: no reload before it is back. */
+  private handBackAtMs = -Infinity;
+  /** A reload was cut for it, or asked for meanwhile: it starts as soon as the hand is back. */
+  private reloadWaits = false;
 
   /** The press that is still down stopped a reload: let go, it is no shot. */
   private pressStoppedReload = false;
@@ -297,6 +301,28 @@ export class WeaponSystem {
     this.releaseTrigger();
     this.triggerPressPending = false;
     this.dryFirePressPending = false;
+  }
+
+  /**
+   * The left hand leaves the gun for a punch. It fires again from `fireAtMs` on, and a click up to
+   * then waits like any early one. A reload is cut as by a switch, what was in stays in, and starts
+   * again by itself at `backAtMs`. True if one was cut.
+   */
+  lendLeftHand(fireAtMs: number, backAtMs: number, nowMs: number): boolean {
+    this.stepReload(nowMs);
+    this.applyPendingSwitch(nowMs);
+    const slotId = this.raisedSlot;
+    if (!slotId) {
+      return false;
+    }
+    const cut = this.reload !== null;
+    this.cancelReload();
+    this.reloadWaits ||= cut;
+    this.handBackAtMs = backAtMs;
+    this.burstRemaining = 0;
+    this.dryFireRunOutAtMs = null;
+    this.nextShotAtMs[slotId] = Math.max(this.nextShotAtMs[slotId], fireAtMs);
+    return cut;
   }
 
   /** `raised`: `PlayerControllerApi.getAdsLerp`. Shots are exact at 1, not before. */
@@ -393,6 +419,7 @@ export class WeaponSystem {
     this.switchRaiseMs = weaponId ? getWeapon(weaponId).equipMs : 0;
     this.clearRechamber();
     this.cancelReload();
+    this.takeHandBack();
     this.resetSpray();
     this.triggerPressPending = false;
     this.dryFireRunOutAtMs = null;
@@ -486,6 +513,12 @@ export class WeaponSystem {
     this.reload = null;
   }
 
+  /** Another gun knows nothing of the punch. */
+  private takeHandBack() {
+    this.handBackAtMs = -Infinity;
+    this.reloadWaits = false;
+  }
+
   private isSwitching(nowMs: number) {
     return this.switchActive && nowMs < this.switchSwapAtMs + this.switchRaiseMs;
   }
@@ -565,6 +598,7 @@ export class WeaponSystem {
       this.clearRechamber();
     }
     this.cancelReload();
+    this.takeHandBack();
     this.burstRemaining = 0;
     this.triggerPressPending = false;
     this.dryFireRunOutAtMs = null;
@@ -734,6 +768,10 @@ export class WeaponSystem {
     this.followMagazine(this.slotB);
     this.applyPendingSwitch(nowMs);
     this.stepReload(nowMs);
+    if (this.reloadWaits && nowMs >= this.handBackAtMs) {
+      this.reloadWaits = false;
+      this.beginReload(nowMs);
+    }
 
     const raisedSlotId = this.raisedSlot;
     const activeSlot = this.resolveRaisedSlotState();
@@ -766,6 +804,7 @@ export class WeaponSystem {
       definition &&
       empty &&
       nowMs >= this.autoReloadAtMs &&
+      nowMs >= this.handBackAtMs &&
       (activeSlot.magAmmo > 0 || activeSlot.infiniteReserveAmmo || activeSlot.reserveAmmo > 0)
     ) {
       this.beginReload(nowMs);
@@ -957,6 +996,7 @@ export class WeaponSystem {
     this.lastShotAtMs = -Infinity;
     this.resetSpray();
     this.clearRechamber();
+    this.takeHandBack();
     this.cutBolt = null;
     // A switch under way ends here, with the gun it was going for.
     if (this.switchActive) {
@@ -994,6 +1034,11 @@ export class WeaponSystem {
     const missing = Math.max(0, slot.maxMagAmmo - slot.magAmmo);
     const need = this.getNeed(slotId);
     if (need?.kind !== 'action' && (missing <= 0 || (!slot.infiniteReserveAmmo && slot.reserveAmmo <= 0))) {
+      return false;
+    }
+    // After the question whether there is anything to load, or R with a full magazine would keep the sight down for nothing.
+    if (nowMs < this.handBackAtMs) {
+      this.reloadWaits = true;
       return false;
     }
 
@@ -1059,6 +1104,11 @@ export class WeaponSystem {
 
   isReloading(nowMs: number) {
     return this.reload !== null && this.reload.untilMs > nowMs;
+  }
+
+  /** A reload that starts by itself once the left hand is back. */
+  isReloadWaiting(): boolean {
+    return this.reloadWaits;
   }
 
   getFireState(nowMs: number): WeaponFireState {
@@ -1156,6 +1206,7 @@ export class WeaponSystem {
     this.cutBolt = null;
     this.clearSwitchState();
     this.cancelReload();
+    this.takeHandBack();
     this.actionLeft = { slotA: false, slotB: false };
     this.leftOpen = { slotA: false, slotB: false };
     this.pressStoppedReload = false;

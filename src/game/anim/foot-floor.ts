@@ -84,8 +84,11 @@ export function raiseFoot(leg: Leg, by: number): void {
   foot.bone.updateWorldMatrix(false, true);
 }
 
-/** Puts the toe joint `by` metres lower with the foot's own turn: on tiptoe, the toes as flat as they were. */
-export function pointFoot(leg: Leg, by: number): void {
+/**
+ * Puts the toe joint `by` metres lower with the foot's own turn: on tiptoe, the toes as flat as they were.
+ * `trails`: a foot that is steeper already (kicked out behind) stays as it is.
+ */
+export function pointFoot(leg: Leg, by: number, trails = false): void {
   if (by < 1e-3) return;
   const { foot, toe } = leg;
   toe.bone.matrixWorld.decompose(_to, _sole, _scale);
@@ -94,6 +97,7 @@ export function pointFoot(leg: Leg, by: number): void {
   const length = _was.length();
   const flat = Math.hypot(_was.x, _was.z);
   if (flat < 1e-3) return;
+  if (trails && _was.y < -length * STEEPEST_FOOT) return;
   const down = Math.max(-length * STEEPEST_FOOT, Math.min(_was.y, _was.y - by));
   const share = Math.sqrt(length * length - down * down) / flat;
   _now.set(_was.x * share, down, _was.z * share).normalize();

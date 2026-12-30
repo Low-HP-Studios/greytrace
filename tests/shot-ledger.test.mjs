@@ -44,6 +44,22 @@ describe("shots of bullets", () => {
     assert.equal(ledger.countOpen(0, 1000), 0);
   });
 
+  test("a life that a fist has touched says nothing about a gun, and the fist itself is no shot", () => {
+    const shoot = (shot, hpBefore, killed) => ledger.hit(bullet(shot), target({ hp: hpBefore }), false, 50, { hpBefore, killed });
+    ledger.hurtByHand("t1");
+    assert.equal(got.length, 0);
+    shoot(1, 70, false);
+    shoot(2, 20, true);
+    assert.deepEqual([got[1].kills, got[1].cleanKills], [1, 0], "punched first");
+    shoot(3, 100, false);
+    ledger.hurtByHand("t1");
+    shoot(4, 20, true);
+    assert.deepEqual([got[3].kills, got[3].cleanKills], [1, 0], "punched between");
+    shoot(5, 100, false);
+    shoot(6, 50, true);
+    assert.deepEqual([got[5].cleanKills, got[5].cleanHits], [1, 2], "the next life is clean again");
+  });
+
   test("hits to kill: only lives that one gun took from full health", () => {
     const life = (shots) => {
       let hp = 100;

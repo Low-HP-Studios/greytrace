@@ -1884,6 +1884,13 @@ const scenes = {
         await tapPage("Numbers");
         await wait(200);
         await look("guns-numbers");
+        for (const choice of ["rigger", "fists"]) {
+          await page.evaluate((id) => document.querySelector(`[data-option="${id}"]`).scrollIntoView({ block: "center" }), choice);
+          await wait(200);
+          await tapPage(choice);
+          await wait(1800);
+          await look(`guns-${choice}`);
+        }
       }
       await tapPage(".gt-settings-btn");
       await wait(500);

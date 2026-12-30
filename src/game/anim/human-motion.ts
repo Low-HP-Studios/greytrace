@@ -8,6 +8,7 @@ import { flyArms, hangArms, slideArms, type SwingInput, swingArms } from "./free
 import { footDepth, type HumanBody, rollAnkle, softLegReach } from "./human-body";
 import { createHumanPose, type HumanPose } from "./human-pose";
 import { PoseBlend, type Slip } from "./pose-blend";
+import { applyPunch, type PunchCue } from "./punch";
 import { slideHand, slideLegs, slideTrunk, slideYawOf } from "./slide";
 import { CROUCH, EASY, STAND, stanceFoot } from "./stances";
 import { TurnSteps } from "./turn-steps";
@@ -50,6 +51,8 @@ export type HumanMotionInput = {
   parkour?: ParkourCue | null;
   /** A run with a gun that is off the aim (run-carry.ts): the shoulders run with the legs. */
   run?: RunTrunk | null;
+  /** A punch, or fists held up for one; its shares are eased by `PunchMotion`. */
+  punch?: PunchCue | null;
 };
 
 /** `share` 0-1, eased; the rest in degrees, as in `RUN`. */
@@ -257,6 +260,8 @@ export class HumanMotion {
   readonly beat = { step: 0, side: 0 };
   /** 0-1: how much of the run flat out is in the steps. */
   dash = 0;
+  /** How much lower the head is for a punch, as others see it: his own eye stays (metres). */
+  bow = 0;
   /** What the lean into a start, a stop or a turn is now: to the left and ahead (radians). */
   private readonly pushSide = createEased();
   private readonly pushFront = createEased();
@@ -424,6 +429,7 @@ export class HumanMotion {
       }
     }
     if (input.parkour) applyParkour(this.body, this.pose, input.parkour, input.pistol, input.firstPerson);
+    this.bow = input.punch ? applyPunch(this.body, this.pose, input.punch, input.firstPerson) : 0;
     const { slideKnee } = this;
     if (fresh) setEased(slideKnee, mode === "slide" ? this.lies : 0);
     else easeTowards(slideKnee, mode === "slide" ? this.lies : 0, SLIDE_KNEE_SECONDS, dt);

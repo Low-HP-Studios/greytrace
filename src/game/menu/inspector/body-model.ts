@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
+import { PunchMotion } from "../../anim/punch";
 import { loadGlbAsset } from "../../AssetLoader";
 import { getCharacterById } from "../../characters";
 import { loadCharacterClipSet } from "../../scene/character-clip-set";
@@ -36,21 +37,28 @@ import {
 import { DEFAULT_GAME_SETTINGS } from "../../settings/settings-storage";
 import type { SuitChoice } from "../../suits/catalog";
 import { WeaponSystem } from "../../Weapon";
+import { GRIP_FINGERS } from "../../weapons/grips";
+import { getMeleeHolds } from "../../weapons/melee-looks/holds";
 import { isShoulderedStance } from "../../weapons/stances";
 import type { MenuGun } from "./gun-model";
+import type { MenuKnife } from "./knife-model";
 import type { LiveView, Subject } from "./live-view";
 import { createOwnCopies } from "./menu-scene";
 
 /** How the player looks: all that the big view and the small cards go by. */
 export type BodyLook = { characterId: string; suit: SuitChoice };
 
+export type Held = MenuGun | MenuKnife | "fists" | null;
+
 export type MenuBody = {
   subject: Subject;
+  /** The same one from near by, for his fists. */
+  fists: Subject;
   /** Resolves once the clothes are on. The old look stays until the new one can be drawn; hair that takes long comes by itself. */
   wear: (look: BodyLook) => Promise<void>;
-  /** Puts a gun in his hands. */
-  hold: (gun: MenuGun | null) => void;
-  readonly held: MenuGun | null;
+  /** Puts a gun in his hands, a knife in the right one, or both fists up. */
+  hold: (thing: Held) => void;
+  readonly held: Held;
   dispose: () => void;
 };
 
@@ -130,17 +138,38 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
     pistolPose: null, chestQuaternion: null, holster: null, firstPersonSprint: 0, step: new THREE.Vector3(),
   };
   const forward = new THREE.Vector3();
-  let held: MenuGun | null = null;
+  let held: Held = null;
+  /** Of what he holds, the gun; and the knife. */
+  let armed: MenuGun | null = null;
+  let knife: MenuKnife | null = null;
+  const guard = new PunchMotion().cue;
+  guard.guard = 1;
+  const knifeFingers = GRIP_FINGERS.flatMap((finger) => [1, 2, 3].map((joint) => model.getObjectByName(`RightHand${finger}${joint}`)));
+
+  /** The hand goes where the motion has it; the knife is laid into it as the made hold has the two. */
+  const carryKnife = (carried: MenuKnife, dt: number) => {
+    const hold = getMeleeHolds(carried.look.id, look.characterId)?.fist;
+    if (!hold) return;
+    knifeFingers.forEach((bone, i) => bone?.quaternion.copy(hold.fingers[i]));
+    model.updateMatrixWorld(true);
+    const place = carried.takeUp();
+    place.quaternion.copy(hold.turn).invert().premultiply(handBone.getWorldQuaternion(anchor.quaternion));
+    place.position.copy(hold.wrist).applyQuaternion(place.quaternion).negate().add(handBone.getWorldPosition(anchor.position));
+    carried.subject.step?.(dt, 0);
+  };
 
   /** One step of him, standing unturned in the world. `handDt`: seconds for the smoothing of the hand code. */
   const stand = (dt: number, now: number, handDt = dt) => {
     resetStanceArmStretch(skeleton);
     motion.update(input, dt);
-    if (!held) {
+    if (!armed) {
+      const closed = held === "fists" ? 1 : 0;
+      fingers.setFists(closed, closed, handDt);
       fingers.loose(0, 0, 1, handDt);
+      if (knife) carryKnife(knife, dt);
       return;
     }
-    const gun = held.loaded;
+    const gun = armed.loaded;
     const scale = model.scale.x;
     const long = isShoulderedStance(gun.stance);
     model.updateMatrixWorld(true);
@@ -172,13 +201,13 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
 
   const views: Subject["views"] = {};
   const placeViews = () => {
-    const sidearm = held !== null && !isShoulderedStance(held.loaded.stance);
-    const front = FACES_CAMERA + (held ? ASIDE.armed : ASIDE.empty);
+    const sidearm = armed !== null && !isShoulderedStance(armed.loaded.stance);
+    const front = FACES_CAMERA + (armed ? ASIDE.armed : ASIDE.empty);
     Object.assign(views, {
       front: { yaw: front, tilt: 0.04, zoom: 1 },
       back: { yaw: front + Math.PI, tilt: 0.04, zoom: 1 },
       head: { yaw: FACES_CAMERA + 0.4, tilt: 0.03, zoom: 3.9, focus: [0, headAt.y + 0.05, headAt.z] },
-      hands: held
+      hands: armed
         ? sidearm
           ? { yaw: FACES_CAMERA + 0.9, tilt: 0.1, zoom: 3.4, focus: [0, headAt.y - 0.16, 0.42] }
           : { yaw: FACES_CAMERA + 0.6, tilt: 0.14, zoom: 2.9, focus: [0, headAt.y - 0.3, 0.14] }
@@ -226,21 +255,53 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
       views,
       step: stand,
     },
+    fists: {
+      key: `fists|${look.characterId}`,
+      root,
+      box: new THREE.Box3(new THREE.Vector3(-0.4, 0.96, -0.5), new THREE.Vector3(0.4, 1.86, 0.5)),
+      width: 1,
+      height: 1,
+      tilt: [-0.12, 0.7],
+      maxZoom: 4,
+      sway: 0,
+      start: "front",
+      views: {
+        front: { yaw: FACES_CAMERA + 0.5, tilt: 0.05, zoom: 1 },
+        back: { yaw: FACES_CAMERA + Math.PI + 0.5, tilt: 0.05, zoom: 1 },
+        close: { yaw: FACES_CAMERA + 0.75, tilt: 0.12, zoom: 2.2, focus: [0, headAt.y - 0.19, 0.22] },
+      },
+      step: stand,
+    },
     wear,
     get held() {
       return held;
     },
-    hold: (gun) => {
-      if (held === gun) return;
+    hold: (thing) => {
+      if (held === thing) return;
       gunGroup.clear();
-      held = gun;
+      held = thing;
+      knife = thing && thing !== "fists" && "look" in thing ? thing : null;
+      const gun = armed = thing && thing !== "fists" && "loaded" in thing ? thing : null;
       guns.slotA = gun?.loaded ?? null;
       placeViews();
       input.empty = gun ? 0 : 1;
       input.pistol = input.aim = input.aimPitch = 0;
+      input.punch = thing === "fists" ? guard : null;
       motion.reset();
       fingers.release();
-      if (!gun) return;
+      if (!gun) {
+        if (!thing) return;
+        gunGroup.visible = true;
+        gunGroup.position.set(0, 0, 0);
+        gunGroup.quaternion.identity();
+        if (knife) gunGroup.add(knife.takeUp());
+        // His fists are shut in the first picture.
+        const { parent } = root;
+        parent?.remove(root);
+        stand(0, 0, SETTLE_S);
+        parent?.add(root);
+        return;
+      }
       gunGroup.add(gun.takeUp());
       const long = isShoulderedStance(gun.loaded.stance);
       input.pistol = input.aim = long ? 0 : 1;

@@ -774,7 +774,7 @@ export class Parkour {
    * With nothing in the hands the body motion has the arms; this takes the left hand to the
    * edge as above, and both when he pulls himself up. The arms' matrices have to be current.
    */
-  placeFreeArms(skeleton: StanceSkeleton, targets: GunHandTargets, scale: number): void {
+  placeFreeArms(skeleton: StanceSkeleton, targets: GunHandTargets, scale: number, rightHolds = false): void {
     const { left, right } = skeleton;
     if (!left || !right || !this.view) return;
     // An arm that is where the body motion has it sets off from there, not from the turn its forearm had last.
@@ -787,7 +787,8 @@ export class Parkour {
     targets.hasLeft = true;
     this.armsFree = true;
     this.placeLeftHand(skeleton, targets, scale);
-    this.placeRightHand(right, targets, scale);
+    // With a knife in it, it does no work on an edge, as with a gun.
+    if (!rightHolds || this.right.t > 0) this.placeRightHand(right, targets, scale, rightHolds);
     if (this.handShare > 0) {
       this.toWorldWay(0.5, -0.75, -0.45, _pole);
       solveArmIK(left, targets.leftWrist, targets.leftQuat, _pole, 1, 1 - this.handShare);
@@ -887,11 +888,11 @@ export class Parkour {
   }
 
   /** The right hand beside the left while he pulls himself up. `targets` has its place at the ribs and leaves with where it goes. */
-  private placeRightHand(chain: ArmChain, targets: GunHandTargets, scale: number): void {
+  private placeRightHand(chain: ArmChain, targets: GunHandTargets, scale: number, holds: boolean): void {
     const { hand, right, edge } = this;
     const { rightWrist, rightQuat } = targets;
     _shoulder.setFromMatrixPosition(chain.upper.matrixWorld);
-    const pulls = (hand.phase === "hold" || (hand.phase === "reach" && this.reaching)) && edge.pull > 0;
+    const pulls = !holds && (hand.phase === "hold" || (hand.phase === "reach" && this.reaching)) && edge.pull > 0;
     if (right.phase === "none") {
       if (!pulls) return;
       right.phase = "reach";

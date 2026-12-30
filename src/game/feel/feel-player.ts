@@ -84,6 +84,11 @@ export class FeelPlayer {
     if (this.settings.felt.hits) this.add(FEEL.hit, nowMs);
   }
 
+  /** Part of what he does with his body, like a landing. */
+  punch(nowMs: number): void {
+    if (this.settings.felt.movement) this.add(FEEL.punch, nowMs);
+  }
+
   /** Several at once are felt one after the other, and only so many, by the rule of their sound (`KillRun`). */
   kill(head: boolean, nowMs: number): void {
     const { apartMs, most } = FEEL.kills;

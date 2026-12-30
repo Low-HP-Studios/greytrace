@@ -5,6 +5,9 @@ import {
   chooseKillSound, DEFAULT_KILL_SOUND, type KillSoundId, KillSoundBank, KillSpacing, KillVoice, playClassicKill, readKillSound,
   type SkinKillSoundId,
 } from './audio/kill-sounds';
+import { type KnifeCue, KnifeSounds } from './audio/knife-sounds';
+import { MeleeSounds } from './audio/melee-sounds';
+import type { MeleeLookId } from './weapons/melee-looks';
 import { MenuSounds } from './audio/menu-sounds';
 import { RangeHold } from './audio/range-hold';
 import { SurfaceStepPlayer } from './audio/surface-steps';
@@ -79,6 +82,8 @@ const FOOTSTEP_MAX_SECONDS = 0.32;
 const RIFLE_SHOT_FADE_TAIL_SECONDS = 0.12;
 const SNIPER_SHOT_FADE_TAIL_SECONDS = 0.18;
 const HIT_SOUND_GAIN_SCALE = 0.25;
+/** `hit.wav` is silent for its first 101 ms: played from its start, every hit was heard a tenth of a second late. */
+const HIT_SOUND_STARTS_S = 0.1005;
 const FOOTSTEP_BUFFER_KEYS: readonly FootstepBufferKey[] = [
   'footstepLeft',
   'footstepRight',
@@ -175,6 +180,9 @@ export class AudioManager {
   private readonly killSpacing = new KillSpacing();
   private readonly killVoice = new KillVoice();
   private previewTurn = 0;
+  private readonly meleeSounds = new MeleeSounds();
+  private readonly knifeSounds = new KnifeSounds();
+  private knife: MeleeLookId | null = null;
   private uiGain: GainNode | null = null;
   /** Noise burst of the drone break cue, made on first use. */
   private droneNoiseBuffer: AudioBuffer | null = null;
@@ -258,7 +266,22 @@ export class AudioManager {
       ...AUDIO_BUFFER_KEYS.map((key) => this.prepareBuffer(key)),
       this.surfaceSteps?.preload(),
       this.prepareKillSound(),
+      this.meleeSounds.load(context),
+      this.prepareKnife(),
     ]);
+  }
+
+  /** The knife he has chosen: only its sounds are loaded. Null: none. */
+  async preloadKnife(look: MeleeLookId | null): Promise<void> {
+    this.knife = look;
+    if (!look) this.knifeSounds.unload();
+    await this.prepareKnife();
+  }
+
+  private async prepareKnife(): Promise<void> {
+    if (!this.knife) return;
+    const context = this.ensureContext();
+    if (context) await this.knifeSounds.load(context, this.knife);
   }
 
   /** Loads the chosen kill sound and those of the skins carried before they are needed. */
@@ -398,6 +421,8 @@ export class AudioManager {
     this.cancelSniperShelling();
     this.gunSounds?.stopAll();
     this.killSpacing.reset();
+    this.meleeSounds.forget();
+    this.knifeSounds.forget();
     // The short sounds are not kept anywhere: they end with the bus they play on.
     if (!this.context || !this.masterGain) return;
     this.footstepGain?.disconnect();
@@ -1099,8 +1124,8 @@ export class AudioManager {
       gain.gain.value = (kind === 'head' ? 1.05 : 0.9) * HIT_SOUND_GAIN_SCALE;
       source.connect(gain);
       gain.connect(this.hitGain);
-      source.start(now);
-      source.stop(now + Math.min(0.2, source.buffer.duration));
+      source.start(now, HIT_SOUND_STARTS_S);
+      source.stop(now + 0.2 - HIT_SOUND_STARTS_S / source.playbackRate.value);
       return;
     }
 
@@ -1122,6 +1147,48 @@ export class AudioManager {
     gain.connect(this.hitGain);
     osc.start(now);
     osc.stop(now + 0.07);
+  }
+
+  /** The hand goes out for a punch: `intoS` seconds into its sound, before 0 it starts that much later. */
+  playSwing(intoS: number) {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.meleeSounds.swing(this.context, this.hitGain, intoS);
+  }
+
+  /** ... with a knife in it. */
+  playKnifeSwing(sound: 'slash' | 'stab', intoS: number) {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.knifeSounds.strike(this.context, this.hitGain, sound, intoS);
+  }
+
+  /** In the frame a knife lands, instead of `playPunch`. */
+  playKnife(on: 'cut' | 'pierce' | 'wall') {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.knifeSounds.land(this.context, this.hitGain, on);
+  }
+
+  /** The small noises of a knife in the hand. */
+  playKnifeCue({ sound, level = 1, rate = 1, take = 0 }: Readonly<KnifeCue>) {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.knifeSounds.hand(this.context, this.hitGain, sound, level, rate, take);
+  }
+
+  /** What the hand did with it was cut short. */
+  stopKnifeCues() {
+    if (this.context) this.knifeSounds.stop(this.context, 'hand');
+  }
+
+  /** The punch was cut short. */
+  stopSwing() {
+    if (!this.context) return;
+    this.meleeSounds.stopSwing(this.context);
+    this.knifeSounds.stop(this.context, 'strike');
+  }
+
+  /** In the frame the fist lands, instead of `playHit`. */
+  playPunch(on: 'body' | 'head' | 'wall') {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.meleeSounds.land(this.context, this.hitGain, on);
   }
 
   /** In the frame the target dies, for bots, dummies and drones alike. `skin`: the kill sound of the gun that fired, if it has one. */
