@@ -94,7 +94,7 @@ export class PunchBeat {
     this.drawn = smoothstep(a / look.drawnBy);
     const way = clamp((a - look.drawnBy) / (1 - look.drawnBy), 0, 1);
     // Fastest as it arrives.
-    this.out = way * way * (1.55 - 0.55 * way);
+    this.out = way * (0.35 + way * (1 - 0.35 * way));
     const landed = this.landedMs < 0 ? Number.POSITIVE_INFINITY : this.landedMs;
     this.since = now >= landed ? now - landed : -1;
     const stop = view.strike.kind === "none" ? 0 : look.stopMs;
@@ -122,8 +122,8 @@ const LEGS_DOWN_SECONDS = 0.05;
 const LEGS_OUT_SECONDS = 0.11;
 
 /** As others see it he leans in to what is further away than his arm is long, and down to what is low (metres). */
-const ARM_FAR = 0.56;
-const MOST_AHEAD = 0.3;
+const ARM_FAR = 0.52;
+const MOST_AHEAD = { punch: 0.38, flying: 0.56 };
 const LOW_FROM = 0.42;
 const MOST_DOWN = 0.24;
 
@@ -261,7 +261,7 @@ export class PunchMotion {
     // Only on the way out does he lean in to something; he straightens up with the fist's way home.
     const leans = view.active && beat.since < 0 ? smoothstep(beat.out * 1.4) : view.active ? 1 - beat.home : 0;
     const way = view.share * leans;
-    easeTowards(this.lean, clamp(frame.far - ARM_FAR, 0, MOST_AHEAD), 0.03, dt);
+    easeTowards(this.lean, clamp(frame.far - ARM_FAR, 0, MOST_AHEAD[view.kind]), 0.03, dt);
     easeTowards(this.dip, clamp((frame.low - LOW_FROM) * 0.6, 0, MOST_DOWN), 0.03, dt);
     cue.ahead = this.lean.value * way;
     cue.down = frame.inAir ? 0 : this.dip.value * way;
@@ -340,7 +340,7 @@ export function applyPunch(body: HumanBody, pose: HumanPose, cue: PunchCue, firs
   hips.yaw += cue.hipYaw;
   chest.yaw += cue.chestYaw;
   // Bent on to what he strikes, which his own eyes do not go along with.
-  const lean = cue.ahead / MOST_AHEAD;
+  const lean = Math.min(1, cue.ahead / MOST_AHEAD.punch);
   const bend = cue.down / MOST_DOWN;
   const front = (cue.front + (8 * lean + 18 * bend) * DEG) * lerp(1, 0.25, own);
   hips.front += front * 0.5;

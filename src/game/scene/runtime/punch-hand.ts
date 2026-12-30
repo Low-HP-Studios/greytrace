@@ -27,11 +27,16 @@ const STRAIGHT = 0.965;
  * What the arm still lacks the shoulder goes ahead, most of all before his own eyes, where his head
  * cannot go along (metres). It is under and beside the picture there.
  */
-const MOST_SHOULDER = { own: 0.26, seen: 0.07 };
+const MOST_SHOULDER = { punch: { own: 0.5, seen: 0.1 }, flying: { own: 0.66, seen: 0.16 } };
 /** ... and down there, so that the arm comes into the picture from below and not from beside it (metres). */
-const OWN_SHOULDER_DOWN = { punch: 0.06, flying: 0.1 };
+const OWN_SHOULDER_DOWN = { punch: 0.06, flying: 0.13 };
+/** The big one as he sees it himself: from the upper right into the picture, its elbow under it. */
+const OWN_FLYING = { back: [0.1, 0.13, 0.06] as Way, bulge: [0.05, 0.04, 0] as Way, elbow: [0.55, -0.7] as const };
+/** The further ahead the shoulder comes the lower and the more to the side, or he would look along his sleeve. */
+const OWN_SHOULDER_ASIDE = { down: 1.35, out: 0.5 };
+const SLEEVE_BY = 0.3;
 /** At the air he sees his arm go out as far as it is long, not to the end of the reach (metres from the eye). */
-const OWN_AIR = 0.72;
+const OWN_AIR = { punch: 0.72, flying: 0.86 };
 
 /** Out to the side of the fist, up, and ahead along the aim (metres). */
 type Way = readonly [out: number, up: number, ahead: number];
@@ -144,6 +149,8 @@ export class PunchHand {
   /** 0-1, left and right: this hand is where the punch has it, not where it was; and how far its fist is closed. */
   readonly away: [number, number] = [0, 0];
   readonly closed: [number, number] = [0, 0];
+  /** 0-1: his own shoulder came far ahead for it, and the sleeve before his eyes goes out of the picture. */
+  sleeve = 0;
   private readonly beat = new PunchBeat();
   private readonly arms: readonly [Arm, Arm] = [createArm(), createArm()];
   /** From the eye to where the fist goes, followed softly. */
@@ -179,6 +186,7 @@ export class PunchHand {
   place(skeleton: StanceSkeleton, view: MeleeView, row: Readonly<MeleeRow>, body: Readonly<PunchBody>, dt: number): void {
     const { beat, arms, away } = this;
     beat.read(view, row);
+    this.sleeve = 0;
     for (let i = 0; i < 2; i += 1) {
       const arm = arms[i];
       const chain = i === 0 ? skeleton.left : skeleton.right;
@@ -234,7 +242,7 @@ export class PunchHand {
     _to.subVectors(view.aim, body.eye);
     if (view.meets === "none") {
       const reach = _to.length();
-      _to.multiplyScalar(lerp(1, Math.min(1, OWN_AIR / Math.max(reach, 0.1)), own));
+      _to.multiplyScalar(lerp(1, Math.min(1, OWN_AIR[view.kind] / Math.max(reach, 0.1)), own));
     }
     if (this.fresh || (view.landed && view.strike.kind !== "none")) aim.copy(_to);
     else aim.lerp(_to, 1 - Math.exp(-dt / AIM_SECONDS));
@@ -255,13 +263,16 @@ export class PunchHand {
     _to.copy(_shoulder).addScaledVector(_fore, Math.max(0.12 * scale, far - front));
 
     const from = _back.copy(path.fromShoulder ? _shoulder : _home);
-    offset(from, path.back, side, scale);
-    // Seen by himself the big one comes from higher up, where he can see it.
-    if (flies) from.addScaledVector(_up, 0.05 * own);
+    // Seen by himself the big one comes in from where he can see it.
+    const ownWay = flies ? own : 0;
+    offset(from, path.back, side, scale * (1 - ownWay));
+    if (ownWay > 0) offset(from, OWN_FLYING.back, side, scale * ownWay);
     const { drawn, out, since, home } = beat;
     if (since < 0) {
       _at.lerpVectors(_home, from, drawn).lerp(_to, out);
-      offset(_at, path.bulge, side, scale * 4 * out * (1 - out));
+      const round = scale * 4 * out * (1 - out);
+      offset(_at, path.bulge, side, round * (1 - ownWay));
+      if (ownWay > 0) offset(_at, OWN_FLYING.bulge, side, round * ownWay);
     } else {
       _at.copy(_to);
       const struck = view.strike.kind !== "none";
@@ -270,7 +281,7 @@ export class PunchHand {
         _at.addScaledVector(_fore, -PUSHED_BACK * blow * (1 - Math.exp(-since / PUSH_MS)));
         const shake = SHAKE * blow * Math.exp(-since / SHAKE_MS) * Math.sin((since / SHAKE_EVERY_MS) * Math.PI * 2);
         _at.addScaledVector(_up, shake).addScaledVector(_right, shake * 0.6 * side);
-      } else offset(_at, path.through, side, scale * (1 - Math.exp(-since / THROUGH_MS)) * (1 - home));
+      } else offset(_at, path.through, side, scale * (1 - Math.exp(-since / (flies ? THROUGH_MS * 2 : THROUGH_MS))) * (1 - home));
       _at.lerp(_home, home);
       offset(_at, path.round, side, scale * 4 * home * (1 - home) * wayOf(view.serial));
     }
@@ -282,12 +293,13 @@ export class PunchHand {
     const turned = since < 0 ? out : 1 - home;
     const palm = (lerp(path.palm[0], path.palm[1], turned) * DEG) + rollOf(view.serial) * turned;
     const [outFrom, upFrom, outTo, upTo] = path.elbow;
-    _pole.copy(_right).multiplyScalar(side * lerp(outFrom, outTo, turned)).addScaledVector(_up, lerp(upFrom, upTo, turned));
+    _pole.copy(_right).multiplyScalar(side * lerp(outFrom, lerp(outTo, OWN_FLYING.elbow[0], ownWay), turned))
+      .addScaledVector(_up, lerp(upFrom, lerp(upTo, OWN_FLYING.elbow[1], ownWay), turned));
     const weight = goes * share;
     arm.out = since < 0 ? smoothstep(Math.max(drawn * 0.5, out * 1.2)) * share : (1 - home) * share;
     this.closed[i] = Math.max(since < 0 ? smoothstep((drawn + out * 2) / 1.2) : 1 - smoothstep((home - 0.45) / 0.55), 0) * share;
 
-    this.bringShoulder(chain, i, _at, lerp(MOST_SHOULDER.seen, MOST_SHOULDER.own, own) * scale, OWN_SHOULDER_DOWN[view.kind] * own * arm.out);
+    this.bringShoulder(chain, i, _at, lerp(MOST_SHOULDER[view.kind].seen, MOST_SHOULDER[view.kind].own, own) * scale, OWN_SHOULDER_DOWN[view.kind] * own * arm.out, own);
 
     // Its own count of the wrist's turns: the hold on the gun keeps the one it had.
     const { twist } = chain;
@@ -308,19 +320,27 @@ export class PunchHand {
   }
 
   /** The shoulder goes ahead by what the arm is too short (metres, at most `most`), and `down`. */
-  private bringShoulder(chain: ArmChain, i: number, to: THREE.Vector3, most: number, down: number): void {
+  private bringShoulder(chain: ArmChain, i: number, to: THREE.Vector3, most: number, down: number, own: number): void {
     const { upper } = chain;
     this.rests[i].copy(upper.position);
     this.moved[i] = chain;
     _shoulder.setFromMatrixPosition(upper.matrixWorld);
+    const reach = (chain.foreOffset + chain.handOffset) * _size.x * STRAIGHT;
     _shoulder.y -= down;
     _shift.subVectors(to, _shoulder);
-    const far = _shift.length();
-    const lacks = Math.max(0, far - (chain.foreOffset + chain.handOffset) * _size.x * STRAIGHT);
+    const lacks = Math.max(0, _shift.length() - reach);
     if (lacks + down <= 0 || !upper.parent) return;
-    upper.parent.matrixWorld.decompose(_shoulder, _parent, _size);
-    _shift.multiplyScalar(Math.min(lacks, most) / far);
+    // One arm behind the fist, on a way that is steeper the further it is.
+    const aside = lacks * own;
+    if (lacks > 0) {
+      this.sleeve = smoothstep(aside / SLEEVE_BY);
+      _shift.y += aside * OWN_SHOULDER_ASIDE.down;
+      _shift.addScaledVector(_right, aside * OWN_SHOULDER_ASIDE.out * (i === 0 ? 1 : -1));
+      _shift.multiplyScalar(-reach / _shift.length()).add(to).sub(_shoulder);
+      _shift.clampLength(0, most);
+    } else _shift.set(0, 0, 0);
     _shift.y -= down;
+    upper.parent.matrixWorld.decompose(_shoulder, _parent, _size);
     _shift.multiplyScalar(1 / _size.x).applyQuaternion(_parent.invert());
     upper.position.add(_shift);
     upper.updateMatrixWorld(true);

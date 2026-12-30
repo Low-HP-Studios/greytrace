@@ -3105,6 +3105,8 @@ export const GameplayRuntime = forwardRef<
       updateViewModelArms(
         Math.max(motionPosing ? parkour.handShare : 0, away[0]), Math.max(motionPosing ? parkour.rightShare : 0, away[1]),
       );
+      const fade = fpBodyRef.current?.armFade;
+      if (fade && punchHand.sleeve > fade.value) fade.value = punchHand.sleeve;
     }
 
     if (shots.length > 0) {
