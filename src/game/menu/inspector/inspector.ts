@@ -3,6 +3,9 @@
  * or the Character page is opened for the first time and goes, with all it holds on the graphics card, when
  * play starts. The newest pick always wins.
  */
+import { isPhone } from "../../phone/phone-profile";
+import { setHasPicture, showFirst } from "../../phone/picture-first";
+import { whenIdle } from "../../scene/gun-readiness";
 import { restStance } from "../../scene/runtime/weapon-stance";
 import type { WeaponId } from "../../weapons/catalog";
 import { getModelKey } from "../../weapons/collections";
@@ -12,8 +15,8 @@ import { createMenuGun, type GunLook, type MenuGun } from "./gun-model";
 import { LiveView } from "./live-view";
 import { Shelf } from "./shelf";
 
-/** Guns kept ready: a gun is about 40 MB on the graphics card. */
-const MAX_GUNS = 5;
+/** Guns kept ready: a gun is about 40 MB on the graphics card, a quarter of that on a phone. */
+const MAX_GUNS = isPhone ? 8 : 5;
 const MAX_BODIES = 2;
 
 /** `shown`: it is there; `missing`: a file could not be loaded; `outdated`: something else was asked for meanwhile. */
@@ -43,6 +46,7 @@ export class Inspector {
   /** Throws where there is no WebGL. */
   constructor(private readonly parts: InspectorParts = PARTS) {
     this.view = parts.createView();
+    setHasPicture(true);
     this.bodies = new Shelf(MAX_BODIES, (body) => this.view.current === body.subject);
     this.guns = new Shelf(MAX_GUNS, (gun) =>
       this.view.current === gun.subject || this.bodies.items().some(({ held }) => held === gun));
@@ -68,7 +72,11 @@ export class Inspector {
   }
 
   /** The gun as it lies in the page. */
-  async showGun(look: GunLook): Promise<Shown> {
+  showGun(look: GunLook): Promise<Shown> {
+    return showFirst(this.layGun(look));
+  }
+
+  private async layGun(look: GunLook): Promise<Shown> {
     const mine = ++this.asked;
     const outdated = () => this.closed || mine !== this.asked;
     const gun = await this.getGun(look);
@@ -84,13 +92,41 @@ export class Inspector {
     return "shown";
   }
 
+  /**
+   * Gets ready what he may tap next, one after the other in the browser's spare moments: paint for the gun he
+   * looks at, other guns, another body. Whatever he really asks for ends it.
+   */
+  async prepare(guns: readonly GunLook[], bodies: readonly BodyLook[] = []): Promise<void> {
+    const mine = this.asked;
+    const outdated = () => this.closed || mine !== this.asked;
+    const shown = this.guns.items().find(({ subject }) => subject === this.view.current);
+    await whenIdle();
+    if (shown && !outdated()) await this.track(shown.readyFinishes());
+    for (const look of guns) {
+      await whenIdle();
+      if (outdated()) return;
+      await this.getGun(look);
+    }
+    for (const look of bodies) {
+      await whenIdle();
+      if (outdated()) return;
+      const body = await this.bodies.get(look.characterId, () => this.parts.createBody(look, this.view, this.isClosed));
+      // He may have been made in other clothes.
+      if (body && !outdated() && body.subject !== this.view.current) await this.track(body.wear(look));
+    }
+  }
+
   workGun(id: WeaponId) {
     const gun = this.guns.items().find(({ subject }) => subject === this.view.current);
     if (gun?.loaded.id === id) gun.work();
   }
 
   /** The body in its clothes, with a gun in its hands or none. */
-  async showBody(look: BodyLook, held: GunLook | null): Promise<Shown> {
+  showBody(look: BodyLook, held: GunLook | null): Promise<Shown> {
+    return showFirst(this.standBody(look, held));
+  }
+
+  private async standBody(look: BodyLook, held: GunLook | null): Promise<Shown> {
     const mine = ++this.asked;
     const outdated = () => this.closed || mine !== this.asked;
     const [body, gun] = await Promise.all([
@@ -132,6 +168,7 @@ export class Inspector {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    setHasPicture(false);
     this.view.onView = null;
     this.view.onLost = null;
     this.view.attach(null);

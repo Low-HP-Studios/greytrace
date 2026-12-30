@@ -33,6 +33,12 @@ export class RangeHold {
     if (!this.held && this.context.state !== 'running') void this.context.resume().catch(() => undefined);
   }
 
+  /** It says it runs and nothing moves, as after a call: from a tap. */
+  startAgain(): void {
+    this.started = true;
+    if (!this.held) void this.context.suspend().then(() => this.held ? undefined : this.context.resume()).catch(() => undefined);
+  }
+
   set(held: boolean): void {
     if (held === this.held) return;
     this.held = held;

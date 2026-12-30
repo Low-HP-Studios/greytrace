@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo } from "react";
 import { isCardPhase, useRun } from "../challenges/run-store";
 import type { ControlBindings, CrosshairSettings, HudOverlayToggles } from "../types";
+import { useDevice } from "../input/hands";
 import type { ActionKeys } from "../settings/bindings";
 import type { WeaponLoadout } from "../weapons/catalog";
 import { getLoadoutSight, isScope } from "../weapons/sight-choice";
@@ -50,6 +51,8 @@ export function CombatHud({
   const { activeWeapon, boltCycle, aimingState } = state;
   // The result of a challenge stands in the middle of the screen.
   const cardUp = isCardPhase(useRun().phase);
+  // The buttons on the glass have the guns and the stance on them (hud/touch/TouchHud.tsx).
+  const onGlass = useDevice() === "touch";
   const scopeVisible = isAimingDownSight && aimingState.scoped;
   const activeBoltCycle = activeWeapon === "sniper" ? boltCycle : null;
   // In a scope the glass shows the bolt. Over every other sight nothing else does, so
@@ -90,10 +93,10 @@ export function CombatHud({
           {children}
         </div>
 
-        {visible && !paused && panels.stanceSign
+        {visible && !paused && panels.stanceSign && !onGlass
           ? <StanceSign walkKey={keybinds.walkModifier} />
           : null}
-        {visible && (!paused || pickingGuns) ? <GunHud keybinds={gunKeys} loadout={loadout} pickingGuns={pickingGuns} /> : null}
+        {visible && (!paused || pickingGuns) && !onGlass ? <GunHud keybinds={gunKeys} loadout={loadout} pickingGuns={pickingGuns} /> : null}
       </div>
       {visible && !paused ? <KillPulse /> : null}
     </>

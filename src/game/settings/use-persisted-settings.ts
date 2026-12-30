@@ -17,8 +17,8 @@ import {
   type PersistedSettings,
   readSettingsProfile,
   savePersistedSettings,
+  SAVED_VERSIONS,
   SETTINGS_STORAGE_KEY,
-  SETTINGS_VERSIONS,
 } from "./settings-storage";
 import { nextStatsBarMode } from "./stats-bar-mode";
 
@@ -93,7 +93,7 @@ export function usePersistedSettings() {
   );
 
   const settingsProfileJson = useMemo(
-    () => JSON.stringify({ ...SETTINGS_VERSIONS, ...profile }, null, 2),
+    () => JSON.stringify({ ...SAVED_VERSIONS, ...profile }, null, 2),
     [profile],
   );
 

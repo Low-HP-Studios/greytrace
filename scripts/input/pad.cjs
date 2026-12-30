@@ -85,7 +85,7 @@ function inPage(mouse) {
 }
 
 const SETTINGS = {
-  "greytrace.settings.v2": JSON.stringify({ settings: { graphicsPreset: "low", windowMode: "windowed" } }),
+  "greytrace.settings.v2": JSON.stringify({ settings: { graphicsPreset: "low", windowMode: "windowed", touch: { asked: true } } }),
   "greytrace.fullscreen-prompt.v1": JSON.stringify("dismissed"),
 };
 
@@ -434,6 +434,8 @@ const scenes = {
       await wait(1500);
       const at = await state();
       check("a finger on Play starts it", at.playing && at.device === "touch");
+      // The real layer (phone/play.cjs plays it) would write over the calls in every frame.
+      await game.inModule("/input/poll.ts", ({ setTouchLayer }) => setTouchLayer(null));
       await inHands("hands.stick(0, 1, 1, false)");
       await wait(700);
       const jog = await state();

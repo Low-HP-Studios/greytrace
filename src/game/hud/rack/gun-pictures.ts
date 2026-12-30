@@ -1,3 +1,4 @@
+import { isPhone } from "../../phone/phone-profile";
 import type { WeaponId } from "../../weapons/catalog";
 import { getFinishChoices, getGunLook } from "../../weapons/collections";
 import { DEFAULT_FINISH_ID, type FinishId, WEAPON_FINISHES } from "../../weapons/finishes/catalog";
@@ -111,12 +112,22 @@ const getAllSights = (id: WeaponId): readonly SightId[] => {
 export const getPictureUrls = (id: WeaponId, finish: FinishId): string[] =>
   getAllSights(id).flatMap((sight) => getPictureLayers(id, finish, sight).map((layer) => layer.url));
 
-/** What the rack shows at first: every gun in its finish, all swatch sheets, and the tiles of the collections. */
+/** The tiles of a gun's finishes: one sheet, and a picture for each collection. */
+export const getFinishTileUrls = (id: WeaponId): string[] => [
+  getSwatchSheet(id),
+  ...getFinishChoices(id).filter(({ id: finish }) => getGunLook(id, finish)).map(({ id: finish }) => fileUrl(`${id}.${finish}`)),
+];
+
+/**
+ * What the rack shows at first: every gun in its finish, all swatch sheets, and the tiles of the collections. A phone
+ * gets only the guns with it; the rest comes right after (phone/file-plan.ts).
+ */
 export function getRackPictureUrls(finishOf: (id: WeaponId) => FinishId = () => DEFAULT_FINISH_ID): string[] {
   const ids = Object.keys(guns) as WeaponId[];
+  const ready = ids.flatMap((id) => getPictureUrls(id, finishOf(id)));
+  if (isPhone) return [...new Set(ready)];
   return [...new Set([
-    ...ids.flatMap((id) => getPictureUrls(id, finishOf(id))),
-    ...ids.map(getSwatchSheet),
-    ...ids.flatMap((id) => getFinishChoices(id).filter(({ id: finish }) => getGunLook(id, finish)).map(({ id: finish }) => fileUrl(`${id}.${finish}`))),
+    ...ready,
+    ...ids.flatMap(getFinishTileUrls),
   ])];
 }

@@ -5,6 +5,7 @@ import {
   isFullscreenSupported,
   requestFullscreen,
 } from "../session-input";
+import { isPhone } from "../phone/phone-profile";
 
 /** "Don't ask again" for the fullscreen prompt. */
 const PROMPT_DISMISSED_KEY = "greytrace.fullscreen-prompt.v1";
@@ -82,7 +83,8 @@ export function useFullscreen(): FullscreenState {
   return {
     supported,
     active,
-    promptVisible: supported && !active && !promptClosed,
+    // On a phone Play does it, and an iPhone cannot.
+    promptVisible: supported && !active && !promptClosed && !isPhone,
     enter,
     toggle,
     dismissPrompt,

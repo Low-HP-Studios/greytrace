@@ -1,4 +1,5 @@
 import { loadAudioBuffer } from "../AssetLoader";
+import { readJson } from "../phone/files";
 import type { LookCue } from "../weapons/collections";
 import { getWeapon, type WeaponDefinition, type WeaponId } from "../weapons/catalog";
 
@@ -33,6 +34,9 @@ import { getWeapon, type WeaponDefinition, type WeaponId } from "../weapons/cata
  *
  * A gun of a collection (weapons/collections/) has a folder of its own, laid out
  * the same; its two extra cues, for its plates, are LookCue. See setLook.
+ *
+ * One gun, one sound: which set a gun speaks with is settled at its first sound and stays until it is put
+ * away, is given another look or play starts anew (`settle`, `letGo`). What comes too late is heard next time.
  *
  * Files are relative to the family folder ("../common/magPouch_1.wav" is fine).
  * Cue names are the ones in RELOAD_CUES; a cue a family does not list plays
@@ -133,21 +137,14 @@ const loaded = (buffers: Array<AudioBuffer | null>) =>
 let manifestRequest: Promise<Record<string, ManifestEntry>> | null = null;
 
 function loadManifest(): Promise<Record<string, ManifestEntry>> {
-  manifestRequest ??= fetch(WEAPON_MANIFEST_URL)
-    .then((response) => (response.ok ? response.json() : {}))
-    .catch((error: unknown) => {
-      console.warn("[Audio] Could not read the weapon manifest", error);
-      return {};
-    }) as Promise<Record<string, ManifestEntry>>;
+  manifestRequest ??= readJson<Record<string, ManifestEntry>>(WEAPON_MANIFEST_URL).then((manifest) => {
+    if (!manifest) console.warn("[Audio] Could not read the weapon manifest");
+    return manifest ?? {};
+  });
   return manifestRequest;
 }
 
 type CueSpec = { files: string[]; gain: number; base: string };
-
-const readJson = (url: string) =>
-  fetch(url)
-    .then((response) => (response.ok ? response.json() : null))
-    .catch(() => null) as Promise<Record<string, unknown> | null>;
 
 /** Resolves `file` (may contain "../") against the folder path `base`. */
 const resolvePath = (base: string, file: string) =>
@@ -164,11 +161,11 @@ function readCueSpecs(raw: unknown, base: string, into: Map<string, CueSpec>) {
 
 /** Loads a gun's reload cues and dry fire from `<dir>reload.json` and its family. */
 async function loadReloadSet(context: BaseAudioContext, dir: string): Promise<ReloadSoundSet | null> {
-  const gun = await readJson(`${dir}reload.json`);
+  const gun = await readJson<Record<string, unknown>>(`${dir}reload.json`);
   if (!gun) return null;
   const family = stringOrNull(gun.family);
   const familyDir = family ? `${RELOAD_FAMILY_ROOT}${family}/` : null;
-  const familyInfo = familyDir ? await readJson(`${familyDir}reload.json`) : null;
+  const familyInfo = familyDir ? await readJson<Record<string, unknown>>(`${familyDir}reload.json`) : null;
 
   const specs = new Map<string, CueSpec>();
   if (familyDir && familyInfo) readCueSpecs(familyInfo.cues, familyDir, specs);
@@ -209,9 +206,7 @@ async function loadGunSoundSet(
   const manifest = lookDir ? {} : await loadManifest();
   const rawDir = lookDir ?? stringOrNull(manifest[id]?.sound?.dir) ?? `/assets/audio/weapons/${id}/`;
   const dir = rawDir.endsWith("/") ? rawDir : `${rawDir}/`;
-  const info = await (fetch(`${dir}info.json`)
-    .then((response) => (response.ok ? response.json() : null))
-    .catch(() => null) as Promise<Record<string, unknown> | null>);
+  const info = await readJson<Record<string, unknown>>(`${dir}info.json`);
   const extras = info?.extras && typeof info.extras === "object"
     ? (info.extras as Record<string, unknown>)
     : null;
@@ -440,6 +435,8 @@ export class GunSoundPlayer {
   private readonly loading = new Map<string, Promise<GunSoundSet | null>>();
   /** The folder of the collection a gun wears. */
   private readonly looks = new Map<WeaponId, string>();
+  /** What each gun speaks with since its first sound; null: it had no set then. */
+  private readonly settled = new Map<WeaponId, GunSoundSet | null>();
 
   private readonly shotVoices = new VoicePool(MAX_SHOT_VOICES, true);
   private readonly tailVoices = new VoicePool(MAX_TAIL_VOICES, true);
@@ -471,16 +468,32 @@ export class GunSoundPlayer {
     this.output.connect(destination);
   }
 
-  /** The sounds of this gun as it is worn now; its own until those of its collection are there. */
+  /** The sounds of this gun as it is worn now, or its own if those of its collection are missing. */
   private getSet(id: WeaponId): GunSoundSet | undefined {
+    const settled = this.settled.get(id);
+    if (settled !== undefined) return settled ?? undefined;
     const dir = this.looks.get(id);
     return (dir && this.sets.get(dir)) || this.sets.get(id);
   }
 
-  /** The gun wears a collection with sounds in `dir`, or none (null). `preload` fetches them. */
+  /** The same, for a sound that is played now. */
+  private settle(id: WeaponId): GunSoundSet | undefined {
+    const set = this.getSet(id);
+    if (!this.settled.has(id)) this.settled.set(id, set ?? null);
+    return set;
+  }
+
+  /** The gun in the picture wears a collection with sounds in `dir`, or none (null). `load` them before. */
   setLook(id: WeaponId, dir: string | null) {
+    if ((this.looks.get(id) ?? null) === dir) return;
     if (dir) this.looks.set(id, dir);
     else this.looks.delete(id);
+    this.settled.delete(id);
+  }
+
+  /** Another gun is taken in hand, or play starts: from its next sound on each gun has the best it has by then. */
+  letGo() {
+    this.settled.clear();
   }
 
   has(id: WeaponId | null): boolean {
@@ -500,7 +513,7 @@ export class GunSoundPlayer {
    * the set is not loaded or has no file for this cue.
    */
   playReloadCue(id: WeaponId, cue: ReloadCue | LookCue, gain = 1, speed = 1): boolean {
-    const reload = this.getSet(id)?.reload;
+    const reload = this.settle(id)?.reload;
     const sounds = reload?.cues.get(cue);
     if (!reload || !sounds) return false;
     sounds.last = pickNoRepeat(sounds.buffers, sounds.last);
@@ -511,7 +524,7 @@ export class GunSoundPlayer {
 
   /** Plays the gun's own dry-fire click. Returns false when it has none (yet). */
   playDryFire(id: WeaponId): boolean {
-    const reload = this.getSet(id)?.reload;
+    const reload = this.settle(id)?.reload;
     if (!reload?.dryFire) return false;
     const rate = reload.rate * jitter(PITCH_JITTER);
     this.play(this.reloadVoices, reload.dryFire, this.context.currentTime, rate, reload.gain * reload.dryFireGain, true);
@@ -523,11 +536,12 @@ export class GunSoundPlayer {
     this.reloadVoices.fadeAll(this.context.currentTime, RELOAD_STOP_FADE_S);
   }
 
-  /** Loads a gun's set once, and that of the collection it wears; later calls share the same requests. */
-  async preload(id: WeaponId): Promise<GunSoundSet | null> {
-    const dir = this.looks.get(id) ?? null;
-    const [own, worn] = await Promise.all([this.load(id, null), dir ? this.load(id, dir) : null]);
-    return worn ?? own;
+  /**
+   * Loads what a gun needs in the collection with sounds in `dir`, or in none (null): that one set, and its own
+   * only if the other cannot be had. Later calls share the same requests.
+   */
+  async preload(id: WeaponId, dir: string | null = this.looks.get(id) ?? null): Promise<GunSoundSet | null> {
+    return (dir ? await this.load(id, dir) : null) ?? this.load(id, null);
   }
 
   private load(id: WeaponId, dir: string | null): Promise<GunSoundSet | null> {
@@ -552,7 +566,7 @@ export class GunSoundPlayer {
 
   /** Plays one trigger shot of `id`. Returns false when its set is not loaded yet. */
   playShot(id: WeaponId, worksAction = true): boolean {
-    const set = this.getSet(id);
+    const set = this.settle(id);
     if (!set) return false;
     const timing = resolveTiming(getWeapon(id));
     const now = this.context.currentTime;

@@ -4,7 +4,7 @@ import { PAD_BUTTONS, type PadButton } from "./pad-state";
 /** What the player sets for his controller, saved as `settings.pad`. What is no setting is in `pad-numbers.ts`. */
 
 /** The rows of the button list: what one button can be given. The others go along with one of these, or are fixed. */
-export type PadAction = Exclude<HandAction, "primary" | "sidearm" | "unarm" | "zoom" | "view" | "pause">;
+export type PadAction = Exclude<HandAction, "primary" | "sidearm" | "unarm" | "zoom" | "view" | "pause" | "lookAround">;
 export type PadLayout = Record<PadAction, PadButton>;
 
 export type AssistStrength = "off" | "light" | "standard" | "strong";

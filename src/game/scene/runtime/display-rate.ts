@@ -135,7 +135,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-const getDisplayHz = () => displayHz;
+export const getDisplayHz = () => displayHz;
 
 /** The display's refresh rate, 0 until it is known. */
 export function useDisplayHz() {

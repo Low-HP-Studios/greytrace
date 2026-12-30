@@ -368,6 +368,11 @@ code {
   opacity: var(--ch-shown, 1);
 }
 
+/* He looks round: these stand in the middle for what the gun hits, which is somewhere else now. */
+.center-stack[data-away] :is(.hit-marker, .damage-numbers-container) {
+  visibility: hidden;
+}
+
 .crosshair-center {
   position: relative;
   width: 0;
