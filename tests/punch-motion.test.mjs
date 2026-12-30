@@ -11,6 +11,8 @@ const { PunchBeat, PunchMotion, rollOf } = await loadModule("/src/game/anim/punc
 const { HumanBody } = await loadModule("/src/game/anim/human-body.ts");
 const { HumanMotion } = await loadModule("/src/game/anim/human-motion.ts");
 const { PunchHand, gunAside, viewNod } = await loadModule("/src/game/scene/runtime/punch-hand.ts");
+const { Punches } = await loadModule("/src/game/scene/runtime/punches.ts");
+const { FistAhead } = await loadModule("/src/game/scene/runtime/fist-ahead.ts");
 const { createStanceSkeleton } = await loadModule("/src/game/scene/runtime/weapon-stance.ts");
 
 const RATES = [30, 60, 144, 200];
@@ -90,7 +92,7 @@ describe("the beats of a punch", () => {
 });
 
 /** A real body with empty hands that looks toward -z; `frame` is one of the game's, in its order. */
-async function createFighter(file, own) {
+async function createFighter(file, own, melee = new Melee()) {
   const model = await loadBody(file);
   const root = new THREE.Group();
   root.rotation.y = Math.PI;
@@ -98,7 +100,6 @@ async function createFighter(file, own) {
   root.updateMatrixWorld(true);
   const motion = new HumanMotion(new HumanBody(model, null));
   const skeleton = createStanceSkeleton(model);
-  const melee = new Melee();
   const trunk = new PunchMotion();
   const hand = new PunchHand();
   const bones = {};
@@ -123,8 +124,8 @@ async function createFighter(file, own) {
       motion.update(input, dt);
       root.updateMatrixWorld(true);
       const head = motion.body.head;
-      // His eye stands still over his feet, as the rules have it.
-      root.position.set(head.x, own ? 1.6 + EYE_BELOW_HEAD - head.y : 1.6 + EYE_BELOW_HEAD - head.y - motion.bow, own ? head.z : 0);
+      // His eye stays where the rules have it over his feet.
+      root.position.set(body.eye.x + head.x, own ? 1.6 + EYE_BELOW_HEAD - head.y : 1.6 + EYE_BELOW_HEAD - head.y - motion.bow, body.eye.z + (own ? head.z : 0));
       root.updateMatrixWorld(true);
       hand.place(skeleton, melee.view, melee.row, body, dt);
       root.updateMatrixWorld(true);
@@ -207,4 +208,118 @@ describe("the drawn fist", () => {
       assert.ok(bone.position.distanceTo(other.bones[name].position) < 1e-6, name);
     }
   });
+});
+
+const quiet = new Proxy({}, { get: () => () => {} });
+
+/** The game's own `Punches` before a wall that is gone once it was struck, as somebody is who fell. */
+function createPuncher(wallZ) {
+  let wall = { point: new THREE.Vector3(), normal: new THREE.Vector3(0, 0, 1), distance: 0, object: undefined, face: null };
+  const punches = new Punches({
+    bullets: { handleOf: () => null }, getTargets: () => [], game: { getAudio: () => quiet },
+    castWorld(from, way, most) {
+      if (!wall) return null;
+      wall.distance = (wallZ - from.z) / way.z;
+      wall.point.copy(from).addScaledVector(way, wall.distance);
+      return wall.distance > 0 && wall.distance <= most ? wall : null;
+    },
+  });
+  return { punches, fall: () => { wall = null; } };
+}
+
+describe("the fist while he goes on after the blow", () => {
+  const AHEAD = 0.45;
+
+  test("stays where it struck as long as he stands or only looks about a little", () => {
+    const fist = new FistAhead();
+    const [eye, way, point, at] = [new THREE.Vector3(0, 1.6, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0.05, 1.5, -0.8), new THREE.Vector3()];
+    fist.strike(point, eye, way);
+    for (let n = 0; n < 40; n += 1) {
+      way.set(Math.sin(n / 5) * 0.3, 0, -1).normalize();
+      fist.place(eye, way, at);
+      assert.ok(at.distanceTo(point) < 1e-9);
+    }
+  });
+
+  test("gives way before him by the same at every frame rate", () => {
+    for (const speed of [0.6, 1.2]) {
+      const ends = RATES.map((rate) => {
+        const fist = new FistAhead();
+        const [eye, way, at] = [new THREE.Vector3(0, 1.6, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3()];
+        fist.strike(new THREE.Vector3(0, 1.5, -0.8), eye, way);
+        for (let n = 1; n <= rate / 2; n += 1) {
+          eye.z = -speed * (n / rate);
+          fist.place(eye, way, at);
+        }
+        return eye.z - at.z;
+      });
+      for (const end of ends) assert.ok(end >= AHEAD && Math.abs(end - ends[0]) < 1e-6, `${speed} m/s: ${ends}`);
+    }
+  });
+
+  test("is always ahead of his eye and within an arm to the side, wherever he goes and turns", () => {
+    let seed = 7;
+    const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let run = 0; run < 300; run += 1) {
+      const fist = new FistAhead();
+      const [eye, way, at] = [new THREE.Vector3(0, 1.6, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3()];
+      const far = 0.35 + chance() * 0.8;
+      fist.strike(new THREE.Vector3(0, 1.6, -far), eye, way);
+      const [vx, vz, turn] = [(chance() - 0.5) * 20, (chance() - 0.5) * 20, (chance() - 0.5) * 60];
+      for (let n = 1; n <= 30; n += 1) {
+        eye.set((vx * n) / 60, 1.6, (vz * n) / 60);
+        way.set(Math.sin((turn * n) / 60), 0, -Math.cos((turn * n) / 60));
+        fist.place(eye, way, at);
+        at.sub(eye);
+        assert.ok(at.dot(way) > Math.min(far, 0.6) * 0.75 - 1e-6, `run ${run}: ${at.dot(way)} m ahead`);
+        assert.ok(Math.abs(at.x * -way.z + at.z * way.x) < 0.5501, `run ${run}: to the side`);
+      }
+    }
+  });
+
+  for (const [name, file] of Object.entries(BODIES)) {
+    for (const own of [1, 0]) {
+      test(`never comes back into his eyes, and no joint jumps, ${name} body, ${own ? "his own eyes" : "from outside"}`, async () => {
+        const rate = 60;
+        for (const flies of [false, true]) {
+          for (const speed of [5.6, 9]) {
+            const { landMs } = MELEE[flies ? "flying" : "punch"];
+            const start = 1000;
+            const { punches, fall } = createPuncher(-0.85 - (speed * landMs) / 1000);
+            const he = await createFighter(file, own, punches.melee);
+            he.input.velocityForward = speed;
+            he.input.grounded = !flies;
+            const { eye } = he.body;
+            const way = new THREE.Vector3(0, -0.1, -1).normalize();
+            const look = { eye, from: eye, way, firstPerson: true };
+            const side = flies ? "Right" : "Left";
+            let last = null;
+            let struck = null;
+            let least = 9;
+            for (let now = start - 500; now < start + 900; now += 1000 / rate) {
+              const ms = now - start;
+              eye.z = -(speed * Math.max(0, ms)) / 1000;
+              if (ms >= 0 && ms < 1000 / rate) punches.press(now);
+              punches.step({ ...ON, inAir: flies }, look, now);
+              he.draw(1 / rate, eye.y - punches.view.aim.y, eye.z - punches.view.aim.z);
+              if (punches.melee.landed) {
+                struck = punches.view.strike.kind;
+                fall();
+              }
+              const places = ["ForeArm", "Hand"].map((one) => he.at(side + one).sub(eye));
+              // On his way home it may come as near as it always is there.
+              if (struck && punches.view.active && he.trunk.beat.home < 0.5) least = Math.min(least, -places[1].z);
+              if (last) places.forEach((place, i) => {
+                const step = place.distanceTo(last[i]);
+                if (struck && !punches.melee.landed) assert.ok(step < speed / rate + 0.1, `${["elbow", "wrist"][i]}: ${(step * 100).toFixed(0)} cm in a frame at ${ms.toFixed(0)} ms, flying ${flies}, ${speed} m/s`);
+              });
+              last = places;
+            }
+            assert.equal(struck, "wall");
+            assert.ok(least > (own ? 0.25 : 0.2), `the wrist ${(least * 100).toFixed(0)} cm ahead of his eye, flying ${flies}, ${speed} m/s`);
+          }
+        }
+      });
+    }
+  }
 });

@@ -63,7 +63,8 @@ export type MeleeView = {
   readonly strike: Readonly<MeleeStrike>;
   /**
    * Where the front of the fist is to go: until it lands, what it would meet as things stand in
-   * this frame (nothing there: the end of its reach), then the place of the landing.
+   * this frame (nothing there: the end of its reach), then the place of the landing, which
+   * gives way before the player when he runs through it (`FistAhead`).
    */
   readonly aim: THREE.Vector3;
   /** What is there: the fist goes up to it and no further. "none": all the way out. */

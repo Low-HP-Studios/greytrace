@@ -9,6 +9,7 @@ import { MELEE } from "../../melee/melee-data";
 import type { TargetHitZone } from "../../target-logic";
 import { notifyBulletHit } from "./ballistics";
 import { recordEvent } from "./behaviour-probe";
+import { FistAhead } from "./fist-ahead";
 import type { Gunfire } from "./gunfire";
 import { MeleeHit } from "./melee-hit";
 import { shotVisuals } from "./shot-visuals";
@@ -51,6 +52,7 @@ export class Punches {
   readonly melee = new Melee();
   readonly view: MeleeView = this.melee.view;
   private readonly hit: MeleeHit;
+  private readonly ahead = new FistAhead();
   private readonly now: PunchLook = { eye: new THREE.Vector3(), from: new THREE.Vector3(), way: new THREE.Vector3(), firstPerson: true };
   private readonly last: PunchLook = { eye: new THREE.Vector3(), from: new THREE.Vector3(), way: new THREE.Vector3(), firstPerson: true };
   private nowMs = 0;
@@ -201,7 +203,8 @@ export class Punches {
     const { shown, strike, row } = melee;
     if (melee.view.landed && strike.kind !== "none") {
       shown.meets = strike.kind;
-      shown.aim.copy(strike.point);
+      if (melee.landed) this.ahead.strike(strike.point, this.now.eye, this.now.way);
+      this.ahead.place(this.now.eye, this.now.way, shown.aim);
       return;
     }
     // Nothing more to meet once it is on its way back; from outside its way is still not the camera's.
