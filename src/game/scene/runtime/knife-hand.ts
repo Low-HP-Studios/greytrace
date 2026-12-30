@@ -61,6 +61,8 @@ export type KnifeBody = {
   verticalSpeed: number;
   /** 0-1: down in a crouch or a slide. */
   low: number;
+  /** 0-1: drawn up over an edge. */
+  tuck: number;
   /** 0-1: he is right at a wall, where a gun would stand up. */
   atWall: number;
   scale: number;
@@ -71,11 +73,11 @@ export const createKnifeBody = (): KnifeBody => ({
   // Never read before they are filled in.
   ...({} as Pick<KnifeBody, "holds" | "rest" | "doing" | "strike" | "row" | "count">),
   nowMs: 0, dt: 0, eye: new THREE.Vector3(), turn: new THREE.Quaternion(), firstPerson: true, own: 1, softView: true, step: new THREE.Vector3(),
-  sprints: false, speed: 0, verticalSpeed: 0, low: 0, atWall: 0, scale: 1,
+  sprints: false, speed: 0, verticalSpeed: 0, low: 0, tuck: 0, atWall: 0, scale: 1,
 });
 
 /** How long what was cut short is still mixed in (seconds). */
-const SOFT = { striking: 0.06, going: 0.05, held: 0.12, coming: 0.1, looking: 0.16, away: 0.1 } satisfies Record<KnifeView["doing"], number>;
+const SOFT = { striking: 0.06, going: 0.1, held: 0.12, coming: 0.1, looking: 0.16, away: 0.1 } satisfies Record<KnifeView["doing"], number>;
 const STILL_SEEN_MS = 100;
 /** On Classic V changes the view in one frame. */
 const VIEW_SECONDS = 0.24;
@@ -98,6 +100,8 @@ const SEEN = {
   spine: [-0.5, 0.35, -0.8],
   /** Down on his legs it is higher, or the knee has it. */
   low: [-0.17, -0.13, 0.27],
+  /** Over an edge his chest hangs over his knees: beside it, and the blade ahead of him. */
+  tuck: { wrist: [-0.27, -0.08, 0.13], blade: [-0.25, 0.92, 0.3] },
   /** At a wall it is nearer and straight up. */
   atWall: { wrist: [-0.24, -0.24, 0.1], blade: [0.1, 0.98, 0.12] },
   /** In a run the arm swings as an empty one: this much of it, and how far the blade rocks with it (radians for each metre). */
@@ -298,16 +302,17 @@ export class KnifeHand {
     for (const key of EVEN) shown[key] = out[key];
     if (this.t >= 1) return;
     const left = 1 - smoothstep(this.t);
-    // Both ends at 0 is a hand that never had it.
-    if (was.hand > 0 && shown.hand > 0) {
-      shown.wrist.lerp(was.wrist, left);
-      shown.quat.slerp(was.quat, left);
-      shown.inHand.lerp(was.inHand, left);
-      shown.inHandTurn.slerp(was.inHandTurn, left);
-      for (let i = 0; i < GRIP_JOINTS; i += 1) shown.fingers[i].slerp(was.fingers[i], left);
-      shown.elbow.lerp(was.elbow, left);
+    if (was.hand > 0) {
+      // A hand that lets go of it leaves from where it had it.
+      const stays = shown.hand > 0 ? left : 1;
+      shown.wrist.lerp(was.wrist, stays);
+      shown.quat.slerp(was.quat, stays);
+      shown.inHand.lerp(was.inHand, stays);
+      shown.inHandTurn.slerp(was.inHandTurn, stays);
+      for (let i = 0; i < GRIP_JOINTS; i += 1) shown.fingers[i].slerp(was.fingers[i], stays);
+      shown.elbow.lerp(was.elbow, stays);
     }
-    for (const key of EVEN) if (key !== "hand" || shown.hand > 0) shown[key] = lerp(shown[key], was[key], left);
+    for (const key of EVEN) shown[key] = lerp(shown[key], was[key], left);
     _knifeAt.lerp(this.fromAt, left);
     _knifeTurn.slerp(this.fromTurn, left);
   }
@@ -330,15 +335,15 @@ export class KnifeHand {
 
     if (!getChestFrame(skeleton, _chest, _chestTurn)) return;
     const { atWall } = body;
-    toFixed(_v, SEEN.wrist).lerp(toFixed(_w, SEEN.low), body.low).lerp(toFixed(_w, SEEN.atWall.wrist), atWall).multiplyScalar(scale);
+    toFixed(_v, SEEN.wrist).lerp(toFixed(_w, SEEN.low), body.low).lerp(toFixed(_w, SEEN.tuck.wrist), body.tuck).lerp(toFixed(_w, SEEN.atWall.wrist), atWall).multiplyScalar(scale);
     // Where an empty hand would be now, from the chest.
     _w.setFromMatrixPosition(right.hand.matrixWorld).sub(_chest).applyQuaternion(_q.copy(_chestTurn).invert());
-    const swing = SEEN.swing * smoothstep(this.pace.value * 0.5 + 0.5 * sprint) * (1 - atWall) * (1 - body.low);
+    const swing = SEEN.swing * smoothstep(this.pace.value * 0.5 + 0.5 * sprint) * (1 - atWall) * (1 - Math.max(body.low, body.tuck));
     const rocks = clamp(_w.z / scale, -0.3, 0.4) * SEEN.rock * swing;
     _v.lerp(_w, swing);
     _v.x -= SEEN.clear * scale * Math.max(swing, body.low);
     turnTo(
-      mixed(mixed(SEEN.blade, SEEN.runs, swing, _bladeWay), SEEN.atWall.blade, atWall, _bladeWay), SEEN.spine, _seenTurn,
+      mixed(mixed(mixed(SEEN.blade, SEEN.runs, swing, _bladeWay), SEEN.tuck.blade, body.tuck, _bladeWay), SEEN.atWall.blade, atWall, _bladeWay), SEEN.spine, _seenTurn,
     );
     _seenTurn.premultiply(_q.setFromAxisAngle(RIGHT, rocks));
     // From the wrist to the middle of the grip.

@@ -2712,6 +2712,7 @@ export const GameplayRuntime = forwardRef<
       _knifeBody.speed = grounded && !slideState.active ? planarSpeed : 0;
       _knifeBody.verticalSpeed = grounded ? 0 : controller.getVerticalVelocity();
       _knifeBody.low = Math.max(playerMotion.easing.crouch, playerMotion.slideDip);
+      _knifeBody.tuck = motionPosing ? playerMotion.parkour.cue.tuck : 0;
       _knifeBody.atWall = motionPosing ? playerMotion.parkour.cue.gunUp : 0;
       _knifeBody.scale = characterModelScale;
     }

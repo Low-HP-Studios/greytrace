@@ -1149,11 +1149,16 @@ export class AudioManager {
     osc.stop(now + 0.07);
   }
 
-  /** The hand goes out for a punch: `intoS` seconds into its sound, before 0 it starts that much later. `knife`: with one in it. */
-  playSwing(intoS: number, knife: 'slash' | 'stab' | null = null) {
+  /** The hand goes out for a punch: `intoS` seconds into its sound, before 0 it starts that much later. */
+  playSwing(intoS: number) {
     if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
-    if (knife) this.knifeSounds.strike(this.context, this.hitGain, knife, intoS);
-    else this.meleeSounds.swing(this.context, this.hitGain, intoS);
+    this.meleeSounds.swing(this.context, this.hitGain, intoS);
+  }
+
+  /** ... with a knife in it. */
+  playKnifeSwing(sound: 'slash' | 'stab', intoS: number) {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.knifeSounds.strike(this.context, this.hitGain, sound, intoS);
   }
 
   /** In the frame a knife lands, instead of `playPunch`. */

@@ -118,8 +118,9 @@ export class Punches {
     if (melee.started) {
       this.swings = true;
       const { item, blow } = melee.view;
-      const knife = item === "fists" ? null : blow === "slash" || blow === "back" ? "slash" : "stab";
-      this.audio.playSwing((nowMs - melee.startedAt - (melee.row.landMs - SWING_LANDS_MS)) / 1000, knife);
+      const intoS = (nowMs - melee.startedAt - (melee.row.landMs - SWING_LANDS_MS)) / 1000;
+      if (item === "fists") this.audio.playSwing(intoS);
+      else this.audio.playKnifeSwing(blow === "slash" || blow === "back" ? "slash" : "stab", intoS);
     }
     if (this.swings && !melee.punching) this.stopSwing();
     if (melee.landed) this.land();
@@ -215,7 +216,9 @@ export class Punches {
       feel.punch();
       if (result?.killed) {
         // The kill sound of a gun's skin belongs to that gun, and a knife has its own.
-        this.audio.playKill(head, getMeleeLook(knife)?.killSound ?? null);
+        const skin = getMeleeLook(knife)?.killSound;
+        if (skin) this.audio.playKill(head, skin);
+        else this.audio.playKill(head);
         feel.kill(head);
       }
     }
