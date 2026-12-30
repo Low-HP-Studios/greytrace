@@ -46,6 +46,8 @@ export type KnifeSituation = {
 
 /** One look in so many is the other one. */
 export const RARE_LOOK = 12;
+/** Which one the next look is, whatever chance says: for trying it on the dev server (`__knifeLook` in knife-show.ts). */
+export const nextLook: { rare: boolean | null } = { rare: null };
 
 export class KnifeState {
   private readonly now: { -readonly [K in keyof KnifeView]: KnifeView[K] } = {
@@ -100,7 +102,8 @@ export class KnifeState {
     if (now.doing === "away" || now.doing === "going") this.begin("coming", times.comingMs, nowMs);
     else if (now.doing === "striking" ? !strikes : now.doing === "looking" ? over || busy : now.doing === "coming" && over) this.begin("held", 0, nowMs);
     if (now.doing !== "held" || !asked || busy) return;
-    now.rare = this.random() * RARE_LOOK < 1;
+    now.rare = nextLook.rare ?? (this.random() * RARE_LOOK < 1);
+    nextLook.rare = null;
     this.begin("looking", now.rare ? times.rareLookMs : times.lookMs, nowMs);
   }
 
