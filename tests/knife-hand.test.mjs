@@ -13,6 +13,7 @@ const { Melee } = await loadModule("/src/game/melee/melee.ts");
 const { MELEE } = await loadModule("/src/game/melee/melee-data.ts");
 const { KnifeCount, KnifeState } = await loadModule("/src/game/melee/knife-state.ts");
 const { createKnifeBody, KnifeHand } = await loadModule("/src/game/scene/runtime/knife-hand.ts");
+const { BLOWS, KnifeTrail } = await loadModule("/src/game/scene/runtime/knife-strikes.ts");
 const { KNIFE_TIMES } = await loadModule("/src/game/scene/runtime/knife-show.ts");
 const { createStanceSkeleton } = await loadModule("/src/game/scene/runtime/weapon-stance.ts");
 const { getMeleeLook } = await loadModule("/src/game/weapons/melee-looks/index.ts");
@@ -48,14 +49,14 @@ async function createFencer(id, own) {
   };
   const frame = { far: 0, low: 0, inAir: false, empty: true, knife: true, dash: 0, sliding: false };
   const he = {
-    melee, hand, state, knife, body, input, skeleton, has: true,
+    melee, hand, state, knife, body, input, skeleton, has: true, free: true, meets: "target",
     aim: new THREE.Vector3(0, 1.4, -0.8),
     step(now, dt) {
       melee.shown.aim.copy(he.aim);
-      melee.shown.meets = "target";
-      melee.step({ ...ON, armed: !he.has, inAir: !input.grounded }, now, () => {
-        melee.strike.kind = "target";
-        return true;
+      melee.shown.meets = he.meets;
+      melee.step({ ...ON, free: he.free, armed: !he.has, inAir: !input.grounded }, now, () => {
+        if (he.meets !== "none") melee.strike.kind = he.meets;
+        return he.meets !== "none";
       });
       state.step({ model: "there", empty: he.has, busy: false, strike: melee.view }, now);
       hand.undo();
@@ -73,6 +74,9 @@ async function createFencer(id, own) {
       hand.draw(knife, body, state.view.doing !== "away");
     },
     tip: () => new THREE.Vector3().fromArray(look.sockets.tip.at).applyQuaternion(knife.model.root.quaternion).add(knife.model.root.position),
+    /** A place on the edge, so far from the middle of the grip. */
+    edge: (z) => new THREE.Vector3(0, -0.015, z).applyQuaternion(knife.model.root.quaternion).add(knife.model.root.position),
+    joint: (name) => new THREE.Vector3().setFromMatrixPosition(skeleton.right[name].matrixWorld),
     /** The knife as the hand has it. */
     inHand() {
       const [at, turn, size] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
@@ -110,8 +114,7 @@ describe("the knife on a body", () => {
             assert.ok(he.inHand().distanceTo(held) < (flies ? 0.05 : 0.002), "it stays in the hand as it is, and turns over about its middle");
             if (gap !== null || he.melee.view.serial === serial || !he.melee.view.landed) continue;
             // A slash is on its way through him in that frame: it is the outer half of the edge that has to be there.
-            const inner = new THREE.Vector3(0, -0.015, 0.1).applyQuaternion(he.knife.model.root.quaternion).add(he.knife.model.root.position);
-            gap = new THREE.Line3(inner, he.tip()).closestPointToPoint(he.aim, true, new THREE.Vector3()).distanceTo(he.aim);
+            gap = new THREE.Line3(he.edge(0.1), he.tip()).closestPointToPoint(he.aim, true, new THREE.Vector3()).distanceTo(he.aim);
             blows.push(he.melee.view.blow);
             assert.ok(now - from <= MELEE[flies ? "flying" : "punch"].landMs + 35);
           }
@@ -166,6 +169,212 @@ describe("the knife on a body", () => {
     const before = he.tip();
     for (let i = 0; i < 5; i += 1) he.step(now, 0);
     assert.ok(he.tip().distanceTo(before) < 1e-5);
+  });
+});
+
+/** Strikes until this one is on, each of them to its end. Gives the time now. */
+function strikeUntil(he, blow, now, dt) {
+  const before = blow === "flying" ? 0 : ["slash", "back", "stab"].indexOf(blow);
+  for (let i = 0; i < before; i += 1) {
+    he.melee.press(now);
+    for (const from = now; now < from + 560; now += dt) he.step(now, dt / 1000);
+  }
+  he.input.grounded = blow !== "flying";
+  for (const from = now; now < from + 200; now += dt) he.step(now, dt / 1000);
+  he.melee.press(now);
+  return now;
+}
+const NAMES = Object.keys(BLOWS);
+
+describe("the strikes of the knife", () => {
+  test("stay clear of his face and of his own arm, and never go out of his far side", async () => {
+    for (const id of Object.keys(BODIES)) {
+      for (const own of [1, 0]) {
+        for (const blow of NAMES) {
+          const he = await createFencer(id, own);
+          const dt = 1000 / 144;
+          let now = strikeUntil(he, blow, draw(he, 144), dt);
+          for (const from = now; now < from + 900; now += dt) {
+            he.step(now, dt / 1000);
+            assert.equal(he.melee.view.active ? he.melee.view.blow : blow, blow);
+            const what = `${id}, own ${own}, ${blow} after ${Math.round(now - from)} ms`;
+            const blade = new THREE.Line3(he.edge(0.05), he.tip());
+            const at = new THREE.Vector3();
+            const eye = new THREE.Vector3(0, 1.6, 0);
+            assert.ok(blade.closestPointToPoint(eye, true, at).distanceTo(eye) > 0.2, `${what}: at his eye`);
+            const arm = new THREE.Line3(he.joint("fore"), he.joint("hand"));
+            for (const share of [0, 0.25, 0.5, 0.75, 0.9]) {
+              const place = arm.at(share, new THREE.Vector3());
+              assert.ok(blade.closestPointToPoint(place, true, at).distanceTo(place) > 0.05, `${what}: at his arm`);
+            }
+            assert.ok(he.tip().z > he.aim.z - 0.13, `${what}: ${((he.aim.z - he.tip().z) * 100).toFixed(0)} cm into him`);
+          }
+          assert.ok(!he.melee.view.active);
+        }
+      }
+    }
+  });
+
+  test("nothing of the arm jumps when one is cut, at every frame rate", async () => {
+    // In one frame of 5 ms: metres for places, radians for the forearm.
+    const most = { hand: 0.115, fore: 0.115, tip: 0.145, roll: 0.7 };
+    for (const own of [1, 0]) {
+      for (const rate of [60, 144, 200]) {
+        for (const blow of NAMES) {
+          for (const cut of rate === 200 ? ["none", "gun", "edge", "ground", "view"] : ["none", "view"]) {
+            for (const at of cut === "none" ? [0] : [20, 90, 160]) {
+              const he = await createFencer("m-noedge", own);
+              const dt = 1000 / rate;
+              let now = strikeUntil(he, blow, draw(he, rate), dt);
+              let last = null;
+              let seen = own;
+              for (const from = now; now < from + 600; now += dt) {
+                if (cut !== "none" && now - from >= at) {
+                  if (cut === "gun") he.has = false;
+                  if (cut === "edge") he.free = false;
+                  if (cut === "ground") he.input.grounded = true;
+                  if (cut === "view") {
+                    seen = Math.min(1, Math.max(0, seen + (own ? -1 : 1) * (dt / 240)));
+                    he.body.firstPerson = own === 0;
+                    he.body.own = he.input.firstPerson = seen;
+                  }
+                }
+                he.step(now, dt / 1000);
+                const is = { hand: he.joint("hand"), fore: he.joint("fore"), tip: he.tip(), roll: he.skeleton.right.fore.getWorldQuaternion(new THREE.Quaternion()) };
+                const shown = he.knife.model.root.visible;
+                if (last && shown) {
+                  for (const [name, limit] of Object.entries(most)) {
+                    const step = name === "roll" ? is.roll.angleTo(last.roll) : is[name].distanceTo(last[name]);
+                    assert.ok(step * Math.min(1, rate / 200) < limit, `own ${own}, ${rate} fps, ${blow}, ${cut} at ${at}: ${name} ${step.toFixed(3)} after ${Math.round(now - from)} ms`);
+                  }
+                }
+                last = shown ? is : null;
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+
+  test("the same one twice is not a copy, and the stab out of the air ends in the fist again", async () => {
+    const he = await createFencer("m-noedge", 1);
+    let now = draw(he, 60);
+    const held = he.inHand();
+    const ways = [];
+    for (let i = 0; i < 4; i += 1) {
+      he.melee.press(now);
+      const way = [];
+      for (const from = now; now < from + 560; now += 1000 / 60) {
+        he.step(now, 1 / 60);
+        way.push(he.tip());
+      }
+      ways.push([he.melee.view.blow, way]);
+    }
+    assert.equal(ways[0][0], ways[3][0]);
+    assert.ok(Math.max(...ways[0][1].map((place, i) => place.distanceTo(ways[3][1][i]))) > 0.01);
+    const turned = () => he.skeleton.right.hand.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(he.knife.model.root.quaternion);
+    const before = turned();
+    he.input.grounded = false;
+    he.melee.press(now);
+    let most = 0;
+    for (const from = now; now < from + 700; now += 1000 / 60) {
+      if (now - from > 200) he.input.grounded = true;
+      he.step(now, 1 / 60);
+      most = Math.max(most, turned().angleTo(before));
+    }
+    assert.ok(most > 2.8, "turned over in the hand");
+    assert.ok(turned().angleTo(before) < 0.01);
+    assert.ok(he.inHand().distanceTo(held) < 0.002);
+  });
+
+  test("somebody he runs into late: the hand goes there, and does not jump", async () => {
+    const he = await createFencer("m-noedge", 0);
+    let now = draw(he, 60);
+    he.meets = "none";
+    he.melee.press(now);
+    let last = he.joint("hand");
+    const from = now;
+    let gap = 1;
+    for (; now < from + 260; now += 5) {
+      if (now - from >= MELEE.punch.landMs + 15) {
+        he.meets = "target";
+        he.aim.set(0.05, 1.85, -0.75);
+      }
+      he.step(now, 1 / 200);
+      assert.ok(he.joint("hand").distanceTo(last) < 0.115, `${he.joint("hand").distanceTo(last)} m after ${now - from} ms`);
+      last = he.joint("hand");
+      gap = Math.min(gap, new THREE.Line3(he.edge(0.05), he.tip()).closestPointToPoint(he.aim, true, new THREE.Vector3()).distanceTo(he.aim));
+    }
+    assert.ok(he.melee.view.landed);
+    assert.ok(gap < 0.12, `${gap} m from it`);
+  });
+});
+
+describe("the streak of the edge", () => {
+  const model = { root: new THREE.Group(), sockets: { edgeHeel: new THREE.Object3D(), edgeEnd: new THREE.Object3D() } };
+  model.sockets.edgeEnd.position.set(0, 0, -0.12);
+  model.root.add(model.sockets.edgeHeel, model.sockets.edgeEnd);
+  const drawn = (trail) => trail.root.children[0].geometry.drawRange.count;
+
+  test("comes with the strike, is gone 105 ms after it, and never needs another buffer", () => {
+    const melee = new Melee();
+    melee.inEmptyHand = "rigger";
+    const trail = new KnifeTrail(model);
+    const { geometry } = trail.root.children[0];
+    const arrays = [geometry.attributes.position.array, geometry.attributes.trail.array, geometry.index.array];
+    assert.equal(drawn(trail), Infinity, "whole at first, so that it is built before play");
+    melee.press(1000);
+    let first = null;
+    let lastOf = null;
+    let landed = null;
+    for (let now = 1000; now < 1700; now += 5) {
+      melee.step(ON, now, () => false);
+      model.root.position.set(Math.sin(now / 60) * 0.4, 1.4, -0.5);
+      model.root.updateMatrixWorld(true);
+      trail.step(melee.view, model, true, now);
+      if (melee.view.landed) landed ??= now;
+      if (drawn(trail) > 0 && Number.isFinite(drawn(trail))) {
+        first ??= now;
+        lastOf = now;
+        assert.ok(geometry.attributes.position.array.every(Number.isFinite));
+      }
+    }
+    assert.ok(first > 1000 && landed !== null);
+    assert.ok(lastOf - landed <= 70 + 105, `${lastOf - landed} ms after the landing`);
+    assert.deepEqual([geometry.attributes.position.array, geometry.attributes.trail.array, geometry.index.array].map((array, i) => array === arrays[i]), [true, true, true]);
+    trail.dispose();
+  });
+
+  test("a frame that stands draws the same one, and bare fists have none", () => {
+    const melee = new Melee();
+    melee.inEmptyHand = "rigger";
+    const trail = new KnifeTrail(model);
+    trail.clear();
+    const { geometry } = trail.root.children[0];
+    melee.press(1000);
+    let now = 1000;
+    for (; now < 1115; now += 5) {
+      melee.step(ON, now, () => false);
+      model.root.position.set((now - 1000) / 200, 1.4, -0.5);
+      model.root.updateMatrixWorld(true);
+      trail.step(melee.view, model, true, now);
+    }
+    assert.ok(drawn(trail) > 0);
+    const before = geometry.attributes.position.array.slice();
+    for (let i = 0; i < 4; i += 1) trail.step(melee.view, model, true, now - 5);
+    assert.deepEqual(geometry.attributes.position.array, before);
+    const fists = new Melee();
+    const none = new KnifeTrail(model);
+    none.clear();
+    fists.press(1000);
+    for (now = 1000; now < 1300; now += 5) {
+      fists.step(ON, now, () => false);
+      model.root.position.x += 0.05;
+      model.root.updateMatrixWorld(true);
+      none.step(fists.view, model, true, now);
+      assert.equal(drawn(none), 0);
+    }
   });
 });
 

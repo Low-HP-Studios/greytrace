@@ -144,13 +144,19 @@ type MeleeKindOf = MeleeView["kind"];
 const SEEN_AIR: Record<MeleeBlow, Way> = {
   slash: [-0.02, -0.16, -0.74], back: [0.02, -0.18, -0.74], stab: [0.02, -0.16, -0.86], flying: [0, -0.24, -0.84],
 };
-/** The place it goes to may move by itself: followed over about this time (seconds), and at most this fast (m/s). */
-const AIM = { seconds: 0.012, pace: 7 };
+/** The place it goes to may move by itself: followed over about this time (seconds), and at most this fast (m/s), once it struck as
+ * fast as a strike is anyway. */
+const AIM = { seconds: 0.012, pace: 7, struck: 18 };
+/** The pace at which it goes on while it can still meet somebody, and a frame more than the rules give it (ms). */
+const OPEN_PACE = 0.35;
+const OPEN_FRAME_MS = 17;
 /** Turned over in the hand about its spine: from the hold of the fist to the other one (radians). */
 const OVER = -175.5 * DEG;
 /** Something hard throws it back this far, and it shakes there (metres, ms). */
 const HARD = { back: 0.022, ms: 18 };
 const SHAKE = { body: 0.005, wall: 0.009, flying: 1.6, ms: 26, everyMs: 41, turns: 9 };
+/** It stands this long in what it struck (ms). */
+const STOPS: Record<MeleeBlow, number> = { slash: 28, back: 28, stab: 50, flying: 80 };
 /** It is all the way in after about this time (ms). */
 const SINK_MS = 14;
 /** No two are quite the same: the slope of its way (radians), and where it is drawn back to (metres). */
@@ -159,6 +165,7 @@ const VARIES = { slope: 8 * DEG, wind: 0.025 };
 const SHOULDER: Record<MeleeKindOf, number> = { punch: 1, flying: 1.3 };
 
 const AHEAD = new THREE.Vector3(0, 0, -1);
+const ORIGIN = new THREE.Vector3();
 const SPINE = new THREE.Vector3(0, 1, 0);
 const _way = new THREE.Vector3();
 const _target = new THREE.Vector3();
@@ -239,7 +246,9 @@ export class KnifeStrikes {
       _target.multiplyScalar(Math.min(1, OWN_AIR[view.kind] / Math.max(0.1, _target.length())));
       if (own < 1) _target.lerp(_way.fromArray(SEEN_AIR[view.blow]), 1 - own);
     }
-    if (this.serial !== view.serial || struck !== "none") aim.copy(_target);
+    if (this.serial !== view.serial) aim.copy(_target);
+    // Somebody he ran into late may be somewhere else than the air it was going to.
+    else if (struck !== "none") aim.add(_target.sub(aim).clampLength(0, AIM.struck * dt));
     else aim.add(_target.sub(aim).multiplyScalar(1 - Math.exp(-dt / AIM.seconds)).clampLength(0, AIM.pace * dt));
     this.serial = view.serial;
 
@@ -302,12 +311,6 @@ export class KnifeStrikes {
     out.turn.premultiply(_q.setFromAxisAngle(AHEAD, shake * SHAKE.turns));
   }
 }
-/** The pace at which it goes on then, and a frame more than the rules give it (ms). */
-const OPEN_PACE = 0.35;
-const OPEN_FRAME_MS = 17;
-const ORIGIN = new THREE.Vector3();
-/** It stands this long in what it struck (ms). */
-const STOPS: Record<MeleeBlow, number> = { slash: 28, back: 28, stab: 50, flying: 80 };
 
 // ── The trail ──
 
@@ -375,6 +378,7 @@ export class KnifeTrail {
   /** From the world to where that was in the frame before. */
   private readonly stood = new THREE.Matrix4();
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- one trail belongs to one model, whose edge comes with every `step`
   constructor(_model: MeleeModel) {
     const index: number[] = [];
     for (let i = 0; i < PIECES; i += 1) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
