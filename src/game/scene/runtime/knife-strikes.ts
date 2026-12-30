@@ -78,8 +78,8 @@ export class KnifeTrail {
   constructor(_model: MeleeModel) {}
 
   /**
-   * Once per frame, last of all: the knife is where it is drawn in this frame and its matrices are up to date.
-   * `out`: what the strike wrote. `shown` false: the knife is not drawn. `nowMs` stands in a pause.
+   * Once per frame, last of all: the knife is where it is drawn in this frame and its matrices are up to date
+   * (`sockets.edgeHeel`, `edgeEnd` and `tip` of the model). `shown` false: it is not drawn. `nowMs` stands in a pause.
    */
   step(_view: MeleeView, _model: MeleeModel, _shown: boolean, _nowMs: number): void {}
 
