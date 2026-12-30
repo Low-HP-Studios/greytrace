@@ -204,14 +204,12 @@ export class Punches {
       shown.aim.copy(strike.point);
       return;
     }
-    // Nothing more to meet once it is on its way back.
-    const met = melee.punching && !melee.view.landed ? this.find(1) : null;
+    // Nothing more to meet once it is on its way back; from outside its way is still not the camera's.
+    const found = this.find(1);
+    const met = melee.punching && !melee.view.landed ? found : null;
     shown.meets = met ?? "none";
     if (met) shown.aim.copy(met === "target" ? this.hit.target.point : this.hit.wall.point);
-    else {
-      const { eye, way } = this.now;
-      shown.aim.copy(eye).addScaledVector(melee.punching && !melee.view.landed ? _way : way, row.reach);
-    }
+    else shown.aim.copy(this.now.eye).addScaledVector(_way, row.reach);
   }
 }
 

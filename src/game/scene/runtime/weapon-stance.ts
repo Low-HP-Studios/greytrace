@@ -289,9 +289,9 @@ function releaseAdjust(channel: AdjustChannel) {
 }
 
 /**
- * `now` 0-1: the gun and the chest have to be where the left hand reaches its hold. While it lets go, the gun
- * is moved for it by no more than it was with the hand still on (`pull` metres, `swing` radians): a shoulder
- * drawn far back for a blow takes no gun along.
+ * `now` 0-1: the gun and the chest have to be where the left hand reaches its hold. While the hand is off, the
+ * gun stays as far back as it was with the hand still on (`pull`, metres), or it would jump ahead without the hand
+ * and after a shoulder that is drawn far back for the blow. `swing`: the same for its turn, which goes (radians).
  */
 const _leftHolds = { now: 1, goes: false, pull: 0, swing: 0 };
 
@@ -1052,12 +1052,12 @@ function reachPull(
     }
     if (skeleton.left && leftWrist) {
       _slidWrist.copy(leftWrist).addScaledVector(forward, -pulled);
-      let forLeft = Math.max(pull, overreach(skeleton.left, _slidWrist, forward, reachShare));
+      let forLeft = overreach(skeleton.left, _slidWrist, forward, reachShare);
       if (_leftHolds.now < 1) {
-        if (_leftHolds.goes) forLeft = Math.max(pull, Math.min(forLeft, _leftHolds.pull - pulled));
-        forLeft = THREE.MathUtils.lerp(pull, forLeft, _leftHolds.now);
+        const kept = _leftHolds.pull - pulled;
+        forLeft = THREE.MathUtils.lerp(kept, _leftHolds.goes ? Math.min(kept, forLeft) : forLeft, _leftHolds.now);
       }
-      pull = forLeft;
+      pull = Math.max(pull, forLeft);
     }
     pulled += Math.min(pull * amount, maxPull - pulled);
   }
