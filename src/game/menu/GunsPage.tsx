@@ -5,6 +5,9 @@ import { getSwatchBackground } from "../hud/rack/gun-pictures";
 import { RACK_BAYS } from "../hud/rack/rack-places";
 import { SightIcon } from "../hud/rack/SightIcon";
 import { useDevice } from "../input/hands";
+import { useLowGlass } from "../phone/low-glass";
+import { isPhone } from "../phone/phone-profile";
+import { loadGun } from "../scene/WeaponModels";
 import {
   getLoadoutFinish,
   getWeapon,
@@ -22,7 +25,7 @@ import { Choices, Tiles } from "./Choices";
 import { listGuns } from "./gun-list";
 import { InspectorStage } from "./inspector/InspectorStage";
 import { followShown, type StageStatus } from "./inspector/stage-status";
-import { useInspector } from "./inspector/use-inspector";
+import { getFirstStatus, useInspector } from "./inspector/use-inspector";
 import { stepOnArrow } from "./step-on-arrow";
 import { StillGun } from "./StillGun";
 import "./loadout-pages.css";
@@ -41,8 +44,22 @@ const VIEWS = [
   { id: "top", name: "Top" },
   { id: "close", name: "Close up" },
 ];
+/** On a phone they and what else one does with the gun stand in one row under it. */
+const LOW_VIEWS = [
+  { id: "right", name: "Right" },
+  { id: "left", name: "Left" },
+  { id: "top", name: "Top" },
+  { id: "close", name: "Close" },
+];
 /** Free above and below the gun for its name and its numbers, rem. */
 const ROOM = { top: 5.5, bottom: 11.7 };
+/** On a phone the numbers are behind a button; with the bars of the browser the name is smaller, too (phone.css). */
+const LOW_ROOM = { top: 4, bottom: 3.9 };
+const LOWEST_ROOM = { top: 2.2, bottom: 3.7 };
+const LOWEST_WINDOW = 300;
+/** A phone narrower than this has the buttons under the gun in two rows. */
+const NARROW_ROOM = { top: 4, bottom: 7.2 };
+const NARROW_WINDOW = 700;
 /** Between the gun and the columns beside it, pixels. */
 const ROOM_SIDE = 24;
 
@@ -74,7 +91,14 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
   const page = useRef<HTMLDivElement>(null);
   const byPad = useDevice() === "pad";
   const inspector = useInspector();
-  const [status, setStatus] = useState<StageStatus>("shown");
+  const isLowGlass = useLowGlass();
+  const [showsNumbers, setShowsNumbers] = useState(false);
+  const heightRoom = () => {
+    if (!isLowGlass) return ROOM;
+    if (window.innerWidth <= NARROW_WINDOW) return NARROW_ROOM;
+    return window.innerHeight > LOWEST_WINDOW ? LOW_ROOM : LOWEST_ROOM;
+  };
+  const [status, setStatus] = useState<StageStatus>(getFirstStatus);
   /** A finish or sight the mouse is on. */
   const [look, setLook] = useState<{ finish?: FinishId; sight?: SightId }>({});
   /** Counts the picks: a file that was missing is asked for again. */
@@ -91,6 +115,16 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
     if (!inspector) return;
     return followShown(inspector.showGun({ id, finish: shownFinish, sight: shownSight }), setStatus);
   }, [inspector, id, shownFinish, shownSight, picks]);
+
+  // On a phone one gun at a time is unpacked: next the one he sees in its collection, and those beside it in the list.
+  useEffect(() => {
+    if (!isPhone || !inspector || status !== "shown") return;
+    const all = SLOTS.flatMap(({ guns }) => guns.map((gun) => gun.id));
+    const at = all.indexOf(id);
+    const worn = (gun: WeaponId, itsFinish = getLoadoutFinish(loadout, gun)) => ({ id: gun, finish: itsFinish, sight: getLoadoutSight(loadout, gun) });
+    const collections = getFinishChoices(id).filter((choice) => isCollection(choice.id)).map((choice) => worn(id, choice.id));
+    void inspector.prepare([...collections, ...[all[at + 1], all[at - 1]].filter(Boolean).map((gun) => worn(gun))]);
+  }, [inspector, id, loadout, status, shownFinish, shownSight]);
 
   const pick = (next: WeaponId) => {
     setLook({});
@@ -124,6 +158,8 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
                     tabIndex={carried ? 0 : -1}
                     data-option={gun}
                     className={`gt-gun-row${carried ? " is-carried" : ""}${gun === id ? " is-shown" : ""}`}
+                    // As in the gun rack: on a phone it loads from the touch on.
+                    onPointerDown={isPhone ? () => void loadGun(gun, getLoadoutFinish(loadout, gun)) : undefined}
                     onClick={() => pick(gun)}
                   >
                     <span className="gt-gun-row-text">
@@ -148,14 +184,28 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
         inspector={inspector}
         status={inspector === null ? "missing" : status}
         label={`${weapon.name} in 3D`}
-        views={VIEWS}
-        getRoom={() => ({ ...ROOM, left: widthOf(".gt-pages-left") + ROOM_SIDE, right: widthOf(".gt-pages-right") + ROOM_SIDE })}
+        views={isLowGlass ? LOW_VIEWS : VIEWS}
+        getRoom={() => ({ ...heightRoom(), left: widthOf(".gt-pages-left") + ROOM_SIDE, right: widthOf(".gt-pages-right") + ROOM_SIDE })}
         fallback={<StillGun id={id} finish={shownFinish} sight={shownSight} className={`gt-still is-large is-${slot}`} />}
         extra={
-          <button type="button" className="gt-view is-act" onClick={() => inspector?.workGun(id)}>
-            {byPad ? <PadPicturePrint picture="north" /> : null}
-            Work the action
-          </button>
+          <>
+            <button type="button" className="gt-view is-act" onClick={() => inspector?.workGun(id)}>
+              {byPad ? <PadPicturePrint picture="north" /> : null}
+              {isLowGlass ? "Action" : "Work the action"}
+            </button>
+            {isLowGlass
+              ? (
+                <button
+                  type="button"
+                  aria-pressed={showsNumbers}
+                  className={`gt-view${showsNumbers ? " is-on" : ""}`}
+                  onClick={() => setShowsNumbers(!showsNumbers)}
+                >
+                  Numbers
+                </button>
+              )
+              : null}
+          </>
         }
       >
         <header className="gt-inspect-head" aria-live="polite">
@@ -163,14 +213,14 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
           <h1 key={id} className="gt-display">{weapon.name}</h1>
           <p className="is-line">{weapon.job}.</p>
         </header>
-        <dl className="gt-inspect-facts">
+        {isLowGlass && !showsNumbers ? null : <dl className="gt-inspect-facts">
           {getFacts(id).map(({ name, value }) => (
             <div key={name}>
               <dt>{name}</dt>
               <dd>{value}</dd>
             </div>
           ))}
-        </dl>
+        </dl>}
       </InspectorStage>
 
       <aside className="gt-pages-right" aria-label={`How the ${weapon.name} looks`}>

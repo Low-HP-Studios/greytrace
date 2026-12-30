@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { isPhone } from "../../phone/phone-profile";
 import { PRACTICE_TARGET_HEIGHT } from "../scene-constants";
 import { shareCharacterSkeletons } from "./skeleton-share";
 
@@ -74,6 +75,11 @@ export function forceTargetAnimStep(lod: TargetAnimLod) {
   lod.skipped = STEP_NEXT;
 }
 
+function isShown(object: THREE.Object3D): boolean {
+  for (let at: THREE.Object3D | null = object; at; at = at.parent) if (!at.visible) return false;
+  return true;
+}
+
 /**
  * Shares the character's skeletons (see skeleton-share.ts) and lets `lod`
  * freeze its bones between steps. Call once per character instance.
@@ -83,7 +89,16 @@ export function attachTargetAnimLod(lod: TargetAnimLod, character: THREE.Object3
   lod.attached = character;
   const skeletons = shareCharacterSkeletons(character);
   const baseUpdateMatrixWorld = character.updateMatrixWorld;
+  let missed = false;
   character.updateMatrixWorld = function updateMatrixWorldUnlessFrozen(force?: boolean) {
+    // Three goes through hidden things too. On a phone the bones of 29 bodies nobody sees were a sixth of
+    // all script on the drone range: they wait until the body is shown, and then all of them are due.
+    if (isPhone && !isShown(this)) {
+      missed = true;
+      return;
+    }
+    force ||= missed;
+    missed = false;
     // A moved parent passes force=true, which always updates.
     if (lod.frozen && !force) return;
     lod.poses += 1;

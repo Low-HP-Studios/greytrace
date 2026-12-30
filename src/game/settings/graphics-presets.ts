@@ -1,3 +1,4 @@
+import { isPhone } from "../phone/phone-profile";
 import type {
   FpsCap,
   GameSettings,
@@ -17,10 +18,24 @@ export type GraphicsPresetValues = {
   fpsCap: FpsCap;
 };
 
-export const GRAPHICS_PRESETS: Record<
-  Exclude<GraphicsPreset, "custom">,
-  GraphicsPresetValues
-> = {
+export type NamedPreset = Exclude<GraphicsPreset, "custom">;
+
+/**
+ * As many as the screen shows. That is the most: a phone starts near 60 and only goes up while it keeps up
+ * (scene/runtime/phone-pace.ts), so nobody has to look for this, and a weak phone stays there.
+ */
+export const DEFAULT_PHONE_FPS: FpsCap = 0;
+
+const PRESETS: Record<NamedPreset, GraphicsPresetValues> = {
+  // The look of Low, but drawn with up to 1.5 pixels a point: a phone's screen has 3, and is held close.
+  phone: {
+    pixelRatioScale: 0.75,
+    maxPixelRatio: 2,
+    antialias: false,
+    shadows: false,
+    shadowQuality: "low",
+    fpsCap: DEFAULT_PHONE_FPS,
+  },
   low: {
     pixelRatioScale: 0.75,
     maxPixelRatio: 1,
@@ -48,12 +63,21 @@ export const GRAPHICS_PRESETS: Record<
   },
 };
 
-export const DEFAULT_GRAPHICS_PRESET: Exclude<GraphicsPreset, "custom"> = "medium";
+const PHONE_NAMES: readonly NamedPreset[] = ["phone", "low", "medium", "high"];
+/** The presets this device has. "Phone" is none on a PC, where the same values are "Custom", as they always were. */
+export const listPresets = (phone: boolean): readonly NamedPreset[] => (phone ? PHONE_NAMES : PHONE_NAMES.slice(1));
+
+/** On a phone the frame rate is a setting of its own: no preset names or changes it. */
+export const getPreset = (name: NamedPreset, phone: boolean = isPhone): GraphicsPresetValues =>
+  phone ? { ...PRESETS[name], fpsCap: DEFAULT_PHONE_FPS } : PRESETS[name];
+
+export const DEFAULT_GRAPHICS_PRESET: NamedPreset = isPhone ? "phone" : "medium";
 
 export const GRAPHICS_PRESET_OPTIONS: Array<{
   value: GraphicsPreset;
   label: string;
 }> = [
+  ...(isPhone ? [{ value: "phone", label: "Phone" } as const] : []),
   { value: "low", label: "Low" },
   { value: "medium", label: "Medium" },
   { value: "high", label: "High" },
@@ -68,6 +92,13 @@ export const FPS_CAP_OPTIONS: Array<{ value: FpsCap; label: string }> = [
   { value: 0, label: "Monitor rate" },
 ];
 
+export const PHONE_FPS_OPTIONS: Array<{ value: FpsCap; label: string }> = [
+  { value: 60, label: "60" },
+  { value: 90, label: "90" },
+  { value: 120, label: "120" },
+  { value: 0, label: "Screen rate" },
+];
+
 export const MAX_PIXEL_RATIO_OPTIONS: Array<{
   value: MaxPixelRatio;
   label: string;
@@ -78,16 +109,17 @@ export const MAX_PIXEL_RATIO_OPTIONS: Array<{
 ];
 
 const PRESET_KEYS = Object.keys(
-  GRAPHICS_PRESETS.low,
+  PRESETS.low,
 ) as Array<keyof GraphicsPresetValues>;
 
 /** The preset the settings match exactly, or "custom". */
 export function matchGraphicsPreset(
   settings: Pick<GameSettings, keyof GraphicsPresetValues>,
+  phone: boolean = isPhone,
 ): GraphicsPreset {
-  for (const name of ["low", "medium", "high"] as const) {
-    const preset = GRAPHICS_PRESETS[name];
-    if (PRESET_KEYS.every((key) => settings[key] === preset[key])) {
+  for (const name of listPresets(phone)) {
+    const preset = getPreset(name, phone);
+    if (PRESET_KEYS.every((key) => (phone && key === "fpsCap") || settings[key] === preset[key])) {
       return name;
     }
   }
@@ -102,7 +134,8 @@ export function applyGraphicsPreset(
   if (preset === "custom") {
     return { ...settings, graphicsPreset: "custom" };
   }
-  return { ...settings, ...GRAPHICS_PRESETS[preset], graphicsPreset: preset };
+  const { fpsCap, ...values } = getPreset(preset);
+  return { ...settings, ...values, fpsCap: isPhone ? settings.fpsCap : fpsCap, graphicsPreset: preset };
 }
 
 /** Changes graphics settings by hand and re-labels the preset to match. */

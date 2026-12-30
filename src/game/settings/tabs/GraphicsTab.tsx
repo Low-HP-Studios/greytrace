@@ -2,6 +2,10 @@ import { useRef, type Dispatch, type ReactNode, type SetStateAction } from "reac
 import { MenuSection, RangeField, SwitchRow } from "../../SettingsPanels";
 import { GameSettings, HudOverlayToggles, PictureShape } from "../../types";
 import { namedRefreshHz, useDisplayHz } from "../../scene/runtime/display-rate";
+import { useHasKeys } from "../../phone/has-keys";
+import { isPhone } from "../../phone/phone-profile";
+import { PhoneFrameRate } from "../../phone/PhoneFrameRate";
+import { isFullscreenSupported } from "../../session-input";
 import { PIXEL_RATIO_OPTIONS } from "../settings-constants";
 import {
   applyGraphicsPreset,
@@ -77,16 +81,19 @@ const PICTURE_SHAPE_OPTIONS: Array<{ value: PictureShape; label: string }> = [
   { value: "5:4", label: "5:4" },
 ];
 
+/** A phone's browser has no windows. */
+const HERE = isPhone ? { place: "On this screen", name: "screen" } : { place: "In this window", name: "window" };
+
 /** What the picture shape makes of this window, in pixels of the screen. */
 function describePicture(settings: GameSettings, window: WindowSize): string {
   const drawn = getDrawnSize(settings, window);
   const size = `${drawn.width} x ${drawn.height}`;
-  if (settings.pictureShape === "screen") return `In this window the game draws ${size}.`;
+  if (settings.pictureShape === "screen") return `${HERE.place} the game draws ${size}.`;
   if (!getStretchedPicture(settings.pictureShape, window)) {
-    return `This window is not wider than ${settings.pictureShape}, so nothing is stretched: the game draws ${size}.`;
+    return `This ${HERE.name} is not wider than ${settings.pictureShape}, so nothing is stretched: the game draws ${size}.`;
   }
   const full = [window.width, window.height].map((side) => Math.round(side * window.pixelRatio)).join(" x ");
-  return `In this window the game draws ${size} and stretches it to ${full}.`;
+  return `${HERE.place} the game draws ${size} and stretches it to ${full}.`;
 }
 
 const SHADOW_OPTIONS = [
@@ -103,6 +110,7 @@ export function GraphicsTab({
 }: GraphicsTabProps) {
   const shadowValue = settings.shadows ? settings.shadowQuality : "off";
   const windowSize = useWindowSize();
+  const hasKeys = useHasKeys();
   const across = fovAcross(settings.fov);
   // A save can hold more than the slider offers: then it reaches as far as that.
   const fovRange = useRef<{ min: number; max: number }>(FOV_ACROSS);
@@ -119,13 +127,17 @@ export function GraphicsTab({
 
   return (
     <div className="menu-sections">
-      <MenuSection
+      {isPhone && !isFullscreenSupported() ? null : <MenuSection
         title="Display"
-        blurb="In fullscreen, Esc pauses and resumes. Hold Esc to leave fullscreen."
+        blurb={isPhone
+          ? "Leaving fullscreen pauses the game."
+          : "In fullscreen, Esc pauses and resumes. Hold Esc to leave fullscreen."}
       >
         <SwitchRow
           label="Play in fullscreen"
-          hint="Play opens fullscreen. In a window the browser takes Esc, and resuming needs Enter or a click."
+          hint={isPhone
+            ? "Play and Resume take the whole screen, if the browser allows it."
+            : "Play opens fullscreen. In a window the browser takes Esc, and resuming needs Enter or a click."}
           checked={settings.windowMode === "fullscreen"}
           onChange={(checked) =>
             setSettings((prev) => ({
@@ -133,14 +145,14 @@ export function GraphicsTab({
               windowMode: checked ? "fullscreen" : "windowed",
             }))}
         />
-      </MenuSection>
+      </MenuSection>}
       <MenuSection
         title="View"
         blurb="How much of the range you see, and how wide it is drawn."
       >
         <RangeField
           label="Field of view"
-          hint={`Degrees from side to side on a 16:9 screen; ${fovAcross(DEFAULT_FOV)} is the default. Higher shows more around you, but targets look smaller. The gun keeps its size and the mouse its speed.`}
+          hint={`Degrees from side to side on a 16:9 screen; ${fovAcross(DEFAULT_FOV)} is the default. Higher shows more around you, but targets look smaller. The gun keeps its size${hasKeys ? " and the mouse its speed" : ""}.`}
           value={across}
           min={fovRange.current.min}
           max={fovRange.current.max}
@@ -152,7 +164,7 @@ export function GraphicsTab({
           label="Picture shape"
           hint={
             <>
-              Stretches a narrower 3D picture over the whole window: targets look wider, but you
+              Stretches a narrower 3D picture over the whole {HERE.name}: targets look wider, but you
               see less at the sides. Menus and text stay sharp.
               <span className="picture-size">{describePicture(settings, windowSize)}</span>
             </>
@@ -164,16 +176,19 @@ export function GraphicsTab({
       </MenuSection>
       <MenuSection
         title="Quality preset"
-        blurb="Low suits older laptops; High suits strong desktop GPUs. Changing an option under Render quality switches to Custom."
+        blurb={isPhone
+          ? "Phone suits most phones. Changing an option under Render quality switches to Custom."
+          : "Low suits older laptops; High suits strong desktop GPUs. Changing an option under Render quality switches to Custom."}
       >
         <ChoiceRow
           label="Preset"
-          hint="Sets render scale, pixel ratio, antialiasing, shadows and the FPS cap"
+          hint={`Sets render scale, pixel ratio, antialiasing${isPhone ? " and shadows" : ", shadows and the FPS cap"}`}
           value={settings.graphicsPreset}
           options={GRAPHICS_PRESET_OPTIONS}
           onChange={(preset) =>
             setSettings((prev) => applyGraphicsPreset(prev, preset))}
         />
+        {isPhone ? <PhoneFrameRate settings={settings} setSettings={setSettings} /> : null}
         <SwitchRow
           label="Dynamic resolution"
           hint="Lowers the render scale while the frame rate drops, and raises it again when there is headroom."
@@ -197,12 +212,12 @@ export function GraphicsTab({
           onChange={(targetColor) =>
             setSettings((prev) => ({ ...prev, targetColor }))}
         />
-        <SwitchRow
+        {isPhone ? null : <SwitchRow
           label="Stance sign"
           hint="A small figure at the bottom left shows if you stand, walk, run, crouch or slide."
           checked={hudPanels.stanceSign}
           onChange={(stanceSign) => setHudPanels((prev) => ({ ...prev, stanceSign }))}
-        />
+        />}
       </MenuSection>
       <MenuSection
         title="Render quality"
@@ -218,7 +233,7 @@ export function GraphicsTab({
         />
         <ChoiceRow
           label="Max pixel ratio"
-          hint="Limit for high-DPI and scaled laptop screens"
+          hint={isPhone ? "A phone's screen has about 3 pixels to a point. More look sharper and cost speed" : "Limit for high-DPI and scaled laptop screens"}
           value={settings.maxPixelRatio}
           options={MAX_PIXEL_RATIO_OPTIONS}
           onChange={(maxPixelRatio) =>
@@ -246,22 +261,24 @@ export function GraphicsTab({
               )
             )}
         />
-        <ChoiceRow
+        {isPhone ? null : <ChoiceRow
           label="FPS cap"
           hint="The most pictures the game draws per second. Monitor rate: one for every refresh of your screen, the most a browser can show. A lower number keeps the PC cooler and quieter."
           value={settings.fpsCap}
           options={fpsCapOptions}
           onChange={(fpsCap) =>
             setSettings((prev) => withGraphicsChange(prev, { fpsCap }))}
-        />
+        />}
       </MenuSection>
       <MenuSection
         title="Performance display"
-        blurb="CPU and GPU show how much of each frame this game's own work fills, not how busy the whole PC is, so Task Manager shows other numbers. GPU is left out where the browser does not report it."
+        blurb={isPhone
+          ? "CPU and GPU show how much of each frame this game's own work fills. GPU is left out where the browser does not report it."
+          : "CPU and GPU show how much of each frame this game's own work fills, not how busy the whole PC is, so Task Manager shows other numbers. GPU is left out where the browser does not report it."}
       >
         <ChoiceRow
           label="Stats bar"
-          hint="Top right while you play; P steps through it. Full adds the time per frame, the 1% low (your slowest frames in the last 10 seconds, as FPS), CPU and GPU."
+          hint={`Top right while you play${hasKeys ? "; P steps through it" : ""}. Full adds the time per frame, the 1% low (your slowest frames in the last 10 seconds, as FPS), CPU and GPU.`}
           value={hudPanels.statsBar}
           options={STATS_BAR_OPTIONS}
           onChange={(statsBar) => setHudPanels((prev) => ({ ...prev, statsBar }))}

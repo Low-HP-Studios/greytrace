@@ -8,6 +8,7 @@
  * - The sun always casts, for a gun too: shadows are part of every shader, which would be built twice.
  * - Frames are drawn only while a page shows the canvas.
  */
+import { isPhone } from "../../phone/phone-profile";
 import * as THREE from "three";
 import { DAY_ENVIRONMENT } from "../../scene/day-environment";
 import { viewModelArms, viewModelDepth, viewModelScale } from "../../scene/runtime/view-model";
@@ -317,8 +318,11 @@ export class LiveView {
    */
   stamp(scene: THREE.Scene, camera: THREE.Camera, to: CanvasRenderingContext2D, x: number, width: number, height: number) {
     const { canvas } = this;
-    this.drawInCorner(scene, camera, width, height);
-    to.drawImage(canvas, 0, canvas.height - height, width, height, x, 0, width, height);
+    // With the bars of a phone's browser the canvas can be lower than the picture: then it is drawn smaller.
+    const share = Math.min(1, canvas.width / width, canvas.height / height);
+    const [wide, high] = [Math.floor(width * share), Math.floor(height * share)];
+    this.drawInCorner(scene, camera, wide, high);
+    to.drawImage(canvas, 0, canvas.height - high, wide, high, x, 0, width, height);
     this.draw();
   }
 
@@ -361,9 +365,48 @@ export class LiveView {
     }
   }
 
+  /** Two fingers zoom at the middle between them; one of them alone turns. */
+  private listenToPinch() {
+    const { canvas, view } = this;
+    const { signal } = this.stop;
+    const fingers = new Map<number, readonly [x: number, y: number]>();
+    let apart = 0;
+    canvas.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "touch") return;
+      if (event.isPrimary) fingers.clear();
+      if (fingers.size === 2) return;
+      fingers.set(event.pointerId, [event.clientX, event.clientY]);
+      canvas.setPointerCapture(event.pointerId);
+      apart = 0;
+      if (fingers.size < 2) return;
+      view.dragging = false;
+      view.spin = 0;
+    }, { signal });
+    canvas.addEventListener("pointermove", (event) => {
+      if (!fingers.has(event.pointerId)) return;
+      fingers.set(event.pointerId, [event.clientX, event.clientY]);
+      if (fingers.size < 2) return;
+      const [[ax, ay], [bx, by]] = [...fingers.values()];
+      const now = Math.max(1, Math.hypot(ax - bx, ay - by));
+      if (apart > 0) this.zoomAt(now / apart, (ax + bx) / 2, (ay + by) / 2);
+      apart = now;
+    }, { signal });
+    const lift = ({ pointerId }: PointerEvent) => void fingers.delete(pointerId);
+    canvas.addEventListener("pointerup", lift, { signal });
+    canvas.addEventListener("pointercancel", lift, { signal });
+  }
+
+  /** A point of the page stays where it is. */
+  private zoomAt(by: number, clientX: number, clientY: number) {
+    const { room, width, height } = this;
+    const { left, top } = this.canvas.getBoundingClientRect();
+    this.zoomBy(by, clientX - left - (width + room.left - room.right) / 2, clientY - top - (height + room.top - room.bottom) / 2);
+  }
+
   private listen() {
     const { canvas, view } = this;
     const { signal } = this.stop;
+    if (isPhone) this.listenToPinch();
     let x = 0;
     let y = 0;
     let at = 0;
@@ -394,15 +437,9 @@ export class LiveView {
     canvas.addEventListener("pointercancel", release, { signal });
     canvas.addEventListener("wheel", (event) => {
       event.preventDefault();
-      const { room, width, height } = this;
-      const { left, top } = canvas.getBoundingClientRect();
       // A mouse that counts in lines or pages instead of pixels.
       const pixels = event.deltaY * (event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? 400 : 1);
-      this.zoomBy(
-        Math.exp(-pixels * ZOOM_PER_WHEEL),
-        event.clientX - left - (width + room.left - room.right) / 2,
-        event.clientY - top - (height + room.top - room.bottom) / 2,
-      );
+      this.zoomAt(Math.exp(-pixels * ZOOM_PER_WHEEL), event.clientX, event.clientY);
     }, { signal, passive: false });
     canvas.addEventListener("dblclick", () => this.subject && this.look(this.subject.start), { signal });
     canvas.addEventListener("webglcontextlost", () => this.onLost?.(), { signal });

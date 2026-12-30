@@ -84,7 +84,11 @@ export class KillSoundBank {
       const loaded = buffers.filter((buffer): buffer is AudioBuffer => buffer !== null);
       if (loaded.length > 0) this.takes.set(keyOf(id, head), { buffers: loaded, last: 0 });
       return loaded.length === buffers.length;
-    })).then((complete) => complete.every(Boolean));
+    })).then((complete) => {
+      if (complete.every(Boolean)) return true;
+      this.loading.delete(id);
+      return false;
+    });
     this.loading.set(id, request);
     return request;
   }

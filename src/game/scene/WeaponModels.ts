@@ -2,6 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { keepIfLoaded, loadGlbAsset } from "../AssetLoader";
+import { readJson } from "../phone/files";
+import { isPhone } from "../phone/phone-profile";
+import { afterPicture } from "../phone/picture-first";
 import type { WeaponKind } from "../Weapon";
 import {
   getLoadoutFinish,
@@ -91,12 +94,10 @@ export type LoadedGun = {
 let manifestRequest: Promise<Partial<Record<WeaponId, WeaponModelEntry>>> | null = null;
 
 function loadWeaponModelManifest() {
-  manifestRequest ??= fetch(WEAPON_MODEL_MANIFEST_URL)
-    .then((response) => (response.ok ? response.json() : {}))
-    .catch((error: unknown) => {
-      console.warn("[Weapons] Could not read the weapon model manifest", error);
-      return {};
-    }) as Promise<Partial<Record<WeaponId, WeaponModelEntry>>>;
+  manifestRequest ??= readJson<Partial<Record<WeaponId, WeaponModelEntry>>>(WEAPON_MODEL_MANIFEST_URL).then((manifest) => {
+    if (!manifest) console.warn("[Weapons] Could not read the weapon model manifest");
+    return manifest ?? {};
+  });
   return manifestRequest;
 }
 
@@ -155,6 +156,8 @@ async function createLoadedGun(id: WeaponId, look: GunLook | null): Promise<Load
   // The loaded model's own materials are on the bots' guns too, and the glass
   // of a sight must never cut those (runtime/sight-glass.ts).
   ownMaterials(backRoot);
+  // On a phone the ten parts of a gun on the thigh are not drawn while they are out of the picture.
+  if (isPhone) backRoot.traverse((child) => { child.frustumCulled = true; });
   // The held gun keeps its size on screen while the sights zoom the world in.
   makeViewModel(rig.root);
   const lookMotion = look && new GunLookMotion(look, rig.root, backRoot);
@@ -218,6 +221,12 @@ export function wearSight(gun: LoadedGun, wanted: SightId) {
   showSights(gun);
 }
 
+/** So long a gun picked in play waits for its sounds once its model is there; they come side by side. */
+const MOST_WAIT_FOR_SOUNDS_MS = 2500;
+
+/** A phone asks for a gun that did not come again after this long (real time). */
+const TRY_AGAIN_MS = 4000;
+
 const gunRequests = new Map<string, Promise<LoadedGun | null>>();
 
 /**
@@ -247,6 +256,7 @@ export type LoadoutGuns = {
  * The models of the loadout's primary and sidearm, each with its chosen sight and finish.
  * While `playing`, a new gun counts as loaded only when it can be drawn without
  * stopping the picture.
+ * `loadSounds` gets what the gun is heard with: it comes into the picture together with that.
  * `shadows`: whether the sun casts in play. While the range is `standing`, the guns before stay in the picture until the new ones are there.
  */
 export function useLoadoutGuns(
@@ -254,6 +264,7 @@ export function useLoadoutGuns(
   playing: boolean,
   standing: boolean,
   shadows: boolean,
+  loadSounds: (id: WeaponId, look: GunLook | null) => Promise<unknown>,
 ): LoadoutGuns {
   const { primary, sidearm } = loadout;
   const primaryFinish = getLoadoutFinish(loadout, primary);
@@ -273,10 +284,10 @@ export function useLoadoutGuns(
   const gl = useThree((state) => state.gl);
   const camera = useThree((state) => state.camera);
   const scene = useThree((state) => state.scene);
-  const stageRef = useRef({ gl, camera, scene, shadows, playing });
+  const stageRef = useRef({ gl, camera, scene, shadows, playing, loadSounds });
   useEffect(() => {
-    stageRef.current = { gl, camera, scene, shadows, playing };
-  }, [gl, camera, scene, shadows, playing]);
+    stageRef.current = { gl, camera, scene, shadows, playing, loadSounds };
+  }, [gl, camera, scene, shadows, playing, loadSounds]);
 
   /** The guns on screen need no check; empty until the first two have loaded. */
   const shownRef = useRef<(LoadedGun | null)[]>([]);
@@ -286,7 +297,11 @@ export function useLoadoutGuns(
 
   useEffect(() => {
     let disposed = false;
+    let again = 0;
     const load = async (id: WeaponId, look: FinishId) => {
+      // Behind the menu play waits for them instead (GameplayRuntime.tsx).
+      const sounds = stageRef.current.playing ? stageRef.current.loadSounds(id, getGunLook(id, look)).catch(() => undefined) : null;
+      if (!stageRef.current.playing) await afterPicture();
       // A collection whose file is missing: the normal gun.
       const gun = await loadGun(id, look) ?? (look === DEFAULT_FINISH_ID ? null : await loadGun(id));
       const { current: stage } = stageRef;
@@ -295,13 +310,24 @@ export function useLoadoutGuns(
       if (gun && stage.playing && shown.length > 0 && !shown.includes(gun)) {
         await readyPickedGun(stage, gun);
       }
+      if (gun && sounds) {
+        await Promise.race([sounds, new Promise((resolve) => { window.setTimeout(resolve, MOST_WAIT_FOR_SOUNDS_MS); })]);
+      }
       return gun;
     };
-    void Promise.all([load(primary, primaryLook), load(sidearm, sidearmLook)]).then(([slotA, slotB]) => {
-      if (!disposed) setLoaded({ primary: getModelKey(primary, primaryLook), sidearm: getModelKey(sidearm, sidearmLook), slotA, slotB });
-    });
+    const loadBoth = async () => {
+      const [slotA, slotB] = await Promise.all([load(primary, primaryLook), load(sidearm, sidearmLook)]);
+      if (disposed) return;
+      // On a phone the line can be gone for a while: in play the gun stays down ("Loading" on its plate) until it is there.
+      const misses = isPhone && !(slotA && slotB);
+      if (misses) again = window.setTimeout(loadBoth, TRY_AGAIN_MS);
+      if (misses && stageRef.current.playing && shownRef.current.length > 0) return;
+      setLoaded({ primary: getModelKey(primary, primaryLook), sidearm: getModelKey(sidearm, sidearmLook), slotA, slotB });
+    };
+    void loadBoth();
     return () => {
       disposed = true;
+      window.clearTimeout(again);
     };
   }, [primary, sidearm, primaryLook, sidearmLook]);
 

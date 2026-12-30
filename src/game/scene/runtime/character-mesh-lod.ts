@@ -52,6 +52,15 @@ export type CharacterMeshLod = {
 const levelsByFull = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry[]>();
 const fullByFar = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 
+/** The full mesh and its far ones. */
+export const getMeshLevels = (full: THREE.BufferGeometry): readonly THREE.BufferGeometry[] => levelsByFull.get(full) ?? [full];
+
+/** The first is the full mesh (joined-body.ts makes its own). */
+export function setMeshLevels(levels: THREE.BufferGeometry[]): void {
+  levelsByFull.set(levels[0], levels);
+  for (const far of levels.slice(1)) fullByFar.set(far, levels[0]);
+}
+
 function skinnedMeshesOf(root: THREE.Object3D): THREE.SkinnedMesh[] {
   const meshes: THREE.SkinnedMesh[] = [];
   root.traverse((child) => {
@@ -105,10 +114,7 @@ export function registerFarMeshes(
     }
     parts.forEach((part, index) => levels[index].push(part!.geometry));
   }
-  levels.forEach((geometries, index) => {
-    levelsByFull.set(fullMeshes[index].geometry, geometries);
-    for (const geometry of geometries.slice(1)) fullByFar.set(geometry, geometries[0]);
-  });
+  levels.forEach(setMeshLevels);
 }
 
 /** Puts the full meshes back on a character (before anything is fitted to them). */
@@ -124,7 +130,7 @@ export function createCharacterMeshLod(
   rig: HitboxRig,
 ): CharacterMeshLod {
   const meshes = skinnedMeshesOf(character);
-  const geometries = meshes.map((mesh) => levelsByFull.get(mesh.geometry) ?? [mesh.geometry]);
+  const geometries = meshes.map((mesh) => [...getMeshLevels(mesh.geometry)]);
   const bounds = rig.getMeshBounds(new THREE.Sphere(), BOUNDS_PAD_M);
   for (const mesh of meshes) {
     mesh.boundingSphere = bounds;

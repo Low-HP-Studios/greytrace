@@ -121,7 +121,8 @@ function createUnseenStage(gl: THREE.WebGLRenderer, scene: THREE.Scene, shadows:
     Object.assign(light.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.1, far: 10 });
     light.shadow.camera.updateProjectionMatrix();
   }
-  stage.add(...lights);
+  // A canvas that was only just made again has none yet.
+  if (lights.length > 0) stage.add(...lights);
   const camera = new THREE.PerspectiveCamera();
   const viewport = new THREE.Vector4();
   // The shader of a shadow counts the lights of the frame before: without one it would be built for none.

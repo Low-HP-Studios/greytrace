@@ -1,5 +1,7 @@
 import { memo } from "react";
 import { StillGun } from "../../menu/StillGun";
+import { isPhone } from "../../phone/phone-profile";
+import { loadGun } from "../../scene/WeaponModels";
 import {
   getLoadoutFinish,
   getWeapon,
@@ -50,6 +52,8 @@ const GunCell = memo(function GunCell({
       onPointerMove={(event) => {
         if (event.movementX !== 0 || event.movementY !== 0) stepLook({ type: "mouseMove", gun });
       }}
+      // Only the carried guns are there on a phone: this one gets the time until the finger is up.
+      onPointerDown={isPhone ? () => void loadGun(gun, finish) : undefined}
       onFocus={() => stepLook({ type: "look", gun })}
       onClick={() => {
         onPick(gun);

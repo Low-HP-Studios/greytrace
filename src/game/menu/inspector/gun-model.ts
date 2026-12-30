@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { loadGlbAsset } from "../../AssetLoader";
-import { compileGun, uploadTextures } from "../../scene/gun-readiness";
+import { compileGun, createHurry, uploadTextures } from "../../scene/gun-readiness";
 import { compileAhead } from "../../scene/runtime/compile-ahead";
 import { GunLookMotion } from "../../scene/runtime/gun-look";
 import type { LoadedGun } from "../../scene/WeaponModels";
@@ -23,7 +23,7 @@ import { getPlan } from "../../weapons/reloads";
 import { getDefaultSight, getOpticsOf, type SightId } from "../../weapons/sight-choice";
 import { getWeaponStance, getWeaponStanceTweak } from "../../weapons/stances";
 import type { LiveView, Subject } from "./live-view";
-import { createOwnCopies, nextFrame } from "./menu-scene";
+import { createOwnCopies } from "./menu-scene";
 
 /** A gun as the player carries it. */
 export type GunLook = { id: WeaponId; finish: FinishId; sight: SightId };
@@ -33,6 +33,8 @@ export type MenuGun = {
   loaded: LoadedGun;
   subject: Subject;
   dress: (look: GunLook) => Promise<void>;
+  /** So that the first paint shows at once. */
+  readyFinishes: () => Promise<void>;
   /** Moves the bolt, slide, pump or cylinder once. */
   work: () => void;
   /** Lying in the page: seen from its right side, barrel to the right. */
@@ -191,6 +193,7 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
       await finish.wear(wanted.finish, [rig.root], compile, () => own.texture(getFinishDetailTexture()));
       wearSight(wanted.sight);
     },
+    readyFinishes: () => finish.prepare([rig.root], compile, () => own.texture(getFinishDetailTexture())),
     work: () => {
       rest();
       workFrom = NaN;
@@ -218,8 +221,9 @@ export async function createMenuGun(look: GunLook, view: LiveView, stopped: () =
     },
   };
 
-  await uploadTextures(view.renderer, rig.root, nextFrame, stopped);
-  if (!stopped()) await compileGun({ gl: view.renderer, camera: view.camera, scene: view.scene }, loadedGun, nextFrame);
+  const pause = createHurry();
+  await uploadTextures(view.renderer, rig.root, pause, stopped);
+  if (!stopped()) await compileGun({ gl: view.renderer, camera: view.camera, scene: view.scene }, loadedGun, pause);
   if (!stopped()) await made.dress(look);
   if (stopped()) {
     made.dispose();

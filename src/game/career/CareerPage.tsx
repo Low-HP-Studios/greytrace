@@ -1,3 +1,4 @@
+import { isPhone } from "../phone/phone-profile";
 import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CHALLENGES } from "../challenges/challenges";
@@ -333,7 +334,7 @@ function GunTable({ data, kind, kindName }: { data: CareerData; kind: Kind; kind
     <section className="gt-cr-box">
       <h2 className="gt-display gt-cr-title">
         Guns
-        <small>{rows.length > 0 ? `${kindName}, click a column to sort` : kindName}</small>
+        <small>{rows.length > 0 ? `${kindName}, ${isPhone ? "tap" : "click"} a column to sort` : kindName}</small>
       </h2>
       {rows.length === 0
         ? <p className="gt-cr-text">No shots at these targets yet.</p>

@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -70,12 +71,13 @@ import {
 } from "./CharacterModel";
 import { ShotEffects } from "./ShotEffects";
 import { useCharacterReadiness, useSkeletonRelease } from "./use-character-readiness";
+import { holdPlay } from "./play-readiness";
 import { usePlayPreparation } from "./use-play-preparation";
 import { type LoadedGun, useLoadoutGuns } from "./WeaponModels";
 import { GunPartAnimator } from "../weapons/gun-parts";
 import { type ForcedPlan, isReload, ReloadChoreographer, standingParts, type StrokeInput } from "../weapons/reload-choreography";
 import { getPlan } from "../weapons/reloads";
-import { getGunLook } from "../weapons/collections";
+import { getGunLook, type GunLook } from "../weapons/collections";
 import { GunInspect, type InspectSituation } from "../weapons/inspect";
 import { DrawnGun } from "./runtime/drawn-gun";
 import { muzzleWithoutInspect } from "./runtime/inspect-shot";
@@ -168,6 +170,7 @@ import { PEEK_MAX_PULL, shoulderOutOfView, tipShoulderToReach, turnShouldersInPe
 import { PlayerMotion } from "./runtime/player-motion";
 import { type KeptPlay, useKeptRef } from "./runtime/kept-play";
 import { requestStillStep, settleStanding, stillStep, usePlayerFrame } from "./runtime/range-frame";
+import { isPhone } from "../phone/phone-profile";
 import { acceptsGameInput, getSession } from "../session";
 import { registerShadowCaster } from "./runtime/shadow-casters";
 import {
@@ -263,6 +266,8 @@ type GameplayRuntimeProps = {
   kept: KeptPlay;
   /** The range stands still (session.ts). */
   frozen: boolean;
+  /** The loading screen is gone. */
+  booted: boolean;
   practiceMap: PracticeMapDefinition;
   audioVolumes: AudioVolumeSettings;
   presentation: ScenePresentation;
@@ -426,12 +431,17 @@ const DEBUG_SHOT_TEMPLATE: WeaponShotEvent = {
   lastRound: false,
 };
 
+/** What a gun is heard with, for a pick in play. */
+const loadGunSounds = (id: LoadedGun["id"], look: GunLook | null) =>
+  sharedAudioManager.loadGunSounds(id, look?.sounds ?? null, look?.killSound ?? null);
+
 export const GameplayRuntime = forwardRef<
   GameplayRuntimeHandle,
   GameplayRuntimeProps
 >(function GameplayRuntime({
   kept,
   frozen,
+  booted,
   practiceMap,
   audioVolumes,
   presentation,
@@ -506,7 +516,7 @@ export const GameplayRuntime = forwardRef<
   const characterId = characterOverride?.id;
   const characterModelScale = characterModel?.scale.x ?? 1;
   // This gun's own model for the primary (slot A) and sidearm (slot B).
-  const guns = useLoadoutGuns(loadout, presentation.phase === "playing", frozen, sunCasts);
+  const guns = useLoadoutGuns(loadout, presentation.phase === "playing", frozen, sunCasts, loadGunSounds);
   const gunsRef = useRef(guns);
   gunsRef.current = guns;
   // While the range stands: a rebuilt canvas, a gun from the tuning menu, moved alignment sliders.
@@ -1025,19 +1035,31 @@ export const GameplayRuntime = forwardRef<
     };
   }, [kept]);
 
-  // Each gun's own sounds: load the loadout's two sets in the background.
+  // Each gun's own sounds: the loadout's two sets, and the kill sounds of their skins. Play waits for them, so the
+  // first shot is never heard with another sound; a gun picked in play waits in useLoadoutGuns. On a phone the menu
+  // comes before them, 2 seconds earlier for it.
+  const soundsLoad = !isPhone || (booted && guns.ready);
   const primaryLook = getGunLook(loadout.primary, getLoadoutFinish(loadout, loadout.primary));
   const sidearmLook = getGunLook(loadout.sidearm, getLoadoutFinish(loadout, loadout.sidearm));
   const primarySounds = primaryLook?.sounds ?? null;
   const sidearmSounds = sidearmLook?.sounds ?? null;
-  useEffect(() => {
-    audioRef.current.preloadGunSounds([loadout.primary, loadout.sidearm], [primarySounds, sidearmSounds]);
-  }, [loadout.primary, loadout.sidearm, primarySounds, sidearmSounds]);
   const primaryKill = primaryLook?.killSound ?? null;
   const sidearmKill = sidearmLook?.killSound ?? null;
   useEffect(() => {
-    audioRef.current.preloadSkinKills([primaryKill, sidearmKill].filter((id) => id !== null));
-  }, [primaryKill, sidearmKill]);
+    const { current: audio } = audioRef;
+    const letGo = holdPlay();
+    if (soundsLoad) {
+      void Promise.all([
+        audio.preloadGunSounds([loadout.primary, loadout.sidearm], [primarySounds, sidearmSounds]),
+        audio.preloadSkinKills([primaryKill, sidearmKill].filter((id) => id !== null)),
+      ]).finally(letGo);
+    }
+    return letGo;
+  }, [loadout.primary, loadout.sidearm, primarySounds, sidearmSounds, primaryKill, sidearmKill, soundsLoad]);
+  // A gun is heard as it is seen: not before its new model is in the picture.
+  useLayoutEffect(() => {
+    for (const gun of [guns.slotA, guns.slotB]) if (gun) audioRef.current.setGunLook(gun.id, gun.look?.sounds ?? null);
+  }, [guns.slotA, guns.slotB]);
 
   useEffect(() => {
     movementSettingsRef.current = movement;
@@ -1059,6 +1081,7 @@ export const GameplayRuntime = forwardRef<
     audioRef.current.stopReloadCues();
     audioRef.current.cancelSniperShelling();
     audioRef.current.endGunRun(boltOpen);
+    audioRef.current.letGunSoundsGo();
   }, []);
 
   const handleAction = useCallback(
@@ -1165,6 +1188,8 @@ export const GameplayRuntime = forwardRef<
       weapon.getSwitchState(nowMs).active;
   }, [handleGetActiveGun]);
 
+  const handleGetIsReloading = useCallback(() => weaponRef.current.isReloading(gameNow()), []);
+
   const targetBlockers = useTargetBlockers(targetStore);
 
   const controller = usePlayerController({
@@ -1194,6 +1219,7 @@ export const GameplayRuntime = forwardRef<
     getActiveGun: handleGetActiveGun,
     getActiveSight: handleGetActiveSight,
     getIsAimBlocked: handleGetIsAimBlocked,
+    getIsReloading: handleGetIsReloading,
     motion: playerMotion,
   });
 
@@ -1201,6 +1227,7 @@ export const GameplayRuntime = forwardRef<
 
   const resetForMenu = useCallback(() => {
     audioRef.current.stopRange();
+    audioRef.current.letGunSoundsGo();
     weaponRef.current.reset();
     controllerRef.current?.setPose(
       spawnPositionVector,
@@ -2646,6 +2673,7 @@ export const GameplayRuntime = forwardRef<
         (camera as THREE.PerspectiveCamera).fov,
         viewHeight,
         clampedDelta,
+        controller.getLookAway(),
       );
     }
     // Dry fire: one click per trigger press on an empty magazine or mid-reload.
@@ -3097,6 +3125,8 @@ export const GameplayRuntime = forwardRef<
     );
 
     shotVisuals.update(nowMs, gunAimT);
+    // Everything above goes by the camera of the aim.
+    controller.turnView();
 
     const equipped = weapon.isEquipped();
     if (lastWeaponEquippedRef.current !== equipped) {

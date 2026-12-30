@@ -15,7 +15,7 @@ export function menuTitle(tab: SettingsTabId) {
     case "controller":
       return "Controller";
     case "touch":
-      return "Touch and tilt";
+      return "Touch";
     case "imports":
       return "Imports";
     default:

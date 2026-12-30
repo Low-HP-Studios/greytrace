@@ -1,0 +1,427 @@
+/*
+ * The gun rack and the pause of a phone (PhoneRack.tsx, PhonePause.tsx): nothing here exists on a PC. Places to
+ * tap are at least 44 points high and 8 apart, text has at least 12. Hold from 844 x 390 down to 879 x 257.
+ */
+
+:is(.gt-pr, .gt-pp) {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  padding: max(0.5rem, var(--safe-top)) max(0.75rem, var(--safe-right)) max(0.5rem, var(--safe-bottom)) max(0.75rem, var(--safe-left));
+  outline: 0;
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+:is(.gt-pr, .gt-pp) :is(h1, h2, h3, p, dl, dd) {
+  margin: 0;
+}
+
+/* ── Gun rack ────────────────────────────────────────────── */
+
+.gt-pr {
+  /* For the pictures of the sights, which are drawn for the wall of a PC. */
+  --u: 11px;
+  --steel: var(--gt-steel-2);
+
+  z-index: 40;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 17.5rem);
+  gap: 0.5rem 0.75rem;
+  /* Laid out all the time, so opening it only has to paint. */
+  visibility: hidden;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+  background: rgba(10, 12, 14, 0.5);
+}
+
+.gt-pr.is-open {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.gt-pr.is-warming {
+  visibility: visible;
+  opacity: 0.01;
+}
+
+.gt-pr-head {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.gt-pr-head h1 {
+  font-size: 1.9rem;
+  line-height: 1;
+}
+
+.gt-pr-head p {
+  flex: 1;
+  margin-left: 0.4rem;
+  color: #c4c9cd;
+  font-size: 0.8rem;
+}
+
+.gt-pr-head .gt-btn {
+  flex: none;
+  gap: 0.4rem;
+  background: rgba(14, 16, 18, 0.8);
+  white-space: nowrap;
+}
+
+.gt-pr-head .gt-btn--accent {
+  background: var(--gt-tracer);
+}
+
+.gt-pr-rows {
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  min-height: 0;
+}
+
+.gt-pr-row {
+  display: grid;
+  /* Four and a part of the next one: so one sees that there are more. */
+  grid-auto-columns: max(7rem, (100% - 2rem) / 4.4);
+  grid-auto-flow: column;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+
+/* A finger's room round the small cross of a message. */
+html[data-phone] [data-sonner-toaster] [data-close-button]::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+
+.gt-pr-row.is-sidearm {
+  grid-auto-columns: calc((100% - 1.5rem) / 4);
+}
+
+.gt-pr-gun {
+  appearance: none;
+  position: relative;
+  container-type: size;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, #566069 0, #434b53 58%, #353c43 100%);
+  color: inherit;
+  text-align: left;
+  -webkit-touch-callout: none;
+}
+
+.gt-pr-gun.is-shown {
+  background: linear-gradient(180deg, #7b868f 0, #606a73 58%, #4a525a 100%);
+}
+
+.gt-pr-gun.is-shown::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--gt-chalk);
+}
+
+.gt-pr-gun.is-carried {
+  box-shadow: inset 0 -4px 0 var(--gt-tracer);
+}
+
+/* By its height, with the sight on it, or by its length, whichever is less. */
+.gt-pr-picture {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  width: min(90cqw, 58cqh / (1 + var(--over)) * var(--ratio));
+  translate: -50% -50%;
+}
+
+.gt-pr-picture img {
+  position: absolute;
+}
+
+.gt-pr-name {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 0.55rem;
+  font: 800 1.25rem / 0.8 var(--gt-font-display);
+  text-transform: uppercase;
+}
+
+.gt-pr-tag {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  padding: 0.25rem 0.4rem;
+  background: var(--gt-tracer);
+  color: var(--gt-tracer-ink);
+  font: 700 0.75rem / 1 var(--gt-font-ui);
+}
+
+.gt-pr-panel {
+  min-height: 0;
+  padding: 0.75rem 0.8rem 1.2rem;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  touch-action: pan-y;
+  background: rgba(14, 16, 18, 0.93);
+  mask-image: linear-gradient(to top, transparent 0, #000 1.2rem);
+}
+
+.gt-pr-panel h2 {
+  font-size: 2.2rem;
+  line-height: 0.85;
+}
+
+.gt-pr-kind {
+  padding: 0.35rem 0 0.6rem;
+  color: #c4c9cd;
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+
+.gt-pr-take {
+  width: 100%;
+  margin-bottom: 0.7rem;
+}
+
+.gt-pr-sights {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+}
+
+.gt-pr-sight {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0 0.4rem;
+  border: 0;
+  border-radius: 0;
+  background: #3a4148;
+  color: inherit;
+  font: 600 0.8rem / 1.1 var(--gt-font-ui);
+  text-align: left;
+}
+
+:is(.gt-pr-sight, .gt-pr-tile).is-on {
+  box-shadow: inset 0 0 0 2px var(--gt-tracer), inset 0 0 0 3px var(--gt-graphite-950);
+}
+
+.gt-pr-panel h3 {
+  padding-bottom: 0.4rem;
+  color: var(--gt-steel-2);
+  font: 500 0.8rem / 1.2 var(--gt-font-ui);
+}
+
+.gt-pr-panel h3 b {
+  color: var(--gt-chalk);
+}
+
+.gt-pr-tiles {
+  display: flex;
+  gap: 0.5rem;
+  margin-right: -0.8rem;
+  padding-right: 0.8rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
+}
+
+.gt-pr-tile {
+  appearance: none;
+  flex: 0 0 3.1rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: #434b53;
+}
+
+.gt-pr-tile.is-wide {
+  flex-basis: 6rem;
+}
+
+.gt-pr-panel .gt-pr-job {
+  padding: 0.8rem 0 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.gt-pr-facts {
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  line-height: 1.25;
+}
+
+.gt-pr-facts > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 0.6rem;
+}
+
+.gt-pr-facts dt {
+  color: var(--gt-steel-2);
+}
+
+.gt-pr-facts dd {
+  grid-column: 2;
+  font-weight: 600;
+}
+
+.gt-pr-facts .is-yours {
+  color: #aeb5bb;
+  font-weight: 500;
+}
+
+/* ── Pause ───────────────────────────────────────────────── */
+
+.gt-pp {
+  z-index: 9999;
+  display: grid;
+  grid-template-columns: minmax(15rem, 18.5rem) minmax(0, 1fr);
+  gap: 1.5rem;
+  pointer-events: auto;
+  background: rgba(14, 16, 18, 0.93);
+}
+
+/* Two buttons side by side: so all of them stand in a window 257 points high, also with a run up. */
+.gt-pp-ways {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto auto;
+  grid-auto-rows: minmax(2.75rem, 3.1rem);
+  align-content: start;
+  gap: 0.5rem;
+  min-height: 0;
+}
+
+.gt-pp-ways .gt-btn {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 0.4rem;
+}
+
+.gt-pp-ways > :is(.is-wide, .gt-play, .gt-pp-where, .gt-pp-hint) {
+  grid-column: 1 / -1;
+}
+
+.gt-pp-where {
+  align-self: end;
+  color: #c4c9cd;
+  font-size: 0.85rem;
+}
+
+.gt-pp-ways > .gt-pp-hint {
+  padding-top: 0.2rem;
+  color: #c4c9cd;
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+html[data-phone] .gt-pp-ways .gt-play {
+  min-height: 3.1rem;
+  height: clamp(3.1rem, 21vh, 5.5rem);
+  padding-block: 0.3rem;
+}
+
+html[data-phone] .gt-pp-ways .gt-play-label {
+  font-size: clamp(2rem, 11vh, 3rem);
+}
+
+.gt-pp-quick.gt-settings-content {
+  padding: 0;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+}
+
+/* `?report`: its button lies at the upper right. */
+.gt-pp-quick.has-report {
+  margin-top: 3.2rem;
+}
+
+.gt-pp-pad {
+  padding: 0.8rem 0;
+  color: #c4c9cd;
+  font-size: 0.85rem;
+}
+
+/* From an iPhone of 844 points down a gun's plate is so narrow that its tag would lie on its name. */
+@media (max-width: 860px) {
+  .gt-pr-tag {
+    top: 0;
+    bottom: auto;
+  }
+}
+
+/* An iPhone SE: the texts beside the switches need the room of the buttons. */
+@media (max-width: 720px) {
+  .gt-pr {
+    grid-template-columns: minmax(0, 1fr) 15rem;
+  }
+
+  .gt-pp {
+    grid-template-columns: 13.5rem minmax(0, 1fr);
+    gap: 1rem;
+  }
+}
+
+@media (max-height: 300px) {
+  :is(.gt-pp-where, .gt-pp-hint) {
+    display: none;
+  }
+
+  .gt-pp-ways {
+    grid-template-rows: auto;
+  }
+
+  .gt-pr-name {
+    font-size: 1.1rem;
+  }
+
+  .gt-pr-head h1 {
+    font-size: 1.6rem;
+  }
+
+  .gt-pr-panel {
+    padding-top: 0.6rem;
+  }
+
+  .gt-pr-panel header {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .gt-pr-panel h2 {
+    font-size: 1.6rem;
+  }
+
+  .gt-pr-kind {
+    padding: 0;
+  }
+
+  .gt-pr-sights {
+    margin-bottom: 0.5rem;
+  }
+}

@@ -113,10 +113,10 @@ function RunBar({ startedAt }: { startedAt: number }) {
 }
 
 /** What the score was made with: a controller's runs have a board of their own, and the help belongs to them. */
-function describeHands({ device, help }: RunResult): string | null {
+function describeHands({ device, help, tilt }: RunResult): string | null {
   if (device === "mouse") return null;
   const strength = help && help !== "off" ? `aim assist ${ASSIST_NAMES[help]}` : "no aim assist";
-  return `${DEVICE_NAMES[device]}, ${strength}`;
+  return `${DEVICE_NAMES[device]}, ${strength}${tilt ? ", tilt" : ""}`;
 }
 
 type CardProps = { run: RunState; keys: ActionKeys; onMenu: () => void };
