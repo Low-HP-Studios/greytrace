@@ -5,6 +5,7 @@ import type { MeleeView } from "../../melee/melee";
 import type { MeleeRow } from "../../melee/melee-data";
 import { GRIP_JOINTS, type HandGrip } from "../../weapons/grips";
 import { type MeleeHold, type MeleeLook, type MeleeRest, readLights } from "../../weapons/melee-looks";
+import { normalizeBoneName } from "../CharacterModel";
 import { type ArmChain, resetArmStretch, solveArmIK } from "./arm-ik";
 import { createKnifePose, type KnifeFrame, type KnifePose, spinKnife, turnTo } from "./knife-pose";
 import { KnifeShow } from "./knife-show";
@@ -112,6 +113,11 @@ const SEEN = {
   rock: 1.1,
 } as const;
 
+/** How thick his legs are at hip, knee and foot, and what of the knife may not come nearer: places along it, and how thick it is there (metres). */
+const LEG = { hip: 0.095, knee: 0.07, foot: 0.045, up: 0.7, ahead: 0.6, seconds: 0.02, pace: 5, places: [[0, 0.02], [0.07, 0.012], [0.15, 0.006]] } as const;
+/** Down into a crouch it is up before his knees are. */
+const LOW_AHEAD = 2;
+
 const toFixed = (out: THREE.Vector3, from: readonly [number, number, number]) => out.fromArray(from);
 
 type Shown = {
@@ -150,6 +156,9 @@ const _seenTurn = new THREE.Quaternion();
 const _knifeAt = new THREE.Vector3();
 const _knifeTurn = new THREE.Quaternion();
 const _right = new THREE.Vector3();
+const _joint = new THREE.Vector3();
+const _need = new THREE.Vector3();
+const _leg = new THREE.Vector3();
 const _pole = new THREE.Vector3();
 const _bend = new THREE.Vector3();
 
@@ -198,6 +207,10 @@ export class KnifeHand {
   private readonly twist: ArmChain["twist"] = { last: Number.NaN, strained: 0, roll: 0, rate: new Float32Array(1) };
   private readonly upperRest = new THREE.Vector3();
   private moved: ArmChain | null = null;
+  /** What his legs push it away by now. */
+  private readonly push = new THREE.Vector3();
+  /** From one joint to the next, and how thick there. */
+  private legs: (readonly [THREE.Object3D, THREE.Object3D, number, number])[] = [];
 
   constructor() {
     this.fingers = { fingers: this.shown.fingers, share: 0 };
@@ -223,6 +236,7 @@ export class KnifeHand {
     this.shown.hand = this.fingers.share = this.away = this.sleeve = 0;
     this.t = 1;
     this.serial = -1;
+    this.push.set(0, 0, 0);
     this.twist.last = Number.NaN;
     for (const one of [this.air, this.sprint, this.pace]) setEased(one, 0);
   }
@@ -243,6 +257,12 @@ export class KnifeHand {
     if (this.skeleton !== skeleton) {
       this.skeleton = skeleton;
       this.rightOnly = { ...skeleton, left: null };
+      const bones = new Map<string, THREE.Object3D>();
+      skeleton.model.traverse((one) => bones.set(normalizeBoneName(one.name), one));
+      this.legs = ["Right", "Left"].flatMap((side) => {
+        const [hip, knee, foot] = [bones.get(`${side}UpLeg`), bones.get(`${side}Leg`), bones.get(`${side}Foot`)];
+        return hip && knee && foot ? [[hip, knee, LEG.hip, LEG.knee] as const, [knee, foot, LEG.knee, LEG.foot] as const] : [];
+      });
     }
     _back.copy(body.turn).invert();
     frame.look = look;
@@ -291,9 +311,47 @@ export class KnifeHand {
     }
     this.t = Math.min(1, this.t + dt / this.seconds);
     this.mix(look, holds, out);
+    if (body.own < 1 && out.shown) this.keepOffLegs(body);
+    else this.push.set(0, 0, 0);
     this.fingers.share = this.shown.hand;
     // (Drawn into the picture only by his own eyes.)
     this.away = this.shown.real * body.own;
+  }
+
+  /**
+   * From outside: a knee that comes up in a step, a crouch or over an edge pushes the knife and its hand ahead of it. His
+   * own eyes see neither the one nor the other there.
+   */
+  private keepOffLegs({ eye, own, scale, dt }: Readonly<KnifeBody>): void {
+    const { shown } = this;
+    _need.set(0, 0, 0);
+    for (const [top, foot, wide, narrow] of this.legs) {
+      foot.updateWorldMatrix(true, false);
+      _joint.setFromMatrixPosition(top.matrixWorld).sub(eye).applyQuaternion(_back);
+      _leg.setFromMatrixPosition(foot.matrixWorld).sub(eye).applyQuaternion(_back).sub(_joint);
+      for (const [along, thick] of LEG.places) {
+        // In the hand, or on its own where the hand has let go of it.
+        if (shown.hand > 0) _v.copy(BACK).multiplyScalar(along).applyQuaternion(shown.inHandTurn).add(shown.inHand).applyQuaternion(shown.quat).add(shown.wrist);
+        else _v.copy(BACK).multiplyScalar(along).applyQuaternion(_knifeTurn).add(_knifeAt);
+        _v.sub(_joint).add(_need);
+        const t = clamp(_v.dot(_leg) / _leg.lengthSq(), 0, 1);
+        _v.addScaledVector(_leg, -t);
+        const clear = lerp(wide, narrow, t) * scale + thick;
+        const lacks = clear * clear - _v.lengthSq();
+        if (lacks <= 0) continue;
+        // Out of it on the side it is on, and up along the leg's front where it lies near the middle.
+        _w.copy(this.frame.down).multiplyScalar(-1).addScaledVector(BACK, -LEG.ahead);
+        _w.addScaledVector(_leg, -_w.dot(_leg) / _leg.lengthSq()).normalize();
+        _w.multiplyScalar(LEG.up).addScaledVector(_v, 1 / clear).normalize();
+        const goes = _v.dot(_w);
+        _need.addScaledVector(_w, Math.sqrt(goes * goes + lacks) - goes);
+      }
+    }
+    // Quickly, but never in one frame: a leg can come up on either side of it.
+    _need.sub(this.push).multiplyScalar(1 - Math.exp(-dt / LEG.seconds)).clampLength(0, LEG.pace * dt);
+    this.push.add(_need);
+    shown.wrist.addScaledVector(this.push, 1 - own);
+    _knifeAt.addScaledVector(this.push, 1 - own);
   }
 
   /** The hand on the knife, the knife in the hand, and what is left of the motion before. */
@@ -364,13 +422,14 @@ export class KnifeHand {
 
     if (!getChestFrame(skeleton, _chest, _chestTurn)) return;
     const { atWall } = body;
-    toFixed(_v, SEEN.wrist).lerp(toFixed(_w, SEEN.low), body.low).lerp(toFixed(_w, SEEN.tuck.wrist), body.tuck).lerp(toFixed(_w, SEEN.atWall.wrist), atWall).multiplyScalar(scale);
+    const down = smoothstep(clamp(body.low * LOW_AHEAD, 0, 1));
+    toFixed(_v, SEEN.wrist).lerp(toFixed(_w, SEEN.low), down).lerp(toFixed(_w, SEEN.tuck.wrist), body.tuck).lerp(toFixed(_w, SEEN.atWall.wrist), atWall).multiplyScalar(scale);
     // Where an empty hand would be now, from the chest.
     _w.setFromMatrixPosition(right.hand.matrixWorld).sub(_chest).applyQuaternion(_q.copy(_chestTurn).invert());
-    const swing = SEEN.swing * smoothstep(this.pace.value * 0.5 + 0.5 * sprint) * (1 - atWall) * (1 - Math.max(body.low, body.tuck));
+    const swing = SEEN.swing * smoothstep(this.pace.value * 0.5 + 0.5 * sprint) * (1 - atWall) * (1 - Math.max(down, body.tuck));
     const rocks = clamp(_w.z / scale, -0.3, 0.4) * SEEN.rock * swing;
     _v.lerp(_w, swing);
-    _v.x -= SEEN.clear * scale * Math.max(swing, body.low);
+    _v.x -= SEEN.clear * scale * Math.max(swing, down);
     turnTo(
       mixed(mixed(mixed(SEEN.blade, SEEN.runs, swing, _bladeWay), SEEN.tuck.blade, body.tuck, _bladeWay), SEEN.atWall.blade, atWall, _bladeWay), SEEN.spine, _seenTurn,
     );

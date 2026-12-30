@@ -125,6 +125,44 @@ describe("the knife on a body", () => {
     }
   }
 
+  test("from outside a knee that comes up pushes it ahead of it", async () => {
+    for (const id of Object.keys(BODIES)) {
+      const he = await createFencer(id, 0);
+      const bones = new Map();
+      he.skeleton.model.traverse((one) => bones.set(one.name.replace(/^mixamorig:?/, ""), new THREE.Vector3()));
+      const at = (name) => bones.get(name).setFromMatrixPosition(he.skeleton.model.getObjectByProperty("name", names.get(name)).matrixWorld);
+      const names = new Map();
+      he.skeleton.model.traverse((one) => names.set(one.name.replace(/^mixamorig:?/, ""), one.name));
+      let now = draw(he, 60);
+      let deepest = 1;
+      let last = null;
+      for (const [ms, speed, crouch] of [
+        [1500, 7.5, 0], [500, 0, 0], [500, 0, 1], [900, 2.5, 1], [500, 0, 0], [900, 7.5, 0],
+        [60, 0, 0], [500, 0, 1], [300, 0, 0], [1300, 7.5, 0], [100, 0, 1], [500, 0, 1],
+        [300, 0, 0], [1000, -4.5, 0], [400, 0, 1], [700, 7.5, 0],
+      ]) {
+        for (const from = now; now < from + ms; now += 1000 / 60) {
+          he.input.velocityForward += (speed - he.input.velocityForward) * 0.12;
+          he.input.sprint += (Number(speed > 6) - he.input.sprint) * 0.15;
+          he.input.crouch += (crouch - he.input.crouch) * 0.15;
+          Object.assign(he.body, { low: he.input.crouch, sprints: speed > 6, speed: he.input.velocityForward });
+          he.step(now, 1 / 60);
+          for (const side of ["Right", "Left"]) {
+            const thigh = new THREE.Line3(at(`${side}UpLeg`), at(`${side}Leg`));
+            for (const z of [0.07, 0.11, 0.15]) {
+              const place = new THREE.Vector3(0, 0, z).applyQuaternion(he.knife.model.root.quaternion).add(he.knife.model.root.position);
+              deepest = Math.min(deepest, thigh.closestPointToPoint(place, true, new THREE.Vector3()).distanceTo(place) - 0.085);
+            }
+          }
+          const hand = he.joint("hand");
+          if (last) assert.ok(hand.distanceTo(last) < 0.13, `${id}: ${hand.distanceTo(last)} m in a frame`);
+          last = hand;
+        }
+      }
+      assert.ok(deepest > 0.005, `${id}: ${(deepest * 100).toFixed(1)} cm in his thigh`);
+    }
+  });
+
   test("nothing jumps when it comes, strikes, is looked at and goes, whenever that is cut", async () => {
     for (const own of [1, 0]) {
       for (const cutAt of [30, 90, 200, 420]) {
