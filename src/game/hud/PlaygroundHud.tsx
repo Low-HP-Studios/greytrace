@@ -64,6 +64,8 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
   const [, forceToastRefresh] = useState(0);
   const device = useDevice();
   const byPad = device === "pad";
+  // No button of its own there: with empty hands Fire punches.
+  const byFire = device !== "mouse";
   // A challenge has its own words and keys on the screen.
   const runPhase = useRun().phase;
   const inRun = runPhase !== "idle";
@@ -140,6 +142,16 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
               <ActionPrint action="guns"><span className="pg-hud__key">B</span></ActionPrint>
               Guns
             </div>
+            {keybinds.melee === "" && !byFire
+              ? null
+              : (
+                <div className="pg-hud__row">
+                  <ActionPrint action="fire">
+                    <span className="pg-hud__key"><KeyPrint code={keybinds.melee} /></span>
+                  </ActionPrint>
+                  {byFire ? "With empty hands: punch, harder in a jump" : "Punch, harder in a jump"}
+                </div>
+              )}
             {keybinds.inspect === "" && !byPad
               ? null
               : (

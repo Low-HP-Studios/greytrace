@@ -340,8 +340,17 @@ export class HumanBody {
     return out.add(this.placeSpine2(_chestCentre));
   }
 
+  /** Bends a pose for the bones alone: whoever made it finds it unchanged (scene/runtime/target-flinch.ts). */
+  bender: { bend: (pose: HumanPose) => void; unbend: (pose: HumanPose) => void } | null = null;
+
   /** Writes the whole pose to the bones. */
   apply(pose: HumanPose): void {
+    this.bender?.bend(pose);
+    this.writeAll(pose);
+    this.bender?.unbend(pose);
+  }
+
+  private writeAll(pose: HumanPose): void {
     this.placeTrunk(pose);
     const { Hips } = this.spine;
     const above = Hips.bone.parent!;

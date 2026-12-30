@@ -37,6 +37,13 @@ const _entry = new THREE.Vector3();
 /** Pellets land together: each one throws up less. */
 const PELLET_SHARE = 0.45;
 
+/** A fist throws up less than a bullet. */
+const PUNCH_DUST = 0.35;
+const PUNCH_SHARE = 0.35;
+/** ... and a blade a little less than that, but it strikes sparks. */
+const KNIFE_DUST = 0.2;
+const KNIFE_SPARKS = 0.3;
+
 function share(id: WeaponId): number {
   return getWeapon(id).pellets ? PELLET_SHARE : 1;
 }
@@ -75,6 +82,27 @@ export const shotVisuals = {
   hitTarget(id: WeaponId, hit: TargetRaycastHit, drone: boolean, nowMs: number): void {
     if (drone) sprayFromSurface("metal", hit.point, hit.normal, share(id), nowMs);
     else sprayFromBody(hit.zone, hit.point, hit.normal, share(id), nowMs);
+  },
+  /** A fist on something hard: what flies off and no mark. */
+  punchWorld(hit: WorldRaycastHit, way: THREE.Vector3, nowMs: number): void {
+    const surface = bulletSurfaceOf(hit);
+    const water = surface === "water";
+    // Sparks are for bullets.
+    sprayFromSurface(surface === "metal" ? "concrete" : surface, water ? waterEntry(hit.point, way, _entry) : hit.point, water ? UP : hit.normal, PUNCH_DUST, nowMs);
+  },
+  punchTarget(hit: TargetRaycastHit, drone: boolean, nowMs: number): void {
+    if (drone) sprayFromSurface("metal", hit.point, hit.normal, PUNCH_SHARE, nowMs);
+    else sprayFromBody(hit.zone, hit.point, hit.normal, PUNCH_SHARE, nowMs);
+  },
+  /** A blade on something hard: a few sparks, a little dust and no mark. On sand and water it is a fist. */
+  knifeWorld(hit: WorldRaycastHit, way: THREE.Vector3, nowMs: number): void {
+    const surface = bulletSurfaceOf(hit);
+    if (surface !== "metal" && surface !== "concrete") {
+      this.punchWorld(hit, way, nowMs);
+      return;
+    }
+    sprayFromSurface("concrete", hit.point, hit.normal, KNIFE_DUST, nowMs);
+    sprayFromSurface("metal", hit.point, hit.normal, KNIFE_SPARKS, nowMs);
   },
   /** A drone broke apart; `size` is its scale. */
   breakDrone(center: THREE.Vector3, size: number, nowMs: number): void {

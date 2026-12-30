@@ -17,7 +17,7 @@ import { type ChallengePick, ChallengesPage } from "./challenges/ChallengesPage"
 import { CharacterPage } from "./menu/CharacterPage";
 import { FullscreenPrompt } from "./menu/FullscreenPrompt";
 import { useFullscreen } from "./menu/fullscreen";
-import { type GunSlot, GunsPage } from "./menu/GunsPage";
+import { type GunSlot, GunsPage, type ShownSlot } from "./menu/GunsPage";
 import { holdInspector } from "./menu/inspector/use-inspector";
 import type { SuitChoice } from "./suits/catalog";
 import {
@@ -29,7 +29,7 @@ import {
 import { StillGun } from "./menu/StillGun";
 import { ClosedPlay } from "./phone/closed-play";
 import { useIsPlayClosed } from "./phone/play-closed";
-import type { MapId } from "./types";
+import type { ControlBindings, MapId } from "./types";
 import {
   getLoadoutFinish,
   getWeapon,
@@ -58,6 +58,8 @@ type ExperienceMenuOverlayProps = {
   loadout: WeaponLoadout;
   onLoadoutChange: (next: WeaponLoadout) => void;
   playOpensFullscreen: boolean;
+  /** The one key of each action that is shown. */
+  shownKeys: ControlBindings;
 };
 
 export type MenuTab = "play" | "challenges" | "guns" | "character" | "career";
@@ -294,6 +296,7 @@ export function ExperienceMenuOverlay({
   loadout,
   onLoadoutChange,
   playOpensFullscreen,
+  shownKeys,
 }: ExperienceMenuOverlayProps) {
   const modes = useMemo(getListedMenuModes, []);
   const [selectedModeId, setSelectedModeId] = useState(
@@ -310,8 +313,8 @@ export function ExperienceMenuOverlay({
     return () => button?.focus({ preventScroll: true });
   }, [behindSettings]);
 
-  /** Which of the two carried guns the Guns page shows. */
-  const [gunSlot, setGunSlot] = useState<GunSlot>("primary");
+  /** Which of the two carried guns the Guns page shows, or his empty hands. */
+  const [gunSlot, setGunSlot] = useState<ShownSlot>("primary");
 
   // The 3D view of the Guns and Character pages stays ready while the menu is up and goes when play starts.
   useEffect(holdInspector, []);
@@ -490,7 +493,15 @@ export function ExperienceMenuOverlay({
         ) : null}
 
         {activeTab === "guns" ? (
-          <GunsPage slot={gunSlot} onSlotChange={setGunSlot} loadout={loadout} onLoadoutChange={onLoadoutChange} />
+          <GunsPage
+            slot={gunSlot}
+            onSlotChange={setGunSlot}
+            loadout={loadout}
+            onLoadoutChange={onLoadoutChange}
+            characterId={selectedCharacterId}
+            suit={suit}
+            keys={shownKeys}
+          />
         ) : null}
 
         {activeTab === "character" ? (

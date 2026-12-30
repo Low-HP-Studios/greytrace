@@ -25,6 +25,12 @@ test("a save from before the newer settings keeps its values and gets their defa
   assert.equal(settings.windowMode, "fullscreen");
 });
 
+test("the knife is kept, and anything unknown is the bare fists", () => {
+  const read = (melee) => parse({ loadout: { primary: "breach", sidearm: "anvil", melee } }).loadout;
+  assert.equal(read("rigger").melee, "rigger");
+  for (const melee of [undefined, "fists", "spoon", null, 3, "__proto__"]) assert.ok(!("melee" in read(melee)));
+});
+
 test("a save from before the new movement keeps its keys, crouch mode and speeds", () => {
   const settings = parse({
     crouchMode: "hold",
@@ -149,6 +155,22 @@ test("inspect gets the first free key of F, Y, U and I in old saves, once", () =
   assert.equal(old({ walkModifier: "ControlLeft" }, 2).walkModifier, "ControlLeft", "chosen again since: stays");
   assert.equal(old({ inspect: "KeyF", jump: "KeyF" }, SETTINGS_VERSIONS.keybindsVersion).inspect, "KeyF", "the player's own choice");
   assert.equal(old({ inspect: "" }, SETTINGS_VERSIONS.keybindsVersion).inspect, "");
+});
+
+test("melee gets G in saves from before it, or the next free key, once", () => {
+  const read = (keybinds, secondKeys, keybindsVersion = 4) =>
+    parsePersistedSettings({ keybindsVersion, settings: { keybinds, ...(secondKeys && { secondKeys }) } }).settings.keybinds;
+  for (const second of [undefined, {}]) {
+    assert.equal(read(undefined, second).melee, "KeyG");
+    assert.equal(read({ jump: "KeyG" }, second).melee, "KeyY");
+    assert.equal(read({ jump: "KeyG", reload: "KeyY", crouch: "KeyU", reset: "KeyI" }, second).melee, "", "none, rather than one that does two things");
+    assert.deepEqual([read({ jump: "KeyG" }, second).jump, read({ inspect: "KeyG" }, second).inspect], ["KeyG", "KeyG"], "his keys stay");
+  }
+  assert.equal(read({}, { peekLeft: "KeyG" }).melee, "KeyY", "his second keys count too");
+  assert.equal(read({ jump: "KeyF" }, undefined, 2).inspect, "KeyY");
+  assert.equal(read({ jump: "KeyF", crouch: "KeyG" }, undefined, 2).melee, "KeyU", "not the one the inspect has just got");
+  assert.equal(read({ melee: "", jump: "KeyL" }, {}).melee, "", "taken off by hand");
+  assert.equal(read({ melee: "KeyG", jump: "KeyG" }, {}).melee, "KeyG", "his own choice");
 });
 
 describe("in the browser's storage", () => {

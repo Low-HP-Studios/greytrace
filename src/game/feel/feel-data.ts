@@ -40,6 +40,8 @@ export const FEEL = {
   dryFire: { strong: 0, weak: 0.35, ms: 18 },
   /** Only with "Hits" switched on: it drowns under the shots and says less than the mark. */
   hit: { strong: 0, weak: 0.7, ms: 15 },
+  /** A fist that lands. */
+  punch: { strong: 0.3, weak: 0.3, ms: 40 },
   /** Above every gun's own "weak", so it comes through a spray. */
   kill: { strong: 0.25, weak: 1, ms: 45 },
   headKill: { strong: 0.45, weak: 1, ms: 70 },

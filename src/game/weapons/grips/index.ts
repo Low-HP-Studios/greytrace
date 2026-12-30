@@ -31,7 +31,7 @@ export type GunGrip = {
   trigger: readonly THREE.Quaternion[];
 };
 
-type HandRecord = { wrist: number[]; turn: number[]; fingers: number[] };
+export type HandRecord = { wrist: number[]; turn: number[]; fingers: number[] };
 type GunRecord = { right: HandRecord; left: HandRecord; trigger: number[] };
 
 function turns(numbers: readonly number[]): THREE.Quaternion[] {
@@ -40,7 +40,7 @@ function turns(numbers: readonly number[]): THREE.Quaternion[] {
   return out;
 }
 
-function hand(record: HandRecord): HandGrip {
+export function readHand(record: HandRecord): HandGrip {
   return {
     wrist: new THREE.Vector3().fromArray(record.wrist),
     turn: new THREE.Quaternion().fromArray(record.turn).normalize(),
@@ -63,7 +63,7 @@ function body({ shapes, ...guns }: BodyRecord): BodyGrips {
     guns: Object.fromEntries(
       Object.entries(guns).map(([gun, record]) => [
         gun,
-        { right: hand(record.right), left: hand(record.left), trigger: turns(record.trigger) },
+        { right: readHand(record.right), left: readHand(record.left), trigger: turns(record.trigger) },
       ]),
     ),
     shapes: { open: turns(shapes.open), carry: turns(shapes.carry) },
