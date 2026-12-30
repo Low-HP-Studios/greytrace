@@ -2,7 +2,7 @@ import type { MeleeHold, MeleeLook, MeleeRest } from "./index";
 
 const REST: Record<MeleeHold, MeleeRest> = {
   // Low on the right, the blade up beside the crosshair and its left flat to the eye.
-  fist: { at: [0.125, -0.13, -0.33], blade: [-0.35, 0.93, 0], spine: [0.7, 0.15, 0.69] },
+  fist: { at: [0.125, -0.13, -0.33], blade: [-0.35, 0.93, 0], spine: [0.67, 0.25, 0.7] },
   // The blade out to the left, under the crosshair.
   reverse: { at: [0.135, -0.07, -0.34], blade: [-0.93, -0.36, -0.05], spine: [0.32, -0.72, 0.6] },
   // The palm to the left, higher than the fist, or most of the circle the knife draws is under the picture. More of its flat
