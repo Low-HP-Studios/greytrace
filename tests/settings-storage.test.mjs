@@ -151,6 +151,22 @@ test("inspect gets the first free key of F, Y, U and I in old saves, once", () =
   assert.equal(old({ inspect: "" }, SETTINGS_VERSIONS.keybindsVersion).inspect, "");
 });
 
+test("melee gets G in saves from before it, or the next free key, once", () => {
+  const read = (keybinds, secondKeys, keybindsVersion = 4) =>
+    parsePersistedSettings({ keybindsVersion, settings: { keybinds, ...(secondKeys && { secondKeys }) } }).settings.keybinds;
+  for (const second of [undefined, {}]) {
+    assert.equal(read(undefined, second).melee, "KeyG");
+    assert.equal(read({ jump: "KeyG" }, second).melee, "KeyY");
+    assert.equal(read({ jump: "KeyG", reload: "KeyY", crouch: "KeyU", reset: "KeyI" }, second).melee, "", "none, rather than one that does two things");
+    assert.deepEqual([read({ jump: "KeyG" }, second).jump, read({ inspect: "KeyG" }, second).inspect], ["KeyG", "KeyG"], "his keys stay");
+  }
+  assert.equal(read({}, { peekLeft: "KeyG" }).melee, "KeyY", "his second keys count too");
+  assert.equal(read({ jump: "KeyF" }, undefined, 2).inspect, "KeyY");
+  assert.equal(read({ jump: "KeyF", crouch: "KeyG" }, undefined, 2).melee, "KeyU", "not the one the inspect has just got");
+  assert.equal(read({ melee: "", jump: "KeyL" }, {}).melee, "", "taken off by hand");
+  assert.equal(read({ melee: "KeyG", jump: "KeyG" }, {}).melee, "KeyG", "his own choice");
+});
+
 describe("in the browser's storage", () => {
   let stored;
 

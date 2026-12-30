@@ -35,6 +35,14 @@ export type PunchLook = {
 /** Further than this in one frame he was put somewhere else (metres). */
 const PUT_ELSEWHERE = 3;
 
+/** Off the ground and faster up than this it was a jump, not a step of a stair (m/s). */
+const RISES_BY_A_JUMP = 1.5;
+
+/** By a jump, a drop or a throw, not for the moment between two steps of a stair. `away`: of `Footing`. */
+export function isReallyInAir({ grounded, vy }: { grounded: boolean; vy: number }, away: boolean): boolean {
+  return !grounded && (away || vy > RISES_BY_A_JUMP);
+}
+
 const _eye = new THREE.Vector3();
 const _from = new THREE.Vector3();
 const _way = new THREE.Vector3();

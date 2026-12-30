@@ -183,7 +183,7 @@ import {
 import { collectBulletHittables } from "./runtime/ballistics";
 import { Gunfire } from "./runtime/gunfire";
 import { placePunchHand, punchOut } from "./runtime/punch-hand";
-import { type PunchLook, Punches } from "./runtime/punches";
+import { isReallyInAir, type PunchLook, Punches } from "./runtime/punches";
 import { footstepSurfaceAt } from "./beach/beach-layout";
 import { publishSpread } from "../hud/spread-readout";
 import { publishLoadoutHud } from "../hud/loadout-hud-store";
@@ -343,8 +343,6 @@ const RELOAD_VIEW_JOLT = 0.12;
 const RELOAD_GIVES_AT_WALL = 0.75;
 /** A hand of which more than this is on an edge or a wall is not free for a punch. */
 const HAND_ELSEWHERE = 0.02;
-/** Off the ground and faster up than this it was a jump, not a step of a stair (m/s). */
-const RISES_BY_A_JUMP = 1.5;
 /** A weapon switch carries a pistol all the way to its thigh holster, a long gun part of the way to the back. */
 const THIGH_HOLSTER_REACH = 1;
 const BACK_HOLSTER_REACH = 0.45;
@@ -2612,7 +2610,7 @@ export const GameplayRuntime = forwardRef<
       _punchSituation.armed = weaponEquipped;
       _punchSituation.free = !switchState.active && !over.active && !wall.touching &&
         !(motionPosing && (parkour.handShare > HAND_ELSEWHERE || parkour.rightShare > HAND_ELSEWHERE));
-      _punchSituation.inAir = !grounded && (mover.footing.away || mover.view.vy > RISES_BY_A_JUMP);
+      _punchSituation.inAir = isReallyInAir(mover.view, mover.footing.away);
       _punchLook.firstPerson = firstPerson;
       _punchLook.from.copy(camera.position);
       camera.getWorldDirection(_punchLook.way);
