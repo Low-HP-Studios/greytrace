@@ -511,7 +511,7 @@ export class PlayerMotion {
       const wanted = matrixWorld.elements[13] + by;
       raiseFoot(legs[i], by);
       // Under his own eyes the hips stay on the ramp when he stands: where the leg ends too high, on the toes.
-      if (by < 0) pointFoot(legs[i], (matrixWorld.elements[13] - wanted) * this.ownView.value);
+      if (by < 0) pointFoot(legs[i], (matrixWorld.elements[13] - wanted) * this.ownView.value, this.punch.cue.legs > 0);
     }
     this.feetStand = true;
   }

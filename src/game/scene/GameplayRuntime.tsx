@@ -2631,7 +2631,8 @@ export const GameplayRuntime = forwardRef<
       _punchLook.firstPerson = firstPerson;
       _punchLook.from.copy(camera.position);
       camera.getWorldDirection(_punchLook.way);
-      _punchLook.eye.copy(firstPerson ? camera.position : playerMotion.eyeSpot);
+      // Not the camera: after V it is still on its way in.
+      _punchLook.eye.copy(playerMotion.eyeSpot);
       if (bulletHittableMeshesDirtyRef.current && punches.view.active) {
         bulletHittableMeshesRef.current = collectBulletHittables(scene);
         bulletHittableMeshesDirtyRef.current = false;
@@ -3053,7 +3054,7 @@ export const GameplayRuntime = forwardRef<
         (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);
       if (drawn && !pulledIn) drawnGunRef.current.keep(displayedGun, ikWeaponGroup, playerChar.position);
       const gripFingers = gripFingersRef.current;
-      gripFingers?.setFists(punchHand.closed[0], punchHand.closed[1]);
+      gripFingers?.setFists(punchHand.closed[0], punchHand.closed[1], clampedDelta);
       if (gripFingers && madeGrip) {
           gripFingers.apply(
             madeGrip, handOver === null ? stanceBlend.right : 1, handOver === null || !firstPerson ? stanceBlend.left : 1,
@@ -3068,7 +3069,7 @@ export const GameplayRuntime = forwardRef<
       const { guard } = playerMotion.punch.cue;
       const leftFist = Math.max(punchHand.closed[0], motionPosing ? guard : 0);
       const rightFist = Math.max(punchHand.closed[1], motionPosing ? guard : 0);
-      gripFingersRef.current?.setFists(leftFist, rightFist);
+      gripFingersRef.current?.setFists(leftFist, rightFist, clampedDelta);
       if (motionPosing && stanceSkeleton && !displayedGun) {
         const { parkour } = playerMotion;
         playerChar?.updateMatrixWorld(true);
@@ -3092,7 +3093,7 @@ export const GameplayRuntime = forwardRef<
     }
     if (fpBodyRef.current) leaveArmsOut(fpBodyRef.current, playerMotion.enabled ? playerMotion.parkour.emptied : 0);
     if (stanceSkeleton && !restPoseOnly) {
-      _punchBody.eye.copy(firstPerson ? camera.position : playerMotion.eyeSpot);
+      _punchBody.eye.copy(playerMotion.eyeSpot);
       _punchBody.yaw = controller.getAimYaw();
       _punchBody.pitch = controller.getPitch();
       _punchBody.own = playerMotion.enabled ? playerMotion.ownViewShare : firstPerson ? 1 : 0;

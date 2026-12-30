@@ -18,6 +18,10 @@ import { IK_DEBUG_ENABLED, recordJitterFrame } from "./ik-debug";
 
 /** Time constants of the way from one pose to the next (seconds). */
 const HOLD_SECONDS = 0.045;
+/** A whole hand shuts to a fist, and opens again, in no less than this (seconds). */
+const FIST_SHUTS_SECONDS = 0.035;
+const FIST_OPENS_SECONDS = 0.13;
+const { clamp } = THREE.MathUtils;
 const TRIGGER_SECONDS = 0.022;
 
 /** A reload's hand opens over the first part of a move and closes over the last. */
@@ -60,10 +64,11 @@ export class GripFingers {
     this.shaper = new FingerShaper(model);
   }
 
-  /** Before `apply` or `loose`: how far each hand is a fist (0-1). */
-  setFists(left: number, right: number): void {
-    this.fists[0] = left;
-    this.fists[1] = right;
+  /** Before `apply` or `loose`: how far each hand is a fist (0-1). It gets there no faster than a hand can. */
+  setFists(left: number, right: number, dt: number): void {
+    const { fists } = this;
+    fists[0] = clamp(left, fists[0] - dt / FIST_OPENS_SECONDS, fists[0] + dt / FIST_SHUTS_SECONDS);
+    fists[1] = clamp(right, fists[1] - dt / FIST_OPENS_SECONDS, fists[1] + dt / FIST_SHUTS_SECONDS);
   }
 
   get(gun: WeaponId): GunGrip | null {

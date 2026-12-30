@@ -69,8 +69,8 @@ const OVERHAND: Path = {
   palm: [20, 84], elbow: [0.95, 0.3, 0.9, 0.05],
 };
 const OVERHAND_BESIDE_GUN: Path = {
-  back: [0.13, 0.02, -0.12], fromShoulder: true, bulge: [0.08, 0.1, 0], round: [0.1, -0.08, 0], through: [-0.1, -0.1, 0.03],
-  palm: [-20, 78], elbow: [0.9, 0, 0.85, -0.2],
+  back: [0.2, 0.05, -0.08], fromShoulder: true, bulge: [0.08, 0.1, 0], round: [0.1, -0.08, 0], through: [-0.1, -0.1, 0.03],
+  palm: [-20, 78], elbow: [0.8, -0.35, 0.85, -0.3],
 };
 const pathOf = ({ kind, armed }: MeleeView): Path => (kind === "flying" ? (armed ? OVERHAND_BESIDE_GUN : OVERHAND) : armed ? BESIDE_GUN : BARE);
 
@@ -108,13 +108,16 @@ type Arm = {
   readonly shown: THREE.Quaternion[];
   /** 1 to 0: this much of them is still on the bones after their punch was gone. */
   left: number;
+  /** `away` and `closed` as they were then. */
+  wasOut: number;
+  wasClosed: number;
   serial: number;
   out: number;
   readonly turn: HandTurn;
   readonly twist: ArmChain["twist"];
 };
 const createArm = (): Arm => ({
-  shown: [0, 1, 2, 3].map(() => new THREE.Quaternion()), left: 0, serial: -1, out: 0, turn: new HandTurn(),
+  shown: [0, 1, 2, 3].map(() => new THREE.Quaternion()), left: 0, wasOut: 0, wasClosed: 0, serial: -1, out: 0, turn: new HandTurn(),
   twist: { last: Number.NaN, strained: 0, roll: 0, rate: new Float32Array(1) },
 });
 
@@ -193,8 +196,12 @@ export class PunchHand {
       const strikes = view.active && (view.hand === "left") === (i === 0);
       const { serial } = arm;
       if (arm.serial !== (strikes ? view.serial : -1)) {
-        // Its punch is gone while the hand was still out: the arm goes home from there.
-        if (serial >= 0 && arm.out > 0.01) arm.left = 1;
+        // What is left of its punch goes home from where the arm is.
+        if (serial >= 0) {
+          arm.left = 1;
+          arm.wasOut = away[i];
+          arm.wasClosed = this.closed[i];
+        }
         arm.serial = strikes ? view.serial : -1;
         arm.turn.begin();
         if (strikes && chain) {
@@ -214,8 +221,8 @@ export class PunchHand {
         arm.left = Math.max(0, arm.left - dt / LEFT_SECONDS);
         this.keep(chain, arm);
       }
-      away[i] = Math.max(arm.out, smoothstep(arm.left));
-      this.closed[i] = Math.max(this.closed[i], smoothstep(arm.left));
+      away[i] = Math.max(arm.out, arm.wasOut * smoothstep(arm.left));
+      this.closed[i] = Math.max(this.closed[i], arm.wasClosed * smoothstep(arm.left));
       note(chain, arm);
     }
   }
@@ -304,7 +311,11 @@ export class PunchHand {
     // Its own count of the wrist's turns: the hold on the gun keeps the one it had.
     const { twist } = chain;
     chain.twist = arm.twist;
+    // The first solve is only for the way of the forearm: it does not count as a turn of the wrist.
+    const { last, roll } = arm.twist;
     solveArmIK(chain, _at, _homeQuat, _pole, 1, 1 - weight);
+    arm.twist.last = last;
+    arm.twist.roll = roll;
     _fore.setFromMatrixPosition(chain.fore.matrixWorld);
     _shoulder.setFromMatrixPosition(chain.hand.matrixWorld);
     _fore.subVectors(_shoulder, _fore).normalize();
