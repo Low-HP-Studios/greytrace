@@ -40,7 +40,7 @@
  *   slow     only when named: the finished build on a slow line (10 megabits) and a processor 4 times slower: each tap in
  *            the menu shows in time, and no gun is heard with another one's sound. The numbers: loads.cjs
  *   built    only when named: the finished build (--dist, default dist of this repo) over https, as
- *            on the site: without ?touch, with it, and phone-check.html
+ *            on the site: as everybody opens it, and with the report
  *
  * Options:
  *   --size WxH     844x390 (default), 844x331, 932x430, 1180x820, ...
@@ -2509,17 +2509,21 @@ const scenes = {
     const base = "https://localhost:1582";
     const quietPage = (game) => check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     try {
-      const closed = await start({ ...options, base, query: "" });
+      const plain = await start({ ...options, base, query: "" });
       try {
         await wait(1500);
-        await shoot(closed, "closed");
-        const page = await closed.page.evaluate(() => ({
-          text: document.body.innerText, plays: Boolean([...document.querySelectorAll(".gt-play")].find((one) => !one.disabled)),
-        }));
-        check("without ?touch a phone reads that it needs a mouse", page.text.includes("needs a mouse and keyboard for now") && !page.plays);
-        quietPage(closed);
+        await shoot(plain, "plain");
+        check("no word of a mouse", !(await plain.page.evaluate(() => document.body.innerText)).includes("needs a mouse"));
+        await plain.tapPage(".gt-play");
+        await plain.playing();
+        await wait(500);
+        check("the bare address plays by touch", await plain.page.evaluate(() => Boolean(document.querySelector(".touch-hud"))));
+        await plain.tap("pause");
+        await wait(400);
+        check("the report stays hidden", !(await plain.page.evaluate(() => document.body.innerText)).includes("Report"));
+        quietPage(plain);
       } finally {
-        await closed.close();
+        await plain.close();
       }
 
       const game = await start({ ...options, base, query: "touch&report" });
@@ -2574,13 +2578,6 @@ const scenes = {
         await wait(300);
         await tapPage("Back to menu");
         await until(() => document.querySelector(".gt-play"));
-        quietPage(game);
-
-        game.errors.length = 0;
-        await page.goto(`${base}/phone-check.html`, { waitUntil: "load" });
-        await wait(1000);
-        await shoot(game, "phone-check");
-        check("the test page opens", await page.evaluate(() => document.querySelectorAll("button").length > 0));
         quietPage(game);
       } finally {
         await game.close();

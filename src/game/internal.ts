@@ -44,11 +44,11 @@ const PAD_FOR_EVERYBODY: boolean = true;
 export const PAD_OPEN = PAD_FOR_EVERYBODY || import.meta.env.DEV || hasFlag("pad");
 
 /**
- * THE SWITCH for play by touch: `true` opens it on every phone and tablet. Until
- * then it is open there on the dev server. `?touch` opens it on any device.
- * Closed, a tap on Play goes the way of a click.
+ * THE SWITCH for play by touch: `true`, since 30 December 2026, opens it on every
+ * phone and tablet. With `false` it is open there only on the dev server.
+ * `?touch` opens it on any device. Closed, a tap on Play goes the way of a click.
  */
-const TOUCH_FOR_EVERYBODY: boolean = false;
+const TOUCH_FOR_EVERYBODY: boolean = true;
 
 export const TOUCH_PLAY = ((TOUCH_FOR_EVERYBODY || import.meta.env.DEV) && isPhone) || hasFlag("touch");
 
