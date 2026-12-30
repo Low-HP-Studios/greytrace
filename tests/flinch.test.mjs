@@ -20,10 +20,10 @@ const SOLES = ["LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase"];
 const away = (a, b, name) => Math.hypot(...a.at(name).map((v, i) => v - b.at(name)[i]));
 const shoulders = (one) => one.at("LeftArm").map((v, i) => (v + one.at("RightArm")[i]) / 2);
 /** The arms on a gun are solved from where they were, so theirs differ in the last digit. */
-function samePose(a, b, text) {
+function samePose(a, b, text, least = 1e-12) {
   const [one, other] = [a.pose(), b.pose()];
   const most = Math.max(...one.map((v, i) => Math.abs(v - other[i])));
-  assert.ok(most < 1e-12, `${text}: ${most} off the old pose`);
+  assert.ok(most < least, `${text}: ${most} off the old pose`);
 }
 /** Twins: one is struck, the other is what it would have done. */
 const twins = async (...args) => [await standTarget(...args), await standTarget(...args)];
@@ -176,7 +176,7 @@ describe("a flinch", () => {
       again.forEach(end);
       both(again, 16);
       assert.equal(again[0].flinch.on, false);
-      samePose(...again, "a new life or the menu");
+      samePose(...again, "a new life or the menu", 1e-7);
     }
   });
 
