@@ -43,7 +43,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from make_kill_sounds import PEAK_LIMIT, SR, Take, loudness, seconds, soft_limit  # noqa: E402
 
-CHARACTER = "A"
+CHARACTER = "B"
 VARIANTS = 3
 SWING_PEAK = 0.105
 
