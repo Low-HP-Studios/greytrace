@@ -18,6 +18,10 @@ import { IK_DEBUG_ENABLED, recordJitterFrame } from "./ik-debug";
 
 /** Time constants of the way from one pose to the next (seconds). */
 const HOLD_SECONDS = 0.045;
+/** A whole hand shuts to a fist, and opens again, in no less than this (seconds). */
+const FIST_SHUTS_SECONDS = 0.035;
+const FIST_OPENS_SECONDS = 0.13;
+const { clamp } = THREE.MathUtils;
 const TRIGGER_SECONDS = 0.022;
 
 /** A reload's hand opens over the first part of a move and closes over the last. */
@@ -34,11 +38,15 @@ type Finger = {
 };
 
 export type GripHand = "Right" | "Left";
+/** In the order of the made holds (`GRIP_FINGERS`). */
+export type KnifeFingers = { readonly fingers: readonly THREE.Quaternion[]; readonly share: number };
 
 export class GripFingers {
   private readonly hands: Record<GripHand, Finger[]>;
   private readonly shaper: FingerShaper;
   private fresh = true;
+  /** 0-1, left and right: closed to a fist, over whatever the hand does. */
+  private readonly fists: [number, number] = [0, 0];
 
   constructor(model: THREE.Object3D, private readonly grips: BodyGrips | null) {
     const bones = new Map<string, THREE.Bone>();
@@ -56,6 +64,13 @@ export class GripFingers {
       );
     this.hands = { Right: hand("Right"), Left: hand("Left") };
     this.shaper = new FingerShaper(model);
+  }
+
+  /** Before `apply` or `loose`: how far each hand is a fist (0-1). It gets there no faster than a hand can. */
+  setFists(left: number, right: number, dt: number): void {
+    const { fists } = this;
+    fists[0] = clamp(left, fists[0] - dt / FIST_OPENS_SECONDS, fists[0] + dt / FIST_SHUTS_SECONDS);
+    fists[1] = clamp(right, fists[1] - dt / FIST_OPENS_SECONDS, fists[1] + dt / FIST_SHUTS_SECONDS);
   }
 
   get(gun: WeaponId): GunGrip | null {
@@ -94,6 +109,7 @@ export class GripFingers {
       lay(Right[i], rightWeight);
       lay(Left[i], leftWeight);
     }
+    this.close();
   }
 
   /** Open on the way (or round what it carries), closing as it arrives. Null: on its hold. */
@@ -112,8 +128,11 @@ export class GripFingers {
     recordJitterFrame(gun, right, left, Right.map(({ bone }) => bone), Left.map(({ bone }) => bone), dt);
   }
 
-  /** Empty hands, laid on by `weight`: at ease, lightly closed by `closed` in a run, the left one flat on a block by `open`. */
-  loose(open: number, closed: number, weight: number, dt: number): void {
+  /**
+   * Empty hands, laid on by `weight`: at ease, lightly closed by `closed` in a run, the left one flat on a block by `open`.
+   * `knife`: what the right one has round a knife, and how much of that (`share`); its motion has eased it already.
+   */
+  loose(open: number, closed: number, weight: number, dt: number, knife: KnifeFingers | null = null): void {
     if (this.hands.Right.length !== GRIP_JOINTS || this.hands.Left.length !== GRIP_JOINTS) return;
     const hold = this.fresh ? 1 : 1 - Math.exp(-dt / HOLD_SECONDS);
     this.fresh = false;
@@ -128,7 +147,29 @@ export class GripFingers {
       Left[i].pose.slerp(_finger.copy(left[i]).slerp(leftRun[i], closed).slerp(flat[i], open), hold);
       Right[i].pose.slerp(_finger.copy(right[i]).slerp(rightRun[i], closed), hold);
       lay(Left[i], weight);
-      lay(Right[i], weight);
+      if (knife && knife.share > 0) {
+        _finger.copy(Right[i].pose);
+        Right[i].pose.slerp(knife.fingers[i], knife.share);
+        lay(Right[i], weight + (1 - weight) * knife.share);
+        // The hand under it opens and closes by itself, and is what is left when the knife goes.
+        if (knife.share < 1) Right[i].pose.copy(_finger);
+      } else lay(Right[i], weight);
+    }
+    this.close();
+  }
+
+  private close(): void {
+    const { fists, hands, shaper } = this;
+    for (let side = 0; side < 2; side += 1) {
+      const share = fists[side];
+      if (share <= 0) continue;
+      const name = side === 0 ? "Left" : "Right";
+      const shape = shaper.get(name, "fist");
+      for (let i = 0; i < GRIP_JOINTS; i += 1) {
+        const { bone, written } = hands[name][i];
+        bone.quaternion.slerp(shape[i], share);
+        written.copy(bone.quaternion);
+      }
     }
   }
 

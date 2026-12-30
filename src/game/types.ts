@@ -62,6 +62,8 @@ export type ControlBindings = {
   reload: string;
   /** A look at the gun in the hands. */
   inspect: string;
+  /** A punch, whatever is in the right hand. In the air it is a flying one. */
+  melee: string;
   reset: string;
   equipRifle: string;
   equipSniper: string;
@@ -89,6 +91,7 @@ export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
   unarm: 'Digit3',
   reload: 'KeyR',
   inspect: 'KeyF',
+  melee: 'KeyG',
   reset: 'KeyT',
   equipRifle: 'Digit1',
   equipSniper: 'Digit2',
@@ -111,6 +114,7 @@ export const DEFAULT_SECOND_KEYS: ControlBindings = {
   unarm: 'KeyX',
   reload: '',
   inspect: '',
+  melee: '',
   reset: '',
   equipRifle: '',
   equipSniper: '',

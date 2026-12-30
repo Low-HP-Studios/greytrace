@@ -43,6 +43,7 @@ async function main() {
   // From the folder it is run in, not from this repo.
   const puppeteer = require(require.resolve("puppeteer-core", { paths: [process.cwd()] }));
   const { createServer } = await importOwn("vite");
+  const { phoneFilesPlugin } = await import(pathToFileURL(path.join(ROOT, "scripts/phone/file-list-plugin.mjs")).href);
   const { readPictureSources } = await import(pathToFileURL(path.join(__dirname, "picture-sources.mjs")).href);
   const sources = await readPictureSources(ROOT);
 
@@ -50,9 +51,10 @@ async function main() {
   const server = await createServer({
     root: ROOT,
     configFile: false,
+    plugins: [phoneFilesPlugin()],
     cacheDir: "node_modules/.vite-pictures",
     logLevel: "error",
-    optimizeDeps: { noDiscovery: true, include: ["three"] },
+    optimizeDeps: { noDiscovery: true, include: ["three", "react", "react-dom"] },
     server: { port: 5299, hmr: false, watch: null },
   });
   await server.listen();

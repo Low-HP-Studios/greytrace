@@ -20,6 +20,26 @@ export const viewModelScale = { value: 1 };
 export const viewModelArms = { value: new THREE.Vector2(1, 1) };
 let atEdge = 1;
 
+/** What the right hand holds and may strike with goes with that arm: a knife. */
+export const viewModelKnife = { value: 1 };
+
+/** For the materials `makeViewModel` has made: a knife's, which leaves the gun's size with the arm. */
+export function followRightArm(root: THREE.Object3D) {
+  const done = new Set<THREE.Material>();
+  root.traverse((object) => {
+    for (const material of [(object as THREE.Mesh).material ?? []].flat()) {
+      if (done.has(material)) continue;
+      done.add(material);
+      const { onBeforeCompile } = material;
+      // The shader is that of the guns; only the number it reads is another one.
+      material.onBeforeCompile = (shader, renderer) => {
+        onBeforeCompile.call(material, shader, renderer);
+        shader.uniforms.gtViewModelScale = viewModelKnife;
+      };
+    }
+  });
+}
+
 /**
  * Close to a wall the held gun reaches into it: a pistol held out goes in whole. In first person gun
  * and arms are therefore drawn in the front part of the depth range (this share of it), so that no
@@ -125,6 +145,7 @@ export function updateViewModelScale(
 export function updateViewModelArms(left: number, right: number) {
   const scale = viewModelScale.value;
   viewModelArms.value.set(scale + (atEdge - scale) * left, scale + (atEdge - scale) * right);
+  viewModelKnife.value = viewModelArms.value.y;
 }
 
 const _inverse = new THREE.Quaternion();

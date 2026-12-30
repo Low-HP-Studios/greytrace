@@ -41,7 +41,7 @@ export type ShotResult = {
 };
 
 type OpenShot = ShotResult & { pelletsLeft: number };
-type Life = { gun: WeaponId; hits: number; lastShot: number; clean: boolean };
+type Life = { gun: WeaponId; hits: number; lastShot: number; clean: boolean; byHand: boolean };
 
 export type ShotListener = (shot: Readonly<ShotResult>) => void;
 
@@ -99,7 +99,8 @@ export class ShotLedger {
       life.hits = 0;
       life.lastShot = -1;
       life.clean = true;
-    } else if (life.gun !== bullet.weaponId) {
+      life.byHand = false;
+    } else if (life.gun !== bullet.weaponId || life.byHand) {
       life.clean = false;
     }
     if (life.lastShot !== bullet.shot) {
@@ -127,6 +128,11 @@ export class ShotLedger {
       entry.up = bullet.passUp;
     }
     this.settle(entry);
+  }
+
+  /** Somebody was hurt by something that is no shot: what a gun still needs for him says nothing about it. */
+  hurtByHand(id: string) {
+    this.lifeOf(id).byHand = true;
   }
 
   /** Shots fired in this time that have not landed. */
@@ -164,7 +170,7 @@ export class ShotLedger {
   private lifeOf(id: string): Life {
     let life = this.lives.get(id);
     if (!life) {
-      life = { gun: "arc", hits: 0, lastShot: -1, clean: false };
+      life = { gun: "arc", hits: 0, lastShot: -1, clean: false, byHand: false };
       this.lives.set(id, life);
     }
     return life;

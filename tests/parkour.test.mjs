@@ -138,7 +138,7 @@ describe("parkour body and hand", () => {
       let held = 0;
       play(id, 200, (view, parkour) => {
         pose(view, parkour.cue.drop);
-        parkour.placeFreeArms(skeleton, targets, 1, 1);
+        parkour.placeFreeArms(skeleton, targets, 1);
         now.copy(targets.rightWrist).sub(view);
         way.copy(now).sub(last);
         if (frames > 1) {
@@ -186,7 +186,7 @@ describe("parkour body and hand", () => {
               parkour.placeLeftHand(skeleton, targets, 1);
               solveArmIK(skeleton.left, targets.leftWrist, targets.leftQuat, pole, 1, 0);
               solveArmIK(skeleton.right, targets.rightWrist, targets.rightQuat, pole, 1, 0);
-            } else parkour.placeFreeArms(skeleton, targets, 1, 1);
+            } else parkour.placeFreeArms(skeleton, targets, 1);
             parkour.keepHands(skeleton, armed ? gun : null, null);
             [skeleton.left, skeleton.right].forEach((chain, i) => {
               spot.setFromMatrixPosition(chain.hand.matrixWorld);

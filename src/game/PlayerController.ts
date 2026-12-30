@@ -41,6 +41,7 @@ import { resolveDesiredPlanarVelocity, VIEW_TUNING } from './movement';
 type PlayerAction =
   | 'unarm'
   | 'inspect'
+  | 'melee'
   | 'reload'
   | 'reset'
   | 'equipRifle'
@@ -53,6 +54,7 @@ const MOVE_ACTIONS: Partial<Record<HandAction, MoveButton>> = { jump: 'jump', cr
 const GUN_ACTIONS: Partial<Record<HandAction, PlayerAction>> = {
   reload: 'reload',
   inspect: 'inspect',
+  melee: 'melee',
   reset: 'reset',
   primary: 'equipRifle',
   sidearm: 'equipSniper',
@@ -60,7 +62,7 @@ const GUN_ACTIONS: Partial<Record<HandAction, PlayerAction>> = {
   otherGun: 'otherGun',
 };
 /** What a key asks of the gun and the range. */
-const KEY_ACTIONS = ['unarm', 'reload', 'inspect', 'reset', 'equipRifle', 'equipSniper'] as const;
+const KEY_ACTIONS = ['unarm', 'reload', 'inspect', 'melee', 'reset', 'equipRifle', 'equipSniper'] as const;
 
 type UsePlayerControllerOptions = {
   /** Holds the player: a rebuilt canvas finds him where he was. */

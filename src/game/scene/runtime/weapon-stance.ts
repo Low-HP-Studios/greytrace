@@ -288,9 +288,21 @@ function releaseAdjust(channel: AdjustChannel) {
   channel.nextRate = 0;
 }
 
-/** Call once per frame before the hand targets: commits last frame's adjustments and sets this frame's step. */
-export function beginStanceFrame(dt: number) {
+/**
+ * `now` 0-1: the gun and the chest have to be where the left hand reaches its hold. While the hand is off, the
+ * gun stays as far back as it was with the hand still on (`pull`, metres), or it would jump ahead without the hand
+ * and after a shoulder that is drawn far back for the blow. `swing`: the same for its turn, which goes (radians).
+ */
+const _leftHolds = { now: 1, goes: false, pull: 0, swing: 0 };
+
+/**
+ * Call once per frame before the hand targets: commits last frame's adjustments and sets this frame's step.
+ * `leftHolds` is 0 while the left hand is off the gun for a punch: then nothing goes by its reach.
+ */
+export function beginStanceFrame(dt: number, leftHolds = 1) {
   _stanceDt = dt;
+  _leftHolds.goes = leftHolds < _leftHolds.now || (_leftHolds.goes && leftHolds === _leftHolds.now);
+  _leftHolds.now = leftHolds;
   for (const channel of _adjustChannels) {
     channel.held = channel.nextHeld;
     channel.value = channel.nextValue;
@@ -1040,10 +1052,16 @@ function reachPull(
     }
     if (skeleton.left && leftWrist) {
       _slidWrist.copy(leftWrist).addScaledVector(forward, -pulled);
-      pull = Math.max(pull, overreach(skeleton.left, _slidWrist, forward, reachShare));
+      let forLeft = overreach(skeleton.left, _slidWrist, forward, reachShare);
+      if (_leftHolds.now < 1) {
+        const kept = _leftHolds.pull - pulled;
+        forLeft = THREE.MathUtils.lerp(kept, _leftHolds.goes ? Math.min(kept, forLeft) : forLeft, _leftHolds.now);
+      }
+      pull = Math.max(pull, forLeft);
     }
     pulled += Math.min(pull * amount, maxPull - pulled);
   }
+  if (_leftHolds.now === 1) _leftHolds.pull = pulled;
   return pulled;
 }
 
@@ -1139,6 +1157,8 @@ export function swingGunToReach(
 ) {
   const left = skeleton.left;
   if (!left || !targets.hasLeft || (reload?.active ?? false)) return;
+  if (_leftHolds.now === 1) _leftHolds.swing = 0;
+  else maxAngle = Math.min(maxAngle, _leftHolds.goes ? _leftHolds.swing : maxAngle) * _leftHolds.now;
   let swung = 0;
   for (let pass = 0; pass < 8 && swung < maxAngle; pass += 1) {
     const reach = armLength(left);
@@ -1157,6 +1177,7 @@ export function swingGunToReach(
     weaponGroup.updateMatrixWorld(true);
     computeGunHandTargets(skeleton, gun, weaponGroup, handAttach, scale, reload, targets);
     swung += angle;
+    if (_leftHolds.now === 1) _leftHolds.swing = swung;
     ikCorrections.swing += THREE.MathUtils.radToDeg(angle);
   }
 }
@@ -1213,6 +1234,7 @@ export function turnChestForReach(skeleton: StanceSkeleton, targets: GunHandTarg
       turned += best * step;
     }
     rotateChest(chest, -turned);
+    turned *= _leftHolds.now;
   }
   if (turned !== 0) _chestTurn.sign = Math.sign(turned);
   // Smoothed over time (the search above runs from the clip's chest every frame).

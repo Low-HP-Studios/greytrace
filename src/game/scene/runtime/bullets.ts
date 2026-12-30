@@ -404,7 +404,7 @@ export class BulletPool {
   }
 
   /** The target's body if a bullet can hit it now. */
-  private handleOf(target: TargetState): TargetVisualHandle | null {
+  handleOf(target: TargetState): TargetVisualHandle | null {
     if (target.disabled) return null;
     const handle = this.host.getHandle(target.id);
     if (!handle?.root.visible || handle.aliveFrom === undefined) return null;
