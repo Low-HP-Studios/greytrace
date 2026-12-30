@@ -169,9 +169,14 @@ export class KnifeHand {
   /** What was shown when the motion changed, and how much of the way from there is done. */
   private readonly was: Shown = createShown();
   private t = 1;
-  /** Only the view changed: what the knife in the hand was off by then. It may spin on meanwhile. */
-  private turned = false;
+  /**
+   * What the knife was off by when the motion changed. It turns on meanwhile: mixed with one that stands still it would flip
+   * over past half a turn.
+   */
   private measures = false;
+  private readonly freeOff = new THREE.Quaternion();
+  /** In a draw, and when only the view changed, the one in the hand is mixed that way too. */
+  private spins = false;
   private readonly offAt = new THREE.Vector3();
   private readonly offTurn = new THREE.Quaternion();
   private seconds = 0.1;
@@ -278,7 +283,8 @@ export class KnifeHand {
         // Gone and here again at once is no other knife.
         this.t = nowMs - this.drawnMs > STILL_SEEN_MS ? 1 : 0;
         this.seconds = turned ? VIEW_SECONDS : SOFT[view.doing];
-        this.turned = this.measures = turned;
+        this.measures = true;
+        this.spins = turned || view.doing === "coming";
       }
       this.serial = view.serial;
       this.firstPerson = body.firstPerson;
@@ -314,18 +320,18 @@ export class KnifeHand {
     for (const key of EVEN) shown[key] = out[key];
     if (this.t >= 1) return;
     const left = 1 - smoothstep(this.t);
+    if (this.measures) {
+      this.offAt.subVectors(was.inHand, shown.inHand);
+      this.offTurn.copy(shown.inHandTurn).invert().premultiply(was.inHandTurn);
+      this.freeOff.copy(_knifeTurn).invert().premultiply(this.fromTurn);
+      this.measures = false;
+    }
     if (was.hand > 0) {
       // A hand that lets go of it leaves from where it had it.
       const stays = shown.hand > 0 ? left : 1;
       shown.wrist.lerp(was.wrist, stays);
       shown.quat.slerp(was.quat, stays);
-      if (this.turned) {
-        // Mixed with a knife that stands still, one that spins would flip over past half a turn.
-        if (this.measures) {
-          this.offAt.subVectors(was.inHand, shown.inHand);
-          this.offTurn.copy(shown.inHandTurn).invert().premultiply(was.inHandTurn);
-          this.measures = false;
-        }
+      if (this.spins) {
         shown.inHand.addScaledVector(this.offAt, stays);
         shown.inHandTurn.premultiply(_q.identity().slerp(this.offTurn, stays));
       } else {
@@ -337,7 +343,7 @@ export class KnifeHand {
     }
     for (const key of EVEN) shown[key] = lerp(shown[key], was[key], left);
     _knifeAt.lerp(this.fromAt, left);
-    _knifeTurn.slerp(this.fromTurn, left);
+    _knifeTurn.premultiply(_q.identity().slerp(this.freeOff, left));
   }
 
   /** How it is carried in this very frame, in the frame of his aim. */
