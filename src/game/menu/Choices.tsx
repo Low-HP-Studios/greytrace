@@ -79,7 +79,7 @@ export function Choices<T extends Option>({ getIcon, ...choice }: ChoiceProps<T>
  * one would change nothing. `isWide`: a tile that takes the place of two.
  */
 export function Tiles<T extends Option>({ kind, idle = false, disabled = false, note, isWide, getStyle, children, ...choice }: ChoiceProps<T> & {
-  kind: "finish" | "outfit" | "cloth" | "color" | "hair" | "hair-color";
+  kind: "finish" | "outfit" | "cloth" | "color" | "hair" | "hair-color" | "melee";
   idle?: boolean;
   disabled?: boolean;
   /** A few words beside the heading. */

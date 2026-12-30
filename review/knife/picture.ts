@@ -5,9 +5,12 @@
  */
 import * as THREE from "three";
 import { loadGlbAsset } from "../../src/game/AssetLoader";
+import { createMenuBody } from "../../src/game/menu/inspector/body-model";
+import { LiveView } from "../../src/game/menu/inspector/live-view";
 import { DAY_ENVIRONMENT } from "../../src/game/scene/day-environment";
 import { createMeleeModel } from "../../src/game/scene/runtime/melee-model";
 import { createSkyEnvironment } from "../../src/game/scene/sky-environment";
+import { DEFAULT_SUIT } from "../../src/game/suits/catalog";
 import { getMeleeLook, readLights } from "../../src/game/weapons/melee-looks";
 
 /** A tile shows it larger than a pistol's picture is. */
@@ -63,10 +66,34 @@ async function drawKnife(id: string) {
   return { width: WIDTH, height, picture: url.slice(url.indexOf(",") + 1) };
 }
 
+/** The tile of the bare fists, from near by, out of the menu's own 3D view. In the shape of a finish tile. */
+async function drawFists() {
+  const [width, height] = [560, 360];
+  const view = new LiveView();
+  const host = Object.assign(document.createElement("div"), { style: `position:fixed;inset:0 auto auto 0;width:${width}px;height:${height}px` });
+  document.body.append(host);
+  const body = await createMenuBody({ characterId: "m-noedge", suit: DEFAULT_SUIT }, view, () => false);
+  if (!body) throw new Error("No body");
+  body.hold("fists");
+  view.attach(host);
+  view.show(body.fists);
+  view.look("close");
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  view.draw();
+  const paper = Object.assign(document.createElement("canvas"), { width, height });
+  const pen = paper.getContext("2d")!;
+  pen.imageSmoothingQuality = "high";
+  pen.drawImage(view.canvas, 0, 0, width, height);
+  const url = paper.toDataURL("image/webp", QUALITY);
+  return url.slice(url.indexOf(",") + 1);
+}
+
 declare global {
   interface Window {
+    __drawFists?: typeof drawFists;
     __drawKnife?: typeof drawKnife;
   }
 }
 
+window.__drawFists = drawFists;
 window.__drawKnife = drawKnife;
