@@ -6,6 +6,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { createRandom, hashSeed } from "../../../sim/random";
 import { loadGlbAsset } from "../../AssetLoader";
 import { DEFAULT_CHARACTER_ID, getCharacterById } from "../../characters";
+import { gameNow } from "../../game-clock";
 import { gameRandom } from "../../game-random";
 import { HPBar } from "../../Targets";
 import {
@@ -44,6 +45,7 @@ import {
 } from "../runtime/target-anim-lod";
 import type { KeptPlay } from "../runtime/kept-play";
 import { useActorFrame, useRangeFrame } from "../runtime/range-frame";
+import { FlinchBones, TargetFlinch } from "../runtime/target-flinch";
 import { BotMotion } from "../runtime/target-motion";
 import type { GameplayRuntimeHandle } from "../runtime/types";
 import {
@@ -299,13 +301,18 @@ const BotActor = memo(function BotActor({
   const wasDisabledRef = useRef(target.disabled);
   const lastHpRef = useRef(target.hp);
 
+  const [flinch] = useState(() => new TargetFlinch());
   /** Our own motion, or null: the clips move the bot. */
   const ownMotion = useMemo(() => {
     const rifle = asset.debugClips?.get("rifleIdle");
     return motion === "new" && character && handAttach && rifle
-      ? new BotMotion(character, handAttach, rifle, grip, lodRef.current)
+      ? new BotMotion(character, handAttach, rifle, grip, lodRef.current, flinch)
       : null;
-  }, [asset.debugClips, character, grip, handAttach, motion]);
+  }, [asset.debugClips, character, flinch, grip, handAttach, motion]);
+  const flinchBones = useMemo(
+    () => (character && !ownMotion ? new FlinchBones(character, flinch) : null),
+    [character, flinch, ownMotion],
+  );
 
   // A hit that does not kill: the bot jukes after its reaction time.
   useEffect(() => {
@@ -480,12 +487,13 @@ const BotActor = memo(function BotActor({
     const handle = resolveTargetVisualHandle(target.id, root, character);
     if (handle) {
       handle.moved = movedRef.current;
+      handle.flinch = flinch;
       registry.set(target.id, handle);
     }
     return () => {
       if (registry.get(target.id)?.root === root) registry.delete(target.id);
     };
-  }, [character, target.id, visualRegistryRef]);
+  }, [character, flinch, target.id, visualRegistryRef]);
 
   // Dev (?behaviour): what this bot shows, and its sim from a known start.
   useEffect(() => registerProbeLod(target.id, lodRef.current), [target.id]);
@@ -549,7 +557,7 @@ const BotActor = memo(function BotActor({
       if (guns) placeBotGun(guns, gunIndex, null, gunAttach, false, 1, false);
       return false;
     }
-    if (!live) forceTargetAnimStep(lodRef.current);
+    if (!live || flinch.on) forceTargetAnimStep(lodRef.current);
     if (ownMotion) {
       if (dead) {
         fadeRef.current?.update(delta);
@@ -594,7 +602,7 @@ const BotActor = memo(function BotActor({
     const step = stepTargetAnimLod(lodRef.current, group, camera, delta, dead || reveal < 0.999);
     if (step > 0) {
       fadeRef.current?.update(step);
-      mixer.update(step);
+      flinchBones?.step(mixer, step, gameNow());
     }
     // A frozen skeleton keeps its last world pose (and bone texture); a bot
     // that moved must follow its root, so unfreeze it (the pose still steps

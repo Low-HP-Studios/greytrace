@@ -4,6 +4,8 @@ import { isRunOn, isTriggerClosed } from "../../challenges/run-store";
 import { SWING_LANDS_MS } from "../../audio/melee-sounds";
 import { feel } from "../../feel/feel";
 import { showHit } from "../../hud/hit-events";
+import { endFlinches } from "../../melee/flinch";
+import { FLINCH } from "../../melee/flinch-data";
 import { Melee, type MeleeSituation, type MeleeView } from "../../melee/melee";
 import { KnifeCount } from "../../melee/knife-state";
 import { MELEE } from "../../melee/melee-data";
@@ -15,6 +17,7 @@ import { FistAhead } from "./fist-ahead";
 import type { Gunfire } from "./gunfire";
 import { MeleeHit } from "./melee-hit";
 import { shotVisuals } from "./shot-visuals";
+import { flinchTarget } from "./target-flinch";
 
 /**
  * Joins the punches (melee/melee.ts) to the game: whom and what the fist meets there
@@ -100,6 +103,7 @@ export class Punches {
   reset(): void {
     this.melee.reset();
     this.count.reset();
+    endFlinches();
     this.stopSwing();
     this.lastMs = Number.NEGATIVE_INFINITY;
   }
@@ -199,6 +203,9 @@ export class Punches {
       this.swings = false;
       const damage = damageOf(view.kind, strike.zone);
       const result = this.gunfire.game.getStore().hit(strike.targetId, damage, nowMs);
+      // The slash back comes from the other side, as a left fist does.
+      const from = knife && view.blow === "back" ? "left" : view.hand;
+      if (!result?.killed) flinchTarget(this.gunfire.getHandle(strike.targetId), strike, _way, from, view.kind === "flying" ? FLINCH.flying : 1, nowMs);
       const head = strike.zone === "head";
       strike.drone = result?.kind === "drone";
       recordEvent("punch", {
