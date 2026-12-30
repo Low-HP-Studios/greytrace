@@ -7,7 +7,7 @@ import {
   getLoadoutFinish, PRIMARY_WEAPON_IDS, SIDEARM_WEAPON_IDS, type WeaponId, type WeaponLoadout,
 } from "../weapons/catalog";
 import { getFinishChoices, getGunLook } from "../weapons/collections";
-import { MELEE_LOOKS } from "../weapons/melee-looks";
+import { getMeleeLook, MELEE_LOOKS } from "../weapons/melee-looks";
 import type { FileList, Wanted } from "./file-store";
 import { EDITOR_RANGE, phoneFile } from "./phone-files";
 
@@ -64,6 +64,8 @@ export function planFiles(files: FileList, { loadout, characterId, suit, killSou
     addGun(gun, false);
     if (getGunLook(gun, getLoadoutFinish(loadout, gun))) addGun(gun, true);
   }
+  const knife = getMeleeLook(loadout.melee);
+  if (knife) add(knife.model, ...killSoundUrls(knife.killSound, false), ...killSoundUrls(knife.killSound, true));
   // The range: steps, hits, reloads, kills.
   add(...all.filter((url) => /^\/assets\/(phone\/)?audio\/(?!weapons\/|kills\/)/.test(url)));
   add(...killSoundUrls(killSound, false), ...killSoundUrls(killSound, true));

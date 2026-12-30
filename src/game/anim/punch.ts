@@ -3,6 +3,7 @@ import type { MeleeView } from "../melee/melee";
 import type { MeleeRow } from "../melee/melee-data";
 import { createEased, easeTowards, setEased, smoothstep } from "./ease";
 import type { HumanBody } from "./human-body";
+import { KNIFE_LOOK, writeKnife } from "./knife";
 import type { ArmPose, FootPose, HumanPose } from "./human-pose";
 
 /**
@@ -17,7 +18,7 @@ import type { ArmPose, FootPose, HumanPose } from "./human-pose";
 const DEG = Math.PI / 180;
 const { clamp, lerp } = THREE.MathUtils;
 
-type PunchLook = {
+export type PunchLook = {
   /** Of the time to the landing: drawn back this long, and how much of the turn that is. */
   drawnBy: number;
   wind: number;
@@ -45,6 +46,7 @@ export const PUNCH_LOOK: Record<MeleeView["kind"], PunchLook> = {
     hips: 20 * DEG, chest: 42 * DEG, front: 25 * DEG, arch: 9 * DEG, shoulder: 18 * DEG,
   },
 };
+const lookOf = (view: MeleeView): PunchLook => (view.item === "fists" ? PUNCH_LOOK[view.kind] : KNIFE_LOOK[view.blow]);
 /** The left fist beside a gun does a smaller one. */
 const ARMED_FLYING = 0.72;
 /** No two are quite the same: the turn, the turn of the fist and the way home. */
@@ -82,7 +84,7 @@ export class PunchBeat {
       this.serial = -1;
       return;
     }
-    const look = PUNCH_LOOK[view.kind];
+    const look = lookOf(view);
     const whole = Math.max(row.wholeMs, row.landMs);
     const now = view.phase * whole + ahead;
     if (view.serial !== this.serial) {
@@ -169,6 +171,8 @@ export type PunchFrame = {
   low: number;
   inAir: boolean;
   empty: boolean;
+  /** The right one has a knife: they do not come up. */
+  knife: boolean;
   /** In a run flat out (0-1) and in a slide the arms have work of their own: the guard gives way. */
   dash: number;
   sliding: boolean;
@@ -214,7 +218,7 @@ export class PunchMotion {
     const changed = view.active !== this.active || (view.active && view.serial !== this.serial);
     const flies = view.active && view.kind === "flying";
     this.sincePunch = view.active && view.share === 1 ? 0 : this.sincePunch + dt;
-    const guards = frame.empty && this.sincePunch < GUARD_STAYS_SECONDS;
+    const guards = frame.empty && !frame.knife && this.sincePunch < GUARD_STAYS_SECONDS;
     easeTowards(this.guard, guards ? 1 : 0, guards ? GUARD_UP_SECONDS : GUARD_DOWN_SECONDS, dt);
     if (changed) {
       for (let i = 0; i < EVEN.length; i += 1) kept[i] = cue[EVEN[i]];
@@ -243,7 +247,7 @@ export class PunchMotion {
 
   private write(view: MeleeView, frame: Readonly<PunchFrame>, flies: boolean, dt: number): void {
     const { cue, beat } = this;
-    const look = PUNCH_LOOK[view.kind];
+    const look = lookOf(view);
     const left = view.hand === "left";
     const size = view.share * (flies && view.armed ? ARMED_FLYING : 1) * (1 + VARIES.turn * variation(view.serial, 0));
     const turn = beat.turn * size;
@@ -276,6 +280,7 @@ export class PunchMotion {
     const up = flies && view.share === 1 && frame.inAir && beat.home < 0.2;
     easeTowards(this.legs, up ? 1 : 0, up ? LEGS_IN_SECONDS : frame.inAir ? LEGS_OUT_SECONDS : LEGS_DOWN_SECONDS, dt);
     cue.legs = clamp(this.legs.value, 0, 1);
+    if (view.item !== "fists" && view.active) writeKnife(cue, view, beat);
   }
 }
 

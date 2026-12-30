@@ -22,6 +22,7 @@ export const look: MeleeLook = {
   model: "/assets/weapons/melee/gt_melee_rigger.glb",
   picture: "/assets/weapons/melee/rigger.webp",
   mark: "/assets/weapons/melee/rigger-mark.png",
+  killSound: "squash",
   sockets: {
     ring: { node: "socket_ring", at: [0, -0.012, -0.058] },
     edgeHeel: { node: "socket_edge_heel", at: [0, -0.0155, 0.059] },

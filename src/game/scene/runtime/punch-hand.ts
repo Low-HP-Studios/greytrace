@@ -6,6 +6,7 @@ import type { MeleeView } from "../../melee/melee";
 import type { MeleeRow } from "../../melee/melee-data";
 import { type ArmChain, palmQuaternion, resetArmStretch, solveArmIK } from "./arm-ik";
 import { HandTurn } from "./hand-turn";
+import { bringShoulder } from "./shoulder-reach";
 import type { StanceSkeleton } from "./weapon-stance";
 
 /**
@@ -21,8 +22,6 @@ const { lerp } = THREE.MathUtils;
 const WRIST_TO_FRONT = 0.1;
 /** So much of the turn from the forearm to the way of the blow is the wrist's. */
 const KNUCKLES_AHEAD = 0.5;
-/** Straighter than this the elbow would lock. */
-const STRAIGHT = 0.965;
 /**
  * What the arm still lacks the shoulder goes ahead, most of all before his own eyes, where his head
  * cannot go along (metres). It is under and beside the picture there.
@@ -32,9 +31,6 @@ const MOST_SHOULDER = { punch: { own: 0.5, seen: 0.1 }, flying: { own: 0.66, see
 const OWN_SHOULDER_DOWN = { punch: 0.06, flying: 0.13 };
 /** The big one as he sees it himself: from the upper right into the picture, its elbow under it. */
 const OWN_FLYING = { back: [0.1, 0.13, 0.06] as Way, bulge: [0.05, 0.04, 0] as Way, elbow: [0.55, -0.7] as const };
-/** The further ahead the shoulder comes the lower and the more to the side, or he would look along his sleeve. */
-const OWN_SHOULDER_ASIDE = { down: 1.35, out: 0.5 };
-const SLEEVE_BY = 0.3;
 /** At the air he sees his arm go out as far as it is long, not to the end of the reach (metres from the eye). */
 const OWN_AIR = { punch: 0.72, flying: 0.86 };
 
@@ -147,8 +143,6 @@ const _pole = new THREE.Vector3();
 const _palm = new THREE.Vector3();
 const _fore = new THREE.Vector3();
 const _fist = new THREE.Quaternion();
-const _parent = new THREE.Quaternion();
-const _shift = new THREE.Vector3();
 const _before = [0, 1, 2, 3].map(() => new THREE.Quaternion());
 const _now = new THREE.Quaternion();
 
@@ -197,7 +191,8 @@ export class PunchHand {
     for (let i = 0; i < 2; i += 1) {
       const arm = arms[i];
       const chain = i === 0 ? skeleton.left : skeleton.right;
-      const strikes = view.active && (view.hand === "left") === (i === 0);
+      // A knife has its own hand (knife-hand.ts).
+      const strikes = view.active && view.item === "fists" && (view.hand === "left") === (i === 0);
       const { serial } = arm;
       if (arm.serial !== (strikes ? view.serial : -1)) {
         // What is left of its punch goes home from where the arm is.
@@ -315,7 +310,10 @@ export class PunchHand {
     const solved = smoothstep(4 * (since < 0 ? drawn * 0.5 + out : 1 - home)) * smoothstep(4 * share);
     if (solved < 1) bonesOf(chain, (bone, n) => _before[n].copy(bone.quaternion));
 
-    this.bringShoulder(chain, i, _at, lerp(MOST_SHOULDER[view.kind].seen, MOST_SHOULDER[view.kind].own, own) * scale, OWN_SHOULDER_DOWN[view.kind] * own * arm.out, own);
+    this.rests[i].copy(chain.upper.position);
+    this.moved[i] = chain;
+    const ahead = bringShoulder(chain, _right, i === 0 ? 1 : -1, _at, lerp(MOST_SHOULDER[view.kind].seen, MOST_SHOULDER[view.kind].own, own) * scale, OWN_SHOULDER_DOWN[view.kind] * own * arm.out, own);
+    if (ahead !== null) this.sleeve = ahead;
 
     // Its own count of the wrist's turns: the hold on the gun keeps the one it had.
     const { twist } = chain;
@@ -341,33 +339,6 @@ export class PunchHand {
       chain.upper.parent?.updateMatrixWorld(true);
     }
     this.moved[i] ??= chain;
-  }
-
-  /** The shoulder goes ahead by what the arm is too short (metres, at most `most`), and `down`. */
-  private bringShoulder(chain: ArmChain, i: number, to: THREE.Vector3, most: number, down: number, own: number): void {
-    const { upper } = chain;
-    this.rests[i].copy(upper.position);
-    this.moved[i] = chain;
-    _shoulder.setFromMatrixPosition(upper.matrixWorld);
-    const reach = (chain.foreOffset + chain.handOffset) * _size.x * STRAIGHT;
-    _shoulder.y -= down;
-    _shift.subVectors(to, _shoulder);
-    const lacks = Math.max(0, _shift.length() - reach);
-    if (lacks + down <= 0 || !upper.parent) return;
-    // One arm behind the fist, on a way that is steeper the further it is.
-    const aside = lacks * own;
-    if (lacks > 0) {
-      this.sleeve = smoothstep(aside / SLEEVE_BY);
-      _shift.y += aside * OWN_SHOULDER_ASIDE.down;
-      _shift.addScaledVector(_right, aside * OWN_SHOULDER_ASIDE.out * (i === 0 ? 1 : -1));
-      _shift.multiplyScalar(-reach / _shift.length()).add(to).sub(_shoulder);
-      _shift.clampLength(0, most);
-    } else _shift.set(0, 0, 0);
-    _shift.y -= down;
-    upper.parent.matrixWorld.decompose(_shoulder, _parent, _size);
-    _shift.multiplyScalar(1 / _size.x).applyQuaternion(_parent.invert());
-    upper.position.add(_shift);
-    upper.updateMatrixWorld(true);
   }
 }
 

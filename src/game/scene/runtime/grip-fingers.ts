@@ -38,6 +38,8 @@ type Finger = {
 };
 
 export type GripHand = "Right" | "Left";
+/** In the order of the made holds (`GRIP_FINGERS`). */
+export type KnifeFingers = { readonly fingers: readonly THREE.Quaternion[]; readonly share: number };
 
 export class GripFingers {
   private readonly hands: Record<GripHand, Finger[]>;
@@ -126,8 +128,11 @@ export class GripFingers {
     recordJitterFrame(gun, right, left, Right.map(({ bone }) => bone), Left.map(({ bone }) => bone), dt);
   }
 
-  /** Empty hands, laid on by `weight`: at ease, lightly closed by `closed` in a run, the left one flat on a block by `open`. */
-  loose(open: number, closed: number, weight: number, dt: number): void {
+  /**
+   * Empty hands, laid on by `weight`: at ease, lightly closed by `closed` in a run, the left one flat on a block by `open`.
+   * `knife`: what the right one has round a knife, and how much of that (`share`); its motion has eased it already.
+   */
+  loose(open: number, closed: number, weight: number, dt: number, knife: KnifeFingers | null = null): void {
     if (this.hands.Right.length !== GRIP_JOINTS || this.hands.Left.length !== GRIP_JOINTS) return;
     const hold = this.fresh ? 1 : 1 - Math.exp(-dt / HOLD_SECONDS);
     this.fresh = false;
@@ -142,7 +147,13 @@ export class GripFingers {
       Left[i].pose.slerp(_finger.copy(left[i]).slerp(leftRun[i], closed).slerp(flat[i], open), hold);
       Right[i].pose.slerp(_finger.copy(right[i]).slerp(rightRun[i], closed), hold);
       lay(Left[i], weight);
-      lay(Right[i], weight);
+      if (knife && knife.share > 0) {
+        _finger.copy(Right[i].pose);
+        Right[i].pose.slerp(knife.fingers[i], knife.share);
+        lay(Right[i], weight + (1 - weight) * knife.share);
+        // The hand under it opens and closes by itself, and is what is left when the knife goes.
+        if (knife.share < 1) Right[i].pose.copy(_finger);
+      } else lay(Right[i], weight);
     }
     this.close();
   }

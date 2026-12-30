@@ -1,0 +1,422 @@
+import * as THREE from "three";
+import { createEased, easeTowards, setEased, smoothstep } from "../../anim/ease";
+import type { KnifeCount, KnifeView } from "../../melee/knife-state";
+import type { MeleeView } from "../../melee/melee";
+import type { MeleeRow } from "../../melee/melee-data";
+import { GRIP_JOINTS, type HandGrip } from "../../weapons/grips";
+import { type MeleeHold, type MeleeLook, type MeleeRest, readLights } from "../../weapons/melee-looks";
+import { type ArmChain, resetArmStretch, solveArmIK } from "./arm-ik";
+import { createKnifePose, type KnifeFrame, type KnifePose, spinKnife, turnTo } from "./knife-pose";
+import { KnifeShow } from "./knife-show";
+import { KnifeStrikes, type KnifeTrail } from "./knife-strikes";
+import { handOnKnife, type MeleeModel } from "./melee-model";
+import type { RibRoom } from "./rib-room";
+import { bringShoulder } from "./shoulder-reach";
+import { applyStanceArmIK, beginStanceFrame, createGunHandTargets, getChestFrame, type StanceSkeleton } from "./weapon-stance";
+
+/**
+ * Puts the knife into the right hand. It works out how the knife is carried in this frame (at its place in the picture,
+ * and from outside beside the ribs, alive with the steps), lets the strikes (knife-strikes.ts) or the show (knife-show.ts)
+ * go on from there, softens whatever was cut short, and puts arm, fingers and knife where that leads. The left arm stays
+ * the free arm of the body motion.
+ *
+ * In a frame: `undo` first of all, `pose` and `solve` after the free arms are placed and before `Parkour.keepHands`, `draw`
+ * when every bone is where it stays. The knife is drawn in the hand as that turned out, so the two never come apart.
+ */
+const { clamp, lerp } = THREE.MathUtils;
+
+/** A knife that is chosen, and everything of it that is on the graphics card (scene/use-melee-knife.ts). */
+export type LoadedKnife = {
+  look: MeleeLook;
+  model: MeleeModel;
+  trail: KnifeTrail;
+};
+
+/** Whose hand it is, in this frame. */
+export type KnifeBody = {
+  /** The holds of this body and its places before his own eyes. */
+  holds: Record<MeleeHold, HandGrip>;
+  rest: Record<MeleeHold, MeleeRest>;
+  /** What is going on: the knife's state, the strike under way, and what its bars count. */
+  doing: KnifeView;
+  strike: MeleeView;
+  row: Readonly<MeleeRow>;
+  count: KnifeCount;
+  /** Of the game; and seconds since the last frame, 0 in a still one. */
+  nowMs: number;
+  dt: number;
+  /** His own eye, and the turn of his aim before the picture nods. */
+  readonly eye: THREE.Vector3;
+  readonly turn: THREE.Quaternion;
+  firstPerson: boolean;
+  /** 0-1: seen by himself. */
+  own: number;
+  /** What the steps do to a held thing: right, up, ahead (metres). */
+  readonly step: THREE.Vector3;
+  /** V goes over softly in `own`, and not in one frame. */
+  softView: boolean;
+  sprints: boolean;
+  /** Over the ground, 0 in the air; and up, 0 on the ground (m/s). */
+  speed: number;
+  verticalSpeed: number;
+  /** 0-1: he is right at a wall, where a gun would stand up. */
+  atWall: number;
+  scale: number;
+};
+
+/** Reused: whoever asks for the hand fills it in every frame. */
+export const createKnifeBody = (): KnifeBody => ({
+  // Never read before they are filled in.
+  ...({} as Pick<KnifeBody, "holds" | "rest" | "doing" | "strike" | "row" | "count">),
+  nowMs: 0, dt: 0, eye: new THREE.Vector3(), turn: new THREE.Quaternion(), firstPerson: true, own: 1, softView: true, step: new THREE.Vector3(),
+  sprints: false, speed: 0, verticalSpeed: 0, atWall: 0, scale: 1,
+});
+
+/** How long what was cut short is still mixed in (seconds). */
+const SOFT = { striking: 0.06, going: 0.05, held: 0.12, coming: 0.1, looking: 0.16, away: 0.1 } satisfies Record<KnifeView["doing"], number>;
+/** On Classic V changes the view in one frame. */
+const VIEW_SECONDS = 0.24;
+
+/** Before his own eyes: so much of the steps, and where a sprint takes it (metres, radians). */
+const OWN_STEP = 1.8;
+const OWN_STEP_ROLL = 5;
+const OWN_SPRINT = { right: 0.015, up: -0.03, back: 0.035, tip: 0.32, roll: -0.12 };
+/** It hangs back in a jump and a fall (metres for each m/s, at most). */
+/** Half the time it takes into a sprint and to a pace, and where an arm swings as in a run (seconds, m/s). */
+const PACE = { seconds: 0.09, jog: 5.6 };
+const AIR = { share: 0.006, most: 0.035, seconds: 0.05 };
+/** The shoulder as far as in a punch (`MOST_SHOULDER` in punch-hand.ts), and down (metres). */
+const SHOULDER = { own: 0.5, seen: 0.1, down: 0.06 };
+
+/** As others see it, from the chest: left, up, ahead (metres). The wrist, and the ways the blade and its spine look. */
+const SEEN = {
+  wrist: [-0.2, -0.27, 0.2],
+  blade: [0.22, 0.8, 0.56],
+  spine: [-0.5, 0.35, -0.8],
+  /** At a wall it is nearer and straight up. */
+  atWall: { wrist: [-0.24, -0.24, 0.1], blade: [0.1, 0.98, 0.12] },
+  /** In a run the arm swings as an empty one: this much of it, and how far the blade rocks with it (radians for each metre). */
+  swing: 0.75,
+  rock: 1.1,
+} as const;
+
+const toFixed = (out: THREE.Vector3, from: readonly [number, number, number]) => out.fromArray(from);
+
+type Shown = {
+  /** The wrist and the hand, and the knife in the hand. */
+  readonly wrist: THREE.Vector3;
+  readonly quat: THREE.Quaternion;
+  readonly inHand: THREE.Vector3;
+  readonly inHandTurn: THREE.Quaternion;
+  readonly fingers: THREE.Quaternion[];
+  readonly elbow: THREE.Vector3;
+  hand: number;
+  shoulder: number;
+  real: number;
+  ring: number;
+  elbowShare: number;
+};
+const createShown = (): Shown => ({
+  wrist: new THREE.Vector3(), quat: new THREE.Quaternion(), inHand: new THREE.Vector3(), inHandTurn: new THREE.Quaternion(),
+  fingers: Array.from({ length: GRIP_JOINTS }, () => new THREE.Quaternion()), elbow: new THREE.Vector3(),
+  hand: 0, shoulder: 0, real: 0, ring: 0, elbowShare: 0,
+});
+const EVEN = ["hand", "shoulder", "real", "ring", "elbowShare"] as const;
+
+const RIGHT = new THREE.Vector3(1, 0, 0);
+const BACK = new THREE.Vector3(0, 0, 1);
+const _back = new THREE.Quaternion();
+const _chest = new THREE.Vector3();
+const _chestTurn = new THREE.Quaternion();
+const _v = new THREE.Vector3();
+const _w = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _r = new THREE.Quaternion();
+const _size = new THREE.Vector3();
+const _seenAt = new THREE.Vector3();
+const _seenTurn = new THREE.Quaternion();
+const _knifeAt = new THREE.Vector3();
+const _knifeTurn = new THREE.Quaternion();
+const _right = new THREE.Vector3();
+const _pole = new THREE.Vector3();
+const _bend = new THREE.Vector3();
+
+export class KnifeHand {
+  /** 0-1: the right hand and the knife are drawn where they really are. */
+  away = 0;
+  /** 0-1: his shoulder came so far ahead that the sleeve goes out of the picture. */
+  sleeve = 0;
+  readonly fingers: { readonly fingers: readonly THREE.Quaternion[]; share: number };
+  /** What the last `pose` came to, for tests. */
+  readonly out: KnifePose = createKnifePose();
+  readonly strikes = new KnifeStrikes();
+  readonly show = new KnifeShow();
+
+  private readonly frame: KnifeFrame;
+  private readonly shown: Shown = createShown();
+  /** What was shown when the motion changed, and how much of the way from there is done. */
+  private readonly was: Shown = createShown();
+  private t = 1;
+  private seconds = 0.1;
+  private serial = -1;
+  private firstPerson = true;
+  /** The knife as it was drawn last, in the frame of his aim, and when its motion changed. */
+  private readonly drawnAt = new THREE.Vector3();
+  private readonly drawnTurn = new THREE.Quaternion();
+  private readonly fromAt = new THREE.Vector3();
+  private readonly fromTurn = new THREE.Quaternion();
+  private loose = false;
+  private readonly air = createEased();
+  private readonly sprint = createEased();
+  private readonly pace = createEased();
+  private readonly targets = createGunHandTargets();
+  private rightOnly: StanceSkeleton | null = null;
+  private skeleton: StanceSkeleton | null = null;
+  /** The twist of this arm is counted apart: `Parkour` starts its own from the clip in every frame. */
+  private readonly twist: ArmChain["twist"] = { last: Number.NaN, strained: 0, roll: 0, rate: new Float32Array(1) };
+  private readonly upperRest = new THREE.Vector3();
+  private moved: ArmChain | null = null;
+
+  constructor() {
+    this.fingers = { fingers: this.shown.fingers, share: 0 };
+    this.frame = {
+      look: null as unknown as MeleeLook, rest: null as unknown as KnifeFrame["rest"], nowMs: 0, dt: 0, own: 1, aim: new THREE.Vector3(), meets: "none",
+      shoulder: new THREE.Vector3(), arm: 0.5,
+    };
+  }
+
+  /** Before anything of a new frame reads the arm: as long again as it is. */
+  undo(): void {
+    if (!this.moved) return;
+    this.moved.upper.position.copy(this.upperRest);
+    resetArmStretch(this.moved);
+    this.moved = null;
+  }
+
+  /** Another body, or back to the menu. */
+  reset(): void {
+    this.undo();
+    this.strikes.reset();
+    this.show.reset();
+    this.shown.hand = this.fingers.share = this.away = this.sleeve = 0;
+    this.t = 1;
+    this.serial = -1;
+    this.twist.last = Number.NaN;
+    for (const one of [this.air, this.sprint, this.pace]) setEased(one, 0);
+  }
+
+  /** `pose`, and the arm goes after it. */
+  take(knife: LoadedKnife, body: Readonly<KnifeBody>, skeleton: StanceSkeleton, ribs: RibRoom | null): void {
+    this.pose(knife, body, skeleton);
+    if (body.firstPerson) ribs?.reset();
+    this.solve(body, body.firstPerson ? null : ribs);
+  }
+
+  /** Works out this frame. `skeleton`: its arms and chest as the body motion or the clip has them. */
+  pose({ look }: LoadedKnife, body: Readonly<KnifeBody>, skeleton: StanceSkeleton): void {
+    const { frame, out, was } = this;
+    const { holds, rest, doing: view, strike, row, count, nowMs, dt } = body;
+    const { right } = skeleton;
+    if (!rest || !right) return;
+    if (this.skeleton !== skeleton) {
+      this.skeleton = skeleton;
+      this.rightOnly = { ...skeleton, left: null };
+    }
+    _back.copy(body.turn).invert();
+    frame.look = look;
+    frame.rest = rest;
+    frame.nowMs = nowMs;
+    frame.dt = dt;
+    frame.own = body.own;
+    frame.aim.subVectors(strike.aim, body.eye).applyQuaternion(_back);
+    frame.meets = strike.meets;
+    right.hand.updateWorldMatrix(true, false);
+    right.hand.matrixWorld.decompose(_w, _q, _size);
+    frame.shoulder.setFromMatrixPosition(right.upper.matrixWorld).sub(body.eye).applyQuaternion(_back);
+    frame.arm = (right.foreOffset + right.handOffset) * _size.x;
+    easeTowards(this.air, clamp(-body.verticalSpeed * AIR.share, -AIR.most, AIR.most), AIR.seconds, dt);
+    easeTowards(this.sprint, body.sprints ? 1 : 0, PACE.seconds, dt);
+    easeTowards(this.pace, clamp(body.speed / PACE.jog, 0, 1), PACE.seconds, dt);
+
+    Object.assign(out, RESTING);
+    out.elbow.set(0.35, -0.9, 0);
+    out.sounds.length = 0;
+    readLights(look.light, count.hits(nowMs), count.sinceKill(nowMs), out.lights);
+    this.carry(holds.fist, body, skeleton, right, out);
+    if (view.doing === "striking") this.strikes.pose(strike, row, frame, out);
+    else if (view.doing === "away") {
+      out.shown = false;
+      out.hand = 0;
+    } else this.show.pose(view, frame, out);
+
+    if (view.serial !== this.serial || body.firstPerson !== this.firstPerson) {
+      const turned = view.serial === this.serial;
+      if (!turned || !body.softView) {
+        keep(this.shown, was);
+        this.fromAt.copy(this.drawnAt);
+        this.fromTurn.copy(this.drawnTurn);
+        this.t = this.serial < 0 || view.from === "away" ? 1 : 0;
+        this.seconds = turned ? VIEW_SECONDS : SOFT[view.doing];
+      }
+      this.serial = view.serial;
+      this.firstPerson = body.firstPerson;
+    }
+    this.t = Math.min(1, this.t + dt / this.seconds);
+    this.mix(look, holds, out);
+    this.loose = view.doing === "going";
+    this.fingers.share = this.shown.hand;
+    // (Drawn into the picture only by his own eyes.)
+    this.away = this.shown.real * body.own;
+  }
+
+  /** The hand on the knife, the knife in the hand, and what is left of the motion before. */
+  private mix(look: MeleeLook, holds: Record<MeleeHold, HandGrip>, out: KnifePose): void {
+    const { shown, was } = this;
+    const from = holds[out.hold];
+    const to = holds[out.toHold];
+    const goes = out.hold === out.toHold ? 0 : clamp(out.toShare, 0, 1);
+    handOnKnife(from, out.at, out.turn, shown.wrist, shown.quat);
+    if (goes > 0) {
+      handOnKnife(to, out.at, out.turn, _v, _q);
+      shown.wrist.lerp(_v, goes);
+      shown.quat.slerp(_q, goes);
+    }
+    for (let i = 0; i < GRIP_JOINTS; i += 1) shown.fingers[i].copy(from.fingers[i]).slerp(to.fingers[i], goes);
+    spinKnife(look, out.at, out.turn, out.spin, _knifeAt, _knifeTurn);
+    _q.copy(shown.quat).invert();
+    shown.inHand.subVectors(_knifeAt, shown.wrist).applyQuaternion(_q);
+    shown.inHandTurn.copy(_q).multiply(_knifeTurn);
+    shown.elbow.copy(out.elbow);
+    for (const key of EVEN) shown[key] = out[key];
+    if (this.t >= 1) return;
+    const left = 1 - smoothstep(this.t);
+    // Both ends at 0 is a hand that never had it.
+    if (was.hand > 0 && shown.hand > 0) {
+      shown.wrist.lerp(was.wrist, left);
+      shown.quat.slerp(was.quat, left);
+      shown.inHand.lerp(was.inHand, left);
+      shown.inHandTurn.slerp(was.inHandTurn, left);
+      for (let i = 0; i < GRIP_JOINTS; i += 1) shown.fingers[i].slerp(was.fingers[i], left);
+      shown.elbow.lerp(was.elbow, left);
+    }
+    for (const key of EVEN) if (key !== "hand" || shown.hand > 0) shown[key] = lerp(shown[key], was[key], left);
+    _knifeAt.lerp(this.fromAt, left);
+    _knifeTurn.slerp(this.fromTurn, left);
+  }
+
+  /** How it is carried in this very frame, in the frame of his aim. */
+  private carry(hold: HandGrip, body: Readonly<KnifeBody>, skeleton: StanceSkeleton, right: ArmChain, out: KnifePose): void {
+    const { own, step, scale } = body;
+    const { rest } = this.frame;
+    const sprint = this.sprint.value;
+    const low = this.air.value;
+    out.at.fromArray(rest.fist.at);
+    turnTo(rest.fist.blade, rest.fist.spine, out.turn);
+    out.at.x += step.x * OWN_STEP + OWN_SPRINT.right * sprint;
+    out.at.y += step.y * OWN_STEP + OWN_SPRINT.up * sprint + low;
+    out.at.z += -step.z * OWN_STEP + OWN_SPRINT.back * sprint;
+    // The tip comes back in a sprint, and the fist rolls with the steps.
+    out.turn.premultiply(_q.setFromAxisAngle(RIGHT, OWN_SPRINT.tip * sprint + step.y * OWN_STEP_ROLL * 1.5 - low * 2));
+    out.turn.premultiply(_q.setFromAxisAngle(BACK, OWN_SPRINT.roll * sprint - step.x * OWN_STEP_ROLL * 2));
+    if (own >= 1) return;
+
+    if (!getChestFrame(skeleton, _chest, _chestTurn)) return;
+    const { atWall } = body;
+    toFixed(_v, SEEN.wrist).lerp(toFixed(_w, SEEN.atWall.wrist), atWall).multiplyScalar(scale);
+    // Where an empty hand would be now, from the chest.
+    _w.setFromMatrixPosition(right.hand.matrixWorld).sub(_chest).applyQuaternion(_q.copy(_chestTurn).invert());
+    const swing = SEEN.swing * smoothstep(this.pace.value * 0.5 + 0.5 * sprint) * (1 - atWall);
+    const rocks = clamp(_w.z / scale, -0.3, 0.4) * SEEN.rock * swing;
+    _v.lerp(_w, swing);
+    turnTo(
+      mixed(SEEN.blade, SEEN.atWall.blade, atWall, _bladeWay), SEEN.spine, _seenTurn,
+    );
+    _seenTurn.premultiply(_q.setFromAxisAngle(RIGHT, rocks));
+    // From the wrist to the middle of the grip.
+    _seenAt.copy(hold.wrist).applyQuaternion(_seenTurn).negate().add(_v);
+    _seenAt.y += low;
+    _seenAt.applyQuaternion(_chestTurn).add(_chest).sub(body.eye).applyQuaternion(_back);
+    _seenTurn.premultiply(_chestTurn).premultiply(_back);
+    out.at.lerpVectors(_seenAt, out.at, own);
+    out.turn.slerpQuaternions(_seenTurn, _r.copy(out.turn), own);
+  }
+
+  /** The arm after it, over whatever it does now. `ribs`: from outside it stays clear of them. */
+  private solve(body: Readonly<KnifeBody>, ribs: RibRoom | null): void {
+    const { shown, targets, rightOnly } = this;
+    const chain = this.skeleton?.right;
+    this.sleeve = 0;
+    if (!chain || !rightOnly || shown.hand <= 0) {
+      this.twist.last = Number.NaN;
+      return;
+    }
+    targets.rightWrist.copy(shown.wrist).applyQuaternion(body.turn).add(body.eye);
+    targets.rightQuat.copy(body.turn).multiply(shown.quat);
+    _right.copy(RIGHT).applyQuaternion(body.turn).setY(0).normalize();
+    this.upperRest.copy(chain.upper.position);
+    this.moved = chain;
+    if (shown.shoulder > 0) {
+      const most = lerp(SHOULDER.seen, SHOULDER.own, body.own) * shown.shoulder * body.scale;
+      this.sleeve = bringShoulder(chain, _right, -1, targets.rightWrist, most, SHOULDER.down * body.own * shown.shoulder, body.own) ?? 0;
+    }
+    const { twist } = chain;
+    chain.twist = this.twist;
+    beginStanceFrame(body.dt);
+    applyStanceArmIK(rightOnly, "pistol", targets, shown.hand, 0, 0, undefined, ribs);
+    if (shown.elbowShare > 0) {
+      // From where the elbow is to where the motion wants it.
+      _v.setFromMatrixPosition(chain.upper.matrixWorld);
+      _bend.setFromMatrixPosition(chain.fore.matrixWorld).sub(_v);
+      _w.setFromMatrixPosition(chain.hand.matrixWorld).sub(_v).normalize();
+      _bend.addScaledVector(_w, -_bend.dot(_w)).normalize();
+      _pole.copy(shown.elbow).normalize().applyQuaternion(body.turn);
+      _pole.lerpVectors(_bend, _pole, shown.elbowShare);
+      solveArmIK(chain, targets.rightWrist, targets.rightQuat, _pole, shown.hand);
+    }
+    chain.twist = twist;
+  }
+
+  /** Last of all: the knife is in the hand as that turned out, or on its own way. `visible`: he is drawn at all. */
+  draw({ model, trail }: LoadedKnife, body: Readonly<KnifeBody>, visible: boolean): void {
+    const { shown, out } = this;
+    const { root } = model;
+    const chain = this.skeleton?.right;
+    root.visible = visible && out.shown && chain !== undefined;
+    if (root.visible && chain) {
+      if (this.loose) {
+        root.position.copy(_knifeAt).applyQuaternion(body.turn).add(body.eye);
+        root.quaternion.copy(body.turn).multiply(_knifeTurn);
+      } else {
+        chain.hand.updateWorldMatrix(true, false);
+        chain.hand.matrixWorld.decompose(_v, _q, _size);
+        root.position.copy(shown.inHand).applyQuaternion(_q).add(_v);
+        root.quaternion.copy(_q).multiply(shown.inHandTurn);
+      }
+      root.updateMatrixWorld(true);
+      _back.copy(body.turn).invert();
+      this.drawnAt.subVectors(root.position, body.eye).applyQuaternion(_back);
+      this.drawnTurn.copy(_back).multiply(root.quaternion);
+      model.ring.rotation.y = shown.ring;
+      model.light(out.lights);
+    }
+    if (body.strike) trail.step(body.strike, model, root.visible, body.nowMs);
+  }
+}
+
+const _bladeWay: [number, number, number] = [0, 0, 0];
+function mixed(a: readonly [number, number, number], b: readonly [number, number, number], t: number, out: [number, number, number]) {
+  for (let i = 0; i < 3; i += 1) out[i] = lerp(a[i], b[i], t);
+  return out;
+}
+
+const RESTING = { hold: "fist", toHold: "fist", toShare: 0, spin: 0, ring: 0, hand: 1, shown: true, shoulder: 0, real: 0, elbowShare: 0 } as const;
+
+function keep(from: Shown, to: Shown): void {
+  to.wrist.copy(from.wrist);
+  to.quat.copy(from.quat);
+  to.inHand.copy(from.inHand);
+  to.inHandTurn.copy(from.inHandTurn);
+  to.elbow.copy(from.elbow);
+  for (let i = 0; i < GRIP_JOINTS; i += 1) to.fingers[i].copy(from.fingers[i]);
+  for (const key of EVEN) to[key] = from[key];
+}

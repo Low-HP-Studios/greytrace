@@ -5,8 +5,10 @@ import { SWING_LANDS_MS } from "../../audio/melee-sounds";
 import { feel } from "../../feel/feel";
 import { showHit } from "../../hud/hit-events";
 import { Melee, type MeleeSituation, type MeleeView } from "../../melee/melee";
+import { KnifeCount } from "../../melee/knife-state";
 import { MELEE } from "../../melee/melee-data";
 import type { TargetHitZone } from "../../target-logic";
+import { getMeleeLook } from "../../weapons/melee-looks";
 import { notifyBulletHit } from "./ballistics";
 import { recordEvent } from "./behaviour-probe";
 import { FistAhead } from "./fist-ahead";
@@ -19,6 +21,9 @@ import { shotVisuals } from "./shot-visuals";
  * (melee-hit.ts), and what comes of it in that very frame: damage, hit marker, sounds,
  * dust, plates. A punch is no shot: neither the shot ledger nor the career nor a
  * challenge hears of it, and while a challenge runs a fist meets nobody.
+ *
+ * A knife in the empty hand hits by the same rules. Only what is heard and seen of it is its own, and `count` has what
+ * its bars show.
  *
  * `view` is for whoever draws the hand. Read it, never write it.
  */
@@ -51,6 +56,7 @@ const _way = new THREE.Vector3();
 export class Punches {
   readonly melee = new Melee();
   readonly view: MeleeView = this.melee.view;
+  readonly count = new KnifeCount();
   private readonly hit: MeleeHit;
   private readonly ahead = new FistAhead();
   private readonly now: PunchLook = { eye: new THREE.Vector3(), from: new THREE.Vector3(), way: new THREE.Vector3(), firstPerson: true };
@@ -93,6 +99,7 @@ export class Punches {
   /** Back to the menu. */
   reset(): void {
     this.melee.reset();
+    this.count.reset();
     this.stopSwing();
     this.lastMs = Number.NEGATIVE_INFINITY;
   }
@@ -110,7 +117,9 @@ export class Punches {
     melee.step(situation, nowMs, this.lookAt);
     if (melee.started) {
       this.swings = true;
-      this.audio.playSwing((nowMs - melee.startedAt - (melee.row.landMs - SWING_LANDS_MS)) / 1000);
+      const { item, blow } = melee.view;
+      const knife = item === "fists" ? null : blow === "slash" || blow === "back" ? "slash" : "stab";
+      this.audio.playSwing((nowMs - melee.startedAt - (melee.row.landMs - SWING_LANDS_MS)) / 1000, knife);
     }
     if (this.swings && !melee.punching) this.stopSwing();
     if (melee.landed) this.land();
@@ -172,11 +181,17 @@ export class Punches {
   private land(): void {
     const { melee, hit, nowMs } = this;
     const { strike, view } = melee;
+    const knife = view.item === "fists" ? null : view.item;
     if (strike.kind === "wall") {
       this.swings = false;
       recordEvent("punch", { kind: view.kind, on: "wall", point: strike.point.toArray() });
-      this.audio.playPunch("wall");
-      shotVisuals.punchWorld(hit.wall, _way, nowMs);
+      if (knife) {
+        this.audio.playKnife("wall");
+        shotVisuals.knifeWorld(hit.wall, _way, nowMs);
+      } else {
+        this.audio.playPunch("wall");
+        shotVisuals.punchWorld(hit.wall, _way, nowMs);
+      }
       feel.punch();
       notifyBulletHit(hit.wall);
     } else if (strike.kind === "target") {
@@ -192,12 +207,15 @@ export class Punches {
       shotLedger.hurtByHand(strike.targetId);
       shotVisuals.punchTarget(hit.target, strike.drone, nowMs);
       // A drone is hard.
-      this.audio.playPunch(strike.drone ? "wall" : head ? "head" : "body");
+      if (knife) {
+        this.audio.playKnife(strike.drone ? "wall" : view.blow === "slash" || view.blow === "back" ? "cut" : "pierce");
+        if (result) this.count.struck(result.killed, nowMs);
+      } else this.audio.playPunch(strike.drone ? "wall" : head ? "head" : "body");
       showHit(result?.killed ? "kill" : head ? "head" : "body", damage, strike.targetId);
       feel.punch();
       if (result?.killed) {
-        // The kill sound of a gun's skin belongs to that gun.
-        this.audio.playKill(head);
+        // The kill sound of a gun's skin belongs to that gun, and a knife has its own.
+        this.audio.playKill(head, getMeleeLook(knife)?.killSound ?? null);
         feel.kill(head);
       }
     }

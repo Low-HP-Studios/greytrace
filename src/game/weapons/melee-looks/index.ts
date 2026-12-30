@@ -1,3 +1,4 @@
+import type { SkinKillSoundId } from "../../audio/kill-sounds";
 import type { FinishId } from "../finishes/catalog";
 import { look as rigger } from "./rigger";
 
@@ -33,6 +34,8 @@ export type MeleeLook = {
   /** Still pictures: the whole knife for a tile, and the outline for the HUD. */
   picture: string;
   mark: string;
+  /** What its kills sound like, for whoever wants skins to have a sound of their own. */
+  killSound: SkinKillSoundId;
   /** Empties of the model. `ring` hangs on the shackle and goes with it. */
   sockets: Record<"ring" | "edgeHeel" | "edgeEnd" | "tip", { node: string; at: Place }>;
   /**
