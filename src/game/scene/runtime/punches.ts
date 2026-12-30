@@ -129,15 +129,21 @@ export class Punches {
     this.swings = false;
   }
 
-  private find(share: number) {
+  /** Into `_eye` and `_way`: his own eye and the line of the punch at this moment. */
+  private aim(share: number): void {
     const { melee, now, last, hit } = this;
-    const { reach } = melee.row;
     _eye.lerpVectors(last.eye, now.eye, share);
     _way.lerpVectors(last.way, now.way, share).normalize();
     if (!now.firstPerson) {
       _from.lerpVectors(last.from, now.from, share);
-      hit.aimFromEye(_from, _way, _eye, reach, share);
+      hit.aimFromEye(_from, _way, _eye, melee.row.reach, share);
     }
+  }
+
+  private find(share: number) {
+    const { melee, hit } = this;
+    const { reach } = melee.row;
+    this.aim(share);
     // In a challenge every point is a shot's.
     return hit.find(_eye, _way, melee.view.hand === "left" ? -1 : 1, reach, share, !isRunOn());
   }
@@ -208,8 +214,9 @@ export class Punches {
       return;
     }
     // Nothing more to meet once it is on its way back; from outside its way is still not the camera's.
-    const found = this.find(1);
-    const met = melee.punching && !melee.view.landed ? found : null;
+    const goesOut = melee.punching && !melee.view.landed;
+    if (!goesOut) this.aim(1);
+    const met = goesOut ? this.find(1) : null;
     shown.meets = met ?? "none";
     if (met) shown.aim.copy(met === "target" ? this.hit.target.point : this.hit.wall.point);
     else shown.aim.copy(this.now.eye).addScaledVector(_way, row.reach);
