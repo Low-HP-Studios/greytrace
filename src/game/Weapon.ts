@@ -1026,10 +1026,6 @@ export class WeaponSystem {
     if (this.isReloading(nowMs) || this.isSwitching(nowMs) || !slotId) {
       return false;
     }
-    if (nowMs < this.handBackAtMs) {
-      this.reloadWaits = true;
-      return false;
-    }
     const slot = this.getSlotById(slotId);
     if (!slot.hasWeapon || !slot.weaponId) {
       return false;
@@ -1038,6 +1034,11 @@ export class WeaponSystem {
     const missing = Math.max(0, slot.maxMagAmmo - slot.magAmmo);
     const need = this.getNeed(slotId);
     if (need?.kind !== 'action' && (missing <= 0 || (!slot.infiniteReserveAmmo && slot.reserveAmmo <= 0))) {
+      return false;
+    }
+    // After the question whether there is anything to load, or R with a full magazine would keep the sight down for nothing.
+    if (nowMs < this.handBackAtMs) {
+      this.reloadWaits = true;
       return false;
     }
 

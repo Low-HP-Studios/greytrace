@@ -145,6 +145,14 @@ describe("the gun while the left hand punches", () => {
     about(other.since(), wholeMs, other.frameMs, "R");
   });
 
+  test("R with a full magazine is nothing that waits", () => {
+    const range = hold("arc", 60);
+    range.punch();
+    range.run(50);
+    assert.equal(range.weapon.beginReload(range.now), false);
+    assert.equal(range.weapon.isReloadWaiting(), false);
+  });
+
   test("another gun knows nothing of it", () => {
     const range = hold("arc", 60);
     click(range);

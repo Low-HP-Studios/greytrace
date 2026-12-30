@@ -6,6 +6,7 @@
 import { TARGET_RULES } from '../target-health';
 import { DEFAULT_FINISH_ID, type FinishId } from './finishes/catalog';
 import { damageAt, GUN_FAMILIES, GUN_RULES, type GunRules } from './gun-rules';
+import type { MeleeLookId } from './melee-looks';
 import type { WeaponSights } from './sight-choice';
 
 export type WeaponId =
@@ -205,6 +206,8 @@ export type WeaponLoadout = {
   finishes?: WeaponFinishes;
   /** Chosen sight per gun; a gun that is not listed wears its optic, if it has one. */
   sights?: WeaponSights;
+  /** What is in the right hand while no gun is. No entry: the bare fists. */
+  melee?: MeleeLookId;
 };
 
 export type WeaponFinishes = Partial<Record<WeaponId, FinishId>>;

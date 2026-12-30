@@ -102,6 +102,34 @@ const partOf = (range, id, part) => {
 const { punch, flying } = MELEE;
 
 describe("what a fist meets", () => {
+  test("nobody further away than the reach is asked a single ray, and those who can be hit all are", async () => {
+    const range = await createRange();
+    const near = await range.addBody("near", v3(0, 0, -TOUCHING));
+    range.addDrone("ball", v3(0.1, EYE, -0.9), 0.1);
+    const rays = [];
+    const add = (id, z) => {
+      const handle = range.addDrone(id, v3(0, EYE, z), 0.5);
+      const { raycast } = handle;
+      return Object.assign(handle, {
+        middle: v3(0, EYE, z), halfSize: { width: 0.7, height: 0.35 },
+        raycast: (...args) => { rays.push(id); return raycast(...args); },
+      });
+    };
+    add("far", -6);
+    const body = await range.addBody("far body", v3(3, 0, -6));
+    body.hitboxes.raycast = () => { rays.push("far body"); return false; };
+    const find = () => range.hit.find(v3(0, EYE, 0), v3(0, 0, -1), 1, punch.reach, 1) && { ...range.hit.target, point: range.hit.target.point.toArray() };
+    const seen = find();
+    assert.ok(seen);
+    range.hit.aimFromEye(v3(0.4, EYE + 0.2, 2), v3(0, 0, -1), v3(0, EYE, 0), punch.reach, 1);
+    assert.deepEqual(rays, []);
+    // One that moves fast enough to be there by now counts as near.
+    range.handles.get("far").moved = v3(0, 0, 5);
+    find();
+    assert.ok(rays.includes("far"));
+    assert.ok(near);
+  });
+
   for (const [name, file] of Object.entries(BODIES)) {
     test(`right in front of somebody the look says where he is hit, with room to spare, ${name} body`, async () => {
       const range = await createRange({ file });

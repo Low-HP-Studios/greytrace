@@ -11,6 +11,8 @@ const { Inspector } = await loadModule("/src/game/menu/inspector/inspector.ts");
 const { createOwnCopies } = await loadModule("/src/game/menu/inspector/menu-scene.ts");
 const { findLookup, letGoOfLookup } = await loadModule("/src/game/menu/inspector/shared-lookup.ts");
 const { describeClothCards, describeHairCards, describeOutfitCards } = await loadModule("/src/game/menu/suit-pictures.ts");
+const { getMeleeFacts, MELEE_CHOICES, withLoadoutMelee } = await loadModule("/src/game/menu/melee-choice.ts");
+const { MELEE } = await loadModule("/src/game/melee/melee-data.ts");
 const { DEFAULT_SUIT } = await loadModule("/src/game/suits/catalog.ts");
 const { HAIR_STYLES } = await loadModule("/src/game/suits/hair-catalog.ts");
 const { listGuns } = await loadModule("/src/game/menu/gun-list.ts");
@@ -242,7 +244,9 @@ function createInspector() {
   const inspector = new Inspector({
     createView: () => view,
     createGun: ({ id }) => make(id, { dress: async () => {}, layDown() {}, takeUp() {}, work() {} }),
+    createKnife: (id) => make(id, { look: { id }, layDown() {}, takeUp() {}, work: () => log.push(`work ${id}`) }),
     createBody: ({ characterId }) => make(`body|${characterId}`, {
+      fists: { key: `fists|${characterId}` },
       held: null,
       wear: async () => {},
       hold(gun) {
@@ -277,6 +281,29 @@ describe("the inspector", () => {
     assert.equal(body.key, "body|m");
     assert.equal(await inspector.showGun(gun("wren")), "shown");
     assert.equal(inspector.view.current.key, "wren");
+  });
+
+  test("a knife lies in the page like a gun, and goes into the hand of the body", async () => {
+    const { inspector, log, arrive } = createInspector();
+    const late = inspector.showGun(gun("viper"));
+    const knife = inspector.showKnife("rigger");
+    arrive("rigger");
+    assert.equal(await knife, "shown");
+    arrive("viper");
+    assert.equal(await late, "outdated");
+    inspector.workKnife("rigger");
+    const held = inspector.showBody({ characterId: "m", suit: {} }, "rigger");
+    arrive("body|m");
+    assert.equal(await held, "shown");
+    inspector.workKnife("rigger");
+    assert.deepEqual(log, ["show rigger", "work rigger", "show body|m"], "it shows a kill only where it lies alone");
+    assert.equal(await inspector.showKnife("rigger"), "shown");
+    assert.equal(await inspector.showBody({ characterId: "m", suit: {} }, "fists"), "shown");
+    assert.equal(inspector.view.current.key, "fists|m");
+    assert.equal(await inspector.showBody({ characterId: "m", suit: {} }, null), "shown");
+    assert.equal(inspector.view.current.key, "body|m");
+    await inspector.close();
+    assert.deepEqual(log.slice(-3), ["viper gone", "rigger gone", "view gone"]);
   });
 
   test("closing while something loads leaves nothing behind", async () => {
@@ -315,6 +342,36 @@ describe("the small pictures of the character", () => {
     assert.deepEqual(looks.map(({ suit }) => suit.hair), HAIR_STYLES.map(({ id }) => id));
     assert.ok(looks.every(({ suit }) => suit.hairColor === "teal" && suit.outfit === "none"));
     assert.ok(describeClothCards(look).looks.every(({ suit }) => suit.hair === "none"));
+  });
+});
+
+describe("what is in the hands without a gun", () => {
+  test("the fists leave no entry, and the rest of what he carries stays", () => {
+    const before = { primary: "arc", sidearm: "wren", finishes: { arc: "strake" }, sights: { arc: "irons" } };
+    const knife = withLoadoutMelee(before, "rigger");
+    assert.deepEqual(knife, { ...before, melee: "rigger" });
+    assert.deepEqual(withLoadoutMelee(knife, "fists"), before);
+    assert.deepEqual(withLoadoutMelee(knife, "spoon"), before);
+    assert.ok(!("melee" in before));
+    assert.equal(MELEE_CHOICES[0].id, "fists");
+  });
+
+  test("what the page says are the numbers of the punch, as they are at that moment", () => {
+    const read = () => Object.fromEntries(getMeleeFacts().map(({ name, value }) => [name, value]));
+    const { punch, flying } = MELEE;
+    const { head, body } = punch;
+    assert.deepEqual(read(), {
+      Damage: `${body} body, ${head} head, ${punch.leg} leg`,
+      Reach: `${punch.reach} m`,
+      "In a jump": `${flying.body} body, ${flying.head} head, ${flying.leg} leg`,
+      "Hits to kill": `${Math.ceil(100 / body)} body, ${Math.ceil(100 / head)} head`,
+    });
+    punch.head = 100;
+    try {
+      assert.match(read()["Hits to kill"], / 1 head$/);
+    } finally {
+      punch.head = head;
+    }
   });
 });
 

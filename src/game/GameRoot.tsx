@@ -599,6 +599,7 @@ export function GameRoot({
             loadout={settings.loadout}
             onLoadoutChange={handleLoadoutChange}
             playOpensFullscreen={settings.windowMode === "fullscreen"}
+            shownKeys={shownKeys}
           />
         )
         : null}

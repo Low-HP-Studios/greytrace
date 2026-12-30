@@ -6,7 +6,7 @@ finishes at half size too, and every sound packed without loss (FLAC, a third of
     python scripts/phone/make-phone-set.py --all      makes everything again
     python scripts/phone/make-phone-set.py --check    only says what is out of date
 
-Needs Pillow with WebP and soundfile. Run it after a gun, an optic, a body, an outfit's
+Needs Pillow with WebP and soundfile. Run it after a gun, a knife, an optic, a body, an outfit's
 picture, a finish map or a sound was made again; `pnpm test phone-files` says when.
 
 It writes public/assets/phone/<the path under public/assets>, a sound with .flac at its end, and the list
@@ -39,6 +39,7 @@ MODELS = [
     "weapons/gt_wpn_*.glb",
     "weapons/gt_opt_*.glb",
     "weapons/*/gt_wpn_*.glb",
+    "weapons/melee/gt_melee_*.glb",
 ]
 PICTURES = [
     "models/character/outfits/*.webp",
@@ -51,9 +52,14 @@ SOUNDS = [
     "audio/ui/*.wav",
     "audio/weapons/**/*.wav",
 ]
+# In the folder of the phone files, but not made here (the picture behind the layout editor).
+NOT_OURS = {OUT / "editor-range.webp"}
 # Numbers per pixel, not a picture: kept exactly.
 LOSSLESS = "weapons/finishes/"
 QUALITY = 88
+# A knife is on the graphics card twice in the menu, for its page and for play, and small in both: its relief and its
+# roughness are a quarter of the width, or the Character page of a phone goes over its limit (scripts/phone/limits.cjs).
+QUARTER = ("weapons/melee/", ("_normal", "_orm"))
 
 
 def find(patterns):
@@ -64,11 +70,11 @@ def find(patterns):
         yield from found
 
 
-def half(data, lossless=False):
+def half(data, lossless=False, part=2):
     picture = Image.open(io.BytesIO(data))
     picture = picture.convert("RGBA" if picture.mode in ("RGBA", "LA", "P") else "RGB")
     # A box takes the mean of four pixels, which is what a map of distances wants; the others stay sharper with Lanczos.
-    small = picture.resize((picture.width // 2, picture.height // 2), Image.BOX if lossless else Image.LANCZOS)
+    small = picture.resize((picture.width // part, picture.height // part), Image.BOX if lossless else Image.LANCZOS)
     out = io.BytesIO()
     small.save(out, "WEBP", method=6, **({"lossless": True} if lossless else {"quality": QUALITY}))
     return out.getvalue()
@@ -85,7 +91,7 @@ def packed_sound(data):
 def make(name, data):
     if name.endswith((".wav", ".ogg")):
         return packed_sound(data)
-    return small_model(data) if name.endswith(".glb") else half(data, name.startswith(LOSSLESS))
+    return small_model(data, name) if name.endswith(".glb") else half(data, name.startswith(LOSSLESS))
 
 
 def target_of(name):
@@ -96,7 +102,7 @@ def pad(data, with_byte=b"\0"):
     return data + with_byte * (-len(data) % 4)
 
 
-def small_model(data):
+def small_model(data, name):
     """The GLB with half-size pictures; None if it holds none."""
     length = struct.unpack_from("<I", data, 12)[0]
     model = json.loads(data[20:20 + length])
@@ -110,7 +116,8 @@ def small_model(data):
         start = view.get("byteOffset", 0)
         part = buffer[start:start + view["byteLength"]]
         if index in by_view:
-            part = half(part)
+            quarter = name.startswith(QUARTER[0]) and by_view[index].get("name", "").endswith(QUARTER[1])
+            part = half(part, part=4 if quarter else 2)
             by_view[index]["mimeType"] = "image/webp"
         view["byteOffset"] = len(out)
         view["byteLength"] = len(part)
@@ -153,7 +160,7 @@ def main():
         if target.exists():
             before += len(data)
             after += target.stat().st_size
-    old = [path for path in OUT.rglob("*") if path.is_file() and path not in targets]
+    old = [path for path in OUT.rglob("*") if path.is_file() and path not in targets | NOT_OURS]
     if check:
         print("\n".join([*stale, *(f"no longer needed: phone/{path.relative_to(OUT).as_posix()}" for path in old)]) or "Up to date.")
         raise SystemExit(1 if stale or old else 0)

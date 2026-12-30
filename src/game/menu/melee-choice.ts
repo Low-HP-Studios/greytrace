@@ -1,0 +1,39 @@
+import { MELEE, type MeleeRow } from "../melee/melee-data";
+import { TARGET_RULES } from "../target-health";
+import type { WeaponLoadout } from "../weapons/catalog";
+import { getMeleeLook, MELEE_LOOKS, type MeleeLook } from "../weapons/melee-looks";
+
+/** What is in the player's hands without a gun: his fists, or a knife that hits exactly like them. */
+export const FISTS = { id: "fists", name: "Fists" };
+export const FISTS_PICTURE = "/assets/weapons/melee/fists.webp";
+export const MELEE_CHOICES: readonly { id: string; name: string }[] = [FISTS, ...MELEE_LOOKS];
+
+/** Every still picture of the two tiles, for a phone's list of files. */
+export const MELEE_PICTURES = [FISTS_PICTURE, ...MELEE_LOOKS.map(({ picture }) => picture)];
+
+/** No entry for the fists: they are what everybody has. */
+export function withLoadoutMelee(loadout: WeaponLoadout, id: string): WeaponLoadout {
+  const next = { ...loadout };
+  const look = getMeleeLook(id);
+  if (look) next.melee = look.id;
+  else delete next.melee;
+  return next;
+}
+
+const damage = ({ head, body, leg }: MeleeRow) => `${body} body, ${head} head, ${leg} leg`;
+const hits = (amount: number) => Math.ceil(TARGET_RULES.health / amount);
+
+/** Out of the rules of the fists, which are those of every knife. */
+export function getMeleeFacts() {
+  const { punch, flying } = MELEE;
+  return [
+    { name: "Damage", value: damage(punch) },
+    { name: "Reach", value: `${punch.reach} m` },
+    { name: "In a jump", value: damage(flying) },
+    { name: "Hits to kill", value: `${hits(punch.body)} body, ${hits(punch.head)} head` },
+  ];
+}
+
+export const describeMelee = (look: MeleeLook | null) => look
+  ? { name: look.name, kind: "Knife, Strake", line: look.line }
+  : { name: FISTS.name, kind: "Empty hands", line: "Always with you, whatever you carry." };

@@ -66,7 +66,7 @@ export const MELEE_TAB: TuningTab = {
           name: "View nods at a hit", hint: "A short push of the picture. Your aim stays where it is. 0 is none.", unit: "°", min: 0, max: 2, step: 0.1,
         }),
         {
-          key: "melee.flinch", name: "Flinch", hint: "How far a dummy or a bot gives way when your fist lands. 0 is not at all.",
+          key: "melee.flinch", name: "Flinch", hint: "How far a dummy or a bot gives way when your fist or your knife lands. 0 is not at all.",
           unit: "%", min: 0, max: 200, step: 5,
           code: { at: "src/game/melee/flinch-data.ts: FLINCH.amount", text: () => `amount: ${Number(FLINCH.amount.toFixed(4))}` },
           // A save with a punch in it and without this is from before anybody flinched.

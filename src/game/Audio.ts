@@ -5,7 +5,9 @@ import {
   chooseKillSound, DEFAULT_KILL_SOUND, type KillSoundId, KillSoundBank, KillSpacing, KillVoice, playClassicKill, readKillSound,
   type SkinKillSoundId,
 } from './audio/kill-sounds';
+import { type KnifeCue, KnifeSounds } from './audio/knife-sounds';
 import { MeleeSounds } from './audio/melee-sounds';
+import type { MeleeLookId } from './weapons/melee-looks';
 import { MenuSounds } from './audio/menu-sounds';
 import { RangeHold } from './audio/range-hold';
 import { SurfaceStepPlayer } from './audio/surface-steps';
@@ -179,6 +181,8 @@ export class AudioManager {
   private readonly killVoice = new KillVoice();
   private previewTurn = 0;
   private readonly meleeSounds = new MeleeSounds();
+  private readonly knifeSounds = new KnifeSounds();
+  private knife: MeleeLookId | null = null;
   private uiGain: GainNode | null = null;
   /** Noise burst of the drone break cue, made on first use. */
   private droneNoiseBuffer: AudioBuffer | null = null;
@@ -263,7 +267,21 @@ export class AudioManager {
       this.surfaceSteps?.preload(),
       this.prepareKillSound(),
       this.meleeSounds.load(context),
+      this.prepareKnife(),
     ]);
+  }
+
+  /** The knife he has chosen: only its sounds are loaded. Null: none. */
+  async preloadKnife(look: MeleeLookId | null): Promise<void> {
+    this.knife = look;
+    if (!look) this.knifeSounds.unload();
+    await this.prepareKnife();
+  }
+
+  private async prepareKnife(): Promise<void> {
+    if (!this.knife) return;
+    const context = this.ensureContext();
+    if (context) await this.knifeSounds.load(context, this.knife);
   }
 
   /** Loads the chosen kill sound and those of the skins carried before they are needed. */
@@ -404,6 +422,7 @@ export class AudioManager {
     this.gunSounds?.stopAll();
     this.killSpacing.reset();
     this.meleeSounds.forget();
+    this.knifeSounds.forget();
     // The short sounds are not kept anywhere: they end with the bus they play on.
     if (!this.context || !this.masterGain) return;
     this.footstepGain?.disconnect();
@@ -1136,9 +1155,34 @@ export class AudioManager {
     this.meleeSounds.swing(this.context, this.hitGain, intoS);
   }
 
+  /** ... with a knife in it. */
+  playKnifeSwing(sound: 'slash' | 'stab', intoS: number) {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.knifeSounds.strike(this.context, this.hitGain, sound, intoS);
+  }
+
+  /** In the frame a knife lands, instead of `playPunch`. */
+  playKnife(on: 'cut' | 'pierce' | 'wall') {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.knifeSounds.land(this.context, this.hitGain, on);
+  }
+
+  /** The small noises of a knife in the hand. */
+  playKnifeCue({ sound, level = 1, rate = 1, take = 0 }: Readonly<KnifeCue>) {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.knifeSounds.hand(this.context, this.hitGain, sound, level, rate, take);
+  }
+
+  /** What the hand did with it was cut short. */
+  stopKnifeCues() {
+    if (this.context) this.knifeSounds.stop(this.context, 'hand');
+  }
+
   /** The punch was cut short. */
   stopSwing() {
-    if (this.context) this.meleeSounds.stopSwing(this.context);
+    if (!this.context) return;
+    this.meleeSounds.stopSwing(this.context);
+    this.knifeSounds.stop(this.context, 'strike');
   }
 
   /** In the frame the fist lands, instead of `playHit`. */

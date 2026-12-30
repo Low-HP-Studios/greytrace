@@ -1,13 +1,20 @@
+import type { MeleeLookId } from "../weapons/melee-looks";
+
 /**
  * How a hit with the hand works, as data. The numbers are start values: the owner
  * tunes them in the Melee tab (tuning/melee-values.ts). They are read at each use,
  * so never keep a copy of one.
  *
- * What is in the hand is only a look so far: a knife would get rows of its own here.
+ * What is in the hand is only a look: a knife hits by the rows of the fist and has none of its own.
  */
 
 /** What he hits with. */
-export type MeleeItem = "fists";
+export type MeleeItem = "fists" | MeleeLookId;
+/** What a knife does: the first three take turns, the last one is for the air. */
+export type MeleeBlow = "slash" | "back" | "stab" | "flying";
+export const BLOWS_IN_TURN = ["slash", "back", "stab"] as const satisfies readonly MeleeBlow[];
+/** A knife that rested for this long after it could strike again begins with the first one. */
+export const BLOWS_START_AGAIN_MS = 700;
 /** Pressed on the ground, or really in the air. */
 export type MeleeKind = "punch" | "flying";
 

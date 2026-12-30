@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { loadModule } from "../scripts/load-module.mjs";
 
 const { Melee } = await loadModule("/src/game/melee/melee.ts");
-const { MELEE, EARLY_PRESS_MS, LET_GO_MS } = await loadModule("/src/game/melee/melee-data.ts");
+const { BLOWS_START_AGAIN_MS, MELEE, EARLY_PRESS_MS, LET_GO_MS } = await loadModule("/src/game/melee/melee-data.ts");
 const RATES = [30, 60, 144, 200];
 const EMPTY = { armed: false, free: true, inAir: false };
 const GUN = { ...EMPTY, armed: true };
@@ -111,6 +111,59 @@ describe("a hit with the hand", () => {
       near(never.lands, landMs + openMs);
     });
   }
+
+  describe("a knife in the empty hand", () => {
+    const knife = (melee) => { melee.inEmptyHand = "rigger"; };
+    for (const rate of RATES) {
+      test(`the right hand, the numbers of the fist, and its strikes in turn, ${rate} frames a second`, () => {
+        const told = [];
+        const { punches } = play(rate, [[0, knife], [500, down], [500 + MELEE.punch.nextMs * 3 + 40, up]], {
+          meets: () => true, at: () => EMPTY,
+        });
+        assert.deepEqual(punches.map(({ hand }) => hand), ["right", "right", "right", "right"]);
+        punches.forEach(({ at, lands }, i) => {
+          near(at, 500 + i * MELEE.punch.nextMs);
+          near(lands, MELEE.punch.landMs);
+        });
+        const melee = new Melee();
+        knife(melee);
+        const step = 1000 / rate;
+        const strike = (ms, situation = EMPTY) => {
+          melee.press(ms);
+          melee.step(situation, ms, () => true);
+          assert.ok(melee.started);
+          told.push(melee.view.blow);
+          let now = ms;
+          for (; now < ms + MELEE.flying.nextMs; now += step) melee.step(EMPTY, now, () => true);
+          return now;
+        };
+        let now = 1000;
+        for (let i = 0; i < 4; i += 1) now = strike(now);
+        now = strike(now + BLOWS_START_AGAIN_MS + 50);
+        now = strike(now, AIR);
+        strike(now);
+        assert.deepEqual(told, ["slash", "back", "stab", "slash", "slash", "flying", "slash"]);
+      });
+    }
+
+    test("beside a gun it is the left fist, and the fists start with the left one after it", () => {
+      const melee = new Melee();
+      knife(melee);
+      const at = (ms, situation) => {
+        melee.step(situation, ms - 1, () => true);
+        melee.press(ms);
+        melee.step(situation, ms, () => true);
+        return [melee.view.item, melee.view.hand];
+      };
+      assert.deepEqual(at(5000, EMPTY), ["rigger", "right"]);
+      assert.deepEqual(at(6000, GUN), ["fists", "left"]);
+      assert.deepEqual(at(7000, EMPTY), ["rigger", "right"]);
+      melee.inEmptyHand = "fists";
+      assert.deepEqual(at(7600, EMPTY), ["fists", "left"]);
+      melee.reset();
+      assert.equal(melee.view.item, "fists");
+    });
+  });
 
   test("a hand that is not free: the press waits a moment, and a punch under way ends", () => {
     const busyUntil = (end) => (ms) => ({ ...EMPTY, free: ms > end });

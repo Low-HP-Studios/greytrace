@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import type { TargetHitZone } from "../target-logic";
-import { EARLY_PRESS_MS, LANDS_AFTER_GROUND_MS, LET_GO_MS, MELEE, type MeleeItem, type MeleeKind, type MeleeRow } from "./melee-data";
+import {
+  BLOWS_IN_TURN, BLOWS_START_AGAIN_MS, EARLY_PRESS_MS, LANDS_AFTER_GROUND_MS, LET_GO_MS, MELEE, type MeleeBlow, type MeleeItem, type MeleeKind,
+  type MeleeRow,
+} from "./melee-data";
 
 /**
  * The rules of a hit with the hand: when one starts, lands and is over, which
@@ -45,7 +48,10 @@ export type MeleeStrike = {
  * One object, the same for the whole run.
  */
 export type MeleeView = {
+  /** Of the hit under way, or of the last one. */
   readonly item: MeleeItem;
+  /** Which one of a knife's it is. Says nothing about a fist. */
+  readonly blow: MeleeBlow;
   /** A hand is out, or on its way back. Everything below is about that punch. */
   readonly active: boolean;
   /** Goes up by one with every punch. */
@@ -91,6 +97,7 @@ const LATEST_START_MS = 100;
 export class Melee {
   private readonly now: Writable<MeleeView> & { strike: MeleeStrike } = {
     item: "fists",
+    blow: "slash",
     active: false,
     serial: 0,
     kind: "punch",
@@ -114,6 +121,9 @@ export class Melee {
   /** What happened in the last `step`. */
   started = false;
   landed = false;
+
+  /** What empty hands hit with. A hand beside a gun is always a fist. */
+  inEmptyHand: MeleeItem = "fists";
 
   private held = false;
   private pressedAtMs: number | null = null;
@@ -195,6 +205,8 @@ export class Melee {
     this.now.active = this.now.landed = false;
     this.now.phase = this.now.share = 0;
     this.now.hand = "left";
+    this.now.item = "fists";
+    this.now.blow = "slash";
   }
 
   private isBeforeLanding(): boolean {
@@ -213,6 +225,13 @@ export class Melee {
     else if (inAir) now.hand = "right";
     else now.hand = waited > FORGETS_HAND_MS || now.armed || now.hand === "right" ? "left" : "right";
     now.kind = inAir ? "flying" : "punch";
+    const item = armed ? "fists" : this.inEmptyHand;
+    if (item !== "fists") {
+      now.hand = "right";
+      const last = now.item === item && waited <= BLOWS_START_AGAIN_MS ? BLOWS_IN_TURN.indexOf(now.blow as typeof BLOWS_IN_TURN[number]) : -1;
+      now.blow = inAir ? "flying" : BLOWS_IN_TURN[(last + 1) % BLOWS_IN_TURN.length];
+    }
+    now.item = item;
     this.flown = inAir;
     // Held back by another work of the hand, it starts when that is over.
     this.startedAtMs = from < nowMs - LATEST_START_MS || from <= this.busyAtMs ? nowMs : from;

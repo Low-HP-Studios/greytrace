@@ -154,6 +154,8 @@ export class PlayerMotion {
   pistol = false;
   /** Nothing is in the hands (as above). */
   empty = false;
+  /** ... but for a knife in the right one. */
+  knife = false;
   /** This frame's body comes from the motion, not from the clips. */
   posing = false;
   readonly frame = createFrame();
@@ -165,7 +167,7 @@ export class PlayerMotion {
   /** What the trunk and the legs do in a punch, and the guard; `fists` are the rules it goes by (GameplayRuntime says so). */
   readonly punch = new PunchMotion();
   fists: Melee | null = null;
-  private readonly punchFrame: PunchFrame = { far: 0, low: 0, inAir: false, empty: false, dash: 0, sliding: false };
+  private readonly punchFrame: PunchFrame = { far: 0, low: 0, inAir: false, empty: false, knife: false, dash: 0, sliding: false };
   private punchStepped = false;
   private readonly runFrame: RunFrame = { sprinting: false, hands: false, aiming: false, busy: 0, running: false, speed: 0, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
   private readonly runTrunk = { share: 0, chest: 0, sway: 0, faces: 0, shoulders: 0 };
@@ -324,6 +326,7 @@ export class PlayerMotion {
     punchFrame.low = view.active ? -_toEye.y : 0;
     punchFrame.inAir = this.enabled && !frame.grounded;
     punchFrame.empty = this.empty;
+    punchFrame.knife = this.knife;
     punchFrame.dash = this.dash;
     punchFrame.sliding = frame.sliding;
     punch.step(view, row, punchFrame, dt);

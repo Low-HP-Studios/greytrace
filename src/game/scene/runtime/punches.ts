@@ -7,8 +7,10 @@ import { showHit } from "../../hud/hit-events";
 import { endFlinches } from "../../melee/flinch";
 import { FLINCH } from "../../melee/flinch-data";
 import { Melee, type MeleeSituation, type MeleeView } from "../../melee/melee";
+import { KnifeCount } from "../../melee/knife-state";
 import { MELEE } from "../../melee/melee-data";
 import type { TargetHitZone } from "../../target-logic";
+import { getMeleeLook } from "../../weapons/melee-looks";
 import { notifyBulletHit } from "./ballistics";
 import { recordEvent } from "./behaviour-probe";
 import { FistAhead } from "./fist-ahead";
@@ -22,6 +24,9 @@ import { flinchTarget } from "./target-flinch";
  * (melee-hit.ts), and what comes of it in that very frame: damage, hit marker, sounds,
  * dust, plates. A punch is no shot: neither the shot ledger nor the career nor a
  * challenge hears of it, and while a challenge runs a fist meets nobody.
+ *
+ * A knife in the empty hand hits by the same rules. Only what is heard and seen of it is its own, and `count` has what
+ * its bars show.
  *
  * `view` is for whoever draws the hand. Read it, never write it.
  */
@@ -54,6 +59,7 @@ const _way = new THREE.Vector3();
 export class Punches {
   readonly melee = new Melee();
   readonly view: MeleeView = this.melee.view;
+  readonly count = new KnifeCount();
   private readonly hit: MeleeHit;
   private readonly ahead = new FistAhead();
   private readonly now: PunchLook = { eye: new THREE.Vector3(), from: new THREE.Vector3(), way: new THREE.Vector3(), firstPerson: true };
@@ -96,6 +102,7 @@ export class Punches {
   /** Back to the menu. */
   reset(): void {
     this.melee.reset();
+    this.count.reset();
     endFlinches();
     this.stopSwing();
     this.lastMs = Number.NEGATIVE_INFINITY;
@@ -114,7 +121,10 @@ export class Punches {
     melee.step(situation, nowMs, this.lookAt);
     if (melee.started) {
       this.swings = true;
-      this.audio.playSwing((nowMs - melee.startedAt - (melee.row.landMs - SWING_LANDS_MS)) / 1000);
+      const { item, blow } = melee.view;
+      const intoS = (nowMs - melee.startedAt - (melee.row.landMs - SWING_LANDS_MS)) / 1000;
+      if (item === "fists") this.audio.playSwing(intoS);
+      else this.audio.playKnifeSwing(blow === "slash" || blow === "back" ? "slash" : "stab", intoS);
     }
     if (this.swings && !melee.punching) this.stopSwing();
     if (melee.landed) this.land();
@@ -133,15 +143,21 @@ export class Punches {
     this.swings = false;
   }
 
-  private find(share: number) {
+  /** Into `_eye` and `_way`: his own eye and the line of the punch at this moment. */
+  private aim(share: number): void {
     const { melee, now, last, hit } = this;
-    const { reach } = melee.row;
     _eye.lerpVectors(last.eye, now.eye, share);
     _way.lerpVectors(last.way, now.way, share).normalize();
     if (!now.firstPerson) {
       _from.lerpVectors(last.from, now.from, share);
-      hit.aimFromEye(_from, _way, _eye, reach, share);
+      hit.aimFromEye(_from, _way, _eye, melee.row.reach, share);
     }
+  }
+
+  private find(share: number) {
+    const { melee, hit } = this;
+    const { reach } = melee.row;
+    this.aim(share);
     // In a challenge every point is a shot's.
     return hit.find(_eye, _way, melee.view.hand === "left" ? -1 : 1, reach, share, !isRunOn());
   }
@@ -170,18 +186,26 @@ export class Punches {
   private land(): void {
     const { melee, hit, nowMs } = this;
     const { strike, view } = melee;
+    const knife = view.item === "fists" ? null : view.item;
     if (strike.kind === "wall") {
       this.swings = false;
       recordEvent("punch", { kind: view.kind, on: "wall", point: strike.point.toArray() });
-      this.audio.playPunch("wall");
-      shotVisuals.punchWorld(hit.wall, _way, nowMs);
+      if (knife) {
+        this.audio.playKnife("wall");
+        shotVisuals.knifeWorld(hit.wall, _way, nowMs);
+      } else {
+        this.audio.playPunch("wall");
+        shotVisuals.punchWorld(hit.wall, _way, nowMs);
+      }
       feel.punch();
       notifyBulletHit(hit.wall);
     } else if (strike.kind === "target") {
       this.swings = false;
       const damage = damageOf(view.kind, strike.zone);
       const result = this.gunfire.game.getStore().hit(strike.targetId, damage, nowMs);
-      if (!result?.killed) flinchTarget(this.gunfire.getHandle(strike.targetId), strike, _way, view.hand, view.kind === "flying" ? FLINCH.flying : 1, nowMs);
+      // The slash back comes from the other side, as a left fist does.
+      const from = knife && view.blow === "back" ? "left" : view.hand;
+      if (!result?.killed) flinchTarget(this.gunfire.getHandle(strike.targetId), strike, _way, from, view.kind === "flying" ? FLINCH.flying : 1, nowMs);
       const head = strike.zone === "head";
       strike.drone = result?.kind === "drone";
       recordEvent("punch", {
@@ -191,12 +215,17 @@ export class Punches {
       shotLedger.hurtByHand(strike.targetId);
       shotVisuals.punchTarget(hit.target, strike.drone, nowMs);
       // A drone is hard.
-      this.audio.playPunch(strike.drone ? "wall" : head ? "head" : "body");
+      if (knife) {
+        this.audio.playKnife(strike.drone ? "wall" : view.blow === "slash" || view.blow === "back" ? "cut" : "pierce");
+        if (result) this.count.struck(result.killed, nowMs);
+      } else this.audio.playPunch(strike.drone ? "wall" : head ? "head" : "body");
       showHit(result?.killed ? "kill" : head ? "head" : "body", damage, strike.targetId);
       feel.punch();
       if (result?.killed) {
-        // The kill sound of a gun's skin belongs to that gun.
-        this.audio.playKill(head);
+        // The kill sound of a gun's skin belongs to that gun, and a knife has its own.
+        const skin = getMeleeLook(knife)?.killSound;
+        if (skin) this.audio.playKill(head, skin);
+        else this.audio.playKill(head);
         feel.kill(head);
       }
     }
@@ -213,8 +242,9 @@ export class Punches {
       return;
     }
     // Nothing more to meet once it is on its way back; from outside its way is still not the camera's.
-    const found = this.find(1);
-    const met = melee.punching && !melee.view.landed ? found : null;
+    const goesOut = melee.punching && !melee.view.landed;
+    if (!goesOut) this.aim(1);
+    const met = goesOut ? this.find(1) : null;
     shown.meets = met ?? "none";
     if (met) shown.aim.copy(met === "target" ? this.hit.target.point : this.hit.wall.point);
     else shown.aim.copy(this.now.eye).addScaledVector(_way, row.reach);

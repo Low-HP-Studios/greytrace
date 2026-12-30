@@ -47,7 +47,7 @@ const BURST_MS = 130;
 /** A plate takes this share of the time the whole set needs, if its look does not say. */
 const PLATE_SHARE = 0.7;
 
-type LightUniforms = Record<"uFull" | "uPulse" | "uFrom" | "uTo" | "uLevel" | "uOpen" | "uRound" | "uGap" | "uSteps" | "uBeat", { value: number }>;
+export type LightUniforms = Record<"uFull" | "uPulse" | "uFrom" | "uTo" | "uLevel" | "uOpen" | "uRound" | "uGap" | "uSteps" | "uBeat", { value: number }>;
 
 /**
  * When the magazine starts to move or the cylinder to open, when the rounds count and when the slide
@@ -90,7 +90,8 @@ function along(keys: LookInspect["open"], ms: number): number {
   return keys[last][1];
 }
 
-function lightUp(root: THREE.Object3D, uniforms: LightUniforms, held: boolean) {
+/** Gives the lit lines under `root` their shader and these numbers. One shader for all, also for the lights of a knife (melee-light.ts). */
+export function lightUp(root: THREE.Object3D, uniforms: LightUniforms, held: boolean) {
   root.traverse((object) => {
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh || !mesh.name.startsWith(LIGHT)) return;
@@ -127,7 +128,7 @@ totalEmissiveRadiance *= mix(gtLine, uOpen, step(0.5, gtLight.y)) * gtFall * uLe
   });
 }
 
-const newUniforms = ({ from, to, round, gap, steps, stepPerShot, level }: Required<GunLook["light"]>): LightUniforms => ({
+export const newUniforms = ({ from, to, round, gap, steps, stepPerShot, level }: Required<GunLook["light"]>): LightUniforms => ({
   uFull: { value: 1 }, uPulse: { value: 9 }, uFrom: { value: from }, uTo: { value: to }, uLevel: { value: level }, uOpen: { value: 0 },
   uRound: { value: round ? 1 : 0 }, uGap: { value: gap }, uSteps: { value: steps }, uBeat: { value: stepPerShot ? 0 : -1 },
 });

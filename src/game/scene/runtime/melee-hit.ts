@@ -15,7 +15,7 @@ import type { WorldRaycastHit } from "../scene-constants";
  * test a bullet uses. As with bullets (bullets.ts) the bodies are still as they were last
  * drawn, so a moving one is tested where it is by now (`moved`), and the answer is moved on
  * to where it is drawn next. No objects are made, apart from what three's raycaster makes
- * for the map.
+ * for the map. Whoever stands further away than the reach is left out before the first ray.
  */
 
 export type MeleeHitHost = {
@@ -108,7 +108,7 @@ export class MeleeHit {
     const list = this.host.getTargets();
     for (let n = 0; n < list.length; n += 1) {
       const handle = this.host.getStanding(list[n]);
-      if (!handle) continue;
+      if (!handle || isOutOfReach(handle, _start, far)) continue;
       _ray.direction.copy(way);
       this.setOrigin(_start, handle, share);
       if (raycastTarget(handle, _ray, far, _tested)) far = Math.max(LEAST_WAY, _tested.distance);
@@ -122,11 +122,12 @@ export class MeleeHit {
     let nearest = Number.POSITIVE_INFINITY;
     for (let n = 0; n < list.length; n += 1) {
       const handle = this.host.getStanding(list[n]);
-      if (!handle) continue;
+      // No ray sets off further than one radius from the start, and none is longer than this.
+      if (!handle || isOutOfReach(handle, _start, length + 2 * radius)) continue;
       for (let i = 0; i < RAYS.length; i += 1) {
-        const [right, up, front] = RAYS[i];
-        const ahead = front * radius;
-        _to.copy(_start).addScaledVector(_right, right * radius).addScaledVector(_up, up * radius);
+        const ray = RAYS[i];
+        const ahead = ray[2] * radius;
+        _to.copy(_start).addScaledVector(_right, ray[0] * radius).addScaledVector(_up, ray[1] * radius);
         _ray.direction.copy(_way);
         this.setOrigin(_to, handle, share);
         if (!raycastTarget(handle, _ray, length + ahead, _tested)) continue;
@@ -190,6 +191,21 @@ export class MeleeHit {
     wall.object = object;
     wall.face = face;
   }
+}
+
+const _round = new THREE.Sphere();
+/** How far the shapes of a drone reach past the size one sees (metres). */
+const DRONE_MARGIN = 0.5;
+
+/** Whether no part of him can be within `reach` metres of `from`. In doubt: no. */
+function isOutOfReach({ hitboxes, raycast, middle, halfSize, moved }: TargetVisualHandle, from: THREE.Vector3, reach: number): boolean {
+  if (raycast) {
+    if (!middle || !halfSize) return false;
+    _round.center.copy(middle);
+    _round.radius = halfSize.width + halfSize.height + DRONE_MARGIN;
+  } else if (hitboxes) hitboxes.getWorldBounds(_round);
+  else return false;
+  return from.distanceTo(_round.center) > reach + _round.radius + (moved ? moved.length() : 0);
 }
 
 function copyHit(from: TargetRaycastHit, to: TargetRaycastHit): void {
