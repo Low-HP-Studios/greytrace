@@ -468,6 +468,10 @@ html[data-phone] .gt-play::before {
     background: rgba(14, 16, 18, 0.9);
   }
 
+  html[data-phone] .is-empty-hand .gt-inspect-facts {
+    grid-template-columns: 1.7fr 1fr;
+  }
+
   html[data-phone] .gt-inspect-facts :is(div, div + div) {
     padding: 0;
   }
@@ -917,6 +921,20 @@ html[data-phone] .gt-gun-row small {
 /* The names of the finishes fit then. */
 html[data-phone] .gt-tiles.is-finish {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* What is in the empty hands stands under the sidearms there, one above the other. */
+html[data-phone] .gt-tiles.is-melee {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-phone] .is-melee .gt-tile {
+  grid-column: auto;
+}
+
+html[data-phone] .is-melee .gt-tile i {
+  aspect-ratio: auto;
+  height: 2.6rem;
 }
 
 /* Three heads and four colors in a row: a thumb is wider than a mouse. */

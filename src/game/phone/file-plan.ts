@@ -7,7 +7,8 @@ import {
   getLoadoutFinish, PRIMARY_WEAPON_IDS, SIDEARM_WEAPON_IDS, type WeaponId, type WeaponLoadout,
 } from "../weapons/catalog";
 import { getFinishChoices, getGunLook } from "../weapons/collections";
-import { MELEE_LOOKS } from "../weapons/melee-looks";
+import { MELEE_PICTURES } from "../menu/melee-choice";
+import { getMeleeLook, MELEE_LOOKS } from "../weapons/melee-looks";
 import type { FileList, Wanted } from "./file-store";
 import { EDITOR_RANGE, phoneFile } from "./phone-files";
 
@@ -64,6 +65,13 @@ export function planFiles(files: FileList, { loadout, characterId, suit, killSou
     addGun(gun, false);
     if (getGunLook(gun, getLoadoutFinish(loadout, gun))) addGun(gun, true);
   }
+  // Its own sounds come with those of the range; a kill sounds as that of its collection.
+  const knife = getMeleeLook(loadout.melee);
+  if (knife) {
+    const sound = getGunLook(loadout.primary, knife.collection)?.killSound;
+    add(knife.model);
+    if (sound) add(...killSoundUrls(sound, false), ...killSoundUrls(sound, true));
+  }
   // The range: steps, hits, reloads, kills.
   add(...all.filter((url) => /^\/assets\/(phone\/)?audio\/(?!weapons\/|kills\/)/.test(url)));
   add(...killSoundUrls(killSound, false), ...killSoundUrls(killSound, true));
@@ -71,7 +79,7 @@ export function planFiles(files: FileList, { loadout, characterId, suit, killSou
 
   addPictures(getRackPictureUrls((gun) => getLoadoutFinish(loadout, gun)));
   addPictures(guns.flatMap((gun) => listOutlines(gun).map(({ sight, finish }) => markUrl(gun, sight, finish))));
-  addPictures(MELEE_LOOKS.flatMap(({ picture, mark }) => [picture, mark]));
+  addPictures([...MELEE_PICTURES, ...MELEE_LOOKS.map(({ mark }) => mark)]);
   addPictures([EDITOR_RANGE]);
   addFolder(`${ASSETS}weapons/gt_opt_`);
   addFolder(`${ASSETS}weapons/finishes/gt_fin_opt_`);

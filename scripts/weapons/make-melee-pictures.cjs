@@ -5,6 +5,8 @@
  *
  *   node <repo>/scripts/weapons/make-melee-pictures.cjs [--chrome PATH]
  *
+ * The tile of the bare fists (fists.webp) comes with them, out of the menu's 3D view.
+ *
  * The picture is drawn by review/knife/picture.ts in the light of the guns' pictures, the tip to the right; the
  * mark by make-marks.mjs, in the box and the two strengths of the guns' marks: the grip is solid, the blade weaker.
  * melee-pictures.json beside the looks has their sizes and what they were made from; `pnpm test melee-looks` compares.
@@ -41,6 +43,7 @@ async function main() {
   const browser = await puppeteer.launch({
     executablePath,
     headless: true,
+    defaultViewport: { width: 800, height: 600, deviceScaleFactor: 2 },
     args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio"],
   });
   try {
@@ -49,6 +52,9 @@ async function main() {
     page.on("pageerror", (error) => console.error(`page: ${error}`));
     await page.goto(new URL("review/knife/picture.html", server.resolvedUrls.local[0]).href);
     await page.waitForFunction(() => window.__drawKnife);
+    const fists = Buffer.from(await page.evaluate(() => window.__drawFists()), "base64");
+    fs.writeFileSync(path.join(ROOT, "public/assets/weapons/melee/fists.webp"), fists);
+    console.log(`fists.webp: ${(fists.length / 1024).toFixed(1)} KB`);
     const data = {};
     for (const look of MELEE_LOOKS) {
       const file = (url) => path.join(ROOT, "public", url);

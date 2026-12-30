@@ -8,6 +8,8 @@ import { useDevice } from "../input/hands";
 import { useLowGlass } from "../phone/low-glass";
 import { isPhone } from "../phone/phone-profile";
 import { loadGun } from "../scene/WeaponModels";
+import type { SuitChoice } from "../suits/catalog";
+import type { ControlBindings } from "../types";
 import {
   getLoadoutFinish,
   getWeapon,
@@ -20,17 +22,22 @@ import {
 import { getFinishChoices, getGunLook, isCollection } from "../weapons/collections";
 import { type FinishId, getFinish } from "../weapons/finishes/catalog";
 import { damageAt, farDistance } from "../weapons/gun-rules";
+import { getMeleeLook } from "../weapons/melee-looks";
 import { getLoadoutSight, getSightChoices, SIGHT_NAMES, type SightId, withLoadoutSight } from "../weapons/sight-choice";
 import { Choices, Tiles } from "./Choices";
+import { EmptyHandTiles, MeleeUse, StillMelee } from "./EmptyHand";
 import { listGuns } from "./gun-list";
 import { InspectorStage } from "./inspector/InspectorStage";
 import { followShown, type StageStatus } from "./inspector/stage-status";
 import { getFirstStatus, useInspector } from "./inspector/use-inspector";
+import { describeMelee, getMeleeFacts, withLoadoutMelee } from "./melee-choice";
 import { stepOnArrow } from "./step-on-arrow";
 import { StillGun } from "./StillGun";
 import "./loadout-pages.css";
 
 export type GunSlot = "primary" | "sidearm";
+/** What the page shows: one of the carried guns, or what he has in his hands without one. */
+export type ShownSlot = GunSlot | "melee";
 
 const SLOTS = RACK_BAYS.map((bay) => ({
   slot: bay.id,
@@ -50,6 +57,12 @@ const LOW_VIEWS = [
   { id: "left", name: "Left" },
   { id: "top", name: "Top" },
   { id: "close", name: "Close" },
+];
+const KNIFE_VIEWS = VIEWS.map((view) => view.id === "top" ? { ...view, name: "Spine" } : view);
+const FIST_VIEWS = [
+  { id: "front", name: "Front" },
+  { id: "back", name: "Back" },
+  { id: "close", name: "Close up" },
 ];
 /** Free above and below the gun for its name and its numbers, rem. */
 const ROOM = { top: 5.5, bottom: 11.7 };
@@ -80,13 +93,19 @@ function getFacts(id: WeaponId) {
   return [...facts, { name: "Rounds", value: `${weapon.magazine}` }];
 }
 
-/** The list of guns, one of them live in 3D, and its finish and sight. The one shown is always a carried one: a click equips it. */
-export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
-  /** Which of the two carried guns is shown. */
-  slot: GunSlot;
-  onSlotChange: (slot: GunSlot) => void;
+/**
+ * The list of guns, one of them live in 3D, and its finish and sight. The one shown is always a carried one: a click equips it.
+ * So it is with what he has in his hands without a gun, in the lower right corner (EmptyHand.tsx).
+ */
+export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange, characterId, suit, keys }: {
+  slot: ShownSlot;
+  onSlotChange: (slot: ShownSlot) => void;
   loadout: WeaponLoadout;
   onLoadoutChange: (next: WeaponLoadout) => void;
+  /** Whose fists they are. */
+  characterId: string;
+  suit: SuitChoice;
+  keys: ControlBindings;
 }) {
   const page = useRef<HTMLDivElement>(null);
   const byPad = useDevice() === "pad";
@@ -103,7 +122,9 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
   const [look, setLook] = useState<{ finish?: FinishId; sight?: SightId }>({});
   /** Counts the picks: a file that was missing is asked for again. */
   const [picks, setPicks] = useState(0);
-  const id = loadout[slot];
+  const showsMelee = slot === "melee";
+  const melee = getMeleeLook(loadout.melee);
+  const id = loadout[showsMelee ? "primary" : slot];
   const weapon = getWeapon(id);
   const finish = getLoadoutFinish(loadout, id);
   const sight = getLoadoutSight(loadout, id);
@@ -112,19 +133,24 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
   const sights = getSightChoices(id).map((choice) => ({ id: choice, name: SIGHT_NAMES[choice] }));
 
   useEffect(() => {
-    if (!inspector) return;
+    if (!inspector || !showsMelee) return;
+    return followShown(melee ? inspector.showKnife(melee.id) : inspector.showBody({ characterId, suit }, "fists"), setStatus);
+  }, [inspector, showsMelee, melee, characterId, suit, picks]);
+
+  useEffect(() => {
+    if (!inspector || showsMelee) return;
     return followShown(inspector.showGun({ id, finish: shownFinish, sight: shownSight }), setStatus);
-  }, [inspector, id, shownFinish, shownSight, picks]);
+  }, [inspector, showsMelee, id, shownFinish, shownSight, picks]);
 
   // On a phone one gun at a time is unpacked: next the one he sees in its collection, and those beside it in the list.
   useEffect(() => {
-    if (!isPhone || !inspector || status !== "shown") return;
+    if (!isPhone || !inspector || showsMelee || status !== "shown") return;
     const all = SLOTS.flatMap(({ guns }) => guns.map((gun) => gun.id));
     const at = all.indexOf(id);
     const worn = (gun: WeaponId, itsFinish = getLoadoutFinish(loadout, gun)) => ({ id: gun, finish: itsFinish, sight: getLoadoutSight(loadout, gun) });
     const collections = getFinishChoices(id).filter((choice) => isCollection(choice.id)).map((choice) => worn(id, choice.id));
-    void inspector.prepare([...collections, ...[all[at + 1], all[at - 1]].filter(Boolean).map((gun) => worn(gun))]);
-  }, [inspector, id, loadout, status, shownFinish, shownSight]);
+    void inspector.prepare([...collections, ...[all[at + 1], all[at - 1]].filter(Boolean).map((gun) => worn(gun))], [], melee ? [melee.id] : []);
+  }, [inspector, showsMelee, melee, id, loadout, status, shownFinish, shownSight]);
 
   const pick = (next: WeaponId) => {
     setLook({});
@@ -133,10 +159,21 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
     onSlotChange(nextSlot);
     if (loadout[nextSlot] !== next) onLoadoutChange({ ...loadout, [nextSlot]: next });
   };
+  const pickMelee = (next: string) => {
+    setLook({});
+    setPicks((count) => count + 1);
+    onSlotChange("melee");
+    if (next !== (melee?.id ?? "fists")) onLoadoutChange(withLoadoutMelee(loadout, next));
+  };
+  const text = showsMelee
+    ? describeMelee(melee)
+    : { name: weapon.name, kind: describeGun(id), line: `${weapon.job}.` };
+  const views = !showsMelee ? isLowGlass ? LOW_VIEWS : VIEWS : !melee ? FIST_VIEWS : isLowGlass ? LOW_VIEWS : KNIFE_VIEWS;
+  const emptyHand = <EmptyHandTiles current={melee} onPick={pickMelee} />;
   const widthOf = (column: string) => page.current?.querySelector<HTMLElement>(column)?.offsetWidth ?? 0;
 
   return (
-    <div className="gt-pages" ref={page}>
+    <div className={`gt-pages${showsMelee ? ` is-empty-hand${melee ? "" : " is-fists"}` : ""}`} ref={page}>
       <nav className="gt-pages-left" aria-label="Guns">
         {SLOTS.map(({ slot: listed, name, guns }) => (
           <section key={listed}>
@@ -157,7 +194,7 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
                     aria-checked={carried}
                     tabIndex={carried ? 0 : -1}
                     data-option={gun}
-                    className={`gt-gun-row${carried ? " is-carried" : ""}${gun === id ? " is-shown" : ""}`}
+                    className={`gt-gun-row${carried ? " is-carried" : ""}${gun === id && !showsMelee ? " is-shown" : ""}`}
                     // As in the gun rack: on a phone it loads from the touch on.
                     onPointerDown={isPhone ? () => void loadGun(gun, getLoadoutFinish(loadout, gun)) : undefined}
                     onClick={() => pick(gun)}
@@ -178,21 +215,31 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
             </div>
           </section>
         ))}
+        {/* There the lists slide anyway, and this is where he looks for it. */}
+        {isLowGlass ? emptyHand : null}
       </nav>
 
       <InspectorStage
         inspector={inspector}
         status={inspector === null ? "missing" : status}
-        label={`${weapon.name} in 3D`}
-        views={isLowGlass ? LOW_VIEWS : VIEWS}
+        label={`${text.name} in 3D`}
+        views={views}
         getRoom={() => ({ ...heightRoom(), left: widthOf(".gt-pages-left") + ROOM_SIDE, right: widthOf(".gt-pages-right") + ROOM_SIDE })}
-        fallback={<StillGun id={id} finish={shownFinish} sight={shownSight} className={`gt-still is-large is-${slot}`} />}
+        fallback={showsMelee
+          ? <StillMelee look={melee} />
+          : <StillGun id={id} finish={shownFinish} sight={shownSight} className={`gt-still is-large is-${slot}`} />}
         extra={
           <>
-            <button type="button" className="gt-view is-act" onClick={() => inspector?.workGun(id)}>
-              {byPad ? <PadPicturePrint picture="north" /> : null}
-              {isLowGlass ? "Action" : "Work the action"}
-            </button>
+            {showsMelee && !melee ? null : (
+              <button
+                type="button"
+                className="gt-view is-act"
+                onClick={() => showsMelee && melee ? inspector?.workKnife(melee.id) : inspector?.workGun(id)}
+              >
+                {byPad ? <PadPicturePrint picture="north" /> : null}
+                {showsMelee ? isLowGlass ? "A kill" : "Show a kill" : isLowGlass ? "Action" : "Work the action"}
+              </button>
+            )}
             {isLowGlass
               ? (
                 <button
@@ -209,12 +256,12 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
         }
       >
         <header className="gt-inspect-head" aria-live="polite">
-          <p>{describeGun(id)}</p>
-          <h1 key={id} className="gt-display">{weapon.name}</h1>
-          <p className="is-line">{weapon.job}.</p>
+          <p>{text.kind}</p>
+          <h1 key={text.name} className="gt-display">{text.name}</h1>
+          <p className="is-line">{text.line}</p>
         </header>
         {isLowGlass && !showsNumbers ? null : <dl className="gt-inspect-facts">
-          {getFacts(id).map(({ name, value }) => (
+          {(showsMelee ? getMeleeFacts() : getFacts(id)).map(({ name, value }) => (
             <div key={name}>
               <dt>{name}</dt>
               <dd>{value}</dd>
@@ -223,8 +270,8 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
         </dl>}
       </InspectorStage>
 
-      <aside className="gt-pages-right" aria-label={`How the ${weapon.name} looks`}>
-        <Tiles
+      <aside className="gt-pages-right" aria-label={showsMelee ? text.name : `How the ${weapon.name} looks`}>
+        {showsMelee ? <MeleeUse look={melee} keys={keys} /> : <Tiles
           name="Finish"
           kind="finish"
           options={getFinishChoices(id)}
@@ -235,8 +282,8 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
           onLook={(entry) => setLook(entry ? { finish: entry.id } : {})}
         >
           <p className="gt-pages-line">{getGunLook(id, shownFinish)?.line ?? getFinish(shownFinish).description}</p>
-        </Tiles>
-        {sights.length > 0
+        </Tiles>}
+        {sights.length > 0 && !showsMelee
           ? (
             <Choices
               name="Sight"
@@ -248,6 +295,7 @@ export function GunsPage({ slot, onSlotChange, loadout, onLoadoutChange }: {
             />
           )
           : null}
+        {isLowGlass ? null : emptyHand}
       </aside>
     </div>
   );

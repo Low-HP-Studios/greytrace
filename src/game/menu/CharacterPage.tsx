@@ -13,6 +13,7 @@ import {
 import { isPhone } from "../phone/phone-profile";
 import { HAIR_STYLES } from "../suits/hair-catalog";
 import { getLoadoutFinish, getWeapon, type WeaponLoadout } from "../weapons/catalog";
+import { getMeleeLook } from "../weapons/melee-looks";
 import { getLoadoutSight } from "../weapons/sight-choice";
 import { Choices, Tiles } from "./Choices";
 import { HairRows } from "./HairRows";
@@ -87,16 +88,18 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
   const dressed: SuitChoice = undressed ? { ...suit, outfit: "fitted" } : suit;
   const worn = getOutfit(suit.outfit);
   const text = describe(picked);
+  /** Without a gun he has what he chose on the Guns page. */
+  const melee = getMeleeLook(loadout.melee);
 
   useEffect(() => {
     if (!inspector) return;
     const id = inHand === "none" ? null : loadout[inHand];
-    const gun = id && { id, finish: getLoadoutFinish(loadout, id), sight: getLoadoutSight(loadout, id) };
-    return followShown(inspector.showBody({ characterId, suit: shown }, gun), (next) => {
+    const thing = id === null ? melee?.id ?? null : { id, finish: getLoadoutFinish(loadout, id), sight: getLoadoutSight(loadout, id) };
+    return followShown(inspector.showBody({ characterId, suit: shown }, thing), (next) => {
       setStatus(next);
       if (next === "shown") setStanding({ inspector, characterId });
     });
-  }, [inspector, characterId, shown, inHand, loadout, picks]);
+  }, [inspector, characterId, shown, inHand, loadout, melee, picks]);
 
   useEffect(() => {
     if (!inspector || !onHair) return;
@@ -137,7 +140,7 @@ export function CharacterPage({ characterId, onCharacterPick, suit, onSuitPick, 
     sheet?.characterId === characterId ? getSheetStyle(sheet.url, options, id) : undefined;
   const widthOf = (column: string) => page.current?.querySelector<HTMLElement>(column)?.offsetWidth ?? 0;
   const guns = [
-    { id: "none", name: "Nothing" },
+    { id: "none", name: melee?.name ?? "Nothing" },
     { id: "primary", name: getWeapon(loadout.primary).name },
     { id: "sidearm", name: getWeapon(loadout.sidearm).name },
   ] satisfies { id: InHand; name: string }[];
