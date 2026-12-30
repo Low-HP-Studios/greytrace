@@ -166,8 +166,12 @@ def grip(g):
 
 
 def colours():
-    """The roles of the Strake guns."""
-    return strake.colours()
+    """The roles of the Strake guns. The teal is theirs too, but duller: a gun shows the sun narrow plates that lean, a knife turns
+    whole flat boards into it, and as smooth as on the guns they flash bright turquoise."""
+    out = strake.colours()
+    for role in ("plank", "plank_low"):
+        out[role] = {**out[role], "rough": 0.62}
+    return out
 
 
 def build():

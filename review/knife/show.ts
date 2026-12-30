@@ -18,13 +18,13 @@ import { createWeaponHandAttach } from "../../src/game/scene/runtime/weapon-visu
 import { DEFAULT_SUIT } from "../../src/game/suits/catalog";
 import { getGunLook } from "../../src/game/weapons/collections";
 import { GRIP_FINGERS } from "../../src/game/weapons/grips";
-import { MELEE_LOOKS, type MeleeRest, readLights } from "../../src/game/weapons/melee-looks";
-import { getMeleeHolds, type MeleeHold } from "../../src/game/weapons/melee-looks/holds";
+import { MELEE_LOOKS, type MeleeHold, type MeleeRest, readLights } from "../../src/game/weapons/melee-looks";
+import { getMeleeHolds } from "../../src/game/weapons/melee-looks/holds";
 
 export type StageView = {
   body: "m-noedge" | "f-swat";
-  /** `hand`: before his own eyes. `pair`: the knife over the Wren of its collection, side on. `alone`: only the knife there. */
-  mode: "hand" | "pair" | "alone";
+  /** `hand`: before his own eyes. `pair`: the knife over the Wren of its collection, side on. `alone` and `gun`: only one of them there. */
+  mode: "hand" | "pair" | "alone" | "gun";
   hold: MeleeHold;
   /** In place of the look's own place before the eye. */
   rest: MeleeRest | null;
@@ -48,7 +48,7 @@ export type StageView = {
 
 export const START: StageView = {
   body: "m-noedge", mode: "hand", hold: "fist", rest: null, spin: 0, ring: 0, hits: 0, sinceKillMs: null,
-  at: [0, 13], yaw: 0, pitch: 0, fov: 50, zoom: null, turn: 0, tilt: 0, far: 0.6,
+  at: [0, 0], yaw: 0, pitch: 0, fov: 50, zoom: null, turn: 0, tilt: 0, far: 0.6,
 };
 
 /** Above the feet and ahead of the head joint, as the game has it (PlayerController.ts). */
@@ -109,8 +109,8 @@ export async function createKnifeShow(body: StageView["body"], renderer: THREE.W
     const { mode } = view;
     const inHand = mode === "hand";
     player.visible = held.root.visible = inHand;
-    shown.root.visible = !inHand;
-    wren.visible = mode === "pair";
+    shown.root.visible = !inHand && mode !== "gun";
+    wren.visible = mode === "pair" || mode === "gun";
     camera.fov = view.fov;
     const size = renderer.getSize(new THREE.Vector2());
     if (view.zoom) {
@@ -138,7 +138,7 @@ export async function createKnifeShow(body: StageView["body"], renderer: THREE.W
     updateViewModelDepth(inHand);
     if (!inHand) {
       q.setFromEuler(new THREE.Euler(view.tilt * DEG, view.turn * DEG, 0, "YXZ")).premultiply(camera.quaternion);
-      for (const [thing, up] of [[shown.root, mode === "pair" ? 0.062 : 0], [wren, -0.075]] as const) {
+      for (const [thing, up] of [[shown.root, mode === "pair" ? 0.062 : 0], [wren, mode === "pair" ? -0.075 : -0.05]] as const) {
         // Its left side to the eye, the tip to the left.
         thing.quaternion.setFromAxisAngle(v.set(0, 1, 0), -Math.PI / 2).premultiply(q);
         thing.position.set(0.035, up, -view.far).applyQuaternion(camera.quaternion).add(camera.position);
@@ -149,7 +149,7 @@ export async function createKnifeShow(body: StageView["body"], renderer: THREE.W
     updateFirstPersonBodyMaterials(clothes, 1, true, 0);
     updateFirstPersonHeadPivot(clothes);
     const hold = holds[view.hold];
-    placeAtRest(view.rest ?? look.rest[body][view.hold === "reverse" || view.hold === "axleReverse" ? "reverse" : "fist"], camera, place, turn);
+    placeAtRest(view.rest ?? look.rest[body][view.hold], camera, place, turn);
     handOnKnife(hold, place, turn, targets.rightWrist, targets.rightQuat);
     // The hand stays, the knife turns about the ring.
     v.copy(ringAt).applyQuaternion(turn).add(place);
@@ -160,10 +160,17 @@ export async function createKnifeShow(body: StageView["body"], renderer: THREE.W
     applyStanceArmIK(skeleton, "pistol", targets, 1, 0, 0);
     fingers.forEach((bone, i) => bone.quaternion.copy(hold.fingers[i]));
     player.updateMatrixWorld(true);
+    held.root.updateMatrixWorld(true);
     const { right } = skeleton;
     if (!right) return;
     const hand = right.hand.getWorldPosition(new THREE.Vector3());
-    const elbow = right.fore.getWorldPosition(w).negate().add(hand).normalize();
+    const arm = new THREE.Line3(right.fore.getWorldPosition(new THREE.Vector3()), hand);
+    // How near the middle line of the knife comes to that of the forearm.
+    const nearArm = Math.min(...[0, 0.05, 0.1, 0.152].map((z) => {
+      const point = held.root.localToWorld(new THREE.Vector3(0, 0, z));
+      return arm.closestPointToPoint(point, true, new THREE.Vector3()).distanceTo(point);
+    }));
+    const elbow = arm.start.clone().negate().add(hand).normalize();
     right.hand.getWorldQuaternion(q);
     const along = (axis: THREE.Vector3) => elbow.dot(axis.clone().applyQuaternion(q));
     const tip = held.sockets.tip.getWorldPosition(new THREE.Vector3()).project(camera);
@@ -172,7 +179,7 @@ export async function createKnifeShow(body: StageView["body"], renderer: THREE.W
       // Which way the hand is bent against the forearm.
       bentToPalm: Math.round(-Math.atan2(along(right.palmN), along(right.palmD)) / DEG),
       bentToThumb: Math.round(-Math.atan2(along(right.palmL), along(right.palmD)) / DEG),
-      twist: Math.round(right.twist.last / DEG), stretch: ikCorrections.stretchRight, tip: [tip.x, tip.y].map((n) => Math.round(n * 1000) / 1000),
+      twist: Math.round(right.twist.last / DEG), stretch: ikCorrections.stretchRight, nearArmMm: Math.round(nearArm * 1000), tip: [tip.x, tip.y].map((n) => Math.round(n * 1000) / 1000),
     };
   };
   return { body, root, pose, read: () => measured };

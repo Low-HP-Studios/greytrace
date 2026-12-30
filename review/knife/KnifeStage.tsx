@@ -15,7 +15,7 @@ import { createKnifeShow, type KnifeShow, START, type StageView } from "./show";
  */
 declare global {
   interface Window {
-    __knife?: { set(view: Partial<StageView>): void; read(): unknown; ready: boolean };
+    __knife?: { set(view: Partial<StageView>): void; read(): unknown; try(view: Partial<StageView>): unknown; ready: boolean };
   }
 }
 
@@ -37,12 +37,21 @@ function Show() {
       }
       window.__knife!.ready = true;
     };
-    window.__knife = { set: (part) => void change(part), read: () => show.current?.read(), ready: false };
+    window.__knife = {
+      set: (part) => void change(part),
+      read: () => show.current?.read(),
+      // Poses it at once, without a picture: for a search through many places.
+      try: (part) => {
+        show.current?.pose({ ...view.current, ...part }, camera as never);
+        return show.current?.read();
+      },
+      ready: false,
+    };
     void change({});
     return () => {
       gone = true;
     };
-  }, [gl, scene]);
+  }, [camera, gl, scene]);
   useFrame(() => show.current?.pose(view.current, camera as never));
   return null;
 }

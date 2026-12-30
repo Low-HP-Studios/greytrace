@@ -1,9 +1,17 @@
-import type { MeleeLook, MeleeRest } from "./index";
+import type { MeleeHold, MeleeLook, MeleeRest } from "./index";
 
-/** Low on the right, the blade up beside the crosshair and its left flat to the eye. */
-const FIST: MeleeRest = { at: [0.125, -0.13, -0.33], blade: [-0.35, 0.93, 0], spine: [0.7, 0.15, 0.69] };
-/** The blade out to the left, under the crosshair. */
-const REVERSE: MeleeRest = { at: [0.135, -0.07, -0.34], blade: [-0.93, -0.36, -0.05], spine: [0.32, -0.72, 0.6] };
+const REST: Record<MeleeHold, MeleeRest> = {
+  // Low on the right, the blade up beside the crosshair and its left flat to the eye.
+  fist: { at: [0.125, -0.13, -0.33], blade: [-0.35, 0.93, 0], spine: [0.7, 0.15, 0.69] },
+  // The blade out to the left, under the crosshair.
+  reverse: { at: [0.135, -0.07, -0.34], blade: [-0.93, -0.36, -0.05], spine: [0.32, -0.72, 0.6] },
+  // The palm to the left, higher than the fist, or most of the circle the knife draws is under the picture. More of its flat
+  // to the eye bends the wrist so far that the blade goes through the forearm.
+  axle: { at: [0.1, -0.035, -0.4], blade: [0.16, 0.99, -0.03], spine: [0.38, -0.04, 0.93] },
+  axleReverse: { at: [0.1, -0.035, -0.4], blade: [0.57, 0.81, -0.16], spine: [-0.41, 0.11, -0.9] },
+  // The back of the hand up, the knife level on the fingers.
+  roll: { at: [0.1, -0.135, -0.36], blade: [-0.9, 0.23, 0.37], spine: [-0.4, -0.07, -0.92] },
+};
 
 /** Three lapped boards step down to a cut-off blade; a shackle is the finger ring. */
 export const look: MeleeLook = {
@@ -31,8 +39,6 @@ export const look: MeleeLook = {
     holdMs: 120,
     outMs: 400,
   },
-  rest: {
-    "m-noedge": { fist: FIST, reverse: REVERSE },
-    "f-swat": { fist: FIST, reverse: REVERSE },
-  },
+  // The arms of both reach alike: tried on each (/review/knife/).
+  rest: { "m-noedge": REST, "f-swat": REST },
 };

@@ -15,6 +15,10 @@ export type Place = readonly [x: number, y: number, z: number];
 
 export type MeleeLookId = "rigger";
 
+/** The hand's fixed poses on a knife: what they are is told in `holds.ts`. */
+export const MELEE_HOLDS = ["fist", "reverse", "axle", "axleReverse", "roll"] as const;
+export type MeleeHold = (typeof MELEE_HOLDS)[number];
+
 /** Where the knife is before the player's own eyes: metres from the camera, and the ways its blade and its spine look. [right, up, back] */
 export type MeleeRest = { at: Place; blade: Place; spine: Place };
 
@@ -49,8 +53,8 @@ export type MeleeLook = {
     holdMs: number;
     outMs: number;
   };
-  /** By body (characters.ts), for each hold it is carried in. */
-  rest: Record<string, Record<"fist" | "reverse", MeleeRest>>;
+  /** A place in the picture for each hold, by body (characters.ts): there the wrist is bent by 24 degrees at the most. */
+  rest: Record<string, Record<MeleeHold, MeleeRest>>;
 };
 
 export const MELEE_LOOKS: readonly MeleeLook[] = [rigger];

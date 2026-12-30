@@ -1,10 +1,10 @@
 import type { HandGrip, HandRecord } from "../grips";
 import { readHand } from "../grips";
-import type { MeleeLookId } from "./index";
+import { MELEE_HOLDS, type MeleeHold, type MeleeLookId } from "./index";
 import rigger from "./rigger-holds.json";
 
 /**
- * How the right hand of a body has a knife: fixed poses made by scripts/blender/make_knife_grips.py. Wrist and turn are in
+ * `MeleeHold`: how the right hand of a body has a knife: fixed poses made by scripts/blender/make_knife_grips.py. Wrist and turn are in
  * the knife's frame, so where the knife goes, the hand goes.
  *
  *  - fist: blade up, how it is carried;
@@ -14,9 +14,6 @@ import rigger from "./rigger-holds.json";
  *    fingers. The fist closes from here. `axleReverse` is the same with the finger from the other flat, for the reverse grip;
  *  - roll: the knife across the backs of the open fingers.
  */
-export const MELEE_HOLDS = ["fist", "reverse", "axle", "axleReverse", "roll"] as const;
-export type MeleeHold = (typeof MELEE_HOLDS)[number];
-
 const FILES: Record<MeleeLookId, unknown> = { rigger };
 const read = new Map<string, Record<MeleeHold, HandGrip>>();
 

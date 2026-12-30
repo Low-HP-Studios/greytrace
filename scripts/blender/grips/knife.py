@@ -49,8 +49,9 @@ def reverse_spec(y, pitch, outer):
 # The turns from G to H (rows: H's x, y, z). The edge looks where the knuckles look.
 TO_HOLD = {"fist": np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float), "reverse": np.array([[-1, 0, 0], [0, 0, -1], [0, -1, 0]], float)}
 
-# The finger is the axle: it points straight out of the palm, the others stand open behind the circle the knife draws.
-AXLE = dict(Thumb=(0, -16, 0, 0, 2), Index=(3, 82, 6, 4), Middle=(3, 2, 14, 8), Ring=(-3, 7, 18, 10), Pinky=(-10, 13, 22, 12))
+# The finger is the axle: it points out of the palm and a little ahead, so that the circle the knife draws stays clear of the
+# forearm. The other fingers stand open behind it.
+AXLE = dict(Thumb=(0, -16, 0, 0, 2), Index=(3, 62, 6, 4), Middle=(3, -10, 10, 6), Ring=(-3, -7, 14, 8), Pinky=(-10, -2, 18, 10))
 # The open hand under a knife that goes over the backs of its fingers.
 ROLL = dict(Thumb=(4, -10, 0, 0, 0), Index=(5, 8, 16, 8), Middle=(1, 10, 18, 8), Ring=(-3, 14, 20, 10), Pinky=(-8, 20, 24, 12))
 
