@@ -37,6 +37,10 @@ const _entry = new THREE.Vector3();
 /** Pellets land together: each one throws up less. */
 const PELLET_SHARE = 0.45;
 
+/** A fist throws up less than a bullet. */
+const PUNCH_DUST = 0.35;
+const PUNCH_SHARE = 0.6;
+
 function share(id: WeaponId): number {
   return getWeapon(id).pellets ? PELLET_SHARE : 1;
 }
@@ -75,6 +79,17 @@ export const shotVisuals = {
   hitTarget(id: WeaponId, hit: TargetRaycastHit, drone: boolean, nowMs: number): void {
     if (drone) sprayFromSurface("metal", hit.point, hit.normal, share(id), nowMs);
     else sprayFromBody(hit.zone, hit.point, hit.normal, share(id), nowMs);
+  },
+  /** A fist on something hard: what flies off and no mark. */
+  punchWorld(hit: WorldRaycastHit, way: THREE.Vector3, nowMs: number): void {
+    const surface = bulletSurfaceOf(hit);
+    const water = surface === "water";
+    // Sparks are for bullets.
+    sprayFromSurface(surface === "metal" ? "concrete" : surface, water ? waterEntry(hit.point, way, _entry) : hit.point, water ? UP : hit.normal, PUNCH_DUST, nowMs);
+  },
+  punchTarget(hit: TargetRaycastHit, drone: boolean, nowMs: number): void {
+    if (drone) sprayFromSurface("metal", hit.point, hit.normal, PUNCH_SHARE, nowMs);
+    else sprayFromBody(hit.zone, hit.point, hit.normal, PUNCH_SHARE, nowMs);
   },
   /** A drone broke apart; `size` is its scale. */
   breakDrone(center: THREE.Vector3, size: number, nowMs: number): void {

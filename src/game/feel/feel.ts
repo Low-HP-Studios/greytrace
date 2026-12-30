@@ -43,6 +43,8 @@ export type Feel = {
   /** One of his bullets struck somebody, or killed him. */
   hit(head: boolean): void;
   kill(head: boolean): void;
+  /** His fist lands on somebody or on something hard. */
+  punch(): void;
   /** 3, 2, 1, then Go. */
   count(beat: number): void;
   go(): void;
@@ -79,6 +81,9 @@ export const feel: Feel = {
   },
   kill: (head) => {
     if (isFelt()) player.kill(head, gameNow());
+  },
+  punch: () => {
+    if (isFelt()) player.punch(gameNow());
   },
   count: () => {
     if (isFelt()) player.count(false, gameNow());

@@ -66,6 +66,8 @@ export type MeleeView = {
    * this frame (nothing there: the end of its reach), then the place of the landing.
    */
   readonly aim: THREE.Vector3;
+  /** What is there: the fist goes up to it and no further. "none": all the way out. */
+  readonly meets: MeleeStrike["kind"];
   /** 1, and down to 0 in `LET_GO_MS` once the punch is cut short: this much of it is left to be seen. */
   readonly share: number;
 };
@@ -100,11 +102,14 @@ export class Melee {
       kind: "none", point: new THREE.Vector3(), normal: new THREE.Vector3(0, 1, 0), distance: 0, targetId: "", zone: "body", drone: false,
     },
     aim: new THREE.Vector3(),
+    meets: "none",
     share: 0,
   };
   readonly view: MeleeView = this.now;
   /** For whoever looks up what the fist meets. */
   readonly strike: MeleeStrike = this.now.strike;
+  /** ... and for where the picture sends the fist. */
+  readonly shown: { aim: THREE.Vector3; meets: MeleeStrike["kind"] } = this.now;
   /** What happened in the last `step`. */
   started = false;
   landed = false;
@@ -217,7 +222,7 @@ export class Melee {
     now.armed = armed;
     now.landed = false;
     now.serial += 1;
-    this.strike.kind = "none";
+    now.meets = this.strike.kind = "none";
     this.strike.targetId = "";
     this.strike.distance = 0;
     this.started = true;

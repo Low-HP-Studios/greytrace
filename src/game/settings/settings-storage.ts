@@ -26,6 +26,7 @@ import {
   type StressModeCount,
 } from "../types";
 import { isPhone } from "../phone/phone-profile";
+import { FIXED_KEYS } from "./key-conflicts";
 import { PIXEL_RATIO_OPTIONS, STRESS_STEPS } from "./settings-constants";
 import { isStatsBarMode } from "./stats-bar-mode";
 import { DEFAULT_PAD_SETTINGS, readPadSettings } from "../input/pad/pad-settings";
@@ -74,8 +75,9 @@ export const SETTINGS_VERSIONS = {
    * 2: walk moved off Left Ctrl, where walking forward (Ctrl+W) closed the browser tab.
    * 3: inspect has a key.
    * 4: two places for every key, crouch on hold and on toggle are two actions, and the two for empty hands are one.
+   * 5: melee has a key.
    */
-  keybindsVersion: 4,
+  keybindsVersion: 5,
   /** 1: the ADS multipliers count on top of the zoom (weapons/ads.ts). */
   aimVersion: 1,
   /** 1: the dynamic crosshair shows the gun's real spread, and is on. */
@@ -153,14 +155,27 @@ const readPlaces = (saved: Record<string, unknown>, fallback: ControlBindings): 
   return keys;
 };
 
+/** Saves from before melee: G, or the next key that does nothing else for this player. */
+function giveMeleeKey(saved: Record<string, unknown>, { keybinds, secondKeys }: ReadKeys): ReadKeys {
+  if (typeof saved.melee === "string") return { keybinds, secondKeys };
+  const taken = [
+    ...Object.entries(keybinds).filter(([action]) => action !== "melee").map(([, code]) => code),
+    ...Object.values(secondKeys), ...FIXED_KEYS.map(({ code }) => code),
+  ];
+  const melee = [DEFAULT_CONTROL_BINDINGS.melee, "KeyY", "KeyU", "KeyI"].find((code) => !taken.includes(code)) ?? "";
+  return { keybinds: { ...keybinds, melee }, secondKeys };
+}
+
+type ReadKeys = Pick<GameSettings, "keybinds" | "secondKeys">;
+
 /** Both places of every action. A save without second keys is an old one, whatever version it names. */
-function readKeys(settings: Record<string, unknown>, version: unknown): Pick<GameSettings, "keybinds" | "secondKeys"> {
+function readKeys(settings: Record<string, unknown>, version: unknown): ReadKeys {
   const saved = isRecord(settings.keybinds) ? settings.keybinds : {};
   if (isRecord(settings.secondKeys)) {
-    return {
+    return giveMeleeKey(saved, {
       keybinds: readPlaces(saved, DEFAULT_CONTROL_BINDINGS),
       secondKeys: readPlaces(settings.secondKeys, DEFAULT_SECOND_KEYS),
-    };
+    });
   }
   // An old save never meant "" but for the two actions that could have no key.
   const written = Object.fromEntries(Object.entries(saved).filter(([, code]) => code !== ""));
@@ -179,7 +194,7 @@ function readKeys(settings: Record<string, unknown>, version: unknown): Pick<Gam
     keybinds.crouchToggle = keybinds.crouch;
     keybinds.crouch = "";
   }
-  return { keybinds, secondKeys };
+  return giveMeleeKey(saved, { keybinds, secondKeys });
 }
 
 /** Before aimVersion 1: default multiplier and ADS field of view per setting. */

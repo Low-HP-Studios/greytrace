@@ -6,7 +6,7 @@ import type { PadButton } from "./pad-state";
 /** What can be drawn of a controller: its buttons, a stick that is moved, and the whole d-pad. */
 export type PadPicture = PadButton | "leftStick" | "rightStick" | "dpad";
 /** Walking has no button of its own, and is named on signs and in the help. */
-export type PicturedAction = Exclude<HandAction, "lookAround"> | "move";
+export type PicturedAction = Exclude<HandAction, "lookAround" | "melee"> | "move";
 
 type Names = Record<"south" | "east" | "west" | "north" | "l1" | "r1" | "l2" | "r2" | "view" | "menu", string>;
 const NAMES: Record<PadPictures, Names> = {
