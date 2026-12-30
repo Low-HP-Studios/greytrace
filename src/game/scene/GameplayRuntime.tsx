@@ -2658,6 +2658,9 @@ export const GameplayRuntime = forwardRef<
 
     // Before the picture nods at a blow: what he strikes with goes by his aim.
     _knifeBody.turn.copy(camera.quaternion);
+    _knifeBody.eye.copy(playerMotion.eyeSpot);
+    _knifeBody.nowMs = nowMs;
+    _knifeBody.dt = clampedDelta;
     if (live && presentation.phase === "playing") {
       const { wall, over } = mover.view;
       const { parkour } = playerMotion;
@@ -2701,9 +2704,6 @@ export const GameplayRuntime = forwardRef<
       _knifeBody.strike = punches.view;
       _knifeBody.row = punches.melee.row;
       _knifeBody.count = punches.count;
-      _knifeBody.nowMs = nowMs;
-      _knifeBody.dt = clampedDelta;
-      _knifeBody.eye.copy(playerMotion.eyeSpot);
       _knifeBody.firstPerson = firstPerson;
       _knifeBody.softView = playerMotion.enabled;
       _knifeBody.own = playerMotion.enabled ? playerMotion.ownViewShare : firstPerson ? 1 : 0;
@@ -3107,6 +3107,7 @@ export const GameplayRuntime = forwardRef<
       const keepClipElbows = !madeGrip && !firstPerson && isShoulderedStance(displayedGun.stance)
         ? displayedGun.stance === "heavy" ? 0.3 : 1
         : 0;
+      if (knife && motionPosing) knifeHand.leave(stanceSkeleton, _knifeBody);
       applyStanceArmIK(
         stanceSkeleton,
         displayedGun.stance,

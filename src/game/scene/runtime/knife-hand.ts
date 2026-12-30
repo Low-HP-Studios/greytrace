@@ -21,8 +21,8 @@ import { applyStanceArmIK, beginStanceFrame, createGunHandTargets, getChestFrame
  * go on from there, softens whatever was cut short, and puts arm, fingers and knife where that leads. The left arm stays
  * the free arm of the body motion.
  *
- * In a frame: `undo` first of all, `pose` and `solve` after the free arms are placed and before `Parkour.keepHands`, `draw`
- * when every bone is where it stays. The knife is drawn in the hand as that turned out, so the two never come apart.
+ * In a frame: `undo` first of all, `take` after the free arms are placed and before `Parkour.keepHands`, or `leave` before
+ * the arms go to a gun, `draw` when every bone is where it stays. The knife is drawn in the hand as that turned out, so the two never come apart.
  */
 const { clamp, lerp } = THREE.MathUtils;
 
@@ -93,6 +93,8 @@ const PACE = { seconds: 0.09, jog: 5.6 };
 const AIR = { share: 0.006, most: 0.035, seconds: 0.05 };
 /** The shoulder as far as in a punch (`MOST_SHOULDER` in punch-hand.ts), and down (metres). */
 const SHOULDER = { own: 0.5, seen: 0.1, down: 0.06 };
+/** When a gun takes the hand out of a strike the shoulder goes home in this time (seconds). */
+const SHOULDER_HOME = 0.12;
 
 /** As others see it, from the chest: left, up, ahead (metres). The wrist, and the ways the blade and its spine look. */
 const SEEN = {
@@ -207,6 +209,15 @@ export class KnifeHand {
   private readonly twist: ArmChain["twist"] = { last: Number.NaN, strained: 0, roll: 0, rate: new Float32Array(1) };
   private readonly upperRest = new THREE.Vector3();
   private moved: ArmChain | null = null;
+  /** Where a strike had his shoulder in the last frame, in the frame of his aim, and whether it had it at all. */
+  private readonly joint = new THREE.Vector3();
+  private led = false;
+  /** How far that was from where a gun has it, how much of the way home is left (1 to 0), and the sleeve then. */
+  private readonly lead = new THREE.Vector3();
+  private leadLeft = 0;
+  private sleeveWas = 0;
+  /** The streak that is in the world now. */
+  private trail: KnifeTrail | null = null;
   /** What his legs push it away by now. */
   private readonly push = new THREE.Vector3();
   /** From one joint to the next, and how thick there. */
@@ -238,6 +249,10 @@ export class KnifeHand {
     this.serial = -1;
     this.push.set(0, 0, 0);
     this.twist.last = Number.NaN;
+    this.led = false;
+    this.leadLeft = 0;
+    this.trail?.clear();
+    this.trail = null;
     for (const one of [this.air, this.sprint, this.pace]) setEased(one, 0);
   }
 
@@ -246,6 +261,41 @@ export class KnifeHand {
     this.pose(knife, body, skeleton);
     if (body.firstPerson) ribs?.reset();
     this.solve(body, body.firstPerson ? null : ribs);
+  }
+
+  /**
+   * In place of `take` while a gun has the hands, before the arms go to it. A strike it cut had the shoulder far ahead:
+   * without this it is home in one frame, and `Parkour.keepHands` starts from a place the arm does not reach any more.
+   */
+  leave({ right: chain }: StanceSkeleton, body: Readonly<KnifeBody>): void {
+    if (!chain) return;
+    if (this.led) {
+      _back.copy(body.turn).invert();
+      this.lead.setFromMatrixPosition(chain.upper.matrixWorld).sub(body.eye).applyQuaternion(_back).sub(this.joint).negate();
+      this.leadLeft = 1;
+      this.sleeveWas = this.sleeve;
+      this.led = false;
+    }
+    this.sleeve = 0;
+    if (this.leadLeft <= 0) return;
+    this.upperRest.copy(chain.upper.position);
+    this.moved = chain;
+    this.goHome(chain, body);
+    this.sleeve = this.sleeveWas * smoothstep(this.leadLeft);
+  }
+
+  private keepJoint({ upper }: ArmChain, { eye, turn }: Readonly<KnifeBody>): void {
+    this.joint.setFromMatrixPosition(upper.matrixWorld).sub(eye).applyQuaternion(_r.copy(turn).invert());
+  }
+
+  /** What is left of a shoulder that was ahead. */
+  private goHome({ upper }: ArmChain, body: Readonly<KnifeBody>): void {
+    if (this.leadLeft <= 0 || !upper.parent) return;
+    this.leadLeft = Math.max(0, this.leadLeft - body.dt / SHOULDER_HOME);
+    upper.parent.matrixWorld.decompose(_v, _q, _size);
+    _v.copy(this.lead).multiplyScalar(smoothstep(this.leadLeft) / _size.x).applyQuaternion(body.turn).applyQuaternion(_q.invert());
+    upper.position.add(_v);
+    upper.updateMatrixWorld(true);
   }
 
   /** Works out this frame. `skeleton`: its arms and chest as the body motion or the clip has them. */
@@ -448,6 +498,7 @@ export class KnifeHand {
     const { shown, targets, rightOnly } = this;
     const chain = this.skeleton?.right;
     this.sleeve = 0;
+    this.led = false;
     if (!chain || !rightOnly || shown.hand <= 0) {
       this.twist.last = Number.NaN;
       return;
@@ -457,9 +508,12 @@ export class KnifeHand {
     _right.copy(RIGHT).applyQuaternion(body.turn).setY(0).normalize();
     this.upperRest.copy(chain.upper.position);
     this.moved = chain;
+    this.goHome(chain, body);
     if (shown.shoulder > 0) {
       const most = lerp(SHOULDER.seen, SHOULDER.own, body.own) * shown.shoulder * body.scale;
       this.sleeve = bringShoulder(chain, _right, -1, targets.rightWrist, most, SHOULDER.down * body.own * shown.shoulder, body.own) ?? 0;
+      this.led = true;
+      this.keepJoint(chain, body);
     }
     const { twist } = chain;
     chain.twist = this.twist;
@@ -475,10 +529,15 @@ export class KnifeHand {
       _pole.lerpVectors(_bend, _pole, shown.elbowShare);
       solveArmIK(chain, targets.rightWrist, targets.rightQuat, _pole, shown.hand);
     }
+    // (`Parkour.keepHands` goes by his eye in first person, and from outside by the shoulder as the collarbone has it by now.)
+    if (this.led && !body.firstPerson) this.keepJoint(chain, body);
     chain.twist = twist;
   }
 
-  /** Last of all: the knife is in the hand as that turned out, or on its own way. `visible`: he is drawn at all. */
+  /**
+   * Last of all: the knife is in the hand as that turned out, or on its own way. `visible`: he is drawn at all. Also without
+   * a knife in the picture, with the time of the frame (`nowMs`): the streak has to end.
+   */
   draw({ model, trail }: LoadedKnife, body: Readonly<KnifeBody>, visible: boolean): void {
     const { shown, out } = this;
     const { root } = model;
@@ -503,6 +562,7 @@ export class KnifeHand {
       model.ring.rotation.y = shown.ring;
       model.light(out.lights);
     }
+    this.trail = trail;
     if (body.strike) trail.step(body.strike, model, root.visible, body.nowMs);
   }
 }

@@ -15,6 +15,11 @@ const { KnifeCount, KnifeState } = await loadModule("/src/game/melee/knife-state
 const { createKnifeBody, KnifeHand } = await loadModule("/src/game/scene/runtime/knife-hand.ts");
 const { BLOWS, KnifeTrail } = await loadModule("/src/game/scene/runtime/knife-strikes.ts");
 const { KNIFE_TIMES } = await loadModule("/src/game/scene/runtime/knife-show.ts");
+const { Parkour } = await loadModule("/src/game/scene/runtime/parkour.ts");
+const { ViewChange } = await loadModule("/src/game/scene/runtime/view-change.ts");
+const { solveArmIK } = await loadModule("/src/game/scene/runtime/arm-ik.ts");
+const { MovementSim } = await loadModule("/src/sim/movement/movement-sim.ts");
+const { LAB_WORLD } = await loadModule("/src/sim/movement/lab.ts");
 const { createStanceSkeleton } = await loadModule("/src/game/scene/runtime/weapon-stance.ts");
 const { getMeleeLook } = await loadModule("/src/game/weapons/melee-looks/index.ts");
 const { getMeleeHolds } = await loadModule("/src/game/weapons/melee-looks/holds.ts");
@@ -70,6 +75,7 @@ async function createFencer(id, own) {
       root.updateMatrixWorld(true);
       Object.assign(body, { row: melee.row, nowMs: now, dt });
       if (state.view.doing !== "away") hand.take(knife, body, skeleton, null);
+      he.arms?.(dt);
       root.updateMatrixWorld(true);
       hand.draw(knife, body, state.view.doing !== "away");
     },
@@ -86,6 +92,35 @@ async function createFencer(id, own) {
   };
   return he;
 }
+/** A gun takes the hand over as in the game: the arm goes to its hold, and `Parkour.keepHands` brings the hand there. */
+function withGun(he) {
+  const { hand, skeleton, knife, body } = he;
+  const parkour = new Parkour();
+  const elbows = new ViewChange();
+  const sim = new MovementSim(LAB_WORLD);
+  sim.reset(0, 0, 0, 0);
+  const stands = sim.advance(1000, 0);
+  const [gun, feet, hold, down] = [{}, new THREE.Vector3(), new THREE.Vector3(0.14, 1.36, -0.22), new THREE.Vector3(0.3, -1, 0)];
+  const turn = new THREE.Quaternion();
+  const { take } = hand;
+  he.arms = (dt) => {
+    const armed = !he.has;
+    parkour.step(stands, feet, 0, 0, 0, false, dt);
+    if (armed) {
+      hand.leave(skeleton, body);
+      solveArmIK(skeleton.right, hold, turn, down, 1);
+    } else {
+      take.call(hand, knife, body, skeleton, null);
+      // Any turn will do for the gun, so the one the hand has.
+      skeleton.right.hand.getWorldQuaternion(turn);
+    }
+    parkour.keepHands(skeleton, armed ? gun : null, body.firstPerson ? body.eye : null);
+    elbows.keepElbows(skeleton, 0, dt, armed);
+    if (armed && he.state.view.doing !== "away") hand.pose(knife, body, skeleton);
+  };
+  hand.take = () => {};
+}
+
 /** Until it is drawn and rests. */
 function draw(he, rate) {
   let now = 1000;
@@ -196,6 +231,35 @@ describe("the knife on a body", () => {
         he.has = false;
         run(400, "a gun");
         assert.equal(he.knife.model.root.visible, false);
+      }
+    }
+  });
+
+  test("a gun that takes the hand out of a strike: neither hand nor elbow jumps", async () => {
+    for (const id of Object.keys(BODIES)) {
+      for (const own of [1, 0]) {
+        for (const blow of ["slash", "back", "stab", "flying"]) {
+          for (const at of [100, 140, 180, 260, 340]) {
+            const he = await createFencer(id, own);
+            withGun(he);
+            he.meets = "none";
+            he.aim.set(0, 1.6, -1.6);
+            let now = strikeUntil(he, blow, draw(he, 200), 5);
+            const from = now;
+            const last = { hand: he.joint("hand"), fore: he.joint("fore") };
+            for (; now < from + at + 400; now += 5) {
+              if (now - from >= at) he.has = false;
+              he.step(now, 1 / 200);
+              for (const name of ["hand", "fore"]) {
+                const is = he.joint(name);
+                const step = is.distanceTo(last[name]);
+                if (now - from >= at) assert.ok(step < 0.065, `${id}, own ${own}, ${blow} cut at ${at}: ${name} ${(step * 100).toFixed(1)} cm after ${Math.round(now - from - at)} ms`);
+                last[name] = is;
+              }
+            }
+            assert.ok(he.joint("hand").distanceTo(new THREE.Vector3(0.14, 1.36, -0.22)) < 0.03, "at the gun");
+          }
+        }
       }
     }
   });
@@ -427,6 +491,29 @@ describe("the streak of the edge", () => {
     assert.ok(lastOf - landed <= 70 + 105, `${lastOf - landed} ms after the landing`);
     assert.deepEqual([geometry.attributes.position.array, geometry.attributes.trail.array, geometry.index.array].map((array, i) => array === arrays[i]), [true, true, true]);
     trail.dispose();
+  });
+
+  test("ends by the clock of the game also without the knife in the picture, and is gone in the menu", async () => {
+    for (const leaves of ["the picture", "for the menu"]) {
+      const he = await createFencer("m-noedge", 1);
+      const { root } = he.knife.model;
+      he.knife.model.sockets = { edgeHeel: new THREE.Object3D(), edgeEnd: new THREE.Object3D() };
+      he.knife.model.sockets.edgeEnd.position.set(0, 0, 0.12);
+      root.add(...Object.values(he.knife.model.sockets));
+      const trail = (he.knife.trail = new KnifeTrail(he.knife.model));
+      trail.clear();
+      let now = strikeUntil(he, "slash", draw(he, 200), 5);
+      for (const from = now; now < from + 120; now += 5) he.step(now, 1 / 200);
+      assert.ok(drawn(trail) > 0);
+      if (leaves === "for the menu") he.hand.reset();
+      else {
+        for (const from = now; now < from + 110; now += 5) {
+          he.body.nowMs = now;
+          he.hand.draw(he.knife, he.body, false);
+        }
+      }
+      assert.equal(drawn(trail), 0, leaves);
+    }
   });
 
   test("a frame that stands draws the same one, and bare fists have none", () => {
