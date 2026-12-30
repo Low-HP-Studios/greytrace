@@ -1,0 +1,61 @@
+import * as THREE from "three";
+import type { HandGrip } from "../../weapons/grips";
+import type { MeleeLook, MeleeRest } from "../../weapons/melee-looks";
+import { type LightUniforms, lightUp, newUniforms } from "./gun-look";
+import { makeViewModel, ownMaterials } from "./view-model";
+
+/** A knife made ready for the hand: its own copy of the model, and what the game moves or lights on it. */
+export type MeleeModel = {
+  root: THREE.Object3D;
+  /** The shackle: turn it about its own Y. */
+  ring: THREE.Object3D;
+  sockets: Record<keyof MeleeLook["sockets"], THREE.Object3D>;
+  /** How bright each bar and, last, the slot is: what `readLights` gives. */
+  light(levels: readonly number[]): void;
+};
+
+/**
+ * `source`: the loaded model, which stays as it is. `held`: before the player's own eyes, with the view model's scale and
+ * depth, like a held gun. Each bar has numbers of its own, but all are drawn with the shader of the Strake guns' line.
+ * Null: a part is missing.
+ */
+export function createMeleeModel(look: MeleeLook, source: THREE.Object3D, held: boolean): MeleeModel | null {
+  const root = source.clone(true);
+  const ring = root.getObjectByName(look.ring.node);
+  const sockets = Object.entries(look.sockets).map(([name, { node }]) => [name, root.getObjectByName(node)] as const);
+  const bars = [...look.light.bars, look.light.slot].map((name) => root.getObjectByName(name));
+  if (!ring || sockets.some(([, node]) => !node) || bars.some((bar) => !bar)) return null;
+  if (held) makeViewModel(root);
+  else ownMaterials(root);
+  const uniforms = bars.map((bar): LightUniforms => {
+    // The bars came with one material between them.
+    ownMaterials(bar!);
+    const own = newUniforms({ from: 0, to: 1, round: false, gap: 0, steps: 0, stepPerShot: false, level: 1 });
+    lightUp(bar!, own, held);
+    return own;
+  });
+  const light = (levels: readonly number[]) => uniforms.forEach(({ uLevel }, i) => { uLevel.value = levels[i]; });
+  light([...look.light.bars.map(() => look.light.rest), 0]);
+  return { root, ring, sockets: Object.fromEntries(sockets) as MeleeModel["sockets"], light };
+}
+
+const _x = new THREE.Vector3();
+const _y = new THREE.Vector3();
+const _z = new THREE.Vector3();
+const _basis = new THREE.Matrix4();
+
+/** The place of a knife at rest before a camera, in the world. */
+export function placeAtRest({ at, blade, spine }: MeleeRest, camera: THREE.Object3D, position: THREE.Vector3, turn: THREE.Quaternion): void {
+  _z.fromArray(blade).normalize();
+  _y.fromArray(spine);
+  _y.addScaledVector(_z, -_y.dot(_z)).normalize();
+  _x.crossVectors(_y, _z);
+  turn.setFromRotationMatrix(_basis.makeBasis(_x, _y, _z)).premultiply(camera.quaternion);
+  position.fromArray(at).applyQuaternion(camera.quaternion).add(camera.position);
+}
+
+/** Where the hand bone has to be, in the world, for a knife in this place: the target of the arm. */
+export function handOnKnife(hold: HandGrip, position: THREE.Vector3, turn: THREE.Quaternion, wrist: THREE.Vector3, hand: THREE.Quaternion): void {
+  wrist.copy(hold.wrist).applyQuaternion(turn).add(position);
+  hand.copy(turn).multiply(hold.turn);
+}

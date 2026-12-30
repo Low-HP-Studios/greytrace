@@ -1,0 +1,109 @@
+"""Makes the holds of a knife (knives/): how the right hand of each body has it. Fixed poses, like those of make_grips.py.
+
+  blender --background --factory-startup --python scripts/blender/make_knife_grips.py -- [--knife rigger] [--body m,f] [--views DIR] [--no-write]
+
+  fist        blade up, all four fingers round the grip: how it is carried
+  reverse     blade down, the index finger in the ring
+  axle        the index finger alone in the ring, the other fingers open: the knife turns about its own +X through `socket_ring`.
+              From here the fist closes on it
+  axleReverse the same with the finger from the other flat: from here the reverse grip closes
+  roll        the knife across the backs of the open fingers
+
+A hold with a fault (Held.faults) is refused and the exit code is 1. --views draws each from six sides: look at them.
+Output: src/game/weapons/melee-looks/<knife>-holds.json, with what it was made from (`made`, checked by tests/melee-looks.test.mjs).
+After a change to the knife, a hand or a body's height run it again.
+"""
+
+import argparse
+import hashlib
+import importlib
+import json
+import os
+import sys
+import time
+import types
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+
+import numpy as np  # noqa: E402
+
+from grips import knife as kg  # noqa: E402
+from grips.glb import Glb, matrix_quat  # noqa: E402
+from grips.hand import Hand  # noqa: E402
+
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+ASSETS = os.path.join(ROOT, "public", "assets")
+BODIES = {"m": ("m-noedge", "gt_m_body_noedge"), "f": ("f-swat", "gt_f_body_swat")}
+GAME_HEIGHT = 1.65             # CHARACTER_TARGET_HEIGHT
+
+
+def read(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def short(numbers):
+    return [round(float(n), 5) for n in numbers]
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--knife", default="rigger")
+    p.add_argument("--body", default="m,f")
+    p.add_argument("--only", default="")
+    p.add_argument("--views")
+    p.add_argument("--no-write", action="store_true")
+    a = p.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    ring = importlib.import_module(f"knives.{a.knife}").RING
+    path = os.path.join(ASSETS, "weapons", "melee", f"gt_melee_{a.knife}.glb")
+    parts, _ = Glb(path).parts()
+    triangles = np.concatenate(list(parts.values()))
+    solid = kg.Fine(triangles, (-0.035, -0.075, -0.105), (0.035, 0.055, 0.180))
+    made, out, bad = [read(path)], {}, 0
+    for body in a.body.split(","):
+        name, file = BODIES[body]
+        glb_path = os.path.join(ASSETS, "models", "character", "base", f"{file}.glb")
+        made.append(read(glb_path))
+        glb = Glb(glb_path)
+        height = np.ptp(np.concatenate([glb.accessor(q["attributes"]["POSITION"])[:, 1] for m in glb.json["meshes"] for q in m["primitives"]]))
+        hand = Hand(glb, "Right", GAME_HEIGHT / height)
+        scale = hand.size * np.linalg.norm(hand.joint_rest("Middle", 3)) / kg.MALE_REACH
+        makers = {
+            "fist": lambda: kg.closed("fist", hand, scale, triangles, ring),
+            "reverse": lambda: kg.closed("reverse", hand, scale, triangles, ring),
+            "axle": lambda: kg.axle(hand, scale, triangles, solid, ring, False),
+            "axleReverse": lambda: kg.axle(hand, scale, triangles, solid, ring, True),
+            "roll": lambda: kg.roll(hand, scale, triangles, solid),
+        }
+        out[name] = {}
+        for kind, make in makers.items():
+            if a.only and kind not in a.only.split(","):
+                continue
+            t = time.time()
+            held = make()
+            bad += len(held.faults)
+            turns = hand.locals(held.bend)
+            out[name][kind] = {"wrist": short(held.wrist), "turn": short(matrix_quat(held.turn)),
+                               "fingers": [v for bone in hand.bones[1:] for v in short(matrix_quat(turns[bone]))]}
+            deep = -np.sort(solid.at(hand.skin(held.bones())))[2] * 1000
+            print(f"[knife grips] {body} {kind}: {held.said}; {deep:.1f} mm in the metal; {'; '.join(held.faults) or 'no fault'} ({time.time() - t:.0f} s)", flush=True)
+            if a.views:
+                from grips.views import render
+                x = types.SimpleNamespace(x=None, blade=None, bones=lambda _x, h=held: h.bones(), point=lambda b, n: hand.joint(b, n))
+                render(a.views, f"{a.knife}-{body}-{kind}", path, {"right": hand}, {"right": x}, size=420)
+    if a.no_write or a.only or len(out) < len(BODIES):
+        return bad
+    if not bad:
+        to = os.path.join(ROOT, "src", "game", "weapons", "melee-looks", f"{a.knife}-holds.json")
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        lines = [f'"made": "{hashlib.sha1(b"".join(made)).hexdigest()[:12]}"']
+        lines += [f'"{body}": {{\n' + ",\n".join(f'"{k}": {json.dumps(v, separators=(",", ":"))}' for k, v in holds.items()) + "\n}" for body, holds in out.items()]
+        with open(to, "w", newline="\n") as f:
+            f.write("{\n" + ",\n".join(lines) + "\n}\n")
+    return bad
+
+
+if __name__ == "__main__":
+    sys.exit(1 if main() else 0)
