@@ -11,6 +11,9 @@ const { FLINCH } = await loadModule("/src/game/melee/flinch-data.ts");
 const { createHitboxHit } = await loadModule("/src/game/hitboxes.ts");
 const { Punches } = await loadModule("/src/game/scene/runtime/punches.ts");
 
+const { TuningBook } = await loadModule("/src/game/tuning/values.ts");
+const { TUNING_TABS } = await loadModule("/src/game/tuning/tabs.ts");
+
 const MALE = { file: BODIES.male, id: "m-noedge" };
 const FEMALE = { file: BODIES.female, id: "f-swat" };
 const WHOLE_MS = FLINCH.riseMs + FLINCH.homeMs;
@@ -208,6 +211,16 @@ describe("a flinch", () => {
     for (let i = 0; i < 25; i += 1) both(pair, 10);
     assert.equal(struck.flinch.on, false);
     assert.deepEqual(struck.pose(), calm.pose());
+  });
+
+  test("saved tuning: from before the punch it changes nothing, with a punch but no flinch it plays as it did, without one", () => {
+    const book = new TuningBook(TUNING_TABS);
+    const all = book.everyNumber({});
+    assert.equal(all["melee.flinch"], 100);
+    const older = Object.fromEntries(Object.entries(all).filter(([key]) => key !== "melee.flinch"));
+    assert.deepEqual(book.changesFor({ changed: {}, all: older }), { "melee.flinch": 0 });
+    assert.deepEqual(book.changesFor({ changed: {}, all }), {});
+    assert.deepEqual(book.changesFor({ changed: {}, all: Object.fromEntries(Object.entries(older).filter(([key]) => !key.startsWith("melee."))) }), {});
   });
 
   test("a drone does nothing", () => {
