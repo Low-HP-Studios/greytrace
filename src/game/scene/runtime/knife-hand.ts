@@ -59,6 +59,8 @@ export type KnifeBody = {
   /** Over the ground, 0 in the air; and up, 0 on the ground (m/s). */
   speed: number;
   verticalSpeed: number;
+  /** 0-1: down in a crouch or a slide. */
+  low: number;
   /** 0-1: he is right at a wall, where a gun would stand up. */
   atWall: number;
   scale: number;
@@ -69,11 +71,12 @@ export const createKnifeBody = (): KnifeBody => ({
   // Never read before they are filled in.
   ...({} as Pick<KnifeBody, "holds" | "rest" | "doing" | "strike" | "row" | "count">),
   nowMs: 0, dt: 0, eye: new THREE.Vector3(), turn: new THREE.Quaternion(), firstPerson: true, own: 1, softView: true, step: new THREE.Vector3(),
-  sprints: false, speed: 0, verticalSpeed: 0, atWall: 0, scale: 1,
+  sprints: false, speed: 0, verticalSpeed: 0, low: 0, atWall: 0, scale: 1,
 });
 
 /** How long what was cut short is still mixed in (seconds). */
 const SOFT = { striking: 0.06, going: 0.05, held: 0.12, coming: 0.1, looking: 0.16, away: 0.1 } satisfies Record<KnifeView["doing"], number>;
+const STILL_SEEN_MS = 100;
 /** On Classic V changes the view in one frame. */
 const VIEW_SECONDS = 0.24;
 
@@ -93,10 +96,15 @@ const SEEN = {
   wrist: [-0.2, -0.27, 0.2],
   blade: [0.22, 0.8, 0.56],
   spine: [-0.5, 0.35, -0.8],
+  /** Down on his legs it is higher, or the knee has it. */
+  low: [-0.17, -0.13, 0.27],
   /** At a wall it is nearer and straight up. */
   atWall: { wrist: [-0.24, -0.24, 0.1], blade: [0.1, 0.98, 0.12] },
   /** In a run the arm swings as an empty one: this much of it, and how far the blade rocks with it (radians for each metre). */
   swing: 0.75,
+  /** ... clear of his hip and his thigh (metres), and the blade does not lean to him then. */
+  clear: 0.025,
+  runs: [0, 0.78, 0.62],
   rock: 1.1,
 } as const;
 
@@ -163,9 +171,9 @@ export class KnifeHand {
   /** The knife as it was drawn last, in the frame of his aim, and when its motion changed. */
   private readonly drawnAt = new THREE.Vector3();
   private readonly drawnTurn = new THREE.Quaternion();
+  private drawnMs = Number.NEGATIVE_INFINITY;
   private readonly fromAt = new THREE.Vector3();
   private readonly fromTurn = new THREE.Quaternion();
-  private loose = false;
   private readonly air = createEased();
   private readonly sprint = createEased();
   private readonly pace = createEased();
@@ -255,7 +263,8 @@ export class KnifeHand {
         keep(this.shown, was);
         this.fromAt.copy(this.drawnAt);
         this.fromTurn.copy(this.drawnTurn);
-        this.t = this.serial < 0 || view.from === "away" ? 1 : 0;
+        // Gone and here again at once is no other knife.
+        this.t = nowMs - this.drawnMs > STILL_SEEN_MS ? 1 : 0;
         this.seconds = turned ? VIEW_SECONDS : SOFT[view.doing];
       }
       this.serial = view.serial;
@@ -263,7 +272,6 @@ export class KnifeHand {
     }
     this.t = Math.min(1, this.t + dt / this.seconds);
     this.mix(look, holds, out);
-    this.loose = view.doing === "going";
     this.fingers.share = this.shown.hand;
     // (Drawn into the picture only by his own eyes.)
     this.away = this.shown.real * body.own;
@@ -322,14 +330,15 @@ export class KnifeHand {
 
     if (!getChestFrame(skeleton, _chest, _chestTurn)) return;
     const { atWall } = body;
-    toFixed(_v, SEEN.wrist).lerp(toFixed(_w, SEEN.atWall.wrist), atWall).multiplyScalar(scale);
+    toFixed(_v, SEEN.wrist).lerp(toFixed(_w, SEEN.low), body.low).lerp(toFixed(_w, SEEN.atWall.wrist), atWall).multiplyScalar(scale);
     // Where an empty hand would be now, from the chest.
     _w.setFromMatrixPosition(right.hand.matrixWorld).sub(_chest).applyQuaternion(_q.copy(_chestTurn).invert());
-    const swing = SEEN.swing * smoothstep(this.pace.value * 0.5 + 0.5 * sprint) * (1 - atWall);
+    const swing = SEEN.swing * smoothstep(this.pace.value * 0.5 + 0.5 * sprint) * (1 - atWall) * (1 - body.low);
     const rocks = clamp(_w.z / scale, -0.3, 0.4) * SEEN.rock * swing;
     _v.lerp(_w, swing);
+    _v.x -= SEEN.clear * scale * Math.max(swing, body.low);
     turnTo(
-      mixed(SEEN.blade, SEEN.atWall.blade, atWall, _bladeWay), SEEN.spine, _seenTurn,
+      mixed(mixed(SEEN.blade, SEEN.runs, swing, _bladeWay), SEEN.atWall.blade, atWall, _bladeWay), SEEN.spine, _seenTurn,
     );
     _seenTurn.premultiply(_q.setFromAxisAngle(RIGHT, rocks));
     // From the wrist to the middle of the grip.
@@ -383,18 +392,19 @@ export class KnifeHand {
     const chain = this.skeleton?.right;
     root.visible = visible && out.shown && chain !== undefined;
     if (root.visible && chain) {
-      if (this.loose) {
-        root.position.copy(_knifeAt).applyQuaternion(body.turn).add(body.eye);
-        root.quaternion.copy(body.turn).multiply(_knifeTurn);
-      } else {
+      root.position.copy(_knifeAt).applyQuaternion(body.turn).add(body.eye);
+      root.quaternion.copy(body.turn).multiply(_knifeTurn);
+      if (shown.hand > 0) {
+        // A hand that is only on its way to it does not have it yet.
         chain.hand.updateWorldMatrix(true, false);
         chain.hand.matrixWorld.decompose(_v, _q, _size);
-        root.position.copy(shown.inHand).applyQuaternion(_q).add(_v);
-        root.quaternion.copy(_q).multiply(shown.inHandTurn);
+        root.position.lerp(_w.copy(shown.inHand).applyQuaternion(_q).add(_v), shown.hand);
+        root.quaternion.slerp(_r.copy(_q).multiply(shown.inHandTurn), shown.hand);
       }
       root.updateMatrixWorld(true);
       _back.copy(body.turn).invert();
       this.drawnAt.subVectors(root.position, body.eye).applyQuaternion(_back);
+      this.drawnMs = body.nowMs;
       this.drawnTurn.copy(_back).multiply(root.quaternion);
       model.ring.rotation.y = shown.ring;
       model.light(out.lights);

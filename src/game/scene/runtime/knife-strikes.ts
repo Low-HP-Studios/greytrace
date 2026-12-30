@@ -60,6 +60,9 @@ export class KnifeStrikes {
     out.turn.slerpQuaternions(_homeTurn, _turn, smoothstep(share * 1.3));
     out.shoulder = (view.kind === "flying" ? 1.3 : 1) * Math.min(1, share * 1.5);
     out.real = smoothstep(share * 1.3);
+    // Under the hand, or he would look at his sleeve.
+    out.elbow.set(0.5, -0.85, 0.1);
+    out.elbowShare = smoothstep(share * 1.3);
   }
 }
 
