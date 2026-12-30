@@ -39,6 +39,8 @@ export class GripFingers {
   private readonly hands: Record<GripHand, Finger[]>;
   private readonly shaper: FingerShaper;
   private fresh = true;
+  /** 0-1, left and right: closed to a fist, over whatever the hand does. */
+  private readonly fists: [number, number] = [0, 0];
 
   constructor(model: THREE.Object3D, private readonly grips: BodyGrips | null) {
     const bones = new Map<string, THREE.Bone>();
@@ -56,6 +58,12 @@ export class GripFingers {
       );
     this.hands = { Right: hand("Right"), Left: hand("Left") };
     this.shaper = new FingerShaper(model);
+  }
+
+  /** Before `apply` or `loose`: how far each hand is a fist (0-1). */
+  setFists(left: number, right: number): void {
+    this.fists[0] = left;
+    this.fists[1] = right;
   }
 
   get(gun: WeaponId): GunGrip | null {
@@ -94,6 +102,7 @@ export class GripFingers {
       lay(Right[i], rightWeight);
       lay(Left[i], leftWeight);
     }
+    this.close();
   }
 
   /** Open on the way (or round what it carries), closing as it arrives. Null: on its hold. */
@@ -129,6 +138,22 @@ export class GripFingers {
       Right[i].pose.slerp(_finger.copy(right[i]).slerp(rightRun[i], closed), hold);
       lay(Left[i], weight);
       lay(Right[i], weight);
+    }
+    this.close();
+  }
+
+  private close(): void {
+    const { fists, hands, shaper } = this;
+    for (let side = 0; side < 2; side += 1) {
+      const share = fists[side];
+      if (share <= 0) continue;
+      const name = side === 0 ? "Left" : "Right";
+      const shape = shaper.get(name, "fist");
+      for (let i = 0; i < GRIP_JOINTS; i += 1) {
+        const { bone, written } = hands[name][i];
+        bone.quaternion.slerp(shape[i], share);
+        written.copy(bone.quaternion);
+      }
     }
   }
 

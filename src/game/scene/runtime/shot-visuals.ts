@@ -39,7 +39,7 @@ const PELLET_SHARE = 0.45;
 
 /** A fist throws up less than a bullet. */
 const PUNCH_DUST = 0.35;
-const PUNCH_SHARE = 0.6;
+const PUNCH_SHARE = 0.35;
 
 function share(id: WeaponId): number {
   return getWeapon(id).pellets ? PELLET_SHARE : 1;

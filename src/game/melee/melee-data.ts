@@ -34,10 +34,12 @@ export const MELEE = {
   /** Half the width of a fist, and what is forgiven around it: both sides of the aim, never further ahead (metres). */
   fist: 0.09,
   forgives: 0.04,
+  /** At the landing on something the view nods by this much, and back (degrees). The aim stays. */
+  viewPush: 0.8,
   punch: { head: 50, body: 30, leg: 20, reach: 1.25, landMs: 120, openMs: 30, wholeMs: 500, nextMs: 550, fireMs: 350 },
   /** Half as much again. */
   flying: { head: 75, body: 45, leg: 30, reach: 1.6, landMs: 170, openMs: 60, wholeMs: 700, nextMs: 750, fireMs: 500 },
-} satisfies { fist: number; forgives: number } & Record<MeleeKind, MeleeRow>;
+} satisfies { fist: number; forgives: number; viewPush: number } & Record<MeleeKind, MeleeRow>;
 
 /** A press this long before the hand is free still counts, like an early click of the trigger. */
 export const EARLY_PRESS_MS = 150;

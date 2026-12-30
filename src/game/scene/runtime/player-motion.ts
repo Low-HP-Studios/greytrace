@@ -4,11 +4,13 @@ import { keepFootOverFloor, lowestOfFoot, pointFoot, raiseFoot } from "../../ani
 import { HumanBody } from "../../anim/human-body";
 import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
 import { GUN_HEAVE } from "../../anim/parkour";
+import { type PunchFrame, PunchMotion } from "../../anim/punch";
 import { RUN, RunCarry, type RunFrame } from "../../anim/run-carry";
 import { StanceEasing, type StanceKeys } from "../../anim/stance-easing";
 import { PEEK_TRAVEL } from "../../anim/upper-body";
 import type { CharacterDefinition } from "../../characters";
 import type { BlockingVolume } from "../../map-layout";
+import type { Melee } from "../../melee/melee";
 import { VIEW_TUNING } from "../../movement";
 import { loadCharacterClipSet } from "../character-clip-set";
 import { CHARACTER_YAW_OFFSET } from "../scene-constants";
@@ -160,6 +162,11 @@ export class PlayerMotion {
   readonly parkour = new Parkour();
   /** The gun in a run, off the aim and with the steps. */
   readonly run = new RunCarry();
+  /** What the trunk and the legs do in a punch, and the guard; `fists` are the rules it goes by (GameplayRuntime says so). */
+  readonly punch = new PunchMotion();
+  fists: Melee | null = null;
+  private readonly punchFrame: PunchFrame = { far: 0, low: 0, inAir: false, empty: false, dash: 0, sliding: false };
+  private punchStepped = false;
   private readonly runFrame: RunFrame = { sprinting: false, hands: false, aiming: false, busy: 0, running: false, speed: 0, verticalSpeed: 0, turnRate: 0, aimPitch: 0 };
   private readonly runTrunk = { share: 0, chest: 0, sway: 0, faces: 0, shoulders: 0 };
   /** He aims or fires, and his left hand has a magazine or another gun to see to (GameplayRuntime says so). */
@@ -266,6 +273,7 @@ export class PlayerMotion {
   step(playing: boolean, dt: number): void {
     const { player, frame, eyeShare, parkour } = this;
     this.stepKeys(dt);
+    this.stepPunch(dt);
     if (this.fresh) setEased(this.ownView, frame.firstPerson ? 1 : 0);
     else easeTowards(this.ownView, frame.firstPerson ? 1 : 0, OWN_VIEW_SECONDS, dt);
     if (this.fresh || !frame.moves) parkour.reset();
@@ -298,12 +306,33 @@ export class PlayerMotion {
       this.pose(player, was, dt);
       const { head } = player.body;
       this.eye.right = -head.x;
-      this.eye.height = head.y - EYE_BELOW_HEAD;
+      this.eye.height = head.y + player.motion.bow - EYE_BELOW_HEAD;
     }
     if (fresh) setEased(eyeShare, posing ? 1 : 0);
     else easeTowards(eyeShare, posing ? 1 : 0, EYE_SECONDS, dt);
     this.lastYaw = frame.aimYaw;
     this.fresh = false;
+  }
+
+  private stepPunch(dt: number): void {
+    const { punch, fists, punchFrame, frame } = this;
+    this.punchStepped = true;
+    if (!fists) return;
+    const { view, row } = fists;
+    _toEye.subVectors(view.aim, this.eyeSpot);
+    punchFrame.far = view.active ? Math.hypot(_toEye.x, _toEye.z) : 0;
+    punchFrame.low = view.active ? -_toEye.y : 0;
+    punchFrame.inAir = this.enabled && !frame.grounded;
+    punchFrame.empty = this.empty;
+    punchFrame.dash = this.dash;
+    punchFrame.sliding = frame.sliding;
+    punch.step(view, row, punchFrame, dt);
+  }
+
+  /** Once per frame of GameplayRuntime: on Classic nobody has stepped the punch yet. */
+  finishPunch(dt: number): void {
+    if (!this.punchStepped) this.stepPunch(dt);
+    this.punchStepped = false;
   }
 
   /** In every frame with the setting on, also while the clips have the body. */
@@ -377,6 +406,7 @@ export class PlayerMotion {
     input.empty = this.emptyShare.value;
     input.parkour = frame.moves ? this.parkour.cue : null;
     input.run = this.stepRun(motion, dt);
+    input.punch = this.punch.idle ? null : this.punch.cue;
     resetStanceArmStretch(player.arms);
     motion.update(input, dt);
     this.run.follow(motion.mode === "move" ? motion.phase : null, motion.cycleSeconds(), dt);

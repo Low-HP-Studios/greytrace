@@ -61,6 +61,9 @@ export const MELEE_TAB: TuningTab = {
         valueOf<"fist" | "forgives">(MELEE, "forgives", "melee.forgives", "MELEE", 100, {
           name: "Forgives", hint: "This much on top, all round. It never makes the fist longer.", unit: "cm", min: 0, max: 30, step: 0.5,
         }),
+        valueOf<"fist" | "forgives" | "viewPush">(MELEE, "viewPush", "melee.viewPush", "MELEE", 1, {
+          name: "View nods at a hit", hint: "A short push of the picture. Your aim stays where it is. 0 is none.", unit: "°", min: 0, max: 2, step: 0.1,
+        }),
       ],
     },
   ],
