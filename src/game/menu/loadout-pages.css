@@ -696,6 +696,28 @@
   .is-hair .gt-tile {
     font-size: 0.6rem;
   }
+
+  /* No room for as many words as a knife has: the two rows of damage, as high as the numbers of a gun. */
+  .is-empty-hand .gt-inspect > .gt-inspect-head .is-line,
+  .is-empty-hand .gt-inspect-facts div:nth-child(even) {
+    display: none;
+  }
+}
+
+/* A small and narrow window: a gun with four sights has them in three rows, and the empty hands still fit below. */
+@media (max-width: 1200px) and (max-height: 700px) {
+  .gt-pages-right .gt-choices {
+    gap: 0.3rem;
+  }
+
+  .gt-pages-right .gt-pages-line {
+    margin-top: 0.4rem;
+  }
+
+  .gt-pages-right .is-melee .gt-tile i {
+    aspect-ratio: auto;
+    height: 1.7rem;
+  }
 }
 
 /* A small laptop with the bars of the browser: a hat and what is in his hands still fit. */
