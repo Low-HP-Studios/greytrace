@@ -144,6 +144,8 @@ type MeleeKindOf = MeleeView["kind"];
 const SEEN_AIR: Record<MeleeBlow, Way> = {
   slash: [-0.02, -0.16, -0.74], back: [0.02, -0.18, -0.74], stab: [0.02, -0.16, -0.86], flying: [0, -0.24, -0.84],
 };
+/** This much of the way from there to the crosshair's line, where somebody met late will stand. */
+const TO_THE_LINE: Record<MeleeKindOf, number> = { punch: 0.2, flying: 0.3 };
 /** The place it goes to may move by itself: followed over about this time (seconds), and at most this fast (m/s), once it struck as
  * fast as a strike is anyway. */
 const AIM = { seconds: 0.012, pace: 7, struck: 18 };
@@ -244,7 +246,7 @@ export class KnifeStrikes {
     if (frame.meets === "none") {
       // From outside the line of the crosshair passes over his head.
       _target.multiplyScalar(Math.min(1, OWN_AIR[view.kind] / Math.max(0.1, _target.length())));
-      if (own < 1) _target.lerp(_way.fromArray(SEEN_AIR[view.blow]), 1 - own);
+      if (own < 1) _target.lerp(_way.fromArray(SEEN_AIR[view.blow]).lerp(_target, TO_THE_LINE[view.kind]), 1 - own);
     }
     if (this.serial !== view.serial) aim.copy(_target);
     // Somebody he ran into late may be somewhere else than the air it was going to.
