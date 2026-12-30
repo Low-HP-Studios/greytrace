@@ -51,9 +51,11 @@ import {
   isWeaponId,
   type WeaponFinishes,
   type WeaponId,
+  type WeaponLoadout,
 } from "../weapons/catalog";
 import { canWearFinish } from "../weapons/collections";
 import { DEFAULT_FINISH_ID } from "../weapons/finishes/catalog";
+import { getMeleeLook } from "../weapons/melee-looks";
 import { isOtherSight, type WeaponSights } from "../weapons/sight-choice";
 import { DEFAULT_SUIT, readSuit } from "../suits/catalog";
 import {
@@ -777,6 +779,8 @@ export function parsePersistedSettings(value: unknown): PersistedSettings {
         finishes: readFinishes(loadout.finishes),
         // Nor a sight: every gun wears the one it ships with.
         sights: readSights(loadout.sights),
+        // Nor a knife: no entry and any unknown one are the bare fists.
+        ...readMelee(loadout.melee),
       },
       // Saves from before suits have none: the body looks as it did.
       suit: readSuit(settings.suit),
@@ -890,6 +894,11 @@ function readSights(value: unknown): WeaponSights {
     if (isWeaponId(weapon) && isOtherSight(weapon, sight)) sights[weapon] = sight;
   }
   return sights;
+}
+
+function readMelee(value: unknown): Pick<WeaponLoadout, "melee"> {
+  const look = getMeleeLook(value);
+  return look ? { melee: look.id } : {};
 }
 
 function readLoadoutWeapon(

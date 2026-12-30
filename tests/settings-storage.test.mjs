@@ -25,6 +25,12 @@ test("a save from before the newer settings keeps its values and gets their defa
   assert.equal(settings.windowMode, "fullscreen");
 });
 
+test("the knife is kept, and anything unknown is the bare fists", () => {
+  const read = (melee) => parse({ loadout: { primary: "breach", sidearm: "anvil", melee } }).loadout;
+  assert.equal(read("rigger").melee, "rigger");
+  for (const melee of [undefined, "fists", "spoon", null, 3, "__proto__"]) assert.ok(!("melee" in read(melee)));
+});
+
 test("a save from before the new movement keeps its keys, crouch mode and speeds", () => {
   const settings = parse({
     crouchMode: "hold",
