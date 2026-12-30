@@ -8,7 +8,10 @@ import { FullscreenButton } from "../menu/FullscreenButton";
 import { menuTitle } from "../settings-labels";
 import { findKeyConflicts } from "./key-conflicts";
 import { type BindingCapture, bindKey, getActionKeys, type KeyMove, MOUSE_KEYS, WHEEL_DOWN, WHEEL_UP } from "./bindings";
-import { MENU_TABS } from "./settings-constants";
+import { useHasKeys } from "../phone/has-keys";
+import { useLowGlass } from "../phone/low-glass";
+import { isPhone } from "../phone/phone-profile";
+import { getPhoneTabs, MENU_TABS } from "./settings-constants";
 import { AudioTab } from "./tabs/AudioTab";
 import { ControllerTab } from "./tabs/ControllerTab";
 import { ControlsTab } from "./tabs/ControlsTab";
@@ -76,7 +79,7 @@ export function SettingsModal({
   onClose,
 }: SettingsModalProps) {
   const {
-    menuTab,
+    menuTab: chosenTab,
     setMenuTab,
     crosshairSubTab,
     setCrosshairSubTab,
@@ -95,6 +98,10 @@ export function SettingsModal({
     importSettingsProfile,
   } = saved;
   const { keybinds, secondKeys } = settings;
+  const hasKeys = useHasKeys();
+  const tabs = useLowGlass() ? getPhoneTabs(hasKeys) : MENU_TABS;
+  // The mouse may be gone, and its tab with it.
+  const menuTab = tabs.some(({ id }) => id === chosenTab) ? chosenTab : tabs[0].id;
   const [bindingCapture, setBindingCapture] = useState<BindingCapture | null>(null);
   /** What a key that was in use has done to the action it came from. */
   const [keyMove, setKeyMove] = useState<KeyMove | null>(null);
@@ -186,11 +193,12 @@ export function SettingsModal({
     setBindingCapture(null);
   };
 
-  const byPad = useDevice() === "pad";
+  const device = useDevice();
+  const byPad = device === "pad";
   const leave = isPauseMenu ? onResume : onClose;
   const stepTab = (by: number) => {
-    const index = MENU_TABS.findIndex((tab) => tab.id === menuTab);
-    flushSync(() => setMenuTab(MENU_TABS[(index + by + MENU_TABS.length) % MENU_TABS.length].id));
+    const index = tabs.findIndex((tab) => tab.id === menuTab);
+    flushSync(() => setMenuTab(tabs[(index + by + tabs.length) % tabs.length].id));
     padFocus.goTo(".gt-settings-content");
   };
   useFocusLayer({
@@ -215,6 +223,8 @@ export function SettingsModal({
   // Every tab opens at its top, not where the one before was left.
   useLayoutEffect(() => {
     if (contentRef.current) contentRef.current.scrollTop = 0;
+    // The strip of a phone slides sideways.
+    if (isPhone) document.getElementById(`gt-settings-tab-${menuTab}`)?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [menuTab]);
 
   return (
@@ -288,7 +298,7 @@ export function SettingsModal({
             >
               <span className="gt-play-label">Resume</span>
               <span className="gt-play-detail">
-                {resuming ? "One moment" : byPad ? <PadPicturePrint picture="menu" /> : resumeKey}
+                {resuming ? "One moment" : byPad ? <PadPicturePrint picture="menu" /> : device === "touch" ? null : resumeKey}
               </span>
             </button>
           ) : null}
@@ -307,10 +317,8 @@ export function SettingsModal({
                 return;
               }
               event.preventDefault();
-              const index = MENU_TABS.findIndex((tab) => tab.id === menuTab);
-              const next = MENU_TABS[
-                (index + step + MENU_TABS.length) % MENU_TABS.length
-              ];
+              const index = tabs.findIndex((tab) => tab.id === menuTab);
+              const next = tabs[(index + step + tabs.length) % tabs.length];
               setMenuTab(next.id);
               setBindingCapture(null);
               event.currentTarget
@@ -318,7 +326,7 @@ export function SettingsModal({
                 ?.focus();
             }}
           >
-            {MENU_TABS.map((tab) => (
+            {tabs.map((tab) => (
               <button
                 key={tab.id}
                 id={`gt-settings-tab-${tab.id}`}
@@ -343,7 +351,8 @@ export function SettingsModal({
           <div className="gt-settings-rail-foot">
             {isPauseMenu ? (
               <>
-                <FullscreenButton />
+                {/* On a phone Play and Resume see to it. */}
+                {isPhone ? null : <FullscreenButton />}
                 {run
                   ? (
                     <div className="gt-settings-run">
@@ -386,7 +395,7 @@ export function SettingsModal({
             >
               {byPad
                 ? <PadPicturePrint picture="east" />
-                : <span className="gt-key">{isPauseMenu ? resumeKey : "Esc"}</span>}
+                : device === "touch" || !hasKeys ? null : <span className="gt-key">{isPauseMenu ? resumeKey : "Esc"}</span>}
               <span>{isPauseMenu ? "Resume" : "Close"}</span>
             </button>
           </header>

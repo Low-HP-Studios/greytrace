@@ -57,7 +57,7 @@ test("hands: at Go the sight stays up and he walks on; the trigger does not", ()
   hands.stick(0, 1, 1, false);
   hands.letGo(2, GO_KEEPS, true);
   assert.deepEqual([hands.held("aim"), hands.held("fire"), hands.frame.push], [true, false, 1]);
-  assert.deepEqual(hands.lastKept, ["aim"]);
+  assert.deepEqual(hands.lastKept, ["aim", "lookAround"]);
 });
 
 test("hands: a finger's way adds up, a new direction survives a second reading, the end of a frame clears both", () => {

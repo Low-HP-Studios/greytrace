@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { cloneWithShader } from "../weapons/finishes/gun-finish";
+import { isPhone } from "../phone/phone-profile";
 import { compileAhead, readAhead } from "./runtime/compile-ahead";
 import { compileInPlayLights, drawForPlay } from "./runtime/compile-for-play";
 import { WINDOW_NAME } from "./runtime/sight-glass";
@@ -157,9 +158,29 @@ export function copyUnseenSights(gun: LoadedGun): THREE.Group | null {
 const nextFrame: Pause = () =>
   new Promise((resolve) => requestAnimationFrame(() => window.setTimeout(resolve)));
 
+/** So much of a frame goes to something he waits for on a phone (ms). */
+const HURRY_MS = 8;
+
+/**
+ * For something he has just tapped: on a PC one slice a frame, on a phone as many as fit. There a picture is a
+ * quarter as large, and with a frame for each he would wait for a dozen of them.
+ */
+export function createHurry(): Pause {
+  if (!isPhone) return nextFrame;
+  let until = 0;
+  return async () => {
+    // eslint-disable-next-line no-restricted-properties -- real time: what a slice costs
+    if (performance.now() < until) return;
+    await nextFrame();
+    // eslint-disable-next-line no-restricted-properties -- real time: what a slice costs
+    until = performance.now() + HURRY_MS;
+  };
+}
+
 /** Gets a gun he has just picked ready to be drawn, as fast as the frames allow. */
 export async function readyPickedGun(stage: Stage, gun: LoadedGun): Promise<void> {
-  await Promise.all([uploadTextures(stage.gl, gun.hand, nextFrame), compileGun(stage, gun, nextFrame)]);
+  const pause = createHurry();
+  await Promise.all([uploadTextures(stage.gl, gun.hand, pause), compileGun(stage, gun, pause)]);
 }
 
 /**

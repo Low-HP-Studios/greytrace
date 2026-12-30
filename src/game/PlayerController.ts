@@ -8,7 +8,7 @@ import { createMoveWorld } from '../sim/movement/world';
 import { gameNow, isGameFrozen } from './game-clock';
 import type { HandAction } from './input/actions';
 import { assist, type AssistInput, type AssistOut } from './input/aim-assist';
-import { getLookShare, getTiltRaise, getTiltShare, handSettings } from './input/hand-settings';
+import { getLookShare, getTiltRaise, getTiltShare, handSettings, LONGEST_TILT_S } from './input/hand-settings';
 import { type Device, hands } from './input/hands';
 import { WheelNotches } from './input/wheel-notches';
 import { isAnyDown, MovementDriver } from './movement-driver';
@@ -23,6 +23,7 @@ import { pressBotLevel, pressHelp } from './scene/playground/play-actions';
 import type { PlayerMotion } from './scene/runtime/player-motion';
 import { requestStillStep, stillStep, usePlayerFrame } from './scene/runtime/range-frame';
 import { cameraRoomFor, createThirdView, ThirdCamera } from './scene/runtime/third-camera';
+import { TurnedView } from './scene/runtime/turned-view';
 import { acceptsGameInput, getSession, isHeldByHands, openGunRack, pauseSession } from './session';
 import { releasePointerCapture, requestPointerCapture } from './session-input';
 import { type ActionKeys, isKeyInUse, MOUSE_KEYS, WHEEL_DOWN, WHEEL_UP } from './settings/bindings';
@@ -94,6 +95,7 @@ type UsePlayerControllerOptions = {
   getActiveSight: () => SightId;
   /** Reloading or switching: the aim drops until it is over. */
   getIsAimBlocked: () => boolean;
+  getIsReloading: () => boolean;
   /** Our own body motion ("Character motion: New"): the camera rides on its eye. */
   motion: PlayerMotion;
 };
@@ -144,6 +146,10 @@ export type PlayerControllerApi = {
   getSightZoom: () => number;
   /** The zoom on screen: 1 from the hip. */
   getLiveZoom: () => number;
+  /** He looks round: this far away from the aim (radians); 0 when the view is on it. */
+  getLookAway: () => number;
+  /** Last in the player's frame: from here on the camera is turned to where he looks. */
+  turnView: () => void;
   /** How much larger than life the gun is drawn with the sight down (`hipGunScale`); 1 from outside. */
   getHipGunScale: () => number;
   isSprinting: () => boolean;
@@ -357,6 +363,7 @@ export function usePlayerController({
   getActiveGun,
   getActiveSight,
   getIsAimBlocked,
+  getIsReloading,
   motion,
 }: UsePlayerControllerOptions): PlayerControllerApi {
   const camera = useThree((state) => state.camera);
@@ -455,6 +462,8 @@ export function usePlayerController({
   const thirdCameraRef = useRef(kept.get('player.thirdCamera', () => new ThirdCamera()));
   const thirdViewRef = useRef(createThirdView());
   const thirdPlaceRef = useRef(new THREE.Vector3());
+  /** Looking round while the aim stays (the eye button). */
+  const turnedRef = useRef(kept.get('player.turnedView', () => new TurnedView()));
   const cameraClipEyeRef = useRef(new THREE.Vector3());
   const cameraClipFirstPersonOutRef = useRef(new THREE.Vector3());
   const actionCallbackRef = useRef(onAction);
@@ -466,6 +475,7 @@ export function usePlayerController({
   const activeGunGetterRef = useRef(getActiveGun);
   const activeSightGetterRef = useRef(getActiveSight);
   const aimBlockedGetterRef = useRef(getIsAimBlocked);
+  const reloadingGetterRef = useRef(getIsReloading);
   const sensitivityRef = useRef(sensitivity);
   const actionKeysRef = useRef(actionKeys);
   /** Whose button it was: a crouch keeps the rule of the device it was made with. */
@@ -566,6 +576,8 @@ export function usePlayerController({
         walkToggled: walkToggledRef.current,
         yaw: yawRef.current,
         pitch: pitchRef.current,
+        lookYaw: turnedRef.current.look.yaw,
+        lookPitch: turnedRef.current.look.pitch,
         kickScale: mover.recoil.scale,
         punchPitch: recoilPitchRef.current,
         punchYaw: recoilYawRef.current,
@@ -578,6 +590,7 @@ export function usePlayerController({
         motion.reset();
         assist.reset();
         thirdCameraRef.current.reset();
+        turnedRef.current.reset();
         const yaw = THREE.MathUtils.degToRad(yawDeg);
         positionRef.current.set(x, y, z);
         velocityRef.current.set(0, 0);
@@ -639,7 +652,8 @@ export function usePlayerController({
 
   useEffect(() => {
     aimBlockedGetterRef.current = getIsAimBlocked;
-  }, [getIsAimBlocked]);
+    reloadingGetterRef.current = getIsReloading;
+  }, [getIsAimBlocked, getIsReloading]);
 
   useEffect(() => {
     sensitivityRef.current = sensitivity;
@@ -986,14 +1000,33 @@ export function usePlayerController({
       hands.turnedBy.mouse += Math.abs(yawDelta) + Math.abs(pitchDelta);
     }
     const { frame: asked } = hands;
-    if (live && mouseLookEnabled && (hands.turns || (asked.push > 0 && hands.device !== 'mouse'))) {
+    const { look } = turnedRef.current;
+    const wantsLook = hands.held('lookAround');
+    if (look.needs(wantsLook)) {
+      look.step({
+        dt: live ? delta : 0,
+        held: wantsLook && movementEnabled,
+        free: !adsRef.current && adsLerpRef.current === 0 &&
+          Math.abs(chosenViewRef.current - (firstPersonRef.current ? 1 : 0)) < 0.01,
+        turnYaw: live ? asked.aroundYaw : 0,
+        turnPitch: live ? asked.aroundPitch : 0,
+        aimPitch: pitchRef.current,
+        minPitch: MIN_PITCH,
+        maxPitch: MAX_PITCH,
+        own: firstPersonRef.current,
+      });
+    }
+    // While he looks round nothing turns the aim but the gun's own kick.
+    if (live && mouseLookEnabled && !look.held && (hands.turns || (asked.push > 0 && hands.device !== 'mouse'))) {
       const device = hands.device === 'touch' ? 'touch' : 'pad';
       const raise = adsLerpRef.current;
       const sightZoom = sightZoomRef.current;
       // The shares are those with the sight all the way up; like the mouse, the turn also slows by the zoom on screen.
       const stick = (THREE.MathUtils.lerp(1, getLookShare('pad', sightZoom), raise) / adsZoomRef.current) * delta;
       const thumb = THREE.MathUtils.lerp(1, getLookShare('touch', sightZoom), raise) / adsZoomRef.current;
-      const tilt = (THREE.MathUtils.lerp(1, getTiltShare(sightZoom), raise) / adsZoomRef.current) * getTiltRaise(raise) * delta;
+      // The tilt waits until he sees the aim again: a hand that slides over the glass shakes the phone.
+      const tilt = look.active ? 0 : (THREE.MathUtils.lerp(1, getTiltShare(sightZoom), raise) / adsZoomRef.current) *
+        getTiltRaise(raise) * Math.min(delta, LONGEST_TILT_S);
       const { input, out } = assistFrameRef.current;
       const stickYaw = asked.turnYaw * stick;
       const stickPitch = asked.turnPitch * stick;
@@ -1020,7 +1053,13 @@ export function usePlayerController({
       input.gun = activeGun;
       input.sight = activeSight;
       input.lastShotMs = lastShotMsRef.current;
-      assist.step(input, out);
+      if (look.active) {
+        // What lies under the middle of the picture is not what he aims at: no help.
+        out.yaw = out.ownYaw = input.handYaw;
+        out.pitch = out.ownPitch = input.handPitch;
+      } else {
+        assist.step(input, out);
+      }
       targetYawRef.current += out.yaw;
       targetPitchRef.current = THREE.MathUtils.clamp(targetPitchRef.current + out.pitch, MIN_PITCH, MAX_PITCH);
       // Only what the hand did itself pays recoil off, never a push of the assist.
@@ -1456,6 +1495,10 @@ export function usePlayerController({
         thirdCameraRef.current.reset();
         camera.position.copy(clippedFpp);
       }
+      turnedRef.current.place(
+        currentYaw, currentPitch, viewT < 1 ? thirdViewRef.current : null, thirdCameraRef.current, thirdPlaceRef.current,
+        clippedFpp, viewT, camera, volumes, delta,
+      );
 
       const zoomSteps = activeGun ? getSightView(activeGun, activeSight).adsZoom : NO_ZOOM;
       if (adsZoomIndexRef.current >= zoomSteps.length || !aimHeld) {
@@ -1529,6 +1572,7 @@ export function usePlayerController({
       const { seen } = hands;
       seen.raise = adsLerpRef.current;
       seen.aims = adsRef.current;
+      seen.reloads = reloadingGetterRef.current();
       seen.zoom = adsZoomRef.current;
       seen.zoomSteps = activeGun ? getSightView(activeGun, activeSight).adsZoom.length : 1;
       seen.onGround = view.grounded;
@@ -1572,6 +1616,10 @@ export function usePlayerController({
     getAdsLerp: () => adsLerpRef.current,
     getSightZoom: () => sightZoomRef.current,
     getLiveZoom: () => adsZoomRef.current,
+    getLookAway: () => turnedRef.current.look.away,
+    turnView: () => {
+      if (cameraEnabledRef.current) turnedRef.current.turn(camera);
+    },
     getHipGunScale: () => THREE.MathUtils.lerp(
       1,
       hipGunScale(hipFovRef.current, fovRef.current),
@@ -1609,6 +1657,7 @@ export function usePlayerController({
       motion.reset();
       assist.reset();
       thirdCameraRef.current.reset();
+      turnedRef.current.reset();
       positionRef.current.copy(position);
       velocityRef.current.set(0, 0);
       desiredPlanarVelocityRef.current.set(0, 0);
@@ -1655,6 +1704,7 @@ export function usePlayerController({
     teleport: (position, yawRadians, pitchRadians) => {
       motion.reset();
       thirdCameraRef.current.reset();
+      turnedRef.current.reset();
       positionRef.current.copy(position);
       velocityRef.current.set(0, 0);
       desiredPlanarVelocityRef.current.set(0, 0);

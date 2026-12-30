@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { LAB_BLOCKS, LAB_RAMPS } from "../../../sim/movement/lab-blocks";
 import { MAP_COLORS } from "../map-palette";
+import type { Device } from "../../input/hands";
 import { SIGN_DEPTH } from "../playground/layout";
 import { SIGN_FACE_RAISE, signBottom } from "../playground/sign-frames";
 import {
@@ -11,12 +12,12 @@ import {
 /**
  * Everything written in the movement lab: the stations' signs, the plan at the
  * start, and the words and metres on floors and blocks. One canvas and one
- * mesh. The signs name the player's own keys or the buttons of his controller,
- * so the canvas is painted again when those change.
+ * mesh. The signs name the player's own keys, the buttons of his controller or
+ * those on the glass, so the canvas is painted again when those change.
  */
 
 /** What stands on a sign for an action. */
-export type SignWords = { byPad: boolean; of: (key: SignKey) => string };
+export type SignWords = { by: Device; of: (key: SignKey) => string };
 
 const FONT = "'Archivo Variable', 'Segoe UI', Arial, sans-serif";
 const WIDTH = 2048;
@@ -111,7 +112,7 @@ function drawStop(ctx: Ctx, stop: LabStop, { x, y, w, h }: Cell, words: SignWord
   })());
   ctx.font = `800 ${size}px ${FONT}`;
   ctx.fillText(stop.name, x + 112, y + 61);
-  const lines = (words.byPad && stop.padLines) || stop.lines;
+  const lines = (words.by === "pad" ? stop.padLines : words.by === "touch" ? stop.touchLines : null) ?? stop.lines;
   lines.forEach((line, i) => drawLine(ctx, line, 36, x + 22, y + 132 + i * 56, w - 44, words));
   // The last line: what a good result is.
   ctx.fillStyle = frame;

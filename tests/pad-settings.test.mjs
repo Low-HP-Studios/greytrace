@@ -92,7 +92,7 @@ test("touch settings: an own layout needs stick, fire, sight and pause, and stay
   const { fire, aim, pause } = read.own.own2;
   assert.deepEqual([fire.x, fire.y], [TOUCH_LIMITS.buttonX, 5]);
   assert.deepEqual([aim.size, aim.y], [24, 17]);
-  assert.deepEqual([pause.press, pause.opacity], ["hold", 0.15]);
+  assert.deepEqual([pause.press, pause.opacity], ["hold", 0.1]);
   assert.deepEqual(Object.keys(read.own.own2).sort(), ["aim", "fire", "pause", "stick"]);
   const { pause: _, ...caught } = layout;
   const without = readTouchSettings({ layout: "own1", own: { own1: caught } });

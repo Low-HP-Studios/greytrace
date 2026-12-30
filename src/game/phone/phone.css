@@ -1,0 +1,1067 @@
+/*
+ * Phones and tablets (phone-profile.ts). Every rule stands under html[data-phone] or belongs to something only
+ * a phone shows: no window of a PC may change. Places to tap are at least 44 points high and 8 apart, text has at
+ * least 12 points, and nothing important lies outside the safe area. Holds at 844 x 331, with a browser bar.
+ */
+
+html[data-phone] {
+  /* 0.75rem, the smallest text of the menu, is 12 points then. */
+  font-size: 16px;
+  height: 100dvh;
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --gt-pad-x: 0.5rem;
+}
+
+html[data-phone],
+html[data-phone] body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html[data-phone] body {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  /* No pinch: a menu zoomed in stays so in play, with the buttons off the glass. */
+  touch-action: pan-x pan-y;
+}
+
+/* iPhones zoom into a field with smaller letters. */
+html[data-phone] :is(input, select, textarea) {
+  font-size: 16px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+html[data-phone] .app-shell.phase-playing {
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+/* ── Upright ─────────────────────────────────────────────── */
+
+.gt-turn {
+  position: fixed;
+  inset: 0;
+  /* Over the loading page, too. */
+  z-index: 20000;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.9rem;
+  padding: 2rem;
+  background: var(--gt-graphite-950);
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  text-align: center;
+  touch-action: none;
+}
+
+.gt-turn h1 {
+  margin: 0.6rem 0 0;
+  font-size: 2.6rem;
+}
+
+.gt-turn p {
+  max-width: 17rem;
+  margin: 0;
+  line-height: 1.45;
+}
+
+.gt-turn .gt-turn-hint {
+  color: var(--gt-steel);
+  font-size: 0.85rem;
+}
+
+.gt-turn-arrow {
+  stroke: var(--gt-tracer);
+}
+
+/* ── The frame of the menu ───────────────────────────────── */
+
+html[data-phone] .gt-menu {
+  /* Never wider than the glass, also while a wider font stands in for one that has not come. */
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0 max(0.75rem, var(--safe-right)) max(0.5rem, var(--safe-bottom)) max(0.75rem, var(--safe-left));
+  overflow: hidden;
+}
+
+html[data-phone] :is(.gt-settings-btn, .gt-icon-btn) {
+  height: 2.75rem;
+}
+
+html[data-phone] .gt-icon-btn {
+  width: 2.75rem;
+}
+
+/* A tap leaves the look of a mouse over it behind: the light band would stay on the button. */
+html[data-phone] .gt-play::before {
+  display: none;
+}
+
+/* ── A phone; a tablet has the room for the pages of a PC ── */
+
+@media (max-height: 599px) {
+  html[data-phone] .gt-topbar {
+    gap: 0.5rem;
+    height: calc(3.1rem + var(--safe-top));
+    padding-top: var(--safe-top);
+  }
+
+  html[data-phone] :is(.gt-brand, .gt-footer, .gt-fs-prompt) {
+    display: none;
+  }
+
+  html[data-phone] .gt-nav {
+    gap: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  html[data-phone] .gt-nav-tab {
+    flex: none;
+    padding: 0 0.7rem;
+    font-size: 1.4rem;
+  }
+
+  html[data-phone] .gt-nav-tab::after {
+    right: 0.7rem;
+    bottom: 0;
+    left: 0.7rem;
+  }
+
+  /* The word says more than its picture. */
+  html[data-phone] .gt-settings-btn {
+    width: auto;
+    padding: 0 0.9rem;
+  }
+
+  html[data-phone] .gt-settings-btn span {
+    display: inline;
+  }
+
+  html[data-phone] .gt-settings-btn svg {
+    display: none;
+  }
+
+  html[data-phone] .gt-trace::after {
+    display: none;
+  }
+
+  html[data-phone] .gt-stage {
+    padding-top: 0.6rem;
+    padding-bottom: 0;
+  }
+
+  /* ── Play ────────────────────────────────────────────────── */
+
+  html[data-phone] .gt-home {
+    grid-template-rows: auto auto 1fr auto;
+    grid-template-columns: minmax(0, 1fr) minmax(13rem, 16rem);
+    grid-template-areas:
+      'modes modes'
+      'title play'
+      'lede play'
+      'guns play';
+    gap: 0 1.25rem;
+    align-items: start;
+  }
+
+  /* The mode, the text and Play are places of one grid with the guns. */
+  html[data-phone] .gt-home-main {
+    display: contents;
+  }
+
+  html[data-phone] .gt-home-kicker {
+    display: none;
+  }
+
+  html[data-phone] .gt-mode-select {
+    display: flex;
+    grid-area: modes;
+    gap: 0.5rem;
+    margin: 0 0 0.6rem;
+    border: 0;
+    background: none;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  html[data-phone] .gt-mode-option {
+    flex: 1 0 10.25rem;
+    gap: 0.3rem;
+    padding: 0.6rem 0.75rem 0.65rem;
+    border: 1px solid var(--gt-line);
+    background: rgba(14, 16, 18, 0.5);
+  }
+
+  html[data-phone] .gt-mode-option.is-selected {
+    border-color: var(--gt-tracer);
+    background: rgba(255, 91, 20, 0.08);
+  }
+
+  html[data-phone] .gt-mode-option::after {
+    display: none;
+  }
+
+  html[data-phone] .gt-mode-option-name {
+    font-size: 1.4rem;
+  }
+
+  html[data-phone] .gt-home-title {
+    grid-area: title;
+    max-width: none;
+    font-size: clamp(1.9rem, 11vh, 3rem);
+  }
+
+  html[data-phone] .gt-home-lede {
+    grid-area: lede;
+    min-height: 0;
+    margin: 0.35rem 0 0.5rem;
+    font-size: 0.88rem;
+    line-height: 1.35;
+  }
+
+  html[data-phone] .gt-home-kit {
+    display: flex;
+    grid-area: guns;
+    gap: 0.5rem;
+  }
+
+  html[data-phone] .gt-kit-card {
+    flex: 0 1 12rem;
+    gap: 0.2rem;
+    padding: 0.4rem 0.7rem 0.45rem;
+  }
+
+  html[data-phone] .gt-kit-card.is-sidearm {
+    flex-basis: 9rem;
+  }
+
+  html[data-phone] .gt-kit-preview {
+    --high: clamp(2.4rem, 13vh, 4.5rem);
+  }
+
+  html[data-phone] .is-sidearm .gt-kit-gun {
+    width: min(60%, var(--tall));
+  }
+
+  html[data-phone] .gt-kit-role {
+    display: none;
+  }
+
+  html[data-phone] .gt-kit-name {
+    font-size: 1.25rem;
+  }
+
+  /* Play and Start: always in view, at the right thumb. */
+  html[data-phone] .gt-play {
+    display: grid;
+    grid-template-columns: 1fr;
+    place-content: center;
+    justify-items: center;
+    width: 100%;
+    min-height: 4rem;
+    padding: 0.6rem 1rem;
+  }
+
+  html[data-phone] .gt-home > .gt-home-main > .gt-play {
+    grid-area: play;
+    align-self: end;
+    height: clamp(4.5rem, 26vh, 7rem);
+  }
+
+  html[data-phone] .gt-home .gt-closed {
+    grid-area: play;
+    align-self: end;
+  }
+
+  html[data-phone] .gt-play-label {
+    font-size: 3.2rem;
+  }
+
+  html[data-phone] .gt-play-detail {
+    display: none;
+  }
+
+  /* ── Challenges ──────────────────────────────────────────── */
+
+  html[data-phone] .gt-menu--challenges .gt-stage {
+    overflow: hidden;
+  }
+
+  html[data-phone] .gt-ch {
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, 17rem);
+    gap: 1.25rem;
+    height: 100%;
+    min-height: 0;
+  }
+
+  html[data-phone] .gt-ch-main {
+    gap: 0.5rem;
+  }
+
+  html[data-phone] :is(.gt-ch-head h1, .gt-ch-main > p, .gt-ch-label, .gt-ch-last, .gt-ch-how li + li) {
+    display: none;
+  }
+
+  html[data-phone] .gt-ch-list {
+    grid-auto-rows: minmax(3.2rem, 1fr);
+    gap: 0.5rem;
+    min-height: 0;
+    max-height: 24rem;
+    border: 0;
+    background: none;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: none;
+  }
+
+  html[data-phone] .gt-ch-row {
+    gap: 0.2rem 1rem;
+    padding: 0.35rem 0.9rem;
+    border: 1px solid var(--gt-line);
+    background: rgba(14, 16, 18, 0.5);
+  }
+
+  html[data-phone] .gt-ch-row.is-picked {
+    border-color: var(--gt-tracer);
+    background: rgba(255, 91, 20, 0.08);
+  }
+
+  html[data-phone] .gt-ch-row::before {
+    display: none;
+  }
+
+  html[data-phone] .gt-ch-row-name {
+    font-size: 1.45rem;
+  }
+
+  html[data-phone] .gt-ch-row-what {
+    font-size: 0.8rem;
+    line-height: 1.2;
+  }
+
+  html[data-phone] .gt-ch-row-best b {
+    font-size: 1.4rem;
+  }
+
+  html[data-phone] .gt-ch-panel {
+    gap: 0.4rem;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow: hidden;
+  }
+
+  html[data-phone] .gt-ch-panel h2 {
+    margin: 0;
+    font-size: min(2.4rem, 21.3cqi);
+  }
+
+  html[data-phone] .gt-ch-meta {
+    font-size: 0.8rem;
+  }
+
+  html[data-phone] .gt-ch-how {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.3;
+  }
+
+  html[data-phone] .gt-ch-gun {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1rem;
+    padding: 0.35rem 0.6rem 0.4rem;
+  }
+
+  html[data-phone] .gt-ch-picture {
+    --high: clamp(1.6rem, 9vh, 3rem);
+  }
+
+  html[data-phone] .gt-ch-gun b {
+    font-size: 1.2rem;
+  }
+
+  html[data-phone] .gt-ch-gun > span:last-child {
+    display: none;
+  }
+
+  html[data-phone] .gt-ch-panel .gt-play {
+    height: clamp(4rem, 20vh, 6rem);
+    min-height: 0;
+    margin-top: auto;
+  }
+
+  /* A place in the list tells it shorter when it is low. */
+  html[data-phone] .gt-ch-row-what.is-short {
+    display: none;
+  }
+
+  /* ── Guns and Character ──────────────────────────────────── */
+
+  html[data-phone] .gt-pages {
+    --left: clamp(9.5rem, 20vw, 11rem);
+    --right: clamp(10.5rem, 22vw, 12.5rem);
+    --middle-left: calc(var(--gt-pad-x) + var(--left) + 1rem);
+    --middle-right: calc(var(--gt-pad-x) + var(--right) + 1rem);
+    min-width: 0;
+  }
+
+  html[data-phone] :is(.gt-pages-left, .gt-pages-right) {
+    padding-block: 0 0.5rem;
+    overscroll-behavior-y: contain;
+    scrollbar-width: none;
+  }
+
+  /* A third of the soft edge of a big page. */
+  html[data-phone] :is(.gt-stage--scroll, .gt-pages-left, .gt-pages-right) {
+    mask-image: linear-gradient(to top, transparent, #000 calc(var(--gt-more, 0px) / 3));
+  }
+
+  html[data-phone] .gt-inspect-head .is-line {
+    display: none;
+  }
+
+  html[data-phone] .gt-inspect > .gt-inspect-head {
+    top: 0;
+  }
+
+  html[data-phone] .gt-inspect > .gt-inspect-head h1 {
+    margin: 0.15rem 0 0;
+    font-size: 2.6rem;
+  }
+
+  html[data-phone] .gt-inspect-bar {
+    bottom: 0.1rem;
+    justify-content: center;
+  }
+
+  html[data-phone] .gt-inspect-bar p {
+    display: none;
+  }
+
+  html[data-phone] .gt-view-row {
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+  }
+
+  html[data-phone] .gt-view {
+    padding: 0 0.6rem;
+    font-size: 0.8rem;
+  }
+
+  /* The numbers of the gun, over it for as long as he wants them. */
+  html[data-phone] .gt-inspect-facts {
+    display: grid;
+    bottom: 3.4rem;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4rem 1rem;
+    padding: 0.6rem 0.8rem;
+    border: 1px solid var(--gt-line);
+    background: rgba(14, 16, 18, 0.9);
+  }
+
+  html[data-phone] .gt-inspect-facts :is(div, div + div) {
+    padding: 0;
+  }
+
+  html[data-phone] .gt-inspect-facts dt {
+    font-size: 0.75rem;
+    white-space: normal;
+  }
+
+  html[data-phone] .gt-inspect-facts dd {
+    margin: 0;
+    font-size: 0.85rem;
+    white-space: normal;
+  }
+
+  html[data-phone] .gt-gun-row .gt-display {
+    font-size: 1.2rem;
+  }
+
+  html[data-phone] .gt-gun-row {
+    padding: 0 0.4rem 0 0.6rem;
+  }
+
+  /* The whole head is in the picture, however low the window is. */
+  html[data-phone] .is-outfit .gt-tile i {
+    max-height: none;
+  }
+
+  /* ── Career ──────────────────────────────────────────────── */
+
+  html[data-phone] .gt-cr {
+    gap: 0.7rem;
+  }
+
+  html[data-phone] .gt-cr-head {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+  }
+
+  html[data-phone] .gt-cr-head:has(.gt-cr-question) {
+    flex-wrap: wrap;
+  }
+
+  html[data-phone] .gt-cr-head h1 {
+    font-size: 2.2rem;
+  }
+
+  html[data-phone] .gt-cr-head p {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.3;
+  }
+
+  html[data-phone] .gt-cr-data .gt-btn {
+    padding: 0 0.7rem;
+    font-size: 0.8rem;
+  }
+
+  html[data-phone] .gt-cr-kind {
+    padding: 0.5rem 0.9rem 0.6rem;
+  }
+}
+
+/* With the bar of a browser. */
+@media (max-height: 359px) {
+  html[data-phone] .gt-ch-row-name {
+    font-size: 1.25rem;
+  }
+
+  html[data-phone] .gt-ch-panel .gt-play-label {
+    font-size: 2.6rem;
+  }
+
+  html[data-phone] .gt-ch-row-what {
+    display: none;
+  }
+
+  html[data-phone] .gt-ch-row-what.is-short {
+    display: block;
+  }
+
+  html[data-phone] .gt-home-lede {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  html[data-phone] .gt-ch-panel:has(.gt-closed) .gt-ch-how,
+  html[data-phone] .gt-ch-panel .gt-closed-line ~ p {
+    display: none;
+  }
+}
+
+/* A browser with all its bars: 257 points on the owner's phone. Play itself then takes the whole glass. */
+@media (max-height: 300px) {
+  html[data-phone] .gt-topbar {
+    height: calc(2.9rem + var(--safe-top));
+  }
+
+  html[data-phone] .gt-stage {
+    padding-top: 0.5rem;
+  }
+
+  /* The picked mode already says its name. */
+  html[data-phone] :is(.gt-home-title, .gt-mode-option-focus) {
+    display: none;
+  }
+
+  html[data-phone] .gt-home {
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      'modes modes'
+      'lede play'
+      'guns play';
+  }
+
+  html[data-phone] .gt-mode-select {
+    margin-bottom: 0.4rem;
+  }
+
+  html[data-phone] .gt-mode-option {
+    flex-basis: 8.5rem;
+    align-content: center;
+    min-height: 2.75rem;
+    padding-block: 0.25rem;
+  }
+
+  html[data-phone] .gt-home-lede {
+    margin: 0 0 0.35rem;
+  }
+
+  html[data-phone] .gt-home-kit {
+    align-self: end;
+  }
+
+  html[data-phone] .gt-ch-panel {
+    gap: 0.3rem;
+  }
+
+  html[data-phone] .gt-ch-meta {
+    display: none;
+  }
+
+  html[data-phone] .gt-ch-panel h2 {
+    font-size: 1.7rem;
+  }
+
+  html[data-phone] .gt-ch-picture {
+    --high: 1.4rem;
+  }
+
+  html[data-phone] .gt-ch-panel .gt-play {
+    height: 3.4rem;
+  }
+
+  html[data-phone] .gt-ch-list {
+    gap: 0.4rem;
+  }
+
+  html[data-phone] .gt-inspect > .gt-inspect-head {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: baseline;
+    gap: 0.6rem;
+  }
+
+  html[data-phone] .gt-inspect > .gt-inspect-head h1 {
+    margin: 0;
+    font-size: 1.7rem;
+  }
+
+  html[data-phone] .gt-cr-kind {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0 0.6rem;
+    min-height: 3.4rem;
+    padding: 0.3rem 0.9rem;
+  }
+
+  html[data-phone] .gt-cr-kind-value {
+    grid-area: 1 / 2 / 3 / 3;
+    font-size: 1.7rem;
+  }
+
+  html[data-phone] .gt-inspect > .gt-inspect-head p {
+    font-size: 0.8rem;
+  }
+}
+
+/* ── Cannot be played by touch yet ───────────────────────── */
+
+.gt-closed {
+  display: grid;
+  gap: 0.35rem;
+  align-self: start;
+  max-width: 30rem;
+  padding: 0.7rem 0.8rem 0.8rem;
+  border: 1px solid var(--gt-line);
+  border-top: 3px solid var(--gt-tracer);
+  background: rgba(14, 16, 18, 0.92);
+}
+
+.gt-closed p {
+  margin: 0;
+  color: rgba(235, 233, 228, 0.75);
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+
+.gt-closed .gt-closed-line {
+  color: var(--gt-chalk);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.gt-closed .gt-btn {
+  margin-top: 0.2rem;
+}
+
+.gt-ch-panel .gt-closed {
+  margin-top: auto;
+}
+
+/* ── Settings and pause ──────────────────────────────────── */
+
+html[data-phone] .gt-settings {
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  background: var(--gt-graphite-950);
+}
+
+@media (max-height: 599px) {
+  /* One row: the sections slide sideways, and Close stands beside them. All the rest is for the settings. */
+  html[data-phone] .gt-settings {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 0.5rem;
+    padding: max(0.4rem, var(--safe-top)) max(0.75rem, var(--safe-right)) 0 max(0.75rem, var(--safe-left));
+  }
+
+  html[data-phone] :is(.gt-settings-rail, .gt-settings-main, .gt-settings-head) {
+    display: contents;
+  }
+
+  html[data-phone] :is(.gt-settings-rail-foot, .gt-settings-section-title) {
+    display: none;
+  }
+
+  /* Still the name of the window for a screen reader. */
+  html[data-phone] .gt-settings-rail-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  html[data-phone] .gt-settings-tabs {
+    display: flex;
+    grid-area: 1 / 1;
+    gap: 0;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    touch-action: pan-x;
+  }
+
+  html[data-phone] .gt-settings-tab {
+    flex: none;
+    align-content: center;
+    height: 2.75rem;
+    padding: 0 0.8rem;
+    background: none;
+  }
+
+  html[data-phone] .gt-settings-tab::before {
+    top: auto;
+    right: 0.8rem;
+    bottom: 0;
+    left: 0.8rem;
+    width: auto;
+    height: 3px;
+    transform: scaleX(0);
+  }
+
+  html[data-phone] .gt-settings-tab.is-active::before {
+    transform: none;
+  }
+
+  html[data-phone] .gt-settings-tab-hint {
+    display: none;
+  }
+
+  html[data-phone] .gt-settings-close {
+    grid-area: 1 / 2;
+    height: 2.75rem;
+    padding: 0 0.9rem;
+  }
+
+  html[data-phone] .gt-settings-content {
+    padding: 0 0 max(0.75rem, var(--safe-bottom));
+    overscroll-behavior-y: contain;
+    scrollbar-width: none;
+  }
+
+  html[data-phone] .gt-settings-main > .gt-settings-content {
+    grid-area: 2 / 1 / 3 / 3;
+    margin-top: 0.4rem;
+    border-top: 1px solid var(--gt-line);
+  }
+
+  html[data-phone] .gt-settings-content :is(.menu-sections, .crosshair-preview-sticky, .crosshair-sub-tabs) {
+    max-width: none;
+    padding-right: 0;
+  }
+
+  html[data-phone] .gt-settings-content .menu-sections {
+    gap: 0;
+  }
+
+  /* What it looks like stays in view above the sliders, in a quarter of the page. */
+  html[data-phone] .gt-settings-content .crosshair-preview-sticky {
+    top: 0;
+    margin: 0 0 0.5rem;
+    padding: 0.4rem 0 0;
+  }
+
+  html[data-phone] .gt-settings-content :is(.crosshair-preview-stage, .sight-preview) {
+    height: clamp(3.5rem, 24vh, 6rem);
+    min-height: 0;
+  }
+
+  html[data-phone] .gt-settings-content .sight-preview :is(div, svg) {
+    min-height: 0;
+    max-height: 100%;
+  }
+
+  html[data-phone] .gt-settings-content .crosshair-preview-panel .settings-chip-wrap {
+    display: none;
+  }
+
+  html[data-phone] .gt-settings-content .menu-section {
+    padding: 0.9rem 0 0.4rem;
+    border: 0;
+    background: none;
+  }
+
+  html[data-phone] .gt-settings-content .menu-section-header {
+    margin-bottom: 0.2rem;
+  }
+
+  html[data-phone] .gt-settings-content .menu-section-header p {
+    margin: 0.15rem 0 0;
+    font-size: 0.8rem;
+    line-height: 1.3;
+  }
+
+  html[data-phone] .gt-settings-content .menu-section-body {
+    gap: 0;
+  }
+
+  /* A setting is one line: its words at the left, what one moves at the right. */
+  html[data-phone] .gt-settings-content :is(.range-field, .field-row, .switch-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.3rem 1rem;
+    min-height: 3.25rem;
+    padding: 0.25rem 0;
+  }
+
+  html[data-phone] .gt-settings-content .range-field {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  }
+
+  html[data-phone] .gt-settings-content :is(.range-field, .field-row, .switch-row) + :is(.range-field, .field-row, .switch-row) {
+    border-top: 1px solid var(--gt-line);
+  }
+
+  html[data-phone] .gt-settings-content .field-hint {
+    line-height: 1.3;
+  }
+
+  html[data-phone] .gt-settings-content .range-value {
+    min-width: 3.4rem;
+  }
+
+  /* The value is at the left of it; typing one would open the keyboard over the page. */
+  html[data-phone] .gt-settings-content .range-number-shell {
+    display: none;
+  }
+
+  html[data-phone] .gt-settings-content .range-control-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+
+  html[data-phone] .gt-settings-content .segmented-row.compact {
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+
+  html[data-phone] .gt-settings-content .chip-btn {
+    padding-inline: 0.7rem;
+  }
+}
+
+/* All seven sections at once, from an iPhone of 844 points down. */
+@media (max-width: 860px) and (max-height: 599px) {
+  html[data-phone] .gt-settings-tabs {
+    gap: 0.5rem;
+  }
+
+  html[data-phone] .gt-settings-tab {
+    min-width: 2.75rem;
+    padding: 0 0.25rem;
+  }
+
+  html[data-phone] .gt-settings-tab::before {
+    right: 0.25rem;
+    left: 0.25rem;
+  }
+}
+
+/* ── Places to tap ───────────────────────────────────────── */
+
+html[data-phone] :is(.gt-view, .gt-choice, .gt-btn--quiet),
+html[data-phone] .gt-settings-content :is(.chip-btn, .color-chip, .crosshair-sub-tab, .btn) {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+html[data-phone] .gt-gun-row {
+  height: 2.75rem;
+}
+
+html[data-phone] .gt-tile {
+  font-size: 0.75rem;
+}
+
+html[data-phone] .gt-gun-row small {
+  font-size: 0.75rem;
+}
+
+/* The names of the finishes fit then. */
+html[data-phone] .gt-tiles.is-finish {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Three heads and four colors in a row: a thumb is wider than a mouse. */
+html[data-phone] .gt-tiles.is-hair {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+html[data-phone] .is-hair .gt-tile {
+  font-size: 0.75rem;
+}
+
+html[data-phone] .gt-tiles:is(.is-hair-color, .is-color) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+html[data-phone] :is(.is-hair-color, .is-color) .gt-tile i {
+  aspect-ratio: auto;
+  height: 2.4rem;
+}
+
+/* The heads of the table are what one taps to sort it. */
+html[data-phone] .gt-cr-guns thead button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+html[data-phone] .gt-cr-guns thead th:first-child button {
+  text-align: left;
+}
+
+html[data-phone] .gt-settings-content :is(.range-step-btn, .range-number-shell) {
+  min-width: 2.75rem;
+  height: 2.75rem;
+}
+
+html[data-phone] .gt-settings-content .range-number-input {
+  min-height: 2.6rem;
+}
+
+/* The line stays thin; the finger gets the height of a button. */
+html[data-phone] .gt-settings-content .range-field input[type='range'] {
+  height: 2.75rem;
+  background-position: center;
+  background-size: 100% 4px;
+  background-repeat: no-repeat;
+}
+
+/* The finger is on a cover (SliderLine.tsx), which knows a tap and a way along the line from a slide of the list. */
+.finger-slider {
+  display: grid;
+  min-width: 0;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+
+.finger-slider input {
+  pointer-events: none;
+}
+
+/* A new width belongs into SliderLine.tsx, too. */
+html[data-phone] .gt-settings-content .range-field input[type='range']::-webkit-slider-thumb {
+  width: 1.3rem;
+  height: 1.7rem;
+}
+
+/*
+ * ── A small phone: narrower than 844 points ────────────────
+ * iPhone mini and SE, and Androids of 740 and 800. Everything one taps stands 8 points apart here, also the tabs and
+ * what touches on a wider glass. Looked at down to 667 x 331; phone-pages.css and first-play.css have their own.
+ */
+@media (max-width: 843px) and (max-height: 599px) {
+  /* The words stay where they were: the room between them is only no longer a part of the tab. */
+  html[data-phone] .gt-nav {
+    gap: 0.5rem;
+  }
+
+  html[data-phone] .gt-nav-tab {
+    padding: 0 0.45rem;
+  }
+
+  html[data-phone] .gt-nav-tab::after {
+    right: 0.45rem;
+    left: 0.45rem;
+  }
+
+  html[data-phone] :is(.gt-gun-list, .gt-tiles, .gt-tiles.is-hair, .gt-choices, .gt-view-row > div) {
+    gap: 0.5rem;
+  }
+
+  html[data-phone] :is(.gt-view, .gt-view.is-act) {
+    margin-left: 0;
+    padding: 0 0.3rem;
+  }
+
+  /* Narrower letters, or a name ends in dots. */
+  html[data-phone] .gt-tile span {
+    padding: 0;
+    font-stretch: 75%;
+    letter-spacing: -0.01em;
+  }
+
+  html[data-phone] .gt-cr-kinds {
+    gap: 0.5rem;
+    border: 0;
+    background: none;
+  }
+
+  html[data-phone] .gt-cr-kind {
+    border: 1px solid var(--gt-line);
+  }
+
+  html[data-phone] .gt-cr-kind:not(.is-picked) {
+    background: rgba(14, 16, 18, 0.6);
+  }
+
+  html[data-phone] .gt-settings-content .color-chip-row {
+    gap: 0.5rem;
+  }
+}
+
+@media (max-width: 760px) and (max-height: 599px) {
+  html[data-phone] .gt-home-lede {
+    font-size: 0.8rem;
+  }
+}
+
+/* An iPhone SE. The buttons under the gun take two rows; NARROW_ROOM in GunsPage.tsx knows it. */
+@media (max-width: 700px) and (max-height: 599px) {
+  html[data-phone] .gt-view-row {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  html[data-phone] .gt-view-row > div {
+    flex: 1 0 100%;
+    justify-content: center;
+  }
+
+  html[data-phone] .gt-inspect-facts {
+    bottom: 6.7rem;
+  }
+
+  html[data-phone] .gt-settings-tab-label {
+    font-size: 1.2rem;
+  }
+}

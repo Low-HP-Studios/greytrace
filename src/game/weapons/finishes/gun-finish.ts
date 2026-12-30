@@ -1,4 +1,7 @@
 import * as THREE from "three";
+import { readBitmap, readJson } from "../../phone/files";
+import { loadForPhone } from "../../phone/load-for-phone";
+import { isPhone } from "../../phone/phone-profile";
 import type { GunRig } from "../gun-rig";
 import type { WeaponId } from "../catalog";
 import { DEFAULT_FINISH_ID, type FinishId, GUN_BANDS } from "./catalog";
@@ -48,13 +51,15 @@ export type FinishSource = { scene: THREE.Object3D; data: ModelFinishData | null
 /** Compiles the materials under `objects` for the scene they will be drawn in. */
 export type CompileAhead = (objects: THREE.Object3D) => Promise<unknown>;
 
-let zonesRequest: Promise<Record<string, ModelZones>> | null = null;
+let zonesRequest: Promise<Record<string, ModelZones> | null> | null = null;
 const dataRequests = new Map<string, Promise<ModelFinishData | null>>();
 
-async function loadEdgeMap(url: string): Promise<THREE.Texture> {
+async function loadEdgeMap(url: string): Promise<THREE.Texture | null> {
   const loader = new THREE.ImageBitmapLoader();
-  loader.setOptions({ imageOrientation: "none", premultiplyAlpha: "none", colorSpaceConversion: "none" });
-  const image = await loader.loadAsync(url);
+  const options = { imageOrientation: "none", premultiplyAlpha: "none", colorSpaceConversion: "none" } as const;
+  loader.setOptions(options);
+  const image = await (isPhone ? readBitmap(url, options) : loader.loadAsync(url));
+  if (!image) return null;
   const texture = new THREE.Texture(image);
   texture.format = THREE.RedFormat;
   texture.flipY = false;
@@ -69,13 +74,16 @@ export function loadModelFinishData(modelUrl: string): Promise<ModelFinishData |
   let request = dataRequests.get(model);
   if (!request) {
     request = (async () => {
-      zonesRequest ??= fetch(`${FINISH_DIR}/zones.json`).then((response) => response.json());
+      zonesRequest ??= readJson<Record<string, ModelZones>>(`${FINISH_DIR}/zones.json`);
       const [all, edge] = await Promise.all([
         zonesRequest,
-        loadEdgeMap(`${FINISH_DIR}/${model.replace(/^gt_/, "gt_fin_")}.webp`),
+        loadForPhone(`${FINISH_DIR}/${model.replace(/^gt_/, "gt_fin_")}.webp`, loadEdgeMap),
       ]);
-      const zones = all[model];
-      return zones ? { ...zones, edge } : null;
+      // On a phone a line that was gone for a moment is no reason to be without finishes for good.
+      if (!all) zonesRequest = null;
+      if (isPhone && !(all && edge)) dataRequests.delete(model);
+      const zones = all?.[model];
+      return zones && edge ? { ...zones, edge } : null;
     })().catch((error: unknown) => {
       console.warn(`[Finishes] No finish data for ${model}`, error);
       return null;
@@ -141,6 +149,7 @@ export class GunFinish {
   private receiver: readonly [number, number] = [-Infinity, Infinity];
   private current: FinishId = DEFAULT_FINISH_ID;
   private dressing: Promise<void> | null = null;
+  private changes: Promise<{ mesh: THREE.Mesh; material: THREE.Material }[]> | null = null;
 
   /**
    * Call right after buildGunRig, before the rig is moved or cloned: the
@@ -239,7 +248,24 @@ export class GunFinish {
     return this.dressing;
   }
 
+  /** Builds the shader before the first finish is picked, so that it shows at once. Nothing changes in the picture. */
+  async prepare(
+    roots: readonly THREE.Object3D[],
+    compile: CompileAhead,
+    getDetail: () => THREE.Texture = getFinishDetailTexture,
+  ): Promise<void> {
+    if (this.changes || this.edges.size === 0) return;
+    this.uniforms.uFinDetail.value = getDetail();
+    this.changes = this.build(roots, compile);
+    await this.changes;
+  }
+
   private async dress(roots: readonly THREE.Object3D[], compile: CompileAhead) {
+    this.changes ??= this.build(roots, compile);
+    for (const { mesh, material } of await this.changes) mesh.material = material;
+  }
+
+  private async build(roots: readonly THREE.Object3D[], compile: CompileAhead) {
     const dressed = new Map<THREE.Material, THREE.Material>();
     const changes: { mesh: THREE.Mesh; material: THREE.Material }[] = [];
     const standIns = new THREE.Group();
@@ -261,7 +287,7 @@ export class GunFinish {
     }
     // If this fails the shader compiles on its first draw instead.
     await compile(standIns).catch(() => undefined);
-    for (const { mesh, material } of changes) mesh.material = material;
+    return changes;
   }
 
   private createMaterial(source: THREE.Material, edge: THREE.Texture): THREE.Material {

@@ -1,5 +1,5 @@
 /** One line of a settings page: a few words to pick from. */
-export function ChipField<T extends string>({ label, hint, value, options, onPick }: {
+export function ChipField<T extends string | number>({ label, hint, value, options, onPick }: {
   label: string;
   hint: string;
   value: T;

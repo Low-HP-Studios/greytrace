@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { gameNow, setGameFrozen } from "./game-clock";
 import { type Device, hands } from "./input/hands";
 import { whoAsks } from "./input/who-asks";
-import { canResumeWithEscape, isFullscreen } from "./session-input";
+import { canResumeWithEscape, isFullscreen, isMouseHeld } from "./session-input";
 import type { WeaponSlotId } from "./Weapon";
 import type { WeaponId } from "./weapons/catalog";
 
@@ -212,7 +212,7 @@ export function resumeWith(device: Device) {
   }
   dispatch("resumeRequested");
   void requestMouse().then((locked) => {
-    dispatch(locked && document.pointerLockElement !== null ? "mouseGranted" : "mouseRefused");
+    dispatch(locked && isMouseHeld() ? "mouseGranted" : "mouseRefused");
   });
 }
 
@@ -275,7 +275,7 @@ export function attachSessionListeners(): () => void {
   let resumeOnRelease = false;
 
   document.addEventListener("pointerlockchange", () => {
-    if (document.pointerLockElement !== null) {
+    if (isMouseHeld()) {
       dispatch("mouseGranted");
       return;
     }
@@ -327,7 +327,7 @@ export function attachSessionListeners(): () => void {
     if (
       (event.code === "Enter" || event.code === "NumpadEnter") &&
       !event.repeat &&
-      document.pointerLockElement === null &&
+      !isMouseHeld() &&
       state.overlay !== "guns" &&
       !isHeldByHands(state) &&
       !(event.target instanceof Element && event.target.closest(ENTER_CONTROLS))

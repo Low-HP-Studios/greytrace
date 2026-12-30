@@ -132,7 +132,7 @@ const _beyond = new THREE.Vector3();
 const axisGap = (at: number, center: number, size: number) => Math.abs(at - center) - size / 2;
 
 /** How far along from -> from + way (0..1) the first block grown by `room` is; 1 when there is none. */
-function freeShare(from: THREE.Vector3, way: THREE.Vector3, volumes: readonly BlockingVolume[], room: number): number {
+export function freeShare(from: THREE.Vector3, way: THREE.Vector3, volumes: readonly BlockingVolume[], room: number): number {
   let free = 1;
   for (const { center, size } of volumes) {
     const apart = Math.max(
@@ -192,6 +192,35 @@ export class ThirdCamera {
   /** Starts anew: another place, or a view from the eye. */
   reset() {
     this.fresh = true;
+  }
+
+  /** Goes on from where the other one is, as if it had been that one. */
+  goOnFrom(other: ThirdCamera) {
+    this.pull = other.pull;
+    this.drop = other.drop;
+    this.further = other.further;
+    this.furtherSpeed = other.furtherSpeed;
+    this.lastYaw = other.lastYaw;
+    this.lastPitch = other.lastPitch;
+    this.lastPivotY = other.lastPivotY;
+    this.turnRate = other.turnRate;
+    this.pitchRate = other.pitchRate;
+    this.fresh = other.fresh;
+  }
+
+  /** Before `place`: this much (0-1) of what keeps it from hanging as the other one is taken off. */
+  comeTo(other: ThirdCamera, share: number) {
+    this.pull += (other.pull - this.pull) * share;
+    this.drop += (other.drop - this.drop) * share;
+    this.further += (other.further - this.further) * share;
+    this.furtherSpeed += (other.furtherSpeed - this.furtherSpeed) * share;
+  }
+
+  /** After `place`: a place near it comes in on the line to him, until no block is in between. */
+  bringIn(view: ThirdView, at: THREE.Vector3) {
+    _origin.set(view.x, view.pivotY - this.drop, view.z);
+    _way.subVectors(at, _origin);
+    at.copy(_origin).addScaledVector(_way, freeShare(_origin, _way, this.near, view.room));
   }
 
   place(view: ThirdView, volumes: readonly BlockingVolume[], dt: number, out: THREE.Vector3) {

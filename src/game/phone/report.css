@@ -1,0 +1,73 @@
+/* The text of `?report` (Report.tsx), over the pause menu. */
+
+:is(.gt-report-open, .gt-report button) {
+  min-width: 5.5rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--gt-line-strong);
+  border-radius: 0;
+  background: var(--gt-graphite-900);
+  color: var(--gt-chalk);
+  font: 600 0.9rem var(--gt-font-ui);
+}
+
+/* Left of the Resume at the upper right. */
+.gt-report-open {
+  position: fixed;
+  z-index: 10000;
+  top: calc(0.6rem + env(safe-area-inset-top, 0px));
+  right: calc(7rem + env(safe-area-inset-right, 0px));
+}
+
+/* On a phone the settings are a page over the pause, and the button would lie on it. */
+html[data-phone] .app-shell:has(.gt-pp, .gt-pr) .gt-report-open {
+  right: max(0.75rem, env(safe-area-inset-right, 0px));
+}
+
+@media (max-height: 599px) {
+  html[data-phone] .app-shell:has(.gt-settings) .gt-report-open {
+    display: none;
+  }
+}
+
+.gt-report {
+  position: fixed;
+  z-index: 10001;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0.6rem;
+  padding: max(0.7rem, env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px))
+    max(0.7rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
+  background: var(--gt-graphite-950);
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+}
+
+.gt-report p {
+  margin: 0;
+}
+
+.gt-report textarea {
+  width: 100%;
+  padding: 0.6rem;
+  border: 1px solid var(--gt-line);
+  border-radius: 0;
+  background: rgba(235, 233, 228, 0.05);
+  color: inherit;
+  font: 16px / 1.35 var(--gt-font-ui);
+  resize: none;
+}
+
+.gt-report > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.gt-report .is-main {
+  min-width: 12rem;
+  border-color: var(--gt-tracer);
+  background: var(--gt-tracer);
+  color: var(--gt-tracer-ink);
+}

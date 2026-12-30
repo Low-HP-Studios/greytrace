@@ -1,3 +1,4 @@
+import { isPhone } from "../phone/phone-profile";
 import type { GameSettings, PictureShape } from "../types";
 
 /**
@@ -66,12 +67,21 @@ export function getStretchedPicture(shape: PictureShape, window: WindowSize): St
 const MIN_PIXEL_RATIO = 0.35;
 export const clampPixelRatio = (ratio: number) => Math.min(2, Math.max(MIN_PIXEL_RATIO, ratio));
 
-/** Drawn pixels per CSS pixel, before dynamic resolution takes any away. */
+/** The most pixels a phone and a tablet draw, whatever the preset says: a tablet would draw three times as many as a phone. */
+export const MOST_PIXELS = { phone: 1_100_000, tablet: 2_000_000 } as const;
+/** Points of the shorter side. */
+const TABLET_FROM = 600;
+
+/** Drawn pixels per CSS pixel in a picture of `width` x `height`, before dynamic resolution takes any away. */
 export function getBasePixelRatio(
   settings: Pick<GameSettings, "maxPixelRatio" | "pixelRatioScale">,
-  devicePixelRatio: number,
+  { width, height, pixelRatio }: WindowSize,
+  phone: boolean = isPhone,
 ): number {
-  return Math.min(devicePixelRatio, settings.maxPixelRatio) * settings.pixelRatioScale;
+  const ratio = Math.min(pixelRatio, settings.maxPixelRatio) * settings.pixelRatioScale;
+  if (!phone || width * height === 0) return ratio;
+  const most = Math.min(width, height) < TABLET_FROM ? MOST_PIXELS.phone : MOST_PIXELS.tablet;
+  return Math.min(ratio, Math.sqrt(most / (width * height)));
 }
 
 /** The size in pixels the range is drawn at in this window, before dynamic resolution. */
@@ -79,8 +89,8 @@ export function getDrawnSize(
   settings: Pick<GameSettings, "maxPixelRatio" | "pixelRatioScale" | "pictureShape">,
   window: WindowSize,
 ): { width: number; height: number } {
-  const ratio = clampPixelRatio(getBasePixelRatio(settings, window.pixelRatio));
   const width = getStretchedPicture(settings.pictureShape, window)?.width ?? window.width;
+  const ratio = clampPixelRatio(getBasePixelRatio(settings, { ...window, width }));
   // As the renderer rounds.
   return { width: Math.floor(width * ratio), height: Math.floor(window.height * ratio) };
 }
