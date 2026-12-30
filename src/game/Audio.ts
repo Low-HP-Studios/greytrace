@@ -5,6 +5,7 @@ import {
   chooseKillSound, DEFAULT_KILL_SOUND, type KillSoundId, KillSoundBank, KillSpacing, KillVoice, playClassicKill, readKillSound,
   type SkinKillSoundId,
 } from './audio/kill-sounds';
+import { MeleeSounds } from './audio/melee-sounds';
 import { MenuSounds } from './audio/menu-sounds';
 import { RangeHold } from './audio/range-hold';
 import { SurfaceStepPlayer } from './audio/surface-steps';
@@ -79,6 +80,8 @@ const FOOTSTEP_MAX_SECONDS = 0.32;
 const RIFLE_SHOT_FADE_TAIL_SECONDS = 0.12;
 const SNIPER_SHOT_FADE_TAIL_SECONDS = 0.18;
 const HIT_SOUND_GAIN_SCALE = 0.25;
+/** `hit.wav` is silent for its first 101 ms: played from its start, every hit was heard a tenth of a second late. */
+const HIT_SOUND_STARTS_S = 0.1005;
 const FOOTSTEP_BUFFER_KEYS: readonly FootstepBufferKey[] = [
   'footstepLeft',
   'footstepRight',
@@ -175,6 +178,7 @@ export class AudioManager {
   private readonly killSpacing = new KillSpacing();
   private readonly killVoice = new KillVoice();
   private previewTurn = 0;
+  private readonly meleeSounds = new MeleeSounds();
   private uiGain: GainNode | null = null;
   /** Noise burst of the drone break cue, made on first use. */
   private droneNoiseBuffer: AudioBuffer | null = null;
@@ -258,6 +262,7 @@ export class AudioManager {
       ...AUDIO_BUFFER_KEYS.map((key) => this.prepareBuffer(key)),
       this.surfaceSteps?.preload(),
       this.prepareKillSound(),
+      this.meleeSounds.load(context),
     ]);
   }
 
@@ -398,6 +403,7 @@ export class AudioManager {
     this.cancelSniperShelling();
     this.gunSounds?.stopAll();
     this.killSpacing.reset();
+    this.meleeSounds.forget();
     // The short sounds are not kept anywhere: they end with the bus they play on.
     if (!this.context || !this.masterGain) return;
     this.footstepGain?.disconnect();
@@ -1099,8 +1105,8 @@ export class AudioManager {
       gain.gain.value = (kind === 'head' ? 1.05 : 0.9) * HIT_SOUND_GAIN_SCALE;
       source.connect(gain);
       gain.connect(this.hitGain);
-      source.start(now);
-      source.stop(now + Math.min(0.2, source.buffer.duration));
+      source.start(now, HIT_SOUND_STARTS_S);
+      source.stop(now + 0.2 - HIT_SOUND_STARTS_S / source.playbackRate.value);
       return;
     }
 
@@ -1122,6 +1128,23 @@ export class AudioManager {
     gain.connect(this.hitGain);
     osc.start(now);
     osc.stop(now + 0.07);
+  }
+
+  /** The hand goes out for a punch: `intoS` seconds into its sound, before 0 it starts that much later. */
+  playSwing(intoS: number) {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.meleeSounds.swing(this.context, this.hitGain, intoS);
+  }
+
+  /** The punch was cut short. */
+  stopSwing() {
+    if (this.context) this.meleeSounds.stopSwing(this.context);
+  }
+
+  /** In the frame the fist lands, instead of `playHit`. */
+  playPunch(on: 'body' | 'head' | 'wall') {
+    if (!this.context || !this.hold?.canPlay || !this.hitGain) return;
+    this.meleeSounds.land(this.context, this.hitGain, on);
   }
 
   /** In the frame the target dies, for bots, dummies and drones alike. `skin`: the kill sound of the gun that fired, if it has one. */
