@@ -12,6 +12,7 @@
  *   stops     a spray through everything that must end it, on an Xbox and on a PS5 controller
  *   broken    what must not leave a PS5 controller running or stuck: a frame loop that dies, code that does not load
  *   ps5       connect a PS5 controller, try it, its trigger in play, forget it
+ *   melee     a fist and a knife that land are felt once, in the air not at all, and empty hands leave the trigger loose
  *   run       a challenge: the count, Go, and nothing on its card
  *   settings  the part of the Controller tab for each kind of controller, with pictures
  *   beside    a mouse player with a controller on the desk: not one message
@@ -21,8 +22,8 @@
 const path = require("node:path");
 const { aimAt, start } = require("./pad.cjs");
 
-const withGun = (primary) => ({
-  "greytrace.settings.v2": JSON.stringify({ settings: { graphicsPreset: "low", windowMode: "windowed", loadout: { primary, sidearm: "wren" } } }),
+const withGun = (primary, more = {}) => ({
+  "greytrace.settings.v2": JSON.stringify({ settings: { graphicsPreset: "low", windowMode: "windowed", loadout: { primary, sidearm: "wren", ...more } } }),
 });
 
 const PS5 = "DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)";
@@ -436,6 +437,74 @@ const scenes = {
       await pad.set("r2", 0);
       check("pulled out: nothing more is sent", (await take(game)).sent.length === 0);
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+  },
+
+  async melee(options, check) {
+    for (const hand of ["fists", "rigger"]) {
+      const game = await start({ ...options, early, storage: withGun("forge", hand === "fists" ? {} : { melee: hand }) });
+      const { pad, wait, page } = game;
+      try {
+        await game.play();
+        const stand = (away) => page.evaluate((z) => window.__moveDebug.teleport(7.2, 0, z), -10 + away);
+        const beatsOf = async (strike) => {
+          await wait(500);
+          await take(game);
+          await strike();
+          await wait(700);
+          const { felt } = await take(game);
+          return felt.filter(({ strong, weak }, index) => strong + weak > 0 && !(felt[index - 1]?.strong + felt[index - 1]?.weak > 0));
+        };
+        const strike = () => pad.tap("left", 60);
+        const one = (beats) => beats.length === 1 && Math.abs(beats[0].strong - 0.18) < 0.01 && Math.abs(beats[0].weak - 0.18) < 0.01;
+        await stand(0.85);
+        const withGunBeats = await beatsOf(strike);
+        check(`${hand}: with a gun the fist that lands is felt once`, one(withGunBeats), JSON.stringify(withGunBeats));
+        await pad.tap("down", 60);
+        await pad.set("north");
+        await wait(500);
+        await pad.set("north", 0);
+        await wait(1200);
+        for (const [name, button] of [["melee", "left"], ["fire", "r2"]]) {
+          const beats = await beatsOf(() => pad.tap(button, 60));
+          check(`${hand}: with empty hands by ${name}, once`, one(beats), JSON.stringify(beats));
+        }
+        await stand(6);
+        const missed = [...await beatsOf(strike), ...await beatsOf(() => pad.tap("r2", 60))];
+        check(`${hand}: nothing of a miss`, missed.length === 0, JSON.stringify(missed));
+        check(`${hand}: no errors`, game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+      } finally {
+        await game.close();
+      }
+    }
+
+    const game = await start({ ...options, early, storage: withGun("forge") });
+    const { pad, wait, page } = game;
+    try {
+      await usePs5(game);
+      await game.inModule("/game/feel/feel.ts", ({ feltPad }) => feltPad.connect(true));
+      await game.play();
+      await wait(300);
+      const told = async () => (await take(game)).sent.filter(({ data }) => data[0] & 4).map(({ data }) => TRIGGER[data[10]]);
+      check("PS5: the gun has its pressure point", (await told()).at(-1) === "wall");
+      await pad.set("north");
+      await wait(500);
+      await pad.set("north", 0);
+      await wait(1200);
+      check("PS5: empty hands are loose", (await told()).at(-1) === "loose");
+      await page.evaluate(() => window.__moveDebug.teleport(7.2, 0, -9.15));
+      await wait(300);
+      await pad.tap("left", 60);
+      await wait(700);
+      await pad.set("r2");
+      await wait(1300);
+      await pad.set("r2", 0);
+      await wait(400);
+      const pushes = (await told()).filter((kind) => kind !== "loose");
+      check("PS5: and stay so while they strike, by melee and with the trigger held", pushes.length === 0, pushes.join());
+      check("PS5: no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();
     }

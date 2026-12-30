@@ -148,8 +148,15 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
                   <ActionPrint action="melee">
                     <span className="pg-hud__key"><KeyPrint code={keybinds.melee} /></span>
                   </ActionPrint>
-                  {byTouch ? "The button with the fist: punch" : "Punch"}, harder in a jump
-                  {device === "mouse" ? null : ". With empty hands Fire does it too"}
+                  {byTouch ? "The fist button: punch" : "Punch"}, harder in a jump
+                </div>
+              )}
+            {device === "mouse"
+              ? null
+              : (
+                <div className="pg-hud__row">
+                  <ActionPrint action="fire">{null}</ActionPrint>
+                  {byTouch ? "Fire, with empty hands: punch, too" : "With empty hands: punch, too"}
                 </div>
               )}
             {keybinds.inspect === "" && !byPad

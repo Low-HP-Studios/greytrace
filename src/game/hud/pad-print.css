@@ -99,7 +99,8 @@
 }
 
 .app-shell[data-device="pad"] .gt-settings-content:has(.crosshair-preview-sticky) {
-  scroll-padding-top: 16.5rem;
+  /* In a low window its lines of words are higher in rem. */
+  scroll-padding-top: 18rem;
 }
 
 /* A slider, a switch or a button of the controller is a whole row: the frame goes round its name, too. Of two keys in a row it has to show which. */

@@ -10,6 +10,7 @@
  * Scenes:
  *   alone    from the first page into play and through every move and button, controller only
  *   held     a held trigger through pause, rack, unplugging, lost focus, a hidden page and Go fires nothing
+ *   melee    fist, knife and flying ones on D-pad left, beside a gun, in a reload and with the sight up; help and bot level on D-pad right
  *   run      a challenge to its card with the controller; then one with a mouse beside it: not saved
  *   touch    what a layer for fingers can ask of the game, by calls
  *   rest     a controller that lies there and drifts, or is worn, beside a mouse player
@@ -334,6 +335,215 @@ const scenes = {
       check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
     } finally {
       await game.close();
+    }
+  },
+
+  async melee(options, check, shoot) {
+    const saved = (loadout, selectedMapId = "range") => ({
+      "greytrace.settings.v2": JSON.stringify({
+        selectedMapId, settings: { graphicsPreset: "low", windowMode: "windowed", loadout: { primary: "forge", sidearm: "wren", ...loadout } },
+      }),
+    });
+    /** Right before the nearest dummy, or on the free sand behind it. */
+    const DUMMY = [7.2, 0, -10];
+    const stand = (game, away) => game.page.evaluate((x, y, z) => window.__moveDebug.teleport(x, y, z), DUMMY[0], DUMMY[1], DUMMY[2] + away);
+    /** Writes down every strike, and how far the sight is up. */
+    const watch = ({ page }) => page.evaluate(() => {
+      const strikes = window.__strikes = [];
+      const look = () => {
+        const { melee, knife, weapon, aim } = window.__behaviour.sample().values.player;
+        const last = strikes.at(-1);
+        if (melee.kind && melee.serial !== window.__lastSerial) {
+          window.__lastSerial = melee.serial;
+          strikes.push({ serial: melee.serial, at: performance.now(), what: melee.armed || !knife ? `${melee.hand} ${melee.kind}` : knife.blow, armed: melee.armed, reloading: weapon.reload.active, lowest: 1 });
+        } else if (melee.kind && last?.serial === melee.serial) {
+          if (melee.landed) last.struck = melee.struck;
+          last.lowest = Math.min(last.lowest, aim.adsBlend);
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    const strikes = ({ page }) => page.evaluate(() => window.__strikes.splice(0));
+    const say = (all) => all.map(({ what, struck }) => `${what}: ${struck}`).join(", ");
+    const whats = (all) => all.map(({ what }) => what).join();
+    const sample = ({ page }) => page.evaluate(() => window.__behaviour.sample().values.player);
+    const four = async ({ pad, wait }) => {
+      for (let i = 0; i < 4; i += 1) { await pad.tap("left", 60); await wait(450); }
+      await wait(300);
+    };
+    const inJump = async (game) => {
+      await stand(game, 6);
+      await game.wait(300);
+      await strikes(game);
+      await game.pad.tap("south", 120);
+      await game.wait(40);
+      await game.pad.tap("left", 60);
+      await game.wait(1100);
+      return strikes(game);
+    };
+    const emptyHands = async ({ pad, wait }) => { await pad.set("north"); await wait(500); await pad.set("north", 0); await wait(1100); };
+    /** The nearest dummy lives on, however often it is struck. */
+    const heal = (game) => game.pad.tap("down", 60);
+
+    const game = await start({ ...options, storage: saved({}) });
+    try {
+      const { pad, page, wait, until, state } = game;
+      await game.play();
+      await watch(game);
+      await stand(game, 0.85);
+      await wait(400);
+      await pad.tap("left", 60);
+      await wait(90);
+      await shoot(game, "melee-fist-with-gun");
+      await wait(700);
+      const fist = await strikes(game);
+      check("with a gun in the hands: the left fist", whats(fist) === "left punch" && fist[0].armed && fist[0].struck === "target", say(fist));
+      await pad.set("left");
+      await wait(1800);
+      await pad.set("left", 0);
+      await wait(200);
+      check("held it is one strike", whats(await strikes(game)) === "left punch");
+      await heal(game);
+
+      await pad.tap("r2");
+      await wait(300);
+      await pad.tap("west");
+      await wait(300);
+      const { ammo: before, reloading } = await state();
+      await pad.tap("left", 60);
+      await wait(200);
+      const cut = await sample(game);
+      const inReload = await strikes(game);
+      check("in a reload: the fist comes and the magazine waits", reloading && whats(inReload) === "left punch" && !cut.weapon.reload.active, say(inReload));
+      await until(() => window.__behaviour.sample().values.player.weapon.reload.active, null, 3000);
+      await until(() => !window.__behaviour.sample().values.player.weapon.reload.active, null, 8000);
+      check("then the reload is made", (await state()).ammo[0] > before[0], `${before[0]} to ${(await state()).ammo[0]}`);
+
+      const withSight = async (strike) => {
+        await wait(600);
+        await strikes(game);
+        await strike();
+        await wait(1100);
+        const [one, ...more] = await strikes(game);
+        return { what: one?.what, more: more.length, lowest: one?.lowest, up: (await sample(game)).aim.adsBlend };
+      };
+      await pad.set("l2");
+      const byPad = await withSight(() => pad.tap("left", 60));
+      const byKey = await withSight(() => page.keyboard.press("g", { delay: 60 }));
+      await pad.set("l2", 0);
+      check("with the sight up: it goes down for the fist and comes back, as with G",
+        byPad.what === "left punch" && byPad.lowest < 0.1 && byPad.up === 1 && byKey.what === byPad.what && byKey.up === 1 && Math.abs(byKey.lowest - byPad.lowest) < 0.1,
+        JSON.stringify([byPad, byKey]));
+      const flying = await inJump(game);
+      check("in a jump beside a gun: the flying left", whats(flying) === "left flying", say(flying));
+
+      await stand(game, 0.85);
+      await heal(game);
+      await emptyHands(game);
+      check("the hands are empty", (await state()).gun === null);
+      await strikes(game);
+      await four(game);
+      const turns = await strikes(game);
+      check("empty hands: left, right, left, right", whats(turns) === "left punch,right punch,left punch,right punch" && turns.every(({ struck }) => struck !== undefined), say(turns));
+      await heal(game);
+      await pad.set("left");
+      await wait(1800);
+      await pad.set("left", 0);
+      await wait(200);
+      check("held it is one strike here, too", (await strikes(game)).length === 1);
+      check("in a jump: the flying right", whats(await inJump(game)) === "right flying");
+
+      // Help and bot level share D-pad right.
+      const hud = () => page.evaluate(() => { const { helpOpen, botDifficulty } = window.__playground.hud(); return { helpOpen, botDifficulty }; });
+      const label = () => page.evaluate(() => [...document.querySelectorAll(".pg-hud__help .pg-hud__row")]
+        .map((row) => [...row.querySelectorAll(".pad-print")].map((print) => print.getAttribute("aria-label")).concat(row.innerText.trim()).join(" | ")));
+      const hold = async () => { await pad.set("right"); await wait(700); await pad.set("right", 0); await wait(200); };
+      const first = await hud();
+      check("the closed label says the button and that it is held", (await label()).at(-1) === "D-pad right | Hold: help", (await label()).at(-1));
+      await shoot(game, "melee-help-closed");
+      await pad.tap("right", 60);
+      const tapped = await hud();
+      check("a tap steps the bot level and opens nothing", tapped.botDifficulty !== first.botDifficulty && !tapped.helpOpen, `${first.botDifficulty} to ${tapped.botDifficulty}`);
+      await hold();
+      const opened = await hud();
+      check("held it opens the help and leaves the level", opened.helpOpen && opened.botDifficulty === tapped.botDifficulty);
+      const rows = await label();
+      check("the list has the fist's own button and how to close it", rows.some((row) => /^D-pad left \| Punch/.test(row)) && rows.at(-1) === "D-pad right | Hold: hide", rows.find((row) => /Punch/.test(row)));
+      await wait(2200);
+      await shoot(game, "melee-help-open");
+      await hold();
+      const closed = await hud();
+      check("held again it closes it", !closed.helpOpen && closed.botDifficulty === tapped.botDifficulty);
+      await pad.set("right");
+      await wait(100);
+      await pad.tap("menu");
+      await wait(600);
+      await pad.tap("south");
+      await wait(600);
+      await pad.set("right", 0);
+      await wait(300);
+      check("held into a pause it does nothing later", JSON.stringify(await hud()) === JSON.stringify(closed) && (await state()).playing);
+      await game.inModule("/challenges/next-run.ts", ({ startRun }) => startRun("strafers", "forge"));
+      await until(() => document.querySelector(".run-bar"), null, 15_000);
+      await pad.tap("right", 60);
+      await hold();
+      check("in a challenge neither does anything", JSON.stringify(await hud()) === JSON.stringify(closed));
+      await strikes(game);
+      await pad.tap("left", 60);
+      await wait(700);
+      check("but the fist does", whats(await strikes(game)) === "left punch");
+      check("no errors", game.errors.length === 0, game.errors.slice(0, 3).join(" | "));
+    } finally {
+      await game.close();
+    }
+
+    const cutter = await start({ ...options, storage: saved({ melee: "rigger" }) });
+    try {
+      const { pad, wait } = cutter;
+      await cutter.play();
+      await watch(cutter);
+      await stand(cutter, 0.85);
+      await wait(400);
+      await pad.tap("left", 60);
+      await wait(700);
+      check("a knife stays away while a gun is in the hands", whats(await strikes(cutter)) === "left punch");
+      await heal(cutter);
+      await emptyHands(cutter);
+      await strikes(cutter);
+      for (const name of ["slash", "back", "stab"]) {
+        await pad.tap("left", 60);
+        await wait(80);
+        await shoot(cutter, `melee-knife-${name}`);
+        await wait(280);
+      }
+      await pad.tap("left", 60);
+      await wait(700);
+      const blows = await strikes(cutter);
+      check("the knife: slash, back, stab, slash", whats(blows) === "slash,back,stab,slash" && blows[0].struck === "target", say(blows));
+      const stab = await inJump(cutter);
+      check("the knife in a jump: the flying stab", whats(stab) === "flying", say(stab));
+      check("no errors with the knife", cutter.errors.length === 0, cutter.errors.slice(0, 3).join(" | "));
+    } finally {
+      await cutter.close();
+    }
+
+    const lab = await start({ ...options, storage: saved({}, "lab") });
+    try {
+      const { pad, page, wait } = lab;
+      await lab.play();
+      const hud = () => page.evaluate(() => { const { helpOpen, botDifficulty } = window.__playground.hud(); return { helpOpen, botDifficulty }; });
+      const first = await hud();
+      await pad.tap("right", 60);
+      await wait(200);
+      check("on the movement map a tap does nothing", JSON.stringify(await hud()) === JSON.stringify(first));
+      await pad.set("right");
+      await wait(700);
+      await pad.set("right", 0);
+      check("and the help is there all the same", (await hud()).helpOpen && (await hud()).botDifficulty === first.botDifficulty);
+      await shoot(lab, "melee-help-movement");
+    } finally {
+      await lab.close();
     }
   },
 
