@@ -42,6 +42,8 @@ head and torso turns out while `posing` is true and plays the steps `takeFootste
 - Empty hands: `empty` goes 0 to 1 in 0.12 s half time, and the wrists go from the gun to their
   new place by `Parkour.keepHands`, at most about 10 cm a frame, in the middle of any move too.
   Over a block the free arms are the base and the hand plans of `parkour.ts` lie over them.
+- A punch: `stepPunch` before the pose (one frame ahead, because the rules step after the body), `finishPunch`
+  first in the frame. The flying one swaps the legs under him; while it has them `stepFeet` does not raise them.
 - The gun points where it shoots in every run: its sway is a push up, down, to and fro
   (`gunStep`), never a turn. It leaves the aim only for a wall in front of the muzzle, a reload,
   an inspect and a switch; a shot brings it down from a wall in about 0.07 s.
@@ -110,6 +112,7 @@ const easing = new StanceEasing();
 | `firstPerson` | 0..1, eased | The player's own body: less bounce, a smaller landing dip, and the slide as his own eyes need it; without it a slide has the long leg, and with empty hands he lies back |
 | `pistol` | 0..1, eased | 1 a gun held in the pistol stance, between the two while the guns change |
 | `run` | object or null | A run with a gun off the aim (`run-carry.ts`): more turn and reach in the shoulders; null is a run with the gun held still. Only the player passes it |
+| `punch` | object or null | A punch, or fists held up for one (`PunchMotion.cue`); null when there is none. Read `bow` after `update`: the head is that much lower from outside. Only the player passes it |
 | `empty` | 0..1, eased | 1 nothing in the hands: square stance, free arms, and `sprint` is the run flat out (`DASH`) |
 
 **Easing.** Feed the four eased values from `StanceEasing`: `step(keys, dt)` with targets
@@ -214,6 +217,7 @@ Chrome on the owner's PC. No objects are made per frame. With the arms and all, 
 | `upper-body.ts` | Aim, peek and gun |
 | `free-arms.ts` | The arms and fingers of empty hands, as joint angles from the chest; `DASH_SEEN` is the swing before the player's own eyes |
 | `pose-blend.ts` | Carries the body from one motion to the next; `slower` stretches the way out of a low slide |
+| `punch.ts` | The beats of a punch (`PunchBeat`) and what trunk, guard and legs do in it, laid over the finished pose; the hand is `scene/runtime/punch-hand.ts` |
 | `relaxed-stand.ts` | At ease with empty hands (range dummies) |
 | `stance-easing.ts`, `ease.ts` | Easing of the keys; springs |
 | `foot-floor.ts` | Lifts a foot out of the floor after another pose was laid over this one; `raiseFoot` puts a foot on the step it is over |

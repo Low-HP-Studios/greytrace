@@ -180,8 +180,11 @@ import {
   restoreSpine,
   type SpineChain,
 } from "./runtime/spine-pose";
+import { MELEE } from "../melee/melee-data";
 import { collectBulletHittables } from "./runtime/ballistics";
 import { Gunfire } from "./runtime/gunfire";
+import { gunAside, gunIsFree, PunchHand, viewNod } from "./runtime/punch-hand";
+import { isReallyInAir, type PunchLook, Punches } from "./runtime/punches";
 import { footstepSurfaceAt } from "./beach/beach-layout";
 import { publishSpread } from "../hud/spread-readout";
 import { publishLoadoutHud } from "../hud/loadout-hud-store";
@@ -339,6 +342,8 @@ const RELOAD_VIEW_TIP = THREE.MathUtils.degToRad(0.45);
 const RELOAD_VIEW_JOLT = 0.12;
 /** First person: how much of a reload's pose the gun gives up while it is held up at a wall. */
 const RELOAD_GIVES_AT_WALL = 0.75;
+/** A hand of which more than this is on an edge or a wall is not free for a punch. */
+const HAND_ELSEWHERE = 0.02;
 /** A weapon switch carries a pistol all the way to its thigh holster, a long gun part of the way to the back. */
 const THIGH_HOLSTER_REACH = 1;
 const BACK_HOLSTER_REACH = 0.45;
@@ -366,6 +371,10 @@ const _holsterOffset = new THREE.Vector3();
 const _thighAnchor = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
 const _cameraForward = new THREE.Vector3();
 const _gunHandTargets = createGunHandTargets();
+const _punchLook: PunchLook = { eye: new THREE.Vector3(), from: new THREE.Vector3(), way: new THREE.Vector3(), firstPerson: true };
+const _punchPlace: GunPlace = { right: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, roll: 0 };
+const _punchBody = { eye: new THREE.Vector3(), yaw: 0, pitch: 0, own: 1 };
+const _punchSituation = { armed: false, free: false, inAir: false };
 const _torsoBend = new THREE.Quaternion();
 const _torsoPart = new THREE.Quaternion();
 /** Adds a turn to this frame's torso bend. */
@@ -629,6 +638,9 @@ export const GameplayRuntime = forwardRef<
     getAudio: () => audioRef.current,
     getSkinKill: (id) => getGunLook(id, getLoadoutFinish(loadout, id))?.killSound ?? null,
   };
+  const [punches] = useState(() => kept.get("melee", () => new Punches(gunfire)));
+  playerMotion.fists = punches.melee;
+  const [punchHand] = useState(() => new PunchHand());
   // The aim assist of a controller looks at the same range.
   assistWorld.current = gunfire.game;
   gunfire.bullets.missRing = missRing;
@@ -770,6 +782,12 @@ export const GameplayRuntime = forwardRef<
           action: { ...player.getMovementAction() },
         };
       }),
+      registerProbeSource("player", "melee", () => {
+        const { active, serial, kind, hand, armed, phase, landed, strike, aim, meets, share } = punches.view;
+        return active
+          ? { serial, kind, hand, armed, phase, landed, meets, share, aim: aim.toArray(), struck: strike.kind, target: strike.targetId, at: strike.point.toArray() }
+          : { serial };
+      }),
       registerProbeSource("player", "aim", () => {
         const player = controllerRef.current;
         return player && {
@@ -867,7 +885,7 @@ export const GameplayRuntime = forwardRef<
     return () => {
       for (const remove of removers) remove();
     };
-  }, [camera, characterModel, guns.slotA, guns.slotB, playerMotion]);
+  }, [camera, characterModel, guns.slotA, guns.slotB, playerMotion, punches]);
 
   useEffect(() => {
     weaponEquippedCallbackRef.current = onWeaponEquippedChange;
@@ -1103,6 +1121,10 @@ export const GameplayRuntime = forwardRef<
         weapon.beginReload(gameNow());
         return;
       }
+      if (action === "melee") {
+        punches.press(gameNow());
+        return;
+      }
       if (action === "inspect") {
         inspectRef.current.ask();
         return;
@@ -1112,7 +1134,7 @@ export const GameplayRuntime = forwardRef<
         targetStore.reset();
       }
     },
-    [switchGun, targetStore],
+    [punches, switchGun, targetStore],
   );
 
   /** In the menu nothing steps: the first picture of the HUD has to find the new guns and full magazines there. */
@@ -1142,19 +1164,25 @@ export const GameplayRuntime = forwardRef<
   }, [loadout, showGunsAhead]);
 
   const handleTriggerChange = useCallback((firing: boolean) => {
-    if (firing && isTriggerClosed(gameNow())) return;
+    const nowMs = gameNow();
+    if (firing && isTriggerClosed(nowMs)) return;
+    // Empty hands, or hands on the way there: the fire button is the fists'.
+    const fists = weaponRef.current.getSwitchState(nowMs).toSlot === null;
+    if (fists || !firing) punches.fire(firing, nowMs);
+    if (fists && firing) return;
     rifleFireIntentRef.current = firing;
     if (firing) {
-      weaponRef.current.pressTrigger(gameNow());
+      weaponRef.current.pressTrigger(nowMs);
     } else {
       weaponRef.current.releaseTrigger();
     }
-  }, []);
+  }, [punches]);
 
   const handleTriggerCancel = useCallback(() => {
     rifleFireIntentRef.current = false;
     weaponRef.current.cancelTrigger();
-  }, []);
+    punches.drop(gameNow());
+  }, [punches]);
 
   const handleUserGesture = useCallback(() => {
     audioRef.current.ensureStarted();
@@ -1185,10 +1213,16 @@ export const GameplayRuntime = forwardRef<
     // held aim (and a buffered click) is exact once the gun can fire.
     const raiseMs = handleGetActiveGun()?.raiseMs ?? 0;
     return weapon.getReloadState(nowMs).remainingMs > raiseMs + 20 ||
-      weapon.getSwitchState(nowMs).active;
-  }, [handleGetActiveGun]);
+      weapon.getSwitchState(nowMs).active ||
+      // The left hand is out for a punch, or has to finish the reload it left for one.
+      punches.holdsGun(nowMs) || weapon.isReloadWaiting();
+  }, [handleGetActiveGun, punches]);
 
-  const handleGetIsReloading = useCallback(() => weaponRef.current.isReloading(gameNow()), []);
+  // (A finger's tapped aim goes down for both and stays there.)
+  const handleGetIsReloading = useCallback(() => {
+    const nowMs = gameNow();
+    return weaponRef.current.isReloading(nowMs) || punches.holdsGun(nowMs);
+  }, [punches]);
 
   const targetBlockers = useTargetBlockers(targetStore);
 
@@ -1235,6 +1269,9 @@ export const GameplayRuntime = forwardRef<
       spawnPitch,
     );
     gunfire.clear();
+    punches.reset();
+    punchHand.reset();
+    playerMotion.punch.reset();
     shotVisuals.clear(gameNow());
     lastActiveWeaponRef.current = "rifle";
     lastADSRef.current = false;
@@ -1310,6 +1347,8 @@ export const GameplayRuntime = forwardRef<
     lastReloadWeaponKindRef,
     lastSniperRechamberActiveRef,
     playerMotion,
+    punchHand,
+    punches,
     showGunsAhead,
     spawnPitch,
     spawnPositionVector,
@@ -1362,6 +1401,8 @@ export const GameplayRuntime = forwardRef<
 
   usePlayerFrame((_, delta, live) => {
     const clampedDelta = live ? Math.min(delta, 1 / 20) : stillStep.hands;
+    punchHand.undo();
+    playerMotion.finishPunch(clampedDelta);
     const nowMs = gameNow();
     const weapon = weaponRef.current;
     const audio = audioRef.current;
@@ -2376,6 +2417,13 @@ export const GameplayRuntime = forwardRef<
             THREE.MathUtils.lerp(AIM_YAW_TORSO_FRACTION, 1, ready),
         );
       }
+      const { chestYaw, front } = playerMotion.punch.cue;
+      if (chestYaw !== 0) {
+        turnTorso(Y_AXIS, chestYaw);
+        turnTorso(X_AXIS, front * 0.5);
+        _torsoPart.setFromAxisAngle(Y_AXIS, -chestYaw);
+        headBone?.quaternion.premultiply(_torsoPart);
+      }
       turnTorso(X_AXIS, -SLIDE_TORSO_BACK_ANGLE * proceduralSlideBlend);
       turnTorso(Z_AXIS, torsoLean);
       bendSpine(spine, _torsoBend);
@@ -2573,6 +2621,32 @@ export const GameplayRuntime = forwardRef<
       );
     }
 
+    if (live && presentation.phase === "playing") {
+      const { wall, over } = mover.view;
+      const { parkour } = playerMotion;
+      _punchSituation.armed = weaponEquipped;
+      _punchSituation.free = !switchState.active && !over.active && !wall.touching &&
+        !(motionPosing && (parkour.handShare > HAND_ELSEWHERE || parkour.rightShare > HAND_ELSEWHERE));
+      _punchSituation.inAir = isReallyInAir(mover.view, mover.footing.away);
+      _punchLook.firstPerson = firstPerson;
+      _punchLook.from.copy(camera.position);
+      camera.getWorldDirection(_punchLook.way);
+      // Not the camera: after V it is still on its way in.
+      _punchLook.eye.copy(playerMotion.eyeSpot);
+      if (bulletHittableMeshesDirtyRef.current && punches.view.active) {
+        bulletHittableMeshesRef.current = collectBulletHittables(scene);
+        bulletHittableMeshesDirtyRef.current = false;
+      }
+      if (punches.step(_punchSituation, _punchLook, nowMs)) {
+        const { startedAt, row } = punches.melee;
+        controller.alignBodyToAim(row.wholeMs);
+        if (weaponEquipped && weapon.lendLeftHand(startedAt + row.fireMs, startedAt + row.wholeMs, nowMs)) {
+          audio.cancelReload();
+          audio.stopReloadCues();
+        }
+      }
+    }
+
     // ── Reload choreography: gun pose offset (here, before the arms are
     // solved), then the parts and left hand below ──
     const standing = displayedGun && stanceSlot
@@ -2595,7 +2669,7 @@ export const GameplayRuntime = forwardRef<
     _inspectSituation.look = displayedGun?.look;
     _inspectSituation.ready = !weapon.getFireState(nowMs).blocked;
     _inspectSituation.busy = (live && !acceptsGameInput(getSession())) || fireInputHeld || sprinting || !grounded ||
-      controller.getAdsLerp() > 0 || slideState.active || movementAction.kind !== "none";
+      controller.getAdsLerp() > 0 || slideState.active || movementAction.kind !== "none" || punches.view.active;
     const inspect = inspectRef.current.step(_inspectSituation, nowMs);
     reloadChoreoRef.current.look = displayedGun?.look ?? null;
     const reloadFrame = reloadChoreoRef.current.update(
@@ -2665,6 +2739,14 @@ export const GameplayRuntime = forwardRef<
     const shots = weapon.update(clampedDelta, nowMs, camera);
     if (firstPerson && reloadFrame.active && isReload(reloadFrame)) {
       camera.rotateZ((RELOAD_VIEW_TIP * reloadFrame.weight - RELOAD_VIEW_JOLT * reloadFrame.jolt) * (1 - controller.getAdsLerp()));
+    }
+    if (firstPerson && punches.view.active) {
+      // The picture nods, the aim stays: every shot and every look has gone by the camera already.
+      const nod = THREE.MathUtils.degToRad(MELEE.viewPush) * viewNod(playerMotion.punch.beat, punches.view);
+      if (nod > 0) {
+        camera.rotateX(nod * 0.75);
+        camera.rotateZ(nod * (punches.view.hand === "left" ? -0.6 : 0.6));
+      }
     }
     if (presentation.phase === "playing") {
       publishSpread(
@@ -2744,6 +2826,12 @@ export const GameplayRuntime = forwardRef<
         }
       }
     } else runWallRef.current.reset();
+    // The left fist is out: the gun makes room for it, and is on the aim again before it can fire.
+    if (punches.view.active && punches.view.armed && displayedGun && characterWeaponRef.current && !restPoseOnly) {
+      const kind = pistolHeld ? "pistol" : displayedGun.stance === "heavy" ? "heavy" : "long";
+      gunAside(playerMotion.punch.beat, punches.view, kind, firstPerson ? 1 : 0, _punchPlace);
+      placeRunGun(characterWeaponRef.current, _punchPlace, firstPerson ? 1 : characterModelScale, 1 - controller.getAdsLerp());
+    }
     // A shot ends an inspect and leaves from where the muzzle would be without it, and so does one out of a run.
     const inspectShot = shots.length > 0 && reloadFrame.active && reloadFrame.kind === "inspect" && !!characterMuzzleRef.current;
     const cleanShot = inspectShot ? inspectRestRef.current
@@ -2770,7 +2858,8 @@ export const GameplayRuntime = forwardRef<
       setIkDebugTransient(switchState.active || reloadFrame.active);
       setIkDebugContext(firstPerson, controller.getAdsLerp(), leanValue, displayedGun.id);
       beginIkCorrections();
-      beginStanceFrame(clampedDelta);
+      const leftHolds = punches.view.active && punches.view.armed ? 1 - gunIsFree(playerMotion.punch.beat, punches.view) : 1;
+      beginStanceFrame(clampedDelta, leftHolds);
       const drawn = !firstPerson && !motionPosing && switchState.active && playerChar !== null;
       const pulledIn = displayedGun.stance === "heavy";
       if (drawn && pulledIn) drawnGunRef.current.keep(displayedGun, ikWeaponGroup, playerChar.position);
@@ -2914,7 +3003,7 @@ export const GameplayRuntime = forwardRef<
         // (A pistol of the new motion hangs from the chest: that stays as posed.)
         if ((!handReload || !isReload(handReload)) && !(motionPosing && pistolHeld)) {
           turnChestForReach(stanceSkeleton, _gunHandTargets);
-          if (motionPosing) tipShoulderToReach(stanceSkeleton, _gunHandTargets);
+          if (motionPosing) tipShoulderToReach(stanceSkeleton, _gunHandTargets, leftHolds);
         }
       }
       if (
@@ -2966,6 +3055,7 @@ export const GameplayRuntime = forwardRef<
         (fireInputHeld || nowMs - stanceBlend.lastShotMs < TRIGGER_FINGER_HOLD_MS || controller.getAdsLerp() > 0.6);
       if (drawn && !pulledIn) drawnGunRef.current.keep(displayedGun, ikWeaponGroup, playerChar.position);
       const gripFingers = gripFingersRef.current;
+      gripFingers?.setFists(punchHand.closed[0], punchHand.closed[1], clampedDelta);
       if (gripFingers && madeGrip) {
           gripFingers.apply(
             madeGrip, handOver === null ? stanceBlend.right : 1, handOver === null || !firstPerson ? stanceBlend.left : 1,
@@ -2977,6 +3067,10 @@ export const GameplayRuntime = forwardRef<
     } else {
       stanceBlend.right = 0;
       stanceBlend.left = 0;
+      const { guard } = playerMotion.punch.cue;
+      const leftFist = Math.max(punchHand.closed[0], motionPosing ? guard : 0);
+      const rightFist = Math.max(punchHand.closed[1], motionPosing ? guard : 0);
+      gripFingersRef.current?.setFists(leftFist, rightFist, clampedDelta);
       if (motionPosing && stanceSkeleton && !displayedGun) {
         const { parkour } = playerMotion;
         playerChar?.updateMatrixWorld(true);
@@ -2994,12 +3088,28 @@ export const GameplayRuntime = forwardRef<
         const own = displayedGun || motionPosing
           ? 0
           : classicArmsRef.current?.update(controller, presentation.phase === "playing", clampedDelta) ?? 0;
-        if (own > 0) gripFingersRef.current?.loose(0, 0, own, clampedDelta);
+        if (own > 0 || leftFist + rightFist > 0) gripFingersRef.current?.loose(0, 0, own, clampedDelta);
         else gripFingersRef.current?.release();
       }
     }
     if (fpBodyRef.current) leaveArmsOut(fpBodyRef.current, playerMotion.enabled ? playerMotion.parkour.emptied : 0);
-    if (motionPosing && firstPerson) updateViewModelArms(playerMotion.parkour.handShare, playerMotion.parkour.rightShare);
+    if (stanceSkeleton && !restPoseOnly) {
+      _punchBody.eye.copy(playerMotion.eyeSpot);
+      _punchBody.yaw = controller.getAimYaw();
+      _punchBody.pitch = controller.getPitch();
+      _punchBody.own = playerMotion.enabled ? playerMotion.ownViewShare : firstPerson ? 1 : 0;
+      punchHand.place(stanceSkeleton, punches.view, punches.melee.row, _punchBody, clampedDelta);
+    }
+    if (firstPerson) {
+      // A fist is drawn where it really is, as a hand on an edge is.
+      const { parkour } = playerMotion;
+      const { away } = punchHand;
+      updateViewModelArms(
+        Math.max(motionPosing ? parkour.handShare : 0, away[0]), Math.max(motionPosing ? parkour.rightShare : 0, away[1]),
+      );
+      const fade = fpBodyRef.current?.armFade;
+      if (fade && punchHand.sleeve > fade.value) fade.value = punchHand.sleeve;
+    }
 
     if (shots.length > 0) {
       stanceBlendRef.current.lastShotMs = nowMs;
