@@ -87,6 +87,8 @@ const HEAVY_BLOW = 1.7;
 const LEFT_SECONDS = 0.12;
 /** The place it goes to may move by itself: it is followed over about this time (seconds). */
 const AIM_SECONDS = 0.012;
+/** ... and at most this fast (m/s): after V the way of the fist is another one. */
+const AIM_PACE = 7;
 
 /** A gun out of the way of the left fist: to the right, drawn in, its muzzle up and out. As he sees it, and from outside. */
 const place = (right: number, up: number, ahead: number, yaw: number, pitch: number, roll: number): GunPlace => ({ right, up, ahead, yaw, pitch, roll });
@@ -253,16 +255,17 @@ export class PunchHand {
       const reach = _to.length();
       _to.multiplyScalar(lerp(1, Math.min(1, OWN_AIR[view.kind] / Math.max(reach, 0.1)), own));
     }
-    if (this.fresh || (view.landed && view.strike.kind !== "none")) aim.copy(_to);
-    else aim.lerp(_to, 1 - Math.exp(-dt / AIM_SECONDS));
-    this.fresh = false;
-    _to.copy(body.eye).add(aim);
-
     // Out to the hand's side, up and along the aim.
     _right.set(Math.cos(body.yaw), 0, -Math.sin(body.yaw));
     const cos = Math.cos(body.pitch);
     _way.set(-Math.sin(body.yaw) * cos, Math.sin(body.pitch), -Math.cos(body.yaw) * cos);
     _up.crossVectors(_right, _way);
+    // Eased as he sees it, so a turn of the view takes the fist along at once.
+    _to.set(_to.dot(_right), _to.dot(_up), _to.dot(_way));
+    if (this.fresh || (view.landed && view.strike.kind !== "none")) aim.copy(_to);
+    else aim.add(_to.sub(aim).multiplyScalar(1 - Math.exp(-dt / AIM_SECONDS)).clampLength(0, AIM_PACE * dt));
+    this.fresh = false;
+    _to.copy(body.eye).addScaledVector(_right, aim.x).addScaledVector(_up, aim.y).addScaledVector(_way, aim.z);
 
     // The wrist behind the front of the fist, on the line from the shoulder.
     _fore.subVectors(_to, _shoulder);

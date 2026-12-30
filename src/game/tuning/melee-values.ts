@@ -29,7 +29,7 @@ function rowValues(kind: MeleeKind): TunedValue[] {
     one("body", 1, { ...DAMAGE, name: "Damage: body", hint: "Chest, stomach and arms." }),
     one("leg", 1, { ...DAMAGE, name: "Damage: leg", hint: "Less than the body." }),
     one("reach", 100, {
-      name: "Reach", hint: "From your eyes to the front of the fist. Beside a target its chest is 65 cm away.", unit: "cm", min: 60, max: 300, step: 5,
+      name: "Reach", hint: `From your eyes to the front of the fist. The arm you see gets as far as ${flies ? 120 : 105} cm.`, unit: "cm", min: 60, max: 300, step: 5,
     }),
     one("landMs", 1, { ...TIME, name: "Lands after", hint: "From the press to the hit.", min: 30, max: 400 }),
     one("openMs", 1, {
