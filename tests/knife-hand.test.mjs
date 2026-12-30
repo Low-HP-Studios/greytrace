@@ -157,6 +157,51 @@ describe("the knife on a body", () => {
     }
   });
 
+  test("on Classic V in the middle of a spin and a gun move the knife no faster than itself", async () => {
+    for (const at of [1780, 1880, 1980]) {
+      const he = await createFencer("m-noedge", 1);
+      he.body.softView = false;
+      let now = draw(he, 60);
+      let last = null;
+      const step = (what) => {
+        he.step(now, 1 / 60);
+        const seen = he.knife.model.root.visible ? he.inHand() : null;
+        const turn = he.knife.model.root.quaternion.clone();
+        if (last && seen) {
+          assert.ok(seen.distanceTo(last.seen) < 0.08, `${what}: ${(seen.distanceTo(last.seen) * 100).toFixed(1)} cm in the hand at ${now}`);
+          assert.ok(turn.angleTo(last.turn) < 1.2, `${what}: ${turn.angleTo(last.turn).toFixed(2)} rad at ${now}`);
+        }
+        last = seen && { seen, turn };
+        now += 1000 / 60;
+      };
+      he.state.ask();
+      for (const from = now; now < from + at;) step("look");
+      assert.equal(he.state.view.doing, "looking");
+      // Seen by his own eyes all along: only the way it is mixed is looked at here.
+      he.body.firstPerson = false;
+      for (const from = now; now < from + 500;) step("V");
+    }
+
+    const he = await createFencer("m-noedge", 1);
+    he.body.softView = false;
+    let now = draw(he, 60);
+    const before = he.knife.model.root.position.clone();
+    he.has = false;
+    const { upper } = he.skeleton.right;
+    const jump = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.2);
+    for (let last = before, n = 0; n < 9; n += 1, now += 1000 / 60) {
+      he.step(now, 1 / 60);
+      // The gun has the hand in one frame.
+      upper.quaternion.multiply(jump);
+      upper.updateMatrixWorld(true);
+      he.hand.draw(he.knife, he.body, true);
+      const at = he.knife.model.root.position.clone();
+      assert.equal(he.state.view.doing, "going");
+      assert.ok(at.distanceTo(last) < 0.14, `${n}: ${(at.distanceTo(last) * 100).toFixed(1)} cm`);
+      last = at;
+    }
+  });
+
   test("a frame that stands changes nothing", async () => {
     const he = await createFencer("m-noedge", 1);
     const now = draw(he, 60);

@@ -93,7 +93,7 @@ const RARE_WAY: readonly HandKey[] = [
 ];
 
 /** Now and then while he stands: the first time after so long, how far apart, and how long it takes (ms). */
-const IDLE = { first: 4200, apart: 8000, takes: 1500, roll: 0.3, tip: 0.1, ring: 0.5, stands: 0.3 };
+const IDLE = { first: 4200, apart: 8000, takes: 1500, roll: 0.42, tip: 0.13, ring: 0.5, stands: 0.3 };
 
 const CUES = {
   draw: { sound: "draw" }, away: { sound: "away" }, spin: { sound: "spin" }, catch: { sound: "catch" }, tap: { sound: "catch", level: 0.45 },
@@ -136,9 +136,9 @@ export class KnifeShow {
       this.stoodMs = 0;
       setEased(this.calm, 0);
     }
-    if (view.doing === "coming") this.draw(view.ms, frame, out);
+    if (view.doing === "coming") this.draw(view.ms, view.cut, frame, out);
     else if (view.doing === "looking") (view.rare ? this.rare : this.look).call(this, view.ms, frame, out);
-    else if (view.doing === "going") this.leave(view.ms / view.wholeMs, out);
+    else if (view.doing === "going") this.leave(view.ms / view.wholeMs, frame.own, out);
     else if (view.doing === "held") this.rest(view.chance, frame, out);
     this.lastMs = view.ms;
   }
@@ -148,7 +148,8 @@ export class KnifeShow {
     return this.lastMs < ms && now >= ms;
   }
 
-  private draw(t: number, frame: Readonly<KnifeFrame>, out: KnifePose): void {
+  /** `again`: it was not gone yet. */
+  private draw(t: number, again: boolean, frame: Readonly<KnifeFrame>, out: KnifePose): void {
     if (this.at(t, 0)) out.sounds.push(CUES.draw);
     const spun = Math.min(1, t / DRAW.open);
     // Even for most of it, and it neither starts nor stops in one frame.
@@ -159,6 +160,8 @@ export class KnifeShow {
     knifeInHand(_hand, frame.holds, RING, PIN, shut, spin >= Math.PI * 2 ? 0 : spin, 0, _knife);
     this.show(shut, out);
     out.hand = between(t, 0, DRAW.armMs);
+    // It comes out of the hand behind his hip, and does not wait for it in the air.
+    out.shown = again || out.hand > 0.8;
     for (let i = 0; i < 3; i += 1) {
       const since = t - RUN.from - i * RUN.apart;
       const level = since < 0 ? 0 : since < RUN.rises ? since / RUN.rises : Math.max(0, 1 - (since - RUN.rises) / RUN.falls) ** 2;
@@ -180,7 +183,7 @@ export class KnifeShow {
   }
 
   private rare(t: number, frame: Readonly<KnifeFrame>, out: KnifePose): void {
-    const { holds, down } = frame;
+    const { holds } = frame;
     const way = this.ways.rare;
     const share = between(t, 0, RARE.comes) * (1 - between(t, KNIFE_TIMES.rareLookMs - RARE.goes, KNIFE_TIMES.rareLookMs));
     this.carried(frame, out);
@@ -194,7 +197,7 @@ export class KnifeShow {
       const before = between(RARE.thrown, 0, RARE.comes);
       knifeInHand(this.reach(way, RARE.thrown, before, frame, _then), holds, RING, PIN, 0.4, 0, 0, _from);
       this.hang(this.reach(way, RARE.ringed, 1, frame, _then), RARE.ringed, frame, _to);
-      fly(_from, _to, (t - RARE.thrown) / (RARE.ringed - RARE.thrown), (RARE.ringed - RARE.thrown) / 1000, down, 0, _knife);
+      fly(_from, _to, (t - RARE.thrown) / (RARE.ringed - RARE.thrown), (RARE.ringed - RARE.thrown) / 1000, 0, _knife);
       this.show(0, out);
     } else if (t < RARE.up) {
       swing = this.hang(_hand, t, frame, _knife);
@@ -206,7 +209,7 @@ export class KnifeShow {
       this.reach(way, RARE.up, 1, frame, _then);
       this.hang(_then, RARE.up, frame, _from);
       heldBy(this.reach(way, RARE.lands, 1, frame, _then), holds.roll, _to);
-      fly(_from, _to, (t - RARE.up) / (RARE.lands - RARE.up), (RARE.lands - RARE.up) / 1000, down, 0, _knife);
+      fly(_from, _to, (t - RARE.up) / (RARE.lands - RARE.up), (RARE.lands - RARE.up) / 1000, 0, _knife);
       // Round the finger tips.
       const aside = Math.sin(((t - RARE.up) / (RARE.lands - RARE.up)) * Math.PI);
       _knife.at.x -= RARE.aside[0] * aside;
@@ -223,7 +226,7 @@ export class KnifeShow {
       if (t < RARE.caught) {
         heldBy(this.reach(way, RARE.off, 1, frame, _then), holds.roll, _from);
         knifeInHand(this.reach(way, RARE.caught, 1, frame, _then), holds, RING, PIN, 0.5, 0, 0, _to);
-        fly(_from, _to, (t - RARE.off) / (RARE.caught - RARE.off), (RARE.caught - RARE.off) / 1000, down, 1, _knife);
+        fly(_from, _to, (t - RARE.off) / (RARE.caught - RARE.off), (RARE.caught - RARE.off) / 1000, 1, _knife);
       } else knifeInHand(_hand, holds, RING, PIN, shut, 0, 0, _knife);
       this.show(shut, out);
       if (t < RARE.caught) {
@@ -266,6 +269,8 @@ export class KnifeShow {
       const sway = Math.sin((tapped * 2000 * Math.PI) / RARE.beat) * Math.exp(-RARE.calms * tapped);
       swing -= RARE.swings * sway * (sway < 0 ? 0.7 : 1);
     }
+    // Further to the one side the grip is on his finger tip, further to the other in his palm.
+    swing = THREE.MathUtils.clamp(swing, -1.68, 0.55);
     // The ring comes on from beyond the finger tip, and leaves over it.
     out.at.addScaledVector(_axis.set(-1, 0, 0).applyQuaternion(out.turn), RARE.beyond * (1 - between(t, RARE.ringed, RARE.onFinger) + between(t, RARE.slips, RARE.up)));
     turnAbout(out, _axis.fromArray(RING), FLAT, spin);
@@ -273,14 +278,15 @@ export class KnifeShow {
     return swing;
   }
 
-  /** Down past his hip and out of the picture. The hand is the gun's already. */
-  private leave(t: number, out: KnifePose): void {
+  /** Down and out of the picture, and as others see it behind his hip. The hand is the gun's already. */
+  private leave(t: number, own: number, out: KnifePose): void {
     if (this.at(t, 0)) out.sounds.push(CUES.away);
     const gone = t * (0.6 + 0.4 * t);
     out.hand = 0;
-    out.at.x += 0.13 * gone;
-    out.at.y -= 0.42 * gone;
-    out.at.z += 0.14 * gone;
+    // Past his thigh first, and then back.
+    out.at.x += lerp(0.2 * (1 - (1 - t) ** 2), 0.13 * gone, own);
+    out.at.y -= lerp(0.08, 0.42, own) * gone;
+    out.at.z += lerp(0.42 * t * t, 0.14 * gone, own);
     out.turn.multiply(_q.setFromAxisAngle(_axis.set(1, 0, 0), 1.1 * gone));
   }
 
@@ -297,7 +303,7 @@ export class KnifeShow {
     // Another one each time, and none of them by the clock.
     const pick = (chance * 7.31 + turn * 0.618) % 1;
     const there = between(t, 0, 0.3) * (1 - between(t, 0.55, 1)) * this.calm.value;
-    out.turn.multiply(_q.setFromAxisAngle(_axis.set(-0.4, -0.88, 0.27).normalize(), IDLE.roll * (pick < 0.5 ? 1 : -0.8) * there));
+    out.turn.multiply(_q.setFromAxisAngle(_axis.set(-0.4, -0.88, 0.27).normalize(), IDLE.roll * (pick < 0.5 ? 1 : -0.4) * there));
     out.turn.multiply(_q.setFromAxisAngle(_axis.set(1, 0, 0), IDLE.tip * there));
     out.ring = Math.min(IDLE.ring, look.ring.turns * DEG) * Math.sin(t * Math.PI * 4) * Math.exp(-2 * t) * between(t, 0, 0.15) * (1 - between(t, 0.8, 1)) * this.calm.value;
   }

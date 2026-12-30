@@ -169,6 +169,11 @@ export class KnifeHand {
   /** What was shown when the motion changed, and how much of the way from there is done. */
   private readonly was: Shown = createShown();
   private t = 1;
+  /** Only the view changed: what the knife in the hand was off by then. It may spin on meanwhile. */
+  private turned = false;
+  private measures = false;
+  private readonly offAt = new THREE.Vector3();
+  private readonly offTurn = new THREE.Quaternion();
   private seconds = 0.1;
   private serial = -1;
   private firstPerson = true;
@@ -273,6 +278,7 @@ export class KnifeHand {
         // Gone and here again at once is no other knife.
         this.t = nowMs - this.drawnMs > STILL_SEEN_MS ? 1 : 0;
         this.seconds = turned ? VIEW_SECONDS : SOFT[view.doing];
+        this.turned = this.measures = turned;
       }
       this.serial = view.serial;
       this.firstPerson = body.firstPerson;
@@ -313,8 +319,19 @@ export class KnifeHand {
       const stays = shown.hand > 0 ? left : 1;
       shown.wrist.lerp(was.wrist, stays);
       shown.quat.slerp(was.quat, stays);
-      shown.inHand.lerp(was.inHand, stays);
-      shown.inHandTurn.slerp(was.inHandTurn, stays);
+      if (this.turned) {
+        // Mixed with a knife that stands still, one that spins would flip over past half a turn.
+        if (this.measures) {
+          this.offAt.subVectors(was.inHand, shown.inHand);
+          this.offTurn.copy(shown.inHandTurn).invert().premultiply(was.inHandTurn);
+          this.measures = false;
+        }
+        shown.inHand.addScaledVector(this.offAt, stays);
+        shown.inHandTurn.premultiply(_q.identity().slerp(this.offTurn, stays));
+      } else {
+        shown.inHand.lerp(was.inHand, stays);
+        shown.inHandTurn.slerp(was.inHandTurn, stays);
+      }
       for (let i = 0; i < GRIP_JOINTS; i += 1) shown.fingers[i].slerp(was.fingers[i], stays);
       shown.elbow.lerp(was.elbow, stays);
     }
@@ -405,7 +422,8 @@ export class KnifeHand {
     if (root.visible && chain) {
       root.position.copy(_knifeAt).applyQuaternion(body.turn).add(body.eye);
       root.quaternion.copy(body.turn).multiply(_knifeTurn);
-      if (shown.hand > 0) {
+      // On Classic the hand is at the gun in one frame: the knife goes without it.
+      if (shown.hand > 0 && (body.softView || body.doing.doing !== "going")) {
         // A hand that is only on its way to it does not have it yet.
         chain.hand.updateWorldMatrix(true, false);
         chain.hand.matrixWorld.decompose(_v, _q, _size);

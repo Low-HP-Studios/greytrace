@@ -136,9 +136,13 @@ export function heldBy(hand: Spot, grip: HandGrip, out: Spot): Spot {
 }
 
 const HALF_G = 4.9;
-/** Through the air from one place to another in `seconds`, `t` 0-1, with whole turns `over` its flat axis on the way. */
-export function fly(from: Spot, to: Spot, t: number, seconds: number, down: Readonly<THREE.Vector3>, over: number, out: Spot): Spot {
-  out.at.lerpVectors(from.at, to.at, t).addScaledVector(down, -HALF_G * seconds * seconds * t * (1 - t));
+/**
+ * Through the air from one place to another in `seconds`, `t` 0-1, with whole turns `over` its flat axis on the way. It
+ * rises in his picture and not in the world: looking straight down it would fly through the hand.
+ */
+export function fly(from: Spot, to: Spot, t: number, seconds: number, over: number, out: Spot): Spot {
+  out.at.lerpVectors(from.at, to.at, t);
+  out.at.y += HALF_G * seconds * seconds * t * (1 - t);
   out.turn.slerpQuaternions(from.turn, to.turn, t).multiply(_q.setFromAxisAngle(FLAT, Math.PI * 2 * over * t));
   return out;
 }
