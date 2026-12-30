@@ -107,9 +107,11 @@ describe("the knife on a body", () => {
           const { serial } = he.melee.view;
           for (const from = now; now < from + 700; now += 1000 / 60) {
             he.step(now, 1 / 60);
-            assert.ok(he.inHand().distanceTo(held) < 0.002, "it stays in the hand as it is");
+            assert.ok(he.inHand().distanceTo(held) < (flies ? 0.05 : 0.002), "it stays in the hand as it is, and turns over about its middle");
             if (gap !== null || he.melee.view.serial === serial || !he.melee.view.landed) continue;
-            gap = he.tip().distanceTo(he.aim);
+            // A slash is on its way through him in that frame: it is the outer half of the edge that has to be there.
+            const inner = new THREE.Vector3(0, -0.015, 0.1).applyQuaternion(he.knife.model.root.quaternion).add(he.knife.model.root.position);
+            gap = new THREE.Line3(inner, he.tip()).closestPointToPoint(he.aim, true, new THREE.Vector3()).distanceTo(he.aim);
             blows.push(he.melee.view.blow);
             assert.ok(now - from <= MELEE[flies ? "flying" : "punch"].landMs + 35);
           }
