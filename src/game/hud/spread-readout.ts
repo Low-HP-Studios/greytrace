@@ -15,6 +15,8 @@ const OPEN_RATE = 60;
 const CLOSE_RATE = 22;
 /** The crosshair starts to fade when this share of the raise is left. */
 const FADE_FROM = 0.4;
+/** Looking round it goes over this angle: the shots do not go to the middle of the picture any more (radians). */
+const AWAY_BY = 0.05;
 
 const DEG = Math.PI / 180;
 
@@ -22,6 +24,7 @@ let element: HTMLElement | null = null;
 let radius = 0;
 let writtenRadius = -1;
 let writtenShown = -1;
+let writtenAway = false;
 
 // Dev (?behaviour): the exact radius, and what the HUD element was given.
 registerProbeSource("hud", "spread", () => ({
@@ -35,12 +38,15 @@ export function setSpreadElement(next: HTMLElement | null) {
   element = next;
   writtenRadius = -1;
   writtenShown = -1;
+  writtenAway = false;
 }
 
 /**
  * @param coneDegrees largest angle between the aim and a shot right now
  * @param raised how far the sight is up, 1: in place
  * @param cameraFov vertical field of view on screen, degrees
+ * @param away how far the view is turned away from the aim (radians): hit marks and numbers go too, they would stand
+ *   on something else (`data-away`, App.css)
  */
 export function publishSpread(
   coneDegrees: number,
@@ -48,6 +54,7 @@ export function publishSpread(
   cameraFov: number,
   viewHeight: number,
   delta: number,
+  away = 0,
 ) {
   if (!element) return;
   const target = Math.min(
@@ -59,9 +66,14 @@ export function publishSpread(
     writtenRadius = radius;
     element.style.setProperty("--ch-spread", radius.toFixed(1));
   }
-  const shown = Math.round(MathUtils.clamp((1 - raised) / FADE_FROM, 0, 1) * 20) / 20;
+  const onAim = away === 0 ? 1 : MathUtils.clamp(1 - away / AWAY_BY, 0, 1);
+  const shown = Math.round(MathUtils.clamp((1 - raised) / FADE_FROM, 0, 1) * onAim * 20) / 20;
   if (shown !== writtenShown) {
     writtenShown = shown;
     element.style.setProperty("--ch-shown", String(shown));
+  }
+  if ((onAim === 0) !== writtenAway) {
+    writtenAway = onAim === 0;
+    element.parentElement?.toggleAttribute("data-away", writtenAway);
   }
 }

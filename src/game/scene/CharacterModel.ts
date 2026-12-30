@@ -7,6 +7,8 @@ import {
 import * as THREE from "three";
 import { loadGlbAsset } from "../AssetLoader";
 import type { CharacterWeaponAttach } from "../characters";
+import { afterPicture } from "../phone/picture-first";
+import { getSession } from "../session";
 import {
   type ClipSetPlan,
   type ForwardGait,
@@ -348,6 +350,8 @@ export function useCharacterModel(
 
     (async () => {
       try {
+        if (getSession().phase === "menu") await afterPicture();
+        if (disposed) return;
         // A body animates only from its own gt_rig clip set; without one it
         // stays in its rest pose.
         const animationUrl = override?.animationUrl;

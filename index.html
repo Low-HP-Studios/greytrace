@@ -3,12 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/assets/branding/logo.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Greytrace</title>
   </head>
 
   <body>
     <div id="root"></div>
+    <script>
+      // The first file of the game did not come: nothing of ours runs that could say it (src/parts/).
+      addEventListener("error", function (event) {
+        var root = document.getElementById("root");
+        if (!event.target || event.target.tagName !== "SCRIPT" || root.firstChild) return;
+        document.body.style.background = "#15181b";
+        root.innerHTML = '<div role="alertdialog" data-part-notice style="position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:16px;color:#ebe9e4;text-align:center;font:16px/1.4 system-ui,sans-serif">The game did not load. Check your connection, then reload.<button style="min-width:104px;min-height:44px;border:0;background:#ff5b14;color:#1a0b03;font:inherit;font-weight:600" onclick="location.reload()">Reload</button></div>';
+      }, true);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

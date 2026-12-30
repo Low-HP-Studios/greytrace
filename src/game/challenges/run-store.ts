@@ -37,6 +37,8 @@ export type RunResult = {
   /** Whose run it was, and with which aim assist; null for the mouse. */
   device: Device;
   help: AssistStrength | null;
+  /** The phone was tilted to aim. Only on the card, never in the career. */
+  tilt: boolean;
 };
 
 export type RunState = Readonly<{

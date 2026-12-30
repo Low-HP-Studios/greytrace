@@ -1,3 +1,4 @@
+import { isPhone } from "../../phone/phone-profile";
 import { type Dispatch, type SetStateAction, useState } from "react";
 import { MenuSection, RangeField, SwitchRow } from "../../SettingsPanels";
 import { brandOf } from "../../input/pad/brand";
@@ -56,7 +57,7 @@ export function ControllerTab(props: PadTabProps) {
 
 function NoController({ unknown }: { unknown: boolean }) {
   return (
-    <MenuSection title="Your controller" blurb="Play with a controller in place of mouse and keyboard.">
+    <MenuSection title="Your controller" blurb={isPhone ? "Play with a controller, by cable or Bluetooth." : "Play with a controller in place of mouse and keyboard."}>
       {unknown
         ? (
           <>

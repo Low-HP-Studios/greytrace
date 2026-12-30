@@ -3,6 +3,7 @@ import { useDevice } from "../../input/hands";
 import { MenuSection } from "../../SettingsPanels";
 import { formatKeyCode } from "../../settings-labels";
 import type { CharacterMotion, GameSettings } from "../../types";
+import { useHasKeys } from "../../phone/has-keys";
 import { type BindingCapture, type BindingKey, isWheel, type KeyMove, type KeyPlace, WHEEL_DOWN, WHEEL_UP } from "../bindings";
 import { FIXED_KEYS, type KeyConflict } from "../key-conflicts";
 import { BINDING_ROWS } from "../settings-constants";
@@ -39,6 +40,8 @@ export function ControlsTab({
   onClearKey,
 }: ControlsTabProps) {
   const { keybinds, secondKeys } = settings;
+  const hasKeys = useHasKeys();
+  const byPad = useDevice() === "pad";
   const both = [...Object.values(keybinds), ...Object.values(secondKeys)];
   return (
     <div className="menu-sections">
@@ -67,9 +70,9 @@ export function ControlsTab({
           </div>
         </div>
       </MenuSection>
-      <MenuSection
+      {hasKeys ? <MenuSection
         title="Keys"
-        blurb={useDevice() === "pad"
+        blurb={byPad
           ? "The keys of the keyboard, two for everything. Select one, then press the new key there."
           : "Two keys for everything, and both do the same. Click one, then press the new key, a side button of the mouse, or turn the wheel. Esc cancels, Delete clears it."}
       >
@@ -155,7 +158,7 @@ export function ControlsTab({
             <span key={key.code} className="pill-chip">{formatKeyCode(key.code)}: {key.label.toLowerCase()}</span>
           ))}
         </div>
-      </MenuSection>
+      </MenuSection> : null}
     </div>
   );
 }

@@ -391,6 +391,7 @@ function finish({ challenge: id, gun, seed }: RunState, course: Course, store: T
     notSaved,
     device,
     help,
+    tilt: device === "touch" && handSettings.touch.tilt !== "off",
   };
   dispatchRun({ type: "finish", nowMs, result });
   if (notSaved) return;

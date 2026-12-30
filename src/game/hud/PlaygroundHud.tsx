@@ -62,7 +62,8 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
 }) {
   const hud = useSyncExternalStore(subscribePlaygroundHud, getPlaygroundHud);
   const [, forceToastRefresh] = useState(0);
-  const byPad = useDevice() === "pad";
+  const device = useDevice();
+  const byPad = device === "pad";
   // A challenge has its own words and keys on the screen.
   const runPhase = useRun().phase;
   const inRun = runPhase !== "idle";
@@ -178,7 +179,8 @@ export function PlaygroundHud({ keys, keybinds, loadout, world }: {
             </div>
           </div>
         )
-        : (
+        // A finger has no key for them.
+        : device === "touch" ? null : (
           <div className="pg-hud__help pg-hud__help--closed">
             <div className="pg-hud__row">
               <ActionPrint action="guns"><span className="pg-hud__key">B</span></ActionPrint>

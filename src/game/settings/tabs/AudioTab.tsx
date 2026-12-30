@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { type AudioVolumeSettings, sharedAudioManager } from "../../Audio";
 import { KILL_SOUNDS, type KillSoundId, type SkinKillSoundId } from "../../audio/kill-sounds";
+import { isPhone } from "../../phone/phone-profile";
 import { MenuSection, SwitchRow, VolumeSlider } from "../../SettingsPanels";
 import type { GameSettings } from "../../types";
 
@@ -84,10 +85,20 @@ export function AudioTab({
               ui: value,
             }))}
         />
+        {isPhone && "audioSession" in navigator
+          ? (
+            <SwitchRow
+              label="Play when the phone is on silent"
+              hint="No sound? Your iPhone may be on silent."
+              checked={settings.touch.playWhenSilent}
+              onChange={(playWhenSilent) => setSettings((prev) => ({ ...prev, touch: { ...prev.touch, playWhenSilent } }))}
+            />
+          )
+          : null}
       </MenuSection>
       <MenuSection
         title="Kill sound"
-        blurb="Plays when a target goes down. Click one to hear it."
+        blurb={`Plays when a target goes down. ${isPhone ? "Tap" : "Click"} one to hear it.`}
       >
         <div className="field-row">
           <div>

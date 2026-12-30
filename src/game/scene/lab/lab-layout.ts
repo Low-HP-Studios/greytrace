@@ -65,6 +65,8 @@ export type LabStop = {
   lines: readonly string[];
   /** The same for a controller, where other words are needed. */
   padLines?: readonly string[];
+  /** The same for fingers, who have no keys. */
+  touchLines?: readonly string[];
   good: string;
   /** Middle of the sign. */
   sign: readonly [x: number, z: number];
@@ -76,6 +78,9 @@ export type LabStop = {
 /** `[action]` in the text of a sign: only these. */
 export type SignKey = keyof Pick<ControlBindings,
   "moveForward" | "moveLeft" | "moveRight" | "sprint" | "crouch" | "jump" | "peekLeft" | "peekRight">;
+
+/** On the glass they are pictures, here they have names. Only these stand on a sign for fingers. */
+export const LAB_TOUCH_WORDS: Partial<Record<SignKey, string>> = { jump: "Jump", crouch: "Crouch" };
 
 const zone = (minX: number, maxX: number, minZ = 12, maxZ = STREET_Z): Rect => ({ minX, maxX, minZ, maxZ });
 
@@ -90,26 +95,31 @@ export const LAB_STOPS: readonly LabStop[] = [
     lines: ["Hold [sprint] and [moveForward].", "[jump] at the line.", "Then: [crouch], and at once [jump]."],
     // The stick that walks also sprints: it is pushed and pressed.
     padLines: ["Push [moveForward], then press it.", "[jump] at the line.", "Then: [crouch], and at once [jump]."],
+    touchLines: ["Push the stick far up: you sprint.", "[jump] at the line.", "Then: [crouch], and at once [jump]."],
     good: "5.5 m, and 7.5 m from a slide",
   },
   {
     number: 2, name: "SLIDE", sign: [-39.4, 57], zone: zone(-45.7, -38.5),
     lines: ["Sprint, then hold [crouch]", "at the line.", "Again too soon: no push."],
+    touchLines: ["Sprint, then tap [crouch]", "at the line.", "Again too soon: no push."],
     good: "a slide of 15 m",
   },
   {
     number: 3, name: "HILLS", sign: [-31, 62.4], signWidth: 1.9, zone: zone(-38.5, -23.9),
     lines: ["Sprint up. Hold [crouch] at the top", "and slide down the other side."],
+    touchLines: ["Sprint up. Tap [crouch] at the top", "and slide down the other side."],
     good: "faster at the foot than at the top",
   },
   {
     number: 4, name: "LOW WALLS", sign: [-22.8, 57], zone: zone(-23.9, -2.5, 43),
     lines: ["Sprint straight at one.", "No other key: you go over", "by yourself."],
+    touchLines: ["Sprint straight at one.", "No button: you go over", "by yourself."],
     good: "you hardly slow down",
   },
   {
     number: 5, name: "HIGHER WALLS", sign: [-2.5, 57], signWidth: 1.9, zone: zone(-2.5, 12.5, 43),
     lines: ["Sprint, [jump] on the band,", "and keep [moveForward] held."],
+    touchLines: ["Sprint, [jump] on the band,", "and keep pushing the stick."],
     good: "over it in one go",
   },
   {
@@ -120,31 +130,37 @@ export const LAB_STOPS: readonly LabStop[] = [
   {
     number: 7, name: "STAIRS", sign: [18.4, 32], zone: zone(12.5, 21.5, 12, 43),
     lines: ["Straight on from number 6.", "Sprint up. No other key."],
+    touchLines: ["Straight on from number 6.", "Sprint up. No button."],
     good: "full speed to the top",
   },
   {
     number: 8, name: "CLIMB", sign: [-22.8, 32], zone: zone(-23.9, 12.5, 12, 43),
     lines: ["Run, [jump] on the band,", "and keep [moveForward] held.", "4 m is too high."],
+    touchLines: ["Run, [jump] on the band,", "and keep pushing the stick.", "4 m is too high."],
     good: "you stand on 3.5 m",
   },
   {
     number: 9, name: "WALL BOUNCE", sign: [23, 52], zone: zone(21.5, 46, 43.5),
     lines: ["[jump] at the wall, and [jump]", "again as you touch it.", "Hold [crouch]: you go higher."],
+    touchLines: ["[jump] at the wall, and [jump]", "again as you touch it. Tap", "[crouch] before: you go higher."],
     good: "the readout says perfect",
   },
   {
     number: 10, name: "TWO WALLS", sign: [22.4, 33], zone: zone(21.5, 30.6, 12, 43.5),
     lines: ["Sprint, turn a little left, [jump]", "on the band, hold [crouch]. [jump] off", "the wall, turn, [jump] off the other."],
+    touchLines: ["Sprint, turn a little left, [jump]", "on the band, tap [crouch]. [jump] off", "the wall, turn, [jump] off the other."],
     good: "two bounces before you land",
   },
   {
     number: 11, name: "HIGH LEDGE", sign: [30.6, 33], zone: zone(30.6, 46, 12, 43.5),
     lines: ["No sprint. Turn a little left, [jump]", "on the band, hold [crouch], [jump] off", "the wall and turn right."],
+    touchLines: ["No sprint. Turn a little left, [jump]", "on the band, tap [crouch], [jump] off", "the wall and turn right."],
     good: "you stand on 3.85 m (hard)",
   },
   {
     number: 12, name: "CORNERS", sign: [46.4, 27], zone: zone(46, 62.5, 12, 30),
     lines: ["On a mark, press [peekLeft] or [peekRight]:", "read the letter. Or step out", "with [moveLeft] or [moveRight], and back."],
+    touchLines: ["On a mark, hold a peek button:", "read the letter. Or step out", "with the stick, and back."],
     good: "you saw it and are hidden again",
   },
   {
@@ -155,6 +171,7 @@ export const LAB_STOPS: readonly LabStop[] = [
   {
     number: 14, name: "BIG STEPS", sign: [71.2, 57], zone: zone(71, 80, 37),
     lines: ["Sprint up the four steps.", "No other key."],
+    touchLines: ["Sprint up the four steps.", "No button."],
     good: "you never stop",
   },
   {
@@ -171,11 +188,13 @@ export const LAB_STOPS: readonly LabStop[] = [
     number: 17, name: "TURN IN THE AIR", sign: [78.4, 33], zone: zone(71, 80, 12, 37),
     lines: ["After 14: sprint, [jump] on the band,", "let go of [moveForward], press [moveRight] at once.", "Forward on the wheel turns you more."],
     padLines: ["Straight on from number 14.", "Sprint, [jump] on the band, then", "at once a new push: [moveRight]."],
+    touchLines: ["Straight on from number 14.", "Sprint, [jump] on the band, then at", "once push the stick to the right."],
     good: "you fly round the corner",
   },
   {
     number: 18, name: "LEDGE JUMP", sign: [-51.1, 36], zone: zone(-52.3, -45.7, 12, 42.5),
     lines: ["Straight on from number 1. [jump] on", "the band, hold [moveForward]. [jump] again", "just as you come onto the top."],
+    touchLines: ["Straight on from number 1. [jump] on", "the band, keep pushing. [jump] again", "just as you come onto the top."],
     good: "you reach the far block",
   },
 ];

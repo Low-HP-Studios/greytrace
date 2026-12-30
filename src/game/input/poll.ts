@@ -3,6 +3,7 @@ import { getRun, isRunCardUp, subscribeRun } from "../challenges/run-store";
 import { feel } from "../feel/feel";
 import { gameNow } from "../game-clock";
 import { PAD_OPEN, TOUCH_PLAY } from "../internal";
+import { isPhone } from "../phone/phone-profile";
 import { getSession, isRangeFrozen, loseHands, subscribeSession } from "../session";
 import { assist } from "./aim-assist";
 import { type DoubleInput, watchDevices } from "./double-input";
@@ -15,7 +16,7 @@ import { PadPlay } from "./pad/pad-play";
 import { PadReader } from "./pad/pad-reader";
 import { PAD } from "./pad/pad-numbers";
 import { type PadButton, restSticks } from "./pad/pad-state";
-import { stepSoundStart, wakeSound } from "./sound-start";
+import { attachTouchSound, stepSoundStart, wakeSound } from "./sound-start";
 
 /**
  * The one place where controllers and fingers are read: before every frame of
@@ -126,6 +127,7 @@ function checkLoop() {
 export function attachHands(signal: AbortSignal, { pads, touches }: { pads: boolean; touches: boolean }) {
   // Before anybody else hears of a key or a click.
   double = watchDevices(() => (padReader.connected ? padReader.sticksOutAt : null), touches, signal);
+  if (touches || isPhone) attachTouchSound(signal);
 
   let { phase, overlay } = getSession();
   const removeSession = subscribeSession(() => {

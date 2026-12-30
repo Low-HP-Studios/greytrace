@@ -24,7 +24,7 @@ export const markUrl = (gun: WeaponId, sight: SightId, finish: FinishId) =>
 /** Kept, so the browser neither fetches nor decodes them again. */
 let marks: HTMLImageElement[] = [];
 
-/** All marks at once, in the menu: 40 KB together. Loaded with the gun block they are missing in its first frames. */
+/** All marks at once, in the menu, on a PC (a phone: phone/file-plan.ts): 40 KB together. Loaded with the gun block they are missing in its first frames. */
 export function preloadGunMarks() {
   if (marks.length > 0) return;
   marks = WEAPON_IDS.flatMap((gun) =>

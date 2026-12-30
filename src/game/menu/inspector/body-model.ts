@@ -8,7 +8,7 @@ import { HumanMotion, type HumanMotionInput } from "../../anim/human-motion";
 import { loadGlbAsset } from "../../AssetLoader";
 import { getCharacterById } from "../../characters";
 import { loadCharacterClipSet } from "../../scene/character-clip-set";
-import { uploadTextures } from "../../scene/gun-readiness";
+import { createHurry, uploadTextures } from "../../scene/gun-readiness";
 import { compileAhead } from "../../scene/runtime/compile-ahead";
 import { createFirstPersonBody, disposeFirstPersonBody } from "../../scene/runtime/fp-body";
 import { GripFingers } from "../../scene/runtime/grip-fingers";
@@ -39,7 +39,7 @@ import { WeaponSystem } from "../../Weapon";
 import { isShoulderedStance } from "../../weapons/stances";
 import type { MenuGun } from "./gun-model";
 import type { LiveView, Subject } from "./live-view";
-import { createOwnCopies, nextFrame } from "./menu-scene";
+import { createOwnCopies } from "./menu-scene";
 
 /** How the player looks: all that the big view and the small cards go by. */
 export type BodyLook = { characterId: string; suit: SuitChoice };
@@ -201,11 +201,12 @@ export async function createMenuBody(look: BodyLook, view: LiveView, stopped: ()
     ground.geometry.dispose();
     ground.material.dispose();
   };
-  await uploadTextures(view.renderer, root, nextFrame, stopped);
+  const pause = createHurry();
+  await uploadTextures(view.renderer, root, pause, stopped);
   // If this fails the shaders are built at the first draw instead.
   if (!stopped()) await compileAhead(view.renderer, root, view.camera, view.scene).catch(() => undefined);
   if (!stopped()) await wear(look);
-  if (!stopped()) await view.drawOnceUnseen(root, nextFrame, stopped);
+  if (!stopped()) await view.drawOnceUnseen(root, pause, stopped);
   if (stopped()) {
     free();
     return null;

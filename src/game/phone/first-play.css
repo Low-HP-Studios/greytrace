@@ -1,0 +1,219 @@
+/*
+ * The page before the first play by touch (FirstPlay.tsx). Everything to tap has 44 points, and all of it stands
+ * whole from 257 points of height on, with the bars of a browser.
+ */
+
+.gt-first {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem);
+  grid-template-areas:
+    'head head'
+    'holds holds'
+    'tilt play';
+  gap: clamp(0.4rem, 3.2vh, 1.2rem) 1.25rem;
+  padding:
+    max(clamp(0.5rem, 3.5vh, 1.5rem), env(safe-area-inset-top, 0px))
+    max(1rem, env(safe-area-inset-right, 0px))
+    max(clamp(0.5rem, 3.5vh, 1.5rem), env(safe-area-inset-bottom, 0px))
+    max(1rem, env(safe-area-inset-left, 0px));
+  background: var(--gt-graphite-950);
+  color: var(--gt-chalk);
+  font-family: var(--gt-font-ui);
+  outline: none;
+  pointer-events: auto;
+}
+
+.gt-first :focus-visible {
+  outline: 2px solid var(--gt-tracer);
+  outline-offset: 3px;
+}
+
+.gt-first header {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: head;
+  gap: 0.35rem 1rem;
+  align-items: baseline;
+}
+
+.gt-first h1 {
+  margin: 0;
+  font-size: clamp(1.7rem, 9vh, 3rem);
+}
+
+.gt-first p {
+  margin: 0;
+  color: rgba(235, 233, 228, 0.75);
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+
+.gt-first-holds {
+  display: grid;
+  grid-area: holds;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  min-height: 0;
+  max-height: 13rem;
+}
+
+.gt-first-hold {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  gap: 0.25rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--gt-line);
+  border-radius: 0;
+  background: rgba(21, 24, 27, 0.8);
+  color: rgba(235, 233, 228, 0.75);
+  font: 500 0.8rem/1.2 var(--gt-font-ui);
+  text-align: left;
+}
+
+.gt-first-hold.is-on {
+  border-color: var(--gt-tracer);
+  box-shadow: inset 0 0 0 1px var(--gt-tracer);
+}
+
+.gt-first-hold b {
+  color: var(--gt-chalk);
+  font-size: 1.4rem;
+}
+
+/* A phone on its side. */
+.gt-first-glass {
+  position: relative;
+  align-self: center;
+  aspect-ratio: 20 / 9;
+  width: clamp(8rem, 44vh, 14rem);
+  max-width: 100%;
+  border: 1px solid var(--gt-line-strong);
+}
+
+.gt-first-glass i {
+  position: absolute;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: rgba(235, 233, 228, 0.6);
+  transform: translate(-50%, -50%);
+}
+
+.is-on > .gt-first-glass i {
+  background: var(--gt-tracer);
+}
+
+.gt-first-tilt {
+  display: grid;
+  grid-area: tilt;
+  gap: 0.35rem;
+  align-self: end;
+}
+
+.gt-first-tilt h2 {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.gt-first-choices {
+  display: flex;
+}
+
+.gt-first-choices button {
+  min-width: 3.5rem;
+  min-height: 2.75rem;
+  margin-right: -1px;
+  padding: 0 1rem;
+  border: 1px solid var(--gt-line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: rgba(235, 233, 228, 0.8);
+  font: 600 0.9rem var(--gt-font-ui);
+  white-space: nowrap;
+}
+
+.gt-first-choices button.is-on {
+  border-color: var(--gt-chalk);
+  background: var(--gt-chalk);
+  color: var(--gt-graphite-950);
+}
+
+/* Two lines from the start: nothing moves when the phone says no. */
+.gt-first-tilt p {
+  min-height: 2.6em;
+}
+
+.gt-first-tilt .is-trouble {
+  color: #ffb08a;
+}
+
+.gt-first > .gt-play {
+  display: grid;
+  grid-area: play;
+  grid-template-columns: 1fr;
+  place-content: center;
+  justify-items: center;
+  align-self: end;
+  width: 100%;
+  height: clamp(4rem, 24vh, 7rem);
+  padding: 0;
+}
+
+.gt-first > .gt-play .gt-play-label {
+  font-size: clamp(2.6rem, 14vh, 4rem);
+}
+
+/* A small phone: 8 points between all places to tap. */
+@media (max-width: 843px) {
+  .gt-first-choices {
+    gap: 0.5rem;
+  }
+
+  .gt-first-choices button {
+    margin-right: 0;
+  }
+}
+
+/* With the bars of a browser: the picture stands beside its name. */
+@media (max-height: 340px) {
+  .gt-first-hold {
+    grid-template-rows: auto auto;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.1rem 0.7rem;
+    align-content: center;
+    padding: 0.4rem 0.6rem;
+  }
+
+  .gt-first-glass {
+    grid-row: 1 / 3;
+    width: 4.7rem;
+  }
+
+  .gt-first-glass i {
+    width: 0.6rem;
+    height: 0.6rem;
+  }
+
+  .gt-first-hold b {
+    align-self: end;
+    font-size: 1.25rem;
+  }
+}
+
+/* Short of room: his choice says it. */
+@media (max-height: 300px) {
+  .gt-first header p {
+    display: none;
+  }
+
+  .gt-first-tilt p {
+    min-height: 1.3em;
+  }
+}

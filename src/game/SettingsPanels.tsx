@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SliderLine } from "./settings/SliderLine";
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -166,14 +167,7 @@ export const RangeField = memo(function RangeField({
         >
           -
         </button>
-        <input
-          type="range"
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          onChange={(event) => onChange(Number(event.currentTarget.value))}
-        />
+        <SliderLine min={min} max={max} step={step} value={value} onChange={onChange} />
         <div className="range-number-shell">
           <input
             type="number"
@@ -245,14 +239,7 @@ export const VolumeSlider = memo(function VolumeSlider({
         >
           -
         </button>
-        <input
-          type="range"
-          min={0}
-          max={1}
-          step={0.01}
-          value={value}
-          onChange={(event) => onChange(Number(event.currentTarget.value))}
-        />
+        <SliderLine min={0} max={1} step={0.01} value={value} onChange={onChange} />
         <div className="range-number-shell">
           <input
             type="number"

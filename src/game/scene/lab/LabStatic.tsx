@@ -11,7 +11,7 @@ import { formatKeyCode } from "../../settings-labels";
 import type { ControlBindings } from "../../types";
 import { FloorMarkings, SignFrames } from "../playground/MapDressing";
 import { compileInPlayLights } from "../runtime/compile-for-play";
-import { LAB_FRAMES, LAB_MARKINGS, type SignKey } from "./lab-layout";
+import { LAB_FRAMES, LAB_MARKINGS, LAB_TOUCH_WORDS, type SignKey } from "./lab-layout";
 import { createLabSigns, LAB_SIGN_FONT, type SignWords } from "./lab-signs";
 import { LabArches } from "./LabArches";
 
@@ -20,13 +20,14 @@ const SIGN_KEYS: readonly SignKey[] = [
 ];
 const WALK_WAYS: Partial<Record<SignKey, string>> = { moveForward: "", moveLeft: " left", moveRight: " right" };
 
-/** The keys, or while the controller is in use its buttons. */
+/** The keys, or while the controller or a finger is in use its buttons. */
 function getSignWords(keybinds: ControlBindings): SignWords {
-  const byPad = hands.device === "pad";
+  const by = hands.device;
   return {
-    byPad,
+    by,
     of: (key) => {
-      if (!byPad) return formatKeyCode(keybinds[key]);
+      if (by === "touch") return LAB_TOUCH_WORDS[key] ?? "";
+      if (by === "mouse") return formatKeyCode(keybinds[key]);
       const way = WALK_WAYS[key];
       const action = way === undefined ? key as PicturedAction : "move";
       return padShortName(getPadPicture(action, handSettings.pad), getPadPictures()) + (way ?? "");
@@ -57,7 +58,7 @@ export function LabStatic({ keybinds, shadows }: {
   useEffect(() => {
     if (!signs) return;
     let painted = "";
-    const textOf = ({ byPad, of }: SignWords) => [byPad, ...SIGN_KEYS.map(of)].join();
+    const textOf = ({ by, of }: SignWords) => [by, ...SIGN_KEYS.map(of)].join();
     const show = (words = getSignWords(keybinds)) => {
       painted = textOf(words);
       signs.paint(words);
