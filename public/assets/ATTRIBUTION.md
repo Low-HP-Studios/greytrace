@@ -26,6 +26,10 @@ Downloaded on 2026-12-12 from Poly Haven (1K JPG maps, `https://dl.polyhaven.org
 
 `swing-1..3.flac`, `body-1..3.flac` and `wall-1..3.flac` are original, worked out by `scripts/audio/make_melee_sounds.py` from falling sines and shaped noise. No recordings, no samples, not modelled on the sound of another game. Project-owned.
 
+### Rigger, the Strake knife (`rigger/`)
+
+`slash-1..3`, `stab-1..2`, `cut-1..3`, `pierce-1..2`, `wall-1..3`, `draw`, `away`, `spin-1..3`, `catch-1..2`, `bar-1..3` and `flash` (`.flac`) are original, worked out by `scripts/audio/make_rigger_sounds.py` from falling sines and shaped noise. No recordings, no samples, not modelled on the sound of another game. Project-owned.
+
 ## Characters (`/public/assets/models/character/base/`)
 
 Checked on the Fab listings on 2026-12-09: both use the Fab Standard License and mark "Allows usage with AI: Yes".
