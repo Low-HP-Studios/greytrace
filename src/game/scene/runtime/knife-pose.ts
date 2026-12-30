@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { KnifeCue } from "../../audio/knife-sounds";
 import type { MeleeStrike } from "../../melee/melee";
+import type { HandGrip } from "../../weapons/grips";
 import type { MeleeHold, MeleeLook, MeleeRest } from "../../weapons/melee-looks";
 
 /**
@@ -20,6 +21,13 @@ export type KnifePose = {
   toShare: number;
   /** The hand stays and the knife turns about its own +X through the finger ring (radians). Clear of the fingers with `axle`. */
   spin: number;
+  /**
+   * The hand and the knife each go their own way: the wrist is at `wrist` and the hand turned by `palm`, whatever the
+   * holds say of it, and those give the fingers alone. For a knife that leaves the hand, or changes its place in it.
+   */
+  free: boolean;
+  readonly wrist: THREE.Vector3;
+  readonly palm: THREE.Quaternion;
   /** The shackle about its pin (radians, at most `look.ring.turns` degrees to each side). */
   ring: number;
   /** 0-1: the arm goes with it. At 0 the arm is as if the hand were empty, and the knife is where `at` says without a hand. */
@@ -41,6 +49,7 @@ export type KnifePose = {
 
 export const createKnifePose = (): KnifePose => ({
   at: new THREE.Vector3(), turn: new THREE.Quaternion(), hold: "fist", toHold: "fist", toShare: 0, spin: 0, ring: 0, hand: 1, shown: true,
+  free: false, wrist: new THREE.Vector3(), palm: new THREE.Quaternion(),
   shoulder: 0, real: 0, elbow: new THREE.Vector3(0.35, -0.9, 0), elbowShare: 0, lights: [], sounds: [],
 });
 
@@ -49,11 +58,15 @@ export type KnifeFrame = {
   look: MeleeLook;
   /** The places before his own eyes of this body. */
   rest: Record<MeleeHold, MeleeRest>;
+  holds: Record<MeleeHold, HandGrip>;
   nowMs: number;
   /** Seconds since the last frame, 0 in a still one: nothing may move then. */
   dt: number;
   /** 0-1: seen by himself; from outside 0. After V it goes from one to the other in about a quarter of a second. */
   own: number;
+  /** Down in the world, and how fast he goes (m/s): what hangs and what rests goes by them. */
+  readonly down: THREE.Vector3;
+  speed: number;
   /** Where the hit is to be (`MeleeView.aim`), and what is there: the tip or the edge goes up to it and no further. */
   readonly aim: THREE.Vector3;
   meets: MeleeStrike["kind"];

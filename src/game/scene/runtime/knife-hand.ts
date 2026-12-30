@@ -192,7 +192,7 @@ export class KnifeHand {
   constructor() {
     this.fingers = { fingers: this.shown.fingers, share: 0 };
     this.frame = {
-      look: null as unknown as MeleeLook, rest: null as unknown as KnifeFrame["rest"], nowMs: 0, dt: 0, own: 1, aim: new THREE.Vector3(), meets: "none",
+      look: null as unknown as MeleeLook, rest: null as unknown as KnifeFrame["rest"], holds: null as unknown as KnifeFrame["holds"], down: new THREE.Vector3(0, -1, 0), speed: 0, nowMs: 0, dt: 0, own: 1, aim: new THREE.Vector3(), meets: "none",
       shoulder: new THREE.Vector3(), arm: 0.5,
     };
   }
@@ -237,6 +237,9 @@ export class KnifeHand {
     _back.copy(body.turn).invert();
     frame.look = look;
     frame.rest = rest;
+    frame.holds = holds;
+    frame.down.set(0, -1, 0).applyQuaternion(_back);
+    frame.speed = Math.hypot(body.speed, body.verticalSpeed);
     frame.nowMs = nowMs;
     frame.dt = dt;
     frame.own = body.own;
@@ -288,7 +291,10 @@ export class KnifeHand {
     const to = holds[out.toHold];
     const goes = out.hold === out.toHold ? 0 : clamp(out.toShare, 0, 1);
     handOnKnife(from, out.at, out.turn, shown.wrist, shown.quat);
-    if (goes > 0) {
+    if (out.free) {
+      shown.wrist.copy(out.wrist);
+      shown.quat.copy(out.palm);
+    } else if (goes > 0) {
       handOnKnife(to, out.at, out.turn, _v, _q);
       shown.wrist.lerp(_v, goes);
       shown.quat.slerp(_q, goes);
@@ -424,7 +430,7 @@ function mixed(a: readonly [number, number, number], b: readonly [number, number
   return out;
 }
 
-const RESTING = { hold: "fist", toHold: "fist", toShare: 0, spin: 0, ring: 0, hand: 1, shown: true, shoulder: 0, real: 0, elbowShare: 0 } as const;
+const RESTING = { hold: "fist", toHold: "fist", toShare: 0, spin: 0, free: false, ring: 0, hand: 1, shown: true, shoulder: 0, real: 0, elbowShare: 0 } as const;
 
 function keep(from: Shown, to: Shown): void {
   to.wrist.copy(from.wrist);
