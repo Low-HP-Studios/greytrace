@@ -79,6 +79,8 @@ const FOOTSTEP_MAX_SECONDS = 0.32;
 const RIFLE_SHOT_FADE_TAIL_SECONDS = 0.12;
 const SNIPER_SHOT_FADE_TAIL_SECONDS = 0.18;
 const HIT_SOUND_GAIN_SCALE = 0.25;
+/** `hit.wav` is silent for its first 101 ms: played from its start, every hit was heard a tenth of a second late. */
+const HIT_SOUND_STARTS_S = 0.1005;
 const FOOTSTEP_BUFFER_KEYS: readonly FootstepBufferKey[] = [
   'footstepLeft',
   'footstepRight',
@@ -1099,8 +1101,8 @@ export class AudioManager {
       gain.gain.value = (kind === 'head' ? 1.05 : 0.9) * HIT_SOUND_GAIN_SCALE;
       source.connect(gain);
       gain.connect(this.hitGain);
-      source.start(now);
-      source.stop(now + Math.min(0.2, source.buffer.duration));
+      source.start(now, HIT_SOUND_STARTS_S);
+      source.stop(now + 0.2 - HIT_SOUND_STARTS_S / source.playbackRate.value);
       return;
     }
 
