@@ -56,6 +56,12 @@ describe("saved crosshairs", () => {
     assert.deepEqual(read({ color: "cyan" }, 1), { ...GREEN_LINES, color: "cyan" });
   });
 
+  test("a tab that still runs the old game does not turn the dot into bars", () => {
+    const { special: _special, centerDot: { shape: _shape, ...centerDot }, ...rest } = DEFAULT_CROSSHAIR_SETTINGS;
+    assert.deepEqual(read({ ...rest, centerDot }, 1), DEFAULT_CROSSHAIR_SETTINGS);
+    assert.equal(read({ ...rest, centerDot: { ...centerDot, size: 6 } }, 1).centerDot.shape, "bars");
+  });
+
   test("a pasted profile goes the same way", () => {
     const paste = (value) => readSettingsProfile(JSON.stringify(value)).settings.crosshair;
     assert.deepEqual(paste({ crosshairVersion: 1, settings: { crosshair: oldSave() } }), DEFAULT_CROSSHAIR_SETTINGS);
@@ -74,9 +80,10 @@ describe("saved crosshairs", () => {
 });
 
 /** Stands in for the element round the crosshair. */
-function made() {
+function made({ special = true } = {}) {
   const vars = {};
   const attributes = {};
+  const around = new Set();
   return {
     vars,
     get shape() { return attributes["data-shape"] ?? null; },
@@ -84,7 +91,13 @@ function made() {
     style: { setProperty: (name, value) => { vars[name] = value; } },
     setAttribute: (name, value) => { attributes[name] = value; },
     removeAttribute: (name) => { delete attributes[name]; },
-    parentElement: null,
+    classList: { contains: (name) => special && name === "has-special" },
+    /** What stands on the element around it, which stays when this one goes. */
+    around,
+    parentElement: {
+      toggleAttribute: (name, on) => { if (on) around.add(name); else around.delete(name); },
+      removeAttribute: (name) => { around.delete(name); },
+    },
   };
 }
 
@@ -175,6 +188,32 @@ describe("the crosshair of a gun", () => {
     assert.deepEqual([next.vars["--ch-spread"], next.vars["--ch-shown"]], ["12.1", "1"]);
     show(null, 0);
     assert.equal(next.shape, null);
+    setSpreadElement(null);
+  });
+
+  test("with the guns' own ones off the player's lines still open and close softly", () => {
+    const element = made({ special: false });
+    setSpreadElement(element);
+    showCrosshairAhead("breach");
+    const show = (gun, degrees) => publishSpread(gun, degrees, 0, 50, 1080, FRAME_S);
+    show("breach", 1.6);
+    assert.equal(element.radius, 32.3);
+    show("forge", 0);
+    assert.ok(element.radius > 5 && element.radius < 32, `${element.radius}`);
+    setSpreadElement(null);
+  });
+
+  test("the hit marks come back when the gun rack opened while he looked round", () => {
+    const element = made();
+    const show = (away) => publishSpread("forge", 0, 0, 50, 1080, FRAME_S, away);
+    setSpreadElement(element);
+    show(0.5);
+    assert.ok(element.around.has("data-away"));
+    setSpreadElement(null);
+    show(0);
+    setSpreadElement(element);
+    show(0);
+    assert.ok(!element.around.has("data-away"));
     setSpreadElement(null);
   });
 });
